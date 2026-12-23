@@ -59,12 +59,24 @@ fn chequer(dark: u32) -> Vec<Piece> {
     }
     pieces
 }
+fn loose(dark: u32) -> Vec<Piece> {
+    [(1.6, 0.), (2.8, 0.8), (2., 1.6), (3.6, 2.), (1.6, 3.2), (3.2, 3.6), (2.4, 4.4)]
+        .into_iter()
+        .zip([dark + 0x080808, dark].into_iter().cycle())
+        .map(|((u, d), color)| strip(u, u + 0.4, d, d + 0.4, color))
+        .collect()
+}
 pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
     let (period, pieces) = match station_key(route, id) {
         // Hongje: broken black strips beside both rows of columns.
         ("K3", "324") => (6.4, vec![strip(1.6, 1.95, 0., 2.6, BLACK),strip(1.6, 1.95, 3.2, 5.8, BLACK),strip(1.95, 2.35, 2.2, 2.6, 0x8d8c89)]),
         // Dongnimmun: a black meander of single stones between the columns.
         ("K3", "326") => (12.4, vec![strip(2.2, 3.4, 2.2, 2.6, BLACK),strip(2.2, 2.6, 2.6, 3.8, BLACK),strip(2.6, 3.4, 3.4, 3.8, BLACK),strip(3.8, 4.6, 3., 3.4, BLACK)]),
+        // Daehwa and Suyu: single darker stones scattered along the walkway.
+        ("K3", "309") => (4.8, loose(0x8f8a7f)),
+        ("K4", "414") => (4.8, loose(0x8b8b87)),
+        // Maebong: pale lines along the platform with small black insets.
+        ("K3", "343") => (1.6, vec![strip(1.95, 2.03, 0., 1.6, 0xc9c9c4),strip(3.55, 3.63, 0., 1.6, 0xc9c9c4),strip(1.6, 1.76, 0., 0.16, 0x37393b),strip(2.8, 2.96, 0.8, 0.96, 0x37393b),strip(4., 4.16, 0., 0.16, 0x37393b)]),
         ("K3", "332") => (2.6, fret(0x9a8670)),
         ("K3", "333") => (4.8, chequer(0x77766f)),
         // Geumho: dark bars across the walkway.

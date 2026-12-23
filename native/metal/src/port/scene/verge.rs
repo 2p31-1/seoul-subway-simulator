@@ -28,6 +28,10 @@ pub struct VergeLand {
     pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
     pub water: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
+    /// Top of the building over a point, -∞ in the open.
+    pub roof_at: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    /// Whether a street runs over a point.
+    pub street: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// `joins(i, j, near)`.
     pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
@@ -441,7 +445,12 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         }
         let rise = lift(d);
         let mid = (knee + foot) / 2. + rise;
-        let slim = if parapet.is_some() { 0.55 } else { 1. };
+        // Wire fences on the EverLine hang between thin posts.
+        let slim = match parapet {
+            Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
+            Some(_) => 0.55,
+            None => 1.,
+        };
         b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
         for s in [-1., 1.] {
             b.box_(Mat::STEEL, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
@@ -449,8 +458,9 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
         if js::truthy(bend) {
             let lean = side * js::atan2(bend, top - knee);
+            let (wide, deep) = if slim < 0.5 { (0.06, 0.05) } else { (0.185, 0.14) };
             let height = js::hypot(&[bend, top - knee]);
-            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, 0.185, height, 0.14, post, 0., 0., lean);
+            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
         }
     });
 }

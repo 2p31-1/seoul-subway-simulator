@@ -191,6 +191,7 @@ mod tests {
             v.map_or(NONE, |v| match v {
                 Lights::Line => "line",
                 Lights::Cross => "cross",
+                Lights::Along => "along",
                 Lights::Panel => "panel",
                 Lights::Disc => "disc",
             }.into())

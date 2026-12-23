@@ -39,6 +39,7 @@ use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform,
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
+use super::stations::pungsan::stone_cut;
 use super::stations::sindun::walled_cut;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -310,7 +311,7 @@ impl Heights {
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
                 mix(p.y - 2., low, smoothstep(120., 360., mouth))
             };
-            let [near, far] = walled_cut(c, d).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
+            let [near, far] = stone_cut(c, d).or_else(|| walled_cut(c, d)).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
             for u in i - 2..=i + 2 {
                 for v in j - 2..=j + 2 {
                     let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
@@ -803,12 +804,17 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
-        let [planting, ground, pier, water, joins] = [(); 5].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, water, joins, roof, street] = [(); 7].map(|_| Arc::downgrade(self));
         set_verge_land(&self.course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
             water: Some(Box::new(move |x, z| water.upgrade().is_some_and(|l| l.water(x, z)))),
+            roof_at: Some(Box::new(move |x, z| {
+                let land = roof.upgrade();
+                land.as_ref().and_then(|l| l.roofs.get()).map_or(f64::NEG_INFINITY, |at| at(x, z))
+            })),
+            street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
             joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
         });
     }

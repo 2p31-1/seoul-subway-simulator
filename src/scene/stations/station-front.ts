@@ -46,6 +46,9 @@ type Front=Readonly<{
   canopy?:Readonly<{color:number,out:number,height:number,piers?:number}>
   lift?:Readonly<{at:number,width:number,top:number,color:number}>
   name?:Name
+  /** Stairs beside the building under a half round roof of coloured glass:
+   * centre along the front, clear width and glass colour. */
+  stair?:Readonly<{at:number,width:number,color:number}>
 }>
 
 const fronts:Readonly<Record<string,Front>>={
@@ -95,7 +98,7 @@ const fronts:Readonly<Record<string,Front>>={
   // tapering window that ends in a half circle.
   'K4/454':{sides:[1],at:0,length:46,depth:5,gap:1.2,top:12,wall:0xe3dfda,
     ribbons:[[8,10.4,0x3f8f86],[3.4,5.8,0x274a50]],feature:{kind:'keystone',width:8.6,y:.9,top:13.2,color:0x4aa294},
-    doors:[[12,6]],canopy:{color:0x3f9a5e,out:2.2,height:3.6},name:{style:'letters',color:0xe9ecee,width:10,y:14.1}},
+    doors:[[12,6]],canopy:{color:0x3f9a5e,out:2.2,height:3.6},stair:{at:26.6,width:5,color:0x2f9c76},name:{style:'letters',color:0xe9ecee,width:10,y:14.1}},
   // Jeongwang. A great white arch between dark gridded glass.
   'K4/455':{sides:[1,-1],at:0,length:52,depth:2,top:12,wall:0x4a4d4c,
     ribbons:[],feature:{kind:'arch',width:19,y:0,top:16.4,color:0xe6e5e0},doors:[[0,8]],name:{style:'dome',color:0xe8ebe4,width:6.4,y:15.4}},
@@ -248,7 +251,11 @@ export function stationFront(b:Batch,st:Platform,lo:number,hi:number){
       const {at:t,width:w,top,color}=f.lift,glass=color!==0xc9c6ba
       for(const [dt,o,along,deep] of [[0,w*.8,w,.06],[-w/2,w*.4,.06,w*.8],[w/2,w*.4,.06,w*.8]]){
         box(glass?'glass':'wall-panel',t+dt,top/2,o,along,top,deep,color)
-        if(glass)box('base',t+dt*.97,top/2,o-(dt?0:.05),dt?.03:along-.1,top-.1,dt?deep-.1:.03,0x5c958a)
+      }
+      // The car and its guides stay visible through the glass.
+      if(glass){
+        box('steel',t,top/2,w*.4,w*.16,top,w*.16,0x59625f)
+        box('paint',t,top*.62,w*.42,w*.62,2.5,w*.5,0x8f9a98)
       }
       box('base',t,top+.08,w*.4,w+.2,.2,w*.8+.3,0xb9bcb9)
       if(glass){
@@ -256,6 +263,7 @@ export function stationFront(b:Batch,st:Platform,lo:number,hi:number){
         for(let h=1.9;h<top;h+=1.9)box('steel',t,h,w*.8+.04,w,.09,.1,0xb5b9b8)
       }
     }
+    if(f.stair)stairPorch(b,f.stair,f.depth,f.wall,point,box,(t,h,o)=>b.face(porchSign(b,st),at(t),out+s*o,y(h),4.6,.575,yaw))
     if(f.name){
       const n=f.name,w=n.width,h=w*.375,t=n.at??0,base=n.y??f.top+.35,key=nameSign(b,st,n)
       const o=n.style==='dome'?1.2:n.y!==undefined&&n.y<f.top&&f.length?.12:n.y&&f.length?.6:-.2
@@ -329,4 +337,24 @@ function feature(b:Batch,g:NonNullable<Front['feature']>,point:(t:number,h:numbe
       for(let t=p;t<=q;t+=1.55)box('steel',t,6.8,.08,.08,9.6,.09,0xa9acab)
     }
   }
+}
+/** Broad steps between two walls. The round glass roof runs over them. */
+function stairPorch(b:Batch,g:NonNullable<Front['stair']>,depth:number,wall:number,
+  point:(t:number,h:number,o?:number)=>T.Vector3,box:Box,sign:(t:number,h:number,o:number)=>void){
+  const {at,width:w,color}=g,head=4.5,r=w/2,n=10,steps=8,frame=0x3d5f58
+  for(const k of [-1,1]){
+    box('wall-panel',at+k*(r+.4),head/2-.3,-depth/2,.8,head+.6,depth,wall)
+    box('steel',at+k*(r-.12),2.5,-depth*.5,.06,.06,depth*.9,0xb5b9b8)
+  }
+  for(let i=0;i<steps;i++)box('granite',at,(i+1)*.16-.3,-(i+.5)*depth/steps,w,(i+1)*.32+.6,depth/steps,0xa9a59c)
+  box('base',at,3.6,-depth+.06,w,head-2,.06,0x5d6b6c)
+  box('paint',at,head-.1,.14,w+.2,.62,.18,0x2467b5);sign(at,head-.1,.25)
+  const ring=(i:number,o:number)=>point(at-Math.cos(i*Math.PI/n)*r,head+.2+Math.sin(i*Math.PI/n)*r,o)
+  const bays=Math.max(2,Math.round(depth/1.25))
+  for(let i=0;i<n;i++){
+    b.quad('dangsan-skylight',ring(i,.2),ring(i+1,.2),ring(i+1,-depth),ring(i,-depth),color)
+    for(let j=0;j<=bays;j++)b.rod('steel',ring(i,.2-(depth+.2)*j/bays),ring(i+1,.2-(depth+.2)*j/bays),.05,frame)
+    b.quad('glass',ring(i,.16),ring(i+1,.16),point(at,head+.2,.16),point(at,head+.2,.16),color)
+  }
+  for(const i of [2.5,5,7.5])b.rod('steel',point(at,head+.2,.2),ring(i,.2),.04,frame)
 }

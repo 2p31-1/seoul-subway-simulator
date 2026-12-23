@@ -41,6 +41,8 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
         set_verge_land(
             &course,
             VergeLand {
+                roof_at: None,
+                street: None,
                 ground: Some(Box::new(move |x, z| ground(x, z, 0.))),
                 planting_clear: Box::new(move |x, z, w| planting(x, z, w) != 0.),
                 rail_pier_clear: Some(Box::new(move |x, z, r| piers(x, z, r) != 0.)),
@@ -134,6 +136,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
         if let Some(passing) = &s.passing {
             ids.extend(passing.leaves.iter().map(|l| renderer.insert(l.model.clone())));
         }
+        ids.extend(s.shaft.take().map(|m| renderer.insert(m)));
         ids.push(renderer.insert(std::mem::take(&mut s.model)));
         ids.extend([&s.slide_a, &s.slide_b, &s.steps].map(|l| renderer.insert(l.model.clone())));
         println!("{}: 그리기 {draws}  만들기 {:.1} ms", st.stop.name, built.as_secs_f64() * 1000.);

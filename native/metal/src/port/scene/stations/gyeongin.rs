@@ -9,7 +9,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, catenary, overpass, stairs, window_wall};
+use crate::scene::open_station::{Apron, catenary, lay_deck, overpass, stairs, window_wall};
 use crate::scene::platform_access::below_concourse;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::ROOF_DECK;
@@ -737,7 +737,7 @@ fn tiled_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, hall: &Hall) {
         b.box_(Mat::BASE, d, x, y, 0.76, h, 0.76, hall.tile);
         if hall.stone {
             // Uijeongbu (#19352, #29249): rough stone, darker up to the waist.
-            b.box_(Mat::CEMENT, d, x, f + 0.68, 0.768, 1.36, 0.768, 0x8f8b84);
+            b.box_(Mat::BASE, d, x, f + 0.68, 0.768, 1.36, 0.768, 0x9b958a);
             b.face(Mat::SHADOW, d, x, f + 0.034, 2., 2.2, 0., 0xffffff, -HALF);
             return;
         }
@@ -1150,7 +1150,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         if fence != 0. {
             edge(b, st, if fence < 0. { left } else { right }, fence, a, z, f, &look, shape);
         }
-        paving_pattern(b, &st.stop.code, left, right, a, z, f);
+        paving_pattern(b, &st.stop.code, left, right, a, z, f, st.d);
         if leaning {
             for &span in &roofs {
                 lean(b, span, x, w, outer, &look);
@@ -1299,7 +1299,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let left = js::min(lo, out - far);
         let right = js::max(hi, gap_at(c, st.d) - out + far);
         let wide = if tall { 0.5 } else { 0. };
-        b.sweep(Mat::CEMENT, a, z, &[P(left - wide, -1.36), P(left - wide, -0.42), P(right + wide, -0.42), P(right + wide, -1.36)], 0x767771, 2.2, 3.2);
+        lay_deck(b, st, aprons, a, z, left - wide, right + wide, 0x767771);
         // The frames take the survey of the station, without either side's.
         let plain = Look { beam: common.beam, ceiling: common.ceiling, ..look(route, id, 0., None) };
         if tall {
@@ -1318,7 +1318,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             onyang_sides(b, a, z, left, right);
         }
         if bridge {
-            overpass(b, st.d + 5., left, right, common.fascia.unwrap_or(0x2e5986), false);
+            overpass(b, st.d + 5., left, right, common.fascia.unwrap_or(0x2e5986), false, None);
         }
         catenary(b, st, left, right, false, false, None);
         return;

@@ -3,6 +3,7 @@ use super::view::{Motion, View};
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
+use crate::scene::concourse::station_hall;
 use crate::scene::gwangmyeong::gwangmyeong_layout;
 use crate::scene::materials::LightMode;
 use crate::scene::traffic::Beam;
@@ -345,7 +346,14 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         } else {
             side * if is_tube(c, dist) || side <= 0. { 1.94 } else { gap_at(c, dist) + 1.93 }
         };
-        let pos = c.place(dist, x * c.layout_sign(dist), if in_station { 3.98 } else { 2.55 });
+        // Upstairs in the ticket hall the same lamps hang from its ceiling.
+        let hall = if in_station && view.flying() && !airborne { station_hall(c, at) } else { None };
+        let height = match hall {
+            Some(hall) if view.eye.position.y - pt.y > hall.y + 0.8 => hall.y + 2.45,
+            _ if in_station => 3.98,
+            _ => 2.55,
+        };
+        let pos = c.place(dist, x * c.layout_sign(dist), height);
         let fixture = if c.tunnel(dist) {
             1.
         } else if roof > 0.2 {

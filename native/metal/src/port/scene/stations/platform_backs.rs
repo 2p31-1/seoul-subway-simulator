@@ -4,10 +4,11 @@ use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use crate::scene::platform_finish::open_paving;
 use crate::scene::way::gap_at;
 
 const ROOF_DECK: Mat = mat("roof-deck");
-const PAVING_OPEN: Mat = mat("paving-open");
+const WAVE_TILE: Mat = mat("wave-tile");
 const WALL_SQUARE: Mat = mat("wall-square");
 
 // Rear edges of the Gyeongbu and Janghang side platforms, where photographs
@@ -42,6 +43,23 @@ fn paned(id: &str) -> Option<Paned> {
         }
         _ => return None,
     })
+}
+
+// Ribbed cream sheets in a green frame. Banghak (#785) has windows all along,
+// Nokcheon (#786, #29600, #33392) a small one in every fourth bay.
+struct Ribbed {
+    sheet: u32,
+    paint: u32,
+    rails: [f64; 3],
+    window: [f64; 2],
+    every: f64,
+}
+fn ribbed(id: &str) -> Option<Ribbed> {
+    match id {
+        "115" => Some(Ribbed { sheet: 0xe2dfcf, paint: 0x7f9a86, rails: [0.14, 1.04, 2.22], window: [1.08, 2.18], every: 1. }),
+        "117" => Some(Ribbed { sheet: 0xe6e4d6, paint: 0x5b9a6a, rails: [0.14, 1.16, 2.14], window: [1.2, 2.1], every: 4. }),
+        _ => None,
+    }
 }
 
 /// Running direction served by the side platform at `x`: 1 away from the head of the line.
@@ -210,6 +228,47 @@ pub fn platform_back(b: &Batch, id: &str, x: f64, s: f64, a: f64, z: f64, f: f64
             let d = a + (i + 0.25) * pitch;
             b.box_(Mat::STEEL, d, x - s * 0.045, f + 1.49, 1.16, 0.8, 0.05, 0x2e3332);
             b.box_(Mat::GLASS, d, x - s * 0.075, f + 1.49, 1.04, 0.68, 0.02, 0x9fb9b4);
+        }
+        return true;
+    }
+    if let Some(ribs) = ribbed(id) {
+        let top = roof - 0.06;
+        let q = x - s * 0.09;
+        let n = js::round((z - a) / 1.24);
+        let pitch = (z - a) / n;
+        let foot = [P3(x, -1.3, 0.5), P(x, f + 0.08), P(x - s * 0.2, f + 0.08), P(x - s * 0.2, f)];
+        b.sweep(Mat::CEMENT, a, z, &foot, 0x9b9c98, 2., 3.2);
+        let [low, high] = ribs.window;
+        let open = ribs.every == 1.;
+        let sheets = if open { vec![[0.08, low], [high, top - f]] } else { vec![[0.08, top - f]] };
+        for [u, v] in sheets {
+            b.sweep(ROOF_DECK, a, z, &[P(x - s * 0.02, f + u), P(x - s * 0.02, f + v)], ribs.sheet, 0.8, 6.);
+            b.sweep(Mat::BASE, a, z, &[P(x + s * 0.02, f + v), P(x + s * 0.02, f + u)], ribs.sheet, 1., 3.2);
+        }
+        let rail = |near: f64, far: f64, h: f64, r: f64| {
+            [P(x - s * near, f + h - r), P(x - s * far, f + h - r), P(x - s * far, f + h + r), P(x - s * near, f + h + r)]
+        };
+        for h in ribs.rails {
+            b.sweep(Mat::PAINT, a, z, &rail(0.02, 0.1, h, 0.035), ribs.paint, 1., 3.2);
+        }
+        for i in js::range_to(0., n) {
+            let d = js::min(z - 0.05, js::max(a + 0.05, a + i * pitch));
+            b.box_(Mat::PAINT, d, q, (f + 0.08 + top) / 2., 0.06, top - f - 0.08, 0.075, ribs.paint);
+        }
+        let (mid, tall) = (f + (low + high) / 2., high - low);
+        if open {
+            b.sweep(Mat::GLASS, a, z, &[P(x - s * 0.02, f + low), P(x - s * 0.02, f + high)], 0xb8cdd0, 1., 3.2);
+            for h in [low + 0.03, high - 0.03] {
+                b.sweep(Mat::STEEL, a, z, &rail(0.03, 0.08, h, 0.03), 0xe3e4e0, 1., 3.2);
+            }
+            for i in js::range(0., n) {
+                b.box_(Mat::STEEL, a + (i + 0.5) * pitch, x - s * 0.055, mid, 0.05, tall, 0.05, 0xe3e4e0);
+            }
+        } else {
+            for i in js::upto(1., n, ribs.every) {
+                b.box_(Mat::STEEL, a + (i + 0.5) * pitch, x - s * 0.045, mid, 0.05, tall, pitch - 0.14, 0x2e3332);
+                b.box_(Mat::GLASS, a + (i + 0.5) * pitch, x - s * 0.075, mid, 0.02, tall - 0.12, pitch - 0.26, 0x9fb9b4);
+            }
         }
         return true;
     }
@@ -384,7 +443,9 @@ pub fn stone_dado(b: &Batch, x: f64, s: f64, a: f64, z: f64, f: f64, roof: f64) 
     b.sweep(ROOF_DECK, a, z, &[P(x - s * 0.075, head + 0.05), P(x - s * 0.075, roof)], 0xe3e4e0, 0.8, 6.);
 }
 /// Patterned paving, laid just above the plain floor of a platform.
-pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64, f: f64) {
+#[allow(clippy::too_many_arguments)]
+pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64, f: f64, steps: f64) {
+    let stone = open_paving(&b.course.line.code, id);
     if id == "120" {
         // Seokgye (#268, #26743): grey bands along the platform, 0.6 m apart.
         let l = left + 1.25;
@@ -392,24 +453,31 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
         let n = js::max(1., js::round((r - l) / 1.2));
         let w = (r - l) / n;
         for i in js::range(0., n) {
-            b.sweep(
-                PAVING_OPEN,
-                a + 0.3,
-                z - 0.3,
-                &[P(l + (i + 0.25) * w, f + 0.005), P(l + (i + 0.75) * w, f + 0.005)],
-                0x85827c,
-                2.12,
-                3.2,
-            );
+            let u = l + (i + 0.25) * w;
+            let v = u + w / 2.;
+            let band = |p: f64, q: f64| b.sweep(stone, p, q, &[P(u, f + 0.005), P(v, f + 0.005)], 0x85827c, 2.12, 3.2);
+            // The bands beside the steps go on past their opening.
+            if v > (l + r) / 2. - 1.1 && u < (l + r) / 2. + 1.1 {
+                band(a + 0.3, steps - 7.);
+                band(steps + 7., z - 0.3);
+            } else {
+                band(a + 0.3, z - 0.3);
+            }
         }
+    } else if id == "P142" || id == "P154" {
+        // Gasan (#543) and Hwaseo (#797): plain grey slabs along the doors, waved
+        // tiles behind, green at Gasan.
+        let [l, r] = if left > 0. { [left + 1.9, right - 0.35] } else { [left + 0.35, right - 1.9] };
+        let color = if id == "P142" { 0x73887a } else { 0x74776f };
+        b.sweep(WAVE_TILE, a + 0.3, z - 0.3, &[P(l, f + 0.005), P(r, f + 0.005)], color, 0.8, 3.2);
     } else if id == "158" {
         // Jemulpo (#2041): thin pale strips across and along the dark stone.
         for d in js::upto(a + 2.1, z - 0.4, 4.2) {
-            b.sweep(PAVING_OPEN, d - 0.09, d + 0.09, &[P(left + 1.25, f + 0.0045), P(right - 1.25, f + 0.0045)], 0xc9c6bd, 2.12, 3.2);
+            b.sweep(stone, d - 0.09, d + 0.09, &[P(left + 1.25, f + 0.0045), P(right - 1.25, f + 0.0045)], 0xc9c6bd, 2.12, 3.2);
         }
         for o in [-1., 1.] {
             b.sweep(
-                PAVING_OPEN,
+                stone,
                 a + 0.3,
                 z - 0.3,
                 &[P((left + right) / 2. + o * 1.05 - 0.09, f + 0.005), P((left + right) / 2. + o * 1.05 + 0.09, f + 0.005)],
@@ -425,7 +493,7 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
         for (i, d) in js::upto(a + 1.6, z - 1., 2.1).enumerate() {
             for k in if i % 2 != 0 { [-0.1, 0.62] } else { [-1., 1.] } {
                 let x = m + k * o;
-                b.sweep(PAVING_OPEN, d - 0.15, d + 0.15, &[P(x - 0.3, f + 0.005), P(x + 0.3, f + 0.005)], 0x3a3634, 2.12, 3.2);
+                b.sweep(stone, d - 0.15, d + 0.15, &[P(x - 0.3, f + 0.005), P(x + 0.3, f + 0.005)], 0x3a3634, 2.12, 3.2);
             }
         }
     } else if id == "P157" {
@@ -440,7 +508,7 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
             let j = h * 5. % js::max(1., n - 1.);
             let w = if h % 3. != 0. { 1.2 } else { 0.6 };
             let slab = [P(l + j * 0.6, f + 0.005), P(l + j * 0.6 + w, f + 0.005)];
-            b.sweep(PAVING_OPEN, d, d + if h % 2. != 0. { 1.8 } else { 1.2 }, &slab, 0x8a7567, 2.12, 3.2);
+            b.sweep(stone, d, d + if h % 2. != 0. { 1.8 } else { 1.2 }, &slab, 0x8a7567, 2.12, 3.2);
         }
     } else if id == "121" {
         // Sinimun (#789, #26742): grey strips cross every 0.9 m both ways.
@@ -450,7 +518,7 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
         let w = (r - l) / n;
         for i in js::range(0., n) {
             b.sweep(
-                PAVING_OPEN,
+                stone,
                 a + 0.3,
                 z - 0.3,
                 &[P(l + (i + 0.34) * w, f + 0.005), P(l + (i + 0.66) * w, f + 0.005)],
@@ -460,7 +528,7 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
             );
         }
         for d in js::upto(a + 0.8, z - 0.6, 0.9) {
-            b.sweep(PAVING_OPEN, d - 0.15, d + 0.15, &[P(l, f + 0.0045), P(r, f + 0.0045)], 0x85837f, 2.12, 3.2);
+            b.sweep(stone, d - 0.15, d + 0.15, &[P(l, f + 0.0045), P(r, f + 0.0045)], 0x85837f, 2.12, 3.2);
         }
     }
 }

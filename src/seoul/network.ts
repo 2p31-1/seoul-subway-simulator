@@ -16,7 +16,6 @@ import {applyBooking,type Booking} from './service.ts'
 import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
 import dips from './tunnel-dips.json' with {type:'json'}
-import leas from './surface-points.json' with {type:'json'}
 import grounds from './surface-levels.json' with {type:'json'}
 import numbers from './platform-numbers.json' with {type:'json'}
 // [forward, reverse] by service and station code. See docs/seoul-platform-numbers.md.
@@ -24,8 +23,6 @@ const platformNumbers:Record<string,(number|null)[]>=numbers
 const portals:Record<string,number[]>=gates
 // Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 const valleys:Record<string,number[][]>=dips
-// The ground along a leg that leaves the straight line between its stations.
-const fields:Record<string,number[][]>=leas
 // The land beside open cuts between two stations, from scripts/seoul/surface-levels.mjs.
 const surfaces:Record<string,number[][]>=grounds
 const heights:Record<string,number[]>=levels
@@ -240,7 +237,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
   // section. Keep the same rolling stock cap and curve advisory as outside.
   const tunnelLimit=/^K[oefh]/.test(line.code)?line.max:Math.min(80,line.max)
-  const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[],field:[number,number][]=[],surface:NonNullable<Track['surface']>=[]
+  const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[],surface:NonNullable<Track['surface']>=[]
   let han:Track['han']
   const outside=labels.map(s=>line.code==='KcS'&&s.name==='가좌'||type==='서울 급행'&&s.name==='서울역'||openAir(line.code.slice(0,2),s.code,s.name))
   const stops:Track['stops']=labels.map(({name},j)=>{
@@ -269,7 +266,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const isle=mixed&&dir===(name==='새절'?1:-1)
     if(second&&sig==='RPRPR'||line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
     else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
-    else if(sig==='XLPLX'||name==='군포')siding='flank'
+    else if(sig==='XLPLX'||name==='군포'||/^K3$/.test(line.code)&&name==='지축'&&sig==='RRPRR')siding='flank'
     else if(sig==='PLXXLP'||/^PRT+RP$/.test(sig)||gyeongin&&name==='구일')siding=inner?'bypass':'through'
     else if(gyeongin||sig.includes('SPRRPS')||sig==='RPRRPR'||sig==='RPSSPR'||sig.includes('LPXXPL')||
       /^SP.+PS$/.test(sig)||name==='수원'&&line.code.startsWith('K1'))siding=inner?'inner':'outer'
@@ -307,6 +304,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Cheonan: Line 1 has platforms 5 and 8, the outer faces of two islands
     // 32 m apart. The Janghang line uses the inner faces.
     if(line.code==='K1S'&&name==='천안')siding='outer'
+    // Osan, Seojeongni, Pyeongtaek and Seonghwan: the booked roads are the
+    // inner faces of the high islands, with low ones for the Gyeongbu line
+    // in between. Hwaseo has two Gyeongbu roads around a disused platform.
+    if(line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)||
+      line.code.startsWith('K1')&&labels[j].code==='P154')siding='through'
     // Two islands north of Changdong. The booked OSM ways are 4 to 7 m apart,
     // so trains use the middle pair, platforms 2 and 3. The outer faces belong
     // to loops. Uijeongbu differs: its main roads are platform 1, the outer
@@ -460,6 +462,15 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
         approach('청라국제도시',1670,6090,[[1670,21],[3650,39],[4200,39],[6090,24]])
       }
     }
+    // The Mangu line keeps to the street from Gwangun University to the
+    // Jungnangcheon embankment, then runs above the roofs to Sangbong (window
+    // view DRWXtPhUCZU 00:30–06:30). Heights are estimates from those views
+    // and the 64 m DEM. Distances are from Gwangun University.
+    if(next&&line.code==='KfG'&&[name,next.name].includes('광운대')&&[name,next.name].includes('상봉')){
+      const levels=[[1350,24.9],[2350,24.2],[2760,28.3],[3450,29.4]]
+      const south=name==='광운대'
+      for(const [u,y] of south?levels:levels.reverse())profile.push([south?d+u:distances[j+1]-u,y,0])
+    }
     // Approximate low points between the published station elevations.
     if(next&&line.code==='K8'&&[name,next.name].includes('장자호수공원')&&[name,next.name].includes('암사역사공원')){
       profile.push([(d+distances[j+1])/2,-22,0])
@@ -472,10 +483,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     if(next)for(const [u,y] of valleys[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]??[]){
       profile.push([d+(distances[j+1]-d)*u,y,0])
     }
-    // Levels read from cab recordings come before the computed ones.
-    const read:number[][]|undefined=next?fields[[line.code,labels[j].code,next.code].join(' ')]:undefined
-    for(const [u,y] of read??[])field.push([d+(distances[j+1]-d)*u,y])
-    const levels=next&&!read&&surfaces[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
+    const levels=next&&surfaces[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
     if(levels)surface.push(levels.map(([u,y])=>[d+(distances[j+1]-d)*u,y]))
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&gyeonginRoad
@@ -505,7 +513,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:sinnae?-dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam||sinnae||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:line.code==='K3'&&name==='충무로'?11.4:line.code==='Kp'&&island?10:line.code==='K1S'&&labels[j].code==='P172'?11.4:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg'||line.code.startsWith('K1')&&!gyeongin)?9:line.code.startsWith('K9')?({'909':6.6,'917':6.8,'927':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:line.code==='K3'&&name==='충무로'?11.4:line.code==='Kp'&&island?10:line.code==='K1S'&&['P169','P172'].includes(labels[j].code)?11.4:line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)?8:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg'||line.code.startsWith('K1')&&!gyeongin)?9:line.code.startsWith('K9')?({'909':6.6,'917':6.8,'927':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
@@ -530,7 +538,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   const opposite=/^K[1c-io]/.test(line.code)||fourth&&dir===-1?1:-1
   const crossing=fourth?labels.findIndex(s=>s.name==='남태령'):-1
   const changeAt=fourth?(distances[crossing]+distances[crossing+dir])/2:undefined
-  return {path,stops,zones,profile,water,surface,opposite,changeAt,han,...(land&&{ground:land}),...(field.length&&{field})}
+  return {path,stops,zones,profile,surface,water,opposite,changeAt,han,...(land&&{ground:land})}
 }
 const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
 function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{

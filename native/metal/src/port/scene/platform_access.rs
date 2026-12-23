@@ -1,6 +1,7 @@
 //! src/scene/platform-access.ts
-use super::geometry::{Batch, BoxCall};
+use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
+use super::way::siding_at;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -113,13 +114,128 @@ pub fn pierce(a: f64, z: f64, left: f64, right: f64, wells: &[Well], mids: &[f64
         lay(start, d - 7., left, right);
         let mut x = left;
         for mid in mids {
-            lay(d - 7., d + 7., x, mid - half);
+            // A platform beside the slab leaves it whole.
+            if mid + half <= left || mid - half >= right {
+                continue;
+            }
+            if mid - half > x + 0.01 {
+                lay(d - 7., d + 7., x, mid - half);
+            }
             x = mid + half;
         }
-        lay(d - 7., d + 7., x, right);
+        if right > x + 0.01 {
+            lay(d - 7., d + 7., x, right);
+        }
         start = d + 7.;
     }
     lay(start, z, left, right);
+}
+
+/// Length of the passage at the foot of the steps.
+const PASSAGE_RUN: f64 = 2.65;
+/// The cut face of the platform and deck above the foot of the steps. Without
+/// a ticket hall below, a short tiled passage turns away out of sight.
+pub fn underpass_end(b: &Batch, d: f64, x: f64, f: f64, hall: bool) {
+    let foot = f - UNDERPASS_DROP;
+    let head = foot + 2.5;
+    let end = d + 7.;
+    b.box_(Mat::CEMENT, end + 0.05, x, (f - 0.15 + head) / 2., 2.21, f - 0.15 - head, 0.1, 0xa9adab);
+    if hall {
+        return;
+    }
+    let run = PASSAGE_RUN - 0.05;
+    let mid = end + run / 2.;
+    b.box_(Mat::GRANITE, mid, x, foot - 0.066, 2.2, 0.132, run, 0xb7b7b2);
+    b.box_(Mat::BASE, mid, x, head + 0.06, 2.2, 0.12, run, 0xd8d8d2);
+    b.box_(Mat::LAMP, mid, x, head - 0.02, 0.16, 0.04, 1.8, 0xf6f3e8);
+    b.box_(Mat::BASE, end + run, x, (foot + head) / 2., 2.2, head - foot, 0.1, 0xd5d3ca);
+    for side in [-1., 1.] {
+        b.box_(Mat::BASE, mid, x + side * 1.1, (foot + head) / 2., 0.06, head - foot, run, 0xd5d3ca);
+    }
+}
+
+/// Half widths of a stairwell.
+pub struct Stairwell {
+    /// Towards the track.
+    pub inner: f64,
+    /// Towards the wall.
+    pub outer: f64,
+}
+/// Gyeyang has an escalator beside the stairs, so its opening reaches the
+/// wall-side columns. Every other surface station keeps the common opening.
+pub fn stairwell(c: &Course, st: &Platform) -> Stairwell {
+    let wide = c.line.code == "Ka" && st.stop.code == "I110";
+    Stairwell { inner: STAIR_HALF, outer: if wide { 1.6 } else { STAIR_HALF } }
+}
+
+/// Lateral spans of the openings for the steps down to a ticket hall or a
+/// street passage, from the middle of the outermost tracks. `gap` is the
+/// distance between those tracks.
+pub fn stair_holes(c: &Course, st: &Platform, gap: f64) -> Vec<[f64; 2]> {
+    if !below_concourse(st) {
+        return vec![];
+    }
+    // Each of a pair of islands lies halfway between its own two tracks.
+    let mid = if matches!(st.siding.as_deref(), Some("outer" | "inner")) {
+        (gap - js::abs(siding_at(c, st.d))) / 2.
+    } else {
+        gap / 2. + st.edge + js::max(4.1, js::min(js::or(st.width.unwrap_or(0.), 5.3), 7.7)) / 2.
+    };
+    let Stairwell { inner, outer } = stairwell(c, st);
+    vec![[-mid - outer, -mid + inner], [mid - inner, mid + outer]]
+}
+/// The same openings from the platforms themselves, in station coordinates.
+pub fn apron_holes(aprons: &[Apron]) -> Vec<[f64; 2]> {
+    let mid = |p: &Apron| (p.left + p.right) / 2.;
+    let mut holes: Vec<_> = aprons.iter().map(|p| [mid(p) - STAIR_HALF, mid(p) + STAIR_HALF]).collect();
+    js::sort_by(&mut holes, |p, q| p[0] - q[0]);
+    holes
+}
+
+/// A solid ticket hall under the platforms, with a shaft left for each flight
+/// and for the passage at its foot. Wells are sorted across the line.
+#[allow(clippy::too_many_arguments)]
+pub fn around_wells(b: &Batch, wells: &[[f64; 2]], access: f64, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32) {
+    let (a, z) = (d - l / 2., d + l / 2.);
+    let (left, right) = (x - w / 2., x + w / 2.);
+    let lo = js::max(a, access - 7.);
+    let hi = js::min(z, access + 7. + PASSAGE_RUN);
+    let mut cut = wells.iter().filter(|[p, q]| *q > left && *p < right).peekable();
+    if hi <= lo || cut.peek().is_none() {
+        b.box_(key, d, x, y, w, h, l, color);
+        return;
+    }
+    let part = |u: f64, v: f64, p: f64, q: f64| {
+        if v - u > 0.01 && q - p > 0.01 {
+            b.box_(key, (u + v) / 2., (p + q) / 2., y, q - p, h, v - u, color);
+        }
+    };
+    part(a, lo, left, right);
+    part(hi, z, left, right);
+    let mut from = left;
+    for &[p, q] in cut {
+        part(lo, hi, from, p);
+        from = js::max(from, q);
+    }
+    part(lo, hi, from, right);
+}
+
+/// Structural deck under both platforms and the tracks. The holes keep the
+/// 14 m opening of the steps free through its full depth.
+#[allow(clippy::too_many_arguments)]
+pub fn under_deck(b: &Batch, d: f64, a: f64, z: f64, lo: f64, hi: f64, holes: impl IntoIterator<Item = [f64; 2]>, color: u32) {
+    let strip = |u: f64, v: f64, l: f64, r: f64| {
+        b.sweep(Mat::CEMENT, u, v, &[P(l, -1.36), P(l, -0.42), P(r, -0.42), P(r, -1.36)], color, 2.2, 3.2);
+    };
+    strip(a, d - 7., lo, hi);
+    strip(d + 7., z, lo, hi);
+    let mut edge = lo;
+    for [l, r] in holes.into_iter().chain([[hi, hi]]) {
+        if l > edge + 0.01 {
+            strip(d - 7., d + 7., edge, l);
+        }
+        edge = r;
+    }
 }
 
 /// The same treads used by the station meshes. This covers custom stair
@@ -142,7 +258,7 @@ fn tread(call: &BoxCall) -> Option<Tread> {
     if turned || w < 0.97 || w > 5.6 || h < 0.065 || l < 0.21 || l > 1.55 {
         return None;
     }
-    let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER].contains(&key);
+    let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
     solid.then_some(Tread { d, x, y: y + h / 2., w, l })
 }
 /// `boxes` are the boxes of the station batch, in the order of the calls.

@@ -5,6 +5,7 @@ import {displayLine} from '../identity.ts'
 import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
 import {doorFinish} from './platform-finish.ts'
+import {doorHead} from './stations/door-heads.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -520,6 +521,25 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       if(stop===next)horizontal(p,384+o*166,50,o,30,tone)
     }
   }
+  // Dobongsan, photographs 832, 41190 and 41455: a long white board in a
+  // dark frame. Drawn at twice the height for a face eight times as wide.
+  function dobongsanExit(p:Ctx){
+    p.save();p.scale(1,2)
+    p.fillStyle='#23262b';p.fillRect(0,0,1024,128)
+    p.fillStyle='#f4f3ee';p.fillRect(6,8,1012,112)
+    up(p,52,64,34,ink)
+    for(const [n,ko,en,x,y] of [['1','도봉산입구','Dobongsan Mt.',112,38],['2','서울창포원','Iris Garden',112,90],['3','환승센터','Transfer Center',300,64]] as const){
+      p.fillStyle=yellow;p.fillRect(x-14,y-14,28,28);label(p,n,x,y+1,22,24,ink)
+      label(p,ko,x+88,y-6,24,136,ink);label(p,en,x+88,y+14,12,136,ink,500)
+    }
+    p.fillStyle=yellow;p.fillRect(470,8,196,112)
+    label(p,'나가는 곳',568,49,42,176,ink,600);label(p,'Exit   出口',568,92,22,160,ink,500)
+    label(p,'갈아타는 곳',768,49,38,172,ink);label(p,'Transfer  换乘  乗換',768,90,18,172,ink,500)
+    badge(p,908,64,34,'1','#1f4f9e')
+    p.strokeStyle=ink;p.lineWidth=9;p.beginPath();p.arc(976,54,17,Math.PI,0);p.lineTo(993,84);p.stroke()
+    p.fillStyle=ink;p.fill(new Path2D('M944 54H974L959 80Z'))
+    p.restore()
+  }
   function exit(p:Ctx,far=false){
     if(everline)return everlineExit(p)
     if(gold){
@@ -563,6 +583,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(jayang)return jayangExit(p,far)
+    if(line.code==='K7'&&s.code==='710')return dobongsanExit(p)
     // Namwirye, 6318: an orange field on a dark board. The extensions
     // of Lines 7 and 8 use the same kind.
     if(line.code==='K7'&&Number(s.code)>=751||line.code==='K8'&&(Number(s.code)<=809||s.code==='821')){
@@ -570,6 +591,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.fillStyle='#f0a02c';p.fillRect(14,20,640,216)
       label(p,'나가는 곳',250,128,96,420,ink)
       label(p,'Exit',560,98,52,170,ink,500);label(p,'出口',560,164,42,170,ink,500)
+      if(namwirye)for(const n of [1,2,3,4,5]){
+        p.fillStyle='#f0a02c';p.fillRect(640+n*36,104,30,48)
+        label(p,String(n),655+n*36,129,34,26,ink)
+      }
       up(p,890,128,66,white)
       return
     }
@@ -719,9 +744,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(stationHouse(line.code,s.code)){
-      // Separate blue letters on the wall or glass.
-      label(p,name+'역',640,92,150,900,'#2453a8')
-      label(p,english(s)+' Station',640,212,60,900,'#2453a8',600)
+      // Separate blue letters on the wall or glass. Wollong has a blue
+      // panel and Yangjeong a green one.
+      const panel={K333:'#2468b4',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
+      if(panel){p.fillStyle=panel;p.fillRect(290,0,700,256)}
+      label(p,name+'역',640,92,150,wide,ink)
+      label(p,english(s)+' Station',640,212,60,wide,ink,600)
       return
     }
     p.fillStyle=blue;p.fillRect(0,0,1280,256)
@@ -1005,8 +1033,37 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   // short. The screen-door header is viewed from inside the platform.
   const special=gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation||hongikRail
   const bare=line.code.startsWith('K2')&&s.code==='211'
-  const flush=seoulMetro&&!jayang&&!special&&!bare?lintel(line.code,s.code):undefined
+  const flush=seoulMetro&&!jayang&&!special&&!bare&&doorHead(line.code,s.code)?.band===undefined?lintel(line.code,s.code):undefined
+  // White names on a slate band, over every platform door of Line 6 and the
+  // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
+  function slateHeader(p:Ctx,ground:number,side:number,prev?:Stop,next?:Stop){
+    const six=line.code==='K6',faint='#b4b8be'
+    p.fillStyle='#'+ground.toString(16).padStart(6,'0');p.fillRect(0,0,768,128)
+    const caption=(stop:Stop,x:number,big:boolean,hue:string)=>{
+      const size=big?35:23,width=big?150:84,half=Math.min(width,[...stop.name].length*size*.96)/2
+      if(!six)badge(p,x-half-(big?28:17),big?54:58,big?21:13,stop.code,color)
+      label(p,stop.name,x,big?54:58,size,width,hue)
+      if(six){
+        if(big)label(p,stop.code,x+half+17,44,14,30,hue,500)
+        label(p,english(stop),x,big?82:77,big?17:12,big?150:96,hue,500)
+        label(p,stationReading(stop).split(' ')[0],x,big?101:91,big?13:10,big?140:90,hue,500)
+      }else{
+        const at=x+half+(big?48:38)
+        label(p,english(stop),at,big?46:53,big?14:10,big?84:62,hue,500)
+        label(p,stationReading(stop),at,big?64:65,big?11:8,big?84:62,hue,500)
+      }
+    }
+    caption(s,six?384:372,true,white)
+    if(prev)caption(prev,384-side*(six?250:285)-(six?0:16),false,faint)
+    if(next)caption(next,384+side*(six?250:285)-(six?0:16),false,white)
+    if(!next)return
+    if(!six)return horizontal(p,384+side*(side>0?152:140),57,side,25,white)
+    p.save();p.translate(384+side*186,58);p.scale(side,1)
+    p.fillStyle='#eba03a';p.fill(new Path2D('M-8 -9L8 0L-8 9Z'));p.restore()
+  }
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const strip=doorHead(line.code,s.code)
+    if(strip?.band!==undefined)return slateHeader(p,strip.band,side,prev,next)
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
     // Names are printed straight onto the lintel, which carries its own stripe.
@@ -1015,7 +1072,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     const plain=bare||flush==='grey'||doorFinish(line.code,s.code)?.plain===true,hue=plain?white:ink
     if(!flush){
       p.fillStyle=bare?'#74787b':plain?'#62676c':'#f4f4f2';p.fillRect(0,0,768,128)
-      if(!plain){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
+      if(!plain&&strip?.stripe!==false){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
     }
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)

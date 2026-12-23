@@ -307,6 +307,12 @@ const transferStrips:Record<string,string>={
   '518':'#16835a','525':'#1c4fa3','547':'#cf6f7d','612':'#df7a3a','622':'#3f9e5f',
   '626':'#6b48b8','633':'#e08a58','634':'#4a3f86','644':'#17429c','645':'#4c6b43'
 }
+// Second names in brackets after the name, each read from a photograph
+// listed in docs/seoul-platform-form.md.
+const secondNames:Record<string,string>={
+  '716':'서울과학기술대','720':'한국열린사이버대','721':'서일대입구','738':'살피재','744':'구로구청',
+  '813':'평화의문','814':'송파구청','815':'한솔병원','823':'성남법원·검찰청','824':'신구대학교'
+}
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
   const {stop}=st,tone=wingTone[route.slice(0,2)]
@@ -327,6 +333,15 @@ function wing(route:string,st:Platform):Panel{
       p.fillStyle=strip;p.fillRect(0,212,1536,49)
       if(stop.code==='618'){p.fillStyle='#064dca';p.fillRect(0,242,1536,12)}
     }
+    // Transfer guide on the trailing side: printed on the green strip at
+    // Jamsil (7524), on a separate orange plate at Garak Market (5505).
+    if(wall&&(stop.code==='814'||stop.code==='817')){
+      const x=768-side*(stop.code==='817'?485:560),orange=stop.code==='817'
+      if(orange){p.fillStyle='#e07a34';p.fillRect(x-270,196,540,66)}
+      p.save();p.translate(x+side*(orange?232:165),orange?229:237);p.scale(side,1)
+      p.strokeStyle=white;p.lineWidth=7;p.beginPath();p.moveTo(-20,0);p.lineTo(16,0);p.moveTo(1,-15);p.lineTo(17,0);p.lineTo(1,15);p.stroke();p.restore()
+      text(p,orange?'3호선 갈아타는 곳':'2호선 갈아타는 곳',x,orange?229:237,orange?44:34,orange?380:270,white)
+    }
     p.save();p.translate(768,329);p.scale(-side,1)
     const top=swept?'M-184 -65L70 -326H486L232 -65Z':'M-184 -65L42 -326H200V-65Z'
     const bottom=swept?'M-184 65L130 405H543L232 65Z':'M-184 65L88 405H200V65Z'
@@ -342,7 +357,14 @@ function wing(route:string,st:Platform):Panel{
     pill(p,710,146,116,116,58,white)
     text(p,stop.code,768,206,53,107,line)
     const cheonho=stop.code==='811'
-    text(p,stop.name,cheonho?682:769,329,old?86:75,cheonho?172:456,white)
+    const second=wall&&secondNames[stop.code]
+    if(second){
+      // Both parts keep clear of the arrows, 250 px to either side.
+      const size=old?86:75,first=stop.name.length*size*.88,rest=(second.length+.5)*38,fit=Math.min(1,450/(first+rest+10))
+      const at=769-(first+rest+10)*fit/2
+      text(p,stop.name,at+first*fit/2,329,size*Math.max(fit,.8),first*fit,white)
+      text(p,'('+second+')',at+(first+10+rest/2)*fit,336,42*Math.max(fit,.8),rest*fit,white)
+    }else text(p,stop.name,cheonho?682:769,329,old?86:75,cheonho?172:456,white)
     if(cheonho)text(p,'(풍납토성)',886,340,44,191,white)
     const cx=768-side*48
     text(p,stop.en+(cheonho?' (Pungnaptoseong)':''),cx,437,44,286,white,500)
@@ -779,6 +801,7 @@ const uiBoard=(stop:Stop):Panel=>({width:2.44,height:1.3,px:1200,py:640,edge:0x5
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
+  if(st.outside&&line.code==='K4')return linePlaque(line,st)
   if(line.code==='Km')return goldline(st.stop)
   if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
   if(line.code==='K7'&&st.stop.code==='709')return wing(line.code,st)
@@ -889,6 +912,32 @@ function roundColumn(stop:Stop):Panel{
       text(p,station.name,x,war?536:548,35,175,c)
       text(p,station.en,x,582,21,173,c,500)
       text(p,readings[station.name]??'',x,609,15,174,c,500)
+    }
+  }}
+}
+
+// Turquoise sheet bent round the wide posts at Gongdeok, 20171103 and
+// 20180516 경의중앙선 공덕역 역명판. The half of the next stop is in black.
+function gongdeokColumn(stop:Stop):Panel{
+  return {width:.5,height:.675,px:400,py:540,bend:true,paint(p,side,prev,next){
+    p.fillStyle='#22aab4';p.fillRect(0,0,400,540)
+    p.fillStyle='#4ac3c8';p.fillRect(12,14,376,512)
+    const number=(x:number,y:number,r:number,s:string,c:string)=>{
+      p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=c;p.lineWidth=2.5;p.stroke()
+      text(p,s,x,y+1,r*.8,r*1.66,c,500)
+    }
+    number(200,68,45,stop.code,ink)
+    text(p,stop.name.split('').join('   '),200,165,78,250)
+    text(p,stop.en,200,224,36,250,ink,500)
+    text(p,readings[stop.name],200,264,28,250,ink,500)
+    p.fillStyle=ink;p.fillRect(12,304,376,3);p.fillRect(199,304,3,222)
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      if(!near)continue
+      const x=200+o*96,c=near===next?ink:'#56696c'
+      number(x,346,27,near.code,c)
+      text(p,near.name,x,405,40,166,c);text(p,near.en,x,449,24,166,c,500)
+      text(p,readings[near.name]??'',x,484,18,166,c,500)
+      if(near===next)arrow(p,x+side*62,346,side,38,ink)
     }
   }}
 }
@@ -1004,6 +1053,7 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K7'&&st.stop.code==='748'&&st.side>0)return {width:.6,height:1,px:480,py:800,bend:true,paint:gwangmyeong}
   if(line.code==='K7'&&st.stop.code==='750')return {width:.76,height:1.04,px:480,py:656,bend:true,paint:onsu}
   if(line.code==='K7'&&['751','752','753'].includes(st.stop.code))return bucheon(st.stop)
+  if(line.code==='Kc'&&st.stop.code==='K312')return gongdeokColumn(st.stop)
   return metroPillar(line,st)??columnSheet(line,st)
 }
 

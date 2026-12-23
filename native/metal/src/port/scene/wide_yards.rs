@@ -1,6 +1,8 @@
 //! `src/scene/wide-yards.ts`.
-use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::open_station::Apron;
 use super::platform_finish::{OPEN_PAVING, ROOF_DECK};
+use super::seoul_facades::{FOLIAGE, tree};
 use super::way::{gap_at, siding_at};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
@@ -71,11 +73,92 @@ fn plan_of(c: &Course, st: &Platform) -> Option<&'static Plan> {
     }
 }
 
+// Osan, Seojeongni, Pyeongtaek and Seonghwan have two high islands for Line 1
+// and two low ones in between (#20279, #24952, #24564, #46927). The routes in
+// OSM run on the inner faces, platforms 2 and 7, beside the low islands. The
+// outer faces belong to loops, which are mapped side tracks here.
+struct Four {
+    /// From the Line 1 road to the Gyeongbu road beyond the low island.
+    near: f64,
+    /// To the loop beyond the high island, for trains leaving Seoul and back.
+    loops: [f64; 2],
+    /// Mapped distances every 50 m from -250: that loop, the opposite Line 1
+    /// road, and the loop beyond it.
+    mapped: [[f64; 3]; 11],
+    paving: u32,
+}
+impl Four {
+    /// Loops on the player's side and beyond the opposite road.
+    fn sides(&self, c: &Course) -> [f64; 2] {
+        let [out, back] = self.loops;
+        if c.dir == 1. { [out, back] } else { [back, out] }
+    }
+}
+#[rustfmt::skip]
+static OSAN: Four = Four { near: 8.35, loops: [11.2, 10.], paving: 0x847570, mapped: [
+    [8.9, 13., 7.8], [10., 16.1, 9.1], [10.6, 17.4, 9.5], [11.2, 18.7, 9.8], [11.8, 19.8, 10.1], [11.4, 20.9, 10.6],
+    [11.2, 21.8, 10.], [11., 22.9, 9.1], [10.6, 23.8, 8.4], [9.5, 21.8, 9.7], [6.6, 20.5, 10.3],
+] };
+#[rustfmt::skip]
+static SEOJEONGNI: Four = Four { near: 7.7, loops: [11.9, 12.5], paving: 0x9a8d72, mapped: [
+    [10.1, 15.8, 9.3], [12.4, 17.5, 12.3], [12.4, 19.5, 11.8], [11.6, 20.3, 11.9], [11.7, 20.1, 12.2], [11.8, 19.7, 12.5],
+    [12., 19.5, 12.7], [12.2, 19.1, 13.], [12.4, 17.3, 10.4], [9., 15.2, 7.9], [4.7, 14., 4.7],
+] };
+#[rustfmt::skip]
+static PYEONGTAEK: Four = Four { near: 10.75, loops: [11.2, 10.2], paving: 0x74706c, mapped: [
+    [6.7, 16.1, 8.6], [8.8, 20.3, 9.6], [10.5, 23.5, 10.6], [10.9, 24.1, 10.9], [11.2, 24.7, 10.6], [11.3, 25.5, 10.2],
+    [11.4, 26.2, 9.9], [11.2, 26.8, 9.6], [10.5, 27., 10.2], [9.8, 27.4, 10.1], [10.5, 26.5, 9.4],
+] };
+#[rustfmt::skip]
+static SEONGHWAN: Four = Four { near: 9.65, loops: [9.5, 9.8], paving: 0x7d7a76, mapped: [
+    [7.8, 17.8, 8.9], [9.6, 19.9, 11.], [9.9, 21.9, 10.5], [9.5, 23.4, 9.9], [9.5, 23.4, 9.9], [9.4, 23.6, 9.8],
+    [9.4, 23.7, 9.7], [9.4, 23.8, 9.6], [9.5, 23.8, 9.6], [9.6, 23.7, 9.1], [10., 23.1, 8.9],
+] };
+fn four_of(c: &Course, st: &Platform) -> Option<&'static Four> {
+    if !c.line.code.starts_with("K1") || st.absent {
+        return None;
+    }
+    match &*st.stop.code {
+        "P160" => Some(&OSAN),
+        "P163" => Some(&SEOJEONGNI),
+        "P165" => Some(&PYEONGTAEK),
+        "P166" => Some(&SEONGHWAN),
+        _ => None,
+    }
+}
+/// Distance to the Gyeongbu road next to the player's, for scaling the usual one.
+pub fn near_road(c: &Course, st: &Platform) -> f64 {
+    four_of(c, st).map_or(4.15, |plan| plan.near)
+}
+/// The high islands, with the player's road at the right-hand face of the first.
+pub fn four_aprons(c: &Course, st: &Platform) -> Option<Vec<Apron>> {
+    let plan = four_of(c, st)?;
+    let (e, gap) = (st.edge, gap_at(c, st.d));
+    let [own, far] = plan.sides(c);
+    Some(vec![Apron { left: e - own, right: -e, fence: 0. }, Apron { left: gap + e, right: gap + far - e, fence: 0. }])
+}
+
+// Hwaseo (#797, #46459): a disused platform between the two Gyeongbu roads,
+// now a bed of grass and round shrubs. The Line 1 roads are 21 m apart.
+struct Garden {
+    gap: f64,
+    open: f64,
+    from: f64,
+    to: f64,
+}
+const GARDEN: Garden = Garden { gap: 21.1, open: 12.6, from: -112., to: 140. };
+fn has_garden(c: &Course, st: &Platform) -> bool {
+    st.stop.code == "P154" && c.line.code.starts_with("K1")
+}
+
 /// Distance between the two Line 1 roads near a station with other roads in
 /// between.
 pub fn wide_spread(c: &Course, st: &Platform, d: f64) -> Option<f64> {
-    let Plan { open, gap, rise, fall, .. } = plan_of(c, st)?;
     let t = (d - st.d) * c.dir;
+    if has_garden(c, st) {
+        return Some(GARDEN.open + (GARDEN.gap - GARDEN.open) * (1. - smoothstep(150., 360., js::abs(t))));
+    }
+    let Plan { open, gap, rise, fall, .. } = plan_of(c, st)?;
     Some(open + (gap - open) * smoothstep(rise[0], rise[1], t) * (1. - smoothstep(fall[0], fall[1], t)))
 }
 /// The value at `u` between the neighbours in a row.
@@ -134,7 +217,8 @@ pub fn suwon_main(c: &Course, st: &Platform, d: f64, down: bool) -> Option<f64> 
 
 struct Spot<'a> {
     st: &'a Platform,
-    plan: &'static Plan,
+    plan: Option<&'static Plan>,
+    four: Option<&'static Four>,
     d: f64,
     t: f64,
     p: Frame,
@@ -143,7 +227,7 @@ struct Spot<'a> {
 /// Indices of the stations with a plan.
 struct Near(Vec<usize>);
 fn locate(c: &Course, x: f64, z: f64) -> Option<Spot<'_>> {
-    let near = c.memo.get(|| Near(c.stations.iter().enumerate().filter(|(_, st)| plan_of(c, st).is_some()).map(|(i, _)| i).collect()));
+    let near = c.memo.get(|| Near(c.stations.iter().enumerate().filter(|(_, st)| plan_of(c, st).is_some() || four_of(c, st).is_some()).map(|(i, _)| i).collect()));
     let close = |st: &&Platform| js::pow(x - st.stop.x, 2.) + js::pow(z - st.stop.y, 2.) < 760. * 760.;
     let st = near.0.iter().map(|&i| &c.stations[i]).find(close)?;
     let mut d = st.d;
@@ -153,13 +237,16 @@ fn locate(c: &Course, x: f64, z: f64) -> Option<Spot<'_>> {
         p = c.frame(d);
     }
     let across = (z - p.z) * p.dx - (x - p.x) * p.dz;
-    Some(Spot { st, plan: plan_of(c, st).unwrap(), d, t: (d - st.d) * c.dir, p, x: across })
+    Some(Spot { st, plan: plan_of(c, st), four: four_of(c, st), d, t: (d - st.d) * c.dir, p, x: across })
 }
 /// A mapped side track between the Line 1 roads, and whether it is one of the
 /// Gyeongbu roads. These stay and the rest give way to the modelled sidings.
 pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
     let Some(at) = locate(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2.) else { return Some((row, false)) };
-    let plan = at.plan;
+    if let Some(plan) = at.four {
+        return four_row(c, row, plan, &at);
+    }
+    let plan = at.plan?;
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {
         let inner = siding_at(c, at.d);
         let (near, far) = (at.x - inner, gap_at(c, at.d) - inner - at.x);
@@ -184,14 +271,45 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
     let ([x, z], [u, v]) = (end(row[0], row[1]), end(row[2], row[3]));
     Some(([x, z, u, v], true))
 }
+/// The loops follow the high islands, which are drawn straight and evenly wide.
+fn four_row(c: &Course, row: [f64; 4], plan: &Four, at: &Spot) -> Option<([f64; 4], bool)> {
+    let middle = js::abs(at.t) < 170.;
+    if js::abs(at.t) >= 250. {
+        return Some((row, false));
+    }
+    let read = |t: f64| {
+        let u = clamp((t + 250.) / 50., 0., 10.);
+        let [l, m, r] = [0, 1, 2].map(|n| between(|k| plan.mapped[k][n], plan.mapped.len(), u));
+        if c.dir == 1. { [l, m, r] } else { [r, m, l] }
+    };
+    let [_, across, _] = read(at.t);
+    if at.x > -2.6 && at.x < across + 2.6 {
+        return (!middle).then_some((row, false));
+    }
+    let [own, far] = plan.sides(c);
+    let end = |x: f64, z: f64| {
+        let Some(e) = locate(c, x, z) else { return [x, z] };
+        let [l, m, r] = read(e.t);
+        let gap = 4.3 + 2. * plan.near;
+        // The loop itself goes exactly to its place, and roads beyond it keep
+        // their distance from it.
+        let (from, to) = if at.x < 0. { (-l, -own) } else { (m + r, gap + far) };
+        let fade = 1. - smoothstep(129., 269., js::abs(e.t));
+        let shift = fade * if js::abs(e.x - from) < 1.3 { to - e.x } else { to - from };
+        [x - shift * e.p.dz, z + shift * e.p.dx]
+    };
+    let ([x, z], [u, v]) = (end(row[0], row[1]), end(row[2], row[3]));
+    Some(([x, z, u, v], middle))
+}
 /// On one of the low platforms, with some room for a mast.
 pub fn on_suwon_island(c: &Course, x: f64, z: f64) -> bool {
     let Some(at) = locate(c, x, z) else { return false };
     if at.st.stop.code != "P155" || at.t < FROM - ROOM || at.t > TO + ROOM {
         return false;
     }
+    let Some(plan) = at.plan else { return false };
     [1, 3].into_iter().any(|n| {
-        let (a, b) = (wide_road(c, at.st, at.plan, at.d, n), wide_road(c, at.st, at.plan, at.d, n + 1));
+        let (a, b) = (wide_road(c, at.st, plan, at.d, n), wide_road(c, at.st, plan, at.d, n + 1));
         at.x > js::min(a, b) + 1.2 - ROOM && at.x < js::max(a, b) - 1.2 + ROOM
     })
 }
@@ -199,6 +317,12 @@ pub fn on_suwon_island(c: &Course, x: f64, z: f64) -> bool {
 pub fn wide_yards(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     for st in &c.stations {
+        if let Some(plan) = four_of(c, st) {
+            four_yard(b, st, plan, a, z);
+        }
+        if has_garden(c, st) && !st.absent {
+            shrub_bed(b, st, a, z);
+        }
         let Some(plan) = plan_of(c, st) else { continue };
         // Ballast between the roads, where the plain between two banks would show.
         let [from, to] = [plan.roads[0][0] - 30., plan.roads[plan.roads.len() - 1][0] + 60.].map(|t| st.d + c.dir * t);
@@ -211,78 +335,158 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
             b.sweep_with(Mat::STONE, s, e, &[P(-half, -0.6), P(half, -0.6)], 0xa8a29a, 2.2, 4., bed);
         }
         if st.stop.code == "P155" {
-            low_platforms(b, st, plan, a, z);
+            for n in [1, 3] {
+                let road = |d: f64, n: usize| wide_road(c, st, plan, d, n);
+                let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
+                let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
+                let hall = Some([-161., -57.]);
+                low_platform(b, st, a, z, Low { from: FROM, to: TO, hall, paving: 0x8f8d88, green: false, axis: &axis, half: &half });
+            }
         }
     }
 }
-fn low_platforms(b: &Batch, st: &Platform, plan: &Plan, a: f64, z: f64) {
+/// One of the low islands for the Gyeongbu line, between `from` and `to`.
+struct Low<'a> {
+    from: f64,
+    to: f64,
+    /// Part covered by the station building.
+    hall: Option<[f64; 2]>,
+    paving: u32,
+    green: bool,
+    axis: &'a dyn Fn(f64) -> f64,
+    half: &'a dyn Fn(f64) -> f64,
+}
+fn reach(b: &Batch, st: &Platform, [a, z]: [f64; 2], [p, q]: [f64; 2]) -> [f64; 2] {
+    let (u, v) = (st.d + b.course.dir * p, st.d + b.course.dir * q);
+    [js::max(a, js::min(u, v)), js::min(z, js::max(u, v))]
+}
+/// Part of the low islands below the station building.
+fn roofless(code: &str) -> Option<[f64; 2]> {
+    match code {
+        "P160" => Some([-126.9, -46.2]),
+        "P163" => Some([-104.8, -26.]),
+        "P166" => Some([-18.5, 59.3]),
+        _ => None,
+    }
+}
+fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     let c = &*b.course;
-    let span = |p: f64, q: f64| {
-        let (u, v) = (st.d + c.dir * p, st.d + c.dir * q);
-        [js::max(a, js::min(u, v)), js::min(z, js::max(u, v))]
-    };
-    let [p, q] = span(FROM, TO);
+    let [p, q] = reach(b, st, [a, z], [-128., 128.]);
     if q - p < 0.05 {
         return;
     }
-    let hall = span(-161., -57.);
+    let gap = gap_at(c, st.d);
+    let [own, far] = plan.sides(c);
+    b.sweep(Mat::STONE, p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xa8a29a, 2.2, 4.);
+    for x in [plan.near / 2., gap - plan.near / 2.] {
+        let half = |_: f64| plan.near / 2. - RIM;
+        let hall = roofless(&st.stop.code);
+        low_platform(b, st, a, z, Low { from: -122., to: 122., hall, paving: plan.paving, green: true, axis: &|_| x, half: &half });
+    }
+}
+fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
+    let c = &*b.course;
+    let [p, q] = reach(b, st, [a, z], [GARDEN.from, GARDEN.to]);
+    if q - p < 0.05 {
+        return;
+    }
+    let axis = |d: f64| gap_at(c, d) / 2.;
+    let half = |d: f64| gap_at(c, d) / 2. - siding_at(c, d) - RIM;
+    let bed = |key: Mat, points: &[ProfilePoint], color: u32, u: f64| {
+        b.sweep_with(key, p, q, points, color, u, 4., Sweep { shift: Some(&axis), stretch: Some(&half), ..Sweep::default() });
+    };
+    bed(Mat::CEMENT, &[P(-1., -0.6), P(-1., 0.5), P(-0.93, 0.5)], 0x6f6a63, 1.);
+    bed(Mat::CEMENT, &[P(0.93, 0.5), P(1., 0.5), P(1., -0.6)], 0x6f6a63, 1.);
+    bed(Mat::STONE, &[P(-0.93, 0.49), P(-0.4, 0.56), P(0.4, 0.56), P(0.93, 0.49)], 0x9c8460, 1.6);
+    if !b.kit.has(FOLIAGE) {
+        return;
+    }
+    let n = js::floor((GARDEN.to - GARDEN.from) / 6.5);
+    for i in js::range(0., n) {
+        let rng = random(30119. + i * 977.);
+        let t = GARDEN.from + (i + 0.3 + rng.next() * 0.5) * 6.5;
+        let d = st.d + c.dir * t;
+        if d < p || d >= q {
+            continue;
+        }
+        let v = b.coord(d, axis(d) + c.dir * (rng.next() * 4.4 - 2.2), 0.5);
+        let height = 1. + rng.next() * 0.5;
+        tree(b, v.x, v.y, v.z, height, &rng, 2. + rng.next() * 1.3, true);
+    }
+}
+fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
+    let c = &*b.course;
+    let Low { axis, half, green, .. } = low;
+    let [p, q] = reach(b, st, [a, z], [low.from, low.to]);
+    if q - p < 0.05 {
+        return;
+    }
+    let hall = low.hall.map_or([p, p], |hall| reach(b, st, [a, z], hall));
     let steps = 4.;
-    for n in [1, 3] {
-        let road = |d: f64, n: usize| wide_road(c, st, plan, d, n);
-        let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
-        let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
-        let paved = |d: f64| half(d) / 4.4;
-        let block = [P(-1., -0.6), P(-1., HEIGHT - 0.1), P(1., HEIGHT - 0.1), P(1., -0.6)];
-        let along = |stretch| Sweep { shift: Some(&axis), stretch: Some(stretch), ..Sweep::default() };
-        b.sweep_with(Mat::CEMENT, p, q, &block, 0x9a958b, 0.5, steps, along(&half));
-        let floor = [P(-4.4, HEIGHT - 0.1), P(-4.4, HEIGHT), P(4.4, HEIGHT), P(4.4, HEIGHT - 0.1)];
-        b.sweep_with(OPEN_PAVING, p, q, &floor, 0x8f8d88, 2.1, steps, along(&paved));
+    let paved = |d: f64| half(d) / 4.4;
+    let block = [P(-1., -0.6), P(-1., HEIGHT - 0.1), P(1., HEIGHT - 0.1), P(1., -0.6)];
+    b.sweep_with(Mat::CEMENT, p, q, &block, 0x9a958b, 0.5, steps, Sweep { shift: Some(axis), stretch: Some(half), ..Sweep::default() });
+    let floor = [P(-4.4, HEIGHT - 0.1), P(-4.4, HEIGHT), P(4.4, HEIGHT), P(4.4, HEIGHT - 0.1)];
+    b.sweep_with(OPEN_PAVING, p, q, &floor, low.paving, 2.1, steps, Sweep { shift: Some(axis), stretch: Some(&paved), ..Sweep::default() });
+    for side in [-1., 1.] {
+        let edge = |d: f64| axis(d) + side * half(d);
+        let line = [P(-side * 0.02 - 0.06, HEIGHT + 0.012), P(-side * 0.02 + 0.06, HEIGHT + 0.012)];
+        b.sweep_with(Mat::PAINT, p, q, &line, 0xe2ded2, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+        let studs = [P(-side * 0.95 - 0.15, HEIGHT + 0.014), P(-side * 0.95 + 0.15, HEIGHT + 0.014)];
+        b.sweep_with(Mat::BUMPS, p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+    }
+    // Suwon: a pitched roof on square posts, white over a cyan foot as on the
+    // Line 1 island beside it. The others have green wings on green posts
+    // (#20279, #24564). The hall covers the rest.
+    let [mid, rim] = if green { [4.3, 4.72] } else { [4.92, 4.32] };
+    let beam = if green { 0x4d8a62 } else { 0x9aa4a6 };
+    for [u, v] in clip([p, q], hall) {
+        let w = |d: f64| half(d) - 0.25;
+        let along = || Sweep { shift: Some(axis), stretch: Some(&w), ..Sweep::default() };
+        let sheet = |h: f64, k: f64| -> [ProfilePoint; 3] { [P3(-1., rim + h, k), P3(0., mid + h, k), P3(1., rim + h, k)] };
+        b.sweep_with(ROOF_DECK, u, v, &sheet(0., 2.2), if green { 0x77705f } else { 0x8d9190 }, 0.8, steps, along());
+        b.sweep_with(Mat::BASE, u, v, &sheet(0.09, 1.), if green { 0x557f67 } else { 0x87a5b3 }, 1., steps, along());
         for side in [-1., 1.] {
-            let edge = |d: f64| axis(d) + side * half(d);
-            let line = [P(-side * 0.02 - 0.06, HEIGHT + 0.012), P(-side * 0.02 + 0.06, HEIGHT + 0.012)];
-            b.sweep_with(Mat::PAINT, p, q, &line, 0xe2ded2, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
-            let studs = [P(-side * 0.95 - 0.15, HEIGHT + 0.014), P(-side * 0.95 + 0.15, HEIGHT + 0.014)];
-            b.sweep_with(Mat::BUMPS, p, q, &studs, 0xffffff, 0.6, steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+            let edge = |d: f64| axis(d) + side * w(d);
+            let tube = |d: f64| axis(d) + side * w(d) * 0.6;
+            let fascia = [P(-0.03, rim - 0.14), P(-0.03, rim + 0.18), P(0.03, rim + 0.18), P(0.03, rim - 0.14)];
+            let trim = if green { 0x5d9a70 } else { 0x6f8f9f };
+            b.sweep_with(Mat::PAINT, u, v, &fascia, trim, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
+            let y = if green { mid + (rim - mid) * 0.6 - 0.12 } else { 4.38 };
+            let lamp = [P(-0.05, y + 0.04), P(-0.05, y), P(0.05, y), P(0.05, y + 0.04)];
+            b.sweep_with(Mat::LAMP, u, v, &lamp, 0xdce8f9, 1., steps, Sweep { shift: Some(&tube), ..Sweep::default() });
         }
-        // A pitched roof on one row of square posts, white over a cyan foot as on
-        // the Line 1 island beside it. The hall covers the rest.
-        for [u, v] in clip([p, q], hall) {
-            let w = |d: f64| half(d) - 0.25;
-            let along = || Sweep { shift: Some(&axis), stretch: Some(&w), ..Sweep::default() };
-            let sheet = |h: f64, k: f64| -> [ProfilePoint; 3] { [P3(-1., 4.32 + h, k), P3(0., 4.92 + h, k), P3(1., 4.32 + h, k)] };
-            b.sweep_with(ROOF_DECK, u, v, &sheet(0., 2.2), 0x8d9190, 0.8, steps, along());
-            b.sweep_with(Mat::BASE, u, v, &sheet(0.09, 1.), 0x87a5b3, 1., steps, along());
-            for side in [-1., 1.] {
-                let edge = |d: f64| axis(d) + side * w(d);
-                let tube = |d: f64| axis(d) + side * w(d) * 0.6;
-                let fascia = [P(-0.03, 4.18), P(-0.03, 4.5), P(0.03, 4.5), P(0.03, 4.18)];
-                b.sweep_with(Mat::PAINT, u, v, &fascia, 0x6f8f9f, 1., steps, Sweep { shift: Some(&edge), ..Sweep::default() });
-                let lamp = [P(-0.05, 4.42), P(-0.05, 4.38), P(0.05, 4.38), P(0.05, 4.42)];
-                b.sweep_with(Mat::LAMP, u, v, &lamp, 0xdce8f9, 1., steps, Sweep { shift: Some(&tube), ..Sweep::default() });
-            }
+    }
+    let lo = st.d + c.dir * low.from;
+    let pitch = 9.6;
+    for i in js::range_to(0., js::floor((low.to - low.from - 3.) / pitch)) {
+        let d = lo + c.dir * (1.5 + i * pitch);
+        if d < p || d >= q {
+            continue;
         }
-        let lo = st.d + c.dir * FROM;
-        let pitch = 9.6;
-        for i in js::range_to(0., js::floor((TO - FROM - 3.) / pitch)) {
-            let d = lo + c.dir * (1.5 + i * pitch);
-            if d < p || d >= q {
-                continue;
-            }
-            let under = d >= hall[0] && d < hall[1];
-            let x = axis(d);
-            let top = if under { 6.2 } else { 4.8 };
+        let under = d >= hall[0] && d < hall[1];
+        let x = axis(d);
+        let top = if under { 6.2 } else if green { 4.3 } else { 4.8 };
+        if green {
+            b.box_(Mat::PAINT, d, x, (top + HEIGHT) / 2., 0.3, top - HEIGHT, 0.3, if under { 0xcfcabd } else { 0x5d9378 });
+            b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.34, 0.14, 0.34, 0x2b2d2e);
+        } else {
             b.box_(Mat::BASE, d, x, (top + HEIGHT) / 2., 0.52, top - HEIGHT, 0.52, 0xdfe0dc);
             b.box_(Mat::PAINT, d, x, HEIGHT + 0.55, 0.54, 1.1, 0.54, 0x4fb5c0);
             b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.56, 0.14, 0.56, 0x2b2d2e);
-            if under {
-                b.box_(Mat::LAMP, d, x + 1.2, 5., 0.15, 0.05, 1.3, 0xdce8f9);
-            } else {
-                b.box_(Mat::PAINT, d, x, 4.3, half(d) * 2. - 0.6, 0.16, 0.14, 0x9aa4a6);
+        }
+        if under {
+            b.box_(Mat::LAMP, d, x + 1.2, 5., 0.15, 0.05, 1.3, 0xdce8f9);
+        } else if green {
+            for s in [-1., 1.] {
+                b.rod(Mat::PAINT, b.coord(d, x, mid - 0.12), b.coord(d, x + s * (half(d) - 0.35), rim - 0.1), 0.06, beam, 0.18);
             }
-            if i % 3. == 1. {
-                b.box_(Mat::BASE, d + c.dir * 3., x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
-                b.box_(Mat::STEEL, d + c.dir * 3., x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
-            }
+        } else {
+            b.box_(Mat::PAINT, d, x, 4.3, half(d) * 2. - 0.6, 0.16, 0.14, beam);
+        }
+        if i % 3. == 1. {
+            b.box_(Mat::BASE, d + c.dir * 3., x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);
+            b.box_(Mat::STEEL, d + c.dir * 3., x, HEIGHT + 0.2, 0.3, 0.4, 1.5, 0x3f4344);
         }
     }
 }

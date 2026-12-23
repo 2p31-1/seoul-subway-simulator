@@ -8,7 +8,7 @@
 //! and the plan of the stairs are estimates.
 use super::fit_out::{Hood, Plan, Post, ROOF, Side, Style, Wall, bays};
 use super::incheon2::stone;
-use super::incheon2_underground::{AISLE, Along, access, hang, hood};
+use super::incheon2_underground::{AISLE, Along, access, hang, hood, lid};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, mat};
@@ -39,7 +39,8 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
     // The box around the tracks. Its walls are seen across the outer roads.
     let left = -2.48;
     let right = aprons[0].left + aprons[aprons.len() - 1].right - left;
-    b.sweep(Mat::CEMENT, a, z, &[P(left, y + 0.16), P(right, y + 0.16)], 0x454749, 2., 3.2);
+    let shafts: Vec<_> = aprons.iter().map(|p| [(p.left + p.right - BLOCK) / 2., (p.left + p.right + BLOCK) / 2.]).collect();
+    lid(b, [a, z], [left, right], y + 0.16, &[at(-bank), at(bank)], &shafts, 0x454749);
     // The eastern platform of Dongmak is shut and unlit, beyond the track
     // towards Geomdan. That road lies on the near side of the return trip.
     let shut = if st.stop.code == "I132" { dir } else { 0. };

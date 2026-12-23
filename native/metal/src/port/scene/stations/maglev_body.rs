@@ -14,6 +14,7 @@ const BLUE: u32 = 0x3f86bd;
 const UNDER: f64 = -3.2;
 // Only the brown light from the ground reaches the soffit, as in arex-parts.
 const LINING: u32 = 0xb9ccdc;
+const SOFFIT: u32 = 0x8d8478;
 pub fn maglev_body(s: &Shed, form: &Form) {
     let &Shed { b, gap, st, labels, f, .. } = s;
     let lining = tint(LINING, 2.6);
@@ -25,73 +26,67 @@ pub fn maglev_body(s: &Shed, form: &Form) {
     let q = |k: f64, x: f64| {
         if dir > 0. { c + k * x } else { s.gap - (c + k * x) }
     };
-    let &Form { from, to, base, rise, dome, half } = form;
+    let &Form { from, to, base, rise, dome, half, rim, .. } = form;
     let mid = (from + to) / 2.;
     let length = to - from;
     let edge = |t: f64| f + base + rise * (1. - js::pow(js::min(1., js::abs(half(t) / 12.)), 2.));
-    // Weather skin, soffit and the rounded rim between them.
-    let rows = if code == "104" { 2. } else { 22. };
-    let over = if code == "102" {
-        3.4
-    } else if code == "106" {
-        3.6
+    if code == "102" {
+        disc(s, form);
     } else {
-        3.8
-    };
-    let a = from - over;
-    let z = to + over;
-    let cols = 10.;
-    let height = |t: f64, u: f64| {
-        let x = half(t) * u;
-        f + base + rise * (1. - js::pow(js::min(1., js::abs(x / 12.)), 2.))
-    };
-    let at = |i: f64, j: f64, y: f64| {
-        let t = a + (z - a) * i / rows;
-        let u = -1. + 2. * j / cols;
-        [t, q(1., half(t) * u), height(t, u) + y]
-    };
-    for i in js::range(0., rows) {
-        for j in js::range(0., cols) {
-            panel(
-                s,
-                Mat::BASE,
-                at(i, j, 0.34),
-                at(i, j + 1., 0.34),
-                at(i + 1., j + 1., 0.34),
-                at(i + 1., j, 0.34),
-                if code == "105" { 0xd7dad9 } else { 0xb9c0c5 },
-            );
-            panel(s, Mat::PAINT, at(i, j, 0.), at(i + 1., j, 0.), at(i + 1., j + 1., 0.), at(i, j + 1., 0.), lining);
+        // Weather skin, soffit and the rounded rim between them.
+        let rows = if code == "104" { 2. } else { 22. };
+        let over = if code == "106" { 3.6 } else { 3.8 };
+        let a = from - over;
+        let z = to + over;
+        let cols = 10.;
+        let height = |t: f64, u: f64| {
+            let x = half(t) * u;
+            f + base + rise * (1. - js::pow(js::min(1., js::abs(x / 12.)), 2.))
+        };
+        let at = |i: f64, j: f64, y: f64| {
+            let t = a + (z - a) * i / rows;
+            let u = -1. + 2. * j / cols;
+            [t, q(1., half(t) * u), height(t, u) + y]
+        };
+        // The deck over the platforms is darker than the eaves outside.
+        let deck = |i: f64, j: f64| {
+            let t = a + (z - a) * (i + 0.5) / rows;
+            let x = half(t) * js::abs(-1. + (2. * j + 1.) / cols);
+            match code {
+                "104" => lining,
+                _ if !(t > from && t < to && x < w) => lining,
+                "105" => tint(0x9da39f, 1.7),
+                _ => tint(SOFFIT, 1.7),
+            }
+        };
+        let skin = if code == "105" { 0xd7dad9 } else { 0xb9c0c5 };
+        for i in js::range(0., rows) {
+            for j in js::range(0., cols) {
+                let top = rim - 0.02;
+                panel(s, Mat::BASE, at(i, j, top), at(i, j + 1., top), at(i + 1., j + 1., top), at(i + 1., j, top), skin);
+                panel(s, Mat::PAINT, at(i, j, 0.), at(i + 1., j, 0.), at(i + 1., j + 1., 0.), at(i, j + 1., 0.), deck(i, j));
+            }
+            for j in [0., cols] {
+                panel(s, Mat::PAINT, at(i, j, -0.02), at(i + 1., j, -0.02), at(i + 1., j, rim), at(i, j, rim), 0xdfe2e2);
+            }
         }
-        for j in [0., cols] {
-            panel(s, Mat::PAINT, at(i, j, -0.02), at(i + 1., j, -0.02), at(i + 1., j, 0.36), at(i, j, 0.36), 0xdfe2e2);
+        for i in [0., rows] {
+            for j in js::range(0., cols) {
+                panel(s, Mat::PAINT, at(i, j, -0.02), at(i, j + 1., -0.02), at(i, j + 1., rim), at(i, j, rim), 0xdfe2e2);
+            }
         }
-    }
-    for i in [0., rows] {
-        for j in js::range(0., cols) {
-            panel(s, Mat::PAINT, at(i, j, -0.02), at(i, j + 1., -0.02), at(i, j + 1., 0.36), at(i, j, 0.36), 0xdfe2e2);
-        }
-    }
-    // Glazed ridge seen from outside: a ring at the car park, an oval elsewhere.
-    if dome || code == "102" {
-        let r = if code == "102" { 6.2 } else { 3.8 };
-        let l = if code == "102" { 17. } else { 12. };
-        let m = 16.;
-        for i in js::range(0., m) {
-            let u = i / m * PI * 2.;
-            let v = (i + 1.) / m * PI * 2.;
-            let rim = |e: f64, k: f64| [l * k * js::cos(e), q(1., r * k * js::sin(e)), f + base + rise + (if k < 1. { 1.05 } else { 0.2 })];
-            panel(s, Mat::GLASS, rim(u, 1.), rim(v, 1.), rim(v, 0.72), rim(u, 0.72), 0x67a9d6);
-            bar(s, rim(u, 1.), rim(u, 0.72), 0.05, 0xdfe3e4);
-            panel(
-                s,
-                Mat::GLASS,
-                rim(u, 0.72),
-                rim(v, 0.72),
-                [0., q(1., 0.), f + base + rise + 1.3],
-                [0., q(1., 0.), f + base + rise + 1.3],
-                0x67a9d6,
-            );
+        // Glazed oval ridge of Paradise City and Water Park seen from outside.
+        if dome {
+            let (r, l, m) = (3.8, 12., 16.);
+            for i in js::range(0., m) {
+                let u = i / m * PI * 2.;
+                let v = (i + 1.) / m * PI * 2.;
+                let ring = |e: f64, k: f64| [l * k * js::cos(e), q(1., r * k * js::sin(e)), f + base + rise + (if k < 1. { 1.05 } else { 0.2 })];
+                let peak = [0., q(1., 0.), f + base + rise + 1.3];
+                panel(s, Mat::GLASS, ring(u, 1.), ring(v, 1.), ring(v, 0.72), ring(u, 0.72), 0x67a9d6);
+                bar(s, ring(u, 1.), ring(u, 0.72), 0.05, 0xdfe3e4);
+                panel(s, Mat::GLASS, ring(u, 0.72), ring(v, 0.72), peak, peak, 0x67a9d6);
+            }
         }
     }
     for k in [-1., 1.] {
@@ -217,4 +212,51 @@ fn street(s: &Shed, x: &dyn Fn(f64) -> f64, top: f64, sign: SignKey) {
     mass(s, Mat::PAINT, t(1.14), x(1.6), h(1.12) + 2.75, 3.4, 0.72, 0.24, 0x2f7fd0);
     let dir = b.course.dir;
     b.face(sign, along(s, t(1.14) - 0.14), across(s, x(1.6)), h(1.12) + 2.75, 3.2, 0.64, if dir > 0. { 0. } else { PI }, WHITE, 0.);
+}
+
+/// The roof at the car park: a flat oval disc with a thick rounded rim and a
+/// band of blue glass rising from it to the flat top. Photos 55573 and 19373.
+fn disc(s: &Shed, form: &Form) {
+    let c = s.gap / 2.;
+    let dir = s.b.course.dir;
+    let low = s.f + form.base;
+    let long = 29.;
+    let m = 44.;
+    let half = (form.half)(0.);
+    let at = |i: f64, out: f64, y: f64| {
+        let e = i / m * PI * 2.;
+        let x = (half + out) * js::sin(e);
+        [(long + out) * js::cos(e), if dir > 0. { c + x } else { s.gap - (c + x) }, low + y]
+    };
+    // The deck fills the walls below, as far as the disc reaches over them.
+    let inner = |i: f64| {
+        let e = i / m * PI * 2.;
+        let u = long * js::cos(e);
+        let v = half * js::sin(e);
+        let k = js::min(js::min(0.97, 25. / js::max(0.01, js::abs(u))), 9.4 / js::max(0.01, js::abs(v)));
+        [u * k, across(s, c + v * k), low]
+    };
+    const RIM: [(f64, f64, u32); 6] =
+        [(-0.2, 0., 0xb4b8b9), (0.55, 0.3, 0xcfd3d4), (0.85, 0.85, 0xdfe2e2), (0.55, 1.35, 0xe4e7e7), (-0.5, 1.7, 0xd2d7d9), (-2.4, 1.9, 0)];
+    let peak = [0., across(s, c), low + 3.25];
+    let middle = [0., across(s, c), low];
+    for i in js::range(0., m) {
+        for pair in RIM.windows(2) {
+            let ((u, y, color), (v, h, _)) = (pair[0], pair[1]);
+            panel(s, Mat::BASE, at(i, u, y), at(i + 1., u, y), at(i + 1., v, h), at(i, v, h), color);
+        }
+        panel(s, Mat::STEEL, at(i, -2.4, 1.9), at(i + 1., -2.4, 1.9), at(i + 1., -4.6, 3.1), at(i, -4.6, 3.1), 0x4f8fc4);
+        bar(s, at(i, -2.4, 1.93), at(i, -4.6, 3.13), 0.05, 0xe6eaeb);
+        panel(s, Mat::BASE, at(i, -4.6, 3.1), at(i + 1., -4.6, 3.1), peak, peak, 0xc3c9cc);
+        // Pale eaves, and the brown deck between the skylights over the platforms.
+        panel(s, Mat::PAINT, at(i, -0.2, 0.), at(i + 1., -0.2, 0.), inner(i + 1.), inner(i), tint(LINING, 2.6));
+        panel(s, Mat::PAINT, inner(i), inner(i + 1.), middle, middle, tint(SOFFIT, 1.7));
+    }
+    // The glazed rooms at the four corners stand out from under the disc.
+    let w = js::max_of(s.aprons.iter().map(|p| p.right)) - c;
+    for t in [form.from + 4., form.to - 4.] {
+        for k in [-1., 1.] {
+            mass(s, Mat::BASE, t, across(s, c + k * (w - 2.6)), low + 0.09, 5.4, 0.16, 8.2, 0xc9cdce);
+        }
+    }
 }

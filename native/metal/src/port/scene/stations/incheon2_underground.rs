@@ -75,7 +75,7 @@ fn plan(code: &str) -> Option<Plan> {
         "I221" => Plan { posts: Some(RED), ..lit(&[(Disc, 1.2, 2.8), (Disc, 2.4, 4.2), (Cross, 3.2, 8.4)]) },
         "I222" => lit(&[(Cross, 2.9, 4.2), (Disc, 1.2, 4.2)]),
         "I223" => Plan { stone: true, ..lit(&[(Cross, 2.8, 2.8), (Disc, 1.2, 4.2)]) },
-        "I224" => bars(&[(Cross, 1.3, 4.2), (Long, 2.9, 4.2)]),
+        "I224" => bars(&[(Cross, 1.3, 4.2), (Long, 2.9, 4.2), (Disc, 2.1, 4.2)]),
         "I225" => bars(&[(Cross, 1.3, 4.2), (Long, 3., 4.2), (Disc, 2.1, 4.2)]),
         "I227" => Plan { deck: true, ..PLAN },
         _ => return None,
@@ -94,6 +94,8 @@ const CHARCOAL: u32 = 0x2a2c2f;
 const ROOM: f64 = 16.2;
 pub const AISLE: f64 = 3.5;
 const FOOT: f64 = 12.4;
+/// Half length of the opening in the ceiling over the stairs.
+const SHAFT: f64 = FOOT - 1.9;
 const RISE: f64 = 0.157;
 const RUN: f64 = 0.292;
 const STEPS: f64 = 33.;
@@ -142,7 +144,8 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
     let upper = y + 2.1;
     // Over the tracks the box stays dark above the hood.
     let dark = if plan.deck { 0x8b8e90 } else { 0x454749 };
-    b.sweep(Mat::CEMENT, a, z, &[P(aprons[0].left, y + 0.16), P(aprons[1].right, y + 0.16)], dark, 2., 3.2);
+    let shafts = [[aprons[0].left, aprons[0].right - AISLE], [aprons[1].left + AISLE, aprons[1].right]];
+    lid(b, [a, z], [aprons[0].left, aprons[1].right], y + 0.16, &[st.d], &shafts, dark);
 
     // A pale concrete wall stands between the tracks. Its openings, with a
     // post in each, show in the front views of Asiad Stadium and Gajeong.
@@ -296,6 +299,31 @@ pub fn hang(b: &Batch, d: f64, x: Lateral, roof: f64, [u, w, h, k]: [f64; 4], ke
     b.box_(Mat::RUBBER, d, x(u), h, w + 0.08, k + 0.07, 0.15, dark);
     for v in [-1., 1.] {
         b.face(key, d + v * 0.082, x(u), h, w, k, if v > 0. { PI } else { 0. }, WHITE, 0.);
+    }
+}
+
+/// Dark cover over the track box. It leaves out the shafts that rise above
+/// the banks of stairs, or the lit hall over them would be shut off.
+pub fn lid(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], h: f64, banks: &[f64], shafts: &[[f64; 2]], color: u32) {
+    let sheet = |from: f64, to: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, from, to, &[P(l, h), P(r, h)], color, 2., 3.2);
+    let mut from = a;
+    let mut banks = banks.to_vec();
+    banks.sort_by(f64::total_cmp);
+    for d in banks {
+        if d - SHAFT > from {
+            sheet(from, d - SHAFT, left, right);
+        }
+        let mut edge = left;
+        for &[lo, hi] in shafts.iter().chain([&[right, right]]) {
+            if lo > edge + 0.01 {
+                sheet(d - SHAFT, d + SHAFT, edge, lo);
+            }
+            edge = hi;
+        }
+        from = d + SHAFT;
+    }
+    if z > from {
+        sheet(from, z, left, right);
     }
 }
 
@@ -521,12 +549,11 @@ pub fn access(b: &Batch, x: Lateral, width: f64, f: f64, roof: f64, upper: f64, 
         return;
     }
     // The opening through the ceiling and the lit hall above it.
-    let mouth = FOOT - 1.9;
-    let shaft = tint(0xdddcd8, 0.8);
-    let (d, e) = line.run(-mouth, mouth);
+    let lit = tint(0xdddcd8, 0.8);
+    let (d, e) = line.run(-SHAFT, SHAFT);
     // Its walls are lit from above, out of reach of the platform lights.
-    b.sweep(Mat::LIGHT, d, e, &[P3(x(AISLE), roof, 0.62), P3(x(AISLE), upper, 0.8)], shaft, 2., 3.2);
-    b.sweep(Mat::LIGHT, d, e, &[P3(x(width), roof, 0.66), P3(x(width), upper, 0.84)], shaft, 2., 3.2);
+    b.sweep(Mat::LIGHT, d, e, &[P3(x(AISLE), roof, 0.62), P3(x(AISLE), upper, 0.8)], lit, 2., 3.2);
+    b.sweep(Mat::LIGHT, d, e, &[P3(x(width), roof, 0.66), P3(x(width), upper, 0.84)], lit, 2., 3.2);
     b.sweep(Mat::LIGHT, d, e, &[P(x(AISLE), upper), P(x(width), upper)], tint(0xd4d3d0, 0.86), 1., 3.2);
     b.sweep(Mat::STRIP, d, e, &[P(x(AISLE + 0.9), upper - 0.02), P(x(AISLE + 1.05), upper - 0.02)], 0xffffff, 1., 3.2);
     for h in js::upto(roof + 0.75, upper, 0.9) {
@@ -536,8 +563,8 @@ pub fn access(b: &Batch, x: Lateral, width: f64, f: f64, roof: f64, upper: f64, 
     }
     for k in [-1., 1.] {
         let mid = x((AISLE + width) / 2.);
-        b.box_(Mat::PAINT, at(k * mouth), mid, (roof + upper) / 2., width - AISLE, upper - roof, 0.05, white);
-        b.box_(Mat::STEEL, at(k * (mouth + 0.03)), mid, roof + 0.02, width - AISLE, 0.05, 0.03, 0x8e9092);
+        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + upper) / 2., width - AISLE, upper - roof, 0.05, white);
+        b.box_(Mat::STEEL, at(k * (SHAFT + 0.03)), mid, roof + 0.02, width - AISLE, 0.05, 0.03, 0x8e9092);
     }
 }
 

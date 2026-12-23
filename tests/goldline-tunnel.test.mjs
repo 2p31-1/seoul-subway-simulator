@@ -5,7 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt} from '../src/scene/way.ts'
-import {goldlineCuts,goldlineShape,goldlineSplits,goldlineTunnel,goldlineWalk} from '../src/scene/goldline-tunnel.ts'
+import {goldlineCuts,goldlineLink,goldlinePower,goldlineShape,goldlineSplits,goldlineTunnel,goldlineWalk} from '../src/scene/goldline-tunnel.ts'
 
 const course=(key,dir)=>{
   const {plan,tracks}=departure(db,key,dir>0?0:db[key].stops.length-1,dir)
@@ -31,7 +31,7 @@ test('Nothing in the Goldline bores reaches the path of a train on either road',
   for(const dir of [1,-1]){
     const c=course('Km',dir)
     for(const d of [between(c,'G100','G101'),between(c,'G103','G104'),stop(c,'G101')+dir*200]){
-      const b=new Batch(c,{}),points=[]
+      const b=new Batch(c,{has:()=>true}),points=[]
       b.rod=()=>{}
       b.box=(key,at,x,y,w,h)=>{for(const u of [-1,1])for(const v of [-1,0,1])points.push([at,x+u*w/2,y+v*h/2])}
       b.pole=(key,at,x,y,r,h)=>{for(const u of [-1,1])for(const v of [-1,1])points.push([at,x+u*r,y+v*h/2])}
@@ -56,6 +56,23 @@ test('The walkway stops at the two crossovers whichever way the train runs',()=>
     assert.ok(!goldlineWalk(c,at('G106','G107',.785)))
     assert.ok(!goldlineWalk(c,at('G108','G109',.965)))
     assert.ok(goldlineWalk(c,at('G106','G107',.7)))
+    // The same rails whichever road the player is on.
+    const p=at('G108','G109',.945),q=at('G108','G109',.985),l=goldlineLink(c,p,q),gap=gapAt(c,l.start)
+    assert.ok(Math.abs(l.axis(l.start)-(dir>0?0:gap))<1e-6&&Math.abs(l.axis(l.end)-(dir>0?gap:0))<1e-6)
+    assert.ok(l.low>Math.min(p,q)&&l.high<Math.max(p,q))
     assert.equal(goldlineSplits(c).length,goldlineCuts(c).length+4)
+  }
+})
+
+test('The power rail keeps to the wall and never lies along a platform',()=>{
+  for(const dir of [1,-1]){
+    const c=course('Km',dir),bore=between(c,'G103','G104')
+    assert.deepEqual([goldlinePower(c,bore,false),goldlinePower(c,bore,true)],[-1,1])
+    for(const s of c.stations){
+      const island=s.layout==='island'
+      assert.deepEqual([goldlinePower(c,s.d,false),goldlinePower(c,s.d,true)],island?[-1,1]:[1,-1],s.stop.code)
+      // The own platform lies between the roads only at an island.
+      assert.equal(s.side>0,island,s.stop.code)
+    }
   }
 })

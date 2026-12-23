@@ -198,7 +198,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
 /// EverLine screens stand on its own concrete parapet, whose top is 1.14 m
 /// above rail. The parapet keeps its line and colour where a screen starts.
 fn on_parapet(panels: &[Panel], post: u32, bend: f64, foot: f64) -> Section {
-    Section { setback: 2.5, parapet: Some(0xc9c1b1), ..section(panels, post, 2.5, bend, foot) }
+    Section { setback: 2.5, parapet: Some(0xb6c2cc), ..section(panels, post, 2.5, bend, foot) }
 }
 fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     for i in 0..3 {
@@ -243,9 +243,14 @@ fn build() -> Vec<(&'static str, Section)> {
         ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
         // Tall green mesh on a pale concrete base before the Wanggil portal.
         ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
+        // Between Sangnoksu and Banwol: a thin green net between pale posts on the
+        // viaduct, and a stained wall on one side in front of the tunnel.
+        ("greenNet", section(&[(0.3, 0x98958c, Cast), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
+        ("stained", section(&[(5.4, 0x918e84, Cast)], 0x77746b, 5., 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-        ("parapetRib", on_parapet(&[(3.05, 0x929a96, Vertical)], 0x7b8580, 0., 1.15)),
-        ("fieldFence", on_parapet(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, 0.28, 0.62)),
+        ("parapetRib", on_parapet(&[(3.05, 0xbccac2, Vertical)], 0x7b8580, 0., 1.15)),
+        // Fence on the ground beside a low kerb, its tips bent away from the track.
+        ("fieldFence", on_parapet(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, -0.42, 0.12)),
         ("parapetMesh", on_parapet(&[(2.4, 0x7fae68, Mesh)], 0x84b56c, 0., 1.15)),
         ("parapetClear", on_parapet(&[(1.87, 0x8f866f, Smoke)], 0xaeb1ae, 0., 1.15)),
         ("parapetPale", on_parapet(&[(1.87, 0xbcbfc0, Flat)], 0xaeb1ae, 0., 1.15)),
@@ -300,7 +305,7 @@ fn build() -> Vec<(&'static str, Section)> {
         ("ivyFence", section(&[(1.7, 0xffffff, Creeper)], 0x55653f, 5., 0., -0.42)),
         ("lowFence", section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42)),
         ("bars", section(&[(1.05, 0x9a9f9f, Bars)], 0x8b9090, 2., 0., -0.2)),
-        ("ivy", section(&[(2.95, 0x4c6732, Vertical)], 0x55653f, 2.5, 0., 0.28)),
+        ("ivy", section(&[(2.95, 0xffffff, Creeper)], 0x55653f, 2.5, 0., 0.28)),
         ("plank", section(&[(2.72, 0xaca89b, Vertical), (3.1, 0xb7b3a6, Vertical)], 0x9b988d, 2.5, 0.2, 0.28)),
         ("mosaic", section(&[(1.64, 0x85aa70, Flat), (2.51, 0xc9c7a4, Flat), (4.15, 0x8fbfc5, Flat)], 0x50585b, 2., 0., 0.28)),
         (

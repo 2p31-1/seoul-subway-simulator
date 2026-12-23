@@ -30,6 +30,36 @@ pub fn seohae(c: &Course, st: &Platform) -> Option<Kind> {
     }
 }
 
+/// The islands at Neunggok have screen doors only along the outer roads.
+/// The other edge keeps short hoops of steel railing with gaps between them
+/// (photographed in 2023 and 2025).
+pub fn bar_edge(c: &Course, st: &Platform) -> bool {
+    seohae(c, st) == Some(Kind::Wings) && st.siding.as_deref() == Some("outer")
+}
+pub fn bar_fence(b: &Batch, a: f64, z: f64, edge: f64, out: f64, f: f64) {
+    const STEEL: u32 = 0xb4b6b3;
+    let x = edge - out * 0.36;
+    let n = js::round((z - a) / 4.9);
+    let pitch = (z - a) / n;
+    let l = 3.1;
+    for i in js::range(0., n) {
+        let m = a + (i + 0.5) * pitch;
+        let p = |d: f64, h: f64| b.coord(d, x, f + h);
+        for k in [-1., 1.] {
+            b.pole(Mat::STEEL, m + k * l / 2., x, f + 0.5, 0.027, 1., STEEL);
+            b.box_(Mat::STEEL, m + k * l / 2., x, f + 0.01, 0.13, 0.02, 0.13, 0x8b8d8b);
+            b.rod(Mat::STEEL, p(m + k * l / 2., 1.), p(m + k * (l / 2. - 0.13), 1.12), 0.027, STEEL, 0.);
+        }
+        b.rod(Mat::STEEL, p(m - l / 2. + 0.13, 1.12), p(m + l / 2. - 0.13, 1.12), 0.027, STEEL, 0.);
+        for h in [0.16, 0.96] {
+            b.box_(Mat::STEEL, m, x, f + h, 0.032, 0.032, l, STEEL);
+        }
+        for j in js::range(1., 16.) {
+            b.box_(Mat::STEEL, m - l / 2. + j * l / 16., x, f + 0.56, 0.018, 0.8, 0.018, STEEL);
+        }
+    }
+}
+
 const PAIR: f64 = 1.85;
 #[allow(clippy::too_many_arguments)]
 pub fn seohae_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], labels: &Signs, f: f64, a: f64, z: f64) {

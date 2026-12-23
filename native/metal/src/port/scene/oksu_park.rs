@@ -1496,6 +1496,8 @@ mod tests {
             }
             if case.starts_with("bridge") {
                 let land = VergeLand {
+                    roof_at: None,
+                    street: None,
                     planting_clear: Box::new(|_, _, _| true),
                     ground: Some(Box::new(|x, z| Ground(vec![]).ground(x, z))),
                     rail_pier_clear: None,

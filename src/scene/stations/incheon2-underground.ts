@@ -51,7 +51,7 @@ const plans:Record<string,Plan>={
   I221:{lamps:[['disc',1.2,2.8],['disc',2.4,4.2],['cross',3.2,8.4]],posts:red},
   I222:{lamps:[['cross',2.9,4.2],['disc',1.2,4.2]]},
   I223:{lamps:[['cross',2.8,2.8],['disc',1.2,4.2]],stone:true},
-  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2]],floor:'bars'},
+  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2],['disc',2.1,4.2]],floor:'bars'},
   I225:{lamps:[['cross',1.3,4.2],['long',3,4.2],['disc',2.1,4.2]],floor:'bars'},
   I227:{lamps:[],deck:true}
 }
@@ -62,6 +62,8 @@ const joint=0x585a5b,charcoal=0x2a2c2f
 // Service rooms narrow the platform beyond the stairs.
 export const aisle=3.5
 const room=16.2,foot=12.4,rise=.157,run=.292,steps=33
+// Half length of the opening in the ceiling over the stairs.
+const shaft=foot-1.9
 
 export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   a:number,z:number,f:number,y:number){
@@ -79,7 +81,7 @@ export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Label
   }
   const roof=plan.deck?y-.5:f+3.55,upper=y+2.1
   // Over the tracks the box stays dark above the hood.
-  b.sweep('cement',a,z,[[aprons[0].left,y+.16],[aprons[1].right,y+.16]],plan.deck?0x8b8e90:0x454749,2)
+  lid(b,a,z,aprons[0].left,aprons[1].right,y+.16,[st.d],[[aprons[0].left,aprons[0].right-aisle],[aprons[1].left+aisle,aprons[1].right]],plan.deck?0x8b8e90:0x454749)
 
   // A pale concrete wall stands between the tracks. Its openings, with a
   // post in each, show in the front views of Asiad Stadium and Gajeong.
@@ -184,6 +186,23 @@ export type X=(u:number)=>number
 export type At=(t:number)=>number
 export type Run=(from:number,to:number,draw:(lo:number,hi:number)=>void)=>void
 type Span=(from:number,to:number,pitch:number,draw:(t:number)=>void)=>void
+
+// Dark cover over the track box. It leaves out the shafts that rise above
+// the banks of stairs, or the lit hall over them would be shut off.
+export function lid(b:Batch,a:number,z:number,left:number,right:number,h:number,banks:readonly number[],shafts:readonly (readonly [number,number])[],color=0x454749){
+  let from=a
+  const whole=(to:number)=>{if(to>from)b.sweep('cement',from,to,[[left,h],[right,h]],color,2)}
+  for(const d of [...banks].sort((p,q)=>p-q)){
+    whole(d-shaft)
+    let edge=left
+    for(const [lo,hi] of [...shafts,[right,right] as const]){
+      if(lo>edge+.01)b.sweep('cement',d-shaft,d+shaft,[[edge,h],[lo,h]],color,2)
+      edge=hi
+    }
+    from=d+shaft
+  }
+  whole(z)
+}
 
 // The hood leans over the platform from the head of the screen doors. A
 // ribbed grille runs along it. Its back closes the gap to the track box.
@@ -317,11 +336,11 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
   if(unlit)return
   // The opening through the ceiling and the lit hall above it.
-  const mouth=foot-1.9,shaft=tint(0xdddcd8,.8)
+  const mouth=shaft,lit=tint(0xdddcd8,.8)
   run_(-mouth,mouth,(d,e)=>{
     // Its walls are lit from above, out of reach of the platform lights.
-    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),upper,.8]],shaft,2)
-    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),upper,.84]],shaft,2)
+    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),upper,.8]],lit,2)
+    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),upper,.84]],lit,2)
     b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
     b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
     for(let h=roof+.75;h<upper;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)

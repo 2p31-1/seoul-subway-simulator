@@ -58,6 +58,44 @@ pub fn ui_stairs(b: &Batch, d: f64, wall: f64, f: f64, y: f64) {
     b.face(UI_EXIT, at, post + 0.088, f + 1.3, 0.165, 0.8, HALF, WHITE, 0.);
     b.face(mat("ui-way"), d - 1.5, wall + 0.02, f + 1.45, 0.82, 2.5, HALF, WHITE, 0.);
 }
+/// Ceiling lamps (photographs 962, 408, 964, 1004). Twin tubes run beside the
+/// doors. Behind them short tubes lie across the walk, or square panels at
+/// Sungshin Women's University (30050). `gap` is the stretch over the stairs.
+#[allow(clippy::too_many_arguments)]
+pub fn ui_lamps(b: &Batch, [a, z]: [f64; 2], first: f64, x: f64, y: f64, doors: bool, square: bool, gap: Option<[f64; 2]>) {
+    if doors {
+        let case = [P(x - 0.27, y - 0.03), P(x - 0.27, y + 0.091), P(x + 0.27, y + 0.091), P(x + 0.27, y - 0.03)];
+        b.sweep(Mat::STEEL, a, z, &case, 0x9a9fa1, 1., 3.2);
+        for q in [-0.17, 0.17] {
+            for d in js::upto(first, z - 1.16, 2.8) {
+                b.box_(Mat::LAMP, d, x + q, y, 0.115, 0.072, 2.76, 0xe4eeff);
+            }
+        }
+        return;
+    }
+    let (w, l) = if square { (0.6, 0.6) } else { (1.2, 0.16) };
+    for d in js::upto(first + 0.7, z - 1., 4.2) {
+        if gap.is_some_and(|[from, to]| d > from && d < to) {
+            continue;
+        }
+        b.box_(Mat::STEEL, d, x, y + 0.1, w + 0.06, 0.12, l + 0.06, 0xb9bdbe);
+        b.box_(Mat::LAMP, d, x, y + 0.036, w, 0.034, l, 0xe8f0ff);
+    }
+}
+
+/// Off-white fire cabinet let into the side wall (photograph 965): bell and
+/// call button above, a plain door with a dark pull below.
+pub fn ui_hydrant(b: &Batch, d: f64, wall: f64, f: f64) {
+    let x = wall + 0.05;
+    let front = x + 0.052;
+    b.box_(Mat::BASE, d, x, f + 0.84, 0.1, 1.42, 1.3, 0xdeddd6);
+    b.box_(Mat::BASE, d, front, f + 1.02, 0.004, 0.012, 1.24, 0x8b8c88);
+    b.box_(Mat::BASE, d + 0.5, front + 0.004, f + 0.62, 0.016, 0.2, 0.05, 0x3d4244);
+    b.box_(Mat::PAINT, d - 0.3, front + 0.012, f + 1.29, 0.03, 0.17, 0.17, 0xb5281f);
+    b.box_(Mat::PAINT, d, front + 0.008, f + 1.31, 0.02, 0.075, 0.13, 0xc23a2c);
+    b.box_(Mat::BASE, d + 0.42, front + 0.006, f + 1.29, 0.014, 0.2, 0.13, 0x33383b);
+}
+
 /// Timber slab between two charcoal end panels, with two low arm rests.
 pub fn ui_bench(b: &Batch, d: f64, x: f64, f: f64, wood: u32) {
     b.box_(Mat::PAINT, d, x, f + 0.425, 0.46, 0.09, 1.8, wood);

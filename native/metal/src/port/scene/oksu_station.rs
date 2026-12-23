@@ -4,7 +4,9 @@ use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
-use super::platform_access::underpass_steps;
+use super::platform_access::{apron_holes, underpass_end, underpass_steps};
+use super::stations::line_sheds::waiting_booth;
+use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
 use super::signs::Signs;
 use super::verge::verge_land;
 use crate::course::{Course, Platform};
@@ -106,7 +108,19 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let ridge = rise + shoulder;
     let deck = if metro { -1.45 } else { -1.73 };
     let slab = [P(mid - out, deck), P(mid - out, -0.39), P(mid + out, -0.39), P(mid + out, deck), P(mid - out, deck)];
-    b.sweep(Mat::CEMENT, a, z, &slab, 0x888780, 2., 3.2);
+    if metro {
+        // Keep the openings of the steps clear through the slab.
+        b.sweep(Mat::CEMENT, a, st.d - 7., &slab, 0x888780, 2., 3.2);
+        b.sweep(Mat::CEMENT, st.d + 7., z, &slab, 0x888780, 2., 3.2);
+        let mut from = mid - out;
+        for [l, r] in apron_holes(aprons).into_iter().chain([[mid + out, mid + out]]) {
+            let piece = [P(from, deck), P(from, -0.39), P(l, -0.39), P(l, deck), P(from, deck)];
+            b.sweep(Mat::CEMENT, st.d - 7., st.d + 7., &piece, 0x888780, 2., 3.2);
+            from = r;
+        }
+    } else {
+        b.sweep(Mat::CEMENT, a, z, &slab, 0x888780, 2., 3.2);
+    }
     let bays = if metro { 60. } else { 44. };
     let arc = |i: f64, shrink: f64| {
         let r = i * PI / 16.;
@@ -426,6 +440,13 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 continue;
             }
             let bay = if b.course.dir > 0. { j } else { bays - 1. - j };
+            if !metro && oksu_taken((m - st.d) * b.course.dir) {
+                continue;
+            }
+            if metro && bay == 8. {
+                waiting_booth(b, m, wall - s * 0.3, s, f, (0xb4b7b9, 0x4b47a4));
+                continue;
+            }
             if bay % 6. == 2. {
                 let x = wall - s * 0.69;
                 if let (true, Some(seat)) = (metro, detail.bench) {
@@ -479,6 +500,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else {
             let stair = wall - s * 2.42;
             upstairs(b, st, stair, f, labels);
+            oksu_rooms(b, st, wall, s, f);
             if s == -b.course.dir && labels.office.is_some() {
                 let q = stair - s * 1.56;
                 b.box_(Mat::BASE, st.d, stair, f + 1.7, 3.08, 3.4, 19.3, IVORY);
@@ -576,6 +598,7 @@ fn waiting_room(b: &Batch, st: &Platform, wall: f64, s: f64, f: f64, labels: &Si
 fn downstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     let d = st.d;
     underpass_steps(b, d, x, f);
+    underpass_end(b, d, x, f, false);
     b.box_(Mat::BUMPS, d - 7.24, x, f + 0.011, 2.14, 0.025, 0.37, WHITE);
     for s in SIDES {
         let q = x + s * 1.09;
@@ -1269,7 +1292,7 @@ pub(crate) mod tests {
         14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
     }
     fn set_land(c: &Course) {
-        let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None, water: None, joins: None };
+        let land = VergeLand { roof_at: None, street: None, planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None, water: None, joins: None };
         set_verge_land(c, land);
     }
 

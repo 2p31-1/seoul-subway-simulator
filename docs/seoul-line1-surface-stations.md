@@ -36,6 +36,8 @@
 대향식 승강장의 바깥쪽 끝은 역마다 다르다. 형상은 `src/scene/stations/platform-backs.ts`에 있다. 높이는 1.96m로 잡은 기둥 역명판과 2.1m 안전문을 자로 삼아 사진에서 읽은 추정값이다. 진위·평택지제·봉명은 한쪽 승강장의 사진뿐이고, 반대쪽도 같은 벽으로 추정했다.
 
 - **월계**: 흰 골판을 녹색 틀에 끼우고 두 칸마다 작은 창을 냈다([승강장](https://commons.wikimedia.org/wiki/File:Q490241_Wolgye_A02.jpg), [벽](https://commons.wikimedia.org/wiki/File:Q490241_Wolgye_A01.jpg)). 안전문을 달기 전 사진이다. 어느 쪽 승강장인지 적혀 있지 않아 1번(의정부 방면)으로 추정했다. 2번(인천 방면)은 아이보리 판벽 위에 안쪽으로 기운 철망이 있고, 녹색 기둥 아래를 이음 줄이 있는 굵은 아이보리 원통이 감싼다([2018년 승강장](https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-platform-20181126-134020.jpg)). 원통 높이 1.95m와 지름 0.88m는 안전문에 견준 추정값이다.
+- **방학**: 연녹색 틀에 끼운 미색 골판. 가운데로 흰 틀의 창이 끊기지 않고 이어진다([승강장](https://commons.wikimedia.org/wiki/File:Korail-115-Banghak-station-platform-20181126-132324.jpg)).
+- **녹천**: 녹색 틀에 끼운 미색 골판이 지붕까지 올라가고, 네 칸마다 작은 창이 있다([승강장](https://commons.wikimedia.org/wiki/File:Korail-117-Nokcheon-station-platform-20181126-141730.jpg), [벽](https://m.blog.naver.com/qkrtmdwns0x/222931386955)).
 - **당정**: 벽돌 허리벽 위에 어두운 나무 살, 그 위에 녹색 틀의 기운 유리. 사진으로 본 서울 방면에만 세운다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222788397422)).
 - **오산대**: 흰 타일 허리벽과 네모 창. 이 벽도 서울 방면만 확인했다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222898334402)).
 - **진위·평택지제**: 다듬은 돌 허리벽, 녹색 기둥, 낮은 환기창 줄과 높은 창([진위](https://m.blog.naver.com/qkrtmdwns0x/222898373672), [평택지제 2024](https://commons.wikimedia.org/wiki/File:202403_Southbound_Line_1_Platform_of_PyeongtaekJije_Station.jpg)).
@@ -47,6 +49,8 @@
 부천역 건물 밑 선로 바깥벽에는 흰 타일에 붉은 띠와 갈색 띠, 꽃 모양을 넣은 그림이 있다([벽](https://commons.wikimedia.org/wiki/File:148bucheon.jpg)). 사진에서 타일 칸을 세어 48칸을 한 단위로 옮겼다. 타일 한 칸 0.2m는 추정이다.
 
 ## 바닥의 점자블록과 안전문
+
+넓은 지붕 밑이라 비를 덜 맞는 덕계·양주·녹양·가능·의정부·석계·용산·역곡·부천·제물포·병점은 판석의 광택이 남아 있다([덕계](https://commons.wikimedia.org/wiki/File:Deokgye_Stn._Platform.jpg), [양주](https://m.blog.naver.com/qkrtmdwns0x/222704815788), [녹양](https://commons.wikimedia.org/wiki/File:Nogyang-pf.jpg), [가능](https://m.blog.naver.com/qkrtmdwns0x/222884897978), [용산](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan), [역곡](https://commons.wikimedia.org/wiki/File:Yeokgok_Station_in_2016.JPG), [부천](https://commons.wikimedia.org/wiki/File:Q246638_Bucheon_A02.JPG), [병점](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg)). 이 역들만 지하역과 같은 광택 재질을 쓴다. 가산디지털단지는 문 쪽 두 줄이 회색 판석이고 나머지는 무늬를 돋운 녹색 타일이다. 화서의 바닥도 같은 무늬의 회색 타일이다([승강장](https://commons.wikimedia.org/wiki/File:Q54305_Hwaseo_A02.jpg)).
 
 1호선 지상역의 점자블록은 황토빛 돌기 한 줄이고 문 앞만 분홍이다([도화](https://m.blog.naver.com/qkrtmdwns0x/224384790903)). 문 양옆 바닥에 그리던 파란 줄은 사진에 없어 뺐다. 개봉~인천의 안전문 유리에는 탁한 붉은 띠가 지나가고, 송내에는 없다.
 
@@ -103,6 +107,24 @@
 - 지도의 역사 외곽은 두 번째 일반 선로 부근까지만 있다. 네 섬으로 내려가는 계단이 있으므로 서쪽 섬 위까지 넓혔다. 넓힌 부분은 추정이다.
 - 상행 완행은 주로 8번에 선다고 한다. 지도의 운행 노선은 9번 선로를 지나므로 9번에 세운다.
 
+## 오산·서정리·평택·성환의 네 승강장
+
+네 역은 4면 6선이다. 바깥쪽 높은 섬 두 개는 1호선이, 가운데 낮은 섬 두 개는 일반열차가 쓴다([서정리](https://commons.wikimedia.org/wiki/File:202403_Tracks_at_Seojeong-ri_Station.jpg), [서정리 배선](https://m.blog.naver.com/jeon704/223699454012), [오산 2009](https://commons.wikimedia.org/wiki/File:Korail_Osan_Stn_20090621.JPG), [평택 6번](https://commons.wikimedia.org/wiki/File:202403_Nameboard_on_Platform_6_of_Pyeongtaek_Station.jpg), [성환](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%283%29.jpg)). 1호선은 섬의 안쪽인 2번과 7번에 선다([배선 설명](https://ko.wikipedia.org/wiki/서정리역)). 예전 모델은 높은 섬 두 개를 붙여 놓고 낮은 섬을 그리지 않았으며, 열차가 섬의 바깥쪽에 섰다. 배치는 `src/scene/wide-yards.ts`에 있다.
+
+| 역 | 1호선 두 선로 | 옆 일반 선로까지 | 1번 / 8번 대피선까지 |
+| --- | --- | --- | --- |
+| 오산 | 21.0m | 8.35m | 11.2 / 10.0m |
+| 서정리 | 19.7m | 7.7m | 11.9 / 12.5m |
+| 평택 | 25.8m | 10.75m | 11.2 / 10.2m |
+| 성환 | 23.6m | 9.65m | 9.5 / 9.8m |
+
+- 값은 지도의 선로 간격을 승강장 구간에서 평균한 것이다. 실제 간격은 역 안에서 2~4m 달라지지만 모델은 일정하게 둔다. 대피선은 지도의 선로를 승강장 옆에 맞춰 옮겨 쓴다.
+- 낮은 승강장의 높이 0.5m와 길이 244m, 녹색 날개 지붕의 높이는 추정이다. 지붕과 기둥의 모양은 서정리와 평택의 사진에서 읽었고 오산과 성환도 같은 모양으로 두었다.
+
+## 화서의 쓰지 않는 승강장
+
+화서는 3면 4선이다. 1호선은 바깥쪽 단식 두 개만 쓰고, 가운데 일반 선로 두 줄 사이에 쓰지 않는 승강장이 남아 있다([승강장](https://commons.wikimedia.org/wiki/File:Q54305_Hwaseo_A02.jpg), [가운데 화단](https://m.blog.naver.com/jeon704/222096891259)). 지금은 마른 풀과 둥글게 다듬은 나무가 심긴 화단이다. 지도에서 1호선 두 선로는 21.1m 떨어져 있어 모델도 그만큼 벌리고, 앞뒤 350m에서 2복선의 12.6m로 되돌린다. 화단의 높이와 나무 자리는 추정이다.
+
 ## 역별 근거
 
 | 역 | 지붕 | 역사 | 사진 |
@@ -157,19 +179,19 @@
 | P151 당정 | 휜 날개 | 선로 위 | [승강장](https://www.joongboo.com/news/articleView.html?idxno=1153687) · [3번 출구](https://commons.wikimedia.org/wiki/File:Korail_Dangjeong_station_exit_3.jpg) |
 | P152 의왕 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG) · [역사](https://commons.wikimedia.org/wiki/File:Q54302_Uiwang_A01.jpg) |
 | P153 성균관대 | 휜 날개 | 선로 위, 녹색 기와 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230712_%EC%84%B1%EA%B7%A0%EA%B4%80%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Sungkyunkwan_University_Station_building.jpg) |
-| P154 화서 | 곧은 날개, 벽돌 담 | 선로 위 | [승강장](https://m.blog.naver.com/sindorimstation/224406498271) · [역사](https://commons.wikimedia.org/wiki/File:Hwaseo_Station_-_Front.JPG) |
+| P154 화서 | 곧은 날개, 벽돌 담, 가운데 화단 | 선로 위 | [승강장](https://m.blog.naver.com/sindorimstation/224406498271) · [역사](https://commons.wikimedia.org/wiki/File:Hwaseo_Station_-_Front.JPG) |
 | P155 수원 | 활 모양 보 | 선로 위 역사 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) · [광장](https://commons.wikimedia.org/wiki/File:SuwonStation.jpg) |
 | P156 세류 | 곧은 날개 | 승강장 아래 통로 | [승강장 2019](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg) · [통로](https://m.blog.naver.com/jeon704/223850375752) |
 | P157 병점 | 휜 날개 | 선로 위 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Byeongjeomsta.jpg) |
 | P158 세마 | 곧은 날개 | 승강장 아래 대합실 | [올라가는 계단](https://m.blog.naver.com/qkrtmdwns0x/222898323209) |
 | P159 오산대 | 곧은 날개 | 선로 위 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/222898334402) · [역사](https://m.blog.naver.com/wjdrjsals25/224461636933) |
-| P160 오산 | 곧은 날개 | 선로 위 | [대합실](https://m.blog.naver.com/qkrtmdwns0x/222898361360) |
+| P160 오산 | 곧은 날개, 높은 섬과 낮은 섬 두 개씩 | 선로 위 | [대합실](https://m.blog.naver.com/qkrtmdwns0x/222898361360) |
 | P161 진위 | 곧은 날개 | 선로 위 | [역사](https://commons.wikimedia.org/wiki/File:Korail_Gyeongbu_Line_Jinwi_Station2.JPG) |
 | P162 송탄 | 휜 날개 | 남쪽, 둥근 지붕 | [승강장](https://commons.wikimedia.org/wiki/File:SongtanStationtraintoSeoul.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Songtan_Station_Outside-06a.jpg) |
-| P163 서정리 | 곧은 날개 | 북쪽 | [승강장](https://commons.wikimedia.org/wiki/File:Seojeongri_station_metro.jpg) · [선로](https://commons.wikimedia.org/wiki/File:202403_Tracks_at_Seojeong-ri_Station.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Korail_seojeong-ri_station.jpg) |
+| P163 서정리 | 곧은 날개, 높은 섬과 낮은 섬 두 개씩 | 북쪽 | [승강장](https://commons.wikimedia.org/wiki/File:Seojeongri_station_metro.jpg) · [선로](https://commons.wikimedia.org/wiki/File:202403_Tracks_at_Seojeong-ri_Station.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Korail_seojeong-ri_station.jpg) |
 | P164 평택지제 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:202403_Southbound_Line_1_Platform_of_PyeongtaekJije_Station.jpg) · [동쪽 역사](https://commons.wikimedia.org/wiki/File:202403_Eastern_Station_Building_of_Pyeongtaek-Jije.jpg) |
-| P165 평택 | 휜 날개 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:202403_Platform_1%2C2_of_Pyeongtaek_Station.jpg) |
-| P166 성환 | 휜 날개 | 선로 위, 녹색 둥근 지붕 | [승강장 2024](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%281%29.jpg) · [기둥머리](https://m.blog.naver.com/qkrtmdwns0x/222898468690) · [역사](https://commons.wikimedia.org/wiki/File:Seonghwan_Station.jpg) |
+| P165 평택 | 휜 날개, 높은 섬과 낮은 섬 두 개씩 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:202403_Platform_1%2C2_of_Pyeongtaek_Station.jpg) |
+| P166 성환 | 휜 날개, 높은 섬과 낮은 섬 두 개씩 | 선로 위, 녹색 둥근 지붕 | [승강장 2024](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%281%29.jpg) · [기둥머리](https://m.blog.naver.com/qkrtmdwns0x/222898468690) · [역사](https://commons.wikimedia.org/wiki/File:Seonghwan_Station.jpg) |
 | P167 직산 | 휜 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Jiksan_Stn._platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Jiksan_Station.jpg) |
 | P168 두정 | 휜 날개 | 남쪽 끝, 둥근 지붕 | [승강장 2020](https://commons.wikimedia.org/wiki/File:%EB%91%90%EC%A0%95%EC%97%AD20200711_191300.jpg) · [선로 2008](https://commons.wikimedia.org/wiki/File:2008-11-08_-_Dujeong_Station_Tracks.JPG) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Dujeong_station.jpg) |
 | P169 천안 | 곧은 날개, 섬식 두 개 | 기존 육교 유지 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260725_%EC%B2%9C%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |

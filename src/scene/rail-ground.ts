@@ -9,6 +9,7 @@ import {grassClump,verge,vergeLand} from './verge.ts'
 import {tree} from './seoul-facades.ts'
 import {oksuOffset} from './oksu-bank.ts'
 import {konkuk,hallHalf,hallBase} from './konkuk.ts'
+import {stairHoles} from './platform-access.ts'
 
 // OpenStreetMap contributors, South Korea extract (Dec 2026). Both ends
 // of each bridge run in metres on the same grid as scripts/seoul/extract.py.
@@ -234,6 +235,10 @@ export function railFoot(c:Course,d:number,x:number,fallback:number,width=0,leng
   return floor-p.y-.8
 }
 
+// Level of the ground itself, for paving and the foot of a flight. railFoot
+// lies .8 m deeper to bury the base of a column.
+export const railStreet=(c:Course,d:number,x:number,fallback:number)=>railFoot(c,d,x,fallback-.8)+.8
+
 // The last profile point used to stop 17 m below the rail even where the
 // excavated terrain fell away further. Sample each toe on its own side.
 export function bankFoot(b:Batch,axis:Axis,stretch?:Axis,depth=13){
@@ -294,8 +299,10 @@ export function suburbanBank(b:Batch,a:number,z:number,side:number,outer:Axis){
     const face:ProfilePoint[]=[[-.1,-.84],[-.1,.08],[.1,.08],[.1,-13,.64]]
     b.sweep('cement',a,z,face.map(([x,y,k])=>[x*side,y,k]),0xa19f96,2.5,2,curb,
       undefined,false,undefined,0,bankFoot(b,curb))
-    for(const h of [.55,1.13])b.sweep('steel',a,z,[[-.03,h],[.03,h],[.03,h+.055]],0x898983,2,2,curb)
-    for(let d=Math.ceil(a/2.5)*2.5;d<z;d+=2.5)b.box('steel',d,curb(d),.62,.076,1.18,.076,0x727571)
+    // A surveyed screen stands in for the open railing.
+    const screened=verge(b,a,z,side,outer,true)
+    if(!screened)for(const h of [.55,1.13])b.sweep('steel',a,z,[[-.03,h],[.03,h],[.03,h+.055]],0x898983,2,2,curb)
+    if(!screened)for(let d=Math.ceil(a/2.5)*2.5;d<z;d+=2.5)b.box('steel',d,curb(d),.62,.076,1.18,.076,0x727571)
   }
   const shift=spread?(d:number)=>outer(d)+side*1.72*(1-spread(d)):outer
   const shoulder:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[5.9,-3.32,.52]]
@@ -435,8 +442,19 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
   // The crossheads meet its floor in the middle and the platform slab
   // at either end. Keep the same pier grid across the platform limits.
   const hall=dangsan?84:shed?lineTwoHall:suspended?hallHalf:platform?.stop.name==='성수'?69:0
-  b.sweep('cement',a,z,[[-.5,-1.56],[-.5,-1.18],[.5,-1.18],[.5,-1.56],[-.5,-1.56]],
+  const full=(from:number,to:number)=>b.sweep('cement',from,to,[[-.5,-1.56],[-.5,-1.18],[.5,-1.18],[.5,-1.56],[-.5,-1.56]],
     0xb7b6af,2,2.5,centre,undefined,false,slab)
+  // Steps down to a ticket hall pass through the slab as well.
+  const holes=platform&&!suspended?stairHoles(c,platform,right(platform.d)-left(platform.d)):[]
+  if(holes.length){
+    const lo=Math.min(z,Math.max(a,platform!.d-7)),hi=Math.max(a,Math.min(z,platform!.d+7)),half=slab(platform!.d)/2
+    full(a,lo);full(hi,z)
+    let from=-half
+    for(const [l,r] of [...holes,[half,half]]){
+      if(l>from+.01)b.sweep('cement',lo,hi,[[from,-1.56],[from,-1.18],[l,-1.18],[l,-1.56],[from,-1.56]],0xb7b6af,2,2.5,centre)
+      from=r
+    }
+  }else full(a,z)
   if(shed)shedGirders(b,a,z,platform,left,right)
   else if(!platform)eastGirders(b,a,z,left,right)
   const deck=railDecks(c).find(p=>(a+z)*.5>=p.a&&(a+z)*.5<p.z)
@@ -457,7 +475,9 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
     const site=railPierSite(c,at,centre)
     if(!site||site.d<a||site.d>=z||deck&&(site.d<deck.a+2||site.d>=deck.z-2))continue
     const {d,posts}=site,x=centre(d),half=width(d)*.5-.18
-    const lo=Math.min(-half,posts[0]-1.7),hi=Math.max(half,posts[posts.length-1]+1.7)
+    // A crosshead beside the steps stops short of their openings.
+    const room=holes.length&&Math.abs(d-platform!.d)<(hall?8.2:11)?holes[1][0]-.1:Infinity
+    const lo=Math.max(-room,Math.min(-half,posts[0]-1.7)),hi=Math.min(room,Math.max(half,posts[posts.length-1]+1.7))
     const underHall=platform&&hall&&Math.abs(d-platform.d)<hall
     const ceiling=underHall?(suspended&&!shed?hallBase:-4.90):-1.53
     const soffit=railCrosshead(b,d,x+(lo+hi)*.5,ceiling,hi-lo,.92,2.2,0xbdb9b2)

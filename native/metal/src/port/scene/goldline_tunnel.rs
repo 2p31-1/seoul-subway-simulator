@@ -7,11 +7,12 @@
 //! and the lengths of the boxes are read off the frames and are estimates.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use super::seoul_tunnel::{COMMON, TunnelShape, seoul_tunnel, tunnel_profile};
+use super::turnout::{junction, rail_centre};
 use super::way::{gap_at, proportions};
 use crate::course::{Course, Platform};
 use crate::geom::{Extrude, ExtrudeGeometry, Geometry, Shape};
 use crate::js::{self, PI};
-use crate::material::Mat;
+use crate::material::{Blending, Mat, Material, mat};
 use std::sync::{Arc, OnceLock};
 
 const SPRING: f64 = 2.35;
@@ -23,6 +24,10 @@ const HALF_DECK: f64 = 0.3;
 const RAIL: f64 = 1.2;
 /// The walkway stops for the crossovers, as fractions between two stations.
 const BREAKS: [(&str, &str, [f64; 2]); 2] = [("G106", "G107", [0.765, 0.805]), ("G108", "G109", [0.945, 0.985])];
+
+/// The wall lamps light the whole lining evenly. The scene has only a few real
+/// lights, so their spill is a thin additive skin just inside the concrete.
+const SPILL: Mat = mat("goldline-spill");
 
 pub fn goldline_slab(c: &Course) -> bool {
     c.line.code == "Km"
@@ -83,6 +88,53 @@ pub fn goldline_shape(c: &Course, d: f64) -> GoldlineShape {
         _ => GoldlineShape::Vault,
     }
 }
+/// Which side of its track the power rail is on. It runs along the wall and
+/// changes to the middle where a platform takes that place (frames 60488, 60492
+/// and 60544).
+pub fn goldline_power(c: &Course, d: f64, second: bool) -> f64 {
+    let st = c.nearest(d);
+    let platform = st.layout.as_deref() != Some("island") && (goldline_shape(c, d) == GoldlineShape::Piers || js::abs(d - st.d) < st.half + 20.);
+    if second == platform { -1. } else { 1. }
+}
+/// The link from the Gimpo Airport road to the Yangchon road, seen in frames
+/// 60504 and 60626. It leaves the first on the Yangchon side of the break.
+fn link(b: &Batch, a: f64, z: f64, p: f64, q: f64) {
+    let c = &*b.course;
+    let half = 24.;
+    let mid = (p + q) / 2.;
+    let (start, end) = (mid - c.dir * half, mid + c.dir * half);
+    let main = |d: f64| if c.dir > 0. { 0. } else { gap_at(c, d) };
+    let other = |d: f64| gap_at(c, d) - main(d);
+    let axis = |d: f64| {
+        let t = js::min(1., js::max(0., (d - start) / (end - start)));
+        main(d) + (other(d) - main(d)) * t * t * (3. - 2. * t)
+    };
+    let (low, high) = (mid - half, mid + half);
+    let w = rail_centre(c.line.train.gauge);
+    if start >= a && start < z {
+        junction(b, start, end, &main, &axis);
+    }
+    if end >= a && end < z {
+        junction(b, end, start, &other, &axis);
+    }
+    // The blades take over where the heads would run into the main rails.
+    let (from, to) = (js::max(a, low + 4.), js::min(z, high - 4.));
+    if to > from {
+        for x in [-w, w] {
+            let foot = [P(x - 0.061, -0.157), P(x - 0.031, -0.09), P(x - 0.031, -0.02), P(x + 0.031, -0.02), P(x + 0.031, -0.09), P(x + 0.061, -0.157)];
+            let head = [P(x - 0.034, -0.02), P(x - 0.033, -0.002), P(x + 0.033, -0.002), P(x + 0.034, -0.02)];
+            let along = Sweep { shift: Some(&axis), banked: true, ..Sweep::default() };
+            b.sweep_with(Mat::STEEL, from, to, &foot, 0x86563b, 1., 1., along);
+            b.sweep_with(Mat::CHROME, from, to, &head, 0xb5aca0, 1., 1., along);
+        }
+    }
+    // Timber bearers lie across the slab under the whole link.
+    for d in js::upto(js::ceil(js::max(a, low) / 0.625) * 0.625, js::min(z, high), 0.625) {
+        let x = axis(d);
+        let near = if js::abs(x - main(d)) < js::abs(x - other(d)) { main(d) } else { other(d) };
+        b.box_(Mat::SLEEPER, d, (x + near) / 2., -0.263, js::abs(x - near) + 2.4, 0.23, 0.24, 0x6d5a49);
+    }
+}
 fn vault_profile(wall: f64) -> Vec<ProfilePoint> {
     let mut line = vec![P3(-wall, -0.4, 0.55)];
     line.extend((0..=24).map(|i| {
@@ -138,14 +190,25 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
     let pitch = 14.;
     let light = |d: f64, _: f64, y: f64| {
         let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
-        // The lamps light the whole lining in the footage, more than elsewhere.
-        (1.35 + 0.75 * pool * pool) * (0.7 + 0.3 * js::min(1., js::max(0., y) / 1.5))
+        (0.78 + 0.42 * pool * pool) * (0.7 + 0.3 * js::min(1., js::max(0., y) / 1.5))
+    };
+    let glow = |d: f64, _: f64, y: f64| {
+        let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
+        (0.1 + 0.13 * pool * pool) * (0.45 + 0.55 * js::min(1., js::max(0., y) / 2.4))
     };
     let vault = shape == GoldlineShape::Vault;
     let profile = if vault { vault_profile(side) } else { tunnel_profile(TunnelShape::Box, side, roof, 0., &COMMON) };
     let lit = Sweep { shift: Some(&centre), lum: Some(&light), ..Sweep::default() };
     let plain = Sweep { shift: Some(&centre), ..Sweep::default() };
     b.sweep_with(Mat::LINER, a, z, &profile, 0xb9bbb1, 4.8, 1.5, Sweep { stretch: Some(&width), ..lit });
+    if !b.kit.has(SPILL) {
+        let map = b.kit.material(Mat::LINER).map.clone();
+        b.kit.set("goldline-spill", Material { map, transparent: true, depth_write: false, blending: Blending::Additive, ..Material::basic() });
+    }
+    let skin = 0.985;
+    let inner: Vec<_> = profile.iter().map(|&[x, y, _]| P(x * skin, if y > SPRING { SPRING + (y - SPRING) * skin } else { y })).collect();
+    let shine = Sweep { shift: Some(&centre), lum: Some(&glow), stretch: Some(&width), ..Sweep::default() };
+    b.sweep_with(SPILL, a, z, &inner, 0xd3ded4, 4.8, 3.5, shine);
     b.sweep_with(Mat::BED, a, z, &[P(-side, -0.38), P(side, -0.38)], 0x4c4d4d, 3., 1.5, Sweep { stretch: Some(&width), ..plain });
     // Lining joints of the travelling formwork.
     if vault {
@@ -182,6 +245,9 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
         let rail = [P(-0.035, low), P(-0.035, high), P(0.035, high), P(0.035, low), P(-0.035, low)];
         b.sweep_with(Mat::STEEL, a, z, &rail, 0xb4b6b3, 1., 3., plain);
         repeat(a, z, 0.8, 0., |d| b.box_(Mat::STEEL, d, centre(d), DECK + RAIL / 2., 0.05, RAIL, 0.07, 0xb4b6b3));
+    }
+    for [p, q] in crossovers(c) {
+        link(b, a, z, p, q);
     }
     for s in [-1., 1.] {
         let edge = |d: f64| centre(d) + s * half(d);

@@ -1,6 +1,7 @@
 import type {Course,Platform} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {platformExits,type PlatformExit} from './platform-access.ts'
+import {buried,mouthRun,mouthWidth,stationHall,type Hall} from './concourse.ts'
 import {entranceLevels,entrances,entrancesNear,type Entry} from './subway-entrances.ts'
 
 type Point={x:number,y:number,z:number}
@@ -51,9 +52,27 @@ export class Passages {
       return this.inside(st,e)
     }
   }
+  private hall(st:Platform){
+    const hall=stationHall(st),land=this.land()
+    return hall&&land&&buried(this.course,hall,(x,z)=>land.ground(x,z))?hall:undefined
+  }
+  /** The bottom and the top of the stairs at one end of a ticket hall. */
+  private mouth(hall:Hall,i:number):[Point,Point]{
+    const c=this.course,x=hall.mouths[i],top=hall.z+mouthRun(hall)-.5
+    return [c.place(hall.z+.3,x*c.layoutSign(hall.z+.3),hall.y),
+      c.place(top,x*c.layoutSign(top),hall.y+(hall.climb??0)*.157)]
+  }
+  private nearestMouth(hall:Hall,e:Point|Entry){
+    const far=hall.mouths.map((_,i)=>{const [,p]=this.mouth(hall,i);return (p.x-e.x)*(p.x-e.x)+(p.z-e.z)*(p.z-e.z)})
+    return far[1]<far[0]?1:0
+  }
   /** On the stairs of a station that an exit is nearest to. */
   inside(st:Platform,e?:Entry):Arrival{
-    const c=this.course
+    const c=this.course,hall=this.hall(st)
+    if(hall){
+      const [foot,end]=this.mouth(hall,e?this.nearestMouth(hall,e):0)
+      return {x:end.x,y:end.y,z:end.z,yaw:Math.atan2(end.x-foot.x,end.z-foot.z),d:hall.z,way:[foot,end]}
+    }
     let best:PlatformExit|undefined,range=Infinity
     for(const r of this.stairs(st)){
       const p=c.place(r.endD,r.endX,0),far=e?Math.sqrt((p.x-e.x)*(p.x-e.x)+(p.z-e.z)*(p.z-e.z)):0
@@ -71,7 +90,23 @@ export class Passages {
     const c=this.course,{eye:{x,z},feet,wish,stuck}=who
     for(const st of c.stations){
       if(!built(st.index))continue
+      const upper=this.hall(st)
+      if(upper){
+        for(const i of upper.mouths.keys()){
+          const [foot,p]=this.mouth(upper,i),dx=p.x-foot.x,dz=p.z-foot.z,run=Math.sqrt(dx*dx+dz*dz)
+          const u=dx/run,v=dz/run,on=(x-foot.x)*u+(z-foot.z)*v,off=(x-foot.x)*v-(z-foot.z)*u
+          if(on<run*.6||on>run+1||Math.abs(off)>mouthWidth/2||wish.x*u+wish.z*v<.5)continue
+          if(feet<foot.y-.5||feet>p.y+1.5)continue
+          const {last}=this
+          const e=last?.station===st.stop.name&&this.near(st,last)&&this.nearestMouth(upper,last)===i?last:this.outside(st,p,land)
+          if(!e)continue
+          this.last=e
+          return this.street(e,upper.z,land)
+        }
+      }
       for(const r of this.stairs(st)){
+        // These stairs of the platform lead into the hall.
+        if(upper?.flights.some(f=>Math.abs(f.d-r.d)<1))continue
         const p=c.place(r.endD,r.endX,r.endY)
         if(Math.abs(p.x-x)>40||Math.abs(p.z-z)>40)continue
         const foot=c.place(r.d,r.x,r.y),dx=p.x-foot.x,dz=p.z-foot.z,run=Math.sqrt(dx*dx+dz*dz)

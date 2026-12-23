@@ -85,6 +85,15 @@ struct Lift {
     top: f64,
     color: u32,
 }
+/// Stairs beside the building under a half round roof of coloured glass.
+#[derive(Clone, Copy)]
+struct Porch {
+    /// Centre along the front.
+    at: f64,
+    /// Clear width.
+    width: f64,
+    color: u32,
+}
 struct Front {
     /// Side of the track in the direction of rising station codes.
     sides: &'static [f64],
@@ -115,6 +124,7 @@ struct Front {
     doors: &'static [(f64, f64)],
     canopy: Option<Canopy>,
     lift: Option<Lift>,
+    stair: Option<Porch>,
     name: Name,
 }
 const FRONT: Front = Front {
@@ -136,10 +146,13 @@ const FRONT: Front = Front {
     doors: &[],
     canopy: None,
     lift: None,
+    stair: None,
     name: NAME,
 };
 /// Pale lift shaft of Daegok, the only one that is not glazed.
 const SHAFT: u32 = 0xc9c6ba;
+/// Springing of the round roof over the stairs of Singiloncheon.
+const PORCH_HEAD: f64 = 4.5;
 
 fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
     if st.stop.code == "K256" {
@@ -296,6 +309,7 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             feature: Some(Feature { kind: Kind::Keystone, width: 8.6, y: 0.9, top: 13.2, color: 0x4aa294 }),
             doors: &[(12., 6.)],
             canopy: Some(Canopy { color: 0x3f9a5e, out: 2.2, height: 3.6, piers: None }),
+            stair: Some(Porch { at: 26.6, width: 5., color: 0x2f9c76 }),
             name: Name { color: 0xe9ecee, width: 10., y: Some(14.1), ..NAME },
             ..FRONT
         },
@@ -454,6 +468,36 @@ impl Face<'_> {
         let [a, z] = self.span(t0, t1);
         let x = self.out + self.s * o;
         self.b.sweep(key, a, z, &[P(x, self.y(h0)), P(x, self.y(h1))], color, pitch, 6.);
+    }
+    /// Broad steps between two walls. The round glass roof runs over them.
+    fn porch(&self, &Porch { at, width: w, color }: &Porch, depth: f64, wall: u32) {
+        const FRAME: u32 = 0x3d5f58;
+        let head = PORCH_HEAD;
+        let r = w / 2.;
+        let (n, steps) = (10., 8.);
+        for k in [-1., 1.] {
+            self.block(Wall::Panel.material(), at + k * (r + 0.4), head / 2. - 0.3, -depth / 2., 0.8, head + 0.6, depth, wall);
+            self.block(Mat::STEEL, at + k * (r - 0.12), 2.5, -depth * 0.5, 0.06, 0.06, depth * 0.9, 0xb5b9b8);
+        }
+        for i in js::range(0., steps) {
+            self.block(Mat::GRANITE, at, (i + 1.) * 0.16 - 0.3, -(i + 0.5) * depth / steps, w, (i + 1.) * 0.32 + 0.6, depth / steps, 0xa9a59c);
+        }
+        self.block(Mat::BASE, at, 3.6, -depth + 0.06, w, head - 2., 0.06, 0x5d6b6c);
+        self.block(Mat::PAINT, at, head - 0.1, 0.14, w + 0.2, 0.62, 0.18, 0x2467b5);
+        let ring = |i: f64, o: f64| self.point(at - js::cos(i * PI / n) * r, head + 0.2 + js::sin(i * PI / n) * r, o);
+        let bays = js::max(2., js::round(depth / 1.25));
+        for i in js::range(0., n) {
+            self.b.quad(SKYLIGHT, ring(i, 0.2), ring(i + 1., 0.2), ring(i + 1., -depth), ring(i, -depth), color, 1.);
+            for j in js::range_to(0., bays) {
+                let o = 0.2 - (depth + 0.2) * j / bays;
+                self.b.rod(Mat::STEEL, ring(i, o), ring(i + 1., o), 0.05, FRAME, 0.);
+            }
+            let hub = self.point(at, head + 0.2, 0.16);
+            self.b.quad(Mat::GLASS, ring(i, 0.16), ring(i + 1., 0.16), hub, hub, color, 1.);
+        }
+        for i in [2.5, 5., 7.5] {
+            self.b.rod(Mat::STEEL, self.point(at, head + 0.2, 0.2), ring(i, 0.2), 0.04, FRAME, 0.);
+        }
     }
     fn feature(&self, g: &Feature) {
         let b = self.b;
@@ -739,19 +783,11 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             let glass = color != SHAFT;
             for (dt, o, along, deep) in [(0., w * 0.8, w, 0.06), (-w / 2., w * 0.4, 0.06, w * 0.8), (w / 2., w * 0.4, 0.06, w * 0.8)] {
                 face.block(if glass { Mat::GLASS } else { Wall::Panel.material() }, t + dt, top / 2., o, along, top, deep, color);
-                if glass {
-                    let flank = dt != 0.;
-                    face.block(
-                        Mat::BASE,
-                        t + dt * 0.97,
-                        top / 2.,
-                        o - if flank { 0. } else { 0.05 },
-                        if flank { 0.03 } else { along - 0.1 },
-                        top - 0.1,
-                        if flank { deep - 0.1 } else { 0.03 },
-                        0x5c958a,
-                    );
-                }
+            }
+            // The car and its guides stay visible through the glass.
+            if glass {
+                face.block(Mat::STEEL, t, top / 2., w * 0.4, w * 0.16, top, w * 0.16, 0x59625f);
+                face.block(Mat::PAINT, t, top * 0.62, w * 0.42, w * 0.62, 2.5, w * 0.5, 0x8f9a98);
             }
             face.block(Mat::BASE, t, top + 0.08, w * 0.4, w + 0.2, 0.2, w * 0.8 + 0.3, 0xb9bcb9);
             if glass {
@@ -762,6 +798,11 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     face.block(Mat::STEEL, t, h, w * 0.8 + 0.04, w, 0.09, 0.1, 0xb5b9b8);
                 }
             }
+        }
+        if let Some(porch) = &f.stair {
+            face.porch(porch, f.depth, f.wall);
+            // The sign on the head of the porch.
+            b.face(porch_sign(b, st), face.at(porch.at), out + s * 0.25, y(PORCH_HEAD - 0.1), 4.6, 0.575, yaw, WHITE, 0.);
         }
         let n = &f.name;
         let w = n.width;

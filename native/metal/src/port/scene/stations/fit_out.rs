@@ -4,7 +4,7 @@
 //! described by a plan: lined wall, hood over the screen doors, ceiling with
 //! its fixtures, posts, floor inlays and two banks of stairs and escalators.
 use super::incheon2::{band, seat, stone};
-use super::incheon2_underground::{Along, Lateral, access, hang, hood, span, tubes};
+use super::incheon2_underground::{Along, Lateral, access, hang, hood, lid, span, tubes};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
@@ -216,7 +216,8 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
     let roof = f + ROOF;
     let upper = y + 2.1;
 
-    b.sweep(Mat::CEMENT, a, z, &[P(aprons[0].left, y + 0.16), P(aprons[1].right, y + 0.16)], 0x454749, 2., 3.2);
+    let shafts = [[aprons[0].left, aprons[0].right - AISLE], [aprons[1].left + AISLE, aprons[1].right]];
+    lid(b, [a, z], [aprons[0].left, aprons[1].right], y + 0.16, &[at(-bank), at(bank)], &shafts, 0x454749);
     // Piers and a beam carry the box between the tracks.
     let axis = (aprons[0].right + aprons[1].left) / 2.;
     let beam = [P(axis - 0.14, y + 0.16), P(axis - 0.14, y - 0.62), P(axis + 0.14, y - 0.62), P(axis + 0.14, y + 0.16)];

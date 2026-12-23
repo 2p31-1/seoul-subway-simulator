@@ -1,3 +1,4 @@
+import {layDeck} from '../openStation.ts'
 import type {Platform} from '../../course.ts'
 import type {Batch,ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
@@ -72,7 +73,7 @@ export function dobongsanStation(b:Batch,st:Platform,aprons:Apron[],labels:Label
     ends(b,a,z,left,right,f)
     steps((left+right)/2)
   }
-  b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
+  layDeck(b,st,aprons,a,z,lo,hi)
   irisGardenCentre(b,c.surfaceLevel(st.d))
   passage(b,st,at(door+.5),west<0?lo:hi,west,f,pitch,labels)
 }
@@ -204,9 +205,9 @@ function side(b:Batch,st:Platform,a:number,pitch:number,wall:number,k:number,f:n
   for(let i=3;i<bays;i+=5){
     const d=at(i)+.45,screen=i%2===0,x=wall-k*2.9
     if(Math.abs(d-st.d)<8.4)continue
-    b.box('rubber',d,x,f+2.78,screen?2.5:3.3,screen?.72:.46,.15,0x23272a)
+    b.box('rubber',d,x,f+2.78,screen?2.5:3.8,screen?.72:.5,.15,0x23272a)
     for(const s of [-1,1]){
-      b.face(screen?labels.led:labels.platform,d+s*.081,x,f+2.78,screen?2.4:2.2,screen?.66:.44,s>0?Math.PI:0)
+      b.face(screen?labels.led:labels.exit,d+s*.081,x,f+2.78,screen?2.4:3.7,screen?.66:.4625,s>0?Math.PI:0)
       b.box('steel',d,x+s*.95,f+3.6,.04,1.3,.04,0x767b79)
     }
     b.box('steel',d,x,f+4.22,3.6,.09,.09,0xa6a69e)
@@ -242,7 +243,7 @@ function passage(b:Batch,st:Platform,d:number,wall:number,k:number,f:number,pitc
     b.box('strip',d+s*1.3,x,top-.03,reach-1,.04,.1,0xf6f7ee)
   }
   b.box('paint',d,wall-k*.12,top-.3,.13,.44,3.5,navy)
-  b.face(labels.exit,d,wall-k*.2,top-.3,1.8,.4,-k*HALF)
+  b.face(labels.exit,d,wall-k*.2,top-.3,3.2,.4,-k*HALF)
   b.box('base',d,wall,top+.06,.24,.24,pitch,0xd6d2c5)
   b.box('paint',st.d,wall+k*.3,sill-.42,.05,.1,2*st.half,green)
 }

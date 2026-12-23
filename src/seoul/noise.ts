@@ -95,7 +95,7 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
 // EverLine screens stand on its own concrete parapet, whose top is 1.14 m
 // above rail. The parapet keeps its line and colour where a screen starts.
 function onParapet(panels:Panel[],post:number,bend=0,foot=1.15){
-  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xc9c1b1}
+  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xb6c2cc}
 }
 function withConduits(profile:ReturnType<typeof section>,bottom:number){
   for(let i=0;i<3;i++){
@@ -123,9 +123,14 @@ export const sections={
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   // Tall green mesh on a pale concrete base before the Wanggil portal.
   wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
+  // Between Sangnoksu and Banwol: a thin green net between pale posts on the
+  // viaduct, and a stained wall on one side in front of the tunnel.
+  greenNet:section([[.3,0x98958c,'slab'],[1.95,0x5b9a76,'mesh']],0xc4c8c5,2),
+  stained:section([[5.4,0x918e84,'slab']],0x77746b,5),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-  parapetRib:onParapet([[3.05,0x929a96,'vertical']],0x7b8580),
-  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,.28,.62),
+  parapetRib:onParapet([[3.05,0xbccac2,'vertical']],0x7b8580),
+  // Fence on the ground beside a low kerb, its tips bent away from the track.
+  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
   parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
   parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),
@@ -183,7 +188,7 @@ export const sections={
   ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
   lowFence:section([[1.6,0x5f8068,'mesh']],0x70876f,2.5,0,-.42),
   bars:section([[1.05,0x9a9f9f,'bars']],0x8b9090,2,0,-.2),
-  ivy:section([[2.95,0x4c6732,'vertical']],0x55653f,2.5),
+  ivy:section([[2.95,0xffffff,'creeper']],0x55653f,2.5),
   plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   ansanBands:section([[.62,0xb4b5af],[.84,0x86d8c6],[1.02,0xa3e0b0],[1.24,0xd6eaa6],[1.5,0x9fd070],[1.66,0xdfe9cf],[1.8,0xa4a8a6]],0x9da2a1,2.5),

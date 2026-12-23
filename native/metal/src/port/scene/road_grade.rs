@@ -82,6 +82,9 @@ struct Point {
     y: f64,
     /// Level over a shallow tunnel mouth, which replaces the ceiling.
     portal: Option<f64>,
+    /// A bridge over tracks that keep to the ground. The deck stays above
+    /// them whatever ceiling its neighbours have.
+    over: bool,
 }
 impl Default for Point {
     fn default() -> Self {
@@ -93,6 +96,7 @@ impl Default for Point {
             floor: f64::NEG_INFINITY,
             y: f64::NEG_INFINITY,
             portal: None,
+            over: false,
         }
     }
 }
@@ -213,12 +217,20 @@ impl RoadGrade {
             // the lane ran across the field above the bore, open to the sky.
             // https://map.kakao.com/?panoid=1202946488&pan=354.6&map_attribute=ROADVIEW
             let gyeongchun = c.line.code.starts_with("Kf");
+            // The Gyeongui and Jungang mains keep to the ground. A road bridge
+            // there spans the tracks unless they stand on a tall viaduct.
+            let level = gyeongchun || c.line.code.starts_with("Kc");
+            let headroom = match bridge && !overpass && !upper {
+                true if level => 10.5,
+                true => 5.5,
+                false => 9.1,
+            };
             let maseok = gyeongchun && x == 31118. && z == -10086. && u == 31119. && v == -10112.;
             if maseok || gyeongchun && (11310. ..=11460.).contains(&x) && (-6188. ..=-6020.).contains(&z) {
                 for p in &mut ends {
                     p.portal = Some(roof + if maseok { 4. } else { 5.65 });
                 }
-            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + if bridge && !overpass && !upper { 5.5 } else { 9.1 } {
+            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
                     p.cap = js::min(p.cap, roof - 9.1);
@@ -236,6 +248,7 @@ impl RoadGrade {
                     };
                 for p in &mut ends {
                     p.floor = js::max(p.floor, floor);
+                    p.over = level && bridge;
                 }
             }
         }
@@ -316,6 +329,7 @@ impl RoadGrade {
             for (i, e) in [first, last].into_iter().zip(&edge.ends) {
                 let p = &mut points[i];
                 p.local &= e.local;
+                p.over |= e.over;
                 p.base = js::max(p.base, e.base);
                 p.floor = js::max(p.floor, e.floor);
                 if e.fixed.is_some() {
@@ -341,9 +355,13 @@ impl RoadGrade {
             // Local streets contour the hillside. A full arterial fill here
             // creates a false viaduct across every low point in a village.
             p.cap = js::min(p.cap, js::max(js::max(3., p.base), p.floor) + if p.local { 0.5 } else { 11. });
+            if p.over {
+                p.cap = js::max(p.cap, p.floor);
+            }
         }
         links.spread(|to, from, drop| {
             let limit = points[from].cap + drop;
+            let limit = if points[to].over { js::max(limit, points[to].floor) } else { limit };
             let lower = points[to].cap > limit;
             if lower {
                 points[to].cap = limit;

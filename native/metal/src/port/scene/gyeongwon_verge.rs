@@ -35,8 +35,9 @@ struct Verge {
     dense: bool,
     wood: bool,
     meadow: bool,
+    brush: bool,
 }
-const STRIP: Verge = Verge { code: "", start: 0., end: 0., side: 0., offset: None, wall: None, dense: false, wood: false, meadow: false };
+const STRIP: Verge = Verge { code: "", start: 0., end: 0., side: 0., offset: None, wall: None, dense: false, wood: false, meadow: false, brush: false };
 /// The terrain at the line, when the world supplies it.
 struct Land(Option<Arc<VergeLand>>);
 impl Land {
@@ -58,7 +59,7 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K110", start: 511., end: 630., side: 1., dense: true, ..STRIP },
     Verge { code: "K110", start: 679., end: 876., side: 1., dense: true, ..STRIP },
     Verge { code: "K110", start: 685., end: 871., side: -1., ..STRIP },
-    Verge { code: "K111", start: -973., end: -185., side: 1., dense: true, ..STRIP },
+    Verge { code: "K111", start: -973., end: -120., side: 1., dense: true, ..STRIP },
     Verge { code: "K111", start: -987., end: -184., side: -1., dense: true, ..STRIP },
     Verge { code: "K111", start: 113., end: 702., side: -1., dense: true, ..STRIP },
     Verge { code: "K111", start: 119., end: 259., side: 1., wall: Some(Wall::Light), ..STRIP },
@@ -76,6 +77,8 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: 925., end: 1141., side: 1., ..STRIP },
     Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
     Verge { code: "K113", start: -911., end: -174., side: -1., ..STRIP },
+    // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
+    Verge { code: "K113", start: -560., end: -370., side: 1., brush: true, ..STRIP },
     Verge { code: "K114", start: 800., end: 1400., side: 1., meadow: true, dense: true, ..STRIP },
     Verge { code: "K115", start: 178., end: 705., side: 1., wall: Some(Wall::Stripe), dense: true, ..STRIP },
     Verge { code: "K115", start: 176., end: 667., side: -1., dense: true, ..STRIP },
@@ -298,6 +301,16 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             continue;
         }
         let patch = 0.47 + 0.27 * js::sin(n * 0.157) + 0.24 * js::sin(n * 0.43) + 0.11 * js::cos(n * 0.84);
+        if strip.brush {
+            for k in [0., 0.5] {
+                let p = b.coord(d + k, outer(d) + sign * (2.72 + rng.next() * 0.2), -0.62);
+                tree(b, p.x, p.y, p.z, 1.3 + js::pow(rng.next(), 2.) * 2.2, &rng, 1.3 + rng.next() * 0.5, true);
+            }
+            for k in js::range(0., 4.) {
+                grass_clump(b, d + 0.3 * k, outer(d) + sign * (2.42 + rng.next() * 0.3), -0.6, 0.3 + rng.next() * 0.5, &rng);
+            }
+            continue;
+        }
         if strip.offset == Some(WORK_FENCE) {
             // Close to the 405493977 buffer stop, low scrub covers the ground
             // on both sides. Keep it below rail height near the wheels.

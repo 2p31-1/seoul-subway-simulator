@@ -152,7 +152,7 @@ static FORMS: [(&str, Form); 82] = [
     ("P159", Form { hall: Some(hall([-13.2, 40., -26.1, 36.], 13.4, [0xd2d4d2, 0x98a09f, 0xb9bcba, 0x4e7e7d, 0xe0dfd9])), ..form(Roof::Wing, 1) }),
     ("P160", Form { hall: Some(Hall { belt: Some(0xb46a58), ..hall([-126.9, -46.2, -46.1, 32.7], 14.8, [0xe0dfd8, 0xb7b6ad, 0xb4b5b0, 0x485963, 0xead7b9]) }), ..form(Roof::Wing, 1) }),
     ("P161", Form { hall: Some(hall([-6.8, 33.6, -24.2, 28.1], 14.4, [0xcfc5c0, 0xb9aaa6, 0xbab6b0, 0x5b9a92, 0xe7dedc])), ..form(Roof::Wing, 1) }),
-    ("P162", Form { hall: Some(Hall { vault: 3., ..hall([47.1, 101.2, -14., 22.3], 13.8, [0xd8d7d2, 0xd5795a, 0xc4c5c1, 0x5b8f92, 0xd9d7cf]) }), ..form(Roof::Gull, 1) }),
+    ("P162", Form { hall: Some(Hall { plain: true, vault: 3., ceiling: Some(0xa3a6a9), ..hall([47.1, 101.2, -14., 22.3], 13.8, [0xd8d7d2, 0xd5795a, 0xc4c5c1, 0x5b8f92, 0xe0dccf]) }), ..form(Roof::Gull, 1) }),
     ("P163", Form { hall: Some(hall([-104.8, -26., -47.3, 37.3], 14.6, [0xe0dccd, 0xb59a66, 0xb8b6ac, 0x4b5f63, 0xdcd9cd])), ..form(Roof::Wing, 1) }),
     ("P164", Form { hall: Some(hall([-4.5, 43.7, -34.4, 84.1], 14.2, [0xd8dbdb, 0xa3acb0, 0xc5cac9, 0x4f7683, 0xd9dad6])), ..form(Roof::Wing, 1) }),
     ("P165", form(Roof::Gull, 1)),

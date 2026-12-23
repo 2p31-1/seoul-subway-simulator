@@ -2,6 +2,7 @@
 use super::platform_finish::{Lintel, door_finish, lintel};
 use super::sign_readings::readings;
 use super::station_plaques::spread;
+use super::stations::door_heads::door_head;
 use super::stations::houses::station_house;
 use crate::canvas::{hex, Align, Baseline, Font, Gradient, Ink, Join, Outline, Pen, Stack};
 use crate::course::Platform;
@@ -309,7 +310,8 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let seoul_metro = sign_operator(line, &s.code, st.outside).ko == "서울교통공사";
     let uline = line.code.starts_with("Kj") && s.code.starts_with('U');
     let special = gangnam || kwangwoon || namwirye || suwon || geumjeong || guro_station || hongik_rail;
-    let printed = seoul_metro && !jayang && !special && !bare_head(line, s);
+    let banded = door_head(&line.code, &s.code).is_some_and(|head| head.band.is_some());
+    let printed = seoul_metro && !jayang && !special && !bare_head(line, s) && !banded;
     let flush = lintel(&line.code, &s.code).filter(|_| printed);
     let directional = uline || seoul_metro || kwangwoon || suwon || hongik_rail || (rail && st.outside) || arex || maglev || gold;
     KoreanSigns {
@@ -1138,6 +1140,44 @@ impl KoreanSigns {
         self.label(p, english(&self.s), 192., 375., 47., 339., hue, 700);
         self.label(p, self.extra, 192., 441., 31., 336., hue, 500);
     }
+    // Dobongsan, photographs 832, 41190 and 41455: a long white board in a
+    // dark frame. Drawn at twice the height for a face eight times as wide.
+    fn dobongsan_exit(&self, p: &Pen) {
+        p.save();
+        p.scale(1., 2.);
+        p.set_fill_style(hex(0x23262b));
+        p.fill_rect(0., 0., 1024., 128.);
+        p.set_fill_style(hex(0xf4f3ee));
+        p.fill_rect(6., 8., 1012., 112.);
+        self.up(p, 52., 64., 34., INK);
+        for (n, ko, en, x, y) in [
+            ("1", "도봉산입구", "Dobongsan Mt.", 112., 38.),
+            ("2", "서울창포원", "Iris Garden", 112., 90.),
+            ("3", "환승센터", "Transfer Center", 300., 64.),
+        ] {
+            p.set_fill_style(YELLOW);
+            p.fill_rect(x - 14., y - 14., 28., 28.);
+            self.label(p, n, x, y + 1., 22., 24., INK, 700);
+            self.label(p, ko, x + 88., y - 6., 24., 136., INK, 700);
+            self.label(p, en, x + 88., y + 14., 12., 136., INK, 500);
+        }
+        p.set_fill_style(YELLOW);
+        p.fill_rect(470., 8., 196., 112.);
+        self.label(p, "나가는 곳", 568., 49., 42., 176., INK, 600);
+        self.label(p, "Exit   出口", 568., 92., 22., 160., INK, 500);
+        self.label(p, "갈아타는 곳", 768., 49., 38., 172., INK, 700);
+        self.label(p, "Transfer  换乘  乗換", 768., 90., 18., 172., INK, 500);
+        self.badge(p, 908., 64., 34., "1", hex(0x1f4f9e), WHITE);
+        p.set_stroke_style(INK);
+        p.set_line_width(9.);
+        p.begin_path();
+        p.arc(976., 54., 17., js::PI, 0.);
+        p.line_to(993., 84.);
+        p.stroke();
+        p.set_fill_style(INK);
+        p.fill_path(&Outline::svg("M944 54H974L959 80Z"));
+        p.restore();
+    }
     // Commons: 20200704 뚝섬유원지역(장암방면). The opposite concourse
     // has the river exits. Landmark wording on that side is approximate.
     fn jayang_exit(&self, p: &Pen, park: bool) {
@@ -1228,6 +1268,9 @@ impl KoreanSigns {
         if self.jayang {
             return self.jayang_exit(p, far);
         }
+        if self.line.code == "K7" && self.s.code == "710" {
+            return self.dobongsan_exit(p);
+        }
         // Namwirye, 6318: an orange field on a dark board. The extensions
         // of Lines 7 and 8 use the same kind.
         let code = address(&self.s.code);
@@ -1239,6 +1282,13 @@ impl KoreanSigns {
             self.label(p, "나가는 곳", 250., 128., 96., 420., INK, 700);
             self.label(p, "Exit", 560., 98., 52., 170., INK, 500);
             self.label(p, "出口", 560., 164., 42., 170., INK, 500);
+            if self.namwirye {
+                for (n, x) in ["1", "2", "3", "4", "5"].into_iter().zip([36., 72., 108., 144., 180.]) {
+                    p.set_fill_style(hex(0xf0a02c));
+                    p.fill_rect(640. + x, 104., 30., 48.);
+                    self.label(p, n, 655. + x, 129., 34., 26., INK, 700);
+                }
+            }
             self.up(p, 890., 128., 66., WHITE);
             return;
         }
@@ -1453,9 +1503,20 @@ impl KoreanSigns {
             return;
         }
         if station_house(&self.line.code, &self.s.code) {
-            // Separate blue letters on the wall or glass.
-            self.label(p, &format!("{}역", self.s.name), 640., 92., 150., 900., hex(0x2453a8), 700);
-            self.label(p, &format!("{} Station", english(&self.s)), 640., 212., 60., 900., hex(0x2453a8), 600);
+            // Separate blue letters on the wall or glass. Wollong has a blue
+            // panel and Yangjeong a green one.
+            let panel = match &*self.s.code {
+                "K333" => Some(0x2468b4),
+                "K125" => Some(0x2c7a68),
+                _ => None,
+            };
+            let (ink, wide) = if panel.is_some() { (WHITE, 620.) } else { (hex(0x2453a8), 900.) };
+            if let Some(panel) = panel {
+                p.set_fill_style(hex(panel));
+                p.fill_rect(290., 0., 700., 256.);
+            }
+            self.label(p, &format!("{}역", self.s.name), 640., 92., 150., wide, ink, 700);
+            self.label(p, &format!("{} Station", english(&self.s)), 640., 212., 60., wide, ink, 600);
             return;
         }
         p.set_fill_style(BLUE);
@@ -1851,9 +1912,63 @@ impl KoreanSigns {
             self.label(p, english(stop), x, 192., 46., 440., WHITE, 500);
         }
     }
+    // White names on a slate band, over every platform door of Line 6 and the
+    // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
+    fn slate_header(&self, p: &Pen, ground: u32, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        let six = self.line.code == "K6";
+        let faint = hex(0xb4b8be);
+        p.set_fill_style(hex(ground));
+        p.fill_rect(0., 0., 768., 128.);
+        let caption = |stop: &Stop, x: f64, big: bool, hue: Ink| {
+            let (size, width) = if big { (35., 150.) } else { (23., 84.) };
+            let half = js::min(width, stop.name.chars().count() as f64 * size * 0.96) / 2.;
+            let y = if big { 54. } else { 58. };
+            if !six {
+                self.badge(p, x - half - if big { 28. } else { 17. }, y, if big { 21. } else { 13. }, &stop.code, self.color, WHITE);
+            }
+            self.label(p, &stop.name, x, y, size, width, hue, 700);
+            let reading = station_reading(stop);
+            if six {
+                if big {
+                    self.label(p, &stop.code, x + half + 17., 44., 14., 30., hue, 500);
+                    self.label(p, english(stop), x, 82., 17., 150., hue, 500);
+                    self.label(p, word(reading), x, 101., 13., 140., hue, 500);
+                } else {
+                    self.label(p, english(stop), x, 77., 12., 96., hue, 500);
+                    self.label(p, word(reading), x, 91., 10., 90., hue, 500);
+                }
+            } else if big {
+                self.label(p, english(stop), x + half + 48., 46., 14., 84., hue, 500);
+                self.label(p, reading, x + half + 48., 64., 11., 84., hue, 500);
+            } else {
+                self.label(p, english(stop), x + half + 38., 53., 10., 62., hue, 500);
+                self.label(p, reading, x + half + 38., 65., 8., 62., hue, 500);
+            }
+        };
+        let (away, shift) = if six { (250., 0.) } else { (285., 16.) };
+        caption(&self.s, if six { 384. } else { 372. }, true, WHITE);
+        if let Some(prev) = prev {
+            caption(prev, 384. - side * away - shift, false, faint);
+        }
+        let Some(next) = next else { return };
+        caption(next, 384. + side * away - shift, false, WHITE);
+        if !six {
+            return self.horizontal(p, 384. + side * if side > 0. { 152. } else { 140. }, 57., side, 25., WHITE);
+        }
+        p.save();
+        p.translate(384. + side * 186., 58.);
+        p.scale(side, 1.);
+        p.set_fill_style(hex(0xeba03a));
+        p.fill_path(&Outline::svg("M-8 -9L8 0L-8 9Z"));
+        p.restore();
+    }
     // Fixed addresses stay on the panel when the service is express or turns
     // short. The screen-door header is viewed from inside the platform.
     fn metro_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        let strip = door_head(&self.line.code, &self.s.code);
+        if let Some(band) = strip.and_then(|strip| strip.band) {
+            return self.slate_header(p, band, side, prev, next);
+        }
         let stripe = if among(&self.line.code, "5678") { 0. } else { 117. };
         let tone = if self.jayang { hex(0x697623) } else { self.color };
         // Names are printed straight onto the lintel, which carries its own stripe.
@@ -1871,7 +1986,7 @@ impl KoreanSigns {
                 0xf4f4f2
             }));
             p.fill_rect(0., 0., 768., 128.);
-            if !plain {
+            if !plain && strip.is_none_or(|strip| strip.stripe) {
                 p.set_fill_style(tone);
                 p.fill_rect(0., stripe, 768., 11.);
             }

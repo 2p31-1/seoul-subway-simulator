@@ -1436,14 +1436,43 @@ impl Room<'_> {
             }
             b.pole(Mat::STEEL, d, x, f + 2.75, r + 0.05, 0.09, 0xc9cccd);
         } else if near && columns.mosaic {
-            // Small glazed mosaic with a ring of the same colour under the ceiling.
+            // Glazed mosaic of 3 cm tiles, dark at the foot and paler towards the
+            // ceiling with single tiles in other shades. Commons photograph 673 of
+            // Chowol shows the run of the colours. The places are not surveyed.
             let (n, q) = (16., r + 0.01);
-            let p = |k: f64, y: f64| b.coord(d + js::sin(k * 2. * PI / n) * q, x + js::cos(k * 2. * PI / n) * q, y);
+            let chord = 2. * q * js::sin(PI / n);
+            let (low, rows) = (f + 0.14, 8.);
+            let tall = (roof - low) / rows;
+            let p = |k: f64, y: f64, o: f64| {
+                let e = js::floor(k);
+                let u = k - e;
+                let at = |m: f64| [js::sin(m * 2. * PI / n) * (q + o), js::cos(m * 2. * PI / n) * (q + o)];
+                let ([v, w], [g, h]) = (at(e), at(e + 1.));
+                b.coord(d + v + (g - v) * u, x + w + (h - w) * u, y)
+            };
+            let (pale, dark) = (geom::color(0xa3b0a8), geom::color(color));
+            let shade = |t: f64| tint(*dark.clone().lerp(pale, js::max(0., t - 0.3) / 0.7), 1.5);
             for k in js::range(0., n) {
-                let (tile, wall) = (Wall::Square.pitch() * 0.6, Wall::Square.material());
-                b.quad(wall, p(k, f + 0.14), p(k + 1., f + 0.14), p(k + 1., roof), p(k, roof), tint(color, 1.5), tile);
+                for j in js::range(0., rows) {
+                    let (y, top) = (low + j * tall, low + (j + 1.) * tall);
+                    let corners = [p(k, y, 0.), p(k + 1., y, 0.), p(k + 1., top, 0.), p(k, top, 0.)];
+                    b.quad(Wall::Square.material(), corners[0], corners[1], corners[2], corners[3], shade((j + 0.5) / rows), chord / 2.);
+                }
             }
-            b.pole(Mat::PAINT, d, x, roof - 0.05, r + 0.42, 0.1, tint(color, 1.5));
+            let size = 1. / 8.;
+            let rng = random(673.);
+            for _ in 0..420 {
+                // Most of the odd tiles lie in the middle of the shaft.
+                let t = 0.28 + 0.68 * (rng.next() + rng.next()) / 2.;
+                let k = js::floor(rng.next() * n * 8.) * size;
+                let y = low + js::floor(t * (roof - low) / (chord * size)) * chord * size;
+                let c = if rng.next() < 0.5 { tint(dark, if rng.next() < 0.4 { 0.6 } else { 1.7 }) } else { tint(pale, 1.2) };
+                let (left, right) = (k + 0.012, k + size - 0.012);
+                let (foot, head) = (y + 0.003, y + chord * size - 0.003);
+                b.quad(Mat::PAINT, p(left, foot, 0.003), p(right, foot, 0.003), p(right, head, 0.003), p(left, head, 0.003), c, 1.);
+            }
+            b.pole(Mat::STEEL, d, x, f + 0.08, r + 0.02, 0.16, 0x9da1a2);
+            b.pole(Mat::PAINT, d, x, roof - 0.05, r + 0.42, 0.1, tint(pale, 1.2));
             b.pole(Mat::GRANITE, d, x, f + 0.006, r + 0.3, 0.012, 0x6a6b6c);
         } else if style == Shaft::Rings {
             for k in [0.9, 1.8, 2.7] {

@@ -376,17 +376,108 @@ pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {
 /// back, by colour. Read from the platform photographs.
 pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
     Some(match station_key(route, id) {
+        ("K3", "309") => 0xa86a3a,
+        ("K3", "310" | "312" | "313" | "318") => 0xb0703c,
         ("K3", "311" | "317") => 0xc08a4c,
+        ("K3", "314") => 0x5b3d2e,
         ("K3", "315") => 0x8a4a34,
         ("K3", "316") => 0x8d4630,
+        ("K3", "329") => 0xb07a45,
         ("K3", "343") => 0x9a7a4e,
-        ("K4", "406") => 0xa8794f,
+        ("K3", "344") => 0xa8743f,
+        ("K3", "349") => 0x6a4632,
+        ("K4", "405" | "406") => 0xa8794f,
+        ("K4", "408") => 0xb08a5c,
         ("K4", "409") => 0x7d4a34,
+        ("K4", "410") => 0xc0853f,
         ("K4", "415") => 0x9a7446,
+        ("K4", "416") => 0x6a4634,
+        ("K4", "420") => 0xb98a50,
+        ("K4", "421") => 0xc3c7c9,
+        ("K4", "422") => 0xb0622f,
+        ("K4", "423") => 0x7a4f30,
+        ("K4", "433") => 0x8a4f30,
         ("K4", "437" | "441") => 0xb98a55,
         ("K4", "438") => 0xb87f45,
+        ("K4", "439") => 0xb9673a,
+        ("K4", "447") => 0xb98a52,
+        ("K4", "449") => 0x7c4430,
         ("K4", "453") => 0xb9552f,
         ("K4", "456") => 0x9a5a3a,
         _ => return None,
     })
+}
+
+/// Wall benches that are neither moulded seats nor timber slabs.
+enum WallSeat {
+    /// White slabs between bent steel arms beside white stone blocks.
+    Arms,
+    /// A long black granite settle.
+    Granite,
+    /// Moulded seats on a low ledge at the windows of the raised platforms.
+    Window([u32; 6]),
+}
+fn wall_seats((route, id): (&str, &str)) -> Option<WallSeat> {
+    const GREEN: u32 = 0x2f8a55;
+    const RED: u32 = 0xb63a34;
+    if route != "K4" {
+        return None;
+    }
+    Some(match id {
+        "411" => WallSeat::Window([GREEN, RED, GREEN, RED, 0x2c62a8, 0x2c62a8]),
+        "412" => WallSeat::Window([0x2f9a55, 0x2f9a55, 0xc0342f, 0xc0342f, 0xe3b521, 0xe3b521]),
+        "413" => WallSeat::Arms,
+        "414" => WallSeat::Granite,
+        _ => return None,
+    })
+}
+pub fn window_seat(station: (&str, &str)) -> bool {
+    matches!(wall_seats(station), Some(WallSeat::Window(_)))
+}
+/// `s` points from the seat to the wall behind it. False where the station
+/// has none.
+pub fn wall_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f64) -> bool {
+    const TUBE: u32 = 0x6d7274;
+    let Some(kind) = wall_seats(station) else { return false };
+    let shade = |width: f64, length: f64| b.face(Mat::SHADOW, d, x, f + 0.03, width, length, 0., 0xffffff, -PI / 2.);
+    match kind {
+        WallSeat::Window(row) => {
+            let count = row.len() as f64;
+            b.box_(Mat::BASE, d, x, f + 0.17, 0.46, 0.34, count * 0.52 + 0.1, 0xc3bfb4);
+            for (i, color) in row.into_iter().enumerate() {
+                let at = d + (i as f64 - (count - 1.) / 2.) * 0.52;
+                b.box_(Mat::STEEL, at, x, f + 0.365, 0.09, 0.06, 0.09, 0x4c4f52);
+                b.place_r(&SHELL, Mat::PAINT, at, x, f + 0.41, 1., 1., 1., color, -s * PI / 2., 0., 0.);
+            }
+            shade(1.2, count * 0.52 + 0.7);
+            return true;
+        }
+        WallSeat::Granite => {
+            b.box_(Mat::STEEL, d, x, f + 0.21, 0.5, 0.42, 2.9, 0x2b2e30);
+            b.box_(Mat::STEEL, d, x + s * 0.23, f + 0.66, 0.05, 0.5, 2.9, 0x232628);
+            for o in [-1.42, -0.71, 0., 0.71, 1.42] {
+                b.box_(Mat::STEEL, d + o, x - s * 0.02, f + 0.45, 0.44, 0.06, 0.05, 0x1b1d1f);
+            }
+        }
+        WallSeat::Arms => {
+            b.box_(Mat::BASE, d - 1., x, f + 0.42, 0.44, 0.05, 1.8, 0xe2e2de);
+            for (o, end) in [(-1.9, true), (-1.3, false), (-0.7, false), (-0.1, true)] {
+                b.box_(Mat::STEEL, d + o, x, f + 0.68, 0.46, 0.05, 0.05, TUBE);
+                for q in [-0.22, 0.22] {
+                    let (y, h) = if end { (0.34, 0.68) } else { (0.55, 0.26) };
+                    b.box_(Mat::STEEL, d + o, x + q, f + y, 0.05, h, 0.05, TUBE);
+                }
+                if end {
+                    b.box_(Mat::STEEL, d + o, x, f + 0.025, 0.46, 0.05, 0.05, TUBE);
+                }
+            }
+            for (o, l) in [(0.65, 0.8), (1.95, 1.4)] {
+                b.box_(Mat::BASE, d + o, x, f + 0.24, 0.5, 0.42, l, 0xe6e4df);
+                b.box_(Mat::RUBBER, d + o, x, f + 0.015, 0.46, 0.03, l - 0.06, 0x3a3c3d);
+            }
+            b.box_(Mat::RUBBER, d + 1.15, x, f + 0.2, 0.42, 0.34, 0.2, 0x3a3d3f);
+        }
+    }
+    shade(1.4, 5.);
+    true
 }

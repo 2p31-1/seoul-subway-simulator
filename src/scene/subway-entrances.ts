@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {exitForm,exitPole,ironRail,slopedRoof,stonePosts} from './stations/exit-form.ts'
+import {capRoof,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -41,20 +41,23 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     const [low,high]=levels
     const s=Math.sin(yaw),c=Math.cos(yaw),front=-l/2,back=l/2,edge=w/2-.13
     const ground=(u:number,v:number)=>land.ground(x+c*u+s*v,z-s*u+c*v)
-    const y=high+(e.curb?.52:.12)
+    const form=exitForm(e),y=high+(form.steps?form.steps*riser+.02:e.curb?.52:.12)
     const point=(u:number,h:number,v:number)=>new Vector3(x+c*u+s*v,y+h,z-s*u+c*v)
     const box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>
       b.block(mat,x+c*u+s*v,y+h,z-s*u+c*v,a,bh,d,color,yaw)
     const frame=0x959fa0,dark=0x303b40
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
-    const form=exitForm(e),site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint}
+    const site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint,glaze:form.glaze}
+    const [over,pane]=form.glaze??[]
     const skirt=y-low+.25
     // Exits stand on pale granite. The scanned granite map is dark brown.
     box('base',0,-skirt/2,0,w,skirt,l,0x999991)
     // Local pavement extends to the free space between neighbouring map footprints.
     const [left,right,ahead,rear]=e.apron
     const pavement=(u:number,v:number)=>point(u,ground(u,v)-y+.05,v)
-    const inside=[point(-w/2,0,front),point(w/2,0,front),point(w/2,0,back),point(-w/2,0,back)]
+    // Without steps the paving slopes up to the threshold.
+    const foot=(u:number,v:number)=>form.steps?pavement(u,v):point(u,0,v)
+    const inside=[foot(-w/2,front),foot(w/2,front),foot(w/2,back),foot(-w/2,back)]
     const outside=[pavement(-w/2-left,front-ahead),pavement(w/2+right,front-ahead),
       pavement(w/2+right,back+rear),pavement(-w/2-left,back+rear)]
     for(const [i,distance] of [ahead,right,rear,left].entries()){
@@ -62,11 +65,12 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       const j=(i+1)%4
       b.quad('tile',inside[i],inside[j],outside[j],outside[i],0xbfbcb6,1.2)
     }
-    if(ahead>0){
+    if(form.steps)frontSteps(e,site,form.steps,skirt)
+    else if(ahead>0){
       const end=(u:number)=>point(u,ground(u,front-ahead)-y+.08,front-ahead)
       b.quad('paint',point(-.15,.026,front),point(.15,.026,front),end(.15),end(-.15),0xf1c046)
     }
-    box('paint',0,.014,front+.34,w-.43,.028,.29,0xf1c046)
+    if(!form.steps)box('paint',0,.014,front+.34,w-.43,.028,.29,0xf1c046)
     if(attached||e.above){
       box('glass',0,1.32,back-.12,w-.32,2.64,.12,0x738e94)
       for(const side of [-1,1])box('steel',side*.05,1.33,back-.22,.055,2.66,.085,frame)
@@ -81,7 +85,8 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       }
       box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
-    for(const sign of [-1,1]){
+    if(form.round)roundWalls(b,e,site)
+    else for(const sign of [-1,1]){
       const u=sign*edge
       box('base',u,.155,0,.22,.31,l,0x938f8b)
       const glass=wall==='glass'
@@ -93,35 +98,40 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
         const v=front+.11+i*(l-.22)/n
         box('steel',u,.679,v,.096,.78,.083,frame)
         box('steel',u-sign*.07,.86,v,.17,.04,.04,frame)
-        if(canopy&&!form.slope)box('steel',u,1.87,v,.112,1.89,.112,tint)
+        if(canopy&&!form.slope&&!form.cap)box('steel',u,1.87,v,.112,1.89,.112,tint)
       }
-      if(!canopy||form.slope)continue
+      if(!canopy||form.slope||form.cap)continue
       box('steel',u,2.79,0,.176,.167,l,tint)
       box('lamp',u-sign*.098,2.697,0,.083,.056,l*.61,0xf3f4e6)
-      if(roof==='glass'||arch)box('glass',u,1.91,0,.029,1.69,l-.22,0x87bfc7)
+      if(!form.pier&&(roof==='glass'||arch))box(pane===undefined?'glass':tinted,u,1.91,0,.029,1.69,l-.22,pane??0x87bfc7)
     }
     if(form.stone)stonePosts(b,e,site)
     if(form.iron)ironRail(b,e,site)
+    const fascia=form.cap?capRoof(b,e,site):undefined
     if(form.slope)slopedRoof(b,e,site)
+    else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
       for(let i=-5;i<5;i++){
-        b.quad('glass',hp(i,front),hp(i,back),hp(i+1,back),hp(i+1,front),tint)
+        b.quad(over===undefined?'glass':tinted,hp(i,front),hp(i,back),hp(i+1,back),hp(i+1,front),over??tint)
         for(const v of [front+.06,0,back-.06])b.rod('steel',hp(i,v),hp(i+1,v),.047,frame)
       }
-    }else if(canopy){
+    }else if(canopy&&!fascia){
       const glass=roof==='glass'
-      box(glass?'glass':'base',0,2.885,0,w,glass?.065:.235,l,tint)
+      box(glass?over===undefined?'glass':tinted:'base',0,2.885,0,w,glass?.065:.235,l,glass?over??tint:tint)
       for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
     }
+    if(form.visor)frontVisor(e,site)
+    if(form.gate)gateRoof(e,site)
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
     const pole='Seoul exit '+(canopy?'pole ':'')+e.node
     if(form.pole&&exitPole(b,e,site,form.pole,pole)&&!canopy)continue
-    const u=canopy?0:edge-.1,h=canopy?2.526:2.05,v=front+.097
+    if(form.pier){pierSigns(b,e,site);continue}
+    const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+.097
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
-    const width=canopy?w-.4:.465,height=canopy?.463:1.68
-    box('rubber',u,h,v,width,height,.14,dark)
+    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?w-.4:.465
+    box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
     const key='Seoul exit '+e.node
     if(!b.kit.has(key)){
       const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{

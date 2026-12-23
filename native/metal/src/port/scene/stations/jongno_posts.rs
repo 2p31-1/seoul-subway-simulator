@@ -59,6 +59,15 @@ pub fn jongno_posts(b: &Batch, st: &Platform, a: f64, z: f64, f: f64, y: f64) {
     let n = js::floor((z - a - 3.) / step);
     let first = (a + z) / 2. - (n - 1.) * step / 2.;
     let every = js::round(18. / step);
+    // Jongno 3-ga closes the space over the doors with satin maroon panels
+    // (#271). The lean towards the track is an estimate.
+    if st.stop.code == "130" {
+        for s in [-1., 1.] {
+            let face = |d: f64| (if s < 0. { 0. } else { gap_at(c, d) }) + s * (st.edge + 0.18);
+            let panel = [P(s * 0.1, f + 2.94), P(s * 0.09, f + 3.25), P(s * 0.02, y - 0.05)];
+            b.sweep_with(Mat::PAINT, a, z, &panel, 0x5f2b3c, 1., 3.2, Sweep { shift: Some(&face), ..Sweep::default() });
+        }
+    }
     let middle = |d: f64| gap_at(c, d) / 2.;
     let (top, foot) = (y - 0.06, -0.46);
     // The slab rests on a girder with short haunches at every post.

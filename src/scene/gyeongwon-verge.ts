@@ -10,14 +10,14 @@ import {gweParked} from './gyeongwon-station.ts'
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
 // csWeFl3leX8 0:10–0:50. Endpoints and seasonal cover are estimates.
 // Each distance is signed from the station centre toward Wangsimni.
-type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean}
+type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
   {code:'K110',start:495,end:616,side:-1,dense:true},
   {code:'K110',start:511,end:630,side:1,dense:true},
   {code:'K110',start:679,end:876,side:1,dense:true},
   {code:'K110',start:685,end:871,side:-1},
-  {code:'K111',start:-973,end:-185,side:1,dense:true},
+  {code:'K111',start:-973,end:-120,side:1,dense:true},
   {code:'K111',start:-987,end:-184,side:-1,dense:true},
   {code:'K111',start:113,end:702,side:-1,dense:true},
   {code:'K111',start:119,end:259,side:1,wall:'light'},
@@ -35,6 +35,8 @@ const strips:Verge[]=[
   {code:'K112',start:925,end:1141,side:1},
   {code:'K113',start:-1072,end:-132,side:1,dense:true},
   {code:'K113',start:-911,end:-174,side:-1},
+  // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
+  {code:'K113',start:-560,end:-370,side:1,brush:true},
   {code:'K114',start:800,end:1400,side:1,meadow:true,dense:true},
   {code:'K115',start:178,end:705,side:1,wall:'stripe',dense:true},
   {code:'K115',start:176,end:667,side:-1,dense:true}
@@ -141,6 +143,14 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     const d=st.d+s*(n+rng())
     if(d<lo||d>=hi)continue
     const patch=.47+.27*Math.sin(n*.157)+.24*Math.sin(n*.43)+.11*Math.cos(n*.84)
+    if(strip.brush){
+      for(const k of [0,.5]){
+        const p=b.coord(d+k,outer(d)+sign*(2.72+rng()*.2),-.62)
+        tree(b,p.x,p.y,p.z,1.3+rng()**2*2.2,rng,1.3+rng()*.5,true)
+      }
+      for(let k=0;k<4;k++)grassClump(b,d+.3*k,outer(d)+sign*(2.42+rng()*.3),-.6,.3+rng()*.5,rng)
+      continue
+    }
     if(strip.offset===workFence){
       // Close to the 405493977 buffer stop, low scrub covers the ground
       // on both sides. Keep it below rail height near the wheels.

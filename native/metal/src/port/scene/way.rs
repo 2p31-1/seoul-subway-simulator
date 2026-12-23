@@ -21,12 +21,12 @@ use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
-use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
+use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
 use super::daebang::daebang_underpass;
 use super::line1_lineside::line1_lineside;
 use super::noryangjin_market::noryangjin_market;
-use super::open_bank::{CUTTING_CAP, CUTTING_WALL, open_bank_at};
+use super::open_bank::{CUTTING_CAP, CUTTING_WALL, open_bank_at, unfenced_at};
 use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
@@ -35,15 +35,18 @@ use super::rail_ground::{
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
-    bore_at, bore_portal, bore_spacing, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
-    sillim_cuts, sillim_portal,
+    bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
+    sillim_cuts, sillim_portal, western_vaults,
 };
-use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_slab, goldline_splits, goldline_tunnel};
+use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_RAIL, pickets};
+use super::gwangun_verge::gwangun_verge;
+use super::heungseon_wood::heungseon_wood;
+use super::stations::pungsan::stone_cut;
 use super::stations::sindun::walled_cut;
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_spacing};
 use super::terminal_markers::terminal_markers;
@@ -53,7 +56,7 @@ use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
 use super::yard_joins::{draw_joins, join_openings};
-use super::wide_yards::{wide_spread, wide_yards};
+use super::wide_yards::{near_road, wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
@@ -118,7 +121,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
 
 fn island_width(c: &Course, d: f64) -> f64 {
     let s = c.nearest(d);
-    let length = platform_reach(c, s, d - s.d);
+    // Both guideways at Terminal 1 leave the dome through mouths of their own
+    // and only close in beyond them (photos 55734 and 55735).
+    let length = if c.line.code == "Kp" && s.stop.code == "101" { 82. } else { platform_reach(c, s, d - s.d) };
     // The roads at Gaehwa close up before the scissors 174 m from the stop.
     let taper = if c.line.code == "K9" && s.stop.code == "901" { 64. } else { 85. };
     let least = if s.stop.code == "K138" { 6.2 } else { 7.4 };
@@ -153,7 +158,7 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
         return -base - 8.08 * (1. - smoothstep(length, length + 85., js::abs(d - s.d)));
     }
     if s.siding.as_deref() == Some("through") {
-        return base;
+        return base * (near_road(c, s) / 4.15);
     }
     return -base;
 }
@@ -825,7 +830,13 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             power_rail(b, p, q, x, x0);
         }
     } else {
-        let side = if m.side > 0. { -1. } else { 1. };
+        let side = if goldline_slab(c) && siding == 0 {
+            goldline_power(c, (a + z) / 2., second)
+        } else if m.side > 0. {
+            -1.
+        } else {
+            1.
+        };
         let x = 1.15 * side;
         b.sweep_with(
             Mat::RUBBER,
@@ -1408,7 +1419,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             let x = if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 };
             // The main line comes down to Yeongdeungpo in the open.
-            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() {
+            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && stone_cut(c, d).is_none() {
                 b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, if ilsan { CUTTING_WALL } else { color(0x958d82) });
                 let (cap, tone) = if ilsan { (Mat::CEMENT, CUTTING_CAP) } else { (Mat::COLUMN, color(0x777675)) };
                 b.box_(cap, d, x, upper + 0.45, 0.46, 0.78, span, tone);
@@ -1490,7 +1501,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             );
             interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
-            for (a1, z1) in standing(c, side, a, z).into_iter().flat_map(clear) {
+            let fenced = if unfenced_at(c, mid) { vec![] } else { standing(c, side, a, z) };
+            for (a1, z1) in fenced.into_iter().flat_map(clear) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
@@ -1518,8 +1530,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             let q = side * 2.36;
             let along = || Sweep { shift: Some(x0), ..Sweep::default() };
             let wall = [P3(q, -0.4, 0.6), P(q, 1.14), P(q + side * 0.27, 1.14), P(q + side * 0.27, -0.4)];
-            b.sweep_with(Mat::CEMENT, a, z, &wall, 0xb4c2d2, 2., 2.5, along());
-            b.sweep_with(Mat::CEMENT, a, z, &[P(q - side * 0.02, 1.142), P(q + side * 0.29, 1.142)], 0xc2d0e0, 2., 2.5, along());
+            b.sweep_with(Mat::CEMENT, a, z, &wall, 0xb6c2cc, 2., 2.5, along());
+            b.sweep_with(Mat::CEMENT, a, z, &[P(q - side * 0.02, 1.142), P(q + side * 0.29, 1.142)], 0xc4d0da, 2., 2.5, along());
             interval(a, z, 10., &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q - side * 0.003, 0.37, 0.008, 1.52, 0.03, 0x8b8577), 0.);
             service_walk(b, a, z, side, 2.63, x0);
             return;
@@ -1823,10 +1835,19 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         split.extend([junction.start, junction.end]);
         junction_tracks(b, junction, a, z);
     }
-    for d in saetgang_cuts(c).into_iter().flatten() {
+    for d in saetgang_cuts(c).into_iter().flatten().chain([western_vaults(c), city_vaults(c)].concat().concat()) {
         split.push(d);
         if d >= a && d < z {
-            saetgang_portal(b, d);
+            saetgang_portal(b, d, 1.);
+        }
+    }
+    for d in hill_bore(c).into_iter().flatten() {
+        split.push(d);
+        // Close the step between the tall vault and the box beside it.
+        if d >= a && d < z && c.tunnel(d) {
+            for tall in [1., 1.09] {
+                saetgang_portal(b, d, tall);
+            }
         }
     }
     for &d in sillim_cuts(c) {
@@ -1843,13 +1864,13 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     for &d in twin_bores(c).as_flattened() {
         split.push(d);
         if d >= a && d < z {
-            saetgang_portal(b, d);
+            saetgang_portal(b, d, 1.);
         }
     }
     for d in bore_ends(c) {
         split.push(d);
         if d >= a && d < z && c.tunnel(d) && shared_arch(c, d - 0.01) != shared_arch(c, d + 0.01) {
-            saetgang_portal(b, d);
+            saetgang_portal(b, d, 1.);
         }
     }
     for bore in early_bores(c).iter() {
@@ -1910,6 +1931,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             split.extend([ys.d - c.dir * 965., ys.d - c.dir * 185.]);
         }
     }
+    gwangun_verge(b, a, z);
+    heungseon_wood(b, a, z);
     let han = c.track.han.as_ref();
     if let Some(han) = han {
         split.extend([
@@ -2664,6 +2687,8 @@ mod tests {
             set_verge_land(
                 &c,
                 VergeLand {
+                    roof_at: None,
+                    street: None,
                     planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
                     ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
                     rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),

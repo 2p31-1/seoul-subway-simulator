@@ -1,15 +1,16 @@
 //! src/scene/platform-finish.ts
 use super::geometry::{Batch, HALF, P, Random, random};
 use super::korean_signs::station_font;
+use super::stations::door_heads::door_head;
 use super::stations::line2_finish::Tile;
-use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css, hex};
-use crate::geom::{self, Color, color, v2};
+use crate::canvas::{Align, Baseline, Font, Gradient, Pen, canvas_map, css, hex, rgba};
+use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Blending, Mat, Material, Surfaces, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -21,6 +22,8 @@ pub enum Wall {
     /// The same tile without a bond.
     Course,
     Upright,
+    /// Three courses of 0.2 by 0.3 m tiles.
+    Wide,
     Panel,
     /// Folded steel sheet.
     Ribbed,
@@ -39,6 +42,7 @@ impl Wall {
             Wall::Brick => mat("wall-brick"),
             Wall::Course => mat("wall-course"),
             Wall::Upright => mat("wall-upright"),
+            Wall::Wide => mat("wall-wide"),
             Wall::Panel => mat("wall-panel"),
             Wall::Ribbed => mat("wall-ribbed"),
             Wall::Marble => mat("wall-marble"),
@@ -57,6 +61,7 @@ impl Wall {
             Wall::Brick => 0.4,
             Wall::Course => 0.4,
             Wall::Upright => 0.4,
+            Wall::Wide => 0.6,
             Wall::Panel => 1.2,
             Wall::Ribbed => 0.48,
             Wall::Marble => 2.4,
@@ -81,6 +86,14 @@ pub const CEILING: Mat = mat("ceiling-panel");
 pub const CEILING_PITCH: f64 = 1.2;
 /// Lacquered boards across a platform ceiling, on the same repeat.
 pub const CEILING_BOARD: Mat = mat("ceiling-board");
+/// Pressed panels with one shallow round boss each.
+pub const CEILING_BOSS: Mat = mat("ceiling-boss");
+pub const BOSS_PITCH: f64 = 0.75;
+/// Mirror image of one ceiling tube in polished stone.
+pub const GLINT: Mat = mat("glint");
+/// Lamplight on the tiled columns of lines 5 and 6. Against the floor they
+/// were a tenth darker than on six photographs.
+pub const POST_LIGHT: f64 = 1.22;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -169,6 +182,11 @@ struct Observation<'a> {
     ledge: Option<&'a str>,
     stools: Option<bool>,
     through: Option<Barrier>,
+    vending: Option<&'a str>,
+    hoops: Option<bool>,
+    #[serde(rename = "bandHeight")]
+    band_height: Option<f64>,
+    collar: Option<bool>,
 }
 #[derive(Clone, Copy, Default)]
 struct Known {
@@ -189,6 +207,10 @@ struct Known {
     ledge: Option<u32>,
     stools: Option<bool>,
     through: Option<Barrier>,
+    vending: Option<u32>,
+    hoops: Option<bool>,
+    band_height: Option<f64>,
+    collar: Option<bool>,
 }
 impl Known {
     /// What `later` says goes before what is known so far.
@@ -211,6 +233,10 @@ impl Known {
             ledge: later.ledge.or(self.ledge),
             stools: later.stools.or(self.stools),
             through: later.through.or(self.through),
+            vending: later.vending.or(self.vending),
+            hoops: later.hoops.or(self.hoops),
+            band_height: later.band_height.or(self.band_height),
+            collar: later.collar.or(self.collar),
         }
     }
 }
@@ -244,6 +270,16 @@ pub struct Finish {
     /// Separate stools of folded steel sheet instead of a bench.
     pub stools: bool,
     pub through: Option<Barrier>,
+    /// Drinks machine of this colour and a glazed bottle bank by the wall.
+    pub vending: Option<u32>,
+    /// Two polished steel hoops round tiled columns.
+    pub hoops: bool,
+    /// Middle of the coloured band above the platform.
+    pub band_height: f64,
+    /// Raised rings under the ceiling.
+    pub collar: bool,
+    /// Height of the metal foot of a column.
+    pub plinth: Option<f64>,
 }
 
 // Several rows may describe one station. Later ones add to it.
@@ -277,6 +313,10 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
                 ledge: row.ledge.map(hex),
                 stools: row.stools,
                 through: row.through,
+                vending: row.vending.map(hex),
+                hoops: row.hoops,
+                band_height: row.band_height,
+                collar: row.collar,
             });
         }
     }
@@ -428,7 +468,41 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
         ledge: known.ledge,
         stools: known.stools == Some(true),
         through: known.through,
+        vending: known.vending,
+        hoops: known.hoops == Some(true),
+        band_height: known.band_height.unwrap_or(2.36),
+        collar: known.collar == Some(true),
+        // Columns of lines 7 and 8 stand on a low foot in every photograph.
+        plinth: matches!(number, 7 | 8).then_some(0.1),
     })
+}
+
+/// Unit post whose tiles keep their size whatever its girth and height. Whole
+/// tiles go round it, so no seam shows.
+pub fn tile_shaft(radius: f64, height: f64, round: bool) -> Arc<Geometry> {
+    type Shafts = HashMap<(bool, i64, i64), Arc<Geometry>>;
+    static SHAFTS: LazyLock<Mutex<Shafts>> = LazyLock::new(Default::default);
+    let around = js::round(if round { 2. * js::PI * radius } else { 2. * radius } / 0.1);
+    let up = js::round(height / 0.05);
+    let make = || {
+        let mut shape = if round { CylinderGeometry(&[0.5, 0.5, 1., 28., 1.]) } else { BoxGeometry(&[]) };
+        for v in &mut shape.vertices {
+            let [s, t] = v.uv;
+            v.uv = [(s as f64 * (around / 4.)) as f32, (t as f64 * (up / 16.)) as f32];
+        }
+        Arc::new(shape.bound())
+    };
+    SHAFTS.lock().unwrap().entry((round, around as i64, up as i64)).or_insert_with(make).clone()
+}
+/// Lamplight on a wall as (height above the rail, level), from the skirting to
+/// the slab. The walls of lines 5 and 6 are lit more evenly: on six platform
+/// photographs the tiles low on the wall are as bright as those at eye level.
+pub fn wall_light(route: &str, top: f64) -> [(f64, f64); 5] {
+    if matches!(line(route), Some(5 | 6)) {
+        [(-0.36, 0.3), (0.86, 0.8), (1.36, 1.12), (2.7, 1.4), (top, 0.8)]
+    } else {
+        [(-0.36, 0.19), (0.86, 0.52), (1.36, 0.83), (2.7, 1.19), (top, 0.53)]
+    }
 }
 
 /// Multiplies the yellow tactile sheets. Matched to platform photographs by eye.
@@ -476,6 +550,36 @@ fn jointed(rows: usize, columns: usize, [joint, bed]: [f64; 2], color: &str, bon
         }
     })
     .repeating()
+}
+
+/// Four embossed cement tiles of 0.4 m. Raised lines nest around the middle
+/// of one edge, and the tiles are laid turned (#543, Gasan Digital Complex).
+fn waves(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#77796f"));
+    c.fill_rect(0., 0., w, h);
+    for (i, turn) in [0., 1., 3., 2.].into_iter().enumerate() {
+        c.save();
+        c.translate(64. + (i % 2) as f64 * 128., 64. + (i / 2) as f64 * 128.);
+        c.rotate(turn * js::PI / 2.);
+        c.set_fill_style(css(TONE[i]));
+        c.fill_rect(-62., -62., 124., 124.);
+        c.set_line_width(5.);
+        for r in js::upto(20., 62., 13.) {
+            for (o, color) in [(1.6, "#8f928c"), (-1., "#fbfbf9")] {
+                c.set_stroke_style(css(color));
+                c.begin_path();
+                for k in 0..5 {
+                    let k = k as f64;
+                    let end = if k < 1. { 1. } else if k > 3. { -1. } else { 0. };
+                    let t = js::PI * (k + 0.5) / 5. - js::PI / 10. * end;
+                    let (x, y) = (-js::cos(t) * r, -62. + js::sin(t) * r * 1.25);
+                    if k == 0. { c.move_to(x, y + o) } else { c.line_to(x, y + o) }
+                }
+                c.stroke();
+            }
+        }
+        c.restore();
+    }
 }
 
 /// Veined slabs, 0.6 × 0.3 m on a 2.4 m repeat. The veins of each slab
@@ -706,6 +810,37 @@ fn studs(c: &Pen, w: f64, h: f64) {
     }
 }
 
+/// The mirror image of one tube in polished stone: a bright core that breaks
+/// up towards both ends, and a wide faint glow.
+fn glint(c: &Pen, w: f64, h: f64) {
+    for y in js::range(0., h) {
+        let v = js::min(1., js::min(y, h - 1. - y) / (h * 0.2));
+        let fade = v * v * (3. - 2. * v);
+        let mut row = Gradient::linear(0., 0., w, 0.);
+        for (at, k) in [(0., 0.), (0.25, 0.1), (0.38, 0.3), (0.46, 0.95), (0.54, 0.95), (0.62, 0.3), (0.75, 0.1), (1., 0.)] {
+            row.add_color_stop(at, rgba(255., 255., 255., (js::round(k * fade * 1000.) / 1000.) as f32));
+        }
+        c.set_fill_style(row);
+        c.fill_rect(0., y, w, 1.);
+    }
+}
+/// Pressed ceiling panel with one shallow round boss, lit from the doors.
+fn boss(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#8d8b88"));
+    c.fill_rect(0., 0., w, h);
+    c.set_fill_style(css("#e4e3e0"));
+    c.fill_rect(1.5, 1.5, w - 3., h - 3.);
+    for (r, from, to) in [(54., "#fbfbfa", "#b9b7b3"), (46., "#cbc9c5", "#f4f3f1")] {
+        let mut g = Gradient::linear(w / 2. - r, 0., w / 2. + r, 0.);
+        g.add_color_stop(0., css(from));
+        g.add_color_stop(1., css(to));
+        c.set_fill_style(g);
+        c.begin_path();
+        c.arc(w / 2., h / 2., r, 0., js::PI * 2.);
+        c.fill();
+    }
+}
+
 struct Installed;
 /// Install the maps on first use. Tokyo never draws them.
 pub fn finish_materials(kit: &Surfaces) {
@@ -727,6 +862,19 @@ pub fn finish_materials(kit: &Surfaces) {
         let mut tube = Material::basic();
         tube.color.set_rgb(3.6, 3.56, 3.39);
         kit.set("canopy-lamp", tube);
+        kit.set(
+            "glint",
+            Material {
+                map: Some(Arc::new(canvas_map(64., 128., glint))),
+                transparent: true,
+                opacity: 0.34,
+                depth_write: false,
+                blending: Blending::Additive,
+                ..Material::basic()
+            },
+        );
+        // Arms and flaps of the fare gates. People walk through them.
+        kit.set("gate-arm", Material { roughness: 0.3, metalness: 0.15, ..Material::standard() });
         set("roof-deck", deck.repeating(), 0.6, 0.1);
         // Lacquered boards of a platform ceiling, 0.3 m wide with an open joint.
         let boards = canvas_map(64., 256., |c, w, _| {
@@ -738,6 +886,7 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         });
         set("ceiling-board", boards.repeating(), 0.34, 0.08);
+        set("ceiling-boss", canvas_map(128., 128., boss).repeating(), 0.42, 0.);
         let stone = Some(Arc::new(canvas_map(512., 512., paving).repeating()));
         kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
         // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws
@@ -748,6 +897,7 @@ pub fn finish_materials(kit: &Surfaces) {
         );
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
+        set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
         let joined = |name: &str, map: Texture| set(name, map, 0.31, 0.02);
         // Chungmuro, line 4: the same square tile at half the size.
         let square = Some(Arc::new(tiles(4, 4, 2.6, "#55534e", false)));
@@ -758,6 +908,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // Daecheong lays the same tile without a bond, Hangnyeoul on end.
         joined("wall-course", tiles(4, 2, 3.6, "#3f3e3b", false));
         joined("wall-upright", tiles(2, 4, 3.6, "#3f3e3b", false));
+        joined("wall-wide", tiles(3, 2, 2.2, "#55534e", false));
         joined("wall-panel", tiles(2, 1, 1.6, "#6c6b69", false));
         // Folded steel sheet, one rib every 3 cm along the track.
         let ribs = canvas_map(8., 256., |c, w, h| {
@@ -809,22 +960,22 @@ pub fn finish_materials(kit: &Surfaces) {
         .repeating();
         speckle.repeat = v2(4., 3.);
         set("post-stone", speckle, 0.3, 0.02);
-        // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
-        // post about 1.06 m across and 2.9 m high.
-        let mut post = jointed(4, 4, [3., 1.6], "#59554e", false);
-        post.repeat = v2(8.25, 3.5);
-        let mut face = post.copy();
-        face.repeat = v2(2., 3.5);
+        // Tiles of 0.1 × 0.2 m, U around the post and V up. The shaft carries its
+        // own size in its coordinates, see tile_shaft.
+        let post = jointed(4, 4, [5., 2.6], "#57554f", false);
         // Dongnimmun and Seoul Station: small square tiles.
         let mut small = post.copy();
+        // 0.12 m high on a post that runs on above the low ceiling.
         small.repeat = v2(8.25, 7.);
         set("post-small", small, 0.28, 0.02);
         // Upright tiles of 0.07 × 0.2 m, each file half a tile off the next.
         let mut upright = tiles(8, 2, 4., "#4d4b47", true);
         upright.repeat = v2(6., 12.);
         joined("post-bond", upright);
-        joined("post-tile", post);
-        joined("post-tile-flat", face);
+        let post = Some(Arc::new(post));
+        for name in ["post-tile", "post-tile-flat"] {
+            kit.set(name, Material { map: post.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
+        }
         // Bricks of 0.2 × 0.07 m in running bond around the City Hall columns.
         let mut brick = canvas_map(256., 256., |c, w, h| {
             c.set_fill_style(css("#4d4b47"));
@@ -945,7 +1096,8 @@ const CREAM: DoorFinish = DoorFinish { head: 0xe6e2d9, frame: 0xe6e2d9, ..PALE }
 const TINTED: DoorFinish = DoorFinish { rim: Some(0x6f9c9a), ..PALE };
 const SLATE: DoorFinish = DoorFinish { head: 0x8d9397, frame: 0x9fb0ae, rim: Some(0x6f9c9a), plain: true, ..PALE };
 /// Full-height screens differ by installer. Lines 3 and 4 have black
-/// frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white.
+/// frames, 5 and 7 pale ones, 8 a grey head with the names in white. Bare
+/// metal encloses the slate strip of Line 6 and eastern Line 5.
 /// Sinnae opened in 2019 with dark frames and a dark head.
 pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     if route == "Kn" {
@@ -967,11 +1119,16 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         3 if route == "K3" && id == "330" => Some(DoorFinish { head: 0x6b7274, frame: 0x43464a, ..DARK }),
         // Jongno 3-ga, photographs of 2023: light aluminium frames.
         3 if route == "K3" && id == "329" => Some(DoorFinish { frame: 0xc9c8c2, ..DARK }),
+        // Yangjae has cream frames and Dogok grey ones, both with dark glass.
+        3 if route == "K3" && id == "342" => Some(DoorFinish { frame: 0xc4bca9, ..DARK }),
+        3 if route == "K3" && id == "344" => Some(DoorFinish { frame: 0x8d9092, ..DARK }),
         1 | 3 | 4 => Some(DARK),
         // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and
         // the stations beyond it grey ones.
         7 if route == "K7" => Some(if before(732) { TINTED } else { SLATE }),
         6 if route == "K6" && id == "648" => Some(DoorFinish { head: 0x747a75, frame: 0x45484a, glass: 0x8b9698, ..PALE }),
+        // Bare metal encloses the slate strip of Line 6 and eastern Line 5.
+        5 | 6 if door_head(route, id).is_some_and(|head| head.band.is_some()) => Some(DoorFinish { head: 0xc3c7ca, ..PALE }),
         5 | 6 => Some(PALE),
         8 if id == "821" => Some(CREAM),
         8 if number.is_some_and(|n| n >= 810) => Some(SLATE),
@@ -1042,13 +1199,21 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
     }
 }
 
+/// Line 1 surface platforms whose stone keeps its polish under a wide roof:
+/// Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
+/// Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
+/// Bucheon (#27779), Jemulpo (#2041) and Byeongjeom (#800).
+pub fn open_paving(line: &str, code: &str) -> Mat {
+    let polished = matches!(code, "106" | "107" | "108" | "109" | "110" | "120" | "135" | "146" | "148" | "158" | "P157");
+    if polished && line.starts_with("K1") { PAVING } else { OPEN_PAVING }
+}
 /// Stone laid on the platforms of a station. Guseong has matt slate.
 pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
     // Every EverLine hall is roofed. Its dark granite is polished.
     if route == "Kk" {
         GLOSS_PAVING
     } else if outdoor {
-        OPEN_PAVING
+        open_paving(route, id)
     } else if matches!(route, "Kd" | "Kg" | "Kh") || route.starts_with("Ko") && id != "X110" {
         GLOSS_PAVING
     } else {
@@ -1096,6 +1261,11 @@ mod tests {
                     p.slab.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),
                     if p.stools { true.into() } else { Value::Null },
                     p.ceiling.into(),
+                    p.vending.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),
+                    if p.hoops { true.into() } else { Value::Null },
+                    p.band_height.into(),
+                    if p.collar { true.into() } else { Value::Null },
+                    p.plinth.map_or(Value::Null, Value::from),
                 ])
             })
         };
@@ -1114,6 +1284,7 @@ mod tests {
                     Wall::Brick,
                     Wall::Course,
                     Wall::Upright,
+                    Wall::Wide,
                     Wall::Clay,
                     Wall::Herringbone,
                     Wall::Panel,
@@ -1123,7 +1294,7 @@ mod tests {
                     Wall::Speckle,
                     Wall::Board,
                 ];
-                let pitch: Vec<_> = [PAVING_PITCH].into_iter().chain(walls.map(Wall::pitch)).chain([CEILING_PITCH; 2]).collect();
+                let pitch: Vec<_> = [PAVING_PITCH].into_iter().chain(walls.map(Wall::pitch)).chain([CEILING_PITCH, CEILING_PITCH, BOSS_PITCH]).collect();
                 return Value::List(vec![model(&all, &kit), Value::List(pitch.into_iter().map(Value::from).collect())]);
             }
             let row = |key: &Value| {

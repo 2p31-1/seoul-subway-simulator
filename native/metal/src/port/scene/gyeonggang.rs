@@ -7,6 +7,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::open_station::Apron;
+use crate::scene::platform_access::{apron_holes, around_wells};
 use crate::scene::platform_details::platform_details;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
@@ -109,11 +110,11 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
 
 // OSM 627904279 and drone oqaX4FKqF3c at 00:45. Green lift tower,
 // paired V-shaped supports and the covered path to the forecourt.
-fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs) {
+fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs, wells: &[[f64; 2]]) {
     let dir = b.course.dir;
     let x = |q: f64| m + dir * q;
     let d = |t: f64| st.d + t * dir;
-    b.box_(Mat::CEMENT, d(0.), m, -4.1, 2. * r, 6.56, 80., 0xabaaa2);
+    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, d(0.), m, -4.1, 2. * r, 6.56, 80., 0xabaaa2);
     for s in [-1., 1.] {
         let side = |l: f64| x(s * (r + l));
         b.box_(Mat::BASE, d(0.), side(0.), -0.49, 0.37, 3.28, 80., 0xe4c594);
@@ -174,10 +175,10 @@ fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs) {
 
 // The station hall sits below the tracks. In the approach footage the
 // canopy has a broad glazed roof and no overhead pedestrian bridge.
-fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs) {
+fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs, wells: &[[f64; 2]]) {
     let dir = b.course.dir;
     let q = mid + dir * r;
-    b.box_(Mat::CEMENT, st.d, mid, -4.17, 2. * r, 6.4, 71.83, 0xb8b2a1);
+    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, st.d, mid, -4.17, 2. * r, 6.4, 71.83, 0xb8b2a1);
     for i in js::range_to(-3., 3.) {
         let d = st.d + i * 9.63;
         b.box_(Mat::STEEL, d, q, -1.86, 0.31, 5.7, 9.47, TEAL);
@@ -228,7 +229,7 @@ static VASE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     Arc::new(LatheGeometry(&outline.map(|[x, y]| v2(x, y)), &[48.]).bound())
 });
 
-fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
+fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
     let name = &*st.stop.name;
     let Some((t, q, l, w, height, wall, trim)) = frontage(name) else { return };
     let dir = b.course.dir;
@@ -243,8 +244,8 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
     // The hall of this elevated station is below the tracks.
     let top = if side { -0.84 } else { roof };
     let h = top - ground;
-    b.box_(Mat::BASE, d, x, ground + h / 2., w, h, l, wall);
-    b.box_(Mat::BASE, d, x, top - 0.115, w + 0.7, 0.29, l + 0.86, PORCELAIN);
+    around_wells(b, wells, access, Mat::BASE, d, x, ground + h / 2., w, h, l, wall);
+    around_wells(b, wells, access, Mat::BASE, d, x, top - 0.115, w + 0.7, 0.29, l + 0.86, PORCELAIN);
     let bays = js::round(l / 2.);
     let pitch = l / bays;
     for k in [-1., 1.] {
@@ -272,9 +273,9 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
         // Covered access from the hall to the stairs under the railway.
         let gap = gap_at(&b.course, access);
         let end = x - s * w / 2.;
-        b.box_(Mat::CEMENT, access, (end + gap / 2.) / 2., -3.71, (end - gap / 2.).abs(), 5.44, 9.09, 0xb8bdb6);
+        around_wells(b, wells, access, Mat::CEMENT, access, (end + gap / 2.) / 2., -3.71, (end - gap / 2.).abs(), 5.44, 9.09, 0xb8bdb6);
         for k in [-1., 1.] {
-            b.box_(Mat::STEEL, access + k * 4.59, (end + gap / 2.) / 2., -3.6, (end - gap / 2.).abs(), 2.97, 0.18, TEAL);
+            around_wells(b, wells, access, Mat::STEEL, access + k * 4.59, (end + gap / 2.) / 2., -3.6, (end - gap / 2.).abs(), 2.97, 0.18, TEAL);
         }
     }
     // Entrance treatment from the individual panorama of each hall.
@@ -332,33 +333,47 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
 
 // Close the widening gap between the separate rail decks at the throat.
 // Width follows the running rails through the taper, including in reverse.
-fn station_deck(b: &Batch, st: &Platform) {
+fn station_deck(b: &Batch, st: &Platform, wells: &[[f64; 2]]) {
     let c = &b.course;
     let center = |d: f64| gap_at(c, d) / 2.;
     let width = |d: f64| center(d) - siding_at(c, d) + 0.46;
     let a = platform_end(c, st, -1.) - 137.;
     let z = platform_end(c, st, 1.) + 137.;
-    b.sweep_with(
-        Mat::CEMENT,
-        a,
-        z,
-        &[P(-1., -1.38), P(-1., -0.527), P(1., -0.527), P(1., -1.38)],
-        0x8b877e,
-        2.,
-        1.7,
-        Sweep { shift: Some(&center), stretch: Some(&width), ..Sweep::default() },
-    );
     let r = width(st.d);
-    b.sweep_with(
-        ballast(&b.kit),
-        a,
-        z,
-        &[P(-r, -0.484), P(-r / 2., -0.459), P(0., -0.448), P(r / 2., -0.459), P(r, -0.484)],
-        0xc7bfb3,
-        1.66,
-        1.55,
-        Sweep { shift: Some(&center), stretch: Some(&|d| width(d) / r), ..Sweep::default() },
-    );
+    let steps = platform_access(c, st);
+    for (u, v) in [(a, steps - 7.), (steps + 7., z)] {
+        b.sweep_with(
+            Mat::CEMENT,
+            u,
+            v,
+            &[P(-1., -1.38), P(-1., -0.527), P(1., -0.527), P(1., -1.38)],
+            0x8b877e,
+            2.,
+            1.7,
+            Sweep { shift: Some(&center), stretch: Some(&width), ..Sweep::default() },
+        );
+        b.sweep_with(
+            ballast(&b.kit),
+            u,
+            v,
+            &[P(-r, -0.484), P(-r / 2., -0.459), P(0., -0.448), P(r / 2., -0.459), P(r, -0.484)],
+            0xc7bfb3,
+            1.66,
+            1.55,
+            Sweep { shift: Some(&center), stretch: Some(&|d| width(d) / r), ..Sweep::default() },
+        );
+    }
+    // The steps pass through the deck. The gap is constant along them.
+    let middle = center(steps);
+    let half = width(steps);
+    let mut from = middle - half;
+    for &[p, q] in wells.iter().chain([&[middle + half, middle + half]]) {
+        if p > from + 0.01 {
+            b.sweep(Mat::CEMENT, steps - 7., steps + 7., &[P(from, -1.38), P(from, -0.527), P(p, -0.527), P(p, -1.38)], 0x8b877e, 2., 1.7);
+            b.sweep(ballast(&b.kit), steps - 7., steps + 7., &[P(from, -0.484), P((from + p) / 2., -0.452), P(p, -0.484)], 0xc7bfb3, 1.66, 1.55);
+        }
+        from = q;
+    }
     for k in [-1., 1.] {
         let lo = platform_end(c, st, k);
         let hi = lo + k * (if st.siding.is_some() { 53. } else { 37. });
@@ -491,14 +506,15 @@ fn undercroft(b: &Batch, st: &Platform, mid: f64, r: f64, a: f64, z: f64) {
 }
 
 pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64) {
+    let wells = &*apron_holes(aprons);
     let cut = sindun(&b.course, st);
     if cut {
         sindun_station(b, st, aprons, labels, a, z, f);
     } else {
-        forecourt(b, st, labels);
+        forecourt(b, st, labels, wells);
     }
     if st.siding.as_deref() == Some("inner") || st.side > 0. {
-        station_deck(b, st);
+        station_deck(b, st, wells);
     }
     let mid = gap_at(&b.course, st.d) / 2.;
     let name = &*st.stop.name;
@@ -511,9 +527,9 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
     if samdong || gwangju {
         vault(b, st, mid, r);
         if samdong {
-            samdong_hall(b, st, mid, r, labels);
+            samdong_hall(b, st, mid, r, labels, wells);
         } else {
-            gwangju_hall(b, st, mid, r, labels);
+            gwangju_hall(b, st, mid, r, labels, wells);
         }
     }
     for &Apron { left, right, fence } in aprons {

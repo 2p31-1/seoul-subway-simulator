@@ -124,6 +124,8 @@ fn main() {
         if let Some(land) = input["asked"].entries().first().map(|_| &input["asked"]) {
             let (ground, plants, piers) = (asked(&land["ground"]), asked(&land["plantingClear"]), asked(&land["railPierClear"]));
             set_verge_land(&course, VergeLand {
+                roof_at: None,
+                street: None,
                 ground: Some(Box::new(move |x, z| ground(&[x, z]).unwrap_or(0.))),
                 planting_clear: Box::new(move |x, z, w| plants(&[x, z, w]) == Some(1.)),
                 rail_pier_clear: Some(Box::new(move |x, z, r| piers(&[x, z, r]) == Some(1.))),
