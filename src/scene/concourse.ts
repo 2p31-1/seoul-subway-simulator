@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {smoothstep} from '../lines.ts'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
@@ -92,6 +93,15 @@ export const hallHoles=({left,right,open,flights}:Hall)=>!open?
 const loftAt=(hall:Hall)=>hall.gate+3.4
 export const keepHall=(st:Platform,hall:Hall)=>{halls.set(st,hall);return hall}
 export const stationHall=(st:Platform)=>halls.get(st)
+/** 1 for an eye well inside the hall of a station, 0 outside it. It fades over
+ * the last three metres before the doors and over the top of the stairs. */
+export function withinHall(c:Course,st:Platform,eye:{x:number,y:number,z:number},near:number){
+  const hall=stationHall(st)
+  if(!hall)return 0
+  const p=c.frame(near),u=eye.x-p.x,v=eye.z-p.z,d=trackD(hall,near+u*p.dx+v*p.dz),x=(v*p.dx-u*p.dz)*c.layoutSign(near),up=eye.y-p.y-hall.y
+  if(x<hall.left||x>hall.right||up>6.4)return 0
+  return smoothstep(0,3,Math.min(d-hall.a,hall.z-d))*smoothstep(-.6,1,up)
+}
 
 /** Treads from the platform to its ceiling, and to the hall above that. */
 export function flight(d:number,x:number,width:number,rise:number):Flight{

@@ -6,7 +6,7 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {hallFooting} from '../src/scene/stations/bridge-hall.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
+import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall,withinHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
 import {belowConcourse,platformExits} from '../src/scene/platform-access.ts'
 import {vergeLand} from '../src/scene/verge.ts'
@@ -332,4 +332,23 @@ test('walls and ceilings of a hall under the platforms shut out the sun, and tun
     const faces=[];m.upstairs.group.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh)faces.push(o.castShadow)})
     assert.ok(faces.length>3&&faces.every(v=>v===open),name)
   }
+})
+
+test('an eye inside a hall above the ground counts as indoors, and one beside it does not',()=>{
+  let seen=0
+  for(const {c,st,name} of halls()){
+    const {hall}=build(c,st)
+    if(!hall)continue
+    seen++
+    const eye=(d,x,y)=>{const q=trackD(hall,d);return c.place(q,x*c.layoutSign(q),y)},mid=(hall.left+hall.right)/2
+    // The eye keeps the track coordinate of a place a little way off.
+    const weigh=(d,x,y,off=0)=>withinHall(c,st,eye(d,x,y),trackD(hall,d)+off)
+    assert.equal(weigh(hall.gate,mid,hall.y+1.6),1,name)
+    assert.ok(weigh(hall.gate,hall.right-1.2,hall.y+1.6,2)>.95,name)
+    assert.equal(weigh(hall.gate,hall.right+1.5,hall.y+1.6),0,name)
+    assert.equal(weigh(hall.z+1,mid,hall.y+1.6),0,name)
+    assert.equal(weigh(hall.gate,mid,hall.y-1.5),0,name)
+    assert.equal(weigh(hall.gate,mid,hall.y+9),0,name)
+  }
+  assert.ok(seen>30)
 })
