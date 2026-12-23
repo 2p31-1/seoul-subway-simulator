@@ -72,6 +72,7 @@ import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
 import {nearRoad,wideSpread,wideYards} from './wide-yards.ts'
 import {terminalMarkers} from './terminal-markers.ts'
+import {drawMapped,inTrough,mappedAxes,mappedBearer,mappedCuts,mappedEdges,mappedGap,mappedPoints,onMap} from './mapped-roads.ts'
 import {tunnelCover} from './tunnel-cover.ts'
 import {drawHapjeongHood} from './hapjeong-hood.ts'
 import {drawJayangHood,hoodSupport} from './jayang-hood.ts'
@@ -91,6 +92,7 @@ const metroDeck=(c:Course,d:number)=>/^K[2347]$/.test(c.line.code)&&spans(c).som
 // loop each extra rail tapers onto the adjoining through road. In a
 // four-track corridor both pairs remain separate between the stations.
 function splitAt(c:Course,d:number){
+  if(onMap(c,d))return 0
   const s=c.nearest(d)
   if(!s.siding)return 0
   if(s.stop.code==='211'){
@@ -125,6 +127,7 @@ const islandWidth=(c:Course,d:number)=>{
   return (clamp(s.width||8,s.stop.code==='K138'?6.2:7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
 }
 export function sidingAt(c:Course,d:number){
+  if(onMap(c,d))return 0
   const crossover=gaebongAt(c,d)
   if(crossover)return crossover.siding(d)
   const s=c.nearest(d)
@@ -145,6 +148,8 @@ export function sidingAt(c:Course,d:number){
   return -base
 }
 export function gapAt(c:Course,d:number){
+  const mapped=mappedGap(c,d)
+  if(mapped!==undefined)return mapped
   const crossover=gaebongAt(c,d)
   if(crossover)return crossover.gap(d)
   const guro=guroLayout(c,d)
@@ -190,11 +195,12 @@ export function gapAt(c:Course,d:number){
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }
 const outerRoad=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
-const leftEdge=(c:Course,d:number)=>outerRoad(c,d)+Math.min(0,loopWidth(c,d))
-const rightEdge=(c:Course,d:number)=>gapAt(c,d)-outerRoad(c,d)+Math.max(0,loopWidth(c,d))
+const leftEdge=(c:Course,d:number)=>mappedEdges(c,d)?.[0]??outerRoad(c,d)+Math.min(0,loopWidth(c,d))
+const rightEdge=(c:Course,d:number)=>mappedEdges(c,d)?.[1]??gapAt(c,d)-outerRoad(c,d)+Math.max(0,loopWidth(c,d))
 /** Offsets of the roads besides the two running ones. The middle road of
  * three splits towards both of them past the platforms. */
 export function sideRoads(c:Course,d:number){
+  if(onMap(c,d))return mappedAxes(c,d)
   const extra=sidingAt(c,d),kind=c.nearest(d).siding
   return kind==='beside'||kind==='behind'?[extra]:[extra,gapAt(c,d)-extra]
 }
@@ -348,7 +354,8 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
   }
   const g=railCentre(t.gauge)
   const m=c.nearest((a+z)/2)
-  const ground=!undergroundAt(c,(a+z)*.5)
+  // A road raised over the player's tunnel lies on the surface.
+  const ground=b.above||!undergroundAt(c,(a+z)*.5)
   if(slabLine(c)){
     for(const s of [-1,1])runningRail(b,a,z,g*s,x0,true,true)
     return slabTrack(b,a,z,x0,second,g,ground?1:.62)
@@ -402,8 +409,10 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
     // Long timbers and bearers continue under both rails in a turnout.
     // Skip the overlapping second sleeper instead of drawing two coplanar faces.
     const single=c.track.sections&&sharedRoute(c,d,122)
-    const spread=axis?0:lead?-c.dir*lead.spread((d-m.d)*c.dir):single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
+    const beside=axis?undefined:mappedBearer(c,d,x)
+    const spread=axis?0:beside!==undefined?beside:lead?-c.dir*lead.spread((d-m.d)*c.dir):single?gapAt(c,d):korean&&splitAt(c,d)?sidingAt(c,d)*(second?-1:1):0
     if((single&&second||siding)&&Math.abs(spread)<2.47)return
+    if(axis&&onMap(c,d)&&Math.min(Math.abs(x),Math.abs(x-gapAt(c,d)))<2.47)return
     const extra=Math.abs(spread)<2.47?spread:0
     if(concrete&&stone)return lineOneSleeper(b,d,x,extra,g)
     if(t.code==='Kk'&&!extra)return plinth(b,d,x,g,roll,!second)
@@ -450,7 +459,7 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
 /** Build the overhead conductors of one track, between structure boundaries. */
 export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
   const c=b.course,t=c.line.train,mid=(a+z)/2
-  const ground=!undergroundAt(c,mid),korean=c.line.code.startsWith('K')
+  const ground=b.above||!undergroundAt(c,mid),korean=c.line.code.startsWith('K')
   const m=c.nearest(mid)
   if(korean&&rigidOcs(b,a,z,x0,proportions(c).roof))return
   const h=t.wire
@@ -837,6 +846,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(c.line.code==='K9'&&yard.stop.code==='901'&&(d-yard.d)*c.dir < -70)return
       const rails=sharedRoute(c,d)?[0]:[0,gapAt(c,d)]
       if(splitAt(c,d))rails.push(sidingAt(c,d),gapAt(c,d)-sidingAt(c,d))
+      rails.push(...mappedAxes(c,d))
       if(c.line.code==='Kc'){
         const extra=gyeongwonExtra(c,d)
         if(extra.length){
@@ -1011,6 +1021,7 @@ function trackSpan(b:Batch,a:number,z:number){
   const shuttle=c.line.code==='K1G'?c.stations.find(s=>s.stop.code==='P144-1'):undefined
   const hall=shuttle&&gwangmyeongLayout(shuttle.d,c.dir)
   if(hall)for(const d of [hall.start,hall.end])if(d>a&&d<z)split.push(d)
+  for(const d of mappedCuts(c))if(d>a&&d<z)split.push(d)
   if(sea)for(const d of [sea.a,sea.b])if(d>a&&d<z)split.push(d)
   if(c.line.code==='Ke')for(const d of arexWestCuts(c))if(d>a&&d<z)split.push(d)
   for(const d of goldlineSplits(c))if(d>a&&d<z)split.push(d)
@@ -1104,6 +1115,7 @@ function trackSpan(b:Batch,a:number,z:number){
       continue
     }
     if(han)parallelTracks(b,start,end,inPlatform)
+    drawMapped(b,start,end)
     if(st.layout==='island'&&!st.siding&&!underground&&!inPlatform&&/^K[cf]/.test(c.line.code))loopFill(b,start,end)
     if(splitAt(c,mid)){
       if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>sidingAt(c,d))
@@ -1126,7 +1138,7 @@ function trackSpan(b:Batch,a:number,z:number){
       }
       else if(c.line.code==='K8'&&st.stop.code==='821')namwiryeApproach(b,start,end,st)
       else if(sea&&mid>=sea.a&&mid<=sea.b)yeongjongBridge(b,start,end,sea)
-      else{
+      else if(!inTrough(c,mid)){
         viaduct(b,start,end)
         drawJoins(b,start,end)
       }
@@ -1143,6 +1155,7 @@ function trackSpan(b:Batch,a:number,z:number){
   drawSindapBank(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   drawOpenLinks(b,a,z)
+  mappedPoints(b,a,z)
   wayside(b,a,z)
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)
