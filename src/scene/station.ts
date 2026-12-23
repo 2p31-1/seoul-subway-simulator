@@ -259,7 +259,7 @@ export class Station {
     // A pair of like islands shares one hall, with stairs from each. The
     // single platforms of the Eungam loop have one of their own.
     const twins=/^K[567]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
-    if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
+    if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
       (!st.siding||st.siding==='through'||twins)&&(st.half>28||c.line.code==='Kn'||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       // The opening takes in the escalators beside the stairs.
       const {floor,y,wall,farWall,stairWell:[low,width]}=this

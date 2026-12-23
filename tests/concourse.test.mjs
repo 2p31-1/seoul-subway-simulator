@@ -84,8 +84,9 @@ test('every station of the Sillim line has a hall clear of its lower tunnel roof
     assert.ok(st.platformDepth-hall.y>3.5,name)
   }
 })
-test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang, Shinbundang and Gyeonggang lines',()=>{
-  for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재'],['Kh','판교'],['Kh','성남'],['Kh','이매']])for(const dir of [1,-1]){
+test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang, Shinbundang, Gyeonggang and GTX-A lines',()=>{
+  for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재'],['Kh','판교'],['Kh','성남'],['Kh','이매'],
+    ['Kd','오리'],['Kd','고색'],['Ko','운정중앙'],['Ko','서울역'],['KoS','수서'],['KoS','동탄']])for(const dir of [1,-1]){
     const {m,st,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
     b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.y-.2)flat.push({a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0])})}
@@ -98,7 +99,7 @@ test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bunda
     for(const f of hall.flights)for(const s of flat)
       assert.ok(s.z<=hall.well[0]+.01||s.a>=hall.well[1]-.01||s.r<=f.x-f.width/2-.05||s.l>=f.x+f.width/2+.05,name)
   }
-  assert.equal(visit('Kd','오리',1).hall,undefined);assert.equal(visit('Kh','초월',1).hall,undefined);assert.equal(visit('Kg','광교중앙',1).hall,undefined)
+  assert.equal(visit('Kh','초월',1).hall,undefined);assert.equal(visit('Kg','광교중앙',1).hall,undefined)
 })
 test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
   for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
@@ -167,8 +168,17 @@ test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=
       assert.ok(d<from-.5||d>to+1||Math.abs(x-f.x)>f.width/2+.5,name+' '+x+' '+f.x)
   }
 })
+test('Gangnam leads its wide middle stairs into a hall',()=>{
+  for(const dir of [1,-1]){
+    const {hall,m,st,course}=visit('K2','강남',dir),{batch:b}=m
+    b.add=b.quad=()=>{};b.sweep=()=>{}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    assert.equal(hall.flights.length,2)
+    assert.ok(platformExits(course,st).some(e=>Math.abs(e.endY-hall.y)<.01))
+  }
+})
 test('open, stacked, separately built and bespoke stations keep their own stairs',()=>{
-  for(const [route,name] of [['K2','성수'],['K9','가양'],['K2','건대입구'],['K2','강남']])
+  for(const [route,name] of [['K2','성수'],['K9','가양'],['K2','건대입구']])
     assert.equal(visit(route,name,1).hall,undefined,name)
 })
 test('a hall that would break through the street is left out',()=>{
