@@ -1011,7 +1011,7 @@ fn boss(c: &Pen, w: f64, h: f64) {
 
 /// Materials set by `finish_materials`. `Surfaces::material` calls it when
 /// one of them is asked for first.
-pub const FINISH_KEYS: [Mat; 43] = [
+pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
     mat("paving-open"),

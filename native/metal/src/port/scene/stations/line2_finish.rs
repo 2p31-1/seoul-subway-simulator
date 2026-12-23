@@ -240,7 +240,7 @@ pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
 /// Seoul Station of Line 1, Jamsil and Hongik University. It leans over the
 /// platform towards the row of lamps (photographs of 2023 to 2025).
 pub fn door_lining(b: &Batch, line: &str, stop: &str, [a, z]: [f64; 2], x: f64, s: f64, base: f64, ceiling: f64) {
-    if WEB_LOOK || !matches!((line, stop), ("K1" | "K1S", "133") | ("K2", "216" | "239")) || ceiling - base < 0.08 {
+    if WEB_LOOK || !matches!((line, stop), ("K1" | "K1S" | "K1D", "133") | ("K2", "216" | "239")) || ceiling - base < 0.08 {
         return;
     }
     let at = |out: f64, up: f64| P(x + s * out, base + (ceiling - base) * up);

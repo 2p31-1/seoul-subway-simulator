@@ -37,6 +37,8 @@
 | 46 | 지하 역에서 흩어진 빛을 늘리고 바로 위에서 내리는 빛을 줄여 벽과 천장을 밝힘. 5~8호선 천장에 따로 곱하던 값은 그만큼 낮춤. 한양대역 천장판을 더 희게 | `port/scene/world/lighting.rs`의 `lights`, `scene/platform_finish.rs`의 `ceiling_glow`, `stations/line2_finish.rs`의 `Tile::Panels` | `src/scene/world.ts`, `src/scene/platform-finish.ts`, `src/scene/stations/line2-finish.ts` |
 | 46 | 법랑 패널 기둥에 등이 비치게 하고 둥근 기둥에 세로 이음을 넣음 | `port/scene/materials.rs`의 `post-enamel`, `scene/station.rs` | `src/scene/materials.ts`, `src/scene/station.ts` |
 | 46 | 서울역(1호선)·잠실·홍대입구의 안전문 머리와 천장 사이 틈을 자주색 법랑 띠로 막음 | `port/scene/stations/line2_finish.rs`의 `door_lining`, `scene/station.rs` | `src/scene/station.ts` |
+| 46 | 1호선(서울역~동대문)·2호선 지하 역의 안전문 고정 유리에 빛나는 광고, 노선도, 어두운 판을 번갈아 두고 붉은 막대와 발빠짐 주의 표를 붙임. 바닥의 노선색 짧은 줄을 없앰. 승강장 바닥의 광택을 높임 | `port/scene/stations/metro_doors.rs`, `scene/open_station.rs`, `port/polish.rs` | `src/scene/openStation.ts`, `src/scene/post.ts` |
+| 46 | 노선 끝쪽에서 벽 타일의 세로 줄눈이 부서지던 것을 고침. 무늬 좌표에서 온전한 반복 횟수를 뺌 | `port/scene/geometry.rs`의 `sweep_with` | `src/scene/geometry.ts` |
 | 46 | 고속터미널역(7호선)의 벽·기둥·바닥 돌을 흰색·회색·갈색이 섞인 휘어진 결로 새로 그림 | `port/scene/platform_finish.rs`의 `folded_marble`, `stations/platform_form.rs`의 `Floor::Folded` | `src/scene/platform-finish.ts`, `src/scene/stations/platform-form.ts` |
 | 46 | 강남역(2호선) 천장, 사당역(2호선) 벽과 바닥, 고속터미널역(7호선) 벽 색을 사진에서 다시 읽음 | `port/scene/station_survey.rs` | `src/seoul/station-survey.json` |
 | 46 | 한양대역 위 건물의 길이를 위성 영상에 맞추고 외벽 판의 줄눈을 넣음. 벽돌의 장마다 색 차이를 반으로 줄임 | `port/scene/hanyang_seoul.rs`의 `hanyang_hall`, `stations/line2_finish.rs`의 `glazed` | `src/scene/hanyang-seoul.ts`, `src/scene/stations/line2-finish.ts` |

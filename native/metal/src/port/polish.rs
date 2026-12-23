@@ -5,13 +5,13 @@
 //! 어림했다. 거친 테라초와 벽돌은 넣지 않는다.
 const TABLE: [(&str, f64); 46] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
-    ("paving", 0.42),
+    ("paving", 0.55),
     ("paving-gloss", 0.94),
     // 지붕이 덮은 지상 승강장. 신도림·원당 사진에서 창과 안전문의 빛이 넓게 번져 비친다.
     ("paving-open", 0.24),
     ("granite", 0.34),
     ("porcelain", 0.4),
-    ("line2-terrazzo", 0.44),
+    ("line2-terrazzo", 0.6),
     // 한양대. 천장등이 보는 쪽으로 길게 늘어나 비친다.
     ("line2-campus", 0.6),
     ("line2-slabs", 0.32),
@@ -30,7 +30,7 @@ const TABLE: [(&str, f64); 46] = [
     ("wall-upright", 0.55),
     ("wall-panel", 0.42),
     ("wall-marble", 0.6),
-    ("wall-folded", 0.6),
+    ("wall-folded", 0.74),
     ("wall-granite", 0.45),
     ("wall-speckle", 0.38),
     ("wall-board", 0.4),

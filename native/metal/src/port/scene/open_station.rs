@@ -69,6 +69,7 @@ use super::stations::line2_finish::{Tile, elevated, finish, line_two_look};
 use super::stations::seohae::{seohae, seohae_station};
 use super::stations::ansan_line::station_key;
 use super::stations::plastic_seats::window_seat;
+use super::stations::metro_doors::{PUSH_BAR, map_board, metro_doors};
 use super::stations::line_sheds::{Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, steel_room, vault_roof, vaulted, waiting_booth};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
@@ -133,7 +134,8 @@ pub fn station_doors(
     // The other raised stations of Line 2 have a rail on the emergency panes
     // only: yellow at Seongsu, red at Ttukseom, Guro Digital Complex and Daerim.
     // A dark notice hangs on each leaf, and no lines are painted beside the doors.
-    let loop_rail = look.filter(|_| !campus).map(|look| if look.bare { 0xe3ab2b } else { 0xb8453c });
+    let metro = metro_doors(&c.line.code, &st.stop.code, st.outside);
+    let loop_rail = look.filter(|_| !campus).map(|look| if look.bare { 0xe3ab2b } else { 0xb8453c }).or(metro.then_some(PUSH_BAR));
     if konkuk(c, st) || look.is_some_and(|look| look.gates) {
         konkuk_doors(b, positions, x, s, f, width, a, z, labels.warning, leaves);
         return;
@@ -603,6 +605,13 @@ pub fn station_doors(
         if campus && i % 3 == 1 && gap > 1.4 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
             campus_poster(b, labels.ads[(i / 3) % 4], middle, x + s * 0.03, s, f);
         }
+        if metro && gap > 1.4 && gap < 5. && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+            match i % 4 {
+                0 | 2 => ad_frame(b, middle, x + s * 0.02, s, f, js::min(1.64, gap - 0.3), Some(labels.ads[(i / 2) % 4])),
+                1 => map_board(b, middle, x - s * 0.01, s, f, js::min(1.5, gap - 0.4)),
+                _ => {}
+            }
+        }
         cursor = d + width * 0.5;
         for o in [-1., 1.] {
             let leaf = leaves.map_or(b, |leaves| leaves[if o < 0. { 0 } else { 1 }]);
@@ -734,7 +743,7 @@ pub fn station_doors(
             b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, jamb);
             // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
             let plain = ["Kc", "Kf", "Kl"].iter().any(|line| b.course.line.code.starts_with(line));
-            if panes.is_none() && look.is_none() && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
+            if panes.is_none() && look.is_none() && !metro && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
             b.box_(Mat::BASE, d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);

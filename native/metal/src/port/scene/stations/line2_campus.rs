@@ -218,7 +218,7 @@ pub fn campus_doorway(b: &Batch, d: f64, edge: f64, s: f64, f: f64, width: f64) 
     arrow(d, near + s * 0.03, far - s * 0.03);
 }
 /// Transparent print, drawn when the first door asks for it.
-fn print(b: &Batch, name: &'static str, w: f64, h: f64, draw: fn(&Pen, f64, f64)) -> Mat {
+pub fn print(b: &Batch, name: &'static str, w: f64, h: f64, draw: fn(&Pen, f64, f64)) -> Mat {
     if !b.kit.has(mat(name)) {
         let map = Some(Arc::new(canvas_map(w, h, draw)));
         b.kit.set(name, Material { map, roughness: 0.5, transparent: true, depth_write: false, ..Material::standard() });

@@ -80,3 +80,8 @@ sadang-k2 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --stat
 sindorim-k2 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K2 --station 신도림
 cab-gangnam --route K2 --station 강남 --offset -60 --speed 30
 cab-hanyang --route K2 --station 한양대 --offset -60 --speed 30
+# 열차가 없을 때의 안전문 유리.
+gangnam-empty --view free --spot 376,3.0,2.75 --yaw -12 --hide-hud --route K2 --station 강남 --offset -400
+sindorim-empty --view free --spot 360,-3.6,2.75 --yaw 12 --hide-hud --route K2 --station 신도림 --offset -400
+# 노선 끝쪽의 벽 줄눈을 가까이서 비스듬히.
+joints-gangnam --view free --spot -10,4.1,2.0 --yaw -4 --hide-hud --route K2 --station 강남
