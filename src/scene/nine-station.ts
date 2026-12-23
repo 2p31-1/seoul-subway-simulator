@@ -9,6 +9,7 @@ import {drawHall,nineHall} from './nine-hall.ts'
 import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
 import {ovalAt,ovalCeiling} from './nine-oval.ts'
+import {machines,safetyZone} from './stations/nine-machines.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -187,10 +188,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // have a timber slab in an open steel frame. Photos 35229 and 35197.
   // The timber differs by station: 35220, 35214, 35202 and 35199.
   const timber=({908:0x9a5230,912:0x6b4430,924:0x7d4a2c,927:0x8a5a34,928:0xc08a4a} as Record<number,number>)[code]??(first?0xc99a56:0x7d5638)
-  const seat=(d:number,x:number)=>{
+  const seat=(d:number,x:number,board=timber)=>{
     if(first){
       b.box('steel',d,x,f+.2,.42,.4,1.74,code===924?0xc9ccd0:0x8f9294)
-      b.box('paint',d,x,f+.425,.46,.05,1.8,timber)
+      b.box('paint',d,x,f+.425,.46,.05,1.8,board)
     }else{
       for(const o of [-1,1]){
         // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
@@ -198,7 +199,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const h of [.0175,.5125])b.box('steel',d+o*.86,x,f+h,.42,.035,.09,0x9da2a5)
       }
       for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
-      b.box('paint',d,x,f+.425,.41,.05,1.64,timber)
+      b.box('paint',d,x,f+.425,.41,.05,1.64,board)
       // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
       if(code>=927&&code<=930)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
     }
@@ -537,16 +538,32 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         }else if(code===929){
           // Two benches end to end: photos 739 and 35197.
           for(const o of [-.95,.95])seat(d+o,at(width-.49))
+        }else if(code===919||code===922||code===924||code===927){
+          // Pairs of benches: photos 35209, 35204, 35202 and 34752. One of
+          // the two at Sapyeong has a paler board.
+          for(const o of code===927?[-.95,.95]:[-1.25,1.25])seat(d+o,at(width-.49),code===924&&o>0?0xc99a62:undefined)
         }else if(code===910||code===911){
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
         }else{
           seat(d,at(width-.49))
+          if(code===904){
+            // Fire extinguisher at the end of the bench: photo 35225.
+            b.pole('paint',d+1.12,at(width-.2),f+.27,.08,.46,0xb3261f);b.pole('rubber',d+1.12,at(width-.2),f+.54,.03,.1,0x1d1f21)
+          }
           // One long row of seats along the wall: photo 28891.
           if(code===915)for(const o of [-2,2])seat(d+o,at(width-.49))
         }
       }
+    }
+
+    // Machines and the safety zone fill a bay without a map or a name board.
+    const bay=b.course.dir
+    if(island)machines(b,st.stop.code,mid-bay*27,centre-.42,1,f,bay)
+    else{
+      machines(b,st.stop.code,mid-bay*28.2,at(width-.03),-s,f,bay)
+      if(code===926||code===927||code===930)safetyZone(b,mid-bay*28.2,at(width-.03),-s,f,code!==927)
     }
 
     const local=index===0?left:right,express=index===0?right:left
