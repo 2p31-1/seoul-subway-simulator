@@ -98,6 +98,8 @@ pub struct Sweep<'a> {
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
 }
+/// A road and how far its rails lie above the player's at a distance.
+pub type Lift = (usize, fn(&Course, usize, f64) -> f64);
 /// Whether a point lies within `gap` metres of a road on screen.
 pub type OnStreet = Arc<dyn Fn(f64, f64, f64) -> bool + Send + Sync>;
 /// The line turned by half a circle: its distances run backwards from `turn[0]`
@@ -122,6 +124,7 @@ pub struct Batch {
     /// place of the axis there. See `Hall::turn`.
     turn: Option<[f64; 2]>,
     frame: Cell<(f64, Frame)>,
+    lift: Cell<Option<Lift>>,
     /// Index into `collections` by shape and material.
     index: RefCell<KeyMap<(usize, Mat), usize>>,
     collections: RefCell<Vec<Collection>>,
@@ -160,6 +163,7 @@ impl Batch {
             name,
             turn: None,
             frame: Cell::new((f64::NAN, Frame::default())),
+            lift: Cell::default(),
             index: RefCell::default(),
             collections: RefCell::default(),
             meshes: RefCell::default(),
@@ -197,9 +201,26 @@ impl Batch {
         if at == d {
             return last;
         }
-        let p = turned_frame(&self.course, self.turn, d);
+        let mut p = turned_frame(&self.course, self.turn, d);
+        if let Some((road, rise)) = self.lift.get() {
+            p.y += rise(&self.course, road, d);
+            p.roll = 0.;
+        }
         self.frame.set((d, p));
         p
+    }
+    /// Draw something that lies level at its own height beside the track.
+    pub fn raised(&self, lift: Lift, draw: impl FnOnce()) {
+        let known = self.frame.take();
+        self.frame.set((f64::NAN, Frame::default()));
+        self.lift.set(Some(lift));
+        draw();
+        self.lift.set(None);
+        self.frame.set(known);
+    }
+    /// Whether the draw calls now belong to something raised.
+    pub fn above(&self) -> bool {
+        self.lift.get().is_some()
     }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
         coord(&self.frame(d), x * self.layout_sign(d), y)
