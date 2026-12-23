@@ -144,7 +144,7 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
  * far apart, short dark dashes, longer dark strips that lie both
  * ways, loose dark stones, or no inlay at all. */
 type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'|'scatter'|'plain'
-const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter'] as const
+const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','frame'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
 /** One large feature in the ceiling of the open area, and its colour. */
@@ -152,7 +152,7 @@ type Top={crown?:Crown}
 /** Large wall panels where the platform has tiles, coloured bands across the
  * ceiling through the rows of columns, and an upper floor that looks down
  * into the high part over a glass or a barred railing. */
-type Extra={gates?:'arms'|'steel',cladding?:'panel',gallery?:'glass'|'bars'}
+type Extra={gates?:'arms'|'steel',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars'}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's. */
@@ -592,8 +592,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       b.sweep(key,v,z,profile(x),wall,pitch)
       b.sweep(key,u,v,[[x,y,.82],[x,sill]],wall,pitch);b.sweep(key,u,v,[[x,head],[x,top,.92]],wall,pitch)
       b.sweep('glass',u,v,[[x,sill],[x,head]],0xc4d6d8)
-      for(const h of [sill,head])b.box('paint',(u+v)/2,x+s*.03,h,.16,.06,v-u,0xe9ebea)
-      for(let j=0;j<=n;j++)b.box('paint',u+(v-u)*j/n,x+s*.01,(sill+head)/2,.1,head-sill,.07,0xe9ebea)
+      for(const h of [sill,head])b.box('paint',(u+v)/2,x+s*.03,h,.16,.06,v-u,paint.frame??0xe9ebea)
+      for(let j=0;j<=n;j++)b.box('paint',u+(v-u)*j/n,x+s*.01,(sill+head)/2,.1,head-sill,.07,paint.frame??0xe9ebea)
     }
     b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.13]],0x2a2829)
     if(!paint.bare)b.sweep('paint',a,z,[[x+s*.012,top-.4],[x+s*.012,top-.28]],dress.line)
@@ -673,11 +673,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(d>a+1&&d<z-1)strip(d-w,d+w,left,right)
     }
   }
-  const mirror=new T.Color(0xffffff).multiplyScalar(4)
   const tubes=Math.max(3,Math.round((right-left)/3.4))
-  // The floor is polished: reflections keep to the shape of the lamp.
-  const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
-    :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
+  const lights=paint.lights,[w,l]=lights==='panel'?[.33,.33]:lights==='along'?[.15,.66]:lights==='line'?[.15,1.5]:lights==='spot'?[.1,.1]:[.66,.15]
   const shape={left,right,a,z,gate,y,top}
   if(vault)nineVault(b,left,right,loft,z,top,top+tall)
   const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):own?ownCeiling(b,st.stop.code,shape):undefined
@@ -696,11 +693,6 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       const h=topAt(d)
       b.sweep('steel',d-l,d+l,[[x-w,h],[x-w,h-.045],[x+w,h-.045],[x+w,h]],0xc6c9c8)
       b.box('lamp',d,x,h-.052,w*2-(lights==='spot'?.04:.1),.02,l*2-(lights==='spot'?.04:.1),0xe8f0ff)
-    }
-    // No reflection hangs over the open stairs.
-    if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7)){
-      if(paint.polish)b.face('reflection',d,x,y+.021,w*2.5,l*1.8,0,mirror,-HALF)
-      else b.face('glint',d,x,y+.02,shine,reach,lights?0:HALF,0xe8f0ff,-HALF)
     }
   }
   const posts:Post[]=[]
