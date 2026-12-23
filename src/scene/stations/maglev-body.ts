@@ -90,7 +90,9 @@ export function maglevBody(s:Shed,form:Form){
     // Giant V braces run from the piers to the eaves at Water Park.
     if(code==='105')for(const e of [-1,1])for(const o of [0,.42])
       bar(s,[mid+e*1.2,x(.6+o*.2),under-1.2],[mid+e*13,x(1.9+o*.2),edge(mid+e*13)-.05],.36,0xdadddd,'base')
-    maglevExit(s,x,p-6.5,under,labels.entrance,k*dir<0&&(code==='104'||code==='106'))
+    maglevExit(s,x,p-6.5,under,labels.entrance,k*dir<0&&(code==='104'||code==='106'),
+      // The road passes under the left wall of Government Complex (OSM).
+      code==='103'&&k*dir>0?6.2:undefined)
   }
   // White end walls close the concourse under the girders: photo 43805.
   if(code!=='102')for(const t of [from,to]){

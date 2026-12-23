@@ -8,9 +8,9 @@ import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 // 43805, 43810 and 44044. Widths, heights and the pitch are estimates.
 const white=0xe3e4e0,trim=0xc4c8c8,sky=0x86b4d4,green=0x86b3a6,wide=5.2
 
-export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:number,sign:string,lift:boolean){
-  // A lift stands between the wall and the steps, which move out for it.
-  const x=(o:number)=>side(o+(lift?3:0))
+export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:number,sign:string,lift:boolean,out=lift?3:0){
+  // The steps move out to clear a lift, or a road along the wall.
+  const x=(o:number)=>side(o+out)
   const {b}=s,low=ground(s,top-8,x(2.6)),drop=under-low,run=Math.max(3,drop*1.75),foot=top-run
   const p=(t:number,o:number,y:number):Spot=>[t,x(o),y]
   const at=(e:number)=>top-run*e,h=(e:number)=>under-drop*e,head=2.75
@@ -59,7 +59,7 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   }
   // Landing outside the concourse, with its dark way in.
   mass(s,'cement',(back+top)/2,x(wide/2+.1),under-.1,wide-.1,.2,back-top,0xa7a9a5)
-  if(!lift)mass(s,'base',(back+top)/2,x(.12),under+1.1,.04,2.2,1.7,0x272d31)
+  mass(s,'base',(back+top)/2,side(.12),under+1.1,.04,2.2,1.7,0x272d31)
 
   // Porch: two shallow steps, three posts in front and the name above them.
   mass(s,'cement',(foot+porch)/2-.1,x(wide/2+.1),low-.35,wide+.5,.75,foot-porch+.5,0xb0aea6)
@@ -72,6 +72,12 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   b.face(sign,along(s,porch-.18),across(s,x(wide/2+.08)),eave-.02,4,.8,b.course.dir>0?0:Math.PI)
   // A small blue blade points to the platforms from the outer corner.
   mass(s,'base',porch+.3,x(wide+.85),eave-.62,1.3,.34,.1,0x2f7fd0)
+  if(out){
+    // The landing reaches back to the wall.
+    for(const [y,h,color] of [[under-.22,1.06,white],[under+head,.24,white]] as const)mass(s,'base',(back+top)/2,side(out/2+.1),y,out+.2,h,back-top,color)
+    panel(s,'glass',[top,side(.05),under+.3],[top,x(.15),under+.3],[top,x(.15),under+1.2],[top,side(.05),under+1.2],green)
+    panel(s,'glass',[back,side(.05),under+.3],[back,x(.15),under+.3],[back,x(.15),under+head-.1],[back,side(.05),under+head-.1],green)
+  }
   if(!lift)return
 
   // Glazed lift up to the landing: photos 43805 and 44044.
@@ -82,8 +88,4 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   for(let y=low+2.3;y<roof-.5;y+=1.5)mass(s,'base',t,q,y,2.62,.1,2.62,0xdfe3e4)
   mass(s,'base',t,q,roof+.12,2.8,.5,2.8,0xd3d8da)
   mass(s,'steel',t-1.27,q,low+1.05,1.2,2.1,.06,0xaeb6ba)
-  // The landing reaches past it to the wall.
-  for(const [y,h,color] of [[under-.22,1.06,white],[under+head,.24,white]] as const)mass(s,'base',(back+top)/2,side(1.6),y,3.2,h,back-top,color)
-  panel(s,'glass',[back,side(.05),under+.3],[back,x(.15),under+.3],[back,x(.15),under+head-.1],[back,side(.05),under+head-.1],green)
-  mass(s,'base',(back+top)/2,side(.1),under+1.1,.04,2.2,1.7,0x272d31)
 }
