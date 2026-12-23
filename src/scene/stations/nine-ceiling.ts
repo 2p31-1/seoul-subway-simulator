@@ -110,6 +110,30 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
     return ()=>true
   }
+  if(id==='935'){
+    // Hanseong Baekje: a timber grid under warm square lights, set in
+    // staggered rows. Photos 19277, 24127 and 32304. The real mesh is finer.
+    const pitch=.42,h=top-.05,cols=Math.round(wide/1.9),rows=Math.round((z-a-1)/1.7)
+    for(let i=0;i<rows;i++)for(let j=0;j<cols-(i%2);j++){
+      const d=a+.9+i*1.7,x=left+wide*(j+.5+(i%2)*.5)/cols,r=.36
+      b.quad('lamp',b.coord(d-r,x-r,top-.012),b.coord(d-r,x+r,top-.012),b.coord(d+r,x+r,top-.012),b.coord(d+r,x-r,top-.012),0xffe6c4)
+    }
+    for(let x=left+pitch/2;x<right;x+=pitch)b.sweep('paint',a+.05,z-.05,[[x-.012,top-.01],[x-.012,h],[x+.012,h],[x+.012,top-.01]],0x9a7850)
+    for(let d=a+pitch/2;d<z;d+=pitch)b.box('paint',d,mid,top-.03,wide-.02,.036,.022,0x8e6e49)
+    return ()=>true
+  }
+  if(id==='920'){
+    // Dongjak: the hall looks out on both sides through rows of tall windows
+    // in pale frames, and no column stands in it. Photos 32357, 20901, 26532.
+    const sill=y+.95,head=top-.3,n=Math.max(4,Math.round((z-a-1)/3)),step=(z-a-1)/n
+    for(const [wall,s] of [[left,1],[right,-1]] as const)for(let i=0;i<n;i++){
+      const d=a+.5+(i+.5)*step,half=step/2-.3,x=wall+s*.015
+      b.quad('light',b.coord(d-half,x,sill),b.coord(d+half,x,sill),b.coord(d+half,x,head),b.coord(d-half,x,head),0xe3ebee)
+      for(const k of [-1,-1/3,1/3,1])b.box('paint',d+k*half,wall+s*.03,(sill+head)/2,.06,head-sill,.06,0xc9cbc7)
+      for(const v of [sill,sill+(head-sill)*.62,head])b.box('paint',d,wall+s*.03,v,.06,.06,half*2,0xc9cbc7)
+      b.box('base',d,wall+s*.08,sill-.05,.16,.05,step,0xd8d8d3)
+    }
+  }
   if(id==='936'){
     // Olympic Park: thin pale hoops of three sizes hang
     // under the ceiling outside the gates. Photo 32621.
@@ -138,6 +162,16 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
   }
   return undefined
+}
+
+/** Halls of Line 9 with windows along both walls, and so neither columns nor
+ * an office beside the gates. */
+export const nineClear=(id:string)=>id==='920'
+/** Columns of rammed earth on a pale round foot at Hanseong Baekje: photo 32304. */
+export function nineColumn(b:Batch,id:string,d:number,x:number,y:number,r:number,h:number){
+  if(id!=='935')return
+  b.pole('granite',d,x,y+.02,r+.34,.04,0xd9cbb4)
+  for(let v=.32,i=0;v<h-.15;v+=.24+.07*(i%3),i++)b.pole('base',d,x,y+v,r+.004+.005*(i%2),.05+.03*(i%2),i%3?0x7d5f48:0x9c7c61)
 }
 
 /** Express Bus Terminal: a barrel vault of overlapping shells over the hall,
