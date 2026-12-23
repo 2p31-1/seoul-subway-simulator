@@ -572,9 +572,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(kind==='rows'){
       // A row of four squares, black at the ends and straw in the middle,
-      // then a thin black bar.
-      for(const [i,d] of marks(3).entries()){
-        if(i%2){slab(d,middle,2.4,.12);continue}
+      // then a thin black bar and two black squares apart, every 1.2 m.
+      for(const [i,d] of marks(1.2).entries()){
+        if(i%3===1){slab(d,middle,2.4,.12);continue}
+        if(i%3===2){for(const o of [-.6,.6])slab(d,middle+o,.58,.58);continue}
         for(let j=0;j<4;j++)slab(d,middle-.9+j*.6,.58,.58,j%3?0xb9a566:color)
       }
       return
