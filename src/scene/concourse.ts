@@ -701,9 +701,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Only the hall of Line 9 with a storey above has a vault instead of columns.
   const nine=b.course.line.code.startsWith('K9'),vault=nine&&tall>0
   if(tall){
-    const beam=vault?0xc9cbca:0xdcd3b8,high=top+tall
+    const beam=vault?0xc9cbca:own?0xe4e4e0:0xdcd3b8,high=top+tall
     for(const [x,s] of [[left,1],[right,-1]] as const){
       b.sweep(key,loft,z,[[x,top],[x,high]],wall,pitch)
+      // The walls of the Goldline go up without a beam.
+      if(own)continue
       b.sweep('base',loft,z,[[x,top-.02],[x+s*.14,top-.02],[x+s*.14,top+.95],[x,top+.95]],beam)
       b.sweep('steel',loft,z,[[x+s*.143,top+.44],[x+s*.143,top+.47]],0x8f8b80)
     }
@@ -719,8 +721,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       else for(let k=1;k<5;k++)b.box('steel',loft-.1,(left+right)/2,top+.95+k*.2,right-left,.03,.03,0xa7a19a)
       for(let i=0;i<4;i++)b.box('lamp',back+1.6,left+(right-left)*(i+.5)/4,high-.03,1.3,.03,.24,0xe8f0ff)
     }else sheet(key,loft,left,right,top+.95,high,wall,pitch)
-    sheet(key,z,left,right,top,high,wall,pitch);sheet('base',z-.14,left,right,top-.02,top+.95,beam)
-    for(const h of [-.02,.95])b.sweep('base',z-.14,z,[[left,top+h],[right,top+h]],beam)
+    sheet(key,z,left,right,top,high,wall,pitch);if(!own)sheet('base',z-.14,left,right,top-.02,top+.95,beam)
+    if(!own)for(const h of [-.02,.95])b.sweep('base',z-.14,z,[[left,top+h],[right,top+h]],beam)
   }
   let side=left
   for(const [l,r] of [...hall.doors?flights.map(doorSpan).sort((p,q)=>p[0]-q[0]):[],[right,right] as const]){
@@ -875,7 +877,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.box('steel',d,x+s*.03,y+at,.06,h+.1,w+.1,0x5e666b);b.face(k,d,x+s*.066,y+at,w,h,s*HALF)
   }
   if(labels.map){if(!hall.windows)board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
-  const art=own&&ownHall(b,st.stop.code,shape,posts)
+  const art=own&&ownHall(b,st.stop.code,shape,posts,tall)
   if(!hall.windows&&!art)for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
   for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
   if(nine&&Number(st.stop.code)<927&&!nineClear(st.stop.code))nineDesk(b,right,y,gate)
