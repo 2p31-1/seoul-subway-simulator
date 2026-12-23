@@ -228,7 +228,7 @@ const frames:Readonly<Record<string,Frame>>={
   'K4/405':{kind:'loop',seat:0xa06a42,frame:0x9da1a3,arms:2,rise:.09},'K4/406':{kind:'loop',seat:0xb0885a,frame:0x9da1a3,arms:2,rise:.09},'K4/408':{kind:'loop',seat:0xb88f60,frame:0x9da1a3,arms:2,rise:.09},
   'K4/418':{kind:'loop',seat:0xc4c4c2,frame:0xcfcfcd,arms:2,rise:.2},'K4/427':{kind:'loop',seat:0xd8d8d4,frame:0x6d7072,arms:3,rise:.24},'K4/434':{kind:'loop',seat:0xa8a9a8,frame:0x7c8082,arms:2,rise:.24},
   'K3/343':{kind:'stone',seat:0x9c7448,frame:0xa9a8a0},'K3/344':{kind:'stone',seat:0x9a6e42,frame:0xc3c0b6},'K4/409':{kind:'stone',seat:0x7d4430,frame:0x8b857a},
-  'K3/341':{kind:'iron',seat:0x7c2f2a,frame:0x2b2426},'K3/346':{kind:'iron',seat:0x33363a,frame:0x4d4335},
+  'K3/341':{kind:'iron',seat:0x33241f,frame:0x26211f},'K3/346':{kind:'iron',seat:0x33363a,frame:0x4d4335},
   'K4/410':{kind:'logs',seat:0xc0853f,frame:0xa8632c},'K4/450':{kind:'box',seat:0x8a6248,frame:0xc7a988},'K4/422':{kind:'fold',seat:0xb0622f,frame:0xb0622f},
   'K3/347':{kind:'slats',seat:0x8f6240,frame:0x8f9395},'K4/420':{kind:'steps',seat:0x3a3a3d,frame:0x232326},'K4/436':{kind:'ledge',seat:0xb3b3b0,frame:0x3a3b3d},'K3/352':{kind:'cubes',seat:0xb4b6b3,frame:0x7d807e},'K3/350':{kind:'cubes',seat:0xc4bfb4,frame:0x8b867c}
 }
