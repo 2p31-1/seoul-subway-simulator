@@ -55,6 +55,8 @@ export type Hall={
   windows?:readonly (readonly [number,number])[]
   /** Outside the gates the hall is this much higher, up to a second storey. */
   tall?:number
+  /** Clear height of the whole hall where it is not the usual one. */
+  high?:number
   /** The hall lies towards the start of the line: its own distances run
    * backwards from this one, and its sides change places. */
   turn?:number}
@@ -157,7 +159,7 @@ type Extra={gates?:'arms'|'steel',cladding?:'panel',gallery?:'glass'|'bars'}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's. */
-type Column={column?:'round'|'square',shell?:'tile'|'panel'|'steel'}
+type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel'}
 type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string}&Partial<Record<typeof shades[number],string>>
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
@@ -515,7 +517,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const round=paint.column?paint.column==='round':dress.round,shell=paint.shell??finish.clad
   // Two lines with halls of their own, see own-halls.ts.
   const own=/^K[em]$/.test(b.course.line.code)
-  const top=y+room,key='wall-'+(paint.cladding??finish.wall),pitch=finishPitch[key as keyof typeof finishPitch]
+  const top=y+(hall.high??room),key='wall-'+(paint.cladding??finish.wall),pitch=finishPitch[key as keyof typeof finishPitch]
   const print=hallSigns(b,st,paint.guide,hall.turn!==undefined)
   // Distance of both rows of columns from the walls.
   const aisle=(right-left)*(flights.length===1?.27:.34)
@@ -589,7 +591,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const [u,v]=hall.windows?.[i]??[z,z]
     b.sweep(key,a,u,profile(x),wall,pitch)
     if(v>u){
-      const sill=y+.86,head=y+2.42,n=Math.round((v-u)/1.4)
+      const sill=y+.86,head=hall.high?top-.45:y+2.42,n=Math.round((v-u)/1.4)
       b.sweep(key,v,z,profile(x),wall,pitch)
       b.sweep(key,u,v,[[x,y,.82],[x,sill]],wall,pitch);b.sweep(key,u,v,[[x,head],[x,top,.92]],wall,pitch)
       b.sweep('glass',u,v,[[x,sill],[x,head]],0xc4d6d8)
@@ -714,7 +716,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const middle=oval&&(paint.crown==='halo'||paint.crown==='drop')
   for(let k=0;k<8;k++)for(const s of [-1,1]){
     const centre=middle&&k===7&&s>0,d=centre?oval.d:gate+s*3.9+s*k*7
-    if(d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
+    if(paint.column==='none'||d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
     for(const x of centre?[oval.x]:[left+off,right-off]){
       const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       if(oval&&!centre&&paint.crown!=='rings'&&inOval(oval,d,x,.6))continue

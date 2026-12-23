@@ -111,7 +111,7 @@
 ### 1호선
 코레일이 운영하는 1호선 지상역은 지도 크기의 역사 껍데기가 이미 선로 위에 있고, 승강장 계단이 그 끝 벽까지 올라간다. 계단이 닿는 벽에 문을 내고 그 안쪽 한끝에 [대합실](../src/scene/stations/bridge-hall.ts)을 놓았다(`planEndHall()`). 연천에서 봉명까지 마흔 곳 남짓이다.
 
-평택·천안·서동탄은 지도 크기의 껍데기 없이 공용 선로 위 건물을 쓴다. 이 건물도 속을 비우고 계단이 바닥으로 올라오게 했다(`planDeckHall()`). 바닥은 평택이 밝은 돌에 짙은 가로줄([사진](https://commons.wikimedia.org/wiki/File:202403_Subway_Concourse_of_Pyeongtaek_Station.jpg)), 천안이 흰 바닥에 옅은 갈색 네모([사진](https://commons.wikimedia.org/wiki/File:Q54298_Cheonan_A04.JPG)), 서동탄이 회색 바닥에 짙은 네모([사진](https://m.blog.naver.com/qkrtmdwns0x/221225998657))다. 건물의 크기와 개찰구 자리는 공용 모형이라 실제 역사와 다르다.
+평택·천안·서동탄은 지도 크기의 껍데기 없이 공용 선로 위 건물을 쓴다. 이 건물도 속을 비우고 계단이 바닥으로 올라오게 했다(`planDeckHall()`). 바닥은 평택이 밝은 돌에 짙은 가로줄([사진](https://commons.wikimedia.org/wiki/File:202403_Subway_Concourse_of_Pyeongtaek_Station.jpg)), 천안이 회색 민바닥([사진](https://blog.hamatokotan.com/station/kr/cheonan/). 장항선 쪽은 [흰 바닥에 옅은 갈색 네모](https://commons.wikimedia.org/wiki/File:Q54298_Cheonan_A04.JPG)인 사진도 있다), 서동탄이 회색 바닥에 짙은 네모([사진](https://m.blog.naver.com/qkrtmdwns0x/221225998657))다. 서동탄은 사진에서 기둥이 없고 천장과 창이 높아, 천장을 지붕 바로 밑인 4.05 m까지 올리고 기둥을 뺐다(실제 높이는 재지 못했다). 건물의 크기와 개찰구 자리는 공용 모형이라 실제 역사와 다르다.
 
 - 껍데기의 크기는 지도 값이지만 대합실은 두 계단과 개찰구가 들어갈 폭, 길이 30 m까지만 쓴다. 안쪽 배치는 추정이다. 계단이 진행 방향과 반대로 오르는 역은 대합실을 반 바퀴 돌려 놓는다. 양쪽 끝에 계단이 있으면 한쪽에만 대합실이 있다.
 - 개찰구는 파란 날개문이 기본이고 신이문, 독산, 금천구청, 석수, 관악, 명학, 군포는 은색 회전 막대다. 날개문 옆에 따로 선 회전 출구는 만들지 않았다.

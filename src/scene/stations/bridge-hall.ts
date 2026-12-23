@@ -46,6 +46,8 @@ export function planDeckHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:numb
   const left=lo+.14,right=hi-.14,off=Math.min(4.1,(right-left)*.24),mid=(left+right)/2
   return keepHall(st,{y:floor,a:st.d+well[0]-back,gate:st.d+gate,z:st.d+end,left,right,flights,
     well:[st.d+well[0],st.d+well[1]],mouths:[mid-off,mid+off],climb:0,
+    // Seodongtan has a high room with tall windows, right up to the roof.
+    ...st.stop.code==='P157-1'&&{high:4.05},
     windows:[[st.d+gate+6.4,st.d+end-.6],[st.d+gate+3,st.d+gate+8.2]]})
 }
 /** A hall behind the end wall of a larger building over the tracks. The stairs
