@@ -8,7 +8,7 @@ import {carCentres,chains} from './spare-cars.ts'
 import {drawHall,nineHall} from './nine-hall.ts'
 import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
-import {coveAt,coveCeiling,coveHalf,coveSpan,coveTop,ovalAt,ovalCeiling} from './nine-oval.ts'
+import {coveAt,coveCeiling,coveHalf,coveSpan,coveTop,ovalAt,ovalCeiling,stairPiers} from './nine-oval.ts'
 import {liftBlock,machines,safetyZone} from './stations/nine-machines.ts'
 
 type Signs=ReturnType<typeof signs>
@@ -490,6 +490,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const approach=mid+dir*12.89
       if(moving)escalator(access,mid+dir*14,dir,span)
       else stair(access,mid+dir*14,dir,span)
+      if(code===934)stairPiers(b,mid+dir*14,dir,access,span,f,roof,wallPaint)
       const dest=code===915||code===920||code===923?2.12:1.78
       // The strip crosses the whole floor at 919 and 932: photos 497 and 30187.
       const ends=code===919||code===932?(island?[left+1,right-1]:[at(1),at(width-.25)]):island?[left+dest,right-dest]:[at(dest),access]
