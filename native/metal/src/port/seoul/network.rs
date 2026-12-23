@@ -1333,14 +1333,14 @@ fn make_departure(
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(key, &line.stops, &route.forward, &route.back, &mut pair);
     let line = Arc::new(line);
-    if shared {
-        share_track(&line, &mut pair);
-    }
     if key == "K2" || key == "K2S" {
         let db: Weak<Database> = Arc::downgrade(db);
         let roads = Roads::new(move || db.upgrade().expect("the network is gone").seongsu());
         pair[0].seongsu = Some(roads.clone());
         pair[1].seongsu = Some(roads);
+    }
+    if shared {
+        share_track(&line, &mut pair);
     }
     let mut plan = Journey { service: None, line, start, dir, stop_indices, train: None };
     if let Some(booking) = booking {

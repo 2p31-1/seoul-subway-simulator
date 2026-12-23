@@ -1,5 +1,6 @@
 //! `src/scene/clearance.ts`.
 use super::arex_west::susaek_rails;
+use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
 use super::way::{gap_at, proportions, siding_at};
@@ -57,6 +58,14 @@ impl Clearance {
                 for [x, y, z, _] in row {
                     push(Sample { x, z, rail: y, roof: y + top, r: 3.85 });
                 }
+            }
+        }
+        if c.line.code == "K1G" {
+            // No building stands on the open strips of Gwangmyeong. Their level is
+            // that of the kerb, so that streets nearby keep to the ground.
+            let rail = c.frame(c.stations.iter().find(|s| s.stop.code == "P144-1").expect("no Gwangmyeong").d).y;
+            for [x, z] in gwangmyeong_yard::strips() {
+                push(Sample { x, z, rail, roof: rail + 14.2, r: 3. });
             }
         }
         let mut d = -180.;

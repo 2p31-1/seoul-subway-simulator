@@ -1,6 +1,7 @@
 //! The streaming half of `RailWorld::advance`: which 60 m sections of track
 //! and which stations exist around the viewer.
 use crate::course::{Course, Platform};
+use crate::scene::gwangmyeong_yard;
 use std::ops::RangeInclusive;
 
 /// Metres of track in one section.
@@ -71,7 +72,15 @@ impl Stream {
         let open = flying || c.line.code.starts_with('K') && !c.tunnel(d);
         let back = ((c.half_train + if flying { 570. } else { 105. }) / SECTION).ceil();
         let front = ((c.half_train + if open { 620. } else { 330. }) / SECTION).ceil();
-        let next = (core - back) as i64..=(core + front) as i64;
+        let mut next = (core - back) as i64..=(core + front) as i64;
+        // Whoever stands in the open station of Gwangmyeong looks deep into the
+        // tunnels at both of its ends. Keep them as far as the eye can see, or the
+        // sky shows there: in the north the line only bends 400 m past the yard.
+        if let Some([a, z]) = gwangmyeong_yard::yard(c).filter(|[a, z]| d > a - SECTION && d < z + SECTION) {
+            let (a, z) = if c.dir == 1. { (a - 420., z) } else { (a, z + 420.) };
+            let (a, z) = ((a / SECTION).floor() as i64, (z / SECTION).floor() as i64);
+            next = a.min(*next.start())..=z.max(*next.end());
+        }
         let mut change = Change {
             drop_sections: self.sections.clone().filter(|i| !next.contains(i)).collect(),
             add_sections: next.clone().filter(|i| !self.sections.contains(i)).collect(),

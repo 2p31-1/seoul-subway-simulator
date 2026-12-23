@@ -529,7 +529,38 @@ fn run(name: &str, canvases: bool) -> Value {
 }
 /// Cases in which the app has gone past the web to meet the photographs. They
 /// are still built, but not compared. Each is listed in docs/web-port-list.md.
-const AHEAD: [(&str, &str); 6] = [
+const AHEAD: &[(&str, &str)] = &[
+    // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
+    ("scene/clearance", "K1G+"),
+    ("scene/clearance", "K1G-"),
+    ("scene/intercity", "K1G 1"),
+    ("scene/intercity", "K1G -1"),
+    ("scene/seoul-tunnel", "K1G+"),
+    ("scene/seoul-tunnel", "K1G-"),
+    ("scene/wayside", "K1G+"),
+    ("scene/wayside", "K1G-"),
+    ("scene/way", "K1G+"),
+    ("scene/way", "K1G-"),
+    ("seoul/network", "lines"),
+    ("seoul/network", "K1G"),
+    ("seoul/network", "K1G 0"),
+    ("seoul/network", "K1G 1"),
+    ("scene/station", "K1G P144-1 광명"),
+    ("scene/world", "world K1G 광명 1"),
+    ("scene/world", "world K1G 광명 -1"),
+    ("scene/world", "stream K1G 광명 1"),
+    ("scene/world", "stream K1G 광명 -1"),
+    // The roads there are 47 mm longer, and all of the line is measured on them.
+    ("scene/traffic", "K1G"),
+    ("scene/traffic", "K1G clock"),
+    ("scene/traffic", "K1G 0"),
+    ("scene/traffic", "K1G 1"),
+    ("session", "K1G 독산 -1 drive branch 3 restart"),
+    // The sheets on one row of posts open over the stairs to the hall.
+    ("scene/station", "K1 100-2 전곡"),
+    ("scene/station", "K1 116 창동"),
+    ("scene/station", "K1S P147 안양: 지면 높이"),
+    ("scene/station", "K1S P163 서정리"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.

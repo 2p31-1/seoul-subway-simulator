@@ -233,6 +233,11 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         }
         _ => 0.,
     };
+    // Between the glass front of the hall and the tunnels there is no roof.
+    let open = match &hall {
+        Some(hall) => atrium * smoothstep(145., 163., (camd - hall.center).abs()),
+        None => 0.,
+    };
     let south = (camd - s.d) * c.dir;
     let roof = if !airborne && s.stop.name == "용산" {
         let reach = if c.track.han.is_none() {
@@ -283,6 +288,10 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
             }
         }
     }
+    if let Some(hall) = hall.filter(|_| !airborne) {
+        outside = js::max(outside, open);
+        sky = js::max(sky, smoothstep(-210., -42., js::min(camd - hall.start, hall.end - camd)));
+    }
     // The far bank and the sky stay as bright as they look through the windows.
     let closed = indoors(c, view);
     outside *= 1. - 0.9 * closed;
@@ -294,9 +303,10 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         Backdrop::Dark
     };
     let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
+    let surface = seoul && (!underground || open > 0.5);
     let surface = seoul && !underground && closed < 0.5;
     let reflection = if surface && !night { Reflection::Day } else { Reflection::Hall };
-    let exterior_light = (outside + 0.52 * atrium) * sun;
+    let exterior_light = (outside + 0.52 * atrium * (1. - open)) * sun;
     // Overhead station fixtures illuminate the platform, not the whole city.
     // Only the enclosed part of the camera's portal blend needs global fill.
     let interior = station * if seoul { 1. - outside } else { 1. };
@@ -431,7 +441,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     };
     let mut density = mix(0.0175 - 0.0057 * station, haze, outside);
     if atrium != 0. {
-        density = mix(density, 0.0034, atrium);
+        // Haze in the open strips would light up the depth of the tunnels.
+        density = mix(density, mix(0.0034, 0.00008, open), atrium);
+    }
+    if let Some(hall) = hall.filter(|_| !airborne) {
+        // From the tunnels the bright station is seen through clear air.
+        let near = smoothstep(-160., -30., js::min(camd - hall.start, hall.end - camd));
+        density = mix(density, js::min(density, 0.0034), near);
     }
     if seoul && outside != 0. && !night {
         backdrop_intensity *= 1.48;

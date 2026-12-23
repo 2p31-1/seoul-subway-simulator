@@ -503,6 +503,11 @@ impl Course {
         }
         self.shift(d, self.half_train - (i + 0.5) * self.length_of_car)
     }
+    /// The course that the scenery is built on, the same whichever way a train
+    /// goes. Its distances are `length - d` for a train on a lane beside it.
+    pub fn map(self: &Arc<Self>) -> Arc<Self> {
+        self.track.lane.as_ref().map_or_else(|| self.clone(), |lane| lane.course.clone())
+    }
     /// How far the rails of the opposite road lie above those of this one.
     pub fn beside(&self, d: f64) -> f64 {
         if let Some(lane) = &self.track.lane {
