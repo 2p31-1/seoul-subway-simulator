@@ -135,7 +135,7 @@ test('platforms with door pads have no continuous stud strip',()=>{
 })
 
 test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stretch keeps its line',()=>{
-  for(const id of ['K248','K250','K259','K267'])assert.ok(orangePads('Kd',id),id)
-  for(const id of ['K247','K251','K258','K269'])assert.ok(!orangePads('Kd',id),id)
+  for(const id of ['K209','K210','K248','K250','K259','K267'])assert.ok(orangePads('Kd',id),id)
+  for(const id of ['K211','K247','K251','K258','K269'])assert.ok(!orangePads('Kd',id),id)
   assert.ok(orangePads('Kh','K415'));assert.ok(!orangePads('K4','K251'))
 })
