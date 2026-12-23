@@ -346,12 +346,18 @@ export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:
   b.place(tuft,'blade',d,x,y-.025,width,height,width,tint(rng()<.21?0xad9054:0x73813b,.62+.49*rng()),rng()*6)
 }
 
-/** River side of the Gyeongwon Line from Yongsan to Eungbong. */
+/** River side of the Gyeongwon Line from Yongsan to Eungbong, and the right of
+ *  the single track from Byeongjeom to Seodongtan. t-geiZME6lo 171-246 s shows
+ *  weeds, large trees and a mesh fence there; the ends are timed to within 60 m. */
 export function scrub(c:Course,d:number,side:number){
-  if(c.line?.code!=='Kc')return false
+  if(c.line?.code!=='Kc'&&c.line?.code!=='K1D')return false
   const p=c.before(d),q=c.stations[p.index+1]
   if(!q)return false
   const [from,to]=c.dir>0?[p,q]:[q,p]
+  if(c.line.code==='K1D'){
+    const t=(d-from.d)/(to.d-from.d)
+    return from.stop.name==='병점'&&to.stop.name==='서동탄'&&t>.38&&t<.7&&side*c.layoutSign(d)*c.dir>0
+  }
   return side*c.layoutSign(d)*c.dir>0&&scrubLeg(from.stop.name,to.stop.name)
 }
 /** Stretches of [a,z] without a surveyed wall, where the plain parapet stands. */
