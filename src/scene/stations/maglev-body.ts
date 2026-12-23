@@ -2,10 +2,11 @@ import {HALF,tint} from '../geometry.ts'
 import {across,along,type Shed} from './arex-parts.ts'
 import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 import type {Form} from './maglev.ts'
+import {parkingRing,ringDeck} from './maglev-ring.ts'
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
 // are built alike, so the plan needs no mirroring for the return course.
-const panelWhite=0xe6e8e7,blue=0x3f86bd,under=-3.2
+const panelWhite=0xe6e8e7,blue=0x3f86bd
 // Only the brown light from the ground reaches the soffit, as in arex-parts.
 const lining=tint(0xb9ccdc,2.6),soffit=tint(0x8d8478,1.7),grey=tint(0x9da39f,1.7)
 
@@ -17,7 +18,9 @@ export function maglevBody(s:Shed,form:Form){
   const {from,to}=form,mid=(from+to)/2,length=to-from
   const edge=(t:number)=>f+form.base+form.rise*(1-Math.min(1,Math.abs(form.half(t)/12))**2)
 
-  if(code==='102')disc(s,form)
+  // Long Term Parking has a taller concourse, level with the gallery round its end.
+  const under=code==='102'?ringDeck:-3.2
+  if(code==='102'){disc(s,form);parkingRing(s,from,to,w)}
   else{
     // Weather skin, soffit and the rounded rim between them.
     const rows=code==='104'?2:22,over=code==='106'?3.6:3.8
@@ -76,7 +79,7 @@ export function maglevBody(s:Shed,form:Form){
     // Giant V braces run from the piers to the eaves at Water Park.
     if(code==='105')for(const e of [-1,1])for(const o of [0,.42])
       bar(s,[mid+e*1.2,x(.6+o*.2),under-1.2],[mid+e*13,x(1.9+o*.2),edge(mid+e*13)-.05],.36,0xdadddd,'base')
-    street(s,x,p-6.5,labels.entrance)
+    street(s,x,p-6.5,under,labels.entrance)
   }
   // End walls of the glazed stair rooms, clear of the running lines.
   for(const [t,e] of [[from,-1],[to,1]] as const)for(const k of [-1,1]){
@@ -103,7 +106,7 @@ export function maglevBody(s:Shed,form:Form){
 }
 
 /** The covered steps down to the pavement under a blue name board. */
-function street(s:Shed,x:(o:number)=>number,top:number,sign:string){
+function street(s:Shed,x:(o:number)=>number,top:number,under:number,sign:string){
   const {b}=s,low=ground(s,top-7,x(1.6)),run=Math.max(3,(under-low)*1.75),n=Math.max(2,Math.round((under-low)/.17))
   const h=(e:number)=>under+(low-under)*e,t=(e:number)=>top-run*e
   for(let i=0;i<n;i++)mass(s,'cement',t((i+.5)/n),x(1.6),h((i+1)/n)-.1,2.5,.2,run/n+.02,0xa9aba8)
