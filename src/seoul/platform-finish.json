@@ -23,6 +23,7 @@
 {"route":"K8","ids":["804","805","806","807","808","809","812","822"],"posts":"none"},
 {"route":"K8","ids":["825"],"clad":"tile"},
 {"route":"K7","ids":["736"],"posts":"all"},
+{"route":"K7","ids":["760","761"],"slab":"#a97b52"},
 {"route":"K7","ids":["759"],"radius":0.6,"bandHeight":3.15},
 {"route":"K7","ids":["748"],"posts":"all","facing":"none"},
 {"route":"K7","ids":["730","743","732","739","744","747"],"posts":"foot"},
