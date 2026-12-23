@@ -18,7 +18,7 @@ const built=(c:Course,st:Platform)=>/^KcS?$/.test(c.line.code)&&(west.includes(s
   c.line.code.startsWith('Kf')&&['P126','P122'].includes(st.stop.code)||
   // The Seohae line shares the four buildings from Ilsan to Goksan.
   c.line.code==='Ki'&&['S07','S08','S09','S10'].includes(st.stop.code)||
-  /^K4S?$/.test(c.line.code)&&['453','456'].includes(st.stop.code)||c.line.code.startsWith('Kd')&&['K255','K258'].includes(st.stop.code)
+  /^K4S?$/.test(c.line.code)&&['445','453','456'].includes(st.stop.code)||c.line.code.startsWith('Kd')&&['K255','K258'].includes(st.stop.code)
 
 /** Rail-relative height of the last tread, and the first and the last tread. */
 const floor=7.62,foot=-7.8,head=6.6

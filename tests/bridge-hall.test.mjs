@@ -282,3 +282,19 @@ test('the halls of elevated Incheon Line 2 fit between the stairs and the end wa
   }
   assert.equal(count,10)
 })
+test('the roof of Surisan stops at the building over the tracks',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K4',dir===1?0:net.K4.stops.length-1,dir),c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code==='445')
+    const m=new Station(c,kit,st,{},null,{}),b=m.batch,roofs=[],posts=[],sweep=b.sweep.bind(b),box=b.box.bind(b)
+    b.sweep=(k,u,v,p,...rest)=>{if(k==='base'&&p.length===2&&p.every(q=>q[1]>5)&&Math.abs(p[0][0]-p[1][0])>3)roofs.push([u,v]);sweep(k,u,v,p,...rest)}
+    b.box=(k,d,x,y,w,h,l,...rest)=>{if(k==='paint'&&w>.2&&w<.4&&l>.2&&l<.4&&h>4)posts.push([d,y+h/2]);box(k,d,x,y,w,h,l,...rest)}
+    m.platform();m.furniture();m.canopy()
+    const {hall}=m;assert.ok(hall&&!hall.under,String(dir))
+    assert.equal(roofs.length,8)
+    for(const [u,v] of roofs)assert.ok(v<hall.a||u>hall.z,dir+' '+(u-st.d)+' '+(v-st.d))
+    // Columns below the hall end at its floor.
+    const low=posts.filter(([d])=>d>hall.a&&d<hall.z);assert.ok(low.length>2)
+    for(const [,top] of low)assert.ok(top<=6.47,String(top))
+    for(const f of hall.flights)assert.ok(f.x>hall.left+1&&f.x<hall.right-1)
+  }
+})

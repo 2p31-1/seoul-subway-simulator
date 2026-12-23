@@ -20,9 +20,11 @@ const looks:Record<string,HallLook>={
   K321:{wall:0xc4c8cc,glass:0x5d7f92,trim:0xdadddf},
   K122:{wall:0xdcdcd3,glass:0x4c6f72,trim:0xe6e6de,gable:0x8d7c6d},
   K124:{wall:0xd9d4c4,glass:0x47777f,trim:0xe6e2d6},
-  K126:{wall:0xb9bdbb,glass:0x2f7268,trim:0xd3d6d4}
+  K126:{wall:0xb9bdbb,glass:0x2f7268,trim:0xd3d6d4},
+  // Surisan, exits 1 and 3 (44222, 44229, 44241): white panels and green glass.
+  '445':{wall:0xdfe0db,glass:0x4f8276,trim:0xe6e7e3,frame:0x6f9f92}
 }
-export const hallLook=(c:Course,st:Platform):HallLook|undefined=>/^KcS?$/.test(c.line.code)?looks[st.stop.code]:undefined
+export const hallLook=(c:Course,st:Platform):HallLook|undefined=>/^K[c4]S?$/.test(c.line.code)?looks[st.stop.code]:undefined
 
 /** Barrel roof laid across the tracks, over the flat top of the bridge. */
 export function hallVault(b:Batch,d:number,x:number,span:number,color:number){
