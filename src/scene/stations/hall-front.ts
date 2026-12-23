@@ -423,6 +423,19 @@ export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hal
     b.box('paint',d,face+s*.1,sill-.7,.2,2.4,6.3,0xc9cdcd)
     b.face(name,d,face+s*.21,sill-.7,6.1,2.2875,s*HALF)
   }
+  // Dujeong (#18709, #24570): a flat slab on round posts before the doors, the
+  // name board in the glass over it. The size is an estimate.
+  if(row.porch){
+    const o=face+s*2.1
+    b.box('base',d,o,head+.45,4.4,.9,12.4,0xd6cfc8)
+    for(const k of [-5.6,-2,2,5.6])b.pole('base',d+k,face+s*3.7,(low+head)/2,.34,head-low,0xb9b2aa)
+    if(name){
+      b.box('paint',d,face+s*.16,head+2.45,.24,2.4,6.3,0x3d4a63)
+      b.face(name,d,face+s*.29,head+2.45,6.1,2.2875,s*HALF)
+    }
+    if(band)b.face(band,d,face+s*4.32,head+.45,7.06,.82,s*HALF)
+    return
+  }
   if(!band)return
   b.box('paint',d,face+s*.06,head+.68,.12,.9,7.2,0xb9bebf)
   b.face(band,d,face+s*.125,head+.68,7.06,.82,s*HALF)

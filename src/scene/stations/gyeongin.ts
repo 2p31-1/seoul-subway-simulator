@@ -302,6 +302,8 @@ const tiers:Record<string,readonly(readonly[y:number,h:number,color:number])[]>=
 }
 // Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
 // Seryu pale pink (#7575).
+/** Name board on the arch of the front, not on the roof. */
+const facadeName=new Set(['P166','P168'])
 const wells:Record<string,number>={'147':0xd3a09b,'156':0x6b8fa3,'P156':0xddc4c6}
 const stripe:Record<string,number>={'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
 
@@ -680,7 +682,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       const out=hall.oriel===s*c.dir?6.4:-1.1
       discSign(b,d,axis(d)+(s<0?l:r)+s*out,hall.top+(out>0?1.8:.7),name,hall.disc)
     }
-  }else if(name&&st.stop.code!=='P160'&&st.stop.code!=='P166'){
+  }else if(name&&st.stop.code!=='P160'&&!facadeName.has(st.stop.code)){
     // Uijeongbu (#18963) and Jiksan (#19099): over one front.
     // Jemulpo (#23351): beside the drum. Hoegi (#25645): on the block by the stairs.
     const code=st.stop.code,side=hall.curved!==undefined?c.dir:code==='P167'||hall.drum!==undefined?-c.dir:code==='123'?c.dir:0
@@ -718,7 +720,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(st.stop.code==='151')bugaePorch(b,c.dir>0?z:a,c.dir,edge,s,Math.min(8.2,edge*s-near-.3),hall,axis,band)
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     // Dujeong has its arch outside the yard but no rooms behind it.
-    if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band,st.stop.code==='P166'?name:undefined)
+    if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band,facadeName.has(st.stop.code)?name:undefined)
     if(st.stop.code==='123'){
       // Covered stairs on both sides; the south one hides three of the piers.
       const north=s===c.dir,top=st.d+c.dir*(north?-22.6:-7.4),way=(m:number)=>top+s*m
