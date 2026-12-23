@@ -1,4 +1,5 @@
 import {doorFinish,secondPhase} from './platform-finish.ts'
+import {hubBoard,paintHubBoard} from './stations/line34-boards.ts'
 import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
 import {belowConcourse} from './platform-access.ts'
@@ -282,6 +283,13 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
+  // Lines 3 and 4. Index 0 has the train on the left and 1 on the right, as seen by the reader.
+  const hubPair=(id:string,dir:number,track:string)=>{
+    const board=ko?hubBoard(line,code,dir,track):undefined
+    return board&&[-1,1].map(to=>make('hub-'+id+to,1280,256,p=>paintHubBoard(p,board,to),1.23))
+  }
+  const near=hubPair('near',c.dir,number)
+  const hubs=near&&{near,far:st.outside&&!oksu3?undefined:hubPair('far',-c.dir,number==='1'?'2':'1')}
   // The Ui-Sinseol board is mirrored on its other face, see koreanSigns.ts.
   const farPlatform=line.code==='Kl'&&ko?make('platform-back',1280,256,p=>ko.platform(p,number,next,last,c.dir,true),1.23):dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
@@ -670,7 +678,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
   return {...nine,networkMap,poem,gateAd,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
-    column,pole,farPole,upright,guide,roofName,line1Entrance,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
+    column,pole,farPole,upright,guide,hubs,roofName,line1Entrance,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,refugeHeaders,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

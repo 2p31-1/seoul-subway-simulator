@@ -17,6 +17,7 @@ import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {centreBlock,centreBlocks,footSeat,footSeats,twinBench,twinBenches,wallShops} from './stations/line34-props.ts'
 import {platformShop} from './stations/platform-furniture.ts'
+import {metroKit,wallKit} from './stations/metro-kit.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
@@ -707,6 +708,7 @@ export class Station {
       const bare=/^K(5M?|[678])$/.test(this.c.line.code)&&!detail.forest
       // No posters are seen on the walls of the Byeollae extension.
       const plain=bare&&this.c.line.code==='K8'&&Number(st.stop.code)<810
+      const kit=beside&&!leaning&&!this.form?.lining&&metroKit(this.c.line,st.stop.code)
       let index=0
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
         if(d<a)continue
@@ -761,6 +763,7 @@ export class Station {
             // The Ui-Sinseol Line sells no advertising space on its platforms.
             posters(d,h,.061)
           }
+          if(kit&&d>a+3&&d<z-3)wallKit(b,slot,d,x,sign,f,isLabel&&!this.form?.dado?(this.labels.plaque?.at??2.49)-(this.labels.plaque?.height??.8)/2-.05:undefined,this.c.dir)
           if(!this.finish)b.box('base',d+2.32,x+.023*sign,high/2,.048,high,.029,0x62676b)
           if(this.luxury)b.box('steel',d+2.22,x+.068*sign,high/2,.074,high,.1,0x8a8172)
         }else{
@@ -1778,8 +1781,10 @@ export class Station {
         for(const off of [-.95,.95])b.box('steel',d,x+off,(y+h+.2)/2,.022,y-h-.2,.022,0x2f3236)
       }else{
       b.box('rubber',d,x,h,width,.578,.14,0x343a3f)
-      b.plate(guide??key,d,x,h,width-.097,.494,0,.076)
-      b.plate(key,d,x,h,width-.097,.494,PI,.076)
+      // The train is on the left of the near face where the platform is on the right.
+      const pair=exit?undefined:s===this.side?this.labels.hubs?.near:this.labels.hubs?.far,left=s*this.c.layoutSign(d)>0?0:1
+      b.plate(guide??pair?.[left]??key,d,x,h,width-.097,.494,0,.076)
+      b.plate(pair?.[1-left]??key,d,x,h,width-.097,.494,PI,.076)
       for(const off of [-.76,.76]){
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
       }

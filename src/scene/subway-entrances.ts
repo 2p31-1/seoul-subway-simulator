@@ -2,7 +2,8 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
+import {shellHeight,shellRoof,underShell} from './stations/shell-roof.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roofHead,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
 import {stairwell,stairwellMaterials,wellTint} from './stairwell.ts'
 import {streetLiftRows} from './stations/street-lifts.ts'
@@ -32,6 +33,7 @@ export function atEntrance(x:number,z:number,radius:number){
     const dx=x-e.x,dz=z-e.z,s=Math.sin(e.yaw),c=Math.cos(e.yaw)
     const u=dx*c-dz*s,v=dx*s+dz*c,ahead=Math.min(3,Math.max(1.6,e.apron[2]))
     if(Math.abs(u)<e.width/2+radius&&v<e.length/2+radius&&v>-e.length/2-ahead-radius)return true
+    if(e.station==='진접'&&exitForm(e).shell&&underShell(u,v,radius))return true
   }
   return streetLiftRows.some(e=>Math.hypot(x-e.x,z-e.z)<2.4+radius)
 }
@@ -61,7 +63,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       b.block(mat,x+c*u+s*v,y+h,z-s*u+c*v,a,bh,d,color,yaw)
     const frame=0x959fa0,dark=0x303b40
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
-    const kind=exitShape(e),{shape}=kind,own=shape!=='plain'||form.slope||form.cap||form.truss||form.barrel
+    const kind=exitShape(e),{shape}=kind,own=shape!=='plain'||form.slope||form.cap||form.truss||form.barrel||form.shell
     const site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint,glaze:form.glaze}
     const [over,pane]=form.glaze??[]
     /** These roofs bring their own posts and panes. */
@@ -129,7 +131,8 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     if(kind.stone)stonePosts(b,e,site)
     if(kind.iron)ironRail(b,e,site)
     const fascia=form.cap?capRoof(b,e,site):undefined
-    if(form.slope||shape==='slope')slopedRoof(b,e,site,form.bow)
+    if(form.shell)shellRoof(b,site)
+    else if(form.slope||shape==='slope')slopedRoof(b,e,site,form.bow)
     else if(shape==='curve')frameRoof(b,e,site,curved(e))
     else if(shape==='portal')portal(b,e,site)
     else if(shape==='wedge')wedge(b,e,site)
@@ -150,6 +153,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
     }
     if(form.visor)frontVisor(e,site)
+    if(form.head)roofHead(b,e,site,form.head)
     if(form.gate)gateRoof(e,site)
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
@@ -180,6 +184,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
     const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?Math.min(w-.4,3.3):.465
     box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
+    if(form.shell)for(const o of [-1.1,1.1])b.rod('steel',point(u+o,h+height/2,v),point(u+o,shellHeight(u+o,v),v),.02,frame)
     if(!b.kit.has(key)){
       const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{
         p.fillStyle='#24353e';p.fillRect(0,0,w,h)

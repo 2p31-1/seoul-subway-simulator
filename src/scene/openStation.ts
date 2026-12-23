@@ -1057,7 +1057,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         const at=d+(sindap?1.47:.86)
         b.box('rubber',at,x,y,2.49,screen?.756:.576,.17,0x22272b)
         for(const o of [-1,1]){
-          b.face(sign,at+o*(.091+extra),x,y,2.38,screen?.67:.484,o>0?PI:0)
+          const arrow=screen?undefined:labels.hubs?.near[side*b.course.layoutSign(at)*o<0?0:1]
+          b.face(arrow??sign,at+o*(.091+extra),x,y,2.38,screen?.67:.484,o>0?PI:0)
           b.box('steel',at,x+o*.83,(h+y)/2,.035,h-y,.035,0x74787b)
         }
       }

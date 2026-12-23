@@ -1,3 +1,4 @@
+import {paintWayOut,wayOut} from './stations/line34-boards.ts'
 import {lintel} from './platform-finish.ts'
 import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
@@ -241,17 +242,20 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     const x=768+dir*(rail&&!capsule?563:581)
     const hue=modern||rail&&!capsule||capsule&&metro?white:ink
     if(rail&&!capsule){
-      badge(p,x-dir*148,134,43,current.code)
-      label(p,current.name,x,108,51,187,hue)
-      label(p,english(current),x,164,28,193,hue,500)
+      const shade=forward?hue:'#8ba4cd'
+      p.strokeStyle=shade;p.lineWidth=4;p.beginPath();p.arc(x-dir*148,134,41,0,Math.PI*2);p.stroke()
+      label(p,current.code,x-dir*148,135,current.code.length<3?49:34,70,shade)
+      label(p,current.name,x,108,51,187,shade)
+      label(p,english(current),x,164,28,193,shade,500)
+      return
     }else{
       const stripe=!nine&&!capsule
       label(p,current.name,x,138,49,215,stripe?white:hue)
       label(p,english(current),x,188,26,224,stripe?white:hue,500)
     }
     if(!forward)return
-    p.save();p.translate(rail&&!capsule?768+dir*711:x+dir*144,rail&&!capsule?229:159);p.scale(dir,1)
-    p.fillStyle=rail&&!capsule?yellow:nine?color:capsule&&!metro?ink:white
+    p.save();p.translate(x+dir*144,159);p.scale(dir,1)
+    p.fillStyle=nine?color:capsule&&!metro?ink:white
     p.fill(new Path2D('M-32 -38 L12 0 L-32 38 L-7 38 L37 0 L-7 -38 Z'));p.restore()
   }
   // Dark blade with the station's own colour in the middle. Both arrows
@@ -364,7 +368,9 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     }
     p.fillStyle=rail&&!capsule?blue:modern?'#22262b':white;p.fillRect(0,0,1536,320)
     if(rail&&!capsule){
-      p.fillStyle=yellow;p.fillRect(54,219,1428,19)
+      // The blade turns down in a slanted hook under the next station.
+      p.fillStyle='#f3b01f';p.save();p.translate(768,0);p.scale(side,1)
+      p.fill(new Path2D(next?'M-714 219H714L672 270H640L666 238H-714Z':'M-714 219H714V238H-714Z'));p.restore()
       badge(p,521,113,75)
       label(p,spaced,838,78,94,415,white)
       label(p,english(s),836,152,39,452,white)
@@ -717,6 +723,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.stroke(new Path2D('M78 196H112V160H146V124H180V88H214'))
       return
     }
+    if(!combined&&wayOut(line,s.code))return paintWayOut(p,name,low)
     if(kh&&!combined){
       // Amber boards of the Gyeonggang line (photographs 680, 6028, 19704,
       // 19707, 19724 and 30662), lemon at Seongnam and Chowol (6904 and 673).
