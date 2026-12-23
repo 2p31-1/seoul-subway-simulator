@@ -79,10 +79,17 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
         stations.insert((row.route, row.id), survey);
     }
     // Read again beside whites of the same photographs: the grey ceiling of
-    // Gangnam had taken the tint of the paving, the bricks of Sadang were too brown.
+    // Gangnam had taken the tint of the paving, the bricks of Sadang
+    // were too brown and its paving too blue.
     if !WEB_LOOK {
         stations.entry(("K2", "222")).or_default().ceiling = Some(0xcdcdca);
-        stations.entry(("K2", "226")).or_default().tile = Some(0xd6d0cd);
+        let sadang = stations.entry(("K2", "226")).or_default();
+        sadang.tile = Some(0xd6d0cd);
+        sadang.floor = Some(0xaca8a2);
+        // The slabs of Express Bus Terminal carry their colours in the map.
+        let express = stations.entry(("K7", "734")).or_default();
+        express.tile = Some(0xf0eeeb);
+        express.post_color = Some(0xf0eeeb);
     }
     stations
 });

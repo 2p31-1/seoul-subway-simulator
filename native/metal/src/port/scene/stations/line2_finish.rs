@@ -244,7 +244,7 @@ pub fn door_lining(b: &Batch, line: &str, stop: &str, [a, z]: [f64; 2], x: f64, 
         return;
     }
     let at = |out: f64, up: f64| P(x + s * out, base + (ceiling - base) * up);
-    b.sweep(Mat::DOOR_HEAD, a, z, &[at(-0.11, 0.), at(-0.11, 1.), at(0.27, 1.), at(0.21, 0.72), at(0.16, 0.4), at(0.12, 0.)], 0x7a5059, 1., 3.2);
+    b.sweep(Mat::DOOR_HEAD, a, z, &[at(-0.11, 0.), at(-0.11, 1.), at(0.27, 1.), at(0.21, 0.72), at(0.16, 0.4), at(0.12, 0.)], 0x76535d, 1., 3.2);
 }
 
 /// Half length of the ticket hall below the platforms.

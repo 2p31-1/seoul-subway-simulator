@@ -3,7 +3,7 @@
 //! 렌더러는 이 값으로 바닥에 비친 조명, 유약 타일의 번들거림, 안전문 유리에 비친 맞은편
 //! 벽을 그린다(`render/web/gloss.rs`). 값은 역 사진에서 비친 등이 얼마나 또렷한지를 보고
 //! 어림했다. 거친 테라초와 벽돌은 넣지 않는다.
-const TABLE: [(&str, f64); 45] = [
+const TABLE: [(&str, f64); 46] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
     ("paving", 0.42),
     ("paving-gloss", 0.94),
@@ -30,6 +30,7 @@ const TABLE: [(&str, f64); 45] = [
     ("wall-upright", 0.55),
     ("wall-panel", 0.42),
     ("wall-marble", 0.6),
+    ("wall-folded", 0.6),
     ("wall-granite", 0.45),
     ("wall-speckle", 0.38),
     ("wall-board", 0.4),
