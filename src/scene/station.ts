@@ -268,9 +268,9 @@ export class Station {
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
       this.hall.tall=hallRise(c.line.code,st.stop.code)
     }
-    // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
-    // Sungshin Women's University the gates stand on the platform's own level.
-    if(this.finish&&c.line.code==='Kl'&&['S110','S121'].includes(st.stop.code)){
+    // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye
+    // the gates stand on the platform's own level.
+    if(this.finish&&c.line.code==='Kl'&&['S110','S120','S121'].includes(st.stop.code)){
       const {floor,y,wall,farWall}=this
       this.hall=planHall(st,floor,y,wall,farWall,[wall+1.06,farWall-1.06].map(x=>flight(st.d-9.5,x,2,y-floor)))
     }

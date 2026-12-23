@@ -47,8 +47,8 @@ test('Both flights of the open stairs meet the hall without low beams over the w
     assert.ok(holes[0][1]<-model.st.edge&&holes[1][0]>model.gap+model.st.edge)
   }
 })
-test('Plain flights of two more Ui stations reach their hall, and gates at platform level get none',()=>{
-  for(const code of ['S110','S121'])for(const dir of [-1,1]){
+test('Plain flights of three more Ui stations reach their hall, and gates at platform level get none',()=>{
+  for(const code of ['S110','S120','S121'])for(const dir of [-1,1]){
     const {c,st,model,boxes,hall}=build(code,dir)
     assert.equal(hall.flights.length,2,code)
     const [exit]=platformExits(c,st),f=hall.flights[0]
@@ -62,7 +62,7 @@ test('Plain flights of two more Ui stations reach their hall, and gates at platf
     for(const [k,d,x,,w] of boxes)if(k==='lamp'&&d>hall.well[0]&&d<hall.well[1])
       assert.ok(holes.every(([l,r])=>x+w/2<l||x-w/2>r),code)
   }
-  for(const code of ['S111','S112','S113','S114','S120'])assert.equal(build(code,1).hall,undefined,code)
+  for(const code of ['S111','S112','S113','S114'])assert.equal(build(code,1).hall,undefined,code)
 })
 test('Gates at platform level open the side wall towards Sinseol-dong, with a way up behind them',()=>{
   for(const code of ['S111','S112','S113','S114'])for(const dir of [-1,1]){
