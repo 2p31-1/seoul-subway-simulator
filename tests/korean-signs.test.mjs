@@ -46,3 +46,12 @@ test('Seongnam and Byeollae print the way to the other line beside the way out',
     }
   }finally{if(Path)globalThis.Path2D=Path;else delete globalThis.Path2D}
 })
+test('Sangbong lists the exits and the lines on the surface on a white board',()=>{
+  const Path=globalThis.Path2D
+  try{
+    globalThis.Path2D=class{}
+    const words=[],ctx=new Proxy({fillText:t=>words.push(t)},{get:(o,k)=>o[k]??(()=>{})})
+    koreanSigns(net.K7,{stop:net.K7.stops.find(s=>s.code==='720')},[net.Kc]).exit(ctx)
+    for(const word of ['출구','1','8','KTX','경의중앙','경춘선'])assert.ok(words.includes(word),word)
+  }finally{if(Path)globalThis.Path2D=Path;else delete globalThis.Path2D}
+})

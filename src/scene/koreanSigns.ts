@@ -585,6 +585,26 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     }
     if(jayang)return jayangExit(p,far)
     if(line.code==='K7'&&s.code==='710')return dobongsanExit(p)
+    // Sangbong, photograph 20166: a white board with a coloured field for
+    // each of the lines on the surface.
+    if(line.code==='K7'&&s.code==='720'){
+      p.fillStyle='#f3f4f2';p.fillRect(0,0,1024,256)
+      label(p,'출구',84,98,76,140,ink,600)
+      label(p,'Exit  出口',84,174,34,140,ink,500)
+      for(const [n,x] of [['1',206],['8',328]] as const){
+        p.fillStyle='#f5b52e';p.fillRect(x-36,82,72,92)
+        label(p,n,x,130,76,60,ink)
+      }
+      label(p,'…',267,128,40,40,ink)
+      for(const [i,[color,to,from,name]] of ([['#2f6db0','서울역','강릉','KTX'],['#4fb39b','문산','용문','경의중앙'],['#1f8f74','망우','춘천','경춘선']] as const).entries()){
+        const x=384+i*178
+        p.fillStyle=color;p.fillRect(x,8,176,240)
+        label(p,to,x+44,78,44,78,white);label(p,from,x+44,176,44,78,white)
+        badge(p,x+128,128,43,name,white,color)
+      }
+      up(p,974,128,42,ink)
+      return
+    }
     // Byeollae (photograph 6610) and Seongnam (21113) share the board with
     // the way to the other line, exit numbers and an arrow.
     if(links.length&&(line.code==='K7'&&s.code==='761'||line.code==='K8'&&s.code==='804')){
