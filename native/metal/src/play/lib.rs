@@ -109,6 +109,7 @@ impl Ride {
             rate: 1,
             muted: false,
             fps: None,
+            debug: Vec::new(),
             // An app always fills its window there, and the web page of an
             // iPhone offers no such button either.
             fullscreen: !cfg!(target_os = "ios"),
@@ -175,8 +176,10 @@ pub struct Session {
     /// The start screen has to tell of it.
     news: bool,
     meter: Meter,
-    /// Shown behind the frame counter.
-    pub note: String,
+    /// Measured by the app for the debug mode, one reading per line.
+    pub debug: Vec<String>,
+    /// Version of the app, for the same.
+    pub about: String,
     /// Milliseconds since 1970.
     wall: f64,
     now: f64,
@@ -203,7 +206,8 @@ impl Session {
             saved: None,
             news: false,
             meter: Meter::default(),
-            note: String::new(),
+            debug: Vec::new(),
+            about: String::new(),
             wall: 0.,
             now: 0.,
             orders: Vec::new(),
@@ -681,8 +685,14 @@ impl Session {
             show.hidden = ride.game.hidden;
             show.rate = ride.game.rate as u32;
             show.fps.clone_from(&self.meter.text);
-            if let Some(text) = show.fps.as_mut().filter(|_| !self.note.is_empty()) {
-                *text += &format!(" · {}", self.note);
+            show.debug.clear();
+            if ride.game.preferences.debug {
+                let sim = &ride.game.sim;
+                let [from, to] = saved::between(sim);
+                show.debug.extend(self.debug.iter().cloned());
+                show.debug.extend(Some(&self.about).filter(|s| !s.is_empty()).map(|s| format!("앱 {s}")));
+                show.debug.push(format!("{} · {} · {}", sim.course.line.name, saved::bound(sim, &ride.pick), saved::place(&from, &to)));
+                show.debug.push(format!("위치 {:.0} m · 시속 {:.1} km", sim.position, sim.speed * 3.6));
             }
             show.score = ride.scored.is_some_and(|at| ride.game.sim.elapsed - at <= 5.);
         }

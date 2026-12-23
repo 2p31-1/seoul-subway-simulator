@@ -129,6 +129,27 @@ fn perspective(fov: f64, aspect: f64, near: f64, far: f64) -> DMat4 {
     DMat4::perspective_rh_gl(fov.to_radians(), aspect, near, far)
 }
 
+/// 바깥에서 해의 그림자가 덮는 범위를 고친다. 웹은 한 변 76 m를 보아서, 드론으로 보면 건물과
+/// 지붕의 그림자가 중간에서 잘린다. 시점이 멀수록 넓히고, 해 쪽으로는 높은 건물까지 담는다.
+fn widen(sun: &mut Light, eye: DVec3) {
+    let Some(s) = sun.shadow.as_mut().filter(|s| s.camera.right.is_some_and(|r| r > 30.)) else {
+        return;
+    };
+    // 거리가 조금 바뀔 때마다 그림자의 결이 떨리지 않게 계단으로 넓힌다.
+    let step = ((eye.distance(sun.target) / 45.).ln() / 1.4f64.ln()).ceil().clamp(0., 5.);
+    let scale = 1.4f64.powf(step);
+    let old = s.camera.far - s.camera.near;
+    sun.position = sun.target + (sun.position - sun.target) * scale;
+    for side in [&mut s.camera.left, &mut s.camera.right, &mut s.camera.top, &mut s.camera.bottom] {
+        *side = side.map(|v| v * scale);
+    }
+    s.camera.far *= scale;
+    s.camera.near = -260.;
+    // 편차는 깊이 범위에 대한 비율이라 넓어진 만큼 줄이고, 화소가 커진 만큼 늘린다.
+    s.bias *= scale * old / (s.camera.far - s.camera.near);
+    s.normal_bias *= scale;
+}
+
 /// 웹에서 장면에 넣은 순서대로의 조명. `lit`이 거짓이면 열차를 따라다니는 등을 끈다.
 fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
     let plain = |k: u32, kind: &str, color: Color, intensity: f64, position: Vector3| Light {
@@ -300,6 +321,7 @@ impl Renderer {
         let shadows = !f.low;
         let lights = |l: &Lighting, shadows, lit| {
             let mut list = lights(l, shadows, lit);
+            list.iter_mut().filter(|l| l.kind == "directional").for_each(|l| widen(l, vector(f.eye.position)));
             for s in list.iter_mut().filter_map(|l| l.shadow.as_mut()) {
                 s.size = s.size.map(|v| f.grade.shadow(v));
             }

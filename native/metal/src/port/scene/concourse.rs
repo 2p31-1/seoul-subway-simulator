@@ -17,6 +17,7 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::{Color, Vector3, color, rgb};
 use crate::js::{self, PI};
+use crate::lines::smoothstep;
 use crate::material::{Mat, Surfaces, mat};
 use crate::model::Model;
 use serde::Deserialize;
@@ -119,6 +120,21 @@ impl Hall {
     pub fn place(&self, c: &Course, d: f64, x: f64, y: f64) -> Vector3 {
         let turn = self.turned();
         coord(&turned_frame(c, turn, d), x * turned_sign(c, turn, d), y)
+    }
+    /// How far an eye at distance `d` of the track is inside the hall, 0 to 1.
+    /// It fades over the first steps of the exits.
+    pub fn around(&self, c: &Course, d: f64, eye: Vector3) -> f64 {
+        if self.climb() < 0. {
+            return 0.;
+        }
+        let d = self.track_d(d);
+        let (origin, side) = (self.place(c, d, 0., 0.), self.place(c, d, 1., 0.));
+        let x = (eye.x - origin.x) * (side.x - origin.x) + (eye.z - origin.z) * (side.z - origin.z);
+        let up = eye.y - origin.y - self.y;
+        if x < self.left - 0.5 || x > self.right + 0.5 || up < 0. || up > ROOM + self.rise() {
+            return 0.;
+        }
+        1. - smoothstep(-0.5, 4.5, js::max(self.a - d, d - self.z))
     }
     /// Sides of the openings in the floor, in order.
     pub fn holes(&self) -> Vec<[f64; 2]> {
@@ -1825,6 +1841,7 @@ mod tests {
     use crate::scene::land::{Land, Surface};
     use crate::scene::passages::Passages;
     use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure};
 
     /// Street at one height everywhere.
     struct Flat(f64);
@@ -1834,6 +1851,26 @@ mod tests {
         }
     }
     impl Land for Flat {}
+
+    #[test]
+    fn an_eye_in_the_hall_is_indoors() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+        let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
+        let c = Course::new(&plan.line, plan.dir, &tracks);
+        let d = c.stations[3].d;
+        for turn in [None, Some(d)] {
+            let hall = Hall { y: -6., a: d + 10., gate: d + 30., z: d + 50., left: -5., right: 7., turn, ..Hall::default() };
+            // Its own distances run backwards when it is turned.
+            let around = |own: f64, x: f64, y: f64| hall.around(&c, hall.track_d(own), hall.place(&c, own, x, y));
+            assert_eq!(around(d + 30., 6., -4.4), 1.);
+            assert_eq!(around(d + 30., -6., -4.4), 0., "beside it");
+            assert_eq!(around(d + 30., 1., 1.6), 0., "on the platform above");
+            assert_eq!(around(d + 60., 1., -4.4), 0., "beyond its end");
+            let exit = around(d + 52., 1., -4.4);
+            assert!(exit > 0. && exit < 1., "{exit}");
+        }
+    }
 
     #[test]
     fn same_as_web() {
