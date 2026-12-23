@@ -13,6 +13,7 @@ import {centreBoards,centreWall,stripeFlank,wallHalf} from './stations/centre-wa
 import {leanDepth,leanWall} from './stations/lean-wall.ts'
 import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
+import {pierRow,transferPiers} from './stations/transfer-piers.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {centreBlock,centreBlocks,footSeat,footSeats,twinBench,twinBenches,wallShops} from './stations/line34-props.ts'
@@ -1251,6 +1252,11 @@ export class Station {
       transferStairs(b,p,p.x,f,y,undefined,{wall,tile:kind?finishPitch[`wall-${kind}`]:1,color:pattern?.tile??detail.tile??this.survey.tile??tiles,glass:0x8fb0a8,bare:p.x<this.platformAxis?-1:1})
     }
     this.machines()
+    const piers=pierRow(stationKey(this.c.line.code,st.stop.code))
+    if(piers){
+      const sense=piers.toward*this.c.dir,top=this.form?.ceiling?Math.min(y,f+this.form.height+.03):y
+      for(const [x,s] of [[this.wall,1],[this.farWall,-1]])transferPiers(b,piers,sense>0?this.z:this.a,sense,x,s,f,top)
+    }
     if(divider!==undefined){
       const p=this.labels.plaque
       formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
