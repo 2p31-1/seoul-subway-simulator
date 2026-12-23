@@ -574,7 +574,7 @@ export class Station {
       (u,v,l,r)=>b.sweep('bed',u,v,[[l,-.41],[r,-.41]],0x4f4e4c,2.8))
     if(this.outdoor||this.gayang)return
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
-    if(this.loop)loopRoad(b,this.loop,a,z,y,rails)
+    if(this.loop)loopRoad(b,st,this.loop,a,z,y,rails)
     if(this.nine){
       this.hall=nineConcourse(st,this.aprons,f,y,wall,farWall)
       return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,this.hall)

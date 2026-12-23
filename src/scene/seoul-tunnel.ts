@@ -2,7 +2,8 @@ import {ExtrudeGeometry,Shape} from 'three'
 import {smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {PI,type Batch,type ProfilePoint} from './geometry.ts'
-import {gapAt,proportions,sidingAt} from './way.ts'
+import {drawLoopLeads,loopWidth} from './nine-loop.ts'
+import {gapAt,proportions,rails,sidingAt} from './way.ts'
 import {slabLine} from './incheon2-track.ts'
 import {inTwinBore} from './twin-bore.ts'
 import {boreForm,lowFittings,northernKg,wallFittings} from './bores.ts'
@@ -107,7 +108,8 @@ export function saetgangCuts(c:Course){
 // `wall` marks a vault with a continuous wall between the roads.
 // Express footage only shows that Express Bus Terminal to Sinnonhyeon is
 // vaulted throughout; the ends of those two are estimates. Next to stations
-// with passing roads the box runs on until the last turnout, 250 m out.
+// with passing roads the box runs on until the last turnout, 250 m out. East of Sinnonhyeon the vault itself is
+// wide enough for the third road, see nine-loop.ts.
 // https://www.youtube.com/watch?v=E-UYelvslIA
 // https://www.youtube.com/watch?v=0FrT1wnaKPY
 // https://www.youtube.com/watch?v=WzyIQzoJ_NM
@@ -116,7 +118,7 @@ const vaults:readonly [code:string,from:number,to:number,wall?:true][]=[
   ['902',-330,-100],['903',90,133],['908',90,-150],['909',112,300],
   ['917',603,-84],['918',140,-95],['919',223,-250],['920',250,-93,true],
   ['921',110,333],['922',278,-84],['923',110,-250],['924',250,-110],
-  ['925',217,-115],['926',84,-133],['927',84,-250],
+  ['925',86,-115],['926',84,-133],['927',84,-250],
   ['928',250,-130],['929',316,-90]
 ]
 export type Vault={a:number,z:number,wall:boolean}
@@ -136,7 +138,7 @@ export function lineNineVaults(c:Course){
 // intrados and a level central soffit. Scale only the horizontal axis.
 let collar:ExtrudeGeometry|undefined
 export function saetgangPortal(b:Batch,d:number,tall=1){
-  const centre=gapAt(b.course,d)/2,span=centre+proportions(b.course).side
+  const extra=loopWidth(b.course,d)/2,centre=gapAt(b.course,d)/2+extra,span=gapAt(b.course,d)/2+Math.abs(extra)+proportions(b.course).side
   if(!collar){
     const face=new Shape()
     face.moveTo(-1,2.54)
@@ -283,8 +285,10 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const shape:TunnelShape=singleBox?'box':tube?'shield':sharedArch(c,(a+z)/2)||sillimArch(c,(a+z)/2)?'arch':'box'
   const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
-  const centre=(d:number)=>tube?0:gapAt(c,d)*.5
-  const half=(d:number)=>wall+centre(d)-(tube?0:Math.min(0,sidingAt(c,d)))
+  // The third road at Sinnonhyeon widens the bore on its own side only.
+  const middle=(d:number)=>tube?0:gapAt(c,d)*.5,wider=(d:number)=>tube?0:loopWidth(c,d)/2
+  const centre=(d:number)=>middle(d)+wider(d)
+  const half=(d:number)=>wall+middle(d)+Math.abs(wider(d))-(tube?0:Math.min(0,sidingAt(c,d)))
   const width=(d:number)=>half(d)/wall
   const low=lowFittings(c,(a+z)/2),divided=boreForm(c,(a+z)/2)==='divided'
   const pitch=nine?12:low?.pitch??15
@@ -297,6 +301,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:northernKg(c,(a+z)/2)?0xcac7c6:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   if(nine)for(const l of lineNineLinks(c))if(l.high>a&&l.low<z)drawLink(b,a,z,l)
+  if(nine)drawLoopLeads(b,a,z,rails)
   if(nine&&lineNineWall(c,(a+z)/2)){
     // A single NATM vault, divided all the way up to the crown.
     b.sweep('cement',a,z,[[-.105,-.39],[-.105,6.59],[.105,6.59],[.105,-.39]],0x948e82,3.2,1.5,centre,illumination)
@@ -313,10 +318,10 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   }else if(shape==='box'){
     // Separate the shuttle approaches where they straddle Gwangmyeong's
     // high-speed platforms. Follow the moving outer road on the far side.
-    const middle=(a+z)/2
+    const along=(a+z)/2
     if(nine){
       const [,start,end]=saetgangCuts(c)
-      if(middle>=start&&middle<end){
+      if(along>=start&&along<end){
         // Recessed ventilation louvres along both sides of the shaft.
         for(const side of [-1,1])for(const delta of [-5,0,5]){
           const d=(start+end)/2+delta
@@ -330,16 +335,19 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
         }
       }
     }
-    const shuttle=c.line.code==='K1G'&&c.nearest(middle).stop.code==='P144-1'&&gapAt(c,middle)>6
+    const shuttle=c.line.code==='K1G'&&c.nearest(along).stop.code==='P144-1'&&gapAt(c,along)>6
     if(shuttle){
       b.sweep('cement',a,z,[[2.55,roof],[2.26,roof-.49],[2.26,-.39]],0x928a85,3,1.5,undefined,illumination)
       b.sweep('cement',a,z,[[-2.26,-.39],[-2.26,roof-.49],[-2.55,roof]],0x948884,3,1.5,d=>gapAt(c,d),illumination)
     }
     // Long plain reinforced-concrete piers. No hazard bands on the shaft.
     repeat(a,z,nine?8:9,(d,i)=>{
-      const x=centre(d),span=half(d)
-      if(!shuttle&&x>1.83&&!sidingAt(c,d)){
-        const length=nine?2.32:1.84
+      const x=centre(d),span=half(d),length=nine?2.32:1.84
+      // Between the running roads, and beside the third one where there is room.
+      const wide=loopWidth(c,d),main=middle(d)+Math.sign(wide)*middle(d)
+      const piers=!shuttle&&middle(d)>1.83&&!sidingAt(c,d)?[middle(d),...(Math.abs(wide)>5?[main+wide/2]:[])]:[]
+      for(const x of piers){
+        if(nine&&x===middle(d)&&lineNineLinks(c).some(l=>d>l.low-3&&d<l.high+3))continue
         b.box('column',d,x,roof*.5-.21,.36,roof+.31,length,i%3?0x94938c:0x898984)
         b.box('cement',d,x,roof-.54,.58,.87,length+.24,0x86847e)
         b.box('cement',d,x,.04,.43,.61,length+.09,0x646460)
@@ -383,8 +391,9 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     // Rubber-tyred Sillim trains collect current beside the track instead.
     if(!slabLine(c)&&c.line.code!=='Kn')repeat(a,z,7.5,d=>{
       const span=half(d),x=centre(d)
-      const crown=tube?cy+wall:base+rise*Math.sqrt(1-(x/span)**2)
-      if(crown>roof-.2)for(const rail of tube?[0]:[0,2*x]){
+      for(const rail of tube?[0]:[0,2*middle(d)]){
+        const crown=tube?cy+wall:base+rise*Math.sqrt(1-((x-rail)/span)**2)
+        if(crown<=roof-.2)continue
         b.box('steel',d,rail,(roof-.18+crown)/2,.072,crown-roof+.2,.07,0x646464)
       }
     },.23)
