@@ -108,7 +108,7 @@ test('the stairs outside the buildings of Line 1 end at doors into a hall, which
 })
 test('the stairs under the platforms lead through doors into a hall that no ground crosses',()=>{
   const seen=[]
-  for(const route of ['K1','K3','K4','Kd','Kc','Kf'])for(const dir of [1,-1]){
+  for(const route of ['K1','K3','K4','Kd','Kc','Kf','Kj'])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
     for(const st of c.stations){
       if(!st.outside||!belowConcourse(st))continue

@@ -78,6 +78,7 @@ import {hallHoles,stationHall,type Hall} from './concourse.ts'
 import {deckShell,planDeckHall,planUnderHall,underDeckHall} from './stations/bridge-hall.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
+import {planULineHall} from './stations/uline-hall.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
 
@@ -500,7 +501,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const access=gwanggyo?hall+5:gyeongwonAccess(b.course,st)??platformAccess(b.course,st)
   const university=konkuk(b.course,st)
   const island=sangbong(b.course.line.code,st.stop.code)
-  if(!island&&!university&&access===st.d)planUnderHall(b.course,st,aprons,f)
+  if(!island&&!university&&access===st.d&&!planULineHall(b.course,st,aprons,f))planUnderHall(b.course,st,aprons,f)
   const entrances=university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
   const taken=island?[...entrances,st.d]:entrances
@@ -1198,8 +1199,14 @@ function glassWell(b:Batch,d:number,x:number,f:number,labels:Signs,roof:number,o
 }
 
 export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number,d:number){
-  if(uLineHall(b.course.line.code,st.stop.code)&&belowConcourse(st))
+  if(uLineHall(b.course.line.code,st.stop.code)&&belowConcourse(st)){
+    const hall=stationHall(st)
+    if(hall){
+      underpassEnd(b,d,x,f,true)
+      b.box('granite',d+7.08,x,hall.y-.066,2.2,.132,.24,0xb7b7b2)
+    }
     return glassWell(b,d,x,f,labels,roof,x>gapAt(b.course,st.d)/2?1:-1)
+  }
   if(belowConcourse(st)){
     underpassSteps(b,d,x,f)
     // Somebody on foot goes on through a door into the hall (bridge-hall.ts).
