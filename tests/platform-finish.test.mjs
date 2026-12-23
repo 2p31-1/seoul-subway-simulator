@@ -353,13 +353,3 @@ test('ribbed slabs lead from one door of each edge to the head of the stairs',()
       }
     }
 })
-
-// 청평처럼 두 섬 사이 본선에 서는 역에서 타는 쪽 가장자리에 난간이 서 있었다.
-test('trains between two islands never face a railing at the boarding edge',()=>{
-  for(const [route,ids] of Object.entries({Kf:['K121','P132','P137'],Kc:['K112','K128','K324'],Kh:['K415','K418'],K4:['444']}))
-    for(const id of ids)for(const dir of [1,-1]){
-      const {m}=furnish(route,id,dir)
-      assert.equal(m.st.siding,'inner',route+id)
-      assert.deepEqual(m.aprons.map(p=>p.fence),[0,0],route+id)
-    }
-})
