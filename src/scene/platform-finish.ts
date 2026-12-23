@@ -123,18 +123,22 @@ export function finishMaterials(kit:Surfaces){
   tiles('wall-brick',4,2,3,'#5c5a55',true)
   tiles('wall-upright',2,4,2.6,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
-  // Red bricks of Taepyeong laid in a diagonal herringbone, 0.1 × 0.2 m. A
-  // square of 4√2 units holds the pattern without a visible seam.
-  const herring=kit.keep(canvasMap(256,256,(c,w)=>{
-    c.fillStyle='#75706a';c.fillRect(0,0,w,w)
-    const s=w/(4*Math.SQRT2)
+  // Red bricks of Taepyeong (photograph 569), 0.055 x 0.147 m. Pairs lie
+  // crosswise at 45 degrees and leave a small grey square at every corner.
+  // One cell is half a pair's length and width, so the pattern repeats every
+  // two cell diagonals, four of which make this square.
+  const herring=kit.keep(canvasMap(512,512,(c,w)=>{
+    c.fillStyle='#6f6a62';c.fillRect(0,0,w,w)
+    const cell=w/(2*Math.SQRT2),long=cell*1.114,wide=cell*.886,joint=w*.017
     c.save();c.rotate(Math.PI/4)
-    for(let row=-8;row<9;row++)for(let col=-1;col<14;col++){
-      const k=((col-row)%4+4)%4,tone=((col+row)%8+8)%8
-      if(k!==0&&k!==3)continue
-      c.fillStyle=['#a04a34','#8d3f2d','#a8523b','#6b3a30'][(tone>>1)&3]
-      if(k===0)c.fillRect(col*s+2,row*s+2,s*2-4,s-4)
-      else c.fillRect(col*s+2,row*s+2,s-4,s*2-4)
+    for(let i=-1;i<5;i++)for(let j=-4;j<4;j++){
+      const across=(i+j)&1,p=((i-j)%4+4)%4,q=((i+j)%4+4)%4
+      for(const o of [-1,1]){
+        c.fillStyle=['#7c4436','#794134','#7f4739','#774033'][(p+q*3+(o>0?2:0))%4]
+        const l=long-joint,t=wide/2-joint,u=i*cell,v=j*cell
+        if(across)c.fillRect(u+o*wide/4-t/2,v-l/2,t,l)
+        else c.fillRect(u-l/2,v+o*wide/4-t/2,l,t)
+      }
     }
     c.restore()
   }))
@@ -161,13 +165,15 @@ export function finishMaterials(kit:Surfaces){
   }))
   rubble.wrapS=rubble.wrapT=T.RepeatWrapping
   kit.set('wall-rubble',new T.MeshStandardMaterial({map:rubble,bumpMap:rubble,bumpScale:1.4,roughness:.93}))
-  // Mixed clay strips of Sunae, 0.1 × 0.3 m, on the wall and round the columns.
+  // Clay strips of Sunae, 0.1 × 0.3 m, on the stair walls and round the
+  // columns. A strip keeps its colour from row to row (photographs 365, 3478).
   for(const upright of [true,false]){
     const clay=kit.keep(canvasMap(384,256,(c,w,h)=>{
       c.fillStyle='#6d655d';c.fillRect(0,0,w,h)
+      const tone=[['#7b4841','#74443d','#7f4f47'],['#b8a988','#b1a17f','#bdb094'],['#86745f','#7d6c5a','#8b7a68'],['#6c5349','#75594f','#644c44']]
       const rng=random(229),wide=upright?h/12:w/12,tall=upright?w/4:h/4
       for(let i=0;i<4;i++)for(let j=0;j<12;j++){
-        c.fillStyle=['#8c5248','#76594c','#cdbf9f','#9a6353','#6f5146','#d6c9ab','#84604f'][Math.floor(rng()*7)]
+        c.fillStyle=tone[j%4][Math.floor(rng()*3)]
         const u=i*tall+1.6,v=j*wide+1.2
         if(upright)c.fillRect(u,v,tall-3.2,wide-2.4);else c.fillRect(v,u,wide-2.4,tall-3.2)
       }
@@ -208,7 +214,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'ceiling-panel':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.374,'wall-panel':1.2,'ceiling-panel':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.

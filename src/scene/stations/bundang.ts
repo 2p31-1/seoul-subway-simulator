@@ -51,7 +51,7 @@ export const bundang:Record<string,Fit>={
   // Gachon Univ.: straw tiles crossed by white courses, three greys on the floor.
   K223:{...base,median:slab,tile:'square',wall:0xdfc089,bands:[cornice,[2.44,.3,0xecebe3],[1.18,.3,0xecebe3]],stripe:[.3,3.2,0xecebe3,[0xecebe3,0xecebe3]],floor:0xcbc7bc,inlay:['weave',0x8b8a86]},
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
-  K224:{...base,median:slab,tile:'herringbone',wall:0x9b4a38,dado:[.6,0xb7b1a6],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
+  K224:{...base,median:slab,tile:'herringbone',wall:0x7c4436,dado:[.6,0x9d988f],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
   K225:{...base,median:slab,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
   K226:{...base,median:slab,tile:'brick',wall:0x9c5f4b,arches:0x8a4c3a,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
   // Imae: narrow cream stripes with brown caps on grey tile, white columns.
@@ -61,7 +61,7 @@ export const bundang:Record<string,Fit>={
     columns:{...white,r:.52,color:0xe2ddd0,hoops:[[.44,.26,0xa9683c],[.86,.14,0xc99a66],[2.74,.2,0xa9683c]],style:'tiled',base:0x9a9c9b}},
   // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
   // strips in rose, brown and cream cover the columns.
-  K229:{...base,median:slab,tile:'square',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
+  K229:{...base,median:slab,tile:'upright',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
   // Jeongja and Migeum: cream tiles, dark squares and square tiled posts at Jeongja,
   // an amber cornice with the route over the name boards.
   K230:{...base,median:slab,tile:'square',wall:0xdcd6c0,bands:[cornice,[2.27,.1,0x86a878],[1.6,.1,0x86a878]],floor:0xc3beb7,inlay:['blocks',0x47484a],lights:[[2.3,'cross',1.8],[-1.2,'cross',3.6]],

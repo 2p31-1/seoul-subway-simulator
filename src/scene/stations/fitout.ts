@@ -429,8 +429,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     // Coloured courses are laid in the same small tiles below the printed strip.
     for(const [h,size,color] of fit.bands??[]){
-      const glazed=fit.tile==='square'&&h<2.7
-      b.sweep(glazed?'wall-square':'paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,glazed?1.5:1.8),glazed?finishPitch['wall-square']:1)
+      const glazed=(fit.tile==='square'||fit.tile==='upright')&&h<2.7,tile=`wall-${fit.tile as 'square'|'upright'}` as const
+      b.sweep(glazed?tile:'paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,glazed?1.5:1.8),glazed?finishPitch[tile]:1)
     }
     let row=0
     for(let h=fit.skirt;h<top-f&&!fit.ribbed&&!fit.tile;h+=course,row++){
@@ -513,12 +513,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       return
     }
     if(kind==='blocks'){
-      // Blocks of five dark and four grey squares, two abreast.
-      for(const d of marks(3.6))for(let u=from+1;u<to-.6;u+=2.4)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){
-        const l=d+i*.46,v=u+j*.46
-        if(inWell(l,.3))continue
-        const p=(o:number,k:number)=>b.coord(l+o*.225,at(v+k*.225),f+.008)
-        b.quad(stone,p(-1,-1),p(1,-1),p(1,1),p(-1,1),(i+j)%2?0x96958f:color)
+      // Dark rings of three by three 0.4 m slabs round a pale one, four to a
+      // group. The corner of each that faces the middle of the group is pale.
+      const size=.4,near=from+.15
+      for(const g of marks(4))for(const o of [-1,1])for(const q of [-1,1]){
+        const piece=(row:number,column:number,wide:number)=>{
+          const l=g+o*row*size,v=near+(3.5+q*column)*size,w=wide*size/2-.004
+          if(inWell(l,.2)||v+w>to)return
+          const p=(i:number,k:number)=>b.coord(l+i*(size/2-.004),at(v+k*w),f+.008)
+          b.quad(stone,p(-1,-1),p(1,-1),p(1,1),p(-1,1),color)
+        }
+        piece(3,2,3);piece(2,1,1);piece(2,3,1);piece(1,2.5,2)
       }
       return
     }
