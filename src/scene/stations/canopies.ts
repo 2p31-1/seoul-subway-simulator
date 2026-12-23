@@ -501,10 +501,17 @@ export function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
 }
 
 // Drink and snack machines side by side, without the operators' marks.
-export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2,paint=[0x2f7d4b,0xd9d5bf]){
+export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2,paint=[0x2f7d4b,0xd9d5bf],cabinet=false){
   for(let k=0;k<count;k++){
     const o=[-.62,.62][k],color=paint[k]
     b.box('paint',d+o,x,f+.93,.78,1.84,1.14,color)
+    if(cabinet&&k===0){
+      // Stock cabinet: a print over a plain door with a flush handle.
+      b.box('paint',d+o,x+s*.395,f+1.42,.02,.5,.92,0x8fa9b5)
+      b.box('steel',d+o,x+s*.392,f+1.11,.02,.02,1.1,0x8a8f92)
+      b.box('rubber',d+o+.45,x+s*.395,f+.93,.02,.22,.05,0x2e3338)
+      continue
+    }
     b.box('light',d+o-.12,x+s*.395,f+1.24,.02,.98,.74,0xdfe6e4)
     for(let i=0;i<3;i++)b.box('base',d+o-.12,x+s*.408,f+.98+.29*i,.012,.13,.66,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
     b.box('rubber',d+o-.12,x+s*.4,f+.4,.02,.2,.62,0x22262a)

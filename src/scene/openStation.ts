@@ -959,11 +959,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(stairBay||i===bays-1)continue
       if(gull&&!fence&&gull.plan.room!==undefined&&Math.abs(d+pitch/2-gullRoomAt(b.course,st))<6)continue
       if(b.course.line.code==='Kc'&&['K112','K113','K115'].includes(st.stop.code)&&Math.abs(d+pitch/2-access)>13){
-        // Glass waiting room and drink machines, photographed on each
-        // platform. Their places along it are estimates.
+        // Glass waiting room, a grey drink machine and its stock cabinet
+        // (#39928, #39947, #39957). Their places along it are estimates.
         // Either gives way to the stairs and takes the next free bay.
         if(i>=5&&!roomed){waitingRoom(b,d+pitch/2,center,f,0xa8bcc0);roomed=true}
-        else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)}
+        else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side,2,[st.stop.code==='K113'?0xd8d0b4:0xc3c6c7,0xb4b8bb],true)}
       }
       const mid=d+pitch/2
       if(cover?.booth&&fence&&i===bays-5){
