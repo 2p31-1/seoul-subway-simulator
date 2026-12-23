@@ -28,6 +28,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='stripes')assert.ok(value.length>1&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
@@ -232,6 +233,16 @@ test('trains between two islands never face a railing at the boarding edge',()=>
       assert.equal(m.st.siding,'inner',route+id)
       assert.deepEqual(m.aprons.map(p=>p.fence),[0,0],route+id)
     }
+})
+
+test('five islands of Line 2 keep one line of columns and Bongcheon paints every third',()=>{
+  for(const id of ['219','228','229','230','239'])for(const dir of [1,-1]){
+    const {m,posts}=furnish('K2',id,dir)
+    assert.equal(m.side,1,id)
+    assert.ok(posts.length>10&&posts.every(p=>Math.abs(p.x-m.gap/2)<1e-9),id)
+  }
+  // City Hall has a wide island with columns near both edges.
+  assert.equal(platformFinish('K2','201',1).row,undefined)
 })
 
 test('Sindorim keeps one line of columns on the loop and a side platform on the branch',()=>{

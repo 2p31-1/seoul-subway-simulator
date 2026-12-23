@@ -43,6 +43,8 @@
 {"route":"K2","ids":["217","221","222","224","235","241"],"posts":"none"},
 {"route":"K2","ids":["201"],"clad":"brick"},
 {"route":"K2","ids":["243"],"clad":"tile"},
+{"route":"K2","ids":["219","228","229","230","239"],"row":1},
+{"route":"K2","ids":["229"],"clad":"panel","radius":0.54,"stripes":["#4fa3b8","#b98bb0","#d3c84a"]},
 {"route":"K2","ids":["234"],"clad":"bond","row":1,"doors":"pads"},
 {"route":"K2D","ids":["234"],"wall":"panel","posts":"none","clad":"panel","floor":"terrazzo","inlay":"#56585a","slab":"#6d4d36","guide":true,"doors":"pads"},
 {"route":"K2","ids":["226"],"radius":0.6,"capital":true},

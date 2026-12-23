@@ -40,23 +40,23 @@
 | 216 잠실 | 청록색 판 벽과 줄지은 청록 네모 기둥, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260801_2%ED%98%B8%EC%84%A0_%EC%9E%A0%EC%8B%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_%28%EC%99%B8%EC%84%A0%EC%88%9C%ED%99%98%29.jpg) |
 | 217 잠실새내 | 외선은 위 베이지·아래 회색 돌판, 녹색 테두리의 네모 역명판 | [1](https://commons.wikimedia.org/wiki/File:20210626_%EC%9E%A0%EC%8B%A4%EC%83%88%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20250721_%EC%9E%A0%EC%8B%A4%EC%83%88%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [3](https://commons.wikimedia.org/wiki/File:20250721_%EC%9E%A0%EC%8B%A4%EC%83%88%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 218 종합운동장 | 옅은 회색 판, 흰 판을 두른 둥근 기둥 줄 | [1](https://commons.wikimedia.org/wiki/File:20250705_2%ED%98%B8%EC%84%A0_%EC%A2%85%ED%95%A9%EC%9A%B4%EB%8F%99%EC%9E%A5%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 219 삼성 | 선로 건너편 벽은 회녹색 가로 골판. 게임은 큰 판으로 단순하게 그린다 | 운전실에서 찍은 영상의 화면 |
+| 219 삼성 | 가운데 한 줄로 선 흰 둥근 기둥. 선로 건너편 벽은 회녹색 가로 골판. 게임은 큰 판으로 단순하게 그린다 | 운전실에서 찍은 영상의 화면 |
 | 220 선릉 | 크림색 판, 세로로 긴 녹색 테두리 역명판 | [1](https://commons.wikimedia.org/wiki/File:20250513_2%ED%98%B8%EC%84%A0_%EC%84%A0%EB%A6%89%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 221 역삼 | 옅은 녹회색 벽돌형 타일 | [1](https://commons.wikimedia.org/wiki/File:20250705_역삼역_역명판.jpg) |
-| 222 강남 | 흰 작은 타일에 남색 사선 띠, 녹색 띠 위의 캡슐 역명판. 실제 타일은 더 작은 원형이다 | [1](https://commons.wikimedia.org/wiki/File:Ggnmsta01.jpg) [2](https://commons.wikimedia.org/wiki/File:Ggnmsta04.jpg) |
+| 222 강남 | 흰 작은 타일 벽에 역명판 높이에서 한 번 꺾이는 남색 띠, 녹색 띠 위의 캡슐 역명판. 승강장 끝으로 갈수록 남색이 넓어져 끝에서는 벽 전체가 남색이다. 실제 타일은 더 작은 원형이다. 한쪽 끝만 사진으로 보았고 반대쪽 끝도 같다고 두었다 | [1](https://commons.wikimedia.org/wiki/File:Ggnmsta01.jpg) [2](https://commons.wikimedia.org/wiki/File:Ggnmsta04.jpg) |
 | 223 교대 | 흰 벽돌형 타일, 녹색 띠 위의 주황색 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/222786859692) |
 | 224 서초 | 회색 큰 판에 노랑·분홍·크림색 세로 띠 | [1](https://commons.wikimedia.org/wiki/File:224_seocho_01.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-224-Seocho-station-platform-20181121-140806.jpg) |
 | 225 방배 | 어긋나게 붙인 베이지색 큰 판과 붉은 벽돌 기둥 | [1](https://commons.wikimedia.org/wiki/File:Q488239_Bangbae_A01.JPG) [2](https://commons.wikimedia.org/wiki/File:20260516_%EB%B0%A9%EB%B0%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 226 사당 | 옅은 회갈색 벽돌형 타일, 승강장 전체에 늘어선 굵은 흰 원기둥 | [1](https://commons.wikimedia.org/wiki/File:20230413_2%ED%98%B8%EC%84%A0_%EC%82%AC%EB%8B%B9%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20240916_2%ED%98%B8%EC%84%A0_%EC%82%AC%EB%8B%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 227 낙성대 | 흰 큰 판 | [1](https://commons.wikimedia.org/wiki/File:20250723_%EB%82%99%EC%84%B1%EB%8C%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 228 서울대입구 | 벽돌형 타일 위에 비스듬한 주황색 띠 | 운전실에서 찍은 영상의 화면 |
-| 229 봉천 | 옅은 갈색 벽돌형 타일 | 운전실에서 찍은 영상의 화면 |
-| 230 신림 | 베이지색 벽돌형 타일. 갈색과 베이지색 세로 줄무늬를 두른 둥근 기둥(`reed`) | 운전실에서 찍은 영상의 화면 |
+| 228 서울대입구 | 가운데 한 줄로 선 흰 둥근 기둥, 벽돌형 타일 위에 비스듬한 주황색 띠 | 운전실에서 찍은 영상의 화면 |
+| 229 봉천 | 가운데 한 줄로 선 둥근 기둥. 흰 기둥 사이에 하늘색 바탕에 분홍색이나 노란색 세로 띠를 칠한 기둥이 섞임. 칠한 기둥이 셋에 하나라는 간격은 추정이다. 옅은 갈색 벽돌형 타일 | 운전실에서 찍은 영상의 화면 |
+| 230 신림 | 베이지색 벽돌형 타일. 갈색과 베이지색 세로 줄무늬를 두른 둥근 기둥(`reed`)이 가운데 한 줄로 섬 | 운전실에서 찍은 영상의 화면 |
 | 234 신도림 | 어긋나게 붙인 흰 세로 타일을 두른 둥근 기둥이 승강장 가운데 한 줄로 섬. 기둥 둘레와 기둥 사이, 승강장을 가로지르는 검은 돌 띠. 흰 틀 안전문 | [1](https://commons.wikimedia.org/wiki/File:20250713_2%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20250713_%EB%8C%80%EB%A6%BC%EC%97%AD%EB%B0%A9%EB%A9%B4_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 235 문래 | 흰 큰 판, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20260627_%EB%AC%B8%EB%9E%98%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20260627_%EB%AC%B8%EB%9E%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 236 영등포구청 | 남색 모자이크와 크림색 붙임기둥, 보라색 띠, 갈색·베이지색 타일을 엮은 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250510_2%ED%98%B8%EC%84%A0_%EC%98%81%EB%93%B1%ED%8F%AC%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20260627_2%ED%98%B8%EC%84%A0_%EC%98%81%EB%93%B1%ED%8F%AC%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 238 합정 | 크림색 세로 타일 벽 앞에 흰 둥근 기둥 줄, 녹색 띠 위의 주황색 띠, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250802_2%ED%98%B8%EC%84%A0_%ED%95%A9%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:238_Hapjeong_Station_Line_2_Platform_20240630_102415.jpg) |
-| 239 홍대입구 | 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 239 홍대입구 | 가운데 한 줄로 선 흰 둥근 기둥, 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 240 신촌 | 크림색 정사각 타일과 갈색 붙임기둥 | [1](https://commons.wikimedia.org/wiki/File:20230624_2%ED%98%B8%EC%84%A0_%EC%8B%A0%EC%B4%8C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 241 이대 | 선로 건너편 벽이 위에서 휘어 천장으로 이어짐. 흰 판 사이에 분홍색과 노란색 판, 녹색 띠 | 운전실에서 찍은 영상의 화면 |
 | 242 아현 | 크림색 벽돌형 타일, 황갈색 정사각 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260718_%EC%95%84%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
