@@ -125,7 +125,7 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
     let Hearing { listener, paused, volume, rate, car, passing, after, quiet } = *hearing;
     let train = &course.line.train;
     let car = car.min((train.count as usize).max(1) - 1);
-    let centre = sim.position + course.half_train - course.length_of_car * (car as f64 + 0.5);
+    let centre = course.car(sim.position, car as f64);
     let ear = centre
         + match listener {
             Listener::Cab | Listener::Front => course.length_of_car * 0.4,

@@ -364,14 +364,13 @@ impl View {
 
     /// Place every coach on the rails.
     fn place_coaches(&mut self, c: &Course, body: &Body, sim: &Motion, shake: bool) {
-        let front = sim.position + c.half_train;
         let time = sim.elapsed;
         let strength = if shake && sim.incident.is_none() { js::min(1., sim.speed * 0.12) } else { 0. };
         let korean = c.line.code.starts_with('K');
         self.coaches.clear();
         self.contacts.clear();
         for i in 0..body.cars {
-            let pos = front - body.length * (i as f64 + 0.5);
+            let pos = c.car(sim.position, i as f64);
             let p = c.coach(pos);
             let sway = strength
                 * (js::sin((time + i as f64 * 0.3) * 4.7) * 0.003 + js::sin(pos * 0.59) * 0.0019 + js::sin(pos * 0.32) * 0.0015);

@@ -26,6 +26,11 @@ pub struct TrackStop {
     /// outer, inner, through, bypass or flank
     pub siding: Option<String>,
     pub parallel: bool,
+    /// Length of the platform north and south of the stop, where the train
+    /// does not stop at its middle.
+    pub reach: Option<[f64; 2]>,
+    /// Platform edge from the track centre, shared by both directions.
+    pub edge: Option<f64>,
     /// The road passes this station without a platform of its own.
     pub absent: bool,
     pub ground: Option<f64>,
@@ -77,6 +82,14 @@ pub struct Track {
     /// Distance and altitude of the ground along the track, where stations
     /// alone do not describe it.
     pub ground: Option<Vec<[f64; 2]>>,
+    /// The part that runs over roads of the map (seoul/rail_map.rs), with
+    /// their rail levels. Its plan needs no fairing.
+    pub rails: Option<crate::seoul::rail_map::Rails>,
+    /// The lane of another course this track runs on (seoul/lanes.rs).
+    pub lane: Option<Arc<crate::seoul::lanes::Lane>>,
+    /// Rails of the opposite road above those of this one, per sample of the
+    /// reference course.
+    pub rise: Option<Arc<[f64]>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -93,8 +106,8 @@ pub struct Frame {
     pub roll: f64,
 }
 
-const STEP: f64 = 2.;
-const MARGIN: f64 = 500.;
+pub const STEP: f64 = 2.;
+pub const MARGIN: f64 = 500.;
 
 fn mix_angle(a: f64, b: f64, t: f64) -> f64 {
     a + js::atan2(js::sin(b - a), js::cos(b - a)) * t
@@ -177,6 +190,9 @@ pub struct Course {
     speed: Vec<f32>,
     advisory: Vec<f32>,
     tunnels: Vec<u8>,
+    /// Metres along the rails up to each sample, where distances are those
+    /// of a reference course beside this road.
+    run: Vec<f64>,
 }
 impl Course {
     pub fn new(line: &Arc<Line>, dir: Dir, tracks: &Tracks) -> Self {
@@ -222,8 +238,26 @@ impl Course {
             tt[i] = data.zones[q][1] as u8;
             yy[i] = elevation(&data.profile, d) as f32;
         }
+        if let Some(crate::seoul::rail_map::Rails { from, to, level }) = &data.rails {
+            let mut k = 1;
+            for i in ((from + MARGIN) / STEP).ceil() as usize..n {
+                let d = i as f64 * STEP - MARGIN;
+                if d > *to {
+                    break;
+                }
+                while k < level.len() - 1 && level[k][0] < d {
+                    k += 1;
+                }
+                let ([a, y], [b, z]) = (level[k - 1], level[k]);
+                yy[i] = mix(y, z, (d - a) / (b - a)) as f32;
+            }
+        }
         let seoul = line.code.starts_with('K');
-        if smooth_curves && seoul {
+        if let Some(lane) = &data.lane {
+            for (i, &[x, z, y, _]) in lane.points.iter().enumerate() {
+                (xx[i], zz[i], yy[i]) = (x, z, y as f32);
+            }
+        } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
         } else {
             let (xs, zs) = (xx.clone(), zz.clone());
@@ -327,6 +361,19 @@ impl Course {
                 *v = js::asin(*v as f64 / gauge) as f32;
             }
         }
+        let mut run = vec![];
+        if let Some(lane) = &data.lane {
+            // Offsets are measured across the reference course.
+            hh = lane.points.iter().map(|p| p[3]).collect();
+            let mut sum = 0.;
+            run = (0..n)
+                .map(|i| {
+                    let k = i.saturating_sub(1);
+                    sum += js::hypot(&[xx[i] - xx[k], zz[i] - zz[k]]);
+                    sum
+                })
+                .collect();
+        }
         let mut course = Self {
             line: line.clone(),
             dir,
@@ -345,6 +392,7 @@ impl Course {
             speed: vv,
             advisory: signs,
             tunnels: tt,
+            run,
         };
         course.stations = data
             .stops
@@ -358,7 +406,7 @@ impl Course {
                     half,
                     index,
                     outside: !course.tunnel(s.d),
-                    edge: course.platform_edge(s, half),
+                    edge: s.edge.unwrap_or_else(|| course.platform_edge(s, half)),
                 }
             })
             .collect();
@@ -392,7 +440,7 @@ impl Course {
     /// bogie pivots on a chord and overhangs the outside of bends at each end.
     pub fn coach(&self, d: f64) -> Frame {
         let span = self.length_of_car * 0.348;
-        let (a, b) = (self.frame(d - span), self.frame(d + span));
+        let (a, b) = (self.frame(self.shift(d, -span)), self.frame(self.shift(d, span)));
         let (dx, dz) = (b.x - a.x, b.z - a.z);
         let n = js::or(js::hypot(&[dx, dz]), 1.);
         Frame {
@@ -412,7 +460,7 @@ impl Course {
     pub fn body_edge(&self, centre: f64, z: f64, side: Dir, body: Option<Frame>) -> f64 {
         let body = body.unwrap_or_else(|| self.coach(centre));
         let side = side * self.layout_sign(centre);
-        let p = self.frame(centre - z);
+        let p = self.frame(self.shift(centre, -z));
         let x = body.x - body.dx * z - body.dz * side * self.line.train.width * 0.5;
         let y = body.z - body.dz * z + body.dx * side * self.line.train.width * 0.5;
         side * ((x - p.x) * (-p.dz) + (y - p.z) * p.dx)
@@ -433,6 +481,40 @@ impl Course {
             }
         }
         swept + 0.06
+    }
+    /// The distance `metres` along the rails from `d`. Cars of a train and
+    /// doors of a platform are spaced by this.
+    pub fn shift(&self, d: f64, metres: f64) -> f64 {
+        if self.run.is_empty() {
+            return d + metres;
+        }
+        let run = |d: f64| {
+            let t = clamp((d + MARGIN) / STEP, 0., (self.run.len() - 1) as f64);
+            let i = (t as usize).min(self.run.len() - 2);
+            mix(self.run[i], self.run[i + 1], t - i as f64)
+        };
+        let start = run(d);
+        (0..3).fold(d + metres, |e, _| e + metres - (run(e) - start))
+    }
+    /// Centre of car `i` of a train whose middle is at `d`.
+    pub fn car(&self, d: f64, i: f64) -> f64 {
+        if self.run.is_empty() {
+            return d + self.half_train - (i + 0.5) * self.length_of_car;
+        }
+        self.shift(d, self.half_train - (i + 0.5) * self.length_of_car)
+    }
+    /// How far the rails of the opposite road lie above those of this one.
+    pub fn beside(&self, d: f64) -> f64 {
+        if let Some(lane) = &self.track.lane {
+            return -lane.course.beside(lane.reference(d));
+        }
+        let Some(rise) = &self.track.rise else { return 0. };
+        let t = clamp((d + MARGIN) / STEP, 0., (rise.len() - 1) as f64);
+        let i = (t as usize).min(rise.len() - 2);
+        mix(rise[i], rise[i + 1], t - i as f64)
+    }
+    pub fn samples(&self) -> usize {
+        self.x.len()
     }
     pub fn travel_index(&self, i: usize) -> usize {
         if self.dir == 1. { i } else { self.stations.len() - 1 - i }

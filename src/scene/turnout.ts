@@ -5,6 +5,7 @@ import type {Course,Platform} from '../course.ts'
 // 628199084/7) relative to each formation centre. The 5 m clearance
 // at the front of a four-car train at Yeoju is a modelling allowance.
 export function platformReach(c:Course,st:Platform,side:number){
+  if(st.reach)return Math.max(st.half,st.reach[side*c.dir<0?0:1])
   if(st.stop.code==='K119')return 105
   // OSM 226245427 at Gaehwa. Both spare cars are at the airport end.
   if(c.line.code==='K9'&&st.stop.code==='901'&&side*c.dir>0)return 107.6
