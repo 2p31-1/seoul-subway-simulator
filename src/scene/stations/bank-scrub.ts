@@ -12,11 +12,14 @@ import {roadBoxes} from './road-boxes.ts'
 const pitch=1.9
 // 덤불로 덮인 깎은 비탈과 그 앞의 낮은 콘크리트 턱: 2232–2241초 왼쪽,
 // 2832–2847초 양쪽. 1206–1212초 왼쪽은 턱 없이 산비탈이 바로 내려온다.
-// 2904–2931초는 세종대왕릉 뒤 굴을 나온 다음이다. 거리는 도로 상자와 굴 입구를
+// 2022–2043초는 이천 앞, 2583–2616초는 부발과 세종대왕릉 사이의 두 육교 둘레,
+// 2820–2840초는 세종대왕릉 뒤 두 상자 사이다. 2904–2931초는 그 뒤 굴을 나온 다음이다. 거리는 도로 상자와 굴 입구를
 // 지나는 시각 사이에서 나누었고 높이는 전차선 기둥에 견준 추정이다. side는 여주 방향 기준이다.
 type Cut=[station:string,from:number,to:number,side:1|-1,height:number,curb?:0]
 const cuts:Cut[]=[['K414',2185,2450,-1,13,0],['K417',2860,3075,-1,6.5],['K419',1672,1800,-1,7],['K419',1672,1800,1,7.5],
-  ['K419',3183,3655,1,8.6],['K419',3270,3600,-1,7.4],['K419',3785,3965,-1,6,0]]
+  ['K419',3183,3655,1,8.6],['K419',3270,3600,-1,7.4],['K419',3785,3965,-1,6,0],
+  ['K416',7140,7545,-1,7],['K416',7140,7545,1,8],['K418',5400,5690,-1,6.6],['K418',5400,5690,1,6.6],
+  ['K418',5815,5935,1,5.5,0],['K418',6060,6300,-1,6.6],['K418',6060,6300,1,6.8],['K419',1055,1598,-1,7.6],['K419',1055,1598,1,7.8]]
 const foot=5.15,brow=13.5
 export const cutBanks=(c:Course)=>c.line.code!=='Kh'?[]:cuts.map(([code,from,to,side,height,curb=.9])=>{
   const st=c.stations.find(s=>s.stop.code===code)!,p=st.d+c.dir*from,q=st.d+c.dir*to
@@ -78,7 +81,7 @@ export function bankScrub(b:Batch,a:number,z:number,side:number,axis:(d:number)=
   for(let i=Math.floor(start/pitch);i*pitch<finish;i++){
     const rng=random(Math.imul(i+7,2654435761)^(bank>0?0x51f1:0x2c93)),s=(i+rng())*pitch,d=origin+c.dir*s
     if(d<a||d>=z||d<from||d>to||c.tunnel(d-12)||c.tunnel(d+12))continue
-    if(runs.some(r=>d>r.first-3&&d<r.last+3)||boxes.some(r=>{const m=r.kind==='frame'?1.5:14;return d>r.a-m&&d<r.z+m}))continue
+    if(runs.some(r=>d>r.first-3&&d<r.last+3)||boxes.some(r=>{const m=r.kind==='frame'||r.kind==='mapped'?1.5+Math.abs(r.skew)*9:14;return d>r.a-m&&d<r.z+m}))continue
     // Long thickets with short open stretches between them.
     const rise=cutRise(c,d,side,9)
     const cover=rise?2:Math.sin(s*.021+bank*2.1+west)+Math.sin(s*.13+bank)*.45
