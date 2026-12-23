@@ -15,7 +15,9 @@ export const gyeonggang:Record<string,Fit>={
   // Seongnam: grey stone discs around broad columns, crossing lamps.
   K410:{...base,floor:0xd2d0ca,wall:0xe4dfd4,lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.66,base:0x7f807f}},
   // Imae: grey uprights between the bays, granite floor, a guide line along it.
-  K411:{...base,pads:false,wall:0xe2dfd8,strips:[.3,6,0x9a9ba4],floor:0xbdb7af},
+  // Long concrete walls stand between the roads, with narrow openings.
+  K411:{...base,pads:false,wall:0xe2dfd8,strips:[.3,6,0x9a9ba4],floor:0xbdb7af,
+    median:{form:'slab',length:7.2,pitch:9,color:0xa8a294}},
   // Chowol: dark green mosaic at the stairs, a grey course along the foot.
   K414:{...base,wall:0xe6e5e1,dado:[.62,0x9d9a98],floor:0xb4b3b0,columns:{...white,exit:0x4d6655,mosaic:true}}
 }

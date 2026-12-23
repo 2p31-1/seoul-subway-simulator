@@ -874,7 +874,7 @@
 | Kg | D19 | 광교 | 광교중앙 방면 (−) | 광교중앙 방향 문 앞 긴 석재 바닥 | [바닥](https://commons.wikimedia.org/wiki/File:Q21025133_Gwanggyo_A02.jpg) |
 | Kh | K409 | 판교 | 성남 방면 (+) | 판교역 경강선 여주 방면 표지와 같은 승강장 파란 띠 옆에 흰색 타일 벽과 가느다란 하부 검은 띠가 있음. | [벽](https://m.blog.naver.com/qkrtmdwns0x/223511917010) |
 | Kh | K410 | 성남 | 이매 방면 (+) | 이매 쪽 화살표와 창 가까이 있는 흰 원주와 크림색 바닥 | [기둥색·바닥](https://commons.wikimedia.org/wiki/File:20240330_%EA%B2%BD%EA%B0%95%EC%84%A0_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| Kh | K411 | 이매 | 삼동 방면 (+) | 이매역 같은 답사의 경기광주·부발·여주 표지와 대조. 회색 사각 기둥 앞 벽을 따라 갈색 좌판이 이어짐. | [단면·기둥색·의자](https://m.blog.naver.com/qkrtmdwns0x/222698195042) |
+| Kh | K411 | 이매 | 삼동 방면 (+) | 이매역 같은 답사의 경기광주·부발·여주 표지와 대조. 회색 사각 기둥 앞 벽을 따라 밝은 참나무색 좌판이 이어짐. | [단면·기둥색·의자](https://m.blog.naver.com/qkrtmdwns0x/222698195042) |
 | Kh | K412 | 삼동 | 경기광주 방면 (+) | 삼동역 삼동 역명판과 부발·여주 표지, 창 너머 의자가 보이는 대기실 외장은 옅은 녹회색 패널. | [벽](https://commons.wikimedia.org/wiki/File:Samdong_stn_3.jpg) |
 | Kh | K413 | 경기광주 | 공통부 | 경기광주역 경기광주 승강장의 아치 서까래 사이 회색 천장판과 밝은 금속 기둥. | [천장·기둥색](https://m.blog.naver.com/qkrtmdwns0x/222900369882) |
 | Kh | K414 | 초월 | 경기광주 방면 (−) | 경기광주 화살표가 있는 문 위 옅은 회색 천장 | [천장](https://elecs.tistory.com/195) |
