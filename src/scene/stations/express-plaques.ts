@@ -77,10 +77,14 @@ const arts:Record<string,Art>={
     }
   }],
   D09:['#a840a6','#5b2360','#bd62ba','#55155a',(p,w,h,tone)=>{
+    // Five grids of squares, two of them fine and faint (photograph 18854):
+    // corner, pitch, turn, columns, rows and strength.
     p.fillStyle=tone
-    for(const [x,y,s,t] of [[.62,.04,13,-.18],[.5,.72,12,-.22],[.04,.62,8,.1]]){
-      p.save();p.translate(x*w,y*h);p.rotate(t)
-      for(let i=0;i<20;i++)for(let j=0;j<15;j++)p.fillRect(i*s*1.5,j*s*1.5,s,s)
+    for(const [x,y,q,t,n,m,ink] of [[.56,.143,.029,-.32,10,12,.5],[.4,.195,.0115,.14,10,10,.35],
+      [.2,.63,.0125,.72,9,9,.35],[-.03,.712,.029,.12,13,13,.75],[.424,.7,.038,-.28,18,16,1]]){
+      const pitch=q*w,side=pitch*.64
+      p.save();p.globalAlpha=ink;p.translate(x*w,y*h);p.rotate(t)
+      for(let i=0;i<n;i++)for(let j=0;j<m;j++)p.fillRect(i*pitch,j*pitch,side,side)
       p.restore()
     }
   }],
