@@ -117,9 +117,9 @@ function illuminated(p:Ctx,s:Stop,{prev,next}:Pair,side:number){
 
 // Separate door strips on the islands. At shared stops, e.g. Yeouido,
 // the red upper strip shows the two express calls and skips local stops.
+// The words are printed on the head itself, so the ground stays clear.
 // https://commons.wikimedia.org/wiki/File:20250601_9호선_여의도역_스크린도어.jpg
 function lintel(p:Ctx,s:Stop,local:Pair,rapid:Pair,side:number,split:boolean,isExpress:boolean){
-  p.fillStyle='#414345';p.fillRect(0,0,960,160)
   const both=!split&&fast(s),pair=isExpress&&split?rapid:local
   if(both){
     p.fillStyle=red;p.fillRect(0,0,960,51)
@@ -129,6 +129,8 @@ function lintel(p:Ctx,s:Stop,local:Pair,rapid:Pair,side:number,split:boolean,isE
       text(p,rapid.next.name,480+324*side,27,32,262)
       triangle(p,480+168*side,25,side,10,white)
     }
+    p.fillStyle='#e6e8e8'
+    for(const d of [-1,1])p.fillRect(480+d*290-150,60,300,2)
   }else if(isExpress)express(p,480,25,49)
   const y=both||isExpress?86:64
   text(p,s.name,480,y,47,302)
@@ -136,10 +138,10 @@ function lintel(p:Ctx,s:Stop,local:Pair,rapid:Pair,side:number,split:boolean,isE
   text(p,s.en,480,y+43,26,305,white,500)
   for(const [stop,d] of [[pair.prev,-side],[pair.next,side]] as const){
     if(!stop)continue
-    const x=480+324*d,col=stop===pair.next?white:'#b3b5b5'
+    const x=480+324*d,col=stop===pair.next?white:'#a4a7a9'
     text(p,stop.name,x,y,34,235,col)
     text(p,stop.en,x,y+36,22,234,col,500)
-    if(stop===pair.next)triangle(p,480+d*186,y,side,10,isExpress?'#fa4452':white)
+    if(stop===pair.next)triangle(p,480+d*186,y,side,10,isExpress?'#fa4452':'#f3c23a')
   }
 }
 
@@ -219,6 +221,47 @@ function platform(p:Ctx,pair:Pair,last:Stop,express:boolean){
   text(p,n?'For '+(via?n.en+' · ':'')+last.en:'Alighting only',755,179,45,935,white,500)
 }
 
+// Two screens beside each other over the doors of the later phases: the next
+// two trains on blue and a moving picture. Photos 33792, 33798 and 33773.
+function screens(p:Ctx,last:Stop){
+  p.fillStyle='#14171a';p.fillRect(0,0,372,192);p.fillRect(396,0,372,192)
+  const sky=p.createLinearGradient(0,0,0,110)
+  sky.addColorStop(0,'#1d86c8');sky.addColorStop(1,'#0c3f78')
+  p.fillStyle=sky;p.fillRect(8,8,356,92)
+  p.fillStyle='#07111c';p.fillRect(8,100,356,84)
+  text(p,'이번 열차',18,25,18,120,'#ffe06a',600,'left')
+  text(p,last.name,186,62,46,330)
+  text(p,'다음 열차',18,113,18,120,'#ffe06a',600,'left')
+  text(p,last.name,186,144,40,330)
+  p.fillStyle='#d8a13c';p.fillRect(20,172,332,4)
+  for(const [x,color] of [[60,'#58d35c'],[186,'#58d35c'],[312,'#e4444a']] as const)circle(p,x,174,6,color)
+  // No real advertisement is copied.
+  p.fillStyle='#c9d3cf';p.fillRect(404,8,356,176)
+  p.fillStyle='#8fa99c';p.fillRect(404,118,356,66)
+  for(let i=0;i<5;i++){p.fillStyle=i%2?'#e8e4d8':'#5f7f8d';p.fillRect(432+i*62,58+i%2*14,44,84)}
+}
+// The coloured lines are a pattern, not a copy of the operator's map.
+function network(p:Ctx){
+  p.fillStyle='#f5f5f1';p.fillRect(0,0,512,384)
+  p.fillStyle='#4b5056';p.fillRect(0,0,512,34)
+  text(p,'광역전철 노선도',14,18,20,300,white,600,'left')
+  p.fillStyle='#cfe3ee';p.fillRect(14,222,484,20)
+  const routes:[string,number[]][]=[
+    ['#0052a4',[60,60,150,120,240,150,262,230,190,300,110,360]],['#00a84d',[150,130,330,130,360,200,330,276,170,276,140,200,150,130]],
+    ['#ef7c1c',[90,70,200,110,300,170,340,300,430,350]],['#00a5de',[420,56,300,110,266,200,250,360]],
+    ['#996cac',[30,150,130,170,260,160,400,180,490,150]],['#cd7c2f',[60,100,170,90,280,90,420,110]],
+    ['#747f00',[390,60,390,240,330,310,120,320,40,290]],['#e6186c',[450,130,420,240,440,340]],
+    ['#bdb092',[30,214,150,258,300,262,400,290,480,310]],['#77c4a3',[20,120,200,190,320,190,494,90]]]
+  p.lineWidth=4;p.lineJoin='round'
+  for(const [color,q] of routes){
+    p.strokeStyle=color;p.beginPath();p.moveTo(q[0],q[1])
+    for(let i=2;i<q.length;i+=2)p.lineTo(q[i],q[i+1])
+    p.stroke()
+    for(let i=0;i<q.length-2;i+=2)for(let k=0;k<4;k++)
+      circle(p,q[i]+(q[i+2]-q[i])*k/4,q[i+1]+(q[i+3]-q[i+1])*k/4,2.4,white)
+  }
+}
+
 export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Make){
   const s=st.stop,phase1=+s.code<=925,split=['905','907','920'].includes(s.code)
   const express=c.line.code==='K9X'&&fast(s)
@@ -257,7 +300,12 @@ export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Ma
     text(p,s.en,192,349,42,343,col,500)
     text(p,reading(s),192,411,29,344,col,500)
   })
-  const base={name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
+  const ends=(dir:number)=>sorted[dir>0?sorted.length-1:0]
+  const late:Partial<Record<'nineScreen'|'nineFarScreen',string>>=phase1?{}:{
+    nineScreen:make('screen',768,192,p=>screens(p,ends(dir)),1.25),
+    nineFarScreen:make('farScreen',768,192,p=>screens(p,ends(-dir)),1.25)}
+  const nineMap=make('network',512,384,p=>network(p))
+  const base={...late,nineMap,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
   if(!split)return base as typeof base & IslandSigns
   const other=board('other',dir,-orientation,!express),farOther=board('farOther',-dir,-orientation,!express)
   const otherHeader=strip('otherHeader',dir,-toward,!express)
