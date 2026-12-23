@@ -9,6 +9,7 @@ use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
+use crate::scene::stations::arex_parts::door_studs;
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
 
@@ -381,7 +382,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         }
         b.sweep(Mat::RIBS, a, z, &[P(edge + s * 2.95, f + 0.01), P(edge + s * 3.23, f + 0.01)], 0xedd188, 0.3, 3.2);
         for &d in &positions {
-            b.sweep(Mat::BUMPS, d - 0.93, d + 0.93, &[P(edge + s * 0.56, f + 0.014), P(edge + s * 0.86, f + 0.014)], 0xffd048, 0.3, 3.2);
+            door_studs(b, d, &|u| edge + s * u, f, false, 0xffd048);
             if local && upper {
                 for i in js::range(0., 4.) {
                     b.box_(

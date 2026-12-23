@@ -230,7 +230,8 @@ impl Builder<'_> {
         let ground = land.ground(cx, cz);
         // High approaches need a slab and supports. Continuing a solid
         // embankment through the rail cut would block the space below.
-        let raised = bridge || h - ground > if narrow { 6. } else { 3.25 } || !open && h > roof;
+        // Over a railway in the open as well, but not over a buried tunnel.
+        let raised = bridge || h - ground > if narrow { 6. } else { 3.25 } || !open && h > roof && roof > ground;
         let shoulder = narrow && !raised && open;
         let base = if raised {
             0.7

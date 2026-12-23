@@ -8,7 +8,7 @@ import {riverside,viaduct} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'creeper'|'smoke'|'slats']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats'|'fluted']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -68,6 +68,14 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       // Upright bars only, between a low and a top rail.
       rail(bottom+.12,.024,.045)
       ribs.push([bottom+.12,end,lean(bottom),lean(end)])
+    }else if(face==='rails'){
+      // Thin tubes only, evenly spaced under the top rail.
+      const n=Math.max(1,Math.round(height/.42))
+      for(let i=0;i<n;i++)rail(bottom+height*i/n+.05,.024,.045)
+    }else if(face==='fluted'){
+      // Painted sheet with upright folds of nearly the same colour.
+      strips.push(['paint',color,[[0,bottom,.86],[0,end,1]]])
+      ribs.push([bottom,end,0,0])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -95,7 +103,7 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
 // EverLine screens stand on its own concrete parapet, whose top is 1.14 m
 // above rail. The parapet keeps its line and colour where a screen starts.
 function onParapet(panels:Panel[],post:number,bend=0,foot=1.15){
-  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xc9c1b1}
+  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xb6c2cc}
 }
 function withConduits(profile:ReturnType<typeof section>,bottom:number){
   for(let i=0;i<3;i++){
@@ -123,19 +131,33 @@ export const sections={
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   // Tall green mesh on a pale concrete base before the Wanggil portal.
   wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
+  // Between Sangnoksu and Banwol: a thin green net between pale posts on the
+  // viaduct, and a stained wall on one side in front of the tunnel.
+  greenNet:section([[.3,0x98958c,'slab'],[1.95,0x5b9a76,'mesh']],0xc4c8c5,2),
+  stained:section([[1.35,0xc4bdac,'slab'],[5.2,0xe0d9c8,'slab']],0xb5ae9d,12),
+  // A plain cast wall, its top just above the driver's eye, on the grass
+  // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
+  plainWall:section([[2.5,0xb9b0a4,'slab']],0xa79e92,8),
+  // Opposite that wall the net is green all over, posts included.
+  greenFence:section([[.3,0x98958c,'slab'],[1.7,0x4f8f68,'mesh']],0x4f8f68,2),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-  parapetRib:onParapet([[3.05,0x929a96,'vertical']],0x7b8580),
-  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,.28,.62),
+  parapetRib:onParapet([[3.05,0x7c8987,'fluted']],0x8b9795),
+  // Fence on the ground beside a low kerb, its tips bent away from the track.
+  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
   parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
   parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),
   foldedClear:onParapet([[1.87,0x8a7c5c,'smoke'],[3,0xf2efe6,'slats']],0xaeb1ae),
   foldedPale:onParapet([[1.87,0xbcbfc0],[3,0xf2efe6,'slats']],0xaeb1ae),
   topMesh:section([[2.24,0xa09b93],[3.5,0x65846d,'mesh']],0x70786f,3),
-  skyGlass:section([[2.52,0x86b1c0,'glass'],[4.36,0x94c5d6,'glass'],[4.88,0x83aab5,'glass']],0x818d91,2.5,.3,.61),
-  greyBands:section([[2.28,0xcacbc6],[2.49,0x868887],[4.4,0xc4c5c1]],0x898d8e,3),
+  // Heights of these three were read against the rail gauge in the front view.
+  // Two rows of milky panes, and a clear one leaning in on top.
+  skyGlass:section([[1.85,0xc0d3d4,'pane'],[2.85,0xa3cec9,'pane'],[3.4,0xc3d0d2,'glass']],0x818d91,2.5,.3,.61),
+  greyBands:section([[1.52,0xcacbc6],[1.68,0x868887],[2.9,0xc4c5c1]],0x898d8e,3),
+  greyLow:section([[1.75,0xc4c5c1]],0x898d8e,3),
   grey:section([[3.18,0xb8b6ac]]),
   sand:section([[4.15,0xc5af91]]),
+  tan:section([[1.7,0xb3a496,'vertical'],[3.4,0xb3a496,'vertical']],0x8b8176,2),
   mint:section([[1.27,0x468d74],[1.91,0x98b8b2,'glass'],[3.5,0x6eaa54]]),
   glass:section([[1.91,0xb1b6b4],[3.18,0x7d9f9e,'glass']]),
   concrete:section([[2.21,0x999d9c,'cast']],0xc7c7bb,4),
@@ -180,11 +202,21 @@ export const sections={
   greenBand:section([[1.62,0xb4bab5],[2.18,0x82cb88],[3.05,0xbcc1bb]],0x9aa29d,2.5),
   // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
   ivyWall:section([[4.9,0xffffff,'creeper']],0x4d5a3c,5),
+  // Behind a belt of saplings past Ichon (59654-59656), bare concrete below
+  // the hanging shoots at first.
+  ivyHung:{...section([[2.1,0xd2cec2,'slab'],[4.2,0xffffff,'creeper']],0x4d5a3c,5),setback:7.2},
+  ivyHedge:{...section([[4.6,0xffffff,'creeper']],0x4d5a3c,5),setback:7.2},
   ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
+  ivyBank:section([[2.3,0xffffff,'creeper']],0x55653f,5,0,-.42),
+  twinRail:section([[.72,0xb6bcbd,'rails']],0xa9b0b1,2,0,-.12),
+  whiteRail:section([[.22,0xe3e6e2],[1.4,0xe9ebe8,'rails']],0xe3e6e2,2.5,0,-.42),
   lowFence:section([[1.6,0x5f8068,'mesh']],0x70876f,2.5,0,-.42),
   bars:section([[1.05,0x9a9f9f,'bars']],0x8b9090,2,0,-.2),
-  ivy:section([[2.95,0x4c6732,'vertical']],0x55653f,2.5),
-  plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
+  ivy:section([[2.95,0xffffff,'creeper']],0x55653f,2.5),
+  plank:section([[3.02,0xaca89b,'vertical'],[3.42,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
+  plankGreen:section([[2.3,0xb3b0a4,'vertical'],[2.52,0x79bd93,'vertical'],[3.42,0xb3b0a4,'vertical']],0x9b988d,2.5),
+  creamGreen:section([[2.25,0xd3d5c2,'vertical'],[2.62,0x8bcb7a,'vertical'],[3.42,0xd3d5c2,'vertical']],0xb9bdac,2.5),
+  greenShed:section([[3.2,0x2b8574,'vertical'],[3.44,0x37907f]],0x256f62,5),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   ansanBands:section([[.62,0xb4b5af],[.84,0x86d8c6],[1.02,0xa3e0b0],[1.24,0xd6eaa6],[1.5,0x9fd070],[1.66,0xdfe9cf],[1.8,0xa4a8a6]],0x9da2a1,2.5),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),

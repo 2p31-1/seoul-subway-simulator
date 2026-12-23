@@ -7,7 +7,7 @@ import type {Form} from './maglev.ts'
 // are built alike, so the plan needs no mirroring for the return course.
 const panelWhite=0xe6e8e7,blue=0x3f86bd,under=-3.2
 // Only the brown light from the ground reaches the soffit, as in arex-parts.
-const lining=tint(0xb9ccdc,2.6)
+const lining=tint(0xb9ccdc,2.6),soffit=tint(0x8d8478,1.7),grey=tint(0x9da39f,1.7)
 
 export function maglevBody(s:Shed,form:Form){
   const {b,gap,st,labels,f}=s,c=gap/2,code=st.stop.code
@@ -17,35 +17,43 @@ export function maglevBody(s:Shed,form:Form){
   const {from,to}=form,mid=(from+to)/2,length=to-from
   const edge=(t:number)=>f+form.base+form.rise*(1-Math.min(1,Math.abs(form.half(t)/12))**2)
 
-  // Weather skin, soffit and the rounded rim between them.
-  const rows=code==='104'?2:22,over=code==='102'?3.4:code==='106'?3.6:3.8
-  const a=from-over,z=to+over,cols=10
-  const height=(t:number,u:number)=>{
-    const x=form.half(t)*u
-    return f+form.base+form.rise*(1-Math.min(1,Math.abs(x/12))**2)
-  }
-  const at=(i:number,j:number,y:number):Spot=>{
-    const t=a+(z-a)*i/rows,u=-1+2*j/cols
-    return [t,q(1,form.half(t)*u),height(t,u)+y]
-  }
-  for(let i=0;i<rows;i++){
-    for(let j=0;j<cols;j++){
-      panel(s,'base',at(i,j,.34),at(i,j+1,.34),at(i+1,j+1,.34),at(i+1,j,.34),code==='105'?0xd7dad9:0xb9c0c5)
-      panel(s,'paint',at(i,j,0),at(i+1,j,0),at(i+1,j+1,0),at(i,j+1,0),lining)
+  if(code==='102')disc(s,form)
+  else{
+    // Weather skin, soffit and the rounded rim between them.
+    const rows=code==='104'?2:22,over=code==='106'?3.6:3.8
+    const a=from-over,z=to+over,cols=10
+    const height=(t:number,u:number)=>{
+      const x=form.half(t)*u
+      return f+form.base+form.rise*(1-Math.min(1,Math.abs(x/12))**2)
     }
-    for(const j of [0,cols])panel(s,'paint',at(i,j,-.02),at(i+1,j,-.02),at(i+1,j,.36),at(i,j,.36),0xdfe2e2)
-  }
-  for(const i of [0,rows])for(let j=0;j<cols;j++)
-    panel(s,'paint',at(i,j,-.02),at(i,j+1,-.02),at(i,j+1,.36),at(i,j,.36),0xdfe2e2)
-  // Glazed ridge seen from outside: a ring at the car park, an oval elsewhere.
-  if(form.dome||code==='102'){
-    const r=code==='102'?6.2:3.8,l=code==='102'?17:12,m=16
-    for(let i=0;i<m;i++){
-      const u=i/m*Math.PI*2,v=(i+1)/m*Math.PI*2
-      const rim=(e:number,k:number):Spot=>[l*k*Math.cos(e),q(1,r*k*Math.sin(e)),f+form.base+form.rise+(k<1?1.05:.2)]
-      panel(s,'glass',rim(u,1),rim(v,1),rim(v,.72),rim(u,.72),0x67a9d6)
-      bar(s,rim(u,1),rim(u,.72),.05,0xdfe3e4)
-      panel(s,'glass',rim(u,.72),rim(v,.72),[0,q(1,0),f+form.base+form.rise+1.3],[0,q(1,0),f+form.base+form.rise+1.3],0x67a9d6)
+    const at=(i:number,j:number,y:number):Spot=>{
+      const t=a+(z-a)*i/rows,u=-1+2*j/cols
+      return [t,q(1,form.half(t)*u),height(t,u)+y]
+    }
+    // The deck over the platforms is darker than the eaves outside.
+    const deck=(i:number,j:number)=>{
+      const t=a+(z-a)*(i+.5)/rows,x=form.half(t)*Math.abs(-1+(2*j+1)/cols)
+      return t>from&&t<to&&x<w?code==='105'?grey:code==='104'?lining:soffit:lining
+    }
+    for(let i=0;i<rows;i++){
+      for(let j=0;j<cols;j++){
+        panel(s,'base',at(i,j,form.rim-.02),at(i,j+1,form.rim-.02),at(i+1,j+1,form.rim-.02),at(i+1,j,form.rim-.02),code==='105'?0xd7dad9:0xb9c0c5)
+        panel(s,'paint',at(i,j,0),at(i+1,j,0),at(i+1,j+1,0),at(i,j+1,0),deck(i,j))
+      }
+      for(const j of [0,cols])panel(s,'paint',at(i,j,-.02),at(i+1,j,-.02),at(i+1,j,form.rim),at(i,j,form.rim),0xdfe2e2)
+    }
+    for(const i of [0,rows])for(let j=0;j<cols;j++)
+      panel(s,'paint',at(i,j,-.02),at(i,j+1,-.02),at(i,j+1,form.rim),at(i,j,form.rim),0xdfe2e2)
+    // Glazed oval ridge of Paradise City and Water Park seen from outside.
+    if(form.dome){
+      const r=3.8,l=12,m=16
+      for(let i=0;i<m;i++){
+        const u=i/m*Math.PI*2,v=(i+1)/m*Math.PI*2
+        const rim=(e:number,k:number):Spot=>[l*k*Math.cos(e),q(1,r*k*Math.sin(e)),f+form.base+form.rise+(k<1?1.05:.2)]
+        panel(s,'glass',rim(u,1),rim(v,1),rim(v,.72),rim(u,.72),0x67a9d6)
+        bar(s,rim(u,1),rim(u,.72),.05,0xdfe3e4)
+        panel(s,'glass',rim(u,.72),rim(v,.72),[0,q(1,0),f+form.base+form.rise+1.3],[0,q(1,0),f+form.base+form.rise+1.3],0x67a9d6)
+      }
     }
   }
 
@@ -75,8 +83,14 @@ export function maglevBody(s:Shed,form:Form){
     const o=q(k,w),i=q(k,c+2.35),n=4
     panel(s,'base',[t,o,under],[t,i,under],[t,i,f+.3],[t,o,f+.3],panelWhite)
     panel(s,'glass',[t,o,f+.3],[t,i,f+.3],[t,i,f+form.base],[t,o,f+form.base],0x4f93c4)
+    // The panes are a deep blue: photos 55573 and 8822. More sheets of the
+    // same thin glass, as one of them hardly tints what lies behind.
+    for(const l of [.02,.04,.06,.08,.1])panel(s,'glass',[t-e*l,o,f+.3],[t-e*l,i,f+.3],[t-e*l,i,f+form.base],[t-e*l,o,f+form.base],0x154a8c)
     for(let j=0;j<=n;j++)mass(s,'paint',t+e*.03,o+(i-o)*j/n,(f+.3+f+form.base)/2,.09,form.base-.3,.1,0xe4e6e4)
     for(const y of [f+.3,f+1.8,f+3.3])mass(s,'paint',t+e*.03,(o+i)/2,y,Math.abs(i-o),.08,.1,0xe4e6e4)
+    // Joints of the tiles below the glass: photo 8822.
+    for(let y=under+.9;y<f;y+=.9)mass(s,'steel',t+e*.02,(o+i)/2,y,Math.abs(i-o),.025,.02,0xa9afb1)
+    for(let j=1;j<6;j++)mass(s,'steel',t+e*.02,o+(i-o)*j/6,(under+f+.3)/2,.025,f+.3-under,.02,0xa9afb1)
     // Room floor between the platform end and this wall.
     const end=e<0?-18.6:18.6
     mass(s,'cement',(t+end)/2,(o+i)/2,f-.2,Math.abs(o-i),.36,Math.abs(t-end),0xa7a9a7)
@@ -102,4 +116,37 @@ function street(s:Shed,x:(o:number)=>number,top:number,sign:string){
   mass(s,'paint',t(1.14),x(1.6),h(1.12)+2.75,3.4,.72,.24,0x2f7fd0)
   const dir=b.course.dir
   b.face(sign,along(s,t(1.14)-.14),across(s,x(1.6)),h(1.12)+2.75,3.2,.64,dir>0?0:Math.PI)
+}
+
+/** The roof at the car park: a flat oval disc with a thick rounded rim and a
+ * band of blue glass rising from it to the flat top. Photos 55573 and 19373. */
+function disc(s:Shed,form:Form){
+  const c=s.gap/2,dir=s.b.course.dir,low=s.f+form.base,long=29,m=44
+  const at=(i:number,out:number,y:number):Spot=>{
+    const e=i/m*Math.PI*2,x=(form.half(0)+out)*Math.sin(e)
+    return [(long+out)*Math.cos(e),dir>0?c+x:s.gap-(c+x),low+y]
+  }
+  // The deck fills the walls below, as far as the disc reaches over them.
+  const inner=(i:number):Spot=>{
+    const e=i/m*Math.PI*2,u=long*Math.cos(e),v=form.half(0)*Math.sin(e)
+    const k=Math.min(.97,25/Math.max(.01,Math.abs(u)),9.4/Math.max(.01,Math.abs(v)))
+    return [u*k,across(s,c+v*k),low]
+  }
+  const rim:[out:number,y:number,color:number][]=[[-.2,0,0xb4b8b9],[.55,.3,0xcfd3d4],[.85,.85,0xdfe2e2],[.55,1.35,0xe4e7e7],[-.5,1.7,0xd2d7d9],[-2.4,1.9,0]]
+  for(let i=0;i<m;i++){
+    for(let j=1;j<rim.length;j++){
+      const [u,y,color]=rim[j-1],[v,h]=rim[j]
+      panel(s,'base',at(i,u,y),at(i+1,u,y),at(i+1,v,h),at(i,v,h),color)
+    }
+    panel(s,'base',at(i,-2.4,1.9),at(i+1,-2.4,1.9),at(i+1,-4.6,3.1),at(i,-4.6,3.1),0x2b72b4)
+    bar(s,at(i,-2.4,1.93),at(i,-4.6,3.13),.05,0xe6eaeb)
+    panel(s,'base',at(i,-4.6,3.1),at(i+1,-4.6,3.1),[0,across(s,c),low+3.25],[0,across(s,c),low+3.25],0xc3c9cc)
+    // Pale eaves, and the brown deck between the skylights over the platforms.
+    panel(s,'paint',at(i,-.2,0),at(i+1,-.2,0),inner(i+1),inner(i),lining)
+    panel(s,'paint',inner(i),inner(i+1),[0,across(s,c),low],[0,across(s,c),low],soffit)
+  }
+  // The glazed rooms at the four corners stand out from under the disc.
+  const w=Math.max(...s.aprons.map(p=>p.right))-c
+  for(const t of [form.from+4,form.to-4])for(const k of [-1,1])
+    mass(s,'base',t,across(s,c+k*(w-2.6)),low+.09,5.4,.16,8.2,0xc9cdce)
 }

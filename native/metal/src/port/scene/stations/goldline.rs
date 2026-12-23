@@ -1,5 +1,5 @@
 //! src/scene/stations/goldline.ts
-use super::fitout::{FIT, Fit, Form, Inlay, Lamp, Queue};
+use super::fitout::{FIT, Fit, Form, Inlay, Lamp};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
@@ -10,7 +10,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
     Some(match code {
         // Gurae: one island, fare gates at both ends, a wavy light well.
         "G101" => Fit {
-            floor: 0xa89c8e,
+            floor: 0xc6c4bf,
             inlay: Some((Inlay::Long, 0x55585b)),
             wall: 0xe9e8e4,
             panel: [1.2, 0.9],
@@ -25,9 +25,8 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Masan: tall narrow panels with double joints and square lights.
         "G102" => Fit {
-            queue: Some((Queue::Mat, 0x3f8fcb)),
             purifier: true,
-            floor: 0xa99f90,
+            floor: 0xc9c6bf,
             pads: true,
             inlay: Some((Inlay::Bars, 0x4b4d50)),
             wall: 0xe6e4df,
@@ -41,9 +40,8 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Janggi: a lit trough and a folded paper-like wall top.
         "G103" => Fit {
-            queue: Some((Queue::Mat, 0x3f8fcb)),
             purifier: true,
-            floor: 0xa79c8d,
+            floor: 0xc9c7c2,
             pads: true,
             inlay: Some((Inlay::Bars, 0x494b4e)),
             wall: 0xe9e7e2,
@@ -58,9 +56,8 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Unyang: a barrel vault, with dark ribbed uprights along the wall.
         "G104" => Fit {
-            queue: Some((Queue::Mat, 0x9fb9cc)),
             purifier: true,
-            floor: 0xa59b8b,
+            floor: 0xc4c1ba,
             pads: true,
             inlay: Some((Inlay::Bars, 0x54565a)),
             wall: 0xe9e8e4,
@@ -77,7 +74,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         // Geolpo Bukbyeon: dark slats with cross lights in front of the doors.
         "G105" => Fit {
             purifier: true,
-            floor: 0xa99f90,
+            floor: 0xc9c7c2,
             pads: true,
             wall: 0xe8e7e2,
             panel: [1.5, 0.75],
@@ -93,7 +90,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Sau: one unbroken line of light, downlights over the doors, timber recesses.
         "G106" => Fit {
-            floor: 0xa99e8f,
+            floor: 0xc8c6c1,
             wall: 0xe9e8e3,
             panel: [1.3, 0.9],
             bond: true,
@@ -107,8 +104,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Pungmu: indirect light along the doors, pale battens on the wall side.
         "G107" => Fit {
-            queue: Some((Queue::Line, 0x33477f)),
-            floor: 0xa89d8e,
+            floor: 0xc8c6c0,
             pads: true,
             inlay: Some((Inlay::Squares, 0x5a5b5e)),
             wall: 0xe5e2da,
@@ -125,7 +121,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Gochon: square lights down the middle, dark cross bands on the floor.
         "G108" => Fit {
-            floor: 0xa49a8a,
+            floor: 0xc6c3bc,
             pads: true,
             inlay: Some((Inlay::Bands, 0x6a6a6b)),
             wall: 0xe6e5e0,
@@ -141,7 +137,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Gimpo Int'l Airport: like Gochon, with a warmer floor.
         "G109" => Fit {
-            floor: 0x9f9383,
+            floor: 0xbfbbb3,
             pads: true,
             inlay: Some((Inlay::Bands, 0x66625e)),
             wall: 0xe5e4df,
@@ -159,23 +155,45 @@ pub fn goldline(code: &str) -> Option<Fit> {
     })
 }
 
-/// Queue marks on the floor in front of one door. Lengths are estimates.
-pub fn queue_marks(b: &Batch, (kind, color): (Queue, u32), d: f64, at: &dyn Fn(f64) -> f64, f: f64) {
-    if kind == Queue::Line {
-        for o in [-0.84, -0.56, -0.28, 0.28, 0.56, 0.84] {
-            b.box_(Mat::PAINT, d + o, at(2.95), f + 0.01, 1.8, 0.009, 0.06, color);
-        }
-        return;
+/// The floor in front of one door: a row of studs with three triangles, red
+/// corners where people queue, blue arrows for those who get off and yellow ones
+/// for those who get on. Photos 40257, 40263, 40278, 40283, 40289 and 40294.
+/// Before 2022 blue mats lay at 102 to 104. Lengths are estimates.
+pub fn door_marks(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64) {
+    let s = js::sign(at(1.) - at(0.));
+    let pad = tint(0xfff0dc, 0.9);
+    let row = [P(at(0.5), f + 0.014), P(at(0.8), f + 0.014)];
+    b.sweep_with(Mat::BUMPS, d - 1.05, d + 1.05, &row, pad, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
+    // A triangle that narrows along the track from its middle at `q`.
+    let arrow = |q: f64, foot: f64, long: f64, half: f64, color: u32| {
+        let shift = |_: f64| at(foot);
+        let stretch = |t: f64| js::max(0., 1. - js::abs(t - q) / half);
+        let form = Sweep { shift: Some(&shift), stretch: Some(&stretch), ..Sweep::default() };
+        b.sweep_with(Mat::PAINT, q - half, q + half, &[P(0., f + 0.017), P(long, f + 0.017)], color, 1., half, form);
+    };
+    for o in [-0.8, 0., 0.8] {
+        let (foot, way) = if o == 0. { (0.502, s) } else { (0.798, -s) };
+        arrow(d + o, foot, way * 0.13, 0.148, 0x26272a);
     }
-    // Two mats a door, with chevrons that point to the train.
-    for o in [-0.42, 0.42] {
-        b.box_(Mat::PAINT, d + o, at(2.95), f + 0.01, 1.8, 0.009, 0.62, color);
-        let s = js::sign(at(1.) - at(0.));
-        for u in [2.3, 2.55] {
-            for k in [-1., 1.] {
-                b.box_r(Mat::PAINT, d + o + k * 0.09, at(u), f + 0.012, 0.24, 0.009, 0.05, 0xe4e9ec, s * k * 0.8, 0., 0.);
-            }
-        }
+    b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(at(0.8), f + 0.014), P(at(1.46), f + 0.014)], pad, 0.29, 3.2);
+    // A line of paint from (t,u) to (v,w): along the track and off the edge.
+    let line = |t: f64, u: f64, v: f64, w: f64, wide: f64, color: u32| {
+        let long = js::hypot(&[v - t, w - u]) + wide * 0.4;
+        let turn = js::atan2(-s * (w - u), v - t);
+        b.box_r(Mat::PAINT, d + (t + v) / 2., at((u + w) / 2.), f + 0.012, wide, 0.01, long, color, turn, 0., 0.);
+    };
+    for o in [-1., 1.] {
+        line(o * 1.8, 0.93, o * 0.86, 0.93, 0.07, 0xb3272b);
+        line(o * 0.86, 0.93, o * 0.66, 1.2, 0.07, 0xb3272b);
+        line(o * 0.66, 1.2, o * 0.98, 1.9, 0.07, 0xb3272b);
+        line(o * 0.36, 0.93, o * 0.36, 1.28, 0.07, 0x24489c);
+        line(o * 1.55, 1.62, o * 1.28, 1.3, 0.06, 0xe2c325);
+        let q = d + o * 0.36;
+        let (shift, stretch) = (|_: f64| at(1.28), |t: f64| js::max(0., 1. - js::abs(t - d - o * 0.36) / 0.09));
+        let form = Sweep { shift: Some(&shift), stretch: Some(&stretch), ..Sweep::default() };
+        b.sweep_with(Mat::PAINT, q - 0.09, q + 0.09, &[P(0., f + 0.017), P(s * 0.14, f + 0.017)], 0x24489c, 1., 0.09, form);
+        line(o * 1.36, 1.21, o * 1.2, 1.21, 0.05, 0xe2c325);
+        line(o * 1.2, 1.4, o * 1.2, 1.21, 0.05, 0xe2c325);
     }
 }
 

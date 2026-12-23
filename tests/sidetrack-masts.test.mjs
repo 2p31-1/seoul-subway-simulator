@@ -18,7 +18,12 @@ test('masts of the mapped sidings keep off both platforms and may stand beyond t
         const d=st.d+st.half*k
         assert.ok(at(d,siding/2)&&at(d,gap-siding/2),name+' island')
       }
-      assert.ok(!at(st.d,Math.min(0,gap)-3)&&!at(st.d,Math.max(0,gap)+3))
+      // Line 1 stands on the inner side of two high islands outside its tracks.
+      const reach=st.edge+st.width
+      for(const [road,s] of [[Math.min(0,gap),-1],[Math.max(0,gap),1]]){
+        assert.ok(at(st.d,road+s*3),name+' high island')
+        assert.ok(!at(st.d,road+s*(reach+1)),name+' beyond it')
+      }
       assert.ok(!at(st.d+st.half+20,siding/2))
     }
     const side=c.stations.find(s=>s.stop.name==='세마')

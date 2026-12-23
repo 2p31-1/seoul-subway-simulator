@@ -162,12 +162,20 @@ pub fn guideway_deck(b: &Batch, a: f64, z: f64, axis: Axis, second: bool) {
         b.sweep_with(Mat::CEMENT, a, z, &[P(-1., -0.31), P(1., -0.31)], 0xc4cad2, 2.4, 2.5, o);
     }
     let walkway = [P3(-0.36, -0.31, 0.6), P(-0.36, 0.5), P(0.36, 0.5), P3(0.36, -0.31, 0.6)];
-    let along = || Sweep { shift: Some(&mid), ..Sweep::default() };
+    // The coaches need more room on a bend, where the walkway gets narrower
+    // (Jt-wJk5vgaQ shows such a step between Jiseok and Eojeong).
+    let c = &b.course;
+    let pivot = c.length_of_car * 0.348;
+    let sweep = (js::pow(c.length_of_car / 2., 2.) - js::pow(pivot, 2.)) / 2.;
+    let bend = |d: f64| js::max_of([-4., 0., 4.].map(|o| js::abs(c.curvature(js::min(c.length, js::max(0., d + o))))));
+    let half = |d: f64| js::min(0.36, js::max(0.1, mid(d) - c.line.train.width / 2. - 0.045 - sweep * bend(d)));
+    let wide = |d: f64| half(d) / 0.36;
+    let along = || Sweep { shift: Some(&mid), stretch: Some(&wide), ..Sweep::default() };
     for [p, q] in walkway_runs(&b.course, a, z) {
         b.sweep_with(Mat::CEMENT, p, q, &walkway, 0xc6ccd0, 2., 2.5, along());
         for d in [p, q] {
             if d > a && d < z {
-                b.box_(Mat::CEMENT, d, mid(d), 0.095, 0.72, 0.81, 0.05, 0xc6ccd0);
+                b.box_(Mat::CEMENT, d, mid(d), 0.095, half(d) * 2., 0.81, 0.05, 0xc6ccd0);
             }
         }
         for s in [-1., 1.] {

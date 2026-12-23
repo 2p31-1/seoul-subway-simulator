@@ -87,7 +87,7 @@ mod tests {
             }
             count += blocks.len();
         }
-        assert_eq!(count, 306054);
+        assert_eq!(count, 358946);
         assert!(parse_blocks(b"[[1,2").is_err() && parse_blocks(b"[[1.5]]").is_err());
     }
 }

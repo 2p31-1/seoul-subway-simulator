@@ -49,8 +49,15 @@ impl Site<'_> {
         self.b.rod(Mat::BASE, self.at(e), self.at(f), r, color, if r < 0.1 { 1.8 * r } else { 0. });
     }
     pub fn sign(&self, key: Mat, u: f64, v: f64, y: f64, w: f64, h: f64) {
+        self.letter(key, u, v, y, w, h, self.s * HALF);
+    }
+    /// Lettering turned towards the tracks.
+    pub fn sign_back(&self, key: Mat, u: f64, v: f64, y: f64, w: f64, h: f64) {
+        self.letter(key, u, v, y, w, h, -self.s * HALF);
+    }
+    fn letter(&self, key: Mat, u: f64, v: f64, y: f64, w: f64, h: f64, yaw: f64) {
         let d = self.d + self.b.course.dir * u;
-        self.b.face(key, d, self.q + self.s * v, self.base - self.rail + y, w, h, self.s * HALF, geometry::WHITE, 0.);
+        self.b.face(key, d, self.q + self.s * v, self.base - self.rail + y, w, h, yaw, geometry::WHITE, 0.);
     }
 }
 #[derive(Clone, Copy, PartialEq)]

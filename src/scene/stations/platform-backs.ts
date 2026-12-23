@@ -1,6 +1,7 @@
 import type {Course,Platform} from '../../course.ts'
-import type {Batch,ProfilePoint} from '../geometry.ts'
+import {HALF,type Batch,type ProfilePoint} from '../geometry.ts'
 import {gapAt} from '../way.ts'
+import {openPaving} from '../platform-finish.ts'
 
 // Rear edges of the Gyeongbu and Janghang side platforms, where photographs
 // show a wall instead of the plain rail. Heights are read against a 1.96 m
@@ -14,6 +15,13 @@ const paned:Record<string,Paned>={
   // below, green posts, a low row of vents and tall windows up to the roof.
   'P161':{dado:1.22,mid:1.52,top:2.95,colour:0xc4c8c5,frame:0xdcdddb,post:0x4aa07a,bay:4.8,panes:4},
   'P164':{dado:1.24,mid:1.56,top:2.95,colour:0xb7b5ae,frame:0xd6d7d3,post:0x4f8a66,bay:4.8,panes:4}
+}
+
+// Ribbed cream sheets in a green frame. Banghak (#785) has windows all along,
+// Nokcheon (#786, #29600, #33392) a small one in every fourth bay.
+const ribbed:Record<string,{sheet:number;paint:number;rails:number[];window:[number,number];every:number}>={
+  '115':{sheet:0xe2dfcf,paint:0x7f9a86,rails:[.14,1.04,2.22],window:[1.08,2.18],every:1},
+  '117':{sheet:0xe6e4d6,paint:0x5b9a6a,rails:[.14,1.16,2.14],window:[1.2,2.1],every:4}
 }
 
 // Only the Seoul-bound wall of these two has been seen (#5961, #2023, #993).
@@ -94,6 +102,27 @@ export function platformBack(b:Batch,id:string,x:number,s:number,a:number,z:numb
     }
     return true
   }
+  const ribs=ribbed[id]
+  if(ribs){
+    const top=roof-.06,q=x-s*.09,n=Math.round((z-a)/1.24),pitch=(z-a)/n
+    b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.08],[x-s*.2,f+.08],[x-s*.2,f]],0x9b9c98,2)
+    const [low,high]=ribs.window,sheets=ribs.every===1?[[.08,low],[high,top-f]]:[[.08,top-f]]
+    for(const [u,v] of sheets){
+      b.sweep('roof-deck',a,z,[[x-s*.02,f+u],[x-s*.02,f+v]],ribs.sheet,.8,6)
+      b.sweep('base',a,z,[[x+s*.02,f+v],[x+s*.02,f+u]],ribs.sheet)
+    }
+    for(const h of ribs.rails)b.sweep('paint',a,z,[[x-s*.02,f+h-.035],[x-s*.1,f+h-.035],[x-s*.1,f+h+.035],[x-s*.02,f+h+.035]],ribs.paint)
+    for(let i=0;i<=n;i++)b.box('paint',Math.min(z-.05,Math.max(a+.05,a+i*pitch)),q,(f+.08+top)/2,.06,top-f-.08,.075,ribs.paint)
+    if(ribs.every===1){
+      b.sweep('glass',a,z,[[x-s*.02,f+low],[x-s*.02,f+high]],0xb8cdd0)
+      for(const h of [low+.03,high-.03])b.sweep('steel',a,z,[[x-s*.03,f+h-.03],[x-s*.08,f+h-.03],[x-s*.08,f+h+.03],[x-s*.03,f+h+.03]],0xe3e4e0)
+      for(let i=0;i<n;i++)b.box('steel',a+(i+.5)*pitch,x-s*.055,f+(low+high)/2,.05,high-low,.05,0xe3e4e0)
+    }else for(let i=1;i<n;i+=ribs.every){
+      b.box('steel',a+(i+.5)*pitch,x-s*.045,f+(low+high)/2,.05,high-low,pitch-.14,0x2e3332)
+      b.box('glass',a+(i+.5)*pitch,x-s*.075,f+(low+high)/2,.02,high-low-.12,pitch-.26,0x9fb9b4)
+    }
+    return true
+  }
   if(id==='P170'){
     // Bongmyeong (#33432, #34889): translucent blue sheets in a steel frame.
     const top=f+2.02,sheet=0x2f8fd0,head=2.02
@@ -166,6 +195,10 @@ export function passingRails(b:Batch,edge:number,s:number,a:number,z:number,f:nu
       if(marked)b.box('paint',d+o*half,x,f+.98,.062,.16,.062,0xd9a72c)
     }
     for(let j=1;j<14;j++)b.box('steel',d-half+j*half/7,x,f+.57,.016,.74,.016,0x9a9e9d)
+    if(marked&&i%8===3){
+      b.box('steel',d,x+s*.045,f+.66,.02,.64,.86,0xb8bbb9)
+      b.face('caution-plate',d,x+s*.058,f+.66,.84,.62,s*HALF)
+    }
   }
 }
 
@@ -183,21 +216,31 @@ export function jemulpoCeiling(b:Batch,left:number,right:number,a:number,z:numbe
 }
 
 /** Patterned paving, laid just above the plain floor of a platform. */
-export function pavingPattern(b:Batch,id:string,left:number,right:number,a:number,z:number,f:number){
+export function pavingPattern(b:Batch,id:string,left:number,right:number,a:number,z:number,f:number,steps:number){
+  const stone=openPaving(b.course.line.code,id)
   if(id==='120'){
     // Seokgye (#268, #26743): grey bands along the platform, 0.6 m apart.
     const l=left+1.25,r=right-1.25,n=Math.max(1,Math.round((r-l)/1.2)),w=(r-l)/n
-    for(let i=0;i<n;i++)b.sweep('paving-open',a+.3,z-.3,[[l+(i+.25)*w,f+.005],[l+(i+.75)*w,f+.005]],0x85827c,2.12)
+    for(let i=0;i<n;i++){
+      const u=l+(i+.25)*w,v=u+w/2,open=v>(l+r)/2-1.1&&u<(l+r)/2+1.1
+      // The bands beside the steps go on past their opening.
+      for(const [p,q] of open?[[a+.3,steps-7],[steps+7,z-.3]]:[[a+.3,z-.3]])b.sweep(stone,p,q,[[u,f+.005],[v,f+.005]],0x85827c,2.12)
+    }
+  }else if(id==='P142'||id==='P154'){
+    // Gasan (#543) and Hwaseo (#797): plain grey slabs along the doors, waved
+    // tiles behind, green at Gasan.
+    const [l,r]=left>0?[left+1.9,right-.35]:[left+.35,right-1.9]
+    b.sweep('wave-tile',a+.3,z-.3,[[l,f+.005],[r,f+.005]],id==='P142'?0x73887a:0x74776f,.8)
   }else if(id==='158'){
     // Jemulpo (#2041): thin pale strips across and along the dark stone.
-    for(let d=a+2.1;d<z-.4;d+=4.2)b.sweep('paving-open',d-.09,d+.09,[[left+1.25,f+.0045],[right-1.25,f+.0045]],0xc9c6bd,2.12)
-    for(const o of [-1,1])b.sweep('paving-open',a+.3,z-.3,[[(left+right)/2+o*1.05-.09,f+.005],[(left+right)/2+o*1.05+.09,f+.005]],0xc9c6bd,2.12)
+    for(let d=a+2.1;d<z-.4;d+=4.2)b.sweep(stone,d-.09,d+.09,[[left+1.25,f+.0045],[right-1.25,f+.0045]],0xc9c6bd,2.12)
+    for(const o of [-1,1])b.sweep(stone,a+.3,z-.3,[[(left+right)/2+o*1.05-.09,f+.005],[(left+right)/2+o*1.05+.09,f+.005]],0xc9c6bd,2.12)
   }else if(id==='148'){
     // Bucheon (#275, #27779): single black stones in a pale polished floor.
     const m=(left+right)/2,o=Math.min(1.7,(right-left)/2-1.5)
     for(let i=0,d=a+1.6;d<z-1;i++,d+=2.1)for(const k of i%2?[-.1,.62]:[-1,1]){
       const x=m+k*o
-      b.sweep('paving-open',d-.15,d+.15,[[x-.3,f+.005],[x+.3,f+.005]],0x3a3634,2.12)
+      b.sweep(stone,d-.15,d+.15,[[x-.3,f+.005],[x+.3,f+.005]],0x3a3634,2.12)
     }
   }else if(id==='P157'){
     // Byeongjeom (#800): darker brown slabs in patches among the grey ones.
@@ -206,13 +249,22 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
       const h=(i*7919+13)%23
       if(h>13)continue
       const j=h*5%Math.max(1,n-1),w=h%3?1.2:.6
-      b.sweep('paving-open',d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
+      b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
+    }
+  }else if(id==='P171'){
+    // Ssangyong (#289): dark square frames in a row behind the posts. Their
+    // spacing along the platform is an estimate.
+    const [l,r]=left>0?[right-3.5,right-1.1]:[left+1.1,left+3.5]
+    for(let d=a+4;d<z-4;d+=7.2){
+      for(const o of [-1,1])b.sweep(stone,d+o*.9-.3,d+o*.9+.3,[[l,f+.005],[r,f+.005]],0x55565a,2.12)
+      for(const [u,v] of [[l,l+.6],[r-.6,r]])b.sweep(stone,d-.6,d+.6,[[u,f+.005],[v,f+.005]],0x55565a,2.12)
+      b.sweep(stone,d-.6,d+.6,[[l+.6,f+.005],[r-.6,f+.005]],0x9b8a7b,2.12)
     }
   }else if(id==='121'){
     // Sinimun (#789, #26742): grey strips cross every 0.9 m both ways.
     const l=left+(left>0?1.25:.5),r=right-(left>0?.5:1.25),n=Math.max(1,Math.round((r-l)/.9)),w=(r-l)/n
-    for(let i=0;i<n;i++)b.sweep('paving-open',a+.3,z-.3,[[l+(i+.34)*w,f+.005],[l+(i+.66)*w,f+.005]],0x85837f,2.12)
-    for(let d=a+.8;d<z-.6;d+=.9)b.sweep('paving-open',d-.15,d+.15,[[l,f+.0045],[r,f+.0045]],0x85837f,2.12)
+    for(let i=0;i<n;i++)b.sweep(stone,a+.3,z-.3,[[l+(i+.34)*w,f+.005],[l+(i+.66)*w,f+.005]],0x85837f,2.12)
+    for(let d=a+.8;d<z-.6;d+=.9)b.sweep(stone,d-.15,d+.15,[[l,f+.0045],[r,f+.0045]],0x85837f,2.12)
   }
 }
 
@@ -220,11 +272,11 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
 // the one over the entrance higher. The limits along the track are those of
 // the mapped building. It stands clear of the mapped sidings, so its depth
 // and height are estimates.
-export function baebangHall(b:Batch,st:Platform,ground=-1.6){
+export function baebangHall(b:Batch,st:Platform,ground=-1.6,band?:string){
   const s=b.course.dir,near=s*(24.4+gapAt(b.course,st.d)/2),deep=11
   const at=(d:number)=>st.d+s*d,floor=ground-.6
   for(let i=0;i<7;i++){
-    const tall=i===4,p=at(-45+i*8.2),q=at(-45+i*8.2+7.5),a=Math.min(p,q),z=Math.max(p,q),h=tall?11.6:7.8
+    const tall=i===4,p=at(-45+i*8.2),q=at(-45+i*8.2+7.5),a=Math.min(p,q),z=Math.max(p,q),h=ground+(tall?12.6:9.2),mid=ground+7.6
     const line=Array.from({length:9},(_,j):ProfilePoint=>{
       const t=j/8*Math.PI
       return [near+s*deep*(1-Math.cos(t))/2,h-2.6+2.6*Math.sin(t)]
@@ -239,12 +291,13 @@ export function baebangHall(b:Batch,st:Platform,ground=-1.6){
     for(let k=1;k<5;k++)b.box('steel',a+k*(z-a)/5,near+s*(deep+.02),(floor+h-2.6)/2,.05,h-2.6-floor,.05,0x9aa3a6)
     if(i<6){
       const e=at(-45+i*8.2+7.85)
-      b.box('steel',e,near+s*deep/2,(floor+6.2)/2,deep-1.6,6.2-floor,.9,0x6f9d98)
+      b.box('steel',e,near+s*deep/2,(floor+mid)/2,deep-1.6,mid-floor,.9,0x6f9d98)
     }
     if(tall){
       b.box('base',(a+z)/2,near+s*(deep+1.3),ground+3.5,3,.4,12,0xe6e8e8)
       b.box('steel',(a+z)/2,near+s*(deep+.05),ground+1.7,.12,3,6.6,0x3f5a63)
       b.box('base',(a+z)/2,near+s*(deep+2.84),ground+3.5,.06,.55,8,0x2459a8)
+      if(band)b.face(band,(a+z)/2,near+s*(deep+2.875),ground+3.5,4.7,.55,s*HALF)
     }
   }
 }

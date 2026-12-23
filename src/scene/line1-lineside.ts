@@ -14,7 +14,7 @@ const styles:Record<Finish,NoiseRun['style']>={
 }
 // Chainage, distance to the right and level above the rail.
 type Pin=[d:number,x:number,rise:number]
-export type Wall={style:NoiseRun['style'],shrubs:number,seed:number,pins:Pin[]}
+export type Wall={style:NoiseRun['style'],shrubs:number,bank:number,seed:number,pins:Pin[]}
 const cache=new WeakMap<Course,{land:unknown,walls:Wall[]}>()
 
 function locate(c:Course,coarse:number[][],x:number,z:number){
@@ -43,7 +43,7 @@ export function linesideWalls(c:Course):Wall[]{
     const f=c.frame(d)
     coarse.push([d,f.x,f.z])
   }
-  for(const [seed,[,finish,shrubs,xz]] of lineside.entries()){
+  for(const [seed,[,finish,shrubs,xz,bank=0]] of lineside.entries()){
     let pins:Pin[]=[]
     const flush=()=>{
       if(pins.length>1){
@@ -51,7 +51,7 @@ export function linesideWalls(c:Course):Wall[]{
         // Drop the few pins which double back on a tight bend.
         const ahead=pins.filter(([d],i)=>!i||d>Math.max(...pins.slice(0,i).map(p=>p[0]))+.5)
         if(ahead.length>1&&ahead[ahead.length-1][0]-ahead[0][0]>12)
-          walls.push({style:styles[finish],shrubs,seed,pins:ahead})
+          walls.push({style:styles[finish],shrubs,bank,seed,pins:ahead})
       }
       pins=[]
     }
@@ -64,7 +64,7 @@ export function linesideWalls(c:Course):Wall[]{
         // They stand on the formation, or higher where the ground does. The
         // footing reaches down the bank.
         const rise=land?.ground?land.ground(x,z)-p.y:-.6
-        pins.push([p.d,p.x,Math.max(-.6,Math.min(2.4,rise))])
+        pins.push([p.d,p.x,bank||Math.max(-.6,Math.min(2.4,rise))])
       }
     }
     flush()
@@ -82,22 +82,38 @@ function along(pins:Pin[],k:1|2){
   }
 }
 
+// Section of the bank: distance out from the wall and level above the rail.
+const foot=(bank:number)=>{
+  const reach=Math.min(2.4,bank*.8)
+  return [[.12,bank+.1],[reach*.45,bank*.62],[reach,-.6]]
+}
+function bankAt(bank:number,out:number){
+  const [p,q,r]=foot(bank),[u,v]=out<q[0]?[p,q]:[q,r]
+  return u[1]+(v[1]-u[1])*Math.min(1,(out-u[0])/(v[0]-u[0]))
+}
+
 export function line1Lineside(b:Batch,a:number,z:number){
   const c=b.course,land=vergeLand.get(c)
   for(const wall of linesideWalls(c)){
-    const {pins,style,shrubs}=wall,first=pins[0][0],last=pins[pins.length-1][0]
+    const {pins,style,shrubs,bank}=wall,first=pins[0][0],last=pins[pins.length-1][0]
     if(first>=z||last<=a)continue
     const x=along(pins,1),lift=along(pins,2),side=x((first+last)/2)<0?-1:1
     barrier(b,{first,last,side,style,a:Math.max(a,first),z:Math.min(z,last)},side,x,{x,lift})
+    // Earth runs from the foot of the wall down to the formation.
+    if(bank){
+      const slope=foot(bank).map(([u,y])=>[-side*u,y] as [number,number])
+      b.sweep('stone',Math.max(a,first),Math.min(z,last),side>0?slope.reverse():slope,0x7b7c69,2.4,2,x)
+    }
     if(!shrubs||!b.kit.has('Seoul foliage'))continue
     // Slots are counted from the same end in both directions.
-    const pitch=shrubs>1?1.7:4.3,origin=c.dir>0?first:last
+    const hedge=bank>0&&shrubs>1,pitch=hedge?.8:shrubs>1?1.7:4.3,origin=c.dir>0?first:last
     for(let i=0;i*pitch<last-first;i++){
       const rng=random(Math.imul(wall.seed+1,7919)+i*104729),d=origin+c.dir*(i+rng()*.8)*pitch
       if(d<a||d>=z||d<first||d>last||rng()<(shrubs>1?.08:.3))continue
-      const width=1.7+rng()*1.1,p=b.coord(d,x(d)-side*(1.35+rng()*.5),lift(d)-.1)
+      const width=(hedge?2.3:1.7)+rng()*1.1,out=hedge?.35+rng()*1.7:bank?.7+rng()*1.3:1.35+rng()*.5
+      const p=b.coord(d,x(d)-side*out,bank?bankAt(bank,out)-.1:lift(d)-.1)
       if(land&&!land.plantingClear(p.x,p.z,width))continue
-      tree(b,p.x,p.y,p.z,(shrubs>1?1.7:1.1)+rng()*1.1,rng,width,true)
+      tree(b,p.x,p.y,p.z,(hedge?2:shrubs>1?1.7:1.1)+rng()*1.1,rng,width,true)
     }
   }
 }

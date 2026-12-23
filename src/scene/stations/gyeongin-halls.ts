@@ -11,13 +11,20 @@ export type Hall={
   // Tiled columns and any suspended ceiling below the hall.
   post?:'round'|'square'|'plain'|'stone';tile:number;belt?:number;ceiling?:number
   vault?:number
+  /** Glazed drum over the middle of the roof. */
+  drum?:number
+  /** Glass of the barrel over the street stairs. */
+  porch?:number
+  /** Porch in front of the street doors. */
+  portal?:{paint:number;crown:'arch'|'barrel'|'gable';fill:number}
 }
 export type Form={
   // Folded sheets with raised eaves and the later curved version stand on two
   // girders. Wings rise from a single girder, straight or on curved ribs.
   // Sheds and vaults cover both tracks, with translucent sheets over them.
   // A lean roof rises from posts beside the outer wall towards the track.
-  roof:'fold'|'arch'|'wing'|'gull'|'shed'|'vault'|'lean'
+  // A dish is flat between its two rows and rises over the edges.
+  roof:'fold'|'arch'|'dish'|'wing'|'gull'|'shed'|'vault'|'lean'
   rows:1|2
   // Translucent sheets between the opaque ones.
   patch?:number
@@ -42,20 +49,20 @@ const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:n
 export const forms:Record<string,Form>={
   '143':{roof:'fold',rows:2,hall:hall([-19.4,127.7,-25.5,26.6],15.4,0xaeb3aa,0x3b725c,0x9a9d98,0x4d6a74,0xe4dac6,{post:'round',belt:0x9f7770})},
   '144':{roof:'fold',rows:2,hall:hall([-8,50,-14.2,14.2],13.2,0xc08f86,0x9c5f58,0xb9b2a6,0x3f6a64,0xd9d7cf)},
-  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xb88678,0x8f5e55,0x9c4a3e,0x475960,0xcfab9c,{vault:3.1})},
+  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xb88678,0x8f5e55,0xc0452f,0x475960,0xcfab9c,{vault:3.1,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
   '146':{roof:'fold',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
   '147':{roof:'fold',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
-  '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e})},
+  '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e,portal:{paint:0x74c9bb,crown:'arch',fill:0xdcc9bb}})},
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
-  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b})},
+  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xd4d8d6}})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
-  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7})},
+  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c})},
   '154':{roof:'fold',rows:1},
-  '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xb36f5f,0xa58bb4,0x9c9a95,0x487069,0xe1ded3)},
-  '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5)},
-  '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2)},
-  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xc78272,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9})},
+  '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xb36f5f,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8})},
+  '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187})},
+  '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6})},
+  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xc78272,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82})},
   '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x8fb0d2,0xb9bebd,0x4f6f86,0xcfd9e2)},
   '160':{roof:'arch',rows:1,skylight:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
@@ -76,11 +83,11 @@ export const forms:Record<string,Form>={
   '114':{roof:'shed',rows:1},
   '115':{roof:'shed',rows:1},
   '117':{roof:'gull',rows:1,hall:hall([91,145.1,-11.5,11.5],12.4,0xd5cbb8,0x9c7a62,0x9fae9b,0x4b625f,0xd9d5c8)},
-  '118':{roof:'wing',rows:1,hall:hall([91.5,143.2,-17.5,11.5],12.6,0xd3d2ca,0x5f8f7b,0xaab4ae,0x4b636a,0xd9d7cd)},
+  '118':{roof:'wing',rows:1,hall:hall([91.5,143.2,-17.5,11.5],12.6,0xd3d2ca,0x5f8f7b,0xaab4ae,0x4b636a,0xd9d7cd,{porch:0x5f9f98})},
   '119':{roof:'wing',rows:1},
   '120':{roof:'arch',rows:2},
-  '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8})},
-  '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xb9765f,0xd8d2c6,0xb1aea6,0x4d6870,0xd8d5cb)},
+  '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c})},
+  '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xb9765f,0xd8d2c6,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94})},
   '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,31],14.6,0xcbd0d0,0x6f8f9c,0xbdc1c0,0x4c6f7c,0xd3d0c6)},
   '134':{roof:'gull',rows:1},
   '137':{roof:'fold',rows:1},
@@ -90,7 +97,7 @@ export const forms:Record<string,Form>={
   '100':{roof:'lean',rows:1},
   '100-1':{roof:'lean',rows:1},
   '100-2':{roof:'wing',rows:1,hall:hall([-28,0,-16.2,55.9],13.4,0xe3e1da,0x8b8f90,0xc9ccca,0x5f8493,0xdfe0dc)},
-  '100-3':{roof:'fold',rows:2,skylight:0xe2e6e4,hall:hall([-49,-19,-32.2,61.9],14.6,0xdfe0dd,0x55595d,0x6e7274,0x51626d,0xe4e4df)},
+  '100-3':{roof:'dish',rows:2,skylight:0xe2e6e4,hall:hall([-49,-19,-32.2,61.9],14.6,0xdfe0dd,0x55595d,0x6e7274,0x51626d,0xe4e4df)},
   '116':{roof:'wing',rows:1,hall:hall([6,98,-17.8,54.2],42,0xd9d8d3,0x9a9c9b,0xb5b6b3,0x4f6873,0xe4e2dc,{post:'round'})},
   'P144':{roof:'wing',rows:1,hall:hall([-47.7,21.4,-22.5,22.5],12.4,0xc9c7be,0x4c8f7b,0xa4a7a3,0x4a6066,0xd9d6cc)},
   'P145':{roof:'wing',rows:1,hall:hall([102.8,142.1,-28.4,24.9],11.8,0xe2e0d8,0xa77b5d,0xd1d0c9,0x54666d,0xd5d3cb)},
@@ -109,7 +116,7 @@ export const forms:Record<string,Form>={
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},
   'P160':{roof:'wing',rows:1,hall:hall([-126.9,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
   'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc)},
-  'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xd9d7cf,{vault:3})},
+  'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xe0dccf,{post:'plain',vault:3,ceiling:0xa3a6a9})},
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd)},
   'P164':{roof:'wing',rows:1,hall:hall([-4.5,43.7,-34.4,84.1],14.2,0xd8dbdb,0xa3acb0,0xc5cac9,0x4f7683,0xd9dad6)},
   'P165':{roof:'gull',rows:1},

@@ -1,4 +1,5 @@
 //! src/scene/passages.ts
+use super::concourse::{Hall, MOUTH_WIDTH, RISER, station_hall};
 use super::land::Land;
 use super::person::{Person, Terrain};
 use super::platform_access::{PlatformExit, platform_exits};
@@ -15,7 +16,7 @@ pub struct Arrival {
     pub feet: Vector3,
     pub yaw: f64,
     pub d: f64,
-    pub way: Option<[Vector3; 3]>,
+    pub way: Option<Vec<Vector3>>,
 }
 
 /// Longest hall behind the end of the stairs.
@@ -62,12 +63,32 @@ impl Passages {
             }
             let Some(st) = c.stations.iter().find(|st| st.stop.name == e.station && built(st.index) && Self::near(c, st, e)) else { continue };
             self.last = Some(e);
-            return Some(Self::inside(c, st, Some(e)));
+            return Some(Self::inside(c, land, st, Some(e)));
         }
         None
     }
+    /// The ticket hall of a station, where it fits under the street.
+    fn hall(c: &Course, land: &dyn Land, st: &Platform) -> Option<Arc<Hall>> {
+        station_hall(c, st).filter(|hall| hall.buried(c, |x, z| land.ground(x, z)))
+    }
+    /// The bottom and the top of the stairs at one end of a ticket hall.
+    fn mouth(c: &Course, hall: &Hall, i: usize) -> [Vector3; 2] {
+        let (x, top) = (hall.mouths[i], hall.z + hall.mouth_run() - 0.5);
+        [hall.place(c, hall.z + 0.3, x, hall.y), hall.place(c, top, x, hall.y + hall.climb() * RISER)]
+    }
+    fn nearest_mouth(c: &Course, hall: &Hall, e: &Entry) -> usize {
+        let far = [0, 1].map(|i| {
+            let [_, p] = Self::mouth(c, hall, i);
+            (p.x - e.x) * (p.x - e.x) + (p.z - e.z) * (p.z - e.z)
+        });
+        usize::from(far[1] < far[0])
+    }
     /// On the stairs of a station that an exit is nearest to.
-    pub fn inside(c: &Course, st: &Platform, e: Option<&Entry>) -> Arrival {
+    pub fn inside(c: &Course, land: &dyn Land, st: &Platform, e: Option<&Entry>) -> Arrival {
+        if let Some(hall) = Self::hall(c, land, st) {
+            let [foot, end] = Self::mouth(c, &hall, e.map_or(0, |e| Self::nearest_mouth(c, &hall, e)));
+            return Arrival { feet: end, yaw: js::atan2(end.x - foot.x, end.z - foot.z), d: hall.track_d(hall.z), way: Some(vec![foot, end]) };
+        }
         let mut best = None;
         let mut range = f64::INFINITY;
         for r in Self::stairs(c, st).iter() {
@@ -85,13 +106,40 @@ impl Passages {
         let (foot, end) = (place(c, r.d, r.x, r.y), place(c, r.end_d, r.end_x, r.end_y));
         let (dx, dz) = (end.x - foot.x, end.z - foot.z);
         let k = 1.5 / (dx * dx + dz * dz).sqrt();
-        let way = Some([foot, end, v3(end.x + dx * k, end.y, end.z + dz * k)]);
+        let way = Some(vec![foot, end, v3(end.x + dx * k, end.y, end.z + dz * k)]);
         Arrival { feet: end, yaw: js::atan2(dx, dz), d: r.end_d, way }
     }
     fn up(&mut self, c: &Course, land: &dyn Land, around: &impl Terrain, who: &mut Person, built: &impl Fn(usize) -> bool) -> Option<Arrival> {
         let (x, z, feet, wish, stuck) = (who.eye.x, who.eye.z, who.feet, who.wish, who.stuck);
         for st in c.stations.iter().filter(|st| built(st.index)) {
+            let upper = Self::hall(c, land, st);
+            if let Some(above) = &upper {
+                for i in 0..above.mouths.len() {
+                    let [foot, p] = Self::mouth(c, above, i);
+                    let (dx, dz) = (p.x - foot.x, p.z - foot.z);
+                    let run = (dx * dx + dz * dz).sqrt();
+                    let (u, v) = (dx / run, dz / run);
+                    let on = (x - foot.x) * u + (z - foot.z) * v;
+                    let off = (x - foot.x) * v - (z - foot.z) * u;
+                    if on < run * 0.6 || on > run + 1. || off.abs() > MOUTH_WIDTH / 2. || wish.0 * u + wish.1 * v < 0.5 {
+                        continue;
+                    }
+                    if feet < foot.y - 0.5 || feet > p.y + 1.5 {
+                        continue;
+                    }
+                    // Back to where one came from, if by the same stairs.
+                    let back = |e: &&Entry| e.station == st.stop.name && Self::near(c, st, e) && Self::nearest_mouth(c, above, e) == i;
+                    let last = self.last.filter(back);
+                    let Some(e) = last.or_else(|| Self::outside(c, st, p, land)) else { continue };
+                    self.last = Some(e);
+                    return Some(Self::street(e, above.track_d(above.z), land));
+                }
+            }
             for r in Self::stairs(c, st).iter() {
+                // These stairs of the platform lead into the hall.
+                if upper.as_ref().is_some_and(|hall| hall.flights.iter().any(|f| (hall.track_d(f.d) - r.d).abs() < 1.)) {
+                    continue;
+                }
                 let p = place(c, r.end_d, r.end_x, r.end_y);
                 if (p.x - x).abs() > 40. || (p.z - z).abs() > 40. {
                     continue;

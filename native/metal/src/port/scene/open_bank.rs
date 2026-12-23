@@ -1,6 +1,7 @@
 //! `src/scene/open-bank.ts`.
 use crate::course::Course;
 use crate::geom::Color;
+use crate::js;
 
 /// Metro lines whose track beyond the city runs on a ballasted bank with
 /// open grass shoulders. A concrete parapet belongs to their bridges only.
@@ -19,8 +20,40 @@ pub fn open_bank_at(c: &Course, d: f64) -> bool {
     let next = c.stations.get(at.index + 1).unwrap_or(at);
     [at, next].iter().all(|s| s.stop.code.parse().is_ok_and(|n: f64| range.contains(&n)))
 }
+/// Stations and the part of the way between them, from the lower number.
+const OPEN: [(f64, f64, f64, f64); 4] = [(313., 314., 0., 1.), (314., 315., 0., 1.), (315., 316., 0.66, 1.), (316., 317., 0.1, 1.)];
+/// No lineside fence stands on the bank out of the cutting past Baekseok, across
+/// the fields between Daegok and Hwajeong, on the grass before Wondang and up
+/// to the hill beyond it. Cab view yHWBW80aEOk 96–111 s, 207 s, 234 s,
+/// 483–501 s and 600–615 s.
+pub fn unfenced_at(c: &Course, d: f64) -> bool {
+    if c.line.code != "K3" {
+        return false;
+    }
+    let at = c.before(d);
+    let next = c.stations.get(at.index + 1).unwrap_or(at);
+    let number = |code: &str| code.parse().unwrap_or(f64::NAN);
+    let (p, q) = (number(&at.stop.code), number(&next.stop.code));
+    let t = (d - at.d) / js::max(1., next.d - at.d);
+    let (low, high) = (js::min(p, q), js::max(p, q));
+    let u = if p < q { t } else { 1. - t };
+    OPEN.iter().any(|&(from, to, start, end)| low == from && high == to && u >= start && u <= end)
+}
 /// Retaining wall and coping of a cutting on such a section. The concrete
 /// texture is dark brown. A linear tint above 1 brings the walls to the pale
 /// beige of the video, which an sRGB hex colour cannot reach.
 pub const CUTTING_WALL: Color = Color { r: 1.5, g: 1.4, b: 1.2 };
 pub const CUTTING_CAP: Color = Color { r: 1.02, g: 0.96, b: 0.84 };
+pub const CUTTING_RECESS: Color = Color { r: 0.62, g: 0.58, b: 0.5 };
+/// The low end of the cutting between Baekseok and Daegok has a ribbed parapet
+/// on both sides. Cab view yHWBW80aEOk, the frame before the green road bridge.
+/// It starts where the wall top is below this height above the rail.
+pub const RIB_TOP: f64 = 2.8;
+pub fn ribbed_at(c: &Course, d: f64) -> bool {
+    if c.line.code != "K3" {
+        return false;
+    }
+    let at = c.before(d);
+    let next = c.stations.get(at.index + 1).unwrap_or(at);
+    matches!((&*at.stop.code, &*next.stop.code), ("313", "314") | ("314", "313"))
+}
