@@ -6,6 +6,7 @@ import {gapAt,proportions,sidingAt} from './way.ts'
 import {slabLine} from './incheon2-track.ts'
 import {inTwinBore} from './twin-bore.ts'
 import {boreForm,lowFittings,northernKg,wallFittings} from './bores.ts'
+import {drawLink,lineNineLinks} from './tunnel-links.ts'
 import {uiTunnel} from './stations/ui-tunnel.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
@@ -295,6 +296,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const profile=tunnelProfile(shape,wall,roof,cy,base,rise,c.line.code==='Kn'?12:24)
   b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:northernKg(c,(a+z)/2)?0xcac7c6:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
+  if(nine)for(const l of lineNineLinks(c))if(l.high>a&&l.low<z)drawLink(b,a,z,l)
   if(nine&&lineNineWall(c,(a+z)/2)){
     // A single NATM vault, divided all the way up to the crown.
     b.sweep('cement',a,z,[[-.105,-.39],[-.105,6.59],[.105,6.59],[.105,-.39]],0x948e82,3.2,1.5,centre,illumination)

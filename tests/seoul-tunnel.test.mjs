@@ -5,6 +5,8 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube,proportions} from '../src/scene/way.ts'
+import {lineNineLinks} from '../src/scene/tunnel-links.ts'
+import {turnoutsBetween} from '../src/seoul/turnouts.ts'
 import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts,lineNineVaults,lineNineWall} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
@@ -203,4 +205,19 @@ test('The vaults of Line 9 lie at the same places in both directions and clear b
     }
   }
   assert.deepEqual(lineNineVaults(route('Kg',1)),[])
+})
+
+test('Crossovers lie under open vaults beside Eonju and Sports Complex, and the train sounds over them',()=>{
+  for(const dir of [-1,1]){
+    const c=route('K9',dir),links=lineNineLinks(c)
+    assert.equal(links.length,3)
+    for(const l of links){
+      for(const d of [l.low,l.high])assert.ok(lineNineArch(c,d)&&!lineNineWall(c,d))
+      const gap=gapAt(c,l.start)
+      assert.deepEqual([l.axis(l.start),l.axis(l.end)].map(x=>Math.abs(x-(dir<0?0:gap))<.01),[true,false])
+      assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
+      assert.ok(segment(c,(l.low+l.high)/2).sweeps.some(([name])=>name==='chrome'))
+    }
+  }
+  assert.deepEqual(lineNineLinks(route('Kg',1)),[])
 })
