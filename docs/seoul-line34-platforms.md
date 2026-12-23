@@ -319,11 +319,13 @@
 | 신사 337 | 높이 1 m쯤의 돌 난간 | [사진](https://commons.wikimedia.org/wiki/File:Sinsa02.jpg) |
 | 교대 340, 사당 433 | 폭 2.7 m. 실제는 더 넓지만 기둥 두 줄 사이에 맞춤 | 교대는 답사 사진, [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-433-Sadang-station-platform-20181121-132458.jpg) |
 | 매봉 343 | 유리 난간 | [사진](https://commons.wikimedia.org/wiki/File:Mebosta03.jpg) |
-| 가락시장 350, 오금 352, 별내별가람 408 | 계단 대신 에스컬레이터 한 대. 사진에는 두 대이거나 옆에 계단이 있음 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-352-Ogeum-station-platform-20181124-165932.jpg) [사진](https://commons.wikimedia.org/wiki/File:20220319_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 충무로 4호선 423 | 폭 2.4 m | [사진](https://commons.wikimedia.org/wiki/File:Seoul_subway_Line_4_Chungmuro_station_platform_20130503.jpg) |
+| 가락시장 350, 별내별가람 408 | 은색 옆판의 에스컬레이터 두 대가 나란히 있고 벽 쪽으로도 지나갈 수 있음. 승강장 폭 7 m와 6.8 m, 벽과의 거리 1.2 m와 1.7 m는 추정 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) [사진](https://commons.wikimedia.org/wiki/File:20220319_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 오금 352 | 계단 대신 은색 옆판의 에스컬레이터 한 대 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-352-Ogeum-station-platform-20181124-165932.jpg) |
+| 주엽 310, 마두 312, 삼송 318, 불광 322, 신사 337, 잠원 338, 매봉 343, 수유 414, 충무로 4호선 423, 선바위 435 | 벽에서 기둥 줄까지 채우는 폭 2.7 m. 가운데 난간 없음 | [주엽](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4018) [마두](https://commons.wikimedia.org/wiki/File:20210721_%EB%A7%88%EB%91%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [삼송](https://commons.wikimedia.org/wiki/File:Samsong_Station_Platform.JPG) [불광](https://commons.wikimedia.org/wiki/File:Seoul-metro-322-Bulgwang-station-platform-20191022-122032.jpg) [잠원](https://commons.wikimedia.org/wiki/File:Seoul-metro-338-Jamwon-station-platform-20181125-101012.jpg) [수유](https://commons.wikimedia.org/wiki/File:Seoul-metro-414-Suyu-station-platform-20181126-105240.jpg) [충무로](https://commons.wikimedia.org/wiki/File:Seoul_subway_Line_4_Chungmuro_station_platform_20130503.jpg) [선바위](https://commons.wikimedia.org/wiki/File:SMS_435_Seonbawi_Platform_1.jpg) |
+| 삼각지 428 | 폭 2.2 m | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-428-Samgakji-station-platform-20181126-153424.jpg) |
 
 천장 환기구는 마두·백석·화정·경찰병원·진접에 둥근 것을, 압구정·대청·동대문·이촌·사당에 네모난 살창을 8.4 m마다 둔다. 크기와 간격은 사진 추정이다.
-정부과천청사의 계단은 폭 2.4 m로 넓혔고, 진접은 벽 쪽 천장에 밝은 등 띠를 넣었다. 둘 다 사진 추정이다.
+정부과천청사의 계단은 폭 2.9 m로 넓혔고(실제는 더 넓음), 진접은 벽 쪽 천장에 밝은 등 띠를 넣었다. 둘 다 사진 추정이다.
 
 ## 옥수역 지붕
 

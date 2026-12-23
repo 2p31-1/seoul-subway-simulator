@@ -1292,7 +1292,7 @@ export class Station {
   /** Stairs climb in the middle of an island, else along the wall. */
   private get stairAxis(){
     if(this.openStairs&&!this.onIsland)return this.wall+this.lifts[0]*liftWidth-this.lean+this.stairWidth/2
-    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2-(this.form?.lift==='one'?liftWidth/2:0):this.isle?sidingAt(this.c,this.st.d)/2:this.wall+.44+this.stairWidth/2
+    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2-(this.form?.lift==='one'?liftWidth/2:0):this.isle?sidingAt(this.c,this.st.d)/2:this.wall+(this.form?.flightGap??.44)+this.stairWidth/2
   }
   private get stairWidth(){
     const lift=!!this.form?.lift
@@ -1343,7 +1343,8 @@ export class Station {
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     const head=this.hall?f+count*.157:y
     if(kind)flightSides(b,kind,d,x,f,count,width)
-    if(kind!=='lift')for(let j=0;j<count;j++){
+    const moving=kind==='lift'||kind==='pair'
+    if(!moving)for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
@@ -1352,8 +1353,8 @@ export class Station {
     const [own,span]=this.stairWell,axis=turn>0?own:this.wall+this.farWall-own
     if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
       escalator(b,d,x+turn*o*(width/2+(k+.5)*liftWidth),f,count)
-    // Broad flights have a double rail down the middle.
-    if(width>=2.4&&kind!=='lift'&&!open)for(const q of [-.07,.07]){
+    // Broad flights on islands have a double rail down the middle.
+    if(width>=2.4&&!moving&&!open&&this.onIsland)for(const q of [-.07,.07]){
       b.rod('steel',b.coord(d,x+q,f+.86),b.coord(d+count*.292,x+q,head+.86),.026,0xc9cbca)
       for(let j=0;j<=count;j+=6)b.pole('steel',d+j*.292,x+q,f+j*.157+.43,.018,.86,0xc4c6c4)
     }
@@ -1362,7 +1363,7 @@ export class Station {
       if(kind){
         // Only the edge of the ceiling above the flight is closed.
         if(y-top>.02)b.box('paint',d+count*.146,x+o*(width/2+.06),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
-        if(kind==='lift')continue
+        if(moving)continue
       }else if(open){
         // Only the opening through the ceiling is walled.
         if(y-top>.02&&(o*turn>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
