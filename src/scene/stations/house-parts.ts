@@ -9,7 +9,8 @@ export type Site={
   box:(key:string,u:number,v:number,y:number,along:number,deep:number,high:number,color:number)=>void
   quad:(color:number,...p:[number,number,number][])=>void
   rod:(p:[number,number,number],q:[number,number,number],r:number,color:number)=>void
-  sign:(key:string,u:number,v:number,y:number,w:number,h:number)=>void
+  // `back` turns the lettering towards the tracks.
+  sign:(key:string,u:number,v:number,y:number,w:number,h:number,back?:boolean)=>void
 }
 // A tiled hip-and-gable roof with lifted corners, its ridge along `axis`.
 export function tiled(s:Site,cu:number,cv:number,a:number,b:number,eave:number,ridge:number,axis:'u'|'v',

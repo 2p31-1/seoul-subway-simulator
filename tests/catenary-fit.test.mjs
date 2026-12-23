@@ -6,6 +6,8 @@ import {Course} from '../src/course.ts'
 import {hanLayout,hanPosition,hanSiding} from '../src/scene/han.ts'
 import {guroLayout,guroStation} from '../src/scene/guro-yard.ts'
 import {hanSupport,overhead,support,supports} from '../src/scene/catenary.ts'
+import {gapAt} from '../src/scene/way.ts'
+import {neighbourRoads} from '../src/scene/stations/neighbour.ts'
 
 function fittings(course){
   const boxes=[]
@@ -112,3 +114,21 @@ for(const dir of [1,-1]){
     }
   })
 }
+
+test('Sangbong masts stand clear of the refuge track beside the platform',()=>{
+  for(const dir of [1,-1]){
+    const {tracks,plan}=departure(db,'Kc',dir>0?0:-1,dir)
+    const c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code==='K120')
+    let moved=0
+    supports(st.d-90,st.d+90,d=>{
+      const b=fittings(c),gap=gapAt(c,d),[left,right]=dir>0?[-10.55,gap+2.61]:[-2.61,gap+10.55]
+      support(b,d,[0,gap],left,right)
+      const feet=b.boxes.filter(q=>q.material==='cement').map(q=>q.x)
+      assert.equal(feet.length,2)
+      const [{axis}]=neighbourRoads(c,d-1,d+1)
+      for(const x of feet)assert.ok(Math.abs(x-axis(d))>1.98,d+' '+x)
+      if(!feet.includes(left)||!feet.includes(right))moved++
+    })
+    assert.ok(moved>3)
+  }
+})

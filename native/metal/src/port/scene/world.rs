@@ -39,6 +39,7 @@ use super::airport_stations::airport_light;
 use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
+use super::concourse::Upstairs;
 use super::far_bridges::FarBridges;
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
@@ -63,7 +64,7 @@ use super::train_contact::Contact;
 use super::way::{Gap, flatten};
 use super::wayside::Lamps;
 use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::lines::Network;
 use crate::material::{Mat, Surfaces, mat};
@@ -89,11 +90,15 @@ struct Track {
 }
 struct Stop {
     station: Box<Station>,
-    /// Drawn in this order: the leaves of the passing track, the body, then
-    /// the three sets of sliding parts.
+    /// Drawn in this order: the leaves of the passing track, the lining of
+    /// the stairs, the body, then the three sets of sliding parts.
     leaves: Option<[ModelId; 2]>,
+    shaft: Option<Shown>,
     body: Shown,
     slides: [ModelId; 3],
+    /// The ticket hall takes the place of the lining while `open`.
+    hall: Option<Shown>,
+    open: bool,
 }
 /// The land and the roofs as a flight sees them, and what a person walks on.
 struct Air(Arc<City>, Arc<SeoulLand>, Footing);
@@ -363,13 +368,13 @@ impl RailWorld {
     /// has the platforms.
     #[cfg(any(test, feature = "oracle"))]
     pub fn ways(&self, station: usize) -> Vec<super::passages::Arrival> {
-        let (c, st) = (&*self.course, &self.course.stations[station]);
+        let (c, st, land) = (&*self.course, &self.course.stations[station], &*self.air.1);
         let p = c.frame(st.d);
         let near = |e: &&super::subway_entrances::Entry| e.station == st.stop.name && (p.x - e.x).hypot(p.z - e.z) < 500.;
         let ways = super::subway_entrances::entrances().filter(near);
-        let mut out: Vec<_> = ways.flat_map(|e| [Passages::street(e, st.d, &*self.air.1), Passages::inside(c, st, Some(e))]).collect();
+        let mut out: Vec<_> = ways.flat_map(|e| [Passages::street(e, st.d, land), Passages::inside(c, land, st, Some(e))]).collect();
         if out.is_empty() {
-            out.push(Passages::inside(c, st, None));
+            out.push(Passages::inside(c, land, st, None));
         }
         out
     }
@@ -480,9 +485,14 @@ impl RailWorld {
         if self.work.cancel(Key::Station(i)) {
             return;
         }
+        // The hall is painted with the signs of its station, which go now.
+        while self.work.waits_for(Key::Hall(i)) {
+            let Some((key, piece)) = self.work.wait() else { break };
+            self.accept(key, piece, sink);
+        }
         if let Some(stop) = self.stations.remove(&i) {
             self.air.2.drop_station(i);
-            stop.body.remove(&self.kit, sink);
+            [stop.shaft, stop.hall].into_iter().flatten().chain([stop.body]).for_each(|shown| shown.remove(&self.kit, sink));
             stop.slides.into_iter().chain(stop.leaves.into_iter().flatten()).for_each(|id| sink.remove(id));
             stop.station.labels.dispose();
         }
@@ -496,11 +506,21 @@ impl RailWorld {
                 }
             }
             (Key::Station(i), Piece::Station(mut station)) => {
-                self.air.2.station(i, [&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
+                let solid = [&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model];
+                self.air.2.station(i, solid, station.shaft.as_ref());
                 let leaves = station.passing.as_ref().map(|p| p.leaves.each_ref().map(|l| sink.insert(l.model.clone())));
+                let shaft = station.shaft.take().map(|m| Shown::new(m, sink));
                 let body = Shown::new(std::mem::take(&mut station.model), sink);
                 let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
-                self.stations.insert(i, Stop { station, leaves, body, slides });
+                self.stations.insert(i, Stop { station, leaves, shaft, body, slides, hall: None, open: false });
+            }
+            (Key::Hall(i), Piece::Hall(hall)) => {
+                let (mut model, shells) = *hall;
+                let stop = self.stations.get_mut(&i).expect("a hall outlives its station");
+                // `visit` shows it.
+                model.nodes[0].visible = false;
+                stop.hall = Some(Shown::new(model, sink));
+                self.air.2.hall(i, shells);
             }
             (Key::Bridge(i), Piece::Bridge(model)) => {
                 self.bridges.insert(i, Some(Shown::new(model, sink)));
@@ -508,6 +528,36 @@ impl RailWorld {
             (Key::Plot(plot), Piece::Plot(built)) => self.ground.accept(plot, built, sink),
             (Key::Town(job), Piece::Town(piece)) => self.skyline.accept(sink, job, piece),
             _ => unreachable!("a piece of another kind"),
+        }
+    }
+    /// Somebody on foot near a station finds its ticket hall there. It is
+    /// built when first needed.
+    fn visit(&mut self, until: Option<Rank>, sink: &mut dyn SceneSink) {
+        let at = self.on_foot().then_some(self.view.flight.distance);
+        let (c, land) = (self.course.clone(), self.air.1.clone());
+        let buried = |upstairs: &Upstairs| upstairs.hall.buried(&c, |x, z| land.ground(x, z));
+        let near = |st: &Platform| at.is_some_and(|d| (st.d - d).abs() < st.half + 60.);
+        let mut asked = false;
+        for (&i, stop) in &self.stations {
+            let Some(upstairs) = &stop.station.upstairs else { continue };
+            if stop.hall.is_none() && near(&upstairs.st) && buried(upstairs) {
+                self.work.request(Key::Hall(i), Rank::Station as u8, Job::Hall(upstairs.clone()));
+                asked = true;
+            }
+        }
+        if asked {
+            self.collect(until, sink);
+        }
+        for (&i, stop) in &mut self.stations {
+            let Some(upstairs) = stop.station.upstairs.as_ref().filter(|_| at.is_some() || stop.open) else { continue };
+            let deep = buried(upstairs);
+            let open = near(&upstairs.st) && deep && stop.hall.is_some();
+            if open != stop.open {
+                stop.open = open;
+                stop.hall.iter().for_each(|hall| sink.set_node_visible(hall.id, 0, open));
+                stop.shaft.iter().for_each(|shaft| sink.set_node_visible(shaft.id, 0, !open));
+            }
+            self.air.2.visit(i, open, open || !deep);
         }
     }
     /// Put what has been built on screen. `until` waits for all pieces up to
@@ -603,6 +653,7 @@ impl RailWorld {
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
+        self.visit(until, sink);
         if self.on_foot() {
             let at = self.view.flight.position;
             self.air.2.follow(d, at.x, at.z, active, until.is_some(), &self.ground);
@@ -804,8 +855,10 @@ impl RailWorld {
     /// Take the whole scene out of the renderer.
     pub fn dispose(mut self, sink: &mut dyn SceneSink) {
         self.restore(sink);
-        let stations: Vec<usize> = self.stations.keys().copied().collect();
-        stations.into_iter().for_each(|i| self.drop_station(i, sink));
+        // While one goes, another may still arrive.
+        while let Some(&i) = self.stations.keys().next() {
+            self.drop_station(i, sink);
+        }
         let kit = &self.kit;
         self.track.drain().for_each(|(_, t)| t.shown.remove(kit, sink));
         self.bridges.drain().filter_map(|b| b.1).for_each(|b| b.remove(kit, sink));

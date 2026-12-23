@@ -4,7 +4,7 @@ use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::open_station::Apron;
+use crate::scene::open_station::{Apron, lay_deck};
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
@@ -133,7 +133,7 @@ pub fn dobongsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
         ends(b, a, z, left, right, f);
         steps((left + right) / 2.);
     }
-    b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
+    lay_deck(b, st, aprons, a, z, lo, hi, 0x767771);
     iris_garden_centre(b, c.surface_level(st.d));
     passage(b, st, at(door + 0.5), if west < 0. { lo } else { hi }, west, f, pitch, labels);
 }
@@ -345,15 +345,15 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
         if js::abs(d - st.d) < 8.4 {
             continue;
         }
-        b.box_(Mat::RUBBER, d, x, f + 2.78, if screen { 2.5 } else { 3.3 }, if screen { 0.72 } else { 0.46 }, 0.15, 0x23272a);
+        b.box_(Mat::RUBBER, d, x, f + 2.78, if screen { 2.5 } else { 3.8 }, if screen { 0.72 } else { 0.5 }, 0.15, 0x23272a);
         for s in [-1., 1.] {
             b.face(
-                if screen { labels.led } else { labels.platform },
+                if screen { labels.led } else { labels.exit },
                 d + s * 0.081,
                 x,
                 f + 2.78,
-                if screen { 2.4 } else { 2.2 },
-                if screen { 0.66 } else { 0.44 },
+                if screen { 2.4 } else { 3.7 },
+                if screen { 0.66 } else { 0.4625 },
                 if s > 0. { PI } else { 0. },
                 WHITE,
                 0.,
@@ -405,7 +405,7 @@ fn passage(b: &Batch, st: &Platform, d: f64, wall: f64, k: f64, f: f64, pitch: f
         b.box_(Mat::STRIP, d + s * 1.3, x, top - 0.03, reach - 1., 0.04, 0.1, 0xf6f7ee);
     }
     b.box_(Mat::PAINT, d, wall - k * 0.12, top - 0.3, 0.13, 0.44, 3.5, NAVY);
-    b.face(labels.exit, d, wall - k * 0.2, top - 0.3, 1.8, 0.4, -k * HALF, WHITE, 0.);
+    b.face(labels.exit, d, wall - k * 0.2, top - 0.3, 3.2, 0.4, -k * HALF, WHITE, 0.);
     b.box_(Mat::BASE, d, wall, top + 0.06, 0.24, 0.24, pitch, 0xd6d2c5);
     b.box_(Mat::PAINT, st.d, wall + k * 0.3, SILL - 0.42, 0.05, 0.1, 2. * st.half, GREEN);
 }

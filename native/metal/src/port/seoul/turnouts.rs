@@ -6,8 +6,11 @@ use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::gaehwa::scissors_axes;
-use crate::scene::hanyang_yard::hanyang_side;
+use crate::scene::geumjeong::geumjeong_through;
+use crate::scene::hanyang_yard::{hanyang_outer, hanyang_side};
+use crate::scene::incheon_terminal::incheon_start;
 use crate::scene::oryu_yard::oryu_axes;
+use crate::scene::stations::everline_yard::everline_axes;
 use crate::scene::turnout::{platform_reach, rail_centre};
 use crate::scene::verge::verge_land;
 use crate::scene::way::depot_lead;
@@ -34,23 +37,29 @@ pub struct Turnout {
 
 // Offsets of the roads beside the player's. Some are drawn by modules of their
 // own: the loops at Hanyang Univ. at Ansan, the yards at Oryu-dong and
-// Seongsu, the points outside Gaehwa and the sidings which come from the map.
-fn axes(c: &Course, joins: &[Join], d: f64) -> Vec<f64> {
+// Seongsu, the points outside Gaehwa, the through tracks at Geumjeong, the
+// crossovers of the EverLine and the sidings which come from the map. Those are only drawn in part. `whole` asks
+// for all of their length.
+fn axes(c: &Course, joins: &[Join], d: f64, whole: bool) -> Vec<f64> {
     let mut out = yongsan_north_roads(c, d).unwrap_or_else(|| road_axes(c, d, false));
     let side = hanyang_side(c, d, -1.);
     if side != 0. {
-        out.push(-side);
+        out.push(hanyang_outer(c, d) - side);
     }
     out.extend(oryu_axes(c, d));
     out.extend(scissors_axes(c, d));
     out.extend(depot_lead(c, d));
+    out.extend(geumjeong_through(c, d).into_iter().flatten());
+    everline_axes(c, d, &mut out);
     seongsu_links(c, d, &mut out);
     if joins.is_empty() {
         return out;
     }
-    // way.ts lays the mapped sidings in the open, clear of the platforms.
+    // way.ts lays the mapped sidings in the open, clear of the platforms and
+    // of the terminal at Incheon.
     let st = c.nearest(d);
-    if !c.tunnel(d) && (st.absent || (d - st.d).abs() >= platform_reach(c, st, d - st.d)) {
+    let terminal = || incheon_start(c).is_some_and(|start| (d - start) * c.dir >= 0.);
+    if whole || !c.tunnel(d) && !terminal() && (st.absent || (d - st.d).abs() >= platform_reach(c, st, d - st.d)) {
         for j in joins {
             let (from, to) = (j.points[0][0], j.points[j.points.len() - 1][0]);
             // Some come from another level and meet the running road beyond.
@@ -97,22 +106,24 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
     let mut out = vec![];
     let gauge = 2. * rail_centre(c.line.train.gauge);
     let joins = joins_between(c, a - 130., z + 130.);
-    let at = |d: f64, side: f64| beside(&axes(c, &joins, d), side);
+    let at = |d: f64, side: f64, whole: bool| beside(&axes(c, &joins, d, whole), side);
     let both = |d: f64| {
-        let axes = axes(c, &joins, d);
+        let axes = axes(c, &joins, d, false);
         [beside(&axes, -1.), beside(&axes, 1.)]
     };
     let within = |list: &[f64]| list.iter().rfind(|x| **x < gauge).copied().unwrap_or(f64::NEG_INFINITY);
     let beyond = |list: &[f64]| list.iter().find(|x| **x >= gauge).copied().unwrap_or(f64::INFINITY);
     // How many are about to pass the point where the rails cross.
-    let count = |list: &[f64]| list.iter().filter(|x| **x > 0.7 && **x < gauge).count();
+    let count = |list: &[f64], least: f64| list.iter().filter(|x| **x > least && **x < gauge).count();
     let mut last = both(a);
     let mut d = a + STEP;
     while d <= z {
         let now = both(d);
         for (i, side) in [-1., 1.].into_iter().enumerate() {
             let (p, q) = (&last[i], &now[i]);
-            let (n, m) = (count(p), count(q));
+            // One road can come in while another goes on to its blade.
+            let least = if count(p, 0.7) == count(q, 0.7) { 0.35 } else { 0.7 };
+            let (n, m) = (count(p, least), count(q, least));
             let opens = if n > m && beyond(q) - within(p) < 1. {
                 1.
             } else if n < m && beyond(p) - within(q) < 1. {
@@ -123,18 +134,20 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
             let (mut from, mut to) = if opens > 0. { (d - STEP, d) } else { (d, d - STEP) };
             for _ in 0..16 {
                 let mid = (from + to) / 2.;
-                if count(&at(mid, side)) >= n.max(m) {
+                if count(&at(mid, side, false), least) >= n.max(m) {
                     from = mid;
                 } else {
                     to = mid;
                 }
             }
             let frog = (from + to) / 2.;
-            // Follow the same road back to where its blade meets the stock rail.
+            // Follow the same road back to where its blade meets the stock rail,
+            // which can be under a platform. Where it runs into a third road that
+            // opens again, their meeting is the nearest it comes.
             let (mut toe, mut gap, mut pace) = (frog, gauge, 0.);
             while gap >= BLADE && (frog - toe) * opens < 120. {
-                let next = nearest(&at(toe - opens, side), gap - pace);
-                if (next - gap + pace).abs() > 0.6 {
+                let next = nearest(&at(toe - opens, side, true), gap - pace);
+                if (next - gap + pace).abs() > 0.6 || gap <= 0.7 && next > gap {
                     break;
                 }
                 pace = gap - next;
@@ -144,7 +157,7 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
             if gap > 0.7 || toe == frog {
                 continue;
             }
-            let slope = (nearest(&at(frog + opens, side), gauge) - nearest(&at(frog - opens, side), gauge)).abs() / 2.;
+            let slope = (nearest(&at(frog + opens, side, false), gauge) - nearest(&at(frog - opens, side, false), gauge)).abs() / 2.;
             // The road that turns away from the other one takes the curve.
             let bend = c.frame(js::max(toe, frog)).yaw - c.frame(js::min(toe, frog)).yaw;
             let away = side * c.layout_sign(frog) * opens;

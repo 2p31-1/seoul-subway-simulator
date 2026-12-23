@@ -5,6 +5,7 @@
 //!
 //! Everything runs on the caller's thread, except for the opening of a
 //! scene. It takes seconds, and the renderer is lent to it for that time.
+use super::about;
 use crate::audio::Sound;
 use crate::host::pose::{Pose, place};
 use crate::ui::{paint::Glass, view::Patch};
@@ -49,7 +50,8 @@ pub enum Request {
     /// A tick of the lever on a phone.
     Haptic(i32),
     Fullscreen,
-    Browse(&'static str),
+    /// Show a page in the browser, or a file which comes with the app.
+    Browse(String),
 }
 
 /// The scene of a trip to be made.
@@ -649,7 +651,14 @@ impl Native {
                 Order::Keep(trip) => self.requests.push(Request::Keep(trip)),
                 Order::Haptic(notch) => self.requests.push(Request::Haptic(notch)),
                 Order::Fullscreen => self.requests.push(Request::Fullscreen),
-                Order::Browse(url) => self.requests.push(Request::Browse(url)),
+                Order::Browse(url) => self.requests.push(Request::Browse(url.into())),
+                Order::Report(mut facts) => {
+                    (facts.app, facts.device, facts.system) = (about::app(), about::device(), about::system());
+                    if let Some(sound) = &self.sound {
+                        facts.sound = format!("{} · {}", facts.sound, sound.describe().replace('\n', " · "));
+                    }
+                    self.requests.push(Request::Browse(facts.address()));
+                }
             }
         }
         self.start();

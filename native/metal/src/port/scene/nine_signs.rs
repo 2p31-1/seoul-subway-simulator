@@ -1,7 +1,7 @@
 //! Line 9 signs (src/scene/nine-signs.ts).
 use super::korean_signs::{address, hue, same, station_font};
 use super::sign_readings::readings;
-use crate::canvas::{hex, Align, Baseline, Font, Ink, Pen};
+use crate::canvas::{hex, Align, Baseline, Font, Gradient, Ink, Join, Pen};
 use crate::course::{Course, Platform};
 use crate::identity::display_line;
 use crate::js;
@@ -48,6 +48,9 @@ pub struct NineSigns {
     pub far_platform: SignKey,
     pub exit: SignKey,
     pub pole: SignKey,
+    /// Screens over the doors of the later phases, on this face and the other.
+    pub screen: Option<SignKey>,
+    pub far_screen: Option<SignKey>,
     pub islands: Option<IslandSigns>,
 }
 /// What the painters share.
@@ -319,10 +322,9 @@ fn illuminated(p: &Pen, s: &Stop, Pair { prev, next }: Pair, side: f64) {
 }
 // Separate door strips on the islands. At shared stops, e.g. Yeouido,
 // the red upper strip shows the two express calls and skips local stops.
+// The words are printed on the head itself, so the ground stays clear.
 // https://commons.wikimedia.org/wiki/File:20250601_9호선_여의도역_스크린도어.jpg
 fn lintel(p: &Pen, s: &Stop, local: Pair, rapid: Pair, side: f64, split: bool, is_express: bool) {
-    p.set_fill_style(hex(0x414345));
-    p.fill_rect(0., 0., 960., 160.);
     let both = !split && fast(s);
     let pair = if is_express && split { rapid } else { local };
     if both {
@@ -336,6 +338,10 @@ fn lintel(p: &Pen, s: &Stop, local: Pair, rapid: Pair, side: f64, split: bool, i
             text(p, &next.name, 480. + 324. * side, 27., 32., 262., WHITE, 600, Align::Center);
             triangle(p, 480. + 168. * side, 25., side, 10., WHITE);
         }
+        p.set_fill_style(hex(0xe6e8e8));
+        for d in [-1., 1.] {
+            p.fill_rect(480. + d * 290. - 150., 60., 300., 2.);
+        }
     } else if is_express {
         express(p, 480., 25., 49.);
     }
@@ -348,11 +354,11 @@ fn lintel(p: &Pen, s: &Stop, local: Pair, rapid: Pair, side: f64, split: bool, i
             continue;
         };
         let x = 480. + 324. * d;
-        let col = if same(stop, pair.next) { WHITE } else { hex(0xb3b5b5) };
+        let col = if same(stop, pair.next) { WHITE } else { hex(0xa4a7a9) };
         text(p, &stop.name, x, y, 34., 235., col, 600, Align::Center);
         text(p, &stop.en, x, y + 36., 22., 234., col, 500, Align::Center);
         if same(stop, pair.next) {
-            triangle(p, 480. + d * 186., y, side, 10., if is_express { hex(0xfa4452) } else { WHITE });
+            triangle(p, 480. + d * 186., y, side, 10., if is_express { hex(0xfa4452) } else { hex(0xf3c23a) });
         }
     }
 }
@@ -478,6 +484,80 @@ fn platform(p: &Pen, pair: Pair, last: &Stop, express: bool) {
     );
 }
 
+/// Two screens beside each other over the doors of the later phases: the next
+/// two trains on blue and a moving picture. Photos 33792, 33798 and 33773.
+fn screens(p: &Pen, last: &Stop) {
+    p.set_fill_style(hex(0x14171a));
+    p.fill_rect(0., 0., 372., 192.);
+    p.fill_rect(396., 0., 372., 192.);
+    let mut sky = Gradient::linear(0., 0., 0., 110.);
+    sky.add_color_stop(0., hex(0x1d86c8));
+    sky.add_color_stop(1., hex(0x0c3f78));
+    p.set_fill_style(&sky);
+    p.fill_rect(8., 8., 356., 92.);
+    p.set_fill_style(hex(0x07111c));
+    p.fill_rect(8., 100., 356., 84.);
+    let amber = hex(0xffe06a);
+    text(p, "이번 열차", 18., 25., 18., 120., amber, 600, Align::Left);
+    text(p, &last.name, 186., 62., 46., 330., WHITE, 600, Align::Center);
+    text(p, "다음 열차", 18., 113., 18., 120., amber, 600, Align::Left);
+    text(p, &last.name, 186., 144., 40., 330., WHITE, 600, Align::Center);
+    p.set_fill_style(hex(0xd8a13c));
+    p.fill_rect(20., 172., 332., 4.);
+    for (x, color) in [(60., 0x58d35c), (186., 0x58d35c), (312., 0xe4444a)] {
+        circle(p, x, 174., 6., hex(color));
+    }
+    // No real advertisement is copied.
+    p.set_fill_style(hex(0xc9d3cf));
+    p.fill_rect(404., 8., 356., 176.);
+    p.set_fill_style(hex(0x8fa99c));
+    p.fill_rect(404., 118., 356., 66.);
+    for i in 0..5 {
+        let odd = i % 2 == 1;
+        p.set_fill_style(hex(if odd { 0xe8e4d8 } else { 0x5f7f8d }));
+        p.fill_rect(432. + i as f64 * 62., if odd { 72. } else { 58. }, 44., 84.);
+    }
+}
+/// The coloured lines are a pattern, not a copy of the operator's map.
+pub fn network(p: &Pen) {
+    p.set_fill_style(hex(0xf5f5f1));
+    p.fill_rect(0., 0., 512., 384.);
+    p.set_fill_style(hex(0x4b5056));
+    p.fill_rect(0., 0., 512., 34.);
+    text(p, "광역전철 노선도", 14., 18., 20., 300., WHITE, 600, Align::Left);
+    p.set_fill_style(hex(0xcfe3ee));
+    p.fill_rect(14., 222., 484., 20.);
+    let routes: [(u32, &[[f64; 2]]); 10] = [
+        (0x0052a4, &[[60., 60.], [150., 120.], [240., 150.], [262., 230.], [190., 300.], [110., 360.]]),
+        (0x00a84d, &[[150., 130.], [330., 130.], [360., 200.], [330., 276.], [170., 276.], [140., 200.], [150., 130.]]),
+        (0xef7c1c, &[[90., 70.], [200., 110.], [300., 170.], [340., 300.], [430., 350.]]),
+        (0x00a5de, &[[420., 56.], [300., 110.], [266., 200.], [250., 360.]]),
+        (0x996cac, &[[30., 150.], [130., 170.], [260., 160.], [400., 180.], [490., 150.]]),
+        (0xcd7c2f, &[[60., 100.], [170., 90.], [280., 90.], [420., 110.]]),
+        (0x747f00, &[[390., 60.], [390., 240.], [330., 310.], [120., 320.], [40., 290.]]),
+        (0xe6186c, &[[450., 130.], [420., 240.], [440., 340.]]),
+        (0xbdb092, &[[30., 214.], [150., 258.], [300., 262.], [400., 290.], [480., 310.]]),
+        (0x77c4a3, &[[20., 120.], [200., 190.], [320., 190.], [494., 90.]]),
+    ];
+    p.set_line_width(4.);
+    p.set_line_join(Join::Round);
+    for (color, q) in routes {
+        p.set_stroke_style(hex(color));
+        p.begin_path();
+        p.move_to(q[0][0], q[0][1]);
+        for [x, y] in &q[1..] {
+            p.line_to(*x, *y);
+        }
+        p.stroke();
+        for pair in q.windows(2) {
+            let ([x, y], [u, v]) = (pair[0], pair[1]);
+            for k in [0., 1., 2., 3.] {
+                circle(p, x + (u - x) * k / 4., y + (v - y) * k / 4., 2.4, WHITE);
+            }
+        }
+    }
+}
+
 pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>], make: Make) -> NineSigns {
     let s = &st.stop;
     let phase1 = address(&s.code) <= 925.;
@@ -526,7 +606,14 @@ pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>]
             text(p, reading(s), 192., 411., 29., 344., col, 500, Align::Center);
         }),
     );
-    let base = NineSigns { name, opposite, header, far_header, platform: active, far_platform, exit: out, pole, islands: None };
+    let mut late = |id: &'static str, dir: Dir| {
+        let n = nine.clone();
+        let paint = move |p: &Pen| screens(p, if dir > 0. { n.sorted.last() } else { n.sorted.first() }.unwrap());
+        (!phase1).then(|| make(id, 768, 192, 1.25, Box::new(paint)))
+    };
+    let screen = late("screen", dir);
+    let far_screen = late("farScreen", -dir);
+    let base = NineSigns { name, opposite, header, far_header, platform: active, far_platform, exit: out, pole, screen, far_screen, islands: None };
     if !split {
         return base;
     }

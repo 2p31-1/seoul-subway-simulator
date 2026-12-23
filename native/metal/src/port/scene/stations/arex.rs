@@ -9,6 +9,7 @@ use super::arex_yeongjong::yeongjong_roof;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::scene::open_station::lay_deck;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::way::{gap_at, siding_at};
@@ -35,8 +36,7 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
     let hi = gap - lo;
     ends(s);
     paving(s, if code == "A072" { 26. } else { 8.6 }, if code == "A07" { 0x55575a } else if code == "A08" { 0x3c4044 } else { 0x6b6c6c });
-    let slab = [P(lo + 0.06, -1.36), P(lo + 0.06, -0.42), P(hi - 0.06, -0.42), P(hi - 0.06, -1.36)];
-    b.sweep(Mat::CEMENT, a, z, &slab, 0x767771, 2.2, 3.2);
+    lay_deck(b, st, aprons, a, z, lo + 0.06, hi - 0.06, 0x767771);
     // Opening for the stairs up to the concourse above the tracks.
     let hole = if c.dir > 0. { [st.d - 5.6, st.d + 12.] } else { [st.d - 12., st.d + 5.6] };
     match code {

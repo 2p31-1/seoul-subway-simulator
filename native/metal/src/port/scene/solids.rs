@@ -8,7 +8,15 @@ use crate::model::{Instance, Model, Shape, Topology};
 use std::sync::Arc;
 
 /// Painted light and leaves. Nobody stands on them.
-const AIRY: [Mat; 5] = [mat("reflection"), mat("shadow"), mat("Grove shade"), mat("Seoul contact"), mat("Seoul foliage")];
+const AIRY: [Mat; 7] = [
+    mat("reflection"),
+    mat("shadow"),
+    mat("Grove shade"),
+    mat("Seoul contact"),
+    mat("Seoul foliage"),
+    mat("gate-arm"),
+    mat("glint"),
+];
 
 #[derive(Clone, Debug)]
 enum Places {

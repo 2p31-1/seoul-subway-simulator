@@ -7,16 +7,20 @@
 //! platforms except at Gajeong and Incheon City Hall. The plan below keeps
 //! what the platform photographs linked from docs/seoul-station-survey.md
 //! show to differ. Dimensions are estimated from doors, people and trains.
+use super::fit_out::glint;
 use super::incheon2::{band, incheon2, seat, stone};
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::{Flight, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::platform_finish::GLOSS_PAVING;
 use crate::scene::signs::Signs;
+use crate::scene::spare_cars::car_centres;
 use crate::scene::station_survey::station_survey;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -75,7 +79,7 @@ fn plan(code: &str) -> Option<Plan> {
         "I221" => Plan { posts: Some(RED), ..lit(&[(Disc, 1.2, 2.8), (Disc, 2.4, 4.2), (Cross, 3.2, 8.4)]) },
         "I222" => lit(&[(Cross, 2.9, 4.2), (Disc, 1.2, 4.2)]),
         "I223" => Plan { stone: true, ..lit(&[(Cross, 2.8, 2.8), (Disc, 1.2, 4.2)]) },
-        "I224" => bars(&[(Cross, 1.3, 4.2), (Long, 2.9, 4.2)]),
+        "I224" => bars(&[(Cross, 1.3, 4.2), (Long, 2.9, 4.2), (Disc, 2.1, 4.2)]),
         "I225" => bars(&[(Cross, 1.3, 4.2), (Long, 3., 4.2), (Disc, 2.1, 4.2)]),
         "I227" => Plan { deck: true, ..PLAN },
         _ => return None,
@@ -88,12 +92,19 @@ pub fn incheon2_underground(c: &Course, st: &Platform) -> Option<Plan> {
     plan(&st.stop.code)
 }
 
+/// Unyeon lies in an open cutting and has its hall beside the track.
+pub fn incheon2_hall(st: &Platform) -> bool {
+    !plan(&st.stop.code).is_some_and(|p| p.deck)
+}
+
 const JOINT: u32 = 0x585a5b;
 const CHARCOAL: u32 = 0x2a2c2f;
 /// Service rooms narrow the platform beyond the stairs.
 const ROOM: f64 = 16.2;
 pub const AISLE: f64 = 3.5;
 const FOOT: f64 = 12.4;
+/// Half length of the opening in the ceiling over the stairs.
+const SHAFT: f64 = FOOT - 1.9;
 const RISE: f64 = 0.157;
 const RUN: f64 = 0.292;
 const STEPS: f64 = 33.;
@@ -133,6 +144,9 @@ pub type Lateral<'a> = &'a dyn Fn(f64) -> f64;
 
 pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64, y: f64) {
     let dir = b.course.dir;
+    // The box over the tracks stays under the floor of the ticket hall.
+    let below = station_hall(&b.course, st).is_some();
+    let y = if below { js::min(y, f + STEPS * RISE - 0.24) } else { y };
     let (route, id) = (&*b.course.line.code, &*st.stop.code);
     let survey = station_survey(route, id);
     let line = Along::new(st.d, dir);
@@ -142,7 +156,8 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
     let upper = y + 2.1;
     // Over the tracks the box stays dark above the hood.
     let dark = if plan.deck { 0x8b8e90 } else { 0x454749 };
-    b.sweep(Mat::CEMENT, a, z, &[P(aprons[0].left, y + 0.16), P(aprons[1].right, y + 0.16)], dark, 2., 3.2);
+    let shafts = [[aprons[0].left, aprons[0].right - AISLE], [aprons[1].left + AISLE, aprons[1].right]];
+    lid(b, [a, z], [aprons[0].left, aprons[1].right], y + 0.16, &[st.d], &shafts, dark);
 
     // A pale concrete wall stands between the tracks. Its openings, with a
     // post in each, show in the front views of Asiad Stadium and Gajeong.
@@ -219,13 +234,17 @@ pub fn incheon2_interior(b: &Batch, st: &Platform, plan: &Plan, aprons: &[Apron]
             }
         }
 
-        hood(b, a, z, &x, f, roof, y, plan.deck, white);
+        hood(b, a, z, &x, f, roof, y, plan.deck, white, true);
+        door_lamps(b, st, &x, s, f, labels.led, if near { labels.header } else { labels.far_header });
         if plan.deck {
             deck(b, a, z, &x, width, y, f);
         } else {
             ceiling(b, plan, &x, width, roof, pale, &line, end);
         }
-        access(b, &x, width, f, roof, upper, &line, white, dir, false, false);
+        // The stairs climb along the track in both directions, as the ticket hall
+        // does. No photograph tells which end of the platform has them.
+        let cut = if below { hall_sill(f) } else { upper };
+        access(b, &x, width, f, roof, upper, &Along::new(st.d, 1.), white, 1., false, false, cut);
         pavement(b, plan, &x, width, f, &line, end);
 
         if let Some(posts) = plan.posts {
@@ -299,23 +318,92 @@ pub fn hang(b: &Batch, d: f64, x: Lateral, roof: f64, [u, w, h, k]: [f64; 4], ke
     }
 }
 
+/// Dark cover over the track box. It leaves out the shafts that rise above
+/// the banks of stairs, or the lit hall over them would be shut off.
+pub fn lid(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], h: f64, banks: &[f64], shafts: &[[f64; 2]], color: u32) {
+    let sheet = |from: f64, to: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, from, to, &[P(l, h), P(r, h)], color, 2., 3.2);
+    let mut from = a;
+    let mut banks = banks.to_vec();
+    banks.sort_by(f64::total_cmp);
+    for d in banks {
+        if d - SHAFT > from {
+            sheet(from, d - SHAFT, left, right);
+        }
+        let mut edge = left;
+        for &[lo, hi] in shafts.iter().chain([&[right, right]]) {
+            if lo > edge + 0.01 {
+                sheet(d - SHAFT, d + SHAFT, edge, lo);
+            }
+            edge = hi;
+        }
+        from = d + SHAFT;
+    }
+    if z > from {
+        sheet(from, z, left, right);
+    }
+}
+
 /// The hood leans over the platform from the head of the screen doors. A
-/// ribbed grille runs along it. Its back closes the gap to the track box.
-pub fn hood(b: &Batch, a: f64, z: f64, x: Lateral, f: f64, roof: f64, y: f64, deck: bool, white: Color) {
+/// ribbed grille runs along it. Its back closes the gap to the track box. It
+/// carries on from the lintel, or with `whole` hides it and runs in one piece
+/// from the orange strip to the ceiling.
+#[allow(clippy::too_many_arguments)]
+pub fn hood(b: &Batch, a: f64, z: f64, x: Lateral, f: f64, roof: f64, y: f64, deck: bool, white: Color, whole: bool) {
     let sill = f + 3.21;
     let lip = if deck { 0.34 } else { 0.62 };
     let top = if deck { f + 3.72 } else { roof };
     b.sweep(Mat::BASE, a, z, &[P3(x(0.05), sill, 0.4), P3(x(0.05), if deck { top } else { y + 0.16 }, 0.3)], 0x9b9d9e, 1., 3.2);
-    let front = [P3(x(0.29), sill, 0.8), P3(x(0.32), sill + 0.12, 0.9), P3(x(0.42), top - 0.1, 1.), P3(x(lip), top, 1.06)];
+    let front = if whole {
+        [
+            P3(x(0.325), f + 2.342, 0.74),
+            P3(x(0.335), f + 2.75, 0.84),
+            P3(x(0.38), f + 3.1, 0.94),
+            P3(x(if deck { 0.4 } else { 0.47 }), top - 0.1, 1.),
+            P3(x(if deck { 0.42 } else { lip }), top, 1.06),
+        ]
+    } else {
+        [
+            P3(x(0.312), f + 2.905, 0.78),
+            P3(x(0.318), sill, 0.84),
+            P3(x(0.335), sill + 0.12, 0.9),
+            P3(x(0.42), top - 0.1, 1.),
+            P3(x(if deck { 0.43 } else { lip }), top, 1.06),
+        ]
+    };
     b.sweep(Mat::PAINT, a, z, &front, white, 1., 3.2);
     if deck {
-        b.sweep(Mat::PAINT, a, z, &[P(x(lip), top), P(x(0.05), top)], white, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x(0.43), top), P(x(0.05), top)], white, 1., 3.2);
+    }
+    if whole {
+        b.sweep(Mat::BASE, a, z, &[P(x(0.382), f + 3.1), P(x(0.385), f + 3.108)], 0x6f7374, 1., 3.2);
+        return;
+    }
+    if deck {
         return;
     }
     for i in js::range(0., 3.) {
         let h = sill + 0.05 + i * 0.028;
-        let u = 0.312 + i * 0.008;
+        let u = 0.331 + i * 0.008;
         b.sweep(Mat::BASE, a, z, &[P(x(u), h), P(x(u), h + 0.011)], 0x7f8384, 1., 3.2);
+    }
+}
+
+/// A red lozenge lights over every door of Incheon Line 2, and one door of
+/// each car has a small display above it, the others the names (#7992). Sizes
+/// are estimates.
+fn door_lamps(b: &Batch, st: &Platform, x: Lateral, s: f64, f: f64, led: SignKey, names: SignKey) {
+    for car in car_centres(&b.course, st) {
+        for (i, off) in b.course.line.train.doors.iter().enumerate() {
+            let d = car - off;
+            b.box_(Mat::RED, d, x(0.337), f + 2.44, 0.03, 0.045, 0.17, 0xd8323a);
+            if i != 0 {
+                b.face(names, d, x(0.358), f + 2.69, 2.22, 0.37, -s * HALF, WHITE, 0.);
+                continue;
+            }
+            b.box_(Mat::PAINT, d, x(0.35), f + 2.7, 0.03, 0.2, 0.58, 0xb5c43a);
+            b.box_(Mat::RUBBER, d, x(0.357), f + 2.7, 0.026, 0.17, 0.55, 0x17181a);
+            b.face(led, d, x(0.372), f + 2.7, 0.52, 0.15, -s * HALF, WHITE, 0.);
+        }
     }
 }
 
@@ -330,6 +418,11 @@ fn ceiling(b: &Batch, plan: &Plan, x: Lateral, width: f64, roof: f64, pale: Colo
     };
     let whole = line.run(-end, end);
     lit(whole, from, inner);
+    let f = roof - 3.55;
+    if plan.cove != 0. {
+        let (lo, hi) = line.run(-end + 0.3, end - 0.3);
+        b.sweep(Mat::REFLECTION, lo, hi, &[P(x(1.06), f + 0.021), P(x(1.4), f + 0.021)], tint(0xffffff, 3.), 0.34, 3.2);
+    }
     let mouth = FOOT - 1.9;
     for k in [-1., 1.] {
         lit(line.run(k * mouth, k * ROOM), inner, width - wash);
@@ -358,6 +451,12 @@ fn ceiling(b: &Batch, plan: &Plan, x: Lateral, width: f64, roof: f64, pale: Colo
             if u > inner && (o < mouth + 0.7 || o > ROOM - 0.7) {
                 continue;
             }
+            let (w, l) = match kind {
+                Disc => (0.3, 0.34),
+                Cross => (1.2, 0.3),
+                Long => (0.3, 1.5),
+            };
+            glint(b, at(t), x(u), f, w, l);
             if kind == Disc {
                 b.pole(Mat::LAMP, at(t), x(u), roof - 0.008, 0.11, 0.02, 0xf4f6ff);
             } else {
@@ -420,9 +519,39 @@ fn deck(b: &Batch, a: f64, z: f64, x: Lateral, width: f64, y: f64, f: f64) {
     b.sweep(Mat::STEEL, a, z, &tray, 0x8c9092, 1., 3.2);
 }
 
+/// What the common ticket hall needs to know of a bank of stairs that climbs
+/// along the track from `d`, its middle: the flight, where the opening over it
+/// starts and the one over the escalators that face it. `x` lies in the middle
+/// of the opening, and `width` is all of it.
+pub fn bank_flight(d: f64, x: f64, width: f64) -> (Flight, f64, [f64; 2]) {
+    let top = d - FOOT + STEPS * RUN;
+    let flight = Flight { d: d - FOOT + RUN / 2., x, width: width - 0.22, low: js::ceil(3.55 / RISE), count: STEPS };
+    (flight, d - SHAFT, [top + 1.9, d + SHAFT])
+}
+/// Height at which the ticket hall takes over the lining of the stairs.
+pub fn hall_sill(f: f64) -> f64 {
+    f + STEPS * RISE - 0.52
+}
+
 /// Stairs from one side and a pair of escalators from the other lead to the
-/// same landing above. White panels close the space under both flights.
-pub fn access(b: &Batch, x: Lateral, width: f64, f: f64, roof: f64, upper: f64, line: &Along, white: Color, dir: f64, open: bool, unlit: bool) {
+/// same landing above. White panels close the space under both flights. The
+/// opening above them ends at `cut` where the ticket hall takes over
+/// (concourse.rs), or else at `upper`.
+#[allow(clippy::too_many_arguments)]
+pub fn access(
+    b: &Batch,
+    x: Lateral,
+    width: f64,
+    f: f64,
+    roof: f64,
+    upper: f64,
+    line: &Along,
+    white: Color,
+    dir: f64,
+    open: bool,
+    unlit: bool,
+    cut: f64,
+) {
     let at = |t: f64| line.at(t);
     let lo = AISLE + 0.12;
     let hi = width - 0.12;
@@ -521,31 +650,32 @@ pub fn access(b: &Batch, x: Lateral, width: f64, f: f64, roof: f64, upper: f64, 
         return;
     }
     // The opening through the ceiling and the lit hall above it.
-    let mouth = FOOT - 1.9;
-    let shaft = tint(0xdddcd8, 0.8);
-    let (d, e) = line.run(-mouth, mouth);
+    let lit = tint(0xdddcd8, 0.8);
+    let (d, e) = line.run(-SHAFT, SHAFT);
     // Its walls are lit from above, out of reach of the platform lights.
-    b.sweep(Mat::LIGHT, d, e, &[P3(x(AISLE), roof, 0.62), P3(x(AISLE), upper, 0.8)], shaft, 2., 3.2);
-    b.sweep(Mat::LIGHT, d, e, &[P3(x(width), roof, 0.66), P3(x(width), upper, 0.84)], shaft, 2., 3.2);
-    b.sweep(Mat::LIGHT, d, e, &[P(x(AISLE), upper), P(x(width), upper)], tint(0xd4d3d0, 0.86), 1., 3.2);
-    b.sweep(Mat::STRIP, d, e, &[P(x(AISLE + 0.9), upper - 0.02), P(x(AISLE + 1.05), upper - 0.02)], 0xffffff, 1., 3.2);
-    for h in js::upto(roof + 0.75, upper, 0.9) {
+    b.sweep(Mat::LIGHT, d, e, &[P3(x(AISLE), roof, 0.62), P3(x(AISLE), cut, 0.8)], lit, 2., 3.2);
+    b.sweep(Mat::LIGHT, d, e, &[P3(x(width), roof, 0.66), P3(x(width), cut, 0.84)], lit, 2., 3.2);
+    if cut == upper {
+        b.sweep(Mat::LIGHT, d, e, &[P(x(AISLE), upper), P(x(width), upper)], tint(0xd4d3d0, 0.86), 1., 3.2);
+        b.sweep(Mat::STRIP, d, e, &[P(x(AISLE + 0.9), upper - 0.02), P(x(AISLE + 1.05), upper - 0.02)], 0xffffff, 1., 3.2);
+    }
+    for h in js::upto(roof + 0.75, cut, 0.9) {
         for u in [AISLE + 0.01, width - 0.01] {
             b.sweep(Mat::BASE, d, e, &[P(x(u), h), P(x(u), h + 0.016)], JOINT, 1., 3.2);
         }
     }
     for k in [-1., 1.] {
         let mid = x((AISLE + width) / 2.);
-        b.box_(Mat::PAINT, at(k * mouth), mid, (roof + upper) / 2., width - AISLE, upper - roof, 0.05, white);
-        b.box_(Mat::STEEL, at(k * (mouth + 0.03)), mid, roof + 0.02, width - AISLE, 0.05, 0.03, 0x8e9092);
+        b.box_(Mat::PAINT, at(k * SHAFT), mid, (roof + cut) / 2., width - AISLE, cut - roof, 0.05, white);
+        b.box_(Mat::STEEL, at(k * (SHAFT + 0.03)), mid, roof + 0.02, width - AISLE, 0.05, 0.03, 0x8e9092);
     }
 }
 
 fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along, end: f64) {
     let at = |t: f64| line.at(t);
-    let dark = stone(0x48474a, 4.);
+    let dark = 0x48474a;
     let wide = |t: f64| if js::abs(t) > FOOT + 0.3 && js::abs(t) < ROOM { width } else { AISLE };
-    let tile = |t: f64, u: f64, w: f64, l: f64| b.box_(Mat::GRANITE, at(t), x(u), f + 0.004, w, 0.007, l, dark);
+    let tile = |t: f64, u: f64, w: f64, l: f64| b.box_(GLOSS_PAVING, at(t), x(u), f + 0.004, w, 0.007, l, dark);
     let bars = |from: f64, pitch: f64, l: f64| {
         for (t, _) in span(from, end - 1., pitch) {
             let w = wide(t);
@@ -582,7 +712,7 @@ fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along
             let mid = at(0.);
             let shift = |d: f64| x(0.62 * js::sin((d - mid) * PI / 9.6)) - x(0.);
             let band = [P(x(1.68), f + 0.006), P(x(2.06), f + 0.006)];
-            b.sweep_with(Mat::GRANITE, lo, hi, &band, dark, 1., 1.2, Sweep { shift: Some(&shift), ..Default::default() });
+            b.sweep_with(GLOSS_PAVING, lo, hi, &band, dark, 1., 1.2, Sweep { shift: Some(&shift), ..Default::default() });
         }
         Some(Floor::Edge) => {
             for k in [-1., 1.] {
@@ -592,7 +722,7 @@ fn pavement(b: &Batch, plan: &Plan, x: Lateral, width: f64, f: f64, line: &Along
     }
     // Tactile lines ahead of the first treads.
     for k in [-1., 1.] {
-        let t = k * (FOOT + 1.15 + if k > 0. { 0.7 } else { 0. });
+        let t = k * (FOOT + 1.15 + if k * (at(1.) - at(0.)) > 0. { 0.7 } else { 0. });
         b.box_(Mat::BUMPS, at(t), x((AISLE + width) / 2.), f + 0.013, width - AISLE - 0.2, 0.025, 0.3, WHITE);
     }
 }

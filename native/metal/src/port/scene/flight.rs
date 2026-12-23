@@ -49,7 +49,7 @@ pub struct Flight {
     yaw: f64,
     /// Look for a free place to stand as soon as the surroundings are there.
     unsettled: bool,
-    way: Option<[Vector3; 3]>,
+    way: Option<Vec<Vector3>>,
     height: f64,
     radius: f64,
     /// `stand` has put the eye where the land would not let it be.

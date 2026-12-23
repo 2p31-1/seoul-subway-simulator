@@ -89,6 +89,8 @@ pub enum Request {
     Fullscreen,
     /// Sources and licences.
     Sources,
+    /// Tell of a problem, in the browser.
+    Report,
     MapCredit,
 }
 
@@ -1696,7 +1698,7 @@ impl Interface {
             Act::Choose(c) if key == Key::Space => !self.ahead.as_ref().is_some_and(|(at, a)| *at == c && a.busy(self.now)),
             Act::Choose(_) => matches!(key, Key::Up | Key::Down),
             Act::Toggle(_) => key == Key::Space,
-            Act::Credit | Act::Sources => key == Key::Enter,
+            Act::Credit | Act::Sources | Act::Report => key == Key::Enter,
             _ => matches!(key, Key::Enter | Key::Space),
         };
         if press && self.screen == Screen::Trip && self.open.is_none() {
@@ -2081,7 +2083,7 @@ impl Interface {
         let takes = match key {
             Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Volume) && !field(act),
             Key::PageUp | Key::PageDown | Key::Home | Key::End => act != Act::Volume,
-            Key::Space => matches!(act, Act::Volume | Act::Sources | Act::Credit | Act::Sheet | Act::Aside),
+            Key::Space => matches!(act, Act::Volume | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
             _ => false,
         };
         let rows = || self.place(Act::Trains).or(self.place(Act::Results));
@@ -2179,6 +2181,7 @@ impl Interface {
             Act::Help => self.help(),
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Sources => self.requests.push(Request::Sources),
+            Act::Report => self.requests.push(Request::Report),
             Act::Free => {
                 self.booking = None;
                 self.shut();

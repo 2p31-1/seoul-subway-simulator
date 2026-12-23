@@ -268,10 +268,13 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
   const train=c.line.train
   const positions=Array.from({length:train.count},(_,j)=>train.doors.map(d=>st.d+c.halfTrain-(j+.5)*train.length-d)).flat().sort((x,y)=>x-y)
   for(const i of [0,1,3]){
-    // The surveyed lower platform is distinct from the red upper deck.
-    const lower:typeof survey=i===0?{}:survey
-    // Platform 1 faces Guro. Its blue lining stops at this platform edge.
-    const lining=i===3?platformDetails(c.line.code,st.stop.code,-1):detail
+    // The upper deck has its own outer cladding. Inside it shares the mint
+    // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
+    const upper=i===0
+    const lower:typeof survey=upper?{floor:0x7b7671,beam:0x8fa8a1,postColor:0x86aaa3}:survey
+    // Blue sheets cover all three platforms: the island under its two-way name
+    // board, platform 1 and the upper deck were each photographed.
+    const lining=platformDetails(c.line.code,st.stop.code,-1)
     const q=guilAxis(c,g,st.d,i)
     const s=i===0?-c.dir:c.dir
     const edge=i===g.active?st.edge:1.69
@@ -295,8 +298,8 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
       stationDoors(b,labels,positions,near,s,y,Math.max(1.96,train.doorWidth+.44),0x285187,a,z)
     }
     const island=i===1,back=centre+s*width/2,roof=y+4.03
-    const accent=i===0?0xb65045:island?0x3b65a6:0x65b3bb
-    const outer=i===0?0xc2bacb:lower.fascia??0xabb2c2
+    const accent=upper?0x86aaa3:island?0x3b65a6:0x65b3bb
+    const outer=upper?0xc3c9cd:lower.fascia??0xabb2c2
     const boards=(island?[3,2]:[4-i]).map(n=>placard(b,n))
     const edgeRoof=width/2+.32
     b.sweep('paint',a,z,[[centre-edgeRoof,roof-.19],[centre,roof+.17],[centre+edgeRoof,roof-.19]],lining.ceiling??outer)
@@ -312,7 +315,9 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     }
     for(const sign of [-1,1]){
       const x=centre+sign*edgeRoof
-      b.sweep('paint',a,z,[[x,roof-.39],[x,roof+.025],[x+.05,roof+.025],[x+.05,roof-.39]],accent)
+      b.sweep('paint',a,z,[[x,roof-.39],[x,roof+.025],[x+.05,roof+.025],[x+.05,roof-.39]],upper?0xc6ccd0:accent)
+      // The orange line along the eaves of the upper roof.
+      if(upper)b.sweep('paint',a,z,[[x-.01,roof-.39],[x-.01,roof-.29],[x+.06,roof-.29],[x+.06,roof-.39]],0xc9673f)
       if(island){
         const edge=centre+sign*(width/2-.41)
         // Guro short workings use the island. Centre each fixed railing
@@ -332,7 +337,7 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
       }
       b.sweep('glass',a,z,[[back,y+1],[back,y+3.68]],0x83a8b1)
       b.sweep('paint',a,z,[[back,y+3.04],[back,y+4.04]],0xe4e1d4)
-      for(let u=a;u<z;u+=1.56)b.box('steel',u,back,y+2,.09,2.12,.062,0x777e80)
+      for(let u=a;u<z;u+=1.56)b.box('steel',u,back,y+2,.09,2.12,.062,upper?0x86aaa3:0x777e80)
       for(const h of [1.03,2.88,3.61])b.sweep('steel',a,z,[[back-s*.04,y+h],[back-s*.04,y+h+.067]],0x90999b)
       for(const offset of [-64,0,64]){
         const d=st.d+offset

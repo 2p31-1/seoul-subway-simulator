@@ -1,0 +1,39 @@
+{
+  "address": "https://github.com/2p31-1/seoul-subway-simulator/issues/new",
+  "ko": {
+    "title": "문제 신고",
+    "note": "GitHub 계정이 필요하고, 올린 글은 누구에게나 보입니다. 앱 버전과 기기 정보가 함께 적힙니다.",
+    "what": "무엇이 문제인가요?",
+    "how": "어떻게 하면 다시 나타나나요?",
+    "about": "앱과 기기",
+    "web": "웹",
+    "muted": "끔",
+    "volume": "음량",
+    "fields": {"app": "앱", "device": "기기", "system": "운영 체제", "browser": "브라우저", "line": "노선", "bound": "방향", "station": "역", "view": "시점", "sound": "소리"},
+    "views": {"cab": "운전실", "passenger": "객실", "window": "창가", "exterior": "외부", "front": "전방", "side": "측면", "top": "위에서", "drone": "드론", "free": "걷기", "glide": "날기", "scene": "사고 장면"}
+  },
+  "en": {
+    "title": "Report a problem",
+    "note": "You need a GitHub account, and anyone can read what you post. The app version and device details are included.",
+    "what": "What went wrong?",
+    "how": "How can it be reproduced?",
+    "about": "App and device",
+    "web": "Web",
+    "muted": "Off",
+    "volume": "Volume",
+    "fields": {"app": "App", "device": "Device", "system": "System", "browser": "Browser", "line": "Line", "bound": "Direction", "station": "Station", "view": "View", "sound": "Sound"},
+    "views": {"cab": "Cab", "passenger": "Interior", "window": "Window", "exterior": "Exterior", "front": "Front", "side": "Side", "top": "Above", "drone": "Drone", "free": "Walk", "glide": "Fly", "scene": "Accident scene"}
+  },
+  "ja": {
+    "title": "問題を報告",
+    "note": "GitHub アカウントが必要です。投稿した内容は誰でも読めます。アプリのバージョンと端末の情報も記入されます。",
+    "what": "どのような問題ですか？",
+    "how": "どうすると再現しますか？",
+    "about": "アプリと端末",
+    "web": "Web",
+    "muted": "オフ",
+    "volume": "音量",
+    "fields": {"app": "アプリ", "device": "端末", "system": "OS", "browser": "ブラウザ", "line": "路線", "bound": "行き先", "station": "駅", "view": "視点", "sound": "サウンド"},
+    "views": {"cab": "運転台", "passenger": "客室", "window": "窓際", "exterior": "車外", "front": "前面", "side": "側面", "top": "上から", "drone": "ドローン", "free": "徒歩", "glide": "飛行", "scene": "事故現場"}
+  }
+}

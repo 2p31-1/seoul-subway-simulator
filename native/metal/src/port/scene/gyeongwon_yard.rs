@@ -676,6 +676,9 @@ pub(crate) mod fixture {
             set_verge_land(
                 &c,
                 VergeLand {
+                    roof_at: None,
+                    street: None,
+                    yard: None,
                     planting_clear: Box::new(|x, _, w| ((x + w) / 37.).floor() % 5. != 0.),
                     ground: Some(Box::new(ground)),
                     rail_pier_clear: None,

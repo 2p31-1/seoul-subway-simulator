@@ -167,6 +167,17 @@ paints.pavers=(p,w,h)=>{
     p.fillRect(i*w/6+1.5,j*128+(i%2?64:0)+1.5,w/6-3,125)
   }
 }
+// Unglazed 0.15 m squares with open joints.
+paints.small=(p,w,h)=>{
+  const rng=random(202)
+  p.fillStyle='#807b74';p.fillRect(0,0,w,h)
+  for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+    const v=Math.round(218+28*rng())
+    p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*32+1,j*32+1,30,30)
+  }
+}
+// The same squares at 0.3 m, on Line 5.
+paints.square=paints.small
 // Octagons of 0.2 m around small set-in squares.
 paints.octagon=(p,w,h)=>{
   const rng=random(243),n=4,u=w/n,c=u*.29
@@ -221,7 +232,7 @@ paints.sheeting=(p,w,h)=>{
   p.fillStyle='#8f8c80';p.fillRect(0,0,3,h)
 }
 // Metres covered by one repeat of each canvas.
-export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,quarry:.96,pavers:.6,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
+export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,square:2.4,quarry:.96,pavers:.6,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
 export function finish(kit:Surfaces,kind:string){
   const key='line2-'+kind
   if(!kit.has(key)){

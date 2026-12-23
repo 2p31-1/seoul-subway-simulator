@@ -36,6 +36,12 @@ export function jongnoPosts(b:Batch,st:Platform,a:number,z:number,f:number,y:num
   const c=b.course,step=middlePosts(c.line.code,st.stop.code)
   if(!step)return
   const sign=roundSign(b,st),n=Math.floor((z-a-3)/step),first=(a+z)/2-(n-1)*step/2,every=Math.round(18/step)
+  // Jongno 3-ga closes the space over the doors with satin maroon panels
+  // (#271). The lean towards the track is an estimate.
+  if(st.stop.code==='130')for(const s of [-1,1]){
+    const face=(d:number)=>(s<0?0:gapAt(c,d))+s*(st.edge+.18)
+    b.sweep('paint',a,z,[[s*.1,f+2.94],[s*.09,f+3.25],[s*.02,y-.05]],0x5f2b3c,1,3.2,face)
+  }
   const middle=(d:number)=>gapAt(c,d)/2,top=y-.06,foot=-.46
   // The slab rests on a girder with short haunches at every post.
   b.sweep('cement',a,z,[[-.21,top],[-.21,top-.3],[.21,top-.3],[.21,top]],0x5d5b59,2,3.2,middle)

@@ -82,7 +82,7 @@ export const mirrorLayer=6
 // A pair of bent, intersecting crowns per instance. Glazing the entire cutout
 // with one face normal made backlit leaves appear as solid black rectangles.
 // Use a cylindrical lighting gradient and baked occlusion at the base.
-const trees=[0,1,2,3].map(n=>{
+export const crowns=[0,1,2,3].map(n=>{
   const g=new T.BufferGeometry()
   const split=n<2?.51:.552,left=n%2?split:0,right=n%2?1:split
   // The trunk in each atlas cell is off-centre. Anchor both arms on the
@@ -114,7 +114,7 @@ const foliageColors=[0xe4ead5,0xdee5bb,0xb5d5bd,0xe1d99b,0xadd0ac]
 export function tree(b:Batch,x:number,y:number,z:number,height:number,rng:()=>number,width=height,thicket=false){
   // Weeping willows are rare in the upland forest. Keep them more
   // frequent in low riverside thickets.
-  const shape=trees[Math.floor(rng()*(y>38&&thicket?3.16:4))]
+  const shape=crowns[Math.floor(rng()*(y>38&&thicket?3.16:4))]
   const shade=tint(foliageColors[Math.floor(rng()*foliageColors.length)],.39+rng()*.47)
   treeMatrix.makeRotationY(rng()*Math.PI)
   treeMatrix.scale(treeScale.set(width*(.86+rng()*.36),height,width))

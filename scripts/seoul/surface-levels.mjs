@@ -16,6 +16,20 @@ import {joinOpenings} from '../../src/scene/yard-joins.ts'
 for(const key of Object.keys(levels))delete levels[key]
 const {scenery}=await import('./audit-sidetracks.mjs')
 const step=40,out={}
+// Legs read from cab views instead of the grid: Baekseok - Daegok climbs out of
+// a cutting and under the expressway, Daegok - Hwajeong runs on a
+// bank through greenhouse fields, Hwajeong - Wondang between a low wall and a
+// wood, Wondang - Wonheung into a hill between stone walls. Estimates, from station to station.
+const seen={
+  'K3 313 314':[[0,17],[.45,12],[.54,9.5],[.6,8.7],[.69,8.7],[.73,9.4],[.8,12.6],[.95,16],[1,17]],
+  'K3 316 317':[[0,25],[.13,26.5],[.155,27],[.17,29],[.2,31],[.249,34.5],[.3,36],[.75,33],[.9,26],[1,23.2]],
+  'K3 314 315':[[0,17],[0.06,16],[0.2,12],[0.45,11],[0.5,11.5],[0.6,11],[0.64,12],[0.68,14],[1,17]],
+  'K3 315 316':[[0,17],[0.53,20.5],[0.56,15.5],[0.625,18],[0.655,23.5],[0.69,24.5],[0.715,20.8],[0.79,22.5],[0.81,30],[0.868,31],[0.89,24],[1,25]]
+}
+for(const [id,rows] of Object.entries(seen)){
+  const [code,p,q]=id.split(' ')
+  out[id]=rows;out[[code,q,p].join(' ')]=rows.toReversed().map(([u,v])=>[+(1-u).toFixed(4),v])
+}
 for(const key of Object.keys(routes)){
   const land=scenery(key,1,undefined,false),c=land.c,code=c.line.code==='K9X'?'K9':c.line.code
   vergeLand.set(c,land)

@@ -142,7 +142,7 @@ test('Gyeonggang platform roofs and halls respect both directions and all four r
       b.face=key=>{if(key==='exterior')panels++}
       b.box=(key,d,x,y,w,h,l)=>{
         if(key==='rubber'&&l===14.02)stairs=d
-        if(key==='cement'&&l===9.09)passage=d
+        if(key==='cement'&&Math.abs(l-9.09)<1e-6)passage=d
         if(key==='cement'&&y===.096&&w===.72&&(st.siding||st.side>0)){
           assert.ok(aprons.every(p=>x+w/2<p.left||x-w/2>p.right),name+' mast on platform')
         }
@@ -161,7 +161,7 @@ test('Gyeonggang platform roofs and halls respect both directions and all four r
       assert.ok(panels>0,name)
       if(name==='부발'||name==='여주'){
         assert.ok(Number.isFinite(passage))
-        assert.equal(stairs,passage)
+        assert.ok(Math.abs(stairs-passage)<1e-6)
         assert.ok(piers.length>10)
         for(const [d,r] of piers)assert.ok(Math.abs(d-passage)>9.09/2+r,name+' pier in passage')
       }

@@ -291,7 +291,9 @@ export function tidy(b:Batch,d:number,x:(u:number)=>number,f:number){
 // The ticket hall below the platforms, clad in concrete with a glazed band.
 function lower(b:Batch,st:Platform,x:(u:number)=>number,axis:number){
   const half=lineTwoHall,a=st.d-half,z=st.d+half
-  b.sweep('cement',st.d-st.half,st.d+st.half,[[x(-.12),-.91],[x(-.12),-1.48],[x(.75),-1.48]],0x94948d,1.85)
+  // The ledge narrows beside the steps to stay out of their opening.
+  for(const [u,v,q] of [[st.d-st.half,st.d-7,.75],[st.d-7,st.d+7,stairOffset-stairHalf-.03],[st.d+7,st.d+st.half,.75]])
+    b.sweep('cement',u,v,[[x(-.12),-.91],[x(-.12),-1.48],[x(q),-1.48]],0x94948d,1.85)
   b.sweep('cement',a,z,[[x(.22),-1.48],[x(.22),-4.93],[axis,-4.93]],0xc0beb3,2)
   b.sweep('steel',a,z,[[x(.19),-2.2],[x(.19),-3.7]],0x4d646b)
   for(let j=-28;j<=28;j++)b.box('base',st.d+j*1.73,x(.16),-2.95,.07,1.6,.07,0x5b5650)

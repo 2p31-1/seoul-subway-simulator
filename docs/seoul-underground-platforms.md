@@ -30,13 +30,23 @@
 
 5~8호선 2기 구간(510~553, 마천 지선, 610~647, 709~750, 810~827)의 벽에는 노선색 띠와 날개 모양 명판을 둔다. 타일을 붙인 상대식 벽의 날개는 바깥쪽 변이 곧고, 섬식 역의 선로 건너편 벽과 응암 순환 구간은 양쪽 변이 뒤로 젖혀진다. 이 구분은 여러 역의 사진에서 본 경향이며 전 역을 하나씩 확인한 것은 아니다. 알약 모양 명판을 쓰는 가산디지털단지와 산성, 기둥에 역명을 단 복정은 사진을 보고 제외했다. 하남·부천·별내 연장 구간은 이 명판을 쓰지 않는다.
 
+5·6호선 벽의 색 띠는 가운데가 바닥에서 1.93 m 높이다. 개화산, 고덕, 증산 사진에서 바닥과 천장 사이의 비율과 타일 줄 수를 세어 1.8~2.1 m로 읽고 그 사이 값을 쓴 추정이다. 날개 모양 명판도 띠에 맞춰 같은 만큼 올라간다. 7·8호선도 같은 높이를 쓴다. 신흥, 숭실대입구, 상도, 가락시장 사진에서 명판의 세로 크기와 벽 밑, 긴 의자 높이를 견주면 1.9~2.2 m로 읽힌다.
+
+신흥과 가산디지털단지는 계단 둘레에 벽과 같은 마감의 네모 기둥이 한 줄로 서고, 계단을 지나면 벽이 그 줄까지 나온다. 신흥은 하늘색 타일, 가산디지털단지는 밝은 석재 판이다. 벽이 나오는 깊이(선로 쪽 끝에서 3.7 m와 4.2 m)와 기둥 간격은 사진의 비율로 잡은 추정이다.
+
 1호선 제기동~종각과 2·3·4호선 1기 구간의 벽에는 노선색 띠와 둥근 캡슐 명판을 둔다([문래](https://commons.wikimedia.org/wiki/File:Seoul-metro-235-Mullae-station-sign-20181121-092320.jpg), [학여울](https://commons.wikimedia.org/wiki/File:Seoul-metro-346-Hangnyeoul-station-sign-20181123-151534.jpg), [숙대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-427-Sookmyung-womens-university-station-sign-20181126-170216.jpg)). 4호선 과천 구간은 띠 없이 명판만 둔다([대공원](https://commons.wikimedia.org/wiki/File:20240909_%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg)). 강남, 3호선 연장 구간과 진접 구간은 제외했다.
 
 줄눈은 텍스처로 그리므로 타일 수가 늘어도 삼각형은 늘지 않는다.
 
 ## 안전문 상부와 기둥 줄눈
 
-서울교통공사 역의 안전문 상부는 문틀과 같은 밝은 회색 면이고 역명과 노선색 띠가 그 위에 바로 인쇄되어 있다. 어두운 명판을 따로 붙이지 않는다. 5~8호선은 노선색 띠가 넓고, 다른 노선은 가늘다. 기둥 타일은 가로 줄눈이 세로 줄눈보다 눈에 띄므로 두 폭을 나눴다. 띠 높이와 줄눈 폭은 사진 추정이다.
+서울교통공사 역의 안전문 상부는 문틀과 같은 밝은 회색 면이고 역명과 노선색 띠가 그 위에 바로 인쇄되어 있다. 어두운 명판을 따로 붙이지 않는다. 5~8호선은 노선색 띠가 넓고, 다른 노선은 가늘다. 기둥 타일은 가로 줄눈이 세로 줄눈보다 눈에 띄므로 두 폭을 나눴다. 타일 한 칸은 폭 0.1 m, 높이 0.18 m로 두었다. [여의나루 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-527-Yeouinaru-station-platform-20180915-141340.jpg)에서 눈으로 센 줄 수와 비율을 따른 것이며 자로 잰 값이 아니다. 띠 높이와 줄눈 폭은 사진 추정이다.
+
+## 벽의 밝기
+
+벽은 바닥과 천장 가까이에서 어두워지게 칠한다. 5·6호선은 사진에서 이 차이가 작다. 개화산, 마곡, 발산, 우장산, 신정, 양평 사진 여섯 장에서 눈높이 타일의 밝기는 중앙값 약 205, 허리 높이는 약 200이었고, 고치기 전 화면은 172와 158이었다. 그래서 5·6호선만 벽을 더 밝고 고르게 했다(`platform-finish.ts`의 `wallLight`). 사진마다 노출이 다르므로 바닥 밝기의 차이만큼은 빼고 맞췄다. 같은 까닭으로 타일 기둥도 5·6호선만 조금 밝게 했다. 목동, 여의나루, 마포, 공덕, 을지로4가, 청구 사진에서 기둥과 바닥의 밝기 비는 중앙값 약 0.92, 화면은 0.84였다. 다른 노선은 재지 않아 그대로 둔다.
+
+마포구청 벽은 0.1 × 0.2 m쯤 되는 가로로 긴 흰 타일이고 줄눈이 어둡다([사진](https://commons.wikimedia.org/wiki/File:Mapo-gu_Office_station_20201009_001.jpg)). 치수는 걸상 높이에 견준 사진 추정이다.
 
 ## 선로가 셋인 역
 
@@ -222,11 +232,11 @@
 ## 1호선 서울역~청량리
 
 - **선로 사이 기둥**: 제기동·신설동·종로5가·종로3가·종각은 두 선로 사이에 콘크리트 기둥이 줄지어 서고 도리가 천장을 받친다([제기동](https://commons.wikimedia.org/wiki/File:Jegista02.jpg), [신설동](https://commons.wikimedia.org/wiki/File:Sinseol02.jpg), [종로5가](https://commons.wikimedia.org/wiki/File:Subjr5ga01.jpg), [종로3가](https://commons.wikimedia.org/wiki/File:Seoul-Metro-1-Jongno-3-ga-station-platform.jpg), [종각](https://commons.wikimedia.org/wiki/File:Jongak05.jpg)). 간격은 사진의 기둥 폭 비율로 추정해 제기동·신설동은 3.2 m, 나머지는 4.5 m로 두었다. 약 18 m마다 [둥근 역명판](https://commons.wikimedia.org/wiki/File:Subjr5ga02.jpg)을 단다.
-- **안전문**: 머리는 흰색이다. 틀은 종로3가·시청·서울역이 은색, 나머지가 짙은 회색이다.
+- **안전문**: 머리는 흰색이다. 틀은 종로3가·시청·서울역이 은색, 나머지가 짙은 회색이다. 종로3가는 머리 위에서 천장까지 자주색 판으로 막았고([2024](https://commons.wikimedia.org/wiki/File:20240719_1%ED%98%B8%EC%84%A0_%EC%A2%85%EB%A1%9C3%EA%B0%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 동묘앞은 문 양옆에 연보라 띠가 있다([승강장](https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A02.JPG)).
 - **벽띠**: 환승 노선의 색을 함께 두른다. [신설동](https://commons.wikimedia.org/wiki/File:Sinseol04.jpg)은 초록과 남색, [동묘앞](https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A01.JPG)은 주황과 남색, [종로3가](https://commons.wikimedia.org/wiki/File:Jr3gs03.jpg)는 보라와 주황이다. 종로3가는 2024년 7월 사진의 주황 위, 보라 아래 순서로 양쪽을 그린다.
 - **기둥과 벽**: [시청](https://commons.wikimedia.org/wiki/File:132_City_Hall_Station_Platform_20240702_105520.jpg)과 [서울역](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_metro%29_002.jpg)은 흰 타일 원기둥, 동묘앞은 흰 판 원기둥이다.
 
 - **새로 단장한 역**: 신설동·동대문·종로5가는 벽돌벽을 밝은 돌판으로 바꾸고 긴 의자 대신 낮은 강철 의자를 놓았다([신설동](https://m.blog.naver.com/qkrtmdwns0x/222616673795), [종로5가](https://commons.wikimedia.org/wiki/File:Q79979_Jongno_5-ga_A02.JPG)). 벽 역명판은 파란 테를 두른 네모판이다. 판의 1.36×1.1 m는 사진에서 추정했다.
 - **매단 행선 안내판**: 승강장 번호를 적지 않고 노선 동그라미와 행선만 적는다. 동묘앞·서울역은 흰 바탕, 신설동·종로5가는 짙은 회색 바탕이다([서울역](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_metro%29_002.jpg), [동묘앞](https://commons.wikimedia.org/wiki/File:Dongmyos02.jpg), [신설동](https://m.blog.naver.com/qkrtmdwns0x/222616673795)).
 
-종각은 청량리 방면 승강장 벽이 흰 판으로 바뀌었으나([승강장 2024](https://commons.wikimedia.org/wiki/File:20240413_%EC%A2%85%EA%B0%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)) 아직 양쪽 모두 벽돌로 그린다.
+종각은 청량리 방면 승강장 벽이 흰 판으로 바뀌었으나([승강장 2024](https://commons.wikimedia.org/wiki/File:20240413_%EC%A2%85%EA%B0%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)) 반대쪽은 벽돌이다([2022](https://m.blog.naver.com/qkrtmdwns0x/222702155530)). 모델도 청량리 방면만 판 벽과 네모 역명판으로 그린다. 선로 건너편에 보이는 벽은 타는 쪽과 같은 마감을 쓴다.

@@ -18,6 +18,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
+use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
@@ -39,6 +40,7 @@ use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform,
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
+use super::stations::pungsan::stone_cut;
 use super::stations::sindun::walled_cut;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -310,7 +312,7 @@ impl Heights {
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
                 mix(p.y - 2., low, smoothstep(120., 360., mouth))
             };
-            let [near, far] = walled_cut(c, d).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
+            let [near, far] = stone_cut(c, d).or_else(|| walled_cut(c, d)).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
             for u in i - 2..=i + 2 {
                 for v in j - 2..=j + 2 {
                     let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
@@ -803,12 +805,18 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
-        let [planting, ground, pier, water, joins] = [(); 5].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, water, joins, roof, street, yard] = [(); 8].map(|_| Arc::downgrade(self));
         set_verge_land(&self.course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
             water: Some(Box::new(move |x, z| water.upgrade().is_some_and(|l| l.water(x, z)))),
+            roof_at: Some(Box::new(move |x, z| {
+                let land = roof.upgrade();
+                land.as_ref().and_then(|l| l.roofs.get()).map_or(f64::NEG_INFINITY, |at| at(x, z))
+            })),
+            street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
+            yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
             joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
         });
     }
@@ -1082,6 +1090,7 @@ impl Land for SeoulLand {
     fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
         self.course.line.code == "Kc" && gyeongwon_building(x, z)
             || house_site(&self.course.line.code, x, z)
+            || front_site(&self.course.line.code, x, z)
             || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {

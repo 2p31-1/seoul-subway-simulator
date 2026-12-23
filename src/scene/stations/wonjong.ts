@@ -4,7 +4,7 @@ import type {Apron} from '../openStation.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {access,hood,type X} from './incheon2-underground.ts'
+import {access,hood,lid,type X} from './incheon2-underground.ts'
 import {seat,stone} from './incheon2.ts'
 
 // Commons, 20230701 and 20260703 원종역 승강장. Each island serves one
@@ -32,7 +32,7 @@ export function wonjongInterior(b:Batch,st:Platform,aprons:Apron[],labels:Return
 
   // The box around all four tracks, with a row of piers in the middle.
   const left=-2.48,right=aprons[0].left+aprons[1].right-left,axis=(left+right)/2
-  b.sweep('cement',a,z,[[left,y+.16],[right,y+.16]],0x454749,2)
+  lid(b,a,z,left,right,y+.16,[at(-bank),at(bank)],aprons.map(p=>[(p.left+p.right)/2-half+.1,(p.left+p.right)/2+half] as const))
   for(const x of [left,right])b.sweep('cement',a,z,[[x,-.36,.3],[x,1.3,.8],[x,2.7,1],[x,y+.16,.6]],0x9b9d98,2.4)
   b.sweep('cement',a,z,[[axis-.14,y+.16],[axis-.14,y-.62],[axis+.14,y-.62],[axis+.14,y+.16]],concrete,2)
   span(-end+1,end-1,4.2,t=>b.box('cement',at(t),axis,(y-1.03)/2,.28,y-.21,.7,tint(0x8b918b,1.3)))

@@ -528,7 +528,10 @@ fn lower(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, axis: f64) {
     let half = LINE_TWO_HALL;
     let a = st.d - half;
     let z = st.d + half;
-    b.sweep(Mat::CEMENT, st.d - st.half, st.d + st.half, &[P(x(-0.12), -0.91), P(x(-0.12), -1.48), P(x(0.75), -1.48)], 0x94948d, 1.85, 3.2);
+    // The ledge narrows beside the steps to stay out of their opening.
+    for (u, v, q) in [(st.d - st.half, st.d - 7., 0.75), (st.d - 7., st.d + 7., STAIR_OFFSET - STAIR_HALF - 0.03), (st.d + 7., st.d + st.half, 0.75)] {
+        b.sweep(Mat::CEMENT, u, v, &[P(x(-0.12), -0.91), P(x(-0.12), -1.48), P(x(q), -1.48)], 0x94948d, 1.85, 3.2);
+    }
     b.sweep(Mat::CEMENT, a, z, &[P(x(0.22), -1.48), P(x(0.22), -4.93), P(axis, -4.93)], 0xc0beb3, 2., 3.2);
     b.sweep(Mat::STEEL, a, z, &[P(x(0.19), -2.2), P(x(0.19), -3.7)], 0x4d646b, 1., 3.2);
     for j in (-28..=28).map(f64::from) {

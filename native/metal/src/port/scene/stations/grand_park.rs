@@ -13,7 +13,7 @@ use crate::geom::{Shade, Vector3};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
-use crate::scene::rail_ground::rail_foot;
+use crate::scene::rail_ground::rail_street;
 use std::sync::Arc;
 
 const STEEL: u32 = 0xaeb6b5;
@@ -53,7 +53,7 @@ impl Site<'_> {
         self.b.face(key, self.at(t), self.x(u), h, w, k, yaw, WHITE, 0.);
     }
     fn ground(&self, t: f64, u: f64) -> f64 {
-        rail_foot(&self.b.course, self.at(t), self.x(u), -7.4, 0., 0.)
+        rail_street(&self.b.course, self.at(t), self.x(u), -7.4)
     }
 }
 
@@ -73,7 +73,7 @@ pub fn grand_park_bridge(b: &Batch, st: &Platform, c: f64) {
     site.block(Mat::CEMENT, mid, NEAR + span / 2., DECK - 0.12, span, 0.24, 3.6, 0xb4b4ae);
     site.block(Mat::CEMENT, mid, centre, DECK - 0.2, LANDING[1] - LANDING[0], 0.4, 4.6, 0xb4b4ae);
     let pier = |t: f64, u: f64, w: f64| {
-        let foot = site.ground(t, u);
+        let foot = site.ground(t, u) - 0.8;
         let top = DECK - 0.4;
         site.block(Mat::COLUMN, t, u, (top + foot) / 2., w, top - foot, w, 0xc4c6c2);
     };
@@ -123,7 +123,7 @@ pub fn grand_park_bridge(b: &Batch, st: &Platform, c: f64) {
         b.rod(Mat::STEEL, p(26.9, 45., DECK + h), p(31.3, 45., DECK + h), 0.028, STEEL, 0.);
     }
     // Lift behind the landing.
-    let lift = site.ground(mid, 46.2);
+    let lift = site.ground(mid, 46.2) - 0.3;
     let head = DECK + 3.4;
     site.block(Mat::BASE, mid, 46.2, (lift + DECK) / 2., 2.3, DECK - lift, 2.5, 0xcfd3d1);
     site.block(Mat::GLASS, mid, 46.2, (DECK + head) / 2., 2.2, head - DECK, 2.4, 0x8fb7b0);
