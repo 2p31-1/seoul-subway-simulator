@@ -10,7 +10,7 @@ use std::{
     mem::ManuallyDrop,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -115,8 +115,24 @@ static LISTS: AtomicU32 = AtomicU32::new(0);
 fn known() -> Option<Arc<[Voice]>> {
     VOICES.lock().ok()?.clone()
 }
+/// To try what a system does which is slow to list its voices, or never does.
+/// SEOUL_SPEECH=stuck stops the first question for good, stuck:all every one,
+/// and listed:30 answers after 30 seconds.
+fn trouble() {
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    let first = ASKED.fetch_add(1, Ordering::Relaxed) == 0;
+    let test = std::env::var("SEOUL_SPEECH").unwrap_or_default();
+    while test == "stuck:all" || test == "stuck" && first {
+        std::thread::park();
+    }
+    if let Some(seconds) = test.strip_prefix("listed:").and_then(|s| s.parse().ok()) {
+        std::thread::sleep(Duration::from_secs(seconds));
+    }
+}
+
 /// Ask the system, however long it takes. On any thread.
 fn list() -> Arc<[Voice]> {
+    trouble();
     // SAFETY: class-method calls on AVFoundation classes, on any thread.
     let voices: Arc<[Voice]> = pool(|| unsafe { installed() }).into();
     if let Ok(mut known) = VOICES.lock()
@@ -231,26 +247,95 @@ fn quit(serial: u64) {
     });
 }
 
+/// When to ask for the voices, in seconds after the time before.
+const ASKS: [u64; 8] = [0, 2, 5, 10, 20, 40, 60, 120];
+/// No more than so many questions wait for an answer.
+const OPEN: u32 = 4;
+
+/// Ask at these times until an answer will do. One may never come: once the
+/// iOS Simulator had not listed its voices after ten minutes, while the next
+/// app had them within seconds. So each question has a thread of its own.
+/// `ask` is told how many there were before.
+fn inquire(pauses: &[Duration], ask: impl Fn(u32) -> bool + Send + Sync + 'static) {
+    let state = Arc::new((ask, AtomicU32::new(0), AtomicBool::new(false)));
+    for (n, pause) in (0..).zip(pauses) {
+        std::thread::sleep(*pause);
+        if state.2.load(Ordering::Acquire) {
+            return;
+        }
+        if state.1.load(Ordering::Acquire) >= OPEN {
+            continue;
+        }
+        state.1.fetch_add(1, Ordering::AcqRel);
+        let shared = state.clone();
+        let asked = std::thread::Builder::new().name("voices".into()).spawn(move || {
+            if shared.0(n) {
+                shared.2.store(true, Ordering::Release);
+            }
+            shared.1.fetch_sub(1, Ordering::AcqRel);
+        });
+        if asked.is_err() {
+            state.1.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+}
+
+/// The voice the system would take for each language.
+fn usual() -> Vec<Voice> {
+    // SAFETY: class-method calls on AVFoundation classes, on any thread.
+    pool(|| {
+        [Language::Korean, Language::English]
+            .into_iter()
+            .filter_map(|language| {
+                let tag = NsString::new(language.tag())?;
+                unsafe {
+                    let voice = msg!(class("AVSpeechSynthesisVoice\0"), "voiceWithLanguage:", tag.0 => Id; Id);
+                    (!voice.is_null()).then(|| describe(voice))
+                }
+            })
+            .collect()
+    })
+}
+/// Go by the usual voices as long as there is no list. A later list replaces
+/// them.
+fn suppose() {
+    let voices = usual();
+    if !voices.is_empty()
+        && let Ok(mut known) = VOICES.lock()
+        && known.is_none()
+    {
+        *known = Some(voices.into());
+        LISTS.fetch_add(1, Ordering::Release);
+    }
+}
+
 /// The first line of a process takes a second. Load both voices once, before
 /// they are needed. Then look again for voices which were not listed yet.
 fn warm_up() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let mut warm = [false; 2];
-        for pause in [0, 2, 5, 10, 20, 40, 60, 120] {
-            std::thread::sleep(Duration::from_secs(pause));
-            let voices = list();
-            for (language, warm) in [Language::Korean, Language::English].into_iter().zip(&mut warm) {
-                if let Some(i) = pick(&voices, language).filter(|_| !*warm) {
-                    *warm = true;
-                    let text = if language == Language::Korean { "역" } else { "stop" };
-                    write(&Script { text: text.into(), voice: voices[i].id.clone(), speed: 1. }, false);
+        let warm = Mutex::new([false; 2]);
+        inquire(&ASKS.map(Duration::from_secs), move |n| {
+            let load = |voices: &[Voice]| {
+                let Ok(mut warm) = warm.lock() else { return true };
+                for (language, warm) in [Language::Korean, Language::English].into_iter().zip(&mut *warm) {
+                    if let Some(i) = pick(voices, language).filter(|_| !*warm) {
+                        *warm = true;
+                        let text = if language == Language::Korean { "역" } else { "stop" };
+                        write(&Script { text: text.into(), voice: voices[i].id.clone(), speed: 1. }, false);
+                    }
+                }
+                *warm == [true; 2]
+            };
+            // This could stop as well. The next question goes without it.
+            if n % 2 == 1 && known().is_none() {
+                suppose();
+                if let Some(voices) = known() {
+                    load(&voices);
                 }
             }
-            if warm == [true; 2] {
-                return;
-            }
-        }
+            load(&list())
+        });
     });
 }
 
@@ -611,6 +696,18 @@ unsafe extern "C" fn receive(block: *const Block, buffer: Id) {
     }
 }
 
+/// A live AVSpeechSynthesisVoice.
+unsafe fn describe(v: Id) -> Voice {
+    unsafe {
+        Voice {
+            id: string(msg!(v, "identifier"; Id)),
+            name: string(msg!(v, "name"; Id)),
+            language: string(msg!(v, "language"; Id)),
+            quality: msg!(v, "quality"; isize) as i64,
+        }
+    }
+}
+
 unsafe fn installed() -> Vec<Voice> {
     unsafe {
         let all = msg!(class("AVSpeechSynthesisVoice\0"), "speechVoices"; Id);
@@ -621,13 +718,7 @@ unsafe fn installed() -> Vec<Voice> {
         };
         (0..count)
             .map(|i| {
-                let v = msg!(all, "objectAtIndex:", i => usize; Id);
-                Voice {
-                    id: string(msg!(v, "identifier"; Id)),
-                    name: string(msg!(v, "name"; Id)),
-                    language: string(msg!(v, "language"; Id)),
-                    quality: msg!(v, "quality"; isize) as i64,
-                }
+                describe(msg!(all, "objectAtIndex:", i => usize; Id))
             })
             .collect()
     }
@@ -667,6 +758,33 @@ mod tests {
     }
 
     #[test]
+    fn a_question_without_an_answer_is_asked_again() {
+        let ms = Duration::from_millis;
+        let (send, asked) = std::sync::mpsc::channel();
+        // The first two never return and the third has no Korean voice yet.
+        inquire(&[ms(0), ms(1), ms(1), ms(100), ms(1500), ms(1)], move |n| {
+            send.send(n).unwrap();
+            while n < 2 {
+                std::thread::park();
+            }
+            n == 3
+        });
+        assert_eq!(asked.try_iter().collect::<Vec<_>>(), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn few_questions_wait_at_once() {
+        let (send, asked) = std::sync::mpsc::channel();
+        inquire(&[Duration::from_millis(60); 9], move |n| {
+            send.send(n).unwrap();
+            loop {
+                std::thread::park();
+            }
+        });
+        assert_eq!(asked.try_iter().count(), OPEN as usize);
+    }
+
+    #[test]
     fn a_line_played_by_the_system_has_a_start_and_an_end() {
         let ms = Duration::from_millis;
         assert_eq!(heard(Aloud::Waiting, false, ms(900)), Aloud::Waiting);
@@ -695,6 +813,10 @@ mod tests {
             assert!(!v.id.is_empty() && !v.name.is_empty() && v.language.len() >= 2);
         }
         for (language, tag) in [(Language::Korean, "ko"), (Language::English, "en")] {
+            // What it takes without the list is a voice of the list.
+            for v in usual().iter().filter(|v| v.language.starts_with(tag)) {
+                assert!(voices.iter().any(|known| known.id == v.id));
+            }
             assert!(pick(&voices, language).is_none_or(|i| voices[i].language.starts_with(tag)));
         }
     }

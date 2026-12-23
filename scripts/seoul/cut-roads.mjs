@@ -12,6 +12,7 @@ import table from '../../src/seoul/cut-roads.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {arexWestAt} from '../../src/scene/arex-west.ts'
 import {outerAxis} from '../../src/scene/way.ts'
+import {cutRise} from '../../src/scene/seoul-land.ts'
 
 for(const key of Object.keys(table))delete table[key]
 const {scenery}=await import('./audit-sidetracks.mjs')
@@ -21,7 +22,7 @@ for(const key of Object.keys(routes)){
   if(out[code])continue
   const cells=new Set(),spots=new Map()
   for(let d=0;d<c.length;d+=4){
-    if(c.tunnel(d)||arexWestAt(c,d)||c.surfaceLevel(d)-c.frame(d).y<=.8||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
+    if(c.tunnel(d)||arexWestAt(c,d)||cutRise(c,d)<=.8||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
     const p=c.frame(d),i=Math.floor(p.x/250),j=Math.floor(p.z/250)
     for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++)cells.add(u+','+v)
     const k=Math.floor(p.x/32)+','+Math.floor(p.z/32)

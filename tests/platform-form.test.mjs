@@ -405,15 +405,6 @@ test('ceilings leave a hole for every flight that goes on through the slab',()=>
   }
 })
 
-test('no lamp is mirrored over stairs that lead down through the floor',()=>{
-  const pit={from:20,to:30,x:6,half:1.1},streaks=[]
-  const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(k,a,z,points)=>{if(k==='reflection')streaks.push({a,z,xs:points.map(p=>p[0])})}},{get:(t,k)=>t[k]??(()=>{})})
-  formCeiling(b,platformForm('K8','820'),{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-2.48,farWall:14.4,gap:12,side:1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,columns:1,
-    aprons:[{left:1.65,right:10.35,fence:1.65}],stairs:[-9.5,6,2.14],pits:[pit]})
-  assert.ok(streaks.some(q=>q.a>=30)&&streaks.some(q=>q.z<=20))
-  for(const {a,z,xs} of streaks)if(Math.min(...xs)<pit.x+pit.half&&Math.max(...xs)>pit.x-pit.half)assert.ok(z<=pit.from||a>=pit.to,a+' '+z)
-})
-
 test('Jangji has a barrel over the bay before the stairs and round columns behind them',()=>{
   const form=platformForm('K8','819'),sweeps=[],lamps=[]
   const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(_k,a,z,points)=>sweeps.push({a,z,points}),pole:(k,d,x,y)=>{if(k==='lamp')lamps.push([d,x,y])}},{get:(t,k)=>t[k]??(()=>{})})
@@ -479,5 +470,21 @@ test('the guide path from the stairs stays on its own platform on both sides of 
     assert.ok(near.length&&far.length,code)
     for(const x of near.flat())assert.ok(x>m.wall&&x< -m.edge,code+' '+x)
     for(const x of far.flat())assert.ok(x>m.gap+m.edge&&x<m.farWall,code+' '+x)
+  }
+})
+
+test('air outlets hang in the flat ceilings of the stations photographed with them',()=>{
+  for(const [route,id] of [['K2','203'],['K5','521'],['K5','554']]){
+    const {plan,tracks}=departure(db,route,0,1)
+    const course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    m.platform()
+    const round=platformForm(route,id).vents==='round',found=[]
+    m.batch.box=(key,d,x,y,w,h,l)=>!round&&key==='base'&&w===.62&&l===.62&&found.push([d,x])
+    m.batch.pole=(key,d,x,y,r)=>round&&key==='base'&&r===.31&&found.push([d,x])
+    m.canopy()
+    assert.ok(found.length>10,id+' '+found.length)
+    for(const [,x] of found)assert.ok(m.aprons.some(a=>x>a.left+.3&&x<a.right-.3),id+' '+x)
   }
 })

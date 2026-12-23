@@ -6,7 +6,6 @@ import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
 import {carCentres} from '../spare-cars.ts'
-import {glint} from './fit-out.ts'
 import {band,incheon2,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -253,8 +252,6 @@ function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<
   // Diffuse light returned by the floor, fuller between the fixtures.
   const lit=(lo:number,hi:number,u:number,v:number)=>b.sweep('light',lo,hi,[[x(u),roof,.8],[x((u+v)/2),roof,1],[x(v),roof,.82]],pale,1,2.1)
   run_(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
-  const f=roof-3.55
-  if(plan.cove)run_(-end+.3,end-.3,(lo,hi)=>b.sweep('reflection',lo,hi,[[x(1.06),f+.021],[x(1.4),f+.021]],tint(0xffffff,3),.34))
   const mouth=foot-1.9
   for(const k of [-1,1])run_(k*mouth,k*room,(lo,hi)=>lit(lo,hi,inner,width-wash))
   for(let u=1.2;u<inner;u+=1.2)run_(-end,end,(lo,hi)=>b.sweep('paint',lo,hi,[[x(u),roof-.006],[x(u+.012),roof-.006]],0x77797a))
@@ -273,7 +270,6 @@ function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<
       const t=q,o=Math.abs(t)
       if(beyond&&(o<mouth+.7||o>room-.7))return
       const d=at(t),q2=x(u)
-      glint(b,d,q2,f,...(kind==='disc'?[.3,.34]:kind==='cross'?[1.2,.3]:[.3,1.5]) as [number,number])
       if(kind==='disc'){
         b.pole('lamp',d,q2,roof-.008,.11,.02,0xf4f6ff)
         return

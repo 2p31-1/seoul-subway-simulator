@@ -6,6 +6,8 @@ import {stairHoles,underDeck,underpassDrop,underpassSteps} from '../platform-acc
 import {railCrosshead,railFoot} from '../rail-ground.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
+import {stationHall} from '../concourse.ts'
+import {planEndHall} from './bridge-hall.ts'
 import {geombawiPassages} from './geombawi.ts'
 import {grandParkBridge} from './grand-park.ts'
 import {shellExits} from './shell-exits.ts'
@@ -52,6 +54,13 @@ export function incheon2Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   else if(kind==='deck'){deck(s);if(st.stop.code==='I208')geombawiPassages(b,st,c)}
   else{hall(s);grandParkBridge(b,st,c)}
   for(const side of [-1,1])platform(s,side,kind)
+  // The part for people on foot takes the building from the foot of the stairs
+  // to its end wall. Its windows lie behind those of the outer wall.
+  const wells=[-1,1].map(k=>c+k*(st.edge+c+r)/2),at=st.d+6.82
+  const room=planEndHall(st,at,1,z+2.1-at,c-r+.5,c+r-.5,wells,13.82,f-underpassDrop)
+  // The link to the footbridge of Incheon Grand Park starts beside one door.
+  if(room&&kind==='hall')room.mouths=[c-3.1,c+3.1]
+  if(room&&kind!=='hall')room.windows=[[room.a+1.2,st.d+12.8],[room.a+1.2,st.d+12.8]]
   ticketHall(s,kind)
 }
 
@@ -359,8 +368,9 @@ function curtain(b:Batch,st:Platform,x:(u:number)=>number,w:number,low:number,hi
 function ticketHall({b,st,f,a,z,c,r}:Section,kind:Kind){
   const floor=f-underpassDrop,low=a-1.6,high=z+1.6,w=r-.1,front=kind==='hall'
   b.sweep('cement',low,high,[[c-w,hallBottom],[c+w,hallBottom]],0x9d9f9c,2)
-  b.sweep('granite',low,high,[[c-w+.1,floor],[c+w-.1,floor]],0xb7b2aa,2)
-  for(let i=-3;i<=3;i++)for(const k of [-1,1])b.box('lamp',st.d+i*6.2,c+k*4.4,-1.46,.6,.05,1.2,0xf6f8f4)
+  const room=stationHall(st),ends=room?[[low,room.a-.1],[room.z+1.7,high]]:[[low,high]]
+  for(const [u,v] of ends)if(v-u>.02)b.sweep('granite',u,v,[[c-w+.1,floor],[c+w-.1,floor]],0xb7b2aa,2)
+  for(let i=-3;i<=3;i++)if(!room||st.d+i*6.2<room.a-.7)for(const k of [-1,1])b.box('lamp',st.d+i*6.2,c+k*4.4,-1.46,.6,.05,1.2,0xf6f8f4)
   for(const s of [-1,1]){
     const x=(u:number)=>c+s*u
     if(kind==='shell')curtain(b,st,x,w,low,high)

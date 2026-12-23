@@ -165,13 +165,14 @@ const climb=32
 /** From the middle of a Goldline platform to its only flight, where that leads
  * on to a hall and still ends on the platform. */
 const goldWell=(half:number)=>half-.27-climb*going
-/** The hall above a Suin-Bundang, Shinbundang or airport railway platform. Of the two banks
+/** The hall above a Suin-Bundang, Shinbundang, Gyeonggang, GTX-A or airport railway platform. Of the two banks
  * of stairs the one ahead of the middle leads to it, the other ends at the
  * ceiling. The Goldline has one bank. Where it rises towards the start of the
  * line the hall is turned round. Gurae has its gates on the platform. */
 export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
   const code=c.line.code,gold=code==='Km'&&st.layout==='side'
-  if(!gold&&(!/^K[deg]$/.test(code)||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through')return
+  // Chowol lies too close to the street for a hall over its platforms.
+  if(!gold&&(!/^K([degh]$|o)/.test(code)||st.stop.code==='K414'||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through'&&!(/^K[dg]$/.test(code)&&st.siding==='inner'))return
   const back=gold&&(fit.stairs??1)*c.dir<0
   const from=st.d+(fit.wells??goldWell(st.half)),end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
   const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)
@@ -264,12 +265,6 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
   }
 
-  /** A ceiling light mirrored in polished stone, about as sharp as in the
-   * photographs. Fixed under its light, it does not move with the viewer. */
-  function glint(d:number,x:number,w:number,l:number){
-    if(polished)b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,5),-HALF)
-  }
-
   function doorSide(edge:number,s:number){
     const at=(u:number)=>edge+s*u
     // The enamel leans out from the door heads up to the ceiling.
@@ -286,9 +281,6 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',a,z,[[at(u+.004),h-.006],[at(u+.018),h+.008]],0x83878a)
     }
     if(fit.slate!==undefined)b.sweep('paving-gloss',a,z,[[at(.32),f+.006],[at(1.62),f+.006]],fit.slate,finishPitch.paving)
-    // The lit lining and rows of tubes lie as pale streaks on the polished stone.
-    if(polished)for(const [u,w] of [[1.12,.62],...fit.lights.filter(([q,kind])=>q>1.7&&kind==='line').map(([q])=>[q,.8])])
-      b.sweep('reflection',a+.3,z-.3,[[at(u-w/2),f+.021],[at(u+w/2),f+.021]],0xffffff,w)
     if(fit.glow?.includes('door'))b.sweep('strip',a,z,[[at(lip),roof-.012],[at(lip+.26),roof-.012]],0xf6f8f6)
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
@@ -436,9 +428,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       for(const d of marks(pitch,pitch/2)){
         if(!clear(d)||inTall(d,.3))continue
-        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);glint(d,at(u),.34,.24);continue}
+        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);continue}
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.16,.26]:[.24,1.16]
-        glint(d,at(u),w,l)
         b.box('light',d,at(u),level-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(u),level-.02,w,.014,l,0xfafcfa)
       }
@@ -980,11 +971,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         if(kind==='spot'){
           b.pole('steel',d,at(row),roof+.02,.15,.08,0x8f9395)
           b.pole('lamp',d,at(row),roof-.03,.115,.02,0xfffaf0)
-          glint(d,at(row),.34,.24)
           continue
         }
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.3,.3]:[.24,1.2]
-        glint(d,at(row),w,l)
         b.box('light',d,at(row),roof-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }

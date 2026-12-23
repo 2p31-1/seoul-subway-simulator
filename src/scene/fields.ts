@@ -111,11 +111,11 @@ export const fields=/* glsl */`
   plot.x+=.37*floor(plot.y);
   vec2 lot=floor(mod(plot,64.));
   float tone=fract(sin(dot(lot,vec2(12.9898,78.233)))*43758.5453);
-  vec3 pave=mix(vec3(.122,.119,.111),vec3(.152,.147,.136),tone);
-  pave=mix(pave,vec3(.147,.131,.118),step(.92,tone));
+  vec3 pave=mix(vec3(.126,.123,.115),vec3(.149,.144,.132),tone);
+  pave=mix(pave,vec3(.146,.132,.119),step(.95,tone));
   vec2 kerb=abs(fract(plot+.5)-.5)*vec2(23.,17.);
-  pave*=1.-.13*(1.-smoothstep(.10,.26,min(kerb.x,kerb.y)));
-  pave=mix(pave,vec3(.137,.133,.123),smoothstep(.12,.7,plotPixel))
+  pave*=1.-.17*(1.-smoothstep(.10,.26,min(kerb.x,kerb.y)))*(1.-smoothstep(.006,.03,plotPixel));
+  pave=mix(pave,vec3(.137,.133,.123),smoothstep(.03,.25,plotPixel))
     *clamp(1.+.30*grain+.34*patches,.72,1.24);
   soil=mix(soil,vec3(.125,.146,.056),meadow);
   soil=mix(soil,vec3(.035,.059,.019),classes.g);
