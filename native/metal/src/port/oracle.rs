@@ -516,6 +516,8 @@ pub fn web(name: &str) -> Value {
 }
 fn run(name: &str, canvases: bool) -> Value {
     let run = Command::new("node")
+        // The stations of all lines take more than the usual 4 GB.
+        .arg("--max-old-space-size=12288")
         .arg(root().join("scripts/port/oracle.mjs"))
         .arg(name)
         .env("PORT_MATH_WASM", chrome_math())
