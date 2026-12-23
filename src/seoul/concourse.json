@@ -418,5 +418,19 @@
   {"route": "Kf", "ids": ["P135"], "wall": "#e6e7e5", "floor": "#94755c", "post": "#d8cbb0", "column": "round", "pattern": "plain", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "Kf", "ids": ["P136"], "wall": "#aeb0b0", "floor": "#c6c4be", "pattern": "plain", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "Kf", "ids": ["P137"], "pattern": "scatter", "wall": "#aeb0b0", "floor": "#c6c4be", "inlay": "#45474b", "band": "none", "booth": "none", "lights": "panel"},
-  {"route": "Kf", "ids": ["P138"], "wall": "#d8cfba", "floor": "#c6c4be", "pattern": "plain", "band": "none", "booth": "none", "lights": "panel"}
+  {"route": "Kf", "ids": ["P138"], "wall": "#d8cfba", "floor": "#c6c4be", "pattern": "plain", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "K1", "ids": ["103"], "band": "none", "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#d9dcdb", "floor": "#a9aba9", "post": "#d3d5d2", "column": "round", "polish": true},
+  {"route": "K1", "ids": ["113"], "band": "none", "booth": "none", "lights": "panel", "pattern": "scatter", "wall": "#e2e3e0", "floor": "#cdbfaa", "inlay": "#4a4b4e", "gates": "steel"},
+  {"route": "K1", "ids": ["120"], "band": "none", "booth": "none", "lights": "panel", "gates": "arms", "pattern": "plain", "wall": "#dad5c9", "floor": "#b9b6af", "lattice": "#6f9f7c"},
+  {"route": "K1", "ids": ["152"], "band": "none", "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#cfcfca", "floor": "#bdb9b0", "post": "#cfc7bb", "column": "round", "stripe": "#3f62a8"},
+  {"route": "K1", "ids": ["154"], "band": "none", "booth": "none", "lights": "panel", "gates": "arms", "pattern": "patch", "wall": "#d5d6d2", "floor": "#b3aba0", "inlay": "#3f4043", "post": "#cbc2b2", "column": "round", "ceiling": "#cf8a70", "lattice": "#4f9a72"},
+  {"route": "K1", "ids": ["156"], "band": "none", "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#e2e3e0", "floor": "#b9b8b3", "polish": true},
+  {"route": "K1", "ids": ["P156"], "band": "none", "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#e6e6e2", "floor": "#b5b2a8", "stripe": "#2b3f78"},
+  {"route": "K1", "ids": ["P158"], "band": "none", "booth": "none", "lights": "panel", "pattern": "scatter", "wall": "#e2ddd6", "floor": "#b7a296", "inlay": "#3f4043"},
+  {"route": "K1", "ids": ["P171"], "band": "none", "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#6a6c6e", "floor": "#8f857b", "post": "#dcdedd", "column": "round", "polish": true},
+  {"route": "K1", "ids": ["P172"], "band": "none", "booth": "none", "lights": "panel", "pattern": "cross", "wall": "#cdc3ae", "floor": "#a9a79d", "inlay": "#5a5c60"},
+  {"route": "K1", "ids": ["P173"], "band": "none", "booth": "none", "lights": "line", "pattern": "plain", "wall": "#c9a27c", "floor": "#cdb59c", "post": "#e6e6e2", "column": "round"},
+  {"route": "K1", "ids": ["P174"], "band": "none", "booth": "none", "lights": "panel", "pattern": "dash", "wall": "#b9c4bf", "floor": "#8f938f", "inlay": "#4a4b4e", "post": "#e2e2d6", "column": "round"},
+  {"route": "K1", "ids": ["P176"], "band": "none", "booth": "none", "lights": "panel", "pattern": "grid", "wall": "#dcdedf", "floor": "#b0b6ba", "inlay": "#5f6165", "post": "#dfe2e4", "column": "round"},
+  {"route": "K1", "ids": ["P177"], "band": "none", "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#b5b8b6", "floor": "#6f7572", "polish": true}
 ]
