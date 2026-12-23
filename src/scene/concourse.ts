@@ -167,12 +167,12 @@ type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'co
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's.
  * Clean ones do not take on the darker lower part of the wall. */
-type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel',clean?:boolean}
+type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel',clean?:boolean,/** Radius in metres. */girth?:number}
 type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string}&Partial<Record<typeof shades[number],string>>
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
     crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
@@ -722,14 +722,15 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const posts:Post[]=[]
   // Two rows of columns clear of the stairs, the gates and the way out.
   // Stout columns of these lines keep off the tactile path.
-  const off=own&&Math.abs(right-aisle-lane)<finish.radius+.7?right-lane+finish.radius+.7:aisle
+  const girth=paint.girth??finish.radius
+  const off=own&&Math.abs(right-aisle-lane)<girth+.7?right-lane+girth+.7:aisle
   // A column carries the disc or stands under the oval.
   const middle=oval&&(paint.crown==='halo'||paint.crown==='drop')
   for(let k=0;k<8;k++)for(const s of [-1,1]){
     const centre=middle&&k===7&&s>0,d=centre?oval.d:gate+s*3.9+s*k*7
     if(paint.column==='none'||d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
     for(const x of centre?[oval.x]:[left+off,right-off]){
-      const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
+      const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=girth*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       if(oval&&!centre&&paint.crown!=='rings'&&inOval(oval,d,x,.6))continue
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue

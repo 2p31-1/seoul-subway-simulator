@@ -187,15 +187,17 @@ export function finishMaterials(kit:Surfaces){
   boss.wrapS=boss.wrapT=T.RepeatWrapping
   kit.set('ceiling-boss',new T.MeshStandardMaterial({map:boss,roughness:.42}))
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
+  // The joints are twice as wide here as the 3 mm of the photographs (26802,
+  // 30121, 42796), and so drawn half as dark.
   const paving=kit.keep(canvasMap(512,512,(c,w,h)=>{
-    c.fillStyle='#8f8d89';c.fillRect(0,0,w,h)
+    c.fillStyle='#b4b2ae';c.fillRect(0,0,w,h)
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       c.fillStyle=tone[(i*3+j*2+(i*j)%3)%4];c.fillRect(i*128+1,j*128+1,126,126)
     }
     const rng=random(619)
-    for(let n=0;n<5200;n++){
+    for(let n=0;n<6800;n++){
       c.fillStyle=['#5552','#fff4','#7a6f6528'][n%3]
-      c.fillRect(rng()*w,rng()*h,1.5+rng()*1.5,1.5+rng()*1.5)
+      c.fillRect(rng()*w,rng()*h,1+rng(),1+rng())
     }
   }))
   // Four embossed cement tiles of 0.4 m. Raised lines nest around the middle

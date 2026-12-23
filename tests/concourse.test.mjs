@@ -229,6 +229,7 @@ test('colours of halls name real stations once',()=>{
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(['bench','tiled','clean'].includes(k)){assert.equal(v,true);continue}
+      if(k==='girth'){assert.ok(v>=.3&&v<=.9);continue}
       if(k==='polish'){assert.equal(v,true);continue}
       if(k==='band'){assert.equal(v,'none');continue}
       if(k==='tall'){assert.ok(v>2&&v<5);continue}
