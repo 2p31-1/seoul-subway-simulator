@@ -23,6 +23,8 @@ import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
+import {wheelchairMark} from './stations/sinnae.ts'
+
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiGates,uiOpening} from './stations/ui-gates.ts'
 import {uiPiers} from './stations/ui-piers.ts'
@@ -848,6 +850,7 @@ export class Station {
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(this.c.line.code==='Kh'&&this.outdoor)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded?'single':this.finish?.doors==='line'&&'line',false,tactileTint,this.finish?.patch)
+        if(this.c.line.code.startsWith('Kf')&&st.stop.code==='P122')wheelchairMark(b,positions[3],edgeX,s,f)
         if(open&&this.finish?.lead){
           const p=this.aprons.find(p=>edgeX+s>p.left&&edgeX+s<p.right),well=stairWells(this.c,st)[0]
           const from=edgeX+s*((this.padded?.754:.792)+(this.finish.patch?.304:0))
