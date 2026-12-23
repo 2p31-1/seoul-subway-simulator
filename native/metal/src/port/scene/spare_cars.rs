@@ -26,7 +26,7 @@ pub fn spare_cars(c: &Course, st: &Platform) -> Vec<f64> {
 }
 pub fn car_centres(c: &Course, st: &Platform) -> Vec<f64> {
     let train = &c.line.train;
-    js::range(0., train.count).map(|i| st.d + c.half_train - (i + 0.5) * train.length).chain(spare_cars(c, st)).collect()
+    js::range(0., train.count).map(|i| c.car(st.d, i)).chain(spare_cars(c, st)).collect()
 }
 
 // The unused ends are closed off with chains (Namuwiki, "서울 지하철 9호선",

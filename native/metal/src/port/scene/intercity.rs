@@ -3,6 +3,7 @@
 //! Which intercity trains are near, and where their cars stand. The models
 //! belong to the renderer, which keeps one per `Train::id`.
 use super::gwangmyeong::gwangmyeong_layout;
+use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::way::{gap_at, siding_at};
@@ -71,17 +72,15 @@ impl Roads {
             if !path.via_gm {
                 return None;
             }
-            let gm = gwangmyeong_layout(station.d, c.dir);
-            if d < gm.start || d > gm.end {
-                return None;
-            }
             let road = match (path.stop_gm, down) {
                 (true, true) => 2,
                 (true, false) => 5,
                 (false, true) => 3,
                 (false, false) => 4,
             };
-            return Some(gm.tracks[road]);
+            // Through the hall and on along the same roads into the tunnels, as
+            // far as the shuttle takes over the rails.
+            return gwangmyeong_yard::offset(c, road, d).filter(|x| js::min(x.abs(), (x - gap_at(c, d)).abs()) > 3.6);
         }
         if c.tunnel(d) {
             return None;
@@ -248,7 +247,10 @@ impl IntercityTraffic {
         for index in 0..self.paths.len() {
             let path = &self.paths[index];
             let Some(at) = position_on_day(&path.calls, path.forward, path.days, clock) else { continue };
-            if at < position - 440. || at > position + 850. {
+            // The station at Gwangmyeong is looked through from one tunnel to the
+            // other. Its trains leave the scene only deep in the dark.
+            let yard = c.line.code == "K1G" && path.via_gm;
+            if at < position - if yard { 1000. } else { 440. } || at > position + if yard { 1000. } else { 850. } {
                 continue;
             }
             let (kind, forward) = (path.kind, path.forward);
@@ -273,8 +275,8 @@ impl IntercityTraffic {
                 let center = at + forward * (remaining - length / 2.);
                 remaining -= length;
                 if !whole {
-                    let behind = if c.line.code == "K1G" { 300. } else { 90. };
-                    let ahead = if c.tunnel(center) { 310. } else { 600. };
+                    let behind = if yard { 800. } else { 90. };
+                    let ahead = if yard { 800. } else if c.tunnel(center) { 310. } else { 600. };
                     if center < position - c.half_train - behind || center > position + c.half_train + ahead {
                         continue;
                     }

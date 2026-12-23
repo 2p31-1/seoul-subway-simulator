@@ -1,8 +1,31 @@
-# 웹에 옮길 때 볼 목록
+# 웹판으로 옮길 변경
 
-45회차부터 앱에서 바뀐 것을 한 줄씩 적는다. 형식은 `무엇이 달라졌나 | Rust 파일 | 대응하는 웹 파일`이다.
+앱에서 먼저 바뀌고 웹판에는 아직 없는 것이다. 한 줄에 하나씩, 빌드 순서대로 적는다.
 
-| 달라진 것 | Rust | 웹 |
-|---|---|---|
-| 대합실마다 사진에서 읽은 가게·기계·기둥 광고를 두고, 개찰구 수와 대합실 길이를 역에 맞춤 | `port/scene/stations/hall_stands.rs`, `hall_plans.json`, `port/scene/concourse.rs`의 `plan_hall`, `build_hall` | `src/scene/concourse.ts` |
-| 1~8호선 대합실 바닥에 비친 등을 사진처럼 흐리게 함 | `port/scene/concourse.rs`의 `hall_shine` | `src/scene/concourse.ts` |
+| 빌드 | 달라진 것 | 앱의 파일 | 웹판의 파일 |
+|---|---|---|---|
+| 45 | 차 안에 66·112 Hz 차체 공진을 더하고, 정차 중 험을 50 Hz 배음에서 60 Hz 전원과 송풍기의 배음으로 바꿈. 0.8을 넘는 출력은 자르지 않고 눌러 줌(`audio/engine.rs`의 `bend`)([근거](seoul-audio.md#차체의-저음과-보조-전원의-험)) | `native/metal/src/audio/rail/body.rs`, `audio/rail.rs` | `public/audio/rail.js`(`RailMixer`의 `traction`) |
+| 45 | 금천구청~광명 선로를 절대좌표 지도 하나로 옮기고, 광명셔틀이 서는 10량 승강장을 역의 실제 길이로 놓음. 4량 정차 위치([설명](rail-map.md)) | `native/metal/src/port/seoul/rail_map.rs`, `scene/mapped_roads.rs` | `feature/web`에 이미 있음(`src/seoul/rail-map.ts`, `src/scene/mapped-roads.ts`) |
+| 45 | 문제 신고의 공개 안내를 단추 아래에서 단추 안으로 옮기고, 안내가 가린 채 누르면 먼저 다 보이게 올림 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `covered` | `src/seoul/main.ts`, `src/seoul/style.css`의 `#report` |
+| 45 | FPS 표시(F3)에는 fps만 두고, 앱 버전·노선·위치와 성능 수치는 따로 켜는 디버그 모드(Shift+F3, 설정의 '개발자' 칸)에 적음 | `ui/native/sheet/settings.rs`, `ui/native/desk/mod.rs`의 `debug`, `play/lib.rs`, `port/game.rs`, `sim/native.rs` | `src/ui.ts`의 `Preferences`, `src/game.ts`의 F3, `src/hud.ts`, `src/seoul/main.ts` |
+| 45 | 휴대폰 화면에서 디버그 모드의 수치를 시계·FPS 줄 아래, 분기 단추가 있으면 그 아래에 놓음 | `ui/touch/frame.rs`의 `debug`, `upper` | `src/touch-hud.ts`, `src/touch-hud.css` |
+| 45 | 포장으로 칠하던 풀밭·학교 언덕·비탈을 위성 영상의 초록과 기울기로 가려 풀로 칠함 | `render/web/shaders/look.rs`의 `ground` | `src/scene/fields.ts` |
+| 45 | 재질마다 광택을 두고 화면에서 찾은 반사를 바닥·타일·안전문 유리에 더함 | `port/polish.rs`, `render/web/gloss.rs`, `shaders/gloss.wgsl`, `shaders/look.rs`의 `chunks` | `src/scene/post.ts`, 재질은 `src/scene/materials.ts` |
+| 45 | 안전문 유리를 따로 된 재질로 나눔 | `port/scene/materials.rs`, `port/scene/open_station.rs` | `src/scene/materials.ts`, `src/scene/openStation.ts` |
+| 45 | 한양대역 승강장을 실내 조명으로 비추고 창을 낮빛으로 채움 | `port/scene/world/lighting.rs`, `port/scene/world.rs` | `src/scene/world.ts` |
+| 45 | 한양대역의 벽돌, 등 배치, 환기구, 철제 의자, 역명판 글자 | `port/scene/stations/line2_campus.rs`, `line2_finish.rs`, `line2_signs.rs` | `src/scene/stations/line2-campus.ts`, `line2-finish.ts`, `line2-signs.ts` |
+| 45 | 점광원이 가까운 면을 하얗게 태우지 않게 감쇠 상한을 둠 | `render/web/shaders/look.rs`의 `chunks` | three.js `lights_pars_begin` |
+| 45 | 지상역 대합실 안에서 햇빛을 끄고 실내 등으로 비춤 | `port/scene/world/lighting.rs`의 `in_hall`, `port/scene/concourse.rs`의 `within_hall` | `src/scene/world.ts`, `src/scene/concourse.ts` |
+| 45 | 붉은 벽돌집 벽과 보도블록을 실제 크기의 줄눈과 장마다 다른 색으로 그림 | `render/web/shaders/look.rs`의 `bricks`, `pavers` | `src/scene/seoul-facades.ts`, `src/scene/street-finish.ts` |
+| 45 | 이어 붙인 지붕과 벽도 햇빛에 그림자를 던짐 | `render/web/scene.rs`의 `shadow_items` | `src/scene/world.ts` |
+| 45 | 해의 그림자가 덮는 범위를 시점 거리에 맞춰 넓히고 가장자리를 흐림 | `render/web/frame.rs`의 `widen`, `shaders/look.rs`의 `chunks` | `src/scene/world.ts` |
+| 45 | 한양대역 지붕 판의 난간·이음·때 | `port/scene/hanyang_seoul.rs`의 `hanyang_roof` | `src/scene/hanyang-seoul.ts` |
+| 45 | 옥수·원당·한양대 점자블록을 탁한 황토색으로 | `port/scene/station.rs`의 `warm` | `src/scene/station.ts` |
+| 45 | 한양대역의 영문과 한자 표기(Hanyang Univ. / 汉阳大学) | `port/scene/sign_readings.rs`, `stations/line2_signs.rs` | `src/scene/sign-readings.ts`, `src/scene/stations/line2-signs.ts` |
+| 45 | 승객의 손과 손가락, 소매, 배낭과 가방, 신발, 드러난 귀를 더 자세한 모양으로 바꿈 | `port/scene/passengers/commuter.rs`, `port/scene/props/people/` | `src/scene/passengers.ts` |
+| 45 | 정차 표시기 아래의 승강장 감시 모니터, 편성 길이별 정차 표지와 바닥 번호, 광명행 표지 | `port/scene/props/monitor_sites.rs`, `platform_sites.rs`, `port/scene/station.rs` | `src/scene/station.ts` |
+| 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
+| 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
+| 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
+| 46 | 대합실마다 사진에서 읽은 가게·기계·기둥 광고를 두고, 개찰구 수와 대합실 길이를 역에 맞춤 | `port/scene/stations/hall_stands.rs`, `hall_plans.json`, `port/scene/concourse.rs`의 `plan_hall`, `build_hall` | `src/scene/concourse.ts` |
+| 46 | 1~8호선 대합실 바닥에 비친 등을 사진처럼 흐리게 함 | `port/scene/concourse.rs`의 `hall_shine` | `src/scene/concourse.ts` |

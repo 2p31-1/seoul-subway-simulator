@@ -350,6 +350,7 @@ impl Posed {
             hidden_from_probe: &hidden,
             size: [width, height],
             low: self.prefs.quality == Quality::Low,
+            grade: Default::default(),
         };
         renderer.frame(&frame, size)
     }

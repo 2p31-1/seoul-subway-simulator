@@ -2705,6 +2705,7 @@ mod tests {
     use crate::scene::land::{Land, Surface};
     use crate::scene::passages::Passages;
     use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure};
 
     /// Street at one height everywhere.
     struct Flat(f64);
@@ -2714,6 +2715,28 @@ mod tests {
         }
     }
     impl Land for Flat {}
+
+    #[test]
+    fn an_eye_in_the_hall_is_indoors() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+        let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+        let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
+        let c = Course::new(&plan.line, plan.dir, &tracks);
+        let st = &c.stations[3];
+        let d = st.d;
+        for turn in [None, Some(d)] {
+            let hall = Hall { y: -6., a: d + 10., gate: d + 30., z: d + 50., left: -5., right: 7., turn, ..Hall::default() };
+            // Its own distances run backwards when it is turned.
+            let hall = keep_hall(&c, st, hall);
+            let around = |own: f64, x: f64, y: f64| within_hall(&c, st, hall.place(&c, own, x, y), hall.track_d(own));
+            assert_eq!(around(d + 30., 6., -4.4), 1.);
+            assert_eq!(around(d + 30., -6., -4.4), 0., "beside it");
+            assert_eq!(around(d + 30., 1., 1.6), 0., "on the platform above");
+            assert_eq!(around(d + 60., 1., -4.4), 0., "beyond its end");
+            let exit = around(d + 48.5, 1., -4.4);
+            assert!(exit > 0. && exit < 1., "{exit}");
+        }
+    }
 
     #[test]
     fn same_as_web() {

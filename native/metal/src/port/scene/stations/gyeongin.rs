@@ -24,10 +24,10 @@ use crate::course::Platform;
 use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, mat};
-use crate::scene::catenary::{support, supports, suspension};
+use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, suspension};
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, catenary, lay_deck, overpass, stairs, window_wall};
+use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
 use crate::scene::platform_access::below_concourse;
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
@@ -205,9 +205,15 @@ fn clear([a, z]: Span, holes: &[Span]) -> Vec<Span> {
 const TUBE: u32 = 0xdce8f9;
 const FLIGHT: f64 = 14.4;
 const RISER: f64 = 0.163;
+/// Half the room for a flight and its glazed cover in a canopy on one row of
+/// posts, and the share of the climb that needs it.
+const BESIDE: f64 = 1.4;
+const OPEN: f64 = 0.9;
 // Up to the concourse. The last tread meets the wall of the hall, and the
 // glazed cover begins where the climb would reach the gable.
-fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, labels: &Signs, paint: u32) {
+/// `start`: where along the climb the cover begins.
+#[allow(clippy::too_many_arguments)]
+fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &Signs, paint: u32) {
     let top = SLAB + 1.16;
     let n = js::ceil((top - f) / RISER);
     let pitch = FLIGHT / n;
@@ -223,7 +229,6 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, labels: &Signs, paint
     }
     let point = |t: f64, q: f64, h: f64| b.coord(foot + s * FLIGHT * t, x + q, f + (top - f) * t + h);
     let lift = 2.56;
-    let start = 0.3;
     for k in [-1., 1.] {
         let q = k * (w / 2. + 0.09);
         b.rod(Mat::STEEL, point(0., q - k * 0.09, 0.93), point(1., q - k * 0.09, 0.93), 0.034, 0xc7c9c5, 0.);
@@ -319,12 +324,23 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         let at = |u: f64, h: f64| b.coord(d, x + u, y(u) + h);
         b.quad(Mat::PAINT, at(u, -0.12), at(v, -0.12), at(v, 0.23), at(u, 0.23), fascia, 1.);
     };
+    // Over a flight the sheets on one row of posts leave the middle open. Two
+    // rows have only the sheets between them there.
+    let whole = if alone { clear([a, z], holes) } else { vec![[a, z]] };
+    let cut: Vec<Span> = holes.iter().filter(|_| alone).map(|[p, q]| [js::max(*p, a), js::min(*q, z)]).filter(|[p, q]| q - p > 0.01).collect();
+    let aside = |us: &[f64]| [&[BESIDE][..], &us.iter().copied().filter(|u| *u > BESIDE + 0.01).collect::<Vec<_>>()].concat();
     for s in [-1., 1.] {
         let line: Vec<f64> = outer.iter().map(|u| s * u).collect();
-        skin(a, z, &line);
+        for &[p, q] in &whole {
+            skin(p, q, &line);
+        }
+        for &[p, q] in &cut {
+            skin(p, q, &aside(&outer).iter().map(|u| s * u).collect::<Vec<_>>());
+            purlin(p, q, s * (BESIDE + 0.05), 0.03, 0.05, 0.16);
+        }
         if let Some(patch) = form.patch {
             let us = &line[1..line.len() - 1];
-            for d in js::upto(a + 4.8, z - 3., 9.6) {
+            for d in js::upto(a + 4.8, z - 3., 9.6).filter(|d| !cut.iter().any(|[p, q]| d + 1.45 > *p && d - 1.45 < *q)) {
                 let points = |h: f64, k: f64| us.iter().map(|&u| P3(x + u, y(u) + h, k)).collect::<Vec<_>>();
                 sweep(Mat::BASE, d - 1.45, d + 1.45, &points(0.035, 3.), patch);
                 sweep(Mat::BASE, d - 1.45, d + 1.45, &points(0.145, 1.), patch);
@@ -345,7 +361,9 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
                 P(g + 0.05, VALLEY - 0.27),
                 P(g + 0.05, VALLEY + 0.05),
             ];
-            sweep(Mat::PAINT, a, z, &girder, steel);
+            for &[p, q] in &whole {
+                sweep(Mat::PAINT, p, q, &girder, steel);
+            }
         }
         let (l, h) = (x + s * m, y(m));
         sweep(Mat::PAINT, a, z, &[P(l - 0.04, h + 0.03), P(l - 0.04, h - 0.08), P(l + 0.04, h - 0.08), P(l + 0.04, h + 0.03)], steel);
@@ -356,7 +374,9 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         let t = if alone { 0.06 } else { 0.13 };
         let trough = [P(tray - t, VALLEY - 0.05), P(tray - t, VALLEY - 0.16), P(tray + t, VALLEY - 0.16), P(tray + t, VALLEY - 0.05)];
         if alone {
-            sweep(Mat::PAINT, a, z, &trough, 0x8f9691);
+            for &[p, q] in &whole {
+                sweep(Mat::PAINT, p, q, &trough, 0x8f9691);
+            }
         } else {
             b.sweep(CABLE_TRAY, a, z, &trough, 0xb9ae97, 0.26, 6.);
         }
@@ -374,6 +394,8 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
             [P(tube - 0.075, level + 0.03), P(tube - 0.075, level + 0.09), P(tube + 0.075, level + 0.09), P(tube + 0.075, level + 0.03)];
         sweep(Mat::STEEL, a, z, &holder, 0x8d9391);
         for d in [a, z] {
+            let inside = cut.iter().any(|[p, q]| d >= *p && d <= *q);
+            let line = if inside { aside(&outer).iter().map(|u| s * u).collect() } else { line.clone() };
             for pair in line.windows(2) {
                 gable(d, pair[0], pair[1]);
             }
@@ -409,8 +431,9 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         if !holes.iter().any(|[p, q]| d > p - 0.1 && d < q + 0.1) {
             rib(&middle, 1.);
         }
+        let beside = cut.iter().any(|[p, q]| d > p - 0.1 && d < q + 0.1);
         for s in [-1., 1.] {
-            rib(&wing, s);
+            rib(&if beside { aside(&wing) } else { wing.clone() }, s);
         }
         if form.globes && i % 2. != 0. && i < n {
             for s in [-1., 1.] {
@@ -1697,6 +1720,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let above = hall.is_some() && !below_concourse(st);
     let mut flights: Vec<(f64, f64)> = covered.iter().take(above as usize).flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
     flights.retain(|(d, s)| d - s * (FLIGHT + 3.) > a && d - s * (FLIGHT + 3.) < z);
+    if let Some(hall) = hall.filter(|h| h.bridged) {
+        flights.retain(|(d, _)| js::abs(*d - st.d - c.dir * hall.from) > 0.01);
+    }
     plan_under_hall(c, st, aprons, f, st.d, None);
     // Somebody on foot can go through one end of the building.
     let upper = hall.zip(flights.first()).and_then(|(hall, &(at, s))| {
@@ -1716,7 +1742,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let roofs = clear([a + 8., z - 8.], &covered);
     let under = below_concourse(st);
     let bridge = hall.is_none() && !under;
-    let mut holes: Vec<Span> = flights.iter().map(|&(d, s)| if s > 0. { [d - FLIGHT * 0.72, d] } else { [d, d + FLIGHT * 0.72] }).collect();
+    let single = matches!(shape.roof, Roof::Wing | Roof::Gull);
+    let opening = FLIGHT * if single { OPEN } else { 0.72 };
+    let mut holes: Vec<Span> = flights.iter().map(|&(d, s)| span(d, d - s * opening)).collect();
     if bridge {
         holes.push([st.d - 1., st.d + 11.]);
     }
@@ -1748,7 +1776,6 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let leaning = shape.roof == Roof::Lean || id == "137" && fence != 0.;
         // The side of the wall, or away from the tracks.
         let outer = js::or(fence, side);
-        let single = matches!(shape.roof, Roof::Wing | Roof::Gull);
         // Narrow platforms have one row of posts.
         let double = shape.rows == 2 && !(w < 7.2 && (id == "138" || w < 4.5));
         let r = if single {
@@ -1784,7 +1811,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
         }
         for &(d, s) in &flights {
-            hall_stairs(b, x, f, d, s, labels, look.beam.unwrap_or(0x5c7f78));
+            hall_stairs(b, x, f, d, s, if single { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {
             stairs(b, st, x, f, labels, false, VALLEY + 0.4, st.d);
@@ -2014,6 +2041,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     let lo = js::min_of(aprons.iter().map(|p| p.left));
     let hi = js::max_of(aprons.iter().map(|p| p.right));
+    // A portal at the height of a flight to the hall leaves it free. Its pieces
+    // stand on the platforms beside the glazed covers.
+    let beside = |d: f64| {
+        let climbs = single && flights.iter().any(|&(p, s)| (-0.4..FLIGHT * 0.66).contains(&(s * (p - d))));
+        aprons.iter().filter(|_| climbs).map(|p| (p.left + p.right) / 2.).collect::<Vec<_>>()
+    };
     if st.layout.as_deref() != Some("twin") {
         let out = js::min(0., siding_at(c, st.d));
         let far = if id == "P176" { ONYANG_WIDTH + 1.72 } else { 2.36 };
@@ -2047,7 +2080,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             overpass(b, st.d + 5., left, right, fascia, false, None, upper.as_deref());
         }
-        catenary(b, st, left, right, false, false, None);
+        catenary_beside(b, st, left, right, false, false, None, &beside);
         return;
     }
     supports(a, z, |d, _| {
@@ -2055,6 +2088,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let roads = [0., gap, siding, gap - siding];
         let left = js::min(lo, js::min_of(roads.iter().map(|x| x - 2.61)));
         let right = js::max(hi, js::max_of(roads.iter().map(|x| x + 2.61)));
-        support(b, d, &roads, left, right);
+        match beside(d) {
+            stairs if stairs.is_empty() => support(b, d, &roads, left, right),
+            stairs => support_beside(b, d, &roads, left, right, &stairs, FLIGHT_ROOM),
+        }
     });
 }

@@ -1,0 +1,158 @@
+struct Lens {
+    // 투영의 대각선과 가까운 면, 먼 면.
+    lens: vec4f,
+    size: vec2f,
+    pad: vec2f,
+    // 시점 좌표계에서 본 세계의 세 축.
+    east: vec4f,
+    up: vec4f,
+    south: vec4f,
+    eye: vec4f,
+};
+@group(0) @binding(0) var<uniform> c: Lens;
+@group(0) @binding(1) var image: texture_2d<f32>;
+@group(0) @binding(2) var depth: texture_2d<f32>;
+@group(0) @binding(3) var smp: sampler;
+@group(0) @binding(4) var hits: texture_2d<f32>;
+
+@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(f32(i << 1u & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.);
+}
+fn hash(p: vec2f) -> f32 {
+    return fract(52.982 * fract(dot(p, vec2f(.06711056, .00583715))));
+}
+fn cell(p: vec2f) -> vec2f {
+    let q = fract(p * vec2f(.1031, .1030) + p.yx * .0973);
+    let r = q + dot(q, q.yx + 33.33);
+    return fract((r.xx + r.yx) * r.xy);
+}
+fn away(at: vec2i) -> f32 {
+    let v = textureLoad(depth, clamp(at, vec2i(0), vec2i(c.size) - 1), 0).x;
+    return c.lens.z * c.lens.w / (c.lens.w - v * (c.lens.w - c.lens.z));
+}
+// 화소와 거리로 시점 좌표를 만든다. 텍스처의 0행이 아래쪽이다.
+fn place(at: vec2f, z: f32) -> vec3f {
+    let ndc = at / c.size * 2. - 1.;
+    return vec3f(ndc / c.lens.xy, -1.) * z;
+}
+fn project(p: vec3f) -> vec2f {
+    return (p.xy * c.lens.xy / -p.z * .5 + .5) * c.size;
+}
+// 이웃 가운데 깊이가 덜 튀는 쪽으로 법선을 구한다.
+fn facing(at: vec2i, p: vec3f) -> vec3f {
+    let here = vec2f(at) + .5;
+    // 넓게 보아도 평평하면 그 폭으로 구한다. 가까운 화소만 쓰면 깊이의 오차가 비친 모습을 찢는다.
+    let far = 5.;
+    let wide = 1. / vec4f(away(at - vec2i(5, 0)), away(at + vec2i(5, 0)), away(at - vec2i(0, 5)), away(at + vec2i(0, 5)));
+    let flat = abs(wide.xz + wide.yw + 2. / p.z) * -p.z;
+    if all(flat < vec2f(.0012)) {
+        let x = place(here + vec2f(far, 0.), 1. / wide.y) - place(here - vec2f(far, 0.), 1. / wide.x);
+        let y = place(here + vec2f(0., far), 1. / wide.w) - place(here - vec2f(0., far), 1. / wide.z);
+        let n = normalize(cross(x, y));
+        let m = select(n, -n, dot(n, p) > 0.);
+        return select(m, c.up.xyz, dot(m, c.up.xyz) > .985);
+    }
+    let l = away(at - vec2i(1, 0)); let r = away(at + vec2i(1, 0));
+    let d = away(at - vec2i(0, 1)); let u = away(at + vec2i(0, 1));
+    let z = -p.z;
+    // 평평한 면에서는 거리의 역수가 고르게 바뀐다.
+    let x = select(place(here + vec2f(1., 0.), r) - p, p - place(here - vec2f(1., 0.), l), abs(1. / l - 1. / z) < abs(1. / r - 1. / z));
+    let y = select(place(here + vec2f(0., 1.), u) - p, p - place(here - vec2f(0., 1.), d), abs(1. / d - 1. / z) < abs(1. / u - 1. / z));
+    var n = normalize(cross(x, y));
+    n = select(n, -n, dot(n, p) > 0.);
+    // 바닥은 조금 기울어 있어도 평평하게 본다. 깊이의 오차가 반사를 흔들지 않는다.
+    return select(n, c.up.xyz, dot(n, c.up.xyz) > .985);
+}
+fn world(p: vec3f) -> vec3f {
+    return c.eye.xyz + vec3f(dot(p, c.east.xyz), dot(p, c.up.xyz), dot(p, c.south.xyz));
+}
+
+@fragment fn trace(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let at = vec2i(pixel.xy) * 2;
+    let gloss = 1. - textureLoad(image, at, 0).a;
+    if gloss < .02 { return vec4f(0.); }
+    let z = away(at);
+    if z > 90. { return vec4f(0.); }
+    let p = place(vec2f(at) + .5, z);
+    var n = facing(at, p);
+    let level = dot(n, c.up.xyz);
+    if abs(level) < .3 && gloss < .9 {
+        // 벽에 붙인 타일은 한 장마다 조금씩 기울어 비친 등이 조각난다.
+        let w = world(p);
+        let along = dot(w.xz, normalize(vec2f(-dot(n, c.south.xyz), dot(n, c.east.xyz))));
+        let row = floor(w.y / .115);
+        let tilt = cell(vec2f(floor(along / .24 + .5 * (row % 2.)), row)) - .5;
+        let side = normalize(cross(n, c.up.xyz));
+        n = normalize(n + (tilt.x * side + tilt.y * c.up.xyz) * .030 * (1. - smoothstep(9., 26., z)));
+    }
+    let ray = reflect(normalize(p), n);
+    let start = p + n * (.012 + .002 * z);
+    var since = 0.;
+    var to = .10 + .012 * z;
+    let jitter = hash(vec2f(at));
+    var found = vec4f(0.);
+    for (var i = 0; i < 26; i++) {
+        let t = since + (to - since) * (.35 + .65 * jitter);
+        let q = start + ray * t;
+        if q.z > -c.lens.z { break; }
+        let s = project(q);
+        if any(s < vec2f(0.)) || any(s >= c.size) { break; }
+        let behind = -q.z - away(vec2i(s));
+        if behind > 0. {
+            // 지나온 구간을 반씩 줄여 닿은 자리를 찾는다.
+            var a = since; var b = t;
+            for (var k = 0; k < 9; k++) {
+                let m = .5 * (a + b);
+                let h = start + ray * m;
+                if -h.z - away(vec2i(project(h))) > 0. { b = m; } else { a = m; }
+            }
+            let h = start + ray * b;
+            let s = project(h);
+            let gap = -h.z - away(vec2i(s));
+            // 앞에 있는 얇은 물체의 뒤로 지나간 것이면 계속 간다.
+            if gap < .12 + .05 * b {
+                let uv = s / c.size;
+                let edge = min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y));
+                // 비스듬히 보이는 면은 화소가 모자라 늘어나고, 등진 면은 비친 것과 다른 쪽이다.
+                let seen = facing(vec2i(s), h);
+                let broad = smoothstep(.06, .30, dot(seen, -normalize(h))) * smoothstep(.0, .2, -dot(seen, ray));
+                let sure = broad * smoothstep(0., .15, edge) * (1. - smoothstep(45., 70., b));
+                found = vec4f(min(textureLoad(image, vec2i(s), 0).rgb, vec3f(5.)), 1.) * sure;
+                break;
+            }
+        }
+        since = to;
+        to = to * 1.24 + .03;
+    }
+    return found;
+}
+
+@fragment fn blend(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let at = vec2i(pixel.xy);
+    let here = textureLoad(image, at, 0);
+    let gloss = 1. - here.a;
+    if gloss < .02 { return vec4f(here.rgb, 1.); }
+    let z = away(at);
+    let p = place(pixel.xy, z);
+    let n = facing(at, p);
+    let level = abs(dot(n, c.up.xyz));
+    // 덜 닦인 면일수록 넓게 흐린다. 바닥에서는 비친 등이 보는 쪽으로 길게 늘어난다.
+    let blur = mix(.030, .0022, smoothstep(.1, .9, gloss)) * c.size.y / (1. + .10 * z) + 1.;
+    let shape = mix(vec2f(1.), vec2f(.55, 1.9), level) * blur;
+    let turn = hash(pixel.xy) * 6.2832;
+    var sum = vec4f(0.);
+    var weight = 0.;
+    for (var i = 0; i < 14; i++) {
+        let a = f32(i) * 2.39996 + turn;
+        let to = pixel.xy + vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / 14.) * shape;
+        let other = textureLoad(image, clamp(vec2i(to), vec2i(0), vec2i(c.size) - 1), 0).a;
+        let w = 1. - smoothstep(.04, .22, abs(other - here.a));
+        sum += textureSampleLevel(hits, smp, to / c.size, 0.) * w;
+        weight += w;
+    }
+    sum /= max(weight, .001);
+    let grazing = pow(1. - saturate(dot(normalize(-p), n)), 5.);
+    // 광택이 약하면 거친 면이라 옆에서 보아도 거울이 되지 않는다.
+    let share = (.045 + .11 * gloss + mix(.42, .85, gloss) * grazing) * smoothstep(0., .25, gloss) * (1. - smoothstep(60., 90., z));
+    return vec4f(here.rgb * (1. - share * sum.a) + sum.rgb * share, 1.);
+}

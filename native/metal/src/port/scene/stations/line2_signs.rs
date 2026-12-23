@@ -60,7 +60,8 @@ fn capsule(p: &Pen, stop: &Stop, extra: Option<[&str; 2]>) {
     let (x, width) = if extra.is_some() { (1012., 270.) } else { (1094., 430.) };
     let name = if stop.name.chars().count() == 2 { &spread(&stop.name, "  ") } else { &stop.name };
     text(p, name, x, 88., 78., width, INK, 600, false);
-    text(p, &stop.en, x, 150., 36., width, INK, 600, false);
+    let en = if stop.code == "209" { "Hanyang Univ." } else { &stop.en };
+    text(p, en, x, 150., 36., width, INK, 600, false);
     if let Some([name, en]) = extra {
         text(p, name, 1244., 94., 34., 186., INK, 600, false);
         text(p, en, 1244., 150., 24., 186., INK, 600, false);

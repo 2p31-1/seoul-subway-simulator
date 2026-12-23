@@ -13,6 +13,9 @@ use crate::scene::way::gap_at;
 pub struct Hall {
     pub from: f64,
     pub to: f64,
+    /// A road bridge meets the `from` end, where stairs would climb through its
+    /// deck. They are at the other end only.
+    pub bridged: bool,
     pub left: f64,
     pub right: f64,
     pub top: f64,
@@ -179,7 +182,7 @@ const fn form(roof: Roof, rows: u8) -> Form {
 }
 const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, glass, tile]: [u32; 5]) -> Hall {
     Hall {
-        from, to, left, right, top, wall, stripe, roof, glass, tile,
+        from, to, bridged: false, left, right, top, wall, stripe, roof, glass, tile,
         round: false, plain: false, stone: false, panel: false, belt: None, ceiling: None, vault: 0., drum: None, block: None, lift: None, brow: None,
         eave: None, trim: None, bow: None, arch: None, pane: 0.42, corner: None, curved: None, bowed: None, swept: None, bay: None, oriel: None,
         disc: None, head: None, float: None, hip: None, mouth: None, porch: None, portal: None,
@@ -253,7 +256,7 @@ static FORMS: [(&str, Form); 82] = [
     // The hall over the tracks (#25653, #19868, #19647) is shorter than the OSM
     // footprint, which includes the stairs along the road (gasan_hall.rs).
     ("P142", Form { hall: Some(Hall { round: true, belt: Some(0xa5644a), hip: Some(0x3d8ccb), eave: Some(0.7), trim: Some(0xd6cdb6), pane: 0.62, porch: Some(0x4fa48c), lift: Some(Lift { glass: 0x4f9184, crown: 0x6d9d92, rise: 0.6 }), ..hall([-12., 16., -14.6, 30.], 11.6, [0xd6cdb6, 0xc6c791, 0xd9d8cf, 0x4f9184, 0xe6e3da]) }), ..form(Roof::Fold, 2) }),
-    ("P143", Form { splay: true, hall: Some(Hall { round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
+    ("P143", Form { splay: true, hall: Some(Hall { bridged: true, round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
     ("P144", Form { hall: Some(hall([-47.7, 21.4, -22.5, 22.5], 12.4, [0xc9c7be, 0x4c8f7b, 0xa4a7a3, 0x4a6066, 0xd9d6cc])), ..form(Roof::Wing, 1) }),
     ("P145", Form { hall: Some(hall([102.8, 142.1, -28.4, 24.9], 11.8, [0xe2e0d8, 0xa77b5d, 0xd1d0c9, 0x54666d, 0xd5d3cb])), ..form(Roof::Wing, 1) }),
     ("P146", Form { hall: Some(Hall { disc: Some(0x8f9c93), ..hall([101.8, 138.2, -22.9, 43.4], 11.6, [0xd5cdb8, 0x5db09f, 0x79bba9, 0x47595e, 0xd5d3cb]) }), ..form(Roof::Wing, 1) }),

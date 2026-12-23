@@ -398,6 +398,7 @@ pub struct LampSite<'a> {
 /// Seoul public design certification 945. Dimensions and siting are estimates.
 pub fn street_lamp(b: &Batch, signs: &StreetSigns, site: &LampSite) {
     let &LampSite { at, rot, t, edge, outside, width, yaw, road_name, english, at_crossing, speed, express } = site;
+    super::props::street_sites::at_lamp(b, site);
     let main = express || width >= 12.;
     let top = at_crossing && width >= 10.;
     let h = if express {

@@ -1,0 +1,19 @@
+[
+  {"id": "sindorim", "note": "신도림 2호선 승강장으로 들어감, 출근 시간", "route": "K2", "station": "신도림", "offset": -170, "speed": 45, "time": "08:10", "date": "2026-03-20"},
+  {"id": "gangnam", "note": "강남 승강장으로 들어감, 퇴근 시간", "route": "K2", "station": "강남", "offset": -170, "speed": 45, "time": "18:20", "date": "2026-03-20"},
+  {"id": "seoul-station", "note": "1호선 서울역 승강장으로 들어감", "route": "K1", "station": "서울역", "offset": -170, "speed": 45, "time": "08:10", "date": "2026-03-20"},
+  {"id": "seoul-front", "note": "서울역, 앞에서 봄", "route": "K1", "station": "서울역", "offset": -170, "speed": 45, "view": "front", "time": "08:10", "date": "2026-03-20"},
+  {"id": "dangsan", "note": "당산에서 당산철교로", "route": "K2", "station": "당산", "offset": 60, "speed": 68, "date": "2026-03-20"},
+  {"id": "oksu", "note": "옥수에서 동호대교로", "route": "K3", "station": "옥수", "offset": 60, "speed": 68, "date": "2026-03-20"},
+  {"id": "geumjeong", "note": "4호선 금정, 배선이 많은 곳", "route": "K4", "station": "금정", "offset": -300, "speed": 60, "date": "2026-03-20"},
+  {"id": "yongsan", "note": "1호선 용산", "route": "K1", "station": "용산", "offset": -300, "speed": 60, "date": "2026-03-20"},
+  {"id": "dongho-rain-night", "note": "동호대교, 비 오는 밤", "route": "K3", "station": "옥수", "offset": 350, "speed": 70, "view": "front", "weather": "rain", "time": "21:00", "date": "2026-03-20"},
+  {"id": "dangsan-snow", "note": "당산, 눈", "route": "K2", "station": "당산", "offset": 60, "speed": 60, "weather": "snow", "date": "2026-03-20"},
+  {"id": "drone-hanyang", "note": "한양대 드론", "route": "K2", "station": "한양대", "view": "drone", "speed": 40, "offset": 20, "date": "2026-03-20"},
+  {"id": "drone-yongsan-night", "note": "용산 드론, 비 오는 밤", "route": "K1", "station": "용산", "view": "drone", "weather": "rain", "time": "21:00", "date": "2026-03-20"},
+  {"id": "passenger", "note": "객실, 붐비는 시간", "route": "K2", "station": "당산", "offset": 60, "speed": 60, "view": "passenger", "time": "08:10", "date": "2026-03-20"},
+  {"id": "derail", "note": "덕계 앞 탈선, 바깥에서 봄", "route": "K1", "station": "덕계", "offset": 600, "speed": 100, "date": "2026-03-20", "derail": {"t": 0.5}},
+  {"id": "derail-city", "note": "당산 앞 탈선, 도심", "route": "K2", "station": "당산", "offset": 200, "speed": 80, "date": "2026-03-20", "derail": {"t": 0.5}},
+  {"id": "sangbong", "note": "상봉 섬식 승강장으로 들어감", "route": "Kf", "station": "상봉", "offset": -170, "speed": 45, "time": "08:10", "date": "2026-03-20"},
+  {"id": "mangu", "note": "망우 승강장으로 들어감", "route": "Kf", "station": "망우", "offset": -170, "speed": 45, "time": "08:10", "date": "2026-03-20"}
+]

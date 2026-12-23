@@ -7,6 +7,8 @@ pub(super) struct Pace {
     /// `--hasty`: things wait for their shaders and not the picture, as in
     /// the window.
     pub hasty: bool,
+    /// `--adapt`: the quality follows the speed, as in the window.
+    pub adapt: bool,
     /// `--pace`: no faster than the clock on the wall, so that what is made
     /// in the background has the time it has in the window.
     pub real: bool,
@@ -19,6 +21,7 @@ impl Pace {
     pub(super) fn flag(&mut self, arg: &str) -> bool {
         match arg {
             "--hasty" => self.hasty = true,
+            "--adapt" => self.adapt = true,
             "--pace" => self.real = true,
             _ => return false,
         }

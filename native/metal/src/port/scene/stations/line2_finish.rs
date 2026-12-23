@@ -266,6 +266,7 @@ pub enum Tile {
     Panels,
     Hazard,
     Sheeting,
+    Glazed,
 }
 impl Tile {
     /// Metres covered by one repeat of the canvas.
@@ -284,7 +285,11 @@ impl Tile {
             Self::Slabs | Self::Panels => 2.4,
             Self::Sheeting => 1.7,
             Self::Hazard => 1.,
+            Self::Glazed => 1.92,
         }
+    }
+    const fn pixels(self) -> f64 {
+        if matches!(self, Self::Glazed) { 1024. } else { 256. }
     }
     fn paint(self) -> (&'static str, fn(&Pen, f64, f64)) {
         match self {
@@ -303,12 +308,13 @@ impl Tile {
             Self::Panels => ("line2-panels", panels),
             Self::Hazard => ("line2-hazard", hazard),
             Self::Sheeting => ("line2-sheeting", sheeting),
+            Self::Glazed => ("line2-glazed", glazed),
         }
     }
 }
 
 #[derive(Default)]
-struct Made([OnceLock<Mat>; 15]);
+struct Made([OnceLock<Mat>; 16]);
 /// The material of a surface, drawn when a station first asks for it.
 pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
     *kit.memo.peek(Made::default).0[kind as usize].get_or_init(|| {
@@ -316,7 +322,7 @@ pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
         if kit.has(mat(name)) {
             return mat(name);
         }
-        let map = Some(Arc::new(canvas_map(256., 256., paint).repeating()));
+        let map = Some(Arc::new(canvas_map(kind.pixels(), kind.pixels(), paint).repeating()));
         let plain = Material::standard();
         kit.set(
             name,
@@ -331,6 +337,7 @@ pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
                     roughness: 0.7,
                     ..plain
                 },
+                Tile::Glazed => Material { map: map.clone(), bump_map: map, bump_scale: 0.008, roughness: 0.2, ..plain },
                 Tile::Brick | Tile::Upright => Material { map: map.clone(), bump_map: map, bump_scale: 0.012, roughness: 0.3, ..plain },
                 _ => Material { map: map.clone(), bump_map: map, bump_scale: 0.004, roughness: 0.42, ..plain },
             },
@@ -358,6 +365,41 @@ fn brick(p: &Pen, w: f64, h: f64) {
             p.fill_rect(x + 2., y + 2., 28., 60.);
             p.set_fill_style(shine);
             p.fill_rect(x + 25., y + 4., 3., 56.);
+        }
+    }
+}
+/// Glazed facing brick of the Hanyang platforms, 0.192 by 0.096 m. No two
+/// firings match: a few in ten are browner or redder, and the glaze pools
+/// darker along the lower edge.
+fn glazed(p: &Pen, w: f64, h: f64) {
+    let rng = random(209.);
+    p.set_fill_style(css("#3d3833"));
+    p.fill_rect(0., 0., w, h);
+    let (course, tile) = (w / 20., h / 10.);
+    let (pool, lip) = (css("#5a3c2030"), css("#ffffff3a"));
+    for i in 0..20 {
+        let x = i as f64 * course;
+        // The brick across the seam is one brick.
+        let row: Vec<[f64; 3]> = (0..10)
+            .map(|_| {
+                let v = 222. + 28. * rng.next();
+                match rng.next() {
+                    r if r < 0.13 => [v - 5., v - 15., v - 28.],
+                    r if r < 0.32 => [v, v - 6., v - 13.],
+                    r if r < 0.4 => [v - 15., v - 21., v - 27.],
+                    _ => [v, v - 2., v - 5.],
+                }
+            })
+            .collect();
+        for j in 0..11 {
+            let y = (j as f64 - if i % 2 == 1 { 0.5 } else { 0. }) * tile;
+            let [r, g, b] = row[j % 10].map(js::round);
+            p.set_fill_style(rgb(r, g, b));
+            p.fill_rect(x + 3.5, y + 3.5, course - 7., tile - 7.);
+            p.set_fill_style(pool);
+            p.fill_rect(x + 3.5, y + 3.5, 5., tile - 7.);
+            p.set_fill_style(lip);
+            p.fill_rect(x + course - 6., y + 5., 2., tile - 10.);
         }
     }
 }

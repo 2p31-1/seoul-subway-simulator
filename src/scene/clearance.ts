@@ -1,6 +1,7 @@
 import {hanLayout,hanSiding} from './han.ts'
 import {susaekRails} from './arex-west.ts'
 import type {Course} from '../course.ts'
+import {mappedAxes} from './mapped-roads.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
 import {seongsuCell,yardCell} from '../seoul/seongsu.ts'
 
@@ -32,6 +33,7 @@ export class Clearance{
       const wide=c.line.code.startsWith('K1')&&(s.stop.code==='P155'||s.stop.code==='P168'),extra=wide?sidingAt(c,d):0
       const offsets=wide?[0,extra,gap-extra,gap]:station?[0,gap*.5,gap]:[0,gap]
       if(c.line.code==='Ke')offsets.push(...susaekRails(c,d))
+      offsets.push(...mappedAxes(c,d))
       const han=hanLayout(c,d)
       if(han)offsets.push(...han.positions,...hanSiding(c,d))
       if(station&&s.side<0)offsets.push(-3.6,gap+3.6)

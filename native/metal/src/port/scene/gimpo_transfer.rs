@@ -343,10 +343,10 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let through = t.code == "KeX";
     let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
     for i in js::range(0., t.count) {
-        let centre = st.d + c.half_train - t.length * (i + 0.5);
+        let centre = c.car(st.d, i);
         let body = Some(c.coach(centre));
         for &dz in doors {
-            let d = centre - dz;
+            let d = c.shift(centre, -dz);
             positions.push(d);
             if through {
                 continue;

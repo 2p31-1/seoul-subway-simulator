@@ -3,9 +3,12 @@ use super::station_survey::{station_survey, Survey};
 use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
+use crate::lines::mix;
 use crate::material::{mat, Mat};
 use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE as NO_TINT};
 use crate::scene::open_station::{Apron, Bench};
+use crate::scene::ballast::ballast;
+use crate::scene::gwangmyeong_yard::{CENTRE, MOUTHS, PLACES, WIDTH, WIRE, axis, headwall, sides, terminal};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::rail_centre;
 use std::sync::Arc;
@@ -16,8 +19,6 @@ const APPLE: Stack = &["Apple SD Gothic Neo", "sans-serif"];
 // OSM ways 167713999, 167719091, 168404940 and 168405060. The shuttle
 // stop_position nodes are 121.6 m apart along the line. Both fall on the
 // outside roads, with the KTX islands and the two through roads in between.
-// Fixed east-to-west order: 5, 2, 4, through pair, 3, 1, 6.
-const AXES: [f64; 8] = [0., 3.8, 21.4, 27.1, 32.4, 39.6, 58., 61.7];
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub center: f64,
@@ -27,7 +28,7 @@ pub struct Layout {
 }
 pub fn gwangmyeong_layout(d: f64, dir: f64) -> Layout {
     let center = d + (if dir == 1. { -65. } else { -56.6 });
-    let tracks = AXES.map(|x| if dir == 1. { x } else { 61.7 - x });
+    let tracks = PLACES.map(|x| if dir == 1. { x } else { WIDTH - x });
     Layout { center, tracks, start: center - 222.5, end: center + 222.5 }
 }
 
@@ -36,18 +37,18 @@ const GREEN: u32 = 0x378a7c;
 const NAVY: u32 = 0x1e477a;
 fn track_hall(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     let gauge = rail_centre(1.435);
-    b.sweep(Mat::CEMENT, start, end, &[P(-14., -0.47), P(76., -0.47)], 0x74767a, 2.8, 3.2);
+    b.sweep(Mat::CEMENT, start, end, &[P(-14., -0.47), P(WIDTH + 14., -0.47)], 0x74767a, 2.8, 3.2);
     // The outer two running tracks continue through the ordinary way batches.
+    // The through pair lies in ballast between its parapets, the platform
+    // roads on raised concrete with a grated gutter beside them.
+    let pair = [(tracks[2] + tracks[3]) / 2. + 0.16, (tracks[4] + tracks[5]) / 2. - 0.16];
+    let stones = [P(pair[0], -0.3), P(tracks[3] - 1.4, -0.262), P(tracks[4] + 1.4, -0.262), P(pair[1], -0.3)];
+    b.sweep(ballast(&b.kit), start, end, &stones, 0xd2d6d6, 1.48, 3.2);
     for &x in &tracks[1..7] {
-        b.sweep(
-            Mat::STONE,
-            start,
-            end,
-            &[P(x - 1.79, -0.38), P(x - 1.32, -0.261), P(x + 1.32, -0.261), P(x + 1.79, -0.38)],
-            0x89888a,
-            1.4,
-            3.2,
-        );
+        if x != tracks[3] && x != tracks[4] {
+            let slab = [P(x - 1.6, -0.47), P(x - 1.6, -0.27), P(x + 1.6, -0.27), P(x + 1.6, -0.47)];
+            b.sweep(Mat::CEMENT, start, end, &slab, 0x9a968c, 2.6, 3.2);
+        }
         let near = x < 5.;
         for d in js::upto(start + 0.3, end, 0.625) {
             b.box_(Mat::SLEEPER, d, x, -0.212, 2.47, 0.124, 0.248, 0x888580);
@@ -120,7 +121,7 @@ fn track_hall(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
 pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
     // Twin cantilevers spring from the island edges and the centre barriers.
     let shuttle = |x: f64| x == tracks[0] || x == tracks[7];
-    let height = |x: f64| if shuttle(x) { b.course.line.train.wire } else { 5.08 };
+    let height = |x: f64| if shuttle(x) { b.course.line.train.wire } else { WIRE };
     for x in tracks {
         let h = height(x);
         // The outer commuter roads meet the banked approach wire at both
@@ -216,7 +217,7 @@ fn paint_blade(g: &Pen, w: f64, h: f64, n: usize) {
     g.fill_text(text[n], 115., 70., 505.);
 }
 
-fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, bench: Bench, survey: Survey) {
+fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, up: bool, bench: Bench, survey: Survey) {
     let &Layout { start, end, center, .. } = hall;
     let x = (l + r) / 2.;
     let shuttle = numbers.len() == 1;
@@ -261,7 +262,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
         let d = center + j * 36.;
         let post = wall + side * 0.083;
         b.box_(Mat::STEEL, d, post, h + 1.79, 0.135, 0.91, 4.18, 0x545965);
-        b.face(labels.name_for(side < 0.), d, post + side * 0.071, h + 1.79, 4.1, 0.84, side * HALF, NO_TINT, 0.);
+        b.face(labels.name_for((side < 0.) != up), d, post + side * 0.071, h + 1.79, 4.1, 0.84, side * HALF, NO_TINT, 0.);
         if js::abs(j) <= 2. {
             bench(d + 9., wall + side * 1.65, side);
         }
@@ -292,7 +293,7 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
     let deck = 8.64;
     for j in [-5., -3., -1., 1., 3., 5.] {
         let d = center + j * 25.;
-        b.box_(Mat::CEMENT, d, 30.85, deck - 0.44, 90., 0.88, 6.25, 0xcccdcb);
+        b.box_(Mat::CEMENT, d, WIDTH / 2., deck - 0.44, WIDTH + 28., 0.88, 6.25, 0xcccdcb);
         for s in [-1., 1.] {
             let a = d + s * 3.13;
             let stairs = js::abs(j) > 1. && s == -js::sign(j);
@@ -301,7 +302,7 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
                 if stairs || lift { platforms.iter().map(|[l, r, _]| (l + r) / 2.).collect() } else { vec![] };
             let hw = if lift { 1.62 } else { 1.36 };
             let mut l = -14.;
-            for end in openings.into_iter().chain([75.9 + hw]) {
+            for end in openings.into_iter().chain([WIDTH + 14. + hw]) {
                 let r = end - hw;
                 let w = r - l;
                 let x = (l + r) / 2.;
@@ -314,7 +315,7 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
                 }
                 l = end + hw;
             }
-            b.box_(Mat::STEEL, a, 30.85, deck - 0.48, 90., 0.15, 0.128, 0x8d9494);
+            b.box_(Mat::STEEL, a, WIDTH / 2., deck - 0.48, WIDTH + 28., 0.15, 0.128, 0x8d9494);
         }
         for &[l, r, h] in platforms {
             let x = (l + r) / 2.;
@@ -369,10 +370,10 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey:
 // OSM building 371375388, 307 m. Steel and glazing proportions follow
 // commons.wikimedia.org/wiki/File:Korail_Gwangmyeong_Station-Interior.JPG
 // and File:Two_KTX_trains_and_two_metro_trains_in_Gwangmyeong_Station.JPG.
-fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
+fn atrium(b: &Batch, &Layout { center, .. }: &Layout) {
     let a = center - 153.5;
     let z = center + 153.5;
-    let axis = 30.85;
+    let axis = WIDTH / 2.;
     let sky = mat("gwangmyeong-glazing");
     if !b.kit.has(sky) {
         b.kit.set("gwangmyeong-glazing", b.kit.material(Mat::LIGHT).plain_copy());
@@ -468,9 +469,6 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             b.box_(Mat::BASE, d, q + s * 3., 10.94, 0.25, 4.85, 0.22, WHITE);
         }
         let face = if s < 0. { a } else { z };
-        // The platform continues under the low concrete end decks. The curtain
-        // wall closes only the space above them, keeping the track mouths open.
-        b.box_(Mat::CEMENT, face + s * (222.5 - 153.5) / 2., axis, 8.18, 90., 1.24, 69., 0xb6b6af);
         for k in (-10..=10).map(f64::from) {
             let h = y(k * 4.) - 8.8;
             b.box_(sky, face + s * 0.2, axis + k * 4., 8.8 + h / 2., 4.01, h, 0.15, 0xc2d5dd);
@@ -481,89 +479,162 @@ fn atrium(b: &Batch, &Layout { start, end, center, .. }: &Layout) {
             let w = js::sqrt((34.8 - h) / 0.00845);
             b.box_(Mat::BASE, face, axis, h, js::min(85., w * 2.), 0.115, 0.183, 0x979c9e);
         }
-        for i in (0..5).map(f64::from) {
-            let d = face + s * (7. + i * 13.7);
-            b.box_(Mat::BASE, d, axis, 7.23, 90., 0.66, 0.77, WHITE);
-            for x in [-7., 12.6, 48.8, 68.7] {
-                b.pole(Mat::CEMENT, d, x, 4.12, 0.46, 6.64, 0xc9c8c1);
-                b.box_(Mat::STRIP, d, x + 2.6, 6.89, 2.2, 0.086, 0.29, 0xebe8d8);
-            }
-        }
     }
-    for x in [-13.8, 75.5] {
-        b.sweep(Mat::CEMENT, start, end, &[P(x, -0.48), P(x, 8.76)], 0xc1bdb9, 2.2, 3.2);
-        b.sweep(Mat::STRIP, start, end, &[P(x + 0.16, 6.14), P(x + 0.16, 6.31)], 0xbfc8cf, 1., 6.);
+    for x in [-13.8, WIDTH + 13.8] {
+        b.sweep(Mat::CEMENT, a, z, &[P(x, -0.48), P(x, 8.76)], 0xc1bdb9, 2.2, 3.2);
+        let s = js::sign(axis - x) * 0.16;
+        b.sweep(Mat::STRIP, a, z, &[P(x + s, 6.14), P(x + s, 6.31)], 0xbfc8cf, 1., 6.);
     }
+    sides(b, [a, z]);
 }
 
-fn mouths(b: &Batch, &Layout { start, end, tracks, .. }: &Layout) {
-    let mut sorted = tracks;
-    js::sort_by(&mut sorted, |a, b| a - b);
-    for [d, dir] in [[start, -1.], [end, 1.]] {
-        b.box_(Mat::CEMENT, d, 30.85, 7.45, 90., 1.51, 0.52, 0x949692);
-        for i in (0..=8).map(f64::from) {
-            let l = if i != 0. { sorted[(i - 1.) as usize] + 1.81 } else { -14. };
-            let r = if i < 8. { sorted[i as usize] - 1.81 } else { 76. };
-            b.box_(Mat::CEMENT, d, (l + r) / 2., 3.13, r - l, 7.2, 0.49, 0xa8a59d);
+/// Between the glass front of the hall and the headwalls the station lies under
+/// the open sky. Canopies cover the middle of the islands, and stairs lead up
+/// from their ends. After File:Gwangmyeong_Station-Platform.JPG and
+/// File:Busan-bound_KTX_emerging_from_Gwangmyeong_Station's_northern_tunnel.JPG
+/// on Wikimedia Commons. Dimensions are read off the pictures.
+fn open_ends(b: &Batch, &Layout { center, .. }: &Layout, platforms: &[[f64; 3]]) {
+    for s in [-1., 1.] {
+        let hall = center + s * 153.5;
+        let mouth = center + s * 222.5;
+        for (i, &[l, r, h]) in platforms.iter().enumerate() {
+            let island = i == 1 || i == 2;
+            let x = (l + r) / 2.;
+            let far = mouth - s * if island { 24. } else { 4. };
+            let (p, q) = (js::min(hall, far), js::max(hall, far));
+            let (west, east) = (r - 0.9, l + 0.9);
+            // Steel decking falls from both eaves to a gutter over the columns.
+            let roof = [P(east, h + 4.45), P(x, h + 4.05), P(west, h + 4.45)];
+            b.sweep(Mat::PAINT, p, q, &roof, 0x9ea2a5, 1., 3.);
+            b.sweep(Mat::BASE, p, q, &roof.map(|[u, y, k]| [u, y + 0.13, k]), 0x868b8d, 1., 3.);
+            for d in js::upto(p + 0.5, q, 1.) {
+                for (from, to) in [(east, x), (x, west)] {
+                    let y = |u: f64| h + if u == x { 4.21 } else { 4.61 };
+                    b.rod(Mat::BASE, b.coord(d, from, y(from)), b.coord(d, to, y(to)), 0.03, 0x9ba0a2, 0.12);
+                }
+            }
+            for u in [east, west] {
+                let eave = [P(u - 0.09, h + 4.38), P(u - 0.09, h + 4.66), P(u + 0.09, h + 4.66), P(u + 0.09, h + 4.38)];
+                b.sweep(Mat::BASE, p, q, &eave, 0xc9cccd, 1., 3.);
+            }
+            for d in js::upto(p + 4.5, q, 9.) {
+                for u in [x - 2.3, x + 2.3] {
+                    b.pole(Mat::BASE, d, u, h + 2.05, 0.2, 4.1, 0xb9bdc0);
+                    b.pole(Mat::STEEL, d, u, h + 0.35, 0.215, 0.7, 0x8f9497);
+                }
+                for (from, to) in [(east, x), (x, west)] {
+                    let y = |u: f64| h + if u == x { 3.86 } else { 4.28 };
+                    b.rod(Mat::BASE, b.coord(d, from, y(from)), b.coord(d, to, y(to)), 0.24, 0xb4b8ba, 0.14);
+                }
+                b.box_(Mat::STRIP, d + 4.5, x, h + 3.98, 0.14, 0.08, 1.3, 0xf2efe0);
+            }
+            for d in js::upto(p + 1.5, q, 1.5) {
+                for u in [east + 0.05, west - 0.05] {
+                    b.box_(Mat::STEEL, d, u, h + 4.52, 0.26, 0.2, 0.16, 0x8f9496);
+                }
+            }
+            if island {
+                tower(b, mouth - s * 6.6, x, h, s);
+                // The end of the platform, with a green railing and its gate.
+                let end = mouth - s * 2.6;
+                for y in [0.35, 0.72, 1.1] {
+                    b.box_(Mat::BASE, end, x, h + y, r - l - 0.5, 0.05, 0.05, GREEN);
+                }
+                let count = js::ceil((r - l) / 1.8);
+                for k in js::range_to(0., count) {
+                    b.box_(Mat::BASE, end, l + 0.25 + (r - l - 0.5) * k / count, h + 0.55, 0.055, 1.1, 0.055, GREEN);
+                }
+            }
         }
-        for x in sorted {
-            // Keep the player's route open on the approach side. All other
-            // shafts recede into darkness beyond the end wall.
-            if x == 0. && dir == -b.course.dir {
-                b.box_(Mat::CEMENT, d + dir * 5., x, 6.85, 4.4, 0.35, 10., 0x59585b);
-                continue;
-            }
-            let outer = d + dir * 14.;
-            b.box_(Mat::GLOOM, outer, x, 3.1, 3.7, 7.41, 0.26, NO_TINT);
-            b.box_(Mat::CEMENT, d + dir * 7., x, 6.55, 3.65, 0.44, 14., 0x545658);
-            for s in [-1., 1.] {
-                b.box_(Mat::CEMENT, d + dir * 7., x + s * 1.84, 3.18, 0.065, 7.21, 14., 0x474849);
-            }
-            b.box_(Mat::BED, d + dir * 7., x, -0.37, 3.67, 0.2, 14., 0x4a4948);
-            for s in [-1., 1.] {
-                b.box_(Mat::STEEL, d + dir * 7., x + s * rail_centre(1.435), -0.074, 0.075, 0.15, 14., 0x87847a);
+    }
+}
+/// Emergency stairs in three flights between four round columns.
+fn tower(b: &Batch, d: f64, x: f64, h: f64, s: f64) {
+    let top = 10.9;
+    for a in [-1., 1.] {
+        for k in [-1., 1.] {
+            b.pole(Mat::CEMENT, d + a * 3.6, x + k * 1.9, (h + top + 2.6) / 2., 0.29, top + 2.6 - h, 0xb7b4aa);
+        }
+    }
+    let flights = 4.;
+    let rise = (top - h) / flights;
+    for k in js::range_to(0., flights - 1.) {
+        let back = if k % 2. == 0. { 1. } else { -1. };
+        let (from, to) = (d - s * back * 2.5, d + s * back * 2.5);
+        let (low, high) = (h + rise * k, h + rise * (k + 1.));
+        let u = x + back * 0.8;
+        for i in js::range(0., 15.) {
+            let t = (i + 0.5) / 15.;
+            b.box_(Mat::CEMENT, mix(from, to, t), u, mix(low, high, t) - 0.02, 1.36, 0.17, 0.36, 0xaeaba2);
+        }
+        for q in [-0.7, 0.7] {
+            b.rod(Mat::CEMENT, b.coord(from, u + q, low - 0.12), b.coord(to, u + q, high - 0.12), 0.3, 0xa7a49b, 0.1);
+            for y in [0.5, 1.05] {
+                b.rod(Mat::BASE, b.coord(from, u + q, low + y), b.coord(to, u + q, high + y), 0.045, GREEN, 0.);
             }
         }
+        let landing = d + s * back * 3.1;
+        b.box_(Mat::CEMENT, landing, x, high - 0.11, 3.5, 0.22, 1.3, 0xb2afa6);
+        for y in [0.5, 1.05] {
+            b.box_(Mat::BASE, landing + s * back * 0.62, x, high + y, 3.4, 0.05, 0.05, GREEN);
+        }
+    }
+    // The blue barrel roof.
+    let bend = |u: f64| top + 3.15 - 0.17 * u * u;
+    for i in (-3..3).map(f64::from) {
+        let (u, v) = (i * 0.85, (i + 1.) * 0.85);
+        b.sweep(Mat::PAINT, d - 4.3, d + 4.3, &[P(x + u, bend(u)), P(x + v, bend(v))], 0x3f6fb5, 1., 4.);
+    }
+    for a in [-1., 1.] {
+        b.box_(Mat::PAINT, d + a * 3.6, x, top + 2.45, 4.2, 0.2, 0.2, 0x35609f);
+        b.box_(Mat::PAINT, d, x + a * 1.9, top + 2.45, 0.2, 0.2, 7.4, 0x35609f);
     }
 }
 
 pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: &Signs, f: f64, _gap: f64, bench: Bench) {
     let survey = station_survey(&b.course.line.code, &st.stop.code);
-    let hall = gwangmyeong_layout(st.d, b.course.dir);
-    let mut t = hall.tracks;
-    js::sort_by(&mut t, |a, b| a - b);
+    // The hall is a place of the map: the same one for a train of either
+    // direction. Distances run south, offsets west from road 5.
+    let up = b.course.dir != 1.;
+    let own = gwangmyeong_layout(st.d, b.course.dir);
+    let line = |d: f64, x: f64| if up { (own.center + CENTRE - d, WIDTH - x) } else { (own.center - CENTRE + d, x) };
+    let seat = |d: f64, x: f64, side: f64| {
+        let (d, x) = line(d, x);
+        b.on_line(|| bench(d, x, if up { -side } else { side }));
+    };
+    let before = b.boxes.borrow().as_ref().map_or(0, Vec::len);
+    let hall = Layout { center: CENTRE, tracks: PLACES, start: MOUTHS[0], end: MOUTHS[1] };
+    let t = PLACES;
     let platforms =
-        [[-13.65, -st.edge, f], [t[1] + 1.72, t[2] - 1.72, 0.57], [t[5] + 1.72, t[6] - 1.72, 0.57], [t[7] + st.edge, 75.38, f]];
-    let numbers: [&[f64]; 4] =
-        if b.course.dir == 1. { [&[5.], &[2., 4.], &[3., 1.], &[6.]] } else { [&[6.], &[1., 3.], &[4., 2.], &[5.]] };
-    track_hall(b, &hall);
-    for (i, &[l, r, h]) in platforms.iter().enumerate() {
-        platform(b, &hall, l, r, h, numbers[i], labels, bench, survey);
+        [[-13.65, -st.edge, f], [t[1] + 1.72, t[2] - 1.72, 0.57], [t[5] + 1.72, t[6] - 1.72, 0.57], [t[7] + st.edge, WIDTH + 13.65, f]];
+    let numbers: [&[f64]; 4] = [&[5.], &[2., 4.], &[3., 1.], &[6.]];
+    b.on_axis(axis, || {
+        track_hall(b, &hall);
+        for (i, &[l, r, h]) in platforms.iter().enumerate() {
+            // The islands stop short of the headwalls.
+            let cut = if numbers[i].len() == 2 { 2.5 } else { 0. };
+            let part = Layout { start: hall.start + cut, end: hall.end - cut, ..hall };
+            platform(b, &part, l, r, h, numbers[i], labels, up, &seat, survey);
+        }
+        links(b, hall.center, &platforms, labels, survey);
+        atrium(b, &hall);
+        open_ends(b, &hall, &platforms);
+        headwall(b, 0);
+        headwall(b, 1);
+        terminal(b);
+    });
+    // The boxes are kept for whoever walks the platforms, by the line.
+    for part in b.boxes.borrow_mut().iter_mut().flat_map(|list| &mut list[before..]) {
+        (part.d, part.x) = line(part.d, part.x);
+        if up {
+            (part.rx, part.rz) = (-part.rx, -part.rz);
+        }
     }
-    links(b, hall.center, &platforms, labels, survey);
-    atrium(b, &hall);
-    mouths(b, &hall);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::Value;
-    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, station};
-
-    #[test]
-    fn same_as_web() {
-        crate::oracle::check("scene/gwangmyeong", |_, input| {
-            let (c, f) = (course(input), input["f"].num());
-            let st = station(&c, "P144-1");
-            let l = gwangmyeong_layout(st.d, c.dir);
-            let mut row = vec![l.center, l.start, l.end];
-            row.extend(l.tracks);
-            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
-            let glazing = KIT.material(mat("gwangmyeong-glazing"));
-            vec![Value::from(row), model, (&*glazing).into()].into()
-        });
-    }
 
     #[test]
     fn boards_equal_the_web() {
