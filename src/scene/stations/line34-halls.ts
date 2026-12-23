@@ -2,6 +2,7 @@ import type {Batch} from '../geometry.ts'
 import {canvasMap} from '../materials.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Post} from './own-halls.ts'
+import {flightWalls} from './line34-flights.ts'
 
 // Features that only one ticket hall of Lines 3 and 4 has, read from
 // photographs taken at the gates. Links are in docs/seoul-concourse.md.
@@ -262,4 +263,7 @@ const halls:Readonly<Record<string,readonly Feature[]>>={
   'K4/440':[askew],'K4/441':[waffle],'K4/442':[green]
 }
 export const lineHallKeys=Object.keys(halls)
-export function lineHall(b:Batch,station:string,room:Room){for(const f of halls[station]??[])f(b,room)}
+export function lineHall(b:Batch,station:string,room:Room){
+  for(const f of halls[station]??[])f(b,room)
+  flightWalls(b,station,room)
+}
