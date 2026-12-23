@@ -26,6 +26,19 @@
 
 계양역 공항 쪽 끝에는 건넘선이 하나 있다. 공항행 선로에서 서울행 선로로 넘어간다. 2024년 4월 사진 두 장([2000호대](https://commons.wikimedia.org/wiki/File:AREX_2000%2C_Gyeyang_%2820240407%29_%2854219624992%29.jpg), [1000호대](https://commons.wikimedia.org/wiki/File:AREX_1000%2C_Gyeyang_%2820240407%29_%2854219624927%29.jpg))에서 확인했다. 어느 쪽 끝인지는 서울행 열차가 오른쪽 선로로 들어오는 모습과 좌측통행으로 가렸다. 승강장 끝에서 16 m 떨어진 자리와 길이 50 m는 추정이다. 코드는 [`tunnel-links.ts`](../src/scene/tunnel-links.ts)에 있다.
 
+나머지 건넘선은 OSM 선로에서 옮겼다. 거리는 역 가운데에서 인천공항2터미널 쪽을 +로 잰 값이다.
+
+| 역 | 자리(m) | OSM way | 비고 |
+| --- | --- | --- | --- |
+| 서울역 | +210~+250, +252~+292 | [717933089](https://www.openstreetmap.org/way/717933089), [1212198787](https://www.openstreetmap.org/way/1212198787) | 지도의 길이가 20 m 안팎이라 40 m로 늘림(추정) |
+| 계양 | -116~-195 | [226245406](https://www.openstreetmap.org/way/226245406) | 서울 쪽 끝 |
+| 검암 | +1,010~+1,065 | [227332891](https://www.openstreetmap.org/way/227332891) | 역과 떨어진 홑 건넘선 |
+| 영종 | -228~-277 | [627050955](https://www.openstreetmap.org/way/627050955) | 지도는 -202~-251. 대피선 분기기와 겹치지 않게 26 m 옮김 |
+| 인천공항1터미널 | -178~-228, +246~+293 | [627050966](https://www.openstreetmap.org/way/627050966), [627050967](https://www.openstreetmap.org/way/627050967), [627050972](https://www.openstreetmap.org/way/627050972), [627050973](https://www.openstreetmap.org/way/627050973) | 앞뒤에서 두 줄씩 엇갈림 |
+| 인천공항2터미널 | -399~-486 | [627050981](https://www.openstreetmap.org/way/627050981) | |
+
+땅속 구간의 지도 자리는 측량값이 아니라 수십 m 어긋날 수 있다.
+
 선로를 가로지르는 전차선 빔은 격자가 아니라 이음매가 있는 둥근 강관 하나다. 기둥도 둥근 강관이고 빔보다 조금 높이 솟는다. 영종과 검암의 사진에서 확인했고 굵기는 추정이다. 코드는 [`catenary.ts`](../src/scene/catenary.ts)의 `tubePortal`이다.
 
 ## 알고 있는 차이

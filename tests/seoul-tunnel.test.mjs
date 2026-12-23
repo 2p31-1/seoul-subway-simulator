@@ -4,7 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {gapAt,isTube,proportions} from '../src/scene/way.ts'
+import {gapAt,isTube,proportions,sidingAt} from '../src/scene/way.ts'
 import {lineNineLinks,openLinks} from '../src/scene/tunnel-links.ts'
 import {turnoutsBetween} from '../src/seoul/turnouts.ts'
 import {loopLeads,loopWidth} from '../src/scene/nine-loop.ts'
@@ -244,15 +244,23 @@ test('The third road joins the road for Gaehwa on both sides of Sinnonhyeon and 
   }
 })
 
-test('Gyeyang has one crossover in the open, off the airport end of the platforms',()=>{
+test('Airport railway crossovers join both roads clear of platforms, tubes and passing loops',()=>{
   for(const dir of [-1,1]){
-    const c=route('Ke',dir),links=openLinks(c),st=c.stations.find(s=>s.stop.code==='A06')
-    assert.equal(links.length,1)
-    const [l]=links,gap=gapAt(c,l.start)
-    // It leaves the airport-bound road next to the platform.
-    assert.ok(Math.abs(l.axis(l.start)-(dir>0?0:gap))<.01&&Math.abs(l.axis(l.end)-(dir>0?gapAt(c,l.end):0))<.01)
-    for(const d of [l.low,l.high])assert.ok((d-st.d)*dir>st.half&&!isTube(c,d))
-    assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
+    const c=route('Ke',dir),links=openLinks(c),count={}
+    for(const l of links){
+      const st=c.nearest((l.low+l.high)/2),gap=gapAt(c,l.start)
+      count[st.stop.code]=(count[st.stop.code]??0)+1
+      const first=Math.abs(l.axis(l.start))<.01
+      assert.ok(first||Math.abs(l.axis(l.start)-gap)<.01)
+      assert.ok(Math.abs(l.axis(l.end)-(first?gapAt(c,l.end):0))<.01)
+      for(const d of [l.low,l.high]){
+        assert.ok(Math.abs(d-st.d)>st.half&&!isTube(c,d)&&Math.abs(sidingAt(c,d))<.05)
+      }
+      assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
+      if(c.tunnel(l.low))for(const [name,d,x] of segment(c,(l.low+l.high)/2).boxes)
+        assert.ok(name!=='column'||d<=l.low-3||d>=l.high+3,[st.stop.code,d-l.low,x].join())
+    }
+    assert.deepEqual(count,{A01:2,A06:2,A07:1,A072:1,A10:4,A11:1})
   }
   assert.deepEqual(openLinks(route('K9',1)),[])
 })
