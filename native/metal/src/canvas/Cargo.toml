@@ -10,9 +10,10 @@ path = "lib.rs"
 
 [features]
 # Records every drawing call for comparison with the web. Tests only.
-trace = []
+trace = ["dep:flate2"]
 
 [dependencies]
+flate2 = { version = "1", optional = true }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]

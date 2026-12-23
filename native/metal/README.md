@@ -4,10 +4,9 @@ macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리�
 
 ## 시작하기
 
-저장소 루트에서 실행합니다. Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음, TypeScript를 직접 읽을 수 있는 Node.js 22.18 이상과 저장소의 npm 의존성이 필요합니다. Cargo 의존성은 최초 빌드 때 내려받습니다.
+저장소 루트에서 실행합니다. Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음이 필요합니다. Cargo 의존성은 최초 빌드 때 내려받습니다.
 
 ```sh
-npm ci
 ./native/metal/scripts/run.sh
 ```
 

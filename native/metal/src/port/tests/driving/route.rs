@@ -1,0 +1,507 @@
+//! Tracks, levels and platforms of whole lines.
+use crate::{DB, NETWORK, all_runs, board, line, start, stop};
+use rayon::prelude::*;
+use seoul_port::course::{Course, Platform, Track, elevation};
+use seoul_port::scene::exterior::exterior;
+use seoul_port::scene::turnout::{HEAD_WIDTH, rail_centre, switch_geometry};
+use seoul_port::scene::verge::barriers;
+use seoul_port::scene::way::gap_at;
+use seoul_port::scene::yongsan_tracks::{YongsanPoint, yongsan_tracks, yongsan_train_path};
+use seoul_port::seoul::guro_profile::guro_local;
+use seoul_port::seoul::network::departure;
+use seoul_port::seoul::service::{Booking, Run};
+use seoul_port::seoul::track_spacing::{shared_route, spacing};
+use seoul_port::simulation::{Mode, Phase};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+fn near(a: f64, b: f64, tolerance: f64, what: &str) {
+    assert!((a - b).abs() < tolerance, "{what}: {a} vs {b}");
+}
+fn upto(end: f64, step: f64) -> impl Iterator<Item = f64> {
+    (0..).map(move |i| f64::from(i) * step).take_while(move |d| *d <= end)
+}
+fn at<'a>(c: &'a Course, name: &str) -> &'a Platform {
+    c.stations.iter().find(|p| p.stop.name == name).unwrap_or_else(|| panic!("{} {name}", c.line.code))
+}
+
+#[test]
+fn the_network_has_its_lines_stations_and_trains() {
+    let mut first = BTreeSet::new();
+    for line in NETWORK.iter() {
+        assert_eq!(line.train.gauge, 1.435);
+        assert!(line.train.doors.len() >= 2 && line.home < line.stops.len(), "{}", line.code);
+        if line.code.starts_with("K1") {
+            first.extend(line.stops.iter().map(|s| s.name.as_str()));
+        }
+    }
+    assert_eq!(first.len(), 102);
+    for name in ["연천", "청산", "인천", "수원", "천안", "탕정", "신창", "광명", "서동탄"] {
+        assert!(first.contains(name), "{name}");
+    }
+}
+
+/// Every line in both directions, from end to end without a hand on it.
+#[test]
+fn passenger_trains_reach_the_end_of_every_line() {
+    NETWORK.par_iter().for_each(|line| {
+        [1., -1.].map(|dir| run(&line.code, dir));
+    });
+}
+fn run(key: &str, dir: f64) {
+    let count = line(key).stops.len();
+    let origin = if key == "K2" { 21 } else if dir == 1. { 0 } else { count - 1 };
+    let mut s = board(key, origin, dir, None, Mode::Ride);
+    let c = s.course.clone();
+    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'o') { 0.03 } else { 0.035 };
+    for d in upto(c.length, 2.) {
+        assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
+    }
+    for zones in c.track.zones.windows(2) {
+        let ([a, inside, _], [b, next, _]) = (zones[0], zones[1]);
+        assert!(b > a && inside != next, "{key} {dir} {b}");
+        let near = c.nearest(b);
+        assert!((near.d - b).abs() > near.half, "{key} {dir} {}", near.stop.name);
+    }
+    for p in &c.stations {
+        near(c.chainage(p.d), p.stop.d, 0.01, &p.stop.name);
+        let f = c.frame(p.d);
+        assert!((f.x - p.stop.x).hypot(f.z - p.stop.y) < 180. && f.y.is_finite(), "{key} {}", p.stop.name);
+        assert!(p.index == 0 || p.d - c.stations[p.index - 1].d > 250., "{key} {}", p.stop.name);
+    }
+    let names: Vec<_> = s.calls.iter().map(|i| c.stations[*i].stop.name.as_str()).collect();
+    match key {
+        "K2" => assert_eq!(names.last(), Some(&"강남")),
+        "K6" => {
+            let part = if dir == 1. { &names[..7] } else { &names[names.len() - 7..] };
+            assert_eq!(part, ["응암", "역촌", "불광", "독바위", "연신내", "구산", "응암"]);
+        }
+        "K9X" => assert_eq!(names.len(), 16),
+        _ => {}
+    }
+    while s.elapsed < 24000. && s.phase != Phase::End {
+        s.step(1.);
+        assert_eq!(s.doors * s.speed, 0.);
+    }
+    assert_eq!(s.phase, Phase::End, "{key} {dir} {}", s.current_platform().stop.name);
+    assert_eq!(s.results.len(), s.calls.len() - 1);
+    assert!(s.results.iter().all(|r| !r.corrected && r.error.abs() < 0.15), "{key} {dir}");
+}
+
+#[test]
+fn single_track_in_the_north_is_the_same_in_either_direction() {
+    let c = start("K1", 1., None, Mode::Drive).course;
+    assert_eq!(((2. * rail_centre(c.line.train.gauge) - HEAD_WIDTH) * 1000.).round(), 1435.);
+    let sections = c.track.sections.as_ref().unwrap();
+    assert!(sections.iter().any(|s| s.metres > 4.3) && sections.iter().all(|s| (4. ..=5.4).contains(&s.metres)));
+    for key in ["K1", "K1S"] {
+        for dir in [1., -1.] {
+            // From stop 0, so that the inbound trip has the section before it.
+            let (plan, tracks) = departure(&DB, key, 0, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let single: Vec<_> = c.track.sections.as_ref().unwrap().iter().filter_map(|s| s.single).collect();
+            assert_eq!(single.len(), 4);
+            for [a, b] in single {
+                let middle = (a + b) / 2.;
+                assert!(b > a && shared_route(&c, middle, 0.));
+                assert_eq!(gap_at(&c, middle), 0.);
+                for (p, sign) in [(a, -1.), (b, 1.)] {
+                    let axis = |d: f64| gap_at(&c, d);
+                    let switch = switch_geometry(p, p + sign * 122., &axis, c.line.train.gauge);
+                    near(axis(switch.toe), 0.069, 0.001, "toe");
+                    near(axis(switch.crossing), 1.502, 0.001, "crossing");
+                    assert!((switch.crossing - switch.toe) * sign > 15.);
+                }
+            }
+            let (a, b) = (at(&c, "연천").d, at(&c, "전곡").d);
+            let field = (a + b) / 2.;
+            assert!(c.frame(field).y > 77. && c.grade(field).abs() < 0.03);
+            let wall = |u: f64| {
+                let d = a + (b - a) * u;
+                barriers(&c, d - 2., d + 2.)
+            };
+            assert_eq!(wall(0.15)[0].style, "concrete");
+            assert_eq!(wall(0.05)[0].side, -dir);
+        }
+    }
+}
+
+#[test]
+fn the_outside_camera_clears_the_columns_of_a_tunnel_and_works_on_single_track() {
+    for (key, d) in [("Kn", 300.), ("K1", 4300.)] {
+        let c = start(key, 1., None, Mode::Drive).course;
+        for side in [-1., 1.] {
+            let lens = exterior(&c, d, 0., side, 0., 0.);
+            assert!(lens.x * side > 1.);
+            assert!(key != "Kn" || lens.x.abs() < gap_at(&c, d) / 2. - 0.45);
+        }
+    }
+}
+
+#[test]
+fn line_1_raises_the_outer_rail_and_keeps_its_published_curve() {
+    for dir in [1., -1.] {
+        let (plan, tracks) = departure(&DB, "K1", 0, dir, None, None);
+        let c = Course::new(&plan.line, dir, &tracks);
+        let height = |d: f64| (c.line.train.gauge + 0.067) * c.frame(d).roll.sin();
+        for d in upto(c.length - 29., 2.) {
+            let d = d + 14.;
+            let turn = c.frame(d + 14.).yaw - c.frame(d - 14.).yaw;
+            assert!(turn * height(d) >= -1e-9, "{dir} {d}");
+        }
+        // The bend at Gwanghwamun has a radius of 140 m.
+        let (a, b) = (at(&c, "종각").d, at(&c, "시청").d);
+        let along = || upto((b - a).abs(), 2.).map(|d| a.min(b) + d);
+        let sharpest = along().max_by(|x, y| (c.curvature(*x) * dir).total_cmp(&(c.curvature(*y) * dir))).unwrap();
+        let radius = 1. / (c.curvature(sharpest) * dir);
+        assert!((134. ..=146.).contains(&radius), "{radius}");
+        assert!(height(sharpest) * dir > 0.1);
+        // Median of both directions of the surveyed alignments. The two
+        // express roads are in between once.
+        for (from, to, metres) in [("오류동", "온수", 12.84), ("부천", "중동", 12.96)] {
+            let d = (at(&c, from).d + at(&c, to).d) / 2.;
+            near(gap_at(&c, d), metres, 0.03, from);
+            near(gap_at(&c, d) - spacing(&c, d), 8.3, 1e-6, from);
+        }
+    }
+}
+
+fn booked(runs: &[Arc<Run>], run: &Arc<Run>) -> Booking {
+    Booking { run: run.clone(), runs: Arc::new(runs.to_vec()), day: 0., at: 0 }
+}
+fn weekday() -> Vec<Arc<Run>> {
+    all_runs("K1", 0.).into_iter().map(Arc::new).collect()
+}
+struct Guro {
+    platform: String,
+    side: f64,
+    /// Guil, where this train passes it.
+    guil: Option<Guil>,
+    track: Arc<Track>,
+    d: f64,
+    way: f64,
+}
+struct Guil {
+    platform: String,
+    side: f64,
+    siding: String,
+    d: f64,
+}
+impl Guro {
+    /// Rail level at a distance beyond Guro.
+    fn along(&self, u: f64) -> f64 {
+        elevation(&self.track.profile, self.d + self.way * u)
+    }
+}
+/// Both tracks of a train that is booked on them.
+fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
+    let run = runs.iter().find(|r| r.type_ == type_ && r.key == key).unwrap_or_else(|| panic!("{key} {type_}"));
+    let (plan, tracks) = departure(&DB, key, run.calls[0].station as usize, run.dir, Some(&booked(runs, run)), None);
+    let train = &plan.line.train;
+    let half = train.count * train.length / 2.;
+    [0, 1].map(|index| {
+        let track = tracks[key][index].clone();
+        let find = |name: &str| track.stops.iter().find(|s| plan.line.stops[s.i].name == name);
+        let height = |d: f64| elevation(&track.profile, d);
+        let (station, guil) = (find("구로").unwrap(), find("구일"));
+        near(height(station.d), 21.9, 0.001, key);
+        for s in [Some(station), guil].into_iter().flatten() {
+            near(s.ground.unwrap() - s.platform_depth.unwrap(), height(s.d), 0.001, key);
+            for sign in [1., -1.] {
+                near(height(s.d + sign * half), height(s.d), 0.001, key);
+            }
+        }
+        // Every ramp, including the return to the common level.
+        let far = find(if guil.is_some() { "개봉" } else { "가산디지털단지" }).unwrap().d;
+        let near_end = find("신도림").unwrap().d;
+        let part = near_end.min(far)..=near_end.max(far);
+        let points: Vec<_> = track.profile.iter().filter(|p| part.contains(&p[0])).collect();
+        for p in points.windows(2) {
+            let ([a, y, r], [b, z, s]) = (*p[0], *p[1]);
+            let run = b - a - r - s;
+            assert!(run > 0. && (z - y).abs() < 0.03 * (run - f64::min(70., 0.145 * run)), "{key} {type_} {a}");
+        }
+        Guro {
+            platform: station.platform.clone().unwrap(),
+            side: station.side,
+            guil: guil.map(|g| Guil {
+                platform: g.platform.clone().unwrap(),
+                side: g.side,
+                siding: g.siding.clone().unwrap(),
+                d: g.d,
+            }),
+            d: station.d,
+            way: if index == 1 { -1. } else { 1. },
+            track,
+        }
+    })
+}
+
+#[test]
+fn only_the_westbound_local_runs_on_the_upper_deck_of_guil() {
+    let runs = weekday();
+    for type_ in ["일반", "경원 급행", "급행", "일반·급행선"] {
+        let inner = type_ == "급행" || type_ == "일반·급행선";
+        let tracks = guro(&runs, "K1", type_);
+        assert_eq!(tracks.each_ref().map(|t| t.platform.as_str()), if inner { ["8", "6"] } else { ["4", "2"] });
+        for (i, t) in tracks.iter().enumerate() {
+            let guil = t.guil.as_ref().unwrap();
+            assert_eq!(guil.platform, if inner { ["3", "2"] } else { ["4", "1"] }[i]);
+            assert_eq!(guil.side, if inner { 1. } else { -1. });
+            assert_eq!(guil.siding, if inner { "bypass" } else { "through" });
+            near(t.along(420.), 17.5, 0.001, type_);
+            near(t.along(620.), 17.5, 0.001, type_);
+            let level = if !inner && i == 0 { 26.3 } else { 17.5 };
+            near(t.along(1100.), level, 0.001, type_);
+            near(elevation(&t.track.profile, guil.d), level, 0.001, type_);
+        }
+    }
+}
+
+#[test]
+fn the_flyovers_of_the_gyeongbu_line_clear_the_gyeongin_tracks() {
+    let runs = weekday();
+    let [local, reverse] = guro(&runs, "K1", "일반");
+    for (key, type_) in [("K1S", "일반"), ("K1D", "일반"), ("K1S", "급행"), ("K1S", "경원 급행")] {
+        let tracks = guro(&runs, key, type_);
+        assert_eq!(tracks.each_ref().map(|t| t.platform.as_str()), ["3", "1"]);
+        for t in &tracks {
+            for u in [385., 420., 470., 500.] {
+                near(t.along(u) - local.along(u), 8.8, 0.001, key);
+                near(t.along(u) - reverse.along(u), 8.8, 0.001, key);
+            }
+        }
+    }
+    let (shuttle, main) = (guro(&runs, "K1G", "일반"), guro(&runs, "K1S", "일반"));
+    assert_eq!(shuttle.each_ref().map(|t| t.platform.as_str()), ["9", "5"]);
+    near(shuttle[1].along(350.), 26.3, 0.001, "K1G");
+    near(shuttle[0].along(447.), 20.5, 0.001, "K1G");
+    for u in [0., 120., 350.] {
+        near(shuttle[0].along(1353. + u), main[0].along(1462. + u), 0.001, "K1G");
+        near(shuttle[1].along(1262. + u), main[1].along(1350. + u), 0.001, "K1G");
+    }
+    near(main[0].along(810.) - shuttle[1].along(731.), 8.8, 0.001, "K1G");
+    for t in guro(&runs, "K1S", "서울 급행") {
+        near(shuttle[0].along(780.) - t.along(805.), 8.8, 0.001, "K1G");
+        assert!(main[0].along(970.) - t.along(885.) > 8.8);
+    }
+    // The short working to Yongsan has the same faces on every route.
+    for key in ["K1", "K1S", "K1D"] {
+        let tracks = guro(&runs, key, "일반·급행선");
+        assert_eq!(tracks.each_ref().map(|t| (t.platform.as_str(), t.side)), [("8", -1.), ("6", 1.)]);
+        for t in &tracks {
+            near(t.along(400.), 17.5, 0.001, key);
+        }
+    }
+}
+
+#[test]
+fn locals_that_turn_at_guro_use_the_middle_roads_to_the_crossovers_beyond_gaebong() {
+    let runs = weekday();
+    let here = stop("K1", "구로") as f64;
+    for dir in [1., -1.] {
+        let ends = |r: &&Arc<Run>| if dir == 1. { r.calls[0].station } else { r.calls.last().unwrap().station } == here;
+        let run = runs.iter().filter(|r| r.key == "K1" && r.type_ == "일반" && r.dir == dir).find(ends).unwrap();
+        let (plan, tracks) =
+            departure(&DB, "K1", run.calls[0].station as usize, dir, Some(&booked(&runs, run)), None);
+        let track = &tracks["K1"][usize::from(dir != 1.)];
+        let find = |name: &str| track.stops.iter().find(|s| plan.line.stops[s.i].name == name).unwrap();
+        let (guil, gaebong) = (find("구일"), find("개봉"));
+        near(elevation(&track.profile, guil.d), 17.5, 0.001, "구일");
+        assert_eq!(guil.side, 1.);
+        assert_eq!(guil.platform.as_deref(), Some(if dir == 1. { "3" } else { "2" }));
+        assert_eq!(gaebong.platform, guil.platform);
+        assert_eq!(gaebong.side, -1.);
+        assert_eq!(find("오류동").siding.as_deref(), Some("outer"));
+        assert!(track.path.windows(2).all(|p| p[1][2] > p[0][2]));
+        // The crossover is a point of this road only.
+        let x = if dir == 1. { -11374.7 } else { -11377.2 };
+        let crossover = track.path.iter().find(|p| p[0] == x).unwrap();
+        near((crossover[2] - gaebong.d) * dir, 906., 4., "crossover");
+        let (_, usual) = departure(&DB, "K1", 0, 1., None, None);
+        assert!(usual["K1"].iter().all(|t| t.path.iter().all(|p| p[0] != x)));
+    }
+}
+
+#[test]
+fn gyeongin_stations_have_one_level_for_both_directions() {
+    let runs = weekday();
+    for kind in ["free", "급행", "구로 착발"] {
+        let mut common = BTreeMap::new();
+        for dir in [1., -1.] {
+            let suits = |r: &&Arc<Run>| match kind {
+                "구로 착발" => guro_local(Some(&booked(&runs, r))),
+                kind => r.type_ == kind,
+            };
+            let run = runs.iter().filter(|r| r.key == "K1" && r.dir == dir).find(suits);
+            assert_eq!(run.is_none(), kind == "free");
+            let booking = run.map(|r| booked(&runs, r));
+            let origin = run.map_or(if dir == 1. { 0 } else { 64 }, |r| r.calls[0].station as usize);
+            let (plan, tracks) = departure(&DB, "K1", origin, dir, booking.as_ref(), None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let level = |d: f64| c.frame(d).y;
+            let [guil, gaebong, incheon] = ["구일", "개봉", "인천"].map(|n| at(&c, n).d);
+            let deck = if kind == "free" && dir == 1. { 26.3 } else { 17.5 };
+            for (d, y) in [
+                (guil, deck),
+                (guil + dir * 490., deck),
+                (gaebong, 17.8),
+                (at(&c, "백운").d, 34.2),
+                (incheon, 9.2),
+            ] {
+                near(level(d), y, 0.001, kind);
+            }
+            for p in c.stations.iter().filter(|p| dir * (p.d - gaebong) >= 0.) {
+                let rail = level(p.d);
+                assert_eq!(p.elevation_source.as_deref(), Some("model"));
+                assert_eq!(p.rail_z, None);
+                near(p.ground.unwrap() - p.platform_depth.unwrap(), rail, 0.001, &p.stop.name);
+                for end in [-1., 1.] {
+                    near(level(p.d + end * c.half_train), rail, 0.001, &p.stop.name);
+                }
+                near(rail, *common.entry(p.stop.code.clone()).or_insert(rail), 0.001, &p.stop.name);
+            }
+            assert_eq!(common.len(), 19);
+            for d in upto((incheon - guil).abs(), 0.5).map(|u| guil + dir * u) {
+                assert!(c.grade(d).abs() <= 0.03, "{kind} {dir} {d}");
+                assert!(dir * (d - gaebong) < 0. || level(d) - c.surface_level(d) < 5., "{kind} {dir} {d}");
+            }
+        }
+    }
+}
+
+#[test]
+fn booked_gyeongin_trains_use_the_faces_of_their_roads() {
+    let twins = [
+        "개봉", "오류동", "온수", "역곡", "소사", "부천", "중동", "송내", "부개", "부평", "백운", "동암", "간석", "주안",
+        "도화", "제물포", "도원", "동인천",
+    ];
+    let express = ["개봉", "역곡", "부천", "송내", "부평", "동암", "주안", "제물포", "동인천"];
+    let name = |i: f64| line("K1").stops[i as usize].name.as_str();
+    for day in [0., 1.] {
+        let runs: Vec<_> = all_runs("K1", day).into_iter().map(Arc::new).collect();
+        let mut patterns = vec![("급행", "용산", "동인천"), ("일반", "구로", "인천"), ("일반", "동두천", "인천")];
+        if day == 0. {
+            patterns.push(("경원 급행", "동두천", "인천"));
+        }
+        for (type_, from, to) in patterns {
+            for dir in [1., -1.] {
+                let (first, last) = if dir == 1. { (from, to) } else { (to, from) };
+                let suits = |r: &&Arc<Run>| {
+                    (r.key.as_str(), r.type_.as_str(), r.dir) == ("K1", type_, dir)
+                        && name(r.calls[0].station) == first
+                        && name(r.calls.last().unwrap().station) == last
+                };
+                let run = runs.iter().find(suits).unwrap_or_else(|| panic!("{day} {type_} {from} {to} {dir}"));
+                let booking = Booking { run: run.clone(), runs: Arc::new(vec![run.clone()]), day, at: 0 };
+                let (_, tracks) = departure(&DB, "K1", run.calls[0].station as usize, dir, Some(&booking), None);
+                let track = &tracks["K1"][usize::from(dir != 1.)];
+                let times = &track.service.as_ref().unwrap().times;
+                let of = |i: usize| name(i as f64);
+                let stops: Vec<_> =
+                    track.stops.iter().filter(|s| twins.contains(&of(s.i)) && times.contains_key(&s.i)).collect();
+                let mut expected = if type_ == "급행" { express.to_vec() } else { twins.to_vec() };
+                if dir != 1. {
+                    expected.reverse();
+                }
+                assert_eq!(stops.iter().map(|s| of(s.i)).collect::<Vec<_>>(), expected);
+                if to == "인천" {
+                    let end = track.stops.iter().find(|s| of(s.i) == "인천").unwrap();
+                    let face = (end.layout.as_deref(), end.platform.as_deref(), end.side, end.parallel);
+                    assert_eq!(face, (Some("island"), Some(if dir == 1. { "1" } else { "2" }), 1., false));
+                }
+                for s in stops {
+                    let inner = type_ == "급행" || from == "구로" && of(s.i) == "개봉";
+                    let platform = match (dir == 1., inner) {
+                        (true, true) => "3",
+                        (true, false) => "4",
+                        (false, true) => "2",
+                        (false, false) => "1",
+                    };
+                    let face = (s.layout.as_deref(), s.platform.as_deref(), s.side);
+                    assert_eq!(face, (Some("twin"), Some(platform), if inner { -1. } else { 1. }), "{}", of(s.i));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_roads_through_yongsan_are_those_the_trains_run_on() {
+    let distance = |p: YongsanPoint, x: f64, z: f64| (p.x - x).hypot(p.z - z);
+    let course = |key: &str, dir| start(key, dir, None, Mode::Drive).course;
+    for dir in [1., -1.] {
+        for key in ["K1", "Kc"] {
+            let c = course(key, dir);
+            let hub = yongsan_tracks(&c).unwrap();
+            let road = match (key, dir > 0.) {
+                ("K1", true) => &hub.one_down,
+                ("K1", false) => &hub.one_up,
+                (_, true) => &hub.down,
+                _ => &hub.up,
+            };
+            assert!(hub.from < hub.yongsan && hub.yongsan < hub.to);
+            for p in road.points() {
+                let d = hub.yongsan + dir * p.s;
+                let q = c.frame(d);
+                assert!(distance(*p, q.x, q.z) < 0.3 && (p.y - q.y).abs() < 0.005, "{key} {}", p.s);
+                assert!(c.grade(d).abs() <= 0.03 && (p.dx * q.dx + p.dz * q.dz) * dir > 0.999, "{key} {}", p.s);
+            }
+            if key == "Kc" {
+                let mouth = |s: f64| c.tunnel(hub.yongsan + dir * (road.start + s));
+                assert!(mouth(-10.) && !mouth(10.));
+                for p in hub.down.points().iter().filter(|p| (-845. ..=-782.).contains(&p.s)) {
+                    let q = hub.up.point(p.s + 5.);
+                    let gap = (q.z - p.z) * p.dx - (q.x - p.x) * p.dz;
+                    assert!(gap > 3.86 && gap < 4.4, "{gap}");
+                }
+            }
+        }
+    }
+    let hub = yongsan_tracks(&course("K1", 1.)).unwrap();
+    // The surveyed ends of the bridges, and the height above Line 1.
+    for (road, [x, z], [u, v]) in [
+        (&hub.down, [-786.8, 3462.6], [-791.4, 3679.2]),
+        (&hub.up, [-790.9, 3464.3], [-795.5, 3678.]),
+        (&hub.ktx, [-747.7, 3548.3], [-769., 3655.2]),
+        (&hub.spur, [-753.4, 3554.2], [-774.3, 3659.3]),
+    ] {
+        assert!(distance(road.point(road.bridge_start), x, z) < 0.7);
+        assert!(distance(road.point(road.bridge_end), u, v) < 0.7);
+        for lower in [&hub.one_down, &hub.one_up] {
+            let mut crossed = false;
+            for p in road.points() {
+                for q in lower.points().iter().filter(|q| distance(*p, q.x, q.z) <= 2.) {
+                    assert!(p.s > road.bridge_start && p.s < road.bridge_end);
+                    assert!((9.5..10.5).contains(&(p.y - q.y)));
+                    crossed = true;
+                }
+            }
+            assert!(crossed);
+        }
+    }
+    let (ktx, spur) = (&hub.ktx, &hub.spur);
+    let begin = spur.point(spur.start);
+    assert!(distance(ktx.point(spur.start), begin.x, begin.z) < 0.3);
+    let aside = spur.point(-600.);
+    assert!(distance(ktx.point(-600.), aside.x, aside.z) > 3.5);
+    for road in [ktx, spur, &hub.down, &hub.up, &hub.one_down, &hub.one_up] {
+        assert!(road.points().iter().all(|p| p.pitch.tan().abs() < 0.03));
+        for p in road.points().windows(2) {
+            let ds = p[1].s - p[0].s;
+            assert!(ds > 0. && ds <= 2.001 && (distance(p[1], p[0].x, p[0].z) - ds).abs() < 0.04);
+        }
+        assert_eq!(road.point(road.start - 5.).s, road.start);
+        assert_eq!(road.point(road.end + 5.).s, road.end);
+    }
+    for key in ["K1", "K1D", "K1S", "Kc"] {
+        for dir in [1., -1.] {
+            let path = yongsan_train_path(&course(key, dir)).unwrap();
+            assert!(path.track.start < path.track.bridge_start - 150. && path.track.end > path.track.bridge_end + 150.);
+            assert!(path.from < path.yongsan && path.to > path.yongsan);
+        }
+    }
+    for key in ["K1G", "KcS", "K2"] {
+        assert!(yongsan_tracks(&course(key, 1.)).is_none(), "{key}");
+    }
+}
