@@ -15,6 +15,8 @@ import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
+import {pylon} from './forecourt.ts'
+import {vergeLand} from '../verge.ts'
 import {archFront,barrelStair,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
@@ -454,7 +456,7 @@ export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,hig
   }
 }
 
-function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string){
+function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,blade?:string){
   const c=b.course,p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
   const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
@@ -520,6 +522,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       const t=i*Math.PI/12
       b.box('base',d+Math.sin(t)*(wide+.02),x+Math.cos(t)*(wide+.02),y+tall/2,.1,tall,.1,0x9fb5ae)
     }
+  }
+  // Upright name on the pavement; the side and the distance are estimates.
+  if(blade){
+    const s=-c.dir,d=(a+z)/2+c.dir*((z-a)/2-4),x=axis(d)+(s<0?l:r)+s*7.5,at=b.coord(d,x,0)
+    if(vergeLand.get(c)?.plantingClear(at.x,at.z,1)!==false)pylon(b,blade,d,x,7.6)
   }
   // Name board on a frame, lettered towards both sides of the tracks.
   if(name&&hall.disc!==undefined){
@@ -825,7 +832,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     }
   }
   if(!hall)underStation(b,st,aprons,labels.pole,labels.roofName,labels.line1Entrance)
-  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined)
+  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined)
   if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
   if(st.layout!=='twin'){
     const far=st.stop.code==='P176'?onyangWidth+1.72:2.36
