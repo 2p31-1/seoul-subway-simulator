@@ -1,0 +1,312 @@
+//! 모든 노선을 양방향으로 처음부터 끝까지 옮겨 가며 앱과 같은 장면(선로, 역,
+//! 땅, 도시, 열차)을 만든다. 등록하지 않은 재질처럼 앱을 멈추게 하는 자리를 찾는다.
+//! 웹과의 비교는 하지 않는다. 오래 걸리므로 평소에는 건너뛴 시험(ignored)으로 센다.
+//! 시험은 넷이다. 각역 정차, 급행처럼 다른 선로나 승강장을 쓰는 열차, 탈선과
+//! 충돌, 걸어서 드나드는 출구. 뒤의 셋은 시각과 날씨를 바꿔 가며 만든다.
+//! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
+#![cfg(feature = "oracle")]
+use seoul_port::course::Course;
+use seoul_port::lines::Network;
+use seoul_port::scene::person::Controls;
+use seoul_port::scene::world::RailWorld;
+use seoul_port::scene::world::stage::Stage;
+use seoul_port::scene::world::view::Mode;
+use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
+use seoul_port::seoul::guro_profile::guro_local;
+use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
+use seoul_port::simulation::{self, Cause, Phase, Simulation};
+use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+const NOON: f64 = 1_790_000_000_000.;
+/// 지하에서도 앞쪽 330 m와 뒤쪽 105 m까지 만들므로 빠지는 칸이 없다.
+const STEP: f64 = 300.;
+
+/// 고른 노선마다 `each`를 부르고, 만들지 못한 곳을 모아 하나라도 있으면 실패한다.
+fn every_line(each: impl Fn(&Arc<Database>, &Arc<Network>, &str, f64, &mut Vec<String>)) {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}public"));
+    let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let wanted = std::env::var("PLACES").ok();
+    let mut failed = vec![];
+    for line in net.iter() {
+        if wanted.as_ref().is_some_and(|w| !w.split(',').any(|w| w == line.code)) {
+            continue;
+        }
+        for dir in [1., -1.] {
+            each(&db, &net, &line.code, dir, &mut failed);
+        }
+    }
+    assert!(failed.is_empty(), "만들지 못한 곳 {}: {failed:#?}", failed.len());
+}
+/// 각역에 서는 열차. 끝 역이 타는 곳이 아닌 노선은 다음 역에서 떠난다.
+fn local(db: &Arc<Database>, net: &Network, key: &str, dir: f64) -> Simulation {
+    let n = net.iter().find(|l| l.code == key).unwrap().stops.len();
+    let sim = (0..n).map(|i| if dir > 0. { i } else { n - 1 - i }).find_map(|i| {
+        catch_unwind(AssertUnwindSafe(|| {
+            let (plan, tracks) = departure(db, key, i, dir, None, None);
+            let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            Simulation::new(course, Arc::new(plan), simulation::Mode::Drive).ok()
+        }))
+        .ok()
+        .flatten()
+    });
+    let mut sim = sim.unwrap_or_else(|| panic!("{key} {dir}: no trip"));
+    sim.environment_start = environmental_start(&noon(), 0., NOON, None);
+    sim
+}
+fn noon() -> Preferences {
+    Preferences { quality: Quality::High, shake: false, ..Preferences::default() }
+}
+/// 자리마다 시각과 날씨를 바꾼다. 둘의 수가 서로 나뉘지 않아 모든 짝이 나온다.
+fn varied(i: usize) -> Preferences {
+    Preferences { time: ["12:00", "23:00", "18:40", "03:00"][i % 4].into(), weather: Weather::ALL[i % 5], ..noon() }
+}
+fn near(c: &Course, d: f64) -> String {
+    let near = c.stations.iter().min_by(|a, b| (a.d - d).abs().total_cmp(&(b.d - d).abs())).unwrap();
+    format!("{d:.0} m ({} {:+.0} m)", near.stop.name, d - near.d)
+}
+/// 한 장면을 만든다. 화면에 그릴 때 찾는 재질도 모두 있어야 한다.
+fn draw(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, prefs: &Preferences, now: &mut f64, unloading: f64) {
+    *now += 250.;
+    world.render(sim, prefs, *now, unloading, true, stage);
+    for (key, tinted) in stage.materials.drain(..) {
+        if tinted { drop(world.kit.vertex_material(key)) } else { drop(world.kit.material(key)) }
+    }
+}
+fn open(sim: &Simulation, net: &Arc<Network>) -> (RailWorld, Stage) {
+    let mut stage = Stage::default();
+    (RailWorld::open(sim, net, Mode::Cab, 16. / 9., &mut stage).unwrap(), stage)
+}
+
+/// 선로를 끝까지 지난다. 이어서 달리는 장면과, 그 자리에서 막 시작한 장면을 모두
+/// 본다. 앞서 지난 역이 등록해 둔 재질 덕에 넘어가는 자리는 새로 연 장면에서만
+/// 드러난다. 만든 자리 수를 돌려준다.
+fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Preferences, name: &str, failed: &mut Vec<String>) -> usize {
+    let course = sim.course.clone();
+    let c = &*course;
+    // 하늘에서 볼 때는 더 멀리까지 만든다. 역마다 한 번씩 본다.
+    let mut places: Vec<(f64, Mode)> = vec![];
+    let mut d = 0.;
+    while d < c.length {
+        places.push((d, Mode::Cab));
+        d += STEP;
+    }
+    places.extend(c.stations.iter().map(|s| (s.d.clamp(0., c.length), Mode::Drone)));
+    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for fresh in [false, true] {
+        let mut kept: Option<(RailWorld, Stage)> = None;
+        let mut now = 1e6;
+        for (i, &(d, mode)) in places.iter().enumerate() {
+            place(sim, d);
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                let (mut world, mut stage) = kept.take().filter(|_| !fresh).unwrap_or_else(|| open(sim, net));
+                world.switch_to(sim, mode, &mut stage);
+                draw(&mut world, &mut stage, sim, &prefs(i), &mut now, 0.);
+                (world, stage)
+            }));
+            match made {
+                Ok(made) => kept = Some(made),
+                Err(_) => failed.push(format!("{name} {}, {}", near(c, d), if fresh { "새로 연 장면" } else { "이어 달린 장면" })),
+            }
+        }
+    }
+    places.len()
+}
+
+#[test]
+#[ignore = "takes minutes for each line"]
+fn every_place_of_every_line_can_be_built() {
+    every_line(|db, net, key, dir, failed| {
+        let (mut sim, before) = (local(db, net, key, dir), failed.len());
+        let count = travel(&mut sim, net, |_| noon(), &format!("{key} {dir}"), failed);
+        println!("{key} {dir}: {:.1} km, {count}곳, 실패 {}", sim.course.length / 1000., failed.len() - before);
+    });
+}
+
+/// 급행선, 서울·경원 급행, 구로 착발, 오이도행, 중랑 통과처럼 선로나 승강장이 달라지는
+/// 열차를 종류마다 하나씩, 가장 긴 것으로 달린다.
+#[test]
+#[ignore = "takes minutes for each line"]
+fn every_place_of_every_service_can_be_built() {
+    every_line(|db, net, key, dir, failed| {
+        let shift = if key == "K9X" { 1 } else { 0 };
+        let stops = &net.iter().find(|l| l.code == key).unwrap().stops;
+        let mut kinds: BTreeMap<String, Booking> = BTreeMap::new();
+        for day in [0., 1.].into_iter().filter(|_| available(key)) {
+            let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(key, day))).unwrap();
+            let runs = read_runs(&file, key).unwrap();
+            for run in runs.iter().filter(|r| r.key == corridor(key) && r.dir == dir && r.calls.len() > 1) {
+                let booking = Booking { run: run.clone(), at: 0, day, runs: runs.clone() };
+                let stop = |i: f64| stops.get((i as usize).wrapping_sub(shift));
+                let odd = [
+                    guro_local(Some(&booking)).then_some("구로 착발"),
+                    (key == "Kd" && run.calls.iter().any(|c| stop(c.station).is_some_and(|s| s.name == "오이도"))).then_some("오이도"),
+                    run.calls.iter().skip(1).any(|c| c.arr == 0. && stop(c.station).is_some_and(|s| s.code == "K119")).then_some("중랑 통과"),
+                ];
+                let kind = [run.type_.as_str()].into_iter().chain(odd.into_iter().flatten()).collect::<Vec<_>>().join("·");
+                // 예매하지 않은 열차가 이미 같은 선로를 지난다.
+                if kind == "일반" || stop(run.calls[0].station).is_none() {
+                    continue;
+                }
+                let best = kinds.entry(kind).or_insert_with(|| booking.clone());
+                if best.run.calls.len() < run.calls.len() {
+                    *best = booking;
+                }
+            }
+        }
+        let cars = ["312025", "311047", "5111", "312014"];
+        let (before, mut count) = (failed.len(), 0);
+        for (i, (kind, booking)) in kinds.iter().enumerate() {
+            let name = format!("{key} {dir} {kind} {}", booking.run.number);
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                let index = booking.run.calls[0].station as usize - shift;
+                let (plan, tracks) = departure(db, key, index, dir, Some(booking), key.starts_with("K1").then_some(cars[i % 4]));
+                let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+                let mut sim = Simulation::new(course, Arc::new(plan), simulation::Mode::Drive).unwrap();
+                let start = sim.plan.service.as_ref().map(|s| s.start);
+                sim.environment_start = environmental_start(&noon(), 0., NOON, start);
+                sim
+            }));
+            match made {
+                Ok(mut sim) => {
+                    let n = travel(&mut sim, net, varied, &name, failed);
+                    println!("  {name}: {:.1} km, {n}곳", sim.course.length / 1000.);
+                    count += n;
+                }
+                Err(_) => failed.push(format!("{name}: 떠나지 못함")),
+            }
+        }
+        println!("{key} {dir}: 다른 열차 {}종, {count}곳, 실패 {}", kinds.len(), failed.len() - before);
+    });
+}
+
+/// 역마다 들어서는 자리와 다음 역 사이에서 탈선하거나 부딪치고, 구조대가 온 뒤
+/// 달리던 열차로 되돌린다.
+#[test]
+#[ignore = "takes minutes for each line"]
+fn every_accident_can_be_built() {
+    every_line(|db, net, key, dir, failed| {
+        let mut sim = local(db, net, key, dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let mut places: Vec<f64> = c.stations.iter().skip(1).map(|s| s.d - 120.).collect();
+        places.extend(c.stations.windows(2).map(|s| (s[0].d + s[1].d) / 2.));
+        places.retain(|d| *d > 0. && *d < c.length);
+        places.sort_by(f64::total_cmp);
+        let mut kept: Option<(RailWorld, Stage)> = None;
+        let (mut now, before, mut helped) = (1e6, failed.len(), 0);
+        for (i, &d) in places.iter().enumerate() {
+            place(&mut sim, d);
+            sim.speed = [15., 24., 31.][i % 3];
+            let (prefs, mut wreck) = (varied(i), sim.clone());
+            let cause = if i % 2 == 0 { Cause::Overspeed } else { Cause::Collision };
+            // 한 칸짜리 편성도 있다.
+            let car = if i % 2 == 0 { 0 } else { i / 2 % 3 % c.line.train.count as usize };
+            wreck.derail(cause, car, if i / 2 % 2 == 0 { 1. } else { -1. });
+            assert!(wreck.derailment.is_some(), "{key} {dir} {d}: 사고가 나지 않음");
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                let (mut world, mut stage) = kept.take().unwrap_or_else(|| open(&sim, net));
+                world.switch_to(&sim, Mode::Cab, &mut stage);
+                draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                world.crash(&mut wreck, &mut stage);
+                let modes = [Mode::Cab, Mode::Passenger, Mode::Side, Mode::Top, Mode::Scene, Mode::Exterior, Mode::Drone];
+                let mut views = modes.iter().cycle().skip(i);
+                let mut look = |world: &mut RailWorld, stage: &mut Stage, wreck: &Simulation, unloading: f64| {
+                    world.switch_to(wreck, *views.next().unwrap(), stage);
+                    draw(world, stage, wreck, &prefs, &mut now, unloading);
+                };
+                look(&mut world, &mut stage, &wreck, 0.);
+                for _ in 0..200 {
+                    if wreck.phase == Phase::End {
+                        break;
+                    }
+                    wreck.step(1.);
+                    look(&mut world, &mut stage, &wreck, 0.);
+                }
+                assert!(wreck.phase == Phase::End, "사고가 끝나지 않음");
+                for after in [0.2, 6., 40.] {
+                    look(&mut world, &mut stage, &wreck, after);
+                }
+                let came = world.responders();
+                world.restore(&mut stage);
+                world.switch_to(&sim, Mode::Cab, &mut stage);
+                draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                (world, stage, came)
+            }));
+            match made {
+                Ok((world, stage, came)) => {
+                    kept = Some((world, stage));
+                    helped += usize::from(came > 0);
+                }
+                Err(_) => failed.push(format!("{key} {dir} {} {cause:?}", near(c, d))),
+            }
+        }
+        println!("{key} {dir}: 사고 {}곳, 구조대가 온 곳 {helped}, 실패 {}", places.len(), failed.len() - before);
+    });
+}
+
+/// 역마다 승강장에 내려 보고, 출구마다 거리와 계단에 서서 몇 걸음 걷고 난다.
+#[test]
+#[ignore = "takes minutes for each line"]
+fn every_exit_can_be_walked() {
+    every_line(|db, net, key, dir, failed| {
+        let mut sim = local(db, net, key, dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        let mut kept: Option<(RailWorld, Stage)> = None;
+        let (mut now, before, mut count) = (1e6, failed.len(), 0);
+        for (i, st) in c.stations.iter().enumerate() {
+            place(&mut sim, st.d.clamp(0., c.length));
+            let prefs = varied(i);
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                let (mut world, mut stage) = kept.take().unwrap_or_else(|| open(&sim, net));
+                world.switch_to(&sim, Mode::Cab, &mut stage);
+                world.switch_to(&sim, Mode::Free, &mut stage);
+                draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                let ways = world.ways(i);
+                let walk = Controls { forward: true, ..Controls::default() };
+                for to in &ways {
+                    world.arrive(to.clone());
+                    // 자리를 옮긴 뒤 두 번 그려야 둘레가 다 지어진다.
+                    draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                    draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                    for _ in 0..90 {
+                        world.step_flight(&sim, 1. / 30., walk);
+                    }
+                    draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                }
+                world.switch_to(&sim, Mode::Glide, &mut stage);
+                draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
+                (world, stage, ways.len())
+            }));
+            match made {
+                Ok((world, stage, n)) => {
+                    kept = Some((world, stage));
+                    count += n;
+                }
+                Err(_) => failed.push(format!("{key} {dir} {}", near(c, st.d))),
+            }
+        }
+        println!("{key} {dir}: 걸은 자리 {count}곳, 역 {}, 실패 {}", c.stations.len(), failed.len() - before);
+    });
+}
+
+/// 열차를 달리는 채로 `d`에 옮긴다.
+fn place(sim: &mut Simulation, d: f64) {
+    let course = sim.course.clone();
+    sim.position = d;
+    sim.elapsed += 3.;
+    (sim.speed, sim.accel, sim.notch, sim.buzzer, sim.stage) = (12., 0., 0, 0., 1.);
+    let here = sim.calls.iter().rposition(|i| course.stations[*i].d <= d + 1.25).unwrap_or(0);
+    sim.current = sim.calls[here];
+    sim.target = sim.calls.get(here + 1).copied().unwrap_or(sim.last);
+    (sim.phase, sim.doors) = (Phase::Driving, 0.);
+    if let Some(changeover) = &mut sim.changeover {
+        changeover.update(d, true);
+    }
+    sim.update_brakes(0.);
+}

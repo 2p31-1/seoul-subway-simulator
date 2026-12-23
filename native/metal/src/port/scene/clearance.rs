@@ -1,7 +1,7 @@
 //! `src/scene/clearance.ts`.
 use super::arex_west::susaek_rails;
 use super::han::{han_layout, han_siding};
-use super::way::{gap_at, proportions};
+use super::way::{gap_at, proportions, siding_at};
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -63,7 +63,15 @@ impl Clearance {
             let (p, s) = (c.frame(d), c.nearest(d));
             let gap = gap_at(c, d);
             let station = js::abs(s.d - d) < s.half + 3.;
-            let mut offsets = if station { vec![0., gap * 0.5, gap] } else { vec![0., gap] };
+            let wide = c.line.code.starts_with("K1") && matches!(&*s.stop.code, "P155" | "P168");
+            let mut offsets = if wide {
+                let extra = siding_at(c, d);
+                vec![0., extra, gap - extra, gap]
+            } else if station {
+                vec![0., gap * 0.5, gap]
+            } else {
+                vec![0., gap]
+            };
             if c.line.code == "Ke" {
                 offsets.extend(susaek_rails(c, d));
             }

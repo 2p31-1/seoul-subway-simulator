@@ -1,8 +1,9 @@
-import type {Platform} from '../course.ts'
+import type {Course,Platform} from '../course.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {support,supports,suspension} from './catenary.ts'
 import {gapAt} from './way.ts'
 import {platformDetails} from './platform-details.ts'
+import {namwiryeHall} from './stations/namwirye-hall.ts'
 import {verge} from './verge.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
@@ -77,11 +78,15 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       }
       if(!access){
         b.sweep('glass',start,end,[[wall,f+.53],[wall,roof-.36]],0xd6ecf1)
-        b.sweep('base',start,end,[[wall,-3.6],[wall,f+.55],[wall-s*.19,f+.55],[wall-s*.19,f]],ivory)
-        for(const h of [f+.54,f+2.38,roof-.45]){
-          b.sweep('paint',start,end,[[wall-s*.11,h],[wall-s*.11,h+.117]],ivory)
-        }
-        for(let j=1;j<4;j++)b.box('base',start+(end-start)*j/4,wall,(roof+f)/2,.092,roof-f,.072,ivory)
+        // Just outside the platform slab, whose edge shares this plane.
+        b.sweep('base',start,end,[[wall+s*.02,-3.6],[wall+s*.02,f+.55]],ivory)
+        // Granite ledge with a dark skirting under a deep white window grid,
+        // from the station photographs. Sizes are estimates.
+        b.sweep('paving',start,end,[[wall+s*.02,f+.55],[wall-s*.4,f+.55],[wall-s*.4,f+.1]],0xb7b3ab,1.6)
+        b.sweep('base',start,end,[[wall-s*.385,f+.1],[wall-s*.385,f]],0x33363a)
+        for(const h of [f+.55,f+1.62,f+2.28,f+3.5,roof-.47])
+          b.sweep('paint',start,end,[[wall-s*.17,h],[wall-s*.17,h+.14],[wall,h+.14]],ivory)
+        for(let j=1;j<5;j++)b.box('base',start+(end-start)*j/5,wall-s*.07,(roof+f+.55)/2,.2,roof-f-.55,.13,ivory)
       }
       const m=(start+end)/2
       for(const offset of [1.14,4.73]){
@@ -97,6 +102,7 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         b.box('paint',m,q,f+1.64,.096,.97,1.81,ivory)
         b.face(labels.nameFor(s!==st.side),m,q-s*.052,f+1.64,1.77,.944,-s*HALF)
       }else if(i%4===2)bench(m,wall-s*.73,s)
+      else if(i===15)waitingRoom(b,start+.45,end-.45,wall-s*.42,s,f)
       if(s===st.side&&i%3===0){
         const q=edge+s*2.09,screen=i%2===1,w=screen?2.16:2.56,h=screen?.61:.51
         for(const k of [-1,1]){
@@ -108,6 +114,27 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     }
   }
   concourse(b,st,labels,f,center,outer)
+}
+
+/** Glazed waiting room against the windows, with tiled corner posts and a
+ * grey fascia. From a station photograph. Position and size are estimates. */
+function waitingRoom(b:Batch,a:number,z:number,back:number,s:number,f:number){
+  const front=back-s*2.1,mid=(a+z)/2,cross=(back+front)/2,head=f+2.5
+  b.box('paint',mid,front,head+.24,.1,.48,z-a,0x6f6b7a)
+  for(const d of [a,z])b.box('paint',d,cross,head+.24,2.1,.48,.1,0x6f6b7a)
+  b.box('base',mid,cross,head+.46,2.1,.06,z-a,ivory)
+  for(const d of [a+.24,z-.24])b.box('base',d,front,f+1.5,.48,3,.48,0xe6ddcd)
+  const pane=(d:number,x:number,w:number,l:number)=>{
+    b.box('glass',d,x,f+1.72,w,1.56,l,0xd8ecec)
+    b.box('paint',d,x,f+.5,w,.88,l,0xbfd6d0)
+    b.box('paint',d,x,f+1.18,w+.012,.06,l,0x2c4c9c)
+  }
+  pane(mid,front,.03,z-a-.96)
+  for(const d of [a,z])pane(d,(back+front+s*.24)/2,1.86,.03)
+  const n=4
+  for(let i=1;i<n;i++)b.box('steel',a+.48+(z-a-.96)*i/n,front,f+1.25,.06,2.5,.05,aluminium)
+  for(const d of [a,z])b.box('steel',d,cross,f+1.25,.05,2.5,.06,aluminium)
+  b.box('strip',mid,cross,head+.4,.12,.04,z-a-1,0xf8f6e5)
 }
 
 function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,outer:number){
@@ -153,7 +180,7 @@ function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,oute
   }
   b.box('base',st.d,x(outer+.1),f+2.64,.17,.67,2.61,slate)
   b.face(labels.exit,st.d,x(outer),f+2.64,2.5,.63,-dir*HALF)
-  // Glazed crossover and covered link towards Heolleung-ro.
+  // Glazed crossover into the upper floor of the station building.
   const passage=(from:number,to:number,t:number,width:number)=>{
     const u=x((from+to)/2),d=at(t)
     const edge=from<0?from+3.2:from
@@ -171,17 +198,8 @@ function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,oute
       b.box('strip',at(t+k*width*.36),u,top-.24,to-from,.066,.096,0xf8f6e5)
     }
   }
-  passage(-outer,outer,5,8)
-  passage(outer,outer+17,0,26)
-  passage(outer+17,94,-7,5.7)
-  for(let i=0;i<5;i++)for(let j=0;j<4;j++)
-    b.box('paint',at(1+i*2.28),x(outer+2.03+j*3.95),top+.28,3.8,.2,2.14,0x394651)
-  b.box('paint',at(-7),x(94),5.01,5.46,13.4,6.08,ivory)
-  b.box('glass',at(-7),x(96.74),5.32,.085,11.62,5.62,0x619196)
-  for(const q of [outer+17,43,90]){
-    b.box('cement',at(-7),x(q),deck/2-3,1.51,deck+6,1.35,0xb4b3a9)
-    b.box('steel',at(-7),x(q),deck-.83,2.24,.54,5.4,aluminium)
-  }
+  passage(-outer,outer+3.1,5,8)
+  namwiryeHall(b,st,center,labels.exterior)
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53
@@ -193,6 +211,13 @@ const screens=[
   {start:132,end:339,side:-1},
   {start:264,end:432,side:1}
 ]
+// The Sanseong hillside climbs more steeply in the final cutting.
+const wallHeight=(t:number)=>t>0?Math.max(0,(t-423)*.038):Math.max(0,(-t-426)*.043)
+/** Height over the rails of the walls that `namwiryeApproach` draws, 3.72 m from the outer tracks. */
+export function namwiryeWall(c:Course,d:number){
+  const st=c.nearest(d)
+  return c.line.code==='K8'&&st.stop.code==='821'?wallHeight((d-st.d)*c.dir):undefined
+}
 function boundary(b:Batch,a:number,z:number,st:Platform,side:number,edge:number){
   const dir=b.course.dir
   const at=(t:number)=>st.d+dir*t
@@ -214,8 +239,7 @@ function boundary(b:Batch,a:number,z:number,st:Platform,side:number,edge:number)
       b.box('base',d,edge+side*.19,1.82,.15,3.02,.121,slate)
       b.box('steel',d,edge+side*.11,1.82,.035,3.02,.144,aluminium)
     }
-    // The Sanseong hillside climbs more steeply in the final cutting.
-    const height=t>0?Math.max(0,(t-423)*.038):Math.max(0,(-t-426)*.043)
+    const height=wallHeight(t)
     if(height<.1)continue
     const x=edge+side*.59
     b.box('cement',d,x,(height-1.25)/2,.44,height+1.25,3.031,0x96948a)

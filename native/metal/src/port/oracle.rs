@@ -516,6 +516,8 @@ pub fn web(name: &str) -> Value {
 }
 fn run(name: &str, canvases: bool) -> Value {
     let run = Command::new("node")
+        // The stations of all lines take more than the usual 4 GB.
+        .arg("--max-old-space-size=12288")
         .arg(root().join("scripts/port/oracle.mjs"))
         .arg(name)
         .env("PORT_MATH_WASM", chrome_math())
@@ -708,6 +710,8 @@ pub fn track(v: &Value) -> Track {
         profile: triples("profile"),
         surface: v["surface"].some().map_or(vec![], |l| l.list().iter().map(|leg| leg.list().iter().map(pair).collect()).collect()),
         water: v["water"].some().map(|l| l.list().iter().map(pair).collect()),
+        ground: v["ground"].some().map(|l| l.list().iter().map(pair).collect()),
+        field: v["field"].some().map_or(vec![], |l| l.list().iter().map(pair).collect()),
     }
 }
 /// The course of `trip(..).input` in scripts/port/fixture.mjs.

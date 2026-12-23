@@ -38,7 +38,7 @@
 
 ### 웹판과 같은 화면
 
-시작 화면에서 노선을 골라 운전하고 시점을 바꾸는 데까지 웹판과 같습니다. 비교용 3D 화면 414개와 조작판·메뉴 화면 20개를 웹판과 견주었고, [아직 다른 곳](docs/metal-parity/status.md#javascript-없는-경로에-남은-차이)은 따로 적어 둡니다. 실제 창에서의 크기 조절, 전체 화면, 긴 주행과 스피커로 나오는 소리는 아직 확인하지 않았습니다.
+시작 화면에서 노선을 골라 운전하고 시점을 바꾸는 데까지 웹판과 같습니다. 비교용 3D 화면 499개와 조작판·메뉴 화면 20개를 웹판과 견주었고, [아직 다른 곳](docs/metal-parity/status.md#javascript-없는-경로에-남은-차이)은 따로 적어 둡니다. 실제 창에서의 크기 조절, 전체 화면, 긴 주행과 스피커로 나오는 소리는 아직 확인하지 않았습니다.
 
 웹 코드를 앱 안의 JavaScriptCore에서 실행하는 비교용 경로(`run.sh --live`)는 Cargo 기능 `web-oracle`로 빌드할 때만 들어갑니다. 이전에 따로 만들었던 Metal 전용 장면과 `--legacy` 옵션은 지웠습니다.
 
@@ -151,6 +151,8 @@ README의 Metal 이미지는 `./native/metal/scripts/refresh-readme.sh`(ImageMag
 
 - [Metal 상세 문서](native/metal/README.md): 전체 조작, 명령줄, 검사 스크립트
 - [전 역 검토 기록](docs/seoul-station-audit.md): 지운 Metal 전용 장면으로 찍은 승강장 렌더 2,088장
+- [지하 승강장의 공용 마감과 배치](docs/seoul-underground-platforms.md): 바닥·벽·기둥·안전문 규칙과 역별 근거 사진
+- [경의중앙·수인분당·경춘선 지상 승강장](docs/seoul-railway-platforms.md): 골판 지붕·보·의자·문 앞 점자블록과 근거 사진
 - [데이터 갱신 절차](scripts/seoul/README.md)
 
 ## 라이선스

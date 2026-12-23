@@ -15,7 +15,7 @@ const PALE: u32 = 0xe3e5e3;
 const SILVER: u32 = 0xbcc4c8;
 const INK: u32 = 0x262e38;
 
-const DAYLIGHT: Mat = mat("arex-skylight");
+pub const DAYLIGHT: Mat = mat("arex-skylight");
 
 pub fn airport_light(kit: &Surfaces, mode: LightMode) {
     if !kit.has(DAYLIGHT) {
@@ -26,7 +26,10 @@ pub fn airport_light(kit: &Surfaces, mode: LightMode) {
         LightMode::Dusk => 0xffc7a1,
         LightMode::Night => 0x27374e,
     };
-    kit.edit(DAYLIGHT, false, |m| m.color = color(sky));
+    // Called for every frame. An edit would upload the material again.
+    if kit.material(DAYLIGHT).color != color(sky) {
+        kit.edit(DAYLIGHT, false, |m| m.color = color(sky));
+    }
 }
 
 // AREX emergency_incheon.pdf (B4), emergency_incheonT2.pdf (B3).

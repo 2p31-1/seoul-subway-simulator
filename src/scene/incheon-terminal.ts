@@ -248,7 +248,7 @@ export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:n
     const a=Math.min(at(u),at(v)),z=Math.max(at(u),at(v))
     const left=Math.min(x(l),x(r)),right=Math.max(x(l),x(r))
     b.sweep('cement',a,z,[[left,-.56,.32],[left,f-.13,.64],[right,f-.13,.64],[right,-.56,.32]],0x9c9a91,1.5)
-    b.sweep('granite',a,z,[[left,f-.15],[left,f],[right,f],[right,f-.15]],survey.floor??0xf4f4ee,1.54)
+    b.sweep('paving-open',a,z,[[left,f-.15],[left,f],[right,f],[right,f-.15]],survey.floor??0xf4f4ee,2.1)
     for(const d of [a,z])b.box('cement',d,(left+right)/2,(f-.56)*.5,right-left,f+.56,.022,0xabab9e)
   }
   // Island ways 231020827 + 625094674 and side platform 625094675.
@@ -325,7 +325,7 @@ export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:n
   roof(143,192,side+3.1,5.98,true)
   const fence=x(side+6.22)
   for(let u=-40;u<196;u+=3)b.pole('steel',at(u),fence,f+.69,.036,1.38,metal)
-  for(const y of [.35,.77,1.36])b.pipe('steel',at(-40),at(196),fence,f+y,.033,metal)
+  for(const y of [.35,.77,1.36])for(let u=-40;u<196;u+=6)b.pipe('steel',at(u),at(Math.min(196,u+6)),fence,f+y,.033,metal)
   for(let u=-32;u<=130;u+=18){
     const q=x(side+5)
     b.pole('steel',at(u),q,f+2.37,.071,4.74,metal)

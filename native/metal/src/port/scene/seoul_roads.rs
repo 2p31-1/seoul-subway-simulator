@@ -17,6 +17,7 @@ use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
 use super::street_walkers::{street_walkers, Side, Walker};
+use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
 use crate::course::Course;
 use crate::geom::*;
@@ -249,7 +250,12 @@ impl Builder<'_> {
         let deck = if bridge { 0xe2e6e8 } else { 0xe6e6e5 };
         strip_in(pavement, ASPHALT, 0., -base * 0.5, width, base, deck, -overlap, length + overlap);
         let control = road_features(street, row, a, b);
+        let teal = teal_span(row);
+        if teal {
+            teal_girders(pavement, row, a, b, overlap, &strip, land, floor);
+        }
         if raised
+            && !teal
             && !ttukseom_ramp_pier(pavement, row, land, Some(h))
             && !overpass
             && length > 12.
@@ -268,9 +274,11 @@ impl Builder<'_> {
             }
         }
         if overpass {
+            // Jangje-ro at Gyeyang has pale concrete girders, the others steel.
+            let (web, flange) = if course.line.code.starts_with("Ke") { (0xb0a795, 0xb9b0a0) } else { (0x4f615b, 0x627770) };
             for q in [-width * 0.35, 0., width * 0.35] {
-                strip(q, -1.11, 0.47, 0.91, 0x4f615b, -overlap, length + overlap);
-                strip(q, -1.57, 0.77, 0.12, 0x627770, -overlap, length + overlap);
+                strip(q, -1.11, 0.47, 0.91, web, -overlap, length + overlap);
+                strip(q, -1.57, 0.77, 0.12, flange, -overlap, length + overlap);
             }
             // Place the cap on the nearest free part of this span. A long
             // diagonal span can cross several of the six running lines.

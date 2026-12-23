@@ -54,7 +54,7 @@ side konkuk.jpg --route K2 --station 건대입구 --time 08:07
 side jayang.jpg --route K7 --station 728
 side sinnae.jpg --route K6 --station 648
 island gojan.jpg --route Kd --station 고잔 --time 11:00
-shot maglev-t1.jpg --view free --spot -8,3.2,2.6 --yaw -12 --hide-hud --route Kp --station 101
+shot maglev-t1.jpg --view free --spot -21,1.4,2.4 --yaw -2 --hide-hud --route Kp --station 101
 side sindorim.jpg --route K1 --station 140
 side dorimcheon.jpg --route K2D --station 234-1
 side sinjeongnegeori.jpg --route K2D --station 234-3

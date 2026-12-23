@@ -1,4 +1,8 @@
 //! src/scene/seoul-tunnel.ts
+use super::stations::ui_tunnel::ui_tunnel;
+use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
+use super::incheon2_track::slab_line;
+use super::twin_bore::in_twin_bore;
 use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::way::{gap_at, proportions, siding_at};
 use crate::course::Course;
@@ -89,7 +93,7 @@ static COLLAR: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(collar().boun
 pub fn bore_portal(b: &Batch, d: f64) {
     for x in [0., 8.64] {
         b.place(&SURROUND, Mat::CEMENT, d, x, 0., 1., 1., 1., 0x89897f);
-        let profile = tunnel_profile(TunnelShape::Shield, 3.42, 5.86, 2.59);
+        let profile = tunnel_profile(TunnelShape::Shield, 3.42, 5.86, 2.59, &COMMON);
         for i in 1..profile.len() {
             let ([a, y, _], [z, h, _]) = (profile[i - 1], profile[i]);
             b.rod(Mat::STEEL, b.coord(d, x + a, y), b.coord(d, x + z, h), 0.09, 0x777873, 0.);
@@ -156,6 +160,91 @@ pub fn line_nine_arch(c: &Course, d: f64) -> bool {
     pair >= 917. && pair < 920. || pair >= 925. && pair < 930. || bore_at(c, d).is_some_and(|p| p.partition)
 }
 
+/// Both roads under one vault, on any Korean line.
+pub fn shared_arch(c: &Course, d: f64) -> bool {
+    if c.line.code.starts_with("K9") { line_nine_arch(c, d) } else { bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) }
+}
+
+// Sillim Line cab footage shows one horseshoe vault for both roads, with a
+// railed walkway between them. Boxes with a row of piers remain at the
+// stations and, briefly, partway along three of the runs. Their positions
+// come from 5 s frames, so each end may be some 40 m out.
+struct SillimCuts(Vec<f64>);
+const SILLIM_BOXES: [(&str, &str, f64, f64); 3] = [("S405", "S406", 0.67, 80.), ("S404", "S405", 0.58, 60.), ("S408", "S409", 0.38, 60.)];
+pub fn sillim_cuts(c: &Course) -> &[f64] {
+    let find = || {
+        if c.line.code != "Kn" {
+            return SillimCuts(vec![]);
+        }
+        let mut boxes: Vec<[f64; 2]> = c
+            .stations
+            .iter()
+            .map(|st| {
+                let island = st.layout.as_deref() == Some("island");
+                let reach = st.half + if st.stop.code == "S405" { 110. } else if island { 100. } else { 30. };
+                [st.d - reach, st.d + reach]
+            })
+            .collect();
+        let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
+        for (from, to, part, length) in SILLIM_BOXES {
+            if let (Some(a), Some(b)) = (at(from), at(to)) {
+                let d = a + (b - a) * part;
+                boxes.push([d - length / 2., d + length / 2.]);
+            }
+        }
+        js::sort_by(&mut boxes, |a, b| a[0] - b[0]);
+        SillimCuts(boxes.concat())
+    };
+    &c.memo.peek(find).0
+}
+/// Pairs of cuts bound the boxes, so an even count before `d` is a vault.
+pub fn sillim_arch(c: &Course, d: f64) -> bool {
+    let cuts = sillim_cuts(c);
+    !cuts.is_empty() && d > cuts[0] && d < cuts[cuts.len() - 1] && cuts.iter().filter(|v| **v <= d).count() % 2 == 0
+}
+pub struct Vault {
+    base: f64,
+    rise: f64,
+    facets: usize,
+}
+pub(super) const COMMON: Vault = Vault { base: 2.54, rise: 4.05, facets: 24 };
+fn vault(c: &Course) -> Vault {
+    if c.line.code == "Kn" { Vault { base: 2., rise: 3.5, facets: 12 } } else { COMMON }
+}
+static SILLIM_FACE: std::sync::OnceLock<Arc<Geometry>> = std::sync::OnceLock::new();
+pub fn sillim_portal(b: &Batch, d: f64) {
+    let c = &*b.course;
+    let centre = gap_at(c, d) / 2.;
+    let dim = proportions(c);
+    let Vault { base, rise, .. } = vault(c);
+    let shape = SILLIM_FACE.get_or_init(|| {
+        let mut face = Shape::new();
+        face.move_to(-1., base);
+        for i in 1..=48 {
+            let t = PI * i as f64 / 48.;
+            face.line_to(-js::cos(t), js::min(dim.roof - 0.12, base + rise * js::sin(t)));
+        }
+        face.line_to(1., 5.72);
+        face.line_to(-1., 5.72);
+        face.close_path();
+        Arc::new(ExtrudeGeometry(&face, Extrude { depth: 0.5, bevel_enabled: false, ..Default::default() }).translate(0., 0., -0.25))
+    });
+    b.place(shape, Mat::CEMENT, d, centre, 0., centre + dim.side, 1., 1., 0x9a978e);
+}
+// The walkway lies clear of both guide rails. Heights and the 2.5 m post
+// spacing are estimated against the car floor in the footage.
+fn sillim_walk(b: &Batch, a: f64, z: f64, centre: &dyn Fn(f64) -> f64) {
+    let along = || Sweep { shift: Some(centre), ..Default::default() };
+    b.sweep_with(Mat::CEMENT, a, z, &[P3(-0.4, -0.38, 0.6), P(-0.4, 0.36), P(0.4, 0.36), P3(0.4, -0.38, 0.6)], 0xa3a097, 2., 2., along());
+    for x in [-0.34, 0.34] {
+        for y in [0.88, 1.38] {
+            let rail = [P(x - 0.022, y - 0.02), P(x, y + 0.02), P(x + 0.022, y - 0.02)];
+            b.sweep_with(Mat::STEEL, a, z, &rail, 0x9c9d99, 1., 4., along());
+        }
+        repeat(a, z, 2.5, 0., |d, _| b.box_(Mat::STEEL, d, centre(d) + x, 0.87, 0.045, 1.02, 0.045, 0x9c9d99));
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TunnelShape {
     Box,
@@ -171,7 +260,8 @@ fn repeat(a: f64, z: f64, pitch: f64, offset: f64, mut draw: impl FnMut(f64, i64
 }
 
 /// `cy` is 2.59 unless given.
-pub fn tunnel_profile(shape: TunnelShape, wall: f64, roof: f64, cy: f64) -> Vec<ProfilePoint> {
+pub fn tunnel_profile(shape: TunnelShape, wall: f64, roof: f64, cy: f64, vault: &Vault) -> Vec<ProfilePoint> {
+    let &Vault { base, rise, facets } = vault;
     match shape {
         TunnelShape::Box => vec![
             P3(-wall, -0.4, 0.49), P(-wall, 1.), P(-wall, roof - 0.55), P3(-wall + 0.41, roof, 0.76),
@@ -179,9 +269,9 @@ pub fn tunnel_profile(shape: TunnelShape, wall: f64, roof: f64, cy: f64) -> Vec<
         ],
         TunnelShape::Arch => {
             let mut profile = vec![P3(-wall, -0.4, 0.49)];
-            for i in 0..=24 {
-                let t = PI * i as f64 / 24.;
-                profile.push(P3(-wall * js::cos(t), 2.54 + 4.05 * js::sin(t), 0.92 + 0.08 * js::cos(t * 4.)));
+            for i in 0..=facets {
+                let t = PI * i as f64 / facets as f64;
+                profile.push(P3(-wall * js::cos(t), base + rise * js::sin(t), 0.92 + 0.08 * js::cos(t * 4.)));
             }
             profile.push(P3(wall, -0.4, 0.49));
             profile
@@ -198,13 +288,17 @@ pub fn tunnel_profile(shape: TunnelShape, wall: f64, roof: f64, cy: f64) -> Vec<
 pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     let c = &b.course;
     let code = &*c.line.code;
+    if code == "Kl" {
+        ui_tunnel(b, a, z, tube);
+        return false;
+    }
     let nine = code.starts_with("K9");
     let single_box = tube && c.nearest((a + z) / 2.).layout.as_deref() == Some("stacked");
     let shape = if single_box {
         TunnelShape::Box
     } else if tube {
         TunnelShape::Shield
-    } else if nine && line_nine_arch(c, (a + z) / 2.) {
+    } else if shared_arch(c, (a + z) / 2.) || sillim_arch(c, (a + z) / 2.) {
         TunnelShape::Arch
     } else {
         TunnelShape::Box
@@ -218,14 +312,26 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     let centre = |d: f64| if tube { 0. } else { gap_at(c, d) * 0.5 };
     let half = |d: f64| wall + centre(d) - if tube { 0. } else { js::min(0., siding_at(c, d)) };
     let width = |d: f64| half(d) / wall;
-    let pitch = if nine { 12. } else { 15. };
+    let low = low_fittings(c, (a + z) / 2.);
+    let divided = bore_form(c, (a + z) / 2.) == Some(BoreForm::Divided);
+    let pitch = if nine { 12. } else { low.map_or(15., |fit| fit.pitch) };
     let illumination = |d: f64, _x: f64, y: f64| {
         let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
         (0.53 + 0.63 * pool * pool) * (0.65 + 0.35 * js::min(1., js::max(0., y) / 1.5))
     };
-    let profile = tunnel_profile(shape, wall, roof, cy);
+    let vault = vault(c);
+    let profile = tunnel_profile(shape, wall, roof, cy, &vault);
     let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
-    b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, a, z, &profile, if nine { 0xc1beb4 } else { 0xaaa7a0 }, 4.8, 1.5, lit);
+    let lining = if nine {
+        0xc1beb4
+    } else if slab_line(c) {
+        0xc8c4ba
+    } else if northern_kg(c, (a + z) / 2.) {
+        0xcac7c6
+    } else {
+        0xaaa7a0
+    };
+    b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, a, z, &profile, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
     let floor = [P(-wall, -0.38), P(wall, -0.38)];
     b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&centre), stretch: Some(&width), ..Default::default() });
     let bore = if nine { bore_at(c, (a + z) / 2.) } else { None };
@@ -249,7 +355,13 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&beside), ..Default::default() });
         }
     }
-    if boxed {
+    if divided {
+        b.sweep_with(
+            Mat::CEMENT, a, z, &[P(-0.2, -0.39), P(-0.2, roof), P(0.2, roof), P(0.2, -0.39)], 0x9b978e, 3.2, 1.5,
+            Sweep { shift: Some(&centre), lum: Some(&illumination), ..Default::default() },
+        );
+        repeat(a, z, 12., 0., |d, _| b.box_(Mat::BASE, d, centre(d), roof / 2. - 0.2, 0.412, roof + 0.38, 0.018, 0x5c5851));
+    } else if boxed {
         // Separate the shuttle approaches where they straddle Gwangmyeong's
         // high-speed platforms. Follow the moving outer road on the far side.
         let middle = (a + z) / 2.;
@@ -307,28 +419,50 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         });
     } else {
         // Shallow lining joints and alternating segment seams in the shield.
-        repeat(a, z, if tube { 1.5 } else { 10. }, 0., |d, i| {
+        // The surveyed bores are cast in long plain bays, without segments.
+        let stride = if low.is_some() { 2 } else { 1 };
+        let bay = if low.is_some() {
+            12.
+        } else if tube {
+            1.5
+        } else {
+            10.
+        };
+        repeat(a, z, bay, 0., |d, i| {
             let (span, mid) = (width(d), centre(d));
-            for j in 1..profile.len() {
-                let ([x, y, _], [u, v, _]) = (profile[j - 1], profile[j]);
+            for j in (stride..profile.len()).step_by(stride) {
+                let ([x, y, _], [u, v, _]) = (profile[j - stride], profile[j]);
                 b.rod(Mat::RUBBER, b.coord(d, mid + x * span, y), b.coord(d, mid + u * span, v), if tube { 0.013 } else { 0.017 }, 0x504f4b, 0.);
                 let end = d + 1.5;
                 // The two bores swap sides at Namtaeryeong. A cable ends there.
-                if tube && (j as i64 + i % 2 * 2) % 4 == 0 && end <= z && b.course.layout_sign(d) == b.course.layout_sign(end) {
+                if tube && low.is_none() && (j as i64 + i % 2 * 2) % 4 == 0 && end <= z && b.course.layout_sign(d) == b.course.layout_sign(end) {
                     b.rod(Mat::RUBBER, b.coord(d, x, y), b.coord(end, x, y), 0.012, 0x565650, 0.);
                 }
             }
         });
         // The existing trolley-wire hangers end at the standard box roof.
-        repeat(a, z, 7.5, 0.23, |d, _| {
+        let hanger = |d: f64, _| {
             let (span, x) = (half(d), centre(d));
-            let crown = if tube { cy + wall } else { 2.54 + 4.05 * (1. - js::pow(x / span, 2.)).sqrt() };
+            let crown = if tube { cy + wall } else { vault.base + vault.rise * (1. - js::pow(x / span, 2.)).sqrt() };
             if crown > roof - 0.2 {
                 for rail in if tube { vec![0.] } else { vec![0., 2. * x] } {
                     b.box_(Mat::STEEL, d, rail, (roof - 0.18 + crown) / 2., 0.072, crown - roof + 0.2, 0.07, 0x646464);
                 }
             }
-        });
+        };
+        // Rubber-tyred Sillim trains collect current beside the track instead.
+        if !slab_line(c) && code != "Kn" {
+            repeat(a, z, 7.5, 0.23, hanger);
+        }
+    }
+    if shape == TunnelShape::Arch && code == "Kn" {
+        sillim_walk(b, a, z, &centre);
+        // A radiating cable clipped to each haunch, well above the lamps.
+        for sign in [-1., 1.] {
+            let haunch = |d: f64| centre(d) + sign * (half(d) * 0.917 - 0.06);
+            let cable = [P(-0.04, 3.42), P(0., 3.36), P(0.04, 3.42)];
+            b.sweep_with(Mat::RUBBER, a, z, &cable, 0x2b2b2b, 1., 4., Sweep { shift: Some(&haunch), ..Default::default() });
+        }
     }
     for sign in [-1., 1.] {
         let edge = |d: f64| centre(d) + sign * (half(d) - if shield { 0.48 } else { 0. });
@@ -337,6 +471,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             Mat::CEMENT, a, z, &[P(0., 0.21), P(-depth, 0.21), P(-depth, -0.4)], 0x83827d, 3., 2.,
             Sweep { shift: Some(&edge), lum: Some(&illumination), ..Default::default() },
         );
+        if let Some(low) = low {
+            // A ring closes in above the walkway; the box and the vault stand upright.
+            wall_fittings(b, a, z, sign, &edge, if shield { -0.36 } else { 0. }, low);
+            continue;
+        }
         // The power and signalling cable racks stay below the inspection lamps.
         for i in 0..if nine { 5 } else { 7 } {
             let thick = i < 4;

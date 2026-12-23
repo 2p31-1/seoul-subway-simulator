@@ -4,7 +4,7 @@ import {BoxGeometry,CylinderGeometry,DataTexture,LinearFilter,LinearMipmapLinear
 import type {Course,Platform} from '../course.ts'
 import {underpassSteps} from './platform-access.ts'
 import {smoothstep} from '../lines.ts'
-import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
+import {HALF,PI,tint,type Batch,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
 import type {Apron} from './openStation.ts'
 import {supports,suspension} from './catenary.ts'
@@ -14,7 +14,7 @@ type Labels=ReturnType<typeof signs>
 type Bench=(d:number,x:number,side:number)=>void
 type Point=[number,number]
 const orange=0xca642e,red=0xa53a2b,green=0x659147,ivory=0xe4e1d8
-const metal=0x929b9d,dark=0x3c4b51,smoke=0x587278,blue=0x426979
+const metal=0x929b9d,pale=0xdfe2e2,dark=0x3c4b51,smoke=0x587278,blue=0x426979
 const sides=[-1,1]
 
 // Small ceramic tiles on 335 and pierced, riveted webs on K114.
@@ -27,6 +27,10 @@ function finishes(b:Batch,metro:boolean){
       roughness:.42,metalness:.04,transparent:true,depthWrite:false,opacity:.71
     }))
   }
+  // The rounded aisle vaults of 335 pass light but no view.
+  if(metro&&!kit.has('oksu-milk'))kit.set('oksu-milk',new MeshStandardMaterial({
+    roughness:.55,metalness:.02,transparent:true,depthWrite:false,opacity:.95
+  }))
   const key=metro?'oksu-mosaic':'oksu-web'
   if(kit.has(key))return
   const w=256,h=metro?256:48,data=new Uint8Array(w*h*4)
@@ -129,6 +133,9 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
     const pillar=metro?column:wall-s*1.23
     const sil=metro?f+1.09:f+.63
     const base=metro?0xddc397:0xbecabe
+    // Springing of the glazing above the window band. On 335 the band is two
+    // rows of small panes, about .9 m tall against the 1.09 m tile wall.
+    const eaves=metro?sil+.92:shoulder
     // The concrete apron already ends at wall. Project the tile cladding
     // beyond it and wrap the soffit, keeping paint off the tile plane.
     const fascia=wall+s*.061
@@ -147,22 +154,30 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       }else b.sweep('oksu-mosaic',a,z,[[x,f],[x,sil]],0xffffff,1.09)
     }
     b.sweep(!metro&&s===-b.course.dir?'oksu-polycarbonate':'glass',a,z,
-      [[wall,sil],[wall,shoulder-(metro?1.46:0)]],metro?0x9eb4ae:0x9ed5b5)
-    for(const h of metro?[sil,sil+.68,sil+1.35]:[sil,sil+.91]){
+      [[wall,sil],[wall,eaves]],metro?0xc4d3d6:0x9ed5b5)
+    if(!metro)for(const h of [sil,sil+.91]){
       b.sweep('base',a,z,[[wall-s*.155,h],[wall-s*.155,h+.063],[wall,h+.063]],metal)
     }
     if(metro){
       // Line 3 has a high central barrel and two much lower rounded
       // shoulders. The tiled side parapets are visible from Dongho-ro.
-      const hood:Point[]=[[wall,shoulder-1.46]]
+      const x=wall-s*.075
+      for(const [low,high] of [[0,.09],[.39,.54],[.83,.92]])
+        b.sweep('paint',a,z,[[wall,sil+low],[x,sil+low],[x,sil+high],[wall,sil+high]],pale)
+      b.sweep('base',a,z,[[wall-s*.17,sil-.03],[wall-s*.17,sil+.02],[wall,sil+.02]],pale)
+      const hood:Point[]=[[wall,eaves]]
       for(let i=1;i<=6;i++){
         const u=i*HALF/6
-        hood.push([wall-s*2.15*(1-Math.cos(u)),shoulder-1.46*(1-Math.sin(u))])
+        hood.push([wall-s*2.15*(1-Math.cos(u)),shoulder-(shoulder-eaves)*(1-Math.sin(u))])
       }
-      b.sweep('oksu-polycarbonate',a,z,hood,0xf7f6ed)
-      for(let j=0;j<=bays;j++){
-        const d=a+j*step
-        for(let i=1;i<hood.length;i++)b.rod('steel',b.coord(d,...hood[i-1]),b.coord(d,...hood[i]),.033,metal,.06)
+      // Daylight comes through the milky hood. A plain white would turn
+      // grey on its shaded inner face.
+      b.sweep('oksu-milk',a,z,hood,tint(0xf7f6ed,2.1))
+      // One pale rib to every window, three to a bay of the main trusses.
+      for(let j=0;j<=bays*3;j++){
+        const d=a+j*step/3
+        for(let i=1;i<hood.length;i++)b.rod('paint',b.coord(d,...hood[i-1]),b.coord(d,...hood[i]),.035,pale,.07)
+        b.box('paint',d,wall-s*.045,sil+.46,.09,.92,.2,pale)
       }
     }
     const inner=edge+s*.29
@@ -179,8 +194,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
     }
     for(let j=0;j<=bays;j++){
       const d=a+j*step,near=Math.abs(d-st.d)
-      const h=metro?shoulder-1.46:shoulder
-      b.box('steel',d,wall,(h+sil)/2,.096,h-sil,.11,metro?metal:green)
+      if(!metro)b.box('steel',d,wall,(shoulder+sil)/2,.096,shoulder-sil,.11,green)
       const post=metro?j%3===0:j%2===0
       if(post&&(metro?near>8:near>19.9)){
         b.pole('paint',d,pillar,(sideRoof+f)/2,metro?.212:.149,sideRoof-f,detail.postColor??paint)

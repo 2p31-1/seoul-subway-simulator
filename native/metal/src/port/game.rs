@@ -354,6 +354,9 @@ pub struct Game {
     /// The frame before, and the last one that refreshed the instruments.
     last: f64,
     last_ui: f64,
+    /// Going on since the last frame. `now` is the time of that frame, which
+    /// is long ago if the button is the first thing after the app was away.
+    fresh: bool,
     unloading: f64,
     /// Earlier moments of the drive, one a second, to go back to.
     past: VecDeque<Simulation>,
@@ -402,6 +405,7 @@ impl Game {
             now: 0.,
             last: 0.,
             last_ui: 0.,
+            fresh: false,
             unloading: 0.,
             past: VecDeque::new(),
             after: 0.,
@@ -464,8 +468,12 @@ impl Game {
             return;
         }
         self.tick(scene, now);
-        let dt = js::max(0., (now - self.last) / 1000.);
+        let mut dt = js::max(0., (now - self.last) / 1000.);
         self.last = js::max(now, self.last);
+        if std::mem::take(&mut self.fresh) && dt > 2. {
+            // The time away is not a pause of its own.
+            dt = 0.;
+        }
         // Keep the platform moving behind the results without changing trip time.
         if self.stage == Stage::Finish
             && self.sim.derailment.is_none()
@@ -598,7 +606,7 @@ impl Game {
         scene.restore();
         self.effects.extend([Effect::Rewind(self.sim.elapsed), Effect::Resume]);
         self.stage = Stage::On;
-        self.last = self.now;
+        (self.last, self.fresh) = (self.now, true);
         self.view(scene, View::Cab);
         self.effects.extend([Effect::Incident { end: false }, Effect::ResetFps, Effect::Refresh]);
         self.toast("탈선 전으로 돌아왔습니다. 속도를 줄이세요.", 2600.);
@@ -1171,7 +1179,7 @@ impl Game {
     }
     fn resume(&mut self) {
         self.stage = Stage::On;
-        self.last = self.now;
+        (self.last, self.fresh) = (self.now, true);
         self.effects.extend([Effect::Resume, Effect::ResetFps, Effect::Mix]);
     }
     /// Back from the network map.

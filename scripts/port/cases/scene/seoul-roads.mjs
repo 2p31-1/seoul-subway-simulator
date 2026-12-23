@@ -20,7 +20,7 @@ const run=(route,from,dir,u,v)=>async()=>{
 }
 export default {
   center:run('K5',0,1,6,-3),busy:run('K1',0,1,14,-25),yongsan:run('K4',0,1,-3,14),noryangjin:run('K1',-1,-1,-13,23),
-  seongsu:run('K2',0,1,25,9),country:run('Kf',0,1,60,-50),
+  seongsu:run('K2',0,1,25,9),country:run('Kf',0,1,60,-50),gyeyang:run('Ke',0,1,-85,-3),
   stops:async()=>{
     const roads=await streets(),cells=[[6,-3],[14,-25],[-13,23],[25,9],[17,30],[0,0]]
     return {input:cells,output:cells.map(([i,j])=>[...roadStops(roads[i+','+j]??[],roads).entries()].flatMap(([r,l])=>l.map(b=>[r[0],r[1],b.stop.id,b.sign,b.t,b.span])))}

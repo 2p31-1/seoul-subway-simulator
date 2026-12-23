@@ -11,7 +11,8 @@ use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
-use super::way::{gap_at, is_tube, siding_at};
+use super::red_footbridge::red_footbridge;
+use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use super::yard_joins::join_axes;
@@ -101,8 +102,8 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
         let roads = (0..4).map(|i| fork.road(c, i, d));
         return std::iter::once(0.).chain(roads).chain((0..2).map(|i| fork.link(c, i, d))).collect();
     }
-    let (gap, extra) = (gap_at(c, d), siding_at(c, d));
-    let mut out = vec![0., gap, extra, gap - extra];
+    let mut out = vec![0., gap_at(c, d)];
+    out.extend(side_roads(c, d));
     out.extend(gyeongwon_extra(c, d));
     out.extend(susaek_rails(c, d));
     out.extend(incheon_spur(c, d));
@@ -396,8 +397,7 @@ pub fn receiver(b: &Batch, site: &Beacon) {
     // Keep the diverging rail out of the coil and the transverse straps.
     let rail = rail_centre(c.line.train.gauge);
     for at in [d - l / 2., d, d + l / 2.] {
-        let (gap, extra) = (gap_at(c, at), siding_at(c, at));
-        for x in [0., extra, gap, gap - extra] {
+        for x in [0., gap_at(c, at)].into_iter().chain(side_roads(c, at)) {
             if ((axis + shift - x).abs() - rail).abs() < strap * 0.5 + 0.08 {
                 return;
             }
@@ -506,6 +506,7 @@ pub fn wayside(b: &Batch, a: f64, z: f64) -> Option<Lamps> {
     if !c.line.code.starts_with('K') || c.line.code == "Kp" {
         return None;
     }
+    red_footbridge(b, a, z, gap_at(c, (a + z) / 2.) / 2.);
     let mut cluster = Lamps::default();
     for site in WaysidePlan::of(c).sites_in(a, z) {
         let d = match site {
