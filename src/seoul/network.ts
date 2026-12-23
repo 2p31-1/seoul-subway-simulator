@@ -36,6 +36,10 @@ const gyeongwonLevel:Record<string,number>={
 // tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
 // the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
 const viaduct:Record<string,number>={U111:5.5,U117:6}
+// Underground stations lie 17 m down unless set here. Jangja Lake Park has a
+// hall above its platforms, and the ground there leaves no room for it at 17.
+// The depth is an estimate.
+const deep:Record<string,number>={'K8 808':19}
 type XY=[number,number]
 type Label=[code:string,name:string,en:string]
 type Alignment=[number,XY[][]][]
@@ -428,7 +432,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
-    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5+(line.code.startsWith('Kj')?viaduct[labels[j].code]??0:0):line.code[1]==='o'?-45:-17)
+    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5+(line.code.startsWith('Kj')?viaduct[labels[j].code]??0:0):line.code[1]==='o'?-45:-(deep[line.code+' '+labels[j].code]??17))
     profile.push([d,altitude,platformLength?platformLength/2+4:ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
     if(line.code==='Kc'&&next&&[labels[j].code,next.code].includes('K110')&&[labels[j].code,next.code].includes('K111')){
       // The Baekbin crossing (nodes 4077492290 and 4077486488) sits
