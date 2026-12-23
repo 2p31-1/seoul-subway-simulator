@@ -10,6 +10,7 @@ use super::geometry::{Batch, OnStreet};
 use super::infill::load_seoul_buildings;
 use super::land::{Cell, Land, Towers};
 use super::materials::LightMode;
+use super::gwangmyeong_yard::terminal_site;
 use super::riverbus::river_bus_footprint;
 use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
@@ -52,7 +53,7 @@ impl Blocks {
         for mut b in rows {
             dangsan_infill(&mut b);
             named_row(&mut b);
-            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
+            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) {
                 continue;
             }
             let k = key(b.x, b.z);

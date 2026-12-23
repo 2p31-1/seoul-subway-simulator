@@ -529,7 +529,22 @@ fn run(name: &str, canvases: bool) -> Value {
 }
 /// Cases in which the app has gone past the web to meet the photographs. They
 /// are still built, but not compared. Each is listed in docs/web-port-list.md.
-const AHEAD: [(&str, &str); 6] = [
+const AHEAD: &[(&str, &str)] = &[
+    // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
+    ("scene/clearance", "K1G+"),
+    ("scene/clearance", "K1G-"),
+    ("scene/intercity", "K1G 1"),
+    ("scene/intercity", "K1G -1"),
+    ("scene/seoul-tunnel", "K1G+"),
+    ("scene/seoul-tunnel", "K1G-"),
+    ("scene/wayside", "K1G+"),
+    ("scene/wayside", "K1G-"),
+    ("scene/way", "K1G+"),
+    ("scene/way", "K1G-"),
+    ("seoul/network", "lines"),
+    ("seoul/network", "K1G"),
+    ("seoul/network", "K1G 0"),
+    ("seoul/network", "K1G 1"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
