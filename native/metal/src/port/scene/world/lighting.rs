@@ -167,8 +167,22 @@ pub struct Lighting {
 fn enclosed(c: &Course, st: &Platform) -> bool {
     c.line.code == "K2" && st.stop.code == "209"
 }
-/// How far the eye is inside a closed station above the ground, 0 to 1.
+/// How far the eye is inside the ticket hall of a station, 0 to 1. The track
+/// may lie in the open while the hall is below the street.
+fn in_hall(c: &Course, view: &View) -> f64 {
+    if !view.flying() {
+        return 0.;
+    }
+    let st = c.nearest(view.eye_distance);
+    station_hall(c, st).map_or(0., |hall| hall.around(c, view.eye_distance, view.eye.position))
+}
+/// How far the eye is inside a closed station above the ground, or inside a
+/// ticket hall, 0 to 1.
 fn indoors(c: &Course, view: &View) -> f64 {
+    let hall = in_hall(c, view);
+    if hall > 0. {
+        return hall;
+    }
     let st = c.nearest(view.eye_distance);
     let airborne = view.flying() && view.flight.sky || view.outlook.is_some_and(|o| o.sky);
     if airborne || !enclosed(c, st) {
@@ -232,8 +246,9 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     } else {
         0.
     };
+    let lobby = in_hall(c, view);
     let station = if airborne {
-        0.
+        lobby
     } else {
         js::max(js::max(atrium, roof), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
     };
@@ -366,7 +381,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
             side * if is_tube(c, dist) || side <= 0. { 1.94 } else { gap_at(c, dist) + 1.93 }
         };
         // Upstairs in the ticket hall the same lamps hang from its ceiling.
-        let hall = if in_station && view.flying() && !airborne { station_hall(c, at) } else { None };
+        let hall = if in_station && view.flying() && (!airborne || lobby > 0.) { station_hall(c, at) } else { None };
         // A hall under the platforms takes the lamps only for somebody inside it.
         let height = match hall {
             Some(hall) if view.eye.position.y - pt.y > hall.y + 0.8 && !(hall.y < 0. && view.eye.position.y - pt.y > hall.y + 3.) => hall.y + 2.45,
@@ -468,7 +483,8 @@ impl Lighting {
         let airborne = view.flying() && view.flight.sky;
         let underground = if view.flying() { !airborne } else { c.tunnel(view.eye_distance) };
         let surface = c.line.code.starts_with('K') && !underground && indoors(c, view) < 0.5;
-        if surface || self.station <= 0.02 {
+        // The probe stands on the platform and sees nothing of the ticket hall.
+        if surface || self.station <= 0.02 || airborne {
             return;
         }
         let weight = smoothstep(0.02, 0.96, self.station);
