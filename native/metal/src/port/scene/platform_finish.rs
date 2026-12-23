@@ -706,6 +706,42 @@ fn studs(c: &Pen, w: f64, h: f64) {
     }
 }
 
+/// Materials set by `finish_materials`. `Surfaces::material` calls it when
+/// one of them is asked for first.
+pub const FINISH_KEYS: [Mat; 32] = [
+    mat("paving"),
+    mat("paving-gloss"),
+    mat("paving-open"),
+    mat("wall-square"),
+    mat("wall-mosaic"),
+    mat("wall-brick"),
+    mat("wall-course"),
+    mat("wall-upright"),
+    mat("wall-clay"),
+    mat("post-clay"),
+    mat("wall-herringbone"),
+    mat("wall-panel"),
+    mat("wall-ribbed"),
+    mat("wall-marble"),
+    mat("wall-granite"),
+    mat("wall-speckle"),
+    mat("wall-board"),
+    mat("ceiling-panel"),
+    mat("ceiling-board"),
+    mat("post-tile"),
+    mat("post-tile-flat"),
+    mat("post-small"),
+    mat("post-brick"),
+    mat("post-marble"),
+    mat("post-stone"),
+    mat("post-reed"),
+    mat("locker"),
+    mat("ui-exit"),
+    mat("ui-way"),
+    mat("door-studs"),
+    mat("roof-deck"),
+    mat("canopy-lamp"),
+];
 struct Installed;
 /// Install the maps on first use. Tokyo never draws them.
 pub fn finish_materials(kit: &Surfaces) {
