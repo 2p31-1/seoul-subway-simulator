@@ -1,5 +1,5 @@
 import type {Color} from 'three'
-import {tint,type Batch} from '../geometry.ts'
+import {tint,type Batch,type Shade} from '../geometry.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Course,Platform} from '../../course.ts'
 import {stationKey} from './ansan-line.ts'
@@ -30,6 +30,9 @@ export type Shed=Readonly<{
   /** Rows of columns: mid platform, near the edge or the wall, one
    * direction or none. */
   posts:'middle'|'edge'|'wall'|'none'|1|-1
+  /** Broad legs beside the wall that bow outwards and carry the arch, with
+   * coloured stripes as [height above the platform, size, colour]. */
+  legs?:readonly (readonly [number,number,number])[]
   /** Radius of round clad columns. */
   column?:number
   /** Diagonal bars between the ribs of the glazed vault. */
@@ -118,12 +121,12 @@ const sheds:Readonly<Record<string,Shed>>={
   // Gojan. Curved mint legs carry one arch from wall to wall. The decking
   // gives way to translucent sheet where the arch comes down beside the wall.
   'K4/451':{ridge:9,slopes:[[1.15,8.82,'glass'],[4.1,7.9,'deck'],[-2.5,6.75,'deck'],[-1.15,5.5,'deck'],[-.42,4.1,'milk'],[-0,2.3,'milk']],bay:4.4,steel:0x7fb8aa,deck:0x6f6a62,outside:0x6fb0d6,
-    purlin:4,hang:4.9,posts:'wall'},
+    purlin:4,hang:4.9,posts:'none',legs:[[1.95,.2,0xa8362f],[1.77,.16,0xe4e6e2],[1.6,.18,0x3a7fb0]]},
   // Jungang. A gable drops to the column rows. Beyond them the roof rises
   // again and curves down to the walls in translucent sheet.
-  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.3,6.1,'milk'],[-0,5.2,'milk']],bay:4.6,steel:0x6b9a7d,deck:0x5d605d,
+  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.36,6.1,'milk'],[-.1,5.1,'milk'],[-0,3.9,'milk']],bay:4.6,steel:0x86ab92,deck:0x5d605d,
     purlin:4,hang:4.9,posts:'middle',
-    wall:{panel:0xc9b98d,frame:0x3f7259,sill:2.02,head:2.96,every:1,studs:3}},
+    wall:{panel:0xc9b98d,frame:0x6f9c80,sill:2.02,head:2.96,every:1,studs:3}},
   // Choji. Mint rafters and dark decking on a banded column row near the
   // wall. Beige sheeting surrounds the windows above cream tiles.
   'K4/452':{ridge:8.65,slopes:[[1.45,8.12,'glass'],[-0,5.24,'deck']],bay:5.6,steel:0x3f9484,deck:0x5c5a58,
@@ -131,7 +134,7 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xb8a793,frame:0x3f9484,sill:2.16,head:3.72,every:2,low:0xd8d0c0,masonry:'wall-square',studs:2}},
   // Jeongwang. Close red ribs carry a glazed barrel over the tracks. Red
   // decking falls from it to the outer walls.
-  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xa8485a,deck:0x974455,outside:0x8d7168,
+  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xb04c50,deck:0x9c4a48,outside:0x8d7168,
     clear:true,purlin:4,hang:4.86,posts:'middle'}
 }
 
@@ -188,6 +191,11 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
         const clear=skin==='glass'&&shed.clear
         b.sweep(clear?'glass':'dangsan-skylight',a,z,[[x(u),y],[x(v),h]],clear?0xeef4f3:sheet(skin==='milk'?0xf2f3e6:0xf2f5f3))
         b.sweep('paint',a,z,[[x(v-.05),h+.05],[x(v-.05),h-.15],[x(v+.05),h-.15],[x(v+.05),h+.05]],steel)
+        // Glazing bars on the curved sides.
+        if(shed.legs&&skin==='milk')for(let i=1,rows=Math.round(length/.55);i<rows;i++){
+          const q=x(at(i/rows)-.03),w=up(i/rows)
+          b.sweep('paint',a,z,[[q,w+.025],[q,w-.025]],steel)
+        }
       }else{
         const lay=(from:number,to:number)=>{
           b.sweep('base',from,to,[[x(u),y],[x(v),h]],shed.outside??0x7b8280)
@@ -211,6 +219,20 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
         const d=a+i*pitch
         if(shed.lattice&&skin==='deck')break
         b.rod('paint',b.coord(d,x(u),y-.16),b.coord(d,x(v),h-.16),skin==='deck'||skin==='amber'?.13:.09,steel,skin==='deck'||skin==='amber'?.2:.1)
+      }
+    }
+    if(shed.legs){
+      // The foot stands on the platform, the knee nearly touches the wall.
+      const leg:[number,number][]=[[1.25,f],[.95,f+.9],[.8,f+1.8],[.95,f+2.8],[1.5,f+3.75],[2.5,shedHeight(shed,r,r-2.5)-.2]]
+      // One slab between two points of the leg, square to the track.
+      const slab=(d:number,[p,u]:[number,number],[q,v]:[number,number],deep:number,wide:number,color:Shade)=>
+        b.box('paint',d,x(r-(p+q)/2),(u+v)/2,deep,Math.hypot(p-q,v-u)+.05,wide,color,0,0,Math.atan2(k*(q-p),v-u))
+      const on=(h:number):[number,number]=>{const i=leg.findIndex(([,y])=>y>=h),[p,u]=leg[i-1],[q,v]=leg[i];return [p+(q-p)*(h-u)/(v-u),h]}
+      for(let i=1;i<n;i++){
+        const d=a+i*pitch
+        for(let j=1;j<leg.length;j++)slab(d,leg[j-1],leg[j],.26,j===1?.42:.3+.06*j,steel)
+        for(const [h,size,color] of shed.legs)slab(d,on(f+h-size/2),on(f+h+size/2),.29,.51,color)
+        b.box('steel',d,x(r-1.24),f+.03,.4,.06,.46,0x8c9391)
       }
     }
     if(shed.lattice)for(let j=1;j<points.length&&points[j][2]==='glass';j++){

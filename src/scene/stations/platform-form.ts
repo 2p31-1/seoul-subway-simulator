@@ -235,7 +235,7 @@ const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:(
   squares(c){
     c.fillStyle='#807d78';c.fillRect(0,0,512,512)
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
-      c.fillStyle=(i+j)%2?'#8f8c87':'#d3d0ca';c.fillRect(i*128+1,j*128+1,126,126)
+      c.fillStyle=(i+j)%2?'#8f8c87':'#c3c0b8';c.fillRect(i*128+1,j*128+1,126,126)
     }
   },
   fan(c){
