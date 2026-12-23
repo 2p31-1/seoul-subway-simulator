@@ -2,11 +2,12 @@ import type {Fit} from './fitout.ts'
 
 // GTX-A platforms. docs/seoul-gtx-platforms.md lists the photographs. The
 // northern section of 2024 has one unbroken line of light over the doors,
-// timber slats in front of the stairs and orange fire cabinets. The southern
+// a second one along the middle of the ceiling, timber slats between it and the
+// wall in front of the stairs (photographs 415, 6284, 6287, 123, 24386) and orange fire cabinets. The southern
 // section shares pale stone panels, and Guseong is lined with ribbed steel.
 const north:Fit={
   floor:0xcbc8c2,pads:true,wall:0xcfcac3,panel:[1.5,.74],joint:0x4d4b49,skirt:.1,dado:[.74,0x9b9792],roof:3.36,ceiling:0xd9d9d6,
-  lining:[0xeceae7,true],row:true,lights:[[-1.2,'cross',4.8]],wells:20,timber:0x9c6236,cabinet:0xe06420,
+  lining:[0xeceae7,true],row:true,lights:[[-2.8,'line',0],[-1.2,'cross',4.8]],wells:20,timber:[0xb39877,16],cabinet:0xe06420,
   bench:[0x54575a,0x3d4043]
 }
 const south:Fit={
@@ -19,11 +20,12 @@ const median={form:'slab' as const,length:1,pitch:3.2,color:0x8f8f8b}
 const strip:Fit['bands']=[[.5,.05,0x2f8f74]]
 export const gtx:Record<string,Fit>={
   X101:north,
-  X102:{...north,bands:strip},
-  X103:north,
+  // Kintex: the ceiling stays white almost up to the stairs (photograph 122).
+  X102:{...north,bands:strip,timber:[0xb39877,8.4]},
+  X103:{...north,timber:[0x8c6147,16]},
   X105:{...north,bands:strip},
   // Seoul Station: polished stone, two more rows of light over the queue.
-  X106:{...north,floor:0xc4c1ba,lights:[[2.6,'cross',2.4],[-1.2,'cross',4.8]]},
+  X106:{...north,floor:0xc4c1ba,timber:[0xa58d70,8.4],lights:[[-2.8,'line',0],[-1.2,'cross',2.4]]},
   // Suseo: one island shared by both directions, broad pale columns.
   X108:{...south,lights:[[1.45,'spot',2.4],[2.7,'cross',2.4]],columns:{r:.62,pitch:9.6,color:0xdedbd4,base:0x6a6865,style:'rings',bare:true}},
   // Seongnam: each platform track runs in a smooth lining of its own, and the

@@ -91,8 +91,8 @@ export type Fit={
     slats?:[number,number,number[]]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
-  /** Timber slats under the ceiling in front of the stairs. */
-  timber?:number
+  /** Timber slats under the ceiling in front of the stairs: colour and length. */
+  timber?:[number,number]
   /** Darker panels along the foot of the wall: height and colour. */
   dado?:[number,number]
   /** Glazed tiles instead of large panels. */
@@ -378,9 +378,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     fittings(at,width)
     if(fit.timber!==undefined)for(const [q,e] of flights){
-      const [lo,hi]=[q-e*8.4,q+e*1.3].sort((p,o)=>p-o)
+      const [lo,hi]=[q-e*fit.timber[1],q+e*1.3].sort((p,o)=>p-o)
       for(let u=width-2.7;u<width-.06;u+=.2)b.sweep('light',Math.max(a,lo),Math.min(z,hi),
-        [[at(u),roof,.6],[at(u),roof-.16],[at(u+.07),roof-.16],[at(u+.07),roof,.6]],fit.timber)
+        [[at(u),roof,.25],[at(u),roof-.16,.4],[at(u),roof-.16],[at(u+.08),roof-.16],[at(u+.08),roof-.16,.4],[at(u+.08),roof,.25]],fit.timber[0])
     }
     for(const flight of flights)for(const draw of [descent,coreFoot])draw(at,width,...flight)
     furniture(at,x,s,well)
