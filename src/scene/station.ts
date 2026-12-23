@@ -256,8 +256,11 @@ export class Station {
       this.farWall=st.side>0?edge:2.48
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
-    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
-      (!st.siding||st.siding==='through')&&(st.half>28||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
+    // A pair of like islands shares one hall, with stairs from each. The
+    // single platforms of the Eungam loop have one of their own.
+    const twins=/^K[567]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
+    if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
+      (!st.siding||st.siding==='through'||twins)&&(st.half>28||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       // The opening takes in the escalators beside the stairs.
       const {floor,y,wall,farWall,stairWell:[low,width]}=this
       if(this.fitted){
@@ -266,7 +269,7 @@ export class Station {
         const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
         const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
-      }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0&&!twins||this.single?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
       this.hall.tall=hallRise(c.line.code,st.stop.code)
     }
     // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
@@ -1075,6 +1078,7 @@ export class Station {
         // Columns past the step stand inside the wall.
         if(this.form?.jut&&(d-st.d)*(x===line?1:-1)>this.form.jut[0]-.5)continue
         if(isle&&nearStair&&Math.abs(x-center)<1.25)continue
+        if(paired&&this.hall&&nearStair&&Math.abs(x-2*this.platformAxis+center)<1.25)continue
         // Heavy square posts take over where the platform opens into a hall.
         const hall=isle?undefined:x===line?halls[0]:halls[1]
         if(hall&&d>hall.from-.6&&d<hall.to+.6)continue

@@ -36,6 +36,9 @@
 - 개찰구 위 안내판은 까치울~석남과 별내~암사역사공원이 짙은 회색 판, 나머지 7·8호선 역이 노선색 칸을 넣은 흰 판이다([중화](https://commons.wikimedia.org/wiki/File:Jghwst03.jpg), [춘의](https://commons.wikimedia.org/wiki/File:Chunui_Station_4.JPG), [굴포천](https://m.blog.naver.com/gtree5115/224030537808)). 7호선 개찰구는 끝판과 덮개가 올리브색이고([청담](https://commons.wikimedia.org/wiki/File:Cheongdam02.jpg)) 별내선은 색 없는 강철이다. 적힌 종점 이름과 글자 자리는 공용 모양이다.
 - 7·8호선 대합실 사진 30역 남짓에는 벽 위쪽 노선색 띠가 보이지 않아 띠를 뺐다(`band: none`). [면목](https://m.blog.naver.com/qkrtmdwns0x/222659461437), [사가정](https://m.blog.naver.com/qkrtmdwns0x/222659468556), [논현](https://m.blog.naver.com/qkrtmdwns0x/222853360651), [반포](https://commons.wikimedia.org/wiki/File:733_Banpo_Subway_Police_Station.jpg), [내방](https://m.blog.naver.com/qkrtmdwns0x/222853365490), [부천종합운동장](https://m.blog.naver.com/qkrtmdwns0x/223659081221), [부천시청](https://m.blog.naver.com/qkrtmdwns0x/222971672330), [산곡](https://m.blog.naver.com/qkrtmdwns0x/222787059768), [신흥](https://blog.hamatokotan.com/station/kr/sinheung/), [수진](https://blog.hamatokotan.com/station/kr/sujin/)은 사진에서 벽·바닥·기둥·천장 색을 눈으로 읽었다. [굴포천](https://m.blog.naver.com/gtree5115/224030537808)의 기둥은 파란 판을 두른 원기둥이다. 반포의 기둥은 허리와 위쪽에 회색 띠가 있고, 부천종합운동장은 흰 기둥과 민트색 기둥, 춘의는 하늘색 기둥과 흰 기둥이 섞여 선다. 한 줄씩 번갈아 세운 것은 추정이다. 산곡의 초록 나무 모양 기둥은 만들지 않았다.
 
+### 쌍섬식 역과 응암순환 구간
+방화·상일동·상월곡·봉화산·수락산·청담·온수는 섬식 승강장 두 개가 대합실 하나를 함께 쓴다. 두 승강장의 가운데에서 계단이 하나씩 올라온다. 전에는 둘째 승강장에 계단이 없었다. 역촌·불광·독바위·연신내·구산은 선로 하나, 승강장 하나라 계단도 하나다. 연신내의 하늘색 타일 기둥과 크림색 벽은 대합실 사진(24289, 24290, 24292)에서 읽었다. 상월곡은 대합실 사진이 없어 승강장의 연두색 기둥을 따르고, 역촌·독바위·수락산·온수도 승강장 자료를 따른다. 계단의 수와 자리, 대합실의 크기는 공용 모형이다. 불광·연신내의 3호선 환승 통로와 봉화산의 연두색 벽 띠는 없다. 승강장이 서로 다른 모양인 새절(신내 방면)은 아직 대합실이 없다.
+
 ### 신분당선
 신사부터 상현까지 14역의 앞쪽 계단을 수인분당선과 같은 치수로 대합실에 잇는다. 대피선이 있는 광교중앙은 뺐다. 신사·논현·양재·미금·수지구청·성복의 사진에서 흰 판벽, 굵은 흰 원기둥, 짧고 짙은 띠를 엇갈려 넣은 밝은 석재 바닥(`strips`), 끝면이 검고 붉은 줄이 든 개찰구, 빨간 동그라미에 `신분당`을 적은 검은 안내판이 같게 보여 한 모양으로 묶었다. 나머지 역은 같은 모양으로 짐작한 것이다. 벽에 붙은 역별 색 판과 에스컬레이터 배치는 역마다 다르지만 담지 않았다.
 

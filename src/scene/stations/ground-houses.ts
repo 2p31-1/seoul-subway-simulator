@@ -3,13 +3,18 @@ import {HALF,type Batch} from '../geometry.ts'
 import {gapAt} from '../way.ts'
 import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
+import {finishPitch,tactileTint} from '../platform-finish.ts'
+
+/** Polished grey stone, and a guide strip of ribbed yellow slabs. */
+const paved=(b:Batch,u:number,w:number,left:number,right:number,y:number,color:number)=>
+  b.sweep('paving',Math.min(u,w),Math.max(u,w),[[Math.min(left,right),y],[Math.max(left,right),y]],color,finishPitch.paving,1.55)
 
 // Sindap on the Seongsu branch has its ticket hall beside the platform to
 // Sinseol-dong, on the same level (photographs 23383, 23385, 23387, 28291). The
 // other platform is reached by a glass footbridge. The side and the place
 // follow the OpenStreetMap footprint in `site`. Sizes are read off doors and
 // are estimates.
-const house={/** World point on the axis of the door. */x:6127,z:-417.8,long:23,deep:13,high:6.6,wall:0xe3e5e4,floor:0x7e8183,roof:0xd5d8d8,site:'6124 -425'}
+const house={/** World point on the axis of the door. */x:6127,z:-417.8,long:23,deep:13,high:6.6,wall:0xe3e5e4,floor:0xa4a7a8,roof:0xd5d8d8,site:'6124 -425'}
 export const groundStation=(line:string,code:string)=>line==='K2S'&&code==='211-2'
 /** The footprint drawn here instead of with the generic town. */
 export const groundSite=(line:string,x:number,z:number)=>line==='K2S'&&house.site===x+' '+z
@@ -51,7 +56,9 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
   const {long,deep,wall}=house,a=-long/2,z=long/2,low=under(deep+3),base=low-.6,head=f+2.75,top=f+house.high
   // Mass of the house around the room behind the door.
   box('base',a,z,.12,deep,base,f-.14,0xa8a59d)
-  box('granite',-half,half,0,room,f-.14,f,house.floor)
+  box('base',-half,half,0,room,f-.14,f-.006,house.floor)
+  paved(b,d-half,d+half,q(0),q(room),f,house.floor)
+  b.sweep('ribs',d-.15,d+.15,[[Math.min(q(.3),q(room-.2)),f+.006],[Math.max(q(.3),q(room-.2)),f+.006]],tactileTint,.3)
   for(const [u,w,y] of [[a,-half,f-.14],[half,z,f-.14],[-half,half,head+.12]])box('base',u,w,.12,deep,y,top,wall)
   box('base',-half,half,.12,room,head,head+.12,0xe2e2de)
   for(const o of [-.9,.9])box('lamp',o-.6,o+.6,room/2-.08,room/2+.08,head-.03,head,0xf6f3e8)
@@ -95,7 +102,8 @@ export function footbridge(b:Batch,d:number,mids:readonly number[],f:number,y:nu
   const lo=Math.min(...mids)-1.5,hi=Math.max(...mids)+1.5,x=(lo+hi)/2,span=hi-lo,deep=3.6,mid=d+deep/2,top=y+2.5
   const steel=0xb4bbbd,pane=0x9fc4c9,blue=0x4fc3e6
   b.box('cement',mid,x,y-.22,span,.44,deep,0xa3a7a7)
-  b.box('granite',mid,x,y-.005,span,.01,deep,0x85888a)
+  paved(b,d,d+deep,lo,hi,y+.002,house.floor)
+  b.sweep('ribs',mid-.15,mid+.15,[[lo+.4,y+.008],[hi-.4,y+.008]],tactileTint,.3)
   const wall=(at:number,from:number,to:number)=>{
     if(to-from<.05)return
     b.box('glass',at,(from+to)/2,y+1.2,to-from,2.3,.04,pane)
@@ -116,7 +124,7 @@ export function footbridge(b:Batch,d:number,mids:readonly number[],f:number,y:nu
     const eave=mid+s*(deep/2+.25)
     for(let i=0,n=Math.round(span/1.6);i<n;i++){
       const p=lo+span*i/n,q=lo+span*(i+1)/n
-      b.quad(i%3===1?'glass':'base',b.coord(eave,p,top),b.coord(eave,q,top),b.coord(mid,q,top+.75),b.coord(mid,p,top+.75),i%3===1?blue:0x6a7073)
+      b.quad(i%3===1?'dangsan-skylight':'base',b.coord(eave,p,top),b.coord(eave,q,top),b.coord(mid,q,top+.75),b.coord(mid,p,top+.75),i%3===1?blue:0x6a7073)
     }
   }
   for(const q of mids){
@@ -151,7 +159,8 @@ export function terminalRoom(b:Batch,end:number,out:number,left:number,right:num
     b.box(key,end+out*(u+v)/2,x+q,(low+high)/2,w,high-low,Math.abs(v-u),color)
   const wide=2*half
   box('cement',0,terminalRun,0,wide,-1.3,f-.14,0x9b9c98)
-  box('granite',.08,terminalRun,0,wide,f-.14,f,0xb7b4ad)
+  box('base',.08,terminalRun,0,wide,f-.14,f-.006,0xb7b4ad)
+  paved(b,end+out*.08,end+out*terminalRun,x-half,x+half,f,0xb2b3b2)
   box('base',.1,terminalRun,0,wide+.3,head,head+.3,0xd9dad7)
   for(const s of [-1,1]){
     box('base',.1,terminalRun,s*(half-.06),.12,f,head,0xd6d4cc)

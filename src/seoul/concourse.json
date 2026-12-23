@@ -265,6 +265,8 @@
   {"route": "K5", "ids": ["558"], "wall": "#e2ddc6", "floor": "#b9b7af", "post": "#dfe0de", "column": "round"},
   {"route": "K5", "ids": ["P551"], "wall": "#dddcae", "floor": "#d4ab8a", "post": "#e4e3da", "ceiling": "#d0b48c", "tiled": true},
   {"route": "K6", "ids": ["610"], "wall": "#dbd0c4", "floor": "#c4b8a4", "inlay": "#6d6d72", "post": "#dcdad0"},
+  {"route": "K6", "ids": ["614"], "wall": "#e4dfc4", "post": "#7fb4cc"},
+  {"route": "K6", "ids": ["642"], "post": "#97b86a"},
   {"route": "K6", "ids": ["615"], "wall": "#e2dfda", "floor": "#c3bbae", "inlay": "#8a8580", "post": "#d3a08e", "lights": "along"},
   {"route": "K6", "ids": ["618"], "wall": "#d8d2c6", "floor": "#8f8e8a", "post": "#c9c6bf", "lights": "panel"},
   {"route": "K6", "ids": ["621"], "wall": "#dcc484", "floor": "#c6b492", "post": "#dcd0ac", "stripe": "#cf9a3c"},
