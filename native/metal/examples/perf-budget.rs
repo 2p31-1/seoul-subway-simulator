@@ -139,7 +139,7 @@ fn run() -> Result<(), String> {
     let [file] = &args[..] else { return Err("perf-budget poses.json [--only 이름] [--size 956x440@3] [--ladder]".into()) };
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let list: Vec<Value> = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
-    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../public");
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
     set_source_dir(public.to_str().ok_or("public 경로")?);
     let mut done = 0;
     for entry in &list {

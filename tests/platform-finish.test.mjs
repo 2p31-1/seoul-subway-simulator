@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
-import rows from '../src/seoul/platform-finish.json' with {type:'json'}
-import survey from '../src/seoul/station-survey.json' with {type:'json'}
-import details from '../src/seoul/platform-details.json' with {type:'json'}
+import rows from '../native/metal/src/port/data/platform-finish.json' with {type:'json'}
+import survey from '../native/metal/src/port/data/station-survey.json' with {type:'json'}
+import details from '../native/metal/src/port/data/platform-details.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'

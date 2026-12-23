@@ -36,9 +36,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [poses, dir, wanted @ ..] = &args[..] else { panic!("crowd-world <poses.json> <dir> [pose...]") };
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
-    seoul_port::seoul::city::set_source_dir(format!("{root}public"));
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
     let poses: Vec<J> = serde_json::from_slice(&std::fs::read(poses).unwrap()).unwrap();
-    let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let mut failed = 0;
     for p in &poses {

@@ -135,7 +135,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn public() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets")
     }
 
     #[test]

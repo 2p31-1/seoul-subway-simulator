@@ -37,8 +37,8 @@ const STEP: f64 = 300.;
 /// 고른 노선마다 `each`를 부르고, 만들지 못한 곳을 모아 하나라도 있으면 실패한다.
 fn every_line(each: impl Fn(&Arc<Database>, &Arc<Network>, &str, f64, &mut Vec<String>)) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
-    seoul_port::seoul::city::set_source_dir(format!("{root}public"));
-    let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     let wanted = std::env::var("PLACES").ok();
     let mut failed = vec![];

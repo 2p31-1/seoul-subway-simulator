@@ -25,7 +25,7 @@ type Failure = Result<(), String>;
 const SIZE: [u32; 2] = [1440, 810];
 
 fn main() -> Failure {
-    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     std::env::args().skip(1).try_for_each(|base| compare(&base, public))
 }
 

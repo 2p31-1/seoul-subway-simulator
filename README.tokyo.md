@@ -68,4 +68,4 @@ English and Japanese issues and pull requests are welcome. For New York or anoth
 
 ## License
 
-The original code is under the [MIT License](LICENSE). Media, marks and data have [separate terms and credits](ASSETS.md). Adapted map databases are available under [ODbL 1.0](public/data/README.md). See the [geographic sources](public/licenses/data.md), [service data](public/licenses/live.md) and [audio credits](public/licenses/audio.md).
+The original code is under the [MIT License](LICENSE). Media, marks and data have [separate terms and credits](ASSETS.md). Adapted map databases are available under [ODbL 1.0](native/assets/data/README.md). See the [geographic sources](native/assets/licenses/data.md), [service data](native/assets/licenses/live.md) and [audio credits](native/assets/licenses/audio.md).

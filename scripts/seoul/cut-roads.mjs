@@ -8,7 +8,7 @@
 // Writes src/seoul/cut-roads.json: line -> [x, z, u, v of the map, then of the model, width].
 // Run surface-levels.mjs first.
 import {writeFileSync} from 'node:fs'
-import table from '../../src/seoul/cut-roads.json' with {type:'json'}
+import table from '../../native/metal/src/port/data/cut-roads.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {arexWestAt} from '../../src/scene/arex-west.ts'
 import {outerAxis} from '../../src/scene/way.ts'
@@ -86,5 +86,5 @@ for(const key of Object.keys(routes)){
   }
   if(list.length)out[code]=list
 }
-writeFileSync(new URL('../../src/seoul/cut-roads.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': [\n'+v.map(r=>JSON.stringify(r)).join(',\n')+'\n]').join(',\n')+'\n}\n')
+writeFileSync(new URL('../../native/metal/src/port/data/cut-roads.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': [\n'+v.map(r=>JSON.stringify(r)).join(',\n')+'\n]').join(',\n')+'\n}\n')
 console.error(Object.entries(out).map(([k,v])=>k+' '+v.length).join(', '))

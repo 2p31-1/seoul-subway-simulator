@@ -44,7 +44,7 @@ fn entries<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<(String, Vec
     Ok(list)
 }
 static DATA: LazyLock<Data> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/bus-stops.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/bus-stops.json")).unwrap());
 static CELLS: LazyLock<HashMap<i64, Vec<&'static BusStop>>> = LazyLock::new(|| {
     let mut cells = HashMap::<i64, Vec<&BusStop>>::new();
     for stop in &DATA.stops {

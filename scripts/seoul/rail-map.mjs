@@ -13,7 +13,7 @@ import {Course} from '../../src/course.ts'
 import {fairRails} from '../../src/seoul/rail-curves.ts'
 
 const source=JSON.parse(readFileSync(process.argv[2],'utf8'))
-const db=JSON.parse(readFileSync(new URL('../../public/data/seoul.json',import.meta.url),'utf8'))
+const db=JSON.parse(readFileSync(new URL('../../native/assets/data/seoul.json',import.meta.url),'utf8'))
 const ways=new Map(source.ways.map(([id,,nodes])=>[id,nodes.filter(n=>source.nodes[n])]))
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 /** Vertices of consecutive ways, north to south. */

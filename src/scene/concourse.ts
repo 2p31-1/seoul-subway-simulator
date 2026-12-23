@@ -10,7 +10,7 @@ import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
 import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
-import rows from '../seoul/concourse.json' with {type:'json'}
+import rows from '../../native/metal/src/port/data/concourse.json' with {type:'json'}
 
 // The ticket hall above a Seoul underground platform. One plan for every
 // station: stairs, paid area, gates, open area and two exits. The kit of

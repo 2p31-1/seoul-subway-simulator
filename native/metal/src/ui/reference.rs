@@ -14,7 +14,7 @@ const STATES: &str = include_str!("../../js/ui/states.js");
 const WALL: f64 = 1_773_975_600_000.;
 
 fn public() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets")
 }
 
 struct Shown {

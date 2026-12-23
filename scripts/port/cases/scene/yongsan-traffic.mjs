@@ -1,5 +1,5 @@
 // yongsan-traffic.ts: 공개 시각표에서 고른 KTX-이음과, 용산 고가를 지나는 편성의 대차 위치.
-import rows from '../../../../src/seoul/intercity-data.json' with {type:'json'}
+import rows from '../../../../native/metal/src/port/data/intercity-data.json' with {type:'json'}
 import {yongsanCars,yongsanTraffic} from '../../../../src/scene/yongsan-traffic.ts'
 import {course} from './west.mjs'
 const lengths=[23.5,24.8,24.8,24.8,24.8,23.5]

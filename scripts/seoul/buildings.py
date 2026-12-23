@@ -1,6 +1,6 @@
 """Extract OSM footprints, storeys and building usage near the Seoul network."""
 import gzip, json, math, osmium, re, sys
-routes=json.load(open('public/data/seoul.json'))
+routes=json.load(open('native/assets/data/seoul.json'))
 tiles=set()
 for route in routes.values():
     for leg in route['forward']:
@@ -74,6 +74,6 @@ for w in stream:
     # Some complexes are mapped twice with different heights.
     key=tuple(row[:4])
     if key not in blocks or blocks[key][5]<height:blocks[key]=row
-with gzip.GzipFile('public/data/seoul-buildings.bin','wb',mtime=0) as f:
+with gzip.GzipFile('native/assets/data/seoul-buildings.bin','wb',mtime=0) as f:
     f.write(json.dumps(list(blocks.values()),separators=(',',':')).encode())
 print(len(blocks))

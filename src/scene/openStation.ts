@@ -1,6 +1,6 @@
 import {stationKey} from './stations/ansan-line.ts'
 import {windowSeat} from './stations/plastic-seats.ts'
-import glazing from '../seoul/station-glazing.json' with {type:'json'}
+import glazing from '../../native/metal/src/port/data/station-glazing.json' with {type:'json'}
 import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'

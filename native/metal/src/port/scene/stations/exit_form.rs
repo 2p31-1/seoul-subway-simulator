@@ -37,7 +37,7 @@ struct Lists<'a> {
     glaze: HashMap<&'a str, Vec<&'a str>>,
 }
 static LISTS: LazyLock<Lists<'static>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/exit-form.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../../data/exit-form.json")).unwrap());
 
 /// Sign pillar beside an exit. The dark kits of Line 9 and of Incheon stand on
 /// the ground like the black one, Korail's hangs on a pole like the teal one.

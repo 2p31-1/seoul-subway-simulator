@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn bookings_equal_the_web() {
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../public/data");
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/data");
         check("seoul/service", |_, input| {
             let (key, day) = (input["key"].text(), input["day"].num());
             assert_eq!(runs_file(key, day), input["file"].text());

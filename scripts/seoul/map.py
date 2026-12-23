@@ -29,4 +29,4 @@ for level,ns in ways:
     pts=[points[i] for i in ns if i in points]
     if len(pts)>1 and (level>1 or math.dist(pts[0],pts[-1])>75):
         layers[level].append(simplify(pts))
-json.dump(layers,open('public/data/seoul-map.json','w'),separators=(',',':'))
+json.dump(layers,open('native/assets/data/seoul-map.json','w'),separators=(',',':'))

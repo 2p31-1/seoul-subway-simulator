@@ -393,7 +393,7 @@ pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn public() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets")
     }
     /// The web code recurses deeper than a test thread's default stack.
     pub(crate) fn large_stack(run: impl FnOnce() + Send + 'static) {
