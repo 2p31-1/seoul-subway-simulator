@@ -168,7 +168,7 @@ const branch:Record<string,Roof>={
 // Hoegi to Deokso. At Jungnang, Guri and Yangjeong one arch spans all four
 // tracks. The Gyeongchun Line uses the platforms from Hoegi to Mangu.
 const namyangju:Record<string,Roof>={
-  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true},
+  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true,cladding:true},
   K119:{h:5.35,shape:vaulted(0,8.5,5.45,.1,1.8),rib:'beam',hung:true,clear:[1,2],wall:5.43,wallPosts:true},
   K120:{h:5,shape:barrel(5.05,.95,.6),rib:'beam'},
   K121:{machines:true,h:4.98,shape:barrel(5.04,.95,.6),rib:'beam'},
@@ -176,7 +176,7 @@ const namyangju:Record<string,Roof>={
   K123:{h:5.3,shape:vaulted(0,8.45,5.42,.1,1.8),rib:'beam',hung:true,clear:[2,3,4],wall:5.4,wallPosts:true},
   K124:{machines:true,h:5.05,shape:barrel(5.08,1.15,.6),rib:'beam'},
   K125:{machines:true,h:5.2,shape:vaulted(0,8.2,5.32,.1,1.8),rib:'beam',hung:true,open:4,wall:5.3,wallPosts:true,booth:0x2b4f86},
-  K126:{machines:true,h:5.1,shape:bent(6.02,5.26,6.02,.6),rib:'beam',clear:[1,4],tint:0x0a704f,cladding:true}
+  K126:{machines:true,h:5.1,shape:({near,far,post})=>[[near-.6,5.98],[(near+post)/2-.2,5.8],[post-.65,5.32],[post+.65,5.32],[(far+post)/2+.2,5.8],[far+.6,5.98]],rib:'beam',clear:[1,2,4,5],tint:0x0a704f,cladding:true}
 }
 const shared:Record<string,string>={S07:'K326',S08:'K325',S09:'K324',S10:'K323'}
 export const stationRoof=(route:string,id:string)=>
@@ -314,9 +314,9 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
-      // At Yadang square panels box in the columns beside the stairs
-      // (27756, 33098).
-      if(stair&&st.stop.code==='K328')for(const o of [-1.41,1.41]){
+      // At Yadang and Mangu square panels box in the columns beside the
+      // stairs (27756, 33098, 6001, 19369).
+      if(stair&&(st.stop.code==='K328'||st.stop.code==='K121'))for(const o of [-1.41,1.41]){
         b.box('base',d,x+s*o,(f+row.h)/2,.56,row.h-f,.8,0xdfe3df)
         for(const y of [1.2,2.4,3.6])b.box('steel',d,x+s*o,f+y,.564,.016,.804,0x8a8f8c)
         b.box('base',d,x+s*o,f+.05,.58,.1,.82,0x3f4245)

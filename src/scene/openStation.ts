@@ -67,6 +67,7 @@ import {viaductHouse,viaductStorey} from './stations/viaduct-house.ts'
 import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
 import {canopies,canopyWires,nameStrip,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {undercroft} from './stations/undercroft.ts'
+import {refugeWall} from './stations/refuge-walls.ts'
 import {cheongnyangni,cheongnyangniHall,hallDeck} from './stations/cheongnyangni.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
@@ -318,6 +319,15 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
 // sill, head, frame spacing, frame paint and the visible division of the panes.
 const uLineWall=(route:string,id:string)=>route.startsWith('Kj')&&id>='U110'&&id<='U125'
 const sideWindows:Record<string,(number|string)[]>=glazing
+// Columns clad in bronze panels stand out from the wall at Guri, with raking
+// struts across the windows (24465, 33210, 46949). Yangjeong has plain brown
+// ones (33521, 23135). Widths are estimates.
+const wallPiers:Readonly<Record<string,{wide:number,deep:number,color:number,trim?:number,brace?:number}>>={
+  K123:{wide:.95,deep:.5,color:0xa08c7a,trim:0xd6cdbf,brace:0xbdb08f},
+  K125:{wide:.3,deep:.42,color:0x7d706d},
+  // Obin: pale panelled ones between tall windows (33546, 34978).
+  K134:{wide:.62,deep:.36,color:0xcfd2d1,trim:0x9a9e9d}
+}
 export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,roof:number,panel=0xd4d7d5,name?:string){
   if(st.layout!=='side'||st.side!==-1)return false
   const route=b.course.line.code,id=st.stop.code
@@ -370,13 +380,24 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
   // enough off the backing for the shadow lines to hold at a distance.
   if(style==='uline')for(let y=head+.14;y<roof-.06;y+=.17)rail(y,.085,.05,0x9a8f86)
   const n=Math.ceil((z-a)/pitch),step=(z-a)/n
+  const clad=route==='Kc'?wallPiers[id]:undefined
   for(let i=0;i<=n;i++){
     const d=a+i*step,post=i%4===0
+    if(clad&&post){
+      const {wide,deep,color,trim,brace}=clad,v=x-s*deep/2
+      b.box('base',d,v,(f+roof)/2,deep,roof-f,wide,color)
+      b.box('base',d,v,f+.06,deep+.02,.12,wide+.02,0x3a3633)
+      if(trim!==undefined)for(const y of [.95,2.15,3.35])b.box('steel',d,v,f+y,deep+.008,.018,wide+.008,trim)
+      if(name&&i%8===4)nameStrip(b,name,d,x-s*deep,f+1.95,.03,-s)
+      if(brace!==undefined&&i<n)for(const [m,k] of [[d+wide/2,d+2*step],[Math.min(z,d+4*step)-wide/2,d+2*step]])
+        b.rod('paint',b.coord(m,x-s*.2,f+.35),b.coord(k,x-s*.2,roof-.1),.09,brace)
+      continue
+    }
     const bottom=post||style==='strip'||style==='tile'?f:sill
     const top=post||style==='strip'||style==='truss'?roof:head
     b.box('paint',d,x-s*.033,(top+bottom)/2,post?.146:.094,top-bottom,post?.106:.054,frame)
     // Every other post has the blue name strip (#33476, #33960, #33521).
-    if(name&&i%8===4)nameStrip(b,name,d,x-s*.033,f+1.95,.08,-s)
+    if(name&&!clad&&i%8===4)nameStrip(b,name,d,x-s*.033,f+1.95,.08,-s)
     if(i===n)continue
     if(style==='slider')b.box('steel',d+step*.5,x-s*.046,f+1.57,.083,.58,.055,0x656f74)
     if(style==='truss'||style==='brace'){
@@ -507,6 +528,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(middlePair(b.course.line.code,st))idleFill(b,st)
   const lobby=cheongnyangni(b.course.line.code,st.stop.code)
   if(lobby)cheongnyangniHall(b,st,lo,hi)
+  refugeWall(b,st)
   for(const {left,right,fence} of aprons){
     const w=right-left,center=(left+right)/2
     const side=left>0?1:-1
@@ -784,7 +806,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(const x of xs){
         const samdong=gyeonggang&&st.stop.code==='K412'
         const drum=typeof cover?.posts==='number'
-        const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:samdong?.3:(st.stop.code==='K111'||seobinggo)&&b.course.line.code==='Kc'?.36:lobby?stairBay?.26:.45:.192,top=lobby?!stairBay&&Math.abs(d-st.d)<hallDeck.reach-1?hallDeck.under:h:cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
+        const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:samdong?.3:(st.stop.code==='K111'||seobinggo)&&b.course.line.code==='Kc'?.36:own?.polished?.3:lobby?stairBay?.26:.45:.192,top=lobby?!stairBay&&Math.abs(d-st.d)<hallDeck.reach-1?hallDeck.under:h:cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
         if(seongsu){
           // Polished sleeves to just above the signs, green steel beyond.
           const sleeve=f+2.72
