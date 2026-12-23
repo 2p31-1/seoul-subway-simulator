@@ -23,7 +23,7 @@ const slab={form:'slab' as const,length:1.15,pitch:3.4,color:0xb9beb9},shaft={..
 export const bundang:Record<string,Fit>={
   // Seoul Forest: tall grey enamel below, shallow courses above.
   K211:{...base,wall:0xc4c9cc,panel:[1.25,.82],floor:0xbab7b0},
-  K212:{...base,wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
+  K212:{...base,vents:[.36,0x7f8482],wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
   // Gangnam-gu Office: speckled granite on the walls and the wide columns, dark bars in the floor.
   K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0xa6a298,floor:0xb9b1a6,inlay:['bars',0x5a5957],columns:{...white,color:0x98938a}},
   // Seonjeongneung: speckled granite, a dark slab spreading behind each board, amber and slate floor squares.

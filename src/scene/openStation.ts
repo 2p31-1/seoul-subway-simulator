@@ -1,4 +1,5 @@
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
+import {darkSlabs} from './stations/dark-slabs.ts'
 import {gwanggyoHouse,gwanggyoRib,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
@@ -697,6 +698,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     b.sweep('cement',a,z,[[x-s*.18,-.42],[x-s*.18,.92],[x,.92],[x,-1.32]],0xb1afa9,1.78)
     b.sweep('steel',a,z,[[x,1.02],[x,1.064],[x-s*.096,1.064]],0x777d7e)
   }
+  if(b.course.line.code==='Kd'&&(st.stop.code==='K210'||st.stop.code==='K261'))
+    darkSlabs(b,st,aprons,a,z,f,st.stop.code==='K210'?0x55585b:0x6b6d6f,st.stop.code==='K210'?3.6:4.8)
   if(university)konkukRoof(b,a,z,gap)
   else if(campus)hanyangSeoul(b,st,lo,hi,f)
   else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)

@@ -61,6 +61,8 @@ export type Fit={
   core?:number
   /** Darker foot of those panels: height and colour. */
   coreDado?:[number,number]
+  /** Row of louvred vents along the top of the wall: height of the row and colour. */
+  vents?:[number,number]
   /** Full height way-out panels round the back corner of each flight. */
   exitCorner?:number
   /** Height of the middle of the name boards above the floor, 1.62 m if unset. */
@@ -439,6 +441,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
     if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
+    if(fit.vents){
+      const [h,color]=fit.vents,low=top-h
+      b.sweep('paint',a,z,[[x+s*.016,low],[x+s*.016,top-.03]],tint(color,.95))
+      for(let i=1;i<5;i++)b.sweep('steel',a,z,[[x+s*.018,low+h*i/5],[x+s*.045,low+h*i/5+.02]],color)
+      for(const d of marks(length))b.box('paint',d,x+s*.03,low+h/2,.04,h,.12,tint(fit.wall,1.6))
+    }
     if(fit.second!==undefined)for(const d of marks(length*2))
       b.box('paint',d+length/2,x+s*.006,(f+top)/2,.01,top-f,length,tint(fit.second,1.98))
     if(fit.stripe){
