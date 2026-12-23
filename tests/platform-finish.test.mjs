@@ -139,5 +139,6 @@ test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stre
   for(const id of ['K211','K247','K251','K258','K269'])assert.ok(!orangePads('Kd',id),id)
   assert.ok(orangePads('Kh','K415'));assert.ok(orangePads('Kg','D19'));assert.ok(!orangePads('Kg','D18'))
   for(const id of ['X101','X102','X103','X105','X106'])assert.equal(platformFinish('Ko',id,1).guide,false,id)
+  for(const id of ['K217','K243','K244','K245','K271'])assert.equal(platformFinish('Kd',id,1).guide,false,id)
   assert.ok(!orangePads('K4','K251'))
 })
