@@ -585,6 +585,25 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     }
     if(jayang)return jayangExit(p,far)
     if(line.code==='K7'&&s.code==='710')return dobongsanExit(p)
+    // Byeollae (photograph 6610) and Seongnam (21113) share the board with
+    // the way to the other line, exit numbers and an arrow.
+    if(links.length&&(line.code==='K7'&&s.code==='761'||line.code==='K8'&&s.code==='804')){
+      const west=line.code==='K7',field=west?14:438,hue=west?'#f2d21e':'#f0a02c',word=west?724:266
+      p.fillStyle='#2b2a2c';p.fillRect(0,0,1024,256)
+      p.fillStyle=hue;p.fillRect(field,20,300,216)
+      label(p,'나가는 곳',field+150,102,70,280,ink)
+      label(p,'Exit   出口',field+150,184,40,240,ink,500)
+      for(const [i,n] of (west?['1','2','3','4','7','8']:['6','7']).entries()){
+        const x=west?352+i%3*50:796+i*62,y=west?92+Math.floor(i/3)*72:128
+        p.fillStyle=hue;p.fillRect(x-21,y-28,42,56)
+        label(p,n,x,y+2,44,34,ink)
+      }
+      label(p,'갈아타는 곳',word,100,62,270,white)
+      label(p,'Transfer  换乘',word,178,34,250,white,500)
+      transfer(p,links[0],west?940:68,128,58)
+      up(p,west?536:952,128,60,white)
+      return
+    }
     // Namwirye, 6318: an orange field on a dark board. The extensions
     // of Lines 7 and 8 use the same kind.
     if(line.code==='K7'&&Number(s.code)>=751||line.code==='K8'&&(Number(s.code)<=809||s.code==='821')){

@@ -34,3 +34,15 @@ test('a screen door strip only identifies its station, the way out belongs on th
     assert.ok(words.includes('나가는 곳'))
   }finally{if(Path)globalThis.Path2D=Path;else delete globalThis.Path2D}
 })
+test('Seongnam and Byeollae print the way to the other line beside the way out',()=>{
+  const Path=globalThis.Path2D
+  try{
+    globalThis.Path2D=class{}
+    for(const [route,code,other,name] of [['K7','761','Kb','인천2'],['K8','804','Kf','경춘']]){
+      const words=[],ctx=new Proxy({fillText:t=>words.push(t)},{get:(o,k)=>o[k]??(()=>{})})
+      const stop=net[route].stops.find(s=>s.code===code)
+      koreanSigns(net[route],{stop},[net[other]]).exit(ctx)
+      for(const word of ['나가는 곳','갈아타는 곳',name])assert.ok(words.includes(word),code+' '+word)
+    }
+  }finally{if(Path)globalThis.Path2D=Path;else delete globalThis.Path2D}
+})
