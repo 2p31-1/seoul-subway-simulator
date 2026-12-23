@@ -305,6 +305,9 @@ pub struct Scene {
     pub muted: bool,
     /// Frames per second, when the counter is on.
     pub fps: Option<String>,
+    /// Readings for developers, one per line, while they are on.
+    #[serde(default)]
+    pub debug: Vec<String>,
     /// Only Android and desktop systems can leave the full screen.
     pub fullscreen: bool,
     pub lefty: bool,

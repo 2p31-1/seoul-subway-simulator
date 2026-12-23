@@ -332,11 +332,11 @@ fn run(c: &Course, incident: &Incident, area: &mut dyn FnMut(f64) -> Limits, aro
             room: area(at),
             frame: f,
         });
-        at -= span;
+        at = c.shift(at, -span);
     }
     let mut leans = vec![Lean::default(); count];
     for (i, lean) in leans.iter_mut().enumerate() {
-        lean.roll = c.coach(front - length * (i as f64 + 0.5)).roll;
+        lean.roll = c.coach(c.car(incident.position, i as f64)).roll;
     }
     let mut blows = Blows { list: vec![], last: count - 1, middle };
     let leave = |p: &mut [Joint], blows: &mut Blows, j: usize, t: f64| {
@@ -640,7 +640,6 @@ pub struct Wreck {
 impl Wreck {
     pub fn new(c: &Course, incident: &Incident, around: &dyn Surroundings) -> Self {
         let count = c.line.train.count as usize;
-        let length = c.length_of_car;
         let mut cells: HashMap<i64, Limits> = HashMap::new();
         let mut area = |d: f64| {
             let k = (d / CELL).floor();
@@ -688,7 +687,7 @@ impl Wreck {
         // between the two ways of placing a car while the slide begins.
         let start = (0..=count).map(|i| {
             let Some(car) = (if i == count { broken } else { Some(i) }) else { return [0.; 5] };
-            let p = c.coach(incident.position + c.half_train - length * (car as f64 + 0.5));
+            let p = c.coach(c.car(incident.position, car as f64));
             let o = &best.poses[i];
             let turn = p.yaw - o[3];
             [p.x - o[0], p.y - o[1], p.z - o[2], turn - 2. * js::PI * js::round(turn / (2. * js::PI)), p.pitch - o[4]]
@@ -718,7 +717,7 @@ impl Wreck {
         let mut out = vec![];
         for i in 0..if self.closed { 0 } else { self.bodies() } {
             let pose = self.pose(i, 99., width);
-            let mut at = start + c.half_train - c.length_of_car * (i as f64 + 0.5);
+            let mut at = c.car(start, i as f64);
             for _ in 0..6 {
                 let q = c.frame(at);
                 at += (pose.position.x - q.x) * q.dx + (pose.position.z - q.z) * q.dz;

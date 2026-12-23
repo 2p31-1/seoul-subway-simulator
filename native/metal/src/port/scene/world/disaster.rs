@@ -189,7 +189,7 @@ impl Disaster {
         places
     }
     fn places(&mut self, c: &Course, around: &dyn Around) -> Vec<Responder> {
-        let d = self.site.start + c.half_train - c.length_of_car * (self.site.car as f64 + 1.);
+        let d = c.car(self.site.start, self.site.car as f64 + 0.5);
         let places = responders(c, d, &self.wreck, c.line.train.width, around);
         let near = &places[..places.len().min(3)];
         if !near.is_empty() {

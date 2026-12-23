@@ -2,7 +2,7 @@
 use super::*;
 #[cfg(feature = "web-oracle")]
 use crate::{
-    audio::rail::parity::{compare, web_replay},
+    audio::rail::{self, parity::{compare, web_replay}},
     sim::page::{
         Page, Setup,
         tests::{large_stack, public},
@@ -81,7 +81,7 @@ fn level(stereo: &[f32], from: f64, to: f64) -> f64 {
 #[cfg(feature = "web-oracle")]
 #[test]
 fn the_app_trip_sounds_like_the_web_trip() {
-    large_stack(|| {
+    let trip = || {
         let mut trip = Trip::new("K3", 1, "335");
         // Without a speaker and music only the train remains.
         trip.sound.speech = Speech::default();
@@ -126,7 +126,8 @@ fn the_app_trip_sounds_like_the_web_trip() {
         println!("app trip: max |delta| {peak:.2e}, worst band {bands:.4} dB, RMS {level:.3}");
         trip.keep("app-k3-metal.wav");
         assert!(level > 0.01 && peak < 3e-5 && bands < 0.01);
-    });
+    };
+    large_stack(move || rail::as_web(trip));
 }
 
 /// Music first, then Korean and English one after the other, as StationPA

@@ -51,6 +51,7 @@ export function fitGuroProfile(line:Line,dir:Dir,stops:Track['stops'],profile:Tr
   guro.side=face%2?dir:down?-1:1
   guro.layout=face===1?'side':'island'
   guro.width=face===1?5.8:7.2
+  if(shuttle)guro.reach=[168,42]
   const set=(d:number,y:number)=>{profile.find(p=>p[0]===d)![1]=y}
   const point=(u:number,y:number)=>profile.push([guro.d+dir*u,y,0])
   set(guro.d,21.9)

@@ -182,6 +182,8 @@ export function easeRailCurves(x:Float64Array,z:Float64Array,tunnels:Uint8Array,
   // relative to this diagonal, so it keeps its length.
   const diagonal=path.find(([x])=>x===-11377.2||x===-11374.7)
   if(line.code==='K1'&&diagonal)hold(diagonal[2]-90,diagonal[2]+90,.05,true)
+  // Roads of the map are smooth already.
+  if(track.rails)hold(track.rails.from,track.rails.to,.01,true)
   const slope=.01*step
   for(let i=1;i<n;i++)tolerance[i]=Math.min(tolerance[i],tolerance[i-1]+slope)
   for(let i=n-2;i>=0;i--)tolerance[i]=Math.min(tolerance[i],tolerance[i+1]+slope)

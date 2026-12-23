@@ -1,9 +1,11 @@
-//! `commuter` of `src/scene/passengers.ts`: the ten riders, standing and
-//! seated, as one indexed mesh each.
+//! Ten shared, vertex-coloured rider meshes, each with a seated counterpart.
+//! Extend both poses in lockstep. The sit morph relies on vertex order.
+#[path = "../props/people/mod.rs"]
+mod details;
 use super::ease;
-use crate::js::sign;
 use super::figure::{Figure, Point, Sample};
 use crate::geom::{Geometry, lerp as mix};
+use crate::js::sign;
 use seoul_math::{cos, exp, pow, sin};
 use std::f64::consts::PI;
 use std::sync::{Arc, OnceLock};
@@ -55,8 +57,16 @@ fn dress(id: usize, sitting: bool) -> Figure {
     let z = lean + (if phone { 0.074 } else { 0.012 });
     // Fitted outerwear, collar, seam, scarf.
     let cut = [1., 0.91, 0.98, 1.03, 0.93, 0.96, 1., 0.9, 1.04, 0.98][id];
+    let waist = [0.95, 0.91, 1.02, 0.9, 0.93, 1.08, 0.99, 0.87, 1.08, 1.03][id];
+    let short = matches!(id, 3 | 7);
     let lapel = id == 0 || id == 1 || id == 4 || senior;
-    let hem = if lapel { -0.075 } else { 0.018 };
+    let hem = if lapel {
+        -0.075
+    } else if short {
+        -0.02
+    } else {
+        0.018
+    };
     let coat: [[f64; 5]; 13] = [
         [hem, 0.154, 0.098, 0.48, 0.],
         [hem + 0.009, 0.184, 0.131, 0.82, 0.],
@@ -77,7 +87,13 @@ fn dress(id: usize, sitting: bool) -> Figure {
         let (u, v) = (sin(a), cos(a));
         let y = h + fold * sin(a * 2. + idf) + 0.009 * u * (if id % 2 == 1 { 1. } else { -1. });
         let drape = sin(a * 8. + idf + y * 3.) * 0.004;
-        [w * cut * u, hip + y, (d + drape + extra) * v + lean * y * 2., k * (0.87 + 24. * drape - 0.24 * u * u)]
+        let size = 1. + (waist - 1.) * exp(-pow((h - 0.17) / 0.18, 2.));
+        [
+            w * cut * size * u,
+            hip + y,
+            (d * size + drape + extra) * v + lean * y * 2.,
+            k * (0.9 + 19. * drape - 0.18 * u * u),
+        ]
     };
     parts.surface(jacket, coat.len(), 24, true, |r, n| torso(r, TAU * n as f64 / 24., 0.));
     // Vary the opening and underlayer independently of the outer fabric.
@@ -100,6 +116,7 @@ fn dress(id: usize, sitting: bool) -> Figure {
             });
         }
     }
+    details::closure(&mut parts, id, lapel, jacket, torso);
     parts.limb(face, [0., hip + 0.49, lean], [0., head - 0.04, z], 0.054, 0.047);
     parts.fabric(
         if lapel { jacket } else { 0x363339 },
@@ -164,8 +181,7 @@ fn dress(id: usize, sitting: bool) -> Figure {
         [112., 8., 10., -13., 0., 0.6],
     ];
     let angles = [0., 0.085, 0.18, 0.3, 0.44, 0.59, 0.78, 1., 1.32, 1.63, 2., 2.4, 2.78];
-    let arc: Vec<f64> =
-        angles.iter().copied().chain([PI]).chain(angles[1..].iter().rev().map(|a| TAU - a)).collect();
+    let arc: Vec<f64> = angles.iter().copied().chain([PI]).chain(angles[1..].iter().rev().map(|a| TAU - a)).collect();
     let mut warmth = vec![];
     let mut skull = parts.surface(face, profile.len(), arc.len(), true, |r, n| {
         let [h, w, f, b, nose, k] = profile[r];
@@ -175,26 +191,17 @@ fn dress(id: usize, sitting: bool) -> Figure {
         let x = u * (w + jaw * taper);
         // Local falloff avoids painting horizontal stripes around the head.
         let spot = |cx: f64, cy: f64, rx: f64, ry: f64| {
-            if v <= 0. {
-                0.
-            } else {
-                exp(-(pow((x.abs() - cx) / rx, 2.) + pow((h - cy) / ry, 2.)))
-            }
+            if v <= 0. { 0. } else { exp(-(pow((x.abs() - cx) / rx, 2.) + pow((h - cy) / ry, 2.))) }
         };
         let (cheek, socket) = (spot(43., -30., 24., 19.), spot(eye_span, -7., 20., 10.));
         let bridge = nose * spot(0., h, 10., 1.) * (if mask { 0.62 } else { 1. });
         let (alar, shadow) = (spot(12., -39., 6., 6.), spot(7., -43., 11., 4.));
-        let depth = (f + b) / 2. + v * (f - b) / 2. + bridge + 7. * alar + (if mask { -1. } else { 4. }) * cheek
-            - 4. * socket;
+        let depth =
+            (f + b) / 2. + v * (f - b) / 2. + bridge + 7. * alar + (if mask { -1. } else { 4. }) * cheek - 4. * socket;
         warmth.push(cheek + 0.6 * alar + 0.48 * spot(0., -35., 11., 7.) + 0.32 * spot(0., -62., 24., 10.));
         let occlusion =
             0.16 * socket + 0.31 * shadow + 0.13 * spot(0., -72., 19., 5.) + 0.09 * spot(51., 12., 21., 20.);
-        [
-            x * 0.001,
-            head + (h + chin * taper) * 0.001,
-            z + depth * 0.001,
-            k * (1. - 0.14 * u * u - occlusion),
-        ]
+        [x * 0.001, head + (h + chin * taper) * 0.001, z + depth * 0.001, k * (1. - 0.14 * u * u - occlusion)]
     });
     for (i, w) in warmth.iter().enumerate() {
         skull.tint(i, [1. + 0.055 * w, 1. - 0.17 * w, 1. - 0.12 * w]);
@@ -213,9 +220,8 @@ fn dress(id: usize, sitting: bool) -> Figure {
         [0.6, 83., -48., 118., 85., 2.],
         [-0.19, 62., -61., 124., 90., 3.],
     ][id];
-    parts.surface(hair, 13, 48, true, |r, n| {
+    let cap = |r: usize, a: f64| -> Sample {
         let rf = r as f64;
-        let a = TAU * n as f64 / 48.;
         let (u, v, t) = (sin(a), cos(a), f64::max(0., rf - 1.) / 11.);
         let sweep = a + parting * t * 1.6 + 0.06 * sin(t * 8. + idf);
         let lock = sin(9. * sweep + idf) + 0.55 * sin(17. * sweep);
@@ -253,18 +259,14 @@ fn dress(id: usize, sitting: bool) -> Figure {
                     1.
                 }),
         ]
-    });
+    };
+    parts.surface(hair, 13, 48, true, |r, n| cap(r, TAU * n as f64 / 48.));
     // The back of the cut is visible past the neck on the longer styles.
     if nape < -120. {
         parts.surface(hair, 4, 17, false, |r, n| {
             let a = (n as f64 - 8.) * 0.21;
             let h = (nape - 17. + curl * sin(7. * a)) * (1. - r as f64 / 3.);
-            [
-                0.082 * sin(a),
-                head + h * 0.001,
-                z - 0.091 * cos(a) - 0.018,
-                0.37 + 0.13 * sin(9. * a),
-            ]
+            [0.082 * sin(a), head + h * 0.001, z - 0.091 * cos(a) - 0.018, 0.37 + 0.13 * sin(9. * a)]
         });
     }
     if id == 9 {
@@ -316,8 +318,13 @@ fn dress(id: usize, sitting: bool) -> Figure {
         parts.limb(BLACK, [-0.011, head, z + 0.104], [0.011, head, z + 0.104], 0.002, 0.002);
     }
     for s in [-1., 1.] {
-        parts.oval(face, [s * 0.077, head - 0.019, z + 0.004], 0.024, 0.055, 0.03, -0.18);
-        parts.oval(0x995f4d, [s * 0.082, head - 0.016, z + 0.014], 0.011, 0.032, 0.012, -0.18);
+        if nape < -70. || senior {
+            // These cuts fall over the ears. A modelled rim or a bud would
+            // come through the hair.
+            parts.oval(face, [s * 0.077, head - 0.019, z + 0.004], 0.024, 0.055, 0.03, -0.18);
+        } else {
+            details::ear(&mut parts, face, s, head, z, matches!(id, 2 | 3));
+        }
         let (eye_y, eye_x) = (head - 0.008, s * eye_span * 0.001);
         let tilt = [1., 2., 0., 1.5, 2., 0.5, 0., 1., -1., -0.5][id] * 0.001;
         let opening = if senior {
@@ -350,6 +357,7 @@ fn dress(id: usize, sitting: bool) -> Figure {
                 eye.paint(r * 13 + n, [0.021 * k, 0.014 * k, 0.012 * k]);
             }
         }
+        details::lower_lid(&mut parts, face, [eye_x, eye_y, z], opening, tilt * s);
         for brow in [false, true] {
             let c = if !brow {
                 0x382526
@@ -381,11 +389,11 @@ fn dress(id: usize, sitting: bool) -> Figure {
             }
         }
         if glasses {
-            parts
-                .rim(if id == 6 { 0x938669 } else { BLACK })
-                .scale(1.1, 0.81, 1.)
-                .rotate_y(s * 0.22)
-                .translate(s * 0.036, head - 0.007, z + 0.099);
+            parts.rim(if id == 6 { 0x938669 } else { BLACK }).scale(1.1, 0.81, 1.).rotate_y(s * 0.22).translate(
+                s * 0.036,
+                head - 0.007,
+                z + 0.099,
+            );
             parts.limb(BLACK, [s * 0.063, head, z + 0.092], [s * 0.084, head + 0.006, z], 0.002, 0.002);
         }
     }
@@ -432,97 +440,54 @@ fn dress(id: usize, sitting: bool) -> Figure {
             [s * 0.198, hip - 0.066, 0.083 + s * 0.03]
         };
         let c: Point = if grip { [phone_x + s * 0.05, phone_y - 0.029 + s * 0.007, lean + 0.259] } else { rest };
-        parts.fabric(
-            jacket,
-            b,
-            a,
-            &[
-                [-0.1, 0.032, 0.54, 0.],
-                [0., 0.055, 0.78, 0.],
-                [0.08, 0.059, 1., 0.01],
-                [0.14, 0.051, 0.48, 0.014],
-                [0.19, 0.057, 0.94, 0.014],
-                [0.4, 0.059, 0.85, 0.],
-                [0.85, 0.068, 1., 0.],
-                [1., 0.066, 1.1, 0.],
-                [1.15, 0.056, 1., 0.],
-                [1.22, 0.02, 0.89, 0.],
-            ],
-        );
-        parts.fabric(
-            lining,
-            c,
-            b,
-            &[[0., 0.014, 0.26, 0.], [0., 0.038, 0.42, 0.], [0.02, 0.041, 0.83, 0.], [0.13, 0.042, 0.7, 0.]],
-        );
-        parts.fabric(
-            jacket,
-            c,
-            b,
-            &[
-                [0.13, 0.042, 0.48, 0.],
-                [0.16, 0.047, 1., 0.],
-                [0.56, 0.054, 0.91, 0.],
-                [0.69, 0.05, 0.52, -0.018],
-                [0.77, 0.059, 1., -0.014],
-                [0.87, 0.054, 0.65, 0.006],
-                [0.96, 0.058, 0.95, 0.],
-                [1.14, 0.035, 0.62, 0.],
-                [1.18, 0.004, 0.4, 0.],
-            ],
-        );
-        let [x, y, d] = c;
-        let wrist: Point = [x, y, d];
-        let palm: Point = if grip {
-            [x, y + 0.028, d + 0.006]
-        } else if sitting {
-            [x, y - 0.008, d + 0.061]
+        if short {
+            details::sleeves(&mut parts, face, jacket, a, b, c);
         } else {
-            [x, y - 0.066, d + 0.018]
-        };
-        parts.limb(face, wrist, palm, 0.025, 0.023);
-        parts.oval(
-            face,
-            palm,
-            0.041,
-            if grip { 0.072 } else { 0.069 },
-            0.047,
-            if sitting && !grip { 1.4 } else { 0.3 },
-        );
-        for i in 0..4 {
-            let i = i as f64;
-            let offset = (i - 1.5) * 0.015;
-            let len = 0.048 - 0.006 * (i - 1.).abs();
-            let [px, py, pz] = palm;
-            let base: Point = if grip { [px, py + offset, pz + 0.013] } else { [px + s * offset, py, pz] };
-            let tip: Point = if grip {
-                [px - s * len, py + offset - 0.006, pz + 0.018 + offset * 0.5]
-            } else if sitting {
-                [base[0], py - 0.016, pz + len]
-            } else {
-                [base[0] - s * 0.009, py - len, pz + 0.008]
-            };
-            parts.limb(face, base, tip, 0.009, 0.006);
-            parts.oval(face, tip, 0.013, 0.013, 0.014, 0.);
+            parts.fabric(
+                jacket,
+                b,
+                a,
+                &[
+                    [-0.1, 0.032, 0.54, 0.],
+                    [0., 0.055, 0.78, 0.],
+                    [0.08, 0.059, 1., 0.01],
+                    [0.14, 0.051, 0.48, 0.014],
+                    [0.19, 0.057, 0.94, 0.014],
+                    [0.4, 0.059, 0.85, 0.],
+                    [0.85, 0.068, 1., 0.],
+                    [1., 0.066, 1.1, 0.],
+                    [1.15, 0.056, 1., 0.],
+                    [1.22, 0.02, 0.89, 0.],
+                ],
+            );
+            parts.fabric(
+                lining,
+                c,
+                b,
+                &[[0., 0.014, 0.26, 0.], [0., 0.038, 0.42, 0.], [0.02, 0.041, 0.83, 0.], [0.13, 0.042, 0.7, 0.]],
+            );
+            parts.fabric(
+                jacket,
+                c,
+                b,
+                &[
+                    [0.13, 0.042, 0.48, 0.],
+                    [0.16, 0.047, 1., 0.],
+                    [0.56, 0.054, 0.91, 0.],
+                    [0.69, 0.05, 0.52, -0.018],
+                    [0.77, 0.059, 1., -0.014],
+                    [0.87, 0.054, 0.65, 0.006],
+                    [0.96, 0.058, 0.95, 0.],
+                    [1.14, 0.035, 0.62, 0.],
+                    [1.18, 0.004, 0.4, 0.],
+                ],
+            );
         }
-        parts.limb(
-            face,
-            palm,
-            [
-                palm[0] - s * 0.026,
-                palm[1] + (if grip { 0.037 } else { -0.016 }),
-                palm[2] + (if grip { -0.022 } else { 0.029 }),
-            ],
-            0.013,
-            0.009,
-        );
+        details::hand(&mut parts, face, c, s, grip, sitting || bag);
         let four = (id % 4) as f64;
         let knee: Point = [s * (0.081 + 0.008 * four), 0.491, if sitting { 0.374 } else { 0.037 }];
-        let foot: Point = [
-            s * (0.086 + 0.013 * four),
-            0.118,
-            if sitting { 0.328 + s * 0.049 } else { 0.026 * s * (id % 3) as f64 },
-        ];
+        let foot: Point =
+            [s * (0.086 + 0.013 * four), 0.118, if sitting { 0.328 + s * 0.049 } else { 0.026 * s * (id % 3) as f64 }];
         parts.fabric(
             trousers,
             knee,
@@ -538,18 +503,24 @@ fn dress(id: usize, sitting: bool) -> Figure {
                 [1.18, 0.081, 0.48, 0.],
             ],
         );
+        // A creased trouser, wide denim and a cuffed jogger have different
+        // drape at the ankle. Keep the same knee and shoe anchor in every cut.
+        let leg_fit = [0.91, 0.96, 1.07, 0.88, 0.87, 1.09, 1.01, 1.12, 0.98, 1.06][id];
+        let cuff = if short { 0.76 } else { leg_fit };
         parts.fabric(
             trousers,
             foot,
             knee,
             &[
-                [-0.09, 0.052, 0.48, 0.],
-                [-0.07, 0.062, 0.91, 0.],
-                [0.025, 0.058, 0.68, 0.016],
-                [0.073, 0.064, 0.95, 0.018],
-                [0.17, 0.054, 0.66, -0.018],
-                [0.52, 0.064, 0.89, 0.],
-                [0.82, 0.066, 0.94, 0.],
+                [-0.09, 0.043 * cuff, 0.4, 0.],
+                [-0.08, 0.062 * cuff, 0.87, 0.],
+                [-0.055, 0.062 * cuff, 1., 0.],
+                [-0.052, 0.06 * cuff, 0.55, 0.],
+                [0.025, 0.058 * leg_fit, 0.68, 0.016],
+                [0.073, 0.064 * leg_fit, 0.95, 0.018],
+                [0.17, 0.054 * leg_fit, 0.66, -0.018],
+                [0.52, 0.064 * leg_fit, 0.89, 0.],
+                [0.82, 0.066 * leg_fit, 0.94, 0.],
                 [0.87, 0.061, 0.55, 0.014],
                 [0.93, 0.073, 0.96, 0.01],
                 [1., 0.074, 1., 0.],
@@ -580,7 +551,12 @@ fn dress(id: usize, sitting: bool) -> Figure {
         };
         footwear(
             if trainer { 0xbebbb1 } else { 0x302e2c },
-            &[[0.003, 0.002, 0.004, 0.05, 0.33], [0.003, 0.057, 0.128, 0.053, 0.46], [0.013, 0.06, 0.133, 0.053, 0.82], welt],
+            &[
+                [0.003, 0.002, 0.004, 0.05, 0.33],
+                [0.003, 0.057, 0.128, 0.053, 0.46],
+                [0.013, 0.06, 0.133, 0.053, 0.82],
+                welt,
+            ],
         );
         footwear(
             shoe,
@@ -593,22 +569,16 @@ fn dress(id: usize, sitting: bool) -> Figure {
                 [0.128, 0.017, 0.02, 0., 0.38],
             ],
         );
+        if trainer {
+            details::trainers(&mut parts, id, foot, s * (0.06 + 0.035 * four));
+        }
     }
     if phone {
         parts.panel(BLACK, [phone_x, phone_y, lean + 0.27], 0.078, 0.155, 0.013, 0.49);
         parts.panel(0x96adb7, [phone_x, phone_y, lean + 0.262], 0.072, 0.14, 0.002, 0.49);
     }
-    if !sitting && id % 2 == 1 {
-        parts.oval(0x37383e, [0., hip + 0.26, -0.136], 0.35, 0.477, 0.195, 0.);
-        for s in [-1., 1.] {
-            parts.limb(
-                0x444249,
-                [s * 0.125, hip + 0.515, 0.059],
-                [s * 0.14, hip + 0.145, 0.088],
-                0.019,
-                0.015,
-            );
-        }
+    if !sitting && matches!(id, 1 | 3 | 5 | 7) {
+        details::backpack(&mut parts, id, hip, lean, torso);
     }
     parts
 }
@@ -631,4 +601,58 @@ fn sway(stand: &Geometry, seat: &Geometry) -> [Vec<[f32; 3]>; 4] {
         sit[i] = std::array::from_fn(|k| (at[k] - p[k]) as f32);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complete_outfits_are_finite_in_both_poses() {
+        for id in 0..MODELS.len() {
+            for sitting in [false, true] {
+                let mesh = commuter(id, sitting);
+                assert!(Arc::ptr_eq(&mesh, &commuter(id, sitting)));
+                assert!(mesh.has.color && mesh.has.normal && mesh.sphere.is_some());
+                assert_eq!(mesh.indices.len() % 3, 0);
+                assert!(mesh.indices.iter().all(|&i| (i as usize) < mesh.vertices.len()));
+                let mut top = 0_f32;
+                let mut bottom = f32::MAX;
+                for v in &mesh.vertices {
+                    let [x, y, z] = v.position;
+                    assert!(x.abs() < 0.36 && z.abs() < 0.65, "outfit {id} position {:?}", v.position);
+                    assert!(y.is_finite() && v.normal.iter().all(|n| n.is_finite()));
+                    assert!(v.color.iter().all(|&c| c >= 0. && c.is_finite()));
+                    top = top.max(y);
+                    bottom = bottom.min(y);
+                }
+                assert!((0.0..0.005).contains(&bottom));
+                let expected = if sitting { 1.25..1.4 } else { 1.61..1.78 };
+                assert!(expected.contains(&top), "outfit {id}, sitting={sitting}, height={top}");
+                eprintln!("outfit={id} sitting={sitting} triangles={}", mesh.triangles());
+            }
+        }
+    }
+
+    #[test]
+    fn sitting_morph_preserves_correspondence_even_for_short_sleeves() {
+        for id in 0..MODELS.len() {
+            let stand = commuter(id, false);
+            let seat = commuter(id, true);
+            assert_eq!(stand.morphs.len(), 4);
+            assert!(stand.morphs_relative && seat.morphs.is_empty());
+            assert_eq!(&stand.indices[..seat.indices.len()], &seat.indices);
+            assert_eq!(stand.vertices.len() > seat.vertices.len(), matches!(id, 1 | 3 | 5 | 7));
+            for morph in &stand.morphs {
+                assert_eq!(morph.len(), stand.vertices.len());
+                assert!(morph.iter().flatten().all(|v| v.is_finite()));
+            }
+            for (i, v) in seat.vertices.iter().enumerate() {
+                for k in 0..3 {
+                    let end = stand.vertices[i].position[k] + stand.morphs[3][i][k];
+                    assert!((v.position[k] - end).abs() < 1e-6, "outfit {id} vertex {i}");
+                }
+            }
+        }
+    }
 }

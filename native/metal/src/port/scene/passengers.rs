@@ -261,7 +261,7 @@ impl Passengers {
             now,
         };
         // Chainage of a door while the train stands at its marker.
-        let chainage = |coach: usize, dz: f64| marker + c.half_train - (coach as f64 + 0.5) * t.length - dz;
+        let chainage = |coach: usize, dz: f64| c.shift(c.car(marker, coach as f64), -dz);
 
         if !terminal {
             // A car already emptied at the terminal stays empty.
@@ -428,7 +428,7 @@ impl Passengers {
             let trip = street.trip(w.rider.who, || {
                 // Its beginning was not seen. Straight out of the door.
                 let dz = t.doors[w.door % t.doors.len()];
-                let d = station.d + w.offset + c.half_train - ((w.door / t.doors.len()) as f64 + 0.5) * t.length - dz;
+                let d = c.shift(c.car(station.d + w.offset, (w.door / t.doors.len()) as f64), -dz);
                 let x = c.door_side(station) * platform_lane(exits, station.edge, w.rider.id);
                 let way = Route::new(vec![place(d, x * 0.3), place(d, x)]);
                 let mut trip = Trip::outside(way, act::step(&l), exits, Outside { d, x, id: w.rider.id });

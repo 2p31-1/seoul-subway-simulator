@@ -10,6 +10,9 @@ use crate::scene::way::gap_at;
 pub struct Hall {
     pub from: f64,
     pub to: f64,
+    /// A road bridge meets the `from` end, where stairs would climb through its
+    /// deck. They are at the other end only.
+    pub bridged: bool,
     pub left: f64,
     pub right: f64,
     pub top: f64,
@@ -92,7 +95,7 @@ const fn form(roof: Roof, rows: u8) -> Form {
     Form { roof, rows, patch: None, splay: false, wall: None, beam: None, skylight: None, hall: None, second: None }
 }
 const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, glass, tile]: [u32; 5]) -> Hall {
-    Hall { from, to, left, right, top, wall, stripe, roof, glass, round: false, plain: false, stone: false, tile, belt: None, ceiling: None, vault: 0., drum: None, porch: None, portal: None }
+    Hall { from, to, bridged: false, left, right, top, wall, stripe, roof, glass, round: false, plain: false, stone: false, tile, belt: None, ceiling: None, vault: 0., drum: None, porch: None, portal: None }
 }
 
 // Photo readings in docs/seoul-line1-surface-stations.md. Colours and heights
@@ -153,7 +156,7 @@ static FORMS: [(&str, Form); 82] = [
     ("159", Form { hall: Some(hall([-25.7, 52.3, -23.5, 23.6], 12.8, [0xdde1e1, 0x8fb0d2, 0xb9bebd, 0x4f6f86, 0xcfd9e2])), ..form(Roof::Arch, 1) }),
     ("160", Form { skylight: Some(0x8fdccb), ..form(Roof::Arch, 1) }),
     ("P142", Form { hall: Some(Hall { round: true, belt: Some(0xa5644a), vault: 3.2, ..hall([-17.6, 38.5, -21.3, 39.8], 13.6, [0xcdbfb2, 0x9c6a55, 0xd9dcdb, 0x4d7f7a, 0xe6e3da]) }), ..form(Roof::Fold, 2) }),
-    ("P143", Form { splay: true, hall: Some(Hall { round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
+    ("P143", Form { splay: true, hall: Some(Hall { bridged: true, round: true, belt: Some(0x9c6248), vault: 3.4, ..hall([-58.2, 28.8, -15.4, 16.7], 12.6, [0xcbb692, 0xb6a17e, 0xa7a49a, 0x3f6a6c, 0xe2dfd8]) }), ..form(Roof::Gull, 1) }),
     ("P144", Form { hall: Some(hall([-47.7, 21.4, -22.5, 22.5], 12.4, [0xc9c7be, 0x4c8f7b, 0xa4a7a3, 0x4a6066, 0xd9d6cc])), ..form(Roof::Wing, 1) }),
     ("P145", Form { hall: Some(hall([102.8, 142.1, -28.4, 24.9], 11.8, [0xe2e0d8, 0xa77b5d, 0xd1d0c9, 0x54666d, 0xd5d3cb])), ..form(Roof::Wing, 1) }),
     ("P146", Form { hall: Some(hall([101.8, 138.2, -22.9, 43.4], 11.6, [0xd5cdb8, 0x5db09f, 0x79bba9, 0x47595e, 0xd5d3cb])), ..form(Roof::Wing, 1) }),

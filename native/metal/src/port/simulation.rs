@@ -1130,7 +1130,7 @@ impl Simulation {
             self.speed = 0.;
         }
         let dx = dynamics::travel(v, self.speed, dt);
-        self.position += dx;
+        self.position = course.shift(self.position, dx);
         self.distance_travelled += dx;
         self.update_changeover(auto);
         match &mut self.changeover {

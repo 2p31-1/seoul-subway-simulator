@@ -121,6 +121,52 @@ pub fn refine_hanyang(mut geometry: Geometry) -> Geometry {
     geometry
 }
 
+/// The top of the slab as it shows from the campus: joints every 6 m, a low
+/// coping with a pipe rail on the road side, and dirt where rain collects.
+/// The amounts are estimates; no photograph looks down on it from close by.
+pub fn hanyang_roof(b: &Batch, st: &Platform, lo: f64, hi: f64) {
+    let dir = b.course.dir;
+    let (west, east) = if dir == 1. { (lo, hi) } else { (hi, lo) };
+    let mid = (lo + hi) / 2.;
+    let at = |t: f64| st.d + t * dir;
+    let top = 7.42;
+    let run = |from: f64, to: f64| (js::min(at(from), at(to)), js::max(at(from), at(to)));
+    // The coping of `hanyang_seoul` starts 9 m past the middle.
+    for x in [lo, hi] {
+        let (u, v) = run(-st.half, -5.);
+        b.sweep(Mat::CEMENT, u, v, &[P(x - 0.17, 7.4), P(x - 0.17, 7.76), P(x + 0.17, 7.76), P(x + 0.17, 7.4)], 0xd9d7cd, 2., 3.2);
+    }
+    for (from, to) in [(-st.half, -5.), (9., st.half)] {
+        let (u, v) = run(from, to);
+        // Damp dirt along both copings and in the shallow gutter between the tracks.
+        for (x, w, color) in [(lo + 0.62, 0.45, 0x8d8a80), (hi - 0.62, 0.45, 0x8d8a80), (lo + 1.5, 0.43, 0xa9a69b), (hi - 1.5, 0.43, 0xa9a69b), (mid, 0.3, 0x77756d)] {
+            b.sweep(Mat::CEMENT, u, v, &[P(x - w, top + 0.006), P(x + w, top + 0.006)], color, 3., 3.2);
+        }
+        for x in [lo + (hi - lo) / 3., hi - (hi - lo) / 3.] {
+            b.sweep(Mat::BASE, u, v, &[P(x - 0.03, top + 0.01), P(x + 0.03, top + 0.01)], 0x6f7069, 1., 3.2);
+        }
+        let rail = west - (west - mid).signum() * 0.02;
+        for h in [0.78, 1.32] {
+            b.sweep(Mat::STEEL, u, v, &[P(rail - 0.025, top + h), P(rail, top + h + 0.03), P(rail + 0.025, top + h)], 0x9ca19e, 1., 3.2);
+        }
+        for t in js::through(from + 0.5, to - 0.5, 2.) {
+            b.box_(Mat::STEEL, at(t), rail, top + 0.82, 0.045, 1.0, 0.045, 0x8f9592);
+        }
+    }
+    for t in js::upto(-st.half + 6., -5., 6.) {
+        b.box_(Mat::BASE, at(t), mid, 7.428, hi - lo - 0.38, 0.031, 0.074, 0x797b74);
+    }
+    // Rain runs off the copings through spouts and leaves rust and moss below them.
+    for t in js::upto(-st.half + 9., st.half, 12.) {
+        if js::abs(t - 2.) < 12. {
+            continue;
+        }
+        let u = east + (mid - east).signum() * 0.9;
+        b.box_(Mat::RUBBER, at(t), u, top + 0.012, 0.32, 0.02, 0.32, 0x3c3d39);
+        b.box_(Mat::CEMENT, at(t + 0.9), u + (mid - east).signum() * 0.7, top + 0.004, 2.1, 0.012, 1.7, 0x7d7a6e);
+    }
+}
+
 pub fn hanyang_seoul(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
     let dir = b.course.dir;
     let west = if dir == 1. { lo } else { hi };

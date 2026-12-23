@@ -1,9 +1,13 @@
 //! 웹의 셰이더를 조립해 WGSL로 옮긴다. `seoul-render`의 빌드 스크립트가 늘 쓰는 변형을 미리
 //! 옮겨 앱에 넣고, 앱은 그 목록에 없는 변형만 실행 중에 같은 함수로 옮긴다.
 pub mod glsl;
+mod look;
 pub mod program;
 pub mod rider;
 pub mod skins;
+
+/// 광택 있는 면에 주변을 비추는 두 단계. 웹에는 없어 처음부터 WGSL로 쓴다.
+pub const GLOSS: &str = include_str!("gloss.wgsl");
 
 use program::{LIBRARY, Params, Source, assemble};
 
