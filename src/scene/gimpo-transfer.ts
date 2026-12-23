@@ -30,34 +30,71 @@ export function gimpoLayout(st:Platform,dir:number){
 function directionSign(b:Batch,upper:boolean,nine:boolean){
   const key='gimpo-'+(upper?'B3':'B4')+(nine?'-9':'-AREX')
   if(!b.kit.has(key)){
-    const line=nine?'9호선':'공항철도'
-    const to=nine?(upper?'중앙보훈병원':'개화'):(upper?'서울역':'인천공항2터미널')
-    const en=nine?(upper?'VHS Medical Center':'Gaehwa'):(upper?'Seoul Station':'Incheon Airport Terminal 2')
+    const to=upper?'중앙보훈병원':'개화',en=upper?'VHS Medical Center':'Gaehwa'
     b.kit.sign(key,canvasMap(960,160,(ctx,w,h)=>{
-      ctx.fillStyle=nine?'#574b35':'#007fb6';ctx.fillRect(0,0,w,h)
-      ctx.fillStyle=nine?'#be9e58':'#004e82';ctx.fillRect(0,0,154,h)
+      if(!nine){
+        // Sky blue over the doors, in two lines: photos 4923, 5475 and 18824.
+        ctx.fillStyle='#1497e2';ctx.fillRect(0,0,w,h)
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff'
+        ctx.font='bold 74px sans-serif';ctx.fillText((upper?'서울역':'인천국제공항')+' 방면',480,60,880)
+        ctx.font='38px sans-serif';ctx.fillText(upper?'To Seoul Station':"To Incheon Int'l Airport",480,126,880)
+        return
+      }
+      ctx.fillStyle='#574b35';ctx.fillRect(0,0,w,h)
+      ctx.fillStyle='#be9e58';ctx.fillRect(0,0,154,h)
       ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff'
       ctx.font='bold 82px sans-serif';ctx.fillText(upper?'B3':'B4',77,83)
-      ctx.font='bold 58px sans-serif';ctx.fillText(line+'  '+to+' 방면',555,56,775)
-      ctx.font='36px sans-serif';ctx.fillText((nine?'Line 9':'AREX')+'   '+en,555,122,774)
+      ctx.font='bold 58px sans-serif';ctx.fillText('9호선  '+to+' 방면',555,56,775)
+      ctx.font='36px sans-serif';ctx.fillText('Line 9   '+en,555,122,774)
     }),1.04)
   }
   b.ownSign(key)
   return key
 }
 
+/** Slate plate on the columns of the airport side. Seen from the doors the
+ * trains leave to the right on B3 and to the left on B4: photos 2089, 41321,
+ * 2281 and 24343. */
+function arexPlate(ctx:CanvasRenderingContext2D,w:number,h:number,upper:boolean){
+  ctx.fillStyle='#3d454b';ctx.fillRect(0,0,w,h)
+  ctx.fillStyle='#1d9be4';ctx.beginPath();ctx.arc(192,106,66,0,Math.PI*2);ctx.fill()
+  // A train head on rails.
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(160,62,64,70,18);ctx.fill()
+  ctx.fillStyle='#1d9be4';ctx.fillRect(169,78,46,24)
+  for(const x of [174,210]){ctx.beginPath();ctx.arc(x,117,5,0,Math.PI*2);ctx.fill()}
+  ctx.strokeStyle='#fff';ctx.lineWidth=6;ctx.beginPath()
+  for(const o of [-1,1]){ctx.moveTo(192+o*18,134);ctx.lineTo(192+o*32,158)}
+  ctx.moveTo(168,148);ctx.lineTo(216,148);ctx.stroke()
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle'
+  ctx.font='bold 58px sans-serif';ctx.fillText('김포공항',192,224,300)
+  ctx.font='30px sans-serif';ctx.fillText("Gimpo Int'l Airport",192,274,300)
+  ctx.font='22px sans-serif';ctx.fillText('金浦空港 · 金浦机场',192,308,300)
+  ctx.fillRect(28,344,328,4)
+  const s=upper?1:-1,left=upper?34:128
+  const stops=upper?[['마곡나루','Magongnaru'],['서울역','Seoul Station']]:[['계양','Gyeyang'],['인천국제공항',"Incheon Int'l Airport"]]
+  ctx.textAlign='left'
+  for(const [i,[ko,en]] of stops.entries()){
+    ctx.font='bold 32px sans-serif';ctx.fillText(ko,left,392+i*76,222)
+    ctx.font='20px sans-serif';ctx.fillText(en,left,422+i*76,222)
+  }
+  ctx.lineWidth=11;ctx.beginPath()
+  const x=192+s*122
+  ctx.moveTo(x-s*36,440);ctx.lineTo(x+s*32,440);ctx.moveTo(x+s*4,410);ctx.lineTo(x+s*34,440);ctx.lineTo(x+s*4,470);ctx.stroke()
+}
+
 function levelSign(b:Batch,upper:boolean,nine:boolean){
   const key='gimpo-pillar-'+(upper?'B3':'B4')+(nine?'-9':'-AREX')
   if(!b.kit.has(key)){
-    b.kit.sign(key,canvasMap(384,480,(ctx,w,h)=>{
+    if(!nine)b.kit.sign(key,canvasMap(384,528,(ctx,w,h)=>arexPlate(ctx,w,h,upper)))
+    else b.kit.sign(key,canvasMap(384,480,(ctx,w,h)=>{
       ctx.fillStyle='#14171c';ctx.fillRect(0,0,w,h)
-      ctx.fillStyle=nine?'#827559':'#5f727d';ctx.fillRect(0,295,w,185)
+      ctx.fillStyle='#827559';ctx.fillRect(0,295,w,185)
       ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff'
       ctx.font='bold 76px sans-serif';ctx.fillText(upper?'지하3층':'지하4층',192,85)
       ctx.font='bold 100px sans-serif';ctx.fillText(upper?'B3':'B4',192,210)
       ctx.font='bold 52px sans-serif'
-      ctx.fillText(nine?(upper?'중앙보훈병원':'개화 방면'):(upper?'서울역 방면':'인천공항 방면'),192,357,355)
-      ctx.font='36px sans-serif';ctx.fillText(nine?'9호선  Line 9':'공항철도  AREX',192,426,350)
+      ctx.fillText(upper?'중앙보훈병원':'개화 방면',192,357,355)
+      ctx.font='36px sans-serif';ctx.fillText('9호선  Line 9',192,426,350)
     }))
   }
   b.ownSign(key)
@@ -201,11 +238,21 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       b.pole('paint',d,x(u),(ceiling+f)/2,.7,ceiling-f,tint(detail?.postColor??survey.postColor??0xbfc2c1,1.5))
       b.pole('rubber',d,x(u),f+centre,.72,height??.175,detail?.base??survey.base??0x33363a)
       const q=x(u)-s*.711
-      b.box('base',d,q,f+1.81,.045,.88,.71,0x282b2f)
-      b.face(pillar,d,q-s*.025,f+1.81,.7,.875,-s*HALF)
-      for(const offset of [1.62,3.63,5.86]){
+      const tall=local?.875:.9625
+      b.box('base',d,q,f+1.81,.045,tall+.005,.71,0x282b2f)
+      b.face(pillar,d,q-s*.025,f+1.81,.7,tall,-s*HALF)
+      for(const offset of upper?[1.62,3.63,5.86]:[5.86]){
         b.box('base',d,edge+s*offset,ceiling-.061,.37,.115,4.92,grey)
         b.box('strip',d,edge+s*offset,ceiling-.131,.27,.035,4.75,0xfff8e8)
+      }
+      if(!upper){
+        // Square panels and short cross lights take turns over the doors on
+        // B4: photos 18824 and 41324. Their spacing is an estimate.
+        const u=edge+s*2.45
+        b.box('base',d-1.875,u,ceiling-.02,1.26,.04,1.26,0x9a9c9c)
+        for(const o of [-.305,.305])b.box('strip',d-1.875,u+o,ceiling-.045,.58,.02,1.2,0xf6f8fb)
+        b.box('base',d+1.875,u,ceiling-.035,1.34,.07,.24,grey)
+        b.box('strip',d+1.875,u,ceiling-.078,1.27,.02,.17,0xfff8e8)
       }
       if(i%2===0){
         const y=f+2.56

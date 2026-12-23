@@ -668,9 +668,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.stroke(new Path2D('M78 196H112V160H146V124H180V88H214'))
       return
     }
-    p.fillStyle=yellow;p.fillRect(0,0,1024,256)
+    // Amber on the maglev, with the arrow up although the stairs go down: 466 and 6440.
+    p.fillStyle=maglev?'#efa71f':yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
-      p.save();if(low){p.translate(0,250);p.scale(1,-1)}
+      p.save();if(low&&!maglev){p.translate(0,250);p.scale(1,-1)}
       p.fillStyle=ink;p.fill(new Path2D('M78 211V93L25 146V106L92 39L159 106V146L106 93V211Z'));p.restore()
     }
     label(p,'나가는 곳',combined?374:gangnam?393:482,130,combined?103:152,combined?397:588,ink,600)
