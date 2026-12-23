@@ -75,6 +75,8 @@ export type Fit={
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,mosaic?:boolean,
+    /** Columns stand only next to the stairs. */
+    sparse?:boolean,
     /** Colour of every second column on an island, with timber benches between them. */
     other?:number,
     /** Two rows on an island, each this far from its centre line, with benches between. */
@@ -390,7 +392,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
       const u=fit.columns.u??3
-      for(const [i,d] of marks(fit.columns.pitch,fit.columns.pitch/2).entries())if(!inWell(d,1.2))column(d,at(u),i,s,inWell(d,fit.columns.pitch+1.2))
+      for(const [i,d] of marks(fit.columns.pitch,fit.columns.pitch/2).entries()){
+        const near=inWell(d,fit.columns.pitch+1.2)
+        if(!inWell(d,1.2)&&(near||!fit.columns.sparse))column(d,at(u),i,s,near)
+      }
     }
     // Panels, a grey door and a green lamp on the plain end of the platform.
     const back=end>0?a:z,q=back-(-end)*.2

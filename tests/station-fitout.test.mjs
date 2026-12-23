@@ -148,3 +148,20 @@ test('upright plates point the way the train on that side runs',()=>{
     }
   }
 })
+test('wide Shinbundang platforms leave an aisle behind their columns, and Jeongja has columns only by the stairs',()=>{
+  const wide=['D07','D08','D09','D10','D11','D14','D15','D16','D17']
+  for(const dir of [-1,1]){
+    const {plan,tracks}=departure(db,'Kg',dir>0?0:15,dir),c=new Course(plan.line,dir,tracks)
+    for(const id of [...wide,'D12','D13']){
+      const st=c.stations.find(s=>s.stop.code===id),fit=fitting(c,st),w=st.width,e=st.edge,gap=gapAt(c,st.d),shafts=[]
+      assert.equal(w,wide.includes(id)?7.7:5.8,id)
+      class Watch extends Batch{pole(key,d,x,y,r,h,...rest){if(r>.6&&h>2)shafts.push([d-st.d,x]);super.pole(key,d,x,y,r,h,...rest)}}
+      const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
+      fitStation(new Watch(c,kit),st,fit,[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}],labels,
+        st.d-st.half,st.d+st.half,c.line.train.floor-.026,proportions(c).roof+.18,-e-w,gap+e+w)
+      assert.equal(shafts.length>0,id!=='D13',id)
+      if(wide.includes(id))for(const [,x] of shafts)assert(Math.min(Math.abs(x+e+w),Math.abs(gap+e+w-x))-fit.columns.r>3,id)
+      if(id==='D12')for(const [d] of shafts)assert(Math.abs(Math.abs(d)-19.6)<16,id+' '+d.toFixed(1))
+    }
+  }
+})

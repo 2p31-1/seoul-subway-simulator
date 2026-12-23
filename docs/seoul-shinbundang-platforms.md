@@ -12,7 +12,7 @@
 | 양재시민의숲 | 자주색 바탕에 짙은 점무늬. 벽에 매화 가지 장식이 이어진다. | [역명판](https://www.youtube.com/watch?v=rnxjEB6cnfQ&t=0s), [승강장](https://m.blog.naver.com/gtree5115/224401616060) |
 | 청계산입구 | 초록 바탕에 나무줄기 무늬. 노란 원기둥이 있다. | [벽면](https://commons.wikimedia.org/wiki/File:Cheonggyesan_Station_3.JPG) |
 | 판교 | 파란 바탕에 동심원 무늬. | [역명판](https://commons.wikimedia.org/wiki/File:20240907_%EC%8B%A0%EB%B6%84%EB%8B%B9%EC%84%A0_%ED%8C%90%EA%B5%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/pangyo) |
-| 정자 | 보라 바탕에 휜 줄기 무늬. 승강장이 좁고 기둥이 없다. | [벽면](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_B03.jpg) |
+| 정자 | 보라 바탕에 휜 줄기 무늬. 승강장이 좁고, 계단 옆에만 노란 원기둥이 있다. | [벽면](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_B03.jpg) |
 | 미금 | 주황 바탕에 벌집 무늬. 기둥 없이 긴 벽이 이어지고 천장 등이 촘촘하다. | [역명판](https://commons.wikimedia.org/wiki/File:%E7%BE%8E%E9%87%9102.jpg), [승강장](https://commons.wikimedia.org/wiki/File:%E7%BE%8E%E9%87%9101.jpg) |
 | 동천 | 초록 바탕에 물결 그물 무늬. 회색 틀에 나무 판을 얹은 의자. | [역명판](https://commons.wikimedia.org/wiki/File:Q21025128_Dongcheon_A01.jpg), [승강장](https://commons.wikimedia.org/wiki/File:Q21025128_Dongcheon_A02.jpg) |
 | 수지구청 | 하늘색 바탕에 비스듬한 줄. 계단 옆 원기둥은 노란색이다. | [역명판](https://commons.wikimedia.org/wiki/File:Q21025129_Suji-gu_Office_Station_A01.jpg), [승강장](https://commons.wikimedia.org/wiki/File:Q21025129_Suji-gu_Office_Station_A02.jpg) |
@@ -62,9 +62,11 @@
 - 강남, 양재, 양재시민의숲, 판교의 승강장은 8량 길이인 165 m다. [같은 영상](https://www.youtube.com/watch?v=te6Zs1Dt26g)의 정차 장면(276, 408, 546, 1119초)에서 6량 열차 앞으로 한 량쯤 유리벽 승강장이 더 이어진다. 165 m는 9호선 8량 승강장 도면 값을 빌린 추정이다. 청계산입구와 정자는 안전문이 끝난 앞뒤로 문 선과 같은 면의 막힌 벽이 이어진다(723·726초, 1296·1317~1365초). 청계산입구는 민 콘크리트, 정자는 블록 쌓기다. 웹에서는 승강장 양 끝에 14 m씩 세웠고, 이 길이와 블록 크기(0.2×0.4 m)는 추정이다. 신사·신논현과 미금부터 광교중앙까지는 승강장이 열차 끝에서 끝나 그대로 두었다.
 - 강남~정자는 안전문 위를 민 콘크리트 면으로 막았다. 같은 영상에서 확인했다.
 - 상대식 역의 두 선로 사이에는 깊은 네모 기둥을 3 m마다 세웠다. [운전실 영상](https://www.youtube.com/watch?v=te6Zs1Dt26g)의 신사와 강남~상현 정차 구간에 보인다. 신논현은 같은 영상 3:30에 이어진 벽이 보여 벽으로 막았다. 기둥 길이 1 m와 간격은 어림값이고, 폭은 두 차체 사이에 남는 자리에 맞췄다.
+- 강남~판교와 동천~상현 아홉 역은 기둥 뒤로 에스컬레이터와 통로가 들어갈 만큼 승강장이 넓다. 벽까지 보이는 강남, 양재시민의숲, 수지구청, 성복 사진에서 지름 1.3 m 기둥을 자로 삼아 재면 6~8.5 m가 나와 폭을 7.7 m로 두었다. 나머지 역은 기둥 배치가 같아 그 값을 빌렸다. 신사, 신논현, 정자, 미금은 전체 폭이 보이는 사진이 없어 5.8 m를 그대로 쓴다.
+- 천장 등은 강남~판교에서 두 개씩 이어 기둥 뒤에만, 동천~상현에서는 기둥 앞뒤에 한 줄씩 단다. 줄의 자리와 간격은 사진 추정이다.
 - 천장 높이 3.24 m, 벽판 1.2×0.62 m, 기둥 지름과 9.6 m 간격은 2.1 m 높이의 안전문과 견주어 잡았다.
 - 계단은 모든 역에서 승강장 가운데 양쪽에 하나씩 둔다. 실제 계단 수와 자리는 확인하지 못했다.
-- 바닥의 어두운 막대는 2011년 구간과 미금 사진에서만 보여 그 역에만 넣었다. 자리와 개수는 추정했다.
+- 바닥의 어두운 막대는 2011년 구간과 미금~상현 사진에 보여 그 역에만 넣었다. 자리와 개수는 추정했다.
 - 신사의 기둥 간격은 넓게 잡았다. 신논현 승강장 사진 한 장에는 벽 쪽 원기둥이 보이지만 자리를 알 수 없어 넣지 않았다.
 
 논현은 [지도 자료](../public/data/seoul.json)의 선로와 승강장 순서도 가운데 승강장을 가리킨다. 두 선로 사이는 다른 섬식 역과 같은 값을 쓴다. [시험](../tests/station-fitout.test.mjs)은 두 방향 모두 선로와 문 앞 통로가 비어 있는지 확인한다.

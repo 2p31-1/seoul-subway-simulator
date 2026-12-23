@@ -439,12 +439,15 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     if(nine&&labels[j].code==='907')return {i,d,src:i,platformLength,siding,side:(inner?-1:1) as Dir,
       layout:'twin' as const,width:6.15,ground,platformDepth:ground-altitude,platform:String(platform)}
+    // Behind the columns there is room for the escalators and a second aisle
+    // (photographs of these nine stations). Estimated from the 1.3 m columns.
+    const wideShin=line.code==='Kg'&&/^D(0[7-9]|1[014-7])$/.test(id)
     if(gimpo)return {i,d,src:i,platformLength,side:(nine?-dir:dir) as Dir,layout:'stacked' as const,
       level:upper?'B3':'B4',ground,platformDepth:ground-altitude,width:18,platform:String(dir===1?2:1)}
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:island||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:island||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:wideShin?7.7:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
