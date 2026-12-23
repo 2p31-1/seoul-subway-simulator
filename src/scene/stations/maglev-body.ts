@@ -2,6 +2,7 @@ import {HALF,tint} from '../geometry.ts'
 import {across,along,type Shed} from './arex-parts.ts'
 import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 import type {Form} from './maglev.ts'
+import {maglevExit} from './maglev-exit.ts'
 import {parkingRing,ringDeck} from './maglev-ring.ts'
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
@@ -79,7 +80,7 @@ export function maglevBody(s:Shed,form:Form){
     // Giant V braces run from the piers to the eaves at Water Park.
     if(code==='105')for(const e of [-1,1])for(const o of [0,.42])
       bar(s,[mid+e*1.2,x(.6+o*.2),under-1.2],[mid+e*13,x(1.9+o*.2),edge(mid+e*13)-.05],.36,0xdadddd,'base')
-    street(s,x,p-6.5,under,labels.entrance)
+    maglevExit(s,x,p-6.5,under,labels.entrance,k*dir<0&&(code==='104'||code==='106'))
   }
   // End walls of the glazed stair rooms, clear of the running lines.
   for(const [t,e] of [[from,-1],[to,1]] as const)for(const k of [-1,1]){
@@ -103,22 +104,6 @@ export function maglevBody(s:Shed,form:Form){
     const low=ground(s,t,q(k,w-2.4))-1
     b.pole('base',along(s,t),c+k*(w-2.4),(low+under)/2,.62,under-low,0xb3b4b0)
   }
-}
-
-/** The covered steps down to the pavement under a blue name board. */
-function street(s:Shed,x:(o:number)=>number,top:number,under:number,sign:string){
-  const {b}=s,low=ground(s,top-7,x(1.6)),run=Math.max(3,(under-low)*1.75),n=Math.max(2,Math.round((under-low)/.17))
-  const h=(e:number)=>under+(low-under)*e,t=(e:number)=>top-run*e
-  for(let i=0;i<n;i++)mass(s,'cement',t((i+.5)/n),x(1.6),h((i+1)/n)-.1,2.5,.2,run/n+.02,0xa9aba8)
-  for(const o of [.3,2.9]){
-    panel(s,'glass',[t(0),x(o),h(0)+.1],[t(1),x(o),h(1)+.1],[t(1),x(o),h(1)+2.5],[t(0),x(o),h(0)+2.5],0xa5cfc6)
-    for(const e of [0,.5,1])bar(s,[t(e),x(o),h(e)],[t(e),x(o),h(e)+2.6],.06,0xe2e4e3)
-    bar(s,[t(0),x(o),h(0)+2.6],[t(1),x(o),h(1)+2.6],.07,0xe2e4e3)
-  }
-  panel(s,'base',[t(0),x(.1),h(0)+2.7],[t(1.12),x(.1),h(1.12)+2.7],[t(1.12),x(3.1),h(1.12)+2.7],[t(0),x(3.1),h(0)+2.7],0xe8eaea)
-  mass(s,'paint',t(1.14),x(1.6),h(1.12)+2.75,3.4,.72,.24,0x2f7fd0)
-  const dir=b.course.dir
-  b.face(sign,along(s,t(1.14)-.14),across(s,x(1.6)),h(1.12)+2.75,3.2,.64,dir>0?0:Math.PI)
 }
 
 /** The roof at the car park: a flat oval disc with a thick rounded rim and a
