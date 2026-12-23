@@ -598,7 +598,10 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       // Fixtures over the walkway, clear of the columns and stairs.
       if(form.grille!==undefined){
         const back1=centre?mid-1.2:back+s*.12,reach=form.grilleAt==='patch'?2.3:1.5
-        if(form.grilleAt==='all'||form.grilleAt==='grid')grille(a+.2,z-.2,centre?left+.95:back,centre?right-.95:edge-s*.95,h-.012)
+        // Dongdaemun (#270) and Jongno 5-ga (#61, #4433) keep a metre of smooth
+        // panels between the lamps over the doors and the slats.
+        const rim=form.grilleAt==='all'&&form.lampLine?1.95:.95
+        if(form.grilleAt==='all'||form.grilleAt==='grid')grille(a+.2,z-.2,centre?left+rim:back,centre?right-rim:edge-s*rim,h-.012)
         else for(let d=r.d-Math.floor((r.d-a-4)/12.4)*12.4;d<z-3;d+=12.4){
           const raft=form.grilleAt==='raft',x0=raft&&!centre?back+s*.6:back1,x1=centre?mid+1.2:x0+s*reach,low=raft?h-.24:h-.012
           grille(d-1.8,d+1.8,x0,x1,low)
