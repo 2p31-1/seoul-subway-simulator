@@ -94,6 +94,24 @@
 - 청구 대합실은 흰 판을 두른 네모기둥이다. 승강장의 타일 원기둥과 다르다.
 - 위층은 난간 뒤 3.4 m만 있고 걸어 올라갈 수 없다. 대청의 붉은 천장과 고속터미널의 트러스는 만들지 않았다.
 
+## 3·4호선에서 한 역에만 있는 부품
+
+개찰구 둘레 사진에서 본 것을 `line34-halls.ts`에 역마다 따로 두었다. 크기와 대합실 안의 자리는 추정이다. 쌍문 원통 속 화면과 별내별가람 유리 그림은 내용을 옮기지 않았다.
+
+| 역 | 부품 | 사진 |
+|---|---|---|
+| 홍제 324 | 벽을 두르는 갈색 타일 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223113301443) |
+| 매봉 343 | 천장 아래 굵은 둥근 배관 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664074301) |
+| 별내별가람 408 | 개찰구 옆 벽의 색유리 판. 그림은 옮기지 않고 색 조각만 둠 | [사진](https://commons.wikimedia.org/wiki/File:20240910_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_%EA%B0%9C%EC%B0%B0%EA%B5%AC.jpg) |
+| 쌍문 413 | 개찰구 앞에 갈색 받침과 머리를 단 유리 원통 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222718022559) |
+| 미아 415 | 개찰구 위 붉은 갈색 살 천장 | [사진](https://commons.wikimedia.org/wiki/File:Miasta04.jpg) |
+| 동대문역사문화공원 422 | 개찰구 옆 갈색 벽돌 벽과 막힌 아치 둘 | [사진](https://commons.wikimedia.org/wiki/File:Ddmstdm09.jpg) |
+| 숙대입구 427 | 벽의 갈색 가로줄 두 쌍과 세 줄씩 선 세로줄 | [1](https://m.blog.naver.com/qkrtmdwns0x/222647597081), [2](https://m.blog.naver.com/qkrtmdwns0x/222647597081) |
+| 신용산 429 | 벽을 따라 계단꼴로 내려가는 파란 타일 | [1](https://commons.wikimedia.org/wiki/File:Q497868_Sinyongsan_A03.jpg), [2](https://m.blog.naver.com/qkrtmdwns0x/222786911736) |
+| 인덕원 440 | 천장의 청록 띠 사이를 비스듬히 잇는 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721792904) |
+| 평촌 441 | 콘크리트 살이 깊은 격자 천장과 네모 등 | [1](https://commons.wikimedia.org/wiki/File:Pyeongchst03.jpg), [2](https://commons.wikimedia.org/wiki/File:Pyeongchst02.jpg) |
+| 범계 442 | 개찰구 위를 가로지르는 초록 천장 판 | [사진](https://commons.wikimedia.org/wiki/File:Beomgyest01.jpg) |
+
 ## 선로 위 대합실
 경의중앙선 스무 역, 경춘선 신내와 사릉, 서해선 일산에서 곡산까지, 안산과 오이도는 역사가 선로를 가로질러 있고 승강장 계단이 그 바닥으로 올라온다. 전에는 계단 끝이 속이 찬 상자에 막혔다. 지금은 [속이 빈 껍데기와 짧은 대합실](../src/scene/stations/bridge-hall.ts)을 놓아 걸어 들어갈 수 있다. 문산, 금릉, 운정, 야당, 탄현, 일산, 풍산, 백마, 곡산, 대곡, 행신, 강매, 수색, 도농, 덕소, 양수, 아신, 양평, 원덕, 용문이 경의중앙선 스무 역이다. 안산과 오이도의 개찰구는 은색이다.
 

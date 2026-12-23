@@ -9,6 +9,7 @@ import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
 import {buildHall,buried,exitNumbers,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
+import {lineHall,lineHallKeys} from '../src/scene/stations/line34-halls.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
@@ -267,4 +268,24 @@ test('the halls of the Goldline and the airport railway stand over the end with 
     }
   }
   assert.equal(visit('Km','구래',1).hall,undefined)
+})
+test('features of single halls on Lines 3 and 4 stay clear of the walk, the stairs and the way out',()=>{
+  for(const key of lineHallKeys)for(const dir of [1,-1]){
+    const [route,id]=key.split('/'),name=net[route].stops.find(q=>q.code===id).name
+    const {hall,m}=visit(route,name,dir),{left,right,a,z,gate,y,well:[,w1]}=hall,top=y+2.95
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit)
+    const parts=[],add=(k,d,x,y0,y1,x0,x1,d0=d,d1=d)=>parts.push({k,d,x,y0,y1,x0,x1,d0,d1})
+    b.box=(k,d,x,h,w,t,l)=>add(k,d,x,h-t/2,h+t/2,x-w/2,x+w/2,d-l/2,d+l/2)
+    b.pole=(k,d,x,h,r,t)=>add(k,d,x,h-t/2,h+t/2,x-r,x+r,d-r,d+r)
+    b.pipe=(k,u,v,x,h,r)=>add(k,(u+v)/2,x,h-r,h+r,x-r,x+r,u,v)
+    b.sweep=(k,u,v,p)=>add(k,(u+v)/2,p[0][0],Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),u,v)
+    lineHall(b,key,{left,right,a,z,gate,y,top})
+    assert.ok(parts.length||key==='K4/440',key)
+    for(const p of parts){
+      assert.ok(p.x0>=left-.001&&p.x1<=right+.001&&p.y0>=y-.001&&p.y1<=top+.001&&p.d0>=a-.001&&p.d1<=z+.001,key+' '+JSON.stringify(p))
+      // Overhead, flat against a wall, or the drum in the open area.
+      const wall=p.x1<left+.1||p.x0>right-.1
+      assert.ok(wall||p.y0>y+2.15||key==='K4/413'&&p.d0>gate+5&&p.d1<z-3&&p.d0>w1+1,key+' '+JSON.stringify(p))
+    }
+  }
 })
