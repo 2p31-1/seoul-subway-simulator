@@ -27,3 +27,12 @@
 | 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
 | 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
+
+## 웹판(`feature/web`)의 알려진 문제
+
+갈라질 때의 웹판(d3df1d5f6)을 검사해서 나온 것이다. 앱에서도 같은지는 보지 않았다.
+
+- **막힌 출구**: 합정 2번, 천호 10번(5호선 두 계통 모두), 숭실대입구 1번, 노량진 8번(9호선)은 `audit-walk`에서 출구 입구에 걸린다. 그 밖에 걷기 실패가 더 있으며, 이 가운데 34건은 전부터 있던 것인지 가리지 못했다.
+- **풍무역 계단**: 고촌 방면 승강장에서 계단 끝까지 10.5 m를 남기고 멈춘다. 천장 살이 승강장이 아니라 계단 구멍 위에 깔리기 때문으로 보인다(`src/scene/stations/fitout.ts`).
+- **광명셔틀의 옆 선로**: `audit-envelope --stations K1G`에서 걸림 1,141건, `jump` 2건이 나온다. 운전하는 선로에는 걸림이 없다. 대부분 광명역 가까이에서 여러 선로의 침목이 겹치는 자리이고, 터널 안에서는 갈라지는 선로에 벽 설비가 최대 1.6 m 들어온다. K1D와 K1S는 0건이다. 앱에서는 45 빌드에서 이 구내를 새로 만들었다.
+- **가평 터널 앞 다리**: 다리가 끝나는 곳에서 난간이 끊겨 있다.
