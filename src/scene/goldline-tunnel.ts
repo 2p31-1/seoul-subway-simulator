@@ -134,12 +134,12 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
     return (.42+.5*pool*pool)*(.45+.55*Math.min(1,Math.max(0,y)/2.4))
   }
   const vault=shape==='vault'
-  b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xb9bbb1,4.8,1.5,centre,light,false,width)
+  b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xaec4b9,4.8,1.5,centre,light,false,width)
   if(!b.kit.has(spill))b.kit.set(spill,new MeshBasicMaterial({map:b.kit.material('liner').map,
     transparent:true,depthWrite:false,blending:AdditiveBlending}))
   const skin=.985
   const inner=(vault?goldlineVault(side):tunnelProfile('box',side,roof)).map(([x,y]):ProfilePoint=>[x*skin,y>spring?spring+(y-spring)*skin:y])
-  b.sweep(spill,a,z,inner,0xdcdacb,4.8,3.5,centre,glow,false,width)
+  b.sweep(spill,a,z,inner,0xcfe3d6,4.8,3.5,centre,glow,false,width)
   b.sweep('bed',a,z,[[-side,-.38],[side,-.38]],0x4c4d4d,3,1.5,centre,undefined,false,width)
   // Lining joints of the travelling formwork.
   if(vault)repeat(a,z,10,d=>{
@@ -174,7 +174,7 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
     repeat(a,z,pitch,d=>{
       const q=centre(d)+s*(half(d)*v-.09)
       b.pole('steel',d,q+s*.05,lamp+.09,.1,.05,0x777a78)
-      b.pole('lamp',d,q,lamp,.11,.17,0xf2fbf4)
+      b.pole('lamp',d,q,lamp,.14,.2,0xf2fbf4)
     },1.25)
     // Lit guide panels low on the wall.
     repeat(a,z,56,d=>{
