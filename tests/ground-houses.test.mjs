@@ -4,54 +4,11 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import {gapAt} from '../src/scene/way.ts'
-import {crossSection} from '../src/scene/wayside.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
-import {entrances} from '../src/scene/subway-entrances.ts'
 import {groundGate,terminalGate} from '../src/scene/stations/ground-houses.ts'
 
 const net=seoulNetwork(db),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
-function* stops(){
-  for(const route of ['KcN','KcD'])for(const dir of [1,-1]){
-    const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
-    for(const st of c.stations)if(groundGate(c,st))yield {c,st,name:route+' '+st.stop.name+' '+dir}
-  }
-}
 
-test('Uncheon, Imjingang and Dorasan are left on the level, with nothing over the rails',()=>{
-  let count=0
-  for(const {c,st,name} of stops()){
-    count++
-    const m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],box=b.box.bind(b)
-    b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
-    m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
-    const [way,...more]=platformExits(c,st)
-    assert.ok(way&&!more.length,name)
-    assert.equal(way.steps,0,name);assert.equal(way.endY,way.y,name)
-    assert.ok(Math.abs(way.d-st.d)<st.half-3,name)
-    // Out over the edge of the platform.
-    const s=c.layoutSign(way.d),edge=Math.max(...m.aprons.map(p=>st.side*(st.side>0?p.right:p.left)))
-    assert.ok(st.side*way.x*s<edge&&st.side*way.endX*s>edge+2,name)
-    // Head room and no wall on the way. Fare gates stand beside the line.
-    for(let t=0;t<=1;t+=.05){
-      const x=s*(way.x+(way.endX-way.x)*t)
-      for(const o of [-.3,.3])for(const q of boxes)
-        assert.ok(Math.abs(q.d-way.d-o)>q.l/2||Math.abs(q.x-x)>q.w/2||q.y-q.h/2>way.y+2.2||q.y+q.h/2<way.y+.1,name+' '+q.k+' '+t.toFixed(2))
-      assert.ok(boxes.some(q=>Math.abs(q.d-way.d)<q.l/2&&Math.abs(q.x-x)<q.w/2+.01&&Math.abs(q.y+q.h/2-way.y)<.12)||t<.3,name+' floor '+t.toFixed(2))
-    }
-    for(const q of boxes)assert.ok(!(q.w>6&&q.l>4&&q.y>5&&Math.abs(q.x-gapAt(c,st.d)/2)<q.w/2-1),name+' '+q.k+' over the rails')
-  }
-  assert.equal(count,8)
-})
-test('the way in from the street lies in front of the house, on the side of the town',()=>{
-  for(const {c,st,name} of stops()){
-    const e=entrances.find(e=>e.station===st.stop.name),{d,q}=crossSection(c,e.x,e.z,st.d),gate=groundGate(c,st)
-    assert.equal(Math.sign(q),gate.town,name)
-    assert.ok(Math.abs(d-gate.d)<3,name)
-    const past=gate.town>0?q-gapAt(c,d):-q
-    assert.ok(past>28&&past<60,name+' '+past.toFixed(1))
-  }
-})
 test('Seoul Station of the Gyeongui line is left through gates at the end of the island',()=>{
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'KcS',dir===1?0:net.KcS.stops.length-1,dir),c=new Course(plan.line,dir,tracks)

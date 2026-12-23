@@ -1,59 +1,36 @@
 import type {Course,Platform} from '../../course.ts'
 import {HALF,type Batch} from '../geometry.ts'
 import {gapAt} from '../way.ts'
-import {finish,repeats} from './line2-finish.ts'
 import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
 
-// Uncheon, Imjingang and Dorasan stand on the ground beyond Munsan. Their
-// platforms lead straight into a house beside the track. Nothing crosses over
-// the rails. Uncheon: photographs 19318, 29542, 31406, 31407, 36946, 36948.
-// Imjingang: 29545, 31412, 31413, 34833, 36952. Dorasan: 24489, 25740, 26021,
-// 27026, 26352. The side of the town and the places along the line follow the
-// OpenStreetMap footprints listed in `sites`. Sizes are read off doors and
-// are estimates. The model has a platform on each side of two tracks. The one
-// away from the house has a plain porch, which is not in any photograph.
-type House={
-  /** World point on the axis of the door. */
-  x:number,z:number
-  long:number,deep:number,high:number
-  wall:number,floor:number,roof:number
-  form:'brick'|'shed'|'arch'|'tile'
-  /** The far platform is reached by a footbridge, not by a gate of its own. */
-  bridge?:boolean
-  sites:string[]
-}
-const houses:Record<string,House>={
-  K336:{x:-18390.7,z:-34851,long:22,deep:8.4,high:3.9,wall:0xcaa684,floor:0xa39c92,roof:0x8d9092,form:'brick',sites:['-18393 -34849']},
-  K337:{x:-20212.2,z:-35785.2,long:27,deep:13.2,high:4.5,wall:0xc9cbca,floor:0xaaa9a4,roof:0x7b8084,form:'shed',sites:['-20212 -35788']},
-  K338:{x:-23771.8,z:-36956.4,long:62,deep:27,high:7.2,wall:0x6fa3a4,floor:0xb4b1a9,roof:0x8d8478,form:'arch',sites:['-23702 -36920']},
-  // Sindap: 23383, 23385, 23387, 28291.
-  '211-2':{x:6127,z:-417.8,long:23,deep:13,high:6.6,wall:0xe3e5e4,floor:0x7e8183,roof:0xd5d8d8,form:'tile',bridge:true,sites:['6124 -425']}
-}
-const rowOf=(line:string,code:string)=>line==='KcN'||line==='KcD'||line==='K2S'&&code==='211-2'?houses[code]:undefined
-export const groundStation=(line:string,code:string)=>!!rowOf(line,code)
-/** Footprints drawn here instead of with the generic town. */
-export const groundSite=(line:string,x:number,z:number)=>
-  Object.entries(houses).some(([code,h])=>rowOf(line,code)&&h.sites.includes(x+' '+z))
+// Sindap on the Seongsu branch has its ticket hall beside the platform to
+// Sinseol-dong, on the same level (photographs 23383, 23385, 23387, 28291). The
+// other platform is reached by a glass footbridge. The side and the place
+// follow the OpenStreetMap footprint in `site`. Sizes are read off doors and
+// are estimates.
+const house={/** World point on the axis of the door. */x:6127,z:-417.8,long:23,deep:13,high:6.6,wall:0xe3e5e4,floor:0x7e8183,roof:0xd5d8d8,site:'6124 -425'}
+export const groundStation=(line:string,code:string)=>line==='K2S'&&code==='211-2'
+/** The footprint drawn here instead of with the generic town. */
+export const groundSite=(line:string,x:number,z:number)=>line==='K2S'&&house.site===x+' '+z
 
-export const doorWidth=5.2
+const doorWidth=5.2
 /** How far the floor goes on behind the platform edge. */
-const room=6.4,porch=3.4
+const room=6.4
 export type Gate={d:number,/** Side of the tracks with the house. */town:number,/** Half the length of the house. */half:number,bridge?:boolean}
 export function groundGate(c:Course,st:Platform):Gate|undefined{
-  const row=rowOf(c.line.code,st.stop.code)
-  if(!row)return
-  const {d,q}=crossSection(c,row.x,row.z,st.d)
-  return {d,town:q>gapAt(c,d)/2?1:-1,half:row.long/2,bridge:row.bridge}
+  if(!groundStation(c.line.code,st.stop.code))return
+  const {d,q}=crossSection(c,house.x,house.z,st.d)
+  return {d,town:q>gapAt(c,d)/2?1:-1,half:house.long/2}
 }
 /** From just inside the platform to the middle of the hall behind it. */
-export const groundWay=(town:boolean)=>town?room-1.6:porch-.9
+export const groundWay=room-1.6
 
 /** The house beside one platform, whose outer edge lies at `edge`. */
 export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,exterior?:string){
-  const c=b.course,row=rowOf(c.line.code,st.stop.code),gate=groundGate(c,st)
-  if(!row||!gate)return
-  const {d,town}=gate,q=(v:number)=>edge+s*v
+  const c=b.course,gate=groundGate(c,st)
+  if(!gate||s!==gate.town)return
+  const {d}=gate,q=(v:number)=>edge+s*v
   const under=(v:number)=>{
     const p=c.place(d,q(v)*c.layoutSign(d),0),y=vergeLand.get(c)?.ground?.(p.x,p.z)
     return Math.min(f-.6,y===undefined?-2.2:y-c.frame(d).y)
@@ -71,28 +48,11 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     for(const o of [-1,1])b.rod('steel',b.coord(d+o*wide,q(from),f+.92),b.coord(d+o*wide,q(from+.32*n),low+.92),.035,0x90989b)
     return from+.32*n
   }
-  if(s!==town&&row.bridge)return
-  if(s!==town){
-    // Estimated: a landing with rails, a light roof and steps to the ground.
-    const low=under(porch+3)
-    box('granite',-half,half,0,porch,low-.5,f,row.floor)
-    for(const o of [-1,1]){
-      for(const h of [.5,1.08])b.rod('steel',b.coord(d+o*half,q(.1),f+h),b.coord(d+o*half,q(porch),f+h),.03,0x8d9499)
-      for(const v of [.2,porch-.15])box('steel',o*half-.07,o*half+.07,v-.07,v+.07,f,f+2.9,0xaeb4b8)
-    }
-    box('base',-half-.3,half+.3,-.1,porch+.4,f+2.9,f+3.06,row.roof)
-    if(f-low<5)steps(porch,half-.2,low)
-    return
-  }
-  const {long,deep,wall}=row,a=-long/2,z=long/2,low=under(deep+3),base=low-.6,head=f+2.75,top=f+row.high
+  const {long,deep,wall}=house,a=-long/2,z=long/2,low=under(deep+3),base=low-.6,head=f+2.75,top=f+house.high
   // Mass of the house around the room behind the door.
   box('base',a,z,.12,deep,base,f-.14,0xa8a59d)
-  box('granite',-half,half,0,room,f-.14,f,row.floor)
-  const brick=row.form==='brick'
-  for(const [u,w,y] of [[a,-half,f-.14],[half,z,f-.14],[-half,half,head+.12]]){
-    box('base',u,w,.12,deep,y,top,wall)
-    if(brick)for(const v of [.105,deep+.015])b.sweep(finish(b.kit,'brick'),d+u,d+w,[[q(v),y],[q(v),top]],wall,repeats.brick)
-  }
+  box('granite',-half,half,0,room,f-.14,f,house.floor)
+  for(const [u,w,y] of [[a,-half,f-.14],[half,z,f-.14],[-half,half,head+.12]])box('base',u,w,.12,deep,y,top,wall)
   box('base',-half,half,.12,room,head,head+.12,0xe2e2de)
   for(const o of [-.9,.9])box('lamp',o-.6,o+.6,room/2-.08,room/2+.08,head-.03,head,0xf6f3e8)
   // Walls of the room.
@@ -107,65 +67,25 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     const u=-1.62+i*1.08
     box('steel',u-.1,u+.1,1.5,2.9,f,f+.98,0xc3c7c8)
     box('rubber',u-.085,u+.085,1.62,2.78,f+.98,f+1,0x24303a)
-    box('paint',u-.104,u+.104,1.5,1.56,f+.55,f+.9,row.form==='tile'?0x3f9a63:0x2a5ba6)
+    box('paint',u-.104,u+.104,1.5,1.56,f+.55,f+.9,0x3f9a63)
   }
   // Face to the square, doors and steps.
   const front=deep
-  if(row.form==='brick'){
-    // Windows with pale frames either side of a glazed entrance.
-    for(const u of [-8.2,-5.2,5.2,8.2])for(const v of [.11,front]){
-      box('paint',u-1.05,u+1.05,v-.05,v+.05,f+.95,f+2.55,0xd9dad7)
-      box('glass',u-.95,u+.95,v-.07,v+.07,f+1.05,f+2.45,0x6d8486)
-    }
-    box('base',a-.7,z+.7,-.2,front+1.7,top,top+.26,row.roof)
-    box('steel',a-.72,z+.72,front+1.7,front+1.76,top-.06,top+.3,0xbfc3c4)
-  }else if(row.form==='tile'){
-    // White panels below, a wide blue window above the doors.
-    for(let u=a+1.9;u<z;u+=1.9)box('paint',u-.012,u+.012,front,front+.012,low,top,0xb4b9b9)
-    for(let y=low+1.2;y<top;y+=1.2)box('paint',a,z,front,front+.012,y-.012,y+.012,0xb4b9b9)
-    box('light',-7,z-.6,front+.01,front+.06,f+3.5,top-.5,0x2f6ea8)
-    for(let u=-7;u<=z-.5;u+=1.49)box('steel',u-.03,u+.03,front+.06,front+.12,f+3.5,top-.5,0xc9d2d6)
-    for(let y=f+3.5;y<top-.4;y+=.65)box('steel',-7,z-.6,front+.06,front+.1,y-.025,y+.025,0xc9d2d6)
-    box('base',-4,5.4,front,front+2.6,f+2.95,f+3.4,0xe6e8e7)
-    for(const u of [-3.6,5])box('base',u-.3,u+.3,front+1.9,front+2.5,low,f+2.95,0xe6e8e7)
-    box('base',a-.15,z+.15,0,front+.15,top,top+.25,row.roof)
-  }else if(row.form==='shed'){
-    for(let u=a+1.5;u<z;u+=3)if(Math.abs(u)>half+.6)box('light',u-1.3,u+1.3,front,front+.05,f+.4,f+3,0x86a0a6)
-    for(let u=a;u<=z+.1;u+=3)box('steel',u-.06,u+.06,front,front+.12,f,top,0x9aa2a5)
-    // A deep flat roof on posts in front of the doors.
-    box('base',a-1.2,z+1.2,-.2,front+5.6,top,top+.34,row.roof)
-    for(let u=a+1;u<=z;u+=(long-2)/5)box('steel',u-.16,u+.16,front+4.6,front+4.92,base,top,0x9da2a4)
-  }else{
-    // A glass hall under one long bow, louvred at one end (25740, 26021).
-    const n=14,at=(k:number)=>a-3+(long+6)*k/n,bow=(k:number)=>top+5.4*Math.sin(Math.PI*(.12+.76*k/n))
-    const p=(k:number,v:number,h=0)=>b.coord(d+at(k),q(v),bow(k)+h)
-    for(let k=0;k<n;k++){
-      b.quad('base',p(k,-.6,.5),p(k+1,-.6,.5),p(k+1,front+6,.5),p(k,front+6,.5),0x9b958b)
-      b.quad('base',p(k,-.6),p(k+1,-.6),p(k+1,front+6),p(k,front+6),0xa78c6c)
-      for(const v of [-.6,front+6])b.quad('base',p(k,v),p(k+1,v),p(k+1,v,.5),p(k,v,.5),0x776d61)
-      const u=Math.max(a,at(k)),w=Math.min(z,at(k+1)),h=Math.min(bow(k),bow(k+1))
-      if(w>u)for(const [v,o] of [[.2,.35],[front-.35,front]])box('light',u,w,v,o,top,h+.12,0x7fb0b0)
-    }
-    for(let u=a;u<=z+.1;u+=long/20)box('steel',u-.06,u+.06,front,front+.14,base,top,0xa9b1b2)
-    for(let y=f+1.2;y<top;y+=2)box('steel',a,z,front,front+.1,y-.05,y+.05,0xa9b1b2)
-    for(let y=low+.4;y<top;y+=.42)box('steel',z-15,z,front+.14,front+.26,y,y+.16,0x5d5e5d)
-    // Flat porch on leaning struts.
-    box('base',a+4,z-18,front,front+8,low+4,low+4.4,0x8a7b69)
-    for(let u=a+7;u<z-19;u+=7)for(const o of [-1,1])
-      b.rod('steel',b.coord(d+u,q(front+5.5),low-.3),b.coord(d+u+o*2.4,q(front+5.5),low+4),.13,0xb4b6b4)
-    box('light',a+8,z-22,front+.02,front+.09,low,low+3.1,0x31434a)
-  }
-  if(row.form!=='arch'){
-    box('light',-half,half,front,front+.04,f,head,0x4d6468)
-    for(let i=0;i<=4;i++)box('steel',-half+doorWidth*i/4-.04,-half+doorWidth*i/4+.04,front,front+.1,f,head,0xc9cdcd)
-    box('granite',-half-1.4,half+1.4,front,front+2,base,f,row.floor)
-    steps(front+2,half+1.4,low)
-  }
-  if(exterior){
-    // At Sindap the name runs along the front of the porch.
-    const arch=row.form==='arch',tile=row.form==='tile',w=arch?11:tile?2.2:5.2,u=arch?z-7.5:tile?.7:0,y=arch?top-1.8:tile?f+3.175:top-.6
-    b.face(exterior,d+u,q(front+(arch?.32:tile?2.62:.12)),y,w,w/5,s*HALF)
-  }
+  // White panels below, a wide blue window above the doors.
+  for(let u=a+1.9;u<z;u+=1.9)box('paint',u-.012,u+.012,front,front+.012,low,top,0xb4b9b9)
+  for(let y=low+1.2;y<top;y+=1.2)box('paint',a,z,front,front+.012,y-.012,y+.012,0xb4b9b9)
+  box('light',-7,z-.6,front+.01,front+.06,f+3.5,top-.5,0x2f6ea8)
+  for(let u=-7;u<=z-.5;u+=1.49)box('steel',u-.03,u+.03,front+.06,front+.12,f+3.5,top-.5,0xc9d2d6)
+  for(let y=f+3.5;y<top-.4;y+=.65)box('steel',-7,z-.6,front+.06,front+.1,y-.025,y+.025,0xc9d2d6)
+  box('base',-4,5.4,front,front+2.6,f+2.95,f+3.4,0xe6e8e7)
+  for(const u of [-3.6,5])box('base',u-.3,u+.3,front+1.9,front+2.5,low,f+2.95,0xe6e8e7)
+  box('base',a-.15,z+.15,0,front+.15,top,top+.25,house.roof)
+  box('light',-half,half,front,front+.04,f,head,0x4d6468)
+  for(let i=0;i<=4;i++)box('steel',-half+doorWidth*i/4-.04,-half+doorWidth*i/4+.04,front,front+.1,f,head,0xc9cdcd)
+  box('granite',-half-1.4,half+1.4,front,front+2,base,f,house.floor)
+  steps(front+2,half+1.4,low)
+  // The name runs along the front of the porch.
+  if(exterior)b.face(exterior,d+.7,q(front+2.62),f+3.175,2.2,.44,s*HALF)
 }
 
 /** The glass footbridge of Sindap between the stairs of its two platforms
