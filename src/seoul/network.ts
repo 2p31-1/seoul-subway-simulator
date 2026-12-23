@@ -8,7 +8,7 @@ import {fitDaebang} from './daebang-profile.ts'
 import {fitGuroProfile,guroLocal,guroAlignment} from './guro-profile.ts'
 import {smoothstep,type Dir,type Journey,type Line,type Point,type Stop,type Network} from '../lines.ts'
 import type {Track,Tracks} from '../course.ts'
-import {fitRoads,overRoads} from './rail-map.ts'
+import {fitRoads,gradeRoads,overRoads} from './rail-map.ts'
 import {getTrainSpec} from '../train/fleet.ts'
 import {seoulLabel,stock} from './stock.ts'
 
@@ -529,6 +529,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)
   if(line.code==='K1')fitGyeonginProfile(line,stops,profile)
   const land=fitSurfaceProfile(line,stops,profile)
+  const rails=fitRoads(line.code,dir,{path,profile,zones})
   // Bound the slope of the eased curve, excluding both flat platform halves.
   // Clamp only the estimate used for rendering, retaining published railZ.
   const cap=/^K[14c-io]/.test(line.code)?.02998:.03498
@@ -540,7 +541,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       b[1]=Math.min(b[1],a[1]+rise)
     }
   }
-  const rails=fitRoads(line.code,dir,{path,profile,zones})
+  gradeRoads(line.code,dir,rails,profile)
   const fitted=new Map(profile.map(([d,alt])=>[d,alt]))
   for(const s of stops)s.platformDepth=s.ground!-fitted.get(s.d)!
   const fourth=line.code==='K4'
