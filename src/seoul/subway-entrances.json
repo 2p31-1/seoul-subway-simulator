@@ -1,8 +1,8 @@
 [
   {"node":"1553878333","station":"종각","exit":"6","x":390.1,"z":-432.3,"yaw":0.946193,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":7763835,"en":"Jonggak","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
   {"node":"1555198917","station":"종각","exit":"5","x":402.7,"z":-423.6,"yaw":-2.152781,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":7763835,"en":"Jonggak","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"1925380572","station":"도곡","exit":"1","x":6799.3,"z":8331.81,"yaw":2.089942,"width":3.16,"length":7.5,"roof":"slab","wall":"glass","tint":9410201,"en":"Dogok","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
-  {"node":"1925380581","station":"도곡","exit":"4","x":6820.71,"z":8372.33,"yaw":2.057696,"width":3.16,"length":7.5,"roof":"slab","wall":"glass","tint":9410201,"en":"Dogok","above":false,"curb":true,"apron":[2.4,0.0,4.5,2.4]},
+  {"node":"1925380572","station":"도곡","exit":"1","x":6799.3,"z":8331.81,"yaw":2.089942,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9410201,"en":"Dogok","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
+  {"node":"1925380581","station":"도곡","exit":"4","x":6820.71,"z":8372.33,"yaw":2.057696,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9410201,"en":"Dogok","above":false,"curb":true,"apron":[2.4,0.0,4.5,2.4]},
   {"node":"1925380667","station":"양재","exit":"11","x":4950.0,"z":9086.3,"yaw":0.544864,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":11187897,"en":"Yangjae","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
   {"node":"1925380669","station":"양재","exit":"12","x":4915.2,"z":9070.61,"yaw":1.735945,"width":3.16,"length":7.5,"roof":"slab","wall":"granite","tint":8159107,"en":"Yangjae","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},
   {"node":"1925380687","station":"양재","exit":"5","x":5030.64,"z":9052.2,"yaw":-1.382575,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":10201257,"en":"Yangjae","above":false,"curb":false,"apron":[2.4,2.4,4.5,2.4]},

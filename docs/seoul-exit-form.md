@@ -6,14 +6,14 @@
 
 | 자료 | 모양 | 출구 수 |
 |---|---|---:|
-| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 193 |
-| `blue` | 청록 표지와 같은 모양에 파란 몸체. 일산선·과천선·안산선 역에 있다. | 114 |
-| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 180 |
-| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 131 |
-| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 130 |
+| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 198 |
+| `blue` | 청록 표지와 같은 모양에 파란 몸체. 일산선·과천선·안산선 역에 있다. | 115 |
+| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 197 |
+| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 136 |
+| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 133 |
 | `cap` | 둥근 기둥에 얹은 두꺼운 금속 지붕. 모서리가 둥글고 옆이 트였다. | 45 |
-| `pier` | 굵은 돌기둥 두 개에 얹어 길 쪽으로 들린 얇은 지붕과 뒤의 유리 상자. 번호판이 지붕 밑에 달린다. | 38 |
-| `iron` | 낮은 벽 위의 검은 무늬 난간 | 143 |
+| `pier` | 굵은 돌기둥 두 개에 얹어 길 쪽으로 들린 얇은 지붕과 뒤의 유리 상자. 번호판이 지붕 밑에 달린다. | 40 |
+| `iron` | 낮은 벽 위의 검은 무늬 난간 | 146 |
 | `round` | 난간 없이 뒤로 갈수록 높아지는 둥근 화강암 옆벽 | 2 |
 | `glaze` | 청록이나 갈색이 도는 유리. 첫 색은 지붕, 둘째 색은 옆 유리이다. | 8 |
 | `visor` | 입구 위로 솟은 유리 상자와 앞으로 내민 유리 차양 | 2 |
@@ -93,6 +93,8 @@
 | 대흥 | 1 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-625-Daeheung-station-entrance-1-20191022-072540.jpg) |
 | 대흥 | 2 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-625-Daeheung-station-entrance-2-20191022-072420.jpg) |
 | 대흥 | 4 | 청록 표지, 경사 지붕 | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2512220136&key=2211220005) |
+| 도곡 | 1 | 하늘색 표지, 경사 지붕 | [사진](https://blog.hamatokotan.com/station/kr/dogok/) |
+| 도곡 | 4 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:%E9%81%93%E8%B0%B7%E9%A7%85%E3%81%AE4%E7%95%AA%E5%87%BA%E5%85%A5%E3%82%8A%E5%8F%A3.jpg) |
 | 독바위 | 1 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-entrance-1-20191022-111418.jpg) |
 | 돌곶이 | 1 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-643-Dolgoji-station-entrance-1-20181125-142920.jpg) |
 | 돌곶이 | 2 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-643-Dolgoji-station-entrance-2-20181125-143056.jpg) |
