@@ -94,7 +94,14 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       // Only the mouth is above the terrain. The opaque pavement stays
       // intact and the panel shows the stairs that go down below it.
       stairwellMaterials(b.kit)
-      box(stairwell,0,.015,.28,w-.31,.03,l-.96,wellTint(e.station,wall))
+      const lining=wellTint(e.station,wall)
+      box(stairwell,0,.015,.28,w-.31,.03,l-.96,lining)
+      // The same tiles go on above the ground, up to the coping or the glass.
+      box('base',0,.49,back-.214,w-.5,.92,.014,lining)
+      if(!form.round)for(const side of [-1,1]){
+        const h=wall==='glass'?.27:.95
+        box('base',side*(edge-.114),.03+h/2,.28,.012,h,l-.96,lining)
+      }
       const flights=lanes(w,form.mouth)
       if(form.mouth)escalatorHeads(b,e,site,flights)
       box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)

@@ -21,7 +21,7 @@ export const lintel=(length:number)=>Math.min(.75,Math.max(.2,length*slope-2.1))
 // most entrances of the line have.
 const walls:Record<string,number>={
   백석:0x74c0ca,마두:0x98a268,불광:0xb8a28c,안국:0x8d7f70,종로3가:0x95503c,경복궁:0x85827a,
-  잠원:0xc8b57c,양재:0xc6b999,수서:0xb0a594,일원:0x9ea4aa,경찰병원:0xc6beb7,신사:0xb6b1a8
+  잠원:0xcfc3a0,양재:0xc6b999,수서:0xb0a594,일원:0x9ea4aa,경찰병원:0xc6beb7,신사:0xb6b1a8
 }
 export const wellTint=(station:string,wall:string)=>walls[station]??(wall==='granite'?0xb3ada2:0xc2bdb1)
 
