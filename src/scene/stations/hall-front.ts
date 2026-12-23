@@ -276,6 +276,26 @@ export function liftTower(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:n
   for(let i=0;i<3;i++)b.box('paint',d,q,high+.16+i*.36,wide+.16+i*.18,.24,wide+.16+i*.18,crown)
 }
 
+/** Pale blue arches under the brick hall of Ganseok (#2532), on brick piers
+ *  for the side that stands clear of the tracks. Bay and rise are estimates. */
+export function arcade(b:Batch,a:number,z:number,x:number,s:number,top:number,hall:Hall,axis:(d:number)=>number){
+  const n=Math.round((z-a)/7.3),bay=(z-a)/n,wide=.9,low=-1.7,half=bay/2-wide/2
+  const under=(u:number)=>top-.35-1.75*(1-Math.sqrt(1-Math.min(1,Math.abs(u)/half)**2))
+  for(let i=0;i<n;i++){
+    const mid=a+(i+.5)*bay,m=10,at=(j:number,y:number,o=0)=>{const u=-half+2*half*j/m;return b.coord(mid+u,axis(mid+u)+x+s*(.06-o),y)}
+    for(let j=0;j<m;j++){
+      const p=under(-half+2*half*j/m),q=under(-half+2*half*(j+1)/m)
+      b.quad('base',at(j,p),at(j+1,q),at(j+1,top+.1),at(j,top+.1),hall.stripe)
+      b.quad('base',at(j,p),at(j+1,q),at(j+1,q,.35),at(j,p,.35),hall.stripe)
+    }
+  }
+  for(let i=0;i<=n;i++){
+    const d=Math.min(z-wide/2,Math.max(a+wide/2,a+i*bay)),q=axis(d)+x
+    b.box('base',d,q-s*.12,top-1.02,.38,2.24,wide,hall.stripe)
+    b.box('front-panel',d,q-s*.3,(low+top-2.1)/2,.75,top-2.1-low,wide,hall.wall)
+  }
+}
+
 /** Half-round window in a coloured surround above the eaves, Ganseok (#2532);
  *  the top of the one towards exit 1 shows in #18554. */
 export function brow(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number){

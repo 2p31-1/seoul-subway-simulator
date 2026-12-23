@@ -21,7 +21,7 @@ import {vergeLand} from '../verge.ts'
 import {hoegiPiers,hoegiStair} from './hoegi-stair.ts'
 import {drawDongincheon} from './dongincheon.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
-import {archFront,bugaePorch,juanBulge,juanFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {arcade,archFront,bugaePorch,juanBulge,juanFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {deckShell,planDeckHall,planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
@@ -637,6 +637,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       }
     }
   }
+  if(st.stop.code==='155')for(const [x,s] of [[l+.15,-1],[r-.15,1]])if(Math.abs(x)>free(s))arcade(b,a,z,x,s,slab,hall,axis)
   if(hall.vault){
     const points:ProfilePoint[]=[],m=(l+r)/2,w=(r-l)*.36
     for(let i=0;i<=12;i++){
