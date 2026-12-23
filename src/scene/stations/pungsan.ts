@@ -25,7 +25,18 @@ export function stoneCut(c:Course,d:number):[number,number]|undefined{
   return st&&Math.abs(d-st.d)<400?[34,84]:undefined
 }
 
-const stone=0xcdc6b7,joint=0x8f897c,relief=0xdad5ca
+// Pale grey blocks, weathered darker along the joints (#352, #36817, #46864).
+const stone=0xc6c5bf,joint=0x9c9b95,relief=0xcfcdc6,cut=0x96948e
+// Outlines on the panels, metres from their centre.
+type Line=readonly (readonly [number,number])[]
+const carvings:readonly (readonly Line[])[]=[
+  // Two cranes in flight over a strip of cloud.
+  [[[-1.7,.1],[-1.25,.16],[-.95,.42],[-.7,.12],[-.3,.2],[-.75,-.02],[-1.25,.02],[-1.7,.1]],[[.2,-.1],[.65,-.02],[.9,.34],[1.15,-.02],[1.6,.1],[1.1,-.2],[.65,-.18],[.2,-.1]],[[-1.8,-.5],[-1.3,-.42],[-.7,-.52],[0,-.44]]],
+  // A crane standing in the reeds.
+  [[[-.5,-.6],[-.45,-.15],[-.75,.05],[-.3,.2],[.1,.02],[-.2,-.12],[-.45,-.15]],[[-.3,.2],[-.12,.5],[.12,.55]],[[.7,-.65],[.85,0],[1.05,.45]],[[1,-.65],[1.05,-.1],[1.35,.3]],[[1.3,-.65],[1.3,-.2],[1.65,.05]],[[-1.8,-.62],[1.85,-.62]]],
+  // Hills above the water.
+  [[[-1.9,-.2],[-1.3,.35],[-.8,.02],[-.2,.55],[.5,-.05],[1,.28],[1.8,-.2]],[[-1.7,-.42],[-.9,-.36],[-.2,-.44]],[[.1,-.56],[.8,-.5],[1.7,-.58]]]
+]
 export function stoneWalls(b:Batch,st:Platform,lo:number,hi:number){
   const c=b.course,dir=c.dir,gap=gapAt(c,st.d)
   const top=(d:number)=>stoneTop((d-st.d)*dir)
@@ -36,20 +47,30 @@ export function stoneWalls(b:Batch,st:Platform,lo:number,hi:number){
     const axis=(d:number)=>s<0?-reach:gapAt(c,d)+reach
     const side=(points:ProfilePoint[])=>s>0?points:points.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse()
     const lift=(d:number,_:number,y:number)=>y===99?top(d):y===98?top(d)-.5:y
-    b.sweep('stone',from,to,side([[-.35,-1.4],[0,99],[.45,99],[.45,98]]),stone,2.6,8,axis,undefined,false,undefined,0,lift)
-    // Courses of split blocks, on the slight batter of the face.
-    for(let y=.2;y<6;y+=.9){
-      const h=(d:number)=>Math.min(y,top(d)-.08),q=(d:number)=>axis(d)-s*(.37-.35*(h(d)+1.4)/(top(d)+1.4))
-      b.sweep('paint',from,to,side([[0,0],[0,.05]]),joint,2,14,q,undefined,false,undefined,0,(d,_,v)=>h(d)+v)
+    b.sweep('base',from,to,side([[-.35,-1.4],[0,99],[.45,99],[.45,98]]),stone,2.6,8,axis,undefined,false,undefined,0,lift)
+    // Courses of split blocks, on the slight batter of the face. The upright
+    // joints are drawn beside the platforms only.
+    const flush=(d:number,h:number)=>axis(d)-s*(.37-.35*(h+1.4)/(top(d)+1.4))
+    for(let k=0,y=-.4;y<6.2;y+=.42,k++){
+      const h=(d:number)=>Math.min(y,top(d)-.08)
+      b.sweep('paint',from,to,side([[0,0],[0,.035]]),joint,2,14,d=>flush(d,h(d)),undefined,false,undefined,0,(d,_,v)=>h(d)+v)
+      if(y<0||y>5.6)continue
+      for(let d=st.d-st.half+(k%2)*.6;d<st.d+st.half;d+=1.2){
+        const x=flush(d,y),q=flush(d,y+.42)
+        b.quad('paint',b.coord(d-.015,x,y),b.coord(d+.015,x,y),b.coord(d+.015,q,y+.42),b.coord(d-.015,q,y+.42),joint)
+      }
     }
-    // Carved panels of cranes and reeds, two courses above the platform.
-    for(let u=-81;u<=81;u+=9){
-      const d=st.d+dir*u,x=axis(d)-s*.24
-      b.box('base',d,x,3.25,.12,1.5,3.9,relief)
-      for(const [o,y,l,t] of [[-1.1,3.35,1.1,.3],[-.55,3.6,.9,-.5],[.35,3.15,1.2,.24],[1.05,3.45,.9,-.42]])
-        b.rod('base',b.coord(d+o-l/2,x-s*.07,y-t/2),b.coord(d+o+l/2,x-s*.07,y+t/2),.05,0xb9b2a4,.1)
-      for(const o of [-1.7,-1.5,1.6])b.box('base',d+o,x-s*.07,3.1,.05,1,.05,0xb9b2a4)
+    // Smooth panels with cranes, reeds and hills cut into them.
+    for(let k=0;k<19;k++){
+      const d=st.d+dir*(-81+9*k),x=axis(d)-s*.2
+      b.box('base',d,x,3.25,.12,1.55,4.1,relief)
+      for(const line of carvings[k%carvings.length])for(let i=1;i<line.length;i++){
+        const [[o,y],[u,v]]=[line[i-1],line[i]],l=Math.hypot(u-o,v-y),n=-(v-y)/l*.018,m=(u-o)/l*.018,z=x-s*.065
+        b.quad('paint',b.coord(d+o-n,z,3.25+y-m),b.coord(d+u-n,z,3.25+v-m),b.coord(d+u+n,z,3.25+v+m),b.coord(d+o+n,z,3.25+y+m),cut)
+      }
     }
+    // Grey downpipes.
+    for(let u=-67.5;u<=67.5;u+=27)b.box('base',st.d+dir*u,axis(st.d+dir*u)-s*.24,2.6,.22,7,.34,0x9aa9b4)
     // Cable pipes along the foot, rail on the coping and grass above.
     for(const y of [.05,.3])b.sweep('steel',from,to,side([[-.62,y],[-.62,y+.12],[-.5,y+.12]]),0xa7a9a5,2,8,axis)
     for(const y of [.55,1.05])b.sweep('steel',from,to,side([[.2,y],[.2,y+.05],[.25,y+.05]]),0x8f9896,2,8,axis,undefined,false,undefined,0,(d,_,v)=>top(d)+v)

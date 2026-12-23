@@ -254,6 +254,37 @@ const TRIANGLE: [[f64; 2]; 20] = [
     [898., -473.],
 ];
 type Pair = [f64; 2];
+// The two upper roads run on as twin viaducts towards Gasan Digital Complex
+// (OSM 311725666, 311747037), join (625513373, 311725641) and come down to the
+// other tracks on 773670504. Cab window footage 1,016-1,177 m after Gasan
+// (#54175-#54177) shows the plain concrete side. Heights are estimates.
+const BEYOND: [(f64, &[Pair]); 2] = [
+    (2., &[
+        [871., -473.], [891., -493.], [1129., -728.], [1231., -827.], [1272., -867.], [1381., -971.],
+        [1438., -1029.], [1470., -1068.], [1499., -1111.], [1539., -1180.], [1605., -1297.], [1690., -1453.],
+    ]),
+    (8., &[[900., -511.], [1124., -733.], [1164., -770.], [1231., -827.]]),
+];
+/// Players on the low roads, who pass beside the viaducts.
+fn low_road(id: f64) -> bool {
+    id == 0. || id == 4. || id == 9. || id == 10.
+}
+const DECK_END: f64 = 1950.;
+const FALL: [Pair; 8] =
+    [[0., 27.3], [300., 26.4], [400., 26.2], [505., 25.4], [800., 22.8], [1000., 21.], [1100., 20.55], [9999., 20.55]];
+fn height_at(s: f64) -> f64 {
+    let i = (1..FALL.len()).find(|&i| FALL[i][0] >= s).unwrap();
+    let ([a, p], [b, q]) = (FALL[i - 1], FALL[i]);
+    mix(p, q, (s - a) / (b - a))
+}
+fn near_path(row: &[Pair], u: f64, q: f64, room: f64) -> bool {
+    row.windows(2).any(|w| {
+        let [[a, l], [b, r]] = [w[0], w[1]];
+        let (dx, dz) = (b - a, r - l);
+        let f = js::max(0., js::min(1., ((u - a) * dx + (q - l) * dz) / (dx * dx + dz * dz)));
+        js::hypot(&[a + f * dx - u, l + f * dz - q]) < room
+    })
+}
 pub fn guro_right_of_way(c: &Course, x: f64, z: f64) -> bool {
     if guro_station(c).is_none() {
         return false;
@@ -263,6 +294,10 @@ pub fn guro_right_of_way(c: &Course, x: f64, z: f64) -> bool {
     }
     let u = -0.663 * (x + 8460.7) + 0.748 * (z - 6938.5);
     let q = -0.748 * (x + 8460.7) - 0.663 * (z - 6938.5);
+    let beside = u > 865. && u < 1700. && q < -465. && low_road(guro_player(c));
+    if beside && BEYOND.iter().any(|(_, row)| near_path(row, u, q, 3.1)) {
+        return true;
+    }
     if u < 143. || u > 1090. || q < -550. || q > 245. {
         return false;
     }
@@ -302,7 +337,9 @@ const GUIL: [(f64, f64); 4] = [(3., 0.), (1., 9.4), (5., -2.5), (7., -7.5)];
 fn guil(id: f64) -> Option<f64> {
     GUIL.iter().find(|g| g.0 == id).map(|g| g.1)
 }
-const MATES: [f64; 11] = [2., 3., 0., 1., 8., 7., 7., 5., 4., 10., 9.];
+// From the low roads the neighbour is the other low road; the upper pair keeps
+// its own place beside them.
+const MATES: [f64; 11] = [4., 3., 0., 1., 9., 7., 7., 5., 4., 10., 9.];
 fn sample(row: &[Pair], t: f64) -> Pair {
     let mut i = 1.;
     while i < row.len() as f64 - 1. && KNOTS[i as usize] < t {
@@ -363,6 +400,8 @@ pub struct Road {
 }
 pub struct Plan {
     pub roads: Vec<Road>,
+    /// The upper roads past the end of the fork.
+    beyond: Vec<Road>,
     cells: HashMap<i64, Vec<(f64, Vector3)>>,
 }
 fn build(c: &Course, j: &Junction) -> Plan {
@@ -443,7 +482,35 @@ fn build(c: &Course, j: &Junction) -> Plan {
             }
         }
     }
-    Plan { roads, cells }
+    // Beyond the fork the mapped points take over within sixty metres.
+    let carry_on = |&(id, row): &(f64, &[Pair])| {
+        let from = *roads[id as usize].nodes.last().unwrap();
+        let mut nodes = vec![from];
+        let points: Vec<Vector3> = row.iter().map(|&pair| world(pair)).collect();
+        let mut off = *from.p.clone().sub(points[0]);
+        off.y = 0.;
+        let mut s = 0.;
+        for pair in points.windows(2) {
+            if s >= 1100. {
+                break;
+            }
+            let (u, v) = (pair[0], pair[1]);
+            let n = js::ceil(u.distance_to(v) / 5.);
+            let step = u.distance_to(v) / n;
+            for k in js::range_to(1., n) {
+                if s >= 1100. {
+                    break;
+                }
+                s += step;
+                let mut p = *u.clone().lerp(v, k / n).add_scaled_vector(off, 1. - smoothstep(0., 60., s));
+                p.y = mix(from.p.y, height_at(s), smoothstep(0., 120., s));
+                nodes.push(Axis { t: 1100. + s, p });
+            }
+        }
+        Road { id: 100. + id, nodes }
+    };
+    let beyond = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
+    Plan { roads, beyond, cells }
 }
 fn key(p: Vector3) -> i64 {
     (js::floor(p.x / 8.) * 65536. + js::floor(p.z / 8.)) as i64
@@ -476,6 +543,9 @@ pub fn layout(c: &Course, j: &Junction) -> Arc<Plan> {
 pub use layout as guro_junction_layout;
 
 pub fn guro_upper_road(id: f64, t: f64) -> bool {
+    if id >= 100. {
+        return t < DECK_END;
+    }
     (id == 0. || id == 2. || id == 4.) && t > 262. || id == 3. && t > 620. || id == 8. && t > 515. || id == ATLAS.len() as f64
 }
 
@@ -512,13 +582,8 @@ static GIRDER: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&
 const UP: Vector3 = v3(0., 1., 0.);
 const STEEL: u32 = 0x648584;
 const EDGE: u32 = 0x9db3aa;
-pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
-    let c = &b.course;
-    let plan = layout(c, j);
-    let roads = &plan.roads;
-    let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
-    let gauge = rail_centre(c.line.train.gauge);
-    let beam = |u: Vector3, v: Vector3, key: Mat, width: f64, h: f64, color: u32, roll: f64| {
+fn beams(b: &Batch) -> impl Fn(Vector3, Vector3, Mat, f64, f64, u32, f64) + '_ {
+    move |u, v, key, width, h, color, roll| {
         let mut axis = *v.clone().sub(u);
         let length = axis.length();
         axis.normalize();
@@ -530,7 +595,12 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         let middle = *u.clone().lerp(v, 0.5);
         m.scale(v3(width, h, length + 0.048)).set_position(middle.x, middle.y, middle.z);
         b.add(&GIRDER, key, &m, color);
-    };
+    }
+}
+pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
+    let c = &b.course;
+    let plan = layout(c, j);
+    let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
     // These supports follow the actual wire grid, even in the reverse
     // direction. Where an overpass is close, use a suspended arm.
     supports(a, z, |d, _| {
@@ -550,6 +620,22 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         b.rod(Mat::STEEL, b.coord(d, post, 5.41), b.coord(d, post * 0.6, 6.44), 0.035, 0x858580, 0.);
         suspension(b, d, 0., side, 6.4, None);
     });
+    draw_roads(b, a, z, j, &plan.roads, &plan);
+}
+/// The upper roads after the fork, beside the player's low road.
+pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
+    let dir = b.course.dir;
+    if (z - j.start) * dir < 1100. && (a - j.start) * dir < 1100. {
+        return;
+    }
+    let plan = layout(&b.course, j);
+    draw_roads(b, a, z, j, &plan.beyond, &plan);
+}
+fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Plan) {
+    let c = &b.course;
+    let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
+    let gauge = rail_centre(c.line.train.gauge);
+    let beam = beams(b);
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
@@ -569,6 +655,10 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             let at = |f: f64, x: f64, h: f64| *u.clone().lerp(v, f).add_scaled_vector(normal, x).add_scaled_vector(UP, h);
             let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, col: u32| beam(at(0., x, y), at(1., x, y), key, w, h, col, 0.);
             let high = guro_upper_road(id, t);
+            // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
+            // #54177, #54178). Green girders cross the stream only (#54179).
+            let concrete = t > 860.;
+            let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
             if !player {
                 slab(Mat::STONE, 0., -0.345, 3.49, 0.18, 0x9d8e7b);
                 for s in [-1., 1.] {
@@ -615,8 +705,8 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             }
             slab(Mat::CEMENT, 0., -0.655, 4.18, 0.487, 0xb0aba1);
             for s in [-1., 1.] {
-                slab(Mat::PAINT, s * 1.52, -1.11, 0.43, 1.09, STEEL);
-                slab(Mat::PAINT, s * 1.52, -1.65, 0.71, 0.095, EDGE);
+                slab(key, s * 1.52, -1.11, 0.43, 1.09, girder);
+                slab(key, s * 1.52, -1.65, 0.71, 0.095, flange);
                 let x = s * 2.02;
                 if !clear(at(0.5, x, 0.), u.y - 0.2, u.y + 1.08, 0.14, id) {
                     continue;
@@ -632,7 +722,17 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             }
             if i % 6. == 0. && clear(u, 10., u.y - 1.7, 1.48, -1.) {
                 let h = u.y - 11.75;
-                b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
+                if concrete {
+                    for k in js::range(0., 12.) {
+                        let side = |k: f64, y: f64| {
+                            let q = k / 12. * 2. * PI;
+                            v3(u.x + 0.92 * js::cos(q), y, u.z + 0.92 * js::sin(q))
+                        };
+                        b.quad(Mat::COLUMN, side(k, 10.), side(k, 10. + h), side(k + 1., 10. + h), side(k + 1., 10.), 0xb5b0a3, 1.);
+                    }
+                } else {
+                    b.block(Mat::COLUMN, u.x, 10. + h / 2., u.z, 1.95, h, 1.95, 0x9a9891, 0.);
+                }
                 let cap = at(0., 0., -2.11);
                 b.block(Mat::CEMENT, cap.x, cap.y, cap.z, 4.17, 0.87, 1.81, 0xa5a29b, js::atan2(delta.x, delta.z));
             }

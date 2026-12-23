@@ -11,6 +11,7 @@ use crate::scene::cityscape::{self, City};
 use crate::scene::concourse::Upstairs;
 use crate::scene::geometry::{Batch, OnStreet};
 use crate::scene::gyeongwon_river::CrossingMotion;
+use crate::scene::land::Surface;
 use crate::scene::magok::magok_bridge;
 use crate::scene::seoul_bridges::seoul_bridge;
 use crate::scene::seoul_facades::MIRROR_LAYER;
@@ -121,7 +122,8 @@ impl Workshop {
             }
             (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),
             (Key::Hall(_), Job::Hall(upstairs)) => {
-                let model = upstairs.build(c, kit);
+                let land = &self.grounds.land;
+                let model = upstairs.build(c, kit, &|x, z| land.ground(x, z));
                 let shells = shells(&model);
                 Piece::Hall(Box::new((model, shells)))
             }

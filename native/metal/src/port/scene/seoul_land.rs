@@ -41,6 +41,8 @@ use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::stations::pungsan::stone_cut;
+use super::rail_ground::rail_decks;
+use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -91,7 +93,7 @@ fn cut_rise(c: &Course, d: f64) -> f64 {
 }
 /// Middle of the space between the walls, and the factor that makes it 12.8 m wide.
 fn opening(c: &Course, d: f64) -> (f64, f64) {
-    let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
+    let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
     let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
     ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
 }
@@ -310,7 +312,12 @@ impl Heights {
                 // tunnel, or the bore stands above the ground behind its mouth.
                 let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
-                mix(p.y - 2., low, smoothstep(120., 360., mouth))
+                let cut = mix(p.y - 2., low, smoothstep(120., 360., mouth));
+                // The Gyeonggang line runs over low hills between its stations. The
+                // straight ground estimate would dig the fields out from beside it.
+                let hills = if c.line.code == "Kh" { smoothstep(150., 300., js::abs(d - c.nearest(d).d)) } else { 0. };
+                let raised = hills > 0. && rail_decks(c).iter().any(|q| d > q.a && d < q.z);
+                mix(cut, p.y - if raised { 4.5 } else { 2.1 }, hills)
             };
             let [near, far] = stone_cut(c, d).or_else(|| walled_cut(c, d)).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
             for u in i - 2..=i + 2 {
@@ -417,7 +424,11 @@ impl Heights {
         let Proportions { side, tube_r, cy, .. } = proportions(c);
         let tube = is_tube(c, d);
         let centre = if tube { 0. } else { gap_at(c, d) / 2. };
-        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + side + 0.2 - js::min(0., siding_at(c, d)) };
+        // At Chowol the ground falls below the platforms before the exit.
+        let st = c.nearest(d);
+        let chowol = c.line.code == "Kh" && js::abs(d - st.d) <= st.half + 3.;
+        let platforms = if chowol { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 } else { 0. };
+        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + js::max(platforms, side + 0.2 - js::min(0., siding_at(c, d))) };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
@@ -765,7 +776,7 @@ pub struct SeoulLand {
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
-        let cover = data.cover.clone();
+        let cover = if c.line.code == "Kk" { data.water.everline().clone() } else { data.cover.clone() };
         let mut nodes = TerrainNodes::new();
         gyeongwon_cutting(c, &mut nodes);
         if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.code == "K113") {
@@ -914,6 +925,7 @@ impl SeoulLand {
             || neighbour_mapped(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
+            || super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)
             || guro_right_of_way(c, cx, cz)
             || super::geumjeong::geumjeong_mapped(c, cx, cz)
             || super::stations::arex_halls::arex_mapped_siding(c, cx, cz)

@@ -2,8 +2,11 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
-import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
+import {shellHeight,shellRoof,underShell} from './stations/shell-roof.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,flareRoof,frontSteps,frontVisor,ironRail,lanes,pierRoof,pierSigns,riser,roofHead,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
+import {board,curved,exitShape,frameRoof,gate,hood,portal,ramp,wedge} from './exit-shape.ts'
+import {stairwell,stairwellMaterials,wellTint} from './stairwell.ts'
+import {streetLiftRows} from './stations/street-lifts.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -21,6 +24,18 @@ export const entrances:readonly Entry[]=entries
 export function *entrancesNear(x:number,z:number){
   const u=Math.floor(x/176),v=Math.floor(z/176)
   for(let i=u-1;i<=u+1;i++)for(let j=v-1;j<=v+1;j++)yield* tiles.get(i+','+j)??[]
+}
+
+/** Whether a post of this radius stands in an entrance or on the paving
+ * people cross to reach its first step. */
+export function atEntrance(x:number,z:number,radius:number){
+  for(const e of entrancesNear(x,z)){
+    const dx=x-e.x,dz=z-e.z,s=Math.sin(e.yaw),c=Math.cos(e.yaw)
+    const u=dx*c-dz*s,v=dx*s+dz*c,ahead=Math.min(3,Math.max(1.6,e.apron[2]))
+    if(Math.abs(u)<e.width/2+radius&&v<e.length/2+radius&&v>-e.length/2-ahead-radius)return true
+    if(e.station==='진접'&&exitForm(e).shell&&underShell(u,v,radius))return true
+  }
+  return streetLiftRows.some(e=>Math.hypot(x-e.x,z-e.z)<2.4+radius)
 }
 
 type Land=Pick<SeoulLand,'ground'|'onTrack'>
@@ -48,7 +63,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       b.block(mat,x+c*u+s*v,y+h,z-s*u+c*v,a,bh,d,color,yaw)
     const frame=0x959fa0,dark=0x303b40
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
-    const kind=exitShape(e),{shape}=kind,own=shape!=='plain'||form.slope||form.cap||form.truss||form.barrel
+    const kind=exitShape(e),{shape}=kind,own=shape!=='plain'||form.slope||form.cap||form.truss||form.barrel||form.shell||form.flare
     const site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint,glaze:form.glaze}
     const [over,pane]=form.glaze??[]
     /** These roofs bring their own posts and panes. */
@@ -78,15 +93,18 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       box('glass',0,1.32,back-.12,w-.32,2.64,.12,0x738e94)
       for(const side of [-1,1])box('steel',side*.05,1.33,back-.22,.055,2.66,.085,frame)
     }else{
-      // Only the mouth is above the terrain. Keep the opaque pavement
-      // intact and use progressively darker tread strips at the threshold.
-      box('rubber',0,.015,.39,w-.31,.03,l-.84,0x1b2021)
-      const flights=lanes(w,form.mouth)
-      for(const {kind,u,width} of flights)if(kind==='s')for(let i=0;i<6;i++){
-        const v=front+.91+i*.305
-        box('granite',u,.099-i*.012,v,width,.061,.304,0x787875-0x101010*i)
-        box('steel',u,.135-i*.012,v-.13,width-.09,.012,.033,0xb3b3af-0x151515*i)
+      // Only the mouth is above the terrain. The opaque pavement stays
+      // intact and the panel shows the stairs that go down below it.
+      stairwellMaterials(b.kit)
+      const lining=wellTint(e.station,wall)
+      box(stairwell,0,.015,.28,w-.31,.03,l-.96,lining)
+      // The same tiles go on above the ground, up to the coping or the glass.
+      box('base',0,.49,back-.214,w-.5,.92,.014,lining)
+      if(!form.round)for(const side of [-1,1]){
+        const h=wall==='glass'?.27:.95
+        box('base',side*(edge-.114),.03+h/2,.28,.012,h,l-.96,lining)
       }
+      const flights=lanes(w,form.mouth)
       if(form.mouth)escalatorHeads(b,e,site,flights)
       box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
@@ -113,14 +131,17 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     if(kind.stone)stonePosts(b,e,site)
     if(kind.iron)ironRail(b,e,site)
     const fascia=form.cap?capRoof(b,e,site):undefined
-    if(form.slope||shape==='slope')slopedRoof(b,e,site,form.bow)
+    if(form.shell)shellRoof(b,site)
+    else if(form.slope||shape==='slope')slopedRoof(b,e,site,form)
     else if(shape==='curve')frameRoof(b,e,site,curved(e))
     else if(shape==='portal')portal(b,e,site)
     else if(shape==='wedge')wedge(b,e,site)
+    else if(shape==='ramp')ramp(b,e,site)
     else if(shape==='gate')gate(b,e,site)
     else if(shape==='hood')hood(b,e,site)
-    else if(form.truss)trussRoof(b,e,site)
+    else if(form.truss)trussRoof(b,e,site,form.gable)
     else if(form.barrel)barrelRoof(b,e,site,lanes(w,form.mouth))
+    else if(form.flare)flareRoof(b,e,site)
     else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
@@ -134,11 +155,11 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
     }
     if(form.visor)frontVisor(e,site)
-    if(form.gate)gateRoof(e,site)
+    if(form.head)roofHead(b,e,site,form.head)
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
-    const pole='Seoul exit '+(canopy?'pole ':'')+e.node
-    if(kind.pole&&exitPole(b,e,site,kind.pole,pole)&&(!canopy||kind.bare))continue
+    const pole='Seoul exit '+(canopy&&!form.flare?'pole ':'')+e.node
+    if(kind.pole&&exitPole(b,e,site,kind.pole,pole)&&(!canopy||kind.bare||form.flare))continue
     if(form.pier){pierSigns(b,e,site);continue}
     const key='Seoul exit '+e.node,plate=board(e,shape)
     if(plate){
@@ -160,20 +181,25 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       box(key,0,h,v-.066,width,height,.008,0xffffff)
       continue
     }
-    const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+.097
+    // The narrow brown board of the city's operator, on the lintel of a barrel.
+    const narrow=form.city||form.barrel
+    const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:form.barrel?2.74:narrow?2.44:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+(form.barrel?-.4:narrow?.5:.097)
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
-    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?Math.min(w-.4,3.3):.465
-    box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
+    const height=fascia?.34:narrow?.27:canopy?.463:1.68,width=fascia?height*6:narrow?Math.min(w-.6,2.7):canopy?Math.min(w-.4,3.3):.465
+    box('rubber',u,h,v,fascia?.width??width,height,narrow?.09:.14,narrow?0x352c30:dark)
+    if(form.shell)for(const o of [-1.1,1.1])b.rod('steel',point(u+o,h+height/2,v),point(u+o,shellHeight(u+o,v),v),.02,frame)
     if(!b.kit.has(key)){
-      const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{
-        p.fillStyle='#24353e';p.fillRect(0,0,w,h)
+      const map=canvasMap(narrow?512:canopy?384:96,narrow?52:canopy?64:320,(p,w,h)=>{
+        p.fillStyle=narrow?'#3a3034':'#24353e';p.fillRect(0,0,w,h)
         p.textAlign='center';p.textBaseline='middle'
         const title=(text:string,x:number,y:number,size:number,width:number,color='#f8f7ee')=>{
           p.fillStyle=color
           p.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif'
           p.fillText(text,x,y,width)
         }
-        if(canopy){
+        if(narrow){
+          title(e.station,w/2-24,27,31,190);title(e.en,w/2+Math.min(95,e.station.length*15.5)+22,28,11,90);title(e.exit,470,27,33,56,'#e3a53a')
+        }else if(canopy){
           title(e.station,150,22,34,270)
           title(e.en,150,51,18,270)
           title(e.exit,340,33,46,76,'#ffca34')
@@ -187,6 +213,6 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       b.kit.sign(key,map)
     }
     b.ownSign(key)
-    box(key,u,h,v-.074,width-.025,height-.024,.006,0xffffff)
+    box(key,u,h,v-(narrow?.049:.074),width-.025,height-.024,.006,0xffffff)
   }
 }

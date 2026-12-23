@@ -2,16 +2,17 @@
 use super::arex_hall_parts::{bar, ground, mass, panel, spot};
 use super::arex_parts::{Shed, across, along};
 use super::maglev::Form;
+use super::maglev_exit::maglev_exit;
+use super::maglev_ramp::maglev_ramp;
+use super::maglev_ring::{RING_DECK, parking_ring};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::nine_signs::SignKey;
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
 // are built alike, so the plan needs no mirroring for the return course.
 const PANEL_PALE: u32 = 0xe6e8e7;
 const BLUE: u32 = 0x3f86bd;
-const UNDER: f64 = -3.2;
 // Only the brown light from the ground reaches the soffit, as in arex-parts.
 const LINING: u32 = 0xb9ccdc;
 const SOFFIT: u32 = 0x8d8478;
@@ -30,8 +31,12 @@ pub fn maglev_body(s: &Shed, form: &Form) {
     let mid = (from + to) / 2.;
     let length = to - from;
     let edge = |t: f64| f + base + rise * (1. - js::pow(js::min(1., js::abs(half(t) / 12.)), 2.));
+    // The concourse floor lies just below the foot of the platform stairs. At
+    // Long Term Parking it is level with the gallery round the end.
+    let under = if code == "102" { RING_DECK } else { -5.25 };
     if code == "102" {
         disc(s, form);
+        parking_ring(s, from, to, w);
     } else {
         // Weather skin, soffit and the rounded rim between them.
         let rows = if code == "104" { 2. } else { 22. };
@@ -90,20 +95,28 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         }
     }
     for k in [-1., 1.] {
-        let x = |o: f64| q(k, w + o);
+        let x = |o: f64| q(k, w + 0.03 + o);
         // White cladding with its joints, and the glazed flight behind it.
-        panel(s, Mat::BASE, [from, x(0.04), UNDER], [to, x(0.04), UNDER], [to, x(0.04), -0.4], [from, x(0.04), -0.4], PANEL_PALE);
-        for t in js::upto(from + 2.4, to, 2.4) {
-            mass(s, Mat::STEEL, t, x(0.05), (UNDER - 0.4) / 2., 0.015, -0.4 - UNDER, 0.03, 0xa9afb1);
-        }
-        for y in [-2.3, -1.35] {
-            mass(s, Mat::STEEL, mid, x(0.05), y, 0.015, 0.03, length, 0xa9afb1);
+        panel(s, Mat::BASE, [from, x(0.04), under], [to, x(0.04), under], [to, x(0.04), -0.4], [from, x(0.04), -0.4], PANEL_PALE);
+        if code == "105" {
+            diamonds(s, x(0.07), from, to, under);
+        } else {
+            for t in js::upto(from + 2.4, to, 2.4) {
+                mass(s, Mat::STEEL, t, x(0.05), (under - 0.4) / 2., 0.015, -0.4 - under, 0.03, 0xa9afb1);
+            }
+            let rows = std::iter::successors(Some(-1.35), |y| Some(y - 0.95)).take_while(|&y| y > under + 0.3);
+            for y in rows {
+                mass(s, Mat::STEEL, mid, x(0.05), y, 0.015, 0.03, length, 0xa9afb1);
+            }
         }
         let p = from + length * 0.32;
         let r = p + 7.2;
+        if code == "106" {
+            waves(s, &x, from, to, under);
+        } else {
         let band = [
-            [p - 5., x(0.09), UNDER + 0.35],
-            [p, x(0.09), UNDER + 0.35],
+            [p - 5., x(0.09), under + 0.35],
+            [p, x(0.09), under + 0.35],
             [r, x(0.09), 0.6],
             [r, x(0.09), f + 0.3],
             [r - 3.4, x(0.09), f + 0.3],
@@ -115,17 +128,28 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             bar(s, v, band[(i + 1) % band.len()], 0.05, 0xf0f2f2);
         }
         for e in [0.33, 0.66] {
-            bar(s, [p - 5. + (5. + 7.2) * e * 0.4, x(0.1), UNDER + 0.4], [r - 3.4 * (1. - e) - 1., x(0.1), f + 0.28], 0.03, 0xf0f2f2);
+            bar(s, [p - 5. + (5. + 7.2) * e * 0.4, x(0.1), under + 0.4], [r - 3.4 * (1. - e) - 1., x(0.1), f + 0.28], 0.03, 0xf0f2f2);
+        }
+        }
+        // Bright and royal blue panes under the name at Government Complex: photo 44078.
+        if code == "103" {
+            for i in js::range(0., 4.) {
+                for j in js::range(0., 3.) {
+                    let color = if (i + j * 2.) % 4. == 1. { 0x2a3da6 } else { 0x5aa5d3 };
+                    let y = under + (j + 0.5) * (-0.4 - under) / 3.;
+                    mass(s, Mat::PAINT, r + 3.4 + i * 2.4, x(0.06), y, 0.03, (-0.4 - under) / 3. - 0.05, 2.34, color);
+                }
+            }
         }
         // Blue panes scattered over the cladding, with the name above them.
-        if code == "103" || code == "104" {
+        if code == "104" {
             for i in (0..9).map(f64::from) {
                 mass(
                     s,
                     Mat::PAINT,
                     r + 2.4 + i * 7. % 5. * 2.4,
                     x(0.06),
-                    UNDER + 0.43 + i * 5. % 3. * 0.95,
+                    under + 0.43 + i * 5. % 5. * 0.95,
                     0.03,
                     0.86,
                     2.2,
@@ -133,18 +157,39 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 );
             }
         }
-        b.face(labels.exterior, along(s, r + 7.), c + k * (w + 0.1), -1.15, 6.4, 1.28, k * HALF, WHITE, 0.);
+        b.face(labels.exterior, along(s, if code == "106" { to - 9. } else { r + 7. }), c + k * (w + 0.14), -1.25, 6.4, 1.28, k * HALF, WHITE, 0.);
         // Giant V braces run from the piers to the eaves at Water Park.
         if code == "105" {
             for e in [-1., 1.] {
                 for o in [0., 0.42] {
-                    let foot = spot(s, [mid + e * 1.2, x(0.6 + o * 0.2), UNDER - 1.2]);
+                    let foot = spot(s, [mid + e * 1.2, x(0.6 + o * 0.2), under - 1.2]);
                     let head = spot(s, [mid + e * 13., x(1.9 + o * 0.2), edge(mid + e * 13.) - 0.05]);
                     b.rod(Mat::BASE, foot, head, 0.36, 0xdadddd, 0.);
                 }
             }
         }
-        street(s, &x, p - 6.5, labels.entrance);
+        if code == "106" && k * dir > 0. {
+            maglev_ramp(s, &x, p - 6.5, under, labels.entrance);
+        } else {
+            // The road passes under the left wall of Government Complex (OSM).
+            let lift = k * dir < 0. && matches!(code, "104" | "106");
+            let out = match code {
+                "103" if k * dir > 0. => 6.2,
+                _ if lift => 3.,
+                _ => 0.,
+            };
+            maglev_exit(s, &x, p - 6.5, under, labels.entrance, lift, out);
+        }
+    }
+    // White end walls close the concourse under the girders: photo 43805.
+    if code != "102" {
+        for t in [from, to] {
+            panel(s, Mat::BASE, [t, q(-1., w), under], [t, q(1., w), under], [t, q(1., w), -2.12], [t, q(-1., w), -2.12], PANEL_PALE);
+            for o in js::through(-3.6, 3.6, 1.8) {
+                let t = t + if t < 0. { -0.02 } else { 0.02 };
+                mass(s, Mat::STEEL, t, c + o, (under - 2.12) / 2., 0.025, -2.12 - under, 0.02, 0xa9afb1);
+            }
+        }
     }
     // End walls of the glazed stair rooms, clear of the running lines.
     for [t, e] in [[from, -1.], [to, 1.]] {
@@ -152,7 +197,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             let o = q(k, w);
             let i = q(k, c + 2.35);
             let n = 4.;
-            panel(s, Mat::BASE, [t, o, UNDER], [t, i, UNDER], [t, i, f + 0.3], [t, o, f + 0.3], PANEL_PALE);
+            panel(s, Mat::BASE, [t, o, under], [t, i, under], [t, i, f + 0.3], [t, o, f + 0.3], PANEL_PALE);
             panel(s, Mat::GLASS, [t, o, f + 0.3], [t, i, f + 0.3], [t, i, f + base], [t, o, f + base], 0x4f93c4);
             // The panes are a deep blue: photos 55573 and 8822. More sheets of the
             // same thin glass, as one of them hardly tints what lies behind.
@@ -167,64 +212,77 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 mass(s, Mat::PAINT, t + e * 0.03, (o + i) / 2., y, js::abs(i - o), 0.08, 0.1, 0xe4e6e4);
             }
             // Joints of the tiles below the glass: photo 8822.
-            for y in js::upto(UNDER + 0.9, f, 0.9) {
+            for y in js::upto(under + 0.9, f, 0.9) {
                 mass(s, Mat::STEEL, t + e * 0.02, (o + i) / 2., y, js::abs(i - o), 0.025, 0.02, 0xa9afb1);
             }
             for j in js::range(1., 6.) {
-                mass(s, Mat::STEEL, t + e * 0.02, o + (i - o) * j / 6., (UNDER + f + 0.3) / 2., 0.025, f + 0.3 - UNDER, 0.02, 0xa9afb1);
+                mass(s, Mat::STEEL, t + e * 0.02, o + (i - o) * j / 6., (under + f + 0.3) / 2., 0.025, f + 0.3 - under, 0.02, 0xa9afb1);
             }
             // Room floor between the platform end and this wall.
             let end = if e < 0. { -18.6 } else { 18.6 };
             mass(s, Mat::CEMENT, (t + end) / 2., (o + i) / 2., f - 0.2, js::abs(o - i), 0.36, js::abs(t - end), 0xa7a9a7);
         }
     }
-    panel(s, Mat::CEMENT, [from, q(-1., w), UNDER], [from, q(1., w), UNDER], [to, q(1., w), UNDER], [to, q(-1., w), UNDER], 0x9b9d9a);
+    panel(s, Mat::CEMENT, [from, q(-1., w), under], [from, q(1., w), under], [to, q(1., w), under], [to, q(-1., w), under], 0x9b9d9a);
     for t in js::upto(from + 5., to - 2., (length - 10.) / 3.) {
         for k in [-1., 1.] {
             let low = ground(s, t, q(k, w - 2.4)) - 1.;
-            b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + UNDER) / 2., 0.62, UNDER - low, 0xb3b4b0);
+            b.pole(Mat::BASE, along(s, t), c + k * (w - 2.4), (low + under) / 2., 0.62, under - low, 0xb3b4b0);
         }
     }
 }
 
-/// The covered steps down to the pavement under a blue name board.
-fn street(s: &Shed, x: &dyn Fn(f64) -> f64, top: f64, sign: SignKey) {
-    let &Shed { b, .. } = s;
-    let low = ground(s, top - 7., x(1.6));
-    let run = js::max(3., (UNDER - low) * 1.75);
-    let n = js::max(2., js::round((UNDER - low) / 0.17));
-    let h = |e: f64| UNDER + (low - UNDER) * e;
-    let t = |e: f64| top - run * e;
-    for i in js::range(0., n) {
-        mass(s, Mat::CEMENT, t((i + 0.5) / n), x(1.6), h((i + 1.) / n) - 0.1, 2.5, 0.2, run / n + 0.02, 0xa9aba8);
-    }
-    for o in [0.3, 2.9] {
-        panel(
-            s,
-            Mat::GLASS,
-            [t(0.), x(o), h(0.) + 0.1],
-            [t(1.), x(o), h(1.) + 0.1],
-            [t(1.), x(o), h(1.) + 2.5],
-            [t(0.), x(o), h(0.) + 2.5],
-            0xa5cfc6,
-        );
-        for e in [0., 0.5, 1.] {
-            bar(s, [t(e), x(o), h(e)], [t(e), x(o), h(e) + 2.6], 0.06, 0xe2e4e3);
+/// Cladding laid in diamonds at Water Park: photos 43239 and 43240.
+fn diamonds(s: &Shed, q: f64, from: f64, to: f64, under: f64) {
+    let (top, w) = (-0.4, 0.03);
+    let h = top - under;
+    for t in js::upto(from, to - h, 1.7) {
+        for k in [0., 1.] {
+            let (low, high) = (t + k * h, t + (1. - k) * h);
+            panel(s, Mat::STEEL, [low, q, under], [low + w, q, under], [high + w, q, top], [high, q, top], 0xa9afb1);
         }
-        bar(s, [t(0.), x(o), h(0.) + 2.6], [t(1.), x(o), h(1.) + 2.6], 0.07, 0xe2e4e3);
     }
-    panel(
-        s,
-        Mat::BASE,
-        [t(0.), x(0.1), h(0.) + 2.7],
-        [t(1.12), x(0.1), h(1.12) + 2.7],
-        [t(1.12), x(3.1), h(1.12) + 2.7],
-        [t(0.), x(3.1), h(0.) + 2.7],
-        0xe8eaea,
-    );
-    mass(s, Mat::PAINT, t(1.14), x(1.6), h(1.12) + 2.75, 3.4, 0.72, 0.24, 0x2f7fd0);
-    let dir = b.course.dir;
-    b.face(sign, along(s, t(1.14) - 0.14), across(s, x(1.6)), h(1.12) + 2.75, 3.2, 0.64, if dir > 0. { 0. } else { PI }, WHITE, 0.);
+}
+/// The glazing of Yongyu climbs and falls twice below a pale fret, with a
+/// strip of windows near the ground: photo 44046.
+fn waves(s: &Shed, x: &dyn Fn(f64) -> f64, from: f64, to: f64, under: f64) {
+    // Heights were read as shares of the white wall between the sill and its foot.
+    let wall = -0.4 - under;
+    let high = |e: f64| -0.4 - wall * e;
+    let l = wall * 0.17;
+    let line = [(from + 1., 0.46), (-12.5, 0.46), (-8.6, 0.13), (-7., 0.13), (-3.6, 0.42), (-0.4, 0.13), (1.2, 0.13), (7.2, 0.68)]
+        .map(|(t, e)| (t, high(e)));
+    for (i, pair) in line.windows(2).enumerate() {
+        let ((a, y), (c, v)) = (pair[0], pair[1]);
+        panel(s, Mat::BASE, [a, x(0.09), y - l], [c, x(0.09), v - l], [c, x(0.09), v + l], [a, x(0.09), y + l], BLUE);
+        for e in [-l, 0., l] {
+            bar(s, [a, x(0.1), y + e], [c, x(0.1), v + e], if e != 0. { 0.06 } else { 0.03 }, 0xf0f2f2);
+        }
+        let n = js::max(1., js::round((c - a) / 1.6));
+        for j in js::range_to(if i > 0 { 1. } else { 0. }, n) {
+            let (t, m) = (a + (c - a) * j / n, y + (v - y) * j / n);
+            bar(s, [t, x(0.1), m - l], [t, x(0.1), m + l], 0.03, 0xf0f2f2);
+        }
+    }
+    let (sill, head) = (high(0.86), high(0.5));
+    mass(s, Mat::BASE, to - 9., x(0.09), (sill + head) / 2., 0.04, head - sill, 10., BLUE);
+    for i in js::range_to(0., 6.) {
+        mass(s, Mat::PAINT, to - 14. + i * 10. / 6., x(0.11), (sill + head) / 2., 0.04, head - sill, 0.06, 0xf0f2f2);
+    }
+    for y in [sill, (sill + head) / 2., head] {
+        mass(s, Mat::PAINT, to - 9., x(0.11), y, 0.04, 0.07, 10.1, 0xf0f2f2);
+    }
+    // One turn of the fret takes a metre.
+    let low = s.f - 0.62;
+    let tone = 0xb4bdc3;
+    for t in js::upto(from + 0.4, -10., 1.) {
+        for (a, c, y) in [(0., 1., 0.), (0.12, 0.8, 0.7), (0.34, 0.6, 0.24), (0.34, 0.8, 0.47)] {
+            mass(s, Mat::PAINT, t + (a + c) / 2., x(0.1), low + y, 0.02, 0.07, c - a, tone);
+        }
+        for (a, y, v) in [(0.12, 0., 0.7), (0.8, 0.47, 0.7), (0.34, 0.24, 0.47)] {
+            mass(s, Mat::PAINT, t + a, x(0.1), low + (y + v) / 2., 0.02, v - y, 0.07, tone);
+        }
+    }
 }
 
 /// The roof at the car park: a flat oval disc with a thick rounded rim and a

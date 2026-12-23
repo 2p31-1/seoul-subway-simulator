@@ -1,3 +1,4 @@
+import {incheon1Guide} from './incheon1-guide.ts'
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
@@ -5,7 +6,7 @@ import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {ceiling,flat,mouth,pavement,posts,type Plan,type Style} from './fit-out.ts'
+import {silver,ceiling,flat,mouth,pavement,posts,type Plan,type Style} from './fit-out.ts'
 import {access,hallSill,aisle,hood,lid,type X} from './incheon2-underground.ts'
 import {stone} from './incheon2.ts'
 
@@ -56,7 +57,7 @@ export function islands(b:Batch,st:Platform,aprons:Apron[],labels:ReturnType<typ
       const x:X=u=>mid+s*(half-u)
       // The face towards the turning road belongs to the same direction.
       const inward=aprons.length>1&&(s>0)===!index,far=aprons.length>1?!!index:s>0
-      if(old)hood(b,a,z,x,f,roof,y,{},white)
+      if(old)hood(b,a,z,x,f,roof,y,{},silver)
       else flat(b,a,z,x,f,roof,y,at,end,span)
       ceiling(b,plan,x,half,roof,pale,style.hood,at,run,span,bays,end,beside,inner)
       pavement(b,plan,x,half,f,at,run,span,end,beside,bank,inner)
@@ -68,13 +69,14 @@ export function islands(b:Batch,st:Platform,aprons:Apron[],labels:ReturnType<typ
         b.face(labels.nameFor(far,inward),at(t),q+s*.066,f+c,w,h,s*HALF)
       }
       for(const t of [-12.6,12.6])b.face(labels.map,at(t),mid+s*.034,f+1.5,2.4,.6,s*HALF)
-      const hang=(t:number,u:number,w:number,h:number,k:number,key:string,dark:number)=>{
+      const hang=(t:number,u:number,w:number,h:number,k:number,key:string|((v:number)=>string),dark:number,deep=.15)=>{
         for(const o of [-.32,.32])b.box('rubber',at(t),x(u+o*w),(roof+h)/2,.032,roof-h,.032,0x24262a)
-        b.box('rubber',at(t),x(u),h,w+.08,k+.07,.15,dark)
-        for(const v of [-1,1])b.face(key,at(t)+v*.082,x(u),h,w,k,v>0?PI:0)
+        b.box('rubber',at(t),x(u),h,w+.08,k+.07,deep,dark)
+        for(const v of [-1,1])b.face(typeof key==='string'?key:key(v),at(t)+v*(deep/2+.007),x(u),h,w,k,v>0?PI:0)
       }
-      const boards=style.signs,wide=Math.min(boards.width,2.2)
-      for(const t of boards.platform)hang(t,2,wide,f+2.68,wide*.192,far?labels.farPlatform??labels.platform:labels.platform,boards.dark)
+      const boards=style.signs,wide=Math.min(boards.width,2.4)
+      const guide=(v:number)=>incheon1Guide(b,st,!far,v*s*b.course.layoutSign(st.d)<0)
+      for(const t of boards.platform)hang(t,2,wide,f+2.68,wide*(boards.tall??.192*boards.width)/boards.width,guide,boards.dark,boards.deep)
       for(const t of boards.exit)hang(t,1.9,1.8,f+2.68,.38,labels.exit,0xe9c51d)
       for(const t of boards.led)hang(t,1.95,2,f+2.7,.57,labels.led,0x15171a)
     }

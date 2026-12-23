@@ -9,7 +9,8 @@ use crate::js;
 use crate::material::{Mat, Material};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, Bench, lay_deck};
+use crate::scene::open_station::{Apron, lay_deck};
+use crate::scene::platform_access::UNDERPASS_DROP;
 use crate::scene::turnout::platform_access;
 
 // Incheon Airport Maglev, 102 to 106. White steel sheds with skylights,
@@ -64,9 +65,9 @@ const FRAME: u32 = 0xe4e6e4;
 fn roof_height(s: &Shed, form: &Form, x: f64) -> f64 {
     s.f + form.base + form.rise * (1. - js::pow(js::min(1., js::abs((x - s.gap / 2.) / 12.)), 2.))
 }
-/// Pale polished stone, whiter inside the terminal.
+/// Pale polished stone with a warm tone (photos 6522 and 6526), whiter inside the terminal.
 pub fn maglev_floor(st: &Platform) -> u32 {
-    if st.stop.code == "101" { 0xf2f4f4 } else { 0xb9bcbd }
+    if st.stop.code == "101" { 0xf2f4f4 } else { 0xc3bbb1 }
 }
 /// An upright rod, with fewer sides than a full column.
 fn stub(b: &Batch, d: f64, x: f64, y: f64, r: f64, h: f64, color: u32) {
@@ -87,7 +88,42 @@ fn lantern(s: &Shed, d: f64, x: f64) {
     }
 }
 
-pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
+/// Reddish timber on two pale stone feet, without a back: photos 6526, 6523 and 6505.
+fn bench(&Shed { b, f, .. }: &Shed, d: f64, x: f64) {
+    for o in [-0.62, 0.62] {
+        b.box_(Mat::BASE, d + o, x, f + 0.19, 0.38, 0.38, 0.24, 0xb4b3ae);
+    }
+    for q in [-0.156, 0., 0.156] {
+        b.box_(Mat::PAINT, d, x + q, f + 0.41, 0.148, 0.06, 1.9, 0x9c4f2c);
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.028, 1.1, 2.6, 0., 0xffffff, -HALF);
+}
+/// Two screens in one blue case on blue tubes: photos 6550, 6517 and 6545.
+fn display(&Shed { b, f, labels, .. }: &Shed, d: f64, x: f64, roof: f64) {
+    let y = f + 2.75;
+    let blue = 0x2c5fa8;
+    b.box_(Mat::PAINT, d, x, y, 2.36, 0.6, 0.16, blue);
+    for o in [-1., 1.] {
+        b.face(labels.led, d + o * 0.086, x, y, 2.16, 0.45, if o > 0. { PI } else { 0. }, WHITE, 0.);
+        b.box_(Mat::PAINT, d + o * 0.088, x, y, 0.07, 0.46, 0.01, blue);
+        b.box_(Mat::PAINT, d, x + o * 0.42, (roof + y) / 2., 0.05, roof - y, 0.05, 0x3a78c4);
+    }
+}
+/// Stainless hand rail in front of the panes where no train stands: photos 616 and 6539.
+fn edge_rail(&Shed { b, f, .. }: &Shed, from: f64, to: f64, x: f64) {
+    if to - from < 1. {
+        return;
+    }
+    for (y, r) in [(1.04, 0.028), (0.8, 0.018), (0.3, 0.018)] {
+        b.pipe(Mat::STEEL, from, to, x, f + y, r, 0xc6cbcd);
+    }
+    let n = js::max(1., js::round((to - from) / 1.6));
+    for i in js::range_to(0., n) {
+        b.box_(Mat::STEEL, from + (to - from) * i / n, x, f + 0.52, 0.04, 1.04, 0.05, 0xb9bfc1);
+    }
+}
+
+pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64)) {
     let Some(form) = &form(&s.st.stop.code) else {
         return maglev_terminal(s);
     };
@@ -196,7 +232,7 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
                     vec![[track + k * 0.75, wall - k * 0.3]]
                 };
                 for [u, v] in bands {
-                    b.box_(Mat::BASE, d, (u + v) / 2., f + 0.004, js::abs(v - u), 0.012, 0.95, 0x4b4d50);
+                    b.box_(Mat::BASE, d, (u + v) / 2., f - 0.001, js::abs(v - u), 0.012, 0.95, 0x4b4d50);
                 }
             }
         } else {
@@ -207,6 +243,10 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
                     if js::abs(x - m) < 1.3 && js::abs(d - st.d) < 7.6 {
                         continue;
                     }
+                    // No dark tile lies under the guiding path.
+                    if js::abs(x - wall + k * 1.45) < 0.48 {
+                        continue;
+                    }
                     b.box_(Mat::BASE, d, x, f + 0.004, 0.62, 0.012, 0.24, 0x45474a);
                 }
             }
@@ -214,19 +254,17 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
         for t in [-16.2, -9.6, 9.6, 16.2] {
             lantern(s, st.d + t, m);
         }
-        for (t, board) in [(-13., labels.led), (13., labels.platform)] {
+        let hang = roof_height(s, form, m) - 0.3;
+        for t in [-13., 13.] {
             let d = st.d + t;
-            cross_board(
-                b,
-                board,
-                d,
-                m - k * 0.25,
-                f + 2.75,
-                2.2,
-                0.46,
-                roof_height(s, form, m) - 0.3,
-            );
-            bench(d, wall - k * 1.05, -k);
+            if t > 0. {
+                cross_board(b, labels.platform, d, m - k * 0.25, f + 2.75, 2.2, 0.46, hang);
+            } else {
+                display(s, d, m - k * 0.25, hang);
+            }
+            for o in [-1.3, 1.3] {
+                bench(s, d + o, wall - k * 1.02);
+            }
         }
         // The name plate hangs on the glazing and faces the train.
         for t in [-11.4, 0., 11.4] {
@@ -238,6 +276,11 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
                 b.box_(Mat::STEEL, d + e * 1.1, x + k * 0.2, f + 1.86, 0.4, 0.05, 0.05, 0x9aa1a4);
             }
         }
+        // The train stops short of both ends of the deck.
+        let train = &b.course.line.train;
+        let reach = f64::from(train.count) * train.length / 2. + 0.6;
+        edge_rail(s, a + 0.3, st.d - reach, track + k * 0.36);
+        edge_rail(s, st.d + reach, z - 0.3, track + k * 0.36);
         // Hand rail in front of the glass.
         for y in [0.62, 1.02] {
             b.sweep(
@@ -255,6 +298,27 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
         maglev_side(s, form, wall, k, from, to);
     }
     maglev_body(s, form);
+}
+
+/// Two escalators side by side fill the opening of 102 to 106: photos 6440,
+/// 6438, 466, 6512 and 44106.
+pub fn maglev_steps(b: &Batch, d: f64, x: f64, f: f64) {
+    let (treads, pitch) = (38., 0.35);
+    b.box_(Mat::RUBBER, d, x, f - UNDERPASS_DROP - 0.242, 2.16, 0.039, 14.02, 0x202423);
+    b.box_(Mat::RUBBER, d + 6.65, x, f - UNDERPASS_DROP - 0.066, 2.14, 0.132, 0.7, 0x313339);
+    for k in [-1., 1.] {
+        b.box_(Mat::CEMENT, d, x + k * 1.08, f - 3., 0.052, 6., 14., 0xd2d0c8);
+        for i in js::range(0., treads) {
+            let at = d - 7. + (i + 0.5) * pitch;
+            let top = f - (i + 1.) * UNDERPASS_DROP / treads;
+            b.box_(Mat::STEEL, at, x + k * 0.54, top - 0.115, 0.98, 0.23, pitch + 0.002, 0x3a3d40);
+            // Orange lines mark the nosing and both sides of every step.
+            b.box_(Mat::PAINT, at - pitch / 2. + 0.02, x + k * 0.54, top + 0.003, 0.74, 0.006, 0.03, 0xd0762a);
+            for o in [-0.36, 0.36] {
+                b.box_(Mat::PAINT, at, x + k * 0.54 + o, top + 0.003, 0.03, 0.006, pitch, 0xd0762a);
+            }
+        }
+    }
 }
 
 /// Glass sides, dark hand belts and gate posts around the way down.

@@ -4,7 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {everline,everlineStation,everlineUpper} from '../src/scene/stations/everline.ts'
+import {everline,everlineStation,everlineUpper,everlineWell} from '../src/scene/stations/everline.ts'
 import {accesses,footbridges} from '../src/scene/stations/everline-access.ts'
 import {vergeLand} from '../src/scene/verge.ts'
 import {gapAt} from '../src/scene/way.ts'
@@ -123,6 +123,30 @@ test('footbridges leave from the mapped side in both directions and come down to
     for(const [,,x,y] of far){
       assert.equal(Math.sign(x),dir)
       assert.ok(y<-4,id)
+    }
+  }
+})
+
+test('an escalator goes down inside the floor opening beside the stairs',()=>{
+  for(const dir of [1,-1]){
+    const c=course(dir)
+    for(const st of c.stations){
+      const id=st.stop.code,r=record(c,st)
+      const steps=r.box.filter(([key,,,,w,h])=>key==='rubber'&&w===.84&&h===.32)
+      const well=everlineWell(c,st,1)
+      if(!well){assert.ok(['Y111','Y124'].includes(id)||!steps.length,id);continue}
+      assert.ok(['Y112','Y113','Y114','Y115','Y116','Y119','Y121','Y122'].includes(id))
+      for(const s of [-1,1]){
+        const mid=s<0?-st.edge-st.width/2:r.gap+st.edge+st.width/2,[l,q]=everlineWell(c,st,s)
+        const side=steps.filter(([,,x])=>Math.sign(x-r.gap/2)===s)
+        assert.equal(side.length,30,id)
+        for(const [,d,x,,w,,len] of side){
+          assert.ok(x-w/2>mid+l&&x+w/2<mid+q,`${id} ${x-mid}`)
+          assert.ok(d-len/2>st.d-7&&d+len/2<st.d+7,`${id} ${d-st.d}`)
+        }
+        // Room to walk on the track side, and a strip of floor by the windows.
+        assert.ok(st.width/2+(s>0?l:-q)>1.4&&st.width/2-(s>0?q:-l)>.5,id)
+      }
     }
   }
 })

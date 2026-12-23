@@ -21,7 +21,7 @@ const paned:Record<string,Paned>={
 // Nokcheon (#786, #29600, #33392) a small one in every fourth bay.
 const ribbed:Record<string,{sheet:number;paint:number;rails:number[];window:[number,number];every:number}>={
   '115':{sheet:0xe2dfcf,paint:0x7f9a86,rails:[.14,1.04,2.22],window:[1.08,2.18],every:1},
-  '117':{sheet:0xe6e4d6,paint:0x5b9a6a,rails:[.14,1.16,2.14],window:[1.2,2.1],every:4}
+  '117':{sheet:0xe6e4d6,paint:0x7f9e86,rails:[.14,1.16,2.14],window:[1.2,2.1],every:4}
 }
 
 // Only the Seoul-bound wall of these two has been seen (#5961, #2023, #993).
@@ -232,9 +232,9 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
     const [l,r]=left>0?[left+1.9,right-.35]:[left+.35,right-1.9]
     b.sweep('wave-tile',a+.3,z-.3,[[l,f+.005],[r,f+.005]],id==='P142'?0x73887a:0x74776f,.8)
   }else if(id==='158'){
-    // Jemulpo (#2041): thin pale strips across and along the dark stone.
-    for(let d=a+2.1;d<z-.4;d+=4.2)b.sweep(stone,d-.09,d+.09,[[left+1.25,f+.0045],[right-1.25,f+.0045]],0xc9c6bd,2.12)
-    for(const o of [-1,1])b.sweep(stone,a+.3,z-.3,[[(left+right)/2+o*1.05-.09,f+.005],[(left+right)/2+o*1.05+.09,f+.005]],0xc9c6bd,2.12)
+    // Jemulpo (#2041): thin pale strips across the dark stone. The photograph
+    // shows one clearly; their spacing is an estimate.
+    for(let d=a+4.2;d<z-.4;d+=8.4)b.sweep(stone,d-.05,d+.05,[[left+1.25,f+.0045],[right-1.25,f+.0045]],0xa5a199,2.12)
   }else if(id==='148'){
     // Bucheon (#275, #27779): single black stones in a pale polished floor.
     const m=(left+right)/2,o=Math.min(1.7,(right-left)/2-1.5)
@@ -242,15 +242,19 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
       const x=m+k*o
       b.sweep(stone,d-.15,d+.15,[[x-.3,f+.005],[x+.3,f+.005]],0x3a3634,2.12)
     }
-  }else if(id==='P157'){
-    // Byeongjeom (#800): darker brown slabs in patches among the grey ones.
+  }else if(id==='P157'||id==='P172'){
+    // Byeongjeom (#800) and Asan (#290): darker slabs in patches among the plain ones.
     const l=left+1.3,n=Math.floor((right-left-2.6)/.6)
     for(let i=0,d=a+.8;d<z-2;i++,d+=1.8){
       const h=(i*7919+13)%23
       if(h>13)continue
       const j=h*5%Math.max(1,n-1),w=h%3?1.2:.6
-      b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
+      b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],id==='P157'?0x8a7567:0x6e6761,2.12)
     }
+  }else if(id==='P157-1'){
+    // Seodongtan (#30609, #803): a dark strip along the middle, under the posts.
+    const m=(left+right)/2
+    b.sweep(stone,a+.3,z-.3,[[m-.38,f+.005],[m+.38,f+.005]],0x4a4b4e,2.12)
   }else if(id==='P171'){
     // Ssangyong (#289): dark square frames in a row behind the posts. Their
     // spacing along the platform is an estimate.
@@ -272,34 +276,59 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
 // the one over the entrance higher. The limits along the track are those of
 // the mapped building. It stands clear of the mapped sidings, so its depth
 // and height are estimates.
-export function baebangHall(b:Batch,st:Platform,ground=-1.6,band?:string){
-  const s=b.course.dir,near=s*(24.4+gapAt(b.course,st.d)/2),deep=11
-  const at=(d:number)=>st.d+s*d,floor=ground-.6
-  for(let i=0;i<7;i++){
-    const tall=i===4,p=at(-45+i*8.2),q=at(-45+i*8.2+7.5),a=Math.min(p,q),z=Math.max(p,q),h=ground+(tall?12.6:9.2),mid=ground+7.6
-    const line=Array.from({length:9},(_,j):ProfilePoint=>{
-      const t=j/8*Math.PI
-      return [near+s*deep*(1-Math.cos(t))/2,h-2.6+2.6*Math.sin(t)]
-    })
-    const ring:ProfilePoint[]=[[near,floor],...line,[near+s*deep,floor]]
-    b.sweep('base',a,z,s>0?ring:ring.toReversed(),0xdfe2e2,3,6)
-    for(const d of [a,z])for(let j=1;j<ring.length;j++){
-      const [u,y]=ring[j-1],[v,w]=ring[j]
-      b.quad('base',b.coord(d,u,floor),b.coord(d,v,floor),b.coord(d,v,w),b.coord(d,u,y),0xd3d7d8,3)
+export function baebangHall(b:Batch,st:Platform,ground=-1.6,band?:string,name?:string){
+  const s=b.course.dir,near=s*(24.4+gapAt(b.course,st.d)/2),deep=11,floor=ground-.6
+  const at=(t:number)=>st.d+s*t,panel=0xd9dcdb,joint=0x8d9496,stone=0xb4b5b1,teal=0x4d9c99
+  const out=(o:number)=>near+s*o
+  const box=(key:string,p:number,q:number,o:number,low:number,high:number,thick:number,color:number)=>
+    b.box(key,at((p+q)/2),out(o),(low+high)/2,thick,high-low,q-p,color)
+  // Seven pods seen from the square, left to right: width and height.
+  const pods=[[6.2,9.4],[6.2,9.4],[6.2,9.4],[6.2,9.4],[7,11.4],[9.4,13.4],[7,11.4]],gap=(58-pods.reduce((v,p)=>v+p[0],0))/6
+  let from=-45
+  pods.forEach(([wide,tall],i)=>{
+    const p=from,q=from+wide,main=i===5,last=i===6,a=Math.min(at(p),at(q)),z=Math.max(at(p),at(q))
+    from=q+gap
+    const h=ground+tall,y0=last?floor:ground+(main?3.7:2.9),belly=ground+tall*.42
+    // The front bulges below the middle and leans back towards the top.
+    const face=(y:number)=>deep-(y>belly?2.7*((y-belly)/(h-belly))**2:1.1*((belly-y)/(belly-ground))**2)
+    const rows=8,line=Array.from({length:rows+1},(_,j):ProfilePoint=>{const y=h+(y0-h)*j/rows;return [out(face(y)),y]})
+    const ring:ProfilePoint[]=[[near,y0],[near,h],...line]
+    b.sweep('base',a,z,s>0?ring:ring.toReversed(),panel,3,6)
+    for(const d of [a,z])for(let j=1;j<line.length;j++){
+      const [u,y]=line[j-1],[v,w]=line[j]
+      b.quad('base',b.coord(d,near,w),b.coord(d,v,w),b.coord(d,u,y),b.coord(d,near,y),0xc3c8c8,3)
+      b.quad('base',b.coord(d,near,y),b.coord(d,u,y),b.coord(d,v,w),b.coord(d,near,w),0xc3c8c8,3)
     }
-    // Panel joints, and glass between the vaults.
-    for(let k=1;k<5;k++)b.box('steel',a+k*(z-a)/5,near+s*(deep+.02),(floor+h-2.6)/2,.05,h-2.6-floor,.05,0x9aa3a6)
+    // Joints of the square panels.
+    for(let j=1;j<rows;j++)b.box('steel',(a+z)/2,line[j][0]+s*.01,line[j][1],.05,.05,wide,joint)
+    const cols=main?7:5
+    for(let k=0;k<=cols;k++)for(let j=1;j<line.length;j++){
+      const d=a+.03+(z-a-.06)*k/cols,rib=main&&k>0&&k<cols&&j<5
+      b.rod('steel',b.coord(d,line[j-1][0]+s*(rib?.12:0),line[j-1][1]),b.coord(d,line[j][0]+s*(rib?.12:0),line[j][1]),rib?.07:.025,rib?0x9ba1a2:joint,rib?.34:.05)
+    }
+    if(!main&&!last){
+      // Banded stone below the pods.
+      box('front-panel',p-(i?gap:0),q,(deep-1.4)/2,floor,y0,deep-1.4,stone)
+      box('steel',p-(i?gap:0),q,deep-1.38,ground+1.5,ground+1.56,.06,0x8c8d89)
+    }
     if(i<6){
-      const e=at(-45+i*8.2+7.85)
-      b.box('steel',e,near+s*deep/2,(floor+mid)/2,deep-1.6,mid-floor,.9,0x6f9d98)
+      box('steel',q,q+gap,(deep-2.4)/2,floor,ground+(i<4?8:9.6),deep-2.4,teal)
+      for(let y=ground+3.4;y<ground+(i<4?7.8:9.4);y+=1.1)box('base',q,q+gap,deep-2.38,y,y+.07,.06,0x86bdb8)
     }
-    if(tall){
-      b.box('base',(a+z)/2,near+s*(deep+1.3),ground+3.5,3,.4,12,0xe6e8e8)
-      b.box('steel',(a+z)/2,near+s*(deep+.05),ground+1.7,.12,3,6.6,0x3f5a63)
-      b.box('base',(a+z)/2,near+s*(deep+2.84),ground+3.5,.06,.55,8,0x2459a8)
-      if(band)b.face(band,(a+z)/2,near+s*(deep+2.875),ground+3.5,4.7,.55,s*HALF)
-    }
-  }
+    if(!main)return
+    // Doors behind two round columns, under a wide canopy.
+    const m=(p+q)/2
+    box('front-panel',p-gap,q+gap,(deep-3)/2,floor,y0,deep-3,0xc9ccca)
+    box('steel',m-4.2,m+4.2,deep-2.95,ground+.05,ground+3.1,.1,0x2f3f45)
+    for(let k=0;k<=6;k++)box('steel',m-4.2+k*1.4-.04,m-4.2+k*1.4+.04,deep-2.87,ground+.05,ground+3.1,.08,0xaab0b1)
+    for(const o of [-3.7,3.7])b.pole('base',at(m+o),out(deep+.6),(floor+ground+3.4)/2,.62,ground+3.4-floor,0xd2d4d1)
+    box('base',m-7,m+7,deep-.2,ground+3.4,ground+4.1,6,0xe1e3e1)
+    box('paint',m-4.3,m+4.3,deep+2.83,ground+3.44,ground+4.06,.06,0x2459a8)
+    if(band)b.face(band,at(m),out(deep+2.875),ground+3.75,4.8,.56,s*HALF)
+    // Blank panel which carries the letters.
+    box('base',m-2.7,m+2.7,deep-.35,ground+4.1,ground+8.6,1.1,0xe0e2df)
+    if(name)b.face(name,at(m),out(deep+.215),ground+7.6,4.9,1.84,s*HALF)
+  })
 }
 
 // Bucheon (#24944, #27779, #4335): a tiled wall behind the tracks under the

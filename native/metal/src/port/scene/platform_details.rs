@@ -199,6 +199,8 @@ mod tests {
                 Lights::Along => "along",
                 Lights::Panel => "panel",
                 Lights::Disc => "disc",
+                Lights::Flood => "flood",
+                Lights::Dash => "dash",
             }.into())
         }
         check("scene/platform-details", |case, input| {

@@ -1,5 +1,6 @@
 //! `src/scene/stations/line-floors.ts`.
 use crate::js;
+use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::PAVING;
 use crate::scene::stations::ansan_line::station_key;
@@ -26,6 +27,18 @@ pub struct Pattern {
     inset: Option<f64>,
     /// Limits of the tiles along the track.
     reach: Option<[f64; 2]>,
+    /// A metal cover over the gap between two slabs: distance from the middle
+    /// of the station and width.
+    joint: Option<[f64; 2]>,
+    /// Rings of paler stone, one beside the other along the platform.
+    rings: Option<Rings>,
+}
+/// Distance of the middle from the edge, outer radius, width and colour.
+struct Rings {
+    u: f64,
+    r: f64,
+    w: f64,
+    color: u32,
 }
 impl Pattern {
     /// The patterned floor whose map the tiles share.
@@ -92,10 +105,16 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Baengma: dark slabs behind the yellow studs, some three and a half metres
         // long (353). Their spacing along the track is an estimate.
         ("Kc" | "KcS", "K324") => (9., vec![strip(1.45, 2.05, 0., 3.6, 0x55565a)]),
-        ("K4", "417") => (4.8, chequer(0xa59b95)),
+        // Yadang: short dark bars across the middle of the walkway (18935).
+        ("Kc" | "KcS", "K328") => (1.8, vec![strip(2.4, 4.7, 0., 0.2, 0x4c4e55)]),
+        // Daeseong-ri: dark bars across the middle of the walkway, every other one
+        // set back (26757, 27834).
+        ("Kf" | "KfG", "P131") => (3.6, vec![strip(2.1, 3.7, 0., 0.6, 0x6b6c70), strip(2.7, 3.7, 1.8, 2.4, 0x6b6c70)]),
+        ("K4", "417") => (4.8, chequer(0xb8aea9)),
         // Hansung University: a grey grid.
         ("K4", "419") => (6.4, vec![strip(1.2, 1.6, 0., 6.4, 0x84858a),strip(1.6, 4.4, 0., 0.4, 0x84858a)]),
-        ("K4", "421") => (0., vec![strip(1.1, 1.7, 0., 0., 0xc9c7c2)]),
+        ("K4", "421") => (0., vec![strip(1.65, 2.1, 0., 0., 0xbdb4a9)]),
+        ("K4", "420") => (4.8, loose(0x74726e)),
         ("K4", "433") => (0., vec![strip(4.05, 4.45, 0., 0., 0xd8cfc6)]),
         // Side platforms. Pieces past the wall are cut.
         ("K3", "318") => (4.8, chequer(0x968b86)),
@@ -104,6 +123,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "311") => (4.8, chequer(0xb0978c)),
         ("K3", "312") => (4.8, chequer(0xb39e94)),
         ("K3", "313") => (4.8, chequer(0xb2947f)),
+        ("K4", "411") => (4.8, chequer(0xa28672)),
         ("K4", "410") => (4.8, chequer(0x8a7365)),
         // Bulgwang: bars of darker stone in two staggered rows.
         ("K3", "322") => (2.4, vec![strip(1.2, 3., 0., 1.2, 0x8f8e8a),strip(3., 5.7, 1.2, 2.4, 0x8f8e8a)]),
@@ -112,34 +132,56 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "335") => (4.8, chequer(0x86857f)),
         // Yangjae: stepped patches between the edge and the walkway.
         ("K3", "342") => (4.8, vec![strip(1.2, 1.8, 0., 1.6, 0x8f867b),strip(1.8, 2.4, 0.8, 2.4, 0x8f867b),strip(2.4, 3., 1.6, 3.2, 0x8f867b)]),
+        // Daecheong: orange tiles along the wall, half a metre in front of it.
+        ("K3", "347") => (0., vec![strip(4.75, 5.25, 0., 0., 0xb86a3c)]),
+        ("K3", "341") => (4.8, loose(0x8c8e8c)),
+        // Seoul Nat'l Univ. of Education: pale bars across dark speckled granite.
+        ("K3", "340") => (3.2, vec![strip(1.6, 4.4, 0., 0.6, 0xc3c0b9), strip(1.6, 2.2, 0.6, 3.2, 0xb2afa9)]),
+        // Jichuk: a brighter green lane along the doors.
+        ("K3", "319") => (0., vec![strip(1.1, 2.5, 0., 0., 0x4c7c62)]),
         // Irwon: white tiles in grey frames.
         ("K3", "348") => (5.6, vec![strip(1.2, 1.7, 0., 5.6, 0x838281),strip(1.7, 5.7, 0., 0.6, 0x838281)]),
         // Garak Market: black bars out of step.
         ("K3", "350") => (4.8, vec![strip(1.2, 3.4, 0., 0.3, 0x45464a),strip(2.6, 5., 2.4, 2.7, 0x45464a)]),
         ("K3", "351") => (9.4, vec![strip(1.1, 5.7, 0., 0.6, 0x434449)]),
+        // Ichon: dark granite panels between pale bars, as long as five slabs.
+        ("K4", "430") => (3.2, vec![strip(1.7, 4.1, 0., 2.6, 0x85847f)]),
         ("K4", "431") => (4.8, chequer(0x9d9684)),
         // Miasageori: small dark stones out of step.
-        ("K4", "416") => (1.6, vec![strip(1.4, 1.6, 0., 0.2, 0x6b6a68),strip(2.2, 2.4, 0., 0.2, 0x6b6a68),strip(3., 3.2, 0., 0.2, 0x6b6a68),strip(1.8, 2., 0.8, 1., 0x6b6a68),strip(2.6, 2.8, 0.8, 1., 0x6b6a68),strip(3.4, 3.6, 0.8, 1., 0x6b6a68)]),
+        ("K4", "416") => {
+            let stones = |a: f64| [1.4, 2.2, 3., 3.8].map(|u| strip(u + a, u + a + 0.2, a, a + 0.2, 0x6f6a66));
+            (0.8, [0., 0.4].into_iter().flat_map(stones).collect())
+        }
         // Chongshin University: pale green stones among the grey ones.
         ("K4", "432") => (6.4, vec![strip(1.2, 2., 0., 0.4, 0xa3bba8),strip(2.4, 2.8, 0., 1.2, 0xa3bba8),strip(1.6, 2.4, 2.4, 2.8, 0xa3bba8),strip(3.2, 3.6, 2., 3.2, 0xa3bba8),strip(2.4, 3.2, 4., 4.4, 0xa3bba8),strip(1.2, 1.6, 4.4, 5.6, 0xa3bba8)]),
         // Mia: a dark band beside the yellow studs that steps inwards and breaks off.
         ("K4", "415") => (6.4, vec![strip(1.15, 1.5, 0., 2.4, 0x55565a),strip(1.35, 1.7, 2.4, 2.8, 0x55565a),strip(1.55, 1.9, 2.8, 5.2, 0x55565a)]),
         ("K4", "434") => (3.2, vec![strip(1.6, 2.4, 0., 1.2, 0x8b8a88),strip(2.8, 3.6, 1.6, 2.8, 0x8b8a88)]),
+        // Seoul Grand Park: pale rings side by side along the columns (#30032).
+        ("K4", "437") => {
+            let rings = Rings { u: 4.2, r: 1.5, w: 0.34, color: 0xcbbba9 };
+            return Some(Pattern { period: 3.1, rings: Some(rings), ..Pattern::default() });
+        }
         ("K4", "435") => (4.8, chequer(0x8f8e84)),
         ("K4", "442") => (4.8, vec![strip(2.8, 3., 0., 4.8, 0x7d7e80),strip(1.1, 2.8, 0., 0.2, 0x7d7e80),strip(3., 5.7, 0., 0.2, 0x7d7e80)]),
         ("K4", "425") => (0., vec![strip(2.3, 2.7, 0., 0., 0x7d7d7c)]),
-        // Seoul Station: slanted grey bars inside a dark line, laid as steps.
-        ("K4", "426") => {
-            // Four bars across, each out of step by .3, twice in a bay.
-            let mut pieces = vec![strip(2., 2.2, 0., 2.4, 0x434547)];
-            for a in [0., 1.2] {
-                for k in [0., 1., 2., 3.] {
-                    let from = (a + k * 0.3) % 2.4;
-                    pieces.push(strip(2.3 + k * 0.5, 2.8 + k * 0.5, from, from + 0.6, 0x737578));
-                }
-            }
-            (2.4, pieces)
-        },
+        // Seoul Station: a dark line along pale slabs, as renewed by 2018.
+        ("K4", "426") => (0., vec![strip(2.3, 2.55, 0., 0., 0x434547)]),
+        // Dongdaemun History & Culture Park: pink granite lanes.
+        ("K4", "422") => (0., vec![strip(1.5, 2.1, 0., 0., 0xb3988a), strip(3.6, 4.2, 0., 0., 0xb3988a)]),
+        // Chungmuro: dark bars across the platform. Their spacing is an estimate.
+        ("K4", "423") => (9.4, vec![strip(1.5, 4.4, 0., 0.6, 0x6b6a66)]),
+        // Wondeok and Yongmun: dark slabs beside the middle of the walkway and a
+        // metal cover across the platform (29782, 20481). Gangmae has the cover
+        // alone (25245, 39447). Spacing and position are estimates.
+        ("Kc", "K136") => {
+            return Some(Pattern { period: 7.2, pieces: vec![strip(1.8, 3.6, 0., 0.6, 0x66676b)], joint: Some([-14.6, 0.09]), ..Pattern::default() });
+        }
+        ("Kc", "K137") => {
+            let pieces = vec![strip(1.5, 2.7, 0., 0.6, 0x66676b), strip(2.4, 3.6, 3.6, 4.2, 0x66676b)];
+            return Some(Pattern { period: 7.2, pieces, joint: Some([-14.6, 0.22]), ..Pattern::default() });
+        }
+        ("Kc" | "KcS", "K319") => return Some(Pattern { joint: Some([-14.6, 0.28]), ..Pattern::default() }),
         // Sangnoksu and Gojan: green tiles with nested octagons.
         ("K4", "448") => return Some(Pattern { tiles: Some(0x9faa97), ..Pattern::default() }),
         ("K4", "451") => return Some(Pattern { tiles: Some(0xa9ada0), ..Pattern::default() }),
@@ -185,6 +227,15 @@ pub fn lay_floor(
             lay(right - r, right - l, from, to, color);
         }
     };
+    if let Some([shift, width]) = pattern.joint {
+        let (at, half) = (origin + shift, width / 2.);
+        if at - half > a && at + half < z {
+            let y = h + 0.003;
+            let corners = [(at - half, left + 0.4), (at + half, left + 0.4), (at + half, right - 0.4), (at - half, right - 0.4)];
+            let [p, q, r, s] = corners.map(|(d, x)| b.coord(d, x, y));
+            b.quad(Mat::STEEL, p, q, r, s, 0xa9acad, 1.);
+        }
+    }
     if let Some(color) = pattern.tiles {
         let inset = pattern.inset.unwrap_or(1.08);
         let l = left + if wall >= 0. { inset } else { 0.12 };
@@ -205,6 +256,20 @@ pub fn lay_floor(
     }
     let first = js::floor((a - origin) / period);
     for base in js::range(first, f64::INFINITY).map(|k| origin + k * period).take_while(|base| *base < z) {
+        if let Some(Rings { u, r, w, color }) = pattern.rings {
+            let n = 14.;
+            for x in [(wall >= 0.).then_some(left + u), (wall <= 0.).then_some(right - u)].into_iter().flatten() {
+                for i in js::range(0., n) {
+                    let (s, e) = (2. * PI * i / n, 2. * PI * (i + 1.) / n);
+                    let d = base + r + js::cos((s + e) / 2.) * r;
+                    if d < a || d > z {
+                        continue;
+                    }
+                    let at = |t: f64, q: f64| b.coord(base + r + js::cos(t) * q, x + js::sin(t) * q, h);
+                    b.quad(PAVING, at(s, r), at(e, r), at(e, r - w), at(s, r - w), color, 1.6);
+                }
+            }
+        }
         // Pieces are cut at the ends of a section, so neighbours never overlap.
         for s in &pattern.pieces {
             let from = js::max(a, base + s.a);

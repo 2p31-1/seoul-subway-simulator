@@ -4,6 +4,7 @@ use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
+use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
 use super::turnout::Axis;
 use crate::canvas::{canvas_map, hex};
@@ -73,6 +74,12 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
         ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
         ("개봉", "구일") => &[(0., 0.36, -1., "grey")],
+        // 4460–4720 s and 5680, 6290 and 7500 s of the same recording.
+        ("회기", "외대앞") => &[(0.52, 0.86, 0., "charcoal")],
+        ("외대앞", "신이문") => &[(0.16, 0.52, 1., "charcoal")],
+        ("도봉", "도봉산") => &[(0.12, 0.5, -1., "mint")],
+        ("의정부", "가능") => &[(0.4, 0.88, 1., "greenBand")],
+        ("지행", "동두천중앙") => &[(0.16, 0.84, 0., "greenBand")],
         ("광운대", "월계") => &[(0.44, 0.98, -1., "mint")],
         ("월계", "녹천") => &[(0.12, 0.82, -1., "mint")],
         ("녹천", "창동") => &[(0.12, 0.74, -1., "grey")],
@@ -100,12 +107,25 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("병점", "세마") => &[(0.09, 0.57, -1., "mint")],
         ("세마", "오산대") => &[(0.5, 0.98, -1., "mint")],
         ("오산대", "오산") => &[(0., 0.27, -1., "mint"), (0.28, 0.79, -1., "grey"), (0.29, 0.73, 1., "sand")],
+        // 1:30:30, 1:34:00–1:35:10 and 1:38:10–1:39:00 of that recording.
+        ("오산", "진위") => &[(0.3, 0.5, -1., "glass")],
+        ("진위", "송탄") => &[(0.2, 0.5, -1., "lowSand"), (0.52, 0.88, -1., "tan")],
+        ("송탄", "서정리") => &[(0.2, 0.55, -1., "greenBand"), (0.56, 0.9, -1., "grey")],
         ("서정리", "평택지제") => &[(0.28, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
         ("직산", "두정") => &[(0.32, 0.59, -1., "glass")],
         ("두정", "천안") => &[(0.12, 0.46, -1., "grey")],
         ("천안", "봉명") => &[(0.07, 0.95, 0., "glass")],
-        ("봉명", "쌍용") => &[(0.18, 0.77, -1., "glass"), (0.55, 0.92, 1., "grey")],
+        ("봉명", "쌍용") => &[(0.18, 0.5, -1., "slate"), (0.5, 0.77, -1., "glass"), (0.2, 0.5, 1., "frostLow"), (0.55, 0.92, 1., "grey")],
         ("쌍용", "아산") => &[(0.08, 0.63, 0., "glass")],
+        // Blue below and clear above, 2:29:30 up to the road bridge at .46, and
+        // 2:34:50 after the one at .70. Then green glazing from 2:36:00.
+        ("탕정", "배방") => &[(0.2, 0.47, 0., "slateGlass")],
+        ("배방", "온양온천") => &[(0.72, 0.94, 0., "slateGlass")],
+        ("온양온천", "신창") => &[(0.04, 0.16, 0., "lowGlass")],
+        // Towards Seoul in ABSAeSrvsG8, 71:20–71:50 and 74:40. The road bridge
+        // south of Anyang stands at .65.
+        ("명학", "안양") => &[(0.4, 0.63, -1., "grey"), (0.67, 0.9, 0., "grey")],
+        ("안양", "관악") => &[(0.55, 0.86, -1., "grey")],
         // K5031 (0XOtOw_jRxs 560–700 s), right side towards Seoul.
         ("월롱", "금촌") => &[(0.67, 0.94, 1., "glass")],
         ("금촌", "금릉") => &[(0.08, 0.31, 1., "glass")],
@@ -294,6 +314,58 @@ pub(super) fn creeper(b: &Batch) {
     b.kit.set("creeper", Material { map: Some(Arc::new(map)), roughness: 0.95, ..Material::standard() });
 }
 
+/// White railing beside the Bukhan River at Baegyang-ri (xd6NO3G6Lh8 705, 765,
+/// 789 s): a double line runs in waves, bars below each crest, nested arcs in
+/// each trough and a white half disc on the slope between. One wave is drawn at
+/// a time. Its length is taken from the posts, two to a wave.
+fn waves(b: &Batch, from: f64, long: f64, axis: &dyn Fn(f64) -> f64) {
+    let (white, grey) = (0xe6e7e2, 0xb9bebd);
+    let at = |t: f64, y: f64| b.coord(from + t * long, axis(from + t * long), y);
+    let strip = |t: f64, y: f64, u: f64, v: f64, h: f64| {
+        b.quad(Mat::STEEL, at(t, y - h / 2.), at(u, v - h / 2.), at(u, v + h / 2.), at(t, y + h / 2.), white, 1.);
+    };
+    let top = |t: f64| 0.88 + 0.38 * js::cos(2. * js::PI * t);
+    let n = 14.;
+    for i in js::range(0., n) {
+        for drop in [0., 0.15] {
+            strip(i / n, top(i / n) - drop, (i + 1.) / n, top((i + 1.) / n) - drop, 0.04);
+        }
+    }
+    // The crest is at both ends of the drawn wave, the trough in its middle.
+    for i in js::range(0., 20.) {
+        let t = (i + 0.5) / 20.;
+        let y = top(t) - 0.15;
+        if y < 0.42 {
+            continue;
+        }
+        b.quad(Mat::STEEL, at(t - 0.002, 0.24), at(t + 0.002, 0.24), at(t + 0.002, y), at(t - 0.002, y), grey, 1.);
+    }
+    for k in js::range(0., 5.) {
+        let (w, y, rise) = (0.235 - 0.038 * k, 0.98 - 0.13 * k, 0.27 - 0.035 * k);
+        for i in js::range(0., 6.) {
+            let (u, v) = (i / 3. - 1., (i + 1.) / 3. - 1.);
+            strip(0.5 + w * u, y + rise * (1. - u * u), 0.5 + w * v, y + rise * (1. - v * v), 0.032);
+        }
+    }
+    for t in [0.25, 0.75] {
+        for i in js::range(0., 4.) {
+            let (u, v, r) = (js::PI * i / 4., js::PI * (i + 1.) / 4., 0.1);
+            let rim = |u: f64| at(t + r * js::cos(u), 0.97 + 0.34 * js::sin(u));
+            b.quad(Mat::STEEL, at(t + r * js::cos(u), 0.97), at(t + r * js::cos(v), 0.97), rim(v), rim(u), 0xf4f4f0, 1.);
+        }
+    }
+    for t in [0., 0.5] {
+        b.box_(Mat::STEEL, from + t * long, axis(from + t * long), 0.75, 0.07, 1.04, 0.07, 0xd3d6d2);
+    }
+}
+/// Fences on a kerb below the ballast top, open to what grows behind them.
+fn open_fence(style: &str) -> bool {
+    matches!(
+        style,
+        "lowFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail" | "pipeRail" | "waveRail" | "balustrade"
+    )
+}
+
 /// A wall with its own line and level, instead of one beside the outer rail.
 pub(super) struct Place<'a> {
     pub x: &'a dyn Fn(f64) -> f64,
@@ -338,18 +410,32 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         b.sweep_with(Mat::CEMENT, a, z, &footing, 0xa49c8f, 2.6, 2., line);
     } else if let Some(color) = *parapet {
         // Same faces as the plain EverLine parapet, a little proud of it.
-        let wall = [P3(-side * 0.15, -0.4, 0.6), P(-side * 0.15, foot), P(side * 0.15, foot), P(side * 0.15, -0.4)];
+        // On a bank the kerb reaches down into the slope behind it.
+        let low = if style.starts_with("bank") { -1. } else { -0.4 };
+        let wall = [P3(-side * 0.15, low, 0.2 - low), P(-side * 0.15, foot), P(side * 0.15, foot), P(side * 0.15, low)];
         b.sweep_with(Mat::CEMENT, a, z, &wall, color, 2., 2.5, Sweep { shift: Some(&x), ..Sweep::default() });
     } else if !mounted {
         let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
         // The foot of the Gwangun University screens is as pale as the panels (56182).
-        let pale = |k: f64| if faced { 0.95 } else { k };
+        // On the Gyeongui-Jungang and Gyeongchun viaducts the face stands in the open
+        // air, without the soot of a wall at the foot of a bank.
+        let mid = (a + z) / 2.;
+        let open = !faced
+            && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"))
+            && rail_decks(c).iter().any(|p| mid >= p.a && mid < p.z);
+        let pale = |k: f64| if faced { 0.95 } else if open { 0.88 } else { k };
+        let tone = match () {
+            _ if faced => 0xc9c5b9,
+            _ if open => 0xb7b6af,
+            _ if style == "stoneRib" => 0xd2dadf,
+            _ => 0xa49c8f,
+        };
         b.sweep_with(
             Mat::CEMENT,
             a,
             z,
             &[P3(-0.17, base, pale(0.28)), P3(-0.17, -0.48, pale(0.52)), P3(-0.17, foot, pale(0.72)), P(0.17, foot), P3(0.17, -0.48, pale(0.52)), P3(0.17, base, pale(0.28))],
-            if faced { 0xc9c5b9 } else { 0xa49c8f },
+            tone,
             2.6,
             2.,
             Sweep { shift: Some(&x), ..Sweep::default() },
@@ -434,9 +520,32 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             },
         );
     }
+    if style == "waveRail" {
+        joints(pitch, &|d| {
+            if d + pitch <= run.last + 0.01 {
+                waves(b, d, js::min(pitch, run.last - d), &x);
+            }
+        });
+    }
+    if style == "wireCoil" {
+        // Loops of .7 m, drawn as one flat ribbon of eight chords a turn.
+        let (n, turn) = (8., 0.55);
+        let at = |k: f64| {
+            let d = run.first + k * turn / n;
+            let t = k * js::PI * 2. / n;
+            (d, x(d) - side * (0.1 - 0.35 * js::cos(t)), top + 0.3 + 0.35 * js::sin(t) + lift(d))
+        };
+        let mut k = js::ceil((a - run.first) * n / turn);
+        while run.first + (k + 1.) * turn / n <= z {
+            let ((d, u, h), (e, v, g)) = (at(k), at(k + 1.));
+            b.quad(Mat::STEEL, b.coord(d, u, h), b.coord(d, u, h + 0.028), b.coord(e, v, g + 0.028), b.coord(e, v, g), 0x8f9594, 1.);
+            k += 1.;
+        }
+    }
     let frame = if style == "parapetRib" { Mat::PAINT } else { Mat::STEEL };
+    let picket = if style == "picketFence" { 0.045 } else { 0.028 };
     if !ribs.is_empty() {
-        joints(0.2, &|d| {
+        joints(if picket > 0.03 { 0.14 } else { 0.2 }, &|d| {
             let rise = lift(d);
             for [y, h, u, v] in ribs {
                 let low = x(d) + side * (u - 0.036);
@@ -444,8 +553,8 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 b.quad(
                     frame,
                     b.coord(d, low, *y + rise),
-                    b.coord(d + 0.028, low, *y + rise),
-                    b.coord(d + 0.028, high, *h + rise),
+                    b.coord(d + picket, low, *y + rise),
+                    b.coord(d + picket, high, *h + rise),
                     b.coord(d, high, *h + rise),
                     post,
                     1.,
@@ -463,6 +572,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         let slim = match parapet {
             Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
             Some(_) => 0.55,
+            None if style == "lattice" => 1.8,
             None => 1.,
         };
         b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
@@ -545,18 +655,24 @@ pub fn bare_edges(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
     gaps
 }
 
-/// `verge(b, a, z, side, axis, deck = false)`.
-/// River side of the Gyeongwon Line from Yongsan to Eungbong.
+/// River side of the Gyeongwon Line from Yongsan to Eungbong, and the right of
+/// the single track from Byeongjeom to Seodongtan. t-geiZME6lo 171-246 s shows
+/// weeds, large trees and a mesh fence there; the ends are timed to within 60 m.
 pub fn scrub(c: &Course, d: f64, side: f64) -> bool {
-    if c.line.code != "Kc" {
+    if !matches!(&*c.line.code, "Kc" | "K1D") {
         return false;
     }
     let p = c.before(d);
     let Some(q) = c.stations.get(p.index + 1) else { return false };
     let (from, to) = if c.dir > 0. { (p, q) } else { (q, p) };
+    if c.line.code == "K1D" {
+        let t = (d - from.d) / (to.d - from.d);
+        return from.stop.name == "병점" && to.stop.name == "서동탄" && t > 0.38 && t < 0.7 && side * c.layout_sign(d) * c.dir > 0.;
+    }
     side * c.layout_sign(d) * c.dir > 0. && scrub_leg(&from.stop.name, &to.stop.name)
 }
 
+/// `verge(b, a, z, side, axis, deck = false)`.
 pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bool {
     let c = &*b.course;
     let runs: Vec<Barrier> = barriers(c, a - 3., z + 3.).into_iter().filter(|run| !js::truthy(run.side) || run.side == side).collect();
@@ -572,6 +688,10 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     if let Some(margin) = margin.as_ref().filter(|m| m.kind != "field") {
         gyeongui_bank(b, a, z, side, axis, margin);
         return true;
+    }
+    // The Gyeonggang Line has its own scrub on the ground (bank_scrub.rs).
+    if c.line.code == "Kh" {
+        return false;
     }
     // Brambles on the cut slope outside the fence. Leave access to the
     // drainage walk and avoid shrubs poking through acoustic glazing.
@@ -590,7 +710,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     let start = js::min((a - origin) * c.dir, (z - origin) * c.dir);
     let wild = scrub(c, (a + z) / 2., side);
     // A chain-link fence does not hide the bushes behind it.
-    let hides = |r: &&Barrier| !matches!(r.style, "lowFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail");
+    let hides = |r: &&Barrier| !open_fence(r.style);
     let finish = start + z - a;
     if b.kit.has(FOLIAGE) {
         let mut slot = (start / 2.1).floor();

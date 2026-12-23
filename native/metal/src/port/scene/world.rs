@@ -682,8 +682,7 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            if let Some(draw) = s.board_picture(&board) {
-                let led = s.labels.led;
+            for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
                 self.boards.cancel(led);
                 self.boards.request(led, 0, Box::new(draw));

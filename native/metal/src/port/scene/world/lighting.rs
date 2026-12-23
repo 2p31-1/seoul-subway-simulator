@@ -3,7 +3,7 @@ use super::view::{Motion, View};
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
-use crate::scene::concourse::station_hall;
+use crate::scene::concourse::{along_hall, station_hall, within_hall};
 use crate::scene::gwangmyeong::gwangmyeong_layout;
 use crate::scene::materials::LightMode;
 use crate::scene::traffic::Beam;
@@ -216,10 +216,15 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     } else {
         0.
     };
+    // Halls reach far past the short platforms of the light lines.
+    let indoors = if view.flying() { within_hall(c, s, view.eye.position, camd) } else { 0. };
+    // Inside a hall above the ground the lamps count, not the sun, as they do in
+    // the halls below it.
+    let room = if airborne { indoors } else { 0. };
     let station = if airborne {
         0.
     } else {
-        js::max(js::max(atrium, roof), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
+        js::max(js::max(js::max(atrium, roof), indoors), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
     };
     let (night, dusk) = (day == LightMode::Night, day == LightMode::Dusk);
     let pick = |at_night: f64, at_dusk: f64, by_day: f64| {
@@ -273,8 +278,12 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let fittings = if korea { interior } else { 0. };
     let ambient = Ambient {
         sky: palette.sky_light,
-        ground: *palette.ground_light.clone().lerp(palette.pale_floor, fittings),
-        intensity: 0.091 + mix(0.58, 0.95, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+        ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)),
+        intensity: mix(
+            0.091 + mix(0.58, 0.95, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+            1.25,
+            room,
+        ),
     };
 
     // Keep the shadow receiver in front of the eye, including when looking
@@ -338,7 +347,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         let n = m + i as f64 - 1.;
         let dist = n * 7.5 + 1.25;
         let at = c.nearest(dist);
-        let in_station = (at.d - dist).abs() < at.half;
+        let in_station = (at.d - dist).abs() < at.half || !airborne && indoors > 0. && along_hall(c, at, dist);
         let even = n % 2. == 0.;
         let side = if even { -1. } else { 1. };
         let x = if in_station {
@@ -347,7 +356,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
             side * if is_tube(c, dist) || side <= 0. { 1.94 } else { gap_at(c, dist) + 1.93 }
         };
         // Upstairs in the ticket hall the same lamps hang from its ceiling.
-        let hall = if in_station && view.flying() && !airborne { station_hall(c, at) } else { None };
+        let hall = if in_station && view.flying() && (!airborne || room > 0.) { station_hall(c, at) } else { None };
         // A hall under the platforms takes the lamps only for somebody inside it.
         let height = match hall {
             Some(hall) if view.eye.position.y - pt.y > hall.y + 0.8 && !(hall.y < 0. && view.eye.position.y - pt.y > hall.y + 3.) => hall.y + 2.45,
@@ -372,7 +381,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
                 (true, true) if korea => palette.daylight,
                 (true, _) => palette.platform[!even as usize],
             },
-            intensity: if in_station { 17.8 } else { 3.1 } * fixture * (1. - smoothstep(9., 15., (dist - camd).abs())),
+            intensity: if in_station { 17.8 } else { 3.1 } * mix(fixture, 1., room) * (1. - smoothstep(9., 15., (dist - camd).abs())),
             position: v3(pos.x, pos.y, pos.z),
             distance: 12.,
             decay: 1.75,
@@ -419,7 +428,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
         reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
         probe_intensity: 0.,
-        exposure: mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside),
+        exposure: mix(mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside), 0.77, room),
         daylight: if seoul { outside } else { 0. },
         outside,
         station,

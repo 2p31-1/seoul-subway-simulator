@@ -1,6 +1,7 @@
 //! `src/scene/stations/seohae.ts`.
 use super::incheon1::{board, climb};
 use super::incheon2::seat;
+use super::seohae_guide::{daegok_board, neunggok_board};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -205,9 +206,39 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
             continue;
         }
         seat(b, m, c, f);
+        if vault && i % 4. == 2. {
+            // One board spans the island. Both of its edges have trains, and the
+            // Seohae Line keeps to the same one on either island.
+            let (q, h) = (d + 1.1, f + 2.98);
+            let edges = js::sign(st.edge - c) * if near { 1. } else { -1. };
+            b.box_(Mat::STEEL, q, c, h, 4.1, 0.7, 0.2, 0x232b63);
+            for k in [-1.7, 1.7] {
+                b.box_(Mat::STEEL, q, c + k, (h + 0.35 + y(k)) / 2., 0.07, y(k) - h - 0.35, 0.07, beam);
+            }
+            for v in [-1., 1.] {
+                let key = daegok_board(b, st, near, v * edges * b.course.layout_sign(q) < 0.);
+                b.face(key, q + v * 0.105, c, h, 4.02, 0.6, if v > 0. { PI } else { 0. }, WHITE, 0.);
+            }
+            continue;
+        }
         let (key, w, h) = if i % 4. == 0. { (labels.led, 2.1, 0.6) } else { (labels.platform, 2.5, 0.484) };
         let side = if c > 0. { 1. } else { -1. };
         board(b, key, d + 1.1, c - side * (half - 2.05), f + 2.62, w, h, y(half - 2.05) - 0.2);
+    }
+    if !vault {
+        // Read on the way to the stairs, one board on each side of the columns.
+        for v in [-1., 1.] {
+            for q in [-1., 1.] {
+                let (d, x, h) = (st.d + v * 13.4, c + q * 2.05, f + 2.72);
+                b.box_(Mat::STEEL, d, x, h, 2.72, 0.56, 0.12, 0x3c464c);
+                for k in [-1., 1.] {
+                    let top = y(q * 2.05 + k);
+                    b.box_(Mat::STEEL, d, x + k, (h + 0.28 + top) / 2., 0.035, top - h - 0.28, 0.035, 0x5a6064);
+                }
+                let key = neunggok_board(b, v * q * b.course.layout_sign(d) < 0.);
+                b.face(key, d + v * 0.065, x, h, 2.66, 0.52, if v > 0. { PI } else { 0. }, WHITE, 0.);
+            }
+        }
     }
     climb(b, st.d - 7.2, c, f, 1.);
     b.box_(Mat::RUBBER, st.d - 7.9, c, f + 2.55, 2.3, 0.58, 0.16, 0x24262a);

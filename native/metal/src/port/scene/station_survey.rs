@@ -12,6 +12,8 @@ pub enum Lights {
     Along,
     Panel,
     Disc,
+    Flood,
+    Dash,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -29,6 +31,8 @@ pub struct Survey {
     pub louver: Option<bool>,
     pub mesh: Option<bool>,
     pub lights: Option<Lights>,
+    /// The row over the doors is one unbroken strip, whatever the others are.
+    pub edge_strip: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +53,7 @@ struct Observation<'a> {
     louver: Option<bool>,
     mesh: Option<bool>,
     lights: Option<Lights>,
+    edge_strip: Option<bool>,
 }
 
 fn color(s: &str) -> u32 {
@@ -74,6 +79,7 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
             louver: row.louver,
             mesh: row.mesh,
             lights: row.lights,
+            edge_strip: row.edge_strip,
         };
         stations.insert((row.route, row.id), survey);
     }

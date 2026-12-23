@@ -135,7 +135,9 @@ function jungang(c:Course){
   let road=jungangSections.get(c)
   if(!road){
     const at=(code:string)=>c.stations.find(s=>s.stop.code===code)!.d*c.dir
-    road={west:at('K118'),east:c.line.code==='Kf'?at('K119')+jungnangFork:at('K121')}
+    // Trains share the mains from Cheongnyangni. They come and go halfway,
+    // out of sight of both platforms, not beside the one at Hoegi.
+    road={west:(at('K117')+at('K118'))/2,east:c.line.code==='Kf'?at('K119')+jungnangFork:at('K121')}
     jungangSections.set(c,road)
   }
   return road

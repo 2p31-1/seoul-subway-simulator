@@ -96,5 +96,15 @@ pub fn unseo_hall(s: &Shed, hi: f64) {
         }
     }
     mass(s, Mat::GRANITE, 0., (wall + face) / 2. + 1.6, y0 - 0.2, face - wall + 3.4, 0.44, 34., 0xb8b8b2);
-    title(s, 6.5, wall + 0.16, y0 + 6.1, 8., 1.);
+    // The name stands on the roof, right of the arch: photos 20268 and 46911.
+    let at = 28.2;
+    let crest = |q: f64| 6.3 - (6.3 - y0 - 0.7) * js::pow((q - eave) / (37.5 - eave), 1.45);
+    title(s, 20.6, at, crest(at) + 1.55, 8., 1.);
+    for t in [16.9, 19.4, 21.8, 24.3] {
+        bar(s, [t, at - 0.06, crest(at) - 0.1], [t, at - 0.06, crest(at) + 2.3], 0.04, 0x3d4a58);
+        bar(s, [t, at - 1.3, crest(at - 1.3)], [t, at - 0.06, crest(at) + 1.9], 0.03, 0x3d4a58);
+    }
+    for h in [0.7, 2.35] {
+        bar(s, [16.5, at - 0.06, crest(at) + h], [24.7, at - 0.06, crest(at) + h], 0.035, 0x3d4a58);
+    }
 }

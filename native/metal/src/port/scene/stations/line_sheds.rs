@@ -49,6 +49,16 @@ pub struct Wall {
     pub studs: f64,
     /// The masonry also covers the bays without windows.
     pub full: bool,
+    /// Other tiles in the masonry.
+    pub marks: Marks,
+}
+#[derive(Clone, Copy)]
+pub enum Marks {
+    None,
+    /// Upright lines one tile wide, this far apart, and their colour.
+    Lines(f64, u32),
+    /// Single bricks strewn over the wall, this many to a metre.
+    Strewn(f64, u32),
 }
 pub struct Shed {
     pub ridge: f64,
@@ -66,6 +76,9 @@ pub struct Shed {
     /// Height of lamps and hanging signs.
     pub hang: f64,
     pub posts: Posts,
+    /// Broad legs beside the wall that bow outwards and carry the arch, with
+    /// coloured stripes as (height above the platform, size, colour).
+    pub legs: Option<&'static [(f64, f64, u32)]>,
     /// Radius of round clad columns.
     pub column: Option<f64>,
     /// Diagonal bars between the ribs of the glazed vault.
@@ -104,6 +117,7 @@ const PLAIN: Shed = Shed {
     purlin: 0.,
     hang: 0.,
     posts: Posts::None,
+    legs: None,
     column: None,
     lattice: false,
     clear: false,
@@ -167,6 +181,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: Some(Finish::Square),
                         studs: 0.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -198,10 +213,11 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         sill: 2.06,
                         head: 3.42,
                         every: 1.,
-                        low: Some(0xcfab96),
+                        low: Some(0xddd0bf),
                         masonry: Some(Finish::Upright),
                         studs: 0.,
                         full: false,
+                        marks: Marks::Lines(0.8, 0xc98a5e),
                     }),
                     ..PLAIN
                 }
@@ -215,7 +231,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ridge: 8.7,
                     slopes: &[(2.35, 7.93, Skin::Glass), (-1.35, 5.75, Skin::Deck), (-0., 5.3, Skin::Deck)],
                     bay: 5.4,
-                    steel: 0x3c6d8a,
+                    steel: 0x33595f,
                     deck: 0x373e42,
                     purlin: 3.,
                     hang: 4.72,
@@ -236,6 +252,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: Some(Finish::Course),
                         studs: 0.,
                         full: true,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -265,6 +282,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: None,
                         studs: 0.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -293,6 +311,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: None,
                         studs: 0.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -323,6 +342,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: None,
                         studs: 0.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -361,6 +381,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: Some(Finish::Brick),
                         studs: 0.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -374,23 +395,24 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ridge: 8.8,
                     slopes: &[(2.5, 7.75, Skin::Glass), (-0., 5.36, Skin::Deck)],
                     bay: 5.2,
-                    steel: 0x2c7396,
-                    deck: 0x91897e,
+                    steel: 0x24647c,
+                    deck: 0x857e73,
                     purlin: 3.,
                     hang: 4.84,
                     posts: Posts::None,
                     clear: true,
-                    pier: Some((0.42, 0x28689a)),
+                    pier: Some((0.42, 0x1f6a8c)),
                     wall: Some(Wall {
                         panel: 0xcdc6b8,
                         frame: 0x4b565d,
                         sill: 2.12,
                         head: 3.46,
                         every: 1.,
-                        low: Some(0xd2c5b4),
+                        low: Some(0xe2e1da),
                         masonry: Some(Finish::Brick),
                         studs: 0.,
                         full: false,
+                        marks: Marks::Strewn(5., 0xb58d6a),
                     }),
                     ..PLAIN
                 }
@@ -419,6 +441,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: None,
                         studs: 2.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -444,7 +467,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     outside: 0x6fb0d6,
                     purlin: 4.,
                     hang: 4.9,
-                    posts: Posts::Wall,
+                    posts: Posts::None,
+                    legs: Some(&[(1.95, 0.2, 0xa8362f), (1.77, 0.16, 0xe4e6e2), (1.6, 0.18, 0x3a7fb0)]),
                     ..PLAIN
                 }
             }
@@ -460,18 +484,19 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         (-3.05, 6.3, Skin::Deck),
                         (-1.95, 6.74, Skin::Deck),
                         (-0.95, 6.66, Skin::Milk),
-                        (-0.3, 6.1, Skin::Milk),
-                        (-0., 5.2, Skin::Milk),
+                        (-0.36, 6.1, Skin::Milk),
+                        (-0.1, 5.1, Skin::Milk),
+                        (-0., 3.9, Skin::Milk),
                     ],
                     bay: 4.6,
-                    steel: 0x44795f,
+                    steel: 0x86ab92,
                     deck: 0x5d605d,
                     purlin: 4.,
                     hang: 4.9,
                     posts: Posts::Middle,
                     wall: Some(Wall {
                         panel: 0xc9b98d,
-                        frame: 0x3f7259,
+                        frame: 0x6f9c80,
                         sill: 2.02,
                         head: 2.96,
                         every: 1.,
@@ -479,6 +504,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: None,
                         studs: 3.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -507,6 +533,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         masonry: Some(Finish::Square),
                         studs: 2.,
                         full: false,
+                        marks: Marks::None,
                     }),
                     ..PLAIN
                 }
@@ -520,8 +547,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ridge: 8.95,
                     slopes: &[(1.6, 8.65, Skin::Glass), (2.9, 7.75, Skin::Glass), (3.75, 6.35, Skin::Glass), (-0., 5.1, Skin::Deck)],
                     bay: 2.6,
-                    steel: 0xa8485a,
-                    deck: 0x974455,
+                    steel: 0xb04c50,
+                    deck: 0x9c4a48,
                     outside: 0x8d7168,
                     purlin: 4.,
                     hang: 4.86,
@@ -622,6 +649,15 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     1.,
                     3.2,
                 );
+                if shed.legs.is_some() && skin == Skin::Milk {
+                    // Glazing bars on the curved sides.
+                    let rows = js::round(length / 0.55);
+                    for i in js::range(1., rows) {
+                        let q = x(at(i / rows) - 0.03);
+                        let w = up(i / rows);
+                        b.sweep(Mat::PAINT, a, z, &[P(q, w + 0.025), P(q, w - 0.025)], steel, 1., 3.2);
+                    }
+                }
             } else {
                 let lay = |from: f64, to: f64| {
                     b.sweep(Mat::BASE, from, to, &[P(x(u), y), P(x(v), h)], shed.outside, 1., 3.2);
@@ -671,6 +707,30 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     steel,
                     if solid { 0.2 } else { 0.1 },
                 );
+            }
+        }
+        if let Some(stripes) = shed.legs {
+            // The foot stands on the platform, the knee nearly touches the wall.
+            let leg = [[1.25, f], [0.95, f + 0.9], [0.8, f + 1.8], [0.95, f + 2.8], [1.5, f + 3.75], [2.5, roof(r - 2.5) - 0.2]];
+            // One slab between two points of the leg, square to the track.
+            let slab = |d: f64, [p, u]: [f64; 2], [q, v]: [f64; 2], deep: f64, wide: f64, color: Color| {
+                let (tall, turn) = (js::hypot(&[p - q, v - u]) + 0.05, js::atan2(k * (q - p), v - u));
+                b.box_r(Mat::PAINT, d, x(r - (p + q) / 2.), (u + v) / 2., deep, tall, wide, color, 0., 0., turn);
+            };
+            let on = |h: f64| {
+                let i = leg.iter().position(|p| p[1] >= h).unwrap();
+                let ([p, u], [q, v]) = (leg[i - 1], leg[i]);
+                [p + (q - p) * (h - u) / (v - u), h]
+            };
+            for i in js::range(1., n) {
+                let d = a + i * pitch;
+                for (j, pair) in leg.windows(2).enumerate() {
+                    slab(d, pair[0], pair[1], 0.26, if j == 0 { 0.42 } else { 0.3 + 0.06 * (j + 1) as f64 }, steel);
+                }
+                for &(h, size, tone) in stripes {
+                    slab(d, on(f + h - size / 2.), on(f + h + size / 2.), 0.29, 0.51, Color::of(tone));
+                }
+                b.box_(Mat::STEEL, d, x(r - 1.24), f + 0.03, 0.4, 0.06, 0.46, 0x8c9391);
             }
         }
         if shed.lattice {
@@ -849,6 +909,29 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     }
 }
 
+/// Platforms where the building over the tracks interrupts the roof: only the
+/// outer walls go on, up to its floor, and rods to the lamp channels.
+#[allow(clippy::too_many_arguments)]
+pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f64, a: f64, z: f64, f: f64, soffit: f64) {
+    let c = (lo + hi) / 2.;
+    let r = (hi - lo) / 2.;
+    let n = js::ceil((z - a) / shed.bay);
+    let pitch = (z - a) / n;
+    if let Some(w) = &shed.wall {
+        for k in [-1., 1.] {
+            wall(b, w, |u| c + k * u, r, a, z, f, soffit, n);
+        }
+    }
+    for p in aprons {
+        for i in js::range(0., n) {
+            for k in [-1., 1.] {
+                let x = (p.left + p.right) / 2. + k * ((p.right - p.left) / 2. - 1.08);
+                b.box_(Mat::STEEL, a + (i + 0.5) * pitch, x, (soffit + shed.hang) / 2., 0.028, soffit - shed.hang, 0.028, 0x6c7173);
+            }
+        }
+    }
+}
+#[allow(clippy::too_many_arguments)]
 fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
     // The skin stands proud of the platform slab behind it.
     let face = x(r - 0.12);
@@ -862,6 +945,37 @@ fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: 
         w.masonry.map_or(1., Finish::pitch),
         3.2,
     );
+    if let Some(tiles) = w.masonry.filter(|_| !matches!(w.marks, Marks::None)) {
+        // The courses are counted from the foot of the outer skin.
+        let near = face + (face - out) * 0.03;
+        let tile = tiles.pitch();
+        let lines = matches!(w.marks, Marks::Lines(..));
+        let (rise, run) = if lines { (0.2, 0.1) } else { (0.1, 0.2) };
+        let foot = w.sill + 1.42 + js::abs(face - out);
+        let first = foot % rise;
+        let top = w.sill + first - rise;
+        let (every, color) = match w.marks {
+            Marks::Lines(every, color) => (every, color),
+            Marks::Strewn(count, color) => (1. / count, color),
+            Marks::None => unreachable!(),
+        };
+        let rows = js::floor((top - f) / rise);
+        let lay = |at: f64, wide: f64, high: f64, low: f64| {
+            let finish = Sweep { uv_origin: at, ..Sweep::default() };
+            b.sweep_with(tiles.material(), at, at + wide, &[P(near, high), P(near, low)], color, tile, 3.2, finish);
+        };
+        for (i, d) in js::range(0., f64::INFINITY).map(|i| (i, a + 0.3 + every * i)).take_while(|(_, d)| *d < z - 0.5) {
+            if lines {
+                lay(js::round(d / run) * run, run, top, f);
+                continue;
+            }
+            // Every other course is laid half a brick further on.
+            let k = (i * 7. + js::floor(i / 4.) * 5.) % rows;
+            let up = js::round((foot - first) / rise) + 1. + k;
+            let at = (js::round(d / run) + if up % 2. != 0. { 0.5 } else { 0. }) * run;
+            lay(at, run * if i % 5. != 0. { 1. } else { 2. }, top - k * rise, top - (k + 1.) * rise);
+        }
+    }
     b.sweep(Mat::BASE, a, z, &[P(face, w.head), P(out, w.head), P(out, eave), P(face, eave), P(face, w.head)], w.panel, 1., 3.2);
     b.sweep(Mat::GLASS, a, z, &[P(out, w.sill), P(out, w.head)], 0xb8d0dc, 1., 3.2);
     for y in [w.sill, w.head] {

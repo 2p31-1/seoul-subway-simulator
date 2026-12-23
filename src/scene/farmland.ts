@@ -96,6 +96,41 @@ export function farmLots(tiles:Cover,i:number,j:number,height:Height,clear:Clear
   return lots
 }
 
+// Vinyl houses on the low fields north of the bank between Daegok and Hwajeong,
+// cab view yHWBW80aEOk 207-240 s. The video shows blocks of long pale roofs
+// from the fields up to the expressway. Each block is an estimate. The middle
+// line of the belt runs beside the track, `reach` to either side of it.
+const belt=[[-14420,-7390],[-14250,-7380],[-14120,-7420],[-14000,-7510],[-13900,-7630],[-13830,-7710]] as const,reach=88
+export function daegokLots(tiles:Cover,i:number,j:number,height:Height,clear:Clear){
+  const lots:Farm[]=[],x0=i*250,z0=j*250
+  if(x0+250<-14520||x0>-13720||z0+250<-7820||z0>-7280)return lots
+  const beside=(x:number,z:number)=>{
+    let least=Infinity
+    for(let n=1;n<belt.length;n++){
+      const [p,q]=belt[n-1],[u,v]=belt[n],dx=u-p,dz=v-q,t=Math.max(0,Math.min(1,((x-p)*dx+(z-q)*dz)/(dx*dx+dz*dz)))
+      least=Math.min(least,Math.hypot(x-p-dx*t,z-q-dz*t))
+    }
+    return least
+  }
+  const min=c*x0-s*(z0+250),max=c*(x0+250)-s*z0
+  const lo=Math.floor((s*x0+c*z0)/70),hi=Math.floor((s*(x0+250)+c*(z0+250))/70)
+  for(let v=lo;v<=hi;v++)for(let u=Math.floor(min/32);u<=max/32;u++){
+    const a=(u+.5)*32,b=(v+.5)*70,x=c*a+s*b,z=-s*a+c*b
+    if(x<x0||x>=x0+250||z<z0||z>=z0+250||beside(x,z)>reach)continue
+    const rng=random(Math.imul(v,92989)^Math.imul(u,78571))
+    if(rng()<.22)continue
+    const rows=3,length=48+Math.floor(rng()*10),r=length/2,ends=[-1,1].map(e=>height(x+e*s*r,z+e*c*r))
+    const y=(ends[0]+ends[1])/2,pitch=(ends[1]-ends[0])/length
+    let valid=Math.abs(pitch)<.045
+    for(let k=-1;valid&&k<=1;k++)for(let t=-3;t<=3;t++){
+      const p=k*12,q=t*r/3,tx=x+p*c+q*s,tz=z-p*s+q*c
+      if(Math.abs(height(tx,tz)-y-pitch*q)>.95||coverAt(tiles,tx,tz)===2||!clear(tx,tz,5)){valid=false;break}
+    }
+    if(valid)lots.push({x,z,y,length,rows,pitch,style:.2+rng()*.8})
+  }
+  return lots
+}
+
 // Eight low ridges per 12 m square. The 1.5 m spacing matches the rows
 // drawn in the ground shader beyond the detailed scenery radius.
 function vegetableBeds(){
@@ -149,7 +184,8 @@ export function farmStructures(b:Batch,land:SeoulLand,tiles:Cover,i:number,j:num
     &&envelope.floor(x,z,2*r,2*r,0)===-Infinity
   const height=(x:number,z:number)=>pavement(land,x,z)
   plantBeds(b,tiles,i,j,height,clear)
-  const lots=farmLots(tiles,i,j,height,clear)
+  const vinyl=daegokLots(tiles,i,j,height,clear)
+  const lots=[...farmLots(tiles,i,j,height,clear).filter(p=>!vinyl.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<62)),...vinyl]
   for(const {x,z,y,length,rows,pitch,style} of lots){
     direction.setFromEuler(new T.Euler(-Math.atan(pitch),Math.atan2(s,c),0,'YXZ'))
     const film=style<.18?0x596667:style<.55?0xc0cac8:0xd7d6c8

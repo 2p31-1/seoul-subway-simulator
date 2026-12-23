@@ -281,6 +281,7 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
                 b.box_r(Mat::BASE, d, right - 0.12, y + 1.07 + chance(i + 90) * 0.76, 0.05, s, s, color, chance(i + 7) * 2., chance(i + 4) * 3., 0.);
             }
             slab(Mat::PAINT, 0., 0.45, 0.55, 0xdcd9d0);
+            clockwork(b, left, gate + 12.1, z - 0.5, y);
             for &[d, x, r, h] in posts {
                 let trunk = [
                     [y + 0.45, r + 0.03],
@@ -380,7 +381,45 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
                 floor_ring(b, d, x, y + 0.012, r + 0.55, r + 1.05, 0x55585a, 28.);
                 floor_ring(b, d, x, y + 0.012, r + 1.3, r + 1.42, 0x55585a, 28.);
             }
-            false
+            // Blue tiles with slender white and green trees on the wall. Photo 43711.
+            if long < 4. {
+                return false;
+            }
+            let (p, q) = (u + 0.2, v - 0.2);
+            let cells = js::round((q - p) / 0.42);
+            let size = (q - p) / cells;
+            let (low, rows) = (0.42, 5.);
+            let (foot, head) = (y + (low - 0.07), y + (low + rows * size + 0.07));
+            let ground = [P(right, head), P(right - 0.03, head), P(right - 0.03, foot), P(right, foot)];
+            b.sweep(Mat::PAINT, p - 0.07, q + 0.07, &ground, 0x3a3330, 1., 3.2);
+            for i in js::range(0., cells) {
+                for j in js::range(0., rows) {
+                    let color = [0x4f7fb5, 0x5b8abb, 0x4676ad, 0x6793bf][((i * 5. + j * 7. + i * j) % 4.) as usize];
+                    chip(Mat::PAINT, p + size * (i + 0.5), low + size * (j + 0.5), size - 0.012, size - 0.012, color, 0.045, 0.);
+                }
+            }
+            let h = low + rows * size;
+            let tree = |d: f64, from: f64, e: f64, to: f64, k: f64, c: u32| {
+                b.rod(Mat::PAINT, b.coord(d, face - 0.052, y + from), b.coord(e, face - 0.052, y + to), k, c, 0.);
+            };
+            for (n, d) in js::upto(p + 0.3, q - 0.45, 0.36).enumerate() {
+                let i = n as f64;
+                let c = if n % 3 == 1 { 0x3d7a3f } else { 0xe3e6dc };
+                let lean = 0.1 * js::sin(i * 2.1);
+                let mid = low + (h - low) * (0.45 + 0.12 * js::sin(i * 1.7));
+                tree(d, low + 0.02, d + lean, mid, 0.022, c);
+                for k in [-1., 0., 1.] {
+                    tree(d + lean, mid, d + lean + k * 0.17, mid + (h - mid) * if k != 0. { 0.68 } else { 0.85 }, 0.013, c);
+                }
+                for m in 0..20 {
+                    let k = m as f64;
+                    let spread = js::sqrt(k / 20.);
+                    let color = [0xe9e4ea, 0x4c8a49, 0xd9b9cf, 0x376f3b][(m + n) % 4];
+                    let (e, tall) = (d + lean + 0.32 * js::cos(k * 2.4) * spread, h - 0.37 + 0.33 * js::sin(k * 2.4) * spread);
+                    chip(Mat::PAINT, e, tall, 0.09, 0.035, color, 0.056, k * 0.9);
+                }
+            }
+            true
         }
         "A09" => {
             // Ribbed collars below the ceiling, and a blue crescent counter. 24881, 40826.
@@ -428,6 +467,83 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
     }
 }
 
+/// Toothed wheels, a clock and two travellers on the wall to the left.
+/// Photo 43643. Only the idea is taken over, the arrangement is new.
+fn clockwork(b: &Batch, x: f64, from: f64, to: f64, y: f64) {
+    let long = to - from;
+    let disc = |d: f64, h: f64, r: f64, out: f64, color: u32, key: Mat, n: f64| {
+        let p = |i: f64| {
+            let t = i * 2. * PI / n;
+            b.coord(d + js::cos(t) * r, x + out, y + h + js::sin(t) * r)
+        };
+        // Opposite pairs of the rim close the round.
+        for i in js::range(0., n / 2.) {
+            b.quad(key, p(i), p(i + 1.), p(n - i - 1.), p(n - i), color, 1.);
+        }
+    };
+    let cog = |d: f64, h: f64, r: f64, out: f64, color: u32| {
+        let teeth = js::max(8., js::round(r * 46.));
+        disc(d, h, r, out, color, Mat::STEEL, 20.);
+        disc(d, h, r * 0.62, out + 0.006, 0xdcdddb, Mat::PAINT, 20.);
+        disc(d, h, r * 0.2, out + 0.012, 0x5d5f60, Mat::PAINT, 20.);
+        for i in js::range(0., teeth) {
+            let t = i * 2. * PI / teeth;
+            let (e, u) = (d + js::cos(t) * r * 1.06, y + h + js::sin(t) * r * 1.06);
+            b.box_r(Mat::STEEL, e, x + out - 0.012, u, 0.024, PI * r / teeth, r * 0.16, color, 0., t, 0.);
+        }
+    };
+    // Discs of sea green with pale lines behind the figures.
+    for (t, h, r) in [(0.63, 1.35, 0.55), (0.72, 1.2, 0.4)] {
+        disc(from + long * t, h, r, 0.014, 0x2fa3a8, Mat::PAINT, 20.);
+        for k in [-2., -1., 0., 1., 2.] {
+            let wide = 1.8 * r * js::sqrt(1. - js::pow(k * 0.32, 2.));
+            b.box_(Mat::PAINT, from + long * t, x + 0.018, y + h + k * r * 0.32, 0.004, 0.02, wide, 0xe6eceb);
+        }
+    }
+    // The train of wheels falls from the left and climbs again to the clock.
+    for n in 0..13 {
+        let i = n as f64;
+        let t = 0.05 + i * 0.037;
+        let r = 0.065 + 0.075 * chance(n * 11 + 3);
+        let h = 2.28 - 1.05 * js::pow(js::sin(t * 3.1), 2.) + 0.08 * js::sin(i * 2.3);
+        cog(from + long * t, h, r, 0.03 + 0.012 * (i % 3.), if n % 4 == 1 { 0x7a7c7d } else { 0xa9abaa });
+    }
+    for i in js::range(0., 7.) {
+        let color = if i == 3. { 0xc2425a } else { 0x8d9091 };
+        disc(from + long * (0.42 + i * 0.02), 1.72 + 0.12 * js::sin(i * 1.7), 0.035, 0.03, color, Mat::STEEL, 12.);
+    }
+    let (face, h) = (from + long * 0.88, 1.62);
+    cog(face, h, 0.52, 0.05, 0x8f9292);
+    disc(face, h, 0.45, 0.064, 0xe9eae7, Mat::PAINT, 24.);
+    let mark = |t: f64, r: f64, out: f64, tall: f64, l: f64, color: u32| {
+        b.box_r(Mat::PAINT, face + js::cos(t) * r, x + out, y + h + js::sin(t) * r, 0.004, tall, l, color, 0., t, 0.);
+    };
+    for i in js::range(0., 12.) {
+        mark(i * PI / 6., 0.38, 0.067, 0.018, if i % 3. != 0. { 0.05 } else { 0.09 }, 0x3a3d40);
+    }
+    // The hands turn about their own middle.
+    for (t, l) in [(0.9, 0.2), (2.4, 0.3)] {
+        let (e, u) = (face + js::cos(t) * l / 2., y + h + js::sin(t) * l / 2.);
+        b.box_r(Mat::PAINT, e, x + 0.071, u, 0.004, 0.022, l, 0x24282b, 0., t, 0.);
+    }
+    cog(from + long * 0.97, 0.85, 0.17, 0.035, 0x8a7fa8);
+    // Travellers with cases as flat blue-grey plates.
+    for (t, k, low) in [(0.6, 1., 0.4), (0.75, -1., 0.95)] {
+        let d = from + long * t;
+        let c = 0x55758c;
+        disc(d, low + 1., 0.075, 0.041, c, Mat::PAINT, 14.);
+        for [o, v, l, tall, turn] in [
+            [0., 0.72, 0.2, 0.4, 0.],
+            [-0.07, 0.3, 0.075, 0.52, -0.28],
+            [0.07, 0.3, 0.075, 0.52, 0.28],
+            [0.16, 0.62, 0.055, 0.36, 0.7],
+            [0.34, 0.3, 0.24, 0.34, 0.],
+            [0.29, 0.49, 0.03, 0.1, 0.],
+        ] {
+            b.box_r(Mat::PAINT, d + k * o, x + 0.03, y + low + v, 0.02, tall, l, c, 0., k * turn, 0.);
+        }
+    }
+}
 /// Half round counter against the wall on the right.
 fn counter(b: &Batch, d: f64, x: f64, y: f64, r: f64, color: u32, top: u32) {
     let n = 14.;

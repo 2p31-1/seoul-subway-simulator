@@ -133,6 +133,21 @@ struct Porch {
     width: f64,
     color: u32,
 }
+/// Roofed footbridge over the road, with a flight and a lift on the far pavement.
+#[derive(Clone, Copy)]
+struct Bridge {
+    /// Centre along the front.
+    at: f64,
+    reach: f64,
+    /// Height of the deck.
+    deck: f64,
+    /// Place of the pier on the near pavement.
+    pier: f64,
+    /// Colour of the frame.
+    color: u32,
+    /// The way the flight goes down.
+    turn: f64,
+}
 struct Front {
     /// Side of the track in the direction of rising station codes.
     sides: &'static [f64],
@@ -166,6 +181,7 @@ struct Front {
     stair: Option<Porch>,
     pavilion: Option<Pavilion>,
     gallery: Option<Gallery>,
+    bridge: Option<Bridge>,
     posts: Option<Posts>,
     vault: Option<Vault>,
     /// Blocks that step forward and up: centre, width, top and depth.
@@ -194,6 +210,7 @@ const FRONT: Front = Front {
     stair: None,
     pavilion: None,
     gallery: None,
+    bridge: None,
     posts: None,
     vault: None,
     blocks: &[],
@@ -238,7 +255,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             name: Name { style: Style::Board, color: 0x2f7fa6, width: 7., ..NAME },
             ..FRONT
         },
-        // Surisan. Pale panels and a glazed gallery on slanted green struts (#44225).
+        // Surisan. Pale panels and a glazed gallery on slanted green struts (#44225),
+        // and a green footbridge over the road (#44233, #44230, #44235).
         ("K4", "445") => Front {
             sides: &[-1.],
             length: 56.,
@@ -250,6 +268,7 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             canopy: Some(Canopy { color: 0xcfccc4, out: 1.5, height: 3.4, ..CANOPY }),
             feature: Some(Feature { kind: Kind::Grid, width: 24., y: 4.4, top: 8.6, color: 0x3b5358 }),
             gallery: Some(Gallery { at: 0., width: 26., out: 2.6, low: 6.3, high: 8.9, top: 11.4, glass: 0x4f7078, strut: 0x4f9a84 }),
+            bridge: Some(Bridge { at: -22., reach: 22.6, deck: 5.9, pier: 12.6, color: 0x4f9d6e, turn: -1. }),
             name: Name { color: 0x3f74c0, width: 9., at: 20., ..NAME },
             ..FRONT
         },
@@ -653,6 +672,83 @@ impl Face<'_> {
             }
         }
     }
+    /// Deck on a green girder, posts with open glazing and a flat roof.
+    fn footbridge(&self, &Bridge { at: t, reach: r, deck: y, pier, color, turn }: &Bridge) {
+        const GLASS: u32 = 0x8fa9ab;
+        const RAIL: u32 = 0x6d7675;
+        const ROOF: u32 = 0xb3b5b0;
+        let b = self.b;
+        let (w, half, head) = (3., 1.5, y + 2.75);
+        // The deck ends in a landing, where the flight and the lift stand.
+        let end = r + w;
+        let n = js::round(end / 2.3);
+        self.block(Mat::PAINT, t, y - 0.42, end / 2., w, 0.84, end, color);
+        self.block(Mat::CEMENT, t, y + 0.02, end / 2., w - 0.1, 0.06, end, 0xa9a8a2);
+        self.block(Mat::PAINT, t, head + 0.1, end / 2. + 0.2, w + 1.1, 0.2, end + 0.5, ROOF);
+        self.block(Mat::BASE, t, head - 0.03, end / 2. + 0.1, w + 0.7, 0.06, end + 0.2, 0x8d908c);
+        for k in [-1., 1.] {
+            let u = t + k * half;
+            for i in js::range_to(0., n) {
+                self.block(Mat::PAINT, u, (y + head) / 2., end * i / n - if i == n { 0.07 } else { 0. }, 0.14, head - y, 0.14, color);
+            }
+            let to = if k == turn { r } else { end };
+            self.block(Mat::GLASS, u, y + 1.95, to / 2., 0.03, 1.5, to, GLASS);
+            for h in [0.3, 0.62, 0.94, 1.16] {
+                self.block(Mat::STEEL, u, y + h, to / 2., 0.05, 0.05, to, RAIL);
+            }
+            if k == turn {
+                self.block(Mat::PAINT, u, head - 0.12, r + half, 0.14, 0.24, w, color);
+            }
+        }
+        self.block(Mat::GLASS, t, y + 1.95, end, w, 1.5, 0.03, GLASS);
+        for h in [0.3, 0.62, 0.94, 1.16] {
+            self.block(Mat::STEEL, t, y + h, end, w, 0.05, 0.05, RAIL);
+        }
+        // Round piers with a cross head on both pavements.
+        for o in [pier, r + 0.55] {
+            b.rod(Mat::PAINT, self.point(t, -0.8, o), self.point(t, y - 1.2, o), 0.36, color, 0.);
+            self.block(Mat::PAINT, t, y - 1.02, o, w - 0.2, 0.4, 0.8, color);
+        }
+        // The flight goes down along the far pavement.
+        let (run, a, o, wide) = (y * 1.75, t + turn * half, r + half + 0.1, 2.);
+        let steps = js::round(y / 0.17);
+        for i in js::range(0., steps) {
+            let (at, h) = (a + turn * run * (i + 0.5) / steps, y * (1. - (i + 1.) / steps) + 0.05);
+            self.block(Mat::CEMENT, at, h, o, run / steps + 0.04, 0.16, wide, 0xaaa79f);
+        }
+        for k in [-1., 1.] {
+            let side = |q: f64, h: f64| self.point(a + turn * run * q, y * (1. - q) + h, o + k * (wide / 2. + 0.06));
+            b.quad(Mat::PAINT, side(0., -0.36), side(1., -0.1), side(1., 0.26), side(0., 0.26), color, 1.);
+            for h in [0.62, 1.1] {
+                b.rod(Mat::STEEL, side(0., h), side(1., h), 0.05, RAIL, 0.);
+            }
+            for i in js::range_to(0., 5.) {
+                b.rod(Mat::PAINT, side(i / 5., 0.1), side(i / 5., 2.5), 0.1, color, 0.);
+            }
+            b.quad(Mat::GLASS, side(0., 1.15), side(1., 1.15), side(1., 2.45), side(0., 2.45), GLASS, 1.);
+        }
+        let lid = |q: f64, k: f64, h: f64| self.point(a + turn * run * q, y * (1. - q) + h, o + k * (wide / 2. + 0.45));
+        for (h, color) in [(2.52, 0x8d908c), (2.68, ROOF)] {
+            b.quad(Mat::PAINT, lid(-0.02, -1., h), lid(1.04, -1., h), lid(1.04, 1., h), lid(-0.02, 1., h), color, 1.);
+        }
+        for k in [-1., 1.] {
+            b.quad(Mat::PAINT, lid(-0.02, k, 2.52), lid(1.04, k, 2.52), lid(1.04, k, 2.68), lid(-0.02, k, 2.68), ROOF, 1.);
+        }
+        // Glazed lift with a pale head behind the landing.
+        let (lift, top, q) = (t - turn * (half + 1.25), head + 1.4, r + half);
+        self.block(Mat::GLASS, lift, top / 2., q, 2.3, top, 2.3, 0xa9c0c0);
+        self.block(Mat::STEEL, lift, top / 2., q - 0.6, 0.2, top, 0.2, 0x59625f);
+        self.block(Mat::PAINT, lift, 1.35, q, 1.7, 2.4, 1.7, 0x8f9a98);
+        for u in [-1., 1.] {
+            for v in [-1., 1.] {
+                self.block(Mat::STEEL, lift + u * 1.15, top / 2., q + v * 1.15, 0.14, top, 0.14, 0x9aa09d);
+            }
+        }
+        for h in js::upto(2.4, top - 1., 2.4) {
+            self.block(Mat::STEEL, lift, h, q, 2.36, 0.1, 2.36, 0x9aa09d);
+        }
+        self.block(Wall::Panel.material(), lift, top - 0.3, q, 2.5, 1.7, 2.5, 0xc3b8a4);
+    }
     fn vault(&self, g: &Vault, half: f64, top: f64, deep: f64) {
         let b = self.b;
         let n = 6.;
@@ -985,6 +1081,9 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         }
         if let Some(g) = &f.gallery {
             face.gallery(g);
+        }
+        if let Some(g) = &f.bridge {
+            face.footbridge(g);
         }
         if let Some(g) = &f.vault {
             face.vault(g, half, f.top, f.depth);

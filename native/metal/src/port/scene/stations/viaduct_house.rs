@@ -1,4 +1,5 @@
 //! src/scene/stations/viaduct-house.ts
+use super::viaduct_fronts::{viaduct_front, viaduct_fronts};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -10,7 +11,7 @@ use crate::scene::verge::verge_land;
 /// storeys follow the street photographs in docs/seoul-station-survey.md;
 /// bay widths, depths and the side that carries the name are estimates.
 pub fn viaduct_house(line: &str, code: &str) -> bool {
-    line.starts_with("Kf") && matches!(code, "P123" | "P139")
+    line.starts_with("Kf") && matches!(code, "P123" | "P139") || viaduct_front(line, code)
 }
 #[allow(clippy::too_many_arguments)]
 pub fn viaduct_storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64, labels: &Signs) {
@@ -23,6 +24,9 @@ pub fn viaduct_storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64
         let q = x * c.layout_sign(d);
         js::min(-4., ground.map_or(p.y - 8.2, |g| g(p.x - p.dz * q, p.z + p.dx * q)) - p.y)
     };
+    if viaduct_front(&c.line.code, &st.stop.code) {
+        return viaduct_fronts(b, st, lo, hi, a, z, f, labels, &depth);
+    }
     let front = c.dir * c.layout_sign(st.d);
     for s in [-1., 1.] {
         let x = if s < 0. { lo } else { hi };

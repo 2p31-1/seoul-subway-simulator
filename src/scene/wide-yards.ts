@@ -207,7 +207,7 @@ export function onSuwonIsland(c:Course,x:number,z:number,room=.4){
   })
 }
 
-type Low={from:number;to:number;hall?:[number,number];paving:number;green:boolean;axis:(d:number)=>number;half:(d:number)=>number}
+type Low={wrap?:boolean;from:number;to:number;hall?:[number,number];paving:number;green:boolean;axis:(d:number)=>number;half:(d:number)=>number}
 export function wideYards(b:Batch,a:number,z:number){
   const c=b.course
   for(const st of c.stations){
@@ -238,7 +238,7 @@ function fourYard(b:Batch,st:Platform,plan:Four,a:number,z:number){
   const gap=gapAt(c,st.d),[own,far]=c.dir===1?plan.loops:[plan.loops[1],plan.loops[0]]
   b.sweep('stone',p,q,[[-own-2.6,-.6],[gap+far+2.6,-.6]],0xa8a29a,2.2,4)
   for(const x of [plan.near/2,gap-plan.near/2])
-    lowPlatform(b,st,a,z,{from:-122,to:122,hall:roofless[st.stop.code],paving:plan.paving,green:true,axis:()=>x,half:()=>plan.near/2-rim})
+    lowPlatform(b,st,a,z,{from:-122,to:122,hall:roofless[st.stop.code],paving:plan.paving,green:true,wrap:st.stop.code==='P165',axis:()=>x,half:()=>plan.near/2-rim})
 }
 function shrubBed(b:Batch,st:Platform,a:number,z:number){
   const c=b.course,[p,q]=reach(b,st,a,z,garden.from,garden.to)
@@ -293,6 +293,8 @@ function lowPlatform(b:Batch,st:Platform,a:number,z:number,low:Low){
     if(green){
       b.box('paint',d,x,(top+height)/2,.3,top-height,.3,under?0xcfcabd:0x5d9378)
       b.box('rubber',d,x,height+.07,.34,.14,.34,0x2b2d2e)
+      // Yellow warning wraps at Pyeongtaek (#28842), without their lettering.
+      if(low.wrap&&i%2===0)b.box('paint',d,x,height+1.3,.35,1.9,.35,0xd99b27)
     }else{
       b.box('base',d,x,(top+height)/2,.52,top-height,.52,0xdfe0dc)
       b.box('paint',d,x,height+.55,.54,1.1,.54,0x4fb5c0)
@@ -301,6 +303,13 @@ function lowPlatform(b:Batch,st:Platform,a:number,z:number,low:Low){
     if(under)b.box('lamp',d,x+1.2,5,.15,.05,1.3,0xdce8f9)
     else if(green)for(const s of [-1,1])b.rod('paint',b.coord(d,x,mid-.12),b.coord(d,x+s*(half(d)-.35),rim-.1),.06,beam,.18)
     else b.box('paint',d,x,4.3,half(d)*2-.6,.16,.14,beam)
+    // Tall white louvred cabinet beside a post (#24564).
+    if(low.wrap&&i%8===3){
+      const o=d-c.dir*.72
+      b.box('base',o,x,height+1.02,.86,1.9,.8,0xdcd9cf)
+      for(const s of [-1,1])for(let j=0;j<9;j++)b.box('base',o+s*.405,x,height+.3+j*.18,.66,.05,.012,0x9b9a92)
+      for(const s of [-1,1])b.box('steel',o,x+s*.3,height+.04,.08,.08,.7,0x6d7072)
+    }
     if(i%3===1){
       b.box('base',d+c.dir*3,x,height+.43,.45,.07,1.8,0x995e32)
       b.box('steel',d+c.dir*3,x,height+.2,.3,.4,1.5,0x3f4344)

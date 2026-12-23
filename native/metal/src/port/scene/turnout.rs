@@ -104,8 +104,10 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
         return;
     }
     let fixed = |_: f64| 0.;
-    for r in c.track.sections.iter().flatten() {
-        let Some([p, q]) = r.single else { continue };
+    // Two sections share one single road where a station has no loop.
+    let mut roads: Vec<[f64; 2]> = c.track.sections.iter().flatten().filter_map(|r| r.single).collect();
+    roads.dedup();
+    for [p, q] in roads {
         if p >= a && p < z {
             junction(b, p, p - 122., &fixed, gap);
         }

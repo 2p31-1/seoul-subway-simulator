@@ -58,7 +58,11 @@ test('the elevated stations of Incheon Line 2 keep clear of both tracks and mirr
           assert.ok(Math.abs(width/height-plate.px/plate.py)<.01)
         }
       }
-      assert.equal(faces.filter(([key])=>key==='exit').length,4)
+      // One exit board per platform; its two faces carry arrows to opposite hands.
+      const exits=faces.filter(([key])=>key.startsWith('Incheon 2 exit'))
+      assert.equal(exits.length,4,code)
+      assert.equal(new Set(exits.filter(([,,x])=>x>gap/2).map(([key])=>key)).size,2,code)
+      assert.equal(new Set(exits.filter(([,,x])=>x<gap/2).map(([key])=>key)).size,2,code)
       counts.push([boxes.length,faces.length,sweeps.length])
     }
     assert.deepEqual(counts[0],counts[1])

@@ -271,7 +271,7 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     // The upper deck has its own outer cladding. Inside it shares the mint
     // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
     const upper=i===0
-    const lower:typeof survey=upper?{floor:0x7b7671,beam:0x8fa8a1,postColor:0x86aaa3}:survey
+    const lower:typeof survey=upper?{floor:0xcdc9c0,beam:0x8fa8a1,postColor:0x86aaa3}:survey
     // Blue sheets cover all three platforms: the island under its two-way name
     // board, platform 1 and the upper deck were each photographed.
     const lining=platformDetails(c.line.code,st.stop.code,-1)

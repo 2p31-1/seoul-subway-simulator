@@ -20,15 +20,32 @@ pub struct Shed<'a> {
     pub f: f64,
     pub gap: f64,
     pub anchor: Option<f64>,
+    pub seat: Option<Seat>,
+}
+/// Where the origin of the model lies on another line, and which way it runs
+/// there.
+#[derive(Clone, Copy)]
+pub struct Seat {
+    pub d: f64,
+    pub run: f64,
+    pub x: f64,
+    pub turn: f64,
 }
 
 // Lateral offsets of the station models are given for the airport-bound
 // course. The return course sees the same buildings from the other end.
 pub fn along(s: &Shed, t: f64) -> f64 {
-    s.st.d + t * s.b.course.dir
+    s.seat.map_or(s.st.d + t * s.b.course.dir, |p| p.d + t * p.run)
 }
 pub fn across(s: &Shed, q: f64) -> f64 {
-    if s.b.course.dir > 0. { q } else { s.anchor.unwrap_or(s.gap) - q }
+    match s.seat {
+        Some(p) => p.x + q * p.turn,
+        None if s.b.course.dir > 0. => q,
+        None => s.anchor.unwrap_or(s.gap) - q,
+    }
+}
+pub fn turn_of(s: &Shed) -> f64 {
+    s.seat.map_or(s.b.course.dir, |p| p.turn)
 }
 
 /// A straight member in the cross-section, with its depth kept vertical.

@@ -94,4 +94,6 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 flate2 = "1"
 
 [dev-dependencies]
+# The table the renderer looks programs up in.
+seoul-shaders = { path = "../render/web/shaders" }
 seoul-canvas = { path = "../canvas", features = ["trace"] }

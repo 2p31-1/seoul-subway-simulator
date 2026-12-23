@@ -241,6 +241,21 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     }
 }
 
+/// A shrub or small tree in an indoor bed. Streets overhead do not matter.
+pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
+    if !b.kit.has(FOLIAGE) {
+        return;
+    }
+    let shape = (rng.next() * 3.).floor() as usize;
+    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    let shade = tint(shade, 1.5 + rng.next() * 0.7);
+    let mut matrix = Matrix4::new();
+    matrix.make_rotation_y(rng.next() * PI);
+    matrix.scale(v3(width, height, width));
+    matrix.set_position(at.x, at.y - height * 0.2, at.z);
+    b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
+}
+
 /// Adds the foliage and bark of the Seoul lines to the surfaces.
 pub fn load_seoul_trees(kit: &Surfaces) {
     let mut texture = Texture::file("art/riverside-trees.png");
