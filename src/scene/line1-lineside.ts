@@ -1,5 +1,5 @@
 import type {Course} from '../course.ts'
-import {lineside,type Finish} from '../seoul/line1-lineside.ts'
+import {groves,lineside,type Finish} from '../seoul/line1-lineside.ts'
 import type {NoiseRun} from '../seoul/noise.ts'
 import {type Batch,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
@@ -92,8 +92,42 @@ function bankAt(bank:number,out:number){
   return u[1]+(v[1]-u[1])*Math.min(1,(out-u[0])/(v[0]-u[0]))
 }
 
+type Stand={d:number;x:number;z:number;height:number;seed:number}
+const stands=new WeakMap<Course,Stand[]>()
+/** Trees of the rows, counted along the row so that both directions agree. */
+function lineTrees(c:Course){
+  let list=stands.get(c)
+  if(list)return list
+  stands.set(c,list=[])
+  if(!/^K1[SDG]?$/.test(c.line.code))return list
+  const coarse:number[][]=[]
+  for(let d=0;d<=c.length;d+=40){
+    const f=c.frame(d)
+    coarse.push([d,f.x,f.z])
+  }
+  for(const [n,[,height,gap,xz]] of groves.entries()){
+    const rng=random(n*6151+11)
+    let rest=gap*rng()
+    for(let i=2;i<xz.length;i+=2){
+      const [a,b,u,v]=xz.slice(i-2,i+2),length=Math.hypot(u-a,v-b)
+      for(;rest<length;rest+=gap*(.6+rng()*.8)){
+        const t=rest/length,out=(rng()-.5)*Math.min(3,gap),x=a+(u-a)*t+(v-b)/length*out,z=b+(v-b)*t-(u-a)/length*out
+        const seed=Math.floor(rng()*1e9),tall=height*(.72+rng()*.5),p=locate(c,coarse,x,z)
+        if(p&&!c.tunnel(p.d))list.push({d:p.d,x,z,height:tall,seed})
+      }
+      rest-=length
+    }
+  }
+  return list
+}
+
 export function line1Lineside(b:Batch,a:number,z:number){
   const c=b.course,land=vergeLand.get(c)
+  if(land?.ground&&b.kit.has('Seoul foliage'))for(const t of lineTrees(c)){
+    if(t.d<a||t.d>=z)continue
+    const low=t.height<4.3,rng=random(t.seed),width=t.height*(low?1.05:.72)
+    if(land.plantingClear(t.x,t.z,low?.8:width*.4))tree(b,t.x,land.ground(t.x,t.z)-.12,t.z,t.height,rng,width,low)
+  }
   for(const wall of linesideWalls(c)){
     const {pins,style,shrubs,bank}=wall,first=pins[0][0],last=pins[pins.length-1][0]
     if(first>=z||last<=a)continue
