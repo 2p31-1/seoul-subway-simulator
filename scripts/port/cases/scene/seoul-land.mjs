@@ -40,7 +40,7 @@ const terrain=(route,from=0,dir=1)=>async()=>{
   return {input:{...input,yongsan:!!yongsanTracks(c),nodes:Float64Array.from(rows(nodes).flat()),
     points:Float64Array.from(points),tiles:Float64Array.from(tiles.flat())},
     output:{cut:Float64Array.from(cut.flat()),nodes:Float64Array.from(rows(land.tunnelNodes).flat()),
-      base:Float64Array.from(each((x,z)=>land.roadBase(x,z))),ground:Float64Array.from(each((x,z)=>land.ground(x,z))),
+      base:Float64Array.from(each((x,z)=>land.roadBase(x,z))),ground:Float64Array.from(each((x,z)=>land.ground(x,z))),open:each((x,z)=>land.open(x,z)),
       water:each((x,z)=>land.water(x,z)),onTrack:each((x,z)=>onTrack(land,x,z)),clear:each((x,z)=>land.plantingClear(x,z,6)),
       tiles:tiles.map(([i,j])=>land.mesh(i,j).geometry)}}
 }
@@ -48,5 +48,5 @@ const terrain=(route,from=0,dir=1)=>async()=>{
 const onTrack=(land,x,z)=>SeoulLand.prototype.onTrack.call({c:{line:{code:''}},yards:land.yards},x,z,12,30,x)
 export default {
   K1:terrain('K1'),'K1 reverse':terrain('K1',-1,-1),K2:terrain('K2'),K3:terrain('K3'),K4:terrain('K4'),K7:terrain('K7'),K9:terrain('K9'),
-  Kc:terrain('Kc'),'Kc reverse':terrain('Kc',-1,-1),Ke:terrain('Ke'),Kf:terrain('Kf')
+  Kc:terrain('Kc'),'Kc reverse':terrain('Kc',-1,-1),Ke:terrain('Ke'),Kf:terrain('Kf'),K8:terrain('K8'),Ki:terrain('Ki')
 }

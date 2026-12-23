@@ -448,15 +448,16 @@ impl Course {
         if d - first.d < second.d - d { first } else { second }
     }
     pub fn surface_level(&self, d: f64) -> f64 {
-        if let Some(land) = &self.track.ground {
-            let i = (1..land.len() - 1).find(|&i| land[i][0] >= d).unwrap_or(land.len() - 1);
-            let ([p, a], [q, b]) = (land[i - 1], land[i]);
-            return mix(a, b, clamp((d - p) / (q - p), 0., 1.));
-        }
+        // The land beside a cut is known in more detail than the ground of its leg.
         if let Some(leg) = self.track.surface.iter().find(|l| d >= l[0][0] && d <= l[l.len() - 1][0]) {
             let i = leg.partition_point(|p| p[0] < d).max(1);
             let ([a, y], [b, z]) = (leg[i - 1], leg[i]);
             return mix(y, z, (d - a) / (b - a));
+        }
+        if let Some(land) = &self.track.ground {
+            let i = (1..land.len() - 1).find(|&i| land[i][0] >= d).unwrap_or(land.len() - 1);
+            let ([p, a], [q, b]) = (land[i - 1], land[i]);
+            return mix(a, b, clamp((d - p) / (q - p), 0., 1.));
         }
         let a = self.before(d);
         let b = &self.stations[a.index + 1];

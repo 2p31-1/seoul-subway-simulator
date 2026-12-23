@@ -27,6 +27,7 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
+use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
@@ -79,9 +80,18 @@ fn portals(c: &Course) -> Vec<f64> {
     c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect()
 }
 
-/// Ground beside a walled cut, above the rails.
-fn cut_top(upper: f64, mouth: f64) -> f64 {
-    js::min(upper, 6.5) + js::max(0., upper - 6.5) * smoothstep(24., 64., mouth)
+/// `tunnelFrame.z` above which the ground is left out at any height, not only
+/// as high as a tunnel: between the retaining walls of an open cut.
+const SKY: f64 = 100.;
+/// Height over the rails of the walls beside an open cut.
+fn cut_rise(c: &Course, d: f64) -> f64 {
+    namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
+}
+/// Middle of the space between the walls, and the factor that makes it 12.8 m wide.
+fn opening(c: &Course, d: f64) -> (f64, f64) {
+    let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
+    let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
+    ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
 }
 
 /// Elevations every 64 m, in the same local metres as the track. Only the
@@ -202,7 +212,11 @@ impl Heights {
         // Upstream of the city the viaduct approaches cross fields and roads.
         // Only the classified channel above should be cut to the waterline.
         let upstream = cheongdam || ["Kc", "Ke", "Kf"].iter().any(|k| code.starts_with(k));
-        let river = |d: f64| !upstream && c.track.water.iter().flatten().any(|[a, b]| a - 42. < d && d < b + 42.);
+        let river = |d: f64| {
+            // The banks stay up behind high walls, which begin 10 m from the water (way.rs).
+            let bank = if code.starts_with('K') && cut_rise(c, d) > 3. { 10. } else { 42. };
+            !upstream && c.track.water.iter().flatten().any(|[a, b]| a - bank < d && d < b + bank)
+        };
         let plain = |d: f64| {
             let first = c.before(d);
             code.starts_with("K1") && (first.stop.name == "연천" || c.stations[first.index + 1].stop.name == "연천")
@@ -218,15 +232,36 @@ impl Heights {
         let yard = |d: f64| {
             code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.)
         };
+        // The outer tracks and platforms of a station reach past the 6.4 m that the
+        // shader leaves out, so the ground stays below them.
+        let station = |d: f64| c.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
         // Retaining walls hold the ground up beside the line, see way.rs.
         let walled = |d: f64| {
             code.starts_with('K')
                 && d > 0.
                 && d < c.length
-                && c.surface_level(d) - c.frame(d).y > 0.8
-                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some())
+                && cut_rise(c, d) > 0.8
+                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some() || station(d))
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
+        // Ground nearest to walls over 3 m high follows that stretch alone. The lower
+        // cut before and behind it, down to a river say, would strip the walls.
+        let mut nearest: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
+        for d in upto(-128., c.length + 128., 24.) {
+            if c.closed_circuit() && (d < 0. || d > c.length) || c.tunnel(d) && !walled(d) {
+                continue;
+            }
+            let p = c.frame(d);
+            let (i, j) = (js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32);
+            for u in i - 2..=i + 2 {
+                for v in j - 2..=j + 2 {
+                    let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
+                    if r <= 130. && nearest.get(&(u, v)).is_none_or(|n| r < n.0) {
+                        nearest.insert((u, v), (r, d));
+                    }
+                }
+            }
+        }
         for d in upto(-128., c.length + 128., 24.) {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
@@ -258,21 +293,20 @@ impl Heights {
             let p = c.frame(d);
             let (i, j) = (js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32);
             // Between walls the ground stays up to their coping, and only the space
-            // inside is left out. That space is 7 m high, less in front of a mouth.
-            let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
-            let top = cut_top(c.surface_level(d) - p.y - 0.1, mouth);
+            // inside is left out.
             if !tunnel && [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
-                self.cut_clearance(c, d, top - 6.5);
+                self.cut_clearance(c, d, &portals, &walled);
             }
             let target = if river(d) {
                 5.
             } else if plain(d) {
                 p.y - 2.1
             } else if walled(d) {
-                p.y + top
+                p.y + cut_rise(c, d) - 0.1
             } else {
                 // Take no more off a hillside than the formation needs in front of a
                 // tunnel, or the bore stands above the ground behind its mouth.
+                let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
                 mix(p.y - 2., low, smoothstep(120., 360., mouth))
             };
@@ -300,6 +334,14 @@ impl Heights {
                             yard_range.insert(k, r);
                         }
                     } else if !yard_range.contains_key(&k) {
+                        let own = nearest.get(&k).map_or(d, |n| n.1);
+                        if (own - d).abs() >= (if walled(d) { 48. } else { 1. })
+                            && !c.tunnel(own)
+                            && walled(own)
+                            && cut_rise(c, own) > 3.
+                        {
+                            continue;
+                        }
                         let slope = smoothstep(near, far, r);
                         let old = self.cut.get(&k).copied().unwrap_or(f64::INFINITY);
                         self.cut.insert(k, js::min_of([raw, mix(target, raw, slope), old]));
@@ -382,41 +424,60 @@ impl Heights {
                 if range > 64. * 64. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
                     continue;
                 }
-                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 let s = d + dx * p.dx + dz * p.dz;
                 // Fall through zero at the headwall, wherever it is between the vertices.
-                // Between retaining walls the space in front of it is open as well.
-                let mouth = portals.iter().fold(1., |m, p| js::min(m, (p - s).abs() / 32.));
-                let inside = if c.tunnel(s) {
-                    mouth
-                } else if walled(s) {
-                    js::max(0.01, mouth)
+                let inside = inside(c, s, portals, walled);
+                // The space between the walls keeps its width up to the headwall. Behind
+                // a deep mouth nothing shows of a hole wider than the bore.
+                let cut = inside > SKY || inside > 1. && cut_rise(c, s) > 8.;
+                let (centre, scale, drop) = if cut {
+                    let (centre, scale) = opening(c, d);
+                    (centre, scale, 0.)
                 } else {
-                    -mouth
+                    (centre, scale, drop)
                 };
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }
     }
-    // The same mask between the walls of an open cut, raised by `lift`.
-    fn cut_clearance(&mut self, c: &Course, d: f64, lift: f64) {
+    // The same mask between the walls of an open cut.
+    fn cut_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) {
         let p = c.frame(d);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
-        let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
-        let (centre, scale, up) = ((left + right) / 2., 6.4 / ((right - left) / 2. + 2.83), js::max(0., lift));
-        for u in i - 2..=i + 2 {
-            for v in j - 2..=j + 2 {
+        let (centre, scale) = opening(c, d);
+        // Vertices past 64 m are closed. They still carry the offset and the rail level,
+        // or the opening would widen towards them where the walls end.
+        for u in i - 4..=i + 4 {
+            for v in j - 4..=j + 4 {
                 let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);
                 let range = dx * dx + dz * dz;
-                if range > 64. * 64. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
+                if range > 112. * 112. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
                     continue;
                 }
                 let s = d + dx * p.dx + dz * p.dz;
                 let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
-                self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y + up, inside: 1. });
+                let inside = if range > 64. * 64. {
+                    -10.
+                } else if c.tunnel(s) {
+                    inside(c, s, portals, walled)
+                } else {
+                    SKY + js::max(0.01, js::min(1., js::min_of(portals.iter().map(|p| (p - s).abs() / 32.))))
+                };
+                self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y, inside });
             }
         }
     }
+}
+// Between retaining walls the space in front of a headwall is open as well,
+// so there it is `SKY` that the value falls through.
+fn inside(c: &Course, s: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) -> f64 {
+    let near = portals.iter().fold(f64::INFINITY, |p, &q| if (q - s).abs() < (p - s).abs() { q } else { p });
+    let mouth = js::min(1., (near - s).abs() / 32.);
+    if !c.tunnel(s) {
+        return if walled(s) { SKY + mouth } else { -mouth };
+    }
+    if mouth < 1. && walled(near + if near < s { -4. } else { 4. }) { SKY - mouth } else { mouth }
 }
 
 /// `RoadGrade::cut`: the surface at a 32 m vertex, lowered under the roads.
@@ -486,11 +547,12 @@ impl Ground {
         let corner = if lower { self.mask(a, b) } else { self.mask(a + size, b + size) };
         let [k, r, s] = if lower { [1. - u - v, u, v] } else { [u + v - 1., 1. - v, 1. - u] };
         let at = |i: usize| k * corner[i] + r * right[i] + s * bottom[i];
-        if at(2) <= 0. || at(0).abs() >= 6.4 {
+        let inside = at(2);
+        if inside <= 0. || at(0).abs() >= 6.4 {
             return false;
         }
         let y = self.ground(x, z) - at(1);
-        y > -0.64 && y < 7.32
+        y > -0.64 && (y < 7.32 || inside > SKY)
     }
     /// The textured terrain of one tile, about its middle.
     pub fn mesh(&self, (i, j): Key) -> Geometry {
@@ -1088,6 +1150,7 @@ pub(crate) mod tests {
                 ("nodes", Value::F64(nodes.concat())),
                 ("base", Value::F64(points().map(|(x, z)| ground.heights.road_base(x, z)).collect())),
                 ("ground", Value::F64(points().map(|(x, z)| ground.ground(x, z)).collect())),
+                ("open", points().map(|(x, z)| ground.open(x, z)).collect::<Vec<_>>().into()),
                 ("water", points().map(|(x, z)| is_water(&cover, anyang_x, x, z)).collect::<Vec<_>>().into()),
                 ("onTrack", points().map(|(x, z)| on_track(&yards, x, z, 12., 30., x)).collect::<Vec<_>>().into()),
                 ("clear", {
