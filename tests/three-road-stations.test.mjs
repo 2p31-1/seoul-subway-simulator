@@ -21,7 +21,7 @@ function course(route,dir){
 const near=(a,b)=>assert.ok(Math.abs(a-b)<.02,a+' '+b)
 function build(route,id,dir){
   const c=course(route,dir),st=c.stations.find(p=>p.stop.code===id)
-  const m=new Station(c,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(c,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
   for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
   m.platform()
   return {c,st,m}

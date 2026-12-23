@@ -74,7 +74,7 @@ for(const dir of [1,-1]){
 test('the navy stripes of Gangnam close up towards both platform ends and stay on the wall',()=>{
   const pattern=wallPattern('K2','222',1),quads=[]
   const b={coord:(d,x,y)=>({d,x,y}),quad:(_key,p,q,r,s)=>quads.push([p,q,r,s]),sweep(){throw Error('no sweep')}}
-  paintWall(b,pattern,{a:-102,z:102,x:-3,sign:1,floor:1.124,top:4.2,centre:0,half:102,dir:1,wall:pattern.wall,light:()=>1})
+  paintWall(b,pattern,{a:-102,z:102,x:-3,sign:1,floor:1.124,top:4.2,centre:0,half:102,dir:1,wall:pattern.wall,light:()=>1,shade:[[0,1],[5,1]]})
   for(const q of quads)for(const p of q)assert.ok(p.d>=-102&&p.d<=102&&p.y<=4.2)
   const navy=(from,to)=>{
     let sum=0

@@ -93,7 +93,7 @@ test('every fitted station is modelled as an enclosed platform, not as an open o
   for(const code of ['Km','Ke']){
     const {plan,tracks}=departure(db,code,0,1),course=new Course(plan.line,1,tracks)
     for(const st of course.stations.filter(st=>fitting(course,st))){
-      const m=new Station(course,{material:()=>({}),ownSign(){},has:()=>true,tile:{tile:1.2}},st,{},null,{})
+      const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},has:()=>true,tile:{tile:1.2}},st,{},null,{})
       assert.equal(m.outdoor,false,st.stop.code)
       // The fit-out lays its own ceiling from wall to wall.
       const ceilings=[]

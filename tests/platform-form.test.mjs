@@ -190,7 +190,7 @@ test('the wall of Songpa steps forward past the stairs, with its boards, seats a
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K8',dir===1?0:db.K8.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='816')
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const {jut:[from,depth],width}=platformForm('K8','816'),b=m.batch,near=-m.edge
     const walls=[],posts=[],steps=[]
@@ -215,7 +215,7 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
   for(const [route,id] of [['K7','718'],['K7','757'],['K7','734'],['K7','752'],['K8','826']])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const b=m.batch,boxes=[],cheeks=[],back=[]
     b.box=(key,d,x,y,w,h,l)=>boxes.push({key,d,x,y,w,h,l})
@@ -287,7 +287,7 @@ test('the yellow path runs between doors and columns, only where the platform is
   for(const id of ['754','755'])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const lanes=[],posts=[]
     b.sweep=(key,a,z,points,color)=>{if(color===0xd9a24a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
@@ -312,7 +312,7 @@ test('guiding paths stay clear of the columns and off the platform edge',()=>{
   for(const [route,id,color] of ids)for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=route+'/'+id+' '+dir
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=route+'/'+id+' '+dir
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const lanes=[],posts=[],post=(d,x,r)=>posts.push({d:d-st.d,x,r})
     b.sweep=(key,a,z,points,c)=>{if(key==='base'&&c===color&&points[0][1]<m.floor+.03)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
@@ -400,7 +400,7 @@ test('Seongnam has leaning walls and a pair of escalators between the stairs and
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='761')
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,f=m.floor
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,f=m.floor
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const belts=new Set(),treads=[],walls=[],lanes=[]
     b.box=(key,d,x,y,w,h,l)=>{

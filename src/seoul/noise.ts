@@ -129,7 +129,7 @@ export const sections={
   bridgeWall:section([[2.2,0xcdc6b6,'concrete']],0xb9b3a5,10),
   // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
   // 2376-2397 s). Close netting reads as a tinted sheet.
-  greenNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},
+  sheerNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},
   // Upright pale grey sheets on the bank west of Omokcheon (9Ea7jFvnkZQ 18 s).
   fold:section([[2.6,0xb3b6ba,'fluted']],0xa9adb1,4),
   frost:section([[1.81,0xe0dfd6],[2.97,0xb6c2c1,'glass'],[3.20,0xadaca8]],0xa6a49f,3),

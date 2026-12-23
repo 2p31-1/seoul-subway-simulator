@@ -143,7 +143,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
           const u=levels[k],v=levels[k+1],p=edge(from,u),q=edge(to,u),r=edge(to,v),s=edge(from,v)
           if(q-p+r-s<.02)continue
           b.quad(mat,b.coord(p,face,u),b.coord(q,face,u),b.coord(r,face,v),b.coord(s,face,v),
-            color.clone().multiplyScalar(shade((u+v)/2,top)*light((p+q)/2)),tile)
+            color.clone().multiplyScalar(shade((u+v)/2)*light((p+q)/2)),tile)
         }
       }
       let reach=0

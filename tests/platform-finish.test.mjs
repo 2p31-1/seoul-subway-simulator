@@ -179,7 +179,7 @@ test('platforms with door pads have no continuous stud strip',()=>{
   for(const [route,id,pads] of [['Kl','S114',true],['Kn','S405',true],['K7','721',false]]){
     const {plan,tracks}=departure(db,route,0,1),course=new Course(plan.line,1,tracks)
     const st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),strips=[]
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),strips=[]
     m.batch.add=m.batch.quad=()=>{}
     m.batch.sweep=(key,a,z)=>{if(key==='bumps'&&z-a>10)strips.push(key)}
     m.platform()
@@ -197,7 +197,7 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
   for(const [route,id] of [['Kc','K131'],['Kf','P126']])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const glass=[],rails=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps]){
       part.add=()=>{}
@@ -225,7 +225,7 @@ test('the stair well is tiled like the platform wall and phase two walls carry n
   for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','336',true,true],['K3','337',true,false]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const faces=[],walls=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     b.face=key=>faces.push(key)
@@ -241,7 +241,7 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
   const {plan,tracks}=departure(db,'Kc',0,1),course=new Course(plan.line,1,tracks)
   const st=course.stations.find(p=>p.stop.code==='K112')
   assert.equal(st.siding,'inner')
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
   m.finish={...m.finish,through:'rail'}
   const rails=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
@@ -315,7 +315,7 @@ test('Korail door studs follow the photographs on every platform edge',()=>{
   for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,2]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
     const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     m.batch.add=m.batch.quad=()=>{}
     m.batch.sweep=(key,a,z,line)=>{
       const x=((line[0][0]+line.at(-1)[0])/2).toFixed(1)
