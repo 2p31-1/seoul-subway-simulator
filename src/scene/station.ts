@@ -372,8 +372,9 @@ export class Station {
     // line: photos 41706, 25887, 43757 and 44768.
     if(this.c.line.code==='Kg'&&this.fit)return {finish:nineFinish,wall:0xe9eae9,line:0xd9dad8,post:0xeeefee,floor:0xc6c4be,ceiling:nineFinish.ceiling,round:true}
     // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
-    const stout=this.fitted||this.c.line.code==='Kl'
-    return {finish:stout?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // So do those of the Gimpo Goldline and the airport railway.
+    const own=/^K[em]$/.test(this.c.line.code),stout=own||this.fitted||this.c.line.code==='Kl'
+    return {finish:stout?{...finish!,radius:own?.72:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }

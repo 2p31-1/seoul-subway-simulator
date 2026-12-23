@@ -1,7 +1,7 @@
 import type {Course,Platform} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {platformExits,type PlatformExit} from './platform-access.ts'
-import {buried,hallCourse,lineAt,mouthRun,mouthWidth,stationHall,type Hall} from './concourse.ts'
+import {buried,hallCourse,trackD,mouthRun,mouthWidth,stationHall,type Hall} from './concourse.ts'
 import {entranceLevels,entrances,entrancesNear,type Entry} from './subway-entrances.ts'
 
 type Point={x:number,y:number,z:number}
@@ -71,7 +71,7 @@ export class Passages {
     const c=this.course,hall=this.hall(st)
     if(hall){
       const [foot,end]=this.mouth(hall,e?this.nearestMouth(hall,e):0)
-      return {x:end.x,y:end.y,z:end.z,yaw:Math.atan2(end.x-foot.x,end.z-foot.z),d:lineAt(hall,hall.z),way:[foot,end]}
+      return {x:end.x,y:end.y,z:end.z,yaw:Math.atan2(end.x-foot.x,end.z-foot.z),d:trackD(hall,hall.z),way:[foot,end]}
     }
     let best:PlatformExit|undefined,range=Infinity
     for(const r of this.stairs(st)){
@@ -101,12 +101,12 @@ export class Passages {
           const e=last?.station===st.stop.name&&this.near(st,last)&&this.nearestMouth(upper,last)===i?last:this.outside(st,p,land)
           if(!e)continue
           this.last=e
-          return this.street(e,lineAt(upper,upper.z),land)
+          return this.street(e,trackD(upper,upper.z),land)
         }
       }
       for(const r of this.stairs(st)){
         // These stairs of the platform lead into the hall.
-        if(upper?.flights.some(f=>Math.abs(lineAt(upper,f.d)-r.d)<1))continue
+        if(upper?.flights.some(f=>Math.abs(trackD(upper,f.d)-r.d)<1))continue
         const p=c.place(r.endD,r.endX,r.endY)
         if(Math.abs(p.x-x)>40||Math.abs(p.z-z)>40)continue
         const foot=c.place(r.d,r.x,r.y),dx=p.x-foot.x,dz=p.z-foot.z,run=Math.sqrt(dx*dx+dz*dz)

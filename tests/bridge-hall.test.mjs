@@ -5,7 +5,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {buildHall,buried,hallCourse,lineAt,mouthRun,stationHall} from '../src/scene/concourse.ts'
+import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
@@ -85,10 +85,10 @@ test('the stairs outside the buildings of Line 1 end at doors into a hall, which
       const own=hallCourse(c,hall),hb=new Batch(own,kit)
       assert.equal(hall.flights.length,m.aprons.length,name)
       const ways=platformExits(c,st)
-      assert.ok(hall.flights.some(f=>ways.some(w=>Math.abs(lineAt(hall,f.d)-w.d)<1&&Math.abs(w.endY-hall.y)<.01)),name)
+      assert.ok(hall.flights.some(f=>ways.some(w=>Math.abs(trackD(hall,f.d)-w.d)<1&&Math.abs(w.endY-hall.y)<.01)),name)
       for(const f of hall.flights){
         // Through the wall at the top of the stairs, at eye height.
-        const d=lineAt(hall,hall.a),x=hall.turn===undefined?f.x:-f.x,eye=hb.coord(hall.a,f.x,hall.y+1.6),same=b.coord(d,x,hall.y+1.6)
+        const d=trackD(hall,hall.a),x=hall.turn===undefined?f.x:hall.left+hall.right-f.x,eye=hb.coord(hall.a,f.x,hall.y+1.6),same=b.coord(d,x,hall.y+1.6)
         assert.ok(eye.distanceTo(same)<.01,name)
         for(const w of walls){
           const [u,v]=[Math.min(...w.map(p=>p.y)),Math.max(...w.map(p=>p.y))]

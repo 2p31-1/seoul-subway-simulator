@@ -14,7 +14,7 @@ import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gy
 import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {hangGuide} from './direction-boards.ts'
-import {doorHead,doorSpan,lineAt,type Hall as TicketHall} from '../concourse.ts'
+import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {planEndHall} from './bridge-hall.ts'
 import {barrelStair,hallFront} from './hall-front.ts'
 import {underStation} from './under-station.ts'
@@ -455,8 +455,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   shell(b,a,z,l,r,slab,slab+1.16,0x8b8984,axis,'cement')
   b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
   // The stairs of the platforms end at doors in one of the end walls.
-  const door=upper&&lineAt(upper,upper.a)<(a+z)/2?a+.15:upper?z-.15:NaN
-  const doors=upper?upper.flights.map(doorSpan).map(([u,v])=>upper.turn===undefined?[u,v]:[-v,-u]).sort((u,v)=>u[0]-v[0]):[]
+  const door=upper&&trackD(upper,upper.a)<(a+z)/2?a+.15:upper?z-.15:NaN
+  const doors=upper?upper.flights.map(doorSpan).map(([u,v])=>upper.turn===undefined?[u,v]:[upper.left+upper.right-v,upper.left+upper.right-u]).sort((u,v)=>u[0]-v[0]):[]
   const pieces=(d:number,left:number,right:number,low:number)=>{
     const out:[number,number][]=[];let from=left
     if(Math.abs(d-door)<.01&&low<slab+1.16+doorHead)for(const [u,v] of doors){out.push([from,u]);from=v}

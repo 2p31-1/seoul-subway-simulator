@@ -1,6 +1,7 @@
 import type {Batch} from './geometry.ts'
 import rows from '../seoul/exit-shape.json' with {type:'json'}
 import {exitForm,type Site} from './stations/exit-form.ts'
+import {singleExit} from './stations/nine-exits.ts'
 
 // Canopies of street exits, by the four kits seen in photographs. Exits
 // read one by one keep the roof of exit-form.json. See docs/seoul-exit-shape.md.
@@ -16,17 +17,19 @@ const totems=['teal','black','blue','grey','amber','sky','aqua','plum','slate'] 
 /** Exits of Incheon Line 2 under an arch from the ground, pointed or round,
  * and the one of the Seohae Line inside a glass dome. */
 const hoops=(e:Exit)=>(['egg','vault','dome'] as const).find(k=>listed(k,e.station+'/'+e.exit))
+/** Exits that no other station repeats. */
+const single=(e:Exit)=>(['tube','shell','court'] as const).find(k=>listed(k,e.station+'/'+e.exit))
 export function exitShape(e:Exit){
   const id=e.station+'/'+e.exit,form=exitForm(e)
   // Slabs over glass walls belong to the kit with two broad front piers, and
   // slabs over low stone walls to the older one on four posts.
   const known=(['portal','wedge','gate','curve','slope','hood'] as const).find(k=>listed(k,id))??(listed('level',id)?'curve':undefined)
   const read=form.cap||form.pier||form.gate||form.visor||form.round||form.slope||form.glaze
-  const shape:Shape=hoops(e)?'gate':e.roof==='open'||e.roof==='wall'||read?'plain':known??(
+  const shape:Shape=hoops(e)||single(e)?'gate':e.roof==='open'||e.roof==='wall'||read?'plain':known??(
     e.roof==='slab'?e.wall==='glass'?'portal':'wedge':'plain')
   const pole=form.pole??totems.find(k=>listed(k,id))
   // The pillars of Incheon name the exit. Its roofs carry no board.
-  const bare=(pole==='sky'||pole==='aqua'||pole==='plum'||pole==='slate'||pole==='amber')
+  const bare=(pole==='sky'||pole==='aqua'||pole==='plum'||pole==='slate'||pole==='amber')||single(e)!==undefined
   return {shape,pole,bare,
     stone:e.roof==='open'&&(form.stone||listed('stone',id)),iron:e.roof==='open'&&(form.iron||listed('stone',id))}
 }
@@ -55,6 +58,10 @@ export function board(e:Exit,shape:Shape){
   if(hoops(e)==='dome')return {h:2.62,v:front-1.9,width:2.4,height:.3,size:[512,64] as const,back:true,blue:true}
   // The Seohae Line hangs a blue one under the lintel (3295, 3290, 19341).
   if(shape==='gate'&&exitShape(e).pole==='blue')return {h:2.42,v:front+.42,width:w*.8,height:.32,size:[512,64] as const,back:true,blue:true}
+  // A small one hangs below the copper roof, the other two have their pillar.
+  const own=single(e)
+  if(own==='shell')return {h:2.6,v:front+1.1,width:2,height:.25,size:[512,64] as const,back:true}
+  if(own)return
   if(shape==='gate'){const width=Math.min(w*.82,3);return {h:2.86,v:front-.215,width,height:Math.max(.3,width/9),size:[512,64] as const,back:true}}
   if(shape==='hood')return {h:2.44,v:front+.5,width:Math.min(w*.72,2.8),height:.28,size:[512,64] as const,back:true}
 }
@@ -107,7 +114,8 @@ export function wedge(b:Batch,e:Exit,s:Site){
 /** Tapering metal frame round the mouth, leaning out over the steps, with a
  * plain glass box behind it. */
 export function gate(b:Batch,e:Exit,s:Site){
-  const kind=hoops(e)
+  const kind=hoops(e),own=single(e)
+  if(own)return singleExit(b,e,s,own)
   if(kind==='dome')return dome(b,e,s)
   if(kind)return hoop(b,e,s,kind)
   const {width:w,length:l}=e,front=-l/2,back=l/2,u=w/2,lean=nose(e,.42)

@@ -51,6 +51,32 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top}:Room):
     else annulus(b,'paint',d,mid,floor-.002,0,r-.25,0x74645a)
     return (u,x)=>Math.hypot(u-d,x-mid)<r+.5
   }
+  if(id==='926'){
+    // Eonju: a round light with thin ribs hugs one column, over pale
+    // rings in the floor. Photos 25031, 25232 and 34756.
+    const d=gate+10.9,x=left+wide*.34,r=Math.min(2.7,x-left-.6,z-d-.4)
+    if(r<1.6)return undefined
+    annulus(b,'strip',d,x,top-.03,.5,r-.1,0xe9f4f6)
+    hoop(b,'light',d,x,top-.2,top,r,0xd5d7d5);annulus(b,'light',d,x,top-.2,r-.1,r,0xe4e6e3);hoop(b,'light',d,x,top-.2,top,r-.1,0xeef0ee)
+    for(let i=0;i<32;i++){
+      const t=i*2*PI/32,e=(k:number)=>b.coord(d+Math.cos(t)*k,x+Math.sin(t)*k,top-.045)
+      b.rod('base',e(.55),e(r-.1),.012,0xaebcbf)
+    }
+    for(const k of [1.25,r-.35])annulus(b,'paint',d,x,y+.012,k-.13,k+.13,0xdadad4)
+    return (u,v)=>Math.hypot(u-d,v-x)<r+.4
+  }
+  if(id==='936'){
+    // Olympic Park: thin pale hoops of three sizes hang
+    // under the ceiling outside the gates. Photo 32621.
+    const sizes=[1.35,.85,1.1],p=gate+3,q=z-2.4
+    for(let i=0,d=p+.9;d<q;d+=1.75,i++)for(let k=0,x=left+1.7+(i%2)*1.1;x<right-1.6;x+=2.5,k++){
+      const r=sizes[(i+k)%3],h=top-.3+.05*((i+k)%2)
+      if(d+r>z-.2)continue
+      annulus(b,'light',d,x,h,r-.13,r,0xe3e4ec,20);hoop(b,'light',d,x,h,h+.09,r,0xf0f0f4,20);hoop(b,'light',d,x,h,h+.09,r-.13,0xc9cad6,20)
+      for(const s of [-1,1])b.rod('steel',b.coord(d,x+s*(r-.06),h+.09),b.coord(d,x+s*(r-.06),top),.006,0x9a9d9e)
+    }
+    return undefined
+  }
   if(id==='937'){
     // Dunchon Oryun: pale sheets hang in waves across the hall under a dark
     // soffit with bare tubes. Photos 23957, 30176 and 32299.
@@ -67,4 +93,100 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top}:Room):
     }
   }
   return undefined
+}
+
+/** Express Bus Terminal: a barrel vault of overlapping shells over the hall,
+ * with a fat rounded cornice and a light behind it on both sides. Photos
+ * 26162 and 28350. The height is an estimate held down by the ground above. */
+export function nineVault(b:Batch,left:number,right:number,from:number,to:number,top:number,high:number){
+  const n=18,mid=(left+right)/2,half=(right-left)/2-.75,foot=top+.62,rise=high-.06-foot
+  const arch=(d:number,i:number,drop:number)=>{
+    const t=PI*i/n
+    return b.coord(d,mid-Math.cos(t)*(half-drop*.5),foot+Math.sin(t)**.86*(rise-drop))
+  }
+  const bays=Math.max(3,Math.round((to-from)/1.9)),step=(to-from)/bays
+  for(let k=0;k<bays;k++){
+    const u=from+k*step,v=u+step
+    for(let i=0;i<n;i++){
+      b.quad('base',arch(u,i,.5),arch(v,i,0),arch(v,i+1,0),arch(u,i+1,.5),0xd9d9d5)
+      // The gap between two shells glows towards those who leave the gates.
+      if(k<bays-1){
+        b.quad('light',arch(v,i,.5),arch(v,i,.34),arch(v,i+1,.34),arch(v,i+1,.5),0xe9eae8)
+        b.quad('strip',arch(v,i,.34),arch(v,i,0),arch(v,i+1,0),arch(v,i+1,.34),0xc9ced2)
+      }
+    }
+  }
+  for(const [x,s] of [[left,1],[right,-1]] as const){
+    const round=Array.from({length:8},(_,i):[number,number]=>{const t=-PI/2+PI*i/7;return [x+s*(.42+.42*Math.cos(t)),top+.42+.42*Math.sin(t)]})
+    b.sweep('base',from,to,[[x,top],...round,[x+s*.1,top+.84]],0xb9bcbd)
+    for(let d=from+1.9;d<to-.3;d+=1.9)b.box('steel',d,x+s*.845,top+.42,.012,.5,.03,0x7d8386)
+    b.sweep('strip',from+.1,to-.1,[[x+s*.3,top+.86],[x+s*.55,top+.86]],0xf2f8ff)
+  }
+}
+
+type Spot=[number,number]
+/** Low stone kerb round a bed of soil with palms and low plants. */
+function bed(b:Batch,y:number,line:Spot[],plants:[number,number,number][],stone:number){
+  const n=line.length,cd=line.reduce((s,p)=>s+p[0],0)/n,cx=line.reduce((s,p)=>s+p[1],0)/n
+  const inner=line.map(([d,x]):Spot=>{const l=Math.hypot(d-cd,x-cx),k=Math.max(0,1-.2/l);return [cd+(d-cd)*k,cx+(x-cx)*k]})
+  const at=([d,x]:Spot,h:number)=>b.coord(d,x,y+h)
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n
+    b.quad('base',at(line[i],0),at(line[j],0),at(line[j],.4),at(line[i],.4),stone)
+    b.quad('base',at(line[i],.4),at(line[j],.4),at(inner[j],.4),at(inner[i],.4),stone)
+    b.quad('base',at(inner[i],.33),at(inner[j],.33),b.coord(cd,cx,y+.36),b.coord(cd,cx,y+.36),0x4a3b2f)
+  }
+  plants.forEach(([d,x,h],i)=>plant(b,d,x,y+.34,h,i))
+}
+const greens=[0x3f6b34,0x4d7c3a,0x335a30,0x5b8a43]
+/** Lady palm with fans of blades above one metre, a low bush below that. */
+function plant(b:Batch,d:number,x:number,y:number,h:number,seed:number){
+  const palm=h>1,stems=palm?5:1
+  for(let s=0;s<stems;s++){
+    const t=seed*1.7+s*2.4,reach=palm?.14+.05*(s%3):0,high=palm?h*(.55+.15*(s%4)):h*.12
+    const sd=d+Math.cos(t)*reach,sx=x+Math.sin(t)*reach
+    if(palm)b.rod('base',b.coord(sd,sx,y),b.coord(sd,sx,y+high),.014,0x5d5236)
+    const blades=palm?11:12,span=palm?.34+h*.12:h*.75
+    for(let i=0;i<blades;i++){
+      const a=t+i*2*PI/blades,lift=(palm?.12:.55)+.3*((i*3+s)%4)/3,w=palm?.045:.07
+      const c=Math.cos(a),e=Math.sin(a),p=(r:number,o:number,v:number)=>b.coord(sd+c*r-e*o,sx+e*r+c*o,y+high+v)
+      b.quad('base',p(0,0,0),p(span*.5,w,span*lift*.7),p(span,0,span*(lift*.7-(palm?.55:.12))),p(span*.5,-w,span*lift*.7),greens[(i+s+seed)%4])
+    }
+  }
+}
+/** Planted beds in the halls of Line 9. The lane is the tactile path. */
+export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top}:Room,mouth:number,lane:number){
+  if(id==='931'){
+    // Samjeon: a long bed before a wall of dark split stone. Photo 39176.
+    const l=left+.45,r=mouth-1.9,d=z-1.35
+    if(r-l<2)return
+    b.quad('granite',b.coord(z-.03,l,y+.4),b.coord(z-.03,l,top-.45),b.coord(z-.03,r,top-.45),b.coord(z-.03,r,y+.4),0x3b4048)
+    for(let h=y+.62;h<top-.5;h+=.24)b.box('base',z-.036,(l+r)/2,h,r-l,.012,.012,0x272b31)
+    const m=(l+r)/2
+    b.box('wall-panel',z-.35,m,(y+top)/2,1.05,top-y,.7,0xdcdcd7)
+    bed(b,y,[[d,l],[d,r],[z-.04,r],[z-.04,l]],[-.42,-.3,-.19,.19,.29,.4].map((k,i)=>[z-.65,m+(r-l)*k,i%3===1?.7:1.75-.2*(i%2)]),0xb9b6ae)
+  }
+  if(id==='938'){
+    // VHS Medical Center: a long bed with a curved kerb and tall palms by the
+    // way to the exits. Photos 39116 and 30173.
+    const column=left+(right-left)*.34,x=(column+lane+.3)/2,half=Math.min(1.45,(lane-column-1.2)/2)
+    if(half<.6)return
+    const p=gate+4.6,q=z-4,line:Spot[]=[],n=9
+    for(const side of [1,-1])for(let i=0;i<=n;i++){
+      const k=side>0?i/n:1-i/n,round=Math.sqrt(Math.max(0,1-(2*k-1)**6))
+      line.push([p+(q-p)*k,x+side*half*round*(.8+.2*Math.sin(k*2*PI+(side>0?0:.9)))])
+    }
+    const plants:[number,number,number][]=[]
+    for(let i=0,d=p+.8;d<q-.5;d+=.75,i++)plants.push([d,x+(i%2?-1:1)*half*.36,i%3===0?2-.3*(i%2):i%3===1?.75:1.35])
+    bed(b,y,line,plants,0xcfcdc6)
+  }
+  if(id==='926'){
+    // A bed follows the wall behind the round light. Photo 25031.
+    const x=left+(right-left)*.34,c=gate+10.9,r=x-left-1.35,line:Spot[]=[]
+    for(let i=0;i<=8;i++){const t=-.1+i*.13;line.push([c+Math.sin(t)*r+.4,x-Math.cos(t)*r])}
+    line.push([line[8][0],left+.06],[line[0][0],left+.06])
+    const plants:[number,number,number][]=[]
+    for(let i=0;i<6;i++)plants.push([c+.9+i*.62,left+.7,i%2?.6:.82])
+    bed(b,y,line,plants,0xd2d1cb)
+  }
 }
