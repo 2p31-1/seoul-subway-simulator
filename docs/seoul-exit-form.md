@@ -406,7 +406,7 @@
 | 회현 | 6 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-6-20181125-080746.jpg) |
 | 회현 | 7 | 검은 표지, 돌기둥 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-7-20181125-080818.jpg) |
 
-## 인천2호선과 서해선
+## 인천1·2호선과 서해선
 
 2016~2023년에 찍힌 출구 사진에서 단과 에스컬레이터를 세고 폭을 어림했다. 폭은 문틀 높이 약 3 m와 에스컬레이터 폭에 견준 추정이고, 양옆 빈 보도 안에서만 넓혔다. 단이 다섯이 넘는 시흥시청 1번도 4단으로 두었다.
 
@@ -462,3 +462,4 @@
 | 시우 | 2 | 단 2, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 원시 | 1 | 단 3, 에스컬레이터 둘, 폭 4.8 m | [사진](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Entrance_1.jpg) |
 | 원시 | 2 | 단 3, 에스컬레이터 둘, 폭 4.4 m | [사진](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Entrance_2.jpg) |
+| 송도달빛축제공원 | 1 | 단 4, 계단과 에스컬레이터, 폭 4.8 m | [사진](https://commons.wikimedia.org/wiki/File:Songdo_Moonlight_Festival_Park_Station_exit_1.jpg) |

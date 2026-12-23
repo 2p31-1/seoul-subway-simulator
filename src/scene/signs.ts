@@ -292,7 +292,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const near=hubPair('near',c.dir,number)
   const hubs=near&&{near,far:st.outside&&!oksu3?undefined:hubPair('far',-c.dir,number==='1'?'2':'1')}
   // The Ui-Sinseol board is mirrored on its other face, see koreanSigns.ts.
-  const farPlatform=(line.code==='Kl'||line.code==='Kp')&&ko?make('platform-back',1280,256,p=>ko.platform(p,number,next,last,c.dir,true),1.23):dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
+  const farPlatform=(line.code==='Kl'||line.code==='Kp')&&ko?make('platform-back',1280,256,p=>ko.platform(p,number,next,last,c.dir,true),1.23):dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle||/^K[ai]$/.test(line.code))&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
   // The other platform of the maglev names the other end of the line.
   const [backPlatform,farBackPlatform]=line.code==='Kp'&&ko&&st.stop.code!=='101'?[false,true].map(far=>

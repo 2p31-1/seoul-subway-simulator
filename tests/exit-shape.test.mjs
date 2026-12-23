@@ -8,7 +8,7 @@ import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 test('Exit shapes name existing exits, one roof and one pillar each',()=>{
   const ids=new Set(entries.map(e=>e.station+'/'+e.exit))
-  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome','tube','shell','court','ring'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level'],['bow']]){
+  for(const kinds of [['portal','wedge','gate','curve','slope','hood','ramp','egg','vault','dome','tube','shell','court','ring'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level'],['bow']]){
     const seen=new Set()
     for(const kind of kinds)for(const row of rows[kind]??[]){
       const [station,...exits]=row.split(' ')
@@ -50,5 +50,5 @@ test('Canopies stay over free ground and clear of heads',()=>{
     const others=entries.filter(o=>o!==e&&Math.floor(o.x/176)===Math.floor(e.x/176)&&Math.floor(o.z/176)===Math.floor(e.z/176))
     subwayEntrances(batch,{ground:()=>0,onTrack:(x,z)=>others.some(o=>Math.hypot(o.x-x,o.z-z)<.01)},Math.floor(e.x/176)+','+Math.floor(e.z/176))
   }
-  assert.deepEqual(kinds,new Set(['plain','portal','wedge','gate','curve','slope','hood']))
+  assert.deepEqual(kinds,new Set(['plain','portal','wedge','gate','curve','slope','hood','ramp']))
 })

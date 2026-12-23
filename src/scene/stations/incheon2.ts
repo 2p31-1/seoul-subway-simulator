@@ -1,3 +1,4 @@
+import {incheon2Exit,incheon2Guide} from './incheon2-guide.ts'
 import type {Course,Platform} from '../../course.ts'
 import {HALF,PI,tint,type Shade,type Batch,type ProfilePoint} from '../geometry.ts'
 import {platformDetails} from '../platform-details.ts'
@@ -234,7 +235,7 @@ function hall({b,st,a,z,c,r,f}:Section){
     for(const d of [low,high]){
       b.box('base',d,x((open+wall+.5)/2),(roof+ceilingY)/2,wall+.5-open,roof-ceilingY,.2,white)
     }
-    endWalls(b,[low-.12,high+.12],c,s,st.edge+c+.5,wall+1.2,roof+.3)
+    endWalls(b,[low-.12,high+.12],c,s,st.edge+c+.5,wall+swing+.25,roof+.3)
   }
   frames(low,high,8,d=>b.box('paint',d,c,ceilingY+.72,2*open,.56,.5,white))
 }
@@ -242,19 +243,32 @@ function hall({b,st,a,z,c,r,f}:Section){
 // Each bay of the street front swings out from the wall. White panels narrow
 // towards the foot, leaving the green curtain wall between them.
 function facade(b:Batch,x:(u:number)=>number,d:number,next:number,wall:number,roof:number){
-  const foot=hallBottom,out=(t:number)=>wall+.12+.95*t,at=(t:number)=>d+(next-d)*t
+  const foot=hallBottom,out=(t:number)=>wall+.12+swing*t,at=(t:number)=>d+(next-d)*t,cap=roof-.62
   const p=(t:number,h:number,lift=0)=>b.coord(at(t),x(out(t)+lift),h)
-  b.quad('glass',p(0,foot),p(1,foot),p(1,roof),p(0,roof),0x4f8f82)
+  // A white band closes the top of the glass (photographs 19019, 25927).
+  b.quad('glass',p(0,foot),p(1,foot),p(1,cap),p(0,cap),0x3f7d70)
+  b.quad('base',p(0,cap,.04),p(1,cap,.04),p(1,roof,.04),p(0,roof,.04),0xe6e9e8)
   b.quad('base',p(.62,foot,.05),p(1,foot,.05),p(1,roof,.05),p(.38,roof,.05),0xe6e9e8)
   b.quad('base',b.coord(next,x(wall),foot),p(1,foot),p(1,roof),b.coord(next,x(wall),roof),0xd6dada)
-  for(let i=1;i<9;i++){
-    const h=foot+(roof-foot)*i/9,t=.62-.24*i/9
-    b.rod('paint',p(0,h,.03),p(t,h,.03),.03,0xa8bdb8)
+  const left=(h:number)=>.62-.24*(h-foot)/(roof-foot)
+  for(let i=1;i<13;i++){
+    const h=foot+(cap-foot)*i/13
+    b.quad('paint',p(0,h,.03),p(left(h),h,.03),p(left(h),h+.05,.03),p(0,h+.05,.03),0xa8bdb8)
   }
-  for(let i=1;i<4;i++)b.rod('paint',p(i*.125,foot,.03),p(i*.125,roof,.03),.03,0xa8bdb8)
+  for(let i=1;i<6;i++){
+    const t=i*.095,h=Math.min(cap,foot+(roof-foot)*(.62-t)/.24)
+    b.quad('paint',p(t,foot,.03),p(t+.007,foot,.03),p(t+.007,h,.03),p(t,h,.03),0xa8bdb8)
+  }
+  // Open joints between the cladding panels.
+  for(let h=foot+.62;h<roof-.1;h+=.62)
+    b.quad('base',p(left(h),h,.056),p(1,h,.056),p(1,h+.022,.056),p(left(h),h+.022,.056),0x9aa3a3)
+  for(let t=.5;t<.99;t+=.125){
+    const h=Math.max(foot,foot+(roof-foot)*(.62-t)/.24)
+    b.quad('base',p(t,h,.056),p(t+.004,h,.056),p(t+.004,roof,.056),p(t,roof,.056),0x9aa3a3)
+  }
 }
 
-const hallBottom=-5.62
+const hallBottom=-5.62,swing=1.45
 
 function platform({b,st,labels,f,a,z,c,r}:Section,s:number,kind:Kind){
   const dir=b.course.dir,near=s===-1
@@ -280,9 +294,9 @@ function platform({b,st,labels,f,a,z,c,r}:Section,s:number,kind:Kind){
   }
   if(kind!=='hall'){
     const u=rows[0]+.62
-    b.sweep('steel',a+1,z-1,[[x(u-.16),lampY+.36],[x(u-.16),lampY+.28],[x(u+.16),lampY+.28],[x(u+.16),lampY+.36]],0x6f7376)
+    b.sweep('steel',a+1,z-1,[[x(u-.16),lampY+.36],[x(u-.16),lampY+.28],[x(u+.16),lampY+.28],[x(u+.16),lampY+.36]],0xc6c9c8)
   }
-  stairs(b,st,labels,mid,s,f)
+  stairs(b,st,mid,s,f)
   // Timber benches, boards with an orange border and a drinks machine
   // are all kept against the outside wall.
   for(const t of kind==='hall'?[-18.4,-10.4,13.6,18.2]:[-17,-12.4,11.2,17.4])seat(b,st.d+t*dir,x(r-.62),f)
@@ -297,11 +311,11 @@ function platform({b,st,labels,f,a,z,c,r}:Section,s:number,kind:Kind){
   b.box('light',vend-.08,v-s*.37,f+1.28,.02,.86,.66,0xb9cbd6)
   b.box('paint',vend+1.02*dir,v,f+.94,.7,1.88,.9,0x2a5597)
   for(const [t,screen] of [[-14.6,true],[-3.4,false],[9.6,true],[18.2,false]] as const){
-    const d=st.d+t*dir,q=x(edge+1.95),h=f+(screen?2.72:2.62),w=screen?2.1:2.5,k=screen?.6:.484
+    const d=st.d+t*dir,q=x(edge+1.95),h=f+(screen?2.72:2.66),w=screen?2.1:2.9,k=screen?.6:.378
     for(const j of [-.62,.62])b.box('rubber',d,q+j,(ceiling+h)/2,.045,ceiling-h,.045,0x24262a)
     b.box('rubber',d,q,h,w+.1,k+.09,.18,0x1f2226)
     if(screen)b.box('paint',d,q,h-k/2-.07,w+.1,.045,.22,orange)
-    for(const j of [-1,1])b.face(screen?labels.led:labels.platform,d+j*.1,q,h,w,k,j>0?PI:0)
+    for(const j of [-1,1])b.face(screen?labels.led:incheon2Guide(b,st,near,j*s*b.course.layoutSign(st.d)>0),d+j*.1,q,h,w,k,j>0?PI:0)
   }
 }
 
@@ -315,24 +329,29 @@ export function seat(b:Batch,d:number,x:number,f:number){
 
 // The hall lies below the tracks. Glazed balustrades stand on a stone kerb
 // around the opening; the aisle past it keeps to the screen doors.
-export function stairs(b:Batch,st:Platform,labels:Labels,x:number,s:number,f:number){
-  const d=st.d
+export function stairs(b:Batch,st:Platform,x:number,s:number,f:number){
+  // Plain steel bars at Incheon Grand Park (#423, #6144).
+  const d=st.d,bars=st.stop.code==='I226'
   underpassSteps(b,d,x,f)
   b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
   for(const k of [-1,1]){
     const q=x+k*1.13
-    b.box('granite',d,q,f+.11,.16,.22,14.1,0xa9a9a5)
-    b.box('glass',d,q,f+.62,.024,.78,14,0x8fc2c4)
+    if(bars)for(const h of [.2,.41,.62,.83])b.pipe('chrome',d-7,d+7,q,f+h,.017,0xc9cccb)
+    else{
+      b.box('granite',d,q,f+.11,.16,.22,14.1,0xa9a9a5)
+      b.box('glass',d,q,f+.62,.024,.78,14,0x8fc2c4)
+    }
     b.pipe('chrome',d-7,d+7,q,f+1.05,.032,0xd9dcdc)
     for(let i=0;i<=7;i++)b.box('steel',d-7+2*i,q,f+.63,.05,.84,.05,0xb7babb)
   }
-  b.box('glass',d+7,x,f+.62,2.24,.78,.024,0x8fc2c4)
+  if(bars)for(const h of [.2,.41,.62,.83])b.box('chrome',d+7,x,f+h,2.24,.034,.034,0xc9cccb)
+  else b.box('glass',d+7,x,f+.62,2.24,.78,.024,0x8fc2c4)
   b.box('chrome',d+7,x,f+1.05,2.26,.05,.05,0xd9dcdc)
-  const q=x-s*.3
-  b.box('rubber',d-7.6,q,f+2.62,2.4,.52,.16,0x24262a)
-  b.face(labels.exit,d-7.6-.09,q,f+2.62,2.28,.48,0)
-  b.face(labels.exit,d-7.6+.09,q,f+2.62,2.28,.48,PI)
-  for(const j of [-.8,.8])b.box('rubber',d-7.6,q+j,f+3.5,.04,1.3,.04,0x24262a)
+  // The board hangs over the aisle by the doors and points to the stairs.
+  const q=x-s*1.3,side=b.course.layoutSign(d)
+  b.box('rubber',d-7.6,q,f+2.66,2.48,.39,.15,0x24262a)
+  for(const j of [-1,1])b.face(incheon2Exit(b,st,j*s*side<0,true),d-7.6+j*.082,q,f+2.66,2.4,.3125,j>0?PI:0)
+  for(const j of [-.78,.78])b.box('rubber',d-7.6,q+j,f+3.5,.032,1.3,.032,0x24262a)
 }
 
 // Panoramas of Geomdan Oryu and Wanggil: the glazing of the hall narrows

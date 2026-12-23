@@ -4,7 +4,7 @@ import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {shellHeight,shellRoof,underShell} from './stations/shell-roof.ts'
 import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roofHead,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
-import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
+import {board,curved,exitShape,frameRoof,gate,hood,portal,ramp,wedge} from './exit-shape.ts'
 import {stairwell,stairwellMaterials,wellTint} from './stairwell.ts'
 import {streetLiftRows} from './stations/street-lifts.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
@@ -136,6 +136,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     else if(shape==='curve')frameRoof(b,e,site,curved(e))
     else if(shape==='portal')portal(b,e,site)
     else if(shape==='wedge')wedge(b,e,site)
+    else if(shape==='ramp')ramp(b,e,site)
     else if(shape==='gate')gate(b,e,site)
     else if(shape==='hood')hood(b,e,site)
     else if(form.truss)trussRoof(b,e,site)

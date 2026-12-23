@@ -711,8 +711,8 @@ export function lintel(route:string,id:string){
  * Songjeong, Junggok, Taereung and Children's Grand Park photographs in
  * docs/seoul-underground-platforms.md. Sizes are read off the doors. A 'line'
  * keeps the strip yellow and only adds the arrows. */
-export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'|'line'=false,screens=true,tone:number|T.Color=tactileTint,patch=false,studs=0xb9626b){
-  const line=pads==='line'
+export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'|'line'|'arrows'=false,screens=true,tone:number|T.Color=tactileTint,patch=false,studs=0xb9626b){
+  const line=pads==='line'||pads==='arrows'
   if(line)pads=false
   const ui=b.course?.line.code==='Kl'
   const near=edge+s*(pads?.45:.488),far=edge+s*(pads==='single'?.754:pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
