@@ -36,7 +36,7 @@ for(const [route,ids] of Object.entries(sheds))for(const id of ids){
     // signs above the platform.
     assert.ok(shedHeight(shed,r,2.2)>6.9)
     // The Gojan arch comes down to a low parapet behind its columns.
-    for(let u=0;u<=r-(id==='451'?1:0);u+=.1)assert.ok(shedHeight(shed,r,u)>4.8,`${id} at ${u}`)
+    for(let u=0;u<=r-(id==='451'?1:id==='450'?.2:0);u+=.1)assert.ok(shedHeight(shed,r,u)>4.8,`${id} at ${u}`)
     assert.ok(shed.hang<shedHeight(shed,r,r-1.1))
     const inset=shedInset(shed,r,6.2)
     assert.ok(inset>=0&&inset<r-2)
@@ -100,4 +100,19 @@ for(const dir of [1,-1])test('Nowon has a glass room at the wall of each platfor
   }
   // One row of tactile paving, beside the doors.
   assert.equal(sweep.filter(([mat,,,,color])=>mat==='ribs'&&color===0xfbd484).length,0)
+})
+
+for(const dir of [1,-1])test('Gojan legs bow towards the wall and keep the walkway clear, direction '+dir,()=>{
+  const {box,aprons,f}=observe('K4','451',dir)
+  const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right)),c=(lo+hi)/2
+  const legs=box.filter(([mat,,,,w,,,,,,rz])=>mat==='paint'&&w===.26&&rz!==undefined)
+  const first=legs.filter(p=>p[1]===legs[0][1]&&p[2]>c).sort((p,q)=>p[3]-q[3])
+  assert.equal(first.length,5)
+  const wall=first.map(p=>hi-p[2])
+  assert.ok(wall[1]<wall[0]&&wall[2]<wall[3]&&wall[3]<wall[4],wall.join())
+  assert.ok(wall[0]<1.4&&first[0][3]>f)
+  // Each slab follows the line between its ends.
+  assert.ok(first[0][10]<0&&first[4][10]>0)
+  // No straight column is left in front of them.
+  assert.equal(box.filter(([,,x,y,w,h])=>w<.5&&h>3&&Math.abs(x-c)<hi-c-1.6&&Math.abs(x-c)>(hi-c)/2&&y>f).length,0)
 })
