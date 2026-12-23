@@ -67,6 +67,8 @@ export type Fit={
   plinth?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
+  /** Short course of another colour behind each name board: length, height and colour. */
+  tab?:[number,number,number]
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
@@ -796,6 +798,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box(stone,d,x+s*.008,(f+roof)/2,.014,roof-f,.96,fit.flare)
         for(const o of [-1,1])b.quad(stone,p(o*.48,roof-.62),p(o*.48,roof),p(o*1.2,roof),p(o*1.2,roof-.02),fit.flare)
       }
+      if(fit.tab)b.box('paint',d,x+s*.008,level,.014,fit.tab[1],fit.tab[0],tint(fit.tab[2],1.5))
       if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       if(fit.upright){
         plate(d,x,s)
@@ -920,7 +923,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(const d of marks(4.8,1))if(!inWell(d,2.6))stool(d,centre)
     }else for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
-      column(d,centre,i)
+      column(d,centre,i,0,inWell(d,fit.columns!.pitch+1.2))
       if(fit.columns!.other!==undefined){
         const o=d+fit.columns!.pitch/2
         if(o<z-2&&!inWell(o,1.3))stool(o,centre)
