@@ -15,7 +15,7 @@ import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
-import {archFront,barrelStair,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,bowedFront,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -471,7 +471,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   for(let i=0;i<floors;i++){
     const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*Math.min(hall.pane??.42,.84)
     for(const [x,s] of [[l+.15,-1],[r-.15,1]]){
-      b.sweep('steel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.glass,1,8,axis)
+      b.sweep('steel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.bay??hall.glass,1,8,axis)
       b.sweep('base',a,z,[[x+s*.05,low],[x+s*.05,low+.34]],hall.stripe,1,8,axis)
     }
     for(const [d,s] of [[a+.15,-1],[z-.15,1]]){
@@ -483,7 +483,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const n=Math.floor((z-a-2.4)/4.6)
     for(let j=0;j<=n;j++){
       const d=(a+z)/2+(j-n/2)*4.6,x=axis(d)
-      for(const [q,s] of [[l+.15,-1],[r-.15,1]])b.box('base',d,x+q+s*.07,mid,.12,h+.05,.42,hall.wall)
+      for(const [q,s] of [[l+.15,-1],[r-.15,1]]){
+        // Dowon (#25138, #47193): blue tiles with two narrow windows a bay.
+        if(hall.bay===undefined)b.box('base',d,x+q+s*.07,mid,.12,h+.05,.42,hall.wall)
+        else if(j<n)for(const o of [1.3,3.3])b.box('steel',d+o,axis(d+o)+q+s*.05,mid,.1,h*.82,1.15,hall.glass)
+      }
     }
   }
   if(hall.vault){
@@ -515,11 +519,12 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       b.box('base',d+Math.sin(t)*(wide+.02),x+Math.cos(t)*(wide+.02),y+tall/2,.1,tall,.1,0x9fb5ae)
     }
   }
-  // Uiwang (#19094, #25961): an orange drum beside the entrance.
+  // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
+  // Dowon (#25511, #25138) is tiled like the walls.
   if(hall.corner!==undefined)for(const s of [-1,1]){
     const d=(a+z)/2+c.dir*s*((z-a)/2-6),x=axis(d)+(s<0?l+5.4:r-5.4),y=hall.top+1.3
     b.pole('front-panel',d,x,(slab+1.2+y)/2,6.1,y-slab-1.2,hall.corner)
-    for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.glass)
+    for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.bay??hall.glass)
     b.pole('base',d,x,y+.1,6.25,.22,0xd9d6cf)
   }
   // Name board on a frame, lettered towards both sides of the tracks.
@@ -546,7 +551,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
-    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch?band:undefined)
+    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch&&hall.bowed!==s*c.dir&&hall.swept!==s*c.dir?band:undefined)
+    if(hall.bowed===s*c.dir)bowedFront(b,(a+z)/2,edge,s,(z-a)/2-2,hall,axis,band)
+    if(hall.swept===s*c.dir)sweptRoof(b,(a+z)/2,edge,s,-s*c.layoutSign(st.d),(z-a)/2-1,hall,axis,band)
     if(hall.arch)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
     if(hall.block!==undefined)frontBlock(b,(a+z)/2,edge,s,hall,axis,band)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)

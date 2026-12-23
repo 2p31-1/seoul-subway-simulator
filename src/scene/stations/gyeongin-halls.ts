@@ -30,6 +30,13 @@ export type Hall={
   pane?:number
   /** Round corner drum of the front, up to the roof. */
   corner?:number
+  /** Bowed panelled front, on the side of exit 1. */
+  bowed?:-1|1
+  /** Dark roof climbing along the front, on the side of exit 1. Sides are to
+   *  the right of a train leaving Seoul. */
+  swept?:-1|1
+  /** Panels in the window rows, which leave narrow windows between them. */
+  bay?:number
   /** Hipped roof over the middle. */
   hip?:number
   /** Wide steps straight into the front under a glazed barrel; the ground
@@ -85,11 +92,11 @@ export const forms:Record<string,Form>={
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187,eave:2.1})},
   '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6})},
   '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82,block:0xc9786c})},
-  '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x8fb0d2,0xb9bebd,0x4f6f86,0xcfd9e2)},
+  '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x86a3d4,0xb9bebd,0x4f6f86,0xcfd9e2,{bay:0x86a3d4,corner:0xdde1e1})},
   '160':{roof:'arch',rows:1,skylight:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
   // extended across it.
-  '101':{roof:'gull',rows:1,hall:hall([-44.6,.1,-57.2,59.1],16.4,0xd9dcdb,0x9fb0b4,0xc9cdcc,0x6f9aa0,0xdcdbd5)},
+  '101':{roof:'gull',rows:1,hall:hall([-44.6,.1,-57.2,59.1],16.4,0xd9dcdb,0x9fb0b4,0xc9cdcc,0x6f9aa0,0xdcdbd5,{swept:-1})},
   '103':{roof:'vault',rows:1},
   '104':{roof:'vault',rows:1},
   '105':{roof:'gull',rows:1},
@@ -137,7 +144,7 @@ export const forms:Record<string,Form>={
   'P158':{roof:'wing',rows:1},
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},
   'P160':{roof:'wing',rows:1,hall:hall([-126.9,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
-  'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc)},
+  'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc,{bowed:-1})},
   'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xe0dccf,{post:'plain',vault:3,ceiling:0xa3a6a9})},
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd)},
   'P164':{roof:'wing',rows:1,hall:hall([-4.5,43.7,-34.4,84.1],14.2,0xd8dbdb,0xa3acb0,0xc5cac9,0x4f7683,0xd9dad6,{pane:.78})},

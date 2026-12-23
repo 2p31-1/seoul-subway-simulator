@@ -302,3 +302,87 @@ export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hal
   b.box('paint',d,face+s*.06,sill-.62,.12,.9,7.2,0xb9bebf)
   b.face(band,d,face+s*.125,sill-.62,7.06,.82,s*HALF)
 }
+
+/** Bowed front of pale panels with a raised middle, Jinwi (#24953, #19096):
+ *  glazing in three rows and an open bay with a green glass shaft at the
+ *  doors. The bow and the heights are estimates. */
+export function bowedFront(b:Batch,d:number,x:number,s:number,half:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,n=16,bulge=2.7,top=hall.top,h=top-low
+  const out=(u:number)=>s*(.25+bulge*(1-u*u))
+  const at=(u:number,y:number,q=0)=>b.coord(d+u*half,axis(d+u*half)+x+out(u)+s*q,y)
+  const quad=(key:string,u:number,v:number,y0:number,y1:number,color:number,q=0,tile?:number)=>{
+    b.quad(key,at(u,y0,q),at(v,y0,q),at(v,y1,q),at(u,y1,q),color,tile)
+    b.quad(key,at(v,y0,q),at(u,y0,q),at(u,y1,q),at(v,y1,q),color,tile)
+  }
+  // Rows of glass: lower and upper edge as shares of the height, reach.
+  const rows=[[.05,.33,.62],[.37,.53,.94],[.57,.74,.5]] as const
+  for(let i=0;i<n;i++){
+    const u=-1+2*i/n,v=u+2/n,m=Math.abs((u+v)/2),crest=top+(m<.62?1.5:.35)
+    let from=low
+    for(const [p,q,reach] of rows){
+      // Doors and the recess take the middle of the lowest row.
+      if(m>reach||p<.1&&m<.2)continue
+      quad('front-panel',u,v,from,low+h*p,hall.wall,0,2.4)
+      quad('steel',u,v,low+h*p,low+h*q,hall.glass,-.12)
+      b.rod('steel',at(u,low+h*p),at(u,low+h*q),.05,0xd9dcdb)
+      b.rod('steel',at(u,low+h*(p+q)/2),at(v,low+h*(p+q)/2),.045,0xd9dcdb)
+      from=low+h*q
+    }
+    if(from===low&&m<.2){from=low+h*.33;quad('base',u,v,low,from,0x8b8e90,-1.6)}
+    quad('front-panel',u,v,from,crest,hall.wall,0,2.4)
+    b.quad('base',at(u,crest),at(v,crest),b.coord(d+v*half,axis(d+v*half)+x-s*.5,crest),b.coord(d+u*half,axis(d+u*half)+x-s*.5,crest),hall.roof)
+    b.quad('base',b.coord(d+u*half,axis(d+u*half)+x-s*.5,crest),b.coord(d+v*half,axis(d+v*half)+x-s*.5,crest),at(v,crest),at(u,crest),hall.roof)
+  }
+  for(const k of [-1,1]){
+    // Ends of the raised part and of the whole front.
+    for(const [u,y0,y1] of [[k*.625,top+.35,top+1.5],[k,low,top+.35]] as const){
+      const back=(y:number)=>b.coord(d+u*half,axis(d+u*half)+x-s*.5,y)
+      b.quad('front-panel',at(u,y0),back(y0),back(y1),at(u,y1),hall.wall,2.4)
+      b.quad('front-panel',back(y0),at(u,y0),at(u,y1),back(y1),hall.wall,2.4)
+    }
+    b.box('front-panel',d+k*.2*half,axis(d)+x+out(.2)-s*.35,low+h*.165,.7,h*.33,.5,hall.wall)
+  }
+  const q=axis(d)+x+out(0)
+  b.box('steel',d,q-s*1.1,low+h*.165,.9,h*.33,2.2,0x4b9a7c)
+  for(const k of [-1,1])b.box('steel',d+k*1.12,q-s*.62,low+h*.165,.1,h*.33,.1,0xc9cdcd)
+  if(!band)return
+  b.box('paint',d,q+s*.1,low+h*.35,.16,1.02,8.2,0xb9bebf)
+  b.face(band,d,q+s*.185,low+h*.35,8.06,.94,s*HALF)
+}
+
+/** Dark roof before Dongducheon (#18960): flat over the doors at one end, it
+ *  climbs along the front to a peak above the eaves at the other. `k` points
+ *  to the low end. The curve and its depth are estimates. */
+export function sweptRoof(b:Batch,d:number,x:number,s:number,k:number,half:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,deep=4,thick=.62,dark=0x55585b
+  const curve=[[-1,1.7],[-.42,1.7],[-.2,2.1],[.02,3.2],[.2,4.9],[.37,7.2],[.52,9.8],[.64,12.2],[.76,14.2],[.84,14.7],[1,13.6]] as const
+  const lift=(hall.top+2.3-1.7)/13,high=(y:number)=>1.7+(y-1.7)*lift
+  const at=(u:number,q:number,y:number)=>b.coord(d-k*u*half,axis(d-k*u*half)+x+s*q,y)
+  const both=(key:string,p:ReturnType<typeof at>[],color:number)=>{
+    b.quad(key,p[0],p[1],p[2],p[3],color);b.quad(key,p[3],p[2],p[1],p[0],color)
+  }
+  for(let i=1;i<curve.length;i++){
+    const [u,p]=curve[i-1],[v,r]=curve[i],y=high(p),h=high(r)
+    both('base',[at(u,0,y+thick),at(v,0,h+thick),at(v,deep,h+thick),at(u,deep,y+thick)],dark)
+    both('base',[at(u,0,y),at(v,0,h),at(v,deep,h),at(u,deep,y)],0x8d8f8f)
+    both('base',[at(u,deep,y),at(v,deep,h),at(v,deep,h+thick),at(u,deep,y+thick)],dark)
+    // Glass below the curve up to the pale block at the high end.
+    if(v<=.65){
+      both('steel',[at(u,.9,low),at(v,.9,low),at(v,.9,h),at(u,.9,y)],hall.glass)
+      b.rod('steel',at(v,.95,low),at(v,.95,h),.06,0xc6cbcb)
+    }
+  }
+  for(let y=1.7;y<hall.top;y+=2.2){
+    const i=curve.findIndex(([,q])=>high(q)>y),[u,p]=curve[Math.max(1,i)-1],[v,r]=curve[Math.max(1,i)]
+    const from=u+(v-u)*Math.max(0,Math.min(1,(y-high(p))/Math.max(.01,high(r)-high(p))))
+    if(from<.62)b.rod('steel',at(from,.95,y),at(.64,.95,y),.05,0xc6cbcb)
+  }
+  const wide=.34*half,m=d-k*.81*half
+  b.box('front-panel',m,axis(m)+x+s*1.65,(low+hall.top-.2)/2,3.3,hall.top-.2-low,wide,hall.wall)
+  b.box('steel',m+k*wide*.28,axis(m)+x+s*3.32,(low+hall.top)/2+.4,.08,hall.top-low-3,wide*.24,hall.glass)
+  for(const u of [-.96,-.5])b.box('front-panel',d-k*u*half,axis(d)+x+s*(deep-.4),(low+1.7)/2,.5,1.7-low,.5,hall.wall)
+  if(!band)return
+  const e=d+k*.72*half
+  b.box('paint',e,axis(e)+x+s*(deep+.09),1.7+thick/2,.14,.78,6.4,0xb9bebf)
+  b.face(band,e,axis(e)+x+s*(deep+.165),1.7+thick/2,6.3,.735,s*HALF)
+}
