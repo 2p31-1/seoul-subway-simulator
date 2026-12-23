@@ -271,7 +271,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
       const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
-      b.quad('steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
+      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
         b.coord(d+.028,high,h+rise),b.coord(d,high,h+rise),post)
     }
   })
@@ -281,7 +281,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     // Wire fences on the EverLine hang between thin posts.
     const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:1
     b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
-    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
+    for(const s of [-1,1])b.box(style==='parapetRib'?'paint':'steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
     b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
     if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,slim<.5?.06:.185,Math.hypot(bend,top-knee),slim<.5?.05:.14,post,0,0,side*Math.atan2(bend,top-knee))
   })

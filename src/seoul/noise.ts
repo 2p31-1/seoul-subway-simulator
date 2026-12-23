@@ -8,7 +8,7 @@ import {riverside,viaduct} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats'|'fluted']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -72,6 +72,10 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       // Thin tubes only, evenly spaced under the top rail.
       const n=Math.max(1,Math.round(height/.42))
       for(let i=0;i<n;i++)rail(bottom+height*i/n+.05,.024,.045)
+    }else if(face==='fluted'){
+      // Painted sheet with upright folds of nearly the same colour.
+      strips.push(['paint',color,[[0,bottom,.86],[0,end,1]]])
+      ribs.push([bottom,end,0,0])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -137,7 +141,7 @@ export const sections={
   // Opposite that wall the net is green all over, posts included.
   greenFence:section([[.3,0x98958c,'slab'],[1.7,0x4f8f68,'mesh']],0x4f8f68,2),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-  parapetRib:onParapet([[3.05,0xbccac2,'vertical']],0x7b8580),
+  parapetRib:onParapet([[3.05,0x7c8987,'fluted']],0x8b9795),
   // Fence on the ground beside a low kerb, its tips bent away from the track.
   fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
