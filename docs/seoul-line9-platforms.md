@@ -41,6 +41,8 @@
 | 석촌(933), 송파나루(934) | 둥근 기둥 둘레 바닥에 짙은 돌 고리 | 사진 확인([석촌](https://m.blog.naver.com/digmon2001/221461839796), [송파나루](https://m.blog.naver.com/qkrtmdwns0x/222694326983)), 크기는 추정 |
 | 언주(926), 선정릉(927), 삼전(931)~중앙보훈병원(938)의 바닥 | 다른 역에 있는 가로 검은 띠가 없다 | 사진 확인([삼전](https://commons.wikimedia.org/wiki/File:931_Samjeon_Platform.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg), [한성백제](https://commons.wikimedia.org/wiki/File:935_Hansung_Baekje_platform.jpg), [둔촌오륜](https://commons.wikimedia.org/wiki/File:937_Dunchon_Oryun_Platform.jpg), [중앙보훈병원](https://commons.wikimedia.org/wiki/File:VHS_Medical_Center_Station_platform_in_2018.jpg)) |
 | 언주(926)~봉은사(929)의 등 | 언주와 선정릉은 선로 방향 두 가닥 등이 사이를 띄고 두 줄로, 삼성중앙과 봉은사는 문을 따라 끊기지 않는 한 줄로 놓인다. 1단계 역의 벽 쪽 넓은 등 상자는 없다 | 사진 확인([언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG), [선정릉](https://commons.wikimedia.org/wiki/File:Q46111_Seonjeongneung_A04.JPG)). 등 사이 거리는 추정 |
+| 삼전(931)~중앙보훈병원(938)의 문 앞 등 | 네모난 판 등이 문마다 놓인다. 삼전·석촌고분·송파나루·둔촌오륜·중앙보훈병원은 문 가운데를 두고 둘씩이고, 송파나루는 둘이 거의 붙어 있다. 석촌·한성백제는 하나씩이다. 올림픽공원은 고르게 놓았다 | 둘씩인 것은 사진 확인([삼전](https://m.blog.naver.com/qkrtmdwns0x/222694221314), [송파나루](https://m.blog.naver.com/qkrtmdwns0x/222694326983)). 둘 사이 거리는 사진에서 어림 |
+| 송파나루(934)의 계단 앞 천장 | 가로로 얕게 휜 천장이 판 천장 위로 물러나 있고 테두리 뒤에서 빛이 나온다. 그 아래에는 기둥이 없다 | 있다는 것은 사진 확인([송파나루](https://m.blog.naver.com/qkrtmdwns0x/222694326983)). 길이 9 m, 폭 3.9 m, 깊이는 추정 |
 | 언주(926), 삼성중앙(928), 봉은사(929) | 에스컬레이터 앞 벽의 노란 세로 띠. 봉은사는 에스컬레이터 두 대와 ㄷ자 유도 띠 | 있다는 것은 사진 확인([봉은사](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_Platform_201604.JPG), [언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG)), 자리와 크기, 대수는 추정 |
 | 올림픽공원(936) | 에스컬레이터 어귀 양옆의 은색 난간과 검은 머리의 흰 기둥 | 사진 확인([승강장 에스컬레이터](https://commons.wikimedia.org/wiki/File:936_Olympic_Park_Platform_line9.jpg)), 길이는 추정 |
 | 지하역의 계단과 에스컬레이터 | 옆이 트인 비탈 옆판 위에 난간이나 유리 옆판을 두고, 밝은 천장 구멍으로 올라간다. 뒤쪽은 벽과 같은 판으로 막는다 | 모양은 사진 확인([신반포](https://m.blog.naver.com/qkrtmdwns0x/222694028682), [삼성중앙](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg)), 자리·수·기울기는 추정 |
@@ -93,7 +95,7 @@
 | 의자 | 흑석·신반포·사평·선정릉은 둘씩 나란하고 사평은 한쪽 판이 옅다. 신방화는 의자 끝에 소화기가 있다. 공항시장은 의자 하나가 돌 받침 셋에 손잡이 둘이다 | 사진 확인([흑석](https://m.blog.naver.com/qkrtmdwns0x/222693977515) 등 다섯 역) |
 | 문 사이 전면 광고 | 신방화·증미·노들은 문 높이의 금색 판과 그 위의 밝은 등 상자. 문 여섯마다 하나는 추정이고 그림과 글은 새로 지었다 | 사진 확인([증미](https://m.blog.naver.com/qkrtmdwns0x/222692084898), [노들](https://m.blog.naver.com/qkrtmdwns0x/222693972069), [신방화](https://m.blog.naver.com/qkrtmdwns0x/222692003572)) |
 | 문 사이 시 | 신방화·삼성중앙은 유리에 흰 글씨로 시가 적혀 있다. 시는 새로 지었고 자리는 추정이다 | 사진 확인([신방화](https://m.blog.naver.com/qkrtmdwns0x/222692003572), [삼성중앙](https://m.blog.naver.com/qkrtmdwns0x/222694173667)) |
-| 의자(2·3단계) | 양 끝이 네모 고리인 회색 철제 틀에 통나무판. 선정릉~종합운동장은 낮은 팔걸이 둘 | 사진 확인(927~929, 930~934, 936~938). 언주, 한성백제는 추정 |
+| 의자(2·3단계) | 양 끝이 네모 고리인 회색 철제 틀에 통나무판. 선정릉~종합운동장은 좌판 위에 낮은 고리 팔걸이 둘 | 사진 확인(927~929, 930~934, 936~938). 언주, 한성백제는 추정 |
 
 안전문의 고정 유리에는 허리 높이에 붉은 띠가 있고, 여닫는 문에는 띠 없이 둥근 안내 표시 세 개만 있다. 염창, 노량진, 노들, 신반포, 고속터미널, 선정릉, 종합운동장, 삼전의 사진에서 읽었다. 역 이름이 없는 다른 지하역에도 같은 문을 쓴다(공용 모델). 계단 뒷벽의 포스터는 사진에 없어 뺐다. 문틀 아래의 금색 줄과 벽 앞 바닥의 흰 줄도 사진에 없어 지웠다. 종합운동장에는 벽을 따라 굵은 검은 띠를 두었고(사진 확인, 폭 0.5 m는 추정), 가양의 긴 의자는 회색 철제 상자 두 개로 바꿨다.
 

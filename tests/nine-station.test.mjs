@@ -53,6 +53,12 @@ for(const dir of [1,-1])for(const key of ['K9','K9X']){
         const row=marks.filter(m=>near((m.a+m.z)/2,d))
         for(const x of edges)assert.ok(row.some(m=>near(m.z-m.a,1.8)&&near((m.p[0][0]+m.p[1][0])/2,x)),code)
       }
+      // Later stations have two square panels over every doorway.
+      if(['931','932','934','936','938'].includes(code))for(const car of cars)for(const dz of train.doors)for(const x of edges){
+        const pair=boxes.filter(o=>o.k==='strip'&&near(o.w,.59)&&Math.abs(o.x-x)<.2&&Math.abs(o.d-car+dz)<.8)
+        assert.equal(pair.length,2,code)
+        assert.ok(near(pair[0].d+pair[1].d,2*(car-dz))&&Math.abs(pair[0].d-pair[1].d)>.67,code)
+      }
       const extra=sidingAt(c,st.d),gap=gapAt(c,st.d)
       const axes=extra?[0,extra,gap-extra,gap]:loop?[0,gap,loop.road]:[0,gap]
       if(loop)assert.ok(edges.some(x=>near(Math.abs(x-loop.road),st.edge+.73)),code)

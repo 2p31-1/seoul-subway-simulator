@@ -48,6 +48,17 @@ export function crossBoard(b:Batch,key:string,d:number,x:number,y:number,w:numbe
     b.box('steel',d,x+s*w*.36,(roof+y)/2,.036,roof-y,.036,0x33383c)
   }
 }
+/** Lit blue board naming the end of the line, with the arrow towards the
+ * track on either face. k points from that track to the platform. Photos 1, 6257, 6509, 6514 and 43819. */
+export function wayBoard({b,st,labels}:Shed,d:number,x:number,y:number,w:number,h:number,roof:number,k:number,own:boolean){
+  b.box('paint',d,x,y,w+.09,h+.08,.15,0x2b3f66)
+  const [right,left]=own?[labels.platform,labels.farPlatform??labels.platform]:
+    [labels.backPlatform??labels.platform,labels.farBackPlatform??labels.platform]
+  for(const e of [-1,1]){
+    b.face(k*e*b.course.layoutSign(st.d)>0?right:left,d+e*.081,x,y,w,h,e>0?PI:0)
+    b.box('steel',d,x+e*w*.36,(roof+y)/2,.036,roof-y,.036,0x33383c)
+  }
+}
 /** The station name between two hangers, read from either platform edge. */
 export function nameBoard(b:Batch,labels:Labels,st:Platform,d:number,x:number,y:number,roof:number){
   b.box('paint',d,x,y,.13,.7,3.05,0x1f2327)

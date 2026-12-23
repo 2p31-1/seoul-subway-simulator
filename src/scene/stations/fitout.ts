@@ -43,6 +43,8 @@ export type Fit={
   strips?:[number,number,number?]
   /** Timber recess with a warm edge behind the name boards. */
   niche?:boolean
+  /** Bent steel benches with three hand loops in the recesses, and none elsewhere. */
+  plateBench?:boolean
   /** End of the platform with the stairs and escalators, +1 towards the last stop. */
   stairs?:-1|1
   /** Longer platforms: flights leading outwards from both sides of the middle. */
@@ -525,6 +527,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('lamp',d,x+s*.02,f+1.32,.02,2.5,3.3,0x9a5b1d)
         b.box('paint',d,x+s*.045,f+1.32,.05,2.44,3.1,tint(0xa98d5e,1.05))
         for(const o of [-.78,.78])b.box('base',d+o,x+s*.072,f+1.32,.006,2.44,.01,0x5d4a2c)
+        if(fit.plateBench){
+          // Geolpo Bukbyeon: photo 53820.
+          b.box('steel',d,x+s*.29,f+.435,.44,.03,3.06,0xb4b2ae)
+          b.box('steel',d,x+s*.27,f+.22,.38,.4,3,0x8f8e8b)
+          b.rod('steel',b.coord(d-1.53,x+s*.5,f+.4),b.coord(d+1.53,x+s*.5,f+.4),.05,0xc4c3c0)
+          for(const o of [-.8,0,.8]){
+            b.box('steel',d+o,x+s*.3,f+.54,.27,.022,.022,0xd2d3d3)
+            for(const q of [.175,.425])b.box('steel',d+o,x+s*q,f+.495,.022,.09,.022,0xd2d3d3)
+          }
+          b.face('shadow',d,x+s*.3,f+.026,.9,3.5,0,0xffffff,-HALF)
+        }
       }
       b.box('paint',d,x+s*.09,h,.07,.74,1.42,fit.niche?0x55472d:0x8a7134)
       b.face(labels.nameFor(s<0),d,x+s*.13,h,1.34,.66,s*HALF)
@@ -737,6 +750,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   /** Timber seat between two black end blocks, with thin steel dividers. */
   function stool(d:number,x:number){
+    if(fit.plateBench)return
     // A seat photographed on one side is not repeated on the other.
     const seen=st.layout==='side'?platformDetails(b.course.line.code,st.stop.code,x<0?dir:-dir).bench:undefined
     if(fit.forest&&seen===undefined)return

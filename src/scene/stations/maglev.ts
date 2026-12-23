@@ -3,7 +3,7 @@ import {Color,MeshBasicMaterial} from 'three'
 import type {Course,Platform} from '../../course.ts'
 import {HALF,PI} from '../geometry.ts'
 import {daylight} from '../airport-stations.ts'
-import {beam,crossBoard,ends,type Shed} from './arex-parts.ts'
+import {beam,ends,wayBoard,type Shed} from './arex-parts.ts'
 import {platformAccess} from '../turnout.ts'
 import {maglevBody} from './maglev-body.ts'
 import {maglevParking} from './maglev-parking.ts'
@@ -135,7 +135,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
     for(const t of [-16.2,-9.6,9.6,16.2])lantern(s,st.d+t,m)
     for(const [i,t] of [-13,13].entries()){
       const d=st.d+t
-      if(i)crossBoard(b,labels.platform,d,m-k*.25,f+2.75,2.2,.46,roofHeight(s,m)-.3)
+      if(i)wayBoard(s,d,m-k*.25,f+2.75,2.2,.46,roofHeight(s,m)-.3,k,k===st.side)
       else display(s,d,m-k*.25,roofHeight(s,m)-.3)
       for(const o of [-1.3,1.3])bench(s,d+o,wall-k*1.02)
     }
