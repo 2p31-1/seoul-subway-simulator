@@ -152,6 +152,25 @@
 
 [불광](https://commons.wikimedia.org/wiki/File:%EB%B6%88%EA%B4%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)과 [삼송](https://commons.wikimedia.org/wiki/File:Samsong_Station_Platform.JPG)에는 두 선로 사이의 회색 각기둥을 넣었다.
 
+## 코레일 구간의 행선판과 역명판
+
+3호선 대화~지축과 4호선 선바위~오이도의 승강장 행선판은 열차의 행선지와 관계없이 정해진 역 이름을 적고 화살표로 열차 쪽을 가리킨다. 판의 자료와 그림은 `src/scene/stations/line34-boards.ts`에 있다. 금정은 역에 맞춘 다른 판을 쓴다.
+
+| 구간 | 방향 | 적힌 역 | 선로 번호 | 근거 |
+|---|---|---|---|---|
+| 대화~삼송 | 오금 | 불광·종로3가·교대·오금 | 없음 | [주엽](https://m.blog.naver.com/qkrtmdwns0x/223437692557), [대곡](https://m.blog.naver.com/qkrtmdwns0x/223145722692), [삼송](https://m.blog.naver.com/qkrtmdwns0x/223535894011) |
+| 원흥 | 오금 | 불광·종로3가·교대·수서·오금 | 없음 | [원흥](https://m.blog.naver.com/qkrtmdwns0x/223528002526) |
+| 지축 | 오금 | 구파발·교대·오금. 흰 판에 주황 동그라미 | 없음 | [지축](https://m.blog.naver.com/qkrtmdwns0x/222665243041) |
+| 선바위~초지 | 불암산 | 사당·서울역·불암산 | 1, 산본과 상록수는 3 | [선바위](https://m.blog.naver.com/qkrtmdwns0x/222721726011), [산본](https://m.blog.naver.com/qkrtmdwns0x/222721858990), [상록수](https://m.blog.naver.com/qkrtmdwns0x/222722023778) |
+| 안산~정왕 | 불암산 | 초지·왕십리·불암산 | 1 | [안산](https://commons.wikimedia.org/wiki/File:20200911_%EC%95%88%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 오이도 | 불암산 | 정왕·왕십리·불암산 | 3 | [오이도](https://m.blog.naver.com/qkrtmdwns0x/222700229097) |
+| 대화~지축 | 대화 | 대화 | 없음 | 사진 없음, 추정 |
+| 선바위~정왕 | 오이도 | 안산·오이도 또는 오이도 | 2 | 사진 없음, 추정 |
+
+사진의 "당고개"는 지금 이름인 "불암산"으로 적었다. 사진을 보지 못한 역은 같은 구간의 판을 따랐고, 이미 지난 역은 뺐다. [평촌](https://m.blog.naver.com/qkrtmdwns0x/222721807739)의 판에는 화장실과 나가는 곳이 함께 적혀 있지만 그 부분은 만들지 않았다.
+
+파란 역명판은 노란 줄이 다음 역 아래에서 비스듬히 꺾여 내려오고 지나온 역이 흐리다([산본](https://commons.wikimedia.org/wiki/File:444_Sanbon_01.JPG), [고잔](https://commons.wikimedia.org/wiki/File:Q490271_Gojan_A01.JPG)). 같은 판을 쓰는 다른 코레일 노선도 모양이 같아 함께 바꾸었다([월계](https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-sign-20181126-134112.jpg), [행신](https://commons.wikimedia.org/wiki/File:K320_Haengsin_Station_Sign.JPG)).
+
 ## 플라스틱 의자
 
 서울교통공사 구간의 섬식 역에는 기둥을 둥글게 두른 단 위에 색깔 있는 플라스틱 의자가 놓여 있다. 색과 단의 재질은 `src/seoul/plastic-seats.json`에 있다.

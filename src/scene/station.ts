@@ -1716,8 +1716,10 @@ export class Station {
         for(const off of [-.95,.95])b.box('steel',d,x+off,(y+h+.2)/2,.022,y-h-.2,.022,0x2f3236)
       }else{
       b.box('rubber',d,x,h,width,.578,.14,0x343a3f)
-      b.plate(guide??key,d,x,h,width-.097,.494,0,.076)
-      b.plate(key,d,x,h,width-.097,.494,PI,.076)
+      // The train is on the left of the near face where the platform is on the right.
+      const pair=exit?undefined:s===this.side?this.labels.hubs?.near:this.labels.hubs?.far,left=s*this.c.layoutSign(d)>0?0:1
+      b.plate(guide??pair?.[left]??key,d,x,h,width-.097,.494,0,.076)
+      b.plate(pair?.[1-left]??key,d,x,h,width-.097,.494,PI,.076)
       for(const off of [-.76,.76]){
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
       }
