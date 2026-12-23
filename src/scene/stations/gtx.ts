@@ -15,11 +15,13 @@ const south:Fit={
 }
 // Columns between the platform tracks and the passing tracks.
 const median={form:'slab' as const,length:1,pitch:3.2,color:0x8f8f8b}
+// Glowing green strip along the foot of the wall (photographs 2915, 9101, 9109).
+const strip:Fit['bands']=[[.5,.05,0x2f8f74]]
 export const gtx:Record<string,Fit>={
   X101:north,
-  X102:north,
+  X102:{...north,bands:strip},
   X103:north,
-  X105:north,
+  X105:{...north,bands:strip},
   // Seoul Station: polished stone, two more rows of light over the queue.
   X106:{...north,floor:0xc4c1ba,lights:[[2.6,'cross',2.4],[-1.2,'cross',4.8]]},
   // Suseo: one island shared by both directions, broad pale columns.

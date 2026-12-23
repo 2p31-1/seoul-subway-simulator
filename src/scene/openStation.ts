@@ -26,7 +26,7 @@ import {hanyangSide} from './hanyang-yard.ts'
 import {yeojuSide} from './stations/yeoju-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
-import {railwayOpen} from './platform-finish.ts'
+import {orangePads,railwayOpen} from './platform-finish.ts'
 import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
@@ -90,7 +90,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const gold=b.course.line.code==='Km'
   // Shinbundang: white frames, near-black glass and one dark notice band.
   // GTX-A: the same white head with orchid jambs and an orchid stripe.
-  const shin=b.course.line.code==='Kg'&&!st.outside,gtx=b.course.line.code.startsWith('Ko')
+  const shin=b.course.line.code==='Kg',gtx=b.course.line.code.startsWith('Ko')
   const headerTrim=gtx?0xb36fae:shin?0xd3d5d4:gold?0xd9a035:maglev?0xb3b9be:transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
     airport?['A09','A10','A11'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
@@ -108,13 +108,12 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     'I201','I202','I203','I205','I207','I208','I210','I211','I212','I213',
     'I215','I216','I218','I219','I221','I226','I227'
   ].includes(id)
-  const gwanggyo=b.course.line.code==='Kg'&&id==='D19'
   const uline=b.course.line.code.startsWith('Kj')&&id>='U110'&&id<='U124'
   const face=other?-b.course.dir:b.course.dir
   const mat=uline&&(id==='U119'||(face===1?
     ['U110','U113','U118','U120','U122','U124']:['U112','U114','U117','U121','U123']).includes(id))
-  const jamb=orange?0xeb923a:gtx?0xb36fae:uline||gwanggyo?0xe6e6e2:metal
-  const whiteHead=kk||gtx||shin||orange||gold||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
+  const jamb=orange?0xeb923a:gtx?0xb36fae:uline?0xe6e6e2:metal
+  const whiteHead=kk||gtx||shin||orange||gold||uline||jayang||dangsan
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:bundang?0xe2e5e6:maker?.head??metal)
   for(const v of [-1,1]){
@@ -200,7 +199,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
-      if(!shin&&!gtx)b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!shin&&!gtx&&!orangePads(b.course.line.code,id))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.

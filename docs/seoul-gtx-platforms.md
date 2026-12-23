@@ -14,6 +14,8 @@
 | 구성 | 세로로 골이 진 금속 벽과 검은 바닥. | [승강장](https://commons.wikimedia.org/wiki/File:20240704_GTX_%EA%B5%AC%EC%84%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [벽과 바닥](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4128), [역명판](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4128) |
 | 동탄 | 긴 줄 조명과 회색 석재 바닥. 벽 앞에 굵은 회색 기둥이 서고 구간에 따라 녹색, 분홍, 하늘색 세로 줄무늬가 둘러 있다. 두 승강장 사이로 다른 열차의 선로가 지나간다. | [기둥](https://commons.wikimedia.org/wiki/File:%EB%8F%99%ED%83%84%EC%97%AD_002.jpg), [2024년](https://m.blog.naver.com/digmon2001/223415114981), [승강장](https://commons.wikimedia.org/wiki/File:20260307GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20260307_GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 
+운정중앙~서울역 승강장에는 노란 점자판이 문 앞에만 있고 벽을 따라 이어진 줄이 없다. 다섯 역 모두 사진에서 확인했다. 킨텍스와 연신내는 벽 아래쪽에 가는 청록색 띠가 지나간다. 높이 0.5 m와 폭 5 cm는 사진에서 어림했다.
+
 역명판은 구간마다 다르다. 운정중앙~서울역은 말풍선 모양이고 수서~동탄은 자주색 테를 두른 긴 알약 모양이다. 두 형식 모두 다음 역은 밝게, 지나온 역은 흐리게 적는다. [역명판 모듈](../src/scene/stations/express-plaques.ts)에서 그린다.
 
 천장 높이, 벽판 크기, 계단 자리는 안전문과 견주어 추정했다. 계단은 모든 역에서 가운데 양쪽에 둔다. 살 천장은 계단 앞 8 m에만 두었다. 성남의 휘어진 벽 윗부분과 연신내의 더 굵은 살은 아직 만들지 않았다.

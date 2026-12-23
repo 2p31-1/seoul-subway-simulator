@@ -11,8 +11,9 @@ const base:Fit={
 const white={r:.62,pitch:9.6,color:0xe6e4de,base:0x9d9c98,style:'rings' as const,bare:true}
 export const gyeonggang:Record<string,Fit>={
   // Pangyo: a grey stone course above and below the panels, and long walls
-  // with narrow openings between the roads (cab video, 15 and 24 s).
-  K409:{...base,wall:0xe2ded5,bands:[[2.98,.5,0x9c9a95]],dado:[.42,0x98958f],columns:{...white,color:0xdedbd4},
+  // with narrow openings between the roads (cab video, 15 and 24 s). The guide
+  // line runs along the doors (photographs 6030 and 19684).
+  K409:{...base,pads:false,wall:0xe2ded5,bands:[[2.98,.5,0x9c9a95]],dado:[.42,0x98958f],columns:{...white,color:0xdedbd4},
     median:{form:'slab',length:8.2,pitch:9.6,color:0xa8a49b}},
   // Seongnam: grey stone discs around broad columns, crossing lamps.
   K410:{...base,floor:0xd2d0ca,wall:0xe4dfd4,lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.66,base:0x7f807f}},

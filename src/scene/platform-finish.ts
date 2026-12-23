@@ -35,11 +35,13 @@ export function secondPhase(route:string,id:string){
 /** Gyeongui–Jungang, Suin–Bundang and Gyeongchun surface platforms share
  * folded roof decks, timber slab benches and red studs at the doors. */
 export const railwayOpen=(route:string)=>/^K[cdf]/.test(route)
-/** Gyeonggang open platforms use the same slab benches in a redder varnish. */
 /** Open platforms with orange pads at the doors and no line along them: the
- * Gyeonggang line, the Suin line outside its stretch shared with Line 4, and
- * Cheongnyangni and Wangsimni. Photographs 362, 4224, 18820, 371 to 373, 6023, 29122, 30122, 30127 and 39003. */
-export const orangePads=(route:string,id:string)=>route==='Kh'||route==='Kd'&&(id==='K209'||id==='K210'||+id.slice(1)>=248&&+id.slice(1)<=250||+id.slice(1)>=259&&+id.slice(1)<=267)
+ * Gyeonggang line, the Suin line outside its stretch shared with Line 4,
+ * Cheongnyangni, Wangsimni and Gwanggyo. Photographs 362, 371 to 373, 583,
+ * 4224, 6023, 18820, 29122, 30122, 30127, 39003, 40746 and 46508. */
+export const orangePads=(route:string,id:string)=>route==='Kh'||route==='Kg'&&id==='D19'||
+  route==='Kd'&&(id==='K209'||id==='K210'||+id.slice(1)>=248&&+id.slice(1)<=250||+id.slice(1)>=259&&+id.slice(1)<=267)
+/** Gyeonggang open platforms use the same slab benches in a redder varnish. */
 export const slabSeats=(route:string)=>railwayOpen(route)||route==='Kh'
 /** Backless timber slab on two steel blocks, with a pair of low arm rests. */
 export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
