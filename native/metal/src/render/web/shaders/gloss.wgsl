@@ -117,7 +117,10 @@ fn world(p: vec3f) -> vec3f {
                 let seen = facing(vec2i(s), h);
                 let broad = smoothstep(.06, .30, dot(seen, -normalize(h))) * smoothstep(.0, .2, -dot(seen, ray));
                 let sure = broad * smoothstep(0., .15, edge) * (1. - smoothstep(45., 70., b));
-                found = vec4f(min(textureLoad(image, vec2i(s), 0).rgb, vec3f(5.)), 1.) * sure;
+                let light = min(textureLoad(image, vec2i(s), 0).rgb, vec3f(5.));
+                // 등은 그림에 담은 밝기보다 훨씬 밝다. 비친 자리에서 그 차이가 드러난다.
+                let lamp = 1. + 1.3 * smoothstep(1.8, 3.4, max(light.r, max(light.g, light.b)));
+                found = vec4f(light * lamp, 1.) * sure;
                 break;
             }
         }
