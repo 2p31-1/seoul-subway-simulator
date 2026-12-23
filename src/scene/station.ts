@@ -601,7 +601,7 @@ export class Station {
       if(!open)continue
       const [x]=runs.splice(sign>0?0:runs.length-1,1)[0]
       runs.push([x,sign,a,open[0]],[x,sign,open[1],z])
-      uiGates(b,open,x,sign,f,y,this.dress(),this.labels)
+      uiGates(b,open,x,sign,f,y,this.dress(),this.labels,st.stop.code==='S111')
     }
     for(const [x,sign,a,z] of runs){
       const {detail,pattern,kind:wallKind}=this.wallLook(sign)

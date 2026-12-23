@@ -72,8 +72,12 @@ test('Gates at platform level open the side wall towards Sinseol-dong, with a wa
     const [a,z]=near??far,wall=near?model.wall:model.farWall,s=near?1:-1
     // Only things of the room stand in the opening, and people fit between the gates.
     const posts=boxes.filter(([k,d,x,,w,h,l])=>k==='steel'&&w===1.2&&h===.98).map(([,d])=>d).sort((p,q)=>p-q)
-    assert.equal(posts.length,6);assert.ok(posts[0]>a&&posts[5]<z)
-    for(let i=1;i<6;i++)assert.ok(posts[i]-posts[i-1]-.27>.6)
+    // The square pillar of Solbat Park parts the line into four and three.
+    const n=code==='S111'?7:6
+    assert.equal(posts.length,n);assert.ok(posts[0]>a&&posts[n-1]<z)
+    const middle=posts.filter(d=>Math.abs(d-(a+z)/2)<.98+.135)
+    if(n===7)assert.equal(middle.length,0)
+    for(let i=1;i<n;i++)assert.ok(posts[i]-posts[i-1]-.27>.6)
     for(const [,d,x,y,w,h,l] of boxes)if(d+l/2>a+.2&&d-l/2<z-.2&&Math.abs(x-wall)<.35)
       assert.ok(y-h/2>f+2.2||y+h/2<f+.05,`${code} ${dir}: ${[d-st.d,x,y,w,h,l]}`)
     const exits=platformExits(c,st)
