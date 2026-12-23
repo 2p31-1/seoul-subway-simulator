@@ -131,6 +131,8 @@ pub fn sangbong_villas(b: &Batch, near: f64, far: f64, place: Place, dir: f64) {
             depth: h.deep,
             metres: h.u as u32,
         });
+        #[cfg(test)]
+        let villa = villa.filter(|_| !super::props::BARE.get());
         let mut reveals = Vec::new();
         let box_ = |key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32| {
             if let Some(villa) = &villa {
