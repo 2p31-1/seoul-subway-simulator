@@ -8,8 +8,8 @@ import {carCentres,chains} from './spare-cars.ts'
 import {drawHall,nineHall} from './nine-hall.ts'
 import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
-import {ovalAt,ovalCeiling} from './nine-oval.ts'
-import {machines,safetyZone} from './stations/nine-machines.ts'
+import {coveAt,coveCeiling,coveHalf,coveSpan,coveTop,ovalAt,ovalCeiling} from './nine-oval.ts'
+import {liftBlock,machines,safetyZone} from './stations/nine-machines.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -47,11 +47,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // A shared island only receives observations of its common structure.
   const split=st.layout==='side'&&st.side<0&&(!st.siding||st.siding==='through'||st.siding==='bypass')
   const detail=(side:number)=>platformDetails(b.course.line.code,st.stop.code,split?side*b.course.dir:0)
-  const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
+  const finish=survey.tile??(code===915?0xf0efeb:first?0xf4ecdf:0xfafcfa)
   // Straight-down ceiling light needs less lift on upright faces.
   const lift=1.25,wallPaint=tint(finish,lift)
   /** Seokchon Gobun has a raised oval in the ceiling around its middle column. */
   const oval=(d:number,margin=0)=>code===932&&ovalAt(d-mid,-margin)>0
+  // Square panels in pairs over every doorway, by the distance of each from
+  // its middle: photos 5124, 30190, 5123, 33782, 5120, 5197, 33938, 5117 and
+  // 33773. Seokchon and Hanseong Baekje have single ones: 33786 and 33779.
+  const doorPair=({931:.66,932:.6,934:.37,936:.72,938:.55} as Record<number,number>)[code]
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -73,7 +77,11 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     plate(p,q,x,right)
   }
   /** The ceiling height over a point, for whatever hangs from it. */
-  const over=(d:number,x:number)=>halls.find(h=>h&&Math.abs(d-mid)<h.half&&x>h.left&&x<h.right)?.top??roof
+  const over=(d:number,x:number)=>{
+    const u=x-(aprons[0].left+aprons[0].right)/2
+    if(code===934&&coveAt(d-mid)&&Math.abs(u)<coveHalf)return coveTop(u,roof,y)
+    return halls.find(h=>h&&Math.abs(d-mid)<h.half&&x>h.left&&x<h.right)?.top??roof
+  }
   if(half){
     slab(a,mid-half,wall,farWall);slab(mid+half,z,wall,farWall)
     let from=wall
@@ -134,8 +142,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
 
   /** A pair of tubes along the track. They leave gaps and hang in two rows:
    * photos 4411, 18802, 26129 and 27922. */
+  // Housings and vents on the ceiling use the unlit material: anything lit
+  // would drop a dark patch on the polished floor below.
   const tubes=(d:number,x:number)=>{
-    b.box('steel',d,x,roof-.02,.27,.036,1.36,0x868789)
+    b.box('light',d,x,roof-.02,.27,.036,1.36,0x868789)
     for(const o of [-.06,.06])b.box('strip',d,x+o,roof-.044,.05,.02,1.28,0xfffef9)
   }
 
@@ -189,26 +199,32 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         ()=>at(.585),undefined,false,t=>Math.max(0,1-Math.abs(t-d)/.148))
       if(first){
         for(const delta of [-.46,.46]){
-          b.box('steel',d+delta,at(.77),roof-.024,.246,.052,.63,0x87878b)
+          b.box('light',d+delta,at(.77),roof-.024,.246,.052,.63,0x87878b)
           b.box('lamp',d+delta,at(.77),roof-.054,.168,.022,.42,0xf4fcff)
           for(const o of [-1,1])
             b.pole('lamp',d+delta+.21*o,at(.77),roof-.054,.083,.021,0xf4fcff)
         }
       }else if(!third){
-        b.pole('steel',d,at(.79),roof-.028,.162,.06,0x888889)
+        b.pole('light',d,at(.79),roof-.028,.162,.06,0x888889)
         b.pole('lamp',d,at(.79),roof-.06,.128,.022,0xfafaff)
       }
     }
     if(third){
-      for(const d of pitches(3,1.5))for(const u of [.87,2.63]){
+      const panel=(d:number,u:number)=>{
+        b.box('light',d,at(u),roof-.018,.674,.04,.674,0x77787b)
+        b.box('strip',d,at(u),roof-.04,.59,.016,.59,0xf3fbff)
+      }
+      if(doorPair)for(const car of cars)for(const off of train.doors)
+        for(const o of [-doorPair,doorPair])panel(car-off+o,.87)
+      // Songpa Naru has no second row, only the well before the flights: photo 494.
+      if(code!==934)for(const d of pitches(3,1.5))for(const u of doorPair?[2.63]:[.87,2.63]){
         if(u>2&&oval(d,.4))continue
         if(cross&&u>2){
-          b.box('steel',d,at(u),roof-.018,1.34,.04,.236,0x77787b)
+          b.box('light',d,at(u),roof-.018,1.34,.04,.236,0x77787b)
           b.box('strip',d,at(u),roof-.04,1.28,.016,.17,0xf3fbff)
           continue
         }
-        b.box('steel',d,at(u),roof-.018,.674,.04,.674,0x77787b)
-        b.box('strip',d,at(u),roof-.04,.59,.016,.59,0xf3fbff)
+        panel(d,u)
       }
     }else if(code===926||code===927){
       for(const d of pitches(2.4))tubes(d,at(1.72))
@@ -228,13 +244,16 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     }else{
       for(const o of [-1,1]){
         // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
-        for(const q of [-.21,.21])b.box('steel',d+o*.86,x+q,f+.265,.035,.53,.09,0x9da2a5)
-        for(const h of [.0175,.5125])b.box('steel',d+o*.86,x,f+h,.42,.035,.09,0x9da2a5)
+        for(const q of [-.21,.21])b.box('steel',d+o*.86,x+q,f+.29,.035,.58,.09,0x9da2a5)
+        for(const h of [.0175,.5625])b.box('steel',d+o*.86,x,f+h,.42,.035,.09,0x9da2a5)
       }
       for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
       b.box('paint',d,x,f+.425,.41,.05,1.64,board)
-      // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
-      if(code>=927&&code<=930)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
+      // Low hoops standing on the board: photos 34752, 35199, 35197, 739 and 6229.
+      if(code>=927&&code<=930)for(const o of [-.29,.29]){
+        b.box('steel',d+o,x,f+.525,.33,.022,.045,0xc3c7c9)
+        for(const q of [-.154,.154])b.box('steel',d+o,x+q,f+.482,.022,.07,.045,0xc3c7c9)
+      }
     }
     b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
@@ -366,7 +385,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const observed=detail(index===0?1:-1)
     const round=[909,912,915,917,927,934].includes(code)||(observed.round??survey.round??third)
     const cross=(observed.lights??survey.lights)==='cross'
-    const enamel=first?0xe5ecf7:0xf5f8fa
+    const enamel=code===915?0xeae9e5:first?0xe5ecf7:0xf5f8fa
     const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
     const base=observed.base??survey.base??(third?0x8d8e8c:0x484743),baseH=observed.baseHeight??.13
     const band=observed.band??survey.band
@@ -395,7 +414,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const past=(list:number[][],x:number)=>x<hole||x>end?list:cuts.reduce((all,[p,q])=>
       all.flatMap(([u,v])=>[[u,Math.min(v,p)],[Math.max(u,q),v]].filter(([u,v])=>v-u>.02)),list)
     const inHall=(d:number,margin=0)=>!!hall&&Math.abs(d-mid)<hall.half+margin
-    const spans=hall?[[a,mid-half],[mid+half,z]]:code===932?ovalCeiling(b,mid,left,right,roof,y,ceiling,a,z):[[a,z]]
+    const spans=hall?[[a,mid-half],[mid+half,z]]:code===932?ovalCeiling(b,mid,left,right,roof,y,ceiling,a,z):
+      code===934?coveCeiling(b,mid,centre,roof,y,a,z):[[a,z]]
+    /** Clear of the lit wells of Songpa Naru. */
+    const cove=(d:number)=>code===934&&coveAt(d-mid)
     const shade=[[left,.56],[left+1,1.24],[centre,.85],[right-1,1.24],[right,.56]]
     const lum=(x:number)=>{
       const i=Math.max(1,shade.findIndex(([u])=>u>=x)),[u,k]=shade[i-1],[v,l]=shade[i]
@@ -405,6 +427,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(r-l<.02||to-from<.02)return
       const line=[l,...shade.map(([x])=>x).filter(x=>x>l+.001&&x<r-.001),r].map((x):[number,number,number]=>[x,roof,lum(x)])
       b.sweep('light',from,to,line,ceiling,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
+    }
+    if(code===934)for(const e of [-1,1]){
+      const [u,v]=[mid+e*coveSpan[0],mid+e*coveSpan[1]].sort((p,q)=>p-q)
+      flat(u,v,left,centre-coveHalf);flat(u,v,centre+coveHalf,right)
     }
     for(const [from,to] of spans){
       for(const [u,v] of past([[from,to]],access))flat(u,v,left,right)
@@ -416,11 +442,11 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.sweep('paint',p,q,[[left+u,roof-.009],[left+u+.016,roof-.009]],0x8f9092)
     }
     for(const d of pitches(1.5))if(!oval(d)&&!inHall(d)){
-      const parts=cutAt(d,access)?[[left+.05,hole],[end,right-.05]]:[[left+.05,right-.05]]
+      const parts=cove(d)?[[left+.05,centre-coveHalf],[centre+coveHalf,right-.05]]:cutAt(d,access)?[[left+.05,hole],[end,right-.05]]:[[left+.05,right-.05]]
       for(const [l,r] of parts)if(r-l>.1)b.box('paint',d,(l+r)/2,roof-.009,r-l,.011,.014,0x8f9092)
     }
     const transverse=(d:number,x:number)=>{
-      b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
+      b.box('light',d,x,roof-.029,1.39,.048,.224,0x868789)
       for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
     }
     if(cross&&!third){
@@ -444,18 +470,18 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.sweep('strip',from,to,[[x-r*.295,roof-.13],[x-r*.222,roof-.13]],0xfafaff)
         }
       }
-      for(const d of pitches(1.5))if(!inHall(d)&&!cutAt(d,lightX))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
+      for(const d of pitches(1.5))if(!inHall(d)&&!cutAt(d,lightX))b.box('light',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
     }
     if((code===926||code===927)&&!island)
       for(const d of pitches(2.4,1.2))if(!cutAt(d,at(3.95),.75))tubes(d,at(3.95))
     for(const d of pitches(4.5,.75)){
       if(inHall(d,.4))continue
-      const row=island?[left+2.1,right-2.1]:first?[at(1.8),at(3.03)]:[at(3.42)]
+      const row=code===934?[left+1.72,right-1.72]:island?[left+2.1,right-2.1]:first?[at(1.8),at(3.03)]:[at(3.42)]
       for(const x of row){
         if(cutAt(d,x,.32))continue
         for(let i=0;i<4;i++){
           const w=.584-i*.118
-          b.box('base',d,x,roof-.023-i*.014,w,.033,w,i%2===0?0xeeeae1:0x575755)
+          b.box('light',d,x,roof-.023-i*.014,w,.033,w,i%2===0?0xcbc8bf:0x2e2e2d)
         }
       }
     }
@@ -505,13 +531,18 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       // plain floors: photos 18802, 27922, 493, 6738, 494, 498, 495 and 3344.
       if(code!==926&&code!==927&&!third)b.box('granite',d,island?centre:at(1.04+span/2),f+.004,span,.007,first?.16:.087,0x333338)
       // The columns of Sports Complex end with its wide middle: photos 6223 and 6238.
-      if(t>=13&&t<=21||open.includes(code)||(code===930||code===915)&&t>42)continue
+      // The floor before the flights of Songpa Naru is clear: photos 494 and 32310.
+      if(t>=13&&t<=21||code===934&&(t===6||t===12)||open.includes(code)||(code===930||code===915)&&t>42)continue
       // The side platforms have service piers against the tiled wall,
       // leaving the path beside the doors clear. Islands have a central row.
       if(island||t%12===0){
         const free=clear[code]
         const x=island?centre:at(width-(free?.[0]??.54))
         const h=over(d,x)-f,r=free?.[1]??(island?thick[code]??.58:.473)
+        if(code===933&&t===30&&(d-mid)*b.course.dir>0){
+          liftBlock(b,d,x,f,h,r,post,base,labels.nameFor)
+          continue
+        }
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
@@ -556,6 +587,14 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           if(round)b.pole('paint',d,x,f+2.07,r+.007,.21,band)
           else b.box('paint',d,x,f+2.07,.932,.21,1.13,band)
         }
+        // Along the island the columns point to the express and all-stop sides.
+        const graded=island&&round&&labels.nineGradeLeft&&labels.nineGradeRight
+        if(graded)for(const e of [-1,1]){
+          const right=(index===0?1:-1)*e*b.course.layoutSign(d)>0
+          const label=right?labels.nineGradeRight:labels.nineGradeLeft
+          if(first)b.wrap(label!,d,x,f+1.96,r+.012,(r+.012)*wrapAngle/8.5,e>0?0:PI)
+          else b.wrap(label!,d,x,f+1.55,r+.01,(r+.01)*wrapAngle/2,e>0?0:PI)
+        }
         for(const o of island?[-1,1]:[-s]){
           if(code===913){
             b.box('base',d,x+o*(r+.008),f+1.54,.017,.51,1.023,0x504d47)
@@ -566,8 +605,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
             // Name plates follow the curve: ceramic flush with the panels in
             // the first phase, dark glass in a thin frame later.
             const tall=(r+.012)*wrapAngle/2
-            b.wrap(first?'base':'steel',d,x,f+1.55,r+.007,tall+.035,o*HALF,first?0x5a5650:0x6e7174)
-            b.wrap(labels.nameFor(o>0),d,x,f+1.55,r+.012,tall,o*HALF)
+            const lift=graded&&!first?.01:0
+            b.wrap(first?'base':'steel',d,x,f+1.55,r+.007+lift,tall+.035,o*HALF,first?0x5a5650:0x6e7174)
+            b.wrap(labels.nameFor(o>0),d,x,f+1.55,r+.012+lift,tall,o*HALF)
             continue
           }
           b.box('steel',d,x+o*.504,f+1.54,.052,.7,.54,0x797b7e)

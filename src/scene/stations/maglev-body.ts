@@ -3,7 +3,9 @@ import {across,along,type Shed} from './arex-parts.ts'
 import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 import type {Form} from './maglev.ts'
 import {maglevExit} from './maglev-exit.ts'
+import {maglevGround} from './maglev-ground.ts'
 import {maglevRamp} from './maglev-ramp.ts'
+import {ovalLantern} from './maglev-lantern.ts'
 import {parkingRing,ringDeck} from './maglev-ring.ts'
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
@@ -26,7 +28,7 @@ export function maglevBody(s:Shed,form:Form){
   if(code==='102'){disc(s,form);parkingRing(s,from,to,w)}
   else{
     // Weather skin, soffit and the rounded rim between them.
-    const rows=code==='104'?2:22,over=code==='106'?3.6:3.8
+    const rows=22,over=code==='106'?3.6:3.8
     const a=from-over,z=to+over,cols=10
     const height=(t:number,u:number)=>{
       const x=form.half(t)*u
@@ -41,25 +43,22 @@ export function maglevBody(s:Shed,form:Form){
       const t=a+(z-a)*(i+.5)/rows,x=form.half(t)*Math.abs(-1+(2*j+1)/cols)
       return t>from&&t<to&&x<w?code==='105'?grey:code==='104'?lining:soffit:lining
     }
+    // The middle columns make room for the lantern near the station centre.
+    const hole=code==='104'?[10,17]:[6,14],skin=code==='105'?0xd7dad9:0xb9c0c5
+    const open=(i:number,j:number)=>form.dome&&i>=hole[0]&&i<hole[1]&&j>2&&j<7
     for(let i=0;i<rows;i++){
       for(let j=0;j<cols;j++){
-        panel(s,'base',at(i,j,form.rim-.02),at(i,j+1,form.rim-.02),at(i+1,j+1,form.rim-.02),at(i+1,j,form.rim-.02),code==='105'?0xd7dad9:0xb9c0c5)
+        if(open(i,j))continue
+        panel(s,'base',at(i,j,form.rim-.02),at(i,j+1,form.rim-.02),at(i+1,j+1,form.rim-.02),at(i+1,j,form.rim-.02),skin)
         panel(s,'paint',at(i,j,0),at(i+1,j,0),at(i+1,j+1,0),at(i,j+1,0),deck(i,j))
       }
       for(const j of [0,cols])panel(s,'paint',at(i,j,-.02),at(i+1,j,-.02),at(i+1,j,form.rim),at(i,j,form.rim),0xdfe2e2)
     }
     for(const i of [0,rows])for(let j=0;j<cols;j++)
       panel(s,'paint',at(i,j,-.02),at(i,j+1,-.02),at(i,j+1,form.rim),at(i,j,form.rim),0xdfe2e2)
-    // Glazed oval ridge of Paradise City and Water Park seen from outside.
     if(form.dome){
-      const r=3.8,l=12,m=16
-      for(let i=0;i<m;i++){
-        const u=i/m*Math.PI*2,v=(i+1)/m*Math.PI*2
-        const rim=(e:number,k:number):Spot=>[l*k*Math.cos(e),q(1,r*k*Math.sin(e)),f+form.base+form.rise+(k<1?1.05:.2)]
-        panel(s,'glass',rim(u,1),rim(v,1),rim(v,.72),rim(u,.72),0x67a9d6)
-        bar(s,rim(u,1),rim(u,.72),.05,0xdfe3e4)
-        panel(s,'glass',rim(u,.72),rim(v,.72),[0,q(1,0),f+form.base+form.rise+1.3],[0,q(1,0),f+form.base+form.rise+1.3],0x67a9d6)
-      }
+      const y=(x:number)=>f+form.base+form.rise*(1-Math.min(1,Math.abs(x/12))**2),row=(z-a)/rows
+      ovalLantern(s,x=>q(1,x),{from:a+row*hole[0],to:a+row*hole[1],x:form.half(0)*.4},y,x=>y(x)+form.rim-.02,code==='105'?grey:lining,skin)
     }
   }
 
@@ -96,6 +95,7 @@ export function maglevBody(s:Shed,form:Form){
       // The road passes under the left wall of Government Complex (OSM).
       code==='103'&&k*dir>0?6.2:undefined)
   }
+  maglevGround(s,q,w,from,to)
   // White end walls close the concourse under the girders: photo 43805.
   if(code!=='102')for(const t of [from,to]){
     panel(s,'base',[t,q(-1,w),under],[t,q(1,w),under],[t,q(1,w),-2.12],[t,q(-1,w),-2.12],panelWhite)

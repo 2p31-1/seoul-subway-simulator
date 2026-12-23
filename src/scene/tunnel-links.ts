@@ -1,6 +1,7 @@
 import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {junction,railCentre} from './turnout.ts'
+import {loopAxes} from './nine-loop.ts'
 import {gapAt} from './way.ts'
 
 /** A crossover between the two running roads. `road` is the direction of
@@ -38,7 +39,9 @@ export function drawLink(b:Batch,a:number,z:number,{start,end,main,other,axis,lo
 // Gaehwa just east of Eonju; at 0:33 and 0:36 the point machines of both roads
 // lie at both ends of the pair west of Sports Complex. Metres run from the
 // station towards VHS Medical Center, timed against the platforms.
-const nine=[['926',105,155],['930',-205,-255],['930',-255,-205]] as const
+// OSM ways 379091161 and 650568201 give the ones west of Sinnonhyeon and of
+// VHS Medical Center, between the points of the third road there.
+const nine=[['925',-167,-205],['926',105,155],['930',-205,-255],['930',-255,-205],['938',-316,-373]] as const
 const links=new WeakMap<Course,TunnelLink[]>()
 export function lineNineLinks(c:Course){
   let list=links.get(c)
@@ -65,4 +68,4 @@ export function drawOpenLinks(b:Batch,a:number,z:number){
   for(const l of openLinks(b.course))if(l.high>a&&l.low<z)drawLink(b,a,z,l,false,0x9a9287)
 }
 /** Offsets of the links at `d`, for the sound of the points. */
-export const linkAxes=(c:Course,d:number)=>[...lineNineLinks(c),...openLinks(c)].filter(l=>d>=l.low&&d<=l.high).map(l=>l.axis(d))
+export const linkAxes=(c:Course,d:number)=>[...[...lineNineLinks(c),...openLinks(c)].filter(l=>d>=l.low&&d<=l.high).map(l=>l.axis(d)),...loopAxes(c,d)]

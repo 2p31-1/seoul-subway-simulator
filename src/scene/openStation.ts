@@ -44,7 +44,7 @@ import {underStation} from './stations/under-station.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {arexStation,arexSurface} from './stations/arex.ts'
-import {maglevStation,maglevStop} from './stations/maglev.ts'
+import {maglevStation,maglevSteps,maglevStop} from './stations/maglev.ts'
 import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
@@ -1319,12 +1319,14 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
     return glassWell(b,d,x,f,labels,roof,x>gapAt(b.course,st.d)/2?1:-1)
   }
   if(belowConcourse(st)){
-    underpassSteps(b,d,x,f)
+    const maglev=maglevStop(b.course,st)
+    if(maglev)maglevSteps(b,d,x,f)
+    else underpassSteps(b,d,x,f)
     // Somebody on foot goes on through a door into the hall (bridge-hall.ts).
     const hall=!!stationHall(st)?.doors
     underpassEnd(b,d,x,f,hall||st.stop.name==='성수')
     if(hall)b.box('granite',d+7.08,x,stationHall(st)!.y-.066,2.2,.132,.24,0xb7b7b2)
-    b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
+    b.box('bumps',d-(maglev?8.72:7.32),x,f+.013,2.18,.025,.4)
     const screen=screened(b.course.line.code,st.stop.code)
     if(screen)wellScreen(b,d,x,f)
     for(const s of [-1,1]){

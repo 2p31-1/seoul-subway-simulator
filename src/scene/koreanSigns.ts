@@ -744,9 +744,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       label(p,'Way out   出口',x,196,44,330,ink,500)
       return
     }
-    p.fillStyle=yellow;p.fillRect(0,0,1024,256)
+    // Amber on the maglev, with the arrow up although the stairs go down: 466 and 6440.
+    p.fillStyle=maglev?'#efa71f':yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
-      p.save();if(low){p.translate(0,250);p.scale(1,-1)}
+      p.save();if(low&&!maglev){p.translate(0,250);p.scale(1,-1)}
       p.fillStyle=ink;p.fill(new Path2D('M78 211V93L25 146V106L92 39L159 106V146L106 93V211Z'));p.restore()
     }
     label(p,'나가는 곳',combined?374:gangnam?393:482,130,combined?103:152,combined?397:588,ink,600)
@@ -988,26 +989,26 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,english(s),760,76,44,280,white,500)
     label(p,'출입구',1080,58,36,170,white);label(p,'Entrance',1080,98,22,170,white,500)
   }
-  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number,right=false){
+  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number,mirror=false){
     if(line.code==='Kl'){
       // One slim black board says where to board, with the arrow towards the
-      // doors: on the left in 964, on the right on its other face (965).
+      // doors: on the left in 964, on the mirror on its other face (965).
       p.fillStyle='#232427';p.fillRect(0,0,1280,256)
       p.save();p.scale(.62,1)
-      const at=(x:number)=>right?2064-x:x
-      horizontal(p,at(112),128,right?1:-1,118,white)
+      const at=(x:number)=>mirror?2064-x:x
+      horizontal(p,at(112),128,mirror?1:-1,118,white)
       badge(p,at(272),128,74,'UI','#8fc31f')
-      const stops=next&&next.name!==last.name?right?[next,last]:[last,next]:[last]
-      const w=stops.length>1?345:520,start=right?at(390+w*stops.length):390
+      const stops=next&&next.name!==last.name?mirror?[next,last]:[last,next]:[last]
+      const w=stops.length>1?345:520,start=mirror?at(390+w*stops.length):390
       stops.forEach((stop,i)=>{
         const x=start+w*(i+.5)
         if(i){p.fillStyle=white;p.fillRect(start+w*i-3,62,6,128)}
         label(p,stop.name,x,96,92,w-44,white,600)
         label(p,english(stop),x,182,46,w-44,white,500)
       })
-      label(p,'타는 곳',right?300:1420,130,124,380,white,600)
-      label(p,'Tracks',right?610:1740,92,62,200,white,500)
-      label(p,'乘车 のりば',right?610:1740,174,42,200,white,500)
+      label(p,'타는 곳',mirror?300:1420,130,124,380,white,600)
+      label(p,'Tracks',mirror?610:1740,92,62,200,white,500)
+      label(p,'乘车 のりば',mirror?610:1740,174,42,200,white,500)
       p.restore()
       return
     }
@@ -1027,12 +1028,15 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(maglev){
-      p.fillStyle='#2760b8';p.fillRect(0,0,1280,256)
-      const stops=next&&next.name!==last.name?[next,last]:[last]
-      label(p,stops.map(x=>x.name).join(' · '),520,94,92,850,white)
-      p.fillStyle=white;p.fillRect(95,154,850,3)
-      label(p,stops.map(english).join(' · '),520,199,46,850,white,500)
-      horizontal(p,1110,128,1,170,white)
+      // Lit blue board with the mirror end of the line only, and no arrow at the
+      // terminus itself: photos 1, 6257, 6509, 6514 and 43819.
+      const airport=last.code==='101',end=last.code===s.code,x=end?640:mirror?760:480
+      p.fillStyle='#1f5fd0';p.fillRect(0,0,1280,256)
+      label(p,(airport?'인천국제공항':last.name)+(end?'(종착역)':''),x,84,104,820,white)
+      p.fillStyle=white;p.fillRect(x-390,146,780,4);p.fillRect(x+150,146,4,72)
+      label(p,(airport?'Incheon International Airport':english(last))+(end?' Terminal Station':''),x-122,192,46,510,white,500)
+      label(p,(airport?'仁川國際空港':'龍遊')+(end?'終着驛':''),x+272,192,44,222,white,500)
+      if(!end)horizontal(p,mirror?150:1130,128,mirror?-1:1,190,white)
       return
     }
     const seoulBound=s.code==='A11'||dir<0,here=line.stops.findIndex(stop=>stop.code===s.code)

@@ -18,7 +18,7 @@ export const goldline:Record<string,Fit>={
     form:'vault',strips:[.62,4.7],lights:[[1.5,'panel',2.8],[-.6,'panel',2.8]],stairs:-1},
   // Geolpo Bukbyeon: dark slats with cross lights in front of the doors.
   G105:{purifier:true,floor:0xc9c7c2,pads:true,wall:0xe8e7e2,panel:[1.5,.75],bond:true,skirt:.14,roof:3.3,ceiling:0xdadcdc,
-    form:'slats',lights:[[1.15,'spot',1.6],[2.05,'cross',1.5],[-1.25,'cross',3.6]],niche:true,stairs:1},
+    form:'slats',lights:[[1.15,'spot',1.6],[2.05,'cross',1.5],[-1.25,'cross',3.6]],niche:true,plateBench:true,stairs:1},
   // Sau: one unbroken line of light, downlights over the doors, timber recesses.
   G106:{floor:0xc8c6c1,wall:0xe9e8e3,panel:[1.3,.9],bond:true,skirt:.13,roof:3.3,ceiling:0xd7d9da,
     lights:[[1.3,'spot',1.5],[2.6,'line',1],[-1.1,'panel',4.2]],niche:true,stairs:-1},

@@ -8,6 +8,11 @@ function annulus(b:Batch,key:string,d:number,x:number,h:number,inner:number,oute
   const p=(i:number,r:number)=>b.coord(d+Math.cos(i*2*PI/n)*r,x+Math.sin(i*2*PI/n)*r,h)
   for(let i=0;i<n;i++)b.quad(key,p(i,inner),p(i,outer),p(i+1,outer),p(i+1,inner),color)
 }
+/** Small flat disc of sixteen sides, cut into strips so that it takes fewer triangles than a fan. */
+function disc(b:Batch,key:string,d:number,x:number,h:number,r:number,color:number){
+  const p=(i:number)=>b.coord(d+Math.cos(i*PI/8)*r,x+Math.sin(i*PI/8)*r,h)
+  for(let i=0;i<8;i++)b.quad(key,p(-i),p(i),p(i+1),p(-i-1),color)
+}
 /** Upright band round (d,x). */
 function hoop(b:Batch,key:string,d:number,x:number,low:number,high:number,r:number,color:number,n=32){
   const p=(i:number,h:number)=>b.coord(d+Math.cos(i*2*PI/n)*r,x+Math.sin(i*2*PI/n)*r,h)
@@ -60,12 +65,19 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
     return (u,x)=>Math.hypot(u-d,x-mid)<r+.5
   }
+  if(id==='904'){
+    // Sinbanghwa: small round lamps all over the ceiling. Photos 30255, 30256
+    // and 39348. Their spacing is an estimate.
+    const n=Math.round(wide/1.9),m=Math.round((z-a)/2)
+    for(let i=0;i<m;i++)for(let k=0;k<n;k++)disc(b,'lamp',a+(z-a)*(i+.5)/m,left+wide*(k+.5+(i%2?.2:-.2))/n,top-.012,.13,0xf4f7ff)
+    return ()=>true
+  }
   if(id==='915'){
     // Yeouido: rows of glowing discs in a shallow tray over the columns.
     // Photo 40986. The size of the discs is an estimate.
     const half=Math.min(1.9,wide*.2),p=gate+2.6,q=z-2.6,n=Math.round(half*2/.5),m=Math.round((q-p)/.5)
     for(const s of [-1,1])b.sweep('base',p-.2,q+.2,[[mid+s*half,top],[mid+s*half,top-.12],[mid+s*(half+.12),top-.12],[mid+s*(half+.12),top]],0xe2e2de)
-    for(let i=0;i<m;i++)for(let k=0;k<n;k++)annulus(b,'strip',p+(q-p)*(i+.5)/m,mid-half+half*2*(k+.5)/n,top-.012,0,.17,0xf1f5f8,8)
+    for(let i=0;i<m;i++)for(let k=0;k<n;k++)disc(b,'strip',p+(q-p)*(i+.5)/m,mid-half+half*2*(k+.5)/n,top-.012,.17,0xf1f5f8)
     return (d,x)=>d>p-.6&&d<q+.6&&Math.abs(x-mid)<half+.5
   }
   if(id==='926'){
@@ -99,6 +111,19 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
     return (u,v)=>((u-d)/(long+.7))**2+((v-x)/(half+.7))**2<1
   }
+  if(id==='911'){
+    // Sinmokdong: a round skylight between two columns, with a ring of dark
+    // stone and scattered strokes on the floor below. Photo 39293.
+    const {d,x}=skylit(left,wide,gate)
+    annulus(b,'strip',d,x,top-.012,0,2.7,0xf4f9ff,36);hoop(b,'light',d,x,top-.16,top,2.75,0xd9dad8,36)
+    annulus(b,'light',d,x,top-.16,2.7,2.95,0xe4e5e2,36);hoop(b,'light',d,x,top-.16,top,2.95,0xb4b6b5,36)
+    annulus(b,'base',d,x,y+.006,3.3,3.62,0x34363a,36)
+    for(let i=0;i<9;i++){
+      const t=i*2.39996,k=.5+1.9*((i*5)%9)/9
+      b.box('base',d+Math.cos(t)*k,x+Math.sin(t)*k,y+.004,.07,.006,.5+.3*(i%3),0x3a3c40,t*1.7)
+    }
+    return (u,v)=>Math.hypot(u-d,v-x)<3.5
+  }
   if(id==='930'){
     // Sports Complex: round wells of light between small downlights.
     // Photos 43149, 32330 and 25938.
@@ -109,6 +134,30 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
       if(j<rows-1)b.box('lamp',d+1.7,x+wide/rows/2-.02*(i%2),top-.012,.16,.02,.16,0xfffaf0)
     }
     return ()=>true
+  }
+  if(id==='935'){
+    // Hanseong Baekje: a timber grid under warm square lights, set in
+    // staggered rows. Photos 19277, 24127 and 32304. The real mesh is finer.
+    const pitch=.42,h=top-.05,cols=Math.round(wide/1.9),rows=Math.round((z-a-1)/1.7)
+    for(let i=0;i<rows;i++)for(let j=0;j<cols-(i%2);j++){
+      const d=a+.9+i*1.7,x=left+wide*(j+.5+(i%2)*.5)/cols,r=.36
+      b.quad('lamp',b.coord(d-r,x-r,top-.012),b.coord(d-r,x+r,top-.012),b.coord(d+r,x+r,top-.012),b.coord(d+r,x-r,top-.012),0xffe6c4)
+    }
+    for(let x=left+pitch/2;x<right;x+=pitch)b.sweep('paint',a+.05,z-.05,[[x-.012,top-.01],[x-.012,h],[x+.012,h],[x+.012,top-.01]],0x9a7850)
+    for(let d=a+pitch/2;d<z;d+=pitch)b.box('paint',d,mid,top-.03,wide-.02,.036,.022,0x8e6e49)
+    return ()=>true
+  }
+  if(id==='920'){
+    // Dongjak: the hall looks out on both sides through rows of tall windows
+    // in pale frames, and no column stands in it. Photos 32357, 20901, 26532.
+    const sill=y+.95,head=top-.3,n=Math.max(4,Math.round((z-a-1)/3)),step=(z-a-1)/n
+    for(const [wall,s] of [[left,1],[right,-1]] as const)for(let i=0;i<n;i++){
+      const d=a+.5+(i+.5)*step,half=step/2-.3,x=wall+s*.015
+      b.quad('light',b.coord(d-half,x,sill),b.coord(d+half,x,sill),b.coord(d+half,x,head),b.coord(d-half,x,head),0xe3ebee)
+      for(const k of [-1,-1/3,1/3,1])b.box('paint',d+k*half,wall+s*.03,(sill+head)/2,.06,head-sill,.06,0xc9cbc7)
+      for(const v of [sill,sill+(head-sill)*.62,head])b.box('paint',d,wall+s*.03,v,.06,.06,half*2,0xc9cbc7)
+      b.box('base',d,wall+s*.08,sill-.05,.16,.05,step,0xd8d8d3)
+    }
   }
   if(id==='936'){
     // Olympic Park: thin pale hoops of three sizes hang
@@ -138,6 +187,16 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
   }
   return undefined
+}
+
+/** Halls of Line 9 with windows along both walls, and so neither columns nor
+ * an office beside the gates. */
+export const nineClear=(id:string)=>id==='920'
+/** Columns of rammed earth on a pale round foot at Hanseong Baekje: photo 32304. */
+export function nineColumn(b:Batch,id:string,d:number,x:number,y:number,r:number,h:number){
+  if(id!=='935')return
+  b.pole('granite',d,x,y+.02,r+.34,.04,0xd9cbb4)
+  for(let v=.32,i=0;v<h-.15;v+=.24+.07*(i%3),i++)b.pole('base',d,x,y+v,r+.004+.005*(i%2),.05+.03*(i%2),i%3?0x7d5f48:0x9c7c61)
 }
 
 /** Express Bus Terminal: a barrel vault of overlapping shells over the hall,
@@ -213,6 +272,17 @@ function greenWall(b:Batch,d:number,l:number,r:number,low:number,high:number){
     b.quad('base',p(-size,0,0),p(0,size*.45,.03),p(size,0,.05),p(0,-size*.45,.03),[0x4a7a35,0x6b8f3a,0x37612d,0x8a9a3e,0x2f5530][i%5])
   }
 }
+/** Middle of the skylight of Sinmokdong, between two columns of one row. */
+const skylit=(left:number,wide:number,gate:number)=>({d:gate+7.4,x:left+Math.min(4.1,wide*.24)})
+/** Timber lid on blocks of pale stone. */
+function stoneBench(b:Batch,d:number,x:number,y:number,long:number,blocks:number,yaw=0){
+  const c=Math.cos(yaw),e=Math.sin(yaw)
+  for(let i=0;i<blocks;i++){
+    const u=blocks>1?(i/(blocks-1)-.5)*(long-.34):0
+    b.box('base',d+c*u,x+e*u,y+.19,.42,.38,blocks>1?.3:long-.04,0xb1b0aa,-yaw)
+  }
+  b.box('base',d,x,y+.41,.48,.06,long,0xb9824c,-yaw)
+}
 /** Planted beds in the halls of Line 9. The lane is the tactile path. */
 export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,mouth:number){
   if(id==='932'){
@@ -227,6 +297,20 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,m
       const t=i*2*PI/40,k=.72+.05*(i%3)
       if(i%5>1)b.box('base',d+Math.cos(t)*k*(long-.35),x+Math.sin(t)*k*(half-.35),y+.4+.04*(i%2),.13,.1,.13,0xb8322f,t)
     }
+  }
+  if(id==='911'){
+    const {d,x}=skylit(left,right-left,gate)
+    for(const t of [55,125,235,305].map(t=>t*PI/180))stoneBench(b,d+Math.cos(t)*2.35,x+Math.sin(t)*2.35,y,1.25,2,t+PI/2)
+  }
+  if(id==='904'){
+    // Sinbanghwa: long benches between the columns. Photo 39348.
+    const x=left+Math.min(4.1,(right-left)*.24)
+    for(const [u,v] of [[6.2,-1.7],[8.6,-1.7],[7.4,0],[7.4,1.7]])if(x+v<lane-.9)stoneBench(b,gate+u,x+v,y,1.7,3)
+  }
+  if(id==='912'){
+    // Seonyudo: single stone cubes in two rows by the end wall. Photo 39285.
+    const n=Math.min(5,Math.floor((mouth-1.7-left-.6)/.95))
+    for(let i=0;i<n;i++)for(const u of [.55,1.45])stoneBench(b,z-u,left+.9+i*.95,y,.5,1)
   }
   if(id==='916'||id==='915'){
     // Saetgang: a wall of small tiles in ink greys, with two timber benches on

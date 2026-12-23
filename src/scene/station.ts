@@ -412,9 +412,9 @@ export class Station {
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
     if(this.outdoor)return deckDress(this.c.line.code,this.st)
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
-    // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
-    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
-      round:!['915','930','931','933'].includes(this.st.stop.code)}
+    // Every hall of Line 9 has broad round columns and no coloured stripe: photos
+    // 30259, 30205 and 28159, 40988 at Yeouido, 43149, 30189 and 44591 further on.
+    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,round:true}
     // White panels and stout round columns in every hall of the Shinbundang
     // line: photos 41706, 25887, 43757 and 44768.
     if(this.c.line.code==='Kg'&&this.fit)return {finish:nineFinish,wall:0xe9eae9,line:0xd9dad8,post:0xeeefee,floor:0xc6c4be,ceiling:nineFinish.ceiling,round:true}
@@ -639,7 +639,7 @@ export class Station {
       (u,v,l,r)=>b.sweep('bed',u,v,[[l,-.41],[r,-.41]],0x4f4e4c,2.8))
     if(this.outdoor||this.gayang)return
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
-    if(this.loop)loopRoad(b,this.loop,a,z,y,rails)
+    if(this.loop)loopRoad(b,st,this.loop,a,z,y,rails)
     if(this.nine){
       this.hall=nineConcourse(st,this.aprons,f,y,wall,farWall)
       return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,this.hall)

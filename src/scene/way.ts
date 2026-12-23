@@ -19,6 +19,7 @@ import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from '.
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
 import {uiBore,uiMouth,uiMouths,uiPoints,uiSpacing} from './stations/ui-tunnel.ts'
+import {loopWidth} from './nine-loop.ts'
 import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,cityVaults,sillimCuts,sillimPortal,lineNineVaults} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
@@ -185,8 +186,9 @@ export function gapAt(c:Course,d:number){
   const gap=s.side<0?base:base+islandWidth(c,d)
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }
-const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
-const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
+const outerRoad=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
+const leftEdge=(c:Course,d:number)=>outerRoad(c,d)+Math.min(0,loopWidth(c,d))
+const rightEdge=(c:Course,d:number)=>gapAt(c,d)-outerRoad(c,d)+Math.max(0,loopWidth(c,d))
 /** Offsets of the roads besides the two running ones. The middle road of
  * three splits towards both of them past the platforms. */
 export function sideRoads(c:Course,d:number){
@@ -473,8 +475,8 @@ export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
         return (nine?2.59:dim.cy)+Math.sqrt(Math.max(0,r*r-(x-x0(d))**2))
       }
       if(!arch&&!mountain)return dim.roof
-      const center=gapAt(c,d)/2
-      const half=center+(mountain?3.45:dim.side-Math.min(0,sidingAt(c,d)))
+      const extra=loopWidth(c,d)/2,middle=gapAt(c,d)/2,center=middle+extra
+      const half=middle+Math.abs(extra)+(mountain?3.45:dim.side-Math.min(0,sidingAt(c,d)))
       return (mountain?2.12:2.54)+(mountain?5.03:4.05)*Math.sqrt(Math.max(0,1-((x-center)/half)**2))
     })
     return

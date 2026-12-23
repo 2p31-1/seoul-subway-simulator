@@ -7,6 +7,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube,proportions} from '../src/scene/way.ts'
 import {lineNineLinks,openLinks} from '../src/scene/tunnel-links.ts'
 import {turnoutsBetween} from '../src/seoul/turnouts.ts'
+import {loopLeads,loopWidth} from '../src/scene/nine-loop.ts'
 import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts,lineNineVaults,lineNineWall} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
@@ -21,7 +22,7 @@ function between(c,a,b){
 function segment(c,d){
   const b=new Batch(c,{}),boxes=[],sweeps=[]
   b.box=(...args)=>boxes.push(args)
-  b.rod=()=>{}
+  b.rod=b.pole=b.quad=()=>{}
   b.sweep=(...args)=>sweeps.push(args)
   assert.ok(seoulTunnel(b,d-24,d+24,isTube(c,d)))
   return {boxes,sweeps}
@@ -207,12 +208,14 @@ test('The vaults of Line 9 lie at the same places in both directions and clear b
   assert.deepEqual(lineNineVaults(route('Kg',1)),[])
 })
 
-test('Crossovers lie under open vaults beside Eonju and Sports Complex, and the train sounds over them',()=>{
+test('Line 9 crossovers lie clear of walls and piers, and the train sounds over them',()=>{
   for(const dir of [-1,1]){
     const c=route('K9',dir),links=lineNineLinks(c)
-    assert.equal(links.length,3)
+    assert.equal(links.length,5)
     for(const l of links){
-      for(const d of [l.low,l.high])assert.ok(lineNineArch(c,d)&&!lineNineWall(c,d))
+      // The one before the terminus is in the wide box, the others under vaults.
+      const box=c.nearest(l.start).stop.code==='938'
+      for(const d of [l.low,l.high])assert.ok(lineNineArch(c,d)!==box&&!lineNineWall(c,d)&&!isTube(c,d))
       const gap=gapAt(c,l.start)
       assert.deepEqual([l.axis(l.start),l.axis(l.end)].map(x=>Math.abs(x-(dir<0?0:gap))<.01),[true,false])
       assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
@@ -220,6 +223,25 @@ test('Crossovers lie under open vaults beside Eonju and Sports Complex, and the 
     }
   }
   assert.deepEqual(lineNineLinks(route('Kg',1)),[])
+})
+
+test('The third road joins the road for Gaehwa on both sides of Sinnonhyeon and before the terminus',()=>{
+  for(const dir of [-1,1]){
+    const c=route('K9',dir),leads=loopLeads(c),gap=d=>dir<0?0:gapAt(c,d)
+    assert.deepEqual(leads.map(l=>c.nearest(l.from).stop.code).sort(),['925','925','938'])
+    for(const l of leads){
+      const st=c.nearest(l.from),span=(l.from-st.d)*l.out
+      assert.ok(Math.abs(l.axis(l.toe)-gap(l.toe))<1e-6&&span>=st.half)
+      // It leaves the platform where the station draws it, on the outer side.
+      assert.ok((l.axis(l.from)-gap(l.from))*dir>10)
+      assert.ok(turnoutsBetween(c,Math.min(l.toe,l.from)-5,Math.max(l.toe,l.from)+5).length>0||dir>0)
+      for(let d=l.low;d<=l.high;d+=5)assert.ok(Math.abs(loopWidth(c,d))>=Math.abs(l.axis(d)-gap(d))-1e-6)
+    }
+    const [stub]=leads.flatMap(l=>l.stub??[])
+    assert.ok(Math.abs(Math.abs(stub.axis(stub.end)-gap(stub.end))-4.25)<.01)
+    const s=c.stations.find(v=>v.stop.code==='925')
+    assert.ok(segment(c,s.d+dir*206).boxes.some(v=>v[0]==='paint'))
+  }
 })
 
 test('Gyeyang has one crossover in the open, off the airport end of the platforms',()=>{
