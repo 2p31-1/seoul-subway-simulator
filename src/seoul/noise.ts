@@ -112,6 +112,8 @@ export const sections={
   parapetRib:onParapet([[3.05,0x7c8987,'fluted']],0x8b9795),
   // Fence on the ground beside a low kerb, its tips bent away from the track.
   fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
+  // Grey fence below the cut slope before Chodang, bent in at the top.
+  slopeFence:onParapet([[2.35,0x82938a,'mesh'],[2.85,0x82938a,'mesh']],0x8d9b95,.34,.42),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
   parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
   parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),
