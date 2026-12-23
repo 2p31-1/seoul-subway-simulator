@@ -119,15 +119,6 @@ export function jungangBridge(b:Batch,start:number,end:number){
     yangsuCycleway(b,pool)
     return true
   }
-  if(mid<0&&mid>-1600){
-    // The western valley viaduct begins at the tunnel mouth. The
-    // water rectangle continues west into the hillside behind it.
-    const mouth=c.track.zones.find(([d,buried])=>c.dir*(d-station.d)<-900&&
-      c.dir*(d-station.d)>-1350&&buried===(c.dir===1?0:1))
-    if(!mouth)return false
-    girder(b,mouth[0],at(-350),20,pool,false)
-    return true
-  }
   return false
 }
 
