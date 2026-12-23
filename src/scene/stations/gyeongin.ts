@@ -278,9 +278,11 @@ const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134'
 const wells:Record<string,number>={'147':0xd3a09b,'156':0x6b8fa3,'P156':0xddc4c6}
 const stripe:Record<string,number>={'117':0xc9a545,'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
 
-// H-shaped steel with the flanges towards the tracks: Jung-dong (#276, #29188,
-// #4334) and Byeongjeom (#800).
-const flanged=new Set(['149','P157'])
+// H-shaped steel with the flanges towards the tracks. The hollow shows in #742,
+// #788, #4171, #503, #274, #7151, #29188, #29185, #4329, #7087, #4320, #27875,
+// #4315, #3166, #279, #800, #33449, #29654, #29652, #285, #286, #33435, #29242.
+const flanged=new Set(['117','119','145','146','147','149','150','151','155','156','157',
+  'P142','P144','P157','P161','P162','P163','P164','P165','P166','P168'])
 // Bupyeong (#24557, #4328): the beige band sits over the name plates and has
 // a narrower navy one on top.
 const high:Record<string,{at:number,over:number}>={'152':{at:2.46,over:0x35548f}}
@@ -297,6 +299,7 @@ function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:n
 export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,labels:Labels,flat:number,wide=false){
   const round=look.round===true,paint=look.postColor??0x8fa8a2,base=look.base??0x2b2f31
   const code=b.course.nearest(d).stop.code
+  const open=!round&&!wide&&flanged.has(code)
   const r=wide?.42:girth[code]??(round?.165:.15),foot=look.baseHeight??.24,mid=stripe[code]
   if(code==='104'){
     funnel(b,d,x,f+3.55,f+4.35,r,.8,paint)
@@ -311,14 +314,17 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
       if(up)b.pole('paint',d,x,f+up.at+.24,r+.008,.18,up.over)
       if(mid!==undefined)b.pole('paint',d,x,f+1.62,r+.012,.1,mid)
     }
-  }else if(flanged.has(code)&&!wide){
+  }else if(open){
     // Three plates, for the shaft, its foot and the band.
     const steel=(m:string,y:number,h:number,grow:number,c:number)=>{
       for(const s of [-1,1])b.box(m,d,x+s*(r-.013),y,.026+grow,h,2*r+grow,c)
       b.box(m,d,x,y,2*r-.052,h,.03+grow,c)
     }
     steel('paint',(f+top)/2,top-f,0,paint);steel('steel',f+foot/2,foot,.012,base)
-    if(look.band!==undefined)steel('paint',f+1.62,.3,.012,look.band)
+    if(look.band!==undefined){
+      steel('paint',f+1.62,mid===undefined?.3:.42,.012,look.band)
+      if(mid!==undefined)steel('paint',f+1.62,.24,.018,mid)
+    }
   }else{
     b.box('paint',d,x,(f+top)/2,2*r,top-f,2*r,paint)
     b.box('steel',d,x,f+foot/2,2*r+.04,foot,2*r+.04,base)
@@ -333,7 +339,8 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
     b.pole('base',d,x,f+foot/2,drum,foot,0xdedaca)
     for(const h of [.2,1.05,foot-.03])b.pole('base',d,x,f+h,drum+.004,.02,0x8f8d84)
   }
-  b.pole('base',d+Math.max(r,drum)+.07,x,(f+top)/2,.045,top-f,0xc8cdcb)
+  // The downpipe runs in the hollow of an open column.
+  b.pole('base',d+(open?.075:Math.max(r,drum)+.07),x,(f+top)/2,.045,top-f,0xc8cdcb)
   b.face('shadow',d,x,f+.036,1.5,1.7,0,0xffffff,-HALF)
   if(drum)return
   for(const o of [-1,1]){
