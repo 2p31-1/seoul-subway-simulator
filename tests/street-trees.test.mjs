@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Batch,random} from '../src/scene/geometry.ts'
-import {streetTrees} from '../src/scene/street-trees.ts'
+import {streetTree,streetTrees} from '../src/scene/street-trees.ts'
 import {indexStreets} from '../src/scene/street-finish.ts'
 import {atEntrance,entrances} from '../src/scene/subway-entrances.ts'
 
@@ -96,4 +96,17 @@ test('posts and trees stay out of the entrances and the paving before the first 
   assert.ok(!atEntrance(90000,90000,1))
   assert.equal(draw({taken:()=>true}).matrices.length,0)
   assert.ok(draw({taken:()=>false}).matrices.length>0)
+})
+
+test('the species of a row follows the nearest station with a photograph',()=>{
+  const at=name=>entrances.find(e=>e.station===name)
+  const of=name=>{const e=at(name);return streetTree(e.x,e.z)}
+  for(const name of ['주엽','경마공원','둔촌오륜','새말','구파발','잠원','쌍문','미아사거리','샛강','가오리','삼양사거리','신사','혜화','남태령','정부과천청사','수리산','등촌','신목동','약수','수유','미아','여의도','송산'])
+    assert.ok(at(name)&&of(name),name)
+  assert.equal(of('백석'),undefined)
+  assert.equal(streetTree(90000,90000),undefined)
+  // A metasequoia narrows to its tip, a plane tree is broad at the top.
+  const top=k=>{const p=k.shape.attributes.position;let r=0;for(let i=0;i<p.count;i++)if(p.getY(i)>.99)r=Math.max(r,Math.hypot(p.getX(i),p.getZ(i)));return r}
+  assert.ok(top(of('주엽'))<.1&&top(of('신사'))>.45)
+  for(const k of [of('주엽'),of('신사'),of('수유')])assert.ok(k.foot>2.5&&k.height[0]>k.foot+2)
 })
