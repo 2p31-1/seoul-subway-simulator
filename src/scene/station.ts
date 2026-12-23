@@ -1059,7 +1059,7 @@ export class Station {
         // Square piers, often in another colour, carry the edge of the stairs.
         const pier=!isle&&d>stairs-1&&d<stairs+10?this.form?.beside:undefined
         const square=byDown||gate&&mouth?.[2]!=='round'||pier!==undefined
-        const round=beyond>0&&after(i)||drum>0||!square&&(detail.round??defaultRound)
+        const round=beyond>0&&after(i)&&!this.form?.afterSquare||drum>0||!square&&(detail.round??defaultRound)
         const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:mouth&&square?.34:finish?finish.radius*(round?1:gate?.55:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
         const delta=x===line?-s:s
@@ -1298,6 +1298,7 @@ export class Station {
   }
   private get stairWidth(){
     const lift=!!this.form?.lift
+    if(this.movingOnly)return 2*liftWidth+.12
     if(this.onIsland)return this.form?.flight?.[0]??this.form?.flightWidth??(lift?1.7:2.14)
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35,flightWidth}=this.form??{}
@@ -1312,9 +1313,11 @@ export class Station {
     const {t,c:{halfTrain}}=this
     return Array.from({length:t.count},(_,i)=>t.doors.map(dz=>this.st.d+halfTrain-(i+.5)*t.length-dz)).flat()
   }
+  /** Two escalators take the place of the steps. */
+  private get movingOnly(){return this.form?.lift==='only'&&!this.onIsland}
   private get lifts():[number,number]{
     const lift=this.form?.lift
-    return !lift?[0,0]:this.onIsland?[lift==='one'?0:1,1]:lift==='pair'?[0,2]:[1,0]
+    return !lift||this.movingOnly?[0,0]:this.onIsland?[lift==='one'?0:1,1]:lift==='pair'?[0,2]:[1,0]
   }
   /** A leaning wall leaves this much more room for the stairs. */
   private get lean(){return this.form?.tilt?leanDepth:0}
@@ -1350,7 +1353,7 @@ export class Station {
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     const head=this.hall?f+count*.157:y
     if(kind)flightSides(b,kind,d,x,f,count,width)
-    if(kind!=='lift')for(let j=0;j<count;j++){
+    if(kind!=='lift'&&!this.movingOnly)for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
@@ -1359,6 +1362,7 @@ export class Station {
     const [own,span]=this.stairWell,axis=turn>0?own:this.wall+this.farWall-own
     if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
       escalator(b,d,x+turn*o*(width/2+(k+.5)*liftWidth),f,count)
+    if(this.movingOnly)for(const o of [-1,1])escalator(b,d,x+o*liftWidth/2,f,count)
     // Broad flights have a double rail down the middle.
     if(width>=2.4&&kind!=='lift'&&!open)for(const q of [-.07,.07]){
       b.rod('steel',b.coord(d,x+q,f+.86),b.coord(d+count*.292,x+q,head+.86),.026,0xc9cbca)
@@ -1373,6 +1377,7 @@ export class Station {
       }else if(open){
         // Only the opening through the ceiling is walled.
         if(y-top>.02&&(o*turn>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        if(this.movingOnly)continue
         for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)
       }else{
         // The outside of the stair well carries the tiles of the platform wall.

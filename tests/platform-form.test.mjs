@@ -610,3 +610,32 @@ test('the narrow part of four Line 8 platforms has its lamps next to the wall',(
     assert.ok(row.every(t=>Math.abs(jut[1]-off-t)<.01),id)
   }
 })
+
+test('two escalators without steps climb from the platforms at Sindaebangsamgeori',()=>{
+  const {m,treads}=columns('K7','741'),steps=[],b=m.batch
+  assert.equal(treads.filter(t=>t.w>1.2).length,0)
+  b.box=(key,d,x,y,w)=>{if(key==='rubber'&&Math.abs(w-.94)<.001)steps.push(x)}
+  m.furniture()
+  assert.equal(new Set(steps.map(x=>x.toFixed(2))).size,4)
+  const [axis,span]=m.stairWell
+  for(const x of steps.filter(x=>x<0))assert.ok(Math.abs(x-axis)<span/2-.4)
+})
+
+test('square piers line the edge of the stairs at Cheonwang',()=>{
+  const {m,posts}=columns('K7','749'),near=posts.filter(p=>p.x<0)
+  assert.ok(near.length>=3&&near.every(p=>p.flat))
+  const [axis,span]=m.stairWell
+  for(const p of near)assert.ok(p.d>-9.6&&p.x-.42>axis+span/2-.01,String(p.d))
+})
+
+test('lamps at Yongmasan turn along the platform where it narrows',()=>{
+  const {plan,tracks}=departure(db,'K7',0,1),course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code==='723')
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),lamps=[],b=m.batch
+  for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+  b.sweep=()=>{};m.platform()
+  b.box=(key,d,x,y,w,h,l)=>{if(key==='lamp'&&h===.03&&x<-m.edge)lamps.push({d:d-st.d,w,l})}
+  m.canopy()
+  const step=m.form.jut[0],broad=lamps.filter(p=>p.d<step-3),narrow=lamps.filter(p=>p.d>step+3)
+  assert.ok(broad.length>10&&narrow.length>10)
+  assert.ok(broad.every(p=>p.w===m.form.lampSpan&&p.l<.3));assert.ok(narrow.every(p=>p.w<.3&&p.l>1))
+})
