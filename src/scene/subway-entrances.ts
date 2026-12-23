@@ -3,7 +3,7 @@ import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
-import {board,curved,exitShape,frameRoof,gate,portal,wedge} from './exit-shape.ts'
+import {board,curved,exitShape,frameRoof,gate,portal,ramp,wedge} from './exit-shape.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -116,6 +116,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     else if(shape==='curve')frameRoof(b,e,site,curved(e))
     else if(shape==='portal')portal(b,e,site)
     else if(shape==='wedge')wedge(b,e,site)
+    else if(shape==='ramp')ramp(b,e,site)
     else if(shape==='gate')gate(b,e,site)
     else if(form.pier)pierRoof(b,e,site)
     else if(arch){

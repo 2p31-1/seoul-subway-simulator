@@ -5,7 +5,7 @@ import {exitForm,tinted,type Site} from './stations/exit-form.ts'
 // Canopies of street exits, by the four kits seen in photographs. Exits
 // read one by one keep the roof of exit-form.json. See docs/seoul-exit-shape.md.
 type Exit={station:string,exit:string,roof:string,wall:string,width:number,length:number,apron:number[]}
-export type Shape='portal'|'wedge'|'gate'|'curve'|'slope'|'plain'
+export type Shape='portal'|'wedge'|'gate'|'curve'|'slope'|'ramp'|'plain'
 export type Totem='teal'|'black'|'blue'|'grey'|'amber'|'sky'|'aqua'|'plum'|'slate'
 const lists=new Map<string,Set<string>>(Object.entries(rows).map(([k,v])=>[k,new Set(v.flatMap(row=>{
   const [station,...exits]=row.split(' ')
@@ -20,7 +20,7 @@ export function exitShape(e:Exit){
   const id=e.station+'/'+e.exit,form=exitForm(e)
   // Slabs over glass walls belong to the kit with two broad front piers, and
   // slabs over low stone walls to the older one on four posts.
-  const known=(['portal','wedge','gate','curve','slope'] as const).find(k=>listed(k,id))??(listed('level',id)?'curve':undefined)
+  const known=(['portal','wedge','gate','curve','slope','ramp'] as const).find(k=>listed(k,id))??(listed('level',id)?'curve':undefined)
   const read=form.cap||form.pier||form.gate||form.visor||form.round||form.slope||form.glaze
   const shape:Shape=hoops(e)?'gate':e.roof==='open'||e.roof==='wall'||read?'plain':known??(
     e.roof==='slab'?e.wall==='glass'?'portal':'wedge':'plain')
@@ -81,12 +81,14 @@ export function portal(b:Batch,e:Exit,s:Site){
   b.quad('paint',s.point(-u,h(over),over),s.point(u,h(over),over),s.point(u,2.99,over),s.point(-u,2.99,over),rim)
   b.quad('paint',s.point(-u,2.74,back+.1),s.point(u,2.74,back+.1),s.point(u,3.05,back+.1),s.point(-u,3.05,back+.1),rim)
 }
+/** White frames are painted, the others bare metal (19301). */
+const skin=(color:number)=>Math.min(color>>16,color>>8&255,color&255)>0xe0?'paint':'steel'
 /** Glass between slim posts, from the kerb up to a rising or falling edge. */
 function panes(b:Batch,s:Site,u:number,from:number,to:number,top:(v:number)=>number,color:number,glass=0xa9c4c4){
   const n=Math.max(1,Math.round((to-from)/1.5)),step=(to-from)/n
   for(let i=0;i<=n;i++){
     const v=Math.min(to-.05,Math.max(from+.05,from+i*step)),h=top(from+i*step)
-    if(h>1.12)s.box('steel',u,(1.03+h)/2,v,.07,h-1.03,.07,color)
+    if(h>1.12)s.box(skin(color),u,(1.03+h)/2,v,.07,h-1.03,.07,color)
     if(i===n)continue
     const v0=from+i*step,v1=v0+step
     b.quad('glass',s.point(u,1.05,v0),s.point(u,1.05,v1),s.point(u,Math.max(1.06,top(v1)),v1),s.point(u,Math.max(1.06,h),v0),glass)
@@ -102,6 +104,26 @@ export function wedge(b:Batch,e:Exit,s:Site){
   prism(b,s,'steel',plate(-u,u,v0,v1,rim[0]),plate(-u,u,v0,v1,rim[1]),0xb9b6b0)
   prism(b,s,'base',plate(-u+.62,u-.62,v0+.62,v1-.62,2.66),plate(-u+.02,u-.02,v0+.02,v1-.02,rim[0]),0xdad7d0)
   for(const v of [front+1.4,back-1.3])s.box('lamp',0,2.65,v,w*.45,.02,.16,0xf3f4e6)
+}
+/** Stainless roof at the end of Incheon Line 1. It rises towards the street
+ * over a leaning front and falls to the far end, tall glass below (18708). */
+export function ramp(b:Batch,e:Exit,s:Site){
+  const {width:w,length:l}=e,edge=w/2-.13,front=-l/2,back=l/2
+  const side=Math.min(.3,...e.apron.slice(0,2)),u=w/2+side,v0=front-nose(e,1.5),v1=back+Math.min(.2,e.apron[3])
+  // Underside of the roof, and its edge that thins towards the back.
+  const soffit=(v:number)=>3.5-1.1*(v-v0)/(v1-v0),deep=(v:number)=>.46-.2*(v-v0)/(v1-v0)
+  const line=(o:number,at:(v:number)=>number):Corner[]=>[[-o,at(v0),v0],[o,at(v0),v0],[o,at(v1),v1],[-o,at(v1),v1]]
+  prism(b,s,'steel',line(u,soffit),line(u,v=>soffit(v)+deep(v)),0xb4b4b2)
+  // The front leans in below the edge and carries three vents.
+  const lip=(o:number,v:number,h:number)=>s.point(o,soffit(v)-h,v)
+  b.quad('steel',lip(-u,v0,0),lip(u,v0,0),lip(u-.12,v0+.7,.3),lip(-u+.12,v0+.7,.3),0x9b9c9c)
+  for(const o of [-.5,0,.5])b.quad('paint',lip(o*w-.22,v0+.16,.085),lip(o*w+.22,v0+.16,.085),lip(o*w+.22,v0+.46,.215),lip(o*w-.22,v0+.46,.215),0xd6d7d5)
+  b.quad('base',s.point(-u+.12,soffit(v0+.7)-.3,v0+.7),s.point(u-.12,soffit(v0+.7)-.3,v0+.7),s.point(u-.12,soffit(v1)-.04,v1),s.point(-u+.12,soffit(v1)-.04,v1),0x8f9091,1.2)
+  for(const k of [-1,1]){
+    panes(b,s,k*edge,front+.5,back,v=>soffit(v)-.12,0x8d9092)
+    for(const v of [front+.5,front+1.9])b.rod('steel',s.point(k*(edge-.1),1.02,v+.9),s.point(k*(edge-.1),soffit(v)-.2,v),.09,0x6d7073)
+  }
+  for(const v of [front+1.4,back-1.6])s.box('lamp',0,soffit(v)-.24,v,w*.3,.02,.14,0xf3f4e6)
 }
 /** Tapering metal frame round the mouth, leaning out over the steps, with a
  * plain glass box behind it. */
@@ -199,11 +221,11 @@ export function frameRoof(b:Batch,e:Exit,s:Site,height:(v:number)=>number,from=-
   const {width:w,length:l}=e,edge=w/2-.13,back=l/2,n=6,at=(i:number)=>from+(back-from)*i/n
   for(let i=0;i<=n;i++){
     const v=at(i),h=height(v)
-    s.box('steel',0,h-.03,Math.min(back-.05,v+.05),w,.09,.09,color)
+    s.box(skin(color),0,h-.03,Math.min(back-.05,v+.05),w,.09,.09,color)
     if(i===n)continue
     const z=at(i+1),y=height(z)
     b.quad('glass',s.point(-w/2,h+.03,v),s.point(-w/2,y+.03,z),s.point(w/2,y+.03,z),s.point(w/2,h+.03,v),0x9fc4c2)
-    for(const side of [-1,1])b.rod('steel',s.point(side*edge,h,v),s.point(side*edge,y,z),.065,color,.13)
+    for(const side of [-1,1])b.rod(skin(color),s.point(side*edge,h,v),s.point(side*edge,y,z),.065,color,.13)
   }
   for(const side of [-1,1]){
     panes(b,s,side*edge,from,back,height,color)
