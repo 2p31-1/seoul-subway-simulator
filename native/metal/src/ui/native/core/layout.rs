@@ -109,6 +109,12 @@ impl<A> Node<A> {
         let (w, h) = (l.size.width - x - l.border.right - l.padding.right, l.size.height - y - l.border.bottom - l.padding.bottom);
         [x, y, w.max(0.), h.max(0.)]
     }
+    /// Whether a point of the window is on the letters of a text.
+    pub fn on_letters(&self, x: f32, y: f32, grid: f32) -> bool {
+        let Content::Text(items) = &self.content else { return false };
+        let ([l, t, ..], [left, top, ..]) = (self.area(), self.content_area());
+        inline::on_letters(items, &self.lines, [l + left, t + top], [x, y], grid)
+    }
     /// Border box in the window.
     pub fn area(&self) -> Area {
         hull(self.matrix, [0., 0., self.layout.size.width, self.layout.size.height])
