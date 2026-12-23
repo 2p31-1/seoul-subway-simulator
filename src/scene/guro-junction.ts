@@ -34,10 +34,38 @@ const atlas:Pair[][]=[
 // The south leg of the Guro triangle (311725616 / 187632629).
 const triangle:Pair[]=[[927,154],[872,131],[844,118],[817,104],[788,85],[764,64],[746,44],[729,21],[711,-12],[702,-37],[693,-72],[689,-105],[692,-143],[698,-176],[713,-217],[733,-252],[783,-329],[816,-370],[837,-395],[898,-473]]
 
+// The two upper roads run on as twin viaducts towards Gasan Digital Complex
+// (OSM 311725666, 311747037), join (625513373, 311725641) and come down to the
+// other tracks on 773670504. Cab window footage 1,016-1,177 m after Gasan
+// (#54175-#54177) shows the plain concrete side. Heights are estimates.
+const beyond:Record<number,Pair[]>={
+  2:[[871,-473],[891,-493],[1129,-728],[1231,-827],[1272,-867],[1381,-971],[1438,-1029],[1470,-1068],[1499,-1111],[1539,-1180],[1605,-1297],[1690,-1453]],
+  8:[[900,-511],[1124,-733],[1164,-770],[1231,-827]]
+}
+/** Players on the low roads, who pass beside the viaducts. */
+const lowRoads=new Set([0,4,9,10])
+const deckEnd=1950
+const fall=[[0,27.3],[300,26.4],[400,26.2],[505,25.4],[800,22.8],[1000,21],[1100,20.55],[9999,20.55]]
+const heightAt=(s:number)=>{
+  let i=1
+  while(fall[i][0]<s)i++
+  const [a,p]=fall[i-1],[b,q]=fall[i]
+  return mix(p,q,(s-a)/(b-a))
+}
+const nearPath=(row:Pair[],u:number,q:number,room:number)=>{
+  for(let i=1;i<row.length;i++){
+    const [a,l]=row[i-1],[b,r]=row[i],dx=b-a,dz=r-l
+    const f=Math.max(0,Math.min(1,((u-a)*dx+(q-l)*dz)/(dx*dx+dz*dz)))
+    if(Math.hypot(a+f*dx-u,l+f*dz-q)<room)return true
+  }
+  return false
+}
+
 export function guroRightOfWay(c:Course,x:number,z:number){
   if(guroStation(c)===undefined)return false
   if(guroMappedYard(c,x,z))return true
   const u=-.663*(x+8460.7)+.748*(z-6938.5),q=-.748*(x+8460.7)-.663*(z-6938.5)
+  if(u>865&&u<1700&&q< -465&&lowRoads.has(guroPlayer(c))&&Object.values(beyond).some(row=>nearPath(row,u,q,3.1)))return true
   if(u<143||u>1090||q< -550||q>245)return false
   for(const p of [...atlas,triangle]){
     for(let i=1;i<p.length;i++){
@@ -58,7 +86,9 @@ export function guroBounds(c:Course){
 }
 type Junction=NonNullable<ReturnType<typeof guroBounds>>
 const guil=new Map([[3,0],[1,9.4],[5,-2.5],[7,-7.5]])
-const mates=[2,3,0,1,8,7,7,5,4,10,9]
+// From the low roads the neighbour is the other low road; the upper pair keeps
+// its own place beside them.
+const mates=[4,3,0,1,9,7,7,5,4,10,9]
 function sample(row:Pair[],t:number):Pair{
   let i=1
   while(i<row.length-1&&knots[i]<t)i++
@@ -91,7 +121,7 @@ function grade(i:number,t:number){
 
 type Axis={t:number,p:T.Vector3}
 type Road={id:number,nodes:Axis[]}
-type Plan={roads:Road[],clear:(p:T.Vector3,bottom:number,top:number,r:number,skip?:number)=>boolean}
+type Plan={roads:Road[],beyond:Road[],clear:(p:T.Vector3,bottom:number,top:number,r:number,skip?:number)=>boolean}
 const plans=new WeakMap<Course,Plan>()
 function build(c:Course,j:Junction){
   const {player,start}=j,dir=c.dir
@@ -160,7 +190,23 @@ function build(c:Course,j:Junction){
     }
     return true
   }
-  return {roads,clear}
+  // Beyond the fork the mapped points take over within sixty metres.
+  const more=lowRoads.has(player)?[2,8].map(id=>{
+    const from=roads[id].nodes.at(-1)!,nodes:Axis[]=[from],points=beyond[id].map(world)
+    const off=from.p.clone().sub(points[0]);off.y=0
+    let s=0
+    for(let i=1;i<points.length&&s<1100;i++){
+      const u=points[i-1],v=points[i],n=Math.ceil(u.distanceTo(v)/5),step=u.distanceTo(v)/n
+      for(let k=1;k<=n&&s<1100;k++){
+        s+=step
+        const p=u.clone().lerp(v,k/n).addScaledVector(off,1-smoothstep(0,60,s))
+        p.y=mix(from.p.y,heightAt(s),smoothstep(0,120,s))
+        nodes.push({t:1100+s,p})
+      }
+    }
+    return {id:100+id,nodes}
+  }):[]
+  return {roads,beyond:more,clear}
 }
 
 function layout(c:Course,j:Junction){
@@ -170,6 +216,7 @@ function layout(c:Course,j:Junction){
 }
 export {layout as guroJunctionLayout}
 export function guroUpperRoad(id:number,t:number){
+  if(id>=100)return t<deckEnd
   return (id===0||id===2||id===4)&&t>262||id===3&&t>620||id===8&&t>515||id===atlas.length
 }
 
@@ -187,11 +234,8 @@ export function guroTraffic(c:Course,d:number,inner:boolean){
 
 const girder=new T.BoxGeometry(),up=new T.Vector3(0,1,0)
 const steel=0x648584,edge=0x9db3aa
-export function guroJunction(b:Batch,a:number,z:number,j:Junction){
-  const c=b.course
-  const {roads,clear}=layout(c,j)
-  const gauge=railCentre(c.line.train.gauge)
-  const beam=(u:T.Vector3,v:T.Vector3,key:string,width:number,h:number,color:number,roll=0)=>{
+function beams(b:Batch){
+  return (u:T.Vector3,v:T.Vector3,key:string,width:number,h:number,color:number,roll=0)=>{
     const axis=v.clone().sub(u),length=axis.length()
     axis.normalize()
     const side=new T.Vector3().crossVectors(up,axis).normalize()
@@ -200,6 +244,12 @@ export function guroJunction(b:Batch,a:number,z:number,j:Junction){
     m.scale(new T.Vector3(width,h,length+.048)).setPosition(u.clone().lerp(v,.5))
     b.add(girder,key,m,color)
   }
+}
+export function guroJunction(b:Batch,a:number,z:number,j:Junction){
+  const c=b.course
+  const {roads,clear}=layout(c,j)
+  const gauge=railCentre(c.line.train.gauge)
+  const beam=beams(b)
   // These supports follow the actual wire grid, even in the reverse
   // direction. Where an overpass is close, use a suspended arm.
   supports(a,z,d=>{
@@ -219,6 +269,16 @@ export function guroJunction(b:Batch,a:number,z:number,j:Junction){
     b.rod('steel',b.coord(d,post,5.41),b.coord(d,post*.6,6.44),.035,0x858580)
     suspension(b,d,0,side,6.4)
   })
+  drawRoads(b,a,z,j,roads,clear,beam,gauge)
+}
+/** The upper roads after the fork, beside the player's low road. */
+export function guroViaducts(b:Batch,a:number,z:number,j:Junction){
+  if((z-j.start)*b.course.dir<1100&&(a-j.start)*b.course.dir<1100)return
+  const {beyond,clear}=layout(b.course,j)
+  if(beyond.length)drawRoads(b,a,z,j,beyond,clear,beams(b),railCentre(b.course.line.train.gauge))
+}
+function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan['clear'],beam:ReturnType<typeof beams>,gauge:number){
+  const c=b.course
   for(const {id,nodes} of roads){
     const player=id===j.player
     for(let i=1;i<nodes.length;i++){
