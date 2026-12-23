@@ -648,10 +648,10 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // The floor is polished: reflections keep to the shape of the lamp.
   const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
     :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
-  const shape={left,right,a,z,gate,y,top}
+  const shape={left,right,a,z,gate,y,top,lane}
   if(vault)nineVault(b,left,right,loft,z,top,top+tall)
   const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):own?ownCeiling(b,st.stop.code,shape):undefined
-  if(nine)nineBeds(b,st.stop.code,shape,mouths[0],lane)
+  if(nine)nineBeds(b,st.stop.code,shape,mouths[0])
   if(lights==='line')for(const [u,v,h] of [[a,loft,top],[loft,z,top+tall]] as const)if(v>u)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     b.sweep('steel',u+.4,v-.4,[[x-w,h],[x-w,h-.045],[x+w,h-.045],[x+w,h]],0xc6c9c8)

@@ -1,6 +1,6 @@
 import {PI,type Batch} from '../geometry.ts'
 
-type Room={left:number,right:number,a:number,z:number,gate:number,y:number,top:number}
+type Room={left:number,right:number,a:number,z:number,gate:number,y:number,top:number,/** The tactile path through the gates. */lane:number}
 type Skip=(d:number,x:number)=>boolean
 
 /** Flat ring or disc round (d,x) at height h. */
@@ -16,7 +16,7 @@ function hoop(b:Batch,key:string,d:number,x:number,low:number,high:number,r:numb
 
 // Ticket halls of Line 9 with a ceiling of their own. Sizes and places are
 // estimated from the columns. Returns where the ordinary lamps are left out.
-export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top}:Room):Skip|undefined{
+export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:Room):Skip|undefined{
   const mid=(left+right)/2,wide=right-left
   if(id==='928'){
     // Samseong Jungang: bright bars cross each other in a long tray between
@@ -64,6 +64,34 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top}:Room):
     }
     for(const k of [1.25,r-.35])annulus(b,'paint',d,x,y+.012,k-.13,k+.13,0xdadad4)
     return (u,v)=>Math.hypot(u-d,v-x)<r+.4
+  }
+  if(id==='932'){
+    // Seokchon Gobun: a night sky with small stars over the great bed, inside
+    // a lit cove. Photos 19275, 30186 and 39168.
+    const {d,x,long,half}=islet(left,lane,gate,z),n=36,h=top-.03
+    const p=(i:number,k:number,v=h)=>b.coord(d+Math.cos(i*2*PI/n)*(long+k),x+Math.sin(i*2*PI/n)*(half+k),v)
+    for(let i=0;i<n;i++){
+      b.quad('paint',p(i,0),p(i+1,0),b.coord(d,x,h),b.coord(d,x,h),0x2b2529)
+      b.quad('light',p(i,0,top-.16),p(i+1,0,top-.16),p(i+1,0,top),p(i,0,top),0x4a4246)
+      b.quad('light',p(i,0,top-.16),p(i,.12,top-.16),p(i+1,.12,top-.16),p(i+1,0,top-.16),0xe6e7e3)
+      b.quad('strip',p(i,.12,top-.05),p(i,.42,top-.02),p(i+1,.42,top-.02),p(i+1,.12,top-.05),0xf3f7fb)
+    }
+    for(let i=0;i<90;i++){
+      const t=i*2.39996,k=Math.sqrt((i+.5)/90)*.95,size=i%7?.02:.036
+      b.box('strip',d+Math.cos(t)*k*long,x+Math.sin(t)*k*half,h-.008,size,.004,size,0xf4f7ff)
+    }
+    return (u,v)=>((u-d)/(long+.7))**2+((v-x)/(half+.7))**2<1
+  }
+  if(id==='930'){
+    // Sports Complex: round wells of light between small downlights.
+    // Photos 43149, 32330 and 25938.
+    const rows=Math.max(2,Math.round(wide/5.2))
+    for(let i=0,d=a+1.6;d<z-1;d+=3.4,i++)for(let j=0;j<rows;j++){
+      const x=left+wide*(j+.5)/rows
+      annulus(b,'strip',d,x,top-.012,0,.5,0xf3f7fb,20);hoop(b,'light',d,x,top-.07,top,.56,0xc9ccca,20);annulus(b,'light',d,x,top-.07,.5,.56,0xe9eae7,20)
+      if(j<rows-1)b.box('lamp',d+1.7,x+wide/rows/2-.02*(i%2),top-.012,.16,.02,.16,0xfffaf0)
+    }
+    return ()=>true
   }
   if(id==='936'){
     // Olympic Park: thin pale hoops of three sizes hang
@@ -154,19 +182,56 @@ function plant(b:Batch,d:number,x:number,y:number,h:number,seed:number){
     }
   }
 }
+/** Oval left of the tactile path, clear of the machines on the wall. */
+function islet(left:number,lane:number,gate:number,z:number){
+  const from=left+1.75,to=lane-1.25
+  return {d:(gate+4.7+z-4.3)/2,x:(from+to)/2,long:(z-4.3-gate-4.7)/2,half:Math.max(1.2,Math.min(3.4,(to-from)/2))}
+}
+/** Leaves crowding over a wall across the end of the hall. */
+function greenWall(b:Batch,d:number,l:number,r:number,low:number,high:number){
+  const n=Math.floor((r-l)*(high-low)*17)
+  for(let i=0;i<n;i++){
+    const x=l+(i*.61803%1)*(r-l),h=low+(i*.75488%1)*(high-low),size=.1+.09*((i*7)%5)/4,t=i*1.9,out=.05+.13*((i*3)%4)/3
+    const p=(k:number,o:number,e:number)=>b.coord(d-out-e,x+Math.cos(t)*k-Math.sin(t)*o,h+Math.sin(t)*k+Math.cos(t)*o)
+    b.quad('base',p(-size,0,0),p(0,size*.45,.03),p(size,0,.05),p(0,-size*.45,.03),[0x4a7a35,0x6b8f3a,0x37612d,0x8a9a3e,0x2f5530][i%5])
+  }
+}
 /** Planted beds in the halls of Line 9. The lane is the tactile path. */
-export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top}:Room,mouth:number,lane:number){
-  if(id==='931'){
+export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,mouth:number){
+  if(id==='932'){
+    // Seokchon Gobun: a great oval bed with small trees and red flowers.
+    const {d,x,long,half}=islet(left,lane,gate,z),n=22,line=Array.from({length:n},(_,i):Spot=>[d+Math.cos(i*2*PI/n)*(long-.35),x+Math.sin(i*2*PI/n)*(half-.35)])
+    const plants=Array.from({length:26},(_,i):[number,number,number]=>{
+      const t=i*2.39996,k=Math.sqrt((i+.5)/26)*.78
+      return [d+Math.cos(t)*k*long,x+Math.sin(t)*k*half,i%4===0?1.9:i%4===1?1.3:.6]
+    })
+    bed(b,y,line,plants,0xc9c7c1)
+    for(let i=0;i<40;i++){
+      const t=i*2*PI/40,k=.72+.05*(i%3)
+      if(i%5>1)b.box('base',d+Math.cos(t)*k*(long-.35),x+Math.sin(t)*k*(half-.35),y+.4+.04*(i%2),.13,.1,.13,0xb8322f,t)
+    }
+  }
+  if(id==='931'||id==='933'){
     // Samjeon: a long bed before a wall of dark split stone. Photo 39176.
+    // Seokchon has paler courses. Photo 44595.
     const l=left+.45,r=mouth-1.9,d=z-1.35
     if(r-l<2)return
-    b.quad('granite',b.coord(z-.03,l,y+.4),b.coord(z-.03,l,top-.45),b.coord(z-.03,r,top-.45),b.coord(z-.03,r,y+.4),0x3b4048)
+    b.quad('granite',b.coord(z-.03,l,y+.4),b.coord(z-.03,l,top-.45),b.coord(z-.03,r,top-.45),b.coord(z-.03,r,y+.4),id==='933'?0x7d807f:0x3b4048)
     for(let h=y+.62;h<top-.5;h+=.24)b.box('base',z-.036,(l+r)/2,h,r-l,.012,.012,0x272b31)
     const m=(l+r)/2
     b.box('wall-panel',z-.35,m,(y+top)/2,1.05,top-y,.7,0xdcdcd7)
     bed(b,y,[[d,l],[d,r],[z-.04,r],[z-.04,l]],[-.42,-.3,-.19,.19,.29,.4].map((k,i)=>[z-.65,m+(r-l)*k,i%3===1?.7:1.75-.2*(i%2)]),0xb9b6ae)
   }
-  if(id==='938'){
+  if(id==='937'){
+    // Dunchon Oryun: climbing plants cover the stone behind a low bed. Photo 39126.
+    const l=left+.45,r=mouth-1.9,d=z-1.25
+    if(r-l<2)return
+    b.quad('granite',b.coord(z-.03,l,y+.3),b.coord(z-.03,l,top-.4),b.coord(z-.03,r,top-.4),b.coord(z-.03,r,y+.3),0x6f7270)
+    greenWall(b,z-.03,l+.1,r-.1,y+.6,top-.45)
+    bed(b,y,[[d,l],[d,r],[z-.04,r],[z-.04,l]],Array.from({length:7},(_,i):[number,number,number]=>[z-.6,l+(r-l)*(i+.5)/7,i%2?.6:.85]),0xd2d1cb)
+  }
+  if(id==='938'||id==='919'){
+    // Heukseok keeps shrubs behind a dark kerb. Photo 47165.
     // VHS Medical Center: a long bed with a curved kerb and tall palms by the
     // way to the exits. Photos 39116 and 30173.
     const column=left+(right-left)*.34,x=(column+lane+.3)/2,half=Math.min(1.45,(lane-column-1.2)/2)
@@ -178,7 +243,7 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top}:Room,mouth:
     }
     const plants:[number,number,number][]=[]
     for(let i=0,d=p+.8;d<q-.5;d+=.75,i++)plants.push([d,x+(i%2?-1:1)*half*.36,i%3===0?2-.3*(i%2):i%3===1?.75:1.35])
-    bed(b,y,line,plants,0xcfcdc6)
+    bed(b,y,line,plants,id==='919'?0x55575a:0xcfcdc6)
   }
   if(id==='926'){
     // A bed follows the wall behind the round light. Photo 25031.

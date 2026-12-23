@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {nineBeds,nineCeiling,nineVault} from '../src/scene/stations/nine-ceiling.ts'
 
-const room={left:-8,right:18,a:12,z:50,gate:32,y:7,top:10.2}
+const room={left:-8,right:18,a:12,z:50,gate:32,y:7,top:10.2,lane:8.4}
 function draw(id,beds,vault){
   const points=[],b={
     coord:(d,x,y)=>new T.Vector3(x,y,d),
@@ -14,11 +14,11 @@ function draw(id,beds,vault){
     sweep:(_,a,z,p)=>{for(const [x,y] of p)points.push(new T.Vector3(x,y,a),new T.Vector3(x,y,z))}
   }
   if(vault)return nineVault(b,room.left,room.right,room.gate+3.4,room.z,room.top,room.top+3.9),{points}
-  return {points,skip:beds?nineBeds(b,id,room,2,8.4):nineCeiling(b,id,room)}
+  return {points,skip:beds?nineBeds(b,id,room,2):nineCeiling(b,id,room)}
 }
 
 test('special ceilings of Line 9 stay inside the hall and above the heads',()=>{
-  for(const id of ['926','928','929','934','936','937']){
+  for(const id of ['926','928','929','930','932','934','936','937']){
     const {points}=draw(id)
     assert.ok(points.length>20)
     for(const p of points){
@@ -26,7 +26,7 @@ test('special ceilings of Line 9 stay inside the hall and above the heads',()=>{
       assert.ok(p.y<=room.y+.02||p.y>room.y+2.6&&p.y<=room.top+.001,`${id} ${p.y}`)
     }
   }
-  assert.equal(draw('930').points.length,0)
+  assert.equal(draw('915').points.length,0)
 })
 
 test('ordinary lamps give way to the ring and the crossing bars only',()=>{
@@ -37,7 +37,7 @@ test('ordinary lamps give way to the ring and the crossing bars only',()=>{
 })
 
 test('planted beds keep off the tactile path and the way out',()=>{
-  for(const id of ['926','931','938']){
+  for(const id of ['919','926','931','932','933','937','938']){
     const {points}=draw(id,true)
     assert.ok(points.length>200,id)
     for(const p of points){
@@ -45,7 +45,7 @@ test('planted beds keep off the tactile path and the way out',()=>{
       assert.ok(p.x<8.2&&(p.z<room.z-3||p.x<1),`${id} blocks the way at ${p.x} ${p.z}`)
     }
   }
-  assert.equal(draw('930',true).points.length,0)
+  assert.equal(draw('915',true).points.length,0)
 })
 
 test('the vault of Express Bus Terminal springs from the walls and stays under its lid',()=>{
