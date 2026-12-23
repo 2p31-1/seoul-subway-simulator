@@ -68,6 +68,7 @@ import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
 import {deckDress,hallFooting} from './stations/bridge-hall.ts'
 import {mirrorLamps} from './floor-mirror.ts'
+import {bareSlab,slabServices} from './stations/line1-services.ts'
 import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,stationHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
@@ -1637,6 +1638,9 @@ export class Station {
         if(survey.mesh)for(let d=a;d<z;d+=pitch)
           for(const [l,r] of well&&d>well[0]&&d<well[1]?around(roofMin,roofMax):[[roofMin,roofMax]])
             b.box('base',d,(l+r)/2,y+.11,r-l,.14,.036,ceiling)
+      }else if(bareSlab(this.c.line.code,st.stop.code)){
+        sheet((u,v,l,r)=>b.sweep('base',u,v,[[l,y+.043],[r,y+.043]],ceiling,1,4.2))
+        slabServices(b,st.stop.code,this.aprons,y,lengths)
       }else if(this.finish)sheet((u,v,l,r)=>b.sweep('ceiling-panel',u,v,[[l,y+.043,this.finish!.ceiling],[r,y+.043,this.finish!.ceiling]],ceiling,finishPitch['ceiling-panel'],4.2,undefined,undefined,false,undefined,this.origin(finishPitch['ceiling-panel'])))
       else{
         const div=ginza?1.44:kyobashi?1.16:this.luxury?.207:this.metal?.38:.56
