@@ -484,6 +484,13 @@ export function timberSeat(b:Batch,d:number,x:number,f:number,color:number){
   b.face('shadow',d,x,f+.03,1.1,2.7,0,0xffffff,-HALF)
 }
 
+/** Dobongsan (#783, #26750): thick timber top on two pale stone blocks. */
+function stoneSeat(b:Batch,d:number,x:number,f:number){
+  b.box('base',d,x,f+.45,.44,.09,1.7,0xb98a55)
+  for(const s of [-1,1])b.box('granite',d+s*.5,x,f+.2,.4,.4,.42,0xb9b6ae)
+  b.face('shadow',d,x,f+.03,1.05,2.4,0,0xffffff,-HALF)
+}
+
 export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hall){
   const h=top-f,y=(top+f)/2
   if(hall.post==='round'){
@@ -977,6 +984,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         // Seodongtan (#25522, #30609): grey stone plinths under the posts.
         if(st.stop.code==='P157-1')for(const u of rows)b.box('granite',d,x+u,f+.1,.86,.2,.86,0x85868a)
         if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f,st.stop.code==='P167')
+        if(i%2===1&&!stair&&st.stop.code==='113')stoneSeat(b,d+c.dir*1.35,x+rows[0],f)
         if(i%6===2&&!stair&&phoneStops.has(st.stop.code))postPhone(b,d,x+rows[0],fence?-fence:side,f)
         if(form.roof==='wing'&&!stair&&!plain.has(st.stop.code))for(const o of [-1,1])
           b.rod('paint',b.coord(d,x+o*.12,valley-1.05),b.coord(d,x+o*1.72,section(form,r,reach)(1.72)-.16),.05,look.beam??0xa9b1ac,.11)
@@ -1000,7 +1008,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         if(roomStops.has(st.stop.code))islandRoom(b,d,x,f)
         else platformShop(b,d,x,f,shopStops[st.stop.code])
       }
-      else if(kind===1||kind===3){
+      else if((kind===1||kind===3)&&st.stop.code!=='113'){
         const seat=look.bench??0x8a5a35
         timberSeat(b,d,leaning||wallSeats[st.stop.code]?x+(fence||side)*(w/2-(wallSeats[st.stop.code]??.52)):x,f,seat)
       }

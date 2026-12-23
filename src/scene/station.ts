@@ -99,6 +99,9 @@ const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K314:[0xe3e
 // The studs at the doors are ochre like the rest of the row at Daebang (#20101)
 // and Geumcheon-gu Office (#279), not red.
 const ochreDoors=new Set(['137','P144'])
+// Dobongsan (#783, #26750): studs at the doors; the ochre row runs only at the
+// ends of the platform, where it turns across it.
+const endGuide=new Set(['113'])
 const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
   batch:Batch
@@ -506,7 +509,11 @@ export class Station {
         if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads&&!this.padded){
           const mark=x-s*.64
           // One row of ochre studs on the Line 1 surface platforms (#20497, #20490, #285).
-          if(this.outdoor&&this.c.line.code.startsWith('K1'))b.sweep('door-studs',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
+          if(this.outdoor&&this.c.line.code.startsWith('K1')){
+            const runs=endGuide.has(st.stop.code)?[[a,a+7],[z-7,z]]:[[a,z]]
+            for(const [p,q] of runs)b.sweep('door-studs',p,q,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
+            if(runs.length>1&&s<0)for(const d of [a+2.4,z-2.4])b.sweep('door-studs',d-.152,d+.152,[[left+.8,f+.014],[right-.8,f+.014]],0xdba951,.304,2)
+          }
           else{
             b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],tactile,.304,2)
             const x2=mark-s*.23
