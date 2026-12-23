@@ -41,5 +41,4 @@ export const rows:NoiseRow[]=[
   ['K2S','용답','신답',.86,.93,1,'masonry'],
   // WNrVquvm1oM 06:17–06:41 / vyAV_E1JS3A 01:07–01:29 역방향 좌창.
   ['K2S','신답','용두',.10,.41,-1,'mesh'],
-  ['K2S','신답','용두',.12,.30,1,'greenMesh'],
 ]

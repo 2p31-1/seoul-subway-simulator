@@ -60,6 +60,7 @@ import {terminalMarkers} from './terminal-markers.ts'
 import {tunnelCover} from './tunnel-cover.ts'
 import {drawHapjeongHood} from './hapjeong-hood.ts'
 import {drawSindorimHood} from './sindorim-hood.ts'
+import {banked,drawSindapBank} from './sindap-bank.ts'
 
 const offset=(x:number)=>()=>x
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -675,7 +676,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!banked(c,d,s)){
         // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
         const plain=c.line.code==='K2'
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:plain?0xb9b2a3:0x958d82)
@@ -1048,6 +1049,7 @@ function trackSpan(b:Batch,a:number,z:number){
   }
   drawHapjeongHood(b,a,z)
   drawSindorimHood(b,a,z)
+  drawSindapBank(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)
