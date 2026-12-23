@@ -12,6 +12,7 @@ import {bundang} from './bundang.ts'
 import {gyeonggang} from './gyeonggang.ts'
 import {finishPitch,floorFinish} from '../platform-finish.ts'
 import {gapAt} from '../way.ts'
+import {migeumWave} from './migeum-wall.ts'
 import {seohyeonBay} from './seohyeon-wall.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
@@ -108,8 +109,17 @@ export type Fit={
   tile?:'square'|'brick'|'upright'|'clay'|'herringbone'
   /** Coloured courses along the wall: height of the middle, width and colour. */
   bands?:[number,number,number][]
+  /** Painted ceiling strip across the platform, level with each column. */
+  crossing?:[width:number,color:number]
+  /** Painted ceiling strip along the lights over the doors, on islands. */
+  border?:[from:number,to:number,color:number]
+  /** Glazed wall beyond the outer tracks of an island, with name boards:
+   * colour, foot and its height, then coloured courses as in bands. */
+  across?:{wall:number,foot:[number,number],bands:[number,number,number][]}
   /** Stepped tile picture of Seohyeon round the name boards. */
   steps?:boolean
+  /** Green stepped wave of Migeum along the foot of the wall. */
+  wave?:boolean
   /** Folded steel sheet with upright ribs instead of wall panels. */
   ribbed?:boolean
   /** Colour of the fire cabinets, where they stand out from the wall. */
@@ -192,7 +202,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   b.sweep('cement',a,z,[[wall,y],[farWall,y]],fit.shell??0x55585b,2)
   // Concrete and cable brackets where the wall faces the track.
   for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)){
-    b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
+    if(fit.across)beyond(fit.across,x,s)
+    else b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
     for(const h of [.42,.71,3.84])b.sweep('steel',a,z,[[x+s*.015,h],[x+s*.015,h+.11]],0x494f53)
   }
   if(fit.median&&st.layout==='side')median(fit.median)
@@ -206,6 +217,23 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const s=fence,edge=s>0?left:right
     doorSide(edge,s)
     aisle(edge,s,width)
+  }
+
+  function beyond({wall,foot:[top,color],bands}:NonNullable<Fit['across']>,x:number,s:number){
+    const pitch=finishPitch['wall-square']/2
+    b.sweep('wall-square',a,z,[[x,-.41,.4],[x,f+top,.8]],tint(color,1.5),pitch)
+    b.sweep('wall-square',a,z,[[x,f+top,.8],[x,f+2.4,1],[x,y,.5]],tint(wall,1.5),pitch)
+    for(const [h,size,c] of bands)b.sweep(h>2?'paint':'wall-square',a,z,[[x+s*.012,f+h-size/2],[x+s*.012,f+h+size/2]],tint(c,h>2?1.8:1.5),pitch)
+    const {width:w=1.6,height:h=.8}=labels.plaque??{}
+    for(const d of marks(16,8))b.face(labels.nameFor(s<0),d,x+s*.05,f+1.88,w,h,s*HALF)
+  }
+
+  /** Strips of coloured panels across the ceiling between u=from and u=to. */
+  function crossings(at:(u:number)=>number,from:number,to:number,blocked:(d:number)=>boolean){
+    if(!fit.crossing)return
+    const pitch=fit.columns?.pitch??9.6
+    for(const d of marks(pitch,pitch/2))if(!blocked(d))
+      b.box('light',d,at((from+to)/2),roof-.006,Math.abs(to-from),.012,fit.crossing[0],tint(fit.crossing[1],.9))
   }
 
   /** Curved ribs in the clear stretch of wall between a name board and the machines. */
@@ -387,6 +415,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(fit.form==='battens')for(let u=width*.5+.12;u<width-.05;u+=.2){
       b.sweep('light',a,Math.min(z,Math.max(a,well)),[[at(u),roof+.12,.7],[at(u),roof],[at(u+.09),roof],[at(u+.09),roof+.12,.7]],0xaaa9a4)
     }
+    crossings(at,1.05,width-.03,d=>inWell(d,.3))
     fittings(at,width)
     if(fit.timber!==undefined)for(const [q,e] of flights){
       const [lo,hi]=[q-e*fit.timber[1],q+e*1.3].sort((p,o)=>p-o)
@@ -865,6 +894,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const plaque=labels.plaque,w=plaque?.width??1.6,h=plaque?.height??.8
     // Full-height glass panels fill the wall from the skirting to the ceiling.
     const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+(fit.level??1.62)+(plaque?.lift??0)
+    if(fit.wave)migeumWave(b,x,s,f,a,z,d=>inWell(d,-1.4))
     if(fit.steps)for(const [i,d] of marks(16,8*dir).entries())seohyeonBay(b,d,x,s,f,i%2>0,a,z)
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
@@ -971,8 +1001,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         else for(const s of [-1,1])b.box('light',d,centre+s*(1.5+span)/2,roof+.2,span-1.5,.4,.26,tint(fit.ceiling,.62))
       }
     }else for(const d of marks(1.35))if(!inWell(d,-1.3))b.box('light',d,centre,roof-.004,span*2,.008,.012,tint(fit.ceiling,.5))
+    crossings(u=>centre+u,-span,span,d=>inWell(d,.3))
     for(const s of [-1,1]){
       const at=(u:number)=>centre+s*(half-u)
+      if(fit.border)b.sweep('light',a,z,[[at(fit.border[0]),roof-.006],[at(fit.border[1]),roof-.006]],tint(fit.border[2],.9))
       for(const [row,kind,pitch] of fit.lights)for(const d of marks(pitch,pitch/2)){
         // Rows counted from the back wall belong to side platforms only.
         if(row<0||row>=half-1.5&&inWell(d,-1))continue
