@@ -106,12 +106,20 @@
 
 | 역 | 부품 | 사진 |
 |---|---|---|
+| 구파발 320 | 둥근 안내소의 흰 세로 기둥과 유리문, 문의 주황 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223113315197) |
 | 홍제 324 | 벽을 두르는 갈색 타일 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223113301443) |
-| 매봉 343 | 천장 아래 굵은 둥근 배관 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664074301) |
+| 잠원 338 | 바닥에 박은 붉은 네모 돌과 별 모양 금속판 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664065444) |
+| 매봉 343 | 천장 아래 굵은 둥근 배관 두 줄, 안내소의 흰 세로 기둥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664074301) |
 | 별내별가람 408 | 개찰구 옆 벽의 색유리 판. 그림은 옮기지 않고 색 조각만 둠 | [사진](https://commons.wikimedia.org/wiki/File:20240910_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_%EA%B0%9C%EC%B0%B0%EA%B5%AC.jpg) |
 | 쌍문 413 | 개찰구 앞에 갈색 받침과 머리를 단 유리 원통 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222718022559) |
-| 미아 415 | 개찰구 위 붉은 갈색 살 천장 | [사진](https://commons.wikimedia.org/wiki/File:Miasta04.jpg) |
+| 미아 415 | 개찰구 위 붉은 갈색 살 천장, 바닥을 비스듬히 건너는 짙은 띠, 안내소의 흰 세로 기둥 | [천장](https://commons.wikimedia.org/wiki/File:Miasta04.jpg), [바닥](https://m.blog.naver.com/qkrtmdwns0x/222719304012) |
+| 길음 417 | 네모 기둥 위아래의 갈색 세로 벽돌 띠, 안내소의 흰 세로 기둥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222659567011) |
+| 한성대입구 419 | 기둥 둘레 천장의 부챗살 원판 | [사진](https://commons.wikimedia.org/wiki/File:Hansungust02.jpg) |
+| 동대문 421 | 거리로 오르는 계단 옆벽의 은색 철판 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222616606081) |
 | 동대문역사문화공원 422 | 개찰구 옆 갈색 벽돌 벽과 막힌 아치 둘 | [사진](https://commons.wikimedia.org/wiki/File:Ddmstdm09.jpg) |
+| 명동 424 | 45도로 돌려 붙인 흰 타일 벽 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223075984446) |
+| 회현 425 | 벽의 숲 그림판 두 장. 그림은 새로 그린 것이고 사진의 파란 타일 벽은 만들지 않음 | [1](https://m.blog.naver.com/qkrtmdwns0x/222616551129) |
+| 4호선 서울역 426 | 붉은 벽돌에 밝은 벽돌이 엇물린 벽. 실제 만자 무늬를 단순하게 했고, 승강장으로 내려가는 계단 옆벽에는 아직 없음 | [사진](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_Subway_Line_4%29_20230408_008.jpg) |
 | 숙대입구 427 | 벽의 갈색 가로줄 두 쌍과 세 줄씩 선 세로줄 | [1](https://m.blog.naver.com/qkrtmdwns0x/222647597081), [2](https://m.blog.naver.com/qkrtmdwns0x/222647597081) |
 | 신용산 429 | 벽을 따라 계단꼴로 내려가는 파란 타일 | [1](https://commons.wikimedia.org/wiki/File:Q497868_Sinyongsan_A03.jpg), [2](https://m.blog.naver.com/qkrtmdwns0x/222786911736) |
 | 인덕원 440 | 천장의 청록 띠 사이를 비스듬히 잇는 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721792904) |

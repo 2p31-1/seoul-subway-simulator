@@ -790,7 +790,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const art=own&&ownHall(b,st.stop.code,shape,posts)
   if(!hall.windows&&!art)for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
   for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
-  lineHall(b,b.course.line.code.slice(0,2)+'/'+st.stop.code,shape)
+  const up=y+(hall.climb??0)*riser
+  lineHall(b,b.course.line.code.slice(0,2)+'/'+st.stop.code,{...shape,posts,ways:mouths.map(x=>({l:x-mouthWidth/2,r:x+mouthWidth/2,z,end:z+mouthRun(hall),top:up+2.48}))})
   if(nine&&Number(st.stop.code)<927)nineDesk(b,right,y,gate)
   if(nine)nineMural(b,st.stop.code,(left+right)/2,y,a)
   // Staff room, extinguishers and a hydrant.

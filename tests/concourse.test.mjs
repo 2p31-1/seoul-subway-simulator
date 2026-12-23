@@ -279,13 +279,19 @@ test('features of single halls on Lines 3 and 4 stay clear of the walk, the stai
     b.pole=(k,d,x,h,r,t)=>add(k,d,x,h-t/2,h+t/2,x-r,x+r,d-r,d+r)
     b.pipe=(k,u,v,x,h,r)=>add(k,(u+v)/2,x,h-r,h+r,x-r,x+r,u,v)
     b.sweep=(k,u,v,p)=>add(k,(u+v)/2,p[0][0],Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),u,v)
-    lineHall(b,key,{left,right,a,z,gate,y,top})
-    assert.ok(parts.length||key==='K4/440',key)
+    b.face=(k,d,x,h,w,t,yaw,_c,rx)=>rx?add(k,d,x,h,h,x-w/2,x+w/2,d-t/2,d+t/2):Math.abs(Math.sin(yaw))>.9?add(k,d,x,h-t/2,h+t/2,x,x,d-w/2,d+w/2):add(k,d,x,h-t/2,h+t/2,x-w/2,x+w/2)
+    // The posts as buildHall sets them, and the flights to the street.
+    const off=(right-left)*.34,posts=[-3.9,3.9,10.9].flatMap(d=>[left+off,right-off].map(x=>[gate+d,x,.42,2.95]))
+    lineHall(b,key,{left,right,a,z,gate,y,top,posts})
+    assert.ok(parts.length||key==='K4/440'||key==='K4/421',key)
     for(const p of parts){
       assert.ok(p.x0>=left-.001&&p.x1<=right+.001&&p.y0>=y-.001&&p.y1<=top+.001&&p.d0>=a-.001&&p.d1<=z+.001,key+' '+JSON.stringify(p))
       // Overhead, flat against a wall, or the drum in the open area.
       const wall=p.x1<left+.1||p.x0>right-.1
-      assert.ok(wall||p.y0>y+2.15||key==='K4/413'&&p.d0>gate+5&&p.d1<z-3&&p.d0>w1+1,key+' '+JSON.stringify(p))
+      assert.ok(wall||p.y0>y+2.15||key==='K4/413'&&p.d0>gate+5&&p.d1<z-3&&p.d0>w1+1
+        // In the floor, on a column or on the booth.
+        ||p.y1<y+.02||p.k==='hall-bars'&&posts.some(q=>Math.abs(p.d-q[0])<.4&&Math.abs(p.x-q[1])<.4)
+        ||Math.hypot(p.d-gate,p.x-right+2.15)<1.5,key+' '+JSON.stringify(p))
     }
   }
 })
