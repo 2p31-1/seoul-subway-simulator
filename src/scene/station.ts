@@ -503,7 +503,7 @@ export class Station {
         const color=parseInt(this.finish.inlay.slice(1),16)
         for(let i=-Math.floor((st.half-3)/6.2);i*6.2<st.half-3;i++)
           b.face('paving',st.d+i*6.2,(left+right)/2,f+.003,right-left-(this.finish.doors==='pads'?.24:1.9),.6,0,color,-HALF)
-        if(side>0&&this.finish.row==='centre'){
+        if(side>0&&this.finish.clad==='bond'){
           // Another band joins the columns, over a square around each foot.
           const mid=(left+right)/2
           b.sweep('paving',a,z,[[mid-.3,f+.005],[mid+.3,f+.005]],color,1.6)
@@ -1003,7 +1003,7 @@ export class Station {
     // Both long edges of an island are open, also where it lies on the right.
     const isle=s>0||this.isle,behind=this.isle?sidingAt(this.c,st.d):0
     const center=s>0?gap/2:this.isle?behind/2:(this.wall-e)/2
-    const row=isle&&this.finish?.row!==undefined,middle=row&&this.finish?.row==='centre'
+    const row=isle&&this.finish?.row!==undefined,middle=row&&(this.finish?.row==='centre'||this.c.line.code.startsWith('K2'))
     // Broad drums at Gongdeok stand well back from the doors (558, 3031).
     const drums=this.c.line.code==='Kc'&&st.stop.code==='K312'
     const column=row?center:s>0?e+2.5:-(e+(drums?3.45:this.isle?2.5:this.form?.row??2.35))
@@ -1144,7 +1144,8 @@ export class Station {
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
         const swap=detail.tiled!==undefined&&d>stairs-4&&d<stairs+7
-        const skin=byDown?0xe9e7e1:mouth?.[0]??pier??byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??(swap?detail.tiled:undefined)??detail.postColor??this.survey.postColor??paint
+        const stripes=finish?.stripes,coat=stripes&&i%3===1?parseInt(stripes[0].slice(1),16):undefined
+        const skin=coat??(byDown?0xe9e7e1:mouth?.[0]??pier??byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??(swap?detail.tiled:undefined)??detail.postColor??this.survey.postColor??paint)
         const stone=!byDown&&plastic?.octagon
         if(detail.tiled!==undefined){
           b.place(tileShaft(radius,shaft,true),'post-tile',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
@@ -1152,6 +1153,8 @@ export class Station {
         }else if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
         else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
         else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':'base',skin)
+        if(coat!==undefined)for(const k of [0,PI])
+          b.wrap('base',d,x,f+shaft/2,radius+.002,shaft,k,stripes![1+(i-1)/3%(stripes!.length-1)])
         if(stone){
           // The stone already carries its joints, plinth and head.
         }else if(ginza||kyobashi){
@@ -1493,6 +1496,13 @@ export class Station {
       const tile=kind?finishPitch[`wall-${kind}`]:b.kit.tile[wall as keyof typeof b.kit.tile]
       stairWalls(b,{d,lo:axis-span/2,hi:axis+span/2,sides:this.onIsland?[-1,1]:[turn],door:this.onIsland?0:-turn,count:low,f,y,
         wall,tile,color:pattern?.tile??detail.tile??this.survey.tile??this.palette[0],origin:this.origin(tile)})
+    }
+    if(this.finish?.drum){
+      // City Hall: brick column on a round of dark stone, 1.3 m across.
+      const at=d-3.4,r=.65
+      b.pole('paving',at,x,f+.006,r+.32,.012,0x4c4f52)
+      b.pole('post-brick',at,x,(f+y)/2,r,y-f,this.survey.postColor??0x963d2b)
+      b.pole('paint',at,x,f+2.3,r+.012,.24,parseInt(this.finish.drum.slice(1),16))
     }
     const board=Math.min(width,2.14)
     const middle=this.lifts[1]?axis:x

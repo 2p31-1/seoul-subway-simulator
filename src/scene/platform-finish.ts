@@ -16,8 +16,8 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
-export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',/** Every third column is painted in the first colour with upright bands of the others in turn. */stripes?:string[],/** A stout round column stands at the foot of the stairs, with a painted hoop in this colour. */drum?:string,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
+export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',stripes?:string[],drum?:string,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, yellow pads without a strip,
    * or a strip that stays yellow. */
   doors?:'studs'|'pads'|'line',

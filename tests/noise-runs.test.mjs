@@ -46,7 +46,8 @@ test('Sinnae walls follow shared Gyeongchun tracks, not the Gwangun feeder or tu
 test('line 2 branch and bridge remain separate; section export is finite',()=>{
   for(const dir of [1,-1]){
     const c=course('K2S',dir,'용답')
-    assert.ok(routeBarriers(c).some(r=>r.style==='greenMesh'&&r.side*c.layoutSign(r.first)===dir))
+    // Weeds climb to the street here, see sindap-bank.ts.
+    assert.ok(!routeBarriers(c).some(r=>r.style==='greenMesh'))
     assert.ok(!routeBarriers(c).some(r=>r.style==='teal'))
   }
   // The depot lies on the left of trains running from Sindap to Yongdap.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
-import {wallPattern} from '../src/scene/stations/wall-patterns.ts'
+import {paintWall,wallPattern} from '../src/scene/stations/wall-patterns.ts'
 import {Station} from '../src/scene/station.ts'
 
 function platform(route,id,dir){
@@ -69,3 +69,21 @@ for(const dir of [1,-1]){
     }
   })
 }
+
+test('the navy stripes of Gangnam close up towards both platform ends and stay on the wall',()=>{
+  const pattern=wallPattern('K2','222',1),quads=[]
+  const b={coord:(d,x,y)=>({d,x,y}),quad:(_key,p,q,r,s)=>quads.push([p,q,r,s]),sweep(){throw Error('no sweep')}}
+  paintWall(b,pattern,{a:-102,z:102,x:-3,sign:1,floor:1.124,top:4.2,centre:0,half:102,dir:1,wall:pattern.wall,light:()=>1})
+  for(const q of quads)for(const p of q)assert.ok(p.d>=-102&&p.d<=102&&p.y<=4.2)
+  const navy=(from,to)=>{
+    let sum=0
+    for(const [p,q] of quads)if(Math.abs(p.y+.36)<1e-9)sum+=Math.max(0,Math.min(q.d,to)-Math.max(p.d,from))
+    return sum/(to-from)
+  }
+  for(const s of [-1,1]){
+    const at=(u,v)=>s<0?navy(-v,-u):navy(u,v)
+    assert.ok(at(98,102)>.85,'navy at the end')
+    assert.ok(at(98,102)>at(93,97)&&at(93,97)>at(87,91),'fades inwards')
+  }
+  assert.ok(navy(-70,70)<.12&&navy(-70,70)>.02)
+})

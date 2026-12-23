@@ -61,6 +61,7 @@ import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 import {walledCut} from './stations/sindun.ts'
 import {stoneCut} from './stations/pungsan.ts'
+import {bankReach} from './sindap-bank.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -422,7 +423,7 @@ export class SeoulLand{
     return mouth<1&&walled(near+(near<s?-4:4))?sky-mouth:mouth
   }
   private opening(d:number){
-    const c=this.c,left=outerAxis(c,d,-1),right=outerAxis(c,d,1),wall=namwiryeWall(c,d)===undefined?2.83:3.72
+    const c=this.c,left=outerAxis(c,d,-1)-bankReach(c,d,-1),right=outerAxis(c,d,1)+bankReach(c,d,1),wall=namwiryeWall(c,d)===undefined?2.83:3.72
     return {centre:(left+right)/2,scale:6.4/((right-left)/2+wall)}
   }
   // The same mask between the walls of an open cut.

@@ -69,6 +69,7 @@ import {drawHapjeongHood} from './hapjeong-hood.ts'
 import {drawJayangHood,hoodSupport} from './jayang-hood.ts'
 import {drawOnyangHood,onyangSupport} from './onyang-hood.ts'
 import {drawSindorimHood} from './sindorim-hood.ts'
+import {banked,drawSindapBank} from './sindap-bank.ts'
 
 const offset=(x:number)=>()=>x
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -690,7 +691,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)&&!banked(c,d,s)){
         if(ilsan){
           const last=walls.findLast(w=>w[2]===s),ribbed=upper<ribTop&&ribbedAt(c,d)
           if(last&&last[3]===ribbed&&Math.abs(last[1]-start)<.01)last[1]=end
@@ -1111,6 +1112,7 @@ function trackSpan(b:Batch,a:number,z:number){
   drawJayangHood(b,a,z)
   drawOnyangHood(b,a,z)
   drawSindorimHood(b,a,z)
+  drawSindapBank(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)
