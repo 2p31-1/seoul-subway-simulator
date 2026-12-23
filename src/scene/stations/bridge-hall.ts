@@ -52,36 +52,40 @@ export function planDeckHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:numb
 /** A hall behind the end wall of a larger building over the tracks. The stairs
  * of the platforms climb outside and end at doors in that wall, at `at`, in
  * the direction `s` along the line. */
-export function planEndHall(st:Platform,at:number,s:number,length:number,left:number,right:number,stairs:readonly number[],run:number,under?:number):Hall|undefined{
-  const xs=stairs
+export function planEndHall(st:Platform,at:number,s:number,length:number,left:number,right:number,stairs:readonly number[],run:number,under?:number,door=2.3):Hall|undefined{
+  // Stairs beside the outer wall have doors as wide as themselves.
+  const xs=stairs,margin=door<2.3?door/2:1.4
   // Wide enough for the stairs and a row of gates, within the building.
   const mid=(Math.min(...xs)+Math.max(...xs))/2,half=Math.max((Math.max(...xs)-Math.min(...xs))/2+3.1,8)
   const lo=Math.max(left,Math.min(mid-half,right-2*half)),hi=Math.min(right,Math.max(mid+half,left+2*half))
-  if(hi-lo<11||length<22||xs.some(x=>x-1.4<lo||x+1.4>hi))return
+  if(hi-lo<11||length<22||xs.some(x=>x-margin<lo||x+margin>hi))return
   const a=at+.32,gate=a+Math.min(8.6,(length-2.6)*.36),z=Math.min(gate+17.5,at+length-2.3),off=Math.min(4.1,(hi-lo)*.24)
-  return keepHall(st,{y:under??floor,a,gate,z,left:lo,right:hi,flights:xs.map(x=>({d:at-run,x:s<0?lo+hi-x:x,width:2.3,low:0,count:0})),
+  return keepHall(st,{y:under??floor,a,gate,z,left:lo,right:hi,flights:xs.map(x=>({d:at-run,x:s<0?lo+hi-x:x,width:door,low:0,count:0})),
     well:[a,a],doors:true,mouths:[(lo+hi)/2-off,(lo+hi)/2+off],...under===undefined?{climb:0}:{under:true},...s<0&&{turn:at}})
 }
 // These have cross walls or piers of their own under the platforms.
 const walled=new Set(['K233','K260','K261','K262','K263','K265','P139','K113'])
+const lineTwo=new Set(['210','211','213','214','215','231','232','233'])
 /** A hall under the platforms, ahead of the foot of the stairs that lead down
  * to it. It only fits where the ground is lower than its floor or higher than
  * its ceiling. */
-export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:number,access=st.d):Hall|undefined{
+export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:number,access=st.d,wells?:readonly number[]):Hall|undefined{
   const depth=st.platformDepth,storey=metroStorey(c.line.code,st.stop.code)
-  if(walled.has(st.stop.code)||!/^K[134cdfh]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span||depth> -5.2&&depth< -1.7)return
-  const stairs=aprons.map(({left,right})=>wellCentre(c,st,left,right))
+  // The storey below the platforms of Line 2 is part of line2-elevated.ts.
+  const two=c.line.code==='K2'&&lineTwo.has(st.stop.code)
+  if(walled.has(st.stop.code)||!two&&!/^K[134cdfh]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span&&!two||depth> -5.2&&depth< -1.7)return
+  const stairs=wells??aprons.map(({left,right})=>wellCentre(c,st,left,right))
   // The deck carries on over the tracks outside an island.
   const more=aprons.length===1?4:0
-  const hall=planEndHall(st,access+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop)
+  const hall=planEndHall(st,access+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop,wells?2.1:2.3)
   // The storey around it has a row of windows along the street.
-  if(hall&&storey?.span&&hall.right-hall.left>17)hall.windows=[[hall.a+1.2,hall.z-1.2],[hall.a+1.2,hall.z-1.2]]
+  if(hall&&(storey?.span||two)&&hall.right-hall.left>17)hall.windows=[[hall.a+1.2,hall.z-1.2],[hall.a+1.2,hall.z-1.2]]
   return hall
 }
 /** Closes the gap between a hall under the platforms and the street, which
  * lies up to two metres lower in the terrain data. */
 export function hallFooting(b:Batch,st:Platform,hall:Hall,ground:(x:number,z:number)=>number){
-  if(!hall.under||metroStorey(b.course.line.code,st.stop.code)?.span)return
+  if(!hall.under||b.course.line.code==='K2'||metroStorey(b.course.line.code,st.stop.code)?.span)return
   // From the outer face of the walls to that of the doors at the exits.
   const from=hall.a-.2,to=hall.z+1.7,l=hall.left-.12,r=hall.right+.12,top=hall.y-.02
   let deepest=0
@@ -96,8 +100,11 @@ export function hallFooting(b:Batch,st:Platform,hall:Hall,ground:(x:number,z:num
   for(const d of [from+.1,to-.1])b.box('cement',d,(l+r)/2,y,r-l-.4,h,.2,footing)
 }
 const footing=0x96938b
-export const deckDress=(post?:number):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:0x2b5da8,
-  post:post??0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})
+/** Seoul Metro halls use the colour of their line, the others the blue of
+ * the national railway. */
+const lineColor=(line:string,code:string)=>line==='K2'?0x2f9a5c:/^K4S?$/.test(line)&&Number(code)<435?0x3c9fd2:0x2b5da8
+export const deckDress=(line:string,st:Platform):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:lineColor(line,st.stop.code),
+  post:0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})
 
 /** The hollow building: a slab open over the stairs, walls and a flat roof. */
 export function deckShell(b:Batch,st:Platform,lo:number,hi:number,hall:Hall,fascia:number){

@@ -54,7 +54,7 @@ import {incheon2,incheon2Station} from './stations/incheon2.ts'
 import {stationFront} from './stations/station-front.ts'
 import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof,steelRoom,waitingBooth} from './stations/line-sheds.ts'
 import {everline,everlineStation} from './stations/everline.ts'
-import {elevated,finish,lineTwoLook,repeats} from './stations/line2-finish.ts'
+import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {campusPlatforms} from './stations/line2-campus.ts'
 import {lineTwoElevated} from './stations/line2-elevated.ts'
 import {seohae,seohaeStation} from './stations/seohae.ts'
@@ -430,6 +430,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     return
   }
   if(elevated(b.course,st)&&aprons.length===2){
+    planUnderHall(b.course,st,aprons,f,platformAccess(b.course,st),aprons.map(p=>stairAxis(p.left,p.right,p.fence)))
     lineTwoElevated(b,st,aprons,labels,f,gap)
     catenary(b,st,aprons[0].left,aprons[1].right,false,true)
     return

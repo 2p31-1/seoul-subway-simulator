@@ -109,7 +109,7 @@ test('the stairs outside the buildings of Line 1 end at doors into a hall, which
 })
 test('the stairs under the platforms lead through doors into a hall that no ground crosses',()=>{
   const seen=[]
-  for(const route of ['K1','K3','K4','Kd','Kc','Kf','Kh'])for(const dir of [1,-1]){
+  for(const route of ['K1','K2','K3','K4','Kd','Kc','Kf','Kh'])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
     for(const st of c.stations){
       if(!st.outside||!belowConcourse(st))continue
@@ -134,7 +134,8 @@ test('the stairs under the platforms lead through doors into a hall that no grou
       }
     }
   }
-  assert.ok(seen.length>112,String(seen.length))
+  assert.ok(seen.length>126,String(seen.length))
+  for(const name of ['뚝섬','성수','구의','강변','잠실나루','신대방','구로디지털단지','대림'])for(const dir of [1,-1])assert.ok(seen.includes('K2 '+name+' '+dir),name+dir)
   for(const name of ['삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주'])for(const dir of [1,-1])assert.ok(seen.includes('Kh '+name+' '+dir),name+dir)
 })
 test('a hall under the platforms stands on a footing where the street is lower',()=>{
