@@ -36,20 +36,17 @@ const fn step(scale: f64, reflections: u8, shadows: u8, far: u8) -> Step {
     Step { scale, grade: Grade { reflections, shadows, far } }
 }
 
-/// 해상도, 반사, 그림자, 먼 물체의 순서로 내려가고, 그래도 모자라면 해상도를 더 낮춘다. 한 번에
-/// 가로세로 6%까지만 바뀌어 눈에 띄지 않는다.
-pub const LADDER: [Step; 11] = [
+/// 해상도, 반사, 그림자, 먼 물체의 순서로 내려간다. 효과를 줄이는 것만으로는 장면에 따라 빨라지지 않으므로
+/// 단계마다 해상도도 함께 낮춘다. 한 번에 가로세로 6%까지만 바뀐다.
+pub const LADDER: [Step; 8] = [
     step(1., 0, 0, 0),
     step(0.94, 0, 0, 0),
     step(0.88, 0, 0, 0),
     step(0.82, 0, 0, 0),
-    step(0.82, 1, 0, 0),
-    step(0.82, 1, 1, 0),
-    step(0.82, 1, 1, 1),
-    step(0.76, 1, 1, 1),
-    step(0.76, 1, 1, 2),
-    step(0.70, 1, 1, 2),
-    step(0.64, 1, 1, 2),
+    step(0.77, 1, 0, 0),
+    step(0.72, 1, 1, 0),
+    step(0.67, 1, 1, 1),
+    step(0.62, 1, 1, 2),
 ];
 
 #[cfg(test)]
@@ -62,7 +59,7 @@ mod tests {
         for pair in LADDER.windows(2) {
             let [a, b] = [pair[0], pair[1]];
             let parts = |s: Step| [s.grade.reflections, s.grade.shadows, s.grade.far];
-            assert!(a != b && b.scale <= a.scale && a.scale - b.scale < 0.061);
+            assert!(b.scale < a.scale && a.scale - b.scale < 0.061);
             assert!(parts(a).iter().zip(parts(b)).all(|(a, b)| *a <= b));
         }
         assert_eq!(LADDER.last().unwrap().grade.shadow(2048), 1024);

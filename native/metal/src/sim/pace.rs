@@ -73,7 +73,7 @@ impl Heat {
     /// The highest step that a device as hot as this may use. It would only
     /// get hotter until the system slows it down.
     fn floor(self) -> usize {
-        [0, 0, 3, 6][self as usize]
+        [0, 0, 3, 5][self as usize]
     }
 }
 
@@ -217,9 +217,9 @@ impl Pace {
         }
         if self.level > floor && self.quiet >= self.rest {
             // What the step above would take: all of the time goes with the
-            // pixels at worst, and an effect that comes back takes a tenth.
+            // pixels at worst, and an effect that comes back is among them.
             let (here, above) = (LADDER[self.level].scale, LADDER[self.level - 1].scale);
-            let need = self.peak * (above / here).powi(2).max(1.1);
+            let need = self.peak * (above / here).powi(2);
             if need < SPARE || need < TIGHT && self.quiet >= self.rest * PATIENCE {
                 self.level -= 1;
                 (self.quiet, self.peak) = (0., 0.);
@@ -461,7 +461,7 @@ mod tests {
         judge(&mut pace, Heat::Serious, 50);
         assert_eq!(pace.level, 3);
         judge(&mut pace, Heat::Critical, 50);
-        assert_eq!(pace.level, 6);
+        assert_eq!(pace.level, 5);
         judge(&mut pace, Heat::Fair, 200);
         assert_eq!(pace.level, 0);
     }
