@@ -80,7 +80,8 @@ test('the footbridge at Surisan spans the whole street and stands clear of it',(
     assert.ok(street.length)
     for(const [q,w] of street)assert.ok(far>q+w,dir+' '+far+' '+q)
     // The deck leaves room for lorries.
-    const deck=out.filter(p=>Math.abs(across(p)*side-28.8)<3).map(p=>p[1]-f.y-ground)
+    const middle=street.reduce((n,[q])=>n+q,0)/street.length
+    const deck=out.filter(p=>Math.abs(across(p)*side-middle)<3).map(p=>p[1]-f.y-ground)
     assert.ok(deck.length>3&&Math.min(...deck)>4.6,dir+' '+Math.min(...deck))
   }
 })
