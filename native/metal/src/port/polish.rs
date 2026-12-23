@@ -3,7 +3,7 @@
 //! 렌더러는 이 값으로 바닥에 비친 조명, 유약 타일의 번들거림, 안전문 유리에 비친 맞은편
 //! 벽을 그린다(`render/web/gloss.rs`). 값은 역 사진에서 비친 등이 얼마나 또렷한지를 보고
 //! 어림했다. 거친 테라초와 벽돌은 넣지 않는다.
-const TABLE: [(&str, f64); 42] = [
+const TABLE: [(&str, f64); 45] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
     ("paving", 0.42),
     ("paving-gloss", 0.94),
@@ -43,7 +43,12 @@ const TABLE: [(&str, f64); 42] = [
     ("post-stone", 0.45),
     ("post-reed", 0.4),
     ("post-clay", 0.3),
+    ("post-enamel", 0.45),
     ("locker", 0.4),
+    // 안전문 위의 법랑 판. 강남·홍대입구·사당 사진에서 천장등이 긴 띠로 비친다.
+    ("door-head", 0.5),
+    // 금속 천장판. 사당·홍대입구 사진에서 등 옆이 넓게 빛난다.
+    ("ceiling-panel", 0.2),
     ("screen-glass", 1.),
     ("dark-glass", 1.),
     ("street-print", 0.5),

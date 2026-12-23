@@ -186,11 +186,15 @@ impl Surfaces {
             "screen-glass",
             Material { color: color(0x6d787c), transparent: true, opacity: 0.27, ..standard(0.07, 0.1) },
         );
-        // Hanyang University: the panes hide most of the track behind them.
+        // The platform side of the panes at a covered station. In photographs they
+        // are nearly black and hide most of the track. The track side stays clear,
+        // because films from the cab show the platform bright behind them.
         kit.set(
             "dark-glass",
             Material { color: color(0x20282b), transparent: true, opacity: 0.62, ..standard(0.07, 0.1) },
         );
+        kit.set("post-enamel", standard(0.24, 0.04));
+        kit.set("door-head", standard(0.3, 0.06));
         kit.set("light", Material::basic());
         kit.set("dim", basic(0.48, 0.48, 0.48));
         kit.set("gloom", Material { color: color(0x020509), ..Material::basic() });

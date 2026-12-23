@@ -78,7 +78,7 @@ use super::yeongdeungpo::yeongdeungpo_station;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{mat, Mat};
+use crate::material::{mat, Mat, WEB_LOOK};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -317,7 +317,16 @@ pub fn station_doors(
     let strip = if labels.korail { None } else { door_head(&c.line.code, &st.stop.code) };
     let panes = if labels.korail { None } else { door_panes(&c.line.code, &st.stop.code) };
     let rim = maker.and_then(|m| m.rim);
-    let pane_mat = if campus { mat("dark-glass") } else { Mat::SCREEN_GLASS };
+    // The panes of a covered platform are dark from the platform and clear from the track.
+    let covered = !WEB_LOOK && (campus || !st.outside);
+    let glaze = |k: &Batch, d: f64, x: f64, y: f64, thick: f64, high: f64, long: f64, tint: u32| {
+        if !covered {
+            return k.box_(Mat::SCREEN_GLASS, d, x, y, thick, high, long, tint);
+        }
+        let shade = if gold { 0xa8e0cf } else { 0xffffff };
+        k.face(Mat::DARK_GLASS, d, x + s * thick / 2., y, long, high, s * HALF, shade, 0.);
+        k.face(Mat::SCREEN_GLASS, d, x - s * thick / 2., y, long, high, -s * HALF, tint, 0.);
+    };
     let glass = |plain: u32| {
         if gold {
             0x3f6f63
@@ -382,7 +391,7 @@ pub fn station_doors(
     let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { 0xb36fae } else if uline || gwanggyo { 0xe6e6e2 } else { metal };
     let xx = x - s * 0.12;
     b.sweep(
-        Mat::BASE,
+        Mat::DOOR_HEAD,
         a,
         z,
         &[
@@ -405,7 +414,7 @@ pub fn station_doors(
     // A separate plate keeps the lit face of the lintel flat.
     let flush = maker.filter(|_| labels.flush_header || nine || gold || airport);
     if let Some(maker) = flush {
-        b.sweep(Mat::BASE, a, z, &[P3(x + s * 0.1225, top, 1.25), P3(x + s * 0.1225, top + 0.65, 1.25)], maker.head, 1., 3.2);
+        b.sweep(Mat::DOOR_HEAD, a, z, &[P3(x + s * 0.1225, top, 1.25), P3(x + s * 0.1225, top + 0.65, 1.25)], maker.head, 1., 3.2);
     }
     for v in [-1., 1.] {
         let print = flush.is_some() && v == s;
@@ -481,15 +490,15 @@ pub fn station_doors(
             if recess {
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
-                b.box_(Mat::SCREEN_GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                b.box_(Mat::SCREEN_GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                glaze(b, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
+                glaze(b, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
                 b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
                     b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
                 b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_(pane_mat, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
+                glaze(b, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
             for h in [f + 0.201, top - 0.044] {
                 b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, edging.unwrap_or(0x222528));
@@ -600,7 +609,7 @@ pub fn station_doors(
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_(pane_mat, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
+            glaze(leaf, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
             leaf.box_(Mat::STEEL, mid, px, f + 0.068, 0.058, 0.136, span, metal);
             if gold {
                 leaf.box_(Mat::PAINT, mid, px, f + 0.24, 0.044, 0.13, span - 0.16, 0xe6c22a);
