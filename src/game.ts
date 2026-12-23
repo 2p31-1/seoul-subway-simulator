@@ -115,6 +115,8 @@ export class Game {
   private after=0
   /** When this moment was kept last, on the clock of the frames. */
   private keptAt=0
+  /** The trip and how it is seen, for the report of a problem. */
+  get now(){return this.sim&&this.world?{sim:this.sim,view:this.world.mode}:undefined}
   /** The page may be gone at any time without a word. */
   keep(){
     const s=this.sim,w=this.world

@@ -1,6 +1,7 @@
 import {lines,branches,isToei,mainCode,routeName,jp,jst,terminal,type Network,type Journey,type Vehicle,type Feed,type Dir} from './lines.ts'
 import {icon,$,action,badge,escape,dataBadge,rowText,jstatus,prefs,operatorLabel,type Preferences} from './ui.ts'
 import {displayLine,displayCode} from './identity.ts'
+import {words} from './report.ts'
 import {tr,isEnglish,stationName,place,lineName,operatorName,modelName,serviceType,statusMessage} from './i18n.ts'
 
 const d=$<HTMLDialogElement>
@@ -166,7 +167,9 @@ export function trainDialog(net:Network,plan:Journey,ts:Vehicle[],filter?:string
     ${trainRows(net,list.sort((a,b)=>a.from-b.from||b.dir-a.dir),plan.train)}`,'trains')
   $<HTMLSelectElement>('#train-filter').onchange=e=>trainDialog(net,plan,ts,(e.target as HTMLSelectElement).value)
 }
-export function settings(){
+/** `problem` tells where to report a problem, with what is on now. */
+export function settings(problem:()=>string){
+  const report=words[isEnglish()?'en':'ja']
   const pills=(key:keyof Preferences,opts:[string,string][])=>`<div class="pills">${opts.map(([v,k])=>`<button data-pref="${key}" data-val="${v}" aria-pressed="${String(prefs[key])===v}">${k}</button>`).join('')}</div>`
   const toggle:[string,string][]=[['true',tr('あり','On')],['false',tr('なし','Off')]]
   const volume=tr('音量','Volume')
@@ -178,7 +181,12 @@ export function settings(){
     <h3>${tr('手動運転のブレーキ補助','Brake assist in Drive mode')}</h3>${pills('assist',toggle)}
     <p class="note">${tr('補助を有効にすると、カーブや駅の手前で自動的に減速します。発車・力行・ドアは手動です。','Brake assist slows the train before curves and stations. You still control departures, power and doors.')}</p>
     <button class="link-row" data-do="help">${icon('CircleHelp',17)}${tr('遊び方と操作','How to play')}</button>
-    <button class="link-row" data-do="credits">${icon('Info',17)}${tr('データ出典・ライセンス','Data sources and licenses')}</button>`,'settings')
+    <button class="link-row" data-do="credits">${icon('Info',17)}${tr('データ出典・ライセンス','Data sources and licenses')}</button>
+    <a class="link-row" id="report" target="_blank" rel="noopener noreferrer">${icon('ExternalLink',17)}<span>${report.title}<small>${report.note}</small></span></a>`,'settings')
+  const link=$<HTMLAnchorElement>('#report')
+  link.href=problem()
+  // The train has moved on since.
+  link.onclick=()=>{link.href=problem()}
 }
 export function help(){
   modal(tr('遊び方と操作','How to play'),`<div class="guide">

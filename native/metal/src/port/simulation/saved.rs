@@ -139,10 +139,7 @@ impl Saved {
     pub fn new(sim: &Simulation, pick: &Pick, look: Look, clock: &str, now: f64) -> Option<Self> {
         let brakes = sim.brakes.as_ref()?;
         let (current, target) = (sim.current_platform(), sim.target_platform());
-        let bound = match (&*pick.key, &pick.booking) {
-            ("K2", None) => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
-            _ => format!("{}행", sim.destination()),
-        };
+        let [from, to] = between(sim);
         let train = pick.booking.as_ref().map(|b| Train {
             day: b.day,
             number: b.run.number.clone(),
@@ -158,10 +155,10 @@ impl Saved {
             dir: pick.dir,
             vehicle: pick.vehicle.clone(),
             train,
-            from: current.stop.name.clone(),
-            to: if sim.stopped() { String::new() } else { target.stop.name.clone() },
+            from,
+            to,
             origin: sim.course.stations[sim.calls[0]].stop.name.clone(),
-            bound,
+            bound: bound(sim, pick),
             clock: clock.into(),
             look,
             sim: State {
@@ -270,8 +267,25 @@ impl Saved {
     }
     /// "옥수 → 압구정"
     pub fn place(&self) -> String {
-        if self.to.is_empty() { format!("{} 정차 중", self.from) } else { format!("{} → {}", self.from, self.to) }
+        place(&self.from, &self.to)
     }
+}
+/// "오금행"
+pub fn bound(sim: &Simulation, pick: &Pick) -> String {
+    match (&*pick.key, &pick.booking) {
+        ("K2", None) => if pick.dir > 0. { "내선순환" } else { "외선순환" }.into(),
+        _ => format!("{}행", sim.destination()),
+    }
+}
+/// The stations between which the train is. The second is empty while it
+/// stands at the first.
+pub fn between(sim: &Simulation) -> [String; 2] {
+    let to = if sim.stopped() { String::new() } else { sim.target_platform().stop.name.clone() };
+    [sim.current_platform().stop.name.clone(), to]
+}
+/// "옥수 → 압구정"
+pub fn place(from: &str, to: &str) -> String {
+    if to.is_empty() { format!("{from} 정차 중") } else { format!("{from} → {to}") }
 }
 /// "20:41 저장", with the date from the next day on.
 pub fn when(saved: f64, now: f64) -> String {

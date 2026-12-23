@@ -4,6 +4,7 @@
 //! stand on the bodies of the ordinary cars in the streets.
 use super::derailment::{Embankment, Surroundings, Wreck};
 use super::road_models::{RoadVehicle, fleet_material, kit_macros, road_body, road_kit};
+use super::seongsu::junction_piers;
 use crate::canvas::{Align, Font, Pen, Stack, canvas_map, css};
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Color, Euler, Geometry, Has, Matrix4, Order, Quaternion, Vector3, Vertex, color, v3};
@@ -75,6 +76,7 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
         if places.len() > 12 {
             break;
         }
+        let piers = junction_piers(c, d - reach, d + reach);
         let mut along = -reach;
         while along <= reach {
             let p = c.frame(d + along);
@@ -108,6 +110,10 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
                             || bank.is_some_and(|k| k.top(a, y, b) > y + 0.1))
                     });
                     if !flat || around.roof(x, z) > f64::NEG_INFINITY || around.on_track(x, z, 4., 10., yaw) || around.overpass(x, z) {
+                        continue;
+                    }
+                    // The pier is 0.86 m in radius, and the vehicles are turned a little below.
+                    if piers.iter().any(|[u, v]| ((u - x) * cs - (v - z) * sn).abs() < 2.9 && ((u - x) * sn + (v - z) * cs).abs() < 5.9) {
                         continue;
                     }
                     let yard = |[u, v]: [f64; 2]| around.yard(x + u * cs + v * sn, z - u * sn + v * cs);
@@ -417,8 +423,9 @@ impl Emergency {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oracle::{Value, check, course, model};
+    use crate::oracle::{Value, check, model};
     use crate::scene::derailment::tests::{Country, incident};
+    use crate::scene::way::tests::course;
 
     impl Site for Country {
         fn on_track(&self, x: f64, z: f64, _: f64, _: f64, _: f64) -> bool {

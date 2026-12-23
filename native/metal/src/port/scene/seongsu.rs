@@ -2,12 +2,13 @@
 use super::geometry::*;
 use super::seoul_facades::{tree, FOLIAGE};
 use super::verge::{Barrier, Place, barrier, barriers, verge_land};
+use crate::course::Course;
 use crate::geom::{v3, Vector3};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::seoul::noise::SECTIONS;
-use crate::seoul::seongsu::{Junction, Link};
+use crate::seoul::seongsu::{Junction, Link, seongsu_cell, yard_cell};
 
 // The four roads at Seongsu lie on their own deck, so the ordinary edge of
 // the viaduct never reaches its screens. Front views between Ttukseom and
@@ -84,6 +85,29 @@ fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
             }
         }
     }
+}
+
+/// Whether a pier stands under track `k` at row `i`.
+fn stands(junction: &Junction, k: usize, i: usize) -> bool {
+    if i % 6 != 0 {
+        return false;
+    }
+    let main = k == 1 || k == 2;
+    match &junction.yard {
+        Some(yard) => main == (i >= yard.buffers),
+        // A clear span over the curved road; no pier through its wire.
+        None => !(main && (54..=66).contains(&i)),
+    }
+}
+/// Feet of the piers between two distances along the course.
+pub fn junction_piers(c: &Course, a: f64, z: f64) -> Vec<[f64; 2]> {
+    let mut out = vec![];
+    for junction in [seongsu_cell(c, a, z), yard_cell(c, a, z)].into_iter().flatten() {
+        for (i, row) in junction.rows[..junction.rows.len() - 1].iter().enumerate() {
+            out.extend((0..4).filter(|&k| stands(&junction, k, i)).map(|k| [row[k][0], row[k][2]]));
+        }
+    }
+    out
 }
 
 // Use world sections, not offsets on the player track: beyond the flyunder
@@ -203,8 +227,7 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 b.rod(Mat::STEEL, p(edge, 6.65), v3(x, y + 6.65, v), 0.13, 0x878885, 0.);
             }
             b.rod(Mat::STEEL, p(0., 6.5), p(0., 6.26), 0.058, 0x454341, 0.);
-            // A clear span over the curved road; no pier through its wire.
-            if !yard && (k == 1. || k == 2.) && i >= 54. && i <= 66. {
+            if !stands(junction, k as usize, i as usize) {
                 continue;
             }
             let cap = p(0., -1.85);

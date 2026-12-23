@@ -86,7 +86,7 @@ export function daebangRail(c:Course,x:number,z:number){
  * The margin takes in pieces that overlap the edge at a shallow angle. */
 export function underpassRoof(x:number,z:number){
   const s=past(x,z)
-  return s>=0&&s<=length&&beside(main,x,z).distance<=half+5?roof:undefined
+  return s>=0&&s<=length&&beside(main,x,z).distance<=half+4?roof:undefined
 }
 /** Keep the ground below the ballast of the descending main pair. */
 export function daebangCut(c:Course,x:number,z:number,ground:number){

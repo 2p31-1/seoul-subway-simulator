@@ -12,6 +12,7 @@ use crate::scene::geometry::{Batch, P, P3, Sweep};
 use crate::scene::guideway::marks;
 use crate::scene::turnout::Axis;
 use crate::scene::way::gap_at;
+use std::sync::LazyLock;
 
 /// Metres from the station towards Everland: where a crossover leaves the
 /// track to Everland and where it meets the track to Giheung.
@@ -34,6 +35,27 @@ const TRIANGLE: [&[[f64; 2]]; 2] = [
     &[[-156., 0.], [-172., 1.2], [-188., 3.5], [-202., 6.2], [-212., 11.], [-220., 17.7], [-228., 28.], [-233., 40.], [-234.6, 54.], [-234.6, 88.], [-234.6, 116.]],
     &[[-322., 0.], [-306., 0.7], [-291., 2.], [-280., 4.2], [-271., 7.6], [-258., 14.7], [-249., 23.8], [-243., 34.], [-239.6, 48.], [-238.9, 60.], [-238.9, 88.], [-238.9, 116.]],
 ];
+
+/// Points on a smooth curve through these.
+fn curve(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut out = vec![];
+    let n = points.len();
+    for i in 0..n - 1 {
+        let (p, q, r, w) = (points[i.saturating_sub(1)], points[i], points[i + 1], points[(i + 2).min(n - 1)]);
+        let steps = js::max(2., js::ceil(js::hypot(&[r[0] - q[0], r[1] - q[1]]) / 2.6));
+        for k in js::range(0., if i == n - 2 { steps + 1. } else { steps }) {
+            let t = k / steps;
+            out.push([0, 1].map(|j| {
+                0.5 * (2. * q[j]
+                    + (r[j] - p[j]) * t
+                    + (2. * p[j] - 5. * q[j] + 4. * r[j] - w[j]) * t * t
+                    + (3. * q[j] - p[j] - 3. * r[j] + w[j]) * js::pow(t, 3.))
+            }));
+        }
+    }
+    out
+}
+static DEPOT_ROADS: LazyLock<[Vec<[f64; 2]>; 2]> = LazyLock::new(|| TRIANGLE.map(curve));
 
 /// A crossing road between the two tracks.
 struct Link {
@@ -82,6 +104,25 @@ pub fn walkway_runs(c: &Course, a: f64, z: f64) -> Vec<[f64; 2]> {
         out.push([from, z]);
     }
     out
+}
+
+/// Offsets of the crossovers and of the depot roads near the player's track.
+pub fn everline_axes(c: &Course, d: f64, out: &mut Vec<f64>) {
+    if c.line.code != "Kk" {
+        return;
+    }
+    out.extend(course_links(c).iter().filter(|l| d >= l.span()[0] && d <= l.span()[1]).map(|l| l.at(c, d)));
+    // They leave the track to Everland.
+    let Some(st) = samga(c).filter(|_| c.dir > 0.) else { return };
+    let t = d - st.d;
+    if t < -150. && t > -325. {
+        for road in DEPOT_ROADS.iter() {
+            let near = road.windows(2).take_while(|w| w[1][1] < 5.);
+            if let Some(&[[p, x], [q, y]]) = near.map(|w| <&[_; 2]>::try_from(w).unwrap()).find(|[p, q]| (t - p[0]) * (t - q[0]) <= 0.) {
+                out.push(-(x + (y - x) * (t - p) / (q - p)));
+            }
+        }
+    }
 }
 
 /// Curved rails, chairs, reaction rail and the yellow point machines.
@@ -176,24 +217,14 @@ pub fn depot_triangle(b: &Batch, a: f64, z: f64, gauge: f64) {
     if middle < a || middle >= z {
         return;
     }
-    let roads = TRIANGLE.map(|points| {
-        let mut out: Vec<Node> = vec![];
-        let n = points.len();
-        for i in 0..n - 1 {
-            let (p, q, r, w) = (points[i.saturating_sub(1)], points[i], points[i + 1], points[(i + 2).min(n - 1)]);
-            let steps = js::max(2., js::ceil(js::hypot(&[r[0] - q[0], r[1] - q[1]]) / 2.6));
-            for k in js::range(0., if i == n - 2 { steps + 1. } else { steps }) {
-                let t = k / steps;
-                let mix = |j: usize| {
-                    0.5 * (2. * q[j]
-                        + (r[j] - p[j]) * t
-                        + (2. * p[j] - 5. * q[j] + 4. * r[j] - w[j]) * t * t
-                        + (3. * q[j] - p[j] - 3. * r[j] + w[j]) * js::pow(t, 3.))
-                };
-                let (d, s) = (st.d + mix(0) * c.dir, mix(1));
-                out.push(Node { d, s, x: if c.dir > 0. { -s } else { gap_at(c, d) + s }, u: 0., v: 0. });
-            }
-        }
+    let roads = DEPOT_ROADS.each_ref().map(|points| {
+        let mut out: Vec<Node> = points
+            .iter()
+            .map(|&[t, s]| {
+                let d = st.d + t * c.dir;
+                Node { d, s, x: if c.dir > 0. { -s } else { gap_at(c, d) + s }, u: 0., v: 0. }
+            })
+            .collect();
         for i in 0..out.len() {
             let (p, q) = (out[i.saturating_sub(1)], out[(i + 1).min(out.len() - 1)]);
             let l = js::hypot(&[q.d - p.d, q.x - p.x]);

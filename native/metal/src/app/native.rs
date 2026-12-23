@@ -779,6 +779,22 @@ fn less_motion() -> bool {
         !space.is_null() && msg!(space, "accessibilityDisplayShouldReduceMotion"; bool)
     })
 }
+/// Show a page of the web, or a file which comes with the app, in the program
+/// which the player uses for it.
+fn browse(link: &str, public: &Path) -> bool {
+    use crate::audio::apple::{Id, NsString, class, msg, pool};
+    let web = link.contains("://");
+    let link = if web { link.to_owned() } else { public.join(link).display().to_string() };
+    // SAFETY: both kinds of URL are made from a valid string and are null if
+    // it is no address. winit has loaded AppKit.
+    pool(|| unsafe {
+        let Some(text) = NsString::new(&link) else { return false };
+        let url = class("NSURL\0");
+        let url = if web { msg!(url, "URLWithString:", text.0 => Id; Id) } else { msg!(url, "fileURLWithPath:", text.0 => Id; Id) };
+        let space = msg!(class("NSWorkspace\0"), "sharedWorkspace"; Id);
+        !url.is_null() && !space.is_null() && msg!(space, "openURL:", url => Id; bool)
+    })
+}
 /// The window in points.
 fn bounds(window: &Window) -> Place {
     let (size, scale) = (window.inner_size(), window.scale_factor() as f32);
@@ -844,9 +860,8 @@ impl Live {
                     window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
                 }
                 Request::Browse(url) => {
-                    let target = if url.contains("://") { url.into() } else { self.setup.public.join(url) };
-                    if let Err(e) = std::process::Command::new("open").arg(target).spawn() {
-                        eprintln!("{url}: {e}");
+                    if !browse(&url, &self.setup.public) {
+                        game.session.ui.toast("브라우저를 열지 못했습니다.", 3100.);
                     }
                 }
                 Request::Keep(trip) => self.trips.keep(trip),
