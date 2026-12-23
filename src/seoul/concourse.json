@@ -152,6 +152,7 @@
   {"route": "K7", "ids": ["735"], "ceiling": "#ddd8cc", "floor": "#cdc6ba", "post": "#e2e0da", "band": "none"},
   {"route": "K7", "ids": ["752"], "ceiling": "#cdc2c8", "floor": "#c4c1ba", "post": "#e6e3dd", "mate": "#86c9a8", "column": "round", "shell": "panel", "polish": true, "band": "none"},
   {"route": "K7", "ids": ["755"], "ceiling": "#dcd9d6", "floor": "#b9b5ae", "post": "#cfcdc7", "column": "round", "shell": "panel", "polish": true, "band": "none"},
+  {"route": "K7", "ids": ["758"], "wall": "#e2e2df", "floor": "#c2bfba", "post": "#2f7fbe", "column": "round", "shell": "panel", "polish": true, "band": "none"},
   {"route": "K7", "ids": ["760"], "pattern": "patch", "wall": "#e4e4e2", "floor": "#d2cfca", "inlay": "#4a4a4c", "post": "#e6e6e4", "column": "round", "shell": "panel", "polish": true, "band": "none"},
   {"route": "K8", "ids": ["805"], "wall": "#e6e4de", "floor": "#a9a29a", "post": "#e2e2e0", "column": "round", "shell": "panel", "crown": "halo", "crownColor": "#8ba5bb", "band": "none"},
   {"route": "K8", "ids": ["806"], "floor": "#d9d4c9", "post": "#e2e2e0", "column": "round", "shell": "panel", "crown": "drop", "crownColor": "#c9cbcd", "band": "none"},

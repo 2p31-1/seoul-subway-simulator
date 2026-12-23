@@ -20,6 +20,7 @@
 | girder, girderPitch | 평천장 아래 격자로 걸린 보의 색과 가로보의 간격. 적지 않으면 5.6 m |
 | stud, studRows | 바닥에 놓인 어두운 돌판의 색. studRows면 승강장을 따라 두 줄로 엇갈려 놓는다(삼산체육관, 굴포천). 간격은 추정이다. |
 | lane | 승강장을 따라 놓인 점자길의 색. 막대 네 줄로 그린다. 하계, 태릉입구, 군자, 건대입구, 산성, 모란은 희고 이수는 누렇다. |
+| mirror | 바닥이 거울처럼 닦여 천장 등이 하나씩 비친다. 까치울~부평구청 아홉 역 사진([까치울](https://commons.wikimedia.org/wiki/File:Kkachiul_station_platform_20121030_1452.jpg), [춘의](https://m.blog.naver.com/digmon2001/220027742815), [삼산체육관](https://m.blog.naver.com/gtree5115/224436008200), [부평구청](https://commons.wikimedia.org/wiki/File:Bupyeongguoffice-Seoul7-20121030-1.JPG))에서 보았고 산곡과 석남, 별내선은 같은 돌이지만 비치지 않는다. |
 | laneFoot | 점자길이 승강장을 다 따라가지 않고 계단 발치에서 이 거리만큼 나온 뒤 문 쪽으로 꺾인다. 먹골 4.2 m, 중화 4.6 m, 어린이대공원 4 m, 신풍과 천왕 5 m, 산곡 3 m는 추정이다. |
 | down | 섬 가운데에서 다른 노선으로 내려가는 계단. 역 가운데에서 노선 끝 쪽으로 잰 첫 단의 거리다. 복정 38 m는 추정이다. |
 | tilt | 벽이 위로 갈수록 뒤로 기울었다가 천장 쪽으로 휘어 돌아오고 그 틈에 조명 줄이 있다. |
