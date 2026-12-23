@@ -55,7 +55,8 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K4/417':{period:4.8,pieces:chequer(0xa59b95)},
   // Hansung University: a grey grid.
   'K4/419':{period:6.4,pieces:[strip([1.2,1.6],0,6.4,0x84858a),strip([1.6,4.4],0,.4,0x84858a)]},
-  'K4/421':{period:0,pieces:[strip([1.1,1.7],0,0,0xc9c7c2)]},
+  'K4/421':{period:0,pieces:[strip([1.65,2.1],0,0,0xbdb4a9)]},
+  'K4/420':{period:4.8,pieces:loose(0x74726e)},
   'K4/433':{period:0,pieces:[strip([4.05,4.45],0,0,0xd8cfc6)]},
   // Side platforms. Pieces past the wall are cut.
   'K3/318':{period:4.8,pieces:chequer(0x968b86)},
@@ -64,6 +65,7 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/311':{period:4.8,pieces:chequer(0xb0978c)},
   'K3/312':{period:4.8,pieces:chequer(0xb39e94)},
   'K3/313':{period:4.8,pieces:chequer(0xb2947f)},
+  'K4/411':{period:4.8,pieces:chequer(0xa28672)},
   'K4/410':{period:4.8,pieces:chequer(0x8a7365)},
   // Bulgwang: bars of darker stone in two staggered rows.
   'K3/322':{period:2.4,pieces:[strip([1.2,3],0,1.2,0x8f8e8a),strip([3,5.7],1.2,2.4,0x8f8e8a)]},
@@ -72,14 +74,23 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/335':{period:4.8,pieces:chequer(0x86857f)},
   // Yangjae: stepped patches between the edge and the walkway.
   'K3/342':{period:4.8,pieces:[strip([1.2,1.8],0,1.6,0x8f867b),strip([1.8,2.4],.8,2.4,0x8f867b),strip([2.4,3],1.6,3.2,0x8f867b)]},
+  // Daecheong: orange tiles along the wall, half a metre in front of it.
+  'K3/347':{period:0,pieces:[strip([4.75,5.25],0,0,0xb86a3c)]},
+  'K3/341':{period:4.8,pieces:loose(0x8c8e8c)},
+  // Seoul Nat'l Univ. of Education: pale bars across dark speckled granite.
+  'K3/340':{period:3.2,pieces:[strip([1.6,4.4],0,.6,0xc3c0b9),strip([1.6,2.2],.6,3.2,0xb2afa9)]},
+  // Jichuk: a brighter green lane along the doors.
+  'K3/319':{period:0,pieces:[strip([1.1,2.5],0,0,0x4c7c62)]},
   // Irwon: white tiles in grey frames.
   'K3/348':{period:5.6,pieces:[strip([1.2,1.7],0,5.6,0x838281),strip([1.7,5.7],0,.6,0x838281)]},
   // Garak Market: black bars out of step.
   'K3/350':{period:4.8,pieces:[strip([1.2,3.4],0,.3,0x45464a),strip([2.6,5],2.4,2.7,0x45464a)]},
   'K3/351':{period:9.4,pieces:[strip([1.1,5.7],0,.6,0x434449)]},
+  // Ichon: dark granite panels between pale bars, as long as five slabs.
+  'K4/430':{period:3.2,pieces:[strip([1.7,4.1],0,2.6,0x85847f)]},
   'K4/431':{period:4.8,pieces:chequer(0x9d9684)},
   // Miasageori: small dark stones out of step.
-  'K4/416':{period:1.6,pieces:[strip([1.4,1.6],0,.2,0x6b6a68),strip([2.2,2.4],0,.2,0x6b6a68),strip([3,3.2],0,.2,0x6b6a68),strip([1.8,2],.8,1,0x6b6a68),strip([2.6,2.8],.8,1,0x6b6a68),strip([3.4,3.6],.8,1,0x6b6a68)]},
+  'K4/416':{period:.8,pieces:[0,.4].flatMap(a=>[1.4,2.2,3,3.8].map(u=>strip([u+a,u+a+.2],a,a+.2,0x6f6a66)))},
   // Chongshin University: pale green stones among the grey ones.
   'K4/432':{period:6.4,pieces:[strip([1.2,2],0,.4,0xa3bba8),strip([2.4,2.8],0,1.2,0xa3bba8),strip([1.6,2.4],2.4,2.8,0xa3bba8),strip([3.2,3.6],2,3.2,0xa3bba8),strip([2.4,3.2],4,4.4,0xa3bba8),strip([1.2,1.6],4.4,5.6,0xa3bba8)]},
   // Mia: a dark band beside the yellow studs that steps inwards and breaks off.
@@ -112,8 +123,12 @@ const patterns:Readonly<Record<string,Pattern>>={
   'Kc/K136':{period:7.2,pieces:[strip([1.8,3.6],0,.6,0x66676b)],joint:[-14.6,.09]},
   'Kc/K137':{period:7.2,pieces:[strip([1.5,2.7],0,.6,0x66676b),strip([2.4,3.6],3.6,4.2,0x66676b)],joint:[-14.6,.22]},
   ...Object.fromEntries(['Kc/K319','KcS/K319'].map(key=>[key,{period:0,pieces:[],joint:[-14.6,.28]}] as const)),
-  // Seoul Station: slanted grey bars inside a dark line, laid as steps.
-  'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
+  // Seoul Station: a dark line along pale slabs, as renewed by 2018.
+  'K4/426':{period:0,pieces:[strip([2.3,2.55],0,0,0x434547)]},
+  // Dongdaemun History & Culture Park: pink granite lanes.
+  'K4/422':{period:0,pieces:[strip([1.5,2.1],0,0,0xb3988a),strip([3.6,4.2],0,0,0xb3988a)]},
+  // Chungmuro: dark bars across the platform. Their spacing is an estimate.
+  'K4/423':{period:9.4,pieces:[strip([1.5,4.4],0,.6,0x6b6a66)]}
 }
 export const floorPattern=(route:string,id:string)=>patterns[stationKey(route,id)]
 

@@ -45,7 +45,7 @@
  {"route":"K3","ids":["346"],"arcGap":"#232426"},
  {"route":"K3","ids":["326"],"doorBand":"#9a3f38"},
  {"route":"K4","ids":["414"],"coffer":"doors"},
- {"route":"K3","ids":["350"],"lampPitch":2,"lampRows":2},
+ {"route":"K3","ids":["350"],"lampPitch":2.4,"lampRows":3},
  {"route":"K3","ids":["321"],"band":"#d5713a"},
  {"route":"K3","ids":["344","349"],"bosses":true},
  {"route":"K3","ids":["344"],"trough":"#c9502c"},
@@ -56,10 +56,10 @@
  {"route":"K3","ids":["351","352"],"lining":"bow"},
  {"route":"K3","ids":["339"],"pier":"#c9bfae","pierWall":"#c4bfae"},
  {"route":"K4","ids":["437"],"width":8.4,"row":4.7},
+ {"route":"K4","ids":["436"],"width":7.6,"row":4.4,"jut":[16.45,4.5]},
  {"route":"K4","ids":["425"],"ceiling":"vault","panel":"#dcd9d2","inner":"#b9bcc0","arches":"#e8dfc6","coping":"#8a4a48"},
  {"route":"K4","ids":["406"],"slats":"#6b4a34"},
  {"route":"K4","ids":["424"],"coping":"#8a4a48"},
- {"route":"K3","ids":["309"],"patches":["#d98a62","#b9c98a"]},
  {"route":"K3","ids":["318"],"pier":"#8b8f96"},
  {"route":"K3","ids":["310"],"pier":"#b9b8bd"},
  {"route":"K3","ids":["311","312"],"pier":"#b4b3b0"},
@@ -355,5 +355,10 @@
 {"route":"K3","ids":["345"],"boards":true,"outer":"curve"},
 {"route":"K3","ids":["325"],"holes":true,"rung":"#c2573a"},
 {"route":"K3","ids":["338"],"rib":1.2,"ribTone":"#b0493c"},
-{"route":"K3","ids":["348"],"cornice":"#d9dbdc"}
+{"route":"K3","ids":["348"],"cornice":"#d9dbdc"},
+ {"route":"K4","ids":["434"],"aisle":false},
+ {"route":"K3","ids":["327"],"wash":true},
+ {"route":"K3","ids":["341"],"tube":"short"},
+ {"route":"K3","ids":["338"],"aisle":false},
+ {"route":"K3","ids":["352"],"vents":"round"}
 ]

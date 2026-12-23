@@ -11,6 +11,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {openStation} from '../src/scene/openStation.ts'
 import {Station} from '../src/scene/station.ts'
 import {gapAt} from '../src/scene/way.ts'
+import {linePlaque,stripReach,windowStrip} from '../src/scene/stations/line-plaques.ts'
 
 const net=seoulNetwork(db)
 function mockGlobal(t,key,value){
@@ -53,7 +54,8 @@ test('Hub boards follow the photographed names and fall back to the hubs ahead',
     if(!board)continue
     // Every hub lies ahead, nearest first, and photographed rows lose none.
     const at=board.stops.map(s=>line.stops.findIndex(x=>x.name===s.name)).filter(i=>i>=0)
-    at.forEach((i,k)=>assert.ok((i-(k?at[k-1]:here))*dir>0,code+dir))
+    // The board at Wondang starts with the terminus.
+    if(!board.tracks)at.forEach((i,k)=>assert.ok((i-(k?at[k-1]:here))*dir>0,code+dir))
     for(const s of board.stops)assert.ok(s.en,code)
     const key=line.code.slice(0,2)+'/'+code+(dir>0?'+':'-'),row=photographed.names[key]
     if(row){seen.add(key);assert.deepEqual(board.stops.map(s=>s.name),row)}
@@ -75,7 +77,7 @@ test('Names on a hub board stay on the board and clear of the roundel',t=>{
       assert.ok(size>=40,code+' '+size);assert.ok(size*w.value.length*.92<=w.width+1,[code,dir,w.value,size,w.width].join(' '))
     }
     const order=[...xs].sort((a,b)=>a.x-b.x).map(w=>w.value),near=board.stops.map(s=>s.name)
-    assert.deepEqual(order,board.style!=='lit'&&to>0?near.reverse():near)
+    assert.deepEqual(order,(board.style!=='lit'||board.night)&&to>0?near.reverse():near)
   }
 })
 
@@ -144,4 +146,21 @@ test('The Korail name board has one hooked blade and a faded previous stop',t=>{
   }
   // Nothing to point at beyond the last stop.
   assert.doesNotMatch(paint(1,line.stops[i-1],undefined).paths[0],/270/)
+})
+
+test('capsules stand on posts before the windows of raised stations',()=>{
+  for(const code of ['409','410','412','431'])for(const dir of [1,-1]){
+    const c=course('K4',dir),st=c.stations.find(s=>s.stop.code===code),plaque=linePlaque(c.line,st)
+    assert.equal(st.outside,true)
+    assert.equal(plaque.width,4.16,code)
+    const labels={korail:false,ads:[],plaque,nameFor:()=>'name'}
+    const b=new Batch(c,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}}),strips=[],feet=[],{box}=b
+    b.box=function(k,d,x,y,w,h,l,...rest){if(k==='strip'&&Math.abs(l-4.16-2*stripReach(code))<1e-9)strips.push({x,y,w});if(w===.06&&h===1.84)feet.push(x);return box.call(this,k,d,x,y,w,h,l,...rest)}
+    const apron={a:st.d-st.half,z:st.d+st.half,left:-7,right:-st.edge,fence:-1}
+    openStation(b,st,[apron],labels,c.line.train.floor-.026,gapAt(c,st.d),()=>{})
+    assert.ok(strips.length>=6,code+' '+strips.length)
+    assert.equal(feet.length,code==='431'?0:strips.length*4)
+    for(const {x} of strips)assert.ok(x>apron.left&&x<apron.left+.6,code)
+  }
+  assert.equal(windowStrip('K4','411'),undefined)
 })

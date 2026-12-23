@@ -13,6 +13,7 @@ import {centreBoards,centreWall,stripeFlank,wallHalf} from './stations/centre-wa
 import {leanDepth,leanWall} from './stations/lean-wall.ts'
 import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
+import {pierRow,transferPiers} from './stations/transfer-piers.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {centreBlock,centreBlocks,footSeat,footSeats,twinBench,twinBenches,wallShops} from './stations/line34-props.ts'
@@ -1194,11 +1195,11 @@ export class Station {
           b.place(tileShaft(radius,shaft,true),'post-tile',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
           for(const h of [.42,2.2])b.place(tileShaft(radius,.3,true),'post-tile',d,x,f+h,radius*2+.012,.3,radius*2+.012,swap?detail.postColor??paint:detail.tiled)
         }else if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
+        else if(!(plastic?.spiral&&round)&&(clad==='tile'||clad==='small'&&!round))b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
         else if(st.stop.code==='124'&&this.c.line.code.startsWith('K1'))
           // Speckled stone at Cheongnyangni (#20100, #2461), in four courses.
           for(let j=0;j<4;j++)pole(f+shaft*(j+.5)/4,shaft/4,0,'post-stone',skin)
-        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':'base',skin)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':clad&&finish?.seams?'paint':'base',skin)
         if(coat!==undefined)for(const k of [0,PI])
           b.wrap('base',d,x,f+shaft/2,radius+.002,shaft,k,stripes![1+(i-1)/3%(stripes!.length-1)])
         if(stone){
@@ -1231,7 +1232,9 @@ export class Station {
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+shaft*j/4,.012,.003,'steel',0x77767a)
+            if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1,n=finish?.seams?3:4;j<n;j++)pole(f+shaft*j/n,.012,.003,'steel',0x77767a)
+            // Two thin blades through the shaft leave four upright joints.
+            if(finish?.seams&&round)for(const [w,l] of [[(radius+.003)*2,.01],[.01,(radius+.003)*2]] as const)b.box('steel',d,x,f+shaft/2,w,shaft,l,0x77767a)
             if(!byDown&&(detail.band??this.survey.band)&&Math.abs(d-st.d)>(this.form?.bandFrom??0))pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band&&!byDown)pole(f+2.56,.2,.006,'paint',this.form.band)
             if(finish?.hoops)for(const h of [1.35,2.35])pole(f+h,.12,.004,'steel',0xb4b7b8)
@@ -1252,7 +1255,11 @@ export class Station {
           }
         }
         if(plastic){
-          for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
+          for(const [h,thick,color] of plastic.bands){
+            if(plastic.bandTile&&round)b.place(tileShaft(radius,thick,true),'post-tile',d,x,f+h,radius*2+.012,thick,radius*2+.012,color)
+            else if(round)b.hoop('paint',d,x,f+h,radius+.004,thick,color)
+            else pole(f+h,thick,.004,'paint',color)
+          }
           for(const [h,thick,color] of plastic.fret)pole(f+h,thick,.0065,fretKey,color)
           for(const [h,thick,extra] of plastic.steel)if(f+h<y)pole(f+h,thick,extra,'steel',0xa9adae)
           if(plastic.fan&&this.form?.ceiling)b.face('slat-fan',d,x,f+this.form.height-.012,plastic.fan,plastic.fan,0,0xffffff,HALF)
@@ -1337,6 +1344,11 @@ export class Station {
     if(glazed)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
       // Outside the narrow part on either platform.
       liftShaft(b,glazed,st.d+glazed.at,w,q,f,this.form?.ceiling==='flat'?this.form.height:y-f)
+    }
+    const piers=pierRow(stationKey(this.c.line.code,st.stop.code))
+    if(piers){
+      const sense=piers.toward*this.c.dir,top=this.form?.ceiling?Math.min(y,f+this.form.height+.03):y
+      for(const [x,s] of [[this.wall,1],[this.farWall,-1]])transferPiers(b,piers,sense>0?this.z:this.a,sense,x,s,f,top)
     }
     if(divider!==undefined){
       const p=this.labels.plaque
@@ -1562,7 +1574,7 @@ export class Station {
     if(this.finish?.stools&&this.side<0)return steelStools(b,d,x,f)
     if(this.finish?.seats&&this.side<0&&!this.outdoor){
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
-      return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
+      return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge,this.finish.ledgeTop)
     }
     const station=stationKey(this.c.line.code,this.st.stop.code),slab=slabSeats[station]
     if(wallSeat(b,station,d,x,s,f))return

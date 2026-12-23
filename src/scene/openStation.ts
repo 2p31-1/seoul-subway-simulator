@@ -1,5 +1,6 @@
 import {stationKey} from './stations/ansan-line.ts'
 import {windowSeat} from './stations/plastic-seats.ts'
+import {stripReach,windowStrip} from './stations/line-plaques.ts'
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {darkSlabs} from './stations/dark-slabs.ts'
 import {gwanggyoHouse,gwanggyoRib,gwanggyoWalls} from './stations/gwanggyo.ts'
@@ -18,7 +19,7 @@ import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {tree} from './seoul-facades.ts'
-import {Batch,HALF,PI,random,type ProfilePoint} from './geometry.ts'
+import {Batch,HALF,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
 import {support,supports,suspension,aerial} from './catenary.ts'
 import type {Course,Platform} from '../course.ts'
@@ -947,7 +948,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
         else if(drum){
           // White drums around the foot of the square Dongjak columns.
-          b.pole('base',d,x,f+1.03,r,2.06,survey.postColor??0xe2ded8)
+          b.pole('paint',d,x,f+1.03,r,2.06,survey.postColor??0xe2ded8)
           b.box('paint',d,x,(top+f+2.06)/2,.3,top-f-2.06,.3,cover!.steel)
         }else if(survey.round!==undefined){
           const color=survey.postColor??(hanyang?0x38828a:0x909493)
@@ -1057,7 +1058,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         uLineBoard(b,st.d+3.4,(fence<0?left:right)-fence*3.6,f)
       }
       // U Line stations are named on the columns and door heads only.
-      if(i%3===0&&!uline){
+      const ribbon=fence?windowStrip(b.course.line.code,st.stop.code):undefined
+      if(i%3===0&&ribbon!==undefined&&labels.plaque){
+        // A blue strip on slim posts runs past the capsule, before the windows.
+        const {width,height}=labels.plaque,x=center+fence*(w*.5-.3),y=f+1.72,past=stripReach(st.stop.code),reach=width/2+past
+        b.box('strip',mid,x,y,.05,.24,reach*2,tint(ribbon,.647))
+        if(past)for(const o of [-reach+.3,-width*.3,width*.3,reach-.3])b.box('steel',mid+o,x+fence*.06,f+.92,.06,1.84,.06,0xa9acac)
+        b.face(labels.nameFor(fence!==st.side),mid,x-fence*.036,y,width,height,-fence*HALF)
+      }else if(i%3===0&&!uline){
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
         const hung=/^K[4cf]$/.test(b.course.line.code)?labels.plaque:undefined,wide=hung?.width??3.38,high=hung?.height??.704
         const suspended=gyeonggang||!!hung&&st.stop.code!=='P313'||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Batch,ProfilePoint} from '../geometry.ts'
 import {finishPitch,type Wall} from '../platform-finish.ts'
+import {wallLetters} from './wall-letters.ts'
 import data from '../../seoul/wall-patterns.json' with {type:'json'}
 
 // Tile patterns of the individual platform walls on lines 2 to 6. Every
@@ -24,6 +25,9 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
    * name board. Towards both ends of the platform they close up, `step` apart,
    * until the wall between them has shrunk to nothing. */
   {kind:'chevron',width:number,step:number,shrink:number,turn:number,lean:number,color:string}|
+  /** The station name on the joint `base` between a pale and a brown stripe of the
+   * width `stripe`. With `lean` they are the stripes of a `slant` layer, `width` along the wall. */
+  {kind:'letters',base:number,stripe:number,every:number,first?:number,width?:number,lean?:number}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -158,6 +162,13 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
         }
       }
       for(const d of boards)if(Math.abs(d-centre)<half-reach-step)stripe(d+.5*dir-width/2,d+.5*dir+width/2)
+    }else if(layer.kind==='letters'){
+      const {base,stripe,every,first=0,width=0,lean=0}=layer,rise=dir*lean,l=stripe*4.2
+      for(let i=-Math.ceil(half/every);i<=half/every;i++){
+        // The pale stripe is above the brown one, before it on a rising joint.
+        const d=centre+(i*every+first)*dir+(floor+base-foot)*rise+(rise<0?width:0)
+        if(d-l>a&&d+l<z)wallLetters(b,d,face,floor+base,rise,stripe,sign,new T.Color().setScalar(shade(floor+base)*light(d)))
+      }
     }else{
       const {radius,rim,every,rimColor,colors}=layer,parts=12
       for(let i=-Math.ceil(half/every);i<=half/every;i++){

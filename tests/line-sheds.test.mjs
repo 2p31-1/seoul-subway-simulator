@@ -46,7 +46,7 @@ for(const [route,ids] of Object.entries(sheds))for(const id of ids){
 
 for(const dir of [1,-1])test('surveyed walls and columns on both platforms, direction '+dir,()=>{
   // Dongjak has white drums on the Ichon side only.
-  const dongjak=observe('K4','431',dir),drums=dongjak.pole.filter(([mat,,,,r,h])=>mat==='base'&&r===.44&&h===2.06)
+  const dongjak=observe('K4','431',dir),drums=dongjak.pole.filter(([mat,,,,r,h])=>mat==='paint'&&r===.44&&h===2.06)
   assert.ok(drums.length>10)
   const axis=(Math.min(...dongjak.aprons.map(p=>p.left))+Math.max(...dongjak.aprons.map(p=>p.right)))/2
   assert.ok(drums.every(([,,x])=>Math.sign(x-axis)===Math.sign(drums[0][2]-axis)))
