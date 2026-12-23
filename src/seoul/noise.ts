@@ -15,7 +15,7 @@ type Strip=[material:string,rgb:number,points:Point[]]
 // from the Dangsan platform end. The river channel has no acoustic face.
 // Each 5 m vertex is [top, inward return, cross tie height (0 if absent)].
 export const dangsan=Array.from({length:1360/5+1},(_,i)=>{
-  if(i<=220/5)return [1.63,0,0] // gPu-4oOsXZc 24:15–18
+  if(i<=355/5)return [1.63,0,0] // gPu-4oOsXZc 24:15–18, 8NF0WlOcXkQ 460 m from the stop
   const north=i-(1360-240)/5
   if(north<0)return [0,0,0]
   const top=1+4.78*Math.min(1,north/6)
@@ -117,9 +117,9 @@ function curved(paint:number,glass:number,vertical=false,post=vertical?0x4a5966:
     [4.25,glass,'glass']],post,2,.32)
 }
 export const sections={
-  bronze:withConduits(section([[3.66,0x958476,'vertical']],0xc1b7a9,2.5),.53),
-  bronzeGlass:withConduits(section([[2.78,0x827469,'vertical'],[3.91,0xc0bab2,'glass'],
-    [4.36,0x655c54]],0xb4afa7,2.5,.17),.53),
+  bronze:withConduits(section([[3.66,0x6f6660,'vertical']],0xa39b90,2.5),.53),
+  bronzeGlass:withConduits(section([[2.78,0x625b56,'vertical'],[3.91,0xc0bab2,'glass'],
+    [4.36,0x4b4845]],0x9d978f,2.5,.17),.53),
   cutting:section([[1.68,0x695f55,'vertical'],[2.62,0xaebabc,'glass'],[3.55,0xaebabc,'glass'],
     [3.86,0x655d52]],0x827c75,2.5,.18,.86),
   arch:section([[2.13,0x9e978e,'corrugated'],[3.18,0xb4beb9,'glass'],[6.42,0xaaa399,'corrugated']],0x8a8783,4),
@@ -163,12 +163,16 @@ export const sections={
   tan:section([[1.7,0xb3a496,'vertical'],[3.4,0xb3a496,'vertical']],0x8b8176,2),
   mint:section([[1.27,0x468d74],[1.91,0x98b8b2,'glass'],[3.5,0x6eaa54]]),
   glass:section([[1.91,0xb1b6b4],[3.18,0x7d9f9e,'glass']]),
+  // Daerim to Sindorim: pale boards under two rows of clear panes, with a
+  // dark post every 2 m. Heights are read against the cab eye level.
+  tallPane:section([[2.55,0xc6c3bc,'pane'],[3.55,0xaab8b8,'glass'],[4.55,0xaab8b8,'glass']],0x686c6c,2),
   concrete:section([[2.21,0x999d9c,'cast']],0xc7c7bb,4),
   hood:section([[1.73,0xd5a135],[3.18,0x7d9f9e,'glass'],[4.7,0x7d9f9e,'glass'],[5.56,0x92abad,'glass']],0x656e68,3,.48),
   stripe:section([[1.23,0xc7b596],[2.25,0x2f6259],[4.4,0xc7b596]]),
   silver:curved(0xc1c2bc,0x9fb4b8,false,0x868b8a),
-  // Opaque cream and pale green sheets east of Konkuk Univ. (8NF0WlI 2055 s).
-  cream:section([[2.1,0xc1c2bc],[3.19,0xd8d3ae,'pane'],[4.25,0xb9ceb2,'pane']],0x6c7474,2,.32),
+  // Milky blue-green sheets over pale grooved boards east of Konkuk Univ.
+  // (8NF0WlI 2055 s). A few cream sheets in between are left out.
+  cream:section([[2.1,0xc9c4b7],[3.19,0xb6cec4,'pane'],[4.25,0xb0cdc6,'pane']],0x6c7474,2,.32),
   hanyang:withConduits(section([[3.33,0xa6c2bf,'glass'],[4.32,0xa6c2bf,'glass']],0x596969,2,.31,2.27),.21),
   riverLow:section([[1.54,0x958e82,'vertical']],0x716e66,2.4),
   jamsillaru:withConduits(section([[4.17,0xc8cdcc,'corrugated']],0x9ca4a6,2),.72),

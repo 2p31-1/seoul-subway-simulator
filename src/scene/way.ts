@@ -30,7 +30,7 @@ import {loopStation,sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {line1Lineside} from './line1-lineside.ts'
-import {dangsanRail,jamsilRail,pickets} from './stations/line2-rails.ts'
+import {dangsanRail,jamsilPales,jamsilRail,pickets} from './stations/line2-rails.ts'
 import {centreWalk,slabLine,slabParapet,slabTrack} from './incheon2-track.ts'
 import {inTwinBore,twinBores} from './twin-bore.ts'
 import {bareEdges,dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts'
@@ -68,6 +68,7 @@ import {tunnelCover} from './tunnel-cover.ts'
 import {drawHapjeongHood} from './hapjeong-hood.ts'
 import {drawJayangHood,hoodSupport} from './jayang-hood.ts'
 import {drawOnyangHood,onyangSupport} from './onyang-hood.ts'
+import {drawSindorimHood} from './sindorim-hood.ts'
 
 const offset=(x:number)=>()=>x
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -1109,6 +1110,7 @@ function trackSpan(b:Batch,a:number,z:number){
   drawHapjeongHood(b,a,z)
   drawJayangHood(b,a,z)
   drawOnyangHood(b,a,z)
+  drawSindorimHood(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)
@@ -1272,7 +1274,7 @@ function metroViaduct(b:Batch,a:number,z:number){
   const covered=coveredCheongdam(c,mid),dongjak=code==='K4'
   const jamsil=code==='K2'&&c.frame(mid).x>0
   const gap=gapAt(c,mid)
-  const blue=dongjak?0x426f90:jamsil?0x396691:0x696d69
+  const blue=dongjak?0x426f90:0x696d69
   const edge=2.61
   b.sweep('cement',a,z,[[-edge,-1.71],[-edge,-.43],[gap+edge,-.43],[gap+edge,-1.71]],covered?0x676763:0x90887c,2.5)
   for(const side of [-1,1]){
@@ -1282,7 +1284,7 @@ function metroViaduct(b:Batch,a:number,z:number){
     b.sweep('cement',a,z,[[walk-.41,-.48],[walk-.41,.06],[walk+.41,.06],[walk+.41,-.48]],covered?0x75746d:0xada9a2,1.4)
     interval(a,z,1.6,d=>b.box('rubber',d,walk,.058,.81,.01,.025,0x403d32))
     const acoustic=!jamsil&&dangsanWall(b,a,z,side,()=>track)
-    const open=code!=='K2'||acoustic?undefined:!jamsil?dangsanRail:side*c.layoutSign(mid)*c.dir>0?jamsilRail:undefined
+    const open=code!=='K2'||acoustic?undefined:!jamsil?dangsanRail:side*c.layoutSign(mid)*c.dir>0?jamsilRail:jamsilPales
     const sidewall=acoustic?.28:open?Math.max(-.2,open.from):code==='K7'?.61:dongjak?.44:.82
     b.sweep('paint',a,z,[[x-.084,-.58],[x-.084,sidewall],[x+.084,sidewall],[x+.084,-.58]],open?.color??blue,1.37)
     if(open)pickets(b,a,z,x,open)
