@@ -1099,6 +1099,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // Islands have no wall behind them. The plates hang on the stair panels.
     if(fit.upright)for(const [q,e,l] of flights)for(const o of [-1,1])plate(q+e*Math.min(l-.8,5.3),centre+o*1.385,o)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)
+    // Incheon, photograph 383: a dark course follows the side of the stair.
+    if(fit.inlay?.[0]==='lines')for(const [q,e,l] of flights)for(const s of [-1,1])
+      b.box(stone,q+e*l/2,centre+s*1.86,f+.004,.1,.007,l+.96,fit.inlay[1])
     for(const d of [a+.2,z-.2])b.box('paint',d,centre,(f+y)/2,2*half-.4,y-f,.05,tint(fit.wall,1.32))
   }
 
