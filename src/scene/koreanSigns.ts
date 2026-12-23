@@ -895,9 +895,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
-    p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)
-    label(p,name+'역',384,112,148,680,white)
-    label(p,english(s)+' Station',384,221,44,650,white,500)
+    // Uijeongbu (#18963) has blue letters on white louvres.
+    const bare=s.code==='110',ink=bare?'#2b4f9c':white
+    if(bare){p.fillStyle='#c3c8ca';for(let y=12;y<288;y+=24)p.fillRect(0,y,768,5)}
+    else{p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)}
+    label(p,name+'역',384,112,bare?176:148,700,ink)
+    label(p,english(s)+' Station',384,221,bare?56:44,650,ink,bare?700:500)
   }
   // Soyosan (#25122), Dongam (#24546) and Seokgye (#28298). The numbers of
   // the exits are left out.

@@ -684,9 +684,10 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     // Uijeongbu (#18963) and Jiksan (#19099): over one front.
     const side=hall.curved!==undefined?c.dir:st.stop.code==='P167'?-c.dir:0
     const d=(a+z)/2,x=axis(d)+(side?(side<0?l:r)-side*1.4:(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
-    b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
+    const big=st.stop.code==='110'?1.5:1
+    b.box('paint',d,x,y+(big-1)*1.25,.5,2.5*big,6.7*big,0xc9cdcd)
     for(const s of [-1,1]){
-      b.face(name,d,x+s*.272,y,6.5,2.4375,s*HALF)
+      b.face(name,d,x+s*.272,y+(big-1)*1.25,6.5*big,2.4375*big,s*HALF)
       for(const k of [-2.4,0,2.4])b.box('steel',d+k,x+s*.2,y-1.75,.09,1.3,.09,0x7d8486)
     }
   }
