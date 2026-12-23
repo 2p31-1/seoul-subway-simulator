@@ -465,7 +465,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const access=gwanggyo?hall+5:gyeongwonAccess(b.course,st)??platformAccess(b.course,st)
   const university=konkuk(b.course,st)
   const island=sangbong(b.course.line.code,st.stop.code)
-  if(!island&&!university&&access===st.d)planUnderHall(b.course,st,aprons,f)
+  if(!island&&!university&&(access===st.d||b.course.line.code==='Kh'))planUnderHall(b.course,st,aprons,f,access)
   const entrances=university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
   const taken=island?[...entrances,st.d]:entrances

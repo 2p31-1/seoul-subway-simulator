@@ -5,7 +5,8 @@ import {gapAt,sidingAt} from './way.ts'
 import {ballast} from './ballast.ts'
 import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
-import {apronHoles,aroundWells} from './platform-access.ts'
+import {apronHoles,aroundWells,type Room} from './platform-access.ts'
+import {stationHall} from './concourse.ts'
 import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
 import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
@@ -15,6 +16,11 @@ import type {signs} from './signs.ts'
 
 type Labels=ReturnType<typeof signs>
 type Wells=ReturnType<typeof apronHoles>
+/** The room of the ticket hall, with its walls, floor and beams. */
+function hallRoom(st:Platform):Room|undefined{
+  const hall=stationHall(st)
+  return hall&&{from:hall.a-.3,to:hall.z+1.9,left:hall.left-.3,right:hall.right+.3,low:hall.y-.15,high:hall.y+3.9}
+}
 const porcelain=0xe2e0d4,metal=0xb3b8b6,teal=0x548988,steel=0x737d82
 // KORAIL y1SC3C0GhiI, 07:50, 12:34, 23:32, 34:05 and 50:44.
 // OSM platform outlines 627904277/8, 627907299/300 and 628199134/7.
@@ -69,7 +75,7 @@ function vault(b:Batch,st:Platform,mid:number,r:number){
 // paired V-shaped supports and the covered path to the forecourt.
 function samdongHall(b:Batch,st:Platform,m:number,r:number,labels:Labels,wells:Wells){
   const dir=b.course.dir,x=(q:number)=>m+dir*q,d=(t:number)=>st.d+t*dir
-  aroundWells(b,wells,platformAccess(b.course,st),'cement',d(0),m,-4.1,2*r,6.56,80,0xabaaa2)
+  aroundWells(b,wells,platformAccess(b.course,st),'cement',d(0),m,-4.1,2*r,6.56,80,0xabaaa2,hallRoom(st))
   for(const s of [-1,1]){
     const side=(l:number)=>x(s*(r+l))
     b.box('base',d(0),side(0),-.49,.37,3.28,80,0xe4c594)
@@ -112,7 +118,7 @@ function samdongHall(b:Batch,st:Platform,m:number,r:number,labels:Labels,wells:W
 // canopy has a broad glazed roof and no overhead pedestrian bridge.
 function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels,wells:Wells){
   const dir=b.course.dir,q=mid+dir*r
-  aroundWells(b,wells,platformAccess(b.course,st),'cement',st.d,mid,-4.17,2*r,6.4,71.83,0xb8b2a1)
+  aroundWells(b,wells,platformAccess(b.course,st),'cement',st.d,mid,-4.17,2*r,6.4,71.83,0xb8b2a1,hallRoom(st))
   for(let i=-3;i<=3;i++){
     const d=st.d+i*9.63
     b.box('steel',d,q,-1.86,.31,5.7,9.47,teal)
@@ -155,8 +161,8 @@ function forecourt(b:Batch,st:Platform,labels:Labels,wells:Wells){
   const side=name==='곤지암'
   // The hall of this elevated station is below the tracks.
   const top=side?-.84:roof,h=top-ground
-  aroundWells(b,wells,access,'base',d,x,ground+h/2,w,h,l,wall)
-  aroundWells(b,wells,access,'base',d,x,top-.115,w+.7,.29,l+.86,porcelain)
+  aroundWells(b,wells,access,'base',d,x,ground+h/2,w,h,l,wall,hallRoom(st))
+  aroundWells(b,wells,access,'base',d,x,top-.115,w+.7,.29,l+.86,porcelain,hallRoom(st))
   const bays=Math.round(l/2),pitch=l/bays
   for(const k of [-1,1]){
     const edge=x+k*w/2
@@ -177,8 +183,8 @@ function forecourt(b:Batch,st:Platform,labels:Labels,wells:Wells){
     // Covered access from the hall to the stairs under the railway.
     const gap=gapAt(b.course,access)
     const end=x-s*w/2
-    aroundWells(b,wells,access,'cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6)
-    for(const k of [-1,1])aroundWells(b,wells,access,'steel',access+k*4.59,(end+gap/2)/2,-3.6,Math.abs(end-gap/2),2.97,.18,teal)
+    aroundWells(b,wells,access,'cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6,hallRoom(st))
+    for(const k of [-1,1])aroundWells(b,wells,access,'steel',access+k*4.59,(end+gap/2)/2,-3.6,Math.abs(end-gap/2),2.97,.18,teal,hallRoom(st))
   }
   // Entrance treatment from the individual panorama of each hall.
   if(name==='이천'){

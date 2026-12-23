@@ -67,17 +67,35 @@ const walled=new Set(['K233','K260','K261','K262','K263','K265','P139','K113'])
 /** A hall under the platforms, ahead of the foot of the stairs that lead down
  * to it. It only fits where the ground is lower than its floor or higher than
  * its ceiling. */
-export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:number):Hall|undefined{
+export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:number,access=st.d):Hall|undefined{
   const depth=st.platformDepth,storey=metroStorey(c.line.code,st.stop.code)
-  if(walled.has(st.stop.code)||!/^K[134cdf]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span||depth> -5.2&&depth< -1.7)return
+  if(walled.has(st.stop.code)||!/^K[134cdfh]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span||depth> -5.2&&depth< -1.7)return
   const stairs=aprons.map(({left,right})=>wellCentre(c,st,left,right))
   // The deck carries on over the tracks outside an island.
   const more=aprons.length===1?4:0
-  const hall=planEndHall(st,st.d+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop)
+  const hall=planEndHall(st,access+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop)
   // The storey around it has a row of windows along the street.
   if(hall&&storey?.span&&hall.right-hall.left>17)hall.windows=[[hall.a+1.2,hall.z-1.2],[hall.a+1.2,hall.z-1.2]]
   return hall
 }
+/** Closes the gap between a hall under the platforms and the street, which
+ * lies up to two metres lower in the terrain data. */
+export function hallFooting(b:Batch,st:Platform,hall:Hall,ground:(x:number,z:number)=>number){
+  if(!hall.under||metroStorey(b.course.line.code,st.stop.code)?.span)return
+  // From the outer face of the walls to that of the doors at the exits.
+  const from=hall.a-.2,to=hall.z+1.7,l=hall.left-.12,r=hall.right+.12,top=hall.y-.02
+  let deepest=0
+  for(const t of [0,.25,.5,.75,1])for(const x of [l,(l+r)/2,r]){
+    const d=from+(to-from)*t,p=b.course.place(d,x*b.course.layoutSign(d),hall.y)
+    deepest=Math.max(deepest,p.y-ground(p.x,p.z))
+  }
+  // Over a valley or a sunken road it would be a wall of its own.
+  if(!(deepest>.06&&deepest<3.6))return
+  const h=deepest+.35,y=top-h/2
+  for(const x of [l+.1,r-.1])b.box('cement',(from+to)/2,x,y,.2,h,to-from,footing)
+  for(const d of [from+.1,to-.1])b.box('cement',d,(l+r)/2,y,r-l-.4,h,.2,footing)
+}
+const footing=0x96938b
 export const deckDress=(post?:number):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:0x2b5da8,
   post:post??0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})
 

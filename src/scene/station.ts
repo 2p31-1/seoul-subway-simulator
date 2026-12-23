@@ -62,7 +62,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {deckDress} from './stations/bridge-hall.ts'
+import {deckDress,hallFooting} from './stations/bridge-hall.ts'
 import {mirrorLamps} from './floor-mirror.ts'
 import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,stationHall,type Dress,type Hall} from './concourse.ts'
 
@@ -364,6 +364,7 @@ export class Station {
       buildHall(b,this.st,hall,this.dress(),this.labels)
       mirrorLamps(b,b.lamps,[hall],hall.y,3,hall.doors?[]:[hall.well,...hall.moving?[hall.moving]:[]].flatMap(([from,to])=>hallHoles(hall).map(([left,right])=>({from,to,left,right}))))
       b.lamps=undefined
+      hallFooting(b,this.st,hall,ground)
       this.group.add(b.finish().group)
     }
     this.upstairs!.group.visible=near

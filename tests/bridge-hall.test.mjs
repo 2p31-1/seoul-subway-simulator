@@ -4,6 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
+import {hallFooting} from '../src/scene/stations/bridge-hall.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
@@ -108,7 +109,7 @@ test('the stairs outside the buildings of Line 1 end at doors into a hall, which
 })
 test('the stairs under the platforms lead through doors into a hall that no ground crosses',()=>{
   const seen=[]
-  for(const route of ['K1','K3','K4','Kd','Kc','Kf'])for(const dir of [1,-1]){
+  for(const route of ['K1','K3','K4','Kd','Kc','Kf','Kh'])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
     for(const st of c.stations){
       if(!st.outside||!belowConcourse(st))continue
@@ -133,7 +134,21 @@ test('the stairs under the platforms lead through doors into a hall that no grou
       }
     }
   }
-  assert.ok(seen.length>100,String(seen.length))
+  assert.ok(seen.length>112,String(seen.length))
+  for(const name of ['삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주'])for(const dir of [1,-1])assert.ok(seen.includes('Kh '+name+' '+dir),name+dir)
+})
+test('a hall under the platforms stands on a footing where the street is lower',()=>{
+  const {plan,tracks}=departure(db,'Kh',0,1),c=new Course(plan.line,1,tracks),st=c.stations.find(s=>s.stop.name==='부발')
+  const m=new Station(c,kit,st,{},null,{});m.platform();m.furniture();m.canopy()
+  for(const [drop,sides] of [[1.7,4],[0,0],[-3.4,0],[6,0]]){
+    const b=new Batch(c,kit),boxes=[],p=c.place(m.hall.a,0,m.hall.y);b.box=(k,d,x,y,w,h,l)=>boxes.push({d,x,y,w,h,l})
+    hallFooting(b,st,m.hall,()=>p.y-drop)
+    assert.equal(boxes.length,sides,String(drop))
+    for(const q of boxes){
+      assert.ok(q.y+q.h/2<m.hall.y&&q.y-q.h/2<m.hall.y-drop-.2)
+      assert.ok(q.d-q.l/2>m.hall.a-.5&&q.d+q.l/2<m.hall.z+1.75)
+    }
+  }
 })
 
 test('the building of a station on line 1 lies below the floor its ticket hall lays',()=>{

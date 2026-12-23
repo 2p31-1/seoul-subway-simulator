@@ -103,15 +103,24 @@ export const apronHoles=(aprons:readonly {left:number,right:number}[]):[number,n
   aprons.map(({left,right}):[number,number]=>[(left+right)/2-1.08,(left+right)/2+1.08]).sort((p,q)=>p[0]-q[0])
 
 // A solid ticket hall under the platforms, with a shaft left for each flight
-// and for the passage at its foot. Wells are sorted across the line.
-export function aroundWells(b:Batch,wells:readonly (readonly [number,number])[],access:number,key:string,d:number,x:number,y:number,w:number,h:number,l:number,color:number){
+// and for the passage at its foot. Wells are sorted across the line. A hall
+// that can be walked in leaves its own room open.
+export type Room={from:number,to:number,left:number,right:number,low:number,high:number}
+export function aroundWells(b:Batch,wells:readonly (readonly [number,number])[],access:number,key:string,d:number,x:number,y:number,w:number,h:number,l:number,color:number,room?:Room){
+  const solid=(u:number,v:number,p:number,q:number,low=y-h/2,high=y+h/2)=>{
+    if(v-u>.01&&q-p>.01&&high-low>.01)b.box(key,(u+v)/2,(p+q)/2,(low+high)/2,q-p,high-low,v-u,color)
+  }
   const a=d-l/2,z=d+l/2,left=x-w/2,right=x+w/2
   const lo=Math.max(a,access-7),hi=Math.min(z,access+7+passageRun)
   const cut=wells.filter(([p,q])=>q>left&&p<right)
-  if(hi<=lo||!cut.length){b.box(key,d,x,y,w,h,l,color);return}
   const part=(u:number,v:number,p:number,q:number)=>{
-    if(v-u>.01&&q-p>.01)b.box(key,(u+v)/2,(p+q)/2,y,q-p,h,v-u,color)
+    const low=y-h/2,high=y+h/2
+    if(!room||u>=room.to||v<=room.from||p>=room.right||q<=room.left||low>=room.high||high<=room.low)return solid(u,v,p,q)
+    const s=Math.max(u,room.from),e=Math.min(v,room.to),m=Math.max(p,room.left),n=Math.min(q,room.right)
+    solid(u,s,p,q);solid(e,v,p,q);solid(s,e,p,m);solid(s,e,n,q)
+    solid(s,e,m,n,low,Math.min(high,room.low));solid(s,e,m,n,Math.max(low,room.high),high)
   }
+  if(hi<=lo||!cut.length)return part(a,z,left,right)
   part(a,lo,left,right);part(hi,z,left,right)
   let from=left
   for(const [p,q] of cut){part(lo,hi,from,p);from=Math.max(from,q)}
