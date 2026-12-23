@@ -2,7 +2,7 @@
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::land::{Surface, Yards};
-use super::way::{gap_at, siding_at};
+use super::way::{gap_at, side_roads};
 use super::yongsan_tracks::yongsan_tracks;
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Geometry, Matrix4};
@@ -67,10 +67,9 @@ pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
             return false;
         }
         let v = (z - f.z) * f.dx - (x - f.x) * f.dz;
-        let (gap, siding) = (gap_at(c, d), siding_at(c, d));
-        let roads = [0., gap, siding, gap - siding];
+        let roads = || [0., gap_at(c, d)].into_iter().chain(side_roads(c, d));
         let out = if st.layout.as_deref() == Some("side") { st.edge + st.width.unwrap_or(0.) + room } else { 0. };
-        v > js::min_of(roads) - out && v < js::max_of(roads) + out
+        v > js::min_of(roads()) - out && v < js::max_of(roads()) + out
     })
 }
 

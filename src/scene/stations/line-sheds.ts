@@ -1,6 +1,8 @@
+import type {Color} from 'three'
 import {tint,type Batch} from '../geometry.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Course,Platform} from '../../course.ts'
+import {stationKey} from './ansan-line.ts'
 
 // Train sheds of Lines 3 and 4 that cover the tracks as well as the
 // platforms. docs/seoul-line34-platforms.md links the photographs. Shapes and
@@ -41,7 +43,7 @@ export type Shed=Readonly<{
   /** Dropped grid of beams above the platform. */
   grid?:number
   /** Pilasters against the outer wall, measured along the track. */
-  pier?:readonly [width:number,color:number]
+  pier?:readonly [width:number,color:number,tiles?:boolean]
   /** Coved lining between the wall and the roof. */
   cove?:number
   /** Name band along the top of the windows. */
@@ -72,7 +74,7 @@ const sheds:Readonly<Record<string,Shed>>={
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
   'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,
-    purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xb79a7e],cove:0xd9d3c2,band:0x2f5f9a},
+    purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xc9a88a,true],cove:0xd9d3c2,band:0x2f5f9a},
   // Dongjak. Brown-grey rafters and a narrow bright slot above the
   // tracks. White panels fill the walls apart from single windows.
   'K4/431':{ridge:8.05,slopes:[[1.42,7.82,'glass'],[-0,5.36,'deck']],bay:5.6,steel:0x94897f,deck:0x77736e,
@@ -123,13 +125,16 @@ const sheds:Readonly<Record<string,Shed>>={
     clear:true,purlin:4,hang:4.86,posts:'middle'}
 }
 
-export const lineShed=(c:Course,st:Platform):Shed|undefined=>sheds[c.line.code+'/'+st.stop.code]
+export const lineShed=(c:Course,st:Platform):Shed|undefined=>sheds[stationKey(c.line.code,st.stop.code)]
 
 type Point=[u:number,y:number,skin:Skin]
 function section(shed:Shed,r:number):Point[]{
   return [[0,shed.ridge,shed.slopes[0][2]],
     ...shed.slopes.map(([u,y,skin]):Point=>[u>0?u:r+u,y,skin])]
 }
+/** The brown ground light of the open scene reddens everything seen from
+ * below. Shift the decking the other way, so greys stay grey. */
+const fromBelow=(c:Color)=>{const o=c.clone();o.r*=.8;o.g*=1.03;o.b*=1.26;return o}
 /** Underside of the decking at a distance u from the centre line. */
 export function shedHeight(shed:Shed,r:number,u:number){
   const p=section(shed,r)
@@ -162,7 +167,7 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
   const steel=paint(shed.steel,frame)
   for(const k of [-1,1]){
     const x=(u:number)=>c+k*u
-    const deck=paint(ceilings[k<0?0:1]??shed.deck,underside)
+    const deck=fromBelow(paint(ceilings[k<0?0:1]??shed.deck,underside))
     for(let j=1;j<points.length;j++){
       const [u,y]=points[j-1],[v,h,skin]=points[j],length=Math.hypot(v-u,h-y)
       const at=(t:number)=>u+(v-u)*t,up=(t:number)=>y+(h-y)*t
@@ -238,8 +243,13 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
       }
     }
     if(shed.pier){
-      const [w,color]=shed.pier
+      const [w,color,tiles]=shed.pier,tile=finishPitch['wall-square'],at=Math.round((a+z)/2/tile)*tile
       for(let i=0;i<=n;i++)b.box('paint',a+i*pitch,x(r-.12),(f+eave-.2)/2,.24,eave-.2-f,w,color)
+      // Tiles only show on the broad face towards the platform.
+      if(tiles)for(let i=0;i<=n;i++){
+        const d=a+i*pitch,q=x(r-.244)
+        b.sweep('wall-square',d-w/2,d+w/2,[[q,f],[q,eave-.2]],color,tile,3.2,undefined,undefined,false,undefined,at)
+      }
     }
     if(shed.cove)b.sweep('base',a,z,[[x(r-.1),4.12],[x(r-.22),4.62],[x(r-.62),5.02],[x(r-1.3),5.22]],shed.cove)
     if(shed.band)b.sweep('paint',a,z,[[x(r-.14),3.93],[x(r-.14),4.22]],shed.band)
@@ -357,7 +367,7 @@ export function vaultRoof(b:Batch,a:number,z:number,center:number,span:number,y:
 
 // Singil Oncheon and Oido. A shallow blue arch on slender ribs stands on
 // one column row of each platform. The eaves stay level.
-export const arched=(c:Course,st:Platform)=>c.line.code==='K4'&&['454','456'].includes(st.stop.code)
+export const arched=(c:Course,st:Platform)=>['K4/454','K4/456'].includes(stationKey(c.line.code,st.stop.code))
 export function archRoof(b:Batch,a:number,z:number,center:number,span:number,y:number,ceiling:number,steel:number,fascia:number){
   const half=span/2,m=8,n=Math.ceil((z-a)/3.7),pitch=(z-a)/n
   const point=(j:number,drop=0):[number,number]=>[center-half+span*j/m,y+.12+1.02*Math.sin(Math.PI*j/m)-drop]
@@ -391,7 +401,7 @@ export function archArms(b:Batch,d:number,center:number,span:number,y:number,ste
 
 // Hanyang University at Ansan and Ansan. Lattice frames carry two shallow
 // slopes with a strip of yellowed roof light along the column row.
-export const latticed=(c:Course,st:Platform)=>c.line.code==='K4'&&['449','453'].includes(st.stop.code)
+export const latticed=(c:Course,st:Platform)=>['K4/449','K4/453'].includes(stationKey(c.line.code,st.stop.code))
 export function latticeRoof(b:Batch,a:number,z:number,center:number,span:number,y:number,ceiling:number,steel:number,fascia:number){
   const half=span/2,n=Math.ceil((z-a)/6.4),pitch=(z-a)/n,m=5,light=.46
   const at=(u:number)=>y+.96-.52*u/half

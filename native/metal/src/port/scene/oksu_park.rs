@@ -603,7 +603,7 @@ fn geumho_garden(b: &Batch, land: &dyn Land, s: &Section, rng: &Random) {
 
 fn reeds(b: &Batch, x: f64, y: f64, z: f64, rng: &Random, flowers: bool) {
     let bloom = if flowers { [0xf2cb66, 0xda7984, 0xf3e4cd, 0xd65a67, 0xe88545][(rng.next() * 5.) as usize] } else { 0 };
-    for n in js::range(0., 4.) {
+    for _ in 0..4 {
         let u = x + rng.next() * 2.9 - 1.45;
         let v = z + rng.next() * 2.7 - 1.35;
         let h = if flowers { 0.37 + rng.next() * 0.17 } else { 0.47 + rng.next() * 0.61 };

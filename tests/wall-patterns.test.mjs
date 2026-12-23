@@ -9,7 +9,7 @@ import {finishPitch} from '../src/scene/platform-finish.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 
 const courses={}
-for(const route of ['K2','K2S','K2D','K3','K4'])for(const dir of [1,-1]){
+for(const route of ['K2','K2S','K2D','K3','K4','K5','K5M','K6','K7'])for(const dir of [1,-1]){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   courses[route+dir]=new Course(plan.line,dir,tracks)
 }
@@ -57,9 +57,16 @@ test('one-sided photographs leave the opposite wall unchanged',()=>{
 })
 test('capsule boards belong to underground platforms and keep the strip behind them',()=>{
   const at=(route,id)=>{const c=courses[route+1];return stationPlaque(c.line,c.stations.find(s=>s.stop.code===id))}
-  for(const [route,id] of [['K3','325'],['K3','352'],['K4','416'],['K4','434']])assert.equal(at(route,id).bands[0][0],2.49)
+  for(const [route,id] of [['K3','325'],['K3','349'],['K4','416'],['K4','434']])assert.equal(at(route,id).bands[0][0],2.49)
   assert.ok(at('K4','440').bands[0][0]>3)
-  for(const [route,id] of [['K3','314'],['K3','335'],['K4','413'],['K4','421'],['K4','431'],['K4','450']])assert.equal(at(route,id),undefined)
+  for(const [route,id] of [['K3','314'],['K3','335'],['K4','421'],['K4','431'],['K4','450']])assert.equal(at(route,id),undefined)
+  // Renewed and extended stations have boards or bare letters and no strip.
+  for(const [route,id] of [['K3','317'],['K3','329'],['K3','350'],['K4','405'],['K4','413'],['K4','435']]){
+    const panel=at(route,id)
+    assert.deepEqual(panel.bands,[])
+    assert.ok(Math.abs(panel.width/panel.height-panel.px/panel.py)<.02,id)
+  }
+  assert.ok(at('K3','351').bands.every(([h])=>h>3.4))
 })
 test('tile joints keep millimetre texture coordinates at the far end of the line',()=>{
   const {batch,st}=build('K4','440',1)

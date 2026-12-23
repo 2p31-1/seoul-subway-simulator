@@ -4,6 +4,7 @@
 //! platforms. docs/seoul-line34-platforms.md links the photographs. Shapes and
 //! finishes are read from those pictures. Heights, bay lengths and purlin
 //! spacings are estimates in metres above the rail head.
+use super::ansan_line::station_key;
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
@@ -77,6 +78,8 @@ pub struct Shed {
     pub grid: Option<u32>,
     /// Pilasters against the outer wall: width along the track and colour.
     pub pier: Option<(f64, u32)>,
+    /// Tiles on the broad face of the pilasters.
+    pub pier_tiles: bool,
     /// Coved lining between the wall and the roof.
     pub cove: Option<u32>,
     /// Name band along the top of the windows.
@@ -102,6 +105,7 @@ const PLAIN: Shed = Shed {
     ties: false,
     grid: None,
     pier: None,
+    pier_tiles: false,
     cove: None,
     band: None,
     wall: None,
@@ -109,7 +113,7 @@ const PLAIN: Shed = Shed {
 };
 
 pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
-    Some(match (&*c.line.code, &*st.stop.code) {
+    Some(match station_key(&c.line.code, &st.stop.code) {
         // Daegok. Green decking over the tracks. A grid of grey beams hangs
         // over the platform behind an orange edge beam, on white round columns.
         ("K3", "314") => {
@@ -209,7 +213,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     truss: Some(0.74),
                     cove: Some(0xd9d3c2),
                     band: Some(0x2f5f9a),
-                    pier: Some((0.62, 0xb79a7e)),
+                    pier: Some((0.62, 0xc9a88a)),
+                    pier_tiles: true,
                     ..PLAIN
                 }
             }
@@ -524,6 +529,11 @@ pub fn shed_inset(shed: &Shed, r: f64, y: f64) -> f64 {
     r - u
 }
 
+/// The brown ground light of the open scene reddens everything seen from
+/// below. Shift the decking the other way, so greys stay grey.
+fn from_below(c: Color) -> Color {
+    Color { r: c.r * 0.8, g: c.g * 1.03, b: c.b * 1.26 }
+}
 // Survey colours are read from the shaded underside in daylight pictures.
 // Raise them to a paint colour. The scene shades the underside again.
 fn paint(color: u32, k: f64) -> Color {
@@ -551,7 +561,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     let steel = paint(shed.steel, FRAME);
     for k in [-1., 1.] {
         let x = |u: f64| c + k * u;
-        let deck = paint(ceilings[if k < 0. { 0 } else { 1 }].unwrap_or(shed.deck), UNDERSIDE);
+        let deck = from_below(paint(ceilings[if k < 0. { 0 } else { 1 }].unwrap_or(shed.deck), UNDERSIDE));
         for pair in points.windows(2) {
             let [(u, y, _), (v, h, skin)] = [pair[0], pair[1]];
             let length = js::hypot(&[v - u, h - y]);
@@ -675,7 +685,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             for i in js::range_to(0., n) {
                 let d = a + i * pitch;
                 for j in js::range(0., m) {
-                    let mut u = at(j);
+                    let u = at(j);
                     let v = at(j + 1.);
                     b.rod(
                         Mat::PAINT,
@@ -702,6 +712,16 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
         if let Some((w, color)) = shed.pier {
             for i in js::range_to(0., n) {
                 b.box_(Mat::PAINT, a + i * pitch, x(r - 0.12), (f + eave - 0.2) / 2., 0.24, eave - 0.2 - f, w, color);
+            }
+            if shed.pier_tiles {
+                // Tiles only show on the broad face towards the platform.
+                let tile = Finish::Square.pitch();
+                let uv_origin = js::round((a + z) / 2. / tile) * tile;
+                for i in js::range_to(0., n) {
+                    let (d, q) = (a + i * pitch, x(r - 0.244));
+                    let face = [P(q, f), P(q, eave - 0.2)];
+                    b.sweep_with(Finish::Square.material(), d - w / 2., d + w / 2., &face, color, tile, 3.2, Sweep { uv_origin, ..Sweep::default() });
+                }
             }
         }
         if let Some(cove) = shed.cove {
@@ -974,7 +994,7 @@ pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ste
 // Singil Oncheon and Oido. A shallow blue arch on slender ribs stands on
 // one column row of each platform. The eaves stay level.
 pub fn arched(c: &Course, st: &Platform) -> bool {
-    c.line.code == "K4" && matches!(&*st.stop.code, "454" | "456")
+    matches!(station_key(&c.line.code, &st.stop.code), ("K4", "454" | "456"))
 }
 pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
     let half = span / 2.;
@@ -1026,7 +1046,7 @@ pub fn arch_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) 
 // Hanyang University at Ansan and Ansan. Lattice frames carry two shallow
 // slopes with a strip of yellowed roof light along the column row.
 pub fn latticed(c: &Course, st: &Platform) -> bool {
-    c.line.code == "K4" && matches!(&*st.stop.code, "449" | "453")
+    matches!(station_key(&c.line.code, &st.stop.code), ("K4", "449" | "453"))
 }
 pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
     let half = span / 2.;

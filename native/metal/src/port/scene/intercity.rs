@@ -3,6 +3,7 @@
 //! Which intercity trains are near, and where their cars stand. The models
 //! belong to the renderer, which keeps one per `Train::id`.
 use super::gwangmyeong::gwangmyeong_layout;
+use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
@@ -95,6 +96,9 @@ impl Roads {
                 let x = if matches!(siding, Some("through" | "outer")) { siding_at(c, d) } else { 0. };
                 return Some(if path.forward > 0. { x } else { gap_at(c, d) - x });
             }
+        }
+        if code == "P155" && one {
+            return suwon_main(c, station, d, down);
         }
         siding?;
         if one {

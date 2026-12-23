@@ -65,6 +65,9 @@ pub enum Command {
     Tap(Part),
     /// A key of the flying camera went down or up.
     Fly(Fly, bool),
+    /// The finger which has pressed `key` on the pad of a person slides.
+    /// `left` and `back` are those buttons: left, top, right and bottom.
+    Steer { key: Fly, x: f32, y: f32, left: [f32; 4], back: [f32; 4] },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -339,6 +342,16 @@ impl TouchHud {
         };
         if f.part.is_none() {
             return false;
+        }
+        if let Some(Part::Fly(key @ (Fly::Forward | Fly::Back | Fly::Left | Fly::Right))) = f.part {
+            let edges = |key| {
+                let a = self.frame.spots.iter().find(|s| s.part == Part::Fly(key))?.area;
+                Some([a.x, a.y, a.x + a.w, a.y + a.h])
+            };
+            if let (Some(left), Some(back)) = (edges(Fly::Left), edges(Fly::Back)) {
+                self.commands.push(Command::Steer { key, x: e.x, y: e.y, left, back });
+            }
+            return true;
         }
         let in_sheet = self.pose.sheet.is_some() && inside.is_some_and(|a| a.contains(f.x, f.y));
         let room = self.frame.room();

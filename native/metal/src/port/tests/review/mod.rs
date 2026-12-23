@@ -93,6 +93,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         service: None,
         opposite: num(&t["opposite"]),
         change_at: num(&t["changeAt"]),
+        surface: list(&t["surface"], |leg| list(leg, nums)),
         path: list(&t["path"], nums),
         stops: list(&t["stops"], |s| TrackStop {
             d: n(&s["d"]),
@@ -117,6 +118,8 @@ pub fn course(v: &Value) -> Arc<Course> {
         profile: list(&t["profile"], nums),
         seongsu: matches!(line.code.as_str(), "K2" | "K2S").then(|| Roads::new(seongsu)),
         water: t["water"].is_array().then(|| list(&t["water"], nums)),
+        ground: t["ground"].is_array().then(|| list(&t["ground"], nums)),
+        field: list(&t["field"], nums),
     };
     let (dir, code, track) = (n(&v["dir"]), line.code.clone(), Arc::new(track));
     let tracks = Tracks::from([(code, [track.clone(), track])]);

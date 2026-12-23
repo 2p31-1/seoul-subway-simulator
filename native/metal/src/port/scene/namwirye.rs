@@ -1,7 +1,7 @@
 //! src/scene/namwirye.ts
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
@@ -118,16 +118,23 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     Mat::BASE,
                     start,
                     end,
-                    &[P(wall, -3.6), P(wall, f + 0.55), P(wall - s * 0.19, f + 0.55), P(wall - s * 0.19, f)],
+                    // Just outside the platform slab, whose edge shares this plane.
+                    &[P(wall + s * 0.02, -3.6), P(wall + s * 0.02, f + 0.55)],
                     IVORY,
                     1.,
                     3.2,
                 );
-                for h in [f + 0.54, f + 2.38, roof - 0.45] {
-                    b.sweep(Mat::PAINT, start, end, &[P(wall - s * 0.11, h), P(wall - s * 0.11, h + 0.117)], IVORY, 1., 3.2);
+                // Granite ledge with a dark skirting under a deep white window grid,
+                // from the station photographs. Sizes are estimates.
+                let ledge = [P(wall + s * 0.02, f + 0.55), P(wall - s * 0.4, f + 0.55), P(wall - s * 0.4, f + 0.1)];
+                b.sweep(mat("paving"), start, end, &ledge, 0xb7b3ab, 1.6, 3.2);
+                b.sweep(Mat::BASE, start, end, &[P(wall - s * 0.385, f + 0.1), P(wall - s * 0.385, f)], 0x33363a, 1., 3.2);
+                for h in [f + 0.55, f + 1.62, f + 2.28, f + 3.5, roof - 0.47] {
+                    b.sweep(Mat::PAINT, start, end, &[P(wall - s * 0.17, h), P(wall - s * 0.17, h + 0.14), P(wall, h + 0.14)], IVORY, 1., 3.2);
                 }
-                for j in js::range(1., 4.) {
-                    b.box_(Mat::BASE, start + (end - start) * j / 4., wall, (roof + f) / 2., 0.092, roof - f, 0.072, IVORY);
+                for j in js::range(1., 5.) {
+                    let at = start + (end - start) * j / 5.;
+                    b.box_(Mat::BASE, at, wall - s * 0.07, (roof + f + 0.55) / 2., 0.2, roof - f - 0.55, 0.13, IVORY);
                 }
             }
             let m = (start + end) / 2.;
@@ -151,6 +158,8 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.face(labels.name_for(s != st.side), m, q - s * 0.052, f + 1.64, 1.77, 0.944, -s * HALF, 0xffffff, 0.);
             } else if i % 4. == 2. {
                 bench(m, wall - s * 0.73, s);
+            } else if i == 15. {
+                waiting_room(b, start + 0.45, end - 0.45, wall - s * 0.42, s, f);
             }
             if s == st.side && i % 3. == 0. {
                 let q = edge + s * 2.09;
@@ -252,7 +261,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
         }
     };
     passage(-outer, outer + 3.1, 5., 8.);
-    namwirye_hall(b, st, center);
+    namwirye_hall(b, st, center, labels.exterior);
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53
@@ -270,6 +279,15 @@ const SCREENS: [Screen; 3] = [
     Screen { start: 264., end: 432., side: 1. },
 ];
 
+// The Sanseong hillside climbs more steeply in the final cutting.
+fn wall_height(t: f64) -> f64 {
+    if t > 0. { js::max(0., (t - 423.) * 0.038) } else { js::max(0., (-t - 426.) * 0.043) }
+}
+/// Height over the rails of the walls that `namwirye_approach` draws, 3.72 m from the outer tracks.
+pub fn namwirye_wall(c: &Course, d: f64) -> Option<f64> {
+    let st = c.nearest(d);
+    (&*c.line.code == "K8" && st.stop.code == "821").then(|| wall_height((d - st.d) * c.dir))
+}
 fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + dir * t;
@@ -312,8 +330,7 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
                 b.box_(Mat::BASE, d, edge + side * 0.19, 1.82, 0.15, 3.02, 0.121, SLATE);
                 b.box_(Mat::STEEL, d, edge + side * 0.11, 1.82, 0.035, 3.02, 0.144, ALUMINIUM);
             }
-            // The Sanseong hillside climbs more steeply in the final cutting.
-            let height = if t > 0. { js::max(0., (t - 423.) * 0.038) } else { js::max(0., (-t - 426.) * 0.043) };
+            let height = wall_height(t);
             if height < 0.1 {
                 break 'next;
             }
@@ -386,4 +403,37 @@ use super::*;
             ])
         });
     }
+}
+
+/// Glazed waiting room against the windows, with tiled corner posts and a
+/// grey fascia. From a station photograph. Position and size are estimates.
+fn waiting_room(b: &Batch, a: f64, z: f64, back: f64, s: f64, f: f64) {
+    let front = back - s * 2.1;
+    let mid = (a + z) / 2.;
+    let cross = (back + front) / 2.;
+    let head = f + 2.5;
+    b.box_(Mat::PAINT, mid, front, head + 0.24, 0.1, 0.48, z - a, 0x6f6b7a);
+    for d in [a, z] {
+        b.box_(Mat::PAINT, d, cross, head + 0.24, 2.1, 0.48, 0.1, 0x6f6b7a);
+    }
+    b.box_(Mat::BASE, mid, cross, head + 0.46, 2.1, 0.06, z - a, IVORY);
+    for d in [a + 0.24, z - 0.24] {
+        b.box_(Mat::BASE, d, front, f + 1.5, 0.48, 3., 0.48, 0xe6ddcd);
+    }
+    let pane = |d: f64, x: f64, w: f64, l: f64| {
+        b.box_(Mat::GLASS, d, x, f + 1.72, w, 1.56, l, 0xd8ecec);
+        b.box_(Mat::PAINT, d, x, f + 0.5, w, 0.88, l, 0xbfd6d0);
+        b.box_(Mat::PAINT, d, x, f + 1.18, w + 0.012, 0.06, l, 0x2c4c9c);
+    };
+    pane(mid, front, 0.03, z - a - 0.96);
+    for d in [a, z] {
+        pane(d, (back + front + s * 0.24) / 2., 1.86, 0.03);
+    }
+    for i in js::range(1., 4.) {
+        b.box_(Mat::STEEL, a + 0.48 + (z - a - 0.96) * i / 4., front, f + 1.25, 0.06, 2.5, 0.05, ALUMINIUM);
+    }
+    for d in [a, z] {
+        b.box_(Mat::STEEL, d, cross, f + 1.25, 0.05, 2.5, 0.06, ALUMINIUM);
+    }
+    b.box_(Mat::STRIP, mid, cross, head + 0.4, 0.12, 0.04, z - a - 1., 0xf8f6e5);
 }

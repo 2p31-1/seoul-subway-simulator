@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {RailMixer} from '../public/audio/rail.js'
 import index from '../public/audio/regions.json' with {type:'json'}
-import {StationPA,bulletin} from '../src/seoul/announcement.ts'
+import {StationPA,bulletin,subtitles} from '../src/seoul/announcement.ts'
 import {transferLead,transferMusic} from '../src/seoul/transfer-music.ts'
 
 const ride={plan:{line:{code:'K1'}},course:{dir:1,doorSide:()=>1},
@@ -215,15 +215,83 @@ test('the 4x door cue spans the lock and keeps its pitch when changing speed',()
     assert.ok(tone(541*rate)<.018)
   }
 })
+const speaker=updates=>({currentTime:1,createBuffer:(_,n)=>({getChannelData:()=>new Float32Array(n)}),
+  createBufferSource:()=>({connect(){},start(){},stop(){}}),
+  createGain:()=>({connect(){},gain:{setTargetAtTime:v=>updates.push(v),setValueAtTime(){},linearRampToValueAtTime(){}}})})
 test('transfer lead, ducking and live volume follow playback controls',()=>{
-  const updates=[],source={connect(){},start(){},stop(){}}
-  const ctx={currentTime:1,createBuffer:(_,n)=>({getChannelData:()=>new Float32Array(n)}),
-    createBufferSource:()=>source,
-    createGain:()=>({connect(){},gain:{setTargetAtTime:v=>updates.push(v),setValueAtTime(){},linearRampToValueAtTime(){}}})}
+  const updates=[],ctx=speaker(updates)
   assert.ok(transferLead(4)<transferLead(2))
   const stop=transferMusic(ctx,false,.9,4)
   stop.setVolume(.3)
   stop()
   stop.setVolume(.7)
   assert.deepEqual(updates,[.3])
+})
+
+const both=[{lang:'ko-KR',name:'유나'},{lang:'en-US',name:'Samantha'}]
+test('captions follow the voice line by line, then go',t=>{
+  const {pa,spoken,captions}=environment(t,both)
+  pa.captions=true
+  pa.say('approach',ride,1,1)
+  assert.equal(captions.length,0,'the voice has not begun')
+  spoken[0].onstart()
+  const {ko,en}=bulletin('approach',ride,1)
+  const parts=subtitles(ko,'ko-KR',1)
+  assert.equal(parts.map(p=>p.text).join(' '),ko)
+  assert.equal(captions[0].textContent,parts[0].text)
+  assert.equal(captions[0].children[0].lang,'ko')
+  spoken[0].onend()
+  t.mock.timers.tick(181)
+  spoken[1].onstart()
+  assert.equal(captions.length,1)
+  assert.equal(captions[0].textContent,subtitles(en,'en-US',1)[0].text)
+  spoken[1].onend()
+  t.mock.timers.tick(801)
+  assert.equal(captions.length,0)
+})
+test('a long line is shown in parts at the pace of the voice',t=>{
+  const {pa,spoken,captions}=environment(t,both)
+  Object.assign(pa.context,speaker([]))
+  pa.captions=true
+  const long={...ride,target:{stop:{code:'133',name:'서울역',en:'Seoul Station',transfers:['K4','Kc','Ke']}}}
+  pa.say('approach',long,1,1)
+  t.mock.timers.tick(1000*transferLead(1)+20)
+  spoken[0].onstart()
+  const parts=subtitles(bulletin('approach',long,1).ko,'ko-KR',1)
+  assert.ok(parts.length>2&&parts[0].at===0)
+  for(const [i,p] of parts.entries()){
+    assert.equal(captions[0].textContent,p.text)
+    if(parts[i+1])t.mock.timers.tick(Math.ceil((parts[i+1].at-p.at)*1000)+1)
+  }
+  // Turned off and on again in the middle of the line.
+  pa.captions=false
+  assert.equal(captions.length,0)
+  pa.captions=true
+  assert.equal(captions[0].textContent,parts.at(-1).text)
+  pa.setVolume(0)
+  assert.equal(captions.length,0)
+})
+test('captions turned off stay away without a voice, and turned on they come in silence',t=>{
+  const {pa,captions}=environment(t,[])
+  pa.captions=false
+  pa.say('approach',ride,1,1)
+  t.mock.timers.tick(2000)
+  assert.equal(captions.length,0)
+  pa.captions=undefined
+  pa.say('approach',ride,0,1)
+  assert.equal(captions.length,0)
+  pa.captions=true
+  pa.say('approach',ride,0,1)
+  assert.match(captions[0].textContent,/남영역.*\nNamyeong/)
+  t.mock.timers.tick(9001)
+  assert.equal(captions.length,0)
+})
+test('a spoken caption gives way to the short one when the voice breaks off',t=>{
+  const {pa,spoken,captions}=environment(t,both)
+  pa.captions=true
+  pa.say('approach',ride,1,1)
+  spoken[0].onstart()
+  spoken[0].onerror()
+  assert.equal(captions.length,1)
+  assert.equal(captions[0].textContent,bulletin('approach',ride,4).ko)
 })

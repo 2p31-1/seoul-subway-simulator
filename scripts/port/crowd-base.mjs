@@ -65,7 +65,7 @@ const run=async p=>{
     if(!best)throw Error('볼 사람이 없음')
     const yaw=c.frame(s.position).yaw+(p.aim.yaw??0)*Math.PI/180,back=p.aim.back??5,up=p.aim.up??1.7
     f.position.set(best[0]+Math.sin(yaw)*back,best[1]+up,best[2]+Math.cos(yaw)*back)
-    f.yaw=yaw;f.pitch=Math.atan2(1-up,back);f.update=()=>{}
+    f.unsettled=false;f.person.yaw=yaw;f.person.pitch=Math.atan2(1-up,back);f.update=()=>{}
     for(let i=0;i<3;i++)host.render(now+=250)
   }
   const buffer=host.resync(now+=125)

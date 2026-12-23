@@ -8,6 +8,33 @@ use crate::memo::Memo;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+/// Lines 3 and 4 with stairs leading down from the platform.
+const LINE_STAIRS: [&str; 11] = ["314", "316", "319", "409", "410", "411", "412", "431", "444", "446", "447"];
+const LOW_CONCOURSE: [&str; 72] = ["장기주차장", "합동청사", "파라다이스시티", "워터파크", "용유", "소요산", "청산", "부평", "동암", "주안", "동인천", "세류", "세마", "덕정", "덕계", "녹양", "가능", "동두천중앙", "지행", "양주", "아산", "탕정", "온양온천", "망월사", "도봉", "방학", "보산", "갈매", "남영", "성수", "당산", "구의", "강변", "뚝섬", "신대방", "대림", "구로디지털단지", "잠실나루", "삼동", "경기광주", "곤지암", "이천", "부발", "세종대왕릉", "여주", "검단오류", "왕길", "검바위", "인천대공원", "고잔", "상록수", "중앙", "초지", "정왕", "신길온천", "원인재", "호구포", "월곶", "인천논현", "소래포구", "남동인더스파크", "달월", "어천", "소사", "쌍용", "배방", "신창", "도봉산", "광운대", "석계", "대방", "신길"];
+/// The digits after a one-letter prefix.
+fn numbered(code: &str, prefix: &str) -> Option<u32> {
+    let digits = code.strip_prefix(prefix)?;
+    (digits.len() == 3 && digits.bytes().all(|c| c.is_ascii_digit())).then(|| digits.parse().unwrap())
+}
+pub fn below_concourse(st: &Platform) -> bool {
+    let code = &*st.stop.code;
+    LINE_STAIRS.contains(&code)
+        // AREX evacuation diagrams show both platforms above the concourse.
+        || matches!(code, "212" | "K233" | "710" | "335" | "A06" | "A07" | "A08" | "I207" | "I110" | "K111" | "K113")
+        // Stairs lead down from these Gyeongchun and Jungang platforms. Sareung,
+        // Cheonmasan, Chuncheon, Yangsu, Asin and Yangpyeong to Jipyeong have the
+        // concourse overhead. So do Munsan and Geumneung to Goksan, but not Geumchon,
+        // Wollong and Paju. Jungnang, Sangbong, Guri, Yangjeong and Korea Aerospace
+        // University also have it below.
+        || matches!(numbered(code, "K"), Some(119 | 120 | 123 | 125 | 127..=129 | 131 | 132 | 134 | 318 | 331 | 333 | 334))
+        || matches!(numbered(code, "P"), Some(124 | 125 | 127 | 128 | 130..=139))
+        // U Line exit signs point down. Hoeryong and the depot platform have the
+        // gates beside the platform, so no stairs are drawn there.
+        || matches!(numbered(code, "U"), Some(110 | 112..=125))
+        || matches!(numbered(code, "Y"), Some(110 | 112..=123))
+        || LOW_CONCOURSE.contains(&&*st.stop.name)
+}
+
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.
 // A level connection (steps === 0) leads into a concourse or an exit passage.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,22 +77,49 @@ const STEP_COUNT: f64 = 38.;
 const RISER: f64 = 0.156;
 pub const UNDERPASS_DROP: f64 = STEP_COUNT * RISER;
 pub fn underpass_steps(b: &Batch, d: f64, x: f64, f: f64) {
-    underpass_steps_facing(b, d, x, f, 1.)
+    underpass_steps_facing(b, d, x, f, 1., STAIR_HALF)
 }
-pub fn underpass_steps_facing(b: &Batch, d: f64, x: f64, f: f64, dir: f64) {
-    b.box_(Mat::RUBBER, d, x, f - 6.17, 2.16, 0.039, 14.02, 0x202423);
+/// Half the width of the usual opening for stairs down.
+pub const STAIR_HALF: f64 = 1.08;
+/// `half` is half the width of the flight.
+pub fn underpass_steps_facing(b: &Batch, d: f64, x: f64, f: f64, dir: f64, half: f64) {
+    b.box_(Mat::RUBBER, d, x, f - 6.17, 2. * half, 0.039, 14.02, 0x202423);
     for i in 0..STEP_COUNT as usize {
         let i = i as f64;
         let landing = if i == 18. { 1.14 } else { 0. };
         let at = d + dir * (-7. + (i + 0.5) * 0.32 + (if i > 18. { 1.14 } else { 0. }) + landing / 2.);
         let top = f - (i + 1.) * RISER;
-        b.box_(Mat::GRANITE, at, x, top - 0.115, 2.12, 0.23, 0.322 + landing, 0xb7b7b2);
-        b.box_(Mat::STEEL, at - dir * (0.137 + landing / 2.), x, top + 0.002, 2.1, 0.008, 0.04, 0xd6d4d0);
+        b.box_(Mat::GRANITE, at, x, top - 0.115, 2. * half - 0.04, 0.23, 0.322 + landing, 0xb7b7b2);
+        b.box_(Mat::STEEL, at - dir * (0.137 + landing / 2.), x, top + 0.002, 2. * half - 0.06, 0.008, 0.04, 0xd6d4d0);
     }
-    b.box_(Mat::RUBBER, d + dir * 6.65, x, f - UNDERPASS_DROP - 0.066, 2.14, 0.132, 0.7, 0x313339);
+    b.box_(Mat::RUBBER, d + dir * 6.65, x, f - UNDERPASS_DROP - 0.066, 2. * half - 0.02, 0.132, 0.7, 0x313339);
     for side in [-1., 1.] {
-        b.box_(Mat::CEMENT, d, x + side * 1.08, f - 3., 0.052, 6., 14., 0xa9adab);
+        b.box_(Mat::CEMENT, d, x + side * half, f - 3., 0.052, 6., 14., 0xa9adab);
     }
+}
+
+/// An opening 14 m long in a platform, for stairs down.
+#[derive(Clone, Copy)]
+pub struct Well {
+    pub d: f64,
+    /// Half the width.
+    pub half: f64,
+}
+/// Lay a slab in pieces around the stair openings that every platform centred
+/// on `mids` repeats. `lay` receives the start, end, left and right of a piece.
+pub fn pierce(a: f64, z: f64, left: f64, right: f64, wells: &[Well], mids: &[f64], mut lay: impl FnMut(f64, f64, f64, f64)) {
+    let mut start = a;
+    for &Well { d, half } in wells {
+        lay(start, d - 7., left, right);
+        let mut x = left;
+        for mid in mids {
+            lay(d - 7., d + 7., x, mid - half);
+            x = mid + half;
+        }
+        lay(d - 7., d + 7., x, right);
+        start = d + 7.;
+    }
+    lay(start, z, left, right);
 }
 
 /// The same treads used by the station meshes. This covers custom stair
@@ -185,6 +239,23 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 let hall = st.d - dir * 23.6;
                 let back = if dir > 0. { aprons[0].right } else { aprons[0].left };
                 level(hall, back - dir * 0.7, hall, dir * 28.95, 3.2);
+            }
+            // The fare gates stand on the island itself, at both ends.
+            ("Km", "G101") => {
+                let x = gap / 2. + 0.72;
+                for e in [-1., 1.] {
+                    level(st.d + e * (st.half - 5.2), x, st.d + e * (st.half - 0.7), x, 0.9);
+                }
+            }
+            ("Km", "G100") => {
+                let wall = side * (st.edge + st.width.unwrap_or(0.));
+                let d = st.d - dir * 9.6;
+                level(d, wall - side * 0.5, d, wall + side * 4.6, 1.6);
+            }
+            // Through the wide end of the hall, between its two piers.
+            ("K6", "648") => {
+                let back = side * (st.edge + st.width.unwrap_or(4.4));
+                level(st.d + dir * 73.5, back - side * 0.7, st.d + dir * 73.5, back + side * 4.4, 1.8);
             }
             ("K9", "901") => {
                 for lane in [-0.485, 0.485] {

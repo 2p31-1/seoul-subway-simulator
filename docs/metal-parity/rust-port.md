@@ -115,6 +115,7 @@ mod tests {
 - 그리기마다 재질의 이름을, 재질이 처음 나오는 그리기에서는 색, 거칠기, 면 방향, 텍스처 설정 같은 값 전체를 비교한다.
 - 실패하면 처음 다른 값과 다른 개수를 보여 준다. 0과 -0도 다른 값으로 본다.
 - 미리 만든 자료가 있어야 하는 시험은 `#[ignore]`로 두어 통과 수에 들어가지 않게 한다. `tests/review_*.rs`(`PORT_REVIEW_DIR`), `tests/coverage.rs`(`PORT_PARTS`), `seoul-math`의 Chrome 비교(`PORT_MATH_TRUTH`)가 그렇다. `-- --ignored`로 실행하며, 자료가 없으면 실패한다.
+- 앱을 멈추게 하는 자리(등록하지 않은 재질 등)는 `tests/every_place.rs`로 찾는다. 노선마다 양방향으로 300 m 간격과 모든 역에서 앱과 같은 장면을 만들며, 이어 달린 장면과 그 자리에서 막 연 장면을 모두 본다. 웹과 비교하지는 않는다. 노선 하나에 몇 분이 걸리므로 `PLACES=K1S`처럼 노선을 정해 `cargo test --release -p seoul-port --features oracle --test every_place -- --ignored`로 돌린다. 급행 등 다른 정차 방식의 선로, 사고 장면, 걷기와 거리 출구는 여기서 만들지 않는다.
 - 문턱값의 양쪽이나 극단 입력은 `cases/review/edges.mjs`에 모은다.
 
 ### 웹 변경이 앱까지 갔는지 확인하기

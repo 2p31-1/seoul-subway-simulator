@@ -24,7 +24,7 @@ for(const dir of [-1,1])for(const [key,type,pair] of services){
     assert.equal(new Set(roads).size,6)
     assert.equal(roads[number-1],0)
     const station=new Station(c,{},st,{},null,{})
-    const boxes=[],animated=[],gates=new Map(),extensions=[]
+    const boxes=[],animated=[],gates=new Map(),extensions=[],posts=[]
     for(const b of [station.batch,station.slideA,station.slideB,station.steps]){
       b.add=()=>{}
       b.box=(key,d,x,y,w,h,l)=>{
@@ -32,6 +32,7 @@ for(const dir of [-1,1])for(const [key,type,pair] of services){
         if(key==='rubber'&&w===.241&&l===.44)gates.set(x,(gates.get(x)??0)+1)
         if(b!==station.steps&&y-h/2<5.5&&y+h/2>.27)boxes.push({d,x,w,key,clearance:y-h/2>4.5?1.2:1.57})
       }
+      b.pole=(key,d,x,y,r)=>{if(key==='paint'&&r===.19)posts.push(x)}
       b.sweep=(key,a,z,points)=>{
         if(key==='cement'&&z-a>120&&z-a<130)extensions.push({a,z,points})
       }
@@ -46,6 +47,9 @@ for(const dir of [-1,1])for(const [key,type,pair] of services){
       assert.equal(count,40)
       assert.ok(roads.slice(0,4).some(q=>Math.abs(Math.abs(q-x)-st.edge-.18)<.001))
     }
+    // Two rows of round posts on every platform, 2.4 m from both edges.
+    for(const {left,right} of station.aprons)for(const x of [left+2.4,right-2.4])
+      assert.ok(posts.filter(q=>Math.abs(q-x)<.001).length>=8)
     assert.equal(extensions.length,2)
     assert.ok(extensions.every(({a,z})=>((a+z)/2-st.d)*dir< -105))
     assert.equal(animated.length,key==='K1G'?16:40)

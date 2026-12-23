@@ -68,6 +68,9 @@ pub enum Request {
     Depart { ride: bool, pick: Pick, car: &'static str, booking: Option<Booking> },
     /// From the map back to the trip.
     Return,
+    /// Go on with the trip that was cut short, or forget it.
+    GoOn,
+    Forget,
     CancelLoading,
     /// A control of the trip goes down and up. `Tap` comes between them when
     /// the pointer is still there.
@@ -205,6 +208,10 @@ pub struct Interface {
     car: usize,
     booking: Option<Booking>,
     pub prefs: Prefs,
+    /// Announcements can be heard, as far as is known.
+    pub voiced: bool,
+    /// The trip that was cut short.
+    pub saved: Option<start::Saved>,
     screen: Screen,
     /// A trip waits behind the start screen.
     waiting: bool,
@@ -337,6 +344,8 @@ impl Interface {
             car: 0,
             booking: None,
             prefs,
+            voiced: true,
+            saved: None,
             screen: Screen::Start,
             waiting: false,
             open: None,
@@ -478,6 +487,10 @@ impl Interface {
             // These are other rows, also where the pointer is.
             self.entered = None;
         }
+    }
+    /// The car of line 1 with this number leads, if there is one.
+    pub fn lead(&mut self, car: &str) {
+        self.car = LINE_ONE_CARS.iter().position(|c| *c == car).unwrap_or(self.car);
     }
     /// Choose a trip, as the buttons do.
     pub fn choose(&mut self, pick: Pick, center: bool) {
@@ -868,6 +881,7 @@ impl Interface {
                     clock: &words,
                     muted: self.prefs.muted,
                     waiting: self.waiting,
+                    saved: self.saved.as_ref().filter(|_| !self.waiting),
                     map,
                     moving: self.map.moving(),
                     art,
@@ -907,7 +921,7 @@ impl Interface {
                     scroll: offset(Act::Results),
                 }),
                 Open::Settings(scenery) => {
-                    on = self.prefs.on();
+                    on = self.prefs.on(self.voiced);
                     settings = Settings {
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
@@ -1724,7 +1738,14 @@ impl Interface {
         let beside = self.from.is_some_and(|f| under.is_some_and(|u| u.0 != f.0));
         // Nor if it was the text in it. The pictures do not take the pointer in
         // the page.
-        let inside = spot.zip(under).is_some_and(|(i, u)| i != u.2 && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
+        // Text is hit by the middle of the pointer, which is one point wide,
+        // unlike the boxes around it.
+        let middle = |i: usize| {
+            let n = &self.tree.nodes[i];
+            let beside = matches!(n.content, Content::Text(..)) && !n.on_letters(at[0] + 0.5, at[1] + 0.5, self.tree.grid);
+            if beside { n.parent } else { i }
+        };
+        let inside = spot.map(middle).zip(under).is_some_and(|(i, u)| i != u.2 && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
         self.pressed = beside || trip && (inside || self.from.is_some_and(|f| renews(f.0)));
         if trip && self.bare {
             self.from = self.from.map(|_| RETURN);
@@ -1821,6 +1842,10 @@ impl Interface {
         let from = self.tree.nodes.iter().rposition(|n| n.action == Some(Act::Around)).unwrap_or(0);
         let lists = self.tree.nodes.iter().skip(from).filter(|n| n.style.overflow == Overflow::Scroll);
         lists.filter(|n| n.scroll_range(self.tree.grid) > 1.).map(|n| n.scroll).collect()
+    }
+    /// The trip which the start screen offers to go on with, for comparisons.
+    pub fn offered(&self) -> Option<&str> {
+        self.saved.as_ref().filter(|_| !self.waiting).map(|s| s.place.as_str())
     }
     /// The name of the open sheet, for comparisons.
     pub fn sheet_name(&self) -> &'static str {
@@ -2126,6 +2151,8 @@ impl Interface {
                 self.requests.push(request);
             }
             Act::Return => self.requests.push(Request::Return),
+            Act::GoOn => self.requests.push(Request::GoOn),
+            Act::Forget => self.requests.push(Request::Forget),
             Act::CancelLoading => self.requests.push(Request::CancelLoading),
             Act::Find => {
                 let line = Line::default();
@@ -2187,12 +2214,17 @@ impl Interface {
                     (self.ring, self.twin, self.unseen) = (Some(act), 0, true);
                     self.bring_control(act, 0);
                 }
-                let v = self.prefs.toggle(t);
-                *v = !*v;
+                self.prefs.toggle(t, self.voiced);
                 self.requests.push(Request::Prefs);
             }
             _ => (),
         }
+    }
+    /// The page makes the menu of a pause anew with every setting that is
+    /// changed, and its list begins at the top again.
+    pub fn renew_menu(&mut self) {
+        self.scrolls.remove(&Act::Board);
+        self.pan = self.pan.take().filter(|m| m.list != Act::Board);
     }
     pub fn sound(&mut self) {
         // The page makes the menu of a pause and of the results anew, so that

@@ -6,11 +6,11 @@ import form from '../../seoul/exit-form.json' with {type:'json'}
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
 type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
-const sets={teal:new Set(form.teal),black:new Set(form.black),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron)}
-export type ExitForm=Readonly<{pole?:'teal'|'black',slope:boolean,stone:boolean,iron:boolean}>
+const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron)}
+export type ExitForm=Readonly<{pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id)}
+  return {pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void
@@ -49,8 +49,8 @@ export function stonePosts(b:Batch,e:Exit,s:Site){
   }
   for(const side of [-1,1]){
     const u=side*(e.width/2-.17),v=-e.length/2+.2
-    s.box('granite',u,.72,v,.4,1.44,.46,0xb3b0a9)
-    s.box('granite',u,1.47,v,.31,.07,.36,0xa9a69f)
+    s.box('base',u,.72,v,.4,1.44,.46,0xb3b0a9)
+    s.box('base',u,1.47,v,.31,.07,.36,0xa9a69f)
     s.box(key,u,.83,v-.235,.33,1.0,.012,0xffffff)
   }
 }
@@ -68,8 +68,9 @@ export function ironRail(b:Batch,e:Exit,s:Site){
   run(t=>[-edge+2*edge*t,z],2*edge)
 }
 
-/** Free-standing exit pillar with a yellow head beside the mouth. */
-export function exitPole(b:Batch,e:Exit,s:Site,colour:'teal'|'black',key:string){
+/** Free-standing exit pillar with a yellow head beside the mouth. Korail
+ * stations of the Ilsan, Gwacheon and Ansan lines have the blue one. */
+export function exitPole(b:Batch,e:Exit,s:Site,colour:'teal'|'black'|'blue',key:string){
   const [left,right,ahead]=e.apron,front=-e.length/2
   let u=0,v=front+.45
   if(right>=.95)u=e.width/2+.55
@@ -78,7 +79,7 @@ export function exitPole(b:Batch,e:Exit,s:Site,colour:'teal'|'black',key:string)
   else return false
   const black=colour==='black'
   if(!b.kit.has(key))b.kit.sign(key,canvasMap(128,black?1024:640,(c,w,h)=>{
-    const body=black?'#25242b':'#1f5a60',text=(t:string,y:number,size:number,color:string,width=w-16)=>{
+    const body=black?'#25242b':colour==='blue'?'#2456a8':'#1f5a60',text=(t:string,y:number,size:number,color:string,width=w-16)=>{
       c.fillStyle=color;c.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,w/2,y,width)
     }
     c.fillStyle=body;c.fillRect(0,0,w,h)

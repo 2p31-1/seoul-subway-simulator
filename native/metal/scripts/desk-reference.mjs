@@ -97,7 +97,7 @@ function trip(){
       score:!document.querySelector('#leg-score').hidden,
       caption:document.querySelector('#heads-up>.glass[role=status]')?.textContent??'',
       branches:[...document.querySelectorAll('#branch-choice button')].map(b=>b.textContent),
-      glide:{speed:g.world.glide.speed,height:g.world.glide.height,boost:g.world.glide.boost,boosting:g.world.glide.boosting},
+      glide:{speed:g.world.person.speed,height:g.world.person.height},
       fullscreen:true,lefty:false,
       layer:!document.querySelector('#pause-layer').hidden?fault?'incident':document.querySelector('#pause-layer [data-act=turn]')?'finish':'pause':
         !document.querySelector('#route-layer').hidden?'route':null

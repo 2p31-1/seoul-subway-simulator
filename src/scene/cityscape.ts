@@ -9,6 +9,7 @@ import {loadSeoulBuildings} from './infill.ts'
 import {unzip} from '../city.ts'
 import {SeoulBlocks,dangsanInfill,loadSeoulTrees,seoulRoofHeight,type SeoulBlock} from './seoul-facades.ts'
 import {fitBuilding,insideBuilding} from './building-clearance.ts'
+import {namedRow} from './stations/town.ts'
 import {noryangjinMarket,onHorizon} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
@@ -29,7 +30,7 @@ async function parse(file='/data/buildings.bin'){
   const arr:Block[]=file===seoulBuildings?await loadSeoulBuildings(file):JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
   for(const row of arr){
-    const b=file===seoulBuildings?dangsanInfill(row):row
+    const b=file===seoulBuildings?namedRow(dangsanInfill(row)):row
     if(file===seoulBuildings&&(riverBusFootprint(b[0],b[1])||seoulIcon(b[0],b[1])))continue
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])
@@ -129,6 +130,9 @@ export class Skyline{
   private bridges?:FarBridges
   private origin={x:0,z:0}
   private built=new Map<string,Batch>()
+  /** Goes up when tiles or streets come and go. */
+  get revision(){return this.changes+(this.land?.changes??0)}
+  private changes=0
   private last=''
   private scene:T.Scene
   private kit:Surfaces
@@ -340,6 +344,16 @@ export class Skyline{
     }
     if(this.floor)this.floor.visible=active
     for(const [key,b] of this.built)if(!need.has(key)){b.dispose();this.built.delete(key)}
+    this.changes++
+  }
+  /** What bears a person near a point. Buildings reach out of their tile. */
+  *solid(x:number,z:number){
+    for(let i=Math.floor((x-70)/tile);i<=Math.floor((x+70)/tile);i++)
+      for(let j=Math.floor((z-70)/tile);j<=Math.floor((z+70)/tile);j++){
+        const b=this.built.get(key(i,j))
+        if(b)yield b.group
+      }
+    if(this.land)yield* this.land.solid(x,z,60)
   }
   ground(x:number,y:number){
     if(this.land)return this.land.ground(x,y)

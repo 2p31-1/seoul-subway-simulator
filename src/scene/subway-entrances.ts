@@ -7,7 +7,7 @@ import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
 // services using the platforms below it. See docs/seoul-subway-entrances.md.
-type Entry=typeof entries[number]
+export type Entry=typeof entries[number]
 const tiles=new Map<string,Entry[]>()
 for(const item of entries){
   const key=Math.floor(item.x/176)+','+Math.floor(item.z/176)
@@ -15,16 +15,32 @@ for(const item of entries){
   tiles.get(key)!.push(item)
 }
 
-export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,tile:string){
+export const entrances:readonly Entry[]=entries
+/** The entrances of the tiles around a point. */
+export function *entrancesNear(x:number,z:number){
+  const u=Math.floor(x/176),v=Math.floor(z/176)
+  for(let i=u-1;i<=u+1;i++)for(let j=v-1;j<=v+1;j++)yield* tiles.get(i+','+j)??[]
+}
+
+type Land=Pick<SeoulLand,'ground'|'onTrack'>
+/** The lowest and the highest ground under an entrance. Nothing where none
+ * can be built: on a track, a cliff or beyond the map. */
+export function entranceLevels(land:Land,{x,z,width:w,length:l,yaw}:Entry):[number,number]|undefined{
+  if(land.onTrack(x,z,w,l,-yaw))return
+  const s=Math.sin(yaw),c=Math.cos(yaw),edge=w/2-.13,grades=[land.ground(x,z)]
+  for(const u of [-edge,edge])for(const v of [-l/2,l/2])grades.push(land.ground(x+c*u+s*v,z-s*u+c*v))
+  const low=Math.min(...grades),high=Math.max(...grades)
+  if(Number.isFinite(low+high)&&high-low<=2.5)return [low,high]
+}
+
+export function subwayEntrances(b:Batch,land:Land,tile:string){
   for(const e of tiles.get(tile)??[]){
     const {x,z,width:w,length:l,yaw,roof,wall,tint}=e
-    if(land.onTrack(x,z,w,l,-yaw))continue
+    const levels=entranceLevels(land,e)
+    if(!levels)continue
+    const [low,high]=levels
     const s=Math.sin(yaw),c=Math.cos(yaw),front=-l/2,back=l/2,edge=w/2-.13
     const ground=(u:number,v:number)=>land.ground(x+c*u+s*v,z-s*u+c*v)
-    const grades=[ground(0,0)]
-    for(const u of [-edge,edge])for(const v of [front,back])grades.push(ground(u,v))
-    const low=Math.min(...grades),high=Math.max(...grades)
-    if(!Number.isFinite(low+high)||high-low>2.5)continue
     const y=high+(e.curb?.52:.12)
     const point=(u:number,h:number,v:number)=>new Vector3(x+c*u+s*v,y+h,z-s*u+c*v)
     const box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>
@@ -33,7 +49,8 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
     const form=exitForm(e),site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint}
     const skirt=y-low+.25
-    box('granite',0,-skirt/2,0,w,skirt,l,0x999991)
+    // Exits stand on pale granite. The scanned granite map is dark brown.
+    box('base',0,-skirt/2,0,w,skirt,l,0x999991)
     // Local pavement extends to the free space between neighbouring map footprints.
     const [left,right,ahead,rear]=e.apron
     const pavement=(u:number,v:number)=>point(u,ground(u,v)-y+.05,v)
@@ -62,13 +79,13 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
         box('granite',0,.099-i*.012,v,w-.49,.061,.304,0x787875-0x101010*i)
         box('steel',0,.135-i*.012,v-.13,w-.58,.012,.033,0xb3b3af-0x151515*i)
       }
-      box('granite',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
+      box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
     for(const sign of [-1,1]){
       const u=sign*edge
-      box('granite',u,.155,0,.22,.31,l,0x938f8b)
+      box('base',u,.155,0,.22,.31,l,0x938f8b)
       const glass=wall==='glass'
-      box(glass?'glass':wall,u,.657,0,glass?.048:.181,.71,l-.13,glass?0xc5dcdf:0xbebdb6)
+      box(glass?'glass':wall==='granite'?'base':wall,u,.657,0,glass?.048:.181,.71,l-.13,glass?0xc5dcdf:0xbebdb6)
       box('steel',u,1.034,0,.195,.076,l,frame)
       b.rod('steel',point(u-sign*.14,.86,front),point(u-sign*.14,.86,back),.037,frame)
       const n=Math.ceil(l/1.97)

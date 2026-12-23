@@ -28,6 +28,9 @@ pub struct Prefs {
     pub old_chime: bool,
     /// No voices and softer blows in a derailment.
     pub quiet_derail: bool,
+    /// Announcements in writing. Until it is chosen: where a voice is missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub captions: Option<bool>,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -49,6 +52,7 @@ impl Default for Prefs {
             lefty: false,
             old_chime: false,
             quiet_derail: false,
+            captions: None,
         }
     }
 }
@@ -90,8 +94,10 @@ impl Prefs {
             _ => None,
         }
     }
-    pub fn toggle(&mut self, t: Toggle) -> &mut bool {
-        match t {
+    /// `voiced` tells whether announcements can be heard.
+    pub fn toggle(&mut self, t: Toggle, voiced: bool) {
+        let v = match t {
+            Toggle::Captions => self.captions.get_or_insert(!voiced),
             Toggle::Terrain => &mut self.terrain,
             Toggle::Roads => &mut self.roads,
             Toggle::Cars => &mut self.cars,
@@ -102,9 +108,10 @@ impl Prefs {
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
             Toggle::QuietDerail => &mut self.quiet_derail,
-        }
+        };
+        *v = !*v;
     }
-    pub fn on(&self) -> Vec<Toggle> {
+    pub fn on(&self, voiced: bool) -> Vec<Toggle> {
         let all = [
             (Toggle::Terrain, self.terrain),
             (Toggle::Roads, self.roads),
@@ -115,6 +122,7 @@ impl Prefs {
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
             (Toggle::OldChime, self.old_chime),
+            (Toggle::Captions, self.captions.unwrap_or(!voiced)),
             (Toggle::QuietDerail, self.quiet_derail),
         ];
         all.into_iter().filter(|t| t.1).map(|t| t.0).collect()
@@ -131,6 +139,15 @@ mod tests {
         assert!(p.muted && p.mouse_look && p.terrain);
         assert_eq!((p.volume, &*p.time, &*p.weather, p.fixed_time()), (0.5, "", "clear", Some("18:00")));
         assert_eq!(Prefs::read(&p.write()), p);
+        // Nothing is chosen until it is touched. Then that counts.
+        assert!(p.captions.is_none() && !p.write().contains("captions"));
+        for voiced in [false, true] {
+            let mut p = p.clone();
+            assert_eq!(p.on(voiced).contains(&Toggle::Captions), !voiced);
+            p.toggle(Toggle::Captions, voiced);
+            assert_eq!(Prefs::read(&p.write()).captions, Some(voiced));
+            assert_eq!(p.on(!voiced), p.on(voiced));
+        }
         assert!(valid_time("23:59") && !valid_time("24:00") && !valid_time("1:00") && !valid_time("12:60"));
     }
 }

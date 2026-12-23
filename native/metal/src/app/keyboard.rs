@@ -126,7 +126,7 @@ impl Keyboard {
             return;
         }
         let m = self.modifiers;
-        let command = m.super_key() || m.control_key() || m.alt_key();
+        let command = m.super_key() || m.alt_key();
         if down && code == KeyCode::KeyV && m.super_key() && game.session.ui.typing().is_some() {
             game.event(Event::Text(clipboard()));
             return;
@@ -143,7 +143,8 @@ impl Keyboard {
             return;
         }
         let sheet = game.session.ui.takes_keys();
-        let used = game.press(&format!("{code:?}"), down, Held { repeat, shift: m.shift_key(), command, system: m.super_key() });
+        let how = Held { repeat, shift: m.shift_key(), control: m.control_key(), command, system: m.super_key() };
+        let used = game.press(&format!("{code:?}"), down, how);
         // The control with a list takes a letter also when it does something
         // else, as M does.
         let takes = sheet && !used || game.session.ui.looks_up() && !m.alt_key();

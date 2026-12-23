@@ -34,7 +34,7 @@ impl Desk<'_, '_> {
             (View::Cab, icons::GAUGE, "운전실"),
             (View::Passenger, icons::ARMCHAIR, "객실"),
             (View::Drone, icons::DRONE, "드론"),
-            (View::Free, icons::MOVE, "자유"),
+            (View::Free, icons::MOVE, "걷기"),
         ];
         let list = views.map(|(v, icon, name)| (Act::View(v), icon, name, self.s.view == v));
         for (act, icon, name, on) in list.into_iter().chain([(Act::Skip, icons::ARROW_RIGHT, "결과", false)]) {
@@ -43,7 +43,7 @@ impl Desk<'_, '_> {
             self.small_button(act, style, icon, 15., name, on, Color::CLEAR);
         }
         self.ui.tree.leave(at);
-        if touch && matches!(self.s.view, View::Drone | View::Free) {
+        if touch && self.s.view.flying() {
             self.pad([edge(2) + 58., edge(3)]);
         }
     }
@@ -59,23 +59,29 @@ impl Desk<'_, '_> {
     }
     /// Keys to fly with a finger.
     fn pad(&mut self, [bottom, left]: [f32; 2]) {
-        let rows: [&[(Act, Icon)]; 2] = [
-            &[
-                (Act::Fly(Fly::Up), icons::CHEVRONS_UP),
-                (Act::Fly(Fly::Forward), icons::CHEVRON_UP),
-                (Act::Fly(Fly::Down), icons::CHEVRONS_DOWN),
-                (Act::ResetCamera, icons::ROTATE_CCW),
-            ],
-            &[(Act::Fly(Fly::Left), icons::CHEVRON_LEFT), (Act::Fly(Fly::Back), icons::CHEVRON_DOWN), (Act::Fly(Fly::Right), icons::CHEVRON_RIGHT)],
-        ];
+        let fly = |way, icon| Some((Act::Fly(way), icon));
+        let reset = Some((Act::ResetCamera, icons::ROTATE_CCW));
+        let [forward, back] = [fly(Fly::Forward, icons::CHEVRON_UP), fly(Fly::Back, icons::CHEVRON_DOWN)];
+        let [west, east] = [fly(Fly::Left, icons::CHEVRON_LEFT), fly(Fly::Right, icons::CHEVRON_RIGHT)];
+        let [up, down] = [fly(Fly::Up, icons::CHEVRONS_UP), fly(Fly::Down, icons::CHEVRONS_DOWN)];
+        let rows = if self.s.view.person() {
+            vec![[None, forward, None, None], [west, fly(Fly::Crouch, icons::MINUS), east, up], [reset, back, None, down]]
+        } else {
+            vec![[up, forward, down, reset], [west, back, east, None]]
+        };
         let at = self.ui.tree.enter(Style { z: 3, ..COLUMN.gaps(3.).absolute_at([Auto, Auto, Px(bottom), Px(left)]) });
         for row in rows {
             let line = self.ui.tree.enter(BLOCK.gaps(3.));
-            for (act, icon) in row {
-                let h = self.ui.over(*act);
-                let ink = if *act == Act::ResetCamera { css("#ffbd59") } else { css("#dce5ee") };
-                self.ui.control(*act, true, MIDDLE.square(44.).round(8.).fill(PLATE.mix(css("#ffffff35"), h)), |ui| {
-                    ui.icon(*icon, 18., ink);
+            for cell in row {
+                let Some((act, icon)) = cell else {
+                    let gap = self.ui.tree.enter(BLOCK.square(44.));
+                    self.ui.tree.leave(gap);
+                    continue;
+                };
+                let h = self.ui.over(act);
+                let ink = if act == Act::ResetCamera { css("#ffbd59") } else { css("#dce5ee") };
+                self.ui.control(act, true, MIDDLE.square(44.).round(8.).fill(PLATE.mix(css("#ffffff35"), h)), |ui| {
+                    ui.icon(icon, 18., ink);
                 });
             }
             self.ui.tree.leave(line);

@@ -1,4 +1,5 @@
 //! src/scene/stations/dobongsan.ts
+use super::dobongsan_transfer::{dobongsan_transfer, iris_garden_centre};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -115,6 +116,7 @@ pub fn dobongsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
     for i in js::range_to(0., BAYS) {
         raking(b, at(i), lo, hi, mid, half);
     }
+    bracing(b, &at, lo, hi, half);
     for i in js::range(0., BAYS) {
         let d = at(i + 0.5);
         let color = LANTERNS[((if c.dir > 0. { i } else { BAYS - 1. - i }) % LANTERNS.len() as f64) as usize];
@@ -132,6 +134,7 @@ pub fn dobongsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
         steps((left + right) / 2.);
     }
     b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
+    iris_garden_centre(b, c.surface_level(st.d));
     passage(b, st, at(door + 0.5), if west < 0. { lo } else { hi }, west, f, pitch, labels);
 }
 
@@ -154,6 +157,26 @@ fn raking(b: &Batch, d: f64, lo: f64, hi: f64, mid: f64, half: f64) {
     }
     b.rod(Mat::BASE, b.coord(d, mid, RIDGE - 0.1), b.coord(d, mid, RIDGE - 1.2), 0.06, color, 0.12);
     b.box_(Mat::BASE, d, mid, RIDGE - 1.14, 1.5, 0.2, 0.2, color);
+}
+
+/// Members between the frames. Photographs show the roof plane crossed by
+/// diagonals from every post, a lighter rafter halfway and webs lengthwise.
+fn bracing(b: &Batch, at: &dyn Fn(f64) -> f64, lo: f64, hi: f64, half: f64) {
+    let color = station_survey(&b.course.line.code, "710").beam.unwrap_or(STEEL);
+    for k in [-1., 1.] {
+        let p = |i: f64, u: f64, y: f64| b.coord(at(i), if k < 0. { lo + u } else { hi - u }, y);
+        let roof = |i: f64, u: f64| p(i, u, roof_at(u, half) - 0.3);
+        let chord = |i: f64, u: f64| p(i, u, chord_at(u, half) + 0.08);
+        for i in js::range(0., BAYS) {
+            for j in [i, i + 1.] {
+                b.rod(Mat::BASE, roof(j, FOLD.0), roof(i + 0.5, half - SLOT - 0.1), 0.085, color, 0.17);
+                b.rod(Mat::BASE, chord(j, 4.9), roof(i + 0.5, 4.9), 0.05, color, 0.1);
+            }
+            b.rod(Mat::BASE, roof(i + 0.5, FOLD.0), roof(i + 0.5, half), 0.07, color, 0.15);
+            b.rod(Mat::BASE, chord(i, 4.9), chord(i + 1., 4.9), 0.06, color, 0.12);
+            b.rod(Mat::BASE, chord(i, 7.3), chord(i + 1., 7.3), 0.06, color, 0.12);
+        }
+    }
 }
 
 /// Coloured pyramid astride the ridge. The faces also show from below.
@@ -361,7 +384,9 @@ fn ends(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64) {
 #[allow(clippy::too_many_arguments)]
 fn passage(b: &Batch, st: &Platform, d: f64, wall: f64, k: f64, f: f64, pitch: f64, labels: &Signs) {
     let c = &b.course;
-    let reach = 11.6;
+    let start = b.coord(d, wall, f);
+    let end = dobongsan_transfer(b, c.surface_level(st.d), start, start.y);
+    let reach = js::hypot(&[end.x - start.x, end.z - start.z]);
     let x = wall + k * reach / 2.;
     let w = pitch - 0.5;
     let top = f + 2.72;

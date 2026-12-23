@@ -6,17 +6,21 @@
 use crate::course::Course;
 use crate::js;
 use crate::lines::Journey;
-use crate::scene::flight::FlightKey;
-use crate::scene::glide::Controls;
+use crate::scene::flight::{FlightKey, FlightMode};
+use crate::scene::person::Controls;
 use crate::scene::materials::LightMode;
 use crate::scene::world::view::Mode as View;
 use crate::seoul::driving_keys::{NotchAction, NotchHold, next_notch};
 use crate::seoul::environment::{Preferences, environment_key, environmental_start};
+use crate::simulation::saved::{Look, Saved, Unfit};
 use crate::simulation::{AtTerminal, EventName, Mode, Phase, Reverser, Simulation};
 use crate::train::handle_layout::handle_layout;
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
+
+/// Presses of a flight which count one by one.
+const COUNTED: [FlightKey; 3] = [FlightKey::Up, FlightKey::Forward, FlightKey::Crouch];
 
 /// The world around the train, as far as the controls reach into it.
 pub trait Scene {
@@ -75,6 +79,8 @@ pub enum Key {
     Backslash,
     ShiftLeft,
     ShiftRight,
+    ControlLeft,
+    ControlRight,
     F3,
     Backspace,
     Enter,
@@ -102,6 +108,8 @@ impl Key {
             "Backslash" => Self::Backslash,
             "ShiftLeft" => Self::ShiftLeft,
             "ShiftRight" => Self::ShiftRight,
+            "ControlLeft" => Self::ControlLeft,
+            "ControlRight" => Self::ControlRight,
             "F3" => Self::F3,
             "Backspace" => Self::Backspace,
             "Enter" | "NumpadEnter" => Self::Enter,
@@ -111,7 +119,9 @@ impl Key {
             _ => return None,
         })
     }
-    fn flight(self) -> Option<FlightKey> {
+    /// `flightKey`: what it does in a flight.
+    fn flight(self, mode: FlightMode) -> Option<FlightKey> {
+        let person = mode.person();
         Some(match self {
             Self::Letter(b'W') => FlightKey::Forward,
             Self::Letter(b'S') => FlightKey::Back,
@@ -119,7 +129,9 @@ impl Key {
             Self::Letter(b'D') => FlightKey::Right,
             Self::Letter(b'E') => FlightKey::Up,
             Self::Letter(b'Q') => FlightKey::Down,
-            Self::ShiftLeft | Self::ShiftRight => FlightKey::Fast,
+            Self::Space if person => FlightKey::Up,
+            Self::ShiftLeft | Self::ShiftRight => if person { FlightKey::Down } else { FlightKey::Fast },
+            Self::ControlLeft | Self::ControlRight if person => FlightKey::Fast,
             _ => return None,
         })
     }
@@ -158,7 +170,8 @@ pub struct KeyPress {
     pub key: Key,
     pub repeat: bool,
     pub shift: bool,
-    /// Control, command or option.
+    pub control: bool,
+    /// Command or option.
     pub command: bool,
 }
 
@@ -290,6 +303,10 @@ pub enum Effect {
     /// Show the network map at this distance along the line.
     Chart(f64),
     Restart(Mode, Arc<Journey>),
+    /// Keep this moment, or the present one, to go on from it later.
+    Keep(Look, Option<Box<Simulation>>),
+    /// There is nothing to go on with any more.
+    Forget,
     Back,
     Help,
     Settings,
@@ -323,12 +340,23 @@ pub struct Game {
     pub hidden: bool,
     effects: Vec<Effect>,
     keys: Vec<Key>,
-    flight_touches: Vec<(u64, FlightKey)>,
+    flight_touches: Vec<(u64, Controls)>,
+    /// Pressed since the last frame. A quick tap may be over before the next.
+    flight_taps: Controls,
+    /// How often up, forward and crouch were pressed since the last frame,
+    /// and whether that frame held them.
+    flight_presses: [u8; 3],
+    flight_was: [bool; 3],
+    /// The pointer on the direction pad.
+    steering: Option<u64>,
     hold: NotchHold<Grip>,
     now: f64,
     /// The frame before, and the last one that refreshed the instruments.
     last: f64,
     last_ui: f64,
+    /// Going on since the last frame. `now` is the time of that frame, which
+    /// is long ago if the button is the first thing after the app was away.
+    fresh: bool,
     unloading: f64,
     /// Earlier moments of the drive, one a second, to go back to.
     past: VecDeque<Simulation>,
@@ -336,6 +364,10 @@ pub struct Game {
     pub after: f64,
     settings_key: String,
     time_key: (String, Option<LightMode>),
+    /// When this moment was kept last.
+    kept: f64,
+    /// What a trip that is gone on with looks at first.
+    look: Option<Look>,
 }
 fn time_key(p: &Preferences) -> (String, Option<LightMode>) {
     (p.time.clone(), p.light)
@@ -365,14 +397,28 @@ impl Game {
             effects: vec![],
             keys: vec![],
             flight_touches: vec![],
+            flight_taps: Controls::default(),
+            flight_presses: [0; 3],
+            flight_was: [false; 3],
+            steering: None,
             hold: NotchHold::default(),
             now: 0.,
             last: 0.,
             last_ui: 0.,
+            fresh: false,
             unloading: 0.,
             past: VecDeque::new(),
             after: 0.,
+            kept: 0.,
+            look: None,
         })
+    }
+    /// Begin where the saved trip was cut short, standing still. `clock` tells
+    /// which time of day is set, as in the saved trip.
+    pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
+        self.sim.resume(saved, clock, &self.preferences, wall)?;
+        self.look = Some(saved.look);
+        Ok(())
     }
     /// The view a trip starts with.
     pub fn first_view(mode: Mode) -> View {
@@ -391,6 +437,22 @@ impl Game {
         self.last = now;
         self.effects.extend([Effect::ResetFps, Effect::Refresh, Effect::Branch]);
         self.frame(scene, now);
+        let Some(look) = self.look else { return self.keep(scene) };
+        self.view(scene, look.view);
+        if matches!(look.view, View::Passenger | View::Window) {
+            scene.passenger_choice(&self.sim, look.car, look.sitting);
+            self.show_view(scene);
+        }
+        self.pause(scene, false);
+        scene.render(&self.sim, &self.preferences, now, 0.);
+    }
+    /// The app may be gone at any time without a word.
+    fn keep(&mut self, scene: &impl Scene) {
+        if self.sim.derailment.is_some() || self.sim.phase == Phase::End || matches!(self.stage, Stage::Loading | Stage::Finish) {
+            return;
+        }
+        self.kept = self.last;
+        self.effects.push(Effect::Keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting() }, None));
     }
     /// What to do since the last call.
     pub fn effects(&mut self) -> std::vec::Drain<'_, Effect> {
@@ -406,8 +468,12 @@ impl Game {
             return;
         }
         self.tick(scene, now);
-        let dt = js::max(0., (now - self.last) / 1000.);
+        let mut dt = js::max(0., (now - self.last) / 1000.);
         self.last = js::max(now, self.last);
+        if std::mem::take(&mut self.fresh) && dt > 2. {
+            // The time away is not a pause of its own.
+            dt = 0.;
+        }
         // Keep the platform moving behind the results without changing trip time.
         if self.stage == Stage::Finish
             && self.sim.derailment.is_none()
@@ -448,7 +514,7 @@ impl Game {
         let looking = self.preferences.mouse_look && self.sim.derailment.is_none();
         scene.track_mouse(js::min(0.1, dt), looking);
         if scene.mode().flight().is_some() {
-            scene.move_flight(dt, self.flight_controls());
+            self.step_flight(scene, dt);
         } else if !self.keys.is_empty() {
             let n = |letter| self.held(Key::Letter(letter));
             scene.walk((n(b'S') - n(b'W')) * dt * 1.57, (n(b'D') - n(b'A')) * dt);
@@ -471,6 +537,8 @@ impl Game {
         }
         if self.sim.phase == Phase::End {
             self.pause(scene, true);
+        } else if now - self.kept >= 5000. {
+            self.keep(scene);
         }
     }
     /// Pass on what happened in the simulation.
@@ -485,12 +553,22 @@ impl Game {
                     scene.switch_to(&self.sim, View::Exterior);
                     let view = Effect::View { mode: View::Exterior, car: 0, sitting: false };
                     self.effects.extend([view, Effect::Incident { end: false }, Effect::Refresh]);
+                    // Do not come back to the wreck.
+                    if let Some(to) = self.before(self.sim.elapsed) {
+                        let mut to = self.past[to].clone();
+                        to.notch = 0;
+                        let look = Look { view: View::Cab, car: 0, sitting: false };
+                        self.effects.push(Effect::Keep(look, Some(to.into())));
+                    }
                 }
                 EventName::Arrival | EventName::Lock | EventName::Miss => {
                     self.hold.release();
                     self.effects.push(Effect::ReleaseTouch);
                 }
                 _ => (),
+            }
+            if matches!(name, EventName::Arrival | EventName::Depart) {
+                self.kept = f64::NEG_INFINITY;
             }
             self.effects.push(Effect::Event(name, at));
         }
@@ -508,12 +586,16 @@ impl Game {
         }
         self.past.push_back(s.clone());
     }
+    /// Where in `past` to go back to from a derailment that began then.
+    fn before(&self, began: f64) -> Option<usize> {
+        // Early enough to brake, and before the warning if there was one.
+        let to = self.past.iter().rposition(|p| began - p.elapsed >= 9. && p.derail_risk < 0.05).unwrap_or(0);
+        (to < self.past.len()).then_some(to)
+    }
     /// Take the controls again some seconds before the derailment.
     fn rewind(&mut self, scene: &mut impl Scene) {
         let Some(at) = self.sim.derailment.map(|d| d.began) else { return };
-        // Early enough to brake, and before the warning if there was one.
-        let to = self.past.iter().rposition(|p| at - p.elapsed >= 9. && p.derail_risk < 0.05).unwrap_or(0);
-        self.past.truncate(to + 1);
+        self.past.truncate(self.before(at).map_or(0, |to| to + 1));
         let Some(to) = self.past.pop_back() else {
             // Nothing to go back to so soon after the departure.
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
@@ -524,7 +606,7 @@ impl Game {
         scene.restore();
         self.effects.extend([Effect::Rewind(self.sim.elapsed), Effect::Resume]);
         self.stage = Stage::On;
-        self.last = self.now;
+        (self.last, self.fresh) = (self.now, true);
         self.view(scene, View::Cab);
         self.effects.extend([Effect::Incident { end: false }, Effect::ResetFps, Effect::Refresh]);
         self.toast("탈선 전으로 돌아왔습니다. 속도를 줄이세요.", 2600.);
@@ -542,6 +624,8 @@ impl Game {
         self.hold.release();
         self.effects.push(Effect::ReleaseTouch);
         self.flight_touches.clear();
+        self.flight_taps = Controls::default();
+        self.flight_presses = [0; 3];
     }
     /// The keys held to look around, walk or fly.
     pub fn held_keys(&self) -> &[Key] {
@@ -550,9 +634,52 @@ impl Game {
     fn held(&self, key: Key) -> f64 {
         if self.keys.contains(&key) { 1. } else { 0. }
     }
-    fn flight_controls(&self) -> Controls {
-        let touched = self.flight_touches.iter().map(|t| t.1);
-        controls(self.keys.iter().filter_map(|k| k.flight()).chain(touched))
+    fn flight_controls(&self, scene: &impl Scene) -> Controls {
+        let held = self.keys.iter().filter_map(|k| flight_key(scene, *k)).map(Controls::from);
+        held.chain(self.flight_touches.iter().map(|t| t.1)).fold(self.flight_taps, Controls::and)
+    }
+    /// People take off and land by themselves, which changes the view.
+    fn move_flight(&mut self, scene: &mut impl Scene, dt: f64, held: Controls) {
+        let mode = scene.mode();
+        scene.move_flight(dt, held);
+        if scene.mode() != mode {
+            self.effects.push(Effect::View { mode: scene.mode(), car: scene.car(), sitting: false });
+        }
+    }
+    /// The keys of a frame. Pressed twice before a slow frame counts as twice.
+    fn step_flight(&mut self, scene: &mut impl Scene, dt: f64) {
+        let mut left = dt;
+        let slice = dt * 0.01;
+        for (key, counted) in COUNTED.into_iter().enumerate() {
+            let presses = self.flight_presses[key].min(3);
+            for i in 0..presses {
+                if i > 0 || self.flight_was[key] {
+                    let without = self.flight_controls(scene).without(counted);
+                    self.move_flight(scene, slice, without);
+                    left -= slice;
+                }
+                if i + 1 < presses {
+                    let held = self.flight_controls(scene);
+                    self.move_flight(scene, slice, held);
+                    left -= slice;
+                }
+            }
+        }
+        let held = self.flight_controls(scene);
+        self.move_flight(scene, left, held);
+        // A frame without time moves nobody. The tap waits for the next.
+        if dt > 0. {
+            let held = self.flight_controls(scene);
+            self.flight_was = [held.up, held.forward, held.crouch];
+            self.flight_taps = Controls::default();
+            self.flight_presses = [0; 3];
+        }
+    }
+    fn press_flight_key(&mut self, key: FlightKey) {
+        self.flight_taps.press(key);
+        if let Some(n) = COUNTED.into_iter().position(|k| k == key) {
+            self.flight_presses[n] = self.flight_presses[n].saturating_add(1);
+        }
     }
     /// Turn the head, lean and zoom by the keys held, or by one of them.
     fn adjust_view(&self, scene: &mut impl Scene, dt: f64, only: Option<Key>) {
@@ -692,20 +819,23 @@ impl Game {
         let s = &mut self.sim;
         match action {
             Action::Pause | Action::Resume => return self.toggle_pause(scene),
-            Action::Exit => return self.effects.push(Effect::Back),
+            Action::Exit => return self.effects.extend([Effect::Forget, Effect::Back]),
             Action::Chart => {
                 if self.stage == Stage::On {
                     let at = s.course.chainage(s.position);
                     self.stage = Stage::Chart;
                     self.clear_input(scene);
-                    self.effects.extend([Effect::Mix, Effect::Chart(at)]);
+                    self.effects.push(Effect::Mix);
+                    self.keep(scene);
+                    self.effects.push(Effect::Chart(at));
                 }
                 return;
             }
             Action::Line => {
                 self.stage = Stage::Route;
                 self.clear_input(scene);
-                return self.effects.extend([Effect::Route, Effect::Mix]);
+                self.effects.extend([Effect::Route, Effect::Mix]);
+                return self.keep(scene);
             }
             Action::RouteClose => return self.resume(),
             Action::Restart => return self.effects.push(Effect::Restart(s.mode, s.plan.clone())),
@@ -799,7 +929,7 @@ impl Game {
     }
 
     pub fn key(&mut self, scene: &mut impl Scene, press: KeyPress) {
-        let KeyPress { key, repeat, shift, command } = press;
+        let KeyPress { key, repeat, shift, control, command } = press;
         if self.stage == Stage::Loading {
             return;
         }
@@ -812,10 +942,18 @@ impl Game {
         if self.sim.derailment.is_some() {
             return self.watch(scene, press);
         }
-        if self.stage != Stage::On || command {
+        let flight = flight_key(scene, key);
+        if self.stage != Stage::On || command || control && !sprinting(scene, flight) {
             return;
         }
-        let flying = scene.mode().flight().is_some() && key.flight().is_some();
+        if let Some(flight) = flight {
+            if repeat {
+                self.flight_taps.press(flight);
+            } else {
+                self.press_flight_key(flight);
+            }
+        }
+        let flying = flight.is_some();
         let walking = self.sim.mode == Mode::Ride && matches!(key, Key::Letter(b'W' | b'S' | b'A' | b'D'));
         if flying || walking {
             return self.hold_key(key);
@@ -897,15 +1035,16 @@ impl Game {
         self.view(scene, view);
     }
     /// After a derailment the keys only move the camera.
-    fn watch(&mut self, scene: &mut impl Scene, KeyPress { key, repeat, command, .. }: KeyPress) {
-        if command || !matches!(self.stage, Stage::On | Stage::Finish) {
+    fn watch(&mut self, scene: &mut impl Scene, KeyPress { key, repeat, control, command, .. }: KeyPress) {
+        let flight = flight_key(scene, key);
+        if command || control && !sprinting(scene, flight) || !matches!(self.stage, Stage::On | Stage::Finish) {
             return;
         }
         if key == Key::Backspace && !repeat {
             return self.rewind(scene);
         }
         let turns = matches!(key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Minus | Key::Equal);
-        if turns || scene.mode().flight().is_some() && key.flight().is_some() {
+        if turns || flight.is_some() {
             return self.hold_key(key);
         }
         if repeat || self.stage != Stage::On {
@@ -951,13 +1090,44 @@ impl Game {
     pub fn press_flight(&mut self, scene: &impl Scene, pointer: u64, key: FlightKey) {
         if self.stage == Stage::On && scene.mode().flight().is_some() {
             self.flight_touches.retain(|t| t.0 != pointer);
-            self.flight_touches.push((pointer, key));
+            self.flight_touches.push((pointer, key.into()));
+            self.press_flight_key(key);
+            use FlightKey::*;
+            if scene.mode() != View::Drone && matches!(key, Forward | Back | Left | Right) {
+                self.steering = Some(pointer);
+            } else if self.steering == Some(pointer) {
+                self.steering = None;
+            }
+        }
+    }
+    /// A thumb resting on the pad steers by sliding: past the edge of the
+    /// middle column it adds a sideways step, so forward turns into a
+    /// diagonal. `left` and `back` are the buttons, as left, top, right and
+    /// bottom.
+    pub fn steer_flight(&mut self, pointer: u64, x: f64, y: f64, left: [f64; 4], back: [f64; 4]) {
+        if self.steering != Some(pointer) {
+            return;
+        }
+        let Some(touch) = self.flight_touches.iter_mut().find(|t| t.0 == pointer) else { return };
+        let side = if x < back[0] {
+            Some(FlightKey::Left)
+        } else if x > back[2] {
+            Some(FlightKey::Right)
+        } else {
+            None
+        };
+        touch.1 = side.map(Controls::from).unwrap_or_default();
+        if y < left[1] {
+            touch.1.forward = true;
+        } else if y > left[3] || back[1] == left[1] && side.is_none() {
+            // A short screen has back in the same row as left and right.
+            touch.1.back = true;
         }
     }
     /// The same button used without a pointer.
     pub fn click_flight(&mut self, scene: &mut impl Scene, key: FlightKey) {
         if self.stage == Stage::On && scene.mode().flight().is_some() {
-            scene.move_flight(0.16, controls([key].into_iter()));
+            self.move_flight(scene, 0.16, key.into());
         }
     }
     pub fn reset_flight(&mut self, scene: &mut impl Scene) {
@@ -989,6 +1159,11 @@ impl Game {
         if end {
             self.effects.push(Effect::Branch);
         }
+        if end && self.sim.derailment.is_none() {
+            self.effects.push(Effect::Forget);
+        } else {
+            self.keep(scene);
+        }
     }
     pub fn auto_pause(&mut self, scene: &mut impl Scene) {
         if self.stage == Stage::On {
@@ -1004,7 +1179,7 @@ impl Game {
     }
     fn resume(&mut self) {
         self.stage = Stage::On;
-        self.last = self.now;
+        (self.last, self.fresh) = (self.now, true);
         self.effects.extend([Effect::Resume, Effect::ResetFps, Effect::Mix]);
     }
     /// Back from the network map.
@@ -1036,6 +1211,7 @@ impl Game {
             self.effects.push(Effect::Pause { end: self.stage == Stage::Finish });
         }
         self.effects.push(Effect::Mix);
+        self.keep(scene);
     }
 }
 
@@ -1054,16 +1230,13 @@ pub const VIEWS: [View; 8] = [
 /// Where a derailment can be watched from, in the order of the buttons.
 pub const INCIDENT_VIEWS: [View; 7] = [View::Exterior, View::Side, View::Top, View::Cab, View::Passenger, View::Drone, View::Free];
 
-fn controls(held: impl Iterator<Item = FlightKey>) -> Controls {
-    let mut on = [false; 7];
-    held.for_each(|k| on[k as usize] = true);
-    let axis = |plus: FlightKey, minus: FlightKey| f64::from(on[plus as usize]) - f64::from(on[minus as usize]);
-    Controls {
-        forward: axis(FlightKey::Forward, FlightKey::Back),
-        lateral: axis(FlightKey::Right, FlightKey::Left),
-        lift: axis(FlightKey::Up, FlightKey::Down),
-        fast: on[FlightKey::Fast as usize],
-    }
+/// What a key does in the flight of this moment, if there is one.
+fn flight_key(scene: &impl Scene, key: Key) -> Option<FlightKey> {
+    scene.mode().flight().and_then(|mode| key.flight(mode))
+}
+/// Control runs. It goes with the other keys of a person.
+fn sprinting(scene: &impl Scene, flight: Option<FlightKey>) -> bool {
+    flight.is_some() && scene.mode() != View::Drone
 }
 
 #[cfg(test)]
@@ -1107,6 +1280,7 @@ mod tests {
             "up" => FlightKey::Up,
             "down" => FlightKey::Down,
             "fast" => FlightKey::Fast,
+            "crouch" => FlightKey::Crouch,
             _ => return None,
         })
     }
@@ -1162,7 +1336,12 @@ mod tests {
             self.call("trackMouse", [dt.into(), enabled.into()]);
         }
         fn move_flight(&mut self, dt: f64, held: Controls) {
-            self.call("moveFlight", [dt.into(), held.forward.into(), held.lateral.into(), held.lift.into(), held.fast.into()]);
+            let [a, b, c, d, e, f, g, h] = held.list().map(Value::from);
+            self.call("moveFlight", [dt.into(), a, b, c, d, e, f, g, h]);
+            // Stands for a double jump, which changes the view.
+            if self.mode != View::Drone && held.up && held.left {
+                self.mode = if self.mode == View::Free { View::Glide } else { View::Free };
+            }
         }
         fn move_cab(&mut self, metres: f64) {
             self.call("moveCab", [metres.into()]);
@@ -1225,9 +1404,9 @@ mod tests {
         let pointer = || input[1].num() as u64;
         match input[0].text() {
             "key" => {
-                let [repeat, shift, command] = [2, 3, 4].map(|i| input[i].bool());
+                let [repeat, shift, control] = [2, 3, 4].map(|i| input[i].bool());
                 if let Some(key) = Key::parse(input[1].text()) {
-                    game.key(scene, KeyPress { key, repeat, shift, command });
+                    game.key(scene, KeyPress { key, repeat, shift, control, command: false });
                 }
             }
             "up" => {
@@ -1240,6 +1419,7 @@ mod tests {
             "press" => game.press_notch(scene, pointer(), notch(&input[2])),
             "tap" => game.step_handle(scene, notch(&input[1])),
             "flight" => game.press_flight(scene, pointer(), flight(&input[2]).unwrap()),
+            "steer" => game.steer_flight(pointer(), input[2].num(), input[3].num(), [0., 50., 50., 100.], [50., 100., 100., 150.]),
             "click flight" => match flight(&input[1]) {
                 Some(key) => game.click_flight(scene, key),
                 None => game.reset_flight(scene),
@@ -1285,6 +1465,11 @@ mod tests {
                 let mode = if mode == Mode::Ride { "ride" } else { "drive" };
                 vec!["restart".into(), mode.into(), plan.start.into(), plan.dir.into(), plan.service.is_some().into()]
             }
+            Effect::Keep(look, sim) => {
+                let at = sim.map_or(-1., |s| s.elapsed);
+                vec!["keep".into(), at.into(), view_name(look.view), look.car.into(), look.sitting.into()]
+            }
+            Effect::Forget => vec!["forget".into()],
             Effect::Back => vec!["back".into()],
             Effect::Help => vec!["help".into()],
             Effect::Settings => vec!["settings".into()],

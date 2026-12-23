@@ -1,5 +1,6 @@
 //! `src/scene/way.ts`.
 use super::arex_west::{arex_west, arex_west_cuts};
+use super::bores::{BoreForm, bore_ends, bore_form, ring_wall, slab_track as block_slab};
 use super::ballast::{TrackBeds, ballast, line_one_sleeper, track_bed};
 use super::bridges::{cheongdam_roof_end, covered_cheongdam, on_truss, spans};
 use super::buffer_stop::buffer_site;
@@ -7,7 +8,7 @@ use super::buffer_stop_model::end_of_track;
 use super::catenary::{aerial, han_support, overhead, support, supports};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
-use super::guideway::{guideway_deck, linear_motor, plinth, tyre_guide};
+use super::guideway::{guideway_deck, linear_motor, maglev_guide, plinth, power_rail, tyre_guide};
 use super::guil::{guil_limits, guil_track};
 use super::guro_junction::{guro_bounds, guro_junction};
 use super::guro_yard::{guro_layout, guro_limits, guro_yard};
@@ -17,6 +18,7 @@ use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
+use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
 use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
@@ -24,6 +26,7 @@ use super::namwirye::namwirye_approach;
 use super::daebang::daebang_underpass;
 use super::line1_lineside::line1_lineside;
 use super::noryangjin_market::noryangjin_market;
+use super::open_bank::{CUTTING_CAP, CUTTING_WALL, open_bank_at};
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
     PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, rail_pier_site, rail_viaduct, suburban_bank,
@@ -31,15 +34,25 @@ use super::rail_ground::{
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
-    bore_at, bore_portal, bore_spacing, early_bores, line_nine_arch, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel,
+    bore_at, bore_portal, bore_spacing, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
+    sillim_cuts, sillim_portal,
 };
+use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_slab, goldline_splits, goldline_tunnel};
+use super::stations::everline_yard::{depot_openings, service_walk};
+use super::stations::neighbour::{beside_neighbours, neighbour_roads};
+use super::split_side::split_side;
+use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_RAIL, pickets};
+use super::stations::sindun::walled_cut;
+use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
-use super::verge::{dangsan_wall, grass_clump, trim_grass, verge};
+use super::twin_bore::{in_twin_bore, twin_bores};
+use super::verge::{bare_edges, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
 use super::yard_joins::{draw_joins, join_openings};
+use super::wide_yards::{wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
@@ -53,7 +66,7 @@ use crate::lines::{clamp, smoothstep};
 use crate::material::{KeyMap, Mat, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
-use crate::seoul::track_spacing::{shared_route, spacing};
+use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
 use std::cell::RefCell;
 use std::sync::{Arc, RwLock};
 
@@ -86,7 +99,7 @@ fn split_at(c: &Course, d: f64) -> f64 {
     }
     if s.stop.code == "K119" {
         // The toe is on a shallow diagonal, easing to parallel at the heel.
-        let side = (if d < s.d { -1. } else { 1. });
+        let side = if d < s.d { -1. } else { 1. };
         let t = clamp(side * (turnout_end(c, s, side) - d) / (if side * c.dir < 0. { 80. } else { 62. }), 0., 1.);
         return t * (1. + t - t * t);
     }
@@ -107,7 +120,8 @@ fn island_width(c: &Course, d: f64) -> f64 {
     let length = platform_reach(c, s, d - s.d);
     // The roads at Gaehwa close up before the scissors 174 m from the stop.
     let taper = if c.line.code == "K9" && s.stop.code == "901" { 64. } else { 85. };
-    return (clamp(js::or(s.width.unwrap_or(0.), 8.), 7.4, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
+    let least = if s.stop.code == "K138" { 6.2 } else { 7.4 };
+    return (clamp(js::or(s.width.unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some(crossover) = gaebong_at(c, d) {
@@ -119,7 +133,7 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
     }
     // The Jungnang platform tracks are about 14.5 m apart across the two
     // mains. Their separation contracts again on the Sangbong approach.
-    let width = (if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 });
+    let width = if s.stop.code == "K119" { 4.95 - 0.8 * smoothstep(105., 165., (d - s.d) * c.dir) } else { 4.15 };
     let base = width * split_at(c, d);
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_siding(s, d, base);
@@ -127,8 +141,11 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.layout.as_deref() == Some("twin") {
         return gyeongin_siding(s, d, base);
     }
-    if s.siding.as_deref() == Some("outer") {
+    if matches!(s.siding.as_deref(), Some("outer" | "middle" | "beside")) {
         return base + island_width(c, d);
+    }
+    if s.siding.as_deref() == Some("behind") {
+        return -base - island_width(c, d);
     }
     if s.siding.as_deref() == Some("inner") {
         let length = platform_reach(c, s, d - s.d);
@@ -171,7 +188,7 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
     let extension = platform_reach(c, s, run) - s.half;
     let base = spacing(
         c,
-        (if js::truthy(extension) && c.line.code == "Kh" { s.d + js::sign(run) * js::max(0., js::abs(run) - extension) } else { d }),
+        if js::truthy(extension) && c.line.code == "Kh" { s.d + js::sign(run) * js::max(0., js::abs(run) - extension) } else { d },
     );
     if s.layout.as_deref() == Some("twin") && s.stop.name == "금정" {
         // The inner pair straddles both Gyeongbu through tracks. Add both
@@ -183,13 +200,35 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
         return gayang_gap(s, d, base, siding_at(c, d));
     }
     if s.siding.as_deref() == Some("outer") || s.siding.as_deref() == Some("through") {
-        return base + 2. * siding_at(c, d);
+        // Suwon and Dujeong have the Gyeongbu roads between their two islands.
+        return js::max(base + 2. * siding_at(c, d), wide_spread(c, s, d).unwrap_or(0.));
+    }
+    // One road fewer. The middle road lies halfway, or next to the opposite one.
+    if s.siding.as_deref() == Some("middle") {
+        return base * (1. - split_at(c, d)) + 2. * siding_at(c, d);
+    }
+    if s.siding.as_deref() == Some("beside") {
+        return base + siding_at(c, d);
     }
     if c.line.code == "K1" && s.stop.code == "161" {
         return incheon_gap(c, s, d, base);
     }
-    let gap = (if s.side < 0. { base } else { base + island_width(c, d) });
-    return if c.line.code.starts_with("K9") { bore_spacing(c, d, gap) } else { gap };
+    // The Seohae Line and its two islands lie between the mains at Neunggok.
+    if s.stop.code == "K321" && s.siding.as_deref() == Some("inner") && c.line.code.starts_with("Kc") {
+        let length = platform_reach(c, s, run);
+        return base + 30.75 * (1. - smoothstep(length, length + 280., js::abs(run)));
+    }
+    if let Some(split) = split_side(&c.line.code, &s.stop.code) {
+        return base + (split.pitch - base) * (1. - smoothstep(s.half + extension, s.half + extension + 130., js::abs(run)));
+    }
+    let gap = if s.side < 0. { base } else { base + island_width(c, d) };
+    if c.line.code.starts_with("K9") {
+        bore_spacing(c, d, gap)
+    } else if c.line.code == "Kl" {
+        ui_spacing(c, d, gap)
+    } else {
+        gap
+    }
 }
 
 fn left_edge(c: &Course, d: f64) -> f64 {
@@ -197,6 +236,17 @@ fn left_edge(c: &Course, d: f64) -> f64 {
 }
 fn right_edge(c: &Course, d: f64) -> f64 {
     gap_at(c, d) - left_edge(c, d)
+}
+/// Offsets of the roads besides the two running ones. The middle road of
+/// three splits towards both of them past the platforms.
+pub fn side_roads(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
+    let extra = siding_at(c, d);
+    let single = matches!(c.nearest(d).siding.as_deref(), Some("beside" | "behind"));
+    std::iter::once(extra).chain((!single).then(|| gap_at(c, d) - extra))
+}
+/// Where the middle road starts to split, measured from the stop.
+fn fork_of(c: &Course, st: &Platform) -> f64 {
+    platform_reach(c, st, 1.) + 24.
 }
 pub fn outer_axis(c: &Course, d: f64, side: f64) -> f64 {
     return if side < 0. { left_edge(c, d) - hanyang_side(c, d, -1.) } else { right_edge(c, d) + hanyang_side(c, d, 1.) };
@@ -227,8 +277,19 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         if c.line.code.starts_with("K9") {
             return line_nine_shield(c, d);
         }
+        if bore_form(c, d) == Some(BoreForm::Ring) {
+            return true;
+        }
         if c.track.change_at.is_some_and(|at| js::abs(d - at) < 430.) {
             return true;
+        }
+        if c.line.code == "Kl" {
+            return ui_bore(c, d);
+        }
+        // The Eungam loop is a single bore from the first junction to the last.
+        if c.line.code == "K6" {
+            let s = c.before(d);
+            return loop_station(&s.stop.code) || c.stations.get(s.index + 1).is_some_and(|s| loop_station(&s.stop.code));
         }
         let n = number(&c.before(d).stop.code);
         return n >= 405. && n <= 408. || n >= 554. && n <= 558. || n >= 804. && n <= 809.;
@@ -248,13 +309,18 @@ pub fn proportions(c: &Course) -> Proportions {
     if c.line.code == "Kn" {
         return Proportions { roof: 4.53, side: 2.49, tube_r: 2.63, cy: 2.07 };
     }
+    // Ui-Sinseol Line: conductor rail, and a ceiling 3.7 m above the platforms
+    // (Hwagye and Bukhansan Ui photographs, read off the screen doors).
+    if c.line.code == "Kl" {
+        return Proportions { roof: 4.5, side: 2.94, tube_r: 2.85, cy: 2.1 };
+    }
     if c.line.code.starts_with("K") {
         return Proportions { roof: 5.86, side: 2.94, tube_r: 3.06, cy: 2.51 };
     }
     let small = c.line.code == "E";
     let older = c.line.code == "G";
     return Proportions {
-        roof: (if small { 4.45 } else { (if older { 4.78 } else { 5.48 }) }),
+        roof: (if small { 4.45 } else { if older { 4.78 } else { 5.48 } }),
         side: (if small { 2.38 } else { 2.66 }),
         tube_r: (if small { 2.44 } else { 2.83 }),
         cy: (if small { 1.87 } else { 2.2 }),
@@ -329,12 +395,12 @@ fn depot_turnout(b: &Batch, station: f64, a: f64, z: f64, lead: GimpoLead) {
     let dir = c.dir;
     let GimpoLead { start, end, .. } = lead;
     let at = |t: f64| station + dir * t;
-    let lo = js::max(a, at((if dir > 0. { start } else { end })));
-    let hi = js::min(z, at((if dir > 0. { end } else { start })));
+    let lo = js::max(a, at(if dir > 0. { start } else { end }));
+    let hi = js::min(z, at(if dir > 0. { end } else { start }));
     if hi <= lo {
         return;
     }
-    let road = |d: f64| (if dir > 0. { 0. } else { gap_at(c, d) });
+    let road = |d: f64| if dir > 0. { 0. } else { gap_at(c, d) };
     let axis = |d: f64| road(d) - dir * lead.spread((d - station) * dir);
     let g = rail_centre(c.line.train.gauge);
     b.sweep_with(
@@ -435,7 +501,7 @@ fn depot_turnout(b: &Batch, station: f64, a: f64, z: f64, lead: GimpoLead) {
 }
 
 pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, banked: bool) {
-    let web = (if korean { Mat::RAIL_WEB } else { Mat::GRIME });
+    let web = if korean { Mat::RAIL_WEB } else { Mat::GRIME };
     b.sweep_with(
         web,
         a,
@@ -454,7 +520,7 @@ pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, b
             P(x + 0.071, -0.132),
             P3(x + 0.07, -0.15, 0.4),
         ],
-        (if korean { 0x724c36 } else { 0xa88570 }),
+        if korean { 0x724c36 } else { 0xa88570 },
         0.65,
         2.2,
         Sweep { shift: Some(x0), banked, uv_origin: js::floor(a / 65.) * 65., ..Sweep::default() },
@@ -471,7 +537,7 @@ pub fn running_rail(b: &Batch, a: f64, z: f64, x: f64, x0: Axis, korean: bool, b
             P(x + 0.033, -0.004),
             P3(x + 0.0335, -0.013, 0.42),
         ],
-        (if korean { 0xd7c9b5 } else { 0xeceef2 }),
+        if korean { 0xd7c9b5 } else { 0xeceef2 },
         1.,
         2.,
         Sweep { shift: Some(x0), banked, ..Sweep::default() },
@@ -496,34 +562,19 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
         linear_motor(b, a, z, x0);
     }
     if t.code == "Kp" {
-        b.sweep_with(
-            Mat::CEMENT,
-            a,
-            z,
-            &[P(-1.12, -0.67), P(-1.12, -0.17), P(1.12, -0.17), P(1.12, -0.67)],
-            0xa7a8a9,
-            2.,
-            2.5,
-            Sweep { shift: Some(x0), ..Sweep::default() },
-        );
-        for s in [-1., 1.] {
-            let x = 0.88 * s;
-            b.sweep_with(
-                Mat::STEEL,
-                a,
-                z,
-                &[P(x - 0.16, -0.17), P(x - 0.16, 0.), P(x + 0.16, 0.), P(x + 0.16, -0.17)],
-                0x58595b,
-                1.,
-                2.5,
-                Sweep { shift: Some(x0), ..Sweep::default() },
-            );
-        }
+        let far = |d: f64| gap_at(c, d);
+        maglev_guide(b, a, z, x0, (!second && siding == 0).then_some(&far));
         return;
     }
     let g = rail_centre(t.gauge);
     let m = c.nearest((a + z) / 2.);
     let ground = !underground_at(c, (a + z) * 0.5);
+    if slab_line(c) {
+        for s in [-1., 1.] {
+            running_rail(b, a, z, g * s, x0, true, true);
+        }
+        return slab_track(b, a, z, x0, second, g, if ground { 1. } else { 0.62 });
+    }
     let lead = (ground && c.line.code == "K9" && m.stop.code == "901" && second == (c.dir < 0.)).then(|| gimpo_lead(c.dir));
     if let Some(lead) = lead {
         depot_turnout(b, m.d, a, z, lead);
@@ -534,8 +585,9 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     let bridge = ground && (deck || c.line.code == "T" && on_truss(c, (a + z) / 2.));
     let stone = ground && c.line.code != "G" && !bridge && t.code != "Kk";
     let width = 1.82;
+    let slab = !ground && block_slab(c);
     let pat =
-        |d: f64, _: f64, _: f64| (if covered { 0.44 } else { (if ground { 1. } else { 0.54 + 0.12 * js::pow(js::cos(d * 0.83), 2.) }) });
+        |d: f64, _: f64, _: f64| if covered { 0.44 } else { if ground { 1. } else { 0.54 + 0.12 * js::pow(js::cos(d * 0.83), 2.) } };
     if bridge {
         // The open deck shows dark steel stringers and a narrow grated walk.
         for side in [-1., 1.] {
@@ -587,9 +639,13 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
         track_bed(b, a, z, x0, !second, pat((a + z) / 2., 0., 0.));
     } else if t.code == "Kk" {
         guideway_deck(b, a, z, x0, second);
+    } else if slab {
+        // The slab lies level between two shallow gutters.
+        let bed = [P(-width, -0.34), P(-1.36, -0.34), P(-1.36, -0.2), P(1.36, -0.2), P(1.36, -0.34), P(width, -0.34)];
+        b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d897f, 2.4, 2.5, Sweep { shift: Some(x0), lum: Some(&pat), ..Sweep::default() });
     } else {
         b.sweep_with(
-            (if stone { Mat::STONE } else { Mat::BED }),
+            if stone { Mat::STONE } else { Mat::BED },
             a,
             z,
             &[
@@ -602,8 +658,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 P3(1.5, -0.28, 0.55),
                 P3(width, -0.32, 0.2),
             ],
-            (if stone { 0xada9a5 } else { 0x9d9b99 }),
-            (if stone { 1.35 } else { 2.4 }),
+            if stone { 0xada9a5 } else { 0x9d9b99 },
+            if stone { 1.35 } else { 2.4 },
             2.5,
             Sweep { shift: Some(x0), lum: Some(&pat), ..Sweep::default() },
         );
@@ -649,6 +705,13 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             Sweep { shift: Some(x0), ..Sweep::default() },
         );
     }
+    // The Goldline bores carry the rails on plain slabs, without sleepers.
+    let poured = !ground && goldline_slab(c);
+    if poured {
+        let bed = [P3(-1.18, -0.34, 0.6), P(-1.14, -0.154), P(1.14, -0.154), P3(1.18, -0.34, 0.6)];
+        let along = Sweep { shift: Some(x0), lum: Some(&pat), banked: true, ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d8b85, 3., 2.5, along);
+    }
     let rng = random(js::round(a * 112.));
     interval(
         a,
@@ -661,29 +724,34 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             // Long timbers and bearers continue under both rails in a turnout.
             // Skip the overlapping second sleeper instead of drawing two coplanar faces.
             let single = c.track.sections.is_some() && shared_route(c, d, 122.);
-            let spread = (if axis.is_some() {
+            let spread = if axis.is_some() {
                 0.
             } else {
-                (if let Some(lead) = lead {
+                if let Some(lead) = lead {
                     -c.dir * lead.spread((d - m.d) * c.dir)
                 } else {
-                    (if single {
+                    if single {
                         gap_at(c, d)
                     } else {
-                        (if korean && js::truthy(split_at(c, d)) { siding_at(c, d) * (if second { -1. } else { 1. }) } else { 0. })
-                    })
-                })
-            });
+                        if korean && js::truthy(split_at(c, d)) { siding_at(c, d) * (if second { -1. } else { 1. }) } else { 0. }
+                    }
+                }
+            };
             if (single && second || siding != 0) && js::abs(spread) < 2.47 {
                 return;
             }
-            let extra = (if js::abs(spread) < 2.47 { spread } else { 0. });
+            let extra = if js::abs(spread) < 2.47 { spread } else { 0. };
             if concrete && stone {
                 return line_one_sleeper(b, d, x, extra, g);
             }
             if t.code == "Kk" && extra == 0. {
                 return plinth(b, d, x, g, roll, !second);
             }
+            if slab && extra == 0. {
+                for side in [-1., 1.] {
+                    b.box_r(Mat::CEMENT, d, x + side * g, -0.205, 0.7, 0.1, 0.3, 0xa39e90, 0., 0., roll);
+                }
+            } else if !poured {
             b.box_r(
                 Mat::SLEEPER,
                 d,
@@ -691,15 +759,16 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 -0.212,
                 (if concrete { 2.47 } else { 2.26 }) + js::abs(extra),
                 0.124,
-                (if concrete { 0.248 } else { 0.216 }),
+                if concrete { 0.248 } else { 0.216 },
                 tint(
-                    (if bridge { 0x553d32 } else { (if concrete { 0x9e9488 } else { (if ground { 0x716862 } else { 0x544f4a }) }) }),
+                    if bridge { 0x553d32 } else { if concrete { 0x9e9488 } else { if ground { 0x716862 } else { 0x544f4a } } },
                     0.61 + rng.next() * 0.42,
                 ),
                 0.,
                 0.,
                 roll,
             );
+            }
             if second {
                 return;
             }
@@ -736,8 +805,26 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             }
         }
         contact_run(b, a, z, x0);
+    } else if t.code == "Kk" {
+        // The rail changes over to the walkway side along a side platform.
+        let outer = if second { 1. } else { -1. };
+        let (from, to) = (m.d - m.half - 5., m.d + m.half + 5.);
+        let mut cuts: Vec<f64> = depot_openings(c, a, z, outer).into_iter().flatten().chain([from, to]).filter(|&d| d > a + 0.05 && d < z - 0.05).collect();
+        cuts.extend([a, z]);
+        cuts.sort_by(f64::total_cmp);
+        for pair in cuts.windows(2) {
+            let [p, q] = [pair[0], pair[1]];
+            // The yard track crosses here, so the rail is left out.
+            let mid = (p + q) / 2.;
+            if (outer < 0.) != second && !depot_openings(c, mid, mid + 0.1, outer).is_empty() {
+                continue;
+            }
+            let inside = (p + q) / 2. > from && (p + q) / 2. < to;
+            let x = if inside && m.layout.as_deref() == Some("side") { -outer * 1.15 } else { outer * 1.5 };
+            power_rail(b, p, q, x, x0);
+        }
     } else {
-        let side = (if m.side > 0. { -1. } else { 1. });
+        let side = if m.side > 0. { -1. } else { 1. };
         let x = 1.15 * side;
         b.sweep_with(
             Mat::RUBBER,
@@ -804,7 +891,7 @@ pub fn contact_run(b: &Batch, mut a: f64, mut z: f64, x0: Axis) {
         let nine = c.line.code.starts_with("K9");
         let tube = is_tube(c, mid);
         let mountain = !tube && mountain_section(c, mid);
-        let arch = !tube && nine && line_nine_arch(c, mid);
+        let arch = !tube && shared_arch(c, mid);
         let station = js::abs(mid - m.d) < platform_reach(c, m, mid - m.d);
         // Intersect the hangers with the same box, shield or vault used by
         // seoulTunnel and mountainLining. The station has a higher slab.
@@ -813,7 +900,7 @@ pub fn contact_run(b: &Batch, mut a: f64, mut z: f64, x0: Axis) {
                 return dim.roof + 0.39;
             }
             if tube && m.layout.as_deref() != Some("stacked") {
-                let r = (if nine { 3.42 } else { dim.tube_r });
+                let r = if nine { 3.42 } else { dim.tube_r };
                 return (if nine { 2.59 } else { dim.cy }) + js::sqrt(js::max(0., r * r - js::pow(x - x0(d), 2.)));
             }
             if !arch && !mountain {
@@ -853,7 +940,7 @@ pub fn contact_run(b: &Batch, mut a: f64, mut z: f64, x0: Axis) {
         7.5,
         &mut |d, _| {
             let x = x0(d);
-            let top = (if vaulted { 6.93 } else { proportions(c).roof });
+            let top = if vaulted { 6.93 } else { proportions(c).roof };
             b.box_(Mat::STEEL, d, x, h + 0.141, 0.23, 0.055, 0.126, 0xa8acac);
             if c.tunnel(d) || js::abs(d - m.d) <= m.half {
                 b.box_(Mat::STEEL, d, x, (top + h) / 2., 0.053, top - h - 0.2, 0.05, 0x515357);
@@ -873,12 +960,15 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
     if !tube && mountain_section(c, (a + z) / 2.) {
         return mountain_lining(b, a, z, &|d| gap_at(c, d));
     }
+    if c.line.code == "Km" {
+        return goldline_tunnel(b, a, z);
+    }
     if c.line.code.starts_with("K") {
         seoul_tunnel(b, a, z, tube);
         return;
     }
     let h = dim.roof;
-    let wall = (if tube { r } else { dim.side });
+    let wall = if tube { r } else { dim.side };
     let other = |d: f64| right_edge(c, d);
     let left = |d: f64| left_edge(c, d);
     let pow = |d: f64, _x: f64, y: f64| {
@@ -892,7 +982,7 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
         Mat::BED,
         a,
         z,
-        &[P(-wall - (if tube { 0.4 } else { 13. }), -0.39), P((if tube { wall + 0.2 } else { wall + 30. }), -0.39)],
+        &[P(-wall - (if tube { 0.4 } else { 13. }), -0.39), P(if tube { wall + 0.2 } else { wall + 30. }, -0.39)],
         0x474444,
         2.6,
         3.2,
@@ -913,7 +1003,7 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
                 for i in (1..=16).map(f64::from) {
                     let theta = (-0.33 + i / 16. * 1.66) * PI;
                     let next = b.coord(d, r * js::cos(theta), cy + r * js::sin(theta));
-                    b.rod(Mat::RUBBER, prev, next, (if j % 6. == 0. { 0.04 } else { 0.017 }), 0x302d2a, 0.);
+                    b.rod(Mat::RUBBER, prev, next, if j % 6. == 0. { 0.04 } else { 0.017 }, 0x302d2a, 0.);
                     if i % 2. == 0. && j % 3. == 0. {
                         b.box_(Mat::STEEL, d, (r - 0.04) * js::cos(theta), cy + (r - 0.04) * js::sin(theta), 0.095, 0.08, 0.16, 0x625b52);
                     }
@@ -999,9 +1089,9 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
         for i in (0..8).map(f64::from) {
             let y = 0.43 + i * 0.124 + (if i > 4. { 0.44 } else { 0. });
             let x = -side * (0.15 + i % 2. * 0.035);
-            let rr = (if i == 5. { 0.062 } else { 0.041 });
+            let rr = if i == 5. { 0.062 } else { 0.041 };
             b.sweep_with(
-                (if i > 4. { Mat::STEEL } else { Mat::RUBBER }),
+                if i > 4. { Mat::STEEL } else { Mat::RUBBER },
                 a,
                 z,
                 &[
@@ -1013,7 +1103,7 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
                     P(x - rr * 0.64, y - rr),
                     P(x - rr, y),
                 ],
-                (if i == 7. { 0x633326 } else { (if i > 4. { 0x595354 } else { 0x26272c }) }),
+                if i == 7. { 0x633326 } else { if i > 4. { 0x595354 } else { 0x26272c } },
                 1.,
                 3.25,
                 Sweep { shift: Some(&shift), ..Sweep::default() },
@@ -1042,11 +1132,11 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
         z,
         7.5,
         &mut |d, i| {
-            let s = (if i % 2. == 0. { -1. } else { 1. });
-            let y = (if tube { cy + 0.67 } else { 2.85 });
+            let s = if i % 2. == 0. { -1. } else { 1. };
+            let y = if tube { cy + 0.67 } else { 2.85 };
             let x = interval_x(s, d) - s * 0.135;
             b.box_(Mat::STEEL, d, x, y, 0.143, 0.21, 1.64, 0x54544f);
-            b.box_(Mat::LAMP, d, x - s * 0.09, y, 0.058, 0.084, 1.45, (if i % 9. == 0. { 0xffc85c } else { 0xc4e4fe }));
+            b.box_(Mat::LAMP, d, x - s * 0.09, y, 0.058, 0.084, 1.45, if i % 9. == 0. { 0xffc85c } else { 0xc4e4fe });
             b.box_(Mat::BASE, d, x - s * 0.09, y, 0.07, 0.12, 0.022, 0x6d7275);
             if i % 2. == 0. {
                 b.box_(Mat::DIM, d, -1.73, 0.09, 0.085, 0.1, 0.14, 0xffdab1);
@@ -1095,9 +1185,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if metro_deck(c, (a + z) / 2.) {
         return metro_viaduct(b, a, z);
     }
+    if c.line.train.code == "Kp" {
+        return maglev_viaduct(b, a, z);
+    }
     if c.line.train.code == "Kj" {
         for side in [-1., 1.] {
-            let x = |d: f64| (if side < 0. { 0. } else { gap_at(c, d) });
+            let x = |d: f64| if side < 0. { 0. } else { gap_at(c, d) };
             let edge = side * 1.702;
             b.sweep_with(
                 Mat::CEMENT,
@@ -1109,36 +1202,64 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 2.,
                 Sweep { shift: Some(&x), ..Sweep::default() },
             );
+            // Cab view between Eoryong and Gonje, about 1.3 m above the running
+            // beams: a stout parapet with a wide coping, and three rails on
+            // cranked posts bolted to its outer face.
+            let wall = |u: f64, y: f64| P(edge + side * u, y);
             b.sweep_with(
                 Mat::CEMENT,
                 a,
                 z,
-                &[P(edge, -0.42), P(edge, 0.19), P(edge + side * 0.19, 0.19), P(edge + side * 0.19, -0.42)],
-                0xb0a998,
+                &[
+                    wall(0.06, -0.42),
+                    wall(0.06, 0.5),
+                    wall(0., 0.5),
+                    wall(0., 0.62),
+                    wall(0.38, 0.62),
+                    wall(0.38, 0.5),
+                    wall(0.33, 0.5),
+                    wall(0.33, -1.02),
+                    wall(0.1, -1.02),
+                ],
+                0xb3b4b2,
                 1.8,
                 2.,
                 Sweep { shift: Some(&x), ..Sweep::default() },
             );
-            for y in [0.44, 0.75, 1.076] {
+            // White cable trough along the foot of the parapet.
+            let trough = [wall(-0.27, -0.41), wall(-0.27, -0.2), wall(0.05, -0.2)];
+            b.sweep_with(Mat::CEMENT, a, z, &trough, 0xdcdcd8, 1.8, 2., Sweep { shift: Some(&x), ..Sweep::default() });
+            for y in [0.95, 1.15, 1.36] {
+                let rail = if y > 1.3 { 0.03 } else { 0.022 };
                 b.sweep_with(
                     Mat::STEEL,
                     a,
                     z,
-                    &[P(edge, y - 0.022), P(edge, y + 0.022), P(edge + side * 0.04, y + 0.022), P(edge + side * 0.04, y - 0.022)],
-                    0x938e83,
+                    &[wall(0.5 - rail, y - rail), wall(0.5 - rail, y + rail), wall(0.5 + rail, y + rail), wall(0.5 + rail, y - rail)],
+                    0xb4babb,
                     0.85,
                     1.6,
                     Sweep { shift: Some(&x), ..Sweep::default() },
                 );
             }
-            interval(a, z, 2.5, &mut |d, _| b.box_(Mat::STEEL, d, x(d) + edge, 0.632, 0.055, 0.976, 0.064, 0x958a77), 0.);
+            interval(
+                a,
+                z,
+                2.,
+                &mut |d, _| {
+                    let p = |u: f64, y: f64| b.coord(d, x(d) + edge + side * u, y);
+                    b.rod(Mat::STEEL, p(0.38, 0.4), p(0.5, 0.86), 0.02, 0xa4abad, 0.05);
+                    b.box_(Mat::STEEL, d, x(d) + edge + side * 0.5, 1.11, 0.04, 0.5, 0.05, 0xa4abad);
+                },
+                0.,
+            );
         }
         let depot = rail_decks(c).first().copied();
         if let Some(depot) = depot {
             if z <= depot.a || a >= depot.z {
                 return rail_bank(b, a, z, &|_| 0.66, &|d| gap_at(c, d) - 0.66);
             }
-            let d = (if c.dir == 1. { depot.z } else { depot.a });
+            let d = if c.dir == 1. { depot.z } else { depot.a };
             if a == d || z == d {
                 rail_abutment(b, d, gap_at(c, d) / 2., gap_at(c, d) + 4.18, false);
             }
@@ -1201,7 +1322,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let suburban = !ansan && matches!(c.line.code.as_bytes(), [b'K', b'1' | b'c'..=b'f' | b'h' | b'i', ..]);
     let jungang = suburban && !river_span && jungang_viaduct(b, a, z);
     let deck = !river_span && !jungang && rail_decks(c).iter().any(|span| mid >= span.a && mid < span.z);
-    let open_bank = suburban && !river_span && !jungang && !deck;
+    let ilsan = open_bank_at(c, mid);
+    let open_bank = (suburban || ilsan) && !river_span && !jungang && !deck;
     if c.line.code == "Kc" && yard.stop.name == "용산" {
         let at = (mid - yard.d) * c.dir;
         if at >= -965. && at < -185. {
@@ -1235,7 +1357,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         );
         let rng = random(js::round(mid * 52.));
         for sign in [-1., 1.] {
-            let edge = (if sign < 0. { left_edge } else { right_edge });
+            let edge = if sign < 0. { left_edge } else { right_edge };
             let shift = |d: f64| edge(c, d) + sign * 3.24;
             b.sweep_with(
                 Mat::CEMENT,
@@ -1283,13 +1405,16 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if !join_openings(c, d, d + 0.01, s).is_empty() {
                 continue;
             }
-            let x = (if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 });
+            let x = if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 };
             // The main line comes down to Yeongdeungpo in the open.
-            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") {
-                b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, 0x958d82);
-                b.box_(Mat::COLUMN, d, x, upper + 0.45, 0.46, 0.78, span, 0x777675);
+            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() {
+                b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, if ilsan { CUTTING_WALL } else { color(0x958d82) });
+                let (cap, tone) = if ilsan { (Mat::CEMENT, CUTTING_CAP) } else { (Mat::COLUMN, color(0x777675)) };
+                b.box_(cap, d, x, upper + 0.45, 0.46, 0.78, span, tone);
                 b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
-                b.box_(Mat::COLUMN, d, x - s * 0.22, (upper + 0.78) * 0.5, 0.084, upper + 0.91, 0.087, 0x514e48);
+                if !ilsan {
+                    b.box_(Mat::COLUMN, d, x - s * 0.22, (upper + 0.78) * 0.5, 0.084, upper + 0.91, 0.087, 0x514e48);
+                }
             }
             if !river && !c.line.code.starts_with("K") {
                 b.box_(Mat::BASE, d, x + s * 12.54, upper - 0.32, 25., 0.53, span + 1.31, 0x696c67);
@@ -1318,6 +1443,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     } else if !river_span && !jungang && !open_bank && c.line.code.starts_with("K") {
         rail_bank(b, a, z, &left, &right);
     }
+    if slab_line(c) {
+        centre_walk(b, a, z, 1.);
+    }
     let flank = |side: f64, x0: Axis, a: f64, z: f64| {
         let edge = side * 2.48;
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
@@ -1345,7 +1473,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if c.line.code == "Kc" && gyeongwon_shoulder(b, a, z, side, x0) {
                 return;
             }
-            if suburban_bank(b, a, z, side, x0) {
+            if suburban_bank(b, a, z, side, x0) || scrub(c, (a + z) / 2., side) {
                 return;
             }
             let q = side * 2.69;
@@ -1360,7 +1488,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(x0), ..Sweep::default() },
             );
             interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
-            for (a1, z1) in standing(c, side, a, z) {
+            let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
+            for (a1, z1) in standing(c, side, a, z).into_iter().flat_map(clear) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
@@ -1378,29 +1507,32 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             return;
         }
-        b.sweep_with(
-            Mat::CEMENT,
-            a,
-            z,
-            &[P3(edge, -0.4, 0.7), P(edge, 0.83), P(edge + side * 0.23, 0.83), P(edge + side * 0.23, -0.4)],
-            0xdadbd7,
-            2.,
-            2.5,
-            Sweep { shift: Some(x0), ..Sweep::default() },
-        );
-        for y in [1.02, 1.23] {
-            b.sweep_with(
-                Mat::STEEL,
-                a,
-                z,
-                &[P(edge, y - 0.03), P(edge, y + 0.03), P(edge + 0.04, y + 0.03)],
-                0xbec6c6,
-                1.,
-                2.,
-                Sweep { shift: Some(x0), ..Sweep::default() },
-            );
+        if slab_line(c) {
+            return slab_parapet(b, a, z, side, x0);
         }
-        interval(a, z, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
+        if c.line.code == "Kk" {
+            // EverLine parapets are plain concrete without a rail, almost as high
+            // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line). The tint
+            // takes the brown out of the shared concrete picture.
+            let q = side * 2.36;
+            let along = || Sweep { shift: Some(x0), ..Sweep::default() };
+            let wall = [P3(q, -0.4, 0.6), P(q, 1.14), P(q + side * 0.27, 1.14), P(q + side * 0.27, -0.4)];
+            b.sweep_with(Mat::CEMENT, a, z, &wall, 0xb4c2d2, 2., 2.5, along());
+            b.sweep_with(Mat::CEMENT, a, z, &[P(q - side * 0.02, 1.142), P(q + side * 0.29, 1.142)], 0xc2d0e0, 2., 2.5, along());
+            interval(a, z, 10., &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q - side * 0.003, 0.37, 0.008, 1.52, 0.03, 0x8b8577), 0.);
+            service_walk(b, a, z, side, 2.63, x0);
+            return;
+        }
+        let bare = if c.line.code.starts_with("K") && !river_span { bare_edges(c, a, z, side) } else { vec![[a, z]] };
+        for [u, v] in bare {
+            let along = || Sweep { shift: Some(x0), ..Sweep::default() };
+            let wall = [P3(edge, -0.4, 0.7), P(edge, 0.83), P(edge + side * 0.23, 0.83), P(edge + side * 0.23, -0.4)];
+            b.sweep_with(Mat::CEMENT, u, v, &wall, 0xdadbd7, 2., 2.5, along());
+            for y in [1.02, 1.23] {
+                b.sweep_with(Mat::STEEL, u, v, &[P(edge, y - 0.03), P(edge, y + 0.03), P(edge + 0.04, y + 0.03)], 0xbec6c6, 1., 2., along());
+            }
+            interval(u, v, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
+        }
     };
     for side in [-1., 1.] {
         let x0: Axis = if side == -1. { &left } else { &right };
@@ -1410,6 +1542,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         // Leave the edge open where a siding runs in.
         let mut from = a;
         let mut openings = join_openings(c, a, z, side);
+        openings.extend(depot_openings(c, a, z, side));
         js::sort_by(&mut openings, |p, q| p[0] - q[0]);
         for [p, q] in openings {
             if p - from > 0.05 {
@@ -1499,7 +1632,7 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64,
         b.box_(Mat::CEMENT, d + out * 0.49, left - wall + span * i / panels, h + 0.83, 0.032, 1.56, 0.04, 0x726f66);
     }
     for side in [-1., 1.] {
-        let edge = (if side < 0. { left - wall } else { right + wall });
+        let edge = if side < 0. { left - wall } else { right + wall };
         let x = edge + side * 0.58;
         b.box_(Mat::CEMENT, face, x, h / 2. - 0.2, 1.1, h + 0.44, 0.39, 0xb4b4aa);
         b.box_(Mat::CEMENT, face, x, 0.3, 1.21, 1.56, 0.59, 0x868881);
@@ -1521,7 +1654,7 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64,
                 0.32,
                 0.27,
                 0.04,
-                (if i % 2. != 0. { 0x383934 } else { 0xe5af43 }),
+                if i % 2. != 0. { 0x383934 } else { 0xe5af43 },
             );
         }
     }
@@ -1532,10 +1665,10 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     let Proportions { roof, side, tube_r, cy } = proportions(c);
     let other = gap_at(c, d);
     if mountain_section(c, d) {
-        return mountain_portal(b, d, (if narrow { 0. } else { other }), narrow);
+        return mountain_portal(b, d, if narrow { 0. } else { other }, narrow);
     }
-    let h = (if narrow { tube_r + cy - 0.16 } else { roof - 0.19 });
-    let wall = (if narrow { tube_r - 0.1 } else { side });
+    let h = if narrow { tube_r + cy - 0.16 } else { roof - 0.19 };
+    let wall = if narrow { tube_r - 0.1 } else { side };
     // Four roads share one mouth on the Gyeongin line.
     let (left, right) = (left_edge(c, d), right_edge(c, d));
     for x in [left - wall - 0.45, right + wall + 0.45] {
@@ -1557,8 +1690,17 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
         exposed_portal(b, d, out, wall, left, right, h);
     }
+    // Hold the ground over a mouth deeper than the front is high, between the
+    // retaining walls and with the same coping.
+    let (upper, top) = (c.surface_level(d) - c.frame(d).y, h + 1.7);
+    if js::truthy(out) && c.line.code.starts_with("K") && upper + 0.8 > top {
+        let (l, r) = (outer_axis(c, d, -1.) - 2.83, outer_axis(c, d, 1.) + 2.83);
+        b.box_(Mat::CEMENT, d, (l + r) / 2., (top + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - top, 0.38, 0x958d82);
+        b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
+        b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
+    }
     for side in [-1., 1.] {
-        let x = (if side < 0. { -1.82 } else { 1.81 });
+        let x = if side < 0. { -1.82 } else { 1.81 };
         b.box_(Mat::DIM, d - 0.4, x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
     }
 }
@@ -1686,12 +1828,41 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             saetgang_portal(b, d);
         }
     }
+    for &d in sillim_cuts(c) {
+        split.push(d);
+        if d >= a && d < z && c.tunnel(d) {
+            sillim_portal(b, d);
+        }
+    }
+    for d in goldline_cuts(c) {
+        if d >= a && d < z {
+            goldline_portal(b, d);
+        }
+    }
+    for &d in twin_bores(c).as_flattened() {
+        split.push(d);
+        if d >= a && d < z {
+            saetgang_portal(b, d);
+        }
+    }
+    for d in bore_ends(c) {
+        split.push(d);
+        if d >= a && d < z && c.tunnel(d) && shared_arch(c, d - 0.01) != shared_arch(c, d + 0.01) {
+            saetgang_portal(b, d);
+        }
+    }
     for bore in early_bores(c).iter() {
         for d in [bore.a, bore.z] {
             split.push(d);
             if !bore.partition && d >= a && d < z {
                 bore_portal(b, d);
             }
+        }
+    }
+    for (d, into) in ui_mouths(c) {
+        split.push(d);
+        if d >= a && d < z {
+            ui_mouth(b, d, into);
         }
     }
     split.extend(turn);
@@ -1726,6 +1897,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     if c.line.code == "Ke" {
         split.extend(arex_west_cuts(c));
     }
+    split.extend(goldline_splits(c));
     if c.line.code == "K7" {
         split.extend(spans(c).iter().map(|s| cheongdam_roof_end(c, s.a, s.b)));
     }
@@ -1773,6 +1945,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         if st.siding.is_some() {
             split.extend([turnout_end(c, st, -1.), turnout_end(c, st, 1.)]);
         }
+        if st.siding.as_deref() == Some("middle") {
+            let fork = fork_of(c, st) + 11.;
+            split.extend([st.d - fork, st.d + fork]);
+        }
         if left >= z || right <= a {
             continue;
         }
@@ -1788,6 +1964,18 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     }
     let mut split = split.list;
     js::sort_by(&mut split, |x, y| x - y);
+    if bore_ends(c).next().is_some() {
+        let mut ends = split.clone();
+        ends.dedup();
+        let ring = |d: f64| bore_form(c, d) == Some(BoreForm::Ring) && is_tube(c, d);
+        for d in ends.into_iter().filter(|&d| d >= a && d < z) {
+            let (before, after) = (ring(d - 0.01), ring(d + 0.01));
+            let Proportions { side, tube_r, cy, .. } = proportions(c);
+            if before != after {
+                ring_wall(b, d, if before { 1. } else { -1. }, gap_at(c, d), side, tube_r, cy);
+            }
+        }
+    }
     for pair in split.windows(2) {
         let (start, end) = (pair[0], pair[1]);
         let mid = (start + end) / 2.;
@@ -1849,6 +2037,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         if han.is_some() {
             parallel_tracks(b, start, end, in_platform);
         }
+        let shared_bed = !underground && !in_platform && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
+        if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
+            loop_fill(b, start, end);
+        }
         if js::truthy(split_at(c, mid)) {
             if !underground && !in_platform && !(c.line.code == "K1" && st.layout.as_deref() == Some("twin")) {
                 b.sweep_with(
@@ -1874,14 +2066,26 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
                     Sweep { shift: Some(&|d| gap_at(c, d) - siding_at(c, d)), ..Sweep::default() },
                 );
             }
+            if shared_bed {
+                loop_fill(b, start, end);
+            }
             rails(b, start, end, true, 1, None);
-            rails(b, start, end, true, 2, None);
+            let far = match st.siding.as_deref() {
+                Some("middle") => js::abs(mid - st.d) > fork_of(c, st) + 11.,
+                kind => !matches!(kind, Some("beside" | "behind")),
+            };
+            if far {
+                rails(b, start, end, true, 2, None);
+            }
         }
         if !shared_route(c, mid, 0.)
             && (!underground || !tube || in_platform || bore_at(c, mid).is_some())
             && !(in_platform && st.layout.as_deref() == Some("stacked"))
         {
             rails(b, start, end, true, 0, None);
+        }
+        for road in neighbour_roads(c, start, end) {
+            rails(b, road.a, road.z, true, 0, Some(&|d| road.axis(c, d)));
         }
         if in_platform
             && !underground
@@ -1893,6 +2097,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         } else if !in_platform {
             if underground {
                 tunnel(b, start, end, tube);
+                if !tube && slab_line(c) && in_twin_bore(c, mid) {
+                    centre_walk(b, start, end, 0.62);
+                }
                 if !covered && c.line.code.starts_with("K") && !mountain_section(c, mid) {
                     tunnel_cover(b, start, end, tube, &|d| left_edge(c, d), &|d| right_edge(c, d));
                 }
@@ -1916,6 +2123,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);
     oryu_yard(b, a, z);
+    if c.line.code.starts_with("K1") {
+        wide_yards(b, a, z);
+    }
     line1_lineside(b, a, z);
     yongsan_flyover(b, a, z);
     yongsan_north_yard(b, a, z);
@@ -1935,6 +2145,45 @@ pub fn gate_of_tunnel(b: &Batch, d: f64) {
 
 // All six Han River tracks use the same chainage, so decks, signals,
 // contact wires and the ballast transitions meet at both abutments.
+/// Beyond the platform ends the loops close on the mains over one level bed,
+/// as do the two roads on either side of a single island.
+/// Daeseong-ri shows ballast with a strip of grass down the middle.
+fn loop_fill(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let island = c.nearest((a + z) / 2.).siding.is_none();
+    let bed = |i: usize, d: f64| {
+        let gap = gap_at(c, d);
+        if island {
+            return [0., gap];
+        }
+        let siding = siding_at(c, d);
+        let mut roads = [0., siding, gap - siding, gap];
+        js::sort_by(&mut roads, |p, q| p - q);
+        [roads[i], roads[i + 1]]
+    };
+    for i in 0..if island { 1 } else { 3 } {
+        let half = |d: f64| {
+            let [l, r] = bed(i, d);
+            js::max(0.01, (r - l) / 2. - 2.38)
+        };
+        let centre = |d: f64| {
+            let [l, r] = bed(i, d);
+            (r + l) / 2.
+        };
+        let w = js::max(half(a), half(z));
+        if w < 0.2 {
+            continue;
+        }
+        let lay = |share: f64, y: f64, color: u32| {
+            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &[P(-w * share, y), P(w * share, y)], color, 1.48, 3., o);
+        };
+        lay(1., -0.42, 0xc2bbb0);
+        if w > 1.6 {
+            lay(0.46, -0.4, 0x9a9a62);
+        }
+    }
+}
 /// The running lines at a distance, then the sidings where there are any.
 #[derive(Clone, Copy)]
 struct Roads {
@@ -2143,7 +2392,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
     let dir = c.dir;
     let north = |d: f64| (h.north - d) * dir;
     let south = |d: f64| (d - h.south) * dir;
-    let west = |d: f64| (if dir == 1. { most(d) } else { least(d) });
+    let west = |d: f64| if dir == 1. { most(d) } else { least(d) };
     let mid = (a + z) / 2.;
     let seed = random(js::floor(a * 73.));
     if north(mid) > 184. && north(mid) < 534. {
@@ -2165,7 +2414,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
                 a,
                 z,
                 &[P(-0.13, y), P(0.13, y), P(0.13, y + 0.048), P(-0.13, y + 0.048)],
-                (if i == 2. { 0x89524b } else { 0x88857a }),
+                if i == 2. { 0x89524b } else { 0x88857a },
                 1.,
                 2.,
                 Sweep { shift: Some(&wall), ..Sweep::default() },
@@ -2192,7 +2441,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
     );
     interval(a, z, 1.32, &mut |d, _| b.box_(Mat::RUBBER, d, -2.24, -0.235, 0.38, 0.014, 0.021, 0x514d42), 0.);
     for s in [-1., 1.] {
-        let edge = |d: f64| (if s < 0. { least(d) } else { most(d) });
+        let edge = |d: f64| if s < 0. { least(d) } else { most(d) };
         interval(
             a,
             z,
@@ -2209,7 +2458,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
                         0.072,
                         y,
                         0.29,
-                        (if seed.next() < 0.65 { 0x6e7b37 } else { 0x7f6933 }),
+                        if seed.next() < 0.65 { 0x6e7b37 } else { 0x7f6933 },
                         0.,
                         seed.next() - 0.5,
                         seed.next() - 0.5,
@@ -2231,19 +2480,19 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
     let dongjak = code == "K4";
     let jamsil = code == "K2" && c.frame(mid).x > 0.;
     let gap = gap_at(c, mid);
-    let blue = (if dongjak { 0x426f90 } else { (if jamsil { 0x396691 } else { 0x696d69 }) });
+    let blue = if dongjak { 0x426f90 } else { if jamsil { 0x396691 } else { 0x696d69 } };
     let edge = 2.61;
     b.sweep(
         Mat::CEMENT,
         a,
         z,
         &[P(-edge, -1.71), P(-edge, -0.43), P(gap + edge, -0.43), P(gap + edge, -1.71)],
-        (if covered { 0x676763 } else { 0x90887c }),
+        if covered { 0x676763 } else { 0x90887c },
         2.5,
         3.2,
     );
     for side in [-1., 1.] {
-        let track = (if side < 0. { 0. } else { gap });
+        let track = if side < 0. { 0. } else { gap };
         let x = track + side * edge;
         let walk = x - side * 0.42;
         b.sweep(
@@ -2251,7 +2500,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             a,
             z,
             &[P(walk - 0.41, -0.48), P(walk - 0.41, 0.06), P(walk + 0.41, 0.06), P(walk + 0.41, -0.48)],
-            (if covered { 0x75746d } else { 0xada9a2 }),
+            if covered { 0x75746d } else { 0xada9a2 },
             1.4,
             3.2,
         );

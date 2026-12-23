@@ -91,16 +91,17 @@ test('Line 2 elevated sheds keep both tracks and the walkway beside their stairs
   }
 })
 
-test('the Wangsimni ceiling grid spans the sides and leaves the stair opening clear',()=>{
+test('the Wangsimni coffers span the sides and leave the stair opening clear',()=>{
   for(const dir of [1,-1]){
     const roof=outdoor('Kd','K210',dir)
-    const rails=roof.box.filter(([mat,,,,,h,l])=>mat==='paint'&&h===.103&&l===.04)
-    const strips=roof.sweep.filter(([mat,,,profile])=>mat==='paint'&&profile.length===4&&Math.abs(profile[0][1]-profile[1][1]-.094)<1e-6)
-    assert.ok(rails.length>100&&strips.length>10)
-    const spans=[...new Set(strips.map(([,a,z])=>a+'/'+z))].map(pair=>pair.split('/').map(Number)).sort((a,b)=>a[0]-b[0])
-    assert.equal(spans.length,2)
-    assert.equal(spans[1][0]-spans[0][1],12)
-    assert.ok(rails.every(([,d])=>spans.some(([a,z])=>d>=a&&d<=z)))
+    const ribs=roof.sweep.filter(([mat,,,profile])=>mat==='base'&&profile.length===4&&Math.abs(profile[0][1]-profile[1][1]-.07)<1e-6)
+    const split=ribs.filter(([,a,z])=>ribs.some(([,u])=>Math.abs(u-z-12.2)<1e-6)||ribs.some(([,,v])=>Math.abs(a-v-12.2)<1e-6))
+    assert.ok(ribs.length>10&&split.length>=2)
+    const cross=roof.box.filter(([mat,,,y,,h,l])=>mat==='base'&&h===.07&&l===.42&&y>4)
+    assert.ok(cross.length>100)
+    // The slab over the tracks stays above the wire and its hangers.
+    const slab=roof.sweep.filter(([mat,,,profile])=>mat==='cement'&&profile.length===5&&profile[1][1]===7.3)
+    assert.equal(slab.length,1)
   }
 })
 
@@ -116,7 +117,7 @@ test('Gyeongchun curved glazing and flat side panels meet their respective roofs
     }
     const panels=cheonmasan.sweep.filter(([mat,,,,color])=>mat==='base'&&color===stationSurvey(route,'P129').tile)
     assert.equal(panels.length,2)
-    assert.ok(cheonmasan.pole.some(([mat,,,,r])=>mat==='lamp'&&r===.19))
+    assert.ok(cheonmasan.pole.some(([mat,,,,r])=>mat==='canopy-lamp'&&r===.19))
   }
 })
 
@@ -151,7 +152,7 @@ test('photographed window walls sit only behind plain side platforms in both dir
         assert.equal(sweep.filter(([mat,,,points])=>mat==='glass'&&points[0][1]===f+look.sill&&points[1][1]===f+look.head).length,2,key)
         continue
       }
-      const windows=sweep.filter(([mat,,,,color])=>mat==='glass'&&(color===0xb8d0dc||color===0x7ac4cc))
+      const windows=sweep.filter(([mat,,,,color])=>mat==='glass'&&(color===0xb8d0dc||color===0x7ac4cc||key==='K1/P171'&&color===0x63b59c))
       assert.equal(windows.length,2,key)
       for(const [i,[,,,points]] of windows.entries()){
         const x=i===0?aprons[0].left:aprons[1].right
@@ -168,10 +169,10 @@ test('photographed window walls sit only behind plain side platforms in both dir
 })
 
 test('distant signs on either world axis need extra space for float32 rounding',()=>{
-  const stations={K1S:['P165','P166','P169','P171','P177'],Kf:['P139'],KfG:['P139']}
+  const stations={K1S:['P165','P166','P169','P171','P177'],Kf:['P139'],KfG:['P139'],Kc:['K133','K137','K115']}
   for(const dir of [1,-1])for(const [route,ids] of Object.entries(stations))for(const id of ids){
     const {face,box}=outdoor(route,id,dir)
-    const extra=id==='P165'?0:.015
+    const extra=['P165','K115'].includes(id)?0:.015
     const found=new Set()
     for(const [key,d,x,y] of face){
       // Older stations use grey post plates, the surveyed Line 1 ones blue.
@@ -187,7 +188,7 @@ test('distant signs on either world axis need extra space for float32 rounding',
 })
 
 test('railway platform decks rest on purlins and beams that meet above the posts',()=>{
-  for(const [route,id] of [['Kc','K131'],['Kd','K249'],['Kf','P132']])for(const dir of [1,-1]){
+  for(const [route,id] of [['Kc','K111'],['Kd','K259']])for(const dir of [1,-1]){
     const m=outdoor(route,id,dir)
     const decks=m.sweep.filter(([mat])=>mat==='roof-deck')
     assert.ok(decks.length,route+id)
@@ -199,4 +200,13 @@ test('railway platform decks rest on purlins and beams that meet above the posts
     }
   }
   assert.equal(outdoor('Kd','K210',1).sweep.filter(([mat])=>mat==='roof-deck').length,0)
+})
+
+test('contact shadows of the stair posts end at the edge of a narrow platform',()=>{
+  for(const [route,id] of [['Kc','K113'],['Kc','K117'],['Kf','K117']])for(const dir of [1,-1]){
+    const m=outdoor(route,id,dir),marks=m.face.filter(([mat, , , , ,h])=>mat==='shadow'&&h===2.8)
+    assert.ok(marks.length,id)
+    for(const [, ,x, ,w] of marks)
+      assert.ok(m.aprons.some(p=>x-w/2>p.left-1e-6&&x+w/2<p.right+1e-6),id)
+  }
 })

@@ -2,7 +2,7 @@
 //! motor layer, a transfer cue and the PA voice. Independent of any device.
 use super::{
     RATE, local,
-    music::{Player, Tune},
+    music::{Player, Source, Tune},
     rail::{BLOCK, Event, Frame, Mixer},
 };
 
@@ -25,14 +25,28 @@ pub(super) enum Command {
     Hold(bool),
 }
 
+impl Command {
+    /// Whether it still matters when a device comes later. The rest would
+    /// only be heard too late.
+    pub(super) fn lasts(&self) -> bool {
+        matches!(
+            self,
+            Self::Ride(_) | Self::Layer(_) | Self::Hold(_) | Self::MusicStop(..) | Self::Silence(_)
+        )
+    }
+}
+
 /// One line for the comparison of two rides. Numbers are exact, and the
 /// numbers of tunes, which every ride counts for itself, are left out.
 impl std::fmt::Display for Command {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let tune = |t: &Tune| {
-            let samples = t.channels.iter().flatten();
-            let sum = samples.fold(0u64, |h, v| (h ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3));
-            format!("{} Hz, {} samples {sum:016x}, volume {}", t.hz, t.channels[0].len(), t.volume)
+            let add = |h: u64, v: f32| (h ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3);
+            let (count, sum) = match &t.source {
+                Source::Cue(c) => (c[0].len(), c.iter().flatten().fold(0, |h, v| add(h, *v))),
+                Source::Voice(v) => (v.len(), (0..v.len()).fold(0, |h, i| add(h, v.get(i)))),
+            };
+            format!("{} Hz, {count} samples {sum:016x}, volume {}", t.hz, t.volume)
         };
         match self {
             Self::Ride(mixer) => write!(f, "ride {}", mixer.is_some()),

@@ -2,8 +2,8 @@
 // 'w…' rows are OSM ways (barrier=wall, retaining_wall or noise_barrier) with
 // the parts on a track or over 12 m from one left out; their finish and height are inferred. 'cab'
 // rows are read from side-window frames between Geumcheon-gu Office and
-// Yeongdeungpo: finish as seen, ends within some 80 m, and the line drawn
-// 5.2 m outside the outermost mapped siding.
+// Yeongdeungpo, and from Byeongjeom to Seodongtan: finish as seen, ends within
+// some 80 m, and the line drawn 5.2 m outside the outermost mapped siding.
 export type Finish='block'|'retaining'|'low'|'tall'|'panel'|'grey'|'pastel'|'foldedPale'|'greenMesh'
 /** source, finish, shrubs in front (0 none, 1 loose, 2 dense), x and z pairs */
 export type LinesideRow=[source:string,finish:Finish,shrubs:number,points:number[]]
@@ -18,7 +18,8 @@ export const lineside:LinesideRow[]=[
   ['w837741616','retaining',0,[-616.9,2710.2,-615.3,2888.8,-617.8,2972.4]],
   ['w837741617','retaining',0,[-616.3,2523.3,-616.7,2674.2]],
   ['w428889988','retaining',0,[-600,2051.7,-598.7,2249.9,-598.8,2319.7,-592.7,2319.9,-592.6,2290.7]],
-  ['w405047364','block',0,[7132.6,-2647.4,7154.6,-2663.1,7192.1,-2693.2,7235.6,-2725.9,7256.6,-2740.6,7332,-2790.5]],
+  ['w405047364','block',0,[7145.8,-2656.8,7154.6,-2663.1,7171.3,-2676.5]],
+  ['w405047364','block',0,[7196.5,-2696.5,7235.6,-2725.9,7256.6,-2740.6,7332,-2790.5]],
   ['w1425576666','block',1,[6593.2,57054.9,6593.8,57020.3,6604.1,56939]],
   ['w1425576667','block',0,[6570.3,56778.1,6570.2,56772.4,6575.6,56707.5,6587.6,56583.6]],
   ['w1424051488','block',0,[-7148.9,12965,-7136.1,12996.9]],
@@ -43,9 +44,7 @@ export const lineside:LinesideRow[]=[
   ['cab','greenMesh',0,[-8055.5,10398.6,-8165,10089.4]],
   ['cab','pastel',2,[-8320.8,6870.9,-8298.3,6851.7,-8287.9,6841.2,-8271.3,6825.8,-8253.2,6810.8]],
   ['cab','panel',2,[-8252.1,6805.2,-8232.1,6791.9,-8213.7,6775.8,-8143.7,6721.3,-8099.2,6685.4,-7960.1,6577.5]],
-  ['cab','foldedPale',1,[-7405.9,6207.6,-7321.1,6162.6]],
-  ['cab','foldedPale',1,[-7304,6177.5,-7261.7,6154.8,-7205.8,6123.7,-7176.5,6111,-7161.3,6105.7,-7140.1,6094.6]],
-  ['cab','low',0,[-7083.5,6062.8,-6902.2,5977.2,-6859.4,5954.8]],
-  ['cab','foldedPale',1,[-6755,5925.8,-6726.1,5911.8,-6610.8,5854.1,-6568.4,5830.2]],
-  ['cab','foldedPale',1,[-6578,5797.1,-6493.2,5751.4,-6458.7,5731.5]]
+  ['cab','foldedPale',1,[-7282.9,6166.1,-7205.8,6123.7,-7176.5,6111,-7161.3,6105.7,-7140.1,6094.6]],
+  ['cab','foldedPale',1,[-6733.3,5915.3,-6610.8,5854.1,-6589.6,5842.2]],
+  ['cab','greenMesh',2,[5459.3,40624.6,5498.3,40633.8,5537,40643.4,5575.3,40653.8,5613.7,40664.8,5652.5,40675.6,5691.4,40685.5,5729.1,40696.3,5764.7,40710.9,5798.6,40730.2,5832.5,40752.1,5868.3,40772.1,5906.7,40786.8,5946.5,40796.2,5986.1,40803.7]]
 ]

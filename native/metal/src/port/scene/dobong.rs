@@ -4,13 +4,14 @@ use super::station_survey::station_survey;
 use super::catenary::{support, supports};
 use super::geometry::*;
 use super::open_station::Apron;
+use super::seoul_facades::tree;
 use super::signs::Signs;
 use super::stations::jangam_hall::{JANGAM_EXIT, JANGAM_HALL_SPAN, jangam_hall};
 use super::station_plaques::JANGAM_STRIP;
 use super::stations::tiles::tiles;
 use crate::course::Platform;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 
 const CREAM: u32 = 0xd8d7ce;
 const STEEL: u32 = 0x828a8f;
@@ -97,6 +98,19 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         }
         for y in [0.24, 0.7, 1.2] {
             b.box_(Mat::STEEL, at(t), mid, f + y, 3.1, 0.055, 0.055, STEEL);
+        }
+    }
+    // Broad trees shade the fence on both sides of the hall. Their positions and
+    // sizes are estimates from the October 2026 photographs.
+    if b.kit.has(mat("Seoul foliage")) {
+        let rng = random(709.);
+        for (l, r) in [(-70., JANGAM_HALL_SPAN[0] - 4.), (JANGAM_HALL_SPAN[1] + 4., 70.)] {
+            let mut t = l;
+            while t <= r {
+                let p = b.coord(at(t), back + s * (3. + rng.next() * 0.7), ground);
+                tree(b, p.x, p.y, p.z, 8.2 + rng.next() * 2.2, &rng, 4.4, false);
+                t += 6.2 + rng.next() * 2.6;
+            }
         }
     }
     let near = s * 1.06;

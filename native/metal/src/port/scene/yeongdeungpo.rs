@@ -8,10 +8,11 @@ use crate::lines::smoothstep;
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
-use crate::scene::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
+use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
+use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
-use crate::scene::turnout::rail_centre;
+use crate::scene::turnout::{Axis, rail_centre};
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
@@ -276,6 +277,61 @@ fn paint_nameboard(g: &Pen, w: f64, h: f64, number: usize) {
 // 1 is a side platform. 2/3 and 4/5 are shared high islands, 6/7 and 8/9
 // are lower and displaced towards Sindorim. Their railheads share y = 0.
 // Front camera vVKWyFbRGKY 56:08–57:12, rear 11Lu96qJOYE 9:37–9:52.
+// Tubular space frame under brown corrugated sheets, with a roof light along
+// the ridge (#480, #24534, #25956, #29864). Sizes are read from the photographs.
+const EAVES: f64 = 73.;
+const CHORD: f64 = 4.86;
+const MINT: u32 = 0x5fae9c;
+fn truss_roof(b: &Batch, at: &dyn Fn(f64) -> f64, [u, v]: [f64; 2], mid: Axis, half: Axis, deck: u32) {
+    let (a, z) = (js::min(at(u), at(v)), js::max(at(u), at(v)));
+    let top = |q: f64| 6. - 0.55 * js::abs(q);
+    let along = || Sweep { shift: Some(mid), stretch: Some(half), ..Default::default() };
+    for o in [-1., 1.] {
+        b.sweep_with(ROOF_DECK, a, z, &[P(o * 0.14, top(0.14)), P(o, top(1.))], deck, 0.8, 3., along());
+        let skin = [P(o * 0.14, top(0.14) + 0.08), P(o, top(1.) + 0.08), P(o, top(1.) - 0.13)];
+        b.sweep_with(Mat::BASE, a, z, &skin, 0x7f8587, 1., 3., along());
+    }
+    let light = [P(-0.15, top(0.14) + 0.12), P(0., top(0.) + 0.2), P(0.15, top(0.14) + 0.12)];
+    b.sweep_with(Mat::GLASS, a, z, &light, 0xf1ead6, 1., 3., along());
+    let bays = 4.;
+    let n = js::round((v - u) / 2.7);
+    let pitch = (v - u) / n;
+    let node = |i: f64, j: f64| {
+        let d = at(u + i * pitch);
+        b.coord(d, mid(d) + half(d) * 0.88 * (2. * j / bays - 1.), CHORD)
+    };
+    let apex = |i: f64, j: f64| {
+        let d = at(u + (i + 0.5) * pitch);
+        let q = 0.88 * (2. * (j + 0.5) / bays - 1.);
+        b.coord(d, mid(d) + half(d) * q, top(q) - 0.07)
+    };
+    for i in js::range_to(0., n) {
+        for j in js::range_to(0., bays) {
+            if j < bays {
+                b.rod(Mat::PAINT, node(i, j), node(i, j + 1.), 0.032, MINT, 0.064);
+            }
+            if i == n {
+                continue;
+            }
+            b.rod(Mat::PAINT, node(i, j), node(i + 1., j), 0.036, MINT, 0.072);
+            if j == bays {
+                continue;
+            }
+            if i < n - 1. {
+                b.rod(Mat::PAINT, apex(i, j), apex(i + 1., j), 0.03, MINT, 0.06);
+            }
+            for [k, l] in [[i, j], [i + 1., j], [i, j + 1.], [i + 1., j + 1.]] {
+                b.rod(Mat::PAINT, node(k, l), apex(i, j), 0.026, MINT, 0.052);
+            }
+        }
+    }
+    for o in [-1., 1.] {
+        let line = |d: f64| mid(d) + o * (half(d) - 0.9);
+        let tube = [P(-0.06, CHORD - 0.16), P(0.06, CHORD - 0.16)];
+        b.sweep_with(Mat::STRIP, a, z, &tube, 0xe0e7df, 1., 3., Sweep { shift: Some(&line), ..Default::default() });
+    }
+}
+
 pub fn yeongdeungpo_station(
     b: &Batch,
     st: &Platform,
@@ -339,15 +395,17 @@ pub fn yeongdeungpo_station(
             3.,
             Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
         );
+        // The tubes under the building light the floor (#28378, #19201).
+        let lit = |d: f64, _: f64, _: f64| if dir * (d - st.d) < EAVES { 2.2 } else { 1. };
         b.sweep_with(
-            Mat::GRANITE,
+            OPEN_PAVING,
             lo,
             hi,
-            &[P(-1., h - 0.14), P(-1., h), P(1., h), P(1., h - 0.14)],
+            &[P(-4.2, h - 0.14), P(-4.2, h), P(4.2, h), P(4.2, h - 0.14)],
             if high { survey.floor.unwrap_or(0xbbb9ae) } else { 0x918e82 },
-            0.56,
+            2.1,
             3.,
-            Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
+            Sweep { shift: Some(&mid), stretch: Some(&|d| half(d) / 4.2), lum: high.then_some(&lit as &dyn Fn(f64, f64, f64) -> f64), ..Default::default() },
         );
         for end in [a, z] {
             b.box_(Mat::CEMENT, end, mid(end), (h - 0.47) / 2., half(end) * 2., h + 0.47, 0.14, 0x88847e);
@@ -393,6 +451,9 @@ pub fn yeongdeungpo_station(
             // The screens follow the curve at the ends of the platform.
             let glass = |d: f64| face(d) - side * 0.17;
             let (from, to) = (st.d - 105., st.d + 105.);
+            // Pale under the tubes as well (#28378).
+            let lit = |d: f64| if dir * (d - st.d) < EAVES { 2.4 } else { 1.1 };
+            let lum = |d: f64, _: f64, _: f64| lit(d);
             b.sweep_with(
                 Mat::GLASS,
                 from,
@@ -408,10 +469,20 @@ pub fn yeongdeungpo_station(
                 from,
                 to,
                 &[P(-0.12, h + 2.2), P(-0.12, h + 2.94), P(0.12, h + 2.94), P(0.12, h + 2.2), P(-0.12, h + 2.2)],
-                0xb2b3ac,
+                0xc3c7c8,
                 1.,
                 3.,
-                Sweep { shift: Some(&glass), ..Default::default() },
+                Sweep { shift: Some(&glass), lum: Some(&lum), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::BASE,
+                from,
+                to,
+                &[P(-0.05, h + 0.02), P(-0.05, h + 0.42), P(0.05, h + 0.42), P(0.05, h + 0.02)],
+                0xbfc3c4,
+                1.,
+                3.,
+                Sweep { shift: Some(&glass), lum: Some(&lum), ..Default::default() },
             );
             b.sweep_with(
                 Mat::PAINT,
@@ -428,7 +499,7 @@ pub fn yeongdeungpo_station(
             }
             for t in js::through(-104., 104., 2.) {
                 let d = at(t);
-                b.box_(Mat::STEEL, d, glass(d), h + 1.12, 0.1, 2.24, 0.079, 0x8a8b8a);
+                b.box_(Mat::STEEL, d, glass(d), h + 1.12, 0.1, 2.24, 0.079, tint(0xb9bcbd, lit(d)));
                 if t % 20. == 0. {
                     b.face(nameboard(b, i as usize + 1), d, glass(d) + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
                 }
@@ -437,38 +508,35 @@ pub fn yeongdeungpo_station(
         // The intercity canopies continue into daylight west of the hall.
         let start = if high { -135. } else { -70. };
         let end = if high { 134. } else { 354. };
-        let roof = if high { 4.69 } else { 5.05 };
-        let soffit = if high { detail.ceiling.unwrap_or(0x6e706a) } else { 0xc2c7b7 };
-        let l = js::min(at(start), at(end));
-        let r = js::max(at(start), at(end));
+        let (roof, lining) = (if high { 4.95 } else { 5.05 }, 5.7);
+        let soffit = 0xc2c7b7;
+        // The station building covers the platforms up to here. Beyond it they
+        // have roofs of their own on tubular trusses.
+        let l = js::min(at(start), at(EAVES));
+        let r = js::max(at(start), at(EAVES));
+        truss_roof(b, &at, [EAVES, end], &mid, &half, detail.ceiling.unwrap_or(0xa38d78));
         let opening = [at(-30.), at(-2.)];
+        let along = || Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() };
         for [a, z] in [[l, js::min_of(opening)], [js::max_of(opening), r]] {
-            b.sweep_with(
-                Mat::PAINT,
-                a,
-                z,
-                &[P(-1., roof), P(-1., roof + 0.25), P(1., roof + 0.25), P(1., roof)],
-                if high { 0x6e706a } else { soffit },
-                0.62,
-                3.,
-                Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
-            );
-            b.sweep_with(
-                Mat::PAINT,
-                a,
-                z,
-                &[P(1., roof), P(-1., roof)],
-                soffit,
-                0.62,
-                3.,
-                Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
-            );
-        }
-        for side in [-1., 1.] {
-            let band = span / 2. - 1.38;
-            b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof + 0.125, band, 0.25, 28., 0x6e706a);
             if high {
-                b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof - 0.005, band, 0.01, 28., soffit);
+                // A corrugated lining hangs over the middle, with the dark slab on both
+                // sides of it (#28378, #19201).
+                b.sweep_with(ROOF_DECK, a, z, &[P(0.62, lining), P(-0.62, lining)], 0x8e8a86, 0.8, 3., along());
+                for s in [-1., 1.] {
+                    let q = s * 0.62;
+                    let rim = [P(q - 0.01, lining + 0.3), P(q - 0.01, lining - 0.04), P(q + 0.01, lining - 0.04), P(q + 0.01, lining + 0.3)];
+                    b.sweep_with(Mat::PAINT, a, z, &rim, 0x5c5a57, 1., 3., along());
+                }
+            } else {
+                let slab = [P(-1., roof), P(-1., roof + 0.25), P(1., roof + 0.25), P(1., roof)];
+                b.sweep_with(Mat::PAINT, a, z, &slab, soffit, 0.62, 3., along());
+                b.sweep_with(Mat::PAINT, a, z, &[P(1., roof), P(-1., roof)], soffit, 0.62, 3., along());
+            }
+        }
+        if !high {
+            for side in [-1., 1.] {
+                let band = span / 2. - 1.38;
+                b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof + 0.125, band, 0.25, 28., 0x6e706a);
             }
         }
         for side in [-1., 1.] {
@@ -483,38 +551,44 @@ pub fn yeongdeungpo_station(
                 3.,
                 Sweep { shift: Some(&rim), ..Default::default() },
             );
-            b.sweep_with(
-                Mat::BASE,
-                l,
-                r,
-                &[P(-0.1, roof - 0.17), P(-0.1, roof + 0.16), P(0.1, roof + 0.16), P(0.1, roof - 0.17)],
-                if high { survey.fascia.unwrap_or(0x5f676a) } else { 0x5f676a },
-                1.,
-                3.,
-                Sweep { shift: Some(&|d| mid(d) + side * (half(d) - 0.14)), ..Default::default() },
-            );
+            if high {
+                for d in js::upto(l + 2., r, 8.) {
+                    b.box_(Mat::STEEL, d, rim(d), (roof + 6.57) / 2., 0.035, 6.57 - roof, 0.035, 0x5f6164);
+                }
+            } else {
+                let fascia = [P(-0.1, roof - 0.17), P(-0.1, roof + 0.16), P(0.1, roof + 0.16), P(0.1, roof - 0.17)];
+                let edge = |d: f64| mid(d) + side * (half(d) - 0.14);
+                b.sweep_with(Mat::BASE, l, r, &fascia, 0x5f676a, 1., 3., Sweep { shift: Some(&edge), ..Default::default() });
+            }
         }
         for t in js::upto(start + 4., end, 9.) {
             let d = at(t);
             let q = mid(d);
-            let under = t < 75.;
-            let top = if under { 6.92 } else { roof };
+            let under = t < EAVES;
+            let top = if under { 6.92 } else { CHORD };
             let stairs = t > -31. && t < 2.;
             if stairs {
                 continue;
             }
-            if first == 1. && local.round == Some(true) {
-                let plinth = local.base_height.unwrap_or(0.16);
-                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.36, top - h, local.post_color.unwrap_or(0x799e94));
-                b.pole(Mat::BASE, d, q, h + plinth / 2., 0.372, plinth, local.base.unwrap_or(0x26252a));
-                b.pole(Mat::PAINT, d, q, h + 1.42, 0.364, 0.205, local.band.unwrap_or(0xb14f34));
+            if under {
+                // Under the building: cream above a red band, green below.
+                b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xc9c4b9);
+                b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x4c9a7c } else { 0x388b79 });
+                b.box_(Mat::PAINT, d, q, h + 0.09, 0.77, 0.18, 0.82, 0x26252a);
+                b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0xa8503c } else { 0x9d4a4b });
             } else {
-                b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xd3d3c9);
-                b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x799e94 } else { 0x388b79 });
-                b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0x556b76 } else { 0x9d4a4b });
+                let plinth = local.base_height.unwrap_or(0.16);
+                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(MINT));
+                b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
+                b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
+                for s in [-1., 1.] {
+                    b.rod(Mat::PAINT, b.coord(d, q, top - 0.7), b.coord(d, q + s * 1.5, CHORD), 0.05, MINT, 0.1);
+                }
             }
-            let girder = if first == 1. { local.beam.or(survey.beam) } else { survey.beam };
-            b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, if high { girder.unwrap_or(0x767974) } else { 0x767974 });
+            if under {
+                let girder = local.beam.filter(|_| first == 1.).or(survey.beam).filter(|_| high).unwrap_or(0x767974);
+                b.box_(Mat::STEEL, d, q, if high { lining + 0.18 } else { roof - 0.16 }, half(d) * 1.93, 0.25, 0.21, girder);
+            }
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
