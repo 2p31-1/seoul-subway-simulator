@@ -24,6 +24,39 @@ pub fn door_head(route: &str, id: &str) -> Option<DoorHead> {
     Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) })
 }
 
+/// Glass of the platform doors on Lines 5 and 6. The leaves carry a notice at
+/// eye level and another at the foot, without a bar. Only the emergency exits
+/// between them have a push bar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DoorPanes {
+    /// Edge of the glass.
+    pub rim: u32,
+    pub frame: Option<u32>,
+    pub glass: Option<u32>,
+    /// Push bar of the fixed panes, on each of them or on the first beside a door.
+    pub bar: u32,
+    pub every: bool,
+    /// Lit advertising frames that cover every other set of fixed panes.
+    pub ads: bool,
+}
+pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
+    let number = id.parse::<u32>().unwrap_or(0);
+    let pale = DoorPanes { rim: 0x5e7674, frame: None, glass: None, bar: 0xc9cf4a, every: true, ads: false };
+    if route == "K6" && id != "648" {
+        let ads = matches!(number, 617 | 619 | 622 | 623 | 625 | 626 | 630 | 631 | 634 | 639 | 641 | 642 | 645);
+        return Some(DoorPanes { ads, ..pale });
+    }
+    if !route.starts_with("K5") {
+        return None;
+    }
+    if number >= 554 {
+        return Some(DoorPanes { rim: 0x2f3434, frame: Some(0x9b9d9a), glass: Some(0x66716f), bar: 0xc98f45, ..pale });
+    }
+    let east = door_head(route, id).is_some_and(|head| head.band.is_some());
+    let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547);
+    Some(DoorPanes { bar: if east { 0xc9cf4a } else { 0xa9cbb6 }, every: east, ads, ..pale })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

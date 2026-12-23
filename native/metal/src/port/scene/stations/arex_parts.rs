@@ -39,7 +39,7 @@ pub fn beam(b: &Batch, key: Mat, d: f64, x: f64, y: f64, xx: f64, yy: f64, depth
 }
 
 /// Door centres of the train standing at the stopping mark.
-fn doorways(c: &Course, st: &Platform) -> Vec<f64> {
+pub fn doorways(c: &Course, st: &Platform) -> Vec<f64> {
     let train = &c.line.train;
     let mut out = vec![];
     for i in js::range(0., train.count) {
@@ -102,6 +102,30 @@ pub fn ends(s: &Shed) {
     }
 }
 
+/// The studs at one door of the airport railway. The triangles stand between
+/// the studs and the sill, the middle one with its back to the door: photos
+/// 36893, 36891, 35963, 34187, 40821, 40372, 40832 and 36555. Magongnaru prints them
+/// on the studs instead (#39347).
+pub fn door_studs<'a>(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64, printed: bool, color: impl Into<Shade<'a>>) {
+    let s = js::sign(at(1.) - at(0.));
+    let near = 0.62;
+    let row = [P(at(near), f + 0.014), P(at(near + 0.3), f + 0.014)];
+    b.sweep_with(Mat::BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
+    for o in [-0.72, 0., 0.72] {
+        let q = d + o;
+        let foot = match (printed, o == 0.) {
+            (true, false) => near + 0.297,
+            (true, true) => near + 0.003,
+            (false, false) => near - 0.01,
+            (false, true) => 0.34,
+        };
+        let long = (if o == 0. { s } else { -s }) * if printed { 0.13 } else { 0.17 };
+        let stretch = |t: f64| js::max(0., 1. - js::abs(t - q) / 0.13);
+        let form = Sweep { shift: Some(&|_| at(foot)), stretch: Some(&stretch), ..Sweep::default() };
+        b.sweep_with(Mat::PAINT, q - 0.13, q + 0.13, &[P(0., f + 0.017), P(long, f + 0.017)], 0x2d3034, 1., 0.13, form);
+    }
+}
+
 /// Warning tiles in front of the screen doors, and dark bands in the floor.
 pub fn paving(s: &Shed, bands: f64, color: u32) {
     let &Shed { b, a, z, f, .. } = s;
@@ -111,9 +135,9 @@ pub fn paving(s: &Shed, bands: f64, color: u32) {
             if fence == side {
                 continue;
             }
-            let x = (if side < 0. { left } else { right }) - side * 0.72;
-            for d in &doors {
-                b.sweep(Mat::BUMPS, d - 0.6, d + 0.6, &[P(x - 0.3, f + 0.014), P(x + 0.3, f + 0.014)], 0xffffff, 0.3, 2.);
+            let edge = if side < 0. { left } else { right };
+            for &d in &doors {
+                door_studs(b, d, &|u| edge - side * u, f, false, 0xffffff);
             }
         }
         // Unseo has a guide strip along the doors (photos 412 and 46909).

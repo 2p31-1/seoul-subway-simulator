@@ -110,19 +110,21 @@ pub fn neunggok(s: &Site, labels: &Signs) {
         [
             -3. - 12. * js::cos(t),
             front + 0.3 + 9.4 * js::sin(t) * (1. - 0.18 * js::cos(t)),
-            5.6 + 1.3 * js::sin(t),
+            5.6 + 1.3 * js::sin(t) + 1.1 * (1. - js::cos(t)),
         ]
     };
+    // The right-hand end sweeps up (41493).
+    let lift = |p: Spot| 1.1 * (p[0] + 15.) / 12.;
     for k in js::range(0., m) {
         let e = rim(k);
         let f = rim(k + 1.);
         let up = |p: Spot, h: f64| [p[0], p[1], p[2] + h];
-        s.quad(0xa9aeb0, &[up(e, 0.62), up(f, 0.62), [f[0], front, 6.9], [e[0], front, 6.9]]);
-        s.quad(0x99775a, &[e, f, [f[0], front, 5.5], [e[0], front, 5.5]]);
+        s.quad(0xa9aeb0, &[up(e, 0.62), up(f, 0.62), [f[0], front, 6.9 + lift(f)], [e[0], front, 6.9 + lift(e)]]);
+        s.quad(0x99775a, &[e, f, [f[0], front, 5.5 + lift(f)], [e[0], front, 5.5 + lift(e)]]);
         s.quad(0xb9bec0, &[e, f, up(f, 0.62), up(e, 0.62)]);
     }
     for (u, v) in [(-12., front + 5.2), (-3., front + 8.4), (6., front + 6.)] {
-        s.rod([u, v, -0.4], [u * 0.97, v - 0.5, 6.1], 0.2, 0xd9dbd8);
+        s.rod([u, v, -0.4], [u * 0.97, v - 0.5, 6.1 + lift([u, 0., 0.])], 0.2, 0xd9dbd8);
     }
     s.box_(Mat::BASE, -3., front + 4., floor / 2. - 0.4, 25., 8., floor + 0.8, 0xbab5a9);
     steps(s, -3., front + 8., 25., floor);
@@ -131,7 +133,7 @@ pub fn neunggok(s: &Site, labels: &Signs) {
         s.box_(Mat::BASE, u, front + 0.4, 2.9, 0.7, 0.7, 4.4, 0xc77f45);
     }
     s.box_(Mat::PAINT, -3., front + 0.5, 4.5, 11., 0.16, 0.6, BLUE);
-    s.sign(labels.exterior, -1.1, front + 1.2, 15.2, 8., 1.6);
+    s.sign(labels.exterior, -1.1, front + 1.2, 15.3, 12., 2.4);
 }
 /// Goksan: a stone block with a green glass upper floor and a round corner.
 pub fn goksan(s: &Site, labels: &Signs) {
@@ -183,7 +185,7 @@ pub fn goksan(s: &Site, labels: &Signs) {
     for u in [-7., -3.4, 0.2] {
         s.box_(Mat::STEEL, u, front - 0.6, 12.6, 0.08, 0.08, 1.6, 0x7e8486);
     }
-    s.sign(labels.exterior, -3.4, front - 0.4, 13.2, 8.4, 1.68);
+    s.sign(labels.exterior, -3.4, front - 0.4, 13.6, 12., 2.4);
 }
 /// Baengma: a long, slightly bowed white front between green glass towers.
 pub fn baengma(s: &Site, labels: &Signs) {
@@ -250,7 +252,7 @@ pub fn baengma(s: &Site, labels: &Signs) {
     for u in [-5., -1.6, 1.6, 5.] {
         s.box_(Mat::STEEL, 1.5 + u, bow(0.) - 0.4, 13.4, 0.09, 0.09, 1.4, 0x7e8486);
     }
-    s.sign(labels.exterior, 1.5, bow(0.) - 0.2, 14.4, 10.4, 2.08);
+    s.sign(labels.exterior, 1.5, bow(0.) - 0.2, 15., 15.6, 3.12);
 }
 /// Pungsan: an oval glass hall under a long bronze canopy that lifts at one
 /// end and folds down into the pier with the name at the other.
@@ -321,7 +323,7 @@ pub fn pungsan(s: &Site, labels: &Signs) {
     for i in js::range(0., 3.) {
         s.rod([-10. + 2.6 * i, 20., 0.], [-10. + 2.6 * i, 20., 9.6], 0.06, 0xdadcdb);
     }
-    s.sign(labels.exterior, 22., 15.3, 12.6, 7.6, 1.52);
+    s.sign(labels.exterior, 22., 15.3, 12.9, 11., 2.2);
 }
 /// Ilsan: white wings on either side of a tall porch at the head of steps.
 pub fn ilsan(s: &Site, labels: &Signs) {
@@ -388,7 +390,7 @@ pub fn ilsan(s: &Site, labels: &Signs) {
     for u in [-5., -1., 3.] {
         s.box_(Mat::STEEL, u, front - 0.6, 16.3, 0.08, 0.08, 1.2, 0x7e8486);
     }
-    s.sign(labels.exterior, -1., front - 0.4, 17.2, 8.4, 1.68);
+    s.sign(labels.exterior, -1., front - 0.4, 17.7, 13., 2.6);
 }
 /// Munsan: four white storeys and a corner tower under a dark red ring.
 pub fn munsan(s: &Site, labels: &Signs) {
@@ -442,5 +444,5 @@ pub fn munsan(s: &Site, labels: &Signs) {
     );
     s.box_(Mat::RUBBER, -4., front + 0.1, 1.7, 7., 0.12, 3.4, 0x2f3d3f);
     s.box_(Mat::PAINT, -4., front + 0.7, 3.7, 8., 1.2, 0.5, BLUE);
-    s.sign(labels.exterior, -5., front + 0.3, 17.4, 7.6, 1.52);
+    s.sign(labels.exterior, -5., front + 0.3, 17.4, 11., 2.2);
 }

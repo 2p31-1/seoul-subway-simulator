@@ -66,14 +66,14 @@ pub struct Descent {
 pub fn sangbong_wells(c: &Course, st: &Platform) -> [Descent; 2] {
     let east = c.dir;
     [
-        Descent { opening: Well { d: st.d - 27. * east, half: 1.75 }, dir: east, moving: false },
-        Descent { opening: Well { d: st.d + 27. * east, half: 2.3 }, dir: -east, moving: true },
+        Descent { opening: Well::new(st.d - 27. * east, 1.75), dir: east, moving: false },
+        Descent { opening: Well::new(st.d + 27. * east, 2.3), dir: -east, moving: true },
     ]
 }
 pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit: SignKey) {
     let c = &b.course;
     let side = c.layout_sign(st.d) * c.dir;
-    for Descent { opening: Well { d, half }, dir, moving } in sangbong_wells(c, st) {
+    for Descent { opening: Well { d, half, .. }, dir, moving } in sangbong_wells(c, st) {
         // The fixed flight is on the platform 4 side of the two escalators.
         let flight = if moving { 1. } else { half };
         let at = if moving { x + side * (half - flight) } else { x };

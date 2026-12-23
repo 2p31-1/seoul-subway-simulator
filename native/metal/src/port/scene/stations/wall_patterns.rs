@@ -174,6 +174,7 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Upright => (0.2, 0.1),
         Wall::Wide => (0.2, 0.3),
         Wall::Panel => (0.6, 1.2),
+        Wall::Sheet => (0.72, 1.6),
         Wall::Ribbed => (0.48, 0.48),
         Wall::Marble => (0.6, 0.6),
         Wall::Granite => (0.4, 0.8),

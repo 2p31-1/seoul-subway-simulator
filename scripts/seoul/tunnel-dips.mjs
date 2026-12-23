@@ -26,7 +26,7 @@ const step=20,cover=1.2,out={}
 // a bank through greenhouse fields. Its walls begin some 1040 m out and the
 // box portal stands at 1340 m, so the descent starts after the ring road.
 // The heights are estimates.
-const seen={'K3 313 314':[[.3453,1.4],[.605,2.1],[.73,10.2],[.9,20.8]],'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]]}
+const seen={'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],'K3 318 319':[[.298,13.7],[.585,29.9]]}
 const put=(id,row)=>{
   const [code,p,q]=id.split(' ')
   out[id]=row

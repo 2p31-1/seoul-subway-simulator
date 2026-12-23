@@ -3,7 +3,7 @@ use super::uline::reversed;
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
+use crate::scene::geometry::{Batch, HALF, P, P3, ProfilePoint, Sweep, WHITE};
 use crate::scene::platform_finish::open_paving;
 use crate::scene::way::gap_at;
 
@@ -409,6 +409,10 @@ pub fn passing_rails(b: &Batch, edge: f64, s: f64, a: f64, z: f64, f: f64, marke
         for j in js::range(1., 14.) {
             b.box_(Mat::STEEL, d - half + j * half / 7., x, f + 0.57, 0.016, 0.74, 0.016, 0x9a9e9d);
         }
+        if marked && i % 8. == 3. {
+            b.box_(Mat::STEEL, d, x + s * 0.045, f + 0.66, 0.02, 0.64, 0.86, 0xb8bbb9);
+            b.face(mat("caution-plate"), d, x + s * 0.058, f + 0.66, 0.84, 0.62, s * HALF, WHITE, 0.);
+        }
     }
 }
 /// Green squares in the tiled ceiling under Jemulpo station hall (#2041).
@@ -510,6 +514,20 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
             let slab = [P(l + j * 0.6, f + 0.005), P(l + j * 0.6 + w, f + 0.005)];
             b.sweep(stone, d, d + if h % 2. != 0. { 1.8 } else { 1.2 }, &slab, 0x8a7567, 2.12, 3.2);
         }
+    } else if id == "P171" {
+        // Ssangyong (#289): dark square frames in a row behind the posts. Their
+        // spacing along the platform is an estimate.
+        let [l, r] = if left > 0. { [right - 3.5, right - 1.1] } else { [left + 1.1, left + 3.5] };
+        let slab = |p: f64, q: f64, u: f64, v: f64, color: u32| b.sweep(stone, p, q, &[P(u, f + 0.005), P(v, f + 0.005)], color, 2.12, 3.2);
+        for d in js::upto(a + 4., z - 4., 7.2) {
+            for o in [-1., 1.] {
+                slab(d + o * 0.9 - 0.3, d + o * 0.9 + 0.3, l, r, 0x55565a);
+            }
+            for [u, v] in [[l, l + 0.6], [r - 0.6, r]] {
+                slab(d - 0.6, d + 0.6, u, v, 0x55565a);
+            }
+            slab(d - 0.6, d + 0.6, l + 0.6, r - 0.6, 0x9b8a7b);
+        }
     } else if id == "121" {
         // Sinimun (#789, #26742): grey strips cross every 0.9 m both ways.
         let l = left + (if left > 0. { 1.25 } else { 0.5 });
@@ -536,7 +554,7 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
 /// the one over the entrance higher. The limits along the track are those of
 /// the mapped building. It stands clear of the mapped sidings, so its depth
 /// and height are estimates.
-pub fn baebang_hall(b: &Batch, st: &Platform, ground: f64) {
+pub fn baebang_hall(b: &Batch, st: &Platform, ground: f64, band: Option<Mat>) {
     let s = b.course.dir;
     let near = s * (24.4 + gap_at(&b.course, st.d) / 2.);
     let deep = 11.;
@@ -548,7 +566,8 @@ pub fn baebang_hall(b: &Batch, st: &Platform, ground: f64) {
         let q = at(-45. + i * 8.2 + 7.5);
         let a = js::min(p, q);
         let z = js::max(p, q);
-        let h = if tall { 11.6 } else { 7.8 };
+        let h = ground + if tall { 12.6 } else { 9.2 };
+        let mid = ground + 7.6;
         let line = (0..9).map(|j| {
             let j = j as f64;
             let t = j / 8. * PI;
@@ -580,12 +599,15 @@ pub fn baebang_hall(b: &Batch, st: &Platform, ground: f64) {
         }
         if i < 6. {
             let e = at(-45. + i * 8.2 + 7.85);
-            b.box_(Mat::STEEL, e, near + s * deep / 2., (floor + 6.2) / 2., deep - 1.6, 6.2 - floor, 0.9, 0x6f9d98);
+            b.box_(Mat::STEEL, e, near + s * deep / 2., (floor + mid) / 2., deep - 1.6, mid - floor, 0.9, 0x6f9d98);
         }
         if tall {
             b.box_(Mat::BASE, (a + z) / 2., near + s * (deep + 1.3), ground + 3.5, 3., 0.4, 12., 0xe6e8e8);
             b.box_(Mat::STEEL, (a + z) / 2., near + s * (deep + 0.05), ground + 1.7, 0.12, 3., 6.6, 0x3f5a63);
             b.box_(Mat::BASE, (a + z) / 2., near + s * (deep + 2.84), ground + 3.5, 0.06, 0.55, 8., 0x2459a8);
+            if let Some(band) = band {
+                b.face(band, (a + z) / 2., near + s * (deep + 2.875), ground + 3.5, 4.7, 0.55, s * HALF, WHITE, 0.);
+            }
         }
     }
 }

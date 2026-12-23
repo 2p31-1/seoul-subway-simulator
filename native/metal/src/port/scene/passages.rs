@@ -73,11 +73,8 @@ impl Passages {
     }
     /// The bottom and the top of the stairs at one end of a ticket hall.
     fn mouth(c: &Course, hall: &Hall, i: usize) -> [Vector3; 2] {
-        let (x, foot, top) = (hall.mouths[i], hall.z + 0.3, hall.z + hall.mouth_run() - 0.5);
-        [
-            place(c, foot, x * c.layout_sign(foot), hall.y),
-            place(c, top, x * c.layout_sign(top), hall.y + hall.climb() * RISER),
-        ]
+        let (x, top) = (hall.mouths[i], hall.z + hall.mouth_run() - 0.5);
+        [hall.place(c, hall.z + 0.3, x, hall.y), hall.place(c, top, x, hall.y + hall.climb() * RISER)]
     }
     fn nearest_mouth(c: &Course, hall: &Hall, e: &Entry) -> usize {
         let far = [0, 1].map(|i| {
@@ -90,7 +87,7 @@ impl Passages {
     pub fn inside(c: &Course, land: &dyn Land, st: &Platform, e: Option<&Entry>) -> Arrival {
         if let Some(hall) = Self::hall(c, land, st) {
             let [foot, end] = Self::mouth(c, &hall, e.map_or(0, |e| Self::nearest_mouth(c, &hall, e)));
-            return Arrival { feet: end, yaw: js::atan2(end.x - foot.x, end.z - foot.z), d: hall.z, way: Some(vec![foot, end]) };
+            return Arrival { feet: end, yaw: js::atan2(end.x - foot.x, end.z - foot.z), d: hall.track_d(hall.z), way: Some(vec![foot, end]) };
         }
         let mut best = None;
         let mut range = f64::INFINITY;
@@ -135,12 +132,12 @@ impl Passages {
                     let last = self.last.filter(back);
                     let Some(e) = last.or_else(|| Self::outside(c, st, p, land)) else { continue };
                     self.last = Some(e);
-                    return Some(Self::street(e, above.z, land));
+                    return Some(Self::street(e, above.track_d(above.z), land));
                 }
             }
             for r in Self::stairs(c, st).iter() {
                 // These stairs of the platform lead into the hall.
-                if upper.as_ref().is_some_and(|hall| hall.flights.iter().any(|f| (f.d - r.d).abs() < 1.)) {
+                if upper.as_ref().is_some_and(|hall| hall.flights.iter().any(|f| (hall.track_d(f.d) - r.d).abs() < 1.)) {
                     continue;
                 }
                 let p = place(c, r.end_d, r.end_x, r.end_y);

@@ -126,6 +126,7 @@ fn main() {
             set_verge_land(&course, VergeLand {
                 roof_at: None,
                 street: None,
+                yard: None,
                 ground: Some(Box::new(move |x, z| ground(&[x, z]).unwrap_or(0.))),
                 planting_clear: Box::new(move |x, z, w| plants(&[x, z, w]) == Some(1.)),
                 rail_pier_clear: Some(Box::new(move |x, z, r| piers(&[x, z, r]) == Some(1.))),

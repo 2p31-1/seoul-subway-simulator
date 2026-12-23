@@ -9,7 +9,7 @@ import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
-import {fourAprons,suwonMain,wideRoad,wideRow} from '../src/scene/wide-yards.ts'
+import {fourAprons,suwonMain,wideRoad,wideRow,wideYards} from '../src/scene/wide-yards.ts'
 import {besideIsland,daebangAprons} from '../src/scene/daebang-platforms.ts'
 import {splitAprons} from '../src/scene/split-side.ts'
 import {gunzipSync} from 'node:zlib'
@@ -216,6 +216,35 @@ test('Suwon has two low islands on four Gyeongbu roads between the Line 1 island
       assert.ok(Math.hypot(moved.row[0]-row[0],moved.row[1]-row[1])<4)
     }
     assert.ok(own>100)
+  }
+})
+
+test('The low platforms stand beside their own stations',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),spans=[]
+    const b={course:c,kit:{has:()=>false},coord:()=>({x:0,y:0,z:0,dx:1,dz:0}),place(){},box(){},face(){},pole(){},rod(){},
+      sweep:(key,a,z)=>{if(key==='paving-open')spans.push([a,z])}}
+    const seen=new Set()
+    // Built in sections like the scene.
+    for(let a=0;a<c.length;a+=240)wideYards(b,a,Math.min(c.length,a+240))
+    for(const [a,z] of spans){
+      const st=c.stations.find(s=>a>=s.d-220&&z<=s.d+220)
+      assert.ok(st,`${dir} ${a}-${z}`)
+      seen.add(st.stop.code)
+    }
+    assert.deepEqual([...seen].sort(),['P155','P160','P163','P165','P166','P169'])
+  }
+})
+
+test('Byeongjeom has the two main roads between its islands',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),st=c.stations.find(s=>s.stop.code==='P157')
+    for(let t=-100;t<=100;t+=20){
+      const d=st.d+t*dir,gap=gapAt(c,d),inner=sidingAt(c,d)
+      assert.ok(Math.abs(gap-37.1)<.05,`${gap}`)
+      const all=[0,inner,...[1,2].map(n=>wideRoad(c,st,d,n)).sort((a,b)=>a-b),gap-inner,gap]
+      for(let i=1;i<all.length;i++)assert.ok(all[i]-all[i-1]>4,`${dir} ${t} ${all.map(x=>x.toFixed(1))}`)
+    }
   }
 })
 

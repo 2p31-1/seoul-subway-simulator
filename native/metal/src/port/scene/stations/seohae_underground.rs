@@ -51,9 +51,11 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
     }))
 }
 
+/// Distance of both banks of stairs from the centre of the platform.
+pub const SEOHAE_BANK: f64 = 25.;
 const COVE: Style = Style {
     hood: Hood::Cove,
-    bank: 25.,
+    bank: SEOHAE_BANK,
     partition: true,
     plaque: Plaque { at: &[-40.4, -8.4, 8.4, 40.4], w: 4.4, h: 0.66, y: 1.9, back: None, tall: false },
     maps: &[0.],

@@ -1,6 +1,6 @@
 //! src/scene/guil.ts
 use super::platform_details::platform_details;
-use super::station_survey::station_survey;
+use super::station_survey::{StationSurvey, station_survey};
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
@@ -398,8 +398,17 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         .collect();
     js::sort_by(&mut positions, |x, y| x - y);
     for i in [0., 1., 3.] {
-        let lower = if i == 0. { Default::default() } else { survey };
-        let lining = if i == 3. { platform_details(&c.line.code, &st.stop.code, -1.) } else { detail };
+        // The upper deck has its own outer cladding. Inside it shares the mint
+        // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
+        let upper = i == 0.;
+        let lower = if upper {
+            StationSurvey { floor: Some(0x7b7671), beam: Some(0x8fa8a1), post_color: Some(0x86aaa3), ..Default::default() }
+        } else {
+            survey
+        };
+        // Blue sheets cover all three platforms: the island under its two-way name
+        // board, platform 1 and the upper deck were each photographed.
+        let lining = platform_details(&c.line.code, &st.stop.code, -1.);
         let q = guil_axis(c, g, st.d, i);
         let s = if i == 0. { -c.dir } else { c.dir };
         let edge = if i == g.active { st.edge } else { 1.69 };
@@ -451,16 +460,14 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         let island = i == 1.;
         let back = centre + s * width / 2.;
         let roof = y + 4.03;
-        let accent = if i == 0. {
-            0xb65045
+        let accent = if upper {
+            0x86aaa3
+        } else if island {
+            0x3b65a6
         } else {
-            if island {
-                0x3b65a6
-            } else {
-                0x65b3bb
-            }
+            0x65b3bb
         };
-        let outer = if i == 0. { 0xc2bacb } else { lower.fascia.unwrap_or(0xabb2c2) };
+        let outer = if upper { 0xc3c9cd } else { lower.fascia.unwrap_or(0xabb2c2) };
         let boards: Vec<Mat> = (if island { vec![3, 2] } else { vec![4 - i as usize] }).into_iter().map(|n| placard(b, n)).collect();
         let edge_roof = width / 2. + 0.32;
         b.sweep(
@@ -517,10 +524,15 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 a,
                 z,
                 &[P(x, roof - 0.39), P(x, roof + 0.025), P(x + 0.05, roof + 0.025), P(x + 0.05, roof - 0.39)],
-                accent,
+                if upper { 0xc6ccd0 } else { accent },
                 1.,
                 3.2,
             );
+            // The orange line along the eaves of the upper roof.
+            if upper {
+                let line = [P(x - 0.01, roof - 0.39), P(x - 0.01, roof - 0.29), P(x + 0.06, roof - 0.29), P(x + 0.06, roof - 0.39)];
+                b.sweep(Mat::PAINT, a, z, &line, 0xc9673f, 1., 3.2);
+            }
             if island {
                 let edge = centre + sign * (width / 2. - 0.41);
                 // Guro short workings use the island. Centre each fixed railing
@@ -563,7 +575,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             b.sweep(Mat::GLASS, a, z, &[P(back, y + 1.), P(back, y + 3.68)], 0x83a8b1, 1., 3.2);
             b.sweep(Mat::PAINT, a, z, &[P(back, y + 3.04), P(back, y + 4.04)], 0xe4e1d4, 1., 3.2);
             for u in js::upto(a, z, 1.56) {
-                b.box_(Mat::STEEL, u, back, y + 2., 0.09, 2.12, 0.062, 0x777e80);
+                b.box_(Mat::STEEL, u, back, y + 2., 0.09, 2.12, 0.062, if upper { 0x86aaa3 } else { 0x777e80 });
             }
             for h in [1.03, 2.88, 3.61] {
                 b.sweep(Mat::STEEL, a, z, &[P(back - s * 0.04, y + h), P(back - s * 0.04, y + h + 0.067)], 0x90999b, 1., 3.2);

@@ -1,9 +1,10 @@
 //! src/scene/subway-entrances.ts
+use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, wedge};
 use super::geometry::Batch;
 use super::land::Land;
 use super::stations::exit_form::{
-    PANE, RISER, Site, cap_roof, exit_form, exit_pole, front_steps, front_visor, gate_roof, iron_rail, pier_roof, pier_signs, round_walls,
-    sloped_roof, stone_posts,
+    PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, front_steps, front_visor, gate_roof, iron_rail, lanes,
+    pier_roof, pier_signs, round_walls, sloped_roof, stone_posts, truss_roof,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::v3;
@@ -108,6 +109,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         };
         let (frame, dark) = (0x959fa0, 0x303b40);
         let (canopy, attached, arch) = (roof != "open", roof == "wall", roof == "arch");
+        let kind = exit_shape(e);
+        let shape = kind.shape;
+        // These roofs bring their own posts and panes.
+        let own = shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel;
+        let flights = lanes(w, form.mouth.unwrap_or("s"));
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
         // Exits stand on pale granite. The scanned granite map is dark brown.
@@ -154,28 +160,15 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             }
         } else {
             block(Mat::RUBBER, 0., 0.015, 0.39, w - 0.31, 0.03, l - 0.84, 0x1b2021);
-            for i in 0..6 {
-                let v = front + 0.91 + i as f64 * 0.305;
-                block(
-                    Mat::GRANITE,
-                    0.,
-                    0.099 - i as f64 * 0.012,
-                    v,
-                    w - 0.49,
-                    0.061,
-                    0.304,
-                    0x787875 - 0x101010 * i,
-                );
-                block(
-                    Mat::STEEL,
-                    0.,
-                    0.135 - i as f64 * 0.012,
-                    v - 0.13,
-                    w - 0.58,
-                    0.012,
-                    0.033,
-                    0xb3b3af - 0x151515 * i,
-                );
+            for lane in flights.iter().filter(|l| !l.lift) {
+                for i in 0..6 {
+                    let (v, sink) = (front + 0.91 + i as f64 * 0.305, i as f64 * 0.012);
+                    block(Mat::GRANITE, lane.u, 0.099 - sink, v, lane.width, 0.061, 0.304, 0x787875 - 0x101010 * i);
+                    block(Mat::STEEL, lane.u, 0.135 - sink, v - 0.13, lane.width - 0.09, 0.012, 0.033, 0xb3b3af - 0x151515 * i);
+                }
+            }
+            if form.mouth.is_some() {
+                escalator_heads(b, e, &site, &flights);
             }
             block(Mat::BASE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
         }
@@ -215,11 +208,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let v = front + 0.11 + i as f64 * (l - 0.22) / n;
                 block(Mat::STEEL, u, 0.679, v, 0.096, 0.78, 0.083, frame);
                 block(Mat::STEEL, u - sign * 0.07, 0.86, v, 0.17, 0.04, 0.04, frame);
-                if canopy && !form.slope && !form.cap {
+                if canopy && !own {
                     block(Mat::STEEL, u, 1.87, v, 0.112, 1.89, 0.112, tint)
                 }
             }
-            if !canopy || form.slope || form.cap {
+            if !canopy || own {
                 continue;
             }
             block(Mat::STEEL, u, 2.79, 0., 0.176, 0.167, l, tint);
@@ -229,15 +222,29 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 block(pane, u, 1.91, 0., 0.029, 1.69, l - 0.22, tone)
             }
         }
-        if form.stone {
+        if kind.stone {
             stone_posts(b, e, &site);
         }
-        if form.iron {
+        if kind.iron {
             iron_rail(b, e, &site);
         }
         let fascia = form.cap.then(|| cap_roof(b, e, &site));
-        if form.slope {
-            sloped_roof(b, e, &site);
+        if form.slope || shape == Shape::Slope {
+            sloped_roof(b, e, &site, form.bow);
+        } else if shape == Shape::Curve {
+            frame_roof(b, e, &site, &curved(e), front, tint);
+        } else if shape == Shape::Portal {
+            portal(b, e, &site);
+        } else if shape == Shape::Wedge {
+            wedge(b, e, &site);
+        } else if shape == Shape::Gate {
+            gate(b, e, &site);
+        } else if shape == Shape::Hood {
+            hood(b, e, &site);
+        } else if form.truss {
+            truss_roof(b, e, &site);
+        } else if form.barrel {
+            barrel_roof(b, e, &site, &flights);
         } else if form.pier {
             pier_roof(b, e, &site);
         } else if arch {
@@ -264,14 +271,61 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if form.gate {
             gate_roof(e, &site);
         }
-        if let Some(pole) = form.pole {
+        if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && !canopy {
+            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare) {
                 continue;
             }
         }
         if form.pier {
             pier_signs(b, e, &site);
+            continue;
+        }
+        let name = format!("Seoul exit {}", e.node);
+        let key = mat(&name);
+        if let Some(plate) = board(e, shape) {
+            let (h, v, width, height) = (plate.h, plate.v, plate.width, plate.height);
+            if plate.back {
+                block(Mat::RUBBER, 0., h, v, width + 0.05, height + 0.05, 0.12, dark);
+            }
+            if !b.kit.has(key) {
+                let map = canvas_map(plate.size[0], plate.size[1], |p, w, h| {
+                    let title = |text: &str, x: f64, y: f64, size: f64, width: f64, color: u32| {
+                        p.set_fill_style(hex(color));
+                        p.set_font(Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, size));
+                        p.fill_text(text, x, y, width);
+                    };
+                    let (white, yellow) = (0xf8f7ee, 0xffca34);
+                    p.set_fill_style(hex(match shape {
+                        _ if plate.blue => 0x2456a8,
+                        Shape::Wedge => 0x8d8a84,
+                        Shape::Hood => 0x5b5e62,
+                        _ => 0x26282b,
+                    }));
+                    p.fill_rect(0., 0., w, h);
+                    p.set_text_align(Align::Center);
+                    p.set_text_baseline(Baseline::Middle);
+                    if shape == Shape::Portal {
+                        title(e.exit, w / 2., h * 0.46, 74., w - 14., 0xf2b92c);
+                        title(e.station, w / 2., h * 0.88, 17., w - 8., white);
+                    } else if plate.blue {
+                        p.set_fill_style(hex(0x8fc31f));
+                        p.begin_path();
+                        p.arc(40., 32., 20., 0., js::PI * 2.);
+                        p.fill();
+                        title(e.station, 170., 33., 38., 200., white);
+                        title(e.en, 350., 34., 18., 130., white);
+                        title(e.exit, 478., 33., 42., 50., white);
+                    } else {
+                        title(e.station, 170., 33., 40., 250., white);
+                        title(e.en, 375., 35., 20., 140., white);
+                        title(e.exit, 476., 33., 42., 58., yellow);
+                    }
+                });
+                b.kit.sign(&name, &Arc::new(map), 0.92);
+            }
+            b.own_sign(key);
+            block(key, 0., h, v - 0.066, width, height, 0.008, 0xffffff);
             continue;
         }
         let (u, h, v) = match &fascia {
@@ -284,12 +338,10 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         let (width, height) = match &fascia {
             Some(_) => (0.34 * 6., 0.34),
-            None if canopy => (w - 0.4, 0.463),
+            None if canopy => (js::min(w - 0.4, 3.3), 0.463),
             None => (0.465, 1.68),
         };
         block(Mat::RUBBER, u, h, v, fascia.as_ref().map_or(width, |f| f.width), height, 0.14, dark);
-        let name = format!("Seoul exit {}", e.node);
-        let key = mat(&name);
         if !b.kit.has(key) {
             let (pw, ph) = if canopy { (384., 64.) } else { (96., 320.) };
             let map = canvas_map(pw, ph, |p, w, h| {

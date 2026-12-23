@@ -1,7 +1,7 @@
 //! Station plaques, column signs and the airport railroad diagram
 //! (src/scene/station-plaques.ts).
 use super::korean_signs::{airport_mark, among, renewed, same, station_font};
-use super::platform_finish::second_phase;
+use super::platform_finish::{refaced, second_phase};
 use super::stations::column_sheet::column_sheet;
 use super::stations::express_plaques::{express_plaque, island_plate};
 use super::stations::metro_pillar::metro_pillar;
@@ -17,6 +17,8 @@ pub type Paint = Box<dyn Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sy
 pub struct Panel {
     /// Metres from the middle of the name board up to the middle of this picture.
     pub lift: Option<f64>,
+    /// Middle of the board above the rails on tunnel walls.
+    pub at: f64,
     pub width: f64,
     pub height: f64,
     pub px: f64,
@@ -41,7 +43,7 @@ impl Panel {
         py: f64,
         paint: impl Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync + 'static,
     ) -> Self {
-        Self { lift: None, width, height, px, py, edge: None, bands: Vec::new(), enamel: false, bend: false, panels: None, stripe: None, paint: Box::new(paint) }
+        Self { lift: None, at: 2.49, width, height, px, py, edge: None, bands: Vec::new(), enamel: false, bend: false, panels: None, stripe: None, paint: Box::new(paint) }
     }
 }
 /// `text.split('').join(gap)`.
@@ -551,6 +553,9 @@ fn wall_wing(code: &str) -> Option<WallWing> {
 // Every stop opened with the second phase carries the same sign. Boards on
 // tiled side walls end square. The tunnel wall opposite an island and the
 // Eungam loop have wings swept back on both edges.
+/// Walls of Lines 5 to 8 carry the strip above eye level: its middle is about
+/// 1.9 m over the floor when read against tile courses, benches and wall feet.
+const HIGH_STRIP: f64 = 0.46;
 fn wing(route: &str, st: &Platform) -> Panel {
     let stop = &st.stop;
     let known = wings(&stop.code);
@@ -589,11 +594,12 @@ fn wing(route: &str, st: &Platform) -> Panel {
     };
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
-    let mut bands = vec![(2.60, 0.338, line)];
+    let up = if among(route, "5678") { HIGH_STRIP } else { 0. };
+    let mut bands = vec![(2.60 + up, 0.338, line)];
     if stop.code == "618" {
-        bands.extend([(2.878, 0.102, 0x167fbc), (2.81, 0.033, 0x064dca)]);
+        bands.extend([(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)]);
     } else if strip != line {
-        bands.push((2.86, 0.138, strip));
+        bands.push((2.86 + up, 0.138, strip));
     }
     let panels = if let Some(wall) = &wall {
         wall.panels
@@ -608,6 +614,7 @@ fn wing(route: &str, st: &Platform) -> Panel {
     let second = second_name(&stop.code).filter(|_| wall.is_some());
     let guide = wall.is_some() && matches!(&*stop.code, "814" | "817");
     Panel {
+        at: 2.49 + up,
         bands,
         panels,
         enamel: true,
@@ -1304,7 +1311,7 @@ fn ui_board(stop: &Stop) -> Panel {
 // Lines 1 and 2 share a round-ended plaque on a band in the line colour.
 // Mullae photographs are linked in docs/seoul-underground-platforms.md.
 // `line_plaque` draws the plaques of the lines 3 and 4.
-fn metro_capsule(route: &str, stop: &Stop) -> Option<Panel> {
+fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     let number = stop.code.split('-').next().and_then(|n| n.parse::<u32>().ok());
     let color = match route.get(..2)? {
         "K1" if number.is_some_and(|n| n > 124 && n < 132) => 0x2b4a8f,
@@ -1312,7 +1319,7 @@ fn metro_capsule(route: &str, stop: &Stop) -> Option<Panel> {
         _ => return None,
     };
     let metro1 = route.starts_with("K1");
-    if metro1 && renewed(&stop.code) {
+    if metro1 && (renewed(&stop.code) || refaced(route, &stop.code, dir)) {
         return Some(framed(stop));
     }
     // Dongmyo adds the orange of Line 6 above the navy band (#3510, #25765).
@@ -1354,8 +1361,8 @@ fn metro_capsule(route: &str, stop: &Stop) -> Option<Panel> {
     };
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })
 }
-pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
-    if st.outside && line.code == "K4" {
+pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
+    if st.outside && matches!(&*line.code, "K4" | "Kc" | "Kf") && st.stop.code != "K114" {
         return line_plaque(line, st);
     }
     if line.code == "Km" {
@@ -1460,7 +1467,7 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
         },
         ("Kl", _) => ui_board(&st.stop),
         ("Kc", "K311" | "K312" | "K313" | "K314" | "K315") => return gyeongui(&st.stop),
-        _ => return express_plaque(line, &st.stop).or_else(|| metro_capsule(&line.code, &st.stop)),
+        _ => return express_plaque(line, &st.stop).or_else(|| metro_capsule(&line.code, &st.stop, dir)),
     })
 }
 // Commons, Seoul-metro-548-Gangdong-station-sign-20180915-082516.

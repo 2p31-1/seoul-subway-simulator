@@ -164,7 +164,7 @@ pub fn byeollae(s: &Site, labels: &Signs) {
             [13., front + 2.6, 3.2],
         ],
     );
-    s.sign(labels.exterior, -34., out(10.3) + 0.2, 10.3, 11., 2.2);
+    s.sign(labels.exterior, -34., out(10.3) + 0.2, 10.3, 20., 4.);
 }
 /// Toegyewon: a deep canopy on flared columns under a second, wider roof.
 pub fn toegyewon(s: &Site, labels: &Signs) {
@@ -221,7 +221,8 @@ pub fn toegyewon(s: &Site, labels: &Signs) {
             s.box_(Mat::LIGHT, o * 8.5, front + 15.22 + 5. * i, 2., 0.24, 0.03, 2.4, 0xe9ecee);
         }
     }
-    s.sign(labels.exterior, 0., 7.6, 13.5, 11.6, 2.32);
+    s.box_(Mat::BASE, 0., 7.4, 14.4, 9.2, 0.12, 3.5, 0xc2cad3);
+    s.sign(labels.exterior, 0., 7.6, 14.4, 18., 3.6);
 }
 /// Pyeongnae-Hopyeong: a blank white block over broad steps.
 pub fn pyeongnae(s: &Site, labels: &Signs) {
@@ -414,7 +415,7 @@ pub fn cheongpyeong(s: &Site, labels: &Signs) {
     s.box_(Mat::BASE, -20., 8.1, 3.5, 6.8, 3.9, 0.5, 0xd9d9d5);
     s.quad(0xb9bdbd, &[[-23., 9.7, 2.9], [-17., 9.7, 2.9], [-17., 11.2, 2.4], [-23., 11.2, 2.4]]);
     s.box_(Mat::PAINT, -20., 9.74, 1.5, 5.4, 0.08, 1.6, 0x3c6670);
-    s.sign(labels.exterior, 0., 9.72, top + 1.55, 10., 2.);
+    s.sign(labels.exterior, 0., 9.72, top + 2., 17., 3.4);
 }
 /// Yangjeong: a tiled wall with a mint glass wedge above a round arch.
 pub fn yangjeong(s: &Site, labels: &Signs) {

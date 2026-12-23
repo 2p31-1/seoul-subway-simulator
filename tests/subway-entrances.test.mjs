@@ -55,5 +55,6 @@ test('Street tiles build one grounded entrance per sign, and reject occluded or 
     subwayEntrances(batch,{ground:x=>10*x,onTrack:()=>false},key)
   }
   assert.equal(slabs,entries.length)
-  for(const e of entries)assert.ok(seen.has('Seoul exit '+e.node),e.node)
+  // Some roofs carry no board, there the pillar beside the mouth names the exit.
+  for(const e of entries)assert.ok(seen.has('Seoul exit '+e.node)||seen.has('Seoul exit pole '+e.node),e.node)
 })

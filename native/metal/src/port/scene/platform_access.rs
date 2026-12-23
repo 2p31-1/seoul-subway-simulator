@@ -105,28 +105,37 @@ pub struct Well {
     pub d: f64,
     /// Half the width.
     pub half: f64,
+    /// Half the length.
+    pub run: f64,
+    /// Its middle, where no other platform repeats the opening.
+    pub x: Option<f64>,
+}
+impl Well {
+    pub const fn new(d: f64, half: f64) -> Self {
+        Self { d, half, run: 7., x: None }
+    }
 }
 /// Lay a slab in pieces around the stair openings that every platform centred
 /// on `mids` repeats. `lay` receives the start, end, left and right of a piece.
 pub fn pierce(a: f64, z: f64, left: f64, right: f64, wells: &[Well], mids: &[f64], mut lay: impl FnMut(f64, f64, f64, f64)) {
     let mut start = a;
-    for &Well { d, half } in wells {
-        lay(start, d - 7., left, right);
+    for Well { d, half, run, x: own } in wells {
+        lay(start, d - run, left, right);
         let mut x = left;
-        for mid in mids {
+        for mid in own.as_ref().map_or(mids, std::slice::from_ref) {
             // A platform beside the slab leaves it whole.
             if mid + half <= left || mid - half >= right {
                 continue;
             }
             if mid - half > x + 0.01 {
-                lay(d - 7., d + 7., x, mid - half);
+                lay(d - run, d + run, x, mid - half);
             }
             x = mid + half;
         }
         if right > x + 0.01 {
-            lay(d - 7., d + 7., x, right);
+            lay(d - run, d + run, x, right);
         }
-        start = d + 7.;
+        start = d + run;
     }
     lay(start, z, left, right);
 }

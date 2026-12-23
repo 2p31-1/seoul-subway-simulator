@@ -64,7 +64,9 @@ fn croft(c: &Course, st: &Platform) -> Option<Croft> {
             reach: 14.,
             flat: Some(0x9d978c),
             pier: 0xdcdad2,
-            size: 0.86,
+            // Two piers stand either side of the escalators (5774).
+            size: 0.78,
+            row: 1.62,
             ..single
         },
         _ => return None,
@@ -187,6 +189,7 @@ pub fn croft_hall(b: &Batch, st: &Platform, d: f64, left: f64, right: f64, reach
         trim: 0xaeb3b3,
         frame: None,
         vault: None,
+        gable: None,
     };
     let HallLook {
         wall, glass, trim, frame, ..

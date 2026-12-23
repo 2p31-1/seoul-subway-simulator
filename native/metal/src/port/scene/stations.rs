@@ -1,4 +1,25 @@
 //! src/scene/stations. Roofs and boards by line, from photographs of the stops.
+pub mod bridge_hall;
+pub mod direction_boards;
+pub mod hall_crown;
+pub mod hall_front;
+pub mod houses_mangu;
+pub mod houses_unjeong;
+pub mod lean_wall;
+pub mod loop_rail;
+pub mod maglev_airport;
+pub mod nine_ceiling;
+pub mod nine_desk;
+pub mod nine_exits;
+pub mod own_halls;
+pub mod platform_furniture;
+pub mod stair_bay;
+pub mod stair_walls;
+pub mod transfer_stairs;
+pub mod ui_atrium;
+pub mod ui_gates;
+pub mod under_station;
+pub mod wide_hall;
 pub mod ansan_line;
 pub mod arex;
 pub mod arex_cheongna;

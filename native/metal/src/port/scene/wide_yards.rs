@@ -27,6 +27,13 @@ const DUJEONG: &[&[f64]] = &[
     &[-150., 15.8, 20.5, 23.8], &[-100., 15.9, 20.7, 23.9], &[-50., 15.5, 20.5, 24.1], &[0., 15.1, 20.3, 24.], &[50., 15., 20.2, 24.],
     &[100., 15., 20.1, 24.1], &[150., 15., 20., 24.2],
 ];
+// Byeongjeom (#800, #29204): the two main roads pass between the islands, whose
+// outer roads are 37 m apart.
+#[rustfmt::skip]
+const BYEONGJEOM: &[&[f64]] = &[
+    &[-150., 13.4, 18.], &[-100., 14.5, 19.2], &[-50., 15.2, 19.9], &[0., 15.2, 20.], &[50., 15.1, 20.], &[100., 15., 20.],
+    &[150., 14.2, 19.3],
+];
 struct Plan {
     roads: &'static [&'static [f64]],
     // Outer roads: the open-line spacing, the station's, and where it changes.
@@ -36,6 +43,7 @@ struct Plan {
     fall: [f64; 2],
 }
 static AT_SUWON: Plan = Plan { roads: SUWON, open: 4.3, gap: 64.2, rise: [-540., -195.], fall: [290., 760.] };
+static AT_BYEONGJEOM: Plan = Plan { roads: BYEONGJEOM, open: 4.3, gap: 37.1, rise: [-420., -110.], fall: [150., 540.] };
 static AT_DUJEONG: Plan = Plan { roads: DUJEONG, open: 12.6, gap: 40.7, rise: [-420., -110.], fall: [130., 520.] };
 // The two middle roads at Suwon are the Gyeongbu main line. South of the station they
 // close up to the inner pair of the four-track line, every 25 m from 300 m.
@@ -68,6 +76,7 @@ fn plan_of(c: &Course, st: &Platform) -> Option<&'static Plan> {
     }
     match &*st.stop.code {
         "P155" => Some(&AT_SUWON),
+        "P157" => Some(&AT_BYEONGJEOM),
         "P168" => Some(&AT_DUJEONG),
         _ => None,
     }
@@ -151,6 +160,19 @@ fn has_garden(c: &Course, st: &Platform) -> bool {
     st.stop.code == "P154" && c.line.code.starts_with("K1")
 }
 
+// Cheonan (#25340, #27916, #27933): two low islands for the Gyeongbu line east of
+// the Line 1 ones. Offsets of their four roads from the road for Sinchang, and
+// that of the opposite Line 1 road, read from the OSM tracks every 50 m.
+#[rustfmt::skip]
+const CHEONAN: [[f64; 5]; 7] = [
+    [-35.5, -46., -50.8, -62., 32.1], [-35.8, -46.3, -50.6, -62.2, 32.1], [-35.9, -46.1, -50.3, -62.4, 32.1], [-35.5, -45.9, -49.9, -62.8, 32.4],
+    [-34.9, -45.6, -49.9, -62.8, 32.3], [-34.6, -45.5, -50., -62.5, 32.1], [-34.4, -45.5, -50.1, -62.3, 31.7],
+];
+fn beside_road(c: &Course, st: &Platform, d: f64, n: usize) -> f64 {
+    let u = clamp(((d - st.d) * c.dir + 150.) / 50., 0., 6.);
+    let at = |n: usize| between(|k| CHEONAN[k][n - 1], CHEONAN.len(), u);
+    if c.dir == 1. { at(n) } else { at(5) - at(n) }
+}
 /// Distance between the two Line 1 roads near a station with other roads in
 /// between.
 pub fn wide_spread(c: &Course, st: &Platform, d: f64) -> Option<f64> {
@@ -177,7 +199,12 @@ fn wide_road(c: &Course, st: &Platform, plan: &Plan, d: f64, n: usize) -> f64 {
     let t = (d - st.d) * c.dir;
     let gap = gap_at(c, d);
     let inner = siding_at(c, d) + 4.3;
-    let at = |n: usize| clamp(mapped(plan, t, n), inner, gap - inner);
+    // Two roads leave each other room where the islands are drawn wider than mapped.
+    let pair = plan.roads[0].len() == 3;
+    let at = |n: usize| {
+        let room = |k: usize| if pair { k as f64 * 4.2 } else { 0. };
+        clamp(mapped(plan, t, n), inner + room(n - 1), gap - inner - if pair { (2. - n as f64) * 4.2 } else { 0. })
+    };
     let mut x = at(n);
     // Three roads: the middle one is centred along the platforms.
     if n == 2 && plan.roads[0].len() == 4 {
@@ -227,7 +254,9 @@ struct Spot<'a> {
 /// Indices of the stations with a plan.
 struct Near(Vec<usize>);
 fn locate(c: &Course, x: f64, z: f64) -> Option<Spot<'_>> {
-    let near = c.memo.get(|| Near(c.stations.iter().enumerate().filter(|(_, st)| plan_of(c, st).is_some() || four_of(c, st).is_some()).map(|(i, _)| i).collect()));
+    let near = c.memo.get(|| {
+        Near(c.stations.iter().enumerate().filter(|(_, st)| plan_of(c, st).is_some() || four_of(c, st).is_some()).map(|(i, _)| i).collect())
+    });
     let close = |st: &&Platform| js::pow(x - st.stop.x, 2.) + js::pow(z - st.stop.y, 2.) < 760. * 760.;
     let st = near.0.iter().map(|&i| &c.stations[i]).find(close)?;
     let mut d = st.d;
@@ -323,6 +352,20 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
         if has_garden(c, st) && !st.absent {
             shrub_bed(b, st, a, z);
         }
+        if c.line.code.starts_with("K1") && st.stop.code == "P169" && !st.absent {
+            for n in [1, 3] {
+                let road = |d: f64, n: usize| beside_road(c, st, d, n);
+                let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
+                let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
+                low_platform(
+                    b,
+                    st,
+                    a,
+                    z,
+                    Low { from: -125., to: 135., hall: None, paving: 0x77706b, green: true, axis: &axis, half: &half },
+                );
+            }
+        }
         let Some(plan) = plan_of(c, st) else { continue };
         // Ballast between the roads, where the plain between two banks would show.
         let [from, to] = [plan.roads[0][0] - 30., plan.roads[plan.roads.len() - 1][0] + 60.].map(|t| st.d + c.dir * t);
@@ -397,7 +440,7 @@ fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
     };
     bed(Mat::CEMENT, &[P(-1., -0.6), P(-1., 0.5), P(-0.93, 0.5)], 0x6f6a63, 1.);
     bed(Mat::CEMENT, &[P(0.93, 0.5), P(1., 0.5), P(1., -0.6)], 0x6f6a63, 1.);
-    bed(Mat::STONE, &[P(-0.93, 0.49), P(-0.4, 0.56), P(0.4, 0.56), P(0.93, 0.49)], 0x9c8460, 1.6);
+    bed(Mat::STONE, &[P(-0.93, 0.49), P(-0.4, 0.56), P(0.4, 0.56), P(0.93, 0.49)], 0x908b80, 1.6);
     if !b.kit.has(FOLIAGE) {
         return;
     }
@@ -410,8 +453,11 @@ fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
             continue;
         }
         let v = b.coord(d, axis(d) + c.dir * (rng.next() * 4.4 - 2.2), 0.5);
-        let height = 1. + rng.next() * 0.5;
-        tree(b, v.x, v.y, v.z, height, &rng, 2. + rng.next() * 1.3, true);
+        // Clipped mounds (#797): a few low crowns grown into one.
+        let wide = 0.8 + rng.next() * 0.5;
+        for [p, q] in [[0., 0.], [1., 0.3], [-1., -0.25], [0.2, 0.8]] {
+            tree(b, v.x + p * wide * 0.75, v.y, v.z + q * wide * 0.75, 1.5 + rng.next() * 0.35, &rng, wide * 1.7, true);
+        }
     }
 }
 fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
@@ -466,7 +512,13 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         }
         let under = d >= hall[0] && d < hall[1];
         let x = axis(d);
-        let top = if under { 6.2 } else if green { 4.3 } else { 4.8 };
+        let top = if under {
+            6.2
+        } else if green {
+            4.3
+        } else {
+            4.8
+        };
         if green {
             b.box_(Mat::PAINT, d, x, (top + HEIGHT) / 2., 0.3, top - HEIGHT, 0.3, if under { 0xcfcabd } else { 0x5d9378 });
             b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.34, 0.14, 0.34, 0x2b2d2e);

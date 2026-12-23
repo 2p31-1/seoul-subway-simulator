@@ -2,7 +2,8 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
+import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -47,8 +48,10 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       b.block(mat,x+c*u+s*v,y+h,z-s*u+c*v,a,bh,d,color,yaw)
     const frame=0x959fa0,dark=0x303b40
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
+    const kind=exitShape(e),{shape}=kind,own=shape!=='plain'||form.slope||form.cap||form.truss||form.barrel
     const site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint,glaze:form.glaze}
     const [over,pane]=form.glaze??[]
+    /** These roofs bring their own posts and panes. */
     const skirt=y-low+.25
     // Exits stand on pale granite. The scanned granite map is dark brown.
     box('base',0,-skirt/2,0,w,skirt,l,0x999991)
@@ -78,11 +81,13 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       // Only the mouth is above the terrain. Keep the opaque pavement
       // intact and use progressively darker tread strips at the threshold.
       box('rubber',0,.015,.39,w-.31,.03,l-.84,0x1b2021)
-      for(let i=0;i<6;i++){
+      const flights=lanes(w,form.mouth)
+      for(const {kind,u,width} of flights)if(kind==='s')for(let i=0;i<6;i++){
         const v=front+.91+i*.305
-        box('granite',0,.099-i*.012,v,w-.49,.061,.304,0x787875-0x101010*i)
-        box('steel',0,.135-i*.012,v-.13,w-.58,.012,.033,0xb3b3af-0x151515*i)
+        box('granite',u,.099-i*.012,v,width,.061,.304,0x787875-0x101010*i)
+        box('steel',u,.135-i*.012,v-.13,width-.09,.012,.033,0xb3b3af-0x151515*i)
       }
+      if(form.mouth)escalatorHeads(b,e,site,flights)
       box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
     if(form.round)roundWalls(b,e,site)
@@ -98,17 +103,24 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
         const v=front+.11+i*(l-.22)/n
         box('steel',u,.679,v,.096,.78,.083,frame)
         box('steel',u-sign*.07,.86,v,.17,.04,.04,frame)
-        if(canopy&&!form.slope&&!form.cap)box('steel',u,1.87,v,.112,1.89,.112,tint)
+        if(canopy&&!own)box('steel',u,1.87,v,.112,1.89,.112,tint)
       }
-      if(!canopy||form.slope||form.cap)continue
+      if(!canopy||own)continue
       box('steel',u,2.79,0,.176,.167,l,tint)
       box('lamp',u-sign*.098,2.697,0,.083,.056,l*.61,0xf3f4e6)
       if(!form.pier&&(roof==='glass'||arch))box(pane===undefined?'glass':tinted,u,1.91,0,.029,1.69,l-.22,pane??0x87bfc7)
     }
-    if(form.stone)stonePosts(b,e,site)
-    if(form.iron)ironRail(b,e,site)
+    if(kind.stone)stonePosts(b,e,site)
+    if(kind.iron)ironRail(b,e,site)
     const fascia=form.cap?capRoof(b,e,site):undefined
-    if(form.slope)slopedRoof(b,e,site)
+    if(form.slope||shape==='slope')slopedRoof(b,e,site,form.bow)
+    else if(shape==='curve')frameRoof(b,e,site,curved(e))
+    else if(shape==='portal')portal(b,e,site)
+    else if(shape==='wedge')wedge(b,e,site)
+    else if(shape==='gate')gate(b,e,site)
+    else if(shape==='hood')hood(b,e,site)
+    else if(form.truss)trussRoof(b,e,site)
+    else if(form.barrel)barrelRoof(b,e,site,lanes(w,form.mouth))
     else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
@@ -126,13 +138,32 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
     const pole='Seoul exit '+(canopy?'pole ':'')+e.node
-    if(form.pole&&exitPole(b,e,site,form.pole,pole)&&!canopy)continue
+    if(kind.pole&&exitPole(b,e,site,kind.pole,pole)&&(!canopy||kind.bare))continue
     if(form.pier){pierSigns(b,e,site);continue}
+    const key='Seoul exit '+e.node,plate=board(e,shape)
+    if(plate){
+      const {h,v,width,height,size:[pw,ph],back:cased}=plate
+      if(cased)box('rubber',0,h,v,width+.05,height+.05,.12,dark)
+      if(!b.kit.has(key))b.kit.sign(key,canvasMap(pw,ph,(p,w,h)=>{
+        const title=(text:string,x:number,y:number,size:number,width:number,color='#f8f7ee')=>{
+          p.fillStyle=color;p.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';p.fillText(text,x,y,width)
+        }
+        p.fillStyle=plate.blue?'#2456a8':shape==='wedge'?'#8d8a84':shape==='hood'?'#5b5e62':'#26282b';p.fillRect(0,0,w,h)
+        p.textAlign='center';p.textBaseline='middle'
+        if(shape==='portal'){title(e.exit,w/2,h*.46,74,w-14,'#f2b92c');title(e.station,w/2,h*.88,17,w-8)}
+        else if(plate.blue){
+          p.fillStyle='#8fc31f';p.beginPath();p.arc(40,32,20,0,Math.PI*2);p.fill()
+          title(e.station,170,33,38,200);title(e.en,350,34,18,130);title(e.exit,478,33,42,50)
+        }else{title(e.station,170,33,40,250);title(e.en,375,35,20,140);title(e.exit,476,33,42,58,'#ffca34')}
+      }))
+      b.ownSign(key)
+      box(key,0,h,v-.066,width,height,.008,0xffffff)
+      continue
+    }
     const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+.097
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
-    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?w-.4:.465
+    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?Math.min(w-.4,3.3):.465
     box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
-    const key='Seoul exit '+e.node
     if(!b.kit.has(key)){
       const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{
         p.fillStyle='#24353e';p.fillRect(0,0,w,h)

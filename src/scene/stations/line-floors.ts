@@ -83,6 +83,8 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Mia: a dark band beside the yellow studs that steps inwards and breaks off.
   'K4/415':{period:6.4,pieces:[strip([1.15,1.5],0,2.4,0x55565a),strip([1.35,1.7],2.4,2.8,0x55565a),strip([1.55,1.9],2.8,5.2,0x55565a)]},
   'K4/434':{period:3.2,pieces:[strip([1.6,2.4],0,1.2,0x8b8a88),strip([2.8,3.6],1.6,2.8,0x8b8a88)]},
+  // Seoul Racecourse Park: orange granite among beige slabs.
+  'K4/436':{period:4.8,pieces:chequer(0xb8936f)},
   'K4/435':{period:4.8,pieces:chequer(0x8f8e84)},
   'K4/442':{period:4.8,pieces:[strip([2.8,3],0,4.8,0x7d7e80),strip([1.1,2.8],0,.2,0x7d7e80),strip([3,5.7],0,.2,0x7d7e80)]},
   'K4/425':{period:0,pieces:[strip([2.3,2.7],0,0,0x7d7d7c)]},
@@ -92,6 +94,10 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Ansan: the same tiles down the middle of one half, plain slabs elsewhere.
   // Which half they lie in is an estimate.
   'K4/453':{period:0,pieces:[],tiles:0xaab09f,inset:2.1,reach:[-96,8]},
+  // Baengma: dark slabs behind the yellow studs, some three and a half metres
+  // long (353). Their spacing along the track is an estimate.
+  'Kc/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
+  'KcS/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
   // Seoul Station: slanted grey bars inside a dark line, laid as steps.
   'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
 }

@@ -44,3 +44,16 @@ pub fn unfenced_at(c: &Course, d: f64) -> bool {
 /// beige of the video, which an sRGB hex colour cannot reach.
 pub const CUTTING_WALL: Color = Color { r: 1.5, g: 1.4, b: 1.2 };
 pub const CUTTING_CAP: Color = Color { r: 1.02, g: 0.96, b: 0.84 };
+pub const CUTTING_RECESS: Color = Color { r: 0.62, g: 0.58, b: 0.5 };
+/// The low end of the cutting between Baekseok and Daegok has a ribbed parapet
+/// on both sides. Cab view yHWBW80aEOk, the frame before the green road bridge.
+/// It starts where the wall top is below this height above the rail.
+pub const RIB_TOP: f64 = 2.8;
+pub fn ribbed_at(c: &Course, d: f64) -> bool {
+    if c.line.code != "K3" {
+        return false;
+    }
+    let at = c.before(d);
+    let next = c.stations.get(at.index + 1).unwrap_or(at);
+    matches!((&*at.stop.code, &*next.stop.code), ("313", "314") | ("314", "313"))
+}

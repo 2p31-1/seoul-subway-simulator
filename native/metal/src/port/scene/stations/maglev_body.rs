@@ -154,11 +154,24 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             let n = 4.;
             panel(s, Mat::BASE, [t, o, UNDER], [t, i, UNDER], [t, i, f + 0.3], [t, o, f + 0.3], PANEL_PALE);
             panel(s, Mat::GLASS, [t, o, f + 0.3], [t, i, f + 0.3], [t, i, f + base], [t, o, f + base], 0x4f93c4);
+            // The panes are a deep blue: photos 55573 and 8822. More sheets of the
+            // same thin glass, as one of them hardly tints what lies behind.
+            for l in [0.02, 0.04, 0.06, 0.08, 0.1] {
+                let t = t - e * l;
+                panel(s, Mat::GLASS, [t, o, f + 0.3], [t, i, f + 0.3], [t, i, f + base], [t, o, f + base], 0x154a8c);
+            }
             for j in js::range_to(0., n) {
                 mass(s, Mat::PAINT, t + e * 0.03, o + (i - o) * j / n, (f + 0.3 + f + base) / 2., 0.09, base - 0.3, 0.1, 0xe4e6e4);
             }
             for y in [f + 0.3, f + 1.8, f + 3.3] {
                 mass(s, Mat::PAINT, t + e * 0.03, (o + i) / 2., y, js::abs(i - o), 0.08, 0.1, 0xe4e6e4);
+            }
+            // Joints of the tiles below the glass: photo 8822.
+            for y in js::upto(UNDER + 0.9, f, 0.9) {
+                mass(s, Mat::STEEL, t + e * 0.02, (o + i) / 2., y, js::abs(i - o), 0.025, 0.02, 0xa9afb1);
+            }
+            for j in js::range(1., 6.) {
+                mass(s, Mat::STEEL, t + e * 0.02, o + (i - o) * j / 6., (UNDER + f + 0.3) / 2., 0.025, f + 0.3 - UNDER, 0.02, 0xa9afb1);
             }
             // Room floor between the platform end and this wall.
             let end = if e < 0. { -18.6 } else { 18.6 };
@@ -245,7 +258,7 @@ fn disc(s: &Shed, form: &Form) {
             let ((u, y, color), (v, h, _)) = (pair[0], pair[1]);
             panel(s, Mat::BASE, at(i, u, y), at(i + 1., u, y), at(i + 1., v, h), at(i, v, h), color);
         }
-        panel(s, Mat::STEEL, at(i, -2.4, 1.9), at(i + 1., -2.4, 1.9), at(i + 1., -4.6, 3.1), at(i, -4.6, 3.1), 0x4f8fc4);
+        panel(s, Mat::BASE, at(i, -2.4, 1.9), at(i + 1., -2.4, 1.9), at(i + 1., -4.6, 3.1), at(i, -4.6, 3.1), 0x2b72b4);
         bar(s, at(i, -2.4, 1.93), at(i, -4.6, 3.13), 0.05, 0xe6eaeb);
         panel(s, Mat::BASE, at(i, -4.6, 3.1), at(i + 1., -4.6, 3.1), peak, peak, 0xc3c9cc);
         // Pale eaves, and the brown deck between the skylights over the platforms.

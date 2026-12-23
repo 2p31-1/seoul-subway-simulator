@@ -11,7 +11,7 @@ use super::shell_exits::shell_exits;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{UNDERPASS_DROP, stair_holes, under_deck, underpass_steps};
@@ -354,6 +354,16 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
             }
         });
         end_walls(b, [low - 0.1, high + 0.1], c, s, st.edge + c + 0.5, wall + 0.9, ridge + 0.75);
+        if geomam {
+            // Large pale green tiles face the platform at the Dokjeong end (#19365).
+            let ahead = b.course.dir > 0.;
+            let d = if ahead { low + 0.02 } else { high - 0.02 };
+            let (u, v) = (st.edge + c + 0.52, wall - 0.05);
+            let (p, q) = if ahead == (s > 0.) { (u, v) } else { (v, u) };
+            let top = eave + 0.3;
+            let corner = |u: f64, h: f64| b.coord(d, x(u), h);
+            b.quad(mat("square-tile"), corner(p, f), corner(q, f), corner(q, top), corner(p, top), tint(0xa3c9b8, 2.6), 2.);
+        }
     }
     frames(low, high, if geomam { 4.5 } else { 4.1 }, |d, _, _| b.box_(Mat::PAINT, d, c, ridge - 0.2, 2. * open, 0.34, 0.22, PALE));
 }
@@ -467,16 +477,28 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
             }
             continue;
         }
-        b.sweep(
-            Mat::PAINT,
-            a + 1.,
-            z - 1.,
-            &[P(x(u - 0.11), lamp_y - 0.01), P(x(u - 0.07), lamp_y + 0.08), P(x(u + 0.07), lamp_y + 0.08), P(x(u + 0.11), lamp_y - 0.01)],
-            0xd6d7d3,
-            1.,
-            3.2,
-        );
-        b.sweep(Mat::LAMP, a + 1., z - 1., &[P(x(u - 0.045), lamp_y - 0.045), P(x(u + 0.045), lamp_y - 0.045)], 0xf4f8ff, 1., 3.2);
+        // The row over the doors lies as a pale streak on the polished floor.
+        if u == rows[0] {
+            b.sweep(Mat::REFLECTION, a + 1., z - 1., &[P(x(u + 0.1), f + 0.021), P(x(u + 0.5), f + 0.021)], tint(0xffffff, 3.), 0.4, 3.2);
+        }
+        let row = |lo: f64, hi: f64| {
+            let case = [
+                P(x(u - 0.11), lamp_y - 0.01),
+                P(x(u - 0.07), lamp_y + 0.08),
+                P(x(u + 0.07), lamp_y + 0.08),
+                P(x(u + 0.11), lamp_y - 0.01),
+            ];
+            b.sweep(Mat::PAINT, lo, hi, &case, 0xd6d7d3, 1., 3.2);
+            b.sweep(Mat::LAMP, lo, hi, &[P(x(u - 0.045), lamp_y - 0.045), P(x(u + 0.045), lamp_y - 0.045)], 0xf4f8ff, 1., 3.2);
+        };
+        if st.stop.code == "I207" {
+            // Geomam has single fittings with gaps between them (#19365, #7996).
+            for i in js::range(0., f64::INFINITY).take_while(|i| a + 1.4 + i * 1.62 + 1.24 < z - 1.) {
+                row(a + 1.4 + i * 1.62, a + 2.64 + i * 1.62);
+            }
+        } else {
+            row(a + 1., z - 1.);
+        }
         for d in js::upto(a + 3., z - 1., 7.7) {
             b.pole(Mat::STEEL, d, x(u), (ceiling + lamp_y) / 2., 0.017, ceiling - lamp_y, 0xb9bbb8);
         }

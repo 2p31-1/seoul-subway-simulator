@@ -77,12 +77,22 @@ test('side platforms only have columns beside the stairs and keep the door passa
 })
 
 test('a platform with one pier has it where the stairs land',()=>{
-  for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
+  for(const dir of [1,-1])for(const [route,id,key] of [['K7','747','post-tile-flat'],['K7','739','post-tile-flat']]){
     const {posts}=furnish(route,id,dir)
     const piers=posts.filter(p=>p.key===key)
     assert.equal(posts.length,piers.length,'no round columns')
     assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
+})
+
+test('round columns go on past the pier, or one stands before the stairs',()=>{
+  for(const dir of [1,-1])for(const [route,id,count] of [['K8','819',3],['K7','743',6]]){
+    const {posts}=furnish(route,id,dir),round=posts.filter(p=>p.key==='post-tile'),flat=posts.filter(p=>p.key==='post-tile-flat')
+    assert.equal(flat.length,2,id);assert.equal(round.length,count*2,id)
+    assert.ok(round.every(p=>p.d>-.1&&p.d<6.2*count))
+  }
+  const {posts}=furnish('K8','824',1)
+  assert.ok(posts.length===2&&posts.every(p=>p.key==='post-tile'&&p.d<-12&&p.d>-14))
 })
 
 test('benches and lockers of a side platform stand on the wall side',()=>{
@@ -203,8 +213,8 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
 })
 
 test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
-  // Lines 7 and 8 have open flights with railings.
-  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','337',true,true]])for(const dir of [1,-1]){
+  // Lines 7 and 8 have open flights with railings; Sinsa (337) has stone walls instead of tiles.
+  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','336',true,true],['K3','337',true,false]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})

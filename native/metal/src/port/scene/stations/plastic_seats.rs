@@ -199,7 +199,11 @@ fn prism(top: f64) -> Arc<Geometry> {
     for k in 1..7 {
         index.extend([lid, lid + k, lid + k + 1]);
     }
-    Arc::new(Geometry::from_lists(&index.iter().map(|&i: &u32| i as usize).collect::<Vec<_>>(), &p, None, Some(&uv), None).compute_vertex_normals().bound())
+    Arc::new(
+        Geometry::from_lists(&index.iter().map(|&i: &u32| i as usize).collect::<Vec<_>>(), &p, None, Some(&uv), None)
+            .compute_vertex_normals()
+            .bound(),
+    )
 }
 static EIGHT: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(1.));
 static TAPER: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(0.62));
@@ -383,18 +387,11 @@ pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
         ("K3", "315") => 0x8a4a34,
         ("K3", "316") => 0x8d4630,
         ("K3", "329") => 0xb07a45,
-        ("K3", "343") => 0x9a7a4e,
-        ("K3", "344") => 0xa8743f,
         ("K3", "349") => 0x6a4632,
-        ("K4", "405" | "406") => 0xa8794f,
-        ("K4", "408") => 0xb08a5c,
-        ("K4", "409") => 0x7d4a34,
-        ("K4", "410") => 0xc0853f,
         ("K4", "415") => 0x9a7446,
         ("K4", "416") => 0x6a4634,
         ("K4", "420") => 0xb98a50,
         ("K4", "421") => 0xc3c7c9,
-        ("K4", "422") => 0xb0622f,
         ("K4", "423") => 0x7a4f30,
         ("K4", "433") => 0x8a4f30,
         ("K4", "437" | "441") => 0xb98a55,
@@ -406,6 +403,131 @@ pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
         ("K4", "456") => 0x9a5a3a,
         _ => return None,
     })
+}
+
+/// Benches with a frame of their own, read from the photographs in
+/// docs/seoul-line34-platforms.md. Sizes are estimates.
+#[derive(Clone, Copy)]
+enum Frame {
+    /// Slab between flat steel loops: how many, and their height above the seat.
+    Loop(f64, f64),
+    /// Planks between two granite blocks.
+    Stone,
+    /// Slatted seat and back between cast ends.
+    Iron,
+    /// Plank on two log trestles.
+    Logs,
+    /// One sheet bent down to the floor at both ends.
+    Fold,
+    /// Cross slats on a steel rail.
+    Slats,
+    /// Two grey boxes.
+    Cubes,
+    /// A long stone shelf along the wall.
+    Ledge,
+}
+/// The seat and its frame, by colour.
+fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
+    Some(match station {
+        ("K4", "405") => (Frame::Loop(2., 0.09), 0xa06a42, 0x9da1a3),
+        ("K4", "406") => (Frame::Loop(2., 0.09), 0xb0885a, 0x9da1a3),
+        ("K4", "408") => (Frame::Loop(2., 0.09), 0xb88f60, 0x9da1a3),
+        ("K4", "418") => (Frame::Loop(2., 0.2), 0xc4c4c2, 0xcfcfcd),
+        ("K4", "427") => (Frame::Loop(3., 0.24), 0xd8d8d4, 0x6d7072),
+        ("K4", "434") => (Frame::Loop(2., 0.24), 0xa8a9a8, 0x7c8082),
+        ("K3", "343") => (Frame::Stone, 0x9c7448, 0xa9a8a0),
+        ("K3", "344") => (Frame::Stone, 0x9a6e42, 0xc3c0b6),
+        ("K4", "409") => (Frame::Stone, 0x7d4430, 0x8b857a),
+        ("K3", "341") => (Frame::Iron, 0x7c2f2a, 0x2b2426),
+        ("K3", "346") => (Frame::Iron, 0x33363a, 0x4d4335),
+        ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
+        ("K4", "422") => (Frame::Fold, 0xb0622f, 0xb0622f),
+        ("K3", "347") => (Frame::Slats, 0x8f6240, 0x8f9395),
+        ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
+        ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
+        _ => return None,
+    })
+}
+fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64, s: f64, f: f64) {
+    let mut long = 1.9;
+    match kind {
+        Frame::Loop(arms, rise) => {
+            let top = 0.45 + rise;
+            b.box_(Mat::PAINT, d, x, f + 0.42, 0.44, 0.05, long - 0.1, seat);
+            b.box_(Mat::STEEL, d, x, f + 0.375, 0.36, 0.04, long - 0.1, frame);
+            for i in js::range(0., arms) {
+                let at = d + (i / (arms - 1.) - 0.5) * long;
+                let end = i == 0. || i == arms - 1.;
+                let from = if end { 0. } else { 0.44 };
+                b.box_(Mat::STEEL, at, x, f + top, 0.5, 0.03, 0.08, frame);
+                for q in [-0.235, 0.235] {
+                    b.box_(Mat::STEEL, at, x + q, f + (from + top) / 2., 0.03, top - from, 0.08, frame);
+                }
+                if end {
+                    b.box_(Mat::STEEL, at, x, f + 0.015, 0.5, 0.03, 0.08, frame);
+                }
+            }
+        }
+        Frame::Stone => {
+            long = 2.1;
+            for q in [-0.13, 0.13] {
+                b.box_(Mat::PAINT, d, x + q, f + 0.4, 0.24, 0.09, 1.5, seat);
+            }
+            for q in [-0.92, 0.92] {
+                b.box_(Mat::BASE, d + q, x, f + 0.24, 0.52, 0.48, 0.36, frame);
+            }
+        }
+        Frame::Iron => {
+            for q in [-0.18, -0.06, 0.06, 0.18] {
+                b.box_(Mat::PAINT, d, x - s * q, f + 0.43, 0.095, 0.035, 1.7, seat);
+            }
+            for (q, y) in [(0.25, 0.54), (0.275, 0.66), (0.3, 0.78), (0.325, 0.9)] {
+                b.box_(Mat::PAINT, d, x + s * q, f + y, 0.03, 0.095, 1.7, seat);
+            }
+            for q in [-0.83, 0.83] {
+                b.box_(Mat::STEEL, d + q, x - s * 0.21, f + 0.32, 0.05, 0.64, 0.05, frame);
+                b.box_(Mat::STEEL, d + q, x + s * 0.26, f + 0.46, 0.05, 0.92, 0.05, frame);
+                b.box_(Mat::STEEL, d + q, x, f + 0.64, 0.5, 0.04, 0.06, frame);
+                b.box_(Mat::STEEL, d + q, x, f + 0.39, 0.44, 0.05, 0.05, frame);
+            }
+        }
+        Frame::Logs => {
+            b.box_(Mat::PAINT, d, x, f + 0.43, 0.46, 0.09, long, seat);
+            for q in [-0.55, 0.55] {
+                b.box_(Mat::PAINT, d + q, x, f + 0.1, 0.62, 0.2, 0.2, frame);
+                b.box_(Mat::PAINT, d + q, x, f + 0.29, 0.3, 0.19, 0.18, frame);
+            }
+        }
+        Frame::Fold => {
+            b.box_(Mat::PAINT, d, x, f + 0.43, 0.46, 0.045, long, seat);
+            for q in [-0.94, 0.94] {
+                b.box_(Mat::PAINT, d + q, x, f + 0.21, 0.46, 0.41, 0.045, seat);
+            }
+        }
+        Frame::Slats => {
+            for i in js::range(0., 12.) {
+                let o = i - 5.5;
+                b.box_(Mat::PAINT, d + o * 0.158, x, f + 0.41 + 0.0011 * (o * o), 0.5, 0.05, 0.11, seat);
+            }
+            b.box_(Mat::STEEL, d, x, f + 0.35, 0.1, 0.05, 1.8, frame);
+            for q in [-0.62, 0.62] {
+                b.box_(Mat::STEEL, d + q, x, f + 0.17, 0.3, 0.34, 0.05, frame);
+            }
+        }
+        Frame::Ledge => {
+            long = 5.2;
+            b.box_(Mat::PAINT, d, x + s * 0.12, f + 0.4, 0.5, 0.1, long, seat);
+            b.box_(Mat::PAINT, d, x + s * 0.18, f + 0.23, 0.36, 0.24, long - 0.06, seat);
+            b.box_(Mat::RUBBER, d, x + s * 0.2, f + 0.055, 0.32, 0.11, long - 0.06, frame);
+        }
+        Frame::Cubes => {
+            for q in [-0.48, 0.48] {
+                b.box_(Mat::PAINT, d + q, x, f + 0.21, 0.42, 0.42, 0.9, seat);
+                b.box_(Mat::RUBBER, d + q, x, f + 0.425, 0.05, 0.012, 0.6, frame);
+            }
+        }
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.03, 1.25, long + 1.1, 0., 0xffffff, -PI / 2.);
 }
 
 /// Wall benches that are neither moulded seats nor timber slabs.
@@ -438,6 +560,10 @@ pub fn window_seat(station: (&str, &str)) -> bool {
 /// has none.
 pub fn wall_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f64) -> bool {
     const TUBE: u32 = 0x6d7274;
+    if let Some(framed) = frame(station) {
+        framed_seat(b, framed, d, x, s, f);
+        return true;
+    }
     let Some(kind) = wall_seats(station) else { return false };
     let shade = |width: f64, length: f64| b.face(Mat::SHADOW, d, x, f + 0.03, width, length, 0., 0xffffff, -PI / 2.);
     match kind {

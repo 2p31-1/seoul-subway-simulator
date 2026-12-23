@@ -34,4 +34,14 @@ export function unfencedAt(c:Course,d:number){
  * texture is dark brown. A linear tint above 1 brings the walls to the pale
  * beige of the video, which an sRGB hex colour cannot reach.
  */
-export const cutting={wall:new Color(1.5,1.4,1.2),cap:new Color(1.02,.96,.84)} as const
+export const cutting={wall:new Color(1.5,1.4,1.2),cap:new Color(1.02,.96,.84),
+  recess:new Color(.62,.58,.5)} as const
+/** The low end of the cutting between Baekseok and Daegok has a ribbed parapet
+ * on both sides. Cab view yHWBW80aEOk, the frame before the green road bridge.
+ * It starts where the wall top is below this height above the rail. */
+export const ribTop=2.8
+export function ribbedAt(c:Course,d:number){
+  if(c.line.code!=='K3')return false
+  const at=c.before(d),next=c.stations[at.index+1]??at
+  return Math.min(+at.stop.code,+next.stop.code)===313&&Math.max(+at.stop.code,+next.stop.code)===314
+}

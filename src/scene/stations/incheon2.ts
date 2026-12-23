@@ -182,6 +182,12 @@ function deck({b,st,a,z,c,r,f}:Section){
       }
     })
     endWalls(b,[low-.1,high+.1],c,s,st.edge+c+.5,wall+.9,ridge+.75)
+    if(geomam){
+      // Large pale green tiles face the platform at the Dokjeong end (#19365).
+      const dir=b.course.dir,d=dir>0?low+.02:high-.02,[u,v]=[st.edge+c+.52,wall-.05],flip=(dir>0)===(s>0)
+      const [p,q]=flip?[u,v]:[v,u]
+      b.quad('square-tile',b.coord(d,x(p),f),b.coord(d,x(q),f),b.coord(d,x(q),eave+.3),b.coord(d,x(p),eave+.3),tint(0xa3c9b8,2.6),2)
+    }
   }
   frames(low,high,geomam?4.5:4.1,d=>b.box('paint',d,c,ridge-.2,2*open,.34,.22,white))
 }
@@ -252,8 +258,15 @@ function platform({b,st,labels,f,a,z,c,r}:Section,s:number,kind:Kind){
       for(let d=a+2;d<z;d+=4.4)b.box('lamp',d,x(u),lampY,.3,.04,1.2,0xf4f8ff)
       continue
     }
-    b.sweep('paint',a+1,z-1,[[x(u-.11),lampY-.01],[x(u-.07),lampY+.08],[x(u+.07),lampY+.08],[x(u+.11),lampY-.01]],0xd6d7d3)
-    b.sweep('lamp',a+1,z-1,[[x(u-.045),lampY-.045],[x(u+.045),lampY-.045]],0xf4f8ff)
+    // The row over the doors lies as a pale streak on the polished floor.
+    if(u===rows[0])b.sweep('reflection',a+1,z-1,[[x(u+.1),f+.021],[x(u+.5),f+.021]],tint(0xffffff,3),.4)
+    const row=(lo:number,hi:number)=>{
+      b.sweep('paint',lo,hi,[[x(u-.11),lampY-.01],[x(u-.07),lampY+.08],[x(u+.07),lampY+.08],[x(u+.11),lampY-.01]],0xd6d7d3)
+      b.sweep('lamp',lo,hi,[[x(u-.045),lampY-.045],[x(u+.045),lampY-.045]],0xf4f8ff)
+    }
+    // Geomam has single fittings with gaps between them (#19365, #7996).
+    if(st.stop.code==='I207')for(let i=0;a+1.4+i*1.62+1.24<z-1;i++)row(a+1.4+i*1.62,a+2.64+i*1.62)
+    else row(a+1,z-1)
     for(let d=a+3;d<z-1;d+=7.7)b.pole('steel',d,x(u),(ceiling+lampY)/2,.017,ceiling-lampY,0xb9bbb8)
   }
   if(kind!=='hall'){

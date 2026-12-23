@@ -4,15 +4,17 @@
 //! described by a plan: lined wall, hood over the screen doors, ceiling with
 //! its fixtures, posts, floor inlays and two banks of stairs and escalators.
 use super::incheon2::{band, seat, stone};
-use super::incheon2_underground::{Along, Lateral, access, hang, hood, lid, span, tubes};
+use super::incheon2_underground::{Along, Lateral, access, hall_sill, hang, hood, lid, span, tubes};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
+use crate::scene::platform_finish::{GLOSS_PAVING, floor_finish};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
@@ -64,7 +66,19 @@ pub struct Post {
 }
 impl Post {
     pub const fn new(kind: Kind, color: u32) -> Self {
-        Self { kind, color, stripes: &[], rings: false, fine: false, base: None, sash: None, zigzag: None, halo: None, crown: false, dim: 1. }
+        Self {
+            kind,
+            color,
+            stripes: &[],
+            rings: false,
+            fine: false,
+            base: None,
+            sash: None,
+            zigzag: None,
+            halo: None,
+            crown: false,
+            dim: 1.,
+        }
     }
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -257,11 +271,12 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         if style.hood == Hood::Flat {
             side.flat(a, z, y);
         } else {
-            hood(b, a, z, &x, f, roof, y, false, white);
+            hood(b, a, z, &x, f, roof, y, false, white, false);
         }
         side.ceiling(style.hood, pale);
         for k in [-1., 1.] {
-            access(b, &x, width, f, roof, upper, &line.bank(k, bank), white, dir * k, false, false);
+            let cut = if dir * k > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
+            access(b, &x, width, f, roof, upper, &line.bank(k, bank), white, dir * k, false, false, cut);
         }
         side.pavement();
         if let Some(post) = &plan.posts {
@@ -316,6 +331,15 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         row(boards.exit, 2.3, [2.08, f + 2.68, 0.44], labels.exit, 0xe9c51d);
         row(boards.led, 2., [2.1, f + 2.7, 0.6], labels.led, 0x15171a);
     }
+}
+
+/// Whether the lamps show in the floor of the station around `d`.
+pub fn mirrors(b: &Batch, d: f64) -> bool {
+    floor_finish(&b.course.line.code, &b.course.nearest(d).stop.code, false) == GLOSS_PAVING
+}
+/// A ceiling light mirrored in the polished floor, fixed below its lamp.
+pub fn glint(b: &Batch, d: f64, x: f64, f: f64, w: f64, l: f64) {
+    b.face(Mat::REFLECTION, d, x, f + 0.021, w * 1.25, l * 0.8, 0., tint(0xffffff, 5.), -HALF);
 }
 
 /// Piers between the tracks, under the beam.
@@ -488,7 +512,15 @@ impl Side<'_> {
         let &Self { b, x, f, roof, end, .. } = self;
         let sill = f + 3.21;
         b.sweep(Mat::BASE, a, z, &[P3(x(0.05), sill, 0.4), P3(x(0.05), y + 0.16, 0.3)], 0x9b9d9e, 1., 3.2);
-        b.sweep(Mat::PAINT, a, z, &[P3(x(0.05), sill, 0.6), P3(x(0.3), sill, 0.84), P3(x(0.32), roof, 1.)], tint(0xd2d2d0, 3.), 1., 3.2);
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P3(x(0.312), f + 2.905, 0.8), P3(x(0.314), sill, 0.86), P3(x(0.322), roof, 1.)],
+            tint(0xd2d2d0, 3.),
+            1.,
+            3.2,
+        );
         for (t, _) in span(-end + 0.5, end - 0.5, 2.1) {
             let p = |t: f64, u: f64, h: f64| b.coord(self.at(t), x(u), h);
             let (lo, hi) = (t - 0.007, t + 0.007);
@@ -508,6 +540,13 @@ impl Side<'_> {
         let lit = |(lo, hi): (f64, f64), u: f64, v: f64| {
             b.sweep(Mat::LIGHT, lo, hi, &[P3(x(u), roof, 0.8), P3(x((u + v) / 2.), roof, 1.), P3(x(v), roof, 0.82)], pale, 1., 2.1);
         };
+        let f = roof - 3.55;
+        let gloss = mirrors(b, at(0.));
+        if gloss && style != Hood::Flat {
+            // The unbroken light over the doors lies as one pale streak on the stone.
+            let (lo, hi) = line.run(-end + 0.3, end - 0.3);
+            b.sweep(Mat::REFLECTION, lo, hi, &[P(x(1.06), f + 0.021), P(x(1.4), f + 0.021)], tint(0xffffff, 3.), 0.34, 3.2);
+        }
         let whole = line.run(-end, end);
         lit(whole, from, inner);
         for (p, q) in bays {
@@ -609,6 +648,15 @@ impl Side<'_> {
                     continue;
                 }
                 let (d, q) = (at(t), x(u));
+                if gloss {
+                    let (w, l) = match kind {
+                        Lamp::Disc => (0.3, 0.34),
+                        Lamp::Square => (0.57, 0.8),
+                        Lamp::Cross => (1.24, 0.3),
+                        Lamp::Long => (0.3, 1.5),
+                    };
+                    glint(b, d, q, f, w, l);
+                }
                 match kind {
                     Lamp::Disc => b.pole(Mat::LAMP, d, q, roof - 0.008, 0.11, 0.02, 0xf4f6ff),
                     Lamp::Square => {
@@ -761,13 +809,16 @@ impl Side<'_> {
         let &Self { b, plan, x, width, f, end, bank, inner, .. } = self;
         let at = |t: f64| self.at(t);
         let wide = |t: f64| if self.beside(t, RAIL) { inner } else { width };
+        let gloss = mirrors(b, at(0.));
+        let key = if gloss { GLOSS_PAVING } else { Mat::GRANITE };
+        let shade = |c: u32, gain: f64| if gloss { crate::geom::color(c) } else { stone(c, gain) };
         let tile = |t: f64, u: f64, w: f64, l: f64, c: u32| {
-            b.box_(Mat::GRANITE, at(t), x(u), f + 0.004, w, 0.007, l, stone(c, 4.));
+            b.box_(key, at(t), x(u), f + 0.004, w, 0.007, l, shade(c, 4.));
         };
         // Diamonds of pinkish stone, about four slabs each.
         let gem = |t: f64, u: f64, e: f64, c: u32| {
             let p = |o: f64, q: f64| b.coord(at(t) + o, x(u) + q, f + 0.006);
-            b.quad(Mat::GRANITE, p(-e, 0.), p(0., e), p(e, 0.), p(0., -e), stone(c, 4.8), 1.);
+            b.quad(key, p(-e, 0.), p(0., e), p(e, 0.), p(0., -e), shade(c, 4.8), 1.);
         };
         let dark = plan.inlay;
         match plan.floor {

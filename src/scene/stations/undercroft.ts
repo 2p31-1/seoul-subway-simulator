@@ -13,7 +13,8 @@ const crofts:Record<string,Croft>={
   K324:{reach:23,pier:0xd9d8d0,size:1.04,row:0,round:true,dark:0x4a4743},
   K126:{reach:25,flat:0xd9d5ca,pier:0xeceded,size:.86,row:0,round:true,band:0x2f5f86},
   K124:{reach:24,flat:0xdedcd2,pier:0xe6e3d8,size:.9,row:0},
-  K323:{reach:14,flat:0x9d978c,pier:0xdcdad2,size:.86,row:0}
+  // Two piers stand either side of the escalators (5774).
+  K323:{reach:14,flat:0x9d978c,pier:0xdcdad2,size:.78,row:1.62}
 }
 const croft=(c:Course,st:Platform)=>/^Kc/.test(c.line.code)?crofts[st.stop.code]:undefined
 export const undercroft=(c:Course,st:Platform)=>croft(c,st)?.reach??0
@@ -57,7 +58,8 @@ export function croftBay(b:Batch,st:Platform,from:number,to:number,left:number,r
   for(const k of lamps)b.sweep('lamp',from+.3,to-.3,[[mid+k*w-.06,under-.05],[mid+k*w+.06,under-.05]].reverse() as [number,number][],0xfff4de)
 }
 
-/** Concourse on either side of the common 14 m bridge. */
+/** Concourse on either side of the common 14 m bridge, for as long as nobody
+ * can enter it (bridge-hall.ts). */
 export function croftHall(b:Batch,st:Platform,d:number,left:number,right:number,reach:number){
   const {wall=0xc9c8c1,glass=0x9fb8bd,trim=0xaeb3b3,frame=0xd5d8d6}=hallLook(b.course,st)??{}
   const x=(left+right)/2,span=right-left+2.6,length=reach-7.1

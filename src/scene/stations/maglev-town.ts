@@ -117,8 +117,18 @@ const gold=(d:Pen,plan:P[])=>{
   plan.forEach((a,i)=>{for(let y=2;y<16;y+=2)d.wall(a,plan[(i+1)%plan.length],y,y+.1,0xb07d1d,.06)})
 }
 
+/** One storey of dark glass under a pale flat roof. */
+const low=(d:Pen,plan:P[])=>{
+  d.prism(plan,-3,3.4,0x4a575c)
+  plan.forEach((a,i)=>d.wall(a,plan[(i+1)%plan.length],3,4,0xd3d7d7,.5))
+  d.lid(plan,4,0xb4bcbf)
+}
+
 const pale=(h:number,floors:number):Grid=>({kind:'grid',h,floors,bay:4,base:5,open:[.62,.55],wall:0xcfd0cd,pane:0x46606b,foot:0x33434c})
 export const maglevBlocks:Record<string,Block>={
+  // Low glazed rooms that flank the transportation centre (OSM 1471518751/2).
+  '-46348,13120':{draw:low,height:4,plan:[[-46315,13086],[-46304,13087],[-46302,13095],[-46321,13119],[-46345,13140],[-46371,13153],[-46392,13154],[-46391,13141],[-46367,13116],[-46332,13095]]},
+  '-46525,13244':{draw:low,height:4,plan:[[-46567,13266],[-46570,13274],[-46562,13278],[-46522,13262],[-46486,13240],[-46477,13225],[-46482,13213],[-46506,13213],[-46538,13240]]},
   '-48595,15657':{draw:d=>nest(d),height:39},
   '-45999,14254':{draw:d=>plaza(d),height:21},
   '-45929,14281':{height:9},

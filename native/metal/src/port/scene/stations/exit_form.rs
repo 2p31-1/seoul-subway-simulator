@@ -3,6 +3,7 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, mat};
+use crate::scene::exit_shape::listed;
 use crate::scene::geometry::Batch;
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
@@ -26,25 +27,57 @@ struct Lists<'a> {
     pier: HashSet<&'a str>,
     visor: HashSet<&'a str>,
     gate: HashSet<&'a str>,
+    truss: HashSet<&'a str>,
+    bow: HashSet<&'a str>,
+    barrel: HashSet<&'a str>,
     /// Risers between the pavement and the landing.
     steps: HashMap<&'a str, f64>,
+    mouth: HashMap<&'a str, &'a str>,
     /// `#rrggbb`.
     glaze: HashMap<&'a str, Vec<&'a str>>,
 }
 static LISTS: LazyLock<Lists<'static>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/exit-form.json")).unwrap());
 
+/// Sign pillar beside an exit. The dark kits of Line 9 and of Incheon stand on
+/// the ground like the black one, Korail's hangs on a pole like the teal one.
 #[derive(Clone, Copy, PartialEq)]
-pub enum Pole {
+pub enum Totem {
     Teal,
     Black,
     /// Korail stations of the Ilsan, Gwacheon and Ansan lines.
     Blue,
+    Grey,
+    Amber,
+    /// Incheon Line 1: a pale head over sky blue (23512, 18536), its successor
+    /// with a yellow number (1150, 23991), and the lantern pillars of Songdo
+    /// (19016, 24858).
+    Sky,
+    Aqua,
+    Plum,
+    /// Slate all the way up, only the number is yellow (18601, 19015).
+    Slate,
+}
+impl Totem {
+    /// Body and head as printed, and the body behind them.
+    fn colours(self) -> (&'static str, &'static str, u32) {
+        match self {
+            Totem::Teal => ("#1f5a60", "#f0b51e", 0x1c3c40),
+            Totem::Black => ("#25242b", "#f0b51e", 0x25242b),
+            Totem::Blue => ("#2456a8", "#f0b51e", 0x1d3f78),
+            Totem::Grey => ("#45484c", "#f0b51e", 0x45484c),
+            Totem::Amber => ("#575049", "#ee8a2a", 0xb3b0a9),
+            Totem::Sky => ("#5f8fcb", "#dedccb", 0x5f8fcb),
+            Totem::Aqua => ("#2f9fd0", "#f2c62a", 0x2f9fd0),
+            Totem::Plum => ("#41343b", "#e79a35", 0x41343b),
+            Totem::Slate => ("#46494e", "#46494e", 0x46494e),
+        }
+    }
 }
 pub struct ExitForm {
     /// Risers between the pavement and the landing, 0 without a landing.
     pub steps: f64,
-    pub pole: Option<Pole>,
+    pub pole: Option<Totem>,
     pub slope: bool,
     pub stone: bool,
     pub iron: bool,
@@ -55,6 +88,15 @@ pub struct ExitForm {
     pub pier: bool,
     pub visor: bool,
     pub gate: bool,
+    /// Solid roof on lattice beams.
+    pub truss: bool,
+    /// The sloping roof bends down to the kerb at the far end.
+    pub bow: bool,
+    /// Half barrel behind a straight lintel.
+    pub barrel: bool,
+    /// Lanes from left to right as seen from the street: `s` for stairs, `e`
+    /// for an escalator.
+    pub mouth: Option<&'static str>,
     pub glaze: Option<Glaze>,
 }
 /// Coloured panes over the roof and along the sides.
@@ -70,11 +112,11 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
     ExitForm {
         steps: lists.steps.get(id).copied().unwrap_or(0.),
         pole: if lists.teal.contains(id) {
-            Some(Pole::Teal)
+            Some(Totem::Teal)
         } else if lists.black.contains(id) {
-            Some(Pole::Black)
+            Some(Totem::Black)
         } else {
-            lists.blue.contains(id).then_some(Pole::Blue)
+            lists.blue.contains(id).then_some(Totem::Blue)
         },
         slope: lists.slope.contains(id),
         stone: lists.stone.contains(id),
@@ -84,6 +126,10 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         pier: lists.pier.contains(id),
         visor: lists.visor.contains(id),
         gate: lists.gate.contains(id),
+        truss: lists.truss.contains(id),
+        bow: lists.bow.contains(id),
+        barrel: lists.barrel.contains(id),
+        mouth: lists.mouth.get(id).copied(),
         glaze: lists.glaze.get(id).map(|c| Glaze { roof: paint(&c[0]), side: c.get(1).map(paint) }),
     }
 }
@@ -130,14 +176,95 @@ pub fn front_steps(e: &Entrance, s: &Site, steps: f64, skirt: f64) {
     (s.block)(Mat::PAINT, 0., 0.012, front - landing * 0.45, e.width - 0.5, 0.024, 0.3, 0xf1c046);
 }
 
+#[derive(Clone, Copy)]
+pub struct Lane {
+    /// Moving steps instead of stairs.
+    pub lift: bool,
+    pub u: f64,
+    pub width: f64,
+}
+/// Lanes between the side walls. Escalators keep their size, stairs share the
+/// rest. Someone who walks in has the local +u on the left.
+pub fn lanes(width: f64, mouth: &str) -> Vec<Lane> {
+    let room = width - if mouth == "s" { 0.49 } else { 0.62 };
+    let count = mouth.chars().filter(|&k| k == 'e').count() as f64;
+    let kinds = mouth.len() as f64;
+    let stairs = kinds - count;
+    let lift = js::min(if stairs != 0. { 1.6 } else { 9. }, room / kinds);
+    let step = if stairs != 0. { (room - count * lift) / stairs } else { 0. };
+    let mut u = room / 2.;
+    let lane = |kind: char| {
+        let width = if kind == 'e' { lift } else { step };
+        u -= width;
+        Lane { lift: kind == 'e', u: u + width / 2., width }
+    };
+    mouth.chars().map(lane).collect()
+}
+/// Heads of the escalators in the mouth, from the plates in the floor to the
+/// handrails that go down out of sight, and rails between flights of stairs.
+/// The slope is that of any escalator, the other sizes are estimates.
+pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
+    let (point, block) = (s.point, s.block);
+    let front = -e.length / 2.;
+    let (nose, brink) = (front + 0.95, front + 2.15);
+    let foot = brink + 1.6;
+    for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
+        block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
+        for i in 0..4 {
+            let v = brink + 0.2 + i as f64 * 0.4;
+            block(Mat::RUBBER, u, 0.036, v, width - 0.5, 0.016, 0.4, 0x3a3c3e - 0x0a0a0a * i);
+            block(Mat::PAINT, u, 0.047, v - 0.19, width - 0.5, 0.006, 0.03, if i > 0 { 0x8a6f20 } else { 0xd9a92c });
+        }
+        for side in [-1., 1.] {
+            let x = u + side * (width / 2. - 0.16);
+            let at = |h: f64, v: f64| point(x, h, v);
+            block(Mat::STEEL, x, 0.15, (nose + brink) / 2. + 0.05, 0.25, 0.26, brink - nose + 0.3, 0x9da09f);
+            b.quad(Mat::GLASS, at(0.27, nose + 0.05), at(0.27, brink), at(0.9, brink), at(0.9, nose + 0.05), 0x9fb4b6, 1.);
+            b.quad(Mat::GLASS, at(0.04, brink), at(0.04, foot - 0.1), at(0.9, brink + 0.02), at(0.9, brink), 0x9fb4b6, 1.);
+            let rail = [
+                (0.3, nose + 0.06),
+                (0.42, nose - 0.12),
+                (0.7, nose - 0.13),
+                (0.88, nose),
+                (0.93, nose + 0.2),
+                (0.93, brink),
+                (0.03, foot),
+            ];
+            for p in rail.windows(2) {
+                b.rod(Mat::RUBBER, at(p[0].0, p[0].1), at(p[1].0, p[1].1), 0.036, 0x17181a, 0.075);
+            }
+            // Post with the sensor that starts the steps.
+            block(Mat::STEEL, u + side * (width / 2. - 0.09), 0.49, front + 0.62, 0.13, 0.98, 0.13, 0xb4b6b4);
+            block(Mat::RUBBER, u + side * (width / 2. - 0.09), 0.62, front + 0.552, 0.085, 0.62, 0.008, 0x26282a);
+        }
+    }
+    for pair in list.windows(2).filter(|p| !p[0].lift && !p[1].lift) {
+        let x = pair[1].u + pair[1].width / 2.;
+        let rail = |h: f64, v: f64| point(x, h, v);
+        for h in [0.5, 0.9] {
+            b.rod(Mat::STEEL, rail(h, front + 0.75), rail(h, front + 1.15), 0.025, s.frame, 0.);
+        }
+        b.rod(Mat::STEEL, rail(0.9, front + 1.15), rail(0.05, front + 2.75), 0.025, s.frame, 0.);
+        for v in [front + 0.75, front + 1.15] {
+            b.rod(Mat::STEEL, rail(0., v), rail(0.9, v), 0.025, s.frame, 0.);
+        }
+    }
+}
+
 /// Canopy that follows the stairs down from the mouth.
-pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site) {
+pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, bow: bool) {
     let (point, block) = (s.point, s.block);
     let (w, l, tint) = (e.width, e.length, e.tint);
     let edge = w / 2. - 0.13;
     let front = -l / 2.;
-    let n = 5.;
-    let h = |t: f64| 2.9 - 1.42 * js::pow(js::max(0., (t - 0.12) / 0.88), 1.35);
+    let n = if bow { 8. } else { 5. };
+    let h = |t: f64| {
+        if bow {
+            0.55 + 2.4 * js::sqrt(1. - js::pow(js::max(0., (t - 0.05) / 0.97), 2.2))
+        } else {
+            2.9 - 1.42 * js::pow(js::max(0., (t - 0.12) / 0.88), 1.35)
+        }
+    };
     let at = |u: f64, i: f64, k: f64| point(u, h(i / n) + k, front + l * i / n);
     let (roof, over) = s.pane(s.glaze.map(|g| g.roof), tint);
     let (pane, tone) = s.pane(s.glaze.and_then(|g| g.side), PANE);
@@ -159,6 +286,93 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site) {
         }
         block(Mat::STEEL, 0., top - 0.02, v, w, 0.1, 0.1, tint);
     }
+    if bow {
+        // A flat lip shelters the steps.
+        let out = js::min(0.7, e.apron[2] - 0.2);
+        block(Mat::STEEL, 0., 2.98, front - out / 2., w + 0.16, 0.1, out, 0xb3b7b5);
+    }
+}
+
+/// Thin solid roof on lattice beams, higher at the street. The posts lean out.
+pub fn truss_roof(b: &Batch, e: &Entrance, s: &Site) {
+let point = s.point;
+let w = e.width;
+let front = -e.length / 2.;
+let back = e.length / 2.;
+let edge = w / 2. - 0.13;
+let n = 5.;
+let green = 0x9dac9c;
+let pale = 0xc9ccc6;
+let right = w / 2. + js::min(0.32, e.apron[1] + 0.1);
+let left = w / 2. + js::min(0.32, e.apron[0] + 0.1);
+let tip = front - js::min(0.8, e.apron[2] - 0.2);
+let h = |v: f64| 3.18 - 0.5 * (v - tip) / (back - tip);
+let at = |u: f64, v: f64, k: f64| point(u, h(v) + k, v);
+b.quad(Mat::STEEL, at(-left, tip, 0.1), at(-left, back, 0.1), at(right, back, 0.1), at(right, tip, 0.1), 0xb7bab6, 1.);
+b.quad(Mat::BASE, at(right, tip, 0.), at(right, back, 0.), at(-left, back, 0.), at(-left, tip, 0.), pale, 1.);
+b.quad(Mat::STEEL, at(right, tip, 0.), at(-left, tip, 0.), at(-left, tip, 0.1), at(right, tip, 0.1), pale, 1.);
+b.quad(Mat::STEEL, at(-left, tip, 0.), at(-left, back, 0.), at(-left, back, 0.1), at(-left, tip, 0.1), pale, 1.);
+b.quad(Mat::STEEL, at(right, back, 0.), at(right, tip, 0.), at(right, tip, 0.1), at(right, back, 0.1), pale, 1.);
+b.quad(Mat::STEEL, at(-left, back, 0.), at(right, back, 0.), at(right, back, 0.1), at(-left, back, 0.1), pale, 1.);
+let head = edge + 0.1;
+let bays = js::max(4., js::round(w / 0.95));
+for i in js::range_to(0., n) {
+let v = front + 0.08 + (e.length - 0.16) * i / n;
+for o in [-1., 1.] {
+b.rod(Mat::STEEL, point(o * edge, 1.03, v), at(o * head, v, 0.), 0.05, green, 0.);
+}
+// One lattice beam over each pair of posts.
+b.rod(Mat::STEEL, at(-head, v, -0.4), at(head, v, -0.4), 0.032, green, 0.);
+for j in js::range(0., bays) {
+let u = -head + 2. * head * j / bays;
+let q = u + 2. * head / bays;
+let m = (u + q) / 2.;
+b.rod(Mat::STEEL, at(u, v, -0.03), at(m, v, -0.4), 0.022, green, 0.);
+b.rod(Mat::STEEL, at(m, v, -0.4), at(q, v, -0.03), 0.022, green, 0.);
+}
+if i == n {
+continue;
+}
+let (glass, tone) = s.pane(s.glaze.and_then(|g| g.side), PANE);
+let next = front + 0.08 + (e.length - 0.16) * (i + 1.) / n;
+for o in [-1., 1.] {
+b.quad(glass, point(o * edge, 1.07, v), point(o * edge, 1.07, next), at(o * head, next, -0.04), at(o * head, v, -0.04), tone, 1.);
+}
+}
+}
+/// Half barrel of coloured glass behind a straight lintel at the street.
+pub fn barrel_roof(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
+let (point, block) = (s.point, s.block);
+let w = e.width;
+let front = -e.length / 2.;
+let back = e.length / 2.;
+let r = w / 2. - 0.16;
+let foot = 1.05;
+let rise = 2.5;
+let n = 10.;
+let color = s.glaze.map_or(e.tint, |g| g.roof);
+let rib = 0x6d8c74;
+let lime = 0xc3c8a0;
+let at = |i: f64, v: f64| point(-r * js::cos(js::PI * i / n), foot + rise * js::sin(js::PI * i / n), v);
+for i in js::range(0., n) {
+b.quad(TINTED, at(i, front), at(i, back), at(i + 1., back), at(i + 1., front), color, 1.);
+// The far end is a fan of glass.
+b.quad(TINTED, point(0., foot, back - 0.05), at(i, back - 0.05), at(i + 1., back - 0.05), point(0., foot, back - 0.05), color, 1.);
+for k in js::range_to(0., 5.) {
+let v = front + 0.05 + (e.length - 0.1) * k / 5.;
+b.rod(Mat::STEEL, at(i, v), at(i + 1., v), 0.04, rib, 0.);
+}
+if i % 2. != 0. {
+b.rod(Mat::STEEL, point(0., foot, back - 0.07), at(i, back - 0.07), 0.03, rib, 0.);
+}
+}
+let right = js::min(0.25, e.apron[1]);
+let left = js::min(0.25, e.apron[0]);
+block(Mat::BASE, (right - left) / 2., 2.74, front - 0.12, w + left + right, 0.4, 0.5, lime);
+let split = (list.len() > 1).then(|| list[0].u - js::sign(js::or(list[0].u, 1.)) * list[0].width / 2.);
+for u in [-w / 2. + 0.12, w / 2. - 0.12].into_iter().chain(split) {
+block(Mat::STEEL, u, 1.27, front - 0.05, 0.16, 2.54, 0.2, 0x9a9d92);
+}
 }
 
 /// Escalator hall with a raised glass box over the mouth and a glass canopy
@@ -423,9 +637,141 @@ pub fn pier_signs(b: &Batch, e: &Entrance, s: &Site) {
     }
 }
 
+/// Bodies of the four pillars of Incheon Line 1, 128 by 1024.
+fn incheon_pillar(c: &Pen, e: &Entrance, colour: Totem) {
+let (paint, cap, _) = colour.colours();
+let w = 128.;
+let h = 1024.;
+let text = |t: &str, y: f64, size: f64, color: &str, width: f64| {
+c.set_fill_style(css(color));
+c.set_font(Font::new(&FACE, 700, size));
+c.fill_text(t, w / 2., y, width);
+};
+let down = |t: &str, from: f64, to: f64, size: f64, color: &str| {
+let count = t.chars().count() as f64;
+let pitch = js::min(size * 1.12, (to - from) / count);
+for (i, k) in t.chars().enumerate() {
+text(k.encode_utf8(&mut [0; 4]), from + pitch * (i as f64 + 0.5), js::min(size, pitch * 0.92), color, w - 16.);
+}
+from + pitch * count
+};
+c.set_text_align(Align::Center);
+c.set_text_baseline(Baseline::Middle);
+c.set_fill_style(css(paint));
+c.fill_rect(0., 0., w, h);
+if colour == Totem::Sky {
+c.set_fill_style(css(cap));
+c.fill_rect(0., 0., w, 344.);
+c.set_stroke_style(css("#2c2e30"));
+c.set_line_width(7.);
+c.begin_path();
+c.arc(w / 2., 64., 27., 0.5, js::PI * 2.);
+c.stroke();
+c.begin_path();
+c.move_to(w / 2. - 4., 64.);
+c.line_to(w / 2. + 36., 64.);
+c.stroke();
+down("지하철", 116., 330., 58., "#2c2e30");
+c.set_fill_style(css("#f4f4ef"));
+c.begin_path();
+c.arc(w / 2., 440., 40., 0., js::PI * 2.);
+c.fill();
+text(e.exit, 442., 56., paint, 60.);
+text(e.en, down(e.station, 502., 900., 72., "#f4f4ef") + 26., 20., "#f4f4ef", w - 16.);
+} else if colour == Totem::Aqua {
+c.set_fill_style(css(cap));
+c.fill_rect(0., 0., w, 140.);
+text(e.exit, 72., 104., "#26282a", w - 16.);
+c.set_fill_style(css("#eef0ee"));
+c.fill_rect(0., 140., w, 330.);
+down(e.station, 160., 460., 62., "#26282a");
+c.set_fill_style(css("#eef0ee"));
+c.begin_path();
+c.arc(w / 2., 556., 38., 0., js::PI * 2.);
+c.fill();
+text(e.en, 650., 20., "#eef0ee", w - 16.);
+} else if colour == Totem::Slate {
+c.set_fill_style(css("#8f95b8"));
+c.fill_rect(42., 30., 44., 46.);
+c.fill_rect(36., 84., 56., 6.);
+c.set_fill_style(css(paint));
+c.fill_rect(48., 40., 32., 15.);
+c.set_fill_style(css("#c9ccce"));
+c.fill_rect(18., 112., w - 36., 2.);
+text(e.exit, 162., 84., "#f0b51e", w - 16.);
+text(e.en, down(e.station, 214., 470., 62., "#f0eee8") + 28., 18., "#d5d8da", w - 16.);
+c.set_fill_style(css("#e9ebea"));
+c.fill_rect(26., 560., 76., 34.);
+c.set_fill_style(css("#8f9fd4"));
+c.fill_rect(20., 664., w - 40., 26.);
+c.set_fill_style(css("#3a3d41"));
+for y in js::upto(706., h, 14.) {
+c.fill_rect(0., y, w, 4.);
+}
+} else {
+c.set_fill_style(css(cap));
+c.fill_rect(0., 0., w, 120.);
+c.set_fill_style(css("#2b2426"));
+c.fill_rect(38., 28., 52., 46.);
+c.fill_rect(32., 84., 64., 7.);
+c.set_fill_style(css(cap));
+c.fill_rect(45., 38., 38., 16.);
+// The lantern: lit panes between thin frames.
+c.set_fill_style(css("#d9cfae"));
+c.fill_rect(0., 132., w, 168.);
+c.set_fill_style(css("#8d7a62"));
+for y in [120., 176., 232., 288.] {
+c.fill_rect(0., y, w, 10.);
+}
+c.set_stroke_style(css("#f0eee8"));
+c.set_line_width(5.);
+c.begin_path();
+c.arc(w / 2., 372., 32., 0., js::PI * 2.);
+c.stroke();
+text(e.exit, 374., 44., "#f0eee8", 48.);
+text(e.en, down(e.station, 424., 900., 64., "#f0eee8") + 24., 20., "#f0eee8", w - 16.);
+}
+}
+/// Blue name sign that reaches over open steps from one dark post, as at
+/// Siheung City Hall (photographs 27267, 19328). Sizes are estimates.
+fn arm_sign(b: &Batch, e: &Entrance, s: &Site, side: f64, name: &str) {
+let front = -e.length / 2.;
+let u = -side * (e.width / 2. + 0.12);
+let dark = 0x4a4d50;
+let y = js::min(0., (s.ground)(u, front + 0.3));
+let long = 2.5;
+(s.block)(Mat::PAINT, u, (y + 2.95) / 2., front + 0.3, 0.2, 2.95 - y, 0.24, dark);
+(s.block)(Mat::PAINT, u + side * long / 2., 2.93, front + 0.3, long, 0.07, 0.2, dark);
+let key = mat(name);
+if !b.kit.has(key) {
+let map = canvas_map(640., 112., |c, w, h| {
+c.set_fill_style(css("#2456a8"));
+c.fill_rect(0., 0., w, h);
+c.set_text_align(Align::Center);
+c.set_text_baseline(Baseline::Middle);
+c.set_fill_style(css("#8fc31f"));
+c.begin_path();
+c.arc(62., h / 2., 32., 0., js::PI * 2.);
+c.fill();
+let text = |t: &str, x: f64, y: f64, size: f64, width: f64, weight: i32| {
+c.set_fill_style(css("#f5f7fa"));
+c.set_font(Font::new(&FACE, weight, size));
+c.fill_text(t, x, y, width);
+};
+text("서해선", 62., h / 2. + 1., 17., 56., 700);
+text(e.station, 232., h / 2. + 2., 56., 230., 700);
+text(e.en, 432., h / 2. + 2., 20., 150., 500);
+text("출입구", 538., h / 2. + 2., 18., 50., 500);
+text(e.exit, 600., h / 2. + 3., 64., 50., 700);
+});
+b.kit.sign(name, &Arc::new(map), 0.92);
+}
+b.own_sign(key);
+(s.block)(key, u + side * long / 2., 2.65, front + 0.3, long - 0.1, 0.44, 0.1, 0xffffff);
+}
 /// Free-standing exit pillar with a yellow head beside the mouth. False
 /// where the map leaves no room for it.
-pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Pole, name: &str) -> bool {
+pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
     let [left, right, ahead, _] = e.apron;
     let front = -e.length / 2.;
     let mut v = front + 0.45;
@@ -439,41 +785,46 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Pole, name: &str) -> b
     } else {
         return false;
     };
-    let black = pole == Pole::Black;
+    // The pillar of the glass dome stands outside, by its front steps.
+    let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };
+    let black = !matches!(pole, Totem::Teal | Totem::Blue);
+    let amber = pole == Totem::Amber;
+    let (paint, cap, solid) = pole.colours();
     let key = mat(name);
     if !b.kit.has(key) {
-        let map = canvas_map(128., if black { 1024. } else { 640. }, |c, w, h| {
+        let map = canvas_map(128., if amber { 704. } else if black { 1024. } else { 640. }, |c, w, h| {
+            if matches!(pole, Totem::Sky | Totem::Aqua | Totem::Plum | Totem::Slate) {
+                return incheon_pillar(c, e, pole);
+            }
             let text = |t: &str, y: f64, size: f64, color: &str| {
                 c.set_fill_style(css(color));
                 c.set_font(Font::new(&FACE, 700, size));
                 c.fill_text(t, w / 2., y, w - 16.);
             };
-            c.set_fill_style(css(match pole {
-                Pole::Black => "#25242b",
-                Pole::Blue => "#2456a8",
-                Pole::Teal => "#1f5a60",
-            }));
+            c.set_fill_style(css(paint));
             c.fill_rect(0., 0., w, h);
             c.set_text_align(Align::Center);
             c.set_text_baseline(Baseline::Middle);
-            c.set_fill_style(css("#f0b51e"));
+            c.set_fill_style(css(cap));
             c.fill_rect(0., 0., w, if black { 128. } else { 190. });
             // A plain front view of a train.
             c.set_fill_style(css("#26272a"));
             c.fill_rect(36., 24., 56., 60.);
             c.fill_rect(30., 94., 68., 7.);
-            c.set_fill_style(css("#f0b51e"));
+            c.set_fill_style(css(cap));
             c.fill_rect(44., 36., 40., 20.);
             c.fill_rect(44., 67., 9., 8.);
             c.fill_rect(75., 67., 9., 8.);
-            if black {
+            if amber {
+                text(e.exit, 196., 84., "#f3efe6");
+            } else if black {
                 text(e.exit, 188., 84., "#f0b51e");
                 text("EXIT", 252., 25., "#f0eee8");
             } else {
                 text(e.exit, 146., 72., "#26272a");
             }
             let count = e.station.chars().count() as f64;
-            let (top, room) = if black { (320., 330.) } else { (222., 300.) };
+            let (top, room) = (if amber { 282. } else if black { 320. } else { 222. }, if black { 330. } else { 300. });
             let pitch = js::min(74., room / count);
             for (i, t) in e.station.chars().enumerate() {
                 text(t.encode_utf8(&mut [0; 4]), top + pitch * (i as f64 + 0.5), js::min(64., pitch * 0.92), "#f5f4ee");
@@ -483,17 +834,25 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Pole, name: &str) -> b
         b.kit.sign(name, &Arc::new(map), 0.92);
     }
     b.own_sign(key);
+    if listed("arm", e) {
+        arm_sign(b, e, s, js::or(js::sign(u), 1.), &format!("{name} arm"));
+    }
     let y = (s.ground)(u, v);
     let block = s.block;
-    if black {
-        block(Mat::RUBBER, u, y + 1.86, v, 0.44, 3.72, 0.44, 0x25242b);
+    if amber {
+        // Pale stone up to the printed half, taller than the roofs (19302, 27257).
+        block(Mat::BASE, u, y + 1.12, v, 0.44, 2.24, 0.44, solid);
+        block(key, u, y + 3.4, v, 0.455, 2.4, 0.455, 0xffffff);
+        block(Mat::RUBBER, u, y + 4.62, v, 0.47, 0.05, 0.47, 0x4b4640);
+    } else if black {
+        block(Mat::RUBBER, u, y + 1.86, v, 0.44, 3.72, 0.44, solid);
         block(key, u, y + 1.9, v, 0.455, 3.6, 0.455, 0xffffff);
-        block(Mat::RUBBER, u, y + 3.73, v, 0.47, 0.06, 0.47, 0x25242b);
+        block(Mat::RUBBER, u, y + 3.73, v, 0.47, 0.06, 0.47, solid);
     } else {
         b.rod(Mat::STEEL, (s.point)(u, y - 0.1, v), (s.point)(u, y + 2., v), 0.075, 0x8f9794, 0.);
         block(key, u, y + 2.98, v, 0.42, 2.1, 0.42, 0xffffff);
         block(Mat::STEEL, u, y + 4.045, v, 0.44, 0.03, 0.44, 0xc9a02c);
-        block(Mat::RUBBER, u, y + 1.92, v, 0.44, 0.03, 0.44, 0x1c3c40);
+        block(Mat::RUBBER, u, y + 1.92, v, 0.44, 0.03, 0.44, solid);
     }
     true
 }

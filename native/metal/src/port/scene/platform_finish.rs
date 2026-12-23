@@ -1,9 +1,9 @@
 //! src/scene/platform-finish.ts
 use super::geometry::{Batch, HALF, P, Random, random};
 use super::korean_signs::station_font;
-use super::stations::door_heads::door_head;
+use super::stations::door_heads::{door_head, door_panes};
 use super::stations::line2_finish::Tile;
-use crate::canvas::{Align, Baseline, Font, Gradient, Pen, canvas_map, css, hex, rgba};
+use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
 use crate::material::{Blending, Mat, Material, Surfaces, mat};
@@ -25,6 +25,8 @@ pub enum Wall {
     /// Three courses of 0.2 by 0.3 m tiles.
     Wide,
     Panel,
+    /// Glazed metal sheets.
+    Sheet,
     /// Folded steel sheet.
     Ribbed,
     Marble,
@@ -44,6 +46,7 @@ impl Wall {
             Wall::Upright => mat("wall-upright"),
             Wall::Wide => mat("wall-wide"),
             Wall::Panel => mat("wall-panel"),
+            Wall::Sheet => mat("wall-sheet"),
             Wall::Ribbed => mat("wall-ribbed"),
             Wall::Marble => mat("wall-marble"),
             Wall::Granite => mat("wall-granite"),
@@ -63,6 +66,7 @@ impl Wall {
             Wall::Upright => 0.4,
             Wall::Wide => 0.6,
             Wall::Panel => 1.2,
+            Wall::Sheet => 1.44,
             Wall::Ribbed => 0.48,
             Wall::Marble => 2.4,
             Wall::Granite => 1.6,
@@ -424,8 +428,13 @@ pub fn column_head(b: &Batch, d: f64, x: f64, top: f64, r: f64, color: u32) {
     b.box_(Mat::BASE, d, x, top - 0.065, high * 2., 0.13, high * 2., color);
 }
 
+/// Jonggak: only the platform towards Cheongnyangni has large panels (#53,
+/// #62, 2024); the other one kept its bricks (#33742).
+pub fn refaced(route: &str, id: &str, dir: f64) -> bool {
+    route.starts_with("K1") && id == "131" && dir < 0.
+}
 /// None for the Tokyo lines, which keep their own finishes.
-pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
+pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Finish> {
     if !route.starts_with('K') {
         return None;
     }
@@ -435,8 +444,12 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
     let own = |route| KNOWN.get(&(route, id)).copied().unwrap_or_default();
     let known = if route.len() > 2 { own(trunk(route)).with(own(route)) } else { own(route) };
     Some(Finish {
-        wall: known.wall.unwrap_or(if number == 2 {
+        wall: known.wall.filter(|_| !refaced(route, id, dir)).unwrap_or(if refaced(route, id, dir) {
+            Wall::Panel
+        } else if number == 2 {
             Wall::Brick
+        } else if route == "Kl" {
+            Wall::Sheet
         } else if second || metro || route == "Ka" {
             Wall::Square
         } else {
@@ -460,7 +473,14 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
         cabinet: second || metro,
         // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
         // scene shine down on the floor, see docs/seoul-platform-form.md.
-        ceiling: if matches!(number, 5 | 6) { 1.5 } else { 1. },
+        // White metal panels, nearly as bright as the walls (30627, 30630).
+        ceiling: if matches!(number, 5 | 6) {
+            1.5
+        } else if route == "Kl" {
+            1.3
+        } else {
+            1.
+        },
         floor: known.floor,
         inlay: known.inlay,
         seats: known.seats,
@@ -579,6 +599,83 @@ fn waves(c: &Pen, w: f64, h: f64) {
             }
         }
         c.restore();
+    }
+}
+
+/// Three rows of slots along the pressed tray, 0.13 m apart
+/// (Songnae #4332, Yeokgok #4337, Dongam #4321).
+fn cable_tray(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#f4f3ef"));
+    c.fill_rect(0., 0., w, h);
+    c.set_fill_style(css("#4a453d"));
+    for i in 0..3 {
+        for j in 0..2 {
+            c.fill_rect(((i * 18 + 37) % 64) as f64, (j * 32 + 8) as f64, 8., 17.);
+        }
+    }
+}
+/// Plates on the railings of the express roads (Jung-dong #4334).
+fn caution_plate(c: &Pen, w: f64, h: f64) {
+    let ink = css("#23211c");
+    c.set_fill_style(css("#e8b91f"));
+    c.fill_rect(0., 0., w, h);
+    c.set_stroke_style(ink);
+    c.set_line_width(9.);
+    c.set_line_join(Join::Round);
+    c.begin_path();
+    c.move_to(52., 58.);
+    c.line_to(88., 118.);
+    c.line_to(16., 118.);
+    c.close_path();
+    c.stroke();
+    c.set_fill_style(ink);
+    c.fill_rect(48., 78., 8., 22.);
+    c.fill_rect(48., 104., 8., 7.);
+    c.set_text_align(Align::Center);
+    c.set_text_baseline(Baseline::Middle);
+    for (color, weight, size, text, x, y, wide) in [
+        ("#a8291d", 800, 52., "열차접촉주의", 238., 92., 276.),
+        ("#23211c", 600, 25., "급행열차가 통과합니다", w / 2., 170., 350.),
+        ("#23211c", 600, 25., "난간에 기대지 마세요", w / 2., 212., 350.),
+    ] {
+        c.set_fill_style(css(color));
+        c.set_font(Font::new(station_font(false, text), weight, size));
+        c.fill_text(text, x, y, wide);
+    }
+}
+/// Red plates over the emergency telephones (Nokcheon #29600, Sosa #274).
+fn phone_plate(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#cf2c3c"));
+    c.fill_rect(0., 0., w, h);
+    c.set_stroke_style(css("#ffffff"));
+    c.set_line_cap(Cap::Round);
+    c.set_line_width(17.);
+    c.begin_path();
+    c.arc(118., 46., 58., js::PI * 0.58, js::PI * 1.02);
+    c.stroke();
+    c.set_line_width(27.);
+    for [x, y, u, v] in [[58., 36., 68., 52.], [96., 94., 112., 102.]] {
+        c.begin_path();
+        c.move_to(x, y);
+        c.line_to(u, v);
+        c.stroke();
+    }
+    c.set_fill_style(css("#ffffff"));
+    c.set_text_align(Align::Center);
+    c.set_text_baseline(Baseline::Middle);
+    c.set_font(Font::new(station_font(false, "SOS"), 800, 46.));
+    c.fill_text("SOS", w / 2., 156., 150.);
+}
+/// Stone and metal panels of the station buildings, 1.2 × 0.8 m
+/// (Dongam #24546, Baegun #25133, Singil #24478, Hoegi #25645).
+fn front_panel(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#8b8a86"));
+    c.fill_rect(0., 0., w, h);
+    for i in 0..3 {
+        for j in 0..2 {
+            c.set_fill_style(css(["#f5f5f3", "#eeeeec", "#f1f1ef", "#ebebe9"][(i * 3 + j) % 4]));
+            c.fill_rect(js::round(i as f64 * w / 3.) + 1., j as f64 * h / 2. + 1., js::round(w / 3.) - 2., h / 2. - 2.);
+        }
     }
 }
 
@@ -898,6 +995,10 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
+        set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);
+        set("caution-plate", canvas_map(384., 288., caution_plate), 0.6, 0.);
+        set("phone-plate", canvas_map(192., 192., phone_plate), 0.55, 0.);
+        set("front-panel", canvas_map(256., 256., front_panel).repeating(), 0.74, 0.);
         let joined = |name: &str, map: Texture| set(name, map, 0.31, 0.02);
         // Chungmuro, line 4: the same square tile at half the size.
         let square = Some(Arc::new(tiles(4, 4, 2.6, "#55534e", false)));
@@ -910,6 +1011,9 @@ pub fn finish_materials(kit: &Surfaces) {
         joined("wall-upright", tiles(2, 4, 3.6, "#3f3e3b", false));
         joined("wall-wide", tiles(3, 2, 2.2, "#55534e", false));
         joined("wall-panel", tiles(2, 1, 1.6, "#6c6b69", false));
+        // Glazed metal sheets of the Ui-Sinseol Line, 0.72 m by 1.6 m with open
+        // dark joints (965, 32957).
+        set("wall-sheet", jointed(2, 1, [2.6, 2.2], "#46484b", false), 0.16, 0.02);
         // Folded steel sheet, one rib every 3 cm along the track.
         let ribs = canvas_map(8., 256., |c, w, h| {
             for y in js::range(0., h) {
@@ -1128,8 +1232,14 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         7 if route == "K7" => Some(if before(732) { TINTED } else { SLATE }),
         6 if route == "K6" && id == "648" => Some(DoorFinish { head: 0x747a75, frame: 0x45484a, glass: 0x8b9698, ..PALE }),
         // Bare metal encloses the slate strip of Line 6 and eastern Line 5.
-        5 | 6 if door_head(route, id).is_some_and(|head| head.band.is_some()) => Some(DoorFinish { head: 0xc3c7ca, ..PALE }),
-        5 | 6 => Some(PALE),
+        5 | 6 => door_panes(route, id).map(|panes| DoorFinish {
+            head: if door_head(route, id).is_some_and(|head| head.band.is_some()) { 0xc3c7ca } else { PALE.head },
+            frame: panes.frame.unwrap_or(PALE.frame),
+            glass: panes.glass.unwrap_or(PALE.glass),
+            rim: Some(panes.rim),
+            bar: Some(panes.bar),
+            ..PALE
+        }),
         8 if id == "821" => Some(CREAM),
         8 if number.is_some_and(|n| n >= 810) => Some(SLATE),
         8 => Some(TAUPE),
@@ -1202,19 +1312,36 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
 /// Line 1 surface platforms whose stone keeps its polish under a wide roof:
 /// Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
 /// Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
-/// Bucheon (#27779), Jemulpo (#2041) and Byeongjeom (#800).
+/// Bucheon (#27779), Jemulpo (#2041), Byeongjeom (#800) and Tangjeong (#5849).
 pub fn open_paving(line: &str, code: &str) -> Mat {
-    let polished = matches!(code, "106" | "107" | "108" | "109" | "110" | "120" | "135" | "146" | "148" | "158" | "P157");
+    let polished = matches!(code, "102" | "106" | "107" | "108" | "109" | "110" | "120" | "135" | "146" | "148" | "158" | "P157" | "P173");
     if polished && line.starts_with("K1") { PAVING } else { OPEN_PAVING }
+}
+/// Halls of Incheon Line 1 whose photographs show the lamps in the floor. The
+/// others are photographed too dimly to tell (docs/seoul-elevated-platforms.md).
+fn mirrored(id: &str) -> bool {
+    let n = id.strip_prefix('I').and_then(|n| n.parse::<u32>().ok());
+    matches!(n, Some(107..=109 | 112 | 115..=117 | 121 | 124..=126 | 129 | 132 | 133 | 135..=138))
 }
 /// Stone laid on the platforms of a station. Guseong has matt slate.
 pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
-    // Every EverLine hall is roofed. Its dark granite is polished.
-    if route == "Kk" {
+    // Every EverLine hall is roofed. Its dark granite is polished, and so are the
+    // decks of Incheon Line 2 (#19365, #19363) except at Incheon Grand Park.
+    if route == "Kk" || route == "Kb" && id != "I226" {
         GLOSS_PAVING
     } else if outdoor {
         open_paving(route, id)
-    } else if matches!(route, "Kd" | "Kg" | "Kh") || route.starts_with("Ko") && id != "X110" {
+    } else if route == "K7" && ("751"..="759").contains(&id) {
+        // Kkachiul to Bupyeong-gu Office (#18790, #18791, #5701, #25410). Sangok and
+        // Seongnam, opened later, have the same stone without the polish.
+        GLOSS_PAVING
+    } else if matches!(route, "Kd" | "Kg" | "Kh" | "Kl" | "Km")
+        || route == "Ka" && mirrored(id)
+        || route == "Ki" && id > "S15"
+        || route.starts_with("Ko") && id != "X110"
+    {
+        // Ui-Sinseol lays polished speckled granite, which mirrors its lamps.
+        // So does the pale granite of the Gimpo Goldline (#30567, #6715, #30585).
         GLOSS_PAVING
     } else {
         PAVING
@@ -1301,8 +1428,8 @@ mod tests {
                 let (route, id) = (key.list()[0].text(), key.list()[1].text());
                 Value::List(vec![
                     second_phase(route, id).into(),
-                    finish(platform_finish(route, id, -1.)),
-                    finish(platform_finish(route, id, 1.)),
+                    finish(platform_finish(route, id, -1., 1.)),
+                    finish(platform_finish(route, id, 1., 1.)),
                     door_finish(route, id).map_or(Value::Null, |d| Value::List(vec![number(d.head), number(d.frame), number(d.glass), d.rim.map_or(Value::Null, number), d.plain.into()])),
                     lintel(route, id).map_or(Value::Null, |l| format!("{l:?}").to_lowercase().as_str().into()),
                 ])

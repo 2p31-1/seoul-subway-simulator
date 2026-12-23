@@ -1,9 +1,9 @@
 //! src/scene/stations/fitout.ts
-use super::arex_parts::Shed;
+use super::arex_parts::{Shed, door_studs};
 use super::arex_terminal::{terminal_hall, under_vault};
 use super::arex_underground::arex_underground;
 use super::bundang::bundang;
-use super::goldline::{goldline, purifier, queue_marks};
+use super::goldline::{door_marks, goldline, purifier};
 use super::gtx::gtx;
 use super::gyeonggang::gyeonggang;
 use super::shinbundang::shinbundang;
@@ -11,6 +11,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
@@ -82,12 +83,6 @@ pub enum Shaft {
     Clay,
     /// The glazed tiles of the wall.
     Tiled,
-}
-/// Queue marks in front of the doors: mats with chevrons or thin lines.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Queue {
-    Mat,
-    Line,
 }
 pub struct Columns {
     pub r: f64,
@@ -237,7 +232,6 @@ pub struct Fit {
     pub median: Option<Median>,
     /// The plum branch relief of Yangjae Citizen's Forest between the boards.
     pub forest: bool,
-    pub queue: Option<(Queue, u32)>,
     /// White air purifiers along the wall.
     pub purifier: bool,
 }
@@ -287,7 +281,6 @@ pub const FIT: Fit = Fit {
     shops: false,
     median: None,
     forest: false,
-    queue: None,
     purifier: false,
 };
 pub fn fitting(c: &Course, st: &Platform) -> Option<Fit> {
@@ -344,6 +337,7 @@ struct Room<'a> {
     end: f64,
     cars: Vec<f64>,
     gold_line: bool,
+    arex_line: bool,
     /// Free height of Terminal 1, with one end under the glass vault.
     hall: bool,
     polished: bool,
@@ -354,7 +348,64 @@ struct Room<'a> {
     stone: Mat,
     /// Each flight: where it starts, its direction and its length.
     flights: Vec<[f64; 3]>,
+    /// The ticket hall above it.
+    upper: Option<&'a Hall>,
 }
+const GOING: f64 = 0.3;
+const RISE: f64 = 0.163;
+/// Treads of the flight that leads on to a ticket hall.
+const CLIMB: f64 = 32.;
+/// From the middle of a Goldline platform to its only flight, where that leads
+/// on to a hall and still ends on the platform.
+fn gold_well(half: f64) -> f64 {
+    half - 0.27 - CLIMB * GOING
+}
+/// The hall above a Suin-Bundang, Shinbundang or airport railway platform. Of
+/// the two banks of stairs the one ahead of the middle leads to it, the other
+/// ends at the ceiling. The Goldline has one bank. Where it rises towards the
+/// start of the line the hall is turned round. Gurae has its gates on the
+/// platform.
+#[allow(clippy::too_many_arguments)]
+pub fn fit_hall(c: &Course, st: &Platform, fit: &Fit, aprons: &[Apron], f: f64, y: f64, left: f64, right: f64) -> Option<Hall> {
+    let code = &*c.line.code;
+    let gold = code == "Km" && st.layout.as_deref() == Some("side");
+    if !gold && (!matches!(code, "Kd" | "Ke" | "Kg") || fit.wells.is_none() || fit.form == Some(Form::Hall))
+        || code != "Ke" && st.siding.as_deref().is_some_and(|s| s != "through")
+    {
+        return None;
+    }
+    let back = gold && fit.stairs * c.dir < 0.;
+    let from = st.d + fit.wells.unwrap_or_else(|| gold_well(st.half));
+    let end = from + CLIMB * GOING;
+    let (mid, off) = ((left + right) / 2., js::min(4.1, (right - left) * 0.24));
+    let flight = |p: &Apron| {
+        let x = if p.fence == 0. {
+            (p.left + p.right) / 2.
+        } else if p.fence > 0. {
+            p.right - 1.37
+        } else {
+            p.left + 1.37
+        };
+        let x = if back { left + right - x } else { x };
+        Flight { d: from + GOING / 2., x, width: 2.52, low: js::ceil((y - f) / RISE), count: CLIMB }
+    };
+    let gate = end + 8.6;
+    let start = from + 1.35;
+    Some(Hall {
+        y: f + CLIMB * RISE,
+        a: start - 5.,
+        gate,
+        z: gate + 17.5,
+        left,
+        right,
+        flights: aprons.iter().map(flight).collect(),
+        well: [start, end],
+        mouths: [mid - off, mid + off],
+        turn: back.then_some(st.d),
+        ..Hall::default()
+    })
+}
+
 /// Doors' ribbed lining, ceiling, lights, walls, stairs and signs of one station.
 #[allow(clippy::too_many_arguments)]
 pub fn fit_station(
@@ -369,13 +420,30 @@ pub fn fit_station(
     y: f64,
     wall: f64,
     far_wall: f64,
+    upper: Option<&Hall>,
 ) {
     let mid = st.d;
     let dir = b.course.dir;
     let end = fit.stairs * dir;
     let hall = fit.form == Some(Form::Hall);
     let flights = if let Some(wells) = fit.wells {
-        [-1., 1.].map(|e| [mid + e * wells, e, if hall { 10.9 } else { 7.2 }]).to_vec()
+        [-1., 1.]
+            .map(|e| {
+                [
+                    mid + e * wells,
+                    e,
+                    if hall {
+                        10.9
+                    } else if rises(upper, e) {
+                        CLIMB * GOING + 0.12
+                    } else {
+                        7.2
+                    },
+                ]
+            })
+            .to_vec()
+    } else if upper.is_some() {
+        vec![[mid + end * gold_well(st.half), end, CLIMB * GOING + 0.12]]
     } else {
         let from = js::min(12.1, st.half - 6.5);
         vec![[mid + end * from, end, st.half - from - 0.15]]
@@ -397,14 +465,39 @@ pub fn fit_station(
         cars: car_centres(&b.course, st),
         hall,
         gold_line: b.course.line.code == "Km",
+        arex_line: b.course.line.code == "Ke",
         white: tint(fit.wall, 1.98),
         joint: fit.joint.unwrap_or(0x55575a),
         stone: if polished { GLOSS_PAVING } else { Mat::GRANITE },
         polished,
         flights,
+        upper,
     };
     if !hall {
-        b.sweep(Mat::CEMENT, a, z, &[P(wall, y), P(far_wall, y)], 0x55585b, 2., 3.2);
+        let slab = |u: f64, v: f64, l: f64, r: f64| b.sweep(Mat::CEMENT, u, v, &[P(l, y), P(r, y)], 0x55585b, 2., 3.2);
+        if let Some(upper) = upper {
+            let mut well = upper.well.map(|d| upper.track_d(d));
+            well.sort_by(f64::total_cmp);
+            let [u, v] = well;
+            let mut holes = upper.holes();
+            if upper.turn.is_some() {
+                for hole in &mut holes {
+                    *hole = [wall + far_wall - hole[1], wall + far_wall - hole[0]];
+                }
+            }
+            js::sort_by(&mut holes, |p, q| p[0] - q[0]);
+            slab(a, u, wall, far_wall);
+            slab(v, z, wall, far_wall);
+            let mut from = wall;
+            for [l, r] in holes.into_iter().chain([[far_wall, far_wall]]) {
+                if l > from + 0.01 {
+                    slab(u, v, from, l);
+                }
+                from = r;
+            }
+        } else {
+            slab(a, z, wall, far_wall);
+        }
     }
     // Concrete and cable brackets where the wall faces the track.
     for (x, s) in [(wall, 1.), (far_wall, -1.)] {
@@ -433,6 +526,10 @@ pub fn fit_station(
         room.door_side(edge, fence);
         room.aisle(edge, fence, right - left);
     }
+}
+/// Whether the flight in direction `e` leads on to the ticket hall.
+fn rises(upper: Option<&Hall>, e: f64) -> bool {
+    upper.is_some_and(|hall| (e > 0.) == hall.turn.is_none())
 }
 impl Room<'_> {
     fn in_well(&self, d: f64, margin: f64) -> bool {
@@ -477,7 +574,17 @@ impl Room<'_> {
                 b.box_(Mat::CEMENT, d, x, (bed + y) / 2., wide, y - bed, length, color);
                 if let Some(disc) = labels.disc.filter(|_| i % 4 == 1) {
                     for s in [-1., 1.] {
-                        b.face(disc[if s * hand > 0. { 0 } else { 1 }], d, x + s * (wide / 2. + 0.012), f + 1.32, 0.6, 0.825, s * HALF, WHITE, 0.);
+                        b.face(
+                            disc[if s * hand > 0. { 0 } else { 1 }],
+                            d,
+                            x + s * (wide / 2. + 0.012),
+                            f + 1.32,
+                            0.6,
+                            0.825,
+                            s * HALF,
+                            WHITE,
+                            0.,
+                        );
                     }
                 }
             }
@@ -498,7 +605,7 @@ impl Room<'_> {
     }
 
     fn door_side(&self, edge: f64, s: f64) {
-        let &Self { b, fit, a, z, f, roof, ref cars, gold_line, .. } = self;
+        let &Self { b, st, fit, a, z, f, roof, ref cars, gold_line, arex_line, .. } = self;
         let at = |u: f64| edge + s * u;
         // The enamel leans out from the door heads up to the ceiling.
         let foot = f + 2.94;
@@ -552,8 +659,17 @@ impl Room<'_> {
         for car in cars {
             for off in &b.course.line.train.doors {
                 let d = car - off;
-                b.sweep(Mat::BUMPS, d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], tint(fit.pad, 0.9), 0.29, 2.);
-                for o in [-1., 0., 1.] {
+                if gold_line {
+                    door_marks(b, d, &at, f);
+                    continue;
+                }
+                let pad = tint(fit.pad, 0.9);
+                if arex_line {
+                    door_studs(b, d, &at, f, st.stop.code == "A042", pad);
+                } else {
+                    b.sweep(Mat::BUMPS, d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
+                }
+                for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
                     let q = d + o * 0.8;
                     b.sweep_with(
                         Mat::PAINT,
@@ -570,19 +686,11 @@ impl Room<'_> {
                         },
                     );
                 }
-                if let Some(queue) = fit.queue {
-                    queue_marks(b, queue, d, &at, f);
-                }
-                if fit.pads && !gold_line {
+                if fit.pads {
                     continue;
                 }
-                b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(at(1.04), f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
-                // Sprayed queue arrows on either side of the doorway.
-                if gold_line {
-                    for o in [-1., 1.] {
-                        b.box_r(Mat::PAINT, d + o * 0.95, at(1.72), f + 0.012, 0.9, 0.01, 0.05, 0xc13a35, s * o * 0.5, 0., 0.);
-                    }
-                }
+                let near = at(if arex_line { 0.93 } else { 1.04 });
+                b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
             }
         }
         if !fit.pads {
@@ -1214,7 +1322,8 @@ impl Room<'_> {
         let core = fit.core.unwrap_or(fit.wall);
         let along = |t: f64| start + e * t;
         let lane = |u: f64| at(width - u);
-        let top = js::min(y - 0.1, roof + 1.5);
+        let up = rises(self.upper, e);
+        let top = if up { y } else { js::min(y - 0.1, roof + 1.5) };
         for u in [0.02, 2.72] {
             if u > 1. {
                 b.box_(Mat::PAINT, along((shaft + 1.35) / 2.), lane(u), (roof + top) / 2., 0.06, top - roof, shaft - 1.35, white);
@@ -1231,10 +1340,11 @@ impl Room<'_> {
             );
         }
         b.box_(Mat::PAINT, along(1.35), lane(1.37), (roof + top) / 2., 2.7, top - roof, 0.06, white);
-        b.box_(Mat::LIGHT, along((shaft + 1.35) / 2.), lane(1.37), top, 2.7, 0.04, shaft - 1.35, 0xa3a6a8);
-        let run = 0.3;
-        let rise = 0.163;
-        let steps = js::min(if self.hall { 32. } else { 20. }, js::floor(shaft / run));
+        if !up {
+            b.box_(Mat::LIGHT, along((shaft + 1.35) / 2.), lane(1.37), top, 2.7, 0.04, shaft - 1.35, 0xa3a6a8);
+        }
+        let (run, rise) = (GOING, RISE);
+        let steps = js::min(if self.hall || up { CLIMB } else { 20. }, js::floor(shaft / run));
         let slope = js::atan(rise / run);
         let length = js::hypot(&[run, rise]) * steps;
         for i in js::range(0., steps) {
@@ -1439,9 +1549,11 @@ impl Room<'_> {
             // Glazed mosaic of 3 cm tiles, dark at the foot and paler towards the
             // ceiling with single tiles in other shades. Commons photograph 673 of
             // Chowol shows the run of the colours. The places are not surveyed.
-            let (n, q) = (16., r + 0.01);
+            // The flat sides must clear the round shaft inside them.
+            let n = 16.;
+            let q = (r + 0.006) / js::cos(PI / n);
             let chord = 2. * q * js::sin(PI / n);
-            let (low, rows) = (f + 0.14, 8.);
+            let (low, rows) = (f + 0.14, 20.);
             let tall = (roof - low) / rows;
             let p = |k: f64, y: f64, o: f64| {
                 let e = js::floor(k);
@@ -1461,7 +1573,7 @@ impl Room<'_> {
             }
             let size = 1. / 8.;
             let rng = random(673.);
-            for _ in 0..420 {
+            for _ in 0..640 {
                 // Most of the odd tiles lie in the middle of the shaft.
                 let t = 0.28 + 0.68 * (rng.next() + rng.next()) / 2.;
                 let k = js::floor(rng.next() * n * 8.) * size;
@@ -1471,7 +1583,7 @@ impl Room<'_> {
                 let (foot, head) = (y + 0.003, y + chord * size - 0.003);
                 b.quad(Mat::PAINT, p(left, foot, 0.003), p(right, foot, 0.003), p(right, head, 0.003), p(left, head, 0.003), c, 1.);
             }
-            b.pole(Mat::STEEL, d, x, f + 0.08, r + 0.02, 0.16, 0x9da1a2);
+            b.pole(Mat::STEEL, d, x, f + 0.08, r + 0.03, 0.16, 0x9da1a2);
             b.pole(Mat::PAINT, d, x, roof - 0.05, r + 0.42, 0.1, tint(pale, 1.2));
             b.pole(Mat::GRANITE, d, x, f + 0.006, r + 0.3, 0.012, 0x6a6b6c);
         } else if style == Shaft::Rings {
@@ -1486,7 +1598,8 @@ impl Room<'_> {
         } else if style == Shaft::Tiled {
             // The glazed wall tiles run round the shaft, some courses in colour.
             let glaze = |lo: f64, hi: f64, q: f64, c: u32| {
-                let (n, o, e) = if square { (4., 0.5, q * std::f64::consts::SQRT_2) } else { (16., 0., q) };
+                let (n, o) = if square { (4., 0.5) } else { (16., 0.) };
+                let e = q / js::cos(PI / n);
                 let p = |k: f64, y: f64| {
                     let turn = (k + o) * 2. * PI / n;
                     b.coord(d + js::sin(turn) * e, x + js::cos(turn) * e, y)
@@ -1533,17 +1646,7 @@ impl Room<'_> {
                 continue;
             }
             b.box_(Mat::PAINT, d, q, f + 1.6, 0.05, 0.9, 0.68, 0x343b43);
-            b.face(
-                face,
-                d,
-                q + o * 0.028,
-                f + 1.6,
-                0.66,
-                0.88,
-                o * HALF,
-                WHITE,
-                0.,
-            );
+            b.face(face, d, q + o * 0.028, f + 1.6, 0.66, 0.88, o * HALF, WHITE, 0.);
         }
     }
 
@@ -1576,15 +1679,7 @@ impl Room<'_> {
                 let roof = self.roof;
                 b.box_(self.stone, d, x + s * 0.008, (f + roof) / 2., 0.014, roof - f, 0.96, flare);
                 for o in [-1., 1.] {
-                    b.quad(
-                        self.stone,
-                        p(o * 0.48, roof - 0.62),
-                        p(o * 0.48, roof),
-                        p(o * 1.2, roof),
-                        p(o * 1.2, roof - 0.02),
-                        flare,
-                        1.,
-                    );
+                    b.quad(self.stone, p(o * 0.48, roof - 0.62), p(o * 0.48, roof), p(o * 1.2, roof), p(o * 1.2, roof - 0.02), flare, 1.);
                 }
             }
             if fit.upright {
@@ -1596,9 +1691,7 @@ impl Room<'_> {
                 b.face(labels.name_for(s < 0.), d, x + s * 0.066, level, w, h, s * HALF, WHITE, 0.);
             }
             if let Some(brick) = fit.arches {
-                let p = |t: f64, k: f64| {
-                    b.coord(d - js::cos(t * PI) * (2.35 + k), x + s * 0.03, f + 1.5 + js::sin(t * PI) * (1.02 + k))
-                };
+                let p = |t: f64, k: f64| b.coord(d - js::cos(t * PI) * (2.35 + k), x + s * 0.03, f + 1.5 + js::sin(t * PI) * (1.02 + k));
                 for i in js::range(0., 12.) {
                     let shade = if i % 2. != 0. { geom::color(brick) } else { tint(brick, 0.86) };
                     let (t, u) = (i / 12., (i + 1.) / 12.);
@@ -1691,16 +1784,7 @@ impl Room<'_> {
                 b.box_(Mat::LIGHT, q - 0.1, front + s * 0.008, f + 0.8 + h, 0.012, 0.018, 0.66, 0xe8edf0);
                 for k in 0..5 {
                     let can = cans[(k * 2 + row * 3 + i) % 6];
-                    b.box_(
-                        Mat::PAINT,
-                        q - 0.1 + (k as f64 - 2.) * 0.126,
-                        front + s * 0.01,
-                        f + 0.9 + h,
-                        0.012,
-                        0.15,
-                        0.07,
-                        can,
-                    );
+                    b.box_(Mat::PAINT, q - 0.1 + (k as f64 - 2.) * 0.126, front + s * 0.01, f + 0.9 + h, 0.012, 0.15, 0.07, can);
                 }
             }
             b.box_(Mat::STEEL, q + 0.37, front, f + 1.16, 0.014, 0.4, 0.14, 0x9a9fa3);

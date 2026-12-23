@@ -560,7 +560,9 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
                 3.2,
             );
         }
-        let side = js::or(js::or(fence, js::sign(center - mid)), 1.);
+        // Between a main track and its loop, fence does not tell the platforms apart.
+        let by_fence = if st.siding.as_deref() == Some("inner") { 0. } else { fence };
+        let side = js::or(js::or(by_fence, js::sign(center - mid)), 1.);
         for s in [-1., 1.] {
             let t = platform_access(&b.course, st) + s * 13.1;
             let sign_x = center - side * (if fence != 0. { 0.33 } else { 2.1 });
@@ -609,6 +611,13 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         b.box_(Mat::RUBBER, d, x - fence * 1.25, 2.36, 0.03, 2.37, 0.024, 0x26292b);
         b.box_(Mat::RUBBER, d + 1.08, x - fence * 1.21, 2.34, 0.11, 0.31, 0.149, 0x333739);
         b.box_(Mat::BASE, d, x - fence * 1.21, 3.864, 0.046, 0.115, 3.22, 0x639e90);
+        // Four dark slabs lie in front of the lift at Gyeonggi Gwangju
+        // (photograph 19697). Only one platform is photographed.
+        if gwangju {
+            for i in 0..4 {
+                b.box_(Mat::GRANITE, d - js::sign(d - st.d) * 3.8, center + (i as f64 - 1.5) * 0.95, f + 0.004, 0.3, 0.016, 1.9, 0x5e5f61);
+            }
+        }
         if let Some(room) = room {
             gull_waiting(b, gull_room_at(&b.course, st), center + fence * 1.55, f, -fence, room, 2.3, 5.6);
             continue;

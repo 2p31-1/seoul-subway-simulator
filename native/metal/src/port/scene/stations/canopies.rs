@@ -1,4 +1,5 @@
 //! src/scene/stations/canopies.ts
+use super::bridge_hall::deck_reach;
 use super::sangbong::kiosk;
 use super::undercroft::{croft_bay, croft_hall, undercroft};
 use crate::course::Platform;
@@ -359,7 +360,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
     if croft > 0. {
         let left = js::min_of(aprons.iter().map(|p| p.left));
         let right = js::max_of(aprons.iter().map(|p| p.right));
-        croft_hall(b, st, access, left, right, croft);
+        if deck_reach(c, st).is_none() {
+            croft_hall(b, st, access, left, right, croft);
+        }
         for p in aprons {
             croft_bay(b, st, access - croft, access - 6.1, p.left, p.right, f);
             croft_bay(b, st, access + 6.1, access + croft, p.left, p.right, f);
@@ -577,6 +580,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if stair {
                 b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);
+                // At Daegok the clad columns also flank the stairs.
+                if st.stop.code == "K322" {
+                    for o in [-1.41, 1.41] {
+                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, post_color.unwrap_or(0xded6c9));
+                        b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.304, 0.018, 0x8a8781);
+                        b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.32, 0.1, 0x8f8c86);
+                    }
+                }
             }
             for &o in &columns {
                 let top = level(&line, post + o) - 0.2;
@@ -597,7 +608,11 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.46, row.h - f - 2.9, 0.46, paint);
                 }
                 if row.cladding && !stair {
-                    b.pole(Mat::PAINT, d, x + s * o, f + 1.45, 0.37, 2.9, row.casing.or(post_color).unwrap_or(0xc0bec1));
+                    b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.37, 2.9, row.casing.or(post_color).unwrap_or(0xc0bec1));
+                    // Two courses of slabs meet at chest height above a low foot
+                    // (#4236 Daegok, #1053 Tanhyeon).
+                    b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.374, 0.018, 0x8a8781);
+                    b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.395, 0.1, 0x8f8c86);
                 }
             }
             if let Some(skirt) = row.skirt {
@@ -613,11 +628,29 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     let low = |e: f64| at(e, o, top(o) - girder);
                     let high = |e: f64| at(e, o, top(o) - 0.06);
                     if i < bays - 1. && !(cut && js::abs(d + pitch - access) < clear + 0.1) {
-                        b.rod(Mat::PAINT, low(d), low(d + pitch), 0.06, paint, 0.);
+                        b.rod(Mat::PAINT, low(d), low(d + pitch), 0.08, paint, 0.);
                         for j in js::range(0., 4.) {
                             let (e, g) = (d + pitch * j / 4., d + pitch * (j + 1.) / 4.);
                             let (from, to) = if j % 2. != 0. { (low(e), high(g)) } else { (high(e), low(g)) };
-                            b.rod(Mat::PAINT, from, to, 0.034, paint, 0.);
+                            b.rod(Mat::PAINT, from, to, 0.05, paint, 0.);
+                        }
+                        // Pipes fan out from the girder to a chord under the eaves,
+                        // and cross the middle between the two girders.
+                        let k = js::sign(o);
+                        let edge = js::min(js::abs(far - post), js::abs(near - post)) - 0.7;
+                        let eave = |e: f64| at(e, k * edge, top(k * edge) - 0.16);
+                        b.rod(Mat::PAINT, eave(d), eave(d + pitch), 0.05, paint, 0.);
+                        for j in [0., 1.] {
+                            for end in [j, j + 1.] {
+                                b.rod(Mat::PAINT, low(d + pitch * (j + 0.5) / 2.), eave(d + pitch * end / 2.), 0.045, paint, 0.);
+                            }
+                        }
+                        if o > 0. {
+                            let other = |e: f64| at(e, -o, top(-o) - girder);
+                            for j in [0., 0.5] {
+                                b.rod(Mat::PAINT, low(d + pitch * j), other(d + pitch * (j + 0.5)), 0.045, paint, 0.);
+                                b.rod(Mat::PAINT, low(d + pitch * (j + 0.5)), other(d + pitch * j), 0.045, paint, 0.);
+                            }
                         }
                     }
                     let k = js::sign(o);

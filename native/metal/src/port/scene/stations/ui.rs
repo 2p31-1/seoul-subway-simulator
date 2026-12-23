@@ -26,19 +26,22 @@ pub fn ui_fascia(b: &Batch, a: f64, z: f64, x: f64, s: f64, low: f64, high: f64)
 }
 /// Granite flight against the side wall (photographs 7188, 7213, 21429). The
 /// track side has clear glass whose cut edges look green, the wall a plain
-/// handrail. A charcoal post with a yellow field marks the way out.
-pub fn ui_stairs(b: &Batch, d: f64, wall: f64, f: f64, y: f64) {
-    let count = js::ceil((y - f) / 0.157);
+/// handrail. A charcoal post with a yellow field marks the way out. `s` points
+/// from the wall to the track. They end at the ceiling, or `more` treads on.
+pub fn ui_stairs(b: &Batch, d: f64, wall: f64, f: f64, ceiling: f64, s: f64, more: f64) {
+    let low = js::ceil((ceiling - f) / 0.157);
+    let count = low + more;
     let width = 2.;
-    let x = wall + 0.06 + width / 2.;
+    let x = wall + s * (0.06 + width / 2.);
     let e = d + count * 0.292;
+    let y = if more != 0. { f + count * 0.157 } else { ceiling };
     for j in js::range(0., count) {
         let h = (j + 1.) * 0.157;
         b.box_(Mat::BASE, d + j * 0.292, x, f + h / 2., width, h, 0.294, 0x9f9e9b);
         b.box_(Mat::BASE, d + j * 0.292 - 0.13, x, f + h - 0.012, width + 0.004, 0.03, 0.05, 0xb7b6b2);
     }
     b.sweep(Mat::BUMPS, d - 0.95, d - 0.35, &[P(x - width / 2., f + 0.017), P(x + width / 2., f + 0.017)], 0xf4e2b4, 0.3, 2.);
-    let rail = wall + 0.08 + width;
+    let rail = wall + s * (0.08 + width);
     b.rod(Mat::BASE, b.coord(d, rail, f - 0.02), b.coord(e, rail, y - 0.02), 0.17, 0xc9cac8, 0.056);
     b.rod(Mat::GLASS, b.coord(d, rail, f + 0.62), b.coord(e, rail, y + 0.62), 0.62, 0xd9ebe4, 0.02);
     b.rod(Mat::PAINT, b.coord(d, rail, f + 0.945), b.coord(e, rail, y + 0.945), 0.022, 0x8fc4ae, 0.024);
@@ -47,16 +50,16 @@ pub fn ui_stairs(b: &Batch, d: f64, wall: f64, f: f64, y: f64) {
         let t = i / n;
         b.box_(Mat::STEEL, d + (e - d) * t, rail, f + (y - f) * t + 0.5, 0.034, 1., 0.045, 0xb9bebf);
     }
-    for q in [rail - 0.09, wall + 0.1] {
+    for q in [rail - s * 0.09, wall + s * 0.1] {
         b.rod(Mat::STEEL, b.coord(d - 0.2, q, f + 0.86), b.coord(e, q, y + 0.95), 0.045, 0xd3d6d7, 0.);
     }
     // The post stands clear of the lane beside the rail.
-    let (post, at) = (rail - 0.02, d - 0.42);
+    let (post, at) = (rail - s * 0.02, d - 0.42);
     b.box_(Mat::BASE, at, post, f + 0.95, 0.17, 1.9, 0.17, 0x33363a);
     b.face(UI_EXIT, at - 0.088, post, f + 1.3, 0.165, 0.8, 0., WHITE, 0.);
     b.face(UI_EXIT, at + 0.088, post, f + 1.3, 0.165, 0.8, PI, WHITE, 0.);
-    b.face(UI_EXIT, at, post + 0.088, f + 1.3, 0.165, 0.8, HALF, WHITE, 0.);
-    b.face(mat("ui-way"), d - 1.5, wall + 0.02, f + 1.45, 0.82, 2.5, HALF, WHITE, 0.);
+    b.face(UI_EXIT, at, post + s * 0.088, f + 1.3, 0.165, 0.8, s * HALF, WHITE, 0.);
+    b.face(mat("ui-way"), d - 1.5, wall + s * 0.02, f + 1.45, 0.82, 2.5, s * HALF, WHITE, 0.);
 }
 /// Ceiling lamps (photographs 962, 408, 964, 1004). Twin tubes run beside the
 /// doors. Behind them short tubes lie across the walk, or square panels at
@@ -65,10 +68,19 @@ pub fn ui_stairs(b: &Batch, d: f64, wall: f64, f: f64, y: f64) {
 pub fn ui_lamps(b: &Batch, [a, z]: [f64; 2], first: f64, x: f64, y: f64, doors: bool, square: bool, gap: Option<[f64; 2]>) {
     if doors {
         let case = [P(x - 0.27, y - 0.03), P(x - 0.27, y + 0.091), P(x + 0.27, y + 0.091), P(x + 0.27, y - 0.03)];
-        b.sweep(Mat::STEEL, a, z, &case, 0x9a9fa1, 1., 3.2);
+        // Where the ceiling is open the row goes on under the hall (ui_atrium.rs).
+        match gap {
+            Some([from, to]) => {
+                b.sweep(Mat::STEEL, a, from, &case, 0x9a9fa1, 1., 3.2);
+                b.sweep(Mat::STEEL, to, z, &case, 0x9a9fa1, 1., 3.2);
+            }
+            None => b.sweep(Mat::STEEL, a, z, &case, 0x9a9fa1, 1., 3.2),
+        }
         for q in [-0.17, 0.17] {
             for d in js::upto(first, z - 1.16, 2.8) {
-                b.box_(Mat::LAMP, d, x + q, y, 0.115, 0.072, 2.76, 0xe4eeff);
+                if gap.is_none_or(|[from, to]| d + 1.38 < from || d - 1.38 > to) {
+                    b.box_(Mat::LAMP, d, x + q, y, 0.115, 0.072, 2.76, 0xe4eeff);
+                }
             }
         }
         return;

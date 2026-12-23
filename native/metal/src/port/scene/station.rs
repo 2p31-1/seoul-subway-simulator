@@ -1,6 +1,6 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
-use super::concourse::{self, Dress, Upstairs, build_shaft, flight, plan_hall};
+use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
@@ -29,12 +29,20 @@ use super::station_plaques::Panel;
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stations::ansan_line::station_key;
 use super::stations::arex::arex_surface;
-use super::stations::centre_wall::{centre_boards, centre_wall, Hall, Sign, WALL_HALF};
-use super::stations::fitout::{fit_station, fitting, Fit};
-use super::stations::incheon1_underground::{incheon1_interior, incheon1_underground};
-use super::stations::incheon1_islands::shut_screens;
-use super::stations::incheon2_underground::{incheon2_interior, incheon2_underground};
-use super::stations::seohae_underground::{seohae_interior, seohae_underground};
+use super::stations::bridge_hall::deck_dress;
+use super::stations::centre_wall::{centre_boards, centre_wall, stripe_flank, Hall, Sign, WALL_HALF};
+use super::stations::fitout::{fit_hall, fit_station, fitting, Fit};
+use super::stations::incheon1_underground::{INCHEON1_BANK, incheon1_interior, incheon1_underground};
+use super::stations::incheon1_islands::{BLOCK, shut_screens};
+use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
+use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_underground};
+use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
+use super::stations::loop_rail::{loop_rail as chained_rail, railed_loop};
+use super::stations::stair_walls::{StairWalls, stair_walls};
+use super::stations::transfer_stairs::{Look, Pit, pit_at, transfer_opening, transfer_stairs};
+use super::stations::ui_atrium::{atrium_stairs, plan_atrium, ui_atrium};
+use super::stations::ui_gates::{ui_gates, ui_opening};
+use super::stations::wide_hall::{HallFinish, hall_at, hall_floor, wide_hall};
 use super::stations::maglev::{maglev_floor, maglev_stop};
 use super::stations::line2_finish::{elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::line_floors::{floor_pattern, lay_floor};
@@ -49,8 +57,8 @@ use super::split_side::{split_aprons, split_side};
 use super::wide_yards::four_aprons;
 use super::stations::seohae::{bar_edge, bar_fence};
 use super::stations::platform_form::{
-    AGED_YELLOW, edge_ceiling, escalator, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
-    grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, LIFT_WIDTH,
+    AGED_YELLOW, edge_ceiling, escalator, flight_sides, form_between, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, form_spine, form_step,
+    grille_materials, platform_form, wall_runs, Form, Openings, Room, Spine, SpineBoard, WallRun, Ceiling, Flight as FlightKind, Lifts, LIFT_WIDTH,
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
@@ -58,7 +66,7 @@ use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, u
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
 use super::stations::jongno_posts::jongno_posts;
-use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace};
+use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPattern};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
@@ -128,6 +136,15 @@ fn preset(name: &str, line: u32) -> Option<Palette> {
 }
 
 /// The measurements and the batches while a station is being built.
+/// Repeat of a wall finish in metres.
+fn tile_pitch(kind: Option<Wall>, material: Mat) -> f64 {
+    match material {
+        _ if let Some(kind) = kind => kind.pitch(),
+        Mat::CEMENT => tile::CEMENT,
+        Mat::PORCELAIN => tile::PORCELAIN,
+        _ => tile::TILE,
+    }
+}
 /// Photos of these side platforms show a single tactile line, by the doors.
 fn one_guide(route: &str, id: &str) -> bool {
     route.starts_with("Kj") || matches!(route, "Kc" | "KcS") && matches!(id, "K111" | "K113")
@@ -299,7 +316,7 @@ impl Station {
             core.stop_guide();
         }
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
-            let (b, dress) = (Batch::new(c, kit, "Stair lining"), core.dress());
+            let (b, dress) = (Batch::new(c, kit, "Stair lining").turned(hall.turned()), core.dress());
             build_shaft(&b, hall, dress.wall, &dress.finish, dress.ceiling);
             b.finish()
         });
@@ -411,7 +428,7 @@ impl Core {
         let edge = st.edge;
         let gyeongin = code == "K1" && st.layout.as_deref() == Some("twin");
         let gayang = code.starts_with("K9") && stop == "907";
-        let mut finish = platform_finish(code, stop, if isle { 1. } else { st.side });
+        let mut finish = platform_finish(code, stop, if isle { 1. } else { st.side }, c.dir);
         // The columns of a mixed station stand on its island.
         if let Some(finish) = finish.as_mut().filter(|_| mixed) {
             finish.posts = Posts::All;
@@ -593,6 +610,17 @@ impl Core {
     fn plan_hall(&self) -> Option<Arc<concourse::Hall>> {
         let (c, st) = (&*self.c, &self.st);
         self.finish?;
+        let (floor, y, wall, far_wall) = (self.floor, self.y, self.wall, self.far_wall);
+        let code = &*c.line.code;
+        if ui_atrium(c, st) {
+            return Some(keep_hall(c, st, plan_atrium(st, floor, y, wall, far_wall)));
+        }
+        // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
+        // Sungshin Women's University the gates stand on the platform's own level.
+        if code == "Kl" && matches!(&*st.stop.code, "S110" | "S119" | "S121" | "S122") {
+            let flights = [wall + 1.06, far_wall - 1.06].map(|x| flight(st.d - 9.5, x, 2., y - floor));
+            return Some(plan_hall(c, st, floor, y, wall, far_wall, flights.to_vec(), None, None));
+        }
         let plain = !self.outdoor
             && !self.stacked
             && !self.nine
@@ -602,37 +630,78 @@ impl Core {
             && self.fit.is_none()
             && self.looped.is_none()
             && !self.mixed
-            && !self.open_stairs()
-            && c.line.code != "Kl"
+            && code != "Kl"
             && matches!(st.siding.as_deref(), None | Some("through"))
-            && st.half > 28.
+            && (st.half > 28. || code == "Kb" && self.fitted.is_some() && incheon2_hall(st))
             && !konkuk(c, st)
             && !matches!(&*st.stop.code, "709" | "142" | "728");
         if !plain {
             return None;
         }
-        let low = self.stair_axis();
-        let axes = [low, self.wall + self.far_wall - low];
-        let up = |&x: &f64| flight(st.d - 9.5, x, self.stair_width(), self.y - self.floor);
-        let flights = axes[..if st.side > 0. { 1 } else { 2 }].iter().map(up).collect();
-        Some(plan_hall(c, st, self.floor, self.y, self.wall, self.far_wall, flights))
+        let tall = hall_rise(code, &st.stop.code);
+        let island = st.side > 0.;
+        let (flights, bank) = if self.fitted.is_some() {
+            // The hall takes the bank of stairs which climbs along the track.
+            let bank = match code {
+                "Ka" => INCHEON1_BANK,
+                "Ki" => SEOHAE_BANK,
+                _ => 0.,
+            };
+            let near = (wall - st.edge - AISLE) / 2.;
+            let wide = if island { BLOCK } else { -st.edge - AISLE - wall };
+            let axes = if island { vec![(wall + far_wall) / 2.] } else { vec![near, wall + far_wall - near] };
+            let stairs: Vec<_> = axes.into_iter().map(|x| bank_flight(st.d + bank, x, wide)).collect();
+            let (_, from, moving) = stairs[0];
+            (stairs.into_iter().map(|s| s.0).collect(), Some(Bank { from, moving }))
+        } else {
+            // The opening takes in the escalators beside the stairs.
+            let [low, width] = self.stair_well();
+            let axes = if island { vec![low] } else { vec![low, wall + far_wall - low] };
+            (axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect(), None)
+        };
+        Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
     }
     fn dress(&self) -> Dress {
         let (near, survey, [tiles, trim, _, ceiling]) = (&self.details[0], &self.survey, self.palette);
-        let common = platform_details(&self.c.line.code, &self.st.stop.code, 0.);
-        // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
+        if self.outdoor {
+            return deck_dress(None);
+        }
+        let code = &*self.c.line.code;
+        let common = platform_details(code, &self.st.stop.code, 0.);
+        // Nearly every hall of Line 9 has broad round columns and no coloured
+        // stripe: photos 30259, 30205 and 28159.
         if self.nine {
             return Dress {
                 finish: NINE_FINISH,
                 wall: 0xe6e7e5,
-                line: trim,
+                line: 0xd3d3ce,
                 post: 0xe9eae8,
                 floor: 0xcfcfca,
                 ceiling: NINE_CEILING,
                 round: !matches!(&*self.st.stop.code, "915" | "930" | "931" | "933"),
             };
         }
-        let finish = self.finish.expect("only finished platforms have a hall");
+        // White panels and stout round columns in every hall of the Shinbundang
+        // line: photos 41706, 25887, 43757 and 44768.
+        if code == "Kg" && self.fit.is_some() {
+            return Dress {
+                finish: NINE_FINISH,
+                wall: 0xe9eae9,
+                line: 0xd9dad8,
+                post: 0xeeefee,
+                floor: 0xc6c4be,
+                ceiling: NINE_CEILING,
+                round: true,
+            };
+        }
+        // The halls of the Incheon, Seohae and Ui lines stand on stout round
+        // columns. So do those of the Gimpo Goldline and the airport railway.
+        let own = matches!(code, "Ke" | "Km");
+        let stout = own || self.fitted.is_some() || code == "Kl";
+        let mut finish = self.finish.expect("only finished platforms have a hall");
+        if stout {
+            finish.radius = if own { 0.72 } else { 0.6 };
+        }
         Dress {
             finish,
             wall: near.tile.or(survey.tile).unwrap_or(tiles),
@@ -640,7 +709,7 @@ impl Core {
             post: near.post_color.or(survey.post_color).unwrap_or(tiles),
             floor: near.floor.or(survey.floor).unwrap_or(0xffffff),
             ceiling: common.ceiling.or(survey.ceiling).unwrap_or(ceiling),
-            round: near.round.or(survey.round).or(finish.round).unwrap_or(false),
+            round: stout || near.round.or(survey.round).or(finish.round).unwrap_or(false),
         }
     }
     fn stop_guide(&self) {
@@ -663,6 +732,12 @@ impl Core {
     /// end of a long line fray where 32-bit coordinates run out of digits.
     fn origin(&self, pitch: f64) -> f64 {
         if self.finish.is_some() { js::round(self.st.d / pitch) * pitch } else { 0. }
+    }
+    /// Finish of the wall on the near side of the station or on the far one.
+    fn wall_look(&self, sign: f64) -> (PlatformDetails, Option<&'static WallPattern>, Option<Wall>) {
+        let pattern = self.finish.and_then(|_| wall_pattern(&self.c.line.code, &self.st.stop.code, sign * self.c.dir));
+        let kind = pattern.and_then(|p| p.wall).or(self.finish.map(|f| f.wall));
+        (self.details[(sign < 0.) as usize], pattern, kind)
     }
     fn wall_finish(&self) -> Mat {
         if let Some(finish) = &self.finish {
@@ -742,18 +817,22 @@ impl Core {
                 self.details[((left + right) / 2. > self.platform_axis) as usize]
             };
             let base = if self.gyeongin { -0.59 } else { -0.39 };
-            let wells = if self.outdoor { stair_wells(&self.c, st) } else { Vec::new() };
+            let down = self.pits().into_iter().find(|p| p.x > left && p.x < right);
+            let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             if !suspended {
                 pierce(a, z, left, right, &wells, &[well_centre(&self.c, st, left, right)], |u, v, l, r| {
                     // The lip of the slab follows the platform edge, not the stair opening.
+                    // The rear wall of an open platform stands on its outer face.
+                    let ll = left + if self.outdoor && fence < 0. { 0.03 } else { 0. };
+                    let rr = right - if self.outdoor && fence > 0. { 0.03 } else { 0. };
                     let mut line = Vec::with_capacity(6);
                     if l == left {
-                        line.extend([P3(l, base, 0.17), P3(l, 0.37, 0.38), P3(l + 0.135, f - 0.15, 0.54)]);
+                        line.extend([P3(ll, base, 0.17), P3(ll, 0.37, 0.38), P3(ll + 0.135, f - 0.15, 0.54)]);
                     } else {
                         line.extend([P3(l, base, 0.17), P3(l, f - 0.15, 0.54)]);
                     }
                     if r == right {
-                        line.extend([P3(r - 0.135, f - 0.15, 0.54), P3(r, 0.37, 0.38), P3(r, base, 0.17)]);
+                        line.extend([P3(rr - 0.135, f - 0.15, 0.54), P3(rr, 0.37, 0.38), P3(rr, base, 0.17)]);
                     } else {
                         line.extend([P3(r, f - 0.15, 0.54), P3(r, base, 0.17)]);
                     }
@@ -831,7 +910,7 @@ impl Core {
             if self.outdoor && below_concourse(st) {
                 let mid = if shed { stair_axis(left, right, fence) } else { well_centre(&self.c, st, left, right) };
                 let mut start = a;
-                let usual = |d| Well { d, half: STAIR_HALF };
+                let usual = |d| Well::new(d, STAIR_HALF);
                 let openings = if !wells.is_empty() {
                     wells.clone()
                 } else if university {
@@ -841,15 +920,30 @@ impl Core {
                 } else {
                     vec![usual(platform_access(&self.c, st))]
                 };
-                for Well { d, half } in openings {
+                for Well { d, half, .. } in openings {
                     floor(start, d - 7., left, right);
                     floor(d - 7., d + 7., left, mid - half);
                     floor(d - 7., d + 7., mid + half, right);
                     start = d + 7.;
                 }
                 floor(start, z, left, right);
+            } else if let Some(Pit { from, to, half, x, .. }) = down {
+                floor(a, from, left, right);
+                floor(to, z, left, right);
+                floor(from, to, left, x - half);
+                floor(from, to, x + half, right);
             } else {
                 floor(a, z, left, right);
+            }
+            let hall = if left == wall {
+                hall_at(self.form.as_ref(), st.d, wall, 1., Some(self.c.dir))
+            } else if right == far_wall {
+                hall_at(self.form.as_ref(), st.d, far_wall, -1., Some(self.c.dir))
+            } else {
+                None
+            };
+            if let Some(hall) = &hall {
+                hall_floor(hall, floor);
             }
             if let Some(border) = look.and_then(|look| look.border) {
                 // Polished granite between the screen doors and the brick paving.
@@ -868,10 +962,19 @@ impl Core {
             if let Some(form) = &self.form {
                 let inset = [left == wall, right == far_wall].map(|side| if side { 0.02 } else { 1.02 });
                 let [axis, width] = self.stair_well();
+                let axis = if side < 0. && left != wall { gap - axis } else { axis };
                 let stairs = [st.d - 9.5, axis, width];
                 let row = form.row.unwrap_or(2.35);
                 let posts = (side < 0.).then(|| if left == wall { [right - row, -1.] } else { [left + row, 1.] });
-                form_floor(b, form, a, z, [left, right], f, inset, stairs, posts, st.d);
+                let pieces = down.map_or_else(|| vec![[a, z]], |p| vec![[a, p.from], [p.to, z]]);
+                for [a, z] in pieces {
+                    form_floor(b, form, a, z, [left, right], f, inset, Some(stairs), posts, st.d);
+                }
+                if let Some(Pit { from, to, half, x, .. }) = down {
+                    let form = Form { lane: None, ..*form };
+                    form_floor(b, &form, from, to, [left, x - half], f, [1.02, 0.11], None, None, st.d);
+                    form_floor(b, &form, from, to, [x + half, right], f, [0.11, 1.02], None, None, st.d);
+                }
             }
             if let Some(inlay) = self.finish.and_then(|p| p.inlay).filter(|_| !self.outdoor) {
                 // Dark granite bands cross the platform at every column.
@@ -899,6 +1002,8 @@ impl Core {
                     vec![platform_access(&self.c, st)]
                 };
                 let origin = self.origin(platform_finish::PAVING_PITCH);
+                let through = self.finish.is_some_and(|p| p.through.is_some());
+                let fence = if through { 0. } else { fence };
                 let mut start = a;
                 for end in holes.iter().map(|d| d - 7.).chain([z]) {
                     if end > start {
@@ -912,15 +1017,12 @@ impl Core {
                     continue;
                 }
                 let x = if s < 0. { left + 0.3 } else { right - 0.3 };
-                b.sweep(
-                    Mat::PAINT,
-                    a,
-                    z,
-                    &[P(x - 0.025, f + 0.003), P(x + 0.025, f + 0.003)],
-                    0xebe7d6,
-                    1.,
-                    3.2,
-                );
+                // The line along the wall breaks off at a hall or an opening.
+                let beside_hall = hall.as_ref().filter(|h| js::abs(x - h.wall) < 0.4).map(|h| [h.from, h.to]);
+                let open = beside_hall.or(down.filter(|p| js::abs(x - p.x) < p.half).map(|p| [p.from, p.to]));
+                for [a, z] in open.map_or_else(|| vec![[a, z]], |[from, to]| vec![[a, from], [to, z]]) {
+                    b.sweep(Mat::PAINT, a, z, &[P(x - 0.025, f + 0.003), P(x + 0.025, f + 0.003)], 0xebe7d6, 1., 3.2);
+                }
             }
             for s in [-1., 1.] {
                 if self.gayang {
@@ -983,7 +1085,7 @@ impl Core {
                 };
                 // No sheen in the air over the steps.
                 let mut lit = a;
-                for &Well { d, half } in &wells {
+                for &Well { d, half, .. } in &wells {
                     let mid = well_centre(&self.c, st, left, right);
                     gleam(lit, d - 7., shine);
                     gleam(d - 7., d + 7., js::min(shine, js::abs(x - mid) - half));
@@ -1086,7 +1188,7 @@ impl Core {
                 3.2,
             );
         } else {
-            let wells = if self.outdoor { stair_wells(&self.c, st) } else { Vec::new() };
+            let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
             pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
                 b.sweep(Mat::BED, u, v, &[P(l, -0.41), P(r, -0.41)], 0x4f4e4c, 2.8, 3.2);
@@ -1106,7 +1208,13 @@ impl Core {
             return;
         }
         if let Some(fit) = &self.fit {
-            fit_station(b, st, fit, &self.aprons.borrow(), &self.labels, a, z, f, y, wall, far_wall);
+            let aprons = &*self.aprons.borrow();
+            let hall = fit_hall(&self.c, st, fit, aprons, f, y, wall, far_wall);
+            if let Some(hall) = hall {
+                self.hall.get_or_init(|| keep_hall(&self.c, st, hall));
+            }
+            let hall = self.hall.get().map(|hall| &**hall);
+            fit_station(b, st, fit, aprons, &self.labels, a, z, f, y, wall, far_wall, hall);
             return;
         }
         if let Some(fitted) = &self.fitted {
@@ -1129,11 +1237,17 @@ impl Core {
         let metro = side < 0. && self.finish.is_some() && matches!(self.c.line.code.as_bytes(), [b'K', b'1'..=b'4' | b'l', ..]);
         // The wall of a station can step forward past the stairs.
         let second = second_phase(&self.c.line.code, &st.stop.code);
-        let runs = |x, s| wall_runs(self.form.as_ref(), a, z, st.d, x, s);
-        for WallRun { x, s: sign, a, z } in runs(wall, 1.).into_iter().chain(runs(far_wall, -1.)) {
-            let detail = self.details[(sign < 0.) as usize];
-            let pattern = self.finish.as_ref().and_then(|_| wall_pattern(&self.c.line.code, &st.stop.code, sign * self.c.dir));
-            let wall_kind = pattern.and_then(|p| p.wall).or(self.finish.as_ref().map(|f| f.wall));
+        let sides = |x, s| wall_runs(self.form.as_ref(), a, z, st.d, x, s, Some(self.c.dir));
+        let mut runs = sides(wall, 1.);
+        runs.extend(sides(far_wall, -1.));
+        for s in [1., -1.] {
+            let Some(open) = ui_opening(&self.c, st, s) else { continue };
+            let WallRun { x, .. } = runs.remove(if s > 0. { 0 } else { runs.len() - 1 });
+            runs.extend([WallRun { x, s, a, z: open[0] }, WallRun { x, s, a: open[1], z }]);
+            ui_gates(b, open, x, s, f, y, &self.dress(), &self.labels);
+        }
+        for WallRun { x, s: sign, a, z } in runs {
+            let (detail, pattern, wall_kind) = self.wall_look(sign);
             let wall_mat = wall_kind.map_or_else(|| self.wall_finish(), Wall::material);
             let forest = detail.forest == Some(true);
             let beside = if self.single { sign == -side } else if self.mixed { sign < 0. } else { side < 0. };
@@ -1158,7 +1272,25 @@ impl Core {
                 tiles
             };
             let plaque = self.labels.plaque.as_ref();
-            if let Some(panels) = plaque.and_then(|p| p.panels) {
+            let leaning = self.form.filter(|form| form.tilt && beside);
+            let skin = pattern.and_then(|p| p.tile).or(detail.tile).or(self.survey.tile).unwrap_or(finish);
+            if let Some(form) = leaning {
+                let lean = LeanWall {
+                    a,
+                    z,
+                    x,
+                    sign,
+                    f,
+                    ceiling: f + form.height,
+                    y: high,
+                    key: wall_mat,
+                    tile: tile_pitch(wall_kind, wall_mat),
+                    color: skin,
+                    dado: form.dado,
+                    well: (sign > 0.).then_some([st.d - 9.8, st.d - 0.14]),
+                };
+                lean_wall(b, &lean);
+            } else if let Some(panels) = plaque.and_then(|p| p.panels) {
                 // Large panels behind the name strip. Keep their joints behind the
                 // enamel bands and terminate them at the existing 4.7 m bay frames.
                 let (pitch, count, shade) = panels;
@@ -1245,7 +1377,9 @@ impl Core {
                     );
                 }
             }
-            let bands = if forest {
+            let bands = if self.c.line.code == "Kl" {
+                vec![(f + 0.022, 0.044, 0x5c5e61)]
+            } else if forest {
                 vec![(f + 0.054, 0.108, 0x626161)]
             } else if let Some(plaque) = plaque {
                 [&[(f + 0.06, 0.12, 0x2a2829)][..], &plaque.bands].concat()
@@ -1272,8 +1406,8 @@ impl Core {
                     3.2,
                 );
             }
-            for (height, size, color) in bands {
-                if height >= high {
+            for &(height, size, color) in &bands {
+                if height >= high || leaning.is_some() {
                     continue;
                 }
                 // Match the light level of the printed sign across wall joints.
@@ -1290,16 +1424,32 @@ impl Core {
                     3.2,
                 );
             }
+            let hall = hall_at(self.form.as_ref(), st.d, if sign > 0. { wall } else { far_wall }, sign, Some(self.c.dir));
+            if let Some(hall) = hall.filter(|hall| x == hall.rear) {
+                let look = HallFinish {
+                    f,
+                    y,
+                    top: high,
+                    wall: wall_mat,
+                    tile: wall_kind.map_or(1., Wall::pitch),
+                    color: skin,
+                    bands: &bands,
+                    post_color: detail.post_color.unwrap_or(0xe6e4dc),
+                    base: detail.base.unwrap_or(0x373433),
+                    board: self.labels.transfer_down.unwrap_or(self.labels.exit),
+                };
+                wide_hall(b, &hall, &look);
+            }
             if self.elevated {
                 b.sweep(Mat::STEEL, a, z, &[P(x, high - 0.03), P(x, high + 0.065)], 0x777f86, 1., 3.2);
                 if self.shibuya {
                     b.sweep(Mat::GLASS, a, z, &[P(x, high), P(x, 5.9)], 0xabcfe7, 1., 3.2);
                 }
             }
-            if let Some(form) = &self.form {
+            // The dado of a leaning wall leans with it.
+            if let Some(form) = self.form.as_ref().filter(|_| leaning.is_none()) {
                 if beside {
-                    let tile = pattern.as_ref().and_then(|p| p.tile).or(detail.tile).or(self.survey.tile).unwrap_or(finish);
-                    form_dado(b, form, a, z, x, sign, f, tile, st.d);
+                    form_dado(b, form, a, z, x, sign, f, skin, st.d);
                 } else {
                     form_outer(b, form, a, z, x, sign, f, y, detail.tile.or(self.survey.tile).unwrap_or(tiles));
                 }
@@ -1328,7 +1478,7 @@ impl Core {
                 }
             };
             let late = matches!(&*self.c.line.code, "K7" | "K8");
-            let bare = late && !forest;
+            let bare = matches!(&*self.c.line.code, "K5" | "K5M" | "K6" | "K7" | "K8") && !forest;
             // No posters are seen on the walls of the Byeollae extension.
             let plain = bare && self.c.line.code == "K8" && st.stop.code.parse().is_ok_and(|n: f64| n < 810.);
             let first = st.d - js::floor((st.half - 3.) / 4.7) * 4.7;
@@ -1336,8 +1486,15 @@ impl Core {
                 if d < a {
                     continue;
                 }
-                // The plate beside the sliding door hangs here in place of a poster.
-                if self.c.line.code == "Kl" && sign > 0. && side < 0. && d > st.d - 13.5 && d < st.d - 2. {
+                // The flight and the way out panel take this stretch of the near wall.
+                let hall = self.hall.get();
+                if self.c.line.code == "Kl" && (sign > 0. || hall.is_some()) && side < 0. && d > st.d - 13.5 && d < st.d - 2. {
+                    continue;
+                }
+                if hall.is_some_and(|hall| hall.open.is_some()) && d > st.d - 22. && d < st.d - 2. {
+                    continue;
+                }
+                if ui_opening(&self.c, st, sign).is_some_and(|gates| d > gates[0] - 2.2 && d < gates[1] + 2.2) {
                     continue;
                 }
                 let index = index as f64;
@@ -1374,7 +1531,7 @@ impl Core {
                 if !self.elevated {
                     let h = 2.49;
                     if let (Some(plaque), true) = (plaque, is_label) {
-                        let (width, height) = (plaque.width, plaque.height);
+                        let (width, height, h) = (plaque.width, plaque.height, plaque.at);
                         if let Some(edge) = plaque.edge {
                             b.box_(Mat::STEEL, d, x + 0.037 * sign, h, 0.074, height + 0.054, width + 0.054, edge);
                         }
@@ -1408,7 +1565,7 @@ impl Core {
                         let flip = if slot % 2. == 0. { self.c.dir } else { -self.c.dir };
                         forest_bay(b, d, x, sign, f, flip);
                     } else if plain || bare && if index % 5. == 2. { index % 10. != 2. } else { index % 6. != 0. } {
-                        // Walls of Lines 7 and 8 carry the band, benches and few posters.
+                        // Walls of Lines 5 to 8 carry the band, benches and few posters.
                     } else if !forest && index % 5. == 2. && (beside && second || metro && index % 10. != 2.) {
                         // Metro walls stay bare between a few framed charts. Lines 5 to 8
                         // have no wall chart, their route maps are on the screen doors.
@@ -1863,6 +2020,14 @@ impl Core {
                 } else if let Some(rail) = rail {
                     idle(extra + edge, 1., rail);
                     idle(gap - extra - edge, -1., rail);
+                } else if [true, false].iter().any(|&near| railed_loop(&self.c.line.code, st, self.c.dir, near)) {
+                    for (x, s, near) in [(extra + edge, 1., true), (gap - extra - edge, -1., false)] {
+                        if railed_loop(&self.c.line.code, st, self.c.dir, near) {
+                            chained_rail(b, self.a, self.z, x, s, f);
+                        } else {
+                            pattern(x, s, false);
+                        }
+                    }
                 } else {
                     outer(extra + edge, 1., plain[0]);
                     outer(gap - extra - edge, -1., plain[1]);
@@ -1962,6 +2127,7 @@ impl Core {
         }
         let theme = (self.seed % 5. + 5.) % 5.;
         let finish = self.finish;
+        let down = self.down_stairs();
         let ginza = st.stop.code == "G09";
         let kyobashi = st.stop.code == "G10";
         let tochomae = st.stop.code == "E28";
@@ -1977,8 +2143,8 @@ impl Core {
             let hall = Hall { a: self.a, z: self.z, d: st.d, x: center, f, stairs };
             let sign = match &self.labels.plaque {
                 Some(plaque) if form.bore => {
-                    let Panel { width, height, ref bands, .. } = **plaque;
-                    Sign { keys: [self.labels.name_for(true); 2], width, height, y: 2.49, frame: None, bands }
+                    let Panel { at, width, height, ref bands, .. } = **plaque;
+                    Sign { keys: [self.labels.name_for(true); 2], width, height, y: at, frame: None, bands }
                 }
                 _ => {
                     let at = |i: Option<usize>| i.and_then(|i| self.c.stations.get(i)).map(|s| &s.stop);
@@ -2019,10 +2185,26 @@ impl Core {
         // A single pier stands at the open corner of the stairs, not on the grid.
         let corner = finish.filter(|_| foot && !isle);
         let line = corner.map_or(column, |p| self.stair_axis() + self.stair_width() / 2. + p.radius * 0.8 + 0.05);
+        // Round columns go on in the same row past the stairs.
+        let own = self.form.filter(|_| corner.is_some());
+        let (beyond, drum) = own.map_or((0., 0.), |form| (form.after, form.drum));
+        let after = |i: f64| i >= count && i < count + beyond;
+        let halls = [(self.wall, 1.), (self.far_wall, -1.)].map(|(x, s)| hall_at(self.form.as_ref(), st.d, x, s, Some(self.c.dir)));
         for i in js::upto(0., count * 2. + 1., 1.) {
             let grid = start + i * 6.2;
-            let at_foot = foot && grid > stairs - 5.6 && grid <= stairs + 0.6;
-            let d = if corner.is_some() && at_foot { stairs + 0.1 } else { grid };
+            let at_stairs = grid > stairs - 5.6 && grid <= stairs + 0.6;
+            let single = corner.is_some() && at_stairs;
+            // Square posts take the place of the last column before a broad flight.
+            let gate = self.form.and_then(|form| form.flight).filter(|_| row && at_stairs);
+            let ahead = gate.and_then(|(_, ahead)| ahead);
+            let gate = gate.is_some();
+            let d = if single {
+                stairs + 0.1 - drum
+            } else if let Some(ahead) = ahead {
+                stairs - ahead
+            } else {
+                grid
+            };
             let near_stair = d > stairs - 1.5 && d < stairs + 10.4;
             let far = if row {
                 column
@@ -2036,7 +2218,7 @@ impl Core {
             let toward_yeoksam = (count - i) * self.c.dir;
             // The passage behind the doors stays open where no stairs land.
             let beside = d > stairs - 11. && d < stairs + 20.;
-            let posts = finish.is_none_or(|p| p.posts == Posts::All || p.posts == Posts::Stairs && beside) || at_foot;
+            let posts = finish.is_none_or(|p| p.posts == Posts::All || p.posts == Posts::Stairs && beside) || foot && (single || after(i));
             if let (Some(ad), true) = (ad, toward_yeoksam >= 4. && toward_yeoksam <= 11.) {
                 for x in [column, far] {
                     let q = pillar_x(x);
@@ -2053,8 +2235,12 @@ impl Core {
                 }
                 continue;
             }
-            let mut xs = if !posts {
+            let [mouth, span] = self.stair_well();
+            let wing = span / 2. + 0.4;
+            let mut xs = if !posts || gate && ahead.is_none() {
                 vec![]
+            } else if gate {
+                vec![mouth - wing, mouth + wing]
             } else if self.stacked || row {
                 vec![line]
             } else {
@@ -2074,18 +2260,29 @@ impl Core {
                 if isle && near_stair && js::abs(x - center) < 1.25 {
                     continue;
                 }
+                // Heavy square posts take over where the platform opens into a hall.
+                let hall = halls[usize::from(x != line)].filter(|_| !isle);
+                if hall.is_some_and(|hall| d > hall.from - 0.6 && d < hall.to + 0.6) {
+                    continue;
+                }
                 let detail = self.details[(x > self.platform_axis) as usize];
-                let round = detail.round.unwrap_or(default_round);
+                // Square white posts stand around the stairs to the other line.
+                let by_down = down.is_some_and(|p| d > p.from - 1. && d < p.to + 1.);
+                // Square piers, often in another colour, carry the edge of the stairs.
+                let pier = self.form.and_then(|form| form.beside).filter(|_| !isle && d > stairs - 1. && d < stairs + 10.);
+                let square = by_down || gate || pier.is_some();
+                let round = beyond > 0. && after(i) || drum > 0. || !square && detail.round.unwrap_or(default_round);
                 // The stone carries its own joints, plinth and head.
-                let carved = plastic.is_some_and(|p| p.octagon);
-                let radius = if carved {
+                let octagon = plastic.is_some_and(|p| p.octagon);
+                let carved = octagon && !by_down;
+                let radius = if octagon {
                     STONE_RADIUS
                 } else if detail.forest == Some(true) {
                     0.432
                 } else if tochomae {
                     0.39
                 } else {
-                    finish.map_or(0.274 + (if theme == 3. { 0.07 } else { 0. }), |p| p.radius * if round { 1. } else { 0.8 })
+                    finish.map_or(0.274 + (if theme == 3. { 0.07 } else { 0. }), |p| p.radius * if round { 1. } else if gate { 0.55 } else { 0.8 })
                 };
                 let paint = if st.stop.code == "E23" {
                     0x2c2b30
@@ -2121,7 +2318,10 @@ impl Core {
                 let low = self.form.filter(|form| form.ceiling == Some(Ceiling::Flat) && matches!(&*self.c.line.code, "K3" | "K4"));
                 let length = low.map_or(height, |form| js::min(height, form.height + 0.06));
                 let by_exit = if js::abs(d - st.d) < 0.01 { detail.exit_post_color } else { None };
-                let post = by_exit.or(detail.post_color).or(self.survey.post_color).unwrap_or(paint);
+                let swap = detail.tiled.filter(|_| d > stairs - 4. && d < stairs + 7.);
+                let past = self.form.and_then(|form| form.after_color).filter(|_| beyond > 0. && after(i));
+                let own = pier.or(by_exit).or(past).or(swap).or(detail.post_color).or(self.survey.post_color);
+                let post = if by_down { 0xe9e7e1 } else { own.unwrap_or(paint) };
                 let clad = if detail.forest == Some(true) { None } else { finish.map(|p| p.clad) };
                 let spiral = plastic.and_then(|p| p.spiral).filter(|_| round);
                 let shaft = match clad {
@@ -2136,7 +2336,15 @@ impl Core {
                     _ if self.luxury => Mat::STEEL,
                     _ => Mat::BASE,
                 };
-                if carved {
+                if let Some(tiled) = detail.tiled {
+                    let tile = mat("post-tile");
+                    b.place(&tile_shaft(radius, length, true), tile, d, x, f + length / 2., radius * 2., length, radius * 2., post);
+                    let band = if swap.is_some() { detail.post_color.unwrap_or(paint) } else { tiled };
+                    let wide = radius * 2. + 0.012;
+                    for h in [0.42, 2.2] {
+                        b.place(&tile_shaft(radius, 0.3, true), tile, d, x, f + h, wide, 0.3, wide, band);
+                    }
+                } else if carved {
                     let top = f + self.form.as_ref().map_or(3.3, |form| form.height);
                     stone_column(b, d, x, f, top, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
                 } else if clad == Some(Clad::Tile) || clad == Some(Clad::Small) && !round {
@@ -2249,10 +2457,10 @@ impl Core {
                                 pole(f + length * j / 4., 0.012, 0.003, Mat::STEEL, 0x77767a);
                             }
                         }
-                        if let Some(band) = detail.band.or(self.survey.band) {
+                        if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down) {
                             pole(f + finish.map_or(2.36, |p| p.band_height), 0.2, 0.006, Mat::PAINT, band);
                         }
-                        if let Some(band) = self.form.as_ref().and_then(|form| form.band) {
+                        if let Some(band) = self.form.as_ref().and_then(|form| form.band).filter(|_| !by_down) {
                             pole(f + 2.56, 0.2, 0.006, Mat::PAINT, band);
                         }
                         if finish.is_some_and(|p| p.hoops) {
@@ -2412,17 +2620,44 @@ impl Core {
             }
         }
         if self.c.line.code == "Kl" && s < 0. {
-            ui_stairs(b, stairs, self.wall, self.floor, self.y);
+            match self.hall.get() {
+                Some(hall) if hall.open.is_some() => atrium_stairs(b, st, hall, f, y),
+                _ if ui_opening(&self.c, st, 1.).is_some() => {}
+                Some(_) => {
+                    ui_stairs(b, stairs, self.wall, f, y, 1., 3.);
+                    ui_stairs(b, stairs, self.far_wall, f, y, -1., 3.);
+                }
+                None => ui_stairs(b, stairs, self.wall, f, y, 1., 0.),
+            }
             ui_hydrant(b, st.d + 2.15, self.wall, self.floor);
         } else {
             let top = self.form.as_ref().filter(|form| form.ceiling.is_some()).map_or(y, |form| js::min(y, f + form.height + 0.03));
-            let climb = |x: f64| {
-                self.stairs(stairs, x);
-                stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, s > 0.);
+            let climb = |x: f64, turn: f64| {
+                self.stairs(stairs, x, turn);
+                if self.form.is_none_or(|form| form.flight_kind.is_none()) {
+                    stair_sides(b, &self.c.line.code, &st.stop.code, stairs, x, f, y, top, self.stair_width());
+                }
             };
-            match self.hall.get() {
-                Some(hall) => hall.flights.iter().for_each(|flight| climb(flight.x)),
-                None => climb(self.stair_axis()),
+            let near = self.stair_axis();
+            climb(near, 1.);
+            if self.hall.get().is_some_and(|hall| hall.flights.len() == 2) {
+                climb(self.wall + self.far_wall - near, -1.);
+            }
+        }
+        if let Some(down) = &down {
+            transfer_stairs(b, down, f, y, Some(self.labels.transfer_down.unwrap_or(self.labels.exit)), Look::white());
+        } else {
+            for p in &self.pits() {
+                let near = p.x < self.platform_axis;
+                let (detail, pattern, kind) = self.wall_look(if near { 1. } else { -1. });
+                let look = Look {
+                    wall: kind.map_or_else(|| self.wall_finish(), Wall::material),
+                    tile: kind.map_or(1., Wall::pitch),
+                    color: pattern.and_then(|p| p.tile).or(detail.tile).or(self.survey.tile).unwrap_or(tiles),
+                    glass: Some(0x8fb0a8),
+                    bare: if near { -1. } else { 1. },
+                };
+                transfer_stairs(b, p, f, y, None, look);
             }
         }
         self.machines();
@@ -2439,7 +2674,7 @@ impl Core {
                 far: gap - column - 0.5,
                 open: vec![[stairs - 3.4, stairs + 12.6], [st.d - 49., st.d - 43.6], [st.d + 43.6, st.d + 49.]],
                 bands: plaque.map_or(&[], |p| &p.bands),
-                board: plaque.map(|p| SpineBoard { width: p.width, height: p.height, name: &name }),
+                board: plaque.map(|p| SpineBoard { at: p.at, width: p.width, height: p.height, name: &name }),
             };
             form_spine(b, divider, &spine);
         }
@@ -2463,7 +2698,7 @@ impl Core {
                     let walls = [(self.wall, 1.), (self.far_wall, -1.)];
                     for &(wall, q) in &walls[..if self.stacked { 1 } else { 2 }] {
                         let d = st.d + o;
-                        let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, wall, q);
+                        let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, wall, q, Some(self.c.dir));
                         let run = runs.iter().find(|run| d >= run.a && d < run.z).unwrap();
                         self.cabinet(d, run.x + q * 0.27, q);
                     }
@@ -2472,7 +2707,7 @@ impl Core {
         }
         if let Some(body) = finish.and_then(|p| p.vending).filter(|_| !isle) {
             for (w, q) in [(self.wall, 1.), (self.far_wall, -1.)] {
-                let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, w, q);
+                let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, w, q, Some(self.c.dir));
                 let at = |near| {
                     let d = st.d + self.locker_bay(near);
                     (d, runs.iter().find(|run| d >= run.a && d < run.z).unwrap().x)
@@ -2574,53 +2809,115 @@ impl Core {
     fn on_island(&self) -> bool {
         (self.side > 0. || self.isle) && !self.single
     }
-    /// Width of the escalators on one side of the stairs.
-    fn lift(&self) -> f64 {
-        if self.form.is_some_and(|p| p.lift) { LIFT_WIDTH } else { 0. }
+    /// Escalators on the wall side of the stairs and on the platform side.
+    fn lifts(&self) -> [f64; 2] {
+        match self.form.map_or(Lifts::None, |form| form.lift) {
+            Lifts::None => [0., 0.],
+            Lifts::One if self.on_island() => [0., 1.],
+            _ if self.on_island() => [1., 1.],
+            Lifts::Pair => [0., 2.],
+            _ => [1., 0.],
+        }
+    }
+    /// A leaning wall leaves this much more room for the stairs.
+    fn lean(&self) -> f64 {
+        if self.form.is_some_and(|form| form.tilt) { LEAN_DEPTH } else { 0. }
     }
     /// Stairs climb in the middle of an island, else along the wall.
     fn stair_axis(&self) -> f64 {
         if self.open_stairs() && !self.on_island() {
-            return self.wall + self.lift() + self.stair_width() / 2.;
+            return self.wall + self.lifts()[0] * LIFT_WIDTH - self.lean() + self.stair_width() / 2.;
         }
         match self.side > 0. {
             true if self.single => self.far_wall - 1.26,
-            true => self.gap / 2.,
+            true => {
+                let one = self.form.is_some_and(|form| form.lift == Lifts::One);
+                self.gap / 2. - if one { LIFT_WIDTH / 2. } else { 0. }
+            }
             false if self.isle => siding_at(&self.c, self.st.d) / 2.,
             false => self.wall + 0.44 + self.stair_width() / 2.,
         }
     }
     fn stair_width(&self) -> f64 {
-        let lift = self.lift();
+        let lift = self.form.is_some_and(|form| form.lift != Lifts::None);
+        let given = self.form.and_then(|form| form.flight_width);
         if self.on_island() {
-            return if lift > 0. { 1.7 } else { 2.14 };
+            let broad = self.form.and_then(|form| form.flight).map(|(width, _)| width);
+            return broad.or(given).unwrap_or(if lift { 1.7 } else { 2.14 });
+        }
+        if let Some(width) = given {
+            return width;
         }
         // Broad platforms fill the space behind the columns with a wide flight.
-        let clear = match self.form.as_ref().and_then(|form| Some((form.width?, form.row.unwrap_or(2.35)))) {
-            Some((width, row)) if !self.single => clamp(width - row - 1.06, 1.64, if lift > 0. { 3.5 } else { 2.9 }),
-            _ => 1.64,
+        let [inner, outer] = self.lifts();
+        let room = self.form.and_then(|form| Some(form.width? - form.row.unwrap_or(2.35) - 1.06));
+        let clear = match room.filter(|_| !self.single) {
+            Some(room) => clamp(room, 1.64, if lift { 3.5 } else { 2.9 }),
+            None => self.plain_stairs(),
         };
-        if self.open_stairs() { clear + 0.44 - lift } else { clear }
+        if !self.open_stairs() {
+            return clear;
+        }
+        let clear = match room {
+            Some(room) if outer > 0. => clamp(room, 1.64, 4.4),
+            _ => clear,
+        };
+        clear + 0.44 + self.lean() - (inner + outer) * LIFT_WIDTH
+    }
+    /// Side platforms without a form of their own. In photographs 24855, 18750,
+    /// 20113 and 20119 the stairs take about half of the platform. Leave 2 m to
+    /// its edge, more beside a post, and stay behind a row of columns.
+    fn plain_stairs(&self) -> f64 {
+        if self.single || self.side > 0. || self.isle || self.outdoor {
+            return 1.64;
+        }
+        let deep = -self.wall - self.edge;
+        let free = match self.finish.map_or(Posts::All, |p| p.posts) {
+            Posts::None => 2.6,
+            Posts::Foot => 3.1,
+            _ => 3.41,
+        };
+        clamp(deep - free, 1.64, 2.9)
+    }
+    /// Stairs down to another line, on islands between the two tracks only.
+    fn down_stairs(&self) -> Option<Pit> {
+        if self.side > 0. && !self.single { transfer_opening(self.form.as_ref(), self.st.d, self.c.dir, self.gap / 2.) } else { None }
+    }
+    /// Openings in the floor, also those beside the wall of a side platform.
+    fn pits(&self) -> Vec<Pit> {
+        let at = |x: f64, sign: f64| pit_at(self.form.as_ref(), self.st.d, x, sign, self.c.dir).filter(|_| self.side < 0.);
+        [self.down_stairs(), at(self.wall, 1.), at(self.far_wall, -1.)].into_iter().flatten().collect()
+    }
+    /// The same openings for `pierce`, up to the kerb of the shaft.
+    fn pit_wells(&self) -> Vec<Well> {
+        let well = |p: Pit| Well { d: (p.from + p.to) / 2., half: p.half + 0.1, run: (p.to - p.from) / 2., x: Some(p.x) };
+        let mut wells: Vec<_> = self.pits().into_iter().map(well).collect();
+        js::sort_by(&mut wells, |p, q| p.d - q.d);
+        wells
     }
     /// Centre and width of the opening in the ceiling, with the escalators.
     fn stair_well(&self) -> [f64; 2] {
-        let lift = self.lift();
-        if self.on_island() {
-            [self.stair_axis(), self.stair_width() + lift * 2.]
-        } else {
-            [self.stair_axis() - lift / 2., self.stair_width() + lift]
-        }
+        let [inner, outer] = self.lifts();
+        [self.stair_axis() + (outer - inner) * LIFT_WIDTH / 2., self.stair_width() + (inner + outer) * LIFT_WIDTH]
     }
-    fn stairs(&self, d: f64, x: f64) {
+    /// `turn` is -1 for the flight along the far wall, a mirror image.
+    fn stairs(&self, d: f64, x: f64, turn: f64) {
         let &Core {
             batch: ref b, floor: f, y, ..
         } = self;
-        let count = self.hall.get().map_or_else(|| js::ceil((y - f) / 0.157), |hall| hall.flights[0].count);
+        let low = js::ceil((y - f) / 0.157);
+        let count = self.hall.get().map_or(low, |hall| hall.flights[0].count);
         let head = if self.hall.get().is_some() { f + count * 0.157 } else { y };
         let width = self.stair_width();
+        let open = self.open_stairs();
+        let kind = self.form.and_then(|form| form.flight_kind).filter(|_| !open);
         // The board hangs under the ceiling at the foot of the stairs.
         let top = self.form.filter(|p| p.ceiling.is_some()).map_or(y, |p| js::min(y, f + p.height + 0.33));
-        for j in js::upto(0., count, 1.) {
+        if let Some(kind) = kind {
+            flight_sides(b, kind, d, x, f, count as usize, width);
+        }
+        let steps = if kind == Some(FlightKind::Lift) { 0. } else { count };
+        for j in js::range(0., steps) {
             let h = (j + 1.) * 0.157;
             b.box_(Mat::BASE, d + j * 0.292, x, f + h / 2., width, h, 0.294, 0xaaa49c);
             b.box_(Mat::STEEL, d + j * 0.292 - 0.132, x, f + h, width, 0.014, 0.048, 0xc0b9aa);
@@ -2628,19 +2925,40 @@ impl Core {
                 b.box_(Mat::PAINT, d + j * 0.292 - 0.112, x, f + h + 0.007, width, 0.014, 0.036, 0xd9ad48);
             }
         }
-        let open = self.open_stairs();
-        let [axis, span] = self.stair_well();
-        if open && self.lift() > 0. {
-            for &o in if self.on_island() { &[-1., 1.][..] } else { &[-1.] } {
-                escalator(b, d, x + o * (width + LIFT_WIDTH) / 2., f, count as usize);
+        let [own, span] = self.stair_well();
+        let axis = if turn > 0. { own } else { self.wall + self.far_wall - own };
+        let lifts = self.lifts();
+        if open {
+            for (lifts, o) in lifts.into_iter().zip([-1., 1.]) {
+                for k in js::range(0., lifts) {
+                    escalator(b, d, x + turn * o * (width / 2. + (k + 0.5) * LIFT_WIDTH), f, count as usize);
+                }
+            }
+        }
+        // Broad flights have a double rail down the middle.
+        if width >= 2.4 && kind != Some(FlightKind::Lift) && !open {
+            for q in [-0.07, 0.07] {
+                b.rod(Mat::STEEL, b.coord(d, x + q, f + 0.86), b.coord(d + count * 0.292, x + q, head + 0.86), 0.026, 0xc9cbca, 0.);
+                for j in js::through(0., count, 6.) {
+                    b.pole(Mat::STEEL, d + j * 0.292, x + q, f + j * 0.157 + 0.43, 0.018, 0.86, 0xc4c6c4);
+                }
             }
         }
         for o in [-1., 1.] {
             let xx = x + o * (width / 2. + if open { -0.05 } else { 0.057 });
             let inset = if open { 0. } else { o * 0.11 };
-            if open {
+            if let Some(kind) = kind {
+                // Only the edge of the ceiling above the flight is closed.
+                if y - top > 0.02 {
+                    let q = x + o * (width / 2. + 0.06);
+                    b.box_(Mat::PAINT, d + count * 0.146, q, (top + y) / 2., 0.1, y - top, count * 0.305, 0xb9b5ac);
+                }
+                if kind == FlightKind::Lift {
+                    continue;
+                }
+            } else if open {
                 // Only the opening through the ceiling is walled.
-                if y - top > 0.02 && (o > 0. || self.on_island()) {
+                if y - top > 0.02 && (o * turn > 0. || self.on_island()) {
                     let q = axis + o * (span / 2. + 0.05);
                     b.box_(Mat::PAINT, d + count * 0.146, q, (top + y) / 2., 0.1, y - top, count * 0.305, 0xb9b5ac);
                 }
@@ -2659,7 +2977,11 @@ impl Core {
                 let face = xx + o * 0.064;
                 let l = count * 0.1525;
                 let mid = d + count * 0.146;
-                b.sweep(self.wall_finish(), mid - l, mid + l, &[P(face, f), P(face, y)], tile, finish.wall.pitch(), 3.2);
+                if self.form.is_some_and(|form| form.stripes) {
+                    stripe_flank(b, face, mid - l, mid + l, f, y);
+                } else {
+                    b.sweep(self.wall_finish(), mid - l, mid + l, &[P(face, f), P(face, y)], tile, finish.wall.pitch(), 3.2);
+                }
                 b.sweep(Mat::BASE, mid - l, mid + l, &[P(face + o * 0.006, f), P(face + o * 0.006, f + 0.12)], 0x2a2829, 1., 3.2);
             } else {
                 b.box_(Mat::PAINT, d + count * 0.146, xx, (f + y) / 2., 0.106, y - f, count * 0.305, 0x8c8e8d);
@@ -2679,7 +3001,32 @@ impl Core {
                 b.rod(Mat::STRIP, b.coord(d, q, f + 0.39), b.coord(d + count * 0.292, q, head + 0.39), 0.018, 0xffe7ad, 0.);
             }
         }
+        if open {
+            let (detail, pattern, kind) = self.wall_look(turn);
+            let wall = kind.map_or_else(|| self.wall_finish(), Wall::material);
+            let tile = tile_pitch(kind, wall);
+            let island = self.on_island();
+            let sides = [-1., 1.];
+            stair_walls(
+                b,
+                &StairWalls {
+                    d,
+                    lo: axis - span / 2.,
+                    hi: axis + span / 2.,
+                    sides: if island { &sides } else { std::slice::from_ref(&turn) },
+                    door: if island { 0. } else { -turn },
+                    count: low,
+                    f,
+                    y,
+                    wall,
+                    tile,
+                    color: pattern.and_then(|p| p.tile).or(detail.tile).or(self.survey.tile).unwrap_or(self.palette[0]),
+                    origin: self.origin(tile),
+                },
+            );
+        }
         let board = js::min(width, 2.14);
+        let x = if lifts[1] > 0. { axis } else { x };
         b.box_(Mat::RUBBER, d - 0.48, x, top - 0.7, board + 0.29, 0.56, 0.14, 0x22252a);
         b.plate(self.labels.exit, d - 0.48, x, top - 0.7, board + 0.19, 0.51, 0., 0.076, WHITE);
         for o in [-1., 1.] {
@@ -2729,6 +3076,10 @@ impl Core {
         }
         if u_line_hall(&self.c.line.code, &self.st.stop.code) {
             return u_line_seats(b, d, x, s, f);
+        }
+        // Benches of the open stairs stand below their flights (ui_atrium.rs).
+        if self.hall.get().is_some_and(|hall| hall.open.is_some() && d > hall.well[0] && d < hall.well[1]) {
+            return;
         }
         if self.c.line.code == "Kl" {
             return ui_bench(b, d, x, f, detail.bench.unwrap_or(0xa5673f));
@@ -2850,6 +3201,9 @@ impl Core {
                 aprons.iter_mut().for_each(|p| p.fence = 0.);
             }
             open_station(b, st, &aprons, &self.labels, self.floor, gap, &|d, x, s| self.bench(d, x, s));
+            if let Some(hall) = station_hall(&self.c, st) {
+                self.hall.get_or_init(|| hall);
+            }
             for p in &aprons {
                 chains(b, st, p, self.floor);
             }
@@ -2868,10 +3222,7 @@ impl Core {
             };
             // The stairs to the ticket hall go through the ceiling.
             let well = self.hall.get().map(|hall| hall.well);
-            let flights = self.hall.get().into_iter().flat_map(|hall| &hall.flights);
-            let mut holes: Vec<[f64; 2]> = flights.map(|f| [f.x - f.width / 2. - 0.11, f.x + f.width / 2. + 0.11]).collect();
-            js::sort_by(&mut holes, |p, q| p[0] - q[0]);
-            let holes = &*holes;
+            let holes = &*self.hall.get().map_or_else(Vec::new, |hall| hall.holes());
             // Stretches along the platform clear of the opening.
             let lengths = |l: f64, r: f64| match well {
                 Some([from, to]) if holes.iter().any(|h| l < h[1] && r > h[0]) => vec![[a, from], [to, z]],
@@ -2915,7 +3266,7 @@ impl Core {
                     let pattern = self.finish.and_then(|_| wall_pattern(&self.c.line.code, &st.stop.code, if i == 0 { dir } else { -dir }));
                     pattern.and_then(|p| p.tile).or(self.details[i].tile).or(survey.tile).unwrap_or(self.palette[0])
                 });
-                form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, walls, glow, lights, columns, stairs, openings });
+                form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, pits: &self.pits(), row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, walls, glow, lights, columns, stairs, openings });
             }
             let mesh = survey.mesh == Some(true);
             let pitch = if mesh { 0.42 } else { 0.21 };
@@ -3092,13 +3443,14 @@ impl Core {
         let hall = self.hall.get().map(|hall| &**hall);
         let well_at = |d: f64, x: f64| {
             hall.is_some_and(|hall| {
-                let over = |f: &concourse::Flight| js::abs(x - f.x) < f.width / 2. + 0.2;
-                d > hall.well[0] - 1.3 && d < hall.well[1] + 1.3 && hall.flights.iter().any(over)
+                let over = |[l, r]: [f64; 2]| x > l - 0.09 && x < r + 0.09;
+                d > hall.well[0] - 1.3 && d < hall.well[1] + 1.3 && hall.holes().into_iter().any(over)
             })
         };
         for x in xs {
             let detail = self.details[(x > self.platform_axis) as usize];
-            let lighting = detail.lights.or(survey.lights);
+            // The four open Ui stations carry tubes and panels (photographs 7184, 7188).
+            let lighting = detail.lights.or(survey.lights).filter(|_| hall.is_none_or(|hall| hall.open.is_none()));
             let track = if x > self.platform_axis { gap } else { 0. };
             if detail.forest == Some(true) && js::abs(x - track) < e + 1.2 {
                 for d in js::upto(first_lamp, z - 1.16, 2.8) {
@@ -3140,7 +3492,9 @@ impl Core {
             if self.c.line.code == "Kl" {
                 // Only the row beside the doors runs through (ui.rs).
                 let doors = js::min(js::abs(x), js::abs(x - gap)) < e + 1.4;
-                let stairs = (s < 0. && js::abs(x - wall) < 2.1).then_some([st.d - 10., st.d - 3.2]);
+                let above = hall.map(|hall| hall.well).filter(|well| well_at(well[0], x));
+                let climbs = s < 0. && js::abs(x - wall) < 2.1 && ui_opening(&self.c, st, 1.).is_none();
+                let stairs = above.or(climbs.then_some([st.d - 10., st.d - 3.2]));
                 ui_lamps(b, [a, z], first_lamp, x, light_y, doors, st.stop.code == "S120", stairs);
                 continue;
             }
@@ -3212,7 +3566,9 @@ impl Core {
                 }
                 for d in js::upto(a + 2., z, 4.2) {
                     b.box_(Mat::STEEL, d, x + 0.15, y - 0.318, 0.69, 0.065, 0.08, 0x414447);
-                    b.box_(Mat::STRIP, d, x - 0.28, y - 0.182, 0.089, 0.08, 2.2, 0xd9e9fb);
+                    // Unbroken over the doors at Hongik University and Sogang University.
+                    let long = if self.c.line.code == "Kc" && matches!(&*st.stop.code, "K313" | "K314") { 4.2 } else { 2.2 };
+                    b.box_(Mat::STRIP, d, x - 0.28, y - 0.182, 0.089, 0.08, long, 0xd9e9fb);
                 }
             }
         }
@@ -3243,11 +3599,23 @@ impl Core {
             let exit = !korea && j % 3. == 2.;
             let key = if exit { self.labels.exit } else { self.labels.platform };
             let width = if exit { 2.08 } else { 2.54 };
-            b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
-            b.plate(guide.unwrap_or(key), d, x, h, width - 0.097, 0.494, 0., 0.076, WHITE);
-            b.plate(key, d, x, h, width - 0.097, 0.494, PI, 0.076, WHITE);
-            for off in [-0.76, 0.76] {
-                b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
+            if self.c.line.code == "Kl" {
+                // Slim enough to hang clear of the lamps (964, 965).
+                let other = self.labels.far_platform.unwrap_or(key);
+                let [front, back] = if s * self.c.layout_sign(d) > 0. { [key, other] } else { [other, key] };
+                b.box_(Mat::RUBBER, d, x, h + 0.08, 2.3, 0.34, 0.07, 0x232427);
+                b.plate(front, d, x, h + 0.08, 2.28, 0.32, 0., 0.037, WHITE);
+                b.plate(back, d, x, h + 0.08, 2.28, 0.32, PI, 0.037, WHITE);
+                for off in [-0.95, 0.95] {
+                    b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
+                }
+            } else {
+                b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
+                b.plate(guide.unwrap_or(key), d, x, h, width - 0.097, 0.494, 0., 0.076, WHITE);
+                b.plate(key, d, x, h, width - 0.097, 0.494, PI, 0.076, WHITE);
+                for off in [-0.76, 0.76] {
+                    b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
+                }
             }
             if guide.is_none() && j % 3. == 0. {
                 let single = single_board(&self.c.line.code, &st.stop.code);
@@ -3312,7 +3680,8 @@ impl Core {
         } = self;
         let x = side * (edge + 0.29);
         for d in [a, z] {
-            gate_of_tunnel(b, d);
+            let hall = self.hall.get().filter(|hall| d > hall.a - 0.5 && d < hall.z + 0.5);
+            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05));
             let dir = if d == z { -1. } else { 1. };
             let end_width = if side > 0. { gap - edge * 2. } else { -wall - edge };
             let center = if side > 0. { gap / 2. } else { (wall - edge) / 2. };

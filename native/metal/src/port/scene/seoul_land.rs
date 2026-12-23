@@ -18,6 +18,7 @@ use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
+use super::stations::station_front::front_site;
 use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
 use super::daebang_platforms::{beside_island, on_island};
@@ -804,7 +805,7 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
-        let [planting, ground, pier, water, joins, roof, street] = [(); 7].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, water, joins, roof, street, yard] = [(); 8].map(|_| Arc::downgrade(self));
         set_verge_land(&self.course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
@@ -815,6 +816,7 @@ impl SeoulLand {
                 land.as_ref().and_then(|l| l.roofs.get()).map_or(f64::NEG_INFINITY, |at| at(x, z))
             })),
             street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
+            yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
             joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
         });
     }
@@ -1088,6 +1090,7 @@ impl Land for SeoulLand {
     fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
         self.course.line.code == "Kc" && gyeongwon_building(x, z)
             || house_site(&self.course.line.code, x, z)
+            || front_site(&self.course.line.code, x, z)
             || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {

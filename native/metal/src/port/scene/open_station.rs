@@ -1,5 +1,6 @@
 //! src/scene/openStation.ts
 use super::airport_stations::airport_station;
+use super::concourse::{Hall, station_hall};
 use super::catenary::{aerial, support, supports, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
 use super::geumjeong::geumjeong_station;
@@ -25,12 +26,15 @@ use super::platform_access::{below_concourse, pierce, stairwell, underpass_end, 
 use super::rail_ground::rail_foot;
 use super::signs::Signs;
 use super::sindorim::sindorim_station;
-use super::platform_finish::{self, Wall, door_finish, railway_open, unlit_by_day};
+use super::platform_finish::{self, DoorFinish, Wall, door_finish, railway_open, unlit_by_day};
 use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::maglev::{maglev_station, maglev_stop};
-use super::stations::door_heads::door_head;
+use super::stations::bridge_hall::{deck_shell, plan_deck_hall, plan_under_hall, under_deck_hall};
+use super::stations::direction_boards::hang_guide;
+use super::stations::door_heads::{door_head, door_panes};
+use super::stations::under_station::under_station;
 use super::stations::yangchon::yangchon_station;
 use super::stations::gwanggyo::{gwanggyo_house, gwanggyo_walls};
 use super::stations::gyeongin::gyeongin_station;
@@ -58,7 +62,7 @@ use super::stations::line2_campus::campus_platforms;
 use super::stations::line2_elevated::line_two_elevated;
 use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
 use super::stations::pungsan::{pungsan, stone_walls};
-use super::stations::over_halls::{HallLook, hall_look, hall_vault, hall_wings};
+use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
 use super::stations::line2_finish::{Tile, elevated, finish, line_two_look};
@@ -75,7 +79,7 @@ use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,6 +91,18 @@ pub struct Apron {
 }
 /// `bench(d, x, s)`
 pub type Bench<'a> = &'a dyn Fn(f64, f64, f64);
+
+/// Advertising frame on the platform side of the fixed panes. Many of them
+/// stand empty and only show the white back light.
+fn ad_frame(b: &Batch, d: f64, x: f64, s: f64, f: f64, w: f64, print: Option<Mat>) {
+    let h = 1.62;
+    let y = f + 1.33;
+    b.box_(Mat::STEEL, d, x + s * 0.075, y, 0.13, h + 0.1, w + 0.1, 0xaeb3b3);
+    b.box_(Mat::STRIP, d, x + s * 0.143, y, 0.008, h, w, if print.is_none() { 0xe3e8e8 } else { 0xf3f5f4 });
+    if let Some(print) = print {
+        b.face(print, d, x + s * 0.149, y, js::min(w, h) - 0.04, h - 0.04, s * HALF, WHITE, 0.);
+    }
+}
 
 // KORAIL gates have nearly floor-to-ceiling glazing in black gaskets.
 // The fixed lights sit on the track side of the moving door pockets.
@@ -192,6 +208,12 @@ pub fn station_doors(
             line => line.starts_with("Kf") && ["P12", "P13", "P14", "K118", "K119", "K12"].iter().any(|p| code.starts_with(p)),
         }
     };
+    // These doors divide the glass at waist height (#358, #462, #932, #7997).
+    // Hoegi (#3172) and Gyeongchun Sangbong (#954) have undivided panes, and
+    // Yongsan, Wangsimni, Jungnang and Sangbong show no clear photograph.
+    let split = jungang
+        && matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..])
+        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120");
     let header_trim = if gtx {
         Some(0xb36fae)
     } else if shin {
@@ -212,6 +234,11 @@ pub fn station_doors(
         Some(0x5cb6dc)
     } else if charcoal {
         Some(0x54575c)
+    } else if c.line.code == "Ka" && &*st.stop.code > "I132" {
+        // Incheon Line 1 has no blue line at the stations of 2009 and 2025.
+        Some(0x8f8886)
+    } else if c.line.code == "Ka" && &*st.stop.code < "I110" {
+        Some(0xb9bdc0)
     } else if airport {
         Some(if matches!(&*st.stop.code, "A09" | "A10" | "A11") { 0x3f8fc4 } else { 0x9b9fa3 })
     } else if st.stop.code == "K245" {
@@ -265,8 +292,25 @@ pub fn station_doors(
         } else if nine { 0xb9bec1 } else { line })
     };
     // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
-    let maker = if labels.korail && !hongdae { None } else { door_finish(&c.line.code, &st.stop.code) };
+    const CLEAR: DoorFinish =
+        DoorFinish { head: 0x8b9095, frame: 0x9b9fa3, glass: 0x95abb0, rim: None, plain: true, strip: None, bar: None };
+    let maker = if labels.korail && !hongdae {
+        None
+    } else if nine {
+        // Line 9: a plain mid-grey head with the names printed on it, bare posts and
+        // slate blue frames round the glass (#5130, #5033, #5128, #5122, #39227).
+        Some(DoorFinish { head: 0x71767b, rim: Some(0x46565f), ..CLEAR })
+    } else if gold {
+        // Gimpo Goldline: a white head over one broad golden line, and a lime bar
+        // across the fixed panes (#6716, #6366, #30567, #30585).
+        Some(DoorFinish { head: 0xf4f4f1, frame: 0xeff0ee, glass: 0x3f6f63, plain: false, bar: Some(0xb4bd3c), ..CLEAR })
+    } else if airport {
+        Some(CLEAR)
+    } else {
+        door_finish(&c.line.code, &st.stop.code)
+    };
     let strip = if labels.korail { None } else { door_head(&c.line.code, &st.stop.code) };
+    let panes = if labels.korail { None } else { door_panes(&c.line.code, &st.stop.code) };
     let rim = maker.and_then(|m| m.rim);
     let glass = |plain: u32| {
         if gold {
@@ -351,7 +395,7 @@ pub fn station_doors(
         3.2,
     );
     // A separate plate keeps the lit face of the lintel flat.
-    let flush = maker.filter(|_| labels.flush_header);
+    let flush = maker.filter(|_| labels.flush_header || nine || gold || airport);
     if let Some(maker) = flush {
         b.sweep(Mat::BASE, a, z, &[P3(x + s * 0.1225, top, 1.25), P3(x + s * 0.1225, top + 0.65, 1.25)], maker.head, 1., 3.2);
     }
@@ -362,7 +406,7 @@ pub fn station_doors(
             // Lines 5 to 8 run the line colour above the names.
             let h = if matches!(c.line.code.as_bytes(), [b'K', b'5'..=b'8', ..]) { 0.5 } else { 0.068 };
             if strip.is_none_or(|p| p.stripe) {
-                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + 0.031)], trim, 1., 3.2);
+                b.sweep(Mat::PAINT, a, z, &[P(q, top + h), P(q, top + h + if gold { 0.052 } else { 0.031 })], trim, 1., 3.2);
             }
             b.sweep(Mat::BASE, a, z, &[P(q, top + 0.56), P(q, top + 0.566)], 0x9a9ea2, 1., 3.2);
             continue;
@@ -383,7 +427,9 @@ pub fn station_doors(
         if strip.is_some_and(|p| p.stripe) {
             b.sweep(Mat::PAINT, a, z, &[P(q, top + 0.488), P(q, top + 0.516)], trim, 1., 3.2);
         }
-        for h in [0.32, 0.55] {
+        // Names on the Gyeongui-Jungang and Gyeongchun heads stand below both seams.
+        let railway = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && maker.is_none();
+        for h in if railway { [0.51, 0.57] } else { [0.32, 0.55] } {
             b.sweep(Mat::BASE, a, z, &[P(q, top + h), P(q, top + h + 0.009)], 0x787e85, 1., 3.2);
         }
     }
@@ -406,6 +452,12 @@ pub fn station_doors(
     } else {
         None
     };
+    let divide = |k: &Batch, d: f64, x: f64, l: f64| {
+        k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
+        k.box_(Mat::STEEL, d, x, f + 1.04, 0.062, 0.062, l, metal);
+    };
+    let edging = panes.map(|p| p.rim);
+    let bays = Cell::new(0);
     let fixed_part = |lo: f64, hi: f64, recess: bool| {
         let count = if recess { 1. } else { js::ceil((hi - lo) / 1.68) };
         for j in js::upto(0., count, 1.) {
@@ -432,7 +484,7 @@ pub fn station_doors(
                 b.box_(Mat::GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
             for h in [f + 0.201, top - 0.044] {
-                b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, 0x222528);
+                b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, edging.unwrap_or(0x222528));
             }
             for dir in [-1., 1.] {
                 b.box_(
@@ -443,10 +495,19 @@ pub fn station_doors(
                     0.061,
                     1.955,
                     0.032,
-                    0x222628,
+                    edging.unwrap_or(0x222628),
                 );
             }
-            b.box_(
+            if split {
+                divide(b, d, pane, l - 0.08);
+                // Emergency panes carry a red push bar under the rail.
+                if j == 0. && l > 0.7 {
+                    b.box_(Mat::PAINT, d, pane, f + 0.9, 0.05, 0.075, l - 0.14, 0xa8383a);
+                }
+                continue;
+            }
+            if panes.is_none_or(|p| p.every || j == 0.) {
+              b.box_(
                 Mat::PAINT,
                 d,
                 pane,
@@ -473,8 +534,17 @@ pub fn station_doors(
                 } else {
                     maker.and_then(|m| m.bar).unwrap_or(0x9ebec3)
                 },
-            );
-            if let (Some(glass), true) = (&labels.city_glass, l > 0.95 && j == 0.) {
+              );
+            }
+            let mapped = labels.network_map.filter(|_| {
+                let long = j == 0. && l > 1.2;
+                bays.set(bays.get() + i32::from(long));
+                long && bays.get() % 4 == 2
+            });
+            // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
+            if let Some(map) = mapped {
+                b.face(map, d, pane + s * 0.022, f + 1.62, 1.2, 0.9, s * HALF, WHITE, 0.);
+            } else if let (Some(glass), true) = (&labels.city_glass, l > 0.95 && j == 0.) {
                 for k in [-1., 1.] {
                     b.face(glass.name, d, pane + k * 0.023, f + 1.5, 0.77, 0.294, k * HALF, WHITE, 0.);
                 }
@@ -484,7 +554,7 @@ pub fn station_doors(
                 for h in [1.14, 1.179, 1.218] {
                     b.box_(Mat::PAINT, d, pane, f + h, 0.033, 0.016, l - 0.11, 0xd4d8d2);
                 }
-            } else if j == 0. && l > 0.7 {
+            } else if panes.is_none() && j == 0. && l > 0.7 {
                 b.face(labels.operator, d, pane + s * 0.021, f + 1.31, 0.407, 0.11, s * HALF, WHITE, 0.);
             }
         }
@@ -501,6 +571,12 @@ pub fn station_doors(
     let mut cursor = a;
     for (i, &d) in positions.iter().enumerate() {
         fixed(cursor, d - width * 0.5);
+        let gap = d - width * 0.5 - cursor;
+        let middle = (cursor + d - width * 0.5) / 2.;
+        if panes.is_some_and(|p| p.ads) && i % 2 == 1 && gap > 1.9 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+            let print = (i % 8 != 7).then(|| labels.ads[(i >> 1) % 4]);
+            ad_frame(b, middle, x + s * 0.02, s, f, js::min(2.3, gap - 0.3), print);
+        }
         cursor = d + width * 0.5;
         for o in [-1., 1.] {
             let leaf = leaves.map_or(b, |leaves| leaves[if o < 0. { 0 } else { 1 }]);
@@ -515,7 +591,8 @@ pub fn station_doors(
             for h in [f + 0.156, top - 0.064] {
                 leaf.box_(Mat::RUBBER, mid, px, h, 0.046, 0.082, span, rim.unwrap_or(0x202226));
             }
-            leaf.box_(Mat::RUBBER, d + o * 0.034, px, f + 1.16, 0.049, 2.08, 0.064, 0x1d2226);
+            let (at, thick) = if panes.is_some() { (0.02, 0.036) } else { (0.034, 0.064) };
+            leaf.box_(Mat::RUBBER, d + o * at, px, f + 1.16, 0.049, 2.08, thick, edging.unwrap_or(0x1d2226));
             leaf.box_(
                 Mat::RUBBER,
                 d + o * (width * 0.5 - 0.032),
@@ -564,13 +641,27 @@ pub fn station_doors(
                     leaf.box_(Mat::PAINT, mid, px, f + 0.3, 0.034, 0.16, span - 0.13, 0xe3b81c);
                 }
                 leaf.box_(Mat::PAINT, d + o * 0.2, px, f + 1.16, 0.038, 0.05, 0.05, if shin { 0xdadcdc } else { 0x7a2f63 });
-            } else if let (Some(_), Some(caution)) = (rim, labels.caution) {
+            } else if let (Some(caution), true) = (labels.caution, rim.is_some() && !(nine && id <= "925")) {
                 // A dark strip at waist height and a rounded notice above it.
-                leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
+                if panes.is_none() {
+                    leaf.box_(Mat::PAINT, mid, px, f + 1.1, 0.033, 0.085, span - 0.106, 0x3c4f57);
+                }
                 leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
+                // Lines 5 and 6 repeat it at the foot of the glass.
+                if panes.is_some() {
+                    leaf.face(caution, mid, px + s * 0.018, f + 0.31, 0.62, 0.155, s * HALF, WHITE, 0.);
+                }
+            } else if split {
+                // A black strip with the door number over the rail, a yellow warning at the foot.
+                divide(leaf, mid, px, span - 0.09);
+                leaf.box_(Mat::RUBBER, mid, px, f + 1.16, 0.034, 0.1, span - 0.106, 0x24272b);
+                leaf.box_(Mat::PAINT, mid, px, f + 0.27, 0.036, 0.13, span - 0.13, 0xe9b51f);
             } else if nine {
                 for k in [-1., 0., 1.] {
                     leaf.box_(Mat::PAINT, mid + k * 0.085, px, f + 0.92, 0.034, 0.058, 0.058, 0xdfe2e3);
+                }
+                if let Some(caution) = labels.caution {
+                    leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
             } else {
                 leaf.box_(
@@ -597,6 +688,12 @@ pub fn station_doors(
                         maker.and_then(|m| m.bar).unwrap_or(0xbfe1c8)
                     },
                 );
+                // Dark band with the gap warning at the foot, on the airport railway
+                // (#39347, #36893, #36555, #40372, #6411).
+                if let Some(caution) = labels.caution.filter(|_| c.line.code == "Ke") {
+                    leaf.box_(Mat::PAINT, mid, px, f + 0.27, 0.034, 0.15, span - 0.106, 0x3a3f42);
+                    leaf.face(caution, mid, px + s * 0.019, f + 0.27, 0.56, 0.14, s * HALF, WHITE, 0.);
+                }
                 // Yellow gap warning along the foot of each EverLine leaf.
                 if kk {
                     leaf.box_(Mat::PAINT, mid, px, f + 0.27, 0.034, 0.15, span - 0.106, 0xe9c51f);
@@ -607,7 +704,7 @@ pub fn station_doors(
             b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, jamb);
             // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
             let plain = ["Kc", "Kf", "Kl"].iter().any(|line| b.course.line.code.starts_with(line));
-            if !shin && !gtx && !nine && !airport && !line1 && !plain {
+            if panes.is_none() && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
             b.box_(Mat::BASE, d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);
@@ -638,6 +735,15 @@ pub fn station_doors(
         }
         if let (Some(header), true) = (header, !transfer && (header_trim.is_some() || i % 2 == 0)) {
             b.face(header, d, x + s * if flush.is_some() { 0.134 } else { 0.132 }, top + 0.33, 2.22, 0.37, s * HALF, WHITE, 0.);
+        }
+        // A pair of screens set into the head of the later phases, one door in
+        // four: photos 33257, 31168, 33792 and 33773. The spacing is estimated.
+        let screen = if other { labels.nine_far_screen } else { labels.nine_screen };
+        if let Some(screen) = screen.filter(|_| nine && i % 4 == 1) {
+            b.face(screen, d, x + s * 0.134, top + 0.335, 1.5, 0.375, s * HALF, WHITE, 0.);
+        }
+        if nine {
+            b.box_(Mat::LIGHT, d, x + s * 0.129, top + 0.115, 0.014, 0.024, 0.34, 0xf2f3f0);
         }
     }
     fixed(cursor, z);
@@ -868,6 +974,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let access = if gwanggyo { hall + 5. } else { gyeongwon_access(c, st).unwrap_or_else(|| platform_access(c, st)) };
     let university = konkuk(&b.course, st);
     let island = sangbong(&c.line.code, &st.stop.code);
+    if !island && !university && access == st.d {
+        plan_under_hall(c, st, aprons, f);
+    }
     let entrances = if university {
         konkuk_access(st).to_vec()
     } else if island {
@@ -1794,10 +1903,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             // U Line stations are named on the columns and door heads only.
             if i % 3. == 0. && !uline {
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
-                let hung = labels.plaque.as_ref().filter(|_| c.line.code == "K4");
+                let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
                 let (wide, high) = hung.map_or((3.38, 0.704), |p| (p.width, p.height));
                 let canopy = matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..]) && st.stop.code != "P313";
-                let suspended = gyeonggang || hung.is_some() || labels.korail && (fence == 0. || canopy);
+                let suspended = gyeonggang || hung.is_some() && st.stop.code != "P313" || labels.korail && (fence == 0. || canopy);
                 let x = if suspended && fence != 0. {
                     center + fence * (w * 0.5 - 0.91)
                 } else if fence != 0. {
@@ -1872,7 +1981,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
+            let boards = labels.boards.as_ref().filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
+            if let Some(boards) = boards {
+                hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra);
+            } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
                 let sign = if screen { labels.led } else { labels.platform };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
@@ -1973,8 +2085,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f);
         } else if above {
+            // Somebody on foot can go up into most of the buildings over the tracks.
+            let upper = plan_deck_hall(c, st, aprons, lo, hi);
+            if let Some(upper) = &upper {
+                deck_shell(b, st, lo, hi, upper, fascia);
+            }
             let (lo, hi) = bridge_span(c, st, lo, hi);
-            overpass(b, hall, lo, hi, fascia, false, hall_look(c, st));
+            overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), upper.as_deref());
         }
         station_houses(b, st, labels);
         neighbours(b, st, f);
@@ -1994,6 +2111,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         gyeonggang_station(b, st, aprons, labels, a, z, f);
     } else if bosan {
         bosan_shed(b, st, lo, hi, a, z, f);
+        under_station(b, st, aprons, labels.pole, labels.roof_name, labels.line1_entrance);
     } else if galmae {
         curved_canopy(b, a, z, lo + 0.83, hi - 0.83, 5.95, 2.68, survey.beam.unwrap_or(0x63726f), true, None);
     } else if gwanggyo {
@@ -2028,7 +2146,11 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if cheonmasan {
         station_crossing(b, st, [lo, hi], [a, z], hall, access, f);
     } else if !below_concourse(st) {
-        overpass(b, hall, lo, hi, fascia, false, None);
+        let upper = plan_deck_hall(c, st, aprons, lo, hi);
+        if let Some(upper) = &upper {
+            deck_shell(b, st, lo, hi, upper, fascia);
+        }
+        overpass(b, hall, lo, hi, fascia, false, None, upper.as_deref());
     }
     if own.as_ref().is_some_and(|own| own.hung) {
         canopy_wires(b, st);
@@ -2078,7 +2200,7 @@ pub(super) fn stair_wells(c: &Course, st: &Platform) -> Vec<Well> {
         return Vec::new();
     }
     let well = stairwell(c, st);
-    vec![Well { d: platform_access(c, st), half: (well.inner + well.outer) / 2. }]
+    vec![Well::new(platform_access(c, st), (well.inner + well.outer) / 2.)]
 }
 
 /// Lateral centre of the opening down to the concourse. On the U Line it lies
@@ -2119,11 +2241,17 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
     }
     b.box_(Mat::GLASS, d, inner, f + 0.56, 0.02, 0.78, 13.9, 0xb9cfca);
     b.box_(Mat::GLASS, d + 7., x, f + 0.56, 2.18, 0.78, 0.02, 0xb9cfca);
+    // Brownish posts, clear panes and a frosted green one in every third bay
+    // (29345, 29349, 29353).
     for i in js::range_to(0., 10.) {
-        b.box_(Mat::STEEL, d + (i / 5. - 1.) * 7., inner, f + 0.56, 0.075, 0.94, 0.022, 0xc6c9c8);
+        let u = d + (i / 5. - 1.) * 7.;
+        b.box_(Mat::STEEL, u, inner, f + 0.56, 0.09, 0.94, 0.03, 0x9a7d66);
+        if i < 10. && i % 3. == 0. {
+            b.box_(Mat::BASE, u + 0.7, inner, f + 0.56, 0.026, 0.78, 0.92, 0xb9d2c1);
+        }
     }
     for o in [0., 1.09, 2.18] {
-        b.box_(Mat::STEEL, d + 7., inner + out * o, f + 0.56, 0.022, 0.94, 0.075, 0xc6c9c8);
+        b.box_(Mat::STEEL, d + 7., inner + out * o, f + 0.56, 0.03, 0.94, 0.09, 0x9a7d66);
     }
     b.pipe(Mat::CHROME, d - 7.25, d + 7., inner, f + 1.05, 0.045, 0xdfe2e3);
     b.rod(Mat::CHROME, b.coord(d + 7., inner, f + 1.05), b.coord(d + 7., wall, f + 1.05), 0.09, 0xdfe2e3, 0.);
@@ -2144,7 +2272,12 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     }
     if below_concourse(st) {
         underpass_steps(b, d, x, f);
-        underpass_end(b, d, x, f, st.stop.name == "성수");
+        // Somebody on foot goes on through a door into the hall (bridge_hall.rs).
+        let hall = station_hall(&b.course, st).filter(|hall| hall.doors);
+        underpass_end(b, d, x, f, hall.is_some() || st.stop.name == "성수");
+        if let Some(hall) = hall {
+            b.box_(Mat::GRANITE, d + 7.08, x, hall.y - 0.066, 2.2, 0.132, 0.24, 0xb7b7b2);
+        }
         b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
         for s in [-1., 1.] {
             let q = x + s * 1.09;
@@ -2176,6 +2309,10 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     let climb = if gwanggyo || arex_surface(&b.course, st) && b.course.dir < 0. { -1. } else { 1. };
     let base = (if gwanggyo { d } else { st.d }) - climb * 7.8;
     let top = if hub { 8.2 } else { 7.62 };
+    // Goksan has a pair of escalators instead (5774).
+    if matches!(&*b.course.line.code, "Kc" | "KcS") && st.stop.code == "K323" {
+        return escalators(b, x, f, labels, roof, base, top, climb);
+    }
     let w = 2.14;
     let n = js::ceil((top - f) / 0.163);
     let pitch = 14.4 / n;
@@ -2228,17 +2365,59 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     b.face(labels.exit, base - climb * 0.77, x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
     b.box_(Mat::BUMPS, base - climb * 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
 }
-pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, inset: bool, look: Option<HallLook>) {
+/// Two escalators side by side, black balustrades and rubber rails.
+#[allow(clippy::too_many_arguments)]
+fn escalators(b: &Batch, x: f64, f: f64, labels: &Signs, roof: f64, base: f64, top: f64, climb: f64) {
+    let run = 14.4;
+    let n = js::ceil((top - f) / 0.2);
+    let pitch = run / n;
+    let at = |t: f64| base + climb * t;
+    for k in [-1., 1.] {
+        let q = x + k * 0.55;
+        for j in js::range(0., n) {
+            let h = (j + 1.) * (top - f) / n;
+            b.box_(Mat::STEEL, at(j * pitch), q, f + h - 0.09, 0.78, 0.18, pitch + 0.006, 0x33373a);
+            b.box_(Mat::STEEL, at(j * pitch) - climb * pitch * 0.46, q, f + h + 0.002, 0.78, 0.012, 0.03, 0x9b9f9f);
+        }
+        b.box_(Mat::STEEL, at(-0.75), q, f + 0.012, 0.8, 0.024, 1.3, 0x8f9494);
+    }
+    for u in [-1.02, 0., 1.02] {
+        let wide = if u != 0. { 0.1 } else { 0.2 };
+        let p = |t: f64, h: f64| b.coord(at(t), x + u, h);
+        b.rod(Mat::CEMENT, p(0., f - 0.1), p(run, top - 0.1), 0.32, 0x6f7274, 0.36);
+        b.quad(Mat::RUBBER, p(-0.6, f + 0.1), p(run, top + 0.1), p(run, top + 0.86), p(-0.6, f + 0.86), 0x2c3135, 1.);
+        b.quad(Mat::RUBBER, p(run, top + 0.1), p(-0.6, f + 0.1), p(-0.6, f + 0.86), p(run, top + 0.86), 0x2c3135, 1.);
+        b.rod(Mat::RUBBER, p(-1., f + 0.88), p(run, top + 0.9), 0.045, 0x141618, wide * 0.6);
+        b.box_(Mat::STEEL, at(-0.75), x + u, f + 0.42, wide, 0.84, 0.62, 0x8d9292);
+    }
+    // A slim post with a push plate guards each side of the foot.
+    for o in [-1., 1.] {
+        b.box_(Mat::CHROME, at(-1.75), x + o * 1.12, f + 0.5, 0.14, 1., 0.12, 0xc6c9c9);
+        b.box_(Mat::STEEL, at(-2.1), x + o * 0.8, (roof + f + 2.41) / 2., 0.048, roof - f - 2.41, 0.048, 0x899393);
+    }
+    b.box_(Mat::BASE, at(-2.1), x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
+    b.face(labels.exit, at(-2.2), x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
+    b.box_(Mat::BUMPS, at(-2.35), x, f + 0.011, 1.9, 0.024, 0.6, WHITE);
+}
+/// `upper` is a hall inside it that people can enter.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, inset: bool, look: Option<HallLook>, upper: Option<&Hall>) {
     let x = (left + right) / 2.;
     let span = right - left + if inset { 0. } else { 2.6 };
     let vault = look.and_then(|look| look.vault);
     if let Some(color) = vault {
         hall_vault(b, d, x, span + 0.6, color);
     }
-    b.box_(Mat::CEMENT, d, x, 7.04, span, 1.16, 14.2, 0x8b8984);
-    b.box_(Mat::BASE, d, x, 9.69, span - 0.44, 4.33, 13.62, look.map_or(0x9c9fa1, |look| look.wall));
+    let gable = look.filter(|look| look.gable.is_some());
+    if let Some(look) = &gable {
+        hall_gable(b, d, x, look);
+    }
+    if upper.is_none() {
+        b.box_(Mat::CEMENT, d, x, 7.04, span, 1.16, 14.2, 0x8b8984);
+        b.box_(Mat::BASE, d, x, 9.69, span - 0.44, 4.33, 13.62, look.map_or(0x9c9fa1, |look| look.wall));
+    }
     b.box_(Mat::PAINT, d, x, 11.93, span + 0.64, 0.36, 14.85, look.map_or(fascia, |look| look.trim));
-    for q in [-0.36, 0.36].into_iter().filter(|_| vault.is_none()) {
+    for q in [-0.36, 0.36].into_iter().filter(|_| vault.is_none() && gable.is_none()) {
         let vent = x + q * span;
         b.box_(Mat::BASE, d, vent, 12.72, 2.52, 1.24, 4.67, 0xbec0bb);
         for j in js::upto(0., 5., 1.) {
@@ -2246,15 +2425,26 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
         }
     }
     for j in js::through(-3., 3., 1.) {
-        b.box_(Mat::BASE, d + j * 2.19, x, 6.32, span, 0.29, 0.184, 0x5f6662);
-        b.box_(Mat::STEEL, d + j * 2.19, x, 6.172, span, 0.065, 0.33, 0x848e90);
+        let at = d + j * 2.19;
+        // The beams stop at the openings of the stairs.
+        let crossed = |hall: &&Hall| at > hall.well[0] - 0.2 && at < hall.well[1] + 0.2;
+        let cuts = upper.filter(crossed).map_or(vec![], |hall| hall.holes());
+        let mut from = x - span / 2.;
+        for [l, r] in cuts.into_iter().chain([[x + span / 2.; 2]]) {
+            b.box_(Mat::BASE, at, (from + l) / 2., 6.32, l - from, 0.29, 0.184, 0x5f6662);
+            b.box_(Mat::STEEL, at, (from + l) / 2., 6.172, l - from, 0.065, 0.33, 0x848e90);
+            from = r;
+        }
     }
     for s in [-1., 1.] {
         let end = d + s * 6.85;
-        b.box_(Mat::STEEL, end, x, 9.54, span - 0.65, 2.5, 0.09, look.map_or(0x436072, |look| look.glass));
-        b.box_(Mat::PAINT, end, x, 8.45, span - 0.43, 0.19, 0.2, 0xc6c7c3);
-        b.box_(Mat::STEEL, end, x, 10.13, span - 0.65, 0.066, 0.17, 0xa7abab);
-        let n = js::floor(span / 1.52);
+        if upper.is_none() {
+            let glass = look.map_or(0x436072, |look| if gable.is_some() { look.wall } else { look.glass });
+            b.box_(Mat::STEEL, end, x, 9.54, span - 0.65, 2.5, 0.09, glass);
+            b.box_(Mat::PAINT, end, x, 8.45, span - 0.43, 0.19, 0.2, 0xc6c7c3);
+            b.box_(Mat::STEEL, end, x, 10.13, span - 0.65, 0.066, 0.17, 0xa7abab);
+        }
+        let n = if upper.is_some() { 0. } else { js::floor(span / 1.52) };
         for j in js::upto(0., n, 1.) {
             b.box_(Mat::BASE, end, x + (j - (n - 1.) / 2.) * 1.52, 9.52, 0.092, 2.56, 0.16, look.and_then(|look| look.frame).unwrap_or(0xbac0c1));
         }
@@ -3140,7 +3330,7 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
         for i in 1..roof.len() {
             let (u, y) = roof[i - 1];
             let (v, h) = roof[i];
-            let (mat, color) = if i == 1 { (Mat::GLASS, 0x5aaaa4) } else { (Mat::BASE, 0x8b9089) };
+            let (mat, color) = if i == 1 { (Mat::GLASS, 0x36b98c) } else { (Mat::BASE, 0x8b9089) };
             b.sweep(mat, a, z, &[P(x(u), y), P(x(v), h)], color, 1., 3.2);
             if let (Some(ceiling), true) = (ceiling, i > 1) {
                 b.sweep(Mat::BASE, a, z, &[P(x(u), y - LINING), P(x(v), h - LINING)], ceiling, 1., 3.2);
@@ -3534,6 +3724,8 @@ pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: boo
                 HANNAM_HANGER
             } else if sindun_hall(c, st, d) {
                 6.52
+            } else if under_deck_hall(c, st, d) {
+                6.46
             } else if js::truthy(slab) {
                 slab
             } else if kh {
@@ -3558,7 +3750,7 @@ pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: boo
             let dobong = c.line.code == "K7" && st.stop.code == "710";
             let inset = if stairwell { 4.3 } else if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if sindun(c, st) { 5. } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else if hannam_station(&c.line.code, &st.stop.code) { HANNAM_INSET } else { 0. };
             // Island canopies lie between the tracks under these halls.
-            if js::truthy(slab) {
+            if js::truthy(slab) || under_deck_hall(c, st, d) {
                 for &x in &roads {
                     b.box_(Mat::STEEL, d, x, top, 3., 0.123, 0.32, 0x797f81);
                 }

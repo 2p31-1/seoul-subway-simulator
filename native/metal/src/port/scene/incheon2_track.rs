@@ -63,6 +63,18 @@ pub fn slab_track(b: &Batch, a: f64, z: f64, x0: Axis, second: bool, rail: f64, 
     }
 }
 
+/// Between the tunnel mouths of Dokjeong and Asiad Main Stadium the walk
+/// stands on piers level with the car floor, one long handrail follows its edge
+/// beside the road towards Geomdan Oryu, and a pipe tops the parapets. Front
+/// views D0nF5q4J4-s 750-1000 s and CzhLxpfevx8 768-876 s. The rail gauge in
+/// the pictures gave the heights; the ends are read from the running time.
+pub fn on_piers(c: &Course, d: f64) -> bool {
+    let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code);
+    let (Some(from), Some(to)) = (at("I206"), at("I208")) else { return false };
+    (d - from.d) * c.dir > 1200. && (d - to.d) * c.dir < 490.
+}
+const PALE: u32 = 0xb9bdbd;
+
 /// Raised walk with loop handrails, where the two roads run side by side.
 pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let c = &b.course;
@@ -79,6 +91,18 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let hi = st.d + st.half + 7.;
     for (u, v) in [(a, js::min(z, lo)), (js::max(a, hi), z)] {
         if v - u < 1. {
+            continue;
+        }
+        if on_piers(c, (u + v) / 2.) {
+            let walk = [P3(-0.3, 0.43, 0.5), P3(-0.3, 0.75, 0.9), P(0.3, 0.75), P3(0.3, 0.43, 0.5), P(-0.3, 0.43)];
+            b.sweep_with(Mat::CEMENT, u, v, &walk, tint(SLAB, light), 2.4, 2.5, along(&mid));
+            every(u, v, 2.6, |d| b.box_(Mat::CEMENT, d, mid(d), 0.01, 0.3, 0.86, 0.34, tint(SLAB, light * 0.8)));
+            let edge = |d: f64| mid(d) + c.dir * js::sign(gap_at(c, d)) * 0.26;
+            every(u, v, 2.6, |d| b.pole(Mat::STEEL, d, edge(d), 1.32, 0.024, 1.14, PALE));
+            for y in [1.12, 1.5, 1.88] {
+                let ring = [P(-0.022, y), P(0., y + 0.022), P(0.022, y), P(0., y - 0.022), P(-0.022, y)];
+                b.sweep_with(Mat::STEEL, u, v, &ring, PALE, 1., 2.5, along(&edge));
+            }
             continue;
         }
         let kerb = [P3(-0.36, -0.41, 0.6), P(-0.36, -0.03), P(0.36, -0.03), P3(0.36, -0.41, 0.6)];
@@ -109,5 +133,12 @@ pub fn slab_parapet(b: &Batch, a: f64, z: f64, side: f64, x0: Axis) {
         P(x + side * 0.24, -1.2),
     ];
     b.sweep_with(Mat::CEMENT, a, z, &wall, tint(0xece9e5, 1.12), 2.2, 2.5, along(x0));
+    if on_piers(&b.course, (a + z) / 2.) {
+        let (r, o) = (0.085, x + side * 0.12);
+        let mut pipe = vec![P(o - side * r * 0.6, 0.6)];
+        pipe.extend((0..=6).map(f64::from).map(|i| P(o - side * r * js::cos(js::PI * i / 6.), 0.67 + r * js::sin(js::PI * i / 6.))));
+        pipe.push(P(o + side * r * 0.6, 0.6));
+        b.sweep_with(Mat::STEEL, a, z, &pipe, 0xc3c1ba, 1., 2.5, along(x0));
+    }
     every(a, z, 5.2, |d| b.box_(Mat::RUBBER, d, x0(d) + x + side * 0.12, 0.05, 0.27, 1.12, 0.025, 0x7a7468));
 }

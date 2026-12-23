@@ -33,12 +33,11 @@ const PIER: f64 = 0.38;
 
 /// `d` is the front of the first step and `x` the middle of the flight.
 #[allow(clippy::too_many_arguments)]
-pub fn stair_sides(b: &Batch, route: &str, id: &str, d: f64, x: f64, f: f64, y: f64, top: f64, wide: bool) {
+pub fn stair_sides(b: &Batch, route: &str, id: &str, d: f64, x: f64, f: f64, y: f64, top: f64, width: f64) {
     let Some(Side { skin, color, base, strip }) = side(route, id) else { return };
     // The same flight as the stairs of the station: 0.157 m risers and
     // 0.292 m treads.
     let steps = js::ceil((y - f) / 0.157);
-    let width = if wide { 2.14 } else { 1.64 };
     let (key, tile) = (skin.material(), skin.pitch());
     let (a, z) = (d - steps * 0.0065, d + steps * 0.2985);
     for o in [-1., 1.] {

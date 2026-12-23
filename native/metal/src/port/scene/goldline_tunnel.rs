@@ -187,20 +187,21 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
     let centre = |d: f64| gap_at(c, d) / 2.;
     let half = |d: f64| side + centre(d);
     let width = |d: f64| half(d) / side;
-    let pitch = 14.;
+    // Frames 60626 and 9092 show the lamps 7 to 8 m apart, 60404 rather more.
+    let pitch = 9.;
     let light = |d: f64, _: f64, y: f64| {
         let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
         (0.78 + 0.42 * pool * pool) * (0.7 + 0.3 * js::min(1., js::max(0., y) / 1.5))
     };
     let glow = |d: f64, _: f64, y: f64| {
         let pool = 0.5 + 0.5 * js::cos(2. * PI * (d - 1.25) / pitch);
-        (0.1 + 0.13 * pool * pool) * (0.45 + 0.55 * js::min(1., js::max(0., y) / 2.4))
+        (0.42 + 0.5 * pool * pool) * (0.45 + 0.55 * js::min(1., js::max(0., y) / 2.4))
     };
     let vault = shape == GoldlineShape::Vault;
     let profile = if vault { vault_profile(side) } else { tunnel_profile(TunnelShape::Box, side, roof, 0., &COMMON) };
     let lit = Sweep { shift: Some(&centre), lum: Some(&light), ..Sweep::default() };
     let plain = Sweep { shift: Some(&centre), ..Sweep::default() };
-    b.sweep_with(Mat::LINER, a, z, &profile, 0xb9bbb1, 4.8, 1.5, Sweep { stretch: Some(&width), ..lit });
+    b.sweep_with(Mat::LINER, a, z, &profile, 0xaec4b9, 4.8, 1.5, Sweep { stretch: Some(&width), ..lit });
     if !b.kit.has(SPILL) {
         let map = b.kit.material(Mat::LINER).map.clone();
         b.kit.set("goldline-spill", Material { map, transparent: true, depth_write: false, blending: Blending::Additive, ..Material::basic() });
@@ -208,7 +209,7 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
     let skin = 0.985;
     let inner: Vec<_> = profile.iter().map(|&[x, y, _]| P(x * skin, if y > SPRING { SPRING + (y - SPRING) * skin } else { y })).collect();
     let shine = Sweep { shift: Some(&centre), lum: Some(&glow), stretch: Some(&width), ..Sweep::default() };
-    b.sweep_with(SPILL, a, z, &inner, 0xd3ded4, 4.8, 3.5, shine);
+    b.sweep_with(SPILL, a, z, &inner, 0xcfe3d6, 4.8, 3.5, shine);
     b.sweep_with(Mat::BED, a, z, &[P(-side, -0.38), P(side, -0.38)], 0x4c4d4d, 3., 1.5, Sweep { stretch: Some(&width), ..plain });
     // Lining joints of the travelling formwork.
     if vault {
@@ -277,7 +278,7 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
         repeat(a, z, pitch, 1.25, |d| {
             let q = centre(d) + s * (half(d) * v - 0.09);
             b.pole(Mat::STEEL, d, q + s * 0.05, lamp + 0.09, 0.1, 0.05, 0x777a78);
-            b.pole(Mat::LAMP, d, q, lamp, 0.11, 0.17, 0xf2fbf4);
+            b.pole(Mat::LAMP, d, q, lamp, 0.14, 0.2, 0xf2fbf4);
         });
         // Lit guide panels low on the wall.
         repeat(a, z, 56., if s > 0. { 20. } else { 48. }, |d| {

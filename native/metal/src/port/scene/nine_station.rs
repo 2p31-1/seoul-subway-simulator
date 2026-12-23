@@ -1,5 +1,5 @@
 //! Underground stations of Line 9 (src/scene/nine-station.ts).
-use super::concourse::{Hall, flight, plan_hall};
+use super::concourse::{Hall, flight, hall_rise, plan_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::korean_signs::address;
 use super::nine_hall::{draw_hall, nine_hall};
@@ -22,7 +22,7 @@ pub const NINE_CEILING: u32 = 0xe4e4e0;
 pub const NINE_FINISH: Finish = Finish {
     wall: Wall::Panel,
     posts: Posts::All,
-    row: false,
+    row: None,
     clad: Clad::Panel,
     radius: 0.72,
     capital: false,
@@ -79,7 +79,7 @@ pub fn nine_concourse(c: &Course, st: &Platform, aprons: &[Apron], [f, y]: [f64;
         let [x, width] = access_of(code, p, pairs(st));
         flight(st.d + 14., x, width, y - f)
     };
-    plan_hall(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect())
+    plan_hall(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect(), None, hall_rise("K9", &st.stop.code))
 }
 
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
@@ -288,6 +288,11 @@ pub fn nine_station(
                         },
                     );
                 }
+                // A third triangle at the middle carries the door number and points
+                // away from the doors: photos 39354, 39227, 39183 and 39795.
+                let taper = |t: f64| js::max(0., 1. - js::abs(t - d) / 0.148);
+                let form = Sweep { shift: Some(&|_| at(0.585)), stretch: Some(&taper), ..Sweep::default() };
+                b.sweep_with(Mat::PAINT, d - 0.148, d + 0.148, &[P(0., f + 0.017), P(s * 0.125, f + 0.017)], 0x292729, 1., 0.148, form);
                 if first {
                     for delta in [-0.46, 0.46] {
                         b.box_(Mat::STEEL, d + delta, at(0.77), roof - 0.024, 0.246, 0.052, 0.63, 0x87878b);
@@ -322,7 +327,7 @@ pub fn nine_station(
         }
     };
     // Grey steel box under a pale timber lid in the first phase. Later stops
-    // have an open steel frame with a slatted seat. Photos 35229 and 35197.
+    // have a timber slab in an open steel frame. Photos 35229 and 35197.
     // The timber differs by station: 35220, 35214, 35202 and 35199.
     let timber = match code as u32 {
         908 => 0x9a5230,
@@ -339,18 +344,20 @@ pub fn nine_station(
             b.box_(Mat::PAINT, d, x, f + 0.425, 0.46, 0.05, 1.8, timber);
         } else {
             for o in [-1., 1.] {
-                for q in [-0.2, 0.2] {
-                    b.box_(Mat::STEEL, d + o * 0.86, x + q, f + 0.3, 0.045, 0.6, 0.05, 0x9da2a5);
+                // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
+                for q in [-0.21, 0.21] {
+                    b.box_(Mat::STEEL, d + o * 0.86, x + q, f + 0.265, 0.035, 0.53, 0.09, 0x9da2a5);
                 }
-                b.box_(Mat::STEEL, d + o * 0.86, x, f + 0.61, 0.445, 0.04, 0.06, 0x9da2a5);
+                for h in [0.0175, 0.5125] {
+                    b.box_(Mat::STEEL, d + o * 0.86, x, f + h, 0.42, 0.035, 0.09, 0x9da2a5);
+                }
             }
             for q in [-0.2, 0.2] {
                 b.box_(Mat::STEEL, d, x + q, f + 0.37, 0.03, 0.06, 1.7, 0x9da2a5);
             }
-            for i in (-2..=2).map(f64::from) {
-                b.box_(Mat::PAINT, d, x + i * 0.082, f + 0.425, 0.07, 0.04, 1.68, timber);
-            }
-            if code == 927. || code == 928. {
+            b.box_(Mat::PAINT, d, x, f + 0.425, 0.41, 0.05, 1.64, timber);
+            // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
+            if (927. ..=930.).contains(&code) {
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + o * 0.3, x, f + 0.5, 0.4, 0.05, 0.05, 0xb9bdc0);
                 }
@@ -725,6 +732,26 @@ pub fn nine_station(
                 0.30,
                 3.2,
             );
+            // The path runs on to the tactile strip of the nearest doorway:
+            // photos 39227, 39795, 39136, 30179 and 495.
+            let paths = if island {
+                vec![(left, 1., js::min(ends[0], ends[1])), (right, -1., js::max(ends[0], ends[1]))]
+            } else {
+                vec![(if s > 0. { left } else { right }, s, ends[0])]
+            };
+            for (edge, o, x) in paths {
+                let doors = cars.iter().flat_map(|car| train.doors.iter().map(move |off| car - off));
+                let near = doors.reduce(|p, q| if js::abs(q - approach) < js::abs(p - approach) { q } else { p }).unwrap();
+                // It need not meet the strip at its middle (#39795, #39136).
+                let door = if js::abs(near - approach) < 0.75 { approach } else { near };
+                let (from, to) = (edge + o * 0.88, x + o * 0.15);
+                let tone = tint(if yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1);
+                b.box_r(Mat::RIBS, door, (from + to) / 2., f + 0.012, 0.3, 0.012, js::abs(to - from), tone, HALF, 0., 0.);
+                if js::abs(door - approach) > 0.32 && !guided {
+                    let (p, q) = (js::min(door, approach) + 0.15, js::max(door, approach) - 0.15);
+                    b.sweep(Mat::RIBS, p, q, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], tone, 0.3, 3.2);
+                }
+            }
             if code == 929. {
                 // The path loops back from the landing to the aisle: photo 27580.
                 let turn = approach - dir * 2.7;
@@ -899,16 +926,9 @@ pub fn nine_station(
                 } else if island {
                     seat(d + 3., centre);
                 } else if code == 929. {
-                    let x = at(width - 0.49);
-                    for offset in [-0.62, 0., 0.62] {
-                        b.box_(Mat::PAINT, d + offset, x, f + 0.42, 0.45, 0.074, 0.536, 0x96765c);
-                        for o in [-1., 1.] {
-                            let q = d + offset + o * 0.273;
-                            b.box_(Mat::STEEL, q, x, f + 0.57, 0.47, 0.046, 0.034, 0xc5c7c6);
-                            for k in [-1., 1.] {
-                                b.box_(Mat::STEEL, q, x + k * 0.21, f + 0.28, 0.043, 0.56, 0.034, 0xc5c7c6);
-                            }
-                        }
+                    // Two benches end to end: photos 739 and 35197.
+                    for o in [-0.95, 0.95] {
+                        seat(d + o, at(width - 0.49));
                     }
                 } else if code == 910. || code == 911. {
                     let x = at(width - 0.36);

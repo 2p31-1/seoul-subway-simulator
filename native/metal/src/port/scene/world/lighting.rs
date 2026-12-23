@@ -348,8 +348,9 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         };
         // Upstairs in the ticket hall the same lamps hang from its ceiling.
         let hall = if in_station && view.flying() && !airborne { station_hall(c, at) } else { None };
+        // A hall under the platforms takes the lamps only for somebody inside it.
         let height = match hall {
-            Some(hall) if view.eye.position.y - pt.y > hall.y + 0.8 => hall.y + 2.45,
+            Some(hall) if view.eye.position.y - pt.y > hall.y + 0.8 && !(hall.y < 0. && view.eye.position.y - pt.y > hall.y + 3.) => hall.y + 2.45,
             _ if in_station => 3.98,
             _ => 2.55,
         };

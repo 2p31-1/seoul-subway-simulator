@@ -3,13 +3,14 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, Side, mat};
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
-use crate::scene::verge::{VergeLand, grass_clump, verge_land};
+use crate::scene::verge::{VergeLand, creeper as leaves, grass_clump, verge_land};
 use crate::scene::way::gap_at;
+use crate::seoul::noise::CREEPER;
 use std::sync::{Arc, LazyLock};
 
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
@@ -19,7 +20,6 @@ use std::sync::{Arc, LazyLock};
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Wall {
     Stripe,
-    Light,
     Blue,
     Screen,
     Mesh,
@@ -36,8 +36,33 @@ struct Verge {
     wood: bool,
     meadow: bool,
     brush: bool,
+    climb: Option<f64>,
+    planes: bool,
+    willows: bool,
+    crest: bool,
+    turf: bool,
+    hedge: bool,
+    stones: bool,
 }
-const STRIP: Verge = Verge { code: "", start: 0., end: 0., side: 0., offset: None, wall: None, dense: false, wood: false, meadow: false, brush: false };
+const STRIP: Verge = Verge {
+    code: "",
+    start: 0.,
+    end: 0.,
+    side: 0.,
+    offset: None,
+    wall: None,
+    dense: false,
+    wood: false,
+    meadow: false,
+    brush: false,
+    climb: None,
+    planes: false,
+    willows: false,
+    crest: false,
+    turf: false,
+    hedge: false,
+    stones: false,
+};
 /// The terrain at the line, when the world supplies it.
 struct Land(Option<Arc<VergeLand>>);
 impl Land {
@@ -60,26 +85,44 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K110", start: 679., end: 876., side: 1., dense: true, ..STRIP },
     Verge { code: "K110", start: 685., end: 871., side: -1., ..STRIP },
     Verge { code: "K111", start: -973., end: -120., side: 1., dense: true, ..STRIP },
+    // Overgrown bank up to the window sill, a green fence on top (59637-59644).
+    Verge { code: "K111", start: -640., end: -195., side: 1., crest: true, ..STRIP },
     Verge { code: "K111", start: -987., end: -184., side: -1., dense: true, ..STRIP },
     Verge { code: "K111", start: 113., end: 702., side: -1., dense: true, ..STRIP },
-    Verge { code: "K111", start: 119., end: 259., side: 1., wall: Some(Wall::Light), ..STRIP },
+    // Saplings and weeds before the overgrown wall (59654-59656).
+    Verge { code: "K111", start: 108., end: 326., side: 1., hedge: true, ..STRIP },
     Verge { code: "K111", start: 264., end: 695., side: 1., dense: true, wood: true, ..STRIP },
     Verge { code: "K112", start: -681., end: -454., side: -1., ..STRIP },
     Verge { code: "K112", start: -416., end: -270., side: -1., ..STRIP },
     Verge { code: "K112", start: -681., end: -577., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Screen), ..STRIP },
-    Verge { code: "K112", start: -577., end: -481., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Mesh), ..STRIP },
+    Verge { code: "K112", start: -577., end: -552., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Mesh), ..STRIP },
+    // Dry-laid stone revetment behind the grass past the church (59661).
+    Verge { code: "K112", start: -550., end: -484., side: 1., offset: Some(12.4), stones: true, ..STRIP },
     Verge { code: "K112", start: -481., end: -454., side: 1., offset: Some(WORK_FENCE), ..STRIP },
     Verge { code: "K112", start: -337., end: -112., side: 1., offset: Some(35.8), wall: Some(Wall::Blue), ..STRIP },
     Verge { code: "K112", start: -76., end: 84., side: 1., offset: Some(36.1), ..STRIP },
     Verge { code: "K112", start: 183., end: 294., side: 1., offset: Some(36.8), wall: Some(Wall::Blue), ..STRIP },
     Verge { code: "K112", start: 318., end: 452., side: -1., ..STRIP },
+    // Grass from the ballast on and thick scrub behind (59678, 59679).
+    Verge { code: "K112", start: 300., end: 528., side: 1., meadow: true, dense: true, ..STRIP },
+    Verge { code: "K112", start: 300., end: 610., side: 1., turf: true, ..STRIP },
     Verge { code: "K112", start: 528., end: 886., side: 1., dense: true, ..STRIP },
     Verge { code: "K112", start: 925., end: 1141., side: 1., ..STRIP },
     Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
     Verge { code: "K113", start: -911., end: -174., side: -1., ..STRIP },
     // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
     Verge { code: "K113", start: -560., end: -370., side: 1., brush: true, ..STRIP },
+    // Creeper that swells over the top of its fence (59687, 59688, 59707).
+    Verge { code: "K113", start: -1078., end: -726., side: 1., climb: Some(1.75), ..STRIP },
+    Verge { code: "K113", start: 130., end: 425., side: 1., climb: Some(0.15), ..STRIP },
+    // Bushes behind the two-rail fence (59710).
+    Verge { code: "K113", start: 470., end: 690., side: 1., climb: Some(-0.3), ..STRIP },
     Verge { code: "K114", start: 800., end: 1400., side: 1., meadow: true, dense: true, ..STRIP },
+    // Willows and round crowns behind the meadow leave little of the river
+    // (59734, 59736).
+    Verge { code: "K114", start: 740., end: 1300., side: 1., willows: true, ..STRIP },
+    // Plane trees close the view of the river (59739, 59740).
+    Verge { code: "K115", start: -400., end: -235., side: 1., meadow: true, planes: true, ..STRIP },
     Verge { code: "K115", start: 178., end: 705., side: 1., wall: Some(Wall::Stripe), dense: true, ..STRIP },
     Verge { code: "K115", start: 176., end: 667., side: -1., dense: true, ..STRIP },
 ];
@@ -127,6 +170,18 @@ fn creeper(b: &Batch) -> Mat {
     let map = canvas_map(384., 1024., draw_ivy).repeating();
     b.kit.set("Gyeongwon ivy", Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() });
     key
+}
+
+/// Section of the overgrown bank past Yongsan, offsets from its foot.
+const BANK: [[f64; 2]; 5] = [[0., -0.6], [2.2, 0.5], [5.4, 1.7], [8., 1.7], [9.5, -1.]];
+fn bank_top(o: f64) -> f64 {
+    for pair in BANK.windows(2) {
+        let ([u, y], [v, h]) = (pair[0], pair[1]);
+        if o <= v {
+            return y + (h - y) * js::max(0., o - u) / (v - u);
+        }
+    }
+    -1.
 }
 
 fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
@@ -291,6 +346,77 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             j += 1.;
         }
     }
+    // Profiles run outwards on the right-hand side, the other way on the left.
+    let profile = |points: &[[f64; 2]]| -> Vec<ProfilePoint> {
+        let line = points.iter().map(|&[o, y]| P(sign * o, y));
+        if sign > 0. { line.collect() } else { line.rev().collect() }
+    };
+    let ramp = |u: f64| js::min(1., js::max(0.05, js::min(u - strip.start, strip.end - u) / 25.));
+    if strip.crest {
+        let foot = |d: f64| outer(d) + sign * 2.7;
+        let rise = |d: f64, _: f64, y: f64| if y <= -0.6 { y } else { -0.6 + (y + 0.6) * ramp(along(d)) };
+        // Leaves cover all of the slope.
+        leaves(b);
+        let form = Sweep { shift: Some(&foot), uv_origin: st.d, height: Some(&rise), ..Sweep::default() };
+        b.sweep_with(CREEPER, lo, hi, &profile(&BANK), 0xb9c69a, 3., 4., form);
+        let fence = |d: f64| outer(d) + sign * 9.2;
+        let form = || Sweep { shift: Some(&fence), uv_origin: st.d, height: Some(&rise), ..Sweep::default() };
+        let name = "Gyeongwon crest";
+        if !b.kit.has(mat(name)) {
+            b.kit.set(
+                name,
+                Material {
+                    color: color(0x5fa586),
+                    roughness: 0.6,
+                    transparent: true,
+                    depth_write: false,
+                    opacity: 0.5,
+                    side: Side::Double,
+                    ..Material::standard()
+                },
+            );
+        }
+        b.sweep_with(mat(name), lo, hi, &[P(0., 1.6), P(0., 3.2)], 0xffffff, 2., 6., form());
+        for y in [1.75, 2.45, 3.17] {
+            for [p, q] in [[y, y + 0.045], [y + 0.045, y]] {
+                b.sweep_with(Mat::STEEL, lo, hi, &[P(0., p), P(0., q)], 0x4fa07c, 2., 6., form());
+            }
+        }
+        let start = js::min(along(lo), along(hi));
+        for j in js::range(js::ceil(start / 2.5), f64::INFINITY).take_while(|j| j * 2.5 <= start + hi - lo) {
+            let d = st.d + s * j * 2.5;
+            let y = rise(d, 0., 2.4);
+            if d >= lo && d < hi {
+                b.box_(Mat::STEEL, d, fence(d), y, 0.07, 1.6, 0.07, 0x3f8f6c);
+            }
+        }
+    }
+    if strip.stones {
+        // Seven courses, each set back a little, slumped halfway along.
+        let top = |d: f64| {
+            let u = along(d) - strip.start;
+            js::min_of([1., u / 3., (strip.end - strip.start - u) / 3.]) * (1. - 0.42 * js::exp(-js::pow((u - 37.) / 4.5, 2.)))
+        };
+        let slump = |d: f64, _: f64, h: f64| -0.75 + (h + 0.75) * js::max(0.03, top(d));
+        let form = || Sweep { shift: Some(&anchor), uv_origin: st.d, height: Some(&slump), ..Sweep::default() };
+        for i in 0..7 {
+            let k = i as f64;
+            let (o, y) = (sign * k * 0.11, -0.75 + k * 0.33);
+            let mut course = [P(o, y), P(o, y + 0.31), P(o + sign * 0.13, y + 0.33)];
+            if sign <= 0. {
+                course.reverse();
+            }
+            b.sweep_with(Mat::CEMENT, lo, hi, &course, [0xb4b6b0, 0x9da09a, 0xbdbeb8][i % 3], 1.1, 3., form());
+        }
+        leaves(b);
+        b.sweep_with(CREEPER, lo, hi, &profile(&[[0.72, 1.52], [3.6, 1.7], [4.4, -1.2]]), 0xb9c69a, 3., 4., form());
+    }
+    if strip.turf {
+        // Low grass and weeds from the ballast to the foot of the viaduct.
+        leaves(b);
+        let form = Sweep { shift: Some(&outer), uv_origin: st.d, ..Sweep::default() };
+        b.sweep_with(CREEPER, lo, hi, &profile(&[[2.5, -0.62], [3.2, -0.56], [8.4, -0.56], [8.8, -1.4]]), 0xc4d08e, 1.3, 4., form);
+    }
     let low = js::min(along(lo), along(hi));
     let high = js::max(along(lo), along(hi));
     let thick = strip.dense;
@@ -301,6 +427,80 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             continue;
         }
         let patch = 0.47 + 0.27 * js::sin(n * 0.157) + 0.24 * js::sin(n * 0.43) + 0.11 * js::cos(n * 0.84);
+        let tuft = |step: f64, k: f64, x: f64, y: f64, height: f64| grass_clump(b, d + step * k, x, y, height, &rng);
+        if strip.crest {
+            let k = ramp(along(d));
+            for o in [0.5, 1.7, 3., 4.4, 5.9] {
+                if rng.next() < 0.12 {
+                    continue;
+                }
+                // Crowns stand on the slope itself, `tree` sinks low thickets.
+                let q = o + rng.next() * 0.9;
+                let h = 0.9 + js::pow(rng.next(), 2.) * 1.2;
+                let p = b.coord(d + rng.next(), outer(d) + sign * (2.7 + q), -0.6 + (bank_top(q) + 0.6) * k + h * 0.14);
+                tree(b, p.x, p.y, p.z, h, &rng, 1.9 + rng.next() * 1.3, true);
+            }
+            if n % 7. == 0. {
+                // Round street trees and pines behind the fence.
+                let h = 5. + rng.next() * 3.;
+                let p = b.coord(d, outer(d) + sign * (11.4 + rng.next() * 2.6), 0.);
+                if land.clear(p.x, p.z, 3.) {
+                    tree(b, p.x, land.ground(p.x, p.z).unwrap_or(p.y), p.z, h, &rng, h * 0.62, false);
+                }
+            }
+            for k in [0., 1., 2.] {
+                tuft(0.3, k, outer(d) + sign * (2.45 + rng.next() * 0.6), -0.6, 0.25 + rng.next() * 0.4);
+            }
+            continue;
+        }
+        if strip.stones {
+            for k in js::range(0., 4.) {
+                tuft(0.25, k, anchor(d) - sign * (0.3 + rng.next() * 3.2), -0.66, 0.25 + js::pow(rng.next(), 2.) * 0.6);
+            }
+            if rng.next() < 0.3 {
+                let out = if rng.next() < 0.6 { 1.6 + rng.next() * 1.6 } else { -0.5 };
+                let p = b.coord(d, anchor(d) + sign * out, if rng.next() < 0.6 { 1.4 } else { -0.6 });
+                tree(b, p.x, p.y, p.z, 0.9 + rng.next() * 1.1, &rng, 1.7 + rng.next() * 1.3, true);
+            }
+            continue;
+        }
+        if strip.hedge {
+            // Taller towards the far end, where the shoots of the wall meet them.
+            let grown = js::min(1., (along(d) - strip.start) / 90.);
+            for k in [0., 0.5] {
+                if rng.next() < 0.62 + 0.3 * grown {
+                    let p = b.coord(d + k, outer(d) + sign * (4.6 + rng.next() * 1.5), -0.64);
+                    let h = 1.2 + grown * 0.7 + js::pow(rng.next(), 2.) * 1.7;
+                    tree(b, p.x, p.y, p.z, h, &rng, 1.8 + rng.next() * 1.1, true);
+                }
+            }
+            for k in js::range(0., 4.) {
+                tuft(0.25, k, outer(d) + sign * (2.5 + rng.next() * 1.9), -0.6, 0.2 + js::pow(rng.next(), 2.) * 0.55);
+            }
+            continue;
+        }
+        if strip.turf {
+            for k in js::range(0., 4.) {
+                tuft(0.25, k, outer(d) + sign * (2.7 + rng.next() * 4.5), -0.58, 0.12 + js::pow(rng.next(), 3.) * 0.6);
+            }
+            // Shrubs close the far edge of the grass, as high as a person (59678).
+            if rng.next() < 0.62 {
+                let p = b.coord(d, outer(d) + sign * (7. + rng.next() * 1.5), -0.6);
+                tree(b, p.x, p.y, p.z, 1.7 + js::pow(rng.next(), 2.) * 2.2, &rng, 2. + rng.next() * 1.6, true);
+            }
+            continue;
+        }
+        if let Some(climb) = strip.climb {
+            if n % 3. == 2. {
+                continue;
+            }
+            let p = b.coord(d, outer(d) + sign * (3.2 + rng.next() * 0.25), climb);
+            tree(b, p.x, p.y, p.z, 1.35 + js::pow(rng.next(), 2.) * 1.1, &rng, 1.9 + rng.next() * 0.9, true);
+            for k in [0., 1.] {
+                tuft(0.4, k, outer(d) + sign * (2.5 + rng.next() * 0.35), -0.5, 0.3 + rng.next() * 0.4);
+            }
+            continue;
+        }
         if strip.brush {
             for k in [0., 0.5] {
                 let p = b.coord(d + k, outer(d) + sign * (2.72 + rng.next() * 0.2), -0.62);
@@ -337,6 +537,12 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             let y = land.ground(pt.x, pt.z).unwrap_or(pt.y);
             tree(b, pt.x, y, pt.z, height, &rng, width, !tall);
         };
+        if strip.willows {
+            if n % 2. == 0. {
+                plant(10.5 + rng.next() * 8., 7. + js::pow(rng.next(), 2.) * 4.5, 5.4 + rng.next() * 2.8, true);
+            }
+            continue;
+        }
         if rng.next() < patch + (if thick { 0.36 } else { -0.11 }) {
             plant(5.63 + rng.next() * 1.6, h, 1.41 + rng.next() * 2.54, false);
         }
@@ -352,6 +558,9 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             if n % 4. == 0. {
                 plant(12. + rng.next() * 3., 9. + rng.next() * 4., 6.4 + rng.next() * 2.6, true);
             }
+        }
+        if strip.planes && n % 4. == 0. {
+            plant(9.4 + rng.next() * 2.4, 10.5 + rng.next() * 3.4, 6.8 + rng.next() * 2.2, true);
         }
         // Tall grass with white umbels between Oksu and Eungbong.
         if strip.meadow {

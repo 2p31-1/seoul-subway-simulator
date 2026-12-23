@@ -2,8 +2,10 @@
 use super::house_parts::*;
 use super::houses_east::{cheonmasan, chuncheon, jipyeong, sinnae, yongmun};
 use super::houses_ilsan::{baengma, goksan, ilsan, munsan, neunggok, pungsan};
+use super::houses_mangu::mangu;
 use super::houses_jungang::{asin, guksu, maseok, obin, paju, sinwon, wollong};
 use super::houses_plaza::{aerospace, byeollae, cheongpyeong, media_city, pyeongnae, toegyewon, wondeok, yangjeong};
+use super::houses_unjeong::{geumchon, geumneung, haengsin, tanhyeon, unjeong, yadang};
 use super::pole_sign::pole_sign;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
@@ -34,18 +36,22 @@ struct House {
     back: f64,
     /// Where the paving starts, for squares with furniture on them, or 0.
     front: f64,
+    /// Colour of the square, and of the bands laid across it.
+    tone: u32,
+    weave: Option<u32>,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., front: 0., draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, draw }
 }
-static GYEONGCHUN: [House; 13] = [
+static GYEONGCHUN: [House; 14] = [
+    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     house("P122", 11089., -5175., 9., sinnae),
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
     House { back: 9., front: 12., ..house("P125", 14640., -9110., 33., toegyewon) },
     House { back: 8.4, front: 7.8, ..house("P128", 23557., -9700., 34., pyeongnae) },
     house("P129", 27187., -10335., 12., cheonmasan),
-    house("P130", 29510., -9583., 15., maseok),
+    House { tone: 0xa3968c, weave: Some(0x9c5f57), ..house("P130", 29510., -9583., 15., maseok) },
     house("P131", 35468., -13099., 15., daeseongri),
     House { front: 12., ..house("P132", 39645., -18838., 21., cheongpyeong) },
     House { back: 14.3, ..house("P134", 47123., -27553., 24., gapyeong) },
@@ -54,7 +60,8 @@ static GYEONGCHUN: [House; 13] = [
     House { back: 8.2, ..house("P138", 65104., -27983., 15., gimyujeong) },
     house("P140", 65291., -35393., 0., chuncheon),
 ];
-static JUNGANG: [House; 20] = [
+static JUNGANG: [House; 27] = [
+    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, ..house("K125", 19123., -4220., 27., yangjeong) },
     house("K128", 23553., 2176., 18., paldang),
     house("K130", 31020., 2253., 6., yangsu),
@@ -67,11 +74,17 @@ static JUNGANG: [House; 20] = [
     house("K138", 57605., 9892., 12., jipyeong),
     house("K316", -6846., -1302., 30., media_city),
     house("K318", -9685., -4136., 21., aerospace),
-    House { back: 8., ..house("K321", -13863., -5906., 18., neunggok) },
+    House { back: 8., ..house("K320", -12729., -5153., 12., haengsin) },
+    House { back: 8., tone: 0xb0796a, ..house("K321", -13863., -5906., 18., neunggok) },
     House { back: 7., ..house("K323", -15599., -8838., 15., goksan) },
-    House { back: 7., ..house("K324", -16244., -10237., 27., baengma) },
+    House { back: 7., tone: 0xa9685e, weave: Some(0x8f9a8c), ..house("K324", -16244., -10237., 27., baengma) },
     House { back: 9., ..house("K325", -16967., -11783., 24., pungsan) },
     House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
+    House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
+    House { back: 6., front: 12., ..house("K328", -19157., -16308., 18., yadang) },
+    House { back: 7., front: 27., ..house("K329", -18669., -17702., 12., unjeong) },
+    House { back: 6., front: 10., ..house("K330", -18773., -20586., 24., geumneung) },
+    House { back: 4., front: 8., ..house("K331", -17973., -22199., 27., geumchon) },
     house("K333", -16436., -25563., 15., wollong),
     house("K334", -16371., -27661., 18., paju),
     House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
@@ -154,9 +167,22 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         o.y = ground(o.x, o.z) + 0.09;
         o
     };
+    let lay = |i: f64, j: f64, p: f64, q: f64, color: u32| b.quad(PAVING_OPEN, on(i, j), on(p, j), on(p, q), on(i, q), color, step);
     for i in js::range(0., n) {
         for j in js::range(0., rows) {
-            b.quad(PAVING_OPEN, on(i, j), on(i + 1., j), on(i + 1., j + 1.), on(i, j + 1.), 0xc4beb2, step);
+            // Bands of another brick run both ways, six metres apart.
+            let (mut u, mut v) = (0., 0.);
+            if let Some(weave) = row.weave {
+                if i % 2. == 0. {
+                    u = 0.36;
+                    lay(i, j, i + u, j + 1., weave);
+                }
+                if j % 2. == 0. {
+                    v = 0.36;
+                    lay(i + u, j, i + 1., j + v, weave);
+                }
+            }
+            lay(i + u, j + v, i + 1., j + 1., row.tone);
         }
     }
     let u = -0.62 * js::min(site.half.get(), 20.);

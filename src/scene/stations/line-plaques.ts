@@ -167,11 +167,26 @@ function lettered(st:Platform):Panel{
 // neighbour behind the train is dimmed. The yellow bar folds up into a barb
 // at the end the train leaves by. Proportions follow the photographs of 443,
 // 446, 451, 453 and 455. The other stations share them.
+// Boards of the Gyeongui-Jungang and Gyeongchun lines whose numbers sit in
+// green discs. Boards seen elsewhere on these lines have open white rings.
+// 110, 119, 120, 123, 325, 335 and 336 have no legible photograph and follow
+// the green disc.
+const discs:Record<string,string[]>={
+  Kc:['K110','K120','K121','K122','K123','K135','K136','K137','K315','K318','K319','K320','K322','K325','K328','K335','K336','K337','P313'],
+  Kf:['119','K117','K120','K121','P122','P123','P124']
+}
+// Second names in brackets, as far as the photographs can be read.
+const seconds:Record<string,string>={
+  P124:'삼육대학교',P135:'제이드가든',P136:'엘리시안강촌',P140:'한림대',K333:'서영대학교',K334:'두원대학'
+}
+
 function hung(line:Line,st:Platform):Panel|undefined{
-  const s=st.stop,no=+s.code
-  if(line.code!=='K4'||!(no>=443&&no<=456))return
+  const s=st.stop,no=+s.code,north=line.code==='Kc'||line.code==='Kf'
+  // Oksu has its own enamel boards.
+  if(north?s.code==='K114':line.code!=='K4'||!(no>=443&&no<=456))return
   // The older boards leave the station number as an open ring.
-  const open=no===443||no===453
+  const open=north?!discs[line.code].includes(s.code):no===443||no===453
+  const green='#1f9c86',second=north?seconds[s.code]:undefined
   return {width:2.4,height:.8,px:960,py:320,edge:0x53637a,
     paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
       const reading=(v:Stop)=>(readings[v.name]??'').split(/\s+/)[0]
@@ -181,17 +196,29 @@ function hung(line:Line,st:Platform):Panel|undefined{
         p.strokeStyle=tint;p.lineWidth=2.4;p.stroke()
         text(p,v,x,y+1,r*.82,r*1.6,tint,600,true)
       }
-      p.fillStyle='#134a9f';p.fillRect(0,0,960,320)
-      const name=s.name.length===2?s.name.split('').join('  '):s.name
-      ring(s.code,318,72,38,white,open?undefined:'#3aa3d6')
-      text(p,name,486,74,92,236,white,700,true)
-      text(p,s.en,452,160,41,232,white,600,true)
-      text(p,reading(s),624,160,34,96,white,500,true)
+      const spaced=(v:string,gap:string)=>v.length===2?v.split('').join(gap):v
+      p.fillStyle=north?'#1a55ad':'#134a9f';p.fillRect(0,0,960,320)
+      // Names of four letters and more push the number to the left.
+      const long=north&&s.name.length>3,y=second?58:74
+      ring(s.code,long?290:318,y-2,38,white,open?undefined:north?green:'#3aa3d6')
+      // Digital Media City is broken into two lines, here and beside its neighbours.
+      if(s.name==='디지털미디어시티'){
+        text(p,'디지털',500,45,58,330,white,700,true);text(p,'미디어시티',500,107,58,330,white,700,true)
+      }else text(p,spaced(s.name,'  '),long?500:486,y,second?78:long?74:92,long?330:236,white,700,true)
+      if(second)text(p,'('+second+')',480,117,34,240,white,600,true)
+      text(p,s.en,452,second?161:160,second?35:41,232,white,600,true)
+      text(p,reading(s),624,160,second?29:34,96,white,500,true)
       for(const [stop,o] of [[prev,-side],[next,side]] as const){
         if(!stop)continue
         const x=480+o*352,tint=stop===next?white:'#5f83bb'
-        ring(stop.code,x,64,24,tint)
-        text(p,stop.name.length===2?stop.name.split('').join(' '):stop.name,x,116,46,166,tint,700,true)
+        // Green discs stand before the neighbour's name, open rings above it.
+        const beside=north&&!open
+        if(beside)ring(stop.code,x-76,100,24,tint,stop===next?green:'#19688f')
+        else ring(stop.code,x,64,24,tint)
+        if(stop.name==='디지털미디어시티'){
+          const at=beside?x+22:x
+          text(p,'디지털',at,beside?84:103,28,138,tint,700,true);text(p,'미디어시티',at,beside?118:133,28,138,tint,700,true)
+        }else text(p,spaced(stop.name,' '),beside?x+22:x,beside?102:116,46,beside?138:166,tint,700,true)
         text(p,stop.en,x-(reading(stop)?28:0),160,23,112,tint,500,true)
         text(p,reading(stop),x+58,160,20,54,tint,500,true)
       }

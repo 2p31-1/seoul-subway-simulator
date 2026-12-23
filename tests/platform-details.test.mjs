@@ -20,7 +20,7 @@ test('platform detail keys match a station and override shared observations one 
       if(k==='post'){
         assert.ok(['round','square'].includes(v))
         assert.equal(record.round,v==='round')
-      }else if(['postColor','exitPostColor','bench','tile','band','base','floor','beam','ceiling','guide'].includes(k)){
+      }else if(['postColor','exitPostColor','bench','tile','band','base','floor','beam','ceiling','guide','tiled'].includes(k)){
         assert.match(v,/^#[0-9a-f]{6}$/i)
         assert.equal(record[k],parseInt(v.slice(1),16))
       }else{
