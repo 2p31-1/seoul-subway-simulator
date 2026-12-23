@@ -27,6 +27,7 @@ fn track_sections_on_land() {
                 ground: Some(Box::new(|x, z| 14. + 17. * js::sin(x * 0.004) * js::cos(z * 0.0053))),
                 planting_clear: Box::new(|x, z, w| js::abs(x * 0.13 + z * 0.31) % 61. > w * 0.5),
                 rail_pier_clear: Some(Box::new(|x, z, _| (js::abs(js::floor(x / 9.)) + js::abs(js::floor(z / 7.))) % 3. != 0.)),
+                water: None,
                 joins: None,
             },
         );

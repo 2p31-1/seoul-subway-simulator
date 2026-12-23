@@ -12,6 +12,7 @@
 //   load() / save(s)   persisted localStorage as one JSON string
 //   ground(x, z)       optional terrain height for the detached cameras
 import {Document,Element,Emitter,Event,fromHandle} from './dom.js'
+import {clone} from '../host/clone.js'
 
 export const native=globalThis.native
 const root=globalThis
@@ -38,6 +39,7 @@ define('Date',class Date extends RealDate{
   static now(){return wall()}
 })
 define('performance',{now:()=>now})
+provide('structuredClone',()=>clone)
 const schedule=(run,delay,repeat,args)=>{
   const id=++serial
   delay=Math.max(repeat?1:0,Number(delay)||0)

@@ -9,7 +9,7 @@ import {departure} from '../src/seoul/network.ts'
 import {coverAt,decodeCover} from '../src/seoul/cover.ts'
 import {SeoulLand} from '../src/scene/seoul-land.ts'
 import {Rivers} from '../src/scene/rivers.ts'
-import {hanShore,hanWater,riverCover,riverSurface,setHanWater,shoreCover,tidalGrove,tidalShore} from '../src/scene/riverside.ts'
+import {hanShore,hanWater,riverCover,riverSurface,setHanWater,shoreCover,streamLevel,tidalGrove,tidalShore} from '../src/scene/riverside.ts'
 
 const bytes=gunzipSync(readFileSync(new URL('../public/data/seoul-han-water.bin',import.meta.url)))
 setHanWater(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength))
@@ -80,6 +80,35 @@ test('Cheongdam and Jangam share the same ground and water on both approaches',a
       assert.ok(y>26&&y<33&&land.ground(x,z)<y)
       assert.ok(Math.abs(riverSurface(x,z)-y)<.001)
       assert.equal(surface(stream,x+80,z),undefined)
+    }
+    river.dispose()
+  }
+})
+
+test('Jungnangcheon falls steadily to the Han and stays below the rails and banks that cross it',async()=>{
+  for(let z=-16300;z<2400;z+=20)assert.ok(streamLevel(z+20)<=streamLevel(z)&&streamLevel(z)>=5.7)
+  const crossings=[['K1',7786,-5368],['Kc',8103,-3059],['KfG',7790,-5370],['KfG',8229,-3736],['K4',6749,-9822]]
+  for(const [code,x,z] of crossings){
+    const c=course(code),land=terrain(c),scene=new T.Scene(),river=new Rivers(c,{},scene)
+    await river.load()
+    const stream=scene.getObjectByName('Jungnangcheon'),han=scene.getObjectByName('Han River')
+    const y=surface(stream,x,z)
+    assert.ok(Math.abs(y-streamLevel(z))<.6,code+' level')
+    assert.equal(riverSurface(x,z),streamLevel(z))
+    assert.ok(land.ground(x,z)<y,code+' bed')
+    let d=0,best=Infinity
+    for(let at=0;at<c.length;at+=8){
+      const p=c.frame(at),r=Math.hypot(p.x-x,p.z-z)
+      if(r<best){best=r;d=at}
+    }
+    assert.ok(c.frame(d).y>y+6,code+' clearance')
+    // One sheet covers each point across the confluence, at one height.
+    for(let u=6560;u<6900;u+=20)for(let v=1300;v<1900;v+=20){
+      const hits=[surface(han,u,v),surface(stream,u,v)].filter(h=>h!==undefined)
+      assert.ok(hits.length<=1,'overlap '+u+','+v)
+      // The 32 m terrain mesh may still rise through the sheet by the shore.
+      const open=[-48,0,48].every(o=>[-48,0,48].every(p=>riverSurface(u+p,v+o)>0))
+      if(hits.length&&open&&u<6800)assert.ok(Math.abs(hits[0]-5.7)<.01&&land.ground(u,v)<hits[0],'seam '+u+','+v+' '+hits[0]+' '+land.ground(u,v))
     }
     river.dispose()
   }

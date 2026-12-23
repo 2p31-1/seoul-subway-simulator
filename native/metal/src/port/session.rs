@@ -91,7 +91,7 @@ impl Railway {
 mod tests {
     use super::*;
     use crate::game::{Action, Effect, Scene};
-    use crate::scene::glide::Controls;
+    use crate::scene::person::Controls;
     use crate::scene::world::view::Mode as View;
     use crate::oracle::{Value, check};
     use crate::seoul::service::departures;

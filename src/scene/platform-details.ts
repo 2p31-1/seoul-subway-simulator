@@ -2,7 +2,7 @@ import {type Batch} from './geometry.ts'
 import type {Survey} from './station-survey.ts'
 import data from '../seoul/platform-details.json' with {type:'json'}
 
-type Paint='postColor'|'exitPostColor'|'base'|'band'|'tile'|'floor'|'bench'|'beam'|'ceiling'
+type Paint='postColor'|'exitPostColor'|'base'|'band'|'tile'|'floor'|'bench'|'beam'|'ceiling'|'guide'|'tiled'
 type Details={
   baseHeight?:number
   benchSeatCount?:number
@@ -15,6 +15,8 @@ type Observation=Details & Partial<Record<Paint,string>> & {
   dir:number
   post?:'round'|'square'
 }
+// `tiled` clads round columns in small tiles with two hoops of this colour.
+// Beside the stairs the two colours change places.
 export type PlatformDetails=Readonly<Details & Partial<Record<Paint,number>> & {round?:boolean}>
 
 // Direction zero contains only details verified for the shared structure.

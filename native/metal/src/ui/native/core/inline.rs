@@ -205,6 +205,21 @@ pub fn aligned(lines: &mut [Line], align: Align, width: f32) {
     }
 }
 
+/// Whether a point is on the letters of the lines whose content area begins at
+/// `corner`. Their boxes are as high as the first font, not as the line, and
+/// end at pixels.
+pub fn on_letters(items: &[Item], lines: &[Line], corner: [f32; 2], [x, y]: [f32; 2], grid: f32) -> bool {
+    let pixel = |v: f32| (v * grid + 0.5).floor() / grid;
+    let within = |v: f32, from: f32, to: f32| (pixel(from)..=pixel(to)).contains(&v);
+    lines.iter().any(|l| {
+        l.fragments.iter().any(|f| {
+            let [ascent, descent, _] = font::primary(&items[f.item].style.spec()).enlarged(grid);
+            let (left, base) = (corner[0] + f.x, corner[1] + l.baseline);
+            within(x, left, left + f.width) && within(y, base - ascent / grid, base + descent / grid)
+        })
+    })
+}
+
 /// Space a type claims above and below the baseline. Browsers round it to
 /// pixels of the screen, of which `grid` make a point.
 pub fn metrics(t: &Type, text: Option<(&Shape, Range<usize>)>, grid: f32) -> (f32, f32) {

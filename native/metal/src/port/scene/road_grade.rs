@@ -1,4 +1,5 @@
 //! `src/scene/road-grade.ts`. The network itself is in road_network.rs.
+use super::arex_road::gyeyang_overpass;
 use super::cheongdam::cheongdam_road;
 use super::gyeongwon_road::gyeongwon_overpass;
 use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
@@ -6,6 +7,7 @@ use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
 use super::seoul_bridges::metro_deck_level;
+use super::teal_overpass::{TEAL_DEPTH, teal_span};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
 use crate::js;
@@ -199,7 +201,8 @@ impl RoadGrade {
             y
         };
         let (a, b) = (initial(0, x, z), initial(1, u, v));
-        let gw = gyeongwon_overpass(c, r);
+        let gyeyang = gyeyang_overpass(c, r);
+        let gw = gyeyang || gyeongwon_overpass(c, r);
         let overpass = bridge && (deck == 2 || gw);
         if roof != f64::NEG_INFINITY {
             // The wide street and its side roads east of Sinnae run over a
@@ -215,13 +218,22 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.portal = Some(roof + if maseok { 4. } else { 5.65 });
                 }
-            } else if !gw && roof >= js::max(a, b) + if bridge && !overpass && !upper { 5.5 } else { 9.1 } {
+            } else if !gw && !teal_span(r) && roof >= js::max(a, b) + if bridge && !overpass && !upper { 5.5 } else { 9.1 } {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
                     p.cap = js::min(p.cap, roof - 9.1);
                 }
             } else if bridge || js::min(a, b) >= roof {
-                let floor = roof + if overpass || upper { 1.88 } else { 0.86 };
+                let floor = roof
+                    + if gyeyang {
+                        4.2
+                    } else if overpass || upper {
+                        1.88
+                    } else if teal_span(r) {
+                        TEAL_DEPTH
+                    } else {
+                        0.86
+                    };
                 for p in &mut ends {
                     p.floor = js::max(p.floor, floor);
                 }

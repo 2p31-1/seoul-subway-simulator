@@ -270,6 +270,7 @@ mod tests {
                     ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
                     planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 14. > w),
                     rail_pier_clear: Some(Box::new(|x, _, w| js::sin(x * 0.02) * 9. + 6. > w)),
+                    water: None,
                     joins: None,
                 });
                 let b = Batch::new(c, &kit, "");
@@ -278,5 +279,87 @@ mod tests {
             };
             Value::object([("parts", input["parts"].list().iter().map(Value::nums).map(part).collect::<Vec<_>>().into())])
         });
+    }
+
+    /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cover`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_cover() {
+        let web = crate::oracle::web("scene/tunnel-cover");
+        let kit = Surfaces::open();
+        let mut times = vec![];
+        for (_, value) in web.entries() {
+            let c = &course(&value["input"]);
+            for q in value["input"]["parts"].list().iter().map(Value::nums) {
+                let [a, z, narrow, gap, lift] = q[..] else { panic!("five numbers") };
+                let base = c.frame(a).y + lift;
+                set_verge_land(c, VergeLand {
+                    ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
+                    planting_clear: Box::new(|_, _, _| true),
+                    rail_pier_clear: Some(Box::new(|_, _, _| true)),
+                    water: None,
+                    joins: None,
+                });
+                let build = || {
+                    let start = std::time::Instant::now();
+                    let b = Batch::new(c, &kit, "");
+                    tunnel_cover(&b, a, z, narrow != 0., &|_| 0., &|_| gap);
+                    std::hint::black_box(b.finish());
+                    start.elapsed().as_secs_f64() * 1000.
+                };
+                times.push((0..20).map(|_| build()).fold(f64::INFINITY, f64::min));
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        let n = times.len();
+        println!("{n} covers: median {:.2}, 95% {:.2}, worst {:.2} ms", times[n / 2], times[n * 95 / 100], times[n - 1]);
+    }
+
+    /// The same over the real ground and roads of three lines.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_on_real_ground() {
+        use crate::scene::clearance::Clearance;
+        use crate::scene::mountain_tunnel::mountain_section;
+        use crate::scene::seoul_land::{LandData, SeoulLand};
+        use crate::scene::way::{gap_at, is_tube};
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+        let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1", "Kd", "K4"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            let c = Arc::new(crate::course::Course::new(&plan.line, plan.dir, &tracks));
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            land.attach_verges();
+            let mut times = vec![];
+            for a in js::upto(0., c.length, 60.) {
+                let z = js::min(c.length, a + 60.);
+                let mouths = c.track.zones.iter().map(|q| q[0]).filter(|m| *m > a && *m < z);
+                let cuts: Vec<f64> = [a].into_iter().chain(mouths).chain([z]).collect();
+                for w in cuts.windows(2) {
+                    let mid = (w[0] + w[1]) / 2.;
+                    if !c.tunnel(mid) || mountain_section(&c, mid) {
+                        continue;
+                    }
+                    let mut drawn = false;
+                    let mut build = || {
+                        let start = std::time::Instant::now();
+                        let b = Batch::new(&c, &kit, "");
+                        tunnel_cover(&b, w[0], w[1], is_tube(&c, mid), &|_| 0., &|d| gap_at(&c, d));
+                        drawn = !std::hint::black_box(b.finish()).draws.is_empty();
+                        start.elapsed().as_secs_f64() * 1000.
+                    };
+                    let best = (0..10).map(|_| build()).fold(f64::INFINITY, f64::min);
+                    if drawn {
+                        times.push((best, w[0]));
+                    }
+                }
+            }
+            times.sort_by(|p, q| p.0.total_cmp(&q.0));
+            let n = times.len();
+            println!("{key}, {n} covers: median {:.2}, 95% {:.2}, worst {:.2} ms at {:.0} m", times[n / 2].0, times[n * 95 / 100].0, times[n - 1].0, times[n - 1].1);
+        }
     }
 }

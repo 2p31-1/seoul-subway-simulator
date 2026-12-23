@@ -8,14 +8,16 @@ import type {Batch} from './geometry.ts'
 // line. Only promote bridge rows in the immediate track corridor. Neighbouring
 // paths, the parallel riverside motorway and level crossings keep their DEM.
 export function gyeongwonOverpass(c:Course,r:number[]){
-  if(c.line.code!=='Kc'||!r[5])return false
+  const line=c.line.code
+  if(line!=='Kc'&&line!=='Kd'||!r[5])return false
   const x=(r[0]+r[2])*.5,z=(r[1]+r[3])*.5
-  return x>-1440&&x< -1380&&z>4730&&z<4820 // Hangang-daero 1507882818/19
+  // Wangsimni-ro 392612075/72. The Bundang ramp passes under it as well.
+  if(x>5350&&x<5465&&z>835&&z<930)return true
+  return line==='Kc'&&(x>-1440&&x< -1380&&z>4730&&z<4820 // Hangang-daero 1507882818/19
     ||ramps.has(r)
     ||x>1380&&x<1450&&z>5050&&z<5180 // Noksapyeong-daero 1091571409/10
     ||x>4410&&x<4620&&z>2160&&z<2260 // Ttukseom-ro 59079366/47
-    ||x>5040&&x<5110&&z>1580&&z<1730 // Eungbong bridge 26965302/967697621
-    ||x>5350&&x<5465&&z>835&&z<930 // Wangsimni-ro 392612075/72
+    ||x>5040&&x<5110&&z>1580&&z<1730) // Eungbong bridge 26965302/967697621
 }
 
 const ramps=new WeakSet<number[]>()

@@ -140,14 +140,19 @@
 /* Camera pad */
 .touch-cab #flight{padding:0}
 .touch-cab .flight-keys{display:none}
-.touch-cab #heads-up .flight-pad{display:grid;grid-template:"up forward down" 44px "left reset right" 44px "fast back ." 44px/44px 44px 44px;gap:0}
+.touch-cab #heads-up .flight-pad{display:grid;grid-template:"up forward down" 44px "left reset right" 44px ". back ." 44px/44px 44px 44px;gap:0}
 #game.touch-cab #flight .flight-pad button{width:44px;min-width:0;height:44px;background:none;color:#fff;font-size:0;gap:0;text-shadow:inherit}
 .touch-cab .flight-pad .ico{width:25px;height:25px}
 .touch-cab .flight-pad button:active{color:#ffce7a!important}
 .touch-cab [data-flight=up]{grid-area:up}.touch-cab [data-flight=down]{grid-area:down}
 .touch-cab [data-flight=left]{grid-area:left}.touch-cab [data-flight=right]{grid-area:right}
 .touch-cab [data-flight=forward]{grid-area:forward}.touch-cab [data-flight=back]{grid-area:back}
-#game.touch-cab [data-flight=reset]{grid-area:reset;opacity:.8}.touch-cab [data-flight=fast]{grid-area:fast}
+#game.touch-cab [data-flight=reset]{grid-area:reset;opacity:.8}.touch-cab [data-flight=crouch]{grid-area:crouch}
+/* On foot: directions by the left thumb, jump beside the controller. */
+.touch-cab #heads-up .flight-pad.person{grid-template:". forward ." 44px "left crouch right" 44px ". back reset" 44px/44px 44px 44px;touch-action:none}
+.touch-cab .flight-jump{position:absolute;right:0;bottom:0;display:grid;gap:8px}
+#game.touch-cab #flight .flight-jump button{grid-area:auto;width:52px;height:52px;border-radius:26px;border:1.5px solid #ffffffa6;background:#0d141e52}
+.touch-cab .person button{touch-action:none}
 .touch-cab #glide-stats{justify-content:flex-start;padding:0 0 4px;gap:8px;font-size:12px}
 .touch-cab #glide-stats b{display:none}
 
@@ -197,10 +202,16 @@
   .touch-cab{--rise:0px}
   .touch-cab .cues{position:absolute;bottom:0;left:170px;right:20px}
   .touch-cab #hint{display:block}
+  .touch-cab .drive-bottom:has(#flight:not([hidden]) .person) .cues{right:70px}
   #game.touch-cab #heads-up #branch-choice{flex-direction:row;flex-wrap:wrap}
 }
 @media(orientation:landscape) and (max-height:500px){
   .touch-cab .sheet{left:calc(var(--left-gap) + 96px);bottom:var(--low-gap);margin-left:auto;max-width:420px;max-height:calc(100% - var(--top-gap) - var(--low-gap))}
+  /* The pad for flying and the lever of a left hand reach up beside it. */
+  .touch-cab:has(#flight:not([hidden])){--beside:184px}
+  #game.touch-cab.lefty{--beside:72px}
+  #game.touch-cab #heads-up #branch-choice{left:calc(var(--left-gap) + var(--beside,0px))}
+  #game.touch-cab #heads-up:has(#flight:not([hidden])) #branch-choice{max-width:calc(100% - var(--left-gap) - var(--right-gap) - 256px)}
   .touch-cab #sheet-menu{top:var(--top-gap);width:min(330px,100% - 190px);grid-template-columns:repeat(5,1fr)}
   .touch-cab .game-top .trip-context{max-width:calc(100% - 120px)}
   .touch-cab .console{grid-template-columns:1fr 1fr}
@@ -208,7 +219,8 @@
 }
 @media(max-height:380px){
   .touch-cab{--step:10.5px}
-  .touch-cab #heads-up .flight-pad{grid-template:"up forward down reset" 44px "left back right fast" 44px/44px 44px 44px 44px}
+  .touch-cab #heads-up .flight-pad{grid-template:"up forward down reset" 44px "left back right ." 44px/44px 44px 44px 44px}
+  .touch-cab #heads-up .flight-pad.person{grid-template:"reset forward crouch" 44px "left back right" 44px/44px 44px 44px}
 }
 @media(min-width:700px) and (min-height:700px){
   .touch-cab .sheet{bottom:calc(var(--low-gap) + 150px);max-width:400px}
@@ -221,14 +233,16 @@
   .touch-cab #drive-guide,.touch-cab #guidance{font-size:14px}
   .touch-cab #heads-up .seoul-controls #hint{font-size:17px}
   .touch-cab .cues{position:absolute;bottom:0;left:150px;right:90px}
+  .touch-cab .drive-bottom:has(#flight:not([hidden]) .person) .cues{right:90px}
   .touch-cab .context button{height:42px;font-size:15px;min-width:104px}
 }
 /* Mirrored for a left thumb. */
 .touch-cab.lefty #driver{right:auto;left:calc(var(--left-gap) - 4px)}
 .touch-cab.lefty .drive-bottom.seoul-controls{left:calc(var(--left-gap) + 72px);right:var(--right-gap)}
 .touch-cab.lefty .drive-bottom>:is(.speedo,.thumb-row,#flight){align-self:flex-end}
+.touch-cab.lefty .flight-jump{right:auto;left:0}
 .touch-cab.lefty .sheet:not(#sheet-menu){left:calc(var(--left-gap) + 64px);right:var(--right-gap);margin-left:auto}
-@media(orientation:landscape){.touch-cab.lefty .cues{left:20px;right:170px}}
+@media(orientation:landscape){.touch-cab.lefty .cues{left:20px;right:170px}.touch-cab.lefty .drive-bottom:has(#flight:not([hidden]) .person) .cues{left:70px;right:170px}}
 @media(orientation:landscape) and (max-height:500px){.touch-cab.lefty .sheet:not(#sheet-menu){right:calc(var(--right-gap) + 96px);margin-inline:0 auto}}
 @media(prefers-contrast:more){.touch-cab .ghost{opacity:1;background:#0d141ecc}.touch-cab :is(.trip,.speedo){background:#0d141ecc;border-radius:10px;padding:4px 8px!important}}
 @media(prefers-reduced-motion:reduce){.touch-cab .knob{transition:none}}

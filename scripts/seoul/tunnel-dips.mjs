@@ -10,8 +10,29 @@ import {routes} from '../../src/seoul/network.ts'
 import {isTube,proportions} from '../../src/scene/way.ts'
 
 for(const key of Object.keys(dips))delete dips[key]
+// The Jungnangcheon crossing is under the river bed. The approach has to come
+// down in an open ramp in front of the mouth, which is not done elsewhere.
+// Heights are estimates, held to the ruling grade from Wangsimni.
+// Daegok - Hwajeong runs on a bank through greenhouse fields in cab views.
+// Its walls begin some 1040 m out and the box portal stands at 1340 m, so the
+// descent starts after the ring road. These heights are estimates too.
+const known={
+  'Kd K210 K211':[[.4684,-2.8],[.54,-2.8]],
+  'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]]
+}
 const {scenery}=await import('./audit-sidetracks.mjs')
 const step=20,cover=1.2,out={}
+// Legs whose shape is read from cab views instead. Daegok - Hwajeong runs on
+// a bank through greenhouse fields. Its walls begin some 1040 m out and the
+// box portal stands at 1340 m, so the descent starts after the ring road.
+// The heights are estimates.
+const seen={'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],'K3 318 319':[[.298,13.7],[.585,29.9]]}
+const put=(id,row)=>{
+  const [code,p,q]=id.split(' ')
+  out[id]=row
+  out[[code,q,p].join(' ')]=row.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
+}
+for(const [id,row] of Object.entries(seen))put(id,row)
 for(const key of Object.keys(routes)){
   const land=scenery(key,1),c=land.c,code=c.line.code==='K9X'?'K9':c.line.code
   const slope=(/^K[14c-io]/.test(code)?.02998:.03498)*.82
@@ -23,6 +44,7 @@ for(const key of Object.keys(routes)){
   }
   for(let n=0;n+1<c.stations.length;n++){
     const p=c.stations[n],q=c.stations[n+1],id=[code,p.stop.code,q.stop.code].join(' ')
+    if(known[id]&&!out[id])put(id,known[id])
     if(out[id]||c.track.profile.some(o=>o[0]>p.d+1&&o[0]<q.d-1))continue
     const half=o=>c.track.profile.find(r=>Math.abs(r[0]-o.d)<.01)[2]
     const a=p.d+half(p),z=q.d-half(q),count=Math.floor((z-a)/step)
@@ -85,9 +107,7 @@ for(const key of Object.keys(routes)){
       if(add){nodes.push(add);nodes.sort((p,q)=>p-q);more=true}
     }
     if(!nodes.length)continue
-    const row=nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)])
-    out[id]=row
-    out[[code,q.stop.code,p.stop.code].join(' ')]=row.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
+    put(id,nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)]))
   }
 }
 writeFileSync(new URL('../../src/seoul/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')

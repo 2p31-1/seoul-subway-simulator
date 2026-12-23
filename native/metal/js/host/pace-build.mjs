@@ -86,7 +86,7 @@ import {prefs} from '../ui.ts'
     ['    if(campusLinks.has(row)){\n','    if(campusLinks.has(row)){\n      if(this.dry)return\n'],
     ['      if(hi-lo<.03)return\n','      if(this.dry||hi-lo<.03)return\n'],
     ['    if(shoulder){\n','    if(shoulder&&!this.dry){\n'],
-    ['    if(raised&&!ttukseomRampPier(','    if(!this.dry&&raised&&!ttukseomRampPier('],
+    ['    if(raised&&!teal&&!ttukseomRampPier(','    if(!this.dry&&raised&&!teal&&!ttukseomRampPier('],
     ['    if(overpass){\n','    if(overpass&&!this.dry){\n'],
     [`    const white=0xeae9df,yellow=0xe6ac27
 `,`    if(this.dry){

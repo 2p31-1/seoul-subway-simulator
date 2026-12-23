@@ -1,4 +1,5 @@
 import AVFoundation
+import UIKit
 
 /// AVAudioSession policy for the simulator sound.
 /// - `.ambient`: obeys the Ring/Silent switch and the lock screen, and mixes
@@ -12,72 +13,6 @@ import AVFoundation
 ///   run in request order off the main thread, and only the latest request
 ///   is carried out (activate → deactivate in quick succession ends
 ///   deactivated). Callers keep the same synchronous-looking API.
-/// Pure state machine behind AudioSession (no AVAudioSession calls), so
-/// its transitions can be checked on their own.
-///
-/// Every activation request carries a generation number. Interruption
-/// start, a media-services reset, deactivation and every newer request
-/// advance the generation, so a completion of an earlier request is
-/// ignored: an activate still in flight when a call begins can no longer
-/// clear `interrupted` and switch the engine back on.
-struct AudioActivationState: Equatable {
-    private(set) var interrupted = false
-    /// The scene wants an active session (between activate() and
-    /// deactivate()). An interruption that ends while the app is in the
-    /// background must not reactivate: an ambient app cannot activate in
-    /// the background and the attempt only fails.
-    private(set) var wantsActive = false
-    private(set) var generation = 0
-
-    /// Returns the generation of the activation request to issue.
-    mutating func activate() -> Int {
-        wantsActive = true
-        generation += 1
-        return generation
-    }
-
-    /// Returns the generation of the deactivation request to issue.
-    mutating func deactivate() -> Int {
-        wantsActive = false
-        generation += 1
-        return generation
-    }
-
-    /// Invalidates every earlier request and completion.
-    mutating func interruptionBegan() {
-        interrupted = true
-        generation += 1
-    }
-
-    /// Returns a reactivation request's generation, or nil when the scene
-    /// does not want audio (background).
-    mutating func interruptionEnded() -> Int? {
-        interrupted = false
-        guard wantsActive else { generation += 1; return nil }
-        generation += 1
-        return generation
-    }
-
-    /// All session state was lost: earlier requests are void; reactivate
-    /// only if the scene still wants audio.
-    mutating func mediaServicesReset() -> Int? {
-        generation += 1
-        guard wantsActive else { return nil }
-        generation += 1
-        return generation
-    }
-
-    /// Applies a finished request. Returns true when the engine may resume
-    /// (an activation of the current generation succeeded while an
-    /// interruption was still recorded — its "ended" notice is not always
-    /// delivered, e.g. after a call that ended in the background).
-    mutating func completed(generation g: Int, active: Bool, ok: Bool) -> Bool {
-        guard g == generation, active, ok, wantsActive, interrupted else { return false }
-        interrupted = false
-        return true
-    }
-}
-
 @MainActor
 final class AudioSession {
     static let shared = AudioSession()
@@ -95,6 +30,9 @@ final class AudioSession {
         #endif
     }()
 
+    /// SEOUL_AUDIO=quiet: everything runs, but the device gets zeros.
+    static let hushed = ProcessInfo.processInfo.environment["SEOUL_AUDIO"] == "quiet"
+
     /// Reports whether the engine may run audio now.
     var onAvailabilityChange: ((Bool) -> Void)?
     var interrupted: Bool { state.interrupted }
@@ -103,14 +41,16 @@ final class AudioSession {
     /// The category is set once (again only after a media-services reset).
     private var configured = false
     private let activator = SessionActivator()
+    /// When the app last came to the front.
+    private var asked = -Double.infinity
 
     private init() {
         let nc = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] n in
             let raw = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue
-            let options = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? NSNumber)?.uintValue ?? 0
-            MainActor.assumeIsolated { self?.interruption(raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)), options: options) }
+            let reason = (n.userInfo?[AVAudioSessionInterruptionReasonKey] as? NSNumber)?.uintValue ?? 0
+            MainActor.assumeIsolated { self?.interruption(raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)), reason: reason) }
         })
         #if DEBUG
         // The simulator has no calls: interface tests announce one.
@@ -123,6 +63,21 @@ final class AudioSession {
             }, "org.seoulsubwaysimulator.call.\(name)" as CFString, nil, .deliverImmediately)
         }
         #endif
+        if #available(iOS 27.0, *) {
+            // What replaces the notice above, which still comes first. In
+            // case it does not: the system took the session all the same.
+            observers.append(nc.addObserver(forName: AVAudioSession.didBecomeInactiveNotification, object: session, queue: .main) { [weak self] n in
+                let context = n.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext
+                guard context?.source == .system else { return }
+                MainActor.assumeIsolated { self?.missed() }
+            })
+            observers.append(nc.addObserver(forName: AVAudioSession.resumptionRecommendationNotification, object: session, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.state.interrupted else { return }
+                    self.interruption(.ended, reason: 0)
+                }
+            })
+        }
         observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -153,24 +108,56 @@ final class AudioSession {
     /// completes off the main thread. An ambient session also starts by
     /// itself when the engine begins output, so audio is not held back.
     func activate() {
+        asked = ProcessInfo.processInfo.systemUptime
         configure()
         issue(active: true, generation: state.activate())
     }
 
     /// Call when the scene enters the background; lets other apps' audio
-    /// return to full volume.
+    /// return to full volume. The system may suspend the app at any time from
+    /// then on: ask for the time this takes, or the session is cut off later.
     func deactivate() {
-        issue(active: false, generation: state.deactivate())
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end: @MainActor @Sendable () -> Void = {
+            guard task != .invalid else { return }
+            app.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = app.beginBackgroundTask(withName: "audio session", expirationHandler: end)
+        issue(active: false, generation: state.deactivate(), done: end)
     }
 
-    private func issue(active: Bool, generation g: Int) {
+    /// The player goes on with the trip although an interruption has not
+    /// ended as far as one knows. Perhaps nobody told.
+    func resume() {
+        if state.interrupted { activate() }
+    }
+
+    /// For the information on the screen.
+    private var last = "요청 전"
+    /// Interruptions so far and the latest one. `last` soon tells of the
+    /// request which follows.
+    private var notices = (count: 0, latest: "")
+    func describe() -> String {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ",")
+        let taken = notices.count == 0 ? "" : " · 중단 \(notices.count)번(\(notices.latest))"
+        return "세션 \(last)\(state.interrupted ? ", 다른 소리가 사용 중" : "")\(taken) · \(outputs.isEmpty ? "출력 없음" : outputs) · 음량 \(Int(session.outputVolume * 100))%"
+    }
+
+    private func issue(active: Bool, generation g: Int, done: (@MainActor () -> Void)? = nil) {
         guard !Self.silenced else {
             finished(generation: g, active: active, ok: true, error: nil)
+            done?()
             return
         }
         activator.request(active: active) { [weak self] ok, error in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.finished(generation: g, active: active, ok: ok, error: error) }
+                MainActor.assumeIsolated {
+                    self?.finished(generation: g, active: active, ok: ok, error: error)
+                    done?()
+                }
             }
         }
     }
@@ -179,17 +166,44 @@ final class AudioSession {
         if let error {
             NSLog("SeoulMetal audio %@ failed: %@", active ? "activate" : "deactivate", error)
         }
-        if state.completed(generation: g, active: active, ok: ok) {
+        if ok || error != nil { last = (active ? "켜기 " : "끄기 ") + (ok ? "됨" : "실패") }
+        switch state.completed(generation: g, active: active, ok: ok) {
+        case .ignored:
+            break
+        case .playing:
             onAvailabilityChange?(true)
+        case .taken:
+            onAvailabilityChange?(false)
+        case .retry(let seconds):
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard let self, let g = self.state.retry(after: g) else { return }
+                self.issue(active: true, generation: g)
+            }
         }
     }
 
-    private func interruption(_ type: AVAudioSession.InterruptionType?, options: UInt) {
+    /// The session is off. Ask for it, unless the usual notice comes yet.
+    private func missed() {
+        let before = state
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, self.state == before, before.wantsActive, !before.interrupted else { return }
+            self.interruption(.began, reason: .max)
+        }
+    }
+
+    private func interruption(_ type: AVAudioSession.InterruptionType?, reason: UInt) {
         switch type {
         case .began:
-            state.interruptionBegan()
+            // Any reason but another session: the app was suspended (told
+            // only before iOS 16), the microphone or the output went away.
+            let late = ProcessInfo.processInfo.systemUptime - asked < 3
+            let g = state.interruptionBegan(doubtful: reason != 0 || late)
+            notices = (notices.count + 1, "\(reason)\(late ? ", 돌아온 직후" : "")")
+            last = "중단됨"
             activator.cancelPending()
-            onAvailabilityChange?(false)
+            if let g { issue(active: true, generation: g) } else { onAvailabilityChange?(false) }
         case .ended:
             // Resume even without .shouldResume: an ambient session that was
             // cut by a call should come back once the call is over — but
@@ -232,9 +246,16 @@ private final class SessionActivator: @unchecked Sendable {
             if #available(iOS 27.0, *) {
                 // Hold later requests until this one has completed.
                 queue.suspend()
+                let once = Once()
                 let finish: @Sendable (Bool, Error?) -> Void = { [queue] ok, error in
+                    guard once.first() else { return }
                     done(ok, error?.localizedDescription)
                     queue.resume()
+                }
+                // An answer that never comes, e.g. because the app was
+                // suspended, must not hold back every later request.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                    finish(false, CocoaError(.userCancelled))
                 }
                 if active {
                     session.activate(options: [], completionHandler: finish)
@@ -253,6 +274,17 @@ private final class SessionActivator: @unchecked Sendable {
                     done(false, error.localizedDescription)
                 }
             }
+        }
+    }
+}
+
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var over = false
+    func first() -> Bool {
+        lock.withLock {
+            defer { over = true }
+            return !over
         }
     }
 }

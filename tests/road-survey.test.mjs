@@ -69,3 +69,34 @@ test('Manyang-ro and 14ga-gil clear the oblique junction for bus 8641',()=>{
   assert.ok(distance(toJunction-2.54,3.5+.62)>3.5+.21)
   assert.ok(distance(toJunction-2.09,3.5+.76+1.59/2)>3.5)
 })
+
+test('Dongho-ro stays outside the platforms of Oksu station',()=>{
+  const beside=[3486,2684,3472,2645,17,1,5,0,0,1884,954,0,2,5,38,38]
+  const beyond=[3456,2584,3446,2546,17,1,5,0,0,1884,1999,0,-2,6,38,38]
+  const [near,far]=surveyRoads([beside,beyond])
+  // The way runs 12.4 m from the middle of the tracks, the platform ends at 7.7 m.
+  assert.ok(12.4-near[4]/2>7.7)
+  assert.equal(near[6],2)
+  assert.deepEqual(near.slice(0,4),beside.slice(0,4))
+  assert.strictEqual(far,beyond)
+  assert.equal(surveyRoads([near])[0],near)
+})
+
+test('Dongil-ro halves carry four lanes each and stay beside one median',()=>{
+  const original=[
+    [7055,-10876.5,7063,-10836.5,27,0,8,0,0,1292,9684,0,2,-2,0,0,0,0,0,50,0,0,'','',1],
+    [7063,-10836.5,7072,-10795.4,27,0,8,0,0,1292,10092,0,-2,0,0,0,0,0,0,50,0,0,'','',1],
+    [7090,-10842.5,7082,-10882.5,27,0,8,0,0,7264,9129,0,2,-2,0,0,0,0,0,50,0,0,'','',1]
+  ]
+  const [a,b,back]=surveyRoads(original)
+  for(const row of [a,b,back])assert.deepEqual([row[4],row[6],row[7]],[13.62,4,0])
+  assert.deepEqual(a.slice(2,4),b.slice(0,2))
+  // Perpendicular gap between the inner edges of the two carriageways.
+  const [x,z,u,v]=back,l=Math.hypot(u-x,v-z)
+  const gap=Math.abs((a[2]-x)*(v-z)-(a[3]-z)*(u-x))/l-13.62
+  assert.ok(gap>.2&&gap<1.6,String(gap))
+  const rows=surveyRoads(original)
+  assert.strictEqual(surveyRoads(rows),rows)
+  const north=[original[0].with(1,-12000)]
+  assert.strictEqual(surveyRoads(north),north)
+})

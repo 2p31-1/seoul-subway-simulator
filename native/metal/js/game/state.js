@@ -54,8 +54,7 @@ function view(world){
     up:camera.up.toArray(),fov:camera.fov,near:camera.near,far:camera.far,
     distance:world.eyeDistance,detached:world.flying,
     car:world.car,sitting:world.sitting,desk:world.desk,interior:world.listenerCar,
-    glide:world.mode==='glide'?{speed:world.glide.speed,height:world.glide.height,boost:world.glide.boost,
-      boosting:world.glide.boosting}:null}
+    glide:world.mode==='glide'?{speed:world.person.speed,height:world.person.height}:null}
 }
 
 export function state(game){

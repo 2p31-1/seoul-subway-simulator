@@ -4,6 +4,7 @@
 //! `Riverside`, `flyovers` and `riverData` draw the Arakawa for the Tokyo
 //! line T, which the Seoul edition does not offer. They are not ported.
 use super::oksu_bank::oksu_path;
+use super::stations::iris_garden_map::in_iris_garden;
 use super::ttukseom::{ttukseom_ground, ttukseom_park};
 use crate::course::Course;
 use crate::geom::{Geometry, Path, Shape, ShapeGeometries, v2};
@@ -208,10 +209,30 @@ fn crossings(row: &[Segment], b: f64) -> Vec<f64> {
     hits
 }
 
-// Approximate stage through the narrow Jungnangcheon reach at Jangam.
-// The DEM mostly samples adjacent embankments, grading down to Dobongsan.
-fn stream_level(z: f64) -> f64 {
-    29. - (z + 14304.) * 0.0026
+/// Approximate stage along Jungnangcheon, from Jangam to the Han at Seoul
+/// Forest. The DEM mostly samples the embankments. Follow its lowest cells in
+/// the channel and reach the pool of the Han at the confluence.
+const STAGES: [XY; 8] = [
+    [-11776., 22.427],
+    [-10752., 20.4],
+    [-8448., 16.2],
+    [-5632., 13.2],
+    [-3000., 12.4],
+    [0., 10.8],
+    [900., 7.4],
+    [1400., HAN_LEVEL],
+];
+pub fn stream_level(z: f64) -> f64 {
+    if z <= STAGES[0][0] {
+        return 29. - (z + 14304.) * 0.0026;
+    }
+    for pair in STAGES.windows(2) {
+        let [[a, h], [b, y]] = [pair[0], pair[1]];
+        if z < b {
+            return h + (y - h) * (z - a) / (b - a);
+        }
+    }
+    HAN_LEVEL
 }
 // Only these two OSM islands have woodland confirmed below the normal
 // 6 m canopy cutoff. Leave a buffer for the interpolated terrain edge.
@@ -274,6 +295,10 @@ impl SeoulWater {
         // ridges across the steps and paths without disturbing the water mask.
         out.clear_land([7144., 3640., 8360., 4266.], 3, ttukseom_park);
         out.clear_land([4104., 1688., 5144., 2496.], 3, oksu_path);
+        // The Iris Garden at Dobongsan is a park with its own walks and trees.
+        for kind in [2, 3, 4] {
+            out.clear_land([6056., -13848., 6296., -13544.], kind, in_iris_garden);
+        }
         // The slanting north bank of Nodeulseom leaves isolated water pixels
         // beyond the 24 m scanline margin. Keep the mapped channel intact.
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
@@ -301,8 +326,16 @@ impl SeoulWater {
             let y = js::max(-4., 0.085 * d);
             return h + (y - h) * smoothstep(0., 96., edge) * (1. - smoothstep(20., 64., d));
         }
-        let stream = x > 5800. && x < 6900. && z < -11700. && z > -16450.;
-        let d = if stream { self.jangam.shore(x, z) } else { self.han_shore(x, z) };
+        let mut d = self.han_shore(x, z);
+        let mut stream = false;
+        if x > 5800. && x < 9200. && z > -16450. && z < 2500. {
+            // Both channels overlap at the confluence. The deeper one shapes the bed.
+            let u = self.jangam.shore(x, z);
+            if u < d {
+                d = u;
+                stream = true;
+            }
+        }
         if d >= 64. {
             return if stream { h } else { ttukseom_ground(x, z, h, d) };
         }

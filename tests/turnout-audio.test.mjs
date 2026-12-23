@@ -38,7 +38,8 @@ const level=x=>Math.sqrt(x.reduce((n,v)=>n+v*v,0)/x.length)
 test('turnouts are where the scene lays its switches',()=>{
   const c=trip('K1','도봉산').course,st=c.stations.find(s=>s.stop.name==='도봉산')
   const near=turnoutsBetween(c,st.d-300,st.d+300)
-  // The loops at Dobongsan, between the two islands' outer faces: a crossing 56 m inside the toe at either end.
+  // Trains stop at the middle pair of Dobongsan, so the loop leaves on the
+  // outer side: a crossing 56 m inside the toe at either end.
   assert.deepEqual(near.map(t=>[Math.sign(t.frog-t.toe),t.side,t.turn]),[[1,-1,0],[-1,-1,0]])
   for(const t of near){
     assert.ok(Math.abs(Math.abs(t.toe-st.d)-264)<6&&Math.abs(Math.abs(t.frog-st.d)-211)<3)
@@ -51,7 +52,10 @@ test('turnouts are where the scene lays its switches',()=>{
   const loop=trip('K2','시청').course,seongsu=loop.stations.find(s=>s.stop.name==='성수').d
   assert.equal(turnoutsBetween(loop,seongsu+100,seongsu+260).length,4)
   // A plain double track underground, and trains on rubber tyres.
-  assert.deepEqual(turnoutsBetween(trip('K5','광화문').course,0,50000),[])
+  assert.deepEqual(turnoutsBetween(trip('K8','천호').course,0,40000),[])
+  // The middle roads at Banghwa and Sangil-dong join at the ends of the islands.
+  const five=trip('K5','광화문').course
+  assert.deepEqual(turnoutsBetween(five,0,50000).map(t=>five.nearest(t.frog).stop.name),['방화','상일동','상일동'])
   assert.deepEqual(turnoutsBetween(trip('Kn','샛강').course,0,7000),[])
   // Asking in pieces finds each of them once.
   const all=turnoutsBetween(c,0,c.length),parts=new Set()

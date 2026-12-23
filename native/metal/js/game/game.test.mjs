@@ -134,9 +134,7 @@ for(const [route,station] of [['K1','용산'],['K5','여의도']])test('드론·
   const glide=app.state().view
   assert.equal(glide.mode,'glide')
   assert.match(app.text('#air-height'),/지상 \d+ m/)
-  app.game.key('ShiftLeft',true);await app.run(.5)
-  assert.ok(app.state().view.glide.boosting)
-  app.game.key('ShiftLeft',false)
+  app.game.key('ShiftLeft',true);await app.run(.5);app.game.key('ShiftLeft',false)
   assert.ok(distance(glide.eye,eye())>1)
   await app.key('KeyV');await app.step(16)
   assert.equal(app.state().view.mode,'cab')

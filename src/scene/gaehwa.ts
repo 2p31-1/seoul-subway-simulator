@@ -4,6 +4,7 @@ import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
+import {pine} from './pine.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {ballast} from './ballast.ts'
@@ -49,6 +50,8 @@ function yardMaterials(b:Batch){
     b.kit.set(key,m)
   }
   tile('depot grass',turf,.16)
+  // Clear corrugated sheet. The sky and the sun come through it.
+  b.kit.set('gaehwa canopy',new T.MeshStandardMaterial({roughness:.37,transparent:true,opacity:.24,depthWrite:false}))
   tile('depot ballast',crushed,.58)
 }
 function strip(b:Batch,key:string,a:T.Vector3,z:T.Vector3,width:number,height:number,color:number,roll=0){
@@ -64,15 +67,17 @@ function strip(b:Batch,key:string,a:T.Vector3,z:T.Vector3,width:number,height:nu
 function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:number,x:number,s:number)=>void){
   const dir=b.course.dir,at=(t:number)=>st.d+t*dir
   const a=Math.min(at(-37),at(65)),z=Math.max(at(-37),at(65))
-  // Steel space truss under the white translucent barrel vault.
+  // Steel space truss under a transparent barrel vault.
   // Platform reference: m8zceTXHcBU at 02:00 and F3eXA1j1wWw at 02:05.
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const steel=survey.beam??0x9b9e9a
   const rise=(x:number)=>6.34-1.02*(x/4.84)**2
   for(let j=-6;j<6;j++){
     const x=j*.806,h=rise(x),xx=x+.806,y=rise(xx)
-    b.sweep('base',a,z,[[c+x,h],[c+xx,y]],survey.ceiling??0xe6e4de)
-    b.sweep('steel',a,z,[[c+x,h+.027],[c+x,h-.132],[c+x+.051,h-.132],[c+x+.051,h+.027]],steel)
+    b.sweep('gaehwa canopy',a,z,[[c+x,h],[c+xx,y]],survey.ceiling??0xe6e4de)
+    b.sweep('paint',a,z,[[c+x,h-.01],[c+x,h-.085],[c+x+.045,h-.085],[c+x+.045,h-.01]],steel)
+    // Slim ribs cross the purlins and divide the sheet into square panes.
+    for(let i=0;i<68;i++)b.rod('paint',b.coord(a+.75+i*1.5,c+x,h-.03),b.coord(a+.75+i*1.5,c+xx,y-.03),.038,steel)
   }
   for(let i=0;i<=17;i++){
     const t=-37+i*6,d=at(t)
@@ -82,20 +87,30 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
       b.rod('paint',b.coord(d,c+x,h-(j%2?.5:0)),b.coord(d,c+xx,y-(j%2?0:.5)),.034,steel)
     }
     if(i%2===0){
-      b.box('tile',d,c,f+.94,1.38,1.89,1.54,0xece8dc)
-      b.box('paint',d,c,f+1.92,1.41,.068,1.59,0xb6bbb8)
-      b.box('base',d,c,f+.085,1.42,.164,1.58,0x877368)
+      // Round-cornered base in three courses of large cream tiles, with
+      // one dark column and a bent service pipe on either side of it.
+      const tile=0xd6cab0,joint=0x9d9482,half=.7,deep=.77,corner=.16
+      for(const [grow,h,tall,color] of [[0,.85,1.7,tile],[.004,.06,.12,0x5b554d],[.003,.59,.012,joint],[.003,1.15,.012,joint]]){
+        b.box('base',d,c,f+h,2*(half+grow-corner),tall,2*(deep+grow),color)
+        b.box('base',d,c,f+h,2*(half+grow),tall,2*(deep+grow-corner),color)
+      }
+      for(const u of [-1,1])for(const s of [-1,1])b.pole('base',d+u*(deep-corner),c+s*(half-corner),f+.85,corner,1.7,tile)
+      b.box('paint',d,c,f+1.7+(5.72-f-1.7)/2,.41,5.72-f-1.7,.41,survey.postColor??zinc)
       for(const s of [-1,1]){
-        const x=c+s*.39
-        b.pole('steel',d,x,4.32,.17,2.76,survey.postColor??zinc)
-        b.pole('steel',d,x,3.13,.215,.21,steel)
-        b.rod('paint',b.coord(d,x,4.7),b.coord(d,c+s*3.06,5.36),.116,steel)
-        b.face(labels.pole,d,c+s*.699,f+1.38,.54,.72,s*HALF)
-        if(i<16)for(const j of [0,1])b.pipe('steel',d,at(t+12),x+s*.126*j,5.68,.05,steel)
+        const x=c+s*.45,top=4.94
+        b.rod('steel',b.coord(d,x,f+1.7),b.coord(d,x,top-.16),.095,0xb4b2ac)
+        b.rod('steel',b.coord(d,x,top-.16),b.coord(d,x+s*.16,top),.095,0xb4b2ac)
+        b.rod('steel',b.coord(d,x+s*.16,top),b.coord(d,c+s*4.6,top+.17),.095,0xb4b2ac)
+        b.rod('paint',b.coord(d,c+s*.2,4.55),b.coord(d,c+s*3.06,5.36),.116,steel)
+        b.face(labels.pole,d,c+s*(half+.004),f+1.27,.42,.56,s*HALF)
+        if(i<16)b.pipe('paint',d,at(t+12),c+s*.34,5.68,.05,steel)
       }
       if(i%4===0){
-        b.pole('red',d+.976,c,f+.303,.11,.52,0x8d2121)
-        b.pole('steel',d+.976,c,f+.608,.043,.1,0x474949)
+        // Wheeled fire extinguisher leaning on the base.
+        b.pole('red',d+.95,c,f+.42,.115,.66,0x9c2020)
+        b.pole('steel',d+.95,c,f+.79,.043,.1,0x474949)
+        b.box('paint',d+.9,c,f+.94,.26,.03,.03,0x9c2020)
+        b.box('rubber',d+.93,c,f+.09,.34,.17,.17,0x232425)
       }
     }else if(i<17){
       const panel=i%4===1
@@ -167,11 +182,11 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
       for(const j of [-1,1])b.rod('base',b.coord(d,x(k*15.94),8.02),b.coord(d+dir*4*j,x(k*15.94),14.17),.086,ivory)
     }
     for(const y of [8.19,11.08,13.87])b.box('steel',at(-81),x(k*15.7),y,.185,.154,96,zinc)
-    b.box('cement',at(-62),x(k*2.39),3.51,.42,6.43,43,0xc4c4be)
-    b.box('steel',at(-62),x(k*2.61),3.03,.087,1.91,41,blueGlass)
+    b.box('cement',at(-72.8),x(k*2.39),3.51,.42,6.43,21.4,0xc4c4be)
+    b.box('steel',at(-72.8),x(k*2.61),3.03,.087,1.91,20.5,blueGlass)
     // Divide the track-facing ribbon into bays within the glazing depth.
-    for(let i=-5;i<=5;i++)b.box('base',at(-62+i*4.1),x(k*2.64),3.03,.046,1.93,.105,zinc)
-    for(const y of [2.08,3.61,3.98])b.box('base',at(-62),x(k*2.64),y,.046,.075,41,zinc)
+    for(let i=-2;i<=2;i++)b.box('base',at(-72.8+i*4.1),x(k*2.64),3.03,.046,1.93,.105,zinc)
+    for(const y of [2.08,3.61,3.98])b.box('base',at(-72.8),x(k*2.64),y,.046,.075,20.5,zinc)
     for(let i=0;i<4;i++)b.box('lamp',at(-40-13*i),x(k*3.43),6.49,.18,.06,4.2,0xe8f0ff)
   }
   for(let i=-8;i<=8;i++)b.box('steel',facade,c+i*1.9,10.98,.093,5.94,.19,zinc)
@@ -187,11 +202,15 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
   b.box('rubber',at(-39),c,f+2.79,3.16,.861,.169,0x24282a)
   b.face(labels.exit,at(-38.91),c,f+2.79,3.01,.759,dir>0?PI:0)
   for(const k of [-1,1])b.pole('steel',at(-39),c+k*1.04,5.36,.038,2.72,zinc)
-  // Slightly recessed ticket gates and a lower stone apron.
-  for(let j=-2;j<=2;j++){
-    b.box('steel',at(-51),c+j*.97,f+.516,.267,1.024,1.84,0x959fa0)
-    b.box('paint',at(-50.23),c+j*.97,f+.913,.274,.16,.309,0x363c3e)
-    b.box('light',at(-50.05),c+j*.97,f+.862,.154,.067,.056,0x4bd7a2)
+  // The platform runs on under the hall, below white slatted panels and
+  // two rows of lamps, past square columns clad in pale panels.
+  b.box('light',at(-47.4),c,6.55,9.2,.05,28.6,0xc9c8c3)
+  for(let i=-15;i<=15;i++)b.box('base',at(-47.4),c+i*.3,6.522,.014,.012,28.6,0x86857f)
+  for(let i=0;i<9;i++)for(const k of [-1,1])b.box('lamp',at(-35-3.1*i),c+k*1.9,6.505,.13,.03,1.5,0xf2f5f6)
+  for(const t of [-41.5,-50.5,-59.5]){
+    b.box('base',at(t),c,(f+6.52)/2,1.02,6.52-f,1.02,0xcfccc4)
+    b.box('base',at(t),c,f+.06,1.05,.12,1.05,0x4f4b46)
+    for(let h=.62;h<6.4-f;h+=.62)b.box('base',at(t),c,f+h,1.028,.012,1.028,0x7f7c75)
   }
   const d=at(-86.4)
   b.box('steel',d,x(-41.67),9.17,53.32,4.11,6.88,0x498387)
@@ -206,6 +225,50 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
   }
   for(let j=0;j<15;j++)b.box('base',at(-42-j*8),hub,1.21,39.98,16.36,.46,ivory)
   // Track batches supply both terminal buffers at the surveyed end.
+}
+
+// The glass lobby of exit 1 stands at the road-side corner of the hall and
+// carries the station name in free letters. Its place, size and colours are
+// read from Commons photos of 2018 and earlier, not from a survey.
+const letters:[q:number,y:number,w:number,h:number][][]=[
+  // 개
+  [[-.52,.52,.62,.17],[-.3,.02,.17,.98],[.18,0,.17,1.7],[.62,0,.17,1.9],[.4,.05,.3,.17]],
+  // 화
+  [[-.25,.86,.34,.16],[-.25,.62,.9,.16],[-.25,-.42,.17,.34],[-.25,-.62,1.1,.17],[.55,0,.17,1.9],[.78,.02,.32,.17]],
+  // 역
+  [[.36,.68,.36,.16],[.36,.3,.36,.16],[.62,.32,.17,1.12],[.02,-.46,1.36,.17],[.62,-.7,.17,.56]],
+]
+const rounds:[letter:number,q:number,y:number,r:number][]=[[1,-.25,.17,.3],[2,-.24,.48,.39]]
+function lobby(b:Batch,st:Platform,c:number){
+  const dir=b.course.dir,at=(t:number)=>st.d+dir*t,x=(q:number)=>c-dir*q
+  const near=-16.4,wide=12.6,mid=near-wide/2,front=-29,deep=27,foot=-.95,top=15.7,tall=top-foot
+  const teal=0xa6c6c9,frame=0xc9cdca,blue=0x1f5fb4
+  b.box('paint',at(front-deep/2),x(mid),(top+foot)/2,wide,tall,deep,teal)
+  b.box('base',at(front-deep/2),x(mid),top+.12,wide+.5,.34,deep+.5,frame)
+  for(let i=0;i<=6;i++)b.box('base',at(front+.05),x(near-wide*i/6),(top+foot)/2,i%6?.09:.42,tall,.16,frame)
+  for(let i=0;i<=9;i++)b.box('base',at(front-deep*i/9),x(near-wide-.03),(top+foot)/2,.14,tall,.12,frame)
+  for(let y=5.4;y<top;y+=1.14){
+    b.box('base',at(front+.05),x(mid),y,wide,.075,.14,frame)
+    b.box('base',at(front-deep/2),x(near-wide-.03),y,.12,.075,deep,frame)
+  }
+  // Blue canopy on two round columns, with the dark doorway beneath.
+  b.box('paint',at(front+2.6),x(mid),3.95,wide+5.4,1.1,6.4,blue)
+  b.box('light',at(front+2.6),x(mid),3.38,wide+4.8,.05,6,0xb9bbb7)
+  for(const k of [-1,1])b.pole('base',at(front+4.6),x(mid+k*(wide/2+.6)),1.2,.46,4.4,frame)
+  b.box('steel',at(front+.1),x(mid),1.2,wide-.9,4.1,.12,0x37484c)
+  b.box('paint',at(front+5.84),x(mid),3.95,3.4,.5,.06,0x2b2d30)
+  // The road-side eaves of the hall carry the same blue.
+  b.box('paint',at(-81),x(-16.3),14.3,.34,.72,97.2,blue)
+  // The letters face the arriving train, so they read against q.
+  const scale=1.16
+  letters.forEach((strokes,i)=>{
+    const centre=mid-(i-1)*3.7
+    for(const [q,y,w,h] of strokes)b.box('base',at(front+.42),x(centre-q*scale),15.2+y*scale,w*scale,h*scale,.2,ivory)
+    for(const [n,q,y,r] of rounds)if(n===i)for(let j=0;j<10;j++){
+      const e=2*PI*(j+.5)/10
+      b.box('base',at(front+.42),x(centre-(q+r*Math.cos(e))*scale),15.2+(y+r*Math.sin(e))*scale,.17*scale,2.1*r*Math.tan(PI/10)*scale,.2,ivory,0,0,dir*e)
+    }
+  })
 }
 
 function block(b:Batch,material:string,t:number,q:number,h:number,w:number,y:number,l:number,color:number,slope=0){
@@ -448,15 +511,15 @@ function stabled(b:Batch,row:Point[]){
 function depot(b:Batch){
   // The maintenance hall fronts the fan. Floor openings on the east
   // elevation follow OSM 1162781129 and the individual inspection tracks.
-  block(b,'base',69,86.5,5.73,92.4,12.83,139,0xb1b1ac)
+  block(b,'base',69,86.5,5.73,92.4,12.83,139,0xd9dbd9)
   block(b,'paint',69,86.5,12.31,94,.42,140.76,0x6a89a2)
   for(const x of [40.14,132.86]){
     for(let i=0;i<29;i++){
       const t=2.5+4.79*i
       for(const y of [3.03,8.79]){
-        block(b,'steel',t,x,y,.32,1.87,4.3,blueGlass)
-        block(b,'steel',t,x-.21,y,.091,1.98,.068,zinc)
-        block(b,'base',t,x-.178,y-.965,.175,.102,4.46,ivory)
+        block(b,'steel',t,x,y,.32,1.52,3.2,0x6f8f93)
+        block(b,'steel',t,x-.21,y,.091,1.6,.068,zinc)
+        block(b,'base',t,x-.178,y-.81,.175,.102,3.36,ivory)
       }
       block(b,'base',t+2.35,x,5.8,.327,12.31,.18,zinc)
     }
@@ -529,7 +592,13 @@ function landscape(b:Batch,st:Platform){
     const [t,edge]=widths[i-1],u=widths[i][0]
     const bottom=(a:number,y:number)=>point(a,(edge-19)/2,y+shift(a))
     strip(b,'base',bottom(t,-4.941),bottom(u,-4.941),edge+19,8.44,0x7f795f)
-    if(t<450)strip(b,'depot ballast',bottom(t,-.68),bottom(u,-.68),edge+19,.44,0xbcb2a2)
+    if(t<450){
+      // Past the platforms the bank on the farm side is grass up to the
+      // shoulder of the track.
+      const q=t<95?-19:-5.6,mid=(a:number,l:number,r:number)=>bottom(a,-.68).add(point(a,(l+r)/2,0)).sub(point(a,(edge-19)/2,0))
+      strip(b,'depot ballast',mid(t,q,edge),mid(u,q,edge),edge-q,.44,0xbcb2a2)
+      if(q>-19)strip(b,'depot grass',mid(t,-19,q),mid(u,-19,q),q+19,.44,0x949c75)
+    }
     else strip(b,'depot grass',bottom(t,-.88),bottom(u,-.88),edge+19,.44,0x949c75)
     for(const [l,r] of [[-72,-19],[edge,133]]){
       pad(t,u,l,r,-.664,0x949c75,'depot grass')
@@ -559,9 +628,35 @@ function landscape(b:Batch,st:Platform){
       for(const h of [-.34,.51,1.24])block(b,'steel',t+1.625,q,h,.046,.044,3.26,0x538273)
     }
   }
+  // White polytunnels of the farm behind the pines (NRUz2h4sTOs 00:24).
+  // Their number, place and size are estimates.
+  for(const [t,l] of [[196,42],[246,38],[292,34]])for(const q of [-46,-54.5]){
+    const n=8,half=3.2,rise=2.7,at=(i:number,d:number)=>point(d,q+half*Math.cos(PI*i/n),-.66+rise*Math.sin(PI*i/n)**.8)
+    for(let i=0;i<n;i++){
+      b.quad('paint',at(i,t),at(i,t+l),at(i+1,t+l),at(i+1,t),i===0||i===n-1?0x9fa8a2:0xdde3e2)
+      for(const [d,p,r] of [[t,i,i+1],[t+l,i+1,i]]){
+        const foot=point(d,q,-.66)
+        b.quad('paint',at(p,d),at(r,d),foot,foot,0xc6cecb)
+      }
+    }
+  }
   // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
   if(b.kit.has('Seoul foliage')){
-    for(const [q,a,z] of [[-35,-18,536],[-23,46,540],[20,6,300],[37,4,142],[20,330,387],[22,456,557],[39,508,554]]){
+    // Pines along the farm road, on the side away from the depot (NRUz2h4sTOs
+    // 00:00 to 00:54): tall and close by the station, then lower and wider
+    // apart right beside the track, with the fields open behind them.
+    for(const [q,a,z,gap,tall] of [[-35,-18,130,2.9,5.4],[-23.6,20,118,2.9,5.4],[-10.6,112,540,4.2,3.9]]){
+      for(let t=a;t<z;t+=gap+rng()*2.3){
+        const p=point(t,q+rng()*1.3,-.66)
+        pine(b,p.x,p.y,p.z,tall+rng()*tall*.75,rng)
+      }
+    }
+    // Clipped shrubs in front of the maintenance hall.
+    for(let t=8;t<138;t+=3.4+rng()*2.6){
+      const p=point(t,34.6+rng()*1.6,-.5)
+      tree(b,p.x,p.y,p.z,1.3+rng()*.7,rng,2.3+rng()*.7)
+    }
+    for(const [q,a,z] of [[20,6,300],[37,4,142],[20,330,387],[22,456,557],[39,508,554]]){
       for(let t=a;t<z;t+=6+rng()*4){
         const p=point(t,q+rng()*1.5,-.66)
         tree(b,p.x,p.y,p.z,4.28+rng()*3.76,rng,3.51+rng()*2.78)
@@ -598,4 +693,5 @@ export function gaehwa(b:Batch,st:Platform,gap:number,f:number,labels:Labels,ben
   stabled(b,sidings[5])
   shelter(b,st,gap/2,f,labels,bench)
   concourse(b,st,gap/2,f,labels)
+  lobby(b,st,gap/2)
 }

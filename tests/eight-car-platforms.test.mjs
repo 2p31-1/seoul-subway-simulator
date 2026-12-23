@@ -57,7 +57,8 @@ for(const key of ['K9','K9X'])for(const dir of [1,-1]){
       assert.equal(moving.length,bypass?0:48,code)
       for(const d of moving)assert.ok(Math.abs(d-st.d)<c.halfTrain,code)
       const beyond=fixed.filter(d=>Math.abs(d-st.d)>c.halfTrain)
-      const faces=st.siding&&!bypass&&st.siding!=='through'?4:2
+      // Sinnonhyeon has a third face behind the Gaehwa-bound platform.
+      const faces=st.siding&&!bypass&&st.siding!=='through'?4:code==='925'?3:2
       assert.equal(beyond.length,spare.length*8*faces,code)
       assert.equal(posts.length>0,spare.length>0,code)
       for(const {d,x} of posts){

@@ -4,9 +4,9 @@ import type {NoiseRow} from './noise.ts'
 // station to the second. See docs/noise-walls/cab-survey.md.
 export const rows:NoiseRow[]=[
   // yHWBW80aEOk 261–273 s
-  ['K3','대곡','화정',0.48,0.635,0,'topMesh'],
-  // yHWBW80aEOk 453–456 s
-  ['K3','화정','원당',0.533,0.584,-1,'sand'],
+  ['K3','대곡','화정',0.525,0.635,0,'topMesh'],
+  // yHWBW80aEOk 453–459 s, between the two bores (449 s and 463 s)
+  ['K3','화정','원당',0.56,0.615,-1,'plainWall'],
   // yHWBW80aEOk 489–492 s
   ['K3','화정','원당',0.82,0.85,0,'topMesh'],
   // yHWBW80aEOk 588–597 s
@@ -18,17 +18,22 @@ export const rows:NoiseRow[]=[
   // -9OR7YaHIpM 63–78 s
   ['K3','삼송','지축',0.559,0.727,0,'lowSand'],
   // -9OR7YaHIpM 81–93 s
-  ['K3','삼송','지축',0.727,0.871,1,'lowSand'],
+  ['K3','삼송','지축',0.727,0.871,0,'lowSand'],
+  // w82nya1_t0c 120–135 s, seen from Sangnoksu
+  ['K4','반월','상록수',0.195,0.33,-1,'greenNet'],
+  // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
+  ['K4','반월','상록수',0.831,0.9,1,'stained'],
+  ['K4','반월','상록수',0.831,0.9,-1,'greenFence'],
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s
-  ['Kb','왕길','검단사거리',0.278,0.334,0,'fieldFence'],
+  ['Kb','왕길','검단사거리',0.278,0.36,0,'wireFence'],
   // D0nF5q4J4-s 855–864 s
   ['Kb','검암','검바위',0.224,0.384,1,'greyBands'],
   // D0nF5q4J4-s 894–906 s
-  ['Kb','검암','검바위',0.827,0.953,1,'greyBands'],
+  ['Kb','검암','검바위',0.73,0.953,1,'greyLow'],
   // D0nF5q4J4-s 954–966 s
-  ['Kb','검바위','아시아드경기장',0.05,0.15,1,'greyBands'],
+  ['Kb','검바위','아시아드경기장',0.05,0.15,1,'greyLow'],
   // D0nF5q4J4-s 975–993 s
   ['Kb','검바위','아시아드경기장',0.232,0.417,-1,'grey'],
   // D0nF5q4J4-s 1011–1017 s
@@ -69,14 +74,40 @@ export const rows:NoiseRow[]=[
   ['Kg','광교중앙','광교',0.664,0.758,1,'concrete'],
   // te6Zs1Dt26g 2508–2517 s
   ['Kg','광교중앙','광교',0.758,0.875,1,'stepped'],
-  // Jt-wJk5vgaQ 144–159 s
-  ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'blueRib'],
-  // Jt-wJk5vgaQ 195–204 s
-  ['Kk','전대·에버랜드','둔전',0.527,0.602,1,'fieldFence'],
+  // RPyeaOIIqRE 78–91 s
+  ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
+  // RPyeaOIIqRE 141–165 s
+  ['Kk','강남대','지석',0.06,0.46,1,'parapetMesh'],
+  // RPyeaOIIqRE 186–195 s
+  ['Kk','강남대','지석',0.8,0.96,1,'parapetClear'],
+  // RPyeaOIIqRE 246–249 s
+  ['Kk','지석','어정',0.01,0.08,1,'parapetClear'],
+  // RPyeaOIIqRE 255 s, Jt-wJk5vgaQ 1575–1581 s
+  ['Kk','지석','어정',0.08,0.17,1,'parapetPale'],
+  // RPyeaOIIqRE 261–267 s, Jt-wJk5vgaQ 1566–1572 s
+  ['Kk','지석','어정',0.17,0.33,1,'foldedPale'],
+  // RPyeaOIIqRE 270–288 s
+  ['Kk','지석','어정',0.33,0.7,1,'parapetClear'],
+  // RPyeaOIIqRE 393–417 s, Jt-wJk5vgaQ 1410–1434 s
+  ['Kk','어정','동백',0.58,0.98,-1,'parapetClear'],
   // Jt-wJk5vgaQ 1260–1299 s
-  ['Kk','초당','동백',0.055,0.432,1,'foldedGrey'],
+  ['Kk','초당','동백',0.055,0.41,1,'foldedClear'],
+  // Jt-wJk5vgaQ 1299–1314 s, RPyeaOIIqRE 513–522 s
+  ['Kk','초당','동백',0.41,0.57,1,'parapetClear'],
   // Jt-wJk5vgaQ 1317–1356 s
-  ['Kk','초당','동백',0.57,0.939,1,'foldedGrey'],
-  // Jt-wJk5vgaQ 1566–1572 s
-  ['Kk','어정','지석',0.64,0.763,-1,'foldedPale'],
+  ['Kk','초당','동백',0.57,0.939,1,'foldedClear'],
+  // RPyeaOIIqRE 618–648 s
+  ['Kk','초당','삼가',0.01,0.21,-1,'parapetClear'],
+  // RPyeaOIIqRE 657–678 s
+  ['Kk','초당','삼가',0.21,0.4,1,'parapetMesh'],
+  // RPyeaOIIqRE 852–864 s
+  ['Kk','삼가','시청·용인대',0.85,0.97,-1,'parapetClear'],
+  // RPyeaOIIqRE 1462–1470 s, Jt-wJk5vgaQ 342–346 s
+  ['Kk','보평','둔전',0.39,0.54,1,'foldedClear'],
+  // RPyeaOIIqRE 1476–1494 s, Jt-wJk5vgaQ 312–339 s
+  ['Kk','보평','둔전',0.62,0.95,1,'parapetClear'],
+  // Jt-wJk5vgaQ 144–159 s, RPyeaOIIqRE 1640–1660 s
+  ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'parapetRib'],
+  // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
+  ['Kk','전대·에버랜드','둔전',0.552,0.614,1,'fieldFence'],
 ]

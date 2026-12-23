@@ -4,9 +4,10 @@ use super::station_survey::{station_survey, Survey};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
-use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
+use crate::scene::geometry::{Batch, HALF, P, PI, Sweep, WHITE};
 use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::open_station::Apron;
+use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::signs::Signs;
 
 // OSM 311747051, 311747054, 311747052, 311747057, 311747055.
@@ -100,14 +101,15 @@ fn canopy(
                 1.,
                 3.2,
             );
-            b.sweep(
-                Mat::PAINT,
+            b.sweep_with(
+                ROOF_DECK,
                 start,
                 last,
                 &[P(edge, h - 0.14), P(left, top - 0.14)],
                 detail.ceiling.unwrap_or(0x5285ac),
-                1.,
+                0.8,
                 3.2,
+                Sweep { lum: Some(&|_, _, _| 2.6), ..Sweep::default() },
             );
         }
         let a = js::min(at(-101.5), at(end));
@@ -347,7 +349,10 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
         if i == 0. {
             let u = q + s * 3.56;
             for y in [0.38, 0.73, 1.09] {
-                b.pipe(Mat::STEEL, d - 105., d + 105., u, f + y, 0.042, FRAME);
+                // Short lengths, since the platform curves.
+                for t in js::upto(-105., 105., 6.) {
+                    b.pipe(Mat::STEEL, at(t), at(t + 6.), u, f + y, 0.042, FRAME);
+                }
             }
             for t in js::through(-105., 105., 2.) {
                 beam(t, u, f + 0.59, 0.061, 1.18, 0.061, FRAME);

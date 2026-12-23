@@ -147,6 +147,21 @@ impl Look {
     }
 }
 
+impl Look {
+    /// 하늘과 환경맵의 원본인 파노라마.
+    pub const PANORAMA: Self = Self {
+        srgb: false,
+        wrap: [g::AddressMode::ClampToEdge; 2],
+        mag: g::FilterMode::Linear,
+        min: g::FilterMode::Linear,
+        mip: None,
+        anisotropy: 1,
+        flip_y: true,
+        mipmaps: false,
+        premultiply: false,
+    };
+}
+
 impl From<&scn::Texture> for Look {
     fn from(t: &scn::Texture) -> Self {
         let wrap = |s: &String| match s.as_str() {
@@ -329,6 +344,65 @@ fn arrange<'a>(data: &'a [u8], stride: usize, half: bool, look: &Look) -> std::b
     data
 }
 
+/// 화소를 올리기 전의 빈 텍스처.
+pub fn empty(device: &g::Device, (width, height, half): (u32, u32, bool), look: &Look) -> g::Texture {
+    let size = g::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+    let mips = look.mipmaps && look.mip.is_some();
+    let format = match (half, look.srgb) {
+        (true, _) => g::TextureFormat::Rgba16Float,
+        (_, true) => g::TextureFormat::Rgba8UnormSrgb,
+        _ => g::TextureFormat::Rgba8Unorm,
+    };
+    device.create_texture(&g::TextureDescriptor {
+        label: Some("web texture"),
+        size,
+        mip_level_count: if mips {
+            size.max_mips(g::TextureDimension::D2)
+        } else {
+            1
+        },
+        sample_count: 1,
+        dimension: g::TextureDimension::D2,
+        format,
+        usage: g::TextureUsages::TEXTURE_BINDING
+            | g::TextureUsages::COPY_DST
+            | g::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    })
+}
+
+/// half 화소의 위아래를 뒤집었을 때의 줄 `from`부터 `count`개.
+fn turned(pixels: &Pixels, from: u32, count: u32) -> Vec<u8> {
+    let stride = pixels.width as usize * 8;
+    let y = (pixels.height - from - count) as usize;
+    let mut out = Vec::with_capacity(count as usize * stride);
+    let rows = pixels.data[y * stride..][..count as usize * stride].chunks_exact(stride);
+    rows.rev().for_each(|row| out.extend_from_slice(row));
+    out
+}
+
+/// 위아래를 뒤집은 half 텍스처의 줄을 `from`부터 `count`개까지 올리고 올린 수를 돌려준다.
+pub fn write_rows(queue: &g::Queue, texture: &g::Texture, pixels: &Pixels, from: u32, count: u32) -> u32 {
+    let count = count.min(pixels.height - from);
+    let layout = g::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(pixels.width * 8),
+        rows_per_image: None,
+    };
+    let origin = g::Origin3d { x: 0, y: from, z: 0 };
+    let size = g::Extent3d {
+        width: pixels.width,
+        height: count,
+        depth_or_array_layers: 1,
+    };
+    queue.write_texture(g::TexelCopyTextureInfo { origin, ..texture.as_image_copy() }, &turned(pixels, from, count), layout, size);
+    count
+}
+
 pub fn upload(
     device: &g::Device,
     queue: &g::Queue,
@@ -345,27 +419,7 @@ pub fn upload(
         depth_or_array_layers: 1,
     };
     let mips = look.mipmaps && look.mip.is_some();
-    let format = match (half, look.srgb) {
-        (true, _) => g::TextureFormat::Rgba16Float,
-        (_, true) => g::TextureFormat::Rgba8UnormSrgb,
-        _ => g::TextureFormat::Rgba8Unorm,
-    };
-    let out = device.create_texture(&g::TextureDescriptor {
-        label: Some("web texture"),
-        size,
-        mip_level_count: if mips {
-            size.max_mips(g::TextureDimension::D2)
-        } else {
-            1
-        },
-        sample_count: 1,
-        dimension: g::TextureDimension::D2,
-        format,
-        usage: g::TextureUsages::TEXTURE_BINDING
-            | g::TextureUsages::COPY_DST
-            | g::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    });
+    let out = empty(device, (width, height, half), look);
     queue.write_texture(
         out.as_image_copy(),
         &data,
@@ -474,5 +528,13 @@ mod tests {
         }
         assert_eq!(to_half(1e-9), 0);
         assert_eq!(from_half(to_half(1e9)), 65504.);
+    }
+
+    #[test]
+    fn rows_sent_apart_are_the_whole_picture() {
+        let pixels = Pixels { width: 2, height: 7, half: true, data: (0..2 * 7 * 8).collect() };
+        let whole = arrange(&pixels.data, 16, true, &Look::PANORAMA);
+        let apart: Vec<u8> = [(0, 3), (3, 3), (6, 1)].iter().flat_map(|(from, n)| turned(&pixels, *from, *n)).collect();
+        assert_eq!(apart, *whole);
     }
 }

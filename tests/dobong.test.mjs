@@ -65,7 +65,7 @@ test('Line 7 depot workshops stay fixed and Dobongsan has one roof over two side
     if(code==='709'){
       assert.equal(workshops.length,4)
       halls.push(workshops)
-    }else assert.ok(crown>8&&crown<9)
+    }else assert.ok(crown>9.5&&crown<10.5)
   }
   assert.deepEqual(halls[0],halls[1])
 })

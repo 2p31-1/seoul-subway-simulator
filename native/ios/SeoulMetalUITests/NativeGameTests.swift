@@ -98,6 +98,45 @@ final class NativeGameTests: XCTestCase {
         keep("back")
     }
 
+    /// The system ends the app without a word, as it does when memory runs
+    /// short. The next start offers the trip, which waits for its driver.
+    func testGoesOnAfterBeingKilled() {
+        launch("")
+        // Left by another test.
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        if button("저장한 운행 지우기").exists { tap("저장한 운행 지우기") }
+        XCTAssertTrue(button("계속하기").waitForNonExistence(timeout: 10))
+        depart()
+        wake()
+        tap("문 닫기")
+        XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 30))
+        sleep(7)
+        for _ in 0..<5 { button("역행 쪽으로 한 단계").tap() }
+        // More than the time between two saves.
+        sleep(12)
+        keep("before")
+        app.terminate()
+        app.launch()
+        app.fillScreen()
+        XCTAssertTrue(button("계속하기").waitForExistence(timeout: 90))
+        keep("offer")
+        tap("계속하기")
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 180))
+        sleep(3)
+        keep("paused")
+        tap("계속 운행")
+        XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
+        sleep(3)
+        keep("after")
+        // Whoever leaves the trip is not asked again.
+        wake()
+        tap("메뉴")
+        tap("일시 정지")
+        tap("노선도로 돌아가기")
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 30))
+        XCTAssertFalse(button("계속하기").exists)
+    }
+
     /// A call pauses the trip and takes the sound. The screen still answers.
     /// Debug builds only: AudioSession listens to the test there.
     func testGoesOnDuringACall() throws {
@@ -297,6 +336,31 @@ final class NativeGameTests: XCTestCase {
         sleep(6)
         let back = desk("double-tap")
         XCTAssertLessThan(apart(first, back), apart(first, turned) / 4)
+    }
+
+    /// Walks along the platform, flies off with two quick taps and lands.
+    func testWalksAndFlies() {
+        launch("route=K2&station=209&dir=1")
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        keep("walk-select")
+        depart()
+        wake()
+        tap("시점")
+        tap("걷기")
+        XCTAssertTrue(button("점프").waitForExistence(timeout: 20))
+        sleep(2)
+        let platform = CGRect(x: 0.05, y: 0.2, width: 0.9, height: 0.3)
+        let start = grey("walk-start", platform)
+        button("앞으로").press(forDuration: 2)
+        sleep(1)
+        XCTAssertGreaterThan(apart(start, grey("walk-forward", platform)), 4)
+        button("점프").doubleTap()
+        XCTAssertTrue(button("상승").waitForExistence(timeout: 10))
+        keep("fly")
+        // Touching the ground ends the flight.
+        app.buttons["하강"].press(forDuration: 4)
+        XCTAssertTrue(button("점프").waitForExistence(timeout: 10))
+        keep("land")
     }
 
     /// The desk of the cab, where no other train passes by.

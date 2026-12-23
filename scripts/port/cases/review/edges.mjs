@@ -6,6 +6,7 @@ import * as T from 'three'
 import {surfaces,trip} from '../../fixture.mjs'
 import {random} from '../../../../src/scene/geometry.ts'
 import {Flight} from '../../../../src/scene/flight.ts'
+import {Solids} from '../../../../src/scene/solids.ts'
 import {bufferStop,bufferSite} from '../../../../src/scene/buffer-stop.ts'
 import {endOfTrack} from '../../../../src/scene/buffer-stop-model.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
@@ -23,16 +24,16 @@ const file=name=>{const b=zlib.gunzipSync(fs.readFileSync(fileURLToPath(new URL(
 const f64=list=>Float64Array.from(list)
 export const hash=bytes=>{let a=0x811c9dc5;for(const b of bytes)a=Math.imul(a^b,0x01000193)>>>0;return a}
 
-// 자료가 빠진 줄(NaN)과 지붕이 섞인 지면.
+// 자료가 빠진 줄(NaN)이 섞인 지면과 구멍.
 const ground=(x,z)=>(Math.floor(x/97)+Math.floor(z/83))%7===0?NaN:40*Math.sin(x*.01)+30*Math.cos(z*.013)
-const roof=(x,z)=>Math.floor(x/60)%3===0?62+9*Math.sin(z*.05):Math.floor(x/60)%3===1?NaN:-Infinity
-const keys=['forward','back','left','right','up','down','fast']
+const around=()=>({ground,open:(x,z)=>Math.floor(x/60)%3===0&&Math.floor(z/50)%2===0,solids:new Solids(),ready:()=>true,stamp:()=>0,shells:()=>[]})
+const keys=['forward','back','left','right','up','down','fast','crouch']
 // hold를 주면 난수 대신 한 조작을 이어 가 속도와 높이의 끝까지 간다.
 const fly=(route,from,dir,at,modes,hold)=>async()=>{
-  const {course,input}=await trip(route,from,dir),r=random(at),f=new Flight(course,ground,roof),camera=new T.PerspectiveCamera()
+  const {course,input}=await trip(route,from,dir),r=random(at),f=new Flight(course,around()),camera=new T.PerspectiveCamera()
   const steps=[],out=[]
   let d=at
-  for(const [k,mode] of modes.entries()){
+  for(let [k,mode] of modes.entries()){
     const follow=k>0&&k%2===1
     f.reset(mode,d,follow?camera:undefined)
     for(let i=0;i<90;i++){
@@ -40,9 +41,9 @@ const fly=(route,from,dir,at,modes,hold)=>async()=>{
       d+=(r()-.3)*8
       steps.push([dt,d,look[0],look[1],zoom,...held.map(Number)])
       f.look(mode,look[0],look[1]);if(zoom)f.zoom(zoom)
-      f.move(mode,dt,key=>held[keys.indexOf(key)]);f.update(mode,d);f.place(camera,mode)
+      mode=f.move(mode,dt,key=>held[keys.indexOf(key)]);f.update(mode,d);f.place(camera,mode)
       const q=camera.quaternion
-      out.push(f.position.x,f.position.y,f.position.z,f.distance,+f.sky,f.glide.speed,f.glide.height,f.glide.boost,+f.glide.boosting,q.x,q.y,q.z,q.w)
+      out.push(f.position.x,f.position.y,f.position.z,f.distance,+f.sky,f.person.speed,mode==='drone'?0:f.person.height,f.person.stuck,+f.person.grounded,+f.person.flying,q.x,q.y,q.z,q.w)
     }
   }
   return {input:{...input,at,modes,steps:steps.map(f64)},output:f64(out)}

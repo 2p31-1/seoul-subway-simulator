@@ -204,6 +204,8 @@
 #incident-tools .flight-pad [data-flight=forward]{grid-area:forward}#incident-tools .flight-pad [data-flight=back]{grid-area:back}
 #incident-tools .flight-pad [data-flight=left]{grid-area:left}#incident-tools .flight-pad [data-flight=right]{grid-area:right}
 #incident-tools .flight-pad [data-flight=reset]{grid-area:reset}
+#incident-tools .flight-pad.person:not([hidden]){grid-template:". forward . ." 44px "left crouch right up" 44px "reset back . down" 44px/44px 44px 44px 44px}
+#incident-tools .flight-pad [data-flight=crouch]{grid-area:crouch}
 @media(pointer:coarse){#incident-tools button{height:44px;min-width:44px}}
 @media(max-width:620px){.incident-views button{flex-direction:column;gap:1px!important;font-size:10px!important;padding:0 3px!important}.incident-views{width:calc(100% - 20px);justify-content:space-between}}
 #pause-layer.at-scene{background:linear-gradient(90deg,#03081200 45%,#030812a8);backdrop-filter:none;place-items:center end;padding-right:max(3vw,env(safe-area-inset-right));pointer-events:none}
@@ -416,6 +418,7 @@
   width:44px;height:44px;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none
 }
 .flight-pad [data-flight=reset]{color:#ffbd59}
+.flight-jump{display:contents}
 .flight-pad button:active{color:white;background:#ffffff35}
 @media(any-pointer:coarse){
   .flight-pad{display:grid;grid-template-columns:repeat(7,44px)}
@@ -504,12 +507,12 @@
 }
 @media(orientation:landscape) and (max-height:360px){
   .seoul-controls :is(.views,#flight){padding-block:1px}
-  #heads-up:has(#flight:not([hidden])) #branch-choice{flex-direction:column;gap:3px}
-  #heads-up:has(#flight:not([hidden])) #branch-choice button{padding:4px 6px;font-size:11px}
+  #game:not(.touch-cab) #heads-up:has(#flight:not([hidden])) #branch-choice{flex-direction:column;gap:3px}
+  #game:not(.touch-cab) #heads-up:has(#flight:not([hidden])) #branch-choice button{padding:4px 6px;font-size:11px}
 }
 
 #glide-stats{display:flex;align-items:center;justify-content:space-evenly;gap:9px;padding:5px 8px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#glide-stats b,#air-boost,.flight-pad [data-flight=fast]{color:#9ef1d1}
+#glide-stats b{color:#9ef1d1}
 @media(any-pointer:coarse){
   #flight[data-camera=glide] .flight-pad{grid-template-columns:repeat(8,1fr)}
   #flight[data-camera=glide] .flight-pad button{width:100%;min-width:35px}

@@ -198,13 +198,18 @@ pub fn arex_west_cuts(c: &Course) -> Vec<f64> {
     section(c).map_or(vec![], |s| DECKS.iter().flatten().map(|t| s.at(*t)).collect())
 }
 
+// This stretch lies open on low decks, without the retaining walls of way.rs.
+pub fn arex_west_at(c: &Course, d: f64) -> bool {
+    section(c).is_some_and(|s| (1600. ..=7600.).contains(&s.metres(d)))
+}
+
 // The change from open fencing to grey noise panels beside the connector
 // is estimated from https://www.youtube.com/watch?v=JE5gdh1exTA&t=35s
 pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
     let c = &b.course;
     let mid = (a + z) / 2.;
     let Some(s) = section(c) else { return false };
-    if c.tunnel(mid) || s.metres(mid) < 1600. || s.metres(mid) > 7600. {
+    if c.tunnel(mid) || !arex_west_at(c, mid) {
         return false;
     }
     if c.track.water.iter().flatten().any(|[u, v]| mid >= *u && mid < *v) {

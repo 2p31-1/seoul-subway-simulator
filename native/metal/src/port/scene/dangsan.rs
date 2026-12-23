@@ -2,7 +2,7 @@
 use super::dangsan_concourse::dangsan_concourse;
 use super::geometry::{Batch, HALF, P, PI, WHITE};
 use super::open_station::Apron;
-use super::platform_access::underpass_steps_facing;
+use super::platform_access::{STAIR_HALF, underpass_steps_facing};
 use super::signs::Signs;
 use crate::course::Platform;
 use crate::js;
@@ -452,7 +452,7 @@ fn guide(b: &Batch, labels: &Signs, d: f64, x: f64, f: f64, s: f64, far: bool) {
 }
 
 fn entrance(b: &Batch, labels: &Signs, d: f64, x: f64, s: f64, f: f64, dir: f64) {
-    underpass_steps_facing(b, d, x, f, dir);
+    underpass_steps_facing(b, d, x, f, dir, STAIR_HALF);
     b.box_(Mat::BUMPS, d - dir * 7.33, x, f + 0.014, 2.18, 0.025, 0.4, 0xffffff);
     b.box_(Mat::RIBS, d - dir * 7.73, x - s * 0.93, f + 0.015, 1.71, 0.024, 0.3, 0xffffff);
     for o in [-1., 1.] {

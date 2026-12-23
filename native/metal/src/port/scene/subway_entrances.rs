@@ -1,6 +1,7 @@
 //! src/scene/subway-entrances.ts
 use super::geometry::Batch;
 use super::land::Land;
+use super::stations::exit_form::{Site, exit_form, exit_pole, iron_rail, sloped_roof, stone_posts};
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::v3;
 use crate::js;
@@ -10,36 +11,71 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
-#[derive(Deserialize)]
-struct Entrance<'a> {
-    x: f64,
-    z: f64,
-    yaw: f64,
-    width: f64,
-    length: f64,
-    roof: &'a str,
-    wall: &'a str,
-    exit: &'a str,
-    node: &'a str,
-    station: &'a str,
-    en: &'a str,
-    tint: u32,
-    above: bool,
-    curb: bool,
-    apron: [f64; 4],
+#[derive(Debug, Deserialize)]
+pub struct Entrance<'a> {
+    pub x: f64,
+    pub z: f64,
+    pub yaw: f64,
+    pub width: f64,
+    pub length: f64,
+    pub roof: &'a str,
+    pub wall: &'a str,
+    pub exit: &'a str,
+    pub node: &'a str,
+    pub station: &'a str,
+    pub en: &'a str,
+    pub tint: u32,
+    pub above: bool,
+    pub curb: bool,
+    pub apron: [f64; 4],
 }
 
 type Tile = (i32, i32);
 
-static TILES: LazyLock<HashMap<Tile, Vec<Entrance<'static>>>> = LazyLock::new(|| {
-    let entries: Vec<Entrance<'static>> = serde_json::from_str(include_str!("../../../../../src/seoul/subway-entrances.json")).unwrap();
-    let mut tiles = HashMap::<Tile, Vec<Entrance<'static>>>::new();
-    for e in entries {
-        let tile = ((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32);
-        tiles.entry(tile).or_default().push(e)
+pub type Entry = Entrance<'static>;
+
+/// In the order of the file.
+static ENTRANCES: LazyLock<Vec<Entry>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/subway-entrances.json")).unwrap());
+static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
+    let mut tiles = HashMap::<Tile, Vec<&'static Entry>>::new();
+    for e in ENTRANCES.iter() {
+        tiles.entry(tile(e.x, e.z)).or_default().push(e)
     }
     tiles
 });
+fn tile(x: f64, z: f64) -> Tile {
+    ((x / 176.).floor() as i32, (z / 176.).floor() as i32)
+}
+
+pub fn entrances() -> impl Iterator<Item = &'static Entry> {
+    ENTRANCES.iter()
+}
+/// The entrances of the tiles around a point.
+pub fn entrances_near(x: f64, z: f64) -> impl Iterator<Item = &'static Entry> {
+    let (u, v) = tile(x, z);
+    (u - 1..=u + 1).flat_map(move |i| (v - 1..=v + 1).filter_map(move |j| TILES.get(&(i, j)))).flatten().copied()
+}
+/// The lowest and the highest ground under an entrance. Nothing where none
+/// can be built: on a track, a cliff or beyond the map.
+pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
+    let (x, z, w, l) = (e.x, e.z, e.width, e.length);
+    if land.on_track(x, z, w, l, -e.yaw) {
+        return None;
+    }
+    let (s, c) = js::sin_cos(e.yaw);
+    let edge = w / 2. - 0.13;
+    let mut low = land.ground(x, z);
+    let mut high = low;
+    for u in [-edge, edge] {
+        for v in [-l / 2., l / 2.] {
+            let y = land.ground(x + c * u + s * v, z - s * u + c * v);
+            low = js::min(low, y);
+            high = js::max(high, y);
+        }
+    }
+    ((low + high).is_finite() && high - low <= 2.5).then_some([low, high])
+}
 
 pub fn has_entrance(tile: Tile) -> bool {
     TILES.contains_key(&tile)
@@ -47,26 +83,12 @@ pub fn has_entrance(tile: Tile) -> bool {
 
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
-    for e in entries {
+    for &e in entries {
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
-        if land.on_track(x, z, w, l, -yaw) {
-            continue;
-        }
+        let Some([low, high]) = entrance_levels(land, e) else { continue };
         let (s, c) = js::sin_cos(yaw);
         let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
         let ground = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
-        let mut low = ground(0., 0.);
-        let mut high = low;
-        for u in [-edge, edge] {
-            for v in [front, back] {
-                let y = ground(u, v);
-                low = js::min(low, y);
-                high = js::max(high, y);
-            }
-        }
-        if !(low + high).is_finite() || high - low > 2.5 {
-            continue;
-        }
         let y = high + if e.curb { 0.52 } else { 0.12 };
         let point = |u: f64, h: f64, v: f64| v3(x + c * u + s * v, y + h, z - s * u + c * v);
         let block = |mat: Mat, u: f64, h: f64, v: f64, a: f64, bh: f64, d: f64, color: u32| {
@@ -74,8 +96,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         };
         let (frame, dark) = (0x959fa0, 0x303b40);
         let (canopy, attached, arch) = (roof != "open", roof == "wall", roof == "arch");
+        let form = exit_form(e);
+        let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y };
         let skirt = y - low + 0.25;
-        block(Mat::GRANITE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
+        // Exits stand on pale granite. The scanned granite map is dark brown.
+        block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
         let [left, right, ahead, rear] = e.apron;
         let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
         let inside = [
@@ -140,16 +165,16 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     0xb3b3af - 0x151515 * i,
                 );
             }
-            block(Mat::GRANITE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
+            block(Mat::BASE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
         }
         for sign in [-1., 1.] {
             let u = sign * edge;
-            block(Mat::GRANITE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
+            block(Mat::BASE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
             let glass = wall == "glass";
             let material = match wall {
                 "glass" => Mat::GLASS,
                 "tile" => Mat::TILE,
-                _ => Mat::GRANITE,
+                _ => Mat::BASE,
             };
             block(
                 material,
@@ -175,11 +200,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let v = front + 0.11 + i as f64 * (l - 0.22) / n;
                 block(Mat::STEEL, u, 0.679, v, 0.096, 0.78, 0.083, frame);
                 block(Mat::STEEL, u - sign * 0.07, 0.86, v, 0.17, 0.04, 0.04, frame);
-                if canopy {
+                if canopy && !form.slope {
                     block(Mat::STEEL, u, 1.87, v, 0.112, 1.89, 0.112, tint)
                 }
             }
-            if !canopy {
+            if !canopy || form.slope {
                 continue;
             }
             block(Mat::STEEL, u, 2.79, 0., 0.176, 0.167, l, tint);
@@ -188,7 +213,15 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 block(Mat::GLASS, u, 1.91, 0., 0.029, 1.69, l - 0.22, 0x87bfc7)
             }
         }
-        if arch {
+        if form.stone {
+            stone_posts(b, e, &site);
+        }
+        if form.iron {
+            iron_rail(b, e, &site);
+        }
+        if form.slope {
+            sloped_roof(b, e, &site);
+        } else if arch {
             let hp = |i: f64, v: f64| point(w * i / 10., 3.38 - 0.022 * i * i, v);
             for k in -5..5 {
                 let i = k as f64;
@@ -211,6 +244,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             );
             for v in [front + 0.06, 0., back - 0.06] {
                 block(Mat::STEEL, 0., 2.83, v, w, 0.117, 0.119, frame)
+            }
+        }
+        if let Some(pole) = form.pole {
+            let name = format!("Seoul exit {}{}", if canopy { "pole " } else { "" }, e.node);
+            if exit_pole(b, e, &site, pole, &name) && !canopy {
+                continue;
             }
         }
         let u = if canopy { 0. } else { edge - 0.1 };

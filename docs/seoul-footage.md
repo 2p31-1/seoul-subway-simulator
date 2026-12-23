@@ -62,6 +62,69 @@
 | 9호선 가양 → 김포공항 전면 · 2014년 | [03:29](https://www.youtube.com/watch?v=xcH01oJe5EA&t=209s) 신방화, [04:25](https://www.youtube.com/watch?v=xcH01oJe5EA&t=265s) 공항시장 통과 자막과 오른쪽 승강장 안전문. 터널 안은 어두워 분기 위치를 판독하기 어렵다. |
 | 9호선 김포공항 → 개화 전면 · 2014년 | [00:16](https://www.youtube.com/watch?v=_fpy3d6BNwE&t=16s) 터널 벽과 운전대 계기, [01:34](https://www.youtube.com/watch?v=_fpy3d6BNwE&t=94s) 곡선과 조명, [02:08](https://www.youtube.com/watch?v=_fpy3d6BNwE&t=128s) 선로 옆 주황색 구조물. 이 영상의 표본에서는 개화역 지상 분기와 승강장 진로를 확인하지 못했다. |
 
+## 창밖 화면으로 본 선로변
+
+열차 옆 창에서 본 화면은 방음벽과 난간, 건물 높이를 읽기에 좋다. 왼쪽·오른쪽은 열차가 가는 방향 기준이다. 배속이나 편집이 있는 영상은 재생 시각으로 거리를 셈하지 않는다.
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 2호선 내선 한양대 → 성수 왼쪽 | [28:42](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=1722s) 세로 보강재가 있는 난간벽 너머 중랑천 둔치, [30:24](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=1824s) 뚝섬을 지난 뒤 휜 기둥의 투명 방음벽과 골이 진 흰 아래판, [32:09](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=1929s) 성수 동쪽 측선과 낮은 흰 난간벽. |
+| 2호선 내선 건대입구 → 강변 왼쪽 | [34:06](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=2046s) 위판이 불투명한 연두색 방음벽, [34:27](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=2067s) 파란 투명판으로 바뀌는 곳. |
+| 2호선 내선 강변 → 잠실 왼쪽 | [38:00](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=2280s) 잠실철교의 흰 세로살 울타리와 올림픽대교 주탑, [40:15](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=2415s) 잠실나루 남쪽의 높은 불투명 방음벽, [40:54](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=2454s) 지하로 내려간 뒤의 터널 벽. |
+| 2호선 내선 강변 → 잠실나루 오른쪽 | [02:15](https://www.youtube.com/watch?v=jpb7GItsbNo&t=135s) 철교에 붙은 보행로의 이중 흰 난간과 멀리 잠실대교. |
+| 2호선 외선 합정 → 영등포구청 전면 | [24:18](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1458s) 당산역의 녹색 맞배지붕 정면과 흰 칠 난간벽, [25:24](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1524s) 회색 골판·투명판·처마 세 단으로 된 양쪽 방음벽과 두 선로 사이 칸막이 벽, [25:33](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1533s) 밝은 콘크리트 옹벽과 네모난 쌍굴 입구. |
+| 2호선 외선 문래 → 신도림 전면 | [29:51](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1791s) 터널을 나온 뒤의 콘크리트 옹벽 절개부, [29:57](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1797s) 오른쪽 선로 위로 휘어 덮인 살대 덮개, [30:00](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1800s) 왼쪽 낮은 벽 너머 가로수. |
+| 2호선 외선 신도림 → 신림 전면 | [30:12](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1812s) 양쪽에 높은 투명 방음벽이 선 오르막, [32:03](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1923s) 세로 골이 찍힌 대림 남쪽 콘크리트 난간벽, [32:24](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=1944s) 구로디지털단지역의 하늘색 맞배지붕, [33:39](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=2019s) 난간 없이 윗면이 매끈한 난간벽과 녹 가루로 갈색이 된 도상, [35:06](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=2106s) 신대방 동쪽의 투명 방음벽, [35:21](https://www.youtube.com/watch?v=gPu-4oOsXZc&t=2121s) 신림 앞 밝은 콘크리트 옹벽. |
+| 2호선 내선 신대방 → 신도림 왼쪽 | [1:13:00](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=4380s) 방음벽 없이 낮은 콘크리트 난간벽과 도림천가 가로수, [1:13:21](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=4401s) 나란히 올라오는 도로 고가, [1:14:54](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=4494s) 긴 판상형 아파트, [1:16:54](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=4614s) 방음벽이 끊기는 녹색 강판 거더 교량, [1:17:30](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=4650s) 신도림 앞에서 갈라지는 선로와 터널 입구. |
+| 2호선 내선 당산 → 합정 왼쪽 | [00:39](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=39s) 당산철교 남단의 흰 난간벽과 선유도, [01:15](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=75s) 양화대교 아치, [01:30](https://www.youtube.com/watch?v=8NF0WlOcXkQ&t=90s) 철교 북쪽의 높은 콘크리트 판 방음벽. |
+| 2호선 내선 당산 → 합정 오른쪽 | [05:54](https://www.youtube.com/watch?v=cA49DdECglM&t=354s) 철교에서 본 한강과 여의도 고층 건물. |
+| 2호선 내선 한양대 → 뚝섬 왼쪽 | [00:06](https://www.youtube.com/watch?v=REVuB0KzWX8&t=6s) 굽은 고가의 파란 난간 가림막. 위의 다른 영상에는 가림막이 없어 촬영 시기에 따라 난간 모습이 다르다. 2026년 9월에 게시된 영상에는 높은 방음벽이 있으므로 이 화면을 지금 모습의 근거로 쓰지 않는다. |
+| 2호선 성수지선 신설동 → 성수 왼쪽 | [01:54](https://www.youtube.com/watch?v=0bzcHL8UghU&t=114s) 신답 앞 가로판 방음벽, [02:06](https://www.youtube.com/watch?v=0bzcHL8UghU&t=126s) 용답 옆 유치선의 전동차, [03:03](https://www.youtube.com/watch?v=0bzcHL8UghU&t=183s) 중랑천의 낮은 보행교와 강변 도로. 용두와 용답 자막이 서로 바뀌어 있어 지하역과 차량기지를 보고 구간을 정했다. |
+| 1호선 광명 셔틀 광명 → 영등포 오른쪽 · 4배속 | [01:15](https://www.youtube.com/watch?v=7IZCumA9B_c&t=75s) 금천구청 앞 살판 방음벽, [02:27](https://www.youtube.com/watch?v=7IZCumA9B_c&t=147s) 독산 북쪽 콘크리트 담과 소나무, [03:21](https://www.youtube.com/watch?v=7IZCumA9B_c&t=201s) 가산디지털단지 북쪽의 나란한 콘크리트 고가, [03:36](https://www.youtube.com/watch?v=7IZCumA9B_c&t=216s) 안양천 쪽 녹색 거더 교량, [04:18](https://www.youtube.com/watch?v=7IZCumA9B_c&t=258s) 구로 북쪽의 초록 방음벽, [05:09](https://www.youtube.com/watch?v=7IZCumA9B_c&t=309s) 영등포 남쪽 골판 방음벽. |
+| 1호선 병점 → 서동탄 오른쪽 | [02:15](https://www.youtube.com/watch?v=t-geiZME6lo&t=135s) 선로를 넘는 굽은 고가도로, [02:45](https://www.youtube.com/watch?v=t-geiZME6lo&t=165s) 철망 울타리 바로 뒤의 창고, [03:12](https://www.youtube.com/watch?v=t-geiZME6lo&t=192s) 녹색 보행 육교, [04:27](https://www.youtube.com/watch?v=t-geiZME6lo&t=267s) 차량기지 유치선을 한 번에 넘는 긴 격자 문형 전주. |
+| 경의중앙선 용산 → 이촌 오른쪽 · 2021년 | [01:00](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=60s) 백빈건널목의 붉은 벽돌 초소와 차단기, [01:10](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=70s) 용산삼각선이 합쳐지는 곳의 나란한 선로, [01:25](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=85s) 덩굴이 뒤덮은 높은 방음벽. |
+| 경의중앙선 이촌 → 한남 오른쪽 · 2021년 | [03:55](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=235s) 옹벽 위 투명판 방음벽, [04:25](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=265s) 측선 옆 도로 고가의 원기둥 교각, [06:00](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=360s) 서빙고 동쪽 측선의 화차 줄, [06:45](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=405s) 녹색 철망 너머 강변북로, [07:15](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=435s) 창 높이까지 자란 덩굴 울타리. |
+| 경의중앙선 한남 → 응봉 오른쪽 · 2021년 | [09:45](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=585s) 난간 없는 자갈 둑과 한강 위 강변북로 교각, [10:00](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=600s) 풀밭 너머 동호대교의 주황 트러스, [12:25](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=745s) 도로 고가의 굵은 교각 줄, [12:40](https://www.youtube.com/watch?v=Xh5pBU8MKYw&t=760s) 중랑천 가의 키 큰 나무 줄. |
+| 경춘선 광운대 → 상봉 오른쪽 | [00:36](https://www.youtube.com/watch?v=DRWXtPhUCZU&t=36s) 연두 띠가 든 회색 방음벽과 관목, [01:36](https://www.youtube.com/watch?v=DRWXtPhUCZU&t=96s) 담쟁이가 덮은 벽, [02:15](https://www.youtube.com/watch?v=DRWXtPhUCZU&t=135s) 청록 기둥의 선로 덮개, [05:06](https://www.youtube.com/watch?v=DRWXtPhUCZU&t=306s) 중랑천 수면과 하류 쪽 파란 다리, [05:36](https://www.youtube.com/watch?v=DRWXtPhUCZU&t=336s) 투명 방음벽 바로 뒤의 벽돌집. |
+| 9호선 개화 → 김포공항 왼쪽 | [00:06](https://www.youtube.com/watch?v=NRUz2h4sTOs&t=6s) 선로변 소나무 줄과 비닐하우스, [01:21](https://www.youtube.com/watch?v=NRUz2h4sTOs&t=81s) 지하로 내려가는 옹벽이 시작되는 곳. 중간 표본은 하늘만 찍혀 선로변을 읽을 수 없다. |
+
+## 3·4호선 외곽 지상 구간
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 3호선 백석 → 화정 전면 | [01:30](https://www.youtube.com/watch?v=yHWBW80aEOk&t=90s) 높은 옹벽 끝의 녹색 과선교, [03:27](https://www.youtube.com/watch?v=yHWBW80aEOk&t=207s) 비닐하우스 들을 지나는 둑 위 자갈 선로, [04:03](https://www.youtube.com/watch?v=yHWBW80aEOk&t=243s) 선로를 비스듬히 넘는 청록 거더 고가, [04:33](https://www.youtube.com/watch?v=yHWBW80aEOk&t=273s) 콘크리트 옹벽 사이의 사각 쌍굴 입구. |
+| 3호선 화정 → 원흥 방면 전면 | [07:42](https://www.youtube.com/watch?v=yHWBW80aEOk&t=462s) 숲 사이의 짧은 복선 굴, [08:12](https://www.youtube.com/watch?v=yHWBW80aEOk&t=492s) 옹벽 위 철망과 나무, [09:51](https://www.youtube.com/watch?v=yHWBW80aEOk&t=591s) 원당 동쪽의 낮은 콘크리트 벽, [10:21](https://www.youtube.com/watch?v=yHWBW80aEOk&t=621s) 석축 옹벽 사이의 말굽형 터널 입구. |
+| 3호선 삼송 → 지축 전면 | [00:54](https://www.youtube.com/watch?v=-9OR7YaHIpM&t=54s) 지축차량기지의 긴 베이지색 건물, [01:27](https://www.youtube.com/watch?v=-9OR7YaHIpM&t=87s) 지축 앞에서 벌어지는 두 선로. |
+| 4호선 상록수 → 반월 전면 | [01:45](https://www.youtube.com/watch?v=w82nya1_t0c&t=105s) 터널을 나온 뒤 숲 절개부, [02:09](https://www.youtube.com/watch?v=w82nya1_t0c&t=129s) 논 사이 둑 위 선로와 세로살 울타리. |
+
+3호선 대곡과 원당 주변의 지상 선로는 양옆에 난간벽이 이어지는 고가가 아니라 풀 비탈이 있는 둑과 절개부가 많다. 원당 승강장 앞뒤와 지축 접근부에서는 난간이나 낮은 벽이 있는 고가가 보인다.
+
+## 경전철과 자기부상 전 구간
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 용인에버라인 기흥 → 전대·에버랜드 전면 | [00:30](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=30s) 기흥역 끝 분기부와 흰 난간 점검통로, [01:27](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=87s) 기둥 위에 뜬 회색 상자 모양 강남대역, [04:21](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=261s) 지석 동쪽의 가로 비늘살 방음벽, [08:00](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=480s) 동백~초당 왼쪽 방음벽과 마주 오는 열차, [11:03](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=663s) 고가가 땅 높이로 낮아지는 곳과 초록 철망, [15:57](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=957s) 타원 관 모양 명지대역, [27:24](https://www.youtube.com/watch?v=RPyeaOIIqRE&t=1644s) 종점 앞 급곡선 바깥의 세로골 금속 방음벽. |
+| 용인에버라인 전대·에버랜드 → 기흥 전면 | [02:33](https://www.youtube.com/watch?v=Jt-wJk5vgaQ&t=153s) 급곡선 왼쪽 방음벽, [05:45](https://www.youtube.com/watch?v=Jt-wJk5vgaQ&t=345s) 둔전~보평의 하천과 방음벽, [19:12](https://www.youtube.com/watch?v=Jt-wJk5vgaQ&t=1152s) 삼가~초당의 풀 비탈과 철망, [21:06](https://www.youtube.com/watch?v=Jt-wJk5vgaQ&t=1266s) 초당을 지난 오른쪽 방음벽, [30:09](https://www.youtube.com/watch?v=Jt-wJk5vgaQ&t=1809s) 기흥역 앞 교차 분기기와 두 개의 열차 입구. |
+| 의정부경전철 차량기지 → 탑석 → 발곡 전면 | [00:33](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=33s) 막구조 차고 끝의 철골 문형 틀, [01:24](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=84s) 지상 선로가 고가로 바뀌는 옹벽, [07:24](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=444s) 하늘색 휜 지붕의 곤제역, [16:42](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=1002s) 흥선을 지난 급곡선, [18:54](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=1134s) 경전철의정부역 앞 급곡선, [23:21](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=1401s) 둥근 흰 지붕의 발곡역. |
+| 인천공항 자기부상 1터미널 → 용유 전면 | [00:18](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=18s) 교통센터의 유리 아치관, [01:18](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=78s) 분기부 끝과 원반 지붕의 장기주차장역, [04:54](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=294s) 흰 아치교의 매단 줄, [08:36](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=516s) 못 위를 지나는 고가, [11:21](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=681s) 용유역 앞 곡선 거더와 교각. |
+| 인천공항 자기부상 용유 → 1터미널 전면 | [05:36](https://www.youtube.com/watch?v=Z7a0anGkY_A&t=336s) 파라다이스시티역 앞 정원 길, [07:15](https://www.youtube.com/watch?v=Z7a0anGkY_A&t=435s) 합동청사역 앞 곡선과 잔디 광장, [10:42](https://www.youtube.com/watch?v=Z7a0anGkY_A&t=642s) 교통센터의 비늘판 지붕과 아치 입구. |
+| 인천2호선 검단오류 → 운연 전면 | [04:12](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=252s) 왕길을 지나 지하로 내려가는 옹벽 위 녹색 철망, [12:24](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=744s) 독정~검암 굴 끝의 트인 고가, [14:54](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=894s) 검바위역 앞 오른쪽의 낮은 회색 방음벽, [49:00](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=2940s) 남동구청~인천대공원 오른쪽 비닐하우스, [51:24](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=3084s) 운연 앞 양쪽의 밝은 콘크리트 옹벽과 야산. |
+
+에버라인 본선은 양쪽에 콘크리트 난간벽이 있고 방음벽과 철망은 그 위에 얹힌다. 분기부에서는 난간벽 대신 흰 난간이 달린 점검통로로 넓어진다. 두 방향의 영상에서 따로 읽은 동백~초당 방음벽의 자리가 서로 맞는다. 의정부경전철은 낮은 난간벽 바깥에 가로 두 줄 철제 난간이 이어지고, 방음벽은 거의 보이지 않는다. 자기부상은 거더 바깥쪽에 난간이 없고 두 선로 사이에만 은색 난간 점검통로가 있다.
+
+인천2호선의 지상 구간은 침목 없는 콘크리트 도상에 레일이 바로 얹힌다. 두 선로 사이의 점검통로는 구간마다 다르다. 검암~검바위~아시아드경기장은 가로대가 이어진 은색 난간이 서고, 남동구청~운연은 ㄷ자 쇠 틀이 드문드문 선다.
+
+## 지하 구간의 굴 단면
+
+| 구간과 시점 | 화면에서 대조할 곳 |
+| --- | --- |
+| 김포골드라인 양촌 → 김포공항 후면 | [09:33](https://www.youtube.com/watch?v=ptJN14apaVc&t=573s) 굽은 상자형 굴 입구, [10:03](https://www.youtube.com/watch?v=ptJN14apaVc&t=603s) 가운데 기둥 없이 난간만 있는 상자형 굴, [12:30](https://www.youtube.com/watch?v=ptJN14apaVc&t=750s) 구래를 지나 시작되는 아치형 굴과 두 선로 사이의 점검 통로, [27:33](https://www.youtube.com/watch?v=ptJN14apaVc&t=1653s) 사우역 승강장 끝의 기둥과 통로 철계단, [29:21](https://www.youtube.com/watch?v=ptJN14apaVc&t=1761s) 난간이 끊기는 풍무역 앞 건넘선, [40:45](https://www.youtube.com/watch?v=ptJN14apaVc&t=2445s) 김포공항역 앞 건넘선. |
+| 신분당선 신사 → 광교 전면 | [02:18](https://www.youtube.com/watch?v=te6Zs1Dt26g&t=138s) 논현을 지난 단선 폭의 굴과 촘촘한 벽 등, [05:30](https://www.youtube.com/watch?v=te6Zs1Dt26g&t=330s) 강남을 지난 넓은 아치, [39:30](https://www.youtube.com/watch?v=te6Zs1Dt26g&t=2370s) 광교중앙을 지난 곳의 주황색 신호기와 기둥 줄, [42:27](https://www.youtube.com/watch?v=te6Zs1Dt26g&t=2547s) 지상으로 나온 광교역 앞 분기부와 격자 문형 전차선주. |
+| GTX-A 동탄 → 성남 시운전 전면 | [00:12](https://www.youtube.com/watch?v=SkpbnbSmwIE&t=12s) 침목이 드러난 도상과 건넘선, [01:48](https://www.youtube.com/watch?v=SkpbnbSmwIE&t=108s) 침목이 보이지 않는 매끈한 콘크리트 도상, [09:30](https://www.youtube.com/watch?v=SkpbnbSmwIE&t=570s) 넓은 아치가 원형 굴 둘로 갈라지는 곳, [10:45](https://www.youtube.com/watch?v=SkpbnbSmwIE&t=645s) 성남역 승강장 끝의 진입 거리 표시기. |
+| 9호선 종합운동장 → 신논현 급행 후면 · 2017년 | [03:12](https://www.youtube.com/watch?v=WzyIQzoJ_NM&t=192s) 삼성중앙역의 굽은 벽과 신호기, [03:21](https://www.youtube.com/watch?v=WzyIQzoJ_NM&t=201s) 멀어지는 승강장과 합류하는 선로. |
+
+골드라인은 역 앞뒤에만 두 선로 사이 기둥이 서고, 역 사이는 두 선로가 한 굴 안에 있다. 가운데에는 바닥보다 높은 좁은 점검 통로가 이어지며 통로 양쪽에 세로 난간이 촘촘하다. 도상에는 분기부에만 침목이 보이고, 바깥벽에는 케이블 선반 두 줄과 어깨 높이의 둥근 등이 있다. 붉은 벽빛은 열차 후미등이 비친 것이라 벽 색이 아니다. GTX-A 영상은 구성역 개통 전에 촬영되어 구성역의 앞뒤 경계는 어림한 값이다.
+
 ## 시운전과 차량기지
 
 | 구간과 시점 | 화면에서 대조할 곳 |
@@ -81,4 +144,4 @@
 
 ## 판독 범위
 
-표에 실은 링크는 모두 영상 장면을 열어 확인했다. [4호선 남태령~선바위 관련 발표 영상](https://www.youtube.com/watch?v=6Hj8ZYxSPwk&t=69s)은 승무원 교육용 가상현실 시연 화면이라 실차 터널의 비교 대상에서 제외했다. 서해선 시운전은 승강장에서 본 장면만 확인했으므로 대곡~소사 운전실에서 보이는 터널과 분기 형상은 추가 확인이 필요하다.
+표에 실은 링크는 모두 영상 장면을 열어 확인했다. 창밖 화면의 구간은 출발역과 도착역의 역명판·승강장, 하천, 차량기지를 대조해 정했다. 역 사이 위치는 가속과 감속을 어림한 추정이므로 방음벽이나 교량의 시작과 끝은 지도와 함께 정해야 한다. [4호선 남태령~선바위 관련 발표 영상](https://www.youtube.com/watch?v=6Hj8ZYxSPwk&t=69s)은 승무원 교육용 가상현실 시연 화면이라 실차 터널의 비교 대상에서 제외했다. 서해선 시운전은 승강장에서 본 장면만 확인했으므로 대곡~소사 운전실에서 보이는 터널과 분기 형상은 추가 확인이 필요하다.

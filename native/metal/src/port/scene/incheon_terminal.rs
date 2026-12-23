@@ -10,6 +10,7 @@ use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
+use crate::scene::platform_finish::OPEN_PAVING;
 use crate::scene::signs::Signs;
 use crate::scene::turnout::{Axis, junction};
 use crate::scene::way::rails;
@@ -369,7 +370,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
             1.5,
             3.2,
         );
-        b.sweep(Mat::GRANITE, a, z, &[P(left, f - 0.15), P(left, f), P(right, f), P(right, f - 0.15)], survey.floor.unwrap_or(0xf4f4ee), 1.54, 3.2);
+        b.sweep(OPEN_PAVING, a, z, &[P(left, f - 0.15), P(left, f), P(right, f), P(right, f - 0.15)], survey.floor.unwrap_or(0xf4f4ee), 2.1, 3.2);
         for d in [a, z] {
             b.box_(Mat::CEMENT, d, (left + right) / 2., (f - 0.56) * 0.5, right - left, f + 0.56, 0.022, 0xabab9e);
         }
@@ -483,7 +484,9 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         b.pole(Mat::STEEL, at(u), fence, f + 0.69, 0.036, 1.38, METAL);
     }
     for y in [0.35, 0.77, 1.36] {
-        b.pipe(Mat::STEEL, at(-40.), at(196.), fence, f + y, 0.033, METAL);
+        for u in js::upto(-40., 196., 6.) {
+            b.pipe(Mat::STEEL, at(u), at(js::min(196., u + 6.)), fence, f + y, 0.033, METAL);
+        }
     }
     for u in js::through(-32., 130., 18.) {
         let q = x(side + 5.);

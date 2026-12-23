@@ -1,12 +1,13 @@
 import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
-import {PlaneGeometry,Vector3} from 'three'
+import {DataTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PlaneGeometry,RepeatWrapping,Vector3} from 'three'
 import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch,type ProfilePoint,type Shade} from './geometry.ts'
 import {supports,cheongdamSuspension} from './catenary.ts'
 import type {signs} from './signs.ts'
 import {stationFont} from './koreanSigns.ts'
 import {canvasMap} from './materials.ts'
+import {finishPitch} from './platform-finish.ts'
 import {vergeLand} from './verge.ts'
 import {jayangRampRows,ttukseomRoadLevel} from './ttukseom.ts'
 
@@ -25,7 +26,23 @@ function plate(width:number,height:number,radius:number){
   mesh.computeVertexNormals()
   return mesh
 }
-const namePlate=plate(.776,1.035,.606),backPlate=plate(.815,1.077,.596)
+// One bay of a tubular truss seen from the side: two chords and a pair of
+// braces. Clear between them.
+function lattice(b:Batch){
+  const key='Jayang roof truss'
+  if(b.kit.has(key))return key
+  const size=64,rgba=new Uint8Array(size*size*4).fill(255)
+  for(let i=0;i<size;i++)for(let j=0;j<size;j++){
+    const u=(j+.5)/size,v=(i+.5)/size
+    const chord=Math.min(v,1-v)-.13,brace=Math.abs(Math.abs(2*u-1)-v)/Math.sqrt(5)*2-.1
+    rgba[(i*size+j)*4+3]=255*Math.max(0,Math.min(1,.5-Math.min(chord,brace)*size/2))
+  }
+  const map=b.kit.keep(new DataTexture(rgba,size,size))
+  map.wrapS=RepeatWrapping;map.magFilter=LinearFilter;map.minFilter=LinearMipmapLinearFilter
+  map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true
+  return b.kit.set(key,new MeshStandardMaterial({map,alphaTest:.36,roughness:.7,side:DoubleSide}))
+}
+const namePlate=plate(.9,1.2,.701),backPlate=plate(.945,1.249,.691)
 
 // Turquoise entrance totem with yellow cap from the February 2024
 // photograph of exit 1. The park entrances use the same family here.
@@ -181,30 +198,38 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     }
     strip('paint',-h,h,vault,roof.ceiling??survey.ceiling??0x729fa0)
     strip('base',-h,h,vault.map(([u,y])=>[u,y+.08]),0xd2d3cc)
-    for(let t=-h;t<h;t+=2.5){
+    for(let t=-h;t<h;t+=2.9){
       const seam=(i:number,offset:number)=>point(t+offset,vault[i][0],vault[i][1]+.094)
       for(let i=1;i<vault.length;i++){
         b.quad('paint',seam(i-1,0),seam(i,0),seam(i,.054),seam(i-1,.054),0xa1acac)
       }
     }
+    // Orange skylights alternate between two rows of the vault.
+    for(let j=0;-h+2.5*(j+1)<=h;j++){
+      const t=-h+2.5*j,i=3+j%2
+      const [u,y]=vault[i],[v,z]=vault[i+1]
+      b.quad('paint',point(t+.3,u,y-.03),point(t+2.2,u,y-.03),point(t+2.2,v,z-.03),point(t+.3,v,z-.03),0xffa566)
+    }
     for(const u of [3.75,5.88])box('paint',0,x(u),6.44,.18,.46,2*h,girder)
-    for(let j=0;j<=34;j++){
-      const t=-h+2*h*j/34
-      for(let i=0;i<6;i++){
-        const [u,y]=rib(i),[v,z]=rib(i+1)
-        const r0=x(.276*i/6),r1=x(.276*(i+1)/6)
-        const a=point(t,u-r0,y-.302),z1=point(t,v-r1,z-.302)
-        b.rod('paint',a,z1,.04,girder,.08)
-        b.rod('paint',i%2?a:point(t,u,y),i%2?point(t,v,z):z1,.022,girder,.044)
-      }
-      const p=point(t,x(3.55),6.424)
-      b.rod('paint',p,point(t,x(6.86),6.424),.046,girder,.081)
-      for(let i=0;i<6;i++){
-        b.rod('paint',point(t,x(3.55+.55*i),i%2?6.72:6.43),point(t,x(4.1+.55*i),i%2?6.43:6.72),.023,girder,.046)
+    // Light trusses 2.5 m apart carry the vault. Chords and web are a
+    // cut-out strip, so that the close spacing does not cost triangles.
+    // The thin lower flange gives them a width from below.
+    const web=lattice(b),frames=Math.round(2*h/2.5)
+    for(let j=0;j<=frames;j++){
+      const t=-h+2*h*j/frames
+      const line=[[x(3.55),6.73,x(3.55),6.42],...Array.from({length:7},(_,i)=>{
+        const [u,y]=rib(i)
+        return [u,y,u-x(.31*i/6),y-.31]
+      })] as [number,number,number,number][]
+      for(let i=1;i<line.length;i++){
+        const [u0,y0,v0,z0]=line[i-1],[u1,y1,v1,z1]=line[i]
+        b.quad(web,point(t,v0,z0),point(t,v1,z1),point(t,u1,y1),point(t,u0,y0),girder,.31)
+        b.quad('paint',point(t-.045,v0,z0),point(t-.045,v1,z1),point(t+.045,v1,z1),point(t+.045,v0,z0),girder)
       }
     }
     // Blue spandrel panels, transoms and the continuous clerestory.
-    box('tile',0,x(back),f+.51,.12,1.02,2*h,0xb3dcd0)
+    box('base',0,x(back),f+.51,.12,1.02,2*h,0xb4d2d3)
+    strip('wall-square',-h,h,[[x(back-.066),f+.02],[x(back-.066),f+1.02]],0xc4e0e0,finishPitch['wall-square'],10)
     box('glass',0,x(back),3.21,.042,2.14,2*h,0x7eb0b5)
     for(const y of [2.13,3.68,4.32])box('paint',0,x(back),y,.188,.088,2*h,teal)
     box('paint',0,x(back),4.47,.18,.26,2*h,teal)
@@ -214,11 +239,11 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     for(let i=-8;i<=8;i++){
       const t=i*10,d=at(t)
       // Rounded column, darker lower sleeve and the pale stripe between.
-      post('paint',t,column,f,5.91,.571,survey.postColor??pillar)
-      post('base',t,column,f,f+.065,.588,0x293439)
-      post('paint',t,column,f+.06,f+.93,.58,survey.base??foot)
-      post('base',t,column,f+.93,f+1.044,.579,0xd6dbcb)
-      post('base',t,column,5.76,6.21,.74,survey.postColor??pillar)
+      post('paint',t,column,f,5.91,.666,survey.postColor??pillar)
+      post('base',t,column,f,f+.065,.683,0x293439)
+      post('paint',t,column,f+.06,f+.93,.675,survey.base??foot)
+      post('base',t,column,f+.93,f+1.044,.674,0xd6dbcb)
+      post('base',t,column,5.76,6.21,.84,survey.postColor??pillar)
       box('base',t,x(5.32),6.11,5.01,.47,.51,0x979892)
       box('paint',t,x(6.31),5.16,.159,.155,8.76,0x354846)
       box('lamp',t,x(6.31),5.074,.125,.027,8.72,0xe3fff1)

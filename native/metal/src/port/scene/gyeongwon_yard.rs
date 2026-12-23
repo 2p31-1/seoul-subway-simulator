@@ -679,6 +679,7 @@ pub(crate) mod fixture {
                     planting_clear: Box::new(|x, _, w| ((x + w) / 37.).floor() % 5. != 0.),
                     ground: Some(Box::new(ground)),
                     rail_pier_clear: None,
+                    water: None,
                     joins: None,
                 },
             );

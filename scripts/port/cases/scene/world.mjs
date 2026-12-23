@@ -1,9 +1,10 @@
-// world.ts, weather.ts, flight.ts, glide.ts, exterior.ts, adaptive.ts: 실제 노선 위에서 시점과 조명을 기록한다.
+// world.ts, weather.ts, flight.ts, person.ts, exterior.ts, adaptive.ts: 실제 노선 위에서 시점과 조명을 기록한다.
 // 건물·역·차량을 싣지 않으므로 지면과 지붕은 land()의 간단한 식이다. Rust 시험도 같은 식을 쓴다.
 import * as T from 'three'
 import {RailWorld} from '../../../../src/scene/world.ts'
 import {WeatherEffects,weatherOpening} from '../../../../src/scene/weather.ts'
 import {Flight} from '../../../../src/scene/flight.ts'
+import {Solids} from '../../../../src/scene/solids.ts'
 import {exterior} from '../../../../src/scene/exterior.ts'
 import {ResolutionPolicy} from '../../../../src/scene/adaptive.ts'
 import {random} from '../../../../src/scene/geometry.ts'
@@ -19,6 +20,7 @@ const ground=(x,z)=>Math.abs(x%3000)>2900?Infinity:Math.abs(z%3000)>2900?NaN:x*.
 // 비행은 물 위를 지나고, 근평면은 강바닥에서 잰다.
 const surface=(x,z)=>Math.max(ground(x,z),Math.abs(z%800)<250?14:-Infinity)
 const roof=(x,z)=>Math.abs(x%90)<20&&Math.abs(z%70)<25?38:-Infinity
+const around=()=>({ground:surface,open:(x,z)=>Math.abs(x%90)<20&&Math.abs(z%70)<25,solids:new Solids(),ready:()=>true,stamp:()=>0,shells:()=>[]})
 // 0의 부호는 그림에 영향이 없어 +0으로 맞춘다.
 const numbers=list=>Float64Array.from(list.flatMap(v=>typeof v==='number'?[v]:typeof v==='boolean'?[Number(v)]:v.toArray()),n=>n+0)
 const each=(list,call)=>Float64Array.from(list.flatMap(v=>[...call(v)]))
@@ -37,7 +39,7 @@ async function stage(code,dir){
   Object.assign(w,{course,scene,camera:new T.PerspectiveCamera(65,16/9,.035,13000),
     gaze:new T.Vector2(),gazeTarget:new T.Vector2(),car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,
     point:new T.Vector3(),focus:new T.Vector3(),sunTarget:new T.Vector3(),offset:0,seat:0,portals:[],mode:'cab',
-    city:{ground,roof},flight:new Flight(course,surface,roof),fog:scene.fog,
+    city:{ground,roof},flight:new Flight(course,around()),fog:scene.fog,
     ambient:new T.HemisphereLight(0xe1edff,0x887568,1.1),direct:shadow(),lamp:new T.SpotLight(0xfff4dd,240,147,.38,.64,1.23),
     fill:new T.SpotLight(0xe5ebff,78,46,.76,.86,1.48),dots:[0,1,2,3].map(()=>new T.PointLight(0xffedce,10,12,1.75)),
     bounce:new T.PointLight(0xd4edff,6,9,1.96),
@@ -132,18 +134,19 @@ async function world(code,station,dir){
 async function flight(code,station,dir){
   const {w:{course:c},input}=await stage(code,dir),r=random(code.charCodeAt(1)*31+dir)
   const start=c.stations.find(s=>s.stop.name===station).d,runs=[],output=[]
-  for(const mode of ['drone','free','glide']){
-    const f=new Flight(c,surface,roof),camera=new T.PerspectiveCamera(),steps=[]
+  for(const first of ['drone','free','glide']){
+    let mode=first
+    const f=new Flight(c,around()),camera=new T.PerspectiveCamera(),steps=[]
     f.reset(mode,start)
     for(let i=0;i<120;i++){
-      const held=['forward','back','left','right','up','down','fast'].filter(()=>r()<.25)
+      const held=['forward','back','left','right','up','down','fast','crouch'].filter(()=>r()<.25)
       const dt=r()*.2,look=i%5?[0,0]:[(r()-.5)*120,(r()-.5)*90],zoom=i%9?0:(r()-.5)*400
-      f.look(mode,...look);f.zoom(zoom);f.move(mode,dt,k=>held.includes(k));f.update(mode,start+i)
+      f.look(mode,...look);f.zoom(zoom);mode=f.move(mode,dt,k=>held.includes(k));f.update(mode,start+i)
       f.place(camera,mode)
       steps.push({held,dt,look,zoom})
-      output.push(numbers([camera.position,camera.quaternion,f.distance,f.sky,f.glide.speed,f.glide.height,f.glide.boost,f.glide.boosting]))
+      output.push(numbers([camera.position,camera.quaternion,f.distance,f.sky,f.person.speed,mode==='drone'?0:f.person.height,f.person.stuck,f.person.grounded,f.person.flying]))
     }
-    runs.push({mode,steps})
+    runs.push({mode:first,steps})
   }
   return {input:{...input,start,runs},output}
 }
@@ -201,7 +204,8 @@ async function stream(code,station,dir){
   {
     const track=new Set(),stations=new Map(),sorted=list=>numbers([...list].sort((a,b)=>a-b))
     let asked,dropped,added,gone,made,d=c.stations.find(s=>s.stop.name===station).d
-    Object.assign(w,{core:-999,lightMinute:0,loaded:true,rivers:{update(){}},net:trap,kit:trap,
+    // updateDay는 매번 재질 묶음을 들여다보므로 비워 둔다. 두면 역을 지으려는 것으로 잘못 안다.
+    Object.assign(w,{core:-999,updateDay(){},loaded:true,rivers:{update(){}},net:trap,kit:trap,
       city:{ground,update(...a){w.extentSeen=a[4]}},
       track:{*[Symbol.iterator](){for(const i of [...track])yield [i,{dispose(){}}]},values:()=>[],
         has(i){if(!track.has(i)){track.add(i);added.push(i)}return true},

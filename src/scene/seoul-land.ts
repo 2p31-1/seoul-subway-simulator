@@ -1,5 +1,7 @@
+import {arexMappedSiding} from './stations/arex-halls.ts'
 import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
+import {irisGarden} from './stations/iris-garden.ts'
 import {oksuMapped} from './oksu-station.ts'
 import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
 import {oksuGround,oksuPath,oksuRailLevel} from './oksu-bank.ts'
@@ -9,6 +11,7 @@ import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
 import {campusLinks,campusRoads} from './campus.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
+import {neighbourMapped} from './stations/neighbour.ts'
 import {besideIsland,onIsland} from './daebang-platforms.ts'
 import {onSuwonIsland,wideRow} from './wide-yards.ts'
 import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
@@ -34,7 +37,9 @@ import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
 import {yardJoins} from './yard-joins.ts'
-import {gapAt,isTube,proportions,sidingAt} from './way.ts'
+import {arexWestAt} from './arex-west.ts'
+import {cutRoads} from './cut-roads.ts'
+import {gapAt,isTube,outerAxis,proportions,sidingAt} from './way.ts'
 import {roadAxes} from './wayside.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
@@ -43,6 +48,8 @@ import {anyangX} from './guil.ts'
 import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {yongsanNorthMapped} from './yongsan-north-yard.ts'
 import {gyeongwonRoads,oksuApproachRoads,seobinggoRoadCut} from './gyeongwon-road.ts'
+import {houseSite} from './stations/houses.ts'
+import {frontSite} from './stations/station-front.ts'
 import {gyeongwonBuilding,gyeongwonCutting,gyeongwonMapped} from './gyeongwon-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
@@ -50,6 +57,8 @@ import type {Course} from '../course.ts'
 import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
+import {walledCut} from './stations/sindun.ts'
+import {stoneCut} from './stations/pungsan.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -58,10 +67,29 @@ type Crown=[x:number,y:number,z:number,height:number,width:number,seed:number]
 type Surface=T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>
 const size=4096
 const key=(x:number,z:number)=>x+','+z
+// Trees, banks and columns ask about points a few metres apart, so keep the
+// few rows of a tile which reach each 16 m square. Rows never change once a
+// line is open.
+const close=6,nearby=new WeakMap<number[][],Map<number,number[][]>>(),none:number[][]=[]
+function near(rows:number[][],x:number,z:number){
+  let squares=nearby.get(rows)
+  if(!squares)nearby.set(rows,squares=new Map())
+  const i=Math.floor(x/16),j=Math.floor(z/16),id=i*65536+j
+  let list=squares.get(id)
+  if(!list){
+    list=rows.filter(([a,b,u,v,w=4])=>{
+      const r=w*.5+close+.01
+      return Math.min(a,u)-r<i*16+16&&Math.max(a,u)+r>i*16&&Math.min(b,v)-r<j*16+16&&Math.max(b,v)+r>j*16
+    })
+    squares.set(id,list=list.length?list:none)
+  }
+  return list
+}
 // Jamsil, Dongho and Dongjak already include the two roadways
 // in seoulBridge. Generic OSM road heights would draw another deck below.
 // Keep crossing streets, ramps and the original shared map for other lines.
-export function bridgeRoads(c:Course,roads:Sections){
+export const bridgeRoads=(c:Course,roads:Sections)=>lineRoads(c,cutRoads(c,roads))
+function lineRoads(c:Course,roads:Sections):Sections{
   if(c.line.code==='K7')return ttukseomRoads(roads)
   if(c.line.code==='Kc')return gyeongwonRoads(roads)
   if(c.closedCircuit)return metroBridgeRoads(c,hanyangRoads(roads))
@@ -109,6 +137,9 @@ function excludeTunnel(shader:GroundShader){
     if(tunnelCut.z>0.0 && abs(tunnelCut.x)<6.4 && tunnelCut.y>-.64 && tunnelCut.y<7.32)discard;`)
 }
 
+// Ground beside a walled cut, above the rails.
+const cutTop=(upper:number,mouth:number)=>Math.min(upper,6.5)+Math.max(0,upper-6.5)*smoothstep(24,64,mouth)
+
 export class SeoulLand{
   private tunnelNodes=new Map<number,{range:number,x:number,y:number,inside:number}>()
   private far?:FarLand
@@ -138,6 +169,7 @@ export class SeoulLand{
   private terrainNodes=new Map<number,number>()
   private junction=new Map<string,YongsanPoint[]>()
   private last=''
+  changes=0
   private scene:T.Scene
   private c:Course
   private kit:Surfaces
@@ -195,6 +227,20 @@ export class SeoulLand{
     gyeongwonCutting(c,this.tunnelNodes)
     if(hannam!==undefined)seobinggoRoadCut(this.tunnelNodes)
     const portals=c.track.zones.filter((zone,i,zones)=>i>0&&zone[1]!==zones[i-1][1]).map(([d])=>d)
+    const river=(d:number)=>!cheongdam&&!/^K[cef]/.test(c.line.code)&&!!c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
+    const plain=(d:number)=>{
+      const first=c.before(d)
+      return c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
+    }
+    // From the Baekbin approach to Hannam the transverse roads and the
+    // station yards sit on the ground. Keep the adjacent DEM triangles
+    // close to the ballast, preserving river banks beyond the railway.
+    const gyeongwon=(d:number)=>hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
+      ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
+    const yard=(d:number)=>yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
+    // Retaining walls hold the ground up beside the line, see way.ts.
+    const walled=(d:number)=>c.line.code.startsWith('K')&&d>0&&d<c.length&&c.surfaceLevel(d)-c.frame(d).y>.8&&
+      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!walledCut(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
@@ -207,47 +253,43 @@ export class SeoulLand{
         // Further in, the bed of a river or a valley can still be lower
         // than the roof. The raster only knows the bank beside a channel.
         const p=c.frame(d)
-        if(this.raw(Math.round(p.x/64),Math.round(p.z/64))<p.y+30)this.tunnelClearance(d,portals)
+        if(this.raw(Math.round(p.x/64),Math.round(p.z/64))<p.y+30)this.tunnelClearance(d,portals,walled)
         continue
       }
       // Cutting the ground over a tunnel to rail elevation leaves its
       // roof exposed from above. Mask the inside instead, and cut only
       // right behind the mouth.
       if(tunnel){
-        this.tunnelClearance(d,portals)
-        if(!portals.some(p=>Math.abs(p-d)<24))continue
+        this.tunnelClearance(d,portals,walled)
+        if(walled(d)||!portals.some(p=>Math.abs(p-d)<24))continue
       }
       const p=c.frame(d)
       // Upstream of the city the viaduct approaches cross fields and roads.
       // Only the classified channel above should be cut to the waterline.
-      const river=!cheongdam&&!/^K[cef]/.test(c.line.code)&&c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
       const range=2
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
-      const first=c.before(d)
-      const plain=c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
-      // From the Baekbin approach to Hannam the transverse roads and the
-      // station yards sit on the ground. Keep the adjacent DEM triangles
-      // close to the ballast, preserving river banks beyond the railway.
-      const gyeongwon=hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
-        ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
       // Take no more off a hillside than the formation needs in front of a
       // tunnel, or the bore stands above the ground behind its mouth.
       const mouth=Math.min(...portals.map(p=>Math.abs(p-d)))
       const low=Math.min(p.y-2,c.surfaceLevel(d)-.6)
-      const target=river?5:plain?p.y-2.1:mix(p.y-2,low,smoothstep(120,360,mouth))
+      // Between walls the ground stays up to their coping, and only the space
+      // inside is left out. That space is 7 m high, less in front of a mouth.
+      const upper=c.surfaceLevel(d)-p.y-.1
+      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-6.5)
+      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutTop(upper,mouth):mix(p.y-2,low,smoothstep(120,360,mouth))
+      const [near,far]=stoneCut(c,d)??walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
         const k=key(u,v)
         const raw=this.raw(u,v)
-        const yard=yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
-        if(gyeongwon&&r<112){
+        if(gyeongwon(d)&&r<112){
           if(r<(yardRange.get(k)??Infinity)){
             const level=p.y-.78
             this.cut.set(k,mix(level,Math.min(level,raw),smoothstep(55,112,r)))
             yardRange.set(k,r)
           }
-        }else if(yard){
+        }else if(yard(d)){
           // Adjacent track samples share terrain vertices. The closest
           // sample controls the flat yard, including at oblique crossings.
           if(r<(yardRange.get(k)??Infinity)){
@@ -255,7 +297,7 @@ export class SeoulLand{
             yardRange.set(k,r)
           }
         }else if(!yardRange.has(k)){
-          this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(tunnel?95:66,130,r)),this.cut.get(k)??Infinity))
+          this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(near,far,r)),this.cut.get(k)??Infinity))
         }
       }
     }
@@ -325,7 +367,7 @@ export class SeoulLand{
   // Keep the hill intact beyond the mouth. Only mask fragments that
   // intrude into the tunnel, for both textured and plain ground materials.
   // Signed offsets interpolate over the same triangles as the surface.
-  private tunnelClearance(d:number,portals:number[]){
+  private tunnelClearance(d:number,portals:number[],walled:(d:number)=>boolean){
     const p=this.c.frame(d)
     const i=Math.round(p.x/32),j=Math.round(p.z/32)
     // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
@@ -340,8 +382,22 @@ export class SeoulLand{
       const x=((dz*p.dx-dx*p.dz)*this.c.layoutSign(d)-centre)*scale
       const s=d+dx*p.dx+dz*p.dz
       // Fall through zero at the headwall, wherever it is between the vertices.
+      // Between retaining walls the space in front of it is open as well.
       const mouth=Math.min(1,...portals.map(p=>Math.abs(p-s)/32))
-      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?mouth:-mouth})
+      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?mouth:walled(s)?Math.max(.01,mouth):-mouth})
+    }
+  }
+  // The same mask between the walls of an open cut, raised by `lift`.
+  private cutClearance(d:number,lift:number){
+    const c=this.c,p=c.frame(d),i=Math.round(p.x/32),j=Math.round(p.z/32)
+    const left=outerAxis(c,d,-1),right=outerAxis(c,d,1)
+    const centre=(left+right)/2,scale=6.4/((right-left)/2+2.83),up=Math.max(0,lift)
+    for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
+      const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
+      const id=u*65536+v
+      if(range>64*64||range>=(this.tunnelNodes.get(id)?.range??Infinity))continue
+      const s=d+dx*p.dx+dz*p.dz
+      this.tunnelNodes.set(id,{range,x:((dz*p.dx-dx*p.dz)*c.layoutSign(d)-centre)*scale,y:c.frame(s).y+up,inside:1})
     }
   }
   private onJunction(x:number,y:number,z:number){
@@ -358,7 +414,7 @@ export class SeoulLand{
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
-    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z))return true
+    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z)||frontSite(this.c.line.code,x,z))return true
     const cs=Math.cos(angle),sn=Math.sin(angle)
     const radius=(w+l)*.5+14
     for(let i=Math.floor((x-radius)/250);i<=Math.floor((x+radius)/250);i++){
@@ -392,9 +448,9 @@ export class SeoulLand{
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
     if(yongsanNorthMapped(this.c,cx,cz))return
     if(gyeongwonMapped(this.c,cx,cz))return
-    if(oksuMapped(this.c,cx,cz))return
+    if(oksuMapped(this.c,cx,cz)||neighbourMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz))return
+    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return
@@ -529,7 +585,7 @@ export class SeoulLand{
         const k=key(i,j)
         for(const rows of [this.roads[k],this.yards[k]]){
           if(!rows)continue
-          for(const row of rows){
+          for(const row of radius<=close?near(rows,x,z):rows){
             const [a,b,u,v,w=4]=row
             if(ignorePaths&&!row[6]&&campusLinks.has(row))continue
             const dx=u-a,dz=v-b
@@ -688,6 +744,38 @@ export class SeoulLand{
     const i=Math.floor(x/64),j=Math.floor(z/64),u=x/64-i,v=z/64-j
     return mix(mix(this.level(i,j),this.level(i+1,j),u),mix(this.level(i,j+1),this.level(i+1,j+1),u),v)
   }
+  /** `tunnelFrame` of a vertex of the terrain, for `excludeTunnel`. */
+  private mask(x:number,z:number):[number,number,number]{
+    if(this.c.closedCircuit&&onHanyangHill(x,z)&&z>954&&z<1248){
+      // Mask the buried part of both platforms, leaving the roof garden.
+      const span=z<1034?6.4:10.3
+      return [campusOffset(x,z)*6.4/span,22.48,1]
+    }
+    const q=x%32||z%32?undefined:this.tunnelNodes.get(x/32*65536+z/32)
+    return q?[q.x,q.y,q.inside]:[0,0,-10]
+  }
+  /** Whether the terrain has a hole here, as `excludeTunnel` cuts it. */
+  open(x:number,z:number){
+    const size=this.c.closedCircuit&&onHanyangHill(x,z)?hillGrid:32
+    const a=Math.floor(x/size)*size,b=Math.floor(z/size)*size,u=(x-a)/size,v=(z-b)/size
+    const right=this.mask(a+size,b),bottom=this.mask(a,b+size),lower=u+v<=1
+    const corner=lower?this.mask(a,b):this.mask(a+size,b+size)
+    const [k,r,s]=lower?[1-u-v,u,v]:[u+v-1,1-v,1-u]
+    if(k*corner[2]+r*right[2]+s*bottom[2]<=0||
+      Math.abs(k*corner[0]+r*right[0]+s*bottom[0])>=6.4)return false
+    const y=this.ground(x,z)-(k*corner[1]+r*right[1]+s*bottom[1])
+    return y>-.64&&y<7.32
+  }
+  /** The batches that bear a person within `r` metres. */
+  *solid(x:number,z:number,r:number){
+    for(let i=Math.floor((x-r)/250);i<=Math.floor((x+r)/250);i++)
+      for(let j=Math.floor((z-r)/250);j<=Math.floor((z+r)/250);j++){
+        const k=key(i,j),street=this.streets.get(k),deck=this.decks.get(k)
+        if(street)yield street.group
+        if(deck)yield deck.pavement.group
+        if(deck)yield deck.street.group
+      }
+  }
   private mesh(i:number,j:number){
     const geometry=new T.PlaneGeometry(size,size,128,128)
     geometry.rotateX(-Math.PI/2)
@@ -697,13 +785,7 @@ export class SeoulLand{
     for(let n=0;n<pos.count;n++){
       const x=(i+.5)*size+pos.getX(n),z=(j+.5)*size+pos.getZ(n)
       pos.setY(n,this.ground(x,z))
-      const q=this.tunnelNodes.get(x/32*65536+z/32)
-      if(this.c.closedCircuit&&onHanyangHill(x,z)&&z>954&&z<1248){
-        // Mask the buried part of both platforms, leaving the roof garden.
-        const span=z<1034?6.4:10.3
-        frame.setXYZ(n,campusOffset(x,z)*6.4/span,22.48,1)
-      }else if(q)frame.setXYZ(n,q.x,q.y,q.inside)
-      else frame.setZ(n,-10)
+      frame.setXYZ(n,...this.mask(x,z))
     }
     geometry.setAttribute('tunnelFrame',frame)
     geometry.computeVertexNormals()
@@ -854,6 +936,7 @@ export class SeoulLand{
   }
   private stream(x:number,z:number,active:boolean,u:number,v:number){
     const keep=new Set<string>()
+    this.changes++
     this.spans?.dispose();this.spans=undefined
     if(active){
       this.bridgeSpans(u,v)
@@ -876,6 +959,7 @@ export class SeoulLand{
         this.grove(banks,i,j,seed)
         farmStructures(banks,this,this.cover,i,j,this.envelope)
         oksuPark(banks,this,i,j)
+        irisGarden(banks,this,i,j,this.envelope)
         const earth=new T.Object3D()
         embankments(this.cover,i,j,(x,z)=>pavement(this,x,z),(x,y,z,yaw,slope,r)=>{
           if(onStreet(this.kit,x,z,.69)||this.envelope.floor(x,z,4.3,2,-yaw)!==-Infinity)return

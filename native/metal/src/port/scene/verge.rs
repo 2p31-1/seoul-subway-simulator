@@ -5,12 +5,14 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::seoul_facades::tree;
 use super::turnout::Axis;
+use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::model::{Draw, Model, Range, Shape};
-use crate::seoul::noise::{ABSORBER, ACRYLIC, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, Section, centre, dangsan, noise_runs};
+use crate::seoul::noise_w5::scrub_leg;
+use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock, RwLock};
 
@@ -24,6 +26,7 @@ pub struct VergeLand {
     pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>,
     pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
+    pub water: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// `joins(i, j, near)`.
     pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
@@ -90,7 +93,7 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("병점", "세마") => &[(0.09, 0.57, -1., "mint")],
         ("세마", "오산대") => &[(0.5, 0.98, -1., "mint")],
         ("오산대", "오산") => &[(0., 0.27, -1., "mint"), (0.28, 0.79, -1., "grey"), (0.29, 0.73, 1., "sand")],
-        ("서정리", "평택지제") => &[(0.15, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
+        ("서정리", "평택지제") => &[(0.28, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
         ("직산", "두정") => &[(0.32, 0.59, -1., "glass")],
         ("두정", "천안") => &[(0.12, 0.46, -1., "grey")],
         ("천안", "봉명") => &[(0.07, 0.95, 0., "glass")],
@@ -245,9 +248,48 @@ fn acoustic_panel(b: &Batch) -> Mat {
     ABSORBER
 }
 
-fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
+/// Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
+/// a few greens, darker where the layer is thin.
+fn creeper(b: &Batch) {
+    if b.kit.has(CREEPER) {
+        return;
+    }
+    let tones = [0x2f4420, 0x3b5526, 0x48662c, 0x557534, 0x66863f, 0x3f5a2c].map(hex);
+    let map = canvas_map(512., 512., |c, w, h| {
+        c.set_fill_style(hex(0x222e16));
+        c.fill_rect(0., 0., w, h);
+        let rng = random(7717.);
+        for i in js::range(0., 5200.) {
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            let (r, t) = (4. + rng.next() * 7., rng.next() * js::PI);
+            c.set_fill_style(tones[js::min(5., js::floor(rng.next() * 4. + i / 2600.)) as usize]);
+            // Repeat leaves that cross an edge, so that the print tiles.
+            for u in [x, x - w] {
+                for v in [y, y - h] {
+                    if u < -12. || v < -12. {
+                        continue;
+                    }
+                    c.begin_path();
+                    c.ellipse(u, v, r, r * 0.62, t, 0., js::PI * 2.);
+                    c.fill();
+                }
+            }
+        }
+    });
+    let map = Texture { anisotropy: 4., ..map.repeating() };
+    b.kit.set("creeper", Material { map: Some(Arc::new(map)), roughness: 0.95, ..Material::standard() });
+}
+
+/// A wall with its own line and level, instead of one beside the outer rail.
+pub(super) struct Place<'a> {
+    pub x: &'a dyn Fn(f64) -> f64,
+    pub lift: &'a dyn Fn(f64) -> f64,
+    /// Reach of the plinth below the rail.
+    pub deep: f64,
+}
+pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Option<Place>) {
     let Barrier { a, z, style, .. } = *run;
-    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback, parapet } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
     let (top, knee, foot, bend, pitch, post, setback) = (*top, *knee, *foot, *bend, *pitch, *post, *setback);
     let c = &*b.course;
     let dir = c.dir;
@@ -258,14 +300,29 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let mounted = cutting || matches!(style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
     let sill = if style == "topMesh" { 2.24 } else { foot };
     let offset = if mounted { 2.83 } else { setback };
-    let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset);
-    let lift = |d: f64| if mounted { js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill) } else { 0. };
+    let x = |d: f64| match &place {
+        Some(p) => (p.x)(d),
+        None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
+    };
+    let lift = |d: f64| match &place {
+        Some(p) => (p.lift)(d),
+        None if mounted => js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill),
+        None => 0.,
+    };
     let height = |d: f64, _: f64, y: f64| y + lift(d);
     if cutting {
         for y in [0.55, 0.67, 0.79] {
             let cable = [P(-side * 0.23, y - 0.035), P(-side * 0.30, y - 0.03), P(-side * 0.30, y + 0.03), P(-side * 0.23, y + 0.035)];
             b.sweep_with(Mat::STEEL, a, z, &cable, 0x46433f, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
         }
+    } else if let Some(Place { deep, .. }) = place {
+        let footing = [P3(-0.17, -deep, 0.28), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -deep, 0.28)];
+        let line = Sweep { shift: Some(&x), uv_origin: origin, height: Some(&height), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &footing, 0xa49c8f, 2.6, 2., line);
+    } else if let Some(color) = *parapet {
+        // Same faces as the plain EverLine parapet, a little proud of it.
+        let wall = [P3(-side * 0.15, -0.4, 0.6), P(-side * 0.15, foot), P(side * 0.15, foot), P(side * 0.15, -0.4)];
+        b.sweep_with(Mat::CEMENT, a, z, &wall, color, 2., 2.5, Sweep { shift: Some(&x), ..Sweep::default() });
     } else if !mounted {
         let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
         b.sweep_with(
@@ -321,6 +378,12 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let patina = |d: f64, _x: f64, y: f64| 0.91 + 0.06 * js::cos(d * 0.73) + 0.03 * js::cos(d * 2.7) - 0.29 * js::exp(-y * 1.8);
     for strip in strips {
         let key = strip.material;
+        if key == SMOKE && !b.kit.has(key) {
+            b.kit.set(
+                "acrylic-smoke",
+                Material { opacity: 0.66, transparent: true, roughness: 0.24, metalness: 0.05, depth_write: false, ..Material::standard() },
+            );
+        }
         if key == ACRYLIC && !b.kit.has(key) {
             b.kit.set(
                 "acrylic",
@@ -341,7 +404,7 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
                 shift: Some(&x),
                 lum: if panel { Some(&patina) } else { None },
                 uv_origin: origin,
-                height: if mounted { Some(&height) } else { None },
+                height: if mounted || place.is_some() { Some(&height) } else { None },
                 ..Sweep::default()
             },
         );
@@ -370,11 +433,12 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
         }
         let rise = lift(d);
         let mid = (knee + foot) / 2. + rise;
-        b.box_(Mat::BASE, d, x(d), mid, 0.16, knee - foot, 0.103, post);
+        let slim = if parapet.is_some() { 0.55 } else { 1. };
+        b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
         for s in [-1., 1.] {
-            b.box_(Mat::STEEL, d, x(d) + s * 0.087, mid, 0.025, knee - foot, 0.153, post);
+            b.box_(Mat::STEEL, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
         }
-        b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255, 0.09, 0.26, 0x605e57);
+        b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
         if js::truthy(bend) {
             let lean = side * js::atan2(bend, top - knee);
             let height = js::hypot(&[bend, top - knee]);
@@ -431,13 +495,42 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.);
 }
 
+/// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.
+pub fn bare_edges(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
+    let mut gaps = vec![];
+    let mut from = a;
+    let mut runs: Vec<Barrier> = barriers(c, a, z).into_iter().filter(|r| !js::truthy(r.side) || r.side == side).collect();
+    js::sort_by(&mut runs, |p, q| p.first - q.first);
+    for r in runs {
+        if r.first - from > 0.05 {
+            gaps.push([from, js::min(r.first, z)]);
+        }
+        from = js::max(from, r.last);
+    }
+    if z - from > 0.05 {
+        gaps.push([from, z]);
+    }
+    gaps
+}
+
 /// `verge(b, a, z, side, axis, deck = false)`.
+/// River side of the Gyeongwon Line from Yongsan to Eungbong.
+pub fn scrub(c: &Course, d: f64, side: f64) -> bool {
+    if c.line.code != "Kc" {
+        return false;
+    }
+    let p = c.before(d);
+    let Some(q) = c.stations.get(p.index + 1) else { return false };
+    let (from, to) = if c.dir > 0. { (p, q) } else { (q, p) };
+    side * c.layout_sign(d) * c.dir > 0. && scrub_leg(&from.stop.name, &to.stop.name)
+}
+
 pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bool {
     let c = &*b.course;
     let runs: Vec<Barrier> = barriers(c, a - 3., z + 3.).into_iter().filter(|run| !js::truthy(run.side) || run.side == side).collect();
     for run in &runs {
         if run.a < z && run.z > a {
-            barrier(b, &Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run }, side, axis);
+            barrier(b, &Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run }, side, axis, None);
         }
     }
     if deck {
@@ -463,16 +556,19 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     let origin = if c.dir > 0. { p.d } else { q.d };
     let bank = side * c.layout_sign((a + z) / 2.) * c.dir;
     let start = js::min((a - origin) * c.dir, (z - origin) * c.dir);
+    let wild = scrub(c, (a + z) / 2., side);
+    // A chain-link fence does not hide the bushes behind it.
+    let hides = |r: &&Barrier| !matches!(r.style, "lowFence" | "bars" | "ivyFence");
     let finish = start + z - a;
     if b.kit.has(FOLIAGE) {
         let mut slot = (start / 2.1).floor();
         while slot * 2.1 < finish {
             let i = slot;
             slot += 1.;
-            let scrub = random(js::imul(js::to_int32(i), js::to_int32(2654435761.)) as f64 + bank * 981.);
-            let s = (i + 0.1 + scrub.next() * 0.8) * 2.1;
+            let rng = random(js::imul(js::to_int32(i), js::to_int32(2654435761.)) as f64 + bank * 981.);
+            let s = (i + 0.1 + rng.next() * 0.8) * 2.1;
             let d = origin + c.dir * s;
-            if d < a || d >= z || runs.iter().any(|r| d > r.first - 3. && d < r.last + 3.) {
+            if d < a || d >= z || runs.iter().filter(hides).any(|r| d > r.first - 3. && d < r.last + 3.) {
                 continue;
             }
             let f = north.map_or(0., |north| (d - north.d).abs() / (q.d - p.d));
@@ -480,7 +576,9 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
             // two denser patches. Cover and station fractions are estimates.
             let dense = f > 0.24 && f < 0.43 || f > 0.8 && f < 0.91;
             // A margin that is left here is a field.
-            let threshold = if dense {
+            let threshold = if wild {
+                -1.1
+            } else if dense {
                 -0.5
             } else if margin.is_some() {
                 0.83
@@ -489,29 +587,29 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
             } else {
                 0.19
             };
-            if js::sin(s * 0.066 + bank * 3.) + js::sin(s * 0.31 + bank) * 0.39 < scrub.next() * 0.88 + threshold {
+            if js::sin(s * 0.066 + bank * 3.) + js::sin(s * 0.31 + bank) * 0.39 < rng.next() * 0.88 + threshold {
                 continue;
             }
             let plant = |offset: f64, height: f64, width: f64| {
                 // Same two straight grades as the open bank in way.ts.
                 let y = if offset < 4.8 { -0.48 - (offset - 3.06) * 1.16 / 1.74 } else { -1.64 - (offset - 4.8) * 6.56 / 4.3 };
                 let pt = b.coord(d, axis(d) + side * offset, y);
-                let salt = scrub.next() * 4294967296.;
+                let salt = rng.next() * 4294967296.;
                 if land.as_ref().is_some_and(|land| !(land.planting_clear)(pt.x, pt.z, width)) {
                     return;
                 }
                 tree(b, pt.x, pt.y, pt.z, height, &random(salt), width, true);
             };
-            plant(4.43 + scrub.next() * 0.53, 1.6 + scrub.next() * 1.92, 1.72 + scrub.next() * 1.3);
-            if dense && scrub.next() < 0.53 {
-                plant(5.21 + scrub.next() * 0.64, 3.2 + scrub.next() * 2.3, 2.5 + scrub.next() * 1.5);
+            plant(4.43 + rng.next() * 0.53, 1.6 + rng.next() * 1.92, 1.72 + rng.next() * 1.3);
+            if (dense || wild) && rng.next() < 0.53 {
+                plant(5.21 + rng.next() * 0.64, 3.2 + rng.next() * 2.3, 2.5 + rng.next() * 1.5);
             }
         }
     }
     let rng = random((a * 7919.).floor() + side * 377.);
     let mut d = a + rng.next();
     while d < z {
-        let patch = 0.49 + 0.26 * js::sin(d * 0.47 + side) + 0.31 * js::sin(d * 0.124 + side * 2.);
+        let patch = (if wild { 0.72 } else { 0.49 }) + 0.26 * js::sin(d * 0.47 + side) + 0.31 * js::sin(d * 0.124 + side * 2.);
         if rng.next() <= patch {
             let wall = runs.iter().any(|r| d >= r.a && d <= r.z);
             let u = 2.97 + rng.next() * if wall { 0.13 } else { 0.72 };
@@ -522,7 +620,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
                 grass_clump(b, d, axis(d) + side * inner, -0.31 - (inner - 1.72) * 0.13 / 0.81, 0.09 + rng.next() * 0.18, &rng);
             }
         }
-        d += 0.27 + rng.next() * 0.8;
+        d += (0.27 + rng.next() * 0.8) * if wild { 0.6 } else { 1. };
     }
     false
 }

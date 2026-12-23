@@ -212,8 +212,15 @@ fn voices_are_converted_without_images() {
         (0..22050).map(move |i| (i as f64 * hz / rate * std::f64::consts::TAU).sin())
     };
     let x: Vec<f32> = tone(5000., 22050.).map(|v| v as f32).collect();
-    let [left, right] = music::resample(&x, 22050.);
-    assert!(left.len() == 48000 && left == right);
+    let left = music::Converter::new(22050.).convert(&x, true);
+    assert_eq!(left.len(), 48000);
+    // The same in pieces.
+    let (mut converter, mut pieces) = (music::Converter::new(22050.), Vec::new());
+    for part in x.chunks(701) {
+        pieces.extend(converter.convert(part, false));
+    }
+    pieces.extend(converter.convert(&[], true));
+    assert!(pieces == left);
     let worst = left[200..20000]
         .iter()
         .zip(tone(5000., 48000.).skip(200))

@@ -15,6 +15,7 @@ use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
+use super::stations::town::named_row;
 use super::street_finish::Streets;
 use super::subway_entrances::{has_entrance, subway_entrances};
 use crate::course::Course;
@@ -25,7 +26,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
-const TILE: f64 = 176.;
+pub const TILE: f64 = 176.;
 type Key = (i32, i32);
 fn key(x: f64, z: f64) -> Key {
     ((x / TILE).floor() as i32, (z / TILE).floor() as i32)
@@ -49,6 +50,7 @@ impl Blocks {
         let mut order = vec![];
         for mut b in rows {
             dangsan_infill(&mut b);
+            named_row(&mut b);
             if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
                 continue;
             }
@@ -476,7 +478,7 @@ mod tests {
     use crate::geom::Matrix4;
     use crate::model::{Instance, Shape};
     use crate::oracle::{Value, check, course};
-    use crate::scene::road_network::tests::{data, network};
+    use crate::scene::road_network::tests::network;
     use crate::scene::seoul_facades::{
         load_seoul_trees,
         tests::{Ground, covered, merged, mode, park},

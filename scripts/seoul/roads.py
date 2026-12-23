@@ -45,7 +45,9 @@ for w in stream.with_filter(osmium.filter.KeyFilter('building','highway')):
     p=w.nodes[0]
     cell=tile((p.lon-126.978)*88400,(37.566-p.lat)*110990)
     if cell not in far:continue
-    if kind in streets and not w.tags.get('tunnel'):
+    # A street through a building is on the ground. Achasan-ro runs under the
+    # whole of Guui station this way. Every other tunnel value goes below it.
+    if kind in streets and w.tags.get('tunnel','no') in ('no','building_passage'):
         if cell not in near and streets[kind]<10:continue
         reverse=w.tags.get('oneway')=='-1'
         one=reverse or w.tags.get('oneway') in ('yes','true','1') or (not w.tags.get('oneway') and (kind=='motorway' or w.tags.get('junction')=='roundabout'))
