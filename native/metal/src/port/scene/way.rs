@@ -27,6 +27,7 @@ use super::daebang::daebang_underpass;
 use super::line1_lineside::line1_lineside;
 use super::noryangjin_market::noryangjin_market;
 use super::open_bank::{CUTTING_CAP, CUTTING_WALL, open_bank_at};
+use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
     PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, rail_pier_site, rail_viaduct, suburban_bank,
@@ -2119,6 +2120,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         }
         portal(b, d, is_tube(c, d), out);
     }
+    draw_hapjeong_hood(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
     let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);

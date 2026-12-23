@@ -18,7 +18,7 @@ use super::nine_station::nine_station;
 use super::open_station::{noryangjin_aprons, open_station, stair_wells, station_doors, Apron};
 use super::platform_access::{below_concourse, pierce, register_exits, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
-use super::platform_finish::{self, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Wall, TACTILE_TINT};
+use super::platform_finish::{self, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
 use super::platform_screens::single_board;
 use super::stations;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
@@ -787,8 +787,18 @@ impl Core {
             }
             if let Some(inlay) = self.finish.and_then(|p| p.inlay).filter(|_| !self.outdoor) {
                 // Dark granite bands cross the platform at every column.
-                for i in js::upto(-js::floor((st.half - 3.) / 6.2), f64::INFINITY, 1.).take_while(|i| i * 6.2 < st.half - 3.) {
-                    b.face(platform_finish::PAVING, st.d + i * 6.2, (left + right) / 2., f + 0.003, right - left - 1.9, 0.6, 0., inlay, -HALF);
+                let feet = || js::upto(-js::floor((st.half - 3.) / 6.2), f64::INFINITY, 1.).take_while(|i| i * 6.2 < st.half - 3.);
+                let mid = (left + right) / 2.;
+                let margin = if self.finish.is_some_and(|p| p.doors == Some(Doors::Pads)) { 0.24 } else { 1.9 };
+                for i in feet() {
+                    b.face(platform_finish::PAVING, st.d + i * 6.2, mid, f + 0.003, right - left - margin, 0.6, 0., inlay, -HALF);
+                }
+                if side > 0. && self.finish.is_some_and(|p| p.row == Some(Row::Centre)) {
+                    // Another band joins the columns, over a square around each foot.
+                    b.sweep(platform_finish::PAVING, a, z, &[P(mid - 0.3, f + 0.005), P(mid + 0.3, f + 0.005)], inlay, 1.6, 3.2);
+                    for i in feet() {
+                        b.face(platform_finish::PAVING, st.d + i * 6.2, mid, f + 0.007, 1.8, 1.8, 0., inlay, -HALF);
+                    }
                 }
             }
             if let Some(pattern) = pattern.as_ref().filter(|_| self.finish.is_some()) {
@@ -1823,7 +1833,9 @@ impl Core {
         } else {
             (self.wall - e) / 2.
         };
-        let row = isle && self.finish.is_some_and(|p| p.row);
+        let row = self.finish.and_then(|p| p.row).filter(|_| isle);
+        let middle = row == Some(Row::Centre);
+        let row = row.is_some();
         let column = if row {
             center
         } else if s > 0. {
@@ -2023,6 +2035,7 @@ impl Core {
                     Some(Clad::Marble) => mat("post-marble"),
                     Some(Clad::Stone) => mat("post-stone"),
                     Some(Clad::Reed) => mat("post-reed"),
+                    Some(Clad::Bond) => mat("post-bond"),
                     Some(Clad::Tile) => mat(if round { "post-tile" } else { "post-tile-flat" }),
                     Some(Clad::Steel) => Mat::STEEL,
                     _ if self.luxury => Mat::STEEL,
@@ -2207,6 +2220,10 @@ impl Core {
                     let label = if x == column { self.labels.pole } else { self.labels.far_pole };
                     b.wrap(Mat::STEEL, d, x, f + 1.62, r - 0.003, height + 0.03, delta * HALF, 0x8d979b);
                     b.wrap(label, d, x, f + 1.62, r, height, delta * HALF, WHITE);
+                    if middle {
+                        b.wrap(Mat::STEEL, d, x, f + 1.62, r - 0.003, height + 0.03, -delta * HALF, 0x8d979b);
+                        b.wrap(self.labels.far_pole, d, x, f + 1.62, r, height, -delta * HALF, WHITE);
+                    }
                 } else if self.korea {
                     let (width, height) = self.labels.column.as_ref().map_or((0.5, 0.667), |c| (c.width, c.height));
                     b.box_(Mat::STEEL, d, sign_x, f + 1.6, 0.042, height + 0.037, width + 0.036, 0x8d979b);
@@ -2703,7 +2720,7 @@ impl Core {
                 let glow = self.finish.map_or(1., |p| p.ceiling);
                 let columns = if s > 0. { js::max(0.4, gap / 2. - self.edge - 2.5) } else { 0. };
                 let dir = self.c.dir;
-                form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, row: self.finish.is_some_and(|p| p.row), ceiling, glow, lights, columns, stairs });
+                form_ceiling(b, form, &Room { a, z, f: self.floor, y, d: st.d, wall, far_wall, gap, aprons, side: s, single: self.single, mixed: self.mixed, dir, row: self.finish.is_some_and(|p| p.row == Some(Row::Single)), ceiling, glow, lights, columns, stairs });
             }
             let mesh = survey.mesh == Some(true);
             let pitch = if mesh { 0.42 } else { 0.21 };

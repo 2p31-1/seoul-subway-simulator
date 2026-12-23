@@ -55,6 +55,7 @@ pub mod gwangmyeong;
 pub mod gyeonggang;
 pub mod gyeongin_station;
 pub mod gyeongui;
+pub mod hapjeong_hood;
 pub mod gyeongwon_river;
 pub mod gyeongwon_road;
 pub mod gyeongwon_station;

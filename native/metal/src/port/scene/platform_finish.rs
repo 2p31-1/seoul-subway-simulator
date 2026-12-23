@@ -97,6 +97,8 @@ pub enum Clad {
     Tile,
     /// Small square tiles.
     Small,
+    /// Narrow upright tiles, each file half a tile off the next.
+    Bond,
     Brick,
     Panel,
     Steel,
@@ -114,6 +116,24 @@ pub enum Doors {
     /// One row of pads, only drawn on Korail platforms.
     #[serde(skip)]
     Single,
+}
+/// A single row of columns down the middle of an island.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(try_from = "serde_json::Value")]
+pub enum Row {
+    Single,
+    /// The floor bands and the name sheets join the columns as well.
+    Centre,
+}
+impl TryFrom<serde_json::Value> for Row {
+    type Error = String;
+    fn try_from(value: serde_json::Value) -> Result<Self, String> {
+        match &value {
+            v if v.as_u64() == Some(1) => Ok(Row::Single),
+            v if v.as_str() == Some("centre") => Ok(Row::Centre),
+            v => Err(format!("row {v}")),
+        }
+    }
 }
 /// Barrier on the platform edge where no train stops.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -134,8 +154,7 @@ struct Observation<'a> {
     /// Columns of the platform against the wall where a station has both an
     /// island and a side platform.
     facing: Option<Posts>,
-    /// 1 for a single row of columns down the middle of an island.
-    row: Option<u8>,
+    row: Option<Row>,
     clad: Option<Clad>,
     radius: Option<f64>,
     capital: Option<bool>,
@@ -156,10 +175,10 @@ struct Known {
     wall: Option<Wall>,
     posts: Option<Posts>,
     facing: Option<Posts>,
-    row: bool,
+    row: Option<Row>,
     clad: Option<Clad>,
     radius: Option<f64>,
-    capital: bool,
+    capital: Option<bool>,
     slab: Option<u32>,
     guide: Option<bool>,
     doors: Option<Doors>,
@@ -168,15 +187,38 @@ struct Known {
     seats: Option<&'static [u32]>,
     seats_back: Option<&'static [u32]>,
     ledge: Option<u32>,
-    stools: bool,
+    stools: Option<bool>,
     through: Option<Barrier>,
+}
+impl Known {
+    /// What `later` says goes before what is known so far.
+    fn with(self, later: Known) -> Known {
+        Known {
+            wall: later.wall.or(self.wall),
+            posts: later.posts.or(self.posts),
+            facing: later.facing.or(self.facing),
+            row: later.row.or(self.row),
+            clad: later.clad.or(self.clad),
+            radius: later.radius.or(self.radius),
+            capital: later.capital.or(self.capital),
+            slab: later.slab.or(self.slab),
+            guide: later.guide.or(self.guide),
+            doors: later.doors.or(self.doors),
+            floor: later.floor.or(self.floor),
+            inlay: later.inlay.or(self.inlay),
+            seats: later.seats.or(self.seats),
+            seats_back: later.seats_back.or(self.seats_back),
+            ledge: later.ledge.or(self.ledge),
+            stools: later.stools.or(self.stools),
+            through: later.through.or(self.through),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Finish {
     pub wall: Wall,
     pub posts: Posts,
-    /// A single row of columns down the middle of an island.
-    pub row: bool,
+    pub row: Option<Row>,
     pub clad: Clad,
     pub radius: f64,
     /// Square head that spreads under the ceiling.
@@ -215,24 +257,27 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
     for row in rows {
         let (seats, back) = (row.seats.map(list), row.seats_back.map(list));
         for id in row.ids {
-            let k = known.entry((trunk(row.route), id)).or_default();
-            k.wall = row.wall.or(k.wall);
-            k.posts = row.posts.or(k.posts);
-            k.facing = row.facing.or(k.facing);
-            k.row = row.row.map_or(k.row, |n| n == 1);
-            k.clad = row.clad.or(k.clad);
-            k.radius = row.radius.or(k.radius);
-            k.capital = row.capital.unwrap_or(k.capital);
-            k.slab = row.slab.map(hex).or(k.slab);
-            k.guide = row.guide.or(k.guide);
-            k.doors = row.doors.or(k.doors);
-            k.floor = row.floor.or(k.floor);
-            k.inlay = row.inlay.map(hex).or(k.inlay);
-            k.seats = seats.or(k.seats);
-            k.seats_back = back.or(k.seats_back);
-            k.ledge = row.ledge.map(hex).or(k.ledge);
-            k.stools = row.stools.unwrap_or(k.stools);
-            k.through = row.through.or(k.through);
+            // A row that names a branch stays with that branch.
+            let k = known.entry((row.route, id)).or_default();
+            *k = k.with(Known {
+                wall: row.wall,
+                posts: row.posts,
+                facing: row.facing,
+                row: row.row,
+                clad: row.clad,
+                radius: row.radius,
+                capital: row.capital,
+                slab: row.slab.map(hex),
+                guide: row.guide,
+                doors: row.doors,
+                floor: row.floor,
+                inlay: row.inlay.map(hex),
+                seats,
+                seats_back: back,
+                ledge: row.ledge.map(hex),
+                stools: row.stools,
+                through: row.through,
+            });
         }
     }
     known
@@ -347,7 +392,8 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
     let second = second_phase(route, id);
     let number = line(route).unwrap_or(0);
     let metro = (1..=4).contains(&number);
-    let known = KNOWN.get(&(trunk(route), id)).copied().unwrap_or_default();
+    let own = |route| KNOWN.get(&(route, id)).copied().unwrap_or_default();
+    let known = if route.len() > 2 { own(trunk(route)).with(own(route)) } else { own(route) };
     Some(Finish {
         wall: known.wall.unwrap_or(if number == 2 {
             Wall::Brick
@@ -361,7 +407,7 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
         row: known.row,
         clad: known.clad.unwrap_or(if second || matches!(number, 3 | 4) { Clad::Tile } else { Clad::Panel }),
         radius: known.radius.unwrap_or(if second { 0.53 } else if metro { 0.48 } else { 0.44 }),
-        capital: known.capital,
+        capital: known.capital == Some(true),
         slab: known.slab,
         round: (second || route == "K3").then_some(true),
         guide: known.guide.unwrap_or(!second && !metro && !["Ka", "Ki", "Kl", "Kn"].contains(&route)),
@@ -380,7 +426,7 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
         seats: known.seats,
         seats_back: known.seats_back,
         ledge: known.ledge,
-        stools: known.stools,
+        stools: known.stools == Some(true),
         through: known.through,
     })
 }
@@ -773,6 +819,10 @@ pub fn finish_materials(kit: &Surfaces) {
         let mut small = post.copy();
         small.repeat = v2(8.25, 7.);
         set("post-small", small, 0.28, 0.02);
+        // Upright tiles of 0.07 × 0.2 m, each file half a tile off the next.
+        let mut upright = tiles(8, 2, 4., "#4d4b47", true);
+        upright.repeat = v2(6., 12.);
+        joined("post-bond", upright);
         joined("post-tile", post);
         joined("post-tile-flat", face);
         // Bricks of 0.2 × 0.07 m in running bond around the City Hall columns.
@@ -926,6 +976,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         8 if id == "821" => Some(CREAM),
         8 if number.is_some_and(|n| n >= 810) => Some(SLATE),
         8 => Some(TAUPE),
+        // Sindorim: white frames on the loop, black ones on the branch.
+        2 if id == "234" => Some(if route == "K2D" { DARK } else { WHITE }),
         2 => Some(DoorFinish { frame: 0x8e9295, glass: 0x8b9da0, ..PALE }),
         _ => None,
     }
@@ -1034,7 +1086,11 @@ mod tests {
                     colors(p.seats_back),
                     p.ledge.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),
                     p.doors.map_or(Value::Null, |d| format!("{d:?}").to_lowercase().as_str().into()),
-                    if p.row { 1_f64.into() } else { Value::Null },
+                    match p.row {
+                        Some(Row::Single) => 1_f64.into(),
+                        Some(Row::Centre) => "centre".into(),
+                        None => Value::Null,
+                    },
                     p.through.map_or(Value::Null, |t| format!("{t:?}").to_lowercase().as_str().into()),
                     if p.capital { true.into() } else { Value::Null },
                     p.slab.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),

@@ -645,7 +645,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The map draws one island at Sinjung-dong and Bucheon City Hall, but
         // photos show a wall opposite the doors with signs for both directions.
         let walled = key == "K7" && matches!(code, "754" | "755");
+        // The Sinjeong branch has a side platform of its own above the loop.
+        let sinjeong = key == "K2D" && name == "신도림";
         let island = if jangam
+            || sinjeong
             || dobongsan
             || walled
             || yongsan

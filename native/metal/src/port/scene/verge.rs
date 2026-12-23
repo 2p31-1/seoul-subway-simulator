@@ -2,6 +2,7 @@
 use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
+use super::hapjeong_hood::hapjeong_hood;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::seoul_facades::tree;
 use super::turnout::Axis;
@@ -157,6 +158,7 @@ pub fn dangsan_wall(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> bool {
     let panel = |d: f64| (d - start) * c.dir / 5.;
     let first = panel(if c.dir > 0. { a } else { z });
     let last = panel(if c.dir > 0. { z } else { a });
+    let hood = hapjeong_hood(c);
     let mut covered = 0.;
     for n in js::max(0., first.floor()) as usize..DANGSAN_LENGTH - 1 {
         let i = n as f64;
@@ -168,6 +170,12 @@ pub fn dangsan_wall(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> bool {
             continue;
         }
         let (lo, hi) = (js::max(first, i), js::min(last, i + 1.));
+        // The tall faces at the north end belong to the hood over both tracks.
+        let at = start + 5. * c.dir * (lo + hi) / 2.;
+        if hood.as_ref().is_some_and(|h| at > h.a && at < h.z) {
+            covered += hi - lo;
+            continue;
+        }
         let offset = |u: f64, t: f64, x: f64| {
             let d = start + 5. * c.dir * u;
             let f = u - i;
