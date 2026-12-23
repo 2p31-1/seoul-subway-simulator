@@ -26,6 +26,8 @@ final class NativeGameView: UIView {
         var links = 0
         /// What the engine knows about its sound, with the frame counter.
         var sound: String?
+        /// Slow frames, quality, heat and memory, at the same time.
+        var meter: String?
     }
     private struct Report: Decodable { var state: State }
     private struct Element: Decodable {
@@ -98,8 +100,9 @@ final class NativeGameView: UIView {
         link = nil
         guard window != nil else { return }
         let link = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick))
-        // An iPad with 120 Hz would get warm for little gain.
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        // A screen with 120 Hz would get warm for little gain. No less than
+        // 60 either: the engine draws less before the system has to slow down.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -262,14 +265,17 @@ final class NativeGameView: UIView {
         if before.links != state.links, let link = state.link { onLink?(link) }
         if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
         if before.field != state.field { keyboard.show(state.field) }
-        if before.sound != state.sound { tell(state.sound) }
+        if (before.sound, before.meter) != (state.sound, state.meter) { tell() }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
     }
 
-    /// The state of the sound below the counter, for reports from testers.
+    /// How well it runs and the state of the sound below the counter, for
+    /// reports from testers.
     private var notice: UILabel?
-    private func tell(_ sound: String?) {
-        guard let sound, !sound.isEmpty else {
+    private func tell() {
+        let sound = state.sound.map { "\(AudioSession.shared.describe())\n\($0)" }
+        let lines = [state.meter, sound].compactMap(\.self).filter { !$0.isEmpty }
+        guard !lines.isEmpty else {
             notice?.removeFromSuperview()
             notice = nil
             return
@@ -287,7 +293,7 @@ final class NativeGameView: UIView {
             return label
         }()
         notice = label
-        label.text = "\(AudioSession.shared.describe())\n\(sound)"
+        label.text = lines.joined(separator: "\n")
         let room = bounds.inset(by: safeAreaInsets)
         if AudioSession.hushed { NSLog("SeoulMetal sound: %@", label.text ?? "") }
         let size = label.sizeThatFits(CGSize(width: room.width * 0.6, height: .infinity))

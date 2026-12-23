@@ -6,6 +6,7 @@ mod film;
 pub mod frame;
 pub mod gate;
 pub mod gpu;
+pub mod grade;
 mod material;
 mod msl;
 mod native;

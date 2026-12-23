@@ -355,6 +355,7 @@ pub struct Renderer {
     blank: Blank,
     film: Option<Film>,
     samples: u32,
+    pub(super) grade: super::grade::Grade,
     drawing: [u32; 2],
     /// 처음 보는 셰이더를 기다렸다가 그린다.
     patient: bool,
@@ -654,6 +655,7 @@ impl Renderer {
             blank,
             film: None,
             samples: 4,
+            grade: Default::default(),
             drawing: [0; 2],
             patient: true,
             warmed: [false; 2],
@@ -1803,8 +1805,7 @@ impl Renderer {
     }
 
     /// `projectObject`와 렌더 목록 정렬.
-    fn visible(&self, list: &[u32], camera: &DMat4) -> [Vec<u32>; 2] {
-        let frustum = Frustum::new(*camera);
+    fn visible(&self, list: &[u32], camera: &DMat4, frustum: &Frustum) -> [Vec<u32>; 2] {
         let mut out = [vec![], vec![]];
         for id in list {
             let Some(d) = self.draws.get(id) else {
@@ -2100,11 +2101,12 @@ impl Renderer {
         if let Some((lod, _)) = reach {
             values.insert("web_envMapMaxLod".into(), vec![lod as f64]);
         }
+        let least = self.grade.least();
         let mut c = Context {
             values,
             view: p.camera.view,
             lights,
-            frustum: Frustum::new(p.camera.projection * p.camera.view),
+            frustum: Frustum::new(p.camera.projection * p.camera.view).over(least, &p.camera.projection, size[1]),
             fog: p.fog.is_some(),
             environment: p.environment.filter(|_| reach.is_some()),
             reach,
@@ -2116,7 +2118,7 @@ impl Renderer {
         let class = self.class(&c);
         let mut list = p.list.clone();
         self.add_native(&mut list, &p.hidden, p.camera.layers as u32, p.camera.world.w_axis.truncate());
-        let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view));
+        let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view), &c.frustum);
         let mut list = vec![];
         for id in solid.into_iter().chain(clear) {
             let d = self.draws[&id].clone();
@@ -2327,7 +2329,7 @@ impl Renderer {
         self.samples = if self.frame.quality == "low" { 1 } else { 4 };
         let stale = |f: &Film| (f.size, f.shown, f.samples) != (inner, size, self.samples);
         if self.film.as_ref().is_none_or(stale) {
-            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples));
+            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples, self.film.as_ref()));
         }
         if self.drawing != inner {
             // 점 크기가 그리는 높이를 따른다.
@@ -2338,6 +2340,7 @@ impl Renderer {
         self.receive_photos(false);
         self.fold_on();
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        self.gpu.clock.begin(&mut encoder, self.gpu.profiler.is_some());
         if self.patient {
             self.prepare_skies(&mut encoder);
         }
@@ -2464,6 +2467,7 @@ impl Renderer {
             stats.awaited = start.elapsed().as_secs_f64() * 1e3;
         }
         self.gpu.gate.send(&self.gpu.queue, uploads.into_iter().chain([commands]));
+        self.gpu.clock.sent();
         stats.skipped = self.failures.clone();
         stats.waiting = std::mem::take(&mut self.waiting);
         self.late = stats.waiting > 0;
