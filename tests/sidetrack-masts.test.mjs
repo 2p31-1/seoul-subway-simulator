@@ -5,6 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {onPlatform} from '../src/scene/sidetrack-support.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
+import {fourAprons} from '../src/scene/wide-yards.ts'
 
 const db=JSON.parse(readFileSync('public/data/seoul.json','utf8'))
 
@@ -18,7 +19,10 @@ test('masts of the mapped sidings keep off both platforms and may stand beyond t
         const d=st.d+st.half*k
         assert.ok(at(d,siding/2)&&at(d,gap-siding/2),name+' island')
       }
-      assert.ok(!at(st.d,Math.min(0,gap)-3)&&!at(st.d,Math.max(0,gap)+3))
+      // High islands stand outside both roads.
+      const [near,far]=fourAprons(c,st)
+      assert.ok(at(st.d,near.left+.5)&&at(st.d,far.right-.5))
+      assert.ok(!at(st.d,near.left-1)&&!at(st.d,far.right+1))
       assert.ok(!at(st.d+st.half+20,siding/2))
     }
     const side=c.stations.find(s=>s.stop.name==='세마')
