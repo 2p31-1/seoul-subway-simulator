@@ -164,7 +164,7 @@ function frame(b:Batch,d:number,{plan,mid,at}:SuinRoof,cuts:number[],color:numbe
 
 function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan,centre:number){
   const {kind,eave}=plan
-  const panel={hall:0xcdc8ba,truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
+  const panel={hall:0xcdc8ba,truss:0xe3e0d8,gable:0xa7a49b,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
   const pane=kind==='truss'?0xb6d6d6:0x9fcfc6,metal=kind==='gable'?0x7b7d7e:0xd2d4d2
   const sill=f+(kind==='shell'||kind==='hall'?1.15:kind==='gable'?.95:kind==='truss'?.5:1.25)
   const head=kind==='tent'?f+3.1:kind==='wing'?f+3.2:kind==='gable'?f+2.35:eave
@@ -173,7 +173,8 @@ function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan
   b.sweep('glass',a,z,[[x,sill],[x,head]],pane)
   if(kind==='gable'){
     b.sweep('base',a,z,[[x,head],[x,eave],[x-s*.12,eave],[x-s*.12,head]],panel,1.6)
-    for(let y=head+.5;y<eave;y+=.5)b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.03]],0x6f6d6a)
+    for(let y=head+.5;y<eave;y+=.5)b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.03]],0x7d7a74)
+    for(let y=-2.7;y<sill-.1;y+=.5)b.sweep('base',a,z,[[x+s*.056,y],[x+s*.056,y+.03]],0x7d7a74)
   }
   const rows=kind==='shell'||kind==='hall'?[sill,f+1.95,f+3.5,head-.06]:kind==='truss'?[sill,f+1.35,f+2.6,f+3.9,head-.06]:[sill,(sill+head)/2,head-.06]
   for(const y of rows)b.sweep('paint',a,z,[[x-s*.06,y],[x-s*.06,y+.07],[x+s*.05,y+.07]],metal)
@@ -187,6 +188,9 @@ function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan
       b.quad('glass',u,v,w,q,0xa9d6c8)
       const o=(p:number,y:number)=>b.coord(p,x+s*.03,y)
       b.quad('glass',o(d+t,head),o(d+t+.34,head),o(d+t+1.5,eave-.3),o(d+t+1.16,eave-.3),0x86b7ab)
+      // Outside, the strip goes on down to the soffit of the hall (25055, 38984).
+      const g=(y:number)=>d+t+1.16*(y-head)/(eave-.3-head),e=(p:number,y:number)=>b.coord(p,x+s*.07,y)
+      b.quad('steel',e(g(-3.1),-3.1),e(g(-3.1)+.34,-3.1),e(g(sill)+.34,sill),e(g(sill),sill),0x4f8a82)
     }
   }
   if(kind==='wing'){
@@ -255,7 +259,7 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
   const u=Math.max(a,st.d-span/2),v=Math.min(z,st.d+span/2)
   const foot=Math.min(...[u,st.d,v].map(d=>railFoot(b.course,d,mid,-30,r-l,1)))
   if(foot>-4.6)return
-  const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
+  const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa7a49b,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
   const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x7d9fa8,wing:0x5d7f72,vault:0x5a4338}[kind]
   if(kind==='truss'||kind==='tent'||kind==='wing'){
     // The hall under Incheon Nonhyeon hangs above the street.
@@ -286,6 +290,13 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
       for(let i=0;i<=n;i++)b.box('base',u+(v-u)*i/n,x+s*.14,(foot-3.1)/2,.36,-3.1-foot,.62,0xd3d0c7)
     }else b.sweep('base',u,v,[[x,foot],[x,-3.1]],wall,1.6)
     for(let y=foot+1.3;y<-3.2;y+=1.3)b.sweep('base',u,v,[[x+s*.006,y],[x+s*.006,y+.025]],0x9b9890)
+    // Dark teal glazing on both sides of the doors at Hogupo.
+    if(kind==='gable')for(const o of [-1,1]){
+      const w=span/2-11,d=st.d+o*(11+w/2),n=Math.round(w/1.5)
+      b.box('steel',d,x+s*.03,(foot-3.4)/2+.1,.05,-3.6-foot,w,0x2f5f5c)
+      for(let i=0;i<=n;i++)b.box('paint',d-w/2+w*i/n,x+s*.07,(foot-3.4)/2+.1,.05,-3.6-foot,.07,0x8fa09d)
+      for(let y=foot+1.5;y<-3.8;y+=1.5)b.box('paint',d,x+s*.07,y,.05,.07,w,0x8fa09d)
+    }
     entrance(b,st,kind,labels,x,s,foot,trim)
   }
   for(const d of [u,v])b.box('base',d,mid,(foot-1.36)/2,r-l-.3,-1.36-foot,.12,wall)
@@ -317,7 +328,7 @@ function entrance(b:Batch,st:Platform,kind:Kind,labels:Signs,x:number,s:number,f
   gateBoard(b,labels.entrance,d,x+s*(reach+.08),foot+3.4+canopy/2,canopy>.8?7.4:5.2,s)
   if(kind==='shell'){
     if(labels.exterior)b.face(labels.exterior,d,x+s*.05,y,8.2,1.64,s*PI/2)
-  }else letters(b,labels.exterior,d,x+s*(kind==='vault'||kind==='tent'?.42:.06),y,letter,s)
+  }else if(kind!=='gable')letters(b,labels.exterior,d,x+s*(kind==='vault'||kind==='tent'?.42:.06),y,letter,s)
   if(depth)pave(b,d-25,d+25,x+s*.1,x+s*depth,paving)
   if(kind==='vault'){
     pylon(b,labels.pylon,d+b.course.dir*s*7.5,x+s*9)
