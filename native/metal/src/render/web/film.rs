@@ -2,7 +2,7 @@
 use super::{
     gate::Gate,
     gpu::{Fill, Gpu, Shape, Values, firm},
-    program::{LIBRARY, Params},
+    program::{FILM, Params},
     scn::Frame,
 };
 use wgpu as g;
@@ -185,7 +185,7 @@ impl Film {
                        format| {
             let params = Params::film(name);
             let shader = gpu
-                .shader(&params, "", 0, &LIBRARY.film[name])
+                .shader(&params, "", 0, &FILM[name])
                 .unwrap_or_else(|e| panic!("{e}"));
             let values: Values = values.iter().map(|(k, v)| (k.to_string(), v.to_vec())).collect();
             gpu.fill(

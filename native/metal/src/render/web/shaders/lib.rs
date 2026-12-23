@@ -4,7 +4,7 @@ pub mod glsl;
 pub mod program;
 pub mod skins;
 
-use program::{LIBRARY, Params, Source, assemble};
+use program::{FILM, LIBRARY, Params, Source, assemble};
 
 /// 변형의 GLSL을 조립해 번역한다.
 pub fn translate(params: &Params, key: &str, source: &Source) -> Result<glsl::Program, String> {
@@ -33,11 +33,11 @@ pub fn named(params: &Params, key: &str) -> Option<(u64, Source)> {
 
 /// 재질과 상관없이 늘 쓰는 셰이더: 하늘, 환경맵 필터, 후처리.
 pub fn passes() -> Vec<(Params, &'static Source)> {
-    let film = LIBRARY.film.iter().filter(|(name, _)| *name != "dissolve").map(|(name, s)| (Params::film(name), s));
+    let film = FILM.iter().filter(|(name, _)| *name != "dissolve").map(|(name, s)| (Params::film(name), s));
     let filters = LIBRARY.pmrem.iter().map(|(name, s)| (Params::faces(name), s));
     let mut out: Vec<_> = film.chain(filters).collect();
     out.push((Params::faces("CubemapFromEquirect"), &LIBRARY.sky));
-    out.push((Params::faces("Station radiance"), &LIBRARY.film["dissolve"]));
+    out.push((Params::faces("Station radiance"), &FILM["dissolve"]));
     out.push((Params::background(), &LIBRARY.library["BackgroundCubeMaterial"]));
     out
 }

@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 description = "Signs, maps and displays drawn with CoreGraphics and CoreText"
-build = "build.rs"
 
 [lib]
 path = "lib.rs"

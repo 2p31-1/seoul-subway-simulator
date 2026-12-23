@@ -1,0 +1,44 @@
+
+uniform sampler2D zMap;
+uniform vec2 px;
+uniform vec2 planes;
+uniform float radius;
+varying vec2 vUv;
+float h(vec2 p){return fract(52.982*(fract(dot(p,vec2(.06711056,.00583715)))));}
+float z(vec2 p){
+  float v=textureLod(zMap,p,0.).x;
+  return planes.x*planes.y/(planes.y-v*(planes.y-planes.x));
+}
+// Screen-space contact shading, with a bounded physical radius.
+// Reject discontinuities rather than darkening the far tunnel behind handrails.
+float cavity(vec2 p) {
+  float a=z(p);
+  if(a>46.)return 1.;
+  float window=clamp(radius/a,3.,57.);
+  float result=0.;
+  float rand=h(floor(p/px));
+  vec2 d=vec2(cos(rand*6.283),sin(rand*6.283));
+  mat2 turn=mat2(-.73736888,.67549029,-.67549029,-.73736888);
+  for(int i=0;i<12;i++){
+    float x=(float(i)+.68)/12.;
+    float rad=1.35+window*x*x;
+    vec2 delta=d*rad*px;
+    float pos=a-z(p+delta);
+    float neg=a-z(p-delta);
+    float bias=a*.00075+.0004;
+    float r=rad*a*px.y*.84;
+    float lo=clamp((pos-bias)/(r+.0001),-1.,1.);
+    float hi=clamp((neg-bias)/(r+.0001),-1.,1.);
+    float occ=max(0.,lo+hi);
+    float dist=min(pos>0.?pos:1.,neg>0.?neg:1.);
+    result+=occ*(1.-smoothstep(.085,.48,dist));
+    d=turn*d;
+  }
+  return clamp(1.-result*.084,.35,1.);
+}
+
+void main(){
+  float ao=cavity(vUv);
+  float depth=log2(1.+min(50.,z(vUv)))/6.;
+  gl_FragColor=vec4(ao,depth,0.,1.);
+}
