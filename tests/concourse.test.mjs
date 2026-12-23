@@ -186,6 +186,8 @@ test('colours of halls name real stations once',()=>{
       if(k==='band'){assert.equal(v,'none');continue}
       if(k==='tall'){assert.ok(v>2&&v<5);continue}
       if(k==='cladding'){assert.equal(v,'panel');continue}
+      // Hoops follow each other up the column without touching.
+      if(k==='hoops'){v.forEach(([at,deep,c],i)=>{assert.match(c,/^#[0-9a-f]{6}$/);assert.ok(at-deep/2>=.14&&(!i||at-deep/2>=v[i-1][0]+v[i-1][1]/2-1e-6),id)});continue}
       if(k==='gallery'){assert.ok(['glass','bars'].includes(v)&&paint.tall);continue}
       assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter','lattice'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }

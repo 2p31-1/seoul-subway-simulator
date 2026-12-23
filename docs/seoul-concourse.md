@@ -90,3 +90,14 @@
 
 ## 확인 방법
 `node scripts/seoul/audit-walk.mjs <노선> --only <역>`이 거리 → 대합실 → 승강장 → 거리로 걸어 본다. `tests/concourse.test.mjs`는 배치와 머리 위 여유, 출구 왕복을 본다.
+
+### 기둥 띠 (`hoops`)
+띠마다 높이, 폭, 색을 적는다. 값은 사진에서 눈으로 어림했다.
+
+| 역 | 기둥 | 자료 |
+|---|---|---|
+| 성신여대입구 418 | 갈색 기둥 위쪽의 넓은 구리 띠와 짙은 홈 두 곳, 은색 줄 네 가닥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222719326440) |
+| 대공원 437 | 붉은 벽돌색 타일에 밝은 띠 다섯 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721735668) |
+| 범계 442 | 누런 타일 아래쪽의 회백색 조각과 주황 띠 두 벌 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721817835) |
+
+삼각지 428의 벽은 어두운 화면에서 검붉게 보여 벽돌색을 밝혔다. [사진](https://commons.wikimedia.org/wiki/File:Samgak03.jpg)
