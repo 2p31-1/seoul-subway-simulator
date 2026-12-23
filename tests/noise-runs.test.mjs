@@ -124,3 +124,16 @@ test('Hanyang has two folded panes opposite a low ribbed face; Jamsillaru is dee
     assert.ok(xs.length>60&&Math.max(...xs)-Math.min(...xs)>.09)
   }
 })
+
+test('tall panes line both sides from Daerim to the Sindorim portal, open over the two bridges',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K2',dir,dir>0?'대림':'신도림')
+    const a=c.stations.find(s=>s.stop.name==='대림'),b=c.stations.find(s=>s.stop.name==='신도림'&&Math.abs(s.index-a.index)===1)
+    const at=t=>barriers(c,a.d+(b.d-a.d)*t-1,a.d+(b.d-a.d)*t+1).filter(r=>r.style==='tallPane')
+    for(const t of [.2,.45,.6]){
+      const sides=at(t).flatMap(r=>r.side===0?[-1,1]:[r.side])
+      assert.deepEqual(sides.sort((x,y)=>x-y),[-1,1],`${dir} ${t}`)
+    }
+    for(const t of [.37,.52])assert.deepEqual(at(t),[])
+  }
+})
