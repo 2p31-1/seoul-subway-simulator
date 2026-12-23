@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 const PALE: u32 = 0xe9e8e3;
 const DARK: u32 = 0x2a2826;
-const BRICK: u32 = 0xf4deb6;
+const BRICK: u32 = 0xfff0cb;
 
 /// Daylight behind the windows of the road side. A camera set for the lamps
 /// sees them burnt out, with the street faint behind. Only its inner face
@@ -89,7 +89,10 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.box_(Mat::RUBBER, d, x(0.21), f + 0.06, 0.16, 0.12, 0.64, DARK);
             }
             if near > 11. && near < 48. && i % 2. == 0. {
-                b.pole(Mat::PAINT, d, x(1.55), (f + c) / 2., 0.41, c - f, 0xccd8d6);
+                b.pole(Mat::PAINT, d, x(1.55), (f + c) / 2., 0.41, c - f, 0xe9ebe7);
+                for k in (0..6).map(|k| f64::from(k) * js::PI / 3. + 0.26) {
+                    b.box_(Mat::STEEL, d + js::cos(k) * 0.408, x(1.55 + js::sin(k) * 0.408), (f + c) / 2., 0.012, c - f, 0.012, 0xa9b1af);
+                }
                 for y in [0.75, 1.5, 2.25] {
                     b.pole(Mat::STEEL, d, x(1.55), f + y, 0.413, 0.012, 0x9ba5a3);
                 }
