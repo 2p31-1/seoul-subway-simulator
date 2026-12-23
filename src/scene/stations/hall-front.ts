@@ -128,3 +128,64 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
   b.box('paint',d,q,foot+2.42,3.46,.46,.1,0xb9bebf)
   b.face(band,d+way*.06,q,foot+2.42,3.36,.392,way>0?PI:0)
 }
+
+/** Middle of the Jemulpo front (#23351, #24556): a redder wall between two
+ *  taller piers, small square windows, and doors under a strip of glass. */
+export function frontBlock(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,half=15,pier=5.4,foot=2.2,q=axis(d)+x,paint=hall.block!
+  const top=hall.top+1.1,high=hall.top+2.3,out=1.35
+  b.box('front-panel',d,q+s*out/2,(foot+top)/2,out,top-foot,half*2-pier,paint)
+  for(const k of [-1,1]){
+    const u=d+k*half,face=q+s*(out+.55)
+    b.box('front-panel',u,q+s*(out+.55)/2,(low+high)/2,out+.55,high-low,pier,paint)
+    b.box('base',u,q+s*(out+.55)/2,high+.09,out+.75,.18,pier+.2,0xe0a595)
+    // A plain ring is set in the panels near the top.
+    for(let i=0;i<20;i++){
+      const at=(j:number)=>b.coord(u+1.45*Math.cos(j*PI/10),face+s*.03,hall.top-1.5+1.45*Math.sin(j*PI/10))
+      b.rod('paint',at(i),at(i+1),.035,0x9d5c52)
+    }
+  }
+  const front=q+s*(out+.03)
+  for(let i=0;i<4;i++){
+    const u=d+(i-1.5)*4.9
+    b.box('steel',u,front,hall.top-2.1,.07,1.7,1.9,hall.glass)
+    for(const o of [-1,1])b.box('steel',u+o*.98,front+s*.03,hall.top-2.1,.06,1.8,.07,0x9ba1a3)
+  }
+  b.box('steel',d,front,4.15,.07,1.25,half*2-pier-1.4,hall.glass)
+  for(let i=0;i<=9;i++)b.box('steel',d+(i/9-.5)*(half*2-pier-1.4),front+s*.03,4.15,.06,1.25,.07,0x9ba1a3)
+  // Eave over the doors with the name.
+  b.box('base',d,q+s*2.05,2.55,1.5,.9,half*2-pier-.2,paint)
+  if(band)b.face(band,d,q+s*2.812,2.55,7.4,.86,s*HALF)
+}
+
+/** Lift shaft of glass between slender posts: Ganseok (#2532, #18554) with a
+ *  stepped cap, Hankuk Univ. of Foreign Studies (#18968) with a green one,
+ *  Baegun (#25335) level with the roof. Sizes are estimates. */
+export function liftTower(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number){
+  const {glass,crown,rise}=hall.lift!,low=-1.7,wide=2.7,high=hall.top+rise,q=axis(d)+x+s*(wide/2+.1)
+  b.box('steel',d,q,(low+high)/2,wide-.16,high-low,wide-.16,glass)
+  for(const u of [-1,1])for(const v of [-1,1])b.box('paint',d+u*(wide/2-.08),q+v*(wide/2-.08),(low+high)/2,.18,high-low,.18,0xc3c8c6)
+  const n=Math.round((high-low)/1.75)
+  for(let i=1;i<n;i++)b.box('paint',d,q,low+(high-low)*i/n,wide-.08,.09,wide-.08,0xc3c8c6)
+  b.box('cement',d,q,low-.9,wide+.1,2.4,wide+.1,0x9b978f)
+  for(let i=0;i<3;i++)b.box('paint',d,q,high+.16+i*.36,wide+.16+i*.18,.24,wide+.16+i*.18,crown)
+}
+
+/** Half-round window in a coloured surround above the eaves, Ganseok (#2532);
+ *  the top of the one towards exit 1 shows in #18554. */
+export function brow(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number){
+  const r=3.1,ring=.85,foot=hall.top-1.1,q=axis(d)+x+s*.32,n=14,paint=hall.brow!
+  const at=(i:number,k:number,face=q)=>b.coord(d-k*Math.cos(PI*i/n),face,foot+k*Math.sin(PI*i/n))
+  const both=(key:string,p:ReturnType<typeof at>[],color:number)=>{
+    b.quad(key,p[0],p[1],p[2],p[3],color);b.quad(key,p[3],p[2],p[1],p[0],color)
+  }
+  for(let i=0;i<n;i++){
+    both('steel',[at(i,.02),at(i+1,.02),at(i+1,r),at(i,r)],hall.glass)
+    both('paint',[at(i,r,q+s*.1),at(i+1,r,q+s*.1),at(i+1,r+ring,q+s*.1),at(i,r+ring,q+s*.1)],paint)
+    both('paint',[at(i,r+ring,q+s*.1),at(i+1,r+ring,q+s*.1),at(i+1,r+ring,q-s*.75),at(i,r+ring,q-s*.75)],paint)
+  }
+  for(let i=1;i<7;i++)b.rod('paint',at(i*2,.7,q+s*.05),at(i*2,r,q+s*.05),.045,0xe6ded2)
+  for(let i=0;i<n;i++)b.rod('paint',at(i,.7,q+s*.05),at(i+1,.7,q+s*.05),.045,0xe6ded2)
+  for(const k of [-1,1])b.box('paint',d+k*(r+ring+.75),q+s*.06,foot+.28,.24,.56,2.1,paint)
+  b.box('paint',d,q+s*.06,foot-.1,.24,.2,r*2+.4,paint)
+}

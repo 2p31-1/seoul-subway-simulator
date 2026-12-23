@@ -13,6 +13,14 @@ export type Hall={
   vault?:number
   /** Glazed drum over the middle of the roof. */
   drum?:number
+  /** Taller front standing before the middle of both street walls. */
+  block?:number
+  /** Glazed lift tower beside the street stairs. */
+  lift?:{glass:number;crown:number;rise:number}
+  /** Arched window over the eaves of both street walls. */
+  brow?:number
+  /** Overhang of the roof. */
+  eave?:number
   /** Glass of the barrel over the street stairs. */
   porch?:number
   /** Porch in front of the street doors. */
@@ -57,12 +65,12 @@ export const forms:Record<string,Form>={
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
   '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xd4d8d6}})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
-  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c})},
+  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2}})},
   '154':{roof:'fold',rows:1},
-  '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8})},
-  '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187})},
+  '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8,lift:{glass:0x5c8c80,crown:0xb9b2aa,rise:3.4},brow:0xb5533a})},
+  '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187,eave:2.1})},
   '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6})},
-  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82})},
+  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82,block:0xc9786c})},
   '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x8fb0d2,0xb9bebd,0x4f6f86,0xcfd9e2)},
   '160':{roof:'arch',rows:1,skylight:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
@@ -87,7 +95,7 @@ export const forms:Record<string,Form>={
   '119':{roof:'wing',rows:1},
   '120':{roof:'arch',rows:2},
   '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c})},
-  '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94})},
+  '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94,lift:{glass:0x3c5563,crown:0x45ab94,rise:1.5}})},
   '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,31],14.6,0xcbd0d0,0x6f8f9c,0xbdc1c0,0x4c6f7c,0xd3d0c6)},
   '134':{roof:'gull',rows:1},
   '137':{roof:'fold',rows:1},

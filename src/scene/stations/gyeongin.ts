@@ -14,7 +14,7 @@ import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gy
 import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {hangGuide} from './direction-boards.ts'
-import {barrelStair,hallFront} from './hall-front.ts'
+import {barrelStair,brow,frontBlock,hallFront,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,platformShop,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -457,7 +457,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   shell(b,a,z,l,r,slab,slab+1.16,0x8b8984,axis,'cement')
   b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
   shell(b,a+.15,z-.15,l+.15,r-.15,slab+1.16,hall.top,hall.wall,axis,'front-panel')
-  shell(b,a-.12,z+.12,l-.12,r+.12,hall.top,hall.top+.34,hall.roof,axis)
+  const eave=hall.eave??.12
+  shell(b,a-eave,z+eave,l-eave,r+eave,hall.top,hall.top+.34,hall.roof,axis)
   // Bands and glazing for every storey, set just outside the walls.
   const floors=Math.max(1,Math.round((hall.top-slab-1.5)/4.1)),storey=(hall.top-slab-1.3)/floors
   const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>
@@ -498,14 +499,15 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const d=a+(z-a)*t
     b.box('base',d,axis(d)+(l+r)/2+k*(r-l),hall.top+.95,2.5,1.24,4.6,0xbec0bb)
   }
-  // Jemulpo (#23351, #18977): a green glass drum with pale mullions.
+  // Jemulpo (#23351, #24556): a green glass drum with pale mullions, about a
+  // sixth of the length of the front.
   if(hall.drum!==undefined){
-    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34
-    b.pole('steel',d,x,y+2.4,6.2,4.8,hall.drum)
-    for(const h of [0,1.6,3.2,4.8])b.pole('base',d,x,y+h+.08,6.27,.16,0xc9d2cd)
-    for(let i=0;i<20;i++){
-      const t=i*Math.PI/10
-      b.box('base',d+Math.sin(t)*6.22,x+Math.cos(t)*6.22,y+2.4,.12,4.8,.12,0xc9d2cd)
+    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34,wide=8.6,tall=8.2
+    b.pole('steel',d,x,y+tall/2,wide,tall,hall.drum)
+    for(const h of [0,.25,.5,.75,1])b.pole('base',d,x,y+h*tall+.08,wide+.07,.16,h===1?hall.block??0xc9d2cd:0x9fb5ae)
+    for(let i=0;i<24;i++){
+      const t=i*Math.PI/12
+      b.box('base',d+Math.sin(t)*(wide+.02),x+Math.cos(t)*(wide+.02),y+tall/2,.1,tall,.1,0x9fb5ae)
     }
   }
   // Name board on a frame, lettered towards both sides of the tracks.
@@ -524,12 +526,15 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   for(const s of [-1,1]){
     const edge=s<0?l:r,near=free(s)
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
+    if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
+    if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
-    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,band)
+    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined?band:undefined)
+    if(hall.block!==undefined)frontBlock(b,(a+z)/2,edge,s,hall,axis,band)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }
   // Transverse beams and the posts on the platforms and outside the tracks.
