@@ -11,10 +11,12 @@ import {roadBoxes} from './road-boxes.ts'
 // 키는 영상에서 어림했다. 논 위 둑과 역 구내는 비워 둔다.
 const pitch=1.9
 // 덤불로 덮인 깎은 비탈과 그 앞의 낮은 콘크리트 턱: 2232–2241초 왼쪽,
-// 2832–2847초 양쪽. 1206–1212초 왼쪽은 턱 없이 산비탈이 바로 내려온다. 거리는 도로 상자와 굴 입구를 지나는 시각 사이에서
-// 나누었고 높이는 전차선 기둥에 견준 추정이다. side는 여주 방향 기준이다.
+// 2832–2847초 양쪽. 1206–1212초 왼쪽은 턱 없이 산비탈이 바로 내려온다.
+// 2904–2931초는 세종대왕릉 뒤 굴을 나온 다음이다. 거리는 도로 상자와 굴 입구를
+// 지나는 시각 사이에서 나누었고 높이는 전차선 기둥에 견준 추정이다. side는 여주 방향 기준이다.
 type Cut=[station:string,from:number,to:number,side:1|-1,height:number,curb?:0]
-const cuts:Cut[]=[['K414',2185,2450,-1,13,0],['K417',2860,3075,-1,6.5],['K419',1672,1800,-1,7],['K419',1672,1800,1,7.5]]
+const cuts:Cut[]=[['K414',2185,2450,-1,13,0],['K417',2860,3075,-1,6.5],['K419',1672,1800,-1,7],['K419',1672,1800,1,7.5],
+  ['K419',3183,3655,1,8.6],['K419',3270,3600,-1,7.4],['K419',3785,3965,-1,6,0]]
 const foot=5.15,brow=13.5
 export const cutBanks=(c:Course)=>c.line.code!=='Kh'?[]:cuts.map(([code,from,to,side,height,curb=.9])=>{
   const st=c.stations.find(s=>s.stop.code===code)!,p=st.d+c.dir*from,q=st.d+c.dir*to
@@ -76,14 +78,15 @@ export function bankScrub(b:Batch,a:number,z:number,side:number,axis:(d:number)=
   for(let i=Math.floor(start/pitch);i*pitch<finish;i++){
     const rng=random(Math.imul(i+7,2654435761)^(bank>0?0x51f1:0x2c93)),s=(i+rng())*pitch,d=origin+c.dir*s
     if(d<a||d>=z||d<from||d>to||c.tunnel(d-12)||c.tunnel(d+12))continue
-    if(runs.some(r=>d>r.first-3&&d<r.last+3)||boxes.some(r=>d>r.a-14&&d<r.z+14))continue
+    if(runs.some(r=>d>r.first-3&&d<r.last+3)||boxes.some(r=>{const m=r.kind==='frame'?1.5:14;return d>r.a-m&&d<r.z+m}))continue
     // Long thickets with short open stretches between them.
     const rise=cutRise(c,d,side,9)
     const cover=rise?2:Math.sin(s*.021+bank*2.1+west)+Math.sin(s*.13+bank)*.45
     if(cover<-.8+rng()*.5)continue
-    for(const [near,spread,low,high] of rise?[[5.6,2.4,.7,1.2],[7.8,2.6,.9,1.7],[10.2,3.4,1.2,2.4]]:[[4.9,1,1,1.6],[6.6,2.2,2,2.7]]){
+    for(const [near,spread,low,high] of rise?[[5.6,2.4,.7,1.2],[7.8,2.6,.9,1.7],[10.2,3.4,1.2,2.4],[13.6,3.4,4,3.2]]:[[4.9,1,1,1.6],[6.6,2.2,2,2.7]]){
       const offset=near+rng()*spread,height=low+rng()*high,width=1.5+height*.55+rng()*.8,salt=rng()*4294967296
-      if(rng()<.18)continue
+      // Every third slot has a full tree on the brow.
+      if(rng()<(near>13?.66:.18))continue
       const x=axis(d)+side*offset
       // The shoulder falls away on a bank and meets the ground in a field.
       const slope=offset<5.9?-1.64-(offset-4.8)*1.53:-3.32

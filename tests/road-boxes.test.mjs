@@ -9,7 +9,7 @@ import {roadBox,roadBoxes} from '../src/scene/stations/road-boxes.ts'
 for(const dir of [1,-1])test('Road boxes stay clear of trains, bridges and masts '+dir,()=>{
   const {tracks,plan}=departure(db,'Kh',dir>0?0:db.Kh.stops.length-1,dir)
   const c=new Course(plan.line,dir,tracks),sites=roadBoxes(c)
-  assert.equal(sites.length,4)
+  assert.equal(sites.length,5)
   for(const {a,z} of sites){
     const m=(a+z)/2
     assert.ok(!c.tunnel(m)&&!railDecks(c).some(p=>p.z>a-1&&p.a<z+1))
