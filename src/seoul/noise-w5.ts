@@ -1,4 +1,5 @@
 import type {NoiseRow} from './noise.ts'
+import {rows as gyeongchun} from './noise-w3.ts'
 
 // Window view on the river side, Yongsan to Eungbong, July 2021. Distances
 // are scaled from the running time and may be 100 m out.
@@ -31,6 +32,17 @@ export const approach:NoiseRow[]=[
   ['Kc','망우','양원',.72,.79,-1,'pale'],
   ['Kc','망우','양원',.79,.95,-1,'tan'],
   ['Kc','망우','양원',.72,.95,1,'ivy']
+]
+
+// Gyeongchun trains use the tracks of this line from 600 m past Cheongnyangni
+// to 450 m past Jungnang, so the walls read from their cab view stand here as
+// well. The two lines then part. The southern wall stays beside this one,
+// and the coloured boards in the north are beyond the other tracks.
+export const shared:NoiseRow[]=[
+  ...gyeongchun.filter(([,a,b])=>a+b==='청량리회기'||a+b==='회기중랑').map(([,...row]):NoiseRow=>['Kc',...row]),
+  ['Kc','중랑','상봉',.113,.379,-1,'ribBeige'],
+  ['Kc','중랑','상봉',.113,.69,1,'ribWall'],
+  ['Kc','중랑','상봉',.407,.59,-1,'mosaic']
 ]
 
 // The line runs on ballast at ground level here. Grass and scrub begin at

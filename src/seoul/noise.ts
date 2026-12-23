@@ -4,7 +4,7 @@ import {rows as east} from './noise-w1.ts'
 import {rows as west} from './noise-w2.ts'
 import {rows as gyeongchun} from './noise-w3.ts'
 import {rows as cab} from './noise-w4.ts'
-import {approach,riverside,viaduct} from './noise-w5.ts'
+import {shared,approach,riverside,viaduct} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
@@ -263,7 +263,7 @@ export type NoiseRun={first:number,last:number,side:number,style:Style}
     ['steel',rgb,[[-.12,2.68,.6],[-.12,2.79,.95],[.05,2.79,1],[.05,2.68,.7]]],
     ['steel',rgb,[[-.12,2.85,.6],[-.12,2.97,.95],[.05,2.97,1],[.05,2.85,.7]]])
 }
-const surveyed=[...east,...west,...gyeongchun,...cab,...riverside,...approach,...viaduct]
+const surveyed=[...east,...west,...gyeongchun,...cab,...riverside,...approach,...viaduct,...shared]
 type Runs=Record<string,[number,number,-1|0|1,Style][]>
 const cache=new WeakMap<Course,NoiseRun[]>()
 
