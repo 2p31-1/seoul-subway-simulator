@@ -44,6 +44,14 @@ test('lamps along the wall stay in front of it where the platform narrows',()=>{
   assert.ok(covered.some(([a,,x])=>a<-60&&x>m.form.jut[1]),'broad part')
 })
 
+test('the narrow part of a platform has its own rows of lamps',()=>{
+  for(const [id,count] of [['740',1],['743',2]]){
+    const {m,lamps}=ceiling('K7',id,1),{jut}=m.form,close=lamps.filter(l=>l.d>jut[0]+3&&l.d<jut[0]+15&&l.x<-m.edge-1.1)
+    assert.equal(new Set(close.map(l=>l.x.toFixed(2))).size,count,id)
+    assert.ok(close.every(l=>-m.edge-l.x<jut[1]-.5),id)
+  }
+})
+
 test('cross beams hang over the walkway with a tube under each',()=>{
   for(const id of ['813','815','817'])for(const dir of [1,-1]){
     const {m,lamps}=ceiling('K8',id,dir),tag=id+' '+dir
