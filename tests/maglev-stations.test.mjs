@@ -27,8 +27,8 @@ for(const dir of [-1,1])test('airport maglev stations keep both guideways clear,
     // 101 is level with its concourse. The others go down to theirs.
     assert.equal(wells.length,code==='101'?0:2)
     assert.equal(seen.has('entrance'),code!=='101')
-    // The one-sided panes of the Water Park lantern are seen from below.
-    if(code==='105'){
+    // The one-sided panes of the two lanterns are seen from below.
+    if(code==='104'||code==='105'){
       let down=0,up=0
       b.group.updateMatrixWorld(true)
       b.group.traverse(mesh=>{

@@ -83,7 +83,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
   if(s.st.stop.code==='101')return maglevTerminal(s)
   if(s.st.stop.code==='102')maglevParking(s)
   if(s.st.stop.code==='104')paradiseArch(s)
-  const {b,st,aprons,labels,a,z,f,gap}=s,c=gap/2,dir=b.course.dir,form=maglevForm(st)
+  const {b,st,aprons,labels,a,z,f}=s,dir=b.course.dir,form=maglevForm(st)
   const from=st.d+(dir>0?form.from:-form.to),to=st.d+(dir>0?form.to:-form.from)
   const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
   if(!b.kit.has(daylight))b.kit.set(daylight,new MeshBasicMaterial({color:0xc5e7ff}))
@@ -92,22 +92,17 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
 
   // Frames across the hall, with purlins between them. Most roofs are flat
   // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise
-  // City has one glass lantern in a closed deck instead, and Water Park the
-  // dome built with its roof (18430, 8823).
+  // City and Water Park have one glass dome instead, built with the roof.
   const bays=Math.round((to-from)/(form.dome?3.65:3.1)),pitch=(to-from)/bays,n=8
   const at=(i:number)=>lo+(hi-lo)*i/n
   for(let i=0;i<=bays;i++){
     const d=from+i*pitch
     for(let j=0;j<n;j++)beam(b,'paint',d,at(j),roofHeight(s,at(j))-.3,at(j+1),roofHeight(s,at(j+1))-.3,.3,.15,white)
-    if(i===bays)continue
+    if(i===bays||form.dome)continue
     const mid=d+pitch/2
     for(let j=0;j<n;j++){
       const x=at(j),y=roofHeight(s,x)-.1,q=at(j+1),h=roofHeight(s,q)-.1
-      const lit=st.stop.code==='105'?false:form.dome?((mid-st.d)/13)**2+(((x+q)/2-c)/4.7)**2<1:form.light>0
-      if(!lit)continue
-      const l=form.dome?pitch-.5:form.light
-      beam(b,daylight,mid,x,y,q,h,.03,l,0xf2f4ee)
-      if(form.dome)for(const k of [-1,0,1])beam(b,'paint',mid+k*l/4,x,y-.04,q,h-.04,.05,.05,white)
+      beam(b,daylight,mid,x,y,q,h,.03,form.light,0xf2f4ee)
     }
   }
   for(let j=1;j<n;j++){
