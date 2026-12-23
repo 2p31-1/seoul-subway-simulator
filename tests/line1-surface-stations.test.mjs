@@ -7,6 +7,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
+import {dongincheonBridge,dongincheonLift} from '../src/scene/stations/dongincheon.ts'
 import {osanCentre,osanColumns} from '../src/scene/stations/osan-centre.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
@@ -86,7 +87,7 @@ test('Station halls replace existing city rows and carry the wires at one height
     const [x,z]=key.split(',').map(Number)
     if(gyeonginHallRow(x,z))found++
   }
-  assert.equal(found,55)
+  assert.equal(found,57)
   for(const dir of [1,-1]){
     const c=course('K1S',dir)
     for(const st of c.stations){
@@ -329,5 +330,18 @@ test('Dujeong has three through roads between its islands',()=>{
       if(last!==undefined&&Math.abs(d-st.d)<900)assert.ok(Math.abs(gap-last)<1.3,`${dir} ${(d-st.d).toFixed(0)} ${last} ${gap}`)
       last=gap
     }
+  }
+})
+
+test('The Dongincheon bridge carries the wires and its lift stands clear of the four tracks',()=>{
+  const {from,to,left,right,soffit}=dongincheonBridge
+  for(const dir of [1,-1]){
+    const c=course('K1',dir),st=c.stations.find(s=>s.stop.code==='160'),half=gapAt(c,st.d)/2,siding=Math.abs(sidingAt(c,st.d))
+    assert.equal(soffitAt(c,st.d+dir*(from+to)/2),soffit)
+    assert.equal(soffitAt(c,st.d+dir*20),undefined)
+    // It reaches over all four roads, and the shaft is in the island between two.
+    const roads=[-half,siding-half,half-siding,half]
+    assert.ok(left<-half-1.7&&right>half+1.7)
+    for(const x of roads)assert.ok(Math.abs(x-dongincheonLift.x)>1.35+1.7,`${x}`)
   }
 })

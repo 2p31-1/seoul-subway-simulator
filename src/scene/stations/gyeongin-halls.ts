@@ -1,4 +1,5 @@
 import type {Course,Platform} from '../../course.ts'
+import {dongincheonBridge} from './dongincheon.ts'
 import {gapAt} from '../way.ts'
 import {osanCentre} from './osan-centre.ts'
 
@@ -229,7 +230,10 @@ export function hallsOver(c:Course){
 
 /** Height of the structure which carries the overhead line, if any. */
 export function soffitAt(c:Course,d:number){
-  return hallsOver(c).find(h=>d>=h.a-.6&&d<=h.z+.6)?.soffit
+  const over=hallsOver(c).find(h=>d>=h.a-.6&&d<=h.z+.6)
+  if(over||c.line.code!=='K1')return over?.soffit
+  const st=c.nearest(d),u=(d-st.d)*c.dir,{from,to,soffit}=dongincheonBridge
+  return st.stop.code==='160'&&u>from-.8&&u<to+.8?soffit:undefined
 }
 export const middle=(c:Course,d:number)=>gapAt(c,d)/2
 
@@ -242,6 +246,7 @@ const replaced=new Map([
   [-3767,20060],[-2611,23560],[-2624,24701],[-2622,27181],[-599,29491],[986,31209],
   [1914,33167],[4885,39880],[7519,44027],[7848,46660],[7459,50614],[6747,54464],
   [6627,56486],[8147,60733],[13160,72139],[14671,77178],[15117,81354],[13951,84872],[6631,87500],
-  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357],[7353,-42398],[7323,-42400]
+  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357],[7353,-42398],[7323,-42400],
+  [-30591,10037],[-30511,10085]
 ])
 export const gyeonginHallRow=(x:number,z:number)=>replaced.get(x)===z

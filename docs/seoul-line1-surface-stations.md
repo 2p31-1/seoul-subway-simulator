@@ -108,6 +108,9 @@
 - 지도의 역사 외곽은 두 번째 일반 선로 부근까지만 있다. 네 섬으로 내려가는 계단이 있으므로 서쪽 섬 위까지 넓혔다. 넓힌 부분은 추정이다.
 - 상행 완행은 주로 8번에 선다고 한다. 지도의 운행 노선은 9번 선로를 지나므로 9번에 세운다.
 
+## 동인천 다리와 남쪽 건물
+선로 네 가닥 위로 푸른 트러스에 유리를 끼운 다리가 지나고, 승강기 탑이 남쪽 섬의 지붕 위로 솟는다([승강장](https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Dongincheon_Station_Platform_Guro_Direction.JPG), [답사](https://blog.hamatokotan.com/station/kr/dongincheon/)). 남쪽 광장에는 미색 벽과 주황 모서리, 볼록한 지붕의 유리 현관이 붙은 옛 백화점 건물이 있다([남쪽 정면](https://commons.wikimedia.org/wiki/File:Dongincheon_Station.JPG)). 두 자리는 OpenStreetMap 건물 외곽선이고, 높이는 사진 속 문과 자동차로 어림했다. 탑의 아랫부분은 사진에 보이지 않아 지붕 위까지만 만들었다. 지금 다리를 쓸 수 있는지는 확인하지 못했다.
+
 ## 오산·서정리·평택·성환의 네 승강장
 
 네 역은 4면 6선이다. 바깥쪽 높은 섬 두 개는 1호선이, 가운데 낮은 섬 두 개는 일반열차가 쓴다([서정리](https://commons.wikimedia.org/wiki/File:202403_Tracks_at_Seojeong-ri_Station.jpg), [서정리 배선](https://m.blog.naver.com/jeon704/223699454012), [오산 2009](https://commons.wikimedia.org/wiki/File:Korail_Osan_Stn_20090621.JPG), [평택 6번](https://commons.wikimedia.org/wiki/File:202403_Nameboard_on_Platform_6_of_Pyeongtaek_Station.jpg), [성환](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%283%29.jpg)). 1호선은 섬의 안쪽인 2번과 7번에 선다([배선 설명](https://ko.wikipedia.org/wiki/서정리역)). 예전 모델은 높은 섬 두 개를 붙여 놓고 낮은 섬을 그리지 않았으며, 열차가 섬의 바깥쪽에 섰다. 배치는 `src/scene/wide-yards.ts`에 있다.
@@ -168,7 +171,7 @@
 | 156 주안 | 둥근 지붕, 두 줄 | 선로 위 건물, 계단은 아래로 | [승강장 2025](https://commons.wikimedia.org/wiki/File:20250703_1%ED%98%B8%EC%84%A0_%EC%A3%BC%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 158 제물포 | 둥근 지붕, 한 줄 | 선로 위 | [승강장](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103) |
 | 159 도원 | 둥근 지붕, 한 줄 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%8F%84%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 160 동인천 | 둥근 지붕, 채광판 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Dongincheon_Station_Platform_Guro_Direction.JPG) |
+| 160 동인천 | 둥근 지붕, 채광판 | 승강장 아래 대합실, 선로 위 유리 트러스 다리 | [승강장](https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Dongincheon_Station_Platform_Guro_Direction.JPG) |
 | P142 가산디지털단지 | 꺾인 지붕, 두 줄 | 선로 위, 원형 타일 기둥 | [승강장](https://commons.wikimedia.org/wiki/File:Q54328_Gasan_Digital_Complex_A02.JPG) · [지붕 밑](https://blog.hamatokotan.com/station/kr/gasandigitalcomplex/) · [항공 2020](https://data.si.re.kr/photo/06H00205Db50000) |
 | P143 독산 | 휜 날개, 네 갈래 강관 기둥 | 선로 위, 원형 타일 기둥 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20261023_%EB%8F%85%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [대합실 밑](https://sta.nuttari.net/overseas/korea/gyeongbu/doksan) |
 | P144 금천구청 | 곧은 날개 | 선로 위 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230711_%EA%B8%88%EC%B2%9C%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [항공](https://data.si.re.kr/photo/07H00301Dc52000%EC%A7%84%ED%99%94) |

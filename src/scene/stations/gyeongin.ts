@@ -18,6 +18,7 @@ import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
 import {hoegiPiers,hoegiStair} from './hoegi-stair.ts'
+import {drawDongincheon} from './dongincheon.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
 import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
@@ -932,6 +933,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   }
   for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined,over===hall?upper:undefined)
   if(st.stop.code==='P160')drawOsanCentre(b,st)
+  if(st.stop.code==='160')drawDongincheon(b,st,labels.roofName)
   if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
   if(st.layout!=='twin'){
     const far=st.stop.code==='P176'?onyangWidth+1.72:2.36
