@@ -4,6 +4,7 @@ import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
+import {nineCeiling} from './stations/nine-ceiling.ts'
 import {entrances} from './subway-entrances.ts'
 import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
@@ -570,6 +571,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // The floor is polished: reflections keep to the shape of the lamp.
   const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
     :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
+  const dark=b.course.line.code.startsWith('K9')?nineCeiling(b,st.stop.code,{left,right,a,z,gate,y,top}):undefined
   if(lights==='line')for(const [u,v,h] of [[a,loft,top],[loft,z,top+tall]] as const)if(v>u)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     b.sweep('steel',u+.4,v-.4,[[x-w,h],[x-w,h-.045],[x+w,h-.045],[x+w,h]],0xc6c9c8)
@@ -578,6 +580,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     if(paint.crown==='rings'||oval&&inOval(oval,d,x,.8))continue
+    if(dark?.(d,x))continue
     // Swept, as a box would drop a shadow on the floor below.
     if(lights!=='line'){
       const h=topAt(d)

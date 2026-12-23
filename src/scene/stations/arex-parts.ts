@@ -1,6 +1,6 @@
 import {MeshBasicMaterial} from 'three'
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,type Batch} from '../geometry.ts'
+import {HALF,PI,type Batch,type Shade} from '../geometry.ts'
 import {daylight} from '../airport-stations.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
@@ -72,13 +72,27 @@ export function ends(s:Shed){
 }
 
 /** Warning tiles in front of the screen doors, and dark bands in the floor. */
+/** The studs at one door of the airport railway. The triangles stand between
+ * the studs and the sill, the middle one with its back to the door: photos
+ * 36893, 36891, 35963, 34187, 40821, 40372, 40832 and 36555. Magongnaru prints them
+ * on the studs instead (#39347). */
+export function doorStuds(b:Batch,d:number,at:(u:number)=>number,f:number,printed=false,color:Shade=0xffffff){
+  const s=Math.sign(at(1)-at(0)),near=.62
+  b.sweep('bumps',d-.9,d+.9,[[at(near),f+.014],[at(near+.3),f+.014]],color,.3,2,undefined,undefined,false,undefined,d)
+  for(const o of [-.72,0,.72]){
+    const q=d+o,foot=printed?o?near+.297:near+.003:o?near-.01:.34
+    b.sweep('paint',q-.13,q+.13,[[0,f+.017],[(o?-s:s)*(printed?.13:.17),f+.017]],0x2d3034,1,.13,
+      ()=>at(foot),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.13))
+  }
+}
+
 export function paving(s:Shed,bands:number,color=0x5b5d5e){
   const {b,st,a,z,f}=s,doors=doorways(b.course,st)
   for(const {left,right,fence} of s.aprons){
     for(const side of [-1,1]){
       if(fence===side)continue
-      const x=(side<0?left:right)-side*.72
-      for(const d of doors)b.sweep('bumps',d-.6,d+.6,[[x-.3,f+.014],[x+.3,f+.014]],0xffffff,.3,2)
+      const edge=side<0?left:right
+      for(const d of doors)doorStuds(b,d,u=>edge-side*u,f)
     }
     // Unseo has a guide strip along the doors (photos 412 and 46909).
     if(st.stop.code==='A08')for(const side of [-1,1]){
