@@ -39,6 +39,9 @@ export function supportType(c:Course,d:number):SupportType{
   if((line==='K4'&&+id>=443)||(line==='Kd'&&+id.slice(1)>=251))return open?'concrete':'low'
   if(/^K[ci]/.test(line)&&open&&st.siding)return 'crossbeam'
   if(/^K[fh]/.test(line)&&open)return 'tube'
+  // Riverside section, Yongsan to Eungbong. Laced steel poles on the cab
+  // window of Xh5pBU8MKYw at 3:46–8:20. Round poles in between are not split out.
+  if(/^KcS?$/.test(line)&&open&&/^K11[1-5]$/.test(id))return 'lattice'
   // AREX Susaek. JE5gdh1exTA 25–85 s shows round poles alongside the
   // barrier. Cap arms and the larger junction portal are interpolated.
   if(line==='Ke'&&open&&!c.track.water?.some(([a,z])=>a<=d&&d<=z))return 'airport'

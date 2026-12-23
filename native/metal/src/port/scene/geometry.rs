@@ -9,6 +9,8 @@ use std::sync::{Arc, LazyLock};
 
 pub use crate::js::PI;
 pub const HALF: f64 = PI / 2.;
+/// A sheet bent round a column covers this angle, centred on +z.
+pub const WRAP_ANGLE: f64 = 1.7;
 /// Lateral, height and brightness. Leaving out the brightness means 1.
 pub type ProfilePoint = [f64; 3];
 /// `[x, y]`
@@ -29,7 +31,10 @@ pub struct Units {
     pub unit_box: Arc<Geometry>,
     pub tube: Arc<Geometry>,
     pub pillar: Arc<Geometry>,
+    pub octagon: Arc<Geometry>,
+    pub hoop: Arc<Geometry>,
     pub plane: Arc<Geometry>,
+    pub wrap: Arc<Geometry>,
 }
 pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
     let share = |g: Geometry| Arc::new(g.bound());
@@ -37,7 +42,16 @@ pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
         unit_box: share(BoxGeometry(&[])),
         tube: share(CylinderGeometry(&[0.5, 0.5, 1., 10., 1.])),
         pillar: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1.])),
+        // Eight flat sides, two of them square to the track. The radius of the
+        // inscribed circle is .5.
+        octagon: share({
+            let r = 0.5 / js::cos(PI / 8.);
+            CylinderGeometry(&[r, r, 1., 8., 1.]).rotate_y(PI / 8.).to_non_indexed().compute_vertex_normals()
+        }),
+        // Bands and joints on a pillar. The caps would only touch the shaft.
+        hoop: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1., 1.])),
         plane: share(PlaneGeometry(&[])),
+        wrap: share(CylinderGeometry(&[0.5, 0.5, 1., 14., 1., 1., -WRAP_ANGLE / 2., WRAP_ANGLE])),
     }
 });
 
@@ -71,7 +85,7 @@ struct Collection {
 
 /// The rarely used arguments of `sweep`, in their original order. They may
 /// call the batch again: nothing is borrowed while they run.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Sweep<'a> {
     /// Lateral shift at a distance.
     pub shift: Option<&'a dyn Fn(f64) -> f64>,
@@ -212,21 +226,50 @@ impl Batch {
             list.push(BoxCall { key, d, x, y, w, h, l, ry, rx, rz });
         }
     }
+    /// `block` of another shape.
+    pub fn solid<'a>(
+        &self, shape: &Arc<Geometry>, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
+    ) {
+        // The shared helper object of the web keeps the order of `place`.
+        let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, 0., Order::YXZ));
+        self.add(shape, key, Matrix4::new().compose(v3(x, y, z), q, v3(w, h, l)), c);
+    }
     /// World coordinates, turned by `yaw` about the vertical.
     pub fn block<'a>(
         &self, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
     ) {
-        // The shared helper object of the web keeps the order of `place`.
-        let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, 0., Order::YXZ));
-        self.add(&UNITS.unit_box, key, Matrix4::new().compose(v3(x, y, z), q, v3(w, h, l)), c);
+        self.solid(&UNITS.unit_box, key, x, y, z, w, h, l, c, yaw);
     }
     pub fn pole<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
         self.place(if r > 0.16 { &UNITS.pillar } else { &UNITS.tube }, key, d, x, y, r * 2., h, r * 2., c);
+    }
+    pub fn octagon<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
+        self.place(&UNITS.octagon, key, d, x, y, r * 2., h, r * 2., c);
+    }
+    pub fn hoop<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
+        self.place(&UNITS.hoop, key, d, x, y, r * 2., h, r * 2., c);
     }
     pub fn face<'a>(
         &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
     ) {
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
+    }
+    /// Face mounted on an object at `d`, raised along its own normal by `out`.
+    /// Offsetting `d` instead sinks the face into its board on the inside of
+    /// a curve.
+    pub fn plate<'a>(
+        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, out: f64, c: impl Into<Shade<'a>>,
+    ) {
+        let p = self.frame(d);
+        let side = self.course.layout_sign(d);
+        let (x, turn) = (x * side, p.yaw + yaw * side);
+        let at = v3(p.x - p.dz * x + js::sin(turn) * out, p.y + y, p.z + p.dx * x + js::cos(turn) * out);
+        let q = *Quaternion::default().set_from_euler(Euler::ordered(0., turn, 0., Order::YXZ));
+        self.add(&UNITS.plane, key, Matrix4::new().compose(at, q, v3(w, h, 1.)), c);
+    }
+    /// Print bent round a column of radius `r`. The arc is `r × WRAP_ANGLE` long.
+    pub fn wrap<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>) {
+        self.place_r(&UNITS.wrap, key, d, x, y, r * 2., h, r * 2., c, yaw, 0., 0.);
     }
     /// Round when `width` is 0, else a flat bar.
     pub fn rod<'a>(&self, key: Mat, a: Vector3, b: Vector3, r: f64, color: impl Into<Shade<'a>>, width: f64) {

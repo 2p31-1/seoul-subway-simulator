@@ -1,11 +1,13 @@
 //! src/scene/gimpo-transfer.ts
 use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::Platform;
+use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
+use crate::scene::platform_finish::{PAVING, PAVING_PITCH};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -141,11 +143,12 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let left = if upper { SPARE - 2.51 } else { -2.55 };
     let right = SPAN + 2.55;
     let escalators: Vec<f64> = [-34., 26., 55.5].into_iter().filter(|t: &f64| t.abs() + 8. <= st.half).collect();
-    let strip = |material: Mat, u: f64, v: f64, y: f64, color: u32, start: f64, end: f64| {
-        b.sweep(material, start, end, &[P(x(u), y), P(x(v), y)], color, 1.67, 1.8);
+    let strip = |material: Mat, u: f64, v: f64, y: f64, color: u32| {
+        b.sweep(material, a, z, &[P(x(u), y), P(x(v), y)], color, 1.67, 1.8);
     };
-    strip(Mat::BED, left, right, -0.425, 0x585450, a, z);
-    strip(Mat::LINER, left, right, roof, 0x959596, a, z);
+    let soffit = |u: f64, v: f64, color: Color| b.sweep(Mat::LIGHT, a, z, &[P(x(u), ceiling), P(x(v), ceiling)], color, 1.67, 1.8);
+    strip(Mat::BED, left, right, -0.425, 0x585450);
+    strip(Mat::LINER, left, right, roof, 0x959596);
     // The player's rail and contact wire come from trackSection.
     for q in [Some(nine_track), Some(airport_track), siding].into_iter().flatten() {
         if q == 0. {
@@ -182,7 +185,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         }
     }
     for [u, sign] in [[left, 1.], [right, -1.]] {
-        let tint = if u == right { BLUE } else { GOLD };
+        let line = if u == right { BLUE } else { GOLD };
         let face = js::sign(x(u + sign) - x(u));
         b.sweep(
             Mat::TILE,
@@ -194,7 +197,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             3.2,
         );
         for h in [1.32, 3.48] {
-            b.sweep(Mat::PAINT, a, z, &[P(x(u) + face * 0.02, h), P(x(u) + face * 0.02, h + 0.09)], tint, 1., 3.2);
+            b.sweep(Mat::PAINT, a, z, &[P(x(u) + face * 0.02, h), P(x(u) + face * 0.02, h + 0.09)], line, 1., 3.2);
         }
         for i in js::range_to(-((st.half - 4.) / 7.5).floor(), ((st.half - 4.) / 7.5).floor()) {
             let d = at(i * 7.5);
@@ -221,28 +224,31 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     }
     let deck = |u: f64, v: f64, color: u32| {
         b.sweep(Mat::CEMENT, a, z, &[P(x(u), -0.42), P(x(u), f - 0.14), P(x(v), f - 0.14), P(x(v), -0.42)], 0x989896, 1., 3.2);
-        b.sweep(Mat::GRANITE, a, z, &[P(x(u), f - 0.15), P(x(u), f), P(x(v), f), P(x(v), f - 0.15)], color, 1.72, 1.3);
+        let around = [P3(x(u), f - 0.15, 0.5), P(x(u), f), P3(x((u + v) / 2.), f, 1.15), P(x(v), f), P3(x(v), f - 0.15, 0.5)];
+        b.sweep(PAVING, a, z, &around, color, PAVING_PITCH, 1.3);
     };
+    // Dark polished stone between the rows of columns (photos 227 and 4160).
+    let floor = |u: f64, v: f64, start: f64, end: f64| b.sweep(PAVING, start, end, &[P(x(u), f), P(x(v), f)], 0x858a8d, PAVING_PITCH, 1.3);
     deck(e, mid - 3.68, survey.floor.unwrap_or(0xe2dfd4));
     deck(mid + 3.68, SPAN - e, arex.floor.or(survey.floor).unwrap_or(0xe2dfd4));
     for s in [-1., 1.] {
-        strip(Mat::GRANITE, mid + s * 2.15, mid + s * 3.68, f, 0x8d969a, a, z);
+        floor(mid + s * 2.15, mid + s * 3.68, a, z);
     }
     let mut start = a;
     if upper {
         for &centre in &escalators {
-            strip(Mat::GRANITE, mid - 2.15, mid + 2.15, f, 0x8d969a, start, at(centre) - 6.94);
+            floor(mid - 2.15, mid + 2.15, start, at(centre) - 6.94);
             start = at(centre) + 6.94;
         }
     }
-    strip(Mat::GRANITE, mid - 2.15, mid + 2.15, f, 0x8d969a, start, z);
-    strip(Mat::BASE, e, SPAN - e, ceiling, survey.ceiling.unwrap_or(0xe0ded5), a, z);
+    floor(mid - 2.15, mid + 2.15, start, z);
+    soffit(e, SPAN - e, tint(survey.ceiling.unwrap_or(0xe0ded5), 0.62));
     if upper {
         deck(SPARE + e, -e, 0xb2b0ab);
-        strip(Mat::BASE, SPARE + e, -e, ceiling, 0xc8c8c1, a, z);
+        soffit(SPARE + e, -e, tint(0xc8c8c1, 0.5));
         for u in [SPARE + e + 0.16, -e - 0.16] {
             for h in [0.17, 0.58, 1.14] {
-                strip(Mat::STEEL, u - 0.045, u + 0.045, f + h, GREY, a, z);
+                strip(Mat::STEEL, u - 0.045, u + 0.045, f + h, GREY);
             }
             for d in js::upto(a + 0.4, z, 1.54) {
                 b.box_(Mat::STEEL, d, x(u), f + 0.57, 0.09, 1.14, 0.08, GREY);
@@ -358,7 +364,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         }
         if upper {
             b.sweep(
-                Mat::BASE,
+                Mat::LIGHT,
                 a,
                 z,
                 &[
@@ -368,7 +374,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                     P(q + s * 0.74, f + 4.09),
                     P(q + s * 1.14, ceiling),
                 ],
-                IVORY,
+                tint(IVORY, 0.62),
                 1.,
                 3.2,
             );
@@ -398,9 +404,10 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         for i in js::range_to(-((st.half - 4.) / 7.5).floor(), ((st.half - 4.) / 7.5).floor()) {
             let d = at(i * 7.5);
             let u = if local { 5.94 } else { 14.96 };
-            b.pole(Mat::STEEL, d, x(u), (ceiling + f) / 2., 0.52, ceiling - f, post);
-            b.pole(Mat::RUBBER, d, x(u), f + centre, 0.54, detail.base_height.unwrap_or(0.175), base);
-            let q = x(u) - s * 0.531;
+            // Broad columns in grey sheet metal.
+            b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 1.5));
+            b.pole(Mat::RUBBER, d, x(u), f + centre, 0.72, detail.base_height.unwrap_or(0.175), base);
+            let q = x(u) - s * 0.711;
             b.box_(Mat::BASE, d, q, f + 1.81, 0.045, 0.88, 0.71, 0x282b2f);
             b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, 0.875, -s * HALF, 0xffffff, 0.);
             for offset in [1.62, 3.63, 5.86] {
@@ -445,7 +452,15 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     // Paired escalators in the middle, between the two rows of columns.
     for &centre in &escalators {
         let d = at(centre);
-        b.box_(Mat::RUBBER, d, x(mid), if upper { -0.38 } else { f + 0.019 }, 4.31, 0.023, 13.9, 0x25292d);
+        if upper {
+            b.box_(Mat::RUBBER, d, x(mid), -0.38, 4.31, 0.023, 13.9, 0x25292d);
+        } else {
+            // Pale casing under the two flights.
+            let (run, rise, way) = (6.1, ceiling - f, js::sign(at(1.) - at(0.)));
+            let slope = way * js::atan(rise / run);
+            let length = js::hypot(&[run, rise]);
+            b.box_r(Mat::PAINT, at(centre - 6.6 + run / 2.), x(mid), f + rise / 2. - 0.13, 4.1, 0.08, length, 0xc6c9ca, 0., slope, 0.);
+        }
         for i in js::range(0., 42.) {
             let y = f + (if upper { -1. } else { 1. }) * i * 0.164;
             if y < -0.29 || y > ceiling {

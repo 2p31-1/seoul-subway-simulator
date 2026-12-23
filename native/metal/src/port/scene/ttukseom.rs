@@ -1006,7 +1006,7 @@ fn pool_entrance(b: &Batch, ground: Ground) {
     let sn = js::sin(a);
     let h = ground(7818., 4000.);
     let at = |u: f64, y: f64, t: f64| v3(7818. + u * cs + t * sn, h + y, 4000. - u * sn + t * cs);
-    let mut roof = *Matrix4::new().make_rotation_y(a).scale(v3(6.8, 0.68, 2.29));
+    let roof = *Matrix4::new().make_rotation_y(a).scale(v3(6.8, 0.68, 2.29));
     for offset in [-2.29, 2.29] {
         b.add(&SHAPES.canopy, Mat::BASE, &placed(roof, at(0., 3.3, offset)), 0xf2efe4);
         let p = at(2.76, 1.41, offset);
@@ -1022,7 +1022,7 @@ fn pool_entrance(b: &Batch, ground: Ground) {
         }
     }
     b.rod(Mat::BASE, at(-3.26, 3.31, -4.52), at(-3.26, 3.31, 4.52), 0.072, 0xe1e2de, 0.);
-    let mut mat = *Matrix4::new().make_rotation_y(a - js::PI / 2.).scale(v3(6.97, 1.31, 1.));
+    let mat = *Matrix4::new().make_rotation_y(a - js::PI / 2.).scale(v3(6.97, 1.31, 1.));
     let p = at(-3.31, 2.65, 0.);
     b.block(Mat::BASE, p.x, p.y, p.z, 0.035, 1.31, 6.97, 0xbfced1, a);
     b.add(&SHAPES.banner, POOL_ENTRY, &placed(mat, at(-3.35, 2.65, 0.)), 0xffffff);
@@ -1146,7 +1146,7 @@ fn bankside(b: &Batch, ground: Ground) {
     }
     // Short joints keep the lowest promenade on its foundations. The outer
     // edge sits just inside the mapped bank, independent of the DEM triangles.
-    for i in js::range(1., (BANK.len() as f64)) {
+    for i in js::range(1., BANK.len() as f64) {
         let [x, z] = BANK[(i - 1.) as usize];
         let dx = BANK[i as usize][0] - x;
         let dz = BANK[i as usize][1] - z;

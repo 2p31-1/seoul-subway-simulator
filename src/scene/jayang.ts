@@ -7,6 +7,7 @@ import {supports,cheongdamSuspension} from './catenary.ts'
 import type {signs} from './signs.ts'
 import {stationFont} from './koreanSigns.ts'
 import {canvasMap} from './materials.ts'
+import {finishPitch} from './platform-finish.ts'
 import {vergeLand} from './verge.ts'
 import {jayangRampRows,ttukseomRoadLevel} from './ttukseom.ts'
 
@@ -25,7 +26,7 @@ function plate(width:number,height:number,radius:number){
   mesh.computeVertexNormals()
   return mesh
 }
-const namePlate=plate(.776,1.035,.606),backPlate=plate(.815,1.077,.596)
+const namePlate=plate(.9,1.2,.701),backPlate=plate(.945,1.249,.691)
 
 // Turquoise entrance totem with yellow cap from the February 2024
 // photograph of exit 1. The park entrances use the same family here.
@@ -181,11 +182,17 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     }
     strip('paint',-h,h,vault,roof.ceiling??survey.ceiling??0x729fa0)
     strip('base',-h,h,vault.map(([u,y])=>[u,y+.08]),0xd2d3cc)
-    for(let t=-h;t<h;t+=2.5){
+    for(let t=-h;t<h;t+=2.9){
       const seam=(i:number,offset:number)=>point(t+offset,vault[i][0],vault[i][1]+.094)
       for(let i=1;i<vault.length;i++){
         b.quad('paint',seam(i-1,0),seam(i,0),seam(i,.054),seam(i-1,.054),0xa1acac)
       }
+    }
+    // Orange skylights alternate between two rows of the vault.
+    for(let j=0;-h+2.5*(j+1)<=h;j++){
+      const t=-h+2.5*j,i=3+j%2
+      const [u,y]=vault[i],[v,z]=vault[i+1]
+      b.quad('paint',point(t+.3,u,y-.03),point(t+2.2,u,y-.03),point(t+2.2,v,z-.03),point(t+.3,v,z-.03),0xffa566)
     }
     for(const u of [3.75,5.88])box('paint',0,x(u),6.44,.18,.46,2*h,girder)
     for(let j=0;j<=34;j++){
@@ -204,7 +211,8 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
       }
     }
     // Blue spandrel panels, transoms and the continuous clerestory.
-    box('tile',0,x(back),f+.51,.12,1.02,2*h,0xb3dcd0)
+    box('base',0,x(back),f+.51,.12,1.02,2*h,0xb4d2d3)
+    strip('wall-square',-h,h,[[x(back-.066),f+.02],[x(back-.066),f+1.02]],0xc4e0e0,finishPitch['wall-square'],10)
     box('glass',0,x(back),3.21,.042,2.14,2*h,0x7eb0b5)
     for(const y of [2.13,3.68,4.32])box('paint',0,x(back),y,.188,.088,2*h,teal)
     box('paint',0,x(back),4.47,.18,.26,2*h,teal)
@@ -214,11 +222,11 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     for(let i=-8;i<=8;i++){
       const t=i*10,d=at(t)
       // Rounded column, darker lower sleeve and the pale stripe between.
-      post('paint',t,column,f,5.91,.571,survey.postColor??pillar)
-      post('base',t,column,f,f+.065,.588,0x293439)
-      post('paint',t,column,f+.06,f+.93,.58,survey.base??foot)
-      post('base',t,column,f+.93,f+1.044,.579,0xd6dbcb)
-      post('base',t,column,5.76,6.21,.74,survey.postColor??pillar)
+      post('paint',t,column,f,5.91,.666,survey.postColor??pillar)
+      post('base',t,column,f,f+.065,.683,0x293439)
+      post('paint',t,column,f+.06,f+.93,.675,survey.base??foot)
+      post('base',t,column,f+.93,f+1.044,.674,0xd6dbcb)
+      post('base',t,column,5.76,6.21,.84,survey.postColor??pillar)
       box('base',t,x(5.32),6.11,5.01,.47,.51,0x979892)
       box('paint',t,x(6.31),5.16,.159,.155,8.76,0x354846)
       box('lamp',t,x(6.31),5.074,.125,.027,8.72,0xe3fff1)

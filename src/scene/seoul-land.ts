@@ -1,5 +1,7 @@
+import {arexMappedSiding} from './stations/arex-halls.ts'
 import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
+import {irisGarden} from './stations/iris-garden.ts'
 import {oksuMapped} from './oksu-station.ts'
 import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
 import {oksuGround,oksuPath,oksuRailLevel} from './oksu-bank.ts'
@@ -9,7 +11,10 @@ import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
 import {campusLinks,campusRoads} from './campus.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
-import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from './sidetrack-support.ts'
+import {neighbourMapped} from './stations/neighbour.ts'
+import {besideIsland,onIsland} from './daebang-platforms.ts'
+import {onSuwonIsland,wideRow} from './wide-yards.ts'
+import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
@@ -43,6 +48,7 @@ import {anyangX} from './guil.ts'
 import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {yongsanNorthMapped} from './yongsan-north-yard.ts'
 import {gyeongwonRoads,oksuApproachRoads,seobinggoRoadCut} from './gyeongwon-road.ts'
+import {houseSite} from './stations/houses.ts'
 import {gyeongwonBuilding,gyeongwonCutting,gyeongwonMapped} from './gyeongwon-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
@@ -50,6 +56,7 @@ import type {Course} from '../course.ts'
 import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
+import {walledCut} from './stations/sindun.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -229,9 +236,12 @@ export class SeoulLand{
     const gyeongwon=(d:number)=>hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
       ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
     const yard=(d:number)=>yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
+    // The outer tracks and platforms of a station reach past the 6.4 m that the
+    // shader leaves out, so the ground stays below them.
+    const station=(d:number)=>c.stations.some(s=>Math.abs(s.d-d)<s.half+12)
     // Retaining walls hold the ground up beside the line, see way.ts.
     const walled=(d:number)=>c.line.code.startsWith('K')&&d>0&&d<c.length&&c.surfaceLevel(d)-c.frame(d).y>.8&&
-      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
+      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!walledCut(c,d)&&!station(d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
@@ -266,8 +276,9 @@ export class SeoulLand{
       // Between walls the ground stays up to their coping, and only the space
       // inside is left out. That space is 7 m high, less in front of a mouth.
       const upper=c.surfaceLevel(d)-p.y-.1
-      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-6.5)
+      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-7)
       const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutTop(upper,mouth):mix(p.y-2,low,smoothstep(120,360,mouth))
+      const [near,far]=walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
@@ -287,7 +298,7 @@ export class SeoulLand{
             yardRange.set(k,r)
           }
         }else if(!yardRange.has(k)){
-          this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(tunnel?95:66,130,r)),this.cut.get(k)??Infinity))
+          this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(near,far,r)),this.cut.get(k)??Infinity))
         }
       }
     }
@@ -404,7 +415,7 @@ export class SeoulLand{
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
-    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z))return true
+    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z))return true
     const cs=Math.cos(angle),sn=Math.sin(angle)
     const radius=(w+l)*.5+14
     for(let i=Math.floor((x-radius)/250);i<=Math.floor((x+radius)/250);i++){
@@ -428,13 +439,19 @@ export class SeoulLand{
       ?hanyangOverlay(this.c,row,(x,z)=>this.formation(x,z)):undefined
     if(lead===null)return
     if(lead)row=lead.row
+    let wide=false
+    if(this.c.line.code.startsWith('K1')){
+      const moved=wideRow(this.c,besideIsland(this.c,row))
+      if(!moved)return
+      row=moved.row;wide=moved.own
+    }
     const [x,z,u,v]=row,dx=u-x,dz=v-z
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
     if(yongsanNorthMapped(this.c,cx,cz))return
     if(gyeongwonMapped(this.c,cx,cz))return
-    if(oksuMapped(this.c,cx,cz))return
+    if(oksuMapped(this.c,cx,cz)||neighbourMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz))return
+    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return
@@ -448,7 +465,7 @@ export class SeoulLand{
     // The other tracks pass over or under the player's at Daebang.
     const rail=daebangRail(this.c,cx,cz),own=rail===undefined?undefined:this.envelope.adjacent(cx,cz)
     const apart=own!==undefined&&Math.abs(own.height-rail!)>5.5
-    if(length<.4||!lead&&!apart&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
+    if(length<.4||!lead&&!apart&&!wide&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
     const y=lead?.y??geumjeongLevel(this.c,x,z,oksuRailLevel(this.c,x,z,this.formation(x,z)))
     const h=lead?.h??geumjeongLevel(this.c,u,v,oksuRailLevel(this.c,u,v,this.formation(u,v)))
     if(this.onJunction(cx,(y+h)/2+.593,cz))return
@@ -489,7 +506,7 @@ export class SeoulLand{
       // Try either shoulder, then the narrower gap in a parallel yard.
       for(const q of [2.32,-2.32,2,-2]){
         const side=Math.sign(q),px=x+normal.x*q,pz=z+normal.z*q
-        if(this.envelope.floor(px,pz,1.52,1.52,0)!==-Infinity||!sidetrackMastClear(this.yards,px,pz))continue
+        if(this.envelope.floor(px,pz,1.52,1.52,0)!==-Infinity||!sidetrackMastClear(this.yards,px,pz)||onPlatform(this.c,px,pz)||onIsland(this.c,px,pz)||onSuwonIsland(this.c,px,pz))continue
         box('base',-span/2,q,3.44,.21,6.52,.21,0x979a95)
         for(const level of [2.1,5.3,6.58])box('base',-span/2,q,level,.252,.092,.252,0x60605a)
         box('cement',-span/2,q,.73,.42,1.12,.42,0x938f84)
@@ -943,6 +960,7 @@ export class SeoulLand{
         this.grove(banks,i,j,seed)
         farmStructures(banks,this,this.cover,i,j,this.envelope)
         oksuPark(banks,this,i,j)
+        irisGarden(banks,this,i,j,this.envelope)
         const earth=new T.Object3D()
         embankments(this.cover,i,j,(x,z)=>pavement(this,x,z),(x,y,z,yaw,slope,r)=>{
           if(onStreet(this.kit,x,z,.69)||this.envelope.floor(x,z,4.3,2,-yaw)!==-Infinity)return

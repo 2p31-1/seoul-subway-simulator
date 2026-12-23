@@ -25,6 +25,7 @@ class Probe extends Batch{
   place(){}
   rod(){}
   box(key,d,x,y,w,h,l){this.boxes.push({key,d,x,foot:y-h/2,top:y+h/2,w,h,l})}
+  pole(key,d,x,y,r,h){this.box(key,d,x,y,2*r,h,2*r)}
   sweep(key,a,z,profile,color,tile,step,axis,lum,bank,stretch,origin,height){
     this.sweeps.push({key,a,z,profile,axis,stretch,height})
   }

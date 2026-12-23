@@ -2,6 +2,7 @@
 use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::land::{Surface, Yards};
+use super::way::{gap_at, side_roads};
 use super::yongsan_tracks::yongsan_tracks;
 use crate::course::Course;
 use crate::geom::{BoxGeometry, Geometry, Matrix4};
@@ -43,6 +44,32 @@ pub fn sidetrack_clear(yards: &Yards, x: f64, z: f64, room: f64) -> bool {
         let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
         let (p, q) = (x - a - dx * t, z - b - dz * t);
         p * p + q * q < room * room
+    })
+}
+
+// The mapped sidings run past the platforms, whose floors reach beyond the
+// swept space of the player's roads. No mast stands on them.
+pub fn on_platform(c: &Course, x: f64, z: f64) -> bool {
+    let room = 0.4;
+    c.stations.iter().any(|st| {
+        let reach = st.half + room;
+        let (p, q) = (x - st.stop.x, z - st.stop.y);
+        if st.absent || p * p + q * q > (reach + 60.) * (reach + 60.) {
+            return false;
+        }
+        let mut d = st.d;
+        let mut f = c.frame(d);
+        for _ in 0..3 {
+            d += (x - f.x) * f.dx + (z - f.z) * f.dz;
+            f = c.frame(d);
+        }
+        if js::abs(d - st.d) > reach {
+            return false;
+        }
+        let v = (z - f.z) * f.dx - (x - f.x) * f.dz;
+        let roads = || [0., gap_at(c, d)].into_iter().chain(side_roads(c, d));
+        let out = if st.layout.as_deref() == Some("side") { st.edge + st.width.unwrap_or(0.) + room } else { 0. };
+        v > js::min_of(roads()) - out && v < js::max_of(roads()) + out
     })
 }
 
@@ -270,7 +297,8 @@ mod tests {
                 draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
                 clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));
             }
-            Value::object([("heights", heights.into()), ("clear", clear.into()), ("group", model(&b.finish(), &kit))])
+            let floor: Vec<bool> = input["points"].list().iter().map(|p| on_platform(&c, p[0].num(), p[1].num())).collect();
+            Value::object([("heights", heights.into()), ("clear", clear.into()), ("floor", floor.into()), ("group", model(&b.finish(), &kit))])
         });
     }
 }

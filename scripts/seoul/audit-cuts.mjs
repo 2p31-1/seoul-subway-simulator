@@ -11,6 +11,7 @@ import {routes} from '../../src/seoul/network.ts'
 import {MeshBasicMaterial} from 'three'
 import {Batch} from '../../src/scene/geometry.ts'
 import {gapAt,outerAxis,trackSection} from '../../src/scene/way.ts'
+import {walledCut} from '../../src/scene/stations/sindun.ts'
 import {joinOpenings} from '../../src/scene/yard-joins.ts'
 import {arexWestAt} from '../../src/scene/arex-west.ts'
 import {corrected} from '../../src/scene/road-grade.ts'
@@ -58,7 +59,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
   for(let d=0;d<c.length;d+=step){
     if(c.tunnel(d)||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
     const p=c.frame(d),top=c.surfaceLevel(d)-p.y
-    if(top<.8||c.line.code.startsWith('K1')&&c.before(d).stop.code==='139')continue
+    if(top<.8||walledCut(c,d)||c.line.code.startsWith('K1')&&c.before(d).stop.code==='139')continue
     const id=Math.round(p.x/12)+','+Math.round(p.z/12)
     if(seen.has(id))continue
     seen.add(id)

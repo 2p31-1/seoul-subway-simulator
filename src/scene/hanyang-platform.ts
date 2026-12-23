@@ -1,8 +1,9 @@
 import type {Platform} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {railBank,railFoot} from './rail-ground.ts'
-import {hanyangSide,hanyangYard} from './hanyang-yard.ts'
+import {hanyangOuter,hanyangSide,hanyangYard} from './hanyang-yard.ts'
 import type {Apron} from './openStation.ts'
+import {latticed} from './stations/line-sheds.ts'
 
 // Hanyang Univ. at Ansan. OSM 504324535 (brick hall), 842930002
 // (platform link), 498614226 (plaza stairs) and 700446438 (road crossing).
@@ -18,7 +19,7 @@ export function hanyangPlatform(b:Batch,st:Platform,a:number,z:number,lo:number,
   }
   // Continue the approach banks under the two outer sidings as well.
   hanyangYard(b,st)
-  const sideRoad=mid+hanyangSide(c,st.d,1)
+  const sideRoad=mid-hanyangOuter(c,st.d)+hanyangSide(c,st.d,1)
   railBank(b,a,z,()=>mid-sideRoad,()=>mid+sideRoad)
   // The station's simulated running road differs between the two routes.
   // Keep the landings on the plaza and the far sidewalk in both directions.
@@ -59,8 +60,9 @@ export function hanyangPlatform(b:Batch,st:Platform,a:number,z:number,lo:number,
       b.box('steel',at(t),u,2.08,.69,.09,.76,steel)
       b.box('cement',at(t),u,6.39,1.48,.55,1.46,0xaeb1a8)
     }
-    // Red roof panels flank the higher stair enclosure.
-    for(const k of [-1,1]){
+    // Red roof panels flank the higher stair enclosure. The lattice roof of
+    // line 4 is drawn whole, and nothing hangs below it.
+    if(!latticed(c,st))for(const k of [-1,1]){
       b.box('paint',at(k*19),q,5.14,w*.77,.23,21.8,0x8e5650)
       for(let j=0;j<5;j++)b.box('steel',at(k*(9.5+j*4.7)),q,5.28,w*.78,.074,.13,0xb89d96)
     }

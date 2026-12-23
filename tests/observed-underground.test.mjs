@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
+import {wallPattern} from '../src/scene/stations/wall-patterns.ts'
 import {Station} from '../src/scene/station.ts'
 
 function platform(route,id,dir){
@@ -32,10 +33,11 @@ for(const dir of [1,-1]){
       const {model,solids,sweeps}=platform(route,id,dir)
       const {survey,aprons,y,floor}=model
       assert.equal(survey.lights,light)
-      if(survey.floor!=null)assert.ok(sweeps.some(s=>s.key==='granite'&&s.color===survey.floor))
-      if(survey.tile!=null)assert.ok(sweeps.some(s=>s.color===survey.tile))
+      if(survey.floor!=null)assert.ok(sweeps.some(s=>s.key===(model.finish.floor?'line2-'+model.finish.floor:'paving')&&s.color===survey.floor))
+      const tile=wallPattern(route,id,0)?.tile??survey.tile
+      if(tile!=null)assert.ok(sweeps.some(s=>s.color===tile))
       if(survey.postColor!=null){
-        const posts=solids.filter(p=>p.key==='base'&&p.h===y-floor&&p.color===survey.postColor)
+        const posts=solids.filter(p=>/^(base|steel|post-tile)/.test(p.key)&&p.h===y-floor&&p.color===survey.postColor)
         assert.ok(posts.length>0)
         assert.ok(posts.every(p=>p.shape===(survey.round?'round':'square')))
       }

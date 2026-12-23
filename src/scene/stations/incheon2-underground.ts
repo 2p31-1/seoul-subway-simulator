@@ -1,0 +1,363 @@
+import type {Course,Platform} from '../../course.ts'
+import {HALF,PI,tint,type Batch} from '../geometry.ts'
+import type {Apron} from '../openStation.ts'
+import {platformDetails} from '../platform-details.ts'
+import {stationSurvey} from '../station-survey.ts'
+import type {signs} from '../signs.ts'
+import {band,incheon2,seat,stone} from './incheon2.ts'
+
+type Labels=ReturnType<typeof signs>
+
+// The underground stations of Incheon Line 2 were fitted out as one set:
+// large pale enamel panels with dark joints, a black skirting, a white
+// hood above the orange screen doors and stairs in the middle of the
+// platform with narrow aisles towards both ends. No posts stand on the
+// platforms except at Gajeong and Incheon City Hall. The plan below keeps
+// what the platform photographs linked from docs/seoul-station-survey.md
+// show to differ. Dimensions are estimated from doors, people and trains.
+type Lamp='cross'|'long'|'disc'
+type Plan={
+  /** Continuous light slot between the hood and the ceiling, by width. */
+  cove?:number
+  /** The same along the outer wall. */
+  wash?:boolean
+  /** Fixture, distance from the platform edge and pitch. */
+  lamps:[Lamp,number,number][]
+  posts?:number
+  floor?:'bars'|'dashes'|'check'|'edge'|'wave'
+  stone?:boolean
+  blue?:boolean
+  /** Unyeon lies in a cutting under an open steel deck. */
+  deck?:boolean
+}
+const red=0xb51f2c,shell=0xdedbd4
+const plans:Record<string,Plan>={
+  I203:{cove:.14,lamps:[['long',3.9,4.2],['disc',2.1,4.2]],floor:'bars',blue:true},
+  I204:{cove:.14,lamps:[['cross',3.3,4.2],['disc',1.9,4.2]],floor:'bars'},
+  I205:{cove:.5,lamps:[['cross',2.9,4.2]]},
+  I206:{cove:.5,wash:true,lamps:[['cross',2.7,4.2]]},
+  I209:{cove:.42,lamps:[['cross',2.9,4.2],['disc',1.9,4.2]],floor:'dashes'},
+  I210:{lamps:[['cross',2.9,4.2],['disc',1.25,4.2]],floor:'dashes'},
+  I211:{lamps:[['cross',2.7,2.8],['disc',1.1,2.8]],posts:shell,floor:'bars'},
+  I212:{lamps:[['cross',2.9,2.1],['disc',1.1,4.2]]},
+  I213:{lamps:[['cross',2.9,4.2],['disc',1.2,2.8]]},
+  I214:{lamps:[['long',3.7,4.2],['disc',1.2,4.2],['disc',2.4,4.2]]},
+  I215:{cove:.2,lamps:[['disc',2.3,2.8]],floor:'dashes'},
+  I216:{wash:true,lamps:[['cross',2.8,4.2],['disc',1.2,4.2]]},
+  I217:{lamps:[['cross',2.8,4.2],['disc',1.2,2.8]]},
+  I218:{cove:.2,lamps:[['cross',2.9,4.2]],floor:'edge'},
+  I219:{lamps:[['long',1.1,1.75],['long',3.6,4.2],['disc',2.3,4.2]],floor:'wave'},
+  I220:{lamps:[['long',1.1,1.75],['long',3.6,4.2],['disc',2.3,4.2]],floor:'check'},
+  I221:{lamps:[['disc',1.2,2.8],['disc',2.4,4.2],['cross',3.2,8.4]],posts:red},
+  I222:{lamps:[['cross',2.9,4.2],['disc',1.2,4.2]]},
+  I223:{lamps:[['cross',2.8,2.8],['disc',1.2,4.2]],stone:true},
+  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2]],floor:'bars'},
+  I225:{lamps:[['cross',1.3,4.2],['long',3,4.2],['disc',2.1,4.2]],floor:'bars'},
+  I227:{lamps:[],deck:true}
+}
+export const incheon2Underground=(c:Course,st:Platform)=>
+  c.line.code==='Kb'&&!st.outside&&!incheon2(c,st)?plans[st.stop.code]:undefined
+
+const joint=0x585a5b,charcoal=0x2a2c2f
+// Service rooms narrow the platform beyond the stairs.
+export const aisle=3.5
+const room=16.2,foot=12.4,rise=.157,run=.292,steps=33
+
+export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
+  a:number,z:number,f:number,y:number){
+  const plan=plans[st.stop.code],dir=b.course.dir
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
+  // Panel edges and fittings keep their place on the ground in both
+  // running directions. Local chainage runs the other way on the return.
+  const at=(t:number)=>st.d+t*dir
+  const end=Math.min(st.d-a,z-st.d)
+  const run_=(from:number,to:number,draw:(lo:number,hi:number)=>void)=>{
+    const p=at(from),q=at(to);draw(Math.min(p,q),Math.max(p,q))
+  }
+  const span=(from:number,to:number,pitch:number,draw:(t:number)=>void)=>{
+    for(let i=Math.ceil(from/pitch-1e-6);i*pitch<=to+1e-6;i++)draw(i*pitch)
+  }
+  const roof=plan.deck?y-.5:f+3.55,upper=y+2.1
+  // Over the tracks the box stays dark above the hood.
+  b.sweep('cement',a,z,[[aprons[0].left,y+.16],[aprons[1].right,y+.16]],plan.deck?0x8b8e90:0x454749,2)
+
+  // A pale concrete wall stands between the tracks. Its openings, with a
+  // post in each, show in the front views of Asiad Stadium and Gajeong.
+  const axis=(aprons[0].right+aprons[1].left)/2,wall=plan.deck?0x9b9a96:0xb9b8b2
+  const count=Math.floor((end*2-.6)/6.3),half=count*3.15
+  for(let i=0;i<count;i++){
+    const t=-half+(i+.5)*6.3
+    b.box('cement',at(t),axis,(y+.16-.41)/2,.28,y+.57,4.5,tint(wall,1.5))
+    b.box('cement',at(t+3.15),axis,(y+.16-.41)/2,.24,y+.57,.4,tint(wall,1.3))
+    b.box('cement',at(t+3.15),axis,y-.55,.26,1.4,1.8,tint(wall,1.1))
+    for(const k of [-1,1])b.box('steel',at(t),axis+k*.17,2.9,.06,.07,6.3,0x55585a)
+  }
+
+  for(const [index,p] of aprons.entries()){
+    const near=index===0,s=near?1:-1,edge=near?p.right:p.left
+    const width=p.right-p.left,x=(u:number)=>edge-s*u,yaw=s*HALF
+    const detail=platformDetails(b.course.line.code,st.stop.code,near?dir:-dir)
+    const panel=tint(detail.tile??survey.tile??0xdad8d3,2.6)
+    const pale=tint(detail.ceiling??survey.ceiling??0xd0cecb,.86)
+    const white=tint(0xe9e8e4,3.1)
+
+    // A lined wall from chainage offset t to v. Rows are .9 m high.
+    const lined=(t:number,v:number,u:number,top:number)=>{
+      const face=x(u)+s*.012
+      run_(t,v,(lo,hi)=>{
+        b.sweep(plan.stone?'granite':'paint',lo,hi,[[x(u),f,.62],[x(u),f+.9,.86],[x(u),f+2.2,1.02],[x(u),top,.84]],plan.stone?stone(detail.tile??survey.tile??0xaaa8ae,16):panel,1.6,2.4)
+        b.sweep('granite',lo,hi,[[x(u)+s*.02,f],[x(u)+s*.02,f+.13]],0x343536)
+        for(let h=.86;h<top-f-.2;h+=.9)b.sweep('base',lo,hi,[[face,f+h],[face,f+h+.016]],joint)
+      })
+      span(t+.2,v-.2,1.8,q=>b.box('base',at(q),face,(f+top)/2,.012,top-f,.014,joint))
+    }
+    lined(-room,room,width,roof)
+    for(const k of [-1,1]){
+      lined(Math.min(k*room,k*end),Math.max(k*room,k*end),aisle,roof)
+      // Return of the service rooms.
+      const w=width-aisle,mid=x(aisle+w/2)
+      b.box('paint',at(k*room),mid,(f+roof)/2,w,roof-f,.03,panel)
+      b.box('granite',at(k*(room-.03)),mid,f+.065,w,.13,.03,0x343536)
+      for(let h=.86;h<roof-f-.2;h+=.9)b.box('base',at(k*(room-.018)),mid,f+h,w,.016,.014,joint)
+      // Steel service door.
+      b.box('steel',at(k*(room-.03)),x(aisle+1.05),f+1.05,.96,2.1,.05,0xa7a8a6)
+      b.box('rubber',at(k*(room-.06)),x(aisle+1.42),f+1.02,.05,.14,.05,0x2f3133)
+    }
+    if(plan.blue)for(const t of [-15.3,14.4,19.8]){
+      const u=Math.abs(t)>room?aisle:width
+      b.box('paint',at(t),x(u)+s*.012,(f+roof)/2+.07,.014,roof-f-.16,.44,tint(0x9dc0d3,2.4))
+    }
+
+    hood(b,a,z,x,f,roof,y,plan,white)
+    if(plan.deck)deck(b,a,z,x,width,y,f)
+    else ceiling(b,plan,x,width,roof,pale,at,end,run_,span)
+    access(b,x,width,f,roof,upper,at,run_,white,dir)
+    pavement(b,plan,x,width,f,at,end,span)
+
+    if(plan.posts!==undefined)for(const t of [-19.6,-14.5,0,14.5,19.6]){
+      if(t===0)continue
+      const u=aisle-.75,d=at(t),h=roof-f
+      b.pole('paint',d,x(u),f+h/2,.55,h,tint(plan.posts,plan.posts===red?2.3:2.6))
+      b.pole('steel',d,x(u),f+.07,.565,.14,0x9d9e9c)
+      for(let q=.86;q<h-.2;q+=.9)band(b,'base',d,x(u),f+q-.008,f+q+.008,.575,plan.posts===red?0x71151d:joint)
+    }
+
+    // Boards, benches, map cases and fire points against the walls.
+    for(const t of [-14.5,18.9]){
+      const u=Math.abs(t)>room?aisle:width
+      b.box('paint',at(t),x(u)+s*.035,f+1.62,.07,1.03,1.79,0xe0692a)
+      b.face(labels.nameFor(!near),at(t),x(u)+s*.074,f+1.62,1.74,.98,yaw)
+      for(const k of [-1,1])for(const h of [-1,1])b.box('steel',at(t+k*.6),x(u)+s*.08,f+1.62+h*.49,.03,.07,.05,0xc7c8c6)
+    }
+    for(const t of [-19.2,20.9]){
+      b.box('rubber',at(t),x(aisle)+s*.05,f+1.62,.1,1.32,2.7,charcoal)
+      b.face(labels.map,at(t),x(aisle)+s*.103,f+1.52,2.6,.65,yaw)
+      b.box('strip',at(t),x(aisle)+s*.1,f+2.18,.012,.12,2.6,0xd9e6e8)
+    }
+    for(const [t,u] of [[-21,aisle],[14.6,width],[17.2,aisle]] as const)seat(b,at(t),x(u-.34),f)
+    const fire=at(-13.1)
+    b.box('steel',fire,x(width)+s*.03,f+1.05,.06,1.5,1.15,0xd8d8d5)
+    b.box('red',fire-dir*.24,x(width)+s*.064,f+1.32,.012,.72,.5,tint(0xb02020,.7))
+    for(const h of [.62,1.05,1.48])b.box('glass',fire+dir*.3,x(width)+s*.066,f+h,.012,.3,.38,0x50565a)
+    const vend=at(15.75)
+    b.box('paint',vend,x(width-.42),f+.92,.72,1.84,.8,0xeef0ee)
+    b.box('light',vend,x(width-.79),f+1.3,.02,.84,.62,0xb9cbd6)
+
+    // Black direction boards, yellow exit boards and paired screens.
+    const hang=(t:number,u:number,w:number,h:number,k:number,key:string,front:string,dark:number)=>{
+      for(const o of [-.32,.32])b.box('rubber',at(t),x(u+o*w),(roof+h)/2,.032,roof-h,.032,0x24262a)
+      b.box('rubber',at(t),x(u),h,w+.08,k+.07,.15,dark)
+      for(const v of [-1,1])b.face(v*dir<0?key:front,at(t)+v*.082,x(u),h,w,k,v>0?PI:0)
+    }
+    hang(-8.6,1.8,2.2,f+2.62,.426,labels.platform,labels.platform,charcoal)
+    hang(17.6,1.8,2.2,f+2.62,.426,labels.platform,labels.platform,charcoal)
+    hang(plan.posts===undefined?-14.9:-13,2.1,2.08,f+2.68,.44,labels.exit,labels.exit,0xe9c51d)
+    hang(plan.posts===undefined?14.9:13,2.1,2.08,f+2.68,.44,labels.exit,labels.exit,0xe9c51d)
+    for(const t of [-11.4,10.6]){
+      hang(t,1.95,2.1,f+2.72,.6,labels.led,labels.led,0x15171a)
+      b.box('paint',at(t),x(1.95),f+2.36,2.18,.045,.2,0xd0632a)
+    }
+  }
+}
+
+export type X=(u:number)=>number
+export type At=(t:number)=>number
+export type Run=(from:number,to:number,draw:(lo:number,hi:number)=>void)=>void
+type Span=(from:number,to:number,pitch:number,draw:(t:number)=>void)=>void
+
+// The hood leans over the platform from the head of the screen doors. A
+// ribbed grille runs along it. Its back closes the gap to the track box.
+export function hood(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number,plan:{deck?:boolean},white:ReturnType<typeof tint>){
+  const sill=f+3.21,lip=plan.deck?.34:.62,top=plan.deck?f+3.72:roof
+  b.sweep('base',a,z,[[x(.05),sill,.4],[x(.05),plan.deck?top:y+.16,.3]],0x9b9d9e)
+  b.sweep('paint',a,z,[[x(.29),sill,.8],[x(.32),sill+.12,.9],[x(.42),top-.1,1],[x(lip),top,1.06]],white)
+  if(plan.deck)b.sweep('paint',a,z,[[x(lip),top],[x(.05),top]],white)
+  if(!plan.deck)for(let i=0;i<3;i++){
+    const h=sill+.05+i*.028,u=.312+i*.008
+    b.sweep('base',a,z,[[x(u),h],[x(u),h+.011]],0x7f8384)
+  }
+}
+
+function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<typeof tint>,at:At,end:number,run_:Run,span:Span){
+  const from=.62+(plan.cove??0),inner=aisle+.02,wash=plan.wash?.22:0
+  // Diffuse light returned by the floor, fuller between the fixtures.
+  const lit=(lo:number,hi:number,u:number,v:number)=>b.sweep('light',lo,hi,[[x(u),roof,.8],[x((u+v)/2),roof,1],[x(v),roof,.82]],pale,1,2.1)
+  run_(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
+  const mouth=foot-1.9
+  for(const k of [-1,1])run_(k*mouth,k*room,(lo,hi)=>lit(lo,hi,inner,width-wash))
+  for(let u=1.2;u<inner;u+=1.2)run_(-end,end,(lo,hi)=>b.sweep('paint',lo,hi,[[x(u),roof-.006],[x(u+.012),roof-.006]],0x77797a))
+  span(-end+.3,end-.3,1.2,t=>b.box('paint',at(t),x((from+inner)/2),roof-.005,inner-from,.008,.012,0x77797a))
+  if(plan.cove)run_(-end,end,(lo,hi)=>{
+    b.sweep('strip',lo,hi,[[x(.62),roof+.05],[x(from),roof+.05]],0xffffff)
+    b.sweep('paint',lo,hi,[[x(from),roof],[x(from),roof+.05]],0xdadbd9)
+  })
+  if(wash)for(const k of [-1,1]){
+    run_(k*mouth,k*room,(lo,hi)=>b.sweep('strip',lo,hi,[[x(width-wash),roof+.03],[x(width),roof+.03]],0xffffff))
+    run_(k*room,k*end,(lo,hi)=>b.sweep('strip',lo,hi,[[x(aisle-.2),roof-.012],[x(aisle),roof-.012]],0xffffff))
+  }
+  for(const [kind,u,pitch] of plan.lamps){
+    const beyond=u>inner
+    span(-end+.8,end-.8,pitch,q=>{
+      const t=q,o=Math.abs(t)
+      if(beyond&&(o<mouth+.7||o>room-.7))return
+      const d=at(t),q2=x(u)
+      if(kind==='disc'){
+        b.pole('lamp',d,q2,roof-.008,.11,.02,0xf4f6ff)
+        return
+      }
+      const w=kind==='cross'?1.2:.3,l=kind==='cross'?.3:1.2
+      b.box('steel',d,q2,roof-.012,w+.05,.024,l+.05,0xb8babb)
+      for(const v of [-.07,.07])b.box('lamp',d+(kind==='cross'?v:0),q2+(kind==='cross'?0:v),roof-.03,kind==='cross'?w:.075,.014,kind==='cross'?.075:l,0xeaf2ff)
+    })
+  }
+  // Air grilles between the fixtures.
+  span(-end+3,end-3,8.4,t=>{
+    b.box('steel',at(t+2.1),x(2.2),roof-.012,.62,.02,.62,0xb5b7b6)
+    for(let i=0;i<4;i++)b.box('rubber',at(t+2.1),x(1.98+i*.147),roof-.024,.05,.008,.54,0x3b3d3e)
+  })
+}
+
+// Unyeon: corrugated deck on steel beams, cable trays and bare tubes.
+function deck(b:Batch,a:number,z:number,x:X,width:number,y:number,f:number){
+  const under=y-.5
+  b.sweep('base',a,z,[[x(-.2),y,.7],[x(width),y,.7]],0x9b9fa2)
+  for(let u=.2;u<width;u+=.72)b.sweep('base',a,z,[[x(u),y-.002,.55],[x(u+.1),y-.08,.8],[x(u+.34),y-.08,.8],[x(u+.44),y-.002,.55]],0xa6aaad)
+  for(let d=a+1.4;d<z;d+=4.2)b.box('steel',d,x(width/2),y-.25,width,.38,.2,0x73777b)
+  for(const u of [1.15,3.1]){
+    const h=f+3.5
+    b.sweep('steel',a,z,[[x(u-.12),h],[x(u-.08),h+.08],[x(u+.08),h+.08],[x(u+.12),h]],0xbabcbc)
+    b.sweep('strip',a,z,[[x(u-.04),h-.012],[x(u+.04),h-.012]],0xffffff)
+    for(let d=a+2;d<z;d+=5.6)b.pole('steel',d,x(u),(h+under)/2,.016,under-h+.4,0x9d9fa0)
+  }
+  for(const [u,r] of [[1.95,.07],[2.2,.05],[2.46,.09]] as const)
+    b.sweep('steel',a,z,[[x(u)-r,under],[x(u)-r*.6,under-r*.8],[x(u)+r*.6,under-r*.8],[x(u)+r,under]],0xb4b7b8)
+  b.sweep('steel',a,z,[[x(3.5),under+.1],[x(3.5),under],[x(4.05),under],[x(4.05),under+.1]],0x8c9092)
+}
+
+// Stairs from one side and a pair of escalators from the other lead to the
+// same landing above. White panels close the space under both flights.
+export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:number,at:At,run_:Run,
+  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false){
+  const lo=aisle+.12,hi=width-.12,w=hi-lo,mid=x((lo+hi)/2),hall=f+steps*rise
+  const top=-foot+steps*run
+  for(let j=0;j<steps;j++){
+    const h=(j+1)*rise,t=-foot+(j+.5)*run
+    b.box('granite',at(t),mid,f+h-.1,w-.12,.2,run+.003,stone(0xb9b7b1,4.2))
+    b.box('steel',at(t-run/2+.02),mid,f+h+.001,w-.12,.008,.04,0x77787a)
+  }
+  // Escalators, stationary: two dark step bands between glass balusters.
+  const start=foot-.4,finish=top+1.9,len=Math.hypot(start-finish,hall-f),tilt=Math.atan2(hall-f,start-finish)
+  const mt=(start+finish)/2,mh=(f+hall)/2
+  for(const k of [-1,1])b.box('rubber',at(mt),mid+k*w*.25,mh+.02,w*.5-.3,.1,len,0x2b2d30,0,-dir*tilt)
+  for(let j=0;j<25;j++){
+    const t=start+(finish-start)*(j+.5)/25,h=f+(hall-f)*(j+.5)/25
+    for(const k of [-1,1])b.box('steel',at(t),mid+k*w*.25,h+.085,w*.5-.34,.012,.05,0x6c6f72)
+  }
+  for(const u of [-1,0,1]){
+    const q=mid+u*(w/2-.09)
+    b.box('steel',at(mt),q,mh+.14,.16,.24,len,0xaeb0b0,0,-dir*tilt)
+    b.box('glass',at(mt),q,mh+.62,.03,.72,len,0x4f8f7b,0,-dir*tilt)
+    b.box('rubber',at(mt),q,mh+1.02,.09,.07,len,0x1d2022,0,-dir*tilt)
+    b.box('steel',at(start+.45),q,f+.5,.14,1,.9,0xb4b6b5)
+    b.box('rubber',at(start+.55),q,f+1.02,.09,.07,1.1,0x1d2022)
+    b.box('paint',at(start+1.35),q,f+.55,.1,1.1,.14,0xf0efe9)
+    b.box('paint',at(start+1.35),q,f+.86,.104,.36,.144,0xe6c63a)
+  }
+  b.box('steel',at(start+.6),mid,f+.012,w,.024,1,0x8a8c8c)
+
+  // Stringers, handrails and the panelled block below.
+  const p=(t:number,u:number,h:number)=>b.coord(at(t),x(u),h)
+  const mid0=(lo+hi)/2
+  for(const u of [lo-.02,hi+.02]){
+    const o=u<mid0?-.016:.016,sill=hall-.34
+    const line=(t:number,v:number,low:number,high:number)=>b.quad('base',p(t,u+o,low),p(v,u+o,low),p(v,u+o,high),p(t,u+o,high),joint)
+    // White wall panels fill the flank. The steel stringer is a narrow band.
+    for(const [low,high] of [[-foot,top],[start,finish]] as const){
+      const slope=(t:number)=>f+(hall-f)*(t-low)/(high-low)
+      b.quad('paint',p(low,u,f),p(high,u,f),p(high,u,hall),p(low,u,f+.01),white)
+      b.quad('steel',p(low,u+o*1.3,f),p(high,u+o*1.3,sill),p(high,u+o*1.3,hall+.12),p(low,u+o*1.3,f+.12),0xb4b6b5)
+      for(let h=.86;h<sill-f;h+=.9){
+        const t=low+(high-low)*(h+.34)/(hall-f)
+        line(t,high,f+h,f+h+.016)
+      }
+      for(let q=1.8;q<Math.abs(high-low);q+=1.8){
+        const t=high-Math.sign(high-low)*q,k=slope(t)-.34-f
+        if(k>.2)line(t-.007,t+.007,f,f+k)
+      }
+    }
+    b.box('granite',at((top+finish)/2),x(u+o*1.4),f+.065,.01,.13,finish-top+3,0x343536)
+    for(let h=.86;h<hall-f;h+=.9)line(top,finish,f+h,f+h+.016)
+    b.quad('paint',p(top,u,f),p(finish,u,f),p(finish,u,hall),p(top,u,hall),white)
+    for(const h of [.62,.92])b.rod('steel',p(-foot,u,f+h),p(top,u,hall+h),.022,0xd3d5d4)
+  }
+  for(let j=0;j<=8;j++){
+    const t=-foot+(top+foot)*j/8,h=f+(hall-f)*j/8
+    for(const u of open?[lo-.02,hi+.02]:[lo-.02])b.box('steel',at(t),x(u),h+.46,.035,.92,.035,0xd3d5d4)
+  }
+  run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
+  if(unlit)return
+  // The opening through the ceiling and the lit hall above it.
+  const mouth=foot-1.9,shaft=tint(0xdddcd8,.8)
+  run_(-mouth,mouth,(d,e)=>{
+    // Its walls are lit from above, out of reach of the platform lights.
+    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),upper,.8]],shaft,2)
+    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),upper,.84]],shaft,2)
+    b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
+    b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
+    for(let h=roof+.75;h<upper;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)
+  })
+  for(const k of [-1,1]){
+    b.box('paint',at(k*mouth),x((aisle+width)/2),(roof+upper)/2,width-aisle,upper-roof,.05,white)
+    b.box('steel',at(k*(mouth+.03)),x((aisle+width)/2),roof+.02,width-aisle,.05,.03,0x8e9092)
+  }
+}
+
+function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,end:number,span:Span){
+  const dark=0x48474a,wide=(t:number)=>Math.abs(t)>foot+.3&&Math.abs(t)<room?width:aisle
+  const tile=(t:number,u:number,w:number,l:number)=>b.box('granite',at(t),x(u),f+.004,w,.007,l,stone(dark,4))
+  if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.16)})
+  if(plan.floor==='dashes')span(-end+1,end-1,1.6,t=>{
+    const i=Math.round(t/1.6)
+    if(i%2===0)tile(t,1.35+(Math.abs(i*7)%5)*.4,.16,.95)
+    else if(i%3===0)tile(t,2.2,.95,.16)
+  })
+  if(plan.floor==='check')span(-end+1,end-1,1.2,t=>{
+    const i=Math.round(t/1.2)
+    for(let j=0;j<3;j++)if((i+j)%2===0)tile(t+(j%2?.2:0),1.25+j*.82,.6,.6)
+  })
+  if(plan.floor==='wave'){
+    // A dark band winds along the aisle and meets straight ones (I219).
+    span(-end+3,end-1,9.6,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
+    const lo=Math.min(at(-end+1),at(end-1)),hi=Math.max(at(-end+1),at(end-1)),mid=at(0)
+    b.sweep('granite',lo,hi,[[x(1.68),f+.006],[x(2.06),f+.006]],stone(dark,4),1,1.2,d=>x(.62*Math.sin((d-mid)*Math.PI/9.6))-x(0))
+  }
+  if(plan.floor==='edge')for(const k of [-1,1]){
+    const t=k*(room+end)/2
+    tile(t,aisle-.3,.3,end-room)
+  }
+  // Tactile lines ahead of the first treads.
+  for(const k of [-1,1]){
+    const t=k*(foot+1.15+(k>0?.7:0))
+    b.box('bumps',at(t),x((aisle+width)/2),f+.013,width-aisle-.2,.025,.3)
+  }
+}

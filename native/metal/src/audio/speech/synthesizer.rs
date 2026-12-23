@@ -115,8 +115,24 @@ static LISTS: AtomicU32 = AtomicU32::new(0);
 fn known() -> Option<Arc<[Voice]>> {
     VOICES.lock().ok()?.clone()
 }
+/// To try what a system does which is slow to list its voices, or never does.
+/// SEOUL_SPEECH=stuck stops the first question for good, stuck:all every one,
+/// and listed:30 answers after 30 seconds.
+fn trouble() {
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    let first = ASKED.fetch_add(1, Ordering::Relaxed) == 0;
+    let test = std::env::var("SEOUL_SPEECH").unwrap_or_default();
+    while test == "stuck:all" || test == "stuck" && first {
+        std::thread::park();
+    }
+    if let Some(seconds) = test.strip_prefix("listed:").and_then(|s| s.parse().ok()) {
+        std::thread::sleep(Duration::from_secs(seconds));
+    }
+}
+
 /// Ask the system, however long it takes. On any thread.
 fn list() -> Arc<[Voice]> {
+    trouble();
     // SAFETY: class-method calls on AVFoundation classes, on any thread.
     let voices: Arc<[Voice]> = pool(|| unsafe { installed() }).into();
     if let Ok(mut known) = VOICES.lock()
@@ -299,14 +315,7 @@ fn warm_up() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let warm = Mutex::new([false; 2]);
-        // To try it where the system answers.
-        let stuck = std::env::var("SEOUL_SPEECH").is_ok_and(|test| test == "stuck");
         inquire(&ASKS.map(Duration::from_secs), move |n| {
-            if stuck && n == 0 {
-                loop {
-                    std::thread::park();
-                }
-            }
             let load = |voices: &[Voice]| {
                 let Ok(mut warm) = warm.lock() else { return true };
                 for (language, warm) in [Language::Korean, Language::English].into_iter().zip(&mut *warm) {
@@ -318,7 +327,8 @@ fn warm_up() {
                 }
                 *warm == [true; 2]
             };
-            if n > 1 && known().is_none() {
+            // This could stop as well. The next question goes without it.
+            if n % 2 == 1 && known().is_none() {
                 suppose();
                 if let Some(voices) = known() {
                     load(&voices);

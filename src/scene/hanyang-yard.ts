@@ -1,7 +1,7 @@
 import type {Course,Platform} from '../course.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Batch} from './geometry.ts'
-import {gapAt} from './way.ts'
+import {gapAt,sidingAt} from './way.ts'
 
 // Hanyang Univ. at Ansan, local chainage increasing towards Jungang.
 // OSM 833822498 / 833822500 are the two outside loops. 833822499 is
@@ -14,6 +14,10 @@ const spur=[285.5,342,378.2,394]
 const extent=(t:number,[a,b,c,d]:number[])=>smoothstep(a,b,t)*(1-smoothstep(c,d,t))
 const road=(t:number,side:number)=>4.05*extent(t,side<0?left:right)
 const route=(c:Course)=>c.line.code==='K4'||c.line.code==='Kd'
+
+/** Outermost of the four station roads on the left of the course. Line 4
+ * runs between the islands, Suin-Bundang trains on their outer faces. */
+export const hanyangOuter=(c:Course,d:number)=>Math.min(0,sidingAt(c,d))
 
 export function hanyangSide(c:Course,d:number,side:Side){
   if(!route(c))return 0
@@ -54,7 +58,7 @@ export function hanyangOverlay(c:Course,row:number[],level:(x:number,z:number)=>
     if(!station)return
     const point=(x:number,z:number)=>{
       const s=along(x,z),d=station.d+s*c.dir,p=c.frame(d)
-      const offset=q*c.dir<0?0:gapAt(c,d)*c.layoutSign(d)
+      const outer=hanyangOuter(c,d),offset=(q*c.dir<0?outer:gapAt(c,d)-outer)*c.layoutSign(d)
       const f=smoothstep(-550,toe,s)
       return [mix(x,p.x-p.dz*offset,f),mix(z,p.z+p.dx*offset,f),
         mix(level(x,z),p.y-.593,smoothstep(-550,-310,s))]
@@ -73,7 +77,7 @@ export function hanyangYard(b:Batch,st:Platform){
     const at=(t:number)=>st.d+c.dir*t
     const start=at(limits[0]),end=at(limits===spur?limits[2]:limits[3])
     const a=Math.min(start,end),z=Math.max(start,end)
-    const axis=(d:number)=>(side<0?0:gapAt(c,d))+side*hanyangSide(c,d,side)
+    const axis=(d:number)=>(side<0?hanyangOuter(c,d):gapAt(c,d)-hanyangOuter(c,d))+side*hanyangSide(c,d,side)
     // Continue onto the common railhead at each toe. Leave the sleepers
     // to the through road where the two track beds still overlap.
     b.sweep('stone',a,z,[[-1.98,-.56],[-1.49,-.254],[1.49,-.254],[1.98,-.56]],0xada192,1.6,1.25,axis)

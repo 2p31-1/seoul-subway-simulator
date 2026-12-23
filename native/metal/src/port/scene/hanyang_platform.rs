@@ -1,8 +1,9 @@
 //! src/scene/hanyang-platform.ts
 use super::geometry::*;
-use super::hanyang_yard::{hanyang_side, hanyang_yard};
+use super::hanyang_yard::{hanyang_outer, hanyang_side, hanyang_yard};
 use super::open_station::Apron;
 use super::rail_ground::{rail_bank, rail_foot};
+use super::stations::line_sheds::latticed;
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -27,7 +28,7 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
     };
     // Continue the approach banks under the two outer sidings as well.
     hanyang_yard(b, st);
-    let side_road = mid + hanyang_side(c, st.d, 1.);
+    let side_road = mid - hanyang_outer(c, st.d) + hanyang_side(c, st.d, 1.);
     rail_bank(b, a, z, &|_| mid - side_road, &|_| mid + side_road);
     // The station's simulated running road differs between the two routes.
     // Keep the landings on the plaza and the far sidewalk in both directions.
@@ -82,8 +83,10 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
                 b.box_(Mat::CEMENT, at(t), u, 6.39, 1.48, 0.55, 1.46, 0xaeb1a8);
             }
         }
-        // Red roof panels flank the higher stair enclosure.
-        for k in [-1., 1.] {
+        // Red roof panels flank the higher stair enclosure. The lattice roof of
+        // line 4 is drawn whole, and nothing hangs below it.
+        let panels: &[f64] = if latticed(c, st) { &[] } else { &[-1., 1.] };
+        for &k in panels {
             b.box_(Mat::PAINT, at(k * 19.), q, 5.14, w * 0.77, 0.23, 21.8, 0x8e5650);
             for j in js::range(0., 5.) {
                 b.box_(Mat::STEEL, at(k * (9.5 + j * 4.7)), q, 5.28, w * 0.78, 0.074, 0.13, 0xb89d96);
@@ -143,7 +146,7 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
         b.box_r(Mat::STEEL, at(6.1 + k * 3.15), stair, y + 1.53, length, 1.76, 0.16, 0x417b81, 0., 0., slope);
     }
     for j in js::range_to(-6., 6.) {
-        let h = 3.78 - 1.31 * js::pow((j / 6.), 2.);
+        let h = 3.78 - 1.31 * js::pow(j / 6., 2.);
         b.box_r(Mat::PAINT, at(6.1 + j * 0.5), stair, y + h, length, 0.45, 0.54, 0x487b97, 0., 0., slope);
     }
     for i in js::range_to(1., 5.) {

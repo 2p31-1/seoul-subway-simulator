@@ -16,7 +16,7 @@ const run=(route,code,dir)=>async()=>{
   const at=[a,z,f,f+4.07,wall,far],b=new Batch(c,kit)
   // 벽 쪽 선반은 승강장 끝과 벽이 같을 때만 생긴다.
   if(aprons[0].fence!==0){at[4]=aprons[0].left;at[5]=aprons.at(-1).right}
-  nineStation(b,st,aprons,labels,...at,(d,x,s)=>b.box('steel',d,x,s,1,2,3))
+  nineStation(b,st,aprons,labels,...at)
   return {input:{...input,station:st.index,aprons:aprons.map(p=>[p.left,p.right,p.fence]),at},output:b.finish().group}
 }
 export default Object.fromEntries([['K9',1],['K9',-1],['K9X',1]].flatMap(([route,dir])=>
