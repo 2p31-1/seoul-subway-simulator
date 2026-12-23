@@ -8,7 +8,7 @@ import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
-import {buildHall,buried,exitNumbers,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
+import {buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
@@ -312,4 +312,9 @@ test('the halls of the Goldline and the airport railway stand over the end with 
     }
   }
   assert.equal(visit('Km','구래',1).hall,undefined)
+})
+test('halls of lines 5 to 7 do not take on the coloured panels over their platforms',()=>{
+  for(const c of [0x8ba949,0x55786d,0xa9b36a,0x78734d,0xc4a242])assert.equal(hallCeiling('K7',c),0xcfcabb)
+  for(const c of [0xcead94,0xdbc3b3,0xbfa28b])assert.equal(hallCeiling('K5',c),c)
+  assert.equal(hallCeiling('K1',0x424242),0x424242)
 })

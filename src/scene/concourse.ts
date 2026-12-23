@@ -192,6 +192,15 @@ const pale=(color:number)=>{
   return c.lerp(new T.Color(g,g,g),.35).multiply(new T.Color(.92,.98,1.12))
 }
 
+/** Coloured or dark panels over the platforms of Lines 5 to 7 end there. The
+ * halls above them have cream ones: photographs 29826, 30075, 27466, 27884,
+ * 30490, 21398, 29668, 30409, 30393 and 30380. Beige goes on into the hall
+ * as at Gaehwasan (26925). */
+export function hallCeiling(code:string,color:number){
+  const r=color>>16,g=color>>8&255,b=color&255,most=Math.max(r,g,b)
+  return /^K[567]/.test(code)&&(g>r||most-Math.min(r,g,b)>70||most<140)?0xcfcabb:color
+}
+
 export type Dress={finish:Finish,wall:number,post:number,ceiling:number,floor:number,line:number,round:boolean}
 type Labels=ReturnType<typeof signs>
 
@@ -679,7 +688,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     from=l+mouthWidth
   }
   // Suspended panels, cross tubes in rows.
-  const lid=pale(paint.ceiling??dress.ceiling),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
+  const above=paint.ceiling??hallCeiling(b.course.line.code,dress.ceiling)
+  const lid=pale(above),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
   const panels=(u:number,v:number,l:number,r:number,h=top)=>
     b.sweep('ceiling-panel',u,v,[[l,h],[r,h]],lid,finishPitch['ceiling-panel'],1.5,undefined,bright)
   const oval=paint.crown&&crownOval(paint.crown,gate,z,left,right)
@@ -687,7 +697,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
   if(recess)crownCeiling(oval,a,z,left,right,panels)
   else{panels(a,loft,left,right);panels(paint.gallery&&tall?loft-ledge:loft,z,left,right,top+tall)}
-  const rim=paint.ceiling??dress.ceiling
+  const rim=above
   if(oval)hallCrown(b,paint.crown!,oval,top,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
   if(paint.lattice!==undefined&&!tall){
     const c=paint.lattice,w=.24,strip=(u:number,v:number,l:number,r:number)=>b.sweep('paint',u,v,[[l,top-.006],[r,top-.006]],c)
