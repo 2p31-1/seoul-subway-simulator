@@ -294,7 +294,7 @@
   {"route":"K1S","id":"P172","dir":-1,"ceiling":"#81756D"},
   {"route":"K1S","id":"P173","dir":-1,"ceiling":"#5E5958"},
   {"route":"K1S","id":"P174","dir":-1,"beam":"#c1bab0"},
-  {"route":"K1S","id":"P174","dir":0,"ceiling":"#997958"},
+  {"route":"K1S","id":"P174","dir":0,"ceiling":"#91855f"},
   {"route":"K1S","id":"P176","dir":-1,"beam":"#736857","ceiling":"#8f806d"},
   {"route":"K1S","id":"P177","dir":-1,"beam":"#999999"},
   {"route":"K1S","id":"P177","dir":0,"bench":"#916242","ceiling":"#78787A"},
