@@ -656,9 +656,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     b.box('base',d,axis(d)+(l+r)/2+k*(r-l),hall.top+.95,2.5,1.24,4.6,0xbec0bb)
   }
   // Jemulpo (#23351, #24556): a green glass drum with pale mullions, about a
-  // sixth of the length of the front.
+  // sixth of the length of the front, close behind the one of exit 1.
   if(hall.drum!==undefined){
-    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34,wide=8.6,tall=8.2
+    const d=(a+z)/2,wide=8.6,tall=11,x=axis(d)+(c.dir>0?l+wide+2.4:r-wide-2.4),y=hall.top+.34
     b.pole('steel',d,x,y+tall/2,wide,tall,hall.drum)
     for(const h of [0,.25,.5,.75,1])b.pole('base',d,x,y+h*tall+.08,wide+.07,.16,h===1?hall.block??0xc9d2cd:0x9fb5ae)
     for(let i=0;i<24;i++){

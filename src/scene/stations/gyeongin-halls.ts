@@ -113,7 +113,7 @@ export const forms:Record<string,Form>={
   // Curved ribs from a single girder: Dohwa (#4315), Jemulpo (#4313), Dowon
   // (#4310), Dongincheon (#277), Suwon (#28003) and Seryu (#799).
   '157':{roof:'gull',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6,disc:0x2b4f9c})},
-  '158':{roof:'gull',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82,block:0xc9786c})},
+  '158':{roof:'gull',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82,block:0xdc9182})},
   '159':{roof:'gull',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x86a3d4,0xb9bebd,0x4f6f86,0xcfd9e2,{bay:0x86a3d4,corner:0xdde1e1})},
   '160':{roof:'gull',rows:1,patch:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are

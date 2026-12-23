@@ -239,7 +239,7 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
 export function frontBlock(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number,band?:string){
   const low=-1.7,half=15,pier=5.4,foot=2.2,q=axis(d)+x,paint=hall.block!
   const top=hall.top+1.1,high=hall.top+2.3,out=1.35
-  b.box('front-panel',d,q+s*out/2,(foot+top)/2,out,top-foot,half*2-pier,paint)
+  b.box('front-panel',d,q+s*out/2,(foot+top)/2,out,top-foot,half*2-pier,0xe6ab9c)
   for(const k of [-1,1]){
     const u=d+k*half,face=q+s*(out+.55)
     b.box('front-panel',u,q+s*(out+.55)/2,(low+high)/2,out+.55,high-low,pier,paint)
