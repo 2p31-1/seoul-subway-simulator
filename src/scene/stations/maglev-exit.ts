@@ -1,5 +1,6 @@
 import {across,along,type Shed} from './arex-parts.ts'
 import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
+import {exitCourt} from './maglev-ground.ts'
 
 // The way in from the pavement is alike at every maglev stop but the terminal:
 // broad stone steps next to the station wall and an escalator outside them,
@@ -16,6 +17,7 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   const at=(e:number)=>top-run*e,h=(e:number)=>under-drop*e,head=2.75
   const porch=foot-3.6,back=top+2,eave=low+head
 
+  exitCourt(s,x,top,porch,out)
   // Steps by the wall, escalator outside, a pale kerb between them.
   const n=Math.max(2,Math.round(drop/.17))
   for(let i=0;i<n;i++)mass(s,'cement',at((i+.5)/n),x(1.65),h((i+1)/n)-.1,2.5,.2,run/n+.02,0xa09f98)

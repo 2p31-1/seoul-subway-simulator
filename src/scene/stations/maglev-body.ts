@@ -3,6 +3,7 @@ import {across,along,type Shed} from './arex-parts.ts'
 import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 import type {Form} from './maglev.ts'
 import {maglevExit} from './maglev-exit.ts'
+import {maglevGround} from './maglev-ground.ts'
 import {maglevRamp} from './maglev-ramp.ts'
 import {ovalLantern} from './maglev-lantern.ts'
 import {parkingRing,ringDeck} from './maglev-ring.ts'
@@ -94,6 +95,7 @@ export function maglevBody(s:Shed,form:Form){
       // The road passes under the left wall of Government Complex (OSM).
       code==='103'&&k*dir>0?6.2:undefined)
   }
+  maglevGround(s,q,w,from,to)
   // White end walls close the concourse under the girders: photo 43805.
   if(code!=='102')for(const t of [from,to]){
     panel(s,'base',[t,q(-1,w),under],[t,q(1,w),under],[t,q(1,w),-2.12],[t,q(-1,w),-2.12],panelWhite)

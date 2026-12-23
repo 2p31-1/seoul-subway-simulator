@@ -15,7 +15,7 @@ import {bar,mass,panel,pillar,spot,type Spot} from './arex-hall-parts.ts'
 const street=(s:Shed,t:number,q:number)=>railStreet(s.b.course,along(s,t),across(s,q),-7.3)
 const frame=0xc9cdca,green=0x4f8f80
 
-function paving(s:Shed,key:string,unit:number,tones:readonly string[],joint:string){
+export function paving(s:Shed,key:string,unit:number,tones:readonly string[],joint:string){
   const {kit}=s.b
   if(kit.has(key))return key
   if(typeof document==='undefined')return 'cement'
@@ -33,11 +33,11 @@ function paving(s:Shed,key:string,unit:number,tones:readonly string[],joint:stri
   return key
 }
 /** Paving that follows the ground, in cells of about five metres. */
-function court(s:Shed,key:string,a:number,z:number,from:number,to:number,lift:number,color:number){
+export function court(s:Shed,key:string,a:number,z:number,from:number,to:number,lift:number,color:number,level=street){
   const n=Math.max(1,Math.ceil((z-a)/5)),m=Math.max(1,Math.ceil(Math.abs(to-from)/5))
   const at=(i:number,j:number):Spot=>{
     const t=a+(z-a)*i/n,q=from+(to-from)*j/m
-    return [t,q,street(s,t,q)+lift]
+    return [t,q,level(s,t,q)+lift]
   }
   for(let i=0;i<n;i++)for(let j=0;j<m;j++)panel(s,key,at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1),color,4)
 }
