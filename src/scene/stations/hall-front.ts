@@ -20,7 +20,7 @@ export function hallFront(b:Batch,a:number,z:number,x:number,s:number,hall:Hall,
     for(const o of door?[-1.96,-1.2,0,1.2,1.96]:[-1.96,-.66,.66,1.96])b.box('steel',d+o,q,(low+high)/2,.09,high-low,.07,0x9ba1a3)
     if(door)for(const o of [-.12,.12])b.box('steel',d+o,q+s*.08,low+1.05,.03,.5,.03,0xd7dbdc)
   }
-  if(hall.portal){portal(b,centre,axis(centre)+x,s,low,hall.portal,band);return}
+  if(hall.portal&&hall.portal.crown!=='barrel'){portal(b,centre,axis(centre)+x,s,low,hall.portal,band);return}
   if(!band)return
   const q=axis(centre)+x+s*1.12
   b.box('paint',centre,q,2.36,.16,1.02,8.2,0xb9bebf)
@@ -28,14 +28,14 @@ export function hallFront(b:Batch,a:number,z:number,x:number,s:number,hall:Hall,
 }
 
 /** Porch in front of the doors: two piers, a lintel with the name band and a
- *  crown. Jungdong (#25332, #30891) has a mint arch, Bugae (#18974, #28226)
- *  brown stone under a white glazed barrel, Onsu (#28296, #28299) a tiled
+ *  crown. Jungdong (#25332, #30891) has a mint arch, Onsu (#28296, #28299) a tiled
  *  gable. The depth and the width are estimates. */
 function portal(b:Batch,d:number,x:number,s:number,low:number,{paint,crown,fill}:NonNullable<Hall['portal']>,band?:string){
-  const deep=3.4,half=4.75,under=1.55,top=2.75,q=x+s*deep
+  // Onsu spans three bays with pink piers at the ends.
+  const onsu=crown==='gable',deep=3.4,half=onsu?6.5:4.75,under=1.55,top=2.75,q=x+s*deep
   const key=crown==='arch'?'base':'front-panel'
   for(const k of [-1,1]){
-    b.box(key,d+k*half,q-s*.32,(low+under)/2,.62,under-low,.74,paint)
+    b.box(key,d+k*half,q-s*.32,(low+under)/2,.62,under-low,.74,onsu?0xcfab9c:paint)
     b.box('base',d+k*half,q-s*.32,low+.12,.68,.24,.8,0x4a4643)
   }
   b.box(key,d,q-s*.3,(under+top)/2,.6,top-under,half*2+.74,paint)
@@ -46,18 +46,23 @@ function portal(b:Batch,d:number,x:number,s:number,low:number,{paint,crown,fill}
   for(const k of [-2.6,0,2.6])b.box('lamp',d+k,x+s*deep/2,under-.075,.9,.04,.3,0xfff4dd)
   // The way in is open: a dim recess with the first steps to the hall.
   const inner=x+s*.16
-  b.box('base',d,inner,(low+under)/2,.1,under-low,half*2-.74,0x35312e)
-  for(let i=0;i<9;i++){
+  b.box('base',d,inner,(low+under)/2,.1,under-low,half*2-.74,onsu?0xaea9a1:0x35312e)
+  // A teal booth hides the stairs (#28296).
+  if(onsu){
+    b.box('base',d+1.3,x+s*1.1,(low+under)/2,1.9,under-low-.1,4.6,0x3aa7ad)
+    b.box('steel',d+1.1,x+s*2.07,low+1.75,.05,.95,1.7,0x23507a)
+    b.box('base',d-3.6,x+s*.24,(low+under)/2-.3,.08,under-low-.7,2.6,0x35312e)
+  }else for(let i=0;i<9;i++){
     const rise=.17*(i+1)
     b.box('granite',d+(i-1.5)*.32,x+s*1.15,low+rise/2,1.7,rise,.34,0x9c9890)
   }
-  b.rod('steel',b.coord(d-.6,x+s*2.05,low+1),b.coord(d+2.1,x+s*2.05,low+2.4),.03,0xc7ccce)
+  if(!onsu)b.rod('steel',b.coord(d-.6,x+s*2.05,low+1),b.coord(d+2.1,x+s*2.05,low+2.4),.03,0xc7ccce)
   // The crown is an extruded outline standing on the lintel.
-  const n=crown==='gable'?2:12,r=crown==='gable'?2.7:2.35,rise=crown==='gable'?1.75:2.35
+  const n=crown==='gable'?2:12,r=onsu?3.3:2.35,rise=onsu?2.9:2.35
   const at=(i:number,k:number)=>crown==='gable'?[d+(i-1)*r*k,top+.14+(i===1?rise*k:0)] as const
     :[d-r*k*Math.cos(Math.PI*i/n),top+.14+rise*k*Math.sin(Math.PI*i/n)] as const
-  const back=crown==='barrel'?x:q-s*.62
-  for(const [face,k,colour,mat] of [[q,1,paint,key],[q+s*.02,.72,fill,crown==='barrel'?'glass':'base']] as const)for(let i=0;i<n;i++){
+  const back=q-s*.62
+  for(const [face,k,colour,mat] of [[q,1,paint,key],[q+s*.02,.72,fill,'base']] as const)for(let i=0;i<n;i++){
     if(crown==='gable'&&k<1)continue
     const [u0,y0]=at(i,k),[u1,y1]=at(i+1,k),foot=top+.14
     const p=[b.coord(u0,face,foot),b.coord(u1,face,foot),b.coord(u1,face,y1),b.coord(u0,face,y0)] as const
@@ -66,16 +71,107 @@ function portal(b:Batch,d:number,x:number,s:number,low:number,{paint,crown,fill}
   }
   for(let i=0;i<n;i++){
     const [u0,y0]=at(i,1),[u1,y1]=at(i+1,1)
-    b.quad('base',b.coord(u0,q,y0),b.coord(u1,q,y1),b.coord(u1,back,y1),b.coord(u0,back,y0),crown==='barrel'?fill:paint,2.4)
-    b.quad('base',b.coord(u1,q,y1),b.coord(u0,q,y0),b.coord(u0,back,y0),b.coord(u1,back,y1),crown==='barrel'?fill:paint,2.4)
+    b.quad('base',b.coord(u0,q,y0),b.coord(u1,q,y1),b.coord(u1,back,y1),b.coord(u0,back,y0),paint,2.4)
+    b.quad('base',b.coord(u1,q,y1),b.coord(u0,q,y0),b.coord(u0,back,y0),b.coord(u1,back,y1),paint,2.4)
   }
-  if(crown!=='barrel')for(let i=0;i<n;i++){
+  for(let i=0;i<n;i++){
     const [u0,y0]=at(i,1),[u1,y1]=at(i+1,1),foot=top+.14
     const p=[b.coord(u0,back,foot),b.coord(u1,back,foot),b.coord(u1,back,y1),b.coord(u0,back,y0)] as const
     if(s>0)b.quad(key,p[1],p[0],p[3],p[2],paint,2.4)
     else b.quad(key,p[0],p[1],p[2],p[3],paint,2.4)
   }
   if(band)b.face(band,d,q+s*.012,(under+top)/2,8.06,.94,s*HALF)
+}
+
+/** How far the street front of Juan stands out from its mapped outline, which
+ *  is straight. The front in the photos (#19391, #25136) is bowed over its whole
+ *  length; the depth is an estimate. `u` runs from -1 to 1 along the front. */
+export const juanBulge=(u:number)=>.4+5.6*(1-u*u)
+/** Bowed front of Juan: blank panels, a band of glass under wide eaves and a
+ *  strip of windows with a brown frame towards one end `k`. */
+export function juanFront(b:Batch,a:number,z:number,x:number,s:number,k:number,hall:Hall,axis:(d:number)=>number){
+  const low=-1.7,top=hall.top,sill=top-3.7,head=top-.55,n=24,mid=(a+z)/2,half=(z-a)/2
+  const at=(u:number,y:number,q=0)=>b.coord(mid+u*half,axis(mid+u*half)+x+s*(juanBulge(u)+q),y)
+  const wall=(key:string,u:number,v:number,y0:number,y1:number,color:number,q=0,tile?:number)=>{
+    if(s<0)[u,v]=[v,u]
+    b.quad(key,at(u,y0,q),at(v,y0,q),at(v,y1,q),at(u,y1,q),color,tile)
+  }
+  const eave=(u:number)=>2.7-.5*Math.abs(u)
+  for(let i=0;i<n;i++){
+    const u=-1+2*i/n,v=u+2/n,m=(u+v)/2
+    wall('front-panel',u,v,low,sill,hall.wall,0,2.4)
+    wall('steel',u,v,sill,head,hall.glass)
+    wall('front-panel',u,v,head,top,hall.wall,0,2.4)
+    b.rod('steel',at(u,sill,.03),at(u,head,.03),.06,0xc6cbc7)
+    b.rod('steel',at(u,sill+1.05,.03),at(v,sill+1.05,.03),.045,0xc6cbc7)
+    b.rod('steel',at(m,sill,.03),at(m,head,.03),.04,0xc6cbc7)
+    if(m*k>.5){
+      wall('base',u,v,sill-3.5,sill-2.3,0x8d5a48,.03)
+      wall('steel',u,v,sill-3.36,sill-2.44,hall.glass,.05)
+      b.rod('steel',at(u,sill-3.4,.06),at(u,sill-2.4,.06),.05,0x8d5a48)
+    }
+    // Eaves: soffit, fluted edge and the sheet over them.
+    const [p,q]=s>0?[u,v]:[v,u]
+    b.quad('base',at(q,top-.08),at(p,top-.08),at(p,top+.02,eave(p)),at(q,top+.02,eave(q)),0xa8a59b)
+    b.quad('base',at(p,top+.02,eave(p)),at(q,top+.02,eave(q)),at(q,top+.86,eave(q)),at(p,top+.86,eave(p)),0xc4bdb0)
+    b.quad('base',at(p,top+.86,eave(p)),at(q,top+.86,eave(q)),b.coord(mid+q*half,axis(mid+q*half)+x-s*3,top+.62),b.coord(mid+p*half,axis(mid+p*half)+x-s*3,top+.62),hall.roof)
+    for(const w of [u,m])b.rod('base',at(w,top+.02,eave(w)+.03),at(w,top+.86,eave(w)+.03),.07,0xa79d90)
+  }
+  for(const u of [-1,1]){
+    const back=(y:number,q=0)=>b.coord(mid+u*half,axis(mid+u*half)+x-s*3+s*q,y),faces=u*s>0
+    const end=(key:string,y0:number,y1:number,q:number,color:number)=>{
+      const p=[at(u,y0,q),back(y0),back(y1),at(u,y1,q)] as const
+      if(faces)b.quad(key,p[0],p[1],p[2],p[3],color,2.4)
+      else b.quad(key,p[1],p[0],p[3],p[2],color,2.4)
+    }
+    end('front-panel',low,top,0,hall.wall)
+    end('base',top+.02,top+.74,eave(u),0xc4bdb0)
+  }
+}
+
+/** Corner porch of Bugae at the end of the hall towards Incheon (#18974,
+ *  #28226, #25331): open to the street and along the tracks, with brown stone
+ *  piers, a blue band round the slab and a glazed barrel over it. The covered
+ *  stairs start behind it. Width, depth and height are estimates. `end` is the
+ *  end wall, `way` the running sense away from it. */
+export function bugaePorch(b:Batch,end:number,way:number,x:number,s:number,wide:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,under=2.35,top=3.55,deep=8.4,{paint,fill}=hall.portal!,blue=0x1f5fb4
+  const D=(t:number)=>end+way*t,X=(t:number,u:number)=>axis(D(t))+x-s*u
+  const m=wide/2
+  b.box('base',D(deep/2),X(deep/2,m),low-.02,wide+.5,.06,deep+.4,0x9a958b)
+  // Piers at the street corner, by the hall and at the end of the inner wall.
+  for(const [t,u] of [[deep-.45,.45],[.5,.45],[deep-.45,wide-.45]] as const){
+    b.box('front-panel',D(t),X(t,u),(low+under)/2,.9,under-low,.9,paint)
+    b.box('base',D(t),X(t,u),low+.14,.98,.28,.98,0x4a4643)
+  }
+  b.box('front-panel',D(deep/2),X(deep/2,wide-.2),(low+under)/2,.3,under-low,deep-.9,paint)
+  // Slab with the band on the two open sides.
+  b.box('base',D(deep/2),X(deep/2,m),(under+top)/2,wide+.3,top-under,deep+.3,0xc3bdb2)
+  b.box('paint',D(deep+.17),X(deep,m),(under+top)/2-.12,wide+.34,.72,.06,blue)
+  b.box('paint',D(deep/2),X(deep/2,-.17),(under+top)/2-.12,.06,.72,deep+.34,blue)
+  if(band)b.face(band,D(deep+.215),X(deep,m),(under+top)/2-.12,6.1,.71,way>0?PI:0)
+  b.box('base',D(deep/2),X(deep/2,m),under-.03,wide-.8,.06,deep-.6,0x5d6468)
+  for(let t=1.4;t<deep;t+=2.2)b.box('steel',D(t),X(t,m),under-.16,wide-.9,.2,.16,0x7b8184)
+  for(const u of [m-1.8,m+1.8])b.box('lamp',D(deep/2),X(deep/2,u),under-.28,.16,.05,1.3,0xfff4dd)
+  // Dim shaft with the first steps of the stairs and their middle rail.
+  b.box('base',D(.06),X(0,m),(low+under)/2,wide-1.2,under-low,.08,0x2c2f31)
+  for(let i=0;i<14;i++){
+    const rise=.17*(i+1),t=4.7-i*.33
+    b.box('granite',D(t),X(t,m-.5),low+rise/2,wide-3,rise,.34,0x9c9890)
+  }
+  for(const u of [1.1,m-.5,wide-2.1])b.rod('steel',b.coord(D(4.8),X(4.8,u),low+1),b.coord(D(.3),X(.3,u),low+3.3),.035,0xc7ccce)
+  // Barrel over the slab, with a fan of glazing bars facing along the tracks.
+  const r=2.7,n=12,sheet=(i:number,t:number)=>b.coord(D(t),X(t,m-r*Math.cos(PI*i/n)),top+r*Math.sin(PI*i/n))
+  for(let i=0;i<n;i++){
+    const p=[sheet(i,.1),sheet(i+1,.1),sheet(i+1,deep-.5),sheet(i,deep-.5)] as const
+    b.quad('base',p[0],p[1],p[2],p[3],fill);b.quad('base',p[3],p[2],p[1],p[0],fill)
+    const c=b.coord(D(deep-.55),X(deep-.55,m),top),u=sheet(i,deep-.55),v=sheet(i+1,deep-.55)
+    b.quad('base',c,u,v,c,0xc9d2d4);b.quad('base',c,v,u,c,0xc9d2d4)
+    b.rod('paint',sheet(i,deep-.48),sheet(i+1,deep-.48),.07,0xe6e8e6)
+    const half=(j:number)=>b.coord(D(deep-.48),X(deep-.48,m-r*.5*Math.cos(PI*j/n)),top+r*.5*Math.sin(PI*j/n))
+    b.rod('paint',half(i),half(i+1),.04,0xe6e8e6)
+    if(i%2===0&&i)b.rod('paint',b.coord(D(deep-.48),X(deep-.48,m),top),sheet(i,deep-.48),.04,0xe6e8e6)
+  }
 }
 
 /** Street stairs under a glazed barrel, running down beside the building:
@@ -389,8 +485,8 @@ export function sweptRoof(b:Batch,d:number,x:number,s:number,k:number,half:numbe
 /** Glazed bay standing out from the hall over the square, Juan (#19391,
  *  #25136): rounded ends, a tiled skirt with a salmon edge, a dark slit in the
  *  middle and a flat roof beyond the glass. Sizes are estimates. */
-export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,axis:(d:number)=>number){
-  const half=8.6,deep=3.4,n=14,top=hall.top-.35,sill=low+2.3
+export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,axis:(d:number)=>number,drop=.35){
+  const half=8.6,deep=3.4,n=14,top=hall.top-drop,sill=low+2.3
   const at=(i:number,y:number,k=0)=>{
     const u=-1+2*i/n,o=deep*Math.pow(1-Math.abs(u)**4,.5)+k*(Math.abs(u)<1?1:0)
     return b.coord(d+u*(half+k),axis(d+u*half)+x+s*o,y)

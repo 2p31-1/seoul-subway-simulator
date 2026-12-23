@@ -31,7 +31,7 @@ const rows:Record<string,Row>={
   '142':{look:navy,up:['연천','서울역','구로']},
   '143':gyeongin('express'),'144':gyeongin('pass'),'146':gyeongin('express',box),'147':gyeongin('pass',{...big,roundel:true},['구로','서울역','연천']),
   '148':gyeongin('express'),'149':gyeongin('pass'),'150':gyeongin('express',box),'151':gyeongin('pass'),'152':gyeongin('express'),'153':gyeongin('pass'),
-  '154':gyeongin('express'),'155':gyeongin('pass',{ground:'navy',figure:'big'},['연천','서울역','구로']),'156':gyeongin('express'),
+  '154':gyeongin('express'),'155':gyeongin('pass',{ground:'navy',figure:'big'},['연천','서울역','구로']),'156':{...gyeongin('express'),down:['제물포','인천']},
   '157':gyeongin('pass'),'158':gyeongin('express',box),'159':gyeongin('pass',box),'160':gyeongin('express'),
   '161':{look:navy,up:['연천','구로']},
   P142:{up:['서울역','청량리']},P143:{look:{...dots,ground:'light'},up:['가산디지털단지','서울역','광운대']},P144:{look:dots,up:['구로','서울역','청량리']},
@@ -53,7 +53,7 @@ export const nameBlades=new Set(['118','110','P151','P159','P166','P170'])
 const english:Record<string,string>={
   의정부:'Uijeongbu',서울:'Seoul',서울역:'Seoul Station',인천:'Incheon',동두천:'Dongducheon',청량리:'Cheongnyangni',소요산:'Soyosan',연천:'Yeoncheon',
   회룡:'Hoeryong',망월사:'Mangwolsa',구로:'Guro',방학:'Banghak',서동탄:'Seodongtan',녹천:'Nokcheon',석계:'Seokgye',병점:'Byeongjeom',외대앞:'Hankuk Univ. of Foreign Studies',
-  광운대:'Kwangwoon Univ.',부천:'Bucheon',천안:'Cheonan',신창:'Sinchang',부평:'Bupyeong',주안:'Juan',동인천:'Dongincheon',가산디지털단지:'Gasan Digital Complex',
+  광운대:'Kwangwoon Univ.',부천:'Bucheon',제물포:'Jemulpo',천안:'Cheonan',신창:'Sinchang',부평:'Bupyeong',주안:'Juan',동인천:'Dongincheon',가산디지털단지:'Gasan Digital Complex',
   금천구청:'Geumcheon-gu Office',석수:'Seoksu',안양:'Anyang',군포:'Gunpo',평택:'Pyeongtaek',수원:'Suwon',송탄:'Songtan',오산:'Osan',아산:'Asan',
   '서울 급행':'Seoul Rapid','용산 급행':'Yongsan Rapid','동인천 급행':'Dongincheon Rapid','급행열차 통과선':'Non-Boarding Track(Express Train)'
 }

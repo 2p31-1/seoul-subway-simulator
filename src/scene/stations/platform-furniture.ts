@@ -5,8 +5,9 @@ import {HALF,PI,type Batch} from '../geometry.ts'
 export const vendingStops=new Set(['P150','149','151','154','160'])
 // Green litter baskets beside the posts: Yeokgok (#29194), Jung-dong
 // (#35846), Bugae (#4329), Anyang (#29739), Gunpo (#29879), Dangjeong (#5961), Geumcheon-gu Office (#279),
-// Sungkyunkwan Univ. (#283), Songtan (#29654) and Seojeong-ri (#29652).
-export const basketStops=new Set(['146','P144','P153','P162','149','151','P147','P150','P151','P163'])
+// Sungkyunkwan Univ. (#283), Songtan (#29654) and Seojeong-ri (#29652). The one of
+// Jiksan (#5971) is a white frame with a clear bag.
+export const basketStops=new Set(['146','P144','P153','P162','149','151','P147','P150','P151','P163','P167'])
 /** Snack and drink machines side by side along the platform, facing side s.
  *  The snack machine is black at Dongam (#20331), pale grey at Dongincheon. */
 export function vendingPair(b:Batch,d:number,x:number,s:number,f:number,pale=false){
@@ -33,7 +34,13 @@ export function vendingPair(b:Batch,d:number,x:number,s:number,f:number,pale=fal
   b.face('shadow',d,x,f+.03,1.6,3.2,0,0xffffff,-HALF)
 }
 /** Plastic drum with a clear liner over the rim. */
-export function litterBasket(b:Batch,d:number,x:number,f:number){
+export function litterBasket(b:Batch,d:number,x:number,f:number,clear=false){
+  if(clear){
+    b.pole('glass',d,x,f+.38,.24,.7,0xeef2f2)
+    for(const y of [.05,.74])b.pole('paint',d,x,f+y,.27,.05,0xe6e8e7)
+    for(const [p,q] of [[-.24,0],[.24,0],[0,-.24],[0,.24]])b.box('paint',d+p,x+q,f+.4,.03,.7,.03,0xe6e8e7)
+    return
+  }
   b.pole('paint',d,x,f+.31,.25,.6,0x5a9d52)
   b.pole('glass',d,x,f+.66,.27,.12,0xe4ece6)
   b.box('paint',d,x+.24,f+.42,.02,.17,.24,0xe9ebe8)

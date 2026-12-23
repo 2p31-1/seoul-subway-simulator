@@ -1,3 +1,4 @@
+import {baegunCutting} from './baegun-cutting.ts'
 import {closedFace} from '../split-side.ts'
 import type {Course,Platform} from '../../course.ts'
 import type {Apron} from '../openStation.ts'
@@ -20,7 +21,7 @@ import {vergeLand} from '../verge.ts'
 import {hoegiPiers,hoegiStair} from './hoegi-stair.ts'
 import {drawDongincheon} from './dongincheon.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
-import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,bugaePorch,juanBulge,juanFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {deckShell,planDeckHall,planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
@@ -108,10 +109,12 @@ const flight=14.4,riser=.163
 // glazed cover begins where the climb would reach the gable.
 function hallStairs(b:Batch,x:number,f:number,at:number,s:number,labels:Labels,paint:number){
   const top=slab+1.16,n=Math.ceil((top-f)/riser),pitch=flight/n,w=2.14
+  // Onsu (#26754) has pale stone.
+  const stone=b.course.nearest(at).stop.code==='145'?0xd2cbbd:0x959491
   const foot=at-s*flight,climb=(t:number)=>f+(top-f)*t
   for(let j=0;j<n;j++){
     const d=foot+s*(j+.5)*pitch,h=(j+1)*(top-f)/n
-    b.box('cement',d,x,f+h/2,w,h,pitch+.006,0x959491)
+    b.box('cement',d,x,f+h/2,w,h,pitch+.006,stone)
     b.box('steel',d-s*pitch*.41,x,f+h,w,.018,.057,0xcdc9bf)
   }
   const point=(t:number,q:number,h:number)=>b.coord(foot+s*flight*t,x+q,climb(t)+h)
@@ -204,6 +207,11 @@ function canopy(b:Batch,[a,z]:Span,x:number,form:Form,r:number,reach:number,look
     }
     if(!holes.some(([p,q])=>d>p-.1&&d<q+.1))rib(form.roof==='fold'?inner:[-r,-r*.5,0,r*.5,r],1)
     for(const s of [-1,1])rib(form.roof==='arch'?[r,(r+reach)/2,reach]:outer,s)
+    if(form.globes&&i%2&&i<n)for(const s of [-1,1]){
+      const u=reach*.34,h=y(u)-.2
+      b.pole('steel',d,x+s*u,h-.03,.17,.06,0xc9c8c0)
+      b.pole('lamp',d,x+s*u,h-.11,.13,.1,0xf2efe4)
+    }
   }
 }
 
@@ -489,6 +497,45 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
   b.face('shadow',d,x,f+.034,2,2.2,0,0xffffff,-HALF)
 }
 
+// Changdong (#267): one row of thick plastered columns with haunched heads and
+// coloured guards towards both edges. The width is an estimate.
+function changdongPost(b:Batch,d:number,x:number,f:number){
+  const head=slab-1.25
+  b.pole('base',d,x,(f+head)/2,.56,head-f,0xd9d6ce)
+  b.pole('base',d,x,f+.07,.572,.14,0x34332f)
+  for(const s of [-1,1]){
+    b.box('paint',d,x+s*.545,f+.8,.07,1.32,.5,0x2e3a86)
+    b.box('paint',d,x+s*.545,f+2.06,.07,1.2,.5,0xe3c63a)
+  }
+  b.sweep('cement',d-.75,d+.75,[[x-.62,head],[x-1.02,slab-.3],[x+1.02,slab-.3],[x+.62,head],[x-.62,head]],0xb9bab7,2.4,8)
+  for(const o of [-1,1])b.quad('cement',b.coord(d+o*.75,x-.62,head),b.coord(d+o*.75,x+.62,head),b.coord(d+o*.75,x+1.02,slab-.3),b.coord(d+o*.75,x-1.02,slab-.3),0xb9bab7,2.4)
+  b.box('lamp',d-.6,x,head-.16,.2,.12,.12,0xf3f0e4)
+  b.box('lamp',d+.6,x,head-.16,.2,.12,.12,0xf3f0e4)
+  b.face('shadow',d,x,f+.034,2.4,2.6,0,0xffffff,-HALF)
+}
+
+// Painted steel trusses under the mall (#267, #24792), midway between columns
+// over each island, with girders along them. Only shallow beams cross the
+// tracks, clear of the overhead line.
+function changdongTrusses(b:Batch,a:number,z:number,pitch:number,n:number,aprons:Apron[]){
+  const paint=0x7d8283,high=slab-.12,low=slab-.92
+  for(const p of aprons){
+    const l=p.left-.1,w=p.right-p.left+.2,panels=2*Math.max(2,Math.round(w/3.4)),step=w/panels
+    for(let i=0;i<=n;i++){
+      const d=Math.max(a+.4,Math.min(z-.4,a+i*pitch))
+      b.box('paint',d,l+w/2,low,w,.16,.2,paint)
+      for(let j=0;j<panels;j++){
+        const up=j%2===0
+        b.rod('paint',b.coord(d,l+j*step,up?low:high),b.coord(d,l+(j+1)*step,up?high:low),.06,paint,.12)
+      }
+    }
+    for(const t of [.14,.38,.62,.86]){
+      const x=l+w*t
+      b.sweep('paint',a+.4,z-.4,[[x-.13,slab-.62],[x+.13,slab-.62],[x+.03,slab-.56],[x+.03,slab-.02]],paint,1,8)
+    }
+  }
+}
+
 /** Closed box following the tracks. `axis` is the middle of the four. */
 export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,high:number,color:number,axis:(d:number)=>number,key='base',ends:readonly number[]=[a,z]){
   b.sweep(key,a,z,[[l,low,.8],[l,high],[r,high,1.05],[r,low,.8],[l,low,.42]],color,2.4,8,axis)
@@ -550,7 +597,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   for(let i=0;i<floors;i++){
     const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*Math.min(hall.pane??.42,.84)
     for(const [x,s] of [[l+.15,-1],[r-.15,1]]){
-      b.sweep('steel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.bay??hall.glass,1,8,axis)
+      b.sweep(hall.bay===undefined?'steel':'front-panel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.bay??hall.glass,1,8,axis)
       b.sweep('base',a,z,[[x+s*.05,low],[x+s*.05,low+.34]],hall.stripe,1,8,axis)
     }
     for(const [d,s] of [[a+.15,-1],[z-.15,1]]){
@@ -612,7 +659,10 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   if(name&&hall.disc!==undefined){
     // One over each street front (#27806).
     const d=(a+z)/2-c.dir*(hall.oriel?14:0)
-    for(const x of [l+1.1,r-1.1])discSign(b,d,axis(d)+x,hall.top+.7,name,hall.disc)
+    for(const s of [-1,1]){
+      const out=hall.oriel===s*c.dir?3.6:-1.1
+      discSign(b,d,axis(d)+(s<0?l:r)+s*out,hall.top+(out>0?1.8:.7),name,hall.disc)
+    }
   }else if(name&&st.stop.code!=='P160'){
     // Uijeongbu (#18963) and Jiksan (#19099): over one front.
     const side=hall.curved!==undefined?c.dir:st.stop.code==='P167'?-c.dir:0
@@ -636,11 +686,16 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   }
   for(const s of [-1,1]){
     const edge=s<0?l:r,near=free(s)
-    if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
+    const bowed=hall.oriel===s*c.dir?juanBulge(.09)-.1:0
+    if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*(bowed?-3.6:3.6),c.dir,edge+s*(bowed-.15),s,slab+1.16,hall,axis,band)
     if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
     if(st.stop.code==='P160'&&s===-c.dir)osanFront(b,(a+z)/2-c.dir*6,edge,s,c.dir,axis,name,band)
     if(st.stop.code==='P157'&&s===-c.dir)byeongjeomFront(b,(a+z)/2,edge,s,hall,axis)
-    if(hall.oriel===s*c.dir)oriel(b,(a+z)/2-c.dir*14,edge-s*.15,s,slab+1.16,hall,axis)
+    if(hall.oriel===s*c.dir){
+      juanFront(b,a,z,edge,s,c.dir,hall,axis)
+      oriel(b,(a+z)/2-c.dir*14,edge+s*(juanBulge(.34)-.9),s,slab+1.16,hall,axis,1.7)
+    }
+    if(st.stop.code==='151')bugaePorch(b,c.dir>0?z:a,c.dir,edge,s,Math.min(8.2,edge*s-near-.3),hall,axis,band)
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     // Dujeong has its arch outside the yard but no rooms behind it.
     if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
@@ -653,6 +708,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
+    if(hall.oriel===s*c.dir)continue
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     if(st.stop.code==='123'){
       // OSM draws a block 8 m wide before the north wall, beside the stairs.
@@ -687,9 +743,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       const row=w>7.2?w/2-2.15:0
       // Sinimun (#26742): the columns stand at the outer wall.
       const out=st.stop.code==='121'?Math.sign(m-x)*(w/2-.52):0
+      if(st.stop.code==='116'){changdongPost(b,d,m,f);continue}
       for(const s of out?[out]:row?[-row,row]:[0])tiledPost(b,d,m+s,f,slab-.3,hall)
     }
   }
+  if(st.stop.code==='116')changdongTrusses(b,Math.max(first,start),Math.min(last,end),pitch,n,aprons)
   const from=Math.max(first,start),to=Math.min(last,end)
   if(to-from<2)return
   for(const p of aprons){
@@ -704,8 +762,10 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     }
     for(const s of [-1,1]){
       const x=m+s*(w/2-1.05),y=hall.ceiling===undefined?slab-1.2:slab-1.13
+      // The tubes of Anyang run on without a gap (#281).
+      if(st.stop.code==='P147')b.box('lamp',(from+to)/2,x,y,.15,.05,to-from-1.2,0xdce8f9)
       for(let d=from+1.6;d<to-1;d+=3.1){
-        b.box('lamp',d,x,y,.15,.05,1.3,0xdce8f9)
+        if(st.stop.code!=='P147')b.box('lamp',d,x,y,.15,.05,1.3,0xdce8f9)
         if(hall.ceiling===undefined)b.box('steel',d,x,(y+slab)/2,.03,slab-y,.03,0x747a7b)
       }
     }
@@ -892,7 +952,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         for(const u of lone?[0]:rows)post(b,d,x+u,f,lone?valley-.4:form.rows===2?valley-.28:wing,look,labels,flat,d===stout)
         // Seodongtan (#25522, #30609): grey stone plinths under the posts.
         if(st.stop.code==='P157-1')for(const u of rows)b.box('granite',d,x+u,f+.1,.86,.2,.86,0x85868a)
-        if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f)
+        if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f,st.stop.code==='P167')
         if(i%6===2&&!stair&&phoneStops.has(st.stop.code))postPhone(b,d,x+rows[0],fence?-fence:side,f)
         if(form.roof==='wing'&&!stair&&!plain.has(st.stop.code))for(const o of [-1,1])
           b.rod('paint',b.coord(d,x+o*.12,valley-1.05),b.coord(d,x+o*1.72,section(form,r,reach)(1.72)-.16),.05,look.beam??0xa9b1ac,.11)
@@ -946,9 +1006,13 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     for(const s of [-1,1])dongamFront(b,st.d,s*out,s,d=>middle(c,d),labels.roofName,labels.line1Entrance)
   }
   for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined,over===hall?upper:undefined)
+  if(st.stop.code==='153'){
+    const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
+    baegunCutting(b,st,d=>middle(c,d),Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)))+4.7)
+  }
   if(st.stop.code==='P160')drawOsanCentre(b,st)
   if(st.stop.code==='160')drawDongincheon(b,st,labels.roofName)
-  if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
+  if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance,labels.roofName)
   if(st.layout!=='twin'){
     const far=st.stop.code==='P176'?onyangWidth+1.72:2.36
     const out=Math.min(0,sidingAt(c,st.d)),left=Math.min(...aprons.map(p=>p.left),out-far)

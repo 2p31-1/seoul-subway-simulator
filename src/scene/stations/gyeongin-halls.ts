@@ -78,6 +78,9 @@ export type Form={
   // Steelwork where platform-details.json has no reading.
   beam?:number
   skylight?:number
+  /** Round lamps on the beams besides the tubes: Uiwang (#2966, #2917) and
+   * Seryu (#799, #3781). */
+  globes?:boolean
   hall?:Hall
   // Another building over the tracks, without stairs to the platforms.
   second?:Hall
@@ -99,7 +102,7 @@ export const forms:Record<string,Form>={
   '146':{roof:'wing',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
   '147':{roof:'wing',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
-  '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e,portal:{paint:0x74c9bb,crown:'arch',fill:0xdcc9bb}})},
+  '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e,bay:0xd1beb0,portal:{paint:0x74c9bb,crown:'arch',fill:0xdcc9bb}})},
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
   '151':{roof:'wing',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xe9ebe9}})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
@@ -156,11 +159,11 @@ export const forms:Record<string,Form>={
   'P148':{roof:'gull',rows:1,hall:hall([-139.3,-77.8,-37.1,23],12,0xcfd2d1,0x7fa6a0,0xc6cac9,0x4d6b74,0xd8d7cf)},
   'P150':{roof:'gull',rows:1,patch:0xdfe9dd,hall:hall([35.8,66.8,-13,16.8],12.2,0xd6cfbf,0x9f978a,0xb2b0a8,0x4d6169,0xd6d3c8)},
   'P151':{roof:'gull',rows:1,hall:hall([-56,32.8,-20.5,30.9],14.6,0x8c8e8d,0x5a5f63,0xc3c6c6,0x5b7a84,0xd9d9d6,{float:15})},
-  'P152':{roof:'wing',rows:1,hall:hall([-96.5,-61.9,-60.5,24],14.8,0xb9b2a4,0xc65a35,0xaeaca4,0x46575c,0xd6d2c7,{corner:0xc65a35})},
+  'P152':{roof:'wing',rows:1,globes:true,hall:hall([-96.5,-61.9,-60.5,24],14.8,0xb9b2a4,0xc65a35,0xaeaca4,0x46575c,0xd6d2c7,{corner:0xc65a35})},
   'P153':{roof:'gull',rows:1,hall:hall([12.2,35.2,-22,21.1],11.4,0xe0d6bb,0xb8ad93,0x3da287,0x4b5a56,0xd9d4c5,{disc:0x2f3f3a,hip:0x3da287})},
   'P154':{roof:'wing',rows:1,wall:'brick',hall:hall([-128.1,-53.4,-21.1,34.9],10.9,0xd9d0ac,0x86c3b0,0x8fb8a4,0x49645f,0xd9d6c8,{disc:0x2f3f3a})},
   'P155':{roof:'gull',rows:1,hall:hall([-161.2,-56.8,-71.4,34.8],21,0xc2bfb6,0x8f9d9b,0xb3b5b1,0x4d848a,0xd4d3cb,{ceiling:0xa9a7a0})},
-  'P156':{roof:'gull',rows:1},
+  'P156':{roof:'gull',rows:1,globes:true},
   'P157':{roof:'gull',rows:1,hall:hall([-2.8,76.4,-43,40.1],15.2,0xe4e3dd,0xd0693c,0xbebdb6,0x4c6e80,0xdedcd4)},
   'P158':{roof:'wing',rows:1},
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},

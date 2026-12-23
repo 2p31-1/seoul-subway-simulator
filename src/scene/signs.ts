@@ -75,6 +75,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         const material=kit.material(key)
         material.side=FrontSide
         if(plainHead&&/header$/i.test(id)||ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
+        if(id==='roof-name'&&(code==='115'||code==='P174'))material.alphaTest=.48
         if(id==='warning'||id==='caution'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
           ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&/^(name|reverse)/.test(id))material.alphaTest=.48
       }

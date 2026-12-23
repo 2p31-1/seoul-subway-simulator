@@ -880,7 +880,14 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     })
   }
   // Gaebong (#18970), Oryu-dong (#18971), Onsu (#26100) and Wolgye (#25644).
+  // Banghak (#18464) and Baebang (#19100, #31538) have loose blue letters.
   function roofName(p:Ctx){
+    if(s.code==='115'||s.code==='P174'){
+      label(p,name+'역',384,s.code==='115'?84:100,150,700,'#2650a0')
+      if(s.code==='115')label(p,'(도봉구청)',384,182,50,500,'#2650a0')
+      label(p,english(s)+' Station',384,s.code==='115'?244:222,52,680,'#2650a0',600)
+      return
+    }
     p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
     p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)
     label(p,name+'역',384,112,148,680,white)
