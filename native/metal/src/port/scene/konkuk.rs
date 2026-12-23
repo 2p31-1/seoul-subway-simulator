@@ -3,7 +3,7 @@ use super::geometry::*;
 use super::platform_access::UNDERPASS_DROP;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, Material, mat};
 
 // Line 2's 3F side platforms descend to a 2F concourse. The station
 // diagram shows two wider stair halls linked by a narrower passage.
@@ -100,7 +100,13 @@ pub fn konkuk_doors(
     b: &Batch, positions: &[f64], x: f64, s: f64, f: f64, width: f64, a: f64, z: f64,
     warning: Option<super::signs::SignKey>, leaves: Option<[&Batch; 2]>,
 ) {
-    let (ivory, yellow, glass) = (0xe9e9e3, 0xe5ca84, 0x887d72);
+    // Panes tinted brown, dark against the track (Konkuk and Gangbyeon, 2022).
+    let brown = mat("gate-glass");
+    if !b.kit.has(brown) {
+        let tint = Material { color: crate::geom::Color::of(0x4a382b), transparent: true, opacity: 0.66, depth_write: false, roughness: 0.12, ..Material::standard() };
+        b.kit.set("gate-glass", tint);
+    }
+    let (ivory, yellow, glass) = (0xe9e9e3, 0xe5ca84, 0xffffff);
     let fixed = |l: f64, r: f64| {
         let n = ((r - l) / 1.29).ceil() as usize;
         let pane = x - s * 0.044;
@@ -111,7 +117,7 @@ pub fn konkuk_doors(
                 continue;
             }
             b.box_(Mat::PAINT, d, pane, f + 0.175, 0.096, 0.35, length, ivory);
-            b.box_(Mat::GLASS, d, pane, f + 0.956, 0.032, 1.212, length - 0.065, glass);
+            b.box_(brown, d, pane, f + 0.956, 0.032, 1.212, length - 0.065, glass);
             b.box_(Mat::PAINT, d, pane, f + 1.592, 0.09, 0.068, length, ivory);
             b.box_(Mat::PAINT, d - length / 2. + 0.033, pane, f + 0.95, 0.085, 1.25, 0.065, ivory);
             b.box_(Mat::RUBBER, d, pane, f + 0.044, 0.109, 0.088, length, 0x303334);
@@ -124,7 +130,7 @@ pub fn konkuk_doors(
         for o in [-1., 1.] {
             let leaf = leaves.map_or(b, |parts| parts[if o < 0. { 0 } else { 1 }]);
             let (mid, px, len) = (d + o * width / 4., x + s * 0.063, width / 2. - 0.01);
-            leaf.box_(Mat::GLASS, mid, px, f + 0.897, 0.03, 1.21, len, glass);
+            leaf.box_(brown, mid, px, f + 0.897, 0.03, 1.21, len, glass);
             leaf.box_(Mat::PAINT, mid, px, f + 0.166, 0.058, 0.27, len, yellow);
             leaf.box_(Mat::PAINT, mid, px, f + 1.506, 0.052, 0.037, len, yellow);
             leaf.box_(Mat::RUBBER, d + o * 0.024, px, f + 0.771, 0.057, 1.49, 0.042, 0x24272a);

@@ -1,12 +1,15 @@
 //! src/scene/stations/line2-campus.ts
 use super::line2_elevated::{guide, machine, screen, tidy};
 use super::line2_finish::{Tile, finish};
+use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, Material, Side, mat};
 use crate::scene::geometry::*;
+use crate::scene::korean_signs::station_font;
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
+use std::sync::Arc;
 
 const PALE: u32 = 0xe9e8e3;
 const DARK: u32 = 0x2a2826;
@@ -104,8 +107,9 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     b.box_(Mat::BASE, d + j * pitch / 4., x(0.1), f + 1.6, 0.1, 1.08, if j == 2. { 0.1 } else { 0.07 }, 0x3b3733);
                 }
             }
-            // A row of lamps runs beside the door heads. Half as many lie
-            // across the platform between them.
+            // A row of lamps runs beside the door heads, one every 2.5 m.
+            // Half as many lie across the platform. Both spacings were worked
+            // out from blog photograph 222833612899-18.
             let lamp = |d: f64, u: f64, across: bool| {
                 let size = |w: f64, l: f64| if across { (l, w) } else { (w, l) };
                 let (w, l) = size(0.28, 1.2);
@@ -114,9 +118,10 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.box_(Mat::STEEL, d, x(u), c - 0.006, w, 0.016, l, 0xc5c6c2);
             };
             if clear || front - 0.72 > mid + 1.4 {
-                lamp(m, front - 0.72, false);
+                lamp(m - pitch / 4., front - 0.72, false);
+                lamp(m + pitch / 4., front - 0.72, false);
             }
-            if clear && i % 2. == 0. {
+            if clear {
                 lamp(m + pitch / 2., mid - 0.25, true);
             }
             if clear {
@@ -148,6 +153,123 @@ pub fn campus_platforms(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
         }
     }
+}
+
+/// Screen doors of the campus platforms, from blog photograph 222833612899-18:
+/// dark panes without a rail, one line of advice with three round notices, and
+/// pale stone with black triangles in front of each doorway.
+pub fn campus_pane(b: &Batch, d: f64, x: f64, s: f64, f: f64, length: f64) {
+    if length > 0.95 {
+        b.face(advice(b), d, x + s * 0.0145, f + 1.1, 0.92, 0.115, s * HALF, WHITE, 0.);
+    }
+}
+/// Poster on the upper half of a fixed pane.
+pub fn campus_poster(b: &Batch, print: Mat, d: f64, x: f64, s: f64, f: f64) {
+    b.box_(Mat::STEEL, d, x, f + 1.66, 0.04, 1.02, 1.02, 0xc3c7c7);
+    b.face(print, d, x + s * 0.0215, f + 1.66, 0.96, 0.96, s * HALF, WHITE, 0.);
+}
+/// Red disc by the edge of a leaf, at the height of a hand.
+pub fn campus_leaf(leaf: &Batch, d: f64, x: f64, s: f64, f: f64) {
+    leaf.face(stay_clear(leaf), d, x + s * 0.0165, f + 1.24, 0.115, 0.115, s * HALF, WHITE, 0.);
+}
+/// Rounded notice on the leaves of the raised stations of Line 2 (Seongsu,
+/// photographed in 2022).
+pub fn gap_pill(leaf: &Batch, d: f64, x: f64, s: f64, f: f64) {
+    let pill = print(leaf, "gap-pill", 512., 152., |p, w, h| {
+        p.set_fill_style(css("#2a2730"));
+        p.begin_path();
+        p.round_rect(0., 0., w, h, 72.);
+        p.fill();
+        p.set_fill_style(css("#f3c332"));
+        p.begin_path();
+        p.move_to(84., 28.);
+        p.line_to(138., 120.);
+        p.line_to(30., 120.);
+        p.close_path();
+        p.fill();
+        p.set_fill_style(css("#24272c"));
+        p.fill_rect(79., 58., 10., 32.);
+        p.fill_rect(79., 97., 10., 10.);
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
+        p.set_fill_style(css("#f3c332"));
+        for (text, y, size) in [("발빠짐 주의!", 60., 58.), ("Mind the gap", 112., 28.)] {
+            p.set_font(Font::new(station_font(false, text), 700, size));
+            p.fill_text(text, 322., y, 320.);
+        }
+    });
+    leaf.face(pill, d, x + s * 0.0165, f + 1.4, 0.6, 0.178, s * HALF, WHITE, 0.);
+}
+pub fn campus_doorway(b: &Batch, d: f64, edge: f64, s: f64, f: f64, width: f64) {
+    // The tactile strip ends 0.94 m from the edge.
+    let (near, far) = (edge + s * 0.94, edge + s * 1.24);
+    let half = width / 2. + 0.2;
+    b.sweep(finish(&b.kit, Tile::Campus), d - half, d + half, &[P(near, f + 0.004), P(far, f + 0.004)], 0xb9bcbe, Tile::Campus.repeat(), 2.);
+    let arrow = |at: f64, base: f64, tip: f64| {
+        let p = |v: f64, x: f64| b.coord(at + v, x, f + 0.007);
+        b.quad(Mat::BASE, p(-0.14, base), p(-0.004, tip), p(0.004, tip), p(0.14, base), 0x34343a, 1.);
+    };
+    for o in [-1., 1.] {
+        arrow(d + o * (half - 0.16), far - s * 0.03, near + s * 0.03);
+    }
+    arrow(d, near + s * 0.03, far - s * 0.03);
+}
+/// Transparent print, drawn when the first door asks for it.
+fn print(b: &Batch, name: &'static str, w: f64, h: f64, draw: fn(&Pen, f64, f64)) -> Mat {
+    if !b.kit.has(mat(name)) {
+        let map = Some(Arc::new(canvas_map(w, h, draw)));
+        b.kit.set(name, Material { map, roughness: 0.5, transparent: true, depth_write: false, ..Material::standard() });
+    }
+    mat(name)
+}
+fn advice(b: &Batch) -> Mat {
+    print(b, "campus-advice", 1024., 128., |p, _, h| {
+        p.set_text_align(Align::Left);
+        p.set_text_baseline(Baseline::Middle);
+        p.set_fill_style(css("#e9ecec"));
+        let text = "무리하게 타지 마세요. 다칠 수 있습니다.";
+        p.set_font(Font::new(station_font(false, text), 600, 40.));
+        p.fill_text(text, 12., h / 2., 640.);
+        for x in [724., 834.] {
+            forbid(p, x, h / 2., 44.);
+        }
+        p.set_fill_style(css("#f2c521"));
+        p.begin_path();
+        p.move_to(950., 20.);
+        p.line_to(1004., 108.);
+        p.line_to(896., 108.);
+        p.close_path();
+        p.fill();
+        p.set_fill_style(css("#24272c"));
+        p.fill_rect(945., 48., 10., 32.);
+        p.fill_rect(945., 87., 10., 10.);
+    })
+}
+fn stay_clear(b: &Batch) -> Mat {
+    print(b, "campus-stay-clear", 128., 128., |p, w, h| forbid(p, w / 2., h / 2., 58.))
+}
+/// White disc, red ring and bar over a hand.
+fn forbid(p: &Pen, x: f64, y: f64, r: f64) {
+    let disc = |r: f64, color: &str| {
+        p.set_fill_style(css(color));
+        p.begin_path();
+        p.arc(x, y, r, 0., 2. * js::PI);
+        p.fill();
+    };
+    disc(r, "#f4f4f2");
+    disc(r * 0.94, "#cf2f3b");
+    disc(r * 0.7, "#f4f4f2");
+    p.set_fill_style(css("#2b2d30"));
+    p.fill_rect(x - r * 0.24, y - r * 0.08, r * 0.48, r * 0.46);
+    for i in 0..4 {
+        p.fill_rect(x - r * 0.24 + r * 0.128 * i as f64, y - r * 0.46, r * 0.096, r * 0.42);
+    }
+    p.set_stroke_style(css("#cf2f3b"));
+    p.set_line_width(r * 0.17);
+    p.begin_path();
+    p.move_to(x - r * 0.56, y - r * 0.56);
+    p.line_to(x + r * 0.56, y + r * 0.56);
+    p.stroke();
 }
 
 #[allow(clippy::too_many_arguments)]
