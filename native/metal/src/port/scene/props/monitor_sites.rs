@@ -191,12 +191,18 @@ fn monitored_platforms_are_direction_specific() {
             crate::scene::stop_guide::fit_stop_guide(&b, st, Mat::PAINT, Some(Mat::LIGHT));
             let mounted = Bank::fit(&b, st, Some(Mat::LIGHT)).unwrap();
             let model = b.finish();
-            assert_eq!(mounted.base, pair.base);
+            assert_eq!(mounted.base, bank.base);
             // Each model must stay outside the swept vehicle, even on the
             // rail-facing lower corner of a canted box. Probe all vertices.
             let d = indicator_distance(&c, st);
             let axis = c.frame(d);
             let side = st.side * c.layout_sign(d);
+            let extent = c.length_of_car * 0.5;
+            let mut body = c.line.train.width * 0.5;
+            for step in -20..=20 {
+                let z = step as f64 * extent / 20.;
+                body = body.max(c.body_edge(c.shift(d, z), z, st.side, None));
+            }
             let mut nearest = f64::INFINITY;
             for draw in model.draws.iter().filter(|d| d.range.is_some()) {
                 let crate::model::Shape::Standard(g) = &draw.shape else {
@@ -216,9 +222,9 @@ fn monitored_platforms_are_direction_specific() {
                 st.stop.code,
                 dir,
                 side,
-                nearest - c.line.train.width * 0.5
+                nearest - body
             );
-            assert!(nearest > c.line.train.width * 0.5, "{} train clearance", st.stop.code);
+            assert!(nearest > body, "{} train clearance", st.stop.code);
             assert_eq!(model.signs.len(), if matches!(mounted.style, Style::Status) { 6 } else { 4 });
             assert!(
                 model

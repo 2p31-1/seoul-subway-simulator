@@ -266,3 +266,48 @@ fn export_views() {
         }
     }
 }
+
+/// End-to-end check using the station builder, including the dynamic texture
+/// replacement used by the renderer. Run separately from the mesh checks.
+#[test]
+#[ignore = "builds complete stations"]
+fn station_monitors() {
+    use crate::course::Course;
+    use crate::scene::station::Station;
+    use crate::seoul::network::{Database, departure, seoul_network};
+    let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+    let net = seoul_network(&db);
+    for (line, dir, stop, count) in [
+        ("K2", -1., "219", 3),
+        ("K2", -1., "237", 2),
+        ("K4", 1., "418", 2),
+        ("K2", 1., "237", 0),
+    ] {
+        let kit = Surfaces::open();
+        crate::scene::seoul_facades::load_seoul_trees(&kit);
+        let (plan, tracks) = departure(&db, line, 0, dir, None, None);
+        let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+        let st = c.stations.iter().find(|s| s.stop.code == stop).unwrap();
+        let mut station = Station::new(&c, &kit, st, &net);
+        let mut keys: Vec<_> = station
+            .model
+            .signs
+            .iter()
+            .copied()
+            .filter(|k| kit.material(*k).name.starts_with("platform-monitor-"))
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), count, "{stop}");
+        let before: Vec<_> = keys.iter().map(|&k| pixels(&kit, k)).collect();
+        assert!(station.update(1., 1.).doors);
+        for (k, closed) in keys.iter().zip(&before) {
+            assert!(pixels(&kit, *k) != *closed);
+        }
+        assert!(station.update(0., 2.).doors);
+        for (k, closed) in keys.iter().zip(&before) {
+            assert!(pixels(&kit, *k) == *closed);
+        }
+        println!("{} {} {} monitors {}", line, dir, stop, count);
+    }
+}

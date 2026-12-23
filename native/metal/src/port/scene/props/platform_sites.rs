@@ -70,6 +70,12 @@ fn car_at(index: u8, bank: u8, cars: u8) -> Option<u8> {
     (car < cars).then(|| car + 1)
 }
 
+// At Geumcheon-gu Office the Seoul express uses the inside pair. The
+// pictured shuttle sign is on platform 1, never on platforms 2 and 3.
+fn shared_face(code: &str, dir: f64, platform: Option<&str>) -> bool {
+    code != "P144" || platform == Some(if dir > 0. { "1" } else { "4" })
+}
+
 // Dark numbered triangles at the sliding leaves. Doksan and Gasan have
 // pink tiles. The blue secondary number is a game aid for the shared bay.
 // https://m.blog.naver.com/qkrtmdwns0x/222853232695
@@ -143,6 +149,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
     let (short, long) = bank.lengths();
     if st.absent
         || st.siding.as_deref() == Some("bypass")
+        || !shared_face(&st.stop.code, c.dir, st.platform.as_deref())
         || train.doors.len() != 4
         || train.length != 20.
         || (active != short && active != long)
@@ -155,7 +162,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
     let other = bank.other(active);
     if let Some(cars) = other {
         let guide = stop_guide_position(c, st);
-        let at = guide.at + (f64::from(cars) - train.count) * train.length * 0.5;
+        let at = c.shift(guide.at, (f64::from(cars) - train.count) * train.length * 0.5);
         // Never hang a plate beyond the actual slab, including older maps
         // with only four gate bays in the short service's platform model.
         if (at - st.d).abs() + 0.25 <= st.half && guide.y.is_finite() {
@@ -167,7 +174,8 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
         }
     }
     if st.stop.code == "P144" && c.dir > 0. {
-        gwangmyeong_sign(b, st, st.d - 1.5 * train.length, floor);
+        let fourth = (train.count - f64::from(short)) * 0.5 + 3.;
+        gwangmyeong_sign(b, st, c.car(st.d, fourth), floor);
     }
     // Keep the door pitch of the current train. Use the longer bank for
     // the extensions of a centred shuttle, but only if it actually fits.
@@ -175,10 +183,20 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
     let slots = if both { long } else { active };
     let pink = matches!(st.stop.code.as_str(), "P142" | "P143" | "451" | "454" | "K253" | "K256");
     for index in 0..slots {
-        let centre = st.d + (f64::from(slots) * 0.5 - f64::from(index) - 0.5) * train.length;
-        if (centre - st.d).abs() + 0.5 * train.length > st.half {
-            continue;
-        }
+        // Follow Core::platform_doors exactly. Moving gates use rail length.
+        // The six closed shuttle bays use a fixed pitch on the platform axis.
+        let car = car_at(index, slots, active);
+        let centre = match car {
+            Some(car) => c.car(st.d, f64::from(car - 1)),
+            None if c.line.code == "K1G" && st.platform_length.is_some() => {
+                let offset = (f64::from(slots) * 0.5 - f64::from(index) - 0.5) * train.length;
+                if offset.abs() + train.length * 0.5 > st.half {
+                    continue;
+                }
+                st.d + offset
+            }
+            None => continue,
+        };
         let anchor = b.coord(centre, side * (st.edge + 0.58), floor);
         let short_car = both.then(|| car_at(index, slots, short)).flatten();
         add_detail(b, anchor, "Platform door indices", |b, lod| {
@@ -186,7 +204,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
                 return;
             }
             for (j, &dz) in train.doors.iter().enumerate() {
-                let at = centre - dz;
+                let at = if car.is_some() { c.shift(centre, -dz) } else { centre - dz };
                 let yaw = b.frame(at).yaw + side * b.layout_sign(at) * js::PI / 2.;
                 let p = b.coord(at, side * (st.edge + 0.55), floor + 0.025);
                 gate_index(b, &Frame::new(b, p, yaw), index + 1, j as u8 + 1, short_car, pink);
@@ -194,7 +212,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
             if both && short_car.is_none() {
                 // Place it on the near fixed pane below the emergency bar,
                 // clear of the sliding leaves (station_doors).
-                let at = centre - 0.62;
+                let at = if car.is_some() { c.shift(centre, -0.62) } else { centre - 0.62 };
                 let p = b.coord(at, side * (st.edge + 0.148), floor + 0.70);
                 let yaw = b.frame(at).yaw + side * b.layout_sign(at) * js::PI / 2.;
                 boarding(b, p, yaw, seed, lod, short, Boarding::NoStop);
@@ -225,6 +243,19 @@ mod tests {
                 }
             }
             assert_eq!(shared, 16);
+        }
+    }
+
+    #[test]
+    fn geumcheon_excludes_seoul_express_and_unknown_roads() {
+        for dir in [1., -1.] {
+            assert_eq!(shared_face("P144", dir, Some("1")), dir > 0.);
+            assert_eq!(shared_face("P144", dir, Some("4")), dir < 0.);
+            for other in [None, Some("2"), Some("3")] {
+                assert!(!shared_face("P144", dir, other));
+            }
+            assert!(Bank::select("K1G", "140", dir).is_none());
+            assert!(Bank::select("K1G", "P144-1", dir).is_none());
         }
     }
 
