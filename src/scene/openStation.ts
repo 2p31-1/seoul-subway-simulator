@@ -65,7 +65,7 @@ import {suinHall,suinHalls,suinSlab} from './stations/suin-hall.ts'
 import {stationHouses} from './stations/houses.ts'
 import {viaductHouse,viaductStorey} from './stations/viaduct-house.ts'
 import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
-import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
+import {canopies,canopyWires,nameStrip,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {undercroft} from './stations/undercroft.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
@@ -76,6 +76,13 @@ import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hann
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
+
+// Both edges of an island between a main and a refuge track serve one
+// direction. The strip there is chosen by the island, not by the edge.
+function refugeHeader(c:Course,st:Platform,labels:Signs,edge:number,s:number){
+  const far=(edge>gapAt(c,st.d)/2)!==st.side>0
+  return s===st.side===far?labels.refugeHeaders![+far]:far?labels.farHeader:labels.header
+}
 
 // KORAIL gates have nearly floor-to-ceiling glazing in black gaskets.
 // The fixed lights sit on the track side of the moving door pockets.
@@ -100,7 +107,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const header=paired?other?
     (rapid?labels.nineFarExpressHeader:labels.nineFarLocalHeader):
     (rapid?labels.nineExpressHeader:labels.nineLocalHeader):
-    other?labels.farHeader:labels.header
+    labels.refugeHeaders?refugeHeader(b.course,st,labels,edge,s):other?labels.farHeader:labels.header
   // The return train at Yeoju faces the opposite end of the island.
   if(kh&&other&&st.stop.code==='K420')positions=positions.toReversed().map(d=>a+z-d)
   const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
@@ -310,7 +317,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
 // sill, head, frame spacing, frame paint and the visible division of the panes.
 const uLineWall=(route:string,id:string)=>route.startsWith('Kj')&&id>='U110'&&id<='U125'
 const sideWindows:Record<string,(number|string)[]>=glazing
-export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,roof:number,panel=0xd4d7d5){
+export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,roof:number,panel=0xd4d7d5,name?:string){
   if(st.layout!=='side'||st.side!==-1)return false
   const route=b.course.line.code,id=st.stop.code
   let row=sideWindows[route.slice(0,2)+'/'+id]
@@ -367,6 +374,8 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
     const bottom=post||style==='strip'||style==='tile'?f:sill
     const top=post||style==='strip'||style==='truss'?roof:head
     b.box('paint',d,x-s*.033,(top+bottom)/2,post?.146:.094,top-bottom,post?.106:.054,frame)
+    // Every other post has the blue name strip (#33476, #33960, #33521).
+    if(name&&i%8===4)nameStrip(b,name,d,x-s*.033,f+1.95,.08,-s)
     if(i===n)continue
     if(style==='slider')b.box('steel',d+step*.5,x-s*.046,f+1.57,.083,.58,.055,0x656f74)
     if(style==='truss'||style==='brace'){
@@ -560,7 +569,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         for(let y=f+.13;y<roof;y+=.67)b.sweep('steel',a,z,[[inner-fence*.008,y],[inner-fence*.008,y+.016]],0x85898c)
         for(let d=a;d<z;d+=1.48)b.box('steel',d,inner,(roof+f)/2,.022,roof-f,.016,0x818587)
       }
-    }else if(fence&&!gwanggyo&&!bosan&&!dome&&!cut&&!darwol&&!cover?.wall&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,own?.wall??(light?uLineEave:cover?above(fence<0?left:right):roof),survey.tile)){
+    }else if(fence&&!gwanggyo&&!bosan&&!dome&&!cut&&!darwol&&!cover?.wall&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,own?.wall??(light?uLineEave:cover?above(fence<0?left:right):roof),survey.tile,labels.upright)){
       const x=fence<0?left:right
       b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-fence*.16,f+.32],[x-fence*.16,f]],0x9b9c98,2)
       // Ichon and Eungbong have upright bars between two rails.
@@ -834,6 +843,15 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
             }else b.rod('steel',b.coord(d,x,h-.88),b.coord(d,x+o*1.23,h-.18),.06,survey.beam??0x777d83,.118)
           }
           if(stairBay||university||yongdap||sindap)continue
+          if(labels.upright){
+            if(grid)continue
+            // Most strips face the tracks. Those of Munsan, Seobinggo and
+            // Digital Media City look along the platform (#46835, #18817, #28971).
+            const along=['K335','K112','K316'].includes(st.stop.code)
+            const round=survey.round!==false,wide=own?.cladding?.37:r+(seobinggo?.03:0),bent=round&&wide<.24
+            nameStrip(b,labels.upright,d,x,f+(survey.band?2.45:2.2),bent||!round?wide:wide-.018,o,along,bent)
+            continue
+          }
           const q=x+o*(r+.024)
           b.box('base',d,q,f+1.6,.06,.586,.45,0x8f9395)
           b.face(labels.pole,d,q+o*(.035+extra),f+1.6,.414,.55,o*HALF)
@@ -872,18 +890,23 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
         const hung=/^K[4cf]$/.test(b.course.line.code)?labels.plaque:undefined,wide=hung?.width??3.38,high=hung?.height??.704
         const suspended=gyeonggang||!!hung&&st.stop.code!=='P313'||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')
-        const x=suspended&&fence?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
-        const y=suspended?Math.min(h-.85,f+2.68):f+1.64
-        const bar=suspended?h:f
-        const board=fence&&!hung?labels.plaque:undefined
-        if(board){
-          const q=x-fence*.02
-          b.box('paint',mid,q,y,.05,.2,(board.width??3.4)+.04,0x1d6f46)
-          b.face(labels.nameFor(fence!==st.side),mid,q-fence*.035,y,board.width??3.4,board.height??.68,-fence*HALF)
-        }else b.box('steel',mid,x,y,.136,high+.076,wide+.11,0x4a5055)
-        for(const o of board?[]:[-1,1]){
-          b.box('steel',mid+o*wide*.373,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
-          if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,wide,high,o*HALF)
+        // Refuge islands carry one board above either edge, read from the middle
+        // (#3032, #391, #2880, #3175).
+        for(const e of labels.refugeHeaders&&!fence?[-1,1]:[0]){
+          const x=e?center+e*(w*.5-.91):suspended&&fence?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
+          const y=suspended?Math.min(h-.85,f+2.68):f+1.64
+          const bar=suspended?h:f
+          const board=fence&&!hung?labels.plaque:undefined
+          if(board){
+            const q=x-fence*.02
+            b.box('paint',mid,q,y,.05,.2,(board.width??3.4)+.04,0x1d6f46)
+            b.face(labels.nameFor(fence!==st.side),mid,q-fence*.035,y,board.width??3.4,board.height??.68,-fence*HALF)
+          }else b.box('steel',mid,x,y,.136,high+.076,wide+.11,0x4a5055)
+          for(const o of board?[]:[-1,1]){
+            b.box('steel',mid+o*wide*.373,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
+            const far=labels.refugeHeaders?(x>gapAt(b.course,st.d)/2)!==st.side>0:o===st.side
+            if(o!==(e||fence))b.face(labels.nameFor(far,!!labels.refugeHeaders&&(o===st.side)!==far),mid,x+o*(.072+extra),y,wide,high,o*HALF)
+          }
         }
       }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,gwanggyo?wallPost-fence*.35:center+(fence&&windowSeat(stationKey(b.course.line.code,st.stop.code))?fence*(w*.5-.42):0),side)
       else if(i%6===2&&active){
@@ -946,7 +969,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
   else if(own){
     const crossed=hasCrossing(b.course.line.code,st.stop.code)
-    canopies(b,st,aprons,a,z,f,access,!belowConcourse(st)||crossed&&st.stop.code==='K119')
+    canopies(b,st,aprons,a,z,f,access,!belowConcourse(st)||crossed&&st.stop.code==='K119',labels.upright)
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
     else if(!belowConcourse(st))overpass(b,hall,...bridgeSpan(b.course,st,lo,hi),fascia,false,hallLook(b.course,st))
     stationHouses(b,st,labels)

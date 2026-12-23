@@ -148,11 +148,13 @@ function shop(b:Batch,d:number,x:number,f:number,side:number){
 
 // Drink machines in a red cabinet with a rounded top.
 /** Red Gyeongchun Line stand with drink machines on both faces. */
-export function kiosk(b:Batch,d:number,x:number,f:number){
+/** Machines under one red hood, or in the charcoal frame with amber ends. */
+export function kiosk(b:Batch,d:number,x:number,f:number,amber=false){
   const w=1.7,l=4.6
-  b.sweep('paint',d-l/2,d+l/2,[[x-w/2,f],[x-w/2,f+1.95],[x-w/2+.2,f+2.2],[x+w/2-.2,f+2.2],[x+w/2,f+1.95],[x+w/2,f]],0xb3262a)
+  b.sweep('paint',d-l/2,d+l/2,[[x-w/2,f],[x-w/2,f+1.95],[x-w/2+.2,f+2.2],[x+w/2-.2,f+2.2],[x+w/2,f+1.95],[x+w/2,f]],amber?0x4b4d50:0xb3262a)
   for(const s of [-1,1]){
-    b.box('paint',d+s*l/2,x,f+1.02,w-.02,2.04,.04,0xa92327)
+    b.box('paint',d+s*l/2,x,f+1.02,w-.02,2.04,.04,amber?0x4b4d50:0xa92327)
+    if(amber)b.box('paint',d+s*(l/2+.022),x,f+1.02,.62,2.02,.02,0xe39a2b)
     for(let i=0;i<3;i++){
       const q=x+s*(w/2+.02),u=d-1.4+1.4*i
       b.box('base',u,q,f+1.02,.04,1.72,1.16,[0xd9d8d2,0x2c3034,0xd9d5bf][i])

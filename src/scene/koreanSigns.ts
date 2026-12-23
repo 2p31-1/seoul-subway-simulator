@@ -478,6 +478,16 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,english(s),192,375,47,339,hue)
     label(p,extra,192,441,31,336,hue,500)
   }
+  // Blue strip on the columns of the Gyeongui-Jungang and Gyeongchun lines:
+  // #34080, #34082, #33363, #25299 and #33470.
+  function upright(p:Ctx){
+    p.fillStyle='#1a4aa5';p.fillRect(0,0,256,848)
+    const chars=[...shortName(s).replaceAll(' ','')],n=chars.length,step=Math.min(172,540/n)
+    chars.forEach((c,i)=>label(p,c,128,(n<3?160:112)+i*step*(n<3?1.35:1),Math.min(150,step*.95),190,white))
+    label(p,english(s),128,612,44,232,white,500)
+    label(p,stationReading(s).split(' ')[0],128,680,40,200,white,500)
+    logo(p,128,776,42)
+  }
   // Commons: 20200704 뚝섬유원지역(장암방면). The opposite concourse
   // has the river exits. Landmark wording on that side is approximate.
   function jayangExit(p:Ctx,park:boolean){
@@ -1366,7 +1376,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {flush,board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
+  return {flush,board,pillar,upright,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

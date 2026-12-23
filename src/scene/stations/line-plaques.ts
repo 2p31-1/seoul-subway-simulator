@@ -169,11 +169,11 @@ function lettered(st:Platform):Panel{
 // 446, 451, 453 and 455. The other stations share them.
 // Boards of the Gyeongui-Jungang and Gyeongchun lines whose numbers sit in
 // green discs. Boards seen elsewhere on these lines have open white rings.
-// 110, 119, 120, 123, 325, 335 and 336 have no legible photograph and follow
+// 120, 123, 325 and 336 have no legible photograph and follow
 // the green disc.
 const discs:Record<string,string[]>={
-  Kc:['K110','K120','K121','K122','K123','K135','K136','K137','K315','K318','K319','K320','K322','K325','K328','K335','K336','K337','P313'],
-  Kf:['119','K117','K120','K121','P122','P123','P124']
+  Kc:['K110','K120','K121','K122','K123','K135','K136','K137','K315','K318','K319','K320','K322','K325','K328','K336','K337','P313'],
+  Kf:['K117','K120','K121','P122','P123','P124']
 }
 // Second names in brackets, as far as the photographs can be read.
 const seconds:Record<string,string>={
