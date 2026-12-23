@@ -289,10 +289,21 @@ const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134'
 
 // Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598),
 // Nokcheon (#29600, #33392).
+// Bands from the photos as height over the platform, width and colour: Nokcheon
+// (#742, #786), Namyeong (#26715), Songnae (#24946, #29185), Juan (#27875,
+// #33133), Dohwa (#4315) and Hwaseo (#28693).
+const tiers:Record<string,readonly(readonly[y:number,h:number,color:number])[]>={
+  '117':[[1.69,.17,0xd7842f],[1.54,.13,0xd9b04a]],
+  '134':[[1.62,.3,0x234f94],[2.98,.26,0x2f64a8]],
+  '150':[[1.9,.3,0xb5413f]],
+  '156':[[1.42,.2,0xd9a92f],[1.62,.2,0x7a3340],[1.82,.2,0xd9a92f]],
+  '157':[[1.74,.2,0xc98a35],[1.52,.24,0x6d3340]],
+  'P154':[[1.5,.1,0xd9b23a],[1.6,.1,0xb23a34],[1.7,.1,0xd9b23a]]
+}
 // Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
 // Seryu pale pink (#7575).
 const wells:Record<string,number>={'147':0xd3a09b,'156':0x6b8fa3,'P156':0xddc4c6}
-const stripe:Record<string,number>={'117':0xc9a545,'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
+const stripe:Record<string,number>={'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
 
 // H-shaped steel with the flanges towards the tracks. The hollow shows in #742,
 // #788, #4171, #503, #274, #7151, #29188, #29185, #4329, #7087, #4320, #27875,
@@ -314,7 +325,7 @@ function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:n
 
 export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,labels:Labels,flat:number,wide=false){
   const round=look.round===true,paint=look.postColor??0x8fa8a2,base=look.base??0x2b2f31
-  const code=b.course.nearest(d).stop.code
+  const code=b.course.nearest(d).stop.code,rings=wide?undefined:tiers[code]
   const open=!round&&!wide&&flanged.has(code)
   const r=wide?.42:girth[code]??(round?.165:.15),foot=look.baseHeight??.24,mid=stripe[code]
   if(code==='104'){
@@ -322,9 +333,10 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
     b.box('paint',d,x,f+4.86,4.8,.34,.3,0x86a99c)
   }
   if(round){
-    b.pole('paint',d,x,(f+top)/2,r,top-f,paint)
+    b.pole(code==='134'?'steel':'paint',d,x,(f+top)/2,r,top-f,paint)
     if(!wide)b.pole('steel',d,x,f+foot/2,r+.02,foot,base)
-    if(look.band!==undefined&&!wide){
+    if(rings)for(const [y,h,c] of rings)b.pole('paint',d,x,f+y,r+.008,h,c)
+    else if(look.band!==undefined&&!wide){
       const up=high[code]
       b.pole('paint',d,x,f+(up?.at??1.62),r+.008,.3,look.band)
       if(up)b.pole('paint',d,x,f+up.at+.24,r+.008,.18,up.over)
@@ -337,14 +349,16 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
       b.box(m,d,x,y,2*r-.052,h,.03+grow,c)
     }
     steel('paint',(f+top)/2,top-f,0,paint);steel('steel',f+foot/2,foot,.012,base)
-    if(look.band!==undefined){
+    if(rings)for(const [y,h,c] of rings)steel('paint',f+y,h,.012,c)
+    else if(look.band!==undefined){
       steel('paint',f+1.62,mid===undefined?.3:.42,.012,look.band)
       if(mid!==undefined)steel('paint',f+1.62,.24,.018,mid)
     }
   }else{
     b.box('paint',d,x,(f+top)/2,2*r,top-f,2*r,paint)
     b.box('steel',d,x,f+foot/2,2*r+.04,foot,2*r+.04,base)
-    if(look.band!==undefined){
+    if(rings)for(const [y,h,c] of rings)b.box('paint',d,x,f+y,2*r+.016,h,2*r+.016,c)
+    else if(look.band!==undefined){
       b.box('paint',d,x,f+1.62,2*r+.016,mid===undefined?.3:.42,2*r+.016,look.band)
       if(mid!==undefined)b.box('paint',d,x,f+1.62,2*r+.024,.24,2*r+.024,mid)
     }
@@ -484,14 +498,16 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
       b.face('shadow',d,x,f+.034,2,2.2,0,0xffffff,-HALF)
       return
     }
-    if(hall.post!=='plain'){
+    // One large tile a side at Osan (#801).
+    if(hall.post==='panel')for(let j=1;j<h/.72;j++)b.box('base',d,x,f+j*.72,.766,.014,.766,0x8d857d)
+    else if(hall.post!=='plain'){
       for(let j=1;j<h/.33;j++)b.box('base',d,x,f+j*.33,.766,.012,.766,0x8d857d)
       for(const o of [-.19,0,.19]){
         b.box('base',d,x+o,y,.012,h,.766,0x8d857d)
         b.box('base',d+o,x,y,.766,h,.012,0x8d857d)
       }
     }
-    if(hall.belt!==undefined)b.box('base',d,x,f+2.17,.772,.29,.772,hall.belt)
+    if(hall.belt!==undefined)b.box('base',d,x,f+(hall.post==='panel'?2.45:2.17),.772,hall.post==='panel'?.17:.29,.772,hall.belt)
     b.box('base',d,x,f+.1,.78,.2,.78,0x373634)
   }
   b.face('shadow',d,x,f+.034,2,2.2,0,0xffffff,-HALF)
@@ -762,10 +778,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     }
     for(const s of [-1,1]){
       const x=m+s*(w/2-1.05),y=hall.ceiling===undefined?slab-1.2:slab-1.13
-      // The tubes of Anyang run on without a gap (#281).
-      if(st.stop.code==='P147')b.box('lamp',(from+to)/2,x,y,.15,.05,to-from-1.2,0xdce8f9)
+      // The tubes of Anyang (#281) and Bucheon (#4335, #4336) run on without a gap.
+      const whole=st.stop.code==='P147'||st.stop.code==='148'
+      if(whole)b.box('lamp',(from+to)/2,x,y,.15,.05,to-from-1.2,0xdce8f9)
       for(let d=from+1.6;d<to-1;d+=3.1){
-        if(st.stop.code!=='P147')b.box('lamp',d,x,y,.15,.05,1.3,0xdce8f9)
+        if(!whole)b.box('lamp',d,x,y,.15,.05,1.3,0xdce8f9)
         if(hall.ceiling===undefined)b.box('steel',d,x,(y+slab)/2,.03,slab-y,.03,0x747a7b)
       }
     }
