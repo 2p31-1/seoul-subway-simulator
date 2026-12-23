@@ -20,6 +20,20 @@ export function gwanggyoWalls(b:Batch,a:number,z:number,lo:number,hi:number,f:nu
   }
 }
 
+/** Steel rib that stands against the windows and bends over into the roof
+ * (photographs 46508 and 40747), with hangers for the light trunking. */
+export function gwanggyoRib(b:Batch,d:number,lo:number,hi:number,side:number,f:number,trays:number[],color:number){
+  const wall=side<0?lo:hi,at=(u:number)=>wall-side*u
+  const roof=(x:number)=>{const t=2*(x-lo)/(hi-lo)-1;return 5.95+2.68*(1-t*t)}
+  const line=[[.3,f],[.3,4.7],[.38,5.3],[.62,5.85],[1.05,6.28],...[1.75,2.75].map(u=>[u,roof(at(u))-.14])]
+  for(let i=1;i<line.length;i++){
+    const [u,h]=line[i-1],[v,k]=line[i],dx=at(v)-at(u),dy=k-h
+    b.box('paint',d,(at(u)+at(v))/2,(h+k)/2,.32,Math.hypot(dx,dy)+(i>1?.05:0),.2,color,0,0,-Math.atan2(dx,dy))
+  }
+  b.box('steel',d,at(.3),f+.1,.42,.2,.32,0xa9adae)
+  for(const x of trays)b.box('steel',d,x,(5.34+roof(x)-.1)/2,.03,roof(x)-5.44,.03,0x9a9ea0)
+}
+
 /** White panelled ticket hall over both tracks, with a row of small windows. */
 export function gwanggyoHouse(b:Batch,d:number,lo:number,hi:number,labels:Signs){
   const l=lo-1.6,r=hi+6.4,x=(l+r)/2,w=r-l,bottom=6.46,top=13.4,long=14

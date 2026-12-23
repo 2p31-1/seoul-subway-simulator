@@ -1,5 +1,5 @@
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
-import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
+import {gwanggyoHouse,gwanggyoRib,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
@@ -529,7 +529,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
-      if(!bosan&&!dome&&!gull&&!(high===36&&Math.abs(d-st.d)<high)&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
+      if(!bosan&&!dome&&!gull&&!(high===36&&Math.abs(d-st.d)<high)&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)&&!(gwanggyo&&d>hall+6.81)){
         if(exposed)for(const s of [-1,1]){
           // Two H beams rise to the post and carry the purlins.
           const x=center+s*span/4,tilt=-s*Math.atan(.4/span)
@@ -544,8 +544,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const wallPost=fence<0?left+.36:right-.36
       const stairBay=!noryangjin&&entrances.some(at=>Math.abs(d-at)<11)
       if(gwanggyo&&!stairBay){
-        const x=wallPost,t=2*(x-lo)/(hi-lo)-1,top=5.95+2.68*(1-t*t)
-        b.box('paint',d,x,(h+top)/2,.132,top-h,.136,survey.beam??0xbabbb9)
+        gwanggyoRib(b,d,lo,hi,fence,f,[-1,1].map(s=>center+s*(w/2-1.08)),survey.beam??0xbabbb9)
       }
       if(sindap&&!stairBay){
         const x=center-side*.54
@@ -572,7 +571,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.57,.385,.64,-fence*HALF)
       }
       const clear=high===36&&Math.abs(d-st.d)<high
-      const xs=clear||uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[gwanggyo?wallPost:center]
+      const xs=clear||gwanggyo&&!stairBay||uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
         const samdong=gyeonggang&&st.stop.code==='K412'
         const r=hub?.38:seongsu?.246:deckHall(b.course,st)?.42:samdong?.3:.192
