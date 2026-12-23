@@ -46,7 +46,7 @@ import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
 import {sinnaeStation} from './stations/sinnae.ts'
-import {doorWidth,groundGate,groundHouse,terminalGate,terminalRoom} from './stations/ground-houses.ts'
+import {doorWidth,footbridge,groundGate,groundHouse,terminalGate,terminalRoom} from './stations/ground-houses.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -472,7 +472,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(university)planUnderHall(b.course,st,aprons,f,konkukAccess(st)[1])
   if(island&&aprons.length===1)planIslandHall(st,aprons[0],sangbongWells(b.course,st)[0],f)
   const ground=groundGate(b.course,st)
-  const terminal=terminalGate(b.course,st),walkOut=!!ground||!!terminal
+  const terminal=terminalGate(b.course,st),walkOut=!!ground&&!ground.bridge||!!terminal
   const entrances=walkOut?[]:university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
   const taken=island?[...entrances,st.d]:entrances
@@ -582,7 +582,16 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(const h of [f+.18,f+1.67])b.sweep('steel',a,z,[[q-fence*.017,h],[q-fence*.017,h+.046]],0x8c8e87)
       for(let d=a;d<z;d+=2.12)b.box('steel',d,q,(f+roof)/2,.021,roof-f,.013,0xb4b1a6)
     }else if(sindap&&dir===1){
-      sindapGarden(b,st,fence<0?left:right,fence,f)
+      const x=fence<0?left:right
+      sindapGarden(b,st,x,fence,f,ground)
+      if(ground){
+        groundHouse(b,st,x,fence,f,labels.exterior)
+        // Rails between the house and the planted beds.
+        for(const [u,v] of [[st.d-11,ground.d-ground.half],[ground.d+ground.half,st.d+11]])if(v-u>.5){
+          for(const h of [.52,1.12])b.sweep('steel',u,v,[[x,f+h],[x,f+h+.045],[x-fence*.06,f+h+.045]],0x9aa3a4)
+          for(let d=u;d<=v;d+=1.5)b.box('steel',d,x,f+.58,.07,1.16,.06,0x9aa3a4)
+        }
+      }
     }else if(fence&&university){
       konkukSide(b,a,z,gap,fence<0?left:right,fence,f,survey.tile,survey.ceiling,survey.beam)
     }else if(fence&&b.course.line.code==='KcS'&&st.stop.code==='P313'){
@@ -617,7 +626,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     }else if(fence&&!gwanggyo&&!bosan&&!dome&&!cut&&!darwol&&!cover?.wall&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,own?.wall??(light?uLineEave:cover?above(fence<0?left:right):roof),survey.tile)){
       const x=fence<0?left:right
       // The fence stops at the way out of a station on the ground.
-      const runs=ground?[[a,ground.d-doorWidth/2],[ground.d+doorWidth/2,z]]:[[a,z]]
+      const runs=ground&&!ground.bridge?[[a,ground.d-doorWidth/2],[ground.d+doorWidth/2,z]]:[[a,z]]
       for(const [a,z] of runs){
       b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-fence*.16,f+.32],[x-fence*.16,f]],0x9b9c98,2)
       // Ichon and Eungbong have upright bars between two rails.
@@ -627,7 +636,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(bars)for(let d=a+.15;d<z;d+=.15)
         b.quad('steel',b.coord(d-.012,x,f+.44),b.coord(d+.012,x,f+.44),b.coord(d+.012,x,f+1.29),b.coord(d-.012,x,f+1.29),0xaeb4b8)
       }
-      if(ground)groundHouse(b,st,x,fence,f,labels.exterior)
+      if(ground&&!ground.bridge)groundHouse(b,st,x,fence,f,labels.exterior)
     }
     const exposed=!arch&&!dome&&!gull&&!suin&&!hub&&(yongdap||railwayOpen(b.course.line.code))&&!survey.mesh&&!survey.louver&&!coveredStops.has(st.stop.name)
     const high=gyeonggang?vaultLength(st.stop.name):0
@@ -1062,6 +1071,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)
   else if(cheonmasan)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
+  else if(sindap)footbridge(b,st.d+6.6,wellCentres(b.course,st,aprons),f,7.62)
   else if(!walkOut&&!belowConcourse(st)){
     const upper=planDeckHall(b,st,aprons,lo,hi)
     if(upper)deckShell(b,st,lo,hi,upper,fascia)
@@ -1074,13 +1084,20 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
 
 // Sindap, Sinseol-dong side only. The stone edging follows the outer
 // platform, with the planted terrace behind the passenger aisle.
-function sindapGarden(b:Batch,st:Platform,x:number,s:number,f:number){
+function sindapGarden(b:Batch,st:Platform,x:number,s:number,f:number,house?:{d:number,half:number}){
   const rng=random(2112)
   for(const k of [-1,1]){
     const d=st.d+k*b.course.dir*27
-    b.sweep('stone',d-16,d+16,[[x,f-.31],[x,f+.13],[x+s*1.3,f+.13],[x+s*1.3,-.9]],0x88755f)
+    // The bed ends at the wall of the station building.
+    let u=d-16,v=d+16
+    if(house&&u<house.d+house.half&&v>house.d-house.half){
+      if(d>house.d)u=house.d+house.half+.1
+      else v=house.d-house.half-.1
+    }
+    b.sweep('stone',u,v,[[x,f-.31],[x,f+.13],[x+s*1.3,f+.13],[x+s*1.3,-.9]],0x88755f)
     for(let j=-19;j<=19;j++){
       const at=d+j*.82*b.course.dir
+      if(at<u+.4||at>v-.4)continue
       b.box('granite',at,x+s*.19,f+.165,.39,.28+.06*(j%3),.79,0x8c8781,.09*(j%2),.057*(j%3))
       if(!b.kit.has('Seoul foliage'))continue
       const q=x+s*(j%4===0?.59:.48),p=b.coord(at,q,f+.16)

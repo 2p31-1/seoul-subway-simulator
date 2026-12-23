@@ -18,29 +18,33 @@ type House={
   x:number,z:number
   long:number,deep:number,high:number
   wall:number,floor:number,roof:number
-  form:'brick'|'shed'|'arch'
+  form:'brick'|'shed'|'arch'|'tile'
+  /** The far platform is reached by a footbridge, not by a gate of its own. */
+  bridge?:boolean
   sites:string[]
 }
 const houses:Record<string,House>={
   K336:{x:-18390.7,z:-34851,long:22,deep:8.4,high:3.9,wall:0xcaa684,floor:0xa39c92,roof:0x8d9092,form:'brick',sites:['-18393 -34849']},
   K337:{x:-20212.2,z:-35785.2,long:27,deep:13.2,high:4.5,wall:0xc9cbca,floor:0xaaa9a4,roof:0x7b8084,form:'shed',sites:['-20212 -35788']},
-  K338:{x:-23771.8,z:-36956.4,long:62,deep:27,high:7.2,wall:0x6fa3a4,floor:0xb4b1a9,roof:0x8d8478,form:'arch',sites:['-23702 -36920']}
+  K338:{x:-23771.8,z:-36956.4,long:62,deep:27,high:7.2,wall:0x6fa3a4,floor:0xb4b1a9,roof:0x8d8478,form:'arch',sites:['-23702 -36920']},
+  // Sindap: 23383, 23385, 23387, 28291.
+  '211-2':{x:6127,z:-417.8,long:23,deep:13,high:6.6,wall:0xe3e5e4,floor:0x7e8183,roof:0xd5d8d8,form:'tile',bridge:true,sites:['6124 -425']}
 }
-const rowOf=(line:string,code:string)=>line==='KcN'||line==='KcD'?houses[code]:undefined
+const rowOf=(line:string,code:string)=>line==='KcN'||line==='KcD'||line==='K2S'&&code==='211-2'?houses[code]:undefined
 export const groundStation=(line:string,code:string)=>!!rowOf(line,code)
 /** Footprints drawn here instead of with the generic town. */
 export const groundSite=(line:string,x:number,z:number)=>
-  (line==='KcN'||line==='KcD')&&Object.values(houses).some(h=>h.sites.includes(x+' '+z))
+  Object.entries(houses).some(([code,h])=>rowOf(line,code)&&h.sites.includes(x+' '+z))
 
 export const doorWidth=5.2
 /** How far the floor goes on behind the platform edge. */
 const room=6.4,porch=3.4
-export type Gate={d:number,/** Side of the tracks with the house. */town:number}
+export type Gate={d:number,/** Side of the tracks with the house. */town:number,/** Half the length of the house. */half:number,bridge?:boolean}
 export function groundGate(c:Course,st:Platform):Gate|undefined{
   const row=rowOf(c.line.code,st.stop.code)
   if(!row)return
   const {d,q}=crossSection(c,row.x,row.z,st.d)
-  return {d,town:q>gapAt(c,d)/2?1:-1}
+  return {d,town:q>gapAt(c,d)/2?1:-1,half:row.long/2,bridge:row.bridge}
 }
 /** From just inside the platform to the middle of the hall behind it. */
 export const groundWay=(town:boolean)=>town?room-1.6:porch-.9
@@ -67,6 +71,7 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     for(const o of [-1,1])b.rod('steel',b.coord(d+o*wide,q(from),f+.92),b.coord(d+o*wide,q(from+.32*n),low+.92),.035,0x90989b)
     return from+.32*n
   }
+  if(s!==town&&row.bridge)return
   if(s!==town){
     // Estimated: a landing with rails, a light roof and steps to the ground.
     const low=under(porch+3)
@@ -102,7 +107,7 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     const u=-1.62+i*1.08
     box('steel',u-.1,u+.1,1.5,2.9,f,f+.98,0xc3c7c8)
     box('rubber',u-.085,u+.085,1.62,2.78,f+.98,f+1,0x24303a)
-    box('paint',u-.104,u+.104,1.5,1.56,f+.55,f+.9,0x2a5ba6)
+    box('paint',u-.104,u+.104,1.5,1.56,f+.55,f+.9,row.form==='tile'?0x3f9a63:0x2a5ba6)
   }
   // Face to the square, doors and steps.
   const front=deep
@@ -114,6 +119,16 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     }
     box('base',a-.7,z+.7,-.2,front+1.7,top,top+.26,row.roof)
     box('steel',a-.72,z+.72,front+1.7,front+1.76,top-.06,top+.3,0xbfc3c4)
+  }else if(row.form==='tile'){
+    // White panels below, a wide blue window above the doors.
+    for(let u=a+1.9;u<z;u+=1.9)box('paint',u-.012,u+.012,front,front+.012,low,top,0xb4b9b9)
+    for(let y=low+1.2;y<top;y+=1.2)box('paint',a,z,front,front+.012,y-.012,y+.012,0xb4b9b9)
+    box('light',-7,z-.6,front+.01,front+.06,f+3.5,top-.5,0x2f6ea8)
+    for(let u=-7;u<=z-.5;u+=1.49)box('steel',u-.03,u+.03,front+.06,front+.12,f+3.5,top-.5,0xc9d2d6)
+    for(let y=f+3.5;y<top-.4;y+=.65)box('steel',-7,z-.6,front+.06,front+.1,y-.025,y+.025,0xc9d2d6)
+    box('base',-4,5.4,front,front+2.6,f+2.95,f+3.4,0xe6e8e7)
+    for(const u of [-3.6,5])box('base',u-.3,u+.3,front+1.9,front+2.5,low,f+2.95,0xe6e8e7)
+    box('base',a-.15,z+.15,0,front+.15,top,top+.25,row.roof)
   }else if(row.form==='shed'){
     for(let u=a+1.5;u<z;u+=3)if(Math.abs(u)>half+.6)box('light',u-1.3,u+1.3,front,front+.05,f+.4,f+3,0x86a0a6)
     for(let u=a;u<=z+.1;u+=3)box('steel',u-.06,u+.06,front,front+.12,f,top,0x9aa2a5)
@@ -147,8 +162,53 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     steps(front+2,half+1.4,low)
   }
   if(exterior){
-    const arch=row.form==='arch',w=arch?11:5.2,u=arch?z-7.5:0,y=arch?top-1.8:top-.6
-    b.face(exterior,d+u,q(front+(arch?.32:.12)),y,w,w/5,s*HALF)
+    // At Sindap the name runs along the front of the porch.
+    const arch=row.form==='arch',tile=row.form==='tile',w=arch?11:tile?2.2:5.2,u=arch?z-7.5:tile?.7:0,y=arch?top-1.8:tile?f+3.175:top-.6
+    b.face(exterior,d+u,q(front+(arch?.32:tile?2.62:.12)),y,w,w/5,s*HALF)
+  }
+}
+
+/** The glass footbridge of Sindap between the stairs of its two platforms
+ * (photographs 138, 23389, 26599). `mids` are the middles of the flights, which
+ * end at `d` on the floor `y`. Its depth along the track is an estimate. */
+export function footbridge(b:Batch,d:number,mids:readonly number[],f:number,y:number){
+  const lo=Math.min(...mids)-1.5,hi=Math.max(...mids)+1.5,x=(lo+hi)/2,span=hi-lo,deep=3.6,mid=d+deep/2,top=y+2.5
+  const steel=0xb4bbbd,pane=0x9fc4c9,blue=0x4fc3e6
+  b.box('cement',mid,x,y-.22,span,.44,deep,0xa3a7a7)
+  b.box('granite',mid,x,y-.005,span,.01,deep,0x85888a)
+  const wall=(at:number,from:number,to:number)=>{
+    if(to-from<.05)return
+    b.box('glass',at,(from+to)/2,y+1.2,to-from,2.3,.04,pane)
+    const n=Math.max(1,Math.round((to-from)/1.5))
+    for(let i=0;i<=n;i++)b.box('steel',at,from+(to-from)*i/n,y+1.25,.09,2.5,.1,steel)
+    for(const h of [.06,1.05,2.44])b.box('steel',at,(from+to)/2,y+h,to-from,.08,.09,steel)
+  }
+  // Open towards the stairs.
+  let from=lo
+  for(const q of [...mids].sort((p,q)=>p-q)){wall(d+.05,from,q-1.12);from=q+1.12}
+  wall(d+.05,from,hi);wall(d+deep-.05,lo,hi)
+  for(const q of [lo,hi]){
+    b.box('glass',mid,q,y+1.2,.04,2.3,deep-.1,pane)
+    for(const h of [.06,1.05,2.44])b.box('steel',mid,q,y+h,.09,.08,deep,steel)
+  }
+  // Ridged roof of grey sheet with blue panes.
+  for(const s of [-1,1]){
+    const eave=mid+s*(deep/2+.25)
+    for(let i=0,n=Math.round(span/1.6);i<n;i++){
+      const p=lo+span*i/n,q=lo+span*(i+1)/n
+      b.quad(i%3===1?'glass':'base',b.coord(eave,p,top),b.coord(eave,q,top),b.coord(mid,q,top+.75),b.coord(mid,p,top+.75),i%3===1?blue:0x6a7073)
+    }
+  }
+  for(const q of mids){
+    for(const s of [-.95,.95])b.box('steel',mid+.5,q+s,(f+y-.44)/2,.34,y-.44-f,.34,0xd8dcdb)
+    // Glazed sides and roof over the upper part of the flight.
+    const run=9,slope=(y-f)/14.4,low=y-slope*run
+    for(const s of [-1.2,1.2]){
+      b.quad('glass',b.coord(d-run,q+s,low+.3),b.coord(d,q+s,y+.3),b.coord(d,q+s,top),b.coord(d-run,q+s,low+2.5),pane)
+      for(const h of [.3,2.5])b.rod('steel',b.coord(d-run,q+s,low+h),b.coord(d,q+s,y+h),.05,steel)
+      for(let i=0;i<=6;i++){const t=i/6;b.box('steel',d-run*(1-t),q+s,low+slope*run*t+1.4,.07,2.2,.07,steel)}
+    }
+    b.quad('glass',b.coord(d-run,q-1.3,low+2.52),b.coord(d-run,q+1.3,low+2.52),b.coord(d,q+1.3,top+.02),b.coord(d,q-1.3,top+.02),blue)
   }
 }
 

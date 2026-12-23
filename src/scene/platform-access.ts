@@ -158,7 +158,8 @@ export class PlatformBatch extends Batch{
   registerExits(st:Platform,gap:number,aprons:readonly {left:number,right:number}[]){
     const c=this.course,f=c.line.train.floor-.026,side=st.side
     const routes:PlatformExit[]=[]
-    const treads=this.treads.filter(t=>side*t.x>=st.edge+t.w/2-.14&&Math.abs(t.d-st.d)<st.half+30)
+    const ground=groundGate(c,st),level=!!ground&&(!ground.bridge||side===ground.town)
+    const treads=level?[]:this.treads.filter(t=>side*t.x>=st.edge+t.w/2-.14&&Math.abs(t.d-st.d)<st.half+30)
     const add=(start:Tread,last:Tread,steps:number)=>{
       const dir=Math.sign(last.d-start.d)
       const d=start.d-dir*start.l*.5,endD=last.d+dir*last.l*.5
@@ -187,41 +188,41 @@ export class PlatformBatch extends Batch{
       // Terminal hall behind Incheon's staggered buffer stops, the west
       // elevator lobby at Guil, and the flat Namwirye ticket hall.
       const dir=c.dir,sign=c.layoutSign(st.d)
-      const level=(d:number,x:number,endD:number,endX=x,width=1.8)=>{
+      const flat=(d:number,x:number,endD:number,endX=x,width=1.8)=>{
         routes.push({d,x:x*sign,y:f,endD,endX:endX*sign,endY:f,width,steps:0})
       }
-      const ground=groundGate(c,st),terminal=terminalGate(c,st)
-      if(ground){
+      const terminal=terminalGate(c,st)
+      if(ground&&level){
         const wall=side*(st.edge+(st.width??0))
-        level(ground.d,wall-side*.6,ground.d,wall+side*groundWay(side===ground.town),2.6)
+        flat(ground.d,wall-side*.6,ground.d,wall+side*groundWay(side===ground.town),2.6)
       }else if(terminal){
         const {d,out}=terminal,middle=(aprons[0].left+aprons[0].right)/2
-        level(d-out*2,middle,d+out*(terminalRun-1.4),middle,2.6)
+        flat(d-out*2,middle,d+out*(terminalRun-1.4),middle,2.6)
       }else if(st.stop.code==='161'&&c.line.code==='K1'){
         const base=st.d+(dir<0?64.3:0)
         const x=dir>0?4.06:gap-4.06
-        level(base+dir*121,x,base+dir*130.6,dir>0?1.42:gap-1.42)
+        flat(base+dir*121,x,base+dir*130.6,dir>0?1.42:gap-1.42)
       }else if(st.stop.code==='142'&&c.line.code==='K1'){
-        level(st.d+dir*89,side*(st.edge+2.56),st.d+dir*92.6)
+        flat(st.d+dir*89,side*(st.edge+2.56),st.d+dir*92.6)
       }else if(st.stop.code==='821'&&c.line.code==='K8'){
         const outer=aprons[1].right-gap/2
         const hall=gap/2+dir*outer
-        level(st.d+.55,hall-dir*1.38,st.d+.55,hall+dir*2.45,.77)
+        flat(st.d+.55,hall-dir*1.38,st.d+.55,hall+dir*2.45,.77)
       }else if(st.stop.code==='709'&&c.line.code==='K7'){
         const hall=st.d-dir*23.6,back=dir>0?aprons[0].right:aprons[0].left
-        level(hall,back-dir*.7,hall,dir*28.95,3.2)
+        flat(hall,back-dir*.7,hall,dir*28.95,3.2)
       }else if(st.stop.code==='G101'&&c.line.code==='Km'){
         // The fare gates stand on the island itself, at both ends.
-        for(const e of [-1,1])level(st.d+e*(st.half-5.2),gap/2+.72,st.d+e*(st.half-.7),gap/2+.72,.9)
+        for(const e of [-1,1])flat(st.d+e*(st.half-5.2),gap/2+.72,st.d+e*(st.half-.7),gap/2+.72,.9)
       }else if(st.stop.code==='G100'&&c.line.code==='Km'){
         const wall=side*(st.edge+(st.width??0)),d=st.d-dir*9.6
-        level(d,wall-side*.5,d,wall+side*4.6,1.6)
+        flat(d,wall-side*.5,d,wall+side*4.6,1.6)
       }else if(st.stop.code==='648'&&c.line.code==='K6'){
         // Through the wide end of the hall, between its two piers.
         const back=side*(st.edge+(st.width??4.4))
-        level(st.d+dir*73.5,back-side*.7,st.d+dir*73.5,back+side*4.4)
+        flat(st.d+dir*73.5,back-side*.7,st.d+dir*73.5,back+side*4.4)
       }else if(st.stop.code==='901'&&c.line.code==='K9'){
-        for(const lane of [-.485,.485])level(st.d-dir*39,gap/2+lane,st.d-dir*52,gap/2+lane,.65)
+        for(const lane of [-.485,.485])flat(st.d-dir*39,gap/2+lane,st.d-dir*52,gap/2+lane,.65)
       }
     }
     // Keep the face next to the running track, excluding the opposite
