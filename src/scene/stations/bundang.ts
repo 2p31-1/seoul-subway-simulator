@@ -96,9 +96,11 @@ export const bundang:Record<string,Fit>={
   K247:{...suwon,upright:true,floor:0xc8c1b9,dado:[.82,0x83817d],tab:[3,.2,0x8f8f90],columns:undefined},
   // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
   // doors and slate courses across the floor.
-  K269:{...suin,columns:{...white,base:0x8a8b8c}},
-  K270:suin,
-  K271:suin,
+  K269:{...suin,dado:[.74,0x838281],columns:{...white,base:0x8a8b8c}},
+  // Sungui and Sinpo: four curved stone ribs in one bay of the wall, blue glass
+  // between them at Sinpo (photographs 3036, 30119, 382 and 25260).
+  K270:{...suin,ribs:[0x9a9b99,0x82868a]},
+  K271:{...suin,ribs:[0x9a9b99,0x5f9cc0]},
   // Incheon: brick arches along the middle of the island.
   K272:{...suin,upright:false,arcade:true,lights:[[2.2,'panel',2.2]],columns:{...white,r:.72,pitch:12,color:0xddd6d3,base:0x5a5452}}
 }

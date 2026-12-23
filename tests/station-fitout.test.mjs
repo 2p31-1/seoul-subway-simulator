@@ -125,9 +125,10 @@ test('upright plates point the way the train on that side runs',()=>{
   for(const dir of [-1,1]){
     const {plan,tracks}=departure(db,'Kd',dir>0?0:62,dir),c=new Course(plan.line,dir,tracks)
     for(const id of ['K217','K222','K232','K241','K246','K247','K269','K270','K271']){
-      const st=c.stations.find(s=>s.stop.code===id),plates=[]
+      const st=c.stations.find(s=>s.stop.code===id),plates=[],ribs=[],placed=[]
       class Watch extends Batch{
-        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.face(key,d,x,y,w,h,yaw,...rest)}
+        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key)){plates.push([key,Math.sign(yaw)]);placed.push(d)}super.face(key,d,x,y,w,h,yaw,...rest)}
+        sweep(key,a,z,points,color,...rest){if(color===0x9a9b99)ribs.push([a,z]);super.sweep(key,a,z,points,color,...rest)}
         wrap(key,d,x,y,r,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.wrap(key,d,x,y,r,h,yaw,...rest)}
       }
       const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
@@ -137,6 +138,12 @@ test('upright plates point the way the train on that side runs',()=>{
       const wall=extra?extra-2.48:st.layout==='side'?-e-w:-2.48
       fitStation(b,st,fitting(c,st),aprons,sheets,st.d-st.half,st.d+st.half,f,proportions(c).roof+.18,wall,gap-wall)
       assert(plates.length,id)
+      // Four stone ribs a side at Sungui and Sinpo, between the plates and short of the stairs.
+      assert.equal(ribs.length,id==='K270'||id==='K271'?8:0,id)
+      for(const [a,z] of ribs){
+        assert(Math.max(Math.abs(a-st.d),Math.abs(z-st.d))<6,id)
+        for(const d of placed)assert(d+.5<a||d-.5>z,id)
+      }
       for(const [key,side] of plates)assert.equal(key,side===-st.side?'pole':'farPole',id+' '+dir)
     }
   }

@@ -67,6 +67,8 @@ export type Fit={
   plinth?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
+  /** One bay of four stone ribs that bend from the wall to the ceiling: colour of the ribs and of the panels between them. */
+  ribs?:[number,number]
   /** Short course of another colour behind each name board: length, height and colour. */
   tab?:[number,number,number]
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
@@ -193,6 +195,32 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const s=fence,edge=s>0?left:right
     doorSide(edge,s)
     aisle(edge,s,width)
+  }
+
+  /** Curved ribs in the clear stretch of wall between a name board and the machines. */
+  function ribs(at:(u:number)=>number,width:number,color:number,panel:number){
+    const from=mid-end*3.65-2,long=.4,pitch=1.2,n=8
+    const curve=(back:number)=>Array.from({length:n+2},(_,i)=>{
+      const t=Math.max(0,i-1)/n*HALF
+      return [.55-back+1.55*(1-Math.cos(t)),i?f+1.5+(roof-f-1.5)*Math.sin(t):f] as const
+    })
+    const front=curve(0),deep=curve(.26)
+    for(let k=0;k<4;k++){
+      const u=from+k*pitch,v=u+long
+      b.sweep(stone,u,v,front.map(([q,h]):ProfilePoint=>[at(width-q),h]),color,1.6)
+      if(k<3){
+        b.sweep('paint',v,u+pitch,deep.map(([q,h]):ProfilePoint=>[at(width-q),h]),tint(panel,1.5))
+        for(const h of [1.05,2])b.box('steel',(v+u+pitch)/2,at(width-.3),f+h,.03,.05,pitch-long,0x8b8f91)
+      }
+      // The outer cheeks close the whole space up to the wall, the inner ones only the step.
+      for(const d of [u,v]){
+        const whole=d===from||k===3&&d===v
+        for(let i=0;i<=n;i++){
+          const p=(q:number,h:number)=>b.coord(d,at(width-q),h),[a0,h0]=front[i],[a1,h1]=front[i+1]
+          b.quad(stone,p(a0,h0),p(a1,h1),p(whole?0:deep[i+1][0],h1),p(whole?0:deep[i][0],h0),tint(color,.9),1.6)
+        }
+      }
+    }
   }
 
   function median({form,length,pitch,color}:NonNullable<Fit['median']>){
@@ -356,6 +384,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     for(const flight of flights)for(const draw of [descent,coreFoot])draw(at,width,...flight)
     furniture(at,x,s,well)
+    if(fit.ribs)ribs(at,width,...fit.ribs)
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
       const u=fit.columns.u??3
