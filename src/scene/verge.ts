@@ -16,7 +16,7 @@ export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partia
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
 // recording, never to the driver's choice of local/express or direction.
-type Run=[from:number,to:number,side:-1|0|1,style:'grey'|'sand'|'mint'|'glass'|'concrete'|'hood'|'stripe']
+type Run=[from:number,to:number,side:-1|0|1,style:keyof typeof sections]
 const walls:Record<string,Run[]>={
   '인천 동인천':[[.66,.96,-1,'grey']],
   '동인천 도원':[[.2,.98,-1,'grey']],
@@ -37,6 +37,12 @@ const walls:Record<string,Run[]>={
   '온수 오류동':[[0,.65,-1,'sand'],[.13,.54,1,'glass']],
   '오류동 개봉':[[.14,.72,1,'grey'],[.54,.94,-1,'grey']],
   '개봉 구일':[[0,.36,-1,'grey']],
+  // 4460–4720 s and 5680, 6290 and 7500 s of the same recording.
+  '회기 외대앞':[[.52,.86,0,'charcoal']],
+  '외대앞 신이문':[[.16,.52,1,'charcoal']],
+  '도봉 도봉산':[[.12,.5,-1,'mint']],
+  '의정부 가능':[[.4,.88,1,'greenBand']],
+  '지행 동두천중앙':[[.16,.84,0,'greenBand']],
   '광운대 월계':[[.44,.98,-1,'mint']],
   '월계 녹천':[[.12,.82,-1,'mint']],
   '녹천 창동':[[.12,.74,-1,'grey']],
@@ -64,12 +70,25 @@ const walls:Record<string,Run[]>={
   '병점 세마':[[.09,.57,-1,'mint']],
   '세마 오산대':[[.5,.98,-1,'mint']],
   '오산대 오산':[[0,.27,-1,'mint'],[.28,.79,-1,'grey'],[.29,.73,1,'sand']],
+  // 1:30:30, 1:34:00–1:35:10 and 1:38:10–1:39:00 of that recording.
+  '오산 진위':[[.3,.5,-1,'glass']],
+  '진위 송탄':[[.2,.5,-1,'lowSand'],[.52,.88,-1,'tan']],
+  '송탄 서정리':[[.2,.55,-1,'greenBand'],[.56,.9,-1,'grey']],
   '서정리 평택지제':[[.28,.51,-1,'grey'],[.19,.42,1,'glass']],
   '직산 두정':[[.32,.59,-1,'glass']],
   '두정 천안':[[.12,.46,-1,'grey']],
   '천안 봉명':[[.07,.95,0,'glass']],
-  '봉명 쌍용':[[.18,.77,-1,'glass'],[.55,.92,1,'grey']],
+  '봉명 쌍용':[[.18,.5,-1,'slate'],[.5,.77,-1,'glass'],[.2,.5,1,'frostLow'],[.55,.92,1,'grey']],
   '쌍용 아산':[[.08,.63,0,'glass']],
+  // Blue below and clear above, 2:29:30 up to the road bridge at .46, and
+  // 2:34:50 after the one at .70. Then green glazing from 2:36:00.
+  '탕정 배방':[[.2,.47,0,'slateGlass']],
+  '배방 온양온천':[[.72,.94,0,'slateGlass']],
+  '온양온천 신창':[[.04,.16,0,'lowGlass']],
+  // Towards Seoul in ABSAeSrvsG8, 71:20–71:50 and 74:40. The road bridge
+  // south of Anyang stands at .65.
+  '명학 안양':[[.4,.63,-1,'grey'],[.67,.9,0,'grey']],
+  '안양 관악':[[.55,.86,-1,'grey']],
   // K5031 (0XOtOw_jRxs 560–700 s), right side towards Seoul.
   '월롱 금촌':[[.67,.94,1,'glass']],
   '금촌 금릉':[[.08,.31,1,'glass']],
