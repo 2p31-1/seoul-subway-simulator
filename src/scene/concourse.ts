@@ -251,9 +251,36 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
   return {tracks,gates,out,booth,machine,office,guide}
 }
 
+/** One Line 9 housing. The first stage has grey bodies with raked ends and a
+ * pale disc on each side (photographs 32396, 32383, 50858); Sinbanghwa and the
+ * later stages have boxes edged in champagne with a dark pane (32424, 24128,
+ * 32316). `open` tells which end shows the green arrow. */
+function nineGate(b:Batch,g:number,x:number,y:number,late:boolean,open:(s:number)=>boolean){
+  const w=.14,side=late?0xb9b7ae:0x96989a,edge=late?0xcdbb86:0xa3a5a6
+  const line:[number,number][]=late?[[-.72,.03],[-.72,.93],[-.64,1],[.64,1],[.72,.93],[.72,.03]]:[[-.64,.03],[-.7,.72],[-.42,1],[.42,1],[.7,.72],[.64,.03]]
+  const at=(t:number,h:number,o:number)=>b.coord(g+t,x+o*w,y+h)
+  for(const o of [-1,1]){
+    b.quad('steel',at(...line[0],o),at(...line[5],o),at(...line[4],o),at(...line[1],o),side)
+    b.quad('steel',at(...line[1],o),at(...line[4],o),at(...line[3],o),at(...line[2],o),late?edge:side)
+    if(late)for(const s of [-1,1]){
+      b.box('rubber',g+s*.36,x+o*(w+.004),y+.62,.008,.27,.3,0x2b2f34)
+      b.box('paint',g+s*.69,x+o*(w+.003),y+.48,.008,.9,.055,edge)
+    }else for(const [r,h,c] of [[.12,.01,0xd8cba6],[.075,.016,0x8b8d8e]])
+      b.rod('paint',b.coord(g,x+o*w,y+.62),b.coord(g,x+o*(w+h),y+.62),r,c)
+  }
+  for(let i=1;i<line.length;i++)b.quad('steel',at(...line[i-1],-1),at(...line[i-1],1),at(...line[i],1),at(...line[i],-1),edge)
+  for(const s of [-1,1]){
+    const lit=open(s),t=late?.727:.695
+    b.box('rubber',g+s*t,x,y+(late?.66:.58),.13,.2,.012,0x15191b)
+    b.box(lit?'light':'red',g+s*(t+.008),x,y+(late?.66:.58),.075,.075,.008,lit?0x35e070:0xffffff)
+    // Card reader on the top, under a small pale plate.
+    b.box('rubber',g+s*.5,x,y+(late?1.006:.945),.2,.014,.16,0x20262a,0,late?0:-s*.785)
+    b.box('paint',g+s*.3,x,y+1.03,.13,.06,.09,late?0xd8b338:0xe08a4a)
+  }
+}
 /** Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
  * flaps that stand open. Nobody has to pay, so arms do not block the way. */
-function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false){
+function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=false){
   // Line 6 has orange end panels with a grab rail that rises from them
   // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
   const code=b.course.line.code.slice(0,2),orange=code==='K6',red=/K[578]/.test(code),lime=code==='Kl',dark=code==='Kg',shell=0xd98a35
@@ -263,7 +290,8 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false){
   const total=lanes*pitch+wide,x0=(from+to)/2-total/2
   const posts=Array.from({length:lanes+1},(_,i)=>x0+i*pitch);posts.push(x0+total)
   for(const [i,x] of posts.entries()){
-    for(const s of [-1,1]){
+    if(code==='K9')nineGate(b,g,x,y,late,s=>i===posts.length-1||(i%3===0?s<0:s>0))
+    else for(const s of [-1,1]){
       b.box('steel',g+s*.46,x,y+.49,.27,.98,.32,steel)
       b.box('rubber',g+s*.622,x,y+.8,.15,.25,.012,0x15191b)
       // Green arrow for the way through, red for the other.
@@ -288,14 +316,17 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false){
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
     if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
-    b.box('steel',g,x,y+.72,.25,.42,.68,steel)
-    b.box('steel',g,x,y+1.0,.29,.055,1.27,0xd4d7d6)
-    b.box('rubber',g+.3,x,y+1.031,.2,.012,.3,0x20262a)
+    if(code!=='K9'){
+      b.box('steel',g,x,y+.72,.25,.42,.68,steel)
+      b.box('steel',g,x,y+1.0,.29,.055,1.27,0xd4d7d6)
+      b.box('rubber',g+.3,x,y+1.031,.2,.012,.3,0x20262a)
+    }
     if(i===posts.length-1)continue
     const last=i===lanes,gap=last?wide:pitch
     if(last||!arms){
       // Low flaps folded back against the housings.
-      for(const o of [.17,gap-.17])b.box('gate-arm',g,x+o,y+.74,.022,.44,.3,last?0x2f6fb0:0x31383c)
+      // They stay inside the housing on Line 9.
+      if(code!=='K9')for(const o of [.17,gap-.17])b.box('gate-arm',g,x+o,y+.74,.022,.44,.3,last?0x2f6fb0:0x31383c)
       continue
     }
     const hub=b.coord(g+.05,x+.15,y+.78)
@@ -410,7 +441,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Tactile path from the stairs through the wide gate to both exits.
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
-  const row=gates(b,hall,/^K[1-4]/.test(b.course.line.code),dress.line,paint.open&&paint.counter===undefined)
+  const row=gates(b,hall,/^K[1-4]/.test(b.course.line.code),dress.line,paint.open&&paint.counter===undefined,
+    b.course.line.code.startsWith('K9')&&(st.stop.code==='904'||Number(st.stop.code)>925))
   const lane=row.x1-.68
   if(open){
     const {middle,reach}=open

@@ -1569,3 +1569,211 @@
 | 범계 | 3 | 유리 | 도로 | 8.50m | [위치](https://www.openstreetmap.org/node/3403188129) | 7번 모양 |
 | 범계 | 4-1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188131) | 7번 모양 |
 | 범계 | 8 | 유리 | 계단 | 10.59m | [위치](https://www.openstreetmap.org/node/6542203015) | 7번 모양 |
+
+## 9호선과 김포골드라인의 출구
+
+한 역에 한두 곳만 서 있던 9호선과 김포골드라인의 출구를 지도에 있는 만큼 더하고, 번호가 찍힌 사진으로 모양을 다시 정했다. 위치는 [3·4호선에 더한 출구](#34호선에-더한-출구)와 같은 방법으로 지도 점을 차도, 건물, 다른 출구와 겹치지 않는 가장 가까운 자리로 옮긴 것이다. 방향도 지도에 계단이 없으면 역 중심 쪽으로 내려간다고 본 추정이라 반대일 수 있다.
+
+9호선 1단계 구간(개화–신논현)의 출구는 거의 모두 앞으로 기운 금속 문틀이고, 언주–종합운동장은 넓은 돌기둥 둘에 얇은 판 지붕이다. 송파나루와 석촌고분에는 지붕 없는 계단이 많다. 김포골드라인은 앞과 옆이 위로 벌어진 검은 차양 하나로 통일되어 있다.
+
+입구 폭과 계단 수는 사진에서 사람과 에스컬레이터에 견준 추정이고, 양옆에 빈 보도가 모자라면 더 좁다. 폭을 넓히느라 이미 있던 출구도 옆으로 1.2 m 안에서 옮겼다. 사진이 없는 출구는 같은 역의 다른 출구를 따랐다. 선유도 3·6번은 모퉁이마다 에스컬레이터 출구와 계단 출구가 하나씩 있다고 본 추정이다.
+
+자리가 모자라 놓지 못한 출구는 가양 3, 신방화 6, 신논현 2·4·5·6·7, 여의도 2·3이다. 당산 1–4, 동작 1–4, 노량진 1·2는 지상 역사의 출입구라 넣지 않았고, 종합운동장 10–16은 이어진 지하보도의 입구라 뺐다. 구래는 지도에 출구 점이 없어 추정한 입구 하나만 있다.
+
+입구 칸의 '에'는 에스컬레이터, '계'는 계단이며 길에서 볼 때 왼쪽부터 적었다.
+
+| 역 | 출구 | 모양 | 폭 | 입구 | 앞 계단 | 방향 근거와 옮긴 거리 | 지도 | 근거 |
+|---|---|---|---:|---|---:|---|---|---|
+| 신방화 | 8 | 금속 문틀 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3235365152) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692003572) |
+| 국회의사당 | 2 | 금속 문틀 | 5.6 m | 에·계·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3380540293) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692200122) |
+| 공항시장 | 1 | 금속 문틀 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415907) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222691997732) |
+| 마곡나루 | 1 | 금속 문틀 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415921) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692015138) |
+| 양천향교 | 3 | 금속 문틀 | 4.2 m | 에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415923) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692035444) |
+| 가양 | 2 | 금속 문틀 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415931) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692053153) |
+| 증미 | 4 | 금속 문틀 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415940) | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2507080026&key=2211220005) |
+| 증미 | 3 | 금속 문틀 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415941) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692084898) |
+| 등촌 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415949) | [사진](https://commons.wikimedia.org/wiki/File:20250702_%EB%93%B1%EC%B4%8C%EC%97%AD_4%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
+| 염창 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415953) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692101836) |
+| 신목동 | 1 | 금속 문틀 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415955) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692113579) |
+| 선유도 | 2 | 금속 문틀 | 4.4 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415959) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-912-Seonyudo-station-entrance-2-20180914-160302.jpg) |
+| 선유도 | 7 | 금속 문틀 | 4.2 m | 에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415960) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222692131828) |
+| 국회의사당 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415978) | [사진](https://commons.wikimedia.org/wiki/File:National_Assembly_Station_exit_1_in_2018.jpg) |
+| 여의도 | 5 | 판형 | 4.4 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415983) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-915-Yeouido-station-entrance-5-20180913-174448.jpg) |
+| 노들 | 5 | 유리 | 3.2 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/3396422898) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222693972069) |
+| 신반포 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3396456905) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222694028682) |
+| 신반포 | 4 | 금속 문틀 | 4.0 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396456906) | [사진](https://commons.wikimedia.org/wiki/File:20240611_%EC%8B%A0%EB%B0%98%ED%8F%AC%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 흑석 | 2 | 금속 문틀 | 5.2 m | 계·에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3401120488) | [사진](https://commons.wikimedia.org/wiki/File:Heukseok_Station_Exit_2.jpg) |
+| 흑석 | 4 | 아치 | 4.4 m | 계 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3401120490) | [사진](https://commons.wikimedia.org/wiki/File:Heukseok_Station_Exit_4.jpg) |
+| 동작 | 5 | 판형 | 4.4 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/3401123573) | [사진](https://commons.wikimedia.org/wiki/File:Seoul_920_Dongjak_Exit_5.jpg) |
+| 선정릉 | 2 | 판형 | 4.8 m | 에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3408222531) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-927-Seonjeongneung-station-entrance-2-20181124-104744.jpg) |
+| 선정릉 | 1 | 판형 | 3.4 m | 계 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3408222532) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-927-Seonjeongneung-station-entrance-1-20181124-104400.jpg) |
+| 선정릉 | 4 | 판형 | 3.4 m | 계 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3408222534) | [사진](https://m.blog.naver.com/qkrtmdwns0x/223344961033) |
+| 구반포 | 1 | 금속 문틀 | 3.2 m | 계 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3413867728) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222694019253) |
+| 사우 | 1 | 검은 차양 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/4637318110) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682762136) |
+| 언주 | 4 | 판형 | 3.2 m | 에·에 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/5021735071) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_142130902.JPG) |
+| 언주 | 5 | 판형 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/5021735072) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_exit_5.jpg) |
+| 봉은사 | 1 | 판형 | 4.2 m | 에·에 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/5021760171) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-929-Bongeunsa-station-entrance-1-20181124-111252.jpg) |
+| 봉은사 | 2 | 판형 | 4.2 m | 에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/5021760172) | [사진](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_20150328_151210404.JPG) |
+| 삼성중앙 | 3 | 판형 | 3.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/5021945749) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-entrance-3-20181124-110320.jpg) |
+| 삼성중앙 | 4 | 판형 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/5021945750) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-entrance-4-20181124-110512.jpg) |
+| 마곡나루 | 2 | 금속 문틀 | 3.6 m | 계 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/5968926276) | [사진](https://mediahub.seoul.go.kr/archives/2015694) |
+| 중앙보훈병원 | 3 | 판형 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706363) | [사진](https://commons.wikimedia.org/wiki/File:938_VHS_Medical_Center_Exit.3.jpg) |
+| 중앙보훈병원 | 1 | 판형 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706365) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222694353273) |
+| 한성백제 | 3 | 경사 유리 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706377) | [사진](https://commons.wikimedia.org/wiki/File:935_Hansung_Baekje_Exit.3.jpg) |
+| 한성백제 | 1 | 경사 유리 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706379) | [사진](https://commons.wikimedia.org/wiki/File:935_Hansung_Baekje_Exit.1.jpg) |
+| 삼전 | 4 | 유리 | 3.2 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706796) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222694221314) |
+| 장기 | 1 | 검은 차양 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/6152833903) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682779655) |
+| 풍무 | 1 | 검은 차양 | 4.6 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/7218642724) | [사진](https://m.blog.naver.com/digmon2001/221761036233) |
+| 올림픽공원 | 4 | 은색 판형 | 4.0 m | 계 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/8227072104) | [사진](https://commons.wikimedia.org/wiki/File:936_Olympic_Park_Exit.4.jpg) |
+| 양촌 | 2 | 검은 차양 | 3.8 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/8236527545) | [사진](https://m.blog.naver.com/digmon2001/221762249365) |
+| 마산 | 1 | 검은 차양 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/8236576379) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682821581) |
+| 운양 | 1 | 검은 차양 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/8236600726) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682774921) |
+| 걸포북변 | 1 | 검은 차양 | 4.4 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/8236609290) | [사진](https://m.blog.naver.com/digmon2001/221762231401) |
+| 고촌 | 1 | 검은 차양 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/8236652806) | [사진](https://m.blog.naver.com/digmon2001/221761026422) |
+| 둔촌오륜 | 1 | 판형 | 4.2 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706372) | [사진](https://m.blog.naver.com/jeon704/223320427113) |
+| 양천향교 | 4 | 개방 | 3.2 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415929) | [사진](https://commons.wikimedia.org/wiki/File:906_Yangcheon_Hyanggyo_Exit_No.4.JPG) |
+| 가양 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415938) | [사진](https://commons.wikimedia.org/wiki/File:Gayang_Station_Line9_Exit_No.1.JPG) |
+| 증미 | 1 | 금속 문틀 | 4.4 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415939) | [사진](https://commons.wikimedia.org/wiki/File:Q59989_Jeungmi_A04.JPG) |
+| 샛강 | 1 | 금속 문틀 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3396415986) | [사진](https://commons.wikimedia.org/wiki/File:Saetgang_Station_1.JPG) |
+| 흑석 | 3 | 금속 문틀 | 3.4 m | 에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3401120489) | [사진](https://commons.wikimedia.org/wiki/File:Heukseok_Station_Line9_Exit.jpg) |
+| 흑석 | 1 | 금속 문틀 | 3.8 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3401120491) | [사진](https://commons.wikimedia.org/wiki/File:Heukseok_Station_Exit_1.jpg) |
+| 석촌 | 6 | 판형 | 4.2 m | 에·에 | 3 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171604) | [사진](https://m.blog.naver.com/digmon2001/221461839796) |
+| 선정릉 | 3 | 판형 | 4.2 m | 에·에 | 4 | 그대로 | [위치](https://www.openstreetmap.org/node/3408222533) | [사진](https://commons.wikimedia.org/wiki/File:20260814_%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD_3%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
+| 언주 | 1 | 판형 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/5021735068) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141620467.JPG) |
+| 중앙보훈병원 | 2 | 판형 | 4.2 m | 에·에 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/6102706364) | [사진](https://commons.wikimedia.org/wiki/File:938_VHS_Medical_Center_Exit.2.jpg) |
+| 등촌 | 2 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3158880798) | 같은 역 추정 |
+| 신방화 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 계단, 0.0 m | [위치](https://www.openstreetmap.org/node/3235365150) | 같은 역 추정 |
+| 국회의사당 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.5 m | [위치](https://www.openstreetmap.org/node/3355353493) | 같은 역 추정 |
+| 국회의사당 | 6 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3355353694) | 같은 역 추정 |
+| 국회의사당 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3380540193) | 같은 역 추정 |
+| 국회의사당 | 5 | 금속 문틀 | 5.8 m | 에·계·에 | 4 | 도로, 1.0 m | [위치](https://www.openstreetmap.org/node/3380540294) | [사진](https://commons.wikimedia.org/wiki/File:National_Assembly_Station_5.JPG) |
+| 신논현 | 3 | 금속 문틀 | 2.4 m | 계 | 2 | 도로, 9.8 m | [위치](https://www.openstreetmap.org/node/3396343278) | 같은 역 추정 |
+| 김포공항 | 2 | 개방 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415903) | 같은 역 추정 |
+| 김포공항 | 4 | 개방 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415906) | 같은 역 추정 |
+| 공항시장 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 4.5 m | [위치](https://www.openstreetmap.org/node/3396415908) | 같은 역 추정 |
+| 공항시장 | 2 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.5 m | [위치](https://www.openstreetmap.org/node/3396415910) | 같은 역 추정 |
+| 공항시장 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 4.5 m | [위치](https://www.openstreetmap.org/node/3396415911) | 같은 역 추정 |
+| 신방화 | 2 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.2 m | [위치](https://www.openstreetmap.org/node/3396415914) | 같은 역 추정 |
+| 신방화 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.5 m | [위치](https://www.openstreetmap.org/node/3396415915) | 같은 역 추정 |
+| 신방화 | 7 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 6.5 m | [위치](https://www.openstreetmap.org/node/3396415916) | 같은 역 추정 |
+| 신방화 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415918) | 같은 역 추정 |
+| 신방화 | 5 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415919) | 같은 역 추정 |
+| 양천향교 | 2 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 8.0 m | [위치](https://www.openstreetmap.org/node/3396415922) | 같은 역 추정 |
+| 양천향교 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3396415924) | 같은 역 추정 |
+| 양천향교 | 8 | 금속 문틀 | 4.2 m | 에·에 | 3 | 도로, 0.5 m | [위치](https://www.openstreetmap.org/node/3396415925) | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4030) |
+| 양천향교 | 7 | 금속 문틀 | 4.2 m | 에·에 | 1 | 도로, 1.0 m | [위치](https://www.openstreetmap.org/node/3396415926) | [사진](https://commons.wikimedia.org/wiki/File:Yangcheonhyanggyo_Station_7.JPG) |
+| 양천향교 | 6 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.0 m | [위치](https://www.openstreetmap.org/node/3396415927) | 같은 역 추정 |
+| 양천향교 | 5 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/3396415928) | 같은 역 추정 |
+| 가양 | 9 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 6.7 m | [위치](https://www.openstreetmap.org/node/3396415930) | [사진](https://commons.wikimedia.org/wiki/File:Gayang_Station_9.JPG) |
+| 가양 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415933) | 같은 역 추정 |
+| 가양 | 5 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.5 m | [위치](https://www.openstreetmap.org/node/3396415934) | 같은 역 추정 |
+| 가양 | 6 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415935) | 같은 역 추정 |
+| 가양 | 7 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415936) | 같은 역 추정 |
+| 가양 | 8 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/3396415937) | 같은 역 추정 |
+| 증미 | 2 | 금속 문틀 | 4.2 m | 에·에 | 3 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415942) | [사진](https://commons.wikimedia.org/wiki/File:Q59989_Jeungmi_A06.JPG) |
+| 등촌 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3396415943) | 같은 역 추정 |
+| 등촌 | 8 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415944) | 같은 역 추정 |
+| 등촌 | 7 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/3396415945) | 같은 역 추정 |
+| 등촌 | 6 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415946) | 같은 역 추정 |
+| 등촌 | 5 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415947) | 같은 역 추정 |
+| 등촌 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3396415948) | [사진](https://m.blog.naver.com/jeon704/224183025026) |
+| 염창 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.5 m | [위치](https://www.openstreetmap.org/node/3396415950) | 같은 역 추정 |
+| 염창 | 2 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/3396415951) | 같은 역 추정 |
+| 염창 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 5.0 m | [위치](https://www.openstreetmap.org/node/3396415952) | 같은 역 추정 |
+| 신목동 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415954) | 같은 역 추정 |
+| 신목동 | 2 | 금속 문틀 | 3.2 m | 에·에 | 2 | 도로, 4.9 m | [위치](https://www.openstreetmap.org/node/3396415956) | 같은 역 추정 |
+| 선유도 | 1 | 개방 | 3.2 m | 계 | 3 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3396415957) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-912-Seonyudo-station-entrance-1-20180914-160404.jpg) |
+| 선유도 | 8 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415958) | 같은 역 추정 |
+| 선유도 | 6 | 개방 | 3.2 m | 계 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415961) | 같은 역 추정 |
+| 선유도 | 5 | 개방 | 3.2 m | 계 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415962) | [사진](https://commons.wikimedia.org/wiki/File:%EC%84%A0%EC%9C%A0%EB%8F%84%EC%97%AD_2025.jpg) |
+| 선유도 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.5 m | [위치](https://www.openstreetmap.org/node/3396415963) | 같은 역 추정 |
+| 선유도 | 3 | 개방 | 3.2 m | 계 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415964) | 같은 역 추정 |
+| 당산 | 5 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415969) | 같은 역 추정 |
+| 당산 | 6 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415970) | 같은 역 추정 |
+| 여의도 | 1 | 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415979) | 같은 역 추정 |
+| 여의도 | 4 | 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415982) | 같은 역 추정 |
+| 여의도 | 6 | 판형 | 3.2 m | 계 | 0 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3396415984) | 같은 역 추정 |
+| 샛강 | 4 | 금속 문틀 | 2.7 m | 계 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415985) | 같은 역 추정 |
+| 샛강 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 7.0 m | [위치](https://www.openstreetmap.org/node/3396415987) | 같은 역 추정 |
+| 샛강 | 2 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/3396415988) | 같은 역 추정 |
+| 노량진 | 6 | 금속 문틀 | 4.4 m | 에·에 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396415991) | [사진](https://m.blog.naver.com/jeon704/222927381000) |
+| 노량진 | 5 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.5 m | [위치](https://www.openstreetmap.org/node/3396415992) | 같은 역 추정 |
+| 노량진 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396422893) | 같은 역 추정 |
+| 노량진 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 5.0 m | [위치](https://www.openstreetmap.org/node/3396422894) | 같은 역 추정 |
+| 노량진 | 8 | 금속 문틀 | 3.2 m | 에·에 | 2 | 도로, 4.5 m | [위치](https://www.openstreetmap.org/node/3396422895) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222693965879) |
+| 노들 | 1 | 유리 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396422897) | 같은 역 추정 |
+| 노들 | 2 | 유리 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396422899) | 같은 역 추정 |
+| 노들 | 4 | 유리 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396422900) | 같은 역 추정 |
+| 노들 | 3 | 유리 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3396422901) | 같은 역 추정 |
+| 신논현 | 1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.0 m | [위치](https://www.openstreetmap.org/node/3396445128) | 같은 역 추정 |
+| 신반포 | 2 | 금속 문틀 | 4.2 m | 에·에 | 0 | 도로, 6.7 m | [위치](https://www.openstreetmap.org/node/3396456907) | [사진](https://m.blog.naver.com/jeon704/223287820595) |
+| 신반포 | 3 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 3.0 m | [위치](https://www.openstreetmap.org/node/3396456908) | 같은 역 추정 |
+| 동작 | 6 | 아치 | 3.8 m | 계 | 0 | 도로, 3.0 m | [위치](https://www.openstreetmap.org/node/3401123574) | [사진](https://commons.wikimedia.org/wiki/File:Dongjak_Station_Line9_Exit.jpg) |
+| 동작 | 7 | 아치 | 3.2 m | 계 | 0 | 도로, 9.0 m | [위치](https://www.openstreetmap.org/node/3401123575) | 같은 역 추정 |
+| 동작 | 8 | 아치 | 3.2 m | 계 | 0 | 도로, 9.5 m | [위치](https://www.openstreetmap.org/node/3401123576) | 같은 역 추정 |
+| 올림픽공원 | 3 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3401446009) | 같은 역 추정 |
+| 종합운동장 | 6 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875698) | 같은 역 추정 |
+| 종합운동장 | 7 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875699) | 같은 역 추정 |
+| 종합운동장 | 5 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875700) | 같은 역 추정 |
+| 종합운동장 | 3 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875701) | 같은 역 추정 |
+| 종합운동장 | 4 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875702) | 같은 역 추정 |
+| 종합운동장 | 2 | 은색 판형 | 4.6 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875704) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Sports-complex-station-entrance-2-20180914-142930.jpg) |
+| 종합운동장 | 1 | 은색 판형 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3404875705) | 같은 역 추정 |
+| 동작 | 9 | 아치 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3408485097) | 같은 역 추정 |
+| 신논현 | 9 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3413867727) | 같은 역 추정 |
+| 구반포 | 2 | 판형 | 4.4 m | 에·계 | 3 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/3413867729) | [사진](https://m.blog.naver.com/digmon2001/50187275788) |
+| 구반포 | 3 | 판형 | 4.4 m | 에·계 | 0 | 도로, 8.5 m | [위치](https://www.openstreetmap.org/node/3413867730) | [사진](https://m.blog.naver.com/digmon2001/50187275788) |
+| 봉은사 | 7 | 판형 | 4.2 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/3824607465) | 같은 역 추정 |
+| 노량진 | 3-1 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/4636818142) | 같은 역 추정 |
+| 언주 | 2 | 판형 | 4.2 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5021735069) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141745736.JPG) |
+| 언주 | 3 | 판형 | 4.2 m | 에·에 | 1 | 도로, 5.0 m | [위치](https://www.openstreetmap.org/node/5021735070) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_142026478.JPG) |
+| 언주 | 6 | 판형 | 4.2 m | 에·에 | 1 | 도로, 6.5 m | [위치](https://www.openstreetmap.org/node/5021735073) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_142415246.JPG) |
+| 언주 | 7 | 판형 | 4.2 m | 에·에 | 1 | 도로, 1.0 m | [위치](https://www.openstreetmap.org/node/5021735074) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_142650066.JPG) |
+| 봉은사 | 3 | 판형 | 4.2 m | 에·에 | 2 | 도로, 6.3 m | [위치](https://www.openstreetmap.org/node/5021760173) | [사진](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_20150328_151433196.JPG) |
+| 봉은사 | 4 | 판형 | 4.2 m | 에·에 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5021760174) | [사진](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_20150328_151548677.JPG) |
+| 봉은사 | 5 | 개방 | 3.2 m | 계 | 3 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5021760175) | [사진](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_20150328_151950014.JPG) |
+| 봉은사 | 6 | 판형 | 4.2 m | 에·에 | 4 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/5021760176) | [사진](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_20150328_152026204.JPG) |
+| 삼성중앙 | 1 | 판형 | 4.2 m | 에·에 | 2 | 도로, 2.0 m | [위치](https://www.openstreetmap.org/node/5021945747) | [사진](https://commons.wikimedia.org/wiki/File:Samseong_Jungang_Station_20150328_144831986.JPG) |
+| 삼성중앙 | 2 | 판형 | 4.2 m | 에·에 | 1 | 도로, 0.5 m | [위치](https://www.openstreetmap.org/node/5021945748) | [사진](https://commons.wikimedia.org/wiki/File:Samseong_Jungang_Station_20150328_144938634.JPG) |
+| 삼성중앙 | 5 | 판형 | 4.2 m | 에·에 | 1 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/5021945751) | [사진](https://commons.wikimedia.org/wiki/File:Samseong_Jungang_Station_20150328_145446309.JPG) |
+| 삼성중앙 | 6 | 판형 | 4.2 m | 에·에 | 1 | 도로, 1.0 m | [위치](https://www.openstreetmap.org/node/5021945752) | [사진](https://commons.wikimedia.org/wiki/File:Samseong_Jungang_Station_20150328_145542425.JPG) |
+| 가양 | 10 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5618095758) | 같은 역 추정 |
+| 마곡나루 | 3 | 금속 문틀 | 4.2 m | 에·에 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5968926277) | [사진](https://m.blog.naver.com/jeon704/222910552260) |
+| 마곡나루 | 4 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5968926278) | 같은 역 추정 |
+| 마곡나루 | 6 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/5968926280) | 같은 역 추정 |
+| 종합운동장 | 9 | 판형 | 5.8 m | 계·에·에 | 3 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/6033315006) | [사진](https://m.blog.naver.com/digmon2001/220340410765) |
+| 둔촌오륜 | 2 | 판형 | 4.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/6102706371) | 같은 역 추정 |
+| 삼전 | 3 | 유리 | 3.2 m | 계 | 0 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/6102706797) | 같은 역 추정 |
+| 삼전 | 2 | 유리 | 3.2 m | 계 | 0 | 도로, 6.6 m | [위치](https://www.openstreetmap.org/node/6102706798) | 같은 역 추정 |
+| 삼전 | 1 | 유리 | 3.2 m | 계 | 0 | 도로, 4.5 m | [위치](https://www.openstreetmap.org/node/6102706799) | 같은 역 추정 |
+| 풍무 | 2 | 검은 차양 | 4.4 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/7218642723) | [사진](https://m.blog.naver.com/digmon2001/221761036233) |
+| 노량진 | 9 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8208979816) | 같은 역 추정 |
+| 당산 | 12 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8217937516) | 같은 역 추정 |
+| 당산 | 13 | 금속 문틀 | 4.4 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8217973917) | [사진](https://blog.hamatokotan.com/station/kr/dangsan/) |
+| 당산 | 11 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 1.5 m | [위치](https://www.openstreetmap.org/node/8217973918) | 같은 역 추정 |
+| 당산 | 7 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8217973919) | [사진](https://m.blog.naver.com/correctgame/224486330894) |
+| 당산 | 10 | 곡면 유리 | 4.6 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8217973920) | [사진](https://m.blog.naver.com/correctgame/224486330894) |
+| 당산 | 9 | 금속 문틀 | 4.2 m | 에·에 | 3 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8217973921) | [사진](https://m.blog.naver.com/200manwonman/224508990820) |
+| 당산 | 8 | 금속 문틀 | 4.2 m | 에·에 | 2 | 도로, 4.5 m | [위치](https://www.openstreetmap.org/node/8217973922) | 같은 역 추정 |
+| 언주 | 8 | 판형 | 4.2 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8233375929) | [사진](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_142802685.JPG) |
+| 삼성중앙 | 7 | 판형 | 4.2 m | 에·에 | 1 | 도로, 2.5 m | [위치](https://www.openstreetmap.org/node/8233402936) | [사진](https://commons.wikimedia.org/wiki/File:Samseong_Jungang_Station_20150328_145644899.JPG) |
+| 걸포북변 | 2 | 검은 차양 | 4.2 m | 에·에 | 1 | 도로, 1.0 m | [위치](https://www.openstreetmap.org/node/8236609291) | [사진](https://m.blog.naver.com/digmon2001/221762231401) |
+| 사우 | 2 | 검은 차양 | 4.2 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8236631651) | 같은 역 추정 |
+| 사우 | 3 | 검은 차양 | 4.2 m | 에·에 | 1 | 도로, 0.0 m | [위치](https://www.openstreetmap.org/node/8236631652) | 같은 역 추정 |
+| 고촌 | 2 | 검은 차양 | 4.6 m | 에·에 | 3 | 도로, 5.0 m | [위치](https://www.openstreetmap.org/node/8236652807) | [사진](https://m.blog.naver.com/digmon2001/221761026422) |
+| 신논현 | 8 | 금속 문틀 | 3.2 m | 에·에 | 2 | 도로, 8.3 m | [위치](https://www.openstreetmap.org/node/9776527215) | 같은 역 추정 |
+| 노량진 | 7 | 금속 문틀 | 2.4 m | 계 | 2 | 도로, 7.0 m | [위치](https://www.openstreetmap.org/node/3396415990) | 같은 역 추정 |
+| 석촌 | 3 | 판형 | 4.2 m | 에·에 | 2 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171601) | [사진](https://m.blog.naver.com/digmon2001/221461839796) |
+| 석촌 | 4 | 개방 | 3.2 m | 계 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171602) | [사진](https://m.blog.naver.com/digmon2001/221461839796) |
+| 석촌 | 5 | 개방 | 3.2 m | 계 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171603) | [사진](https://m.blog.naver.com/digmon2001/221461839796) |
+| 석촌 | 8 | 유리 | 3.2 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171606) | [사진](https://commons.wikimedia.org/wiki/File:Seokchon_Station_Exit_8_Pole_Sign_1.jpg) |
+
+### 길가 승강기
+
+9호선과 김포골드라인에도 유리 승강기 탑 열 개를 세웠다. 만드는 코드는 [3·4호선의 길가 승강기](#34호선의-길가-승강기)와 같다. 9호선 동쪽 역의 탑은 맑은 녹색 유리에 짙은 띠가 있고 문이 출구 반대쪽에 있다. 골드라인의 탑은 검은 틀에 허리 높이의 흰 띠가 있다. 높이 5.2~5.4 m는 추정이다.
+
+| 역 | 자리의 근거 | 사진 |
+|---|---|---|
+| 양천향교, 삼성중앙, 종합운동장 | 지도의 승강기 점 | 없음. 같은 구간의 다른 역을 따른 추정 |
+| 석촌고분 3, 송파나루 3, 석촌 5번 출구 옆 | 사진에서 출구 바로 왼쪽 | [석촌고분](https://commons.wikimedia.org/wiki/File:932_Seokchon_Gobun_Exit.3.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_Exit.3.jpg), [석촌](https://m.blog.naver.com/digmon2001/221461839796) |
+| 걸포북변, 고촌(두 곳), 풍무 | 출구 옆 빈자리에 놓은 추정 | [걸포북변](https://m.blog.naver.com/digmon2001/221762231401), [고촌](https://m.blog.naver.com/digmon2001/221761026422), [풍무](https://m.blog.naver.com/digmon2001/221761036233) |
