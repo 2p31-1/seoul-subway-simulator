@@ -23,6 +23,16 @@ export const riverside:NoiseRow[]=[
   ['Kc','옥수','응봉',.28,.43,1,'lowFence']
 ]
 
+// Yangwon from the houses west of it, with the hill of the Mangu tunnel
+// behind it (Commons: Jungang_Line_Yangwon_Station_1 and _2): leaning
+// tan boards towards the road, green boards farther out, and creeper over the
+// screen on the other side. How far they run from the station is an estimate.
+export const approach:NoiseRow[]=[
+  ['Kc','망우','양원',.72,.79,-1,'pale'],
+  ['Kc','망우','양원',.79,.95,-1,'tan'],
+  ['Kc','망우','양원',.72,.95,1,'ivy']
+]
+
 // The line runs on ballast at ground level here. Grass and scrub begin at
 // the shoulder without a cable trough or a railing.
 const legs=['용산 이촌','이촌 서빙고','서빙고 한남','한남 옥수','옥수 응봉']

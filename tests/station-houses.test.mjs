@@ -7,6 +7,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {vergeLand} from '../src/scene/verge.ts'
 import {crossSection} from '../src/scene/wayside.ts'
 import {gapAt} from '../src/scene/way.ts'
+import {openStation} from '../src/scene/openStation.ts'
 import {stationHouses} from '../src/scene/stations/houses.ts'
 import {viaductHouse,viaductStorey} from '../src/scene/stations/viaduct-house.ts'
 import {hasCrossing,stationCrossing} from '../src/scene/stations/crossings.ts'
@@ -48,6 +49,30 @@ test('Station houses, forecourts and viaduct storeys read the terrain they stand
     }
     assert.ok(paved>(/Kc[ND]/.test(key)?30:50),`${key} ${dir}: ${paved} paving squares`)
     assert.equal(storeys,{Kf:4,Kc:3}[key]??0)
+  }
+})
+
+test('Every station house is built with its station',()=>{
+  const all={...labels,exit:'',led:'',platform:'',pole:'',upright:'',ads:['','','','']}
+  const paving=(c,draw)=>{
+    let n=0
+    const b=new Batch(c,{has:()=>true,ownSign(){},dropSign(){},material:()=>({})})
+    b.add=()=>{}
+    b.quad=key=>{if(key==='paving-open')n++}
+    draw(b)
+    return n
+  }
+  for(const key of ['Kf','Kc','KcN','KcD']){
+    const c=course(key,1)
+    vergeLand.set(c,new Land())
+    for(const st of c.stations){
+      const houses=paving(c,b=>stationHouses(b,st,all))
+      if(!houses)continue
+      const gap=gapAt(c,st.d),e=st.edge
+      const aprons=st.layout==='stacked'?[{left:e,right:e+st.width,fence:1}]:
+        [{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
+      assert.ok(paving(c,b=>openStation(b,st,aprons,all,1.11,gap,()=>{}))>=houses,`${key} ${st.stop.name}`)
+    }
   }
 })
 

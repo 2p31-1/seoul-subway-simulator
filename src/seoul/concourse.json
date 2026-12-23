@@ -300,7 +300,7 @@
   {"route": "Kl", "ids": ["S120"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#b9babb", "inlay": "#b1b0ac", "post": "#5f82bd", "mate": "#d9dadb"},
   {"route": "Kl", "ids": ["S121"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#a9cc63", "mate": "#d2d3d1"},
   {"route": "Kl", "ids": ["S122"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#7fb2cc", "mate": "#dcdddd"},
-  {"route": "Kj", "band": "none", "ids": ["U110", "U112", "U113", "U114", "U115", "U117", "U118", "U119", "U120", "U121", "U122", "U123", "U124", "U125"], "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#d9dcdd", "floor": "#96908a", "inlay": "#7d6a62", "ceiling": "#ecedeb", "gates": "steel"},
+  {"route": "Kj", "band": "none", "ids": ["U110", "U112", "U113", "U114", "U115", "U117", "U118", "U119", "U120", "U121", "U122", "U123", "U124", "U125"], "booth": "none", "lights": "panel", "pattern": "plain", "wall": "#d9dcdd", "floor": "#a5a19b", "inlay": "#a07c66", "ceiling": "#ecedeb", "gates": "steel"},
   {"route": "Km", "ids": ["G102"], "booth": "none", "band": "none", "wall": "#e2e3e1", "floor": "#bdb9b2", "inlay": "#5b5e62", "post": "#ededea", "ceiling": "#dcdddc", "column": "round", "lights": "along"},
   {"route": "Km", "ids": ["G103"], "booth": "none", "band": "none", "wall": "#e4e4e1", "floor": "#c1bdb6", "inlay": "#aaa69f", "post": "#ededea", "ceiling": "#e2e3e2", "column": "round", "lights": "along"},
   {"route": "Km", "ids": ["G104"], "booth": "none", "band": "none", "wall": "#e6e6e3", "floor": "#bcb9b3", "inlay": "#a5a29c", "post": "#eeeeeb", "ceiling": "#e2e3e2", "column": "round", "lights": "panel"},

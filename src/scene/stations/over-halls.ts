@@ -102,7 +102,15 @@ export function hallWings(b:Batch,st:Platform,lo:number,hi:number){
   const [q,r]=dir>0?[left,right]:[gap-right,gap-left]
   const outer=Math.max(0,-sidingAt(c,st.d))-gap/2
   // Clear of the platforms and of the loops outside them.
-  const near=Math.min(lo-1.4,-outer-4.2),far=Math.max(hi+1.4,gap+outer+4.2)
+  // At Pungsan the stone walls of the cutting pass below the building
+  // (#46864): it stands behind them and reaches over the empty bed.
+  const over=st.stop.code==='K325'?5.3:1.4
+  const near=Math.min(lo-over,-outer-4.2),far=Math.max(hi+over,gap+outer+4.2)
+  if(over>2)for(const [x,s] of [[lo,-1],[hi,1]] as const){
+    const q=x+s*(over+.7)/2,d=st.d+dir*(from+to)/2
+    b.box('base',d,q,(6.5+top)/2,over-.7,top-6.5,to-from,0xd9dad6)
+    b.box('base',d,q,top+.16,over-.4,.34,to-from,look.trim)
+  }
   const n=Math.max(2,Math.round((to-from)/9.5)),bay=(to-from)/n
   for(const [x,y,s] of [[q,near,-1],[far,r,1]] as const){
     const deep=y-x

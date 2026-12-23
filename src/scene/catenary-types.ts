@@ -37,7 +37,15 @@ export function supportType(c:Course,d:number):SupportType{
   // The Ansan corridor is shared by Lines 4 and Suin–Bundang.
   // Xb9Mz3hb3k0 1570 s, Rtw5IQgPVdw 560/805 s, y1SC3C0GhiI 1180 s.
   if((line==='K4'&&+id>=443)||(line==='Kd'&&+id.slice(1)>=251))return open?'concrete':'low'
+  if(open&&tubePortal(c,d))return 'tube'
+  // Trusses on round columns over the wider stations of the Gyeongui line
+  // (27025, 27568, 43380 and 26731).
+  if(/^Kc/.test(line)&&open&&/^K(31[6-9]|32\d|33\d)$/.test(id))return 'tube'
   if(/^K[ci]/.test(line)&&open&&st.siding)return 'crossbeam'
+  // Jungang line beyond Hoegi: plain grey tubes beside each
+  // road (photographs 25100, 1970 and 33550). The stretches
+  // between the photographed stations are taken to be the same.
+  if(/^Kc/.test(line)&&open&&/^K(11[89]|12\d)$/.test(id))return 'tube'
   if(/^K[fh]/.test(line)&&open)return 'tube'
   // Riverside section, Yongsan to Eungbong. Laced steel poles on the cab
   // window of Xh5pBU8MKYw at 3:46–8:20. Round poles in between are not split out.
@@ -49,6 +57,14 @@ export function supportType(c:Course,d:number):SupportType{
   // -9OR7YaHIpM 82 s. A shallow lattice span above the pair.
   if(/^K[2347]/.test(line))return 'urban'
   return 'low'
+}
+
+/** Jungang line from Dosim to Jipyeong: one steel tube spans the roads instead
+ * of a truss (photographs 25830, 427, 28750, 25296 and 1970, Dosim itself is
+ * an assumption). So it does at Korea Aerospace University (27187), Neunggok
+ * (27940, 41497), Ilsan (46879) and Uncheon (31404). */
+export function tubePortal(c:Course,d:number){
+  return /^Kc/.test(c.line.code)&&/^K(12[7-9]|13[0-8]|318|321|326|336)$/.test(c.nearest(d).stop.code)
 }
 
 export function feederHeight(type:SupportType){

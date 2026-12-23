@@ -11,7 +11,7 @@ import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
 import {lineHall} from './stations/line34-halls.ts'
 import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
-import {inULineOval,uLineOffice,uLineOval,uLineRing} from './stations/uline-hall.ts'
+import {inULineOval,uLineFloor,uLineOffice,uLineOval,uLineRing} from './stations/uline-hall.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
 
@@ -687,7 +687,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const oval=paint.crown&&crownOval(paint.crown,gate,z,left,right)
   // Hoops and the disc hang below a whole ceiling.
   const flush=b.course.line.code.startsWith('Kj')&&hall.under?uLineOval(hall):undefined
-  if(flush){uLineRing(b,flush,top);uLineOffice(b,hall)}
+  if(flush){uLineRing(b,flush,top);uLineOffice(b,hall);uLineFloor(b,hall,inlay)}
   const slats=tall?undefined:slatHall(b.course.line.code,st.stop.code)
   const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
   if(recess)crownCeiling(oval,a,z,left,right,panels)

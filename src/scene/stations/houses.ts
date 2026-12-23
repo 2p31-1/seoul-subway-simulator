@@ -74,7 +74,8 @@ const jungang:Record<string,House>={
   K335:{x:-16848,z:-32041,court:12,back:9,draw:munsan}
 }
 const north:Record<string,House>={
-  K336:{x:-18387,z:-34855,court:12,draw:uncheon},
+  // The footprint itself: its rear wall is the back of the platform.
+  K336:{x:-18392.8,z:-34849.2,court:12,draw:uncheon},
   K337:{x:-20194,z:-35787,court:21,pole:false,tone:0xb9b8a6,weave:0x8f9384,draw:imjingang},
   K338:{x:-23702,z:-36920,court:27,front:12,pole:false,tone:0xa05f52,weave:0xc9b68e,draw:dorasan}
 }

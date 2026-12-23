@@ -10,7 +10,7 @@ import {doorHead,doorPanes} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
-import {belowConcourse,pierce,stairwell,underpassEnd,underpassSteps} from './platform-access.ts'
+import {belowConcourse,levelGates,pierce,stairwell,underpassEnd,underpassSteps} from './platform-access.ts'
 export {belowConcourse}
 import {konkuk,konkukAccess,konkukHall,konkukRoof,konkukSide,konkukDoors} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
@@ -47,6 +47,7 @@ import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
 import {sinnaeStation} from './stations/sinnae.ts'
+import {rearFence} from './stations/rear-fences.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -74,7 +75,7 @@ import {canopies,canopyWires,nameStrip,pairOf,stationRoof,vendors,waitingRoom,li
 import {undercroft} from './stations/undercroft.ts'
 import {cheonmasanBrace,cheonmasanCeiling,cheonmasanWall,windowBays} from './stations/cheonmasan.ts'
 import {refugeWall} from './stations/refuge-walls.ts'
-import {cheongnyangni,cheongnyangniHall,hallDeck} from './stations/cheongnyangni.ts'
+import {cheongnyangni,cheongnyangniFloor,cheongnyangniHall,hallDeck} from './stations/cheongnyangni.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
 import {hallHoles,stationHall,type Hall} from './concourse.ts'
@@ -591,7 +592,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const reach=(hi-lo)/2,above=(x:number)=>cover?shedHeight(cover,reach,Math.abs(x-(lo+hi)/2)):0
   if(middlePair(b.course.line.code,st))idleFill(b,st)
   const lobby=cheongnyangni(b.course.line.code,st.stop.code)
-  if(lobby)cheongnyangniHall(b,st,lo,hi)
+  if(lobby){
+    cheongnyangniHall(b,st,lo,hi)
+    cheongnyangniFloor(b,st,aprons.map(p=>(p.left+p.right)/2),f)
+  }
   refugeWall(b,st)
   for(const {left,right,fence} of aprons){
     const w=right-left,center=(left+right)/2
@@ -638,6 +642,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(let d=a;d<=z;d+=2.45)b.box('paint',d,q-fence*.02,f+1.2,.07,2.4,.09,0x4a3a31)
     }else if(fence&&sangbongJungang(b.course.line.code,st.stop.code)){
       sangbongFence(b,a,z,fence<0?left:right,fence,f)
+    }else if(fence&&/^Kc[ND]?$/.test(b.course.line.code)&&rearFence(b,st.stop.code,fence<0?left:right,fence,a,z,f)){
+      // Drawn from photographs of this station.
     }else if(fence&&(galmae||cheonmasan)){
       // Galmae (2013) and Cheonmasan (2014), docs/photo-audit/northeast.md.
       // Both have a clear aisle. Only Galmae continues across the tracks.
@@ -1076,7 +1082,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       b.box('steel',q,x-side*.58,f+1.04,.217,.051,.79,0x666d73)
     }
     if(island)sangbongIsland(b,st,center,f,h,labels.exit)
-    else if(!noryangjin&&!gyeongwon&&!cut&&!(light&&level))for(const at of entrances){
+    else if(!noryangjin&&!gyeongwon&&!cut&&!(light&&level)&&!levelGates(b.course,st))for(const at of entrances){
       stairs(b,st,wellCentre(b.course,st,left,right),f,labels,hub,h,at)
       // Tile the sides of the existing stepped core. Leave its treads and
       // landings unchanged and keep these panels inside the stair rails.
@@ -1159,11 +1165,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)
   else if(cheonmasan)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-  else if(!belowConcourse(st)){
+  else if(!belowConcourse(st)&&!levelGates(b.course,st)){
     const upper=planDeckHall(b,st,aprons,lo,hi)
     if(upper)deckShell(b,st,lo,hi,upper,fascia)
     overpass(b,hall,lo,hi,fascia,false,undefined,upper)
   }
+  // Sinnae, Cheonmasan and the stations north of Munsan have their own
+  // building without a roof of their own on the platforms.
+  if(!own)stationHouses(b,st,labels)
   if(own?.hung)canopyWires(b,st)
   else catenary(b,st,lo,hi,hub,arch&&!own,dome)
   stationFront(b,st,lo,hi)

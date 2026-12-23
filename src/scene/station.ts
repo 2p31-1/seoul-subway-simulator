@@ -29,6 +29,7 @@ import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiGates,uiOpening} from './stations/ui-gates.ts'
 import {liftShaft,platformLift} from './stations/platform-lift.ts'
+import {uiPiers} from './stations/ui-piers.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitHall,fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -255,7 +256,7 @@ export class Station {
     if(sangbong){
       this.wall=this.customAprons![0].left;this.farWall=this.customAprons![1].right
     }
-    if(c.line.code==='K7'&&st.stop.code==='709'){
+    if(c.line.code==='K7'&&st.stop.code==='709'||c.line.code==='KcN'&&st.stop.code==='K336'){
       const edge=st.edge+(st.width||3.2)
       this.wall=st.side>0?-2.48:-edge
       this.farWall=st.side>0?edge:2.48
@@ -593,7 +594,7 @@ export class Station {
     }else if(st.siding==='bypass'){
       const extra=sidingAt(this.c,st.d)
       apron(wall,extra-e);apron(gap-extra+e,farWall)
-    }else if(this.c.line.code==='K7'&&st.stop.code==='709'){
+    }else if(this.c.line.code==='K7'&&st.stop.code==='709'||this.c.line.code==='KcN'&&st.stop.code==='K336'){
       if(side>0)apron(e,farWall,1)
       else apron(wall,-e,-1)
     }else if(this.single&&side>0)apron(e,farWall,1)
@@ -636,6 +637,8 @@ export class Station {
     const runs=[...wallRuns(this.form,a,z,st.d,wall,1,this.c.dir),...wallRuns(this.form,a,z,st.d,farWall,-1,this.c.dir)]
     for(const sign of [1,-1]){
       const open=uiOpening(this.c,st,sign)
+      if(this.finish)uiPiers(b,st,this.dress(),open?[[open[0]-.2,open[1]+.2]]:sign>0?[[st.d-11.5,st.d-2.9],[st.d+1.4,st.d+2.9]]:[],
+        sign>0?wall:farWall,sign,f,y)
       if(!open)continue
       const [x]=runs.splice(sign>0?0:runs.length-1,1)[0]
       runs.push([x,sign,a,open[0]],[x,sign,open[1],z])

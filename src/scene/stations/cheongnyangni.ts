@@ -9,6 +9,16 @@ export const cheongnyangni=(line:string,code:string)=>/^K[cf]/.test(line)&&code=
 /** Underside of the deck above the rail, and its reach either side of the stop. */
 export const hallDeck={under:12.3,reach:62}
 
+/** Dark stones in a chequer between two columns, on the polished floor of the
+ * metro platforms (4223). Every second bay is an estimate. */
+export function cheongnyangniFloor(b:Batch,st:Platform,centres:readonly number[],f:number){
+  const bay=85/12,s=.6
+  for(const x of centres)for(let k=3;k<11;k+=2)for(const o of [-1,1])for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+    if((i+j)%2)continue
+    const d=st.d+o*bay*k+i*s
+    b.sweep('paving-gloss',d-s/2,d+s/2,[[x+j*s-s/2,f+.006],[x+j*s+s/2,f+.006]],0x45494d,2.4)
+  }
+}
 export function cheongnyangniHall(b:Batch,st:Platform,lo:number,hi:number){
   const {under,reach}=hallDeck,left=lo-2.6,right=hi+2.6,mid=(left+right)/2,w=right-left
   const a=st.d-reach,z=st.d+reach
