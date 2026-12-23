@@ -145,7 +145,7 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
 
 // Staggered perforated facing with rain streaks. UVs follow the wall,
 // including on curves. The fine openings merge in the lower mip levels.
-function acousticPanel(b:Batch){
+export function acousticPanel(b:Batch){
   if(b.kit.has('absorber'))return 'absorber'
   const size=512,texels=new Uint8Array(size*size*4),rng=random(4235)
   for(let y=0;y<size;y++){

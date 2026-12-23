@@ -3,12 +3,11 @@ use super::ballast::ballast;
 use super::geometry::*;
 use super::sangbong_villas::sangbong_villas;
 use super::seoul_facades::tree;
-use super::verge::{FOLIAGE, VergeLand, verge_land};
+use super::verge::{FOLIAGE, VergeLand, acoustic_panel, verge_land};
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
-use crate::seoul::noise::ABSORBER;
 
 // East side of the Gwangun University–Sangbong link, from the window view
 // DRWXtPhUCZU 00:30–03:30. Metres run from Gwangun University and are read
@@ -66,7 +65,7 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
     for x in [5.86, 7.295] {
         strip(Mat::STEEL, &[[x - 0.035, 0.34], [x - 0.035, 0.5], [x + 0.035, 0.5], [x + 0.035, 0.34]], 0x7a6a5c, 2.6);
     }
-    strip(ABSORBER, &[[9.5, 0.1], [9.5, 3.2]], 0xb7b39f, 2.3);
+    strip(acoustic_panel(b), &[[9.5, 0.1], [9.5, 3.2]], 0xb7b39f, 2.3);
     strip(Mat::STEEL, &[[9.7, 3.2], [9.7, 6.3]], 0x8f9a8c, 2.6);
     strip(Mat::STEEL, &[[3.2, 6.15], [6.4, 6.95], [9.9, 6.3]], 0x9aa79b, 2.6);
     strip(Mat::STEEL, &[[3.45, 5.95], [3.45, 6.2]], teal, 2.6);

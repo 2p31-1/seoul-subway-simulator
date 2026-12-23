@@ -156,3 +156,13 @@ test('the fixed flight of the Sangbong island ends in the hall and both feet hav
     }
   }
 })
+test('a building over the tracks whose stairs lead elsewhere keeps both end walls',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K1G',dir===1?0:net.K1G.stops.length-1,dir),c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.name==='독산')
+    const m=new Station(c,kit,st,{},null,{}),b=m.batch,walls=[],quad=b.quad.bind(b)
+    b.quad=(k,p,q,...rest)=>{if(k==='front-panel')walls.push([p,q]);quad(k,p,q,...rest)}
+    m.platform();m.furniture();m.canopy()
+    assert.equal(walls.length,2,String(dir))
+    assert.ok(walls.every(([p,q])=>p.distanceTo(q)>8)&&walls[0][0].distanceTo(walls[1][0])>8,String(dir))
+  }
+})

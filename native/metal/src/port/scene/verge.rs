@@ -254,7 +254,7 @@ static PANEL: LazyLock<Material> = LazyLock::new(|| {
     };
     Material { map: Some(Arc::new(map)), roughness: 0.79, metalness: 0.13, ..Material::standard() }
 });
-fn acoustic_panel(b: &Batch) -> Mat {
+pub(super) fn acoustic_panel(b: &Batch) -> Mat {
     if !b.kit.has(ABSORBER) {
         b.kit.set("absorber", PANEL.clone());
         weather_absorber(&b.kit);

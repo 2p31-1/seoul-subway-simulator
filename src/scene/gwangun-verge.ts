@@ -4,7 +4,7 @@ import {type Batch,random} from './geometry.ts'
 import {sangbongVillas} from './sangbong-villas.ts'
 import {tree} from './seoul-facades.ts'
 import {onStreet} from './street-finish.ts'
-import {vergeLand} from './verge.ts'
+import {acousticPanel,vergeLand} from './verge.ts'
 import {gapAt} from './way.ts'
 
 // East side of the Gwangun University–Sangbong link, from the window view
@@ -48,7 +48,7 @@ function shed(b:Batch,from:number,near:number,far:number,side:number){
   strip('base',[[2.6,-9],[3.3,.06],[4.6,.06]],0x6f6d56)
   strip(typeof document==='undefined'?'base':ballast(b.kit),[[4.5,.06],[5,.3],[8.2,.3],[8.7,.06],[10,.06]],0xffffff)
   for(const x of [5.86,7.295])strip('steel',[[x-.035,.34],[x-.035,.5],[x+.035,.5],[x+.035,.34]],0x7a6a5c)
-  strip('absorber',[[9.5,.1],[9.5,3.2]],0xb7b39f,2.3)
+  strip(acousticPanel(b),[[9.5,.1],[9.5,3.2]],0xb7b39f,2.3)
   strip('steel',[[9.7,3.2],[9.7,6.3]],0x8f9a8c)
   strip('steel',[[3.2,6.15],[6.4,6.95],[9.9,6.3]],0x9aa79b)
   strip('steel',[[3.45,5.95],[3.45,6.2]],teal)
