@@ -135,8 +135,8 @@ final class SoundTests: XCTestCase {
             if late { sleep(4) }
             // Only now, with the session active again: the activation would
             // answer an earlier notice.
+            wait(10, "세션이 켜지지 않음") { text().contains("켜기 됨") }
             let before = text(), notices = max(number("중단", in: before), 0)
-            XCTAssertTrue(before.contains("켜기 됨"), before)
             ring()
             wait(5, "알림이 오지 않음") { number("중단") == notices + 1 }
             sleep(2)
