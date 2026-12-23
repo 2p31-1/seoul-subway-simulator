@@ -57,7 +57,7 @@ for(const dir of [1,-1]){
       ['K1','소사','gyeongin'],['K1','의정부','lattice'],['K1','방학','concrete'],
       ['K1S','군포','crossbeam'],['K1S','오산','concrete'],['Ke','계양','airport'],
       ['K2','성수','urban'],['K4','상록수','concrete'],['Kh','이천','tube'],
-      ['Kc','파주','crossbeam'],['Kc','금릉','tube'],['Kc','오빈','tube']
+      ['Kc','파주','tube'],['Kc','양정','crossbeam'],['Kc','금릉','tube'],['Kc','오빈','tube']
     ]){
       const c=route(code,dir),s=c.stations.find(t=>t.stop.name===station)
       const d=Math.round((s.d+dir*283-2)/30)*30+2

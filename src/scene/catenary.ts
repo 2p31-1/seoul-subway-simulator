@@ -551,16 +551,12 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   portal(b,d,live,left,right,type,open,deck)
 }
 
-/** Plain tube on tall tube columns, which rise a little above it. */
-function pipeFrame(b:Batch,d:number,columns:number[],level:number,deck:boolean){
-  const grey=0xb6bdbe,y=level+.11,top=level+1.05,ends=[Math.min(...columns),Math.max(...columns)]
-  b.rod('base',b.coord(d,ends[0]-.28,y),b.coord(d,ends[1]+.28,y),.11,grey,.22)
+function tubeColumns(b:Batch,d:number,columns:number[],top:number,deck:boolean){
   for(const x of columns){
     if(deck)b.box('base',d,x,.48,.56,.2,.6,shade)
     else b.box('cement',d,x,-.02,.62,.93,.66,0xa4a098)
-    b.place(steelPole,'base',d,x,(top+.44)/2,.32,top-.44,.32,grey)
+    b.place(steelPole,'base',d,x,(top+.44)/2,.32,top-.44,.32,0xb6bdbe)
     b.box('base',d,x,.48,.53,.077,.57,shade)
-    b.box('base',d,x,y,.42,.34,.36,grey)
   }
 }
 
@@ -584,14 +580,19 @@ function portal(b:Batch,d:number,live:number[],left:number,right:number,type:Sup
   // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
   // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
   const lineTwo=metro&&/^K2/.test(b.course.line.code)
-  if(pipe)pipeFrame(b,d,columns,level,deck)
+  if(pipe||type==='tube')tubeColumns(b,d,columns,pipe?level+1.05:top+.35,deck)
   else for(const x of columns){
     if(!lineTwo){mast(b,d,x,top+(laced?.53:.13),metro,deck,laced);continue}
     const tone=deck&&b.course.frame(d).x<0?0xb5a88f:0xc3c6c2
     mast(b,d,x,top+.13,false,deck,true,tone,tone)
     b.box('base',d,x-Math.sign(x-(left+right)/2)*.19,1.98,.02,.34,.46,0xeae9e2)
   }
-  if(!pipe)headspan(b,d,left,right,level,depth,columns)
+  if(pipe){
+    // One plain tube in collars, a little below the heads of the columns.
+    const y=level+.11
+    b.rod('base',b.coord(d,left-.28,y),b.coord(d,right+.28,y),.11,0xb6bdbe,.22)
+    for(const x of columns)b.box('base',d,x,y,.42,.34,.36,0xb6bdbe)
+  }else headspan(b,d,left,right,level,depth,columns)
   const raised=feederHeight(type)>level
   for(let i=0;i<live.length;i++){
     const x=live[i]
