@@ -524,3 +524,42 @@ test('the guide path from the stairs stays on its own platform on both sides of 
     for(const x of far.flat())assert.ok(x>m.gap+m.edge&&x<m.farWall,code+' '+x)
   }
 })
+
+test('islands with one row of columns keep them on the centre line',()=>{
+  const shafts=(route,id)=>{
+    const {plan,tracks}=departure(db,route,0,1),course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),tall=[]
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const b=m.batch,note=kind=>(key,d,x,y,w,h)=>{const [r,t]=kind==='pole'?[w,h]:[w/2,h];if(t>2.5&&y>m.floor)tall.push({kind,d:d-st.d,x,r})}
+    b.pole=note('pole');b.place=(shape,key,d,x,y,w,h)=>{if(h>2.5&&key!=='shadow')tall.push({kind:'pole',d:d-st.d,x,r:w/2})}
+    b.box=(key,d,x,y,w,h)=>{if(h>2.5&&w>.6&&w<.8)tall.push({kind:'pier',d:d-st.d,x,r:w/2})}
+    m.furniture()
+    return {m,tall}
+  }
+  for(const [route,id,islands] of [['K7','711',2],['K7','729',2],['K7','750',2],['K7','751',1],['K7','752',1],['K7','753',1],['K8','820',1]]){
+    const {m,tall}=shafts(route,id),far=tall.filter(p=>p.kind==='pole'&&p.r>.5&&p.r<.8&&(p.d<-20||p.d>10))
+    assert.ok(far.length>8,id)
+    assert.equal(new Set(far.map(p=>p.x.toFixed(1))).size,islands,id)
+    assert.ok(far.some(p=>Math.abs(p.x-m.gap/2)<.01),id)
+  }
+  for(const id of ['752','753']){
+    const {m,tall}=shafts('K7',id),[,ahead]=m.form.mouth,piers=tall.filter(p=>p.kind==='pier'&&Math.abs(p.d+9.5+ahead)<.01)
+    assert.equal(new Set(piers.map(p=>Math.sign(p.x-m.gap/2))).size,2,id)
+    // They leave the stairs and the escalators clear.
+    assert.ok(piers.every(p=>Math.abs(p.x-m.gap/2)-p.r>=m.stairWell[1]/2),id)
+  }
+})
+
+test('one separate lamp hangs over every door at Sangok and Seongnam',()=>{
+  for(const id of ['760','761']){
+    const {m,lamps}=ceiling('K7',id,1),near=lamps.filter(l=>Math.abs(l.x+m.edge+.95)<.01)
+    assert.equal(new Set(near.map(l=>l.d.toFixed(2))).size,m.t.count*m.t.doors.length,id)
+  }
+})
+
+test('Nonhyeon carries three rows of lamps on either side of the step',()=>{
+  const {m,lamps}=ceiling('K7','732',1),{jut,broadAt,narrowAt}=m.form
+  const rows=(from,to)=>new Set(lamps.filter(l=>l.d>from&&l.d<to&&l.x<-m.edge-.9).map(l=>(-m.edge-l.x).toFixed(2)).filter(x=>x!=='1.10'))
+  assert.deepEqual([...rows(jut[0]+3,jut[0]+20)].map(Number).sort(),narrowAt.map(q=>+(jut[1]-q).toFixed(2)).sort())
+  for(const q of broadAt)assert.ok(rows(-40,-15).has(q.toFixed(2)),String(q))
+})
