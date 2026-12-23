@@ -337,7 +337,7 @@ impl Passengers {
                         let lateral = start_x * (1. - cross) + r.side * 0.2 * cross * (1. - along);
                         point = body.to_world(v3(lateral, t.floor, r.z + (dz - r.z) * along));
                     } else {
-                        let distance = marker + c.half_train - (coach as f64 + 0.5) * t.length - dz;
+                        let distance = c.shift(c.car(marker, coach as f64), -dz);
                         let p = c.place(distance, x, t.floor - 0.026);
                         let reach = q.pace * exit;
                         point = body.to_world(v3(sign * f64::min(t.width / 2., reach), t.floor, dz));
@@ -357,7 +357,7 @@ impl Passengers {
         }
         for (i, d) in self.boarding.doors.iter().enumerate() {
             let (coach, dz) = (i / t.doors.len(), t.doors[i % t.doors.len()]);
-            let distance = marker + c.half_train - (coach as f64 + 0.5) * t.length - dz;
+            let distance = c.shift(c.car(marker, coach as f64), -dz);
             let slot = dz + (if dz < 0. { -1. } else { 1. }) * 0.74;
             // q goes from the standing place through the centre of the door
             // to the platform. Keep the queue clear of the outward path.
@@ -432,7 +432,7 @@ impl Passengers {
                 continue;
             }
             let coach = (door / t.doors.len()) as f64;
-            let distance = station.d + offset + c.half_train - (coach + 0.5) * t.length - t.doors[door % t.doors.len()];
+            let distance = c.shift(c.car(station.d + offset, coach), -t.doors[door % t.doors.len()]);
             let other;
             let exits = if station.index == st.index {
                 &access

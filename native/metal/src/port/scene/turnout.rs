@@ -8,6 +8,9 @@ use crate::material::Mat;
 // 628199084/7) relative to each formation centre. The 5 m clearance
 // at the front of a four-car train at Yeoju is a modelling allowance.
 pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
+    if let Some([north, south]) = st.reach {
+        return js::max(st.half, if side * c.dir < 0. { north } else { south });
+    }
     if st.stop.code == "K119" {
         return 105.;
     }

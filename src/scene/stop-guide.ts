@@ -78,7 +78,7 @@ export function indicatorDistance(c:Course,st:Platform){
   // Use the fixed bay between the first two unused gates on a longer
   // platform. At Gimpo the first short bay is behind the AREX A-pillar.
   const reserve=(st.stop.code==='902'||st.stop.code==='A05')&&st.half>=81&&c.line.train.count===6||spareCars(c,st).some(d=>d>st.d)||
-    c.line.code==='K1G'&&(st.stop.code==='140'||st.stop.code==='141'&&c.dir<0)
+    c.line.code==='K1G'&&(!!st.platformLength||st.stop.code==='141'&&c.dir<0)
   return st.d+c.halfTrain+(reserve?5.72:3.46)
 }
 

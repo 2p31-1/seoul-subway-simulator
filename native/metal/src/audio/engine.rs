@@ -188,12 +188,15 @@ impl Engine {
                     self.retired.push(Retired::Player(line));
                 }
             }
+            // The web game cuts the peaks off, and has no boom under them.
+            let peak: fn(f32) -> f32 =
+                if self.mixer.as_ref().is_some_and(|m| m.has_body()) { bend } else { |x| x.clamp(-1., 1.) };
             for (pair, (l, r)) in out.chunks_mut(2).zip(left.iter().zip(&*right)) {
                 const STEP: f32 = 1. / (0.020 * RATE);
                 let target = f32::from(self.held);
                 self.hush += (target - self.hush).clamp(-STEP, STEP);
-                pair[0] = (l * (1. - self.hush)).clamp(-1., 1.);
-                pair[1] = (r * (1. - self.hush)).clamp(-1., 1.);
+                pair[0] = peak(l * (1. - self.hush));
+                pair[1] = peak(r * (1. - self.hush));
             }
         }
     }
@@ -211,4 +214,11 @@ impl Engine {
             *right += x;
         }
     }
+}
+
+/// Bends what is louder than 0.8 towards 1, which it never passes.
+pub(super) fn bend(x: f32) -> f32 {
+    const KNEE: f32 = 0.8;
+    let over = x.abs() - KNEE;
+    if over <= 0. { x } else { (KNEE + (1. - KNEE) * (over / (1. - KNEE)).tanh()).copysign(x) }
 }

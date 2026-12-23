@@ -31,14 +31,14 @@ pub(in crate::audio) fn web_output(tag: &str, scenarios: &[&str]) -> PathBuf {
 }
 
 fn replay(run: &Value, frames: usize) -> Vec<f32> {
-    let mut mixer = Mixer::new(
+    let mut mixer = as_web(|| Mixer::new(
         HZ,
         &Train {
             code: run["code"].as_str().unwrap(),
             number: run["number"].as_str().unwrap(),
             length: number(&run["length"]),
         },
-    );
+    ));
     let mut commands = run["commands"].as_array().unwrap().iter().peekable();
     let mut stereo = Vec::with_capacity(frames * 2);
     let (mut left, mut right) = ([0.; BLOCK], [0.; BLOCK]);
