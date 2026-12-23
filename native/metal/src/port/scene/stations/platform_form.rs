@@ -6,7 +6,7 @@ use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall};
+use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
@@ -1152,16 +1152,16 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
     let Some(ceiling) = form.ceiling.filter(|kind| *kind != Ceiling::Core) else { return };
     let &Room { a, z, f, y, .. } = r;
     let aisle = form.height;
-    let bright = |c: u32| lamplit(c, form.glow);
+    let bright = |c: u32| *lamplit(c, form.glow).multiply_scalar(ceiling_glow(form.glow) / form.glow);
     let panel = match form.panel {
         _ if form.bright.is_some() => {
             // Only the warm ground light reaches a face that looks down.
             // Photographs of the bright ceilings are lighter and close to
             // neutral. The narrow side platforms need more of it than the islands.
-            let bounce = form.bright.unwrap() * if r.side < 0. { 1.2 } else { 1. };
+            let bounce = ceiling_glow(form.bright.unwrap()) * if r.side < 0. { 1.2 } else { 1. };
             *color(form.panel.unwrap_or(r.ceiling)).multiply(rgb(bounce, bounce * 1.03, bounce * 1.14))
         }
-        None if r.glow != 1. => lit(r.ceiling, r.glow),
+        None if r.glow != 1. => lit(r.ceiling, ceiling_glow(r.glow)),
         panel => bright(panel.unwrap_or(r.ceiling)),
     };
     let inner = form.inner.map_or(panel, bright);

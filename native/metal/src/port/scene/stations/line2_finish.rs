@@ -8,8 +8,8 @@ use crate::canvas::{Gradient, Ink, Pen, canvas_map, css, hex};
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
-use crate::scene::geometry::random;
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
+use crate::scene::geometry::{Batch, P, random};
 use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
 
@@ -236,6 +236,17 @@ pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
     }
 }
 
+/// Burgundy enamel closes the gap between the door heads and the ceiling at
+/// Seoul Station of Line 1, Jamsil and Hongik University. It leans over the
+/// platform towards the row of lamps (photographs of 2023 to 2025).
+pub fn door_lining(b: &Batch, line: &str, stop: &str, [a, z]: [f64; 2], x: f64, s: f64, base: f64, ceiling: f64) {
+    if WEB_LOOK || !matches!((line, stop), ("K1" | "K1S", "133") | ("K2", "216" | "239")) || ceiling - base < 0.08 {
+        return;
+    }
+    let at = |out: f64, up: f64| P(x + s * out, base + (ceiling - base) * up);
+    b.sweep(Mat::DOOR_HEAD, a, z, &[at(-0.11, 0.), at(-0.11, 1.), at(0.27, 1.), at(0.21, 0.72), at(0.16, 0.4), at(0.12, 0.)], 0x7a5059, 1., 3.2);
+}
+
 /// Half length of the ticket hall below the platforms.
 pub const LINE_TWO_HALL: f64 = 49.;
 /// The stairs hug the outer wall. Offsets run inwards from the wall face.
@@ -337,7 +348,7 @@ pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
                     map: map.clone(),
                     emissive: Color::of(0xffffff),
                     emissive_map: map,
-                    emissive_intensity: 0.22,
+                    emissive_intensity: if WEB_LOOK { 0.22 } else { 0.42 },
                     roughness: 0.7,
                     ..plain
                 },
@@ -374,7 +385,7 @@ fn brick(p: &Pen, w: f64, h: f64) {
     }
 }
 /// Glazed facing brick of the Hanyang platforms, 0.192 by 0.096 m. No two
-/// firings match: a few in ten are browner or redder, and the glaze pools
+/// firings match: a few in ten are slightly browner or redder, and the glaze pools
 /// darker along the lower edge.
 fn glazed(p: &Pen, w: f64, h: f64) {
     let rng = random(209.);
@@ -387,13 +398,13 @@ fn glazed(p: &Pen, w: f64, h: f64) {
         // The brick across the seam is one brick.
         let row: Vec<[f64; 3]> = (0..10)
             .map(|_| {
-                let v = 210. + 42. * rng.next();
+                let v = 220. + 21. * rng.next();
                 match rng.next() {
-                    r if r < 0.1 => [v - 4., v - 20., v - 38.],
-                    r if r < 0.3 => [v, v - 8., v - 20.],
-                    r if r < 0.42 => [v - 20., v - 27., v - 36.],
-                    r if r < 0.6 => [250., 249., 244.],
-                    _ => [v, v - 2., v - 5.],
+                    r if r < 0.1 => [v - 2., v - 10., v - 19.],
+                    r if r < 0.3 => [v, v - 4., v - 10.],
+                    r if r < 0.42 => [v - 10., v - 14., v - 19.],
+                    r if r < 0.6 => [241., 240., 236.],
+                    _ => [v, v - 1., v - 3.],
                 }
             })
             .collect();

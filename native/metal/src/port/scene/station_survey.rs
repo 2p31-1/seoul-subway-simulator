@@ -1,4 +1,5 @@
 //! src/scene/station-survey.ts
+use crate::material::WEB_LOOK;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -76,6 +77,12 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
             lights: row.lights,
         };
         stations.insert((row.route, row.id), survey);
+    }
+    // Read again beside whites of the same photographs: the grey ceiling of
+    // Gangnam had taken the tint of the paving, the bricks of Sadang were too brown.
+    if !WEB_LOOK {
+        stations.entry(("K2", "222")).or_default().ceiling = Some(0xcdcdca);
+        stations.entry(("K2", "226")).or_default().tile = Some(0xd6d0cd);
     }
     stations
 });

@@ -6,7 +6,7 @@ use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
-use crate::material::{Blending, Mat, Material, Surfaces, mat};
+use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -87,6 +87,11 @@ pub const ROOF_DECK: Mat = mat("roof-deck");
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
 pub const PAVING_PITCH: f64 = 1.6;
 pub const CEILING: Mat = mat("ceiling-panel");
+/// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
+/// were set when a face that looks down had half of its present light.
+pub fn ceiling_glow(own: f64) -> f64 {
+    if WEB_LOOK || own == 1. { own } else { js::max(1., own * 0.56) }
+}
 pub const CEILING_PITCH: f64 = 1.2;
 /// Lacquered boards across a platform ceiling, on the same repeat.
 pub const CEILING_BOARD: Mat = mat("ceiling-board");
