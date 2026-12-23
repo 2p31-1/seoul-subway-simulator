@@ -173,8 +173,13 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             maglev_ramp(s, &x, p - 6.5, under, labels.entrance);
         } else {
             // The road passes under the left wall of Government Complex (OSM).
-            let out = if code == "103" && k * dir > 0. { 6.2 } else { 0. };
-            maglev_exit(s, &x, p - 6.5, under, labels.entrance, k * dir < 0. && matches!(code, "104" | "106"), out);
+            let lift = k * dir < 0. && matches!(code, "104" | "106");
+            let out = match code {
+                "103" if k * dir > 0. => 6.2,
+                _ if lift => 3.,
+                _ => 0.,
+            };
+            maglev_exit(s, &x, p - 6.5, under, labels.entrance, lift, out);
         }
     }
     // White end walls close the concourse under the girders: photo 43805.

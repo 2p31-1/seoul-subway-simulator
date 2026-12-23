@@ -1099,7 +1099,7 @@ impl Upstairs {
         let wells = std::iter::once(hall.well).chain(hall.moving).filter(|_| !hall.doors);
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
-        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right }], hall.y, 3., &holes);
+        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, 3., &holes);
         hall_footing(&b, &self.st, hall, ground);
         if let Some(map) = self.map.as_ref().filter(|map| !kit.has(map.key)) {
             map.paint(kit);

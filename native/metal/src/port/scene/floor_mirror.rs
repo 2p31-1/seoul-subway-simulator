@@ -6,8 +6,8 @@
 //! per lamp to that place, so nothing is drawn twice and no picture is needed.
 //!
 //! One instance carries: its matrix, the lamp's outline laid on the floor below
-//! it (the unused length of the normal is the free length along the track); its
-//! colour, ten times the strength plus the height of the lamp, and the width of
+//! it (the unused length of the normal holds the free lengths ahead and back,
+//! ten times the one plus a hundredth of the other); its colour, ten times the strength plus the height of the lamp, and the width of
 //! the floor on both sides of the lamp. The shader is the one of the web, in
 //! programs.json.
 use crate::geom::rgb;
@@ -17,11 +17,13 @@ use crate::scene::geometry::{Batch, HALF, Lamp, UNITS};
 use std::collections::HashMap;
 
 pub const FLOOR_MIRROR: Mat = mat("Floor mirror");
-/// A stretch of floor across the track.
+/// A stretch of floor across the track, and from `a` to `z` along it.
 #[derive(Clone, Copy, Debug)]
 pub struct Floor {
     pub left: f64,
     pub right: f64,
+    pub a: f64,
+    pub z: f64,
 }
 /// A hole in the floor, where no image hangs.
 #[derive(Clone, Copy, Debug)]
@@ -32,9 +34,10 @@ pub struct Hole {
     pub right: f64,
 }
 /// Strength 3 suits stone with crisp images, 1 a floor with a dull sheen.
-/// `lo` and `hi` bound the floor across the track, `free` along it.
+/// `lo` and `hi` bound the floor across the track, `back` and
+/// `ahead` along it.
 #[allow(clippy::too_many_arguments)]
-pub fn mirror_lamp(b: &Batch, d: f64, x: f64, f: f64, w: f64, l: f64, height: f64, lo: f64, hi: f64, strength: f64, free: f64) {
+pub fn mirror_lamp(b: &Batch, d: f64, x: f64, f: f64, w: f64, l: f64, height: f64, lo: f64, hi: f64, strength: f64, back: f64, ahead: f64) {
     let side = b.course.layout_sign(d);
     let low = x - js::min(lo, hi);
     let high = js::max(lo, hi) - x;
@@ -44,7 +47,11 @@ pub fn mirror_lamp(b: &Batch, d: f64, x: f64, f: f64, w: f64, l: f64, height: f6
     mirror_material(&b.kit);
     // `Color` only carries three numbers here.
     let (g, h) = if side > 0. { (low, high) } else { (high, low) };
-    b.place_r(&UNITS.plane, FLOOR_MIRROR, d, x, f + 0.021, w, l, free, rgb(strength * 10. + height, g, h), 0., -HALF, 0.);
+    b.place_r(&UNITS.plane, FLOOR_MIRROR, d, x, f + 0.021, w, l, mirror_reach(back, ahead), rgb(strength * 10. + height, g, h), 0., -HALF, 0.);
+}
+/// Both free lengths in one number, for the shader to take apart.
+pub fn mirror_reach(back: f64, ahead: f64) -> f64 {
+    js::max(1., js::round(js::min(ahead, 60.) * 10.)) + js::max(0.0001, js::min(back, 60.)) / 100.
 }
 /// Lamps that make one image: a lamp inside its ring, tubes side by side, and
 /// tubes one behind the other.
@@ -82,7 +89,8 @@ pub fn mirror_fittings(lamps: impl IntoIterator<Item = Lamp>) -> Vec<Lamp> {
     fittings
 }
 /// Mirrors the lights a batch has placed over the given stretches of floor. An
-/// unbroken row is cut into pieces short enough for a curve.
+/// unbroken row is cut into pieces short enough for a curve. No
+/// image hangs in the holes, nor beyond the end walls of a hall.
 pub fn mirror_lamps(b: &Batch, lamps: &[Lamp], floors: &[Floor], f: f64, strength: f64, holes: &[Hole]) {
     let seen = lamps.iter().copied().filter(|p| p.y - f >= 2.1 && p.y - f <= 9.5 && js::min(p.w, p.l) >= 0.03);
     for Lamp { d, x, y, w, l } in mirror_fittings(seen) {
@@ -91,21 +99,20 @@ pub fn mirror_lamps(b: &Batch, lamps: &[Lamp], floors: &[Floor], f: f64, strengt
         let n = js::ceil(l / 9.);
         for i in js::range(0., n) {
             let at = d + ((i + 0.5) / n - 0.5) * l;
-            let mut free = 60.;
+            let (mut back, mut ahead) = (at - p.a, p.z - at);
             for h in holes {
                 if x > h.left - 0.6 && x < h.right + 0.6 {
-                    let clear = if at < h.from {
-                        h.from - at
+                    if at < h.from {
+                        ahead = js::min(ahead, h.from - at);
                     } else if at > h.to {
-                        at - h.to
+                        back = js::min(back, at - h.to);
                     } else {
-                        0.
-                    };
-                    free = js::min(free, clear);
+                        back = 0.;
+                    }
                 }
             }
-            if free > 0.3 {
-                mirror_lamp(b, at, x, f, w, l / n, y - f, p.left, p.right, strength, free);
+            if js::min(back, ahead) > 0.05 {
+                mirror_lamp(b, at, x, f, w, l / n, y - f, p.left, p.right, strength, back, ahead);
             }
         }
     }
@@ -122,5 +129,5 @@ pub fn mirror_material(kit: &Surfaces) {
         side: Side::Double,
         ..Material::basic()
     };
-    kit.set("Floor mirror", plain.with_program(Program("floor-mirror-v1"), vec![]));
+    kit.set("Floor mirror", plain.with_program(Program("floor-mirror-v2"), vec![]));
 }

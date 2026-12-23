@@ -6,7 +6,7 @@
 //! estimates from the photographs.
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, P, Sweep};
+use crate::scene::geometry::{Batch, P, Sweep, WHITE};
 
 const OUTER: f64 = 4.5;
 const INNER: f64 = 0.25;
@@ -118,7 +118,7 @@ pub fn hoegi_stair(b: &Batch, top: f64, x: f64, s: f64, high: f64, axis: &dyn Fn
     let d = top + way * (foot + 0.5);
     let q = axis(d) + x + s * (INNER + OUTER) / 2.;
     b.box_(Mat::PAINT, d, q, LOW + 2.62, 4., 0.5, 0.1, 0x234f9c);
-    b.face(band, d + way * 0.06, q, LOW + 2.62, 3.9, 0.455, if way > 0. { PI } else { 0. }, PALE, 0.);
+    b.face(band, d + way * 0.06, q, LOW + 2.62, 3.9, 0.455, if way > 0. { PI } else { 0. }, WHITE, 0.);
 }
 /// Stone piers and a low wall below the south side, which is open to the
 /// tracks (#3707, #25646).

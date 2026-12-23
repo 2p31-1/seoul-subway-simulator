@@ -88,9 +88,9 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
         b.box_(Mat::PAINT, q, x, f + 0.95, deep, 1.86, w, if dark { 0x26282b } else { 0xb4b7b9 });
         b.box_(Mat::RUBBER, q, x, f + 0.03, deep - 0.06, 0.06, w - 0.06, 0x17181a);
         if kind == Coffee {
-            on(Mat::LIGHT, 0., 1.5, w - 0.12, 0.6, 0x5b5148, 0.);
-            on(Mat::LIGHT, 0., 1.1, w - 0.16, 0.1, 0xe6e4dd, 0.);
-            on(Mat::RUBBER, 0., 0.8, w - 0.2, 0.3, 0x101113, 0.);
+            on(Mat::LIGHT, 0., 1.5, w - 0.12, 0.6, 0x5b5148, 0.006);
+            on(Mat::LIGHT, 0., 1.1, w - 0.16, 0.1, 0xe6e4dd, 0.006);
+            on(Mat::RUBBER, 0., 0.8, w - 0.2, 0.3, 0x101113, 0.006);
             continue;
         }
         // A lit window with four or five shelves of bottles, and the keypad beside it.
@@ -100,7 +100,7 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
         let high = 1.76;
         let shelves = if dark { 5. } else { 3. };
         let step = (high - low) / shelves;
-        on(Mat::STRIP, o, (low + high) / 2., glass, high - low, 0xdde7e4, 0.);
+        on(Mat::STRIP, o, (low + high) / 2., glass, high - low, 0xdde7e4, 0.006);
         for i in js::range(0., shelves) {
             let y = low + step * i;
             on(Mat::STEEL, o, y + 0.02, glass, 0.025, 0x9aa0a2, 0.012);
@@ -118,14 +118,14 @@ pub fn machines(b: &Batch, code: &str, d: f64, wall: f64, s: f64, f: f64, dir: f
             }
         }
         if dark {
-            on(Mat::RUBBER, (w / 2. - 0.09) * dir, 1.2, 0.13, 0.9, 0x111214, 0.);
+            on(Mat::RUBBER, (w / 2. - 0.09) * dir, 1.2, 0.13, 0.9, 0x111214, 0.006);
             on(Mat::LIGHT, (w / 2. - 0.09) * dir, 1.32, 0.08, 0.12, 0x7fb4d8, 0.012);
-            on(Mat::RUBBER, o, 0.24, glass, 0.16, 0x111214, 0.);
+            on(Mat::RUBBER, o, 0.24, glass, 0.16, 0x111214, 0.006);
         } else {
             b.box_(Mat::PAINT, q, front + s * 0.004, f + 1.84, 0.02, 0.09, w, 0xb73a34);
-            on(Mat::LIGHT, -0.2 * dir, 0.78, 0.4, 0.26, 0x2b6ea8, 0.);
-            on(Mat::RUBBER, 0.24 * dir, 0.8, 0.26, 0.16, 0x1b1d1f, 0.);
-            on(Mat::RUBBER, 0., 0.34, 0.7, 0.18, 0x1b1d1f, 0.);
+            on(Mat::LIGHT, -0.2 * dir, 0.78, 0.4, 0.26, 0x2b6ea8, 0.006);
+            on(Mat::RUBBER, 0.24 * dir, 0.8, 0.26, 0.16, 0x1b1d1f, 0.006);
+            on(Mat::RUBBER, 0., 0.34, 0.7, 0.18, 0x1b1d1f, 0.006);
         }
     }
 }
