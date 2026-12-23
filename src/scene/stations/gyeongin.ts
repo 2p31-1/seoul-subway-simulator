@@ -13,6 +13,12 @@ import {baebangHall,bound,bucheonTiles,jemulpoCeiling,pavingPattern,platformBack
 import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gyeongin-halls.ts'
 import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
+import {hangGuide} from './direction-boards.ts'
+import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
+import {planEndHall,planUnderHall} from './bridge-hall.ts'
+import {barrelStair,hallFront} from './hall-front.ts'
+import {underStation} from './under-station.ts'
+import {basketStops,litterBasket,phoneStops,platformShop,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
 type Labels=ReturnType<typeof signs>
 export type Finish=ReturnType<typeof stationSurvey>&ReturnType<typeof platformDetails>
@@ -27,6 +33,11 @@ function section(form:Form,r:number,reach:number){
   if(single(form))return (u:number)=>{
     const t=Math.max(0,(Math.abs(u)-r)/(reach-r))
     return valley+(form.roof==='wing'?.62*t:.84*Math.sin(t*1.85))
+  }
+  // Yeoncheon (#18737, #4423).
+  if(form.roof==='dish')return (u:number)=>{
+    const q=Math.abs(u)
+    return q<r?valley-.22+.54*Math.max(0,q/r-.5):valley+.05+.72*(q-r)/(reach-r)
   }
   const fold=form.roof==='fold'
   return (u:number)=>{
@@ -155,7 +166,7 @@ function canopy(b:Batch,[a,z]:Span,x:number,form:Form,r:number,reach:number,look
     b.sweep('paint',a,z,[[e-s*.05,y(reach)-.12],[e,y(reach)-.12],[e,y(reach)+.23],[e-s*.05,y(reach)+.23]],fascia,1,6)
     // Perforated cable tray and the row of tubes beside it.
     const tray=x+s*(r+.42),t=alone?.06:.13
-    b.sweep('paint',a,z,[[tray-t,valley-.05],[tray-t,valley-.16],[tray+t,valley-.16],[tray+t,valley-.05]],alone?0x8f9691:0xb9ae97,1,6)
+    b.sweep(alone?'paint':'cable-tray',a,z,[[tray-t,valley-.05],[tray-t,valley-.16],[tray+t,valley-.16],[tray+t,valley-.05]],alone?0x8f9691:0xb9ae97,alone?1:.26,6)
     const tube=x+s*(r+(reach-r)*.62),level=y(r+(reach-r)*.62)-.3
     if(look.lights==='line')b.sweep('lamp',a,z,[[tube-.06,level],[tube-.06,level-.045],[tube+.06,level-.045],[tube+.06,level]],0xdce8f9,1,6)
     else for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,tube,level,.12,.045,1.2,0xdce8f9)
@@ -214,9 +225,13 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
     for(const u of [open,half*.68])b.sweep('paint',a,z,[[x+s*u-.06,y(u)+.03],[x+s*u-.06,y(u)-.16],[x+s*u+.06,y(u)-.16],[x+s*u+.06,y(u)+.03]],steel,1,8)
     const e=x+s*half
     b.sweep('paint',a,z,[[e-s*.05,shed.eave-.2],[e+s*.12,shed.eave-.2],[e+s*.12,shed.eave+.18]],look.fascia??0x6f8d86,1,8)
-    const tube=x+s*(half-2.1),level=y(half-2.1)-.42
-    for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,tube,level,.13,.05,1.3,0xdce8f9)
-    b.sweep('steel',a,z,[[tube-.08,level+.03],[tube-.08,level+.09],[tube+.08,level+.09],[tube+.08,level+.03]],0x8d9391,1,8)
+    // Asan hangs unbroken lines of tubes well below the sheets (#290).
+    for(const u of strips?[half-2.1,half*.66,half*.3]:[half-2.1]){
+      const tube=x+s*u,level=strips?shed.eave-.35:y(u)-.42
+      for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,tube,level,.13,.05,strips?3.2:1.3,0xdce8f9)
+      b.sweep('steel',a,z,[[tube-.08,level+.03],[tube-.08,level+.09],[tube+.08,level+.09],[tube+.08,level+.03]],0x8d9391,1,8)
+      if(strips)for(let d=a+3.2;d<z;d+=6.4)b.box('steel',d,tube,(level+y(u))/2,.03,y(u)-level-.1,.03,0xa9adab)
+    }
   }
   const n=Math.round((z-a)/(code==='109'?3.2:6.4)),pitch=(z-a)/n
   for(let i=0;i<=n;i++){
@@ -425,26 +440,44 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
 }
 
 /** Closed box following the tracks. `axis` is the middle of the four. */
-export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,high:number,color:number,axis:(d:number)=>number,key='base'){
+export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,high:number,color:number,axis:(d:number)=>number,key='base',ends:readonly number[]=[a,z]){
   b.sweep(key,a,z,[[l,low,.8],[l,high],[r,high,1.05],[r,low,.8],[l,low,.42]],color,2.4,8,axis)
-  for(const d of [a,z]){
+  for(const d of ends){
     const x=axis(d)
     b.quad(key,b.coord(d,x+l,low),b.coord(d,x+r,low),b.coord(d,x+r,high),b.coord(d,x+l,high),color,2.4)
   }
 }
 
-function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
+function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,upper?:TicketHall){
   const c=b.course,p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
   const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
-  shell(b,a,z,l,r,slab,slab+1.16,0x8b8984,axis,'cement')
+  // The ticket hall lays its own floor over the slab.
+  const top=slab+(upper?1.11:1.16)
+  shell(b,a,z,l,r,slab,top,0x8b8984,axis,'cement')
   b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
-  shell(b,a+.15,z-.15,l+.15,r-.15,slab+1.16,hall.top,hall.wall,axis)
+  // The stairs of the platforms end at doors in one of the end walls.
+  const door=upper&&trackD(upper,upper.a)<(a+z)/2?a+.15:upper?z-.15:NaN
+  const doors=upper?upper.flights.map(doorSpan).map(([u,v])=>upper.turn===undefined?[u,v]:[upper.left+upper.right-v,upper.left+upper.right-u]).sort((u,v)=>u[0]-v[0]):[]
+  const pieces=(d:number,left:number,right:number,low:number)=>{
+    const out:[number,number][]=[];let from=left
+    if(Math.abs(d-door)<.01&&low<slab+1.16+doorHead)for(const [u,v] of doors){out.push([from,u]);from=v}
+    out.push([from,right]);return out.filter(([u,v])=>v-u>.05)
+  }
+  shell(b,a+.15,z-.15,l+.15,r-.15,top,hall.top,hall.wall,axis,'front-panel',[a+.15,z-.15].filter(d=>Math.abs(d-door)>.01))
+  if(upper){
+    const x=axis(door),y=slab+1.16,head=y+doorHead
+    const wall=(u:number,v:number,low:number,high:number)=>b.quad('front-panel',b.coord(door,u,low),b.coord(door,v,low),b.coord(door,v,high),b.coord(door,u,high),hall.wall,2.4)
+    wall(x+l+.15,x+r-.15,head,hall.top)
+    for(const [u,v] of pieces(door,x+l+.15,x+r-.15,y))wall(u,v,top,head)
+  }
   shell(b,a-.12,z+.12,l-.12,r+.12,hall.top,hall.top+.34,hall.roof,axis)
   // Bands and glazing for every storey, set just outside the walls.
   const floors=Math.max(1,Math.round((hall.top-slab-1.5)/4.1)),storey=(hall.top-slab-1.3)/floors
-  const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>
-    b.box(key,d+s*.03,axis(d)+(l+r)/2,y,w,h,.1,color)
+  const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>{
+    const m=axis(d)+(l+r)/2
+    for(const [u,v] of pieces(d,m-w/2,m+w/2,y-h/2))b.box(key,d+s*.03,(u+v)/2,y,v-u,h,.1,color)
+  }
   for(let i=0;i<floors;i++){
     const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*.42
     for(const [x,s] of [[l+.15,-1],[r-.15,1]]){
@@ -455,7 +488,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
       across(d,s,mid,r-l-2.6,h,hall.glass,'steel')
       across(d,s,low+.17,r-l-.2,.34,hall.stripe)
       const n=Math.floor((r-l-2.6)/3.1)
-      for(let j=0;j<=n;j++)b.box('base',d+s*.07,axis(d)+(l+r)/2+(j-n/2)*3.1,mid,.34,h+.05,.12,hall.wall)
+      for(let j=0;j<=n;j++){
+        const x=axis(d)+(l+r)/2+(j-n/2)*3.1
+        if(!i&&d===door&&doors.some(([u,v])=>x>u-.2&&x<v+.2))continue
+        b.box('base',d+s*.07,x,mid,.34,h+.05,.12,hall.wall)
+      }
     }
     const n=Math.floor((z-a-2.4)/4.6)
     for(let j=0;j<=n;j++){
@@ -481,17 +518,38 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
     const d=a+(z-a)*t
     b.box('base',d,axis(d)+(l+r)/2+k*(r-l),hall.top+.95,2.5,1.24,4.6,0xbec0bb)
   }
+  // Jemulpo (#23351, #18977): a green glass drum with pale mullions.
+  if(hall.drum!==undefined){
+    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34
+    b.pole('steel',d,x,y+2.4,6.2,4.8,hall.drum)
+    for(const h of [0,1.6,3.2,4.8])b.pole('base',d,x,y+h+.08,6.27,.16,0xc9d2cd)
+    for(let i=0;i<20;i++){
+      const t=i*Math.PI/10
+      b.box('base',d+Math.sin(t)*6.22,x+Math.cos(t)*6.22,y+2.4,.12,4.8,.12,0xc9d2cd)
+    }
+  }
+  // Name board on a frame, lettered towards both sides of the tracks.
+  if(name){
+    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??0)*.98+1.95
+    b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
+    for(const s of [-1,1]){
+      b.face(name,d,x+s*.272,y,6.5,2.4375,s*HALF)
+      for(const k of [-2.4,0,2.4])b.box('steel',d+k,x+s*.2,y-1.75,.09,1.3,.09,0x7d8486)
+    }
+  }
   // Shops and stairwells occupy the ground floor on both sides of the cut.
   const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
   const inside=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+3.3),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+.5))
   const free=(s:number)=>Math.max(inside,besideYard(c,st,s))
   for(const s of [-1,1]){
     const edge=s<0?l:r,near=free(s)
+    if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
-    shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis)
+    shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
+    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,band)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }
   // Transverse beams and the posts on the platforms and outside the tracks.
@@ -631,7 +689,15 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   // Bupyeong is reached from below. The building over its tracks has no stairs.
   const flights=(hall&&!belowConcourse(st)?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
+  planUnderHall(c,st,aprons,f)
   const under=belowConcourse(st),bridge=!hall&&!under
+  // Somebody on foot can go through one end of the building.
+  let upper:TicketHall|undefined
+  if(hall&&flights.length){
+    const [[at,s]]=flights,[p,q]=covered[0],length=Math.min(q-p,30),ends=[at,at+s*length].map(d=>middle(c,d))
+    const [l,r]=c.dir>0?[hall.left,hall.right]:[-hall.right,-hall.left]
+    upper=planEndHall(st,at,s,length,Math.max(...ends)+l+.5,Math.min(...ends)+r-.5,aprons.map(p=>(p.left+p.right)/2),flight)
+  }
   const holes=flights.map(([d,s]):Span=>s>0?[d-flight*.72,d]:[d,d+flight*.72])
   if(bridge)holes.push([st.d-1,st.d+11])
   const below=!hall||under
@@ -696,6 +762,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         const lone=st.stop.code==='P142'&&!stair&&Math.abs(d-(a+z)/2)>62
         if(lone)b.box('paint',d,x,valley-.38,2*r+.3,.24,.2,look.beam??0xa9b1ac)
         for(const u of lone?[0]:rows)post(b,d,x+u,f,lone?valley-.4:form.rows===2?valley-.28:wing,look,labels,flat,d===stout)
+        if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f)
+        if(i%6===2&&!stair&&phoneStops.has(st.stop.code))postPhone(b,d,x+rows[0],fence?-fence:side,f)
         if(form.roof==='wing'&&!stair)for(const o of [-1,1])
           b.rod('paint',b.coord(d,x+o*.12,valley-1.05),b.coord(d,x+o*1.72,section(form,r,reach)(1.72)-.16),.05,look.beam??0xa9b1ac,.11)
         if(form.rows===1&&!single(form))b.box('paint',d,x,valley-.19,2*r+.3,.25,.2,look.beam??0xa9b1ac)
@@ -703,6 +771,9 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     }
     // Boards hang from the ridge or from the slab, midway between posts.
     const step=9.6,count=Math.floor((z-a-6)/step),first=(a+z)/2-(count-1)*step/2
+    // The shop takes the free bay nearest to the ninth, clear of the stairs.
+    const stall=shopStops[st.stop.code]&&!fence?Array.from({length:count},(_,i)=>i).filter(i=>!busy(first+i*step,3.4)&&i!==13)
+      .sort((p,q)=>Math.abs(p-9)-Math.abs(q-9))[0]:-1
     for(let i=0;i<count;i++){
       const d=first+i*step
       if(busy(d,2.2))continue
@@ -710,9 +781,11 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const hung=covered.some(([p,q])=>d>p&&d<q)
       const soffit=tall?rib[2][1]-.6:whole?shed.eave+.9:roof?valley+.5:hung?slab-.2:0
       const kind=((i%4)+4)%4
-      if(kind===1||kind===3){
+      if(i===13&&vendingStops.has(st.stop.code)&&!fence)vendingPair(b,d,x,-side,f)
+      else if(i===stall)platformShop(b,d,x,f,shopStops[st.stop.code])
+      else if(kind===1||kind===3){
         const seat=look.bench??0x8a5a35
-        timberSeat(b,d,leaning?x+(fence||side)*(w/2-.52):x,f,seat)
+        timberSeat(b,d,leaning||wallSeats[st.stop.code]?x+(fence||side)*(w/2-(wallSeats[st.stop.code]??.52)):x,f,seat)
       }
       if(!soffit)continue
       if(kind===0){
@@ -722,8 +795,9 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
           b.box('steel',d+o*1.26,x,(y+soffit)/2,.05,soffit-y,.05,0x888d92)
           if(o!==fence)b.face(labels.nameFor(o===st.side),d,x+o*(.072+flat),y,3.38,.704,o*HALF)
         }
-      }else if(kind===2&&active){
-        const screen=i%8===2,sign=screen?labels.led:labels.platform,y=f+2.72,q=x-side*.55
+      }else if(kind===2&&active&&labels.guide)hangGuide(b,labels.guide,d,x,w,side,f+2.72,soffit,flat)
+      else if(active&&(labels.guide?i%8===5:kind===2)){
+        const screen=!!labels.guide||i%8===2,sign=screen?labels.led:labels.platform,y=f+2.72,q=x-side*.55
         b.box('rubber',d,q,y,2.49,screen?.756:.576,.17,0x22272b)
         for(const o of [-1,1]){
           b.face(sign,d+o*(.091+flat),q,y,2.38,screen?.67:.484,o>0?PI:0)
@@ -732,8 +806,9 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       }
     }
   }
-  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f)
-  if(st.stop.code==='P174')baebangHall(b,st)
+  if(!hall)underStation(b,st,aprons,labels.pole,labels.roofName,labels.line1Entrance)
+  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?upper:undefined)
+  if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
   if(st.layout!=='twin'){
     const far=st.stop.code==='P176'?onyangWidth+1.72:2.36
     const out=Math.min(0,sidingAt(c,st.d)),left=Math.min(...aprons.map(p=>p.left),out-far)

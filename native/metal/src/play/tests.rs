@@ -236,6 +236,30 @@ fn settings_reach_the_trip_and_are_stored() {
 }
 
 #[test]
+fn a_trip_goes_on_before_the_first_frame_after_a_long_absence() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("3호선");
+    p.click("직접 운전");
+    p.run(1.);
+    p.session.hide(p.scene.as_mut());
+    p.frame();
+    assert!(p.says("계속 운행"));
+    // No frames while the app is away. The finger comes before the first one.
+    p.now += 60_000.;
+    let before = p.sim().elapsed;
+    p.click("계속 운행");
+    p.run(1.);
+    assert!(!p.says("계속 운행"));
+    let passed = p.sim().elapsed - before;
+    assert!((0.9..1.2).contains(&passed), "{passed}");
+    // A long gap in the middle of a trip still pauses it.
+    p.now += 60_000.;
+    p.frame();
+    p.frame();
+    assert!(p.says("계속 운행"));
+}
+
+#[test]
 fn a_booked_train_runs_by_its_timetable() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
@@ -850,6 +874,13 @@ fn a_menu_scrolls_in_a_low_window() {
         // The last button can be pressed now.
         let (_, y) = p.at("노선도로 돌아가기");
         assert!(y < 380.);
+        // It is a new menu after a setting was changed.
+        let mut prefs = p.session.ui.prefs.clone();
+        prefs.shake = !prefs.shake;
+        p.session.set(p.scene.as_mut(), prefs);
+        p.frame();
+        p.frame();
+        assert_eq!(moved(&p), [0.], "{touch}");
     }
 }
 

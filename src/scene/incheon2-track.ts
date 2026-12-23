@@ -38,6 +38,18 @@ export function slabTrack(b:Batch,a:number,z:number,x0:(d:number)=>number,second
   }
 }
 
+/** Between the tunnel mouths of Dokjeong and Asiad Main Stadium the walk
+ * stands on piers level with the car floor, one long handrail follows its edge
+ * beside the road towards Geomdan Oryu, and a pipe tops the parapets. Front
+ * views D0nF5q4J4-s 750-1000 s and CzhLxpfevx8 768-876 s. The rail gauge in
+ * the pictures gave the heights; the ends are read from the running time. */
+export function onPiers(c:Course,d:number){
+  const at=(code:string)=>c.stations.find(s=>s.stop.code===code)
+  const from=at('I206'),to=at('I208')
+  return !!from&&!!to&&(d-from.d)*c.dir>1200&&(d-to.d)*c.dir<490
+}
+const pale=0xb9bdbd
+
 /** Raised walk with loop handrails, where the two roads run side by side. */
 export function centreWalk(b:Batch,a:number,z:number,light=1){
   const c=b.course,wide=(d:number)=>{const g=Math.abs(gapAt(c,d));return g>3.7&&g<4.4}
@@ -46,6 +58,14 @@ export function centreWalk(b:Batch,a:number,z:number,light=1){
   const lo=st.d-st.half-7,hi=st.d+st.half+7
   for(const [u,v] of [[a,Math.min(z,lo)],[Math.max(a,hi),z]]){
     if(v-u<1)continue
+    if(onPiers(c,(u+v)/2)){
+      b.sweep('cement',u,v,[[-.3,.43,.5],[-.3,.75,.9],[.3,.75],[.3,.43,.5],[-.3,.43,.5]],tint(slab,light),2.4,2.5,mid)
+      every(u,v,2.6,d=>b.box('cement',d,mid(d),.01,.3,.86,.34,tint(slab,light*.8)))
+      const edge=(d:number)=>mid(d)+c.dir*Math.sign(gapAt(c,d))*.26
+      every(u,v,2.6,d=>b.pole('steel',d,edge(d),1.32,.024,1.14,pale))
+      for(const y of [1.12,1.5,1.88])b.sweep('steel',u,v,[[-.022,y],[0,y+.022],[.022,y],[0,y-.022],[-.022,y]],pale,1,2.5,edge)
+      continue
+    }
     b.sweep('cement',u,v,[[-.36,-.41,.6],[-.36,-.03],[.36,-.03],[.36,-.41,.6]],tint(slab,light),2.4,2.5,mid)
     every(u,v,7.8,d=>{
       if(d-.4<u||d+.4>v)return
@@ -59,5 +79,9 @@ export function centreWalk(b:Batch,a:number,z:number,light=1){
 export function slabParapet(b:Batch,a:number,z:number,side:number,x0:(d:number)=>number){
   const x=side*2.48
   b.sweep('cement',a,z,[[x,-.41,.7],[x,.46],[x-side*.05,.48],[x-side*.05,.6],[x+side*.3,.6],[x+side*.3,.46],[x+side*.24,.44],[x+side*.24,-1.2]],tint(0xece9e5,1.12),2.2,2.5,x0)
+  if(onPiers(b.course,(a+z)/2)){
+    const r=.085,o=x+side*.12,ring=[0,1,2,3,4,5,6].map(i=>[o-side*r*Math.cos(Math.PI*i/6),.67+r*Math.sin(Math.PI*i/6)] as [number,number])
+    b.sweep('steel',a,z,[[o-side*r*.6,.6],...ring,[o+side*r*.6,.6]],0xc3c1ba,1,2.5,x0)
+  }
   every(a,z,5.2,d=>b.box('rubber',d,x0(d)+x+side*.12,.05,.27,1.12,.025,0x7a7468))
 }

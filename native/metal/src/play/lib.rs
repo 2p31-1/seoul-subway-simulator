@@ -510,6 +510,7 @@ impl Session {
                 self.orders.push(Order::Save(self.ui.prefs.write()));
                 if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
                     ride.game.apply_settings(scene, convert::preferences(&self.ui.prefs), self.wall);
+                    self.ui.renew_menu();
                 }
             }
             Request::Fullscreen => self.orders.push(Order::Fullscreen),

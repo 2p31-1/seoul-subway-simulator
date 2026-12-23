@@ -76,6 +76,9 @@ final class SoundTests: XCTestCase {
         ride("route=K3&station=옥수&dir=1", as: "직접 운전")
         for seconds: UInt32 in [5, 60] { leave(for: seconds, "정차 중", opening: seconds == 5, announces: false) }
         XCTAssertEqual(number("끝"), 0, text())
+        // Made anew after the return. On a busy Mac that takes longer than the
+        // closing doors wait for it: then a caption is right.
+        wait(120, "문 닫힘 방송이 준비되지 않음") { number("준비") >= 2 }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         button("문 닫기").tap()
         wait(30, "문 닫힘 방송 없음") { number("끝") == 1 }
@@ -121,18 +124,34 @@ final class SoundTests: XCTestCase {
         throw XCTSkip("Debug에서만 가짜 통화를 받는다")
         #endif
         ride("route=K3&station=옥수&dir=1")
-        XCUIDevice.shared.press(.home)
-        sleep(5)
-        app.activate()
-        ring()
-        let go = button("계속 운행")
-        XCTAssertTrue(go.waitForExistence(timeout: 20))
-        sleep(4)
-        go.tap()
-        sleep(4)
-        for _ in 0..<5 {
-            sleep(1)
-            XCTAssertGreaterThan(number("크기"), 0, text())
+        // Soon after the return the app asks for the session again. Later it
+        // takes the notice for a call until the player goes on.
+        for late in [false, true] {
+            XCUIDevice.shared.press(.home)
+            sleep(5)
+            app.activate()
+            let go = button("계속 운행")
+            XCTAssertTrue(go.waitForExistence(timeout: 20))
+            if late { sleep(4) }
+            // Only now, with the session active again: the activation would
+            // answer an earlier notice.
+            wait(10, "세션이 켜지지 않음") { text().contains("켜기 됨") }
+            let before = text(), notices = max(number("중단", in: before), 0)
+            ring()
+            wait(5, "알림이 오지 않음") { number("중단") == notices + 1 }
+            sleep(2)
+            let after = text()
+            XCTContext.runActivity(named: "늦은 알림 뒤: \(before) → \(after)") { _ in }
+            if late { XCTAssertTrue(after.contains("다른 소리가 사용 중"), after) }
+            go.tap()
+            sleep(4)
+            for _ in 0..<5 {
+                sleep(1)
+                XCTAssertGreaterThan(number("크기"), 0, text())
+            }
+            let over = max(number("끝"), 0)
+            wait(240, "늦은 알림 뒤 방송 없음") { number("끝") > over }
+            XCTContext.runActivity(named: "늦은 알림 뒤 방송: \(text())") { _ in }
         }
     }
 
@@ -154,6 +173,16 @@ final class SoundTests: XCTestCase {
             XCTAssertEqual(number("실패", in: state), 0, state)
             XCTAssertTrue((0...1).contains(number("방송", in: state) - number("끝", in: state)), state)
             app.terminate()
+        }
+    }
+
+    /// The first question for the voices never returns, then none at all.
+    func testSpeaksWhenTheVoicesAreNotListed() {
+        for test in ["stuck", "stuck:all"] {
+            app.launchEnvironment["SEOUL_SPEECH"] = test
+            ride("route=K3&station=옥수&dir=1")
+            wait(300, "\(test): 음성 없음") { number("끝") >= 2 }
+            XCTContext.runActivity(named: "막힘 \(test): \(text())") { _ in }
         }
     }
 

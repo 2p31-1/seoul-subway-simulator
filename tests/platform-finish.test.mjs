@@ -78,12 +78,22 @@ test('side platforms only have columns beside the stairs and keep the door passa
 })
 
 test('a platform with one pier has it where the stairs land',()=>{
-  for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
+  for(const dir of [1,-1])for(const [route,id,key] of [['K7','747','post-tile-flat'],['K7','739','post-tile-flat']]){
     const {posts}=furnish(route,id,dir)
     const piers=posts.filter(p=>p.key===key)
     assert.equal(posts.length,piers.length,'no round columns')
     assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
+})
+
+test('round columns go on past the pier, or one stands before the stairs',()=>{
+  for(const dir of [1,-1])for(const [route,id,count] of [['K8','819',3],['K7','743',6]]){
+    const {posts}=furnish(route,id,dir),round=posts.filter(p=>p.key==='post-tile'),flat=posts.filter(p=>p.key==='post-tile-flat')
+    assert.equal(flat.length,2,id);assert.equal(round.length,count*2,id)
+    assert.ok(round.every(p=>p.d>-.1&&p.d<6.2*count))
+  }
+  const {posts}=furnish('K8','824',1)
+  assert.ok(posts.length===2&&posts.every(p=>p.key==='post-tile'&&p.d<-12&&p.d>-14))
 })
 
 test('benches and lockers of a side platform stand on the wall side',()=>{
@@ -210,8 +220,8 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
 })
 
 test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
-  // Lines 7 and 8 have open flights with railings.
-  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','337',true,true]])for(const dir of [1,-1]){
+  // Lines 7 and 8 have open flights with railings; Sinsa (337) has stone walls instead of tiles.
+  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','336',true,true],['K3','337',true,false]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
@@ -278,4 +288,14 @@ test('Korail door studs follow the photographs on every platform edge',()=>{
     m.platform();m.platformDoors()
     assert.deepEqual([long.size,studs.size,short.size],[strip,red,pads],[route,id,dir].join('/'))
   }
+})
+
+// 청평처럼 두 섬 사이 본선에 서는 역에서 타는 쪽 가장자리에 난간이 서 있었다.
+test('trains between two islands never face a railing at the boarding edge',()=>{
+  for(const [route,ids] of Object.entries({Kf:['K121','P132','P137'],Kc:['K112','K128','K324'],Kh:['K415','K418'],K4:['444']}))
+    for(const id of ids)for(const dir of [1,-1]){
+      const {m}=furnish(route,id,dir)
+      assert.equal(m.st.siding,'inner',route+id)
+      assert.deepEqual(m.aprons.map(p=>p.fence),[0,0],route+id)
+    }
 })

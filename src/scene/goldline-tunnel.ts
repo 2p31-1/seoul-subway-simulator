@@ -132,20 +132,21 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
   if(shape==='piers')return seoulTunnel(b,a,z,false)
   const {side,roof}=proportions(c)
   const centre=(d:number)=>gapAt(c,d)/2,half=(d:number)=>side+centre(d),width=(d:number)=>half(d)/side
-  const pitch=14
+  // Frames 60626 and 9092 show the lamps 7 to 8 m apart, 60404 rather more.
+  const pitch=9
   const light=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
     return (.78+.42*pool*pool)*(.7+.3*Math.min(1,Math.max(0,y)/1.5))
   }
   const glow=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
-    return (.1+.13*pool*pool)*(.45+.55*Math.min(1,Math.max(0,y)/2.4))
+    return (.42+.5*pool*pool)*(.45+.55*Math.min(1,Math.max(0,y)/2.4))
   }
   const vault=shape==='vault'
-  b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xb9bbb1,4.8,1.5,centre,light,false,width)
+  b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xaec4b9,4.8,1.5,centre,light,false,width)
   const skin=.985
   const inner=(vault?goldlineVault(side):tunnelProfile('box',side,roof)).map(([x,y]):ProfilePoint=>[x*skin,y>spring?spring+(y-spring)*skin:y])
-  b.sweep(spillSkin(b),a,z,inner,0xd3ded4,4.8,3.5,centre,glow,false,width)
+  b.sweep(spillSkin(b),a,z,inner,0xcfe3d6,4.8,3.5,centre,glow,false,width)
   b.sweep('bed',a,z,[[-side,-.38],[side,-.38]],0x4c4d4d,3,1.5,centre,undefined,false,width)
   // Lining joints of the travelling formwork.
   if(vault)repeat(a,z,10,d=>{
@@ -180,7 +181,7 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
     repeat(a,z,pitch,d=>{
       const q=centre(d)+s*(half(d)*v-.09)
       b.pole('steel',d,q+s*.05,lamp+.09,.1,.05,0x777a78)
-      b.pole('lamp',d,q,lamp,.11,.17,0xf2fbf4)
+      b.pole('lamp',d,q,lamp,.14,.2,0xf2fbf4)
     },1.25)
     // Lit guide panels low on the wall.
     repeat(a,z,56,d=>{

@@ -640,7 +640,7 @@ impl Core {
         let suspended = university || dangsan || shed;
         let geumjeong = &*st.stop.name == "금정" && st.layout.as_deref() == Some("twin");
         let apron = |left: f64, right: f64, fence: Option<f64>| {
-            let fence = fence.unwrap_or(if side > 0. || ((self.nine || self.c.line.code.starts_with("K1") || matches!(&*self.c.line.code, "Kd" | "Kg")) && st.siding.as_deref() == Some("inner")) || middle_pair(&self.c.line.code, st) {
+            let fence = fence.unwrap_or(if side > 0. || st.siding.as_deref() == Some("inner") {
                 0.
             } else if left == wall {
                 -1.

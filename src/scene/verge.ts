@@ -6,6 +6,7 @@ import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import {weatherAbsorber} from './concrete-weathering.ts'
 import {canvasMap} from './materials.ts'
 import {scrubLeg} from '../seoul/noise-w5.ts'
+import {hapjeongHood} from './hapjeong-hood.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
@@ -108,11 +109,15 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
   const start=centre(c,stop)+c.dir*stop.half
   const panel=(d:number)=>(d-start)*c.dir/5
   const first=panel(c.dir>0?a:z),last=panel(c.dir>0?z:a)
+  const hood=hapjeongHood(c)
   let covered=0
   for(let i=Math.max(0,Math.floor(first));i<last&&i<dangsan.length-1;i++){
     const [top,bend,tie]=dangsan[i],[end,lean]=dangsan[i+1]
     if(!top||!end)continue
     const lo=Math.max(first,i),hi=Math.min(last,i+1)
+    // The tall faces at the north end belong to the hood over both tracks.
+    const at=start+5*c.dir*(lo+hi)/2
+    if(hood&&at>hood.a&&at<hood.z){covered+=hi-lo;continue}
     const point=(u:number,t:number,x=0)=>{
       const d=start+5*c.dir*u,f=u-i
       const inset=(bend+(lean-bend)*f)*Math.max(0,5*t-4)**2
@@ -301,7 +306,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
       const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
-      b.quad('steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
+      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
         b.coord(d+.028,high,h+rise),b.coord(d,high,h+rise),post)
     }
   })
@@ -311,7 +316,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     // Wire fences on the EverLine hang between thin posts.
     const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:style==='lattice'?1.8:1
     b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
-    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
+    for(const s of [-1,1])b.box(style==='parapetRib'?'paint':'steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
     b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
     if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,slim<.5?.06:.185,Math.hypot(bend,top-knee),slim<.5?.05:.14,post,0,0,side*Math.atan2(bend,top-knee))
   })

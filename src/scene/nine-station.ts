@@ -6,7 +6,7 @@ import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {carCentres,chains} from './spare-cars.ts'
 import {drawHall,nineHall} from './nine-hall.ts'
-import {flight,planHall,type Hall} from './concourse.ts'
+import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
 import {ovalAt,ovalCeiling} from './nine-oval.ts'
 
@@ -24,8 +24,11 @@ function accessOf(code:number,{left,right,fence}:Apron,paired:boolean):[number,n
 const pairs=(st:Platform)=>st.siding==='outer'||st.siding==='inner'
 /** The flights leading ahead go on to a ticket hall. Those behind end under
  * their lid as before. */
-export const nineConcourse=(st:Platform,aprons:Apron[],f:number,y:number,wall:number,farWall:number)=>
-  planHall(st,f,y,wall,farWall,aprons.map(p=>flight(st.d+14,...accessOf(Number(st.stop.code),p,pairs(st)),y-f)))
+export const nineConcourse=(st:Platform,aprons:Apron[],f:number,y:number,wall:number,farWall:number)=>{
+  const hall=planHall(st,f,y,wall,farWall,aprons.map(p=>flight(st.d+14,...accessOf(Number(st.stop.code),p,pairs(st)),y-f)))
+  hall.tall=hallRise('K9',st.stop.code)
+  return hall
+}
 
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
 // above the doors. Bongeunsa uses a narrow strip and Seokchon square lights.
@@ -148,6 +151,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.sweep('paint',q-.148,q+.148,[[0,f+.017],[-s*.125,f+.017]],0x292729,1,.148,
           ()=>at(.875),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.148))
       }
+      // A third triangle at the middle carries the door number and points
+      // away from the doors: photos 39354, 39227, 39183 and 39795.
+      b.sweep('paint',d-.148,d+.148,[[0,f+.017],[s*.125,f+.017]],0x292729,1,.148,
+        ()=>at(.585),undefined,false,t=>Math.max(0,1-Math.abs(t-d)/.148))
       if(first){
         for(const delta of [-.46,.46]){
           b.box('steel',d+delta,at(.77),roof-.024,.246,.052,.63,0x87878b)
@@ -177,7 +184,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   }
 
   // Grey steel box under a pale timber lid in the first phase. Later stops
-  // have an open steel frame with a slatted seat. Photos 35229 and 35197.
+  // have a timber slab in an open steel frame. Photos 35229 and 35197.
   // The timber differs by station: 35220, 35214, 35202 and 35199.
   const timber=({908:0x9a5230,912:0x6b4430,924:0x7d4a2c,927:0x8a5a34,928:0xc08a4a} as Record<number,number>)[code]??(first?0xc99a56:0x7d5638)
   const seat=(d:number,x:number)=>{
@@ -186,12 +193,14 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.box('paint',d,x,f+.425,.46,.05,1.8,timber)
     }else{
       for(const o of [-1,1]){
-        for(const q of [-.2,.2])b.box('steel',d+o*.86,x+q,f+.3,.045,.6,.05,0x9da2a5)
-        b.box('steel',d+o*.86,x,f+.61,.445,.04,.06,0x9da2a5)
+        // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
+        for(const q of [-.21,.21])b.box('steel',d+o*.86,x+q,f+.265,.035,.53,.09,0x9da2a5)
+        for(const h of [.0175,.5125])b.box('steel',d+o*.86,x,f+h,.42,.035,.09,0x9da2a5)
       }
       for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
-      for(let i=-2;i<=2;i++)b.box('paint',d,x+i*.082,f+.425,.07,.04,1.68,timber)
-      if(code===927||code===928)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
+      b.box('paint',d,x,f+.425,.41,.05,1.64,timber)
+      // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
+      if(code>=927&&code<=930)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
     }
     b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
@@ -403,6 +412,19 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const ends=code===919||code===932?(island?[left+1,right-1]:[at(1),at(width-.25)]):island?[left+dest,right-dest]:[at(dest),access]
       const yellow=code===930||code===935||code===937
       b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.1),.30)
+      // The path runs on to the tactile strip of the nearest doorway:
+      // photos 39227, 39795, 39136, 30179 and 495.
+      for(const [edge,o,x] of island?[[left,1,Math.min(...ends)],[right,-1,Math.max(...ends)]]:[[s>0?left:right,s,ends[0]]]){
+        const near=cars.flatMap(car=>train.doors.map(off=>car-off)).reduce((p,q)=>Math.abs(q-approach)<Math.abs(p-approach)?q:p)
+        // It need not meet the strip at its middle (#39795, #39136).
+        const door=Math.abs(near-approach)<.75?approach:near
+        const from=edge+o*.88,to=x+o*.15,tone=tint(yellow?0xf3bd49:0xfff7ea,1.1)
+        b.box('ribs',door,(from+to)/2,f+.012,.3,.012,Math.abs(to-from),tone,HALF)
+        if(Math.abs(door-approach)>.32&&!(code===915||code===920||code===923)){
+          const [p,q]=[Math.min(door,approach)+.15,Math.max(door,approach)-.15]
+          b.sweep('ribs',p,q,[[x-.15,f+.012],[x+.15,f+.012]],tone,.3)
+        }
+      }
       if(code===929){
         // The path loops back from the landing to the aisle: photo 27580.
         const turn=approach-dir*2.7,[p,q]=[Math.min(turn,approach),Math.max(turn,approach)]
@@ -510,15 +532,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         }else if(island){
           seat(d+3,centre)
         }else if(code===929){
-          const x=at(width-.49)
-          for(const offset of [-.62,0,.62]){
-            b.box('paint',d+offset,x,f+.42,.45,.074,.536,0x96765c)
-            for(const o of [-1,1]){
-              const q=d+offset+o*.273
-              b.box('steel',q,x,f+.57,.47,.046,.034,0xc5c7c6)
-              for(const k of [-1,1])b.box('steel',q,x+k*.21,f+.28,.043,.56,.034,0xc5c7c6)
-            }
-          }
+          // Two benches end to end: photos 739 and 35197.
+          for(const o of [-.95,.95])seat(d+o,at(width-.49))
         }else if(code===910||code===911){
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)

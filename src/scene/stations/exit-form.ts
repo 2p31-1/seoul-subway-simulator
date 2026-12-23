@@ -1,18 +1,21 @@
 import * as T from 'three'
 import {canvasMap} from '../materials.ts'
+import {escalatorWell,wellTint} from '../stairwell.ts'
 import type {Batch} from '../geometry.ts'
 import form from '../../seoul/exit-form.json' with {type:'json'}
+import shapes from '../../seoul/exit-shape.json' with {type:'json'}
 
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
-type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
-const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier)}
+type Exit={node:string,station:string,exit:string,wall:string,en:string,width:number,length:number,apron:number[]}
+const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier),truss:new Set(form.truss),bow:new Set(form.bow),barrel:new Set(form.barrel)}
 const steps=new Map(Object.entries(form.steps))
+const mouths=new Map<string,string>(Object.entries(form.mouth))
 const glaze=new Map(Object.entries(form.glaze as Record<string,string[]>).map(([id,c])=>[id,c.map(t=>parseInt(t.slice(1),16))]))
-export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
+export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Solid roof on lattice beams. */truss:boolean,/** The sloping roof bends down to the kerb at the far end. */bow:boolean,/** Half barrel behind a straight lintel. */barrel:boolean,/** Lanes from left to right as seen from the street: s for stairs, e for an escalator. */mouth?:string,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),glaze:glaze.get(id)}
+  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),truss:sets.truss.has(id),bow:sets.bow.has(id),barrel:sets.barrel.has(id),mouth:mouths.get(id),glaze:glaze.get(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void
@@ -37,10 +40,48 @@ export function frontSteps(e:Exit,s:Site,steps:number,skirt:number){
   s.box('paint',0,.012,front-landing*.45,e.width-.5,.024,.3,0xf1c046)
 }
 
+type Lane=Readonly<{kind:string,u:number,width:number}>
+/** Lanes between the side walls. Escalators keep their size, stairs share the
+ * rest. Someone who walks in has the local +u on the left. */
+export function lanes(width:number,mouth='s'):Lane[]{
+  const kinds=Array.from(mouth),room=width-(mouth==='s'?.49:.62),count=kinds.filter(k=>k==='e').length,stairs=kinds.length-count
+  const lift=Math.min(stairs?1.6:9,room/kinds.length),step=stairs?(room-count*lift)/stairs:0
+  let u=room/2
+  return kinds.map(kind=>{const width=kind==='e'?lift:step;u-=width;return {kind,u:u+width/2,width}})
+}
+/** Heads of the escalators in the mouth, from the plates in the floor to the
+ * handrails that go down out of sight, and rails between flights of stairs.
+ * The slope is that of any escalator, the other sizes are estimates. */
+export function escalatorHeads(b:Batch,e:Exit,s:Site,list:readonly Lane[]){
+  const {point,box}=s,front=-e.length/2,nose=front+.95,brink=front+2.15,foot=brink+1.6,black=0x17181a
+  for(const {u,width} of list.filter(l=>l.kind==='e')){
+    box('steel',u,.024,(front+.62+brink)/2,width-.06,.03,brink-front-.62,0x8d908f)
+    const back=e.length/2-.2
+    box(escalatorWell,u,.036,(brink+back)/2,width-.06,.016,back-brink,wellTint(e.station,e.wall))
+    for(const side of [-1,1]){
+      const x=u+side*(width/2-.16),at=(h:number,v:number)=>point(x,h,v)
+      box('steel',x,.15,(nose+brink)/2+.05,.25,.26,brink-nose+.3,0x9da09f)
+      b.quad('glass',at(.27,nose+.05),at(.27,brink),at(.9,brink),at(.9,nose+.05),0x9fb4b6)
+      b.quad('glass',at(.04,brink),at(.04,foot-.1),at(.9,brink+.02),at(.9,brink),0x9fb4b6)
+      const rail:readonly (readonly [number,number])[]=[[.3,nose+.06],[.42,nose-.12],[.7,nose-.13],[.88,nose],[.93,nose+.2],[.93,brink],[.03,foot]]
+      for(let i=1;i<rail.length;i++)b.rod('rubber',at(...rail[i-1]),at(...rail[i]),.036,black,.075)
+      // Post with the sensor that starts the steps.
+      box('steel',u+side*(width/2-.09),.49,front+.62,.13,.98,.13,0xb4b6b4)
+      box('rubber',u+side*(width/2-.09),.62,front+.552,.085,.62,.008,0x26282a)
+    }
+  }
+  for(const [i,l] of list.entries())if(i&&l.kind==='s'&&list[i-1].kind==='s'){
+    const x=l.u+l.width/2,rail=(h:number,v:number)=>point(x,h,v)
+    for(const h of [.5,.9])b.rod('steel',rail(h,front+.75),rail(h,front+1.15),.025,s.frame)
+    b.rod('steel',rail(.9,front+1.15),rail(.05,front+2.75),.025,s.frame)
+    for(const v of [front+.75,front+1.15])b.rod('steel',rail(0,v),rail(.9,v),.025,s.frame)
+  }
+}
+
 /** Canopy that follows the stairs down from the mouth. */
-export function slopedRoof(b:Batch,e:Exit,s:Site){
-  const {point,box}=s,w=e.width,l=e.length,edge=w/2-.13,front=-l/2,n=5,[roof,pane]=s.glaze??[]
-  const h=(t:number)=>2.9-1.42*Math.max(0,(t-.12)/.88)**1.35
+export function slopedRoof(b:Batch,e:Exit,s:Site,bow=false){
+  const {point,box}=s,w=e.width,l=e.length,edge=w/2-.13,front=-l/2,n=bow?8:5,[roof,pane]=s.glaze??[]
+  const h=(t:number)=>bow?.55+2.4*Math.sqrt(1-Math.max(0,(t-.05)/.97)**2.2):2.9-1.42*Math.max(0,(t-.12)/.88)**1.35
   const at=(u:number,i:number,k=0)=>point(u,h(i/n)+k,front+l*i/n)
   for(let i=0;i<n;i++){
     b.quad(roof===undefined?'glass':tinted,at(-w/2,i,.05),at(-w/2,i+1,.05),at(w/2,i+1,.05),at(w/2,i,.05),roof??s.tint)
@@ -55,6 +96,55 @@ export function slopedRoof(b:Batch,e:Exit,s:Site){
     for(const side of [-1,1])box('steel',side*edge,(1.03+top)/2,v,.11,top-1.03,.11,s.tint)
     box('steel',0,top-.02,v,w,.1,.1,s.tint)
   }
+  if(!bow)return
+  // A flat lip shelters the steps.
+  const out=Math.min(.7,e.apron[2]-.2)
+  box('steel',0,2.98,front-out/2,w+.16,.1,out,0xb3b7b5)
+}
+
+/** Thin solid roof on lattice beams, higher at the street. The posts lean out. */
+export function trussRoof(b:Batch,e:Exit,s:Site){
+  const {point}=s,w=e.width,front=-e.length/2,back=e.length/2,edge=w/2-.13,n=5,green=0x9dac9c,pale=0xc9ccc6
+  const right=w/2+Math.min(.32,e.apron[1]+.1),left=w/2+Math.min(.32,e.apron[0]+.1),tip=front-Math.min(.8,e.apron[2]-.2)
+  const h=(v:number)=>3.18-.5*(v-tip)/(back-tip),at=(u:number,v:number,k=0)=>point(u,h(v)+k,v)
+  b.quad('steel',at(-left,tip,.1),at(-left,back,.1),at(right,back,.1),at(right,tip,.1),0xb7bab6)
+  b.quad('base',at(right,tip),at(right,back),at(-left,back),at(-left,tip),pale)
+  b.quad('steel',at(right,tip),at(-left,tip),at(-left,tip,.1),at(right,tip,.1),pale)
+  b.quad('steel',at(-left,tip),at(-left,back),at(-left,back,.1),at(-left,tip,.1),pale)
+  b.quad('steel',at(right,back),at(right,tip),at(right,tip,.1),at(right,back,.1),pale)
+  b.quad('steel',at(-left,back),at(right,back),at(right,back,.1),at(-left,back,.1),pale)
+  const head=edge+.1,bays=Math.max(4,Math.round(w/.95))
+  for(let i=0;i<=n;i++){
+    const v=front+.08+(e.length-.16)*i/n
+    for(const o of [-1,1])b.rod('steel',point(o*edge,1.03,v),at(o*head,v),.05,green)
+    // One lattice beam over each pair of posts.
+    b.rod('steel',at(-head,v,-.4),at(head,v,-.4),.032,green)
+    for(let j=0;j<bays;j++){
+      const u=-head+2*head*j/bays,q=u+2*head/bays,m=(u+q)/2
+      b.rod('steel',at(u,v,-.03),at(m,v,-.4),.022,green);b.rod('steel',at(m,v,-.4),at(q,v,-.03),.022,green)
+    }
+    if(i===n)continue
+    const next=front+.08+(e.length-.16)*(i+1)/n
+    for(const o of [-1,1])b.quad(s.glaze?.[1]===undefined?'glass':tinted,point(o*edge,1.07,v),point(o*edge,1.07,next),at(o*head,next,-.04),at(o*head,v,-.04),s.glaze?.[1]??0x87bfc7)
+  }
+}
+
+/** Half barrel of coloured glass behind a straight lintel at the street. */
+export function barrelRoof(b:Batch,e:Exit,s:Site,list:readonly Lane[]){
+  const {point,box}=s,w=e.width,front=-e.length/2,back=e.length/2,r=w/2-.16,foot=1.05,rise=2.5,n=10
+  const color=s.glaze?.[0]??s.tint,rib=0x6d8c74,lime=0xc3c8a0
+  const at=(i:number,v:number)=>point(-r*Math.cos(Math.PI*i/n),foot+rise*Math.sin(Math.PI*i/n),v)
+  for(let i=0;i<n;i++){
+    b.quad(tinted,at(i,front),at(i,back),at(i+1,back),at(i+1,front),color)
+    // The far end is a fan of glass.
+    b.quad(tinted,point(0,foot,back-.05),at(i,back-.05),at(i+1,back-.05),point(0,foot,back-.05),color)
+    for(let k=0;k<=5;k++){const v=front+.05+(e.length-.1)*k/5;b.rod('steel',at(i,v),at(i+1,v),.04,rib)}
+    if(i%2)b.rod('steel',point(0,foot,back-.07),at(i,back-.07),.03,rib)
+  }
+  const right=Math.min(.25,e.apron[1]),left=Math.min(.25,e.apron[0])
+  box('base',(right-left)/2,2.74,front-.12,w+left+right,.4,.5,lime)
+  const split=list.length>1?[list[0].u-Math.sign(list[0].u||1)*list[0].width/2]:[]
+  for(const u of [-w/2+.12,w/2-.12,...split])box('steel',u,1.27,front-.05,.16,2.54,.2,0x9a9d92)
 }
 
 /** Escalator hall with a raised glass box over the mouth and a glass canopy
@@ -206,44 +296,130 @@ export function pierSigns(b:Batch,e:Exit,s:Site){
   for(const side of [-1,1])s.box(name,side*(e.width/2-.19),1.98,front-.027,.28,1.12,.012,0xffffff)
 }
 
+// Body and head of each pillar. The dark kits of Line 9 and of Incheon stand
+// on the ground like the black one, Korail's hangs on a pole like the teal one.
+const kits={teal:['#1f5a60','#f0b51e',0x1c3c40],black:['#25242b','#f0b51e',0x25242b],blue:['#2456a8','#f0b51e',0x1d3f78],
+  grey:['#45484c','#f0b51e',0x45484c],amber:['#575049','#ee8a2a',0xb3b0a9],
+  // Incheon Line 1: pale head over sky blue (23512, 18536), its successor with
+  // a yellow number (1150, 23991), and the lantern pillars of Songdo (19016, 24858).
+  sky:['#5f8fcb','#dedccb',0x5f8fcb],aqua:['#2f9fd0','#f2c62a',0x2f9fd0],plum:['#41343b','#e79a35',0x41343b],
+  // Slate all the way up, only the number is yellow (18601, 19015).
+  slate:['#46494e','#46494e',0x46494e]} as const
+/** Bodies of the four pillars of Incheon Line 1, 128 by 1024. */
+function incheonPillar(c:CanvasRenderingContext2D,e:Exit,colour:'sky'|'aqua'|'plum'|'slate'){
+  const [paint,cap]=kits[colour],w=128,h=1024
+  const text=(t:string,y:number,size:number,color:string,width=w-16)=>{
+    c.fillStyle=color;c.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,w/2,y,width)
+  }
+  const down=(t:string,from:number,to:number,size:number,color:string)=>{
+    const chars=Array.from(t),pitch=Math.min(size*1.12,(to-from)/chars.length)
+    chars.forEach((k,i)=>text(k,from+pitch*(i+.5),Math.min(size,pitch*.92),color))
+    return from+pitch*chars.length
+  }
+  c.textAlign='center';c.textBaseline='middle'
+  c.fillStyle=paint;c.fillRect(0,0,w,h)
+  if(colour==='sky'){
+    c.fillStyle=cap;c.fillRect(0,0,w,344)
+    c.strokeStyle='#2c2e30';c.lineWidth=7;c.beginPath();c.arc(w/2,64,27,.5,Math.PI*2);c.stroke()
+    c.beginPath();c.moveTo(w/2-4,64);c.lineTo(w/2+36,64);c.stroke()
+    down('지하철',116,330,58,'#2c2e30')
+    c.fillStyle='#f4f4ef';c.beginPath();c.arc(w/2,440,40,0,Math.PI*2);c.fill()
+    text(e.exit,442,56,paint,60)
+    text(e.en,down(e.station,502,900,72,'#f4f4ef')+26,20,'#f4f4ef')
+  }else if(colour==='aqua'){
+    c.fillStyle=cap;c.fillRect(0,0,w,140);text(e.exit,72,104,'#26282a')
+    c.fillStyle='#eef0ee';c.fillRect(0,140,w,330)
+    down(e.station,160,460,62,'#26282a')
+    c.fillStyle='#eef0ee';c.beginPath();c.arc(w/2,556,38,0,Math.PI*2);c.fill()
+    text(e.en,650,20,'#eef0ee')
+  }else if(colour==='slate'){
+    c.fillStyle='#8f95b8';c.fillRect(42,30,44,46);c.fillRect(36,84,56,6)
+    c.fillStyle=paint;c.fillRect(48,40,32,15)
+    c.fillStyle='#c9ccce';c.fillRect(18,112,w-36,2)
+    text(e.exit,162,84,'#f0b51e')
+    text(e.en,down(e.station,214,470,62,'#f0eee8')+28,18,'#d5d8da')
+    c.fillStyle='#e9ebea';c.fillRect(26,560,76,34)
+    c.fillStyle='#8f9fd4';c.fillRect(20,664,w-40,26)
+    c.fillStyle='#3a3d41';for(let y=706;y<h;y+=14)c.fillRect(0,y,w,4)
+  }else{
+    c.fillStyle=cap;c.fillRect(0,0,w,120)
+    c.fillStyle='#2b2426';c.fillRect(38,28,52,46);c.fillRect(32,84,64,7)
+    c.fillStyle=cap;c.fillRect(45,38,38,16)
+    // The lantern: lit panes between thin frames.
+    c.fillStyle='#d9cfae';c.fillRect(0,132,w,168)
+    c.fillStyle='#8d7a62';for(const y of [120,176,232,288])c.fillRect(0,y,w,10)
+    c.strokeStyle='#f0eee8';c.lineWidth=5;c.beginPath();c.arc(w/2,372,32,0,Math.PI*2);c.stroke()
+    text(e.exit,374,44,'#f0eee8',48)
+    text(e.en,down(e.station,424,900,64,'#f0eee8')+24,20,'#f0eee8')
+  }
+}
+const arms=new Set(shapes.arm.flatMap(row=>{const [station,...exits]=row.split(' ');return exits.map(n=>station+'/'+n)}))
+/** Blue name sign that reaches over open steps from one dark post, as at
+ * Siheung City Hall (photographs 27267, 19328). Sizes are estimates. */
+function armSign(b:Batch,e:Exit,s:Site,side:number,key:string){
+  const front=-e.length/2,u=-side*(e.width/2+.12),dark=0x4a4d50,y=Math.min(0,s.ground(u,front+.3)),long=2.5
+  s.box('paint',u,(y+2.95)/2,front+.3,.2,2.95-y,.24,dark)
+  s.box('paint',u+side*long/2,2.93,front+.3,long,.07,.2,dark)
+  if(!b.kit.has(key))b.kit.sign(key,canvasMap(640,112,(c,w,h)=>{
+    c.fillStyle='#2456a8';c.fillRect(0,0,w,h);c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#8fc31f';c.beginPath();c.arc(62,h/2,32,0,Math.PI*2);c.fill()
+    const text=(t:string,x:number,y:number,size:number,width:number,weight=700)=>{
+      c.fillStyle='#f5f7fa';c.font=weight+' '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,x,y,width)
+    }
+    text('서해선',62,h/2+1,17,56);text(e.station,232,h/2+2,56,230);text(e.en,432,h/2+2,20,150,500)
+    text('출입구',538,h/2+2,18,50,500);text(e.exit,600,h/2+3,64,50)
+  }))
+  b.ownSign(key)
+  s.box(key,u+side*long/2,2.65,front+.3,long-.1,.44,.1,0xffffff)
+}
 /** Free-standing exit pillar with a yellow head beside the mouth. Korail
  * stations of the Ilsan, Gwacheon and Ansan lines have the blue one. */
-export function exitPole(b:Batch,e:Exit,s:Site,colour:'teal'|'black'|'blue',key:string){
+export function exitPole(b:Batch,e:Exit,s:Site,colour:keyof typeof kits,key:string){
   const [left,right,ahead]=e.apron,front=-e.length/2
   let u=0,v=front+.45
   if(right>=.95)u=e.width/2+.55
   else if(left>=.95)u=-e.width/2-.55
   else if(ahead>=1.6){u=e.width/2-.24;v=front-Math.min(ahead-.4,2.8)}
   else return false
-  const black=colour==='black'
-  if(!b.kit.has(key))b.kit.sign(key,canvasMap(128,black?1024:640,(c,w,h)=>{
-    const body=black?'#25242b':colour==='blue'?'#2456a8':'#1f5a60',text=(t:string,y:number,size:number,color:string,width=w-16)=>{
+  // The pillar of the glass dome stands outside, by its front steps.
+  if(shapes.dome.includes(e.station+' '+e.exit)){u=-4.5;v=front-3.2}
+  const black=colour!=='teal'&&colour!=='blue',[paint,cap,solid]=kits[colour]
+  if(!b.kit.has(key))b.kit.sign(key,canvasMap(128,colour==='amber'?704:black?1024:640,(c,w,h)=>{
+    const text=(t:string,y:number,size:number,color:string,width=w-16)=>{
       c.fillStyle=color;c.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,w/2,y,width)
     }
-    c.fillStyle=body;c.fillRect(0,0,w,h)
+    if(colour==='sky'||colour==='aqua'||colour==='plum'||colour==='slate')return incheonPillar(c,e,colour)
+    c.fillStyle=paint;c.fillRect(0,0,w,h)
     c.textAlign='center';c.textBaseline='middle'
     const head=black?128:190
-    c.fillStyle='#f0b51e';c.fillRect(0,0,w,head)
+    c.fillStyle=cap;c.fillRect(0,0,w,head)
     // A plain front view of a train.
     c.fillStyle='#26272a';c.fillRect(36,24,56,60);c.fillRect(30,94,68,7)
-    c.fillStyle='#f0b51e';c.fillRect(44,36,40,20);c.fillRect(44,67,9,8);c.fillRect(75,67,9,8)
-    if(black){text(e.exit,188,84,'#f0b51e');text('EXIT',252,25,'#f0eee8')}
+    c.fillStyle=cap;c.fillRect(44,36,40,20);c.fillRect(44,67,9,8);c.fillRect(75,67,9,8)
+    if(colour==='amber')text(e.exit,196,84,'#f3efe6')
+    else if(black){text(e.exit,188,84,'#f0b51e');text('EXIT',252,25,'#f0eee8')}
     else text(e.exit,146,72,'#26272a')
-    const name=Array.from(e.station),top=black?320:222,room=(black?330:300),pitch=Math.min(74,room/name.length)
+    const name=Array.from(e.station),top=colour==='amber'?282:black?320:222,room=black?330:300,pitch=Math.min(74,room/name.length)
     name.forEach((t,i)=>text(t,top+pitch*(i+.5),Math.min(64,pitch*.92),'#f5f4ee'))
     text(e.en,top+pitch*name.length+30,20,'#f5f4ee')
   }))
   b.ownSign(key)
+  if(arms.has(e.station+'/'+e.exit))armSign(b,e,s,Math.sign(u)||1,key+' arm')
   const y=s.ground(u,v)
-  if(black){
-    s.box('rubber',u,y+1.86,v,.44,3.72,.44,0x25242b)
+  if(colour==='amber'){
+    // Pale stone up to the printed half, taller than the roofs (19302, 27257).
+    s.box('base',u,y+1.12,v,.44,2.24,.44,solid)
+    s.box(key,u,y+3.4,v,.455,2.4,.455,0xffffff)
+    s.box('rubber',u,y+4.62,v,.47,.05,.47,0x4b4640)
+  }else if(black){
+    s.box('rubber',u,y+1.86,v,.44,3.72,.44,solid)
     s.box(key,u,y+1.9,v,.455,3.6,.455,0xffffff)
-    s.box('rubber',u,y+3.73,v,.47,.06,.47,0x25242b)
+    s.box('rubber',u,y+3.73,v,.47,.06,.47,solid)
   }else{
     b.rod('steel',s.point(u,y-.1,v),s.point(u,y+2,v),.075,0x8f9794)
     s.box(key,u,y+2.98,v,.42,2.1,.42,0xffffff)
     s.box('steel',u,y+4.045,v,.44,.03,.44,0xc9a02c)
-    s.box('rubber',u,y+1.92,v,.44,.03,.44,0x1c3c40)
+    s.box('rubber',u,y+1.92,v,.44,.03,.44,solid)
   }
   return true
 }

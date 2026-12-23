@@ -2,6 +2,7 @@ import type {Platform} from '../../course.ts'
 import {HALF,type Batch,type ProfilePoint} from '../geometry.ts'
 import {gapAt,sidingAt} from '../way.ts'
 import {kiosk} from './sangbong.ts'
+import {deckReach} from './bridge-hall.ts'
 import {croftBay,croftHall,undercroft} from './undercroft.ts'
 import {supports,suspension} from '../catenary.ts'
 import {platformEnd} from '../turnout.ts'
@@ -234,7 +235,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
   const croft=undercroft(c,st),clear=croft||6
   const spans=cut?[[a,access-clear],[access+clear,z]]:[[a,z]]
   if(croft){
-    croftHall(b,st,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
+    if(!deckReach(c,st))croftHall(b,st,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
     for(const {left,right} of aprons)for(const s of [-1,1]){
       const ends=[access+s*6.1,access+s*croft].sort((p,q)=>p-q)
       croftBay(b,st,ends[0],ends[1],left,right,f)

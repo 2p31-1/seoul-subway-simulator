@@ -248,16 +248,17 @@ export class Course {
   before(d:number){return this.stations[range(this.stations,d)]}
   nearest(d:number){const first=this.before(d),second=this.stations[first.index+1]; return d-first.d<second.d-d?first:second}
   surfaceLevel(d:number){
+    // The land beside a cut is known in more detail than the ground of its leg.
+    for(const leg of this.track.surface??[])if(d>=leg[0][0]&&d<=leg.at(-1)![0]){
+      const i=Math.max(1,leg.findIndex(p=>p[0]>=d)),p=leg[i-1],q=leg[i]
+      return mix(p[1],q[1],(d-p[0])/(q[0]-p[0]))
+    }
     const land=this.track.ground
     if(land){
       let i=1
       while(i<land.length-1&&land[i][0]<d)i++
       const [a,b]=[land[i-1],land[i]]
       return mix(a[1],b[1],clamp((d-a[0])/(b[0]-a[0]),0,1))
-    }
-    for(const leg of this.track.surface??[])if(d>=leg[0][0]&&d<=leg.at(-1)![0]){
-      const i=Math.max(1,leg.findIndex(p=>p[0]>=d)),p=leg[i-1],q=leg[i]
-      return mix(p[1],q[1],(d-p[0])/(q[0]-p[0]))
     }
     const a=this.before(d),b=this.stations[a.index+1]
     return mix(a.ground??0,b.ground??0,clamp((d-a.d)/(b.d-a.d),0,1))
