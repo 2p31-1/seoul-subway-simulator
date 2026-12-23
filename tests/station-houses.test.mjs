@@ -23,7 +23,7 @@ class Land{
 const labels={korail:true,ads:[],nameFor:()=>'',exterior:'exterior'}
 
 test('Station houses, forecourts and viaduct storeys read the terrain they stand on',()=>{
-  for(const key of ['Kf','Kc'])for(const dir of [1,-1]){
+  for(const key of ['Kf','Kc','KcS','KcN','KcD'])for(const dir of [1,-1]){
     const c=course(key,dir)
     vergeLand.set(c,new Land())
     let paved=0,storeys=0
@@ -46,7 +46,7 @@ test('Station houses, forecourts and viaduct storeys read the terrain they stand
       viaductStorey(b,st,-6,10,st.d-90,st.d+90,1.1,labels)
       storeys++
     }
-    assert.ok(paved>50,`${key} ${dir}: ${paved} paving squares`)
+    assert.ok(paved>(/Kc[ND]/.test(key)?30:50),`${key} ${dir}: ${paved} paving squares`)
     assert.equal(storeys,key==='Kf'?2:0)
   }
 })
