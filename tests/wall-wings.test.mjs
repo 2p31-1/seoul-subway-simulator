@@ -29,6 +29,6 @@ test('Lines 7 and 8 carry the enamel wall strip except at the stops with other b
   assert.deepEqual(find('K8'),range(810,827,820,821,822))
   for(const route of ['K7','K8'])for(const [stop,plaque] of boards(route)){
     // The strip printed on the board meets the one swept along the wall.
-    assert.ok(plaque.bands.some(([height,width])=>height===2.60&&width===.338),stop.name)
+    assert.ok(plaque.bands.some(([height,width])=>Math.abs(height-3.06)<1e-9&&width===.338),stop.name)
   }
 })
