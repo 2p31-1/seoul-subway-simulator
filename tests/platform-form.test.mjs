@@ -639,3 +639,12 @@ test('lamps at Yongmasan turn along the platform where it narrows',()=>{
   assert.ok(broad.length>10&&narrow.length>10)
   assert.ok(broad.every(p=>p.w===m.form.lampSpan&&p.l<.3));assert.ok(narrow.every(p=>p.w<.3&&p.l>1))
 })
+
+test('the column at the step of the wall is square at Soongsil University',()=>{
+  const {m,posts}=columns('K7','738')
+  for(const s of [1,-1]){
+    const row=posts.filter(p=>(p.x<m.gap/2)===(s>0)).sort((p,q)=>(q.d-p.d)*s),step=m.form.jut[0]
+    assert.ok(row.length>3&&row[0].flat&&row[0].d*s<step&&row[0].d*s>step-6.7,String(s))
+    assert.ok(row.slice(1).every(p=>!p.flat),String(s))
+  }
+})

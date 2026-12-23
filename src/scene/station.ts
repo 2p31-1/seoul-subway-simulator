@@ -1021,7 +1021,7 @@ export class Station {
       const far=row?column:this.isle?behind+e+2.5:s<0?gap-line:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
-      const beside=d>stairs-11&&d<stairs+20
+      const beside=d>stairs-11&&d<stairs+(this.form?.stepPost?25:20)
       const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside||
         finish.posts==='foot'&&(single||after(i))
       if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
@@ -1058,7 +1058,9 @@ export class Station {
         const byDown=!!down&&d>down.from-1&&d<down.to+1
         // Square piers, often in another colour, carry the edge of the stairs.
         const pier=!isle&&d>stairs-1&&d<stairs+10?this.form?.beside:undefined
-        const square=byDown||gate&&mouth?.[2]!=='round'||pier!==undefined
+        // The last column stands square in front of the step of the wall.
+        const last=!isle&&!!this.form?.stepPost&&(d-st.d)*(x===line?1:-1)>this.form.jut![0]-6.7
+        const square=byDown||last||gate&&mouth?.[2]!=='round'||pier!==undefined
         const round=beyond>0&&after(i)&&!this.form?.afterSquare||drum>0||!square&&(detail.round??defaultRound)
         const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:mouth&&square?.34:finish?finish.radius*(round?1:gate?.55:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles

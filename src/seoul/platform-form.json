@@ -198,7 +198,7 @@
  {"route":"K7","ids":["726"],"narrowAt":[1.8]},
  {"route":"K7","ids":["735"],"narrowAt":[1.15]},
  {"route":"K7","ids":["737"],"narrowAt":[0.4]},
- {"route":"K7","ids":["738"],"narrowAt":[0.55]},
+ {"route":"K7","ids":["738"],"narrowAt":[0.55],"stepPost":true},
  {"route":"K7","ids":["745"],"narrowAt":[1.2]},
  {"route":"K7","ids":["747"],"narrowAt":[1.5]},
  {"route":"K7","ids":["758"],"narrowAt":[1.9]},
