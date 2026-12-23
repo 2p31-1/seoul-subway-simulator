@@ -589,8 +589,9 @@ const white:DoorFinish={head:0xf0f1ee,frame:0xe4e5e1,glass:0x6f7d7c}
 // Ui-Sinseol Line: charcoal head over a lime strip, white frames and a red
 // bar on smoked glass at all thirteen stations.
 const lime:DoorFinish={head:0x4a5156,frame:0xe0e2e1,glass:0x6d787c,strip:.105,bar:0xb23a40}
-// Gyeongui Line below ground: grey head, near-black frames, smoked glass.
-const smoked:DoorFinish={head:0x7b8187,frame:0x474b50,glass:0x6a7577}
+// Gyeongui Line below ground: satin grey head and posts, smoked glass
+// (205, 5245, 4887, 5263).
+const smoked:DoorFinish={head:0xa9aaad,frame:0x8b8d90,glass:0x5f686a}
 const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Byeollae extension: warm grey frames around dark glass. */
 const taupe:DoorFinish={head:0xe4e0da,frame:0xb3aaa2,glass:0x5d666b}
