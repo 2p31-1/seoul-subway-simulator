@@ -258,7 +258,7 @@
   {"route": "K5", "ids": ["543"], "wall": "#d8c3b0", "floor": "#c1ab9b", "inlay": "#a39a92", "post": "#e6e4de", "tiled": true},
   {"route": "K5", "ids": ["546"], "pattern": "patch", "wall": "#dcc78e", "floor": "#d8c29a", "inlay": "#7d6a62", "post": "#e6e4da", "ceiling": "#c9ab6c", "lights": "line", "tiled": true},
   {"route": "K5", "ids": ["547"], "wall": "#d6cdb4", "floor": "#a8a390", "inlay": "#d8d4c4", "post": "#4a4038", "ceiling": "#3c3a38"},
-  {"route": "K5", "ids": ["552"], "wall": "#d9dad6", "floor": "#a3a19c", "inlay": "#6d6c6a", "post": "#e4e5e2", "ceiling": "#cfcdbd", "shell": "panel"},
+  {"route": "K5", "ids": ["552"], "wall": "#d9dad6", "floor": "#a3a19c", "inlay": "#6d6c6a", "post": "#e4e5e2", "ceiling": "#cfcdbd", "shell": "panel", "coffer": true, "girth": 0.62},
   {"route": "K5", "ids": ["553"], "pattern": "patch", "wall": "#e0ddd2", "floor": "#d6b9a4", "inlay": "#a9694c", "post": "#e2dfd6", "ceiling": "#c79f7c", "tiled": true},
   {"route": "K5", "ids": ["554"], "wall": "#d9dad4", "floor": "#b5b1a8", "post": "#dcdcd6", "column": "round", "girth": 0.7},
   {"route": "K5", "ids": ["555"], "wall": "#e0e0da", "floor": "#c4c1b8", "post": "#e2e1da", "column": "round", "girth": 0.7},

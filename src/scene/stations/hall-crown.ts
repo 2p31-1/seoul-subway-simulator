@@ -1,4 +1,6 @@
+import type * as T from 'three'
 import type {Batch} from '../geometry.ts'
+import {airOutlet} from './platform-form.ts'
 
 // Ticket halls of the Byeollae extension of Line 8 (2024) have one large
 // feature in the ceiling over the open area:
@@ -91,5 +93,34 @@ export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:
       if(clear(d))hoop(d,x,r)
     }
     for(let x=o.x-o.rx;x<=o.x+o.rx+.1;x+=2.1)b.pipe('steel',o.d-o.rd-9,o.d+o.rd+2,x,h-.16,.05,0x3c3d3f)
+  }
+}
+
+/** Height of the flat tops above the ridges. */
+export const cofferRise=.38
+/** Square pyramids sunk in a pale concrete ceiling, with a vent in every other
+ * flat top. The tubes hang from the ridges between them, three metres apart
+ * from the gates on. Photographs 26064 and 33943 of Godeok. */
+export function coffers(b:Batch,a:number,z:number,gate:number,left:number,right:number,top:number,color:T.Color,panels:(u:number,v:number,l:number,r:number)=>void){
+  const n=Math.max(3,Math.round((right-left)/2.8)),wide=(right-left)/n,ridge=.09
+  const from=gate-Math.floor((gate-a-.2)/3)*3,count=Math.floor((z-.2-from)/3),to=from+count*3
+  panels(a,from,left,right);panels(to,z,left,right)
+  const shade=(k:number)=>color.clone().multiplyScalar(k)
+  const [flat,lit,dim]=[shade(1.6),shade(1.9),shade(1.35)]
+  // Where the layout is mirrored the corners run the other way round.
+  const down=b.course.layoutSign(gate)>0
+  const face=(p:T.Vector3,q:T.Vector3,r:T.Vector3,s:T.Vector3,c:T.Color)=>down?b.quad('base',p,q,r,s,c):b.quad('base',s,r,q,p,c)
+  for(let i=0;i<count;i++)for(let k=0;k<n;k++){
+    const u=from+i*3,v=u+3,l=left+k*wide,r=l+wide,q=wide*.3
+    const at=(d:number,x:number,h:number)=>b.coord(d,x,top+h)
+    const ring=[[u,l],[u,r],[v,r],[v,l]] as const,foot=[[u+ridge,l+ridge],[u+ridge,r-ridge],[v-ridge,r-ridge],[v-ridge,l+ridge]] as const
+    const head=[[u+.95,l+q],[u+.95,r-q],[v-.95,r-q],[v-.95,l+q]] as const
+    for(let j=0;j<4;j++){
+      const m=(j+1)%4
+      face(at(...ring[m],0),at(...ring[j],0),at(...foot[j],0),at(...foot[m],0),flat)
+      face(at(...foot[m],0),at(...foot[j],0),at(...head[j],cofferRise),at(...head[m],cofferRise),j%2?dim:lit)
+    }
+    face(at(...head[3],cofferRise),at(...head[2],cofferRise),at(...head[1],cofferRise),at(...head[0],cofferRise),flat)
+    if((i+k)%2===0)airOutlet(b,'square',u+1.5,(l+r)/2,top+cofferRise)
   }
 }

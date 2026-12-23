@@ -9,7 +9,7 @@ import {nineBeds,nineCeiling,nineVault} from './stations/nine-ceiling.ts'
 import {ownCeiling,ownHall,type Post} from './stations/own-halls.ts'
 import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
-import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
+import {cofferRise,coffers,crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
 
@@ -162,7 +162,7 @@ type Top={crown?:Crown}
 /** Large wall panels where the platform has tiles, coloured bands across the
  * ceiling through the rows of columns, and an upper floor that looks down
  * into the high part over a glass or a barred railing. */
-type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars'}
+type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars',/** Deep pyramids in a concrete ceiling. */coffer?:boolean}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's.
@@ -172,7 +172,7 @@ type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boole
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,coffer:row.coffer,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
     crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
@@ -722,6 +722,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Hoops and the disc hang below a whole ceiling.
   const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
   if(recess)crownCeiling(oval,a,z,left,right,panels)
+  else if(paint.coffer)coffers(b,a,z,gate,left,right,top,lid,panels)
   else{panels(a,loft,left,right);panels(paint.gallery&&tall?loft-ledge:loft,z,left,right,top+tall)}
   const rim=above
   if(oval)hallCrown(b,paint.crown!,oval,top,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
@@ -766,7 +767,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const centre=middle&&k===7&&s>0,d=centre?oval.d:gate+s*3.9+s*k*7
     if(paint.column==='none'||d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
     for(const x of centre?[oval.x]:[left+off,right-off]){
-      const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=girth*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
+      const h=topAt(d-.8)-y+(centre&&recess?.28:paint.coffer?cofferRise:0),r=girth*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       if(oval&&!centre&&paint.crown!=='rings'&&inOval(oval,d,x,.6))continue
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
