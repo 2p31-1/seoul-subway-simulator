@@ -9,6 +9,8 @@ type Verge={
   at:(t:number,q:number,y:number)=>T.Vector3,edge:number,sign:number,side:number,
   from:number,to:number,width:number,yaw:number,lampAt:number,crossingAt:number,
   blocked:(d:number,r:number)=>boolean,seed:()=>number
+  /** Subway entrances on the walk. */
+  taken?:(x:number,z:number,r:number)=>boolean
 }
 
 // A road may run beside a cutting even when its pavement clears the track.
@@ -134,18 +136,20 @@ export function streetTrees(b:Batch,land:SeoulLand,clearance:Clearance,o:Verge){
     // (1.475–1.745 m) and the pedestrian side of the walk unobstructed.
     const p=at(d,edge+sign*(urban?.85:side+.85),urban?.146:0)
     if(onStreet(b.kit,p.x,p.z,urban?.73:2.1))continue
+    if(o.taken?.(p.x,p.z,urban?.9:1.3))continue
     const height=urban?(school?7.15:6.3)+seed()*1.74:4.7+seed()*4.1
     const width=urban?(school?4.24:3.45)+seed()*.67:height
     const y=streetTreeBase(land,clearance,p,width)
     if(y===undefined)continue
     if(urban){
-      if(y>p.y-.01||p.y-y>1.21)continue
+      // The pit is in the paving, which carries its own fill down to the soil.
+      if(y>p.y-.01)continue
       avenue(b,p,o,d,width,height,school)
     }else{
       tree(b,p.x,y,p.z,height,seed)
       if(seed()>.53){
         const other=at(d+1.76,edge+sign*(side+.64),0)
-        if(onStreet(b.kit,other.x,other.z,1.43))continue
+        if(onStreet(b.kit,other.x,other.z,1.43)||o.taken?.(other.x,other.z,1.3))continue
         const base=streetTreeBase(land,clearance,other,3.6)
         if(base!==undefined)tree(b,other.x,base,other.z,1.32+seed()*.74,seed,3.6,true)
       }

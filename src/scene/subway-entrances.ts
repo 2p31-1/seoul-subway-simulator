@@ -4,6 +4,7 @@ import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
+import {streetLiftRows} from './stations/street-lifts.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -21,6 +22,17 @@ export const entrances:readonly Entry[]=entries
 export function *entrancesNear(x:number,z:number){
   const u=Math.floor(x/176),v=Math.floor(z/176)
   for(let i=u-1;i<=u+1;i++)for(let j=v-1;j<=v+1;j++)yield* tiles.get(i+','+j)??[]
+}
+
+/** Whether a post of this radius stands in an entrance or on the paving
+ * people cross to reach its first step. */
+export function atEntrance(x:number,z:number,radius:number){
+  for(const e of entrancesNear(x,z)){
+    const dx=x-e.x,dz=z-e.z,s=Math.sin(e.yaw),c=Math.cos(e.yaw)
+    const u=dx*c-dz*s,v=dx*s+dz*c,ahead=Math.min(3,Math.max(1.6,e.apron[2]))
+    if(Math.abs(u)<e.width/2+radius&&v<e.length/2+radius&&v>-e.length/2-ahead-radius)return true
+  }
+  return streetLiftRows.some(e=>Math.hypot(x-e.x,z-e.z)<2.4+radius)
 }
 
 type Land=Pick<SeoulLand,'ground'|'onTrack'>
