@@ -178,7 +178,7 @@ test('colours of halls name real stations once',()=>{
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
       if(k==='gates'){assert.ok(['arms','steel'].includes(v));continue}
-      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
+      if(k==='column'){assert.ok(['round','square','none'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}

@@ -158,7 +158,7 @@ type Extra={gates?:'arms'|'steel',cladding?:'panel'|'brick'|'upright'|'course',g
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's. */
-type Column={column?:'round'|'square',shell?:'tile'|'panel'|'steel'}
+type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel'}
 type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string,hoops?:[number,number,string][]}&Partial<Record<typeof shades[number],string>>
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number,
   /** Hoops round every column: height above the floor, depth and colour. */
@@ -730,7 +730,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const middle=oval&&(paint.crown==='halo'||paint.crown==='drop')
   for(let k=0;k<8;k++)for(const s of [-1,1]){
     const centre=middle&&k===7&&s>0,d=centre?oval.d:gate+s*3.9+s*k*7
-    if(d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
+    if(paint.column==='none'||d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
     for(const x of centre?[oval.x]:[left+off,right-off]){
       if(paint.tree!==undefined&&!centre&&s>0&&(k===1||k===2)&&!flights.some(f=>Math.abs(x-f.x)<f.width/2+2&&d>w0-2&&d<w1+3)){
         treeColumn(b,d,x,y,topAt(d-.8)-y,paint.tree);continue

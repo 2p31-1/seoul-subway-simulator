@@ -2,8 +2,9 @@ import type {Course,Platform} from '../course.ts'
 import {Batch} from './geometry.ts'
 import {sidingAt} from './way.ts'
 
-// Lines 3 and 4 with stairs leading down from the platform.
-const lineStairs=new Set(['314','316','319','409','410','411','412','431','444','446','447'])
+// Lines 3 and 4 with stairs leading down from the platform, and Yongdap,
+// whose hall is at street level under the tracks (19105, 27099, 34472).
+const lineStairs=new Set(['211-1','314','316','319','409','410','411','412','431','444','446','447'])
 const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시티','워터파크','용유','소요산','청산','부평','동암','주안','동인천','세류','세마','덕정','덕계','녹양','가능','동두천중앙','지행','양주','아산','탕정','온양온천','망월사','도봉','방학','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주',
   '검단오류','왕길','검바위','인천대공원','고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월','어천',
@@ -103,15 +104,24 @@ export const apronHoles=(aprons:readonly {left:number,right:number}[]):[number,n
   aprons.map(({left,right}):[number,number]=>[(left+right)/2-1.08,(left+right)/2+1.08]).sort((p,q)=>p[0]-q[0])
 
 // A solid ticket hall under the platforms, with a shaft left for each flight
-// and for the passage at its foot. Wells are sorted across the line.
-export function aroundWells(b:Batch,wells:readonly (readonly [number,number])[],access:number,key:string,d:number,x:number,y:number,w:number,h:number,l:number,color:number){
+// and for the passage at its foot. Wells are sorted across the line. A hall
+// that can be walked in leaves its own room open.
+export type Room={from:number,to:number,left:number,right:number,low:number,high:number}
+export function aroundWells(b:Batch,wells:readonly (readonly [number,number])[],access:number,key:string,d:number,x:number,y:number,w:number,h:number,l:number,color:number,room?:Room){
+  const solid=(u:number,v:number,p:number,q:number,low=y-h/2,high=y+h/2)=>{
+    if(v-u>.01&&q-p>.01&&high-low>.01)b.box(key,(u+v)/2,(p+q)/2,(low+high)/2,q-p,high-low,v-u,color)
+  }
   const a=d-l/2,z=d+l/2,left=x-w/2,right=x+w/2
   const lo=Math.max(a,access-7),hi=Math.min(z,access+7+passageRun)
   const cut=wells.filter(([p,q])=>q>left&&p<right)
-  if(hi<=lo||!cut.length){b.box(key,d,x,y,w,h,l,color);return}
   const part=(u:number,v:number,p:number,q:number)=>{
-    if(v-u>.01&&q-p>.01)b.box(key,(u+v)/2,(p+q)/2,y,q-p,h,v-u,color)
+    const low=y-h/2,high=y+h/2
+    if(!room||u>=room.to||v<=room.from||p>=room.right||q<=room.left||low>=room.high||high<=room.low)return solid(u,v,p,q)
+    const s=Math.max(u,room.from),e=Math.min(v,room.to),m=Math.max(p,room.left),n=Math.min(q,room.right)
+    solid(u,s,p,q);solid(e,v,p,q);solid(s,e,p,m);solid(s,e,n,q)
+    solid(s,e,m,n,low,Math.min(high,room.low));solid(s,e,m,n,Math.max(low,room.high),high)
   }
+  if(hi<=lo||!cut.length)return part(a,z,left,right)
   part(a,lo,left,right);part(hi,z,left,right)
   let from=left
   for(const [p,q] of cut){part(lo,hi,from,p);from=Math.max(from,q)}

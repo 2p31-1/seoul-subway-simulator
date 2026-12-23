@@ -4,6 +4,7 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {underpassSteps} from '../platform-access.ts'
 import {platformAccess} from '../turnout.ts'
+import {stationHall} from '../concourse.ts'
 import {elevated,finish,lineTwoHall,repeats,stairAxis,stairHalf,stairOffset,type Elevated} from './line2-finish.ts'
 
 type Signs=ReturnType<typeof signs>
@@ -294,8 +295,12 @@ function lower(b:Batch,st:Platform,x:(u:number)=>number,axis:number){
   // The ledge narrows beside the steps to stay out of their opening.
   for(const [u,v,q] of [[st.d-st.half,st.d-7,.75],[st.d-7,st.d+7,stairOffset-stairHalf-.03],[st.d+7,st.d+st.half,.75]])
     b.sweep('cement',u,v,[[x(-.12),-.91],[x(-.12),-1.48],[x(q),-1.48]],0x94948d,1.85)
-  b.sweep('cement',a,z,[[x(.22),-1.48],[x(.22),-4.93],[axis,-4.93]],0xc0beb3,2)
-  b.sweep('steel',a,z,[[x(.19),-2.2],[x(.19),-3.7]],0x4d646b)
+  b.sweep('cement',a,z,[[x(.22),-1.48],[x(.22),-2.2]],0xc0beb3,2)
+  b.sweep('cement',a,z,[[x(.22),-3.7],[x(.22),-4.93],[axis,-4.93]],0xc0beb3,2)
+  // Real glass where the ticket hall has windows behind it.
+  const hall=stationHall(st),[from,to]=hall?.windows?[hall.a,hall.z]:[z,z]
+  for(const [key,u,v,color] of [['steel',a,from,0x4d646b],['glass',from,to,0x6d868d],['steel',to,z,0x4d646b]] as const)
+    if(v>u)b.sweep(key,u,v,[[x(.19),-2.2],[x(.19),-3.7]],color)
   for(let j=-28;j<=28;j++)b.box('base',st.d+j*1.73,x(.16),-2.95,.07,1.6,.07,0x5b5650)
   for(const h of [-2.2,-3.7])b.sweep('base',a,z,[[x(.1),h-.05],[x(.1),h+.05],[x(.22),h+.05]],0xb3b1a7)
 }

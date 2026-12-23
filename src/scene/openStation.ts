@@ -54,10 +54,10 @@ import {incheon1,incheon1Station} from './stations/incheon1.ts'
 import {incheon2,incheon2Station} from './stations/incheon2.ts'
 import {stationFront} from './stations/station-front.ts'
 import {screened,wellScreen} from './stations/well-screen.ts'
-import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof,steelRoom,waitingBooth} from './stations/line-sheds.ts'
+import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedUnderDeck,shedInset,valley,vaulted,vaultRoof,steelRoom,waitingBooth} from './stations/line-sheds.ts'
 import {platformLift,platformLifts,postStripes,wallLocker,wallLockers} from './stations/line34-props.ts'
 import {everline,everlineStation} from './stations/everline.ts'
-import {elevated,finish,lineTwoLook,repeats} from './stations/line2-finish.ts'
+import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {campusPlatforms} from './stations/line2-campus.ts'
 import {lineTwoElevated} from './stations/line2-elevated.ts'
 import {seohae,seohaeStation} from './stations/seohae.ts'
@@ -78,7 +78,7 @@ import {cheongnyangni,cheongnyangniHall,hallDeck} from './stations/cheongnyangni
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
 import {hallHoles,stationHall,type Hall} from './concourse.ts'
-import {deckShell,planDeckHall,planIslandHall,planUnderHall,underDeckHall} from './stations/bridge-hall.ts'
+import {deckReach,deckShell,planDeckHall,planIslandHall,planUnderHall,underDeckHall} from './stations/bridge-hall.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {planULineHall} from './stations/uline-hall.ts'
@@ -478,6 +478,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     return
   }
   if(elevated(b.course,st)&&aprons.length===2){
+    planUnderHall(b.course,st,aprons,f,platformAccess(b.course,st),aprons.map(p=>stairAxis(p.left,p.right,p.fence)))
     lineTwoElevated(b,st,aprons,labels,f,gap)
     catenary(b,st,aprons[0].left,aprons[1].right,false,true)
     return
@@ -513,7 +514,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const access=gwanggyo?hall+5:gyeongwonAccess(b.course,st)??platformAccess(b.course,st)
   const university=konkuk(b.course,st)
   const island=sangbong(b.course.line.code,st.stop.code)
-  if(!island&&!university&&access===st.d&&!planULineHall(b.course,st,aprons,f))planUnderHall(b.course,st,aprons,f)
+  if(!island&&!university&&(access===st.d||b.course.line.code==='Kh')&&!planULineHall(b.course,st,aprons,f))planUnderHall(b.course,st,aprons,f,access)
+  // Konkuk University has stairs near both ends; the hall follows the last.
+  if(university)planUnderHall(b.course,st,aprons,f,konkukAccess(st)[1])
   if(island&&aprons.length===1)planIslandHall(st,aprons[0],sangbongWells(b.course,st)[0],f)
   const entrances=university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
@@ -882,7 +885,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(const x of xs){
         const samdong=gyeonggang&&st.stop.code==='K412'
         const drum=typeof cover?.posts==='number'
-        const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:samdong?.3:(st.stop.code==='K111'||seobinggo)&&b.course.line.code==='Kc'?.36:own?.shaft!==undefined?own.shaft:own?.polished?.3:lobby?stairBay?.26:.45:.192,top=lobby?!stairBay&&Math.abs(d-st.d)<hallDeck.reach-1?hallDeck.under:h:cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
+        const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:samdong?.3:(st.stop.code==='K111'||seobinggo)&&b.course.line.code==='Kc'?.36:own?.shaft!==undefined?own.shaft:own?.polished?.3:lobby?stairBay?.26:.45:.192,top=lobby?!stairBay&&Math.abs(d-st.d)<hallDeck.reach-1?hallDeck.under:h:cover?underDeckHall(b.course,st,d)?6.46:above(x)-(cover.column?.02:.2):bow||web?h+.1:h
         if(seongsu){
           // Polished sleeves to just above the signs, green steel beyond.
           const sleeve=f+2.72
@@ -1105,9 +1108,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
     else if(!belowConcourse(st)){
       // Somebody on foot can go up into most of the buildings over the tracks.
-      const upper=planDeckHall(b,st,aprons,lo,hi)
-      if(upper)deckShell(b,st,lo,hi,upper,fascia)
-      overpass(b,hall,...bridgeSpan(b.course,st,lo,hi),fascia,false,hallLook(b.course,st),upper)
+      const span=bridgeSpan(b.course,st,lo,hi),upper=planDeckHall(b,st,aprons,...span)
+      if(upper)deckShell(b,st,...span,upper,fascia)
+      overpass(b,hall,...span,fascia,false,hallLook(b.course,st),upper)
     }
     stationHouses(b,st,labels)
     neighbours(b,st,f)
@@ -1133,7 +1136,16 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(seongsu)greenShed(b,st,lo,hi,f)
   else if(cover){
     const deck=(dir:number)=>platformDetails(b.course.line.code,st.stop.code,dir).ceiling??common.ceiling
-    buildLineShed(b,cover,aprons,lo,hi,a,z,f,st.siding?[common.ceiling,common.ceiling]:[deck(b.course.dir),deck(-b.course.dir)])
+    const ceilings=st.siding?[common.ceiling,common.ceiling] as const:[deck(b.course.dir),deck(-b.course.dir)] as const
+    const upper=planDeckHall(b,st,aprons,lo,hi),reach=deckReach(b.course,st)
+    if(upper&&reach){
+      // Surisan. The roof stops at both ends of the building over the tracks.
+      const u=st.d+reach[0],v=st.d+reach[1]
+      buildLineShed(b,cover,aprons,lo,hi,a,u,f,ceilings);buildLineShed(b,cover,aprons,lo,hi,v,z,f,ceilings)
+      shedUnderDeck(b,cover,aprons,lo,hi,u,v,f,6.46)
+      deckShell(b,st,lo,hi,upper,fascia)
+      overpass(b,hall,lo,hi,fascia,false,hallLook(b.course,st),upper)
+    }else buildLineShed(b,cover,aprons,lo,hi,a,z,f,ceilings)
   }else if(arch){
     const rib=common.beam??0x275b49
     curvedCanopy(b,a,z,lo-.74,hi+.74,5.95,2.68,rib,true)
@@ -1327,7 +1339,12 @@ export function overpass(b:Batch,d:number,left:number,right:number,fascia:number
   const x=(left+right)/2,span=right-left+(inset?0:2.6)
   if(look?.vault)hallVault(b,d,x,span+.6,look.vault)
   const gable=look?.gable
-  if(look&&gable)hallGable(b,d,x,{...look,gable})
+  if(look&&gable){
+    // It stands at the ends of the hollow building, clear of the hall.
+    const ends=upper&&[upper.a-.5,Math.max(upper.z+2.1,d)]
+    if(ends)hallGable(b,(ends[0]+ends[1])/2,x,{...look,gable},(ends[1]-ends[0])/2+.59)
+    else hallGable(b,d,x,{...look,gable})
+  }
   if(!hollow){
     b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
     b.box('base',d,x,9.69,span-.44,4.33,13.62,look?.wall??0x9c9fa1)
@@ -2019,7 +2036,7 @@ export function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolea
     const soffit=underHall?6.46:hub?yongsanCeiling((d-st.d)*c.dir):0
     for(const x of new Set(roads)){
       const t=galmae?2*(x-left-.83)/(right-left-1.66)-1:2*(x-min)/(max-min)-1
-      const hanger=dome?dome.at(x)-.25:bosan?7.55:shed?shedHeight(shed,reach,Math.abs(x-(left+right)/2))-.1:vault||soffit||(dobong?dobongsanChord(x,min,max):st.stop.name==='성수'?
+      const hanger=dome?dome.at(x)-.25:bosan?7.55:shed&&!underDeckHall(c,st,d)?shedHeight(shed,reach,Math.abs(x-(left+right)/2))-.1:vault||soffit||(dobong?dobongsanChord(x,min,max):st.stop.name==='성수'?
         greenRoofHeight(left,right,x):
         Math.max(top+.1,5.95+2.68*(1-t*t)))
       if(bosan&&stationSurvey(c.line.code,st.stop.code).brace)for(const k of [-1,1])

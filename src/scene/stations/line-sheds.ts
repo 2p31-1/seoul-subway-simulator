@@ -291,6 +291,15 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
   }
 }
 
+/** Platforms where the building over the tracks interrupts the roof: only
+ * the outer walls go on, up to its floor, and rods to the lamp channels. */
+export function shedUnderDeck(b:Batch,shed:Shed,aprons:readonly {left:number,right:number}[],lo:number,hi:number,a:number,z:number,f:number,soffit:number){
+  const c=(lo+hi)/2,r=(hi-lo)/2,n=Math.ceil((z-a)/shed.bay),pitch=(z-a)/n
+  if(shed.wall)for(const k of [-1,1])wall(b,shed.wall,u=>c+k*u,r,a,z,f,soffit,n)
+  for(const {left,right} of aprons)for(let i=0;i<n;i++)for(const k of [-1,1])
+    b.box('steel',a+(i+.5)*pitch,(left+right)/2+k*((right-left)/2-1.08),(soffit+shed.hang)/2,.028,soffit-shed.hang,.028,0x6c7173)
+}
+
 function wall(b:Batch,w:NonNullable<Shed['wall']>,x:(u:number)=>number,r:number,a:number,z:number,f:number,eave:number,n:number){
   // The skin stands proud of the platform slab behind it.
   const face=x(r-.12),out=x(r+.045)

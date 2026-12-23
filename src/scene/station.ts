@@ -65,7 +65,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {deckDress} from './stations/bridge-hall.ts'
+import {deckDress,hallFooting} from './stations/bridge-hall.ts'
 import {mirrorLamps} from './floor-mirror.ts'
 import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,stationHall,type Dress,type Hall} from './concourse.ts'
 
@@ -367,6 +367,7 @@ export class Station {
       buildHall(b,this.st,hall,this.dress(),this.labels)
       mirrorLamps(b,b.lamps,[hall],hall.y,3,hall.doors?[]:[hall.well,...hall.moving?[hall.moving]:[]].flatMap(([from,to])=>hallHoles(hall).map(([left,right])=>({from,to,left,right}))))
       b.lamps=undefined
+      hallFooting(b,this.st,hall,ground)
       this.group.add(b.finish().group)
     }
     this.upstairs!.group.visible=near
@@ -389,7 +390,7 @@ export class Station {
   }
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
-    if(this.outdoor)return deckDress()
+    if(this.outdoor)return deckDress(this.c.line.code,this.st)
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
     // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
     if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
