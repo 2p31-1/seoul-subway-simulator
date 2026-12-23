@@ -3,6 +3,11 @@
 //! the white map of the network over a red bar, and dark glass. Read at Seoul
 //! Station, Jamsil, Gangnam, Sadang, Sindorim and Hongik University. That the
 //! other stations have the same order is an estimate.
+//!
+//! Lines 3 and 4 have fewer advertisements and no red bar. Their notices and
+//! frames are read at Myeong-dong, Express Bus Terminal, Seoul National
+//! University of Education and Jongno 3-ga, those of Jamsil on Line 8 and
+//! Express Bus Terminal on Line 7 at the stations themselves.
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE};
 use crate::scene::nine_signs::network;
@@ -20,6 +25,29 @@ pub fn metro_doors(line: &str, stop: &str, outside: bool) -> bool {
         // Hanyang University has doors of its own.
         "K2" | "K2S" => stop != "209",
         _ => false,
+    }
+}
+
+/// Underground stations of Seoul Metro on Lines 3 and 4. KORAIL runs the rest.
+pub fn older_doors(line: &str, stop: &str, outside: bool, korail: bool) -> bool {
+    !WEB_LOOK && !outside && !korail && stop.len() == 3 && (line == "K3" || line == "K4" && stop > "409")
+}
+
+/// What hangs on the fixed pane before the door `i`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pane {
+    Clear,
+    Poster,
+    Map,
+}
+pub fn pane(line: &str, stop: &str, i: usize, metro: bool, older: bool) -> Pane {
+    let sparse = older || !WEB_LOOK && matches!((line, stop), ("K7", "734") | ("K8", "814"));
+    match i % 4 {
+        0 | 2 if metro => Pane::Poster,
+        1 if metro => Pane::Map,
+        1 if sparse => Pane::Poster,
+        3 if older && i % 8 == 3 => Pane::Map,
+        _ => Pane::Clear,
     }
 }
 

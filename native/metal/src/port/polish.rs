@@ -3,6 +3,9 @@
 //! 렌더러는 이 값으로 바닥에 비친 조명, 유약 타일의 번들거림, 안전문 유리에 비친 맞은편
 //! 벽을 그린다(`render/web/gloss.rs`). 값은 역 사진에서 비친 등이 얼마나 또렷한지를 보고
 //! 어림했다. 거친 테라초와 벽돌은 넣지 않는다.
+//!
+//! 벽과 기둥에서는 값이 붙인 방식도 가른다. `TILED` 안이면 장마다 조금씩 기울어 비친 등이
+//! 조각나고, 밖이면 평평한 판이라 길게 이어진다. `gloss.wgsl`의 `tiled`와 같은 범위다.
 const TABLE: [(&str, f64); 46] = [
     // 승강장 바닥. 닦은 화강석과 인조석.
     ("paving", 0.55),
@@ -29,34 +32,36 @@ const TABLE: [(&str, f64); 46] = [
     ("wall-course", 0.55),
     ("wall-upright", 0.55),
     ("wall-panel", 0.42),
-    ("wall-marble", 0.6),
-    ("wall-folded", 0.74),
+    ("wall-marble", 0.76),
+    ("wall-folded", 0.78),
     ("wall-granite", 0.45),
     ("wall-speckle", 0.38),
     ("wall-board", 0.4),
     ("wall-clay", 0.3),
     ("ceiling-board", 0.36),
-    ("post-tile", 0.45),
+    ("post-tile", 0.49),
     ("post-tile-flat", 0.5),
-    ("post-small", 0.45),
-    ("post-brick", 0.45),
-    ("post-marble", 0.6),
+    ("post-small", 0.49),
+    ("post-brick", 0.49),
+    ("post-marble", 0.76),
     ("post-stone", 0.45),
     ("post-reed", 0.4),
     ("post-clay", 0.3),
     ("post-enamel", 0.45),
     ("locker", 0.4),
     // 안전문 위의 법랑 판. 강남·홍대입구·사당 사진에서 천장등이 긴 띠로 비친다.
-    ("door-head", 0.5),
+    ("door-head", 0.46),
     // 금속 천장판. 사당·홍대입구 사진에서 등 옆이 넓게 빛난다.
     ("ceiling-panel", 0.2),
     ("screen-glass", 1.),
     ("dark-glass", 1.),
-    ("street-print", 0.5),
-    ("ad0", 0.6),
-    ("ad1", 0.6),
-    ("ad2", 0.6),
+    ("street-print", 0.46),
+    ("ad0", 0.46),
+    ("ad1", 0.46),
+    ("ad2", 0.46),
 ];
+#[cfg(test)]
+const TILED: std::ops::Range<f64> = 0.475..0.735;
 pub fn polish(name: &str) -> f64 {
     TABLE.iter().find(|p| p.0 == name).map_or(0., |p| p.1)
 }
@@ -70,6 +75,12 @@ mod tests {
         assert_eq!(polish("brick"), 0.);
         assert!(polish("paving-gloss") > polish("paving"));
         assert_eq!(polish("screen-glass"), 1.);
+        for name in ["tile", "wall-brick", "line2-glazed", "post-tile"] {
+            assert!(TILED.contains(&polish(name)), "{name}");
+        }
+        for name in ["door-head", "post-enamel", "wall-panel", "wall-marble", "wall-folded", "ad0"] {
+            assert!(!TILED.contains(&polish(name)), "{name}");
+        }
         assert!(TABLE.iter().all(|p| (0. ..=1.).contains(&p.1)));
     }
 }

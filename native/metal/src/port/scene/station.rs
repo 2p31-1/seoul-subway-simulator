@@ -1256,6 +1256,12 @@ impl Core {
         }
         for WallRun { x, s: sign, a, z } in runs {
             let (detail, pattern, wall_kind) = self.wall_look(sign);
+            // Lamps hang over the platform only, and the doors keep their light from
+            // the wall across the tracks. Through the glass it is close to black.
+            let across = if self.single { sign != -side } else if self.mixed { sign >= 0. } else { side >= 0. };
+            let shut = !WEB_LOOK && self.korea && !self.outdoor && self.finish.is_some() && !self.stacked && across;
+            let gain = if shut { 0.34 } else { 1. };
+            let luminous = |d: f64, x: f64, y: f64| luminous(d, x, y) * gain;
             let wall_mat = wall_kind.map_or_else(|| self.wall_finish(), Wall::material);
             let forest = detail.forest == Some(true);
             let beside = if self.single { sign == -side } else if self.mixed { sign < 0. } else { side < 0. };

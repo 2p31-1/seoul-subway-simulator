@@ -84,5 +84,11 @@ cab-hanyang --route K2 --station 한양대 --offset -60 --speed 30
 gangnam-empty --view free --spot 376,3.0,2.75 --yaw -12 --hide-hud --route K2 --station 강남 --offset -400
 sindorim-empty --view free --spot 360,-3.6,2.75 --yaw 12 --hide-hud --route K2 --station 신도림 --offset -400
 # 노선 끝쪽의 벽 줄눈을 가까이서 비스듬히.
-joints-gangnam --view free --spot -10,3.7,2.4 --yaw 6 --hide-hud --route K2 --station 강남
-joints-gangnam-back --view free --spot -10,3.7,2.4 --yaw 6 --hide-hud --route K2 --station 강남 --direction -1
+joints-gangnam --view free --spot -6,3.9,2.75 --yaw -161.6 --pitch -13.3 --fov 48 --hide-hud --route K2 --station 강남
+joints-gangnam-back --view free --spot -6,3.9,2.75 --yaw -161.6 --pitch -13.3 --fov 48 --hide-hud --route K2 --station 강남 --direction -1
+# 3·4·8호선의 안전문 광고와 자주색 판, 고속터미널의 돌.
+gyodae-k3 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K3 --station 교대
+express-k3 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K3 --station 고속터미널
+hyehwa --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K4 --station 혜화
+# 매단 표지에 가리지 않은 천장등이 신도림 바닥에 비치는 모습.
+sindorim-floor --view free --spot -14,-4.6,2.75 --yaw 4 --pitch -10 --hide-hud --route K2 --station 신도림

@@ -702,6 +702,8 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
     }
     if !WEB_LOOK {
         forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
+        // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
+        forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
     }
     forms
 });
@@ -1355,7 +1357,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 if o > 0. {
                     p.reverse();
                 }
-                b.sweep(Mat::PAINT, a, z, &p, coping, 1., 3.2);
+                b.sweep(if WEB_LOOK { Mat::PAINT } else { Mat::DOOR_HEAD }, a, z, &p, coping, 1., 3.2);
             }
         }
         if ceiling == Ceiling::Flat {
