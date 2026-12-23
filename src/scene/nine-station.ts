@@ -47,7 +47,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // A shared island only receives observations of its common structure.
   const split=st.layout==='side'&&st.side<0&&(!st.siding||st.siding==='through'||st.siding==='bypass')
   const detail=(side:number)=>platformDetails(b.course.line.code,st.stop.code,split?side*b.course.dir:0)
-  const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
+  const finish=survey.tile??(code===915?0xf0efeb:first?0xf4ecdf:0xfafcfa)
   // Straight-down ceiling light needs less lift on upright faces.
   const lift=1.25,wallPaint=tint(finish,lift)
   /** Seokchon Gobun has a raised oval in the ceiling around its middle column. */
