@@ -275,13 +275,10 @@ export function guroJunction(b:Batch,a:number,z:number,j:Junction){
 export function guroViaducts(b:Batch,a:number,z:number,j:Junction){
   if((z-j.start)*b.course.dir<1100&&(a-j.start)*b.course.dir<1100)return
   const {beyond,clear}=layout(b.course,j)
-  if(beyond.length)drawRoads(b,a,z,j,beyond,clear,beams(b),railCentre(b.course.line.train.gauge),true)
+  if(beyond.length)drawRoads(b,a,z,j,beyond,clear,beams(b),railCentre(b.course.line.train.gauge))
 }
-function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan['clear'],beam:ReturnType<typeof beams>,gauge:number,concrete=false){
+function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan['clear'],beam:ReturnType<typeof beams>,gauge:number){
   const c=b.course
-  // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
-  // #54177, #54178). Green girders cross the stream only (#54179).
-  const girder=concrete?0xa3a099:steel,flange=concrete?0x96938c:edge,key=concrete?'cement':'paint'
   for(const {id,nodes} of roads){
     const player=id===j.player
     for(let i=1;i<nodes.length;i++){
@@ -293,6 +290,9 @@ function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan[
       const at=(f:number,x:number,h:number)=>u.clone().lerp(v,f).addScaledVector(normal,x).addScaledVector(up,h)
       const slab=(key:string,x:number,y:number,w:number,h:number,col:number)=>beam(at(0,x,y),at(1,x,y),key,w,h,col)
       const high=guroUpperRoad(id,t)
+      // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
+      // #54177, #54178). Green girders cross the stream only (#54179).
+      const concrete=t>860,key=concrete?'cement':'paint',girder=concrete?0xa3a099:steel,flange=concrete?0x96938c:edge
       if(!player){
         slab('stone',0,-.345,3.49,.18,0x9d8e7b)
         for(const s of [-1,1]){
