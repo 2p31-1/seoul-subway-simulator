@@ -318,6 +318,14 @@ impl Interface {
         }
         edge
     }
+    /// The lower edge of what is shown around a node.
+    pub(super) fn low(&self, index: usize) -> f32 {
+        self.frame_of(index)[3]
+    }
+    /// The nearest list around a node.
+    pub(super) fn around(&self, index: usize) -> Option<Act> {
+        self.parents(index).map(|p| &self.tree.nodes[p]).find(|n| n.style.overflow == Overflow::Scroll).and_then(|n| n.action)
+    }
     /// Scrolling a list around it can bring it into view.
     fn listed(&self, index: usize) -> bool {
         let [_, _, w, h] = self.tree.nodes[index].area();

@@ -96,11 +96,15 @@ impl Settings<'_> {
         ui.tree.leave(more);
         let (ink, words) = (css("#e7edf4"), crate::report::words());
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
-        ui.control(Act::Report, true, row.gaps(8.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
-            ui.say(LABEL.color(ink), &words.title);
-            ui.icon_in(Style { margin: [Px(0.), Px(0.), Px(0.), Auto], ..BLOCK }, icons::EXTERNAL_LINK, 18., ink);
+        ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
+            // Inside, so that nobody presses it without having seen that all
+            // can read it.
+            ui.add(COLUMN.flexible(1.), |ui| {
+                ui.say(LABEL.color(ink), &words.title);
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, &words.note);
+            });
+            ui.icon(icons::EXTERNAL_LINK, 18., ink);
         });
-        ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note).margin(6., 0., 0., 0.).fixed() }, &words.note);
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
         let mut last = PAIR.margin(16., 0., 0., 0.);
         if small {
