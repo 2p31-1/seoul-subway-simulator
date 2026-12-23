@@ -160,7 +160,8 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
 }
 
 // Both flights keep the ends of the common 14 m opening, but run straight.
-const treads=38,pitch=.35,slope=underpassDrop/treads/pitch,lean=Math.atan(slope)
+// The drop is read when a station is built, as the modules import each other.
+const treads=38,pitch=.35,fall=()=>underpassDrop/treads/pitch
 /** Two escalators side by side fill the opening of 102 to 106: photos 6440, 6438, 466, 6512 and 44106. */
 export function maglevSteps(b:Shed['b'],d:number,x:number,f:number){
   b.box('rubber',d,x,f-underpassDrop-.242,2.16,.039,14.02,0x202423)
@@ -179,7 +180,7 @@ export function maglevSteps(b:Shed['b'],d:number,x:number,f:number){
 
 /** Glass sides, dark hand belts and gate posts of the pair of escalators. */
 function balustrades({b,st,f}:Shed,m:number){
-  const d=platformAccess(b.course,st),from=-6.6,to=6.7,run=to-from,l=run/Math.cos(lean),mid=d+(from+to)/2
+  const d=platformAccess(b.course,st),slope=fall(),lean=Math.atan(slope),from=-6.6,to=6.7,run=to-from,l=run/Math.cos(lean),mid=d+(from+to)/2
   // Height above the platform of a line parallel to the steps.
   const above=(h:number)=>f+h-slope*((from+to)/2+7)
   for(const u of [-.98,-.11,.11,.98]){
