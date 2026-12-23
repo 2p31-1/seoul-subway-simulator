@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 
-export async function openBrowser(){
+export async function openBrowser(...more){
   return chromium.launch({
     ...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),
     headless:true,
     args:['--mute-audio','--use-angle='+(process.env.ANGLE||'metal'),'--force-color-profile=srgb','--hide-scrollbars',
-      '--disable-background-timer-throttling','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']
+      '--disable-background-timer-throttling','--ignore-gpu-blocklist','--enable-unsafe-swiftshader',...more]
   })
 }
 
