@@ -1,7 +1,11 @@
 //! src/scene/subway-entrances.ts
+use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, wedge};
 use super::geometry::Batch;
 use super::land::Land;
-use super::stations::exit_form::{Site, exit_form, exit_pole, iron_rail, sloped_roof, stone_posts};
+use super::stations::exit_form::{
+    PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, front_steps, front_visor, gate_roof, iron_rail, lanes,
+    pier_roof, pier_signs, round_walls, sloped_roof, stone_posts, truss_roof,
+};
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::v3;
 use crate::js;
@@ -89,26 +93,36 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let (s, c) = js::sin_cos(yaw);
         let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
         let ground = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
-        let y = high + if e.curb { 0.52 } else { 0.12 };
+        let form = exit_form(e);
+        let stepped = form.steps > 0.;
+        let y = high
+            + if stepped {
+                form.steps * RISER + 0.02
+            } else if e.curb {
+                0.52
+            } else {
+                0.12
+            };
         let point = |u: f64, h: f64, v: f64| v3(x + c * u + s * v, y + h, z - s * u + c * v);
         let block = |mat: Mat, u: f64, h: f64, v: f64, a: f64, bh: f64, d: f64, color: u32| {
             b.block(mat, x + c * u + s * v, y + h, z - s * u + c * v, a, bh, d, color, yaw)
         };
         let (frame, dark) = (0x959fa0, 0x303b40);
         let (canopy, attached, arch) = (roof != "open", roof == "wall", roof == "arch");
-        let form = exit_form(e);
-        let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y };
+        let kind = exit_shape(e);
+        let shape = kind.shape;
+        // These roofs bring their own posts and panes.
+        let own = shape != Shape::Plain || form.slope || form.cap || form.truss || form.barrel;
+        let flights = lanes(w, form.mouth.unwrap_or("s"));
+        let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y, frame, glaze: form.glaze };
         let skirt = y - low + 0.25;
         // Exits stand on pale granite. The scanned granite map is dark brown.
         block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
         let [left, right, ahead, rear] = e.apron;
         let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
-        let inside = [
-            point(-w / 2., 0., front),
-            point(w / 2., 0., front),
-            point(w / 2., 0., back),
-            point(-w / 2., 0., back),
-        ];
+        // Without steps the paving slopes up to the threshold.
+        let foot = |u, v| if stepped { pavement(u, v) } else { point(u, 0., v) };
+        let inside = [foot(-w / 2., front), foot(w / 2., front), foot(w / 2., back), foot(-w / 2., back)];
         let outside = [
             pavement(-w / 2. - left, front - ahead),
             pavement(w / 2. + right, front - ahead),
@@ -122,7 +136,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let j = (i + 1) % 4;
             b.quad(Mat::TILE, inside[i], inside[j], outside[j], outside[i], 0xbfbcb6, 1.2);
         }
-        if ahead > 0. {
+        if stepped {
+            front_steps(e, &site, form.steps, skirt);
+        } else if ahead > 0. {
             let end = |u| point(u, ground(u, front - ahead) - y + 0.08, front - ahead);
             b.quad(
                 Mat::PAINT,
@@ -134,7 +150,9 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 1.,
             );
         }
-        block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
+        if !stepped {
+            block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
+        }
         if attached || e.above {
             block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
             for side in [-1., 1.] {
@@ -142,32 +160,22 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             }
         } else {
             block(Mat::RUBBER, 0., 0.015, 0.39, w - 0.31, 0.03, l - 0.84, 0x1b2021);
-            for i in 0..6 {
-                let v = front + 0.91 + i as f64 * 0.305;
-                block(
-                    Mat::GRANITE,
-                    0.,
-                    0.099 - i as f64 * 0.012,
-                    v,
-                    w - 0.49,
-                    0.061,
-                    0.304,
-                    0x787875 - 0x101010 * i,
-                );
-                block(
-                    Mat::STEEL,
-                    0.,
-                    0.135 - i as f64 * 0.012,
-                    v - 0.13,
-                    w - 0.58,
-                    0.012,
-                    0.033,
-                    0xb3b3af - 0x151515 * i,
-                );
+            for lane in flights.iter().filter(|l| !l.lift) {
+                for i in 0..6 {
+                    let (v, sink) = (front + 0.91 + i as f64 * 0.305, i as f64 * 0.012);
+                    block(Mat::GRANITE, lane.u, 0.099 - sink, v, lane.width, 0.061, 0.304, 0x787875 - 0x101010 * i);
+                    block(Mat::STEEL, lane.u, 0.135 - sink, v - 0.13, lane.width - 0.09, 0.012, 0.033, 0xb3b3af - 0x151515 * i);
+                }
+            }
+            if form.mouth.is_some() {
+                escalator_heads(b, e, &site, &flights);
             }
             block(Mat::BASE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
         }
-        for sign in [-1., 1.] {
+        if form.round {
+            round_walls(b, e, &site);
+        }
+        for sign in if form.round { &[][..] } else { &[-1., 1.] } {
             let u = sign * edge;
             block(Mat::BASE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
             let glass = wall == "glass";
@@ -200,68 +208,140 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let v = front + 0.11 + i as f64 * (l - 0.22) / n;
                 block(Mat::STEEL, u, 0.679, v, 0.096, 0.78, 0.083, frame);
                 block(Mat::STEEL, u - sign * 0.07, 0.86, v, 0.17, 0.04, 0.04, frame);
-                if canopy && !form.slope {
+                if canopy && !own {
                     block(Mat::STEEL, u, 1.87, v, 0.112, 1.89, 0.112, tint)
                 }
             }
-            if !canopy || form.slope {
+            if !canopy || own {
                 continue;
             }
             block(Mat::STEEL, u, 2.79, 0., 0.176, 0.167, l, tint);
             block(Mat::LAMP, u - sign * 0.098, 2.697, 0., 0.083, 0.056, l * 0.61, 0xf3f4e6);
-            if roof == "glass" || arch {
-                block(Mat::GLASS, u, 1.91, 0., 0.029, 1.69, l - 0.22, 0x87bfc7)
+            if !form.pier && (roof == "glass" || arch) {
+                let (pane, tone) = site.pane(form.glaze.and_then(|g| g.side), PANE);
+                block(pane, u, 1.91, 0., 0.029, 1.69, l - 0.22, tone)
             }
         }
-        if form.stone {
+        if kind.stone {
             stone_posts(b, e, &site);
         }
-        if form.iron {
+        if kind.iron {
             iron_rail(b, e, &site);
         }
-        if form.slope {
-            sloped_roof(b, e, &site);
+        let fascia = form.cap.then(|| cap_roof(b, e, &site));
+        if form.slope || shape == Shape::Slope {
+            sloped_roof(b, e, &site, form.bow);
+        } else if shape == Shape::Curve {
+            frame_roof(b, e, &site, &curved(e), front, tint);
+        } else if shape == Shape::Portal {
+            portal(b, e, &site);
+        } else if shape == Shape::Wedge {
+            wedge(b, e, &site);
+        } else if shape == Shape::Gate {
+            gate(b, e, &site);
+        } else if shape == Shape::Hood {
+            hood(b, e, &site);
+        } else if form.truss {
+            truss_roof(b, e, &site);
+        } else if form.barrel {
+            barrel_roof(b, e, &site, &flights);
+        } else if form.pier {
+            pier_roof(b, e, &site);
         } else if arch {
             let hp = |i: f64, v: f64| point(w * i / 10., 3.38 - 0.022 * i * i, v);
+            let (glass, over) = site.pane(form.glaze.map(|g| g.roof), tint);
             for k in -5..5 {
                 let i = k as f64;
-                b.quad(Mat::GLASS, hp(i, front), hp(i, back), hp(i + 1., back), hp(i + 1., front), tint, 1.);
+                b.quad(glass, hp(i, front), hp(i, back), hp(i + 1., back), hp(i + 1., front), over, 1.);
                 for v in [front + 0.06, 0., back - 0.06] {
                     b.rod(Mat::STEEL, hp(i, v), hp(i + 1., v), 0.047, frame, 0.)
                 }
             }
-        } else if canopy {
+        } else if canopy && fascia.is_none() {
             let glass = roof == "glass";
-            block(
-                if glass { Mat::GLASS } else { Mat::BASE },
-                0.,
-                2.885,
-                0.,
-                w,
-                if glass { 0.065 } else { 0.235 },
-                l,
-                tint,
-            );
+            let (key, tone) = if glass { site.pane(form.glaze.map(|g| g.roof), tint) } else { (Mat::BASE, tint) };
+            block(key, 0., 2.885, 0., w, if glass { 0.065 } else { 0.235 }, l, tone);
             for v in [front + 0.06, 0., back - 0.06] {
                 block(Mat::STEEL, 0., 2.83, v, w, 0.117, 0.119, frame)
             }
         }
-        if let Some(pole) = form.pole {
+        if form.visor {
+            front_visor(e, &site);
+        }
+        if form.gate {
+            gate_roof(e, &site);
+        }
+        if let Some(pole) = kind.pole {
             let name = format!("Seoul exit {}{}", if canopy { "pole " } else { "" }, e.node);
-            if exit_pole(b, e, &site, pole, &name) && !canopy {
+            if exit_pole(b, e, &site, pole, &name) && (!canopy || kind.bare) {
                 continue;
             }
         }
-        let u = if canopy { 0. } else { edge - 0.1 };
-        let h = if canopy { 2.526 } else { 2.05 };
-        let v = front + 0.097;
+        if form.pier {
+            pier_signs(b, e, &site);
+            continue;
+        }
+        let name = format!("Seoul exit {}", e.node);
+        let key = mat(&name);
+        if let Some(plate) = board(e, shape) {
+            let (h, v, width, height) = (plate.h, plate.v, plate.width, plate.height);
+            if plate.back {
+                block(Mat::RUBBER, 0., h, v, width + 0.05, height + 0.05, 0.12, dark);
+            }
+            if !b.kit.has(key) {
+                let map = canvas_map(plate.size[0], plate.size[1], |p, w, h| {
+                    let title = |text: &str, x: f64, y: f64, size: f64, width: f64, color: u32| {
+                        p.set_fill_style(hex(color));
+                        p.set_font(Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, size));
+                        p.fill_text(text, x, y, width);
+                    };
+                    let (white, yellow) = (0xf8f7ee, 0xffca34);
+                    p.set_fill_style(hex(match shape {
+                        _ if plate.blue => 0x2456a8,
+                        Shape::Wedge => 0x8d8a84,
+                        Shape::Hood => 0x5b5e62,
+                        _ => 0x26282b,
+                    }));
+                    p.fill_rect(0., 0., w, h);
+                    p.set_text_align(Align::Center);
+                    p.set_text_baseline(Baseline::Middle);
+                    if shape == Shape::Portal {
+                        title(e.exit, w / 2., h * 0.46, 74., w - 14., 0xf2b92c);
+                        title(e.station, w / 2., h * 0.88, 17., w - 8., white);
+                    } else if plate.blue {
+                        p.set_fill_style(hex(0x8fc31f));
+                        p.begin_path();
+                        p.arc(40., 32., 20., 0., js::PI * 2.);
+                        p.fill();
+                        title(e.station, 170., 33., 38., 200., white);
+                        title(e.en, 350., 34., 18., 130., white);
+                        title(e.exit, 478., 33., 42., 50., white);
+                    } else {
+                        title(e.station, 170., 33., 40., 250., white);
+                        title(e.en, 375., 35., 20., 140., white);
+                        title(e.exit, 476., 33., 42., 58., yellow);
+                    }
+                });
+                b.kit.sign(&name, &Arc::new(map), 0.92);
+            }
+            b.own_sign(key);
+            block(key, 0., h, v - 0.066, width, height, 0.008, 0xffffff);
+            continue;
+        }
+        let (u, h, v) = match &fascia {
+            Some(f) => (f.u, f.h, f.v + 0.045),
+            None if canopy => (0., 2.526, front + 0.097),
+            None => (edge - 0.1, 2.05, front + 0.097),
+        };
         if !canopy {
             block(Mat::STEEL, u, 1.1, v, 0.116, 2.2, 0.125, dark)
         }
-        let (width, height) = if canopy { (w - 0.4, 0.463) } else { (0.465, 1.68) };
-        block(Mat::RUBBER, u, h, v, width, height, 0.14, dark);
-        let name = format!("Seoul exit {}", e.node);
-        let key = mat(&name);
+        let (width, height) = match &fascia {
+            Some(_) => (0.34 * 6., 0.34),
+            None if canopy => (js::min(w - 0.4, 3.3), 0.463),
+            None => (0.465, 1.68),
+        };
+        block(Mat::RUBBER, u, h, v, fascia.as_ref().map_or(width, |f| f.width), height, 0.14, dark);
         if !b.kit.has(key) {
             let (pw, ph) = if canopy { (384., 64.) } else { (96., 320.) };
             let map = canvas_map(pw, ph, |p, w, h| {

@@ -45,11 +45,13 @@ for(const {key,dir,start,booking} of journeys(process.argv.slice(2),false)){
     const l=heads[i],r=heads[j]
     if(l.a!==r.a||l.z!==r.z)continue
     if([l.a,(l.a+l.z)/2,l.z].some(d=>Math.abs(Math.abs(r.x+r.shift(d)-l.x-l.shift(d))-g)>.05))continue
-    let last
-    for(let d=l.a;d<=l.z;d+=.5){
+    let last,from
+    for(let k=0;l.a+k*.5<l.z+.5;k++){
+      // Sections meet at their ends, so look at the very last point as well.
+      const d=Math.min(l.z,l.a+k*.5)
       const x=(l.x+l.shift(d)+r.x+r.shift(d))/2,side=Math.sign(x)
-      if(last!==undefined&&(Math.abs(last)-g)*(Math.abs(x)-g)<0&&last*x>0&&Math.abs(l.height?.(d,l.x,0)??0)<.4)found.push({d,side,slope:(x-last)/.5})
-      last=x
+      if(last!==undefined&&(Math.abs(last)-g)*(Math.abs(x)-g)<0&&last*x>0&&Math.abs(l.height?.(d,l.x,0)??0)<.4)found.push({d,side,slope:(x-last)/(d-from)})
+      last=x;from=d
     }
   }
   const drawn=[]

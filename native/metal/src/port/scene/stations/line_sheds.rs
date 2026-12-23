@@ -47,6 +47,8 @@ pub struct Wall {
     pub low: Option<u32>,
     pub masonry: Option<Finish>,
     pub studs: f64,
+    /// The masonry also covers the bays without windows.
+    pub full: bool,
 }
 pub struct Shed {
     pub ridge: f64,
@@ -57,6 +59,8 @@ pub struct Shed {
     pub bay: f64,
     pub steel: u32,
     pub deck: u32,
+    /// Decking seen from the street, where it differs from plain grey sheet.
+    pub outside: u32,
     /// Longitudinal purlins on every slope.
     pub purlin: f64,
     /// Height of lamps and hanging signs.
@@ -85,6 +89,8 @@ pub struct Shed {
     /// Name band along the top of the windows.
     pub band: Option<u32>,
     pub wall: Option<Wall>,
+    /// Glass waiting room against the wall: frame and name panel.
+    pub booth: Option<(u32, u32)>,
     /// End walls beside the track mouth.
     pub end: Option<u32>,
 }
@@ -94,6 +100,7 @@ const PLAIN: Shed = Shed {
     bay: 1.,
     steel: 0,
     deck: 0,
+    outside: 0x7b8280,
     purlin: 0.,
     hang: 0.,
     posts: Posts::None,
@@ -109,6 +116,7 @@ const PLAIN: Shed = Shed {
     cove: None,
     band: None,
     wall: None,
+    booth: None,
     end: None,
 };
 
@@ -158,6 +166,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: Some(0xdcdad2),
                         masonry: Some(Finish::Square),
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -192,6 +201,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: Some(0xcfab96),
                         masonry: Some(Finish::Upright),
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -215,6 +225,18 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     band: Some(0x2f5f9a),
                     pier: Some((0.62, 0xc9a88a)),
                     pier_tiles: true,
+                    booth: Some((0x4c4a4b, 0x2a2f83)),
+                    wall: Some(Wall {
+                        panel: 0xdcc6b2,
+                        frame: 0x8d9392,
+                        sill: 2.24,
+                        head: 3.86,
+                        every: 2.,
+                        low: Some(0xdcc6b2),
+                        masonry: Some(Finish::Course),
+                        studs: 0.,
+                        full: true,
+                    }),
                     ..PLAIN
                 }
             }
@@ -242,6 +264,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: None,
                         masonry: None,
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -269,6 +292,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: None,
                         masonry: None,
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -298,6 +322,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: None,
                         masonry: None,
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -335,6 +360,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: Some(0xb59a86),
                         masonry: Some(Finish::Brick),
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -364,6 +390,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: Some(0xd2c5b4),
                         masonry: Some(Finish::Brick),
                         studs: 0.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -391,6 +418,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: None,
                         masonry: None,
                         studs: 2.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -413,6 +441,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     bay: 4.4,
                     steel: 0x7fb8aa,
                     deck: 0x6f6a62,
+                    outside: 0x6fb0d6,
                     purlin: 4.,
                     hang: 4.9,
                     posts: Posts::Wall,
@@ -449,6 +478,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: None,
                         masonry: None,
                         studs: 3.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -476,6 +506,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         low: Some(0xd8d0c0),
                         masonry: Some(Finish::Square),
                         studs: 2.,
+                        full: false,
                     }),
                     ..PLAIN
                 }
@@ -491,6 +522,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     bay: 2.6,
                     steel: 0xa8485a,
                     deck: 0x974455,
+                    outside: 0x8d7168,
                     purlin: 4.,
                     hang: 4.86,
                     posts: Posts::Middle,
@@ -592,7 +624,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                 );
             } else {
                 let lay = |from: f64, to: f64| {
-                    b.sweep(Mat::BASE, from, to, &[P(x(u), y), P(x(v), h)], 0x7b8280, 1., 3.2);
+                    b.sweep(Mat::BASE, from, to, &[P(x(u), y), P(x(v), h)], shed.outside, 1., 3.2);
                     b.sweep(Mat::BASE, from, to, &[P(x(u), y - COVER), P(x(v), h - COVER)], deck, 1., 3.2);
                 };
                 if skin == Skin::Amber {
@@ -847,7 +879,12 @@ fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: 
     for i in js::range(0., n) {
         let d = a + (i + 0.5) * pitch;
         if i % w.every != js::floor(w.every / 2.) {
-            b.box_(Mat::BASE, d, (face + out) / 2., (w.sill + w.head) / 2., 0.14, w.head - w.sill - 0.09, pitch, w.panel);
+            if let Some(tiles) = w.masonry.filter(|_| w.full) {
+                let blank = [P(face, w.head + 0.02), P(face, w.sill - 0.02)];
+                b.sweep(tiles.material(), d - pitch / 2., d + pitch / 2., &blank, w.panel, tiles.pitch(), 3.2);
+            } else {
+                b.box_(Mat::BASE, d, (face + out) / 2., (w.sill + w.head) / 2., 0.14, w.head - w.sill - 0.09, pitch, w.panel);
+            }
             continue;
         }
         b.box_(Mat::PAINT, d, (face + out) / 2., w.sill + (w.head - w.sill) * 0.42, 0.1, 0.055, pitch, w.frame);
@@ -1120,4 +1157,56 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
             }
         }
     }
+}
+
+/// Framed glass room with a bench along the wall and a sliding door.
+/// `s` points from the platform to the wall, `x` lies on the wall.
+pub fn waiting_booth(b: &Batch, d: f64, x: f64, s: f64, f: f64, (frame, panel): (u32, u32)) {
+    let (w, l, h) = (1.9, 5.4, 2.36);
+    let front = x - s * w;
+    let mid = x - s * w / 2.;
+    for u in [-l / 2., -0.62, 0.62, l / 2.] {
+        b.box_(Mat::PAINT, d + u, front, f + h / 2., 0.11, h, 0.11, frame);
+    }
+    for k in [-1., 1.] {
+        b.box_(Mat::GLASS, d + k * (l / 4. + 0.31), front, f + h / 2., 0.03, h - 0.1, l / 2. - 0.72, 0xb9ccd2);
+        b.box_(Mat::GLASS, d + k * l / 2., mid, f + h / 2., w - 0.1, h - 0.1, 0.03, 0xb9ccd2);
+        b.box_(Mat::PAINT, d + k * l / 2., mid, f + 0.05, w, 0.1, 0.1, frame);
+        b.box_(Mat::PAINT, d + k * (l / 4. + 0.31), front, f + 0.05, 0.1, 0.1, l / 2. - 0.62, frame);
+        b.box_(Mat::PAINT, d + k * l / 2., mid, f + 1.12, w, 0.06, 0.05, frame);
+        b.box_(Mat::STEEL, d + k * 0.08, front - s * 0.05, f + 1.1, 0.04, 0.5, 0.035, 0xb8bcbd);
+    }
+    b.box_(Mat::GLASS, d, front - s * 0.02, f + h / 2., 0.03, h - 0.1, 1.13, 0xc8d6da);
+    b.box_(Mat::PAINT, d, mid, f + h + 0.17, w + 0.12, 0.34, l + 0.12, frame);
+    b.box_(Mat::PAINT, d, front - s * 0.068, f + h + 0.17, 0.015, 0.25, 2.6, panel);
+    b.box_(Mat::LAMP, d, mid, f + h - 0.02, 0.16, 0.03, l - 1.4, 0xe8f0ff);
+    b.box_(Mat::BASE, d, x - s * 0.32, f + 0.41, 0.46, 0.07, l - 0.9, 0xe4e2dc);
+    b.box_(Mat::BASE, d, x - s * 0.26, f + 0.19, 0.3, 0.38, l - 1.1, 0xcfcac0);
+}
+/// Jichuk: waiting room of bare steel sheet and glass in the middle of the
+/// island. The panes stand on sheet up to the knee and the corners are closed.
+pub fn steel_room(b: &Batch, d: f64, x: f64, f: f64) {
+    const SHEET: u32 = 0xa9acab;
+    let (w, l, h) = (1.5, 3.1, 2.5);
+    for s in [-1., 1.] {
+        for k in [-1., 1.] {
+            b.box_(Mat::STEEL, d + k * (l - 0.3), x + s * w, f + h / 2., 0.07, h, 0.6, SHEET);
+            b.box_(Mat::STEEL, d + k * l, x + s * (w - 0.35), f + h / 2., 0.7, h, 0.07, SHEET);
+            b.box_(Mat::STEEL, d + k * 1.72, x + s * w, f + 0.42, 0.06, 0.84, 1.86, SHEET);
+            b.box_(Mat::GLASS, d + k * 1.72, x + s * w, f + 1.64, 0.03, 1.54, 1.86, 0xb9d0d0);
+            b.box_(Mat::STEEL, d + k * 0.76, x + s * w, f + h / 2., 0.08, h, 0.07, SHEET);
+        }
+        b.box_(Mat::GLASS, d, x + s * w, f + 1.2, 0.03, 2.3, 1.46, 0xc4d6d6);
+    }
+    // The ends are glazed between the closed corners.
+    for k in [-1., 1.] {
+        b.box_(Mat::STEEL, d + k * l, x, f + 0.42, 1.6, 0.84, 0.06, SHEET);
+        b.box_(Mat::GLASS, d + k * l, x, f + 1.64, 1.6, 1.54, 0.03, 0xb9d0d0);
+    }
+    b.box_(Mat::STEEL, d, x, f + h + 0.08, 2. * w + 0.2, 0.2, 2. * l + 0.2, 0x9b9e9d);
+    b.box_(Mat::LAMP, d, x, f + h - 0.03, 0.16, 0.03, l, 0xe8f0ff);
+    for s in [-1., 1.] {
+        b.box_(Mat::PAINT, d, x + s * 0.3, f + 0.42, 0.42, 0.06, 2.6, 0x3f5f7a);
+    }
+    b.box_(Mat::STEEL, d, x, f + 0.2, 0.5, 0.38, 2.2, 0x5a5f62);
 }

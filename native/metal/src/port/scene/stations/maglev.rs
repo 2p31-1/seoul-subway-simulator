@@ -9,11 +9,11 @@ use crate::js;
 use crate::material::{Mat, Material};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
-use crate::scene::open_station::{Apron, Bench};
+use crate::scene::open_station::{Apron, Bench, lay_deck};
 use crate::scene::turnout::platform_access;
 
-// Incheon Airport Maglev, 102 to 106. White steel sheds with translucent
-// strips, dark lamp standards on yellow feet and fully glazed sides. The
+// Incheon Airport Maglev, 102 to 106. White steel sheds with skylights,
+// dark lamp standards on yellow feet and fully glazed sides. The
 // plan sizes follow the mapped outlines. Heights are read from photos.
 pub struct Form {
     pub from: f64,
@@ -23,6 +23,10 @@ pub struct Form {
     pub base: f64,
     pub rise: f64,
     pub dome: bool,
+    /// Length of the skylight in every bay.
+    pub light: f64,
+    /// Depth of the rim.
+    pub rim: f64,
 }
 fn form(code: &str) -> Option<Form> {
     Some(match code {
@@ -30,21 +34,23 @@ fn form(code: &str) -> Option<Form> {
             from: -25.,
             to: 25.,
             half: |t| 15.4 * js::sqrt(js::max(0.02, 1. - js::pow(t / 29., 2.))),
-            base: 4.5,
-            rise: 2.3,
+            base: 4.8,
+            rise: 0.,
             dome: false,
+            light: 1.15,
+            rim: 0.,
         },
         "103" => {
             let half = |t| {
                 if t > 8. { 12.6 * js::pow(js::max(0.02, 1. - js::pow((t - 8.) / 21., 3.)), 1. / 3.) } else { 12.6 }
             };
-            Form { from: -23., to: 22., half, base: 4.35, rise: 2.2, dome: false }
+            Form { from: -23., to: 22., half, base: 4.7, rise: 0.35, dome: false, light: 1.15, rim: 0.6 }
         }
-        "104" => Form { from: -46., to: 27., half: |_| 12., base: 4.35, rise: 1.9, dome: true },
-        "105" => Form { from: -29., to: 36., half: |t| 13. - js::max(0., js::abs(t - 3.5) - 32.) * 0.8, base: 4.5, rise: 1.1, dome: true },
+        "104" => Form { from: -46., to: 27., half: |_| 12., base: 4.35, rise: 1.3, dome: true, light: 0., rim: 0.36 },
+        "105" => Form { from: -29., to: 36., half: |t| 13. - js::max(0., js::abs(t - 3.5) - 32.) * 0.8, base: 4.8, rise: 0.15, dome: true, light: 0., rim: 0.8 },
         "106" => {
             let half = |t| 12.4 * js::pow(js::max(0.02, 1. - js::pow(js::abs(t) / 31., 4.)), 0.25);
-            Form { from: -26., to: 26., half, base: 4.35, rise: 1.8, dome: false }
+            Form { from: -26., to: 26., half, base: 4.7, rise: 0.35, dome: false, light: 1.15, rim: 0.8 }
         }
         _ => return None,
     })
@@ -66,17 +72,18 @@ pub fn maglev_floor(st: &Platform) -> u32 {
 fn stub(b: &Batch, d: f64, x: f64, y: f64, r: f64, h: f64, color: u32) {
     b.rod(Mat::PAINT, b.coord(d, x, y - h / 2.), b.coord(d, x, y + h / 2.), r, color, 0.);
 }
+/// The two arms reach across the platform: photos 6550, 6523 and 1006.
 fn lantern(s: &Shed, d: f64, x: f64) {
     let &Shed { b, f, .. } = s;
-    let dark = 0x46484b;
+    let dark = 0x565a5e;
     let yellow = 0xe0ac2a;
     stub(b, d, x, f + 1.72, 0.085, 3.44, dark);
     stub(b, d, x, f + 0.11, 0.2, 0.22, yellow);
     stub(b, d, x, f + 0.25, 0.13, 0.08, yellow);
     for k in [-1., 1.] {
-        b.rod(Mat::PAINT, b.coord(d, x, f + 3.2), b.coord(d + k * 0.46, x, f + 3.38), 0.045, dark, 0.);
-        stub(b, d + k * 0.46, x, f + 3.27, 0.21, 0.11, dark);
-        b.pole(Mat::LAMP, d + k * 0.46, x, f + 3.205, 0.15, 0.035, 0xfff6e6);
+        b.rod(Mat::PAINT, b.coord(d, x, f + 3.2), b.coord(d, x + k * 0.46, f + 3.38), 0.045, dark, 0.);
+        stub(b, d, x + k * 0.46, f + 3.27, 0.21, 0.11, dark);
+        b.pole(Mat::LAMP, d, x + k * 0.46, f + 3.205, 0.15, 0.035, 0xfff6e6);
     }
 }
 
@@ -101,17 +108,10 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
         b.kit.set("arex-skylight", Material { color: color(0xc5e7ff), ..Material::basic() });
     }
     ends(s);
-    b.sweep(
-        Mat::CEMENT,
-        from,
-        to,
-        &[P(lo + 0.06, -1.36), P(lo + 0.06, -0.42), P(hi - 0.06, -0.42), P(hi - 0.06, -1.36)],
-        0x8b8c88,
-        2.2,
-        3.2,
-    );
-    // Frames across the hall, with purlins between them and a translucent
-    // strip in every bay. Two stations have an oval lantern above the tracks.
+    lay_deck(b, st, aprons, from, to, lo + 0.06, hi - 0.06, 0x8b8c88);
+    // Frames across the hall, with purlins between them. Most roofs are flat
+    // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise
+    // City and Water Park have one glass lantern in a closed deck instead (18430, 8823).
     let bays = js::round((to - from) / if form.dome { 3.65 } else { 3.1 });
     let pitch = (to - from) / bays;
     let n = 8.;
@@ -141,11 +141,15 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
             let y = roof_height(s, form, x) - 0.1;
             let q = at(j + 1.);
             let h = roof_height(s, form, q) - 0.1;
-            let inner = js::abs((x + q) / 2. - c) < 4.7;
-            if form.dome && !(inner && js::abs(mid - st.d) < 13.) {
+            let lit = if form.dome {
+                js::pow((mid - st.d) / 13., 2.) + js::pow(((x + q) / 2. - c) / 4.7, 2.) < 1.
+            } else {
+                form.light > 0.
+            };
+            if !lit {
                 continue;
             }
-            let l = if form.dome { pitch - 0.5 } else { 0.72 };
+            let l = if form.dome { pitch - 0.5 } else { form.light };
             beam(b, DAYLIGHT, mid, x, y, q, h, 0.03, l, 0xf2f4ee);
             if form.dome {
                 for k in [-1., 0., 1.] {
@@ -184,7 +188,7 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
         // Long Term Parking has dark bands across the floor, the others rows of
         // dark tiles, staggered as in the photographs.
         if st.stop.code == "102" {
-            for d in js::upto(from + 2., to - 1., 3.1) {
+            for d in js::upto(from + 2., to - 1., 2.4) {
                 let near = js::abs(d - st.d) < 7.6;
                 let bands = if near {
                     vec![[track + k * 0.75, m - k * 1.25], [m + k * 1.25, wall - k * 0.3]]
@@ -192,7 +196,7 @@ pub fn maglev_station(s: &Shed, mut stairs: impl FnMut(f64), bench: Bench) {
                     vec![[track + k * 0.75, wall - k * 0.3]]
                 };
                 for [u, v] in bands {
-                    b.box_(Mat::BASE, d, (u + v) / 2., f + 0.004, js::abs(v - u), 0.012, 0.42, 0x55585b);
+                    b.box_(Mat::BASE, d, (u + v) / 2., f + 0.004, js::abs(v - u), 0.012, 0.95, 0x4b4d50);
                 }
             }
         } else {
@@ -316,10 +320,12 @@ fn maglev_side(s: &Shed, form: &Form, wall: f64, k: f64, from: f64, to: f64) {
     for i in js::range_to(0., n) {
         b.box_(Mat::PAINT, from + i * step, wall - k * 0.01, (sill + top) / 2., 0.13, top - sill, 0.075, FRAME);
     }
-    // Paradise City has red panes beside the escalators.
+    // Paradise City has red panes just before the way down: photo 6440.
     if st.stop.code == "104" {
-        for t in [-20., -18.4] {
-            b.box_(Mat::GLASS, st.d + t * b.course.dir, wall - k * 0.05, (sill + head) / 2., 0.02, head - sill, 1.45, 0xd8302c);
+        for t in [-10.4, -8.85] {
+            for l in [0.03, 0.05, 0.07, 0.09, 0.11] {
+                b.box_(Mat::GLASS, platform_access(&b.course, st) + t, wall - k * l, (sill + head) / 2., 0.02, head - sill, 1.45, 0xd8201c);
+            }
         }
     }
 }

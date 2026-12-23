@@ -28,7 +28,7 @@ test('station finishes address real route and platform pairs and never fall back
         assert.ok(['square','round'].includes(value),key)
         assert.equal(survey.round,value==='round',key)
       }else{
-        if(field==='lights')assert.ok(['line','cross','panel','disc'].includes(value),key)
+        if(field==='lights')assert.ok(['line','cross','along','panel','disc'].includes(value),key)
         else assert.ok(['mesh','louver','brace'].includes(field)&&value===true,key)
         assert.equal(survey[field],value,key)
       }
@@ -175,6 +175,8 @@ test('distant signs on either world axis need extra space for float32 rounding',
     const extra=['P165','K115'].includes(id)?0:.015
     const found=new Set()
     for(const [key,d,x,y] of face){
+      // Boards on the columns under a viaduct have their own backing.
+      if(y<0)continue
       // Older stations use grey post plates, the surveyed Line 1 ones blue.
       const back={pole:box.some(([,,,,,,,color])=>color===0x24548f)?0x24548f:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
       if(!back)continue

@@ -1,0 +1,166 @@
+//! `src/scene/stations/hall-crown.ts`.
+use crate::js::{self, PI};
+use crate::material::Mat;
+use crate::scene::geometry::Batch;
+use crate::scene::platform_finish::CEILING;
+use serde::Deserialize;
+
+/// Ticket halls of the Byeollae extension of Line 8 (2024) have one large
+/// feature in the ceiling over the open area. Shapes from photographs, sizes
+/// are estimates. See docs/seoul-concourse.md.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Crown {
+    /// Byeollae, blue slats and short tubes in a broad oval.
+    Louver,
+    /// Dasan and Jangja Lake Park, an oval recess with a lit rim.
+    Halo,
+    /// Donggureung, a disc of downlights round the head of one column.
+    Drop,
+    /// Amsa History Park, hoops of light under an open black ceiling.
+    Rings,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Oval {
+    pub d: f64,
+    pub x: f64,
+    /// Half length and half width.
+    pub rd: f64,
+    pub rx: f64,
+}
+/// Where the feature lies, halfway between the gates and the exits.
+pub fn crown_oval(kind: Crown, gate: f64, z: f64, left: f64, right: f64) -> Oval {
+    let most = if kind == Crown::Louver { 6.4 } else { 5.2 };
+    Oval {
+        d: (gate + z) / 2. + 0.4,
+        x: (left + right) / 2.,
+        rd: js::min(most, (z - gate) / 2. - 2.6),
+        rx: js::min((right - left) / 2. - 1.1, most),
+    }
+}
+pub fn in_oval(o: &Oval, d: f64, x: f64, m: f64) -> bool {
+    js::pow((d - o.d) / (o.rd + m), 2.) + js::pow((x - o.x) / (o.rx + m), 2.) < 1.
+}
+const PARTS: usize = 36;
+fn rim(o: &Oval, k: f64) -> Vec<[f64; 2]> {
+    let at = |i| {
+        let t = PI * 2. * i as f64 / PARTS as f64;
+        [o.d - js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k]
+    };
+    (0..=PARTS).map(at).collect()
+}
+/// Panels round the oval in short lengths. They stop short of it, by less
+/// than the width of the plain ring that closes the edge.
+pub fn crown_ceiling(o: &Oval, a: f64, z: f64, left: f64, right: f64, emit: impl Fn(f64, f64, f64, f64)) {
+    emit(a, o.d - o.rd, left, right);
+    emit(o.d + o.rd, z, left, right);
+    let edge = |i: usize| -js::cos(PI * i as f64 / PARTS as f64);
+    for i in 0..PARTS {
+        let (u, v) = (edge(i), edge(i + 1));
+        let w = o.rx * js::sqrt(1. - if u * v < 0. { 0. } else { js::min(u * u, v * v) });
+        emit(o.d + u * o.rd, o.d + v * o.rd, left, o.x - w);
+        emit(o.d + u * o.rd, o.d + v * o.rd, o.x + w, right);
+    }
+}
+pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u32, clear: impl Fn(f64) -> bool) {
+    const GLOW: u32 = 0xf2f5ff;
+    let at = |d: f64, x: f64, up: f64| b.coord(d, x, h + up);
+    let ring = |key: Mat, [k0, h0]: [f64; 2], [k1, h1]: [f64; 2], c: u32, flip: bool| {
+        let (p, q) = (rim(o, k0), rim(o, k1));
+        for i in 0..PARTS {
+            let mut s = [at(p[i][0], p[i][1], h0), at(p[i + 1][0], p[i + 1][1], h0), at(q[i + 1][0], q[i + 1][1], h1), at(q[i][0], q[i][1], h1)];
+            if flip {
+                s.reverse();
+            }
+            b.quad(key, s[0], s[1], s[2], s[3], c, 1.);
+        }
+    };
+    // Seen from below, as a strip per pair of rim points.
+    let disc = |key: Mat, k: f64, up: f64, c: u32, tile: f64| {
+        let p = rim(o, k);
+        let m = |l: f64| 2. * o.x - l;
+        for i in 0..PARTS / 2 {
+            let ([u, x], [v, q]) = (p[i], p[i + 1]);
+            b.quad(key, at(u, m(x), up), at(u, x, up), at(v, q, up), at(v, m(q), up), c, tile);
+        }
+    };
+    if matches!(kind, Crown::Louver | Crown::Halo) {
+        ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
+    }
+    match kind {
+        Crown::Louver => {
+            ring(Mat::PAINT, [1., 0.], [1., 0.42], color, true);
+            disc(Mat::BASE, 1., 0.42, 0x16283f, 1.);
+            let pitch = 0.42;
+            for (i, d) in js::upto(o.d - o.rd + 0.24, o.d + o.rd - 0.1, pitch).enumerate() {
+                let w = o.rx * js::sqrt(js::max(0., 1. - js::pow((d - o.d) / o.rd, 2.)));
+                if w < 0.4 {
+                    continue;
+                }
+                b.box_(Mat::PAINT, d, o.x, h + 0.13, 2. * w, 0.24, 0.07, color);
+                // Short tubes hang between every third pair of slats, out of step.
+                if i % 3 == 1 {
+                    for x in js::upto(o.x - w + 0.7 + (i % 2) as f64 * 0.8, o.x + w - 0.7, 2.) {
+                        b.box_(Mat::LAMP, d + pitch / 2., x, h + 0.07, 1.1, 0.05, 0.07, 0xeef4ff);
+                    }
+                }
+            }
+        }
+        Crown::Halo => {
+            ring(Mat::LAMP, [1., 0.], [1., 0.2], GLOW, true);
+            ring(CEILING, [1., 0.2], [0.9, 0.2], 0xe9e9e6, true);
+            ring(Mat::LAMP, [0.9, 0.2], [0.9, 0.28], GLOW, true);
+            disc(CEILING, 0.9, 0.28, color, 4.8);
+            for i in js::range(0., 10.) {
+                let t = PI * (i + 0.5) / 5.;
+                b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * 0.62, o.x + js::sin(t) * o.rx * 0.62, h + 0.27, 0.07, 0.02, GLOW);
+            }
+        }
+        Crown::Drop => {
+            let low = -0.3;
+            ring(Mat::PAINT, [1., low], [1., 0.], 0xdfe0e0, false);
+            ring(Mat::PAINT, [0.48, low], [0.48, 0.], 0xf4f4f2, true);
+            ring(Mat::PAINT, [1., low], [0.48, low], color, true);
+            ring(Mat::LAMP, [0.5, low + 0.12], [0.46, low + 0.12], GLOW, true);
+            for [k, n] in [[0.9, 18.], [0.72, 14.], [0.57, 10.]] {
+                for i in js::range(0., n) {
+                    let t = PI * 2. * (i + if k == 0.72 { 0.5 } else { 0. }) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k, h + low - 0.006, 0.075, 0.02, GLOW);
+                }
+            }
+            // Stepped head of the column.
+            for [r, s] in [[0.72, -0.62], [0.84, -0.52], [0.96, -0.42], [1.1, -0.32]] {
+                b.pole(Mat::PAINT, o.d, o.x, h + s, r, 0.07, 0xe6e6e4);
+            }
+        }
+        Crown::Rings => {
+            let hoop = |d: f64, x: f64, r: f64| {
+                let n = 20.;
+                let p = |i: f64| at(d + js::cos(i / n * PI * 2.) * r, x + js::sin(i / n * PI * 2.) * r, -0.42);
+                for i in js::range(0., n) {
+                    b.rod(Mat::LAMP, p(i), p(i + 1.), 0.03, 0xf4f6ff, 0.);
+                }
+                for i in js::range(0., 3.) {
+                    let q = p(i * n / 3.);
+                    let mut up = q;
+                    up.y += 0.42;
+                    b.rod(Mat::RUBBER, q, up, 0.008, 0x2a2a2c, 0.);
+                }
+            };
+            let mut i = 0;
+            for d in js::upto(o.d - o.rd - 10., o.d + o.rd + 1., 3.7) {
+                for u in [-0.68, 0., 0.68] {
+                    let x = o.x + u * (o.rx + 0.6) + if i % 2 == 1 { 0.5 } else { -0.5 };
+                    let r = [1.25, 0.85, 1.05][i % 3];
+                    i += 1;
+                    if clear(d) {
+                        hoop(d, x, r);
+                    }
+                }
+            }
+            for x in js::through(o.x - o.rx, o.x + o.rx + 0.1, 2.1) {
+                b.pipe(Mat::STEEL, o.d - o.rd - 9., o.d + o.rd + 2., x, h - 0.16, 0.05, 0x3c3d3f);
+            }
+        }
+    }
+}

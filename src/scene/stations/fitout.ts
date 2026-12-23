@@ -1,9 +1,12 @@
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
+import {Color} from 'three'
+import {HALF,PI,random,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
+import {hallHoles,trackD,type Hall} from '../concourse.ts'
 import type {signs} from '../signs.ts'
-import {goldline,purifier,queueMarks} from './goldline.ts'
+import {doorMarks,goldline,purifier} from './goldline.ts'
+import {doorStuds} from './arex-parts.ts'
 import {arexUnderground} from './arex-underground.ts'
 import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
@@ -118,8 +121,6 @@ export type Fit={
   median?:{form:'slab'|'round'|'wall',length:number,pitch:number,color:number}
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
-  /** Queue marks in front of the doors: mats with chevrons or thin lines. */
-  queue?:['mat'|'line',number]
   /** White air purifiers along the wall. */
   purifier?:boolean
 }
@@ -148,22 +149,45 @@ const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
   return out
 }
 
+const going=.3,rise=.163
+/** Treads of the flight that leads on to a ticket hall. */
+const climb=32
+/** From the middle of a Goldline platform to its only flight, where that leads
+ * on to a hall and still ends on the platform. */
+const goldWell=(half:number)=>half-.27-climb*going
+/** The hall above a Suin-Bundang, Shinbundang or airport railway platform. Of the two banks
+ * of stairs the one ahead of the middle leads to it, the other ends at the
+ * ceiling. The Goldline has one bank. Where it rises towards the start of the
+ * line the hall is turned round. Gurae has its gates on the platform. */
+export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
+  const code=c.line.code,gold=code==='Km'&&st.layout==='side'
+  if(!gold&&(!/^K[deg]$/.test(code)||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through')return
+  const back=gold&&(fit.stairs??1)*c.dir<0
+  const from=st.d+(fit.wells??goldWell(st.half)),end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
+  const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)
+    .map(x=>({d:from+going/2,x:back?left+right-x:x,width:2.52,low:Math.ceil((y-f)/rise),count:climb}))
+  const gate=end+8.6,start=from+1.35
+  return {y:f+climb*rise,a:start-5,gate,z:gate+17.5,left,right,flights,well:[start,end],mouths:[mid-off,mid+off],...back&&{turn:st.d}}
+}
+
 /** Doors' ribbed lining, ceiling, lights, walls, stairs and signs of one station. */
 export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Signs,
-  a:number,z:number,f:number,y:number,wall:number,farWall:number){
+  a:number,z:number,f:number,y:number,wall:number,farWall:number,upper?:Hall){
   const mid=st.d,roof=f+fit.roof,dir=b.course.dir,train=b.course.line.train
   const cars=carCentres(b.course,st),end=(fit.stairs??1)*dir
   const polished=floorFinish(b.course.line.code,st.stop.code,false)==='paving-gloss'
   // The granite picture is brown and dark. Inlays in a polished floor take the
   // floor's own neutral stone, so that greys and straw keep their colour.
   const stone=polished?'paving-gloss':'granite'
-  const goldLine=b.course.line.code==='Km'
+  const goldLine=b.course.line.code==='Km',arexLine=b.course.line.code==='Ke'
   const white=tint(fit.wall,1.98),joint=fit.joint??0x55575a
   // Free height of Terminal 1, with one end under the glass vault.
   const hall=fit.form==='hall',open=(d:number,margin=1)=>hall&&underVault((d-mid)*dir,margin)
   // Each flight: where it starts, its direction and its length.
+  const rises=(e:number)=>!!upper&&e>0===(upper.turn===undefined)
   const flights:[number,number,number][]=fit.wells?
-    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:7.2]):
+    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:rises(e)?climb*going+.12:7.2]):upper?
+    [[mid+end*goldWell(st.half),end,climb*going+.12]]:
     [[mid+end*Math.min(12.1,st.half-6.5),end,st.half-Math.min(12.1,st.half-6.5)-.15]]
   const inWell=(d:number,margin=0)=>flights.some(([q,e,l])=>(d-q)*e>-margin&&(d-q)*e<l+margin)
   const marks=(pitch:number,offset=0)=>{
@@ -171,7 +195,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(let d=mid+offset+Math.ceil((a+.4-mid-offset)/pitch)*pitch;d<z-.4;d+=pitch)ds.push(d)
     return ds
   }
-  if(!hall)b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x55585b,2)
+  if(!hall){
+    const slab=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,y],[r,y]],0x55585b,2)
+    if(upper){
+      const [u,v]=upper.well.map(d=>trackD(upper,d)).sort((p,q)=>p-q)
+      const holes=hallHoles(upper).map(([l,r])=>upper.turn===undefined?[l,r] as const:[wall+farWall-r,wall+farWall-l] as const).sort((p,q)=>p[0]-q[0])
+      slab(a,u,wall,farWall);slab(v,z,wall,farWall)
+      let from=wall
+      for(const [l,r] of [...holes,[farWall,farWall] as const]){if(l>from+.01)slab(u,v,from,l);from=r}
+    }else slab(a,z,wall,farWall)
+  }
   // Concrete and cable brackets where the wall faces the track.
   for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)&&!(hall&&s===dir)){
     b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
@@ -246,17 +279,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
       const d=car-off
-      b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(fit.pad??0xfff0dc,.9),.29,2)
-      for(const o of [-1,0,1]){
+      if(goldLine){doorMarks(b,d,at,f);continue}
+      if(arexLine)doorStuds(b,d,at,f,st.stop.code==='A042',tint(fit.pad??0xfff0dc,.9))
+      else b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(fit.pad??0xfff0dc,.9),.29,2)
+      if(!arexLine)for(const o of [-1,0,1]){
         const q=d+o*.8
         b.sweep('paint',q-.13,q+.13,[[0,f+.018],[-s*.2,f+.018]],0x26272a,1,.13,
           ()=>at(1.02),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.13))
       }
-      if(fit.queue)queueMarks(b,fit.queue,d,at,f)
-      if(fit.pads&&!goldLine)continue
-      b.sweep('ribs',d-.15,d+.15,[[at(1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
-      // Sprayed queue arrows on either side of the doorway.
-      if(goldLine)for(const o of [-1,1])b.box('paint',d+o*.95,at(1.72),f+.012,.9,.01,.05,0xc13a35,s*o*.5)
+      if(fit.pads)continue
+      b.sweep('ribs',d-.15,d+.15,[[at(arexLine?.93:1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
     }
     if(!fit.pads)b.sweep('ribs',a+1.2,z-1.2,[[at(1.46),f+.012],[at(1.76),f+.012]],tint(0xfff0dc,.9),.29)
     for(const [u,kind,pitch] of fit.lights)if(kind==='spot'&&u>0&&u<1.7){
@@ -540,14 +572,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function descent(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
     const core=fit.core??fit.wall
     const along=(t:number)=>start+e*t,lane=(u:number)=>at(width-u)
-    const top=Math.min(y-.1,roof+1.5)
+    const up=rises(e),top=up?y:Math.min(y-.1,roof+1.5)
     for(const u of [.02,2.72]){
       if(u>1)b.box('paint',along((shaft+1.35)/2),lane(u),(roof+top)/2,.06,top-roof,shaft-1.35,white)
       b.box('light',along((shaft+1.35)/2),lane(u===.02?.1:2.6),roof+.62,.03,.07,shaft-1.5,0xf2f4f2)
     }
     b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
-    b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
-    const run=.3,rise=.163,steps=Math.min(hall?32:20,Math.floor(shaft/run))
+    if(!up)b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
+    const run=going,steps=Math.min(hall||up?climb:20,Math.floor(shaft/run))
     const slope=Math.atan(rise/run),length=Math.hypot(run,rise)*steps
     for(let i=0;i<steps;i++){
       const h=rise*(i+1),t=(i+.5)*run
@@ -664,10 +696,29 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let k=0;k<9;k++)b.pole('steel',d,x,f+1.9+k*.09,r+.02,.035,0x8d9295)
       b.pole('steel',d,x,f+2.75,r+.05,.09,0xc9cccd)
     }else if(near&&fit.columns!.mosaic){
-      // Small glazed mosaic with a ring of the same colour under the ceiling.
-      const n=16,q=r+.01,p=(k:number,y:number)=>b.coord(d+Math.sin(k*2*PI/n)*q,x+Math.cos(k*2*PI/n)*q,y)
-      for(let k=0;k<n;k++)b.quad('wall-square',p(k,f+.14),p(k+1,f+.14),p(k+1,roof),p(k,roof),tint(color,1.5),finishPitch['wall-square']*.6)
-      b.pole('paint',d,x,roof-.05,r+.42,.1,tint(color,1.5))
+      // Glazed mosaic of 3 cm tiles, dark at the foot and paler towards the
+      // ceiling with single tiles in other shades. Commons photograph 673 of
+      // Chowol shows the run of the colours. The places are not surveyed.
+      // The flat sides must clear the round shaft inside them.
+      const n=16,q=(r+.006)/Math.cos(PI/n),chord=2*q*Math.sin(PI/n),low=f+.14,rows=20,tall=(roof-low)/rows
+      const p=(k:number,y:number,o=0)=>{
+        const e=Math.floor(k),u=k-e,at=(m:number)=>[Math.sin(m*2*PI/n)*(q+o),Math.cos(m*2*PI/n)*(q+o)]
+        const [v,w]=at(e),[g,h]=at(e+1)
+        return b.coord(d+v+(g-v)*u,x+w+(h-w)*u,y)
+      }
+      const pale=new Color(0xa3b0a8),dark=new Color(color)
+      const shade=(t:number)=>tint(dark.clone().lerp(pale,Math.max(0,t-.3)/.7),1.5)
+      for(let k=0;k<n;k++)for(let j=0;j<rows;j++)
+        b.quad('wall-square',p(k,low+j*tall),p(k+1,low+j*tall),p(k+1,low+(j+1)*tall),p(k,low+(j+1)*tall),shade((j+.5)/rows),chord/2)
+      const size=1/8,rng=random(673)
+      for(let i=0;i<640;i++){
+        // Most of the odd tiles lie in the middle of the shaft.
+        const t=.28+.68*(rng()+rng())/2,k=Math.floor(rng()*n*8)*size,y=low+Math.floor(t*(roof-low)/(chord*size))*chord*size
+        const c=rng()<.5?tint(dark,rng()<.4?.6:1.7):tint(pale,1.2)
+        b.quad('paint',p(k+.012,y+.003,.003),p(k+size-.012,y+.003,.003),p(k+size-.012,y+chord*size-.003,.003),p(k+.012,y+chord*size-.003,.003),c)
+      }
+      b.pole('steel',d,x,f+.08,r+.03,.16,0x9da1a2)
+      b.pole('paint',d,x,roof-.05,r+.42,.1,tint(pale,1.2))
       b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
@@ -677,7 +728,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }else if(style==='tiled'){
       // The glazed wall tiles run round the shaft, some courses in colour.
       const glaze=(lo:number,hi:number,q:number,c:number)=>{
-        const n=fit.columns!.square?4:16,o=n===4?.5:0,e=n===4?q*Math.SQRT2:q
+        const n=fit.columns!.square?4:16,o=n===4?.5:0,e=q/Math.cos(PI/n)
         const p=(k:number,y:number)=>b.coord(d+Math.sin((k+o)*2*PI/n)*e,x+Math.cos((k+o)*2*PI/n)*e,y)
         for(let k=0;k<n;k++)b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
       }

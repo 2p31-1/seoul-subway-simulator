@@ -1,7 +1,7 @@
 //! Station plaques, column signs and the airport railroad diagram
 //! (src/scene/station-plaques.ts).
 use super::korean_signs::{airport_mark, among, renewed, same, station_font};
-use super::platform_finish::second_phase;
+use super::platform_finish::{refaced, second_phase};
 use super::stations::column_sheet::column_sheet;
 use super::stations::express_plaques::{express_plaque, island_plate};
 use super::stations::metro_pillar::metro_pillar;
@@ -17,6 +17,8 @@ pub type Paint = Box<dyn Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sy
 pub struct Panel {
     /// Metres from the middle of the name board up to the middle of this picture.
     pub lift: Option<f64>,
+    /// Middle of the board above the rails on tunnel walls.
+    pub at: f64,
     pub width: f64,
     pub height: f64,
     pub px: f64,
@@ -41,7 +43,7 @@ impl Panel {
         py: f64,
         paint: impl Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync + 'static,
     ) -> Self {
-        Self { lift: None, width, height, px, py, edge: None, bands: Vec::new(), enamel: false, bend: false, panels: None, stripe: None, paint: Box::new(paint) }
+        Self { lift: None, at: 2.49, width, height, px, py, edge: None, bands: Vec::new(), enamel: false, bend: false, panels: None, stripe: None, paint: Box::new(paint) }
     }
 }
 /// `text.split('').join(gap)`.
@@ -477,6 +479,23 @@ fn wings(code: &str) -> Option<(u32, u32, Option<&'static str>)> {
         _ => return None,
     })
 }
+/// Second names in brackets after the name, each read from a photograph
+/// listed in docs/seoul-platform-form.md.
+fn second_name(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "716" => "서울과학기술대",
+        "720" => "한국열린사이버대",
+        "721" => "서일대입구",
+        "738" => "살피재",
+        "744" => "구로구청",
+        "813" => "평화의문",
+        "814" => "송파구청",
+        "815" => "한솔병원",
+        "823" => "성남법원·검찰청",
+        "824" => "신구대학교",
+        _ => return None,
+    })
+}
 /// Lines 7 and 8 keep the same strip along the wall. Every stop listed here
 /// was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
 /// the outer wall of an island platform sweep back on both edges.
@@ -534,6 +553,9 @@ fn wall_wing(code: &str) -> Option<WallWing> {
 // Every stop opened with the second phase carries the same sign. Boards on
 // tiled side walls end square. The tunnel wall opposite an island and the
 // Eungam loop have wings swept back on both edges.
+/// Walls of Lines 5 to 8 carry the strip above eye level: its middle is about
+/// 1.9 m over the floor when read against tile courses, benches and wall feet.
+const HIGH_STRIP: f64 = 0.46;
 fn wing(route: &str, st: &Platform) -> Panel {
     let stop = &st.stop;
     let known = wings(&stop.code);
@@ -572,11 +594,12 @@ fn wing(route: &str, st: &Platform) -> Panel {
     };
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
-    let mut bands = vec![(2.60, 0.338, line)];
+    let up = if among(route, "5678") { HIGH_STRIP } else { 0. };
+    let mut bands = vec![(2.60 + up, 0.338, line)];
     if stop.code == "618" {
-        bands.extend([(2.878, 0.102, 0x167fbc), (2.81, 0.033, 0x064dca)]);
+        bands.extend([(2.878 + up, 0.102, 0x167fbc), (2.81 + up, 0.033, 0x064dca)]);
     } else if strip != line {
-        bands.push((2.86, 0.138, strip));
+        bands.push((2.86 + up, 0.138, strip));
     }
     let panels = if let Some(wall) = &wall {
         wall.panels
@@ -588,7 +611,10 @@ fn wing(route: &str, st: &Platform) -> Panel {
         Some((0.69, 5., 0xe6e5df))
     };
     let stop = stop.clone();
+    let second = second_name(&stop.code).filter(|_| wall.is_some());
+    let guide = wall.is_some() && matches!(&*stop.code, "814" | "817");
     Panel {
+        at: 2.49 + up,
         bands,
         panels,
         enamel: true,
@@ -600,6 +626,32 @@ fn wing(route: &str, st: &Platform) -> Panel {
                     p.set_fill_style(hex(0x064dca));
                     p.fill_rect(0., 242., 1536., 12.);
                 }
+            }
+            // Transfer guide on the trailing side: printed on the green strip at
+            // Jamsil (7524), on a separate orange plate at Garak Market (5505).
+            if guide {
+                let orange = stop.code == "817";
+                let x = 768. - side * if orange { 485. } else { 560. };
+                let y = if orange { 229. } else { 237. };
+                if orange {
+                    p.set_fill_style(hex(0xe07a34));
+                    p.fill_rect(x - 270., 196., 540., 66.);
+                }
+                p.save();
+                p.translate(x + side * if orange { 232. } else { 165. }, y);
+                p.scale(side, 1.);
+                p.set_stroke_style(WHITE);
+                p.set_line_width(7.);
+                p.begin_path();
+                p.move_to(-20., 0.);
+                p.line_to(16., 0.);
+                p.move_to(1., -15.);
+                p.line_to(17., 0.);
+                p.line_to(1., 15.);
+                p.stroke();
+                p.restore();
+                let (label, size, room) = if orange { ("3호선 갈아타는 곳", 44., 380.) } else { ("2호선 갈아타는 곳", 34., 270.) };
+                text(p, label, x, y, size, room, WHITE, 600, false);
             }
             p.save();
             p.translate(768., 329.);
@@ -621,17 +673,18 @@ fn wing(route: &str, st: &Platform) -> Panel {
             pill(p, 710., 146., 116., 116., 58., WHITE);
             text(p, &stop.code, 768., 206., 53., 107., hex(line), 600, false);
             let cheonho = stop.code == "811";
-            text(
-                p,
-                &stop.name,
-                if cheonho { 682. } else { 769. },
-                329.,
-                if old { 86. } else { 75. },
-                if cheonho { 172. } else { 456. },
-                WHITE,
-                600,
-                false,
-            );
+            let size = if old { 86. } else { 75. };
+            if let Some(second) = second {
+                // Both parts keep clear of the arrows, 250 px to either side.
+                let first = js::length(&stop.name) as f64 * size * 0.88;
+                let rest = (js::length(second) as f64 + 0.5) * 38.;
+                let fit = js::min(1., 450. / (first + rest + 10.));
+                let at = 769. - (first + rest + 10.) * fit / 2.;
+                text(p, &stop.name, at + first * fit / 2., 329., size * js::max(fit, 0.8), first * fit, WHITE, 600, false);
+                text(p, &format!("({second})"), at + (first + 10. + rest / 2.) * fit, 336., 42. * js::max(fit, 0.8), rest * fit, WHITE, 600, false);
+            } else {
+                text(p, &stop.name, if cheonho { 682. } else { 769. }, 329., size, if cheonho { 172. } else { 456. }, WHITE, 600, false);
+            }
             if cheonho {
                 text(p, "(풍납토성)", 886., 340., 44., 191., WHITE, 600, false);
             }
@@ -1258,7 +1311,7 @@ fn ui_board(stop: &Stop) -> Panel {
 // Lines 1 and 2 share a round-ended plaque on a band in the line colour.
 // Mullae photographs are linked in docs/seoul-underground-platforms.md.
 // `line_plaque` draws the plaques of the lines 3 and 4.
-fn metro_capsule(route: &str, stop: &Stop) -> Option<Panel> {
+fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     let number = stop.code.split('-').next().and_then(|n| n.parse::<u32>().ok());
     let color = match route.get(..2)? {
         "K1" if number.is_some_and(|n| n > 124 && n < 132) => 0x2b4a8f,
@@ -1266,7 +1319,7 @@ fn metro_capsule(route: &str, stop: &Stop) -> Option<Panel> {
         _ => return None,
     };
     let metro1 = route.starts_with("K1");
-    if metro1 && renewed(&stop.code) {
+    if metro1 && (renewed(&stop.code) || refaced(route, &stop.code, dir)) {
         return Some(framed(stop));
     }
     // Dongmyo adds the orange of Line 6 above the navy band (#3510, #25765).
@@ -1308,7 +1361,10 @@ fn metro_capsule(route: &str, stop: &Stop) -> Option<Panel> {
     };
     Some(Panel { bands, enamel: true, ..Panel::new(4.16, 0.52, 2048., 256., paint) })
 }
-pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
+pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
+    if st.outside && matches!(&*line.code, "K4" | "Kc" | "Kf") && st.stop.code != "K114" {
+        return line_plaque(line, st);
+    }
     if line.code == "Km" {
         return Some(goldline(&st.stop));
     }
@@ -1411,7 +1467,7 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
         },
         ("Kl", _) => ui_board(&st.stop),
         ("Kc", "K311" | "K312" | "K313" | "K314" | "K315") => return gyeongui(&st.stop),
-        _ => return express_plaque(line, &st.stop).or_else(|| metro_capsule(&line.code, &st.stop)),
+        _ => return express_plaque(line, &st.stop).or_else(|| metro_capsule(&line.code, &st.stop, dir)),
     })
 }
 // Commons, Seoul-metro-548-Gangdong-station-sign-20180915-082516.
@@ -1446,6 +1502,46 @@ fn gangdong(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         arrow(p, 320. - east * 35., 455., side, 88., INK);
     }
 }
+// Turquoise sheet bent round the wide posts at Gongdeok, 20171103 and
+// 20180516 경의중앙선 공덕역 역명판. The half of the next stop is in black.
+fn gongdeok_column(stop: &Stop) -> Panel {
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        p.set_fill_style(hex(0x22aab4));
+        p.fill_rect(0., 0., 400., 540.);
+        p.set_fill_style(hex(0x4ac3c8));
+        p.fill_rect(12., 14., 376., 512.);
+        let number = |x: f64, y: f64, r: f64, s: &str, tone: Ink| {
+            p.begin_path();
+            p.arc(x, y, r, 0., js::PI * 2.);
+            p.set_stroke_style(tone);
+            p.set_line_width(2.5);
+            p.stroke();
+            text(p, s, x, y + 1., r * 0.8, r * 1.66, tone, 500, false);
+        };
+        number(200., 68., 45., &stop.code, INK);
+        let letters: Vec<String> = stop.name.chars().map(String::from).collect();
+        text(p, &letters.join("   "), 200., 165., 78., 250., INK, 600, false);
+        text(p, &stop.en, 200., 224., 36., 250., INK, 500, false);
+        text(p, reading(&stop.name), 200., 264., 28., 250., INK, 500, false);
+        p.set_fill_style(INK);
+        p.fill_rect(12., 304., 376., 3.);
+        p.fill_rect(199., 304., 3., 222.);
+        for (near, o, tone) in [(prev, -side, hex(0x56696c)), (next, side, INK)] {
+            let Some(near) = near else { continue };
+            let x = 200. + o * 96.;
+            number(x, 346., 27., &near.code, tone);
+            text(p, &near.name, x, 405., 40., 166., tone, 600, false);
+            text(p, &near.en, x, 449., 24., 166., tone, 500, false);
+            text(p, readings(&near.name).unwrap_or_default(), x, 484., 18., 166., tone, 500, false);
+            if o == side {
+                arrow(p, x + side * 62., 346., side, 38., INK);
+            }
+        }
+    };
+    Panel { bend: true, ..Panel::new(0.5, 0.675, 400., 540., paint) }
+}
+
 // 20260220 6호선 삼각지역 역명판 and Seoul-metro-729-Cheongdam-
 // station-sign-20181123-105434. Keep Jayang's current name at 728.
 fn round_column(stop: &Stop) -> Panel {
@@ -1699,6 +1795,9 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
             "751" | "752" | "753" => return Some(bucheon(&st.stop)),
             _ => {}
         }
+    }
+    if line.code == "Kc" && st.stop.code == "K312" {
+        return Some(gongdeok_column(&st.stop));
     }
     metro_pillar(line, st).or_else(|| column_sheet(line, st))
 }

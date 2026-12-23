@@ -15,6 +15,7 @@ use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
+use super::stations::street_lifts::street_lifts;
 use super::stations::town::named_row;
 use super::street_finish::Streets;
 use super::subway_entrances::{has_entrance, subway_entrances};
@@ -164,6 +165,7 @@ impl City {
             }
         }
         subway_entrances(&b.batch, land, k);
+        street_lifts(&b.batch, land, k);
         if k == (-39, 20) {
             b.dangsan_street(land);
         }

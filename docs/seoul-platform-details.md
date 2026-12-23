@@ -243,7 +243,6 @@
 | K2S | 211-3 | 용두 | 신설동 방면 (+) | 신설동 화살표와 흰 원주 아래 은회색 굽 | [기둥색·하단 높이·기둥 하단](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-3-Yongdu-station-platform-20181122-105806.jpg) |
 | K2S | 211-3 | 용두 | 신답 방면 (−) | 용두에서 신답을 가리키는 안전문 화살표가 있다. 흰 중앙 원기둥 위아래로 금속 덮개가 보인다. | [하단 높이](https://commons.wikimedia.org/wiki/File:Yongdu_Station_20241102_004.jpg) |
 | K2S | 211-4 | 신설동 | 용두 방면 (−) | 용두 방향 화살표와 오른쪽 회녹색 타일벽 및 연분홍 바닥 | [벽·바닥](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-4-Sinseol-dong-station-platform-20181122-111634.jpg) |
-| K2D | 234 | 신도림 | 도림천 방면 (+) | 도림천 안내판이 붙은 사각 백색 패널 | [기둥색](https://commons.wikimedia.org/wiki/File:234_Sindorim_Branch_Station_Sign.JPG) |
 | K2D | 234-1 | 도림천 | 공통부 | 도림천 흰 타일 벽 아래 파랑·초록·주황·빨강·노랑 다섯 개의 분리 좌석이 보인다. | [좌석 수](https://commons.wikimedia.org/wiki/File:Seoul-metro-234-1-Dorimcheon-station-platform-20181121-095504.jpg) |
 | K2D | 234-1 | 도림천 | 양천구청 방면 (+) | 양천구청 쪽 표지 주위 흰색 격자 타일 | [벽](https://commons.wikimedia.org/wiki/File:Dorimcheon_Stn._Nameplate.jpg) |
 | K2D | 234-2 | 양천구청 | 신정네거리 방면 (+) | 양천구청역 문 위에 신정네거리 방향 화살표. 원형 기둥을 두른 옅은 녹색 띠와 낮은 검은색 굽이 보인다. | [하단 높이](https://commons.wikimedia.org/wiki/File:Seoul-metro-234-2-Yangcheon-gu-office-station-platform-20181121-100822.jpg) |

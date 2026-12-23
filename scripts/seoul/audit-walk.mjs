@@ -82,6 +82,8 @@ for(const route of routes){
         const [,x,h,z]=pop(open)
         const d=Math.hypot(x-to[0],z-to[2],(h-to[1])*2)
         if(d<left){left=d;best=[x,h,z]}
+        // 계단 위에 대합실이 있으면 끝에서 바로 거리로 나가지 않는다.
+        if(d<.6)return {left:0,n,at:+h.toFixed(1)}
         if(d<45){
           const near=Math.hypot(to[0]-x,to[2]-z)||1,wish={x:(to[0]-x)/near*4.3,z:(to[2]-z)/near*4.3}
           const through=w.passages.through({eye:{x,z},feet:h,wish,footing,brink,stuck:slide(x+wish.x*.1,h,z+wish.z*.1)?0:1},()=>true)

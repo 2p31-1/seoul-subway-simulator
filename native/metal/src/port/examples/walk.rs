@@ -54,7 +54,7 @@ fn main() {
             while let Some(m) = marks.next_if(|m| n(&m[0]) as usize == i) {
                 if m[1] == "put" {
                     let (to, p) = (&m[2], |v: &Value| v3(n(&v["x"]), n(&v["y"]), n(&v["z"])));
-                    let way = to["way"].as_array().map(|w| [p(&w[0]), p(&w[1]), p(&w[2])]);
+                    let way = to["way"].as_array().map(|w| w.iter().map(p).collect());
                     world.arrive(Arrival { feet: p(to), yaw: n(&to["yaw"]), d: n(&to["d"]), way });
                     settle(&mut world, &game.sim);
                 } else {

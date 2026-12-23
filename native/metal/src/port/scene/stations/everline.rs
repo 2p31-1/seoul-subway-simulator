@@ -12,7 +12,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::everline_hue;
-use crate::scene::open_station::{Apron, stairs};
+use crate::scene::open_station::{Apron, lay_deck, stairs};
 use crate::scene::platform_access::underpass_steps;
 use crate::scene::platform_details::platform_details;
 use crate::scene::rail_ground::{rail_foot, rail_pier_site};
@@ -51,7 +51,7 @@ pub fn everline_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let z = platform_end(&b.course, st, 1.);
     let lo = js::min_of(aprons.iter().map(|p| p.left));
     let hi = js::max_of(aprons.iter().map(|p| p.right));
-    b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x8d8b85, 2.2, 3.2);
+    lay_deck(b, st, aprons, a, z, lo, hi, 0x8d8b85);
     if under(st) {
         lower_hall(b, st, aprons, labels, f, a, z, lo, hi);
     } else {
@@ -244,7 +244,7 @@ fn terminus(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
     let beam = 0xb7b3aa;
     let ceiling = tint(tone.ceiling.unwrap_or(0x8d8880), 1.7);
     let top = |x: f64| f + 7.1 - 2.2 * js::pow((x - mid) / half, 2.);
-    b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x8d8b85, 2.2, 3.2);
+    lay_deck(b, st, &[Apron { left: e, right: gap - e, fence: 0. }], a, z, lo, hi, 0x8d8b85);
     for s in [-1., 1.] {
         let cuts = [half, half * 0.82, half * 0.62, half * 0.42, slit].map(|q| mid + s * q);
         b.sweep(Mat::BASE, a - 0.6, z + 0.6, &cuts.map(|x| P(x, top(x))), ceiling, 1.4, 3.2);

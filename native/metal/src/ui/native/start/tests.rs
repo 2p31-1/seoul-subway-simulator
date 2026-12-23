@@ -89,6 +89,9 @@ struct Case {
     #[serde(default)]
     saved: Option<Kept>,
     sheet: Option<String>,
+    /// Offset of the sheet.
+    #[serde(default)]
+    scrolled: f32,
     query: String,
     /// First and last marked character, when the field has the focus.
     #[serde(default)]
@@ -318,7 +321,7 @@ fn matches_chromium() {
             None => None,
         };
         if let Some(open) = &open {
-            sheet::sheet(&mut ui, open, &space, 0.);
+            sheet::sheet(&mut ui, open, &space, case.scrolled);
         }
         let mut tree = ui.tree;
         tree.place(width, height);

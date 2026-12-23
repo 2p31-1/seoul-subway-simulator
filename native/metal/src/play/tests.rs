@@ -70,6 +70,8 @@ struct Player {
     file: Option<String>,
     /// What was heard.
     heard: Vec<EventName>,
+    /// The problems which were told.
+    told: Vec<seoul_ui::report::Facts>,
 }
 impl Player {
     fn new(width: f32, height: f32) -> Self {
@@ -84,7 +86,7 @@ impl Player {
         if let Some(text) = &file {
             session.remember(text);
         }
-        let mut p = Self { session, scene: None, now: 0., file, heard: vec![] };
+        let mut p = Self { session, scene: None, now: 0., file, heard: vec![], told: vec![] };
         p.frame();
         p
     }
@@ -101,6 +103,7 @@ impl Player {
                 }
                 Order::Close => self.scene = None,
                 Order::Keep(trip) => self.file = trip,
+                Order::Report(facts) => self.told.push(facts),
                 Order::Sound(Effect::Event(name, _)) => self.heard.push(name),
                 _ => (),
             }
@@ -233,6 +236,40 @@ fn settings_reach_the_trip_and_are_stored() {
     p.click("계속 운행");
     p.press("KeyY");
     assert!(p.session.ui.prefs.mouse_look && Prefs::read(&p.session.ui.prefs.write()).mouse_look);
+}
+
+/// Nothing changes by it, and the trip goes on after the browser.
+#[test]
+fn a_problem_is_told_with_the_place() {
+    let mut p = Player::new(1440., 1300.);
+    let told = |p: &mut Player| {
+        p.click("문제 신고");
+        let f = p.told.pop().unwrap();
+        assert!(p.told.is_empty() && p.says("환경 설정"));
+        [f.line, f.bound, f.station, f.view, f.sound]
+    };
+    p.click("2호선");
+    p.click("설정");
+    let [line, bound, station, view, sound] = told(&mut p);
+    let shown = p.session.ui.pick();
+    assert_eq!((&*line, &*bound, &*view, &*sound), ("2호선", "내선순환", "", "음량 74%"));
+    assert_eq!(station, p.session.ui.catalog().routes[shown.route].stops[shown.stop].name);
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.frame();
+    p.click("3호선");
+    p.click("직접 운전");
+    p.click("외부");
+    p.session.hide(p.scene.as_mut());
+    p.frame();
+    p.click("설정");
+    let from = p.sim().current_platform().stop.name.clone();
+    assert_eq!(told(&mut p)[..4], ["3호선".into(), format!("{}행", p.sim().destination()), format!("{from} 정차 중"), "외부".into()]);
+    p.session.edit(p.scene.as_mut(), edit::Key::Escape);
+    p.frame();
+    p.click("계속 운행");
+    let before = p.sim().elapsed;
+    p.run(1.);
+    assert!(p.sim().elapsed > before + 0.9);
 }
 
 #[test]

@@ -12,6 +12,8 @@ import {shell,renderChrome} from './shell.ts'
 import {tr,isEnglish,applyDocumentLanguage,setLanguage,stationName,lineName,operatorName,place,modelName,type Language} from './i18n.ts'
 import type {Mode} from './simulation.ts'
 import type {Game} from './game.ts'
+import {device,reportAddress,soundState,words} from './report.ts'
+import {version} from '../package.json'
 
 const app=$('#app')
 const delay=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
@@ -41,6 +43,16 @@ async function init(){
   }).observe($('#railbar'))
   const close=()=>{if(dlg.open)dlg.close();$('#layers').hidden=true}
   const status=()=>serviceDialog(net,feed)
+  /** Where to tell of a problem, with what is on now. */
+  function problem(){
+    const w=words[isEnglish()?'en':'ja'],ride=active?.now,line=ride?.sim.course.line??journey.line
+    const name=(i:number)=>stationName(line.stops[i])
+    const at=ride?{bound:stationName(ride.sim.final.stop),view:w.views[ride.view],
+      station:stationName(ride.sim.current.stop)+(ride.sim.stopped?'':' → '+stationName(ride.sim.target.stop))}:
+      {bound:name(destIndex(journey)),station:name(journey.start)}
+    return reportAddress(w,{app:w.web+' '+version,...device(navigator.userAgent,navigator.maxTouchPoints),line:lineName(line.code),...at,
+      sound:soundState(w,prefs,active?.audioContext)})
+  }
   function tools(){
     all('.sound').forEach(el=>{
       el.innerHTML=volumeIcon(prefs.muted||!prefs.volume)
@@ -289,7 +301,7 @@ async function init(){
       if(token!==request){void audio?.close();return}
       const game=new Game(net,plan,mode,audio,{
         back,chart,restart:(m,p)=>void play(m,p),
-        settings:()=>{settings();tools()},help,
+        settings:()=>{settings(problem);tools()},help,
         message:text=>$('#loading-message').textContent=displayText(text),
         full,sound,vehicles:()=>({vehicles,now:feed?.now??0})
       })
@@ -332,7 +344,7 @@ async function init(){
       case 'line-fit':map.fit(line);close();break
       case 'in':map.zoom(1.5);break
       case 'out':map.zoom(1/1.5);break
-      case 'settings':settings();tools();break
+      case 'settings':settings(problem);tools();break
       case 'help':help();break
       case 'credits':credits();break
       case 'sound':sound();break

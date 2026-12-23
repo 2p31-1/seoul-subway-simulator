@@ -1,11 +1,13 @@
 //! `src/scene/stations/incheon1.ts`.
-use super::incheon2::{frames, seat, stairs};
+use super::gyeyang_access::gyeyang_access;
+use super::incheon2::{frames, seat};
 use crate::canvas::{Align, Baseline, Font, Join, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::platform_access::{stair_holes, under_deck};
 use crate::scene::signs::{SignKey, Signs};
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -50,7 +52,8 @@ pub fn incheon1_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     let c = gap / 2.;
     let r = aprons[1].right - c;
     let s = &Section { b, st, labels, f, a, z, c, r };
-    b.sweep(Mat::CEMENT, a, z, &[P(c - r, -1.36), P(c - r, -0.42), P(c + r, -0.42), P(c + r, -1.36)], 0x8e8f8a, 2.2, 3.2);
+    let holes = stair_holes(&b.course, st, gap).into_iter().map(|[l, r]| [c + l, c + r]);
+    under_deck(b, st.d, a, z, c - r, c + r, holes, 0x8e8f8a);
     match kind {
         Kind::Shed => shed(s),
         Kind::Yard => yard(s),
@@ -126,12 +129,12 @@ fn shed(section: &Section) {
         let low = |i: f64| y(at(i)) - 0.3 - 0.5 * js::sin(PI * i / m);
         let high = |i: f64| y(at(i)) - 0.16;
         for i in js::range(0., m) {
-            let rod = |from: f64, to: f64, r: f64| {
-                b.rod(Mat::PAINT, b.coord(d, c + at(i), from), b.coord(d, c + at(i + 1.), to), r, rib, 0.);
+            let rod = |from: f64, to: f64, r: f64, width: f64| {
+                b.rod(Mat::PAINT, b.coord(d, c + at(i), from), b.coord(d, c + at(i + 1.), to), r, rib, width);
             };
-            rod(high(i), high(i + 1.), 0.075);
-            rod(low(i), low(i + 1.), 0.055);
-            if i % 2. == 1. { rod(high(i), low(i + 1.), 0.032) } else { rod(low(i), high(i + 1.), 0.032) }
+            rod(high(i), high(i + 1.), 0.075, 0.);
+            rod(low(i), low(i + 1.), 0.055, 0.);
+            if i % 2. == 1. { rod(high(i), low(i + 1.), 0.03, 0.06) } else { rod(low(i), high(i + 1.), 0.03, 0.06) }
         }
     });
     for s in [-1., 1.] {
@@ -194,7 +197,7 @@ fn shed_side(&Section { b, st, labels, f, a, z, c, r }: &Section, s: f64, bay: f
     let soffit = y(lamp - c);
     frames(a + 2., z - 2., bay / 2., |d, _, _| b.pole(Mat::STEEL, d, lamp, (hang + soffit) / 2., 0.022, soffit - hang, 0xe0e1de));
     let own = (s == -1.) == (st.side == -1.);
-    stairs(b, st, labels, c + s * (e + r) / 2., s, f);
+    gyeyang_access(b, st, labels, c + s * (e + r) / 2., s, f);
     for t in [-61., -46., -23., 23., 46., 61.] {
         seat(b, st.d + t * dir, x(r - 1.5), f);
     }
@@ -221,7 +224,7 @@ fn plaque(b: &Batch, labels: &Signs, d: f64, back: f64, face: f64, y: f64, s: f6
 /// Loose shapes in the four colours of the tile dado. The pattern itself is
 /// made up; the photographs show plants and flowers cut into large panels.
 fn mural(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64) {
-    b.sweep(Mat::PORCELAIN, a + 0.3, z - 0.3, &[P(x, f + 0.05), P(x, f + 0.86)], 0xf0ece0, 1.9, 6.);
+    b.sweep(Mat::PAINT, a + 0.3, z - 0.3, &[P(x, f + 0.05), P(x, f + 0.86)], 0xe9e6dc, 1.9, 6.);
     let tones = [0x24408e, 0xe3b92c, 0x3b4249, 0x4c8fae, 0xd77b32];
     for i in 0..js::floor((z - a - 2.) / 2.6) as usize {
         let d = a + 1.6 + i as f64 * 2.6 + (i * 7 % 5) as f64 * 0.12;

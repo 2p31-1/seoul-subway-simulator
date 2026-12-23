@@ -176,7 +176,7 @@ const CONTACT: Mat = mat("Seoul contact");
 
 /// Apart from the unit box of `Batch`, as on the web: a draw of its own.
 static AWNING: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
-static TREES: LazyLock<[Arc<Geometry>; 4]> = LazyLock::new(|| [0, 1, 2, 3].map(|n| Arc::new(crown(n))));
+pub static CROWNS: LazyLock<[Arc<Geometry>; 4]> = LazyLock::new(|| [0, 1, 2, 3].map(|n| Arc::new(crown(n))));
 /// A pair of bent, intersecting crowns per instance. Glazing the entire cutout
 /// with one face normal made backlit leaves appear as solid black rectangles.
 /// Use a cylindrical lighting gradient and baked occlusion at the base.
@@ -229,7 +229,7 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     if b.on_street(x, z, js::min(2.2, width * 0.18)) {
         return;
     }
-    b.add(&TREES[shape], FOLIAGE, &matrix, shade);
+    b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
     if !thicket && height > 4.3 && b.kit.has(BARK) {
         let trunk = v3(x, y + height * 0.29, z);
         let scale = js::min(height * 0.016, 0.167);

@@ -17,6 +17,25 @@ type Kind='vault'|'wings'
 const kinds:Record<string,Kind>={S11:'vault',S12:'wings'}
 export const seohae=(c:Course,st:Platform):Kind|undefined=>c.line.code==='Ki'&&st.outside?kinds[st.stop.code]:undefined
 
+// The islands at Neunggok have screen doors only along the outer roads.
+// The other edge keeps short hoops of steel railing with gaps between them
+// (photographed in 2023 and 2025).
+export const barEdge=(c:Course,st:Platform)=>seohae(c,st)==='wings'&&st.siding==='outer'
+export function barFence(b:Batch,a:number,z:number,edge:number,out:number,f:number){
+  const x=edge-out*.36,steel=0xb4b6b3,n=Math.round((z-a)/4.9),pitch=(z-a)/n
+  for(let i=0;i<n;i++){
+    const m=a+(i+.5)*pitch,l=3.1,p=(d:number,h:number)=>b.coord(d,x,f+h)
+    for(const k of [-1,1]){
+      b.pole('steel',m+k*l/2,x,f+.5,.027,1,steel)
+      b.box('steel',m+k*l/2,x,f+.01,.13,.02,.13,0x8b8d8b)
+      b.rod('steel',p(m+k*l/2,1),p(m+k*(l/2-.13),1.12),.027,steel)
+    }
+    b.rod('steel',p(m-l/2+.13,1.12),p(m+l/2-.13,1.12),.027,steel)
+    for(const h of [.16,.96])b.box('steel',m,x,f+h,.032,.032,l,steel)
+    for(let j=1;j<16;j++)b.box('steel',m-l/2+j*l/16,x,f+.56,.018,.8,.018,steel)
+  }
+}
+
 const pair=1.85
 export function seohaeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:number,a:number,z:number){
   const kind=seohae(b.course,st)!,survey=stationSurvey('Ki',st.stop.code)

@@ -13,7 +13,8 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::geometry::*;
-use crate::scene::platform_finish::Wall;
+use crate::scene::platform_finish::{ROOF_DECK, Wall};
+use crate::scene::verge::verge_land;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -77,12 +78,59 @@ struct Canopy {
     out: f64,
     height: f64,
     piers: Option<u32>,
+    /// Depth of the fascia.
+    tall: f64,
+}
+const CANOPY: Canopy = Canopy { color: 0, out: 0., height: 0., piers: None, tall: 0.72 };
+/// Lower building with a deep fascia under a tiled hip roof and a lantern.
+#[derive(Clone, Copy)]
+struct Pavilion {
+    at: f64,
+    length: f64,
+    fascia: u32,
+    tiles: u32,
+    lantern: u32,
+}
+/// Glazed gallery on slanted struts. Its foot rises along the front.
+#[derive(Clone, Copy)]
+struct Gallery {
+    at: f64,
+    width: f64,
+    out: f64,
+    low: f64,
+    high: f64,
+    top: f64,
+    glass: u32,
+    strut: u32,
+}
+/// Barrel roof of tinted panes behind the parapet.
+#[derive(Clone, Copy)]
+struct Vault {
+    rise: f64,
+    color: u32,
+}
+/// Round posts under an edge beam.
+#[derive(Clone, Copy)]
+struct Posts {
+    every: f64,
+    height: f64,
+    shaft: u32,
+    foot: u32,
 }
 #[derive(Clone, Copy)]
 struct Lift {
     at: f64,
     width: f64,
     top: f64,
+    color: u32,
+}
+/// Stairs beside the building under a half round roof of coloured glass.
+#[derive(Clone, Copy)]
+struct Porch {
+    /// Centre along the front.
+    at: f64,
+    /// Clear width.
+    width: f64,
     color: u32,
 }
 struct Front {
@@ -115,6 +163,13 @@ struct Front {
     doors: &'static [(f64, f64)],
     canopy: Option<Canopy>,
     lift: Option<Lift>,
+    stair: Option<Porch>,
+    pavilion: Option<Pavilion>,
+    gallery: Option<Gallery>,
+    posts: Option<Posts>,
+    vault: Option<Vault>,
+    /// Blocks that step forward and up: centre, width, top and depth.
+    blocks: &'static [(f64, f64, f64, f64)],
     name: Name,
 }
 const FRONT: Front = Front {
@@ -136,10 +191,18 @@ const FRONT: Front = Front {
     doors: &[],
     canopy: None,
     lift: None,
+    stair: None,
+    pavilion: None,
+    gallery: None,
+    posts: None,
+    vault: None,
+    blocks: &[],
     name: NAME,
 };
 /// Pale lift shaft of Daegok, the only one that is not glazed.
 const SHAFT: u32 = 0xc9c6ba;
+/// Springing of the round roof over the stairs of Singiloncheon.
+const PORCH_HEAD: f64 = 4.5;
 
 fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
     if st.stop.code == "K256" {
@@ -153,12 +216,12 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             length: 72.,
             depth: 3.2,
             top: 12.6,
-            wall: 0xb98a80,
+            wall: 0xb9807a,
             finish: Wall::Square,
             ribbons: &[(10.2, 11.9, 0x33454c), (5.3, 6.9, 0x3e5158)],
             stripes: &[(9.6, 0.34, 0x96655c), (7.5, 0.3, 0x96655c), (4.5, 0.3, 0x96655c)],
             doors: &[(-9., 6.), (2., 6.)],
-            canopy: Some(Canopy { color: 0x7a5650, out: 1.4, height: 3.5, piers: None }),
+            canopy: Some(Canopy { color: 0x7a5650, out: 1.4, height: 3.5, ..CANOPY }),
             lift: Some(Lift { at: 15., width: 6., top: 7.6, color: SHAFT }),
             name: Name { style: Style::Board, color: 0x2f66b4, width: 7., ..NAME },
             ..FRONT
@@ -175,7 +238,7 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             name: Name { style: Style::Board, color: 0x2f7fa6, width: 7., ..NAME },
             ..FRONT
         },
-        // Surisan. Pale panels and a glazed bay on slanted green struts.
+        // Surisan. Pale panels and a glazed gallery on slanted green struts (#44225).
         ("K4", "445") => Front {
             sides: &[-1.],
             length: 56.,
@@ -184,35 +247,42 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             wall: 0xd6d3ca,
             ribbons: &[(8.2, 11., 0x3f5a62)],
             doors: &[(-12., 7.)],
-            canopy: Some(Canopy { color: 0xcfccc4, out: 1.5, height: 3.4, piers: None }),
-            feature: Some(Feature { kind: Kind::Grid, width: 24., y: 4.4, top: 11.2, color: 0x46646a }),
-            name: Name { color: 0x3f74c0, width: 9., at: 16., ..NAME },
+            canopy: Some(Canopy { color: 0xcfccc4, out: 1.5, height: 3.4, ..CANOPY }),
+            feature: Some(Feature { kind: Kind::Grid, width: 24., y: 4.4, top: 8.6, color: 0x3b5358 }),
+            gallery: Some(Gallery { at: 0., width: 26., out: 2.6, low: 6.3, high: 8.9, top: 11.4, glass: 0x4f7078, strut: 0x4f9a84 }),
+            name: Name { color: 0x3f74c0, width: 9., at: 20., ..NAME },
             ..FRONT
         },
-        // Daeyami. An orange concrete edge above the road and a slatted board.
+        // Daeyami. An orange concrete edge on round posts above the road and a
+        // slatted board (#28697).
         ("K4", "446") => Front {
             sides: &[-1.],
             depth: 0.6,
             top: 9.4,
             wall: 0xd9d9d2,
             stripes: &[(5.9, 1.35, 0xcf8a4a)],
+            posts: Some(Posts { every: 9.6, height: 5.9, shaft: 0xdcd3bd, foot: 0xc98a56 }),
             name: Name { style: Style::Slats, color: 0xd9dcd9, text: Some(0x2f55a8), width: 9.4, y: Some(8.2), ..NAME },
             ..FRONT
         },
-        // Banwol. Low brick house below the railway with a slatted roof board.
+        // Banwol. Low brick house below the railway: an entrance pavilion under a
+        // brown hip roof, a flat wing and a slatted board on it (#18990, #46570).
+        // Place and size follow the footprint on the map.
         ("K4", "447") => Front {
             sides: &[-1.],
-            at: 62.,
-            length: 27.,
-            depth: 10.,
-            gap: Some(16.),
+            at: 64.,
+            length: 56.,
+            depth: 16.,
+            gap: Some(14.),
             top: 4.1,
-            wall: 0xa57a6c,
+            wall: 0x9a6a5c,
             finish: Wall::Brick,
-            stripes: &[(3.4, 0.72, 0x8fa2bd)],
-            doors: &[(-6., 6.4), (7., 3.4)],
-            canopy: Some(Canopy { color: 0x9fb0c6, out: 2.1, height: 3.4, piers: None }),
-            name: Name { style: Style::Slats, color: 0xe4e6e3, text: Some(0x2f55a8), width: 8., at: 8., ..NAME },
+            stripes: &[(3.4, 0.72, 0xb7c0cc)],
+            doors: &[(-13., 6.4), (4., 3.4)],
+            windows: &[(-4.5, 3.6, 1., 1.5), (12., 4.6, 1., 1.5), (21., 4.6, 1., 1.5)],
+            pavilion: Some(Pavilion { at: -14., length: 25., fascia: 0xc2cad4, tiles: 0x7d5b4c, lantern: 0x9cc4ba }),
+            canopy: Some(Canopy { color: 0xb7c0cc, out: 2.1, height: 3.05, ..CANOPY }),
+            name: Name { style: Style::Slats, color: 0xe4e6e3, text: Some(0x2f55a8), width: 8., at: 5., ..NAME },
             ..FRONT
         },
         // Sangnoksu. Cream panels, one window strip between fine pink lines and
@@ -252,8 +322,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             name: Name { color: 0x35404f, width: 6.4, y: Some(5.5), at: -14., ..NAME },
             ..FRONT
         },
-        // Gojan. Pale stone panels under a strip of green glass, a black porch
-        // and a green glass lift tower.
+        // Gojan. Pale stone panels under a strip of green glass, a black porch,
+        // a green glass lift tower and the pale blue vault of the shed (#26208).
         ("K4", "451") => Front {
             length: 60.,
             depth: 2.4,
@@ -263,7 +333,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             base: Some((0.9, 0xaaa49c, Base::Cement)),
             windows: &[(-25., 6., 1.6, 2.), (-15., 6., 1.6, 2.), (25., 6., 1.6, 2.)],
             doors: &[(0., 8.)],
-            canopy: Some(Canopy { color: 0x35353a, out: 1.6, height: 3.3, piers: None }),
+            canopy: Some(Canopy { color: 0x2b2b30, out: 1.6, height: 3.1, piers: None, tall: 1.5 }),
+            vault: Some(Vault { rise: 1.7, color: 0x9cc6d6 }),
             lift: Some(Lift { at: 17., width: 4.6, top: 14.6, color: 0x86b8ad }),
             name: Name { color: 0x5a9fd0, width: 9., ..NAME },
             ..FRONT
@@ -279,7 +350,7 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             fields: &[(-14., 9., 0., 6.4, 0x9cc6dc), (-11., 4.4, 6.4, 2.8, 0xc9b4cf), (13., 4., 0., 3.4, 0xdcc0c8)],
             feature: Some(Feature { kind: Kind::Grid, width: 11., y: 4.6, top: 11.2, color: 0x4f8c98 }),
             doors: &[(0., 7.)],
-            canopy: Some(Canopy { color: 0xd2cfc6, out: 3.4, height: 3.6, piers: Some(0x8a4a3c) }),
+            canopy: Some(Canopy { color: 0xd2cfc6, out: 3.4, height: 3.6, piers: Some(0x8a4a3c), ..CANOPY }),
             name: Name { color: 0x3d5fa8, width: 10., ..NAME },
             ..FRONT
         },
@@ -295,7 +366,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             ribbons: &[(8., 10.4, 0x3f8f86), (3.4, 5.8, 0x274a50)],
             feature: Some(Feature { kind: Kind::Keystone, width: 8.6, y: 0.9, top: 13.2, color: 0x4aa294 }),
             doors: &[(12., 6.)],
-            canopy: Some(Canopy { color: 0x3f9a5e, out: 2.2, height: 3.6, piers: None }),
+            canopy: Some(Canopy { color: 0x3f9a5e, out: 2.2, height: 3.6, ..CANOPY }),
+            stair: Some(Porch { at: 26.6, width: 5., color: 0x2f9c76 }),
             name: Name { color: 0xe9ecee, width: 10., y: Some(14.1), ..NAME },
             ..FRONT
         },
@@ -307,12 +379,16 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             wall: 0x4a4d4c,
             feature: Some(Feature { kind: Kind::Arch, width: 19., y: 0., top: 16.4, color: 0xe6e5e0 }),
             doors: &[(0., 8.)],
+            vault: Some(Vault { rise: 2.7, color: 0x8d8074 }),
             name: Name { style: Style::Dome, color: 0xe8ebe4, width: 6.4, y: Some(15.4), ..NAME },
             ..FRONT
         },
-        // Oido. Stepped white building with a glazed half drum above the porch.
+        // Oido. Stepped white building with a glazed half drum above the porch
+        // (#46319). It stands south of the platforms on the map.
         ("K4", "456") => Front {
             sides: &[-1.],
+            at: -92.,
+            blocks: &[(-8.6, 7., 13.4, 1.6), (8.6, 7., 13.4, 1.6), (-18.5, 11., 12.2, 2.8), (19.5, 12., 9.2, 2.8)],
             length: 64.,
             depth: 10.,
             gap: Some(4.),
@@ -321,12 +397,16 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             ribbons: &[(4.6, 6.2, 0x3f7f78)],
             feature: Some(Feature { kind: Kind::Drum, width: 9., y: 3.9, top: 14.6, color: 0x4c8f86 }),
             doors: &[(0., 9.)],
-            canopy: Some(Canopy { color: 0x8b8d8c, out: 3.6, height: 3.6, piers: None }),
+            canopy: Some(Canopy { color: 0x8b8d8c, out: 3.6, height: 3.6, ..CANOPY }),
             name: Name { color: 0x3b6fc4, width: 9., y: Some(15.6), ..NAME },
             ..FRONT
         },
         _ => return None,
     })
+}
+/// Footprint on the map that the front at Banwol replaces.
+pub fn front_site(line: &str, x: f64, z: f64) -> bool {
+    line == "K4" && x == -6568. && z == 28211.
 }
 
 fn font(px: f64) -> Font {
@@ -454,6 +534,151 @@ impl Face<'_> {
         let [a, z] = self.span(t0, t1);
         let x = self.out + self.s * o;
         self.b.sweep(key, a, z, &[P(x, self.y(h0)), P(x, self.y(h1))], color, pitch, 6.);
+    }
+    /// Broad steps between two walls. The round glass roof runs over them.
+    fn porch(&self, &Porch { at, width: w, color }: &Porch, depth: f64, wall: u32) {
+        const FRAME: u32 = 0x3d5f58;
+        let head = PORCH_HEAD;
+        let r = w / 2.;
+        let (n, steps) = (10., 8.);
+        for k in [-1., 1.] {
+            self.block(Wall::Panel.material(), at + k * (r + 0.4), head / 2. - 0.3, -depth / 2., 0.8, head + 0.6, depth, wall);
+            self.block(Mat::STEEL, at + k * (r - 0.12), 2.5, -depth * 0.5, 0.06, 0.06, depth * 0.9, 0xb5b9b8);
+        }
+        for i in js::range(0., steps) {
+            self.block(
+                Mat::GRANITE,
+                at,
+                (i + 1.) * 0.16 - 0.3,
+                -(i + 0.5) * depth / steps,
+                w,
+                (i + 1.) * 0.32 + 0.6,
+                depth / steps,
+                0xa9a59c,
+            );
+        }
+        self.block(Mat::BASE, at, 3.6, -depth + 0.06, w, head - 2., 0.06, 0x5d6b6c);
+        self.block(Mat::PAINT, at, head - 0.1, 0.14, w + 0.2, 0.62, 0.18, 0x2467b5);
+        let ring = |i: f64, o: f64| self.point(at - js::cos(i * PI / n) * r, head + 0.2 + js::sin(i * PI / n) * r, o);
+        let bays = js::max(2., js::round(depth / 1.25));
+        for i in js::range(0., n) {
+            self.b.quad(SKYLIGHT, ring(i, 0.2), ring(i + 1., 0.2), ring(i + 1., -depth), ring(i, -depth), color, 1.);
+            for j in js::range_to(0., bays) {
+                let o = 0.2 - (depth + 0.2) * j / bays;
+                self.b.rod(Mat::STEEL, ring(i, o), ring(i + 1., o), 0.05, FRAME, 0.);
+            }
+            let hub = self.point(at, head + 0.2, 0.16);
+            self.b.quad(Mat::GLASS, ring(i, 0.16), ring(i + 1., 0.16), hub, hub, color, 1.);
+        }
+        for i in [2.5, 5., 7.5] {
+            self.b.rod(Mat::STEEL, self.point(at, head + 0.2, 0.2), ring(i, 0.2), 0.04, FRAME, 0.);
+        }
+    }
+    /// A deep pale fascia round the entrance, the hip roof and its lantern.
+    fn pavilion(&self, g: &Pavilion, top: f64, depth: f64) {
+        let b = self.b;
+        let &Pavilion { at: t, length: l, fascia, tiles, lantern } = g;
+        let over = 1.5;
+        let front = over;
+        let back = -depth - 0.4;
+        let h = top + 0.12;
+        self.block(Mat::PAINT, t, h - 0.42, (front + back) / 2., l + 2. * over, 0.84, front - back, fascia);
+        // Four slopes up to a flat ridge.
+        let rise = 2.1;
+        let run = 5.;
+        let ring = |k: f64, y: f64| {
+            [[-1., front - k], [1., front - k], [1., back + k], [-1., back + k]]
+                .map(|[e, o]| self.point(t + e * (l / 2. + over - 0.15 - k), y, o))
+        };
+        let low = ring(0.15, h);
+        let high = ring(run, h + rise);
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            b.quad(ROOF_DECK, low[i], low[j], high[j], high[i], tiles, 1.);
+            b.rod(Mat::BASE, low[i], high[i], 0.09, 0x6b4b3e, 0.);
+        }
+        b.quad(Mat::CEMENT, high[0], high[1], high[2], high[3], 0x8b8f8a, 1.);
+        self.block(Mat::PAINT, t, h + rise + 0.35, (front + back) / 2., l - 2. * run - 1., 0.9, front - back - 2. * run - 0.6, lantern);
+        self.block(Mat::STEEL, t, h + rise + 0.84, (front + back) / 2., l - 2. * run - 0.6, 0.08, front - back - 2. * run - 0.2, 0xb9cfc9);
+        // Pale piers splay out under the eaves on both sides of the doors.
+        for k in [-1., 1.] {
+            b.rod(Mat::PAINT, self.point(t + k * 5.4, -0.2, 0.95), self.point(t + k * 4.7, h - 0.8, 0.5), 0.62, 0xc9cfca, 0.5);
+        }
+    }
+    fn gallery(&self, g: &Gallery) {
+        let b = self.b;
+        let &Gallery { at, width: w, out, low, high, top, glass, strut } = g;
+        let n = js::round(w / 1.6);
+        let half = w / 2.;
+        let foot = |t: f64| low + (high - low) * (t / w + 0.5);
+        let p = |t: f64, h: f64, o: f64| self.point(at + t, h, o);
+        // Glass in front and at both ends, over a pale sloping edge.
+        b.quad(Mat::BASE, p(-half, foot(-half), out), p(half, foot(half), out), p(half, top, out), p(-half, top, out), glass, 1.);
+        b.quad(
+            Mat::GLASS,
+            p(-half, foot(-half), out + 0.04),
+            p(half, foot(half), out + 0.04),
+            p(half, top, out + 0.04),
+            p(-half, top, out + 0.04),
+            0xa9c6ca,
+            1.,
+        );
+        for e in [-half, half] {
+            b.quad(Mat::BASE, p(e, foot(e), 0.), p(e, foot(e), out), p(e, top, out), p(e, top, 0.), glass, 1.);
+        }
+        b.quad(
+            Mat::CEMENT,
+            p(-half, foot(-half) - 0.3, out),
+            p(half, foot(half) - 0.3, out),
+            p(half, foot(half) - 0.3, 0.),
+            p(-half, foot(-half) - 0.3, 0.),
+            0xb9b6ac,
+            1.,
+        );
+        b.rod(Mat::PAINT, p(-half - 0.1, foot(-half) - 0.12, out), p(half + 0.1, foot(half) - 0.12, out), 0.36, 0xd9d6cc, 0.7);
+        self.block(Mat::PAINT, at, top + 0.2, out / 2. - 0.1, w + 1., 0.44, out + 0.9, 0xc3bdac);
+        for i in js::range_to(0., n) {
+            let t = (i / n - 0.5) * w;
+            self.block(Mat::STEEL, at + t, (foot(t) + top) / 2., out + 0.06, 0.07, top - foot(t), 0.09, 0x5d6766);
+        }
+        for k in [0.36, 0.7] {
+            let h = |t: f64| foot(t) + (top - foot(t)) * k;
+            b.rod(Mat::STEEL, p(-half, h(-half), out + 0.06), p(half, h(half), out + 0.06), 0.06, 0x5d6766, 0.);
+        }
+        // Pairs of struts lean out from the foot of the glass below.
+        for c in [-0.38, -0.08, 0.22, 0.44] {
+            for k in [-1., 1.] {
+                let t = c * w + k * 1.3;
+                b.rod(Mat::PAINT, p(c * w + k * 0.25, 4.5, 0.25), p(t, foot(t) - 0.35, out - 0.35), 0.24, strut, 0.);
+            }
+        }
+    }
+    fn vault(&self, g: &Vault, half: f64, top: f64, deep: f64) {
+        let b = self.b;
+        let n = 6.;
+        let arc = |i: f64, o: f64| [top + 0.15 + js::sin(i * PI / 2. / n) * (g.rise + o), -(1. - js::cos(i * PI / 2. / n)) * deep + o];
+        let bays = js::round(half * 2. / 3.1);
+        for i in js::range(0., n) {
+            let [h, o] = arc(i, 0.);
+            let [k, q] = arc(i + 1., 0.);
+            b.quad(
+                Mat::BASE,
+                self.point(-half, h, o),
+                self.point(half, h, o),
+                self.point(half, k, q),
+                self.point(-half, k, q),
+                g.color,
+                1.,
+            );
+            let [u, v] = arc(i + 1., 0.05);
+            b.rod(Mat::STEEL, self.point(-half, u, v), self.point(half, u, v), 0.05, 0xb3aca2, 0.);
+            for j in js::range_to(0., bays) {
+                let t = -half + j * half * 2. / bays;
+                let [a, c] = arc(i, 0.05);
+                b.rod(Mat::STEEL, self.point(t, a, c), self.point(t, u, v), 0.07, 0xb3aca2, 0.);
+            }
+        }
+        self.strip(Mat::PAINT, -half, half, top - 0.35, top + 0.2, 0.1, 0xd9d8d2, 2.);
     }
     fn feature(&self, g: &Feature) {
         let b = self.b;
@@ -613,6 +838,17 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             for &(h, tall, color) in f.stripes {
                 face.strip(Mat::PAINT, -st.half, st.half, h, h + tall, 0.05, color, 2.);
             }
+            if let Some(Posts { every, height, shaft, foot }) = f.posts {
+                let land = verge_land(c);
+                let clear = |p: Vector3| land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|free| free(p.x, p.z, 1.6));
+                for t in js::upto(-js::floor(st.half / every) * every, st.half, every) {
+                    if !clear(face.point(t, 0., -0.7)) {
+                        continue;
+                    }
+                    b.pole(Mat::CEMENT, face.at(t), out - s * 0.7, y(height / 2. - 0.4), 0.42, height + 0.8, shaft);
+                    b.pole(Mat::PAINT, face.at(t), out - s * 0.7, y(0.3), 0.47, 1.8, foot);
+                }
+            }
         } else {
             let [a, z] = face.span(-half, half);
             let low = if foot > 0. { foot } else { -1.2 };
@@ -718,9 +954,18 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             face.block(Mat::STEEL, t, 2.66, o + 0.12, w, 0.07, 0.08, 0x9ba2a2);
             face.block(Mat::TILE, t, 0.06, o + 1.5, w + 1.2, 0.16, 2.8, 0xb9b2a8);
             if let Some(canopy) = &f.canopy {
-                face.block(Mat::PAINT, t, canopy.height + 0.36, canopy.out / 2., w + 1.4, 0.72, canopy.out, canopy.color);
+                face.block(
+                    Mat::PAINT,
+                    t,
+                    canopy.height + canopy.tall / 2.,
+                    canopy.out / 2.,
+                    w + 1.4,
+                    canopy.tall,
+                    canopy.out,
+                    canopy.color,
+                );
                 let sign = porch_sign(b, st);
-                b.face(sign, face.at(t), out + s * (canopy.out + 0.03), y(canopy.height + 0.36), 4.6, 0.575, yaw, WHITE, 0.);
+                b.face(sign, face.at(t), out + s * (canopy.out + 0.03), y(canopy.height + canopy.tall / 2.), 4.6, 0.575, yaw, WHITE, 0.);
                 if let Some(color) = canopy.piers {
                     for k in [-1., 1.] {
                         let brick = Wall::Brick.material();
@@ -735,23 +980,34 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         if let Some(g) = &f.feature {
             face.feature(g);
         }
+        if let Some(g) = &f.pavilion {
+            face.pavilion(g, f.top, f.depth);
+        }
+        if let Some(g) = &f.gallery {
+            face.gallery(g);
+        }
+        if let Some(g) = &f.vault {
+            face.vault(g, half, f.top, f.depth);
+        }
+        for &(t, w, top, o) in f.blocks {
+            face.block(finish, t, top / 2. - 0.6, o / 2., w, top + 1.2, o, f.wall);
+            face.block(Mat::STEEL, t, top + 0.04, o / 2., w + 0.16, 0.14, o + 0.16, 0x9da2a1);
+            // Small green windows on two floors.
+            for h in [5.3, top - 2.] {
+                for k in [-0.25, 0.25] {
+                    face.block(Mat::BASE, t + k * w, h, o + 0.03, w * 0.3, 1.3, 0.06, 0x3f7f78);
+                }
+            }
+        }
         if let Some(Lift { at: t, width: w, top, color }) = f.lift {
             let glass = color != SHAFT;
             for (dt, o, along, deep) in [(0., w * 0.8, w, 0.06), (-w / 2., w * 0.4, 0.06, w * 0.8), (w / 2., w * 0.4, 0.06, w * 0.8)] {
                 face.block(if glass { Mat::GLASS } else { Wall::Panel.material() }, t + dt, top / 2., o, along, top, deep, color);
-                if glass {
-                    let flank = dt != 0.;
-                    face.block(
-                        Mat::BASE,
-                        t + dt * 0.97,
-                        top / 2.,
-                        o - if flank { 0. } else { 0.05 },
-                        if flank { 0.03 } else { along - 0.1 },
-                        top - 0.1,
-                        if flank { deep - 0.1 } else { 0.03 },
-                        0x5c958a,
-                    );
-                }
+            }
+            // The car and its guides stay visible through the glass.
+            if glass {
+                face.block(Mat::STEEL, t, top / 2., w * 0.4, w * 0.16, top, w * 0.16, 0x59625f);
+                face.block(Mat::PAINT, t, top * 0.62, w * 0.42, w * 0.62, 2.5, w * 0.5, 0x8f9a98);
             }
             face.block(Mat::BASE, t, top + 0.08, w * 0.4, w + 0.2, 0.2, w * 0.8 + 0.3, 0xb9bcb9);
             if glass {
@@ -762,6 +1018,11 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     face.block(Mat::STEEL, t, h, w * 0.8 + 0.04, w, 0.09, 0.1, 0xb5b9b8);
                 }
             }
+        }
+        if let Some(porch) = &f.stair {
+            face.porch(porch, f.depth, f.wall);
+            // The sign on the head of the porch.
+            b.face(porch_sign(b, st), face.at(porch.at), out + s * 0.25, y(PORCH_HEAD - 0.1), 4.6, 0.575, yaw, WHITE, 0.);
         }
         let n = &f.name;
         let w = n.width;

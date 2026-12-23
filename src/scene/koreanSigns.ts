@@ -5,6 +5,8 @@ import {displayLine} from '../identity.ts'
 import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
 import {doorFinish} from './platform-finish.ts'
+import {doorHead} from './stations/door-heads.ts'
+import {boardEnglish,type Board,type BoardLook} from '../seoul/line1-boards.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -505,7 +507,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     p.fillStyle='#1d1f22';p.fillRect(0,0,w,256)
   }
   function goldHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    p.fillStyle='#f3f3f0';p.fillRect(0,0,768,128)
+    // The words stand on the white door head itself, over its golden line.
     const tone='#a98a2c'
     badge(p,name.length>3?262:306,38,21,s.code,tone)
     label(p,spaced,name.length>3?378:392,38,40,190)
@@ -519,6 +521,25 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       label(p,stationReading(stop),x,94,11,150,hue,500)
       if(stop===next)horizontal(p,384+o*166,50,o,30,tone)
     }
+  }
+  // Dobongsan, photographs 832, 41190 and 41455: a long white board in a
+  // dark frame. Drawn at twice the height for a face eight times as wide.
+  function dobongsanExit(p:Ctx){
+    p.save();p.scale(1,2)
+    p.fillStyle='#23262b';p.fillRect(0,0,1024,128)
+    p.fillStyle='#f4f3ee';p.fillRect(6,8,1012,112)
+    up(p,52,64,34,ink)
+    for(const [n,ko,en,x,y] of [['1','도봉산입구','Dobongsan Mt.',112,38],['2','서울창포원','Iris Garden',112,90],['3','환승센터','Transfer Center',300,64]] as const){
+      p.fillStyle=yellow;p.fillRect(x-14,y-14,28,28);label(p,n,x,y+1,22,24,ink)
+      label(p,ko,x+88,y-6,24,136,ink);label(p,en,x+88,y+14,12,136,ink,500)
+    }
+    p.fillStyle=yellow;p.fillRect(470,8,196,112)
+    label(p,'나가는 곳',568,49,42,176,ink,600);label(p,'Exit   出口',568,92,22,160,ink,500)
+    label(p,'갈아타는 곳',768,49,38,172,ink);label(p,'Transfer  换乘  乗換',768,90,18,172,ink,500)
+    badge(p,908,64,34,'1','#1f4f9e')
+    p.strokeStyle=ink;p.lineWidth=9;p.beginPath();p.arc(976,54,17,Math.PI,0);p.lineTo(993,84);p.stroke()
+    p.fillStyle=ink;p.fill(new Path2D('M944 54H974L959 80Z'))
+    p.restore()
   }
   function exit(p:Ctx,far=false){
     if(everline)return everlineExit(p)
@@ -563,6 +584,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(jayang)return jayangExit(p,far)
+    if(line.code==='K7'&&s.code==='710')return dobongsanExit(p)
     // Namwirye, 6318: an orange field on a dark board. The extensions
     // of Lines 7 and 8 use the same kind.
     if(line.code==='K7'&&Number(s.code)>=751||line.code==='K8'&&(Number(s.code)<=809||s.code==='821')){
@@ -570,6 +592,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.fillStyle='#f0a02c';p.fillRect(14,20,640,216)
       label(p,'나가는 곳',250,128,96,420,ink)
       label(p,'Exit',560,98,52,170,ink,500);label(p,'出口',560,164,42,170,ink,500)
+      if(namwirye)for(const n of [1,2,3,4,5]){
+        p.fillStyle='#f0a02c';p.fillRect(640+n*36,104,30,48)
+        label(p,String(n),655+n*36,129,34,26,ink)
+      }
       up(p,890,128,66,white)
       return
     }
@@ -682,6 +708,28 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     p.fill(new Path2D('M-61 66V48H-27V20H6V-8H39V-36H58V10H24V38H-9V66Z M-62 -4L-18 -48H-51V-67H14V-2H-5V-35L-49 9Z'))
     p.restore()
   }
+  // Bokjeong, photographs 305 and 25029: the board over the stairs down to
+  // the Suin-Bundang Line, in four panels framed in black.
+  function transferDown(p:Ctx){
+    const orange='#e9a23a'
+    if(s.code==='811'){
+      // Cheonho, photographs 41448 to 41450: a dark board to Line 5.
+      p.fillStyle='#24262b';p.fillRect(0,0,1536,256)
+      p.fillStyle=white;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
+      badge(p,290,126,76,'5','#8b50a4')
+      label(p,'하남검단산 · 마천',640,92,66,500,white);label(p,'Hanam Geomdansan · Macheon',640,176,34,500,white,500)
+      label(p,'갈아타는 곳',1210,92,96,520,white);label(p,'Transfer  换乘  乗り換え',1210,182,48,540,white,500)
+      return
+    }
+    p.fillStyle='#22252a';p.fillRect(0,0,1536,256)
+    for(const [x,w,c] of [[10,196,'#d3ccbe'],[210,206,'#eef0f2'],[420,214,orange],[638,888,'#eef0f2']] as const){p.fillStyle=c;p.fillRect(x,10,w,232)}
+    p.fillStyle=ink;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
+    p.fillStyle=orange;p.beginPath();p.arc(313,126,80,0,Math.PI*2);p.fill()
+    label(p,'수인·분당',313,112,44,152);label(p,'Suin-Bundang',313,152,23,134,ink,600)
+    label(p,'청량리',514,54,54,160);label(p,'Cheongnyangni',527,97,25,170,ink,500)
+    label(p,'인천',496,154,54,120);label(p,'Incheon',496,200,27,110,ink,500)
+    label(p,'갈아타는 곳',1082,92,96,520);label(p,'Transfer  换乘  乗り換え',1082,182,52,560,ink,500)
+  }
   function stationFace(p:Ctx){
     if(everline){
       // Raised metal letters without a backing panel.
@@ -719,9 +767,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(stationHouse(line.code,s.code)){
-      // Separate blue letters on the wall or glass.
-      label(p,name+'역',640,92,150,900,'#2453a8')
-      label(p,english(s)+' Station',640,212,60,900,'#2453a8',600)
+      // Separate blue letters on the wall or glass. Wollong, Haengsin
+      // and Geumchon have blue panels and Yangjeong a green one.
+      const panel={K333:'#2468b4',K320:'#2f6cb8',K331:'#2f6cb8',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
+      if(panel){p.fillStyle=panel;p.fillRect(290,0,700,256)}
+      label(p,name+'역',640,92,150,wide,ink)
+      label(p,english(s)+' Station',640,212,60,wide,ink,600)
       return
     }
     p.fillStyle=blue;p.fillRect(0,0,1280,256)
@@ -793,7 +844,81 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name+'역',400,128,130,640,white)
     label(p,english(s)+' Station',930,128,54,360,white,500)
   }
-  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number){
+  // Boards over the platforms of Line 1. The arrow points to the track, so
+  // each face has its own print: to = 1 right, -1 left, 0 without an arrow.
+  function guide(p:Ctx,look:BoardLook,{names,number}:Board,to:number){
+    const ground={blue:'#1c50a0',light:'#1a6fb6',navy:'#1e2550',black:'#1f2226'}[look.ground]
+    p.fillStyle='#a9adb0';p.fillRect(0,0,1024,208)
+    p.fillStyle=ground;p.fillRect(7,7,1010,194)
+    // Lay the board out from the arrow inwards, then mirror the positions.
+    const s=to<0?-1:1,at=(u:number)=>512+s*(512-u)
+    let u=30
+    if(to){horizontal(p,at(u+62),104,s,124,white);u+=146}
+    if(number){
+      if(look.figure==='box'){p.strokeStyle=white;p.lineWidth=5;p.beginPath();p.roundRect(at(u+50)-46,48,92,112,12);p.stroke()}
+      label(p,number,at(u+50),106,look.figure==='box'?88:138,88,white)
+      u+=116
+    }
+    if(look.roundel){
+      p.fillStyle=look.ground==='navy'||look.ground==='black'?'#2c78bd':ground
+      p.beginPath();p.arc(at(u+52),104,46,0,Math.PI*2);p.fill()
+      p.strokeStyle=white;p.lineWidth=4;p.stroke()
+      label(p,'1호선',at(u+52),95,31,80,white);label(p,'Line 1',at(u+52),125,18,60,white,500)
+      u+=118
+    }
+    // The names keep their order whichever way the arrow points.
+    const list=to>0?[...names].reverse():names
+    const width=994-u,count=list.map(t=>Math.max(2.6,t.length)+.7),sum=count.reduce((a,b)=>a+b,0)
+    const size=Math.min(66,width/sum)
+    let v=u+Math.max(0,Math.min(18,width-sum*size))
+    list.forEach((t,i)=>{
+      const w=count[i]*size,x=at(v+w/2),english=boardEnglish(t)
+      label(p,t,x,84,size,w-size*.2,white)
+      label(p,english,x,143,Math.min(27,size*.5),w-8,white,500)
+      v+=w
+      if(look.dots&&i<list.length-1)label(p,'·',at(v),84,size,size*.4,white)
+    })
+  }
+  // Gaebong (#18970), Oryu-dong (#18971), Onsu (#26100) and Wolgye (#25644).
+  function roofName(p:Ctx){
+    p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
+    p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)
+    label(p,name+'역',384,112,148,680,white)
+    label(p,english(s)+' Station',384,221,44,650,white,500)
+  }
+  // Soyosan (#25122), Dongam (#24546) and Seokgye (#28298). The numbers of
+  // the exits are left out.
+  function line1Entrance(p:Ctx){
+    p.fillStyle='#1c50a0';p.fillRect(0,0,1200,140)
+    p.strokeStyle=white;p.lineWidth=4;p.beginPath();p.arc(270,70,44,0,Math.PI*2);p.stroke()
+    label(p,s.code,270,72,s.code.length>3?27:38,76,white)
+    label(p,name,470,72,82,270,white)
+    label(p,english(s),760,76,44,280,white,500)
+    label(p,'출입구',1080,58,36,170,white);label(p,'Entrance',1080,98,22,170,white,500)
+  }
+  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number,right=false){
+    if(line.code==='Kl'){
+      // One slim black board says where to board, with the arrow towards the
+      // doors: on the left in 964, on the right on its other face (965).
+      p.fillStyle='#232427';p.fillRect(0,0,1280,256)
+      p.save();p.scale(.62,1)
+      const at=(x:number)=>right?2064-x:x
+      horizontal(p,at(112),128,right?1:-1,118,white)
+      badge(p,at(272),128,74,'UI','#8fc31f')
+      const stops=next&&next.name!==last.name?right?[next,last]:[last,next]:[last]
+      const w=stops.length>1?345:520,start=right?at(390+w*stops.length):390
+      stops.forEach((stop,i)=>{
+        const x=start+w*(i+.5)
+        if(i){p.fillStyle=white;p.fillRect(start+w*i-3,62,6,128)}
+        label(p,stop.name,x,96,92,w-44,white,600)
+        label(p,english(stop),x,182,46,w-44,white,500)
+      })
+      label(p,'타는 곳',right?300:1420,130,124,380,white,600)
+      label(p,'Tracks',right?610:1740,92,62,200,white,500)
+      label(p,'乘车 のりば',right?610:1740,174,42,200,white,500)
+      p.restore()
+      return
+    }
     if(gold){
       goldCase(p,1280)
       label(p,'타는 곳',196,128,92,300,white,600)
@@ -1005,8 +1130,39 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   // short. The screen-door header is viewed from inside the platform.
   const special=gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation||hongikRail
   const bare=line.code.startsWith('K2')&&s.code==='211'
-  const flush=seoulMetro&&!jayang&&!special&&!bare?lintel(line.code,s.code):undefined
+  // Gyeongui-Jungang and Gyeongchun platforms above ground.
+  const northRail=directional&&rail&&!!st.outside&&!special&&!seoulMetro&&!oksuRail&&/^K[cf]/.test(line.code)
+  const flush=northRail?'pale':seoulMetro&&!jayang&&!special&&!bare&&doorHead(line.code,s.code)?.band===undefined?lintel(line.code,s.code):undefined
+  // White names on a slate band, over every platform door of Line 6 and the
+  // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
+  function slateHeader(p:Ctx,ground:number,side:number,prev?:Stop,next?:Stop){
+    const six=line.code==='K6',faint='#b4b8be'
+    p.fillStyle='#'+ground.toString(16).padStart(6,'0');p.fillRect(0,0,768,128)
+    const caption=(stop:Stop,x:number,big:boolean,hue:string)=>{
+      const size=big?35:23,width=big?150:84,half=Math.min(width,[...stop.name].length*size*.96)/2
+      if(!six)badge(p,x-half-(big?28:17),big?54:58,big?21:13,stop.code,color)
+      label(p,stop.name,x,big?54:58,size,width,hue)
+      if(six){
+        if(big)label(p,stop.code,x+half+17,44,14,30,hue,500)
+        label(p,english(stop),x,big?82:77,big?17:12,big?150:96,hue,500)
+        label(p,stationReading(stop).split(' ')[0],x,big?101:91,big?13:10,big?140:90,hue,500)
+      }else{
+        const at=x+half+(big?48:38)
+        label(p,english(stop),at,big?46:53,big?14:10,big?84:62,hue,500)
+        label(p,stationReading(stop),at,big?64:65,big?11:8,big?84:62,hue,500)
+      }
+    }
+    caption(s,six?384:372,true,white)
+    if(prev)caption(prev,384-side*(six?250:285)-(six?0:16),false,faint)
+    if(next)caption(next,384+side*(six?250:285)-(six?0:16),false,white)
+    if(!next)return
+    if(!six)return horizontal(p,384+side*(side>0?152:140),57,side,25,white)
+    p.save();p.translate(384+side*186,58);p.scale(side,1)
+    p.fillStyle='#eba03a';p.fill(new Path2D('M-8 -9L8 0L-8 9Z'));p.restore()
+  }
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const strip=doorHead(line.code,s.code)
+    if(strip?.band!==undefined)return slateHeader(p,strip.band,side,prev,next)
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
     // Names are printed straight onto the lintel, which carries its own stripe.
@@ -1015,7 +1171,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     const plain=bare||flush==='grey'||doorFinish(line.code,s.code)?.plain===true,hue=plain?white:ink
     if(!flush){
       p.fillStyle=bare?'#74787b':plain?'#62676c':'#f4f4f2';p.fillRect(0,0,768,128)
-      if(!plain){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
+      if(!plain&&strip?.stripe!==false){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
     }
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
@@ -1045,19 +1201,28 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
-    p.fillStyle=color;p.fillRect(0,116,768,12)
+    // On the Gyeongui-Jungang and Gyeongchun lines the names are printed
+    // straight onto the door head (4853, 4957, 5293, 7425). A red pilot lamp
+    // sits under the station and a black arrow beyond the next stop.
+    const north=northRail,centre=north?384:361,lead=north?-side:1
+    if(north){
+      p.fillStyle='#c23531';p.beginPath();p.roundRect(centre-46,113,92,11,5);p.fill()
+    }else{
+      p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
+      p.fillStyle=color;p.fillRect(0,116,768,12)
+    }
     function caption(stop:Stop,x:number,large=false){
-      const hue=stop===prev?'#747878':ink
-      badge(p,x+(large?92:70),49,large?24:18,stop.code)
+      const hue=stop===prev?north?'#868b8b':'#747878':ink
+      badge(p,x+lead*(large?92:70),49,large?24:18,stop.code)
       label(p,shortName(stop),x,49,large?45:32,large?114:88,hue)
       label(p,english(stop),x,79,17,153,hue,500)
       label(p,stationReading(stop).split(' ')[0],x,98,14,146,hue,500)
     }
-    caption(s,361,true)
-    if(prev)caption(prev,361-230*side)
+    caption(s,centre,true)
+    if(prev)caption(prev,centre-230*side)
     if(next){
-      caption(next,361+230*side)
+      caption(next,centre+230*side)
+      if(north)return horizontal(p,centre+314*side,49,side,34,ink)
       p.save();p.translate(384+side*344,54);p.scale(side,1)
       p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
     }
@@ -1099,7 +1264,37 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     p.fillStyle=gtx?'#c22a35':'#e0512f'
     p.beginPath();p.roundRect(384-44,109,88,11,5);p.fill()
   }
+  // Incheon Line 2 (#7992), and Incheon Line 1 and the Seohae Line below
+  // ground: three stations on a pale
+  // sheet stuck to the cover over the doors. Hoods of 1999 carry the station
+  // numbers (#589, #1973), those of 2009 an orange pointer (#2173), and the
+  // sheets renewed in 2025 thin arrows (#975, #977, #980).
+  function incheonHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const n=line.code!=='Ki'?Number(s.code.slice(1)):0,bare=n>132||n&&(n<110||n===120),grey='#868c90'
+    p.fillStyle=line.code==='Ka'?'#dfe2e4':line.code==='Kb'?'#eff0ee':'#e9ebea';p.fillRect(0,0,768,128)
+    const caption=(stop:Stop,x:number,size:number,c:string)=>{
+      const main=stop===s,long=stop.name.length>4,wide=main?170:112
+      const at=x+(bare?0:main?26:15)
+      if(!bare)badge(p,at-(long?wide/2:stop.name.length*size*.5)-(main?34:22),main?50:54,main?27:15,stop.code)
+      label(p,stop.name,at,main?42:48,size,wide,c)
+      label(p,english(stop),at,main?75:73,main?16:12,wide,c,500)
+      if(bare)label(p,stationReading(stop),at,main?96:89,main?13:10,wide,c,500)
+    }
+    caption(s,384,40,ink)
+    if(n>200)label(p,s.code,384-(name.length>4?104:name.length*20+22),24,15,40,color,500)
+    if(prev)caption(prev,384-side*250,24,grey)
+    if(!next)return
+    caption(next,384+side*250,n>200?36:27,n>132?ink:'#3d4448')
+    if(n>132){
+      p.save();p.translate(384+side*152,48);p.scale(side,1);p.fillStyle='#e5982c'
+      p.fill(new Path2D('M-9 -9L10 0L-9 9Z'));p.restore()
+    }else if(bare){
+      horizontal(p,384+side*142,54,side,34,ink)
+      if(prev)horizontal(p,384-side*146,56,side,26,grey)
+    }else horizontal(p,384+side*354,54,side,30,ink)
+  }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if((line.code==='Ka'||line.code==='Ki')&&!st.outside||line.code==='Kb')return incheonHeader(p,side,prev,next)
     if(everline)return everlineHeader(p,side,prev,next)
     if(gold)return goldHeader(p,side,prev,next)
     if(line.code==='Kg'||line.code.startsWith('Ko'))return printedHeader(p,side,prev,next)
@@ -1190,16 +1385,18 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       // 20181120-175300. The terminal boards put the two names on
       // either side of a single arrow. No unused third panel.
       const terminal=s.code==='A11',blue=airport?'#1257ae':'#50a9d3'
-      const plain=!airport&&!hongik&&!st.outside
-      const tone=airport?'#989b9f':plain?'#c5c9cb':'#7c8997'
-      p.fillStyle=tone;p.fillRect(0,0,768,128)
-      if(!airport&&!hongik&&(!plain||s.code==='A09')){p.fillStyle='#57badf';p.fillRect(0,114,768,14)}
+      // Below ground the names stand on the grey head itself, in white between
+      // two dark neighbours (#3622, #6152, #5475, #4167).
+      if(st.outside){
+        p.fillStyle='#7c8997';p.fillRect(0,0,768,128)
+        p.fillStyle='#57badf';p.fillRect(0,114,768,14)
+      }
       function caption(station:Stop,x:number,main=false){
         const t=station.code==='A10'?'1':station.code==='A11'?'2':undefined
         const ko=t?'인천공항 '+t+'터미널':station.name
         const en=t?"Incheon Int'l Airport Terminal "+t:english(station)
         const sub=t?'仁川国際空港 '+t+'ターミナル   仁川国际机场 '+t+'号航站楼':stationReading(station)
-        const c=main&&!plain?white:'#141c25'
+        const c=main?white:'#141c25'
         if(terminal){
           const right=x>384
           badge(p,x+(right?137:-137),62,31,station.code,blue)
@@ -1276,7 +1473,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {flush,board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
+  return {flush,board,pillar,exit,guide,roofName,line1Entrance,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,transferDown,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

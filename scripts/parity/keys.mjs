@@ -1,7 +1,7 @@
 // Press the same keys in the web page in Chrome and in a replay of the native
 // game, and compare what they change: the trip, the camera, the sheets and
 // which control has the keyboard.
-//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--mouse] [--saved ride.json] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
+//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--scale 1] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--mouse] [--saved ride.json] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
 // With --menu they go to the start screen instead of a trip, and with
 // --settings mostly to the time in its settings. The keys are
 // chosen at random while the page runs, with more weight on those which are in
@@ -23,11 +23,14 @@ import {binary} from './metal.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
-  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},mouse:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},saved:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
-if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--web-only]');process.exit(2)}
+  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},scale:{type:'string',default:'1'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},mouse:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},saved:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
+if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--scale 1] [--web-only]');process.exit(2)}
 const out=resolve(folder),[width,height]=o.size.split('x').map(Number)
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
 const prefs={muted:true,quality:'low',light:'real',time:'12:00',weather:'clear',shake:false,assist:false,mouseLook:false,fps:false,volume:.75,terrain:true,roads:true,cars:true,passengers:true}
+// The scale which the developer tools give a page rounds lines to points and
+// halves the wheel, unlike a real screen.
+const scaled=Number(o.scale)!==1
 const trips=Number(o.trips),given=o.keys?.split(',')
 const [route,dir,station]=o.trip.split(' ')
 const wall=Date.parse('2026-12-19T12:14:05+09:00')
@@ -168,12 +171,15 @@ if(o['native-only'])for(const [step,at] of JSON.parse(await readFile(join(out,'w
   if(web.length)steps.push(step)
   web.push(at)
 }
-const browser=o['native-only']?undefined:await openBrowser()
+const browser=o['native-only']?undefined:await openBrowser(...scaled?['--force-device-scale-factor='+o.scale]:[])
 if(browser)try{
-  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
+  const context=await browser.newContext({...scaled?{viewport:null}:{viewport:{width,height},deviceScaleFactor:1},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
   const page=await context.newPage()
   page.setDefaultTimeout(180000)
   const cdp=await context.newCDPSession(page)
+  if(scaled)await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:0,mobile:false})
+  // Links lead outside, also the one which tells of a problem on GitHub.
+  await page.context().route(url=>url.protocol==='https:',route=>route.abort())
   await page.route(/\/assets\/game-[^/]*\.js(\?|$)/,async route=>{
     const response=await route.fetch()
     await route.fulfill({response,body:(await response.text()).replace(/(^|[^\w.$])begin\(\)\s*\{/,m=>m+launch)})
@@ -369,7 +375,7 @@ await writeFile(play,script.join('\n')+'\n')
 // The application writes to its copy.
 const ride=join(out,'ride.json')
 if(o.saved)await copyFile(o.saved,ride)
-const {stdout}=await promisify(execFile)(binary,['--native','--mute',...(o.saved?['--ride',ride]:[]),'--hz','64','--wall',String(wall),'--size',o.size,'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
+const {stdout}=await promisify(execFile)(binary,['--native','--mute',...(o.saved?['--ride',ride]:[]),'--hz','64','--wall',String(wall),'--size',o.size,'--scale',o.scale,'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
 const native=stdout.split('\n').filter(l=>l.startsWith('state ')).map(l=>JSON.parse(l.slice(6)))
 await writeFile(join(out,'native.json'),JSON.stringify(native.map((at,i)=>[steps[i-1]??'',at]),null,1))
 

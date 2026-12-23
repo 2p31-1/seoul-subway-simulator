@@ -32,8 +32,9 @@ const boards:Record<string,Board>={
 const tones:Record<string,[string,number]>={K3:['#ea7a35',0xea7a35],K4:['#2f94cf',0x2f94cf]}
 
 export function linePlaque(line:Line,st:Platform):Panel|undefined{
+  if(st.outside)return hung(line,st)
   const {code}=st.stop,range=metro[line.code],tone=tones[line.code]
-  if(!range||st.outside)return
+  if(!range)return
   const [css,hex]=tone,strip=+code>=range[0]&&+code<=range[1]&&!range[2].includes(code)
   if(line.code==='K4'&&code==='435')return portrait(st)
   const wings=line.code==='K3'&&winged.includes(code)
@@ -159,5 +160,72 @@ function lettered(st:Platform):Panel{
       }
       for(const [stop,o] of [[prev,-side],[next,side]] as const)
         if(stop)text(p,stop.name,512+o*330,372,64,300,stop===next?hue:'#8b9094')
+    }}
+}
+
+// The blue board KORAIL hangs under the canopies from Geumjeong to Oido. The
+// neighbour behind the train is dimmed. The yellow bar folds up into a barb
+// at the end the train leaves by. Proportions follow the photographs of 443,
+// 446, 451, 453 and 455. The other stations share them.
+// Boards of the Gyeongui-Jungang and Gyeongchun lines whose numbers sit in
+// green discs. Boards seen elsewhere on these lines have open white rings.
+// 110, 119, 120, 123, 325, 335 and 336 have no legible photograph and follow
+// the green disc.
+const discs:Record<string,string[]>={
+  Kc:['K110','K120','K121','K122','K123','K135','K136','K137','K315','K318','K319','K320','K322','K325','K328','K335','K336','K337','P313'],
+  Kf:['119','K117','K120','K121','P122','P123','P124']
+}
+// Second names in brackets, as far as the photographs can be read.
+const seconds:Record<string,string>={
+  P124:'삼육대학교',P135:'제이드가든',P136:'엘리시안강촌',P140:'한림대',K333:'서영대학교',K334:'두원대학'
+}
+
+function hung(line:Line,st:Platform):Panel|undefined{
+  const s=st.stop,no=+s.code,north=line.code==='Kc'||line.code==='Kf'
+  // Oksu has its own enamel boards.
+  if(north?s.code==='K114':line.code!=='K4'||!(no>=443&&no<=456))return
+  // The older boards leave the station number as an open ring.
+  const open=north?!discs[line.code].includes(s.code):no===443||no===453
+  const green='#1f9c86',second=north?seconds[s.code]:undefined
+  return {width:2.4,height:.8,px:960,py:320,edge:0x53637a,
+    paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
+      const reading=(v:Stop)=>(readings[v.name]??'').split(/\s+/)[0]
+      const ring=(v:string,x:number,y:number,r:number,tint:string,fill?:string)=>{
+        p.beginPath();p.arc(x,y,r,0,Math.PI*2)
+        if(fill){p.fillStyle=fill;p.fill()}
+        p.strokeStyle=tint;p.lineWidth=2.4;p.stroke()
+        text(p,v,x,y+1,r*.82,r*1.6,tint,600,true)
+      }
+      const spaced=(v:string,gap:string)=>v.length===2?v.split('').join(gap):v
+      p.fillStyle=north?'#1a55ad':'#134a9f';p.fillRect(0,0,960,320)
+      // Names of four letters and more push the number to the left.
+      const long=north&&s.name.length>3,y=second?58:74
+      ring(s.code,long?290:318,y-2,38,white,open?undefined:north?green:'#3aa3d6')
+      // Digital Media City is broken into two lines, here and beside its neighbours.
+      if(s.name==='디지털미디어시티'){
+        text(p,'디지털',500,45,58,330,white,700,true);text(p,'미디어시티',500,107,58,330,white,700,true)
+      }else text(p,spaced(s.name,'  '),long?500:486,y,second?78:long?74:92,long?330:236,white,700,true)
+      if(second)text(p,'('+second+')',480,117,34,240,white,600,true)
+      text(p,s.en,452,second?161:160,second?35:41,232,white,600,true)
+      text(p,reading(s),624,160,second?29:34,96,white,500,true)
+      for(const [stop,o] of [[prev,-side],[next,side]] as const){
+        if(!stop)continue
+        const x=480+o*352,tint=stop===next?white:'#5f83bb'
+        // Green discs stand before the neighbour's name, open rings above it.
+        const beside=north&&!open
+        if(beside)ring(stop.code,x-76,100,24,tint,stop===next?green:'#19688f')
+        else ring(stop.code,x,64,24,tint)
+        if(stop.name==='디지털미디어시티'){
+          const at=beside?x+22:x
+          text(p,'디지털',at,beside?84:103,28,138,tint,700,true);text(p,'미디어시티',at,beside?118:133,28,138,tint,700,true)
+        }else text(p,spaced(stop.name,' '),beside?x+22:x,beside?102:116,46,beside?138:166,tint,700,true)
+        text(p,stop.en,x-(reading(stop)?28:0),160,23,112,tint,500,true)
+        text(p,reading(stop),x+58,160,20,54,tint,500,true)
+      }
+      p.save();p.translate(480,207);p.scale(side,1);p.fillStyle='#f0b323'
+      p.fill(new Path2D(next?'M-456 0H456L412 48H384L406 17H-456Z':'M-456 0H456V17H-456Z'));p.restore()
+      p.save();p.translate(480,272);p.transform(1,0,-.21,1,0,0)
+      p.font='italic 900 42px Arial';p.fillStyle=white;p.textAlign='center';p.textBaseline='middle'
+      p.fillText('KORAIL',0,0,190);p.restore()
     }}
 }

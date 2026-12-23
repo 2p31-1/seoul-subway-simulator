@@ -19,6 +19,7 @@ pub mod gyeongin_platforms;
 pub mod gyeongin_profile;
 pub mod intercity_schedule;
 pub mod ko;
+pub mod line1_boards;
 pub mod line1_lineside;
 pub mod line1_profile;
 pub mod namtaeryeong_twist;

@@ -4,6 +4,7 @@ import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
+import {pine} from './pine.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {ballast} from './ballast.ts'
@@ -591,7 +592,13 @@ function landscape(b:Batch,st:Platform){
     const [t,edge]=widths[i-1],u=widths[i][0]
     const bottom=(a:number,y:number)=>point(a,(edge-19)/2,y+shift(a))
     strip(b,'base',bottom(t,-4.941),bottom(u,-4.941),edge+19,8.44,0x7f795f)
-    if(t<450)strip(b,'depot ballast',bottom(t,-.68),bottom(u,-.68),edge+19,.44,0xbcb2a2)
+    if(t<450){
+      // Past the platforms the bank on the farm side is grass up to the
+      // shoulder of the track.
+      const q=t<95?-19:-5.6,mid=(a:number,l:number,r:number)=>bottom(a,-.68).add(point(a,(l+r)/2,0)).sub(point(a,(edge-19)/2,0))
+      strip(b,'depot ballast',mid(t,q,edge),mid(u,q,edge),edge-q,.44,0xbcb2a2)
+      if(q>-19)strip(b,'depot grass',mid(t,-19,q),mid(u,-19,q),q+19,.44,0x949c75)
+    }
     else strip(b,'depot grass',bottom(t,-.88),bottom(u,-.88),edge+19,.44,0x949c75)
     for(const [l,r] of [[-72,-19],[edge,133]]){
       pad(t,u,l,r,-.664,0x949c75,'depot grass')
@@ -635,12 +642,13 @@ function landscape(b:Batch,st:Platform){
   }
   // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
   if(b.kit.has('Seoul foliage')){
-    // Tall pines stand close together along the farm road, on the side
-    // away from the depot (NRUz2h4sTOs 00:00 to 00:54).
-    for(const [q,a,z] of [[-35,-18,540],[-23.6,20,540]]){
-      for(let t=a;t<z;t+=2.9+rng()*2.3){
-        const p=point(t,q+rng()*1.3,-.66),height=5.4+rng()*4.7
-        tree(b,p.x,p.y,p.z,height,rng,height*(.5+rng()*.16))
+    // Pines along the farm road, on the side away from the depot (NRUz2h4sTOs
+    // 00:00 to 00:54): tall and close by the station, then lower and wider
+    // apart right beside the track, with the fields open behind them.
+    for(const [q,a,z,gap,tall] of [[-35,-18,130,2.9,5.4],[-23.6,20,118,2.9,5.4],[-10.6,112,540,4.2,3.9]]){
+      for(let t=a;t<z;t+=gap+rng()*2.3){
+        const p=point(t,q+rng()*1.3,-.66)
+        pine(b,p.x,p.y,p.z,tall+rng()*tall*.75,rng)
       }
     }
     // Clipped shrubs in front of the maintenance hall.

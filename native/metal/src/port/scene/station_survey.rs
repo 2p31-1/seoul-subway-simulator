@@ -8,6 +8,8 @@ use std::sync::LazyLock;
 pub enum Lights {
     Line,
     Cross,
+    /// Short tubes in line with the track.
+    Along,
     Panel,
     Disc,
 }

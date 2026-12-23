@@ -2,12 +2,13 @@ import type {Course,Platform} from '../../course.ts'
 import {HALF,PI,tint,type Shade,type Batch,type ProfilePoint} from '../geometry.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
-import {underpassDrop,underpassSteps} from '../platform-access.ts'
+import {stairHoles,underDeck,underpassDrop,underpassSteps} from '../platform-access.ts'
 import {railCrosshead,railFoot} from '../rail-ground.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {geombawiPassages} from './geombawi.ts'
 import {grandParkBridge} from './grand-park.ts'
+import {shellExits} from './shell-exits.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -46,8 +47,8 @@ export function incheon2Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const kind=incheon2(b.course,st)!
   const c=gap/2,r=aprons[1].right-c
   const s:Section={b,st,labels,f,a,z,c,r}
-  b.sweep('cement',a,z,[[c-r,-1.36],[c-r,-.42],[c+r,-.42],[c+r,-1.36]],0x8e8f8a,2.2)
-  if(kind==='shell')shell(s)
+  underDeck(b,st.d,a,z,c-r,c+r,stairHoles(b.course,st,gap).map(([l,r])=>[c+l,c+r] as const),0x8e8f8a)
+  if(kind==='shell'){shell(s);shellExits(b,st,f-underpassDrop,r-.25)}
   else if(kind==='deck'){deck(s);if(st.stop.code==='I208')geombawiPassages(b,st,c)}
   else{hall(s);grandParkBridge(b,st,c)}
   for(const side of [-1,1])platform(s,side,kind)
@@ -102,7 +103,7 @@ function shell({b,st,a,z,c,r,f}:Section){
         b.rod('paint',b.coord(d,c+s*(x-.21),y-.18),b.coord(d,c+s*(u-.21),v-(i<arc.length-1?.18:0)),.13,beam,.15)
       }
       if(next===undefined)return
-      for(const t of [1/3,2/3])b.rod('paint',b.coord(d+(next-d)*t,c+s*(out(head)-.06),head),b.coord(d+(next-d)*t,c+s*(out(sill)-.06),sill),.03,white)
+      for(const t of [1/3,2/3])b.rod('paint',b.coord(d+(next-d)*t,c+s*(out(head)-.06),head),b.coord(d+(next-d)*t,c+s*(out(sill)-.06),sill),.027,white,.054)
       // Round purlins run from rib to rib.
       for(const x of [3.9,6.7])b.rod('paint',b.coord(d,c+s*x,top(x)-.42),b.coord(next,c+s*x,top(x)-.42),.1,beam)
     })
@@ -181,6 +182,12 @@ function deck({b,st,a,z,c,r,f}:Section){
       }
     })
     endWalls(b,[low-.1,high+.1],c,s,st.edge+c+.5,wall+.9,ridge+.75)
+    if(geomam){
+      // Large pale green tiles face the platform at the Dokjeong end (#19365).
+      const dir=b.course.dir,d=dir>0?low+.02:high-.02,[u,v]=[st.edge+c+.52,wall-.05],flip=(dir>0)===(s>0)
+      const [p,q]=flip?[u,v]:[v,u]
+      b.quad('square-tile',b.coord(d,x(p),f),b.coord(d,x(q),f),b.coord(d,x(q),eave+.3),b.coord(d,x(p),eave+.3),tint(0xa3c9b8,2.6),2)
+    }
   }
   frames(low,high,geomam?4.5:4.1,d=>b.box('paint',d,c,ridge-.2,2*open,.34,.22,white))
 }
@@ -197,7 +204,7 @@ function hall({b,st,a,z,c,r,f}:Section){
     b.sweep('base',low,high,[[x(open+.52),ceilingY],[x(open+.24),ceilingY-.17],[x(open),ceilingY+.14],[x(open),roof]],white)
     b.sweep('base',low,high,[[x(open),roof],[x(wall+.5),roof],[x(wall+.5),roof-.2]],0xa9adaf)
     b.sweep('base',a,z,[[x(wall),f+.9],[x(r-.18),f+.9],[x(r-.18),f]],white)
-    b.sweep('glass',low,high,[[x(wall),f+.9],[x(wall),ceilingY]],0x9fc4bd)
+    b.sweep('glass',low,high,[[x(wall),f+.9],[x(wall),ceilingY]],0x5f9f8b)
     for(const h of [f+.94,f+1.78,f+2.92])b.sweep('paint',low,high,[[x(wall-.03),h-.04],[x(wall-.12),h-.04],[x(wall-.12),h+.04],[x(wall-.03),h+.04]],0x7d8a8d)
     frames(low,high,8,(d,next)=>{
       // Panelled piers stand against the windows.
@@ -251,8 +258,15 @@ function platform({b,st,labels,f,a,z,c,r}:Section,s:number,kind:Kind){
       for(let d=a+2;d<z;d+=4.4)b.box('lamp',d,x(u),lampY,.3,.04,1.2,0xf4f8ff)
       continue
     }
-    b.sweep('paint',a+1,z-1,[[x(u-.11),lampY-.01],[x(u-.07),lampY+.08],[x(u+.07),lampY+.08],[x(u+.11),lampY-.01]],0xd6d7d3)
-    b.sweep('lamp',a+1,z-1,[[x(u-.045),lampY-.045],[x(u+.045),lampY-.045]],0xf4f8ff)
+    // The row over the doors lies as a pale streak on the polished floor.
+    if(u===rows[0])b.sweep('reflection',a+1,z-1,[[x(u+.1),f+.021],[x(u+.5),f+.021]],tint(0xffffff,3),.4)
+    const row=(lo:number,hi:number)=>{
+      b.sweep('paint',lo,hi,[[x(u-.11),lampY-.01],[x(u-.07),lampY+.08],[x(u+.07),lampY+.08],[x(u+.11),lampY-.01]],0xd6d7d3)
+      b.sweep('lamp',lo,hi,[[x(u-.045),lampY-.045],[x(u+.045),lampY-.045]],0xf4f8ff)
+    }
+    // Geomam has single fittings with gaps between them (#19365, #7996).
+    if(st.stop.code==='I207')for(let i=0;a+1.4+i*1.62+1.24<z-1;i++)row(a+1.4+i*1.62,a+2.64+i*1.62)
+    else row(a+1,z-1)
     for(let d=a+3;d<z-1;d+=7.7)b.pole('steel',d,x(u),(ceiling+lampY)/2,.017,ceiling-lampY,0xb9bbb8)
   }
   if(kind!=='hall'){
@@ -327,7 +341,7 @@ function curtain(b:Batch,st:Platform,x:(u:number)=>number,w:number,low:number,hi
   b.quad('glass',p(-narrow,sill),p(narrow,sill),p(wide,top),p(-wide,top),0x8fc4bf)
   for(let t=-12;t<=12;t+=1.5){
     const h=Math.abs(t)<=narrow?sill:sill+(Math.abs(t)-narrow)*(top-sill)/(wide-narrow)
-    b.rod('paint',p(t,h,.02),p(t,top,.02),.045,0xdfe3e2)
+    b.rod('paint',p(t,h,.02),p(t,top,.02),.04,0xdfe3e2,.08)
   }
   const mid=(sill+top)/2
   b.rod('paint',p(-side(mid),mid,.02),p(side(mid),mid,.02),.05,0xdfe3e2)

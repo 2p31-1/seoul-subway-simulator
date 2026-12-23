@@ -7,6 +7,7 @@ use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
+use super::stations::neighbour::road_beside;
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -647,6 +648,15 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
     let c = b.course.clone();
     let mut rails = rails.to_vec();
     with_joins(&c, d, &mut rails, &mut left, &mut right);
+    // Where a neighbouring track leaves no room behind the platform, as at
+    // Sangbong, the portal reaches over it and stands on the far side.
+    let (west, east) = (road_beside(&c, d, left), road_beside(&c, d, right));
+    if let Some(x) = west {
+        left = x - 2.41;
+    }
+    if let Some(x) = east {
+        right = x + 2.41;
+    }
     let rails = &rails[..];
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
@@ -808,7 +818,10 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     if open && width > 27. {
         for i in 1..live.len() {
             let x = (live[i] + live[i - 1]) / 2.;
-            if live[i] - live[i - 1] > 7.2 && columns.iter().all(|p| js::abs(x - p) > 11.) {
+            if live[i] - live[i - 1] > 7.2
+                && columns.iter().all(|p| js::abs(x - p) > 11.)
+                && road_beside(&b.course, d, x).is_none()
+            {
                 columns.push(x);
             }
         }

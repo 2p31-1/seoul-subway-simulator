@@ -19,9 +19,11 @@ enum Face {
     Slab,
     Pane,
     Bars,
+    Rails,
     Creeper,
     Smoke,
     Slats,
+    Fluted,
 }
 use Face::*;
 type Panel = (f64, u32, Face);
@@ -155,6 +157,18 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                 add(Mat::STEEL, post, rail(bottom + 0.12, 0.024, 0.045));
                 ribs.push([bottom + 0.12, end, lean(bottom), lean(end)]);
             }
+            Rails => {
+                // Thin tubes only, evenly spaced under the top rail.
+                let n = js::max(1., js::round(height / 0.42));
+                for i in js::range(0., n) {
+                    add(Mat::STEEL, post, rail(bottom + height * i / n + 0.05, 0.024, 0.045));
+                }
+            }
+            Fluted => {
+                // Painted sheet with upright folds of nearly the same colour.
+                add(Mat::PAINT, color, vec![[0., bottom, 0.86], [0., end, 1.]]);
+                ribs.push([bottom, end, 0., 0.]);
+            }
             Mesh => {
                 let mut y = bottom;
                 while y < end {
@@ -198,7 +212,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
 /// EverLine screens stand on its own concrete parapet, whose top is 1.14 m
 /// above rail. The parapet keeps its line and colour where a screen starts.
 fn on_parapet(panels: &[Panel], post: u32, bend: f64, foot: f64) -> Section {
-    Section { setback: 2.5, parapet: Some(0xc9c1b1), ..section(panels, post, 2.5, bend, foot) }
+    Section { setback: 2.5, parapet: Some(0xb6c2cc), ..section(panels, post, 2.5, bend, foot) }
 }
 fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     for i in 0..3 {
@@ -243,19 +257,33 @@ fn build() -> Vec<(&'static str, Section)> {
         ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
         // Tall green mesh on a pale concrete base before the Wanggil portal.
         ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
+        // Between Sangnoksu and Banwol: a thin green net between pale posts on the
+        // viaduct, and a stained wall on one side in front of the tunnel.
+        ("greenNet", section(&[(0.3, 0x98958c, Slab), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
+        ("stained", section(&[(1.35, 0xc4bdac, Slab), (5.2, 0xe0d9c8, Slab)], 0xb5ae9d, 12., 0., 0.28)),
+        // A plain cast wall, its top just above the driver's eye, on the grass
+        // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
+        ("plainWall", section(&[(2.5, 0xb9b0a4, Slab)], 0xa79e92, 8., 0., 0.28)),
+        // Opposite that wall the net is green all over, posts included.
+        ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-        ("parapetRib", on_parapet(&[(3.05, 0x929a96, Vertical)], 0x7b8580, 0., 1.15)),
-        ("fieldFence", on_parapet(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, 0.28, 0.62)),
+        ("parapetRib", on_parapet(&[(3.05, 0x7c8987, Fluted)], 0x8b9795, 0., 1.15)),
+        // Fence on the ground beside a low kerb, its tips bent away from the track.
+        ("fieldFence", on_parapet(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, -0.42, 0.12)),
         ("parapetMesh", on_parapet(&[(2.4, 0x7fae68, Mesh)], 0x84b56c, 0., 1.15)),
         ("parapetClear", on_parapet(&[(1.87, 0x8f866f, Smoke)], 0xaeb1ae, 0., 1.15)),
         ("parapetPale", on_parapet(&[(1.87, 0xbcbfc0, Flat)], 0xaeb1ae, 0., 1.15)),
         ("foldedClear", on_parapet(&[(1.87, 0x8a7c5c, Smoke), (3., 0xf2efe6, Slats)], 0xaeb1ae, 0., 1.15)),
         ("foldedPale", on_parapet(&[(1.87, 0xbcbfc0, Flat), (3., 0xf2efe6, Slats)], 0xaeb1ae, 0., 1.15)),
         ("topMesh", section(&[(2.24, 0xa09b93, Flat), (3.5, 0x65846d, Mesh)], 0x70786f, 3., 0., 0.28)),
-        ("skyGlass", section(&[(2.52, 0x86b1c0, Glass), (4.36, 0x94c5d6, Glass), (4.88, 0x83aab5, Glass)], 0x818d91, 2.5, 0.3, 0.61)),
-        ("greyBands", section(&[(2.28, 0xcacbc6, Flat), (2.49, 0x868887, Flat), (4.4, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
+        // Heights of these three were read against the rail gauge in the front view.
+        // Two rows of milky panes, and a clear one leaning in on top.
+        ("skyGlass", section(&[(1.85, 0xc0d3d4, Pane), (2.85, 0xa3cec9, Pane), (3.4, 0xc3d0d2, Glass)], 0x818d91, 2.5, 0.3, 0.61)),
+        ("greyBands", section(&[(1.52, 0xcacbc6, Flat), (1.68, 0x868887, Flat), (2.9, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
+        ("greyLow", section(&[(1.75, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
         ("grey", section(&[(3.18, 0xb8b6ac, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("sand", section(&[(4.15, 0xc5af91, Flat)], 0x737c7b, 3., 0., 0.28)),
+        ("tan", section(&[(1.7, 0xb3a496, Vertical), (3.4, 0xb3a496, Vertical)], 0x8b8176, 2., 0., 0.28)),
         ("mint", section(&[(1.27, 0x468d74, Flat), (1.91, 0x98b8b2, Glass), (3.5, 0x6eaa54, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("glass", section(&[(1.91, 0xb1b6b4, Flat), (3.18, 0x7d9f9e, Glass)], 0x737c7b, 3., 0., 0.28)),
         ("concrete", section(&[(2.21, 0x999d9c, Cast)], 0xc7c7bb, 4., 0., 0.28)),
@@ -297,11 +325,21 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenBand", section(&[(1.62, 0xb4bab5, Flat), (2.18, 0x82cb88, Flat), (3.05, 0xbcc1bb, Flat)], 0x9aa29d, 2.5, 0., 0.28)),
         // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
         ("ivyWall", section(&[(4.9, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
+        // Behind a belt of saplings past Ichon (59654-59656), bare concrete below
+        // the hanging shoots at first.
+        ("ivyHung", Section { setback: 7.2, ..section(&[(2.1, 0xd2cec2, Slab), (4.2, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28) }),
+        ("ivyHedge", Section { setback: 7.2, ..section(&[(4.6, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28) }),
         ("ivyFence", section(&[(1.7, 0xffffff, Creeper)], 0x55653f, 5., 0., -0.42)),
+        ("ivyBank", section(&[(2.3, 0xffffff, Creeper)], 0x55653f, 5., 0., -0.42)),
+        ("twinRail", section(&[(0.72, 0xb6bcbd, Rails)], 0xa9b0b1, 2., 0., -0.12)),
+        ("whiteRail", section(&[(0.22, 0xe3e6e2, Flat), (1.4, 0xe9ebe8, Rails)], 0xe3e6e2, 2.5, 0., -0.42)),
         ("lowFence", section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42)),
         ("bars", section(&[(1.05, 0x9a9f9f, Bars)], 0x8b9090, 2., 0., -0.2)),
-        ("ivy", section(&[(2.95, 0x4c6732, Vertical)], 0x55653f, 2.5, 0., 0.28)),
-        ("plank", section(&[(2.72, 0xaca89b, Vertical), (3.1, 0xb7b3a6, Vertical)], 0x9b988d, 2.5, 0.2, 0.28)),
+        ("ivy", section(&[(2.95, 0xffffff, Creeper)], 0x55653f, 2.5, 0., 0.28)),
+        ("plank", section(&[(3.02, 0xaca89b, Vertical), (3.42, 0xb7b3a6, Vertical)], 0x9b988d, 2.5, 0.2, 0.28)),
+        ("plankGreen", section(&[(2.3, 0xb3b0a4, Vertical), (2.52, 0x79bd93, Vertical), (3.42, 0xb3b0a4, Vertical)], 0x9b988d, 2.5, 0., 0.28)),
+        ("creamGreen", section(&[(2.25, 0xd3d5c2, Vertical), (2.62, 0x8bcb7a, Vertical), (3.42, 0xd3d5c2, Vertical)], 0xb9bdac, 2.5, 0., 0.28)),
+        ("greenShed", section(&[(3.2, 0x2b8574, Vertical), (3.44, 0x37907f, Flat)], 0x256f62, 5., 0., 0.28)),
         ("mosaic", section(&[(1.64, 0x85aa70, Flat), (2.51, 0xc9c7a4, Flat), (4.15, 0x8fbfc5, Flat)], 0x50585b, 2., 0., 0.28)),
         (
             "ansanBands",

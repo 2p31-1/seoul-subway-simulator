@@ -1210,6 +1210,34 @@ fn the_room_around_the_last_buttons_covers_the_list() {
     }
 }
 
+/// The lowest row of the settings comes out from under the buttons at the end.
+#[test]
+fn a_problem_can_be_told_in_a_low_window() {
+    for (width, height, insets) in [(667., 375., [0.; 4]), (852., 393., [0., 59., 21., 59.]), (320., 568., [0.; 4]), (1200., 800., [0.; 4])] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, width != 1200., insets);
+        ui.settings();
+        frame(&mut ui);
+        for _ in 0..20 {
+            ui.event(Event::Wheel { x: width / 2., y: height / 2., dx: 0., dy: 100. });
+            frame(&mut ui);
+        }
+        let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+        let ([x, y, w, h], done) = (area(Act::Report), area(Act::Done));
+        assert!(x >= 0. && x + w <= width && h >= 43. && y > 0. && y + h < done[1], "{width}: {y} {h} {done:?}");
+        let note = ui.elements().into_iter().find(|e| e.label.starts_with("GitHub 계정")).unwrap();
+        assert!(note.rect[1] + note.rect[3] <= done[1], "{width}: {:?} {done:?}", note.rect);
+        click(&mut ui, Act::Report);
+        assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Report]));
+        // As a link: only the return key follows it.
+        ui.ring = Some(Act::Report);
+        key(&mut ui, Key::Space);
+        assert!(ui.requests.is_empty());
+        key(&mut ui, Key::Enter);
+        assert!(matches!(ui.requests[..], [Request::Report]));
+    }
+}
+
 /// As Chrome does it: a press on the name beside a switch gives the keyboard
 /// to the sheet, and only the click gives it to the switch. A sheet shows the
 /// ring of the button which opened it, also if that has lost it by then.

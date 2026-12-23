@@ -1,5 +1,6 @@
 //! src/scene/stations/yangchon.ts
-use super::arex_parts::{Shed, cross_board, paving};
+use super::arex_parts::{Shed, cross_board, doorways};
+use super::goldline::door_marks;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
@@ -21,7 +22,7 @@ pub fn yangchon_station(s: &Shed) {
     let &Shed { b, st, aprons, labels, a, z, f, .. } = s;
     let dir = b.course.dir;
     let roof = f + 4.95;
-    paving(s, 0., 0x5b5d5e);
+    let doors = doorways(&b.course, st);
     for &Apron { left, right, fence } in aprons {
         let k = js::or(fence, 1.);
         let wall = if k < 0. { left } else { right };
@@ -29,6 +30,10 @@ pub fn yangchon_station(s: &Shed) {
         let m = (left + right) / 2.;
         let at = |u: f64| track + k * u;
         let w = js::abs(wall - track);
+        // The same marks as below ground: photo 40250.
+        for &d in &doors {
+            door_marks(b, d, &at, f);
+        }
         // Skin on the track side above the doors, roof and outer parapet.
         b.sweep(
             Mat::BASE,

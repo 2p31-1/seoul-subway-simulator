@@ -267,6 +267,9 @@ mod tests {
                 let [a, z, narrow, gap, lift] = q[..] else { panic!("five numbers") };
                 let base = c.frame(a).y + lift;
                 set_verge_land(c, VergeLand {
+                    roof_at: None,
+                    street: None,
+                    yard: None,
                     ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
                     planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 14. > w),
                     rail_pier_clear: Some(Box::new(|x, _, w| js::sin(x * 0.02) * 9. + 6. > w)),
@@ -294,6 +297,9 @@ mod tests {
                 let [a, z, narrow, gap, lift] = q[..] else { panic!("five numbers") };
                 let base = c.frame(a).y + lift;
                 set_verge_land(c, VergeLand {
+                    roof_at: None,
+                    street: None,
+                    yard: None,
                     ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
                     planting_clear: Box::new(|_, _, _| true),
                     rail_pier_clear: Some(Box::new(|_, _, _| true)),

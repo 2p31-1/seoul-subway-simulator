@@ -18,6 +18,8 @@ import {enterFullscreen,leaveFullscreen} from './fullscreen.ts'
 import {touchScreen} from '../touch-hud.ts'
 import {hasVoice} from './announcement.ts'
 import * as store from './saved.ts'
+import {device,reportAddress,soundState,words} from '../report.ts'
+import {version} from '../../package.json'
 
 async function init(){
   const db:Database=await (await fetch('./data/seoul.json')).json()
@@ -29,6 +31,8 @@ async function init(){
   let index=net[key].home,dir:Dir=1
   let booking:Booking|undefined
   let game:Game|undefined,request=0
+  // What the game goes along. Another line may be chosen meanwhile.
+  let riding:Pick<store.Choice,'key'|'dir'|'booking'>={key,dir}
   const hub=document.querySelector('#app')!
   hub.innerHTML=`
     <section id="seoul">
@@ -256,6 +260,15 @@ async function init(){
     <p>Contains modified Copernicus Sentinel data 2025 · Terrain Tiles © Mapzen<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium</p>
     <a href="./licenses/seoul.md" target="_blank">자료 출처 및 이용 조건</a>${import.meta.env.BASE_URL==='/'?'　<a href="./tokyo.html">도쿄 시뮬레이터</a>':''}`)
   }
+  /** Where to tell of a problem, with what is on now. */
+  function problem(){
+    const w=words.ko,ride=game?.now
+    const line=ride?.sim.course.line??net[key]
+    const at=ride?{bound:store.bound(ride.sim,riding),station:store.place(store.between(ride.sim)),view:w.views[ride.view]}:
+      {bound:$('#direction [aria-pressed=true]').firstChild!.textContent!,station:line.stops[index].name}
+    return reportAddress(w,{app:w.web+' '+version,...device(navigator.userAgent,navigator.maxTouchPoints),line:line.name,...at,
+      sound:soundState(w,prefs,game?.audioContext,globalThis.speechSynthesis?.getVoices())})
+  }
   function settings(){
     const layers=[['terrain','지형','Mountain'],['roads','도로','Milestone'],['cars','자동차·버스','CarFront'],['passengers','승객·보행자','Users']] as const
     const weatherIcons={clear:'Sun',cloudy:'Cloud',rain:'CloudRain',snow:'Snowflake',fog:'CloudFog'} as const
@@ -283,7 +296,9 @@ async function init(){
         <label title="차내와 승강장의 안내방송을 글로도 보여 줍니다">자막<input id="env-captions" role="switch" type="checkbox" ${prefs.captions??!hasVoice()?'checked':''}></label>
         <label title="탈선할 때 승객의 비명과 웅성거림을 끄고 충돌음을 줄입니다">탈선 음향 줄이기<input id="env-quietDerail" role="switch" type="checkbox" ${prefs.quietDerail?'checked':''}></label>
         ${touchScreen()?`<label>왼손 배치<input id="env-lefty" role="switch" type="checkbox" ${prefs.lefty?'checked':''}></label>`:''}
-      </div><div class="env-row env-bottom">
+      </div>
+      <a id="report" target="_blank" rel="noopener noreferrer">${words.ko.title}${icon('ExternalLink',18)}</a><p>${words.ko.note}</p>
+      <div class="env-row env-bottom">
       <button id="env-done">완료</button></div>
     </section>`)
     const light=$<HTMLSelectElement>('#light'),quality=$<HTMLSelectElement>('#quality')
@@ -320,6 +335,10 @@ async function init(){
       $('output',dialog).textContent=Math.round(prefs.volume*100)+'%'
       apply()
     }
+    const report=$<HTMLAnchorElement>('#report')
+    report.href=problem()
+    // The train has moved on since.
+    report.onclick=()=>{report.href=problem()}
     $('#env-done').onclick=()=>dialog.close()
     $('#install-help').onclick=()=>installGuide()
   }
@@ -351,6 +370,7 @@ async function init(){
       if(token!==request){void audio?.close();return}
       const {plan,tracks}=departure(db,k,i,d,b,vehicle)
       $('#seoul').hidden=true;$('#game').hidden=false
+      riding={key:k,dir:d,booking:b}
       const current=game=new Game(net,plan,mode,audio,{
         branch:b?undefined:sim=>{
           document.querySelector('#branch-choice')?.remove()

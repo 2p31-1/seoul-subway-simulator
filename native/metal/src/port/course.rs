@@ -77,8 +77,6 @@ pub struct Track {
     /// Distance and altitude of the ground along the track, where stations
     /// alone do not describe it.
     pub ground: Option<Vec<[f64; 2]>>,
-    /// Points of the ground between two stations that leave the straight line.
-    pub field: Vec<[f64; 2]>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -461,18 +459,7 @@ impl Course {
         }
         let a = self.before(d);
         let b = &self.stations[a.index + 1];
-        // The ground between two stations is a straight line unless the leg
-        // has points of its own.
-        let mut from = [a.d, a.ground.unwrap_or(0.)];
-        let mut to = [b.d, b.ground.unwrap_or(0.)];
-        for &point in &self.track.field {
-            if point[0] > from[0] && point[0] <= d {
-                from = point;
-            } else if point[0] > d && point[0] < to[0] {
-                to = point;
-            }
-        }
-        mix(from[1], to[1], clamp((d - from[0]) / (to[0] - from[0]), 0., 1.))
+        mix(a.ground.unwrap_or(0.), b.ground.unwrap_or(0.), clamp((d - a.d) / (b.d - a.d), 0., 1.))
     }
     /// Route distance for the generalised map.
     pub fn chainage(&self, d: f64) -> f64 {

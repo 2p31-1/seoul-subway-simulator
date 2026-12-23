@@ -211,6 +211,24 @@ python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl native/a
 node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 ```
 
+지붕이 다닥다닥 붙은 주택가는 3 m 해상도의 건물 지도에서 한 덩어리로 보여 `audit-voids.py`가 건물 자리를 정하지 못합니다. `roof-lots.py`는 이런 곳에 OSM 길을 따라 필지를 늘어놓고, 바닥의 72% 이상이 건물로 표시된 자리만 남깁니다. 농지, 물, 공원, 주차장, 공사장, 선로와 도로를 피하는 검사는 `audit-voids.py`와 같습니다. 집의 크기와 배치는 추정이며 실제 필지가 아닙니다. `audit-voids.py --write`가 자료를 새로 쓰므로 그 뒤에 실행합니다.
+
+```sh
+python scripts/seoul/roof-lots.py Kc KcS Kf KfG Kj --write
+```
+
+지하역 둘레의 시가지도 건물 자료가 거의 비어 있습니다. `--stations`를 붙이면 선로 대신 지하역 승강장에서 260 m 안쪽을 채웁니다. 지상 선로에서는 `audit-voids.py`와 같은 거리를 비웁니다. 놓는 순서는 다음과 같습니다.
+
+1. OSM에 윤곽이 있으나 장면 자료에 없는 건물. 출구에서 4 m를 비웁니다.
+2. 큰길가 앞줄의 상가. 나란한 차도를 더한 폭이 14 m 이상인 길에 폭 13~20 m, 3~9층으로 놓습니다.
+3. 나머지 필지의 집. 2~5층입니다. 추정 건물은 모두 출구와 길가 승강기에서 12 m를 비웁니다.
+
+층수는 높이 자료가 있는 비아파트 건물의 분포(큰길가 앞줄의 가운데 값 18 m, 뒷줄과 안쪽 11~12 m)에 맞춘 추정이고, 한 채 한 채의 실제 높이가 아닙니다. 출구에서 4 m 안에 걸린 예전의 채운 집은 지웁니다. 지하 구간이 있는 노선 전부에 적용했습니다. 출구 자료를 늘린 뒤에는 새 출구와 겹치는 집이 없는지 다시 봅니다. 이미 채운 필지 위에는 다시 놓지 않으므로 값을 바꿔 다시 만들 때는 앞서 채운 줄을 먼저 빼야 합니다.
+
+```sh
+python scripts/seoul/roof-lots.py K1 K1S K1D K2 K2S K2D K3 K4 K5 K5M K6 K7 K8 K9 Ka Kb Kc Kd Kf Kg Kh Ki Kj Kl Kn Kk Km --stations --write
+```
+
 ## 강과 원경, 드론과 걷기
 
 `satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 중랑천은 장암에서 서울숲까지 이어지며, 수위는 물길 안 DEM의 낮은 값을 따라 추정하고 합류부에서 한강과 맞춥니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.

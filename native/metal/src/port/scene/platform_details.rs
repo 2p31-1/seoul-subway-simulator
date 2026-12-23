@@ -24,6 +24,9 @@ pub struct PlatformDetails {
     pub base_height: Option<f64>,
     pub bench_seat_count: Option<f64>,
     pub forest: Option<bool>,
+    /// Clads round columns in small tiles with two hoops of this colour.
+    /// Beside the stairs the two colours change places.
+    pub tiled: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +50,7 @@ struct Observation<'a> {
     base_height: Option<f64>,
     bench_seat_count: Option<f64>,
     forest: Option<bool>,
+    tiled: Option<&'a str>,
 }
 
 fn paint(value: &str) -> u32 {
@@ -78,6 +82,7 @@ static DETAILS: LazyLock<HashMap<(&str, &str), [PlatformDetails; 3]>> = LazyLock
             base_height: row.base_height.or(common.base_height),
             bench_seat_count: row.bench_seat_count.or(common.bench_seat_count),
             forest: row.forest.or(common.forest),
+            tiled: row.tiled.map(paint).or(common.tiled),
         };
         if row.dir == 0 {
             *sides = [detail; 3];
@@ -191,6 +196,7 @@ mod tests {
             v.map_or(NONE, |v| match v {
                 Lights::Line => "line",
                 Lights::Cross => "cross",
+                Lights::Along => "along",
                 Lights::Panel => "panel",
                 Lights::Disc => "disc",
             }.into())

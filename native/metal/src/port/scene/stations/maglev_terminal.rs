@@ -1,6 +1,7 @@
 //! src/scene/stations/maglev-terminal.ts
 use super::arex_hall_parts::{bar, mass};
 use super::arex_parts::{Point, Shed, along, cross_board, ends};
+use super::maglev_airport::airport_front;
 use super::maglev_dome::terminal_dome;
 use crate::js;
 use crate::material::Mat;
@@ -42,6 +43,7 @@ pub fn maglev_terminal(s: &Shed) {
     let head = f + 3.05;
     ends(s);
     terminal_dome(s);
+    airport_front(s);
     let bed = [P(-REACH, -1.36), P(-REACH, -0.42), P(gap + REACH, -0.42), P(gap + REACH, -1.36)];
     b.sweep(Mat::CEMENT, a, z, &bed, 0x8b8c88, 2.2, 3.2);
     let (p, q) = (along(s, st.half), along(s, 62.));

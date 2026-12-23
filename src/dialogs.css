@@ -27,6 +27,8 @@ dialog::backdrop{background:#050b1399;backdrop-filter:blur(5px)}
 .caption button:hover{color:white}
 .link-row{width:100%;min-height:45px;gap:8px;font-size:13px;font-weight:570;color:#d7e3ef;border-top:1px solid var(--stroke);margin-top:12px}
 .link-row+.link-row{margin-top:0}
+#report{text-decoration:none;padding:12px 0}
+#report small{display:block;margin-top:3px;font-size:12px;font-weight:430;line-height:1.6;color:var(--muted)}
 .link-row:hover{color:#ffb544}
 .note,.empty{color:var(--muted);font-size:12px;line-height:1.8;margin:13px 0}
 .guide p{font-size:13px;line-height:1.9;color:#c9d3dd;font-weight:430;margin:8px 0 16px;letter-spacing:.015em}

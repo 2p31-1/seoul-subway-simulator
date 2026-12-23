@@ -5,7 +5,7 @@ import {doorFinish,finishKeys as names,finishPitch,lintel,platformFinish,secondP
 import {network,surfaces} from '../../fixture.mjs'
 import rows from '../../../../native/metal/src/port/data/platform-finish.json' with {type:'json'}
 
-const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','floor','inlay','seats','seatsBack','ledge','doors','row','through','capital','slab','stools','ceiling']
+const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','floor','inlay','seats','seatsBack','ledge','doors','row','through','capital','slab','stools','ceiling','vending','hoops','bandHeight','collar','plinth']
 export default {
   values:async()=>{
     const keys=new Map(),add=(r,id)=>keys.set(r+' '+id,[r,id])
@@ -15,7 +15,7 @@ export default {
     for(const [r,list] of [['K5',['553','554','P549','P555']],['K5M',['530','P555']],['K6',['647','648']],['K7',['708','709','750','751']],['K8',['809','810','827','828']],['G',['G09']]])
       for(const id of list)add(r,id)
     const input=[...keys.values()]
-    return {input,output:input.map(([r,id])=>[secondPhase(r,id),...[-1,1].map(side=>{const f=platformFinish(r,id,side);return f?fields.map(k=>f[k]??null):null}),(d=>d?[d.head,d.frame,d.glass,d.rim??null,!!d.plain]:null)(doorFinish(r,id)),lintel(r,id)??null])}
+    return {input,output:input.map(([r,id])=>[secondPhase(r,id),...[-1,1].map(side=>{const f=platformFinish(r,id,side);return f?fields.map(k=>f[k]??(k==='bandHeight'?2.36:null)):null}),(d=>d?[d.head,d.frame,d.glass,d.rim??null,!!d.plain]:null)(doorFinish(r,id)),lintel(r,id)??null])}
   },
   materials:async()=>{
     const kit=await surfaces()

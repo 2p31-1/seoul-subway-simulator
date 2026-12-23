@@ -22,11 +22,17 @@ const known={
 }
 const {scenery}=await import('./audit-sidetracks.mjs')
 const step=20,cover=1.2,out={}
-const keep=(id,row)=>{
-  const [code,from,to]=id.split(' ')
+// Legs whose shape is read from cab views instead. Daegok - Hwajeong runs on
+// a bank through greenhouse fields. Its walls begin some 1040 m out and the
+// box portal stands at 1340 m, so the descent starts after the ring road.
+// The heights are estimates.
+const seen={'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],'K3 318 319':[[.298,13.7],[.585,29.9]]}
+const put=(id,row)=>{
+  const [code,p,q]=id.split(' ')
   out[id]=row
-  out[[code,to,from].join(' ')]=row.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
+  out[[code,q,p].join(' ')]=row.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
 }
+for(const [id,row] of Object.entries(seen))put(id,row)
 for(const key of Object.keys(routes)){
   const land=scenery(key,1),c=land.c,code=c.line.code==='K9X'?'K9':c.line.code
   const slope=(/^K[14c-io]/.test(code)?.02998:.03498)*.82
@@ -38,7 +44,7 @@ for(const key of Object.keys(routes)){
   }
   for(let n=0;n+1<c.stations.length;n++){
     const p=c.stations[n],q=c.stations[n+1],id=[code,p.stop.code,q.stop.code].join(' ')
-    if(known[id]&&!out[id])keep(id,known[id])
+    if(known[id]&&!out[id])put(id,known[id])
     if(out[id]||c.track.profile.some(o=>o[0]>p.d+1&&o[0]<q.d-1))continue
     const half=o=>c.track.profile.find(r=>Math.abs(r[0]-o.d)<.01)[2]
     const a=p.d+half(p),z=q.d-half(q),count=Math.floor((z-a)/step)
@@ -101,7 +107,7 @@ for(const key of Object.keys(routes)){
       if(add){nodes.push(add);nodes.sort((p,q)=>p-q);more=true}
     }
     if(!nodes.length)continue
-    keep(id,nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)]))
+    put(id,nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)]))
   }
 }
 writeFileSync(new URL('../../native/metal/src/port/data/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')

@@ -9,6 +9,7 @@ import {rigidSection} from './rigid-ocs.ts'
 import {cheongdamRoofEnd,spans} from './bridges.ts'
 import {soffitAt} from './stations/gyeongin-halls.ts'
 import {underSlab} from './stations/gyeongin.ts'
+import {roadBeside} from './stations/neighbour.ts'
 import {supportType,feederHeight,type SupportType} from './catenary-types.ts'
 
 // Common span grid for the station, open line and all Han River decks.
@@ -444,6 +445,11 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   if(!b.course.line.train.wire||rigidSection(b.course,d))return
   const c=b.course,station=c.nearest(d)
   ;({rails,left,right}=withJoins(c,d,rails,left,right))
+  // Where a neighbouring track leaves no room behind the platform, as at
+  // Sangbong, the portal reaches over it and stands on the far side.
+  const west=roadBeside(c,d,left),east=roadBeside(c,d,right)
+  if(west!==undefined)left=west-2.41
+  if(east!==undefined)right=east+2.41
   const deckRange=crossing(c)
   if(deckRange&&rails.length===2&&(d-deckRange.bridge)*c.dir>=0&&(deckRange.south-d)*c.dir>=0){
     return cheongdamPortal(b,d,rails[1],(deckRange.south-d)*c.dir)
@@ -560,7 +566,7 @@ function portal(b:Batch,d:number,live:number[],left:number,right:number,type:Sup
   if(open&&width>27){
     for(let i=1;i<live.length;i++){
       const x=(live[i]+live[i-1])/2
-      if(live[i]-live[i-1]>7.2&&columns.every(p=>Math.abs(x-p)>11))columns.push(x)
+      if(live[i]-live[i-1]>7.2&&columns.every(p=>Math.abs(x-p)>11)&&roadBeside(b.course,d,x)===undefined)columns.push(x)
     }
   }
   const metro=type==='urban'&&width<15

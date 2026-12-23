@@ -114,6 +114,8 @@ pub enum Act {
     Volume,
     Done,
     Sources,
+    /// Tell of a problem, in the browser.
+    Report,
 
     // Lists of choices.
     Options,
