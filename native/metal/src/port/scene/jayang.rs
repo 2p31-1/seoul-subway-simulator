@@ -13,7 +13,8 @@ use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, Material, Side, mat};
+use crate::texture::{Filter, Format, Texture, Wrap};
 use std::sync::{Arc, LazyLock};
 
 const TEAL: u32 = 0x408388;
@@ -23,6 +24,36 @@ const FASCIA: u32 = 0x51a7be;
 const PILLAR: u32 = 0x9cc8b0;
 const FOOT: u32 = 0x31bda7;
 const HANDRAIL: u32 = 0xbac3bf;
+const ROOF_TRUSS: Mat = mat("Jayang roof truss");
+/// One bay of a tubular truss seen from the side: two chords and a pair of
+/// braces. Clear between them.
+fn lattice(b: &Batch) {
+    if b.kit.has(ROOF_TRUSS) {
+        return;
+    }
+    const SIZE: usize = 64;
+    let size = SIZE as f64;
+    let mut rgba = vec![255; SIZE * SIZE * 4];
+    for i in 0..SIZE {
+        for j in 0..SIZE {
+            let (u, v) = ((j as f64 + 0.5) / size, (i as f64 + 0.5) / size);
+            let chord = js::min(v, 1. - v) - 0.13;
+            let brace = js::abs(js::abs(2. * u - 1.) - v) / js::sqrt(5.) * 2. - 0.1;
+            rgba[(i * SIZE + j) * 4 + 3] = (255. * js::max(0., js::min(1., 0.5 - js::min(chord, brace) * size / 2.))) as u8;
+        }
+    }
+    let map = Texture {
+        wrap: [Wrap::Repeat, Wrap::Clamp],
+        mag: Filter::Linear,
+        min: Filter::LinearMipLinear,
+        mipmaps: true,
+        anisotropy: 4.,
+        ..Texture::pixels(rgba, SIZE as u32, SIZE as u32, Format::Rgba8)
+    };
+    let material = Material { map: Some(Arc::new(map)), alpha_test: 0.36, roughness: 0.7, side: Side::Double, ..Material::standard() };
+    b.kit.set("Jayang roof truss", material);
+}
+
 // The name and neighbouring stations wrap round the column. Keep the
 // lettering UVs uniform along the arc and the backing clear of the sleeve.
 fn plate(width: f64, height: f64, radius: f64) -> Arc<Geometry> {
@@ -251,36 +282,23 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         for u in [3.75, 5.88] {
             box_(Mat::PAINT, 0., x(u), 6.44, 0.18, 0.46, 2. * h, girder);
         }
-        for j in js::range_to(0., 34.) {
-            let t = -h + 2. * h * j / 34.;
-            for i in js::range(0., 6.) {
-                let [u, y] = rib(i);
-                let [v, z] = rib(i + 1.);
-                let r0 = x(0.276 * i / 6.);
-                let r1 = x(0.276 * (i + 1.) / 6.);
-                let a = point(t, u - r0, y - 0.302);
-                let z1 = point(t, v - r1, z - 0.302);
-                b.rod(Mat::PAINT, a, z1, 0.04, girder, 0.08);
-                b.rod(
-                    Mat::PAINT,
-                    if i % 2. != 0. { a } else { point(t, u, y) },
-                    if i % 2. != 0. { point(t, v, z) } else { z1 },
-                    0.022,
-                    girder,
-                    0.044,
-                );
-            }
-            let p = point(t, x(3.55), 6.424);
-            b.rod(Mat::PAINT, p, point(t, x(6.86), 6.424), 0.046, girder, 0.081);
-            for i in js::range(0., 6.) {
-                b.rod(
-                    Mat::PAINT,
-                    point(t, x(3.55 + 0.55 * i), if i % 2. != 0. { 6.72 } else { 6.43 }),
-                    point(t, x(4.1 + 0.55 * i), if i % 2. != 0. { 6.43 } else { 6.72 }),
-                    0.023,
-                    girder,
-                    0.046,
-                );
+        // Light trusses 2.5 m apart carry the vault. Chords and web are a
+        // cut-out strip, so that the close spacing does not cost triangles.
+        // The thin lower flange gives them a width from below.
+        lattice(b);
+        let frames = js::round(2. * h / 2.5);
+        let mut line = vec![[x(3.55), 6.73, x(3.55), 6.42]];
+        for i in js::range_to(0., 6.) {
+            let [u, y] = rib(i);
+            line.push([u, y, u - x(0.31 * i / 6.), y - 0.31]);
+        }
+        for j in js::range_to(0., frames) {
+            let t = -h + 2. * h * j / frames;
+            for pair in line.windows(2) {
+                let ([u0, y0, v0, z0], [u1, y1, v1, z1]) = (pair[0], pair[1]);
+                b.quad(ROOF_TRUSS, point(t, v0, z0), point(t, v1, z1), point(t, u1, y1), point(t, u0, y0), girder, 0.31);
+                let flange = |e: f64, v: f64, z: f64| point(t + e, v, z);
+                b.quad(Mat::PAINT, flange(-0.045, v0, z0), flange(-0.045, v1, z1), flange(0.045, v1, z1), flange(0.045, v0, z0), girder, 1.);
             }
         }
         // Blue spandrel panels, transoms and the continuous clerestory.

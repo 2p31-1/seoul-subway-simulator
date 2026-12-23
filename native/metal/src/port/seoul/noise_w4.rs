@@ -5,8 +5,8 @@ use super::noise::NoiseRow;
 pub static ROWS: &[NoiseRow] = &[
     // yHWBW80aEOk 261–273 s
     ("K3", "대곡", "화정", 0.525, 0.635, 0., "topMesh"),
-    // yHWBW80aEOk 453–456 s
-    ("K3", "화정", "원당", 0.533, 0.584, -1., "sand"),
+    // yHWBW80aEOk 453–459 s, between the two bores (449 s and 463 s)
+    ("K3", "화정", "원당", 0.56, 0.615, -1., "plainWall"),
     // yHWBW80aEOk 489–492 s
     ("K3", "화정", "원당", 0.82, 0.85, 0., "topMesh"),
     // yHWBW80aEOk 588–597 s
@@ -18,7 +18,12 @@ pub static ROWS: &[NoiseRow] = &[
     // -9OR7YaHIpM 63–78 s
     ("K3", "삼송", "지축", 0.559, 0.727, 0., "lowSand"),
     // -9OR7YaHIpM 81–93 s
-    ("K3", "삼송", "지축", 0.727, 0.871, 1., "lowSand"),
+    ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowSand"),
+    // w82nya1_t0c 120–135 s, seen from Sangnoksu
+    ("K4", "반월", "상록수", 0.195, 0.33, -1., "greenNet"),
+    // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
+    ("K4", "반월", "상록수", 0.831, 0.9, 1., "stained"),
+    ("K4", "반월", "상록수", 0.831, 0.9, -1., "greenFence"),
     // D0nF5q4J4-s 132–159 s
     ("Kb", "검단오류", "왕길", 0.57, 0.946, -1., "skyGlass"),
     // D0nF5q4J4-s 249–252 s
@@ -26,9 +31,9 @@ pub static ROWS: &[NoiseRow] = &[
     // D0nF5q4J4-s 855–864 s
     ("Kb", "검암", "검바위", 0.224, 0.384, 1., "greyBands"),
     // D0nF5q4J4-s 894–906 s
-    ("Kb", "검암", "검바위", 0.73, 0.953, 1., "greyBands"),
+    ("Kb", "검암", "검바위", 0.73, 0.953, 1., "greyLow"),
     // D0nF5q4J4-s 954–966 s
-    ("Kb", "검바위", "아시아드경기장", 0.05, 0.15, 1., "greyBands"),
+    ("Kb", "검바위", "아시아드경기장", 0.05, 0.15, 1., "greyLow"),
     // D0nF5q4J4-s 975–993 s
     ("Kb", "검바위", "아시아드경기장", 0.232, 0.417, -1., "grey"),
     // D0nF5q4J4-s 1011–1017 s
@@ -104,5 +109,5 @@ pub static ROWS: &[NoiseRow] = &[
     // Jt-wJk5vgaQ 144–159 s, RPyeaOIIqRE 1640–1660 s
     ("Kk", "전대·에버랜드", "둔전", 0.186, 0.298, -1., "parapetRib"),
     // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
-    ("Kk", "전대·에버랜드", "둔전", 0.527, 0.602, 1., "fieldFence"),
+    ("Kk", "전대·에버랜드", "둔전", 0.552, 0.614, 1., "fieldFence"),
 ];

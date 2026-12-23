@@ -127,6 +127,27 @@ pub fn saetgang_cuts(c: &Course) -> Option<[f64; 4]> {
         .0
 }
 
+// Open twin-track vaults between Gimpo Airport and Yeomchang, in metres from
+// a station towards VHS Medical Center. Timed against the stations in the cab
+// footage at 0:30, 6:03 and 7:15, so each end may be some 40 m out.
+// https://www.youtube.com/watch?v=E-UYelvslIA
+const VAULTS: [(&str, f64, f64); 3] = [("903", -330., -100.), ("909", -660., -150.), ("909", 115., 265.)];
+struct WesternVaults(Vec<[f64; 2]>);
+pub fn western_vaults(c: &Course) -> &[[f64; 2]] {
+    let find = || {
+        if !c.line.code.starts_with("K9") {
+            return WesternVaults(vec![]);
+        }
+        let span = |&(code, from, to): &(&str, f64, f64)| {
+            let stop = c.stations.iter().find(|s| s.stop.code == code)?;
+            let (e, f) = (stop.d + c.dir * from, stop.d + c.dir * to);
+            Some([js::min(e, f), js::max(e, f)])
+        };
+        WesternVaults(VAULTS.iter().filter_map(span).collect())
+    };
+    &c.memo.peek(find).0
+}
+
 // The outer corners above the haunches are closed, with a smooth
 // intrados and a level central soffit. Scale only the horizontal axis.
 fn collar() -> Geometry {
@@ -141,10 +162,11 @@ fn collar() -> Geometry {
     face.close_path();
     ExtrudeGeometry(&face, Extrude { depth: 0.58, bevel_enabled: false, ..Default::default() }).translate(0., 0., -0.29)
 }
-pub fn saetgang_portal(b: &Batch, d: f64) {
+/// `tall` stretches the opening upwards.
+pub fn saetgang_portal(b: &Batch, d: f64, tall: f64) {
     let centre = gap_at(&b.course, d) / 2.;
     let span = centre + proportions(&b.course).side;
-    b.place(&COLLAR, Mat::CEMENT, d, centre, 0., span, 1., 1., 0x85847e);
+    b.place(&COLLAR, Mat::CEMENT, d, centre, 0., span, tall, 1., 0x85847e);
 }
 
 /// Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
@@ -157,12 +179,37 @@ pub fn line_nine_arch(c: &Course, d: f64) -> bool {
     if pair == 916. {
         return saetgang_cuts(c).is_some_and(|[a, b, u, v]| d >= a && d < b || d >= u && d < v);
     }
+    if western_vaults(c).iter().any(|&[a, z]| d >= a && d < z) {
+        return true;
+    }
     pair >= 917. && pair < 920. || pair >= 925. && pair < 930. || bore_at(c, d).is_some_and(|p| p.partition)
+}
+
+// Cab footage of Lines 3 and 4 shows the row of piers give way to one wide
+// vault on two drives. Metres run from the first station's marker toward the
+// second. They are read off the running time, not surveyed.
+const DRIVES: [(&str, &str, &str, f64, f64); 2] = [("K3", "348", "349", 420., 1130.), ("K4", "417", "418", 118., 1165.)];
+struct CityVaults(Vec<[f64; 2]>);
+pub fn city_vaults(c: &Course) -> &[[f64; 2]] {
+    let find = || {
+        let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code);
+        let span = |&(line, from, to, near, far): &(&str, &str, &str, f64, f64)| {
+            let (s, e) = (stop(from).filter(|_| c.line.code == line)?, stop(to)?);
+            let way = js::sign(e.d - s.d);
+            let (p, q) = (s.d + way * near, s.d + way * far);
+            Some([js::min(p, q), js::max(p, q)])
+        };
+        CityVaults(DRIVES.iter().filter_map(span).collect())
+    };
+    &c.memo.peek(find).0
 }
 
 /// Both roads under one vault, on any Korean line.
 pub fn shared_arch(c: &Course, d: f64) -> bool {
-    if c.line.code.starts_with("K9") { line_nine_arch(c, d) } else { bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) }
+    if c.line.code.starts_with("K9") {
+        return line_nine_arch(c, d);
+    }
+    bore_form(c, d) == Some(BoreForm::Arch) || in_twin_bore(c, d) || city_vaults(c).iter().any(|&[a, z]| d >= a && d < z)
 }
 
 // Sillim Line cab footage shows one horseshoe vault for both roads, with a
@@ -430,14 +477,30 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         };
         repeat(a, z, bay, 0., |d, i| {
             let (span, mid) = (width(d), centre(d));
+            if tube && low.is_none() {
+                // Flat seams a centimetre off the lining. There are so many that
+                // round ones would weigh more than the rest of the station.
+                let near = |[x, y, _]: ProfilePoint| {
+                    let (dx, dy) = (mid + x * span - mid, y - cy);
+                    let k = 1. - 0.01 / js::hypot(&[dx, dy]);
+                    P(mid + dx * k, cy + dy * k)
+                };
+                let seam: Vec<_> = profile.iter().copied().map(near).collect();
+                b.sweep(Mat::RUBBER, d - 0.013, d + 0.013, &seam, 0x504f4b, 1., 3.2);
+                let end = d + 1.5;
+                // The two bores swap sides at Namtaeryeong. A seam ends there.
+                if end <= z && b.course.layout_sign(d) == b.course.layout_sign(end) {
+                    for j in (1..seam.len()).filter(|&j| (j as i64 + i % 2 * 2) % 4 == 0) {
+                        let ([x, y, _], [u, v, _]) = (seam[j - 1], seam[j]);
+                        let t = 0.024 / js::hypot(&[u - x, v - y]);
+                        b.sweep(Mat::RUBBER, d, end, &[P(x, y), P(x + (u - x) * t, y + (v - y) * t)], 0x565650, 1., 3.2);
+                    }
+                }
+                return;
+            }
             for j in (stride..profile.len()).step_by(stride) {
                 let ([x, y, _], [u, v, _]) = (profile[j - stride], profile[j]);
                 b.rod(Mat::RUBBER, b.coord(d, mid + x * span, y), b.coord(d, mid + u * span, v), if tube { 0.013 } else { 0.017 }, 0x504f4b, 0.);
-                let end = d + 1.5;
-                // The two bores swap sides at Namtaeryeong. A cable ends there.
-                if tube && low.is_none() && (j as i64 + i % 2 * 2) % 4 == 0 && end <= z && b.course.layout_sign(d) == b.course.layout_sign(end) {
-                    b.rod(Mat::RUBBER, b.coord(d, x, y), b.coord(end, x, y), 0.012, 0x565650, 0.);
-                }
             }
         });
         // The existing trolley-wire hangers end at the standard box roof.
@@ -540,12 +603,13 @@ mod tests {
             let bore = |b: &Bore| Value::List(vec![b.a.into(), b.z.into(), b.from.into(), b.to.into(), b.partition.into()]);
             let portals = Batch::new(c, &kit, "");
             bore_portal(&portals, at[0].0);
-            saetgang_portal(&portals, at[1].0 + 9.);
+            saetgang_portal(&portals, at[1].0 + 9., 1.);
             Value::object([
                 ("chunks", at.iter().map(chunk).collect::<Vec<_>>().into()),
                 ("pure", Value::List(pure)),
                 ("bores", early_bores(c).iter().map(bore).collect::<Vec<_>>().into()),
                 ("cuts", saetgang_cuts(c).map_or(vec![], |v| v.to_vec()).into()),
+                ("vaults", [western_vaults(c), city_vaults(c)].concat().concat().into()),
                 ("portals", model(&portals.finish(), &kit)),
             ])
         });

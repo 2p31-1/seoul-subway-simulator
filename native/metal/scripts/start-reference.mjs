@@ -55,7 +55,7 @@ const variants={
   'select-k2':{'':'',back:`$('#direction [data-dir="-1"]').click()`,fit:`$('#fit').click()`,far:`$('#zoom-out').click();$('#zoom-out').click();$('#zoom-out').click()`},
   search:{'':'',text:`const i=$('#sheet input');i.value='가';i.oninput()`,none:`const i=$('#sheet input');i.value='없는 역';i.oninput()`,
     marked:`const i=$('#sheet input');i.value='서울역 133';i.oninput();i.setSelectionRange(2,6);i.focus()`},
-  settings:{'':'',more:`$('[data-weather=snow]').click();$('#terrain').click();$('#env-fps').click()`},
+  settings:{'':'',more:`$('[data-weather=snow]').click();$('#terrain').click();$('#env-fps').click()`,end:`$('#sheet').scrollTop=1e4`},
   help:{'':''},
   schedule:{'':'',third:`$('.d-list button:nth-child(3)').dispatchEvent(new MouseEvent('mouseenter'))`,booked:`$('.d-list button').click()`}
 }
@@ -75,6 +75,7 @@ function state(){
     booked:$('.s-departure').hidden?{label:text('#schedule'),summary:text('#s-summary'),kind:text('#schedule').split(' ')[3]??''}:null,
     saved:$('#saved').hidden?null:{place:text('#go-on small'),when:text('#go-on time')},
     sheet:!dialog.open?null:$('#environment')?'settings':$('#diagram')?'timetable':$('.s-results')?'search':'help',
+    scrolled:dialog.open?dialog.scrollTop:0,
     query:$('#sheet input[placeholder]')?.value??'',
     marked:(i=>i&&document.activeElement===i&&i.selectionStart<i.selectionEnd?[i.selectionStart,i.selectionEnd]:null)($('#sheet input[placeholder]')),
     table:$('#diagram')&&dialog.open?{title:text('#sheet h2'),kind:of('#service-kind'),time:$('#sheet input[type=time]').value,

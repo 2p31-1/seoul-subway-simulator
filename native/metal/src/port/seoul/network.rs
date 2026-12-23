@@ -104,9 +104,6 @@ static SURFACES: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../../src/seoul/platform-numbers.json")).expect("station platform numbers")
 });
-/// The ground along a leg that leaves the straight line between its stations.
-static SURFACE_POINTS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/surface-points.json")).expect("ground between stations"));
 /// Platforms outside two or more through roads, as at Dongtan.
 fn through_section(section: &str) -> bool {
     let middle = section.strip_prefix("PR").and_then(|s| s.strip_suffix("RP"));
@@ -417,7 +414,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let mut zones: Vec<[f64; 3]> = vec![];
     let mut profile: Vec<[f64; 3]> = vec![];
     let mut water: Vec<[f64; 2]> = vec![];
-    let mut field: Vec<[f64; 2]> = vec![];
     let mut surface: Vec<Vec<[f64; 2]>> = vec![];
     let mut han = None;
     let is_outside =
@@ -462,7 +458,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some("middle")
         } else if isle {
             Some(if key == "K5M" || name == "새절" { "beside" } else { "behind" })
-        } else if sig == "XLPLX" || name == "군포" {
+        } else if sig == "XLPLX" || name == "군포" || key == "K3" && name == "지축" && sig == "RRPRR" {
             Some("flank")
         } else if sig == "PLXXLP" || through_section(sig) || gyeongin && name == "구일" {
             Some(if inner { "bypass" } else { "through" })
@@ -536,6 +532,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // 32 m apart. The Janghang line uses the inner faces.
         if key == "K1S" && name == "천안" {
             siding = Some("outer");
+        }
+        // Osan, Seojeongni, Pyeongtaek and Seonghwan: the booked roads are the
+        // inner faces of the high islands, with low ones for the Gyeongbu line
+        // in between. Hwaseo has two Gyeongbu roads around a disused platform.
+        if key == "K1S" && matches!(code, "P160" | "P163" | "P165" | "P166") || k1 && code == "P154" {
+            siding = Some("through");
         }
         // Two islands north of Changdong. The booked OSM ways are 4 to 7 m apart,
         // so trains use the middle pair, platforms 2 and 3. The outer faces belong
@@ -621,7 +623,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The map draws one island at Sinjung-dong and Bucheon City Hall, but
         // photos show a wall opposite the doors with signs for both directions.
         let walled = key == "K7" && matches!(code, "754" | "755");
+        // The Sinjeong branch has a side platform of its own above the loop.
+        let sinjeong = key == "K2D" && name == "신도림";
         let island = if jangam
+            || sinjeong
             || dobongsan
             || walled
             || yongsan
@@ -821,6 +826,18 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     approach("청라국제도시", 1670., 6090., &[(1670., 21.), (3650., 39.), (4200., 39.), (6090., 24.)]);
                 }
             }
+            // The Mangu line keeps to the street from Gwangun University to the
+            // Jungnangcheon embankment, then runs above the roofs to Sangbong (window
+            // view DRWXtPhUCZU 00:30–06:30). Heights are estimates from those views
+            // and the 64 m DEM. Distances are from Gwangun University.
+            if key == "KfG" && between("광운대", "상봉") {
+                let levels = [[1350., 24.9], [2350., 24.2], [2760., 28.3], [3450., 29.4]];
+                if name == "광운대" {
+                    profile.extend(levels.map(|[u, y]| [d + u, y, 0.]));
+                } else {
+                    profile.extend(levels.iter().rev().map(|[u, y]| [far - u, *y, 0.]));
+                }
+            }
             // Approximate low points between the published station elevations.
             let mut dip = |y: f64| profile.push([(d + far) / 2., y, 0.]);
             if key == "K8" && between("장자호수공원", "암사역사공원") {
@@ -839,12 +856,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             for [u, y] in VALLEYS.get(&leg).into_iter().flatten() {
                 profile.push([d + (far - d) * u, *y, 0.]);
             }
-            // Levels read from cab recordings come before the computed ones.
-            if let Some(read) = SURFACE_POINTS.get(&format!("{key} {code} {}", next.code)) {
-                field.extend(read.iter().map(|[u, y]| [d + (far - d) * u, *y]));
-            } else {
-                surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));
-            }
+            surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));
         }
         let pick = |a: u32, b: u32| if down { a } else { b };
         let mut stop = TrackStop {
@@ -985,8 +997,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             11.4
         } else if key == "Kp" && island {
             10.
-        } else if key == "K1S" && code == "P172" {
+        } else if key == "K1S" && matches!(code, "P169" | "P172") {
             11.4
+        } else if key == "K1S" && matches!(code, "P160" | "P163" | "P165" | "P166") {
+            8.
         } else if ke && code == "A072" {
             7.
         } else if ke && matches!(code, "A02" | "A03" | "A09") {
@@ -1062,7 +1076,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         surface,
         water: Some(water),
         ground,
-        field,
         opposite: Some(opposite),
         change_at,
         han,
@@ -1386,7 +1399,6 @@ mod tests {
             ("water", Value::F64(t.water.as_ref().unwrap().concat())),
             ("ground", t.ground.as_ref().map_or(Value::Null, |g| Value::F64(g.concat()))),
             ("surface", Value::F64(t.surface.concat().concat())),
-            ("field", Value::F64(t.field.concat())),
             ("opposite", t.opposite.into()),
             ("changeAt", t.change_at.into()),
             ("han", t.han.as_ref().map_or(Value::Null, han)),

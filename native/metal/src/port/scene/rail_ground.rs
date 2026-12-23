@@ -1,6 +1,7 @@
 //! `src/scene/rail-ground.ts`.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
+use super::platform_access::stair_holes;
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
@@ -22,7 +23,17 @@ use std::sync::{Arc, LazyLock};
 #[rustfmt::skip]
 fn anchors(line: &str) -> &'static [[f64; 4]] {
     match line {
+        // Bridge ways of the Gyeongwon Line, joined where they meet end to end.
         "K1" => &[
+            [8586., -47768., 8131., -47250.], // 1062575587 청산
+            [7193., -44553., 7289., -42195.], // 1062575584 소요산
+            [6811., -41393., 6696., -41052.], // 동두천 북쪽
+            [6851., -39746., 6386., -26194.], // 625355012 보산, 471514877 지행, 471514866 덕정, 517514325·470334324 덕계
+            [6435., -24465., 5996., -19397.], // 625355005 양주, 455955690·707156714 녹양·가능
+            [6085., -16352., 6159., -15598.], // 455630445 망월사
+            [6085., -15165., 6034., -14849.], // 망월사 남쪽
+            [6045., -13275., 5853., -11668.], // 455506460 도봉
+            [5853., -11428., 5875., -11109.], // 701287773 방학
             [7905., -52135., 8038., -51510.], // 1092503027 전곡
             [8538., -49573., 8544., -48957.], // 833772413 청산
         ],
@@ -34,7 +45,10 @@ fn anchors(line: &str) -> &'static [[f64; 4]] {
             [7031., 53043., 7008., 53111.], // 769818405 송탄
             [14984., 80133., 14986., 80145.], // 770547916 두정
             [14668., 84487., 14152., 84751.], // 488291736 봉명
+            [12921., 85551., 12260., 85851.], // 쌍용
+            [11522., 85830., 10720., 85992.], // 아산
             [10002., 86140., 7037., 87289.], // 112552721 탕정
+            [6215., 87706., 4724., 88229.], // 배방 남쪽
             [2890., 87298., 765., 86850.], // 624231895 온양온천
             [523., 86878., -704., 87545.], // 602604448 온양온천
         ],
@@ -289,6 +303,12 @@ pub fn rail_foot(c: &Course, d: f64, x: f64, fallback: f64, width: f64, length: 
     floor - p.y - 0.8
 }
 
+/// Level of the ground itself, for paving and the foot of a flight. `rail_foot`
+/// lies 0.8 m deeper to bury the base of a column.
+pub fn rail_street(c: &Course, d: f64, x: f64, fallback: f64) -> f64 {
+    rail_foot(c, d, x, fallback - 0.8, 0., 0.) + 0.8
+}
+
 // The last profile point used to stop 17 m below the rail even where the
 // excavated terrain fell away further. Sample each toe on its own side.
 /// The default depth is 13.
@@ -390,19 +410,21 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
         let face = [P(-0.1, -0.84), P(-0.1, 0.08), P(0.1, 0.08), P3(0.1, -13., 0.64)].map(|[x, y, k]| [x * side, y, k]);
         let foot = bank_foot(b, &curb, None, 13.);
         b.sweep_with(Mat::CEMENT, a, z, &face, 0xa19f96, 2.5, 2., Sweep { shift: Some(&curb), height: Some(&foot), ..Sweep::default() });
-        for h in [0.55, 1.13] {
+        // A surveyed screen stands in for the open railing.
+        let screened = verge(b, a, z, side, outer, true);
+        for h in if screened { &[][..] } else { &[0.55, 1.13] } {
             b.sweep_with(
                 Mat::STEEL,
                 a,
                 z,
-                &[P(-0.03, h), P(0.03, h), P(0.03, h + 0.055)],
+                &[P(-0.03, *h), P(0.03, *h), P(0.03, h + 0.055)],
                 0x898983,
                 2.,
                 2.,
                 Sweep { shift: Some(&curb), ..Sweep::default() },
             );
         }
-        for d in super::guideway::marks(a, z, 2.5) {
+        for d in super::guideway::marks(a, z, 2.5).into_iter().filter(|_| !screened) {
             b.box_(Mat::STEEL, d, curb(d), 0.62, 0.076, 1.18, 0.076, 0x727571);
         }
     }
@@ -660,16 +682,37 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         Some(p) if p.stop.name == "성수" => 69.,
         _ => 0.,
     };
-    b.sweep_with(
-        Mat::CEMENT,
-        a,
-        z,
-        &[P(-0.5, -1.56), P(-0.5, -1.18), P(0.5, -1.18), P(0.5, -1.56), P(-0.5, -1.56)],
-        0xb7b6af,
-        2.,
-        2.5,
-        Sweep { shift: Some(&centre), stretch: Some(&slab), ..Sweep::default() },
-    );
+    let full = |from: f64, to: f64| {
+        b.sweep_with(
+            Mat::CEMENT,
+            from,
+            to,
+            &[P(-0.5, -1.56), P(-0.5, -1.18), P(0.5, -1.18), P(0.5, -1.56), P(-0.5, -1.56)],
+            0xb7b6af,
+            2.,
+            2.5,
+            Sweep { shift: Some(&centre), stretch: Some(&slab), ..Sweep::default() },
+        );
+    };
+    // Steps down to a ticket hall pass through the slab as well.
+    let steps = platform.filter(|_| !suspended).map(|p| (p.d, stair_holes(c, p, right(p.d) - left(p.d)))).filter(|(_, holes)| !holes.is_empty());
+    if let Some((at, holes)) = &steps {
+        let lo = js::min(z, js::max(a, at - 7.));
+        let hi = js::max(a, js::min(z, at + 7.));
+        let half = slab(*at) / 2.;
+        full(a, lo);
+        full(hi, z);
+        let mut from = -half;
+        for &[l, r] in holes.iter().chain([&[half, half]]) {
+            if l > from + 0.01 {
+                let piece = [P(from, -1.56), P(from, -1.18), P(l, -1.18), P(l, -1.56), P(from, -1.56)];
+                b.sweep_with(Mat::CEMENT, lo, hi, &piece, 0xb7b6af, 2., 2.5, Sweep { shift: Some(&centre), ..Sweep::default() });
+            }
+            from = r;
+        }
+    } else {
+        full(a, z);
+    }
     match platform {
         Some(p) if shed => shed_girders(b, a, z, p, left, right),
         None => east_girders(b, a, z, left, right),
@@ -707,8 +750,11 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let x = centre(d);
         let half = width(d) * 0.5 - 0.18;
-        let lo = js::min(-half, posts[0] - 1.7);
-        let hi = js::max(half, posts[posts.len() - 1] + 1.7);
+        // A crosshead beside the steps stops short of their openings.
+        let reach = if js::truthy(hall) { 8.2 } else { 11. };
+        let room = steps.as_ref().filter(|(at, _)| (d - at).abs() < reach).map_or(f64::INFINITY, |(_, holes)| holes[1][0] - 0.1);
+        let lo = js::max(-room, js::min(-half, posts[0] - 1.7));
+        let hi = js::min(room, js::max(half, posts[posts.len() - 1] + 1.7));
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
         let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);

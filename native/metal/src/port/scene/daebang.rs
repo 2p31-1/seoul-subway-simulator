@@ -129,7 +129,7 @@ pub fn daebang_rail(c: &Course, x: f64, z: f64) -> Option<f64> {
 pub fn underpass_roof(x: f64, z: f64) -> Option<f64> {
     let length = length();
     let s = past(x, z, length);
-    (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 5.).then_some(ROOF)
+    (s >= 0. && s <= length && beside(&MAIN, x, z).distance <= HALF + 4.).then_some(ROOF)
 }
 /// Keep the ground below the ballast of the descending main pair.
 pub fn daebang_cut(c: &Course, x: f64, z: f64, ground: f64) -> f64 {

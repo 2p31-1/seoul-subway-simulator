@@ -51,6 +51,7 @@ import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {yongsanNorthMapped} from './yongsan-north-yard.ts'
 import {gyeongwonRoads,oksuApproachRoads,seobinggoRoadCut} from './gyeongwon-road.ts'
 import {houseSite} from './stations/houses.ts'
+import {frontSite} from './stations/station-front.ts'
 import {gyeongwonBuilding,gyeongwonCutting,gyeongwonMapped} from './gyeongwon-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
@@ -59,6 +60,7 @@ import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 import {walledCut} from './stations/sindun.ts'
+import {stoneCut} from './stations/pungsan.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -297,7 +299,7 @@ export class SeoulLand{
       // inside is left out.
       if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,portals,walled)
       const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutRise(c,d)-.1:mix(p.y-2,low,smoothstep(120,360,mouth))
-      const [near,far]=walledCut(c,d)??[tunnel?95:66,130]
+      const [near,far]=stoneCut(c,d)??walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
@@ -450,7 +452,7 @@ export class SeoulLand{
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
-    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z))return true
+    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z)||frontSite(this.c.line.code,x,z))return true
     const cs=Math.cos(angle),sn=Math.sin(angle)
     const radius=(w+l)*.5+14
     for(let i=Math.floor((x-radius)/250);i<=Math.floor((x+radius)/250);i++){

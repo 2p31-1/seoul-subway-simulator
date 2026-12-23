@@ -8,17 +8,18 @@
 //! and the plan of the stairs are estimates.
 use super::fit_out::{Hood, Plan, Post, ROOF, Side, Style, Wall, bays};
 use super::incheon2::stone;
-use super::incheon2_underground::{AISLE, Along, access, hang, hood};
+use super::incheon2_underground::{AISLE, Along, access, hall_sill, hang, hood, lid};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
-const BLOCK: f64 = 3.3;
+pub const BLOCK: f64 = 3.3;
 const SQUARE_TILE: Mat = mat("square-tile");
 
 #[allow(clippy::too_many_arguments)]
@@ -39,7 +40,8 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
     // The box around the tracks. Its walls are seen across the outer roads.
     let left = -2.48;
     let right = aprons[0].left + aprons[aprons.len() - 1].right - left;
-    b.sweep(Mat::CEMENT, a, z, &[P(left, y + 0.16), P(right, y + 0.16)], 0x454749, 2., 3.2);
+    let shafts: Vec<_> = aprons.iter().map(|p| [(p.left + p.right - BLOCK) / 2., (p.left + p.right + BLOCK) / 2.]).collect();
+    lid(b, [a, z], [left, right], y + 0.16, &[at(-bank), at(bank)], &shafts, 0x454749);
     // The eastern platform of Dongmak is shut and unlit, beyond the track
     // towards Geomdan. That road lies on the near side of the return trip.
     let shut = if st.stop.code == "I132" { dir } else { 0. };
@@ -56,7 +58,8 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         let half = (p.right - p.left) / 2.;
         let second = index != 0;
         let across = |u: f64| mid + u;
-        let row = Side { b, plan, line, x: &across, s: 1., width: half, f, roof, end, bank, bays: bays(end, bank), inner: half - BLOCK / 2. };
+        let row =
+            Side { b, plan, line, x: &across, s: 1., width: half, f, roof, end, bank, bays: bays(end, bank), inner: half - BLOCK / 2. };
         for s in [-1., 1.] {
             let x = |u: f64| mid + s * (half - u);
             // The face towards the turning road belongs to the same direction.
@@ -64,7 +67,7 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             let far = if aprons.len() > 1 { second } else { s > 0. };
             let face = Side { x: &x, ..row };
             if old {
-                hood(b, a, z, &x, f, roof, y, false, white);
+                hood(b, a, z, &x, f, roof, y, false, white, false);
             } else {
                 face.flat(a, z, y);
             }
@@ -96,7 +99,8 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         }
         let middle = |u: f64| mid + u - AISLE - BLOCK / 2.;
         for k in [-1., 1.] {
-            access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, dir * k, true, false);
+            let cut = if dir * k > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
+            access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, dir * k, true, false, cut);
         }
         if let Some(posts) = &plan.posts {
             row.posts(posts, 0.);
@@ -221,7 +225,7 @@ impl Shut<'_> {
         let middle = |u: f64| mid + u - AISLE - BLOCK / 2.;
         for k in [-1., 1.] {
             let line = line.bank(k, bank);
-            access(b, &middle, AISLE + BLOCK, f, roof, roof + 0.6, &line, tint(0xb9b8b3, 0.4), b.course.dir * k, true, true);
+            access(b, &middle, AISLE + BLOCK, f, roof, roof + 0.6, &line, tint(0xb9b8b3, 0.4), b.course.dir * k, true, true, roof + 0.6);
         }
     }
 }

@@ -520,6 +520,8 @@
 {"id": "mouth-dangsan", "route": "K2", "dir": 1, "station": "당산", "offset": 1707, "view": "free", "world": [-5772.7, 45.7, 2019.4, -5753.5, 19.7, 1950.2], "fov": 55, "tags": ["track", "cut"], "note": "당산 뒤 깊은 갱구"},
 {"id": "mouth-onam", "route": "K4", "dir": 1, "station": "오남", "offset": 1171, "view": "free", "world": [17780.2, 79, -14924, 17850.1, 53, -14940.1], "fov": 55, "tags": ["track", "cut"], "note": "오남 뒤 깊은 갱구"},
 {"id": "mouth-park", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 1109, "view": "free", "world": [-19289.5, 50.8, 13848.1, -19287.4, 24.8, 13919.9], "fov": 55, "tags": ["track", "cut"], "note": "인천대공원 뒤 깊은 갱구"},
-{"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"}
+{"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"},
+{"id": "daebang-siding", "route": "K1", "dir": 1, "station": "용산", "offset": 3900, "view": "free", "world": [-4356, 25.5, 5874, -4384, 22.5, 5842], "fov": 55, "tags": ["track", "alignment"], "note": "지하 통과부 지붕 옆에서 땅까지 받친 측선"},
+{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}}
 ]
 }

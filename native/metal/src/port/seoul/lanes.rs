@@ -139,7 +139,6 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         surface: reversed(&down.surface, |leg| reversed(leg, point)),
         water: down.water.as_ref().map(|w| reversed(w, span)),
         ground: down.ground.as_ref().map(|g| reversed(g, point)),
-        field: reversed(&down.field, point),
         sections: down.sections.as_ref().map(|s| {
             reversed(s, |s| super::track_spacing::RunningSection { metres: s.metres, single: s.single.as_ref().map(span) })
         }),

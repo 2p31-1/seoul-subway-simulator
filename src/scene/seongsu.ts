@@ -1,7 +1,8 @@
 import {Vector3} from 'three'
 import {random,type Batch} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
-import type {Junction,Yard} from '../seoul/seongsu.ts'
+import type {Course} from '../course.ts'
+import {seongsuCell,yardCell,type Junction,type Yard} from '../seoul/seongsu.ts'
 import {barrier,barriers,vergeLand} from './verge.ts'
 import {sections} from '../seoul/noise.ts'
 import {smoothstep} from '../lines.ts'
@@ -46,6 +47,22 @@ function junctionScreens(b:Batch,junction:Junction|Yard,a:number,z:number){
       }
     }
   }
+}
+
+/** Whether a pier stands under track `k` at row `i`. */
+function stands(junction:Junction|Yard,k:number,i:number){
+  if(i%6!==0)return false
+  if('links' in junction)return i>=junction.buffers?k===1||k===2:k===0||k===3
+  // A clear span over the curved road; no pier through its wire.
+  return !((k===1||k===2)&&i>=54&&i<=66)
+}
+/** Feet of the piers between two distances along the course. */
+export function junctionPiers(c:Course,a:number,z:number){
+  const out:[x:number,z:number][]=[]
+  for(const junction of [seongsuCell(c,a,z),yardCell(c,a,z)])if(junction)
+    for(let i=0;i<junction.rows.length-1;i++)for(let k=0;k<4;k++)
+      if(stands(junction,k,i))out.push([junction.rows[i][k][0],junction.rows[i][k][2]])
+  return out
 }
 
 // Use world sections, not offsets on the player track: beyond the flyunder
@@ -135,8 +152,7 @@ export function junctionTracks(b:Batch,junction:Junction|Yard,a:number,z:number)
         b.rod('steel',p(edge,6.65),new Vector3(x,y+6.65,v),.13,0x878885)
       }
       b.rod('steel',p(0,6.5),p(0,6.26),.058,0x454341)
-      // A clear span over the curved road; no pier through its wire.
-      if(!yard&&(k===1||k===2)&&i>=54&&i<=66)continue
+      if(!stands(junction,k,i))continue
       const cap=p(0,-1.85),foot=cap.clone()
       foot.y=(land?.ground?.(cap.x,cap.z)??b.course.surfaceLevel(d))-1
       b.rod('cement',cap,foot,.86,0x97958e)

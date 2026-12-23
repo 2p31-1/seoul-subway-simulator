@@ -20,7 +20,13 @@ pub fn ring_road(road: &Road) -> bool {
     freeway && (salt == 5008. || salt == 6687.) && x.min(u) >= -14760. && x.max(u) <= -13100. && z.min(v) >= -10670. && z.max(v) <= -4570.
 }
 pub fn teal_span(road: &Road) -> bool {
-    road.bridge && ring_road(road)
+    road.bridge && (ring_road(road) || west_span(road))
+}
+/// The same expressway between Baekseok and Daegok, some 570 m from Daegok.
+/// The video (1:27-1:30) shows a pale green girder over the end of the cutting.
+fn west_span(road: &Road) -> bool {
+    let &Road { x, z, u, v, freeway, salt, .. } = road;
+    freeway && (salt == 3814. || salt == 6894.) && x.min(u) >= -15480. && x.max(u) <= -15200. && z.min(v) >= -7560. && z.max(v) <= -7230.
 }
 /// Width and lanes of a deck. The map has two lanes per deck, 14 m apart.
 /// The real decks meet.

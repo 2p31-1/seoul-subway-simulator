@@ -22,6 +22,9 @@ struct Check {
     east: bool,
     offsets: &'static [(f64, f64)],
     median: bool,
+    /// A north-south road: `z` is then the x range, east means south, and
+    /// offsets are metres east by z.
+    meridian: bool,
 }
 fn check(salt: f64) -> Option<Check> {
     let (road, z, lanes, original, east, offsets, median): (_, _, _, _, _, &'static [(f64, f64)], _) = match salt as i64 {
@@ -87,9 +90,14 @@ fn check(salt: f64) -> Option<Check> {
             &[(-4276.4, 4.1), (-4110., 3.5), (-3820., 5.7), (-3250., 6.), (-2730., 4.5), (-2166.1, 0.)],
             false,
         ),
+        // Dongil-ro, Suraksan to Nowon. Both one-way halves carry the lane count
+        // of the whole road. The same road is mapped as 4+4 just north of here.
+        1292 => ("동일로", [6850., 7300.], 4., 8., true, &[(-11825.4, 3.9), (-11770., 6.7), (-10000., 6.7), (-9944.3, 3.)], false),
+        7264 => ("동일로", [6850., 7300.], 4., 8., false, &[(-11831.3, -3.), (-11770., -6.7), (-10000., -6.7), (-9951.3, -3.)], false),
         _ => return None,
     };
-    Some(Check { road, z, lanes, original, east, offsets, median })
+    let meridian = matches!(salt as i64, 1292 | 7264);
+    Some(Check { road, z, lanes, original, east, offsets, median, meridian })
 }
 fn shift(check: &Check, x: f64) -> f64 {
     let points = check.offsets;
@@ -146,21 +154,26 @@ pub fn survey(road: &Road) -> Option<Road> {
         || freeway
         || road.bus_lane == 2.
         || forward != check.original
-        || (u > x) != check.east
         || road.name.as_deref().is_some_and(|name| name != check.road)
     {
         return None;
     }
-    if x.min(u) < check.offsets[0].0
-        || x.max(u) > check.offsets[check.offsets.len() - 1].0
-        || z.min(v) < check.z[0]
-        || z.max(v) > check.z[1]
+    let [from, to, side, far] = if check.meridian { [z, v, x, u] } else { [x, u, z, v] };
+    if (to > from) != check.east
+        || from.min(to) < check.offsets[0].0
+        || from.max(to) > check.offsets[check.offsets.len() - 1].0
+        || side.min(far) < check.z[0]
+        || side.max(far) > check.z[1]
     {
         return None;
     }
     let mut out = road.clone();
-    out.z = z + shift(&check, x);
-    out.v = v + shift(&check, u);
+    let (side, far) = (side + shift(&check, from), far + shift(&check, to));
+    if check.meridian {
+        (out.x, out.u) = (side, far);
+    } else {
+        (out.z, out.v) = (side, far);
+    }
     out.width = check.lanes * 3.25 + 0.62;
     out.forward = check.lanes;
     if out.centre > 0. {
