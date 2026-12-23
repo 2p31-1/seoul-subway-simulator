@@ -52,6 +52,7 @@ use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
+use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
 use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
@@ -773,6 +774,19 @@ impl RailWorld {
             if self.kit.vertex_material(CANOPY_LAMP).color != color {
                 for copy in [false, true] {
                     self.kit.edit(CANOPY_LAMP, copy, |m| m.color = color);
+                }
+            }
+        }
+        if self.kit.has(WINDOW_GLARE) {
+            let glare = match self.day {
+                LightMode::Night => 0.012,
+                LightMode::Dusk => 0.34,
+                LightMode::Day => 1.5,
+            };
+            let color = *Color::default().set_rgb(glare * 0.93, glare * 0.98, glare * 1.04);
+            if self.kit.vertex_material(WINDOW_GLARE).color != color {
+                for copy in [false, true] {
+                    self.kit.edit(WINDOW_GLARE, copy, |m| m.color = color);
                 }
             }
         }

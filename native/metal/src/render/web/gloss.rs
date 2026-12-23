@@ -1,0 +1,161 @@
+//! 광택 있는 면에 비치는 주변. 불투명 재질이 알파에 남긴 광택과 깊이만으로, 화면에 보이는
+//! 장면에서 비칠 것을 찾는다. 바닥, 유약 타일, 안전문 유리가 같은 길을 거치고 역마다 따로
+//! 하는 일은 없다. 화면 밖의 것은 비치지 않으며 그때는 환경맵의 반사가 그대로 남는다.
+//!
+//! 절반 크기에서 광선을 따라간 뒤 제 크기에서 광택에 맞춰 흐리며 섞는다.
+use super::{
+    film::HDR,
+    gate::Gate,
+    gpu::{Gpu, firm},
+    profile::Stamp,
+};
+use glam::DMat4;
+use wgpu::{self as g, util::DeviceExt};
+
+/// 한 화면의 시점.
+#[derive(Clone, Copy)]
+pub struct Lens {
+    pub view: DMat4,
+    pub projection: DMat4,
+    pub near: f64,
+    pub far: f64,
+}
+
+pub struct Gloss {
+    trace: g::RenderPipeline,
+    blend: g::RenderPipeline,
+    hits: g::TextureView,
+    /// 반사를 더한 장면.
+    pub scene: g::TextureView,
+    values: g::Buffer,
+    linear: g::Sampler,
+}
+
+impl Gloss {
+    fn pipelines(device: &g::Device, gate: &Gate) -> (g::RenderPipeline, g::RenderPipeline) {
+        let module = device.create_shader_module(g::ShaderModuleDescriptor {
+            label: Some("gloss"),
+            source: g::ShaderSource::Wgsl(seoul_shaders::GLOSS.into()),
+        });
+        let pipeline = |name: &'static str| {
+            firm(device, gate, name, || {
+                device.create_render_pipeline(&g::RenderPipelineDescriptor {
+                    label: Some(name),
+                    layout: None,
+                    vertex: g::VertexState {
+                        module: &module,
+                        entry_point: Some("vertex"),
+                        buffers: &[],
+                        compilation_options: Default::default(),
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(g::FragmentState {
+                        module: &module,
+                        entry_point: Some(name),
+                        compilation_options: Default::default(),
+                        targets: &[Some(HDR.into())],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            })
+        };
+        (pipeline("trace"), pipeline("blend"))
+    }
+
+    /// `old`는 크기가 바뀌기 전의 것이다. 파이프라인을 다시 써 화면이 멈추지 않게 한다.
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], old: Option<&Self>) -> Self {
+        let (trace, blend) = old.map_or_else(|| Self::pipelines(device, gate), |o| (o.trace.clone(), o.blend.clone()));
+        let target = |[width, height]: [u32; 2]| {
+            let texture = device.create_texture(&g::TextureDescriptor {
+                label: Some("gloss"),
+                size: g::Extent3d { width: width.max(1), height: height.max(1), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: g::TextureDimension::D2,
+                format: HDR,
+                usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            texture.create_view(&Default::default())
+        };
+        Self {
+            trace,
+            blend,
+            hits: target(size.map(|v| v.div_ceil(2))),
+            scene: target(size),
+            values: device.create_buffer(&g::BufferDescriptor {
+                label: Some("gloss"),
+                size: 96,
+                usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            linear: device.create_sampler(&g::SamplerDescriptor {
+                mag_filter: g::FilterMode::Linear,
+                min_filter: g::FilterMode::Linear,
+                ..Default::default()
+            }),
+        }
+    }
+
+    /// `scene`에 비친 것을 더해 [`Self::scene`]에 남긴다. `depth`는 표본을 하나로 줄인 깊이다.
+    pub fn draw(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, scene: &g::TextureView, depth: &g::TextureView, size: [u32; 2], lens: &Lens) {
+        let (v, p) = (lens.view, lens.projection);
+        let eye = v.inverse().w_axis;
+        let axis = |k: usize| [v.col(k).x, v.col(k).y, v.col(k).z, 0.];
+        // 먼 곳에서도 타일의 자리가 흔들리지 않게 큰 좌표는 덜어 낸다. 타일 너비의 배수여야 한다.
+        let home = |v: f64| v.rem_euclid(480.);
+        let numbers: Vec<f32> = [
+            [p.x_axis.x, p.y_axis.y, lens.near, lens.far],
+            [size[0] as f64, size[1] as f64, 0., 0.],
+            axis(0),
+            axis(1),
+            axis(2),
+            [home(eye.x), eye.y, home(eye.z), 0.],
+        ]
+        .concat()
+        .iter()
+        .map(|v| *v as f32)
+        .collect();
+        // 이 값은 프레임마다 한 번만 쓰고, 명령 버퍼는 그 뒤에 보낸다.
+        let staged = gpu.device.create_buffer_init(&g::util::BufferInitDescriptor {
+            label: Some("gloss"),
+            contents: bytemuck::cast_slice(&numbers),
+            usage: g::BufferUsages::COPY_SRC,
+        });
+        encoder.copy_buffer_to_buffer(&staged, 0, &self.values, 0, 96);
+        for (pipeline, view, last) in [(&self.trace, &self.hits, false), (&self.blend, &self.scene, true)] {
+            let mut entries = vec![
+                g::BindGroupEntry { binding: 0, resource: self.values.as_entire_binding() },
+                g::BindGroupEntry { binding: 1, resource: g::BindingResource::TextureView(scene) },
+                g::BindGroupEntry { binding: 2, resource: g::BindingResource::TextureView(depth) },
+            ];
+            if last {
+                entries.push(g::BindGroupEntry { binding: 3, resource: g::BindingResource::Sampler(&self.linear) });
+                entries.push(g::BindGroupEntry { binding: 4, resource: g::BindingResource::TextureView(&self.hits) });
+            }
+            let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
+                label: Some("gloss"),
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &entries,
+            });
+            let stamp = gpu.stamp("광택");
+            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                label: Some("gloss"),
+                color_attachments: &[Some(g::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: g::Operations { load: g::LoadOp::Clear(g::Color::TRANSPARENT), store: g::StoreOp::Store },
+                })],
+                timestamp_writes: stamp.as_ref().map(Stamp::writes),
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}
