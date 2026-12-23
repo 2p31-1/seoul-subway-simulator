@@ -191,6 +191,60 @@ fn the_surroundings_are_heard_beside_the_train() {
     }
 }
 
+/// Ten cars pass at `speed`, beside a listener at `beside` metres. With
+/// AUDIO_WAV_DIR=dir it also keeps what it heard.
+#[test]
+fn a_passing_train_comes_and_goes() {
+    use rail::{Around, Camera, Frame, Passer};
+    let pass = |name: &str, camera: Camera, own: f64, run: Option<(f64, f64, bool)>, met: Option<f64>| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K9", number: "", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..24 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                let passer = run.map(|(speed, beside, alike)| {
+                    let head = (12. - at) * speed;
+                    let far = |i: usize| (head + 10. * i as f64 - 95.).hypot(beside);
+                    let power: f64 = (0..20).map(|i| 1. / (far(i).powi(2) + 9.)).sum();
+                    let near = (0..20).map(far).fold(f64::INFINITY, f64::min);
+                    let closing = speed * (head / 100.).clamp(-1., 1.);
+                    let (level, beside) = ((power / 0.063).sqrt().min(1.2), ((26. - near) / 16.).clamp(0., 1.));
+                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike }
+                });
+                let away = camera == Camera::Exterior;
+                mixer.around(Around { volume: 0.74, away, passers: [None, passer, None], ..Default::default() });
+                let volume = if away { 0.74 * own } else { 0.74 };
+                // As the mixer itself lets a train of the other direction pass.
+                let passing = met.map_or(f64::INFINITY, |speed| ((12. - at) * speed).abs());
+                mixer.frame(Frame { at, camera, volume, position: 1000., passing, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("pass-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        assert!(out.iter().all(|x| x.is_finite()));
+        let at = |from: usize| loudness(&out.iter().step_by(2).copied().skip(from * HZ).take(2 * HZ).collect::<Vec<_>>());
+        let levels = [at(1), at(11), at(22)];
+        println!("{name:18} before {:6.1}, beside {:6.1}, after {:6.1} dB(A)", levels[0], levels[1], levels[2]);
+        levels
+    };
+    let still = pass("saloon-none", Camera::Passenger, 1., None, None);
+    let opposing = pass("saloon-opposing", Camera::Passenger, 1., None, Some(18.));
+    let express = pass("saloon-express", Camera::Passenger, 1., Some((18., 4., true)), None);
+    let platform = pass("platform-express", Camera::Exterior, 0.3, Some((18., 4., true)), None);
+    let slow = pass("platform-slow", Camera::Exterior, 0.3, Some((8., 4., true)), None);
+    let ktx = pass("platform-ktx", Camera::Exterior, 0.3, Some((38., 8., false)), None);
+    // About as loud in a standing train as one of the other direction, and
+    // louder on the platform.
+    assert!((express[1] - opposing[1]).abs() < 3., "{express:?} {opposing:?}");
+    assert!(express[1] > still[1] + 4. && express[1] < platform[1] - 3., "{express:?} {still:?} {platform:?}");
+    assert!(platform[1] > platform[0] + 10. && platform[1] > slow[1] + 3. && ktx[1] > platform[1] - 3.);
+    assert!((express[2] - still[2]).abs() < 3., "{express:?} {still:?}");
+}
+
 #[test]
 fn simulator_is_silent_unless_audio_is_requested() {
     // (simulator, SEOUL_MUTE, SEOUL_AUDIO)

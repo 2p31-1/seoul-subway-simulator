@@ -7,6 +7,9 @@ use crate::scene::world::view::{Mode, View};
 use crate::seoul::environment::Weather;
 use crate::simulation::Simulation;
 
+mod passers;
+pub use passers::{Neighbours, Passer};
+
 /// Shares are from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Around {
@@ -29,6 +32,8 @@ pub struct Around {
     pub pace: f64,
     /// Air past the ears, in metres a second.
     pub wind: f64,
+    /// Other trains. Filled in from `Neighbours`.
+    pub passers: [Option<Passer>; 3],
 }
 
 /// Small concrete bridges over streams sound like the ground beside them.
@@ -46,6 +51,24 @@ pub fn bridge(c: &Course, d: f64) -> f64 {
 fn covered(c: &Course, d: f64, up: f64) -> bool {
     let st = c.nearest(d);
     (d - st.d).abs() < st.half && (-1. ..6.).contains(&up)
+}
+
+/// What is left of the sound of the trains after the ground between them and a
+/// listener on foot or in the air. In the street some comes up the gratings.
+pub fn through(c: &Course, view: &View) -> f64 {
+    if view.mode.flight().is_none() {
+        return 1.;
+    }
+    let flight = &view.flight;
+    let d = flight.distance;
+    if flight.sky {
+        // It fades over the last metres before a portal.
+        let below = (-2..=2).filter(|i| c.tunnel(d + f64::from(*i) * 20.)).count() as f64 / 5.;
+        return 1. - 0.94 * below;
+    }
+    // Another floor of the station.
+    let up = (flight.position.y - c.frame(d).y).abs();
+    1. - 0.7 * ((up - 3.) / 2.).clamp(0., 1.)
 }
 
 pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64) -> Around {
@@ -157,5 +180,16 @@ mod tests {
         view.flight.position.y = p.y + 20.;
         let street = around(&sim, &view, Weather::Rain, 0.7);
         assert_eq!((street.rain, street.roof, street.hall, street.sky), (1., 0., 0., 1.));
+
+        // The train below is loud on its platform, less so upstairs and
+        // hardly heard in the street. In the train nothing is in the way.
+        assert!((through(&c, &view) - 0.06).abs() < 1e-9);
+        view.flight.sky = false;
+        view.flight.position.y = p.y + 7.;
+        assert!((through(&c, &view) - 0.3).abs() < 1e-9);
+        view.flight.position.y = p.y + 2.6;
+        assert_eq!(through(&c, &view), 1.);
+        view.mode = Mode::Cab;
+        assert_eq!(through(&c, &view), 1.);
     }
 }

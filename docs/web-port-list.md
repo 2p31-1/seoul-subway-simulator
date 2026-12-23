@@ -26,3 +26,4 @@
 | 45 | 승객의 손과 손가락, 소매, 배낭과 가방, 신발, 드러난 귀를 더 자세한 모양으로 바꿈 | `port/scene/passengers/commuter.rs`, `port/scene/props/people/` | `src/scene/passengers.ts` |
 | 45 | 정차 표시기 아래의 승강장 감시 모니터, 편성 길이별 정차 표지와 바닥 번호, 광명행 표지 | `port/scene/props/monitor_sites.rs`, `platform_sites.rs`, `port/scene/station.rs` | `src/scene/station.ts` |
 | 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
+| 46 | 추월하는 급행과 간선 열차, 걸을 때 옆을 지나는 전동차의 소리를 더하고, 지하 열차가 땅 위와 다른 층에서 작게 들리게 함([근거](seoul-audio.md#옆을-지나는-열차)) | `native/metal/src/port/around/passers.rs`, `port/around.rs`의 `through`, `native/metal/src/audio/rail/passer.rs` | `src/audio.ts`(보낼 값), `public/audio/rail.js`(새 소리) |

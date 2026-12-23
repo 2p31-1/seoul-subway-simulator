@@ -3,6 +3,7 @@
 //! people of the station is synthesised; the levels are estimates, see
 //! docs/seoul-audio.md.
 use super::bank::{Bank, Mix, Sample};
+use super::passer::Neighbour;
 use super::space::{Room, Space};
 use super::{BLOCK, TAU, ramp, random, sin, smooth, unit};
 pub(crate) use seoul_port::around::Around;
@@ -72,10 +73,13 @@ pub(super) struct Surroundings {
     weight: f64,
     space: Space,
     time: f64,
+    /// As in `Around::passers`.
+    passers: [Neighbour; 3],
 }
 
 impl Surroundings {
-    pub fn new(rate: f64) -> Self {
+    /// `code`, `key` and `contact` as in `Mixer::new`.
+    pub fn new(rate: f64, code: &str, key: &str, contact: f64) -> Self {
         let band = |low, high| [Pole::new(rate, low), Pole::new(rate, high)];
         let ear = || Ear {
             sheet: band(260., 1500.),
@@ -100,6 +104,7 @@ impl Surroundings {
             weight: 0.,
             space: Space::new(rate),
             time: 0.,
+            passers: [7919, 15_013, 40_127].map(|seed| Neighbour::new(rate, code, key, contact, seed)),
         }
     }
 
@@ -128,7 +133,8 @@ impl Surroundings {
         let [volume, away, rain, roof, sky, hall, walls, wind, _] = self.now;
         let walking = g.away && g.pace > 0.3;
         let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5;
-        if volume < 1e-5 || !heard {
+        let trains = self.passers.iter().zip(&g.passers).any(|(p, goal)| p.heard(goal.as_ref()));
+        if volume < 1e-5 || !(heard || trains) {
             return;
         }
         self.time += dt;
@@ -226,6 +232,11 @@ impl Surroundings {
         let people = self.people.get_or_insert_with(|| Sample::looping(bank.region("platform")));
         let ratio = bank.hz / self.rate;
         people.mix(bank, [&mut *l, &mut *r], self.time, ratio, Mix(HALL * hall, 0.94, 0.));
+        for (passer, goal) in self.passers.iter_mut().zip(&g.passers) {
+            if passer.heard(goal.as_ref()) {
+                passer.render([&mut *l, &mut *r], bank, goal.as_ref(), away);
+            }
+        }
         let room = Room { tunnel: 0.75 * walls, platform: hall, outside: 1., opening: 0. };
         self.space.process([&mut *l, &mut *r], &room, volume);
         for (out, x) in left.iter_mut().zip(l).chain(right.iter_mut().zip(r)) {

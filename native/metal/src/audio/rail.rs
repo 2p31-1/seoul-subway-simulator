@@ -15,6 +15,7 @@ mod around;
 mod bands;
 mod bank;
 mod body;
+mod passer;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
 pub(super) mod message;
@@ -24,6 +25,8 @@ mod space;
 mod traction;
 
 pub(crate) use around::Around;
+#[cfg(test)]
+pub(crate) use seoul_port::around::Passer;
 use around::Surroundings;
 use bank::{Bank, Mix, Sample};
 use body::Body;
@@ -221,7 +224,7 @@ impl Mixer {
         let body = Some(Body::new(rate, contact));
         #[cfg(test)]
         let body = body.filter(|_| !AS_WEB.get());
-        let around = body.is_some().then(|| Surroundings::new(rate));
+        let around = body.is_some().then(|| Surroundings::new(rate, code, key, contact));
         Self {
             rate,
             stock: bands::stock(code),

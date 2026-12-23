@@ -12,7 +12,7 @@ use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
-    around::around,
+    around::{Neighbours, around, through},
     audio::{Hearing, Listener},
     course::Course,
     game::{Effect, Game, KeyPress, Scene, Stage},
@@ -142,6 +142,7 @@ pub struct Native {
     /// comparisons.
     pub steady: bool,
     pace: Pace,
+    neighbours: Neighbours,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
     /// How long the last scene took, see `Scenery`.
@@ -259,6 +260,7 @@ impl Native {
             quality: Quality::Auto,
             steady: false,
             pace: Pace::default(),
+            neighbours: Neighbours::default(),
             complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
@@ -637,10 +639,11 @@ impl Native {
                 _ => Listener::Exterior,
             },
             paused: game.stage != Stage::On && !(game.stage == Stage::Finish && game.sim.derailment.is_some()),
-            volume: if p.muted { 0. } else { p.volume * world.view.audibility() },
+            volume: if p.muted { 0. } else { p.volume * world.view.audibility() * through(&game.sim.course, &world.view) },
             rate: game.rate,
             car: world.view.listener_car(),
-            passing: world.others.traffic.distance,
+            // On foot it is one of the `Neighbours`.
+            passing: if world.view.flying() { f64::INFINITY } else { world.others.traffic.distance },
             after: game.after,
             quiet: p.quiet_derail,
         })
@@ -651,7 +654,12 @@ impl Native {
             sound.set_captions(game.preferences.captions, self.now / 1000.);
             if let Some(world) = &self.world {
                 let p = &game.preferences;
-                sound.around(around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume }));
+                let mut place = around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume });
+                if game.sim.derailment.is_none() {
+                    let others = &world.others;
+                    place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed);
+                }
+                sound.around(place);
             }
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
