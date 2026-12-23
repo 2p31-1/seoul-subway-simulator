@@ -110,6 +110,8 @@ export const sections={
   arch:section([[2.13,0x9e978e,'corrugated'],[3.18,0xb4beb9,'glass'],[6.42,0xaaa399,'corrugated']],0x8a8783,4),
   // Solid parapets of the Chowol viaduct (y1SC3C0GhiI 1122-1134, 1191-1194 s).
   bridgeWall:section([[2.2,0xcdc6b6,'concrete']],0xb9b3a5,10),
+  // Plain precast panels outside the loops at Gonjiam (y1SC3C0GhiI 1398-1407 s).
+  loopWall:section([[1.5,0xcac9c3,'concrete']],0xbdbcb6,8,0,-.45),
   // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
   // 2376-2397 s). Close netting reads as a tinted sheet.
   greenNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},

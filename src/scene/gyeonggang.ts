@@ -6,6 +6,7 @@ import {ballast} from './ballast.ts'
 import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
+import {gonjiamWalls} from './stations/gonjiam.ts'
 import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
 import {tree} from './seoul-facades.ts'
@@ -211,6 +212,7 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
     }
     b.box('base',d,front+s*2.11,-1.33,4.28,.204,63.27,trim)
   }else{
+    gonjiamWalls(b,st)
     for(let i=-3;i<=3;i++)b.pole('paint',d+i*4.66,front+s*.95,-3.87,.46,5.31,trim)
     b.box('base',d,front+s*2.23,-1.46,4.85,.22,37.16,steel)
   }
