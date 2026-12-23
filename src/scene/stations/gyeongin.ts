@@ -18,7 +18,7 @@ import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
-import {archFront,barrelStair,byeongjeomFront,curvedFront,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
@@ -461,22 +461,37 @@ export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,hig
 
 function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,blade?:string,upper?:TicketHall){
   const c=b.course,p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
-  const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
+  const first=Math.min(p,q),last=Math.max(p,q),axis=(d:number)=>middle(c,d)
+  // The curved end stands on the slab beyond the walls of the block.
+  const cut=hall.curved===undefined?NaN:st.d+c.dir*hall.curved
+  const a=c.dir<0&&cut?cut:first,z=c.dir>0&&cut?cut:last
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
+  const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
+  const inside=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+3.3),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+.5))
+  const free=(s:number)=>Math.max(inside,besideYard(c,st,s))
   // The ticket hall lays its own floor over the slab.
   const top=slab+(upper?1.11:1.16)
-  shell(b,a,z,l,r,slab,top,0x8b8984,axis,'cement')
-  b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
+  // Under the curved end the slab keeps to the platforms and their stairs.
+  for(const [p,q,u,v] of cut?[[a,z,l,r],c.dir>0?[z,last,-20,30]:[first,a,-30,20]]:[[a,z,l,r]]){
+    shell(b,p,q,u,v,slab,top,0x8b8984,axis,'cement')
+    b.sweep('cement',p+(p===first?.3:0),q-(q===last?.3:0),[[u+.3,slab-.012,2.9],[v-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
+  }
   // The stairs of the platforms end at doors in one of the end walls.
-  const door=upper&&trackD(upper,upper.a)<(a+z)/2?a+.15:upper?z-.15:NaN
+  const door=upper&&trackD(upper,upper.a)<(first+last)/2?first+.15:upper?last-.15:NaN
   const doors=upper?upper.flights.map(doorSpan).map(([u,v])=>upper.turn===undefined?[u,v]:[upper.left+upper.right-v,upper.left+upper.right-u]).sort((u,v)=>u[0]-v[0]):[]
   const pieces=(d:number,left:number,right:number,low:number)=>{
     const out:[number,number][]=[];let from=left
     if(Math.abs(d-door)<.01&&low<slab+1.16+doorHead)for(const [u,v] of doors){out.push([from,u]);from=v}
     out.push([from,right]);return out.filter(([u,v])=>v-u>.05)
   }
-  shell(b,a+.15,z-.15,l+.15,r-.15,top,hall.top,hall.wall,axis,'front-panel',[a+.15,z-.15].filter(d=>Math.abs(d-door)>.01))
-  if(upper){
+  shell(b,a+.15,z-.15,l+.15,r-.15,top,hall.top,hall.wall,axis,'front-panel',[a+.15,z-.15].filter(d=>Math.abs(d-door)>.01&&!(Math.abs(d-cut)<.2)))
+  if(cut){
+    // The ticket hall runs on below; the block shows above the curved roof.
+    const x=axis(cut),e=cut-c.dir*.15
+    b.quad('front-panel',b.coord(e,x+l+.15,slab+7),b.coord(e,x+r-.15,slab+7),b.coord(e,x+r-.15,hall.top),b.coord(e,x+l+.15,hall.top),hall.wall,2.4)
+    curvedEnd(b,st.d,c.dir,top,hall,axis,s=>free(s),doors.length?[doors[0][0]-axis(door),doors[doors.length-1][1]-axis(door)]:undefined)
+  }
+  if(upper&&(door>a&&door<z)){
     const x=axis(door),y=slab+1.16,head=y+doorHead
     const wall=(u:number,v:number,low:number,high:number)=>b.quad('front-panel',b.coord(door,u,low),b.coord(door,v,low),b.coord(door,v,high),b.coord(door,u,high),hall.wall,2.4)
     wall(x+l+.15,x+r-.15,head,hall.top)
@@ -500,6 +515,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       b.sweep('base',a,z,[[x+s*.05,low],[x+s*.05,low+.34]],hall.stripe,1,8,axis)
     }
     for(const [d,s] of [[a+.15,-1],[z-.15,1]]){
+      if(Math.abs(d-cut)<.2)continue
       across(d,s,mid,r-l-2.6,h,hall.glass,'steel')
       across(d,s,low+.17,r-l-.2,.34,hall.stripe)
       const n=Math.floor((r-l-2.6)/3.1)
@@ -559,8 +575,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const d=(a+z)/2-c.dir*(hall.oriel?14:0)
     for(const x of [l+1.1,r-1.1])discSign(b,d,axis(d)+x,hall.top+.7,name,hall.disc)
   }else if(name&&st.stop.code!=='P160'){
-    // Uijeongbu (#18963): over the curved front.
-    const side=(hall.curved??0)*c.dir
+    // Uijeongbu (#18963): towards the west.
+    const side=hall.curved===undefined?0:c.dir
     const d=(a+z)/2,x=axis(d)+(side?(side<0?l:r)-side*1.4:(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
     b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
     for(const s of [-1,1]){
@@ -569,9 +585,6 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     }
   }
   // Shops and stairwells occupy the ground floor on both sides of the cut.
-  const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
-  const inside=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+3.3),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+.5))
-  const free=(s:number)=>Math.max(inside,besideYard(c,st,s))
   // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
   // Dowon (#25511, #25138) is tiled like the walls.
   if(hall.corner!==undefined)for(const s of [-1,1]){
@@ -597,7 +610,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
-    if(hall.curved===s*c.dir){curvedFront(b,a,z,edge,s,c.dir,hall,axis);continue}
+    // Uijeongbu (#18963, #36074): the walls beside the curved end are blank.
+    if(hall.curved!==undefined){b.sweep('front-panel',a,z,[[edge+s*.3,-1.7],[edge+s*.3,hall.top]],hall.wall,2.4,8,axis);continue}
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
     hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch&&hall.bowed!==s*c.dir&&hall.swept!==s*c.dir?band:undefined)
     if(hall.bowed===s*c.dir)bowedFront(b,(a+z)/2,edge,s,(z-a)/2-2,hall,axis,band)
@@ -606,12 +620,13 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }
   // Transverse beams and the posts on the platforms and outside the tracks.
-  const n=Math.max(2,Math.round((z-a)/8.4)),pitch=(z-a)/n
+  const n=Math.max(2,Math.round((last-first)/8.4)),pitch=(last-first)/n
   const start=platformEnd(c,st,-1),end=platformEnd(c,st,1)
   for(let i=0;i<n;i++){
-    const d=a+(i+.5)*pitch,x=axis(d)
-    b.box('cement',d,x+(l+r)/2,slab-.17,r-l-.4,.34,.6,0x6f6e6a)
-    for(const s of [l+.9,r-.9])if(Math.abs(s)>free(Math.sign(s))-.6&&Math.abs(s)-free(Math.sign(s))<3)b.box('cement',d,x+s,(slab-3.4)/2,.8,slab+3.4,.9,0xb1aea6)
+    const d=first+(i+.5)*pitch,x=axis(d)
+    const [u,v]=d>a&&d<z?[l,r]:c.dir>0?[-20,30]:[-30,20]
+    b.box('cement',d,x+(u+v)/2,slab-.17,v-u-.4,.34,.6,0x6f6e6a)
+    for(const s of [u+.9,v-.9])if(Math.abs(s)>free(Math.sign(s))-.6&&Math.abs(s)-free(Math.sign(s))<3)b.box('cement',d,x+s,(slab-3.4)/2,.8,slab+3.4,.9,0xb1aea6)
     if(d<start+1||d>end-1)continue
     for(const p of aprons){
       const w=p.right-p.left,m=(p.left+p.right)/2
@@ -621,7 +636,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       for(const s of out?[out]:row?[-row,row]:[0])tiledPost(b,d,m+s,f,slab-.3,hall)
     }
   }
-  const from=Math.max(a,start),to=Math.min(z,end)
+  const from=Math.max(first,start),to=Math.min(last,end)
   if(to-from<2)return
   for(const p of aprons){
     const m=(p.left+p.right)/2,w=p.right-p.left

@@ -4,8 +4,9 @@ import {osanCentre} from './osan-centre.ts'
 
 // Station halls over the surface tracks of Line 1. The limits are the
 // OSM building footprints in seoul-buildings.bin, in metres from the stopping
-// centre away from Seoul and from the middle of the tracks to the right of a
-// train leaving Seoul. The city layer omits the same rows by their centres.
+// centre and from the middle of the tracks to the right, for a train which
+// runs from Yeoncheon through Seoul to Incheon or Sinchang. The city layer
+// omits the same rows by their centres.
 export type Hall={
   from:number;to:number;left:number;right:number;top:number
   wall:number;stripe:number;roof:number;glass:number
@@ -33,10 +34,10 @@ export type Hall={
   corner?:number
   /** Bowed panelled front, on the side of exit 1. */
   bowed?:-1|1
-  /** Curved front with a band of glass; sides as for `swept`. */
-  curved?:-1|1
+  /** Where the straight walls stop before the curved end of Uijeongbu. */
+  curved?:number
   /** Dark roof climbing along the front, on the side of exit 1. Sides are to
-   *  the right of a train leaving Seoul. */
+   *  the right of the same train. */
   swept?:-1|1
   /** Panels in the window rows, which leave narrow windows between them. */
   bay?:number
@@ -44,7 +45,7 @@ export type Hall={
   oriel?:-1|1
   /** Colour of a half-round name sign on the roof. */
   disc?:number
-  /** End over the square, to the right of a train leaving Seoul, which the
+  /** End over the square, to the right of the same train, which the
    *  roof climbs to. */
   head?:{rise:number;kind:'facet'|'frame';panels:readonly number[]}
   /** Half length of a second roof on posts over the middle. */
@@ -116,7 +117,7 @@ export const forms:Record<string,Form>={
   '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
   '109':{roof:'shed',rows:1},
-  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8,curved:1}),
+  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8,curved:-95.6}),
     second:hall([21.9,51.1,-38.9,22.5],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8})},
   '111':{roof:'gull',rows:1,hall:hall([-107.1,-15.9,-17.4,31.9],14.8,0xcfd4d5,0x8a5a52,0xbfc3c2,0x4f7580,0xd8d7d0)},
   '112':{roof:'shed',rows:1},
