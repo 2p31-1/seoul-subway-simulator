@@ -8,7 +8,7 @@ import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 const byId=new Map(entries.map(e=>[e.station+'/'+e.exit,e]))
 
 test('Exit forms name existing exits and suit their roofs',()=>{
-  const {steps,glaze,mouth,...sets}=form
+  const {steps,glaze,mouth,head,...sets}=form
   for(const [id,row] of Object.entries(mouth)){
     assert.ok(byId.get(id)?.length>=6&&!byId.get(id).above,'mouth '+id)
     assert.match(row,/^(s*e+s*e*|ss)$/)
@@ -17,7 +17,7 @@ test('Exit forms name existing exits and suit their roofs',()=>{
     assert.ok(['glass','arch'].includes(byId.get(id)?.roof),'glaze '+id)
     assert.ok(colors.length>0&&colors.length<3&&colors.every(c=>/^#[0-9a-f]{6}$/.test(c)),id)
   }
-  for(const id of Object.keys(form.head))assert.ok(form.slope.includes(id)&&!form.visor.includes(id)&&!form.bow.includes(id),id)
+  for(const id of Object.keys(head))assert.ok(form.slope.includes(id)&&!form.visor.includes(id)&&!form.bow.includes(id),id)
   for(const id of form.visor)assert.equal(byId.get(id).roof,'glass',id)
   for(const id of form.gate)assert.equal(byId.get(id).roof,'slab',id)
   for(const [id,n] of Object.entries(steps)){
