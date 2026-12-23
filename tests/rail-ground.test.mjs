@@ -242,7 +242,10 @@ test('Short underpasses leave the opening between the two abutments clear',()=>{
   const b=new Probe(c)
   railViaduct(b,a,z,()=>0,()=>5)
   assert.equal(b.columns.length,0)
-  assert.deepEqual(b.boxes.map(q=>q.d),[a,z])
+  // Blocks inside the slab only cast its shadow.
+  const inside=b.boxes.filter(q=>q.foot>-1.56&&q.top< -1.18)
+  assert.ok(inside.length)
+  assert.deepEqual(b.boxes.filter(q=>!inside.includes(q)).map(q=>q.d),[a,z])
 })
 
 test('The widened Hanyang station formation stops before the road on the east side',()=>{

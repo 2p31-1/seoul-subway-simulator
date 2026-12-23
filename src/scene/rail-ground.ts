@@ -402,8 +402,12 @@ export function suburbanBank(b:Batch,a:number,z:number,side:number,outer:Axis){
   }
   const shift=spread?(d:number)=>outer(d)+side*1.72*(1-spread(d)):outer
   const shoulder:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[5.9,-3.32,.52]]
-  b.sweep('stone',a,z,side===1?shoulder:shoulder.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse(),
-    0x988b75,2.15,2.5,shift,undefined,false,spread)
+  const mirror=(points:ProfilePoint[])=>side===1?points:points.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse()
+  // On the Gyeongui-Jungang and Gyeongchun lines grass and scrub begin at
+  // the edge of the path beside the ballast (60723, 60636, 60701).
+  const green=/^K[cf]/.test(c.line.code)
+  b.sweep('stone',a,z,mirror(green?shoulder.slice(0,3):shoulder),0x988b75,2.15,2.5,shift,undefined,false,spread)
+  if(green)b.sweep(bankSurface(b),a,z,mirror([[3.06,-.48,.9],[4.8,-1.64,.96],[5.9,-3.32]]),0xffffff,23,2.5,shift,light,false,spread)
   const axis=(d:number)=>shift(d)+side*5.9*(spread?.(d)??1)
   const ends=railDecks(c).flatMap(p=>[p.a,p.z]).filter(d=>d>a-23&&d<z+23)
   const stretch=(d:number)=>{
@@ -551,6 +555,15 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
       from=r
     }
   }else full(a,z)
+  // Swept slabs cast no shadow. Blocks hidden inside it darken the ground below,
+  // which otherwise shows the sleepers alone as stripes.
+  if(!platform){
+    const n=Math.ceil((z-a)/6),l=(z-a)/n
+    for(let i=0;i<n;i++){
+      const d=a+(i+.5)*l
+      b.box('cement',d,centre(d),-1.37,width(d)-.2,.3,l+.02,0xb7b6af)
+    }
+  }
   if(shed)shedGirders(b,a,z,platform,left,right)
   else if(!platform)eastGirders(b,a,z,left,right)
   const deck=railDecks(c).find(p=>(a+z)*.5>=p.a&&(a+z)*.5<p.z)
