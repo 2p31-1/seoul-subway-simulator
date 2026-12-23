@@ -26,7 +26,7 @@ const suin:Record<string,Plan>={
 }
 const plans:Record<string,Plan>={
   K415:{ceiling:0x6f655c,beam:0xe0dacd,post:0xe4dfd8,floor:'patch'},
-  K416:{ceiling:0x6d645c,beam:0xdcdad3,post:0xe3e6e7,floor:'band'},
+  K416:{ceiling:0x6d645c,beam:0xdcdad3,post:0xe3e6e7,floor:'band',room:0xeceae4},
   K417:{ceiling:0x716a68,beam:0xe2dfd6,post:0xe1e2df,floor:'band',room:0xe6e4de},
   K418:{ceiling:0x69635c,beam:0xbdb5a8,post:0xd8d8d3,room:0xd58e7a,square:true},
   K419:{ceiling:0x6b6a6b,beam:0xd6d2ca,post:0xd9dad8,room:0xc05a56},
