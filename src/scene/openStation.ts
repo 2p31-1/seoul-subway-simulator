@@ -1121,8 +1121,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     if(upper)deckShell(b,st,lo,hi,upper,fascia)
     overpass(b,hall,lo,hi,fascia,false,undefined,upper)
   }
-  // North of Munsan the roofs are shared ones, the buildings are not.
-  if(!own&&/^Kc[ND]$/.test(b.course.line.code))stationHouses(b,st,labels)
+  // Sinnae, Cheonmasan and the stations north of Munsan have their own
+  // building without a roof of their own on the platforms.
+  if(!own)stationHouses(b,st,labels)
   if(own?.hung)canopyWires(b,st)
   else catenary(b,st,lo,hi,hub,arch&&!own,dome)
   stationFront(b,st,lo,hi)
