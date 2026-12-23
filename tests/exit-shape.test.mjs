@@ -2,12 +2,13 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
 import rows from '../src/seoul/exit-shape.json' with {type:'json'}
+import {exitForm,riser} from '../src/scene/stations/exit-form.ts'
 import {exitShape} from '../src/scene/exit-shape.ts'
 import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 test('Exit shapes name existing exits, one roof and one pillar each',()=>{
   const ids=new Set(entries.map(e=>e.station+'/'+e.exit))
-  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level']]){
+  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome','tube','shell','court'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level']]){
     const seen=new Set()
     for(const kind of kinds)for(const row of rows[kind]??[]){
       const [station,...exits]=row.split(' ')
@@ -40,8 +41,10 @@ test('Canopies stay over free ground and clear of heads',()=>{
       block(_k,x,y,z,w,h,l){
         if(!dome)inside(x,z)
         const [u,v]=local(x,z)
-        // Nothing hangs into the way over the mouth. The floor is at .12.
-        if(y-h/2>1&&Math.abs(u)<.3&&v<0)assert.ok(y-h/2>2.05,[e.station,e.exit,shape,e.width,_k,u,v,y,w,h,l].join(' '))
+        // Nothing hangs into the way over the mouth. The floor is at .12
+        // or up to seven steps higher.
+        const low=y-h/2-Math.max(0,exitForm(e).steps*riser-.12)
+        if(low>1&&Math.abs(u)<.3&&v<0)assert.ok(low>2.05,[e.station,e.exit,shape,e.width,_k,u,v,y,w,h,l].join(' '))
       }}
     const others=entries.filter(o=>o!==e&&Math.floor(o.x/176)===Math.floor(e.x/176)&&Math.floor(o.z/176)===Math.floor(e.z/176))
     subwayEntrances(batch,{ground:()=>0,onTrack:(x,z)=>others.some(o=>Math.hypot(o.x-x,o.z-z)<.01)},Math.floor(e.x/176)+','+Math.floor(e.z/176))
