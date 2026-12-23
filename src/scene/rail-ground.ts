@@ -8,6 +8,7 @@ import {random,type Batch,type ProfilePoint} from './geometry.ts'
 import {grassClump,verge,vergeLand} from './verge.ts'
 import {tree} from './seoul-facades.ts'
 import {oksuOffset} from './oksu-bank.ts'
+import {underTruss} from './gyeongchun-spans.ts'
 import {konkuk,hallHalf,hallBase} from './konkuk.ts'
 import {stairHoles} from './platform-access.ts'
 
@@ -17,6 +18,14 @@ import {stairHoles} from './platform-access.ts'
 // standard bank. Way IDs identify a member of each contiguous bridge run.
 // The 4 m samples, widths, pier spacing and abutments are visual estimates.
 type Ends=[x:number,z:number,u:number,v:number]
+// The Gyeongui viaducts between Wollong and Unjeong and the bridge at Neunggok,
+// also under the trains for Seoul Station.
+const gyeongui:Ends[]=[
+  [-16817,-24045,-17907,-22261], // 월롱
+  [-18061,-22178,-18824,-21485], // 금촌
+  [-18647,-20269,-18513,-19987], // 금릉
+  [-14780,-7169,-14768,-7142], // 대곡
+]
 const anchors:Record<string,Ends[]>={
   // Bridge ways of the Gyeongwon Line, joined where they meet end to end.
   K1:[
@@ -97,6 +106,35 @@ const anchors:Record<string,Ends[]>={
     [-26793,-1105,-26586,1292], // 1054178845 검암
     [-20540,13122,-19594,13197], // 1054178850 인천대공원
   ],
+  // Bridge ways measured along the line in steps of ten metres. The cab view
+  // xd6NO3G6Lh8 shows the Gyeongchun ones. Spans on low embankments, where the
+  // rails lie less than 2.4 m above the modelled ground, are left out.
+  Kc:[
+    ...gyeongui,
+    [-10954,-5025,-10780,-4859], // 강매
+    [-10665,-4779,-10532,-4709], // 강매
+    [18101,-5364,18169,-5343], // 백운천교 도농
+    [19021,-4448,19044,-4415], // 도농
+    [19599,-3116,19610,-3089], // 양정
+    [19660,-2980,19674,-2953], // 양정
+    [19990,-2608,20080,-2545], // 양정
+    [22288,-844,22327,-698], // 도심
+    [22461,-226,22477,-179], // 도심
+    [22989,1148,23001,1176], // 도심
+    [29060,1085,29271,1205], // 팔당
+    [29406,1280,29686,1437], // 운길산
+    [30605,1964,30642,1986], // 운길산
+    [31299,2376,31358,2413], // 양수
+    [33237,3122,33312,3149], // 양수
+    [35061,4703,35190,4906], // 신원
+    [35740,5605,35836,5658], // 신원
+    [38293,5264,38403,5248], // 국수
+  ],
+  KcS:[
+    ...gyeongui,
+    [-10619,-4789,-10514,-4728], // 강매
+    [-5453,-244,-5374,-200], // 가좌
+  ],
   KcD:[
     [-21202,-35921,-21925,-36128], // 678444619 임진강
   ],
@@ -122,6 +160,38 @@ const anchors:Record<string,Ends[]>={
     [40100,-19080,40570,-19362], // 272838023 청평
     [57573,-26592,58488,-26628], // 1390980216 강촌
     [64102,-27158,64681,-27622], // 583675701 김유정
+    [11080,-5263,11251,-5811], // 신내2고가 신내
+    [11804,-6878,12051,-7447], // 도촌고가 신내
+    [12125,-7666,13147,-8434], // 갈매고가 갈매
+    [13301,-8516,13429,-8585], // 갈매고가 별내
+    [14085,-8921,14189,-8961], // 퇴계원2고가 별내
+    [18460,-8319,18605,-8034], // 배양고가교 사릉
+    [19136,-7724,19661,-7785], // 사릉
+    [20142,-7889,20204,-7902], // 금곡제2교 사릉
+    [20355,-7934,20603,-7995], // 금곡제2교 금곡
+    [21611,-9038,21642,-9078], // 금곡
+    [21679,-9125,21912,-9360], // 금곡
+    [22427,-9600,23471,-9679], // 평내고가 금곡
+    [23645,-9689,23679,-9691], // 평내고가 평내호평
+    [31836,-10568,31869,-10590], // 마석
+    [34559,-11768,34625,-11791], // 구암고가교 마석
+    [35810,-14170,35970,-14471], // 원대철교 대성리
+    [36411,-16400,36441,-16463], // 머내교 대성리
+    [37307,-17405,37358,-17436], // 소석교 대성리
+    [41588,-21954,41701,-22120], // 상천1교 청평
+    [42308,-22785,42345,-22801], // 상천3교 상천
+    [45370,-25568,45475,-25689], // 상천
+    [51269,-29537,51408,-29574], // 굴봉산
+    [52649,-29814,53942,-29406], // 굴봉산
+    [54113,-29374,55162,-29115], // 백양리
+    [55550,-28690,55588,-28619], // 백양리
+    [61589,-26754,61818,-26764], // 강촌
+    [63414,-26877,63539,-26911], // 강촌
+    [66551,-30351,66825,-31806], // 정족고가 김유정
+    [66806,-32015,66796,-32074], // 김유정
+    [66726,-32415,66003,-33031], // 춘천고가 김유정
+    [65876,-33117,65182,-33953], // 춘천고가 남춘천
+    [65147,-34089,65026,-34587], // 남춘천
   ],
   KfG:[
     [8132,-3804,8155,-3788], // 425322312 상봉
@@ -168,7 +238,7 @@ const approaches:[station:string,west:number,east:number,span:number][]=[
   ['K123',376,641,33],      // 404228929 Wangsucheon
   ['K125',-1226,-1053,29],  // 404227939 Bongducheon
   ['K125',-122,188,27],     // 404084112 Sampae
-  ['K127',-109,707,28],     // 403212908, 403212906 Dogok
+  ['K127',-171,707,28],     // 403212908, 403212906 Dogok
   ['K128',-2044,-1786,29],  // 403212874
   ['K131',-981,-687,33],    // 398965987
   ['K133',521,944,30],      // 400290742
@@ -486,7 +556,7 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
     const at=origin+i*pitch
     if(deck&&(at<deck.a||at>=deck.z))continue
     const site=railPierSite(c,at,centre)
-    if(!site||site.d<a||site.d>=z||deck&&(site.d<deck.a+2||site.d>=deck.z-2))continue
+    if(!site||site.d<a||site.d>=z||deck&&(site.d<deck.a+2||site.d>=deck.z-2)||underTruss(c,site.d))continue
     const {d,posts}=site,x=centre(d),half=width(d)*.5-.18
     // A crosshead beside the steps stops short of their openings.
     const room=holes.length&&Math.abs(d-platform!.d)<(hall?8.2:11)?holes[1][0]-.1:Infinity

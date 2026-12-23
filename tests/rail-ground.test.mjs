@@ -259,3 +259,25 @@ test('The widened Hanyang station formation stops before the road on the east si
 test('A missing terrain object leaves the caller’s model depth intact',()=>{
   assert.equal(railFoot({},0,0,-16),-16)
 })
+
+for(const dir of [1,-1])test('Gyeongchun and Gyeongui viaducts between stations stand on piers '+dir,()=>{
+  const sites=[['Kf','갈매',700],['Kf','별내',160],['Kf','금곡',3300],['Kf','백양리',-900],['Kf','백양리',700],['Kf','남춘천',-2000],['Kf','남춘천',700],
+    ['Kc','금촌',-1500],['Kc','금촌',600],['KcS','금촌',600],['Kc','신원',380],['Kc','팔당',2500]]
+  for(const [key,name,offset] of sites){
+    const c=course(key,dir),d=c.stations.find(s=>s.stop.name===name).d+dir*offset
+    vergeLand.set(c,{ground:()=>c.frame(d).y-9,plantingClear:()=>false})
+    const b=new Probe(c)
+    viaduct(b,d-30,d+30)
+    // Paldang to Ungilsan is the control: an open bank in the photographs.
+    if(name==='팔당'){assert.equal(b.columns.length,0,name);continue}
+    assert.ok(tag(c,d),`${key} ${name} ${offset}`)
+    assert.ok(b.columns.length>=2,`${key} ${name} ${offset}`)
+    assert.equal(b.sweeps.filter(q=>q.key==='rail-bank').length,0)
+  }
+  // The steel truss at Gangchon spans the whole gap.
+  const c=course('Kf',dir),d=c.stations.find(s=>s.stop.name==='강촌').d-dir*395
+  const b=new Probe(c)
+  vergeLand.set(c,{ground:()=>c.frame(d).y-9,plantingClear:()=>false})
+  viaduct(b,d-40,d+40)
+  assert.ok(tag(c,d));assert.equal(b.columns.length,0)
+})

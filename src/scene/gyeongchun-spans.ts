@@ -1,3 +1,4 @@
+import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {girder} from './jungang.ts'
 import {waterLevel} from './riverside.ts'
@@ -16,6 +17,13 @@ const trusses:Truss[]=[
   {code:'P131',from:-980,to:-901,panels:8,height:9.8,color:0x3f9c95,arched:true}
 ]
 
+/** Between the bearings of a truss, where no pier stands. */
+export function underTruss(c:Course,d:number){
+  return c.line.code.startsWith('Kf')&&trusses.some(t=>{
+    const st=c.stations.find(s=>s.stop.code===t.code),u=st?(d-st.d)*c.dir:NaN
+    return u>t.from+3&&u<t.to-3
+  })
+}
 export function gyeongchunSpans(b:Batch,a:number,z:number){
   const c=b.course
   if(!c.line.code.startsWith('Kf'))return
