@@ -1033,7 +1033,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)
   else if(cheonmasan)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-  else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
+  else if(!belowConcourse(st)){
+    const upper=planDeckHall(b,st,aprons,lo,hi)
+    if(upper)deckShell(b,st,lo,hi,upper,fascia)
+    overpass(b,hall,lo,hi,fascia,false,undefined,upper)
+  }
   if(own?.hung)canopyWires(b,st)
   else catenary(b,st,lo,hi,hub,arch&&!own,dome)
   stationFront(b,st,lo,hi)

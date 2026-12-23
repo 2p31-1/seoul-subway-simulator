@@ -11,7 +11,7 @@ import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
 function* halls(){
-  for(const route of ['Kc','KcS','Kf'])if(net[route])for(const dir of [1,-1]){
+  for(const route of ['Kc','KcS','Kf','Ki','K4','Kd'])if(net[route])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
     for(const st of c.stations)if(deckReach(c,st))yield {c,st,name:route+' '+st.stop.name+' '+dir}
   }
@@ -48,7 +48,7 @@ test('the stairs of the platforms come up through the floor of the hall over the
       assert.ok(!boxes.some(b=>over(b,d,x)&&b.y-b.h/2<7.62+2&&b.y+b.h/2>7.7&&!hall.flights.some(f=>Math.abs(x-f.x)<1.4&&d<w1+.2)),name)
     const way=platformExits(c,st)[0]
     if(way)assert.ok(hall.flights.some(f=>Math.abs(f.d-way.d)<1)&&Math.abs(way.endY-hall.y)<.01,name)
-    else assert.equal(st.stop.code,'K323',name)
+    else assert.ok(['K323','S10'].includes(st.stop.code),name)
   }
   assert.ok(count>=40,String(count))
 })
@@ -65,7 +65,7 @@ test('the hall over the tracks keeps clear of the wires and has windows and blue
     b.box=(k,d,x,y,w,h,l,color,...r)=>{if(color===0x4a76b8)blue.push(d);box(k,d,x,y,w,h,l,color,...r)}
     buildHall(b,st,hall,m.dress(),m.labels)
     assert.equal(glass.length,2,name)
-    assert.equal(blue.length>0,!['K328'].includes(st.stop.code),name)
+    assert.equal(blue.length>0,/^K[cf]/.test(c.line.code)&&st.stop.code!=='K328',name)
   }
 })
 test('the stairs outside the buildings of Line 1 end at doors into a hall, whichever way it lies',()=>{

@@ -363,5 +363,12 @@
   {"route": "K1", "ids": ["P166"], "pattern": "plain", "wall": "#dcdad4", "floor": "#b8b5ae", "post": "#a5a5a2", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "K1", "ids": ["P168"], "pattern": "plain", "wall": "#e6e7e5", "floor": "#a9aaa8", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "K1", "ids": ["P170"], "pattern": "plain", "wall": "#dcdad4", "floor": "#a08a74", "polish": true, "band": "none", "booth": "none", "lights": "panel"},
-  {"route": "K1", "ids": ["143", "144", "145", "146", "148", "149", "150", "151", "153", "155", "157", "158", "159", "P154", "P155", "P167"], "pattern": "plain", "floor": "#bab8b2", "band": "none", "booth": "none", "lights": "panel"}
+  {"route": "K1", "ids": ["143", "144", "145", "146", "148", "149", "150", "151", "153", "155", "157", "158", "159", "P154", "P155", "P167"], "pattern": "plain", "floor": "#bab8b2", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Ki", "ids": ["S07"], "pattern": "plain", "wall": "#d6d4cd", "floor": "#b9b1a8", "band": "none", "booth": "none"},
+  {"route": "Ki", "ids": ["S08", "S09", "S10"], "pattern": "plain", "floor": "#bab8b2", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "K4", "ids": ["453"], "gates": "steel", "pattern": "scatter", "wall": "#d6cab4", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Kd", "ids": ["K255"], "gates": "steel", "pattern": "scatter", "wall": "#d6cab4", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "K4", "ids": ["456"], "gates": "steel", "pattern": "patch", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Kd", "ids": ["K258"], "gates": "steel", "pattern": "patch", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Kf", "ids": ["P122"], "pattern": "cross", "wall": "#e8ebed", "floor": "#c3c2bd", "inlay": "#5a5c60", "booth": "none", "lights": "panel"}
 ]

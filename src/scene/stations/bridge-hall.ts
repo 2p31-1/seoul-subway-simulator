@@ -7,13 +7,16 @@ import {hallLook} from './over-halls.ts'
 import {undercroft} from './undercroft.ts'
 
 // The ticket hall in the building over the tracks of the Gyeongui, Jungang and
-// Gyeongchun lines. The stairs of the platforms come up through its floor. The
+// Gyeongchun lines, and of Ansan and Oido. The stairs of the platforms come up through its floor. The
 // plan is the one of the underground halls (concourse.ts), shortened to the
 // deck. Lengths are estimates. See docs/seoul-concourse.md.
 const west=['K335','K330','K329','K328','K327','K326','K325','K324','K323','K322','K320','K319','K317']
 const east=['K124','K126','K130','K133','K135','K136','K137']
 const built=(c:Course,st:Platform)=>/^KcS?$/.test(c.line.code)&&(west.includes(st.stop.code)||east.includes(st.stop.code))||
-  c.line.code.startsWith('Kf')&&st.stop.code==='P126'
+  c.line.code.startsWith('Kf')&&['P126','P122'].includes(st.stop.code)||
+  // The Seohae line shares the four buildings from Ilsan to Goksan.
+  c.line.code==='Ki'&&['S07','S08','S09','S10'].includes(st.stop.code)||
+  /^K4S?$/.test(c.line.code)&&['453','456'].includes(st.stop.code)||c.line.code.startsWith('Kd')&&['K255','K258'].includes(st.stop.code)
 
 /** Rail-relative height of the last tread, and the first and the last tread. */
 const floor=7.62,foot=-7.8,head=6.6
