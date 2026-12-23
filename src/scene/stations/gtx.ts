@@ -30,11 +30,15 @@ export const gtx:Record<string,Fit>={
   X108:{...south,lights:[[1.45,'spot',2.4],[2.7,'cross',2.4]],columns:{r:.62,pitch:9.6,color:0xdedbd4,base:0x6a6865,style:'rings',bare:true}},
   // Seongnam: each platform track runs in a smooth lining of its own, and the
   // passing tracks lie out of sight (cab video SkpbnbSmwIE, 618 to 645 s).
-  X109:{...south,bore:0xaaa499},
-  // Guseong: ribbed steel walls over a black floor.
-  X110:{...south,median,floor:0x45474a,wall:0xb9bcbe,ribbed:true,lights:[[1.45,'spot',2.4],[2.6,'cross',2.4]]},
+  // The wall bends into the ceiling, with taupe pilasters (photographs 2884, 24118 and 45157).
+  X109:{...south,bore:0xaaa499,form:'round',pilaster:0x9c8a76,lights:[[1.45,'along',2.4],[2.6,'along',2.4],[-1.9,'along',2.4]]},
+  // Guseong: ribbed steel walls with taupe uprights and a rail near the top, over a black floor
+  // (photographs 2035, 2037 and 25251).
+  X110:{...south,median,floor:0x45474a,wall:0xb9bcbe,ribbed:true,strips:[.36,6.4,0x8a8078],bands:[[2.72,.1,0xb7b0a4]],
+    lights:[[1.45,'spot',2.4],[2.3,'cross',3.2],[3.5,'cross',3.2]]},
   // Dongtan: broad grey columns before the wall, with upright stripes in green,
   // pink or blue by section, and grey stone behind them.
-  X111:{...south,median,floor:0xb7b5b0,wall:0xbdb5ac,ceiling:0xc6c5c2,row:true,lights:[[1.45,'spot',4.8],[2.4,'cross',3.2]],
+  X111:{...south,median,floor:0xb7b5b0,wall:0xbdb5ac,ceiling:0xc6c5c2,row:true,
+    lights:[[1.45,'spot',4.8],[2.1,'cross',4.8],[3.3,'cross',4.8],[4.5,'cross',4.8]],
     columns:{r:.92,pitch:9.6,u:4.35,color:0x9d948c,base:0x8d8b87,style:'rings',bare:true,slats:[1.95,.95,[0x9dc05a,0xc78fb0,0x8fa9c4]]}}
 }
