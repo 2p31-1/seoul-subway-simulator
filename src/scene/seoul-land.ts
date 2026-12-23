@@ -38,6 +38,7 @@ import {metroBridgeRoads} from './seoul-bridges.ts'
 import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
+import {underPortals,yardPortals} from './byeongjeom-yard.ts'
 import {yardJoins} from './yard-joins.ts'
 import {arexWestAt} from './arex-west.ts'
 import {cutRoads} from './cut-roads.ts'
@@ -547,7 +548,7 @@ export class SeoulLand{
     box('steel',0,0,5.98,.039,.042,span+.05,0x3a3734)
     const droppers=Math.ceil(span/5)
     for(let n=0;n<droppers;n++)box('steel',((n+.5)/droppers-.5)*span,0,5.58,.028,.79,.028,0x46443f)
-    if(span>6){
+    if(span>6&&!underPortals(cx,cz)){
       // Try either shoulder, then the narrower gap in a parallel yard.
       for(const q of [2.32,-2.32,2,-2]){
         const side=Math.sign(q),px=x+normal.x*q,pz=z+normal.z*q
@@ -1000,6 +1001,7 @@ export class SeoulLand{
         const b=new Batch(this.c,this.kit,'Street '+k)
         const seed=random(i*7821+j*1309)
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
+        yardPortals(b,i,j,(x,z)=>this.formation(x,z),(x,z)=>this.envelope.floor(x,z,1.2,1.2,0)===-Infinity)
         const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene,this.roads,[i,j])
         koreanStalls(b,this,i,j)
         const banks=new Batch(this.c,this.kit,'Fields '+k)

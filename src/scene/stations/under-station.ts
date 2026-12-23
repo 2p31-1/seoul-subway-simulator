@@ -52,7 +52,7 @@ const fronts:Record<string,Front>={
   // #31541) and Baebang (#19100, #31538) on the lines to Sinchang.
   'P158':{from:-100,to:104,side:1,at:0,width:15,deep:6,wall:0xcfcdc6,lower:0xc3c1ba,glass:0x3f4a4c,roof:0xb0aea7,shape:'gate',top:7},
   'P171':{from:-103,to:104,side:1,at:0,width:60,deep:3.4,wall:0xd3c4bd,lower:0xc9bab2,glass:0x5f8d8c,roof:0xb9b3ae,shape:'slab',rows:[[5,2.7,5]],canopy:0x9fc4bd},
-  'P173':{from:-100,to:104,side:1,at:0,width:46,deep:5,wall:0xa9aaa7,lower:0xc7a983,glass:0x3f7f76,roof:0xa3a6a6,shape:'slab',canopy:0x3f8a80,prow:true},
+  'P173':{from:-100,to:104,side:1,at:0,width:46,deep:5,wall:0xa9aaa7,lower:0xc7a983,glass:0x3f7f76,roof:0xa3a6a6,shape:'slab',canopy:0xb4bab5,prow:true},
   'P174':{from:-45,to:13,side:1,at:-4,width:0,deep:0,wall:0xe2e5e4,lower:0xc9ccca,glass:0xb9c9ca,roof:0xd3d8d8,shape:'slab'}
 }
 

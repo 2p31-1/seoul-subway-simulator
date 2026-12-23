@@ -290,6 +290,9 @@ function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan[
       const at=(f:number,x:number,h:number)=>u.clone().lerp(v,f).addScaledVector(normal,x).addScaledVector(up,h)
       const slab=(key:string,x:number,y:number,w:number,h:number,col:number)=>beam(at(0,x,y),at(1,x,y),key,w,h,col)
       const high=guroUpperRoad(id,t)
+      // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
+      // #54177, #54178). Green girders cross the stream only (#54179).
+      const concrete=t>860,key=concrete?'cement':'paint',girder=concrete?0xa3a099:steel,flange=concrete?0x96938c:edge
       if(!player){
         slab('stone',0,-.345,3.49,.18,0x9d8e7b)
         for(const s of [-1,1]){
@@ -332,8 +335,8 @@ function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan[
       }
       slab('cement',0,-.655,4.18,.487,0xb0aba1)
       for(const s of [-1,1]){
-        slab('paint',s*1.52,-1.11,.43,1.09,steel)
-        slab('paint',s*1.52,-1.65,.71,.095,edge)
+        slab(key,s*1.52,-1.11,.43,1.09,girder)
+        slab(key,s*1.52,-1.65,.71,.095,flange)
         const x=s*2.02
         if(!clear(at(.5,x,0),u.y-.2,u.y+1.08,.14,id))continue
         slab('cement',x,-.29,.21,.54,0x9b9b91)
@@ -345,7 +348,11 @@ function drawRoads(b:Batch,a:number,z:number,j:Junction,roads:Road[],clear:Plan[
       }
       if(i%6===0&&clear(u,10,u.y-1.7,1.48)){
         const h=u.y-11.75
-        b.block('column',u.x,10+h/2,u.z,1.95,h,1.95,0x9a9891)
+        if(concrete)for(let k=0;k<12;k++){
+          const [p,q]=[k,k+1].map(k=>k/12*2*Math.PI),r=.92
+          const side=(q:number,y:number)=>new T.Vector3(u.x+r*Math.cos(q),y,u.z+r*Math.sin(q))
+          b.quad('column',side(p,10),side(p,10+h),side(q,10+h),side(q,10),0xb5b0a3)
+        }else b.block('column',u.x,10+h/2,u.z,1.95,h,1.95,0x9a9891)
         const cap=at(0,0,-2.11)
         b.block('cement',cap.x,cap.y,cap.z,4.17,.87,1.81,0xa5a29b,Math.atan2(delta.x,delta.z))
       }

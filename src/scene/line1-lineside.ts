@@ -1,5 +1,5 @@
 import type {Course} from '../course.ts'
-import {groves,lineside,sheds,type Finish} from '../seoul/line1-lineside.ts'
+import {groves,lineside,sheds,type Finish,type House} from '../seoul/line1-lineside.ts'
 import type {NoiseRun} from '../seoul/noise.ts'
 import {type Batch,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
@@ -10,7 +10,7 @@ import {barrier,vergeLand} from './verge.ts'
 // every service of Line 1 see the same wall.
 const styles:Record<Finish,NoiseRun['style']>={
   block:'blockWall',retaining:'blockWall',low:'low',tall:'upright',panel:'greenPanel',
-  grey:'grey',pastel:'pastel',foldedPale:'foldedPale',greenMesh:'greenMesh'
+  grey:'grey',pastel:'pastel',foldedPale:'foldedPale',greenMesh:'greenMesh',greenPane:'greenPane'
 }
 // Chainage, distance to the right and level above the rail.
 type Pin=[d:number,x:number,rise:number]
@@ -121,7 +121,7 @@ function lineTrees(c:Course){
   return list
 }
 
-const rows=new WeakMap<Course,{a:number;z:number;p:number;q:number;top:number;depth:number}[]>()
+const rows=new WeakMap<Course,{a:number;z:number;p:number;q:number;top:number;depth:number;house?:House}[]>()
 function lineSheds(c:Course){
   let list=rows.get(c)
   if(list)return list
@@ -132,12 +132,12 @@ function lineSheds(c:Course){
     const f=c.frame(d)
     coarse.push([d,f.x,f.z])
   }
-  for(const [,top,depth,[x,z,u,v]] of sheds){
+  for(const [,top,depth,[x,z,u,v],house] of sheds){
     const ends=[locate(c,coarse,x,z),locate(c,coarse,u,v)]
     const [p,q]=ends
     if(!p||!q||c.tunnel(p.d)||p.x*q.x<=0)continue
     const [n,f]=p.d<q.d?[p,q]:[q,p]
-    list.push({a:n.d,z:f.d,p:n.x,q:f.x,top,depth})
+    list.push({a:n.d,z:f.d,p:n.x,q:f.x,top,depth,house})
   }
   return list
 }
@@ -151,6 +151,26 @@ export function line1Lineside(b:Batch,a:number,z:number){
     const strip=(low:number,high:number,out:number,color:number,key='base')=>
       b.sweep(key,from,to,[[-s*out,low],[-s*out,high]],color,2.4,8,x)
     const outline:[number,number][]=[[0,-5],[0,h.top],[s*h.depth,h.top],[s*h.depth,-5]]
+    if(h.house){
+      const {floors,wall,band}=h.house,storey=(h.top-.5)/floors
+      b.sweep('base',from,to,outline,wall,2.4,8,x)
+      strip(h.top-.3,h.top,.12,band)
+      for(let i=0;i<floors;i++){
+        const y=i*storey+.95
+        strip(y,y+1.35,.03,0x55676b,'steel')
+        strip(y+1.35,y+1.6,.09,band)
+        strip(y-.14,y,.09,band)
+      }
+      // Brickwork between the windows, counted from one end.
+      const n=Math.max(2,Math.round((h.z-h.a)/3)),bay=(h.z-h.a)/n
+      for(let i=0;i<=n;i++){
+        const d=h.a+i*bay
+        if(d>=from&&d<=to)b.box('base',d,x(d)-s*.03,h.top/2,.12,h.top-.3,i%n?.55:.9,wall)
+      }
+      for(const d of [h.a,h.z])if(d>=from&&d<=to)
+        b.box('base',d,x(d)+s*h.depth/2,(h.top-5)/2,h.depth,h.top+5,.12,wall)
+      continue
+    }
     b.sweep('base',from,to,outline,0xdcdcd6,2.4,8,x)
     b.sweep('base',from,to,[[-s*.35,h.top+.12],[s*(h.depth+.35),h.top+.12]],0x7f9b90,2.4,8,x)
     strip(h.top-.35,h.top+.12,.35,0x6d8a80)

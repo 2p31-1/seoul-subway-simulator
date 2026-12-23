@@ -260,7 +260,7 @@ test('colours of halls name real stations once',()=>{
       if(k==='lanes'){assert.ok(Number.isInteger(v)&&v>1&&v<10);continue}
       if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
-      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','rungs','curve','plain'].includes(v));continue}
+      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','rungs','curve','slabs','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','strip','spot'].includes(v));continue}
       if(['bench','tiled','clean','coffer'].includes(k)){assert.equal(v,true);continue}
       if(k==='turn'||k==='eight'||k==='polish'){assert.equal(v,true);continue}

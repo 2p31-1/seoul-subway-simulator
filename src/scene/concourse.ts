@@ -170,7 +170,7 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
  * far apart, short dark dashes, longer dark strips that lie both
  * ways, loose dark stones, broad bands that wind across each other, or no
  * inlay at all. */
-type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'|'scatter'|'rungs'|'curve'|'plain'
+type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'|'scatter'|'rungs'|'curve'|'slabs'|'plain'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','frame','tree','board','way','lid','foot','cap','screen','over','rail','machine'] as const
 /** Square panels, tubes along the hall, unbroken rows along or across it, or downlights. */
 type Lights='panel'|'along'|'line'|'strip'|'spot'
@@ -777,6 +777,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     for(let j=0,x=l0+.6+(i%2)*1.8;x+1.8<=r0;j++,x+=3.6)(i+j)%2?band(d,d+1.8,x,x+.3):band(d,d+.3,x,x+1.8)
   if(pattern==='patch')for(const [u,v] of fields)for(let i=0,d=u+.9;d+1.8<=v;i++,d+=4.2)
     for(let x=l0+1.2+(i%2)*2.4;x+1.8<=r0;x+=4.8)for(const [p,q] of [[0,.6],[.6,0],[.6,1.2],[1.2,.6]])band(d+p,d+p+.6,x+q,x+q+.6)
+  // Seodongtan (#30608, #32922): a few long dark slabs, far apart.
+  if(pattern==='slabs')for(const [u,v] of fields)for(let i=0,d=u+.6;d+1.2<=v;i++,d+=3)
+    for(let x=l0+.6+(i%3)*1.8;x+3<=r0;x+=6.6)band(d,d+1.2,x,x+3)
   if(pattern==='scatter')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6){
     // Two in seven rows of stones, in short staggered runs.
     const first=l0+(i*7%11)*.6,wide=i%3?.6:1.2
@@ -820,7 +823,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const [u,v]=hall.windows?.[i]??[z,z]
     b.sweep(key,a,u,profile(x),wall,pitch)
     if(v>u){
-      const sill=y+.86,head=hall.high?top-.45:y+2.42,n=Math.round((v-u)/1.4)
+      const sill=y+(hall.high?.16:.86),head=hall.high?top-.3:y+2.42,n=Math.round((v-u)/1.4)
       b.sweep(key,v,z,profile(x),wall,pitch)
       b.sweep(key,u,v,[[x,y,.82],[x,sill]],wall,pitch);b.sweep(key,u,v,[[x,head],[x,top,.92]],wall,pitch)
       b.sweep('glass',u,v,[[x,sill],[x,head]],0xc4d6d8)

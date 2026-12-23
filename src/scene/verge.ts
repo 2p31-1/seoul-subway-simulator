@@ -393,6 +393,12 @@ export function trimGrass(b:Batch){
     b.group.add(lod)
   }
 }
+/** The same clump at a point of the map. */
+export function grassTuft(b:Batch,x:number,y:number,z:number,height:number,tone:number,turn:number){
+  if(!b.kit.has('blade'))b.kit.set('blade',new T.MeshStandardMaterial({vertexColors:true,roughness:1}))
+  const width=.25+height*1.5
+  b.add(tuft,'blade',new T.Matrix4().compose(new T.Vector3(x,y-.025,z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),turn),new T.Vector3(width,height,width)),tint(tone<.2?0xad9054:0x73813b,.7+.45*tone))
+}
 export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:()=>number){
   if(!b.kit.has('blade'))b.kit.set('blade',new T.MeshStandardMaterial({vertexColors:true,roughness:1}))
   const width=.2+height*.81

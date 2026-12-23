@@ -4,7 +4,7 @@
 // rows are read from side-window frames between Geumcheon-gu Office and
 // Yeongdeungpo, and from Byeongjeom to Seodongtan: finish as seen, ends within
 // some 80 m, and the line drawn 5.2 m outside the outermost mapped siding.
-export type Finish='block'|'retaining'|'low'|'tall'|'panel'|'grey'|'pastel'|'foldedPale'|'greenMesh'
+export type Finish='block'|'retaining'|'low'|'tall'|'panel'|'grey'|'pastel'|'foldedPale'|'greenMesh'|'greenPane'
 /** source, finish, shrubs in front (0 none, 1 loose, 2 dense), x and z pairs,
  *  and the wall's foot above the rail where frames show it on a bank */
 export type LinesideRow=[source:string,finish:Finish,shrubs:number,points:number[],bank?:number]
@@ -47,6 +47,8 @@ export const lineside:LinesideRow[]=[
   ['cab','panel',2,[-8252.1,6805.2,-8232.1,6791.9,-8213.7,6775.8,-8143.7,6721.3,-8099.2,6685.4,-7960.1,6577.5],3],
   ['cab','foldedPale',1,[-7282.9,6166.1,-7205.8,6123.7,-7176.5,6111,-7161.3,6105.7,-7140.1,6094.6]],
   ['cab','foldedPale',1,[-6733.3,5915.3,-6610.8,5854.1,-6589.6,5842.2]],
+  // East of Singil, outside the main line (#41125).
+  ['cab','greenPane',0,[-5159.3,5544.6,-5151.6,5549.8,-5140.1,5558,-5128.8,5566.5,-5117.6,5575.3,-5106.6,5584.3,-5095.7,5593.6,-5085,5603.1,-5074.3,5612.8,-5063.7,5622.8,-5053.2,5632.9,-5042.7,5643.1,-5032.2,5653.5]],
   ['cab','greenMesh',2,[5339.7,40596.4,5390.9,40606.6,5423.1,40615.8,5455.4,40623.7]],
   ['cab','greenMesh',2,[5459.3,40624.6,5498.3,40633.8,5537,40643.4,5575.3,40653.8,5613.7,40664.8,5652.5,40675.6,5691.4,40685.5,5729.1,40696.3,5764.7,40710.9,5798.6,40730.2,5832.5,40752.1,5868.3,40772.1,5906.7,40786.8,5946.5,40796.2,5986.1,40803.7]]
 ]
@@ -66,9 +68,18 @@ export const groves:Grove[]=[
 /** source, height above the rail, depth away from the line, the two ends of
  *  the side which faces it. Long low buildings seen from the side windows;
  *  their place along the line is read to within some 80 m. */
-export type Hall=[source:string,height:number,depth:number,ends:[number,number,number,number]]
+export type Hall=[source:string,height:number,depth:number,ends:[number,number,number,number],house?:House]
+/** A walk-up building of `floors` storeys instead of a low shed. `band` is the
+ *  painted sill course over each row of windows. */
+export type House={floors:number,wall:number,band:number}
 export const sheds:Hall[]=[
   // White with two dull red bands over a row of windows, north of
   // Geumcheon-gu Office (#54162). The map leaves this strip empty.
-  ['cab',4.7,6.6,[-7554.4,11842.8,-7583.8,11752.7]]
+  ['cab',4.7,6.6,[-7554.4,11842.8,-7583.8,11752.7]],
+  // Brick walk-ups behind the green barrier east of Singil (#41125). The place
+  // is judged from the bend of the outer tracks, which are the main line there.
+  ['cab',10.9,10,[-5150.4,5554.2,-5137,5564.4],{floors:4,wall:0x7d6352,band:0x9c3b34}],
+  ['cab',8.3,9,[-5134,5567.1,-5122.6,5576.1],{floors:3,wall:0xa58f78,band:0xb7a78f}],
+  ['cab',8.6,9,[-5118.6,5579.8,-5106.4,5590],{floors:3,wall:0x86695a,band:0x5f4034}],
+  ['cab',7.2,8,[-5102.4,5593.1,-5091.6,5602.7],{floors:2,wall:0x8a6a58,band:0x9a8472}]
 ]

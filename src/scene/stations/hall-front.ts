@@ -339,7 +339,7 @@ export function hallRoof(b:Batch,a:number,z:number,l:number,r:number,hall:Hall,a
     }
   }
   if(hall.hip!==undefined){
-    const mid=(a+z)/2,half=16,ridge=foot+2.8,inset=8,m=(l+r)/2,at=(u:number,x:number,y:number)=>b.coord(mid+u,axis(mid+u)+x,y)
+    const mid=(a+z)/2,half=Math.min(16,(z-a)/2-1),ridge=foot+(half<16?1.9:2.8),inset=half/2,m=(l+r)/2,at=(u:number,x:number,y:number)=>b.coord(mid+u,axis(mid+u)+x,y)
     const [q0,q1,p0,p1]=[at(-half+inset,m,ridge),at(half-inset,m,ridge),at(-half,l+1,foot),at(half,l+1,foot)]
     const [s0,s1]=[at(-half,r-1,foot),at(half,r-1,foot)]
     for(const p of [[p0,p1,q1,q0],[s1,s0,q0,q1],[s0,p0,q0,q0],[p1,s1,q1,q1]] as const){
@@ -348,7 +348,7 @@ export function hallRoof(b:Batch,a:number,z:number,l:number,r:number,hall:Hall,a
     // Standing seams towards both streets.
     for(let i=1;i<20;i++){
       const u=-half+2*half*i/20,top=Math.max(-half+inset,Math.min(half-inset,u)),k=Math.min(1,(half-Math.abs(u))/inset)
-      for(const x of [l+1,r-1])b.rod('paint',at(u,x,foot+.04),at(Math.abs(u)>half-inset?u:top,x+(m-x)*k,foot+(ridge-foot)*k+.04),.05,0x78ab9b)
+      for(const x of [l+1,r-1])b.rod('paint',at(u,x,foot+.04),at(Math.abs(u)>half-inset?u:top,x+(m-x)*k,foot+(ridge-foot)*k+.04),.05,half<16?0x5aa1d8:0x78ab9b)
     }
   }
 }
@@ -417,6 +417,20 @@ export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hal
   for(const y of [spring,spring+rise*inner*.5]){
     const w=y===spring?wide:wide*Math.sqrt(.75)
     b.box('base',d,face-s*.19,y,.08,.1,w,0xdfe2de)
+  }
+  // Seonghwan (#19098): beside the bay the wall comes down in steps, each under
+  // a quarter round of green glass. Sizes are estimates.
+  if(row.steps)for(let i=0;i<row.steps;i++){
+    const r=2.5,k=s,u=d+k*(half+i*r),top=8.7-i*1.45,q0=back,q1=face-s*.7
+    b.box('front-panel',u+k*r/2,(q0+q1)/2,(low+top)/2,Math.abs(q1-q0),top-low,r,paint)
+    for(let j=0;j<6;j++){
+      const [p,q]=[j,j+1].map(j=>[u+k*r*Math.sin(j/6*PI/2),top+r*Math.cos(j/6*PI/2)] as const)
+      quad('steel',[[p[0],q0,p[1]],[q[0],q0,q[1]],[q[0],q1,q[1]],[p[0],q1,p[1]]],0x2f7a5c)
+      quad('steel',[[q[0],q0,q[1]],[p[0],q0,p[1]],[p[0],q1,p[1]],[q[0],q1,q[1]]],0x2f7a5c)
+      const fan:(readonly [number,number,number])[]=[[u,q1,top],[p[0],q1,p[1]],[q[0],q1,q[1]],[u,q1,top]]
+      quad('steel',fan,glass);quad('steel',[...fan].reverse(),glass)
+      if(j%2===0)b.rod('base',b.coord(u,q1+s*.04,top),b.coord(p[0],q1+s*.04,p[1]),.03,0xa9c4b4)
+    }
   }
   // Seonghwan (#19098): the blue name board stands over the lintel.
   if(name&&sill-head>2){

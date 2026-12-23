@@ -51,9 +51,10 @@ export function buildingHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:numb
   const left=lo+.14,right=hi-.14,off=Math.min(4.1,(right-left)*.24),mid=(left+right)/2
   return keepHall(st,{y:floor,a:st.d+well[0]-back,gate:st.d+at,z:st.d+z,left,right,flights,
     well:[st.d+well[0],st.d+well[1]],mouths:[mid-off,mid+off],climb:0,
-    // Seodongtan has a high room with tall windows, right up to the roof.
+    // Seodongtan has a high room with tall windows from floor to
+    // ceiling (#30608, #32922).
     ...st.stop.code==='P157-1'&&{high:4.05},
-    ...z<end?{}:{windows:[[st.d+gate+6.4,st.d+end-.6],[st.d+gate+3,st.d+gate+8.2]]}})
+    ...z<end?{}:{windows:[[st.d+gate+6.4,st.d+end-.6],st.stop.code==='P157-1'?[st.d+gate-1.5,st.d+end-1]:[st.d+gate+3,st.d+gate+8.2]]}})
 }
 /** A hall behind the end wall of a larger building over the tracks. The stairs
  * of the platforms climb outside and end at doors in that wall, at `at`, in
