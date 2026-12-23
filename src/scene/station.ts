@@ -219,7 +219,8 @@ export class Station {
     if(this.mixed&&this.finish)this.finish={...this.finish,posts:'all'}
     this.doorPads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
-    this.padded=this.finish?.doors==='pads'&&(railwayOpen(c.line.code)||c.line.code.startsWith('Ki'))
+    // At Gyeyang the blocks lie before the doors only (#24777, #29005).
+    this.padded=this.finish?.doors==='pads'&&(railwayOpen(c.line.code)||c.line.code.startsWith('Ki'))||c.line.code==='Ka'&&st.stop.code==='I110'
     this.loop=loopPlan(c,st,this.gap)
     if(this.loop)this.customAprons=this.loop.aprons
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))

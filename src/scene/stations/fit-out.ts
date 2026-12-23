@@ -1,5 +1,8 @@
+import {mosaic,mosaicPitch} from './mosaic-tile.ts'
+import type {Course} from '../../course.ts'
 import {slats} from './slat-tile.ts'
 import {incheon1Exit,incheon1Guide} from './incheon1-guide.ts'
+import {wallMaps} from './seohae-maps.ts'
 import {seohaeExit,seohaeGuide} from './seohae-guide.ts'
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
@@ -10,6 +13,7 @@ import {platformDetails} from '../platform-details.ts'
 import {floorFinish} from '../platform-finish.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
+import {globe} from './globe-lamp.ts'
 import {access,hallSill,hood,lid,type X} from './incheon2-underground.ts'
 import {band,seat,stone} from './incheon2.ts'
 
@@ -39,6 +43,8 @@ export type Post={
   halo?:number
   /** A round plate where the shaft meets the ceiling. */
   crown?:boolean
+  /** Only the first one past each end of the stairs. */
+  few?:boolean
   /** Share of the light, on a platform out of use. */
   dim?:number
 }
@@ -66,13 +72,22 @@ export type Plan={
   lamps:readonly (readonly ['cross'|'long'|'short'|'disc'|'square',number,number])[]
   ceiling:'panel'|'slats'|'domes'|'coffers'
   trim?:number
+  /** Lit panels of three maps. A number also sets the shade of the upright
+   * strips on the wall by the stairs. */
+  atlas?:boolean|number
   /** Alternate field colour of the ceiling. */
   field?:number
+  /** Round steel air outlets hang from the ceiling, this far from the edge. */
+  drums?:number
+  /** Coloured panels between pale slats: from the edge, from the wall, shade. */
+  middle?:readonly [number,number,number]
   /** Granite bench along the foot of the wall. */
   ledge?:boolean
-  floor?:'studs'|'bars'|'diamonds'|'bands'|'gems'|'chips'
+  floor?:'studs'|'bars'|'diamonds'|'bands'|'gems'|'chips'|'patches'|'lanes'|'shards'
   /** Ribbed guide line beside the stairs, by its distance from the doors. */
   lane?:number
+  /** Shade of the lining beside the stairs, where it differs from the wall. */
+  flank?:number
   /** Shade of the inlays of `floor`. */
   inlay?:number
 }
@@ -150,7 +165,8 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
     ceiling(b,plan,x,width,roof,pale,style.hood,at,run,span,bays,end,beside,lane)
     if(plan.ads)adverts(b,x,s,f,at,span,end)
     for(const k of [-1,1])access(b,x,width,f,roof,upper,t=>at(k*(bank+t)),
-      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,dir*k>0&&stationHall(st)?hallSill(f):upper,lane,style.mixed)
+      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,dir*k>0&&stationHall(st)?hallSill(f):upper,lane,style.mixed,false,undefined,
+      style.mixed?undefined:{color:tint(plan.flank??color,plan.wall==='granite'?1.9:gain*.9),tiles:plan.wall==='tile'&&!plan.slats?key:undefined,line:plan.wall==='granite'?plan.stripes?.[0][2]:undefined})
     pavement(b,plan,x,width,f,at,run,span,end,beside,bank,lane)
     if(plan.posts)posts(b,plan.posts,x,f,roof,at,end,beside)
 
@@ -164,6 +180,8 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
       b.face(labels.map,at(t),face+s*.103,f+1.52,2.6,.65,yaw)
       b.box('strip',at(t),face+s*.1,f+2.18,.012,.12,2.6,0xd9e6e8)
     }
+    if(plan.atlas)for(const t of [-3.75,3.75])wallMaps(b,at(t),face,s,f)
+    if(typeof plan.atlas==='number')for(const t of [-10.94,10.94])b.box('paint',at(t),face+s*.012,f+1.72,.02,3.24,.36,plan.atlas)
     if(!plan.ledge)for(const t of style.seats)seat(b,at(t),x(width-.36),f)
     // Lit posters, without a trade name.
     for(const [i,t] of style.ads.entries()){
@@ -394,15 +412,26 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
   run(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
   for(const [p,q] of bays)run(p,q,(lo,hi)=>lit(lo,hi,inner,deep))
   const across=(t:number)=>beside(t)?inner:deep
+  if(plan.middle){
+    const [u,edge,color]=plan.middle,shade=tint(color,.8),v=deep-edge
+    const sheet=(lo:number,hi:number,l:number,r:number)=>b.sweep('light',lo,hi,[[x(l),roof-.004],[x(r),roof-.004]],shade,1,2.1)
+    run(-end,end,(lo,hi)=>sheet(lo,hi,u,Math.min(inner,v)))
+    if(v>inner)for(const [p,q] of bays)run(p,q,(lo,hi)=>sheet(lo,hi,inner,v))
+    // Narrow slats run along the platform on both sides.
+    const slat=(q:number)=>(lo:number,hi:number)=>b.sweep('paint',lo,hi,[[x(q),roof-.006],[x(q+.014),roof-.006]],0x8b8f8b)
+    for(let q=from+.17;q<u;q+=.17)run(-end,end,slat(q))
+    for(let q=v+.17;q<deep;q+=.17)for(const [p,z] of bays)run(p,z,slat(q))
+  }
   const seam=plan.trim??0x77797a,thick=plan.trim?.05:.012
   if(plan.ceiling==='panel'){
     for(let u=1.2;u<deep;u+=1.2){
+      if(plan.middle&&(u<plan.middle[0]||u>deep-plan.middle[1]))continue
       const line=(lo:number,hi:number)=>b.sweep('paint',lo,hi,[[x(u),roof-.006],[x(u+thick),roof-.006]],seam)
       if(u<inner)run(-end,end,line)
       else for(const [p,q] of bays)run(p,q,line)
     }
-    const p=(t:number,u:number)=>b.coord(at(t),x(u),roof-.007)
-    span(-end+.3,end-.3,1.2,t=>{const v=across(t),e=thick/2;b.quad('paint',p(t-e,from),p(t+e,from),p(t+e,v),p(t-e,v),seam)})
+    const start=from,p=(t:number,u:number)=>b.coord(at(t),x(u),roof-.007)
+    span(-end+.3,end-.3,1.2,t=>{const m=plan.middle,from=m?m[0]:start,v=m?Math.min(across(t),deep-m[1]):across(t),e=thick/2;b.quad('paint',p(t-e,from),p(t+e,from),p(t+e,v),p(t-e,v),seam)})
   }else if(plan.ceiling==='slats')span(-end+.1,end-.1,.46,t=>{
     // Narrow metal strips lie across the platform with open joints.
     const v=across(t);b.box('rubber',at(t),x((from+v)/2),roof-.004,v-from,.006,.035,0x55534e)
@@ -427,6 +456,12 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
     const u=plan.field===0xc9b23c?4.75:(i%2?2.95:4.1)
     if(beside(t)&&u+.6>inner)return
     b.box('light',at(t),x(u),roof-.009,1.18,.01,wide,tint(plan.field!,.8))
+  })
+  // Drums of polished steel, one between every three lights (#2038, #6117).
+  if(plan.drums)span(-end+5,end-5,8.4,t=>{
+    if(plan.drums!>inner-.4&&beside(t,mouth+.8))return
+    b.pole('steel',at(t),x(plan.drums!),roof-.15,.42,.3,0xb9bab6)
+    b.pole('rubber',at(t),x(plan.drums!),roof-.306,.33,.012,0x55564f)
   })
   // Twin tubes run along the head of the rounded hood.
   if(style==='cove')run(-end,end,(lo,hi)=>{
@@ -500,7 +535,7 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
   }
   for(let i=-8;i<=8;i++){
     const t=i*8.4,d=at(t)
-    if(Math.abs(t)>end-3||beside(t,rail+1.3))continue
+    if(Math.abs(t)>end-3||beside(t,rail+1.3)||post.few&&!beside(t,rail+1.3+8.4))continue
     if(post.halo){
       plate(b,at,x,t,u,1.3,f+.005,'granite',stone(post.halo,4.6))
       plate(b,at,x,t,u,.96,f+.008,'granite',stone(0xaca7a1,4.6))
@@ -518,9 +553,9 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
       b.pole(post.base?'steel':'granite',d,x(u),f+.07,.63,.14,post.base??0x2f3031)
     }else if(post.kind==='enamel'){
       b.pole('paint',d,x(u),f+h/2,.55,h,tint(post.color,2.5))
-      b.pole('granite',d,x(u),f+.07,.57,.14,post.base??(post.rings?0x8b8781:0x2f3031))
-      for(const q of post.rings?[.95,2.55]:[.9,1.8,2.7]){const g=post.rings?.035:.006;band(b,post.rings?'steel':'base',d,x(u),f+q-g,f+q+g,.575,post.rings?0xc3c5c5:joint)}
-      if(post.sash)b.pole('paint',d,x(u),f+2.8,.556,.42,tint(post.sash,2.6))
+      b.pole(post.base?'steel':'granite',d,x(u),f+.07,.57,.14,post.base??0x2f3031)
+      for(const q of post.rings?post.sash?[1.1,2.2,2.86]:[.95,2.55]:[.9,1.8,2.7]){const g=post.rings?.035:.006;band(b,post.rings?'steel':'base',d,x(u),f+q-g,f+q+g,.575,post.rings?0xc3c5c5:joint)}
+      if(post.sash)b.pole('paint',d,x(u),f+2.53,.556,.62,tint(post.sash,2.6))
     }else if(post.kind==='chamfer'){
       // Stone posts of the City Hall platform: cut corners, a violet drum
       // above the shaft and globes on brackets.
@@ -534,8 +569,7 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
       b.pole('paint',d,x(u),f+(top+h)/2,.47,h-top,tint(0x6a5f70,1.6))
       for(const k of [-1,1]){
         b.box('rubber',d+k*.64,x(u),f+2.42,.05,.05,.26,0x2c2e30)
-        b.pole('lamp',d+k*.72,x(u),f+2.6,.12,.3,0xfff6e6)
-        b.pole('lamp',d+k*.72,x(u),f+2.6,.16,.17,0xfff6e6)
+        globe(b,d+k*.72,x(u),f+2.6,.16)
       }
     }else if(post.kind==='panel'){
       b.box('paint',d,x(u),f+h/2,.92,h,.92,tint(post.color,2.5))
@@ -546,10 +580,9 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
     }else{
       const tile=post.kind==='mosaic'
       if(tile)for(const k of [-1,1]){
-        // Small glass tiles, about 45 mm wide.
         const p=(o:number,q:number,g:number)=>b.coord(at(t)+o,x(u)+q,f+g)
-        b.quad('square-tile',p(-.5,k*.5,0),p(.5,k*.5,0),p(.5,k*.5,h),p(-.5,k*.5,h),tint(post.color,2.6),.2)
-        b.quad('square-tile',p(k*.5,-.5,0),p(k*.5,.5,0),p(k*.5,.5,h),p(k*.5,-.5,h),tint(post.color,2.6),.2)
+        b.quad(mosaic(b),p(-.5,k*.5,0),p(.5,k*.5,0),p(.5,k*.5,h),p(-.5,k*.5,h),tint(post.color,glow),mosaicPitch)
+        b.quad(mosaic(b),p(k*.5,-.5,0),p(k*.5,.5,0),p(k*.5,.5,h),p(k*.5,-.5,h),tint(post.color,glow),mosaicPitch)
       }else b.box('granite',d,x(u),f+h/2,1,h,1,stone(post.color,14))
       b.box('granite',d,x(u),f+.07,1.04,.14,1.04,0x2f3031)
       if(!tile)b.box('paint',d,x(u),f+2.86,1.03,.1,1.03,0x3f3c3b)
@@ -558,12 +591,23 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
   }
 }
 
+/** Whether a doorway of the stopped train lies within reach of t metres. */
+function besideDoor(c:Course,t:number,reach=1.05){
+  const l=c.line.train.length,n=c.line.train.count
+  return Array.from({length:n},(_,i)=>(i-(n-1)/2)*l).some(o=>c.line.train.doors.some(d=>Math.abs(t-o-d)<reach))
+}
+
 export function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:Run,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number,inner=aisle){
   const dark=plan.inlay??0x55504e,wide=(t:number)=>beside(t,rail)?inner:width
   const key=mirrors(b,at(0))?'paving-gloss':'granite',shade=(c:number,gain:number)=>key==='granite'?stone(c,gain):c
   const tile=(t:number,u:number,w:number,l:number,c=dark)=>b.box(key,at(t),x(u),f+.004,w,.007,l,shade(c,4))
   if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
-  if(plan.floor==='bands')span(-end+4,end-2,9,t=>{const w=wide(t);tile(t,(w+.8)/2,w-.8,.3,0x3a393b)})
+  if(plan.floor==='bands')span(-end+4,end-2,9,t=>{
+    // Next to a doorway the band stops at the warning tiles. Elsewhere it
+    // meets the screens (Commons, Siheung Neunggok 02).
+    const w=wide(t),from=besideDoor(b.course,t)?.8:.16
+    tile(t,(w+from)/2,w-from,.3,0x3a393b)
+  })
   if(plan.floor==='studs')span(-end+1,end-1,1.2,(t,i)=>{for(let u=1.5+(i&1)*.6;u<wide(t)-.2;u+=1.2)tile(t,u,.1,.1)})
   // Diamonds of pinkish stone, about four slabs each.
   const gem=(t:number,u:number,e:number,c:number)=>{
@@ -577,6 +621,21 @@ export function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:R
     const u=1.5+Math.abs(i*7)%8*.6
     if(u+.3<wide(t))tile(t,u,.3,.6,Math.abs(i)%3?0xb5b2ad:0x6f6c6a)
   })
+  // Triangles of pink and dark stone lie scattered (#5570, #5572).
+  if(plan.floor==='shards')span(-end+1,end-1,1.2,(t,i)=>{
+    const u=1.6+Math.abs(i*5)%7*.6,e=.3,o=i&1?1:-1
+    if(u+e>wide(t)-.1)return
+    const p=(d:number,q:number)=>b.coord(at(t)+d,x(u)+q,f+.006)
+    b.quad(key,p(-e,-e*o),p(e,-e*o),p(0,e*o),p(0,e*o),shade(Math.abs(i)%3?0xb58f80:0x625c58,4.8))
+  })
+  // Single slabs of terracotta in every other row (#18811, #25423).
+  if(plan.floor==='patches')span(-end+1,end-1,1.8,(t,i)=>{for(let u=1.7+(i&1)*1.2;u+.3<wide(t);u+=2.4)tile(t,u,.6,.6)})
+  // Two lanes of pink stone run the whole way. The guide line lies between
+  // them away from the stairs (#27925, #18810).
+  if(plan.floor==='lanes'){
+    for(const u of [1.75,2.85])run(-end,end,(lo,hi)=>b.sweep(key,lo,hi,[[x(u),f+.004],[x(u+.6),f+.004]],shade(dark,4),.6))
+    run(-bank+15,bank-15,(lo,hi)=>b.sweep('ribs',lo,hi,[[x(2.45),f+.009],[x(2.75),f+.009]],0xfbd484,.3))
+  }
   // A ribbed line passes the stairs on the side of the doors (Choji: Commons,
   // 20260905 서해선 초지역 승강장 원시 방면). The middle of the platform has none.
   if(plan.lane)for(const k of [-1,1])run(k*(bank-13.7),k*(bank+14.4),(lo,hi)=>

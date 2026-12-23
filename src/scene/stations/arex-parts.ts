@@ -6,12 +6,15 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 
 export type Labels=ReturnType<typeof signs>
-export type Shed={b:Batch;st:Platform;aprons:Apron[];labels:Labels;a:number;z:number;f:number;gap:number;anchor?:number}
+export type Shed={b:Batch;st:Platform;aprons:Apron[];labels:Labels;a:number;z:number;f:number;gap:number;anchor?:number;
+  /** Where the origin of the model lies on another line, and which way it runs there. */
+  seat?:{d:number;run:1|-1;x:number;turn:1|-1}}
 
 // Lateral offsets of the station models are given for the airport-bound
 // course. The return course sees the same buildings from the other end.
-export const along=(s:Shed,t:number)=>s.st.d+t*s.b.course.dir
-export const across=(s:Shed,q:number)=>s.b.course.dir>0?q:(s.anchor??s.gap)-q
+export const along=(s:Shed,t:number)=>s.seat?s.seat.d+t*s.seat.run:s.st.d+t*s.b.course.dir
+export const across=(s:Shed,q:number)=>s.seat?s.seat.x+q*s.seat.turn:s.b.course.dir>0?q:(s.anchor??s.gap)-q
+export const turnOf=(s:Shed)=>s.seat?.turn??s.b.course.dir
 
 /** A straight member in the cross-section, with its depth kept vertical. */
 export function beam(b:Batch,key:string,d:number,x:number,y:number,xx:number,yy:number,depth:number,length:number,color:number){

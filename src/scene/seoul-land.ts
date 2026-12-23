@@ -1,3 +1,4 @@
+import {gyeyangPlot} from './stations/gyeyang-front.ts'
 import {arexMappedSiding} from './stations/arex-halls.ts'
 import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
@@ -19,6 +20,7 @@ import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {yeojuMapped} from './stations/yeoju-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
+import {unyeonWoods} from './unyeon-woods.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
 import {fields,landMask,embankments} from './fields.ts'
 import {farmStructures,jeongokLots,soilShade} from './farmland.ts'
@@ -647,6 +649,7 @@ export class SeoulLand{
   private root(x:number,z:number,width:number){
     if(this.c.line?.code==='K7'&&ttukseomPaved(x,z))return
     if((this.c.line?.code==='Kc'||this.c.line?.code==='K3')&&oksuPath(x,z))return
+    if(this.c.line?.code==='Ka'&&gyeyangPlot(x,z))return
     const span=1.26*width
     if(!this.plantingClear(x,z,width)||this.envelope.floor(x,z,span,span,0)!==-Infinity)return
     const y=pavement(this,x,z)
@@ -696,6 +699,7 @@ export class SeoulLand{
   private grove(b:Batch,i:number,j:number,seed:()=>number){
     this.forest(b,i,j,true)
     woodland(this.woodland,this.cover,i,j,(x,z,h,w,rng)=>this.plant(b,x,z,h,w,rng,true))
+    unyeonWoods(i,j,(x,z,h,w,rng)=>this.wooded(x,z)&&this.plant(b,x,z,h,w,rng))
     // The upper walk crosses the buried tracks. Plant on the actual
     // hillside only where soil covers the tunnel, never on the exposed slab.
     if(this.c.closedCircuit&&i===23&&(j===3||j===4)){

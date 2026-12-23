@@ -258,9 +258,9 @@ test('colours of halls name real stations once',()=>{
       if(k==='gates'){assert.ok(['arms','steel','blue'].includes(v));continue}
       if(k==='column'){assert.ok(['round','square','none'].includes(v));continue}
       if(k==='lanes'){assert.ok(Number.isInteger(v)&&v>1&&v<10);continue}
-      if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
+      if(k==='shell'){assert.ok(['tile','slat','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
-      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','rungs','curve','slabs','plain'].includes(v));continue}
+      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','rungs','curve','slabs','line','strew','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','strip','spot'].includes(v));continue}
       if(['bench','tiled','clean','coffer'].includes(k)){assert.equal(v,true);continue}
       if(k==='turn'||k==='eight'||k==='polish'){assert.equal(v,true);continue}
@@ -269,6 +269,8 @@ test('colours of halls name real stations once',()=>{
       if(k==='dadoTop'){assert.ok(v>.3&&v<1.6&&paint.dado);continue}
       if(k==='girth'){assert.ok(v>=.3&&v<=.9);continue}
       if(k==='garden'){assert.ok(['curb','basin'].includes(v));continue}
+      if(k==='spot'){assert.ok(v>.05&&v<.6);continue}
+      if(k==='globe'){assert.equal(v,true);continue}
       if(k==='atrium'){assert.ok(v>4&&v<6);continue}
       if(k==='stout'){assert.ok(v>.5&&v<=1);continue}
       if(k==='rise'){assert.ok(v>1&&v<4);continue}
@@ -280,7 +282,7 @@ test('colours of halls name real stations once',()=>{
       // Hoops follow each other up the column without touching.
       if(k==='hoops'){v.forEach(([at,deep,c],i)=>{assert.match(c,/^#[0-9a-f]{6}$/);assert.ok(at-deep/2>=.14&&(!i||at-deep/2>=v[i-1][0]+v[i-1][1]/2-1e-6),id)});continue}
       if(k==='gallery'){assert.ok(['glass','bars'].includes(v)&&paint.tall);continue}
-      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter','lattice','frame','tree','board','way','lid','foot','cap','screen','over','rail','machine'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter','lattice','frame','tree','board','way','lid','foot','cap','screen','over','rail','machine','wave','far'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

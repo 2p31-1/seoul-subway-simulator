@@ -149,6 +149,22 @@ function endWalls(b:Batch,ends:number[],c:number,s:number,from:number,to:number,
   }
 }
 
+// Geomam closes both ends with one skin of silver panels. Its top follows the
+// roof round the outer corner and its foot reaches the hall below. Six by ten
+// panels are counted roughly from two pictures out of the driver's window.
+function panelledEnd(b:Batch,d:number,out:number,x:(u:number)=>number,from:number,to:number,top:(u:number)=>number){
+  const cols=[0,1,2,3,4,5].map(i=>from+(to-.62-from)*i/5).concat(to-.16,to+.02)
+  const p=(u:number,h:number,lift=0)=>b.coord(d+out*lift,x(u),h)
+  for(let i=1;i<cols.length;i++){
+    const [u,v]=[cols[i-1],cols[i]]
+    b.quad('base',p(u,hallBottom),p(v,hallBottom),p(v,top(v)),p(u,top(u)),0xb3babd)
+    if(i<6)b.box('steel',d+out*.01,x(v),(hallBottom+top(v))/2,.02,top(v)-hallBottom,.02,0x868e92)
+  }
+  for(let h=hallBottom+1.2;h<top(to);h+=1.2)b.box('steel',d+out*.01,x((from+to)/2),h,to-from,.02,.02,0x868e92)
+  // The return beside the track hides the edge of the skin.
+  b.box('base',d-out*.12,x(from),(hallBottom+top(from))/2,.06,top(from)-hallBottom,.24,0xb3babd)
+}
+
 // Commons Q54257 Geomam B02; platform photographs of Geombawi, 2016.
 function deck({b,st,a,z,c,r,f}:Section){
   const geomam=st.stop.code==='I207',open=1.62,low=a-2.6,high=z+2.6,wall=r+.12
@@ -159,7 +175,7 @@ function deck({b,st,a,z,c,r,f}:Section){
     const {beam,ceiling}=paints(b,st,s),x=(u:number)=>c+s*u
     const skin:ProfilePoint[]=geomam?[[x(open),ridge+.2],[x(wall-.62),y(wall-.62)+.2],[x(wall-.16),eave+.02],[x(wall+.02),eave-.5]]:
       [[x(open),ridge+.2],[x(wall+.3),eave+.2],[x(wall+.3),eave-.1],[x(wall),eave-.1]]
-    b.sweep('base',low,high,skin,aluminium)
+    b.sweep('base',geomam?low-.3:low,geomam?high+.3:high,skin,aluminium)
     b.sweep('base',low,high,[[x(open),ridge,1.5],[x(wall-.02),eave,1.5]],ceiling)
     b.sweep('base',low,high,[[x(open),ridge+.2],[x(open),ridge-.42],[x(open+.1),ridge-.42]],white)
     for(let u=open+.7;u<wall-.4;u+=1.06)
@@ -191,7 +207,9 @@ function deck({b,st,a,z,c,r,f}:Section){
         b.rod('steel',b.coord(d,x(u+3.3),y(u+3.3)-.3),b.coord(next,x(u),y(u)-.3),.014,0xcfcfca)
       }
     })
-    endWalls(b,[low-.1,high+.1],c,s,st.edge+c+.5,wall+.9,ridge+.75)
+    if(geomam)for(const [d,out] of [[low-.1,-1],[high+.1,1]])
+      panelledEnd(b,d,out,x,st.edge+c+.5,wall,u=>u>wall?eave-.5:u>wall-.3?eave+.02:y(u)+.2)
+    else endWalls(b,[low-.1,high+.1],c,s,st.edge+c+.5,wall+.9,ridge+.75)
     if(geomam){
       // Large pale green tiles face the platform at the Dokjeong end (#19365).
       const dir=b.course.dir,d=dir>0?low+.02:high-.02,[u,v]=[st.edge+c+.52,wall-.05],flip=(dir>0)===(s>0)
