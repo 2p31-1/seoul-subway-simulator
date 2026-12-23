@@ -956,11 +956,27 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     })
   }
   // Gaebong (#18970), Oryu-dong (#18971), Onsu (#26100) and Wolgye (#25644).
+  // Banghak (#18464) and Baebang (#19100, #31538) have loose blue letters.
+  // Ssangyong (#19116) has blue letters on white louvres.
   function roofName(p:Ctx){
+    if(s.code==='P171'){
+      label(p,name+'(나사렛대)역',384,116,124,760,'#2a4678')
+      label(p,'Ssangyong (Korea Nazarene Univ.) Station',384,216,46,760,'#2a4678',600)
+      return
+    }
+    if(s.code==='115'||s.code==='P174'){
+      label(p,name+'역',384,s.code==='115'?84:100,150,700,'#2650a0')
+      if(s.code==='115')label(p,'(도봉구청)',384,182,50,500,'#2650a0')
+      label(p,english(s)+' Station',384,s.code==='115'?244:222,52,680,'#2650a0',600)
+      return
+    }
     p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
-    p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)
-    label(p,name+'역',384,112,148,680,white)
-    label(p,english(s)+' Station',384,221,44,650,white,500)
+    // Uijeongbu (#18963) and Jemulpo (#24556) have blue letters on white louvres.
+    const bare=s.code==='110'||s.code==='158',ink=bare?'#2b4f9c':white
+    if(bare){p.fillStyle='#c3c8ca';for(let y=12;y<288;y+=24)p.fillRect(0,y,768,5)}
+    else{p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)}
+    label(p,name+'역',384,112,bare?176:148,700,ink)
+    label(p,english(s)+' Station',384,221,bare?56:44,650,ink,bare?700:500)
   }
   // Soyosan (#25122), Dongam (#24546) and Seokgye (#28298). The numbers of
   // the exits are left out.

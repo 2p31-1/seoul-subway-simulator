@@ -11,7 +11,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'wide'|'panel'|'sheet'|'ribbed'|'marble'|'granite'|'speckle'|'board'
 export type Clad='tile'|'small'|'bond'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
-export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
+export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'|'small'|'square'
 /** `foot` is one square pier where the stairs land. */
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
@@ -689,14 +689,14 @@ export function lintel(route:string,id:string){
  * Songjeong, Junggok, Taereung and Children's Grand Park photographs in
  * docs/seoul-underground-platforms.md. Sizes are read off the doors. A 'line'
  * keeps the strip yellow and only adds the arrows. */
-export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'|'line'=false,screens=true,tone:number|T.Color=tactileTint,patch=false){
+export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'|'line'=false,screens=true,tone:number|T.Color=tactileTint,patch=false,studs=0xb9626b){
   const line=pads==='line'
   if(line)pads=false
   const ui=b.course?.line.code==='Kl'
   const near=edge+s*(pads?.45:.488),far=edge+s*(pads==='single'?.754:pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
   positions.forEach((d,i)=>{
     if(patch)b.sweep('bumps',d-.62,d+.62,[[far+s*.004,h],[far+s*.304,h]],tone,.3)
-    if(!line)b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?tone:0xb9626b,pads?.3:.304,2)
+    if(!line)b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?tone:studs,pads?.3:.304,2)
     // Broad end on one edge of the studs, point towards the other.
     const arrow=(at:number,base:number,tip:number,span:number,color:number)=>{
       const p=(v:number,x:number)=>b.coord(at+v,x,h+.003)

@@ -76,6 +76,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         const material=kit.material(key)
         material.side=FrontSide
         if(plainHead&&/header$/i.test(id)||ko?.flush&&/^(header|farHeader)/.test(id)){material.transparent=true;material.depthWrite=false}
+        if(id==='roof-name'&&(code==='115'||code==='P171'||code==='P174'))material.alphaTest=.48
         if(id==='warning'||id==='caution'||id==='verse'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
           ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&/^(name|reverse)/.test(id))material.alphaTest=.48
       }
@@ -267,7 +268,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   // Line 1 on the surface. Index 0 points left and 1 right, as seen by the reader.
   const boards=ko&&korail&&st.outside&&line.code.startsWith('K1')?line1Boards(code,c.dir,st.platform):undefined
   const pair=(id:string,board?:Board)=>ko&&boards&&board?[-1,1].map(to=>make('guide-'+id+to,1024,208,p=>ko.guide(p,boards.look,board,to),1.23)):undefined
-  const guide=boards&&ko?{near:pair('near',boards.near)!,far:pair('far',boards.far),
+  const guide=boards&&ko?{joined:boards.look.joined,near:pair('near',boards.near)!,far:pair('far',boards.far),
     opposite:st.layout==='island'&&st.siding!=='inner'?pair('opposite',boards.opposite):undefined}:undefined
   const roofName=ko&&boards&&roofNames.has(code)?make('roof-name',768,288,p=>ko.roofName(p)):undefined
   const line1Entrance=ko&&boards?make('entrance',1200,140,p=>ko.line1Entrance(p)):undefined

@@ -303,6 +303,13 @@ function lowPlatform(b:Batch,st:Platform,a:number,z:number,low:Low){
     if(under)b.box('lamp',d,x+1.2,5,.15,.05,1.3,0xdce8f9)
     else if(green)for(const s of [-1,1])b.rod('paint',b.coord(d,x,mid-.12),b.coord(d,x+s*(half(d)-.35),rim-.1),.06,beam,.18)
     else b.box('paint',d,x,4.3,half(d)*2-.6,.16,.14,beam)
+    // Tall white louvred cabinet beside a post (#24564).
+    if(low.wrap&&i%8===3){
+      const o=d-c.dir*.72
+      b.box('base',o,x,height+1.02,.86,1.9,.8,0xdcd9cf)
+      for(const s of [-1,1])for(let j=0;j<9;j++)b.box('base',o+s*.405,x,height+.3+j*.18,.66,.05,.012,0x9b9a92)
+      for(const s of [-1,1])b.box('steel',o,x+s*.3,height+.04,.08,.08,.7,0x6d7072)
+    }
     if(i%3===1){
       b.box('base',d+c.dir*3,x,height+.43,.45,.07,1.8,0x995e32)
       b.box('steel',d+c.dir*3,x,height+.2,.3,.4,1.5,0x3f4344)

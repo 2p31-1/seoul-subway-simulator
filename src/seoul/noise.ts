@@ -272,7 +272,14 @@ export const sections={
   meadowTall:section([[1.25,0x74a878,'vertical'],[2.55,0xa9b3b2,'glass'],[3.9,0xa9b3b2,'glass'],[5.6,0xa6b6a3,'vertical']],0x7b8a80,2.5,.7),
   louverMesh:section([[3.7,0x74777b,'vertical'],[4.5,0x74777b,'mesh']],0x606367,2.5),
   ribWall:section([[2.75,0x9b958a,'vertical'],[3.3,0x9b958a,'vertical']],0x86817a,2,.28),
-  ribBeige:section([[2.8,0xcabba3,'vertical'],[3.3,0xcabba3,'vertical']],0x8d857a,2,.28)
+  ribBeige:section([[2.8,0xcabba3,'vertical'],[3.3,0xcabba3,'vertical']],0x8d857a,2,.28),
+  // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
+  // sheets under pale ones, a coped concrete wall, a low green fence with a thick grey rail, and
+  // green panels crossed by a paler band.
+  bluePale:section([[1.9,0x5f7f9f],[4.3,0xa3b0bd]],0x8d979e,3),
+  copedWall:section([[2.5,0xdcdad2,'slab']],0xb9b6ac,8),
+  fenceRail:section([[.92,0x35895f],[1.12,0x9da5a6]],0x8b9392,2,0,-.2),
+  greenPlaid:section([[.95,0x2f8f6b],[1.55,0x7cc4a4],[2.6,0x2f8f6b]],0x5f8f7c,2.5)
 }
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]

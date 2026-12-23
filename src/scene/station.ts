@@ -104,6 +104,12 @@ const landmarks:Record<string,number[]>={
 // The Gajwa pair is a red coffee machine and a yellow one.
 const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K313:[0xa9adb1,0xa9adb1],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
 // Photos of these side platforms show a single tactile line, by the doors.
+// The studs at the doors are ochre like the rest of the row at Daebang (#20101)
+// and Geumcheon-gu Office (#279), not red.
+const ochreDoors=new Set(['137','P144'])
+// Dobongsan (#783, #26750): studs at the doors; the ochre row runs only at the
+// ends of the platform, where it turns across it.
+const endGuide=new Set(['113'])
 const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
   batch:Batch
@@ -551,7 +557,11 @@ export class Station {
         if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads&&!this.padded){
           const mark=x-s*.64
           // One row of ochre studs on the Line 1 surface platforms (#20497, #20490, #285).
-          if(this.outdoor&&this.c.line.code.startsWith('K1'))b.sweep('door-studs',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
+          if(this.outdoor&&this.c.line.code.startsWith('K1')){
+            const runs=endGuide.has(st.stop.code)?[[a,a+7],[z-7,z]]:[[a,z]]
+            for(const [p,q] of runs)b.sweep('door-studs',p,q,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
+            if(runs.length>1&&s<0)for(const d of [a+2.4,z-2.4])b.sweep('door-studs',d-.152,d+.152,[[left+.8,f+.014],[right-.8,f+.014]],0xdba951,.304,2)
+          }
           else{
             b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],tactile,.304,2)
             // One row of studs on the Gyeongui-Jungang and Gyeongchun lines.
@@ -870,7 +880,7 @@ export class Station {
         const own=this.c.line.code==='K9'&&st.stop.code==='901'||this.c.line.code==='Kh'&&this.outdoor
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(orange)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
-        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded?'single':this.finish?.doors==='line'&&'line',false,tactileTint,this.finish?.patch)
+        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded?'single':this.finish?.doors==='line'&&'line',false,tactileTint,this.finish?.patch,ochreDoors.has(st.stop.code)?0xdba951:undefined)
         if(this.c.line.code.startsWith('Kf')&&st.stop.code==='P122')wheelchairMark(b,positions[3],edgeX,s,f)
         if(open&&this.finish?.lead){
           const p=this.aprons.find(p=>edgeX+s>p.left&&edgeX+s<p.right),well=stairWells(this.c,st)[0]
@@ -1185,6 +1195,9 @@ export class Station {
           for(const h of [.42,2.2])b.place(tileShaft(radius,.3,true),'post-tile',d,x,f+h,radius*2+.012,.3,radius*2+.012,swap?detail.postColor??paint:detail.tiled)
         }else if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
         else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
+        else if(st.stop.code==='124'&&this.c.line.code.startsWith('K1'))
+          // Speckled stone at Cheongnyangni (#20100, #2461), in four courses.
+          for(let j=0;j<4;j++)pole(f+shaft*(j+.5)/4,shaft/4,0,'post-stone',skin)
         else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':'base',skin)
         if(coat!==undefined)for(const k of [0,PI])
           b.wrap('base',d,x,f+shaft/2,radius+.002,shaft,k,stripes![1+(i-1)/3%(stripes!.length-1)])
@@ -1658,7 +1671,7 @@ export class Station {
         walls:this.details.map((v,i)=>(this.finish&&wallPattern(this.c.line.code,st.stop.code,i?-this.c.dir:this.c.dir))?.tile??v.tile??survey.tile??this.palette[0]),
         glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell],
         openings:holes.length?{well:[st.d-9.8,well?.[1]??st.d-.1],spans:holes}:undefined})
-      if(survey.mesh||survey.louver){
+      if((survey.mesh||survey.louver)&&!form?.ceiling){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling
           const right=Math.min(roofMax,x+(survey.mesh?.036:.065))

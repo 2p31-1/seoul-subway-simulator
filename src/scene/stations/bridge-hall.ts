@@ -9,12 +9,12 @@ import {undercroft} from './undercroft.ts'
 import {metroStorey} from './metro-storey.ts'
 
 // The ticket hall in the building over the tracks of the Gyeongui, Jungang and
-// Gyeongchun lines, and of Ansan and Oido. The stairs of the platforms come up through its floor. The
+// Gyeongchun lines, of Ansan and Oido, and of Pyeongtaek, Cheonan and Seodongtan. The stairs of the platforms come up through its floor. The
 // plan is the one of the underground halls (concourse.ts), shortened to the
 // deck. Lengths are estimates. See docs/seoul-concourse.md.
 const west=['K335','K330','K329','K328','K327','K326','K325','K324','K323','K322','K321','K320','K319','K317','K316']
 const east=['K118','K122','K124','K126','K130','K133','K135','K136','K137','K138']
-const built=(c:Course,st:Platform)=>/^KcS?$/.test(c.line.code)&&(west.includes(st.stop.code)||east.includes(st.stop.code))||
+const built=(c:Course,st:Platform)=>/^K1[SD]?$/.test(c.line.code)&&['P165','P169','P157-1'].includes(st.stop.code)||/^KcS?$/.test(c.line.code)&&(west.includes(st.stop.code)||east.includes(st.stop.code))||
   c.line.code.startsWith('Kf')&&['P126','P122','P140','K118'].includes(st.stop.code)||
   // The Seohae line shares the four buildings from Ilsan to Goksan.
   c.line.code==='Ki'&&['S07','S08','S09','S10'].includes(st.stop.code)||
@@ -47,6 +47,8 @@ export function planDeckHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:numb
   const left=lo+.14,right=hi-.14,off=Math.min(4.1,(right-left)*.24),mid=(left+right)/2
   return keepHall(st,{y:floor,a:st.d+well[0]-back,gate:st.d+gate,z:st.d+end,left,right,flights,
     well:[st.d+well[0],st.d+well[1]],mouths:[mid-off,mid+off],climb:0,
+    // Seodongtan has a high room with tall windows, right up to the roof.
+    ...st.stop.code==='P157-1'&&{high:4.05},
     windows:[[st.d+gate+6.4,st.d+end-.6],[st.d+gate+3,st.d+gate+8.2]]})
 }
 /** A hall behind the end wall of a larger building over the tracks. The stairs
