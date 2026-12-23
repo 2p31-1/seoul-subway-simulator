@@ -97,7 +97,7 @@ const landmarks:Record<string,number[]>={
 }
 // Drink machines against the platform wall of the Gyeongui Line below ground.
 // The Gajwa pair is a red coffee machine and a yellow one.
-const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
+const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K313:[0xa9adb1,0xa9adb1],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
 // Photos of these side platforms show a single tactile line, by the doors.
 const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
