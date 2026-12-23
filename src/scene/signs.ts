@@ -514,15 +514,18 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
     const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
-    const east=Number(code.slice(1))>=418
-    const toward=up?['판교 이매','Pangyo   Imae']:east?['여주','Yeoju']:['부발 여주','Bubal   Yeoju']
-    const x=512-side*86
-    p.fillStyle='#124a85';p.fillRect(0,0,w,h)
+    // The nearest station is always next to the line badge and the arrow.
+    const toward=(up?({K413:['삼동','이매','판교'],K416:['경기광주','판교'],K417:['경기광주','판교'],K418:['경기광주','판교'],K420:['부발','이매','판교']} as Record<string,string[]>)[code]??['이매','판교']:
+      code==='K418'?['세종대왕릉','여주']:code==='K419'?['여주']:['부발','여주']).map(name=>c.line.stops.find(stop=>stop.name===name)!)
+    if(side>0)toward.reverse()
+    const badge=512+side*250,x=512-side*140
+    p.fillStyle='#1b5cb0';p.fillRect(0,0,w,h)
     arrow(p,512+side*414,96,side>0?0:Math.PI,61,ivory)
-    p.strokeStyle=ivory;p.lineWidth=5;p.beginPath();p.arc(x-305,92,63,0,2*Math.PI);p.stroke()
-    text(p,'경강',x-305,94,45,ivory,103)
-    text(p,toward[0],x+66,66,80,ivory,560)
-    text(p,toward[1],x+66,148,37,ivory,560)
+    p.strokeStyle=ivory;p.lineWidth=4;p.beginPath();p.arc(badge,96,68,0,2*Math.PI);p.stroke()
+    text(p,'경강선',badge,86,42,ivory,116)
+    text(p,'Gyeonggang Line',badge,120,16,ivory,112)
+    text(p,toward.map(stop=>stop.name).join('  '),x,70,76,ivory,560)
+    text(p,toward.map(stop=>stop.en).join('    '),x,146,35,ivory,560)
   })):[]
   const gaehwa=line.code==='K9'&&code==='901'
   const noryangjin=code==='136'&&!!c.track.han

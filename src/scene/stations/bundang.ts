@@ -43,7 +43,7 @@ export const bundang:Record<string,Fit>={
   K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],plinth:0x2c2b2d,lights:[[2.2,'along',1.5]],crossing:[.3,0xd9b24a],
     columns:{...white,bare:false,r:.8,pitch:9.6,color:0xc19a3e,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
   // Guryong: grey granite cut by black uprights, an amber strip at the signs.
-  K218:{...base,median:slab,wall:0xb7b4ac,panel:[1.2,.6],joint:0x7f7d77,strips:[.3,9.4],bands:[sign],floor:0xc3beb3},
+  K218:{...base,median:slab,wall:0xb7b4ac,panel:[1.2,.6],joint:0x7f7d77,strips:[.3,9.6],bands:[sign],floor:0xc3beb3},
   K219:{...base,median:slab,pairs:'back',wall:0xe4e2dd,panel:[1.2,.62],bands:[sign],floor:0xc3beb4},
   K220:{...base,median:slab,pairs:'back',wall:0xe4e4df,dado:[1.68,0xcdc3a2],panel:[1.2,.62],bands:[sign],floor:0xc8c3b9},
   // Suseo: small cream tiles with blue courses, diagonal dark bars on the floor.

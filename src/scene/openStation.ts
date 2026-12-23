@@ -427,8 +427,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       // The shared hall is built once after the platforms.
     }else if(gull){
       if(cut)for(const [from,to,open] of sindunRoof(b.course,st,a,z))
-        gullCanopy(b,st,gull,from,to,left,right,f,access,plinth,{...open,side:fence})
-      else gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,undefined,local?[access-6,access+6]:undefined)
+        gullCanopy(b,st,gull,from,to,left,right,f,access,plinth,{...open,side:fence},undefined,labels.pole)
+      else gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,undefined,local?[access-6,access+6]:undefined,labels.pole)
     }else if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,survey.beam??0x7d8384)
       if(fence){

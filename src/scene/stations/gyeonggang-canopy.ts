@@ -1,5 +1,6 @@
 import {Batch} from '../geometry.ts'
 import type {ProfilePoint} from '../geometry.ts'
+import {strip,stripWraps} from './express-plaques.ts'
 import {crossBeam} from './cross-beam.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {platformAccess} from '../turnout.ts'
@@ -27,7 +28,7 @@ const plans:Record<string,Plan>={
   K415:{ceiling:0x6f655c,beam:0xe0dacd,post:0xe4dfd8,floor:'patch'},
   K416:{ceiling:0x6d645c,beam:0xdcdad3,post:0xe3e6e7,floor:'band'},
   K417:{ceiling:0x716a68,beam:0xe2dfd6,post:0xe1e2df,floor:'band',room:0xe6e4de},
-  K418:{ceiling:0x69635c,beam:0xa08a70,post:0xd8d8d3,room:0xd3765a,square:true},
+  K418:{ceiling:0x69635c,beam:0xbdb5a8,post:0xd8d8d3,room:0xd58e7a,square:true},
   K419:{ceiling:0x6b6a6b,beam:0xd6d2ca,post:0xd9dad8,room:0xc05a56},
   K420:{ceiling:0x757475,beam:0xcfcdc7,post:0xd4d6dd,room:0xb75648,square:true}
 }
@@ -51,7 +52,7 @@ export const gullRoom=(c:Course,st:Platform)=>gullRoof(c,st)?.plan.room
 
 const steps=[.06,.24,.44,.66,.85,1]
 export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,left:number,right:number,f:number,access:number,plinth:number,
-  open?:{a:number,z:number,side:number},well?:[number,number]){
+  open?:{a:number,z:number,side:number},well?:[number,number],plate?:string){
   const {plan,valley}=roof,center=(left+right)/2,half=(right-left)/2+.12
   const at=(x:number)=>roof.at(x,center,half)
   const tone=stationSurvey(b.course.line.code,st.stop.code)
@@ -100,6 +101,7 @@ export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,l
       }else if(plan.square)b.box('granite',d,x,f+.004,.98,.01,.98,0x7f7e7c)
       else b.pole('granite',d,x,f+.006,.52,.014,0x565759)
       if(plan.tape?.[2])tape(b,d,x,f,.17,plan.tape)
+      if(plate&&stripWraps(st.stop.code))for(const o of [-1,1])b.wrap(plate,d,x,f+1.95,strip.r,strip.height,o*Math.PI/2)
       b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-Math.PI/2)
       if(i%2===0){
         // Bright rainwater pipe with an elbow under the girder.

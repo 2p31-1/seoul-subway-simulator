@@ -35,7 +35,7 @@ function vault(b:Batch,st:Platform,mid:number,r:number){
     const x=r*(2*i/n-1),q=x+r*2/n
     const sun=samdong?(i===9||i===10):Math.abs(i-9.5)<5
     const u=mid+x,v=mid+q,h=height(x),y=height(q)
-    b.sweep(sun?'glass':'base',a,z,[[u,h],[v,y]],sun?0xc6e6ec:0xb8bdbe)
+    b.sweep(sun?'glass':'base',a,z,[[u,h],[v,y]],sun?0xc6e6ec:samdong?0x7b615a:0xb8bdbe)
     b.sweep('steel',a,z,[[u-.036,h+.03],[u-.036,h-.143],[u+.036,h-.143],[u+.036,h+.03]],metal)
     if(i%2===0)b.sweep('base',a,z,[[u-.035,h-.33],[u,h-.37],[u+.035,h-.33]],0x5e6a70)
   }

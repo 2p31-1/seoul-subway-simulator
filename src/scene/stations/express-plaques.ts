@@ -1,5 +1,5 @@
 import type {Line,Stop} from '../../lines.ts'
-import {random} from '../geometry.ts'
+import {random,wrapAngle} from '../geometry.ts'
 import {stationFont} from '../koreanSigns.ts'
 import {readings} from '../signReadings.ts'
 import type {Panel} from '../station-plaques.ts'
@@ -101,12 +101,12 @@ const arts:Record<string,Art>={
       p.beginPath();p.moveTo(x+sway()*.3,h*.36);p.quadraticCurveTo(x+(rng()<.5?-1:1)*w*.06,h*.2,x+(rng()<.5?-1:1)*w*.1,0);p.stroke()
     }
   }],
-  D11:['#1c6ccb','#6fabe8','#3b86d8','#17256f',(p,w,h,tone,light)=>{
+  D11:['#1240d0','#6f9df2','#2c60ea','#111c66',(p,w,h,tone,light)=>{
     for(const [x,y,n] of [[.12,.9,5],[.86,.78,5],[.6,.12,3],[.88,.36,4],[.2,.38,3],[.42,.95,3]])
       for(let i=1;i<=n;i++){p.strokeStyle=i%2?tone:light;ring(p,x*w,y*h,i*24,i%2?4:9)}
   }],
   D12:['#94699f','#704b88','#ad89b8','#3a2144',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,8,1212,240)],
-  D13:['#cf8a2e','#b8701f','#dda04e','#9e4023',(p,w,h,tone)=>{
+  D13:['#b3752c','#93601f','#c98d45','#7f2f20',(p,w,h,tone)=>{
     p.strokeStyle=tone
     honeycomb(w,h,58,(x,y)=>{p.lineWidth=4;hexagon(p,x,y,52);p.stroke()})
   }],
@@ -341,6 +341,21 @@ function underCourse(stop:Stop,wings:boolean):Panel{
     }
     if(next)arrow(p,768+side*690,88,side,84,ink)
     p.save();p.translate(0,low);plate.paint(p,side,prev,next);p.restore()
+  }}
+}
+
+/** Blue strip bent round the canopy posts of Gonjiam and Yeoju: the name one
+ * letter under another and the English below. */
+export const stripWraps=(code:string)=>code==='K415'||code==='K420'
+export const strip={r:.169,height:.9}
+export function postStrip(stop:Stop):Panel|undefined{
+  if(!stripWraps(stop.code))return
+  const px=256,width=strip.r*wrapAngle,py=Math.round(px*strip.height/width)
+  return {width,height:strip.height,px,py,paint(p){
+    p.fillStyle='#1c4fa8';p.fillRect(0,0,px,py)
+    const letters=[...stop.name],step=130,top=py*.45-(letters.length-1)*step/2
+    letters.forEach((letter,i)=>text(p,letter,px/2,top+i*step,118,200,white,600))
+    text(p,stop.en,px/2,py*.8,46,220,white,500)
   }}
 }
 
