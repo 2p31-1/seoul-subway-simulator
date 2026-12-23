@@ -1242,6 +1242,44 @@ fn a_problem_can_be_told_in_a_low_window() {
     }
 }
 
+/// Also above the wheels of a time on a tablet, and where the settings are
+/// higher than the window. What gets the keyboard is not behind it.
+#[test]
+fn the_settings_can_be_closed_without_scrolling() {
+    for (width, height, touch, keyboard) in [(1133., 744., true, 0.), (1133., 744., true, 320.), (744., 1133., true, 320.), (874., 402., true, 0.), (1440., 810., false, 0.), (1000., 560., false, 0.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        ui.settings();
+        ui.space.keyboard = keyboard;
+        frame(&mut ui);
+        frame(&mut ui);
+        let area = |ui: &Interface, a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+        let ([_, y, _, h], [_, top, _, tall]) = (area(&ui, Act::Done), area(&ui, Act::Sheet));
+        assert!(y >= top && y + h <= top + tall && y + h <= height - keyboard, "{width}x{height} {keyboard}: {y} {h}, {top} {tall}");
+        // It stays there to the very end.
+        ui.scroll(Act::Sheet, 5000.);
+        frame(&mut ui);
+        frame(&mut ui);
+        let end = area(&ui, Act::Done);
+        assert!((end[1] - y).abs() < 1., "{width}x{height} {keyboard}: {y} {end:?}");
+        let debug = area(&ui, Act::Toggle(Toggle::Debug));
+        assert!(debug[1] + debug[3] <= area(&ui, Act::Foot)[1], "{width}x{height}: {debug:?}");
+        if !touch {
+            ui.scrolls.remove(&Act::Sheet);
+            frame(&mut ui);
+            for _ in 0..24 {
+                key(&mut ui, Key::Tab);
+                frame(&mut ui);
+                let (at, foot) = (ui.ring.unwrap(), area(&ui, Act::Foot)[1]);
+                let [_, y, _, h] = area(&ui, at);
+                assert!(at == Act::Done || y + h <= foot + 1., "{at:?} {y} {h} {foot}");
+            }
+        }
+        click(&mut ui, Act::Done);
+        assert!(ui.open.is_none());
+    }
+}
+
 /// The button which stays at the lower end can hide who will read it. A press
 /// then only shows that, and the next one goes on.
 #[test]

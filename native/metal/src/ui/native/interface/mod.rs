@@ -2052,7 +2052,12 @@ impl Interface {
             if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
                 let l = &n.layout;
                 // The start screen of a phone keeps room for its last buttons.
-                let foot = if list == Act::Aside && self.space.small() { 62. + self.space.insets[2] } else { 0. };
+                let foot = match list {
+                    Act::Aside if self.space.small() => 62. + self.space.insets[2],
+                    // The settings have theirs over the lower edge.
+                    Act::Sheet => self.foot(at, inside).map_or(0., |f| self.tree.nodes[f].size().1),
+                    _ => 0.,
+                };
                 let seen = l.size.height - l.border.top - l.border.bottom - foot;
                 let from = y - n.area()[1] - l.border.top;
                 let by = if from + h <= 0. || from >= seen {

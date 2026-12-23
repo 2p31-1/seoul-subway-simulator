@@ -110,18 +110,17 @@ impl Settings<'_> {
             ui.tree.leave(own);
         });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
-        let mut last = PAIR.margin(16., 0., 0., 0.);
-        if small {
-            // Always in sight while the sheet scrolls.
-            last = Style { position: Position::Sticky, ..PAIR.margin(5., 0., 0., 0.).pad([8., 0., 12., 0.]).fill(css("#141e2b")) };
-            last.inset[2] = Px(-12.);
-        }
+        // Always in sight while the sheet scrolls: over its lower edge, which
+        // takes the place of the padding there.
+        let edge = if small { 12. } else { 23. };
+        let mut last = Style { position: Position::Sticky, ..PAIR.margin(if small { 5. } else { 8. }, 0., -edge, 0.).pad([8., 0., edge, 0.]).fill(css("#141e2b")) };
+        last.inset[2] = Px(-edge);
         let last = ui.add(last, |ui| {
             ui.control(Act::Done, true, wide, |ui| {
                 ui.say(Type::new(14., 750., css("#122016")), "완료");
             });
         });
-        ui.tree.nodes[last].action = small.then_some(Act::Foot);
+        ui.tree.nodes[last].action = Some(Act::Foot);
     }
     fn switch(&self, ui: &mut Ui<Act>, space: &Space, toggle: Toggle, icon: Option<Icon>, name: &str) {
         let on = self.on.contains(&toggle);
