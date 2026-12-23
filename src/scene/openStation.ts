@@ -937,7 +937,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         // A blue strip on slim posts runs past the capsule, before the windows.
         const {width,height}=labels.plaque,x=center+fence*(w*.5-.3),y=f+1.72,reach=width/2+stripReach
         b.box('strip',mid,x,y,.05,.24,reach*2,tint(ribbon,.647))
-        for(const o of [-reach+.3,-width*.3,width*.3,reach-.3])b.pole('steel',mid+o,x+fence*.06,f+.92,.035,1.84,0xa9acac)
+        for(const o of [-reach+.3,-width*.3,width*.3,reach-.3])b.box('steel',mid+o,x+fence*.06,f+.92,.06,1.84,.06,0xa9acac)
         b.face(labels.nameFor(fence!==st.side),mid,x-fence*.036,y,width,height,-fence*HALF)
       }else if(i%3===0&&!uline){
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
