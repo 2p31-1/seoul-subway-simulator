@@ -460,6 +460,45 @@ export function curvedEnd(b:Batch,centre:number,k:number,deck:number,hall:Hall,a
   }
 }
 
+/** Long front of Jiksan (#19099, #31558): white tiles between red bands, a
+ *  row of small windows on a pink strip, tall green panes about the middle and
+ *  a green shaft under the sign. OSM gives one front of this length, left of a
+ *  train for Sinchang. The openings are counted, their sizes estimated. */
+export function jiksanFront(b:Batch,a:number,z:number,x:number,s:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,tall=hall.top-low,mid=(a+z)/2,y=(share:number)=>low+tall*share
+  const pane=(key:string,o:number,w:number,p:number,q:number,color:number,out:number)=>{
+    const u=mid+o-w/2,v=mid+o+w/2,at=(d:number,h:number)=>b.coord(d,axis(d)+x+s*out,y(h))
+    b.quad(key,at(u,p),at(v,p),at(v,q),at(u,q),color,key==='front-panel'?1.6:undefined)
+  }
+  b.sweep('front-panel',a,z,[[x+s*.25,low],[x+s*.25,hall.top]],hall.wall,1.6,8,axis)
+  for(const [p,q] of [[.005,.03],[.2,.215],[.62,.635],[.755,.77],[.935,.96]])b.sweep('base',a,z,[[x+s*.28,y(p)],[x+s*.28,y(q)]],0xb4625c,1,8,axis)
+  // Sixteen windows, with wider gaps beside the shaft. Those next to it have
+  // a tall green pane below, between pink tiles.
+  for(const k of [-1,1]){
+    pane('front-panel',k*17.4,17.6,.635,.755,0xd9a9a2,.27)
+    pane('front-panel',k*8.8,9.4,.36,.62,0xd9a9a2,.27)
+    for(const [i,o] of [5.7,8.8,12,14.6,17.4,20,22.7,25.4].entries()){
+      pane('steel',k*o,1.35,.64,.75,0x47565c,.3)
+      if(i<3){
+        pane('steel',k*o,1.45,.36,.62,0x5b8f76,.3)
+        for(const h of [.42,.49,.56])pane('base',k*o,1.45,h,h+.005,0xc9d2cc,.32)
+      }
+    }
+    for(const o of [2,17.4,20.9])pane('steel',k*o,1.25,.38,.46,0x5b8f76,.3)
+  }
+  pane('front-panel',0,2.9,.215,.93,0xd9a9a2,.27)
+  pane('steel',0,1.1,.2,.93,0x5b8f76,.31)
+  // Ground floor: glazed doors on both sides of the shaft and wide windows.
+  for(const [o,w,q] of [[-21,6.4,.14],[-8,3,.16],[5.4,4.6,.16],[13.4,6,.16],[21.4,2.2,.15]]){
+    pane('steel',o,w,.004,q,0x3f5258,.3)
+    for(let i=0;i<=Math.round(w/1.5);i++)pane('base',o-w/2+w*i/Math.round(w/1.5),.07,.004,q,0xc9cdcb,.33)
+  }
+  if(!band)return
+  const d=mid+5.4,q=axis(d)+x+s*.42
+  b.box('paint',d,q,y(.183),.14,.8,6.2,0xb9bebf)
+  b.face(band,d,q+s*.08,y(.183),6.1,.712,s*HALF)
+}
+
 /** Half-round name sign on the roof: Juan (#25136), Dohwa (#18943), Gwanak
  *  (#28267), Sungkyunkwan Univ. (#25141, #26624) and Hwaseo (#24950). */
 export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:number,rim=0x3e7f93){

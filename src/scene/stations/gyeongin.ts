@@ -19,7 +19,7 @@ import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
 import {hoegiPiers,hoegiStair} from './hoegi-stair.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
-import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
@@ -576,8 +576,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const d=(a+z)/2-c.dir*(hall.oriel?14:0)
     for(const x of [l+1.1,r-1.1])discSign(b,d,axis(d)+x,hall.top+.7,name,hall.disc)
   }else if(name&&st.stop.code!=='P160'){
-    // Uijeongbu (#18963): towards the west.
-    const side=hall.curved===undefined?0:c.dir
+    // Uijeongbu (#18963) and Jiksan (#19099): over one front.
+    const side=hall.curved!==undefined?c.dir:st.stop.code==='P167'?-c.dir:0
     const d=(a+z)/2,x=axis(d)+(side?(side<0?l:r)-side*1.4:(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
     b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
     for(const s of [-1,1]){
@@ -624,6 +624,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       b.sweep('front-panel',a,z,[[edge+s*.1,-1.7],[edge+s*.1,slab+1]],hall.wall,2.4,8,axis)
       continue
     }
+    if(st.stop.code==='P167'&&s===-c.dir){jiksanFront(b,a,z,edge,s,hall,axis,band);continue}
     if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
     // Uijeongbu (#18963, #36074): the walls beside the curved end are blank.
     if(hall.curved!==undefined){b.sweep('front-panel',a,z,[[edge+s*.3,-1.7],[edge+s*.3,hall.top]],hall.wall,2.4,8,axis);continue}
