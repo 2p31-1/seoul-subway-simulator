@@ -519,16 +519,6 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       b.box('base',d+Math.sin(t)*(wide+.02),x+Math.cos(t)*(wide+.02),y+tall/2,.1,tall,.1,0x9fb5ae)
     }
   }
-  // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
-  // Dowon (#25511, #25138) is tiled like the walls.
-  if(hall.corner!==undefined)for(const s of [-1,1]){
-    const d=(a+z)/2+c.dir*s*((z-a)/2-6),x=axis(d)+(s<0?l+5.4:r-5.4),y=hall.top+1.3
-    // Down to the street where rooms stand below.
-    const foot=Math.abs(s<0?l:r)-besideYard(c,st,s)<12?slab+1.2:-1.7
-    b.pole('front-panel',d,x,(foot+y)/2,6.1,y-foot,hall.corner)
-    for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.bay??hall.glass)
-    b.pole('base',d,x,y+.1,6.25,.22,0xd9d6cf)
-  }
   // Name board on a frame, lettered towards both sides of the tracks.
   if(name){
     const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
@@ -542,6 +532,16 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
   const inside=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+3.3),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+.5))
   const free=(s:number)=>Math.max(inside,besideYard(c,st,s))
+  // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
+  // Dowon (#25511, #25138) is tiled like the walls.
+  if(hall.corner!==undefined)for(const s of [-1,1]){
+    const d=(a+z)/2+c.dir*s*((z-a)/2-6),x=axis(d)+(s<0?l+5.4:r-5.4),y=hall.top+1.3
+    // Down to the street where rooms stand below.
+    const foot=Math.abs(s<0?l:r)-free(s)<12?slab+1.2:-1.7
+    b.pole('front-panel',d,x,(foot+y)/2,6.1,y-foot,hall.corner)
+    for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.bay??hall.glass)
+    b.pole('base',d,x,y+.1,6.25,.22,0xd9d6cf)
+  }
   for(const s of [-1,1]){
     const edge=s<0?l:r,near=free(s)
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
