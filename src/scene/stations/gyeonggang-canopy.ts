@@ -10,10 +10,14 @@ import type {Course,Platform} from '../../course.ts'
 // are listed in docs/seoul-gyeonggang-platforms.md and in
 // docs/seoul-suin-platforms.md. Heights and bays are
 // estimated from the screen doors, signs and people, in metres.
-type Plan={ceiling:number,beam:number,post:number,floor?:'band'|'patch',room?:number}
+type Plan={ceiling:number,beam:number,post:number,floor?:'band'|'patch',room?:number,
+  /** Flared steel shoe under each post. */
+  shoe?:boolean,
+  /** Black and yellow tape: from and to above the floor, and whether it goes round the post too. */
+  tape?:[number,number,boolean]}
 const suin:Record<string,Plan>={
-  K249:{ceiling:0x8d8683,beam:0x2f8f78,post:0x3d9585},
-  K250:{ceiling:0x7d7672,beam:0x2f8a74,post:0x35877a},
+  K249:{ceiling:0x8d8683,beam:0x2f8f78,post:0x3d9585,tape:[1.35,1.55,true]},
+  K250:{ceiling:0x7d7672,beam:0x2f8a74,post:0x35877a,shoe:true,tape:[.42,1.42,false]},
   K266:{ceiling:0x857b72,beam:0xcfc6ba,post:0xd9d1c8},
   K267:{ceiling:0x75695f,beam:0xb99f82,post:0xc9b79c}
 }
@@ -88,12 +92,17 @@ export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,l
         b.pole('paint',d,x,(f+top)/2,.165,top-f,tone.postColor??plan.post)
         b.pole('steel',d,x,f+plinth/2,.2,plinth,0x9a9d9e)
       }
-      b.pole('granite',d,x,f+.006,.52,.014,0x565759)
+      if(plan.shoe){
+        b.box('granite',d,x,f+.006,1.3,.014,1.3,0x74736f)
+        shoe(b,d,x,f)
+      }else b.pole('granite',d,x,f+.006,.52,.014,0x565759)
+      if(plan.tape?.[2])tape(b,d,x,f,.17,plan.tape)
       b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-Math.PI/2)
       if(i%2===0){
         // Bright rainwater pipe with an elbow under the girder.
         const q=d+.24
         b.pole('chrome',q,x,(f+top-.55)/2,.055,top-.55-f,0xc9cccd)
+        if(plan.tape)tape(b,q,x,f,.06,plan.tape)
         b.rod('chrome',b.coord(q,x,top-.56),b.coord(q-.16,pair?x-Math.sign(x-center)*.7:x+.24,top-.12),.055,0xc9cccd)
       }
     }
@@ -110,6 +119,24 @@ export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,l
       if(plan.floor==='band')b.box('granite',d,tight?center-open!.side*1.05:center,f+.004,w,.016,.6,0x626365)
       else b.box('granite',d,center+(i%2?-1:1)*w*.27,f+.004,w*.44,.016,.88,0x707070)
     }
+  }
+}
+
+/** Bright steel skirt that spreads from the post to the floor. */
+function shoe(b:Batch,d:number,x:number,f:number){
+  const n=10,p=(i:number,r:number,y:number)=>b.coord(d+Math.cos(i/n*Math.PI*2)*r,x+Math.sin(i/n*Math.PI*2)*r,f+y)
+  for(let i=0;i<n;i++)b.quad('chrome',p(i,.36,.014),p(i+1,.36,.014),p(i+1,.19,.3),p(i,.19,.3),0xc9cccd)
+}
+
+/** Black tape with slanting yellow stripes round a post or a pipe. */
+function tape(b:Batch,d:number,x:number,f:number,r:number,[from,to]:[number,number,boolean]){
+  // The flat faces have to clear the round shaft, and one stripe climbs one step per turn.
+  const n=r>.1?10:6,out=(r+.008)/Math.cos(Math.PI/n),count=Math.max(1,Math.round((to-from)/.2)),step=(to-from)/count
+  b.pole('paint',d,x,f+(from+to)/2,r+.004,to-from,0x1d1d1c)
+  const p=(i:number,y:number)=>b.coord(d+Math.cos(i/n*Math.PI*2)*out,x+Math.sin(i/n*Math.PI*2)*out,f+Math.max(from,Math.min(to,y)))
+  for(let k=-1;k<count;k++)for(let i=0;i<n;i++){
+    const y=from+(k+i/n)*step,next=y+step/n
+    if(next+step/2>from&&y<to)b.quad('paint',p(i,y),p(i+1,next),p(i+1,next+step/2),p(i,y+step/2),0xe8c22c)
   }
 }
 
