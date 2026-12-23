@@ -236,3 +236,25 @@ test('the fixed flight of the Sangbong island ends in the hall and both feet hav
     }
   }
 })
+test('the buildings below the Suin line open where the hall passes through them',()=>{
+  const names=['죽전','월곶','소래포구','인천논현','호구포','원인재'];let count=0
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Kd',dir===1?0:net.Kd.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations.filter(s=>names.includes(s.stop.name))){
+      const name=st.stop.name+' '+dir,m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],box=b.box.bind(b)
+      vergeLand.set(c,{ground:()=>c.frame(st.d).y-8})
+      b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
+      m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+      const {hall}=m;assert.ok(hall?.under,name)
+      // Only the stairs of the platform in use are registered.
+      const feet=platformExits(c,st);assert.ok(feet.length,name)
+      for(const w of feet)assert.ok(Math.abs(w.endY-hall.y)<.01&&hall.flights.some(f=>Math.abs(w.endX-f.x)<.1),name+' '+w.endX)
+      for(const q of boxes)if(q.d+q.l/2>hall.a+.05&&q.d-q.l/2<hall.z+1.7&&q.x+q.w/2>hall.left&&q.x-q.w/2<hall.right)
+        assert.ok(q.y-q.h/2>hall.y+2.4||q.y+q.h/2<hall.y+.02,name+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y])
+      // The end wall beside the opening is still there.
+      const ends=boxes.filter(q=>q.k==='base'&&q.l===.12&&q.d>hall.a);assert.ok(ends.length>=2,name+' '+ends.length)
+      count++
+    }
+  }
+  assert.equal(count,12)
+})

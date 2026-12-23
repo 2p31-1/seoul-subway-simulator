@@ -7,6 +7,7 @@ import {railFoot} from '../rail-ground.ts'
 import {coveredWalk,gateBoard,letters,pave,pylon,street} from './forecourt.ts'
 import {funnel,hallPiers,nonhyeonFront,soraeFront,wolgotFront} from './suin-front.ts'
 import {Batch,PI,tint} from '../geometry.ts'
+import {stationHall} from '../concourse.ts'
 import type {ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -244,14 +245,26 @@ function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{
 // whole deck, and the enclosed part is limited to the middle of the station.
 function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind:Kind,labels:Signs){
   const l=lo-.12,r=hi+.12,mid=(l+r)/2,span=kind==='vault'?z-a:kind==='gable'?40:46
-  const u=Math.max(a,st.d-span/2),v=Math.min(z,st.d+span/2)
+  // The hall for people on foot lies towards one end of the building. Incheon
+  // Nonhyeon hangs above a street, so its building goes on to the end of it.
+  const room=stationHall(st)?.under?stationHall(st):undefined,hung=room&&kind==='wing'
+  const u=Math.max(a,st.d-span/2),v=Math.min(z,hung?room.z+1.9:st.d+span/2)
   const foot=Math.min(...[u,st.d,v].map(d=>railFoot(b.course,d,mid,-30,r-l,1)))
   if(foot>-4.6)return
   const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
   const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x7d9fa8,wing:0x5d7f72,vault:0x5a4338}[kind]
+  // An end wall, left open where the hall passes through it.
+  const end=(d:number,low:number)=>{
+    const top=-1.36,p=l+.15,q=r-.15,part=(m:number,n:number,y:number,h:number)=>{
+      if(n-m>.02&&h-y>.02)b.box('base',d,(m+n)/2,(y+h)/2,n-m,h-y,.12,wall)
+    }
+    if(!room||d<room.a-.3||d>room.z+2)return part(p,q,low,top)
+    const m=room.left-.13,n=room.right+.13
+    part(p,m,low,top);part(n,q,low,top);part(m,n,low,room.y-.36)
+  }
   if(kind==='truss'||kind==='tent'||kind==='wing'){
     // The hall under Incheon Nonhyeon hangs above the street.
-    const hall=kind==='wing'?Math.min(-3.6,Math.max(foot+4.2,-5)):foot
+    const hall=hung?room.y-.36:kind==='wing'?Math.min(-3.6,Math.max(foot+4.2,-5)):foot
     for(const s of [-1,1]){
       const x=s<0?l:r
       if(kind==='tent')wolgotFront(b,st,labels,x,s,u,v,(v-u)/6,-3.1)
@@ -265,7 +278,7 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
         }
       }
     }
-    for(const d of [u,v])b.box('base',d,mid,(hall-1.36)/2,r-l-.3,-1.36-hall,.12,wall)
+    for(const d of [u,v])end(d,hall)
     if(kind==='wing')hallPiers(b,u,v,l,r,hall)
     return
   }
@@ -280,7 +293,7 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
     for(let y=foot+1.3;y<-3.2;y+=1.3)b.sweep('base',u,v,[[x+s*.006,y],[x+s*.006,y+.025]],0x9b9890)
     entrance(b,st,kind,labels,x,s,foot,trim)
   }
-  for(const d of [u,v])b.box('base',d,mid,(foot-1.36)/2,r-l-.3,-1.36-foot,.12,wall)
+  for(const d of [u,v])end(d,foot)
 }
 
 // Width of the glazed entrance, letter height and the level of the letters.
