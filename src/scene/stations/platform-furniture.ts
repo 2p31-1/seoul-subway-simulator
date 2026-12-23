@@ -90,3 +90,26 @@ export function platformShop(b:Batch,d:number,x:number,f:number,shop:Shop){
   }
   b.face('shadow',d,x,f+.03,3,4.6,0,0xffffff,-HALF)
 }
+
+/** Waiting room on the island of Jiksan (#5971, #5970): glass walls, a deep
+ *  grey-blue ribbed fascia and a louvred panel at one corner. The footprint is
+ *  an estimate. */
+export const roomStops=new Set(['P167'])
+export function islandRoom(b:Batch,d:number,x:number,f:number){
+  const w=2.5,l=4.8,h=2.3,frame=0x8f98a3
+  for(const s of [-1,1]){
+    b.box('glass',d,x+s*w/2,f+h/2,.03,h,l,0x9fb4bb)
+    b.box('glass',d+s*l/2,x,f+h/2,w,h,.03,0x9fb4bb)
+    b.box('steel',d,x+s*w/2,f+.06,.08,.12,l,frame)
+    b.box('steel',d+s*l/2,x,f+.06,w,.12,.08,frame)
+    for(let i=0;i<=4;i++)b.box('steel',d+(i/4-.5)*l,x+s*w/2,f+h/2,.07,h,.06,frame)
+    for(const o of [-.5,0,.5])b.box('steel',d+s*l/2,x+o*w,f+h/2,.06,h,.07,frame)
+    // Louvred cabinet by the door.
+    b.box('paint',d+s*(l/2+.03),x+s*w*.32,f+1.1,.62,2.1,.08,0x7f8893)
+    for(let i=0;i<9;i++)b.box('rubber',d+s*(l/2+.075),x+s*w*.32,f+.45+i*.17,.34,.05,.012,0x2d3238)
+  }
+  b.box('paint',d,x,f+h+.3,w+.24,.6,l+.24,0x767f8d)
+  for(let i=0;i<5;i++)b.box('steel',d,x,f+h+.06+i*.12,w+.27,.022,l+.27,0x5d6673)
+  b.box('lamp',d,x,f+h-.03,.2,.03,l-1,0xe4ecf4)
+  b.box('base',d,x-w*.3,f+.43,.42,.06,l-1.2,0x9aa3a8)
+}

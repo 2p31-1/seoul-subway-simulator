@@ -24,6 +24,12 @@ export type Hall={
   trim?:number
   /** Bowed roof along the front, over a glazed upper wall. */
   bow?:number
+  /** Arched centre of both street fronts. */
+  arch?:{half:number;spring:number;rise:number;paint:number;roof:number;deep:number}
+  /** Share of each storey which is glass, .42 without a reading. */
+  pane?:number
+  /** Round corner drum of the front, up to the roof. */
+  corner?:number
   /** Hipped roof over the middle. */
   hip?:number
   /** Wide steps straight into the front under a glazed barrel; the ground
@@ -118,11 +124,11 @@ export const forms:Record<string,Form>={
   'P144':{roof:'wing',rows:1,hall:hall([-47.7,21.4,-22.5,22.5],12.4,0xc9c7be,0x4c8f7b,0xa4a7a3,0x4a6066,0xd9d6cc)},
   'P145':{roof:'wing',rows:1,hall:hall([102.8,142.1,-28.4,24.9],11.8,0xe2e0d8,0xa77b5d,0xd1d0c9,0x54666d,0xd5d3cb)},
   'P146':{roof:'wing',rows:1,hall:hall([101.8,138.2,-22.9,43.4],11.6,0xd5cdb8,0x5db09f,0x79bba9,0x47595e,0xd5d3cb)},
-  'P147':{roof:'gull',rows:1,hall:hall([-50.8,61.6,-33.3,39.3],15.6,0x4f5355,0x8c9698,0xdbe0df,0x5fa398,0xdcdad4,{post:'plain',ceiling:0xb9b6ae})},
+  'P147':{roof:'gull',rows:1,hall:hall([-50.8,61.6,-33.3,39.3],15.6,0x4f5355,0x8c9698,0xdbe0df,0x5fa398,0xdcdad4,{post:'plain',ceiling:0xb9b6ae,pane:.74})},
   'P148':{roof:'gull',rows:1,hall:hall([-139.3,-77.8,-37.1,23],12,0xcfd2d1,0x7fa6a0,0xc6cac9,0x4d6b74,0xd8d7cf)},
   'P150':{roof:'gull',rows:1,patch:0xdfe9dd,hall:hall([35.8,66.8,-13,16.8],12.2,0xd6cfbf,0x9f978a,0xb2b0a8,0x4d6169,0xd6d3c8)},
   'P151':{roof:'gull',rows:1,hall:hall([-56,32.8,-20.5,30.9],14.6,0x8c8e8d,0x5a5f63,0xc3c6c6,0x5b7a84,0xd9d9d6)},
-  'P152':{roof:'wing',rows:1,hall:hall([-96.5,-61.9,-60.5,24],14.8,0xb9b2a4,0xc65a35,0xaeaca4,0x46575c,0xd6d2c7)},
+  'P152':{roof:'wing',rows:1,hall:hall([-96.5,-61.9,-60.5,24],14.8,0xb9b2a4,0xc65a35,0xaeaca4,0x46575c,0xd6d2c7,{corner:0xc65a35})},
   'P153':{roof:'gull',rows:1,hall:hall([12.2,35.2,-22,21.1],11.4,0xe0d6bb,0xb8ad93,0x3da287,0x4b5a56,0xd9d4c5)},
   'P154':{roof:'wing',rows:1,wall:'brick',hall:hall([-128.1,-53.4,-21.1,34.9],10.9,0xd9d0ac,0x86c3b0,0x8fb8a4,0x49645f,0xd9d6c8)},
   'P155':{roof:'arch',rows:1,hall:hall([-161.2,-56.8,-71.4,34.8],21,0xc2bfb6,0x8f9d9b,0xb3b5b1,0x4d848a,0xd4d3cb,{ceiling:0xa9a7a0})},
@@ -134,13 +140,13 @@ export const forms:Record<string,Form>={
   'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc)},
   'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xe0dccf,{post:'plain',vault:3,ceiling:0xa3a6a9})},
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd)},
-  'P164':{roof:'wing',rows:1,hall:hall([-4.5,43.7,-34.4,84.1],14.2,0xd8dbdb,0xa3acb0,0xc5cac9,0x4f7683,0xd9dad6)},
+  'P164':{roof:'wing',rows:1,hall:hall([-4.5,43.7,-34.4,84.1],14.2,0xd8dbdb,0xa3acb0,0xc5cac9,0x4f7683,0xd9dad6,{pane:.78})},
   'P165':{roof:'gull',rows:1},
-  'P166':{roof:'gull',rows:1,hall:hall([-18.5,59.3,-49.3,45.5],12.8,0xc3c4be,0xd3a59c,0x2f8a63,0x3f8f73,0xd8d9d3,{vault:3})},
+  'P166':{roof:'gull',rows:1,hall:hall([-18.5,59.3,-49.3,45.5],12.8,0xc3c4be,0xd3a59c,0x2f8a63,0x3f8f73,0xd8d9d3,{vault:3,arch:{half:6.2,spring:10.4,rise:4.6,paint:0xc3c4be,roof:0x2f8a63,deep:3.4}})},
   'P167':{roof:'gull',rows:1,hall:hall([4.5,69.9,-24.5,45.9],15,0xd8d8d2,0xc88f8a,0xb2b4b0,0x3f6d66,0xd8d8d0)},
-  'P168':{roof:'gull',rows:1,hall:hall([105,140.3,-24,25],12.6,0xe0b5ab,0xc88f8a,0xcaa59d,0x4f7a78,0xdad5cc,{vault:4.2})},
+  'P168':{roof:'gull',rows:1,hall:hall([105,140.3,-24,25],12.6,0xe0b5ab,0xc88f8a,0xcaa59d,0x4f7a78,0xdad5cc,{vault:4.2,arch:{half:12.5,spring:6.6,rise:5.6,paint:0xe0b5ab,roof:0x4d9a80,deep:1.6}})},
   'P169':{roof:'wing',rows:1,beam:0x35806b},
-  'P170':{roof:'wing',rows:1,hall:hall([.1,47.4,-18.4,27.9],15,0xd6dadb,0x9aa6ab,0xc9cdcd,0x5d8d96,0xdddcd6)},
+  'P170':{roof:'wing',rows:1,hall:hall([.1,47.4,-18.4,27.9],15,0xd6dadb,0x9aa6ab,0xc9cdcd,0x5d8d96,0xdddcd6,{pane:.82})},
   'P171':{roof:'wing',rows:1},
   'P172':{roof:'shed',rows:1,wall:'glazed'},
   'P173':{roof:'lean',rows:1},

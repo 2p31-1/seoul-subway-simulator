@@ -262,3 +262,43 @@ export function frontMouth(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:
   b.box('paint',d,q+s*(far+.05),spring+.35,.12,.62,4.3,0xb9bebf)
   b.face(band,d,q+s*(far+.12),spring+.35,4.2,.49,s*HALF)
 }
+
+/** Arched centre of a street front: Dujeong (#18709) a broad pink segment,
+ *  Seonghwan (#19098) a tall grey bay under a green barrel. Wall, large glazed
+ *  arch over the doors and the name between them. Sizes are estimates. */
+export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hall['arch']>,axis:(d:number)=>number,glass:number,band?:string){
+  const {half,spring,rise,paint,roof,deep}=row,low=-1.7,n=16,back=axis(d)+x-s*.4,face=axis(d)+x+s*deep
+  const at=(i:number,q:number,k=1)=>[d-half*k*Math.cos(PI*i/n),q,spring+rise*k*Math.sin(PI*i/n)] as const
+  const quad=(key:string,p:(readonly [number,number,number])[],color:number,tile?:number)=>{
+    const g=p.map(([u,q,y])=>b.coord(u,q,y))
+    b.quad(key,g[0],g[1],g[2],g[3],color,tile);b.quad(key,g[3],g[2],g[1],g[0],color,tile)
+  }
+  const sill=3.7,inner=.74
+  for(let i=0;i<n;i++){
+    const [p,q,u,v]=[at(i,face),at(i+1,face),at(i+1,face,inner),at(i,face,inner)]
+    quad('front-panel',[p,q,u,v],paint,2.4)
+    const [g,h]=[at(i,face-s*.25,inner),at(i+1,face-s*.25,inner)]
+    quad('steel',[[g[0],g[1],sill],[h[0],h[1],sill],h,g],glass)
+    quad('base',[at(i,back,1.02),at(i+1,back,1.02),at(i+1,face+s*.35,1.02),at(i,face+s*.35,1.02)],roof)
+  }
+  // Piers beside the opening, the lintel and the side walls.
+  for(const k of [-1,1]){
+    b.box('front-panel',d+k*half*(1+inner)/2,face-s*.2,(low+spring)/2,.4,spring-low,half*(1-inner),paint)
+    b.box('front-panel',d+k*(half-.15),(back+face)/2,(low+spring)/2,Math.abs(face-back),spring-low,.3,paint)
+  }
+  const wide=half*2*inner
+  b.box('front-panel',d,face-s*.2,sill-.65,.4,1.3,wide,paint)
+  b.box('steel',d,face-s*1.1,(low+sill-1.3)/2,.08,sill-1.3-low,wide,0x2f3c40)
+  for(let i=0;i<=8;i++){
+    const u=d+(i/8-.5)*wide,y=spring+rise*inner*Math.sqrt(Math.max(0,1-(1-i/4)**2))
+    b.box('steel',u,face-s*1.04,(low+sill-1.3)/2,.07,sill-1.3-low,.07,0x9ba1a3)
+    if(i&&i<8)b.box('base',u,face-s*.2,(sill+y)/2,.09,y-sill,.1,0xdfe2de)
+  }
+  for(const y of [spring,spring+rise*inner*.5]){
+    const w=y===spring?wide:wide*Math.sqrt(.75)
+    b.box('base',d,face-s*.19,y,.08,.1,w,0xdfe2de)
+  }
+  if(!band)return
+  b.box('paint',d,face+s*.06,sill-.62,.12,.9,7.2,0xb9bebf)
+  b.face(band,d,face+s*.125,sill-.62,7.06,.82,s*HALF)
+}

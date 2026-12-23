@@ -15,9 +15,9 @@ import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
-import {barrelStair,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
-import {basketStops,litterBasket,phoneStops,platformShop,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
+import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
 type Labels=ReturnType<typeof signs>
 export type Finish=ReturnType<typeof stationSurvey>&ReturnType<typeof platformDetails>
@@ -469,7 +469,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>
     b.box(key,d+s*.03,axis(d)+(l+r)/2,y,w,h,.1,color)
   for(let i=0;i<floors;i++){
-    const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*.42
+    const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*Math.min(hall.pane??.42,.84)
     for(const [x,s] of [[l+.15,-1],[r-.15,1]]){
       b.sweep('steel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.glass,1,8,axis)
       b.sweep('base',a,z,[[x+s*.05,low],[x+s*.05,low+.34]],hall.stripe,1,8,axis)
@@ -515,6 +515,13 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       b.box('base',d+Math.sin(t)*(wide+.02),x+Math.cos(t)*(wide+.02),y+tall/2,.1,tall,.1,0x9fb5ae)
     }
   }
+  // Uiwang (#19094, #25961): an orange drum beside the entrance.
+  if(hall.corner!==undefined)for(const s of [-1,1]){
+    const d=(a+z)/2+c.dir*s*((z-a)/2-6),x=axis(d)+(s<0?l+5.4:r-5.4),y=hall.top+1.3
+    b.pole('front-panel',d,x,(slab+1.2+y)/2,6.1,y-slab-1.2,hall.corner)
+    for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.glass)
+    b.pole('base',d,x,y+.1,6.25,.22,0xd9d6cf)
+  }
   // Name board on a frame, lettered towards both sides of the tracks.
   if(name){
     const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
@@ -539,7 +546,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
-    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined?band:undefined)
+    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch?band:undefined)
+    if(hall.arch)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
     if(hall.block!==undefined)frontBlock(b,(a+z)/2,edge,s,hall,axis,band)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }
@@ -762,7 +770,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     // Boards hang from the ridge or from the slab, midway between posts.
     const step=9.6,count=Math.floor((z-a-6)/step),first=(a+z)/2-(count-1)*step/2
     // The shop takes the free bay nearest to the ninth, clear of the stairs.
-    const stall=shopStops[st.stop.code]&&!fence?Array.from({length:count},(_,i)=>i).filter(i=>!busy(first+i*step,3.4)&&i!==13)
+    const stall=(shopStops[st.stop.code]||roomStops.has(st.stop.code))&&!fence?Array.from({length:count},(_,i)=>i).filter(i=>!busy(first+i*step,3.4)&&i!==13)
       .sort((p,q)=>Math.abs(p-9)-Math.abs(q-9))[0]:-1
     for(let i=0;i<count;i++){
       const d=first+i*step
@@ -772,7 +780,10 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const soffit=tall?rib[2][1]-.6:whole?shed.eave+.9:roof?valley+.5:hung?slab-.2:0
       const kind=((i%4)+4)%4
       if(i===13&&vendingStops.has(st.stop.code)&&!fence)vendingPair(b,d,x,-side,f,st.stop.code==='160')
-      else if(i===stall)platformShop(b,d,x,f,shopStops[st.stop.code])
+      else if(i===stall){
+        if(roomStops.has(st.stop.code))islandRoom(b,d,x,f)
+        else platformShop(b,d,x,f,shopStops[st.stop.code])
+      }
       else if(kind===1||kind===3){
         const seat=look.bench??0x8a5a35
         timberSeat(b,d,leaning||wallSeats[st.stop.code]?x+(fence||side)*(w/2-(wallSeats[st.stop.code]??.52)):x,f,seat)
