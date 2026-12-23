@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use super::*;
 use crate::audio::rail::{
-    Camera, Cause,
+    Camera, Cause, as_web,
     parity::{compare, floats, web_output},
 };
 use seoul_port::{
@@ -205,7 +205,7 @@ fn a_ported_ride_sounds_like_the_web() {
     for (name, sim, camera, script) in scenarios {
         let web = floats(&std::fs::read(dir.join(format!("{name}.f32"))).unwrap());
         // Without voices. Only music could join the train.
-        let mut ride = Ride::new(sim, Speech::default());
+        let mut ride = as_web(|| Ride::new(sim, Speech::default()));
         let mut h = hearing(camera);
         while ride.sound.samples().len() < web.len() {
             let t = f64::from(ride.tick) / 60.;
