@@ -370,7 +370,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
   // The Byeollae extension leaves the steel plain (18674, 18662).
   const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',dark=code==='Kg',capped=code==='Kn',gold=code==='Km',shell=0xd98a35
   // Korail has blue ends and caps with a tall blue rail over the entry
-  // (photographs 18870, 31402, 25605, 31435, 23899, 18893). Yadang has the
+  // (photographs 18870, 31402, 25605, 31435, 23899, 18893, 45176, 19690). Yadang has the
   // plain steel ones without a rail (33096, 25431), and some stations of
   // Line 1 have silver ones with arms ("gates" in concourse.json).
   const blue=0x4a76b8
@@ -566,7 +566,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Tactile path from the stairs through the wide gate to both exits.
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
-  const korail=/^K[1cf]/.test(b.course.line.code)&&isKorail(b.course.line,st.stop.code,st.outside)
+  const korail=/^K[1cfh]/.test(b.course.line.code)&&isKorail(b.course.line,st.stop.code,st.outside)
   const row=gates(b,hall,paint.gates?paint.gates==='arms':!korail&&/^K[1-4]/.test(b.course.line.code),dress.line,paint.open&&paint.counter===undefined,
     b.course.line.code.startsWith('K9')&&(st.stop.code==='904'||Number(st.stop.code)>925),korail&&!paint.gates)
   const lane=row.x1-.68
