@@ -46,7 +46,7 @@ import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
 import {sinnaeStation} from './stations/sinnae.ts'
-import {doorWidth,groundGate,groundHouse} from './stations/ground-houses.ts'
+import {doorWidth,groundGate,groundHouse,terminalGate,terminalRoom} from './stations/ground-houses.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -472,7 +472,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(university)planUnderHall(b.course,st,aprons,f,konkukAccess(st)[1])
   if(island&&aprons.length===1)planIslandHall(st,aprons[0],sangbongWells(b.course,st)[0],f)
   const ground=groundGate(b.course,st)
-  const entrances=ground?[]:university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
+  const terminal=terminalGate(b.course,st),walkOut=!!ground||!!terminal
+  const entrances=walkOut?[]:university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
   const taken=island?[...entrances,st.d]:entrances
   const gyeongwon=gyeongwonStation(b.course,st)
@@ -561,6 +562,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       b.box('cement',end,center,(f-.51)/2,w,f+.51,.16,0x777875)
       b.box('granite',end,center,f-.085,w,.161,.18,0xc9ccc8)
       if(noryangjin&&end===st.d-b.course.dir*st.half)continue
+      if(terminal&&Math.abs(end-terminal.d)<1){
+        terminalRoom(b,end,terminal.out,left,right,f,labels.exit)
+        continue
+      }
       for(let j=0;j<4;j++)b.box('steel',end,center,f+.19+j*.31,w,.04,.04,0x899197)
       const n=Math.ceil(w/1.2)
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
@@ -1003,9 +1008,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
   else if(own){
     const crossed=hasCrossing(b.course.line.code,st.stop.code)
-    canopies(b,st,aprons,a,z,f,access,!ground&&!belowConcourse(st)||crossed&&st.stop.code==='K119')
+    canopies(b,st,aprons,a,z,f,access,!walkOut&&!belowConcourse(st)||crossed&&st.stop.code==='K119')
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-    else if(!ground&&!belowConcourse(st)){
+    else if(!walkOut&&!belowConcourse(st)){
       // Somebody on foot can go up into most of the buildings over the tracks.
       const span=bridgeSpan(b.course,st,lo,hi),upper=planDeckHall(b,st,aprons,...span)
       if(upper)deckShell(b,st,...span,upper,fascia)
@@ -1057,7 +1062,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)
   else if(cheonmasan)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-  else if(!ground&&!belowConcourse(st)){
+  else if(!walkOut&&!belowConcourse(st)){
     const upper=planDeckHall(b,st,aprons,lo,hi)
     if(upper)deckShell(b,st,lo,hi,upper,fascia)
     overpass(b,hall,lo,hi,fascia,false,undefined,upper)

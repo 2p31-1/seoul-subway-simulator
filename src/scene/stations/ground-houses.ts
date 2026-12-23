@@ -151,3 +151,49 @@ export function groundHouse(b:Batch,st:Platform,edge:number,s:number,f:number,ex
     b.face(exterior,d+u,q(front+(arch?.32:.12)),y,w,w/5,s*HALF)
   }
 }
+
+/** Seoul Station of the Gyeongui line: no stairs either. Beyond the end of the
+ * platform a glass screen and a row of fare gates lead into the building
+ * (photographs 19678, 26708, 28688). `out` points away from Sinchon. */
+export function terminalGate(c:Course,st:Platform):{d:number,out:number}|undefined{
+  if(c.line.code!=='KcS'||st.stop.code!=='P313')return
+  const next=c.stations.find(o=>o.stop.code==='P314')
+  if(!next)return
+  const out=next.d>st.d?-1:1
+  return {d:st.d+out*st.half,out}
+}
+export const terminalRun=6.8
+/** The gate room between the two tracks. Its length and height are estimates. */
+export function terminalRoom(b:Batch,end:number,out:number,left:number,right:number,f:number,exit:string){
+  // Clear of the trains, which stop beside the end of the island.
+  const x=(left+right)/2,half=Math.min(4.2,(right-left)/2-.5),head=f+3
+  const box=(key:string,u:number,v:number,q:number,w:number,low:number,high:number,color:number)=>
+    b.box(key,end+out*(u+v)/2,x+q,(low+high)/2,w,high-low,Math.abs(v-u),color)
+  const wide=2*half
+  box('cement',0,terminalRun,0,wide,-1.3,f-.14,0x9b9c98)
+  box('granite',.08,terminalRun,0,wide,f-.14,f,0xb7b4ad)
+  box('base',.1,terminalRun,0,wide+.3,head,head+.3,0xd9dad7)
+  for(const s of [-1,1]){
+    box('base',.1,terminalRun,s*(half-.06),.12,f,head,0xd6d4cc)
+    for(const u of [2,4.8])box('lamp',u-.14,u+.14,s*half*.45,1.3,head-.03,head,0xf6f3e8)
+  }
+  // Glass screen towards the platform with a gap of three metres.
+  for(const s of [-1,1]){
+    box('glass',.12,.17,s*(half+1.5)/2,half-1.5,f+.1,f+2.3,0xa9bcc0)
+    for(const q of [1.5,(half+1.5)/2,half-.1])box('steel',.09,.2,s*q,.07,f,head,0xa7adb0)
+  }
+  box('base',.1,.19,0,wide,f+2.3,head,0xdfe1e0)
+  box('base',.02,.1,0,3.6,f+2.38,f+2.86,0x1d4f91)
+  b.face(exit,end+out*.012,x,f+2.62,3.4,.42,out>0?Math.PI:0)
+  const n=Math.floor((wide-1)/1.08)
+  for(let i=0;i<=n;i++){
+    const q=(i-n/2)*1.08
+    box('steel',2.7,4.1,q,.2,f,f+.98,0xc3c7c8)
+    box('rubber',2.82,3.98,q,.17,f+.98,f+1,0x24303a)
+    box('paint',2.68,2.7,q,.2,f+.3,f+.95,0x2a5ba6)
+  }
+  // Doors to the hall of the building, lit from behind.
+  box('light',terminalRun-.05,terminalRun,0,wide,f,head,0xd6dfdf)
+  for(let i=0;i<=6;i++)box('steel',terminalRun-.14,terminalRun-.05,(i/6-.5)*(wide-.2),.08,f,head,0x8d9598)
+  box('steel',terminalRun-.14,terminalRun-.05,0,wide,f+2.2,f+2.3,0x8d9598)
+}
