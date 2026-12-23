@@ -1,12 +1,16 @@
-//! src/scene/street-walkers.ts
+//! People on the sidewalks: who walks where comes from src/scene/street-walkers.ts,
+//! the bodies and the gait from `passengers`.
 use crate::js::round;
-use crate::material::Mat;
-use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
+use crate::model::SceneSink;
+use crate::scene::passengers::{Cast, Look, Marks, Spot, look, strolling, walk};
 use crate::scene::geometry::random;
 use crate::scene::land::Land;
-use crate::geom::{Euler, Matrix4, Order, Quaternion, SphereGeometry, Vector3, color, v3};
-use seoul_math::{atan2, cos, hypot, sin};
+use crate::geom::{Vector3, color, v3};
+use seoul_math::{cos, hypot, sin};
+use std::collections::HashMap;
 use std::f64::consts::PI;
+#[cfg(any(test, feature = "oracle"))]
+pub use balls::update_street_walkers;
 
 /// One side of a street.
 pub struct Side<'a> {
@@ -27,6 +31,7 @@ pub struct Side<'a> {
 /// Someone going back and forth on one stretch of sidewalk. A street tile
 /// owns the list of its walkers.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(dead_code)] // The colours and the height only dress the figures of the web.
 pub struct Walker {
     a: Vector3,
     b: Vector3,
@@ -66,40 +71,80 @@ impl Walker {
         }
     }
 }
-/// Everyone drawn at the moment. Each body part is an instance of one ball.
-#[derive(Default)]
+impl Walker {
+    /// Both ends of the stretch, for a capture among them.
+    #[cfg(feature = "oracle")]
+    pub fn way(&self) -> ([Vector3; 2], f64) {
+        ([self.a, self.b], self.rank)
+    }
+    /// Who it is: see `passengers::look`.
+    fn who(&self) -> u32 {
+        1 << 24 | (self.rank.to_bits() ^ self.phase.to_bits().rotate_left(17) ^ self.style as u64) as u32 & 0xffffff
+    }
+}
+/// Radius of the turn at either end. People keep to the right, so those
+/// coming and going are twice this apart.
+const TURN: f64 = 0.24;
+/// Out along the right side of a stretch and back along the other.
+fn round_trip(w: &Walker, d: f64) -> Spot {
+    let flat = hypot(&[w.b.x - w.a.x, w.b.z - w.a.z]).max(1e-6);
+    let (ux, uz) = ((w.b.x - w.a.x) / flat, (w.b.z - w.a.z) / flat);
+    let yaw = seoul_math::atan2(ux, uz);
+    let straight = (flat - 2. * TURN).max(0.5);
+    let arc = PI * TURN;
+    let d = d.rem_euclid(2. * (straight + arc));
+    let (half, back) = (d % (straight + arc), d >= straight + arc);
+    // Along and to the right, on the way out.
+    let (along, right, turned) = if half < straight {
+        (TURN + half, TURN, 0.)
+    } else {
+        let a = (half - straight) / TURN;
+        (TURN + straight + TURN * sin(a), TURN * cos(a), a)
+    };
+    let (along, right, turned) = if back { (flat - along, -right, turned + PI) } else { (along, right, turned) };
+    let t = along / flat;
+    // Right of +Z is -X.
+    let (x, z) = (w.a.x + ux * along - uz * right, w.a.z + uz * along + ux * right);
+    Spot { at: [x, w.a.y + (w.b.y - w.a.y) * t, z], yaw: yaw + turned }
+}
+/// Everyone drawn at the moment.
 pub struct Parade {
-    pieces: Vec<Instance>,
-    model: Option<ModelId>,
+    cast: Cast,
+    /// How those nearby look, and whether they still are.
+    looks: HashMap<u32, (Look, bool)>,
+}
+impl Default for Parade {
+    fn default() -> Self {
+        Self { cast: Cast::new(true), looks: HashMap::new() }
+    }
 }
 impl Parade {
     pub fn update<'a>(
         &mut self, tiles: impl IntoIterator<Item = &'a [Walker]>, eye: Vector3, elapsed: f64, clock: f64, enabled: bool,
         low: bool, sink: &mut dyn SceneSink,
     ) {
-        self.pieces.clear();
-        if enabled {
-            update_street_walkers(&mut self.pieces, tiles, eye, elapsed, clock, low);
+        self.cast.begin(Cast::around(eye));
+        self.looks.values_mut().for_each(|l| l.1 = false);
+        let base = v3(self.cast.base().elements[12], 0., self.cast.base().elements[14]);
+        let shown = if enabled { nearby(tiles, eye, clock, low) } else { vec![] };
+        for w in shown {
+            let entry = self.looks.entry(w.who()).or_insert_with(|| (look(w.who(), false), true));
+            entry.1 = true;
+            let l = &entry.0;
+            let step = super::passengers::step(l);
+            // Everyone sets out somewhere else on the round.
+            let d = elapsed * l.speed + w.phase * (w.length + PI * TURN);
+            let go = walk(&l.build, d / step + 1., &Marks::Endless { step }, &|d| round_trip(w, d));
+            let [x, y, z] = go.body.at;
+            let far = v3(x, y + 1., z).distance_to(eye);
+            self.cast.add(l, &strolling(l, &go, elapsed), [x - base.x, y, z - base.z], go.body.yaw, far, false);
         }
-        if self.model.is_none() && self.pieces.is_empty() {
-            return;
-        }
-        let id = *self.model.get_or_insert_with(|| {
-            let mut draw = Draw::new(SphereGeometry(&[0.5, 7., 5.]), Mat::BASE);
-            draw.instances = vec![Instance { columns: [[0.; 3]; 4], color: [1.; 3] }; MAX_WALKERS * 20];
-            draw.culled = false;
-            draw.receive_shadow = true;
-            let mut model = Model::default();
-            model.push(draw);
-            sink.insert(model)
-        });
-        sink.write_instances(id, 0, 0, &self.pieces);
-        sink.set_instance_count(id, 0, self.pieces.len());
+        self.looks.retain(|_, l| l.1);
+        self.cast.sync(sink);
+        self.cast.place(sink);
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
-        if let Some(id) = self.model.take() {
-            sink.remove(id);
-        }
+        self.cast.dispose(sink);
     }
 }
 
@@ -202,111 +247,10 @@ pub fn street_walkers(walkers: &mut Vec<Walker>, land: &dyn Land, start: [f64; 3
     flush(&mut range);
 }
 
-fn draw(pieces: &mut Vec<Instance>, w: &Walker, time: f64, eye: Vector3) {
-    let (walk, turn) = (w.length / w.speed, 0.64);
-    let half = walk + turn;
-    let t = (time + w.phase * half) % (half * 2.);
-    let (back, part) = (t >= half, t % half);
-    let progress = (part / walk).min(1.);
-    let dir = if back { -1. } else { 1. };
-    let f = if back { 1. - progress } else { progress };
-    let turning = ((part - walk) / turn).max(0.);
-    let step = PI * progress * round(w.length / 0.61);
-    let pace = 1f64.min(progress * walk * 4.).min((1. - progress) * walk * 4.);
-    let (swing, weight) = (sin(step) * pace, cos(step) * pace);
-    let at = *Vector3::default().lerp_vectors(w.a, w.b, f);
-    let far = at.distance_to_squared(eye) > 65. * 65.;
-    let heading = w.yaw + (if back { PI } else { 0. }) + PI * turning;
-    let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., heading, 0., Order::XYZ));
-    let body = *Matrix4::new().compose(at, turn, v3(w.height, w.height, w.height));
-    let mut add = |x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, color: [f32; 3], pitch: f64| {
-        // Most pieces are upright; the others only nod.
-        let nod = if pitch == 0. {
-            Quaternion::default()
-        } else {
-            Quaternion { x: sin(pitch / 2.), y: 0., z: 0., w: cos(pitch / 2.) }
-        };
-        let piece = *Matrix4::new().compose(v3(x, y, z), nod, v3(a, b, c));
-        let columns = Instance::new(Matrix4::new().multiply_matrices(body, piece), [1.; 3]).columns;
-        pieces.push(Instance { columns, color });
-    };
-    let lift = 0.023 * weight * weight;
-    let hip = 0.879 + lift;
-    let (head, outerwear, backpack) = (w.style & 7, (w.style >> 3) & 3, w.style & 32 != 0);
-    let puffer = outerwear == 1;
-    let (wide, deep) = if puffer { (0.525, 0.381) } else { (0.467, 0.309) };
-    add(0., hip + 0.245, 0.014, wide, 0.732, deep, w.coat, 0.048);
-    // Long coats cover the hips; reuse that slot to stay within 20 instances.
-    if !far && outerwear != 0 {
-        add(0., hip - 0.018, 0., 0.405, 0.223, 0.293, w.pants, 0.);
-    }
-    add(0., hip + 0.655, 0.032, 0.199, 0.236, 0.202, w.skin, 0.);
-    if head == 0 {
-        add(0., hip + 0.738, 0.014, 0.242, 0.164, 0.249, w.coat, 0.);
-        if !far {
-            add(0., hip + 0.711, 0.134, 0.208, 0.031, 0.155, w.coat, 0.08);
-        }
-    } else {
-        add(0., hip + 0.723, 0.006, 0.218, 0.162, 0.232, w.hair, 0.);
-        if !far && head <= 2 {
-            add(0., hip + 0.582, -0.069, 0.237, 0.286, 0.111, w.hair, 0.);
-        }
-    }
-    if !far && backpack {
-        add(0., hip + 0.263, if puffer { -0.19 } else { -0.154 }, 0.336, 0.439, 0.175, w.bag, 0.);
-    }
-    if outerwear == 0 {
-        add(0., hip - 0.071, 0., 0.459, 0.448, 0.346, w.coat, 0.);
-    }
-    for s in [-1., 1.] {
-        let (side, stride) = (s * 0.106, s * swing);
-        // At railway viewing distances keep the silhouette and gait, and
-        // spend the extra knee, shoe, wrist and bag instances only up close.
-        if far {
-            add(side, hip - 0.392, 0.151 * stride, 0.181, 0.917, 0.172, w.pants, -0.38 * stride);
-            add(s * 0.21, hip + 0.204, -0.087 * stride, 0.147, 0.596, 0.15, w.coat, 0.33 * stride);
-            continue;
-        }
-        let raised = (-s * weight).max(0.);
-        let thigh = 0.39 * stride + 0.27 * raised;
-        let shin = thigh - 0.57 * raised - 0.045;
-        let (knee, ky) = (0.407 * sin(thigh), hip - 0.407 * cos(thigh));
-        let foot = knee + 0.405 * sin(shin);
-        let toe = 0.055 + raised * 0.095 + foot * dir * (w.b.y - w.a.y) / w.length;
-        add(side, (hip + ky) * 0.5, knee * 0.5, 0.184, 0.503, 0.191, w.pants, -thigh);
-        add(
-            side,
-            (ky + toe) * 0.5,
-            (foot + knee) * 0.5,
-            0.143,
-            hypot(&[foot - knee, ky - toe]) + 0.087,
-            0.158,
-            w.pants,
-            -atan2(foot - knee, ky - toe),
-        );
-        add(side, toe, foot + 0.056, 0.147, 0.117, 0.254, linear(if w.style & 64 != 0 { 0xe3dfd4 } else { 0x292628 }), 0.);
-        if backpack {
-            add(s * 0.152, hip + 0.34, if puffer { 0.147 } else { 0.126 }, 0.046, 0.395, 0.065, w.bag, 0.15);
-        }
-        let arm = -0.36 * stride - 0.13;
-        let elbow = 0.287 * sin(arm);
-        let wrist = elbow + 0.254 * sin(arm + 0.51);
-        let sy = hip + 0.441;
-        let ey = sy - 0.287 * cos(arm);
-        let wy = ey - 0.254 * cos(arm + 0.51);
-        add(0.215 * s, (sy + ey) * 0.5, elbow * 0.5, 0.144, 0.367, 0.161, w.coat, -arm);
-        add(0.232 * s, (ey + wy) * 0.5, (elbow + wrist) * 0.5, 0.117, 0.313, 0.122, w.coat, -arm - 0.51);
-        add(0.231 * s, wy - 0.018, wrist, 0.094, 0.138, 0.101, w.skin, 0.);
-    }
-}
-
-/// Writes the pieces of everyone near the eye. `tiles` are the walkers of
+/// Those out at this time of day around the eye. `tiles` are the walkers of
 /// the tiles in view, in the order each tile got its first one. `clock` is
 /// the time of day in seconds.
-pub fn update_street_walkers<'a>(
-    pieces: &mut Vec<Instance>, tiles: impl IntoIterator<Item = &'a [Walker]>, eye: Vector3, elapsed: f64, clock: f64, low: bool,
-) {
-    pieces.clear();
+fn nearby<'a>(tiles: impl IntoIterator<Item = &'a [Walker]>, eye: Vector3, clock: f64, low: bool) -> Vec<&'a Walker> {
     let (limit, radius) = if low { (28, 89.) } else { (MAX_WALKERS, 166.) };
     let density = walking_density(clock);
     let mut nearby: Vec<(f64, &Walker)> = tiles
@@ -320,8 +264,122 @@ pub fn update_street_walkers<'a>(
         nearby.sort_by(|a, b| a.0.total_cmp(&b.0));
         nearby.truncate(limit);
     }
-    for (_, w) in nearby {
-        draw(pieces, w, elapsed, eye);
+    nearby.into_iter().map(|n| n.1).collect()
+}
+
+/// The figures of the web, one ball for each part of the body. Only tests
+/// draw them, to see that the same people are out.
+#[cfg(any(test, feature = "oracle"))]
+mod balls {
+    use super::*;
+    use crate::geom::{Euler, Matrix4, Order, Quaternion};
+    use crate::model::Instance;
+    use seoul_math::atan2;
+
+    pub fn update_street_walkers<'a>(
+        pieces: &mut Vec<Instance>, tiles: impl IntoIterator<Item = &'a [Walker]>, eye: Vector3, elapsed: f64, clock: f64, low: bool,
+    ) {
+        pieces.clear();
+        for w in nearby(tiles, eye, clock, low) {
+            draw(pieces, w, elapsed, eye);
+        }
+    }
+    fn draw(pieces: &mut Vec<Instance>, w: &Walker, time: f64, eye: Vector3) {
+        let (walk, turn) = (w.length / w.speed, 0.64);
+        let half = walk + turn;
+        let t = (time + w.phase * half) % (half * 2.);
+        let (back, part) = (t >= half, t % half);
+        let progress = (part / walk).min(1.);
+        let dir = if back { -1. } else { 1. };
+        let f = if back { 1. - progress } else { progress };
+        let turning = ((part - walk) / turn).max(0.);
+        let step = PI * progress * round(w.length / 0.61);
+        let pace = 1f64.min(progress * walk * 4.).min((1. - progress) * walk * 4.);
+        let (swing, weight) = (sin(step) * pace, cos(step) * pace);
+        let at = *Vector3::default().lerp_vectors(w.a, w.b, f);
+        let far = at.distance_to_squared(eye) > 65. * 65.;
+        let heading = w.yaw + (if back { PI } else { 0. }) + PI * turning;
+        let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., heading, 0., Order::XYZ));
+        let body = *Matrix4::new().compose(at, turn, v3(w.height, w.height, w.height));
+        let mut add = |x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, color: [f32; 3], pitch: f64| {
+            // Most pieces are upright; the others only nod.
+            let nod = if pitch == 0. {
+                Quaternion::default()
+            } else {
+                Quaternion { x: sin(pitch / 2.), y: 0., z: 0., w: cos(pitch / 2.) }
+            };
+            let piece = *Matrix4::new().compose(v3(x, y, z), nod, v3(a, b, c));
+            let columns = Instance::new(Matrix4::new().multiply_matrices(body, piece), [1.; 3]).columns;
+            pieces.push(Instance { columns, color });
+        };
+        let lift = 0.023 * weight * weight;
+        let hip = 0.879 + lift;
+        let (head, outerwear, backpack) = (w.style & 7, (w.style >> 3) & 3, w.style & 32 != 0);
+        let puffer = outerwear == 1;
+        let (wide, deep) = if puffer { (0.525, 0.381) } else { (0.467, 0.309) };
+        add(0., hip + 0.245, 0.014, wide, 0.732, deep, w.coat, 0.048);
+        // Long coats cover the hips; reuse that slot to stay within 20 instances.
+        if !far && outerwear != 0 {
+            add(0., hip - 0.018, 0., 0.405, 0.223, 0.293, w.pants, 0.);
+        }
+        add(0., hip + 0.655, 0.032, 0.199, 0.236, 0.202, w.skin, 0.);
+        if head == 0 {
+            add(0., hip + 0.738, 0.014, 0.242, 0.164, 0.249, w.coat, 0.);
+            if !far {
+                add(0., hip + 0.711, 0.134, 0.208, 0.031, 0.155, w.coat, 0.08);
+            }
+        } else {
+            add(0., hip + 0.723, 0.006, 0.218, 0.162, 0.232, w.hair, 0.);
+            if !far && head <= 2 {
+                add(0., hip + 0.582, -0.069, 0.237, 0.286, 0.111, w.hair, 0.);
+            }
+        }
+        if !far && backpack {
+            add(0., hip + 0.263, if puffer { -0.19 } else { -0.154 }, 0.336, 0.439, 0.175, w.bag, 0.);
+        }
+        if outerwear == 0 {
+            add(0., hip - 0.071, 0., 0.459, 0.448, 0.346, w.coat, 0.);
+        }
+        for s in [-1., 1.] {
+            let (side, stride) = (s * 0.106, s * swing);
+            // At railway viewing distances keep the silhouette and gait, and
+            // spend the extra knee, shoe, wrist and bag instances only up close.
+            if far {
+                add(side, hip - 0.392, 0.151 * stride, 0.181, 0.917, 0.172, w.pants, -0.38 * stride);
+                add(s * 0.21, hip + 0.204, -0.087 * stride, 0.147, 0.596, 0.15, w.coat, 0.33 * stride);
+                continue;
+            }
+            let raised = (-s * weight).max(0.);
+            let thigh = 0.39 * stride + 0.27 * raised;
+            let shin = thigh - 0.57 * raised - 0.045;
+            let (knee, ky) = (0.407 * sin(thigh), hip - 0.407 * cos(thigh));
+            let foot = knee + 0.405 * sin(shin);
+            let toe = 0.055 + raised * 0.095 + foot * dir * (w.b.y - w.a.y) / w.length;
+            add(side, (hip + ky) * 0.5, knee * 0.5, 0.184, 0.503, 0.191, w.pants, -thigh);
+            add(
+                side,
+                (ky + toe) * 0.5,
+                (foot + knee) * 0.5,
+                0.143,
+                hypot(&[foot - knee, ky - toe]) + 0.087,
+                0.158,
+                w.pants,
+                -atan2(foot - knee, ky - toe),
+            );
+            add(side, toe, foot + 0.056, 0.147, 0.117, 0.254, linear(if w.style & 64 != 0 { 0xe3dfd4 } else { 0x292628 }), 0.);
+            if backpack {
+                add(s * 0.152, hip + 0.34, if puffer { 0.147 } else { 0.126 }, 0.046, 0.395, 0.065, w.bag, 0.15);
+            }
+            let arm = -0.36 * stride - 0.13;
+            let elbow = 0.287 * sin(arm);
+            let wrist = elbow + 0.254 * sin(arm + 0.51);
+            let sy = hip + 0.441;
+            let ey = sy - 0.287 * cos(arm);
+            let wy = ey - 0.254 * cos(arm + 0.51);
+            add(0.215 * s, (sy + ey) * 0.5, elbow * 0.5, 0.144, 0.367, 0.161, w.coat, -arm);
+            add(0.232 * s, (ey + wy) * 0.5, (elbow + wrist) * 0.5, 0.117, 0.313, 0.122, w.coat, -arm - 0.51);
+            add(0.231 * s, wy - 0.018, wrist, 0.094, 0.138, 0.101, w.skin, 0.);
+        }
     }
 }
 

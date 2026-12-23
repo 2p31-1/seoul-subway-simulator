@@ -12,8 +12,9 @@ pub type V3 = [f64; 3];
 pub const BONES: usize = 23;
 /// Colours a person can have changed: see `Zone`.
 pub const ZONES: usize = 8;
-/// Texels per person: three rows of a matrix for each bone, then the zones.
-pub const ROW: usize = BONES * 3 + ZONES;
+/// Texels per person: three rows of a matrix for each bone, the zones, and
+/// the height of the hem that hides the trousers beside both fabrics.
+pub const ROW: usize = BONES * 3 + ZONES + 1;
 
 pub const PELVIS: usize = 0;
 pub const SPINE: usize = 1;
@@ -286,10 +287,10 @@ fn two_bones(a: V3, c: V3, [l1, l2]: [f64; 2], pole: V3) -> [V3; 3] {
     let joint = add(a, add(scale(dir, along), scale(side, off)));
     [joint, add(a, scale(dir, far)), unit(cross(side, dir))]
 }
-/// The turn of a bone of the resting figure from joint `a` to `b`, whose
-/// hinge is `rest`, to a new direction and hinge.
-fn aim(a: usize, b: usize, rest: V3, dir: V3, hinge: V3) -> Turn {
-    let from = unit(sub(REST[b], REST[a]));
+/// The turn of a bone that rests along `from`, whose hinge is `rest`, to a
+/// new direction and hinge.
+fn aim(from: V3, rest: V3, dir: V3, hinge: V3) -> Turn {
+    let from = unit(from);
     let square = |d: V3, h: V3| unit(sub(h, scale(d, dot(h, d))));
     let dir = unit(dir);
     Turn::onto(from, square(from, rest), dir, square(dir, hinge))
@@ -341,8 +342,8 @@ impl Skeleton {
                     let lengths = [length(build.reach(bone(FORE))), length(build.reach(bone(HAND)))];
                     let [joint, end, hinge] = two_bones(shoulder, at, lengths, elbow);
                     let rest = [-1., 0., 0.];
-                    set(&mut out, bone(UPPER), aim(bone(UPPER), bone(FORE), rest, sub(joint, shoulder), hinge));
-                    let fore = aim(bone(FORE), bone(HAND), rest, sub(end, joint), hinge);
+                    set(&mut out, bone(UPPER), aim(build.reach(bone(FORE)), rest, sub(joint, shoulder), hinge));
+                    let fore = aim(build.reach(bone(HAND)), rest, sub(end, joint), hinge);
                     set(&mut out, bone(FORE), fore);
                     let turned = fore.after(&Turn::y(sign * twist)).after(&Turn::z(-sign * bend));
                     set(&mut out, bone(HAND), turned);
@@ -357,8 +358,8 @@ impl Skeleton {
             let pole = Turn::y(0.5 * (foot.yaw + s.pelvis[1]) + sign * s.knees[side]).apply([0., 0.35, 1.]);
             let [knee, end, hinge] = two_bones(hip, foot.at, build.shanks(), pole);
             let rest = [1., 0., 0.];
-            set(&mut out, bone(THIGH), aim(bone(THIGH), bone(SHIN), rest, sub(knee, hip), hinge));
-            set(&mut out, bone(SHIN), aim(bone(SHIN), bone(FOOT), rest, sub(end, knee), hinge));
+            set(&mut out, bone(THIGH), aim(build.reach(bone(SHIN)), rest, sub(knee, hip), hinge));
+            set(&mut out, bone(SHIN), aim(build.reach(bone(FOOT)), rest, sub(end, knee), hinge));
             let flat = Turn::y(foot.yaw).after(&Turn::x(foot.pitch));
             set(&mut out, bone(FOOT), flat);
             set(&mut out, bone(TOES), flat.after(&Turn::x(-foot.toes)));
@@ -424,7 +425,8 @@ mod tests {
         let s = Skeleton::new(&Build::PLAIN, &upright(&Build::PLAIN));
         for i in 0..BONES {
             // The leg is a shade bent, for the two bones are never in line.
-            near(s.at[i], REST[i], 0.004);
+            // Hands turn a little further in than at rest.
+            near(s.at[i], REST[i], 0.006);
         }
         let mut rows = vec![];
         s.write(&Build::PLAIN, &mut rows);

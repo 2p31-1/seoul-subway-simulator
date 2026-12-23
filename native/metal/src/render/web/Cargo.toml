@@ -19,7 +19,7 @@ path = "main.rs"
 oracle = ["seoul-port/oracle"]
 
 [[example]]
-name = "crowd"
+name = "people"
 required-features = ["oracle"]
 
 # 성능 측정. scripts/perf/native.mjs가 부른다.

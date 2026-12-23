@@ -1,7 +1,9 @@
-//! Builds one figure straight into the vertex arrays the renderer uploads.
-//! Every transform rounds the stored numbers to f32, as the web's does, so
-//! the steps may not be folded into one matrix.
-use crate::geom::{Geometry, Has, Vertex};
+//! Builds one piece of a person straight into the vertex arrays the renderer
+//! uploads, with the bones that carry each vertex and the zone that colours
+//! it. Pieces are modelled on the resting figure of `rig`.
+use super::rig::{self, BONES, REST, Zone, arm, leg};
+use crate::geom::{Extra, Geometry, Has, Vertex};
+use std::collections::HashMap;
 use seoul_math::{cos, pow, sin};
 use std::f64::consts::PI;
 
@@ -9,11 +11,94 @@ pub type Point = [f64; 3];
 /// Position and brightness of one vertex.
 pub type Sample = [f64; 4];
 
-/// The geometry of one outfit and pose, as far as it is built.
-#[derive(Default)]
+/// The bones that share out the vertices of a part, by where they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grip {
+    /// One bone carries it all.
+    Bone(usize),
+    /// Pelvis to head, the shoulders and the hem over the thighs.
+    Trunk,
+    /// Of a side, 0 for the left.
+    Arm(usize),
+    Leg(usize),
+    /// A trouser leg, which leaves the foot free.
+    Shank(usize),
+}
+/// Up to three bones and their shares.
+pub type Share = ([u8; 3], [f32; 3]);
+
+/// Along a chain of bones the share passes from one to the next around the
+/// joint between them, over the given half width.
+fn chain(p: Point, bones: &[usize], widths: &[f64], out: &mut [f64; BONES]) {
+    let mut rest = 1.;
+    for (i, w) in widths.iter().enumerate() {
+        let (a, b) = (bones[i], bones[i + 1]);
+        let next = bones.get(i + 2).copied();
+        let into = unit(sub(REST[b], REST[a]));
+        let dir = unit(rig::add(into, next.map_or(into, |n| unit(sub(REST[n], REST[b])))));
+        let t = rig::ease(rig::dot(sub(p, REST[b]), dir) / w * 0.5 + 0.5);
+        out[a] += rest * (1. - t);
+        rest *= t;
+    }
+    out[bones[widths.len()]] += rest;
+}
+impl Grip {
+    fn share(self, p: Point) -> Share {
+        let mut all = [0.; BONES];
+        match self {
+            Self::Bone(b) => all[b] = 1.,
+            Self::Arm(s) => {
+                let bones = [arm(s, 0), arm(s, 1), arm(s, 2), arm(s, 3), arm(s, 4)];
+                chain(p, &bones, &[0.055, 0.045, 0.018, 0.014], &mut all);
+            }
+            Self::Leg(s) => {
+                let bones = [rig::PELVIS, leg(s, 0), leg(s, 1), leg(s, 2), leg(s, 3)];
+                chain(p, &bones, &[0.075, 0.06, 0.03, 0.02], &mut all);
+            }
+            Self::Shank(s) => chain(p, &[rig::PELVIS, leg(s, 0), leg(s, 1)], &[0.075, 0.06], &mut all),
+            Self::Trunk => {
+                let bones = [rig::PELVIS, rig::SPINE, rig::CHEST, rig::NECK, rig::HEAD];
+                chain(p, &bones, &[0.06, 0.07, 0.045, 0.04], &mut all);
+                let s = usize::from(p[0] < 0.);
+                let out = p[0].abs();
+                // Cloth over the shoulder gives way to a raised arm.
+                let up = rig::ease((p[1] - 1.16) / 0.16) * rig::ease((out - 0.05) / 0.09) * all[rig::CHEST];
+                let far = 0.55 * rig::ease((out - 0.125) / 0.06);
+                all[rig::CHEST] -= up;
+                all[arm(s, 0)] += up * (1. - far);
+                all[arm(s, 1)] += up * far;
+                // The hem rides on the thighs.
+                let low = 0.8 * rig::ease((0.945 - p[1]) / 0.13) * all[rig::PELVIS];
+                let left = rig::ease(p[0] / 0.16 + 0.5);
+                all[rig::PELVIS] -= low;
+                all[leg(0, 0)] += low * left;
+                all[leg(1, 0)] += low * (1. - left);
+            }
+        }
+        let mut order: Vec<usize> = (0..BONES).collect();
+        order.sort_by(|a, b| all[*b].total_cmp(&all[*a]));
+        let sum: f64 = order[..3].iter().map(|i| all[*i]).sum();
+        ([0, 1, 2].map(|i| order[i] as u8), [0, 1, 2].map(|i| (all[order[i]] / sum) as f32))
+    }
+}
+
+/// The bones of a vertex from elsewhere.
+pub fn share_of(grip: Grip, p: Point) -> Share {
+    grip.share(p)
+}
+
+/// One piece, as far as it is built.
 pub struct Figure {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
+    /// What each vertex was made as.
+    marks: Vec<(Zone, Grip)>,
+    now: (Zone, Grip),
+}
+impl Default for Figure {
+    fn default() -> Self {
+        Self { vertices: vec![], indices: vec![], marks: vec![], now: (Zone::Fixed, Grip::Trunk) }
+    }
 }
 
 /// Column-major.
@@ -104,6 +189,10 @@ impl Part<'_> {
         let (c, s) = (cos(angle), sin(angle));
         self.transform([c, 0., -s, 0., 1., 0., s, 0., c], [0.; 3])
     }
+    /// Takes the axes to three directions square to each other.
+    pub fn frame(self, x: Point, y: Point, z: Point) -> Self {
+        self.transform([x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]], [0.; 3])
+    }
     /// Turns straight up into the unit vector `to`.
     pub fn aim(self, to: Point) -> Self {
         self.transform(from_up(to), [0.; 3])
@@ -125,9 +214,21 @@ impl Figure {
     pub fn vertices(&self) -> usize {
         self.vertices.len()
     }
-    pub fn build(self) -> Geometry {
-        let has = Has { normal: true, uv: false, color: true };
-        Geometry { vertices: self.vertices, indices: self.indices, has, ..Geometry::default() }
+    /// What the parts from here on are. Only `Zone::Fixed` keeps a colour of
+    /// its own; the others are shaded white.
+    pub fn next(&mut self, zone: Zone, grip: Grip) -> &mut Self {
+        self.mark();
+        self.now = (zone, grip);
+        self
+    }
+    fn mark(&mut self) {
+        self.marks.resize(self.vertices.len(), self.now);
+    }
+    pub fn build(mut self) -> Geometry {
+        self.mark();
+        let shares: Vec<Share> = self.vertices.iter().zip(&self.marks).map(|(v, m)| m.1.share(load(v.position))).collect();
+        let zones: Vec<u8> = self.marks.iter().map(|m| m.0 as u8).collect();
+        dressed(self.vertices, self.indices, &shares, &zones)
     }
     /// The part that starts at a vertex.
     pub fn from(&mut self, start: usize) -> Part<'_> {
@@ -302,6 +403,7 @@ impl Figure {
     /// Sweep compressed and flared cloth sections between joint centres.
     /// Rings are position, radius, brightness and fold; the folds break the
     /// silhouette at flexion creases.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn fabric(&mut self, color: u32, from: Point, to: Point, rings: &[[f64; 4]]) {
         let axis = sub(to, from);
         let len = length(axis);
@@ -314,4 +416,77 @@ impl Figure {
         .aim(unit(axis))
         .translate(from[0], from[1], from[2]);
     }
+}
+
+/// A mesh with the attributes the shader of the riders reads.
+fn dressed(vertices: Vec<Vertex>, indices: Vec<u32>, shares: &[Share], zones: &[u8]) -> Geometry {
+    let bones = shares.iter().zip(zones).flat_map(|(s, z)| [s.0[0], s.0[1], s.0[2], *z].map(f32::from)).collect();
+    let weights = shares.iter().flat_map(|s| s.1).collect();
+    let extra = vec![Extra::f32("riderBones", 4, bones), Extra::f32("riderWeights", 3, weights)];
+    let has = Has { normal: true, uv: false, color: true };
+    Geometry { vertices, indices, has, extra, ..Geometry::default() }
+}
+
+/// The same piece with fewer triangles, for people further away: vertices
+/// within a cell of `size` metres that move and look alike become one.
+pub fn coarser(g: &Geometry, size: f64) -> Geometry {
+    use crate::geom::ExtraData;
+    let [ExtraData::F32(bones), ExtraData::F32(weights)] = [&g.extra[0].data, &g.extra[1].data] else {
+        unreachable!("a piece of a person has bones");
+    };
+    let mut cells: HashMap<([i32; 3], u8, u8, i8), usize> = HashMap::new();
+    let mut sums: Vec<([f64; 9], f64, usize)> = vec![];
+    let to: Vec<usize> = g
+        .vertices
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let at = v.position.map(|x| (x as f64 / size).round() as i32);
+            // The two sides of a thin part stay apart.
+            let face = (0..3).max_by(|a, b| v.normal[*a].abs().total_cmp(&v.normal[*b].abs())).unwrap();
+            let face = if v.normal[face] < 0. { -1 - face as i8 } else { face as i8 };
+            let k = *cells.entry((at, bones[i * 4] as u8, bones[i * 4 + 3] as u8, face)).or_insert_with(|| {
+                sums.push(([0.; 9], 0., i));
+                sums.len() - 1
+            });
+            let s = &mut sums[k];
+            for j in 0..3 {
+                s.0[j] += v.position[j] as f64;
+                s.0[3 + j] += v.normal[j] as f64;
+                s.0[6 + j] += v.color[j] as f64;
+            }
+            s.1 += 1.;
+            k
+        })
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut indices = vec![];
+    for t in g.indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| to[i as usize] as u32);
+        if a == b || b == c || a == c {
+            continue;
+        }
+        let turned = if a < b && a < c { [a, b, c] } else if b < c { [b, c, a] } else { [c, a, b] };
+        if seen.insert(turned) {
+            indices.extend(turned);
+        }
+    }
+    let vertices = sums.iter().map(|(s, n, _)| Vertex {
+        position: store([s[0] / n, s[1] / n, s[2] / n]),
+        normal: store(unit([s[3], s[4], s[5]])),
+        color: store([s[6] / n, s[7] / n, s[8] / n]),
+        ..Vertex::default()
+    });
+    let shares: Vec<Share> = sums
+        .iter()
+        .map(|s| {
+            let i = s.2;
+            (
+                [bones[i * 4] as u8, bones[i * 4 + 1] as u8, bones[i * 4 + 2] as u8],
+                [weights[i * 3], weights[i * 3 + 1], weights[i * 3 + 2]],
+            )
+        })
+        .collect();
+    let zones: Vec<u8> = sums.iter().map(|s| bones[s.2 * 4 + 3] as u8).collect();
+    dressed(vertices.collect(), indices, &shares, &zones)
 }
