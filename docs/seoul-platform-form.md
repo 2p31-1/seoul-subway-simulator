@@ -20,7 +20,18 @@
 | girder, girderPitch | 평천장 아래 격자로 걸린 보의 색과 가로보의 간격. 적지 않으면 5.6 m |
 | stud, studRows | 바닥에 놓인 어두운 돌판의 색. studRows면 승강장을 따라 두 줄로 엇갈려 놓는다(삼산체육관, 굴포천). 간격은 추정이다. |
 | lane | 승강장을 따라 놓인 점자길의 색. 막대 네 줄로 그린다. 하계, 태릉입구, 군자, 건대입구, 산성, 모란은 희고 이수는 누렇다. |
-| laneFoot | 점자길이 승강장을 다 따라가지 않고 계단 발치에서 이 거리만큼 나온 뒤 문 쪽으로 꺾인다. 먹골 4.2 m, 신풍과 천왕 5 m, 산곡 3 m는 추정이다. |
+| mirror | 바닥이 거울처럼 닦여 천장 등이 하나씩 비친다. 까치울~부평구청 아홉 역 사진([까치울](https://commons.wikimedia.org/wiki/File:Kkachiul_station_platform_20121030_1452.jpg), [춘의](https://m.blog.naver.com/digmon2001/220027742815), [삼산체육관](https://m.blog.naver.com/gtree5115/224436008200), [부평구청](https://commons.wikimedia.org/wiki/File:Bupyeongguoffice-Seoul7-20121030-1.JPG))에서 보았고 산곡과 석남, 별내선은 같은 돌이지만 비치지 않는다. |
+| laneFoot | 점자길이 승강장을 다 따라가지 않고 계단 발치에서 이 거리만큼 나온 뒤 문 쪽으로 꺾인다. 먹골 4.2 m, 중화 4.6 m, 어린이대공원 4 m, 신풍과 천왕 5 m, 산곡 3 m는 추정이다. |
+| down | 섬 가운데에서 다른 노선으로 내려가는 계단. 역 가운데에서 노선 끝 쪽으로 잰 첫 단의 거리다. 복정 38 m는 추정이다. |
+| tilt | 벽이 위로 갈수록 뒤로 기울었다가 천장 쪽으로 휘어 돌아오고 그 틈에 조명 줄이 있다. |
+| barrel | 계단 앞 넓은 구역의 얕은 둥근 천장. 값은 계단 발치에서 잰 길이(m)이고 폭은 계단과 같다. 매입등이 두 줄로 박히고 통로 쪽 끝에 보가 지난다. |
+| after | 계단 발치의 각기둥과 같은 줄에서 계단 뒤로 이어지는 원기둥의 수. 색이 각기둥과 다르면 afterColor에 적는다. |
+| drum | 계단 발치에 각기둥 대신 원기둥이 있고 계단 앞으로 이만큼(m) 나와 선다. |
+| flight | 섬 가운데 계단의 폭과, 계단 앞 양옆에 선 네모 기둥까지의 거리. 거리를 적지 않으면 네모 기둥이 없다. |
+| lift | 계단 옆 에스컬레이터. true면 섬에서는 양쪽, 상대식에서는 벽 쪽 하나, pair는 상대식의 통로 쪽 둘, one은 섬에서 한쪽에만 하나다. |
+| beside | 상대식 승강장의 계단 옆에 선 네모 기둥의 색. 계단 앞뒤의 기둥은 원기둥 그대로다. |
+| pit | 상대식 승강장의 벽 쪽에서 아래로 내려가는 계단. 승강장의 방향, 첫 단의 거리, 내려가는 쪽의 순서로 적고 거리는 노선 끝 쪽이 양수다. |
+| hall | 벽이 뒤로 물러나 승강장이 넓은 홀로 트이는 구간. 승강장의 방향, 노선의 어느 끝인지, 역 가운데에서 잰 시작과 끝, 승강장 끝에서 잰 깊이의 순서로 적는다. |
 | coveFrom | cove 천장이 뒷벽에서 휘기 시작하는 높이. 적지 않으면 2.75 m이고 산성은 2.3 m로 추정했다. |
 | squares | 얕은 원통 천장이나 cove에 승강장 방향 줄눈을 더해 네모난 판으로 보이게 한다. 하계와 산성. |
 | stone | speckle 바닥의 색. speckle은 줄눈이 옅은 점박이 화강석이고 상도와 산성에 쓴다. |
@@ -48,7 +59,9 @@
 | tube | false이면 안전문 위의 이어진 형광등이 없다. |
 | lean | 굴로 판 승강장처럼 역명판 위부터 벽이 안쪽으로 휘어 천장으로 이어진다. 값은 곡면이 차지하는 폭(m)이다. 휘는 높이와 폭은 사진 추정이다. |
 | crown | 벽에서 안전문 위까지 한 번에 넘어가는 둥근 굴. 값은 안전문 위 천장보다 가운데가 솟은 높이(m)이다. |
-| bay | 벽 쪽과 안전문 쪽에 낮은 띠가 있고 그 사이가 둥글게 솟은 천장. 값은 솟은 높이(m)이다. 양쪽 입술 뒤에 간접등이 있다. |
+| tiled | true이면 솟은 굴 천장 아래의 벽을 큰 판 대신 타일 벽으로 둔다. |
+| lampAt | 상대식 승강장의 안쪽 등 한 줄을 벽에서 띄운 거리(m) |
+| bay | 벽 쪽과 안전문 쪽에 낮은 띠가 있고 그 사이가 둥글게 솟은 천장. 값은 솟은 높이(m)이다. 양쪽 입술 뒤에 간접등이 있고, 짧은 등이 꼭대기와 두 띠에 한 줄씩 있다. |
 | slots | 평천장의 긴 판이 선로와 나란히 놓였을 때 그 어두운 줄눈의 간격(m). 0.6 m는 추정이다. |
 | doorLines, doorLineWidth | 문 쪽 통로와 기둥 사이를 잇는 바닥 돌 띠의 색과 폭(m, 기본 0.4). |
 | dots | 통로를 따라 엇갈려 놓은 어두운 돌 한 장짜리 무늬의 색. |
@@ -186,7 +199,7 @@
 | 7호선 중계 | 분홍 돌바닥에 한 줄로 이어지고 8.4 m마다 가로지르는 흰 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-714-Junggye-station-platform-20181122-141446.jpg) |
 | 7호선 철산 | 승강장을 가로지르는 회갈색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-747-Cheolsan-station-platform-20191023-161824.jpg) |
 | 8호선 강동구청 | 두 줄씩 만나는 갈색 돌 띠와 만나는 자리의 검은 돌, 천장 아래 상자 모양 보 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-platform-20181125-124856.jpg) [2](https://m.blog.naver.com/simbumgi0723/221812490942) |
-| 8호선 장지 | 계단 앞 9 m에 깔린 회색 판과 검은 가로 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
+| 8호선 장지 | 계단 앞 9 m에 통로 쪽으로 깔린 회색 판과 검은 가로 띠. 폭 1.6 m와 띠 간격 1.5 m는 추정 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
 | 7호선 면목 | 회색 가로 돌 띠와 선로 사이의 옅은 녹색 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg) |
 | 7호선 숭실대입구 | 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20200905_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 7호선 보라매 | 길이 방향 한 줄과 가로 방향의 푸른 회색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-platform-20191023-150948.jpg) |
@@ -216,7 +229,11 @@
 
 넓은 역은 계단도 넓다. 사진에서 약 3 m인 역이 많아 기둥 줄과 벽 사이에 들어가는 만큼 최대 2.9 m로 그린다.
 
-5·6호선 천장 색은 켜진 등 아래에서 찍은 사진의 값이다. 약수(2장), 화랑대, 석계, 고덕 사진에서 천장은 벽 밝기의 0.40~0.64배(중앙값 0.41)였고 화면은 약 0.3배여서, 색을 역별 자료에서 읽는 천장만 1.5배 밝게 했다. 95개 역의 사진과 화면을 견주면 천장 밝기의 중앙값은 120과 118로 비슷하지만, 빨강과 파랑의 차이는 사진 14, 화면 32였다. 그래서 색기를 5분의 3 뺐다. 사진마다 노출과 색온도가 달라 역 하나하나의 색을 잰 값은 아니다.
+5·6호선 천장 색은 켜진 등 아래에서 찍은 사진의 값이다. 약수(2장), 화랑대, 석계, 고덕 사진에서 천장은 벽 밝기의 0.40~0.64배(중앙값 0.41)였고 화면은 약 0.3배여서, 색을 역별 자료에서 읽는 천장만 1.5배 밝게 했다. 95개 역의 사진과 화면을 견주면 천장 밝기의 중앙값은 120과 118로 비슷하지만, 빨강과 파랑의 차이는 사진 14, 화면 32였다. 그래서 색기를 5분의 3 뺐다. 사진마다 노출과 색온도가 달라 역 하나하나의 색을 잰 값은 아니다. 여의나루의 옅은 녹색, 충정로의 연두색, 하남검단산과 상일동의 흰 회색은 따로 고쳤다. 상일동은 사진 한 장, 나머지는 여러 장에서 보았다.
+
+까치산은 연두빛이 도는 흰 타일 벽에 폭 0.55 m쯤의 갈색 돌기둥이 끼어 있고 그 위에서 천장이 솟는다. 사진 넉 장에서 보았고 돌기둥 간격 4.7 m는 추정이다.
+
+영등포시장과 아차산은 승강장 안쪽 등이 끊어지지 않고 이어진다(`lampLine`). 아차산의 등은 벽 바로 위로 지나간다(`lampAt`, 벽에서 0.6 m로 추정). 양평과 행당은 짧은 등의 간격이 좁고(`lampPitch`), 거여의 짧은 등은 선로에 직각이다.
 
 - 계단은 사진처럼 승강장 쪽이 트이고 난간만 있다. 상대식에서는 벽에 붙는다. 섬식의 계단도 같은 모양으로 그렸으나 옆이 트인 사진은 [부천종합운동장](https://commons.wikimedia.org/wiki/Category:Bucheon_Stadium_station)에서만 보았다.
 - 고속터미널, 부천종합운동장, 신중동, 부천시청, 삼산체육관, 굴포천, 산곡은 계단 옆에 에스컬레이터가 있다(`lift`). 폭 1.3 m와 대수는 추정이다.
@@ -226,9 +243,22 @@
 - 승강장 사진에 기둥이 보이지 않는 역은 기둥을 세우지 않는다(`posts: none`): 내방, 이수, 장승배기, 신대방삼거리, 남구로, 가산디지털단지, 상동, 산곡, 산성, 신흥. 장승배기와 신대방삼거리는 한쪽 끝 사진만 있어 추정이다.
 - 1996~2000년에 연 구간의 평천장 역은 안전문 위에서 천장이 둥글게 휘어 내려오고 그 안쪽 끝을 형광등 줄이 따라간다(`eave`). 강남구청, 논현, 숭실대입구, 상도, 신풍, 남구로, 철산, 광명사거리, 문정, 장지 사진에서 보았고 나머지는 같은 모양으로 추정했다. 휜 부분의 폭 약 0.8 m도 추정이다.
 - 학동, 신풍, 남구로, 문정, 복정의 천장은 폭 0.6 m, 길이 2.8 m쯤 되는 판이 승강장 방향으로 놓인다(`plank`). 치수는 추정이다.
-- 강남구청, 논현, 상도, 신풍, 대림, 철산, 장지, 단대오거리는 계단 발치에 각기둥 하나만 둔다(`posts: foot`).
+- 복정은 섬 가운데에서 모란 쪽으로 [수인분당선 환승 계단](https://commons.wikimedia.org/wiki/File:20211113_8%ED%98%B8%EC%84%A0-%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%ED%99%98%EC%8A%B9%EA%B3%84%EB%8B%A8.jpg)이 내려간다. 흰 타일 벽, 천장까지 닿는 끝벽, 난간, 둘레의 흰 네모 기둥, 네 칸짜리 갈아타는 곳 안내판은 사진을 따랐다. 계단의 자리, 26단, 폭 2.2 m는 추정이다. 아래 환승 통로와 수인분당선 승강장은 이어 만들지 않았다(`stations/transfer-stairs.ts`).
+- 천호의 암사 방면 승강장은 암사 쪽 끝에서 넓은 홀로 트인다. 흰 판을 두른 굵은 네모 기둥이 두 줄로 서고 안쪽 벽 앞에서 5호선으로 계단이 내려간다([모란 쪽을 본 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-811-Cheonho-station-platform-20180914-133038.jpg), [2026년 답사](https://m.blog.naver.com/vividgreen3/224438220650)). 어느 쪽 끝인지는 5호선이 역 가운데에서 암사 쪽으로 58 m 떨어진 곳을 가로지르는 것으로 정했다. 홀의 길이 28 m와 깊이 15 m, 기둥 폭 1.9 m와 간격 9.5 m, 계단의 자리와 방향은 추정이다(`stations/wide-hall.ts`).
+- 석남은 벽이 뒤로 기울었고([1](https://m.blog.naver.com/digmon2001/222383744710) [2](https://mediahub.seoul.go.kr/archives/2001969)) 계단은 벽 쪽, 에스컬레이터 두 대는 승강장 쪽에 있다(`"lift":"pair"`). 벽이 기운 깊이 0.7 m, 승강장 폭 7.6 m, 점자길 자리는 사진 한두 장으로 어림했다. 종착역 안내판과 벽에 세운 짙은 광고판은 없다.
+- 부평구청은 벽과 계단 사이에 초록 유리 에스컬레이터가 있다([1](https://m.blog.naver.com/gtree5115/224486756249) [2](https://m.blog.naver.com/digmon2001/222381841330)). 폭은 5.8 m로 적었던 것을 기둥 뒤 벽까지 다시 어림해 6.6 m로 고쳤다.
+- 건대입구의 석남 방면 승강장에는 벽 쪽에 [유리 난간을 두른 내려가는 계단](https://commons.wikimedia.org/wiki/File:727_KonUniv_Platform_for_Onsu.JPG)이 있다. 사진에서 난간으로 막힌 끝이 앞쪽이어서 석남 쪽으로 내려간다고 보았다. 역 가운데에서 45 m라는 자리와 폭 2.4 m는 추정이다.
+- 7·8호선 지하역의 계단 아래는 벽과 같은 마감으로 막는다. 옆면은 [석촌](https://commons.wikimedia.org/wiki/File:Songpasta03.jpg), 문이 달린 뒷벽은 태릉입구([1](https://commons.wikimedia.org/wiki/File:Taerungsta03.jpg), [2](https://m.blog.naver.com/gtree5115/224523539701))를 보고 다른 역에도 같은 모양을 썼다. 문의 자리와 크기는 추정이다(`stations/stair-walls.ts`).
+- 강남구청, 논현, 상도, 신풍, 대림, 철산, 장지, 단대오거리는 계단 발치에 기둥 하나를 둔다(`posts: foot`).
+- 신풍([1](https://m.blog.naver.com/digmon2001/220938739731))과 논현([1](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg))은 각기둥과 같은 줄에 원기둥이 네 개 넘게 이어진다. 여섯 개와 넓은 구간의 끝 36 m, 논현의 폭 7.6 m는 사진 추정이다. 단대오거리([1](https://m.blog.naver.com/gtree5115/224275187240))는 초록 타일 원기둥 하나가 계단 앞에 서 있고 거리 3.4 m는 추정이다.
+- 산성은 굴로 판 승강장이라 역명판 위부터 벽이 안쪽으로 휘어 천장으로 이어진다(`lean` 2.8, [1](https://commons.wikimedia.org/wiki/File:Sanseong_Stn._platform.jpg), [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-821-Sanseong-station-platform-20181124-125726.jpg)). 폭 2.8 m는 사진 추정이다.
+- 장지는 계단이 벽에서 각기둥까지 꽉 차고, 계단 앞 벽 쪽 천장만 둥글게 솟아 매입등이 두 줄로 박혀 있다. 계단을 지나면 각기둥과 같은 줄에 벽과 같은 청록 타일 원기둥이 이어진다([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg)). 둥근 천장의 길이 12 m와 솟음 0.62 m, 원기둥 세 개, 폭 5.8 m와 4.4 m는 사진 추정이다.
+- 가락시장의 모란 방면 벽에는 역명판 오른쪽에 [주황색 3호선 갈아타는 곳 판](https://m.blog.naver.com/gtree5115/223511112473)이 붙는다. 분홍 띠 바로 위이며 역명판 그림에 함께 넣었다.
 - 광명사거리는 장암 방면 섬에만 흰 타일 원기둥과 초록 곡면 역명판이 있고 석남 방면에는 기둥이 없다(`facing`).
 - 송파, 학동, 숭실대입구, 신풍, 암사, 몽촌토성, 문정은 계단 옆에서 기둥 줄 뒤까지 넓고 계단을 지나면 벽이 앞으로 나와 승강장이 좁아진다(`jut`). 나온 벽의 자리와 길이는 추정이다.
+- 먹골([넓은 곳](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Mokgols02.jpg)), 중화([모서리](https://commons.wikimedia.org/wiki/File:Jghwst04.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg)), 용마산([넓은 곳](https://commons.wikimedia.org/wiki/File:Seoul-metro-723-Yongmasan-station-platform-20181123-094014.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Yongmasan_Platform_Review.jpg)), 어린이대공원([모서리](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg)), 반포([1](https://commons.wikimedia.org/wiki/File:Banpost02.jpg), [2](https://commons.wikimedia.org/wiki/File:Banpost04.jpg))도 계단 구역만 넓다. 폭은 사진 추정이다. 반포의 모서리는 실제로 비스듬하지만 직각으로 그린다.
+- 마들([1](https://m.blog.naver.com/gtree5115/224380904636)), 노원([1](https://m.blog.naver.com/gtree5115/224364645939)), 보라매([1](https://m.blog.naver.com/gtree5115/224477776296))는 기둥이 섬 한가운데 한 줄로 서고 계단이 그 줄에 있다. 마들과 보라매는 계단 앞 양옆에 흰 타일 네모 기둥이 있고, 보라매는 계단 오른쪽에 에스컬레이터가 하나 있다([1](https://commons.wikimedia.org/wiki/File:20230322_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 기둥 간격 6.2 m는 공용 모형의 값이고 계단 폭 3.5 m, 3.4 m, 2.4 m는 사진 추정이다.
+- 몽촌토성([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-813-Mongchontoseong-station-platform-20181125-123038.jpg)), 문정([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-818-Munjeong-station-platform-20181124-161232.jpg)), 남한산성입구([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-822-Namhansanseong-station-platform-20181124-132444.jpg)), 수진([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-825-Sujin-station-platform-20181124-143344.jpg))은 계단 옆 기둥만 네모나다(`beside`). 몽촌토성은 초록, 나머지는 흰색이다. 개수는 공용 모형의 간격을 따른다.
 - 5·6호선의 마장, 마곡, 행당, 방이, 거여, 월곡, 화랑대도 같은 모양으로 그린다(`jut`). 마장([사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-platform-20180915-073230.jpg))과 월곡은 벽이 물러나는 모서리가 사진에 보이고, 나머지는 벽 앞을 지난 뒤 기둥 줄이 시작되는 사진에서 추정했다. 거여 사진에서는 기둥이 적어도 열한 개 이어진다.
 - 영등포구청, 천호, 오금, 목동, 광나루는 기둥 줄이 계단 옆에서 끝나지 않고 계속 이어지고 그 뒤가 넓다. 폭 6.6~7 m와 문에서 기둥까지의 거리(`row`)는 0.2 m 타일의 칸 수로 카메라 높이를 잡아 사진에서 어림했다. 좁아지는 구간이 있는지는 사진으로 알 수 없어 넓은 채로 둔다.
 - 신중동, 부천시청, 상동은 문 위에 매입등이 두 줄로 있고 가로 등이 촘촘하다. 상동은 가로 등이 두 줄이다. 굴포천도 가로 등이 촘촘하다. 간격 1.4 m는 사진에서 어림했다.
@@ -240,7 +270,7 @@
 - 상봉 천장은 흰 보 사이가 짙은 철망이라 판 색을 어둡게 했다. 그물눈은 그리지 않았다.
 - 강남구청은 계단 발치에 네모난 대리석 기둥 하나만 있고, 통로 위에 끊기지 않는 형광등 줄이 있다(`lampLine`). 강남구청과 가산디지털단지는 문과 벽 사이, 대림은 벽 가까이에 노란 점자길이 있다. 줄의 자리는 추정이다.
 - 가산디지털단지에는 벽 위가 암벽인 [옛 사진](https://commons.wikimedia.org/wiki/File:746garibong.jpg)이 있으나 2019년과 2026년 사진에는 판벽이라 지금 모습대로 판벽을 둔다.
-- 공릉은 가운데에 옅은 점자길이, 남구로는 가운데에 노란 점자길이 있다. 신풍, 천왕, 산곡의 노란 점자길과 먹골의 흰 점자길은 계단 발치에서 나와 문 앞으로 꺾인다(`laneFoot`). 청담과 보라매, 온수는 섬 양쪽 문 앞에 노란 점자길이 한 줄씩 있다(`laneSides`: 승강장 끝에서 잰 거리). 거리는 추정이다.
+- 공릉은 가운데에 옅은 점자길이, 남구로는 가운데에 노란 점자길이 있다. 신풍, 천왕, 산곡의 노란 점자길과 먹골, 중화([1](https://commons.wikimedia.org/wiki/File:Jghwst04.jpg)), 어린이대공원의 흰 점자길은 계단 발치에서 나와 문 앞으로 꺾인다(`laneFoot`). 청담과 보라매, 온수는 섬 양쪽 문 앞에 노란 점자길이 한 줄씩 있다(`laneSides`: 승강장 끝에서 잰 거리). 거리는 추정이다.
 - 산성은 승강장 뒷벽이 사람 키 위에서 휘어 천장으로 이어지고 네모난 판으로 덮여 있다. 사진의 벽은 화면보다 더 아래에서 휘기 시작하지만 벽에 단 판들과 겹쳐 2.3 m부터 휘게 했다. 또 승강장마다 굴이 따로라 선로 건너편이 노선색 띠를 두른 벽이다(`between`, `betweenBand`). 실제 벽은 위가 안으로 휘지만 두 선로 사이가 좁아 곧게 세웠다.
 - 산성 승강장 벽에는 붉은 음료 자판기와 유리문 달린 빈 병 수거함이 있다(`platform-finish.json`의 `vending`). 놓인 자리는 추정이다.
 - 벽 역명판에 괄호로 적는 병기역명은 사진에서 읽은 역에만 넣었다: [공릉(서울과학기술대)](https://commons.wikimedia.org/wiki/File:Q68708_Gongneung_A01.JPG), [상봉(한국열린사이버대)](https://m.blog.naver.com/digmon2001/224428738484), [면목(서일대입구)](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-sign-20181123-091150.jpg), [숭실대입구(살피재)](https://commons.wikimedia.org/wiki/File:738_Soongsil_Univ.jpg), [대림(구로구청)](https://m.blog.naver.com/digmon2001/221213469494), [몽촌토성(평화의문)](https://m.blog.naver.com/simbumgi0723/223931753299), [잠실(송파구청)](https://commons.wikimedia.org/wiki/File:Jamsil_Station_20241102_004.jpg), [석촌(한솔병원)](https://commons.wikimedia.org/wiki/File:Seoul-metro-815-Seokchon-station-sign-20181125-115234.jpg), [남한산성입구(성남법원·검찰청)](https://m.blog.naver.com/jeon704/222499370209), [단대오거리(신구대학교)](https://m.blog.naver.com/gtree5115/224275187240). 사진을 찍은 뒤 이름이 바뀌었을 수 있다. 상도는 병기역명이 있는 사진과 없는 사진이 모두 있어 넣지 않았다.
@@ -339,6 +369,18 @@
 | 줄이 없는 흰 띠 | 강일부터 하남검단산 | [하남풍산](https://commons.wikimedia.org/wiki/File:%ED%95%98%EB%82%A8%ED%92%8D%EC%82%B0_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) |
 
 왕십리는 문을 새로 단 뒤의 사진을 따른다. 군자는 멀리서 찍은 사진으로만 확인했다.
+
+## 5·6호선 안전문의 유리와 광고 틀
+
+같은 파일의 `doorPanes`가 정한다. 색과 크기는 사진 추정이다.
+
+- 여닫는 문짝에는 가로대가 없고 주의 문구가 눈높이와 발치에 한 번씩 붙는다. 유리 둘레는 가는 청록 테다.
+- 가로대는 문 사이 비상문에만 있다. 6호선과 짙은 띠를 단 5호선 역은 비상문마다 황록색이고, 흰 띠를 단 5호선 역은 문 옆 한 짝에만 옅은 녹색으로 있다.
+- 강일부터 하남검단산까지는 테가 검고 유리가 어둡다. 가로대는 주황색이다.
+- 신내는 2019년에 연 역이라 이 모양을 쓰지 않는다.
+- 불을 켠 광고 틀이 비상문 앞을 덮은 역: 5호선 11역(520, 521, 523, 524, 528, 534, 537, 539, 545, 546, 547)과 6호선 13역(617, 619, 622, 623, 625, 626, 630, 631, 634, 639, 641, 642, 645). 틀은 한 칸 걸러 두고 네 개에 하나는 비워 둔다. 사진에는 일부만 나오므로 놓인 자리와 빈 틀의 수는 추정이다. 그림은 게임에서 만든 광고다.
+- 문 앞 바닥의 노선색 짧은 선은 사진에 없어 뺐다.
+- 벽의 큰 광고판도 사진에 드물어 7·8호선처럼 수를 줄였다.
 
 ## 남은 차이
 

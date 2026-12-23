@@ -94,6 +94,10 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Ansan: the same tiles down the middle of one half, plain slabs elsewhere.
   // Which half they lie in is an estimate.
   'K4/453':{period:0,pieces:[],tiles:0xaab09f,inset:2.1,reach:[-96,8]},
+  // Baengma: dark slabs behind the yellow studs, some three and a half metres
+  // long (353). Their spacing along the track is an estimate.
+  'Kc/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
+  'KcS/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
   // Seoul Station: slanted grey bars inside a dark line, laid as steps.
   'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
 }

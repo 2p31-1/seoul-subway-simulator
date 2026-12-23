@@ -1,10 +1,12 @@
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
+import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
+import {floorFinish} from '../platform-finish.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {access,hood,lid,type X} from './incheon2-underground.ts'
+import {access,hallSill,hood,lid,type X} from './incheon2-underground.ts'
 import {band,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -121,7 +123,7 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
     else hood(b,a,z,x,f,roof,y,{},white)
     ceiling(b,plan,x,width,roof,pale,style.hood,at,run,span,bays,end,beside)
     for(const k of [-1,1])access(b,x,width,f,roof,upper,t=>at(k*(bank+t)),
-      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k)
+      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,dir*k>0&&stationHall(st)?hallSill(f):upper)
     pavement(b,plan,x,width,f,at,run,span,end,beside,bank)
     if(plan.posts)posts(b,plan.posts,x,f,roof,at,end,beside)
 
@@ -250,15 +252,26 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
 export function flat(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number,at:At,end:number,span:Span){
   const sill=f+3.21,skin=tint(0xd2d2d0,3)
   b.sweep('base',a,z,[[x(.05),sill,.4],[x(.05),y+.16,.3]],0x9b9d9e)
-  b.sweep('paint',a,z,[[x(.05),sill,.6],[x(.3),sill,.84],[x(.32),roof,1]],skin)
+  b.sweep('paint',a,z,[[x(.312),f+2.905,.8],[x(.314),sill,.86],[x(.322),roof,1]],skin)
   const p=(t:number,u:number,h:number)=>b.coord(at(t),x(u),h)
   span(-end+.5,end-.5,2.1,t=>b.quad('base',p(t-.007,.306,sill),p(t+.007,.306,sill),p(t+.007,.326,roof),p(t-.007,.326,roof),joint))
+}
+
+/** Whether the lamps show in the floor of the station around `d`. */
+export const mirrors=(b:Batch,d:number)=>floorFinish(b.course.line.code,b.course.nearest(d).stop.code,false)==='paving-gloss'
+
+/** A ceiling light mirrored in the polished floor, fixed below its lamp. */
+export function glint(b:Batch,d:number,x:number,f:number,w:number,l:number,power=5){
+  b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,power),-HALF)
 }
 
 export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<typeof tint>,style:Style['hood'],
   at:At,run:Run,span:Span,bays:Bays,end:number,beside:(t:number,reach?:number)=>boolean,inner=aisle){
   const from=style==='flat'?.32:style==='cove'?.98:.62,deep=plan.curved?width-1.36:width
   const lit=(lo:number,hi:number,u:number,v:number)=>b.sweep('light',lo,hi,[[x(u),roof,.8],[x((u+v)/2),roof,1],[x(v),roof,.82]],pale,1,2.1)
+  const f=roof-3.55,gloss=mirrors(b,at(0))
+  // The unbroken light over the doors lies as one pale streak on the stone.
+  if(gloss&&style!=='flat')run(-end+.3,end-.3,(lo,hi)=>b.sweep('reflection',lo,hi,[[x(1.06),f+.021],[x(1.4),f+.021]],tint(0xffffff,3),.34))
   run(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
   for(const [p,q] of bays)run(p,q,(lo,hi)=>lit(lo,hi,inner,deep))
   const across=(t:number)=>beside(t)?inner:deep
@@ -312,6 +325,7 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
     span(-end+.8,end-.8,pitch,t=>{
       if(u>inner-.3&&beside(t,mouth+.8))return
       const d=at(t),q=x(u)
+      if(gloss)glint(b,d,q,f,...(kind==='disc'?[.3,.34]:kind==='square'?[.57,.8]:kind==='cross'?[1.24,.3]:[.3,1.5]) as [number,number])
       if(kind==='disc'){b.pole('lamp',d,q,roof-.008,.11,.02,0xf4f6ff);return}
       if(kind==='square'){b.box('steel',d,q,roof-.01,.64,.02,.64,0xc6c8c8);b.box('lamp',d,q,roof-.024,.57,.012,.57,0xeef3ff);return}
       const cross=kind==='cross',w=cross?1.24:.3,l=cross?.3:1.24
@@ -413,14 +427,15 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
 
 export function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:Run,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number,inner=aisle){
   const dark=plan.inlay??0x55504e,wide=(t:number)=>beside(t,rail)?inner:width
-  const tile=(t:number,u:number,w:number,l:number,c=dark)=>b.box('granite',at(t),x(u),f+.004,w,.007,l,stone(c,4))
+  const key=mirrors(b,at(0))?'paving-gloss':'granite',shade=(c:number,gain:number)=>key==='granite'?stone(c,gain):c
+  const tile=(t:number,u:number,w:number,l:number,c=dark)=>b.box(key,at(t),x(u),f+.004,w,.007,l,shade(c,4))
   if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
   if(plan.floor==='bands')span(-end+4,end-2,9,t=>{const w=wide(t);tile(t,(w+.8)/2,w-.8,.3,0x3a393b)})
   if(plan.floor==='studs')span(-end+1,end-1,1.2,(t,i)=>{for(let u=1.5+(i&1)*.6;u<wide(t)-.2;u+=1.2)tile(t,u,.1,.1)})
   // Diamonds of pinkish stone, about four slabs each.
   const gem=(t:number,u:number,e:number,c:number)=>{
     const p=(o:number,q:number)=>b.coord(at(t)+o,x(u)+q,f+.006)
-    b.quad('granite',p(-e,0),p(0,e),p(e,0),p(0,-e),stone(c,4.8))
+    b.quad(key,p(-e,0),p(0,e),p(e,0),p(0,-e),shade(c,4.8))
   }
   if(plan.floor==='diamonds')span(-end+1.5,end-1.5,1.8,t=>{for(let u=1.9;u+.88<wide(t);u+=1.8)gem(t,u,.88,0xb79c8f)})
   if(plan.floor==='gems')span(-end+2,end-2,3.6,(t,i)=>{const u=i&1?2.2:4.3;if(u+.7<wide(t))gem(t,u,.7,0x7d4f47)})

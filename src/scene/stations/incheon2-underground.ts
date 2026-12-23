@@ -1,9 +1,12 @@
 import type {Course,Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
+import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
+import {carCentres} from '../spare-cars.ts'
+import {glint} from './fit-out.ts'
 import {band,incheon2,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -55,6 +58,8 @@ const plans:Record<string,Plan>={
   I225:{lamps:[['cross',1.3,4.2],['long',3,4.2],['disc',2.1,4.2]],floor:'bars'},
   I227:{lamps:[],deck:true}
 }
+/** Unyeon lies in an open cutting and has its hall beside the track. */
+export const incheon2Hall=(st:Platform)=>!plans[st.stop.code]?.deck
 export const incheon2Underground=(c:Course,st:Platform)=>
   c.line.code==='Kb'&&!st.outside&&!incheon2(c,st)?plans[st.stop.code]:undefined
 
@@ -68,6 +73,8 @@ const shaft=foot-1.9
 export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   a:number,z:number,f:number,y:number){
   const plan=plans[st.stop.code],dir=b.course.dir
+  // The box over the tracks stays under the floor of the ticket hall.
+  if(stationHall(st))y=Math.min(y,f+steps*rise-.24)
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   // Panel edges and fittings keep their place on the ground in both
   // running directions. Local chainage runs the other way on the return.
@@ -130,10 +137,14 @@ export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Label
       b.box('paint',at(t),x(u)+s*.012,(f+roof)/2+.07,.014,roof-f-.16,.44,tint(0x9dc0d3,2.4))
     }
 
-    hood(b,a,z,x,f,roof,y,plan,white)
+    hood(b,a,z,x,f,roof,y,plan,white,true)
+    doorLamps(b,st,x,s,f,labels.led,near?labels.header:labels.farHeader)
     if(plan.deck)deck(b,a,z,x,width,y,f)
     else ceiling(b,plan,x,width,roof,pale,at,end,run_,span)
-    access(b,x,width,f,roof,upper,at,run_,white,dir)
+    // The stairs climb along the track in both directions, as the ticket hall
+    // does. No photograph tells which end of the platform has them.
+    access(b,x,width,f,roof,upper,t=>st.d+t,(from,to,draw)=>draw(st.d+Math.min(from,to),st.d+Math.max(from,to)),
+      white,1,false,false,stationHall(st)?hallSill(f):upper)
     pavement(b,plan,x,width,f,at,end,span)
 
     if(plan.posts!==undefined)for(const t of [-19.6,-14.5,0,14.5,19.6]){
@@ -206,15 +217,35 @@ export function lid(b:Batch,a:number,z:number,left:number,right:number,h:number,
 
 // The hood leans over the platform from the head of the screen doors. A
 // ribbed grille runs along it. Its back closes the gap to the track box.
-export function hood(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number,plan:{deck?:boolean},white:ReturnType<typeof tint>){
+/** The cover over the screen doors. It carries on from the lintel, or with
+ * `whole` hides it and runs in one piece from the orange strip to the ceiling. */
+export function hood(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number,plan:{deck?:boolean},white:ReturnType<typeof tint>,whole=false){
   const sill=f+3.21,lip=plan.deck?.34:.62,top=plan.deck?f+3.72:roof
   b.sweep('base',a,z,[[x(.05),sill,.4],[x(.05),plan.deck?top:y+.16,.3]],0x9b9d9e)
-  b.sweep('paint',a,z,[[x(.29),sill,.8],[x(.32),sill+.12,.9],[x(.42),top-.1,1],[x(lip),top,1.06]],white)
-  if(plan.deck)b.sweep('paint',a,z,[[x(lip),top],[x(.05),top]],white)
-  if(!plan.deck)for(let i=0;i<3;i++){
-    const h=sill+.05+i*.028,u=.312+i*.008
+  b.sweep('paint',a,z,whole?[[x(.325),f+2.342,.74],[x(.335),f+2.75,.84],[x(.38),f+3.1,.94],[x(plan.deck?.4:.47),top-.1,1],[x(plan.deck?.42:lip),top,1.06]]:
+    [[x(.312),f+2.905,.78],[x(.318),sill,.84],[x(.335),sill+.12,.9],[x(.42),top-.1,1],[x(plan.deck?.43:lip),top,1.06]],white)
+  if(plan.deck)b.sweep('paint',a,z,[[x(.43),top],[x(.05),top]],white)
+  if(whole)b.sweep('base',a,z,[[x(.382),f+3.1],[x(.385),f+3.108]],0x6f7374)
+  else if(!plan.deck)for(let i=0;i<3;i++){
+    const h=sill+.05+i*.028,u=.331+i*.008
     b.sweep('base',a,z,[[x(u),h],[x(u),h+.011]],0x7f8384)
   }
+}
+
+/** A red lozenge lights over every door of Incheon Line 2, and one door of
+ * each car has a small display above it, the others the names (#7992). Sizes are estimates. */
+function doorLamps(b:Batch,st:Platform,x:X,s:number,f:number,led:string,names:string|undefined){
+  for(const car of carCentres(b.course,st))b.course.line.train.doors.forEach((off,i)=>{
+    const d=car-off
+    b.box('red',d,x(.337),f+2.44,.03,.045,.17,0xd8323a)
+    if(i){
+      if(names)b.face(names,d,x(.358),f+2.69,2.22,.37,-s*HALF)
+      return
+    }
+    b.box('paint',d,x(.35),f+2.7,.03,.2,.58,0xb5c43a)
+    b.box('rubber',d,x(.357),f+2.7,.026,.17,.55,0x17181a)
+    b.face(led,d,x(.372),f+2.7,.52,.15,-s*HALF)
+  })
 }
 
 function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<typeof tint>,at:At,end:number,run_:Run,span:Span){
@@ -222,6 +253,8 @@ function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<
   // Diffuse light returned by the floor, fuller between the fixtures.
   const lit=(lo:number,hi:number,u:number,v:number)=>b.sweep('light',lo,hi,[[x(u),roof,.8],[x((u+v)/2),roof,1],[x(v),roof,.82]],pale,1,2.1)
   run_(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
+  const f=roof-3.55
+  if(plan.cove)run_(-end+.3,end-.3,(lo,hi)=>b.sweep('reflection',lo,hi,[[x(1.06),f+.021],[x(1.4),f+.021]],tint(0xffffff,3),.34))
   const mouth=foot-1.9
   for(const k of [-1,1])run_(k*mouth,k*room,(lo,hi)=>lit(lo,hi,inner,width-wash))
   for(let u=1.2;u<inner;u+=1.2)run_(-end,end,(lo,hi)=>b.sweep('paint',lo,hi,[[x(u),roof-.006],[x(u+.012),roof-.006]],0x77797a))
@@ -240,6 +273,7 @@ function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<
       const t=q,o=Math.abs(t)
       if(beyond&&(o<mouth+.7||o>room-.7))return
       const d=at(t),q2=x(u)
+      glint(b,d,q2,f,...(kind==='disc'?[.3,.34]:kind==='cross'?[1.2,.3]:[.3,1.5]) as [number,number])
       if(kind==='disc'){
         b.pole('lamp',d,q2,roof-.008,.11,.02,0xf4f6ff)
         return
@@ -273,10 +307,22 @@ function deck(b:Batch,a:number,z:number,x:X,width:number,y:number,f:number){
   b.sweep('steel',a,z,[[x(3.5),under+.1],[x(3.5),under],[x(4.05),under],[x(4.05),under+.1]],0x8c9092)
 }
 
+/** What the common ticket hall needs to know of a bank of stairs that climbs
+ * along the track from `d`, its middle: the flight, the opening over it and
+ * the one over the escalators that face it. `x` lies in the middle of the
+ * opening, and `width` is all of it. */
+export function bankFlight(d:number,x:number,width:number){
+  const top=d-foot+steps*run
+  return {flight:{d:d-foot+run/2,x,width:width-.22,low:Math.ceil(3.55/rise),count:steps},
+    from:d-shaft,moving:[top+1.9,d+shaft] as [number,number]}
+}
+/** Height at which the ticket hall takes over the lining of the stairs. */
+export const hallSill=(f:number)=>f+steps*rise-.52
+
 // Stairs from one side and a pair of escalators from the other lead to the
 // same landing above. White panels close the space under both flights.
 export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:number,at:At,run_:Run,
-  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false){
+  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false,cut=upper){
   const lo=aisle+.12,hi=width-.12,w=hi-lo,mid=x((lo+hi)/2),hall=f+steps*rise
   const top=-foot+steps*run
   for(let j=0;j<steps;j++){
@@ -335,25 +381,28 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   }
   run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
   if(unlit)return
-  // The opening through the ceiling and the lit hall above it.
+  // The opening through the ceiling and the lit hall above it. It ends at
+  // `cut` where the ticket hall takes over (concourse.ts).
   const mouth=shaft,lit=tint(0xdddcd8,.8)
   run_(-mouth,mouth,(d,e)=>{
     // Its walls are lit from above, out of reach of the platform lights.
-    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),upper,.8]],lit,2)
-    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),upper,.84]],lit,2)
-    b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
-    b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
-    for(let h=roof+.75;h<upper;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)
+    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),cut,.8]],lit,2)
+    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),cut,.84]],lit,2)
+    if(cut===upper){
+      b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
+      b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
+    }
+    for(let h=roof+.75;h<cut;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)
   })
   for(const k of [-1,1]){
-    b.box('paint',at(k*mouth),x((aisle+width)/2),(roof+upper)/2,width-aisle,upper-roof,.05,white)
+    b.box('paint',at(k*mouth),x((aisle+width)/2),(roof+cut)/2,width-aisle,cut-roof,.05,white)
     b.box('steel',at(k*(mouth+.03)),x((aisle+width)/2),roof+.02,width-aisle,.05,.03,0x8e9092)
   }
 }
 
 function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,end:number,span:Span){
   const dark=0x48474a,wide=(t:number)=>Math.abs(t)>foot+.3&&Math.abs(t)<room?width:aisle
-  const tile=(t:number,u:number,w:number,l:number)=>b.box('granite',at(t),x(u),f+.004,w,.007,l,stone(dark,4))
+  const tile=(t:number,u:number,w:number,l:number)=>b.box('paving-gloss',at(t),x(u),f+.004,w,.007,l,dark)
   if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.16)})
   if(plan.floor==='dashes')span(-end+1,end-1,1.6,t=>{
     const i=Math.round(t/1.6)
@@ -368,7 +417,7 @@ function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,end:number,s
     // A dark band winds along the aisle and meets straight ones (I219).
     span(-end+3,end-1,9.6,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
     const lo=Math.min(at(-end+1),at(end-1)),hi=Math.max(at(-end+1),at(end-1)),mid=at(0)
-    b.sweep('granite',lo,hi,[[x(1.68),f+.006],[x(2.06),f+.006]],stone(dark,4),1,1.2,d=>x(.62*Math.sin((d-mid)*Math.PI/9.6))-x(0))
+    b.sweep('paving-gloss',lo,hi,[[x(1.68),f+.006],[x(2.06),f+.006]],dark,1,1.2,d=>x(.62*Math.sin((d-mid)*Math.PI/9.6))-x(0))
   }
   if(plan.floor==='edge')for(const k of [-1,1]){
     const t=k*(room+end)/2
@@ -376,7 +425,7 @@ function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,end:number,s
   }
   // Tactile lines ahead of the first treads.
   for(const k of [-1,1]){
-    const t=k*(foot+1.15+(k>0?.7:0))
+    const t=k*(foot+1.15+(k*(at(1)-at(0))>0?.7:0))
     b.box('bumps',at(t),x((aisle+width)/2),f+.013,width-aisle-.2,.025,.3)
   }
 }

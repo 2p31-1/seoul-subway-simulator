@@ -31,9 +31,9 @@ export const rows:NoiseRow[]=[
   // D0nF5q4J4-s 855–864 s
   ['Kb','검암','검바위',0.224,0.384,1,'greyBands'],
   // D0nF5q4J4-s 894–906 s
-  ['Kb','검암','검바위',0.73,0.953,1,'greyBands'],
+  ['Kb','검암','검바위',0.73,0.953,1,'greyLow'],
   // D0nF5q4J4-s 954–966 s
-  ['Kb','검바위','아시아드경기장',0.05,0.15,1,'greyBands'],
+  ['Kb','검바위','아시아드경기장',0.05,0.15,1,'greyLow'],
   // D0nF5q4J4-s 975–993 s
   ['Kb','검바위','아시아드경기장',0.232,0.417,-1,'grey'],
   // D0nF5q4J4-s 1011–1017 s
@@ -109,5 +109,5 @@ export const rows:NoiseRow[]=[
   // Jt-wJk5vgaQ 144–159 s, RPyeaOIIqRE 1640–1660 s
   ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'parapetRib'],
   // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
-  ['Kk','전대·에버랜드','둔전',0.527,0.602,1,'fieldFence'],
+  ['Kk','전대·에버랜드','둔전',0.552,0.614,1,'fieldFence'],
 ]

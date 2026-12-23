@@ -2,21 +2,45 @@
 // Open cuts between retaining walls (way.ts), every 8 m in one direction:
 //   bare    the wall stands more than 3 m clear of the land behind it (metres of line)
 //   roads   a street or its pavement reaches into the train's way (metres of street)
+//   open    the land stands more than 1 m over everything built beside the line,
+//           where a wall should hold it (metres of line)
 //   buried  land lies on the rails or in the train's way inside the walls
 // One JSON line per route, with --runs one per stretch. Terrain comes from the
 // 64 m elevation grid, so this checks the model only.
 import {routes} from '../../src/seoul/network.ts'
-import {gapAt,outerAxis} from '../../src/scene/way.ts'
+import {MeshBasicMaterial} from 'three'
+import {Batch} from '../../src/scene/geometry.ts'
+import {gapAt,outerAxis,trackSection} from '../../src/scene/way.ts'
 import {walledCut} from '../../src/scene/stations/sindun.ts'
 import {joinOpenings} from '../../src/scene/yard-joins.ts'
+import {arexWestAt} from '../../src/scene/arex-west.ts'
 import {corrected} from '../../src/scene/road-grade.ts'
 import {vergeLand} from '../../src/scene/verge.ts'
 import {scenery} from './audit-sidetracks.mjs'
 
 const options=process.argv.slice(2),keys=options.filter(k=>!k.startsWith('--')),step=8
-const seen=new Set(),sum={walls:0,bare:0,buried:0,roads:0}
+const seen=new Set(),sum={walls:0,bare:0,open:0,buried:0,roads:0}
+// Collect what trackSection builds, without drawing it. Boards are painted on
+// canvases that nobody looks at here.
+const pen=new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k==='width'?10:k==='data'?new Uint8ClampedArray(4):pen,apply:()=>pen,set:()=>true})
+globalThis.document??={documentElement:{lang:'ko'},createElement:()=>({width:1,height:1,style:{},getContext:()=>pen,addEventListener(){}})}
+globalThis.Path2D??=class{moveTo(){}lineTo(){}arc(){}closePath(){}rect(){}addPath(){}bezierCurveTo(){}quadraticCurveTo(){}ellipse(){}roundRect(){}}
+globalThis.Image??=class{}
+const material=new MeshBasicMaterial()
+const kit={tile:new Proxy({},{get:()=>1}),has:key=>key!=='Seoul foliage',material:()=>material,ownSign(){},dropSign(){},sign(){},keep:x=>x,set(){},remove(){},add(){}}
+let built=[]
+const box=Batch.prototype.box
+Batch.prototype.box=function(key,d,x,y,w,h,l,...rest){
+  built.push({a:d-l/2,z:d+l/2,x:()=>[x-w/2,x+w/2],top:y+h/2})
+  return box.call(this,key,d,x,y,w,h,l,...rest)
+}
+Batch.prototype.sweep=function(key,a,z,points,color,tile,step,shift){
+  const xs=points.map(p=>p[0]),l=Math.min(...xs),r=Math.max(...xs)
+  built.push({a,z,x:d=>{const o=shift?.(d)??0;return [l+o,r+o]},top:Math.max(...points.map(p=>p[1]))})
+}
+Batch.prototype.finish=function(){return this}
 for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
-  const land=scenery(key,1),c=land.c,out={key,walls:0,bare:0,buried:0,roads:0,most:0},runs=[]
+  const land=scenery(key,1),c=land.c,out={key,walls:0,bare:0,open:0,buried:0,roads:0,most:0},runs=[]
   vergeLand.set(c,land)
   // As in audit-tunnel-cover: the ground shader interpolates these.
   const masked=(x,z,ground)=>{
@@ -31,6 +55,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     const run=runs.findLast(r=>r.kind===kind)
     if(run&&d-run.to<=step*3){run.to=d;run.size=Math.max(run.size,size)}else runs.push({kind,from:d,to:d,size})
   }
+  let cell=-1
   for(let d=0;d<c.length;d+=step){
     if(c.tunnel(d)||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
     const p=c.frame(d),top=c.surfaceLevel(d)-p.y
@@ -38,6 +63,20 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     const id=Math.round(p.x/12)+','+Math.round(p.z/12)
     if(seen.has(id))continue
     seen.add(id)
+    if(cell!==Math.floor(d/60)){
+      cell=Math.floor(d/60);built=[]
+      trackSection(c,kit,cell*60,Math.min(c.length,cell*60+60))
+    }
+    const loose=Math.max(...[-1,1].map(e=>{
+      if(joinOpenings(c,d,d+.01,e).length)return 0
+      const x=outerAxis(c,d,e),q=(x+e*4.5)*c.layoutSign(d)
+      const earth=land.ground(p.x-p.dz*q,p.z+p.dx*q)-p.y
+      if(earth<1)return 0
+      const held=built.filter(o=>o.a<=d&&o.z>=d&&(([l,r])=>e>0?r>x+1.6&&l<x+4.5:l<x-1.6&&r>x-4.5)(o.x(d)))
+      return earth-Math.max(-1,...held.map(o=>o.top))
+    }))
+    if(loose>1)note('open',d,loose)
+    if(arexWestAt(c,d))continue
     out.walls+=step
     const s=c.layoutSign(d),at=q=>[p.x-p.dz*q*s,p.z+p.dx*q*s],gap=gapAt(c,d)
     const back=Math.max(...[-1,1].map(e=>joinOpenings(c,d,d+.01,e).length?0:top-(land.ground(...at(outerAxis(c,d,e)+e*4.5))-p.y)))
@@ -78,7 +117,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     }
   }
   out.roads=Math.round(out.roads)
-  for(const k of ['walls','bare','buried','roads'])sum[k]+=out[k]
+  for(const k of ['walls','bare','open','buried','roads'])sum[k]+=out[k]
   if(!options.includes('--runs'))console.log(JSON.stringify({...out,most:+out.most.toFixed(1)}))
   else for(const r of runs)console.log(JSON.stringify({key,kind:r.kind,near:c.before(r.from).stop.name,after:Math.round(r.from-c.before(r.from).d),length:r.to-r.from+step,size:+r.size.toFixed(1)}))
 }

@@ -34,5 +34,5 @@ test('Every lift is built once, on the ground and inside its own footprint',()=>
     streetLifts(batch,{ground:x=>.02*x},key)
   }
   assert.equal(shafts,streetLiftRows.length)
-  assert.deepEqual(signs,new Set(['Seoul lift blue','Seoul lift white']))
+  assert.deepEqual(signs,new Set(['Seoul lift blue','Seoul lift white','Seoul lift dark']))
 })

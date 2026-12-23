@@ -1,5 +1,5 @@
 import type {Course,Platform} from '../../course.ts'
-import type {Batch,ProfilePoint} from '../geometry.ts'
+import {HALF,type Batch,type ProfilePoint} from '../geometry.ts'
 import {gapAt} from '../way.ts'
 import {openPaving} from '../platform-finish.ts'
 
@@ -195,6 +195,10 @@ export function passingRails(b:Batch,edge:number,s:number,a:number,z:number,f:nu
       if(marked)b.box('paint',d+o*half,x,f+.98,.062,.16,.062,0xd9a72c)
     }
     for(let j=1;j<14;j++)b.box('steel',d-half+j*half/7,x,f+.57,.016,.74,.016,0x9a9e9d)
+    if(marked&&i%8===3){
+      b.box('steel',d,x+s*.045,f+.66,.02,.64,.86,0xb8bbb9)
+      b.face('caution-plate',d,x+s*.058,f+.66,.84,.62,s*HALF)
+    }
   }
 }
 
@@ -247,6 +251,15 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
       const j=h*5%Math.max(1,n-1),w=h%3?1.2:.6
       b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
     }
+  }else if(id==='P171'){
+    // Ssangyong (#289): dark square frames in a row behind the posts. Their
+    // spacing along the platform is an estimate.
+    const [l,r]=left>0?[right-3.5,right-1.1]:[left+1.1,left+3.5]
+    for(let d=a+4;d<z-4;d+=7.2){
+      for(const o of [-1,1])b.sweep(stone,d+o*.9-.3,d+o*.9+.3,[[l,f+.005],[r,f+.005]],0x55565a,2.12)
+      for(const [u,v] of [[l,l+.6],[r-.6,r]])b.sweep(stone,d-.6,d+.6,[[u,f+.005],[v,f+.005]],0x55565a,2.12)
+      b.sweep(stone,d-.6,d+.6,[[l+.6,f+.005],[r-.6,f+.005]],0x9b8a7b,2.12)
+    }
   }else if(id==='121'){
     // Sinimun (#789, #26742): grey strips cross every 0.9 m both ways.
     const l=left+(left>0?1.25:.5),r=right-(left>0?.5:1.25),n=Math.max(1,Math.round((r-l)/.9)),w=(r-l)/n
@@ -259,11 +272,11 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
 // the one over the entrance higher. The limits along the track are those of
 // the mapped building. It stands clear of the mapped sidings, so its depth
 // and height are estimates.
-export function baebangHall(b:Batch,st:Platform,ground=-1.6){
+export function baebangHall(b:Batch,st:Platform,ground=-1.6,band?:string){
   const s=b.course.dir,near=s*(24.4+gapAt(b.course,st.d)/2),deep=11
   const at=(d:number)=>st.d+s*d,floor=ground-.6
   for(let i=0;i<7;i++){
-    const tall=i===4,p=at(-45+i*8.2),q=at(-45+i*8.2+7.5),a=Math.min(p,q),z=Math.max(p,q),h=tall?11.6:7.8
+    const tall=i===4,p=at(-45+i*8.2),q=at(-45+i*8.2+7.5),a=Math.min(p,q),z=Math.max(p,q),h=ground+(tall?12.6:9.2),mid=ground+7.6
     const line=Array.from({length:9},(_,j):ProfilePoint=>{
       const t=j/8*Math.PI
       return [near+s*deep*(1-Math.cos(t))/2,h-2.6+2.6*Math.sin(t)]
@@ -278,12 +291,13 @@ export function baebangHall(b:Batch,st:Platform,ground=-1.6){
     for(let k=1;k<5;k++)b.box('steel',a+k*(z-a)/5,near+s*(deep+.02),(floor+h-2.6)/2,.05,h-2.6-floor,.05,0x9aa3a6)
     if(i<6){
       const e=at(-45+i*8.2+7.85)
-      b.box('steel',e,near+s*deep/2,(floor+6.2)/2,deep-1.6,6.2-floor,.9,0x6f9d98)
+      b.box('steel',e,near+s*deep/2,(floor+mid)/2,deep-1.6,mid-floor,.9,0x6f9d98)
     }
     if(tall){
       b.box('base',(a+z)/2,near+s*(deep+1.3),ground+3.5,3,.4,12,0xe6e8e8)
       b.box('steel',(a+z)/2,near+s*(deep+.05),ground+1.7,.12,3,6.6,0x3f5a63)
       b.box('base',(a+z)/2,near+s*(deep+2.84),ground+3.5,.06,.55,8,0x2459a8)
+      if(band)b.face(band,(a+z)/2,near+s*(deep+2.875),ground+3.5,4.7,.55,s*HALF)
     }
   }
 }

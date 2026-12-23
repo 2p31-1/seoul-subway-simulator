@@ -2,6 +2,7 @@ import {tint} from '../geometry.ts'
 import {along,crossBoard,ends,type Point,type Shed} from './arex-parts.ts'
 import {bar,mass,type Spot} from './arex-hall-parts.ts'
 import {terminalDome} from './maglev-dome.ts'
+import {airportFront} from './maglev-airport.ts'
 
 // Terminal 1 stop (101), inside the transportation centre. One white lined
 // island between the guideways, which are 13 m apart (OSM). Each track has a
@@ -17,6 +18,7 @@ export function maglevTerminal(s:Shed){
   const {left,right}=aprons[0],m=(left+right)/2,head=f+3.05
   ends(s)
   terminalDome(s)
+  airportFront(s)
   b.sweep('cement',a,z,[[-reach,-1.36],[-reach,-.42],[gap+reach,-.42],[gap+reach,-1.36]],0x8b8c88,2.2)
   const tube=(from:number,to:number,line:Point[],step:number)=>{
     for(let i=1;i<line.length;i++)b.sweep('glass',from,to,[line[i-1],line[i]],0x8fc4b0)

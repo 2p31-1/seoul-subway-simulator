@@ -30,6 +30,10 @@
 
 5~8호선 2기 구간(510~553, 마천 지선, 610~647, 709~750, 810~827)의 벽에는 노선색 띠와 날개 모양 명판을 둔다. 타일을 붙인 상대식 벽의 날개는 바깥쪽 변이 곧고, 섬식 역의 선로 건너편 벽과 응암 순환 구간은 양쪽 변이 뒤로 젖혀진다. 이 구분은 여러 역의 사진에서 본 경향이며 전 역을 하나씩 확인한 것은 아니다. 알약 모양 명판을 쓰는 가산디지털단지와 산성, 기둥에 역명을 단 복정은 사진을 보고 제외했다. 하남·부천·별내 연장 구간은 이 명판을 쓰지 않는다.
 
+5·6호선 벽의 색 띠는 가운데가 바닥에서 1.93 m 높이다. 개화산, 고덕, 증산 사진에서 바닥과 천장 사이의 비율과 타일 줄 수를 세어 1.8~2.1 m로 읽고 그 사이 값을 쓴 추정이다. 날개 모양 명판도 띠에 맞춰 같은 만큼 올라간다. 7·8호선도 같은 높이를 쓴다. 신흥, 숭실대입구, 상도, 가락시장 사진에서 명판의 세로 크기와 벽 밑, 긴 의자 높이를 견주면 1.9~2.2 m로 읽힌다.
+
+신흥과 가산디지털단지는 계단 둘레에 벽과 같은 마감의 네모 기둥이 한 줄로 서고, 계단을 지나면 벽이 그 줄까지 나온다. 신흥은 하늘색 타일, 가산디지털단지는 밝은 석재 판이다. 벽이 나오는 깊이(선로 쪽 끝에서 3.7 m와 4.2 m)와 기둥 간격은 사진의 비율로 잡은 추정이다.
+
 1호선 제기동~종각과 2·3·4호선 1기 구간의 벽에는 노선색 띠와 둥근 캡슐 명판을 둔다([문래](https://commons.wikimedia.org/wiki/File:Seoul-metro-235-Mullae-station-sign-20181121-092320.jpg), [학여울](https://commons.wikimedia.org/wiki/File:Seoul-metro-346-Hangnyeoul-station-sign-20181123-151534.jpg), [숙대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-427-Sookmyung-womens-university-station-sign-20181126-170216.jpg)). 4호선 과천 구간은 띠 없이 명판만 둔다([대공원](https://commons.wikimedia.org/wiki/File:20240909_%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg)). 강남, 3호선 연장 구간과 진접 구간은 제외했다.
 
 줄눈은 텍스처로 그리므로 타일 수가 늘어도 삼각형은 늘지 않는다.
@@ -235,4 +239,4 @@
 - **새로 단장한 역**: 신설동·동대문·종로5가는 벽돌벽을 밝은 돌판으로 바꾸고 긴 의자 대신 낮은 강철 의자를 놓았다([신설동](https://m.blog.naver.com/qkrtmdwns0x/222616673795), [종로5가](https://commons.wikimedia.org/wiki/File:Q79979_Jongno_5-ga_A02.JPG)). 벽 역명판은 파란 테를 두른 네모판이다. 판의 1.36×1.1 m는 사진에서 추정했다.
 - **매단 행선 안내판**: 승강장 번호를 적지 않고 노선 동그라미와 행선만 적는다. 동묘앞·서울역은 흰 바탕, 신설동·종로5가는 짙은 회색 바탕이다([서울역](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_metro%29_002.jpg), [동묘앞](https://commons.wikimedia.org/wiki/File:Dongmyos02.jpg), [신설동](https://m.blog.naver.com/qkrtmdwns0x/222616673795)).
 
-종각은 청량리 방면 승강장 벽이 흰 판으로 바뀌었으나([승강장 2024](https://commons.wikimedia.org/wiki/File:20240413_%EC%A2%85%EA%B0%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)) 아직 양쪽 모두 벽돌로 그린다.
+종각은 청량리 방면 승강장 벽이 흰 판으로 바뀌었으나([승강장 2024](https://commons.wikimedia.org/wiki/File:20240413_%EC%A2%85%EA%B0%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)) 반대쪽은 벽돌이다([2022](https://m.blog.naver.com/qkrtmdwns0x/222702155530)). 모델도 청량리 방면만 판 벽과 네모 역명판으로 그린다. 선로 건너편에 보이는 벽은 타는 쪽과 같은 마감을 쓴다.

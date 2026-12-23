@@ -304,12 +304,25 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
+      // At Daegok the clad columns also flank the stairs.
+      if(stair&&st.stop.code==='K322')for(const o of [-1.41,1.41]){
+        b.pole('base',d,x+s*o,f+1.45,.3,2.9,survey.postColor??0xded6c9)
+        b.pole('steel',d,x+s*o,f+1.46,.304,.018,0x8a8781)
+        b.pole('base',d,x+s*o,f+.05,.32,.1,0x8f8c86)
+      }
       for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0]){
         const top=level(line,post+o)-.2
         if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
         // Munsan: the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
-        if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1)
+        if(row.cladding&&!stair){
+          const stone=typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1
+          b.pole('base',d,x+s*o,f+1.45,.37,2.9,stone)
+          // Two courses of slabs meet at chest height above a low foot
+          // (#4236 Daegok, #1053 Tanhyeon).
+          b.pole('steel',d,x+s*o,f+1.46,.374,.018,0x8a8781)
+          b.pole('base',d,x+s*o,f+.05,.395,.1,0x8f8c86)
+        }
       }
       if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:row.pair?[-pairOf(row),pairOf(row)]:[0])
         b.pole('paint',d,x+s*o,f+.71,.2,1.42,row.skirt)
@@ -321,8 +334,22 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
           const low=(e:number)=>at(e,o,top(o)-row.girder!),high=(e:number)=>at(e,o,top(o)-.06)
           const run=i<bays-1&&!(cut&&Math.abs(d+pitch-access)<clear+.1)?pitch:0
           if(run){
-            b.rod('paint',low(d),low(d+run),.06,paint)
-            for(let j=0;j<4;j++)b.rod('paint',(j%2?low:high)(d+run*j/4),(j%2?high:low)(d+run*(j+1)/4),.034,paint)
+            b.rod('paint',low(d),low(d+run),.08,paint)
+            for(let j=0;j<4;j++)b.rod('paint',(j%2?low:high)(d+run*j/4),(j%2?high:low)(d+run*(j+1)/4),.05,paint)
+            // Pipes fan out from the girder to a chord under the eaves, and
+            // cross the middle between the two girders.
+            const k=Math.sign(o),edge=Math.min(Math.abs(far-post),Math.abs(near-post))-.7
+            const eave=(e:number)=>at(e,k*edge,top(k*edge)-.16)
+            b.rod('paint',eave(d),eave(d+run),.05,paint)
+            for(let j=0;j<2;j++){
+              b.rod('paint',low(d+run*(j+.5)/2),eave(d+run*j/2),.045,paint)
+              b.rod('paint',low(d+run*(j+.5)/2),eave(d+run*(j+1)/2),.045,paint)
+            }
+            if(o>0)for(const j of [0,.5]){
+              const other=(e:number)=>at(e,-o,top(-o)-row.girder!)
+              b.rod('paint',low(d+run*j),other(d+run*(j+.5)),.045,paint)
+              b.rod('paint',low(d+run*(j+.5)),other(d+run*j),.045,paint)
+            }
           }
           const k=Math.sign(o),end=Math.min(Math.abs(far-post),Math.abs(near-post))-.4
           b.rod('paint',at(d,o,f+2.95),at(d,k*end,top(k*end)-.05),.085,paint)
