@@ -219,8 +219,9 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false){
   // So do the extensions of Lines 7 and 8 (25222, 41502, 18674, 18662), but
   // the way out keeps a yellow field there. The first sections of both lines
   // hang white boards with a panel in the line colour (25211, 25403, 26823).
+  // The Sillim line has the same dark boards (45319, 45353, 45247).
   const seven=c.line.code.startsWith('K7'),old=seven&&st.stop.code<'751'||c.line.code.startsWith('K8')&&st.stop.code>='810'
-  const late=!old&&/^K[78]/.test(c.line.code),shade=seven?'#647a3c':old?'#bf3f78':color
+  const late=!old&&/^K[78n]/.test(c.line.code),shade=seven?'#647a3c':old?'#bf3f78':color
   // The Gimpo Goldline has black beams (32860, 32876), and
   // so has the airport railway below ground (24863, 43722).
   const black=c.line.code==='Km'?'#232326':c.line.code==='Ke'?'#2b2d33':c.line.code.startsWith('K9')?'#403e3d':undefined
@@ -367,7 +368,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
   // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
   // Line 7 has olive end panels and caps by now (25218, 25907, 25222, 41502).
   // The Byeollae extension leaves the steel plain (18674, 18662).
-  const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',dark=code==='Kg',gold=code==='Km',shell=0xd98a35
+  const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',dark=code==='Kg',capped=code==='Kn',gold=code==='Km',shell=0xd98a35
   // Korail has blue ends and caps with a tall blue rail over the entry
   // (photographs 18870, 31402, 25605, 31435, 23899, 18893). Yadang has the
   // plain steel ones without a rail (33096, 25431), and some stations of
@@ -407,6 +408,12 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
         b.box('rubber',g+s*.6,x,y+.5,.28,1,.33,0x1d1f22);b.box('rubber',g+s*.3,x,y+1.01,.3,.05,.62,0x1d1f22)
         for(const o of [-1,1])b.box('paint',g+s*.766,x+o*.128,y+.5,.014,.94,.006,0xc22a33)
         b.box(open?'light':'red',g+s*.77,x,y+.84,.075,.075,.008,open?0x35e070:0xffffff)
+      }
+      // Steel with blue tops and a dark panel for the arrow on the Sillim line (32020, 41276, 23719).
+      if(capped){
+        b.box('paint',g+s*.5,x,y+1.01,.33,.06,.24,0x3f68b4)
+        b.box('rubber',g+s*.6,x,y+.7,.275,.2,.012,0x15191b)
+        b.box(open?'light':'red',g+s*.609,x,y+.7,.11,.11,.008,open?0x35e070:0xffffff)
       }
       if(olive){
         b.box('paint',g+s*.6,x,y+.46,.285,.88,.05,0x66763a)

@@ -70,6 +70,20 @@ test('a pair of islands shares one hall with stairs from each, and the Eungam lo
     }
   }
 })
+test('every station of the Sillim line has a hall clear of its lower tunnel roof',()=>{
+  for(const dir of [1,-1])for(const {name} of net.Kn.stops){
+    const {hall,st,m,course,ground}=visit('Kn',name,dir),{batch:b}=m
+    b.add=b.quad=()=>{}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    assert.ok(hall,name);assert.equal(hall.flights.length,m.aprons.length,name)
+    assert.ok(hall.y>4.9&&buried(course,hall,ground),name)
+    const [way]=platformExits(course,st);assert.ok(Math.abs(way.endY-hall.y)<.01,name)
+    // The bored tunnels go on under the open area with 4.53 m of headroom.
+    assert.ok(hall.y-.3>4.53)
+    // The street lies above the hall at every station.
+    assert.ok(st.platformDepth-hall.y>3.5,name)
+  }
+})
 test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang and Shinbundang lines',()=>{
   for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재']])for(const dir of [1,-1]){
     const {m,st,course}=visit(route,name,dir),{batch:b}=m,flat=[]
