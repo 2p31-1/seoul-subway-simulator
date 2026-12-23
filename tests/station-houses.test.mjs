@@ -47,7 +47,7 @@ test('Station houses, forecourts and viaduct storeys read the terrain they stand
       storeys++
     }
     assert.ok(paved>(/Kc[ND]/.test(key)?30:50),`${key} ${dir}: ${paved} paving squares`)
-    assert.equal(storeys,key==='Kf'?2:0)
+    assert.equal(storeys,{Kf:4,Kc:3}[key]??0)
   }
 })
 

@@ -756,7 +756,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(stationHouse(line.code,s.code)){
       // Separate blue letters on the wall or glass, white on the louvres
       // of Dorasan. Some stations have a blue panel and Yangjeong a green one.
-      const panel={K333:'#2468b4',K320:'#2f6cb8',K331:'#2f6cb8',K125:'#2c7a68',K317:'#2560c0',K337:'#5a7fd0',K336:'#2357a5'}[s.code],ink=panel||s.code==='K338'?white:'#2453a8',wide=panel?620:900
+      const panel={K333:'#2468b4',K320:'#2f6cb8',K331:'#2f6cb8',K125:'#2c7a68',K317:'#2560c0',K337:'#5a7fd0',K336:'#2357a5',K123:'#4f8fd6',K126:'#2f68b4',K319:'#2f68b4'}[s.code],ink=panel||s.code==='K338'?white:'#2453a8',wide=panel?620:900
       if(panel){p.fillStyle=panel;p.fillRect(290,0,700,256)}
       label(p,name+'역',640,92,150,wide,ink)
       label(p,english(s)+' Station',640,212,60,wide,ink,600)

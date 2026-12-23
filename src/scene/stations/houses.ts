@@ -12,6 +12,7 @@ import {aerospace,byeollae,cheongpyeong,mediaCity,pyeongnae,toegyewon,wondeok,ya
 import {baengma,goksan,ilsan,munsan,neunggok,pungsan} from './houses-ilsan.ts'
 import {geumchon,geumneung,haengsin,tanhyeon,unjeong,yadang} from './houses-unjeong.ts'
 import {mangu} from './houses-mangu.ts'
+import {deokso,gangmae} from './houses-gates.ts'
 import {dorasan,imjingang,sangcheon,susaek,uncheon} from './houses-north.ts'
 import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 
@@ -43,6 +44,7 @@ const gyeongchun:Record<string,House>={
 const jungang:Record<string,House>={
   K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
   K125:{x:19123,z:-4220,court:27,back:8,front:8.5,draw:yangjeong},
+  K126:{x:20392,z:-2283,court:12,front:7,tone:0xa9685e,draw:deokso},
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
   K131:{x:34851,z:4430,court:12,draw:sinwon},
@@ -55,6 +57,7 @@ const jungang:Record<string,House>={
   K316:{x:-6846,z:-1302,court:30,draw:mediaCity},
   K317:{x:-7268,z:-1672,court:33,draw:susaek},
   K318:{x:-9685,z:-4136,court:21,draw:aerospace},
+  K319:{x:-11722,z:-5211,court:21,tone:0x4c4642,weave:0xc9b48c,draw:gangmae},
   K320:{x:-12729,z:-5153,court:12,back:8,draw:haengsin},
   K321:{x:-13863,z:-5906,court:18,back:8,tone:0xb0796a,draw:neunggok},
   K323:{x:-15599,z:-8838,court:15,back:7,draw:goksan},
