@@ -4,6 +4,7 @@ use super::catenary::aerial;
 use super::geometry::{Batch, Sweep, P};
 use super::guro_yard::guro_layout;
 use super::han::han_layout;
+use super::mapped_roads::on_map;
 use super::rail_ground::bank_foot;
 use super::turnout::rail_centre;
 use super::verge::verge_land;
@@ -52,7 +53,8 @@ pub struct YardMap<'a> {
 // Yards with a model of their own bring all their roads together.
 fn modelled(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
-    han_layout(c, d).is_some()
+    on_map(c, d)
+        || han_layout(c, d).is_some()
         || yongsan_north_axes(c, d).is_some()
         || guro_layout(c, d).is_some()
         || c.line.code.starts_with("K1") && st.stop.code == "139" && (d - st.d).abs() < 500.

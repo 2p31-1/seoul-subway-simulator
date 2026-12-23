@@ -193,7 +193,7 @@ impl Traffic {
             None => c.place(p, siding_at(c, p) * c.layout_sign(p), 0.),
         };
         for car in 0..self.cars {
-            let at = center + c.half_train - (car as f64 + 0.5) * c.length_of_car;
+            let at = c.car(center, car as f64);
             if (at - station.d).abs() >= station.half + 150. {
                 continue;
             }

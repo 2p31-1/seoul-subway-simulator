@@ -46,6 +46,7 @@ use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::yard_joins::{yard_joins, Join, Piece, YardMap};
+use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
@@ -912,6 +913,7 @@ impl SeoulLand {
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
             || neighbour_mapped(c, cx, cz)
+            || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
             || guro_right_of_way(c, cx, cz)

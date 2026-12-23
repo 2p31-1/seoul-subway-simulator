@@ -38,9 +38,9 @@ Batch.prototype.box=function(key,d,x,y,w,h,l,...rest){
   built.push({a:d-l/2,z:d+l/2,x:()=>[x-w/2,x+w/2],top:y+h/2})
   return box.call(this,key,d,x,y,w,h,l,...rest)
 }
-Batch.prototype.sweep=function(key,a,z,points,color,tile,step,shift){
+Batch.prototype.sweep=function(key,a,z,points,color,tile,step,shift,lum,banked,stretch,uv,height){
   const xs=points.map(p=>p[0]),l=Math.min(...xs),r=Math.max(...xs)
-  built.push({a,z,x:d=>{const o=shift?.(d)??0;return [l+o,r+o]},top:Math.max(...points.map(p=>p[1]))})
+  built.push({a,z,x:d=>{const o=shift?.(d)??0;return [l+o,r+o]},top:Math.max(...points.map(([x,y])=>height?height((a+z)/2,x,y):y))})
 }
 Batch.prototype.finish=function(){return this}
 for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
