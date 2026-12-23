@@ -467,6 +467,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const university=konkuk(b.course,st)
   const island=sangbong(b.course.line.code,st.stop.code)
   if(!island&&!university&&(access===st.d||b.course.line.code==='Kh'))planUnderHall(b.course,st,aprons,f,access)
+  // Konkuk University has stairs near both ends; the hall follows the last.
+  if(university)planUnderHall(b.course,st,aprons,f,konkukAccess(st)[1])
   if(island&&aprons.length===1)planIslandHall(st,aprons[0],sangbongWells(b.course,st)[0],f)
   const entrances=university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.

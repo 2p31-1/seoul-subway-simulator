@@ -65,7 +65,7 @@ export function planEndHall(st:Platform,at:number,s:number,length:number,left:nu
 }
 // These have cross walls or piers of their own under the platforms.
 const walled=new Set(['K233','K260','K261','K262','K263','K265','P139','K113'])
-const lineTwo=new Set(['210','211','213','214','215','231','232','233'])
+const lineTwo=new Set(['210','211','212','213','214','215','231','232','233'])
 /** The hall below the broad island of Sangbong, at the foot of the fixed
  * flight. It runs towards the escalators, which come down the other way. */
 export function planIslandHall(st:Platform,apron:Apron,well:{d:number,dir:number},f:number){
@@ -85,7 +85,7 @@ export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:num
   const more=aprons.length===1?4:0
   const hall=planEndHall(st,access+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop,wells?2.1:2.3)
   // The storey around it has a row of windows along the street.
-  if(hall&&(storey?.span||two)&&hall.right-hall.left>17)hall.windows=[[hall.a+1.2,hall.z-1.2],[hall.a+1.2,hall.z-1.2]]
+  if(hall&&(storey?.span||two&&st.stop.code!=='212')&&hall.right-hall.left>17)hall.windows=[[hall.a+1.2,hall.z-1.2],[hall.a+1.2,hall.z-1.2]]
   return hall
 }
 /** Closes the gap between a hall under the platforms and the street, which
