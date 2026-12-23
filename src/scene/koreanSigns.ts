@@ -1050,6 +1050,13 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
         // terminus beside a plain "tracks" title.
         const code=Number(s.code)
         if(line.code==='K7'?code>=751:code<=809){
+          // Seongnam, photographs 1303 and 6350: trains end at this platform.
+          if(s.code==='761'&&!ahead.length){
+            label(p,'종 착 역',540,128,104,380,white)
+            label(p,'Last station',862,100,48,250,white,500)
+            label(p,'終着驛',862,162,38,250,white,500)
+            return
+          }
           badge(p,112,128,70,displayLine(line.code).short)
           const names=ahead.length<2?[end]:[ahead[0],end],w=560/names.length
           names.forEach((stop,i)=>{
