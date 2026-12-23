@@ -3,7 +3,7 @@ import {Color} from 'three'
 import {HALF,PI,random,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
-import {hallHoles,type Hall} from '../concourse.ts'
+import {hallHoles,trackD,type Hall} from '../concourse.ts'
 import type {signs} from '../signs.ts'
 import {doorMarks,goldline,purifier} from './goldline.ts'
 import {doorStuds} from './arex-parts.ts'
@@ -152,15 +152,22 @@ const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
 const going=.3,rise=.163
 /** Treads of the flight that leads on to a ticket hall. */
 const climb=32
-/** The hall above a Suin-Bundang platform. Of the two banks of stairs the one
- * ahead of the middle leads to it, the other ends at the ceiling. */
+/** From the middle of a Goldline platform to its only flight, where that leads
+ * on to a hall and still ends on the platform. */
+const goldWell=(half:number)=>half-.27-climb*going
+/** The hall above a Suin-Bundang or airport railway platform. Of the two banks
+ * of stairs the one ahead of the middle leads to it, the other ends at the
+ * ceiling. The Goldline has one bank. Where it rises towards the start of the
+ * line the hall is turned round. Gurae has its gates on the platform. */
 export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
-  if(c.line.code!=='Kd'||fit.wells===undefined||fit.form==='hall'||st.siding&&st.siding!=='through')return
-  const from=st.d+fit.wells,end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
+  const code=c.line.code,gold=code==='Km'&&st.layout==='side'
+  if(!gold&&(!/^K[de]$/.test(code)||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through')return
+  const back=gold&&(fit.stairs??1)*c.dir<0
+  const from=st.d+(fit.wells??goldWell(st.half)),end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
   const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)
-    .map(x=>({d:from+going/2,x,width:2.52,low:Math.ceil((y-f)/rise),count:climb}))
+    .map(x=>({d:from+going/2,x:back?left+right-x:x,width:2.52,low:Math.ceil((y-f)/rise),count:climb}))
   const gate=end+8.6,start=from+1.35
-  return {y:f+climb*rise,a:start-5,gate,z:gate+17.5,left,right,flights,well:[start,end],mouths:[mid-off,mid+off]}
+  return {y:f+climb*rise,a:start-5,gate,z:gate+17.5,left,right,flights,well:[start,end],mouths:[mid-off,mid+off],...back&&{turn:st.d}}
 }
 
 /** Doors' ribbed lining, ceiling, lights, walls, stairs and signs of one station. */
@@ -177,8 +184,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   // Free height of Terminal 1, with one end under the glass vault.
   const hall=fit.form==='hall',open=(d:number,margin=1)=>hall&&underVault((d-mid)*dir,margin)
   // Each flight: where it starts, its direction and its length.
+  const rises=(e:number)=>!!upper&&e>0===(upper.turn===undefined)
   const flights:[number,number,number][]=fit.wells?
-    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:upper&&e>0?climb*going+.12:7.2]):
+    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:rises(e)?climb*going+.12:7.2]):upper?
+    [[mid+end*goldWell(st.half),end,climb*going+.12]]:
     [[mid+end*Math.min(12.1,st.half-6.5),end,st.half-Math.min(12.1,st.half-6.5)-.15]]
   const inWell=(d:number,margin=0)=>flights.some(([q,e,l])=>(d-q)*e>-margin&&(d-q)*e<l+margin)
   const marks=(pitch:number,offset=0)=>{
@@ -189,10 +198,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   if(!hall){
     const slab=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,y],[r,y]],0x55585b,2)
     if(upper){
-      const [u,v]=upper.well
+      const [u,v]=upper.well.map(d=>trackD(upper,d)).sort((p,q)=>p-q)
+      const holes=hallHoles(upper).map(([l,r])=>upper.turn===undefined?[l,r] as const:[wall+farWall-r,wall+farWall-l] as const).sort((p,q)=>p[0]-q[0])
       slab(a,u,wall,farWall);slab(v,z,wall,farWall)
       let from=wall
-      for(const [l,r] of [...hallHoles(upper),[farWall,farWall] as const]){if(l>from+.01)slab(u,v,from,l);from=r}
+      for(const [l,r] of [...holes,[farWall,farWall] as const]){if(l>from+.01)slab(u,v,from,l);from=r}
     }else slab(a,z,wall,farWall)
   }
   // Concrete and cable brackets where the wall faces the track.
@@ -562,7 +572,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function descent(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
     const core=fit.core??fit.wall
     const along=(t:number)=>start+e*t,lane=(u:number)=>at(width-u)
-    const up=!!upper&&e>0,top=up?y:Math.min(y-.1,roof+1.5)
+    const up=rises(e),top=up?y:Math.min(y-.1,roof+1.5)
     for(const u of [.02,2.72]){
       if(u>1)b.box('paint',along((shaft+1.35)/2),lane(u),(roof+top)/2,.06,top-roof,shaft-1.35,white)
       b.box('light',along((shaft+1.35)/2),lane(u===.02?.1:2.6),roof+.62,.03,.07,shaft-1.5,0xf2f4f2)

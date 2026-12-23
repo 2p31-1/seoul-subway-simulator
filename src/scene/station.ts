@@ -62,7 +62,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {buildHall,buildShaft,buried,flight,hallHoles,hallRise,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
+import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -327,7 +327,7 @@ export class Station {
     if(this.hall||this.nine||this.fit)this.jobs.push(()=>{
       // Some modules only lay out their hall together with the platform.
       if(!this.hall)return
-      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
+      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(hallCourse(c,this.hall),kit,'Stair lining')
       buildShaft(shaft,this.hall,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
@@ -352,7 +352,7 @@ export class Station {
     if(!hall||this.pending||near===!!this.upstairs?.group.visible)return false
     if(near&&!buried(this.c,hall,ground))return false
     if(near&&!this.upstairs){
-      const b=this.upstairs=new Batch(this.c,this.batch.kit,'Ticket hall')
+      const b=this.upstairs=new Batch(hallCourse(this.c,hall),this.batch.kit,'Ticket hall')
       buildHall(b,this.st,hall,this.dress(),this.labels)
       this.group.add(b.finish().group)
     }
@@ -367,8 +367,9 @@ export class Station {
     if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
       round:!['915','930','931','933'].includes(this.st.stop.code)}
     // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
-    const stout=this.fitted||this.c.line.code==='Kl'
-    return {finish:stout?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // So do those of the Gimpo Goldline and the airport railway.
+    const own=/^K[em]$/.test(this.c.line.code),stout=own||this.fitted||this.c.line.code==='Kl'
+    return {finish:stout?{...finish!,radius:own?.72:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }

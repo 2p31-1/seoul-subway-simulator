@@ -7,7 +7,7 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {buildHall,buried,exitNumbers,mouthRun,mouthWidth,stationHall} from '../src/scene/concourse.ts'
+import {buildHall,buried,exitNumbers,hallCourse,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
@@ -167,4 +167,37 @@ test('colours of halls name real stations once',()=>{
       assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
+})
+test('the halls of the Goldline and the airport railway stand over the end with the stairs',()=>{
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Km','마산',2],['Km','걸포북변',2],['Km','김포공항',2],['Ke','서울역',1],['Ke','디지털미디어시티',2],['Ke','마곡나루',2],['Ke','인천공항2터미널',1]]){
+    const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.y-.2)flat.push({a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0])})}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    const own=stationHall(st),up=platformExits(course,st).find(e=>Math.abs(e.endY-own.y)<.01),side=own.left+own.right
+    assert.equal(hall,undefined);assert.ok(up&&up.steps===32,name)
+    assert.equal(own.flights.length,flights,name)
+    // Gimpo's stairs stand at one end only, so the hall changes sides.
+    const back=own.turn!==undefined
+    assert.equal(back,route==='Km'&&(name==='걸포북변'?-dir:dir)>0,name+dir)
+    assert.ok(Math.abs(trackD(own,own.flights[0].d)-up.d)<.6&&Math.abs(trackD(own,own.well[1])-up.endD)<.05,name)
+    for(const f of own.flights)for(const s of flat){
+      const x=back?side-f.x:f.x,[u,v]=own.well.map(d=>trackD(own,d)).sort((p,q)=>p-q)
+      assert.ok(s.z<=u+.01||s.a>=v-.01||s.r<=x-f.width/2-.05||s.l>=x+f.width/2+.05,name)
+    }
+    // The turned line meets the real one at the same places.
+    const p=hallCourse(course,own).place(own.gate,1,own.y),q=course.place(trackD(own,own.gate),back?side-1:1,own.y)
+    if(course.layoutSign(own.gate)>0)assert.ok(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<1e-6,name)
+    // Columns stand clear of the stairs and of the tactile path.
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},h=new Batch(hallCourse(course,own),kit,''),columns=[],ribs=[]
+    for(const key of ['box','pole']){const draw=h[key].bind(h);h[key]=(k,d,x,y,...rest)=>{if((k==='base'||k==='steel')&&Math.abs(y-own.y-2.95/2)<.001)columns.push([d,x]);draw(k,d,x,y,...rest)}}
+    const sweep=h.sweep.bind(h);h.sweep=(k,a,z,p,...rest)=>{if(k==='ribs')ribs.push([a,z,p[0][0],p[1][0]]);sweep(k,a,z,p,...rest)}
+    buildHall(h,st,own,m.dress(),m.labels)
+    assert.ok(columns.length>=6,name+columns.length)
+    for(const [d,x] of columns){
+      for(const f of own.flights)assert.ok(d<own.well[0]-.5||d>own.well[1]+1||Math.abs(x-f.x)>f.width/2+.5,name)
+      for(const [a,z,l,r] of ribs)if(z-a>3)assert.ok(d<a||d>z||x<l-.6||x>r+.6,name+' '+[d,x,l,r])
+    }
+  }
+  assert.equal(visit('Km','구래',1).hall,undefined)
 })
