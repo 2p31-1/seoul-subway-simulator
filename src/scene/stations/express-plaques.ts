@@ -54,6 +54,8 @@ const trunks=(p:Ctx,w:number,h:number,tone:string,light:string,n:number,seed:num
     p.lineWidth*=.55;p.beginPath();p.moveTo(x,h*(.3+rng()*.3));p.quadraticCurveTo(x+bend*.2,h*.2,x+bend*(.2+rng()*.2),0);p.stroke()
   }
 }
+// Panel, pattern, second pattern colour and name strip. The lit scene deepens
+// saturated colours, so strong greens, blues and purples start paler here.
 const arts:Record<string,Art>={
   // Leaning purple tiles that widen towards the middle.
   D04:['#a68591','#43378a','#5d4c9b','#2d2768',(p,w,h,tone,light)=>{
@@ -76,7 +78,7 @@ const arts:Record<string,Art>={
       p.strokeStyle=t===5?light:tone;ring(p,x*w,y*h,r,t)
     }
   }],
-  D09:['#a840a6','#5b2360','#bd62ba','#55155a',(p,w,h,tone)=>{
+  D09:['#96529a','#54285a','#bd62ba','#55155a',(p,w,h,tone)=>{
     // Five grids of squares, two of them fine and faint (photograph 18854):
     // corner, pitch, turn, columns, rows and strength.
     p.fillStyle=tone
@@ -89,7 +91,7 @@ const arts:Record<string,Art>={
     }
   }],
   // Few broad trunks which fork upwards, pale ones over darker ones.
-  D10:['#2f7a2c','#276326','#74a180','#1c4f1e',(p,w,h,tone,light)=>{
+  D10:['#477348','#3a6040','#87a38f','#2a4c2e',(p,w,h,tone,light)=>{
     const rng=random(1010)
     for(const [q,wide,pale] of [[.07,12,0],[.27,13,0],[.45,16,0],[.93,14,0],[.18,10,1],[.62,30,1],[.8,22,1]]){
       const x=q*w,sway=()=>(rng()-.5)*46
@@ -103,12 +105,12 @@ const arts:Record<string,Art>={
     for(const [x,y,n] of [[.12,.9,5],[.86,.78,5],[.6,.12,3],[.88,.36,4],[.2,.38,3],[.42,.95,3]])
       for(let i=1;i<=n;i++){p.strokeStyle=i%2?tone:light;ring(p,x*w,y*h,i*24,i%2?4:9)}
   }],
-  D12:['#a26bb8','#7a489b','#b98acb','#3b1a47',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,8,1212,240)],
+  D12:['#94699f','#704b88','#ad89b8','#3a2144',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,8,1212,240)],
   D13:['#cf8a2e','#b8701f','#dda04e','#9e4023',(p,w,h,tone)=>{
     p.strokeStyle=tone
     honeycomb(w,h,58,(x,y)=>{p.lineWidth=4;hexagon(p,x,y,52);p.stroke()})
   }],
-  D14:['#3a7a2c','#a5b168','#2b6121','#2a5b2b',(p,w,h,tone)=>{
+  D14:['#79a06f','#5f6b3a','#6a8f61','#43643f',(p,w,h,tone)=>{
     p.strokeStyle=tone;p.lineWidth=7
     for(let i=0;i<8;i++)for(const s of [-1,1]){
       p.beginPath()
@@ -116,7 +118,7 @@ const arts:Record<string,Art>={
       p.stroke()
     }
   }],
-  D15:['#1c7aa5','#3f93b8','#176c95','#0a4b8f',(p,w,h,tone,light)=>{
+  D15:['#3b7397','#5c94b0','#33698a','#23508a',(p,w,h,tone,light)=>{
     for(let i=0;i<9;i++){
       p.strokeStyle=i%2?tone:light;p.lineWidth=3+i%3*5
       p.beginPath();p.moveTo(0,h*(.04+i*.13));p.lineTo(w,h*(i*.13-.09+(i%2)*.05));p.stroke()
