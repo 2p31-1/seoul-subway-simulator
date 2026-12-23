@@ -8,10 +8,11 @@ use super::airport_stations::DAYLIGHT;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
+use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
 use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
+use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
@@ -195,6 +196,13 @@ impl Hall {
     pub fn buried(&self, c: &Course, ground: impl Fn(f64, f64) -> f64) -> bool {
         self.fit.get_or_init(|| self.measure(c, ground)).climb >= 0.
     }
+    /// The treads of its exits if `free` metres of floor lay outside the gates.
+    #[cfg(test)]
+    pub(crate) fn climb_with(&self, c: &Course, free: Option<f64>, ground: impl Fn(f64, f64) -> f64) -> f64 {
+        let z = free.map_or(self.z, |free| self.gate + free);
+        let hall = Hall { z, fit: OnceLock::new(), flights: self.flights.clone(), ..*self };
+        hall.measure(c, ground).climb
+    }
     /// Length of the stairs of an exit, with the landing behind them.
     pub fn mouth_run(&self) -> f64 {
         0.6 + self.climb() * 0.3 + 1.1
@@ -271,11 +279,17 @@ pub fn plan_hall(
     let gate = moving.map_or(end, |m| m[1]) + PAID;
     let off = js::min(4.1, (right - left) * 0.24);
     let mid = (left + right) / 2.;
+    let (code, id) = (&*c.line.code, &*st.stop.code);
+    // Parts of some halls count on the usual length.
+    let whole = tall.is_some()
+        || matches!(code.get(..2), Some("K9" | "Ke" | "Km" | "Kl"))
+        || paint(code, id).is_some_and(|p| p.crown.is_some() || p.garden.is_some() || p.gallery.is_some() || p.atrium.is_some() || p.arch.is_some());
+    let exits = (!whole).then(|| exit_count(c, st, &exit_numbers(c, st)));
     let hall = Hall {
         y: f + count * RISER,
         a: start - BACK,
         gate,
-        z: gate + FREE,
+        z: gate + hall_free(code, id, exits, FREE),
         left,
         right,
         flights,
@@ -655,6 +669,14 @@ pub fn exit_numbers(c: &Course, st: &Platform) -> Vec<&'static str> {
     list.sort_by_key(|e| number(e));
     list.truncate(12);
     list
+}
+/// How many exits a station has, 0 where that is not known. The map lacks many
+/// of them, so the highest number counts, and a few only where none is missing.
+fn exit_count(c: &Course, st: &Platform, exits: &[&str]) -> usize {
+    let numbers: Vec<usize> = exits.iter().filter_map(|e| e.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).collect();
+    let most = numbers.iter().copied().max().unwrap_or(0);
+    let change = c.line.stops.iter().any(|s| s.code == st.stop.code && s.transfers.as_ref().is_some_and(|t| !t.is_empty()));
+    if most < 4 && (change || !(1..=most).all(|n| numbers.contains(&n))) { 0 } else { most }
 }
 struct Prints {
     tracks: Mat,
@@ -1575,6 +1597,14 @@ impl Sheets<'_> {
         );
     }
 }
+/// How clearly the stone of a hall shows the lamps. In the halls of lines 1 to 8
+/// they are hardly more than a soft sheen (29668, 30074, 21443). Polished
+/// platforms go on upstairs, and the Bundang line and others show crisp
+/// images (30170, 30473, 25855).
+fn hall_shine(code: &str, id: &str) -> f64 {
+    let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
+    if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING { 3. } else { 1. }
+}
 /// What a worker needs to build the hall of a finished station.
 pub struct Upstairs {
     pub hall: Arc<Hall>,
@@ -1597,7 +1627,7 @@ impl Upstairs {
         let wells = std::iter::once(hall.well).chain(hall.moving).filter(|_| !hall.doors);
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
-        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, 3., &holes);
+        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
         hall_footing(&b, &self.st, hall, ground);
         for sheet in self.sheets.iter().filter(|s| b.uses(s.key) && !kit.has(s.key)) {
             sheet.paint(kit);
@@ -1677,13 +1707,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let digit = code.strip_prefix('K').and_then(|n| n.bytes().next()).unwrap_or(0);
     let korail = matches!(digit, b'1' | b'c' | b'f' | b'h') && is_korail(line, id, st.outside);
     let nine = digit == b'9';
+    let exits_here = exit_numbers(&b.course, st);
+    let exits_known = exit_count(&b.course, st, &exits_here);
     let [x0, x1] = gates(b, hall, Lane {
         arms: paint.gates.map_or(!korail && (paint.turn || matches!(digit, b'1'..=b'4')), |g| g == Gates::Arms),
         line: if paint.turn { 0xa8322c } else { dress.line },
         closed: paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
-        most: paint.lanes.unwrap_or(9.),
+        most: paint.lanes.unwrap_or_else(|| hall_lanes(code, id, exits_known)),
         lid: shades.lid,
         pane: shades.rail.unwrap_or(0xa9d3cd),
         turn: paint.turn,
@@ -1721,11 +1753,21 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         guide(Mat::RIBS, z - 3., z - 0.7, x - 0.15, x + 0.15);
         guide(Mat::BUMPS, z - 0.6, z - 0.3, x - MOUTH_WIDTH / 2., x + MOUTH_WIDTH / 2.);
     }
+    // Shops are let into the walls outside the gates.
+    let plan = hall_plan(code, id).filter(|_| paint.garden.is_none());
+    let bays = hall_bays(hall, plan.as_deref());
+    // Whether `half` on both sides of `d` is free on the left or right wall.
+    let bare = |d: f64, half: f64, side: usize| bays[side].iter().all(|bay| d + half < bay.u || d - half > bay.v);
     // Walls with a black skirting and a stripe of the line colour.
     for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
         let [u, v] = hall.windows.map_or([z, z], |w| w[i]);
         let whole = [P3(x, y, 0.82), P(x, y + 1.2), P3(x, top, 0.92)];
-        b.sweep(key, a, u, &whole, wall, pitch, 3.2);
+        for [p, q] in whole_wall(&bays[i], a, u) {
+            b.sweep(key, p, q, &whole, wall, pitch, 3.2);
+        }
+        for bay in bays[i].iter().filter(|bay| bay.stand.shop()) {
+            b.sweep(key, bay.u, bay.v, &[P(x, y + HEAD), P3(x, top, 0.92)], wall, pitch, 3.2);
+        }
         if v > u {
             let frame = shades.frame.unwrap_or(0xe9ebea);
             // Tall windows run from the floor to the ceiling of a high hall.
@@ -1742,7 +1784,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 b.box_(Mat::PAINT, u + (v - u) * j / n, x + s * 0.01, (sill + head) / 2., 0.1, head - sill, 0.07, frame);
             }
         }
-        b.sweep(Mat::BASE, a, z, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], 0x2a2829, 1., 3.2);
+        for [p, q] in whole_wall(&bays[i], a, z) {
+            b.sweep(Mat::BASE, p, q, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], 0x2a2829, 1., 3.2);
+        }
         if !paint.bare {
             let stripe = [P(x + s * 0.012, top - 0.4), P(x + s * 0.012, top - 0.28)];
             b.sweep(Mat::PAINT, a, z, &stripe, dress.line, 1., 3.2);
@@ -1752,8 +1796,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let sheets = Sheets(b);
     // Some halls have stone along the foot of the walls and columns.
     if let Some(dado) = shades.dado {
-        for (x, s) in [(left, 1.), (right, -1.)] {
-            b.sweep(PAVING, a, z, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, PAVING_PITCH, 3.2);
+        for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
+            for [p, q] in whole_wall(&bays[i], a, z) {
+                b.sweep(PAVING, p, q, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, PAVING_PITCH, 3.2);
+            }
         }
         sheets.draw(PAVING, a + 0.008, left, right, y + 0.13, y + dado_top, dado, PAVING_PITCH);
     }
@@ -2041,7 +2087,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         0x24406f
     };
-    for i in js::range(0., 4.) {
+    let small = small_hall(code, id, exits_known);
+    for i in js::range(0., if small { 2. } else { 4. }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -2050,7 +2097,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         b.face(print.machine, d, left + 0.704, y + 0.97, 0.84, 1.68, HALF, WHITE, 0.);
     }
     let board = |d: f64, s: f64, key: Mat, w: f64, h: f64| {
-        if !fits(d, w / 2.) {
+        if !fits(d, w / 2.) || !bare(d, w / 2. + 0.1, usize::from(s < 0.)) {
             return;
         }
         let x = if s > 0. { left } else { right };
@@ -2061,10 +2108,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);
     }
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
+    // Not the same sheet in the same place at every station.
+    let turn = if plain_halls() { 0 } else { id.bytes().map(usize::from).sum() };
     let art = own && own_hall(b, id, &room, &posts, tall);
     if hall.windows.is_none() && !art {
-        for (i, &ad) in labels.ads.iter().enumerate() {
-            board(gate + 5.6 + i as f64 * 2.1, -1., ad, 1.5, 1.5);
+        for i in 0..labels.ads.len() {
+            let ad = labels.ads[(i + turn) % labels.ads.len()];
+            let d = gate + 5.6 + i as f64 * 2.1;
+            // Clear of the hydrant beside the staff room.
+            if z - gate > FREE - 0.1 || d + 0.8 < z - 4.9 {
+                board(d, -1., ad, 1.5, 1.5);
+            }
         }
     }
     for (i, &ad) in labels.ads[1..3].iter().enumerate() {
@@ -2083,6 +2137,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let seed = id.get(1..).and_then(|n| n.parse().ok()).filter(|n| *n != 0.).unwrap_or(1.);
         hall_garden(b, hall, garden, seed);
     }
+    hall_stands(b, id, hall, plan.as_deref(), &bays, &posts, &labels.ads, dress.line, &exits_here);
     // Staff room, extinguishers and a hydrant.
     let door = z - 2.6;
     b.box_(Mat::STEEL, door, right - 0.03, y + 1.12, 0.06, 2.24, 1.86, 0x8a9296);
@@ -2092,7 +2147,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
     b.box_(Mat::PAINT, door - 1.9, right - 0.09, y + 0.75, 0.18, 1.3, 0.72, 0xc9cccb);
     b.box_(Mat::RED, door - 1.9, right - 0.19, y + 1.52, 0.05, 0.11, 0.11, 0xffffff);
-    for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1)) {
+    for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
         b.pole(Mat::PAINT, d, left + 0.2, y + 0.3, 0.085, 0.5, 0xb0231c);
     }
     exits(b, hall, wall, facing);

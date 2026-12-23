@@ -11,6 +11,7 @@ use crate::scene::platform_finish::{GLOSS_PAVING, Wall};
 use crate::scene::stations::line34_flights::flight_walls;
 use crate::scene::stations::nine_ceiling::Room;
 use crate::scene::stations::own_halls::Post;
+use crate::scene::stations::platform_form::louver_material;
 use std::sync::Arc;
 
 /// A flight to the street behind the far wall.
@@ -61,6 +62,8 @@ fn waffle(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room, color: u
 }
 /// Mia: open grids of reddish brown blades over the gates.
 fn blades(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room) {
+    // The platform below has another ceiling, so nobody else need have made it.
+    louver_material(&b.kit);
     b.sweep(
         mat("panel-louver"),
         js::max(a + 0.2, gate - 7.),
