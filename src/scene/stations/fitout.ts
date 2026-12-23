@@ -61,6 +61,8 @@ export type Fit={
   core?:number
   /** Darker foot of those panels: height and colour. */
   coreDado?:[number,number]
+  /** Full height way-out panels round the back corner of each flight. */
+  exitCorner?:number
   /** Height of the middle of the name boards above the floor, 1.62 m if unset. */
   level?:number
   /** Square of dark stone in the floor under each island column. */
@@ -386,7 +388,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let u=width-2.7;u<width-.06;u+=.2)b.sweep('light',Math.max(a,lo),Math.min(z,hi),
         [[at(u),roof,.25],[at(u),roof-.16,.4],[at(u),roof-.16],[at(u+.08),roof-.16],[at(u+.08),roof-.16,.4],[at(u+.08),roof,.25]],fit.timber[0])
     }
-    for(const flight of flights)for(const draw of [descent,coreFoot])draw(at,width,...flight)
+    for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(at,width,...flight)
     furniture(at,x,s,well)
     if(fit.ribs)ribs(at,width,...fit.ribs)
     inlay(at,width,1.9,width-.3)
@@ -683,6 +685,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const u of [.26,2.48])b.box('paint',back,at(width-u),f+(low+h)/2,.5,h-low,.016,tint(color,1.62))
   }
 
+  /** Coloured panel that wraps the corner behind a flight, on every side open to an aisle. */
+  function exitCorner(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
+    if(fit.exitCorner===undefined)return
+    const low=f+fit.skirt,h=roof-low,back=start+e*shaft,color=tint(fit.exitCorner,1.5)
+    for(const o of width<3?[-1,1]:[1]){
+      const u=o>0?2.75:-.01
+      b.box('paint',back-e*.42,at(width-u-o*.012),low+h/2,.024,h,.92,color)
+      b.box('paint',back+e*.052,at(width-u+o*.21),low+h/2,.44,h,.024,color)
+    }
+  }
+
   /** Black sign case on two black hangers. */
   function hang(d:number,x:number,label:string,w:number,h:number){
     const level=f+2.62
@@ -973,7 +986,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
     // The flights rise beside each other in the middle of the island.
-    for(const flight of flights)for(const draw of [descent,coreFoot])draw(u=>centre-1.37+u,2.74,...flight)
+    for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(u=>centre-1.37+u,2.74,...flight)
     // Islands have no wall behind them. The plates hang on the stair panels.
     if(fit.upright)for(const [q,e,l] of flights)for(const o of [-1,1])plate(q+e*Math.min(l-.8,5.3),centre+o*1.385,o)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)

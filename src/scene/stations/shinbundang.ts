@@ -20,14 +20,17 @@ const split:Fit['lights']=[[1.35,'spot',1.6],[2.35,'cross',2.4],[5.6,'cross',2.4
 const southern:Fit={...base,inlay:['long',0x6b6c6d],lights:split}
 const thick={r:.64,pitch:9.6,color:0xe6e6e3,u:3.3,base:0x9a9b9b,style:'rings' as const,bare:true}
 const yellow=0xd9a51c
+// Panels at the stairs of the two stations of 2022 (photographs 24110 and 31965).
+const amber=0xe0921f
 export const shinbundang:Record<string,Fit>={
   // Sinsa and Sinnonhyeon opened in 2022, with columns only near the stairs.
   D04:{...base,columns:{...thick,pitch:19.2}},
   // One wide island at Nonhyeon. Broad white columns stand in two rows with a
   // line of benches between them (photographs 7472, 25023 and 41848).
-  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.25}},
-  // Sinnonhyeon has one wall between the tracks instead.
-  D06:{...base,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
+  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.25},exitCorner:amber},
+  // Sinnonhyeon has one wall between the tracks instead. A round
+  // column by the aisle is in photograph 24423; its place is assumed.
+  D06:{...base,columns:{...thick,sparse:true},exitCorner:amber,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
   D07:{...early,lights:paired,columns:thick},
   D08:{...early,lights:paired,columns:thick},
   // Wall reliefs of plum trees between the magenta name panels.
