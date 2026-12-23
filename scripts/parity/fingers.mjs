@@ -108,6 +108,8 @@ if(browser)try{
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:scale,isMobile:true,hasTouch:true,locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
   const page=await context.newPage(),cdp=await context.newCDPSession(page)
   page.setDefaultTimeout(180000)
+  // Links lead outside, also the one which tells of a problem on GitHub.
+  await page.context().route(url=>url.protocol==='https:',route=>route.abort())
   await page.route(/\/assets\/game-[^/]*\.js(\?|$)/,async route=>{
     const response=await route.fetch()
     await route.fulfill({response,body:(await response.text()).replace(/(^|[^\w.$])begin\(\)\s*\{/,m=>m+launch)})

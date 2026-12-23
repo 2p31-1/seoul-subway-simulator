@@ -178,6 +178,8 @@ if(browser)try{
   page.setDefaultTimeout(180000)
   const cdp=await context.newCDPSession(page)
   if(scaled)await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:0,mobile:false})
+  // Links lead outside, also the one which tells of a problem on GitHub.
+  await page.context().route(url=>url.protocol==='https:',route=>route.abort())
   await page.route(/\/assets\/game-[^/]*\.js(\?|$)/,async route=>{
     const response=await route.fetch()
     await route.fulfill({response,body:(await response.text()).replace(/(^|[^\w.$])begin\(\)\s*\{/,m=>m+launch)})
