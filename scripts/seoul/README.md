@@ -217,6 +217,12 @@ node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 python scripts/seoul/roof-lots.py Kc KcS Kf KfG Kj --write
 ```
 
+지하역 둘레의 낮은 주택가도 건물 자료가 거의 비어 있습니다. `--stations`를 붙이면 선로 대신 지하역 승강장에서 260 m 안쪽을 채우고, 출구와 길가 승강기에서 12 m, 지상 선로에서는 `audit-voids.py`와 같은 거리를 비웁니다. 3·4호선에 적용했습니다. 출구 자료를 늘린 뒤에는 새 출구와 겹치는 집이 없는지 다시 봅니다.
+
+```sh
+python scripts/seoul/roof-lots.py K3 K4 --stations --write
+```
+
 ## 강과 원경, 드론과 걷기
 
 `satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 중랑천은 장암에서 서울숲까지 이어지며, 수위는 물길 안 DEM의 낮은 값을 따라 추정하고 합류부에서 한강과 맞춥니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.

@@ -151,6 +151,8 @@
 | 벽을 따라 놓인 의자 | 무악재, 압구정, 신사, 잠원, 양재, 삼각지, 신용산, 이촌, 범계 |
 | 의자 없는 원형 단 | 길음, [연신내](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg) |
 
+미아 진접 방면의 기둥은 작은 타일을 두른 원기둥이다. 크림색 바탕에 초록 띠가 위아래로 한 줄씩 있고, 계단 옆 기둥만 두 색이 뒤바뀐다. 굵기는 추정이다. [안전문 설치 전](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Mia_station_platform.jpg), [2018년](https://commons.wikimedia.org/wiki/File:Seoul-metro-415-Mia-station-platform-20181126-103620.jpg)
+
 미아사거리 기둥의 흰 타일 띠 두 줄과 대공원 기둥의 회색 석재 띠 네 줄도 같은 자료에 있다.
 
 의자 색은 사진에서 읽었다. 어느 기둥에 의자가 있는지, 한 단에 몇 개인지, 단의 지름은 사진 추정이다. 독립문 기둥의 파랑·남색·빨강 띠와 홍제 기둥의 갈색 띠도 함께 넣었다.

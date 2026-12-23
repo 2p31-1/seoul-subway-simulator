@@ -432,7 +432,7 @@
   {"route":"K4","id":"413","dir":-1,"tile":"#d8d3c9"},
   {"route":"K4","id":"414","dir":-1,"tile":"#e0d9c9"},
   {"route":"K4","id":"415","dir":1,"baseHeight":0.08,"base":"#413b41","postColor":"#c3c6c9"},
-  {"route":"K4","id":"415","dir":-1,"post":"square","postColor":"#8fb89f"},
+  {"route":"K4","id":"415","dir":-1,"post":"round","postColor":"#ddd5c1","tiled":"#7fb795"},
   {"route":"K4","id":"416","dir":-1,"baseHeight":0.11,"base":"#302731"},
   {"route":"K4","id":"416","dir":1,"ceiling":"#cbbdaa","postColor":"#dcc6a4"},
   {"route":"K4","id":"417","dir":0,"bench":"#938579","baseHeight":0.14},
