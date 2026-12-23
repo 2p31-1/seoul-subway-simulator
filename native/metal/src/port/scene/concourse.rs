@@ -1085,8 +1085,9 @@ pub struct Upstairs {
     pub st: Platform,
     pub dress: Dress,
     pub labels: Signs,
-    /// The route map, where no wall of the platform carries one.
-    pub map: Option<Sheet>,
+    /// The route map and the posters, painted here where no wall of the
+    /// platform carries them.
+    pub sheets: Vec<Sheet>,
 }
 impl Upstairs {
     /// `ground` is the height of the terrain.
@@ -1101,8 +1102,8 @@ impl Upstairs {
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
         mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, 3., &holes);
         hall_footing(&b, &self.st, hall, ground);
-        if let Some(map) = self.map.as_ref().filter(|map| !kit.has(map.key)) {
-            map.paint(kit);
+        for sheet in self.sheets.iter().filter(|s| b.uses(s.key) && !kit.has(s.key)) {
+            sheet.paint(kit);
         }
         b.finish()
     }

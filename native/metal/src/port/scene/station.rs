@@ -342,8 +342,9 @@ impl Station {
             if let Some(led) = core.sheets.iter().find(|s| s.key == core.labels.led && !kit.has(s.key)) {
                 led.paint(kit);
             }
-            let map = core.sheets.iter().position(|s| s.key == core.labels.map).map(|i| core.sheets.swap_remove(i));
-            Arc::new(Upstairs { hall, st: st.clone(), dress: core.dress(), labels: core.labels.clone(), map })
+            let labels = &core.labels;
+            let sheets = core.sheets.extract_if(.., |s| s.key == labels.map || labels.ads.contains(&s.key)).collect();
+            Arc::new(Upstairs { hall, st: st.clone(), dress: core.dress(), labels: core.labels.clone(), sheets })
         });
         let station = st;
         let Core {
