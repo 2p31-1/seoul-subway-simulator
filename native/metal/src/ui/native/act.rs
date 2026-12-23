@@ -147,6 +147,8 @@ pub enum Toggle {
     OldChime,
     Captions,
     QuietDerail,
+    /// Readings for developers and reports, apart from the frame counter.
+    Debug,
 }
 
 /// What the click on a name leads to.

@@ -144,6 +144,10 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     if t.fault.is_none() && !s.hidden && !s.caption.is_empty() {
         desk.caption();
     }
+    // Also without the instruments and in an accident.
+    if !show.bare && !s.debug.is_empty() {
+        desk.debug();
+    }
     if t.fault.is_some() && show.layer.is_none() {
         desk.replay(show.touch, show.insets);
     }
@@ -227,6 +231,17 @@ impl Desk<'_, '_> {
         };
         let top = (0.15 * height).clamp(98., 132.);
         self.ui.text(style.absolute_at([Px(top), Auto, Auto, Part(0.5)]), &self.s.caption);
+    }
+    /// Readings for developers at the left edge, where no instrument is.
+    fn debug(&mut self) {
+        let t = Type::new(11., 600., css("#86ebc7")).line(1.5).tabular();
+        let style = Style { column: true, shift: [0., -0.5], ..BLOCK.pad(sides(6., 9.)).fill(css("#08111cb8")).round(6.) };
+        let (lines, pad) = (&self.s.debug, self.w.pad());
+        self.ui.add(style.absolute_at([Part(0.5), Auto, Auto, Px(pad)]), |ui| {
+            for line in lines {
+                ui.text(BLOCK.text(t).nowrap(), line);
+            }
+        });
     }
     /// The trip card shows the next limits, and other panels hang below it.
     fn guided(&self) -> bool {
