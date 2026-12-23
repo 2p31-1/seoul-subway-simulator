@@ -45,6 +45,13 @@ for(const dir of [1,-1]){
         assert.ok(posts.length>0)
         assert.ok(posts.every(p=>p.shape===(survey.round?'round':'square')))
       }
+      // A lower ceiling read from photographs brings its own slats and lights.
+      const form=model.form
+      if(form?.ceiling&&form.grille!=null){
+        assert.ok([...sweeps,...solids].some(s=>s.color===form.grille),`${id} grille`)
+        assert.ok(solids.some(p=>p.key==='lamp'&&p.y<floor+form.height)||sweeps.some(s=>s.key==='lamp'),`${id} lamps`)
+        continue
+      }
       const slats=sweeps.filter(s=>s.key==='base'&&s.points[0][1]===y+.19)
       const grid=solids.filter(p=>p.key==='base'&&p.y===y+.11)
       assert.equal(slats.length>0,!!(survey.louver||survey.mesh))
