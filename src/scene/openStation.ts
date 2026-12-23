@@ -820,6 +820,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(survey.lights==='flood')continue
       if(!cheonmasan)b.sweep('steel',a,z,[[x-.11,h-.27],[x-.11,h-.18],[x+.11,h-.18],[x+.11,h-.27]],0x83878b)
       if(survey.lights==='line')b.sweep(tube,a,z,[[x-.072,h-.267],[x-.072,h-.314],[x+.072,h-.314],[x+.072,h-.267]],0xdce8f9)
+      // Single tubes with a gap of their own length (26726, 4780, 4746).
+      else if(survey.lights==='dash')for(let d=a+1.2;d<z-1;d+=2.3)b.box(tube,d,x,h-.29,.144,.047,1.24,0xdce8f9)
       else for(let d=a+1.5;d<z-1;d+=2.95){
         if(survey.lights==='disc')b.pole(tube,d,x,h-.29,.19,.047,0xdce8f9)
         else if(survey.lights==='cross')b.box(tube,d,x,h-.29,1.32,.047,.144,0xdce8f9)

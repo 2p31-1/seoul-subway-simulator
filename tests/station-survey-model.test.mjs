@@ -28,7 +28,7 @@ test('station finishes address real route and platform pairs and never fall back
         assert.ok(['square','round'].includes(value),key)
         assert.equal(survey.round,value==='round',key)
       }else{
-        if(field==='lights')assert.ok(['line','cross','along','panel','disc','flood'].includes(value),key)
+        if(field==='lights')assert.ok(['line','cross','along','panel','disc','flood','dash'].includes(value),key)
         else assert.ok(['mesh','louver','brace'].includes(field)&&value===true,key)
         assert.equal(survey[field],value,key)
       }
@@ -222,5 +222,19 @@ test('floodlights hang on both sides of the columns inside the platform',()=>{
     for(const [, ,x] of lamps)assert.ok(aprons.some(p=>x>p.left+.3&&x<p.right-.3),id)
     // No continuous strip remains above the doors.
     assert.equal(sweep.filter(([key,a,z])=>/lamp$/.test(key)&&z-a>60).length,0,id)
+  }
+})
+
+test('single tubes hang in broken rows with a gap of about their own length',()=>{
+  for(const id of ['K115','K120','K137','K334'])for(const dir of [1,-1]){
+    const {box}=outdoor('Kc',id,dir),rows=new Map()
+    for(const [key,d,x, ,w, ,l] of box)if(/lamp$/.test(key)&&w===.144&&l===1.24){
+      const k=x.toFixed(2);rows.set(k,[...rows.get(k)??[],d])
+    }
+    assert.ok(rows.size>=2,id)
+    for(const row of rows.values()){
+      row.sort((p,q)=>p-q)
+      for(let i=1;i<row.length;i++)assert.ok(row[i]-row[i-1]>1.24*1.6&&row[i]-row[i-1]<1.24*2.2,id)
+    }
   }
 })
