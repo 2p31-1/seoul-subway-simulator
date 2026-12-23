@@ -122,7 +122,7 @@
 ### 의정부경전철
 회룡과 임시승강장을 뺀 14역은 승강장 아래층에 폭 17 m, 길이 9 m쯤 되는 작은 대합실을 둔다(`src/scene/stations/uline-hall.ts`의 `planULineHall()`). 두 계단 끝의 문으로 들어서면 짧은 안쪽 구역과 개찰구 한 줄이 있고, 맞은편 벽의 두 출구가 거리 계단 쪽으로 난다. 회룡은 개찰구가 승강장과 같은 층에 있어 뺐다.
 
-- 사진에서 본 것: 천장에서 조금 내려온 크림색 타원 테, 주황 안내판, 하늘색 띠와 둥근 판이 붙은 강철 개찰구, 두 계단 사이 벽의 긴 역무실 창과 그 위의 화면 세 개, 갈색 노선도 게시판([의정부시청](https://m.blog.naver.com/qkrtmdwns0x/223414882418), [동오](https://m.blog.naver.com/qkrtmdwns0x/223414844161), [새말](https://m.blog.naver.com/digmon2001/221029355968), [탑석](https://m.blog.naver.com/digmon2001/221029606080), [송산](https://m.blog.naver.com/qkrtmdwns0x/223412527965)).
+- 사진에서 본 것: 천장에서 조금 내려온 크림색 타원 테, 주황 안내판, 하늘색 띠와 둥근 판이 붙은 강철 개찰구, 두 계단 사이 벽의 긴 역무실 창과 그 위의 화면 세 개, 갈색 노선도 게시판, 회색 판 사이의 갈색 띠와 작은 검은 돌이 놓인 바닥([의정부시청](https://m.blog.naver.com/qkrtmdwns0x/223414882418), [동오](https://m.blog.naver.com/qkrtmdwns0x/223414844161), [새말](https://m.blog.naver.com/digmon2001/221029355968), [탑석](https://m.blog.naver.com/digmon2001/221029606080), [송산](https://m.blog.naver.com/qkrtmdwns0x/223412527965)).
 - 추정: 길이와 폭, 개찰구가 놓인 방향, 개찰구 줄 수, 게시판이 창의 어느 쪽인지. 사진이 같은 모양을 보여 14역을 한 평면으로 묶었다.
 - 화면과 게시판에는 실제 글이나 광고를 옮기지 않고 색 면만 둔다.
 

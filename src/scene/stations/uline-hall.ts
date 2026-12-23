@@ -25,6 +25,16 @@ export function planULineHall(c:Course,st:Platform,aprons:readonly Apron[],f:num
     well:[a,a],doors:true,under:true,mouths:[mid-off,mid+off]})
 }
 
+/** Brown stone bands both ways between the grey slabs, with a small black
+ * stone where they meet (53879, 36426, 36436, 36454 and 36459). */
+export function uLineFloor(b:Batch,{y,a,z,left,right}:Hall,brown:number){
+  const w=.13,h=y+.004,cols=Math.round((right-left-1.6)/2.6),rows=Math.round((z-a-1.4)/2.6)
+  const xs=Array.from({length:cols+1},(_,i)=>left+.8+(right-left-1.6)*i/cols)
+  const ds=Array.from({length:rows+1},(_,i)=>a+.7+(z-a-1.4)*i/rows)
+  for(const x of xs)b.sweep('paving-gloss',a,z,[[x-w,h],[x+w,h]],brown,2.4)
+  for(const d of ds)b.sweep('paving-gloss',d-w,d+w,[[left,h+.001],[right,h+.001]],brown,2.4)
+  for(const d of ds)for(const x of xs)b.sweep('paving-gloss',d-w,d+w,[[x-w,h+.003],[x+w,h+.003]],0x2b2a2a,2.4)
+}
 /** Ceiling ring over the way from the stairs to the gates. */
 export const uLineOval=({a,gate,left,right}:Hall):Oval=>({d:(a+gate)/2,x:(left+right)/2,rd:paid/2-.25,rx:Math.min((right-left)/2-3,3.4)})
 export const inULineOval=(o:Oval,d:number,x:number)=>inOval(o,d,x,.5)
