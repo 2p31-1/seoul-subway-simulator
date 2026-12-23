@@ -49,7 +49,24 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     annulus(b,'paint',d,mid,floor,r-.25,r+.3,temple?0x34373b:0x3f4246)
     if(temple)for(const s of [-1,1])b.box('paint',d+s*(r*.62),mid,floor-.004,.34,.008,r*.72,0x34373b)
     else annulus(b,'paint',d,mid,floor-.002,0,r-.25,0x74645a)
+    if(temple){
+      // A polished steel figure stands inside. Its shape here is our own.
+      const x=mid-r*.45,n=12,m=20
+      const p=(i:number,t:number)=>{
+        const k=(.07+.25*Math.sin(PI*Math.min(1,t*1.04))**.8)*(1-.3*Math.sin(t*10)),a=i*2*PI/n,c=Math.cos(a)*k,e=Math.sin(a)*k*.55,turn=t*2.2
+        return b.coord(d+c*Math.cos(turn)-e*Math.sin(turn)+.06*Math.sin(t*7),x+c*Math.sin(turn)+e*Math.cos(turn),y+.02+2.15*t)
+      }
+      for(let j=0;j<m;j++)for(let i=0;i<n;i++)b.quad('steel',p(i,j/m),p(i+1,j/m),p(i+1,(j+1)/m),p(i,(j+1)/m),0xd9dde0)
+    }
     return (u,x)=>Math.hypot(u-d,x-mid)<r+.5
+  }
+  if(id==='915'){
+    // Yeouido: rows of glowing discs in a shallow tray over the columns.
+    // Photo 40986. The size of the discs is an estimate.
+    const half=Math.min(1.9,wide*.2),p=gate+2.6,q=z-2.6,n=Math.round(half*2/.5),m=Math.round((q-p)/.5)
+    for(const s of [-1,1])b.sweep('base',p-.2,q+.2,[[mid+s*half,top],[mid+s*half,top-.12],[mid+s*(half+.12),top-.12],[mid+s*(half+.12),top]],0xe2e2de)
+    for(let i=0;i<m;i++)for(let k=0;k<n;k++)annulus(b,'strip',p+(q-p)*(i+.5)/m,mid-half+half*2*(k+.5)/n,top-.012,0,.17,0xf1f5f8,8)
+    return (d,x)=>d>p-.6&&d<q+.6&&Math.abs(x-mid)<half+.5
   }
   if(id==='926'){
     // Eonju: a round light with thin ribs hugs one column, over pale
@@ -211,16 +228,21 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,m
       if(i%5>1)b.box('base',d+Math.cos(t)*k*(long-.35),x+Math.sin(t)*k*(half-.35),y+.4+.04*(i%2),.13,.1,.13,0xb8322f,t)
     }
   }
-  if(id==='916'){
+  if(id==='916'||id==='915'){
     // Saetgang: a wall of small tiles in ink greys, with two timber benches on
     // stone blocks before it. The picture is our own. Photo 35061.
-    const l=left+.3,r=mouth-1.9,low=y+.95,high=top-.12,d=z-.03
+    // Yeouido: chipped tiles, a black hill under a pale sky. Photo 40892.
+    const l=left+.3,r=mouth-1.9,low=y+(id==='916'?.95:.3),high=top-.12,d=z-.03
     if(r-l<2)return
-    const n=Math.round((r-l)/.2),m=Math.round((high-low)/.17),w=(r-l)/n,h=(high-low)/m
-    b.quad('paint',b.coord(d,l,low),b.coord(d,l,high),b.coord(d,r,high),b.coord(d,r,low),0x34373a)
+    const fine=id==='916'?1:.6,n=Math.round((r-l)/.2/fine),m=Math.round((high-low)/.17/fine),w=(r-l)/n,h=(high-low)/m
+    b.quad('paint',b.coord(d,l,low),b.coord(d,l,high),b.coord(d,r,high),b.coord(d,r,low),id==='916'?0x34373a:0xc3c4bf)
     const tone=(i:number,j:number)=>{
       const u=i*w,v=j*h,k=Math.sin(u*1.15+Math.sin(v*2.1)*1.1)+.8*Math.sin(v*2.7-u*.6+1.3)+.35*Math.sin(u*4.1+v*3.3)
-      return k>1.25?0xc9c8c2:k>.75?0x8f9191:k>.1?0x5b5e61:k>-.7?0x44474a:0
+      if(id==='916')return k>1.25?0xc9c8c2:k>.75?0x8f9191:k>.1?0x5b5e61:k>-.7?0x44474a:0
+      const hill=.95-.32*(u-1.1)**2+.1*Math.sin(u*5)
+      if(v<Math.max(.2,hill))return (i*7+j*5)%9?0x25282b:0x3d4144
+      if(v<hill+.3)return 0xe4e4de
+      return k>1.1?0x7f8385:k>.5?0x9fa2a2:(i*5+j*3)%7===0?0xd6d6d0:0
     }
     for(let j=0;j<m;j++)for(let i=0;i<n;){
       const c=tone(i,j);let e=i+1
@@ -228,11 +250,38 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,m
       if(c)b.quad('paint',b.coord(d-.008,l+i*w,low+j*h),b.coord(d-.008,l+i*w,low+j*h+h),b.coord(d-.008,l+e*w,low+j*h+h),b.coord(d-.008,l+e*w,low+j*h),c)
       i=e
     }
+    if(id==='915')return
     for(const k of [.27,.73]){
       const x=l+(r-l)*k,half=Math.min(.8,(r-l)*.2)
       for(const o of [-.8,0,.8])b.box('base',z-.42,x+o*half,y+.18,.2,.36,.4,0xa5a49f)
       b.box('base',z-.42,x,y+.4,half*2,.07,.46,0xb3814f)
     }
+  }
+  if(id==='930'){
+    // Sports Complex: a stepped granite bed with a winding front, and a screen
+    // of green and white metal stems with blue flowers. Photo 43161.
+    const l=left+.3,r=mouth-1.7,w=r-l,n=14
+    if(w<2)return
+    const x=(i:number)=>l+w*i/n,front=(i:number,k:number)=>z-1.35-.3*Math.sin(i/n*2*PI+.6)-k
+    const p=(i:number,k:number,h:number)=>b.coord(front(i,k),x(i),y+h),back=(i:number,h:number)=>b.coord(z-.03,x(i),y+h)
+    for(let i=0;i<n;i++){
+      const j=i+1
+      b.quad('granite',p(i,.42,0),p(j,.42,0),p(j,.42,.4),p(i,.42,.4),0xb7b4ad)
+      b.quad('granite',p(i,.42,.4),p(j,.42,.4),p(j,0,.4),p(i,0,.4),0xc9c6bf)
+      b.quad('granite',p(i,0,.4),p(j,0,.4),p(j,0,.78),p(i,0,.78),0xb7b4ad)
+      b.quad('granite',p(i,0,.78),p(j,0,.78),p(j,-.2,.78),p(i,-.2,.78),0xc9c6bf)
+      b.quad('base',p(i,-.2,.72),p(j,-.2,.72),back(j,.74),back(i,.74),0x4a3b2f)
+    }
+    b.quad('granite',p(n,.42,0),back(n,0),back(n,.4),p(n,.42,.4),0xb7b4ad)
+    b.quad('granite',p(n,0,.4),back(n,.4),back(n,.78),p(n,0,.78),0xb7b4ad)
+    const stems=Math.floor(w*.66/.065),high=Math.min(2.75,top-y-.35)
+    for(let i=0;i<stems;i++){
+      const u=l+.12+i*.065,c=[0x3f8a3c,0xe6e8e4,0x2f6f35,0xcfd4d0][i*3%4],d=z-.14-.05*(i%3),tall=.76+(high-.76)*(.8+.2*Math.sin(i*2.3))
+      const at=(k:number)=>b.coord(d,Math.max(l+.02,u+.07*Math.sin(k*4.2+i*1.9)),y+.72+(tall-.72)*k)
+      for(let k=0;k<4;k++)b.rod('paint',at(k/4),at(k/4+.25),.026-.004*k,c)
+      if(i%6===1)for(let k=0;k<4;k++)b.box('paint',d-.05,u+.05*Math.cos(k*1.6),y+tall-.05+.05*Math.sin(k*1.6),.09,.05,.03,0x2349a8,0,k*.8)
+    }
+    for(let i=0;i<9;i++)plant(b,z-.55-.12*(i%2),l+.3+(w-.6)*i/8,y+.74,i<6?.42:.8,i)
   }
   if(id==='931'||id==='933'){
     // Samjeon: a long bed before a wall of dark split stone. Photo 39176.

@@ -239,7 +239,19 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
       for(const [k,e] of [[.75,.055],[1.35,.065],[1.95,.165]])b.hoop('steel',d,x,y+k,r+e,.014,0x8f9290)
       floorRing(b,d,x,y+.012,r+.55,r+1.05,0x55585a);floorRing(b,d,x,y+.012,r+1.3,r+1.42,0x55585a)
     }
-    return false
+    // Blue tiles with slender white and green trees on the wall. Photo 43711.
+    if(long<4)return false
+    const p=u+.2,q=v-.2,cells=Math.round((q-p)/.42),size=(q-p)/cells,low=.42,rows=5
+    slab('paint',low-.07,low+rows*size+.07,.03,0x3a3330,p-.07,q+.07)
+    for(let i=0;i<cells;i++)for(let j=0;j<rows;j++)chip(p+size*(i+.5),low+size*(j+.5),size-.012,size-.012,[0x4f7fb5,0x5b8abb,0x4676ad,0x6793bf][(i*5+j*7+i*j)%4],.045)
+    const h=low+rows*size,tree=(d:number,from:number,e:number,to:number,k:number,c:number)=>b.rod('paint',b.coord(d,face-.052,y+from),b.coord(e,face-.052,y+to),k,c)
+    for(let i=0,d=p+.3;d<q-.45;d+=.36,i++){
+      const c=i%3===1?0x3d7a3f:0xe3e6dc,lean=.1*Math.sin(i*2.1),mid=low+(h-low)*(.45+.12*Math.sin(i*1.7))
+      tree(d,low+.02,d+lean,mid,.022,c)
+      for(let k=-1;k<=1;k++)tree(d+lean,mid,d+lean+k*.17,mid+(h-mid)*(k?.68:.85),.013,c)
+      for(let k=0;k<20;k++)chip(d+lean+.32*Math.cos(k*2.4)*Math.sqrt(k/20),h-.37+.33*Math.sin(k*2.4)*Math.sqrt(k/20),.09,.035,[0xe9e4ea,0x4c8a49,0xd9b9cf,0x376f3b][(k+i)%4],.056,k*.9)
+    }
+    return true
   }
   if(id==='A09'){
     // Ribbed collars below the ceiling, and a blue crescent counter. 24881, 40826.

@@ -19,7 +19,7 @@ function draw(id,beds,vault){
 }
 
 test('special ceilings of Line 9 stay inside the hall and above the heads',()=>{
-  for(const id of ['926','928','929','930','932','934','936','937']){
+  for(const id of ['915','926','928','930','932','934','936','937']){
     const {points}=draw(id)
     assert.ok(points.length>20)
     for(const p of points){
@@ -27,7 +27,7 @@ test('special ceilings of Line 9 stay inside the hall and above the heads',()=>{
       assert.ok(p.y<=room.y+.02||p.y>room.y+2.6&&p.y<=room.top+.001,`${id} ${p.y}`)
     }
   }
-  assert.equal(draw('915').points.length,0)
+  assert.equal(draw('917').points.length,0)
 })
 
 test('ordinary lamps give way to the ring and the crossing bars only',()=>{
@@ -38,7 +38,7 @@ test('ordinary lamps give way to the ring and the crossing bars only',()=>{
 })
 
 test('planted beds keep off the tactile path and the way out',()=>{
-  for(const id of ['916','919','926','931','932','933','937','938']){
+  for(const id of ['915','916','919','926','930','931','932','933','937','938']){
     const {points}=draw(id,true)
     assert.ok(points.length>200,id)
     for(const p of points){
@@ -46,7 +46,7 @@ test('planted beds keep off the tactile path and the way out',()=>{
       assert.ok(p.x<8.2&&(p.z<room.z-3||p.x<1),`${id} blocks the way at ${p.x} ${p.z}`)
     }
   }
-  assert.equal(draw('915',true).points.length,0)
+  assert.equal(draw('917',true).points.length,0)
 })
 
 test('the vault of Express Bus Terminal springs from the walls and stays under its lid',()=>{
@@ -54,4 +54,11 @@ test('the vault of Express Bus Terminal springs from the walls and stays under i
   assert.ok(points.length>500)
   for(const p of points)assert.ok(p.x>=room.left-.01&&p.x<=room.right+.01&&p.y>=room.top-.01&&p.y<room.top+3.9&&p.z>=room.gate+3.3&&p.z<=room.z+.01,`${p.x} ${p.y} ${p.z}`)
   assert.ok(Math.max(...points.map(p=>p.y))>room.top+3.7)
+})
+
+test('the figure at Bongeunsa stands inside the ring and clear of the middle',()=>{
+  const {points}=draw('929'),mid=(room.left+room.right)/2,body=points.filter(p=>p.y>room.y+.02&&p.y<room.y+2.6)
+  assert.ok(body.length>400)
+  for(const p of body)assert.ok(p.x<mid-1.2&&p.x>mid-2.6&&Math.abs(p.z-41.4)<.5,`${p.x} ${p.z}`)
+  for(const p of points.filter(p=>p.y>=room.y+2.6))assert.ok(p.y<=room.top+.001&&p.x>=room.left&&p.x<=room.right)
 })
