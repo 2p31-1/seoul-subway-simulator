@@ -56,3 +56,25 @@ export function footSeat(b:Batch,d:number,x:number,f:number){
   b.place(eight,'base',d,x,f+.4,1.06,.12,1.06,0xf0f0ee)
   b.face('shadow',d,x,f+.03,2.7,2.7,0,0xffffff,-HALF)
 }
+
+/** Dongdaemun: towards Oido a block fills the middle of the island, and only
+ * the ways along the doors are left. Offsets run from the middle of the
+ * station towards Oido, `half` is half the width. */
+export const centreBlocks:Readonly<Record<string,{from:number,to:number,half:number}>>={'K4/421':{from:66,to:101,half:1.2}}
+/** White panels over a dark foot, with a sky blue band at eye level. */
+export function centreBlock(b:Batch,a:number,z:number,x:number,half:number,f:number,top:number){
+  const white=0xeceeec,sky=0x4a9fd2,joint=0x3c4044,foot=f+.12,low=f+1.75,high=f+2.05
+  for(const s of [-1,1]){
+    const face=x+s*half,out=face+s*.006
+    b.sweep('base',a,z,[[face,f,.5],[face,foot]],0x2a2829,1.6)
+    b.sweep('paint',a,z,[[face,foot,.95],[face,low,1.03]],white,1,6.4)
+    b.sweep('paint',a,z,[[face,low],[face,high]],sky,1,6.4)
+    b.sweep('paint',a,z,[[face,high,1.03],[face,top,.9]],white,1,6.4)
+    for(const y of [low,high])b.sweep('base',a,z,[[out,y-.007],[out,y+.007]],joint,1,6.4)
+    for(let d=a+1.8;d<z-.3;d+=1.8)b.sweep('base',d-.007,d+.007,[[out,foot],[out,top]],joint)
+  }
+  for(const d of [a+.04,z-.04]){
+    const part=(from:number,to:number,color:number)=>b.box('paint',d,x,(from+to)/2,half*2-.004,to-from,.08,color)
+    part(f,foot,0x2a2829);part(foot,low,white);part(low,high,sky);part(high,top,white)
+  }
+}

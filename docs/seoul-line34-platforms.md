@@ -292,6 +292,14 @@
 
 바깥 난간은 문 자리마다 열려 있다. 난간의 높이와 살 간격, 충무로 벽의 두께(2.6 m)와 통로의 자리는 사진 추정이다. 충무로는 승강장 폭을 다른 섬식 역보다 2.4 m 넓게 잡아 벽 양쪽에 4 m 남짓한 길이 남는다.
 
+### 섬식 역의 기둥 줄
+
+3·4호선 섬식 역은 대부분 섬 가운데에 굵은 기둥이 한 줄로 선다. 사진마다 기둥 바로 너머에 반대쪽 안전문이나 선로가 보인다. 두 줄인 역은 경복궁, 동대문, 동대문역사문화공원, 회현, 사당이다. 기둥 지름 1.0~1.6 m는 천장 높이를 자로 삼은 추정이다. 한 줄인 역의 계단은 [구파발](https://m.blog.naver.com/qkrtmdwns0x/223113315197) 사진의 사람 키로 어림해 폭 3 m로 넓혔고, 다른 역은 같은 값을 썼다.
+
+한 줄로 확인한 사진: [대화 309](https://commons.wikimedia.org/wiki/File:310_Daehwa_Platform.JPG), [백석 313](https://m.blog.naver.com/qkrtmdwns0x/223437724221), [구파발 320](https://commons.wikimedia.org/wiki/File:Seoul-metro-320-Gupabal-station-platform-20191022-123416.jpg), [연신내 321](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg), [녹번 323](https://commons.wikimedia.org/wiki/File:Seoul-metro-323-Nokbeon-station-platform-20191022-130254.jpg), [홍제 324](https://commons.wikimedia.org/wiki/File:Seoul-metro-324-Hongje-station-platform-20191022-135200.jpg), [독립문 326](https://commons.wikimedia.org/wiki/File:Seoul-metro-326-Dongnimmun-station-platform-20181123-170640.jpg), [안국 328](https://commons.wikimedia.org/wiki/File:Seoul-metro-328-Anguk-station-platform-20181126-080708.jpg), [종로3가 329](https://commons.wikimedia.org/wiki/File:Seoul-metro-329-Jongno-3ga-station-platform-20181126-080042.jpg), [을지로3가 330](https://m.blog.naver.com/qkrtmdwns0x/222866324926), [동대입구 332](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-platform-20181124-085626.jpg), [약수 333](https://commons.wikimedia.org/wiki/File:Seoul-metro-333-Yaksu-station-platform-20181125-083352.jpg), [금호 334](https://commons.wikimedia.org/wiki/File:Seoul-metro-334-Geumho-station-platform-20181125-091716.jpg), [교대 340](https://commons.wikimedia.org/wiki/File:340seoulnatlunivofedu.jpg), [대치 345](https://m.blog.naver.com/qkrtmdwns0x/222664160820), [길음 417](https://commons.wikimedia.org/wiki/File:Seoul-metro-417-Gireum-station-platform-20181126-100416.jpg), [한성대입구 419](https://commons.wikimedia.org/wiki/File:Seoul-metro-419-Hansung-university-station-platform-20181126-091736.jpg), [명동 424](https://commons.wikimedia.org/wiki/File:Myeongdong_Station_001.jpg), [서울역 426](https://commons.wikimedia.org/wiki/File:Seoul-metro-426-Seoul-station-platform-20181122-172938.jpg).
+
+교대와 사당은 섬이 더 넓다. 교대는 노란 안전선에서 기둥까지 5 m 가까이 되고, 사당은 두 기둥 줄 사이가 7 m쯤이다. 둘 다 승강장 폭을 11 m로 잡고 계단을 교대 4.8 m, 사당 4.6 m로 넓혔다. 동대문은 오이도 쪽에서 섬 가운데가 하늘색 띠를 두른 흰 판 벽으로 막히고 문 앞 길만 남는다([안전문 쪽 길](https://commons.wikimedia.org/wiki/File:Dongdaemun_Platform%28Line_4%29.JPG), [표지판](https://m.blog.naver.com/qkrtmdwns0x/222616606081)). 벽의 길이 35 m, 두께 2.4 m와 시작하는 자리는 추정이다.
+
 ### 두 선로 사이의 기둥 줄
 
 상대식 역에서 안전문이 생기기 전의 사진을 보면 두 선로 사이에 네모 기둥이 줄지어 선다. 아래 역에 같은 기둥을 세웠다. 간격 5.6 m와 굵기는 추정이고, 실제보다 가늘다. 화면의 선로 간격이 3.86 m로 좁기 때문이다. 사진으로 확인하지 못한 역에는 넣지 않았다. 사진 속 기둥에 붙은 둥근 역명판은 아직 없다.
@@ -323,7 +331,7 @@
 |---|---|---|
 | 경복궁 327 | 기둥 사이로 오르는 폭 2.5 m 돌계단. 옆은 가로 살 난간, 가운데에 두 줄 손잡이 | [사진](https://commons.wikimedia.org/wiki/File:Gyeongbokgung_Station_20230126_005.jpg) |
 | 신사 337 | 높이 1 m쯤의 돌 난간 | [사진](https://commons.wikimedia.org/wiki/File:Sinsa02.jpg) |
-| 교대 340, 사당 433 | 폭 2.7 m. 실제는 더 넓지만 기둥 두 줄 사이에 맞춤 | 교대는 답사 사진, [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-433-Sadang-station-platform-20181121-132458.jpg) |
+| 교대 340, 사당 433 | 교대 4.8 m, 사당 4.6 m. 사진에서 잰 어림값 | 교대는 답사 사진, [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-433-Sadang-station-platform-20181121-132458.jpg) |
 | 매봉 343 | 유리 난간 | [사진](https://commons.wikimedia.org/wiki/File:Mebosta03.jpg) |
 | 가락시장 350, 별내별가람 408 | 은색 옆판의 에스컬레이터 두 대가 나란히 있고 벽 쪽으로도 지나갈 수 있음. 승강장 폭 7 m와 6.8 m, 벽과의 거리 1.2 m와 1.7 m는 추정 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) [사진](https://commons.wikimedia.org/wiki/File:20220319_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 오금 352 | 계단 대신 은색 옆판의 에스컬레이터 한 대 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-352-Ogeum-station-platform-20181124-165932.jpg) |

@@ -15,7 +15,7 @@ import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {footSeat,footSeats,wallShops} from './stations/line34-props.ts'
+import {centreBlock,centreBlocks,footSeat,footSeats,wallShops} from './stations/line34-props.ts'
 import {platformShop} from './stations/platform-furniture.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
@@ -1012,8 +1012,13 @@ export class Station {
     // Round columns go on in the same row past the stairs.
     const beyond=corner?this.form?.after??0:0,drum=corner?this.form?.drum??0:0,after=(i:number)=>i>=count&&i<count+beyond
     const halls=[hallAt(this.form,st.d,this.wall,1,this.c.dir),hallAt(this.form,st.d,this.farWall,-1,this.c.dir)]
+    // Nothing else stands in the middle where a block fills the island.
+    const filled=centreBlocks[stationKey(this.c.line.code,st.stop.code)],block=filled&&s>0?
+      [filled.from,filled.to].map(o=>st.d+o*this.c.dir).sort((p,q)=>p-q):undefined
+    if(block)centreBlock(b,block[0],block[1],center,filled.half,f,Math.min(y,f+(this.form?.height??3.3)+.03))
     for(let i=0;i<count*2+1;i++){
       const grid=start+i*6.2
+      if(block&&grid>block[0]-1&&grid<block[1]+1)continue
       const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
       // Square posts take the place of the last column before a broad flight.
       const gate=row&&!!this.form?.flight&&grid>stairs-5.6&&grid<=stairs+.6
@@ -1181,11 +1186,11 @@ export class Station {
           b.box('red',d,x-delta*(radius+.04),f+1.14,.12,.48,.23,tint(0x881816,.4))
         }
       }
-      if(nearStair)continue
+      if(nearStair||block&&d>block[0]-5.8&&d<block[1])continue
       const near=this.details[0]
       const wallBench=(this.single||!isle&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&plastic?.twin===undefined&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
-      if(!wallBench&&divider===undefined&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s,isle&&finish?.vending?new T.Color(finish.vending).getHex():undefined)
+      if(!wallBench&&divider===undefined&&i%5===0&&!(plastic?.octagon&&i%4===1)&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s,isle&&finish?.vending?new T.Color(finish.vending).getHex():undefined)
       if(!near.forest&&!islandSeats&&plastic?.twin===undefined&&i%4===2&&i<count*2-1&&!(finish&&(!isle||this.single))){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
@@ -1229,6 +1234,8 @@ export class Station {
       else if(isle&&/^K[56]/.test(this.c.line.code))this.cabinet(st.d+Math.round(o/6.2)*6.2+1.05,column,0)
       // On line 7 the case and its end panel follow the column.
       else if(isle&&this.c.line.code==='K7'&&finish.posts==='all'&&!row)this.cabinet(st.d+Math.round(o/6.2)*6.2+1.6,column,0)
+      // A single row of columns stands on the same line.
+      else if(row&&s>0)this.cabinet(st.d+Math.round(o/6.2)*6.2+3.1,center,0)
       else if(s>0)this.cabinet(st.d+o,center,0)
       else for(const [w,q] of this.stacked?[[this.wall,1]]:[[this.wall,1],[this.farWall,-1]]){
         const [x]=wallRuns(this.form,this.a,this.z,st.d,w,q,this.c.dir).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)!
