@@ -686,8 +686,9 @@ fn recorded(name: &str, brief: bool) -> Value {
     let file = records().join(format!("{name}{}.bin", if brief { "" } else { ".whole" }));
     let mode = std::env::var("PORT_WEB").unwrap_or_default();
     match mode.as_str() {
-        "" => read(&mut kept(&file).as_slice()),
-        "run" => run(name, false),
+        "" if file.exists() || !root().join("scripts/port/oracle.mjs").exists() => read(&mut kept(&file).as_slice()),
+        // Nothing is recorded yet, but the web code is still here.
+        "" | "run" => run(name, false),
         "record" => {
             let mut cases = run(name, false);
             if brief && let Value::Object(cases) = &mut cases {

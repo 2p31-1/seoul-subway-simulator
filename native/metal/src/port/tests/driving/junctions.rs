@@ -163,7 +163,7 @@ fn trains_stop_at_the_islands_of_geumjeong_clear_of_the_opposite_track() {
             // through both leads.
             let axis = |d: f64| c.place(d, gap_at(&c, d), 0.);
             let half = c.line.train.width / 2.;
-            for run in -465..=465 {
+            for run in -465..=465_i32 {
                 let d = st.d + f64::from(run);
                 let g = gap_at(&c, d);
                 if run.abs() <= 135 {

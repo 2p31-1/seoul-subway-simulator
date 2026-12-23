@@ -578,7 +578,7 @@ mod tests {
             ..Default::default()
         };
         for (name, source) in &*WEATHER {
-            let made = build(&Params { instancing: name == "weather-field", ..custom.clone() }, source);
+            let made = build(&Params { instancing: *name == "weather-field", ..custom.clone() }, source);
             assert!(made.blocks[1].slots.contains_key("seconds"), "{name}");
         }
         let wet = COVER.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);

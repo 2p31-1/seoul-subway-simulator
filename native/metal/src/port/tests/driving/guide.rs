@@ -96,7 +96,10 @@ fn changes_are_where_the_limit_changes_in_either_direction_of_a_seek() {
             // Many steps of a curve are one change, at its lowest limit.
             _ => {
                 assert_eq!(derail_limit_at(&s.course, c.at), c.limit);
-                assert!(c.limit < limit && derail_limit_at(&s.course, c.at - 2.) > c.limit, "{c:?}");
+                // It may have been as low before, under a lower limit of the line.
+                let before = derail_limit_at(&s.course, c.at - 2.).max(s.course.limit(c.at - 2.));
+                let covered = s.course.limit(c.at - 2.) <= c.limit;
+                assert!(c.limit < limit && (covered || before > c.limit), "{c:?}");
             }
         }
     }

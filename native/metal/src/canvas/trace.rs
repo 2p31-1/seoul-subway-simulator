@@ -555,13 +555,14 @@ pub fn recorded(name: &str, run: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../port/tests/web/canvas");
     let file = std::path::Path::new(folder).join(format!("{name}.bin"));
     match std::env::var("PORT_WEB").as_deref().unwrap_or_default() {
-        "" => {
+        "" if file.exists() || !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../scripts/port/canvas.mjs")).exists() => {
             let open = std::fs::File::open(&file).unwrap_or_else(|e| panic!("{}: {e}. PORT_WEB=record writes it", file.display()));
             let mut out = vec![];
             flate2::read::DeflateDecoder::new(open).read_to_end(&mut out).unwrap();
             out
         }
-        "run" => run(),
+        // Nothing is recorded yet, but the web code is still here.
+        "" | "run" => run(),
         "record" => {
             let bytes = run();
             let mut pack = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::best());

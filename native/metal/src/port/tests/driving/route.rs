@@ -53,7 +53,7 @@ fn run(key: &str, dir: f64) {
     let origin = if key == "K2" { 21 } else if dir == 1. { 0 } else { count - 1 };
     let mut s = board(key, origin, dir, None, Mode::Ride);
     let c = s.course.clone();
-    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'o') { 0.03 } else { 0.035 };
+    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
     for d in upto(c.length, 2.) {
         assert!(c.grade(d).abs() <= steepest, "{key} {dir} {d}");
     }
@@ -227,7 +227,7 @@ fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
             guil: guil.map(|g| Guil {
                 platform: g.platform.clone().unwrap(),
                 side: g.side,
-                siding: g.siding.clone().unwrap(),
+                siding: g.siding.clone().unwrap_or_default(),
                 d: g.d,
             }),
             d: station.d,

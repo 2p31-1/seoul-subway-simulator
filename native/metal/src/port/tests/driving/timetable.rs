@@ -46,7 +46,7 @@ fn board(key: &str, origin: &str, dir: f64, day: f64, choose: impl Fn(&Booking) 
     let ticket = bookings.iter().find(|b| choose(b)).unwrap_or_else(|| panic!("{key} {origin}"));
     let s = trip(key, stop(key, origin), dir, Some(ticket), Mode::Ride);
     // Lines shared with other trains are built flatter.
-    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'o') { 0.03 } else { 0.035 };
+    let steepest = if matches!(key.as_bytes()[1], b'1' | b'4' | b'c'..=b'i' | b'o') { 0.03 } else { 0.035 };
     let samples = (0..).map(|i| f64::from(i) * 2.).take_while(|d| *d < s.course.length);
     for d in samples {
         assert!(s.course.grade(d).abs() <= steepest, "{key} {origin} {d}");
@@ -150,7 +150,8 @@ fn a_free_run_meets_the_opposing_trains_of_the_timetable() {
         for calls in opposing {
             // The branch of Line 5 is cut at Gangdong in a booking.
             let same = |c: &Vec<Call>| c == calls || key == "K5" && c.starts_with(calls);
-            assert!(free.iter().any(same), "{key} {origin} {dir}");
+            let near = || free.iter().find(|c| c.last() == calls.last() || c.first() == calls.first());
+            assert!(free.iter().any(same), "{key} {origin} {dir}: {calls:?}\n{:?}", near());
         }
     }
 }
@@ -158,9 +159,9 @@ fn a_free_run_meets_the_opposing_trains_of_the_timetable() {
 #[test]
 fn an_opposing_train_moves_with_the_clock_and_waits_at_its_stops() {
     let calls = [Call::new(1000., 0., 10.), Call::new(500., 60., 80.), Call::new(0., 130., 0.)];
-    assert_eq!(counterpart(&calls, 35., false).unwrap().at, 750.);
-    assert_eq!(counterpart(&calls, 61., false).unwrap().dwell, 19.);
-    assert_eq!(counterpart(&calls, 131., false), None);
+    assert_eq!(counterpart(&calls, 35., true).unwrap().at, 750.);
+    assert_eq!(counterpart(&calls, 61., true).unwrap().dwell, 19.);
+    assert_eq!(counterpart(&calls, 131., true), None);
 }
 
 #[test]

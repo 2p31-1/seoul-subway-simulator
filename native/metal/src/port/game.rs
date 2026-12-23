@@ -1249,6 +1249,18 @@ mod tests {
     use crate::simulation::tests::{journey, mode, name};
     use crate::train::handle_layout::HandleLayout;
 
+    #[test]
+    fn the_drone_keeps_its_own_keys_and_a_person_has_jump_crouch_and_run() {
+        assert_eq!(Key::ShiftLeft.flight(FlightMode::Drone), Some(FlightKey::Fast));
+        assert_eq!(Key::Space.flight(FlightMode::Drone), None);
+        for mode in [FlightMode::Free, FlightMode::Glide] {
+            assert_eq!(Key::Space.flight(mode), Some(FlightKey::Up));
+            assert_eq!(Key::ShiftRight.flight(mode), Some(FlightKey::Down));
+            assert_eq!(Key::ControlLeft.flight(mode), Some(FlightKey::Fast));
+            assert_eq!(Key::Letter(b'R').flight(mode), None);
+        }
+    }
+
     const NAMES: [&str; 11] = ["cab", "passenger", "window", "exterior", "front", "drone", "free", "glide", "side", "top", "scene"];
     fn all_views() -> impl Iterator<Item = View> {
         VIEWS.into_iter().chain([View::Side, View::Top, View::Scene])

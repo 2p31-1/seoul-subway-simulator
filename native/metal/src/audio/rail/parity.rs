@@ -103,7 +103,9 @@ pub(in crate::audio) fn web_output(tag: &str, scenarios: &[&str]) -> Vec<Referen
     let index = |dir: &Path| -> Vec<String> {
         serde_json::from_slice(&fs::read(dir.join("index.json")).unwrap()).unwrap()
     };
-    if mode.is_empty() {
+    // Nothing may be recorded yet while the web mixer is still here.
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public/audio/rail.js");
+    if mode.is_empty() && (records.join("index.json").exists() || !web.exists()) {
         let names = if scenarios.is_empty() {
             index(&records)
         } else {
