@@ -153,7 +153,7 @@ export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:F
   slots?:number,
   /** A flat ceiling of finely punched sheet. */
   holes?:boolean,
-  /** Coloured strip across a punched ceiling, one every 11.2 m. */
+  /** Coloured strip across a punched ceiling, one every 5.6 m. */
   rung?:number,
   /** Bright metal roll where the wall of a side platform meets the ceiling. */
   cornice?:number,
@@ -555,7 +555,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       else if(form.bosses)plane(p,panel,'ceiling-boss')
       else if(form.holes){
         plane(p,panel,'panel-holes')
-        if(form.rung!==undefined)for(let d=r.d-Math.floor((r.d-a-3)/11.2)*11.2;d<z-3;d+=11.2)
+        if(form.rung!==undefined)for(let d=r.d-Math.floor((r.d-a-3)/5.6)*5.6;d<z-3;d+=5.6)
           if(!inWell(d,(p[0][0]+p[1][0])/2,1))b.sweep('base',d-.17,d+.17,[[p[0][0],h-.005],[p[1][0],h-.005]],form.rung)
       }
       else if(form.slots){

@@ -52,9 +52,9 @@ export const wallShops:Readonly<Record<string,Shop>>={'K4/440':{fascia:0x565a60,
 /** Anguk: white eight-sided seat on a narrower foot round some of the columns. */
 export const footSeats:ReadonlySet<string>=new Set(['K3/328'])
 export function footSeat(b:Batch,d:number,x:number,f:number){
-  b.place(eight,'base',d,x,f+.17,.72,.34,.72,0xdededb)
-  b.place(eight,'base',d,x,f+.4,1.06,.12,1.06,0xf0f0ee)
-  b.face('shadow',d,x,f+.03,2.7,2.7,0,0xffffff,-HALF)
+  b.place(eight,'base',d,x,f+.17,1,.34,1,0xdededb)
+  b.place(eight,'base',d,x,f+.4,1.36,.12,1.36,0xf0f0ee)
+  b.face('shadow',d,x,f+.03,3.3,3.3,0,0xffffff,-HALF)
 }
 
 /** Painted stripes round the square posts of the open platforms, as the middle

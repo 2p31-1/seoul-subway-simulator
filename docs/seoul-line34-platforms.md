@@ -505,3 +505,10 @@
 | 불광 322 | 연신내 쪽 끝, 6호선 갈아타는 자리의 모서리가 둥근 연두색 굵은 기둥 넷과 위쪽 유리 띠. 기둥 크기·간격·수는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:Bulgwang_Station_Platform%28Line_3%29.JPG), [사진 2](https://m.blog.naver.com/digmon2001/220026467638) |
 | 금정 443 | 두 섬 지붕 밑의 촘촘한 입체 트러스와 짙은 골판, 문 가까이로 낮게 건 등. 가로대 간격 2.7 m는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:20250517_%EA%B8%88%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-P149-443-Geumjeong-station-platform-20181127-095536.jpg), [사진 3](https://www.wikitree.co.kr/articles/236625) |
 | 약수 333, 남부터미널 341 | 약수 기둥 둘레는 최근 사진대로 플라스틱 의자를 빼고 돌 단만 남김. 남부터미널 벽 의자는 거의 검은 나무 살 | [약수](https://commons.wikimedia.org/wiki/File:20260807_3%ED%98%B8%EC%84%A0_%EC%95%BD%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [남부터미널](https://commons.wikimedia.org/wiki/File:Q100848_Nambu_Bus_Terminal_A01.JPG) |
+| 대화 309 | 매끈한 흰 판을 두른 굵은 기둥과 옅은 회색 판 천장. 기둥 반지름 0.88 m는 추정 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222669274581) |
+| 주엽 310 | 벽의 파란 타일을 양쪽에 붙임. 한쪽만 사진으로 보았고 반대쪽은 추정 | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4018) |
+| 원당 316 | 남색 바탕의 `타는 곳` 안내판 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223459505178) |
+| 지축 319 | 지붕 보와 골판을 회색 쪽으로 옮김 | [사진 1](https://commons.wikimedia.org/wiki/File:Jichuk_Station_Platform.JPG), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222665243041) |
+| 무악재 325 | 천장을 가로지르는 살의 간격을 5.6 m로 줄임(추정) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-325-Muakjae-station-platform-20191022-142500.jpg) |
+| 경복궁 327 | 선로 건너 벽의 밝은 띠 두 줄과 주황 줄. 띠 높이는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:Gyeongbokgung_Station_20230126_007.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EA%B2%BD%EB%B3%B5%EA%B6%81%EC%97%AD2.jpg) |
+| 안국 328 | 네모 기둥에 밝은 테의 가로 역명판, 기둥 둘레의 흰 받침 의자를 넓힘. 크기는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-328-Anguk-station-platform-20181126-080708.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Anguk_Station_20230402_001.jpg) |

@@ -371,7 +371,7 @@
   {"route":"K2S","id":"211-3","dir":1,"postColor":"#e4dfd6","baseHeight":0.09,"base":"#8d8884"},
   {"route":"K2S","id":"211-4","dir":-1,"tile":"#bfcfc3","floor":"#c3b9af"},
   {"route":"K3","id":"309","dir":1,"base":"#302b27","baseHeight":0.09},
-  {"route":"K3","id":"310","dir":-1,"tile":"#c3d4de"},
+  {"route":"K3","id":"310","dir":0,"tile":"#c3d4de"},
   {"route":"K3","id":"310","dir":1,"floor":"#c4ae9e"},
   {"route":"K3","id":"312","dir":1,"tile":"#d2ceaf"},
   {"route":"K3","id":"313","dir":-1,"tile":"#bbb8ae"},

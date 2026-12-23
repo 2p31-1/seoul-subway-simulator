@@ -9,7 +9,7 @@
 {"route":"K3","id":"318","dir":0,"wall":"ribbed"},
 {"route":"K3","id":"322","dir":0,"layers":[{"kind":"tiles","from":0.6,"every":2.4,"rows":[".a.","aba",".a."],"colors":{"a":"#8f5a3c","b":"#d8a53c"}}]},
 {"route":"K3","id":"325","dir":0,"layers":[{"kind":"band","from":0.35,"to":0.42,"color":"#a5b487","plain":true},{"kind":"band","from":0.62,"to":0.69,"color":"#a5b487","plain":true},{"kind":"band","from":2.05,"to":2.12,"color":"#a5b487","plain":true},{"kind":"band","from":2.32,"to":2.39,"color":"#a5b487","plain":true}]},
-{"route":"K3","id":"327","dir":0,"wall":"panel","tile":"#a5a29a"},
+{"route":"K3","id":"327","dir":0,"wall":"panel","tile":"#8f8c84","layers":[{"kind":"band","from":0.95,"to":1.2,"color":"#c6c4bc","plain":true},{"kind":"band","from":2.1,"to":2.88,"color":"#c6c4bc","plain":true},{"kind":"band","from":2.03,"to":2.1,"color":"#c8683a","plain":true},{"kind":"band","from":2.88,"to":2.95,"color":"#c8683a","plain":true}]},
 {"route":"K3","id":"331","dir":0,"wall":"panel"},
 {"route":"K3","id":"333","dir":0,"wall":"upright","tile":"#cfa17f"},
 {"route":"K3","id":"336","dir":0,"wall":"upright"},

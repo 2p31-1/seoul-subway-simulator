@@ -59,7 +59,9 @@ test('capsule boards belong to underground platforms and keep the strip behind t
   const at=(route,id)=>{const c=courses[route+1];return stationPlaque(c.line,c.stations.find(s=>s.stop.code===id))}
   for(const [route,id] of [['K3','325'],['K3','349'],['K4','416'],['K4','434']])assert.equal(at(route,id).bands[0][0],2.49)
   assert.ok(at('K4','440').bands[0][0]>3)
-  for(const [route,id] of [['K3','314'],['K3','335'],['K4','421'],['K4','431'],['K4','409']])assert.equal(at(route,id),undefined)
+  for(const [route,id] of [['K3','314'],['K3','335'],['K4','421'],['K4','431'],['K4','411']])assert.equal(at(route,id),undefined)
+  // The posts in front of the platform windows carry a lit capsule.
+  for(const id of ['409','410','412'])assert.ok(at('K4',id))
   // The hung boards from Geumjeong to Oido have no strip on a wall.
   for(const id of ['443','450','456']){
     const panel=at('K4',id)
