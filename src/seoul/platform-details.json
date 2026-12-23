@@ -1038,7 +1038,7 @@
   {"route":"Kd","id":"K262","dir":-1,"base":"#363033","baseHeight":0.14},
   {"route":"Kd","id":"K262","dir":1,"baseHeight":0.13},
   {"route":"Kd","id":"K263","dir":-1,"bench":"#AA6944"},
-  {"route":"Kd","id":"K264","dir":1,"post":"square","postColor":"#7A8B84"},
+  {"route":"Kd","id":"K264","dir":1,"post":"round","postColor":"#B9BDC0"},
   {"route":"Kd","id":"K265","dir":-1,"bench":"#906348","benchSeatCount":3},
   {"route":"Kd","id":"K266","dir":-1,"bench":"#764633"},
   {"route":"Kd","id":"K267","dir":-1,"base":"#746660","baseHeight":0.11},

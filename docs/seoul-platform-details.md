@@ -792,7 +792,7 @@
 | Kd | K262 | 인천논현 | 호구포 방면 (+) | 인천논현역 호구포·원인재·송도 방면 2번 표지. 밝은 원주의 검은색 밑단 높이를 추정. | [하단 높이](https://commons.wikimedia.org/wiki/File:Incheon_Nonhyeon_Station_platform.JPG) |
 | Kd | K262 | 인천논현 | 소래포구 방면 (−) | 인천논현역 왕십리 방면 4번 계단 옆 흰색 기둥에 짙은 밑단이 낮게 둘러짐. | [기둥 하단·하단 높이](https://m.blog.naver.com/qkrtmdwns0x/222700234955) |
 | Kd | K263 | 호구포 | 인천논현 방면 (−) | 호구포역 2번 왕십리·수원·인천논현 승강장에 은색 기둥과 갈색 목재 좌판이 있음. | [의자](https://m.blog.naver.com/qkrtmdwns0x/222700236494) |
-| Kd | K264 | 남동인더스파크 | 원인재 방면 (+) | 남동인더스파크역 선로 쪽 2번 원인재·연수·송도 방면 표지. 승강기 앞 녹회색 각주가 보임. | [단면·기둥색](https://commons.wikimedia.org/wiki/File:Namdong_Induspark_Station_3.JPG) |
+| Kd | K264 | 남동인더스파크 | 원인재 방면 (+) | 남동인더스파크역 선로 쪽 2번 원인재·연수·송도 방면 표지. 승강장 기둥은 밝은 회색 원기둥이다. 녹회색 각주는 승강기 앞에만 있어 옮기지 않았다. | [단면·기둥색](https://commons.wikimedia.org/wiki/File:Namdong_Induspark_Station_3.JPG) |
 | Kd | K265 | 원인재 | 남동인더스파크 방면 (−) | 원인재역 2번 왕십리·남동인더스파크 방면. 측창 아래 목재색 긴 의자가 보임. 원인재역 같은 승강장의 남동인더스파크 안전문 화살표와 연속 창벽을 대조. 나무 좌판에 구분대 두 개가 보임. | [의자·좌석 수](https://commons.wikimedia.org/wiki/File:20230708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9B%90%EC%9D%B8%EC%9E%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [대조](https://m.blog.naver.com/qkrtmdwns0x/224445725180) |
 | Kd | K266 | 연수 | 원인재 방면 (−) | 연수역 2번 왕십리·수원·원인재 표지와 승강기 앞 갈색 나무 긴 의자. | [의자](https://commons.wikimedia.org/wiki/File:20260708_%EC%97%B0%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kd | K267 | 송도 | 연수 방면 (−) | 송도역 3·4번 모두 연수·수원·왕십리 방면. 원주 바로 밑에 낮은 회갈색 받침. | [기둥 하단·하단 높이](https://commons.wikimedia.org/wiki/File:20260708_%EC%86%A1%EB%8F%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |

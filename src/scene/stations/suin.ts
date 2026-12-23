@@ -234,6 +234,14 @@ function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{
       else b.pole('paint',d,x,(h+f)/2,r,h-f,post)
       if(round===false)b.box('steel',d,x,f+.08,r*1.7+.05,.16,r*1.7+.05,base??0x55524f)
       else b.pole('steel',d,x,f+.08,r+.025,.16,base??0x3b3836)
+      if(plan.kind==='wing'){
+        // Thin terracotta joints between the curved panels (photographs 3576, 6024 and 33751).
+        for(const y of [1.2,2.5,3.8])if(f+y<h)b.pole('paint',d,x,f+y,r+.004,.016,0xb07a62)
+        for(let k=0;k<4;k++){
+          const t=(k+.5)*PI/2
+          b.box('paint',d+Math.cos(t)*r,x+Math.sin(t)*r,(h+f+.16)/2,.016,h-f-.16,.016,0xb07a62)
+        }
+      }
       if(plan.kind==='wing')for(const k of [-1,1])
         b.rod('paint',b.coord(d,x,h-1.5),b.coord(d,x+k*2.1,at(x+k*2.1)-.34),.07,0xb9bab6,.14)
     }
