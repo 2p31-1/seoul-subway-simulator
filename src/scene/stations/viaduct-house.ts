@@ -2,12 +2,13 @@ import type {Platform} from '../../course.ts'
 import {HALF,type Batch} from '../geometry.ts'
 import {vergeLand} from '../verge.ts'
 import type {Labels} from './house-parts.ts'
+import {viaductFront,viaductFronts} from './viaduct-fronts.ts'
 
 // Galmae and Namchuncheon stand under and around their own viaduct. Their
 // storeys follow the street photographs in docs/seoul-station-survey.md;
 // bay widths, depths and the side that carries the name are estimates.
 const codes=['P123','P139']
-export const viaductHouse=(line:string,code:string)=>line.startsWith('Kf')&&codes.includes(code)
+export const viaductHouse=(line:string,code:string)=>line.startsWith('Kf')&&codes.includes(code)||viaductFront(line,code)
 
 export function viaductStorey(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:number,labels:Labels){
   const c=b.course,land=vergeLand.get(c),nam=st.stop.code==='P139'
@@ -15,6 +16,7 @@ export function viaductStorey(b:Batch,st:Platform,lo:number,hi:number,a:number,z
     const p=c.frame(d),q=x*c.layoutSign(d)
     return Math.min(-4,(land?.ground?.(p.x-p.dz*q,p.z+p.dx*q)??p.y-8.2)-p.y)
   }
+  if(viaductFront(c.line.code,st.stop.code)){viaductFronts(b,st,lo,hi,a,z,f,labels,depth);return}
   const front=c.dir*c.layoutSign(st.d)
   for(const s of [-1,1]){
     const x=s<0?lo:hi,o=x+s*.34

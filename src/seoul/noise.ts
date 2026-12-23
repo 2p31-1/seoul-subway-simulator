@@ -187,16 +187,16 @@ export const sections={
   low:section([[1.75,0xc8cac4]],0x949894,2),
   lowSand:section([[1.76,0x9e9489,'vertical']],0x766d64,2),
   upright:section([[1.68,0x9eb9bf,'glass'],[2.86,0x9eb9bf,'glass'],[4,0x9eb9bf,'glass']],0x838c8e,2,0,.61),
-  lattice:section([[2,0x9eb9bf,'glass'],[2.9,0x9eb9bf,'glass'],[3.75,0x9eb9bf,'glass']],0x8a9792,3,.42,.61),
+  lattice:section([[2,0x9eb9bf,'glass'],[2.9,0x9eb9bf,'glass'],[3.75,0x9eb9bf,'glass']],0xa0aea6,3,.42,.34),
   opaque:section([[3.25,0xd5d5c9,'vertical'],[4.15,0xd5d5c9,'vertical']],0x7e888c,2,.36),
   beige:section([[3.25,0xcabcaa,'vertical'],[4.15,0xcabcaa,'vertical']],0x847d72,2,.36),
   charcoal:section([[2.85,0x646664]],0x535558,2),
   rainbow:section([[1.56,0x72a8c8],[2.23,0xb3cd74],[3.37,0x94b6b3,'glass'],[3.75,0x699d6f]],0x6c8375,2.5,0,1),
-  folded:section([[1.48,0x55805e],[2.36,0x769594,'glass'],[3.05,0xb8ce87,'vertical'],
-    [3.7,0xa8c27e,'vertical']],0x62726a,2.5,.27),
+  folded:section([[1.6,0x55805e],[3.3,0x769594,'glass'],[4.35,0xb8ce87,'vertical'],
+    [5.3,0xa8c27e,'vertical']],0x62726a,2.5,.5),
   pale:section([[3.34,0xbace9d,'vertical'],[4.27,0xbace9d,'vertical']],0x71836c,2.5,.35),
-  clear:section([[.94,0x83ac66,'vertical'],[1.9,0xa4b6b4,'glass'],[2.86,0xa4b6b4,'glass'],
-    [3.82,0xa4b6b4,'glass'],[4.74,0xa4b6b4,'glass'],[4.96,0x799c67]],0x828d85,2.5),
+  clear:section([[1.2,0x83ac66,'vertical'],[2.5,0xa4b6b4,'glass'],[3.8,0xa4b6b4,'glass'],
+    [5.1,0xa4b6b4,'glass'],[6.3,0xa4b6b4,'glass'],[6.6,0x799c67]],0x828d85,2.5),
   lowGlass:section([[.94,0x83ac66],[1.92,0xa4b6b4,'glass'],[2.9,0xa4b6b4,'glass']],0x59705e,2.5),
   lime:section([[1,0x89afbe,'vertical'],[1.87,0x84a579,'vertical'],[2.76,0xbaca9f,'vertical'],
     [3.38,0xabbcb6,'vertical'],[4.3,0xb9ca8d,'vertical']],0x889488,2.5),
@@ -226,7 +226,34 @@ export const sections={
   // Between Guro and Sindorim: green panels in pale frames above the shrubs.
   greenPanel:section([[1.05,0xb7b9b1],[3.62,0x2f8a67,'vertical']],0xdfe2dc,2.5),
   blockWall:section([[2.08,0xa9a69c]],0x8f8c83,4,0,.1),
-  greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5)
+  greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5),
+  // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from
+  // the horizon in the front window, taking the eye 2.8 m above the rail.
+  pipeRail:section([[1.18,0xb4bcbd,'rails']],0x9ba4a5,2,0,.06),
+  waveRail:section([[.24,0xdcdcd4,'slab']],0xdcdcd4,4,0,.1),
+  balustrade:section([[.18,0xd9d6c9,'slab'],[1.02,0xe3e0d4,'vertical'],[1.2,0xe8e6db,'slab']],0xd9d6c9,2.5,0,.06),
+  railGlass:section([[1.28,0xe0e2d8,'slab'],[2.25,0xa9b4b3,'glass'],[3.35,0xa9b4b3,'glass']],0xc3c8c5,2.5,.3),
+  greyGlass:section([[.62,0xb9bcb6,'slab'],[1.7,0x8d9a9f,'glass'],[2.8,0x8d9a9f,'glass'],[3.9,0x8d9a9f,'glass']],0xa9b0b0,2.5,.42),
+  blueCurl:section([[1.35,0x5f8fc6,'vertical'],[2.95,0x9dc0da,'vertical'],[4.5,0x6f9488,'vertical']],0x5d6d70,2.5,.6),
+  blueBand:section([[1.6,0x5d90d2,'vertical'],[3.3,0xa6c6e4,'vertical'],[4.1,0xb3cfe8,'vertical']],0x8b98a0,2.5,.3),
+  mintGlass:section([[1,0x5da67e,'vertical'],[2.1,0xb2bcb8,'glass'],[3.4,0xb2bcb8,'glass']],0xa3aaa7,2.5,.34),
+  capGlass:section([[1.05,0x4f8b66,'vertical'],[2.45,0xaab5b2,'glass'],[3.55,0x8fa394,'vertical']],0x8e9893,2.5,.46),
+  frostRail:section([[.3,0x9b988d,'slab'],[1.95,0xc9d0d1,'glass']],0x8d9594,2.5,0,.06),
+  frameGlass:section([[.5,0x6f716c,'slab'],[1.45,0x9fa8a8,'rails'],[2.6,0xa7b4b6,'glass'],[4.15,0xa7b4b6,'glass']],0x949d9f,2.5,.5),
+  tanGlass:section([[1.5,0xd8d5c9,'vertical'],[3.4,0xa7987c,'smoke']],0x8c8b86,2.5),
+  greenRail:section([[1.65,0x319a69,'rails'],[3.3,0xb3c2bd,'glass']],0x8fa79b,2.5,0,.06),
+  limeGreen:section([[1.4,0x3f9c76,'vertical'],[2.7,0x9fca52,'vertical']],0x7f9b7a,2.5),
+  limeGlass:section([[1.05,0x43966f,'vertical'],[2.55,0xa6b3b1,'glass'],[4.2,0x93cb52,'vertical']],0x7e9b80,2.5),
+  limeTeal:section([[1.2,0x6cbca4,'vertical'],[3.5,0xb7cf5c,'vertical'],[4.9,0x92d0cd,'vertical']],0x8aa79a,2.5),
+  limeTall:section([[1.1,0x4f8fc9,'vertical'],[2.35,0x5f9d55,'vertical'],[4.6,0x9cc56a,'vertical'],[6.2,0xa9c98a,'vertical']],0x7f8f78,2.5,.5),
+  tealGlass:section([[1.6,0x6f9f4c,'vertical'],[3.5,0x62c0bf,'glass'],[5.4,0x62c0bf,'glass']],0x4f6b66,2.5),
+  tealLime:section([[1.3,0x4d8a62,'vertical'],[2.95,0xa9cb52,'vertical'],[4.2,0x5fa79f,'glass'],[5.4,0x5fa79f,'glass']],0x57736c,2.5),
+  blueGreen:section([[1.2,0x4f82b6,'vertical'],[2.6,0x5c9868,'vertical'],[4.4,0xa3b4ab,'vertical']],0x74827e,2.5,.36),
+  bandLow:section([[.9,0x3f84d2],[1.9,0x5cab74],[2.9,0x7fb8bc]],0x71807c,2.5),
+  meadowTall:section([[1.25,0x74a878,'vertical'],[2.55,0xa9b3b2,'glass'],[3.9,0xa9b3b2,'glass'],[5.6,0xa6b6a3,'vertical']],0x7b8a80,2.5,.7),
+  louverMesh:section([[3.7,0x74777b,'vertical'],[4.5,0x74777b,'mesh']],0x606367,2.5),
+  ribWall:section([[2.75,0x9b958a,'vertical'],[3.3,0x9b958a,'vertical']],0x86817a,2,.28),
+  ribBeige:section([[2.8,0xcabba3,'vertical'],[3.3,0xcabba3,'vertical']],0x8d857a,2,.28)
 }
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]
@@ -234,10 +261,10 @@ export type NoiseRun={first:number,last:number,side:number,style:Style}
 // DRWXtPhUCZU 05:24–06:36: a broad sill, twin rails at eye level and a top
 // pane that leans in, on pale posts. Heights are scaled from the car window.
 {
-  const {strips}=sections.lattice,rgb=0x8a9792
-  strips.push(['steel',rgb,[[-.13,1.9,.62],[-.13,2.1,.94],[.05,2.1,1],[.05,1.9,.7]]],
-    ['steel',rgb,[[-.1,2.72,.6],[-.1,2.79,.95],[.05,2.79,1],[.05,2.72,.7]]],
-    ['steel',rgb,[[-.1,2.87,.6],[-.1,2.94,.95],[.05,2.94,1],[.05,2.87,.7]]])
+  const {strips}=sections.lattice,rgb=0xa0aea6
+  strips.push(['steel',rgb,[[-.15,1.84,.62],[-.15,2.1,.94],[.05,2.1,1],[.05,1.84,.7]]],
+    ['steel',rgb,[[-.12,2.68,.6],[-.12,2.79,.95],[.05,2.79,1],[.05,2.68,.7]]],
+    ['steel',rgb,[[-.12,2.85,.6],[-.12,2.97,.95],[.05,2.97,1],[.05,2.85,.7]]])
 }
 const surveyed=[...east,...west,...gyeongchun,...cab,...riverside,...viaduct]
 type Runs=Record<string,[number,number,-1|0|1,Style][]>
@@ -257,7 +284,7 @@ export function noiseRuns(c:Course,legacy:Runs){
   if(saved)return saved
   const key=c.line?.code??'K1'
   const rows=surveyed.filter(([line])=>line===key||line==='Kf'&&key==='KfG')
-  const cuts=c.track?spans(c).map(({a,b})=>[a,b]):[]
+  const cuts=c.track&&!key.startsWith('Kf')?spans(c).map(({a,b})=>[a,b]):[]
   c.track?.zones.forEach(([a,buried],i,zones)=>{
     if(buried)cuts.push([a-4,(zones[i+1]?.[0]??c.length)+4])
   })

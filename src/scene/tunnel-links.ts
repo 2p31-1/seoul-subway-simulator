@@ -15,10 +15,12 @@ export function tunnelLink(c:Course,start:number,end:number,road:1|-1){
 }
 export type TunnelLink=ReturnType<typeof tunnelLink>
 
-export function drawLink(b:Batch,a:number,z:number,{start,end,main,other,axis,low,high}:TunnelLink){
+/** Rails, blades and bearers of a road that joins `main` to `other`. A stub
+ * has blades at its start only. */
+export function drawLink(b:Batch,a:number,z:number,{start,end,main,other,axis,low,high}:TunnelLink,stub=false){
   const w=railCentre(b.course.line.train.gauge)
   if(start>=a&&start<z)junction(b,start,end,main,axis)
-  if(end>=a&&end<z)junction(b,end,start,other,axis)
+  if(!stub&&end>=a&&end<z)junction(b,end,start,other,axis)
   // The blades take over where the heads would run into the main rails.
   const from=Math.max(a,low+4),to=Math.min(z,high-4)
   if(to>from)for(const x of [-w,w]){

@@ -24,7 +24,8 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='clad')assert.ok(['tile','small','bond','brick','panel','steel','marble','stone','reed'].includes(value),key)
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
-      else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
+      else if(field==='doors')assert.ok(['studs','pads','line'].includes(value),key)
+      else if(field==='patch')assert.equal(value,true,key)
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
@@ -143,10 +144,16 @@ test('every second phase stop has the winged wall sign and later extensions keep
 })
 
 test('a column colour in the survey never meets an empty platform',()=>{
-  // Gangdong and Gwangmyeongsageori have columns on the island only.
-  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548')
+  // Gangdong and Gwangmyeongsageori have columns on the island only, Gajwa
+  // only on the surface island of the trains for Seoul Station.
+  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548'&&route+id!=='KcSK315')
     assert.notEqual(platformFinish(route,id,id==='748'?1:-1)?.posts,'none',route+'/'+id)
   assert.equal(platformFinish('K7','748',-1).posts,'none')
+})
+
+test('the Yongsan tunnel stations have open platforms, with drums only at Gongdeok',()=>{
+  for(const id of ['K311','K313','K314','K315'])assert.equal(platformFinish('Kc',id,-1).posts,'none')
+  assert.equal(platformFinish('Kc','K312',-1).posts,'all')
 })
 
 test('the straight platforms of the Gwacheon line have no inner columns',()=>{
@@ -285,6 +292,23 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
     assert.ok(near.length>=least,route+id+' '+near.length)
     if(step)assert.ok(near.at(-1)<16.45,id)
     else assert.ok(near.at(-1)>50,id)
+  }
+})
+
+test('Korail door studs follow the photographs on every platform edge',()=>{
+  // Strip with red studs, strip with yellow doors, yellow pads. Refuge
+  // islands used to lose the strip on the edge next to the main track.
+  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,2]])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+    const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    m.batch.add=m.batch.quad=()=>{}
+    m.batch.sweep=(key,a,z,line)=>{
+      const x=((line[0][0]+line.at(-1)[0])/2).toFixed(1)
+      if(key==='door-studs')studs.add(x);else if(key==='bumps')(z-a>10?long:short).add(x)
+    }
+    m.platform();m.platformDoors()
+    assert.deepEqual([long.size,studs.size,short.size],[strip,red,pads],[route,id,dir].join('/'))
   }
 })
 

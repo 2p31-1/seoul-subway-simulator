@@ -82,6 +82,13 @@ function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,of
   for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
 }
 
+/** Material of the thin skin that carries the spill of the wall lamps. */
+export function spillSkin(b:Batch){
+  if(!b.kit.has(spill))b.kit.set(spill,new MeshBasicMaterial({map:b.kit.material('liner').map,
+    transparent:true,depthWrite:false,blending:AdditiveBlending}))
+  return spill
+}
+
 let collar:ExtrudeGeometry|undefined
 /** The end wall that closes the corners between a box and the vault. */
 export function goldlinePortal(b:Batch,d:number){
@@ -114,11 +121,9 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
   }
   const vault=shape==='vault'
   b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xaec4b9,4.8,1.5,centre,light,false,width)
-  if(!b.kit.has(spill))b.kit.set(spill,new MeshBasicMaterial({map:b.kit.material('liner').map,
-    transparent:true,depthWrite:false,blending:AdditiveBlending}))
   const skin=.985
   const inner=(vault?goldlineVault(side):tunnelProfile('box',side,roof)).map(([x,y]):ProfilePoint=>[x*skin,y>spring?spring+(y-spring)*skin:y])
-  b.sweep(spill,a,z,inner,0xcfe3d6,4.8,3.5,centre,glow,false,width)
+  b.sweep(spillSkin(b),a,z,inner,0xcfe3d6,4.8,3.5,centre,glow,false,width)
   b.sweep('bed',a,z,[[-side,-.38],[side,-.38]],0x4c4d4d,3,1.5,centre,undefined,false,width)
   // Lining joints of the travelling formwork.
   if(vault)repeat(a,z,10,d=>{

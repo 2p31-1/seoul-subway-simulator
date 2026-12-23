@@ -8,6 +8,7 @@ import {stoneCut} from './stations/pungsan.ts'
 import {gwangunCover,gwangunVerge} from './gwangun-verge.ts'
 import {heungseonWood} from './heungseon-wood.ts'
 import {ulineTowers} from './uline-towers.ts'
+import {gyeongchunSpans} from './gyeongchun-spans.ts'
 import {depotEnds,onDepotYard,ulineDepot} from './uline-depot.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -15,7 +16,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
+import {uiBore,uiMouth,uiMouths,uiPoints,uiSpacing} from './stations/ui-tunnel.ts'
 import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,cityVaults,sillimCuts,sillimPortal,lineNineVaults} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
@@ -378,8 +379,9 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
   if(c.line.code==='E'){
     b.sweep('steel',a,z,[[-.18,-.095],[-.145,-.074],[.145,-.074],[.18,-.095]],0xa9a8a1,1,2,x0)
   }
-  // The Goldline bores carry the rails on plain slabs, without sleepers.
-  const poured=!ground&&goldlineSlab(c)
+  // The Goldline and Ui-Sinseol bores carry the rails on plain slabs,
+  // without sleepers.
+  const poured=!ground&&(goldlineSlab(c)||c.line.code==='Kl')
   if(poured)b.sweep('cement',a,z,[[-1.18,-.34,.6],[-1.14,-.154],[1.14,-.154],[1.18,-.34,.6]],0x8d8b85,3,2.5,x0,pat,true)
   const rng=random(Math.round(a*112))
   interval(a,z,.625,d=>{
@@ -742,7 +744,7 @@ export function viaduct(b:Batch,a:number,z:number){
     }
     // Jungang's special deck supplies the slab and piers, not its screens.
     // Draw the wall only (no bank planting), in place of the generic curb.
-    if(!openBank&&!riverSpan&&c.line.code.startsWith('K')&&
+    if(!openBank&&(!riverSpan||c.line.code.startsWith('Kf'))&&c.line.code.startsWith('K')&&
       (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))return
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))return
@@ -771,7 +773,16 @@ export function viaduct(b:Batch,a:number,z:number){
       serviceWalk(b,a,z,side,2.63,x0)
       return
     }
-    for(const [u,v] of c.line.code.startsWith('K')&&!riverSpan?bareEdges(c,a,z,side):[[a,z]]){
+    for(const [u,v] of c.line.code.startsWith('K')&&(!riverSpan||c.line.code.startsWith('Kf'))?bareEdges(c,a,z,side):[[a,z]]){
+      if(c.line.code.startsWith('Kf')){
+        // Low kerb and steel tubes on every bare deck of the Gyeongchun Line
+        // (xd6NO3G6Lh8 906, 1365, 1428, 2145 s).
+        b.sweep('cement',u,v,[[edge,-.4,.7],[edge,.1],[edge+side*.3,.1],[edge+side*.3,-.4]],0xc9c7bd,2,2.5,x0)
+        const line=edge+side*.16
+        for(const y of [.43,.8,1.17])b.sweep('steel',u,v,[[line-.022,y-.02],[line,y+.024],[line+.022,y-.02]],0xb4bcbd,1,3,x0)
+        interval(u,v,2,d=>b.box('steel',d,x0(d)+line,.63,.06,1.08,.06,0x9ba4a5))
+        continue
+      }
       b.sweep('cement',u,v,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
       for(const y of [1.02,1.23])b.sweep('steel',u,v,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
       interval(u,v,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
@@ -957,6 +968,7 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)uiMouth(b,d,into)
   }
+  uiPoints(b,a,z)
   if(turn!==undefined&&turn>a&&turn<z)split.push(turn)
   const gaebong=getGaebong(c)
   if(gaebong)for(const d of [gaebong.a,gaebong.z])if(d>a&&d<z)split.push(d)
@@ -988,6 +1000,7 @@ function trackSpan(b:Batch,a:number,z:number){
   gwangunVerge(b,a,z)
   heungseonWood(b,a,z)
   ulineTowers(b,a,z)
+  gyeongchunSpans(b,a,z)
   ulineDepot(b,a,z)
   for(const d of depotEnds(c))if(d>a&&d<z)split.push(d)
   const han=c.track.han

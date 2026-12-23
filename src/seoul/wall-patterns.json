@@ -131,5 +131,6 @@
 {"route":"K5","id":"557","dir":0,"layers":[{"kind":"band","from":0,"to":0.9,"plain":true,"color":"#87888a"}]},
 {"route":"K7","id":"737","dir":0,"layers":[{"kind":"pier","width":0.45,"every":4.7,"at":[2.35],"color":"#8f8785"}]},
 {"route":"K7","id":"754","dir":0,"layers":[{"kind":"pier","width":0.6,"every":4.2,"color":"#a99d95"}]},
-{"route":"K7","id":"748","dir":-1,"wall":"panel"}
+{"route":"K7","id":"748","dir":-1,"wall":"panel"},
+{"route":"Kl","id":"S119","dir":0,"wall":"speckle","tile":"#a3a19e"}
 ]

@@ -116,6 +116,7 @@ test('Gyeongchun curved glazing and flat side panels meet their respective roofs
       assert.ok(galmae.sweep.some(([mat,,,profile])=>mat==='glass'&&profile.some(([u,h])=>Math.abs(x-u)<1e-6&&h===y)))
     }
     const panels=cheonmasan.sweep.filter(([mat,,,,color])=>mat==='base'&&color===stationSurvey(route,'P129').tile)
+      .filter(([,,,points])=>points[0][1]===-1.3)
     assert.equal(panels.length,2)
     assert.ok(cheonmasan.pole.some(([mat,,,,r])=>mat==='canopy-lamp'&&r===.19))
   }

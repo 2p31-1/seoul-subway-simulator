@@ -33,8 +33,8 @@ test('Sinnae walls follow shared Gyeongchun tracks, not the Gwangun feeder or tu
     const c=course(key,dir,'신내')
     const stop=c.stations.find(s=>s.stop.name==='신내')
     const at=m=>barriers(c,stop.d+dir*m-1,stop.d+dir*m+1)
-    for(const [m,style] of [[300,'lowGlass'],[450,'clear'],[1500,'lime']]){
-      const [r]=at(m)
+    for(const [m,style] of [[195,'lowGlass'],[450,'clear'],[1500,'limeTall']]){
+      const r=at(m).find(r=>r.style!=='pipeRail')
       assert.equal(r.style,style)
       assert.equal(r.side*c.layoutSign(r.first),dir)
     }
@@ -76,9 +76,9 @@ test('streamed Jungang decks retain both folded faces and the left Jungnang pane
       return materials.get(name)
     }}
     for(const [from,to,t,expected,window] of [
-      ['회기','중랑',.45,[-1,1],true],['회기','중랑',.67,[],false],
-      ['회기','중랑',.84,[-1],false],['중랑','상봉',.22,[-1],false],
-      ['중랑','상봉',.44,[-1],false],['중랑','상봉',.54,[-1],false]
+      ['회기','중랑',.45,[-1,1],true],['회기','중랑',.71,[],false],
+      ['회기','중랑',.84,[-1,1],false],['중랑','상봉',.22,[-1,1],false],
+      ['중랑','상봉',.44,[-1,1],false],['중랑','상봉',.54,[-1,1],false]
     ]){
       const d=at(from)*(1-t)+at(to)*t,p=c.frame(d)
       const batch=trackSection(c,kit,d-6,d+6)

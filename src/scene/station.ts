@@ -272,9 +272,9 @@ export class Station {
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
       this.hall.tall=hallRise(c.line.code,st.stop.code)
     }
-    // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
-    // Sungshin Women's University the gates stand on the platform's own level.
-    if(this.finish&&c.line.code==='Kl'&&['S110','S119','S121','S122'].includes(st.stop.code)){
+    // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye
+    // the gates stand on the platform's own level.
+    if(this.finish&&c.line.code==='Kl'&&['S110','S120','S121'].includes(st.stop.code)){
       const {floor,y,wall,farWall}=this
       this.hall=planHall(st,floor,y,wall,farWall,[wall+1.06,farWall-1.06].map(x=>flight(st.d-9.5,x,2,y-floor)))
     }
@@ -400,7 +400,9 @@ export class Station {
     // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
     // So do those of the Gimpo Goldline and the airport railway.
     const own=/^K[em]$/.test(this.c.line.code),stout=own||this.fitted||this.c.line.code==='Kl'
-    return {finish:stout?{...finish!,radius:own?.72:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // Rough stone blocks line the hall of Jeongneung (26650, 40466).
+    const blocks=this.c.line.code==='Kl'&&this.st.stop.code==='S119'?{wall:'granite' as const}:{}
+    return {finish:stout?{...finish!,radius:own?.72:.6,...blocks}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }
@@ -513,7 +515,7 @@ export class Station {
         const holes=this.outdoor&&belowConcourse(st)?suspended??[platformAccess(this.c,st)]:[]
         let start=a
         for(const end of [...holes.map(d=>d-7),z]){
-          if(end>start)layFloor(b,inlay,start,end,left,right,f,this.origin(finishPitch.paving),floorLight,this.finish.through?0:fence)
+          if(end>start)layFloor(b,inlay,start,end,left,right,f,this.origin(finishPitch.paving),floorLight,fence)
           start=end+14
         }
       }
@@ -538,8 +540,9 @@ export class Station {
           if(this.outdoor&&this.c.line.code.startsWith('K1'))b.sweep('door-studs',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
           else{
             b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],tactile,.304,2)
+            // One row of studs on the Gyeongui-Jungang and Gyeongchun lines.
             const x2=mark-s*.23
-            b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],tactile,.29,2)
+            if(!/^K[cf]/.test(this.c.line.code))b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],tactile,.29,2)
           }
         }
         const strip=x-s*.042
@@ -633,7 +636,7 @@ export class Station {
       if(!open)continue
       const [x]=runs.splice(sign>0?0:runs.length-1,1)[0]
       runs.push([x,sign,a,open[0]],[x,sign,open[1],z])
-      uiGates(b,open,x,sign,f,y,this.dress(),this.labels)
+      uiGates(b,open,x,sign,f,y,this.dress(),this.labels,st.stop.code==='S111')
     }
     for(const [x,sign,a,z] of runs){
       const {detail,pattern,kind:wallKind}=this.wallLook(sign)
@@ -844,7 +847,7 @@ export class Station {
         const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(orange)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
-        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
+        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded?'single':this.finish?.doors==='line'&&'line',false,tactileTint,this.finish?.patch)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
         if(uLineHall(this.c.line.code,st.stop.code)){
@@ -963,7 +966,12 @@ export class Station {
       // The loops at Songdo have a plain railing, see suin.ts.
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
-        else if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
+        else if(rail){
+          idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)
+          // Seobinggo keeps its red studs along the refuge tracks (24572).
+          if(st.stop.code==='K112')for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])
+            doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),x,s,f,width,this.y,false,false,tactileTint,this.finish?.patch)
+        }
         else if(railedLoop(this.c.line.code,st,this.c.dir,true)||railedLoop(this.c.line.code,st,this.c.dir,false)){
           for(const [x,s,near] of [[extra+edge,1,true],[gap-extra-edge,-1,false]] as const)
             if(railedLoop(this.c.line.code,st,this.c.dir,near))chainedRail(b,this.a,this.z,x,s,f)
@@ -995,7 +1003,9 @@ export class Station {
     const isle=s>0||this.isle,behind=this.isle?sidingAt(this.c,st.d):0
     const center=s>0?gap/2:this.isle?behind/2:(this.wall-e)/2
     const row=isle&&this.finish?.row!==undefined,middle=row&&this.finish?.row==='centre'
-    const column=row?center:s>0?e+2.5:-(e+(this.isle?2.5:this.form?.row??2.35))
+    // Broad drums at Gongdeok stand well back from the doors (558, 3031).
+    const drums=this.c.line.code==='Kc'&&st.stop.code==='K312'
+    const column=row?center:s>0?e+2.5:-(e+(drums?3.45:this.isle?2.5:this.form?.row??2.35))
     const paired=(st.siding==='outer'||st.siding==='middle')&&s>0
     const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
     const islandSeats=s>0&&!this.single&&!plastic?.ring&&plastic?.twin===undefined&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
@@ -1085,7 +1095,7 @@ export class Station {
       const [well,span]=this.stairWell,wing=span/2+(this.form?.mouth?.[2]?finish!.radius+.05:.4)
       // A single row parts on both sides of the stairs to the other line.
       const pit=row&&down&&d>down.from-1&&d<down.to+1?down:undefined
-      const xs=!posts||gate&&ahead===undefined?[]:gate?[well-wing,well+wing]:pit?[center-pit.half-.65,center+pit.half+.65]:this.stacked||row?[line]:[line,far]
+      const xs=!posts||drums&&beside||gate&&ahead===undefined?[]:gate?[well-wing,well+wing]:pit?[center-pit.half-.65,center+pit.half+.65]:this.stacked||row?[line]:[line,far]
       if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
         if(isle&&Math.abs(x-column)<1&&x!==column)continue
@@ -1119,6 +1129,14 @@ export class Station {
           for(const o of [-1,1]){
             b.box('steel',d,x+o*1.05,top-.02,.05,.045,2.15,0xb9b9b5);b.box('steel',d+o*1.05,x,top-.02,2.15,.045,.05,0xb9b9b5)
           }
+        }
+        if(drums){
+          // Each drum flares into a square recess lit from its rim.
+          b.box('lamp',d,x,y-.05,2.3,.02,2.3,0xffefcf)
+          for(const o of [-1,1]){
+            b.box('base',d,x+o*1.2,y-.09,.12,.14,2.52,0xc9c8c4);b.box('base',d+o*1.2,x,y-.09,2.52,.14,.12,0xc9c8c4)
+          }
+          for(let k=0;k<4;k++)b.pole('base',d,x,y-.52+.13*k,radius+.02+.012*(k+1)**2,.13,0xa9a7a3)
         }
         // On Lines 3 and 4 the post ends at the low ceiling.
         const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height

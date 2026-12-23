@@ -16,10 +16,13 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
-  /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
-  doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
+  /** Marking at the doors: red studs in the strip, yellow pads without a strip,
+   * or a strip that stays yellow. */
+  doors?:'studs'|'pads'|'line',
+  /** A second row of yellow slabs behind the studs of every door. */
+  patch?:boolean,wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
@@ -672,15 +675,26 @@ export function lintel(route:string,id:string){
  * Lines opened since 2016 lay yellow studs in front of the doors only. So do
  * most Korail platforms rebuilt with screen doors, in a single row.
  * Songjeong, Junggok, Taereung and Children's Grand Park photographs in
- * docs/seoul-underground-platforms.md. Sizes are read off the doors. */
-export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'=false,screens=true,tone:number|T.Color=tactileTint){
+ * docs/seoul-underground-platforms.md. Sizes are read off the doors. A 'line'
+ * keeps the strip yellow and only adds the arrows. */
+export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'|'line'=false,screens=true,tone:number|T.Color=tactileTint,patch=false){
+  const line=pads==='line'
+  if(line)pads=false
+  const ui=b.course?.line.code==='Kl'
   const near=edge+s*(pads?.45:.488),far=edge+s*(pads==='single'?.754:pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
   positions.forEach((d,i)=>{
-    b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?tone:0xb9626b,pads?.3:.304,2)
+    if(patch)b.sweep('bumps',d-.62,d+.62,[[far+s*.004,h],[far+s*.304,h]],tone,.3)
+    if(!line)b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?tone:0xb9626b,pads?.3:.304,2)
     // Broad end on one edge of the studs, point towards the other.
     const arrow=(at:number,base:number,tip:number,span:number,color:number)=>{
       const p=(v:number,x:number)=>b.coord(at+v,x,h+.003)
       b.quad('base',p(-span,base),p(-.004,tip),p(.004,tip),p(span,base),color)
+    }
+    // Ui-Sinseol: on the stone between the studs and the doors (#40451, #40145).
+    if(ui){
+      for(const o of [-1,1])arrow(d+o*(half-.14),near-s*.01,near-s*.13,.17,0x26282b)
+      arrow(d,near-s*.17,near-s*.05,.13,0x26282b)
+      return
     }
     for(const o of [-1,1])arrow(d+o*(half-.14),far,far-s*.21,.13,0x3a383b)
     arrow(d,near,near+s*.21,.13,0x3a383b)

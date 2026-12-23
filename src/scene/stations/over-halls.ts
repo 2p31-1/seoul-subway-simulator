@@ -18,6 +18,7 @@ const looks:Record<string,HallLook>={
   K324:{wall:0xe4e6e3,glass:0x35897c,trim:0xf0f1ef},
   K323:{wall:0xd8d2c2,glass:0x7d9f74,trim:0xe3dece,frame:0xb09a55},
   K321:{wall:0xc4c8cc,glass:0x5d7f92,trim:0xdadddf},
+  K317:{wall:0xd6cfc6,glass:0x5c9486,trim:0xe3ddd4,vault:0x8fc3cc},
   K122:{wall:0xdcdcd3,glass:0x4c6f72,trim:0xe6e6de,gable:0x8d7c6d},
   K124:{wall:0xd9d4c4,glass:0x47777f,trim:0xe6e2d6},
   K126:{wall:0xb9bdbb,glass:0x2f7268,trim:0xd3d6d4}
@@ -84,13 +85,15 @@ type Wing=[from:number,to:number,left:number,right:number,top:number,front?:numb
 const wings:Record<string,Wing>={
   K335:[-144,-87,-20,47,14.5,1],K330:[-57,21,-15,24,11.6],K328:[-64,18,-51,15,12.4],K327:[-35,7,-14,29,12.6],
   K326:[-61,-13,-30,42.4,14,1],K325:[-43,39,-38,13,10.8],K324:[-136,-41,-24,18,12.6],K323:[-11,19,-29,22,12,1],
-  K321:[-23,58,-38,43,14.6,-1],K320:[-47,15,-9,39,11.8],K319:[48,121,-43,39,11],K317:[-87,29,-55,11,11.6],
+  K321:[-23,58,-38,43,14.6,-1],K320:[-47,15,-9,39,11.8],K319:[48,121,-43,39,11],K317:[-87,29,-41,11,11.6,-1],
   K122:[-55,29,-18,26,11.4],K124:[-33,29,-38,36,12.2],K126:[-40,30,-39,32,13.6],K135:[-75,9,-12,68,13],
-  K136:[22,77,-8,40,9.6]
+  K136:[22,77,-8,40,9.6],
+  // Trains for Seoul Station keep to another pair of tracks here.
+  'KcS K320':[-46,16,-21.8,26.2,11.8],'KcS K319':[47,120,-56.2,25.8,11],'KcS K317':[-67,49,-13.5,38.5,11.6,-1]
 }
 const plain:HallLook={wall:0xd3d6d5,glass:0x6d8b93,trim:0xe3e5e3}
 export function hallWings(b:Batch,st:Platform,lo:number,hi:number){
-  const c=b.course,row=/^KcS?$/.test(c.line.code)?wings[st.stop.code]:undefined
+  const c=b.course,row=/^KcS?$/.test(c.line.code)?wings[c.line.code+' '+st.stop.code]??wings[st.stop.code]:undefined
   if(!row)return
   const gap=gapAt(c,st.d),dir=c.dir,look=hallLook(c,st)??plain
   const [from,to,left,right,top,front]=row

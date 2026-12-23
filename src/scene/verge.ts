@@ -92,7 +92,7 @@ const walls:Record<string,Run[]>={
 
 export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
 // Fences on a kerb below the ballast top, open to what grows behind them.
-export const openFence=/^(lowFence|bars|ivyFence|ivyBank|twinRail|whiteRail)$/
+export const openFence=/^(lowFence|bars|ivyFence|ivyBank|twinRail|whiteRail|pipeRail|waveRail|balustrade)$/
 export function barriers(c:Course,a:number,z:number){
   return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
     .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
@@ -187,6 +187,38 @@ export function creeper(b:Batch){
   b.kit.set('creeper',new T.MeshStandardMaterial({map,roughness:.95}))
 }
 
+// White railing beside the Bukhan River at Baegyang-ri (xd6NO3G6Lh8 705,
+// 765, 789 s): a double line runs in waves, bars below each crest, nested arcs
+// in each trough and a white half disc on the slope between. One wave is
+// drawn at a time. Its length is taken from the posts, two to a wave.
+function waves(b:Batch,from:number,long:number,axis:(d:number)=>number){
+  const white=0xe6e7e2,grey=0xb9bebd
+  const at=(t:number,y:number)=>b.coord(from+t*long,axis(from+t*long),y)
+  const strip=(t:number,y:number,u:number,v:number,h:number,color=white)=>
+    b.quad('steel',at(t,y-h/2),at(u,v-h/2),at(u,v+h/2),at(t,y+h/2),color)
+  const top=(t:number)=>.88+.38*Math.cos(2*Math.PI*t),n=14
+  for(let i=0;i<n;i++)for(const drop of [0,.15])
+    strip(i/n,top(i/n)-drop,(i+1)/n,top((i+1)/n)-drop,.04)
+  // The crest is at both ends of the drawn wave, the trough in its middle.
+  for(let i=0;i<20;i++){
+    const t=(i+.5)/20,y=top(t)-.15
+    if(y<.42)continue
+    b.quad('steel',at(t-.002,.24),at(t+.002,.24),at(t+.002,y),at(t-.002,y),grey)
+  }
+  for(let k=0;k<5;k++){
+    const w=.235-.038*k,y=.98-.13*k,rise=.27-.035*k
+    for(let i=0;i<6;i++){
+      const u=i/3-1,v=(i+1)/3-1
+      strip(.5+w*u,y+rise*(1-u*u),.5+w*v,y+rise*(1-v*v),.032)
+    }
+  }
+  for(const t of [.25,.75])for(let i=0;i<4;i++){
+    const u=Math.PI*i/4,v=Math.PI*(i+1)/4,r=.1
+    b.quad('steel',at(t+r*Math.cos(u),.97),at(t+r*Math.cos(v),.97),
+      at(t+r*Math.cos(v),.97+.34*Math.sin(v)),at(t+r*Math.cos(u),.97+.34*Math.sin(u)),0xf4f4f0)
+  }
+  for(const t of [0,.5])b.box('steel',from+t*long,axis(from+t*long),.75,.07,1.04,.07,0xd3d6d2)
+}
 // A wall with its own line and level, instead of one beside the outer rail.
 // The plinth reaches `deep` metres below the rail.
 type Place={x(d:number):number,lift(d:number):number,deep?:number}
@@ -267,6 +299,9 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     b.sweep(panel?acousticPanel(b):key,a,z,points.map(([u,y,k])=>[side*u,y,k]),color,
       panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin,height)
   }
+  if(style==='waveRail')joints(pitch,d=>{
+    if(d+pitch<=run.last+.01)waves(b,d,Math.min(pitch,run.last-d),x)
+  })
   if(ribs.length)joints(.2,d=>{
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
@@ -279,7 +314,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
     const rise=lift(d),mid=(knee+foot)/2+rise
     // Wire fences on the EverLine hang between thin posts.
-    const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:1
+    const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:style==='lattice'?1.8:1
     b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
     for(const s of [-1,1])b.box(style==='parapetRib'?'paint':'steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
     b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
