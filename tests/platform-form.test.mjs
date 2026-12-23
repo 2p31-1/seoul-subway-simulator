@@ -37,6 +37,21 @@ function ceiling(route,id,dir){
   return {m,sweeps,lamps}
 }
 
+test('lamps along the wall stay in front of it where the platform narrows',()=>{
+  const {m,sweeps}=ceiling('K7','748',1),lines=sweeps.filter(s=>s.key==='lamp')
+  const covered=lines.filter(s=>s.points[0][0]<-m.edge-3).map(s=>[s.a,s.z,-m.edge-Math.max(...s.points.map(p=>p[0]))])
+  assert.ok(covered.some(([a,z,x])=>z>60&&x<m.form.jut[1]),'narrow part')
+  assert.ok(covered.some(([a,,x])=>a<-60&&x>m.form.jut[1]),'broad part')
+})
+
+test('cross beams hang over the walkway with a tube under each',()=>{
+  for(const id of ['813','815','817'])for(const dir of [1,-1]){
+    const {m,lamps}=ceiling('K8',id,dir),tag=id+' '+dir
+    assert.ok(lamps.some(l=>l.y<m.floor+m.form.height-m.form.girderDrop),tag)
+    for(const l of lamps)assert.ok(Math.min(Math.abs(l.x),Math.abs(l.x-m.gap))>1.9,tag+' '+l.x)
+  }
+})
+
 test('lowered ceilings clear the door heads, leave the wire alone and open over the stairs',()=>{
   for(const {route,ids,ceiling:kind} of rows)if(kind&&kind!=='core')for(const id of [ids[0],ids.at(-1)]){
     const line=id.startsWith('P')?route+'M':route

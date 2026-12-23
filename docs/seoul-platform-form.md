@@ -225,7 +225,7 @@
 - 넓게 고친 역(약 6 m 이상): 공릉, 태릉입구, 먹골, 중화, 사가정, 군자, 강남구청, 고속터미널, 삼산체육관, 굴포천, 다산, 동구릉, 장자호수공원, 암사역사공원, 천호, 잠실, 석촌, 가락시장, 남한산성입구, 수진, 모란
 - 좁게 고친 역(약 4.6 m 이하): 상봉, 면목, 용마산, 어린이대공원, 반포, 강동구청
 
-광명사거리는 석남 방면이 벽을 낀 한쪽 승강장이고 장암 방면은 뒤에 선로가 하나 더 있는 섬이다([1](https://commons.wikimedia.org/wiki/File:748gwangmyeong2.jpg)). 수락산, 청담, 온수는 가운데 선로를 둔 섬 두 개다. 네 역 모두 선로 셋으로 그린다. 광명사거리 바깥 벽의 휘어진 윗부분은 아직 없다.
+광명사거리는 석남 방면이 벽을 낀 한쪽 승강장이고 장암 방면은 뒤에 선로가 하나 더 있는 섬이다([1](https://commons.wikimedia.org/wiki/File:748gwangmyeong2.jpg)). 수락산, 청담, 온수는 가운데 선로를 둔 섬 두 개다. 네 역 모두 선로 셋으로 그린다. 광명사거리의 바깥 선로 벽은 위쪽이 선로로 휘어 들어오는 하늘색 세로 판이다([1](https://commons.wikimedia.org/wiki/File:748gwangmyeong2.jpg)).
 
 넓은 역은 계단도 넓다. 사진에서 약 3 m인 역이 많아 기둥 줄과 벽 사이에 들어가는 만큼 최대 2.9 m로 그린다.
 
@@ -258,6 +258,8 @@
 - 송파, 학동, 숭실대입구, 신풍, 암사, 몽촌토성, 문정은 계단 옆에서 기둥 줄 뒤까지 넓고 계단을 지나면 벽이 앞으로 나와 승강장이 좁아진다(`jut`). 나온 벽의 자리와 길이는 추정이다.
 - 중곡, 내방, 남성, 장승배기, 남구로, 가산디지털단지, 철산, 광명사거리, 굴포천, 구리, 단대오거리, 신흥도 계단을 지나면 좁아진다. 좁은 곳의 폭은 사진에서 소실점과 바닥선의 기울기로 쟀다. 카메라 높이는 벽 띠의 가운데가 1.93 m라고 두고 역으로 구했다. 구리 3.2 m, 신흥 3.7 m, 중곡·남구로 3.9 m, 장승배기·굴포천 4.1 m, 가산디지털단지·단대오거리 4.2 m, 내방·남성·철산 4.6 m, 광명사거리 5.1 m이며 0.4 m쯤 틀릴 수 있다. 계단 둘레의 폭 7 m는 학동과 같게 둔 추정이다.
 - 같은 방법으로 대림은 폭 7.6 m, 천왕은 6.4 m에 계단 폭 2.9 m, 남한산성입구는 폭 7.4 m에 기둥 거리 3.5 m, 암사의 좁은 곳은 3.8 m로 고쳤다. 부평구청의 붉은 원기둥은 지름이 1.2 m쯤이고 문에서 3.7 m 떨어져 있으며 머리와 밑이 은색이다.
+- 석촌([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-815-Seokchon-station-platform-20181125-115304.jpg)), 가락시장([1](https://commons.wikimedia.org/wiki/File:SMRT-Line_8-Garak_Market_Stn-Platform.JPG) [2](https://m.blog.naver.com/gtree5115/223511112473)), 몽촌토성([1](https://commons.wikimedia.org/wiki/File:813_Mongchontoseong_Platform_for_Amsa.JPG) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-813-Mongchontoseong-station-platform-20181125-123038.jpg))은 평천장 아래로 가로보가 내려오고 보 밑에 형광등이 가로로 붙는다(`girderWide`, `girderDrop`, `girderAt`). 석촌과 가락시장은 기둥 줄 위에 세로보가 지나간다. 몽촌토성은 통로 위 세로보에 짧은 등이 달리고 가로보는 거기서 벽까지만 있다(`spineLamps`). 보의 높이 0.20~0.26 m와 간격(석촌 2.8 m, 나머지 4.2 m)은 사진 추정이다.
+- 광명사거리 석남 방면([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-748-Gwangmyeongsageori-station-platform-20191023-163306.jpg) [2](https://blog.hamatokotan.com/station/kr/gwangmyeongsageori/))은 천장 가운데에 등이 없고 벽 바로 위에 끊기지 않는 등 줄이 있다. 벽이 앞으로 나온 곳에서는 등 줄도 벽을 따라간다. 수진([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-825-Sujin-station-platform-20181124-143344.jpg))과 남한산성입구([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-822-Namhansanseong-station-platform-20181124-132444.jpg))는 기둥 줄에서 약 0.7 m 안쪽에만 등 줄이 있고 통로 위에는 없다(`lampAt`). 모란([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-826-Moran-station-platform-20181124-145308.jpg))의 등은 선로에 직각이다.
 - 상봉의 천장은 2.8 m마다 넓은 가로보가 지나고 보 밑에 2.5 m짜리 형광등이 가로로 붙는다. 보 사이는 가는 살 하나로 나뉜 짙은 철망이다(`girderWide`, `grille`). 보의 폭 0.8 m는 추정이다.
 - 노원의 팔각 돌기둥은 승강장 양 끝 쪽만 파란 띠를 둘렀고 계단 앞 기둥에는 띠가 없다(`bandFrom`). 가운데 구간 바닥에는 4호선으로 이끄는 파란 선이 문에서 2.1 m 떨어져 양쪽으로 지나간다(`trailTo`). 띠가 시작되는 40 m와 선이 끝나는 42 m는 추정이다. 천장판 이음은 두 줄씩 짙다.
 - 이수는 문에서 5.6 m 안쪽에 흰 네모 기둥이 한 줄로 이어지고 그 뒤에도 바닥이 있다. 남성의 벽에는 회색 돌로 된 세로 띠가 4.7 m마다 있다. 두 간격은 사진의 비율로 잡았다.
