@@ -1,6 +1,6 @@
 import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
-import {PlaneGeometry,Vector3} from 'three'
+import {DataTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,PlaneGeometry,RepeatWrapping,Vector3} from 'three'
 import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch,type ProfilePoint,type Shade} from './geometry.ts'
 import {supports,cheongdamSuspension} from './catenary.ts'
@@ -25,6 +25,22 @@ function plate(width:number,height:number,radius:number){
   }
   mesh.computeVertexNormals()
   return mesh
+}
+// One bay of a tubular truss seen from the side: two chords and a pair of
+// braces. Clear between them.
+function lattice(b:Batch){
+  const key='Jayang roof truss'
+  if(b.kit.has(key))return key
+  const size=64,rgba=new Uint8Array(size*size*4).fill(255)
+  for(let i=0;i<size;i++)for(let j=0;j<size;j++){
+    const u=(j+.5)/size,v=(i+.5)/size
+    const chord=Math.min(v,1-v)-.13,brace=Math.abs(Math.abs(2*u-1)-v)/Math.sqrt(5)*2-.1
+    rgba[(i*size+j)*4+3]=255*Math.max(0,Math.min(1,.5-Math.min(chord,brace)*size/2))
+  }
+  const map=b.kit.keep(new DataTexture(rgba,size,size))
+  map.wrapS=RepeatWrapping;map.magFilter=LinearFilter;map.minFilter=LinearMipmapLinearFilter
+  map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true
+  return b.kit.set(key,new MeshStandardMaterial({map,alphaTest:.36,roughness:.7,side:DoubleSide}))
 }
 const namePlate=plate(.9,1.2,.701),backPlate=plate(.945,1.249,.691)
 
@@ -195,19 +211,20 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
       b.quad('paint',point(t+.3,u,y-.03),point(t+2.2,u,y-.03),point(t+2.2,v,z-.03),point(t+.3,v,z-.03),0xffa566)
     }
     for(const u of [3.75,5.88])box('paint',0,x(u),6.44,.18,.46,2*h,girder)
-    for(let j=0;j<=34;j++){
-      const t=-h+2*h*j/34
-      for(let i=0;i<6;i++){
-        const [u,y]=rib(i),[v,z]=rib(i+1)
-        const r0=x(.276*i/6),r1=x(.276*(i+1)/6)
-        const a=point(t,u-r0,y-.302),z1=point(t,v-r1,z-.302)
-        b.rod('paint',a,z1,.04,girder,.08)
-        b.rod('paint',i%2?a:point(t,u,y),i%2?point(t,v,z):z1,.022,girder,.044)
-      }
-      const p=point(t,x(3.55),6.424)
-      b.rod('paint',p,point(t,x(6.86),6.424),.046,girder,.081)
-      for(let i=0;i<6;i++){
-        b.rod('paint',point(t,x(3.55+.55*i),i%2?6.72:6.43),point(t,x(4.1+.55*i),i%2?6.43:6.72),.023,girder,.046)
+    // Light trusses 2.5 m apart carry the vault. Chords and web are a
+    // cut-out strip, so that the close spacing does not cost triangles.
+    // The thin lower flange gives them a width from below.
+    const web=lattice(b),frames=Math.round(2*h/2.5)
+    for(let j=0;j<=frames;j++){
+      const t=-h+2*h*j/frames
+      const line=[[x(3.55),6.73,x(3.55),6.42],...Array.from({length:7},(_,i)=>{
+        const [u,y]=rib(i)
+        return [u,y,u-x(.31*i/6),y-.31]
+      })] as [number,number,number,number][]
+      for(let i=1;i<line.length;i++){
+        const [u0,y0,v0,z0]=line[i-1],[u1,y1,v1,z1]=line[i]
+        b.quad(web,point(t,v0,z0),point(t,v1,z1),point(t,u1,y1),point(t,u0,y0),girder,.31)
+        b.quad('paint',point(t-.045,v0,z0),point(t-.045,v1,z1),point(t+.045,v1,z1),point(t+.045,v0,z0),girder)
       }
     }
     // Blue spandrel panels, transoms and the continuous clerestory.

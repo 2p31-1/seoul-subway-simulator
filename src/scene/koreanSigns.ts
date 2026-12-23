@@ -730,14 +730,6 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,'인천',496,154,54,120);label(p,'Incheon',496,200,27,110,ink,500)
     label(p,'갈아타는 곳',1082,92,96,520);label(p,'Transfer  换乘  乗り換え',1082,182,52,560,ink,500)
   }
-  // Garak Market, photograph 5505: an orange strip on the pink band points
-  // to Line 3.
-  function transferStrip(p:Ctx){
-    p.fillStyle='#e2712c';p.fillRect(0,0,1024,144)
-    p.fillStyle=white;p.fill(new Path2D('M34 72L78 30H94L62 64H122V80H62L94 114H78Z'))
-    label(p,'3호선 갈아타는 곳',446,74,78,610,white)
-    label(p,'Transfer to Line 3',884,50,30,236,white,500);label(p,'換乘 · 乗換',884,96,28,200,white,500)
-  }
   function stationFace(p:Ctx){
     if(everline){
       // Raised metal letters without a backing panel.
@@ -1453,7 +1445,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {flush,board,pillar,exit,guide,roofName,line1Entrance,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,transferDown,transferStrip,directional,unseo}
+  return {flush,board,pillar,exit,guide,roofName,line1Entrance,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,transferDown,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

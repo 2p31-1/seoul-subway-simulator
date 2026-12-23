@@ -167,7 +167,12 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
   const rail=isKorail(c.line,st.stop.code,st.outside)
   // Line 9 hangs charcoal beams with white lettering, and yellow for the way
   // out: photographs 30247, 32379, 27494 and 24128.
-  const nine=c.line.code.startsWith('K9'),beam=rail?'#263f80':nine?'#34363b':color
+  // So do the extensions of Lines 7 and 8 (25222, 41502, 18674, 18662), but
+  // the way out keeps a yellow field there. The first sections of both lines
+  // hang white boards with a panel in the line colour (25211, 25403, 26823).
+  const seven=c.line.code.startsWith('K7'),old=seven&&st.stop.code<'751'||c.line.code.startsWith('K8')&&st.stop.code>='810'
+  const late=!old&&/^K[78]/.test(c.line.code),shade=seven?'#647a3c':old?'#bf3f78':color
+  const nine=c.line.code.startsWith('K9'),beam=rail?'#263f80':nine||late?'#34363b':color
   const kg=c.line.code==='Kg'
   const tracks=kg?sign(id+' tracks',1536,96,p=>{
     // One dark board with the line's name in a red disc at both ends.
@@ -178,6 +183,18 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
       write(p,'신분당',768+s*560,50,26,66,'#fff');write(p,ends[i],768+s*400,48,48,230,'#fff')
       arrow(p,768+s*690,48,30,PI,'#fff')
     }
+  }):old?sign(id+' tracks',1536,96,p=>{
+    const ink='#1c2024'
+    box(p,'#f1f1ec',0,0,1536,96)
+    write(p,'타는 곳',690,48,66,250,ink);write(p,'Tracks',900,48,36,140,ink,500)
+    for(const [i,s] of [-1,1].entries()){
+      const x=768+s*445
+      box(p,shade,x-190,0,380,96)
+      write(p,ends[i],x-s*50,50,50,230,'#fff')
+      p.strokeStyle='#fff';p.lineWidth=5;p.beginPath();p.arc(x+s*130,48,34,0,PI*2);p.stroke()
+      write(p,number,x+s*130,50,48,50,'#fff')
+      arrow(p,768+s*700,48,34,PI,ink)
+    }
   }):sign(id+' tracks',1536,96,p=>{
     box(p,beam,0,0,1536,96);if(beam===color)box(p,'#f7f7f3',560,0,416,96)
     const ink=beam===color?'#1c2024':'#fff'
@@ -185,7 +202,7 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
     for(const [i,x] of [270,1266].entries()){
       write(p,ends[i],x,48,50,300,'#fff')
       const s=i?1:-1,o=x+s*(-215)
-      p.fillStyle=beam===color?'#fff':color;p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
+      p.fillStyle=beam===color?'#fff':late?shade:color;p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
       write(p,number||c.line.name.slice(0,2),o,50,number?54:26,58,beam===color?color:'#fff')
       arrow(p,x+s*215,48,30,PI,'#fff')
     }
@@ -207,16 +224,16 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
   const list=exitNumbers(c,st)
   const out=sign(id+' out',1024,96,p=>{
     const ink=nine?'#ffc91c':'#1c2024'
-    box(p,nine?beam:'#ffc91c',0,0,430,96);box(p,nine?beam:'#f7f7f3',430,0,594,96)
+    box(p,nine?beam:'#ffc91c',0,0,430,96);box(p,nine||late?beam:'#f7f7f3',430,0,594,96)
     write(p,'나가는 곳',150,48,58,240,ink);write(p,'Way Out',342,48,34,140,ink,500)
     const pitch=Math.min(72,470/Math.max(1,list.length))
     for(const [i,e] of list.entries()){
       const x=476+pitch*i
-      if(nine)box(p,ink,x-pitch*.41,18,pitch*.82,60)
+      if(nine||late)box(p,'#ffc91c',x-pitch*.41,18,pitch*.82,60)
       else{p.strokeStyle=ink;p.lineWidth=3;p.strokeRect(x-pitch*.41,18,pitch*.82,60)}
       write(p,e,x,50,pitch*.66,pitch*.74,'#1c2024')
     }
-    arrow(p,984,48,30,0,nine?'#fff':ink)
+    arrow(p,984,48,30,0,nine||late?'#fff':ink)
   })
   const booth=sign(id+' booth',512,64,p=>{
     box(p,'#f4f4f1',0,0,512,64)
@@ -284,7 +301,9 @@ function nineGate(b:Batch,g:number,x:number,y:number,late:boolean,open:(s:number
 function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=false){
   // Line 6 has orange end panels with a grab rail that rises from them
   // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
-  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=/K[578]/.test(code),lime=code==='Kl',dark=code==='Kg',shell=0xd98a35
+  // Line 7 has olive end panels and caps by now (25218, 25907, 25222, 41502).
+  // The Byeollae extension leaves the steel plain (18674, 18662).
+  const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',dark=code==='Kg',shell=0xd98a35
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -313,6 +332,12 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
         b.box('rubber',g+s*.6,x,y+.5,.28,1,.33,0x1d1f22);b.box('rubber',g+s*.3,x,y+1.01,.3,.05,.62,0x1d1f22)
         for(const o of [-1,1])b.box('paint',g+s*.766,x+o*.128,y+.5,.014,.94,.006,0xc22a33)
         b.box(open?'light':'red',g+s*.77,x,y+.84,.075,.075,.008,open?0x35e070:0xffffff)
+      }
+      if(olive){
+        b.box('paint',g+s*.6,x,y+.46,.285,.88,.05,0x66763a)
+        b.box('paint',g+s*.52,x,y+1.035,.29,.03,.24,0x66763a)
+        b.box('rubber',g+s*.627,x,y+.8,.19,.27,.012,0x15191b)
+        b.box(open?'light':'red',g+s*.635,x,y+.81,.075,.075,.008,open?0x35e070:0xffffff)
       }
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }

@@ -468,16 +468,16 @@ test('the platforms of five older Line 7 stations narrow past the stairs',()=>{
   }
 })
 
-test('the strip to Line 3 at Garak Market hangs right of the name boards on one platform',()=>{
-  for(const dir of [1,-1]){
-    const {m}=ceiling('K8','817',dir),faces=[]
-    m.labels.plaque={width:3,height:1.5,bands:[]};m.labels.nameFor=()=>'name';m.labels.transferStrip='strip'
-    m.batch.sweep=m.batch.box=()=>{}
-    m.batch.face=(key,d,x)=>faces.push({key,d:d-m.st.d,x})
+test('the guide path from the stairs stays on its own platform on both sides of the tracks',()=>{
+  for(const code of ['718','719','726','743','749','760'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir>0?0:db.K7.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    const m=new Station(c,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},c.stations.find(s=>s.stop.code===code),{},null,{}),b=m.batch,paths=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(k,a,z,points,color)=>{if(color===m.form.lane)paths.push(points.map(p=>p[0]))}
     m.platform()
-    const strips=faces.filter(q=>q.key==='strip'),names=faces.filter(q=>q.key==='name')
-    assert.ok(strips.length>0&&strips.every(q=>Math.sign(q.x-m.gap/2)===-dir),String(dir))
-    // Facing the wall, travel runs to the left on the near platform.
-    for(const q of strips)assert.ok(names.some(n=>Math.abs(n.x-q.x)<.1&&Math.abs(n.d-dir*1.15-q.d)<.01),String(dir))
+    const near=paths.filter(p=>p[0]<m.gap/2),far=paths.filter(p=>p[0]>=m.gap/2)
+    assert.ok(near.length&&far.length,code)
+    for(const x of near.flat())assert.ok(x>m.wall&&x< -m.edge,code+' '+x)
+    for(const x of far.flat())assert.ok(x>m.gap+m.edge&&x<m.farWall,code+' '+x)
   }
 })
