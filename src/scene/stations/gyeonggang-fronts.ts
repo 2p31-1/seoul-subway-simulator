@@ -246,6 +246,97 @@ function yeoju(e:Site,labels:Labels){
   shelter(e,-34,-12,13,15.6,3.3,0x4a4f55,0x54585c)
 }
 
+/** Samdong below its vault: name on a white band, ochre panels with stray
+ * orange ones, a green lift tower and square piers (19307, 19308, 19762 and
+ * 25456). The tower follows map outline 627904279. */
+export function samdongHall(b:Batch,st:{d:number},m:number,r:number,labels:Labels){
+  const dir=b.course.dir,silver=0xb9bec0,ochre=0xd2a65f,green=0x4d8279,pier=0xb4b7b5
+  b.box('cement',st.d,m,-4.1,2*r,6.56,80,0xabaaa2)
+  for(const s of [-1,1]){
+    const e=site(b,{d:st.d,front:m+dir*s*r,s:s*dir,ground:-6.31,length:80}),{block,glazing,joints,rod,d,x}=e
+    block('base',-40,40,0,.25,5.75,7.45,0xdfe1de)
+    joints(-40,40,.25,5.75,7.45,3.2,.85,0xb0b4b3)
+    block('base',-40,40,0,.2,2.95,5.75,ochre)
+    joints(-40,40,.2,2.95,5.75,3.2,.47,0xb98d4a)
+    for(let i=0;i<15;i++){
+      const u=-37+(i*23%74),h=3.42+(i*3%5)*.47
+      if(Math.abs(u+3*s)>4)block('base',u,u+1.55,.2,.215,h,h+.45,0xdf8238)
+    }
+    for(const h of [2.95,7.45,11.15])block('base',-40.2,40.2,0,.42,h-.08,h+.08,0xd5d8d5)
+    for(let i=-10;i<10;i+=4)for(const k of [-1,1])rod('paint',[i*4+8,.3,7.6],[i*4+8+k*4,.3,11.1],.24,green)
+    // Tower of green glass, standing clear of the wall.
+    const t=-3*s
+    block('steel',t-1.85,t+1.85,.1,2.25,0,11.9,0x3f8478)
+    for(const k of [-1,1])block('paint',t+k*1.85-.07,t+k*1.85+.07,.1,2.3,0,12,0x2f6a60)
+    for(let h=1.2;h<11.9;h+=1.2)block('paint',t-1.88,t+1.88,2.2,2.31,h,h+.07,0x2f6a60)
+    b.face(labels.exterior,d(20),x(.32),.3,9.2,1.84,s*dir*HALF)
+    // Doors between green panels, below a canopy of glass on white posts.
+    block('base',-24,-8,-.1,.22,0,2.95,silver)
+    glazing(-22,-10,.26,0,2.9,1.5,1.45,0x3f6f66)
+    for(const u of [-22,-16,-10])block('base',u-.7,u+.7,.1,.4,0,2.95,0x5fa08b)
+    gateBoard(b,labels.entrance,d(-16),x(.46),-6.31+2.55,6,s*dir)
+    shelter(e,-21,-11,2.6,8.6,3.4,0xe6e8e6,0x9ac1b7,'glass')
+    for(const [u,w] of [[-40,-24],[8,40]]){
+      block('base',u,w,-.1,.05,0,2.95,0x454b4c)
+      for(let q=u+1;q<w;q+=5)block('base',q-.5,q+.5,0,.5,0,2.95,pier)
+    }
+    if(s>0)pylon(b,labels.pylon,d(47),x(11))
+    block('base',-8,8,-.1,.2,0,2.95,silver)
+    joints(-8,8,.2,0,2.95,2,.74,0x959b9e)
+  }
+}
+
+/** Gyeonggi Gwangju: a deep white eave on four thick columns that branch out,
+ * over a stone wall with arched windows and an open gallery (19309, 19310,
+ * 19694, 25277, 31525 and 37293). */
+export function gwangjuHall(b:Batch,st:{d:number},mid:number,r:number,labels:Labels){
+  const s=b.course.dir,e=site(b,{d:st.d,front:mid+s*r,s,ground:-6.31,length:72}),{block,glazing,joints,rod,p,d,x,ground}=e
+  const stone=0xcac6ba,white=0xe4e5e1,teal=0x3f7f7b
+  b.box('cement',st.d,mid,-4.17,2*r,6.4,71.83,0xb8b2a1)
+  block('base',-36,36,-.1,.2,0,6.3,stone)
+  joints(-36,36,.2,0,6.3,2.4,.9,0xa9a598)
+  // Louvres, then the glazed parapet of the gallery.
+  for(let i=0;i<4;i++)block('paint',-36,36,.18,.34,6+i*.24,6.12+i*.24,0x9aa0a0)
+  block('steel',-36,36,.1,.2,7,8.1,teal)
+  for(let i=0;i<=24;i++)block('paint',-36+i*3-.04,-36+i*3+.04,.16,.28,7,8.2,0xb9c0bf)
+  // Half-round windows.
+  for(const u of [-31,9,27]){
+    const n=8,R=u<0?3.6:5.2,at=(i:number,k=1):[number,number,number]=>[u-Math.cos(i/n*PI)*R*k,.24,Math.sin(i/n*PI)*R*.86*k]
+    for(let i=0;i<n;i++){
+      b.quad('steel',p(u,.24,0),p(...at(i)),p(...at(i+1)),p(u,.24,0),0x3d6664)
+      rod('paint',at(i),at(i+1),.09,white)
+    }
+    for(let i=1;i<n;i+=1)rod('paint',[u-Math.cos(i/n*PI)*R,.27,0],at(i),.045,0xc9d0ce)
+    for(const h of [1.4,2.8])rod('paint',[u-R*.93,.27,h],[u+R*.93,.27,h],.045,0xc9d0ce)
+  }
+  // Rounded porch with a leaning strip of glass above it.
+  block('base',-24,-7,.1,.24,0,4.6,0x283234)
+  glazing(-23,-8,.3,0,3.1,1.5,2.5,0x466b69)
+  for(let i=0;i<10;i++){
+    const u=-24+i*1.7,w=u+1.7,bow=(q:number)=>1+2.6*(1-((q+15.5)/8.5)**2)
+    b.quad('base',p(u,0,3.2),p(w,0,3.2),p(w,bow(w),3.2),p(u,bow(u),3.2),0xcfd1cd)
+    b.quad('base',p(u,bow(u),3.2),p(w,bow(w),3.2),p(w,bow(w),4),p(u,bow(u),4),white)
+    b.quad('base',p(u,bow(u),4),p(w,bow(w),4),p(w,.2,4.1),p(u,.2,4.1),0xd5d7d3)
+    b.quad('steel',p(u,.9,4.1),p(w,.9,4.1),p(w,.3,5.3),p(u,.3,5.3),0x7fa39e)
+    rod('paint',[u,.95,4.1],[u,.35,5.3],.05,white)
+  }
+  gateBoard(b,labels.entrance,d(-15.5),x(.5),ground+2.75,6.4,s)
+  for(const u of [-27,-9,9,27]){
+    b.pole('base',d(u),x(4.4),ground+3.35,.74,6.7,white)
+    for(const h of [1.4,2.8,4.2,5.6])b.pole('base',d(u),x(4.4),ground+h,.75,.04,0xb5b7b3)
+    for(const k of [-1,1])for(const o of [7.4,3])rod('paint',[u+k*.3,4.4,6.6],[u+k*o,4.4+(o>5?-1.6:3.1),12],.17,white)
+    for(const k of [-1,1])rod('paint',[u+k*.3,4.4,6.6],[u+k*4.6,1,11.9],.14,white)
+  }
+  block('base',-34.5,34.5,-.4,8.3,11.95,12.45,0xc3c7c6)
+  block('base',-34.6,34.6,8.2,8.5,11.9,12.75,white)
+  // White slats with blue letters hang from the eave on the right.
+  for(let i=0;i<9;i++)block('paint',5,18,8.55,8.62,8.6+i*.36,8.78+i*.36,0xe8eae8)
+  for(const u of [5,11.5,18])block('paint',u-.06,u+.06,8.45,8.56,8.5,12,0xc9cdcb)
+  if(labels.exterior)b.face(labels.exterior,d(11.5),x(8.66),ground+10.1,12.6,2.52,s*HALF)
+  shelter(e,-14,24,9.4,11.8,3.3,0xb9bec0,0xa9b0b0)
+  pylon(b,labels.pylon,d(46),x(13))
+}
+
 const halls:Record<string,(e:Site,labels:Labels)=>void>={K417:icheon,K418:bubal,K419:sejong,K420:yeoju}
 export const streetHalls=new Set(Object.keys(halls))
 export function streetHall(b:Batch,code:string,plot:Plot,labels:Labels){

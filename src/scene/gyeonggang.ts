@@ -6,7 +6,7 @@ import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
 import {gonjiamWalls} from './stations/gonjiam.ts'
-import {streetHall,streetHalls} from './stations/gyeonggang-fronts.ts'
+import {gwangjuHall,samdongHall,streetHall,streetHalls} from './stations/gyeonggang-fronts.ts'
 import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
 import {tree} from './seoul-facades.ts'
@@ -37,6 +37,8 @@ function vault(b:Batch,st:Platform,mid:number,r:number){
     const sun=samdong?(i===9||i===10):Math.abs(i-9.5)<5
     const u=mid+x,v=mid+q,h=height(x),y=height(q)
     b.sweep(sun?'glass':'base',a,z,[[u,h],[v,y]],sun?0xc6e6ec:samdong?0x7b615a:0xb8bdbe)
+    // Brown sheets show from the platform only. The weather side is grey metal.
+    if(samdong&&!sun)b.sweep('base',a,z,[[u,h+.05],[v,y+.05]],0xa9b0b2)
     b.sweep('steel',a,z,[[u-.036,h+.03],[u-.036,h-.143],[u+.036,h-.143],[u+.036,h+.03]],metal)
     if(i%2===0)b.sweep('base',a,z,[[u-.035,h-.33],[u,h-.37],[u+.035,h-.33]],0x5e6a70)
   }
@@ -62,73 +64,6 @@ function vault(b:Batch,st:Platform,mid:number,r:number){
     for(let d=a+1.5;d<z;d+=1.5)b.box('steel',d,x,base/2,.093,base,.069,metal)
     for(const h of [1.3,2.4,3.59,4.76])b.sweep('paint',a,z,[[x-.05,h],[x+.05,h],[x+.05,h+.067]],metal)
   }
-}
-
-// OSM 627904279 and drone oqaX4FKqF3c at 00:45. Green lift tower,
-// paired V-shaped supports and the covered path to the forecourt.
-function samdongHall(b:Batch,st:Platform,m:number,r:number,labels:Labels){
-  const dir=b.course.dir,x=(q:number)=>m+dir*q,d=(t:number)=>st.d+t*dir
-  b.box('cement',d(0),m,-4.1,2*r,6.56,80,0xabaaa2)
-  for(const s of [-1,1]){
-    const side=(l:number)=>x(s*(r+l))
-    b.box('base',d(0),side(0),-.49,.37,3.28,80,0xe4c594)
-    b.box('base',d(0),side(.044),-3.92,.41,3.51,80,porcelain)
-    for(let i=-10;i<=10;i++){
-      b.box('base',d(i*4),side(.272),-4,.109,3.29,.064,0x8c8e89)
-      if(i%4===0&&i<10){
-        for(const k of [-1,1])
-          b.rod('paint',b.coord(d(i*4+4),side(.201),1.24),b.coord(d(i*4+4+4*k),side(.201),4.77),.229,porcelain,.311)
-      }
-    }
-    for(const h of [-2.31,-.83,1.12,4.84])b.box('base',d(0),side(.22),h,.48,.15,80.49,porcelain)
-    b.box('steel',d(-3),side(1.17),-.56,2.12,12.34,3.66,0x397a72)
-    for(const k of [-1,1])b.box('base',d(-3+1.82*k),side(1.19),-.55,2.25,12.44,.137,metal)
-    for(let k=0;k<6;k++)b.box('base',d(-3),side(2.254),-6.52+k*2.39,.124,.074,3.66,metal)
-    b.box('paint',d(-3),side(1.17),5.74,2.36,.26,4.08,metal)
-    b.box('base',d(19),side(.46),.03,.43,1.89,8.86,porcelain)
-    b.face(labels.exterior,d(19),side(.686),.03,8.64,1.728,s*dir*HALF)
-    b.box('steel',d(7),side(.37),-4.89,.25,3.51,11.6,teal)
-    for(let t=2;t<=12;t++)b.box('base',d(t),side(.522),-4.89,.083,3.51,.05,metal)
-    b.box('paint',d(7),side(.55),-3.13,.194,.36,11.51,0x174a8c)
-    for(let j=-18;j<=18;j++){
-      const t=j*2.1
-      if(t>1&&t<13||Math.abs(t+3)<2)continue
-      b.box('base',d(t),side(.266),-4.24,.063,3.91,.042,metal)
-    }
-    for(const t of [-27,-15,22,32]){
-      b.box('steel',d(t),side(.287),-4.93,.089,2.96,2.34,0xa4aba8)
-      b.box('paint',d(t),side(.338),-4.93,.027,2.96,.027,steel)
-    }
-    b.box('glass',d(7),side(7),-2.87,13.4,.122,4.15,0x9ac1b7)
-    for(const t of [5.01,8.99]){
-      b.box('paint',d(t),side(7),-2.93,13.42,.185,.109,metal)
-      for(const q of [1,6.81,12.8])b.pole('paint',d(t),side(q),-5.06,.082,4.28,metal)
-    }
-  }
-}
-
-// The station hall sits below the tracks. In the approach footage the
-// canopy has a broad glazed roof and no overhead pedestrian bridge.
-function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels){
-  const dir=b.course.dir,q=mid+dir*r
-  b.box('cement',st.d,mid,-4.17,2*r,6.4,71.83,0xb8b2a1)
-  for(let i=-3;i<=3;i++){
-    const d=st.d+i*9.63
-    b.box('steel',d,q,-1.86,.31,5.7,9.47,teal)
-    b.box('base',d,q,-5.37,.34,2.08,9.47,porcelain)
-    for(let j=-3;j<=3;j++)b.box('base',d+j*1.36,q+dir*.2,-1.83,.087,5.66,.064,metal)
-    for(let j=0;j<=5;j++)b.box('base',d,q+dir*.223,-2.12+j*.34,.136,.098,9.68,metal)
-    const x=q+4.36*dir
-    b.pole('base',d,x,-3.18,.466,7.64,porcelain)
-    for(const k of [-1,1])for(const t of [-1,1])
-      b.rod('paint',b.coord(d,x,.51),b.coord(d+3.4*t,x+k*2.81,5.7),.163,porcelain)
-  }
-  const door=q+dir*.39
-  b.box('steel',st.d,door,-4.63,.219,3.47,24,0x427674)
-  b.box('paint',st.d,door+dir*.19,-2.88,.46,.443,24.42,0x175295)
-  for(let j=-12;j<=12;j++)b.box('base',st.d+j,door+dir*.14,-4.67,.099,3.44,.052,metal)
-  b.box('base',st.d,q+dir*3.94,5.81,8.74,.38,69,porcelain)
-  b.face(labels.exterior,st.d,q+dir*8.36,4.18,12.1,2.42,dir*HALF)
 }
 
 // OSM hall outlines in metres relative to the eastbound stop, or

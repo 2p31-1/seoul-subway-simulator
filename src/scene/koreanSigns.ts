@@ -76,7 +76,7 @@ export const plainFace=new Set(['K248','K249','K250','K260','K261','K262','K263'
 export const suinGates=new Set([...plainFace,'K259'])
 // Halls of the Gyeonggang Line with letters on a roof frame or on the wall,
 // a blue board over the doors and a name pylon by the road.
-export const kyFaces=new Set(['K417','K418','K419','K420'])
+export const kyFaces=new Set(['K412','K413','K417','K418','K419','K420'])
 // Round plates on the columns between the tracks, photographed at Seolleung,
 // Suseo, Taepyeong, Moran, Imae, Sunae, Jeongja, Migeum and Ori.
 export const discs=new Set(['K215','K221','K224','K225','K227','K229','K230','K231','K232'])
@@ -643,7 +643,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       return
     }
     if(line.code==='Kh'&&kyFaces.has(s.code)){
-      // Photographs 18851, 19315, 19793 and 19797.
+      // Photographs 18851, 19308, 19310, 19315, 19793 and 19797.
       const navy='#234a86'
       label(p,name+'역',640,94,name.length>4?146:165,1240,navy)
       label(p,english(s)+' Station',640,214,56,1100,navy,600)

@@ -5,7 +5,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {jar,streetHall,streetHalls} from '../src/scene/stations/gyeonggang-fronts.ts'
+import {gwangjuHall,jar,samdongHall,streetHall,streetHalls} from '../src/scene/stations/gyeonggang-fronts.ts'
 
 const box=(code,dir,s)=>{
   const {plan,tracks}=departure(db,'Kh',dir===1?0:db.Kh.stops.length-1,dir)
@@ -57,5 +57,30 @@ test('the jar of Icheon stands to the right of the name for someone facing the h
     assert.equal(jars.length,1)
     const name=faces.find(f=>f[0]==='exterior'&&f[3]===s*Math.PI/2)
     assert.ok(s*(jars[0][1]-name[1])>40)
+  }
+})
+test('Samdong and Gyeonggi Gwangju keep their halls below the platforms and outside the deck',()=>{
+  for(const [code,hall,r] of [['K412',samdongHall,10],['K413',gwangjuHall,12]])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Kh',dir===1?0:db.Kh.stops.length-1,dir)
+    const c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code===code),mid=2,p=c.frame(st.d)
+    const b=new Batch(c,{tile:{},has:()=>true,material:()=>new T.MeshBasicMaterial(),keep:x=>x,set(){}}),names=[]
+    const face=b.face.bind(b)
+    b.face=(key,...q)=>{if(key==='exterior')names.push([q[1],q[5]]);return face(key,...q)}
+    hall(b,st,mid,r,{exterior:'exterior',entrance:'entrance',pylon:'pylon'})
+    b.finish()
+    const v=new T.Vector3(),m=new T.Matrix4()
+    b.group.traverse(o=>{
+      const q=o.geometry?.getAttribute('position')
+      if(!q)return
+      for(let k=0;k<(o.isInstancedMesh?o.count:1);k++)for(let i=0;i<q.count;i++){
+        v.fromBufferAttribute(q,i)
+        if(o.isInstancedMesh){o.getMatrixAt(k,m);v.applyMatrix4(m)}
+        const along=(v.x-p.x)*p.dx+(v.z-p.z)*p.dz,x=((v.z-p.z)*p.dx-(v.x-p.x)*p.dz)*c.layoutSign(st.d)
+        // Nothing above the deck reaches in over the platforms.
+        if(Math.abs(along)<20&&v.y-p.y>-.3)assert.ok(Math.abs(x-mid)>r-.75,`${code} ${x.toFixed(2)} ${(v.y-p.y).toFixed(2)}`)
+      }
+    })
+    assert.equal(names.length,code==='K412'?2:1)
+    for(const [x,yaw] of names)assert.equal(Math.sign(x-mid),Math.sign(yaw))
   }
 })
