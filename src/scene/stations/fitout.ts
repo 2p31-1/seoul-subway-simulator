@@ -66,6 +66,8 @@ export type Fit={
   level?:number
   /** Square of dark stone in the floor under each island column. */
   plinth?:number
+  /** Length of a taller room in front of the flight that leads to the hall. */
+  tall?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
@@ -193,6 +195,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:rises(e)?climb*going+.12:7.2]):upper?
     [[mid+end*goldWell(st.half),end,climb*going+.12]]:
     [[mid+end*Math.min(12.1,st.half-6.5),end,st.half-Math.min(12.1,st.half-6.5)-.15]]
+  // The taller room reaches up to the slab under the hall.
+  const tall=fit.tall&&upper&&!fit.wells?[flights[0][0]-end*fit.tall,flights[0][0]+end*1.35].sort((p,q)=>p-q):undefined
+  const inTall=(d:number,margin=0)=>!!tall&&d>tall[0]-margin&&d<tall[1]+margin
+  const outside:[number,number][]=tall?[[a,tall[0]],[tall[1],z]]:[[a,z]]
   const inWell=(d:number,margin=0)=>flights.some(([q,e,l])=>(d-q)*e>-margin&&(d-q)*e<l+margin)
   const marks=(pitch:number,offset=0)=>{
     const ds:number[]=[]
@@ -330,16 +336,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',Math.min(from,to),Math.max(from,to),part,tint(fit.ceiling,.78),1,.8,undefined,
         d=>.96-.05*Math.cos((d-mid)*PI/1.6))
     }
-    ceiling(1.02,open,a,z)
+    for(const [u,v] of outside)ceiling(1.02,open,u,v)
     let from=a
     for(const [q,e,l] of flights.toSorted((p,o)=>p[0]-o[0])){
-      const [lo,hi]=[q+e*1.35,q+e*l].sort((p,o)=>p-o)
+      const [lo,hi]=[tall?q-e*fit.tall!:q+e*1.35,q+e*l].sort((p,o)=>p-o)
       if(lo>from+.2)ceiling(open,width,from,lo)
       from=hi
     }
     if(z>from+.2)ceiling(open,width,from,z)
-    for(const d of marks(1.2))b.box('light',d,at((1.05+(fit.form?1.7:width))/2),roof-.004,(fit.form?.7:width-1.1),.008,.01,0x74787b)
-    if(!fit.form)for(let u=2.2;u<open;u+=1.2)b.sweep('light',a,z,[[at(u),roof-.005],[at(u)+.012,roof-.005]],0x7c8083)
+    if(tall)tallRoom(at,width,open)
+    for(const d of marks(1.2))if(!inTall(d))b.box('light',d,at((1.05+(fit.form?1.7:width))/2),roof-.004,(fit.form?.7:width-1.1),.008,.01,0x74787b)
+    if(!fit.form)for(let u=2.2;u<open;u+=1.2)for(const [l,r] of outside)b.sweep('light',l,r,[[at(u),roof-.005],[at(u)+.012,roof-.005]],0x7c8083)
     if(fit.form==='vault'){
       // Shallow arch ribs across the vault, in shade on one edge: 521, 30571.
       const arc=points.slice(2,-2),lit=tint(fit.ceiling,.98),shade=tint(fit.ceiling,.47)
@@ -379,6 +386,38 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     b.box('light',q+end*.06,at(width*.56),f+2.34,.36,.17,.05,0x42a874)
   }
 
+  /** Panelled room in front of the flight, open to the slab of the hall, with
+   * round floodlights on its walls. Gimpo Airport, photos 6390, 41332, 41473
+   * and 43647. The real room is taller still. */
+  function tallRoom(at:(u:number)=>number,width:number,open:number){
+    const [lo,hi]=tall!,e=end,lid=y-.05,mouth=e>0?lo:hi,back=e>0?hi:lo,rib=.5,[length,course]=fit.panel
+    b.sweep('light',lo,hi,[[at(1.02),lid],[at(width),lid]],tint(fit.ceiling,.8),1,.8)
+    // Wall above the enamel over the doors, and above the platform wall.
+    const sides:[number,number][]=[[1.03,1],[width-.014,-1]]
+    for(const [u,k] of sides){
+      b.sweep('paint',lo,hi,[[at(u),roof-.01],[at(u),lid]],white,1.02,1.8)
+      for(let h=roof+course;h<lid;h+=course)b.sweep('base',lo,hi,[[at(u+k*.006),h-.006],[at(u+k*.006),h+.006]],joint)
+      for(const d of marks(length))if(inTall(d))b.box('base',d,at(u+k*.006),(roof+lid)/2,.01,lid-roof,.012,joint)
+    }
+    // The low ceiling ends in a rounded edge below a panelled front.
+    const p=(u:number,t:number)=>b.coord(mouth-e*(rib-rib*Math.sin(t)),at(u),roof+rib-rib*Math.cos(t))
+    for(let i=0;i<6;i++){
+      const t=i*HALF/6,v=(i+1)*HALF/6
+      b.quad('paint',p(1.02,t),p(width,t),p(width,v),p(1.02,v),tint(fit.wall,1.2+.13*i))
+    }
+    b.box('paint',mouth,at((1.02+width)/2),(roof+rib+lid)/2,width-1.02,lid-roof-rib,.03,white)
+    for(let u=1.02+length;u<width;u+=length)b.box('paint',mouth+e*.018,at(u),(roof+rib+lid)/2,.012,lid-roof-rib,.01,joint)
+    b.box('paint',mouth+e*.018,at((1.02+width)/2),roof+rib+.01,width-1.02,.014,.01,joint)
+    // Above the walkway beside the flight.
+    b.box('paint',back,at((1.02+open)/2),(roof+lid)/2,open-1.02,lid-roof,.03,white)
+    for(const d of [mouth+e*1.1,back-e*1.6])for(const [u,k] of sides){
+      const h=roof+.55
+      b.rod('steel',b.coord(d,at(u),h),b.coord(d,at(u+k*.2),h),.03,0xaeb2b4)
+      b.rod('base',b.coord(d,at(u+k*.18),h),b.coord(d,at(u+k*.3),h),.17,0xc6cacc)
+      b.rod('lamp',b.coord(d,at(u+k*.3),h),b.coord(d,at(u+k*.31),h),.15,0xffffff)
+    }
+  }
+
   function fittings(at:(u:number)=>number,width:number){
     const [well,e]=flights[0]
     for(const [row,kind,pitch] of fit.lights){
@@ -392,7 +431,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         continue
       }
       for(const d of marks(pitch,pitch/2)){
-        if(!clear(d))continue
+        if(!clear(d)||inTall(d,.3))continue
         if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);glint(d,at(u),.34,.24);continue}
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.16,.26]:[.24,1.16]
         glint(d,at(u),w,l)
@@ -451,7 +490,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(fit.bond||!row)for(const d of marks(length,fit.bond&&row%2?length/2:0))
         b.box('base',d,face,fit.bond?f+h+high/2:(f+fit.skirt+top)/2,.01,fit.bond?high:top-f-fit.skirt,.012,joint)
     }
-    if(fit.glow?.includes('wall'))b.sweep('strip',a,z,[[x+s*.02,top-.2],[x+s*.02,top-.13]],0xf4f7f4)
+    if(fit.glow?.includes('wall'))for(const [u,v] of outside)b.sweep('strip',u,v,[[x+s*.02,top-.2],[x+s*.02,top-.13]],0xf4f7f4)
     if(fit.strips)for(const d of marks(fit.strips[1],fit.strips[1]/2)){
       b.box('paint',d,x+s*.03,(f+top)/2,.06,top-f,fit.strips[0],fit.strips[2]??0x33363b)
       if(fit.strips[2]!==undefined)continue
@@ -581,7 +620,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(u>1)b.box('paint',along((shaft+1.35)/2),lane(u),(roof+top)/2,.06,top-roof,shaft-1.35,white)
       b.box('light',along((shaft+1.35)/2),lane(u===.02?.1:2.6),roof+.62,.03,.07,shaft-1.5,0xf2f4f2)
     }
-    b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
+    if(!tall)b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
     if(!up)b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
     const run=going,steps=Math.min(hall||up?climb:20,Math.floor(shaft/run))
     const slope=Math.atan(rise/run),length=Math.hypot(run,rise)*steps
@@ -635,10 +674,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   /** Black sign case on two black hangers. */
   function hang(d:number,x:number,label:string,w:number,h:number){
-    const level=f+2.62
+    const level=f+2.62,lid=inTall(d)?y-.05:roof
     b.box('rubber',d,x,level,w+.06,h+.06,.13,0x202226)
     b.face(label,d-.069,x,level,w,h,0);b.face(label,d+.069,x,level,w,h,PI)
-    for(const o of [-1,1])b.box('rubber',d,x+o*w*.36,(roof+level+h/2)/2,.045,roof-level-h/2+.05,.045,0x26282b)
+    for(const o of [-1,1])b.box('rubber',d,x+o*w*.36,(lid+level+h/2)/2,.045,lid-level-h/2+.05,.045,0x26282b)
   }
 
   function furniture(at:(u:number)=>number,x:number,s:number,well:number){
@@ -1057,7 +1096,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box('paint',w+e*.25,centre,(f+roof)/2,width-.5,roof-f,.04,tint(fit.wall,1.32))
       b.box('rubber',w+e*.2,centre,f+1.15,2.1,2.3,.04,0x2b2e31)
       hang(mid+e*(st.half-1.3),centre,labels.exit,2.2,.4)
-      b.sweep('ribs',Math.min(mid,mid+e*(st.half-1)),Math.max(mid,mid+e*(st.half-1)),[[centre-.15,f+.011],[centre+.15,f+.011]],tint(0xfff0dc,.9),.29)
+      // One guide strip runs across from door to door outside the totem and
+      // meets another from the fare gates. Photos 6363, 19298 and 30561.
+      const cross=cars.flatMap(car=>train.doors.map(off=>car-off)).reduce((p,q)=>Math.abs(q-mid-e*8.6)<Math.abs(p-mid-e*8.6)?q:p)
+      const last=mid+e*(st.half-1),pad=tint(0xfff0dc,.9)
+      b.sweep('ribs',cross-.15,cross+.15,[[centre-half+.82,f+.012],[centre+half-.82,f+.012]],pad,.29)
+      b.sweep('ribs',Math.min(cross+e*.3,last),Math.max(cross+e*.3,last),[[centre-.15,f+.012],[centre+.15,f+.012]],pad,.29)
+      b.sweep('bumps',cross-.3,cross+.3,[[centre-.3,f+.013],[centre+.3,f+.013]],pad,.3)
     }
     inlay(u=>centre+u,width,-half+2,half-2)
   }

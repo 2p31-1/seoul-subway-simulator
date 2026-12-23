@@ -5,7 +5,7 @@ import type {Fit} from './fitout.ts'
 // docs/seoul-goldline.md lists the pictures behind each row.
 export const goldline:Record<string,Fit>={
   // Gurae: one island, fare gates at both ends, a wavy light well.
-  G101:{floor:0xc6c4bf,inlay:['long',0x55585b],wall:0xe9e8e4,panel:[1.2,.9],bond:true,skirt:.13,roof:3.42,ceiling:0xdadcdd,
+  G101:{pads:true,floor:0xc6c4bf,inlay:['bars',0x55585b],wall:0xe9e8e4,panel:[1.2,.9],bond:true,skirt:.13,roof:3.42,ceiling:0xdadcdd,
     form:'cove',lights:[],stairs:-1},
   // Masan: tall narrow panels with double joints and square lights.
   G102:{purifier:true,floor:0xc9c6bf,pads:true,inlay:['bars',0x4b4d50],wall:0xe6e4df,panel:[.62,3.4],skirt:.15,roof:3.3,ceiling:0xd6d8d8,
@@ -28,8 +28,9 @@ export const goldline:Record<string,Fit>={
   // Gochon: square lights down the middle, dark cross bands on the floor.
   G108:{cabinetBench:true,floor:0xc6c3bc,pads:true,inlay:['bands',0x6a6a6b],wall:0xe6e5e0,panel:[1.5,.8],bond:true,skirt:.14,roof:3.3,ceiling:0xd2d4d4,
     lights:[[1.3,'spot',2],[2.9,'panel',4],[-.7,'spot',2]],glow:['wall'],stairs:1},
-  // Gimpo Int'l Airport: like Gochon, with a warmer floor.
-  G109:{floor:0xbfbbb3,pads:true,inlay:['bands',0x66625e],wall:0xe5e4df,panel:[1.5,.8],bond:true,skirt:.14,roof:3.3,ceiling:0xd2d4d4,
+  // Gimpo Int'l Airport: like Gochon, with a warmer floor and a tall room in
+  // front of the escalators.
+  G109:{tall:5.4,floor:0xbfbbb3,pads:true,inlay:['bands',0x66625e],wall:0xe5e4df,panel:[1.5,.8],bond:true,skirt:.14,roof:3.3,ceiling:0xd2d4d4,
     lights:[[1.3,'spot',2],[2.9,'panel',4],[-.7,'spot',2]],glow:['wall'],stairs:-1}
 }
 
