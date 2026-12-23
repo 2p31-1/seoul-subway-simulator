@@ -71,12 +71,14 @@ export const bundang:Record<string,Fit>={
   // middle pair, with columns and round plates between them.
   K232:{...base,median:slab,wall:0xc9cf9c,floor:0xc9bdae,lights:[[2.2,'panel',2.6]],
     columns:{...white,bare:false,r:.6,pitch:9.6,color:0xcdb0ba,hoops:[[2.3,.2,0xb5bd74]],base:0x9a9b9b,style:'tiled'}},
-  // Bojeong: ochre panels below pale ones.
-  K234:{...base,wall:0xd9d8cf,dado:[1.05,0xa28052],panel:[1.5,.8],floor:0xb9b9af},
+  // Bojeong: grey panels below pale ones with light joints, ochre ones only
+  // round the stairs (photographs 949, 3505, 28707 and 28808).
+  K234:{...base,wall:0xd9d8cf,joint:0xcdd8dc,dado:[1.05,0x82817c],coreDado:[1.4,0xa28052],panel:[1.5,.8],floor:0xb9b9af},
   // Guseong: white columns with a dark foot, plain ochre ones at the stairs
   // (photographs 20188, 28809 and 30159).
-  K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,core:0xcbc8b6,columns:{...white,exit:0xc3a660,base:0x747267,ring:[.52,.76,0x8b8a84]}},
-  K236:{...base,wall:0xd6d7cd,dado:[.95,0x8b897b],panel:[1.4,.72],floor:0xb7b7ae,inlay:['long',0x6a6c6c],lights:[[2.5,'panel',2.8],[-1.2,'panel',5.6]]},
+  K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,core:0xcbc8b6,coreDado:[1.3,0xa07c4c],columns:{...white,exit:0xc3a660,base:0x747267,ring:[.52,.76,0x8b8a84]}},
+  // Singal: a plain pale floor and light joints (photographs 950, 951, 30156).
+  K236:{...base,wall:0xd6d7cd,joint:0xcdd8dc,dado:[.95,0x8b897b],coreDado:[1.1,0x857d68],panel:[1.4,.72],floor:0xb7b7ae,lights:[[2.5,'panel',2.8],[-1.2,'panel',5.6]]},
   // Giheung: olive panels at the foot of the walls, two islands.
   K237:{...base,wall:0xd6dacf,dado:[1.08,0x8d8c45],floor:0xb5b4ab,lights:[[2.2,'cross',2.4]],columns:{...white,pitch:9.6,ring:[.62,.96,0x96978c]}},
   K238:{...base,median:shaft,wall:0xe3e3de,core:mint,dado:[1.28,0x8a8c8e],floor:0xb5aeab,columns:white},

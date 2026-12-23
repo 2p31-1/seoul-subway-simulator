@@ -26,9 +26,9 @@
 | 정자 | 크림색 타일, 옅은 초록 줄, 벽 위 노란 띠, 가운데가 흰 검은 고리(3×3장) 네 개씩을 한 묶음으로 놓은 바닥, 같은 타일을 두른 네모 기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
 | 미금 | 크림색 타일의 옅은 초록 무늬, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:K231_Migeum_02.jpg) |
 | 오리 | 두 승강장, 연두 띠를 두른 연보라 타일 기둥 | [사진 1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4069), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%98%A4%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 보정 | 흰 벽판 아래 황토색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K234_bojeong_04.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46203_Bojeong_A01.JPG) |
-| 구성 | 회색 화강석 벽과 황토색 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:K235_guseong_03.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46207_Guseong_A01.JPG) |
-| 신갈 | 밝은 벽판 아래 회갈색 판, 윤이 나는 회색 바닥 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222698204219), [사진 2](https://commons.wikimedia.org/wiki/File:K236_singal_03.jpg) |
+| 보정 | 흰 벽판 아래 회색 판, 계단 둘레만 황토색 판, 밝은 줄눈 | [사진 1](https://commons.wikimedia.org/wiki/File:K234_bojeong_04.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46203_Bojeong_A01.JPG) |
+| 구성 | 회색 화강석 벽, 아래가 짙은 회색인 흰 원기둥, 계단 옆은 황토색 원기둥과 크림색 벽 | [사진 1](https://commons.wikimedia.org/wiki/File:K235_guseong_03.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46207_Guseong_A01.JPG) |
+| 신갈 | 밝은 벽판 아래 회갈색 판, 밝은 줄눈, 윤이 나는 회색 바닥 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222698204219), [사진 2](https://commons.wikimedia.org/wiki/File:K236_singal_03.jpg) |
 | 기흥 | 두 승강장, 아래 1.1 m가 회녹색인 흰 원기둥, 벽 아래 올리브색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K237_gihung_05.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EA%B8%B0%ED%9D%A5%EC%97%AD_%282%29.jpg) |
 | 상갈 | 검은 굽을 두른 굵은 흰 원기둥, 흰 벽판 아래 회색 판 | [사진 1](https://m.blog.naver.com/valiant_story/20200419426), [사진 2](https://m.blog.naver.com/valiant_story/20200419426), [사진 3](https://commons.wikimedia.org/wiki/File:Q218337_Sanggal_A01.JPG) |
 | 청명 | 굵은 흰 원기둥, 옅은 녹백색 벽판 아래 짙은 녹회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K239_Cheongmyeong02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K239Cheongmyeong.jpg) |

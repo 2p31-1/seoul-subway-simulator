@@ -59,6 +59,8 @@ export type Fit={
   stripe?:[width:number,pitch:number,color:number,caps:[number,number]]
   /** Colour of the panels round the stairs where it differs from the walls. */
   core?:number
+  /** Darker foot of those panels: height and colour. */
+  coreDado?:[number,number]
   /** Height of the middle of the name boards above the floor, 1.62 m if unset. */
   level?:number
   /** Square of dark stone in the floor under each island column. */
@@ -350,7 +352,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let u=width-2.7;u<width-.06;u+=.2)b.sweep('light',Math.max(a,lo),Math.min(z,hi),
         [[at(u),roof,.6],[at(u),roof-.16],[at(u+.07),roof-.16],[at(u+.07),roof,.6]],fit.timber)
     }
-    for(const flight of flights)descent(at,width,...flight)
+    for(const flight of flights)for(const draw of [descent,coreFoot])draw(at,width,...flight)
     furniture(at,x,s,well)
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
@@ -624,6 +626,21 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box('steel',back+e*.045,lane(1.37+o*.09),f+1.05,.03,.2,.05,0x6f7477)
     }
     for(let i=0;i<5;i++)b.box('steel',back+e*.012,lane(1.37),f+2.32+i*.06,1.1,.034,.02,0x8d9295)
+  }
+
+  /** The darker foot of the panels round a flight, laid over them. */
+  function coreFoot(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
+    if(!fit.coreDado)return
+    const [h,color]=fit.coreDado,shade=tint(color,1.5),low=fit.skirt
+    // The cladding rises with the steps from 0.12 m.
+    const slope=.163/.3,near=(low-.12)/slope,full=(h-.12)/slope
+    for(const [u,o] of [[-.01,-.006],[2.75,.006]]){
+      const p=(t:number,v:number)=>b.coord(start+e*t,at(width-u-o),f+v)
+      b.quad('paint',p(near,low),p(full,low),p(full,h),p(near,low),shade)
+      b.quad('paint',p(full,low),p(shaft,low),p(shaft,h),p(full,h),shade)
+    }
+    const back=start+e*(shaft+.036)
+    for(const u of [.26,2.48])b.box('paint',back,at(width-u),f+(low+h)/2,.5,h-low,.016,tint(color,1.62))
   }
 
   /** Black sign case on two black hangers. */
@@ -915,7 +932,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
     // The flights rise beside each other in the middle of the island.
-    for(const flight of flights)descent(u=>centre-1.37+u,2.74,...flight)
+    for(const flight of flights)for(const draw of [descent,coreFoot])draw(u=>centre-1.37+u,2.74,...flight)
     // Islands have no wall behind them. The plates hang on the stair panels.
     if(fit.upright)for(const [q,e,l] of flights)for(const o of [-1,1])plate(q+e*Math.min(l-.8,5.3),centre+o*1.385,o)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)
