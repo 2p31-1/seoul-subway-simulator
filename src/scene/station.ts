@@ -1203,7 +1203,7 @@ export class Station {
       const near=this.stairAxis
       for(const [i,x] of (this.hall?.flights.length===2?[near,this.wall+this.farWall-near]:[near]).entries()){
         this.stairs(stairs,x,i?-1:1)
-        if(!this.form?.flightKind)stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
+        if(!this.form?.flightKind)stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,this.stairWidth)
       }
     }
     if(down)transferStairs(b,down,center,f,y,this.labels.transferDown??this.labels.exit)
@@ -1300,9 +1300,17 @@ export class Station {
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35,flightWidth}=this.form??{}
     if(flightWidth!==undefined)return flightWidth
-    const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
+    const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):this.plainStairs
     const [inner,outer]=this.lifts
     return this.openStairs?(outer?clamp(width!-row-1.06,1.64,4.4):clear)+.44+this.lean-(inner+outer)*liftWidth:clear
+  }
+  /** Side platforms without a form of their own. In photographs 24855, 18750,
+   * 20113 and 20119 the stairs take about half of the platform. Leave 2 m to
+   * its edge, more beside a post, and stay behind a row of columns. */
+  private get plainStairs(){
+    if(this.single||this.side>0||this.isle||this.outdoor)return 1.64
+    const posts=this.finish?.posts??'all',deep=-this.wall-this.edge
+    return clamp(deep-(posts==='none'?2.6:posts==='foot'?3.1:3.41),1.64,2.9)
   }
   /** Escalators on the wall side of the stairs and on the platform side. */
   private get lifts():[number,number]{
