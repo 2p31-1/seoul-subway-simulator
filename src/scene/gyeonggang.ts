@@ -6,6 +6,7 @@ import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
 import {gonjiamWalls} from './stations/gonjiam.ts'
+import {gateBoard} from './stations/forecourt.ts'
 import {gwangjuHall,samdongHall,streetHall,streetHalls} from './stations/gyeonggang-fronts.ts'
 import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
@@ -108,12 +109,14 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
     for(const y of [.26,.56,.8])b.box('paint',d,edge+k*.123,ground+h*y,.136,.101,l*.968,metal)
     b.box('paint',d,edge+k*.67,top-.323,1.64,.474,l*.83,trim)
     b.box('steel',d,edge+k*.17,ground+3.09,.32,.152,l,metal)
-    if(k===-s)continue
-    b.box('base',d,edge+k*.903,top+.941,.168,2.02,9.66,steel)
-    b.face(labels.exterior,d,edge+k*1.002,top+.941,9.51,1.901,k*HALF)
   }
-  gonjiamWalls(b,st)
-  for(let i=-3;i<=3;i++)b.pole('paint',d+i*4.66,front+s*.95,-3.87,.46,5.31,trim)
+  gonjiamWalls(b,st,labels.exterior)
+  // Thick pale yellow columns with white joints beside the doors (19774).
+  for(let i=-2;i<=2;i++){
+    b.pole('paint',d+i*7,front+s*2.6,-3.87,.95,5.31,0xcfcf73)
+    for(let y=-5.3;y<-1.6;y+=1.2)b.pole('base',d+i*7,front+s*2.6,y,.96,.05,0xe8e8d8)
+  }
+  gateBoard(b,labels.entrance,d,front+s*3.7,-2.35,6.4,s)
   b.box('base',d,front+s*2.23,-1.46,4.85,.22,37.16,steel)
 }
 

@@ -1,4 +1,4 @@
-import type {Batch} from '../geometry.ts'
+import {HALF,type Batch} from '../geometry.ts'
 import {gapAt,sidingAt} from '../way.ts'
 import type {Course,Platform} from '../../course.ts'
 
@@ -27,7 +27,7 @@ export function gonjiamWall(c:Course,st:Platform,side:number){
   return side<0?-reach:gapAt(c,st.d)+reach
 }
 
-export function gonjiamWalls(b:Batch,st:Platform){
+export function gonjiamWalls(b:Batch,st:Platform,name?:string){
   const c=b.course,dir=c.dir,gap=gapAt(c,st.d),mid=gap/2
   const d=(t:number)=>st.d+dir*t,p=(t:number,x:number,y:number)=>b.coord(d(t),x,y)
   const loop=Math.abs(sidingAt(c,st.d))/2
@@ -57,6 +57,8 @@ export function gonjiamWalls(b:Batch,st:Platform){
       b.quad('base',p(high,x(0),1.5),p(high,x(.5),1.5),p(high,x(.5),10.8),p(high,x(0),10.8),cream)
       for(let i=0;i<3;i++)b.box('rubber',d((low+high)/2+e*.6),x(.52),3+i*1.5,.05,.34,7.4-i*.5,0x59605a)
       fin(b,p,end,e,x)
+      // Blue letters on the upper half, leaning out with the face (19773).
+      if(name)b.face(name,d(end-e*3),x(2.2+5*.7+.1),street+(crown-street)*.7,14,2.8,s*HALF,0xffffff,Math.atan(5/(crown-street)))
     }
   }
   for(const e of [-1,1]){
