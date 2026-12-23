@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roofHead,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
 import {stairwell,stairwellMaterials,wellTint} from './stairwell.ts'
 import {streetLiftRows} from './stations/street-lifts.ts'
@@ -150,6 +150,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
     }
     if(form.visor)frontVisor(e,site)
+    if(form.head)roofHead(b,e,site,form.head)
     if(form.gate)gateRoof(e,site)
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.

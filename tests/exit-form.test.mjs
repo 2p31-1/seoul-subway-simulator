@@ -17,6 +17,7 @@ test('Exit forms name existing exits and suit their roofs',()=>{
     assert.ok(['glass','arch'].includes(byId.get(id)?.roof),'glaze '+id)
     assert.ok(colors.length>0&&colors.length<3&&colors.every(c=>/^#[0-9a-f]{6}$/.test(c)),id)
   }
+  for(const id of Object.keys(form.head))assert.ok(form.slope.includes(id)&&!form.visor.includes(id)&&!form.bow.includes(id),id)
   for(const id of form.visor)assert.equal(byId.get(id).roof,'glass',id)
   for(const id of form.gate)assert.equal(byId.get(id).roof,'slab',id)
   for(const [id,n] of Object.entries(steps)){

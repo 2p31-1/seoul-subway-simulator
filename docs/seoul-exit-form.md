@@ -18,9 +18,10 @@
 | `round` | 난간 없이 뒤로 갈수록 높아지는 둥근 화강암 옆벽 | 2 |
 | `cap` | 둥근 기둥에 얹은 두꺼운 금속 지붕. 모서리가 둥글고 옆이 트였다. | 45 |
 | `pier` | 굵은 돌기둥 두 개에 얹어 길 쪽으로 들린 얇은 지붕과 뒤의 유리 상자. 번호판이 지붕 밑에 달린다. | 40 |
-| `glaze` | 청록이나 갈색이 도는 유리. 첫 색은 지붕, 둘째 색은 옆 유리이다. | 8 |
+| `glaze` | 청록이나 갈색이 도는 유리. 첫 색은 지붕, 둘째 색은 옆 유리이다. | 14 |
 | `visor` | 입구 위로 솟은 유리 상자와 앞으로 내민 유리 차양 | 2 |
 | `gate` | 앞쪽 돌기둥 둘이 받치는 두꺼운 지붕 | 2 |
+| `head` | `slope` 지붕의 입구 쪽 모양. `board`는 뒤로 기운 하늘색 관 둘과 그 사이의 흰 머리판, `frame`은 넓고 밝은 테, `lip`은 앞으로 내민 평평한 유리 지붕 | 8 |
 | `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 165 |
 | `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 235 |
 
@@ -316,6 +317,8 @@
 
 ## 3·4호선 출구
 
+혜화 1번은 입구의 머리판이 지붕보다 높이 솟고, 동대입구 6번은 지붕의 테가 넓고 밝으며, 선바위 1번은 높은 평지붕이 입구 앞을 덮는다([혜화 1번](https://commons.wikimedia.org/wiki/File:Seoul-metro-420-Hyehwa-station-entrance-1-20181126-093500.jpg), [동대입구 6번](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-entrance-6-20181124-091128.jpg), [선바위 1번](https://commons.wikimedia.org/wiki/File:SMS_435_Seonbawi_Exit_1.jpg)). 선바위의 다른 출구는 사진이 없어 1번 모양을 따랐다. 높이와 내민 길이는 사진 추정이고, 혜화 머리판의 글과 그림은 넣지 않았다.
+
 돌기둥은 지붕 없는 출구에만 세운다. 과천·길음·선바위·숙대입구·인덕원은 유리 지붕 앞에도 돌기둥이 있지만 지붕 기둥과 자리가 겹쳐 아직 만들지 않았다.
 
 양재와 남태령의 금속 지붕은 낮은 벽 바깥에 거칠게 쪼갠 화강암 판을 세워 붙인 모습이다([양재 12번](https://commons.wikimedia.org/wiki/File:Seoul-metro-342-Yangjae-station-entrance-12-20181125-105834.jpg), [남태령 2번](https://commons.wikimedia.org/wiki/File:Namtaeryeong_Stn._434.jpg)). 사진에서 본 출구는 이 둘과 양재 2번이고, 두 역의 나머지 금속 지붕은 같은 모양으로 보았다. 판의 너비 약 36 cm와 튀어나온 정도는 사진 추정이다. 두 역의 옛 사진에는 지붕 위에 검은 네모 표지가 있지만 뒤에 찍은 양재 2·12번과 남태령 1번에는 없어서 만들지 않았다.
@@ -362,7 +365,7 @@
 | 별내별가람 | 4 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20240910_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 삼각지 | 2 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Samgakji-station-entrance-02-20181126-153836.jpg) |
 | 삼각지 | 6 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:428_Samgakji_Exit_6.JPG) |
-| 선바위 | 1 | 파란 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:SMS_435_Seonbawi_Exit_1.jpg) |
+| 선바위 | 1 | 파란 표지, 경사 지붕, 평평한 앞 지붕, 청록 유리 | [사진](https://commons.wikimedia.org/wiki/File:SMS_435_Seonbawi_Exit_1.jpg) |
 | 성신여대입구 | 1 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-418-Sungshin-womens-university-station-entrance-1-20181126-095608.jpg) |
 | 성신여대입구 | 2 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Sungshin_Women%27s_Univ._Station_Exit_2_Pole_Sign_1.jpg) |
 | 수서 | 4 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-entrance-4-20181123-160506.jpg) |

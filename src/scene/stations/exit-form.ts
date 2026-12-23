@@ -12,10 +12,12 @@ const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.
 const steps=new Map(Object.entries(form.steps))
 const mouths=new Map<string,string>(Object.entries(form.mouth))
 const glaze=new Map(Object.entries(form.glaze as Record<string,string[]>).map(([id,c])=>[id,c.map(t=>parseInt(t.slice(1),16))]))
-export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Solid roof on lattice beams. */truss:boolean,/** The sloping roof bends down to the kerb at the far end. */bow:boolean,/** Half barrel behind a straight lintel. */barrel:boolean,/** Lanes from left to right as seen from the street: s for stairs, e for an escalator. */mouth?:string,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
+type Head='board'|'frame'|'lip'
+const heads=new Map(Object.entries(form.head) as [string,Head][])
+export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Solid roof on lattice beams. */truss:boolean,/** The sloping roof bends down to the kerb at the far end. */bow:boolean,/** Half barrel behind a straight lintel. */barrel:boolean,/** Lanes from left to right as seen from the street: s for stairs, e for an escalator. */mouth?:string,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[],/** What stands over the mouth of a sloping roof. */head?:Head}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),truss:sets.truss.has(id),bow:sets.bow.has(id),barrel:sets.barrel.has(id),mouth:mouths.get(id),glaze:glaze.get(id)}
+  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),truss:sets.truss.has(id),bow:sets.bow.has(id),barrel:sets.barrel.has(id),mouth:mouths.get(id),glaze:glaze.get(id),head:heads.get(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void
@@ -100,6 +102,43 @@ export function slopedRoof(b:Batch,e:Exit,s:Site,bow=false){
   // A flat lip shelters the steps.
   const out=Math.min(.7,e.apron[2]-.2)
   box('steel',0,2.98,front-out/2,w+.16,.1,out,0xb3b7b5)
+}
+
+/** Front of a sloping roof. Hyehwa carries a pale board between leaning blue
+ * pipes, Dongguk University a broad bright frame, Seonbawi a level glass lip. */
+export function roofHead(b:Batch,e:Exit,s:Site,kind:Head){
+  const {point,box}=s,w=e.width,front=-e.length/2,edge=w/2-.13,room=e.apron[2]-.2
+  if(kind==='board'){
+    const out=Math.min(.75,room),blue=0x7fbfe0
+    // The pipes lean back towards the roof and draw together as they rise.
+    const at=(side:number,t:number)=>point(side*(edge-.16*t),.1+3.75*t,front-out*(1-t))
+    for(const side of [-1,1]){
+      b.rod('paint',at(side,0),at(side,1),.075,blue)
+      b.rod('paint',at(side,.72),point(side*edge,2.86,front+.1),.05,blue)
+    }
+    for(const t of [.7,.97])b.rod('paint',at(-1,t),at(1,t),.06,blue)
+    b.quad('base',at(-1,.71),at(1,.71),at(1,.96),at(-1,.96),0xe4e6dc)
+    const inner=(side:number,t:number)=>at(side,t).add(point(0,0,.02)).sub(point(0,0,0))
+    b.quad('base',inner(1,.71),inner(-1,.71),inner(-1,.96),inner(1,.96),0xc9ccc4)
+    // Dark light box along the top edge.
+    box('steel',0,4.02,front,w-.3,.3,.3,0x55585b)
+    box('rubber',0,4.02,front-.16,w-.42,.2,.02,0x2c2f33)
+  }else if(kind==='frame'){
+    const out=Math.min(.35,room),pale=0xc9ccc9
+    box('steel',0,2.98,front-out/2+.1,w+.3,.26,out+.2,pale)
+    box('base',0,2.84,front-out/2+.1,w+.1,.02,out,0xaeb1ae)
+    for(const side of [-1,1]){
+      const top=point(side*(w/2+.04),2.98,front),mid=point(side*(w/2+.04),2.6,front+e.length*.5),low=point(side*(w/2+.04),1.56,e.length/2)
+      b.rod('steel',top,mid,.09,pale,.2);b.rod('steel',mid,low,.09,pale,.2)
+    }
+  }else{
+    const out=Math.min(1.1,room),back=front+1.5,h=3.24,pale=0xdfe2df,x=w/2+Math.min(.3,e.apron[0]+.1,e.apron[1]+.1)
+    const pane=(u0:number,u1:number)=>b.quad(tinted,point(u0,h+.04,front-out),point(u0,h+.04,back),point(u1,h+.04,back),point(u1,h+.04,front-out),s.glaze?.[0]??s.tint)
+    for(let i=0;i<3;i++)pane(-x+2*x*i/3,-x+2*x*(i+1)/3)
+    for(let i=0;i<=3;i++)b.rod('paint',point(-x+2*x*i/3,h,front-out),point(-x+2*x*i/3,h,back),.05,pale,.12)
+    for(const v of [front-out,front,back])b.rod('paint',point(-x,h,v),point(x,h,v),.05,pale,.14)
+    for(const side of [-1,1])for(const v of [front+.07,back])b.rod('paint',point(side*edge,1.03,v),point(side*edge,h,v),.05,pale)
+  }
 }
 
 /** Thin solid roof on lattice beams, higher at the street. The posts lean out. */
