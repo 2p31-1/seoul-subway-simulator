@@ -62,7 +62,8 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {buildHall,buildShaft,buried,flight,hallHoles,hallRise,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
+import {deckDress} from './stations/bridge-hall.ts'
+import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,stationHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -324,10 +325,10 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
-    if(this.hall||this.nine||this.fit)this.jobs.push(()=>{
+    if(this.hall||this.nine||this.fit||this.outdoor)this.jobs.push(()=>{
       // Some modules only lay out their hall together with the platform.
       if(!this.hall)return
-      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
+      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(hallCourse(c,this.hall),kit,'Stair lining')
       buildShaft(shaft,this.hall,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
@@ -352,7 +353,7 @@ export class Station {
     if(!hall||this.pending||near===!!this.upstairs?.group.visible)return false
     if(near&&!buried(this.c,hall,ground))return false
     if(near&&!this.upstairs){
-      const b=this.upstairs=new Batch(this.c,this.batch.kit,'Ticket hall')
+      const b=this.upstairs=new Batch(hallCourse(this.c,hall),this.batch.kit,'Ticket hall')
       buildHall(b,this.st,hall,this.dress(),this.labels)
       this.group.add(b.finish().group)
     }
@@ -362,6 +363,7 @@ export class Station {
   }
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
+    if(this.outdoor)return deckDress()
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
     // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
     if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
@@ -370,8 +372,9 @@ export class Station {
     // line: photos 41706, 25887, 43757 and 44768.
     if(this.c.line.code==='Kg'&&this.fit)return {finish:nineFinish,wall:0xe9eae9,line:0xd9dad8,post:0xeeefee,floor:0xc6c4be,ceiling:nineFinish.ceiling,round:true}
     // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
-    const stout=this.fitted||this.c.line.code==='Kl'
-    return {finish:stout?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // So do those of the Gimpo Goldline and the airport railway.
+    const own=/^K[em]$/.test(this.c.line.code),stout=own||this.fitted||this.c.line.code==='Kl'
+    return {finish:stout?{...finish!,radius:own?.72:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }
@@ -413,7 +416,7 @@ export class Station {
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
     const shed=elevated(this.c,st),look=lineTwoLook(this.c,st)
     const suspended=university?konkukAccess(st):dangsan?[]:shed?[platformAccess(this.c,st)]:undefined
-    const apron=(left:number,right:number,fence=side>0||(this.nine||this.c.line.code.startsWith('K1')||['Kd','Kg'].includes(this.c.line.code))&&st.siding==='inner'||middlePair(this.c.line.code,st)?0:left===wall?-1:1)=>{
+    const apron=(left:number,right:number,fence=side>0||st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const detail=side>0&&!['outer','middle','beside'].includes(st.siding!)?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
@@ -1203,7 +1206,7 @@ export class Station {
       const near=this.stairAxis
       for(const [i,x] of (this.hall?.flights.length===2?[near,this.wall+this.farWall-near]:[near]).entries()){
         this.stairs(stairs,x,i?-1:1)
-        if(!this.form?.flightKind)stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
+        if(!this.form?.flightKind)stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,this.stairWidth)
       }
     }
     if(down)transferStairs(b,down,center,f,y,this.labels.transferDown??this.labels.exit)
@@ -1300,9 +1303,17 @@ export class Station {
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35,flightWidth}=this.form??{}
     if(flightWidth!==undefined)return flightWidth
-    const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
+    const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):this.plainStairs
     const [inner,outer]=this.lifts
     return this.openStairs?(outer?clamp(width!-row-1.06,1.64,4.4):clear)+.44+this.lean-(inner+outer)*liftWidth:clear
+  }
+  /** Side platforms without a form of their own. In photographs 24855, 18750,
+   * 20113 and 20119 the stairs take about half of the platform. Leave 2 m to
+   * its edge, more beside a post, and stay behind a row of columns. */
+  private get plainStairs(){
+    if(this.single||this.side>0||this.isle||this.outdoor)return 1.64
+    const posts=this.finish?.posts??'all',deep=-this.wall-this.edge
+    return clamp(deep-(posts==='none'?2.6:posts==='foot'?3.1:3.41),1.64,2.9)
   }
   /** Escalators on the wall side of the stairs and on the platform side. */
   private get lifts():[number,number]{
@@ -1477,6 +1488,7 @@ export class Station {
       const aprons=this.gyeongin?this.aprons.map(p=>({...p,fence:0})):this.aprons
       openStation(b,st,aprons,this.labels,this.floor,gap,
         (d,x,s)=>this.bench(d,x,s))
+      this.hall=stationHall(st)
       for(const p of aprons)chains(b,st,p,this.floor)
       return
     }

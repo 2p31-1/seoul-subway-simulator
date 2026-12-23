@@ -1,12 +1,13 @@
 import * as T from 'three'
 import {canvasMap} from '../materials.ts'
+import {escalatorWell,wellTint} from '../stairwell.ts'
 import type {Batch} from '../geometry.ts'
 import form from '../../seoul/exit-form.json' with {type:'json'}
 import shapes from '../../seoul/exit-shape.json' with {type:'json'}
 
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
-type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
+type Exit={node:string,station:string,exit:string,wall:string,en:string,width:number,length:number,apron:number[]}
 const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier),truss:new Set(form.truss),bow:new Set(form.bow),barrel:new Set(form.barrel)}
 const steps=new Map(Object.entries(form.steps))
 const mouths=new Map<string,string>(Object.entries(form.mouth))
@@ -55,11 +56,8 @@ export function escalatorHeads(b:Batch,e:Exit,s:Site,list:readonly Lane[]){
   const {point,box}=s,front=-e.length/2,nose=front+.95,brink=front+2.15,foot=brink+1.6,black=0x17181a
   for(const {u,width} of list.filter(l=>l.kind==='e')){
     box('steel',u,.024,(front+.62+brink)/2,width-.06,.03,brink-front-.62,0x8d908f)
-    for(let i=0;i<4;i++){
-      const v=brink+.2+i*.4,shade=0x3a3c3e-0x0a0a0a*i
-      box('rubber',u,.036,v,width-.5,.016,.4,shade)
-      box('paint',u,.047,v-.19,width-.5,.006,.03,i?0x8a6f20:0xd9a92c)
-    }
+    const back=e.length/2-.2
+    box(escalatorWell,u,.036,(brink+back)/2,width-.06,.016,back-brink,wellTint(e.station,e.wall))
     for(const side of [-1,1]){
       const x=u+side*(width/2-.16),at=(h:number,v:number)=>point(x,h,v)
       box('steel',x,.15,(nose+brink)/2+.05,.25,.26,brink-nose+.3,0x9da09f)

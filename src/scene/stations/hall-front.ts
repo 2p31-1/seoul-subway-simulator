@@ -469,8 +469,8 @@ export function risingEnd(b:Batch,a:number,z:number,l:number,r:number,s:number,s
   }
   const [pale,dark]=panels
   tri(rim[0],rim[1],q,pale);tri(rim[1],v,q,dark);tri(rim[1],rim[2],v,pale);tri(rim[2],rim[3],v,dark)
-  tri(rim[3],rim[4],v,pale);tri(rim[4],rim[5],v,pale);tri(rim[5],q,v,hall.glass,'steel');tri(rim[5],rim[6],q,pale)
-  tri(rim[6],rim[7],q,dark);tri(rim[7],rim[0],q,pale)
+  tri(rim[4],v,rim[3],pale);tri(rim[4],rim[5],v,pale);tri(rim[5],q,v,hall.glass,'steel');tri(rim[5],rim[6],q,pale)
+  tri(rim[6],rim[7],q,dark);tri(rim[0],q,rim[7],pale)
   for(let i=1;i<5;i++){
     const t=i/5,e=[rim[5][0]+(q[0]-rim[5][0])*t,rim[5][1]+(q[1]-rim[5][1])*t,q[2]*t],f=[v[0]+(q[0]-v[0])*t,v[1]+(q[1]-v[1])*t,v[2]+(q[2]-v[2])*t]
     b.rod('steel',at(m(e[0]),e[1],e[2]+.05),at(m(f[0]),f[1],f[2]+.05),.06,0xd5d8d8)

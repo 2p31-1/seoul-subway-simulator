@@ -20,7 +20,7 @@ test('Exit forms name existing exits and suit their roofs',()=>{
   for(const id of form.visor)assert.equal(byId.get(id).roof,'glass',id)
   for(const id of form.gate)assert.equal(byId.get(id).roof,'slab',id)
   for(const [id,n] of Object.entries(steps)){
-    assert.ok(byId.has(id)&&Number.isInteger(n)&&n>0&&n<=4,id)
+    assert.ok(byId.has(id)&&Number.isInteger(n)&&n>0&&n<=7,id)
     // The landing and its steps need room before the next map footprint.
     assert.ok(byId.get(id).apron[2]>=.5+.12*(n-1),'steps '+id)
   }

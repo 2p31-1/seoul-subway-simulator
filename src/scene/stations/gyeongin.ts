@@ -18,6 +18,8 @@ import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
 import {archFront,barrelStair,byeongjeomFront,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
+import {planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -448,21 +450,37 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
 }
 
 /** Closed box following the tracks. `axis` is the middle of the four. */
-export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,high:number,color:number,axis:(d:number)=>number,key='base'){
+export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,high:number,color:number,axis:(d:number)=>number,key='base',ends:readonly number[]=[a,z]){
   b.sweep(key,a,z,[[l,low,.8],[l,high],[r,high,1.05],[r,low,.8],[l,low,.42]],color,2.4,8,axis)
-  for(const d of [a,z]){
+  for(const d of ends){
     const x=axis(d)
     b.quad(key,b.coord(d,x+l,low),b.coord(d,x+r,low),b.coord(d,x+r,high),b.coord(d,x+l,high),color,2.4)
   }
 }
 
-function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,blade?:string){
+function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,blade?:string,upper?:TicketHall){
   const c=b.course,p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
   const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
-  shell(b,a,z,l,r,slab,slab+1.16,0x8b8984,axis,'cement')
+  // The ticket hall lays its own floor over the slab.
+  const top=slab+(upper?1.11:1.16)
+  shell(b,a,z,l,r,slab,top,0x8b8984,axis,'cement')
   b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
-  shell(b,a+.15,z-.15,l+.15,r-.15,slab+1.16,hall.top,hall.wall,axis,'front-panel')
+  // The stairs of the platforms end at doors in one of the end walls.
+  const door=upper&&trackD(upper,upper.a)<(a+z)/2?a+.15:upper?z-.15:NaN
+  const doors=upper?upper.flights.map(doorSpan).map(([u,v])=>upper.turn===undefined?[u,v]:[upper.left+upper.right-v,upper.left+upper.right-u]).sort((u,v)=>u[0]-v[0]):[]
+  const pieces=(d:number,left:number,right:number,low:number)=>{
+    const out:[number,number][]=[];let from=left
+    if(Math.abs(d-door)<.01&&low<slab+1.16+doorHead)for(const [u,v] of doors){out.push([from,u]);from=v}
+    out.push([from,right]);return out.filter(([u,v])=>v-u>.05)
+  }
+  shell(b,a+.15,z-.15,l+.15,r-.15,top,hall.top,hall.wall,axis,'front-panel',[a+.15,z-.15].filter(d=>Math.abs(d-door)>.01))
+  if(upper){
+    const x=axis(door),y=slab+1.16,head=y+doorHead
+    const wall=(u:number,v:number,low:number,high:number)=>b.quad('front-panel',b.coord(door,u,low),b.coord(door,v,low),b.coord(door,v,high),b.coord(door,u,high),hall.wall,2.4)
+    wall(x+l+.15,x+r-.15,head,hall.top)
+    for(const [u,v] of pieces(door,x+l+.15,x+r-.15,y))wall(u,v,top,head)
+  }
   const eave=hall.eave??.12
   shell(b,a-eave,z+eave,l-eave,r+eave,hall.top,hall.top+.34,hall.trim??hall.roof,axis)
   hallRoof(b,a,z,l,r,hall,axis)
@@ -470,8 +488,10 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   if(hall.float)floatingRoof(b,(a+z)/2,l,r,hall.float,hall,axis)
   // Bands and glazing for every storey, set just outside the walls.
   const floors=Math.max(1,Math.round((hall.top-slab-1.5)/4.1)),storey=(hall.top-slab-1.3)/floors
-  const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>
-    b.box(key,d+s*.03,axis(d)+(l+r)/2,y,w,h,.1,color)
+  const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>{
+    const m=axis(d)+(l+r)/2
+    for(const [u,v] of pieces(d,m-w/2,m+w/2,y-h/2))b.box(key,d+s*.03,(u+v)/2,y,v-u,h,.1,color)
+  }
   for(let i=0;i<floors;i++){
     const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*Math.min(hall.pane??.42,.84)
     for(const [x,s] of [[l+.15,-1],[r-.15,1]]){
@@ -482,7 +502,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       across(d,s,mid,r-l-2.6,h,hall.glass,'steel')
       across(d,s,low+.17,r-l-.2,.34,hall.stripe)
       const n=Math.floor((r-l-2.6)/3.1)
-      for(let j=0;j<=n;j++)b.box('base',d+s*.07,axis(d)+(l+r)/2+(j-n/2)*3.1,mid,.34,h+.05,.12,hall.wall)
+      for(let j=0;j<=n;j++){
+        const x=axis(d)+(l+r)/2+(j-n/2)*3.1
+        if(!i&&d===door&&doors.some(([u,v])=>x>u-.2&&x<v+.2))continue
+        b.box('base',d+s*.07,x,mid,.34,h+.05,.12,hall.wall)
+      }
     }
     const n=Math.floor((z-a-2.4)/4.6)
     for(let j=0;j<=n;j++){
@@ -713,7 +737,15 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   // Bupyeong is reached from below. The building over its tracks has no stairs.
   const flights=(hall&&!belowConcourse(st)?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
+  planUnderHall(c,st,aprons,f)
   const under=belowConcourse(st),bridge=!hall&&!under
+  // Somebody on foot can go through one end of the building.
+  let upper:TicketHall|undefined
+  if(hall&&flights.length){
+    const [[at,s]]=flights,[p,q]=covered[0],length=Math.min(q-p,30),ends=[at,at+s*length].map(d=>middle(c,d))
+    const [l,r]=c.dir>0?[hall.left,hall.right]:[-hall.right,-hall.left]
+    upper=planEndHall(st,at,s,length,Math.max(...ends)+l+.5,Math.min(...ends)+r-.5,aprons.map(p=>(p.left+p.right)/2),flight)
+  }
   const holes=flights.map(([d,s]):Span=>s>0?[d-flight*.72,d]:[d,d+flight*.72])
   if(bridge)holes.push([st.d-1,st.d+11])
   const below=!hall||under
@@ -838,7 +870,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     const out=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+4.4),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+1.6))
     for(const s of [-1,1])dongamFront(b,st.d,s*out,s,d=>middle(c,d),labels.roofName,labels.line1Entrance)
   }
-  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined)
+  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined,over===hall?upper:undefined)
   if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
   if(st.layout!=='twin'){
     const far=st.stop.code==='P176'?onyangWidth+1.72:2.36
