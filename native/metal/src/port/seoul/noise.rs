@@ -44,8 +44,8 @@ pub struct Strip {
 // Each 5 m vertex is [top, inward return, cross tie height (0 if absent)].
 pub const DANGSAN_LENGTH: usize = 1360 / 5 + 1;
 pub fn dangsan(i: usize) -> [f64; 3] {
-    if i <= 220 / 5 {
-        return [1.63, 0., 0.]; // gPu-4oOsXZc 24:15–18
+    if i <= 355 / 5 {
+        return [1.63, 0., 0.]; // gPu-4oOsXZc 24:15–18, 8NF0WlOcXkQ 460 m from the stop
     }
     let north = i as f64 - (1360. - 240.) / 5.;
     if north < 0. {
@@ -228,13 +228,13 @@ fn with_conduits(mut profile: Section, bottom: f64) -> Section {
 /// DRWXtPhUCZU 05:24–06:36: a broad sill, twin rails at eye level and a top
 /// pane that leans in, on pale posts. Heights are scaled from the car window.
 fn lattice() -> Section {
-    let mut profile = section(&[(2., 0x9eb9bf, Glass), (2.9, 0x9eb9bf, Glass), (3.75, 0x9eb9bf, Glass)], 0x8a9792, 3., 0.42, 0.61);
+    let mut profile = section(&[(2., 0x9eb9bf, Glass), (2.9, 0x9eb9bf, Glass), (3.75, 0x9eb9bf, Glass)], 0xa0aea6, 3., 0.42, 0.34);
     for points in [
-        vec![[-0.13, 1.9, 0.62], [-0.13, 2.1, 0.94], [0.05, 2.1, 1.], [0.05, 1.9, 0.7]],
-        vec![[-0.1, 2.72, 0.6], [-0.1, 2.79, 0.95], [0.05, 2.79, 1.], [0.05, 2.72, 0.7]],
-        vec![[-0.1, 2.87, 0.6], [-0.1, 2.94, 0.95], [0.05, 2.94, 1.], [0.05, 2.87, 0.7]],
+        vec![[-0.15, 1.84, 0.62], [-0.15, 2.1, 0.94], [0.05, 2.1, 1.], [0.05, 1.84, 0.7]],
+        vec![[-0.12, 2.68, 0.6], [-0.12, 2.79, 0.95], [0.05, 2.79, 1.], [0.05, 2.68, 0.7]],
+        vec![[-0.12, 2.85, 0.6], [-0.12, 2.97, 0.95], [0.05, 2.97, 1.], [0.05, 2.85, 0.7]],
     ] {
-        profile.strips.push(Strip { material: Mat::STEEL, color: 0x8a9792, points });
+        profile.strips.push(Strip { material: Mat::STEEL, color: 0xa0aea6, points });
     }
     profile
 }
@@ -245,8 +245,8 @@ fn curved(paint: u32, glass: u32, vertical: bool, post: u32) -> Section {
 #[rustfmt::skip]
 fn build() -> Vec<(&'static str, Section)> {
     vec![
-        ("bronze", with_conduits(section(&[(3.66, 0x958476, Vertical)], 0xc1b7a9, 2.5, 0., 0.28), 0.53)),
-        ("bronzeGlass", with_conduits(section(&[(2.78, 0x827469, Vertical), (3.91, 0xc0bab2, Glass), (4.36, 0x655c54, Flat)], 0xb4afa7, 2.5, 0.17, 0.28), 0.53)),
+        ("bronze", with_conduits(section(&[(3.66, 0x6f6660, Vertical)], 0xa39b90, 2.5, 0., 0.28), 0.53)),
+        ("bronzeGlass", with_conduits(section(&[(2.78, 0x625b56, Vertical), (3.91, 0xc0bab2, Glass), (4.36, 0x4b4845, Flat)], 0x9d978f, 2.5, 0.17, 0.28), 0.53)),
         ("cutting", section(&[(1.68, 0x695f55, Vertical), (2.62, 0xaebabc, Glass), (3.55, 0xaebabc, Glass), (3.86, 0x655d52, Flat)], 0x827c75, 2.5, 0.18, 0.86)),
         ("arch", section(&[(2.13, 0x9e978e, Corrugated), (3.18, 0xb4beb9, Glass), (6.42, 0xaaa399, Corrugated)], 0x8a8783, 4., 0., 0.28)),
         ("frost", section(&[(1.81, 0xe0dfd6, Flat), (2.97, 0xb6c2c1, Glass), (3.20, 0xadaca8, Flat)], 0xa6a49f, 3., 0., 0.28)),
@@ -257,13 +257,18 @@ fn build() -> Vec<(&'static str, Section)> {
         ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
         // Tall green mesh on a pale concrete base before the Wanggil portal.
         ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
+        // The same with a coil of razor wire along the top.
+        ("wireCoil", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
         // Between Sangnoksu and Banwol: a thin green net between pale posts on the
         // viaduct, and a stained wall on one side in front of the tunnel.
-        ("greenNet", section(&[(0.3, 0x98958c, Cast), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
+        ("greenNet", section(&[(0.3, 0x98958c, Slab), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
         ("stained", section(&[(1.35, 0xc4bdac, Slab), (5.2, 0xe0d9c8, Slab)], 0xb5ae9d, 12., 0., 0.28)),
         // A plain cast wall, its top just above the driver's eye, on the grass
         // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
         ("plainWall", section(&[(2.5, 0xb9b0a4, Slab)], 0xa79e92, 8., 0., 0.28)),
+        // Low pale concrete with a coping: before the bore past Wondang and beside the
+        // depot at Jichuk.
+        ("lowPale", section(&[(1.5, 0xbdb09c, Slab)], 0xaca08d, 5., 0., 0.28)),
         // Opposite that wall the net is green all over, posts included.
         ("greenFence", section(&[(0.3, 0x98958c, Slab), (1.7, 0x4f8f68, Mesh)], 0x4f8f68, 2., 0., 0.28)),
         // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
@@ -286,12 +291,16 @@ fn build() -> Vec<(&'static str, Section)> {
         ("tan", section(&[(1.7, 0xb3a496, Vertical), (3.4, 0xb3a496, Vertical)], 0x8b8176, 2., 0., 0.28)),
         ("mint", section(&[(1.27, 0x468d74, Flat), (1.91, 0x98b8b2, Glass), (3.5, 0x6eaa54, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("glass", section(&[(1.91, 0xb1b6b4, Flat), (3.18, 0x7d9f9e, Glass)], 0x737c7b, 3., 0., 0.28)),
+        // Daerim to Sindorim: pale boards under two rows of clear panes, with a
+        // dark post every 2 m. Heights are read against the cab eye level.
+        ("tallPane", section(&[(2.55, 0xc6c3bc, Pane), (3.55, 0xaab8b8, Glass), (4.55, 0xaab8b8, Glass)], 0x686c6c, 2., 0., 0.28)),
         ("concrete", section(&[(2.21, 0x999d9c, Cast)], 0xc7c7bb, 4., 0., 0.28)),
         ("hood", section(&[(1.73, 0xd5a135, Flat), (3.18, 0x7d9f9e, Glass), (4.7, 0x7d9f9e, Glass), (5.56, 0x92abad, Glass)], 0x656e68, 3., 0.48, 0.28)),
         ("stripe", section(&[(1.23, 0xc7b596, Flat), (2.25, 0x2f6259, Flat), (4.4, 0xc7b596, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("silver", curved(0xc1c2bc, 0x9fb4b8, false, 0x868b8a)),
-        // Opaque cream and pale green sheets east of Konkuk Univ. (8NF0WlI 2055 s).
-        ("cream", section(&[(2.1, 0xc1c2bc, Flat), (3.19, 0xd8d3ae, Pane), (4.25, 0xb9ceb2, Pane)], 0x6c7474, 2., 0.32, 0.28)),
+        // Milky blue-green sheets over pale grooved boards east of Konkuk Univ.
+        // (8NF0WlI 2055 s). A few cream sheets in between are left out.
+        ("cream", section(&[(2.1, 0xc9c4b7, Flat), (3.19, 0xb6cec4, Pane), (4.25, 0xb0cdc6, Pane)], 0x6c7474, 2., 0.32, 0.28)),
         ("hanyang", with_conduits(section(&[(3.33, 0xa6c2bf, Glass), (4.32, 0xa6c2bf, Glass)], 0x596969, 2., 0.31, 2.27), 0.21)),
         ("riverLow", section(&[(1.54, 0x958e82, Vertical)], 0x716e66, 2.4, 0., 0.28)),
         ("jamsillaru", with_conduits(section(&[(4.17, 0xc8cdcc, Corrugated)], 0x9ca4a6, 2., 0., 0.28), 0.72)),
@@ -315,9 +324,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("beige", section(&[(3.25, 0xcabcaa, Vertical), (4.15, 0xcabcaa, Vertical)], 0x847d72, 2., 0.36, 0.28)),
         ("charcoal", section(&[(2.85, 0x646664, Flat)], 0x535558, 2., 0., 0.28)),
         ("rainbow", section(&[(1.56, 0x72a8c8, Flat), (2.23, 0xb3cd74, Flat), (3.37, 0x94b6b3, Glass), (3.75, 0x699d6f, Flat)], 0x6c8375, 2.5, 0., 1.)),
-        ("folded", section(&[(1.48, 0x55805e, Flat), (2.36, 0x769594, Glass), (3.05, 0xb8ce87, Vertical), (3.7, 0xa8c27e, Vertical)], 0x62726a, 2.5, 0.27, 0.28)),
+        ("folded", section(&[(1.6, 0x55805e, Flat), (3.3, 0x769594, Glass), (4.35, 0xb8ce87, Vertical), (5.3, 0xa8c27e, Vertical)], 0x62726a, 2.5, 0.5, 0.28)),
         ("pale", section(&[(3.34, 0xbace9d, Vertical), (4.27, 0xbace9d, Vertical)], 0x71836c, 2.5, 0.35, 0.28)),
-        ("clear", section(&[(0.94, 0x83ac66, Vertical), (1.9, 0xa4b6b4, Glass), (2.86, 0xa4b6b4, Glass), (3.82, 0xa4b6b4, Glass), (4.74, 0xa4b6b4, Glass), (4.96, 0x799c67, Flat)], 0x828d85, 2.5, 0., 0.28)),
+        ("clear", section(&[(1.2, 0x83ac66, Vertical), (2.5, 0xa4b6b4, Glass), (3.8, 0xa4b6b4, Glass), (5.1, 0xa4b6b4, Glass), (6.3, 0xa4b6b4, Glass), (6.6, 0x799c67, Flat)], 0x828d85, 2.5, 0., 0.28)),
         ("lowGlass", section(&[(0.94, 0x83ac66, Flat), (1.92, 0xa4b6b4, Glass), (2.9, 0xa4b6b4, Glass)], 0x59705e, 2.5, 0., 0.28)),
         ("lime", section(&[(1., 0x89afbe, Vertical), (1.87, 0x84a579, Vertical), (2.76, 0xbaca9f, Vertical), (3.38, 0xabbcb6, Vertical), (4.3, 0xb9ca8d, Vertical)], 0x889488, 2.5, 0., 0.28)),
         ("pastel", section(&[(1.1, 0x95bcca, Flat), (1.93, 0xbaca8e, Flat), (2.76, 0xd1d8c1, Flat), (3.55, 0x75a880, Flat)], 0x718076, 2.5, 0.29, 0.28)),
@@ -364,6 +373,33 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greenPanel", section(&[(1.05, 0xb7b9b1, Flat), (3.62, 0x2f8a67, Vertical)], 0xdfe2dc, 2.5, 0., 0.28)),
         ("blockWall", section(&[(2.08, 0xa9a69c, Flat)], 0x8f8c83, 4., 0., 0.1)),
         ("greenMesh", section(&[(2.3, 0x588369, Mesh)], 0x466750, 2.5, 0., 0.28)),
+        // Gyeongchun Line east of Sinnae, xd6NO3G6Lh8. Heights are scaled from
+        // the horizon in the front window, taking the eye 2.8 m above the rail.
+        ("pipeRail", section(&[(1.18, 0xb4bcbd, Rails)], 0x9ba4a5, 2., 0., 0.06)),
+        ("waveRail", section(&[(0.24, 0xdcdcd4, Slab)], 0xdcdcd4, 4., 0., 0.1)),
+        ("balustrade", section(&[(0.18, 0xd9d6c9, Slab), (1.02, 0xe3e0d4, Vertical), (1.2, 0xe8e6db, Slab)], 0xd9d6c9, 2.5, 0., 0.06)),
+        ("railGlass", section(&[(1.28, 0xe0e2d8, Slab), (2.25, 0xa9b4b3, Glass), (3.35, 0xa9b4b3, Glass)], 0xc3c8c5, 2.5, 0.3, 0.28)),
+        ("greyGlass", section(&[(0.62, 0xb9bcb6, Slab), (1.7, 0x8d9a9f, Glass), (2.8, 0x8d9a9f, Glass), (3.9, 0x8d9a9f, Glass)], 0xa9b0b0, 2.5, 0.42, 0.28)),
+        ("blueCurl", section(&[(1.35, 0x5f8fc6, Vertical), (2.95, 0x9dc0da, Vertical), (4.5, 0x6f9488, Vertical)], 0x5d6d70, 2.5, 0.6, 0.28)),
+        ("blueBand", section(&[(1.6, 0x5d90d2, Vertical), (3.3, 0xa6c6e4, Vertical), (4.1, 0xb3cfe8, Vertical)], 0x8b98a0, 2.5, 0.3, 0.28)),
+        ("mintGlass", section(&[(1., 0x5da67e, Vertical), (2.1, 0xb2bcb8, Glass), (3.4, 0xb2bcb8, Glass)], 0xa3aaa7, 2.5, 0.34, 0.28)),
+        ("capGlass", section(&[(1.05, 0x4f8b66, Vertical), (2.45, 0xaab5b2, Glass), (3.55, 0x8fa394, Vertical)], 0x8e9893, 2.5, 0.46, 0.28)),
+        ("frostRail", section(&[(0.3, 0x9b988d, Slab), (1.95, 0xc9d0d1, Glass)], 0x8d9594, 2.5, 0., 0.06)),
+        ("frameGlass", section(&[(0.5, 0x6f716c, Slab), (1.45, 0x9fa8a8, Rails), (2.6, 0xa7b4b6, Glass), (4.15, 0xa7b4b6, Glass)], 0x949d9f, 2.5, 0.5, 0.28)),
+        ("tanGlass", section(&[(1.5, 0xd8d5c9, Vertical), (3.4, 0xa7987c, Smoke)], 0x8c8b86, 2.5, 0., 0.28)),
+        ("greenRail", section(&[(1.65, 0x319a69, Rails), (3.3, 0xb3c2bd, Glass)], 0x8fa79b, 2.5, 0., 0.06)),
+        ("limeGreen", section(&[(1.4, 0x3f9c76, Vertical), (2.7, 0x9fca52, Vertical)], 0x7f9b7a, 2.5, 0., 0.28)),
+        ("limeGlass", section(&[(1.05, 0x43966f, Vertical), (2.55, 0xa6b3b1, Glass), (4.2, 0x93cb52, Vertical)], 0x7e9b80, 2.5, 0., 0.28)),
+        ("limeTeal", section(&[(1.2, 0x6cbca4, Vertical), (3.5, 0xb7cf5c, Vertical), (4.9, 0x92d0cd, Vertical)], 0x8aa79a, 2.5, 0., 0.28)),
+        ("limeTall", section(&[(1.1, 0x4f8fc9, Vertical), (2.35, 0x5f9d55, Vertical), (4.6, 0x9cc56a, Vertical), (6.2, 0xa9c98a, Vertical)], 0x7f8f78, 2.5, 0.5, 0.28)),
+        ("tealGlass", section(&[(1.6, 0x6f9f4c, Vertical), (3.5, 0x62c0bf, Glass), (5.4, 0x62c0bf, Glass)], 0x4f6b66, 2.5, 0., 0.28)),
+        ("tealLime", section(&[(1.3, 0x4d8a62, Vertical), (2.95, 0xa9cb52, Vertical), (4.2, 0x5fa79f, Glass), (5.4, 0x5fa79f, Glass)], 0x57736c, 2.5, 0., 0.28)),
+        ("blueGreen", section(&[(1.2, 0x4f82b6, Vertical), (2.6, 0x5c9868, Vertical), (4.4, 0xa3b4ab, Vertical)], 0x74827e, 2.5, 0.36, 0.28)),
+        ("bandLow", section(&[(0.9, 0x3f84d2, Flat), (1.9, 0x5cab74, Flat), (2.9, 0x7fb8bc, Flat)], 0x71807c, 2.5, 0., 0.28)),
+        ("meadowTall", section(&[(1.25, 0x74a878, Vertical), (2.55, 0xa9b3b2, Glass), (3.9, 0xa9b3b2, Glass), (5.6, 0xa6b6a3, Vertical)], 0x7b8a80, 2.5, 0.7, 0.28)),
+        ("louverMesh", section(&[(3.7, 0x74777b, Vertical), (4.5, 0x74777b, Mesh)], 0x606367, 2.5, 0., 0.28)),
+        ("ribWall", section(&[(2.75, 0x9b958a, Vertical), (3.3, 0x9b958a, Vertical)], 0x86817a, 2., 0.28, 0.28)),
+        ("ribBeige", section(&[(2.8, 0xcabba3, Vertical), (3.3, 0xcabba3, Vertical)], 0x8d857a, 2., 0.28, 0.28)),
     ]
 }
 /// `sections`, in the order of the web.
@@ -400,7 +436,7 @@ fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseR
     let key = c.line.code.as_str();
     let rows: Vec<&NoiseRow> =
         noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::VIADUCT).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
-    let mut cuts: Vec<[f64; 2]> = spans(c).iter().map(|s| [s.a, s.b]).collect();
+    let mut cuts: Vec<[f64; 2]> = if key.starts_with("Kf") { vec![] } else { spans(c).iter().map(|s| [s.a, s.b]).collect() };
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {
         if js::truthy(zone[1]) {

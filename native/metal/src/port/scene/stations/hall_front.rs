@@ -1,8 +1,9 @@
 //! src/scene/stations/hall-front.ts
-use super::gyeongin_halls::{Crown, Hall, Portal};
+use super::gyeongin_halls::{Arch, Crown, End, Hall, Head, Lift, Portal};
+use crate::geom::Vector3;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, HALF, P, Sweep, WHITE};
+use crate::scene::geometry::{Batch, HALF, P, ProfilePoint, Sweep, WHITE, random};
 
 const PANEL: Mat = mat("front-panel");
 /// Street front below a hall over the tracks: glazed bays between piers, and
@@ -61,7 +62,7 @@ pub fn hall_front(b: &Batch, a: f64, z: f64, x: f64, s: f64, hall: &Hall, axis: 
 ///  gable. The depth and the width are estimates.
 fn portal(b: &Batch, d: f64, x: f64, s: f64, low: f64, form: &Portal, band: Option<Mat>) {
     let &Portal { paint, crown, fill } = form;
-    let deep = 2.1;
+    let deep = 3.4;
     let half = 4.75;
     let under = 1.55;
     let top = 2.75;
@@ -76,10 +77,20 @@ fn portal(b: &Batch, d: f64, x: f64, s: f64, low: f64, form: &Portal, band: Opti
         b.box_(key, d + k * (half + 0.07), x + s * (deep - 0.6) / 2., (under + top) / 2., deep - 0.6, top - under, 0.6, paint);
     }
     b.box_(Mat::BASE, d, x + s * deep / 2., top + 0.07, deep + 0.16, 0.14, half * 2. + 0.9, 0x9d9a93);
+    b.box_(Mat::BASE, d, x + s * deep / 2., low - 0.02, deep + 0.3, 0.06, half * 2. + 0.9, 0x9a958b);
     b.box_(Mat::BASE, d, x + s * deep / 2., under - 0.03, deep - 0.5, 0.06, half * 2. - 0.6, 0xc9c5ba);
     for k in [-2.6, 0., 2.6] {
         b.box_(Mat::LAMP, d + k, x + s * deep / 2., under - 0.075, 0.9, 0.04, 0.3, 0xfff4dd);
     }
+    // The way in is open: a dim recess with the first steps to the hall.
+    let inner = x + s * 0.16;
+    b.box_(Mat::BASE, d, inner, (low + under) / 2., 0.1, under - low, half * 2. - 0.74, 0x35312e);
+    for i in js::range(0., 9.) {
+        let rise = 0.17 * (i + 1.);
+        b.box_(Mat::GRANITE, d + (i - 1.5) * 0.32, x + s * 1.15, low + rise / 2., 1.7, rise, 0.34, 0x9c9890);
+    }
+    let (foot, end) = (b.coord(d - 0.6, x + s * 2.05, low + 1.), b.coord(d + 2.1, x + s * 2.05, low + 2.4));
+    b.rod(Mat::STEEL, foot, end, 0.03, 0xc7ccce, 0.);
     // The crown is an extruded outline standing on the lintel.
     let n = if crown == Crown::Gable { 2. } else { 12. };
     let r = if crown == Crown::Gable { 2.7 } else { 2.35 };
@@ -166,6 +177,11 @@ pub fn barrel_stair(b: &Batch, top: f64, way: f64, x: f64, s: f64, high: f64, ha
     let go = 0.3;
     let rest = 1.5;
     let at = |t: f64, u: f64, y: f64| b.coord(top + way * t, axis(top + way * t) + x + s * u, y);
+    // Sheets and side walls are seen from the street and from the stairs.
+    let both = |key: Mat, p: [Vector3; 4], color: u32, tile: f64| {
+        b.quad(key, p[0], p[1], p[2], p[3], color, tile);
+        b.quad(key, p[3], p[2], p[1], p[0], color, tile);
+    };
     // Nodes of the walking line, from the landing at the hall downwards.
     let mut nodes = vec![[0., high], [1.6, high]];
     for k in js::range(0., flights) {
@@ -210,26 +226,25 @@ pub fn barrel_stair(b: &Batch, top: f64, way: f64, x: f64, s: f64, high: f64, ha
             let y0 = h + (g - h) * j / n;
             let y1 = h + (g - h) * (j + 1.) / n;
             for w in arch.windows(2) {
-                b.quad(
-                    Mat::GLASS,
-                    at(t0, w[0][0], y0 + w[0][1]),
-                    at(t1, w[0][0], y1 + w[0][1]),
-                    at(t1, w[1][0], y1 + w[1][1]),
-                    at(t0, w[1][0], y0 + w[1][1]),
+                both(
+                    Mat::STEEL,
+                    [
+                        at(t0, w[0][0], y0 + w[0][1]),
+                        at(t1, w[0][0], y1 + w[0][1]),
+                        at(t1, w[1][0], y1 + w[1][1]),
+                        at(t0, w[1][0], y0 + w[1][1]),
+                    ],
                     roof,
                     1.,
                 );
             }
             for u in [inner, outer] {
-                b.quad(PANEL, at(t0, u, y0 - 0.42), at(t1, u, y1 - 0.42), at(t1, u, y1 + 0.95), at(t0, u, y0 + 0.95), hall.wall, 2.4);
-                b.quad(Mat::GLASS, at(t0, u, y0 + 0.95), at(t1, u, y1 + 0.95), at(t1, u, y1 + 2.2), at(t0, u, y0 + 2.2), roof, 1.);
+                both(PANEL, [at(t0, u, y0 - 0.42), at(t1, u, y1 - 0.42), at(t1, u, y1 + 0.95), at(t0, u, y0 + 0.95)], hall.wall, 2.4);
+                both(Mat::STEEL, [at(t0, u, y0 + 0.95), at(t1, u, y1 + 0.95), at(t1, u, y1 + 2.2), at(t0, u, y0 + 2.2)], roof, 1.);
             }
-            b.quad(
+            both(
                 Mat::CEMENT,
-                at(t0, inner, y0 - 0.42),
-                at(t1, inner, y1 - 0.42),
-                at(t1, outer, y1 - 0.42),
-                at(t0, outer, y0 - 0.42),
+                [at(t0, inner, y0 - 0.42), at(t1, inner, y1 - 0.42), at(t1, outer, y1 - 0.42), at(t0, outer, y0 - 0.42)],
                 0x8f8c86,
                 2.4,
             );
@@ -257,22 +272,16 @@ pub fn barrel_stair(b: &Batch, top: f64, way: f64, x: f64, s: f64, high: f64, ha
     }
     // The upper end is closed; the mouth carries a stouter hoop and the name.
     let [end, foot] = nodes[nodes.len() - 1];
-    b.quad(
+    both(
         PANEL,
-        at(0., inner, high - 0.42),
-        at(0., outer, high - 0.42),
-        at(0., outer, high + 2.2),
-        at(0., inner, high + 2.2),
+        [at(0., inner, high - 0.42), at(0., outer, high - 0.42), at(0., outer, high + 2.2), at(0., inner, high + 2.2)],
         hall.wall,
         2.4,
     );
     for w in arch.windows(2) {
-        b.quad(
-            Mat::GLASS,
-            at(0., middle, high + 2.2),
-            at(0., middle, high + 2.2),
-            at(0., w[1][0], high + w[1][1]),
-            at(0., w[0][0], high + w[0][1]),
+        both(
+            Mat::STEEL,
+            [at(0., middle, high + 2.2), at(0., middle, high + 2.2), at(0., w[1][0], high + w[1][1]), at(0., w[0][0], high + w[0][1])],
             roof,
             1.,
         );
@@ -283,4 +292,777 @@ pub fn barrel_stair(b: &Batch, top: f64, way: f64, x: f64, s: f64, high: f64, ha
     let q = axis(d) + x + s * middle;
     b.box_(Mat::PAINT, d, q, foot + 2.42, 3.46, 0.46, 0.1, 0xb9bebf);
     b.face(band, d + way * 0.06, q, foot + 2.42, 3.36, 0.392, if way > 0. { PI } else { 0. }, WHITE, 0.);
+}
+/// Middle of the Jemulpo front (#23351, #24556): a redder wall between two
+/// taller piers, small square windows, and doors under a strip of glass.
+pub fn front_block(b: &Batch, d: f64, x: f64, s: f64, hall: &Hall, paint: u32, axis: &dyn Fn(f64) -> f64, band: Option<Mat>) {
+    let low = -1.7;
+    let half = 15.;
+    let pier = 5.4;
+    let foot = 2.2;
+    let q = axis(d) + x;
+    let top = hall.top + 1.1;
+    let high = hall.top + 2.3;
+    let out = 1.35;
+    b.box_(PANEL, d, q + s * out / 2., (foot + top) / 2., out, top - foot, half * 2. - pier, paint);
+    for k in [-1., 1.] {
+        let u = d + k * half;
+        let face = q + s * (out + 0.55);
+        b.box_(PANEL, u, q + s * (out + 0.55) / 2., (low + high) / 2., out + 0.55, high - low, pier, paint);
+        b.box_(Mat::BASE, u, q + s * (out + 0.55) / 2., high + 0.09, out + 0.75, 0.18, pier + 0.2, 0xe0a595);
+        // A plain ring is set in the panels near the top.
+        for i in js::range(0., 20.) {
+            let at = |j: f64| b.coord(u + 1.45 * js::cos(j * PI / 10.), face + s * 0.03, hall.top - 1.5 + 1.45 * js::sin(j * PI / 10.));
+            b.rod(Mat::PAINT, at(i), at(i + 1.), 0.035, 0x9d5c52, 0.);
+        }
+    }
+    let front = q + s * (out + 0.03);
+    for i in js::range(0., 4.) {
+        let u = d + (i - 1.5) * 4.9;
+        b.box_(Mat::STEEL, u, front, hall.top - 2.1, 0.07, 1.7, 1.9, hall.glass);
+        for o in [-1., 1.] {
+            b.box_(Mat::STEEL, u + o * 0.98, front + s * 0.03, hall.top - 2.1, 0.06, 1.8, 0.07, 0x9ba1a3);
+        }
+    }
+    b.box_(Mat::STEEL, d, front, 4.15, 0.07, 1.25, half * 2. - pier - 1.4, hall.glass);
+    for i in js::range_to(0., 9.) {
+        b.box_(Mat::STEEL, d + (i / 9. - 0.5) * (half * 2. - pier - 1.4), front + s * 0.03, 4.15, 0.06, 1.25, 0.07, 0x9ba1a3);
+    }
+    // Eave over the doors with the name.
+    b.box_(Mat::BASE, d, q + s * 2.05, 2.55, 1.5, 0.9, half * 2. - pier - 0.2, paint);
+    if let Some(band) = band {
+        b.face(band, d, q + s * 2.812, 2.55, 7.4, 0.86, s * HALF, WHITE, 0.);
+    }
+}
+/// Lift shaft of glass between slender posts: Ganseok (#2532, #18554) with a
+/// stepped cap, Hankuk Univ. of Foreign Studies (#18968) with a green one,
+/// Baegun (#25335) level with the roof. Sizes are estimates.
+pub fn lift_tower(b: &Batch, d: f64, x: f64, s: f64, hall: &Hall, &Lift { glass, crown, rise }: &Lift, axis: &dyn Fn(f64) -> f64) {
+    let low = -1.7;
+    let wide = 2.7;
+    let high = hall.top + rise;
+    let q = axis(d) + x + s * (wide / 2. + 0.1);
+    b.box_(Mat::STEEL, d, q, (low + high) / 2., wide - 0.16, high - low, wide - 0.16, glass);
+    for u in [-1., 1.] {
+        for v in [-1., 1.] {
+            b.box_(Mat::PAINT, d + u * (wide / 2. - 0.08), q + v * (wide / 2. - 0.08), (low + high) / 2., 0.18, high - low, 0.18, 0xc3c8c6);
+        }
+    }
+    let n = js::round((high - low) / 1.75);
+    for i in js::range(1., n) {
+        b.box_(Mat::PAINT, d, q, low + (high - low) * i / n, wide - 0.08, 0.09, wide - 0.08, 0xc3c8c6);
+    }
+    b.box_(Mat::CEMENT, d, q, low - 0.9, wide + 0.1, 2.4, wide + 0.1, 0x9b978f);
+    for i in js::range(0., 3.) {
+        b.box_(Mat::PAINT, d, q, high + 0.16 + i * 0.36, wide + 0.16 + i * 0.18, 0.24, wide + 0.16 + i * 0.18, crown);
+    }
+}
+/// Half-round window in a coloured surround above the eaves, Ganseok (#2532);
+/// the top of the one towards exit 1 shows in #18554.
+pub fn brow(b: &Batch, d: f64, x: f64, s: f64, hall: &Hall, paint: u32, axis: &dyn Fn(f64) -> f64) {
+    let r = 3.1;
+    let ring = 0.85;
+    let foot = hall.top - 1.1;
+    let q = axis(d) + x + s * 0.32;
+    let n = 14.;
+    let at = |i: f64, k: f64, face: f64| b.coord(d - k * js::cos(PI * i / n), face, foot + k * js::sin(PI * i / n));
+    let both = |key: Mat, p: [Vector3; 4], color: u32| {
+        b.quad(key, p[0], p[1], p[2], p[3], color, 1.);
+    };
+    for i in js::range(0., n) {
+        both(Mat::STEEL, [at(i, 0.02, q), at(i + 1., 0.02, q), at(i + 1., r, q), at(i, r, q)], hall.glass);
+        both(
+            Mat::PAINT,
+            [at(i, r, q + s * 0.1), at(i + 1., r, q + s * 0.1), at(i + 1., r + ring, q + s * 0.1), at(i, r + ring, q + s * 0.1)],
+            paint,
+        );
+        both(
+            Mat::PAINT,
+            [
+                at(i, r + ring, q + s * 0.1),
+                at(i + 1., r + ring, q + s * 0.1),
+                at(i + 1., r + ring, q - s * 0.75),
+                at(i, r + ring, q - s * 0.75),
+            ],
+            paint,
+        );
+    }
+    for i in js::range(1., 7.) {
+        b.rod(Mat::PAINT, at(i * 2., 0.7, q + s * 0.05), at(i * 2., r, q + s * 0.05), 0.045, 0xe6ded2, 0.);
+    }
+    for i in js::range(0., n) {
+        b.rod(Mat::PAINT, at(i, 0.7, q + s * 0.05), at(i + 1., 0.7, q + s * 0.05), 0.045, 0xe6ded2, 0.);
+    }
+    for k in [-1., 1.] {
+        b.box_(Mat::PAINT, d + k * (r + ring + 0.75), q + s * 0.06, foot + 0.28, 0.24, 0.56, 2.1, paint);
+    }
+    b.box_(Mat::PAINT, d, q + s * 0.06, foot - 0.1, 0.24, 0.2, r * 2. + 0.4, paint);
+}
+/// Roofs which are not flat. Onsu (#26100, #28296) carries a red bow along
+/// each front with glazing under it; Sinimun (#18967) a ribbed green hip.
+/// The rises are estimates.
+pub fn hall_roof(b: &Batch, a: f64, z: f64, l: f64, r: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64) {
+    let foot = hall.top + 0.34;
+    if let Some(bow) = hall.bow {
+        let rise = |d: f64| 4.2 * js::sin(PI * js::max(0., js::min(1., (d - a) / (z - a))));
+        let lift = |d: f64, _x: f64, y: f64| foot + (if y > 50. { rise(d) + y - 100. } else { 0. });
+        let across = |points: &[ProfilePoint], color: u32, key: Mat| {
+            let along = Sweep { shift: Some(axis), height: Some(&lift), ..Default::default() };
+            b.sweep_with(key, a, z, points, color, 2.4, 3.2, along);
+        };
+        across(&[P(l - 0.9, 100.), P(r + 0.9, 100.)], hall.roof, Mat::BASE);
+        for [x, s] in [[l, -1.], [r, 1.]] {
+            across(&[P(x + s * 0.05, 0.), P(x + s * 0.05, 100.)], hall.glass, Mat::STEEL);
+            across(&[P(x + s * 0.9, 100.1), P(x + s * 0.9, 99.05), P(x + s * 0.02, 99.05)], bow, Mat::BASE);
+        }
+        let n = js::floor((z - a) / 3.4);
+        for i in js::range(1., n) {
+            let d = a + (z - a) * i / n;
+            let h = rise(d);
+            if h > 1.1 {
+                for [x, s] in [[l, -1.], [r, 1.]] {
+                    b.box_(Mat::BASE, d, axis(d) + x + s * 0.09, foot + h / 2., 0.09, h, 0.14, 0xd9d7d1);
+                }
+            }
+        }
+    }
+    if let Some(hip) = hip {
+        let mid = (a + z) / 2.;
+        let half = 16.;
+        let ridge = foot + 2.8;
+        let inset = 8.;
+        let m = (l + r) / 2.;
+        let at = |u: f64, x: f64, y: f64| b.coord(mid + u, axis(mid + u) + x, y);
+        let (q0, q1, p0, p1) = (at(-half + inset, m, ridge), at(half - inset, m, ridge), at(-half, l + 1., foot), at(half, l + 1., foot));
+        let (s0, s1) = (at(-half, r - 1., foot), at(half, r - 1., foot));
+        for p in [[p0, p1, q1, q0], [s1, s0, q0, q1], [s0, p0, q0, q0], [p1, s1, q1, q1]] {
+            b.quad(Mat::BASE, p[0], p[1], p[2], p[3], hip, 1.);
+            b.quad(Mat::BASE, p[3], p[2], p[1], p[0], hip, 1.);
+        }
+        // Standing seams towards both streets.
+        for i in js::range(1., 20.) {
+            let u = -half + 2. * half * i / 20.;
+            let top = js::max(-half + inset, js::min(half - inset, u));
+            let k = js::min(1., (half - js::abs(u)) / inset);
+            for x in [l + 1., r - 1.] {
+                b.rod(
+                    Mat::PAINT,
+                    at(u, x, foot + 0.04),
+                    at(if js::abs(u) > half - inset { u } else { top }, x + (m - x) * k, foot + (ridge - foot) * k + 0.04),
+                    0.05,
+                    0x78ab9b,
+                    0.,
+                );
+            }
+        }
+    }
+}
+/// Baegun (#25335, #18975): broad steps from the street straight into the
+/// front under a green barrel, and the name on its first hoop.
+pub fn front_mouth(b: &Batch, d: f64, x: f64, s: f64, glass: u32, axis: &dyn Fn(f64) -> f64, band: Option<Mat>) {
+    let low = -1.7;
+    let half = 2.5;
+    let steps = 15.;
+    let go = 0.32;
+    let rise = 0.16;
+    let q = axis(d) + x;
+    let far = steps * go + 0.9;
+    let floor = low + steps * rise;
+    for i in js::range(0., steps) {
+        let h = rise * (steps - i);
+        b.box_(Mat::GRANITE, d, q + s * (0.9 + (i + 0.5) * go), low + h / 2., go + 0.01, h, half * 2. - 0.3, 0x9d988f);
+    }
+    b.box_(Mat::GRANITE, d, q + s * 0.45, (low + floor) / 2., 0.9, floor - low, half * 2. - 0.3, 0x9d988f);
+    b.box_(Mat::BASE, d, q + s * 0.04, floor + 1.45, 0.1, 2.9, half * 2. - 0.5, 0x2f3231);
+    let spring = floor + 1.5;
+    let at = |i: f64, u: f64| b.coord(d - half * js::cos(PI * i / 12.), q + s * u, spring + half * 0.96 * js::sin(PI * i / 12.));
+    let both = |key: Mat, p: [Vector3; 4], color: u32| {
+        b.quad(key, p[0], p[1], p[2], p[3], color, 1.);
+        b.quad(key, p[3], p[2], p[1], p[0], color, 1.);
+    };
+    let n = 4.;
+    for j in js::range(0., n) {
+        for i in js::range(0., 12.) {
+            both(
+                Mat::STEEL,
+                [at(i, far * j / n), at(i + 1., far * j / n), at(i + 1., far * (j + 1.) / n), at(i, far * (j + 1.) / n)],
+                glass,
+            );
+        }
+    }
+    for j in js::range_to(0., n) {
+        for i in js::range(0., 12.) {
+            b.rod(
+                Mat::PAINT,
+                at(i, far * j / n),
+                at(i + 1., far * j / n),
+                if j == n { 0.16 } else { 0.06 },
+                if j == n { 0x9fb8b0 } else { 0xd5dcd8 },
+                0.,
+            );
+        }
+    }
+    for k in [-1., 1.] {
+        b.box_(Mat::CEMENT, d + k * half, q + s * far / 2., (low + floor + 0.75) / 2., far, floor + 0.75 - low, 0.3, 0xaaa69d);
+        for j in js::range(0., n) {
+            both(
+                Mat::STEEL,
+                [
+                    b.coord(d + k * half, q + s * far * j / n, floor + 0.7),
+                    b.coord(d + k * half, q + s * far * (j + 1.) / n, floor + 0.7),
+                    b.coord(d + k * half, q + s * far * (j + 1.) / n, spring),
+                    b.coord(d + k * half, q + s * far * j / n, spring),
+                ],
+                glass,
+            );
+        }
+    }
+    let Some(band) = band else { return };
+    b.box_(Mat::PAINT, d, q + s * (far + 0.05), spring + 0.35, 0.12, 0.62, 4.3, 0xb9bebf);
+    b.face(band, d, q + s * (far + 0.12), spring + 0.35, 4.2, 0.49, s * HALF, WHITE, 0.);
+}
+/// Arched centre of a street front: Dujeong (#18709) a broad pink segment,
+/// Seonghwan (#19098) a tall grey bay under a green barrel, Seojeongni
+/// (#26605) a cream tower. Wall, large glazed
+/// arch over the doors and the name between them. Sizes are estimates.
+pub fn arch_front(
+    b: &Batch,
+    d: f64,
+    x: f64,
+    s: f64,
+    &Arch { half, spring, rise, paint, roof, deep }: &Arch,
+    axis: &dyn Fn(f64) -> f64,
+    glass: u32,
+    band: Option<Mat>,
+) {
+    let low = -1.7;
+    let n = 16.;
+    let back = axis(d) + x - s * 0.4;
+    let face = axis(d) + x + s * deep;
+    let at = |i: f64, q: f64, k: f64| [d - half * k * js::cos(PI * i / n), q, spring + rise * k * js::sin(PI * i / n)];
+    let quad = |key: Mat, p: [[f64; 3]; 4], color: u32, tile: f64| {
+        let g = p.map(|[u, q, y]| b.coord(u, q, y));
+        b.quad(key, g[0], g[1], g[2], g[3], color, tile);
+    };
+    let sill = 3.7;
+    let inner = 0.74;
+    for i in js::range(0., n) {
+        let (p, q, u, v) = (at(i, face, 1.), at(i + 1., face, 1.), at(i + 1., face, inner), at(i, face, inner));
+        quad(PANEL, [p, q, u, v], paint, 2.4);
+        let (g, h) = (at(i, face - s * 0.25, inner), at(i + 1., face - s * 0.25, inner));
+        quad(Mat::STEEL, [[g[0], g[1], sill], [h[0], h[1], sill], h, g], glass, 1.);
+        quad(
+            Mat::BASE,
+            [at(i, back, 1.02), at(i + 1., back, 1.02), at(i + 1., face + s * 0.35, 1.02), at(i, face + s * 0.35, 1.02)],
+            roof,
+            1.,
+        );
+    }
+    // Piers beside the opening, the lintel and the side walls.
+    for k in [-1., 1.] {
+        b.box_(PANEL, d + k * half * (1. + inner) / 2., face - s * 0.2, (low + spring) / 2., 0.4, spring - low, half * (1. - inner), paint);
+        b.box_(PANEL, d + k * (half - 0.15), (back + face) / 2., (low + spring) / 2., js::abs(face - back), spring - low, 0.3, paint);
+    }
+    let wide = half * 2. * inner;
+    b.box_(PANEL, d, face - s * 0.2, sill - 0.65, 0.4, 1.3, wide, paint);
+    b.box_(Mat::STEEL, d, face - s * 1.1, (low + sill - 1.3) / 2., 0.08, sill - 1.3 - low, wide, 0x2f3c40);
+    for i in js::range_to(0., 8.) {
+        let u = d + (i / 8. - 0.5) * wide;
+        let y = spring + rise * inner * js::sqrt(js::max(0., 1. - js::pow(1. - i / 4., 2.)));
+        b.box_(Mat::STEEL, u, face - s * 1.04, (low + sill - 1.3) / 2., 0.07, sill - 1.3 - low, 0.07, 0x9ba1a3);
+        if i != 0. && i < 8. {
+            b.box_(Mat::BASE, u, face - s * 0.2, (sill + y) / 2., 0.09, y - sill, 0.1, 0xdfe2de);
+        }
+    }
+    for y in [spring, spring + rise * inner * 0.5] {
+        let w = if y == spring { wide } else { wide * js::sqrt(0.75) };
+        b.box_(Mat::BASE, d, face - s * 0.19, y, 0.08, 0.1, w, 0xdfe2de);
+    }
+    let Some(band) = band else { return };
+    b.box_(Mat::PAINT, d, face + s * 0.06, sill - 0.62, 0.12, 0.9, 7.2, 0xb9bebf);
+    b.face(band, d, face + s * 0.125, sill - 0.62, 7.06, 0.82, s * HALF, WHITE, 0.);
+}
+/// Bowed front of pale panels with a raised middle, Jinwi (#24953, #19096):
+/// glazing in three rows and an open bay with a green glass shaft at the
+/// doors. The bow and the heights are estimates.
+pub fn bowed_front(b: &Batch, d: f64, x: f64, s: f64, half: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64, band: Option<Mat>) {
+    let low = -1.7;
+    let n = 16.;
+    let bulge = 2.7;
+    let top = hall.top;
+    let h = top - low;
+    let out = |u: f64| s * (0.25 + bulge * (1. - u * u));
+    let set = |u: f64, y: f64, q: f64| b.coord(d + u * half, axis(d + u * half) + x + out(u) + s * q, y);
+    let at = |u: f64, y: f64| set(u, y, 0.);
+    let quad = |key: Mat, u: f64, v: f64, y0: f64, y1: f64, color: u32, q: f64, tile: f64| {
+        b.quad(key, set(u, y0, q), set(v, y0, q), set(v, y1, q), set(u, y1, q), color, tile);
+    };
+    // Rows of glass: lower and upper edge as shares of the height, reach.
+    let rows = [[0.05, 0.33, 0.62], [0.37, 0.53, 0.94], [0.57, 0.74, 0.5]];
+    for i in js::range(0., n) {
+        let u = -1. + 2. * i / n;
+        let v = u + 2. / n;
+        let m = js::abs((u + v) / 2.);
+        let crest = top + (if m < 0.62 { 1.5 } else { 0.35 });
+        let bay = m < 0.2;
+        let mut from = if bay { low + h * 0.33 } else { low };
+        if bay {
+            quad(Mat::BASE, u, v, low, from, 0x8b8e90, -1.6, 1.);
+        }
+        for [p, q, reach] in rows {
+            // Doors and the recess take the middle of the lowest row.
+            if m > reach || p < 0.1 && bay {
+                continue;
+            }
+            quad(PANEL, u, v, from, low + h * p, hall.wall, 0., 2.4);
+            quad(Mat::STEEL, u, v, low + h * p, low + h * q, hall.glass, -0.12, 1.);
+            b.rod(Mat::STEEL, at(u, low + h * p), at(u, low + h * q), 0.05, 0xd9dcdb, 0.);
+            b.rod(Mat::STEEL, at(u, low + h * (p + q) / 2.), at(v, low + h * (p + q) / 2.), 0.045, 0xd9dcdb, 0.);
+            from = low + h * q;
+        }
+        quad(PANEL, u, v, from, crest, hall.wall, 0., 2.4);
+        b.quad(
+            Mat::BASE,
+            at(u, crest),
+            at(v, crest),
+            b.coord(d + v * half, axis(d + v * half) + x - s * 0.5, crest),
+            b.coord(d + u * half, axis(d + u * half) + x - s * 0.5, crest),
+            hall.roof,
+            1.,
+        );
+    }
+    for k in [-1., 1.] {
+        // Ends of the raised part and of the whole front.
+        for [u, y0, y1] in [[k * 0.625, top + 0.35, top + 1.5], [k, low, top + 0.35]] {
+            let back = |y: f64| b.coord(d + u * half, axis(d + u * half) + x - s * 0.5, y);
+            b.quad(PANEL, at(u, y0), back(y0), back(y1), at(u, y1), hall.wall, 2.4);
+        }
+        b.box_(PANEL, d + k * 0.2 * half, axis(d) + x + out(0.2) - s * 0.35, low + h * 0.165, 0.7, h * 0.33, 0.5, hall.wall);
+    }
+    let q = axis(d) + x + out(0.);
+    b.box_(Mat::STEEL, d, q - s * 1.1, low + h * 0.165, 0.9, h * 0.33, 2.2, 0x4b9a7c);
+    for k in [-1., 1.] {
+        b.box_(Mat::STEEL, d + k * 1.12, q - s * 0.62, low + h * 0.165, 0.1, h * 0.33, 0.1, 0xc9cdcd);
+    }
+    let Some(band) = band else { return };
+    b.box_(Mat::PAINT, d, q + s * 0.1, low + h * 0.35, 0.16, 1.02, 8.2, 0xb9bebf);
+    b.face(band, d, q + s * 0.185, low + h * 0.35, 8.06, 0.94, s * HALF, WHITE, 0.);
+}
+/// Dark roof before Dongducheon (#18960): flat over the doors at one end, it
+/// climbs along the front to a peak above the eaves at the other. `k` points
+/// to the low end. The curve and its depth are estimates.
+pub fn swept_roof(b: &Batch, d: f64, x: f64, s: f64, k: f64, half: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64, band: Option<Mat>) {
+    let low = -1.7;
+    let deep = 4.;
+    let thick = 0.62;
+    let dark = 0x55585b;
+    let curve = [
+        [-1., 1.7],
+        [-0.42, 1.7],
+        [-0.2, 2.1],
+        [0.02, 3.2],
+        [0.2, 4.9],
+        [0.37, 7.2],
+        [0.52, 9.8],
+        [0.64, 12.2],
+        [0.76, 14.2],
+        [0.84, 14.7],
+        [1., 13.6],
+    ];
+    let lift = (hall.top + 2.3 - 1.7) / 13.;
+    let high = |y: f64| 1.7 + (y - 1.7) * lift;
+    let at = |u: f64, q: f64, y: f64| b.coord(d - k * u * half, axis(d - k * u * half) + x + s * q, y);
+    let both = |key: Mat, p: [Vector3; 4], color: u32| {
+        b.quad(key, p[0], p[1], p[2], p[3], color, 1.);
+        b.quad(key, p[3], p[2], p[1], p[0], color, 1.);
+    };
+    for pair in curve.windows(2) {
+        let ([u, p], [v, r]) = (pair[0], pair[1]);
+        let y = high(p);
+        let h = high(r);
+        both(Mat::BASE, [at(u, 0., y + thick), at(v, 0., h + thick), at(v, deep, h + thick), at(u, deep, y + thick)], dark);
+        both(Mat::BASE, [at(u, 0., y), at(v, 0., h), at(v, deep, h), at(u, deep, y)], 0x8d8f8f);
+        both(Mat::BASE, [at(u, deep, y), at(v, deep, h), at(v, deep, h + thick), at(u, deep, y + thick)], dark);
+        // Glass below the curve up to the pale block at the high end.
+        if v <= 0.65 {
+            both(Mat::STEEL, [at(u, 0.9, low), at(v, 0.9, low), at(v, 0.9, h), at(u, 0.9, y)], hall.glass);
+            b.rod(Mat::STEEL, at(v, 0.95, low), at(v, 0.95, h), 0.06, 0xc6cbcb, 0.);
+        }
+    }
+    for y in js::upto(1.7, hall.top, 2.2) {
+        // The curve ends above the hall, so there is always one.
+        let i = curve.iter().position(|&[_, q]| high(q) > y).unwrap().max(1);
+        let ([u, p], [v, r]) = (curve[i - 1], curve[i]);
+        let from = u + (v - u) * js::max(0., js::min(1., (y - high(p)) / js::max(0.01, high(r) - high(p))));
+        if from < 0.62 {
+            b.rod(Mat::STEEL, at(from, 0.95, y), at(0.64, 0.95, y), 0.05, 0xc6cbcb, 0.);
+        }
+    }
+    let wide = 0.34 * half;
+    let m = d - k * 0.81 * half;
+    b.box_(PANEL, m, axis(m) + x + s * 1.65, (low + hall.top - 0.2) / 2., 3.3, hall.top - 0.2 - low, wide, hall.wall);
+    b.box_(
+        Mat::STEEL,
+        m + k * wide * 0.28,
+        axis(m) + x + s * 3.32,
+        (low + hall.top) / 2. + 0.4,
+        0.08,
+        hall.top - low - 3.,
+        wide * 0.24,
+        hall.glass,
+    );
+    for u in [-0.96, -0.5] {
+        b.box_(PANEL, d - k * u * half, axis(d) + x + s * (deep - 0.4), (low + 1.7) / 2., 0.5, 1.7 - low, 0.5, hall.wall);
+    }
+    let Some(band) = band else { return };
+    let e = d + k * 0.72 * half;
+    b.box_(Mat::PAINT, e, axis(e) + x + s * (deep + 0.09), 1.7 + thick / 2., 0.14, 0.78, 6.4, 0xb9bebf);
+    b.face(band, e, axis(e) + x + s * (deep + 0.165), 1.7 + thick / 2., 6.3, 0.735, s * HALF, WHITE, 0.);
+}
+/// Glazed bay standing out from the hall over the square, Juan (#19391,
+/// #25136): rounded ends, a tiled skirt with a salmon edge, a dark slit in the
+/// middle and a flat roof beyond the glass. Sizes are estimates.
+pub fn oriel(b: &Batch, d: f64, x: f64, s: f64, low: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64) {
+    let half = 8.6;
+    let deep = 3.4;
+    let n = 14.;
+    let top = hall.top - 0.35;
+    let sill = low + 2.3;
+    let reach = |i: f64, y: f64, k: f64| {
+        let u = -1. + 2. * i / n;
+        let o = deep * js::pow(1. - js::pow(js::abs(u), 4.), 0.5) + k * (if js::abs(u) < 1. { 1. } else { 0. });
+        b.coord(d + u * (half + k), axis(d + u * half) + x + s * o, y)
+    };
+    let at = |i: f64, y: f64| reach(i, y, 0.);
+    for i in js::range(0., n) {
+        let slit = i == n / 2. || i == n / 2. - 1.;
+        b.quad(PANEL, at(i, low), at(i + 1., low), at(i + 1., sill), at(i, sill), if slit { hall.glass } else { hall.wall }, 2.4);
+        b.quad(Mat::STEEL, at(i, sill), at(i + 1., sill), at(i + 1., top), at(i, top), if slit { 0x2f4a48 } else { hall.glass }, 1.);
+        b.quad(
+            Mat::BASE,
+            reach(i, sill - 0.3, 0.04),
+            reach(i + 1., sill - 0.3, 0.04),
+            reach(i + 1., sill, 0.04),
+            reach(i, sill, 0.04),
+            0xc98f76,
+            1.,
+        );
+        b.quad(
+            Mat::BASE,
+            reach(i, low, 0.04),
+            reach(i + 1., low, 0.04),
+            reach(i + 1., low + 0.28, 0.04),
+            reach(i, low + 0.28, 0.04),
+            0xc98f76,
+            1.,
+        );
+        b.rod(Mat::STEEL, at(i, sill), at(i, top), 0.05, 0xc6cbc7, 0.);
+        b.rod(Mat::STEEL, at(i, (sill + top) / 2.), at(i + 1., (sill + top) / 2.), 0.045, 0xc6cbc7, 0.);
+        let (p, q) = (at(i, low), at(i + 1., low));
+        let inner = |j: f64, y: f64| b.coord(d + (-1. + 2. * j / n) * half, axis(d + (-1. + 2. * j / n) * half) + x - s * 0.2, y);
+        b.quad(Mat::BASE, p, q, inner(i + 1., low), inner(i, low), 0xa9a69c, 1.);
+        for [y, k] in [[top, 1.3], [top + 0.42, 1.3]] {
+            b.quad(
+                Mat::BASE,
+                reach(i, y, k),
+                reach(i + 1., y, k),
+                inner(i + 1., y),
+                inner(i, y),
+                if y > top { hall.roof } else { 0xc4c0b4 },
+                1.,
+            );
+        }
+        b.quad(
+            Mat::BASE,
+            reach(i, top, 1.3),
+            reach(i + 1., top, 1.3),
+            reach(i + 1., top + 0.42, 1.3),
+            reach(i, top + 0.42, 1.3),
+            0xb8a99a,
+            1.,
+        );
+    }
+    // The slit runs down to the street as a glazed lift shaft.
+    b.box_(Mat::STEEL, d, axis(d) + x + s * (deep - 0.75), (low - 1.7) / 2., 1.4, low + 1.7, 2.4, hall.glass);
+    for k in [-1., 1.] {
+        b.box_(Mat::STEEL, d + k * 1.2, axis(d) + x + s * (deep - 0.05), (low - 1.7) / 2., 0.1, low + 1.7, 0.1, 0xc6cbc7);
+    }
+}
+/// Half-round name sign on the roof: Juan (#25136), Dohwa (#18943), Gwanak
+/// (#28267), Sungkyunkwan Univ. (#25141, #26624) and Hwaseo (#24950).
+pub fn disc_sign(b: &Batch, d: f64, x: f64, y: f64, name: Mat, color: u32, rim: u32) {
+    let r = 3.5;
+    let n = 14.;
+    let at = |i: f64, o: f64, k: f64| b.coord(d - r * k * js::cos(PI * i / n), x + o, y + r * k * js::sin(PI * i / n));
+    for i in js::range(0., n) {
+        for s in [-1., 1.] {
+            b.quad(
+                Mat::PAINT,
+                b.coord(d, x + s * 0.24, y),
+                at(i, s * 0.24, 1.),
+                at(i + 1., s * 0.24, 1.),
+                b.coord(d, x + s * 0.24, y),
+                rim,
+                1.,
+            );
+            b.quad(
+                Mat::PAINT,
+                b.coord(d, x + s * 0.26, y),
+                at(i, s * 0.26, 0.9),
+                at(i + 1., s * 0.26, 0.9),
+                b.coord(d, x + s * 0.26, y),
+                color,
+                1.,
+            );
+        }
+        b.quad(Mat::PAINT, at(i, -0.24, 1.), at(i + 1., -0.24, 1.), at(i + 1., 0.24, 1.), at(i, 0.24, 1.), rim, 1.);
+    }
+    for s in [-1., 1.] {
+        b.face(name, d, x + s * 0.28, y + 0.98, 4.9, 1.8375, s * HALF, WHITE, 0.);
+    }
+    for k in [-2.4, 2.4] {
+        b.box_(Mat::STEEL, d + k, x, y - 0.5, 0.16, 1., 0.16, 0x7d8486);
+    }
+}
+/// End of the hall rising towards the square, with the roof climbing to it.
+/// Jeongok (#18959) folds the end into pale and dark facets around a slanted
+/// window; Yeoncheon (#18958) frames a deep glazed end and scatters light and
+/// dark sheets over its grey sides. The rise and the folds are estimates.
+pub fn rising_end(
+    b: &Batch,
+    a: f64,
+    z: f64,
+    l: f64,
+    r: f64,
+    s: f64,
+    slab: f64,
+    hall: &Hall,
+    &Head { rise, kind, panels }: &Head,
+    axis: &dyn Fn(f64) -> f64,
+) {
+    let top = hall.top + 0.34;
+    let end = (if s < 0. { l } else { r }) + s * 0.02;
+    let from = (l + r) / 2. - s * (r - l) * 0.12;
+    let face = end + s * 0.05;
+    let p = |d: f64, x: f64, y: f64| b.coord(d, axis(d) + x, y);
+    b.quad(
+        Mat::BASE,
+        p(a - 0.12, from, top),
+        p(z + 0.12, from, top),
+        p(z + 0.12, end, top + rise),
+        p(a - 0.12, end, top + rise),
+        hall.roof,
+        1.,
+    );
+    for d in [a, z] {
+        b.quad(PANEL, p(d, from, top - 0.34), p(d, end, top - 0.34), p(d, end, top + rise), p(d, from, top), hall.wall, 2.4);
+    }
+    b.quad(PANEL, p(a, end, top - 0.34), p(z, end, top - 0.34), p(z, end, top + rise), p(a, end, top + rise), hall.wall, 2.4);
+    if kind == End::Frame {
+        // Dark reveal with tall panes, the side walls carried past it.
+        let low = slab + 2.6;
+        let high = top + rise - 0.9;
+        b.box_(Mat::BASE, (a + z) / 2., axis((a + z) / 2.) + face, (low + high) / 2., 0.12, high - low, z - a - 3.2, 0x33373a);
+        b.box_(
+            Mat::STEEL,
+            (a + z) / 2.,
+            axis((a + z) / 2.) + face + s * 0.06,
+            (low + high) / 2. - 0.3,
+            0.08,
+            high - low - 1.3,
+            z - a - 6.,
+            hall.glass,
+        );
+        for i in js::range_to(0., 6.) {
+            b.box_(
+                Mat::STEEL,
+                a + 3. + (z - a - 6.) * i / 6.,
+                axis((a + z) / 2.) + face + s * 0.12,
+                (low + high) / 2. - 0.3,
+                0.08,
+                high - low - 1.3,
+                0.09,
+                0xc3c7c8,
+            );
+        }
+        for d in [a + 0.8, z - 0.8] {
+            b.box_(PANEL, d, axis(d) + face + s * 0.8, (low + high) / 2., 1.7, high - low + 1.6, 1.6, hall.wall);
+        }
+        b.box_(Mat::BASE, (a + z) / 2., axis((a + z) / 2.) + face + s * 0.8, high + 0.45, 1.7, 0.9, z - a, hall.roof);
+        let rng = random(9011.);
+        let floors = js::max(1., js::round((hall.top - slab - 1.5) / 4.1));
+        let storey = (hall.top - slab - 1.3) / floors;
+        for d in [a, z] {
+            for _ in 0..90 {
+                let u = rng.next();
+                let x = (if s < 0. { r } else { l }) + (end - (if s < 0. { r } else { l })) * u;
+                let crest = top - 0.6 + js::max(0., (x - from) * s) / js::abs(end - from) * rise;
+                let wide = 1.5 + rng.next() * 1.7;
+                let h = 0.5 + rng.next() * 0.25;
+                let y = slab + 1.5 + rng.next() * (crest - slab - 2.6);
+                let out = if d == a { -0.17 } else { 0.17 };
+                let tone = panels[(js::floor(rng.next() * panels.len() as f64)) as usize];
+                // Leave the windows of each storey free.
+                let part = ((y - slab - 1.3) / storey) % 1.;
+                let tall = (h + wide * 0.14) / storey;
+                if y < hall.top - 0.3 && part + tall > 0.33 && part < 0.77 {
+                    continue;
+                }
+                b.quad(
+                    Mat::BASE,
+                    p(d + out, x - wide / 2., y),
+                    p(d + out, x + wide / 2., y + wide * 0.14),
+                    p(d + out, x + wide / 2. + 0.45, y + h + wide * 0.14),
+                    p(d + out, x - wide / 2. + 0.45, y + h),
+                    tone,
+                    1.,
+                );
+            }
+        }
+        return;
+    }
+    // Rim of the end and two points pushed out of it. Everything between is flat.
+    let w = z - a;
+    let at = |u: f64, v: f64, q: f64| p(a + w * u, end + s * q, slab + (top + rise - slab) * v);
+    let m = |u: f64| if b.course.dir > 0. { u } else { 1. - u };
+    let rim =
+        [[0., 0.04, 0.], [0.36, -0.05, 0.], [0.72, -0.05, 0.], [1., 0.1, 0.], [1., 0.72, 0.], [0.74, 1., 0.], [0.2, 1., 0.], [0., 0.6, 0.]];
+    let q = [0.36, 0.55, 3.1];
+    let v = [0.7, 0.38, 3.4];
+    let side = |key: Mat, corners: [[f64; 3]; 3], color: u32| {
+        let [e, f, g] = corners.map(|[u, y, o]| at(m(u), y, o));
+        b.quad(key, e, f, g, g, color, 2.4);
+    };
+    let tri = |i: [f64; 3], j: [f64; 3], h: [f64; 3], color: u32| side(PANEL, [i, j, h], color);
+    let (pale, dark) = (panels[0], panels[1]);
+    tri(rim[0], rim[1], q, pale);
+    tri(rim[1], v, q, dark);
+    tri(rim[1], rim[2], v, pale);
+    tri(rim[2], rim[3], v, dark);
+    tri(rim[4], v, rim[3], pale);
+    tri(rim[4], rim[5], v, pale);
+    side(Mat::STEEL, [rim[5], q, v], hall.glass);
+    tri(rim[5], rim[6], q, pale);
+    tri(rim[6], rim[7], q, dark);
+    tri(rim[0], q, rim[7], pale);
+    for i in js::range(1., 5.) {
+        let t = i / 5.;
+        let e = [rim[5][0] + (q[0] - rim[5][0]) * t, rim[5][1] + (q[1] - rim[5][1]) * t, q[2] * t];
+        let f = [v[0] + (q[0] - v[0]) * t, v[1] + (q[1] - v[1]) * t, v[2] + (q[2] - v[2]) * t];
+        b.rod(Mat::STEEL, at(m(e[0]), e[1], e[2] + 0.05), at(m(f[0]), f[1], f[2] + 0.05), 0.06, 0xd5d8d8, 0.);
+    }
+    // White columns under the folds.
+    for u in [0.1, 0.36, 0.64, 0.9] {
+        b.pole(Mat::BASE, a + w * u, axis(a + w * u) + end + s * 0.7, (slab - 1.7) / 2. + 0.2, 0.48, slab + 2.1, 0xe9eae7);
+    }
+}
+/// Roof held clear of the hall on dark posts, over a glazed storey: Dangjeong
+/// (#18867). The posts lean a little. Spans and heights are estimates.
+pub fn floating_roof(b: &Batch, d: f64, l: f64, r: f64, half: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64) {
+    let top = hall.top + 0.34;
+    let under = top + 5.;
+    let x = (l + r) / 2.;
+    let w = (r - l) / 2. + 2.4;
+    let p = |u: f64, q: f64, y: f64| b.coord(d + u, axis(d + u) + x + q, y);
+    let low = [[-half + 1.8, -w + 2.2], [half - 1.8, -w + 2.2], [half - 1.8, w - 2.2], [-half + 1.8, w - 2.2]];
+    let mid = [[-half, -w, 1.5], [half, -w, 0.9], [half, w, 1.5], [-half, w, 0.9]];
+    let crest = [[-half * 0.55, -w * 0.55], [half * 0.55, -w * 0.55], [half * 0.55, w * 0.55], [-half * 0.55, w * 0.55]];
+    let low = low.map(|[u, q]| p(u, q, under));
+    let mid = mid.map(|[u, q, y]| p(u, q, under + y));
+    let crest = crest.map(|[u, q]| p(u, q, under + 2.3));
+    b.quad(PANEL, low[0], low[1], low[2], low[3], 0x77797b, 2.4);
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        b.quad(PANEL, low[i], low[j], mid[j], mid[i], 0x8d8f90, 2.4);
+        b.quad(PANEL, mid[i], mid[j], crest[j], crest[i], 0xb9bcbd, 2.4);
+    }
+    b.quad(PANEL, crest[0], crest[1], crest[2], crest[3], 0xb9bcbd, 2.4);
+    let g = [half - 5., w - 7.];
+    for s in [-1., 1.] {
+        b.box_(Mat::STEEL, d + s * g[0], axis(d) + x, top + 2.5, 2. * g[1], 5., 0.1, hall.glass);
+        b.box_(Mat::STEEL, d, axis(d) + x + s * g[1], top + 2.5, 0.1, 5., 2. * g[0], hall.glass);
+        // Glass balustrade of the open deck.
+        b.box_(Mat::GLASS, d, axis(d) + x + s * (w - 2.7), top + 0.55, 0.04, 1.1, 2. * half - 3., 0xb4c6c9);
+        for i in js::range_to(0., 3.) {
+            let u = (i / 3. - 0.5) * (2. * half - 5.);
+            b.rod(Mat::STEEL, p(u, s * (w - 4.), top), p(u * 1.06, s * (w - 3.3), under + 0.1), 0.34, 0x3b3e41, 0.);
+        }
+    }
+}
+/// Tiled front of Dongam against the bank (#24546, #18941): green half-round
+/// windows over the doors, a glazed canopy on gold ribs and a half-round name
+/// sign. Both sides carry the arches. Length and heights are estimates.
+pub fn dongam_front(b: &Batch, d: f64, x: f64, s: f64, axis: &dyn Fn(f64) -> f64, name: Option<Mat>, band: Option<Mat>) {
+    let low = -1.7;
+    let top = 4.7;
+    let half = 15.;
+    let tile = 0xc9c6b6;
+    let green = 0x2f6f55;
+    let p = |u: f64, q: f64, y: f64| b.coord(d + u, axis(d + u) + x + s * q, y);
+    for u in js::upto(-half, half - 0.1, 6.) {
+        b.box_(PANEL, d + u + 3., axis(d + u + 3.) + x - s * 0.5, (low + top) / 2., 1., top - low, 6.02, tile);
+    }
+    for u in js::upto(-half, half - 0.1, 6.) {
+        b.box_(Mat::BASE, d + u + 3., axis(d + u + 3.) + x - s * 0.4, top + 0.12, 1.3, 0.26, 6.02, green);
+    }
+    let n = 10.;
+    for m in [-11., -4.4, 4.4, 11.] {
+        let r = 1.75;
+        let spring = 1.35;
+        for i in js::range(0., n) {
+            let at = |j: f64, k: f64, q: f64| p(m - r * k * js::cos(PI * j / n), q, spring + r * k * js::sin(PI * j / n));
+            b.quad(Mat::BASE, at(i, 1., 0.1), at(i + 1., 1., 0.1), at(i + 1., 1.22, 0.1), at(i, 1.22, 0.1), green, 1.);
+            b.quad(Mat::STEEL, p(m, 0.04, spring), at(i, 1., 0.04), at(i + 1., 1., 0.04), p(m, 0.04, spring), 0x3d6d63, 1.);
+        }
+        for k in [0.25, 0.5, 0.75] {
+            b.rod(Mat::STEEL, p(m, 0.08, spring), p(m - r * js::cos(PI * k), 0.08, spring + r * js::sin(PI * k)), 0.06, green, 0.);
+        }
+        if js::abs(m) < 5. {
+            continue;
+        }
+        // The outer two reach down to the plinth.
+        b.box_(Mat::STEEL, d + m, axis(d + m) + x + s * 0.03, (spring - 1.) / 2., 0.06, spring + 1., 2. * r, 0x3d6d63);
+        for k in [-1., 0., 1.] {
+            b.box_(Mat::BASE, d + m + k * r, axis(d + m) + x + s * 0.07, (spring - 1.) / 2., 0.1, spring + 1., 0.14, green);
+        }
+    }
+    // Doors between, under the name band and the canopy.
+    b.box_(Mat::STEEL, d, axis(d) + x + s * 0.04, (low + 0.75) / 2., 0.08, 0.75 - low, 12., 0x2f3b3c);
+    for i in js::range_to(0., 8.) {
+        b.box_(Mat::STEEL, d - 6. + i * 1.5, axis(d) + x + s * 0.1, (low + 0.75) / 2., 0.08, 0.75 - low, 0.08, 0xb6babb);
+    }
+    if let Some(band) = band {
+        b.box_(Mat::PAINT, d, axis(d) + x + s * 1.5, 1.3, 0.14, 0.86, 7.3, 0x1d57a8);
+        b.face(band, d, axis(d) + x + s * 1.58, 1.3, 7.16, 0.84, s * HALF, WHITE, 0.);
+    }
+    for u in js::upto(-7.5, 7.4, 2.5) {
+        b.quad(Mat::GLASS, p(u, 0., 2.9), p(u + 2.5, 0., 2.9), p(u + 2.5, 3.4, 1.95), p(u, 3.4, 1.95), 0x8fb9ad, 1.);
+        b.rod(Mat::STEEL, p(u, 0., 2.85), p(u, 3.4, 1.9), 0.08, 0xa8945c, 0.);
+    }
+    b.rod(Mat::STEEL, p(7.5, 0., 2.85), p(7.5, 3.4, 1.9), 0.08, 0xa8945c, 0.);
+    b.rod(Mat::STEEL, p(-7.5, 3.4, 1.92), p(7.5, 3.4, 1.92), 0.1, 0xa8945c, 0.);
+    if let Some(name) = name {
+        disc_sign(b, d - b.course.dir * 9., axis(d) + x - s * 0.4, top + 0.25, name, 0xd9d8ce, green);
+    }
+}
+/// Byeongjeom (#24951): a round shaft of dark glass and two brown oriels hung
+/// on the front. Their places along it are estimates.
+pub fn byeongjeom_front(b: &Batch, d: f64, x: f64, s: f64, hall: &Hall, axis: &dyn Fn(f64) -> f64) {
+    let k = -s;
+    let low = -1.7;
+    let at = d + k * 12.;
+    b.pole(Mat::STEEL, at, axis(at) + x + s * 1., (low + hall.top + 1.) / 2., 2.5, hall.top + 1. - low, 0x34596b);
+    for y in js::upto(low + 1.6, hall.top, 2.1) {
+        b.pole(Mat::STEEL, at, axis(at) + x + s * 1., y, 2.53, 0.07, 0x8fa2aa);
+    }
+    b.pole(Mat::BASE, at, axis(at) + x + s * 1., hall.top + 1.05, 2.62, 0.18, 0xc3c8ca);
+    for u in [4.5, 20.] {
+        let e = d + k * u;
+        let q = axis(e) + x + s * 0.6;
+        let y = hall.top - 3.4;
+        b.pole(Mat::BASE, e, q, y + 1.9, 1.15, 1.1, 0x7a4a3c);
+        b.pole(Mat::STEEL, e, q, y + 0.5, 1., 1.8, 0x42606b);
+        b.pole(Mat::BASE, e, q, y - 0.75, 1.15, 0.8, 0x7a4a3c);
+        b.pole(Mat::BASE, e, q, y - 1.6, 0.6, 1., 0x7a4a3c);
+    }
 }

@@ -9,6 +9,7 @@ use super::platform_details::platform_details;
 use super::platform_finish::{Clad, Finish, Posts, Wall};
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
+use super::stations::nine_machines::{machines, safety_zone};
 use super::station_survey::{station_survey, Lights};
 use crate::course::{Course, Platform};
 use crate::geom::color;
@@ -338,10 +339,10 @@ pub fn nine_station(
         _ if first => 0xc99a56,
         _ => 0x7d5638,
     };
-    let seat = |d: f64, x: f64| {
+    let seat_of = |d: f64, x: f64, board: u32| {
         if first {
             b.box_(Mat::STEEL, d, x, f + 0.2, 0.42, 0.4, 1.74, if code == 924. { 0xc9ccd0 } else { 0x8f9294 });
-            b.box_(Mat::PAINT, d, x, f + 0.425, 0.46, 0.05, 1.8, timber);
+            b.box_(Mat::PAINT, d, x, f + 0.425, 0.46, 0.05, 1.8, board);
         } else {
             for o in [-1., 1.] {
                 // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
@@ -355,13 +356,25 @@ pub fn nine_station(
             for q in [-0.2, 0.2] {
                 b.box_(Mat::STEEL, d, x + q, f + 0.37, 0.03, 0.06, 1.7, 0x9da2a5);
             }
-            b.box_(Mat::PAINT, d, x, f + 0.425, 0.41, 0.05, 1.64, timber);
+            b.box_(Mat::PAINT, d, x, f + 0.425, 0.41, 0.05, 1.64, board);
             // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
             if (927. ..=930.).contains(&code) {
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + o * 0.3, x, f + 0.5, 0.4, 0.05, 0.05, 0xb9bdc0);
                 }
             }
+        }
+        b.face(Mat::SHADOW, d, x, f + 0.028, 1.1, 2.6, 0., WHITE, -HALF);
+    };
+    let seat = |d: f64, x: f64| seat_of(d, x, timber);
+    // Board with two low handles on three granite feet: photo 35226.
+    let stone_seat = |d: f64, x: f64| {
+        for o in [-0.72, 0., 0.72] {
+            b.box_(Mat::GRANITE, d + o, x, f + 0.2, 0.4, 0.4, 0.2, 0xaaa79f);
+        }
+        b.box_(Mat::PAINT, d, x, f + 0.43, 0.46, 0.06, 1.8, timber);
+        for o in [-0.3, 0.3] {
+            b.box_(Mat::STEEL, d + o, x, f + 0.505, 0.3, 0.03, 0.03, 0xb9bdc0);
         }
         b.face(Mat::SHADOW, d, x, f + 0.028, 1.1, 2.6, 0., WHITE, -HALF);
     };
@@ -477,6 +490,27 @@ pub fn nine_station(
             b.box_(Mat::LAMP, along(-0.5), q, f + 0.78, 0.068, 0.064, 0.017, 0xffcf57);
         }
         b.box_(Mat::STEEL, along(-0.61), x, f + 0.012, width + 0.12, 0.024, 0.87, 0x858483);
+        if code == 936. {
+            for o in [-1., 0., 1.] {
+                // Olympic Park: low rails lead to the steps, with white posts under black
+                // caps at their ends. Photo 19291.
+                let q = x + o * (width / 2. + 0.14);
+                let p = along(-0.93);
+                let e = along(if o == 0. { -0.6 } else { 0.75 });
+                b.box_(Mat::STEEL, p, q, f + 0.5, 0.09, 1., 0.09, 0xe4e5e3);
+                b.box_(Mat::RUBBER, p, q, f + 1.03, 0.092, 0.13, 0.092, 0x1c1e20);
+                if o == 0. {
+                    continue;
+                }
+                for h in [0.2, 0.88] {
+                    b.rod(Mat::STEEL, b.coord(p, q, f + h), b.coord(e, q, f + h), 0.02, 0xc9cccd, 0.);
+                }
+                for i in js::range(1., 8.) {
+                    let t = p + (e - p) * i / 8.;
+                    b.rod(Mat::STEEL, b.coord(t, q, f + 0.2), b.coord(t, q, f + 0.88), 0.009, 0xc9cccd, 0.);
+                }
+            }
+        }
         flank(x, d, dir, width, rise / run);
         board(along(-0.9), x, labels.exit, width, 0.2 * width);
     };
@@ -763,8 +797,8 @@ pub fn nine_station(
                 let path = [P(js::min(ends[0], ends[1]) - 0.15, f + 0.013), P(js::max(ends[0], ends[1]) + 0.15, f + 0.013)];
                 b.sweep(Mat::BUMPS, turn - 0.15, turn + 0.15, &path, warm, 0.3, 3.2);
             }
-            // Yellow way-out band up the wall before the escalators: photos 18802, 27580.
-            if (code == 926. || code == 929.) && !island {
+            // Yellow way-out band up the wall before the escalators: photos 18802, 28553, 27580.
+            if (code == 926. || code == 928. || code == 929.) && !island {
                 b.box_(
                     Mat::PAINT,
                     mid + dir * 10.9,
@@ -781,16 +815,6 @@ pub fn nine_station(
                 let start = mid + dir * 6.5;
                 let path = [P(x - 0.15, f + 0.015), P(x + 0.15, f + 0.015)];
                 b.sweep(Mat::RIBS, js::min(start, approach), js::max(start, approach), &path, 0xf3bd49, 0.3, 3.2);
-            }
-        }
-        // Round brown planters by the seats: photo 46957. Their places are estimated.
-        if code == 937. {
-            for dir in [-1., 1.] {
-                for (t, q) in [(7.4, -0.75), (7.4, 0.75), (9.2, 0.)] {
-                    let x = if island { centre + q } else { at(width - 1.2 + q * 0.5) };
-                    b.pole(Mat::BASE, mid + dir * t, x, f + 0.2, 0.3, 0.4, 0x5a3a2e);
-                    b.pole(Mat::BASE, mid + dir * t, x, f + 0.405, 0.25, 0.02, 0x3a3128);
-                }
             }
         }
         // Sports Complex has one broad dark band along the foot of the wall.
@@ -930,12 +954,25 @@ pub fn nine_station(
                     for o in [-0.95, 0.95] {
                         seat(d + o, at(width - 0.49));
                     }
+                } else if [919., 922., 924., 927.].contains(&code) {
+                    // Pairs of benches: photos 35209, 35204, 35202 and 34752. One of
+                    // the two at Sapyeong has a paler board.
+                    for o in if code == 927. { [-0.95, 0.95] } else { [-1.25, 1.25] } {
+                        seat_of(d + o, at(width - 0.49), if code == 924. && o > 0. { 0xc99a62 } else { timber });
+                    }
                 } else if code == 910. || code == 911. {
                     let x = at(width - 0.36);
                     b.box_(Mat::STEEL, d, x, f + 0.22, 0.58, 0.44, 3.45, 0x97989a);
                     b.box_(Mat::BASE, d, x, f + 0.452, 0.59, 0.032, 3.47, 0xb6b5b3);
+                } else if code == 903. && t == 42. {
+                    stone_seat(d, at(width - 0.49));
                 } else {
                     seat(d, at(width - 0.49));
+                    if code == 904. {
+                        // Fire extinguisher at the end of the bench: photo 35225.
+                        b.pole(Mat::PAINT, d + 1.12, at(width - 0.2), f + 0.27, 0.08, 0.46, 0xb3261f);
+                        b.pole(Mat::RUBBER, d + 1.12, at(width - 0.2), f + 0.54, 0.03, 0.1, 0x1d1f21);
+                    }
                     // One long row of seats along the wall: photo 28891.
                     if code == 915. {
                         for o in [-2., 2.] {
@@ -943,6 +980,17 @@ pub fn nine_station(
                         }
                     }
                 }
+            }
+        }
+        // Machines and the safety zone fill a bay without a map or a name board.
+        let bay = b.course.dir;
+        if island {
+            machines(b, &st.stop.code, mid - bay * 27., centre - 0.42, 1., f, bay);
+        } else {
+            let (d, wall) = (mid - bay * 28.2, at(width - 0.03));
+            machines(b, &st.stop.code, d, wall, -s, f, bay);
+            if [926., 927., 930.].contains(&code) {
+                safety_zone(b, d, wall, -s, f, code != 927.);
             }
         }
         let local = if index == 0 { left } else { right };

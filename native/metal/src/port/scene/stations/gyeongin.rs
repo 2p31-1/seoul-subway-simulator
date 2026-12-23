@@ -1,13 +1,17 @@
 //! src/scene/stations/gyeongin.ts
 use super::bridge_hall::{plan_end_hall, plan_under_hall};
 use super::direction_boards::hang_guide;
+use super::forecourt::pylon;
 use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, middle, shed};
-use super::hall_front::{barrel_stair, hall_front};
+use super::hall_front::{
+    arch_front, barrel_stair, bowed_front, brow, byeongjeom_front, disc_sign, dongam_front, floating_roof, front_block, front_mouth, hall_front,
+    hall_roof, lift_tower, oriel, rising_end, swept_roof,
+};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
 use super::oryudong::oryu_dong;
 use super::platform_backs::{baebang_hall, bound, bucheon_tiles, jemulpo_ceiling, paving_pattern, platform_back, stone_dado};
 use super::platform_furniture::{
-    basket_stop, litter_basket, phone_stop, platform_shop, post_phone, shop_of, vending_pair, vending_stop, wall_seats,
+    basket_stop, island_room, litter_basket, phone_stop, platform_shop, post_phone, room_stop, shop_of, vending_pair, vending_stop, wall_seats,
 };
 use super::under_station::under_station;
 use crate::course::Platform;
@@ -20,11 +24,12 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, catenary, lay_deck, overpass, stairs, window_wall};
 use crate::scene::platform_access::below_concourse;
 use crate::scene::platform_details::platform_details;
-use crate::scene::platform_finish::ROOF_DECK;
+use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::split_side::closed_face;
 use crate::scene::station_survey::{Lights, station_survey};
 use crate::scene::turnout::platform_end;
+use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
 
 const FRONT_PANEL: Mat = mat("front-panel");
@@ -516,12 +521,24 @@ fn girth(code: &str) -> Option<f64> {
         _ => return None,
     })
 }
-/// Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598).
+/// Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598),
+/// Nokcheon (#29600, #33392).
 fn stripe(code: &str) -> Option<u32> {
     match code {
+        "117" => Some(0xc9a545),
         "P148" => Some(0xd9b23a),
         "121" => Some(0xe0b040),
         "P150" => Some(0xe3a964),
+        _ => None,
+    }
+}
+/// Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
+/// Seryu pale pink (#7575).
+fn well_tiles(code: &str) -> Option<u32> {
+    match code {
+        "147" => Some(0xd3a09b),
+        "156" => Some(0x6b8fa3),
+        "P156" => Some(0xddc4c6),
         _ => None,
     }
 }
@@ -562,7 +579,11 @@ fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, look: &Look, labels: &Signs
         b.box_(Mat::PAINT, d, x, (f + top) / 2., 2. * r, top - f, 2. * r, paint);
         b.box_(Mat::STEEL, d, x, f + foot / 2., 2. * r + 0.04, foot, 2. * r + 0.04, base);
         if let Some(band) = look.band {
-            b.box_(Mat::PAINT, d, x, f + 1.62, 2. * r + 0.016, 0.3, 2. * r + 0.016, band);
+            let mid = stripe(code);
+            b.box_(Mat::PAINT, d, x, f + 1.62, 2. * r + 0.016, if mid.is_none() { 0.3 } else { 0.42 }, 2. * r + 0.016, band);
+            if let Some(mid) = mid {
+                b.box_(Mat::PAINT, d, x, f + 1.62, 2. * r + 0.024, 0.24, 2. * r + 0.024, mid);
+            }
         }
     }
     let drum = if code == "118" && bound(&b.course, d, x) == 1. { 0.44 } else { 0. };
@@ -662,7 +683,7 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
         }
         return;
     }
-    if window_wall(b, st, x, s, a, z, f, roof, look.tile) {
+    if window_wall(b, st, x, s, a, z, f, roof, look.tile, None) {
         if id == "114" {
             stone_dado(b, x, s, a, z, f, roof);
         }
@@ -810,10 +831,12 @@ fn shell_with(
 struct Over<'a> {
     name: Option<Mat>,
     band: Option<Mat>,
+    /// Upright name on the pavement.
+    blade: Option<Mat>,
     upper: Option<&'a concourse::Hall>,
 }
 fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, over: Over) {
-    let Over { name, band, upper } = over;
+    let Over { name, band, blade, upper } = over;
     let c = &*b.course;
     let [a, z] = span(st.d + c.dir * hall.from, st.d + c.dir * hall.to);
     let axis = |d: f64| middle(c, d);
@@ -861,7 +884,15 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             wall(u, v, top, head);
         }
     }
-    shell(b, a - 0.12, z + 0.12, l - 0.12, r + 0.12, hall.top, hall.top + 0.34, hall.roof, &axis, Mat::BASE);
+    let eave = hall.eave.unwrap_or(0.12);
+    shell(b, a - eave, z + eave, l - eave, r + eave, hall.top, hall.top + 0.34, hall.trim.unwrap_or(hall.roof), &axis, Mat::BASE);
+    hall_roof(b, a, z, l, r, hall, &axis);
+    if let Some(head) = &hall.head {
+        rising_end(b, a, z, l, r, c.dir, SLAB, hall, head, &axis);
+    }
+    if let Some(half) = hall.float {
+        floating_roof(b, (a + z) / 2., l, r, half, hall, &axis);
+    }
     // Bands and glazing for every storey, set just outside the walls.
     let floors = js::max(1., js::round((hall.top - SLAB - 1.5) / 4.1));
     let storey = (hall.top - SLAB - 1.3) / floors;
@@ -869,9 +900,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     for i in js::upto(0., floors, 1.) {
         let low = SLAB + 1.3 + i * storey;
         let mid = low + storey * 0.55;
-        let h = storey * 0.42;
+        let h = storey * js::min(hall.pane, 0.84);
         for (x, s) in sides {
-            sweep(Mat::STEEL, a + 1.2, z - 1.2, &[P(x + s * 0.04, mid - h / 2.), P(x + s * 0.04, mid + h / 2.)], hall.glass, 1.);
+            sweep(Mat::STEEL, a + 1.2, z - 1.2, &[P(x + s * 0.04, mid - h / 2.), P(x + s * 0.04, mid + h / 2.)], hall.bay.unwrap_or(hall.glass), 1.);
             sweep(Mat::BASE, a, z, &[P(x + s * 0.05, low), P(x + s * 0.05, low + 0.34)], hall.stripe, 1.);
         }
         for (d, s) in [(a + 0.15, -1.), (z - 0.15, 1.)] {
@@ -897,7 +928,14 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             let d = (a + z) / 2. + (j - n / 2.) * 4.6;
             let x = axis(d);
             for (q, s) in sides {
-                b.box_(Mat::BASE, d, x + q + s * 0.07, mid, 0.12, h + 0.05, 0.42, hall.wall);
+                // Dowon (#25138, #47193): blue tiles with two narrow windows a bay.
+                if hall.bay.is_none() {
+                    b.box_(Mat::BASE, d, x + q + s * 0.07, mid, 0.12, h + 0.05, 0.42, hall.wall);
+                } else if j < n {
+                    for o in [1.3, 3.3] {
+                        b.box_(Mat::STEEL, d + o, axis(d + o) + q + s * 0.05, mid, 0.1, h * 0.82, 1.15, hall.glass);
+                    }
+                }
             }
         }
     }
@@ -919,7 +957,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
                 b.quad(Mat::STEEL, foot(i - 1), foot(i + 1), top(i + 1), top(i - 1), hall.glass, 1.);
             }
         }
-    } else {
+    } else if hall.bow.is_none() && hall.hip.is_none() && hall.float.is_none() && hall.head.is_none() {
         for t in [0.3, 0.68] {
             for k in [-0.2, 0.24] {
                 let d = a + (z - a) * t;
@@ -927,25 +965,50 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             }
         }
     }
-    // Jemulpo (#23351, #18977): a green glass drum with pale mullions.
+    // Jemulpo (#23351, #24556): a green glass drum with pale mullions, about a
+    // sixth of the length of the front.
     if let Some(color) = hall.drum {
         let d = (a + z) / 2.;
         let x = axis(d) + (l + r) / 2.;
         let y = hall.top + 0.34;
-        b.pole(Mat::STEEL, d, x, y + 2.4, 6.2, 4.8, color);
-        for h in [0., 1.6, 3.2, 4.8] {
-            b.pole(Mat::BASE, d, x, y + h + 0.08, 6.27, 0.16, 0xc9d2cd);
+        let (wide, tall) = (8.6, 8.2);
+        b.pole(Mat::STEEL, d, x, y + tall / 2., wide, tall, color);
+        for h in [0., 0.25, 0.5, 0.75, 1.] {
+            let rim = if h == 1. { hall.block.unwrap_or(0xc9d2cd) } else { 0x9fb5ae };
+            b.pole(Mat::BASE, d, x, y + h * tall + 0.08, wide + 0.07, 0.16, rim);
         }
-        for i in js::range(0., 20.) {
-            let t = i * PI / 10.;
-            b.box_(Mat::BASE, d + js::sin(t) * 6.22, x + js::cos(t) * 6.22, y + 2.4, 0.12, 4.8, 0.12, 0xc9d2cd);
+        for i in js::range(0., 24.) {
+            let t = i * PI / 12.;
+            b.box_(Mat::BASE, d + js::sin(t) * (wide + 0.02), x + js::cos(t) * (wide + 0.02), y + tall / 2., 0.1, tall, 0.1, 0x9fb5ae);
+        }
+    }
+    // Upright name on the pavement. The side and the distance are estimates.
+    if blade.is_some() {
+        let s = -c.dir;
+        let d = (a + z) / 2. + c.dir * ((z - a) / 2. - 4.);
+        let x = axis(d) + if s < 0. { l } else { r } + s * 7.5;
+        let at = b.coord(d, x, 0.);
+        if verge_land(c).is_none_or(|land| (land.planting_clear)(at.x, at.z, 1.)) {
+            pylon(b, blade, d, x, 7.6);
         }
     }
     // Name board on a frame, lettered towards both sides of the tracks.
-    if let Some(name) = name {
+    if let (Some(name), Some(color)) = (name, hall.disc) {
+        // One over each street front (#27806).
+        let d = (a + z) / 2. - c.dir * if hall.oriel.is_some() { 14. } else { 0. };
+        for x in [l + 1.1, r - 1.1] {
+            disc_sign(b, d, axis(d) + x, hall.top + 0.7, name, color, 0x3e7f93);
+        }
+    } else if let Some(name) = name {
         let d = (a + z) / 2.;
         let x = axis(d) + (l + r) / 2.;
-        let y = hall.top + 0.34 + hall.vault * 0.98 + 1.95;
+        let rise = match (hall.bow, hall.hip) {
+            _ if hall.vault > 0. => hall.vault,
+            (Some(_), _) => 4.1,
+            (None, Some(_)) => 2.7,
+            (None, None) => 0.,
+        };
+        let y = hall.top + 0.34 + rise * 0.98 + 1.95;
         b.box_(Mat::PAINT, d, x, y, 0.5, 2.5, 6.7, 0xc9cdcd);
         for s in [-1., 1.] {
             b.face(name, d, x + s * 0.272, y, 6.5, 2.4375, s * HALF, WHITE, 0.);
@@ -960,10 +1023,43 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let roads = [0., g0, s0, g0 - s0].map(|x| js::abs(x - m) + 3.3);
     let inside = js::max_of(roads.into_iter().chain(aprons.iter().flat_map(|p| [p.left, p.right]).map(|x| js::abs(x - m) + 0.5)));
     let free = |s: f64| js::max(inside, beside_yard(c, st, s));
+    // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
+    // Dowon (#25511, #25138) is tiled like the walls.
+    if let Some(corner) = hall.corner {
+        for (s, edge) in [(-1., l), (1., r)] {
+            let d = (a + z) / 2. + c.dir * s * ((z - a) / 2. - 6.);
+            let x = axis(d) + (edge - s * 5.4);
+            let y = hall.top + 1.3;
+            // Down to the street where rooms stand below.
+            let foot = if js::abs(edge) - free(s) < 12. { SLAB + 1.2 } else { -1.7 };
+            b.pole(FRONT_PANEL, d, x, (foot + y) / 2., 6.1, y - foot, corner);
+            for i in js::range(0., floors) {
+                b.pole(Mat::STEEL, d, x, SLAB + 1.3 + (i + 0.55) * storey, 6.13, storey * 0.34, hall.bay.unwrap_or(hall.glass));
+            }
+            b.pole(Mat::BASE, d, x, y + 0.1, 6.25, 0.22, 0xd9d6cf);
+        }
+    }
+    let centre = (a + z) / 2.;
     for (s, edge) in [(-1., l), (1., r)] {
         let near = free(s);
         if hall.porch.is_some() && edge * s >= near {
             barrel_stair(b, (a + z) / 2. + c.dir * 3.6, c.dir, edge - s * 0.15, s, SLAB + 1.16, hall, &axis, band);
+        }
+        if let Some(lift) = hall.lift.as_ref().filter(|_| edge * s >= near) {
+            lift_tower(b, centre - c.dir * 6.5, edge - s * 0.15, s, hall, lift, &axis);
+        }
+        if st.stop.code == "P157" && s == -c.dir {
+            byeongjeom_front(b, centre, edge, s, hall, &axis);
+        }
+        if hall.oriel == Some(s * c.dir) {
+            oriel(b, centre - c.dir * 14., edge - s * 0.15, s, SLAB + 1.16, hall, &axis);
+        }
+        if let Some(paint) = hall.brow {
+            brow(b, centre - c.dir * 20., edge - s * 0.15, s, hall, paint, &axis);
+        }
+        // Dujeong has its arch outside the yard but no rooms behind it.
+        if let Some(arch) = hall.arch.as_ref().filter(|_| edge * s > near) {
+            arch_front(b, centre, edge, s, arch, &axis, hall.glass, band);
         }
         if edge * s - near < 3.6 {
             continue;
@@ -973,8 +1069,24 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         if st.stop.code == "148" {
             bucheon_tiles(b, a + 0.8, z - 0.8, s * near, s, f, &axis);
         }
+        if let Some(glass) = hall.mouth {
+            front_mouth(b, centre - c.dir * 13., edge - s * 0.5, s, glass, &axis, band);
+            continue;
+        }
         sweep(Mat::STEEL, a + 2., z - 2., &[P(edge - s * 0.45, -1.7), P(edge - s * 0.45, 1.2)], hall.glass, 1.);
-        hall_front(b, a + 0.8, z - 0.8, edge - s * 0.45, s, hall, &axis, band);
+        // A front of its own carries the name instead.
+        let (bowed, swept) = (hall.bowed == Some(s * c.dir), hall.swept == Some(s * c.dir));
+        let common = hall.block.is_none() && hall.arch.is_none() && !bowed && !swept;
+        hall_front(b, a + 0.8, z - 0.8, edge - s * 0.45, s, hall, &axis, band.filter(|_| common));
+        if bowed {
+            bowed_front(b, centre, edge, s, (z - a) / 2. - 2., hall, &axis, band);
+        }
+        if swept {
+            swept_roof(b, centre, edge, s, -s * c.layout_sign(st.d), (z - a) / 2. - 1., hall, &axis, band);
+        }
+        if let Some(paint) = hall.block {
+            front_block(b, centre, edge, s, hall, paint, &axis, band);
+        }
         let awning = [P(edge - s * 0.45, 1.5), P(edge + s * 1.1, 1.5), P(edge + s * 1.1, 1.85), P(edge - s * 0.45, 1.85)];
         sweep(Mat::BASE, a + 1., z - 1., &awning, hall.stripe, 1.);
     }
@@ -1293,6 +1405,15 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         }
         if below {
             stairs(b, st, x, f, labels, false, VALLEY + 0.4, st.d);
+            if let Some(tiles) = well_tiles(id) {
+                let square = platform_finish::Wall::Square;
+                for s in [-1., 1.] {
+                    for (o, low) in [(1.045, f - 5.9), (1.222, f)] {
+                        let side = [P(x + s * o, low), P(x + s * o, f + 1.04)];
+                        b.sweep(square.material(), st.d - 7., st.d + 7., &side, tiles, square.pitch(), 3.5);
+                    }
+                }
+            }
             // Tiled parapet around the opening, Bupyeong and Juan photographs.
             if under {
                 for s in [-1., 1.] {
@@ -1359,6 +1480,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 for u in rows {
                     post(b, d, x + u, f, top, &look, labels, flat, stout == Some(d));
                 }
+                // Seodongtan (#25522, #30609): grey stone plinths under the posts.
+                if id == "P157-1" {
+                    for u in rows {
+                        b.box_(Mat::GRANITE, d, x + u, f + 0.1, 0.86, 0.2, 0.86, 0x85868a);
+                    }
+                }
                 if i % 4. == 1. && !stair && basket_stop(id) {
                     litter_basket(b, d - 0.62, x + if lone { 0. } else { row }, f);
                 }
@@ -1382,10 +1509,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let first = (a + z) / 2. - (count - 1.) * step / 2.;
         // The shop takes the free bay nearest to the ninth, clear of the stairs.
         let shop = shop_of(id).filter(|_| fence == 0.);
-        let stall = shop.as_ref().and_then(|_| {
-            let free = js::upto(0., count, 1.).filter(|&i| !busy(first + i * step, 3.4) && i != 13.);
-            free.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)))
-        });
+        let room = room_stop(id) && fence == 0.;
+        let bays = js::upto(0., count, 1.).filter(|&i| (shop.is_some() || room) && !busy(first + i * step, 3.4) && i != 13.);
+        let stall = bays.min_by(|p, q| js::abs(p - 9.).total_cmp(&js::abs(q - 9.)));
         let seat_inset = wall_seats(id);
         for i in js::upto(0., count, 1.) {
             let d = first + i * step;
@@ -1403,7 +1529,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             };
             let kind = i % 4.;
             if i == 13. && vending_stop(id) && fence == 0. {
-                vending_pair(b, d, x, -side, f);
+                vending_pair(b, d, x, -side, f, id == "160");
+            } else if room && stall == Some(i) {
+                island_room(b, d, x, f);
             } else if let Some(shop) = shop.as_ref().filter(|_| stall == Some(i)) {
                 platform_shop(b, d, x, f, shop);
             } else if kind == 1. || kind == 3. {
@@ -1427,7 +1555,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 continue;
             }
             if let Some(guide) = labels.boards.as_ref().filter(|_| kind == 2.) {
-                hang_guide(b, guide, d, x, w, side, y, soffit, flat);
+                hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
             } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
                 let screen = labels.boards.is_some() || i % 8. == 2.;
                 let sign = if screen { labels.led } else { labels.platform };
@@ -1440,8 +1568,18 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
         }
     }
+    if id == "154" {
+        let m = middle(c, st.d);
+        let (s0, g0) = (siding_at(c, st.d), gap_at(c, st.d));
+        let roads = [0., g0, s0, g0 - s0].map(|x| js::abs(x - m) + 4.4);
+        let out = js::max_of(roads.into_iter().chain(aprons.iter().flat_map(|p| [p.left, p.right]).map(|x| js::abs(x - m) + 1.6)));
+        for s in [-1., 1.] {
+            dongam_front(b, st.d, s * out, s, &|d| middle(c, d), labels.roof_name, labels.line1_entrance);
+        }
+    }
     if let Some(hall) = hall {
-        hall_over(b, st, hall, aprons, f, Over { name: labels.roof_name, band: labels.line1_entrance, upper: upper.as_deref() });
+        let over = Over { name: labels.roof_name, band: labels.line1_entrance, blade: labels.pylon, upper: upper.as_deref() };
+        hall_over(b, st, hall, aprons, f, over);
     } else {
         under_station(b, st, aprons, labels.pole, labels.roof_name, labels.line1_entrance);
     }

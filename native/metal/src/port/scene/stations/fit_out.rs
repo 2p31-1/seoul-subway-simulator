@@ -337,10 +337,6 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
 pub fn mirrors(b: &Batch, d: f64) -> bool {
     floor_finish(&b.course.line.code, &b.course.nearest(d).stop.code, false) == GLOSS_PAVING
 }
-/// A ceiling light mirrored in the polished floor, fixed below its lamp.
-pub fn glint(b: &Batch, d: f64, x: f64, f: f64, w: f64, l: f64) {
-    b.face(Mat::REFLECTION, d, x, f + 0.021, w * 1.25, l * 0.8, 0., tint(0xffffff, 5.), -HALF);
-}
 
 /// Piers between the tracks, under the beam.
 pub fn piers(b: &Batch, line: &Along, axis: f64, y: f64, end: f64) {
@@ -540,13 +536,6 @@ impl Side<'_> {
         let lit = |(lo, hi): (f64, f64), u: f64, v: f64| {
             b.sweep(Mat::LIGHT, lo, hi, &[P3(x(u), roof, 0.8), P3(x((u + v) / 2.), roof, 1.), P3(x(v), roof, 0.82)], pale, 1., 2.1);
         };
-        let f = roof - 3.55;
-        let gloss = mirrors(b, at(0.));
-        if gloss && style != Hood::Flat {
-            // The unbroken light over the doors lies as one pale streak on the stone.
-            let (lo, hi) = line.run(-end + 0.3, end - 0.3);
-            b.sweep(Mat::REFLECTION, lo, hi, &[P(x(1.06), f + 0.021), P(x(1.4), f + 0.021)], tint(0xffffff, 3.), 0.34, 3.2);
-        }
         let whole = line.run(-end, end);
         lit(whole, from, inner);
         for (p, q) in bays {
@@ -648,15 +637,6 @@ impl Side<'_> {
                     continue;
                 }
                 let (d, q) = (at(t), x(u));
-                if gloss {
-                    let (w, l) = match kind {
-                        Lamp::Disc => (0.3, 0.34),
-                        Lamp::Square => (0.57, 0.8),
-                        Lamp::Cross => (1.24, 0.3),
-                        Lamp::Long => (0.3, 1.5),
-                    };
-                    glint(b, d, q, f, w, l);
-                }
                 match kind {
                     Lamp::Disc => b.pole(Mat::LAMP, d, q, roof - 0.008, 0.11, 0.02, 0xf4f6ff),
                     Lamp::Square => {

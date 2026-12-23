@@ -481,7 +481,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
         // The platforms opposite stand against the wall.
         let second = ["K5", "K6", "K7"].iter().any(|line| key.starts_with(line));
-        let mixed = second && matches!(name, "강동" | "광명사거리" | "새절");
+        // Suseo is the same towards Daehwa, with the third road behind the island.
+        let mixed = second && matches!(name, "강동" | "광명사거리" | "새절") || key == "K3" && name == "수서";
         let isle = mixed && dir == if name == "새절" { 1. } else { -1. };
         let mut siding = if second && sig == "RPRPR" || key == "Ka" && matches!(code, "I112" | "I138") {
             Some("middle")
@@ -610,7 +611,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Gaehwa's platform is offset from its stop, see platform_reach. Both
         // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
         // 7.5 m (A-102 and A-103).
-        let eight_cars = gimpo || nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n));
+        // The Gyeonggang line was built for six cars but runs four: cab video
+        // y1SC3C0GhiI shows some 40 m of platform ahead of the stopped train at
+        // Chowol. Take the open stations' mapped 144 m. Shinbundang's first
+        // section has eight-car platforms for its six-car trains. Cab video
+        // te6Zs1Dt26g (276, 408, 546 and 1119 s) shows about a car's length of
+        // them ahead. Those from Migeum on end with the train.
+        let eight_cars = gimpo
+            || nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n))
+            || key == "Kg" && matches!(code, "D07" | "D08" | "D09" | "D11");
         let eungbong = on_river("K115");
         let platform_length = if seobinggo {
             Some(206.)
@@ -622,6 +631,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(220.)
         } else if eight_cars {
             Some(165.)
+        } else if kh && !outside[j] {
+            Some(144.)
         } else {
             None
         };
@@ -737,20 +748,21 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let source = if key == "K9X" { "K9" } else { key };
             let mut marks = PORTALS.get(&format!("{source} {code} {}", next.code)).cloned();
             // The Choweol tunnel tag ends at the station building, before
-            // the covered platforms. Daylight returns just east of the stop.
+            // the covered platforms. Cab views 8604 to 8606 show daylight right behind
+            // the eastern end of the platforms, about 75 m from the stop.
             if let Some(marks) = marks.as_mut().filter(|_| kh) {
                 if name == "초월" {
                     if next.name == "경기광주" {
                         marks.splice(..2, [1.]);
                     } else {
-                        marks.splice(..1, [1., 0.019]);
+                        marks.splice(..1, [1., 0.0054]);
                     }
                 }
                 if next.name == "초월" {
                     if name == "경기광주" {
                         marks.pop();
                     } else {
-                        marks.push(0.981);
+                        marks.push(0.9742);
                     }
                 }
             }
@@ -1017,7 +1029,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.7
         } else if key == "Kc" && name == "지평" {
             6.2
-        } else if key == "K3" && name == "충무로" {
+        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {
             11.4
         } else if key == "Kp" && island {
             10.

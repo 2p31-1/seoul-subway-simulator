@@ -417,7 +417,11 @@ impl Heights {
         let Proportions { side, tube_r, cy, .. } = proportions(c);
         let tube = is_tube(c, d);
         let centre = if tube { 0. } else { gap_at(c, d) / 2. };
-        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + side + 0.2 - js::min(0., siding_at(c, d)) };
+        // At Chowol the ground falls below the platforms before the exit.
+        let st = c.nearest(d);
+        let chowol = c.line.code == "Kh" && js::abs(d - st.d) <= st.half + 3.;
+        let platforms = if chowol { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 } else { 0. };
+        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + js::max(platforms, side + 0.2 - js::min(0., siding_at(c, d))) };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
@@ -765,7 +769,7 @@ pub struct SeoulLand {
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
-        let cover = data.cover.clone();
+        let cover = if c.line.code == "Kk" { data.water.everline().clone() } else { data.cover.clone() };
         let mut nodes = TerrainNodes::new();
         gyeongwon_cutting(c, &mut nodes);
         if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.code == "K113") {
@@ -914,6 +918,7 @@ impl SeoulLand {
             || neighbour_mapped(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
+            || super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)
             || guro_right_of_way(c, cx, cz)
             || super::geumjeong::geumjeong_mapped(c, cx, cz)
             || super::stations::arex_halls::arex_mapped_siding(c, cx, cz)

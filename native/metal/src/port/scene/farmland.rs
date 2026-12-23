@@ -148,6 +148,60 @@ pub fn farm_lots(
     lots
 }
 
+// Vinyl houses on the low fields north of the bank between Daegok and Hwajeong,
+// cab view yHWBW80aEOk 207-240 s. The video shows blocks of long pale roofs
+// from the fields up to the expressway. Each block is an estimate. The middle
+// line of the belt runs beside the track, `REACH` to either side of it.
+const BELT: [[f64; 2]; 6] = [[-14420., -7390.], [-14250., -7380.], [-14120., -7420.], [-14000., -7510.], [-13900., -7630.], [-13830., -7710.]];
+const REACH: f64 = 88.;
+pub fn daegok_lots(
+    tiles: &Cover, tile: (i32, i32), height: impl Fn(f64, f64) -> f64, clear: impl Fn(f64, f64, f64) -> bool,
+) -> Vec<Farm> {
+    let (c, s) = (FIELD_COS, FIELD_SIN);
+    let mut lots = vec![];
+    let (x0, z0) = (tile.0 as f64 * 250., tile.1 as f64 * 250.);
+    if x0 + 250. < -14520. || x0 > -13720. || z0 + 250. < -7820. || z0 > -7280. {
+        return lots;
+    }
+    let beside = |x: f64, z: f64| {
+        let part = |p: &[[f64; 2]]| {
+            let ([p, q], [u, v]) = (p[0], p[1]);
+            let (dx, dz) = (u - p, v - q);
+            let t = js::max(0., js::min(1., ((x - p) * dx + (z - q) * dz) / (dx * dx + dz * dz)));
+            js::hypot(&[x - p - dx * t, z - q - dz * t])
+        };
+        js::min_of(BELT.windows(2).map(part))
+    };
+    let (min, max) = (c * x0 - s * (z0 + 250.), c * (x0 + 250.) - s * z0);
+    let (lo, hi) = (((s * x0 + c * z0) / 70.).floor() as i32, ((s * (x0 + 250.) + c * (z0 + 250.)) / 70.).floor() as i32);
+    for v in lo..=hi {
+        for u in ((min / 32.).floor() as i32..).take_while(|&u| u as f64 <= max / 32.) {
+            let (a, b) = ((u as f64 + 0.5) * 32., (v as f64 + 0.5) * 70.);
+            let (x, z) = (c * a + s * b, -s * a + c * b);
+            if x < x0 || x >= x0 + 250. || z < z0 || z >= z0 + 250. || beside(x, z) > REACH {
+                continue;
+            }
+            let rng = random((imul(v, 92989) ^ imul(u, 78571)) as f64);
+            if rng.next() < 0.22 {
+                continue;
+            }
+            let length = 48. + (rng.next() * 10.).floor();
+            let r = length / 2.;
+            let [e, f] = [-1., 1.].map(|e| height(x + e * s * r, z + e * c * r));
+            let (y, pitch) = ((e + f) / 2., (f - e) / length);
+            let fits = |k: i32, t: i32| {
+                let (p, q) = ((k * 12) as f64, t as f64 * r / 3.);
+                let (tx, tz) = (x + p * c + q * s, z - p * s + q * c);
+                js::abs(height(tx, tz) - y - pitch * q) <= 0.95 && tiles.at(tx, tz) != 2 && clear(tx, tz, 5.)
+            };
+            if js::abs(pitch) < 0.045 && (-1..=1).all(|k| (-3..=3).all(|t| fits(k, t))) {
+                lots.push(Farm { x, z, y, length, rows: 3, pitch, style: 0.2 + rng.next() * 0.8 });
+            }
+        }
+    }
+    lots
+}
+
 /// Eight low ridges per 12 m square. The 1.5 m spacing matches the rows
 /// drawn in the ground shader beyond the detailed scenery radius.
 fn vegetable_beds() -> Geometry {
@@ -225,8 +279,10 @@ pub fn farm_structures(
     b: &Batch, tiles: &Cover, tile: (i32, i32), height: impl Fn(f64, f64) -> f64, clear: impl Fn(f64, f64, f64) -> bool,
 ) {
     plant_beds(b, tiles, tile, &height, &clear);
-    for farm in farm_lots(tiles, tile, &height, &clear) {
-        hoop_houses(b, &farm);
+    let vinyl = daegok_lots(tiles, tile, &height, &clear);
+    let near = |p: &Farm| vinyl.iter().any(|q| js::hypot(&[p.x - q.x, p.z - q.z]) < 62.);
+    for farm in farm_lots(tiles, tile, &height, &clear).iter().filter(|p| !near(p)).chain(&vinyl) {
+        hoop_houses(b, farm);
     }
 }
 

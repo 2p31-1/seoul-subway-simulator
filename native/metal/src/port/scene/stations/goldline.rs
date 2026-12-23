@@ -121,6 +121,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Gochon: square lights down the middle, dark cross bands on the floor.
         "G108" => Fit {
+            cabinet_bench: true,
             floor: 0xc6c3bc,
             pads: true,
             inlay: Some((Inlay::Bands, 0x6a6a6b)),

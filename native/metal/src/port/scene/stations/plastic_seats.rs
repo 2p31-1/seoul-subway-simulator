@@ -205,7 +205,7 @@ fn prism(top: f64) -> Arc<Geometry> {
             .bound(),
     )
 }
-static EIGHT: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(1.));
+pub static EIGHT: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(1.));
 static TAPER: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(0.62));
 
 pub const STONE: Mat = mat("stone-post");
@@ -397,6 +397,7 @@ pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
         ("K4", "437" | "441") => 0xb98a55,
         ("K4", "438") => 0xb87f45,
         ("K4", "439") => 0xb9673a,
+        ("K4", "446") => 0xc0632c,
         ("K4", "447") => 0xb98a52,
         ("K4", "449") => 0x7c4430,
         ("K4", "453") => 0xb9552f,
@@ -425,6 +426,8 @@ enum Frame {
     Cubes,
     /// A long stone shelf along the wall.
     Ledge,
+    /// Timber top on one wooden box.
+    Box,
 }
 /// The seat and its frame, by colour.
 fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
@@ -441,10 +444,12 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "341") => (Frame::Iron, 0x7c2f2a, 0x2b2426),
         ("K3", "346") => (Frame::Iron, 0x33363a, 0x4d4335),
         ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
+        ("K4", "450") => (Frame::Box, 0x8a6248, 0xc7a988),
         ("K4", "422") => (Frame::Fold, 0xb0622f, 0xb0622f),
         ("K3", "347") => (Frame::Slats, 0x8f6240, 0x8f9395),
         ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
+        ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
         _ => return None,
     })
 }
@@ -497,6 +502,13 @@ fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64
                 b.box_(Mat::PAINT, d + q, x, f + 0.1, 0.62, 0.2, 0.2, frame);
                 b.box_(Mat::PAINT, d + q, x, f + 0.29, 0.3, 0.19, 0.18, frame);
             }
+        }
+        Frame::Box => {
+            for q in [-0.15, 0., 0.15] {
+                b.box_(Mat::PAINT, d, x + q, f + 0.42, 0.135, 0.05, long, seat);
+            }
+            b.box_(Mat::PAINT, d, x, f + 0.2, 0.4, 0.39, 0.95, frame);
+            b.box_(Mat::PAINT, d, x, f + 0.025, 0.44, 0.05, 1., seat);
         }
         Frame::Fold => {
             b.box_(Mat::PAINT, d, x, f + 0.43, 0.46, 0.045, long, seat);

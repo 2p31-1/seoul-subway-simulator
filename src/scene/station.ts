@@ -1510,13 +1510,13 @@ export class Station {
     const station=stationKey(this.c.line.code,this.st.stop.code),slab=slabSeats[station]
     if(wallSeat(b,station,d,x,s,f))return
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
-    if((this.outdoor&&slabRoute(this.c.line.code)||this.c.line.code==='Kc')&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if((this.outdoor&&slabRoute(this.c.line.code)||this.c.line.code==='Kc')&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench??(this.c.line.code==='Kh'?0x9a5a35:undefined))
     if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
     if(uLineHall(this.c.line.code,this.st.stop.code))return uLineSeats(b,d,x,s,f)
     // Benches of the open stairs stand below their flights (ui-atrium.ts).
     if(this.hall?.open&&d>this.hall.well[0]&&d<this.hall.well[1])return
-    if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench??(this.c.line.code==='Kh'?0x9a5a35:undefined))
+    if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

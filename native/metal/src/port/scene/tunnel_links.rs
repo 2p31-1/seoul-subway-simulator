@@ -1,0 +1,110 @@
+//! src/scene/tunnel-links.ts
+//!
+//! Crossovers inside the tunnels of the Goldline and Line 9.
+use crate::course::Course;
+use crate::js;
+use crate::material::Mat;
+use crate::scene::geometry::{Batch, P, Sweep};
+use crate::scene::turnout::{junction, rail_centre};
+use crate::scene::way::gap_at;
+
+/// A road between two others, along `axis` from `start` to `end`.
+pub struct TunnelLink<'a> {
+    pub start: f64,
+    pub end: f64,
+    pub main: Box<dyn Fn(f64) -> f64 + 'a>,
+    pub other: Box<dyn Fn(f64) -> f64 + 'a>,
+    pub axis: Box<dyn Fn(f64) -> f64 + 'a>,
+    pub low: f64,
+    pub high: f64,
+}
+/// A crossover between the two roads of a tunnel. `road` is the direction of
+/// travel of the road it leaves at `start`; it joins the other one at `end`.
+pub fn tunnel_link(c: &Course, start: f64, end: f64, road: f64) -> TunnelLink<'_> {
+    let main = move |d: f64| if c.dir == road { 0. } else { gap_at(c, d) };
+    let other = move |d: f64| gap_at(c, d) - main(d);
+    let axis = move |d: f64| {
+        let t = js::min(1., js::max(0., (d - start) / (end - start)));
+        main(d) + (other(d) - main(d)) * t * t * (3. - 2. * t)
+    };
+    TunnelLink {
+        start,
+        end,
+        main: Box::new(main),
+        other: Box::new(other),
+        axis: Box::new(axis),
+        low: js::min(start, end),
+        high: js::max(start, end),
+    }
+}
+/// Rails, blades and bearers of a road that joins `main` to `other`. A stub
+/// has blades at its start only.
+pub fn draw_link(b: &Batch, a: f64, z: f64, link: &TunnelLink, stub: bool) {
+    let &TunnelLink { start, end, ref main, ref other, ref axis, low, high } = link;
+    let w = rail_centre(b.course.line.train.gauge);
+    if start >= a && start < z {
+        junction(b, start, end, main, axis);
+    }
+    if !stub && end >= a && end < z {
+        junction(b, end, start, other, axis);
+    }
+    // The blades take over where the heads would run into the main rails.
+    let from = js::max(a, low + 4.);
+    let to = js::min(z, high - 4.);
+    if to > from {
+        for x in [-w, w] {
+            b.sweep_with(
+                Mat::STEEL,
+                from,
+                to,
+                &[
+                    P(x - 0.061, -0.157),
+                    P(x - 0.031, -0.09),
+                    P(x - 0.031, -0.02),
+                    P(x + 0.031, -0.02),
+                    P(x + 0.031, -0.09),
+                    P(x + 0.061, -0.157),
+                ],
+                0x86563b,
+                1.,
+                1.,
+                Sweep { shift: Some(axis), banked: true, ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::CHROME,
+                from,
+                to,
+                &[P(x - 0.034, -0.02), P(x - 0.033, -0.002), P(x + 0.033, -0.002), P(x + 0.034, -0.02)],
+                0xb5aca0,
+                1.,
+                1.,
+                Sweep { shift: Some(axis), banked: true, ..Default::default() },
+            );
+        }
+    }
+    // Timber bearers lie across the slab under the whole link.
+    for d in js::upto(js::ceil(js::max(a, low) / 0.625) * 0.625, js::min(z, high), 0.625) {
+        let x = axis(d);
+        let near = if js::abs(x - main(d)) < js::abs(x - other(d)) { main(d) } else { other(d) };
+        b.box_(Mat::SLEEPER, d, (x + near) / 2., -0.263, js::abs(x - near) + 2.4, 0.23, 0.24, 0x6d5a49);
+    }
+}
+// Line 9, rear view of WzyIQzoJ_NM. At 5:42 a crossover leaves the road for
+// Gaehwa just east of Eonju; at 0:33 and 0:36 the point machines of both roads
+// lie at both ends of the pair west of Sports Complex. Metres run from the
+// station towards VHS Medical Center, timed against the platforms.
+const NINE: [(&str, f64, f64); 3] = [("926", 105., 155.), ("930", -205., -255.), ("930", -255., -205.)];
+pub fn line_nine_links(c: &Course) -> Vec<TunnelLink<'_>> {
+    if !c.line.code.starts_with("K9") {
+        return vec![];
+    }
+    let link = |&(code, start, end): &(&str, f64, f64)| {
+        let s = c.stations.iter().find(|v| v.stop.code == code)?;
+        Some(tunnel_link(c, s.d + c.dir * start, s.d + c.dir * end, -1.))
+    };
+    NINE.iter().filter_map(link).collect()
+}
+/// Offsets of the links at `d`, for the sound of the points.
+pub fn link_axes(c: &Course, d: f64) -> Vec<f64> {
+    line_nine_links(c).iter().filter(|l| d >= l.low && d <= l.high).map(|l| (l.axis)(d)).collect()
+}

@@ -30,12 +30,17 @@ enum Rib {
     Truss,
     Tube,
 }
-/// Drink machines: the red Gyeongchun stand or two plain ones.
+/// Drink machines: a red or amber Gyeongchun stand, or two in these colours.
 #[derive(Clone, Copy)]
 enum Machines {
     Red,
-    Steel,
+    Amber,
+    Two([u32; 2]),
 }
+/// A steel machine beside a cream one.
+const STEEL: Option<Machines> = Some(Machines::Two([0xb9bec1, 0xe0dcae]));
+const RED: Option<Machines> = Some(Machines::Red);
+const AMBER: Option<Machines> = Some(Machines::Amber);
 #[derive(Clone, Copy)]
 enum Shape {
     /// Eave, rise and overhang.
@@ -79,7 +84,7 @@ pub struct Roof {
     machines: Option<Machines>,
     /// Columns stand in the outside wall and leave the platform clear.
     pub wall_posts: bool,
-    /// Slim steel posts in a stainless sleeve, and a blue rail along the wall.
+    /// Lamp posts that end below the roof, and a blue rail along the wall.
     pub mast: bool,
     /// One segment of the profile lined with flat panels: index and colour.
     soffit: Option<(usize, u32)>,
@@ -95,6 +100,8 @@ pub struct Roof {
     skirt: Option<u32>,
     /// Flared cone around the foot of a round column.
     cone: Option<u32>,
+    /// Radius of the round columns, where it differs from 0.19 m.
+    pub shaft: Option<f64>,
     /// Mirror-finished stainless cladding.
     pub polished: bool,
     /// Four tubes tied by diagonals replace the single column.
@@ -148,6 +155,7 @@ const fn roof(h: f64, shape: Shape, rib: Rib) -> Roof {
         cap: false,
         skirt: None,
         cone: None,
+        shaft: None,
         polished: false,
         lattice: false,
         tubes: false,
@@ -197,22 +205,22 @@ impl Shape {
 fn gyeongchun(id: &str) -> Option<Roof> {
     Some(match id {
         "K120" => Roof { pair: Some(2.85), wide: true, skirt: Some(0x94806a), booth: Some(0x1f66a8), ..roof(5.3, Barrel(5.35, 1.25, 0.5), Rib::Beam) },
-        "P124" => Roof { hung: true, rim: Some(0x4fa184), tubes: true, sky: Some((5, 2.4, 5)), wall: Some(5.68), booth: Some(0x2c4f7c), ..roof(5.35, Vaulted(1.25, 8.15, 5.72, 0.1, 1.), Rib::Beam) },
-        "P125" => Roof { pair: Some(1.6), wide: true, hung: true, tie: true, windows: true, block: Some(0xbab5aa), booth: Some(0x9db4b0), ..roof(5.55, Vaulted(1.9, 8.3, 5.7, 3.75, 1.8), Rib::Tube) },
-        "P126" => Roof { booth: Some(0xa3b9b0), ..roof(5.05, Bent(5.82, 5.16, 5.82, 0.5), Rib::Beam) },
-        "P127" => Roof { hung: true, wall: Some(5.7), mast: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
-        "P128" => Roof { machines: Some(Machines::Red), hung: true, sky: Some((1, 1.35, 7)), windows: true, tie: true, booth: Some(0x86b7a8), ..roof(5.55, Vaulted(1.35, 8.35, 6.95, 3.75, 1.8), Rib::Beam) },
-        "P130" => Roof { twin: true, booth: Some(0x5fa39f), ..roof(5., Barrel(5.02, 1.02, 0.55), Rib::Truss) },
-        "P131" => Roof { booth: Some(0x9fb3b4), ..roof(4.95, Barrel(4.98, 1., 0.55), Rib::Beam) },
-        "P132" => Roof { booth: Some(0x8fb0bb), lattice: true, ..roof(5., Bent(5.68, 5.1, 5.68, 0.7), Rib::Beam) },
+        "P124" => Roof { machines: AMBER, hung: true, rim: Some(0x4fa184), tubes: true, sky: Some((5, 2.4, 5)), wall: Some(5.68), booth: Some(0x2c4f7c), ..roof(5.35, Vaulted(1.25, 8.15, 5.72, 0.1, 1.), Rib::Beam) },
+        "P125" => Roof { shaft: Some(0.27), machines: STEEL, pair: Some(1.6), wide: true, hung: true, tie: true, windows: true, block: Some(0xbab5aa), booth: Some(0x9db4b0), ..roof(5.55, Vaulted(1.9, 8.3, 5.7, 3.75, 1.8), Rib::Tube) },
+        "P126" => Roof { machines: STEEL, booth: Some(0xa3b9b0), ..roof(5.05, Bent(5.82, 5.16, 5.82, 0.5), Rib::Beam) },
+        "P127" => Roof { hung: true, wall: Some(5.7), mast: true, tubes: true, ..roof(5.4, Vaulted(0.95, 8.3, 5.74, 0.12, 2.1), Rib::Truss) },
+        "P128" => Roof { shaft: Some(0.3), machines: RED, hung: true, sky: Some((1, 1.35, 7)), windows: true, tie: true, booth: Some(0x86b7a8), ..roof(5.55, Vaulted(1.35, 8.35, 6.95, 3.75, 1.8), Rib::Beam) },
+        "P130" => Roof { machines: AMBER, twin: true, booth: Some(0x5fa39f), ..roof(5., Barrel(5.02, 1.02, 0.55), Rib::Truss) },
+        "P131" => Roof { shaft: Some(0.24), booth: Some(0x9fb3b4), ..roof(4.95, Barrel(4.98, 1., 0.55), Rib::Beam) },
+        "P132" => Roof { machines: AMBER, booth: Some(0x8fb0bb), lattice: true, ..roof(5., Bent(5.68, 5.1, 5.68, 0.7), Rib::Beam) },
         "P133" => Roof { skirt: Some(0x4f9ea2), booth: Some(0x2f5f95), ..roof(4.98, Barrel(5.02, 0.72, 0.4), Rib::Beam) },
-        "P134" => Roof { machines: Some(Machines::Red), hung: true, tie: true, booth: Some(0x55b3ae), ..roof(5.3, Points(|e| vec![P(0.62, 7.12), P(e.near - 2.1, 7.06), P(e.near, 6.86), P((e.near + e.post) / 2., 6.6), P(e.post, 6.28), P((e.far + e.post) / 2., 5.92), P(e.far - 0.35, 5.56), P(e.far + 0.25, 5.2), P(e.far + 0.42, 4.86)]), Rib::Beam) },
+        "P134" => Roof { machines: RED, hung: true, tie: true, booth: Some(0x55b3ae), ..roof(5.3, Points(|e| vec![P(0.62, 7.12), P(e.near - 2.1, 7.06), P(e.near, 6.86), P((e.near + e.post) / 2., 6.6), P(e.post, 6.28), P((e.far + e.post) / 2., 5.92), P(e.far - 0.35, 5.56), P(e.far + 0.25, 5.2), P(e.far + 0.42, 4.86)]), Rib::Beam) },
         "P135" => Roof { wall: Some(4.98), wall_posts: true, ..roof(4.95, Barrel(5., 1.05, 0.35), Rib::Beam) },
-        "P136" => Roof { hung: true, forks: true, booth: Some(0x2f5f95), ..roof(5.5, Vaulted(0., 7.75, 5.75, 0.75, 2.2), Rib::Truss) },
-        "P137" => Roof { machines: Some(Machines::Red), hung: true, sky: Some((0, 2.2, 0)), arches: true, booth: Some(0x3f8d70), ..roof(5.5, Points(|e| vec![P(1.15, 7.5), P(e.near - 2.5, 7.32), P(e.near, 6.98), P((e.near + e.post) / 2., 6.72), P(e.post, 6.42), P((e.far + e.post) / 2., 6.3), P(e.far + 0.1, 6.2)]), Rib::Tube) },
-        "P138" => Roof { booth: Some(0x33517c), ..roof(4.95, Bent(5.02, 6., 5.02, 0.75), Rib::Beam) },
-        "P139" => Roof { machines: Some(Machines::Red), hung: true, crown: Some(0x7c9c4c), wall: Some(6.3), cladding: true, ..roof(5.75, Vaulted(1.1, 8.35, 6.35, 0.1, 1.), Rib::Beam) },
-        "P140" => Roof { machines: Some(Machines::Red), booth: Some(0x7fae95), ..roof(5., Barrel(5.04, 1.1, 0.5), Rib::Beam) },
+        "P136" => Roof { shaft: Some(0.28), machines: STEEL, hung: true, forks: true, booth: Some(0x2f5f95), ..roof(5.5, Vaulted(0., 7.75, 5.75, 0.75, 2.2), Rib::Truss) },
+        "P137" => Roof { shaft: Some(0.24), machines: RED, hung: true, sky: Some((0, 2.2, 0)), arches: true, booth: Some(0x3f8d70), ..roof(5.5, Points(|e| vec![P(1.15, 7.5), P(e.near - 2.5, 7.32), P(e.near, 6.98), P((e.near + e.post) / 2., 6.72), P(e.post, 6.42), P((e.far + e.post) / 2., 6.3), P(e.far + 0.1, 6.2)]), Rib::Tube) },
+        "P138" => Roof { shaft: Some(0.24), booth: Some(0x33517c), ..roof(4.95, Bent(5.02, 6., 5.02, 0.75), Rib::Beam) },
+        "P139" => Roof { machines: RED, booth: Some(0x4f8a7f), hung: true, crown: Some(0x7c9c4c), wall: Some(6.3), cladding: true, ..roof(5.75, Vaulted(1.1, 8.35, 6.35, 0.1, 1.), Rib::Beam) },
+        "P140" => Roof { shaft: Some(0.28), machines: RED, booth: Some(0x7fae95), ..roof(5., Barrel(5.04, 1.1, 0.5), Rib::Beam) },
         _ => return None,
     })
 }
@@ -223,12 +231,12 @@ fn jungang(id: &str) -> Option<Roof> {
         "K127" => Roof { hung: true, crown: Some(0x9c8f7e), sky: Some((0, 5.4, 0)), clear: &[4], soffit: Some((3, 0xdcc9ae)), wall: Some(6.1), wall_posts: true, raking: true, ..roof(5.7, Points(|e| vec![P(0.95, 7.95), P(3.9, 7.75), P(e.far - 3.2, 7.2), P(e.far - 1.7, 5.75), P(e.far + 0.1, 6.15)]), Rib::Beam) },
         "K128" => Roof { sky: Some((5, 2.6, 5)), booth: Some(0xb4c6c4), ..roof(5., Barrel(5.05, 1.12, 0.6), Rib::Truss) },
         "K129" => Roof { sky: Some((0, 2.4, 0)), limbs: true, pair: Some(0.78), windbreak: Some(0x7fb79c), ..roof(5.35, Bent(6.02, 5.6, 6.02, 0.8), Rib::Beam) },
-        "K130" => Roof { machines: Some(Machines::Steel), booth: Some(0x24508e), ..roof(4.98, Barrel(5.02, 0.95, 0.6), Rib::Beam) },
+        "K130" => Roof { machines: STEEL, booth: Some(0x24508e), ..roof(4.98, Barrel(5.02, 0.95, 0.6), Rib::Beam) },
         "K131" => roof(4.98, Barrel(5.02, 0.9, 0.6), Rib::Beam),
-        "K132" => Roof { machines: Some(Machines::Steel), ..roof(4.98, Barrel(5.02, 0.72, 0.6), Rib::Beam) },
+        "K132" => Roof { machines: STEEL, ..roof(4.98, Barrel(5.02, 0.72, 0.6), Rib::Beam) },
         "K133" => roof(4.98, Barrel(5.02, 0.82, 0.6), Rib::Beam),
         "K134" => Roof { wall: Some(4.95), wall_posts: true, ..roof(4.92, Points(|e| vec![P(e.near - 0.45, 5.72), P((e.near + e.far) / 2., 5.36), P(e.far + 0.1, 4.98)]), Rib::Beam) },
-        "K135" => Roof { machines: Some(Machines::Steel), booth: Some(0xb9c6c6), ..roof(4.98, Barrel(5.04, 1., 0.7), Rib::Beam) },
+        "K135" => Roof { machines: STEEL, booth: Some(0xb9c6c6), ..roof(4.98, Barrel(5.04, 1., 0.7), Rib::Beam) },
         "K136" => Roof { booth: Some(0x2a5f9e), ..roof(4.98, Barrel(5.02, 0.86, 0.6), Rib::Beam) },
         "K137" => roof(4.98, Barrel(5.04, 1., 0.6), Rib::Beam),
         "K138" => Roof { cone: Some(0x9b9da8), ..roof(4.98, Barrel(5.02, 0.9, 0.6), Rib::Beam) },
@@ -254,21 +262,21 @@ fn nave(Edge { near, far, post }: Edge, y: f64) -> Vec<ProfilePoint> {
 #[rustfmt::skip]
 fn gyeongui(id: &str) -> Option<Roof> {
     Some(match id {
-        "K335" => Roof { machines: Some(Machines::Steel), pair: Some(1.96), cap: true, cladding: true, ..roof(5.05, Points(|e| nave(e, -0.22)), Rib::Beam) },
-        "K334" => Roof { cladding: true, ..roof(5.05, Barrel(5.08, 0.62, 0.7), Rib::Beam) },
-        "K333" => Roof { sky: Some((1, 3.2, 1)), tint: Some(0x9cc4ba), cladding: true, ..roof(5.25, Points(|e| vec![P(e.near - 0.7, 5.62), P(e.near + 1.5, 5.54), P(e.post, 5.46), P(e.far - 1.5, 5.54), P(e.far + 0.7, 5.62)]), Rib::Beam) },
-        "K331" => Roof { hung: true, clear: &[1, 2, 3], screen: Some(0x7f9bb0), ..roof(5.35, Points(|e| vec![P(0., 8.05), P(e.near * 0.42, 7.88), P(e.near * 0.8, 7.38), P(e.near + 0.55, 6.5), P(e.post, 5.95), P(e.far + 0.35, 5.42)]), Rib::Beam) },
-        "K330" => Roof { machines: Some(Machines::Steel), limbs: true, ..roof(5.25, Bent(6., 5.45, 6., 0.7), Rib::Beam) },
-        "K329" => Roof { machines: Some(Machines::Steel), ..roof(5.15, Bent(5.24, 5.86, 5.24, 0.6), Rib::Beam) },
-        "K328" => roof(5.05, Bent(5.95, 5.2, 5.95, 0.6), Rib::Beam),
+        "K335" => Roof { machines: STEEL, booth: Some(0xb9c6c6), pair: Some(1.96), cap: true, cladding: true, ..roof(5.05, Points(|e| nave(e, -0.22)), Rib::Beam) },
+        "K334" => Roof { machines: Some(Machines::Two([0xb3202a, 0xe6e2cf])), cladding: true, ..roof(5.05, Barrel(5.08, 0.62, 0.7), Rib::Beam) },
+        "K333" => Roof { machines: STEEL, sky: Some((1, 3.2, 1)), tint: Some(0x9cc4ba), cladding: true, ..roof(5.25, Points(|e| vec![P(e.near - 0.7, 5.62), P(e.near + 1.5, 5.54), P(e.post, 5.46), P(e.far - 1.5, 5.54), P(e.far + 0.7, 5.62)]), Rib::Beam) },
+        "K331" => Roof { hung: true, clear: &[1, 2, 3], screen: Some(0x7f9bb0), cladding: true, casing: Some(0xd3c4b0), ..roof(5.35, Points(|e| vec![P(0., 8.05), P(e.near * 0.42, 7.88), P(e.near * 0.8, 7.38), P(e.near + 0.55, 6.5), P(e.post, 5.95), P(e.far + 0.35, 5.42)]), Rib::Beam) },
+        "K330" => Roof { machines: STEEL, limbs: true, ..roof(5.25, Bent(6., 5.45, 6., 0.7), Rib::Beam) },
+        "K329" => Roof { machines: STEEL, ..roof(5.15, Bent(5.24, 5.86, 5.24, 0.6), Rib::Beam) },
+        "K328" => Roof { machines: Some(Machines::Two([0xe0b21e, 0x8e9396])), ..roof(5.05, Bent(5.95, 5.2, 5.95, 0.6), Rib::Beam) },
         "K327" => Roof { clear: &[2, 3], tint: Some(0x23a07c), cladding: true, casing: Some(0xd4d6d0), ..roof(5.05, Bent(5.12, 5.88, 5.12, 0.6), Rib::Truss) },
-        "K326" => Roof { machines: Some(Machines::Steel), pair: Some(1.96), ..roof(4.98, Barrel(5.02, 1.02, 0.6), Rib::Beam) },
+        "K326" => Roof { machines: STEEL, pair: Some(1.96), cladding: true, ..roof(4.98, Barrel(5.02, 1.02, 0.6), Rib::Beam) },
         "K325" => Roof { sky: Some((6, 2.8, 6)), booth: Some(0x9fb8b4), ..roof(4.98, Barrel(5.02, 1.12, 0.6), Rib::Beam) },
-        "K324" => Roof { booth: Some(0x9cc0ba), ..roof(5.1, Bent(5.92, 5.26, 5.92, 0.6), Rib::Beam) },
+        "K324" => Roof { cladding: true, booth: Some(0x9cc0ba), ..roof(5.1, Bent(5.92, 5.26, 5.92, 0.6), Rib::Beam) },
         "K323" => roof(5.1, Bent(5.72, 5.24, 5.72, 0.6), Rib::Beam),
         // An arch between the two rows of columns, flat wings outside them (355).
         "K322" => Roof {
-            machines: Some(Machines::Steel),
+            machines: STEEL,
             pair: Some(1.96),
             cladding: true,
             ..roof(5.3, Points(|e| nave(e, 0.)), Rib::Beam)
@@ -278,7 +286,7 @@ fn gyeongui(id: &str) -> Option<Roof> {
         "K319" => Roof { pair: Some(1.96), girder: Some(0.95), booth: Some(0x9fb0b4), ..roof(5.25, Bent(5.95, 5.5, 5.95, 0.6), Rib::Truss) },
         "K318" => Roof { cladding: true, booth: Some(0x93a4a8), ..roof(4.98, Barrel(5.04, 0.72, 0.6), Rib::Beam) },
         "K317" => Roof { limbs: true, foot: Some(0.1), pair: Some(1.5), wide: true, sky: Some((1, 4.2, 1)), tint: Some(0x4db4d8), wave: Some(0x8dd3f4), booth: Some(0x2a6fae), ..roof(5.35, Bent(5.62, 6.05, 5.62, 0.7), Rib::Beam) },
-        "K316" => Roof { machines: Some(Machines::Steel), limbs: true, cladding: true, ..roof(5.05, Bent(5.2, 5.62, 5.2, 0.7), Rib::Beam) },
+        "K316" => Roof { machines: STEEL, limbs: true, cladding: true, ..roof(5.05, Bent(5.2, 5.62, 5.2, 0.7), Rib::Beam) },
         _ => return None,
     })
 }
@@ -291,15 +299,15 @@ fn branch(id: &str) -> Option<Roof> {
 #[rustfmt::skip]
 fn namyangju(id: &str) -> Option<Roof> {
     Some(match id {
-        "K118" => Roof { pair: Some(1.96), ..roof(5.05, Barrel(5.1, 1.2, 0.6), Rib::Beam) },
+        "K118" => Roof { pair: Some(1.96), cladding: true, ..roof(5.05, Barrel(5.1, 1.2, 0.6), Rib::Beam) },
         "K119" => Roof { hung: true, clear: &[1, 2], wall: Some(5.43), wall_posts: true, ..roof(5.35, Vaulted(0., 8.5, 5.45, 0.1, 1.8), Rib::Beam) },
         "K120" => roof(5., Barrel(5.05, 0.95, 0.6), Rib::Beam),
-        "K121" => roof(4.98, Barrel(5.04, 0.95, 0.6), Rib::Beam),
-        "K122" => Roof { machines: Some(Machines::Steel), polished: true, booth: Some(0xb9c6c6), ..roof(5.05, Bent(5.62, 5.22, 5.62, 0.6), Rib::Beam) },
+        "K121" => Roof { machines: STEEL, ..roof(4.98, Barrel(5.04, 0.95, 0.6), Rib::Beam) },
+        "K122" => Roof { machines: STEEL, polished: true, booth: Some(0xb9c6c6), ..roof(5.05, Bent(5.62, 5.22, 5.62, 0.6), Rib::Beam) },
         "K123" => Roof { hung: true, clear: &[2, 3, 4], wall: Some(5.4), wall_posts: true, ..roof(5.3, Vaulted(0., 8.45, 5.42, 0.1, 1.8), Rib::Beam) },
-        "K124" => Roof { machines: Some(Machines::Steel), ..roof(5.05, Barrel(5.08, 1.15, 0.6), Rib::Beam) },
-        "K125" => Roof { machines: Some(Machines::Steel), hung: true, open: 4, wall: Some(5.3), wall_posts: true, booth: Some(0x2b4f86), ..roof(5.2, Vaulted(0., 8.2, 5.32, 0.1, 1.8), Rib::Beam) },
-        "K126" => Roof { machines: Some(Machines::Steel), clear: &[1, 4], tint: Some(0x0a704f), cladding: true, ..roof(5.1, Bent(6.02, 5.26, 6.02, 0.6), Rib::Beam) },
+        "K124" => Roof { machines: STEEL, ..roof(5.05, Barrel(5.08, 1.15, 0.6), Rib::Beam) },
+        "K125" => Roof { machines: STEEL, hung: true, open: 4, wall: Some(5.3), wall_posts: true, booth: Some(0x2b4f86), ..roof(5.2, Vaulted(0., 8.2, 5.32, 0.1, 1.8), Rib::Beam) },
+        "K126" => Roof { machines: STEEL, clear: &[1, 2, 4, 5], tint: Some(0x0a704f), cladding: true, ..roof(5.1, Points(|e| vec![P(e.near - 0.6, 5.98), P((e.near + e.post) / 2. - 0.2, 5.8), P(e.post - 0.65, 5.32), P(e.post + 0.65, 5.32), P((e.far + e.post) / 2. + 0.2, 5.8), P(e.far + 0.6, 5.98)]), Rib::Beam) },
         _ => return None,
     })
 }
@@ -342,9 +350,46 @@ pub fn lift(color: u32) -> u32 {
     [16, 8, 0].iter().fold(0, |sum, &k| sum | (js::min(230., js::round((part(k) + mean) * 0.85)) as u32) << k)
 }
 
+/// Blue name strip on a column, on the side `o` of it. Slim round shafts carry
+/// it bent, the others flat on a shallow back.
+#[allow(clippy::too_many_arguments)]
+pub fn name_strip(b: &Batch, key: Mat, d: f64, x: f64, y: f64, reach: f64, o: f64, along: bool, bent: bool) {
+    let face = if !along {
+        o * HALF
+    } else if o < 0. {
+        0.
+    } else {
+        PI
+    };
+    if bent {
+        return b.wrap(key, d, x, y, reach + 0.006, 1.1, face, WHITE);
+    }
+    let (t, k) = if along { (o, 0.) } else { (0., o) };
+    let (w, l) = if along { (0.33, 0.045) } else { (0.045, 0.33) };
+    b.box_(Mat::PAINT, d + t * reach, x + k * reach, y, w, 1.1, l, 0x1a4aa5);
+    b.face(key, d + t * (reach + 0.026), x + k * (reach + 0.026), y, 0.33, 1.1, face, WHITE, 0.);
+}
+
+/// Four stainless tubes on a clad square foot, with floodlights on the ones
+/// that end below the roof.
+pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
+    for k in [-0.13, 0.13] {
+        for t in [-0.13, 0.13] {
+            b.pole(Mat::CHROME, d + t, x + k, (f + 1.5 + top) / 2., 0.045, top - f - 1.5, 0xc9cccb);
+        }
+    }
+    b.box_(Mat::STEEL, d, x, f + 0.78, 0.42, 1.56, 0.42, 0xb4b7b5);
+    b.box_(Mat::RUBBER, d, x, f + 0.05, 0.44, 0.1, 0.44, 0x2c2f31);
+    if lamps {
+        for t in [-1., 1.] {
+            b.box_(Mat::STEEL, d + t * 0.3, x, top + 0.06, 0.44, 0.1, 0.3, 0xdadddb);
+        }
+    }
+}
+
 // `cut` is the bay left open where a stair climbs to a concourse overhead.
 #[allow(clippy::too_many_arguments)]
-pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f64, access: f64, cut: bool) {
+pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f64, access: f64, cut: bool, name: Option<Mat>) {
     let c = &b.course;
     let Some(row) = station_roof(&c.line.code, &st.stop.code) else { return };
     let common = station_survey(&c.line.code, &st.stop.code);
@@ -580,10 +625,21 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if stair {
                 b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);
-                // At Daegok the clad columns also flank the stairs.
-                if st.stop.code == "K322" {
+                // At Yadang and Mangu square panels box in the columns beside the
+                // stairs (27756, 33098, 6001, 19369).
+                if matches!(&*st.stop.code, "K328" | "K121") {
                     for o in [-1.41, 1.41] {
-                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, post_color.unwrap_or(0xded6c9));
+                        b.box_(Mat::BASE, d, x + s * o, (f + row.h) / 2., 0.56, row.h - f, 0.8, 0xdfe3df);
+                        for y in [1.2, 2.4, 3.6] {
+                            b.box_(Mat::STEEL, d, x + s * o, f + y, 0.564, 0.016, 0.804, 0x8a8f8c);
+                        }
+                        b.box_(Mat::BASE, d, x + s * o, f + 0.05, 0.58, 0.1, 0.82, 0x3f4245);
+                    }
+                }
+                // The clad columns also flank the stairs (Daegok 355, Munsan 24713).
+                if row.cladding {
+                    for o in [-1.41, 1.41] {
+                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, row.casing.or(post_color).unwrap_or(0xded6c9));
                         b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.304, 0.018, 0x8a8781);
                         b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.32, 0.1, 0x8f8c86);
                     }
@@ -591,7 +647,7 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             for &o in &columns {
                 let top = level(&line, post + o) - 0.2;
-                if top > row.h {
+                if top > row.h && (!row.mast || stair) {
                     b.box_(
                         Mat::PAINT,
                         d,
@@ -680,20 +736,17 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 b.box_(Mat::PAINT, d, centre(d), line[0][1] - 0.2, 2. * line[0][0], 0.14, 0.12, rim);
             }
             if row.tubes && !stair {
-                for k in [-0.13, 0.13] {
-                    for t in [-0.13, 0.13] {
-                        b.pole(Mat::CHROME, d + t, x + k, (f + 1.5 + row.h) / 2., 0.045, row.h - f - 1.5, 0xc9cccb);
-                    }
-                }
-                b.box_(Mat::STEEL, d, x, f + 0.78, 0.42, 1.56, 0.42, 0xb4b7b5);
-                b.box_(Mat::RUBBER, d, x, f + 0.05, 0.44, 0.1, 0.44, 0x2c2f31);
+                // Those of Geumgok end below the roof (567, 5325, 33412).
+                tube_post(b, d, x, f, if row.mast { f + 4.1 } else { row.h }, row.mast);
             }
             if row.lattice && !stair {
                 // Blue to shoulder height at Cheongpyeong.
                 for k in [-1., 1.] {
                     for t in [-1., 1.] {
                         b.pole(Mat::PAINT, d + t * 0.42, x + k * 0.42, (f + row.h) / 2., 0.085, row.h - f, post_color.unwrap_or(paint));
-                        b.pole(Mat::PAINT, d + t * 0.42, x + k * 0.42, f + 1.05, 0.092, 2.1, 0x2c79bd);
+                        b.pole(Mat::PAINT, d + t * 0.42, x + k * 0.42, f + 1.05, 0.092, 2.1, 0x3a88c4);
+                        // Each tube stands on its own stone (37256).
+                        b.box_(Mat::BASE, d + t * 0.42, x + k * 0.42, f + 0.09, 0.44, 0.18, 0.44, 0xaaa7a0);
                     }
                 }
                 for y in [2.2, 3.1] {
@@ -717,11 +770,18 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     }
                 }
             }
-            if row.mast && !stair {
-                // Geumgok, photograph 567.
-                b.box_(Mat::PAINT, d, x, (f + row.h) / 2., 0.2, row.h - f, 0.24, paint);
-                b.box_(Mat::STEEL, d, x, f + 0.95, 0.36, 1.9, 0.36, 0xb4b7b5);
-                b.box_(Mat::RUBBER, d, x, f + 0.05, 0.38, 0.1, 0.38, 0x2c2f31);
+            // Name strips of Maseok (#33956), Cheongpyeong (#33408), Geumgok (#33412)
+            // and Byeollae (#33205), whose columns are not plain shafts.
+            if let Some(name) = name.filter(|_| !stair) {
+                for k in [-1., 1.] {
+                    if row.twin {
+                        name_strip(b, name, d, x + k * 0.33, f + 2.1, 0.15, k, false, true);
+                    } else if row.lattice {
+                        name_strip(b, name, d, x + k * 0.42, f + 2.55, 0.11, k, false, false);
+                    } else if row.mast || row.tubes {
+                        name_strip(b, name, d, x, f + 2.2, 0.2, k, false, false);
+                    }
+                }
             }
             if row.twin && !stair {
                 let color = post_color.unwrap_or(paint);
@@ -829,8 +889,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             if let Some(machines) = row.machines.filter(|_| i == bays - 7. && js::abs(d + pitch / 2. - access) > 11.) {
                 let (d, x) = (d + pitch / 2., centre(d + pitch / 2.) + s * post);
                 match machines {
-                    Machines::Red => kiosk(b, d, x, f),
-                    Machines::Steel => vendors(b, d, x, f, -s, &[0xb9bec1, 0xe0dcae]),
+                    Machines::Red => kiosk(b, d, x, f, false),
+                    Machines::Amber => kiosk(b, d, x, f, true),
+                    Machines::Two(paint) => vendors(b, d, x, f, -s, &paint),
                 }
             }
         }

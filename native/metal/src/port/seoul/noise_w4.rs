@@ -12,13 +12,13 @@ pub static ROWS: &[NoiseRow] = &[
     // yHWBW80aEOk 588–597 s
     ("K3", "원당", "원흥", 0.044, 0.117, 0., "lowSand"),
     // yHWBW80aEOk 600–612 s
-    ("K3", "원당", "원흥", 0.117, 0.174, -1., "lowSand"),
+    ("K3", "원당", "원흥", 0.117, 0.21, -1., "lowPale"),
     // -9OR7YaHIpM 39–51 s
     ("K3", "삼송", "지축", 0.306, 0.443, 0., "stepped"),
     // -9OR7YaHIpM 63–78 s
-    ("K3", "삼송", "지축", 0.559, 0.727, 0., "lowSand"),
+    ("K3", "삼송", "지축", 0.5, 0.727, 0., "lowPale"),
     // -9OR7YaHIpM 81–93 s
-    ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowSand"),
+    ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowPale"),
     // w82nya1_t0c 120–135 s, seen from Sangnoksu
     ("K4", "반월", "상록수", 0.195, 0.33, -1., "greenNet"),
     // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
@@ -27,7 +27,8 @@ pub static ROWS: &[NoiseRow] = &[
     // D0nF5q4J4-s 132–159 s
     ("Kb", "검단오류", "왕길", 0.57, 0.946, -1., "skyGlass"),
     // D0nF5q4J4-s 249–252 s
-    ("Kb", "왕길", "검단사거리", 0.278, 0.36, 0., "wireFence"),
+    ("Kb", "왕길", "검단사거리", 0.278, 0.36, -1., "wireFence"),
+    ("Kb", "왕길", "검단사거리", 0.278, 0.36, 1., "wireCoil"),
     // D0nF5q4J4-s 855–864 s
     ("Kb", "검암", "검바위", 0.224, 0.384, 1., "greyBands"),
     // D0nF5q4J4-s 894–906 s
@@ -38,8 +39,6 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kb", "검바위", "아시아드경기장", 0.232, 0.417, -1., "grey"),
     // D0nF5q4J4-s 1011–1017 s
     ("Kb", "검바위", "아시아드경기장", 0.631, 0.698, 0., "topMesh"),
-    // D0nF5q4J4-s 3084–3093 s
-    ("Kb", "인천대공원", "운연", 0.665, 0.743, 0., "stepped"),
     // y1SC3C0GhiI 546–552 s
     ("Kh", "삼동", "경기광주", 0.021, 0.038, -1., "upright"),
     // y1SC3C0GhiI 864–867 s

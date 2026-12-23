@@ -1,11 +1,11 @@
 //! `src/scene/line1-lineside.ts`.
-use super::geometry::{Batch, P, Sweep, random};
+use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
 use super::seoul_facades::tree;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
-use crate::seoul::line1_lineside::LINESIDE;
+use crate::seoul::line1_lineside::{GROVES, LINESIDE, SHEDS};
 use std::sync::{Arc, Mutex};
 
 // Mapped and filmed walls which stand clear of the tracks, often beyond
@@ -65,7 +65,7 @@ type Saved = (Option<Arc<VergeLand>>, Arc<Vec<Wall>>);
 struct Cache(Mutex<Option<Saved>>);
 
 pub fn lineside_walls(c: &Course) -> Arc<Vec<Wall>> {
-    if !matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D" | "K1G") {
+    if !line_one(c) {
         return Arc::default();
     }
     let land = verge_land(c);
@@ -80,14 +80,21 @@ pub fn lineside_walls(c: &Course) -> Arc<Vec<Wall>> {
     *saved = Some((land, walls.clone()));
     walls
 }
+/// Whether the course is one of the services of Line 1.
+fn line_one(c: &Course) -> bool {
+    matches!(c.line.code.as_str(), "K1" | "K1S" | "K1D" | "K1G")
+}
+/// Distance, x and z of the course every 40 m.
+fn coarse_line(c: &Course) -> Vec<[f64; 3]> {
+    let at = |d| {
+        let f = c.frame(d);
+        [d, f.x, f.z]
+    };
+    js::through(0., c.length, 40.).map(at).collect()
+}
 fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
     let mut walls = vec![];
-    let coarse: Vec<[f64; 3]> = js::through(0., c.length, 40.)
-        .map(|d| {
-            let f = c.frame(d);
-            [d, f.x, f.z]
-        })
-        .collect();
+    let coarse = coarse_line(c);
     let blocked = |x: f64, z: f64| {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
@@ -156,9 +163,122 @@ fn bank_at(bank: f64, out: f64) -> f64 {
     u[1] + (v[1] - u[1]) * js::min(1., (out - u[0]) / (v[0] - u[0]))
 }
 
+struct Stand {
+    d: f64,
+    x: f64,
+    z: f64,
+    height: f64,
+    seed: f64,
+}
+struct Stands(Vec<Stand>);
+/// Trees of the rows, counted along the row so that both directions agree.
+fn line_trees(c: &Course) -> &[Stand] {
+    let find = || {
+        let mut list = vec![];
+        if !line_one(c) {
+            return Stands(list);
+        }
+        let coarse = coarse_line(c);
+        for (n, &(_, height, gap, xz)) in GROVES.iter().enumerate() {
+            let rng = random(n as f64 * 6151. + 11.);
+            let mut rest = gap * rng.next();
+            for leg in xz.windows(4).step_by(2) {
+                let [a, b, u, v] = [leg[0], leg[1], leg[2], leg[3]];
+                let length = js::hypot(&[u - a, v - b]);
+                while rest < length {
+                    let t = rest / length;
+                    let out = (rng.next() - 0.5) * js::min(3., gap);
+                    let x = a + (u - a) * t + (v - b) / length * out;
+                    let z = b + (v - b) * t - (u - a) / length * out;
+                    let seed = js::floor(rng.next() * 1e9);
+                    let height = height * (0.72 + rng.next() * 0.5);
+                    if let Some([d, ..]) = locate(c, &coarse, x, z).filter(|p| !c.tunnel(p[0])) {
+                        list.push(Stand { d, x, z, height, seed });
+                    }
+                    rest += gap * (0.6 + rng.next() * 0.8);
+                }
+                rest -= length;
+            }
+        }
+        Stands(list)
+    };
+    &c.memo.peek(find).0
+}
+
+/// A long low building: its two ends along the line and across it, its height
+/// and its depth.
+struct Shed {
+    ends: [f64; 2],
+    across: [f64; 2],
+    top: f64,
+    depth: f64,
+}
+struct Sheds(Vec<Shed>);
+fn line_sheds(c: &Course) -> &[Shed] {
+    let find = || {
+        if !line_one(c) {
+            return Sheds(vec![]);
+        }
+        let coarse = coarse_line(c);
+        let shed = |&(_, top, depth, [x, z, u, v]): &(&str, f64, f64, [f64; 4])| {
+            let (p, q) = (locate(c, &coarse, x, z)?, locate(c, &coarse, u, v)?);
+            if c.tunnel(p[0]) || p[1] * q[1] <= 0. {
+                return None;
+            }
+            let (n, f) = if p[0] < q[0] { (p, q) } else { (q, p) };
+            Some(Shed { ends: [n[0], f[0]], across: [n[1], f[1]], top, depth })
+        };
+        Sheds(SHEDS.iter().filter_map(shed).collect())
+    };
+    &c.memo.peek(find).0
+}
+fn draw_shed(b: &Batch, a: f64, z: f64, &Shed { ends: [first, last], across: [p, q], top, depth }: &Shed) {
+    let (from, to) = (js::max(a, first), js::min(z, last));
+    if from >= to {
+        return;
+    }
+    let s = js::sign(p);
+    let x = |d: f64| p + (q - p) * (d - first) / (last - first);
+    let sweep = |key: Mat, points: &[ProfilePoint], color: u32| {
+        b.sweep_with(key, from, to, points, color, 2.4, 8., Sweep { shift: Some(&x), ..Sweep::default() });
+    };
+    let strip = |low: f64, high: f64, out: f64, color: u32, key: Mat| sweep(key, &[P(-s * out, low), P(-s * out, high)], color);
+    sweep(Mat::BASE, &[P(0., -5.), P(0., top), P(s * depth, top), P(s * depth, -5.)], 0xdcdcd6);
+    sweep(Mat::BASE, &[P(-s * 0.35, top + 0.12), P(s * (depth + 0.35), top + 0.12)], 0x7f9b90);
+    strip(top - 0.35, top + 0.12, 0.35, 0x6d8a80, Mat::BASE);
+    strip(top - 1.35, top - 0.6, 0.03, 0x8d5248, Mat::BASE);
+    strip(top - 2.5, top - 2.05, 0.03, 0x8d5248, Mat::BASE);
+    strip(top - 3.9, top - 2.8, 0.03, 0x66787f, Mat::STEEL);
+    for i in (0..).map(f64::from).take_while(|i| first + 2. + i * 3.2 < last) {
+        let d = first + 2. + i * 3.2;
+        if d >= from && d < to {
+            b.box_(Mat::BASE, d, x(d) - s * 0.05, top - 3.35, 0.1, 1.14, if i % 3. != 0. { 0.1 } else { 0.75 }, 0xdcdcd6);
+        }
+    }
+    for d in [first, last] {
+        if d >= from && d <= to {
+            b.box_(Mat::BASE, d, x(d) + s * depth / 2., (top - 5.) / 2., depth, top + 5., 0.12, 0xd3d3cd);
+        }
+    }
+}
+
 pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     let land = verge_land(c);
+    for shed in line_sheds(c) {
+        draw_shed(b, a, z, shed);
+    }
+    if let Some((land, ground)) = land.as_ref().and_then(|l| Some((l, l.ground.as_ref()?)))
+        && b.kit.has(FOLIAGE)
+    {
+        for t in line_trees(c).iter().filter(|t| t.d >= a && t.d < z) {
+            let low = t.height < 4.3;
+            let width = t.height * if low { 1.05 } else { 0.72 };
+            if (land.planting_clear)(t.x, t.z, if low { 0.8 } else { width * 0.4 }) {
+                tree(b, t.x, ground(t.x, t.z) - 0.12, t.z, t.height, &random(t.seed), width, low);
+            }
+        }
+    }
     for wall in lineside_walls(c).iter() {
         let (pins, shrubs, bank) = (&wall.pins, wall.shrubs, wall.bank);
         let (first, last) = (pins[0][0], pins[pins.len() - 1][0]);

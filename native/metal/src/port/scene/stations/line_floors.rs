@@ -92,6 +92,11 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Baengma: dark slabs behind the yellow studs, some three and a half metres
         // long (353). Their spacing along the track is an estimate.
         ("Kc" | "KcS", "K324") => (9., vec![strip(1.45, 2.05, 0., 3.6, 0x55565a)]),
+        // Yadang: short dark bars across the middle of the walkway (18935).
+        ("Kc" | "KcS", "K328") => (1.8, vec![strip(2.4, 4.7, 0., 0.2, 0x4c4e55)]),
+        // Daeseong-ri: dark bars across the middle of the walkway, every other one
+        // set back (26757, 27834).
+        ("Kf" | "KfG", "P131") => (3.6, vec![strip(2.1, 3.7, 0., 0.6, 0x6b6c70), strip(2.7, 3.7, 1.8, 2.4, 0x6b6c70)]),
         ("K4", "417") => (4.8, chequer(0xa59b95)),
         // Hansung University: a grey grid.
         ("K4", "419") => (6.4, vec![strip(1.2, 1.6, 0., 6.4, 0x84858a),strip(1.6, 4.4, 0., 0.4, 0x84858a)]),

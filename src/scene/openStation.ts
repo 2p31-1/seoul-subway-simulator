@@ -5,7 +5,7 @@ import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
-import {doorFinish,finishPitch,railwayOpen,unlitByDay} from './platform-finish.ts'
+import {doorFinish,finishPitch,orangePads,railwayOpen,unlitByDay} from './platform-finish.ts'
 import {doorHead,doorPanes} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
@@ -31,7 +31,6 @@ import {hanyangOuter,hanyangSide} from './hanyang-yard.ts'
 import {yeojuSide} from './stations/yeoju-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
-import {orangePads,railwayOpen} from './platform-finish.ts'
 import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
@@ -79,7 +78,7 @@ import {cheongnyangni,cheongnyangniHall,hallDeck} from './stations/cheongnyangni
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
 import {hallHoles,stationHall,type Hall} from './concourse.ts'
-import {deckShell,planDeckHall,planUnderHall,underDeckHall} from './stations/bridge-hall.ts'
+import {deckShell,planDeckHall,planIslandHall,planUnderHall,underDeckHall} from './stations/bridge-hall.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {planULineHall} from './stations/uline-hall.ts'
@@ -205,7 +204,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Dongmyo (#27896) has lilac strips beside its doors.
   const lilac=!!maker&&b.course.line.code.startsWith('K1')&&id==='127'
   const jamb=lilac?0x7560ab:purple?0x7a66ad:orange?0xeb923a:gtx?0xb36fae:uline?0xe6e6e2:metal
-  const whiteHead=kk||gtx||shin||orange||gold||uline||jayang||dangsan||shed  const xx=x-s*.12
+  const whiteHead=kk||gtx||shin||orange||gold||uline||jayang||dangsan||shed
+  const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:bundang?0xe2e5e6:maker?.head??metal)
   // A separate plate keeps the lit face of the lintel flat.
   const flush=!!maker&&(labels.flushHeader||nine||gold||airport)
@@ -514,6 +514,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const university=konkuk(b.course,st)
   const island=sangbong(b.course.line.code,st.stop.code)
   if(!island&&!university&&access===st.d&&!planULineHall(b.course,st,aprons,f))planUnderHall(b.course,st,aprons,f)
+  if(island&&aprons.length===1)planIslandHall(st,aprons[0],sangbongWells(b.course,st)[0],f)
   const entrances=university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
   const taken=island?[...entrances,st.d]:entrances

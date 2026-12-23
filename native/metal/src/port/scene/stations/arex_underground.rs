@@ -42,7 +42,8 @@ pub fn arex_underground(code: &str) -> Option<Fit> {
             cubes: true,
             ..FIT
         },
-        // Hongik Univ.: grey stone from wall to floor, crosswise tube pairs.
+        // Hongik Univ.: grey stone from wall to floor, tube pairs along the track.
+        // Photos 29383, 4415 and 3072.
         "A03" => Fit {
             floor: 0x68645f,
             wall: 0x64676a,
@@ -55,13 +56,14 @@ pub fn arex_underground(code: &str) -> Option<Fit> {
             lining: STEEL,
             row: true,
             pads: true,
-            lights: &[(2.35, Lamp::Cross, 1.8), (-1.3, Lamp::Cross, 1.8)],
+            lights: &[(1.9, Lamp::Along, 2.7), (3.5, Lamp::Along, 2.7), (-1.3, Lamp::Along, 2.7)],
             wells: Some(16.),
             ..FIT
         },
         // Digital Media City: dark slate floor, thick ribbed columns, beige-grey
-        // stone. Photo 24642.
+        // stone and a lit cove along the columns. Photo 24642.
         "A04" => Fit {
+            machine: true,
             floor: 0x5b5954,
             wall: 0xa6a29a,
             panel: [1.8, 0.9],
@@ -71,7 +73,7 @@ pub fn arex_underground(code: &str) -> Option<Fit> {
             lining: STEEL,
             row: true,
             pads: true,
-            lights: &[(2.6, Lamp::Cross, 2.7)],
+            lights: &[(2.6, Lamp::Cross, 2.7), (3.4, Lamp::Line, 1.)],
             wells: Some(14.),
             columns: Some(Columns { r: 0.9, pitch: 9.6, color: 0xc4c1b9, ..COLUMNS }),
             ..FIT

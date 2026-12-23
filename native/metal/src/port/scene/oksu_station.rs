@@ -6,6 +6,7 @@ use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{apron_holes, underpass_end, underpass_steps};
 use super::stations::line_sheds::waiting_booth;
+use super::stations::line34_props::{wall_locker, wall_locker_color};
 use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
 use super::signs::Signs;
 use super::verge::verge_land;
@@ -463,6 +464,12 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     bench(m, x, s);
                 }
+            }
+            if metro
+                && bay == 21.
+                && let Some(color) = wall_locker_color("K3", "335")
+            {
+                wall_locker(b, m, wall - s * 0.44, s, f, color);
             }
             if metro && j % 6. == 4. {
                 let x = wall - s * 0.2;

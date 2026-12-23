@@ -6,13 +6,14 @@ use crate::material::{Mat, mat};
 use crate::scene::concourse::{Flight, Hall, Open};
 use crate::scene::geometry::{Batch, HALF, P, WHITE};
 
-/// Samyang to Bukhansan Bogungmun on the Ui line. Two flights rise along the
+/// Samyang to Jeongneung and Sinseol-dong on the Ui line. Two flights rise along the
 /// wall towards each other and meet on a landing. From there a short flight
 /// crosses the platform to the ticket hall over the tracks, and the ceiling is
 /// left out above all of it (photographs 7184, 7188, 7205, 7213, 21429 and
 /// 21430). Steps are counted on 21429 and 7213, other sizes are estimates.
+/// Jeongneung (20564, 35462) and Sinseol-dong (30509, 32787) are built alike.
 pub fn ui_atrium(c: &Course, st: &Platform) -> bool {
-    c.line.code == "Kl" && matches!(&*st.stop.code, "S115" | "S116" | "S117" | "S118")
+    c.line.code == "Kl" && matches!(&*st.stop.code, "S115" | "S116" | "S117" | "S118" | "S119" | "S122")
 }
 
 const RISER: f64 = 0.157;

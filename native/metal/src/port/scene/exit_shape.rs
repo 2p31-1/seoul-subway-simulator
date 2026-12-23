@@ -1,6 +1,6 @@
 //! src/scene/exit-shape.ts
 use super::geometry::Batch;
-use super::stations::exit_form::{Site, Totem, exit_form};
+use super::stations::exit_form::{Site, TINTED, Totem, exit_form};
 use super::stations::nine_exits::{Single, single_exit};
 use super::subway_entrances::Entrance;
 use crate::geom::*;
@@ -307,7 +307,12 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         color,
     );
     // On Incheon Line 2 it follows the stairs down to the wall (3287, 19017).
-    let fall = if pole == Some(Totem::Amber) { 1.8 } else { 0.62 };
+    // Those of the Seohae Line stay level to the end (3290, 19343).
+    let fall = match pole {
+        Some(Totem::Amber) => 1.8,
+        Some(Totem::Blue) => 0.,
+        _ => 0.62,
+    };
     frame_roof(
         b,
         e,
@@ -446,7 +451,7 @@ fn dome(b: &Batch, e: &Entrance, s: &Site) {
     let pane = |p: Vector3, q: Vector3, r: Vector3| {
         let mut half = q;
         half.lerp(r, 0.5);
-        b.quad(Mat::GLASS, p, q, half, r, blue, 1.);
+        b.quad(TINTED, p, q, half, r, 0x6d9fc6, 1.);
     };
     for k in js::range(0., 3.) {
         for i in js::range(0., n) {
@@ -491,7 +496,7 @@ fn dome(b: &Batch, e: &Entrance, s: &Site) {
     let reach = js::min(3.6, e.apron[2] - 0.4);
     let v0 = front - reach;
     let v1 = mid - 7.;
-    block(Mat::GLASS, 0., 2.98, (v0 + v1) / 2., 6.6, 0.04, v1 - v0, 0x9cc3d8);
+    block(TINTED, 0., 2.98, (v0 + v1) / 2., 6.6, 0.04, v1 - v0, 0x86b3d3);
     for v in [v0, (v0 + v1) / 2., v1] {
         block(Mat::PAINT, 0., 3.02, v, 6.7, 0.16, 0.14, white);
     }
@@ -539,6 +544,14 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
     }
     for side in [-1., 1.] {
         panes(b, s, side * edge, from, back, height, color);
+        // White bows spring from the wall along both sides (26132, 25241, 18486).
+        if !listed("bow", e) {
+            continue;
+        }
+        let bow = |i: f64| point(side * (edge + 0.09), 1.02 + 1.5 * js::sin(PI * i / 8.), from + 0.5 + (back - from - 0.6) * i / 8.);
+        for i in js::range(0., 8.) {
+            b.rod(Mat::PAINT, bow(i), bow(i + 1.), 0.09, 0xeef0ee, 0.18);
+        }
     }
 }
 /// Falls ever more steeply, down to the wall at the far end. The white hoods of

@@ -16,9 +16,10 @@ pub fn basket_stop(code: &str) -> bool {
     matches!(code, "146" | "P144" | "P153" | "P162" | "149" | "151" | "P147" | "P150" | "P151" | "P163")
 }
 /// Snack and drink machines side by side along the platform, facing side s.
-pub fn vending_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+/// The snack machine is black at Dongam (#20331), pale grey at Dongincheon.
+pub fn vending_pair(b: &Batch, d: f64, x: f64, s: f64, f: f64, pale: bool) {
     let front = x + s * 0.4;
-    b.box_(Mat::PAINT, d - 0.58, x, f + 0.96, 0.8, 1.84, 1.12, 0x33363a);
+    b.box_(Mat::PAINT, d - 0.58, x, f + 0.96, 0.8, 1.84, 1.12, if pale { 0xb4b9bc } else { 0x33363a });
     b.box_(Mat::PAINT, d + 0.55, x, f + 0.96, 0.8, 1.84, 1.08, 0xd9dad8);
     for o in [-0.58, 0.55] {
         b.box_(Mat::RUBBER, d + o, x, f + 0.03, 0.76, 0.06, 1.06, 0x24272a);
@@ -68,10 +69,10 @@ pub fn wall_seats(code: &str) -> Option<f64> {
         _ => None,
     }
 }
-/// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274) and
-/// Pyeongtaek Jije (#285).
+/// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274),
+/// Pyeongtaek Jije (#285) and Seodongtan (#25522).
 pub fn phone_stop(code: &str) -> bool {
-    matches!(code, "117" | "147" | "P164")
+    matches!(code, "117" | "147" | "P164" | "P157-1")
 }
 /// Telephone on a post at x, with its red plate standing out towards side s.
 pub fn post_phone(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
@@ -144,4 +145,37 @@ pub fn platform_shop(b: &Batch, d: f64, x: f64, f: f64, &Shop { fascia, frame, p
         }
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 3., 4.6, 0., WHITE, -HALF);
+}
+
+/// Waiting room on the island of Jiksan (#5971, #5970).
+pub fn room_stop(code: &str) -> bool {
+    code == "P167"
+}
+/// Glass walls, a deep grey-blue ribbed fascia and a louvred panel at one
+/// corner. The footprint is an estimate.
+pub fn island_room(b: &Batch, d: f64, x: f64, f: f64) {
+    let (w, l, h, frame) = (2.5, 4.8, 2.3, 0x8f98a3);
+    for s in [-1., 1.] {
+        b.box_(Mat::GLASS, d, x + s * w / 2., f + h / 2., 0.03, h, l, 0x9fb4bb);
+        b.box_(Mat::GLASS, d + s * l / 2., x, f + h / 2., w, h, 0.03, 0x9fb4bb);
+        b.box_(Mat::STEEL, d, x + s * w / 2., f + 0.06, 0.08, 0.12, l, frame);
+        b.box_(Mat::STEEL, d + s * l / 2., x, f + 0.06, w, 0.12, 0.08, frame);
+        for i in 0..5 {
+            b.box_(Mat::STEEL, d + (i as f64 / 4. - 0.5) * l, x + s * w / 2., f + h / 2., 0.07, h, 0.06, frame);
+        }
+        for o in [-0.5, 0., 0.5] {
+            b.box_(Mat::STEEL, d + s * l / 2., x + o * w, f + h / 2., 0.06, h, 0.07, frame);
+        }
+        // Louvred cabinet by the door.
+        b.box_(Mat::PAINT, d + s * (l / 2. + 0.03), x + s * w * 0.32, f + 1.1, 0.62, 2.1, 0.08, 0x7f8893);
+        for i in 0..9 {
+            b.box_(Mat::RUBBER, d + s * (l / 2. + 0.075), x + s * w * 0.32, f + 0.45 + i as f64 * 0.17, 0.34, 0.05, 0.012, 0x2d3238);
+        }
+    }
+    b.box_(Mat::PAINT, d, x, f + h + 0.3, w + 0.24, 0.6, l + 0.24, 0x767f8d);
+    for i in 0..5 {
+        b.box_(Mat::STEEL, d, x, f + h + 0.06 + i as f64 * 0.12, w + 0.27, 0.022, l + 0.27, 0x5d6673);
+    }
+    b.box_(Mat::LAMP, d, x, f + h - 0.03, 0.2, 0.03, l - 1., 0xe4ecf4);
+    b.box_(Mat::BASE, d, x - w * 0.3, f + 0.43, 0.42, 0.06, l - 1.2, 0x9aa3a8);
 }

@@ -2,6 +2,7 @@ import type {Course,Platform} from '../../course.ts'
 import type {Apron} from '../openStation.ts'
 import {PI,type Batch,type ProfilePoint} from '../geometry.ts'
 import {platformEnd} from '../turnout.ts'
+import {stationHall} from '../concourse.ts'
 import {underpassDrop,underpassSteps} from '../platform-access.ts'
 
 // Sangbong, platforms 4 and 5 of the Gyeongchun Line: one wide island between
@@ -82,6 +83,7 @@ export function sangbongIsland(b:Batch,st:Platform,x:number,f:number,roof:number
         }
       }
     }
+    landing(b,d+dir*7,dir,x,half,f,!moving&&!!stationHall(st)?.doors)
     // White frames on a black stone curb: a mint panel below, clear glass above.
     for(const s of [-1,1]){
       const q=x+s*(half+.12)
@@ -108,6 +110,19 @@ export function sangbongIsland(b:Batch,st:Platform,x:number,f:number,roof:number
   shop(b,st.d+9*c.dir,x,f,side)
   screen(b,platformEnd(c,st,-1),platformEnd(c,st,1),c.dir>0?-1:1,2*x)
   kiosk(b,st.d-7*c.dir,x,f)
+}
+
+// Floor at the foot of a flight: up to the doors of the hall, or a short tiled
+// passage without one.
+function landing(b:Batch,at:number,dir:number,x:number,half:number,f:number,hall:boolean){
+  const y=f-underpassDrop,head=y+2.5,run=hall?.24:2.6,mid=at+dir*run/2,w=2*half
+  b.box('granite',mid,x,y-.066,w,.132,run,0xb7b7b2)
+  b.box('cement',at+dir*.05,x,(f-.15+head)/2,w,f-.15-head,.1,0xa9adab)
+  if(hall)return
+  b.box('base',mid,x,head+.06,w,.12,run,0xd8d8d2)
+  b.box('lamp',mid,x,head-.02,.16,.04,1.8,0xf6f3e8)
+  b.box('base',at+dir*run,x,(y+head)/2,w,head-y,.1,0xd5d3ca)
+  for(const s of [-1,1])b.box('base',mid,x+s*half,(y+head)/2,.06,head-y,run,0xd5d3ca)
 }
 
 // Acoustic screen behind the platform 5 track, green over blue.

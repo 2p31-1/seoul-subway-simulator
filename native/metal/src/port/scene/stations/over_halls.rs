@@ -36,6 +36,7 @@ pub fn hall_look(c: &Course, st: &Platform) -> Option<HallLook> {
         "K324" => HallLook { wall: 0xe4e6e3, glass: 0x35897c, trim: 0xf0f1ef, frame: None, vault: None, gable: None },
         "K323" => HallLook { wall: 0xd8d2c2, glass: 0x7d9f74, trim: 0xe3dece, frame: Some(0xb09a55), vault: None, gable: None },
         "K321" => HallLook { wall: 0xc4c8cc, glass: 0x5d7f92, trim: 0xdadddf, frame: None, vault: None, gable: None },
+        "K317" => HallLook { wall: 0xd6cfc6, glass: 0x5c9486, trim: 0xe3ddd4, frame: None, vault: Some(0x8fc3cc), gable: None },
         "K122" => HallLook { wall: 0xdcdcd3, glass: 0x4c6f72, trim: 0xe6e6de, frame: None, vault: None, gable: Some(0x8d7c6d) },
         "K124" => HallLook { wall: 0xd9d4c4, glass: 0x47777f, trim: 0xe6e2d6, frame: None, vault: None, gable: None },
         "K126" => HallLook { wall: 0xb9bdbb, glass: 0x2f7268, trim: 0xd3d6d4, frame: None, vault: None, gable: None },
@@ -119,8 +120,13 @@ pub fn hall_gable(b: &Batch, d: f64, x: f64, look: &HallLook) {
 // stands against the wing, or 0. Wings stop short of those fronts.
 #[rustfmt::skip]
 fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
+    let south = c.line.code == "KcS";
     Some(match &*st.stop.code {
         _ if !gyeongui(c) => return None,
+        // Trains for Seoul Station keep to another pair of tracks here.
+        "K320" if south => [-46., 16., -21.8, 26.2, 11.8, 0.],
+        "K319" if south => [47., 120., -56.2, 25.8, 11., 0.],
+        "K317" if south => [-67., 49., -13.5, 38.5, 11.6, -1.],
         "K335" => [-144., -87., -20., 47., 14.5, 1.],
         "K330" => [-57., 21., -15., 24., 11.6, 0.],
         "K328" => [-64., 18., -51., 15., 12.4, 0.],
@@ -132,7 +138,7 @@ fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
         "K321" => [-23., 58., -38., 43., 14.6, -1.],
         "K320" => [-47., 15., -9., 39., 11.8, 0.],
         "K319" => [48., 121., -43., 39., 11., 0.],
-        "K317" => [-87., 29., -55., 11., 11.6, 0.],
+        "K317" => [-87., 29., -41., 11., 11.6, -1.],
         "K122" => [-55., 29., -18., 26., 11.4, 0.],
         "K124" => [-33., 29., -38., 36., 12.2, 0.],
         "K126" => [-40., 30., -39., 32., 13.6, 0.],

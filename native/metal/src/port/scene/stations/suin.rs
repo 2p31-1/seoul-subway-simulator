@@ -458,6 +458,17 @@ fn columns(
                 b.pole(Mat::STEEL, d, x, f + 0.08, r + 0.025, 0.16, base.unwrap_or(0x3b3836));
             }
             if plan.kind == Wing {
+                // Thin terracotta joints between the curved panels (photographs 3576, 6024 and 33751).
+                for y in [1.2, 2.5, 3.8] {
+                    if f + y < h {
+                        b.pole(Mat::PAINT, d, x, f + y, r + 0.004, 0.016, 0xb07a62);
+                    }
+                }
+                for k in js::range(0., 4.) {
+                    let t = (k + 0.5) * PI / 2.;
+                    let (q, m, l) = (x + js::sin(t) * r, (h + f + 0.16) / 2., h - f - 0.16);
+                    b.box_(Mat::PAINT, d + js::cos(t) * r, q, m, 0.016, l, 0.016, 0xb07a62);
+                }
                 for k in [-1., 1.] {
                     let q = x + k * 2.1;
                     b.rod(Mat::PAINT, b.coord(d, x, h - 1.5), b.coord(d, q, roof.at(q) - 0.34), 0.07, 0xb9bab6, 0.14);

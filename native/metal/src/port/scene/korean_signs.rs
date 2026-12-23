@@ -1183,6 +1183,113 @@ impl KoreanSigns {
         p.fill_path(&Outline::svg("M944 54H974L959 80Z"));
         p.restore();
     }
+    /// Blue strip on the columns of the Gyeongui-Jungang and Gyeongchun lines:
+    /// #34080, #34082, #33363, #25299 and #33470.
+    pub fn upright(&self, p: &Pen) {
+        p.set_fill_style(hex(0x1a4aa5));
+        p.fill_rect(0., 0., 256., 848.);
+        let word: Vec<String> = self.s.name.chars().filter(|&c| c != ' ').map(String::from).collect();
+        let n = word.len() as f64;
+        let step = js::min(172., 540. / n);
+        let (first, wide) = if n < 3. { (160., 1.35) } else { (112., 1.) };
+        for (i, letter) in word.iter().enumerate() {
+            self.label(p, letter, 128., first + i as f64 * step * wide, js::min(150., step * 0.95), 190., WHITE, 700);
+        }
+        self.label(p, english(&self.s), 128., 612., 44., 232., WHITE, 500);
+        self.label(p, station_reading(&self.s).split(' ').next().unwrap(), 128., 680., 40., 200., WHITE, 500);
+        self.logo(p, 128., 776., 42.);
+    }
+    /// Sangbong, photograph 20166: a white board with a coloured field for
+    /// each of the lines on the surface.
+    fn sangbong_exit(&self, p: &Pen) {
+        p.set_fill_style(hex(0xf3f4f2));
+        p.fill_rect(0., 0., 1024., 256.);
+        self.label(p, "출구", 84., 98., 76., 140., INK, 600);
+        self.label(p, "Exit  出口", 84., 174., 34., 140., INK, 500);
+        for (n, x) in [("1", 206.), ("8", 328.)] {
+            p.set_fill_style(hex(0xf5b52e));
+            p.fill_rect(x - 36., 82., 72., 92.);
+            self.label(p, n, x, 130., 76., 60., INK, 700);
+        }
+        self.label(p, "…", 267., 128., 40., 40., INK, 700);
+        let lines = [
+            (0x2f6db0, "서울역", "강릉", "KTX"),
+            (0x4fb39b, "문산", "용문", "경의중앙"),
+            (0x1f8f74, "망우", "춘천", "경춘선"),
+        ];
+        for (i, (color, to, from, name)) in lines.into_iter().enumerate() {
+            let x = 384. + i as f64 * 178.;
+            p.set_fill_style(hex(color));
+            p.fill_rect(x, 8., 176., 240.);
+            self.label(p, to, x + 44., 78., 44., 78., WHITE, 700);
+            self.label(p, from, x + 44., 176., 44., 78., WHITE, 700);
+            self.badge(p, x + 128., 128., 43., name, WHITE, hex(color));
+        }
+        self.up(p, 974., 128., 42., INK);
+    }
+    /// Byeollae (photograph 6610) and Seongnam (21113) share the board with
+    /// the way to the other line, exit numbers and an arrow.
+    fn shared_exit(&self, p: &Pen, west: bool) {
+        let field = if west { 14. } else { 438. };
+        let hue = hex(if west { 0xf2d21e } else { 0xf0a02c });
+        let word = if west { 724. } else { 266. };
+        p.set_fill_style(hex(0x2b2a2c));
+        p.fill_rect(0., 0., 1024., 256.);
+        p.set_fill_style(hue);
+        p.fill_rect(field, 20., 300., 216.);
+        self.label(p, "나가는 곳", field + 150., 102., 70., 280., INK, 700);
+        self.label(p, "Exit   出口", field + 150., 184., 40., 240., INK, 500);
+        let numbers: &[&str] = if west { &["1", "2", "3", "4", "7", "8"] } else { &["6", "7"] };
+        for (i, n) in numbers.iter().enumerate() {
+            let (x, y) = if west {
+                (352. + (i % 3) as f64 * 50., 92. + (i / 3) as f64 * 72.)
+            } else {
+                (796. + i as f64 * 62., 128.)
+            };
+            p.set_fill_style(hue);
+            p.fill_rect(x - 21., y - 28., 42., 56.);
+            self.label(p, n, x, y + 2., 44., 34., INK, 700);
+        }
+        self.label(p, "갈아타는 곳", word, 100., 62., 270., WHITE, 700);
+        self.label(p, "Transfer  换乘", word, 178., 34., 250., WHITE, 500);
+        self.transfer(p, &self.links[0], if west { 940. } else { 68. }, 128., 58.);
+        self.up(p, if west { 536. } else { 952. }, 128., 60., WHITE);
+    }
+    /// Amber boards of the Gyeonggang line (photographs 680, 6028, 19704,
+    /// 19707, 19724 and 30662), lemon at Seongnam and Chowol (6904 and 673).
+    /// Only Sindundoyechon leaves upwards in the open.
+    fn gyeonggang_exit(&self, p: &Pen) {
+        let code = &*self.s.code;
+        let board = hex(match code {
+            "K410" => 0xe9e73a,
+            "K414" => 0xf7dd2e,
+            _ => 0xefb02c,
+        });
+        let numbers: &[&str] = match code {
+            "K415" | "K420" => &["1", "2"],
+            "K418" => &["1"],
+            _ => &[],
+        };
+        p.set_fill_style(board);
+        p.fill_rect(0., 0., 1024., 256.);
+        p.save();
+        p.translate(104., 128.);
+        if matches!(code, "K412" | "K413" | "K415" | "K417" | "K418" | "K419" | "K420") {
+            p.scale(1., -1.);
+        }
+        p.set_fill_style(INK);
+        p.fill_path(&Outline::svg("M-9 88V-46L-46 -9V-36L0 -84L46 -36V-9L9 -46V88Z"));
+        p.restore();
+        for (i, n) in numbers.iter().enumerate() {
+            let x = i as f64 * 104.;
+            p.set_fill_style(INK);
+            p.fill_rect(196. + x, 78., 86., 100.);
+            self.label(p, n, 239. + x, 130., 72., 70., board, 600);
+        }
+        let x = if numbers.is_empty() { 580. } else { 690. };
+        self.label(p, "나가는 곳", x, 104., 100., 430., INK, 600);
+        self.label(p, "Way out   出口", x, 196., 44., 330., INK, 500);
+    }
     // Commons: 20200704 뚝섬유원지역(장암방면). The opposite concourse
     // has the river exits. Landmark wording on that side is approximate.
     fn jayang_exit(&self, p: &Pen, park: bool) {
@@ -1274,6 +1381,13 @@ impl KoreanSigns {
         }
         if self.line.code == "K7" && self.s.code == "710" {
             return self.dobongsan_exit(p);
+        }
+        if self.line.code == "K7" && self.s.code == "720" {
+            return self.sangbong_exit(p);
+        }
+        let west = self.line.code == "K7" && self.s.code == "761";
+        if !self.links.is_empty() && (west || self.line.code == "K8" && self.s.code == "804") {
+            return self.shared_exit(p, west);
         }
         // Namwirye, 6318: an orange field on a dark board. The extensions
         // of Lines 7 and 8 use the same kind.
@@ -1383,6 +1497,9 @@ impl KoreanSigns {
             p.set_line_width(17.);
             p.stroke_path(&Outline::svg("M78 196H112V160H146V124H180V88H214"));
             return;
+        }
+        if self.line.code == "Kh" && !combined {
+            return self.gyeonggang_exit(p);
         }
         p.set_fill_style(YELLOW);
         p.fill_rect(0., 0., 1024., 256.);
@@ -1547,15 +1664,21 @@ impl KoreanSigns {
             return;
         }
         if station_house(&self.line.code, &self.s.code) {
-            // Separate blue letters on the wall or glass. Wollong, Haengsin and
-            // Geumchon have blue panels and Yangjeong a green one.
+            // Separate blue letters on the wall or glass, white on the louvres of
+            // Dorasan. Some stations have a blue panel and Yangjeong a green one.
             let panel = match &*self.s.code {
                 "K333" => Some(0x2468b4),
                 "K320" | "K331" => Some(0x2f6cb8),
                 "K125" => Some(0x2c7a68),
+                "K317" => Some(0x2560c0),
+                "K337" => Some(0x5a7fd0),
+                "K336" => Some(0x2357a5),
+                "K123" => Some(0x4f8fd6),
+                "K126" | "K319" => Some(0x2f68b4),
                 _ => None,
             };
-            let (ink, wide) = if panel.is_some() { (WHITE, 620.) } else { (hex(0x2453a8), 900.) };
+            let ink = if panel.is_some() || self.s.code == "K338" { WHITE } else { hex(0x2453a8) };
+            let wide = if panel.is_some() { 620. } else { 900. };
             if let Some(panel) = panel {
                 p.set_fill_style(hex(panel));
                 p.fill_rect(290., 0., 700., 256.);
@@ -2025,6 +2148,13 @@ impl KoreanSigns {
         // terminus beside a plain "tracks" title.
         let code = address(&self.s.code);
         if if seven { code >= 751. } else { code <= 809. } {
+            // Seongnam, photographs 1303 and 6350: trains end at this platform.
+            if self.s.code == "761" && ahead.is_empty() {
+                self.label(p, "종 착 역", 540., 128., 104., 380., WHITE, 700);
+                self.label(p, "Last station", 862., 100., 48., 250., WHITE, 500);
+                self.label(p, "終着驛", 862., 162., 38., 250., WHITE, 500);
+                return;
+            }
             self.badge(p, 112., 128., 70., short, self.color, WHITE);
             let names = if between.is_empty() { vec![end] } else { vec![ahead[0], end] };
             let w = 560. / names.len() as f64;

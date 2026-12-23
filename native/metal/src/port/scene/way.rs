@@ -36,22 +36,26 @@ use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
-    sillim_cuts, sillim_portal, western_vaults,
+    line_nine_vaults, sillim_cuts, sillim_portal,
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
-use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_RAIL, pickets};
+use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
 use super::gwangun_verge::{gwangun_cover, gwangun_verge};
+use super::gyeongchun_spans::gyeongchun_spans;
+use super::onyang_hood::{draw_onyang_hood, onyang_support};
+use super::sindorim_hood::draw_sindorim_hood;
+use super::stations::yeoju_yard::{yeoju_side, yeoju_yard};
 use super::heungseon_wood::heungseon_wood;
 use super::jayang_hood::{draw_jayang_hood, hood_support};
 use super::uline_depot::{depot_ends, on_depot_yard, uline_depot};
 use super::uline_towers::uline_towers;
 use super::stations::pungsan::stone_cut;
 use super::stations::sindun::walled_cut;
-use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_spacing};
+use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
@@ -258,7 +262,10 @@ fn fork_of(c: &Course, st: &Platform) -> f64 {
     platform_reach(c, st, 1.) + 24.
 }
 pub fn outer_axis(c: &Course, d: f64, side: f64) -> f64 {
-    return if side < 0. { left_edge(c, d) - hanyang_side(c, d, -1.) } else { right_edge(c, d) + hanyang_side(c, d, 1.) };
+    if side < 0. {
+        return left_edge(c, d) - hanyang_side(c, d, -1.) - yeoju_side(c, d, -1.);
+    }
+    return right_edge(c, d) + hanyang_side(c, d, 1.) + yeoju_side(c, d, 1.);
 }
 
 // Single-track box approaches to the stacked Gimpo Airport interchange.
@@ -714,8 +721,9 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             Sweep { shift: Some(x0), ..Sweep::default() },
         );
     }
-    // The Goldline bores carry the rails on plain slabs, without sleepers.
-    let poured = !ground && goldline_slab(c);
+    // The Goldline and Ui-Sinseol bores carry the rails on plain slabs,
+    // without sleepers.
+    let poured = !ground && (goldline_slab(c) || c.line.code == "Kl");
     if poured {
         let bed = [P3(-1.18, -0.34, 0.6), P(-1.14, -0.154), P(1.14, -0.154), P3(1.18, -0.34, 0.6)];
         let along = Sweep { shift: Some(x0), lum: Some(&pat), banked: true, ..Sweep::default() };
@@ -1515,7 +1523,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
         // Jungang's special deck supplies the slab and piers, not its screens.
         // Draw the wall only (no bank planting), in place of the generic curb.
-        if !open_bank && !river_span && c.line.code.starts_with("K") && (dangsan_wall(b, a, z, side, x0) || verge(b, a, z, side, x0, true))
+        let gyeongchun = c.line.code.starts_with("Kf");
+        if !open_bank
+            && (!river_span || gyeongchun)
+            && c.line.code.starts_with("K")
+            && (dangsan_wall(b, a, z, side, x0) || verge(b, a, z, side, x0, true))
         {
             return;
         }
@@ -1574,9 +1586,22 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             service_walk(b, a, z, side, 2.63, x0);
             return;
         }
-        let bare = if c.line.code.starts_with("K") && !river_span { bare_edges(c, a, z, side) } else { vec![[a, z]] };
+        let bare = if c.line.code.starts_with("K") && (!river_span || gyeongchun) { bare_edges(c, a, z, side) } else { vec![[a, z]] };
         for [u, v] in bare {
             let along = || Sweep { shift: Some(x0), ..Sweep::default() };
+            if gyeongchun {
+                // Low kerb and steel tubes on every bare deck of the Gyeongchun
+                // Line (xd6NO3G6Lh8 906, 1365, 1428, 2145 s).
+                let kerb = [P3(edge, -0.4, 0.7), P(edge, 0.1), P(edge + side * 0.3, 0.1), P(edge + side * 0.3, -0.4)];
+                b.sweep_with(Mat::CEMENT, u, v, &kerb, 0xc9c7bd, 2., 2.5, along());
+                let line = edge + side * 0.16;
+                for y in [0.43, 0.8, 1.17] {
+                    let tube = [P(line - 0.022, y - 0.02), P(line, y + 0.024), P(line + 0.022, y - 0.02)];
+                    b.sweep_with(Mat::STEEL, u, v, &tube, 0xb4bcbd, 1., 3., along());
+                }
+                interval(u, v, 2., &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + line, 0.63, 0.06, 1.08, 0.06, 0x9ba4a5), 0.);
+                continue;
+            }
             let wall = [P3(edge, -0.4, 0.7), P(edge, 0.83), P(edge + side * 0.23, 0.83), P(edge + side * 0.23, -0.4)];
             b.sweep_with(Mat::CEMENT, u, v, &wall, 0xdadbd7, 2., 2.5, along());
             for y in [1.02, 1.23] {
@@ -1609,7 +1634,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     if c.line.code.starts_with("K") {
         supports(a, z, |d, _| {
-            if hood_support(b, d) {
+            if hood_support(b, d) || onyang_support(b, d) {
                 return;
             }
             if let Some(north) = yongsan_north_axes(c, d) {
@@ -1877,9 +1902,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         split.extend([junction.start, junction.end]);
         junction_tracks(b, junction, a, z);
     }
-    for d in saetgang_cuts(c).into_iter().flatten().chain([western_vaults(c), city_vaults(c)].concat().concat()) {
+    let nine = line_nine_vaults(c).iter().flat_map(|p| [p.a, p.z]);
+    for d in saetgang_cuts(c).into_iter().flatten().chain(nine).chain(city_vaults(c).concat()) {
         split.push(d);
-        if d >= a && d < z {
+        if d >= a && d < z && shared_arch(c, d - 0.01) != shared_arch(c, d + 0.01) {
             saetgang_portal(b, d, 1.);
         }
     }
@@ -1918,8 +1944,13 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     for bore in early_bores(c).iter() {
         for d in [bore.a, bore.z] {
             split.push(d);
-            if !bore.partition && d >= a && d < z {
+            if d < a || d >= z {
+                continue;
+            }
+            if !bore.partition {
                 bore_portal(b, d);
+            } else if shared_arch(c, d - 0.01) != shared_arch(c, d + 0.01) {
+                saetgang_portal(b, d, 1.);
             }
         }
     }
@@ -1929,6 +1960,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             ui_mouth(b, d, into);
         }
     }
+    ui_points(b, a, z);
     split.extend(turn);
     let gaebong = get_gaebong(c);
     if let Some(gaebong) = &gaebong {
@@ -1976,6 +2008,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     gwangun_verge(b, a, z);
     heungseon_wood(b, a, z);
     uline_towers(b, a, z);
+    gyeongchun_spans(b, a, z);
     uline_depot(b, a, z);
     split.extend(depot_ends(c));
     let han = c.track.han.as_ref();
@@ -2190,6 +2223,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     }
     draw_hapjeong_hood(b, a, z);
     draw_jayang_hood(b, a, z);
+    draw_onyang_hood(b, a, z);
+    draw_sindorim_hood(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
     let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);
@@ -2198,6 +2233,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         wide_yards(b, a, z);
     }
     line1_lineside(b, a, z);
+    yeoju_yard(b, a, z);
     yongsan_flyover(b, a, z);
     yongsan_north_yard(b, a, z);
     if c.track.han.is_some() {
@@ -2552,7 +2588,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
     let dongjak = code == "K4";
     let jamsil = code == "K2" && c.frame(mid).x > 0.;
     let gap = gap_at(c, mid);
-    let blue = if dongjak { 0x426f90 } else { if jamsil { 0x396691 } else { 0x696d69 } };
+    let blue = if dongjak { 0x426f90 } else { 0x696d69 };
     let edge = 2.61;
     b.sweep(
         Mat::CEMENT,
@@ -2585,7 +2621,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
         } else if side * c.layout_sign(mid) * c.dir > 0. {
             Some(&JAMSIL_RAIL)
         } else {
-            None
+            Some(&JAMSIL_PALES)
         };
         let sidewall = match open {
             _ if acoustic => 0.28,

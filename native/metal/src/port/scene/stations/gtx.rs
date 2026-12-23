@@ -41,12 +41,14 @@ const SOUTH: Fit = Fit {
 };
 // Columns between the platform tracks and the passing tracks.
 const MEDIAN: Option<Median> = Some(Median { form: Between::Slab, length: 1., pitch: 3.2, color: 0x8f8f8b });
+/// Glowing green strip along the foot of the wall (photographs 2915, 9101, 9109).
+const STRIP: &[(f64, f64, u32)] = &[(0.5, 0.05, 0x2f8f74)];
 pub fn gtx(code: &str) -> Option<Fit> {
     Some(match code {
         "X101" => NORTH,
-        "X102" => NORTH,
+        "X102" => Fit { bands: STRIP, ..NORTH },
         "X103" => NORTH,
-        "X105" => NORTH,
+        "X105" => Fit { bands: STRIP, ..NORTH },
         // Seoul Station: polished stone, two more rows of light over the queue.
         "X106" => Fit { floor: 0xc4c1ba, lights: &[(2.6, Lamp::Cross, 2.4), (-1.2, Lamp::Cross, 4.8)], ..NORTH },
         // Suseo: one island shared by both directions, broad pale columns.
@@ -55,7 +57,9 @@ pub fn gtx(code: &str) -> Option<Fit> {
             columns: Some(Columns { r: 0.62, pitch: 9.6, color: 0xdedbd4, base: 0x6a6865, style: Shaft::Rings, bare: true, ..COLUMNS }),
             ..SOUTH
         },
-        "X109" => SOUTH,
+        // Seongnam: each platform track runs in a smooth lining of its own, and the
+        // passing tracks lie out of sight (cab video SkpbnbSmwIE, 618 to 645 s).
+        "X109" => Fit { bore: Some(0xaaa499), ..SOUTH },
         // Guseong: ribbed steel walls over a black floor.
         "X110" => {
             Fit { median: MEDIAN, floor: 0x45474a, wall: 0xb9bcbe, ribbed: true, lights: &[(1.45, Lamp::Spot, 2.4), (2.6, Lamp::Cross, 2.4)], ..SOUTH }

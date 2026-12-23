@@ -24,7 +24,8 @@ const BASE: Fit = Fit {
     median: Some(Median { form: Between::Slab, length: 1., pitch: 3., color: 0x8f8b80 }),
     ..FIT
 };
-const EARLY: Fit = Fit { inlay: Some((Inlay::Long, 0x5b5c5e)), ..BASE };
+/// Bare concrete closes the space above the doors (cab video, 276 to 1119 s).
+const EARLY: Fit = Fit { inlay: Some((Inlay::Long, 0x5b5c5e)), shell: Some(0x8a877f), ..BASE };
 const THICK: Columns = Columns { r: 0.64, pitch: 9.6, color: 0xe6e6e3, u: 3.3, base: 0x9a9b9b, style: Shaft::Rings, bare: true, ..COLUMNS };
 pub fn shinbundang(code: &str) -> Option<Fit> {
     Some(match code {
@@ -43,10 +44,10 @@ pub fn shinbundang(code: &str) -> Option<Fit> {
         "D08" => Fit { columns: Some(THICK), ..EARLY },
         // Wall reliefs of plum trees between the magenta name panels.
         "D09" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), forest: true, ..EARLY },
-        "D10" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..EARLY },
+        "D10" => Fit { blind: Some((14., 0x8a877f, false)), columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..EARLY },
         "D11" => Fit { columns: Some(THICK), ..EARLY },
         // A narrow gallery without columns in front of a long bare wall.
-        "D12" => EARLY,
+        "D12" => Fit { blind: Some((14., 0x8f8c80, true)), ..EARLY },
         "D13" => Fit { inlay: Some((Inlay::Long, 0x6b6c6d)), lights: &[(1.35, Lamp::Spot, 1.6), (2.7, Lamp::Cross, 1.9)], ..BASE },
         // The southern extension of 2016 marks its stairs with yellow columns.
         "D14" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..BASE },

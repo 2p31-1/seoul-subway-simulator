@@ -6,7 +6,7 @@ use super::geometry::Batch;
 use super::korean_signs::{
     address, among, discs, hue, is_korail, korean_signs, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
 };
-use super::nine_signs::{nine_signs, IslandSigns, NineSigns};
+use super::nine_signs::{GATE_BOX, GATE_NOTICE, IslandSigns, NineSigns, gate_box, gate_notice, network, nine_signs, verse};
 use super::platform_finish::{door_finish, second_phase};
 use super::sign_readings::{reading, readings};
 use super::platform_access::below_concourse;
@@ -26,8 +26,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 pub use super::nine_signs::{Painter, SignKey};
-use super::nine_signs::network;
-use crate::seoul::line1_boards::{Board, Line1Boards, line1_boards, roof_names};
+use crate::seoul::line1_boards::{Board, Line1Boards, line1_boards, name_blades, roof_names};
 #[path = "geumjeong_signs.rs"]
 mod geumjeong_signs;
 pub use geumjeong_signs::GeumjeongSign;
@@ -135,7 +134,8 @@ pub struct GuideBoards {
 pub struct Signs {
     pub name: SignKey,
     opposite: SignKey,
-    /// Both names again on the face towards the middle of a paired island.
+    /// Both names again on the face towards the middle of a paired island. So do
+    /// the two edges of an island between a main and a refuge track (353).
     inward: Option<[SignKey; 2]>,
     pub plaque: Option<Arc<Panel>>,
     pub column: Option<Arc<Panel>>,
@@ -163,12 +163,17 @@ pub struct Signs {
     pub transfer_down: Option<SignKey>,
     /// Route map between the doors.
     pub network_map: Option<SignKey>,
+    /// Verse on the glass, and a notice with its lit box, on Line 9.
+    pub poem: Option<SignKey>,
+    pub gate_ad: Option<[SignKey; 2]>,
     pub boards: Option<GuideBoards>,
     /// Name board on the roof of the hall, and the one over its doors.
     pub roof_name: Option<SignKey>,
     pub line1_entrance: Option<SignKey>,
     pub pole: SignKey,
     pub far_pole: SignKey,
+    /// Blue name strip on the columns of the Gyeongui-Jungang and Gyeongchun lines.
+    pub upright: Option<SignKey>,
     pub platform: SignKey,
     pub far_platform: Option<SignKey>,
     pub hangang: Option<SignKey>,
@@ -187,6 +192,8 @@ pub struct Signs {
     pub operator: SignKey,
     pub header: SignKey,
     pub far_header: SignKey,
+    /// Both strips again for the doors behind a refuge track.
+    pub refuge_headers: Option<[SignKey; 2]>,
     /// Line diagram over the doors of the U Line.
     pub head_map: Option<SignKey>,
     /// Four boards on the surface platforms of the Gyeonggang line.
@@ -995,13 +1002,13 @@ impl Maker<'_> {
         let code = art.code();
         let window = art.line.code == "K3" && code == "335" || art.ko.unseo || art.line.code == "Kp" || art.plaque.as_ref().is_some_and(|p| p.edge.is_none());
         let cut = match id {
-            "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "screen" | "farScreen" => true,
+            "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
             "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
-        let clear = art.ko.flush.is_some() && matches!(id, "header" | "farHeader")
+        let clear = art.ko.flush.is_some() && (id.starts_with("header") || id.starts_with("farHeader"))
             || plain_head(&art.line.code, art.st.outside) && (id.ends_with("header") || id.ends_with("Header"));
         let key = mat(&name);
         let alpha_test = if cut { 0.48 } else { 0. };
@@ -1128,7 +1135,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         Some(n) => n.opposite,
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle"));
+    let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
+    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge;
     let inward = paired.then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
@@ -1149,6 +1158,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let two_faced = jayang || city_hall || art.column.is_some();
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
+    let upright = m.make_if(north && code != "K114", "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
@@ -1244,6 +1254,13 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             )
             .unwrap_or(header),
     };
+    // Behind the refuge track the arrow turns over, not the direction.
+    let refuge_headers = refuge.then(|| {
+        [
+            m.make("header-refuge", header_size, PLAIN, |a, p| a.ko.header(p, -a.toward, a.prev.as_ref(), a.next.as_ref())),
+            m.make("farHeader-refuge", header_size, PLAIN, |a, p| a.ko.header(p, -a.toward, a.next.as_ref(), a.prev.as_ref())),
+        ]
+    });
     let gangnam_guide = m.make_if(gangnam, "gangnamGuide", (1280, 256), PLAIN, |a, p| a.ko.gangnam_guide(p, a.course.dir, a.toward));
     let transfer_down = m.make_if(route == "K8" && matches!(code, "811" | "820"), "transferDown", (1536, 256), PLAIN, |a, p| a.ko.transfer_down(p));
     let wayfinding = (kh && st.outside).then(|| {
@@ -1315,6 +1332,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let warning = m.make_if(gaehwa || dangsan || matches!((route, code), ("K2", "212") | ("K6", "648")), "warning", (512, 152), PLAIN, Art::warning);
     let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
+    let nine_glass = nine_head(route, st.outside);
+    let poem = m.make_if(nine_glass && matches!(code, "904" | "928"), "verse", (256, 384), PLAIN, |_, p| verse(p));
+    let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
+        .then(|| [m.make("gate-ad", GATE_NOTICE, PLAIN, |_, p| gate_notice(p)), m.make("gate-box", GATE_BOX, 1.25, |_, p| gate_box(p))]);
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
     let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim, "caution", (512, 128), PLAIN, Art::caution);
     let ads = [("poster0", 0), ("poster1", 1), ("poster2", 2), ("poster3", 3)]
@@ -1336,7 +1357,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else {
         exterior
     };
-    let pylon = if suin && pylons(code) {
+    let pylon = if suin && pylons(code) || matches!(route, "K1" | "K1S" | "K1D" | "K1G") && name_blades(code) {
         Some((256, 1080))
     } else {
         (route == "Kk" && st.outside).then_some((160, 1080))
@@ -1379,11 +1400,14 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         gangnam_guide,
         transfer_down,
         network_map,
+        poem,
+        gate_ad,
         boards,
         roof_name,
         line1_entrance,
         pole,
         far_pole,
+        upright,
         platform,
         far_platform,
         hangang,
@@ -1402,6 +1426,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         operator,
         header,
         far_header,
+        refuge_headers,
         head_map,
         wayfinding,
         nine_screen: nine.and_then(|n| n.screen),
@@ -1471,11 +1496,14 @@ impl Signs {
             gangnam_guide: Some(key("sign-gangnamGuide")),
             transfer_down: Some(key("sign-transferDown")),
             network_map: None,
+            poem: None,
+            gate_ad: None,
             boards: None,
             roof_name: Some(key("sign-roofName")),
             line1_entrance: Some(key("sign-line1Entrance")),
             pole: key("sign-pole"),
             far_pole: key("sign-farPole"),
+            upright: None,
             platform: key("sign-platform"),
             far_platform: Some(key("sign-farPlatform")),
             hangang: Some(key("sign-hangang")),
@@ -1494,6 +1522,7 @@ impl Signs {
             operator: key("sign-operator"),
             header: key("sign-header"),
             far_header: key("sign-farHeader"),
+            refuge_headers: None,
             head_map: Some(key("sign-headMap")),
             wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
             nine_screen: None,
@@ -1560,6 +1589,8 @@ mod tests {
             "gangnamGuide" => s.gangnam_guide,
             "pole" => Some(s.pole),
             "farPole" => Some(s.far_pole),
+            "upright" => s.upright,
+            "poem" => s.poem,
             "platform" => Some(s.platform),
             "farPlatform" => s.far_platform,
             "hangang" => s.hangang,
@@ -1602,7 +1633,7 @@ mod tests {
         // Nothing the web leaves out.
         let has = |name: &str| names.iter().any(|e| e.0 == name);
         for field in
-            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName"]
+            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName", "upright", "poem"]
         {
             assert_eq!(key(field).is_some(), has(field), "{field}");
         }
