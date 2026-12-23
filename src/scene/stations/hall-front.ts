@@ -264,7 +264,8 @@ export function frontMouth(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:
 }
 
 /** Arched centre of a street front: Dujeong (#18709) a broad pink segment,
- *  Seonghwan (#19098) a tall grey bay under a green barrel. Wall, large glazed
+ *  Seonghwan (#19098) a tall grey bay under a green barrel, Seojeongni
+ *  (#26605) a cream tower. Wall, large glazed
  *  arch over the doors and the name between them. Sizes are estimates. */
 export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hall['arch']>,axis:(d:number)=>number,glass:number,band?:string){
   const {half,spring,rise,paint,roof,deep}=row,low=-1.7,n=16,back=axis(d)+x-s*.4,face=axis(d)+x+s*deep
@@ -383,4 +384,47 @@ export function sweptRoof(b:Batch,d:number,x:number,s:number,k:number,half:numbe
   const e=d+k*.72*half
   b.box('paint',e,axis(e)+x+s*(deep+.09),1.7+thick/2,.14,.78,6.4,0xb9bebf)
   b.face(band,e,axis(e)+x+s*(deep+.165),1.7+thick/2,6.3,.735,s*HALF)
+}
+
+/** Glazed bay standing out from the hall over the square, Juan (#19391,
+ *  #25136): rounded ends, a tiled skirt with a salmon edge, a dark slit in the
+ *  middle and a flat roof beyond the glass. Sizes are estimates. */
+export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,axis:(d:number)=>number){
+  const half=8.6,deep=3.4,n=14,top=hall.top-.35,sill=low+2.3
+  const at=(i:number,y:number,k=0)=>{
+    const u=-1+2*i/n,o=deep*Math.pow(1-Math.abs(u)**4,.5)+k*(Math.abs(u)<1?1:0)
+    return b.coord(d+u*(half+k),axis(d+u*half)+x+s*o,y)
+  }
+  for(let i=0;i<n;i++){
+    const slit=i===n/2||i===n/2-1
+    b.quad('front-panel',at(i,low),at(i+1,low),at(i+1,sill),at(i,sill),slit?hall.glass:hall.wall,2.4)
+    b.quad('steel',at(i,sill),at(i+1,sill),at(i+1,top),at(i,top),slit?0x2f4a48:hall.glass)
+    b.quad('base',at(i,sill-.3,.04),at(i+1,sill-.3,.04),at(i+1,sill,.04),at(i,sill,.04),0xc98f76)
+    b.quad('base',at(i,low,.04),at(i+1,low,.04),at(i+1,low+.28,.04),at(i,low+.28,.04),0xc98f76)
+    b.rod('steel',at(i,sill),at(i,top),.05,0xc6cbc7)
+    b.rod('steel',at(i,(sill+top)/2),at(i+1,(sill+top)/2),.045,0xc6cbc7)
+    const [p,q]=[at(i,low),at(i+1,low)],inner=(j:number,y:number)=>b.coord(d+(-1+2*j/n)*half,axis(d+(-1+2*j/n)*half)+x-s*.2,y)
+    b.quad('base',p,q,inner(i+1,low),inner(i,low),0xa9a69c)
+    for(const [y,k] of [[top,1.3],[top+.42,1.3]])b.quad('base',at(i,y,k),at(i+1,y,k),inner(i+1,y),inner(i,y),y>top?hall.roof:0xc4c0b4)
+    b.quad('base',at(i,top,1.3),at(i+1,top,1.3),at(i+1,top+.42,1.3),at(i,top+.42,1.3),0xb8a99a)
+  }
+  // The slit runs down to the street as a glazed lift shaft.
+  b.box('steel',d,axis(d)+x+s*(deep-.75),(low-1.7)/2,1.4,low+1.7,2.4,hall.glass)
+  for(const k of [-1,1])b.box('steel',d+k*1.2,axis(d)+x+s*(deep-.05),(low-1.7)/2,.1,low+1.7,.1,0xc6cbc7)
+}
+
+/** Half-round name sign on the roof: Juan (#25136), Dohwa (#18943), Gwanak
+ *  (#28267), Sungkyunkwan Univ. (#25141, #26624) and Hwaseo (#24950). */
+export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:number){
+  const r=3.5,n=14
+  const at=(i:number,o:number,k=1)=>b.coord(d-r*k*Math.cos(PI*i/n),x+o,y+r*k*Math.sin(PI*i/n))
+  for(let i=0;i<n;i++){
+    for(const s of [-1,1]){
+      b.quad('paint',b.coord(d,x+s*.24,y),at(i,s*.24),at(i+1,s*.24),b.coord(d,x+s*.24,y),0x3e7f93)
+      b.quad('paint',b.coord(d,x+s*.26,y),at(i,s*.26,.9),at(i+1,s*.26,.9),b.coord(d,x+s*.26,y),color)
+    }
+    b.quad('paint',at(i,-.24),at(i+1,-.24),at(i+1,.24),at(i,.24),0x3e7f93)
+  }
+  for(const s of [-1,1])b.face(name,d,x+s*.28,y+.98,4.9,1.8375,s*HALF)
+  for(const k of [-2.4,2.4])b.box('steel',d+k,x,y-.5,.16,1,.16,0x7d8486)
 }

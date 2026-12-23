@@ -15,7 +15,7 @@ import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
-import {archFront,barrelStair,bowedFront,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,bowedFront,discSign,oriel,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -520,7 +520,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     }
   }
   // Name board on a frame, lettered towards both sides of the tracks.
-  if(name){
+  if(name&&hall.disc!==undefined){
+    // One over each street front (#27806).
+    const d=(a+z)/2-c.dir*(hall.oriel?14:0)
+    for(const x of [l+1.1,r-1.1])discSign(b,d,axis(d)+x,hall.top+.7,name,hall.disc)
+  }else if(name){
     const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
     b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
     for(const s of [-1,1]){
@@ -546,6 +550,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const edge=s<0?l:r,near=free(s)
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
     if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
+    if(hall.oriel===s*c.dir)oriel(b,(a+z)/2-c.dir*14,edge-s*.15,s,slab+1.16,hall,axis)
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     // Dujeong has its arch outside the yard but no rooms behind it.
     if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
