@@ -5,6 +5,7 @@ import {canvasMap} from './materials.ts'
 import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
 import {nineBeds,nineCeiling,nineVault} from './stations/nine-ceiling.ts'
+import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
@@ -155,7 +156,7 @@ function hallSigns(b:Batch,st:Platform){
   const rail=isKorail(c.line,st.stop.code,st.outside)
   // Line 9 hangs charcoal beams with white lettering, and yellow for the way
   // out: photographs 30247, 32379, 27494 and 24128.
-  const nine=c.line.code.startsWith('K9'),beam=rail?'#263f80':nine?'#34363b':color
+  const nine=c.line.code.startsWith('K9'),beam=rail?'#263f80':nine?'#403e3d':color
   const tracks=sign(id+' tracks',1536,96,p=>{
     box(p,beam,0,0,1536,96);if(beam===color)box(p,'#f7f7f3',560,0,416,96)
     const ink=beam===color?'#1c2024':'#fff'
@@ -197,12 +198,24 @@ function hallSigns(b:Batch,st:Platform){
     box(p,'#d9443a',150,246,74,58);box(p,'#22282c',158,254,58,42)
     box(p,'#6d767b',28,340,200,72);box(p,'#2a3135',40,352,176,48);box(p,'#a4abaf',0,440,256,72)
   })
+  const vend=nine&&sign('Hall ticket machine nine',256,512,p=>{
+    // Grey cabinets let into the wall, with a dark head: photograph 39257.
+    box(p,'#a5a8a9',0,0,256,512);box(p,'#26282b',0,0,256,58)
+    write(p,'교통카드 판매·충전',128,30,25,236,'#f4f4f0')
+    box(p,'#1a1d20',14,72,150,122);box(p,'#dfe6ea',20,78,138,110)
+    for(let i=0;i<4;i++)box(p,i===1?'#f0b93a':'#5d9ed2',28+i%2*66,102+Math.floor(i/2)*44,58,36)
+    box(p,'#e9e2c8',176,72,66,60);box(p,'#d6503c',180,144,58,20);box(p,'#2a2d30',180,172,58,24)
+    box(p,'#8b8f91',0,208,256,5)
+    box(p,'#2a2d30',28,226,86,40);box(p,'#2a2d30',146,226,86,16);box(p,'#46b45a',146,250,30,14)
+    box(p,'#f1ead2',22,286,92,86);box(p,'#f1ead2',142,286,92,86);box(p,'#c9a13c',22,286,92,16);box(p,'#c9a13c',142,286,92,16)
+    box(p,'#54585a',40,392,176,46);box(p,'#8b8f91',0,452,256,60)
+  })
   const office=sign('Hall office',256,64,p=>{
     box(p,'#7d868b',0,0,256,64)
     p.fillStyle='#23303c';p.beginPath();p.arc(38,32,20,0,PI*2);p.fill()
     write(p,'i',38,33,30,16,'#fff');write(p,'고객안전실',156,33,34,170,'#fff')
   })
-  return {tracks,out,booth,machine,office}
+  return {tracks,out,booth,machine:vend||machine,office}
 }
 
 /** One Line 9 housing. The first stage has grey bodies with raked ends and a
@@ -210,26 +223,26 @@ function hallSigns(b:Batch,st:Platform){
  * later stages have boxes edged in champagne with a dark pane (32424, 24128,
  * 32316). `open` tells which end shows the green arrow. */
 function nineGate(b:Batch,g:number,x:number,y:number,late:boolean,open:(s:number)=>boolean){
-  const w=.14,side=late?0xb9b7ae:0x96989a,edge=late?0xcdbb86:0xa3a5a6
+  const w=.14,side=late?0xd3d2cd:0xc2c4c4,edge=late?0xcfc5a8:0xb4b7b8,sheet=late?'base':'steel'
   const line:[number,number][]=late?[[-.72,.03],[-.72,.93],[-.64,1],[.64,1],[.72,.93],[.72,.03]]:[[-.64,.03],[-.7,.72],[-.42,1],[.42,1],[.7,.72],[.64,.03]]
   const at=(t:number,h:number,o:number)=>b.coord(g+t,x+o*w,y+h)
   for(const o of [-1,1]){
-    b.quad('steel',at(...line[0],o),at(...line[5],o),at(...line[4],o),at(...line[1],o),side)
-    b.quad('steel',at(...line[1],o),at(...line[4],o),at(...line[3],o),at(...line[2],o),late?edge:side)
+    b.quad('base',at(...line[0],o),at(...line[5],o),at(...line[4],o),at(...line[1],o),side)
+    b.quad('base',at(...line[1],o),at(...line[4],o),at(...line[3],o),at(...line[2],o),late?edge:side)
     if(late)for(const s of [-1,1]){
       b.box('rubber',g+s*.36,x+o*(w+.004),y+.62,.008,.27,.3,0x2b2f34)
       b.box('paint',g+s*.69,x+o*(w+.003),y+.48,.008,.9,.055,edge)
     }else for(const [r,h,c] of [[.12,.01,0xd8cba6],[.075,.016,0x8b8d8e]])
       b.rod('paint',b.coord(g,x+o*w,y+.62),b.coord(g,x+o*(w+h),y+.62),r,c)
   }
-  for(let i=1;i<line.length;i++)b.quad('steel',at(...line[i-1],-1),at(...line[i-1],1),at(...line[i],1),at(...line[i],-1),edge)
+  for(let i=1;i<line.length;i++)b.quad(sheet,at(...line[i-1],-1),at(...line[i-1],1),at(...line[i],1),at(...line[i],-1),edge)
   for(const s of [-1,1]){
     const lit=open(s),t=late?.727:.695
     b.box('rubber',g+s*t,x,y+(late?.66:.58),.13,.2,.012,0x15191b)
     b.box(lit?'light':'red',g+s*(t+.008),x,y+(late?.66:.58),.075,.075,.008,lit?0x35e070:0xffffff)
     // Card reader on the top, under a small pale plate.
     b.box('rubber',g+s*.5,x,y+(late?1.006:.945),.2,.014,.16,0x20262a,0,late?0:-s*.785)
-    b.box('paint',g+s*.3,x,y+1.03,.13,.06,.09,late?0xd8b338:0xe08a4a)
+    b.box('paint',g+s*.3,x,y+1.03,.13,.06,.09,late?0xd8b338:0xd9b07c)
   }
 }
 /** Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
@@ -519,7 +532,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Ticket machines, prints and the network map along the walls.
   for(let i=0;i<4;i++){
     const d=gate+3+i*.94
-    b.box('paint',d,left+.36,y+.95,.68,1.9,.9,0x24406f)
+    b.box('paint',d,left+.36,y+.95,.68,1.9,.9,nine?0x9a9d9e:0x24406f)
     b.face(print.machine,d,left+.704,y+.97,.84,1.68,HALF)
   }
   const board=(d:number,s:number,k:string,w:number,h:number,at=1.55)=>{
@@ -529,6 +542,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   if(labels.map){board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
   for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
   for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
+  if(nine&&Number(st.stop.code)<927)nineDesk(b,right,y,gate)
+  if(nine)nineMural(b,st.stop.code,(left+right)/2,y,a)
   // Staff room, extinguishers and a hydrant.
   const door=z-2.6
   b.box('steel',door,right-.03,y+1.12,.06,2.24,1.86,0x8a9296)
