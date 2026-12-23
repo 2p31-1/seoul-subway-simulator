@@ -5,7 +5,8 @@ import {MeshBasicMaterial,Vector3} from 'three'
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {maglevStation,maglevStop} from '../src/scene/stations/maglev.ts'
+import {maglevStation,maglevSteps,maglevStop} from '../src/scene/stations/maglev.ts'
+import {PlatformBatch,platformExits,underpassDrop} from '../src/scene/platform-access.ts'
 import {gapAt} from '../src/scene/way.ts'
 
 const labels={name:'name',nameFor:()=>'name',exit:'exit',platform:'own-right',farPlatform:'own-left',backPlatform:'other-right',farBackPlatform:'other-left',led:'led',pole:'pole',exterior:'exterior',entrance:'entrance'}
@@ -78,5 +79,24 @@ for(const dir of [-1,1])test('airport maglev stations keep both guideways clear,
     })
     assert.deepEqual(hits.slice(0,3),[],code)
     assert.ok(count<60000,code+' '+count)
+  }
+})
+
+test('the ways down from 102 to 106 are pairs of escalators that passengers can take',()=>{
+  const {plan,tracks}=departure(db,'Kp',0,1)
+  const course=new Course(plan.line,1,tracks),f=plan.line.train.floor-.026
+  for(const st of course.stations.slice(1)){
+    const gap=gapAt(course,st.d)
+    const b=new PlatformBatch(course,{has:()=>true,set(){},material:()=>new MeshBasicMaterial()})
+    const near=st.side>0?st.edge+st.width/2:-st.edge-st.width/2
+    maglevSteps(b,st.d,near,f)
+    b.registerExits(st,gap,[])
+    const exits=platformExits(course,st)
+    assert.equal(exits.length,2,st.stop.code)
+    for(const e of exits){
+      assert.equal(e.steps,38)
+      assert.ok(Math.abs(e.endY-(f-underpassDrop))<.01,String(e.endY))
+      assert.ok(Math.abs(e.d-(st.d-7))<.01&&Math.abs(e.endD-(st.d+6.3))<.01)
+    }
   }
 })

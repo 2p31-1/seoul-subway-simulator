@@ -41,7 +41,7 @@ import {underStation} from './stations/under-station.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {arexStation,arexSurface} from './stations/arex.ts'
-import {maglevStation,maglevStop} from './stations/maglev.ts'
+import {maglevStation,maglevSteps,maglevStop} from './stations/maglev.ts'
 import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
@@ -1131,9 +1131,11 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
   if(uLineHall(b.course.line.code,st.stop.code)&&belowConcourse(st))
     return glassWell(b,d,x,f,labels,roof,x>gapAt(b.course,st.d)/2?1:-1)
   if(belowConcourse(st)){
-    underpassSteps(b,d,x,f)
+    const maglev=maglevStop(b.course,st)
+    if(maglev)maglevSteps(b,d,x,f)
+    else underpassSteps(b,d,x,f)
     underpassEnd(b,d,x,f,st.stop.name==='성수')
-    b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
+    b.box('bumps',d-(maglev?8.72:7.32),x,f+.013,2.18,.025,.4)
     for(const s of [-1,1]){
       const q=x+s*1.09
       b.box('granite',d,q,f+.168,.14,.336,14.1,0xb6b7b6)
