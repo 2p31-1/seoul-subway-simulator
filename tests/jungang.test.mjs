@@ -74,3 +74,11 @@ test('mapped elevated sections clear the rails on each side of Yangpyeong and Gu
     assert.equal(jungangViaduct(structures(c).b,d-20,d+20),false)
   }
 })
+
+test('short mapped bridges on high banks are open underneath',()=>{
+  for(const c of routes)for(const [code,offset] of [['K334',-3707],['K334',1611],['K330',1992],
+    ['K123',910],['K126',352],['K126',690],['K134',1722],['K135',5292],['K137',3211]]){
+    const d=at(c,code,offset)
+    assert.ok(railDecks(c).some(q=>q.a<d&&d<q.z),code+' '+offset)
+  }
+})
