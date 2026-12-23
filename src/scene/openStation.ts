@@ -71,7 +71,7 @@ import {canopies,canopyWires,nameStrip,pairOf,stationRoof,vendors,waitingRoom,li
 import {undercroft} from './stations/undercroft.ts'
 import {cheonmasanBrace,cheonmasanCeiling,cheonmasanWall,windowBays} from './stations/cheonmasan.ts'
 import {refugeWall} from './stations/refuge-walls.ts'
-import {cheongnyangni,cheongnyangniHall,hallDeck} from './stations/cheongnyangni.ts'
+import {cheongnyangni,cheongnyangniFloor,cheongnyangniHall,hallDeck} from './stations/cheongnyangni.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
 import {hallHoles,stationHall,type Hall} from './concourse.ts'
@@ -575,7 +575,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const reach=(hi-lo)/2,above=(x:number)=>cover?shedHeight(cover,reach,Math.abs(x-(lo+hi)/2)):0
   if(middlePair(b.course.line.code,st))idleFill(b,st)
   const lobby=cheongnyangni(b.course.line.code,st.stop.code)
-  if(lobby)cheongnyangniHall(b,st,lo,hi)
+  if(lobby){
+    cheongnyangniHall(b,st,lo,hi)
+    cheongnyangniFloor(b,st,aprons.map(p=>(p.left+p.right)/2),f)
+  }
   refugeWall(b,st)
   for(const {left,right,fence} of aprons){
     const w=right-left,center=(left+right)/2
