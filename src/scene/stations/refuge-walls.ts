@@ -19,8 +19,8 @@ type Look={side:'munsan'|'yongmun',bands:readonly Band[],post:number,bay?:number
 const tall=(low:number,high:number,post:number):Look=>({side:'munsan',bands:[[1.5,low,'rib'],[4.3,high,'rib']],post})
 const curved=(side:Look['side']):Look=>({side,bands:[[.5,0xb4b8b4,'plain'],[1.7,0x5fb08f,'glass'],[2.9,0x5fb08f,'glass'],[4.2,0x6bb698,'glass']],post:0xd5d9d6,bay:2,lean:[1.7,.75]})
 const looks:Readonly<Record<string,readonly Look[]>>={
-  K131:[tall(0x3f9d6b,0xa3d6a4,0xb7bdb9)],
-  K133:[tall(0x35965f,0x8ccf97,0xaab2ae)],
+  K131:[tall(0x4bab76,0xb4e4b2,0xb7bdb9)],
+  K133:[tall(0x45a570,0x9fdca6,0xaab2ae)],
   K132:[{side:'munsan',bands:[[1.05,0x2f9a66,'rib'],[2,0x55b87c,'rib'],[3.3,0x6fb3a6,'glass']],post:0x9db1ab,lean:[2.4,.36]}],
   K129:[curved('munsan'),curved('yongmun')],
   K130:[{side:'yongmun',bands:[[1.7,0x3f9a4c,'rib'],[2.5,0x7fae9c,'glass'],[4.4,0x4aa65a,'rib']],post:0x9fb8a4}],

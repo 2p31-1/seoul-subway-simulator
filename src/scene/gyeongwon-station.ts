@@ -1,3 +1,4 @@
+import {escalatorPair,escalators} from './stations/escalators.ts'
 import type {Course,Platform} from '../course.ts'
 import type {signs} from './signs.ts'
 import {type Batch,PI,HALF,random} from './geometry.ts'
@@ -44,6 +45,8 @@ export function board(b:Batch,text:string,sub:string){
 // access bridge and both stair wells in the middle by default.
 function stair(b:Batch,st:Platform,x:number,f:number,dir:number,labels:Signs){
   const top=7.17,cap=gyeongwonAccess(b.course,st)!+dir*7.8
+  const pair=escalatorPair(b.course.line.code,st.stop.code)
+  if(pair!==undefined)return escalators(b,x,f,labels.exit,f+3.6,cap-dir*14.4,top,dir,pair)
   const tread=(top-f)/38,step=.383
   for(let j=0;j<38;j++){
     const d=cap-dir*(j+.5)*step
