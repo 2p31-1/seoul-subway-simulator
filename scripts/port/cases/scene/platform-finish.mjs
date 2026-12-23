@@ -5,7 +5,7 @@ import {doorFinish,finishKeys as names,finishPitch,lintel,platformFinish,secondP
 import {network,surfaces} from '../../fixture.mjs'
 import rows from '../../../../src/seoul/platform-finish.json' with {type:'json'}
 
-const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','floor','inlay','seats','seatsBack','ledge','doors','row','through','capital','slab','stools','ceiling']
+const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','floor','inlay','seats','seatsBack','ledge','doors','row','through','capital','slab','stools','ceiling','vending','hoops','bandHeight','collar','plinth']
 export default {
   values:async()=>{
     const keys=new Map(),add=(r,id)=>keys.set(r+' '+id,[r,id])

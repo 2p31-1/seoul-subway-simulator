@@ -35,7 +35,7 @@ for(const key of ['Seoul foliage','Seoul road vehicles'])kit.set(key,new MeshBas
 export function drawn(c,draw){const b=new Batch(c,kit,'');draw(b);return b.finish().group}
 export const station=(c,code)=>c.stations.find(s=>s.stop.code===code)
 /** 안내 표지는 이름만 같은 재질로 대신한다. Rust의 Signs::stand_in과 같은 목록이어야 한다. */
-const names=['name','opposite','exterior','liftName','warning','store','mall','towerAd','gangnamGuide','pole','farPole','platform','farPlatform',
+const names=['name','opposite','exterior','liftName','warning','caution','store','mall','towerAd','gangnamGuide','pole','farPole','platform','farPlatform',
   'exit','farExit','waiting','daiso','office','yongsanTransfer','map','led','stop','indicator','car','operator','header','farHeader']
 const nine=['LocalName','ExpressName','FarLocalName','FarExpressName','LocalHeader','ExpressHeader','FarLocalHeader','FarExpressHeader',
   'LocalPlatform','ExpressPlatform','FarLocalPlatform','FarExpressPlatform','LocalBand','ExpressBand'].map(n=>'nine'+n)

@@ -9,7 +9,7 @@ import {trip} from '../fixture.mjs'
 export default async({capture,give})=>{
   const labels=new Proxy({ads:['ad']},{get:(t,k)=>k==='ads'?t.ads:k==='nameFor'?()=>'name':String(k)})
   const pictures=(name,c,run,known=[])=>{
-    const keys=[],seen=new Set(['Seoul foliage',...known])
+    const keys=[],seen=new Set(['Seoul foliage','creeper',...known])
     const took=key=>{seen.add(key);keys.push(key)}
     const kit={has:key=>seen.has(key),keep:v=>v,sign:took,set:(key,m)=>{seen.add(key);if(m.map?.image?.getContext)keys.push(key)},material:()=>({}),ownSign(){}}
     capture(name,()=>run(new Batch(c,kit,''),()=>new Batch(c,kit,'')))

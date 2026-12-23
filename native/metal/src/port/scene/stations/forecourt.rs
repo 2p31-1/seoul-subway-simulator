@@ -145,7 +145,7 @@ mod tests {
             let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
             let station = Station::new(&c, &kit, &c.stations[input["index"].num() as usize], &net);
             let parts: [&Model; 4] = [&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model];
-            Value::List(parts.into_iter().flat_map(|m| model(m, &kit).list().to_vec()).collect())
+            Value::List(station.shaft.iter().map(|m| -> &Model { m }).chain(parts).flat_map(|m| model(m, &kit).list().to_vec()).collect())
         });
     }
 }

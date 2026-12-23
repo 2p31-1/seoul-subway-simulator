@@ -368,13 +368,13 @@ impl RailWorld {
     /// has the platforms.
     #[cfg(any(test, feature = "oracle"))]
     pub fn ways(&self, station: usize) -> Vec<super::passages::Arrival> {
-        let (c, st) = (&*self.course, &self.course.stations[station]);
+        let (c, st, land) = (&*self.course, &self.course.stations[station], &*self.air.1);
         let p = c.frame(st.d);
         let near = |e: &&super::subway_entrances::Entry| e.station == st.stop.name && (p.x - e.x).hypot(p.z - e.z) < 500.;
         let ways = super::subway_entrances::entrances().filter(near);
-        let mut out: Vec<_> = ways.flat_map(|e| [Passages::street(e, st.d, &*self.air.1), Passages::inside(c, st, Some(e))]).collect();
+        let mut out: Vec<_> = ways.flat_map(|e| [Passages::street(e, st.d, land), Passages::inside(c, land, st, Some(e))]).collect();
         if out.is_empty() {
-            out.push(Passages::inside(c, st, None));
+            out.push(Passages::inside(c, land, st, None));
         }
         out
     }

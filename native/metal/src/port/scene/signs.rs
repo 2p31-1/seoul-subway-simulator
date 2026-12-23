@@ -1551,6 +1551,8 @@ mod tests {
             "liftName" => s.lift_name,
             "warning" => s.warning,
             "caution" => s.caution,
+            "roofName" => s.roof_name,
+            "line1Entrance" => s.line1_entrance,
             "pylon" => s.pylon,
             "geumjeongSos" => s.geumjeong_sos,
             "dangsanTransfer" => s.dangsan_transfer,
