@@ -196,7 +196,7 @@ export const sections={
   blue:curved(0xe2e2dc,0xa9bbc0,true,0x868b8a),
   // Seongsu branch viaduct: a low parapet and higher ribbed panels.
   parapet:section([[1.3,0xa39a8d,'slab']],0x958c80,5),
-  precast:section([[1.98,0xc2beb6,'slab']],0x9d998f,2.5),
+  precast:section([[2.4,0xc2beb6,'slab']],0x9d998f,2.5),
   louver:section([[2.3,0x8b9084]],0x7b7f75,2.5),
   // Beside the depot east of Sindap: a kerb, tall grooved sheets on a
   // concrete foot, then masonry under pale boards (0bzcHL 111-126 s).

@@ -586,6 +586,8 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
 }
 /** The cement print is dark. This brings it up to clean, dry concrete. */
 const paleCement=new T.Color(0xe3dccd).multiplyScalar(2.2)
+/** Weathered light grey concrete, above what a hex colour reaches on the brown texture. */
+const paleCut=new T.Color(1.12,1.12,1.06)
 export function viaduct(b:Batch,a:number,z:number){
   const c=b.course
   if(c.line.code==='Ke'&&arexWest(b,a,z))return
@@ -701,8 +703,10 @@ export function viaduct(b:Batch,a:number,z:number){
           if(last&&last[3]===ribbed&&Math.abs(last[1]-start)<.01)last[1]=end
           else walls.push([start,end,s,ribbed])
         }else{
-          b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,paleCement)
-          b.box('column',d,x,upper+.45,.46,.78,span,0xc3beb2)
+          // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
+          const plain=c.line.code==='K2'
+          b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,plain?paleCut:paleCement)
+          b.box(plain?'cement':'column',d,x,upper+.45,.46,.78,span,plain?0xb4aea2:0xc3beb2)
           b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
           // Smooth pale concrete at Sillim, with a joint between the pours.
           b.box('column',d,x-s*.192,(upper-.8)*.5,.012,upper+1.6,.045,0x8f897d)

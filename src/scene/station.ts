@@ -1749,7 +1749,8 @@ export class Station {
     for(const x of xs){
       const detail=this.details?.[x>this.platformAxis?1:0]
       // The four open Ui stations carry tubes and panels (photographs 7184, 7188).
-      const lights=hall?.open?undefined:detail?.lights??survey.lights
+      const doors=Math.min(Math.abs(x-s*e),Math.abs(x-gap+s*e))<1.2
+      const lights=hall?.open?undefined:survey.edgeStrip&&doors?'line':detail?.lights??survey.lights
       // Yangjae has round downlights over the doors, with cross strips
       // confined to the corridor behind the columns.
       if(detail?.forest&&Math.abs(x-(x>this.platformAxis?gap:0))<e+1.2){
