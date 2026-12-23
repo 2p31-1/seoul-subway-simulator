@@ -2,6 +2,7 @@ import * as T from 'three'
 import {type Course} from '../course.ts'
 import {Batch,PI,random} from './geometry.ts'
 import {gapAt} from './way.ts'
+import {gyeonganWater} from './gyeongan.ts'
 import {Riverside,arakawa,riverData,waterLevel,hanLevel,hanWater,loadHanWater,seoulWater} from './riverside.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 
@@ -261,6 +262,7 @@ export class Rivers{
       // to the Han. Keep separate planes for the upper pools and the sea.
       for(const mesh of this.meshes)if(mesh.position.y===hanLevel)mesh.removeFromParent()
       this.channels=[seoulWater(false,this.material),seoulWater(true,this.material)]
+      if(this.c.line.code==='Kk')this.channels.push(gyeonganWater(this.material))
       this.scene.add(...this.channels)
       return
     }

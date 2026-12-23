@@ -7,6 +7,7 @@ import {smoothstep} from '../lines.ts'
 import type {Cover} from '../seoul/cover.ts'
 import {ttukseomGround,ttukseomPark} from './ttukseom.ts'
 import {oksuPath} from './oksu-bank.ts'
+import {gyeongan,gyeonganBed,gyeonganCover,gyeonganHalf} from './gyeongan.ts'
 
 type XY=[number,number]
 type Channel={banks:XY[][][],surface:XY[][][]}
@@ -161,9 +162,20 @@ export function riverSurface(x:number,z:number){
   if(hanShore(x,z)<=14)return hanLevel
   if(jangam&&jangam.shore(x,z)<=13)return streamLevel(z)
   if(tidalShore(x,z)<0)return 0
+  const stream=gyeongan(x,z)
+  if(stream&&stream.away<gyeonganHalf+10)return stream.stage
   return -Infinity
 }
-export function riverCover(_c:Course,tiles:Cover){
+const everline=new WeakMap<Cover,Cover>()
+export function riverCover(c:Course,tiles:Cover):Cover{
+  if(c.line.code==='Kk'){
+    let out=everline.get(tiles)
+    if(!out){
+      const {wet,ground}=gyeonganCover(tiles,tiles)
+      out=wet;shoulders.set(out,ground);everline.set(tiles,out)
+    }
+    return out
+  }
   if(!han||!jangam)return tiles
   let out=covers.get(tiles)
   if(!out){
@@ -188,6 +200,7 @@ export function riverCover(_c:Course,tiles:Cover){
 // Bring both banks to the same stage as the rendered surface, tapering
 // to the original 32 m terrain mesh outside the immediate channel.
 export function riverBed(c:Course,x:number,z:number,h:number){
+  if(c.line.code==='Kk')return gyeonganBed(x,z,h)
   if(x< -33000&&c.line.code==='Ke'){
     // The 64 m DEM samples Yeongjong Bridge as intermittent land. Only
     // lower its mapped tidal channel. The eastern island crosses the deck.
