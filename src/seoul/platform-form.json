@@ -46,6 +46,7 @@
  {"route":"K3","ids":["327"],"ceiling":"vault","panel":"#5c554c","inner":"#e9e8e3"},
  {"route":"K3","ids":["338"],"ceiling":"cove"},
  {"route":"K3","ids":["331"],"ceiling":"core"},
+ {"route":"K4","ids":["434"],"core":"#d8bf92","coreShape":"stripes"},
  {"route":"K3","ids":["351","352"],"lining":"bow"},
  {"route":"K3","ids":["339"],"pier":"#c9bfae","pierWall":"#c4bfae"},
  {"route":"K4","ids":["437"],"width":8.4,"row":4.7},

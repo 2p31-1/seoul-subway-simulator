@@ -96,8 +96,9 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
 export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, small groups of dark slabs
- * far apart, short dark dashes, or longer dark strips that lie both ways. */
-type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'
+ * far apart, short dark dashes, longer dark strips that lie both
+ * ways, loose dark stones, or no inlay at all. */
+type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'|'scatter'|'plain'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
@@ -424,8 +425,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // A darker border and bands across the open area.
   const inlay=paint.inlay??0x77756f
   const band=(u:number,v:number,l:number,r:number)=>b.sweep(stone,u,v,[[l,y+.004],[r,y+.004]],inlay,slabs)
-  for(const [l,r] of [[left,left+.42],[right-.42,right]])for(const [u,v] of !open?[[a,z]]:[[a,w0],[w1,z]])band(u,v,l,r)
   const pattern=paint.pattern??'cross',l0=left+.42,r0=right-.42
+  if(pattern!=='scatter'&&pattern!=='plain')for(const [l,r] of [[left,left+.42],[right-.42,right]])for(const [u,v] of !open?[[a,z]]:[[a,w0],[w1,z]])band(u,v,l,r)
   // Whole squares on both sides of the gates, clear of the stairs.
   const fields:[number,number][]=[[(moving?.[1]??w1)+3.2,gate-1.4],[gate+1.4,z-.8]]
   if(pattern==='cross'||pattern==='grid')for(let d=gate+3.2;d<z-1;d+=4.8)band(d,d+.6,l0,r0)
@@ -436,6 +437,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     for(let j=0,x=l0+.6+(i%2)*1.8;x+1.8<=r0;j++,x+=3.6)(i+j)%2?band(d,d+1.8,x,x+.3):band(d,d+.3,x,x+1.8)
   if(pattern==='patch')for(const [u,v] of fields)for(let i=0,d=u+.9;d+1.8<=v;i++,d+=4.2)
     for(let x=l0+1.2+(i%2)*2.4;x+1.8<=r0;x+=4.8)for(const [p,q] of [[0,.6],[.6,0],[.6,1.2],[1.2,.6]])band(d+p,d+p+.6,x+q,x+q+.6)
+  if(pattern==='scatter')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6){
+    // Two in seven rows of stones, in short staggered runs.
+    const first=l0+(i*7%11)*.6,wide=i%3?.6:1.2
+    if(i%7<5)for(let x=first;x+wide<=r0;x+=6.6)band(d,d+.6,x,x+wide)
+  }
   if(pattern==='dash')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
     for(let x=l0+.3+(i%2)*.6;x+.5<r0;x+=1.2)b.face('base',d,x+.25,y+.005,.5,.09,0,inlay,-HALF)
   // Tactile path from the stairs through the wide gate to both exits.

@@ -6,7 +6,7 @@ export const rows:NoiseRow[]=[
   // yHWBW80aEOk 261–273 s
   ['K3','대곡','화정',0.525,0.635,0,'topMesh'],
   // yHWBW80aEOk 453–459 s, between the two bores (449 s and 463 s)
-  ['K3','화정','원당',0.56,0.615,-1,'tan'],
+  ['K3','화정','원당',0.56,0.615,-1,'plainWall'],
   // yHWBW80aEOk 489–492 s
   ['K3','화정','원당',0.82,0.85,0,'topMesh'],
   // yHWBW80aEOk 588–597 s
@@ -23,7 +23,7 @@ export const rows:NoiseRow[]=[
   ['K4','반월','상록수',0.195,0.33,-1,'greenNet'],
   // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
   ['K4','반월','상록수',0.831,0.9,1,'stained'],
-  ['K4','반월','상록수',0.831,0.9,-1,'greenNet'],
+  ['K4','반월','상록수',0.831,0.9,-1,'greenFence'],
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s

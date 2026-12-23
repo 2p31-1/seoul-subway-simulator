@@ -179,7 +179,7 @@ test('colours of halls name real stations once',()=>{
       if(k==='column'){assert.ok(['round','square'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
-      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips'].includes(v));continue}
+      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(k==='bench'||k==='tiled'){assert.equal(v,true);continue}
       if(k==='polish'){assert.equal(v,true);continue}
