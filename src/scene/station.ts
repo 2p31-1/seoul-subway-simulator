@@ -15,6 +15,8 @@ import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
+import {footSeat,footSeats,wallShops} from './stations/line34-props.ts'
+import {platformShop} from './stations/platform-furniture.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
@@ -1153,6 +1155,7 @@ export class Station {
           // Leave the way to the stairs free on both sides.
           if(plastic.ring&&i%4===(x===line?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
         }
+        if(footSeats.has(stationKey(this.c.line.code,this.st.stop.code))&&i%4===(x===line?1:3)&&(d<stairs-3||d>stairs+12))footSeat(b,d,x,f)
         if(this.form?.pad)b.sweep('paving',d-1,d+1,[[x-1,f+.012],[x+1,f+.012]],this.form.pad,finishPitch.paving,1.55)
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
@@ -1231,6 +1234,12 @@ export class Station {
         const [x]=wallRuns(this.form,this.a,this.z,st.d,w,q,this.c.dir).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)!
         this.cabinet(st.d+o,x+q*.27,q)
       }
+    }
+    // The shop of Indeogwon stands on the platform towards Seoul.
+    const shop=wallShops[stationKey(this.c.line.code,st.stop.code)]
+    if(shop){
+      const near=this.c.dir<0
+      platformShop(b,st.d-42*this.c.dir,near?this.wall+1.08:this.farWall-1.08,f,shop)
     }
     if(finish?.vending&&!isle)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
       const at=(near:number):[number,number]=>{

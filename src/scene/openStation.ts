@@ -53,6 +53,7 @@ import {incheon1,incheon1Station} from './stations/incheon1.ts'
 import {incheon2,incheon2Station} from './stations/incheon2.ts'
 import {stationFront} from './stations/station-front.ts'
 import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof,steelRoom,waitingBooth} from './stations/line-sheds.ts'
+import {platformLift,platformLifts,wallLocker,wallLockers} from './stations/line34-props.ts'
 import {everline,everlineStation} from './stations/everline.ts'
 import {elevated,finish,lineTwoLook,repeats} from './stations/line2-finish.ts'
 import {campusPlatforms} from './stations/line2-campus.ts'
@@ -898,6 +899,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         waitingBooth(b,mid,center+fence*(w*.5-.12),fence,f,cover.booth)
         continue
       }
+      const key=stationKey(b.course.line.code,st.stop.code)
+      // The same place on the ground from either direction.
+      const bay=b.course.dir>0?i:bays-2-i
+      if(fence&&bay===4&&platformLifts.has(key)){
+        platformLift(b,mid,center,f,h-.2,b.course.dir)
+        continue
+      }
+      if(fence&&bay%9===4&&key in wallLockers)wallLocker(b,mid-b.course.dir*2.75,center+fence*(w*.5-.42),fence,f,wallLockers[key])
       if(wings&&st.stop.code==='319'&&i===bays-4){
         steelRoom(b,mid,center,f)
         continue
