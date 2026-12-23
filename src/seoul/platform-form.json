@@ -160,7 +160,7 @@
  {"route":"K7","ids":["718"],"width":7.2,"jut":[16.45,4.4]},
  {"route":"K7","ids":["719"],"width":6.4,"jut":[16.45,4.4]},
  {"route":"K7","ids":["720"],"width":4.4},
- {"route":"K7","ids":["721"],"width":4.2},
+ {"route":"K7","ids":["721"],"width":4.2,"ceiling":"flat","eave":true,"panel":"#c4c6c6","girder":"#d8c88e","girderPitch":2.8,"girderWide":0.8,"grille":"#8a7452","grilleAt":"all"},
  {"route":"K7","ids":["722"],"width":7},
  {"route":"K7","ids":["723"],"width":6.6,"row":3,"jut":[16.45,4.2]},
  {"route":"K7","ids":["725"],"width":7.3,"row":3.6},
