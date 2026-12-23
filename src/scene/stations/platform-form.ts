@@ -18,6 +18,8 @@ export type Floor='checker'|'fan'|'octagon'|'patch'|'rosette'|'squares'|'clay'|'
 /** Open metal ceilings: long slats over the whole platform, square patches
  * behind the columns, or rafts hung below the panels along the wall. */
 export type Grille='all'|'patch'|'raft'
+/** Disc of 1 m that faces the floor, for recessed downlights. */
+const spot=new T.CircleGeometry(.5,20).rotateX(Math.PI/2)
 export type Flight='open'|'glass'|'stone'|'lift'|'pair'
 type Row={route:string,ids:string[],aisle?:false,wash?:boolean,arc?:number,arcRims?:boolean,arcGap?:string,doorBand?:string,ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean|'doors',eave?:boolean,plank?:number,doorSpots?:boolean,lampPitch?:number,lampRows?:2|3,lampLine?:boolean,lampAt?:number,tiled?:boolean,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean|'pair'|'one',flight?:[number,number?],beside?:string,tilt?:boolean,barrel?:number,after?:number,afterColor?:string,drum?:number,down?:number,pit?:[number,number,number],hall?:[number,number,number,number,number],rib?:number,rise?:number,squares?:boolean,coveFrom?:number,stripe?:string,cross?:string,course?:string,lane?:string,laneGap?:number,laneFoot?:number,laneSides?:number,stone?:string,lines?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore'|'stripes',between?:string,betweenBand?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bosses?:boolean,trough?:string,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,holes?:boolean,rung?:string,cornice?:string,ribTone?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean,tray?:boolean,tube?:false|'short',lean?:number,doorLines?:string,doorLineWidth?:number,dots?:string,chequer?:string,crown?:number,bay?:number,trailWidth?:number,slots?:number,vents?:'round'|'square',flightWidth?:number,flightKind?:Flight,flightGap?:number}
 export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean|'doors',/** The ceiling curves down to the screen-door heads outside the row of tubes. */eave?:boolean,/** Width of long ceiling panels laid along the platform. */plank?:number,height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],/** Distance between the ribs of a coved ceiling. */rib?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore'|'stripes',between?:number,ribs?:number,bars?:number,pad?:number,glow:number,
@@ -698,7 +700,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       if(form.vents)for(const x of centre?[left+w*.2,right-w*.2]:[edge-s*w*.52])lamps(o=>{
         const d=o+1.4
         if(d>z-1||inWell(d,x))return
-        if(form.vents==='round')for(const [i,q] of [.31,.24,.17,.1].entries())b.pole('base',d,x,h-.012-i*.012,q,.024,i%2?0x8b8984:0xd9d7d1)
+        if(form.vents==='round')for(const [i,q] of [.31,.24,.17,.1].entries())b.place(spot,'base',d,x,h-.024-i*.004,q*2,1,q*2,i%2?0x8b8984:0xd9d7d1)
         else{
           b.box('base',d,x,h-.012,.62,.024,.62,0xd3d1cb)
           for(let i=-2;i<=2;i++)b.box('base',d+i*.105,x,h-.022,.52,.02,.05,0x55534f)
@@ -714,7 +716,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       for(const [i,x] of rows.entries())lamps(d=>{
         // The aisle behind the columns ends where the wall steps forward.
         if(inWell(d,x)||i&&form.jut&&(d-r.d)*s>form.jut[0]-.7)return
-        if(kind==='disc'){b.pole('lamp',d,x,h-.008,.18,.03,casing);b.pole('lamp',d,x,h-.022,.15,.025,0xe8f0ff)}
+        if(kind==='disc'){b.place(spot,'lamp',d,x,h-.022,.36,1,.36,casing);b.place(spot,'lamp',d,x,h-.034,.3,1,.3,0xe8f0ff)}
         else{
           const [u,v]=kind==='panel'?[.58,.58]:kind==='cross'?[1.24,.2]:[.2,1.24]
           const under=h+lift(x)-drop

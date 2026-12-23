@@ -1177,6 +1177,7 @@ export class Station {
         if(plastic){
           for(const [h,thick,color] of plastic.bands){
             if(plastic.bandTile&&round)b.place(tileShaft(radius,thick,true),'post-tile',d,x,f+h,radius*2+.012,thick,radius*2+.012,color)
+            else if(round)b.hoop('paint',d,x,f+h,radius+.004,thick,color)
             else pole(f+h,thick,.004,'paint',color)
           }
           for(const [h,thick,color] of plastic.fret)pole(f+h,thick,.0065,fretKey,color)
