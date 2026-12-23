@@ -20,6 +20,7 @@ type Ends=[x:number,z:number,u:number,v:number]
 const anchors:Record<string,Ends[]>={
   // Bridge ways of the Gyeongwon Line, joined where they meet end to end.
   K1:[
+    [8353,-58589,8321,-57647], // 연천 남쪽, 차탄천교까지 이어진 두 다리
     [8586,-47768,8131,-47250], // 1062575587 청산
     [7193,-44553,7289,-42195], // 1062575584 소요산
     [6811,-41393,6696,-41052], // 동두천 북쪽
