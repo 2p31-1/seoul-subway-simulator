@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {smoothstep} from '../lines.ts'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
@@ -95,6 +96,15 @@ export const hallHoles=({left,right,open,flights}:Hall)=>!open?
 const loftAt=(hall:Hall)=>hall.gate+3.4
 export const keepHall=(st:Platform,hall:Hall)=>{halls.set(st,hall);return hall}
 export const stationHall=(st:Platform)=>halls.get(st)
+/** 1 for an eye well inside the hall of a station, 0 outside it. It fades over
+ * the last three metres before the doors and over the top of the stairs. */
+export function withinHall(c:Course,st:Platform,eye:{x:number,y:number,z:number},near:number){
+  const hall=stationHall(st)
+  if(!hall)return 0
+  const p=c.frame(near),u=eye.x-p.x,v=eye.z-p.z,d=trackD(hall,near+u*p.dx+v*p.dz),x=(v*p.dx-u*p.dz)*c.layoutSign(near),up=eye.y-p.y-hall.y
+  if(x<hall.left||x>hall.right||up>6.4)return 0
+  return smoothstep(0,3,Math.min(d-hall.a,hall.z-d))*smoothstep(-.6,1,up)
+}
 
 /** Treads from the platform to its ceiling, and to the hall above that. */
 export function flight(d:number,x:number,width:number,rise:number):Flight{
@@ -155,18 +165,19 @@ type Top={crown?:Crown}
 /** Large wall panels where the platform has tiles, coloured bands across the
  * ceiling through the rows of columns, and an upper floor that looks down
  * into the high part over a glass or a barred railing. */
-type Extra={gates?:'arms'|'steel',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars'}
+type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars'}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
-/** Shape and facing of the columns where they differ from the platform's. */
-type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel'}
+/** Shape and facing of the columns where they differ from the platform's.
+ * Clean ones do not take on the darker lower part of the wall. */
+type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel',clean?:boolean}
 type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string,hoops?:[number,number,string][]}&Partial<Record<typeof shades[number],string>>
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number,
   /** Hoops round every column: height above the floor, depth and colour. */
   hoops?:[number,number,number][]}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
     hoops:row.hoops?.map(([at,deep,c])=>[at,deep,parseInt(c.slice(1),16)]),
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
     crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
@@ -225,8 +236,10 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false){
   // So do the extensions of Lines 7 and 8 (25222, 41502, 18674, 18662), but
   // the way out keeps a yellow field there. The first sections of both lines
   // hang white boards with a panel in the line colour (25211, 25403, 26823).
+  // The Sillim line (45319, 45353, 45247) and GTX-A (6291, 43332, 20219) have
+  // the same dark boards.
   const seven=c.line.code.startsWith('K7'),old=seven&&st.stop.code<'751'||c.line.code.startsWith('K8')&&st.stop.code>='810'
-  const late=!old&&/^K[78]/.test(c.line.code)||charcoalBoards(c.line.code,st.stop.code),shade=seven?'#647a3c':old?'#bf3f78':color
+  const late=!old&&/^K[78no]/.test(c.line.code)||charcoalBoards(c.line.code,st.stop.code),shade=seven?'#647a3c':old?'#bf3f78':color
   // The Gimpo Goldline has black beams (32860, 32876), and
   // so has the airport railway below ground (24863, 43722).
   const black=c.line.code==='Km'?'#232326':c.line.code==='Ke'?'#2b2d33':c.line.code.startsWith('K9')?'#403e3d':undefined
@@ -375,9 +388,9 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
   // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
   // Line 7 has olive end panels and caps by now (25218, 25907, 25222, 41502).
   // The Byeollae extension leaves the steel plain (18674, 18662).
-  const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',azure=code==='Kj',dark=code==='Kg',gold=code==='Km',shell=0xd98a35
+  const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',azure=code==='Kj',dark=code==='Kg',capped=code==='Kn',violet=code==='Ko',gold=code==='Km',shell=0xd98a35
   // Korail has blue ends and caps with a tall blue rail over the entry
-  // (photographs 18870, 31402, 25605, 31435, 23899, 18893). Yadang has the
+  // (photographs 18870, 31402, 25605, 31435, 23899, 18893, 45176, 19690). Yadang has the
   // plain steel ones without a rail (33096, 25431), and some stations of
   // Line 1 have silver ones with arms ("gates" in concourse.json).
   const blue=0x4a76b8
@@ -417,6 +430,17 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
         b.box('rubber',g+s*.6,x,y+.5,.28,1,.33,0x1d1f22);b.box('rubber',g+s*.3,x,y+1.01,.3,.05,.62,0x1d1f22)
         for(const o of [-1,1])b.box('paint',g+s*.766,x+o*.128,y+.5,.014,.94,.006,0xc22a33)
         b.box(open?'light':'red',g+s*.77,x,y+.84,.075,.075,.008,open?0x35e070:0xffffff)
+      }
+      // Steel with blue tops and a dark panel for the arrow on the Sillim line (32020, 41276, 23719).
+      if(capped){
+        b.box('paint',g+s*.5,x,y+1.01,.33,.06,.24,0x3f68b4)
+        b.box('rubber',g+s*.6,x,y+.7,.275,.2,.012,0x15191b)
+        b.box(open?'light':'red',g+s*.609,x,y+.7,.11,.11,.008,open?0x35e070:0xffffff)
+      }
+      // Lit white strips on the ends, and purple ones at the wide gate, on GTX-A (43332, 20219, 43386).
+      if(violet){
+        const broad=i>=posts.length-2
+        b.box(broad?'paint':'light',g+s*.6,x,y+(broad?.5:.42),.29,broad?.96:.5,.014,broad?0x7c2f63:0xe6f1f4)
       }
       if(olive){
         b.box('paint',g+s*.6,x,y+.46,.285,.88,.05,0x66763a)
@@ -585,9 +609,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Tactile path from the stairs through the wide gate to both exits.
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
-  const korail=/^K[1cf]/.test(b.course.line.code)&&isKorail(b.course.line,st.stop.code,st.outside)
+  const korail=/^K[1cfh]/.test(b.course.line.code)&&isKorail(b.course.line,st.stop.code,st.outside)
   const row=gates(b,hall,paint.gates?paint.gates==='arms':!korail&&/^K[1-4]/.test(b.course.line.code),dress.line,paint.open&&paint.counter===undefined,
-    b.course.line.code.startsWith('K9')&&(st.stop.code==='904'||Number(st.stop.code)>925),korail&&!paint.gates)
+    b.course.line.code.startsWith('K9')&&(st.stop.code==='904'||Number(st.stop.code)>925),korail&&!paint.gates||paint.gates==='blue')
   const lane=row.x1-.68
   if(open){
     const {middle,reach}=open
@@ -755,7 +779,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(finish.clad==='panel'&&dress.round)for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       for(const [at,deep,c] of paint.hoops??[])if(at+deep/2<h-.1)part('paint',y+at,deep,.007,c)
-      if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
+      if(dado!==undefined&&!paint.clean)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       posts.push([d,x,r,h])
       // A round bench hugs the second pair of columns outside the gates where one is photographed.

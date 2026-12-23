@@ -639,3 +639,19 @@ test('the column at the step of the wall is square at Soongsil University',()=>{
     assert.ok(row.slice(1).every(p=>!p.flat),String(s))
   }
 })
+
+test('air outlets hang in the flat ceilings of the stations photographed with them',()=>{
+  for(const [route,id] of [['K2','203'],['K5','521'],['K5','554']]){
+    const {plan,tracks}=departure(db,route,0,1)
+    const course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    m.platform()
+    const round=platformForm(route,id).vents==='round',found=[]
+    m.batch.box=(key,d,x,y,w,h,l)=>!round&&key==='base'&&w===.62&&l===.62&&found.push([d,x])
+    m.batch.pole=(key,d,x,y,r)=>round&&key==='base'&&r===.31&&found.push([d,x])
+    m.canopy()
+    assert.ok(found.length>10,id+' '+found.length)
+    for(const [,x] of found)assert.ok(m.aprons.some(a=>x>a.left+.3&&x<a.right-.3),id+' '+x)
+  }
+})

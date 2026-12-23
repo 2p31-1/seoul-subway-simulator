@@ -9,6 +9,7 @@ import {Batch} from '../../src/scene/geometry.ts'
 import {spans} from '../../src/scene/bridges.ts'
 import {seoulBridge} from '../../src/scene/seoul-bridges.ts'
 import {viaduct} from '../../src/scene/way.ts'
+import {sections} from '../../src/seoul/noise.ts'
 import {barriers,openFence} from '../../src/scene/verge.ts'
 import {platformEnd} from '../../src/scene/turnout.ts'
 import {onHan} from '../../src/scene/han.ts'
@@ -18,6 +19,8 @@ import {magokBridge} from '../../src/scene/magok.ts'
 
 const kit={has:k=>k!=='Seoul foliage',ownSign(){},material:name=>({name})}
 const step=60 // World.advance
+// Plinth height of every wall, 0.28 m under panels and 0.61 m under cast walls among them.
+const plinths=new Set(Object.values(sections).filter(s=>!s.parapet).map(s=>s.foot))
 const epsilon=.0001
 const round=v=>Math.round(v*1000)/1000
 const summary=()=>({sections:0,bridges:0,seams:0,deck:0,bank:0,screen:0,rail:0,bearings:0,ends:0,panels:0,beams:0})
@@ -59,8 +62,7 @@ class Probe extends Batch{
     let kind
     if(key==='cement'&&hi-lo>2&&y<-.5&&top<0)kind='deck'
     else if(key==='stone'&&y< -2)kind='bank'
-    // Plinths of the panel walls (0.28 m) and of the cast walls (0.61 m).
-    else if(key==='cement'&&(top===.28||top===.61)&&hi-lo<.36&&y< -1)kind='screen'
+    else if(key==='cement'&&plinths.has(top)&&hi-lo<.36&&y< -1)kind='screen'
     else if(key==='steel'&&top>.25&&hi-lo<.13)kind='rail'
     if(this.bridge||kind){
       const edge=d=>{
@@ -223,7 +225,8 @@ export function auditStructures(key,dir){
     if(prev.length&&current.length)seam(result,a,prev,current)
     if(current.some(o=>o.kind==='screen')){
       for(const run of barriers(c,a,z)){
-        if(openFence.test(run.style))continue
+        // The panes in a cutting stand on its retaining wall, without a plinth.
+        if(openFence.test(run.style)||run.style==='cutting')continue
         const expected=run.side===0?2:1
         const walls=current.filter(o=>o.kind==='screen'&&o.a<=run.a+epsilon&&o.z>=run.z-epsilon)
         if(walls.length<expected)add(result,'short-wall',run.a,run.z-run.a)

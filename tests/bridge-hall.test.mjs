@@ -6,7 +6,7 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {hallFooting} from '../src/scene/stations/bridge-hall.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
+import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall,withinHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
 import {belowConcourse,platformExits} from '../src/scene/platform-access.ts'
 import {vergeLand} from '../src/scene/verge.ts'
@@ -332,4 +332,35 @@ test('a building over the tracks whose stairs lead elsewhere keeps both end wall
     assert.equal(walls.length,2,String(dir))
     assert.ok(walls.every(([p,q])=>p.distanceTo(q)>8)&&walls[0][0].distanceTo(walls[1][0])>8,String(dir))
   }
+})
+
+test('walls and ceilings of a hall under the platforms shut out the sun, and tunnels need no such pass',()=>{
+  for(const [route,name,open] of [['K1','양주',true],['Kf','가평',true],['K3','일원',false]]){
+    const {plan,tracks}=departure(db,route,0,1),c=new Course(plan.line,1,tracks),st=c.stations.find(s=>s.stop.name===name)
+    const m=new Station(c,kit,st,{},null,{});m.platform();m.furniture();m.canopy()
+    m.hall??=stationHall(st);m.jobs=[]
+    const under=m.hall.under
+    assert.ok(m.visit(true,()=>under?c.frame(st.d).y+m.hall.y-.3:1e4),name)
+    const faces=[];m.upstairs.group.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh)faces.push(o.castShadow)})
+    assert.ok(faces.length>3&&faces.every(v=>v===open),name)
+  }
+})
+
+test('an eye inside a hall above the ground counts as indoors, and one beside it does not',()=>{
+  let seen=0
+  for(const {c,st,name} of halls()){
+    const {hall}=build(c,st)
+    if(!hall)continue
+    seen++
+    const eye=(d,x,y)=>{const q=trackD(hall,d);return c.place(q,x*c.layoutSign(q),y)},mid=(hall.left+hall.right)/2
+    // The eye keeps the track coordinate of a place a little way off.
+    const weigh=(d,x,y,off=0)=>withinHall(c,st,eye(d,x,y),trackD(hall,d)+off)
+    assert.equal(weigh(hall.gate,mid,hall.y+1.6),1,name)
+    assert.ok(weigh(hall.gate,hall.right-1.2,hall.y+1.6,2)>.95,name)
+    assert.equal(weigh(hall.gate,hall.right+1.5,hall.y+1.6),0,name)
+    assert.equal(weigh(hall.z+1,mid,hall.y+1.6),0,name)
+    assert.equal(weigh(hall.gate,mid,hall.y-1.5),0,name)
+    assert.equal(weigh(hall.gate,mid,hall.y+9),0,name)
+  }
+  assert.ok(seen>30)
 })

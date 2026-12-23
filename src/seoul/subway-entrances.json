@@ -1757,7 +1757,7 @@
   {"node":"+신길","station":"신길","exit":"","x":-5239.32,"z":5486.24,"yaw":-1.981926,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Singil","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},
   {"node":"+신길온천","station":"신길온천","exit":"","x":-18666.92,"z":25354.76,"yaw":0.987167,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Singiloncheon","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},
   {"node":"+신내","station":"신내","exit":"","x":11195.05,"z":-5135.52,"yaw":2.763053,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Sinnae","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},
-  {"node":"+신답","station":"신답","exit":"","x":6110.26,"z":-443.37,"yaw":-0.971856,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Sindap","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},
+  {"node":"+신답","station":"신답","exit":"","x":6141.37,"z":-426.80,"yaw":-1.009743,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Sindap","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},
   {"node":"+신당","station":"신당","exit":"","x":3696.45,"z":54.26,"yaw":-1.557763,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Sindang","above":false,"curb":false,"apron":[1.2,1.2,3,1.2]},
   {"node":"+신도림","station":"신도림","exit":"","x":-7674.11,"z":6300.68,"yaw":2.070876,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Sindorim","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},
   {"node":"+신원","station":"신원","exit":"","x":34941.74,"z":4476.46,"yaw":0.569456,"width":3.16,"length":7.5,"roof":"glass","wall":"glass","tint":9746865,"en":"Sinwon","above":true,"curb":false,"apron":[1.2,1.2,3,1.2]},

@@ -12,10 +12,10 @@ import {metroStorey} from './metro-storey.ts'
 // Gyeongchun lines, and of Ansan and Oido. The stairs of the platforms come up through its floor. The
 // plan is the one of the underground halls (concourse.ts), shortened to the
 // deck. Lengths are estimates. See docs/seoul-concourse.md.
-const west=['K335','K330','K329','K328','K327','K326','K325','K324','K323','K322','K320','K319','K317']
-const east=['K118','K122','K124','K126','K130','K133','K135','K136','K137']
+const west=['K335','K330','K329','K328','K327','K326','K325','K324','K323','K322','K321','K320','K319','K317','K316']
+const east=['K118','K122','K124','K126','K130','K133','K135','K136','K137','K138']
 const built=(c:Course,st:Platform)=>/^KcS?$/.test(c.line.code)&&(west.includes(st.stop.code)||east.includes(st.stop.code))||
-  c.line.code.startsWith('Kf')&&['P126','P122','K118'].includes(st.stop.code)||
+  c.line.code.startsWith('Kf')&&['P126','P122','P140','K118'].includes(st.stop.code)||
   // The Seohae line shares the four buildings from Ilsan to Goksan.
   c.line.code==='Ki'&&['S07','S08','S09','S10'].includes(st.stop.code)||
   /^K4S?$/.test(c.line.code)&&['445','453','456'].includes(st.stop.code)||c.line.code.startsWith('Kd')&&['K255','K258'].includes(st.stop.code)

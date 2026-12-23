@@ -18,7 +18,7 @@ import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-fi
 import {centreBlock,centreBlocks,footSeat,footSeats,twinBench,twinBenches,wallShops} from './stations/line34-props.ts'
 import {platformShop} from './stations/platform-furniture.ts'
 import {metroKit,wallKit} from './stations/metro-kit.ts'
-import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,airOutlet,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
 import {fourAprons} from './wide-yards.ts'
@@ -262,17 +262,21 @@ export class Station {
       this.farWall=st.side>0?edge:2.48
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
-    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
-      (!st.siding||st.siding==='through')&&(st.half>28||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
+    // A pair of like islands shares one hall, with stairs from each. The
+    // single platforms of the Eungam loop have one of their own.
+    const twins=/^K[567a]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
+    if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
+      (!st.siding||st.siding==='through'||twins)&&(st.half>28||c.line.code==='Kn'||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       // The opening takes in the escalators beside the stairs.
       const {floor,y,wall,farWall,stairWell:[low,width]}=this
       if(this.fitted){
         // The hall takes the bank of stairs which climbs along the track.
         const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
         const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
-        const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
+        const isle=this.gap/2
+        const stairs=(twins?[isle,wall+farWall-isle]:st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
-      }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0&&!twins||this.single?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
       this.hall.tall=hallRise(c.line.code,st.stop.code)
     }
     // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye
@@ -371,7 +375,10 @@ export class Station {
       mirrorLamps(b,b.lamps,[hall],hall.y,3,hall.doors?[]:[hall.well,...hall.moving?[hall.moving]:[]].flatMap(([from,to])=>hallHoles(hall).map(([left,right])=>({from,to,left,right}))))
       b.lamps=undefined
       hallFooting(b,this.st,hall,ground)
-      this.group.add(b.finish().group)
+      const {group}=b.finish()
+      // Above the ground the walls and the ceiling keep the sun out.
+      if(this.outdoor)group.traverse(o=>{if(o instanceof T.Mesh&&o.receiveShadow&&!(o.material as T.Material).transparent)o.castShadow=true})
+      this.group.add(group)
     }
     this.upstairs!.group.visible=near
     if(this.shaft)this.shaft.group.visible=!near
@@ -385,11 +392,12 @@ export class Station {
   /** How clearly the stone shows the lamps, from the photographs of each line. */
   private shine():1|2|3{
     const code=this.c.line.code,id=this.st.stop.code
-    if(floorFinish(code,id,false)==='paving-gloss')return 3
+    // Line 9 shows crisp lines of light too: photos 233, 28553, 30203 and 23480.
+    if(this.nine||floorFinish(code,id,false)==='paving-gloss')return 3
     // Sangok, Seongnam, the Byeollae extension and the halls of Incheon Line 1
     // outside the list there have the stone without the polish.
     if(code==='K7'&&id>='760'||code==='K8'&&Number(id)<810||code==='Ka')return 1
-    return this.finish||this.nine?2:1
+    return this.finish?2:1
   }
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
@@ -1110,6 +1118,7 @@ export class Station {
         // Columns past the step stand inside the wall.
         if(this.form?.jut&&(d-st.d)*(x===line?1:-1)>this.form.jut[0]-.5)continue
         if(isle&&nearStair&&Math.abs(x-center)<1.25)continue
+        if(paired&&this.hall&&nearStair&&Math.abs(x-2*this.platformAxis+center)<1.25)continue
         // Heavy square posts take over where the platform opens into a hall.
         const hall=isle?undefined:x===line?halls[0]:halls[1]
         if(hall&&d>hall.from-.6&&d<hall.to+.6)continue
@@ -1749,6 +1758,14 @@ export class Station {
         b.box('lamp',d,x,lightY,.182,.072,lights==='line'||ginza||tochomae?2.792:this.luxury?2.738:2.46,ginza||kyobashi?0xffebcf:this.luxury?0xffedc8:0xdbeaff)
         if(lights!=='line')b.box('base',d+1.25,x,lightY-.013,.207,.085,.017,0x52565a)
       }
+    }
+    // Air outlets in the flat ceilings that have no form of their own, between
+    // the lamps by the doors and the next row.
+    const vents=!formed&&this.finish&&this.form?.vents
+    if(vents)for(const {left,right} of this.aprons)for(const x of [left+1.9,right-1.9]){
+      const edge=x<(left+right)/2?left:right
+      if(right-left<3||Math.min(Math.abs(edge),Math.abs(edge-gap))>e+.4)continue
+      for(let d=firstLamp+1.4;d<z-1;d+=8.4)if(!wellAt(d,x))airOutlet(b,vents,d,x,y+.043)
     }
     if(!ginza&&!kyobashi)for(const x of this.stacked?[-s*1.2]:[-s*1.2,gap+s*1.2]){
       for(let i=0;i<4;i++){
