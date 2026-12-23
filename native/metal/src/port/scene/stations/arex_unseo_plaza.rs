@@ -21,7 +21,7 @@ fn street(s: &Shed, t: f64, q: f64) -> f64 {
 }
 const FRAME: u32 = 0xc9cdca;
 const GREEN: u32 = 0x4f8f80;
-fn paving(s: &Shed, name: &str, unit: f64, tones: &[&str], joint: &str) -> Mat {
+pub fn paving(s: &Shed, name: &str, unit: f64, tones: &[&str], joint: &str) -> Mat {
     let kit = &s.b.kit;
     let key = mat(name);
     if !kit.has(key) {
@@ -47,12 +47,16 @@ fn paving(s: &Shed, name: &str, unit: f64, tones: &[&str], joint: &str) -> Mat {
 /// Paving that follows the ground, in cells of about five metres.
 #[allow(clippy::too_many_arguments)]
 fn court(s: &Shed, key: Mat, a: f64, z: f64, from: f64, to: f64, lift: f64, color: u32) {
+    court_on(s, key, a, z, from, to, lift, color, street);
+}
+#[allow(clippy::too_many_arguments)]
+pub fn court_on(s: &Shed, key: Mat, a: f64, z: f64, from: f64, to: f64, lift: f64, color: u32, level: fn(&Shed, f64, f64) -> f64) {
     let n = js::max(1., js::ceil((z - a) / 5.));
     let m = js::max(1., js::ceil(js::abs(to - from) / 5.));
     let at = |i: f64, j: f64| {
         let t = a + (z - a) * i / n;
         let q = from + (to - from) * j / m;
-        [t, q, street(s, t, q) + lift]
+        [t, q, level(s, t, q) + lift]
     };
     for i in js::range(0., n) {
         for j in js::range(0., m) {
@@ -64,7 +68,7 @@ pub fn unseo_plaza(s: &Shed) {
     let b = s.b;
     let rng = random(4208.);
     let slabs = paving(s, "Unseo slabs", 0.5, &["#b9a895", "#b39a8b", "#a99f93", "#c2b4a3", "#a88f82"], "#8f857a");
-    court(s, slabs, -35., 35., 36.5, 78., 0.07, 0xffffff);
+    court(s, slabs, -35., 35., 36.5, 78., 0.07, 0xd6c6c2);
     for q in [47., 62.] {
         court(s, Mat::CEMENT, -35., 35., q, q + 1.6, 0.085, 0x77787a);
     }
