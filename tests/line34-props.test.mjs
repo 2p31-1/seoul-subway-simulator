@@ -83,3 +83,15 @@ test('islands seen with one row of columns have it in the middle, clear of cases
       for(const p of line)assert.ok(Math.abs(p.d-q.d)>(p.w+q.l)/2,id+' '+q.d)
   }
 })
+test('Banwol has a glazed screen on both sides of its stairs',()=>{
+  for(const dir of [1,-1]){
+    const {boxes,station:m}=drawn('K4','447',dir)
+    const dado=boxes.filter(p=>p.color===0xe2dcc4&&p.l>14)
+    assert.equal(dado.length,4,'two platforms, two sides each')
+    for(const p of dado)assert.ok(Math.abs(p.y+p.h/2-m.floor-1.02)<1e-6)
+    // One end closes above the foot of the flight, the mouth stays open.
+    const ends=boxes.filter(p=>p.color===0xe2dcc4&&p.w>2)
+    assert.equal(ends.length,2)
+    for(const p of ends)assert.ok(Math.abs(p.d-dado[0].d-7)<1e-6)
+  }
+})

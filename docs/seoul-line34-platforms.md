@@ -345,6 +345,13 @@
 천장 환기구는 마두·백석·화정·경찰병원·진접에 둥근 것을, 압구정·대청·동대문·이촌·사당에 네모난 살창을 8.4 m마다 둔다. 크기와 간격은 사진 추정이다.
 정부과천청사의 계단은 폭 2.9 m로 넓혔고(실제는 더 넓음), 진접은 벽 쪽 천장에 밝은 등 띠를 넣었다. 둘 다 사진 추정이다.
 
+## 바깥 난간과 계단 둘레
+
+| 역 | 사진에서 본 것 | 화면 | 근거 |
+| --- | --- | --- | --- |
+| [대야미](https://commons.wikimedia.org/wiki/File:%EB%8C%80%EC%95%BC%EB%AF%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [반월](https://m.blog.naver.com/qkrtmdwns0x/222722017254), [고잔](https://commons.wikimedia.org/wiki/File:Q490271_Gojan_A02.JPG) | 승강장 바깥은 낮은 턱 위의 세로살 난간 | 가로대 세 줄을 세로살로 바꾸고 콘크리트 턱을 14 cm로 낮춤 | 사진 추정 |
+| 반월 | 계단 둘레에 크림색 허리벽과 물빛 판, 그 위에 옥색 틀의 유리. 윗줄은 뿌연 유리 ([승강장](https://commons.wikimedia.org/wiki/File:Q490591_Banwol_A02.JPG), [계단 앞](https://m.blog.naver.com/kyho1993/224478432041)) | 양옆과 막힌 끝에 같은 창벽을 세움 | 사진 추정. 높이와 칸 너비는 문 높이에 견준 값 |
+
 ## 옥수역 지붕
 
 바깥쪽 지붕은 [2022년 사진](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Seoul_Line_3%29_20220430_003.jpg)과 [국가철도공단 자료](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4099)에 맞춰 거의 비치지 않는 우윳빛 판으로 바꾸고, 밝은 가로 창틀 세 줄과 촘촘한 흰 살을 넣었다. 살 간격과 창 높이는 사진 추정이다.
