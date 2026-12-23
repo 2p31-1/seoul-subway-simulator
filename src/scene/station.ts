@@ -896,7 +896,9 @@ export class Station {
     const isle=s>0||this.isle,behind=this.isle?sidingAt(this.c,st.d):0
     const center=s>0?gap/2:this.isle?behind/2:(this.wall-e)/2
     const row=isle&&this.finish?.row===1
-    const column=row?center:s>0?e+2.5:-(e+(this.isle?2.5:this.form?.row??2.35))
+    // Broad drums at Gongdeok stand well back from the doors (558, 3031).
+    const drums=this.c.line.code==='Kc'&&st.stop.code==='K312'
+    const column=row?center:s>0?e+2.5:-(e+(drums?3.45:this.isle?2.5:this.form?.row??2.35))
     const paired=(st.siding==='outer'||st.siding==='middle')&&s>0
     const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
     const islandSeats=s>0&&!this.single&&!plastic?.ring&&plastic?.twin===undefined&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
@@ -971,7 +973,7 @@ export class Station {
         }
         continue
       }
-      const xs=!posts?[]:this.stacked||row?[line]:[line,far]
+      const xs=!posts||drums&&beside?[]:this.stacked||row?[line]:[line,far]
       if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
         if(isle&&Math.abs(x-column)<1&&x!==column)continue
@@ -995,6 +997,14 @@ export class Station {
           for(const o of [-1,1]){
             b.box('steel',d,x+o*1.05,top-.02,.05,.045,2.15,0xb9b9b5);b.box('steel',d+o*1.05,x,top-.02,2.15,.045,.05,0xb9b9b5)
           }
+        }
+        if(drums){
+          // Each drum flares into a square recess lit from its rim.
+          b.box('lamp',d,x,y-.05,2.3,.02,2.3,0xffefcf)
+          for(const o of [-1,1]){
+            b.box('base',d,x+o*1.2,y-.09,.12,.14,2.52,0xc9c8c4);b.box('base',d+o*1.2,x,y-.09,2.52,.14,.12,0xc9c8c4)
+          }
+          for(let k=0;k<4;k++)b.pole('base',d,x,y-.52+.13*k,radius+.02+.012*(k+1)**2,.13,0xa9a7a3)
         }
         // On Lines 3 and 4 the post ends at the low ceiling.
         const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height

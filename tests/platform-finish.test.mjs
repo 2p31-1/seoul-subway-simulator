@@ -134,10 +134,16 @@ test('every second phase stop has the winged wall sign and later extensions keep
 })
 
 test('a column colour in the survey never meets an empty platform',()=>{
-  // Gangdong and Gwangmyeongsageori have columns on the island only.
-  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548')
+  // Gangdong and Gwangmyeongsageori have columns on the island only, Gajwa
+  // only on the surface island of the trains for Seoul Station.
+  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548'&&route+id!=='KcSK315')
     assert.notEqual(platformFinish(route,id,id==='748'?1:-1)?.posts,'none',route+'/'+id)
   assert.equal(platformFinish('K7','748',-1).posts,'none')
+})
+
+test('the Yongsan tunnel stations have open platforms, with drums only at Gongdeok',()=>{
+  for(const id of ['K311','K313','K314','K315'])assert.equal(platformFinish('Kc',id,-1).posts,'none')
+  assert.equal(platformFinish('Kc','K312',-1).posts,'all')
 })
 
 test('the straight platforms of the Gwacheon line have no inner columns',()=>{
