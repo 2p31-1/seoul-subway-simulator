@@ -272,7 +272,7 @@
   {"route":"K1S","id":"P155","dir":1,"ceiling":"#7d7f78"},
   {"route":"K1S","id":"P156","dir":1,"bench":"#855439","base":"#C2AF8A","baseHeight":0.75,"postColor":"#DBD4C3","ceiling":"#716051"},
   {"route":"K1S","id":"P157","dir":-1,"ceiling":"#6E554C"},
-  {"route":"K1S","id":"P157","dir":1,"base":"#99b7bc","beam":"#90a398","ceiling":"#726d64"},
+  {"route":"K1S","id":"P157","dir":1,"beam":"#90a398","ceiling":"#726d64"},
   {"route":"K1S","id":"P158","dir":-1,"beam":"#446550"},
   {"route":"K1S","id":"P158","dir":0,"ceiling":"#45474A","floor":"#888480","tile":"#D9D2C8","bench":"#957456"},
   {"route":"K1S","id":"P159","dir":-1,"post":"square","postColor":"#438458","beam":"#487c58","tile":"#e2dfd9","ceiling":"#73937b"},
