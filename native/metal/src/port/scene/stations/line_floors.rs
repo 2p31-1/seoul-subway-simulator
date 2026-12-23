@@ -4,6 +4,7 @@ use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::PAVING;
 use crate::scene::stations::ansan_line::station_key;
+use crate::scene::stations::hall_stands::plain_halls;
 use crate::scene::stations::platform_form::Floor;
 
 // Stone set into the platform floors of lines 3 and 4, read from the photographs
@@ -21,8 +22,8 @@ pub struct Pattern {
     /// Zero for strips that never end.
     period: f64,
     pieces: Vec<Piece>,
-    /// Small octagon tiles in one colour over the whole walkway.
-    tiles: Option<u32>,
+    /// Small tiles over the whole walkway and the colour laid on their map.
+    tiles: Option<(Floor, u32)>,
     /// Plain slabs left along the edges beside the tiles.
     inset: Option<f64>,
     /// Limits of the tiles along the track.
@@ -43,7 +44,7 @@ struct Rings {
 impl Pattern {
     /// The patterned floor whose map the tiles share.
     pub fn floor(&self) -> Option<Floor> {
-        self.tiles.map(|_| Floor::Octagon)
+        self.tiles.map(|(floor, _)| floor)
     }
 }
 const BLACK: u32 = 0x3b3c3f;
@@ -147,7 +148,9 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Ichon: dark granite panels between pale bars, as long as five slabs.
         ("K4", "430") => (3.2, vec![strip(1.7, 4.1, 0., 2.6, 0x85847f)]),
         ("K4", "431") => (4.8, chequer(0x9d9684)),
-        // Miasageori: small dark stones out of step.
+        // Miasageori: a small dark stone at the corner of every beige tile, each
+        // row one stone further on (#21423, #24771).
+        ("K4", "416") if !plain_halls() => return Some(Pattern { tiles: Some((Floor::Stepped, 0xffffff)), ..Pattern::default() }),
         ("K4", "416") => {
             let stones = |a: f64| [1.4, 2.2, 3., 3.8].map(|u| strip(u + a, u + a + 0.2, a, a + 0.2, 0x6f6a66));
             (0.8, [0., 0.4].into_iter().flat_map(stones).collect())
@@ -183,11 +186,11 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         }
         ("Kc" | "KcS", "K319") => return Some(Pattern { joint: Some([-14.6, 0.28]), ..Pattern::default() }),
         // Sangnoksu and Gojan: green tiles with nested octagons.
-        ("K4", "448") => return Some(Pattern { tiles: Some(0x9faa97), ..Pattern::default() }),
-        ("K4", "451") => return Some(Pattern { tiles: Some(0xa9ada0), ..Pattern::default() }),
+        ("K4", "448") => return Some(Pattern { tiles: Some((Floor::Octagon, 0x9faa97)), ..Pattern::default() }),
+        ("K4", "451") => return Some(Pattern { tiles: Some((Floor::Octagon, 0xa9ada0)), ..Pattern::default() }),
         // Ansan: the same tiles down the middle of one half, plain slabs elsewhere.
         // Which half they lie in is an estimate.
-        ("K4", "453") => return Some(Pattern { tiles: Some(0xaab09f), inset: Some(2.1), reach: Some([-96., 8.]), ..Pattern::default() }),
+        ("K4", "453") => return Some(Pattern { tiles: Some((Floor::Octagon, 0xaab09f)), inset: Some(2.1), reach: Some([-96., 8.]), ..Pattern::default() }),
         _ => return None,
     };
     Some(Pattern { period, pieces, ..Pattern::default() })
@@ -236,7 +239,7 @@ pub fn lay_floor(
             b.quad(Mat::STEEL, p, q, r, s, 0xa9acad, 1.);
         }
     }
-    if let Some(color) = pattern.tiles {
+    if let Some((floor, color)) = pattern.tiles {
         let inset = pattern.inset.unwrap_or(1.08);
         let l = left + if wall >= 0. { inset } else { 0.12 };
         let r = right - if wall <= 0. { inset } else { 0.12 };
@@ -244,10 +247,10 @@ pub fn lay_floor(
         if z - a < 0.1 || r - l < 0.4 {
             return;
         }
-        let pitch = Floor::Octagon.pitch();
+        let pitch = floor.pitch();
         let finish = Sweep { lum: Some(light), uv_origin: js::round(origin / pitch) * pitch, ..Default::default() };
         let row = [P3(l, h, 1.1), P3((l + r) / 2., h, 1.1), P3(r, h, 1.1)];
-        b.sweep_with(Floor::Octagon.material(), a, z, &row, color, pitch, 1.55, finish);
+        b.sweep_with(floor.material(), a, z, &row, color, pitch, 1.55, finish);
         return;
     }
     let period = pattern.period;

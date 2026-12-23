@@ -28,3 +28,5 @@
 | 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
 | 46 | 대합실마다 사진에서 읽은 가게·기계·기둥 광고를 두고, 개찰구 수와 대합실 길이를 역에 맞춤 | `port/scene/stations/hall_stands.rs`, `hall_plans.json`, `port/scene/concourse.rs`의 `plan_hall`, `build_hall` | `src/scene/concourse.ts` |
 | 46 | 1~8호선 대합실 바닥에 비친 등을 사진처럼 흐리게 함 | `port/scene/concourse.rs`의 `hall_shine` | `src/scene/concourse.ts` |
+| 46 | 대합실 천장에 피난 표지등, 제연경계벽, 환기구, 감시카메라, 안내판을 달고 기둥 간격을 7 m에서 5.2 m로 줄임 | `port/scene/stations/hall_fittings.rs`, `port/scene/concourse.rs`의 `build_hall`, `columns` | `src/scene/concourse.ts` |
+| 46 | 미아사거리 바닥 무늬, 창동 창벽, 동대문 기둥의 1호선 안내판, 원당 대화 방면 행선판과 코레일 구간 행선판의 파랑을 사진에 맞춤 | `port/scene/stations/line_floors.rs`, `platform_form.rs`, `line_sheds.rs`, `hall_fittings.rs`, `line34_boards.rs` | `src/scene/stations/line-floors.ts`, `platform-form.ts`, `line-sheds.ts`, `line34-boards.ts` |

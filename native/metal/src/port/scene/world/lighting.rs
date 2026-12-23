@@ -252,14 +252,14 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         0.
     };
     // Halls reach far past the short platforms of the light lines.
-    let indoors = if view.flying() { within_hall(c, s, view.eye.position, camd) } else { 0. };
+    let within = if view.flying() { within_hall(c, s, view.eye.position, camd) } else { 0. };
     // Inside a hall above the ground the lamps count, not the sun, as they do in
     // the halls below it.
-    let room = if airborne { indoors } else { 0. };
+    let room = if airborne { within } else { 0. };
     let station = if airborne {
         room
     } else {
-        js::max(js::max(js::max(atrium, roof), indoors), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
+        js::max(js::max(js::max(atrium, roof), within), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
     };
     let (night, dusk) = (day == LightMode::Night, day == LightMode::Dusk);
     let pick = |at_night: f64, at_dusk: f64, by_day: f64| {
@@ -390,7 +390,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         let n = m + i as f64 - 1.;
         let dist = n * 7.5 + 1.25;
         let at = c.nearest(dist);
-        let in_station = (at.d - dist).abs() < at.half || !airborne && indoors > 0. && along_hall(c, at, dist);
+        let in_station = (at.d - dist).abs() < at.half || !airborne && within > 0. && along_hall(c, at, dist);
         let even = n % 2. == 0.;
         let side = if even { -1. } else { 1. };
         let x = if in_station {

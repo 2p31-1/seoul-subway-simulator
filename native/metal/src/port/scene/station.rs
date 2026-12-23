@@ -64,6 +64,8 @@ use super::stations::plastic_seats::{
     octagon_bench, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
 use super::stations::stone_core;
+use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
+use super::stations::hall_stands::plain_halls;
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
 use super::split_side::{split_aprons, split_side};
@@ -2821,6 +2823,9 @@ impl Core {
                     b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.012), P(x + 1., f + 0.012)], pad, platform_finish::PAVING_PITCH, 1.55);
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
+                if round && i % 2. == 0. && !plain_halls() {
+                    transfer_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
+                }
                 let sign_x = x + delta * (radius + 0.025);
                 if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
                     // Large sheets follow the curve of the wide Seoul columns, in
@@ -3901,6 +3906,18 @@ impl Core {
                     for d in js::upto(first_lamp + 1.4, z - 1., 8.4).filter(|&d| !well_at(d, x)) {
                         air_outlet(&self.batch, vents, d, x, y + 0.043);
                     }
+                }
+            }
+        }
+        let metro = matches!(self.c.line.code.as_bytes(), [b'K', b'1'..=b'8', ..] | [b'K', b'd', ..]);
+        if metro && self.finish.is_some() && !st.absent && !plain_halls() {
+            for &Apron { left, right, .. } in self.aprons.borrow().iter() {
+                for (edge, inward) in [(left, 1.), (right, -1.)] {
+                    if right - left < 4.6 || js::min(js::abs(edge), js::abs(edge - gap)) > e + 0.4 {
+                        continue;
+                    }
+                    let x = edge + inward * 2.05;
+                    platform_fittings(b, [a, z], x, self.floor, (!formed).then_some(y + 0.043), &|d| !well_at(d, x));
                 }
             }
         }

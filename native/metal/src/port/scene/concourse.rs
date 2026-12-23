@@ -12,6 +12,7 @@ use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLOSS_PAVING,
 use super::signs::{Sheet, Signs};
 use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
+use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::line34_halls::line_hall;
@@ -380,6 +381,12 @@ enum Pad {
 }
 /// Depth of the upper floor behind its railing.
 const LEDGE: f64 = 3.4;
+/// Between the columns of the usual halls.
+const BAY: f64 = 5.2;
+/// Lines whose halls are not laid out one by one.
+fn hall_metro(route: &str) -> bool {
+    !matches!(route.get(..2), Some("K9" | "Ke" | "Km"))
+}
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(default)]
 struct Paints {
@@ -2069,6 +2076,19 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for x in mouths {
         hang(z - 1.6, x, y + 2.5, 2.7, 0.253, Some(print.out), None);
     }
+    if !plain_halls() {
+        // A longer board half way to the exits reads on from the one at the gates
+        // (19320, 30087), with the way to the trains on its back (25211, 25403).
+        let (at, wide) = (gate + 6.5, 3.6);
+        if z - gate > 13.5 && right - left > 9. {
+            let x = js::max(left + 2.6, js::min(right - 2.6, lane - 0.6));
+            hang(at, x, y + 2.42, wide, wide * 96. / 1024., Some(print.out), None);
+            b.face(print.tracks, at + 0.066, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
+        }
+        let whole = !vault && !own && !nine && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
+        let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
+        hall_fittings(b, id, hall, &Overhead { roof: &roof, flat: &flat, rows: tubes, lane, posts: &posts });
+    }
     // Set into the board, so that it hides none of the words.
     let k = span / 8.8;
     let head = y + 2.44 + 0.36 * k;
@@ -2423,10 +2443,16 @@ fn columns(
     if paint.column == Some(Column::None) || nine && nine_clear(id) {
         return posts;
     }
+    // Five photographs taken with telephones (30462, 29808, 29721, 29833 and
+    // 30431) come to four to five and a half metres between columns, taking
+    // the usual lens and 2.9 m of height. Ceilings laid out for the wider
+    // spacing keep it.
+    let set = crown.is_some() || paint.coffer || shades.lattice.is_some() || shades.tree.is_some() || !hall_metro(&b.course.line.code);
+    let pitch = if plain_halls() || set { 7. } else { BAY };
     for k in js::range(0., 8.) {
         for s in [-1., 1.] {
             let centre = middle.filter(|_| k == 7. && s > 0.);
-            let d = centre.map_or(gate + s * 3.9 + s * k * 7., |o| o.d);
+            let d = centre.map_or(gate + s * 3.9 + s * k * pitch, |o| o.d);
             if d < a + 1.2 || d > z - 2.4 || d < since || d > until {
                 continue;
             }
