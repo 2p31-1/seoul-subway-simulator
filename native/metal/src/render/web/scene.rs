@@ -4,6 +4,7 @@ use super::{
     environment::{Filtered, Filters, Sifting},
     film::{Film, HDR},
     frame::{DAY, Fold, HALL, Memory, SKIES},
+    gloss::Lens,
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
@@ -382,6 +383,8 @@ pub struct Renderer {
     pub(super) memory: Memory,
     /// 거르는 중인 역 환경맵.
     sifting: Option<Sifting>,
+    /// 본 화면에 광택 있는 재질이 보인다.
+    shiny: bool,
 }
 
 /// three.js `Vector3.transformDirection`.
@@ -673,6 +676,7 @@ impl Renderer {
             native: Native::default(),
             memory: Memory::default(),
             sifting: None,
+            shiny: false,
         }
     }
 
@@ -2453,7 +2457,9 @@ impl Renderer {
         self.uploads.push(&self.uniform, 0, &arena.data);
         if let Some(main) = passes.last() {
             let film = self.film.take().unwrap();
-            film.develop(&mut self.gpu, &mut encoder, &self.frame, main.camera.near, main.camera.far);
+            let eye = &main.camera;
+            let lens = Lens { view: eye.view, projection: eye.projection, near: eye.near, far: eye.far };
+            film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, (self.shiny && self.grade.reflections == 0).then_some(&lens));
             self.film = Some(film);
         }
         self.passes = passes;
@@ -2520,6 +2526,8 @@ impl Renderer {
             self.bind(item, maps);
         }
         if p.name == "main" {
+            let polish = |i: &Item| self.materials.get(&(i.keys[1] as u32)).and_then(|m| m.values.get("polish")).map_or(0., |v| v[0]);
+            self.shiny = items.iter().any(|i| polish(i) > 0.);
             stats.draws = items.len();
             stats.triangles = items
                 .iter()

@@ -473,15 +473,15 @@ pub fn station_doors(
             if recess {
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
-                b.box_(Mat::GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                b.box_(Mat::GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                b.box_(Mat::SCREEN_GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
+                b.box_(Mat::SCREEN_GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
                 b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
                     b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
                 b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_(Mat::GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
+                b.box_(Mat::SCREEN_GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
             for h in [f + 0.201, top - 0.044] {
                 b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, edging.unwrap_or(0x222528));
@@ -583,7 +583,7 @@ pub fn station_doors(
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_(Mat::GLASS, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
+            leaf.box_(Mat::SCREEN_GLASS, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
             leaf.box_(Mat::STEEL, mid, px, f + 0.068, 0.058, 0.136, span, metal);
             if gold {
                 leaf.box_(Mat::PAINT, mid, px, f + 0.24, 0.044, 0.13, span - 0.16, 0xe6c22a);
