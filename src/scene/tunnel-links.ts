@@ -55,17 +55,30 @@ export function lineNineLinks(c:Course){
 // 54219624927 (2024-04-07) a crossover leaves the airport-bound road just off
 // the platform and joins the Seoul-bound one, whose train comes in with its
 // headlights lit. Distances are estimated from the length of the train.
+// The others are OSM ways 717933089 and 1212198787 at Seoul Station, 226245406
+// at Gyeyang, 227332891 beyond Geomam, 627050955 at Yeongjong, 627050966,
+// 627050967, 627050972 and 627050973 at Terminal 1 and 627050981 before
+// Terminal 2. The pair at Seoul is drawn longer than mapped, and the one at
+// Yeongjong lies just clear of the points of the passing loops. Metres run
+// from the station towards Terminal 2.
+const arex:readonly [code:string,start:number,end:number,road:1|-1][]=[
+  ['A01',210,250,1],['A01',252,292,-1],['A06',-116,-195,1],['A06',81,131,1],['A07',1010,1065,-1],
+  ['A072',-228,-277,-1],['A10',-228,-178,1],['A10',-228,-178,-1],['A10',246,293,1],['A10',246,293,-1],
+  ['A11',-399,-486,-1]
+]
 const open=new WeakMap<Course,TunnelLink[]>()
 export function openLinks(c:Course){
   let list=open.get(c)
   if(!list){
-    const s=c.line.code==='Ke'?c.stations.find(v=>v.stop.code==='A06'):undefined
-    open.set(c,list=s?[tunnelLink(c,s.d+c.dir*(s.half+16),s.d+c.dir*(s.half+66),1)]:[])
+    open.set(c,list=c.line.code!=='Ke'?[]:arex.flatMap(([code,start,end,road])=>{
+      const s=c.stations.find(v=>v.stop.code===code)
+      return s?[tunnelLink(c,s.d+c.dir*start,s.d+c.dir*end,road)]:[]
+    }))
   }
   return list
 }
 export function drawOpenLinks(b:Batch,a:number,z:number){
-  for(const l of openLinks(b.course))if(l.high>a&&l.low<z)drawLink(b,a,z,l,false,0x9a9287)
+  for(const l of openLinks(b.course))if(l.high>a&&l.low<z)drawLink(b,a,z,l,false,b.course.tunnel(l.low)?undefined:0x9a9287)
 }
 /** Offsets of the links at `d`, for the sound of the points. */
 export const linkAxes=(c:Course,d:number)=>[...[...lineNineLinks(c),...openLinks(c)].filter(l=>d>=l.low&&d<=l.high).map(l=>l.axis(d)),...loopAxes(c,d)]

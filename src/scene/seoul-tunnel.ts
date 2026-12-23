@@ -7,7 +7,7 @@ import {gapAt,proportions,rails,sidingAt} from './way.ts'
 import {slabLine} from './incheon2-track.ts'
 import {inTwinBore} from './twin-bore.ts'
 import {boreForm,lowFittings,northernKg,wallFittings} from './bores.ts'
-import {drawLink,lineNineLinks} from './tunnel-links.ts'
+import {drawLink,lineNineLinks,openLinks} from './tunnel-links.ts'
 import {uiTunnel} from './stations/ui-tunnel.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
@@ -347,7 +347,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
       const wide=loopWidth(c,d),main=middle(d)+Math.sign(wide)*middle(d)
       const piers=!shuttle&&middle(d)>1.83&&!sidingAt(c,d)?[middle(d),...(Math.abs(wide)>5?[main+wide/2]:[])]:[]
       for(const x of piers){
-        if(nine&&x===middle(d)&&lineNineLinks(c).some(l=>d>l.low-3&&d<l.high+3))continue
+        if(x===middle(d)&&(nine?lineNineLinks(c):openLinks(c)).some(l=>d>l.low-3&&d<l.high+3))continue
         b.box('column',d,x,roof*.5-.21,.36,roof+.31,length,i%3?0x94938c:0x898984)
         b.box('cement',d,x,roof-.54,.58,.87,length+.24,0x86847e)
         b.box('cement',d,x,.04,.43,.61,length+.09,0x646460)
