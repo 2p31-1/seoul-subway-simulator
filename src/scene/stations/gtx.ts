@@ -24,7 +24,9 @@ export const gtx:Record<string,Fit>={
   X106:{...north,floor:0xc4c1ba,lights:[[2.6,'cross',2.4],[-1.2,'cross',4.8]]},
   // Suseo: one island shared by both directions, broad pale columns.
   X108:{...south,lights:[[1.45,'spot',2.4],[2.7,'cross',2.4]],columns:{r:.62,pitch:9.6,color:0xdedbd4,base:0x6a6865,style:'rings',bare:true}},
-  X109:south,
+  // Seongnam: each platform track runs in a smooth lining of its own, and the
+  // passing tracks lie out of sight (cab video SkpbnbSmwIE, 618 to 645 s).
+  X109:{...south,bore:0xaaa499},
   // Guseong: ribbed steel walls over a black floor.
   X110:{...south,median,floor:0x45474a,wall:0xb9bcbe,ribbed:true,lights:[[1.45,'spot',2.4],[2.6,'cross',2.4]]},
   // Dongtan: broad grey columns before the wall, with upright stripes in green,

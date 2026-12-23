@@ -117,6 +117,8 @@ export type Fit={
    * A round shaft takes its radius from the space the trains leave. */
   /** Concrete over the tracks, and down to the door heads on each side. */
   shell?:number
+  /** A smooth lining round each platform track, instead of an open box. */
+  bore?:number
   median?:{form:'slab'|'round'|'wall',length:number,pitch:number,color:number}
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
@@ -219,8 +221,29 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(polished)b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,5),-HALF)
   }
 
+  // Springs from the far side of the track, over it and down to the door heads.
+  // It keeps to its half of the space beside a passing track.
+  function lining(edge:number,s:number,color:number){
+    const track=edge-s*st.edge,head=edge+s*.16,low=2.4,rise=3.35,far=2.3,near=2.9
+    const points:ProfilePoint[]=[[track-s*2.1,-.41,.5],[track-s*2.2,1,.9]]
+    const last=PI-Math.acos((head-track)*s/near)
+    for(let i=0;i<=14;i++){
+      const t=last*i/14,c=Math.cos(t)
+      points.push([track-s*c*(c>0?far:near),low+rise*Math.sin(t),1-.3*Math.sin(t)])
+    }
+    points.push([head,f+2.92,.7])
+    b.sweep('cement',a,z,points,color,3)
+    for(const h of [2.62,3.3])b.sweep('steel',a,z,[[track-s*(far-.05),h],[track-s*(far-.09),h],[track-s*(far-.09),h+.05],[track-s*(far-.05),h+.05]],0x4a4d4f)
+    // Shaded lamps throw their light down the lining.
+    for(const d of marks(9,4.5)){
+      b.box('steel',d,track-s*2.17,2.5,.14,.08,.7,0x6d7072)
+      b.box('lamp',d,track-s*2.16,2.45,.1,.03,.62,0xfff3dc)
+    }
+  }
+
   function doorSide(edge:number,s:number){
     const at=(u:number)=>edge+s*u
+    if(fit.bore!==undefined)lining(edge,s,fit.bore)
     // The enamel leans out from the door heads up to the ceiling.
     const foot=f+2.94,lip=1.02
     const [enamel,plain]=fit.lining??[0xb9bcbe,false]
