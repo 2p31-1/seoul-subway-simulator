@@ -183,6 +183,14 @@
 | 오이도 | [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159), [별내별가람](https://m.blog.naver.com/qkrtmdwns0x/222680069678), [불암산](https://m.blog.naver.com/qkrtmdwns0x/223872186375), [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167), [창동](https://m.blog.naver.com/qkrtmdwns0x/224525466336), [수유](https://m.blog.naver.com/qkrtmdwns0x/222718027426), [동대문](https://m.blog.naver.com/qkrtmdwns0x/222616606081), [회현](https://m.blog.naver.com/qkrtmdwns0x/222616551129), [삼각지](https://m.blog.naver.com/qkrtmdwns0x/223885169678), [신용산](https://m.blog.naver.com/qkrtmdwns0x/222786911736), [이촌](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [동작](https://m.blog.naver.com/qkrtmdwns0x/222693993449) |
 | 진접 | [남태령](https://m.blog.naver.com/qkrtmdwns0x/222721719273) |
 
+### 나가는 곳 판
+
+구파발~수서와 쌍문~남태령의 계단 위 판은 흰 칸에 화살표와 동그라미 친 출구 번호, 노란 칸에 "나가는 곳"을 적는다([수유](https://commons.wikimedia.org/wiki/File:Seoul-metro-414-Suyu-station-platform-20181126-105240.jpg), [수유 다른 쪽](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Suyu_station_platform.jpg)). 번호는 `src/seoul/subway-entrances.json`에 있는 그 역의 출구를 모두 적은 것이라, 계단마다 나뉜 실제 번호와 다를 수 있다. 번호 자료가 없는 옥수와 학여울은 "출구"만 적는다.
+
+### 벽에 붙는 비품
+
+구파발~수서와 쌍문~남태령(땅 위에 있는 동작 제외)의 상대식 승강장 벽에는 고객 안내 게시판, 소화전과 소화기, 빨간 비상전화 기둥, 파란 구호용품 보관함을 둔다. 모양은 [삼각지](https://commons.wikimedia.org/wiki/File:20260922_4%ED%98%B8%EC%84%A0_%EC%82%BC%EA%B0%81%EC%A7%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [수유](https://commons.wikimedia.org/wiki/File:Seoul-metro-414-Suyu-station-platform-20181126-105240.jpg), [남부터미널](https://commons.wikimedia.org/wiki/File:Seoul-metro-341-Nambu-bus-terminal-station-platform-20181125-102832.jpg), [대청](https://commons.wikimedia.org/wiki/File:20260307_%EB%8C%80%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [녹번](https://m.blog.naver.com/qkrtmdwns0x/222665223892) 사진을 따른 **공용 모델**이고, 놓인 자리와 개수는 **추정**이다. 게시물의 글과 그림은 지어낸 빈 무늬이다. 섬식 승강장과 별도 벽 모양을 쓰는 역에는 두지 않는다.
+
 ## 플라스틱 의자
 
 서울교통공사 구간의 섬식 역에는 기둥을 둥글게 두른 단 위에 색깔 있는 플라스틱 의자가 놓여 있다. 색과 단의 재질은 `src/seoul/plastic-seats.json`에 있다.

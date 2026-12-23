@@ -1,3 +1,4 @@
+import {paintWayOut,wayOut} from './stations/line34-boards.ts'
 import {lintel} from './platform-finish.ts'
 import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
@@ -673,6 +674,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.stroke(new Path2D('M78 196H112V160H146V124H180V88H214'))
       return
     }
+    if(!combined&&wayOut(line,s.code))return paintWayOut(p,name,low)
     p.fillStyle=yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
       p.save();if(low){p.translate(0,250);p.scale(1,-1)}

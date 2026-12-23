@@ -1,5 +1,6 @@
 import type {Line,Stop} from '../../lines.ts'
 import {stationFont} from '../koreanSigns.ts'
+import entries from '../../seoul/subway-entrances.json' with {type:'json'}
 import board from '../../seoul/hub-boards.json' with {type:'json'}
 
 // Boards over the platforms of Lines 3 and 4. Each one names fixed hubs,
@@ -97,4 +98,39 @@ export function paintHubBoard(p:Ctx,{stops,number,style,mark}:HubBoard,to:number
     text(stop.en,x+w/2,182,em*.44,w-18,hue,500)
     x+=w
   })
+}
+
+/** Way out boards of the older metro sections: white with the exit numbers,
+ *  yellow with the words. Suyu (#20119, #24612). */
+export const wayOut=(line:Line,code:string)=>{
+  const n=+code
+  return line.code==='K3'&&n>=320&&n<=349||line.code==='K4'&&n>=413&&n<=434
+}
+export const exitNumbers=(name:string)=>[...new Set(entries.filter(e=>e.station===name&&/^\d+$/.test(e.exit)).map(e=>+e.exit))].sort((a,b)=>a-b)
+/** 1024 × 256. `down` turns the arrow over a hall below the tracks. */
+export function paintWayOut(p:Ctx,name:string,down:boolean){
+  const list=exitNumbers(name).slice(0,16),ink='#1d2023'
+  const text=(t:string,x:number,y:number,size:number,w:number,weight=700)=>{
+    p.font=weight+' '+size+'px '+stationFont(false,t)
+    p.fillStyle=ink;p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
+  }
+  p.fillStyle='#26282c';p.fillRect(0,0,1024,256)
+  p.fillStyle='#f3f3ef';p.fillRect(14,14,530,228)
+  p.fillStyle='#f4c81f';p.fillRect(544,14,466,228)
+  const k=down?-1:1
+  p.strokeStyle=ink;p.lineWidth=20;p.beginPath()
+  p.moveTo(92,128+66*k);p.lineTo(92,128-60*k)
+  p.moveTo(42,128-12*k);p.lineTo(92,128-62*k);p.lineTo(142,128-12*k);p.stroke()
+  // Up to three numbers stand in one row, more of them in two. The words
+  // take the right end of the last row.
+  const rows=list.length>3?2:1,per=Math.ceil((list.length+(rows>1?1.6:0))/rows)
+  const wide=rows>1?348:214,step=Math.min(rows>1?84:92,wide/Math.max(1,per)),r=Math.min(rows>1?38:42,step*.46)
+  list.forEach((n,i)=>{
+    const row=Math.floor(i/per),x=184+step*(i%per+.5),y=rows>1?82+row*92:128
+    p.strokeStyle=ink;p.lineWidth=4;p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.stroke()
+    text(''+n,x,y+2,r*1.2,r*1.5)
+  })
+  const from=list.length?184+step*(list.length%per||(rows>1?0:per))+8:184,room=Math.min(rows>1?150:134,536-from)
+  text(list.length?'번 출구':'출구',from+room/2,rows>1?174:128,rows>1?46:50,room)
+  text('나가는 곳',777,96,98,420);text('Way Out',700,190,48,220,600);text('出口',900,190,46,120,600)
 }
