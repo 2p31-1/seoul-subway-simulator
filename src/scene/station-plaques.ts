@@ -996,6 +996,27 @@ function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
   if(next)arrow(p,240+side*182,444,side,44,white)
 }
 
+// Upright board on the white pillars between the windows of Namwirye, from
+// photograph 6320. A dotted line joins the two neighbours under the name.
+function namwirye(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  const red='#b51f47',grey='#8d8f93'
+  p.fillStyle=red;p.fillRect(0,0,400,704);p.fillStyle='#f3f3f4';p.fillRect(22,22,356,660)
+  p.fillStyle=red;p.beginPath();p.arc(200,128,65,0,Math.PI*2);p.fill()
+  text(p,'821',200,131,58,108,white)
+  text(p,'남 위 례',200,274,84,282,ink);text(p,'Namwirye',200,348,40,250,ink,500)
+  text(p,'南慰礼   ナムイレ',200,396,30,250,ink,500)
+  p.strokeStyle=grey;p.lineWidth=4;p.setLineDash([4,7]);p.beginPath();p.moveTo(72,468);p.lineTo(328,468);p.stroke();p.setLineDash([])
+  p.fillStyle='#f3f3f4';p.strokeStyle=ink;p.beginPath();p.arc(200,468,9,0,Math.PI*2);p.fill();p.stroke()
+  for(const [stop,o] of [[prev,-side],[next,side]] as const){
+    if(!stop)continue
+    const x=200+o*80,c=stop===next?ink:grey
+    p.fillStyle=c;p.beginPath();p.arc(x,468,20,0,Math.PI*2);p.fill();text(p,stop.code,x,469,18,34,white)
+    text(p,[...stop.name].join(' '),x,546,42,140,c);text(p,stop.en,x,590,21,140,c,500)
+    text(p,readings[stop.name]?.split('   ')[0]??'',x,620,18,130,c,500)
+  }
+  if(next)arrow(p,200+side*138,468,side,34,ink)
+}
+
 // Commons, Q69027_Gwangmyeongsageori_A01. The island towards Jangam.
 function gwangmyeong(p:Ctx,side:number,prev?:Stop,next?:Stop){
   p.fillStyle='#1c1e1c';p.fillRect(0,0,480,800)
@@ -1050,6 +1071,7 @@ function bucheon(stop:Stop):Panel{
 
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='Ka'&&st.stop.code==='I111')return {width:.5,height:1,px:400,py:800,paint:incheonGreen(st.stop)}
+  if(line.code==='K8'&&st.stop.code==='821')return {width:.5,height:.88,px:400,py:704,paint:namwirye}
   if(st.outside)return
   if(line.code==='Kd')return islandPlate(st.stop)
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}
