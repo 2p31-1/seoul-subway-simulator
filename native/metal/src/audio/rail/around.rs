@@ -13,7 +13,7 @@ const DROP: f64 = 0.055;
 const OPEN: f64 = 0.05;
 const TOWN: f64 = 0.05;
 const WIND: f64 = 0.16;
-const HALL: f64 = 0.3;
+const HALL: f64 = 0.16;
 const STEP: f64 = 0.16;
 
 /// One pole.
@@ -166,7 +166,7 @@ impl Surroundings {
                     .unwrap_or(0);
                 let pitch = 0.5 + 0.5 * random(&mut self.seed);
                 self.drops[slot] = Drop {
-                    level: DROP * (0.25 + 0.75 * random(&mut self.seed).powi(2)) * if g.away { 0.3 } else { 0.8 },
+                    level: DROP * (0.25 + 0.75 * random(&mut self.seed).powi(2)) * if g.away { 0.3 } else { 1.1 },
                     phase: 0.,
                     step: (650. + 2300. * pitch * pitch) / self.rate,
                     pan: 0.7 * random(&mut self.seed),
