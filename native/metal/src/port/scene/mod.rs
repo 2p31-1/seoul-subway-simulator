@@ -54,6 +54,7 @@ pub mod guro_junction;
 pub mod guro_station;
 pub mod guro_yard;
 pub mod gwangmyeong;
+pub mod gwangmyeong_yard;
 pub mod gyeonggang;
 pub mod gyeongin_station;
 pub mod gyeongui;

@@ -80,7 +80,7 @@ pub fn mapped_gap(c: &Course, d: f64) -> Option<f64> {
     if o < 60. {
         return Some(mix(mapped_plan(c)?.station[3], x, smoothstep(0., 60., o)));
     }
-    Some(if left < 160. { mix(61.7, x, smoothstep(0., 160., left)) } else { x })
+    Some(x)
 }
 /// The plan where the roads are those of the map.
 fn plan_at(c: &Course, d: f64) -> Option<&Plan> {
