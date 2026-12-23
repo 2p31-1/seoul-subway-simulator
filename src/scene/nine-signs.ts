@@ -9,6 +9,8 @@ type Ctx=CanvasRenderingContext2D
 type Make=(id:string,w:number,h:number,draw:(p:Ctx)=>void,brightness?:number)=>string
 type Pair={prev?:Stop,next?:Stop}
 type IslandSigns=Partial<Record<`nine${''|'Far'}${'Local'|'Express'}${'Name'|'Header'|'Platform'}`|'nineLocalBand'|'nineExpressBand',string>>
+/** Boarding guides round island columns, named after the hand of the express track. */
+type GradeSigns=Partial<Record<'nineGradeLeft'|'nineGradeRight',string>>
 const charcoal='#383939',white='#fffef8',red='#cc2534',gold='#d29c4c',ink='#1e2228',yellow='#ffce32'
 const HALF=Math.PI*.5
 
@@ -298,6 +300,28 @@ export function gateBox(p:Ctx,w:number,h:number){
   text(p,'강변의 아침을 걷다',w/2,h*.44,h*.5,w*.9,'#3a2a12',800)
 }
 
+/** Which side the expresses and the all-stop trains leave from. A slim strip
+ * in the first phase (photos 26546, 26553), a tall band later (39124, 2955). */
+function grade(p:Ctx,w:number,h:number,hand:-1|1,slim:boolean){
+  const half=w/2,left=hand<0
+  p.fillStyle=slim?'#ece9e4':'#a9aba8';p.fillRect(0,0,w,h)
+  p.fillStyle='#c8202f';p.fillRect(left?0:half,0,half,h)
+  for(const fast of [true,false]){
+    const side=fast?hand:-hand as -1|1,color=fast?white:ink,angle=side>0?0:Math.PI
+    const at=(u:number)=>half+side*u*half
+    if(slim){
+      text(p,fast?'급행':'일반',at(.2),h*.52,h*.62,half*.34,color,700)
+      text(p,fast?'Express':'All Stop',at(.52),h*.32,h*.3,half*.28,color)
+      text(p,fast?'急行':'一般',at(.52),h*.72,h*.26,half*.28,color)
+      arrow(p,at(.8),h*.52,angle,h*.3,color)
+    }else{
+      arrow(p,at(.66),h*.25,angle,h*.14,color)
+      text(p,fast?'급행':'일반',at(.52),h*.62,h*.24,half*.6,color,700)
+      text(p,fast?'急行  Express':'All Stop  一般',at(.48),h*.84,h*.11,half*.72,color)
+    }
+  }
+}
+
 export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Make){
   const s=st.stop,phase1=+s.code<=925,split=['905','907','920'].includes(s.code)
   const express=c.line.code==='K9X'&&fast(s)
@@ -340,7 +364,13 @@ export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Ma
   const late:Partial<Record<'nineScreen'|'nineFarScreen',string>>=phase1?{}:{
     nineScreen:make('screen',768,192,p=>screens(p,ends(dir)),1.25),
     nineFarScreen:make('farScreen',768,192,p=>screens(p,ends(-dir)),1.25)}
-  const base={...late,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
+  const graded:GradeSigns={}
+  if(['920','925','938'].includes(s.code)){
+    const [w,h]=phase1?[1088,128]:[1024,512]
+    graded.nineGradeLeft=make('gradeLeft',w,h,p=>grade(p,w,h,-1,phase1))
+    graded.nineGradeRight=make('gradeRight',w,h,p=>grade(p,w,h,1,phase1))
+  }
+  const base={...late,...graded,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
   if(!split)return base as typeof base & IslandSigns
   const other=board('other',dir,-orientation,!express),farOther=board('farOther',-dir,-orientation,!express)
   const otherHeader=strip('otherHeader',dir,-toward,!express)

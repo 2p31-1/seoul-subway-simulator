@@ -556,6 +556,14 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           if(round)b.pole('paint',d,x,f+2.07,r+.007,.21,band)
           else b.box('paint',d,x,f+2.07,.932,.21,1.13,band)
         }
+        // Along the island the columns point to the express and all-stop sides.
+        const graded=island&&round&&labels.nineGradeLeft&&labels.nineGradeRight
+        if(graded)for(const e of [-1,1]){
+          const right=(index===0?1:-1)*e*b.course.layoutSign(d)>0
+          const label=right?labels.nineGradeRight:labels.nineGradeLeft
+          if(first)b.wrap(label!,d,x,f+1.96,r+.012,(r+.012)*wrapAngle/8.5,e>0?0:PI)
+          else b.wrap(label!,d,x,f+1.55,r+.01,(r+.01)*wrapAngle/2,e>0?0:PI)
+        }
         for(const o of island?[-1,1]:[-s]){
           if(code===913){
             b.box('base',d,x+o*(r+.008),f+1.54,.017,.51,1.023,0x504d47)
@@ -566,8 +574,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
             // Name plates follow the curve: ceramic flush with the panels in
             // the first phase, dark glass in a thin frame later.
             const tall=(r+.012)*wrapAngle/2
-            b.wrap(first?'base':'steel',d,x,f+1.55,r+.007,tall+.035,o*HALF,first?0x5a5650:0x6e7174)
-            b.wrap(labels.nameFor(o>0),d,x,f+1.55,r+.012,tall,o*HALF)
+            const lift=graded&&!first?.01:0
+            b.wrap(first?'base':'steel',d,x,f+1.55,r+.007+lift,tall+.035,o*HALF,first?0x5a5650:0x6e7174)
+            b.wrap(labels.nameFor(o>0),d,x,f+1.55,r+.012+lift,tall,o*HALF)
             continue
           }
           b.box('steel',d,x+o*.504,f+1.54,.052,.7,.54,0x797b7e)

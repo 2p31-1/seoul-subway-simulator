@@ -12,17 +12,18 @@ const near=(a,b)=>Math.abs(a-b)<.0001
 function model(c,code){
   const st=c.stations.find(s=>s.stop.code===code)
   const station=new Station(c,{material:()=>({}),tile:{tile:1.27}},st,{},null,{})
-  const boxes=[],profiles=[],faces=[]
+  const boxes=[],profiles=[],faces=[],wraps=[]
   const b=station.batch
   b.add=()=>{}
   b.box=(k,d,x,y,w,h,l)=>boxes.push({k,d,x,y,w,h,l})
   b.pole=(k,d,x,y,r,h)=>b.box(k,d,x,y,r*2,h,r*2)
   b.sweep=(k,a,z,p)=>profiles.push({k,a,z,p})
   b.face=(k,d,x,y,w,h,yaw)=>faces.push({k,d,x,y,w,h,yaw})
+  b.wrap=(k,d,x,y,r,h,yaw)=>wraps.push({k,d,x,y,r,h,yaw})
   station.platform()
   station.furniture()
   station.canopy()
-  return {boxes,profiles,faces,st,labels:station.labels,aprons:station.aprons,f:station.floor}
+  return {boxes,profiles,faces,wraps,st,labels:station.labels,aprons:station.aprons,f:station.floor}
 }
 
 for(const dir of [1,-1])for(const key of ['K9','K9X']){
@@ -32,7 +33,7 @@ for(const dir of [1,-1])for(const key of ['K9','K9X']){
     // Gaehwa is outdoors. Gimpo Airport and Gayang have separate builders.
     for(const {stop:{code}} of c.stations){
       if(['901','902','907'].includes(code))continue
-      const {st,boxes,profiles,faces,labels,aprons,f}=model(c,code)
+      const {st,boxes,profiles,faces,wraps,labels,aprons,f}=model(c,code)
       const paired=code==='905'||code==='920'
       // Two through tracks and a third one behind the Gaehwa-bound platform.
       const loop=loopPlan(c,st,gapAt(c,st.d))
@@ -60,6 +61,19 @@ for(const dir of [1,-1])for(const key of ['K9','K9X']){
         if(o.y-o.h/2>4.52||o.y+o.h/2<.45)continue
         for(const x of axes)assert.ok(Math.abs(o.x-x)-o.w/2>=train.width/2,
           `${code} ${o.k} at x=${o.x} overlaps track at ${x}`)
+      }
+      // Bands round the island columns point across to the express trains, away
+      // from the third track, and to their own side of a paired platform.
+      const bands=wraps.filter(o=>o.k===labels.nineGradeLeft||o.k===labels.nineGradeRight).filter(o=>o.k)
+      assert.equal(bands.length>0,code==='920'||code==='925'||code==='938',code)
+      for(const o of bands){
+        const hand=(o.k===labels.nineGradeRight?1:-1)*(Math.abs(o.yaw)<.01?1:-1)*c.layoutSign(o.d)
+        if(loop)assert.equal(hand,-Math.sign(loop.road-o.x),code)
+        else{
+          const guide=faces.filter(p=>p.k===labels.nineExpressPlatform||p.k===labels.nineFarExpressPlatform)
+            .sort((p,q)=>Math.abs(p.x-o.x)-Math.abs(q.x-o.x))[0]
+          assert.equal(hand,Math.sign(guide.x-o.x),code)
+        }
       }
       const monitors=faces.filter(o=>o.k===labels.led)
       assert.ok(monitors.length>=6&&monitors.every(o=>o.y-o.h/2>f+2.1))
