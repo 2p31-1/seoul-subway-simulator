@@ -6,14 +6,14 @@ import form from '../../seoul/exit-form.json' with {type:'json'}
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
 type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
-const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier)}
+const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier),truss:new Set(form.truss),bow:new Set(form.bow),barrel:new Set(form.barrel)}
 const steps=new Map(Object.entries(form.steps))
 const mouths=new Map<string,string>(Object.entries(form.mouth))
 const glaze=new Map(Object.entries(form.glaze as Record<string,string[]>).map(([id,c])=>[id,c.map(t=>parseInt(t.slice(1),16))]))
-export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Lanes from left to right as seen from the street: s for stairs, e for an escalator. */mouth?:string,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
+export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Solid roof on lattice beams. */truss:boolean,/** The sloping roof bends down to the kerb at the far end. */bow:boolean,/** Half barrel behind a straight lintel. */barrel:boolean,/** Lanes from left to right as seen from the street: s for stairs, e for an escalator. */mouth?:string,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),mouth:mouths.get(id),glaze:glaze.get(id)}
+  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),truss:sets.truss.has(id),bow:sets.bow.has(id),barrel:sets.barrel.has(id),mouth:mouths.get(id),glaze:glaze.get(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void
@@ -80,9 +80,9 @@ export function escalatorHeads(b:Batch,e:Exit,s:Site,list:readonly Lane[]){
 }
 
 /** Canopy that follows the stairs down from the mouth. */
-export function slopedRoof(b:Batch,e:Exit,s:Site){
-  const {point,box}=s,w=e.width,l=e.length,edge=w/2-.13,front=-l/2,n=5,[roof,pane]=s.glaze??[]
-  const h=(t:number)=>2.9-1.42*Math.max(0,(t-.12)/.88)**1.35
+export function slopedRoof(b:Batch,e:Exit,s:Site,bow=false){
+  const {point,box}=s,w=e.width,l=e.length,edge=w/2-.13,front=-l/2,n=bow?8:5,[roof,pane]=s.glaze??[]
+  const h=(t:number)=>bow?.55+2.4*Math.sqrt(1-Math.max(0,(t-.05)/.97)**2.2):2.9-1.42*Math.max(0,(t-.12)/.88)**1.35
   const at=(u:number,i:number,k=0)=>point(u,h(i/n)+k,front+l*i/n)
   for(let i=0;i<n;i++){
     b.quad(roof===undefined?'glass':tinted,at(-w/2,i,.05),at(-w/2,i+1,.05),at(w/2,i+1,.05),at(w/2,i,.05),roof??s.tint)
@@ -97,6 +97,55 @@ export function slopedRoof(b:Batch,e:Exit,s:Site){
     for(const side of [-1,1])box('steel',side*edge,(1.03+top)/2,v,.11,top-1.03,.11,s.tint)
     box('steel',0,top-.02,v,w,.1,.1,s.tint)
   }
+  if(!bow)return
+  // A flat lip shelters the steps.
+  const out=Math.min(.7,e.apron[2]-.2)
+  box('steel',0,2.98,front-out/2,w+.16,.1,out,0xb3b7b5)
+}
+
+/** Thin solid roof on lattice beams, higher at the street. The posts lean out. */
+export function trussRoof(b:Batch,e:Exit,s:Site){
+  const {point}=s,w=e.width,front=-e.length/2,back=e.length/2,edge=w/2-.13,n=5,green=0x9dac9c,pale=0xc9ccc6
+  const right=w/2+Math.min(.32,e.apron[1]+.1),left=w/2+Math.min(.32,e.apron[0]+.1),tip=front-Math.min(.8,e.apron[2]-.2)
+  const h=(v:number)=>3.18-.5*(v-tip)/(back-tip),at=(u:number,v:number,k=0)=>point(u,h(v)+k,v)
+  b.quad('steel',at(-left,tip,.1),at(-left,back,.1),at(right,back,.1),at(right,tip,.1),0xb7bab6)
+  b.quad('base',at(right,tip),at(right,back),at(-left,back),at(-left,tip),pale)
+  b.quad('steel',at(right,tip),at(-left,tip),at(-left,tip,.1),at(right,tip,.1),pale)
+  b.quad('steel',at(-left,tip),at(-left,back),at(-left,back,.1),at(-left,tip,.1),pale)
+  b.quad('steel',at(right,back),at(right,tip),at(right,tip,.1),at(right,back,.1),pale)
+  b.quad('steel',at(-left,back),at(right,back),at(right,back,.1),at(-left,back,.1),pale)
+  const head=edge+.1,bays=Math.max(4,Math.round(w/.95))
+  for(let i=0;i<=n;i++){
+    const v=front+.08+(e.length-.16)*i/n
+    for(const o of [-1,1])b.rod('steel',point(o*edge,1.03,v),at(o*head,v),.05,green)
+    // One lattice beam over each pair of posts.
+    b.rod('steel',at(-head,v,-.4),at(head,v,-.4),.032,green)
+    for(let j=0;j<bays;j++){
+      const u=-head+2*head*j/bays,q=u+2*head/bays,m=(u+q)/2
+      b.rod('steel',at(u,v,-.03),at(m,v,-.4),.022,green);b.rod('steel',at(m,v,-.4),at(q,v,-.03),.022,green)
+    }
+    if(i===n)continue
+    const next=front+.08+(e.length-.16)*(i+1)/n
+    for(const o of [-1,1])b.quad(s.glaze?.[1]===undefined?'glass':tinted,point(o*edge,1.07,v),point(o*edge,1.07,next),at(o*head,next,-.04),at(o*head,v,-.04),s.glaze?.[1]??0x87bfc7)
+  }
+}
+
+/** Half barrel of coloured glass behind a straight lintel at the street. */
+export function barrelRoof(b:Batch,e:Exit,s:Site,list:readonly Lane[]){
+  const {point,box}=s,w=e.width,front=-e.length/2,back=e.length/2,r=w/2-.16,foot=1.05,rise=2.5,n=10
+  const color=s.glaze?.[0]??s.tint,rib=0x6d8c74,lime=0xc3c8a0
+  const at=(i:number,v:number)=>point(-r*Math.cos(Math.PI*i/n),foot+rise*Math.sin(Math.PI*i/n),v)
+  for(let i=0;i<n;i++){
+    b.quad(tinted,at(i,front),at(i,back),at(i+1,back),at(i+1,front),color)
+    // The far end is a fan of glass.
+    b.quad(tinted,point(0,foot,back-.05),at(i,back-.05),at(i+1,back-.05),point(0,foot,back-.05),color)
+    for(let k=0;k<=5;k++){const v=front+.05+(e.length-.1)*k/5;b.rod('steel',at(i,v),at(i+1,v),.04,rib)}
+    if(i%2)b.rod('steel',point(0,foot,back-.07),at(i,back-.07),.03,rib)
+  }
+  const right=Math.min(.25,e.apron[1]),left=Math.min(.25,e.apron[0])
+  box('base',(right-left)/2,2.74,front-.12,w+left+right,.4,.5,lime)
+  const split=list.length>1?[list[0].u-Math.sign(list[0].u||1)*list[0].width/2]:[]
+  for(const u of [-w/2+.12,w/2-.12,...split])box('steel',u,1.27,front-.05,.16,2.54,.2,0x9a9d92)
 }
 
 /** Escalator hall with a raised glass box over the mouth and a glass canopy

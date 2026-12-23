@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -49,6 +49,8 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
     const site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint,glaze:form.glaze}
     const [over,pane]=form.glaze??[]
+    /** These roofs bring their own posts and panes. */
+    const own=form.slope||form.cap||form.truss||form.barrel
     const skirt=y-low+.25
     // Exits stand on pale granite. The scanned granite map is dark brown.
     box('base',0,-skirt/2,0,w,skirt,l,0x999991)
@@ -100,9 +102,9 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
         const v=front+.11+i*(l-.22)/n
         box('steel',u,.679,v,.096,.78,.083,frame)
         box('steel',u-sign*.07,.86,v,.17,.04,.04,frame)
-        if(canopy&&!form.slope&&!form.cap)box('steel',u,1.87,v,.112,1.89,.112,tint)
+        if(canopy&&!own)box('steel',u,1.87,v,.112,1.89,.112,tint)
       }
-      if(!canopy||form.slope||form.cap)continue
+      if(!canopy||own)continue
       box('steel',u,2.79,0,.176,.167,l,tint)
       box('lamp',u-sign*.098,2.697,0,.083,.056,l*.61,0xf3f4e6)
       if(!form.pier&&(roof==='glass'||arch))box(pane===undefined?'glass':tinted,u,1.91,0,.029,1.69,l-.22,pane??0x87bfc7)
@@ -110,7 +112,9 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     if(form.stone)stonePosts(b,e,site)
     if(form.iron)ironRail(b,e,site)
     const fascia=form.cap?capRoof(b,e,site):undefined
-    if(form.slope)slopedRoof(b,e,site)
+    if(form.slope)slopedRoof(b,e,site,form.bow)
+    else if(form.truss)trussRoof(b,e,site)
+    else if(form.barrel)barrelRoof(b,e,site,lanes(w,form.mouth))
     else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
