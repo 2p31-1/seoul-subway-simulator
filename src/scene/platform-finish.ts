@@ -101,8 +101,11 @@ export function columnHead(b:Batch,d:number,x:number,top:number,r:number,color:n
   b.box('base',d,x,top-.065,high*2,.13,high*2,color)
 }
 
+/** Jonggak: only the platform towards Cheongnyangni has large panels (#53,
+ * #62, 2024); the other one kept its bricks (#33742). */
+export const refaced=(route:string,id:string,dir:number)=>route.startsWith('K1')&&id==='131'&&dir<0
 /** Undefined for the Tokyo lines, which keep their own finishes. */
-export function platformFinish(route:string,id:string,side:number):Finish|undefined{
+export function platformFinish(route:string,id:string,side:number,dir=1):Finish|undefined{
   if(!route.startsWith('K'))return
   const {facing,...own}=known.get(route.slice(0,2)+'/'+id)??{}
   const second=secondPhase(route,id),metro=/^K[1-4]/.test(route)
@@ -119,7 +122,8 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
     // scene shine down on the floor, see docs/seoul-platform-form.md.
     ceiling:/^K[56]/.test(route)?1.5:1,
-    ...own,...side<0&&facing?{posts:facing}:{}
+    ...own,...side<0&&facing?{posts:facing}:{},
+    ...refaced(route,id,dir)?{wall:'panel' as const}:{}
   }
 }
 
@@ -127,12 +131,13 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-wide','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','ceiling-boss','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','gate-arm','glint','wave-tile']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-wide','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','ceiling-boss','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','gate-arm','glint','wave-tile','cable-tray','front-panel','caution-plate','phone-plate']
 // Line 1 surface platforms whose stone keeps its polish under a wide roof:
 // Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
 // Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
-// Bucheon (#27779), Jemulpo (#2041) and Byeongjeom (#800).
-const polished=new Set(['106','107','108','109','110','120','135','146','148','158','P157'])
+// Bucheon (#27779), Jemulpo (#2041), Byeongjeom (#800) and
+// Tangjeong (#5849).
+const polished=new Set(['102','106','107','108','109','110','120','135','146','148','158','P157','P173'])
 export const openPaving=(line:string,code:string)=>line.startsWith('K1')&&polished.has(code)?'paving':'paving-open'
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
@@ -213,6 +218,47 @@ export function finishMaterials(kit:Surfaces){
   }))
   wave.wrapS=wave.wrapT=T.RepeatWrapping
   kit.set('wave-tile',new T.MeshStandardMaterial({map:wave,roughness:.78}))
+  // Three rows of slots along the pressed tray, 0.13 m apart
+  // (Songnae #4332, Yeokgok #4337, Dongam #4321).
+  const tray=kit.keep(canvasMap(64,64,(c,w,h)=>{
+    c.fillStyle='#f4f3ef';c.fillRect(0,0,w,h)
+    c.fillStyle='#4a453d'
+    for(let i=0;i<3;i++)for(let j=0;j<2;j++)c.fillRect(((i*18+37)%64),j*32+8,8,17)
+  }))
+  tray.wrapS=tray.wrapT=T.RepeatWrapping
+  kit.set('cable-tray',new T.MeshStandardMaterial({map:tray,roughness:.7}))
+  // Plates on the railings of the express roads (Jung-dong #4334).
+  kit.set('caution-plate',new T.MeshStandardMaterial({map:kit.keep(canvasMap(384,288,(c,w,h)=>{
+    c.fillStyle='#e8b91f';c.fillRect(0,0,w,h)
+    c.strokeStyle='#23211c';c.lineWidth=9;c.lineJoin='round'
+    c.beginPath();c.moveTo(52,58);c.lineTo(88,118);c.lineTo(16,118);c.closePath();c.stroke()
+    c.fillStyle='#23211c';c.fillRect(48,78,8,22);c.fillRect(48,104,8,7)
+    c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#a8291d';c.font=`800 52px ${stationFont}`;c.fillText('열차접촉주의',238,92,276)
+    c.fillStyle='#23211c';c.font=`600 25px ${stationFont}`
+    c.fillText('급행열차가 통과합니다',w/2,170,350);c.fillText('난간에 기대지 마세요',w/2,212,350)
+  })),roughness:.6}))
+  // Red plates over the emergency telephones (Nokcheon #29600, Sosa #274).
+  kit.set('phone-plate',new T.MeshStandardMaterial({map:kit.keep(canvasMap(192,192,(c,w,h)=>{
+    c.fillStyle='#cf2c3c';c.fillRect(0,0,w,h)
+    c.strokeStyle='#ffffff';c.lineCap='round';c.lineWidth=17
+    c.beginPath();c.arc(118,46,58,Math.PI*.58,Math.PI*1.02);c.stroke()
+    c.lineWidth=27
+    for(const [x,y,u,v] of [[58,36,68,52],[96,94,112,102]]){c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+    c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle'
+    c.font=`800 46px ${stationFont}`;c.fillText('SOS',w/2,156,150)
+  })),roughness:.55}))
+  // Stone and metal panels of the station buildings, 1.2 × 0.8 m
+  // (Dongam #24546, Baegun #25133, Singil #24478, Hoegi #25645).
+  const front=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#8b8a86';c.fillRect(0,0,w,h)
+    for(let i=0;i<3;i++)for(let j=0;j<2;j++){
+      c.fillStyle=['#f5f5f3','#eeeeec','#f1f1ef','#ebebe9'][(i*3+j)%4]
+      c.fillRect(Math.round(i*w/3)+1,j*h/2+1,Math.round(w/3)-2,h/2-2)
+    }
+  }))
+  front.wrapS=front.wrapT=T.RepeatWrapping
+  kit.set('front-panel',new T.MeshStandardMaterial({map:front,roughness:.74}))
   // U runs up the wall and V along the track.
   const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31,course=joint)=>{
     const map=kit.keep(canvasMap(256,256,(c,w,h)=>{

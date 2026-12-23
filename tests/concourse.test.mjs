@@ -191,3 +191,19 @@ test('colours of halls name real stations once',()=>{
     }
   }
 })
+test('the arrival display over the gates hides none of the words on its board',()=>{
+  for(const [route,name] of [['K5','송정'],['K5','청구'],['K7','사가정'],['Kg','양재'],['K3','도곡'],['K9','여의도']])for(const dir of [1,-1]){
+    const {m,st}=visit(route,name,dir)
+    m.platform();m.canopy()
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit),faces=[]
+    const draw=b.face.bind(b)
+    b.face=(key,d,x,y,w,h,...rest)=>{faces.push({key,d,x,y,w,h});draw(key,d,x,y,w,h,...rest)}
+    buildHall(b,st,stationHall(st),m.dress(),{...m.labels,led:'led'})
+    const led=faces.find(f=>f.key==='led'),board=faces.find(f=>f.key.endsWith(' gates'))
+    assert.ok(led&&board,name)
+    assert.ok(Math.abs(led.x-board.x)<1e-6&&Math.abs(led.y-board.y)<.05,name)
+    // Close to the board, and narrower than the gap between the two arrows.
+    assert.ok(led.d>board.d&&led.d-board.d<.2,name)
+    assert.ok((led.w/2+.05)/board.w*1536<250,name+' '+led.w/board.w)
+  }
+})
