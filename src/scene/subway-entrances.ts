@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,flareRoof,frontSteps,frontVisor,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -50,7 +50,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     const site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint,glaze:form.glaze}
     const [over,pane]=form.glaze??[]
     /** These roofs bring their own posts and panes. */
-    const own=form.slope||form.cap||form.truss||form.barrel
+    const own=form.slope||form.cap||form.truss||form.barrel||form.flare
     const skirt=y-low+.25
     // Exits stand on pale granite. The scanned granite map is dark brown.
     box('base',0,-skirt/2,0,w,skirt,l,0x999991)
@@ -112,9 +112,10 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     if(form.stone)stonePosts(b,e,site)
     if(form.iron)ironRail(b,e,site)
     const fascia=form.cap?capRoof(b,e,site):undefined
-    if(form.slope)slopedRoof(b,e,site,form.bow)
-    else if(form.truss)trussRoof(b,e,site)
+    if(form.slope)slopedRoof(b,e,site,form)
+    else if(form.truss)trussRoof(b,e,site,form.gable)
     else if(form.barrel)barrelRoof(b,e,site,lanes(w,form.mouth))
+    else if(form.flare)flareRoof(b,e,site)
     else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
@@ -128,27 +129,30 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
     }
     if(form.visor)frontVisor(e,site)
-    if(form.gate)gateRoof(e,site)
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
-    const pole='Seoul exit '+(canopy?'pole ':'')+e.node
-    if(form.pole&&exitPole(b,e,site,form.pole,pole)&&!canopy)continue
+    const pole='Seoul exit '+(canopy&&!form.flare?'pole ':'')+e.node
+    if(form.pole&&exitPole(b,e,site,form.pole,pole)&&(!canopy||form.flare))continue
     if(form.pier){pierSigns(b,e,site);continue}
-    const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+.097
+    // The narrow brown board of the city's operator, on the lintel of a barrel.
+    const narrow=form.city||form.barrel
+    const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:form.barrel?2.74:narrow?2.44:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+(form.barrel?-.4:narrow?.5:.097)
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
-    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?Math.min(w-.4,3.3):.465
-    box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
+    const height=fascia?.34:narrow?.27:canopy?.463:1.68,width=fascia?height*6:narrow?Math.min(w-.6,2.7):canopy?Math.min(w-.4,3.3):.465
+    box('rubber',u,h,v,fascia?.width??width,height,narrow?.09:.14,narrow?0x352c30:dark)
     const key='Seoul exit '+e.node
     if(!b.kit.has(key)){
-      const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{
-        p.fillStyle='#24353e';p.fillRect(0,0,w,h)
+      const map=canvasMap(narrow?512:canopy?384:96,narrow?52:canopy?64:320,(p,w,h)=>{
+        p.fillStyle=narrow?'#3a3034':'#24353e';p.fillRect(0,0,w,h)
         p.textAlign='center';p.textBaseline='middle'
         const title=(text:string,x:number,y:number,size:number,width:number,color='#f8f7ee')=>{
           p.fillStyle=color
           p.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif'
           p.fillText(text,x,y,width)
         }
-        if(canopy){
+        if(narrow){
+          title(e.station,w/2-24,27,31,190);title(e.en,w/2+Math.min(95,e.station.length*15.5)+22,28,11,90);title(e.exit,470,27,33,56,'#e3a53a')
+        }else if(canopy){
           title(e.station,150,22,34,270)
           title(e.en,150,51,18,270)
           title(e.exit,340,33,46,76,'#ffca34')
@@ -162,6 +166,6 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       b.kit.sign(key,map)
     }
     b.ownSign(key)
-    box(key,u,h,v-.074,width-.025,height-.024,.006,0xffffff)
+    box(key,u,h,v-(narrow?.049:.074),width-.025,height-.024,.006,0xffffff)
   }
 }
