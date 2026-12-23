@@ -1,6 +1,7 @@
 //! Materials as plain descriptions. The renderer turns each into a pipeline
 //! and a bind group once, when a model that uses it arrives.
 use crate::geom::{Color, Vector2, rgb, v2};
+use crate::scene::platform_finish::FINISH_KEYS;
 use crate::texture::Texture;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -358,6 +359,10 @@ impl Surfaces {
     pub fn has(&self, key: Mat) -> bool {
         self.items.read().unwrap().get(&key).is_some_and(|e| e.material.is_some())
     }
+    /// Names of the materials set so far, for the tests.
+    pub fn names(&self) -> Vec<String> {
+        self.items.read().unwrap().values().filter_map(|e| Some(e.material.as_ref()?.name.to_string())).collect()
+    }
     /// `set(key, material)`. Returns the key of the name.
     pub fn set(&self, name: &str, mut material: Material) -> Mat {
         material.side = Side::Double;
@@ -394,8 +399,16 @@ impl Surfaces {
         self.set(name, Material { map: Some(texture.clone()), color, ..Material::basic() })
     }
     pub fn material(&self, key: Mat) -> Arc<Material> {
-        let items = self.items.read().unwrap();
-        items.get(&key).and_then(|e| e.material.clone()).unwrap_or_else(|| panic!("Unknown material {key:?}"))
+        let find = || self.items.read().unwrap().get(&key).and_then(|e| e.material.clone());
+        if let Some(m) = find() {
+            return m;
+        }
+        // Yards and forecourts lay platform stone where no finished station
+        // has been built yet.
+        if FINISH_KEYS.contains(&key) {
+            crate::scene::platform_finish::finish_materials(self);
+        }
+        find().unwrap_or_else(|| panic!("Unknown material {key:?}"))
     }
     /// `material(key, true)`. Made from the plain one on first use and not
     /// changed with it afterwards, as in the web.

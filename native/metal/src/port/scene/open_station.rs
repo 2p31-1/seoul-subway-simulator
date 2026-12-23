@@ -31,7 +31,7 @@ use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::maglev::{maglev_station, maglev_stop};
-use super::stations::bridge_hall::{deck_shell, plan_deck_hall, plan_under_hall, under_deck_hall};
+use super::stations::bridge_hall::{deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
 use super::stations::direction_boards::hang_guide;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::under_station::under_station;
@@ -976,6 +976,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let island = sangbong(&c.line.code, &st.stop.code);
     if !island && !university && access == st.d {
         plan_under_hall(c, st, aprons, f);
+    }
+    if island && aprons.len() == 1 {
+        let [well, _] = sangbong_wells(c, st);
+        plan_island_hall(c, st, &aprons[0], [well.opening.d, well.dir], f);
     }
     let entrances = if university {
         konkuk_access(st).to_vec()

@@ -412,6 +412,9 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 Material { opacity: 0.37, transparent: true, roughness: 0.19, metalness: 0.21, depth_write: false, ..Material::standard() },
             );
         }
+        if key == CREEPER {
+            creeper(b);
+        }
         let panel = key == ABSORBER;
         let points: Vec<ProfilePoint> = strip.points.iter().map(|[u, y, k]| [side * u, *y, *k]).collect();
         b.sweep_with(
