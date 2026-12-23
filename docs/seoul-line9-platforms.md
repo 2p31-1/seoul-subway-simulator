@@ -34,7 +34,8 @@
 | 당산(913) | 가운데 계단 사이가 높게 트인 홀, 기둥마다 긴 조명을 단 깊은 보([`nine-hall.ts`](../src/scene/nine-hall.ts)) | 있다는 것은 사진 확인, 길이 22.6 m와 높이는 추정 |
 | 샛강(916) | 벽 타일이 위까지 이어지는 높은 홀, 벽에서 떨어진 네모 기둥과 그 위의 세로 보, 끝벽 위쪽의 창 | 있다는 것은 사진 확인, 길이와 높이(7.35 m)는 추정 |
 | 등촌(909), 노량진(917), 선정릉(927) | 벽에서 떨어져 선 굵은 원기둥과 그 뒤의 통로. 지름 1.36, 1.4, 1.6 m, 승강장 폭 6.6, 6.8, 7.2 m | 기둥이 떨어져 선 것은 사진 확인([등촌](https://m.blog.naver.com/qkrtmdwns0x/222692091851), [노량진](https://commons.wikimedia.org/wiki/File:20260905_9%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [선정릉](https://commons.wikimedia.org/wiki/File:Seonjeongneung_Station_20150328_143401398.JPG)). 지름은 안전문 높이에 견준 사진 추정, 폭과 간격은 추정 |
-| 언주(926), 봉은사(929) | 에스컬레이터 앞 벽의 노란 세로 띠. 봉은사는 에스컬레이터 두 대와 ㄷ자 유도 띠 | 있다는 것은 사진 확인([봉은사](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_Platform_201604.JPG), [언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG)), 자리와 크기, 대수는 추정 |
+| 언주(926), 삼성중앙(928), 봉은사(929) | 에스컬레이터 앞 벽의 노란 세로 띠. 봉은사는 에스컬레이터 두 대와 ㄷ자 유도 띠 | 있다는 것은 사진 확인([봉은사](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_Platform_201604.JPG), [언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG)), 자리와 크기, 대수는 추정 |
+| 올림픽공원(936) | 에스컬레이터 어귀 양옆의 은색 난간과 검은 머리의 흰 기둥 | 사진 확인([승강장 에스컬레이터](https://commons.wikimedia.org/wiki/File:936_Olympic_Park_Platform_line9.jpg)), 길이는 추정 |
 | 지하역의 계단과 에스컬레이터 | 옆이 트인 비탈 옆판 위에 난간이나 유리 옆판을 두고, 밝은 천장 구멍으로 올라간다. 뒤쪽은 벽과 같은 판으로 막는다 | 모양은 사진 확인([신반포](https://m.blog.naver.com/qkrtmdwns0x/222694028682), [삼성중앙](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg)), 자리·수·기울기는 추정 |
 | 석촌고분(932) | 가운데 기둥 둘레에 타원형으로 파인 천장([`nine-oval.ts`](../src/scene/nine-oval.ts)) | 사진 추정 |
 

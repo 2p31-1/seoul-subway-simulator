@@ -38,7 +38,7 @@ test('ordinary lamps give way to the ring and the crossing bars only',()=>{
 })
 
 test('planted beds keep off the tactile path and the way out',()=>{
-  for(const id of ['919','926','931','932','933','937','938']){
+  for(const id of ['916','919','926','931','932','933','937','938']){
     const {points}=draw(id,true)
     assert.ok(points.length>200,id)
     for(const p of points){

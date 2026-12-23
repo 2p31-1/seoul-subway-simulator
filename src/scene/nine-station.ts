@@ -278,6 +278,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.box('lamp',along(-.5),q,f+.78,.068,.064,.017,0xffcf57)
     }
     b.box('steel',along(-.61),x,f+.012,width+.12,.024,.87,0x858483)
+    if(code===936)for(const o of [-1,0,1]){
+      // Olympic Park: low rails lead to the steps, with white posts under black
+      // caps at their ends. Photo 19291.
+      const q=x+o*(width/2+.14),p=along(-.93),e=along(o?.75:-.6)
+      b.box('steel',p,q,f+.5,.09,1,.09,0xe4e5e3);b.box('rubber',p,q,f+1.03,.092,.13,.092,0x1c1e20)
+      if(!o)continue
+      for(const h of [.2,.88])b.rod('steel',b.coord(p,q,f+h),b.coord(e,q,f+h),.02,0xc9cccd)
+      for(let i=1;i<8;i++){const t=p+(e-p)*i/8;b.rod('steel',b.coord(t,q,f+.2),b.coord(t,q,f+.88),.009,0xc9cccd)}
+    }
     flank(x,d,dir,width,rise/run)
     board(along(-.9),x,labels.exit,width,.2*width)
   }
@@ -431,8 +440,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const x of ends)b.sweep('ribs',p,q,[[x-.15,f+.012],[x+.15,f+.012]],tint(0xfff7ea,1.1),.3)
         b.sweep('bumps',turn-.15,turn+.15,[[Math.min(...ends)-.15,f+.013],[Math.max(...ends)+.15,f+.013]],tint(0xfff7ea,1.1),.3)
       }
-      // Yellow way-out band up the wall before the escalators: photos 18802, 27580.
-      if((code===926||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
+      // Yellow way-out band up the wall before the escalators: photos 18802, 28553, 27580.
+      if((code===926||code===928||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
       if(yellow){
         const x=island?centre+1.67:access
         const start=mid+dir*6.5

@@ -211,6 +211,29 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,m
       if(i%5>1)b.box('base',d+Math.cos(t)*k*(long-.35),x+Math.sin(t)*k*(half-.35),y+.4+.04*(i%2),.13,.1,.13,0xb8322f,t)
     }
   }
+  if(id==='916'){
+    // Saetgang: a wall of small tiles in ink greys, with two timber benches on
+    // stone blocks before it. The picture is our own. Photo 35061.
+    const l=left+.3,r=mouth-1.9,low=y+.95,high=top-.12,d=z-.03
+    if(r-l<2)return
+    const n=Math.round((r-l)/.2),m=Math.round((high-low)/.17),w=(r-l)/n,h=(high-low)/m
+    b.quad('paint',b.coord(d,l,low),b.coord(d,l,high),b.coord(d,r,high),b.coord(d,r,low),0x34373a)
+    const tone=(i:number,j:number)=>{
+      const u=i*w,v=j*h,k=Math.sin(u*1.15+Math.sin(v*2.1)*1.1)+.8*Math.sin(v*2.7-u*.6+1.3)+.35*Math.sin(u*4.1+v*3.3)
+      return k>1.25?0xc9c8c2:k>.75?0x8f9191:k>.1?0x5b5e61:k>-.7?0x44474a:0
+    }
+    for(let j=0;j<m;j++)for(let i=0;i<n;){
+      const c=tone(i,j);let e=i+1
+      while(e<n&&tone(e,j)===c)e++
+      if(c)b.quad('paint',b.coord(d-.008,l+i*w,low+j*h),b.coord(d-.008,l+i*w,low+j*h+h),b.coord(d-.008,l+e*w,low+j*h+h),b.coord(d-.008,l+e*w,low+j*h),c)
+      i=e
+    }
+    for(const k of [.27,.73]){
+      const x=l+(r-l)*k,half=Math.min(.8,(r-l)*.2)
+      for(const o of [-.8,0,.8])b.box('base',z-.42,x+o*half,y+.18,.2,.36,.4,0xa5a49f)
+      b.box('base',z-.42,x,y+.4,half*2,.07,.46,0xb3814f)
+    }
+  }
   if(id==='931'||id==='933'){
     // Samjeon: a long bed before a wall of dark split stone. Photo 39176.
     // Seokchon has paler courses. Photo 44595.
