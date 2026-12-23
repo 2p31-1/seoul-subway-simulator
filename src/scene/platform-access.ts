@@ -15,13 +15,18 @@ export const belowConcourse=(st:Platform)=>lineStairs.has(st.stop.code)||st.stop
   // Cheonmasan, Chuncheon, Yangsu, Asin and Yangpyeong to Jipyeong have the
   // concourse overhead. So do Munsan and Geumneung to Goksan, but not Geumchon,
   // Wollong and Paju. Jungnang, Sangbong, Guri, Yangjeong and Korea Aerospace
-  // University also have it below.
-  /^K(1(19|2[035789]|3[124])|318|33[134])$/.test(st.stop.code)||
+  // University also have it below, and Dorasan has glazed stairwells down
+  // from the platforms and nothing over the tracks.
+  /^K(1(19|2[035789]|3[124])|318|33[1348])$/.test(st.stop.code)||
   /^P1(24|25|27|28|3\d)$/.test(st.stop.code)||
   // U Line exit signs point down. Hoeryong and the depot platform have the
   // gates beside the platform, so no stairs are drawn there.
   /^U1(1[02-9]|2[0-5])$/.test(st.stop.code)||
   st.stop.code==='K111'||st.stop.code==='K113'||/^Y1(1[02-9]|2[0-3])$/.test(st.stop.code)||lowConcourse.has(st.stop.name)
+
+/** Uncheon and Imjingang stand level with their platforms: the photographs
+    show gates and doors at the back of the platform and no stairs. */
+export const levelGates=(c:Course,st:Platform)=>/^Kc[ND]$/.test(c.line.code)&&['K336','K337'].includes(st.stop.code)
 
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.
 // A level connection (steps === 0) leads into a concourse or an exit passage.
@@ -198,6 +203,17 @@ export class PlatformBatch extends Batch{
       }else if(st.stop.code==='G100'&&c.line.code==='Km'){
         const wall=side*(st.edge+(st.width??0)),d=st.d-dir*9.6
         level(d,wall-side*.5,d,wall+side*4.6,1.6)
+      }else if(levelGates(c,st)){
+        const back=side*(st.edge+(st.width??5.8))
+        if(st.stop.code==='K336'){
+          // Through the middle gate of the building behind the platform.
+          const d=st.d+dir*12.35
+          level(d,back-side*.7,d,back+side*2.6,.7)
+        }else for(const e of [-1,1]){
+          // Which end the way out lies at is not known.
+          const x=(back+side*st.edge)/2
+          level(st.d+e*(st.half-6),x,st.d+e*(st.half-1),x)
+        }
       }else if(st.stop.code==='648'&&c.line.code==='K6'){
         // Through the wide end of the hall, between its two piers.
         const back=side*(st.edge+(st.width??4.4))

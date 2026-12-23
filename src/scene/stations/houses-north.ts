@@ -208,8 +208,9 @@ export function uncheon(s:Site,labels:Labels){
   s.box('base',-11.5,0,3.55,3,2*front,.9,brick)
   s.box('base',-11.5,0,4.08,3,2*front+.2,.16,0xd8d3c8)
   s.box('paint',-11.5,front+.1,2.85,1.9,.1,.34,0xe3e6e6)
-  // Hall in dark frames, the glass set just behind the brick.
-  s.box('base',.25,-.4,1.7,12.5,2*front-1,4.6,0x7f8a8c)
+  // Hall in dark frames, the glass set just behind the brick. The gates open
+  // on the platform behind it and are drawn with the platform.
+  s.box('base',.25,1.3,1.7,12.5,2*front-4.4,4.6,0x7f8a8c)
   glazed(s,.25,front-.8,12.5,.1,2.7,2.5,0x5f7f7b)
   for(let i=0;i<=5;i++)s.box('steel',-6+2.5*i,front-.72,1.6,.16,.16,3.2,post)
   doors(s,.25,front-.66,4.8,2.5,2)

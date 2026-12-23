@@ -10,7 +10,7 @@ import {doorHead,doorPanes} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
-import {belowConcourse,pierce,stairwell,underpassEnd,underpassSteps} from './platform-access.ts'
+import {belowConcourse,levelGates,pierce,stairwell,underpassEnd,underpassSteps} from './platform-access.ts'
 export {belowConcourse}
 import {konkuk,konkukAccess,konkukHall,konkukRoof,konkukSide,konkukDoors} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
@@ -1042,7 +1042,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       b.box('steel',q,x-side*.58,f+1.04,.217,.051,.79,0x666d73)
     }
     if(island)sangbongIsland(b,st,center,f,h,labels.exit)
-    else if(!noryangjin&&!gyeongwon&&!cut&&!(light&&level))for(const at of entrances){
+    else if(!noryangjin&&!gyeongwon&&!cut&&!(light&&level)&&!levelGates(b.course,st))for(const at of entrances){
       stairs(b,st,wellCentre(b.course,st,left,right),f,labels,hub,h,at)
       // Tile the sides of the existing stepped core. Leave its treads and
       // landings unchanged and keep these panels inside the stair rails.
@@ -1116,11 +1116,13 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)
   else if(cheonmasan)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-  else if(!belowConcourse(st)){
+  else if(!belowConcourse(st)&&!levelGates(b.course,st)){
     const upper=planDeckHall(b,st,aprons,lo,hi)
     if(upper)deckShell(b,st,lo,hi,upper,fascia)
     overpass(b,hall,lo,hi,fascia,false,undefined,upper)
   }
+  // North of Munsan the roofs are shared ones, the buildings are not.
+  if(!own&&/^Kc[ND]$/.test(b.course.line.code))stationHouses(b,st,labels)
   if(own?.hung)canopyWires(b,st)
   else catenary(b,st,lo,hi,hub,arch&&!own,dome)
   stationFront(b,st,lo,hi)
