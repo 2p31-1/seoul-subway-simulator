@@ -1306,16 +1306,18 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       // 20181120-175300. The terminal boards put the two names on
       // either side of a single arrow. No unused third panel.
       const terminal=s.code==='A11',blue=airport?'#1257ae':'#50a9d3'
-      const plain=!airport&&!hongik&&!st.outside
-      const tone=airport?'#989b9f':plain?'#c5c9cb':'#7c8997'
-      p.fillStyle=tone;p.fillRect(0,0,768,128)
-      if(!airport&&!hongik&&(!plain||s.code==='A09')){p.fillStyle='#57badf';p.fillRect(0,114,768,14)}
+      // Below ground the names stand on the grey head itself, in white between
+      // two dark neighbours (#3622, #6152, #5475, #4167).
+      if(st.outside){
+        p.fillStyle='#7c8997';p.fillRect(0,0,768,128)
+        p.fillStyle='#57badf';p.fillRect(0,114,768,14)
+      }
       function caption(station:Stop,x:number,main=false){
         const t=station.code==='A10'?'1':station.code==='A11'?'2':undefined
         const ko=t?'인천공항 '+t+'터미널':station.name
         const en=t?"Incheon Int'l Airport Terminal "+t:english(station)
         const sub=t?'仁川国際空港 '+t+'ターミナル   仁川国际机场 '+t+'号航站楼':stationReading(station)
-        const c=main&&!plain?white:'#141c25'
+        const c=main?white:'#141c25'
         if(terminal){
           const right=x>384
           badge(p,x+(right?137:-137),62,31,station.code,blue)

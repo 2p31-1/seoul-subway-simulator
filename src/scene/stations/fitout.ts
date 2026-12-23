@@ -6,6 +6,7 @@ import {carCentres} from '../spare-cars.ts'
 import {hallHoles,type Hall} from '../concourse.ts'
 import type {signs} from '../signs.ts'
 import {doorMarks,goldline,purifier} from './goldline.ts'
+import {doorStuds} from './arex-parts.ts'
 import {arexUnderground} from './arex-underground.ts'
 import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
@@ -171,7 +172,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   // The granite picture is brown and dark. Inlays in a polished floor take the
   // floor's own neutral stone, so that greys and straw keep their colour.
   const stone=polished?'paving-gloss':'granite'
-  const goldLine=b.course.line.code==='Km'
+  const goldLine=b.course.line.code==='Km',arexLine=b.course.line.code==='Ke'
   const white=tint(fit.wall,1.98),joint=fit.joint??0x55575a
   // Free height of Terminal 1, with one end under the glass vault.
   const hall=fit.form==='hall',open=(d:number,margin=1)=>hall&&underVault((d-mid)*dir,margin)
@@ -269,14 +270,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const car of cars)for(const off of train.doors){
       const d=car-off
       if(goldLine){doorMarks(b,d,at,f);continue}
-      b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(fit.pad??0xfff0dc,.9),.29,2)
-      for(const o of [-1,0,1]){
+      if(arexLine)doorStuds(b,d,at,f,st.stop.code==='A042',tint(fit.pad??0xfff0dc,.9))
+      else b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(fit.pad??0xfff0dc,.9),.29,2)
+      if(!arexLine)for(const o of [-1,0,1]){
         const q=d+o*.8
         b.sweep('paint',q-.13,q+.13,[[0,f+.018],[-s*.2,f+.018]],0x26272a,1,.13,
           ()=>at(1.02),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.13))
       }
       if(fit.pads)continue
-      b.sweep('ribs',d-.15,d+.15,[[at(1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
+      b.sweep('ribs',d-.15,d+.15,[[at(arexLine?.93:1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
     }
     if(!fit.pads)b.sweep('ribs',a+1.2,z-1.2,[[at(1.46),f+.012],[at(1.76),f+.012]],tint(0xfff0dc,.9),.29)
     for(const [u,kind,pitch] of fit.lights)if(kind==='spot'&&u>0&&u<1.7){
