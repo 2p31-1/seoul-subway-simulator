@@ -12,6 +12,7 @@ import {bundang} from './bundang.ts'
 import {gyeonggang} from './gyeonggang.ts'
 import {finishPitch,floorFinish} from '../platform-finish.ts'
 import {gapAt} from '../way.ts'
+import {seohyeonBay} from './seohyeon-wall.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
 export type Signs=ReturnType<typeof signs>
@@ -21,7 +22,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves'|'grid',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -107,6 +108,8 @@ export type Fit={
   tile?:'square'|'brick'|'upright'|'clay'|'herringbone'
   /** Coloured courses along the wall: height of the middle, width and colour. */
   bands?:[number,number,number][]
+  /** Stepped tile picture of Seohyeon round the name boards. */
+  steps?:boolean
   /** Folded steel sheet with upright ribs instead of wall panels. */
   ribbed?:boolean
   /** Colour of the fire cabinets, where they stand out from the wall. */
@@ -557,6 +560,18 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       return
     }
+    if(kind==='grid'){
+      // Seohyeon, photographs 6020 and 33977: one course on each side of the
+      // columns, a third near the wall and crosspieces between them.
+      const u=fit.columns?.u??middle,wall=to-.75,wide=.42
+      for(const o of [-.82,.82])b.sweep(stone,a,z,[[at(u+o-wide/2),f+.005],[at(u+o+wide/2),f+.005]],color,1)
+      for(const d of marks(4)){
+        if(wall<u+1.6)break
+        if(!inWell(d,.3))b.box(stone,d,at((u+1.03+wall)/2),f+.004,wall-u-1.03,.007,wide,color)
+        if(!inWell(d+2,2))b.box(stone,d+2,at(wall),f+.004,wide,.007,4-wide,color)
+      }
+      return
+    }
     if(kind==='staves'){
       // Long slabs along the platform in two greys, each row half a step on.
       for(const [i,d] of marks(1.6).entries())for(let j=0;j<4;j++)
@@ -850,6 +865,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const plaque=labels.plaque,w=plaque?.width??1.6,h=plaque?.height??.8
     // Full-height glass panels fill the wall from the skirting to the ceiling.
     const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+(fit.level??1.62)+(plaque?.lift??0)
+    if(fit.steps)for(const [i,d] of marks(16,8*dir).entries())seohyeonBay(b,d,x,s,f,i%2>0,a,z)
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
       if(fit.flare!==undefined){

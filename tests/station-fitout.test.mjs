@@ -6,6 +6,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {fitStation,fitting} from '../src/scene/stations/fitout.ts'
+import {climb,slope} from '../src/scene/stations/seohyeon-wall.ts'
 import {gapAt,proportions,sidingAt} from '../src/scene/way.ts'
 
 const labels={nameFor:()=>'name',exit:'exit',platform:'platform',led:'led',pole:'pole',farPole:'pole'}
@@ -163,5 +164,12 @@ test('wide Shinbundang platforms leave an aisle behind their columns, and Jeongj
       if(wide.includes(id))for(const [,x] of shafts)assert(Math.min(Math.abs(x+e+w),Math.abs(gap+e+w-x))-fit.columns.r>3,id)
       if(id==='D12')for(const [d] of shafts)assert(Math.abs(Math.abs(d)-19.6)<16,id+' '+d.toFixed(1))
     }
+  }
+})
+
+test('every course of the stepped tiles of Seohyeon meets the one above it',()=>{
+  for(const run of [climb,slope])for(let row=2;row<7;row++){
+    const [low,high]=[row,row+1].map(k=>run.filter(r=>r[2]===k))
+    assert.ok(low.some(p=>high.some(q=>Math.min(p[1],q[1])-Math.max(p[0],q[0])>.9)),'course '+row)
   }
 })

@@ -21,7 +21,7 @@
 | 모란 | 흰 벽판, 길이 방향 줄 조명. 2018년 사진의 파란 타일 벽 대신 2024년 9월 사진을 따랐다 | [사진 1](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 야탑 | 짙은 벽돌 벽과 역명판을 감싸는 벽돌 아치, 벽 위 노란 띠, 벽 쪽 바둑판 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222624449304) |
 | 이매 | 밝은 회색 타일 위 크림색 세로 줄, 줄마다 위쪽에 짙은 갈색과 회갈색 토막, 흰 원기둥, 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46188_Imae_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:K227_imae_01.jpg), [사진 3](https://m.blog.naver.com/jeon704/222157818073) |
-| 서현 | 마감판이 없는 천장, 위아래에 갈색 줄을 두른 타일 원기둥, 갈색 계단 무늬 벽, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240429_%EC%84%9C%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 서현 | 흰 판 천장과 길이 방향 조명 두 줄, 아래와 위에 갈색·황토색 띠를 두른 타일 원기둥 한 줄, 역명판 둘레의 갈색 계단 무늬 타일, 벽 위 노란 띠, 기둥 양옆과 벽 쪽을 잇는 회색 바닥 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46190_Seohyeon_A02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46190_Seohyeon_A01.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20240429_%EC%84%9C%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [사진 4](https://m.blog.naver.com/qkrtmdwns0x/222624455347) |
 | 수내 | 흰 세로 타일(10×20 cm)에 하늘색 가로 띠 두 줄, 벽 위 노란 띠, 장미색·갈색·크림색 세로 벽돌을 두른 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B02.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 정자 | 크림색 타일, 옅은 초록 줄, 벽 위 노란 띠, 가운데가 흰 검은 고리(3×3장) 네 개씩을 한 묶음으로 놓은 바닥, 같은 타일을 두른 네모 기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
 | 미금 | 크림색 타일의 옅은 초록 무늬, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:K231_Migeum_02.jpg) |
@@ -69,8 +69,9 @@
 - 수서 기둥의 간격과 굵기, 야탑 바둑판 무늬가 끊기는 간격은 추정이다.
 - 벽 위 노란 띠의 글자는 역명판 바로 위에만 있다. 실제 띠에는 다른 자리에도 되풀이되며, 수서의 환승 안내와 병기 역명은 넣지 않았다. 띠의 높이와 폭은 사진에서 어림한 값이다.
 - 수내에는 기둥과 같은 세로 벽돌을 붙인 벽도 있다. 자리를 사진으로 정하지 못해 긴 옆벽은 모두 흰 타일로 두었다.
-- 수서와 서현, 정자, 미금의 타일 그림은 색 띠로만 나타냈다.
+- 수서와 정자, 미금의 타일 그림은 색 띠로만 나타냈다.
 - 선릉은 2026년 7월 사진에서 천장판이 뜯겨 있다. 공사 중 모습으로 보고 2025년 사진의 천장판을 따랐다. 공사가 끝난 뒤의 모습은 확인하지 못했다.
-- 서현의 열린 천장은 어두운 면으로 두고 배관은 만들지 않았다.
+- 서현의 마감판이 없는 천장은 [공사 중 사진](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)이라 따르지 않았다.
+- 서현 벽의 계단 무늬는 사진 세 장에서 본 두 모양을 16 m마다 번갈아 놓았다. 갈색 덩어리의 오른쪽 절반과 되풀이 순서, 바닥 띠의 폭 0.42 m와 가로 띠 간격 4 m는 추정이다.
 - 인천 승강장의 아치는 가운데 23 m에 양쪽 여섯 칸씩 세웠다. 아치 폭 1.9 m와 칸 수는 사진에서 어림했고, 기둥에 붙은 돋을새김 판의 무늬는 가로줄로 줄였다. 인천과 신포 통로의 아치와 벽돌 장식은 아직 없다.
 - 숭의와 신포의 돌 틀은 벽에서 0.55 m, 천장에서 2.1 m 나온다. 천장 높이를 3.24 m로 놓고 신포 사진에서 비례로 잰 값이다. 한 줄 폭 0.4 m, 간격 1.2 m, 계단에서 떨어진 거리는 추정이며, 양쪽 승강장에 같은 모양으로 두었다.
