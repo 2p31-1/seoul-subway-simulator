@@ -191,7 +191,8 @@
 - 개찰구는 파란 끝판과 윗면, 들어가는 쪽 위로 솟은 파란 손잡이가 있다([문산](https://commons.wikimedia.org/wiki/File:K335_Munsan_Station_Turnstile.JPG), [도농](https://commons.wikimedia.org/wiki/File:Donong_Station_5.JPG), [일산](https://commons.wikimedia.org/wiki/File:20231003_%EC%9D%BC%EC%82%B0%EC%97%AD_%EA%B0%9C%EC%B0%B0%EA%B5%AC.jpg), [강매](https://commons.wikimedia.org/wiki/File:Gangmae_Station_20150304_163347.jpg)). [야당](https://m.blog.naver.com/qkrtmdwns0x/220538872276)은 손잡이 없는 은색이다.
 - 개찰구 바깥 양쪽 벽에 창을 낸다. 문산 사진의 옆 창을 따른 것이고 길이는 추정이다.
 - 벽, 바닥, 기둥 색은 문산, [금릉](https://m.blog.naver.com/qkrtmdwns0x/221176102024), [운정](https://m.blog.naver.com/qkrtmdwns0x/221176097313), 야당, 일산, 강매, 도농, [덕소](https://m.blog.naver.com/qkrtmdwns0x/223080594905), [사릉](https://m.blog.naver.com/qkrtmdwns0x/222945513293)만 사진에서 눈으로 잡았다. 안산, 오이도, 신내의 바닥 무늬도 사진 메모를 따랐다. 나머지 경의중앙선·서해선 역은 대합실 사진을 확인하지 못해 공통 색을 쓴다.
-- 운정·일산·도농의 높은 천창, 개찰구 뒤 유리벽, 에스컬레이터는 만들지 않았다. 청량리, 회기, 양원, 능곡, 디지털미디어시티, 지평, 춘천은 아직 이전 모습이다.
+- 앱은 경의중앙선과 경춘선 대합실을 [역별 표](../native/metal/src/port/scene/stations/rail_halls.rs)로 더 나눈다. 벽의 색 띠와 재질, 둥근 무늬 천장, 개찰구 뒤 유리벽, 개찰구 끝 색, 발매기 수, 나란한 전광판 둘이 역마다 다르다. 도농과 운정은 나가는 곳 쪽 천장에 유리 천창을, 수색은 흰 트러스를, 춘천은 구멍 뚫린 흰 보를 넣고, 사진에 기둥이 없는 수색·운정·대성리·춘천은 기둥을 뺀다. 공용 지붕 밑이라 높은 홀도 4.05 m까지만 올라가 실제보다 낮다. 등이 돌과 판을 푸르게 보이게 해 바닥과 벽 색을 5%쯤 따뜻하게 보정한다. 웹판에는 없는 차이다.
+- 웹판에는 운정·일산·도농의 높은 천창, 개찰구 뒤 유리벽, 에스컬레이터가 없다. 청량리, 회기, 양원, 능곡, 디지털미디어시티, 지평, 춘천은 아직 이전 모습이다.
 
 ### 1호선
 코레일이 운영하는 1호선 지상역은 지도 크기의 역사 껍데기가 이미 선로 위에 있고, 승강장 계단이 그 끝 벽까지 올라간다. 계단이 닿는 벽에 문을 내고 그 안쪽 한끝에 [대합실](../src/scene/stations/bridge-hall.ts)을 놓았다(`planEndHall()`). 연천에서 봉명까지 마흔 곳 남짓이다.

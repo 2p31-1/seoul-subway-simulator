@@ -1640,6 +1640,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if rail.painted {
             paint.shell = Some(Clad::Panel);
         }
+        if rail.square {
+            paint.column = Some(Column::Square);
+        }
+        if rail.clear {
+            paint.column = Some(Column::None);
+        }
+        paint.shades.floor = Some(rail_halls::warm(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor)));
+        paint.shades.wall = Some(rail_halls::warm(paint.shades.wall.unwrap_or(dress.wall)));
     }
     let paint = paint;
     let shades = &paint.shades;
@@ -2054,6 +2062,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         rail_halls::rail_wide_gate(b, hall, x1, own);
         if rail.screen {
             rail_halls::rail_screen(b, hall, gate - 2.2, x0, lane, top);
+        }
+        if let Some(over) = rail.over {
+            rail_halls::rail_over(b, hall, top, over);
         }
         if let Some(color) = rail.ribs {
             rail_halls::rail_ribs(b, hall, top, color);
