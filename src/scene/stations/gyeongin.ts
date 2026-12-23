@@ -17,7 +17,7 @@ import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
-import {archFront,barrelStair,byeongjeomFront,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,byeongjeomFront,curvedFront,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
@@ -558,7 +558,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const d=(a+z)/2-c.dir*(hall.oriel?14:0)
     for(const x of [l+1.1,r-1.1])discSign(b,d,axis(d)+x,hall.top+.7,name,hall.disc)
   }else if(name){
-    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
+    // Uijeongbu (#18963): over the curved front.
+    const side=(hall.curved??0)*c.dir
+    const d=(a+z)/2,x=axis(d)+(side?(side<0?l:r)-side*1.4:(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
     b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
     for(const s of [-1,1]){
       b.face(name,d,x+s*.272,y,6.5,2.4375,s*HALF)
@@ -593,6 +595,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
+    if(hall.curved===s*c.dir){curvedFront(b,a,z,edge,s,c.dir,hall,axis);continue}
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
     hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch&&hall.bowed!==s*c.dir&&hall.swept!==s*c.dir?band:undefined)
     if(hall.bowed===s*c.dir)bowedFront(b,(a+z)/2,edge,s,(z-a)/2-2,hall,axis,band)

@@ -413,6 +413,45 @@ export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,ax
   for(const k of [-1,1])b.box('steel',d+k*1.2,axis(d)+x+s*(deep-.05),(low-1.7)/2,.1,low+1.7,.1,0xc6cbc7)
 }
 
+/** Curved front of Uijeongbu over the east square (#18963): about two thirds
+ *  of the block, blank panels below, a band of glass, louvred sheets under a
+ *  dark overhanging roof and a visor at the north end. The rest of the wall
+ *  has no windows. `k` points north along the running direction. The depth
+ *  and the lengths are estimates. */
+export function curvedFront(b:Batch,a:number,z:number,x:number,s:number,k:number,hall:Hall,axis:(d:number)=>number){
+  const low=-1.7,tall=hall.top-low,n=18,deep=4.2,half=(z-a)*.34,d=(a+z)/2+k*((z-a)/2-half-.4)
+  const y=(share:number)=>low+tall*share
+  const at=(i:number,h:number,q=0)=>{
+    const u=-1+2*i/n,e=d+u*half
+    return b.coord(e,axis(e)+x+s*(.3+deep*(1-u*u)+q),h)
+  }
+  const wall=(i:number,h:number)=>{const e=d+(-1+2*i/n)*half;return b.coord(e,axis(e)+x,h)}
+  // Blank panels over the windows of the shared wall.
+  const [p,q]=k>0?[a,d-half]:[d+half,z]
+  b.sweep('front-panel',p,q,[[x+s*.3,low],[x+s*.3,hall.top]],hall.wall,2.4,8,axis)
+  for(const e of [p,q])b.quad('front-panel',b.coord(e,axis(e)+x-s*.3,low),b.coord(e,axis(e)+x+s*.3,low),b.coord(e,axis(e)+x+s*.3,hall.top),b.coord(e,axis(e)+x-s*.3,hall.top),hall.wall,2.4)
+  b.sweep('front-panel',d-half,d+half,[[x+s*.28,y(.86)],[x+s*.28,hall.top]],hall.wall,2.4,8,axis)
+  const [sill,head,eave]=[y(.45),y(.67),y(.87)]
+  for(let i=0;i<n;i++){
+    b.quad('front-panel',at(i,low),at(i+1,low),at(i+1,sill),at(i,sill),hall.wall,2.4)
+    b.quad('steel',at(i,sill,-.1),at(i+1,sill,-.1),at(i+1,head,-.1),at(i,head,-.1),hall.glass)
+    b.quad('base',at(i,head),at(i+1,head),at(i+1,eave),at(i,eave),0xa9aeae)
+    for(let j=1;j<6;j++){const h=head+(eave-head)*j/6;b.quad('base',at(i,h-.09,.05),at(i+1,h-.09,.05),at(i+1,h+.09,.05),at(i,h+.09,.05),0x7f8686)}
+    for(let j=0;j<=3;j++){const h=sill+(head-sill)*j/3;b.rod('steel',at(i,h),at(i+1,h),.05,0xd3d8d7)}
+    b.rod('steel',at(i,sill),at(i,head),.05,0xd3d8d7)
+    // Roof edge, its soffit and its top.
+    b.quad('base',at(i,eave,1.1),at(i+1,eave,1.1),at(i+1,eave+.5,1.1),at(i,eave+.5,1.1),0x4d555b)
+    b.quad('base',wall(i,eave),wall(i+1,eave),at(i+1,eave,1.1),at(i,eave,1.1),0x747b7e)
+    b.quad('base',wall(i,eave+.5),wall(i+1,eave+.5),at(i+1,eave+.5,1.1),at(i,eave+.5,1.1),0x4d555b)
+  }
+  // Visor over the way in: a thin wedge which widens towards the north end.
+  const v=(t:number,o:number,h:number)=>{const e=d+k*half*t;return b.coord(e,axis(e)+x+s*o,h)}
+  const root=y(.74),tip=root+.9
+  for(const [h,c] of [[0,0x747b7e],[.35,0x4d555b]] as const)b.quad('base',v(.3,3.6,root+h),v(1,.3,root+h),v(1,6.2,tip+h),v(.42,6.2,tip+h),c)
+  b.quad('base',v(.42,6.2,tip),v(1,6.2,tip),v(1,6.2,tip+.35),v(.42,6.2,tip+.35),0x4d555b)
+  b.quad('base',v(1,.3,root),v(1,6.2,tip),v(1,6.2,tip+.35),v(1,.3,root+.35),0x4d555b)
+}
+
 /** Half-round name sign on the roof: Juan (#25136), Dohwa (#18943), Gwanak
  *  (#28267), Sungkyunkwan Univ. (#25141, #26624) and Hwaseo (#24950). */
 export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:number,rim=0x3e7f93){

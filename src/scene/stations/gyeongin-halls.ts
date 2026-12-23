@@ -32,6 +32,8 @@ export type Hall={
   corner?:number
   /** Bowed panelled front, on the side of exit 1. */
   bowed?:-1|1
+  /** Curved front with a band of glass; sides as for `swept`. */
+  curved?:-1|1
   /** Dark roof climbing along the front, on the side of exit 1. Sides are to
    *  the right of a train leaving Seoul. */
   swept?:-1|1
@@ -113,7 +115,7 @@ export const forms:Record<string,Form>={
   '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
   '109':{roof:'shed',rows:1},
-  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8}),
+  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8,curved:1}),
     second:hall([21.9,51.1,-38.9,22.5],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8})},
   '111':{roof:'gull',rows:1,hall:hall([-107.1,-15.9,-17.4,31.9],14.8,0xcfd4d5,0x8a5a52,0xbfc3c2,0x4f7580,0xd8d7d0)},
   '112':{roof:'shed',rows:1},
