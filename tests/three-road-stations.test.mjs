@@ -1,4 +1,6 @@
 import {test} from 'node:test'
+import {switches} from '../src/scene/turnout.ts'
+import {waysidePlan} from '../src/scene/waysidePlan.ts'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
@@ -86,5 +88,28 @@ test('riders at Sinnae leave on the level through the wide end of the hall',()=>
     const paths=platformExits(c,st)
     assert.equal(paths.length,1)
     assert.ok(Math.abs(paths[0].endX)>st.edge+st.width+3&&paths[0].y===paths[0].endY)
+  }
+})
+
+test('Uncheon has one platform on the single road between Munsan and Imjingang',()=>{
+  for(const dir of [1,-1]){
+    const {c,st,m}=build('KcN','K336',dir)
+    assert.equal(st.layout,'stacked');assert.equal(st.platform,'1');assert.equal(st.side,dir)
+    for(const t of [-900,-234,-85,0,85,234,900])assert.equal(gapAt(c,st.d+t),0)
+    const [a,z]=c.track.sections[0].single
+    assert.ok(c.track.sections.every(s=>s.single===c.track.sections[0].single))
+    assert.ok(gapAt(c,a-130)>4&&gapAt(c,z+130)>4)
+    assert.equal(m.aprons.length,1)
+    const [p]=m.aprons
+    near(p.right-p.left,5.8);assert.equal(Math.sign(p.left+p.right),dir);assert.equal(p.fence,dir)
+    // Only the two loops have a turnout, one at each end of the road.
+    const toes=[]
+    switches({course:c,frame:d=>c.frame(d),coord:(...q)=>q,rod(){},pole(){},quad(){},sweep(){},
+      box:(key,d,x,y,w,h,l)=>{if(key==='cement'&&l===1.38)toes.push(d)}},a-1,z+1,d=>gapAt(c,d),()=>0)
+    assert.equal(toes.length,2)
+    // Home signals stand before the platform in both directions.
+    const homes=waysidePlan(c).filter(s=>s.kind==='signal').map(s=>s.signal).filter(s=>s.station===st.index&&Math.abs(s.d-st.d)<400)
+    for(const h of homes)if(h.role!=='departure')assert.ok(Math.abs(h.d-st.d)>85,h.role+' '+(h.d-st.d))
+    assert.ok(homes.some(h=>h.reverse)&&homes.some(h=>!h.reverse))
   }
 })

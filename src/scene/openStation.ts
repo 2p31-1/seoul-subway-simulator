@@ -46,6 +46,7 @@ import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
 import {sinnaeStation} from './stations/sinnae.ts'
+import {rearFence} from './stations/rear-fences.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -625,6 +626,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(let d=a;d<=z;d+=2.45)b.box('paint',d,q-fence*.02,f+1.2,.07,2.4,.09,0x4a3a31)
     }else if(fence&&sangbongJungang(b.course.line.code,st.stop.code)){
       sangbongFence(b,a,z,fence<0?left:right,fence,f)
+    }else if(fence&&/^Kc[ND]?$/.test(b.course.line.code)&&rearFence(b,st.stop.code,fence<0?left:right,fence,a,z,f)){
+      // Drawn from photographs of this station.
     }else if(fence&&(galmae||cheonmasan)){
       // Galmae (2013) and Cheonmasan (2014), docs/photo-audit/northeast.md.
       // Both have a clear aisle. Only Galmae continues across the tracks.

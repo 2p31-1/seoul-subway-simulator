@@ -251,7 +251,7 @@ export class Station {
     if(sangbong){
       this.wall=this.customAprons![0].left;this.farWall=this.customAprons![1].right
     }
-    if(c.line.code==='K7'&&st.stop.code==='709'){
+    if(c.line.code==='K7'&&st.stop.code==='709'||c.line.code==='KcN'&&st.stop.code==='K336'){
       const edge=st.edge+(st.width||3.2)
       this.wall=st.side>0?-2.48:-edge
       this.farWall=st.side>0?edge:2.48
@@ -581,7 +581,7 @@ export class Station {
     }else if(st.siding==='bypass'){
       const extra=sidingAt(this.c,st.d)
       apron(wall,extra-e);apron(gap-extra+e,farWall)
-    }else if(this.c.line.code==='K7'&&st.stop.code==='709'){
+    }else if(this.c.line.code==='K7'&&st.stop.code==='709'||this.c.line.code==='KcN'&&st.stop.code==='K336'){
       if(side>0)apron(e,farWall,1)
       else apron(wall,-e,-1)
     }else if(this.single&&side>0)apron(e,farWall,1)
