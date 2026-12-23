@@ -123,6 +123,10 @@ pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
     };
     roads(c, &st.stop.code).iter().filter_map(part).collect()
 }
+/// Axis of a neighbouring track whose trains would brush a mast at `x`.
+pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
+    neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).find(|r| js::abs(r - x) < 1.98)
+}
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let roads = neighbour_roads(c, a, z);
