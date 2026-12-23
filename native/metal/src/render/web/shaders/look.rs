@@ -16,6 +16,9 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         let text = chunks.get_mut(name).unwrap_or_else(|| panic!("셰이더 조각 {name} 없음"));
         *text = swap(text, from, to);
     };
+    // 실제 등은 1 m가 넘는 관이다. 점으로 계산하면 바로 앞의 안전문 머리와 기둥이 하얗게 탄다.
+    // 약 1.9 m 안쪽에서는 더 밝아지지 않게 한다.
+    at(chunks, "lights_pars_begin", "max( pow( lightDistance, decayExponent ), 0.01 )", "max( pow( lightDistance, decayExponent ), 3.2 )");
     at(chunks, "roughnessmap_pars_fragment", "#ifdef USE_ROUGHNESSMAP", "uniform float polish;\n#ifdef USE_ROUGHNESSMAP");
     at(
         chunks,
