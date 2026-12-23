@@ -110,7 +110,7 @@ const flight=14.4,riser=.163
 function hallStairs(b:Batch,x:number,f:number,at:number,s:number,labels:Labels,paint:number){
   const top=slab+1.16,n=Math.ceil((top-f)/riser),pitch=flight/n,w=2.14
   // Onsu (#26754) has pale stone.
-  const stone=b.course.nearest(at).stop.code==='145'?0xd2cbbd:0x959491
+  const stone=b.course.nearest(at).stop.code==='145'?0xe4e0d6:0x959491
   const foot=at-s*flight,climb=(t:number)=>f+(top-f)*t
   for(let j=0;j<n;j++){
     const d=foot+s*(j+.5)*pitch,h=(j+1)*(top-f)/n
