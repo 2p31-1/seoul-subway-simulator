@@ -298,3 +298,16 @@ test('the roof of Surisan stops at the building over the tracks',()=>{
     for(const f of hall.flights)assert.ok(f.x>hall.left+1&&f.x<hall.right-1)
   }
 })
+test('both flights of Gyeyang end at a door of the hall',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Ka',dir===1?0:net.Ka.stops.length-1,dir),c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code==='I110')
+    const m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],box=b.box.bind(b)
+    b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
+    m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+    const {hall}=m,sign=c.layoutSign(st.d),[foot]=platformExits(c,st);assert.ok(hall?.under)
+    // The steps lie beside the escalator, off the middle of the door.
+    assert.ok(Math.abs(foot.endY-hall.y)<.01&&hall.flights.some(f=>Math.abs(foot.endX*sign-f.x)<f.width/2-.3))
+    for(const q of boxes)if(q.d+q.l/2>hall.a-.2&&q.d-q.l/2<hall.z+1.7&&hall.flights.some(f=>Math.abs(q.x-f.x)<q.w/2+1))
+      assert.ok(q.y-q.h/2>hall.y+2.3||q.y+q.h/2<hall.y+.03,dir+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y])
+  }
+})

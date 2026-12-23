@@ -79,7 +79,7 @@ export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:num
   const depth=st.platformDepth,storey=metroStorey(c.line.code,st.stop.code)
   // The storey below the platforms of Line 2 is part of line2-elevated.ts.
   const two=c.line.code==='K2'&&lineTwo.has(st.stop.code)
-  if(walled.has(st.stop.code)||!two&&!/^K[134cdfh]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span&&!two||depth> -5.2&&depth< -1.7)return
+  if(walled.has(st.stop.code)||!two&&!/^K[134cdfh]S?$/.test(c.line.code)&&st.stop.code!=='I110'||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span&&!two||depth> -5.2&&depth< -1.7)return
   const stairs=wells??aprons.map(({left,right})=>wellCentre(c,st,left,right))
   // The deck carries on over the tracks outside an island.
   const more=aprons.length===1?4:0
