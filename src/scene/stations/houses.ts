@@ -5,6 +5,7 @@ import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
 import {gapAt} from '../way.ts'
 import {poleSign} from './pole-sign.ts'
+import {groundSite,groundStation} from './ground-houses.ts'
 import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
@@ -80,12 +81,13 @@ const north:Record<string,House>={
   K338:{x:-23702,z:-36920,court:27,front:12,pole:false,tone:0xa05f52,weave:0xc9b68e,draw:dorasan}
 }
 const rowOf=(line:string)=>line==='KcN'||line==='KcD'?north:line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'||line==='KcS'?jungang:undefined
-export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||viaductHouse(line,code)
+export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||groundStation(line,code)||viaductHouse(line,code)
 // Footprints whose model has its origin elsewhere.
 const replaced=['-13891 -5878','-15576 -8849','-16225 -10245','-16941 -11796','-18433 -12893','-16815 -32040',
   '47125 -27549','54029 -29391','31033 2230','54509 9303','65303 -35388','27181 -10327','11077 -5175','-7285 -1652','-20212 -35788','-20176 -35786','-18393 -34849']
 /** Footprints drawn here instead of with the generic town. */
 export const houseSite=(line:string,x:number,z:number)=>{
+  if(groundSite(line,x,z))return true
   const rows=rowOf(line)
   return !!rows&&(replaced.includes(x+' '+z)||Object.values(rows).some(h=>h.x===x&&h.z===z))
 }

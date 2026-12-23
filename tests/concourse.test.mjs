@@ -49,6 +49,27 @@ test('the open stairs of lines 7 and 8 lead into the hall beside their escalator
     if(g)assert.ok(Math.abs(f.x+g.x-m.wall-m.farWall)<1e-6&&g.width===f.width)
   }
 })
+test('a pair of islands shares one hall with stairs from each, and the Eungam loop has one flight',()=>{
+  for(const [route,name,flights] of [['K5','방화',2],['K5','상일동',2],['K6','상월곡',2],['K6','봉화산',2],['K7','수락산',2],['K7','청담',2],['K7','온수',2],
+    ['K6','역촌',1],['K6','불광',1],['K6','독바위',1],['K6','연신내',1],['K6','구산',1]])for(const dir of route==='K6'&&flights===1?[1]:[1,-1]){
+    const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,posts=[],treads=[],box=b.box.bind(b)
+    b.add=b.quad=()=>{}
+    b.box=(...v)=>{if(v[0]==='base'&&Math.abs(v[6]-.294)<1e-6)treads.push(v[2]);box(...v)}
+    b.pole=(key,d,x,y,r,h)=>{if(h>2&&r>.25)posts.push([d,x,r])}
+    b.place=(g,key,d,x,y,w,h)=>{if(key.startsWith('post')&&h>2)posts.push([d,x,w/2])}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    assert.ok(hall,name);assert.equal(hall.flights.length,flights,name)
+    const ways=platformExits(course,st)
+    // Passengers only use the stairs of their own platform.
+    assert.equal(ways.length,1,name)
+    for(const way of ways)assert.ok(Math.abs(way.endY-hall.y)<.01,name)
+    for(const f of hall.flights){
+      assert.ok(m.aprons.some(a=>f.x-f.width/2>a.left-.05&&f.x+f.width/2<a.right+.05),name+' stairs on a platform')
+      assert.equal(treads.filter(x=>Math.abs(x-f.x)<.6).length,f.count,name+' steps')
+      for(const [d,x,r] of posts)if(d>f.d&&d<f.d+f.count*.292)assert.ok(Math.abs(x-f.x)>f.width/2+r-.3,`${name} post ${(d-f.d).toFixed(1)} ${(x-f.x).toFixed(2)}`)
+    }
+  }
+})
 test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang and Shinbundang lines',()=>{
   for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재']])for(const dir of [1,-1]){
     const {m,st,course}=visit(route,name,dir),{batch:b}=m,flat=[]
@@ -177,7 +198,7 @@ test('colours of halls name real stations once',()=>{
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
       if(k==='gates'){assert.ok(['arms','steel'].includes(v));continue}
-      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
+      if(k==='column'){assert.ok(['round','square','none'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}

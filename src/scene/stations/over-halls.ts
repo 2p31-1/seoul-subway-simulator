@@ -21,9 +21,11 @@ const looks:Record<string,HallLook>={
   K317:{wall:0xd6cfc6,glass:0x5c9486,trim:0xe3ddd4,vault:0x8fc3cc},
   K122:{wall:0xdcdcd3,glass:0x4c6f72,trim:0xe6e6de,gable:0x8d7c6d},
   K124:{wall:0xd9d4c4,glass:0x47777f,trim:0xe6e2d6},
-  K126:{wall:0xb9bdbb,glass:0x2f7268,trim:0xd3d6d4}
+  K126:{wall:0xb9bdbb,glass:0x2f7268,trim:0xd3d6d4},
+  // Surisan, exits 1 and 3 (44222, 44229, 44241): white panels and green glass.
+  '445':{wall:0xdfe0db,glass:0x4f8276,trim:0xe6e7e3,frame:0x6f9f92}
 }
-export const hallLook=(c:Course,st:Platform):HallLook|undefined=>/^KcS?$/.test(c.line.code)?looks[st.stop.code]:undefined
+export const hallLook=(c:Course,st:Platform):HallLook|undefined=>/^K[c4]S?$/.test(c.line.code)?looks[st.stop.code]:undefined
 
 /** Barrel roof laid across the tracks, over the flat top of the bridge. */
 export function hallVault(b:Batch,d:number,x:number,span:number,color:number){
@@ -43,8 +45,8 @@ export function hallVault(b:Batch,d:number,x:number,span:number,color:number){
 }
 
 /** Yangwon: a glazed gable above the tracks at both ends of the hall. */
-export function hallGable(b:Batch,d:number,x:number,look:HallLook&{gable:number}){
-  const half=7.4,wide=8.2,inner=6,foot=12.1,top=17.5,peak=top-1.2,glass=look.glass,bar=0xc3cac7
+export function hallGable(b:Batch,d:number,x:number,look:HallLook&{gable:number},half=7.4){
+  const wide=8.2,inner=6,foot=12.1,top=17.5,peak=top-1.2,glass=look.glass,bar=0xc3cac7
   const p=(e:number,u:number,y:number)=>b.coord(d+e,x+u,y)
   const both=(key:string,q:ReturnType<typeof p>[],c:number)=>{
     b.quad(key,q[0],q[1],q[2],q[3],c,2);b.quad(key,q[3],q[2],q[1],q[0],c,2)
@@ -57,19 +59,19 @@ export function hallGable(b:Batch,d:number,x:number,look:HallLook&{gable:number}
       both('paint',[p(g,0,peak),p(g,0,foot),p(g,k*inner/2,foot),p(g,k*inner/2,(peak+foot)/2)],glass)
       both('paint',[p(g,k*inner/2,(peak+foot)/2),p(g,k*inner/2,foot),p(g,k*inner,foot),p(g,k*inner,foot)],glass)
       // Small paired windows either side of the glass.
-      for(const u of [5,8.2])b.box('paint',d+s*6.95,x+k*u,9.3,2.1,1.1,.12,glass)
+      for(const u of [5,8.2])b.box('paint',d+s*(half-.45),x+k*u,9.3,2.1,1.1,.12,glass)
     }
   }
   for(const s of [-1,1]){
     // The glass narrows in steps down the wall.
-    for(let i=0;i<4;i++)b.box('paint',d+s*7.18,x,foot-(i+.5)*.8,2*(inner-i*1.35),.8,.64,glass)
+    for(let i=0;i<4;i++)b.box('paint',d+s*(half-.22),x,foot-(i+.5)*.8,2*(inner-i*1.35),.8,.64,glass)
     for(let i=0;i<9;i++){
       const y=foot-3.2+i*.8,w=y<foot?inner-(foot-y)/.8*1.35+1.35:inner*(peak-y)/(peak-foot)
-      if(w>.3)b.box('paint',d+s*7.52,x,y,2*Math.min(w,inner),.07,.06,bar)
+      if(w>.3)b.box('paint',d+s*(half+.12),x,y,2*Math.min(w,inner),.07,.06,bar)
     }
     for(let i=-4;i<=4;i++){
       const u=i*1.35,hi=foot+(peak-foot)*(1-Math.abs(u)/inner),lo=foot-.8*Math.min(4,Math.floor((inner-Math.abs(u))/1.35)+1)
-      b.box('paint',d+s*7.52,x+u,(lo+hi)/2,.07,hi-lo,.06,bar)
+      b.box('paint',d+s*(half+.12),x+u,(lo+hi)/2,.07,hi-lo,.06,bar)
     }
   }
 }

@@ -6,7 +6,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {mirrorLamp,mirrorLamps,floorMirror} from '../src/scene/floor-mirror.ts'
+import {mirrorLamp,mirrorLamps,mirrorFittings,floorMirror} from '../src/scene/floor-mirror.ts'
 import {airy} from '../src/scene/shells.ts'
 
 const net=seoulNetwork(db),kit={material:k=>({name:k}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
@@ -17,7 +17,7 @@ const plates=b=>{
     if(!m.isInstancedMesh||m.material.name!==floorMirror)continue
     for(let i=0;i<m.count;i++){
       const at=new T.Matrix4(),c=new T.Color();m.getMatrixAt(i,at);m.getColorAt(i,c);const e=at.elements
-      found.push({at,strength:Math.floor(c.r/10),height:c.r%10,low:c.g,high:c.b,wide:Math.hypot(e[0],e[1],e[2]),long:Math.hypot(e[4],e[5],e[6]),free:Math.hypot(e[8],e[9],e[10]),
+      found.push({at,strength:Math.floor(c.r/10),height:c.r%10,low:c.g,high:c.b,wide:Math.hypot(e[0],e[1],e[2]),long:Math.hypot(e[4],e[5],e[6]),ahead:Math.floor(Math.hypot(e[8],e[9],e[10]))/10,back:Math.hypot(e[8],e[9],e[10])%1*100,along:new T.Vector3(e[4],e[5],e[6]).normalize(),
         across:new T.Vector3(e[0],e[1],e[2]).normalize(),centre:new T.Vector3(e[12],e[13],e[14])})
     }
   }
@@ -26,9 +26,11 @@ const plates=b=>{
 test('a plate carries the outline, height and floor of its lamp, whichever way the line runs',()=>{
   for(const yaw of [0,.7,-2])for(const side of [1,-1]){
     const c=course(yaw,side),b=new Batch(c,kit)
-    mirrorLamp(b,20,3,1.1,.6,1.2,2.8,1.7,7,2,9)
+    mirrorLamp(b,20,3,1.1,.6,1.2,2.8,1.7,7,2,4,9)
     const right=b.coord(20,7,1.1),left=b.coord(20,1.7,1.1),[p]=plates(b)
-    assert.ok(Math.abs(p.height-2.8)<1e-5&&p.strength===2);assert.ok(Math.abs(p.wide-.6)<1e-6&&Math.abs(p.long-1.2)<1e-6&&Math.abs(p.free-9)<1e-5)
+    assert.ok(Math.abs(p.height-2.8)<1e-5&&p.strength===2);assert.ok(Math.abs(p.wide-.6)<1e-6&&Math.abs(p.long-1.2)<1e-6&&Math.abs(p.ahead-9)<1e-5&&Math.abs(p.back-4)<.02)
+    // Ahead is where the distance grows.
+    assert.ok(b.coord(24,3,1.1).sub(p.centre).setY(0).normalize().dot(p.along)>.99,yaw+' '+side)
     // The two limits count from the lamp along the plate's own axis.
     for(const q of [left,right]){
       const s=q.clone().sub(p.centre).setY(0).dot(p.across)
@@ -54,7 +56,12 @@ test('twin tubes share a plate, long rows are cut and holes stay free',()=>{
   assert.ok(Math.abs(found.filter(p=>p.long>2).reduce((n,p)=>n+p.long,0)-100)<1e-3)
   const c=new Batch(course(),kit)
   mirrorLamps(c,[lamp(0,3,.2,1),lamp(4,3,.2,1),lamp(4,7,.2,1)],floor,1,3,[{from:-1,to:1,left:2,right:4}])
-  assert.deepEqual(plates(c).map(p=>Math.round(p.free)).sort(),[3,60])
+  assert.deepEqual(plates(c).map(p=>Math.round(p.back)).sort(),[3,60])
+  // The walls at both ends of a hall hide the images beyond them.
+  const h=new Batch(course(),kit)
+  mirrorLamps(h,[lamp(4,3,.2,1)],[{left:1,right:8,a:2.5,z:11}],1,3)
+  const [q]=plates(h)
+  assert.ok(Math.abs(q.back-1.5)<.02&&Math.abs(q.ahead-7)<1e-5)
 })
 test('underground platforms mirror the lamps of their own ceilings, and nobody stands on them',()=>{
   assert.ok(airy.includes(floorMirror))
@@ -85,4 +92,17 @@ test('no lamp is mirrored over stairs that lead down through the floor',()=>{
     }
   }
   assert.ok(count)
+})
+test('a lamp and its ring, and tubes set close together, make one image',()=>{
+  const lamp=(d,x,w,l,y=3)=>({d,x,y,w,l}),count=(...p)=>mirrorFittings(p).length
+  assert.equal(count(lamp(0,3,.21,.21),lamp(0,3,.14,.14,3.01)),1)
+  assert.equal(count(lamp(0,3,1.31,.04),lamp(.2,3,1.31,.04)),1)
+  assert.equal(count(lamp(1.95,3,1.31,.04),lamp(2.15,3,1.31,.04)),1)
+  assert.equal(count(lamp(0,3,.04,1.2),lamp(0,3.15,.04,1.2)),1)
+  const [q]=mirrorFittings([lamp(0,3,1.31,.04),lamp(.2,3,1.31,.04)])
+  assert.ok(Math.abs(q.d-.1)<1e-9&&Math.abs(q.l-.24)<1e-9)
+  // Spotlights half a metre apart, two rows, and lamps at two heights stay apart.
+  assert.equal(count(lamp(0,3,.15,.15),lamp(.45,3,.15,.15)),2)
+  assert.equal(count(lamp(0,3,.1,1.2),lamp(0,4,.1,1.2)),2)
+  assert.equal(count(lamp(0,3,.2,.2),lamp(0,3,.1,.1,3.5)),2)
 })

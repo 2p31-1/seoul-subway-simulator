@@ -5,6 +5,7 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {stairHoles,underDeck} from '../platform-access.ts'
 import {stationSurvey} from '../station-survey.ts'
+import {planUnderHall} from './bridge-hall.ts'
 import {gyeyangAccess} from './gyeyang-access.ts'
 import {frames,seat} from './incheon2.ts'
 
@@ -26,7 +27,7 @@ export function incheon1Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   // Gyeyang has its stairs below the platforms, Gyulhyeon above them.
   const below=incheon1(b.course,st)==='shed'
   underDeck(b,st.d,a,z,c-s.r,c+s.r,stairHoles(b.course,st,gap).map(([l,r])=>[c+l,c+r] as const),0x8e8f8a)
-  if(below)shed(s)
+  if(below){planUnderHall(b.course,st,aprons,f);shed(s)}
   else yard(s)
 }
 
