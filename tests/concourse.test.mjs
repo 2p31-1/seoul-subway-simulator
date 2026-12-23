@@ -177,7 +177,7 @@ test('colours of halls name real stations once',()=>{
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
       if(k==='column'){assert.ok(['round','square'].includes(v));continue}
-      if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
+      if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
@@ -185,9 +185,9 @@ test('colours of halls name real stations once',()=>{
       if(k==='polish'){assert.equal(v,true);continue}
       if(k==='band'){assert.equal(v,'none');continue}
       if(k==='tall'){assert.ok(v>2&&v<5);continue}
-      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
-      if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
-      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      if(k==='cladding'){assert.equal(v,'panel');continue}
+      if(k==='gallery'){assert.ok(['glass','bars'].includes(v)&&paint.tall);continue}
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter','lattice'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })
@@ -205,5 +205,30 @@ test('the arrival display over the gates hides none of the words on its board',(
     // Close to the board, and narrower than the gap between the two arrows.
     assert.ok(led.d>board.d&&led.d-board.d<.2,name)
     assert.ok((led.w/2+.05)/board.w*1536<250,name+' '+led.w/board.w)
+  }
+})
+test('an upper floor stands behind its railing over the gates, and ceiling bands pass over the columns',()=>{
+  for(const [route,name] of [['K3','도곡'],['K3','대청'],['K4','인덕원']])for(const dir of [1,-1]){
+    const {m,st,course,ground}=visit(route,name,dir,24)
+    m.platform();m.canopy()
+    const hall=stationHall(st);assert.ok(buried(course,hall,ground),name)
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit),paint=[],rails=[],posts=[]
+    const {box,pole,sweep}=b
+    b.sweep=function(k,u,v,p,...r){if(k==='paint'&&p.length===2)paint.push({u,v,l:p[0][0],r:p[1][0],h:p[0][1]});return sweep.call(this,k,u,v,p,...r)}
+    b.box=function(k,d,x,y,w,h,l,...r){if(k==='steel'&&w>hall.right-hall.left-.1)rails.push({d,y});return box.call(this,k,d,x,y,w,h,l,...r)}
+    b.pole=function(k,d,x,y,r,...q){if(k!=='steel'&&r>.3)posts.push([d,x]);return pole.call(this,k,d,x,y,r,...q)}
+    buildHall(b,st,hall,m.dress(),m.labels)
+    const top=hall.y+2.95
+    if(name!=='인덕원'){
+      assert.ok(hall.tall&&rails.length,name)
+      // Hand height over the floor of the storey above, under its ceiling.
+      const hand=Math.max(...rails.map(r=>r.y))
+      assert.ok(hand>top+1.8&&hand<top+hall.tall-.8&&rails.every(r=>r.d>hall.gate&&r.d<hall.z-8),name)
+    }else{
+      const bands=paint.filter(p=>Math.abs(p.h-top)<.01)
+      assert.ok(bands.length>=5,name)
+      for(const [d,x] of posts)if(Math.abs(d-hall.gate)<20&&bands.some(p=>Math.abs(p.l-x)<2))
+        assert.ok(bands.some(p=>p.l<x&&p.r>x),name+' '+x)
+    }
   }
 })
