@@ -114,7 +114,7 @@ export const sections={
   loopWall:section([[1.5,0xd6dfe5,'concrete']],0xbdbcb6,8,0,-.45),
   // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
   // 2376-2397 s). Close netting reads as a tinted sheet.
-  greenNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},
+  greenNet:{...section([[1.95,0x9cc4ac,'glass']],0x86b8a0,3,0,.12),parapet:0xbdb8ac},
   // Bank in front of the tunnel past Samdong (y1SC3C0GhiI 540-555 s). A low
   // dark mesh, then clear panes between grey posts.
   bankMesh:{...section([[1.15,0x59636e,'smoke']],0x929da2,2.5,0,.3),parapet:0xb9b3a5},
