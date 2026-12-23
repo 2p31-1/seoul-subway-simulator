@@ -52,7 +52,7 @@ test('the open stairs of lines 7 and 8 lead into the hall beside their escalator
 })
 test('a pair of islands shares one hall with stairs from each, and the Eungam loop has one flight',()=>{
   for(const [route,name,flights] of [['K5','방화',2],['K5','상일동',2],['K6','상월곡',2],['K6','봉화산',2],['K7','수락산',2],['K7','청담',2],['K7','온수',2],
-    ['K6','역촌',1],['K6','불광',1],['K6','독바위',1],['K6','연신내',1],['K6','구산',1]])for(const dir of route==='K6'&&flights===1?[1]:[1,-1]){
+    ['K6','새절',1],['K6','역촌',1],['K6','불광',1],['K6','독바위',1],['K6','연신내',1],['K6','구산',1]])for(const dir of route==='K6'&&flights===1?[1]:[1,-1]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,posts=[],treads=[],box=b.box.bind(b)
     b.add=b.quad=()=>{}
     b.box=(...v)=>{if(v[0]==='base'&&Math.abs(v[6]-.294)<1e-6)treads.push(v[2]);box(...v)}
@@ -103,7 +103,7 @@ test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bunda
   assert.equal(visit('Kh','초월',1).hall,undefined);
 })
 test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
-  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','박촌',2],['Ka','국제업무지구',2],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','박촌',2],['Ka','국제업무지구',2],['Ka','검단호수공원',2],['Ki','신현',2],['Ki','원종',2],['Kb','가정',2],['Kb','모래내시장',2]]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
     b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}

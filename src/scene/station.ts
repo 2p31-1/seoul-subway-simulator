@@ -34,6 +34,7 @@ import {shutScreens} from './stations/incheon1-islands.ts'
 import {aisle,bankFlight,incheon2Hall,incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {barEdge,barFence} from './stations/seohae.ts'
 import {seohaeBank,seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
+import {wonjongWell} from './stations/wonjong.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -257,18 +258,20 @@ export class Station {
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
     // A pair of like islands shares one hall, with stairs from each. The
-    // single platforms of the Eungam loop have one of their own.
-    const twins=/^K[567a]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
-    if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
-      (!st.siding||st.siding==='through'||twins)&&(st.half>28||c.line.code==='Kn'||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
+    // single platforms of the Eungam loop have one of their own. At Saejeol the
+    // second platform is a side one, and the hall belongs to the island.
+    const twins=/^K[567ai]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
+    const saejeol=c.line.code==='K6'&&st.stop.code==='616'
+    if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.fit&&!this.loop&&(!this.mixed||saejeol)&&c.line.code!=='Kl'&&
+      (!st.siding||st.siding==='through'||twins||saejeol)&&(st.half>28||c.line.code==='Kn'||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       // The opening takes in the escalators beside the stairs.
       const {floor,y,wall,farWall,stairWell:[low,width]}=this
       if(this.fitted){
         // The hall takes the bank of stairs which climbs along the track.
         const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
-        const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
+        const near=(wall-st.edge-aisle)/2,paired=c.line.code==='Ki'&&twins,wide=paired?wonjongWell:st.side>0?block:-st.edge-aisle-wall
         const isle=this.gap/2
-        const stairs=(twins?[isle,wall+farWall-isle]:st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
+        const stairs=(paired?[isle+.05,wall+farWall-isle+.05]:twins?[isle,wall+farWall-isle]:st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0&&!twins||this.single?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
       this.hall.tall=hallRise(c.line.code,st.stop.code)
