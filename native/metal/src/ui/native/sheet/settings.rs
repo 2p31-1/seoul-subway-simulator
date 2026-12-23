@@ -83,8 +83,6 @@ impl Settings<'_> {
             ui.field(Act::Volume, BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value: self.volume, accent: LIME });
         });
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
-        ui.tree.leave(more);
-        let more = ui.tree.enter(pair);
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
