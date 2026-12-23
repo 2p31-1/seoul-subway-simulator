@@ -523,7 +523,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   // Dowon (#25511, #25138) is tiled like the walls.
   if(hall.corner!==undefined)for(const s of [-1,1]){
     const d=(a+z)/2+c.dir*s*((z-a)/2-6),x=axis(d)+(s<0?l+5.4:r-5.4),y=hall.top+1.3
-    b.pole('front-panel',d,x,(slab+1.2+y)/2,6.1,y-slab-1.2,hall.corner)
+    // Down to the street where rooms stand below.
+    const foot=Math.abs(s<0?l:r)-besideYard(c,st,s)<12?slab+1.2:-1.7
+    b.pole('front-panel',d,x,(foot+y)/2,6.1,y-foot,hall.corner)
     for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.bay??hall.glass)
     b.pole('base',d,x,y+.1,6.25,.22,0xd9d6cf)
   }
@@ -545,6 +547,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
     if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
+    // Dujeong has its arch outside the yard but no rooms behind it.
+    if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
@@ -554,7 +558,6 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch&&hall.bowed!==s*c.dir&&hall.swept!==s*c.dir?band:undefined)
     if(hall.bowed===s*c.dir)bowedFront(b,(a+z)/2,edge,s,(z-a)/2-2,hall,axis,band)
     if(hall.swept===s*c.dir)sweptRoof(b,(a+z)/2,edge,s,-s*c.layoutSign(st.d),(z-a)/2-1,hall,axis,band)
-    if(hall.arch)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
     if(hall.block!==undefined)frontBlock(b,(a+z)/2,edge,s,hall,axis,band)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }

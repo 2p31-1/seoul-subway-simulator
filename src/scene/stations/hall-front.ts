@@ -186,7 +186,7 @@ export function brow(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number
   const r=3.1,ring=.85,foot=hall.top-1.1,q=axis(d)+x+s*.32,n=14,paint=hall.brow!
   const at=(i:number,k:number,face=q)=>b.coord(d-k*Math.cos(PI*i/n),face,foot+k*Math.sin(PI*i/n))
   const both=(key:string,p:ReturnType<typeof at>[],color:number)=>{
-    b.quad(key,p[0],p[1],p[2],p[3],color);b.quad(key,p[3],p[2],p[1],p[0],color)
+    b.quad(key,p[0],p[1],p[2],p[3],color)
   }
   for(let i=0;i<n;i++){
     both('steel',[at(i,.02),at(i+1,.02),at(i+1,r),at(i,r)],hall.glass)
@@ -271,7 +271,7 @@ export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hal
   const at=(i:number,q:number,k=1)=>[d-half*k*Math.cos(PI*i/n),q,spring+rise*k*Math.sin(PI*i/n)] as const
   const quad=(key:string,p:(readonly [number,number,number])[],color:number,tile?:number)=>{
     const g=p.map(([u,q,y])=>b.coord(u,q,y))
-    b.quad(key,g[0],g[1],g[2],g[3],color,tile);b.quad(key,g[3],g[2],g[1],g[0],color,tile)
+    b.quad(key,g[0],g[1],g[2],g[3],color,tile)
   }
   const sill=3.7,inner=.74
   for(let i=0;i<n;i++){
@@ -312,33 +312,31 @@ export function bowedFront(b:Batch,d:number,x:number,s:number,half:number,hall:H
   const at=(u:number,y:number,q=0)=>b.coord(d+u*half,axis(d+u*half)+x+out(u)+s*q,y)
   const quad=(key:string,u:number,v:number,y0:number,y1:number,color:number,q=0,tile?:number)=>{
     b.quad(key,at(u,y0,q),at(v,y0,q),at(v,y1,q),at(u,y1,q),color,tile)
-    b.quad(key,at(v,y0,q),at(u,y0,q),at(u,y1,q),at(v,y1,q),color,tile)
   }
   // Rows of glass: lower and upper edge as shares of the height, reach.
   const rows=[[.05,.33,.62],[.37,.53,.94],[.57,.74,.5]] as const
   for(let i=0;i<n;i++){
     const u=-1+2*i/n,v=u+2/n,m=Math.abs((u+v)/2),crest=top+(m<.62?1.5:.35)
-    let from=low
+    const bay=m<.2
+    let from=bay?low+h*.33:low
+    if(bay)quad('base',u,v,low,from,0x8b8e90,-1.6)
     for(const [p,q,reach] of rows){
       // Doors and the recess take the middle of the lowest row.
-      if(m>reach||p<.1&&m<.2)continue
+      if(m>reach||p<.1&&bay)continue
       quad('front-panel',u,v,from,low+h*p,hall.wall,0,2.4)
       quad('steel',u,v,low+h*p,low+h*q,hall.glass,-.12)
       b.rod('steel',at(u,low+h*p),at(u,low+h*q),.05,0xd9dcdb)
       b.rod('steel',at(u,low+h*(p+q)/2),at(v,low+h*(p+q)/2),.045,0xd9dcdb)
       from=low+h*q
     }
-    if(from===low&&m<.2){from=low+h*.33;quad('base',u,v,low,from,0x8b8e90,-1.6)}
     quad('front-panel',u,v,from,crest,hall.wall,0,2.4)
     b.quad('base',at(u,crest),at(v,crest),b.coord(d+v*half,axis(d+v*half)+x-s*.5,crest),b.coord(d+u*half,axis(d+u*half)+x-s*.5,crest),hall.roof)
-    b.quad('base',b.coord(d+u*half,axis(d+u*half)+x-s*.5,crest),b.coord(d+v*half,axis(d+v*half)+x-s*.5,crest),at(v,crest),at(u,crest),hall.roof)
   }
   for(const k of [-1,1]){
     // Ends of the raised part and of the whole front.
     for(const [u,y0,y1] of [[k*.625,top+.35,top+1.5],[k,low,top+.35]] as const){
       const back=(y:number)=>b.coord(d+u*half,axis(d+u*half)+x-s*.5,y)
       b.quad('front-panel',at(u,y0),back(y0),back(y1),at(u,y1),hall.wall,2.4)
-      b.quad('front-panel',back(y0),at(u,y0),at(u,y1),back(y1),hall.wall,2.4)
     }
     b.box('front-panel',d+k*.2*half,axis(d)+x+out(.2)-s*.35,low+h*.165,.7,h*.33,.5,hall.wall)
   }
