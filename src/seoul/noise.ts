@@ -109,6 +109,10 @@ export const sections={
   // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
   // 2376-2397 s). Close netting reads as a tinted sheet.
   greenNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},
+  // Bank in front of the tunnel past Samdong (y1SC3C0GhiI 540-555 s). A low
+  // dark mesh, then clear panes between grey posts.
+  bankMesh:{...section([[1.15,0x59636e,'smoke']],0x929da2,2.5,0,.3),parapet:0xb9b3a5},
+  bankGlass:{...section([[1.55,0xa7b3b8,'glass'],[2.95,0xa7b3b8,'glass']],0xa9b3b8,2.5,0,.35),parapet:0xb9b3a5},
   // Upright pale grey sheets on the bank west of Omokcheon (9Ea7jFvnkZQ 18 s).
   fold:section([[2.6,0xb3b6ba,'fluted']],0xa9adb1,4),
   frost:section([[1.81,0xe0dfd6],[2.97,0xb6c2c1,'glass'],[3.20,0xadaca8]],0xa6a49f,3),
