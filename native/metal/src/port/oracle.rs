@@ -529,7 +529,9 @@ fn run(name: &str, canvases: bool) -> Value {
 }
 /// Cases in which the app has gone past the web to meet the photographs. They
 /// are still built, but not compared. Each is listed in docs/web-port-list.md.
-const AHEAD: [(&str, &str); 5] = [
+const AHEAD: [(&str, &str); 6] = [
+    // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
+    ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
     ("scene/station", "K2 209 한양대: 흰 천장"),
     ("scene/station", "K2 역방향 209 한양대"),

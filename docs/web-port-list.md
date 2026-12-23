@@ -22,3 +22,6 @@
 | 45 | 한양대역 지붕 판의 난간·이음·때 | `port/scene/hanyang_seoul.rs`의 `hanyang_roof` | `src/scene/hanyang-seoul.ts` |
 | 45 | 옥수·원당·한양대 점자블록을 탁한 황토색으로 | `port/scene/station.rs`의 `warm` | `src/scene/station.ts` |
 | 45 | 한양대역의 영문과 한자 표기(Hanyang Univ. / 汉阳大学) | `port/scene/sign_readings.rs`, `stations/line2_signs.rs` | `src/scene/sign-readings.ts`, `src/scene/stations/line2-signs.ts` |
+| 45 | 승객의 손과 손가락, 소매, 배낭과 가방, 신발, 드러난 귀를 더 자세한 모양으로 바꿈 | `port/scene/passengers/commuter.rs`, `port/scene/props/people/` | `src/scene/passengers.ts` |
+| 45 | 정차 표시기 아래의 승강장 감시 모니터, 편성 길이별 정차 표지와 바닥 번호, 광명행 표지 | `port/scene/props/monitor_sites.rs`, `platform_sites.rs`, `port/scene/station.rs` | `src/scene/station.ts` |
+| 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |

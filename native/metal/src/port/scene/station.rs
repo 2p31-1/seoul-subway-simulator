@@ -3766,6 +3766,7 @@ mod tests {
     /// Every draw of whole stations, with the doors partly open.
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         check("scene/station", |_, input| {
             let kit = Surfaces::open();
             crate::scene::seoul_facades::load_seoul_trees(&kit);

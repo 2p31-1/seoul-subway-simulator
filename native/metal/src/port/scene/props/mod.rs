@@ -84,9 +84,20 @@ impl<'a> Frame<'a> {
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+thread_local! {
+    /// Leaves the details out while whole stations are compared with the web,
+    /// which has none of them. Everything else there still has to be equal.
+    pub(crate) static BARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Keep a cluster in one distance band. Both batches own their sign keys,
 /// while all instances of a given geometry and material share a draw per band.
 fn add_detail(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Batch, Lod)) {
+    #[cfg(test)]
+    if BARE.get() {
+        return;
+    }
     for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., 80.)] {
         let detail = Batch::new(&b.course, &b.kit, name);
         build(&detail, lod);
