@@ -14,7 +14,7 @@ use crate::material::{Mat, mat};
 use crate::scene::geometry::Batch;
 use crate::scene::signs::Signs;
 use crate::scene::verge::verge_land;
-use crate::scene::way::gap_at;
+use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
 use std::cell::Cell;
 
@@ -61,15 +61,15 @@ static GYEONGCHUN: [House; 14] = [
     house("P140", 65291., -35393., 0., chuncheon),
 ];
 static JUNGANG: [House; 27] = [
-    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
+    House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, ..house("K125", 19123., -4220., 27., yangjeong) },
     house("K128", 23553., 2176., 18., paldang),
     house("K130", 31020., 2253., 6., yangsu),
     house("K131", 34851., 4430., 12., sinwon),
     house("K132", 37268., 5562., 12., guksu),
-    house("K133", 41115., 5801., 12., asin),
+    House { back: 8.4, ..house("K133", 41115., 5801., 12., asin) },
     house("K134", 43830., 6671., 12., obin),
-    House { back: 8., ..house("K136", 50258., 10806., 18., wondeok) },
+    House { back: 10., ..house("K136", 50258., 10806., 18., wondeok) },
     house("K137", 54519., 9321., 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
     house("K316", -6846., -1302., 30., media_city),
@@ -131,8 +131,11 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
         return;
     }
     // The roads are spread wider here than on the map. Keep the rear walls
-    // clear of the outer one.
-    let push = js::max(0., row.back + 2.6 - if s > 0. { mapped - gap } else { -mapped });
+    // clear of the outer one, and of the refuge track where one runs outside
+    // the island platform.
+    let refuge = st.siding.as_deref() == Some("inner") && row.back > 0.;
+    let track = if refuge { -js::min(0., siding_at(c, d)) } else { 0. };
+    let push = js::max(0., row.back + track + 2.6 - if s > 0. { mapped - gap } else { -mapped });
     let q = mapped + s * push;
     let turn = c.layout_sign(d) * s;
     let along = [p.dx * c.dir, p.dz * c.dir];

@@ -3,7 +3,7 @@ import type {Platform} from '../../course.ts'
 import {HALF,type Batch} from '../geometry.ts'
 import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
-import {gapAt} from '../way.ts'
+import {gapAt,sidingAt} from '../way.ts'
 import {poleSign} from './pole-sign.ts'
 import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
@@ -39,15 +39,15 @@ const gyeongchun:Record<string,House>={
   P140:{x:65291,z:-35393,draw:chuncheon}
 }
 const jungang:Record<string,House>={
-  K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
+  K121:{x:10205,z:-3722,court:30,back:12,front:17,draw:mangu},
   K125:{x:19123,z:-4220,court:27,back:8,front:8.5,draw:yangjeong},
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
   K131:{x:34851,z:4430,court:12,draw:sinwon},
   K132:{x:37268,z:5562,court:12,draw:guksu},
-  K133:{x:41115,z:5801,court:12,draw:asin},
+  K133:{x:41115,z:5801,court:12,back:8.4,draw:asin},
   K134:{x:43830,z:6671,court:12,draw:obin},
-  K136:{x:50258,z:10806,court:18,back:8,draw:wondeok},
+  K136:{x:50258,z:10806,court:18,back:10,draw:wondeok},
   K137:{x:54519,z:9321,draw:yongmun},
   K138:{x:57605,z:9892,court:12,draw:jipyeong},
   K316:{x:-6846,z:-1302,court:30,draw:mediaCity},
@@ -86,8 +86,10 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
   // footprint would stand across the rails.
   if(mapped>-10&&mapped<gap+10)return
   // The roads are spread wider here than on the map. Keep the rear walls
-  // clear of the outer one.
-  const push=Math.max(0,(row.back??0)+2.6-(s>0?mapped-gap:-mapped)),q=mapped+s*push
+  // clear of the outer one, and of the refuge track where one runs outside
+  // the island platform.
+  const track=st.siding==='inner'&&row.back!==undefined?-Math.min(0,sidingAt(c,d)):0
+  const push=Math.max(0,(row.back??0)+track+2.6-(s>0?mapped-gap:-mapped)),q=mapped+s*push
   const turn=c.layoutSign(d)*s,tx=p.dx*c.dir,tz=p.dz*c.dir,ox=-p.dz*turn,oz=p.dx*turn
   const base=vergeLand.get(c)?.ground?.(row.x,row.z)??p.y-1
   const cx=row.x+ox*push,cz=row.z+oz*push
