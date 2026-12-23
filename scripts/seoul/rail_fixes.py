@@ -2,7 +2,7 @@
 
 Found with audit-curves.mjs --spots and by comparing each track with the
 opposite one: two running lines cannot come within 3.5 m of each other.
-Run by extract.py, or on its own to correct public/data/seoul.json.
+Run by extract.py, or on its own to correct native/assets/data/seoul.json.
 """
 import json
 from pathlib import Path
@@ -34,5 +34,5 @@ def tidy(routes):
     return routes
 
 if __name__=='__main__':
-    path=Path('public/data/seoul.json')
+    path=Path('native/assets/data/seoul.json')
     path.write_text(json.dumps(tidy(json.loads(path.read_text())),ensure_ascii=False,separators=(',',':')))

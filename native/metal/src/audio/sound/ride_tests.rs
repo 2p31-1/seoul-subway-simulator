@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 fn database() -> &'static Arc<Database> {
     static DATA: OnceLock<Arc<Database>> = OnceLock::new();
     DATA.get_or_init(|| {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/seoul.json");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/data/seoul.json");
         Database::read(&std::fs::read(file).unwrap()).unwrap()
     })
 }

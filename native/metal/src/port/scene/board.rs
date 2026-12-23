@@ -545,7 +545,7 @@ mod tests {
     }
     fn service(input: &Value) -> Option<Service> {
         let v = input["service"].some()?;
-        let file = || std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/").to_string() + input["file"].text()).unwrap();
+        let file = || std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/").to_string() + input["file"].text()).unwrap();
         let train = |t: &Value| SignalTrain { calls: calls(&t["calls"]), reverse: t["reverse"].bool(), express: t["express"].bool() };
         Some(Service {
             start: v["start"].num(),

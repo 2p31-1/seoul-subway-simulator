@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
-import glazing from '../src/seoul/station-glazing.json' with {type:'json'}
-import observations from '../src/seoul/station-survey.json' with {type:'json'}
+import glazing from '../native/metal/src/port/data/station-glazing.json' with {type:'json'}
+import observations from '../native/metal/src/port/data/station-survey.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'

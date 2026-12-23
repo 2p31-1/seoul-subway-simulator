@@ -75,7 +75,7 @@ pub struct Seats {
 }
 type Known = HashMap<(&'static str, &'static str), Seats>;
 static KNOWN: LazyLock<Known> = LazyLock::new(|| {
-    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/plastic-seats.json")).unwrap();
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/plastic-seats.json")).unwrap();
     let hex = |s: &str| u32::from_str_radix(&s[1..], 16).unwrap();
     let mut known = HashMap::new();
     for r in rows {

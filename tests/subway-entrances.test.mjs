@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
+import entries from '../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
 import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 const tile=e=>Math.floor(e.x/176)+','+Math.floor(e.z/176)

@@ -23,7 +23,7 @@ struct Lists<'a> {
     iron: HashSet<&'a str>,
 }
 static LISTS: LazyLock<Lists<'static>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/exit-form.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../../data/exit-form.json")).unwrap());
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pole {

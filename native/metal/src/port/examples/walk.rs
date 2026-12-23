@@ -24,7 +24,7 @@ fn main() {
     let text = std::fs::read_to_string(file).unwrap();
     let trace: Value = serde_json::from_str(&text[text.find("{\"route\"").expect("기록이 없습니다")..]).unwrap();
     let (route, first) = (trace["route"].as_str().unwrap(), trace["first"].as_str().unwrap());
-    seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public"));
+    seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
     let railway = Railway::open().unwrap();
     let index = railway.line(route).unwrap().stops.iter().position(|s| s.name == first).unwrap();
     let pick = Pick { key: route.into(), index, dir: 1., booking: None, vehicle: "312025".into() };

@@ -605,7 +605,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin");
         load_shop_map(&std::fs::read(file).unwrap()).unwrap();
         check("scene/shops", |case, input| match case {
             "sites" => each(input, |v| {

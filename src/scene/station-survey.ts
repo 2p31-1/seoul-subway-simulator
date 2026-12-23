@@ -1,4 +1,4 @@
-import observations from '../seoul/station-survey.json' with {type:'json'}
+import observations from '../../native/metal/src/port/data/station-survey.json' with {type:'json'}
 
 // Missing observations preserve the station's existing model. A line name
 // or a station name alone would also change unrelated transfer platforms.

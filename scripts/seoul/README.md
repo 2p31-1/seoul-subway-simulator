@@ -34,9 +34,9 @@ python scripts/seoul/satellite.py
 
 `extract.py`는 `metro.py`의 분기와 급행 경로를 포함합니다. `layout.py`는 역번호와 각 역 선로 단면을 같은 파일에 추가합니다. `platforms.py`는 OSM 승강장 형상으로 방향을 비교할 때 쓰는 별도 진단 도구입니다. 결과는 `.cache/platforms.json`에만 씁니다.
 
-`portals.py`는 역번호가 적용된 양방향 선로를 약 8 m마다 표본화하고 최근접 OSM 선로의 터널 속성을 비교합니다. 짧은 교차 잡음을 제거한 뒤 역간 거리에 대한 비율을 `src/seoul/portals.json`에 기록합니다. 런타임에서 정차역 상태와 일치하는 경계만 사용합니다.
+`portals.py`는 역번호가 적용된 양방향 선로를 약 8 m마다 표본화하고 최근접 OSM 선로의 터널 속성을 비교합니다. 짧은 교차 잡음을 제거한 뒤 역간 거리에 대한 비율을 `native/metal/src/port/data/portals.json`에 기록합니다. 런타임에서 정차역 상태와 일치하는 경계만 사용합니다.
 
-`node scripts/seoul/tunnel-dips.mjs`는 역 사이 골짜기에서 터널이 지면 위로 나오는 구간을 64 m 고도 격자로 찾아, 구배 한도 안에서 지나갈 낮은 점을 `src/seoul/tunnel-dips.json`에 기록합니다. 역 높이, 갱구 비율, 평면선형을 바꾼 뒤 다시 실행합니다.
+`node scripts/seoul/tunnel-dips.mjs`는 역 사이 골짜기에서 터널이 지면 위로 나오는 구간을 64 m 고도 격자로 찾아, 구배 한도 안에서 지나갈 낮은 점을 `native/metal/src/port/data/tunnel-dips.json`에 기록합니다. 역 높이, 갱구 비율, 평면선형을 바꾼 뒤 다시 실행합니다.
 
 옹벽으로 받친 구간의 표도 같은 때에 다시 만듭니다. 두 번째 명령이 첫 번째 결과를 읽으므로 순서를 지킵니다.
 
@@ -45,7 +45,7 @@ node scripts/seoul/surface-levels.mjs
 node scripts/seoul/cut-roads.mjs
 ```
 
-`surface-levels.mjs`는 역 사이에서 옹벽 위 땅의 높이를 64 m 고도 격자로 잡아 `src/seoul/surface-levels.json`에 씁니다. `cut-roads.mjs`는 옹벽 안쪽까지 들어온 나란한 도로를 찾아 줄인 폭과 옮긴 중심선을 `src/seoul/cut-roads.json`에 씁니다.
+`surface-levels.mjs`는 역 사이에서 옹벽 위 땅의 높이를 64 m 고도 격자로 잡아 `native/metal/src/port/data/surface-levels.json`에 씁니다. `cut-roads.mjs`는 옹벽 안쪽까지 들어온 나란한 도로를 찾아 줄인 폭과 옮긴 중심선을 `native/metal/src/port/data/cut-roads.json`에 씁니다.
 
 좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py`는 영상 처리 후 ESA WorldCover 2021의 10 m 분류도를 읽습니다. 각 16 m 셀에서 아홉 지점을 표본화해 수면, 수목, 농지, 풀과 관목, 기타 중 가장 많은 분류를 저장합니다. 이 단계만 반복할 때는 `python scripts/seoul/satellite.py cover`를 실행합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
 
@@ -76,7 +76,7 @@ node scripts/seoul/check-environment.mjs
 npm run test:browser
 ```
 
-미리보기 스크립트는 게임과 동일한 3D 차량을 렌더링해 `public/art/seoul`에 씁니다. 브라우저 검사 캡처는 `outputs/seoul`에 남습니다. `smoke.mjs K1 K2 K9`처럼 일부 계통만 지정할 수도 있습니다. 시간표나 노선이 바뀐 뒤에는 `npm test`와 `npm run build`로 검증합니다.
+미리보기 스크립트는 게임과 동일한 3D 차량을 렌더링해 `native/assets/art/seoul`에 씁니다. 브라우저 검사 캡처는 `outputs/seoul`에 남습니다. `smoke.mjs K1 K2 K9`처럼 일부 계통만 지정할 수도 있습니다. 시간표나 노선이 바뀐 뒤에는 `npm test`와 `npm run build`로 검증합니다.
 
 ## 시각 오차 해석
 
@@ -207,7 +207,7 @@ PYTHON=.venv/bin/python node scripts/seoul/audit-rail-ground.mjs --express --osm
 python scripts/seoul/audit-voids.py --report .cache/voids.json --write
 python scripts/seoul/audit-voids.py --check-map .cache/voids.json --samples 20
 node scripts/seoul/audit-woodland.mjs --before > .cache/gaps.jsonl
-python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl public/data/seoul-woodland.bin
+python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl native/assets/data/seoul-woodland.bin
 node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 ```
 

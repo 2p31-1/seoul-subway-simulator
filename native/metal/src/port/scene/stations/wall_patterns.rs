@@ -148,7 +148,7 @@ impl Layer {
 }
 
 static ROWS: LazyLock<Vec<((&str, &str, i8), WallPattern)>> = LazyLock::new(|| {
-    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/wall-patterns.json")).unwrap();
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/wall-patterns.json")).unwrap();
     rows.into_iter()
         .map(|r| {
             let layers = r.layers.into_iter().map(Layer::new).collect();

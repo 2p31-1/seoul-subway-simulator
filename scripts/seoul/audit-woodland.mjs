@@ -6,7 +6,7 @@
 // Each gap is [x,z,track metres,signed offset] at the first transect hit.
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {decodeCover,coverAt} from '../../src/seoul/cover.ts'
 import {departure,routes} from '../../src/seoul/network.ts'
@@ -18,7 +18,7 @@ import {riverCover,setHanWater} from '../../src/scene/riverside.ts'
 
 const args=process.argv.slice(2)
 const keys=args.filter(arg=>arg!=='--before')
-const bin=name=>gunzipSync(readFileSync(new URL('../../public/data/seoul-'+name+'.bin',import.meta.url)))
+const bin=name=>gunzipSync(readFileSync(new URL('../../native/assets/data/seoul-'+name+'.bin',import.meta.url)))
 const data=name=>JSON.parse(bin(name))
 const raw=bin('cover')
 const sourceCover=decodeCover(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))

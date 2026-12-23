@@ -1,6 +1,6 @@
 # 수도권 전철 승강장 번호
 
-웹과 Metal은 `src/seoul/platform-numbers.json`의 계통 코드와 역번호를 함께 조회한다.
+웹과 Metal은 `native/metal/src/port/data/platform-numbers.json`의 계통 코드와 역번호를 함께 조회한다.
 두 칸은 운행 계통의 정방향과 역방향 순서다. 예를 들어 4호선은 오이도 쪽이 정방향이고 진접 쪽이 역방향이다.
 빈칸은 기존 규칙을 유지한다. 승강장 번호는 정차 위치, 문 방향, 선로 선택에 관여하지 않는다.
 

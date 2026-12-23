@@ -3,7 +3,7 @@ import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {exitForm,exitPole,ironRail,slopedRoof,stonePosts} from './stations/exit-form.ts'
-import entries from '../seoul/subway-entrances.json' with {type:'json'}
+import entries from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
 // services using the platforms below it. See docs/seoul-subway-entrances.md.

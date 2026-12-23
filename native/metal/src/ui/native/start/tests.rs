@@ -22,7 +22,7 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> T {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
 }
 fn public() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../public")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../assets")
 }
 #[derive(Deserialize)]
 struct Place {

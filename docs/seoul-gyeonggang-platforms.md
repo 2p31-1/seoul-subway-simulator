@@ -29,7 +29,7 @@
 - 대합실은 선로 위를 가로지른다. 승강장에서 계단과 에스컬레이터로 올라간다.
 - 대합실 지붕은 은색이며 완만하게 휘었다. 길 쪽에는 유리 정면과 승강기 탑, 항아리 모양 조형물이 있다.
 
-근거는 [외관](https://commons.wikimedia.org/wiki/File:Shindun-Doyechon_Station_Panorama.jpg)과 위 표의 승강장 사진이다. 레일 높이 80.0 m, 옹벽 높이와 비탈 폭, 대합실 크기는 추정이다. 이전 모형은 레일을 땅보다 6.5 m 높은 90.5 m에 두었다. 절개지가 되도록 [역 높이](../src/seoul/height.json)와 [앞뒤 구간의 높이점](../src/seoul/tunnel-dips.json)을 함께 낮췄다. 길 쪽 조형물의 무늬와 매장은 만들지 않았다.
+근거는 [외관](https://commons.wikimedia.org/wiki/File:Shindun-Doyechon_Station_Panorama.jpg)과 위 표의 승강장 사진이다. 레일 높이 80.0 m, 옹벽 높이와 비탈 폭, 대합실 크기는 추정이다. 이전 모형은 레일을 땅보다 6.5 m 높은 90.5 m에 두었다. 절개지가 되도록 [역 높이](../native/metal/src/port/data/height.json)와 [앞뒤 구간의 높이점](../native/metal/src/port/data/tunnel-dips.json)을 함께 낮췄다. 길 쪽 조형물의 무늬와 매장은 만들지 않았다.
 
 [신둔도예촌 검사](../tests/sindun-station.test.mjs)는 옹벽과 대합실이 차량, 전차선 공간을 침범하지 않는지 확인한다.
 

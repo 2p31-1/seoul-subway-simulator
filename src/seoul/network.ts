@@ -13,12 +13,12 @@ import {seoulLabel,stock} from './stock.ts'
 
 import {fitSections,jungnangFork,loopStation} from './track-spacing.ts'
 import {applyBooking,type Booking} from './service.ts'
-import levels from './height.json' with {type:'json'}
-import gates from './portals.json' with {type:'json'}
-import dips from './tunnel-dips.json' with {type:'json'}
-import leas from './surface-points.json' with {type:'json'}
-import grounds from './surface-levels.json' with {type:'json'}
-import numbers from './platform-numbers.json' with {type:'json'}
+import levels from '../../native/metal/src/port/data/height.json' with {type:'json'}
+import gates from '../../native/metal/src/port/data/portals.json' with {type:'json'}
+import dips from '../../native/metal/src/port/data/tunnel-dips.json' with {type:'json'}
+import leas from '../../native/metal/src/port/data/surface-points.json' with {type:'json'}
+import grounds from '../../native/metal/src/port/data/surface-levels.json' with {type:'json'}
+import numbers from '../../native/metal/src/port/data/platform-numbers.json' with {type:'json'}
 // [forward, reverse] by service and station code. See docs/seoul-platform-numbers.md.
 const platformNumbers:Record<string,(number|null)[]>=numbers
 const portals:Record<string,number[]>=gates

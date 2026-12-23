@@ -3,7 +3,7 @@
 Run from the repository root with numpy, Pillow, osmium and shapely >= 2
 after generating the buildings, infill, streets, cover and satellite layers.
 node scripts/seoul/audit-woodland.mjs --before > .cache/gaps.jsonl
-python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl public/data/seoul-woodland.bin > .cache/sites.jsonl
+python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl native/assets/data/seoul-woodland.bin > .cache/sites.jsonl
 node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 
 Inputs use the same projection and OSM extract as satellite.py and roads.py.
@@ -27,7 +27,7 @@ import shapely as geo
 
 @lru_cache(maxsize=8)
 def image(i, j):
-    with Image.open(f'public/data/satellite/{i}_{j}.webp') as tile:
+    with Image.open(f'native/assets/data/satellite/{i}_{j}.webp') as tile:
         return np.asarray(tile.convert('RGB'), dtype=np.int16)
 
 
@@ -44,7 +44,7 @@ def evidence(x, z):
 def tree_counts(candidates):
     # Summer paddies can be dark green too. Where OSM has no forest
     # polygon require a majority of tree cover across the surrounding 48 m.
-    data = gzip.decompress(Path('public/data/seoul-cover.bin').read_bytes())
+    data = gzip.decompress(Path('native/assets/data/seoul-cover.bin').read_bytes())
     n = int.from_bytes(data[:4], 'little')
     tiles = {k: 4+n+i*65536 for i, k in enumerate(json.loads(data[4:4+n]))}
 
@@ -58,9 +58,9 @@ def tree_counts(candidates):
 
 def blocks():
     for name in ('buildings', 'infill'):
-        with gzip.open(f'public/data/seoul-{name}.bin') as file:
+        with gzip.open(f'native/assets/data/seoul-{name}.bin') as file:
             yield from json.load(file)
-    with gzip.open('public/data/seoul-streets.bin') as file:
+    with gzip.open('native/assets/data/seoul-streets.bin') as file:
         towers = json.load(file)[1]
     for rows in towers.values():
         yield from rows

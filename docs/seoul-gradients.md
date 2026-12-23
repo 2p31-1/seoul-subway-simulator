@@ -50,7 +50,7 @@ node scripts/seoul/audit-gradients.mjs --profile K1 > gradients-k1.jsonl
 
 ### 개봉~인천 지상 구간
 
-개봉부터 인천까지 19개 역에는 [경인선 전용 추정값](../src/seoul/gyeongin-profile.ts)을 사용한다. 기존 [Mapzen 지형](../public/licenses/seoul.md)과 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) 2021 공개본의 N37 E126 타일에서 역 주변 약 320 × 160m의 높이 분포를 구했다. 선로를 따라 약 64m 간격으로 추출한 표본도 비교했다. 지형 자료에는 건물과 수목 높이도 들어가므로 역 구내의 하위 25% 지점과 양쪽 접근부의 높이를 함께 참고했다. 부천역의 역사 지붕과 [백운역 서쪽 덮개 구간](https://www.openstreetmap.org/way/966136426)은 표면 높이를 그대로 쓰면 선로가 과도하게 솟는다.
+개봉부터 인천까지 19개 역에는 [경인선 전용 추정값](../src/seoul/gyeongin-profile.ts)을 사용한다. 기존 [Mapzen 지형](../native/assets/licenses/seoul.md)과 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) 2021 공개본의 N37 E126 타일에서 역 주변 약 320 × 160m의 높이 분포를 구했다. 선로를 따라 약 64m 간격으로 추출한 표본도 비교했다. 지형 자료에는 건물과 수목 높이도 들어가므로 역 구내의 하위 25% 지점과 양쪽 접근부의 높이를 함께 참고했다. 부천역의 역사 지붕과 [백운역 서쪽 덮개 구간](https://www.openstreetmap.org/way/966136426)은 표면 높이를 그대로 쓰면 선로가 과도하게 솟는다.
 
 게임에서는 백운→동암 1.468km에 걸쳐 13.2m 내려가며 보간 최고 구배는 −11.19‰다. 구일역의 상·하층 높이를 유지하고 개봉역부터 두 방향과 급행·완행이 같은 역 높이를 공유한다. 역간 제어점은 선로별 역간 거리의 비율로 놓았다. `node --test tests/gyeongin-profile.test.mjs`로 양방향 자유 운행·급행·구로 착발 일반 열차의 정차점, 종곡선과 0.5m 간격의 구배를 검사한다.
 
@@ -60,7 +60,7 @@ node scripts/seoul/audit-gradients.mjs --profile K1 > gradients-k1.jsonl
 
 [지상 구간 추정값](../src/seoul/line1-profile.ts)은 역마다 지면과 레일 높이를, 역 사이마다 [거리 비율, 레일, 지면]을 담는다. 예전에는 모든 역이 지면 위 6.5m에 떠 있었다.
 
-- **지면**: 선로 양쪽 80m 안의 [Mapzen 지형](../public/licenses/seoul.md) 표본에서 하위 25% 값. 폭 400m보다 좁은 개천과 지하차도는 메웠다. 건물 높이가 섞인 창동은 4호선 역사심도정보의 지반고 22.7m를 쓴다.
+- **지면**: 선로 양쪽 80m 안의 [Mapzen 지형](../native/assets/licenses/seoul.md) 표본에서 하위 25% 값. 폭 400m보다 좁은 개천과 지하차도는 메웠다. 건물 높이가 섞인 창동은 4호선 역사심도정보의 지반고 22.7m를 쓴다.
 - **레일**: 지면 위 1.5m. 능선은 12‰ 안에서 절개로 지난다. 대합실이 승강장 아래에 있는 역은 6.5m 위 고가로 두고 양쪽으로 12‰로 내린다.
 - **예외**: 연천~전곡 중간은 전면 전망 영상으로 맞춘 기존 값, 전곡~청산은 한탄강을 건너는 한 기울기다. 회기는 나란한 경의중앙선 32.5m에 맞췄다. 금정의 4호선, 광운대의 망우선은 같은 표를 쓴다.
 - 서동탄은 지형 표본 하나로만 정했다. 측량값이 아니다.

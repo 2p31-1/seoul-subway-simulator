@@ -30,7 +30,7 @@ pub struct Label {
     pub name: String,
     pub en: String,
 }
-/// One line of `public/data/seoul.json`.
+/// One line of `native/assets/data/seoul.json`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Route {
     pub stops: Vec<Label>,
@@ -49,7 +49,7 @@ pub struct Database {
     seongsu: OnceLock<[Arc<Course>; 4]>,
 }
 impl Database {
-    /// `json` is the contents of `public/data/seoul.json`.
+    /// `json` is the contents of `native/assets/data/seoul.json`.
     pub fn read(json: &[u8]) -> serde_json::Result<Arc<Self>> {
         struct InOrder(Vec<(String, Route)>);
         impl<'de> Deserialize<'de> for InOrder {
@@ -91,20 +91,20 @@ impl Database {
 }
 
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/portals.json")).expect("tunnel portals"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/portals.json")).expect("tunnel portals"));
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/tunnel-dips.json")).expect("tunnel dips"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/tunnel-dips.json")).expect("tunnel dips"));
 /// The land beside open cuts between two stations, from scripts/seoul/surface-levels.mjs.
 static SURFACES: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/surface-levels.json")).expect("surface levels"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/surface-levels.json")).expect("surface levels"));
 /// Forward and reverse by service and station code. See docs/seoul-platform-numbers.md.
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../../../src/seoul/platform-numbers.json")).expect("station platform numbers")
+    serde_json::from_str(include_str!("../data/platform-numbers.json")).expect("station platform numbers")
 });
 /// The ground along a leg that leaves the straight line between its stations.
 static SURFACE_POINTS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/surface-points.json")).expect("ground between stations"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/surface-points.json")).expect("ground between stations"));
 /// Platforms outside two or more through roads, as at Dongtan.
 fn through_section(section: &str) -> bool {
     let middle = section.strip_prefix("PR").and_then(|s| s.strip_suffix("RP"));
@@ -112,7 +112,7 @@ fn through_section(section: &str) -> bool {
 }
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/height.json")).expect("station heights"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/height.json")).expect("station heights"));
 // The Gyeongwon line follows the river bank, including three grade crossings.
 // Estimated rail levels from the surrounding bare terrain and filmed roads.
 // At Oksu allow for the lower deck beneath the separate Line 3 bridge.
@@ -1399,7 +1399,7 @@ mod tests {
 
     #[test]
     fn platform_numbers_follow_service_and_direction() {
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
@@ -1420,7 +1420,7 @@ mod tests {
 
     #[test]
     fn line_two_loop_keeps_platforms_fixed() {
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         let count = db.route("K2").stops.len() - 1;
         for dir in [1., -1.] {
             let (reference, rails) = departure(&db, "K2", 0, dir, None, None);
@@ -1447,7 +1447,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
-        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let file = |name: &str| std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
         check("seoul/network", |case, input| {
             if case == "lines" {

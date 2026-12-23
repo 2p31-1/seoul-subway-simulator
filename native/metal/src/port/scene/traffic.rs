@@ -383,7 +383,7 @@ mod tests {
     }
     #[test]
     fn same_as_web() {
-        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let file = |name: &str| std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
         let net = seoul_network(&db);
         // The comparison means nothing unless trains do meet and overtake.

@@ -25,7 +25,7 @@ fn main() -> Result<(), String> {
         "drone" => View::Drone,
         _ => View::Cab,
     };
-    seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public"));
+    seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
     let railway = Railway::open()?;
     let line = railway.line(key).ok_or("계통 없음")?;
     let index = line.stops.iter().position(|s| s.name == *station).ok_or("역 없음")?;

@@ -77,7 +77,7 @@ impl Player {
     }
     /// The app is opened with this file.
     fn again(width: f32, height: f32, file: Option<String>) -> Self {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../public");
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets");
         let mut session = Session::new(&data, "{}", Window { width, height, scale: 1. }).unwrap();
         session.ui.still(true);
         session.ui.patient(true);

@@ -11,7 +11,7 @@
 | 공용 모델 | 승강장 폭과 길이, 안전문, 조명, 계단, 의자, 선로 쪽 구조 |
 | 확인하지 못함 | 한쪽 방면 사진만 있는 역의 반대편 벽. 이런 역은 양쪽을 같게 두었다 |
 
-벽 무늬는 `src/seoul/wall-patterns.json`, 바닥과 기둥은 `src/seoul/platform-finish.json`에 한 줄씩 있다. 바닥 무늬는 `src/scene/stations/line2-finish.ts`가 그린다. 사진은 읽는 데만 썼고 게임 자료에 넣지 않았다.
+벽 무늬는 `native/metal/src/port/data/wall-patterns.json`, 바닥과 기둥은 `native/metal/src/port/data/platform-finish.json`에 한 줄씩 있다. 바닥 무늬는 `src/scene/stations/line2-finish.ts`가 그린다. 사진은 읽는 데만 썼고 게임 자료에 넣지 않았다.
 
 ## 바닥 종류
 

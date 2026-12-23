@@ -157,4 +157,4 @@ README의 Metal 이미지는 `./native/metal/scripts/refresh-readme.sh`(ImageMag
 
 ## 라이선스
 
-코드는 [MIT License](LICENSE)를 따릅니다. 지도·음원·이미지 등은 [자산별 이용 조건](ASSETS.md), [서울 자료 출처](public/licenses/seoul.md), [지형·재질 자료 출처](public/licenses/data.md)를 따릅니다.
+코드는 [MIT License](LICENSE)를 따릅니다. 지도·음원·이미지 등은 [자산별 이용 조건](ASSETS.md), [서울 자료 출처](native/assets/licenses/seoul.md), [지형·재질 자료 출처](native/assets/licenses/data.md)를 따릅니다.
