@@ -13,13 +13,15 @@ test('walls of open cuts end near the land behind them and hold no earth or stre
     assert.equal(row.buried,0,row.key)
     assert.equal(row.roads,0,row.key)
     // West of Digital Media City the airport line has railings and no walls.
-    // Land raised there would stand in the open. One sample near Namwirye does.
+    // Land raised there would stand in the open. One sample behind Dangsan does.
     assert.ok(row.open<=8,JSON.stringify(row))
-    // In front of a deep mouth the 64 m grid still leaves up to 7.5 m, and
-    // 12.7 m on the hillside behind Dangsan. The hills of Lines 1 and 4 fall
-    // off faster than the grid can show.
-    const most={K1:14,K1S:26,K2:13,K4:11}[row.key]??8
-    assert.ok(row.most<most,JSON.stringify(row))
+    // The opening meets the walls that are drawn. Near Namwirye they stand
+    // further out, and turf hung in the air before them. Bends leave a lip.
+    assert.ok(row.ledge<=(row.key==='K8'?0:56),JSON.stringify(row))
+    // Before the opening closed at its own width, the land had holes where walls end.
+    assert.equal(row.hole,0,row.key)
+    // Deep mouths are sunk in the ground. On the hills of Line 1 up to 8.8 m still shows.
+    assert.ok(row.most<(/^K1/.test(row.key)?9:6),JSON.stringify(row))
   }
 })
 test('levels between stations read the same from both ends',()=>{
