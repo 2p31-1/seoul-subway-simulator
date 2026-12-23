@@ -7,7 +7,7 @@ import {rows as cab} from './noise-w4.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'smoke'|'slats'|'fluted']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'smoke'|'slats'|'fluted'|'concrete']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -51,6 +51,8 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       }
       points.push([.045,end,.54])
       strips.push([face==='slats'?'paint':'steel',color,points])
+    }else if(face==='concrete'){
+      strips.push(['cement',color,[[0,bottom,.82],[0,end,1]]])
     }else if(face==='fluted'){
       // Painted sheet with upright folds of nearly the same colour.
       strips.push(['paint',color,[[0,bottom,.86],[0,end,1]]])
@@ -106,7 +108,9 @@ export const sections={
   frostLow:section([[1.69,0xdddcd5],[2.26,0xb6c2c1,'glass']],0xabada8,3),
   slate:section([[3.19,0x798395]],0x737778,3),
   slateGlass:section([[1.44,0x798395],[2.49,0xbec4c4,'glass'],[3.19,0x70788c]],0x777f87,3),
-  stoneRib:section([[5.6,0xbcb1a2,'vertical']],0xd8d2c5,2.5,0,1.38),
+  // On a concrete wall as high as the cab window (te6Zs1Dt26g 2499–2511 s).
+  stoneRib:section([[5.9,0xbcb1a2,'vertical']],0xd8d2c5,2.5,0,2.45),
+  cutTiers:section([[2.35,0xb4b0a6,'concrete'],[5.4,0xa9a69e,'concrete']],0xb7b4ab,4),
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
   parapetRib:onParapet([[3.05,0x7c8987,'fluted']],0x8b9795),

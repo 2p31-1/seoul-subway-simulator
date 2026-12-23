@@ -1,10 +1,32 @@
 import {PI,type Batch} from '../geometry.ts'
 import type {signs} from '../signs.ts'
+import {gapAt} from '../way.ts'
 
 // Gwanggyo (D19), the open terminus of the Shinbundang line. Shapes follow the
 // cab video te6Zs1Dt26g 42:06-42:30 and the platform photographs linked in
 // docs/seoul-shinbundang-platforms.md. Heights are estimated from the doors.
 type Signs=ReturnType<typeof signs>
+
+// Ratios of the way from Gwanggyo Jungang, from the mouth of the tunnel to the
+// station yard (te6Zs1Dt26g 2496 to 2513 s).
+const hoops=[.664,.845]
+/** Steel hoops on a low kerb between the two roads of the cutting. */
+export function gwanggyoHoops(b:Batch,a:number,z:number){
+  const c=b.course
+  if(c.line.code!=='Kg')return
+  const at=(code:string)=>c.stations.find(s=>s.stop.code===code)!.d
+  const from=at('D18'),span=at('D19')-from,ends=hoops.map(r=>from+span*r).sort((p,q)=>p-q)
+  const u=Math.max(a,ends[0]),v=Math.min(z,ends[1])
+  if(v-u<.1)return
+  const mid=(d:number)=>gapAt(c,d)/2,tone=0xb9ae9f
+  b.sweep('cement',u,v,[[-.42,-.5],[-.42,-.12],[.42,-.12],[.42,-.5]],0xb0a99b,2,2,mid)
+  for(let d=Math.ceil(u/4.5)*4.5;d<v;d+=4.5){
+    const x=mid(d)
+    for(const s of [-1,1])b.pole('steel',d,x+s*.24,.4,.034,1.04,tone)
+    b.box('steel',d,x,.93,.55,.066,.066,tone)
+    b.box('steel',d,x,.36,.46,.05,.05,tone)
+  }
+}
 
 /** Full-height windows behind two handrails, between square white posts. */
 export function gwanggyoWalls(b:Batch,a:number,z:number,lo:number,hi:number,f:number,steel:number){

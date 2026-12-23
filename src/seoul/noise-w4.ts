@@ -68,7 +68,7 @@ export const rows:NoiseRow[]=[
   // te6Zs1Dt26g 2496–2505 s
   ['Kg','광교중앙','광교',0.664,0.758,1,'concrete'],
   // te6Zs1Dt26g 2508–2517 s
-  ['Kg','광교중앙','광교',0.758,0.875,1,'stepped'],
+  ['Kg','광교중앙','광교',0.758,0.875,1,'cutTiers'],
   // RPyeaOIIqRE 78–91 s
   ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
   // RPyeaOIIqRE 141–165 s

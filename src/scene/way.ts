@@ -36,6 +36,7 @@ import {rigidOcs,tunnelOcs} from './rigid-ocs.ts'
 import {jungangViaduct} from './jungang.ts'
 import {railAbutment,railBank,railCrosshead,railDecks,railFoot,railPierSite,railViaduct,suburbanBank} from './rail-ground.ts'
 import {hanyangSide} from './hanyang-yard.ts'
+import {gwanggyoHoops} from './stations/gwanggyo.ts'
 import {yeojuSide,yeojuYard} from './stations/yeoju-yard.ts'
 import {gyeongwonCuts,gyeongwonRiver,gyeongwonShoulder} from './gyeongwon-river.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
@@ -952,6 +953,7 @@ function trackSpan(b:Batch,a:number,z:number){
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)
   yeojuYard(b,a,z)
+  gwanggyoHoops(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
   if(c.track.han){
