@@ -1056,15 +1056,16 @@ pub struct Upstairs {
     pub st: Platform,
     pub dress: Dress,
     pub labels: Signs,
-    /// The route map, where no wall of the platform carries one.
-    pub map: Option<Sheet>,
+    /// The route map and the posters, painted here where no wall of the
+    /// platform carries them.
+    pub sheets: Vec<Sheet>,
 }
 impl Upstairs {
     pub fn build(&self, c: &Arc<Course>, kit: &Arc<Surfaces>) -> Model {
         let b = Batch::new(c, kit, "Ticket hall").turned(self.hall.turned());
         build_hall(&b, &self.st, &self.hall, &self.dress, &self.labels);
-        if let Some(map) = self.map.as_ref().filter(|map| !kit.has(map.key)) {
-            map.paint(kit);
+        for sheet in self.sheets.iter().filter(|s| b.uses(s.key) && !kit.has(s.key)) {
+            sheet.paint(kit);
         }
         b.finish()
     }
