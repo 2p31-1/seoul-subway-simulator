@@ -2061,7 +2061,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);
     }
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
-    let art = own && own_hall(b, id, &room, &posts);
+    let art = own && own_hall(b, id, &room, &posts, tall);
     if hall.windows.is_none() && !art {
         for (i, &ad) in labels.ads.iter().enumerate() {
             board(gate + 5.6 + i as f64 * 2.1, -1., ad, 1.5, 1.5);
