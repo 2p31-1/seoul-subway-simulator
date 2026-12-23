@@ -45,6 +45,7 @@ pub mod osan_centre;
 pub mod own_halls;
 pub mod platform_furniture;
 pub mod platform_lift;
+pub mod rail_halls;
 pub mod rear_fences;
 pub mod refuge_walls;
 pub mod road_boxes;
