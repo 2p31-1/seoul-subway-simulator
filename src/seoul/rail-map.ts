@@ -1,7 +1,7 @@
 import type {Course,Track} from '../course.ts'
 import type {Dir} from '../lines.ts'
 import {mix} from '../lines.ts'
-import map from '../../native/metal/src/port/data/rail-map.json' with {type:'json'}
+import map from './rail-map.json' with {type:'json'}
 
 // One map of the rails. A road is a line of points [x, z, rail level] in
 // world coordinates, from north to south, and belongs to no service. A

@@ -24,10 +24,8 @@ final class NativeGameView: UIView {
         var faults = 0
         var link: String?
         var links = 0
-        /// What the engine knows about its sound, with the frame counter.
+        /// What the engine knows about its sound, in the debug mode.
         var sound: String?
-        /// Slow frames, quality, heat and memory, at the same time.
-        var meter: String?
     }
     private struct Report: Decodable { var state: State }
     private struct Element: Decodable {
@@ -265,17 +263,15 @@ final class NativeGameView: UIView {
         if before.links != state.links, let link = state.link { onLink?(link) }
         if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
         if before.field != state.field { keyboard.show(state.field) }
-        if (before.sound, before.meter) != (state.sound, state.meter) { tell() }
+        if before.sound != state.sound { tell() }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
     }
 
-    /// How well it runs and the state of the sound below the counter, for
-    /// reports from testers.
+    /// The state of the sound below the readings of the engine, for reports
+    /// from testers.
     private var notice: UILabel?
     private func tell() {
-        let sound = state.sound.map { "\(AudioSession.shared.describe())\n\($0)" }
-        let lines = [state.meter, sound].compactMap(\.self).filter { !$0.isEmpty }
-        guard !lines.isEmpty else {
+        guard let sound = state.sound, !sound.isEmpty else {
             notice?.removeFromSuperview()
             notice = nil
             return
@@ -293,11 +289,11 @@ final class NativeGameView: UIView {
             return label
         }()
         notice = label
-        label.text = lines.joined(separator: "\n")
+        label.text = "\(AudioSession.shared.describe())\n\(sound)"
         let room = bounds.inset(by: safeAreaInsets)
         if AudioSession.hushed { NSLog("SeoulMetal sound: %@", label.text ?? "") }
         let size = label.sizeThatFits(CGSize(width: room.width * 0.6, height: .infinity))
-        label.frame = CGRect(x: room.minX + 12, y: room.minY + 92, width: size.width, height: size.height)
+        label.frame = CGRect(x: room.minX + 12, y: room.minY + (bounds.width > bounds.height ? 150 : 215), width: size.width, height: size.height)
     }
 
     // MARK: Fingers

@@ -4,7 +4,7 @@
 //
 // Follows the OSM ways of the junction south of Geumcheon-gu Office, bends one
 // smooth rail through each road and gives it a level. Writes
-//   native/metal/src/port/data/rail-map.json   roads as [x, z, rail level], north to south
+//   src/seoul/rail-map.json   roads as [x, z, rail level], north to south
 // A service names the roads it runs over, see src/seoul/rail-map.ts.
 // Plan positions are OSM. Levels are estimates, see docs/rail-map.md.
 import {readFileSync,writeFileSync} from 'node:fs'
@@ -154,7 +154,7 @@ const mouths=Object.fromEntries([['gwangmyeong-down',167718880],['gwangmyeong-up
   const p=chain(way)[0],away=roads[name].map(q=>dist(p,q))
   return [name,away.indexOf(Math.min(...away))]
 }))
-writeFileSync(new URL('../../native/metal/src/port/data/rail-map.json',import.meta.url),JSON.stringify({roads,grades,mouths})
+writeFileSync(new URL('../../src/seoul/rail-map.json',import.meta.url),JSON.stringify({roads,grades,mouths})
   .replaceAll('"gyeongbu','\n"gyeongbu').replaceAll('"gwang','\n"gwang').replace(',"grades"',',\n"grades"').replace(',"mouths"',',\n"mouths"').replace(/}$/,'\n}\n'))
 
 // Report the tightest bend and how far the rail leaves the map.

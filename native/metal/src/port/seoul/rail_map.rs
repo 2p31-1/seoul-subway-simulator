@@ -3,7 +3,7 @@
 //! One map of the rails. A road is a line of points in world coordinates,
 //! from north to south, and belongs to no service. A service lists the roads
 //! it runs over, and takes the roads beside it from the same place. Made by
-//! scripts/seoul/rail-map.mjs, see docs/rail-map.md.
+//! scripts/seoul/rail-map.mjs and gwangmyeong-yard.py, see docs/rail-map.md.
 use super::network::{Legs, XY};
 use crate::course::Course;
 use crate::js;
@@ -23,6 +23,11 @@ struct Map {
 }
 static MAP: LazyLock<Map> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/rail-map.json")).expect("rail-map.json"));
+
+/// x, z and rail level along a road, from north to south.
+pub fn road_points(name: &str) -> &'static [[f64; 3]] {
+    &MAP.roads[name]
+}
 
 /// The part of a track that runs over roads of the map.
 #[derive(Clone, Debug, Default, PartialEq)]

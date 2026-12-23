@@ -1,6 +1,7 @@
 //! 웹 `src/scene/post.ts`의 `Film`. 셰이더 원문은 빌드 때 그 파일에서 가져온다.
 use super::{
     gate::Gate,
+    gloss::{Gloss, Lens},
     gpu::{Fill, Gpu, Shape, Values, firm},
     program::{FILM, Params},
     scn::Frame,
@@ -29,6 +30,8 @@ pub struct Film {
     occlusion: g::TextureView,
     pub output: g::Texture,
     resolve: g::RenderPipeline,
+    /// 높은 화질에서만 있다.
+    gloss: Option<Gloss>,
     linear: g::Sampler,
     nearest: g::Sampler,
 }
@@ -174,12 +177,13 @@ impl Film {
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
             output: texture(shown[0], shown[1], g::TextureFormat::Rgba8Unorm, 1),
             resolve: old.filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
+            gloss: (samples > 1).then(|| Gloss::new(device, gate, size, old.and_then(|f| f.gloss.as_ref()))),
             linear: sampler(g::FilterMode::Linear),
             nearest: sampler(g::FilterMode::Nearest),
         }
     }
 
-    pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64) {
+    pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>) {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
         let run = |gpu: &mut Gpu,
                        encoder: &mut g::CommandEncoder,
@@ -206,38 +210,6 @@ impl Film {
                 },
             );
         };
-        let pixel = [1. / w, 1. / h];
-        let [a, b] = &self.glow;
-        let small = [((self.size[0] >> 2).max(1)) as f64, ((self.size[1] >> 2).max(1)) as f64];
-        run(
-            gpu,
-            encoder,
-            "bright",
-            &[("pixel", &pixel)],
-            &[("inputFrame", &self.scene, &self.linear)],
-            a,
-            HDR,
-        );
-        for k in if frame.high { &[0.8, 2.4][..] } else { &[1.5] } {
-            run(
-                gpu,
-                encoder,
-                "blur",
-                &[("delta", &[k / small[0], 0.])],
-                &[("inputFrame", a, &self.linear)],
-                b,
-                HDR,
-            );
-            run(
-                gpu,
-                encoder,
-                "blur",
-                &[("delta", &[0., k / small[1]])],
-                &[("inputFrame", b, &self.linear)],
-                a,
-                HDR,
-            );
-        }
         if frame.high {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
@@ -265,6 +237,48 @@ impl Film {
                 pass.set_bind_group(0, &source, &[]);
                 pass.draw(0..3, 0..1);
             }
+        }
+        // 광택 있는 재질이 보일 때만 비친 것을 더한다.
+        let scene = match (&self.gloss, shine) {
+            (Some(gloss), Some(lens)) if frame.high => {
+                gloss.draw(gpu, encoder, &self.scene, &self.flat_depth, self.size, lens);
+                &gloss.scene
+            }
+            _ => &self.scene,
+        };
+        let pixel = [1. / w, 1. / h];
+        let [a, b] = &self.glow;
+        let small = [((self.size[0] >> 2).max(1)) as f64, ((self.size[1] >> 2).max(1)) as f64];
+        run(
+            gpu,
+            encoder,
+            "bright",
+            &[("pixel", &pixel)],
+            &[("inputFrame", scene, &self.linear)],
+            a,
+            HDR,
+        );
+        for k in if frame.high { &[0.8, 2.4][..] } else { &[1.5] } {
+            run(
+                gpu,
+                encoder,
+                "blur",
+                &[("delta", &[k / small[0], 0.])],
+                &[("inputFrame", a, &self.linear)],
+                b,
+                HDR,
+            );
+            run(
+                gpu,
+                encoder,
+                "blur",
+                &[("delta", &[0., k / small[1]])],
+                &[("inputFrame", b, &self.linear)],
+                a,
+                HDR,
+            );
+        }
+        if frame.high {
             run(
                 gpu,
                 encoder,
@@ -286,7 +300,7 @@ impl Film {
                 ("fx", &[frame.high as u8 as f64]),
             ],
             &[
-                ("frame", &self.scene, &self.linear),
+                ("frame", scene, &self.linear),
                 ("halo", a, &self.linear),
                 ("occlusionMap", &self.occlusion, &self.nearest),
             ],

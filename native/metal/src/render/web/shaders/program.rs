@@ -50,8 +50,11 @@ pub struct Library {
     pub dfg: Lut,
 }
 
-pub static LIBRARY: LazyLock<Library> =
-    LazyLock::new(|| serde_json::from_str(include_str!("three.json")).expect("three.js shaders"));
+pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
+    let mut library: Library = serde_json::from_str(include_str!("three.json")).expect("three.js shaders");
+    super::look::chunks(&mut library.chunks);
+    library
+});
 
 macro_rules! glsl {
     ($($name:literal: $vertex:literal, $fragment:literal;)*) => {
@@ -102,11 +105,12 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
     let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());
-    Some(Source {
+    let found = Source {
         vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
         fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
         defines: found.defines.clone(),
-    })
+    };
+    Some(super::look::source(name, found))
 }
 
 /// 글자열 목록의 해시. 실행할 때마다 같다.

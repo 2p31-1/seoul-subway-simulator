@@ -28,7 +28,7 @@
 
 | 탈선 · 추적 시점 | 탈선 · 결과 창 |
 | --- | --- |
-| ![가운데가 끊어진 차량과 지그재그로 꺾인 1호선 전동차](docs/images/seoul/metal/derail-chase.jpg) | ![도로에 소방차와 구급차가 서 있는 현장과 결과 창](docs/images/seoul/metal/derail-report.jpg) |
+| ![고가 위에서 탈선해 가운데 차량이 찢어진 1호선 전동차](docs/images/seoul/metal/derail-chase.jpg) | ![도로에 소방차와 구급차가 서 있는 현장과 결과 창](docs/images/seoul/metal/derail-report.jpg) |
 
 ![노선도와 계통 카드가 있는 시작 화면](docs/images/seoul/metal/live-select.jpg)
 

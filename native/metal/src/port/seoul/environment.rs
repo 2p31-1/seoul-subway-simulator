@@ -62,6 +62,8 @@ pub struct Preferences {
     pub old_chime: bool,
     /// Leave out the voices, and soften the blows, of a derailment.
     pub quiet_derail: bool,
+    /// Readings for developers, apart from the frame counter.
+    pub debug: bool,
     /// Announcements in writing. None is where a voice is missing.
     pub captions: Option<bool>,
 }
@@ -85,6 +87,7 @@ impl Default for Preferences {
             lefty: false,
             old_chime: false,
             quiet_derail: false,
+            debug: false,
             captions: None,
         }
     }
