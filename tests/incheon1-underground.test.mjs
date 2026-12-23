@@ -34,7 +34,7 @@ for(const dir of [1,-1]){
     assert.deepEqual(middle.map(p=>p.st.stop.code).sort(),isles)
     for(const {st,model,boxes,poles,faces,quads} of all){
       const id=st.stop.code
-      const columns=poles.some(p=>p[4]>.5)||quads.some(q=>q[0]==='square-tile')||boxes.some(p=>p[4]===p[6]&&p[4]>.9&&p[4]<=1&&p[5]>3)
+      const columns=poles.some(p=>p[4]>.5)||quads.some(q=>q[0]==='square-tile'||q[0]==='mosaic-tile')||boxes.some(p=>p[4]===p[6]&&p[4]>.9&&p[4]<=1&&p[5]>3)
       assert.equal(columns,!bare.includes(id),id)
       const plaque=model.labels.plaque
       assert.equal(plaque.height>plaque.width,Number(id.slice(1))>=112&&Number(id.slice(1))<=132,id)

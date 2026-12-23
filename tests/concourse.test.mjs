@@ -187,11 +187,12 @@ test('colours of halls name real stations once',()=>{
       if(k==='atrium'){assert.ok(v>4&&v<6);continue}
       if(k==='stout'){assert.ok(v>.5&&v<=1);continue}
       if(k==='rise'){assert.ok(v>1&&v<4);continue}
+      if(k==='lanes'){assert.ok(Number.isInteger(v)&&v>2&&v<9);continue}
       if(k==='bars'){assert.ok(paint.screen&&v>0&&v<9);continue}
       if(k==='reach'){assert.ok(paint.crown&&v[0]>.2&&v[1]>v[0]&&v[1]<=2.95);continue}
       if(k==='polish'||k==='turn'||k==='eight'||k==='globe'){assert.equal(v,true);continue}
       if(k==='band'){assert.equal(v,'none');continue}
-      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','board','way','lid','foot','crown','screen','over','rail','machine','wave'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','board','way','lid','foot','crown','screen','over','rail','machine','wave','far'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

@@ -13,16 +13,16 @@ const lights:Plan['lamps']=[['disc',2.05,2.1],['disc',2.85,2.8],['disc',4.7,2.1]
 const usual:Plan={wall:'panel',color:0xe1ded9,lamps:lights,ceiling:'panel',floor:'bands'}
 const grey:Plan={wall:'panel',color:0x9c9c99,lamps:[['long',1.7,2.8],['disc',2.7,2.8],['long',4.5,2.8]],ceiling:'panel',floor:'bands'}
 const plans:Record<string,Plan>={
-  S13:{...grey,posts:{kind:'enamel',color:0x989a99,base:0x8f9191}},
+  S13:{...grey,posts:{kind:'enamel',color:0x989a99,base:0xaaadad}},
   S15:{...grey,posts:{kind:'panel',color:0xdcd7d2}},
   S16:{...usual,dado:[.78,0x5a5b5e]},
   S17:{...usual,atlas:true},
   S18:usual,
   S19:usual,
   S20:{...usual,posts:{kind:'panel',color:0xdfdcd9}},
-  S22:{...usual,posts:{kind:'enamel',color:0xe4e3e1,base:0x969792}},
+  S22:{...usual,posts:{kind:'enamel',color:0xe4e3e1,base:0xb4b7b6}},
   S23:usual,
-  S24:{...usual,posts:{kind:'enamel',color:0xe2e1de,base:0x969792}},
+  S24:{...usual,posts:{kind:'enamel',color:0xe2e1de,base:0xb4b7b6}},
   S25:{...usual,atlas:true},
   S26:{...usual,dado:[.78,0xb4b2af],lane:1.75},
   S27:{...usual,atlas:0xd18a2c},

@@ -1,6 +1,6 @@
 import type * as T from 'three'
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,tint,type Batch} from '../geometry.ts'
+import {HALF,PI,tint,type Batch,type Shade} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {stationHall} from '../concourse.ts'
 import {planting} from './hall-garden.ts'
@@ -349,8 +349,12 @@ export const hallSill=(f:number)=>f+steps*rise-.52
 
 // Stairs from one side and a pair of escalators from the other lead to the
 // same landing above. White panels close the space under both flights.
+/** Facing of the block under the stairs where it goes with the wall. */
+export type Flank={color:Shade,/** Material of tiles laid in courses. */tiles?:string,/** Bright strips instead of dark joints. */line?:number}
+// Four courses of a tile picture, .69 m high.
+const course=.1725
 export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:number,at:At,run_:Run,
-  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false,cut=upper,lane=aisle,mixed=false,garden=false,tone=0x4f8f7b){
+  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false,cut=upper,lane=aisle,mixed=false,garden=false,tone=0x4f8f7b,flank?:Flank){
   const lo=lane+.12,hi=width-.12,w=hi-lo,mid=x((lo+hi)/2),hall=f+steps*rise
   const top=-foot+steps*run
   // Where `mixed`, one escalator climbs beside the stairs, along the wall.
@@ -399,29 +403,35 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   const mid0=(lo+hi)/2
   for(const u of [lo-.02,hi+.02]){
     const o=u<mid0?-.016:.016,sill=hall-.34
-    const line=(t:number,v:number,low:number,high:number)=>b.quad('base',p(t,u+o,low),p(v,u+o,low),p(v,u+o,high),p(t,u+o,high),joint)
+    const line=(t:number,v:number,low:number,high:number)=>b.quad('base',p(t,u+o,low),p(v,u+o,low),p(v,u+o,high),p(t,u+o,high),flank?.line??joint)
+    const face=flank&&u<mid0?flank.tiles?tint(0xc9c7c2,1.9):flank.color:white,deep=flank?.line?.045:.016,plain=!flank?.tiles||u>mid0
     // White wall panels fill the flank. The steel stringer is a narrow band.
     for(const [low,high] of [[-foot,top],[start,finish]] as const){
       const slope=(t:number)=>f+(hall-f)*(t-low)/(high-low)
       // With a bay below the landing the panels stop where the flight passes
       // the ceiling.
       const open=garden&&u<mid0,stop=open?low+(high-low)*(roof-f)/(hall-f):high
-      b.quad('paint',p(low,u,f),p(stop,u,f),p(stop,u,open?roof:hall),p(low,u,f+.01),white)
+      b.quad('paint',p(low,u,f),p(stop,u,f),p(stop,u,open?roof:hall),p(low,u,f+.01),face)
       if(open)b.quad('paint',p(stop,u,roof),p(high,u,roof),p(high,u,hall),p(stop,u,roof+.01),white)
       b.quad('steel',p(low,u+o*1.3,f),p(high,u+o*1.3,sill),p(high,u+o*1.3,hall+.12),p(low,u+o*1.3,f+.12),0xb4b6b5)
-      for(let h=.86;h<sill-f;h+=.9){
-        const t=low+(high-low)*(h+.34)/(hall-f)
-        if(!open||f+h+.34<roof)line(t,stop,f+h,f+h+.016)
+      if(!plain&&!open)for(let h=0;h+course<sill-f;h+=course){
+        const t=low+(high-low)*(h+course+.3)/(hall-f)
+        run_(t,high,(d,e)=>b.sweep(flank!.tiles!,d,e,[[x(u+o*.6),f+h],[x(u+o*.6),f+h+course]],flank!.color,.69))
       }
-      for(let q=1.8;q<Math.abs(high-low);q+=1.8){
+      if(plain)for(let h=.86;h<sill-f;h+=.9){
+        const t=low+(high-low)*(h+.34)/(hall-f)
+        if(!open||f+h+.34<roof)line(t,stop,f+h,f+h+deep)
+      }
+      if(plain)for(let q=1.8;q<Math.abs(high-low);q+=1.8){
         const t=high-Math.sign(high-low)*q,k=slope(t)-.34-f
         if(k>.2&&(!open||slope(t)<roof))line(t-.007,t+.007,f,f+k)
       }
     }
     const bay=garden&&u<mid0,base=bay?roof:f
     if(!bay)b.box('granite',at((top+finish)/2),x(u+o*1.4),f+.065,.01,.13,finish-top+3,0x343536)
-    for(let h=.86;h<hall-f;h+=.9)if(f+h>base)line(top,finish,f+h,f+h+.016)
-    b.quad('paint',p(top,u,base),p(finish,u,base),p(finish,u,hall),p(top,u,hall),white)
+    if(plain)for(let h=.86;h<hall-f;h+=.9)if(f+h>base)line(top,finish,f+h,f+h+deep)
+    if(plain||bay)b.quad('paint',p(top,u,base),p(finish,u,base),p(finish,u,hall),p(top,u,hall),face)
+    else run_(top,finish,(d,e)=>b.sweep(flank!.tiles!,d,e,[[x(u),f],[x(u),hall]],flank!.color,.69))
     const hold=mixed&&u>mid0?split-.06:u
     for(const h of [.62,.92])b.rod('steel',p(-foot,hold,f+h),p(top,hold,hall+h),.022,0xd3d5d4)
   }
