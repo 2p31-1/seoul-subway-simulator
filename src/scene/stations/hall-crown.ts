@@ -8,9 +8,10 @@ import {airOutlet} from './platform-form.ts'
 // halo    Dasan and Jangja Lake Park, an oval recess with a lit rim
 // drop    Donggureung, a disc of downlights round the head of one column
 // rings   Amsa History Park, hoops of light under an open black ceiling
+// well    Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights
 // Shapes from photographs, sizes are estimates. See docs/seoul-concourse.md.
-export type Crown='louver'|'halo'|'drop'|'rings'
-export const crowns:readonly Crown[]=['louver','halo','drop','rings']
+export type Crown='louver'|'halo'|'drop'|'rings'|'well'
+export const crowns:readonly Crown[]=['louver','halo','drop','rings','well']
 export type Oval={d:number,x:number,/** Half length and half width. */rd:number,rx:number}
 /** Where the feature lies, halfway between the gates and the exits. */
 export function crownOval(kind:Crown,gate:number,z:number,left:number,right:number):Oval{
@@ -51,7 +52,7 @@ export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:
       b.quad(key,at(u,m(x),up),at(u,x,up),at(v,q,up),at(v,m(q),up),c,tile)
     }
   }
-  if(kind==='louver'||kind==='halo')ring('base',1,-.003,1.13,-.003,panel)
+  if(kind==='louver'||kind==='halo'||kind==='well')ring('base',1,-.003,1.13,-.003,panel)
   if(kind==='louver'){
     ring('paint',1,0,1,.42,color,true)
     disc('base',1,.42,0x16283f)
@@ -70,6 +71,16 @@ export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:
     for(let i=0;i<10;i++){
       const t=Math.PI*(i+.5)/5
       b.pole('lamp',o.d+Math.cos(t)*o.rd*.62,o.x+Math.sin(t)*o.rx*.62,h+.27,.07,.02,0xf2f5ff)
+    }
+  }else if(kind==='well'){
+    ring('paint',1,0,1,.4,color,true)
+    disc('ceiling-panel',1,.4,color,4.8)
+    const grid=(k:string,d:number,x:number,w:number,up:number,c:number)=>
+      b.quad(k,at(d-w,x-w,up),at(d-w,x+w,up),at(d+w,x+w,up),at(d+w,x-w,up),c)
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const d=o.d+i*2.1,x=o.x+j*2.1
+      if(!inOval(o,d,x,-.6))continue
+      grid('steel',d,x,.33,.385,0xc6c9c8);grid('lamp',d,x,.29,.375,0xe8f0ff)
     }
   }else if(kind==='drop'){
     const low=-.3
@@ -93,6 +104,24 @@ export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:
       if(clear(d))hoop(d,x,r)
     }
     for(let x=o.x-o.rx;x<=o.x+o.rx+.1;x+=2.1)b.pipe('steel',o.d-o.rd-9,o.d+o.rd+2,x,h-.16,.05,0x3c3d3f)
+  }
+}
+
+/** A shallow barrel along the hall between its two rows of columns, `rise`
+ * high, with a steel beam and a line of light along both sides. */
+export function barrel(b:Batch,a:number,z:number,left:number,right:number,top:number,rise:number,color:T.Color){
+  const n=14,foot=.26,mid=(left+right)/2,half=(right-left)/2
+  const p=(i:number):[number,number]=>[mid-Math.cos(Math.PI*i/n)*half,top+foot+Math.sin(Math.PI*i/n)**.8*(rise-foot)]
+  // Brighter towards the lamps behind the beams.
+  for(let i=0;i<n;i++)b.sweep('ceiling-panel',a,z,[p(i),p(i+1)],color,1.2,1.5,undefined,()=>2.1+.9*Math.abs(1-(i+.5)/n*2)**2)
+  for(const [x,s] of [[left,1],[right,-1]] as const){
+    b.sweep('steel',a,z,s>0?[[x,top-.12],[x+.06,top-.12],[x+.06,top+foot]]:[[x-.06,top+foot],[x-.06,top-.12],[x,top-.12]],0x8f9193)
+    b.sweep('lamp',a,z,s>0?[[x+.065,top+foot-.06],[x+.065,top+foot]]:[[x-.065,top+foot],[x-.065,top+foot-.06]],0xfff4e2)
+  }
+  const down=b.course.layoutSign(a)>0
+  for(const [d,s] of [[a,1],[z,-1]] as const)for(let i=0;i<n;i++){
+    const [x,h]=p(i),[u,k]=p(i+1),q=[b.coord(d,x,top),b.coord(d,u,top),b.coord(d,u,k),b.coord(d,x,h)] as const
+    if(s>0!==down)b.quad('base',q[0],q[1],q[2],q[3],0xd9d2c4);else b.quad('base',q[3],q[2],q[1],q[0],0xd9d2c4)
   }
 }
 

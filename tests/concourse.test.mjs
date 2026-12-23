@@ -8,8 +8,8 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {coffers,crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
-import {buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
+import {barrel,coffers,crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
+import {alongHall,buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD,withinHall} from '../src/scene/concourse.ts'
 import {lineHall,lineHallKeys} from '../src/scene/stations/line34-halls.ts'
 import * as T from 'three'
 import {hallGarden} from '../src/scene/stations/hall-garden.ts'
@@ -55,7 +55,7 @@ test('the open stairs of lines 7 and 8 lead into the hall beside their escalator
 })
 test('a pair of islands shares one hall with stairs from each, and the Eungam loop has one flight',()=>{
   for(const [route,name,flights] of [['K5','방화',2],['K5','상일동',2],['K6','상월곡',2],['K6','봉화산',2],['K7','수락산',2],['K7','청담',2],['K7','온수',2],
-    ['K6','역촌',1],['K6','불광',1],['K6','독바위',1],['K6','연신내',1],['K6','구산',1]])for(const dir of route==='K6'&&flights===1?[1]:[1,-1]){
+    ['K6','새절',1],['K6','역촌',1],['K6','불광',1],['K6','독바위',1],['K6','연신내',1],['K6','구산',1]])for(const dir of route==='K6'&&flights===1?[1]:[1,-1]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,posts=[],treads=[],box=b.box.bind(b)
     b.add=b.quad=()=>{}
     b.box=(...v)=>{if(v[0]==='base'&&Math.abs(v[6]-.294)<1e-6)treads.push(v[2]);box(...v)}
@@ -106,7 +106,7 @@ test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bunda
   assert.equal(visit('Kh','초월',1).hall,undefined);
 })
 test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
-  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','박촌',2],['Ka','국제업무지구',2],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','박촌',2],['Ka','국제업무지구',2],['Ka','검단호수공원',2],['Ki','신현',2],['Ki','원종',2],['Kb','가정',2],['Kb','모래내시장',2]]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
     b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}
@@ -264,6 +264,9 @@ test('colours of halls name real stations once',()=>{
       if(k==='lights'){assert.ok(['panel','along','line','strip','spot'].includes(v));continue}
       if(['bench','tiled','clean','coffer'].includes(k)){assert.equal(v,true);continue}
       if(k==='turn'||k==='eight'||k==='polish'){assert.equal(v,true);continue}
+      if(k==='arch'){assert.ok(v>.6&&v<2.5);continue}
+      if(k==='pad'){assert.ok(['square','round'].includes(v));continue}
+      if(k==='dadoTop'){assert.ok(v>.3&&v<1.6&&paint.dado);continue}
       if(k==='girth'){assert.ok(v>=.3&&v<=.9);continue}
       if(k==='garden'){assert.ok(['curb','basin'].includes(v));continue}
       if(k==='atrium'){assert.ok(v>4&&v<6);continue}
@@ -426,4 +429,47 @@ test('the sunken ceiling of Godeok closes over the hall between its walls',()=>{
   coffers(b,hall.a,hall.z,hall.gate,hall.left,hall.right,top,new T.Color(0xcfcdbd),(u,v,l,r)=>{assert.ok(v>=u);plain+=(v-u)*(r-l)})
   const n=area.deep/4;assert.ok(n>30);assert.equal(area.flat,n*5)
   assert.ok(plain<(hall.z-hall.a)*(hall.right-hall.left)*.25)
+})
+test('the lamps of a hall reach its far end where the platform below is short',()=>{
+  const {m,st,course:c}=visit('Km','장기',1);m.platform();m.furniture();m.canopy()
+  const hall=stationHall(st),x=(hall.left+hall.right)/2
+  let past=0
+  for(let d=hall.a+3;d<hall.z-3;d+=2){
+    const at=trackD(hall,d),eye=c.place(at,x*c.layoutSign(at),hall.y+1.6)
+    assert.ok(alongHall(st,at));assert.ok(withinHall(c,st,eye,at)>.95)
+    if(Math.abs(at-st.d)>st.half+19)past++
+  }
+  assert.ok(past);assert.ok(!alongHall(st,trackD(hall,hall.z+1)))
+})
+test('Misa and Hanam City Hall have a round recess over the open area and dark stone round their columns',()=>{
+  for(const dir of [1,-1])for(const [name,kind] of [['미사','halo'],['하남시청','well']]){
+    const {m,st}=visit('K5',name,dir);m.platform();m.canopy()
+    const hall=stationHall(st),tall=hall.tall??0,edge=tall?hall.gate+3.4:hall.gate,top=hall.y+2.95+tall
+    const o=crownOval(kind,edge,hall.z,hall.left,hall.right),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit)
+    assert.ok(o.d-o.rd>edge+1.5&&o.d+o.rd<hall.z-1.5&&o.x-o.rx>hall.left+.9,name)
+    const lid=[],pads=[],sweep=b.sweep.bind(b),pole=b.pole.bind(b)
+    b.sweep=(k,u,v,p,...r)=>{if(k==='ceiling-panel'&&p.every(q=>Math.abs(q[1]-top)<.001))lid.push([u,v,p[0][0],p[1][0]]);if(k==='paving-gloss'&&v-u<3)pads.push(p);sweep(k,u,v,p,...r)}
+    b.pole=(k,d,x,y,r,h,...q)=>{if(h<.02&&r>.9)pads.push([d,x]);pole(k,d,x,y,r,h,...q)}
+    buildHall(b,st,hall,m.dress(),m.labels)
+    // The flat ceiling leaves the recess open.
+    assert.ok(lid.length>8&&!lid.some(([u,v,l,r])=>u<o.d&&v>o.d&&l<o.x&&r>o.x),name)
+    assert.ok(pads.length>=6,name)
+  }
+})
+
+test('the barrel of a hall closes against its beams and faces down',()=>{
+  for(const sign of [1,-1]){
+    const sweeps=[],quads=[]
+    const b={course:{layoutSign:()=>sign},coord:(d,x,y)=>new T.Vector3(d,y,x*sign),
+      sweep:(key,u,v,line)=>sweeps.push([key,u,v,line]),quad:(key,...p)=>quads.push(p.slice(0,4))}
+    barrel(b,10,20,-5,5,3,1.5,new T.Color(0xffffff))
+    const panels=sweeps.filter(s=>s[0]==='ceiling-panel').map(s=>s[3])
+    assert.equal(panels[0][0][0],-5);assert.ok(Math.abs(panels.at(-1)[1][0]-5)<1e-9)
+    assert.ok(Math.max(...panels.flat().map(p=>p[1]))<=4.5+1e-9)
+    // The end walls look into the hall from both ends.
+    for(const [p,q,r] of quads){
+      const n=q.clone().sub(p).cross(r.clone().sub(p)).x
+      if(Math.abs(n)>1e-9)assert.equal(Math.sign(n),p.x===10?1:-1)
+    }
+  }
 })
