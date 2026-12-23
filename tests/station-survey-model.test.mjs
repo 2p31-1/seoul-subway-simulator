@@ -28,7 +28,7 @@ test('station finishes address real route and platform pairs and never fall back
         assert.ok(['square','round'].includes(value),key)
         assert.equal(survey.round,value==='round',key)
       }else{
-        if(field==='lights')assert.ok(['line','cross','along','panel','disc'].includes(value),key)
+        if(field==='lights')assert.ok(['line','cross','along','panel','disc','flood'].includes(value),key)
         else assert.ok(['mesh','louver','brace'].includes(field)&&value===true,key)
         assert.equal(survey[field],value,key)
       }
@@ -211,5 +211,16 @@ test('contact shadows of the stair posts end at the edge of a narrow platform',(
     assert.ok(marks.length,id)
     for(const [, ,x, ,w] of marks)
       assert.ok(m.aprons.some(p=>x-w/2>p.left-1e-6&&x+w/2<p.right+1e-6),id)
+  }
+})
+
+test('floodlights hang on both sides of the columns inside the platform',()=>{
+  for(const id of ['K112','K113','K328','K331'])for(const dir of [1,-1]){
+    const {box,sweep,aprons}=outdoor('Kc',id,dir)
+    const lamps=box.filter(([, , , ,w,h,l])=>w===.34&&h===.045&&l===.24)
+    assert.ok(lamps.length>=12,id)
+    for(const [, ,x] of lamps)assert.ok(aprons.some(p=>x>p.left+.3&&x<p.right-.3),id)
+    // No continuous strip remains above the doors.
+    assert.equal(sweep.filter(([key,a,z])=>/lamp$/.test(key)&&z-a>60).length,0,id)
   }
 })

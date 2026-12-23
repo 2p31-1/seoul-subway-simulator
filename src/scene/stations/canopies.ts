@@ -175,7 +175,7 @@ const branch:Record<string,Roof>={
 // Hoegi to Deokso. At Jungnang, Guri and Yangjeong one arch spans all four
 // tracks. The Gyeongchun Line uses the platforms from Hoegi to Mangu.
 const namyangju:Record<string,Roof>={
-  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true,cladding:true},
+  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true,cap:true,cladding:true},
   K119:{h:5.35,shape:vaulted(0,8.5,5.45,.1,1.8),rib:'beam',hung:true,clear:[1,2],wall:5.43,wallPosts:true},
   K120:{h:5,shape:barrel(5.05,.95,.6),rib:'beam'},
   K121:{machines:true,h:4.98,shape:barrel(5.04,.95,.6),rib:'beam'},
@@ -342,12 +342,14 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(stair&&row.cladding)for(const o of [-1.41,1.41]){
         b.pole('base',d,x+s*o,f+1.45,.3,2.9,typeof row.cladding==='number'?row.cladding:survey.postColor??0xded6c9)
         b.pole('steel',d,x+s*o,f+1.46,.304,.018,0x8a8781)
+        const bare=row.cap?paint:row.pipes
+        if(bare!==undefined)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.42,row.h-f-2.9,.42,bare)
         b.pole('base',d,x+s*o,f+.05,.32,.1,0x8f8c86)
       }
       for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0]){
         const top=level(line,post+o)-.2
         if(top>row.h&&!(row.mast&&!stair))b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
-        // Munsan: the green shaft shows above the white casing.
+        // Munsan and Hoegi (3172): the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
         if(row.pipes!==undefined&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.44,row.h-f-2.9,.44,row.pipes)
         if(row.mat!==undefined&&!stair)b.box('base',d,x+s*o,f+.007,1.25,.014,1.25,row.mat)

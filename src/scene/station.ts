@@ -954,7 +954,7 @@ export class Station {
     // through track behind it keeps a plain railing.
     const rail=this.outdoor?this.finish?.through:undefined
     const idle=(x:number,s:number,kind:NonNullable<typeof rail>)=>{
-      const q=x+s*1.05
+      const q=x+s*.62
       if(this.finish?.trail)b.sweep('ribs',this.a,this.z,[[q-.15,f+.009],[q+.15,f+.009]],0xfbd484,.3)
       throughRail(b,[...extensions.flatMap(e=>e.doors),...positions],this.a,this.z,x,s,f,width,kind)
     }
@@ -983,9 +983,10 @@ export class Station {
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
         else if(rail){
           idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)
-          // Seobinggo keeps its red studs along the refuge tracks (24572).
-          if(st.stop.code==='K112')for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])
-            doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),x,s,f,width,this.y,false,false,tactileTint,this.finish?.patch)
+          // Seobinggo keeps its red studs along the refuge tracks (24572),
+          // Mangu, Guksu and Neunggok the yellow ones (26728, 37965, 41488).
+          if(['K112','K121','K132','K321'].includes(st.stop.code))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])
+            doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),x,s,f,width,this.y,this.padded?'single':false,false,tactileTint,this.finish?.patch)
         }
         else if(railedLoop(this.c.line.code,st,this.c.dir,true)||railedLoop(this.c.line.code,st,this.c.dir,false)){
           for(const [x,s,near] of [[extra+edge,1,true],[gap-extra-edge,-1,false]] as const)

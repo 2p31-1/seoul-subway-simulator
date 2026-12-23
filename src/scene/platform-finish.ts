@@ -32,7 +32,7 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:numbe
   /** Separate stools of folded steel sheet instead of a bench. */
   stools?:boolean
   /** Barrier on the platform edge where no train stops. */
-  through?:'rail'|'glass'|'mesh',
+  through?:'rail'|'bars'|'glass'|'mesh',
   /** A yellow tactile line runs inside the railing where no train stops. */
   trail?:boolean,
   /** Drinks machine of this colour and a glazed bottle bank by the wall. */
@@ -78,7 +78,7 @@ export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
 
 /** Bent tube rails beside a track where no train stops. Each length stops short of the
  * door positions, where the platform is left open. s points inwards. */
-export function throughRail(b:Batch,doors:readonly number[],start:number,end:number,edge:number,s:number,f:number,width:number,kind:'rail'|'glass'|'mesh'){
+export function throughRail(b:Batch,doors:readonly number[],start:number,end:number,edge:number,s:number,f:number,width:number,kind:'rail'|'bars'|'glass'|'mesh'){
   const x=edge+s*.21,steel=0xa9adad,at=[...doors].sort((p,q)=>p-q)
   // Carry the same rhythm to both ends of the platform.
   while(at[0]-4.9>start)at.unshift(at[0]-4.9)
@@ -97,6 +97,13 @@ export function throughRail(b:Batch,doors:readonly number[],start:number,end:num
     if(z-a>2.4)b.pole('steel',(a+z)/2,x,f+.58,.021,1.14,steel)
     if(kind==='rail')continue
     tube(a,z,.17,.014)
+    if(kind==='bars'){
+      // Upright bars between two tubes at Neunggok and Mangu (27939, 26728).
+      const n=Math.round((z-a)/.17)
+      tube(a,z,1.02,.012)
+      for(let k=1;k<n;k++)b.box('steel',a+(z-a)*k/n,x,f+.595,.018,.85,.018,steel)
+      continue
+    }
     b.sweep('paint',a+.05,z-.05,[[x,f+.2],[x,f+1.08]],kind==='glass'?0xb9cfc6:0x86b79a)
   }
 }
