@@ -54,10 +54,16 @@ export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,s
   // space between them and the walkway follows its centre.
   if(gapAt(b.course,a)>4.3||gapAt(b.course,z)>4.3)
     b.sweep('cement',a,z,[[-1,-.31],[1,-.31]],0xc4cad2,2.4,2.5,mid,undefined,false,d=>Math.max(.1,mid(d)-1.7))
+  // The coaches need more room on a bend, where the walkway gets narrower
+  // (Jt-wJk5vgaQ shows such a step between Jiseok and Eojeong).
+  const c=b.course,pivot=c.lengthOfCar*.348,sweep=((c.lengthOfCar/2)**2-pivot**2)/2
+  const bend=(d:number)=>Math.max(...[-4,0,4].map(o=>Math.abs(c.curvature(Math.min(c.length,Math.max(0,d+o))))))
+  const half=(d:number)=>Math.min(.36,Math.max(.1,mid(d)-c.line.train.width/2-.045-sweep*bend(d)))
+  const wide=(d:number)=>half(d)/.36
   for(const [p,q] of walkwayRuns(b.course,a,z)){
-    b.sweep('cement',p,q,[[-.36,-.31,.6],[-.36,.5],[.36,.5],[.36,-.31,.6]],0xc6ccd0,2,2.5,mid)
-    for(const d of [p,q])if(d>a&&d<z)b.box('cement',d,mid(d),.095,.72,.81,.05,0xc6ccd0)
-    for(const s of [-1,1])b.sweep('paint',p,q,[[s*.3-.025,.504],[s*.3+.025,.504]],0xcdb95e,1,2.5,mid)
+    b.sweep('cement',p,q,[[-.36,-.31,.6],[-.36,.5],[.36,.5],[.36,-.31,.6]],0xc6ccd0,2,2.5,mid,undefined,false,wide)
+    for(const d of [p,q])if(d>a&&d<z)b.box('cement',d,mid(d),.095,half(d)*2,.81,.05,0xc6ccd0)
+    for(const s of [-1,1])b.sweep('paint',p,q,[[s*.3-.025,.504],[s*.3+.025,.504]],0xcdb95e,1,2.5,mid,undefined,false,wide)
   }
   crossovers(b,a,z,railCentre(b.course.line.train.gauge))
   depotTriangle(b,a,z,railCentre(b.course.line.train.gauge))
