@@ -1,4 +1,5 @@
 import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {bankScrub} from './stations/bank-scrub.ts'
 import {darkCut,flatHeadwall,hillLift,openShoulder,orangeArch} from './stations/bubal-arch.ts'
 import {roadBox} from './stations/road-boxes.ts'
 import {openFields,walledCut} from './stations/sindun.ts'
@@ -656,6 +657,7 @@ export function viaduct(b:Batch,a:number,z:number){
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))return
       if(suburbanBank(b,a,z,side,x0))return
+      bankScrub(b,a,z,side,x0)
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))

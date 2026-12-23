@@ -298,6 +298,8 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
     gyeonguiBank(b,a,z,side,axis,margin)
     return true
   }
+  // The Gyeonggang Line has its own scrub on the ground (bank-scrub.ts).
+  if(b.course.line?.code==='Kh')return false
   // Brambles on the cut slope outside the fence. Leave access to the
   // drainage walk and avoid shrubs poking through acoustic glazing.
   // Sample in fixed slots from the same station in both directions.
