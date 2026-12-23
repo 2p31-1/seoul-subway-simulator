@@ -102,7 +102,7 @@ function openAir(line:string,code:string,name:string){
 }
 const crossings:Record<string,[number,number]>={
   '용산 노량진':[.309,.72],'강변 잠실나루':[.19,.78],'당산 합정':[.17,.71],
-  '팔당 운길산':[.8,.92],'운길산 양수':[.21,.74],
+  '운길산 양수':[.21,.74],
   // OSM ways 634647642 / 273311554 and 634647657 / 591313380 include
   // the dry approach. Allow for spans() extending each end by 20.4 m
   // and stop short of the nearer tunnel mouth on the reverse track.
@@ -418,6 +418,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       if(line.code==='Kh'&&marks){
         if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.0054,...marks.slice(1)]
         if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.9742]
+      }
+      // The bores beside Sinchon reach the platform ends on the road to Seoul
+      // Station. Daylight is kept along the platforms, as on the other road.
+      if(line.code==='KcS'&&marks){
+        if(labels[j].code==='P314'&&marks[0]===1)marks=[0,0,...marks.slice(1)]
+        if(next.code==='P314'&&marks.length%2===0)marks=marks.slice(0,-1)
       }
       const endState=outside[j+1]?0:1
       if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){

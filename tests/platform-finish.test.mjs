@@ -25,12 +25,12 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads','line'].includes(value),key)
-      else if(field==='patch')assert.equal(value,true,key)
+      else if(field==='patch'||field==='lead'||field==='trail')assert.equal(value,true,key)
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='slab'||field==='drum')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='stripes')assert.ok(value.length>1&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
-      else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
+      else if(field==='through')assert.ok(['rail','bars','glass','mesh'].includes(value),key)
       else if(field==='vending')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='hoops'||field==='collar')assert.equal(value,true,key)
       else if(field==='bandHeight')assert.ok(value>.3&&value<3.3,key)
@@ -312,7 +312,7 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
 test('Korail door studs follow the photographs on every platform edge',()=>{
   // Strip with red studs, strip with yellow doors, yellow pads. Refuge
   // islands used to lose the strip on the edge next to the main track.
-  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,2]])for(const dir of [1,-1]){
+  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
     const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
     const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
@@ -333,4 +333,33 @@ test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stre
   for(const id of ['X101','X102','X103','X105','X106'])assert.equal(platformFinish('Ko',id,1).guide,false,id)
   for(const id of ['K217','K243','K244','K245','K271'])assert.equal(platformFinish('Kd',id,1).guide,false,id)
   assert.ok(!orangePads('K4','K251'))
+})
+
+// 유도블록은 계단에 가까운 문 하나에서 시작해 계단 앞에서 끝난다.
+test('ribbed slabs lead from one door of each edge to the head of the stairs',()=>{
+  for(const [route,ids] of Object.entries({Kc:['K115','K120','K122','K123','K134','K319','K324','K328'],Kf:['P129','P139'],Kj:['U114','U123']}))
+    for(const id of ids)for(const dir of [1,-1]){
+      const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+      const st=course.stations.find(p=>p.stop.code===id),ribs=[],cross=[]
+      const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+      m.batch.add=()=>{};m.batch.quad=key=>key==='ribs'&&cross.push(key)
+      m.batch.sweep=(key,a,z,line)=>key==='ribs'&&z-a<9&&ribs.push({a,z,x:(line[0][0]+line.at(-1)[0])/2})
+      m.platform();m.platformDoors()
+      const name=[route,id,dir].join('/')
+      assert.ok(cross.length>=2&&cross.length===ribs.length,name)
+      for(const r of ribs){
+        assert.ok(m.aprons.some(p=>r.x-.15>p.left+1&&r.x+.15<p.right-1),name)
+        assert.ok(st.d-r.z>6.9&&st.d-r.z<17&&r.z>r.a,name+' '+(st.d-r.z))
+      }
+    }
+})
+
+// 청평처럼 두 섬 사이 본선에 서는 역에서 타는 쪽 가장자리에 난간이 서 있었다.
+test('trains between two islands never face a railing at the boarding edge',()=>{
+  for(const [route,ids] of Object.entries({Kf:['K121','P132','P137'],Kc:['K112','K128','K324'],Kh:['K415','K418'],K4:['444']}))
+    for(const id of ids)for(const dir of [1,-1]){
+      const {m}=furnish(route,id,dir)
+      assert.equal(m.st.siding,'inner',route+id)
+      assert.deepEqual(m.aprons.map(p=>p.fence),[0,0],route+id)
+    }
 })

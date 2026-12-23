@@ -1448,14 +1448,14 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     // Directional door lintels include the adjacent station numbers.
     // Keep the fare gates and exit arrows on the suspended signs.
     if(hongikRail){
-      p.fillStyle='#414851';p.fillRect(0,0,768,128)
+      p.fillStyle='#74716f';p.fillRect(0,0,768,128)
       p.fillStyle='#43a5a1';p.fillRect(0,116,768,12)
       badge(p,282,50,22,s.code,'#43a5a1')
       label(p,name,402,39,44,173,white)
       label(p,english(s),402,81,21,178,white,500)
       for(const [station,o] of [[prev,-side],[next,side]] as const){
         if(!station)continue
-        const x=384+o*246,hue=station===next?white:'#b2b8bd'
+        const x=384+o*246,hue=station===next?white:'#a5a29f'
         badge(p,x-55,55,15,station.code,'#43a5a1')
         label(p,station.name,x+9,41,28,96,hue)
         label(p,english(station),x+9,75,17,103,hue,500)

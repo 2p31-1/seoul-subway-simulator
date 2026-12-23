@@ -138,3 +138,18 @@ test('tall panes line both sides from Daerim to the Sindorim portal, open over t
     for(const t of [.37,.52])assert.deepEqual(at(t),[])
   }
 })
+
+test('the Gyeongui-Jungang line has the walls of the tracks it shares with Gyeongchun trains',()=>{
+  for(const dir of [1,-1]){
+    const kc=course('Kc',dir,dir>0?'왕십리':'양원'),kf=course('Kf',dir,dir>0?'청량리':'신내')
+    const at=(c,name)=>c.stations.find(p=>p.stop.name===name).d
+    // From 700 m past Cheongnyangni to 400 m past Jungnang.
+    for(let u=700;u<3450;u+=50){
+      const see=c=>{
+        const d=at(c,'회기')+dir*(u-1326)
+        return barriers(c,d-1,d+1).map(r=>r.side*c.layoutSign(d)*dir+r.style).sort()
+      }
+      assert.deepEqual(see(kc),see(kf),dir+' '+u)
+    }
+  }
+})

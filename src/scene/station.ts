@@ -8,7 +8,7 @@ import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,orangePads,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,slabRoute,type Finish} from './platform-finish.ts'
+import {bucketSeats,columnHead,doorwayMarks,guideWay,finishPitch,floorFinish,orangePads,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,slabRoute,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,stripeFlank,wallHalf} from './stations/centre-wall.ts'
 import {leanDepth,leanWall} from './stations/lean-wall.ts'
 import {stairWalls} from './stations/stair-walls.ts'
@@ -26,6 +26,8 @@ import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
+import {wheelchairMark} from './stations/sinnae.ts'
+
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiGates,uiOpening} from './stations/ui-gates.ts'
 import {liftShaft,platformLift} from './stations/platform-lift.ts'
@@ -100,7 +102,7 @@ const landmarks:Record<string,number[]>={
 }
 // Drink machines against the platform wall of the Gyeongui Line below ground.
 // The Gajwa pair is a red coffee machine and a yellow one.
-const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
+const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K313:[0xa9adb1,0xa9adb1],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
 // Photos of these side platforms show a single tactile line, by the doors.
 const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
@@ -576,7 +578,11 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(this.finish?.trail&&(left===wall||right===farWall)){
+        const x=left===wall?left+.95:right-.95
+        b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+      }
+      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!this.finish?.lead&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){
@@ -861,10 +867,17 @@ export class Station {
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
         const orange=!!this.outdoor&&orangePads(this.c.line.code,st.stop.code)
         const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
+        const own=this.c.line.code==='K9'&&st.stop.code==='901'||this.c.line.code==='Kh'&&this.outdoor
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(orange)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded?'single':this.finish?.doors==='line'&&'line',false,tactileTint,this.finish?.patch)
-        else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
+        if(this.c.line.code.startsWith('Kf')&&st.stop.code==='P122')wheelchairMark(b,positions[3],edgeX,s,f)
+        if(open&&this.finish?.lead){
+          const p=this.aprons.find(p=>edgeX+s>p.left&&edgeX+s<p.right),well=stairWells(this.c,st)[0]
+          const from=edgeX+s*((this.padded?.754:.792)+(this.finish.patch?.304:0))
+          if(p)guideWay(b,positions,from,wellCentre(this.c,st,p.left,p.right),well?well.d-7.52:st.d-9.07,f)
+        }
+        if(!own&&!open&&this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
         if(uLineHall(this.c.line.code,st.stop.code)){
           const outer=Math.max(...this.aprons.map(p=>s>0?p.right-edgeX:edgeX-p.left))
@@ -957,8 +970,11 @@ export class Station {
     // Trains stop at one face of each island. The edge of the loop or the
     // through track behind it keeps a plain railing.
     const rail=this.outdoor?this.finish?.through:undefined
-    const idle=(x:number,s:number,kind:NonNullable<typeof rail>)=>
+    const idle=(x:number,s:number,kind:NonNullable<typeof rail>)=>{
+      const q=x+s*.62
+      if(this.finish?.trail)b.sweep('ribs',this.a,this.z,[[q-.15,f+.009],[q+.15,f+.009]],0xfbd484,.3)
       throughRail(b,[...extensions.flatMap(e=>e.doors),...positions],this.a,this.z,x,s,f,width,kind)
+    }
     if(this.isle)pattern(sidingAt(this.c,st.d)+edge,1,false)
     else if(st.siding==='beside')pattern(gapAt(this.c,st.d)+edge,1,false)
     if(st.siding==='outer'||st.siding==='middle'){
@@ -984,9 +1000,10 @@ export class Station {
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
         else if(rail){
           idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)
-          // Seobinggo keeps its red studs along the refuge tracks (24572).
-          if(st.stop.code==='K112')for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])
-            doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),x,s,f,width,this.y,false,false,tactileTint,this.finish?.patch)
+          // Seobinggo keeps its red studs along the refuge tracks (24572),
+          // Mangu, Guksu and Neunggok the yellow ones (26728, 37965, 41488).
+          if(['K112','K121','K132','K321'].includes(st.stop.code))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])
+            doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),x,s,f,width,this.y,this.padded?'single':false,false,tactileTint,this.finish?.patch)
         }
         else if(railedLoop(this.c.line.code,st,this.c.dir,true)||railedLoop(this.c.line.code,st,this.c.dir,false)){
           for(const [x,s,near] of [[extra+edge,1,true],[gap-extra-edge,-1,false]] as const)

@@ -36,13 +36,17 @@ type Roof={
   forks?:boolean
   // A colour here sets the casing apart from the post above it.
   cladding?:boolean|number
+  // Dark pipes bundled round the post above the casing.
+  pipes?:number
+  // Dark square stone set in the floor round each column.
+  mat?:number
   booth?:number
   // Depth of the pipe lattice between the columns, along and across.
   girder?:number
   // Square stone under the foot of each column.
   block?:number
   // Drink machines on the platform.
-  machines?:boolean|'red'|'amber'|[number,number]
+  machines?:boolean|'red'|'amber'|number[]
   // Columns stand in the outside wall and leave the platform clear.
   wallPosts?:boolean
   // Lamp posts that end below the roof, and a blue rail along the wall.
@@ -127,9 +131,9 @@ const gyeongchun:Record<string,Roof>={
 }
 // Jungang Line from Dosim to Jipyeong, same reading.
 const jungang:Record<string,Roof>={
-  K127:{h:5.7,shape:({far})=>[[.95,7.95],[3.9,7.75],[far-3.2,7.2],[far-1.7,5.75],[far+.1,6.15]],rib:'beam',hung:true,crown:0x9c8f7e,sky:[0,5.4],clear:[4],soffit:[3,0xdcc9ae],wall:6.1,wallPosts:true,raking:true},
+  K127:{machines:[0xaeb1bb,0xaeb1bb],h:5.7,shape:({far})=>[[.95,7.95],[3.9,7.75],[far-3.2,7.2],[far-1.7,5.75],[far+.1,6.15]],rib:'beam',hung:true,crown:0x9c8f7e,sky:[0,5.4],clear:[4],soffit:[3,0xdcc9ae],wall:6.1,wallPosts:true,raking:true},
   K128:{h:5,shape:barrel(5.05,1.12,.6),rib:'truss',sky:[5,2.6],booth:0xb4c6c4},
-  K129:{h:5.35,shape:bent(6.02,5.6,6.02,.8),rib:'beam',sky:[0,2.4],limbs:true,pair:.78,windbreak:0x7fb79c},
+  K129:{machines:[0xc3c6c7],h:5.35,shape:bent(6.02,5.6,6.02,.8),rib:'beam',sky:[0,2.4],limbs:true,pair:.78,windbreak:0x7fb79c},
   K130:{machines:true,h:4.98,shape:barrel(5.02,.95,.6),rib:'beam',booth:0x24508e},
   K131:{h:4.98,shape:barrel(5.02,.9,.6),rib:'beam'},
   K132:{machines:true,h:4.98,shape:barrel(5.02,.72,.6),rib:'beam'},
@@ -138,28 +142,28 @@ const jungang:Record<string,Roof>={
   K135:{machines:true,h:4.98,shape:barrel(5.04,1,.7),rib:'beam',booth:0xb9c6c6},
   K136:{h:4.98,shape:barrel(5.02,.86,.6),rib:'beam',booth:0x2a5f9e},
   K137:{h:4.98,shape:barrel(5.04,1,.6),rib:'beam'},
-  K138:{h:4.98,shape:barrel(5.02,.9,.6),rib:'beam',cone:0x9b9da8}
+  K138:{booth:0xb9c6c6,h:4.98,shape:barrel(5.02,.9,.6),rib:'beam',cone:0x9b9da8}
 }
 // Gyeongui Line from Munsan to Goksan. The Seohae Line calls at the last
 // four and shares their platforms.
 const gyeongui:Record<string,Roof>={
   K335:{machines:true,booth:0xb9c6c6,h:5.05,shape:nave(-.22),rib:'beam',pair:true,cap:true,cladding:true},
   K334:{machines:[0xb3202a,0xe6e2cf],h:5.05,shape:barrel(5.08,.62,.7),rib:'beam',cladding:true},
-  K333:{machines:true,h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true},
-  K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0,cladding:0xd3c4b0},
+  K333:{machines:true,h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true,pipes:0x3d3835},
+  K331:{machines:[0xbfc3c6,0xd08a30],h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0,cladding:0xd3c4b0},
   K330:{machines:true,h:5.25,shape:bent(6,5.45,6,.7),rib:'beam',limbs:true},
   K329:{machines:true,h:5.15,shape:bent(5.24,5.86,5.24,.6),rib:'beam'},
-  K328:{machines:[0xe0b21e,0x8e9396],h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
-  K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:0xd4d6d0},
+  K328:{mat:0x45484b,machines:[0xe0b21e,0x8e9396],h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
+  K327:{machines:[0xe6e2bf,0xc3c6c7],h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:0xd4d6d0},
   K326:{machines:true,h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam',pair:true,cladding:true},
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
-  K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',cladding:true,booth:0x9cc0ba},
+  K324:{machines:[0xc3c6c7,0x9fa3ab],h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',cladding:true,booth:0x9cc0ba},
   K323:{h:5.1,shape:bent(5.72,5.24,5.72,.6),rib:'beam'},
   // An arch between the two rows of columns, flat wings outside them (355).
-  K322:{machines:true,h:5.3,shape:nave(0),rib:'beam',pair:true,cladding:true},
+  K322:{booth:0x9fb0b4,machines:true,h:5.3,shape:nave(0),rib:'beam',pair:true,cladding:true},
   K321:{h:5.1,shape:bent(5.98,5.24,5.98,.6),rib:'beam',sky:[0,2.6],tint:0xe2e3d2},
-  K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
-  K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true,girder:.95,booth:0x9fb0b4},
+  K320:{booth:0xa8b4b6,h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
+  K319:{machines:[0x8d9396,0x8d9396],h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true,girder:.95,booth:0x9fb0b4},
   K318:{h:4.98,shape:barrel(5.04,.72,.6),rib:'beam',cladding:true,booth:0x93a4a8},
   K317:{h:5.35,shape:bent(5.62,6.05,5.62,.7),rib:'beam',limbs:true,foot:.1,pair:1.5,sky:[1,4.2],tint:0x4db4d8,wave:0x8dd3f4,booth:0x2a6fae},
   K316:{machines:true,h:5.05,shape:bent(5.2,5.62,5.2,.7),rib:'beam',limbs:true,cladding:true}
@@ -171,12 +175,12 @@ const branch:Record<string,Roof>={
 // Hoegi to Deokso. At Jungnang, Guri and Yangjeong one arch spans all four
 // tracks. The Gyeongchun Line uses the platforms from Hoegi to Mangu.
 const namyangju:Record<string,Roof>={
-  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true,cladding:true},
+  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true,cap:true,cladding:true},
   K119:{h:5.35,shape:vaulted(0,8.5,5.45,.1,1.8),rib:'beam',hung:true,clear:[1,2],wall:5.43,wallPosts:true},
   K120:{h:5,shape:barrel(5.05,.95,.6),rib:'beam'},
   K121:{machines:true,h:4.98,shape:barrel(5.04,.95,.6),rib:'beam'},
   K122:{machines:true,h:5.05,shape:bent(5.62,5.22,5.62,.6),rib:'beam',polished:true,booth:0xb9c6c6},
-  K123:{h:5.3,shape:vaulted(0,8.45,5.42,.1,1.8),rib:'beam',hung:true,clear:[2,3,4],wall:5.4,wallPosts:true},
+  K123:{machines:[0xc9cccd,0xdad9d4],booth:0x5c8f7c,h:5.3,shape:vaulted(0,8.45,5.42,.1,1.8),rib:'beam',hung:true,clear:[2,3,4],wall:5.4,wallPosts:true},
   K124:{machines:true,h:5.05,shape:barrel(5.08,1.15,.6),rib:'beam'},
   K125:{machines:true,h:5.2,shape:vaulted(0,8.2,5.32,.1,1.8),rib:'beam',hung:true,open:4,wall:5.3,wallPosts:true,booth:0x2b4f86},
   K126:{machines:true,h:5.1,shape:({near,far,post})=>[[near-.6,5.98],[(near+post)/2-.2,5.8],[post-.65,5.32],[post+.65,5.32],[(far+post)/2+.2,5.8],[far+.6,5.98]],rib:'beam',clear:[1,2,4,5],tint:0x0a704f,cladding:true}
@@ -325,6 +329,17 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         for(const t of [.36,.68])b.rod('paint',p(t-.004),p(t+.004),.362,0x8d9193)
         b.box('base',d+o,centre(d+o)+s*(foot-.04),f+.3,.92,.6,.92,0xb3aea6)
       }
+      // Rooms and machines share the column row; where the columns stand in the
+      // wall they back onto it (#36221, #37831, #38017).
+      const mid=d+pitch/2,row0=centre(mid)+s*post,back=(q:number)=>row.wallPosts?centre(mid)+s*(far-q):row0
+      if(row.booth!==undefined&&(i===5||i===bays-6)&&Math.abs(mid-access)>11)
+        waitingRoom(b,mid,back(1.12),f,row.booth)
+      if(row.machines&&i===bays-7&&Math.abs(mid-access)>11)
+        if(typeof row.machines==='string')kiosk(b,mid,row0,f,row.machines==='amber')
+        else{
+          const paint=Array.isArray(row.machines)?row.machines:[0xb9bec1,0xe0dcae]
+          vendors(b,mid,back(.62),f,-s,paint.length,paint)
+        }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
       // At Yadang and Mangu square panels box in the columns beside the
@@ -338,13 +353,17 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(stair&&row.cladding)for(const o of [-1.41,1.41]){
         b.pole('base',d,x+s*o,f+1.45,.3,2.9,typeof row.cladding==='number'?row.cladding:survey.postColor??0xded6c9)
         b.pole('steel',d,x+s*o,f+1.46,.304,.018,0x8a8781)
+        const bare=row.cap?paint:row.pipes
+        if(bare!==undefined)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.42,row.h-f-2.9,.42,bare)
         b.pole('base',d,x+s*o,f+.05,.32,.1,0x8f8c86)
       }
       for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0]){
         const top=level(line,post+o)-.2
         if(top>row.h&&!(row.mast&&!stair))b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
-        // Munsan: the green shaft shows above the white casing.
+        // Munsan and Hoegi (3172): the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
+        if(row.pipes!==undefined&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.44,row.h-f-2.9,.44,row.pipes)
+        if(row.mat!==undefined&&!stair)b.box('base',d,x+s*o,f+.007,1.25,.014,1.25,row.mat)
         if(row.cladding&&!stair){
           const stone=typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1
           b.pole('base',d,x+s*o,f+1.45,.37,2.9,stone)
@@ -469,11 +488,6 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         b.rod('paint',at(d,end,-.45),at(d,end,6.75),.1,paint)
         b.rod('paint',at(d,far+.1,6.05),at(d,end+.3,6.75),.055,paint)
       }
-      if(row.booth!==undefined&&(i===5||i===bays-6)&&Math.abs(d+pitch/2-access)>11)
-        waitingRoom(b,d+pitch/2,centre(d+pitch/2)+s*post,f,row.booth)
-      if(row.machines&&i===bays-7&&Math.abs(d+pitch/2-access)>11)
-        if(typeof row.machines==='string')kiosk(b,d+pitch/2,centre(d+pitch/2)+s*post,f,row.machines==='amber')
-        else vendors(b,d+pitch/2,centre(d+pitch/2)+s*post,f,-s,2,Array.isArray(row.machines)?row.machines:[0xb9bec1,0xe0dcae])
     }
     if(row.mast)for(const [u,v] of spans){
       const q=far-.62,n=Math.ceil((v-u)/2.1)
@@ -501,10 +515,17 @@ export function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
 }
 
 // Drink and snack machines side by side, without the operators' marks.
-export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2,paint=[0x2f7d4b,0xd9d5bf]){
+export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2,paint=[0x2f7d4b,0xd9d5bf],cabinet=false){
   for(let k=0;k<count;k++){
     const o=[-.62,.62][k],color=paint[k]
     b.box('paint',d+o,x,f+.93,.78,1.84,1.14,color)
+    if(cabinet&&k===0){
+      // Stock cabinet: a print over a plain door with a flush handle.
+      b.box('paint',d+o,x+s*.395,f+1.42,.02,.5,.92,0x8fa9b5)
+      b.box('steel',d+o,x+s*.392,f+1.11,.02,.02,1.1,0x8a8f92)
+      b.box('rubber',d+o+.45,x+s*.395,f+.93,.02,.22,.05,0x2e3338)
+      continue
+    }
     b.box('light',d+o-.12,x+s*.395,f+1.24,.02,.98,.74,0xdfe6e4)
     for(let i=0;i<3;i++)b.box('base',d+o-.12,x+s*.408,f+.98+.29*i,.012,.13,.66,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
     b.box('rubber',d+o-.12,x+s*.4,f+.4,.02,.2,.62,0x22262a)

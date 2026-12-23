@@ -173,7 +173,16 @@ export function geumneung(s:Site,labels:Labels){
 }
 
 /** Haengsin: stone blocks round a glazed corner drum, two signs on the roof. */
-export function haengsin(s:Site,labels:Labels){
+export function haengsin(site:Site,labels:Labels){
+  // Written as seen from the square (#19026, #38550), with u to the right.
+  // The tracks towards Jipyeong run to the left there.
+  const s:Site={...site,
+    at:(u,v,y)=>site.at(-u,v,y),
+    box:(key,u,...rest)=>site.box(key,-u,...rest),
+    quad:(color,...p)=>site.quad(color,...p.map(([u,v,y])=>[-u,v,y] as [number,number,number]).reverse()),
+    rod:([u,v,y],[i,j,k],r,color)=>site.rod([-u,v,y],[-i,j,k],r,color),
+    sign:(key,u,...rest)=>site.sign(key,-u,...rest)
+  }
   const front=8,stone=0xd8cdbd
   s.box('base',4,0,6.6,34,2*front,14.6,stone)
   joints(s,4,front+.02,34,.4,13.6,1.1)

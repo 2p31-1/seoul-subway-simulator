@@ -24,6 +24,9 @@ const gyeongui:Ends[]=[
   [-16817,-24045,-17907,-22261], // 월롱
   [-18061,-22178,-18824,-21485], // 금촌
   [-18647,-20269,-18513,-19987], // 금릉
+  [-18275,-18736,-18289,-18698], // 금릉
+  [-16818,-31322,-16819,-31272], // 문산
+  [-16197,-26150,-16254,-25979], // 파주 광탄천로
   [-14780,-7169,-14768,-7142], // 대곡
 ]
 const anchors:Record<string,Ends[]>={
@@ -113,14 +116,19 @@ const anchors:Record<string,Ends[]>={
     ...gyeongui,
     [-10954,-5025,-10780,-4859], // 강매
     [-10665,-4779,-10532,-4709], // 강매
+    [15486,-4386,15505,-4392], // 구리 미금로
     [18101,-5364,18169,-5343], // 백운천교 도농
     [19021,-4448,19044,-4415], // 도농
     [19599,-3116,19610,-3089], // 양정
     [19660,-2980,19674,-2953], // 양정
     [19990,-2608,20080,-2545], // 양정
+    [20692,-2123,20708,-2112], // 덕소로
+    [20948,-1945,21005,-1904], // 월문천
     [22288,-844,22327,-698], // 도심
     [22461,-226,22477,-179], // 도심
     [22989,1148,23001,1176], // 도심
+    // The valley east of the long bore is a bank with one road under it.
+    [28824,957,28844,967], // 운길산로
     [29060,1085,29271,1205], // 팔당
     [29406,1280,29686,1437], // 운길산
     [30605,1964,30642,1986], // 운길산
@@ -129,13 +137,18 @@ const anchors:Record<string,Ends[]>={
     [35061,4703,35190,4906], // 신원
     [35740,5605,35836,5658], // 신원
     [38293,5264,38403,5248], // 국수
+    [45138,7652,45154,7677], // 오빈 마유산로
+    [49739,10690,49769,10695], // 양평
+    [57232,9654,57280,9690], // 용문 송현천
   ],
   KcS:[
     ...gyeongui,
     [-10619,-4789,-10514,-4728], // 강매
     [-5453,-244,-5374,-200], // 가좌
+    [-4401,292,-4387,307], // 가좌 연희로
   ],
   KcD:[
+    [-20565,-35787,-20606,-35790], // 임진강
     [-21202,-35921,-21925,-36128], // 678444619 임진강
   ],
   // The Suin Line outside the shared Ansan section, split at the platforms.
@@ -432,8 +445,12 @@ export function suburbanBank(b:Batch,a:number,z:number,side:number,outer:Axis){
   }
   const shift=spread?(d:number)=>outer(d)+side*1.72*(1-spread(d)):outer
   const shoulder:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[5.9,-3.32,.52]]
-  b.sweep('stone',a,z,side===1?shoulder:shoulder.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse(),
-    0x988b75,2.15,2.5,shift,undefined,false,spread)
+  const mirror=(points:ProfilePoint[])=>side===1?points:points.map(([x,y,k])=>[-x,y,k] as ProfilePoint).reverse()
+  // On the Gyeongui-Jungang and Gyeongchun lines grass and scrub begin at
+  // the edge of the path beside the ballast (60723, 60636, 60701).
+  const green=/^K[cf]/.test(c.line.code)
+  b.sweep('stone',a,z,mirror(green?shoulder.slice(0,3):shoulder),0x988b75,2.15,2.5,shift,undefined,false,spread)
+  if(green)b.sweep(bankSurface(b),a,z,mirror([[3.06,-.48,.9],[4.8,-1.64,.96],[5.9,-3.32]]),0xffffff,23,2.5,shift,light,false,spread)
   const axis=(d:number)=>shift(d)+side*5.9*(spread?.(d)??1)
   const ends=railDecks(c).flatMap(p=>[p.a,p.z]).filter(d=>d>a-23&&d<z+23)
   const stretch=(d:number)=>{
@@ -581,6 +598,15 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
       from=r
     }
   }else full(a,z)
+  // Swept slabs cast no shadow. Blocks hidden inside it darken the ground below,
+  // which otherwise shows the sleepers alone as stripes.
+  if(!platform){
+    const n=Math.ceil((z-a)/6),l=(z-a)/n
+    for(let i=0;i<n;i++){
+      const d=a+(i+.5)*l
+      b.box('cement',d,centre(d),-1.37,width(d)-.2,.3,l+.02,0xb7b6af)
+    }
+  }
   if(shed)shedGirders(b,a,z,platform,left,right)
   else if(!platform)eastGirders(b,a,z,left,right)
   const deck=railDecks(c).find(p=>(a+z)*.5>=p.a&&(a+z)*.5<p.z)

@@ -823,8 +823,16 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     }
     const h=dome?dome.at(center)-.34:gull?gull.at(center+w*.36,center,w/2)-.16:sinchon?sinchonCeiling:bosan?6.23:hannam?5.4:own?own.h:light?5.9:cover?cover.hang:wings?valley-.3:arch?5.52:roof
     const tube=unlitByDay(b.course.line.code)?'canopy-lamp':'lamp'
+    // Cheongnyangni: pairs of short tubes across the ceiling as well (#4223).
+    // Their pitch is an estimate.
+    if(lobby)for(let d=a+3.6;d<z-2;d+=7.2){
+      if(Math.abs(d-access)<8)continue
+      for(const o of [-.68,.68])b.box(tube,d,center+o,h-.05,.16,.06,1.2,0xdce8f9)
+    }
     if(!bosan&&!light&&!sinchon)for(const s of cheonmasan?[fence||1]:[-1,1]){
       const x=center+s*(w/2-1.08)
+      // Single floodlights on the columns, see below.
+      if(survey.lights==='flood')continue
       if(!cheonmasan)b.sweep('steel',a,z,[[x-.11,h-.27],[x-.11,h-.18],[x+.11,h-.18],[x+.11,h-.27]],0x83878b)
       if(survey.lights==='line')b.sweep(tube,a,z,[[x-.072,h-.267],[x-.072,h-.314],[x+.072,h-.314],[x+.072,h-.267]],0xdce8f9)
       else for(let d=a+1.5;d<z-1;d+=2.95){
@@ -895,6 +903,17 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.72,.34,1.24,-fence*HALF)
       }
       const croft=undercroft(b.course,st),off=Math.abs(d-access)
+      // White floodlights look down on both sides of each column under the
+      // roof at Seobinggo, Hannam, Jungnang, Gangmae, Yadang and Geumchon
+      // (32697, 4750, 30435, 30283, 19367, 32941), and on the pipes at Ungilsan (33555).
+      if(survey.lights==='flood'&&!stairBay)for(const s of own?.wallPosts?[fence||1]:[-1,1]){
+        // Without columns they stand out from the posts of the outer wall.
+        const foot=own?.wallPosts?(s<0?left:right)-s*.1:center
+        const lamp=foot+(own?.wallPosts?-s:s)*Math.min(.95,w/2-.7),y=Math.min(h-.42,f+3.35)
+        b.box('steel',d,lamp,y+.045,.4,.05,.3,0xb9bdbf)
+        b.box(tube,d,lamp,y,.34,.045,.24,0xf2f5ff)
+        b.box('steel',d,(lamp+foot)/2,y+.085,Math.abs(lamp-foot),.035,.04,0x8d9295)
+      }
       // White drums carry the station building over the platforms of Oido.
       const drums=!stairBay&&off<24&&b.course.line.code==='K4'&&st.stop.code==='456'
       const clear=high===36&&Math.abs(d-st.d)<high||croft&&off>6.1&&off<croft+.3||drums
@@ -1004,11 +1023,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(stairBay||i===bays-1)continue
       if(gull&&!fence&&gull.plan.room!==undefined&&Math.abs(d+pitch/2-gullRoomAt(b.course,st))<6)continue
       if(b.course.line.code==='Kc'&&['K112','K113','K115'].includes(st.stop.code)&&Math.abs(d+pitch/2-access)>13){
-        // Glass waiting room and drink machines, photographed on each
-        // platform. Their places along it are estimates.
+        // Glass waiting room, a grey drink machine and its stock cabinet
+        // (#39928, #39947, #39957). Their places along it are estimates.
         // Either gives way to the stairs and takes the next free bay.
         if(i>=5&&!roomed){waitingRoom(b,d+pitch/2,center,f,0xa8bcc0);roomed=true}
-        else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)}
+        else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side,2,[st.stop.code==='K113'?0xd8d0b4:0xc3c6c7,0xb4b8bb],true)}
       }
       const mid=d+pitch/2
       if(cover?.booth&&fence&&i===bays-5){

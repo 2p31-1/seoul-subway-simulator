@@ -16,13 +16,15 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',/** Every third column is painted in the first colour with upright bands of the others in turn. */stripes?:string[],/** A stout round column stands at the foot of the stairs, with a painted hoop in this colour. */drum?:string,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',/** Every third column is painted in the first colour with upright bands of the others in turn. */stripes?:string[],/** A stout round column stands at the foot of the stairs, with a painted hoop in this colour. */drum?:string,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,lead?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',stripes?:string[],drum?:string,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, yellow pads without a strip,
    * or a strip that stays yellow. */
   doors?:'studs'|'pads'|'line',
   /** A second row of yellow slabs behind the studs of every door. */
-  patch?:boolean,wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
+  patch?:boolean,
+  /** Ribbed slabs from the door nearest the stairs to their first step. */
+  lead?:boolean,wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
@@ -30,7 +32,9 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',stripes?:stri
   /** Separate stools of folded steel sheet instead of a bench. */
   stools?:boolean
   /** Barrier on the platform edge where no train stops. */
-  through?:'rail'|'glass'|'mesh',
+  through?:'rail'|'bars'|'glass'|'mesh',
+  /** A yellow tactile line runs inside the railing where no train stops. */
+  trail?:boolean,
   /** Drinks machine of this colour and a glazed bottle bank by the wall. */
   vending?:string,
   /** Two polished steel hoops round tiled columns. */
@@ -83,7 +87,7 @@ export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
 
 /** Bent tube rails beside a track where no train stops. Each length stops short of the
  * door positions, where the platform is left open. s points inwards. */
-export function throughRail(b:Batch,doors:readonly number[],start:number,end:number,edge:number,s:number,f:number,width:number,kind:'rail'|'glass'|'mesh'){
+export function throughRail(b:Batch,doors:readonly number[],start:number,end:number,edge:number,s:number,f:number,width:number,kind:'rail'|'bars'|'glass'|'mesh'){
   const x=edge+s*.21,steel=0xa9adad,at=[...doors].sort((p,q)=>p-q)
   // Carry the same rhythm to both ends of the platform.
   while(at[0]-4.9>start)at.unshift(at[0]-4.9)
@@ -102,6 +106,13 @@ export function throughRail(b:Batch,doors:readonly number[],start:number,end:num
     if(z-a>2.4)b.pole('steel',(a+z)/2,x,f+.58,.021,1.14,steel)
     if(kind==='rail')continue
     tube(a,z,.17,.014)
+    if(kind==='bars'){
+      // Upright bars between two tubes at Neunggok and Mangu (27939, 26728).
+      const n=Math.round((z-a)/.17)
+      tube(a,z,1.02,.012)
+      for(let k=1;k<n;k++)b.box('steel',a+(z-a)*k/n,x,f+.595,.018,.85,.018,steel)
+      continue
+    }
     b.sweep('paint',a+.05,z-.05,[[x,f+.2],[x,f+1.08]],kind==='glass'?0xb9cfc6:0x86b79a)
   }
 }
@@ -616,8 +627,9 @@ const white:DoorFinish={head:0xf0f1ee,frame:0xe4e5e1,glass:0x6f7d7c}
 // Ui-Sinseol Line: charcoal head over a lime strip, white frames and a red
 // bar on smoked glass at all thirteen stations.
 const lime:DoorFinish={head:0x4a5156,frame:0xe0e2e1,glass:0x6d787c,strip:.105,bar:0xb23a40}
-// Gyeongui Line below ground: grey head, near-black frames, smoked glass.
-const smoked:DoorFinish={head:0x7b8187,frame:0x474b50,glass:0x6a7577}
+// Gyeongui Line below ground: satin grey head and posts, smoked glass
+// (205, 5245, 4887, 5263).
+const smoked:DoorFinish={head:0xa9aaad,frame:0x8b8d90,glass:0x5f686a}
 const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Byeollae extension: warm grey frames around dark glass. */
 const taupe:DoorFinish={head:0xe4e0da,frame:0xb3aaa2,glass:0x5d666b}
@@ -709,6 +721,19 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
     }
     b.box('steel',at,x,(top+.1+y)/2,.045,y-top-.1,.045,0x34373a)
   })
+}
+
+/** Ribbed slabs run from the studs of one door across the platform, turn at a
+ * studded plate and end at the stairs. Only the door just ahead of the stairs
+ * has them. Which door it is on site is an estimate (docs/seoul-station-survey.md). */
+export function guideWay(b:Batch,doors:readonly number[],from:number,x:number,to:number,f:number,tone:number|T.Color=tactileTint){
+  const door=Math.max(...doors.filter(d=>d<to-.5)),side=Math.sign(x-from),h=f+.018
+  if(!Number.isFinite(door)||Math.abs(x-from)<.4)return
+  const turn=x-side*.15
+  b.quad('ribs',b.coord(door-.15,from,h),b.coord(door+.15,from,h),b.coord(door+.15,turn,h),b.coord(door-.15,turn,h),tone,.3)
+  b.sweep('bumps',door-.15,door+.15,[[x-.15,h],[x+.15,h]],tone,.3)
+  b.sweep('ribs',door+.15,to,[[x-.15,h],[x+.15,h]],tone,.3)
+  return door
 }
 
 // Halls of Incheon Line 1 whose photographs show the lamps in the floor. The
