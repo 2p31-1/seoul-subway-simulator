@@ -18,8 +18,8 @@
 | `glaze` | 청록이나 갈색이 도는 유리. 첫 색은 지붕, 둘째 색은 옆 유리이다. | 8 |
 | `visor` | 입구 위로 솟은 유리 상자와 앞으로 내민 유리 차양 | 2 |
 | `gate` | 앞쪽 돌기둥 둘이 받치는 두꺼운 지붕 | 2 |
-| `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 56 |
-| `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 140 |
+| `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 57 |
+| `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 146 |
 
 높이와 굵기는 사진 속 사람과 계단에 견준 추정이다. 청록 표지의 꼭대기는 약 4.0 m, 검은 표지는 약 3.8 m, 돌기둥은 약 1.5 m, 난간 위는 약 1.5 m, 금속 지붕의 아랫면은 약 2.6 m, 돌기둥 지붕의 앞 끝은 약 3.1 m로 두었다. 표지 기둥은 출구 옆이나 앞에 빈 보도가 있을 때만 세우며, 실제로 선 쪽과 다를 수 있다.
 
@@ -451,3 +451,9 @@
 | 원시 | 1 | 단 3, 에스컬레이터 둘, 폭 4.8 m | [사진](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Entrance_1.jpg) |
 | 원시 | 2 | 단 3, 에스컬레이터 둘, 폭 4.4 m | [사진](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Entrance_2.jpg) |
 | 송도달빛축제공원 | 1 | 단 4, 계단과 에스컬레이터, 폭 4.8 m | [사진](https://commons.wikimedia.org/wiki/File:Songdo_Moonlight_Festival_Park_Station_exit_1.jpg) |
+| 캠퍼스타운 | 1 | 단 3, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Campus_Town_Station_20150304_140303.jpg) |
+| 센트럴파크 | 4 | 단 3, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Central_Park_Stn._Exit_4.jpg) |
+| 인천시청 | 8 | 단 3, 폭 5.4 m | [사진](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EC%8B%9C%EC%B2%AD%EC%97%AD_8%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC.jpg) |
+| 동춘 | 1 | 단 1, 폭 5.6 m | [사진](https://commons.wikimedia.org/wiki/File:Dongchun_Stn._Exit_1.jpg) |
+| 동수 | 1 | 단 3, 폭 3.4 m | [사진](https://commons.wikimedia.org/wiki/File:%EB%8F%99%EC%88%98%EC%97%AD_1%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC.jpg) |
+| 석천사거리 | 2 | 단 1, 계단과 에스컬레이터, 폭 4.6 m | [사진](https://commons.wikimedia.org/wiki/File:%EC%84%9D%EC%B2%9C%EC%82%AC%EA%B1%B0%EB%A6%AC%EC%97%AD_2%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC_%EC%95%BC%EA%B0%84.jpg) |
