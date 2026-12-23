@@ -57,6 +57,12 @@ test('turnouts are where the scene lays its switches',()=>{
   assert.deepEqual(turnoutsBetween(south,geumjeong-260,geumjeong+260).map(t=>[Math.sign(t.frog-geumjeong),Math.sign(t.toe-t.frog),t.side]),[[-1,-1,1],[1,1,1]])
   const four=trip('K4','금정').course,shared=four.stations.find(s=>s.stop.name==='금정').d
   assert.equal(turnoutsBetween(four,shared-260,shared+260).length,0)
+  // The EverLine: two crossovers at Samga, and the depot roads only from the
+  // track to Everland.
+  for(const [dir,count] of [[1,4],[-1,2]]){
+    const c=trip('Kk','초당',dir).course,samga=c.stations.find(s=>s.stop.name==='삼가').d
+    assert.equal(turnoutsBetween(c,samga-420,samga+420).length,count)
+  }
   // A plain double track underground, and trains on rubber tyres.
   assert.deepEqual(turnoutsBetween(trip('K8','천호').course,0,40000),[])
   // The middle roads at Banghwa and Sangil-dong join at the ends of the islands.

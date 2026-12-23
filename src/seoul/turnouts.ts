@@ -2,6 +2,7 @@ import type {Course} from '../course.ts'
 import {mix,smoothstep} from '../lines.ts'
 import {scissorsAxes} from '../scene/gaehwa.ts'
 import {geumjeongThrough} from '../scene/geumjeong.ts'
+import {everlineAxes} from '../scene/stations/everline-yard.ts'
 import {hanyangOuter,hanyangSide} from '../scene/hanyang-yard.ts'
 import {incheonStart} from '../scene/incheon-terminal.ts'
 import {oryuAxes} from '../scene/oryu-yard.ts'
@@ -29,8 +30,8 @@ export interface Turnout{
 
 // Offsets of the roads beside the player's. Some are drawn by modules of their
 // own: the loops at Hanyang Univ. at Ansan, the yards at Oryu-dong and
-// Seongsu, the points outside Gaehwa, the through tracks at Geumjeong and the
-// sidings which come from the map. Those are only drawn in part. `whole` asks
+// Seongsu, the points outside Gaehwa, the through tracks at Geumjeong, the
+// crossovers of the EverLine and the sidings which come from the map. Those are only drawn in part. `whole` asks
 // for all of their length.
 type Axes=(d:number,whole?:boolean)=>number[]
 function around(c:Course,a:number,z:number):Axes{
@@ -39,7 +40,7 @@ function around(c:Course,a:number,z:number):Axes{
     const out=yongsanNorthRoads(c,d)??roadAxes(c,d,false)
     const loop=hanyangSide(c,d,-1)
     if(loop)out.push(hanyangOuter(c,d)-loop)
-    out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...geumjeongThrough(c,d),...seongsuLinks(c,d))
+    out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...geumjeongThrough(c,d),...everlineAxes(c,d),...seongsuLinks(c,d))
     // way.ts lays the mapped sidings in the open, clear of the platforms and
     // of the terminal at Incheon.
     const st=c.nearest(d)

@@ -10,6 +10,7 @@ use crate::scene::geumjeong::geumjeong_through;
 use crate::scene::hanyang_yard::{hanyang_outer, hanyang_side};
 use crate::scene::incheon_terminal::incheon_start;
 use crate::scene::oryu_yard::oryu_axes;
+use crate::scene::stations::everline_yard::everline_axes;
 use crate::scene::turnout::{platform_reach, rail_centre};
 use crate::scene::verge::verge_land;
 use crate::scene::way::depot_lead;
@@ -36,8 +37,8 @@ pub struct Turnout {
 
 // Offsets of the roads beside the player's. Some are drawn by modules of their
 // own: the loops at Hanyang Univ. at Ansan, the yards at Oryu-dong and
-// Seongsu, the points outside Gaehwa, the through tracks at Geumjeong and the
-// sidings which come from the map. Those are only drawn in part. `whole` asks
+// Seongsu, the points outside Gaehwa, the through tracks at Geumjeong, the
+// crossovers of the EverLine and the sidings which come from the map. Those are only drawn in part. `whole` asks
 // for all of their length.
 fn axes(c: &Course, joins: &[Join], d: f64, whole: bool) -> Vec<f64> {
     let mut out = yongsan_north_roads(c, d).unwrap_or_else(|| road_axes(c, d, false));
@@ -49,6 +50,7 @@ fn axes(c: &Course, joins: &[Join], d: f64, whole: bool) -> Vec<f64> {
     out.extend(scissors_axes(c, d));
     out.extend(depot_lead(c, d));
     out.extend(geumjeong_through(c, d).into_iter().flatten());
+    everline_axes(c, d, &mut out);
     seongsu_links(c, d, &mut out);
     if joins.is_empty() {
         return out;
