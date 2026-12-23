@@ -1,3 +1,5 @@
+import {nameStrip} from './stations/canopies.ts'
+import {escalatorPair,escalators} from './stations/escalators.ts'
 import type {Course,Platform} from '../course.ts'
 import type {signs} from './signs.ts'
 import {type Batch,PI,HALF,random} from './geometry.ts'
@@ -44,6 +46,8 @@ export function board(b:Batch,text:string,sub:string){
 // access bridge and both stair wells in the middle by default.
 function stair(b:Batch,st:Platform,x:number,f:number,dir:number,labels:Signs){
   const top=7.17,cap=gyeongwonAccess(b.course,st)!+dir*7.8
+  const pair=escalatorPair(b.course.line.code,st.stop.code)
+  if(pair!==undefined)return escalators(b,x,f,labels.exit,f+3.6,cap-dir*14.4,top,dir,pair)
   const tread=(top-f)/38,step=.383
   for(let j=0;j<38;j++){
     const d=cap-dir*(j+.5)*step
@@ -289,6 +293,8 @@ function wangsimni(b:Batch,st:Platform,f:number,labels:Signs,aprons:Apron[]){
       b.box('rubber',d,center(d),f+.07,1.14,.14,1.34,0x2b2d2f)
       b.box('base',d,center(d),f+1.2,1.14,.07,1.34,0x3f4346)
       for(const y of [2.05,2.95,3.85])b.box('base',d,center(d),f+y,1.064,.012,1.264,0x73787b)
+      // Blue name strips look along the platform (33998).
+      if(labels.upright)for(const o of [-1,1])nameStrip(b,labels.upright,d,center(d),f+2.45,.632,o,true)
       if(q===mid){
         b.box('base',d+2.6,center(d),f+.48,1.04,.11,2.61,0x977055)
         for(const v of [1.63,3.63])b.box('steel',d+v,center(d),f+.21,.93,.432,.17,steel)

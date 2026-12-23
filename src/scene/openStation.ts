@@ -78,6 +78,7 @@ import {canopies,canopyWires,nameStrip,pairOf,stationRoof,vendors,waitingRoom,li
 import {undercroft} from './stations/undercroft.ts'
 import {cheonmasanBrace,cheonmasanCeiling,cheonmasanWall,windowBays} from './stations/cheonmasan.ts'
 import {refugeWall} from './stations/refuge-walls.ts'
+import {escalatorPair,escalators} from './stations/escalators.ts'
 import {cheongnyangni,cheongnyangniFloor,cheongnyangniHall,hallDeck} from './stations/cheongnyangni.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
@@ -848,6 +849,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(survey.lights==='flood')continue
       if(!cheonmasan)b.sweep('steel',a,z,[[x-.11,h-.27],[x-.11,h-.18],[x+.11,h-.18],[x+.11,h-.27]],0x83878b)
       if(survey.lights==='line')b.sweep(tube,a,z,[[x-.072,h-.267],[x-.072,h-.314],[x+.072,h-.314],[x+.072,h-.267]],0xdce8f9)
+      // Single tubes with a gap of their own length (26726, 4780, 4746).
+      else if(survey.lights==='dash')for(let d=a+1.2;d<z-1;d+=2.3)b.box(tube,d,x,h-.29,.144,.047,1.24,0xdce8f9)
       else for(let d=a+1.5;d<z-1;d+=2.95){
         if(survey.lights==='disc')b.pole(tube,d,x,h-.29,.19,.047,0xdce8f9)
         else if(survey.lights==='cross')b.box(tube,d,x,h-.29,1.32,.047,.144,0xdce8f9)
@@ -1359,8 +1362,10 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
   const climb=gwanggyo||arexSurface(b.course,st)&&b.course.dir<0?-1:1
   const base=(gwanggyo?d:st.d)-climb*7.8,top=hub?8.2:7.62,w=2.14
   const n=Math.ceil((top-f)/.163),pitch=14.4/n
-  // Goksan has a pair of escalators instead (5774).
-  if(/^KcS?$/.test(b.course.line.code)&&st.stop.code==='K323')return escalators(b,x,f,labels,roof,base,top,climb)
+  // Goksan, Unjeong and Cheongnyangni have a pair of escalators instead
+  // (5774, 20626, 42003).
+  const pair=escalatorPair(b.course.line.code,st.stop.code)
+  if(pair!==undefined)return escalators(b,x,f,labels.exit,roof,base,top,climb,pair)
   for(let j=0;j<n;j++){
     const d=base+climb*j*pitch,h=(j+1)*(top-f)/n
     b.box('cement',d,x,f+h/2,w,h,pitch+.006,0x959491)
@@ -1379,36 +1384,6 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
   b.box('base',base-climb*.67,x,f+2.41,2.35,.601,.174,0x162434)
   b.face(labels.exit,base-climb*.77,x,f+2.41,2.29,.55,climb===1?0:PI)
   b.box('bumps',base-climb*1.1,x,f+.011,w,.024,.33)
-}
-
-/** Two escalators side by side, black balustrades and rubber rails. */
-function escalators(b:Batch,x:number,f:number,labels:Signs,roof:number,base:number,top:number,climb:number){
-  const run=14.4,n=Math.ceil((top-f)/.2),pitch=run/n,at=(t:number)=>base+climb*t
-  for(const k of [-1,1]){
-    const q=x+k*.55
-    for(let j=0;j<n;j++){
-      const h=(j+1)*(top-f)/n
-      b.box('steel',at(j*pitch),q,f+h-.09,.78,.18,pitch+.006,0x33373a)
-      b.box('steel',at(j*pitch)-climb*pitch*.46,q,f+h+.002,.78,.012,.03,0x9b9f9f)
-    }
-    b.box('steel',at(-.75),q,f+.012,.8,.024,1.3,0x8f9494)
-  }
-  for(const u of [-1.02,0,1.02]){
-    const wide=u?.1:.2
-    b.rod('cement',b.coord(at(0),x+u,f-.1),b.coord(at(run),x+u,top-.1),.32,0x6f7274,.36)
-    b.quad('rubber',b.coord(at(-.6),x+u,f+.1),b.coord(at(run),x+u,top+.1),b.coord(at(run),x+u,top+.86),b.coord(at(-.6),x+u,f+.86),0x2c3135)
-    b.quad('rubber',b.coord(at(run),x+u,top+.1),b.coord(at(-.6),x+u,f+.1),b.coord(at(-.6),x+u,f+.86),b.coord(at(run),x+u,top+.86),0x2c3135)
-    b.rod('rubber',b.coord(at(-1),x+u,f+.88),b.coord(at(run),x+u,top+.9),.045,0x141618,wide*.6)
-    b.box('steel',at(-.75),x+u,f+.42,wide,.84,.62,0x8d9292)
-  }
-  // A slim post with a push plate guards each side of the foot.
-  for(const o of [-1,1]){
-    b.box('chrome',at(-1.75),x+o*1.12,f+.5,.14,1,.12,0xc6c9c9)
-    b.box('steel',at(-2.1),x+o*.8,(roof+f+2.41)/2,.048,roof-f-2.41,.048,0x899393)
-  }
-  b.box('base',at(-2.1),x,f+2.41,2.35,.601,.174,0x162434)
-  b.face(labels.exit,at(-2.2),x,f+2.41,2.29,.55,climb===1?0:PI)
-  b.box('bumps',at(-2.35),x,f+.011,1.9,.024,.6)
 }
 
 export function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean,look?:HallLook,upper?:Hall){

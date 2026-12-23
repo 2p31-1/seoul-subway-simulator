@@ -7,7 +7,7 @@ type Fixtures={
   brace?:boolean
   louver?:boolean
   mesh?:boolean
-  lights?:'line'|'cross'|'along'|'panel'|'disc'|'flood'
+  lights?:'line'|'cross'|'along'|'panel'|'disc'|'flood'|'dash'
   /** The row over the doors is one unbroken strip, whatever the others are. */
   edgeStrip?:boolean
 }
