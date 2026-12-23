@@ -52,6 +52,17 @@ test('the narrow part of a platform has its own rows of lamps',()=>{
   }
 })
 
+test('a barrel vault covers only the narrow end of Gasan',()=>{
+  const {m,sweeps}=ceiling('K7','746',1),h=m.floor+m.form.height,step=m.form.jut[0]
+  const vaults=sweeps.filter(s=>s.key==='base'&&s.points.length===13&&s.z-s.a>10)
+  assert.equal(vaults.length,2)
+  for(const v of vaults){
+    assert.ok(Math.abs(Math.min(Math.abs(v.a),Math.abs(v.z))-step)<.01)
+    assert.ok(v.points.every(p=>p[1]>=h-.001&&p[1]<m.y+.2))
+  }
+  assert.ok(!sweeps.some(s=>s.points.every(p=>Math.abs(p[1]-h)<.001&&p[0]<-m.edge-1.5)&&s.z>step+1&&s.z-s.a>5))
+})
+
 test('cross beams hang over the walkway with a tube under each',()=>{
   for(const id of ['813','815','817'])for(const dir of [1,-1]){
     const {m,lamps}=ceiling('K8',id,dir),tag=id+' '+dir
