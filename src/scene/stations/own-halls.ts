@@ -1,4 +1,5 @@
-import {HALF,PI,random,type Batch} from '../geometry.ts'
+import {HALF,PI,type Batch} from '../geometry.ts'
+import {disc} from './nine-ceiling.ts'
 
 // What the ticket halls of the Gimpo Goldline and of the airport railway below
 // ground have of their own: ceilings, heads of the columns and works of art on
@@ -11,7 +12,11 @@ type Skip=(d:number,x:number)=>boolean
 /** A column: distance, side, radius and height. */
 export type Post=[d:number,x:number,r:number,h:number]
 
-const chance=(seed:number)=>random(seed)()
+// The first draws of neighbouring seeds hardly differ, so mix the bits first.
+const chance=(seed:number)=>{
+  let n=Math.imul(seed+1,0x9e3779b1);n=Math.imul(n^n>>>15,0x85ebca6b)
+  return ((n^n>>>13)>>>0)/4294967296
+}
 const wood=0xb98a5c,bright=0xf3f7fb
 
 /** Shaft that changes its radius, given as [height, radius] from the bottom. */
@@ -34,6 +39,14 @@ function ribbon(b:Batch,key:string,from:number,to:number,h:number,width:number,m
   }
 }
 
+/** Small round lamps scattered over the whole ceiling, except where `taken`. */
+function downlights(b:Batch,{left,right,a,z,top}:Room,taken:Skip){
+  const wide=right-left,n=Math.round(wide/2),m=Math.round((z-a)/2.1)
+  for(let i=0;i<m;i++)for(let k=0;k<n;k++){
+    const d=a+(z-a)*(i+.5)/m,x=left+wide*(k+.5+(i%2?.22:-.22))/n
+    if(!taken(d,x))disc(b,'lamp',d,x,top-.012,.1,0xf6f8ff)
+  }
+}
 /** Ceilings. Returns where the ordinary lamps are left out. */
 export function ownCeiling(b:Batch,id:string,{left,right,a,z,gate,top}:Room):Skip|undefined{
   const mid=(left+right)/2,wide=right-left
@@ -66,6 +79,16 @@ export function ownCeiling(b:Batch,id:string,{left,right,a,z,gate,top}:Room):Ski
     for(const s of [-1,1])ribbon(b,'strip',a+.5,z-.4,top-.03,.28,d=>middle(d)+s*1.75,bright)
     return (d,x)=>Math.abs(x-middle(d))<2.2
   }
+  if(id==='G106'){
+    // Sau: square lamps between the unbroken rows. 30577, 30578.
+    const n=Math.max(3,Math.round(wide/3.4))
+    for(let d=a+1.4,i=0;d<z-.8;d+=2.6,i++)for(let k=0;k<n-1;k++){
+      const x=left+wide*(k+1)/n
+      b.sweep('steel',d-.34,d+.34,[[x-.34,top-.006],[x+.34,top-.006]],0xc6c9c8)
+      b.sweep('strip',d-.29,d+.29,[[x-.29,top-.012],[x+.29,top-.012]],bright)
+    }
+    return undefined
+  }
   if(id==='G105'){
     // Geolpo Bukbyeon: glass panes in slanting bays between pale beams. 43628.
     const p=gate-2.5,q=Math.min(z-1.2,gate+9),half=Math.min(3.9,wide*.32)
@@ -84,7 +107,16 @@ export function ownCeiling(b:Batch,id:string,{left,right,a,z,gate,top}:Room):Ski
     for(let x=left+.25;x<r;x+=.27)b.sweep('light',p,q,[[x,top-.004,.5],[x,top-.14],[x+.09,top-.14],[x+.09,top-.004,.5]],0x7d6750)
     for(let x=left+1.6;x<r;x+=2.16)b.sweep('strip',p,q,[[x+.11,top-.05],[x+.24,top-.05]],0xfff4e2)
     b.sweep('light',p,q,[[left,top-.002],[r,top-.002]],0x4d443b)
-    return (d,x)=>d>p-.4&&d<q+.4&&x<r+.4
+    downlights(b,{left,right,a,z,gate,y:0,top},(d,x)=>d>p-.4&&d<q+.4&&x<r+.4)
+    return ()=>true
+  }
+  if(id==='A09'){
+    // The cargo terminal: round lamps all over, and two rows of long ones
+    // over the middle. 24881, 24889.
+    const near=(x:number)=>[-1,1].some(s=>Math.abs(x-mid-s*1.5)<.45)
+    downlights(b,{left,right,a,z,gate,y:0,top},(_,x)=>near(x))
+    for(const s of [-1,1])for(let d=a+1.2;d<z-1.4;d+=1.9)b.sweep('strip',d,d+1.3,[[mid+s*1.5-.09,top-.015],[mid+s*1.5+.09,top-.015]],bright)
+    return ()=>true
   }
   if(id==='A042'){
     // Magongnaru: a lit cove follows the wall. 43722, 43724.
@@ -99,7 +131,7 @@ export function ownCeiling(b:Batch,id:string,{left,right,a,z,gate,top}:Room):Ski
 
 /** Shafts, reliefs and counters. True where the wall on the right is taken,
  * so that no advertisements hang there. */
-export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:readonly Post[]):boolean{
+export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:readonly Post[],tall=0):boolean{
   const u=gate+4.5,v=z-5.1,mid=(u+v)/2,long=v-u,face=right-.03
   const slab=(key:string,low:number,high:number,out:number,color:number,from=u,to=v)=>
     b.sweep(key,from,to,[[right,y+high],[right-out,y+high],[right-out,y+low],[right,y+low]],color)
@@ -107,28 +139,39 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
   const chip=(d:number,h:number,w:number,tall:number,color:number,out=.05,turn=0,key='paint')=>b.box(key,d,face-out/2,y+h,out,tall,w,color,0,turn)
 
   if(id==='G102'){
-    // Folded metal sheet with orange moons over a long timber bench. 35405.
-    slab('steel',.92,2.62,.05,0x85898c)
-    for(let d=u+.06;d<v;d+=.12)b.box('steel',d,right-.07,y+1.77,.04,1.7,.05,0x6c7174)
-    for(const [t,h,r,s] of [[.17,1.75,.3,1],[.5,1.45,.27,-1],[.83,1.95,.36,1]] as const){
-      const d=u+long*t
-      for(let i=0;i<9;i++){
-        const q=PI*(i+.5)/9,c=Math.cos(q)*r
-        chip(d+c,h-s*Math.sin(q)*r*.75,.12,r*(.25+.5*Math.sin(q)),0xc96a35,.1)
+    // Folded metal sheet with orange moons over a long timber bench. The wall
+    // bends round like that of a drum. 35405.
+    const deep=1.9,n=14,bend=(d:number)=>right-.03-deep*(2*(d-u)/long-1)**2,lean=(d:number)=>Math.atan(4*deep*(2*(d-u)/long-1)/long)
+    const round=(key:string,low:number,high:number,out:number,color:number,lid=false)=>{
+      for(let i=0;i<n;i++){
+        const d=u+long*i/n,e=u+long*(i+1)/n,[p,q]=[bend(d)-out,bend(e)-out]
+        b.quad(key,b.coord(d,p,y+low),b.coord(d,p,y+high),b.coord(e,q,y+high),b.coord(e,q,y+low),color)
+        if(lid)b.quad(key,b.coord(d,p,y+high),b.coord(d,p+.5,y+high),b.coord(e,q+.5,y+high),b.coord(e,q,y+high),color)
       }
     }
-    slab('paint',0,.46,.62,0x5a2f22);slab('paint',.46,.92,.16,0x6a3828)
-    for(let d=u;d<v;d+=1.1)b.box('base',d,right-.4,y+.468,.44,.012,.02,0x32201a)
+    const high=top-y
+    round('steel',.92,high-.3,0,0x85898c);round('base',high-.3,high,.03,0xecebe7)
+    for(let d=u+.06;d<v;d+=.12)b.box('steel',d,bend(d)-.02,y+.92+(high-1.22)/2,.04,high-1.24,.05,0x6c7174,lean(d))
+    for(const [t,h,r,s] of [[.17,1.75,.36,1],[.5,1.5,.32,-1],[.83,1.95,.42,1]] as const)for(let i=0;i<9;i++){
+      const d=u+long*t,q=PI*(i+.5)/9,c=Math.cos(q)*r
+      b.box('paint',d+c,bend(d+c)-.05,y+h-s*Math.sin(q)*r*.75,.05,r*(.25+.5*Math.sin(q)),.12,0xc96a35,lean(d+c))
+    }
+    round('paint',0,.46,.62,0x5a2f22,true);round('paint',.46,.92,.16,0x6a3828,true)
+    // White returns close the drum against the straight wall.
+    for(const d of [u,v]){
+      const x=bend(d)-.62
+      b.quad('base',b.coord(d,x,y),b.coord(d,x,y+.92),b.coord(d,right,y+.92),b.coord(d,right,y),0xe4e3df)
+      b.quad('base',b.coord(d,bend(d)-.05,y+.92),b.coord(d,bend(d)-.05,top),b.coord(d,right,top),b.coord(d,right,y+.92),0xe4e3df)
+    }
     return true
   }
   if(id==='G105'){
     // Two great birds of small steel blocks over a silver ground. 43626.
     slab('wall-square',.14,2.5,.03,0xa5a8a6)
-    const bird=['....0..0000.','...00.00000.','..000000000.','..00000000..','...000000...','....0000....','.....00.....','....0..0....','....0..0....']
-    for(const [t,s] of [[.27,1],[.68,-1]] as const)bird.forEach((row,j)=>[...row].forEach((c,i)=>{
-      if(c==='.')return
-      const d=u+long*t+s*(i-5.5)*.17
-      for(const o of [-.045,.045])chip(d+o,2.15-j*.19,.075,.15,(i+j)%3?0x6f6a60:0x8f897b,.09,.2*s,'steel')
+    const bird=['...........00...','............000.','.000.......00...','00000.....000...','0000000..0000...','.000000000000...','..00000000000...',
+      '...0000000000...','....00000000....','.....000000.....','......0..0......','......0..0......','.....00.00......']
+    for(const [t,s] of [[.31,1],[.69,-1]] as const)bird.forEach((row,j)=>[...row].forEach((c,i)=>{
+      if(c==='0')chip(u+long*t+s*(i-7.5)*.15,2.36-j*.145,.125,.115,(i+j)%3?0x6f6a60:0x8f897b,.09,.2*s,'steel')
     }))
     for(let i=0;i<Math.floor(long/.16);i++)for(let j=0;j<3;j++)
       if(chance(i*7+j)>.25)chip(u+.08+i*.16,.24+j*.13,.12,.1,j%2?0x9b9689:0x7c776c,.06,0,'steel')
@@ -143,20 +186,41 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
     return true
   }
   if(id==='G107'){
-    // Dark timber with a golden stream, a globe and pale discs. 44573, 30581.
-    slab('paint',.95,2.6,.05,0x3c2a22)
-    const flow=(t:number)=>1.75+.33*Math.sin(t*5.2+.4)
-    for(let i=0;i<54;i++){
-      const t=(i+.5)/54,d=u+long*t
-      b.box('paint',d,right-.075,y+flow(t),.05,.2+.1*Math.sin(t*PI),long/54+.01,i%3?0xd8a531:0xe9c65a)
-      for(let k=0;k<3;k++){
-        const h=flow(t)+(k%2?-1:1)*(.24+chance(i*5+k)*.5*Math.abs(t-.3)*1.6)
-        if(h<1.05||h>2.5||Math.abs(t-.3)<.09)continue
-        const e=.05+chance(i+k*31)*.07
-        chip(d,h,e,e,[0xe9ebe8,0x58a9b0,0xcfd6d4][(i+k)%3],.07,.785)
+    // Dark timber with a golden stream, a globe and pale discs, high on the
+    // wall that ends the open storey. 44573, 30581.
+    const low=2.78,high=top-y+tall-.42,half=Math.min(5.7,(right-left)/2-1.2),mx=(left+right)/2,tier=high-low
+    b.sweep('paint',z-.09,z,[[mx-half,y+low],[mx-half,y+high],[mx+half,y+high],[mx+half,y+low]],0x3c2a22)
+    b.quad('paint',b.coord(z-.09,mx-half,y+low),b.coord(z-.09,mx-half,y+high),b.coord(z-.09,mx+half,y+high),b.coord(z-.09,mx+half,y+low),0x3c2a22)
+    const flow=(t:number)=>low+tier*(.5-.17*Math.cos(t*4.4+.5)),spot=(x:number,h:number,r:number,color:number)=>{
+      for(let i=1;i<5;i++){
+        const p=(k:number)=>b.coord(z-.125,x+Math.cos(k*PI/3)*r,y+h+Math.sin(k*PI/3)*r)
+        b.quad('paint',p(0),p(i),p(i+1),p(i+1),color)
       }
     }
-    turnedShaft(b,'paint',u+long*.3,right-.05,Array.from({length:9},(_,i):[number,number]=>{const t=PI*i/8;return [y+1.78-.4*Math.cos(t),.4*Math.sin(t)]}),0xe2ab2c,16)
+    for(let i=0;i<64;i++){
+      const t=(i+.5)/64,x=mx+half*(2*t-1),ends=Math.abs(t-.42)
+      b.box('paint',z-.11,x,y+flow(t),2*half/64+.01,tier*(.1+.1*Math.sin(t*PI)),.04,i%3?0xd8a531:0xe9c65a)
+      // Discs crowd towards both ends.
+      for(let k=0;k<5;k++){
+        if(ends<.1||chance(i*9+k)>.25+ends*1.5)continue
+        const r=.05+chance(i+k*31)*.09,h=flow(t)+(k%2?-1:1)*(.24+chance(i*5+k)*tier*(.16+ends*.6))
+        if(h-r>low+.06&&h+r<high-.06)spot(x+(chance(i+k*7)-.5)*.2,h,r,[0xe9ebe8,0x58a9b0,0xcfd6d4][(i+k)%3])
+      }
+    }
+    const ball=(i:number,j:number)=>{
+      const e=PI*j/8,t=PI*i/8,r=.62
+      return b.coord(z-.1-Math.sin(e)*Math.sin(t)*r*.6,mx-half*.16-Math.sin(e)*Math.cos(t)*r,y+low+tier*.52-Math.cos(e)*r)
+    }
+    for(let i=0;i<8;i++)for(let j=0;j<8;j++)b.quad('paint',ball(i,j),ball(i+1,j),ball(i+1,j+1),ball(i,j+1),j===2||j===5?0x3c2a22:0xe2ab2c)
+    // Wide dark arcs in the floor of the open storey, and bell lamps.
+    for(const r of [2.6,4.3,6])for(let i=0;i<16;i++){
+      const p=(k:number,e:number)=>b.coord(z-.4-Math.sin(k*PI/16)*e,mx+Math.cos(k*PI/16)*e,y+.007)
+      b.quad('paint',p(i,r),p(i,r+.62),p(i+1,r+.62),p(i+1,r),0x55585c)
+    }
+    if(tall)for(const d of [z-3.2,z-7.4])for(const s of [-1,1]){
+      const x=mx+s*1.9,h=top+tall
+      b.box('steel',d,x,h-.3,.03,.6,.03,0xb9bdbe);turnedShaft(b,'steel',d,x,[[h-.85,.26],[h-.68,.2],[h-.55,.06]],0xc6c9ca,12);disc(b,'lamp',d,x,h-.84,.2,0xfff2d6)
+    }
     // The columns open like dishes below the ceiling.
     for(const [d,x,r,h] of posts){
       turnedShaft(b,'base',d,x,[[y+h-.95,r+.01],[y+h-.62,r+.1],[y+h-.42,r+.34],[y+h-.3,r+.62],[y+h-.16,r+.62]],0xe9eae7)
@@ -165,14 +229,28 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
     return true
   }
   if(id==='G108'){
+    const hole=(d:number,h:number,r:number)=>b.box('paint',d,left+.185,y+h,.006,r*2,r*1.5,0x2b2a5e)
     // Raised diamonds in six colours, crowding along a pale board. 43649.
     slab('paint',.95,2.45,.05,0xe9eae7)
     const shades=[0xd8a62a,0xb23a2c,0x4a78bd,0x6ca046,0xd6742b,0xf0f0ec,0x3c4f96,0xf0f0ec]
-    for(let i=0,d=u+.45;d<v-.4;d+=.3,i++)for(let j=0;j<4;j++){
-      if(chance(i*13+j*5)<.32)continue
-      const h=1.24+j*.31+(i%2)*.15,size=.27+chance(i+j*17)*.09
-      if(h+size*.7<2.44)chip(d,h,size,size,shades[Math.floor(chance(i*3+j*29)*8)],.08+.05*((i+j)%3),PI/4)
+    for(let i=0,d=u+.4;d<v-.35;d+=.31,i++)for(let j=0;j<3;j++){
+      if(chance(i*13+j*5)<.24)continue
+      const h=1.24+j*.4+(i%2)*.2,size=.34+chance(i+j*17)*.09
+      if(h+size*.71<2.44)chip(d,h,size,size,shades[Math.floor(chance(i*3+j*29)*8)],.08+.05*((i+j)%3),PI/4)
     }
+    // Rainbow planks with round holes beside frames set into each other. 43661.
+    const hues=[0xe3c62f,0xeceae4,0x5da83c,0x6fb4dc,0x8a5aa8,0xd8702c,0x3b3f96],p=gate+12.5,q=Math.min(p+4.2,z-.6),x0=left+.06
+    b.box('steel',(p+q)/2,left+.03,y+1.68,.06,1.72,q-p+.12,0xa6a9ab)
+    b.box('paint',(p+q)/2,left+.062,y+1.68,.01,1.6,q-p,0x2b2a5e)
+    const cell=(q-p)/14
+    for(let i=0;i<14;i++){
+      if(i>5&&i<9)continue
+      const d=p+cell*(i+.5),tall=1.6-(i<6?.04*(5-i):.03*(13-i)),c=i<6?hues[i]:[0xe3c62f,0x6fb4dc,0xe59ab8,0xeceae4,0xc23a2e][i-9]
+      b.box('paint',d,x0+.07,y+.88+tall/2,.1,tall,cell*.72,c)
+      for(let k=0;k<2;k++)hole(d,1.15+chance(i*7+k)*.4+k*.5,cell*.24)
+    }
+    for(const [k,c] of [0xc23a2e,0xd8702c,0xe3c62f,0x5da83c,0x6fb4dc,0x3b3f96].entries())
+      b.box('paint',p+cell*7.5,x0+.11-k*.008,y+1.68,.02,1.6-k*.25,cell*(3-k*.46),c)
     for(const [d,x,r] of posts)floorRing(b,d,x,y+.012,r+.5,r+.95,0x5e6062)
     return true
   }
@@ -188,6 +266,12 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
     }
     slab('paint',0,.45,.55,0xdcd9d0)
     clockwork(b,left,gate+12.1,z-.5,y)
+    // Rust-coloured flagstones cover the middle of the open floor. 41471.
+    for(let i=0,d=gate+2.2;d+.9<z-3.4;d+=.9,i++)for(let x=left+2.3,j=0;x<right-2.3;j++){
+      const e=Math.min(right-2.3,x+.7+chance(i*37+j)*.9)
+      b.sweep('paving',d,d+.9,[[x,y+.005],[e,y+.005]],[0xb0603c,0xa8573a,0xbf7148,0x9f5238][Math.floor(chance(i*11+j*5)*4)],1.2)
+      x=e
+    }
     for(const [d,x,r,h] of posts){
       turnedShaft(b,'paint',d,x,[[y+.45,r+.03],[y+1.3,r+.04],[y+h-1.05,r+.14],[y+h-.6,r+.42],[y+h-.28,r+1],[y+h-.1,r+1.75]],wood,22)
       for(let i=0;i<22;i+=2){
@@ -222,10 +306,29 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
     return false
   }
   if(id==='G106'){
-    // Pale yellow lights stand on the corners of the square columns. 35416.
-    for(const [d,x,r,h] of posts)for(const s of [-1,1])for(const o of [-1,1])
-      b.box('lamp',d+s*(r*.8-.03),x+o*(r*.8+.006),y+h/2+.2,.012,h-1.1,.05,0xffeec4)
+    // Pale yellow lights stand on the corners of the square columns, and dark
+    // boards with an arrow point to the platforms. 35416, 30578.
+    for(const [d,x,r,h] of posts){
+      const half=r*.8
+      for(const s of [-1,1])for(const o of [-1,1])b.box('lamp',d+s*(half-.03),x+o*(half+.006),y+h/2+.2,.012,h-1.1,.05,0xffd27a)
+      for(const s of [-1,1]){
+        const f=d+s*(half+.012),p=(o:number,k:number)=>b.coord(f+s*.014,x+o,y+k)
+        b.box('paint',f,x,y+1.02,half*1.86,1.96,.02,0x1d1f21)
+        for(const o of [-1,1]){
+          const c=o*half*.46,q=(k:number,e:number)=>p(c+o*k,e)
+          b.rod('paint',q(-.09,1.74),q(.09,1.74),.012,0xf2f2ee);b.rod('paint',q(.09,1.74),q(.03,1.8),.012,0xf2f2ee);b.rod('paint',q(.09,1.74),q(.03,1.68),.012,0xf2f2ee)
+          b.box('paint',f+s*.012,x+c,y+1.28,.16,.07,.004,0xf2f2ee)
+        }
+      }
+    }
     return false
+  }
+  if(/^A0[1-4]$/.test(id)){
+    // Fluted pale metal shafts without level joints. 18627, 24863, 43077.
+    for(const [d,x,r,h] of posts)for(let i=0;i<24;i++){
+      const at=(t:number,v:number)=>b.coord(d+Math.cos(t)*(r+.004),x+Math.sin(t)*(r+.004),y+v),t=i*PI/12
+      b.quad('paint',at(t,.14),at(t+.028,.14),at(t+.028,h-.08),at(t,h-.08),0x8f9192)
+    }
   }
   if(id==='A02'){
     // Upright strips of dark and pale stone. 24302, 24303.

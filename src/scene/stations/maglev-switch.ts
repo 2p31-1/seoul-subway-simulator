@@ -20,8 +20,8 @@ export function clearOfSwitch(c:Course,a:number,z:number):[number,number][]{
     out=out.flatMap(([u,v]):[number,number][]=>[[u,Math.min(v,p)],[Math.max(u,q),v]]).filter(([u,v])=>v-u>.05)
   return out
 }
-/** Steel moving beams with chevron plates on a concrete deck, the spare beam
- * parked between the tracks, and the signals at the open end. */
+/** Steel moving beams with chevron plates on a concrete deck, the curved way
+ * from one track to the other, and the signals at the open end. */
 export function maglevSwitch(b:Batch,a:number,z:number){
   const c=b.course
   for(const [p,q] of maglevSwitches(c)){
@@ -35,15 +35,15 @@ export function maglevSwitch(b:Batch,a:number,z:number){
         b.box('steel',d,axis(d)+s*.41,-.155,.6,.05,.2,0x77858f,s*.62)
       for(let d=Math.ceil(u/6)*6;d<v;d+=6)b.box('base',d,axis(d),-1.45,1.5,.5,.5,0x6e7274)
     }
-    // The spare beam rests askew in the middle.
-    const m=(p+q)/2,narrow=Math.min(1.2,wide-2.4),turn=.028
-    if(m>=a&&m<z&&narrow>.5){
-      const x=mid(m)
-      b.box('steel',m,x,-.75,narrow,.72,13,0xaeb5b8,turn)
-      b.box('base',m,x,-.375,narrow*.62,.03,12.8,0x4c5459,turn)
-      b.box('base',m,x,-.33,.2,.06,12.8,0xe3e7e8,turn)
-      for(const s of [-1,1])b.box('steel',m+s*5,x,-1.42,narrow+.5,.6,.7,0xc3c6c6)
-    }
+    // The curved way over to the other track. The real beams bend to one side
+    // or the other: both ways are shown at once, as at a crossover of rails.
+    const m=(p+q)/2,lean=(d:number)=>{const e=Math.min(1,Math.max(0,(d-p-2)/(q-p-4)));return gap(d)*e*e*(3-2*e)}
+    const turn=(d:number)=>Math.atan((lean(d+.5)-lean(d-.5)))
+    for(const s of [-1,1])b.sweep('steel',u,v,[[s*1.06,-1.05],[s*1.06,-.23]],0x9aa6ae,1.8,1.5,lean)
+    b.sweep('base',u,v,[[-.2,-.13],[.2,-.13]],0xdfe3e4,1.8,1.5,lean)
+    for(let d=Math.ceil(u/.75)*.75+.375;d<v;d+=.75)for(const s of [-1,1])
+      b.box('steel',d,lean(d)+s*.41,-.185,.6,.05,.2,0x6c7a84,s*.62-turn(d))
+    for(let d=Math.ceil(u/6)*6+3;d<v;d+=6)b.box('base',d,lean(d),-1.45,1.9,.5,.7,0x6e7274)
     const end=p+q>2*c.stations.reduce((n,s)=>Math.abs(s.d-m)<Math.abs(n-m)?s.d:n,Infinity)?q:p
     if(end>=a&&end<z)for(const s of [-1,1]){
       const x=mid(end)+s*.32

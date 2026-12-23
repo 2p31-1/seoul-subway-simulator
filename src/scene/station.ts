@@ -653,7 +653,7 @@ export class Station {
     }
     if(this.fit){
       const hall=fitHall(this.c,st,this.fit,this.aprons,f,y,wall,farWall)
-      if(hall)this.hall=keepHall(st,hall)
+      if(hall){this.hall=keepHall(st,hall);hall.tall=hallRise(this.c.line.code,st.stop.code)}
       return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall,hall)
     }
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)

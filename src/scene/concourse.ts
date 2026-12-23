@@ -402,6 +402,12 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false,board?:number,way
  * edged in champagne (24128, 32316). */
 type NineGate='disc'|'steel'|'champagne'
 const steelGates=new Set(['903','904','905','906','908','913','915','916','917'])
+/** Halls of the airport railway whose round shafts have no level joints:
+ * photographs 18627, 24631, 24863, 43077 and 27372. */
+const plainShaft=new Set(['A01','A02','A03','A04','A11'])
+/** Cards on top of its gates and bands on their ends: blue at 43714 and
+ * 27342, yellow cards at 24863, 25111 and 33103, white ones at 27389, 24154. */
+const arexGates:Record<string,{card:number,band?:number}>={A01:{card:0xe8d33a},A02:{card:0xe9ecec},A03:{card:0xe8d33a},A04:{card:0xe9ecec,band:0xe9ecec},A042:{card:0x2f66b4,band:0x2f5fae},A05:{card:0x2f66b4,band:0x2f5fae},A09:{card:0xe8d33a},A11:{card:0x2f66b4,band:0x2f5fae}}
 /** One housing. `open` tells which end shows the green arrow. */
 function nineGate(b:Batch,g:number,x:number,y:number,kind:NineGate,open:(s:number)=>boolean){
   // Brushed steel, matched on screen to the mid grey of the photographs.
@@ -442,6 +448,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
   // plain steel ones without a rail (33096, 25431), and some stations of
   // Line 1 have silver ones with arms ("gates" in concourse.json).
   const blue=0x4a76b8
+  const arex=code==='Ke'?arexGates[b.course.nearest(hall.gate).stop.code]:undefined
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(azure?4:most,Math.floor((to-from-wide)/pitch)))
@@ -509,6 +516,12 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
         b.box('paint',g+s*.6,x,y+.68,.285,.34,.07,0xa8322c)
         b.rod('rubber',b.coord(g+s*.52,x-.1,y+1.02),b.coord(g+s*.3,x-.1,y+1.3),.024,0x2a2d2f)
       }
+      if(arex){
+        // A long steel body, a card held up over the entry and a band below the arrow.
+        b.box('paint',g+s*.5,x,y+1.15,.22,.14,.012,arex.card);b.box('steel',g+s*.5,x,y+1.05,.03,.1,.012,0x8d9294)
+        if(arex.band!==undefined)b.box('paint',g+s*.6,x,y+.4,.15,.5,.05,arex.band)
+        for(const o of [-1,1])for(const v of [.45,.72])for(const u of [.1,.28])b.box('rubber',g+s*u,x+o*.137,y+v,.006,.035,.1,0x24282b)
+      }
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
     if(gold)b.box('paint',g,x,y+1.24,.05,.04,.72,0x7a6236)
@@ -518,6 +531,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
     if(code!=='K9'){
       b.box('steel',g,x,y+.72,.25,.42,.68,steel)
       b.box(lid===undefined?'steel':'paint',g,x,y+1.0,.29,.055,1.27,lid??0xd4d7d6)
+      if(arex)b.box('steel',g,x,y+.5,.27,.94,.66,steel)
       b.box('rubber',g+.3,x,y+1.031,.2,.012,.3,0x20262a)
     }
     if(i===posts.length-1)continue
@@ -849,9 +863,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Only the hall of Line 9 with a storey above has a vault instead of columns.
   const nine=b.course.line.code.startsWith('K9'),vault=nine&&tall>0
   if(tall){
-    const beam=vault?0xc9cbca:0xdcd3b8,high=top+tall
+    const beam=vault?0xc9cbca:own?0xe4e4e0:0xdcd3b8,high=top+tall
     for(const [x,s] of [[left,1],[right,-1]] as const){
       b.sweep(key,loft,z,[[x,top],[x,high]],wall,pitch)
+      // The walls of the Goldline go up without a beam.
+      if(own)continue
       b.sweep('base',loft,z,[[x,top-.02],[x+s*.14,top-.02],[x+s*.14,top+.95],[x,top+.95]],beam)
       b.sweep('steel',loft,z,[[x+s*.143,top+.44],[x+s*.143,top+.47]],0x8f8b80)
     }
@@ -867,8 +883,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       else for(let k=1;k<5;k++)b.box('steel',loft-.1,(left+right)/2,top+.95+k*.2,right-left,.03,.03,0xa7a19a)
       for(let i=0;i<4;i++)b.box('lamp',back+1.6,left+(right-left)*(i+.5)/4,high-.03,1.3,.03,.24,0xe8f0ff)
     }else sheet(key,loft,left,right,top+.95,high,wall,pitch)
-    sheet(key,z,left,right,top,high,wall,pitch);sheet('base',z-.14,left,right,top-.02,top+.95,beam)
-    for(const h of [-.02,.95])b.sweep('base',z-.14,z,[[left,top+h],[right,top+h]],beam)
+    sheet(key,z,left,right,top,high,wall,pitch);if(!own)sheet('base',z-.14,left,right,top-.02,top+.95,beam)
+    if(!own)for(const h of [-.02,.95])b.sweep('base',z-.14,z,[[left,top+h],[right,top+h]],beam)
   }
   let side=left
   for(const [l,r] of [...hall.doors?flights.map(doorSpan).sort((p,q)=>p[0]-q[0]):[],[right,right] as const]){
@@ -989,7 +1005,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       part('steel',y+h-.04,.08,.02,0x9a9c9d)
       // Joints of the curved panels.
       if(nine)nineColumn(b,st.stop.code,d,x,y,r,h)
-      if(paint.foot===undefined&&!paint.eight&&finish.clad==='panel'&&dress.round&&!(nine&&st.stop.code==='935'))for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
+      if(paint.foot===undefined&&!paint.eight&&finish.clad==='panel'&&dress.round&&!(nine&&st.stop.code==='935')&&!plainShaft.has(st.stop.code))for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
       if(paint.cap!==undefined){
         const [u,v]=paint.reach??[2.2,2.55]
         part('base',y+(u+v)/2,v-u,.006,paint.cap)
@@ -1068,7 +1084,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.box('steel',d,x+s*.03,y+at,.06,h+.1,w+.1,0x5e666b);b.face(k,d,x+s*.066,y+at,w,h,s*HALF)
   }
   if(labels.map){if(!hall.windows&&paint.garden!=='basin')board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
-  const art=own&&ownHall(b,st.stop.code,shape,posts)
+  const art=own&&ownHall(b,st.stop.code,shape,posts,tall)
   if(!hall.windows&&!art)for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
   for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
   const up=y+(hall.climb??0)*riser

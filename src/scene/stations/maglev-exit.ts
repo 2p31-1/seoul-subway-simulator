@@ -6,10 +6,11 @@ import {exitCourt} from './maglev-ground.ts'
 // broad stone steps next to the station wall and an escalator outside them,
 // under a sloping roof of white panels and blue glass, with a flat porch on
 // white posts and a long blue name board. Photos 44079, 44082, 44119, 43237,
-// 43805, 43810 and 44044. Widths, heights and the pitch are estimates.
-const white=0xe3e4e0,trim=0xc4c8c8,sky=0x86b4d4,green=0x86b3a6,wide=5.2
+// 43805, 43810 and 44044. Paradise City has two escalators (43802). Widths, heights and the pitch are estimates.
+const white=0xe3e4e0,trim=0xc4c8c8,sky=0x86b4d4,green=0x86b3a6
 
 export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:number,sign:string,lift:boolean,out=lift?3:0){
+  const twin=s.st.stop.code==='104',wide=twin?6.45:5.2
   // The steps move out to clear a lift, or a road along the wall.
   const x=(o:number)=>side(o+out)
   const {b}=s,low=ground(s,top-8,x(2.6)),drop=under-low,run=Math.max(3,drop*1.75),foot=top-run
@@ -21,8 +22,8 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   // Steps by the wall, escalator outside, a pale kerb between them.
   const n=Math.max(2,Math.round(drop/.17))
   for(let i=0;i<n;i++)mass(s,'cement',at((i+.5)/n),x(1.65),h((i+1)/n)-.1,2.5,.2,run/n+.02,0xa09f98)
-  for(let i=0;i<n;i++)mass(s,'base',at((i+.5)/n),x(4.15),h((i+1)/n)-.1,1,.2,run/n+.02,0x34383b)
-  for(const o of [3.55,4.75]){
+  for(const o of twin?[4.15,5.4]:[4.15])for(let i=0;i<n;i++)mass(s,'base',at((i+.5)/n),x(o),h((i+1)/n)-.1,1,.2,run/n+.02,0x34383b)
+  for(const o of twin?[3.55,4.775,6]:[3.55,4.75]){
     panel(s,'glass',p(top,o,under+.1),p(foot,o,low+.1),p(foot,o,low+1),p(top,o,under+1),0x3f8f7a)
     panel(s,'base',p(top,o,under-.25),p(foot,o,low-.1),p(foot,o,low+.12),p(top,o,under+.12),trim)
     bar(s,p(top,o,under+1.02),p(foot,o,low+1.02),.045,0x1c1f21);bar(s,p(foot,o,low+1.02),p(foot-.7,o,low+1),.045,0x1c1f21)
@@ -53,7 +54,7 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   for(let i=0;i<strips;i++){
     const e=i/strips,g=(i+1)/strips,glass=i%2===1
     panel(s,'base',p(at(e),.15,h(e)+head+.1),p(at(g),.15,h(g)+head+.1),p(at(g),wide,h(g)+head+.1),p(at(e),wide,h(e)+head+.1),glass?sky:white)
-    if(glass)for(const o of [1.4,2.7,4])bar(s,p(at(e),o,h(e)+head+.12),p(at(g),o,h(g)+head+.12),.03,white)
+    if(glass)for(const o of twin?[1.4,2.7,4,5.3]:[1.4,2.7,4])bar(s,p(at(e),o,h(e)+head+.12),p(at(g),o,h(g)+head+.12),.03,white)
   }
   for(const [a,c,y] of [[back,top,under],[foot,porch,low]] as const){
     panel(s,'base',p(a,.15,y+head+.1),p(c,.15,y+head+.1),p(c,wide,y+head+.1),p(a,wide,y+head+.1),white)
@@ -72,6 +73,8 @@ export function maglevExit(s:Shed,side:(o:number)=>number,top:number,under:numbe
   mass(s,'base',porch,x(wide/2+.08),eave-.25,wide+.3,.76,.12,white)
   mass(s,'base',porch-.1,x(wide/2+.08),eave-.02,4.1,.86,.14,0x1f62c4)
   b.face(sign,along(s,porch-.18),across(s,x(wide/2+.08)),eave-.02,4,.8,b.course.dir>0?0:Math.PI)
+  // Yellow and black tape on the posts of the escalators, 43802 and 43237.
+  for(const o of twin?[3.24,6.28]:[3.24])for(let i=0;i<5;i++)mass(s,'paint',porch+.36,x(o),low+1.3+i*.2,.18,.1,.02,i%2?0x1d1f20:0xe0b325)
   // A small blue blade points to the platforms from the outer corner.
   mass(s,'base',porch+.3,x(wide+.85),eave-.62,1.3,.34,.1,0x2f7fd0)
   if(out){

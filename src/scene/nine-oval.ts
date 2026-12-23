@@ -69,3 +69,30 @@ export function coveCeiling(b:Batch,mid:number,centre:number,roof:number,slab:nu
   const [u,v]=coveSpan
   return [[a,mid-v],[mid-u,mid+u],[mid+v,z]]
 }
+
+/** Songpa Naru, photo 494: square piers in pale panels stand on both sides of
+ * the flights, carry the glass band with the exit board and run on as walls
+ * beside the steps. `mouth` is the foot of the flights and `dir` the way they
+ * rise. The sizes are read from the photograph. */
+export function stairPiers(b:Batch,mouth:number,dir:number,x:number,span:number,f:number,roof:number,color:ColorRepresentation){
+  const h=roof-f,joint=0x65686c
+  const wall=(from:number,to:number,q:number,w:number)=>{
+    const d=mouth+dir*(from+to)/2,l=to-from
+    b.box('paint',d,q,f+h/2,w,h,l,color)
+    for(const y of [.55,1.15,1.95,2.75])if(y<h-.1)b.box('base',d,q,f+y,w+.008,.014,l+.008,joint)
+    b.box('base',d,q,f+.05,w+.014,.1,l+.014,0x3b3d3f)
+  }
+  for(const o of [-1,1]){
+    const q=x+o*(span/2+.13)
+    wall(-1.15,-.35,q+o*.3,.6)
+    wall(-.35,2.6,q+o*.24,.48)
+    wall(2.6,6.08,q+o*.12,.24)
+    for(const t of [.4,1.15,1.9])b.box('base',mouth+dir*t,q+o*.24,f+h/2,.488,h,.012,joint)
+    for(const t of [3.4,4.2,5])b.box('base',mouth+dir*t,q+o*.12,f+h/2,.248,h,.012,joint)
+  }
+  // Glass over the board, in a thin steel frame.
+  const d=mouth-dir*.9,low=f+2.36,w=span+.26
+  b.box('glass',d,x,(low+roof)/2,w,roof-low,.03,0x59605f)
+  b.box('steel',d,x,low-.02,w,.05,.09,0xb4b8ba)
+  for(const u of [-.25,0,.25])b.box('steel',d,x+u*w,(low+roof)/2,.03,roof-low,.05,0xb4b8ba)
+}

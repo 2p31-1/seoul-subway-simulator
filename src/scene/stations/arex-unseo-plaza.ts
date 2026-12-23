@@ -46,7 +46,7 @@ export function unseoPlaza(s:Shed){
   const {b}=s,rng=random(4208)
   const slabs=paving(s,'Unseo slabs',.5,['#b9a895','#b39a8b','#a99f93','#c2b4a3','#a88f82'],'#8f857a')
   const plain=slabs==='cement'
-  court(s,slabs,-35,35,36.5,78,.07,plain?0xb3a392:0xffffff)
+  court(s,slabs,-35,35,36.5,78,.07,plain?0x9c8b82:0xd6c6c2)
   for(const q of [47,62])court(s,'cement',-35,35,q,q+1.6,.085,0x77787a)
   for(const t of [-18,17])court(s,'cement',t,t+1.6,36.5,78,.09,0x77787a)
   court(s,'cement',-1.2,-.85,36.5,78,.095,0xd6a534)
