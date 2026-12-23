@@ -417,7 +417,7 @@ impl<'a> Replay<'a> {
                 "car": view.car, "sitting": view.sitting, "phase": format!("{:?}", s.phase), "mode": format!("{:?}", s.mode),
                 "notch": s.notch, "reverser": s.reverser as i32, "ato": s.ato, "autoDoors": s.auto_doors, "headlight": s.headlight,
                 "foglight": s.foglight, "cutOut": s.brakes.as_ref().is_some_and(|b| b.cut_out), "position": s.position,
-                "mouseLook": game.preferences.mouse_look, "fps": game.preferences.fps, "assist": game.preferences.assist,
+                "mouseLook": game.preferences.mouse_look, "fps": game.preferences.fps, "debug": game.preferences.debug, "assist": game.preferences.assist,
                 "trip": [s.course.line.code, s.course.dir, s.plan.start, s.calls.len(), s.plan.service.as_ref().map_or(0., |v| v.start), s.results.len()],
                 "from": s.course.stations[s.calls[0]].stop.name, "elapsed": s.elapsed, "distance": s.distance_travelled,
                 "began": s.environment_start, "branches": self.game.session.branches(),
