@@ -1233,6 +1233,11 @@ export class Station {
           // The tall foot at Dongdaemun History & Culture Park is a white panel.
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){
+            if(this.form?.sleeve&&!round&&!byDown){
+              const low=this.form.dadoHeight-h
+              pole(f+h+low/2,low,.006,'post-marble',this.form.dado??skin)
+              for(const u of [-1,1])for(const v of [-1,1])b.box('steel',d+u*radius,x+v*radius,f+shaft/2,.09,shaft,.09,0xb4b6b7)
+            }
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
             if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1,n=finish?.seams?3:4;j<n;j++)pole(f+shaft*j/n,.012,.003,'steel',0x77767a)
             // Two thin blades through the shaft leave four upright joints.
