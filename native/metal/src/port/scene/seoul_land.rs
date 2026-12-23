@@ -806,8 +806,12 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
+        self.attach_to(&self.course);
+    }
+    /// The same for a train on a lane beside the course of this land.
+    pub fn attach_to(self: &Arc<Self>, course: &Course) {
         let [planting, ground, pier, water, joins, roof, street, yard] = [(); 8].map(|_| Arc::downgrade(self));
-        set_verge_land(&self.course, VergeLand {
+        set_verge_land(course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),

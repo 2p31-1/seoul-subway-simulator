@@ -215,7 +215,7 @@ impl RailWorld {
     /// run on any thread, before the first `render`.
     pub fn open(sim: &Simulation, net: &Arc<Network>, mode: Mode, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let course = sim.course.clone();
-        let c = &*course;
+        let (c, map) = (&*course, course.map());
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
         sink.begin(&kit);
@@ -232,22 +232,23 @@ impl RailWorld {
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
-            let envelope = s.spawn(|| Arc::new(Clearance::new(c)));
+            let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }
             let ground = Grounds::load_files().map(|(data, hills, power)| {
-                (SeoulLand::new(&course, &data, &done(envelope)), data, hills, power)
+                (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
             });
             (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable))
         });
         kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
+        land.attach_to(&course);
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
         let city = City::new(
-            course.clone(),
+            map,
             kit.clone(),
             land.clone(),
             Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),

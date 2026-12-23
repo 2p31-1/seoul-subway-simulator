@@ -1813,6 +1813,10 @@ pub struct Gap {
 struct Gaps(RwLock<Vec<Gap>>);
 /// For the sections built from now on.
 pub fn flatten(c: &Course, list: Vec<Gap>) {
+    if let Some(lane) = &c.track.lane {
+        let turn = |g: &Gap| Gap { side: g.side, a: lane.reference(g.z), z: lane.reference(g.a) };
+        flatten(&lane.course, list.iter().map(turn).collect());
+    }
     *c.memo.get(Gaps::default).0.write().unwrap() = list;
 }
 /// What still stands between `a` and `z`.
@@ -1829,14 +1833,44 @@ fn standing(c: &Course, side: f64, a: f64, z: f64) -> Vec<(f64, f64)> {
 pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
     track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
 }
+/// Whether both roads run through one structure here, so that a train of
+/// either direction sees the same scenery. Separate bores and roads at their
+/// own levels are built for the train that runs there.
+fn common(c: &Course, a: f64, z: f64) -> bool {
+    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && c.beside(d) == 0.)
+}
 /// `track_section` beside the roads that were on screen when it was asked for.
-pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>) -> TrackSection {
+pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {
+    let own = |b: &Batch, a: f64, z: f64| {
+        let lamps = wayside(b, a, z);
+        terminal_markers(b, a, z);
+        lamps
+    };
+    let Some(lane) = c.track.lane.as_ref().filter(|_| common(c, a, z)) else {
+        return track_along(c, kit, a, z, streets, own);
+    };
+    // The signals stand for the train's own direction. Everything else comes
+    // from the reference course.
+    let mut b = Batch::new(c, kit, "Trackside");
+    b.streets = streets.clone();
+    let of = |_: &Batch, a: f64, z: f64| own(&b, lane.reference(z), lane.reference(a));
+    let mut out = track_along(&lane.course, kit, lane.reference(z), lane.reference(a), streets, of);
+    out.model.append(0, b.finish());
+    if let Some(lamps) = &mut out.lamps {
+        lamps.attach(&out.model);
+    }
+    out
+}
+fn track_along(
+    c: &Arc<Course>, kit: &Arc<Surfaces>, mut a: f64, mut z: f64, streets: Option<OnStreet>,
+    trackside: impl Fn(&Batch, f64, f64) -> Option<Lamps>,
+) -> TrackSection {
     let mut b = Batch::new(c, kit, "Track");
     b.streets = streets;
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {
-        if let Some(found) = track_span(&b, a, z) {
+        if let Some(found) = track_span(&b, a, z, &trackside) {
             lamps = Some(found);
         }
     };
@@ -1879,7 +1913,8 @@ impl Cuts {
         list.into_iter().for_each(|d| self.push(d));
     }
 }
-fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
+/// `trackside` draws the signals and boards of the train's own direction.
+fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64, f64) -> Option<Lamps>) -> Option<Lamps> {
     let c = &*b.course;
     // At Incheon each of the three roads has a different end point.
     let turn = incheon_start(c);
@@ -2180,7 +2215,11 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             && (!underground || !tube || in_platform || bore_at(c, mid).is_some())
             && !(in_platform && st.layout.as_deref() == Some("stacked"))
         {
-            rails(b, start, end, true, 0, None);
+            if [start, mid, end].iter().any(|&d| c.beside(d) != 0.) {
+                b.raised((BESIDE, |c, _, d| c.beside(d)), || rails(b, start, end, true, 0, None));
+            } else {
+                rails(b, start, end, true, 0, None);
+            }
         }
         for road in neighbour_roads(c, start, end) {
             rails(b, road.a, road.z, true, 0, Some(&|d| road.axis(c, d)));
@@ -2221,8 +2260,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     draw_jayang_hood(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
     mapped_points(b, a, z);
-    let lamps = wayside(b, a, z);
-    terminal_markers(b, a, z);
+    let lamps = trackside(b, a, z);
     oryu_yard(b, a, z);
     if c.line.code.starts_with("K1") {
         wide_yards(b, a, z);

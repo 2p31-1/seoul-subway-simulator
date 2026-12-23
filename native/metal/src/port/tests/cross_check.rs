@@ -297,6 +297,33 @@ fn report(list: &[Ride], notes: &[Note]) {
         }
     }
 }
+/// 같은 승강장 면에 서는 길이가 다른 열차와, 역 중심에서 잰 선두 위치.
+fn mixed_lengths(list: &[Ride]) {
+    let mut faces: BTreeMap<(String, String), BTreeMap<String, String>> = BTreeMap::new();
+    let mut at: Vec<(Point, String, String)> = vec![];
+    for ride in list {
+        let c = &ride.course;
+        for s in c.stations.iter().filter(|s| !s.absent && s.platform.is_some()) {
+            let p = c.place(s.d, s.side * s.edge * c.layout_sign(s.d), 0.);
+            let (x, z) = (p.x, p.z);
+            let same = at.iter().find(|q| q.1 == s.stop.name && (q.0[0] - x).hypot(q.0[1] - z) < 2.2).map(|q| q.2.clone());
+            let id = same.unwrap_or_else(|| {
+                let id = format!("{} {}번", s.stop.code, s.platform.as_deref().unwrap());
+                at.push(([x, z], s.stop.name.clone(), id.clone()));
+                id
+            });
+            let head = c.frame(s.d + c.half_train);
+            let way = if head.dx * 0.3 - head.dz > 0. { "북" } else { "남" };
+            let cars = format!("{:.0}량", c.line.train.count);
+            faces.entry((s.stop.name.clone(), id)).or_default().entry(cars).or_insert_with(|| {
+                format!("{} {way}쪽으로 {:.1} m, 승강장 {:.0} m", ride.name, c.half_train, 2. * s.half)
+            });
+        }
+    }
+    for ((name, id), cars) in faces.iter().filter(|f| f.1.len() > 1) {
+        println!("다른 량수 {name} {id}: {}", cars.iter().map(|(n, at)| format!("{n}({at})")).collect::<Vec<_>>().join(", "));
+    }
+}
 /// 지도로 옮긴 자리에서 어긋난 것.
 fn wrong<'a>(list: &[Ride], notes: &'a [Note]) -> Vec<String> {
     let bad = notes.iter().filter(|n: &&'a Note| n.mapped && n.state != State::Same);
@@ -328,6 +355,7 @@ fn every_run_shares_one_map() {
     let list: Arc<[Ride]> = rides(only.as_deref()).into();
     let notes = check(&list, shift);
     report(&list, &notes);
+    mixed_lengths(&list);
     // 두 선로의 높이가 갈라지는 곳.
     for ride in list.iter().filter(|r| r.dir > 0. && r.name.ends_with("기본")) {
         let c = &ride.course;

@@ -100,6 +100,8 @@ pub struct Sweep<'a> {
 }
 /// A road and how far its rails lie above the player's at a distance.
 pub type Lift = (usize, fn(&Course, usize, f64) -> f64);
+/// The opposite road, where it runs at a level of its own in the same structure.
+pub const BESIDE: usize = usize::MAX;
 /// Whether a point lies within `gap` metres of a road on screen.
 pub type OnStreet = Arc<dyn Fn(f64, f64, f64) -> bool + Send + Sync>;
 /// The line turned by half a circle: its distances run backwards from `turn[0]`
@@ -218,9 +220,9 @@ impl Batch {
         self.lift.set(None);
         self.frame.set(known);
     }
-    /// Whether the draw calls now belong to something raised.
+    /// Whether the draw calls now belong to a road over the player's tunnel.
     pub fn above(&self) -> bool {
-        self.lift.get().is_some()
+        self.lift.get().is_some_and(|lift| lift.0 != BESIDE)
     }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
         coord(&self.frame(d), x * self.layout_sign(d), y)
