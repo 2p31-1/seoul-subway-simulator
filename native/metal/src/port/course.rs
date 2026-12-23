@@ -26,6 +26,9 @@ pub struct TrackStop {
     /// outer, inner, through, bypass or flank
     pub siding: Option<String>,
     pub parallel: bool,
+    /// Length of the platform north and south of the stop, where the train
+    /// does not stop at its middle.
+    pub reach: Option<[f64; 2]>,
     /// The road passes this station without a platform of its own.
     pub absent: bool,
     pub ground: Option<f64>,
@@ -79,6 +82,11 @@ pub struct Track {
     pub ground: Option<Vec<[f64; 2]>>,
     /// Points of the ground between two stations that leave the straight line.
     pub field: Vec<[f64; 2]>,
+    /// The part that runs over roads of the map (seoul/rail_map.rs), with
+    /// their rail levels. Its plan needs no fairing.
+    pub rails: Option<crate::seoul::rail_map::Rails>,
+    /// The lane of another course this track runs on (seoul/lanes.rs).
+    pub lane: Option<Arc<crate::seoul::lanes::Lane>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -224,8 +232,27 @@ impl Course {
             tt[i] = data.zones[q][1] as u8;
             yy[i] = elevation(&data.profile, d) as f32;
         }
+        if let Some(crate::seoul::rail_map::Rails { from, to, level }) = &data.rails {
+            let mut k = 1;
+            for i in ((from + MARGIN) / STEP).ceil() as usize..n {
+                let d = i as f64 * STEP - MARGIN;
+                if d > *to {
+                    break;
+                }
+                while k < level.len() - 1 && level[k][0] < d {
+                    k += 1;
+                }
+                let ([a, y], [b, z]) = (level[k - 1], level[k]);
+                yy[i] = mix(y, z, (d - a) / (b - a)) as f32;
+            }
+        }
         let seoul = line.code.starts_with('K');
-        if smooth_curves && seoul {
+        if let Some(lane) = &data.lane {
+            for i in 0..n {
+                let [x, z, y] = lane.at(i as f64 * STEP - MARGIN);
+                (xx[i], zz[i], yy[i]) = (x, z, y as f32);
+            }
+        } else if smooth_curves && seoul {
             ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
         } else {
             let (xs, zs) = (xx.clone(), zz.clone());

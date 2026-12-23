@@ -669,6 +669,7 @@ pub fn track(v: &Value) -> Track {
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
         seongsu: None,
+        lane: None,
         sections: v["sections"].some().map(|l| {
             l.list().iter().map(|s| RunningSection { metres: s["metres"].num(), single: s["single"].some().map(pair) }).collect()
         }),
@@ -699,6 +700,7 @@ pub fn track(v: &Value) -> Track {
                 platform: t(&s["platform"]),
                 siding: t(&s["siding"]),
                 parallel: s["parallel"].some().is_some_and(Value::bool),
+                reach: s["reach"].some().map(pair),
                 absent: s["absent"].some().is_some_and(Value::bool),
                 ground: f(&s["ground"]),
                 rail_z: f(&s["railZ"]),
@@ -708,6 +710,11 @@ pub fn track(v: &Value) -> Track {
             .collect(),
         zones: triples("zones"),
         profile: triples("profile"),
+        rails: v["rails"].some().map(|r| crate::seoul::rail_map::Rails {
+            from: r["from"].num(),
+            to: r["to"].num(),
+            level: r["level"].list().iter().map(pair).collect(),
+        }),
         surface: v["surface"].some().map_or(vec![], |l| l.list().iter().map(|leg| leg.list().iter().map(pair).collect()).collect()),
         water: v["water"].some().map(|l| l.list().iter().map(pair).collect()),
         ground: v["ground"].some().map(|l| l.list().iter().map(pair).collect()),

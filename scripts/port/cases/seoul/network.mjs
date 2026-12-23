@@ -12,8 +12,9 @@ const line=l=>{
 }
 const track=t=>({path:numbers(t.path),zones:numbers(t.zones),profile:numbers(t.profile),water:numbers(t.water),ground:t.ground?numbers(t.ground):null,surface:numbers((t.surface??[]).flat()),field:numbers(t.field??[]),opposite:t.opposite,changeAt:t.changeAt,
   han:t.han?[t.han.north,t.han.south,t.han.yongsan,t.han.noryangjin,t.han.road]:null,
+  rails:t.rails?numbers([[t.rails.from,t.rails.to],...t.rails.level]):null,
   sections:t.sections?numbers(t.sections.map(s=>[s.metres,...s.single??[-1,-1]])):null,
-  stops:numbers(t.stops.map(s=>[s.d,s.i,s.side,s.src,s.platformLength??-1,s.width,s.ground,s.railZ??-1e9,s.platformDepth,s.parallel?1:0,s.absent?1:0])),
+  stops:numbers(t.stops.map(s=>[s.d,s.i,s.side,s.src,s.platformLength??-1,s.width,s.ground,s.railZ??-1e9,s.platformDepth,s.parallel?1:0,s.absent?1:0,...s.reach??[-1,-1]])),
   labels:t.stops.map(s=>[s.level,s.layout,s.platform,s.siding,s.elevationSource])})
 function make({key,index,dir,booking,vehicle}){
   const {plan,tracks}=departure(db,key,index,dir,booking,vehicle)

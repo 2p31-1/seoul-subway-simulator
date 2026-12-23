@@ -1384,11 +1384,12 @@ impl Core {
         let mut start = self.a;
         let mut end = self.z;
         let mut extensions: Vec<(f64, f64, Vec<f64>)> = vec![];
-        // The four-car Gwangmyeong shuttle stops at the centre of Sindorim
-        // and towards one end of Guro. Leave all six unused bays closed.
-        if self.c.line.code == "K1G" && ["140", "141"].contains(&&*st.stop.code) {
+        // The four-car Gwangmyeong shuttle stops in the middle of platforms
+        // for ten cars, and towards one end at Guro. Leave all six unused
+        // bays closed.
+        if self.c.line.code == "K1G" && (st.platform_length.is_some() || st.stop.code == "141") {
             for dir in [-1., 1.] {
-                let count = if st.stop.code == "140" {
+                let count = if st.stop.code != "141" {
                     3.
                 } else if dir == self.c.dir {
                     0.

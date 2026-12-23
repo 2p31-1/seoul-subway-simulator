@@ -1,6 +1,7 @@
 //! `src/scene/clearance.ts`.
 use super::arex_west::susaek_rails;
 use super::han::{han_layout, han_siding};
+use super::mapped_roads::mapped_axes;
 use super::way::{gap_at, proportions, siding_at};
 use crate::course::Course;
 use crate::js;
@@ -75,6 +76,7 @@ impl Clearance {
             if c.line.code == "Ke" {
                 offsets.extend(susaek_rails(c, d));
             }
+            offsets.extend(mapped_axes(c, d));
             if let Some(han) = han_layout(c, d) {
                 offsets.extend(han.positions);
                 offsets.extend(han_siding(c, d));

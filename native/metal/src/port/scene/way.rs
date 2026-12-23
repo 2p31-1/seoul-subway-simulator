@@ -22,6 +22,7 @@ use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
 use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
+use super::mapped_roads::{draw_mapped, in_trough, mapped_axes, mapped_bearer, mapped_cuts, mapped_edges, mapped_gap, mapped_points, on_map};
 use super::namwirye::namwirye_approach;
 use super::daebang::daebang_underpass;
 use super::line1_lineside::line1_lineside;
@@ -83,6 +84,9 @@ fn metro_deck(c: &Course, d: f64) -> bool {
 // loop each extra rail tapers onto the adjoining through road. In a
 // four-track corridor both pairs remain separate between the stations.
 fn split_at(c: &Course, d: f64) -> f64 {
+    if on_map(c, d) {
+        return 0.;
+    }
     let s = c.nearest(d);
     if s.siding.is_none() {
         return 0.;
@@ -124,6 +128,9 @@ fn island_width(c: &Course, d: f64) -> f64 {
     return (clamp(js::or(s.width.unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
+    if on_map(c, d) {
+        return 0.;
+    }
     if let Some(crossover) = gaebong_at(c, d) {
         return crossover.siding(d);
     }
@@ -158,6 +165,13 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
 }
 
 pub fn gap_at(c: &Course, d: f64) -> f64 {
+    // The reference course decides how far apart the two roads are.
+    if let Some(lane) = &c.track.lane {
+        return gap_at(&lane.course, lane.reference(d));
+    }
+    if let Some(gap) = mapped_gap(c, d) {
+        return gap;
+    }
     if let Some(crossover) = gaebong_at(c, d) {
         return crossover.gap(c, d);
     }
@@ -232,17 +246,23 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
 }
 
 fn left_edge(c: &Course, d: f64) -> f64 {
-    gaebong_at(c, d).map_or_else(|| js::min(0., siding_at(c, d)), |g| g.left(d))
+    if let Some(crossover) = gaebong_at(c, d) {
+        return crossover.left(d);
+    }
+    mapped_edges(c, d).map_or_else(|| js::min(0., siding_at(c, d)), |[left, _]| left)
 }
 fn right_edge(c: &Course, d: f64) -> f64 {
-    gap_at(c, d) - left_edge(c, d)
+    mapped_edges(c, d).map_or_else(|| gap_at(c, d) - left_edge(c, d), |[_, right]| right)
 }
 /// Offsets of the roads besides the two running ones. The middle road of
 /// three splits towards both of them past the platforms.
 pub fn side_roads(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
-    let extra = siding_at(c, d);
-    let single = matches!(c.nearest(d).siding.as_deref(), Some("beside" | "behind"));
-    std::iter::once(extra).chain((!single).then(|| gap_at(c, d) - extra))
+    let usual = (!on_map(c, d)).then(|| {
+        let extra = siding_at(c, d);
+        let single = matches!(c.nearest(d).siding.as_deref(), Some("beside" | "behind"));
+        std::iter::once(extra).chain((!single).then(|| gap_at(c, d) - extra))
+    });
+    mapped_axes(c, d).chain(usual.into_iter().flatten())
 }
 /// Where the middle road starts to split, measured from the stop.
 fn fork_of(c: &Course, st: &Platform) -> f64 {
@@ -568,7 +588,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
     }
     let g = rail_centre(t.gauge);
     let m = c.nearest((a + z) / 2.);
-    let ground = !underground_at(c, (a + z) * 0.5);
+    // A road raised over the player's tunnel lies on the surface.
+    let ground = b.above() || !underground_at(c, (a + z) * 0.5);
     if slab_line(c) {
         for s in [-1., 1.] {
             running_rail(b, a, z, g * s, x0, true, true);
@@ -726,6 +747,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             let single = c.track.sections.is_some() && shared_route(c, d, 122.);
             let spread = if axis.is_some() {
                 0.
+            } else if let Some(beside) = mapped_bearer(c, d, x) {
+                beside
             } else {
                 if let Some(lead) = lead {
                     -c.dir * lead.spread((d - m.d) * c.dir)
@@ -738,6 +761,9 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                 }
             };
             if (single && second || siding != 0) && js::abs(spread) < 2.47 {
+                return;
+            }
+            if axis.is_some() && on_map(c, d) && js::min(js::abs(x), js::abs(x - gap_at(c, d))) < 2.47 {
                 return;
             }
             let extra = if js::abs(spread) < 2.47 { spread } else { 0. };
@@ -864,7 +890,7 @@ pub fn contact_run(b: &Batch, mut a: f64, mut z: f64, x0: Axis) {
     let c = &*b.course;
     let t = &c.line.train;
     let mid = (a + z) / 2.;
-    let ground = !underground_at(c, mid);
+    let ground = b.above() || !underground_at(c, mid);
     let korean = c.line.code.starts_with("K");
     let m = c.nearest(mid);
     if korean && rigid_ocs(b, a, z, x0, proportions(c).roof) {
@@ -1572,6 +1598,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if js::truthy(split_at(c, d)) {
                 rails.extend([siding_at(c, d), gap_at(c, d) - siding_at(c, d)]);
             }
+            rails.extend(mapped_axes(c, d));
             let around = |rails: &[f64], margin: f64| {
                 support(b, d, rails, js::min_of(rails.iter().copied()) - margin, js::max_of(rails.iter().copied()) + margin)
             };
@@ -1891,6 +1918,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     if let Some(hall) = &hall {
         split.extend([hall.start, hall.end]);
     }
+    split.extend(mapped_cuts(c));
     if let Some(sea) = &sea {
         split.extend([sea.a, sea.b]);
     }
@@ -2037,6 +2065,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         if han.is_some() {
             parallel_tracks(b, start, end, in_platform);
         }
+        draw_mapped(b, start, end);
         let shared_bed = !underground && !in_platform && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
             loop_fill(b, start, end);
@@ -2107,7 +2136,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
                 namwirye_approach(b, start, end, st);
             } else if let Some(sea) = sea.as_ref().filter(|s| mid >= s.a && mid <= s.b) {
                 yeongjong_bridge(b, start, end, sea);
-            } else {
+            } else if !in_trough(c, mid) {
                 viaduct(b, start, end);
                 draw_joins(b, start, end);
             }
@@ -2120,6 +2149,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         portal(b, d, is_tube(c, d), out);
     }
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
+    mapped_points(b, a, z);
     let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);
     oryu_yard(b, a, z);

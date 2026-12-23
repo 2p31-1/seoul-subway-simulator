@@ -66,6 +66,9 @@ pub fn fit_guro_profile(line: &Line, dir: Dir, stops: &mut [TrackStop], profile:
     guro.side = if face % 2 == 1 { dir } else { -dir };
     guro.layout = Some(if face == 1 { "side" } else { "island" }.into());
     guro.width = Some(if face == 1 { 5.8 } else { 7.2 });
+    if shuttle {
+        guro.reach = Some([168., 42.]);
+    }
     let origin = guro.d;
     fn set(profile: &mut [[f64; 3]], d: f64, y: f64) {
         profile.iter_mut().find(|p| p[0] == d).expect("no level at the station")[1] = y;
