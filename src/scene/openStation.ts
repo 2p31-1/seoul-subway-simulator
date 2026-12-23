@@ -251,6 +251,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
       if(labels.networkMap&&j===0&&l>1.2&&++bays%4===2){
         b.face(labels.networkMap,d,pane+s*.022,f+1.62,1.2,.9,s*HALF)
+      }else if(labels.poem&&j===0&&l>1&&bays%4===0){
+        b.face(labels.poem,d,pane+s*.022,f+1.6,.8,1.2,s*HALF)
       }else if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
@@ -264,6 +266,14 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   positions.forEach((d,i)=>{
     fixed(cursor,d-width*.5)
     if(panes?.ads&&i%2&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6))adFrame(b,(cursor+d-width*.5)/2,x+s*.02,s,f,Math.min(2.3,d-width*.5-cursor-.3),labels.ads[(i>>1)%4],i%8===7)
+    if(labels.gateAd&&i%6===3&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6)){
+      // A notice as high as the doors under a lit box: photos 30243 and 30218.
+      const q=(cursor+d-width*.5)/2,w=Math.min(2.6,d-width*.5-cursor-.2)
+      b.box('steel',q,x+s*.03,f+1.17,.05,2.06,w+.06,0x9da3a6)
+      b.face(labels.gateAd[0],q,x+s*.058,f+1.17,w,2,s*HALF)
+      b.box('steel',q,x+s*.2,top+.33,.16,.52,w+.04,0xb7bbbc)
+      b.face(labels.gateAd[1],q,x+s*.283,top+.33,w,.48,s*HALF)
+    }
     cursor=d+width*.5
     for(const o of [-1,1]){
       const leaf=leaves?.[o<0?0:1]??b
