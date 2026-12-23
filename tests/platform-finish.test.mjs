@@ -25,7 +25,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads','line'].includes(value),key)
-      else if(field==='patch')assert.equal(value,true,key)
+      else if(field==='patch'||field==='lead')assert.equal(value,true,key)
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
@@ -276,7 +276,7 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
 test('Korail door studs follow the photographs on every platform edge',()=>{
   // Strip with red studs, strip with yellow doors, yellow pads. Refuge
   // islands used to lose the strip on the edge next to the main track.
-  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,2]])for(const dir of [1,-1]){
+  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
     const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
@@ -288,6 +288,25 @@ test('Korail door studs follow the photographs on every platform edge',()=>{
     m.platform();m.platformDoors()
     assert.deepEqual([long.size,studs.size,short.size],[strip,red,pads],[route,id,dir].join('/'))
   }
+})
+
+// 유도블록은 계단에 가까운 문 하나에서 시작해 계단 앞에서 끝난다.
+test('ribbed slabs lead from one door of each edge to the head of the stairs',()=>{
+  for(const [route,ids] of Object.entries({Kc:['K115','K120','K122','K123','K134','K319','K324','K328'],Kf:['P129','P139'],Kj:['U114','U123']}))
+    for(const id of ids)for(const dir of [1,-1]){
+      const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+      const st=course.stations.find(p=>p.stop.code===id),ribs=[],cross=[]
+      const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+      m.batch.add=()=>{};m.batch.quad=key=>key==='ribs'&&cross.push(key)
+      m.batch.sweep=(key,a,z,line)=>key==='ribs'&&z-a<9&&ribs.push({a,z,x:(line[0][0]+line.at(-1)[0])/2})
+      m.platform();m.platformDoors()
+      const name=[route,id,dir].join('/')
+      assert.ok(cross.length>=2&&cross.length===ribs.length,name)
+      for(const r of ribs){
+        assert.ok(m.aprons.some(p=>r.x-.15>p.left+1&&r.x+.15<p.right-1),name)
+        assert.ok(st.d-r.z>6.9&&st.d-r.z<17&&r.z>r.a,name+' '+(st.d-r.z))
+      }
+    }
 })
 
 // 청평처럼 두 섬 사이 본선에 서는 역에서 타는 쪽 가장자리에 난간이 서 있었다.

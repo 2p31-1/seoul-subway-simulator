@@ -8,8 +8,10 @@ import {stationKey} from './ansan-line.ts'
 // floor stones beside them, and the pitch along the track is an estimate.
 type Piece={u:[number,number],a:number,z:number,color:number}
 /** `tiles` covers the walkway with small octagon tiles in one colour. `inset`
- * leaves plain slabs along the edges, `reach` limits the tiles along the track. */
-type Pattern={period:number,pieces:Piece[],tiles?:number,inset?:number,reach?:[number,number]}
+ * leaves plain slabs along the edges, `reach` limits the tiles along the track.
+ * `joint` is a metal cover over the gap between two slabs: distance from the
+ * middle of the station and width. */
+type Pattern={period:number,pieces:Piece[],tiles?:number,inset?:number,reach?:[number,number],joint?:[number,number]}
 const black=0x3b3c3f
 const strip=(u:[number,number],a:number,z:number,color:number):Piece=>({u,a,z,color})
 /** One bay of the fret at Dongguk University, laid as bars of a square spiral. */
@@ -104,6 +106,12 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Daeseong-ri: dark bars across the middle of the walkway, every other one
   // set back (26757, 27834).
   ...Object.fromEntries(['Kf/P131','KfG/P131'].map(key=>[key,{period:3.6,pieces:[strip([2.1,3.7],0,.6,0x6b6c70),strip([2.7,3.7],1.8,2.4,0x6b6c70)]}])),
+  // Wondeok and Yongmun: dark slabs beside the middle of the walkway and a
+  // metal cover across the platform (29782, 20481). Gangmae has the cover
+  // alone (25245, 39447). Spacing and position are estimates.
+  'Kc/K136':{period:7.2,pieces:[strip([1.8,3.6],0,.6,0x66676b)],joint:[-14.6,.09]},
+  'Kc/K137':{period:7.2,pieces:[strip([1.5,2.7],0,.6,0x66676b),strip([2.4,3.6],3.6,4.2,0x66676b)],joint:[-14.6,.22]},
+  ...Object.fromEntries(['Kc/K319','KcS/K319'].map(key=>[key,{period:0,pieces:[],joint:[-14.6,.28]}] as const)),
   // Seoul Station: slanted grey bars inside a dark line, laid as steps.
   'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
 }
@@ -120,6 +128,10 @@ export function layFloor(b:Batch,p:Pattern,a:number,z:number,left:number,right:n
     if(r-l<.1||r>(right-left)/2&&!wall)return
     if(wall>=0)lay(left+l,left+r,from,to,color)
     if(wall<=0)lay(right-r,right-l,from,to,color)
+  }
+  if(p.joint){
+    const at=origin+p.joint[0],half=p.joint[1]/2
+    if(at-half>a&&at+half<z)b.quad('steel',b.coord(at-half,left+.4,h+.003),b.coord(at+half,left+.4,h+.003),b.coord(at+half,right-.4,h+.003),b.coord(at-half,right-.4,h+.003),0xa9acad)
   }
   if(p.tiles!==undefined){
     const {inset=1.08,reach}=p,pitch=floorPitch.octagon

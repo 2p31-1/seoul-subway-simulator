@@ -16,13 +16,15 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,lead?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, yellow pads without a strip,
    * or a strip that stays yellow. */
   doors?:'studs'|'pads'|'line',
   /** A second row of yellow slabs behind the studs of every door. */
-  patch?:boolean,wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
+  patch?:boolean,
+  /** Ribbed slabs from the door nearest the stairs to their first step. */
+  lead?:boolean,wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
@@ -669,6 +671,19 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
     }
     b.box('steel',at,x,(top+.1+y)/2,.045,y-top-.1,.045,0x34373a)
   })
+}
+
+/** Ribbed slabs run from the studs of one door across the platform, turn at a
+ * studded plate and end at the stairs. Only the door just ahead of the stairs
+ * has them. Which door it is on site is an estimate (docs/seoul-station-survey.md). */
+export function guideWay(b:Batch,doors:readonly number[],from:number,x:number,to:number,f:number,tone:number|T.Color=tactileTint){
+  const door=Math.max(...doors.filter(d=>d<to-.5)),side=Math.sign(x-from),h=f+.018
+  if(!Number.isFinite(door)||Math.abs(x-from)<.4)return
+  const turn=x-side*.15
+  b.quad('ribs',b.coord(door-.15,from,h),b.coord(door+.15,from,h),b.coord(door+.15,turn,h),b.coord(door-.15,turn,h),tone,.3)
+  b.sweep('bumps',door-.15,door+.15,[[x-.15,h],[x+.15,h]],tone,.3)
+  b.sweep('ribs',door+.15,to,[[x-.15,h],[x+.15,h]],tone,.3)
+  return door
 }
 
 // Halls of Incheon Line 1 whose photographs show the lamps in the floor. The
