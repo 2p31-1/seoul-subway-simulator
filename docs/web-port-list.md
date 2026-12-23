@@ -25,3 +25,4 @@
 | 45 | 승객의 손과 손가락, 소매, 배낭과 가방, 신발, 드러난 귀를 더 자세한 모양으로 바꿈 | `port/scene/passengers/commuter.rs`, `port/scene/props/people/` | `src/scene/passengers.ts` |
 | 45 | 정차 표시기 아래의 승강장 감시 모니터, 편성 길이별 정차 표지와 바닥 번호, 광명행 표지 | `port/scene/props/monitor_sites.rs`, `platform_sites.rs`, `port/scene/station.rs` | `src/scene/station.ts` |
 | 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
+| 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
