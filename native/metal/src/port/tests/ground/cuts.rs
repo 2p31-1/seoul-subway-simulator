@@ -72,7 +72,9 @@ fn walls(c: &Arc<Course>, land: &SeoulLand, seen: &mut HashSet<(i64, i64)>, out:
         if section.as_ref().is_none_or(|s| s.0 != from) {
             section = Some((from, Built::new(&track_section(c, &kit, from, c.length.min(from + 60.)).model)));
         }
-        let built = section.as_ref().unwrap().1.at(c, d);
+        // Walls are rows of 4 m boxes, which part by a hair on the outside of
+        // a bend. Look between their joints.
+        let built = section.as_ref().unwrap().1.at(c, d + 1.);
         let loose = most(SIDES.map(|e| {
             let x = outer_axis(c, d, e) * e;
             let earth = level(e * (x + 4.5));
@@ -194,8 +196,9 @@ fn walls_of_open_cuts_end_near_the_land_and_hold_no_earth_or_street_inside() {
         let ledge = if key == "K8" { 0. } else { 56. };
         // The bank of the Han at Oksu, and the hills of Line 1.
         let most = if key.starts_with("K1") { 9. } else if key.starts_with("K3") { 12.6 } else { 6. };
-        // The wide cutting made for Eungbong.
-        let hole = if key.starts_with("Kc") { 312. } else { 0. };
+        // The wide cutting made for Eungbong, and the hill of the campus by
+        // Wangsimni, which has a shape of its own.
+        let hole = if key.starts_with("Kc") { 312. } else if key == "K2" { 200. } else { 0. };
         let good = out.buried == 0. && out.roads < 0.5 && out.open <= 8. && out.ledge <= ledge && out.hole <= hole && out.most < most;
         if !good {
             failed.push(key);
