@@ -32,7 +32,7 @@ const boards:Record<string,Board>={
 const tones:Record<string,[string,number]>={K3:['#ea7a35',0xea7a35],K4:['#2f94cf',0x2f94cf]}
 
 /** Walls where the strip ends with the neighbouring names instead of running on. */
-const short=['K4/423']
+const short=['K4/423','K4/436']
 
 /** Raised platforms whose capsule and strip stand on posts before the windows.
  * The strip goes on past the board for this far on either side. At Dongjak
@@ -57,7 +57,7 @@ export function linePlaque(line:Line,st:Platform):Panel|undefined{
   if(!strip&&!wings&&!rail[line.code].includes(code))return
   const wide=strip||wings,w=wide?2048:1024
   return {width:wide?4.16:2.08,height:.52,px:w,py:256,enamel:true,
-    bands:wings||short.includes(line.code+'/'+code)?[]:[[strip?2.49:3.63,strip?.24:.26,hex]],
+    bands:wings||short.includes(line.code+'/'+code)?[]:[strip?[2.49,.24,hex]:line.code==='K4'?[4.2,.3,0x3d74b4]:[3.63,.26,hex]],
     paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
       if(strip){
         p.fillStyle=css;p.fillRect(0,69,w,118)
