@@ -4,6 +4,7 @@ import * as T from 'three'
 import {Batch,random} from '../src/scene/geometry.ts'
 import {streetTrees} from '../src/scene/street-trees.ts'
 import {indexStreets} from '../src/scene/street-finish.ts'
+import {atEntrance,entrances} from '../src/scene/subway-entrances.ts'
 
 const terrain={ground:()=>12,water:()=>false,onTrack:()=>false}
 const open={floor:()=>-Infinity}
@@ -62,4 +63,37 @@ test('campus rows use taller crowns, shared meshes and deterministic spacing',()
   assert.equal(a.parts('Seoul bark')[0].count,24)
   assert.equal(a.parts('Street grate')[0].geometry,city.parts('Street grate')[0].geometry)
   for(const {b} of [a,other,city])b.dispose()
+})
+
+test('a street over a buried station keeps its trees, and a shallow box clears them',async t=>{
+  const page=globalThis.document
+  const pen=()=>new Proxy({},{get:(o,k)=>k==='measureText'?()=>({width:10}):k in o?o[k]:()=>pen(),set:(o,k,v)=>(o[k]=v,true)})
+  globalThis.document={createElement:()=>({width:1,height:1,style:{},getContext:pen})}
+  t.after(()=>globalThis.document=page)
+  const {RoadTile}=await import('../src/scene/seoul-roads.ts')
+  const trees=roof=>{
+    const made={},kit={material:n=>made[n]??=new T.MeshStandardMaterial({name:n}),has:()=>true,set(){},keep:x=>x}
+    const course={line:{code:'K3'},track:{}},grove=new Batch(course,kit)
+    const land={ground:()=>12,roadBase:()=>12,water:()=>false,onTrack:()=>false}
+    // Far from every mapped entrance.
+    const row=[90000,90000,90000,90048,12,0,1,1,0,1,0,0]
+    new RoadTile(grove,[row],land,{floor:()=>roof},new T.Scene())
+    const pit=grove.finish().group.children.find(m=>m.material.name==='Street grate')
+    return pit?.count??0
+  }
+  const plain=trees(-Infinity)
+  assert.ok(plain>=6)
+  assert.equal(trees(2),plain)
+  assert.equal(trees(11.2),0)
+})
+
+test('posts and trees stay out of the entrances and the paving before the first step',()=>{
+  for(const e of entrances){
+    assert.ok(atEntrance(e.x,e.z,.3),e.station+' '+e.exit)
+    const reach=e.length/2+1.2
+    assert.ok(atEntrance(e.x-Math.sin(e.yaw)*reach,e.z-Math.cos(e.yaw)*reach,.3),e.station+' '+e.exit)
+  }
+  assert.ok(!atEntrance(90000,90000,1))
+  assert.equal(draw({taken:()=>true}).matrices.length,0)
+  assert.ok(draw({taken:()=>false}).matrices.length>0)
 })

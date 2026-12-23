@@ -64,7 +64,8 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {buildHall,buildShaft,buried,flight,hallHoles,hallRise,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
+import {deckDress} from './stations/bridge-hall.ts'
+import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,stationHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -326,10 +327,10 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
-    if(this.hall||this.nine||this.fit)this.jobs.push(()=>{
+    if(this.hall||this.nine||this.fit||this.outdoor)this.jobs.push(()=>{
       // Some modules only lay out their hall together with the platform.
       if(!this.hall)return
-      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
+      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(hallCourse(c,this.hall),kit,'Stair lining')
       buildShaft(shaft,this.hall,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
@@ -354,7 +355,7 @@ export class Station {
     if(!hall||this.pending||near===!!this.upstairs?.group.visible)return false
     if(near&&!buried(this.c,hall,ground))return false
     if(near&&!this.upstairs){
-      const b=this.upstairs=new Batch(this.c,this.batch.kit,'Ticket hall')
+      const b=this.upstairs=new Batch(hallCourse(this.c,hall),this.batch.kit,'Ticket hall')
       buildHall(b,this.st,hall,this.dress(),this.labels)
       this.group.add(b.finish().group)
     }
@@ -364,6 +365,7 @@ export class Station {
   }
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
+    if(this.outdoor)return deckDress()
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
     // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
     if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
@@ -372,8 +374,9 @@ export class Station {
     // line: photos 41706, 25887, 43757 and 44768.
     if(this.c.line.code==='Kg'&&this.fit)return {finish:nineFinish,wall:0xe9eae9,line:0xd9dad8,post:0xeeefee,floor:0xc6c4be,ceiling:nineFinish.ceiling,round:true}
     // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
-    const stout=this.fitted||this.c.line.code==='Kl'
-    return {finish:stout?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // So do those of the Gimpo Goldline and the airport railway.
+    const own=/^K[em]$/.test(this.c.line.code),stout=own||this.fitted||this.c.line.code==='Kl'
+    return {finish:stout?{...finish!,radius:own?.72:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }
@@ -1502,6 +1505,7 @@ export class Station {
       const aprons=this.gyeongin?this.aprons.map(p=>({...p,fence:0})):this.aprons
       openStation(b,st,aprons,this.labels,this.floor,gap,
         (d,x,s)=>this.bench(d,x,s))
+      this.hall=stationHall(st)
       for(const p of aprons)chains(b,st,p,this.floor)
       return
     }

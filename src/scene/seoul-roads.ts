@@ -6,6 +6,7 @@ import {Batch,random} from './geometry.ts'
 import type {Clearance} from './clearance.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {streetTrees} from './street-trees.ts'
+import {atEntrance} from './subway-entrances.ts'
 export {streetTreeBase} from './street-trees.ts'
 import {fixtures} from './road-crossing.ts'
 import {roadFeatures} from './road-features.ts'
@@ -133,6 +134,9 @@ export class RoadTile{
     // embankment through the rail cut would block the space below.
     // Over a railway in the open as well, but not over a buried tunnel.
     const raised=!!bridge||h-ground>(narrow?6:3.25)||roof!==-Infinity&&h>roof&&roof>ground
+    // Trees, lamps and signals stand on a street with a subway under it as
+    // long as the soil above the station box holds their footings.
+    const planted=roof===-Infinity||!raised&&roof<=Math.min(a,b)-1.5
     const shoulder=narrow&&!raised&&roof===-Infinity
     const base=raised?.7:shoulder?.21:Math.max(.7,h-ground+.9)
     if(shoulder){
@@ -248,7 +252,7 @@ export class RoadTile{
       }
     }
     const seed=random(x*15471+z*671)
-    const clear=(point:T.Vector3,gap:number)=>!onStreet(this.street.kit,point.x,point.z,gap)&&!land.onTrack(point.x,point.z,gap*2+1,gap*2+1,0)
+    const clear=(point:T.Vector3,gap:number)=>!onStreet(this.street.kit,point.x,point.z,gap)&&!land.onTrack(point.x,point.z,gap*2+1,gap*2+1,0)&&!atEntrance(point.x,point.z,gap)
     const roadName=String(row[22]??'')
     // Several OSM ways have the Korean name duplicated in name:en.
     const english=String(row[23]??'')===roadName?'':String(row[23]??'')
@@ -308,7 +312,7 @@ export class RoadTile{
           }
         }
       }
-      if(roof!==-Infinity)continue
+      if(!planted)continue
       // Keep both the curb and rear shelter posts clear of adjacent roads.
       const placed=stops?.filter(stop=>{
         if(stop.sign!==sign||Math.abs(a-b)>length*.065)return false
@@ -341,7 +345,7 @@ export class RoadTile{
         const verge={at,edge,sign,side,from,to,width,yaw,lampAt:lamp?t:Infinity,
           crossingAt:pedestrian||junction?crossingAt:Infinity,
           blocked:(d:number,r:number)=>!!occupied(d,r)}
-        if(!raised)streetTrees(grove,land,clearance,{...verge,seed})
+        if(!raised)streetTrees(grove,land,clearance,{...verge,seed,taken:atEntrance})
         streetWalkers(this.street,land,row,{...verge,clear})
       }
     }
@@ -349,7 +353,7 @@ export class RoadTile{
     // transverse stop lines, and yellow tactile paving behind the kerb.
     // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
     if(pedestrian||junction){
-      if(firstLane<this.traffic.length&&roof===-Infinity&&control!=='uncontrolled'){
+      if(firstLane<this.traffic.length&&planted&&control!=='uncontrolled'){
         const point=at(crossingAt,0,0)
         const signal={x:point.x,y:point.y,z:point.z,dx,dz,width,forward,back,divided,control,turns,grade:(b-a)/length,
           axis:Number(Math.abs(dx)<Math.abs(dz)),visible:this.street.group}
