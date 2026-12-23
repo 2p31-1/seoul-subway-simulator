@@ -25,6 +25,7 @@ use seoul_port::simulation::{self, Cause, Phase, Simulation};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
+use std::time::Instant;
 
 const NOON: f64 = 1_790_000_000_000.;
 /// 지하에서도 앞쪽 330 m와 뒤쪽 105 m까지 만들므로 빠지는 칸이 없다.
@@ -74,6 +75,19 @@ fn varied(i: usize) -> Preferences {
 fn scene(fresh: bool) -> &'static str {
     if fresh { "새로 연 장면" } else { "이어 달린 장면" }
 }
+/// 이어 달린 장면과 새로 연 장면에 든 시간(초). 어디를 줄일지 볼 때 쓴다.
+#[derive(Default)]
+struct Spent([f64; 2]);
+impl Spent {
+    fn add(&mut self, fresh: bool, since: Instant) {
+        self.0[usize::from(fresh)] += since.elapsed().as_secs_f64();
+    }
+}
+impl std::fmt::Display for Spent {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "이어서 {:.0}초, 새로 {:.0}초", self.0[0], self.0[1])
+    }
+}
 fn near(c: &Course, d: f64) -> String {
     let near = c.stations.iter().min_by(|a, b| (a.d - d).abs().total_cmp(&(b.d - d).abs())).unwrap();
     format!("{d:.0} m ({} {:+.0} m)", near.stop.name, d - near.d)
@@ -94,7 +108,7 @@ fn open(sim: &Simulation, net: &Arc<Network>) -> (RailWorld, Stage) {
 /// 선로를 끝까지 지난다. 이어서 달리는 장면과, 그 자리에서 막 시작한 장면을 모두
 /// 본다. 앞서 지난 역이 등록해 둔 재질 덕에 넘어가는 자리는 새로 연 장면에서만
 /// 드러난다. 만든 자리 수를 돌려준다.
-fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Preferences, name: &str, failed: &mut Vec<String>) -> usize {
+fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Preferences, name: &str, spent: &mut Spent, failed: &mut Vec<String>) -> usize {
     let course = sim.course.clone();
     let c = &*course;
     // 하늘에서 볼 때는 더 멀리까지 만든다. 역마다 한 번씩 본다.
@@ -110,6 +124,7 @@ fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Pre
         let mut kept: Option<(RailWorld, Stage)> = None;
         let mut now = 1e6;
         for (i, &(d, mode)) in places.iter().enumerate() {
+            let began = Instant::now();
             place(sim, d);
             let made = catch_unwind(AssertUnwindSafe(|| {
                 let (mut world, mut stage) = kept.take().filter(|_| !fresh).unwrap_or_else(|| open(sim, net));
@@ -121,6 +136,7 @@ fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Pre
                 Ok(made) => kept = Some(made),
                 Err(_) => failed.push(format!("{name} {}, {}", near(c, d), scene(fresh))),
             }
+            spent.add(fresh, began);
         }
     }
     places.len()
@@ -130,9 +146,9 @@ fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Pre
 #[ignore = "takes minutes for each line"]
 fn every_place_of_every_line_can_be_built() {
     every_line(|db, net, key, dir, failed| {
-        let (mut sim, before) = (local(db, net, key, dir), failed.len());
-        let count = travel(&mut sim, net, |_| noon(), &format!("{key} {dir}"), failed);
-        println!("{key} {dir}: {:.1} km, {count}곳, 실패 {}", sim.course.length / 1000., failed.len() - before);
+        let (mut sim, before, mut spent) = (local(db, net, key, dir), failed.len(), Spent::default());
+        let count = travel(&mut sim, net, |_| noon(), &format!("{key} {dir}"), &mut spent, failed);
+        println!("{key} {dir}: {:.1} km, {count}곳, {spent}, 실패 {}", sim.course.length / 1000., failed.len() - before);
     });
 }
 
@@ -168,7 +184,7 @@ fn every_place_of_every_service_can_be_built() {
             }
         }
         let cars = ["312025", "311047", "5111", "312014"];
-        let (before, mut count) = (failed.len(), 0);
+        let (before, mut count, mut spent) = (failed.len(), 0, Spent::default());
         for (i, (kind, booking)) in kinds.iter().enumerate() {
             let name = format!("{key} {dir} {kind} {}", booking.run.number);
             let made = catch_unwind(AssertUnwindSafe(|| {
@@ -182,14 +198,14 @@ fn every_place_of_every_service_can_be_built() {
             }));
             match made {
                 Ok(mut sim) => {
-                    let n = travel(&mut sim, net, varied, &name, failed);
+                    let n = travel(&mut sim, net, varied, &name, &mut spent, failed);
                     println!("  {name}: {:.1} km, {n}곳", sim.course.length / 1000.);
                     count += n;
                 }
                 Err(_) => failed.push(format!("{name}: 떠나지 못함")),
             }
         }
-        println!("{key} {dir}: 다른 열차 {}종, {count}곳, 실패 {}", kinds.len(), failed.len() - before);
+        println!("{key} {dir}: 다른 열차 {}종, {count}곳, {spent}, 실패 {}", kinds.len(), failed.len() - before);
     });
 }
 
@@ -207,8 +223,9 @@ fn every_accident_can_be_built() {
         places.retain(|d| *d > 0. && *d < c.length);
         places.sort_by(f64::total_cmp);
         let mut kept: Option<(RailWorld, Stage)> = None;
-        let (mut now, before, mut helped) = (1e6, failed.len(), 0);
+        let (mut now, before, mut helped, mut spent) = (1e6, failed.len(), 0, Spent::default());
         for (fresh, (i, &d)) in [false, true].into_iter().flat_map(|fresh| places.iter().enumerate().map(move |p| (fresh, p))) {
+            let began = Instant::now();
             place(&mut sim, d);
             sim.speed = [15., 24., 31.][i % 3];
             let (prefs, mut wreck) = (varied(i), sim.clone());
@@ -253,8 +270,9 @@ fn every_accident_can_be_built() {
                 }
                 Err(_) => failed.push(format!("{key} {dir} {} {cause:?}, {}", near(c, d), scene(fresh))),
             }
+            spent.add(fresh, began);
         }
-        println!("{key} {dir}: 사고 {}번, 구조대가 온 것 {helped}번, 실패 {}", places.len() * 2, failed.len() - before);
+        println!("{key} {dir}: 사고 {}번, 구조대가 온 것 {helped}번, {spent}, 실패 {}", places.len() * 2, failed.len() - before);
     });
 }
 
@@ -267,9 +285,10 @@ fn every_exit_can_be_walked() {
         let course = sim.course.clone();
         let c = &*course;
         let mut kept: Option<(RailWorld, Stage)> = None;
-        let (mut now, before, mut count) = (1e6, failed.len(), 0);
+        let (mut now, before, mut count, mut spent) = (1e6, failed.len(), 0, Spent::default());
         // 역마다 그 역에서 막 시작한 장면으로도 걷는다. 앞 역이 등록해 둔 재질이 없다.
         for (fresh, (i, st)) in [false, true].into_iter().flat_map(|fresh| c.stations.iter().enumerate().map(move |s| (fresh, s))) {
+            let began = Instant::now();
             place(&mut sim, st.d.clamp(0., c.length));
             let prefs = varied(i);
             let made = catch_unwind(AssertUnwindSafe(|| {
@@ -300,8 +319,9 @@ fn every_exit_can_be_walked() {
                 }
                 Err(_) => failed.push(format!("{key} {dir} {}, {}", near(c, st.d), scene(fresh))),
             }
+            spent.add(fresh, began);
         }
-        println!("{key} {dir}: 걸은 자리 {count}곳, 역 {}, 실패 {}", c.stations.len(), failed.len() - before);
+        println!("{key} {dir}: 걸은 자리 {count}곳, 역 {}, {spent}, 실패 {}", c.stations.len(), failed.len() - before);
     });
 }
 
