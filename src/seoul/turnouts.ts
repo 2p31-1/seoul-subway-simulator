@@ -95,11 +95,12 @@ function find(c:Course,a:number,z:number):Turnout[]{
       }
       const frog=(from+to)/2
       // Follow the same road back to where its blade meets the stock rail,
-      // which can be under a platform.
+      // which can be under a platform. Where it runs into a third road that
+      // opens again, their meeting is the nearest it comes.
       let toe=frog,gap=gauge,pace=0
       while(gap>=blade&&(frog-toe)*opens<120){
         const next=nearest(beside(toe-opens,side,true),gap-pace)
-        if(Math.abs(next-gap+pace)>.6)break
+        if(Math.abs(next-gap+pace)>.6||gap<=.7&&next>gap)break
         pace=gap-next
         toe-=opens
         gap=next

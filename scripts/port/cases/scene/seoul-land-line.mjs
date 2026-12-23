@@ -77,5 +77,5 @@ const line=(route,from=0,dir=1,type)=>async()=>{
 }
 export default {
   K1:line('K1'),'K1S express':line('K1S',0,1,'서울 급행'),'K1 reverse':line('K1',-1,-1),K2:line('K2'),K3:line('K3'),K4:line('K4'),K7:line('K7'),K9:line('K9'),
-  Kc:line('Kc'),'Kc reverse':line('Kc',-1,-1),Kd:line('Kd'),Ke:line('Ke'),Kf:line('Kf'),K8:line('K8'),Ki:line('Ki')
+  Kc:line('Kc'),'Kc reverse':line('Kc',-1,-1),Kd:line('Kd'),'Kd reverse':line('Kd',-1,-1),K1D:line('K1D'),Ke:line('Ke'),Kf:line('Kf'),K8:line('K8'),Ki:line('Ki')
 }

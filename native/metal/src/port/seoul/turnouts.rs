@@ -138,11 +138,12 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
             }
             let frog = (from + to) / 2.;
             // Follow the same road back to where its blade meets the stock rail,
-            // which can be under a platform.
+            // which can be under a platform. Where it runs into a third road that
+            // opens again, their meeting is the nearest it comes.
             let (mut toe, mut gap, mut pace) = (frog, gauge, 0.);
             while gap >= BLADE && (frog - toe) * opens < 120. {
                 let next = nearest(&at(toe - opens, side, true), gap - pace);
-                if (next - gap + pace).abs() > 0.6 {
+                if (next - gap + pace).abs() > 0.6 || gap <= 0.7 && next > gap {
                     break;
                 }
                 pace = gap - next;
