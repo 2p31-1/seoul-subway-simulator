@@ -449,7 +449,7 @@ mod tests {
             let runs = input["runs"].list().iter().map(|r| {
                 let i = incident(r);
                 let wreck = Wreck::new(&c, &i, &Country(true));
-                let d = i.position + c.half_train - c.length_of_car * (i.car as f64 + 1.);
+                let d = c.car(i.position, i.car as f64 + 0.5);
                 let places = responders(&c, d, &wreck, c.line.train.width, &Country(true));
                 let (help, all) = Emergency::new(&kit, places);
                 let spots = help.places.iter().map(|p| {
