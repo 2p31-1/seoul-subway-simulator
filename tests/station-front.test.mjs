@@ -69,3 +69,18 @@ test('no street runs through the ground floor of a front',()=>{
     }
   }
 })
+test('the footbridge at Surisan spans the whole street and stands clear of it',()=>{
+  const [roads]=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/seoul-streets.bin',import.meta.url))))
+  for(const dir of [1,-1]){
+    const c=course('K4',dir),st=c.stations.find(s=>s.stop.code==='445'),f=c.frame(st.d),turn=c.layoutSign(st.d),ground=st.ground-f.y
+    const across=([x,,z])=>((x-f.x)*-f.dz+(z-f.z)*f.dx)*turn
+    const {out}=points(c,st),side=stationFrontOf(c,st).sides[0]*dir*turn
+    const far=Math.max(...out.map(p=>across(p)*side))
+    const street=Object.values(roads).flat().filter(r=>!r[5]&&r[4]>=6&&Math.hypot(r[0]-f.x,r[1]-f.z)<150).map(([x,z,,,w])=>[across([x,0,z])*side,w/2]).filter(([q])=>q>15&&q<50)
+    assert.ok(street.length)
+    for(const [q,w] of street)assert.ok(far>q+w,dir+' '+far+' '+q)
+    // The deck leaves room for lorries.
+    const deck=out.filter(p=>Math.abs(across(p)*side-28.8)<3).map(p=>p[1]-f.y-ground)
+    assert.ok(deck.length>3&&Math.min(...deck)>4.6,dir+' '+Math.min(...deck))
+  }
+})

@@ -418,7 +418,7 @@
 |---|---|---|
 | 대곡 314 | 붉은 타일 3층, 처마 밑의 짙은 띠창, 밝은 승강기 탑, 지붕 위의 파란 판 | [사진](https://m.blog.naver.com/digmon2001/223738495706) |
 | 원당 316 | 흰 판벽과 주황 띠 두 줄. 아래로 도로가 지난다 | [사진](https://commons.wikimedia.org/wiki/File:Wondang_Station.JPG) |
-| 수리산 445 | 밝은 판벽에서 앞으로 나온 유리 복도와 이를 받치는 초록 빗기둥, 지붕 위의 파란 글자 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
+| 수리산 445 | 밝은 판벽에서 앞으로 나온 유리 복도와 이를 받치는 초록 빗기둥, 지붕 위의 파란 글자. 앞길을 건너는 초록 틀의 지붕 덮인 육교와 건너편 계단·유리 승강기. 육교의 자리와 크기는 지도의 길 폭에 맞춘 추정이고, 역 쪽 계단과 육교에 달린 도로 표지는 없음 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
 | 대야미 446 | 도로 위의 주황색 콘크리트 테두리와 이를 받치는 둥근 기둥, 살로 된 이름판 | [2021년 사진](https://commons.wikimedia.org/wiki/File:Daeyami_Station_in_2021.jpg) |
 | 반월 447 | 선로 아래쪽에 따로 선 낮은 벽돌 역사. 흰 처마와 갈색 모임지붕, 위로 솟은 채광창 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Banwol_Stn.JPG) |
 | 상록수 448 | 크림색 판벽, 분홍 가는 줄 사이의 띠창, 벽에 붙은 파란 글자 | [사진](https://commons.wikimedia.org/wiki/File:448_Sangnoksu_Main.jpg) |
