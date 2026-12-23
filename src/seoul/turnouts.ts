@@ -2,7 +2,7 @@ import type {Course} from '../course.ts'
 import {mix,smoothstep} from '../lines.ts'
 import {scissorsAxes} from '../scene/gaehwa.ts'
 import {geumjeongThrough} from '../scene/geumjeong.ts'
-import {hanyangSide} from '../scene/hanyang-yard.ts'
+import {hanyangOuter,hanyangSide} from '../scene/hanyang-yard.ts'
 import {incheonStart} from '../scene/incheon-terminal.ts'
 import {oryuAxes} from '../scene/oryu-yard.ts'
 import {platformReach,railCentre} from '../scene/turnout.ts'
@@ -38,7 +38,7 @@ function around(c:Course,a:number,z:number):Axes{
   return (d,whole)=>{
     const out=yongsanNorthRoads(c,d)??roadAxes(c,d,false)
     const loop=hanyangSide(c,d,-1)
-    if(loop)out.push(-loop)
+    if(loop)out.push(hanyangOuter(c,d)-loop)
     out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...geumjeongThrough(c,d),...seongsuLinks(c,d))
     // way.ts lays the mapped sidings in the open, clear of the platforms and
     // of the terminal at Incheon.
@@ -77,20 +77,22 @@ function find(c:Course,a:number,z:number):Turnout[]{
   const within=(list:number[])=>list.findLast(x=>x<gauge)??-Infinity
   const beyond=(list:number[])=>list.find(x=>x>=gauge)??Infinity
   // How many are about to pass the point where the rails cross.
-  const count=(list:number[])=>list.filter(x=>x>.7&&x<gauge).length
+  const count=(list:number[],least:number)=>list.filter(x=>x>least&&x<gauge).length
   const nearest=(list:number[],x:number)=>list.reduce((p,q)=>Math.abs(q-x)<Math.abs(p-x)?q:p,Infinity)
   let last=[beside(a,-1),beside(a,1)]
   for(let d=a+step;d<=z;d+=step){
     const now=[beside(d,-1),beside(d,1)]
     for(const i of [0,1]){
-      const side=i?1:-1,p=last[i],q=now[i],n=count(p),m=count(q)
+      const side=i?1:-1,p=last[i],q=now[i]
+      // One road can come in while another goes on to its blade.
+      const least=count(p,.7)===count(q,.7)?.35:.7,n=count(p,least),m=count(q,least)
       const opens=n>m&&beyond(q)-within(p)<1?1:n<m&&beyond(p)-within(q)<1?-1:0
       if(!opens)continue
       let from=opens>0?d-step:d,to=opens>0?d:d-step
       const inside=Math.max(n,m)
       for(let k=0;k<16;k++){
         const at=(from+to)/2
-        if(count(beside(at,side))>=inside)from=at
+        if(count(beside(at,side),least)>=inside)from=at
         else to=at
       }
       const frog=(from+to)/2

@@ -7,7 +7,7 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::gaehwa::scissors_axes;
 use crate::scene::geumjeong::geumjeong_through;
-use crate::scene::hanyang_yard::hanyang_side;
+use crate::scene::hanyang_yard::{hanyang_outer, hanyang_side};
 use crate::scene::incheon_terminal::incheon_start;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::turnout::{platform_reach, rail_centre};
@@ -43,7 +43,7 @@ fn axes(c: &Course, joins: &[Join], d: f64, whole: bool) -> Vec<f64> {
     let mut out = yongsan_north_roads(c, d).unwrap_or_else(|| road_axes(c, d, false));
     let side = hanyang_side(c, d, -1.);
     if side != 0. {
-        out.push(-side);
+        out.push(hanyang_outer(c, d) - side);
     }
     out.extend(oryu_axes(c, d));
     out.extend(scissors_axes(c, d));
@@ -112,14 +112,16 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
     let within = |list: &[f64]| list.iter().rfind(|x| **x < gauge).copied().unwrap_or(f64::NEG_INFINITY);
     let beyond = |list: &[f64]| list.iter().find(|x| **x >= gauge).copied().unwrap_or(f64::INFINITY);
     // How many are about to pass the point where the rails cross.
-    let count = |list: &[f64]| list.iter().filter(|x| **x > 0.7 && **x < gauge).count();
+    let count = |list: &[f64], least: f64| list.iter().filter(|x| **x > least && **x < gauge).count();
     let mut last = both(a);
     let mut d = a + STEP;
     while d <= z {
         let now = both(d);
         for (i, side) in [-1., 1.].into_iter().enumerate() {
             let (p, q) = (&last[i], &now[i]);
-            let (n, m) = (count(p), count(q));
+            // One road can come in while another goes on to its blade.
+            let least = if count(p, 0.7) == count(q, 0.7) { 0.35 } else { 0.7 };
+            let (n, m) = (count(p, least), count(q, least));
             let opens = if n > m && beyond(q) - within(p) < 1. {
                 1.
             } else if n < m && beyond(p) - within(q) < 1. {
@@ -130,7 +132,7 @@ fn find(c: &Course, a: f64, z: f64) -> Vec<Turnout> {
             let (mut from, mut to) = if opens > 0. { (d - STEP, d) } else { (d, d - STEP) };
             for _ in 0..16 {
                 let mid = (from + to) / 2.;
-                if count(&at(mid, side, false)) >= n.max(m) {
+                if count(&at(mid, side, false), least) >= n.max(m) {
                     from = mid;
                 } else {
                     to = mid;
