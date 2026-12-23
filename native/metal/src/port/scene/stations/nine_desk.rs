@@ -1,5 +1,5 @@
 //! `src/scene/stations/nine-desk.ts`.
-use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
+use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css, rgba};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, WHITE};
@@ -32,7 +32,8 @@ fn room(p: &Pen, w: f64, h: f64, frost: f64) {
     rect(p, "#d9d6cb", w * 0.7, h * 0.33, w * 0.24, h * 0.67);
     rect(p, "#3c4346", w * 0.46, h * 0.5, w * 0.12, h * 0.1);
     for i in js::range(0., 9.) {
-        rect(p, "rgba(232,240,238,.72)", 0., h * (frost + i * 0.035), w, h * (0.012 + i * 0.002));
+        p.set_fill_style(rgba(232., 240., 238., 0.72));
+        p.fill_rect(0., h * (frost + i * 0.035), w, h * (0.012 + i * 0.002));
     }
 }
 
