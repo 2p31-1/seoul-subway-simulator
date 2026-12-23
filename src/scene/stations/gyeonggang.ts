@@ -5,13 +5,15 @@ import type {Fit} from './fitout.ts'
 // doors. docs/seoul-gyeonggang-platforms.md lists the photographs. Sizes are
 // estimates from the doors and the name boards.
 const base:Fit={
-  floor:0xc4c1bb,pads:true,pad:0xe9cdf0,wall:0xe3e0d9,panel:[1.5,.74],joint:0x55565a,skirt:.14,roof:3.24,ceiling:0xdcdcd9,
+  floor:0xc4c1bb,pads:true,pad:0xe9cdf0,wall:0xe3e0d9,panel:[1.5,.74],joint:0x55565a,skirt:.14,roof:3.24,ceiling:0xdcdcd9,shell:0xaba9a3,
   lining:[0xe3e6e7,true],row:true,lights:[[2.4,'panel',3],[-1.3,'panel',6]],wells:16,bench:[0x9a6a3e,0x4f5255],pairs:'plain',shops:true
 }
 const white={r:.62,pitch:9.6,color:0xe6e4de,base:0x9d9c98,style:'rings' as const,bare:true}
 export const gyeonggang:Record<string,Fit>={
-  // Pangyo: a grey stone course above and below the panels.
-  K409:{...base,wall:0xe2ded5,bands:[[2.98,.5,0x9c9a95]],dado:[.42,0x98958f],columns:{...white,color:0xdedbd4}},
+  // Pangyo: a grey stone course above and below the panels, and long walls
+  // with narrow openings between the roads (cab video, 15 and 24 s).
+  K409:{...base,wall:0xe2ded5,bands:[[2.98,.5,0x9c9a95]],dado:[.42,0x98958f],columns:{...white,color:0xdedbd4},
+    median:{form:'slab',length:8.2,pitch:9.6,color:0xa8a49b}},
   // Seongnam: grey stone discs around broad columns, crossing lamps.
   K410:{...base,floor:0xd2d0ca,wall:0xe4dfd4,lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.66,base:0x7f807f}},
   // Imae: grey uprights between the bays, granite floor, a guide line along it.

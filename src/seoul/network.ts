@@ -284,9 +284,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // 165 m, centred on the stop. Phase 3 is fitted out for six cars only.
     // Gaehwa's platform is offset from its stop, see platformReach. Both
     // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
-    // 7.5 m (A-102 and A-103).
+    // 7.5 m (A-102 and A-103). The Gyeonggang line was built for six cars
+    // but runs four: cab video y1SC3C0GhiI shows some 40 m of platform ahead
+    // of the stopped train at Chowol. Take the open stations' mapped 144 m.
     const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930
-    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:undefined
+    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:
+      line.code==='Kh'&&!outside[j]?144:undefined
     if(jangam||dobongsan||terminal||gimpo)siding=undefined
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
@@ -332,7 +335,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       // the eastern end of the platforms, about 75 m from the stop.
       if(line.code==='Kh'&&marks){
         if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.0054,...marks.slice(1)]
-        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.9946]
+        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.9742]
       }
       const endState=outside[j+1]?0:1
       if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){

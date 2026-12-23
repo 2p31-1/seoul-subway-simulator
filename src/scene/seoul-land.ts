@@ -334,7 +334,9 @@ export class SeoulLand{
     // bore, or daylight shows through the ground around a narrow one and
     // the ground lies on the outer tracks of a wide one.
     const {side,tubeR,cy}=proportions(this.c),tube=isTube(this.c,d),centre=tube?0:gapAt(this.c,d)/2
-    const scale=6.4/(tube?tubeR*.8:centre+side+.2-Math.min(0,sidingAt(this.c,d))),drop=tube?7.22-tubeR-cy:0
+    // At Chowol the ground falls below the platforms before the exit.
+    const st=this.c.nearest(d),platforms=this.c.line.code==='Kh'&&Math.abs(d-st.d)<=st.half+3?st.edge+(st.width||5.3)+.4:0
+    const scale=6.4/(tube?tubeR*.8:centre+Math.max(platforms,side+.2-Math.min(0,sidingAt(this.c,d)))),drop=tube?7.22-tubeR-cy:0
     for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
       const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
       const id=u*65536+v

@@ -115,6 +115,8 @@ export type Fit={
   /** Concrete between the two tracks where the platforms are outside them:
    * separate columns or one wall. Length along the track, pitch and colour.
    * A round shaft takes its radius from the space the trains leave. */
+  /** Concrete over the tracks, and down to the door heads on each side. */
+  shell?:number
   median?:{form:'slab'|'round'|'wall',length:number,pitch:number,color:number}
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
@@ -165,7 +167,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(let d=mid+offset+Math.ceil((a+.4-mid-offset)/pitch)*pitch;d<z-.4;d+=pitch)ds.push(d)
     return ds
   }
-  b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x55585b,2)
+  b.sweep('cement',a,z,[[wall,y],[farWall,y]],fit.shell??0x55585b,2)
   // Concrete and cable brackets where the wall faces the track.
   for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)){
     b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
@@ -222,6 +224,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // The enamel leans out from the door heads up to the ceiling.
     const foot=f+2.94,lip=1.02
     const [enamel,plain]=fit.lining??[0xb9bcbe,false]
+    if(fit.shell!==undefined){
+      b.sweep('cement',a,z,[[at(.16),foot-.02,.8],[at(.16),y]],fit.shell,2)
+      // Joints between the cast bays of the slab.
+      for(const u of [-.9,-2.3])b.sweep('base',a,z,[[at(u)-.02,y-.006],[at(u)+.02,y-.006]],tint(fit.shell,.42))
+    }
     b.sweep('light',a,z,[[at(.31),foot,.8],[at(.42),foot+.1,.92],[at(lip),roof,1.06]],enamel)
     if(plain)for(const d of marks(2.4))b.rod('light',b.coord(d,at(.44),foot+.1),b.coord(d,at(lip),roof-.01),.004,tint(enamel,.62),.02)
     if(fit.row){
