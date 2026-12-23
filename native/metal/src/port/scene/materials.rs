@@ -180,6 +180,12 @@ impl Surfaces {
             "glass",
             Material { color: color(0xbddeea), transparent: true, opacity: 0.185, depth_write: false, ..standard(0.12, 0.4) },
         );
+        // Screen doors. Seen from a lit platform the panes are dark and carry its
+        // image. Depth is written so that the image is found on the pane itself.
+        kit.set(
+            "screen-glass",
+            Material { color: color(0x6d787c), transparent: true, opacity: 0.27, ..standard(0.07, 0.1) },
+        );
         kit.set("light", Material::basic());
         kit.set("dim", basic(0.48, 0.48, 0.48));
         kit.set("gloom", Material { color: color(0x020509), ..Material::basic() });

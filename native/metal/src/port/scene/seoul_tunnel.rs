@@ -4,6 +4,7 @@ use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings
 use super::incheon2_track::slab_line;
 use super::twin_bore::in_twin_bore;
 use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep};
+use super::turnout::Axis;
 use super::way::{gap_at, proportions, siding_at};
 use crate::course::Course;
 use crate::material::Mat;
@@ -332,6 +333,55 @@ pub fn tunnel_profile(shape: TunnelShape, wall: f64, roof: f64, cy: f64, vault: 
     }
 }
 
+/// Which lining the cables and lamps of `dress_wall` hang on.
+pub struct Dress {
+    pub nine: bool,
+    pub boxed: bool,
+    pub tube: bool,
+    pub cy: f64,
+    /// Metres between the lamps.
+    pub pitch: f64,
+}
+/// Cable racks, cabinets and lamps along the wall at `edge`, whose face looks
+/// away from `sign`.
+pub fn dress_wall(b: &Batch, a: f64, z: f64, sign: f64, edge: Axis, dress: &Dress) {
+    let &Dress { nine, boxed, tube, cy, pitch } = dress;
+    // The power and signalling cable racks stay below the inspection lamps.
+    for i in 0..if nine { 5 } else { 7 } {
+        let thick = i < 4;
+        let y = 0.48 + i as f64 * 0.132 + if i >= 4 { 0.25 } else { 0. };
+        let x = -sign * if thick { 0.17 } else { 0.12 };
+        let r = if thick { 0.044 } else { 0.034 };
+        let ring = [
+            P(x - r, y), P(x - r * 0.64, y + r), P(x + r * 0.64, y + r), P(x + r, y),
+            P(x + r * 0.62, y - r), P(x - r * 0.62, y - r), P(x - r, y),
+        ];
+        let (key, color) = if thick { (Mat::RUBBER, 0x2d2d2e) } else { (Mat::STEEL, 0x565656) };
+        b.sweep_with(key, a, z, &ring, color, 1., 3., Sweep { shift: Some(edge), ..Default::default() });
+    }
+    repeat(a, z, 3., 0., |d, i| {
+        let x = edge(d);
+        b.box_(Mat::STEEL, d, x - sign * 0.05, 0.95, 0.061, 1.41, 0.053, 0x61615f);
+        for y in [0.405, 1.18] {
+            b.box_(Mat::STEEL, d, x - sign * 0.15, y, 0.31, 0.044, 0.058, 0x727370);
+        }
+        if i % 16 == 4 && sign < 0. {
+            b.box_(Mat::STEEL, d, x - sign * 0.23, 1.04, 0.34, 1.58, 0.77, 0x858784);
+            b.box_(Mat::BASE, d, x - sign * 0.41, 1.17, 0.023, 0.13, 0.28, 0x433c38);
+        }
+    });
+    if nine && boxed && sign > 0. {
+        return;
+    }
+    repeat(a, z, pitch, 1.25, |d, _| {
+        let x = edge(d) - sign * if boxed { 0.28 } else if tube { 0.12 } else { 0.19 };
+        let y = if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 };
+        b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
+        b.box_(Mat::LAMP, d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
+        b.box_(Mat::BASE, d, x - sign * 0.09, y, 0.07, 0.12, 0.026, 0x717474);
+    });
+}
+
 pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     let c = &b.course;
     let code = &*c.line.code;
@@ -539,40 +589,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
             wall_fittings(b, a, z, sign, &edge, if shield { -0.36 } else { 0. }, low);
             continue;
         }
-        // The power and signalling cable racks stay below the inspection lamps.
-        for i in 0..if nine { 5 } else { 7 } {
-            let thick = i < 4;
-            let y = 0.48 + i as f64 * 0.132 + if i >= 4 { 0.25 } else { 0. };
-            let x = -sign * if thick { 0.17 } else { 0.12 };
-            let r = if thick { 0.044 } else { 0.034 };
-            let ring = [
-                P(x - r, y), P(x - r * 0.64, y + r), P(x + r * 0.64, y + r), P(x + r, y),
-                P(x + r * 0.62, y - r), P(x - r * 0.62, y - r), P(x - r, y),
-            ];
-            let (key, color) = if thick { (Mat::RUBBER, 0x2d2d2e) } else { (Mat::STEEL, 0x565656) };
-            b.sweep_with(key, a, z, &ring, color, 1., 3., Sweep { shift: Some(&edge), ..Default::default() });
-        }
-        repeat(a, z, 3., 0., |d, i| {
-            let x = edge(d);
-            b.box_(Mat::STEEL, d, x - sign * 0.05, 0.95, 0.061, 1.41, 0.053, 0x61615f);
-            for y in [0.405, 1.18] {
-                b.box_(Mat::STEEL, d, x - sign * 0.15, y, 0.31, 0.044, 0.058, 0x727370);
-            }
-            if i % 16 == 4 && sign < 0. {
-                b.box_(Mat::STEEL, d, x - sign * 0.23, 1.04, 0.34, 1.58, 0.77, 0x858784);
-                b.box_(Mat::BASE, d, x - sign * 0.41, 1.17, 0.023, 0.13, 0.28, 0x433c38);
-            }
-        });
-        if nine && boxed && sign > 0. {
-            continue;
-        }
-        repeat(a, z, pitch, 1.25, |d, _| {
-            let x = edge(d) - sign * if boxed { 0.28 } else if tube { 0.12 } else { 0.19 };
-            let y = if nine { 3.04 } else if tube { cy + 0.67 } else { 2.84 };
-            b.box_(Mat::STEEL, d, x, y, 0.124, 0.19, 1.48, 0x555659);
-            b.box_(Mat::LAMP, d, x - sign * 0.078, y, 0.055, 0.092, 1.36, if nine { 0xf5f4e2 } else { 0xc8e2f5 });
-            b.box_(Mat::BASE, d, x - sign * 0.09, y, 0.07, 0.12, 0.026, 0x717474);
-        });
+        dress_wall(b, a, z, sign, &edge, &Dress { nine, boxed, tube, cy, pitch });
     }
     true
 }

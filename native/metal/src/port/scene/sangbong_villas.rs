@@ -1,6 +1,7 @@
 //! `src/scene/sangbong-villas.ts`.
 use super::geometry::{Batch, random};
 use super::gwangun_verge::Place;
+use super::props::facade_sites::Villa;
 use super::verge::verge_land;
 use crate::js;
 use crate::material::Mat;
@@ -117,8 +118,29 @@ pub fn sangbong_villas(b: &Batch, near: f64, far: f64, place: Place, dir: f64) {
         let crown = [2.6, 3.4, 4.8, 6.6, 8.][h.floors - 1] + rng.next() * 0.7;
         let floors = js::max(1., js::round((crown - base - 0.4) / STOREY));
         let top = base + floors * STOREY + 0.4;
+        // Brick colour is inferred only for the KfG row visible at 324–390 s.
+        // The centre of each host box, rather than a fresh sample of the
+        // curved track at each bay, fixes all four sides to one foundation.
+        // Approximate matches at 324, 330, 336, 339, 345 and 390 seconds.
+        // Leave the intervening houses where only roofs were visible alone.
+        let villa = matches!(h.u, 3098. | 3156. | 3230. | 3262. | 3294. | 3768.).then(|| Villa {
+            foot: b.coord(d, face, base),
+            yaw: b.frame(d).yaw - dir * js::PI / 2.,
+            width: h.along,
+            height: top - base,
+            depth: h.deep,
+            metres: h.u as u32,
+        });
+        #[cfg(test)]
+        let villa = villa.filter(|_| !super::props::BARE.get());
+        let mut reveals = Vec::new();
         let box_ = |key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32| {
-            b.box_(key, d + dir * u, face + s * v, y, deep, high, along, color);
+            if let Some(villa) = &villa {
+                let q = villa.point(b, u, y - base, v);
+                b.block(key, q.x, q.y, q.z, along, high, deep, color, villa.yaw);
+            } else {
+                b.box_(key, d + dir * u, face + s * v, y, deep, high, along, color);
+            }
         };
         box_(Mat::BASE, 0., h.deep / 2., (base - 1. + top) / 2., h.along, h.deep, top - base + 1., h.color);
         if h.top == Top::Tiles {
@@ -150,6 +172,9 @@ pub fn sangbong_villas(b: &Batch, near: f64, far: f64, place: Place, dir: f64) {
                 let small = (k + f * if stairs { 0. } else { 1. }) % 3. == 1.;
                 let (w, t) = if small { (1.1, 0.5) } else { (1.9, 1.25) };
                 let y1 = y + if small { 0.3 } else { 0. };
+                if villa.is_some() {
+                    reveals.push([u, y1 - base, w, t]);
+                }
                 box_(Mat::PAINT, u, -0.05, y1, w + 0.16, 0.1, t + 0.16, 0xdadbd6);
                 box_(Mat::BASE, u, -0.09, y1, w, 0.06, t, 0x3e4a4e);
                 if !small {
@@ -167,6 +192,9 @@ pub fn sangbong_villas(b: &Batch, near: f64, far: f64, place: Place, dir: f64) {
         }
         if stairs {
             box_(Mat::BASE, 0., -0.06, (base + 1. + top) / 2., 2.2, 0.12, top - base - 1.2, 0x9fb4b8);
+        }
+        if let Some(villa) = &villa {
+            villa.walls(b, &reveals);
         }
     }
 }

@@ -158,13 +158,14 @@ pub fn preferences(p: &Prefs) -> Preferences {
         lefty: p.lefty,
         old_chime: p.old_chime,
         quiet_derail: p.quiet_derail,
+        debug: p.debug,
         captions: p.captions,
     }
 }
 /// Settings which the game changes by a key.
 pub fn adopt(p: &mut Prefs, from: &game::Game) {
     let q = &from.preferences;
-    (p.assist, p.fps, p.mouse_look) = (q.assist, q.fps, q.mouse_look);
+    (p.assist, p.fps, p.debug, p.mouse_look) = (q.assist, q.fps, q.debug, q.mouse_look);
 }
 
 pub fn catalog(net: &Network) -> Catalog {

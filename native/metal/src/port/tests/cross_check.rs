@@ -1,0 +1,443 @@
+//! 같은 자리를 지나는 운행끼리 견준다. 계통, 방향, 종별마다 만든 `Course` 둘이 한곳을
+//! 지나면 선로 중심, 레일 높이, 승강장 끝이 세계 좌표에서 같아야 한다(0.05 m).
+//! 지도(seoul/rail_map.rs)로 옮긴 구간은 하나라도 어긋나면 실패하고, 옮기지 않은
+//! 구간은 개수만 적는다. 견준 자리가 없어도 실패한다.
+//! `ONLY=K1G,K1S SHIFT=0.06 cargo test --release -p seoul-port --test cross_check -- --ignored --nocapture`
+//! SHIFT는 첫 운행의 옆 선로를 옮겨, 어긋난 것을 찾아내는지 보는 값이다.
+use seoul_port::course::{Course, Platform};
+use seoul_port::scene::guro_yard::guro_layout;
+use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
+use seoul_port::scene::gwangmyeong_yard as yard;
+use seoul_port::scene::han::han_layout;
+use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
+use seoul_port::scene::stations::neighbour::neighbour_roads;
+use seoul_port::scene::turnout::platform_end;
+use seoul_port::scene::way::{gap_at, side_roads};
+use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
+use seoul_port::seoul::track_spacing::shared_route;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+const TOLERANCE: f64 = 0.05;
+struct Ride {
+    key: String,
+    dir: f64,
+    name: String,
+    course: Course,
+}
+
+/// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
+fn rides(only: Option<&[&str]>) -> Vec<Ride> {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/");
+    let read = |name: &str| std::fs::read(format!("{root}{name}")).unwrap();
+    let db = Database::read(&read("seoul.json")).unwrap();
+    let mut out = vec![];
+    for line in &seoul_network(&db) {
+        let key = line.code.as_str();
+        if only.is_some_and(|only| !only.contains(&key)) {
+            continue;
+        }
+        let shift = usize::from(key == "K9X");
+        for dir in [1., -1.] {
+            let mut make = |kind: &str, from: usize, booking: Option<&Booking>| {
+                let (plan, tracks) = departure(&db, key, from, dir, booking, None);
+                let way = if dir > 0. { "하행" } else { "상행" };
+                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Course::new(&plan.line, dir, &tracks) });
+            };
+            if key != "K9X" {
+                make("기본", if dir > 0. { 0 } else { line.stops.len() - 1 }, None);
+            }
+            if !available(key) {
+                continue;
+            }
+            // 중랑에 서는지, 오이도까지 가는지에 따라서도 선로가 달라진다.
+            let mut found: BTreeMap<String, Booking> = BTreeMap::new();
+            for day in [0., 1.] {
+                let runs = read_runs(&read(&runs_file(key, day)), key).unwrap();
+                for run in runs.iter().filter(|r| r.dir == dir && r.key == corridor(key)) {
+                    let plain = run.type_ == "일반";
+                    if plain && (key == "K9X" || key != "Kd" && !key.starts_with("Kc")) {
+                        continue;
+                    }
+                    let stop = |i: f64| line.stops.get((i as usize).wrapping_sub(shift));
+                    let mut kind = run.type_.clone();
+                    if run.calls.iter().skip(1).any(|c| c.arr == 0. && stop(c.station).is_some_and(|s| s.code == "K119")) {
+                        kind += " 중랑 통과";
+                    }
+                    if key == "Kd" && run.calls.iter().any(|c| stop(c.station).is_some_and(|s| s.name == "오이도")) {
+                        kind += " 오이도";
+                    }
+                    if found.get(&kind).is_none_or(|old| run.calls.len() > old.run.calls.len()) {
+                        found.insert(kind, Booking { run: run.clone(), day, at: 0, runs: runs.clone() });
+                    }
+                }
+            }
+            for (kind, booking) in &found {
+                make(kind, booking.run.calls[0].station as usize - shift, Some(booking));
+            }
+        }
+    }
+    out
+}
+
+/// 이 자리에 그리는 모든 선로의 좌우 거리. 첫 값은 열차가 달리는 선로다.
+fn roads(c: &Course, d: f64) -> Vec<f64> {
+    let distinct = |list: &[f64]| {
+        let mut out: Vec<f64> = vec![];
+        for &x in list {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+        out
+    };
+    if let Some(han) = han_layout(c, d) {
+        return distinct(&han.positions);
+    }
+    if let Some(guro) = guro_layout(c, d) {
+        return distinct(&guro.positions);
+    }
+    let place: Vec<f64> = (0..8).filter_map(|i| yard::offset(c, i, d)).collect();
+    if !place.is_empty() {
+        return std::iter::once(0.).chain(place).collect();
+    }
+    let s = c.nearest(d);
+    let mut out = vec![0.];
+    if !shared_route(c, d, 0.) && !(s.layout.as_deref() == Some("stacked") && (d - s.d).abs() < 360.) {
+        out.push(gap_at(c, d));
+    }
+    if on_map(c, d) {
+        out.extend(mapped_axes(c, d));
+        return out;
+    }
+    if s.siding.is_some() {
+        let own = out.clone();
+        out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.3)));
+    }
+    out.extend(neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)));
+    out
+}
+
+const CELL: f64 = 60.;
+type Grid = HashMap<(i32, i32), Vec<(usize, f64)>>;
+fn cell(x: f64, z: f64) -> (i32, i32) {
+    ((x / CELL).floor() as i32, (z / CELL).floor() as i32)
+}
+/// 45 m 안에서 나란히 달리는 다른 운행과, 그 운행에서 가장 가까운 거리.
+fn near(list: &[Ride], grid: &Grid, own: usize, d: f64) -> BTreeMap<usize, f64> {
+    let p = list[own].course.frame(d);
+    let mut best: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+    let (x, z) = cell(p.x, p.z);
+    for i in x - 1..=x + 1 {
+        for j in z - 1..=z + 1 {
+            for &(n, at) in grid.get(&(i, j)).into_iter().flatten().filter(|q| q.0 != own) {
+                let q = list[n].course.frame(at);
+                let r = (q.x - p.x).hypot(q.z - p.z);
+                let beside = (q.dx * p.dx + q.dz * p.dz).abs() >= 0.966 && (q.y - p.y).abs() <= 6. && r < 45.;
+                if beside && best.get(&n).is_none_or(|b| r < b.1) {
+                    best.insert(n, (at, r));
+                }
+            }
+        }
+    }
+    best.into_iter().map(|(n, (at, _))| (n, at)).collect()
+}
+/// 한 점과 나란한 거리, 그 점의 좌우 거리와 그곳의 레일 높이.
+fn foot(c: &Course, x: f64, z: f64, mut d: f64) -> (f64, f64, f64) {
+    let mut p = c.frame(d);
+    for _ in 0..8 {
+        let along = (x - p.x) * p.dx + (z - p.z) * p.dz;
+        if along.abs() < 0.001 {
+            break;
+        }
+        d += along;
+        p = c.frame(d);
+    }
+    (d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), p.y)
+}
+type Point = [f64; 2];
+/// 자기 승강장과 건너편 승강장의 양 끝.
+fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
+    let mut edges = vec![s.side * s.edge];
+    if s.layout.as_deref() != Some("stacked") {
+        edges.push(gap_at(c, s.d) - s.side * s.edge);
+    }
+    let end = |x: f64, side: f64| {
+        let d = platform_end(c, s, side);
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    edges.into_iter().map(|x| [end(x, -1.), end(x, 1.)]).collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum State {
+    Same,
+    Moved,
+    Missing,
+}
+struct Note {
+    pair: (usize, usize),
+    what: &'static str,
+    state: State,
+    off: f64,
+    at: String,
+    /// 두 운행 모두 지도에서 온 자리.
+    mapped: bool,
+}
+fn place(c: &Course, d: f64) -> String {
+    let s = c.before(d);
+    let next = &c.stations[(s.index + 1).min(c.stations.len() - 1)];
+    format!("{}→{} {:.0} m", s.stop.name, next.stop.name, d - s.d)
+}
+fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
+    let c = &list[n].course;
+    let shifted = |m: usize| if m == 0 { shift } else { 0. };
+    let state = |off: f64| if off <= TOLERANCE { State::Same } else { State::Moved };
+    let mut out = vec![];
+    let mut at: Vec<f64> = c.stations.iter().map(|s| s.d).collect();
+    at.extend((0..=(c.length / 100.) as usize).map(|i| i as f64 * 100.));
+    at.sort_by(f64::total_cmp);
+    at.dedup();
+    for d in at {
+        let own = c.frame(d);
+        for (m, close) in near(list, grid, n, d) {
+            let e = &list[m].course;
+            let (f, x, y) = foot(e, own.x, own.z, close);
+            if f < 0. || f > e.length {
+                continue;
+            }
+            let x = x + shifted(n);
+            let other = roads(e, f).into_iter().enumerate().map(|(i, q)| if i > 0 { q + shifted(m) } else { q });
+            let gap = gap_at(e, f);
+            let (off, y) = other.fold((f64::INFINITY, y), |best, q| {
+                let level = if (q - gap - shifted(m)).abs() < 1e-6 { y + e.beside(f) } else { y };
+                if (q - x).abs() < best.0 { ((q - x).abs(), level) } else { best }
+            });
+            // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
+            if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
+                continue;
+            }
+            let known = |c: &Course, d: f64| on_map(c, d) || yard::offset(c, 0, d).is_some();
+            let mapped = known(c, d) && known(e, f);
+            let mut note = |what, state, off| out.push(Note { pair: (n, m), what, state, off, at: place(c, d), mapped });
+            note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);
+            if off < 2.5 {
+                note("높이", state((y - own.y).abs()), (y - own.y).abs());
+            }
+        }
+    }
+    for s in c.stations.iter().filter(|s| !s.absent) {
+        for (m, close) in near(list, grid, n, s.d) {
+            let e = &list[m].course;
+            let t = e.nearest(close);
+            if t.absent || t.stop.name != s.stop.name || t.stop.code != s.stop.code || (t.d - close).abs() > 150. {
+                continue;
+            }
+            let [p, q] = faces(c, s)[0];
+            let gap = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
+            let far = |[u, v]: [Point; 2]| gap(u, p).max(gap(v, q)).min(gap(v, p).max(gap(u, q)));
+            let off = faces(e, t).into_iter().map(far).fold(f64::INFINITY, f64::min);
+            out.push(Note { pair: (n, m), what: "승강장 끝", state: state(off), off, at: s.stop.name.clone(), mapped: false });
+        }
+    }
+    out
+}
+fn check(list: &[Ride], shift: f64) -> Vec<Note> {
+    let mut grid = Grid::new();
+    for (n, ride) in list.iter().enumerate() {
+        for i in 0..=(ride.course.length / 20.) as usize {
+            let d = i as f64 * 20.;
+            let p = ride.course.frame(d);
+            grid.entry(cell(p.x, p.z)).or_default().push((n, d));
+        }
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut out = vec![];
+        loop {
+            let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n >= list.len() {
+                return out;
+            }
+            out.extend(compare(list, &grid, n, shift));
+        }
+    };
+    std::thread::scope(|s| {
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    })
+}
+fn kind(a: &Ride, b: &Ride) -> &'static str {
+    if a.key[..2] != b.key[..2] {
+        "노선 사이"
+    } else if a.dir != b.dir {
+        "상행·하행"
+    } else if a.key != b.key {
+        "갈래"
+    } else {
+        "종별"
+    }
+}
+fn report(list: &[Ride], notes: &[Note]) {
+    println!("운행 {}가지", list.len());
+    let mut pairs: BTreeMap<&str, BTreeMap<(usize, usize), bool>> = BTreeMap::new();
+    let mut counts: BTreeMap<(&str, &str), [usize; 3]> = BTreeMap::new();
+    for n in notes {
+        for group in [kind(&list[n.pair.0], &list[n.pair.1]), "모두"] {
+            *pairs.entry(group).or_default().entry(n.pair).or_default() |= n.state != State::Same;
+            counts.entry((group, n.what)).or_default()[n.state as usize] += 1;
+        }
+    }
+    for (group, pairs) in &pairs {
+        println!("{group}: 견준 쌍 {}, 어긋난 쌍 {}", pairs.len(), pairs.values().filter(|&&off| off).count());
+        for ((_, what), [same, moved, missing]) in counts.iter().filter(|c| c.0.0 == *group) {
+            println!("  {what}: 같음 {same}, 어긋남 {moved}, 없음 {missing}");
+        }
+    }
+}
+/// 같은 승강장 면에 서는 길이가 다른 열차와, 역 중심에서 잰 선두 위치.
+fn mixed_lengths(list: &[Ride]) {
+    let mut faces: BTreeMap<(String, String), BTreeMap<String, String>> = BTreeMap::new();
+    let mut at: Vec<(Point, String, String)> = vec![];
+    for ride in list {
+        let c = &ride.course;
+        for s in c.stations.iter().filter(|s| !s.absent && s.platform.is_some()) {
+            let p = c.place(s.d, s.side * s.edge * c.layout_sign(s.d), 0.);
+            let (x, z) = (p.x, p.z);
+            let same = at.iter().find(|q| q.1 == s.stop.name && (q.0[0] - x).hypot(q.0[1] - z) < 2.2).map(|q| q.2.clone());
+            let id = same.unwrap_or_else(|| {
+                let id = format!("{} {}번", s.stop.code, s.platform.as_deref().unwrap());
+                at.push(([x, z], s.stop.name.clone(), id.clone()));
+                id
+            });
+            let head = c.frame(s.d + c.half_train);
+            let way = if head.dx * 0.3 - head.dz > 0. { "북" } else { "남" };
+            let cars = format!("{:.0}량", c.line.train.count);
+            faces.entry((s.stop.name.clone(), id)).or_default().entry(cars).or_insert_with(|| {
+                format!("{} {way}쪽으로 {:.1} m, 승강장 {:.0} m", ride.name, c.half_train, 2. * s.half)
+            });
+        }
+    }
+    for ((name, id), cars) in faces.iter().filter(|f| f.1.len() > 1) {
+        println!("다른 량수 {name} {id}: {}", cars.iter().map(|(n, at)| format!("{n}({at})")).collect::<Vec<_>>().join(", "));
+    }
+}
+/// 지도로 옮긴 자리에서 어긋난 것.
+fn wrong<'a>(list: &[Ride], notes: &'a [Note]) -> Vec<String> {
+    let bad = notes.iter().filter(|n: &&'a Note| n.mapped && n.state != State::Same);
+    bad.map(|n| format!("{} | {}: {} {} {:.3} m {:?}", list[n.pair.0].name, list[n.pair.1].name, n.at, n.what, n.off, n.state)).collect()
+}
+
+#[test]
+fn mapped_roads_are_the_same_from_every_run() {
+    let list = rides(Some(&["K1G"]));
+    // 지도와 이어지는 곳에 높이 턱이 없어야 한다.
+    for ride in &list {
+        let steep = (0..=(ride.course.length / 2.) as usize).map(|i| i as f64 * 2.).find(|&d| ride.course.grade(d).abs() > 0.03);
+        assert_eq!(steep, None, "{}", ride.name);
+    }
+    let notes = check(&list, 0.);
+    assert!(notes.iter().filter(|n| n.mapped).count() > 40, "견준 자리가 없습니다");
+    let bad = wrong(&list, &notes);
+    assert!(bad.is_empty(), "{bad:#?}");
+    // 옆 선로를 6 cm만 옮겨도 알아채야 한다.
+    assert!(!wrong(&list, &check(&list, 0.06)).is_empty());
+}
+
+/// 광명역의 여덟 선로는 터널 안까지 상행과 하행에서 같은 자리에 있다. 역 건물이 쓰는
+/// 자리와도 같다. 두 방향의 셔틀은 45 m 넘게 떨어져 있어 위의 비교에는 걸리지 않는다.
+#[test]
+fn gwangmyeong_yard_is_one_place() {
+    let list = rides(Some(&["K1G"]));
+    let of = |dir: f64| &list.iter().find(|r| r.dir == dir).unwrap().course;
+    let (down, up) = (of(1.), of(-1.));
+    let hall = |c: &Course| gwangmyeong_layout(c.stations.iter().find(|s| s.stop.code == "P144-1").unwrap().d, c.dir);
+    let mut checked = 0;
+    for t in (yard::ENDS[0] as i32 + 2..yard::ENDS[1] as i32 - 2).step_by(5).map(f64::from) {
+        for i in 0..8 {
+            let map = yard::place(i, t);
+            for c in [down, up] {
+                // 열차에서 본 옆 거리를 세계 좌표로 되돌리면 그 선로 위여야 한다.
+                let d = yard::distance(c, t);
+                let p = c.place(d, yard::offset(c, i, d).unwrap() * c.layout_sign(d), 0.);
+                let off = (-50..=50).map(|k| yard::place(i, t + k as f64 / 5.)).map(|q| (q[0] - p.x).hypot(q[1] - p.z)).fold(f64::MAX, f64::min);
+                assert!(off < 0.11, "{t} 선로 {i}: {off:.3} m");
+                assert!((p.y - yard::axis(t).y).abs() < TOLERANCE, "{t} 높이 {:.3}", p.y - yard::axis(t).y);
+                let l = hall(c);
+                if d > l.start && d < l.end {
+                    // 터널 바로 앞에서는 셔틀이 몇 cm 비스듬하므로 선로까지의 옆 거리로 잰다.
+                    let (q, r) = (c.place(d, l.tracks[i] * c.layout_sign(d), 0.), yard::place(i, t + 1.));
+                    let off = (q.x - map[0]) * (r[1] - map[1]) - (q.z - map[1]) * (r[0] - map[0]);
+                    assert!(off.abs() < TOLERANCE, "{t} 역 안 선로 {i}: {off:.3} m");
+                }
+                checked += 1;
+            }
+        }
+        // 셔틀이 달리는 선로도 지도의 5번, 6번이다.
+        for (c, i) in [(down, 0), (up, 7)] {
+            let x = yard::offset(c, i, yard::distance(c, t)).unwrap();
+            assert!(x.abs() < TOLERANCE || t > 64. && c.dir == 1. || t > 0. && c.dir != 1., "{t} {i}: {x:.3}");
+        }
+    }
+    assert!(checked > 3000);
+}
+/// 옆 선로가 다른 선로에 붙지 않고 갑자기 끝나는 자리.
+fn cut_roads(c: &Course) -> Vec<(f64, f64, f64)> {
+    let mut out = vec![];
+    let step = 2.;
+    let mut last = roads(c, 0.);
+    for k in 1..=(c.length / step) as usize {
+        let d = k as f64 * step;
+        let now = roads(c, d);
+        for (from, to, way) in [(&last, &now, 1.), (&now, &last, -1.)] {
+            out.extend(from.iter().filter(|x| to.iter().all(|q| (*x - q).abs() > 0.8)).map(|x| (d, *x, way)));
+        }
+        last = now;
+    }
+    out
+}
+#[test]
+#[ignore = "a table of the whole network"]
+fn roads_that_stop_short() {
+    let only = std::env::var("ONLY").ok();
+    let only: Option<Vec<&str>> = only.as_ref().map(|o| o.split(',').collect());
+    for ride in rides(only.as_deref()).iter().filter(|r| r.name.ends_with("기본")) {
+        let c = &ride.course;
+        for (d, x, way) in cut_roads(c) {
+            let s = c.nearest(d);
+            let far = d - s.d;
+            println!("끊긴 선로 {}\t{}\t{far:+.0} m\t옆 {x:.1} m\t{}\t{}", ride.name, s.stop.name, if way > 0. { "앞이 없음" } else { "뒤가 없음" }, if c.tunnel(d) { "터널" } else { "지상" });
+        }
+    }
+}
+
+#[test]
+#[ignore = "compares the whole network"]
+fn every_run_shares_one_map() {
+    let only = std::env::var("ONLY").ok();
+    let only: Option<Vec<&str>> = only.as_ref().map(|o| o.split(',').collect());
+    let shift = std::env::var("SHIFT").map_or(0., |s| s.parse().unwrap());
+    let list: Arc<[Ride]> = rides(only.as_deref()).into();
+    let notes = check(&list, shift);
+    report(&list, &notes);
+    mixed_lengths(&list);
+    // 두 선로의 높이가 갈라지는 곳.
+    for ride in list.iter().filter(|r| r.dir > 0. && r.name.ends_with("기본")) {
+        let c = &ride.course;
+        let apart: Vec<f64> = (0..=(c.length / 10.) as usize).map(|i| i as f64 * 10.).filter(|&d| c.beside(d).abs() > TOLERANCE).collect();
+        for part in apart.chunk_by(|a, b| b - a < 15.) {
+            let most = part.iter().map(|&d| c.beside(d)).fold(0., |a: f64, b| if b.abs() > a.abs() { b } else { a });
+            let covered = part.iter().filter(|&&d| c.tunnel(d)).count() * 100 / part.len();
+            println!("높이 차 {}: {} ~ {} 최대 {most:.1} m, 터널 {covered}%", ride.key, place(c, part[0]), place(c, part[part.len() - 1]));
+        }
+    }
+    if let Ok(file) = std::env::var("OUT") {
+        let row = |n: &Note| format!("{}\t{}\t{}\t{:?}\t{:.3}\t{}\n", list[n.pair.0].name, list[n.pair.1].name, n.what, n.state, n.off, n.at);
+        std::fs::write(file, notes.iter().filter(|n| n.state != State::Same).map(row).collect::<String>()).unwrap();
+    }
+    assert!(!notes.is_empty(), "견준 쌍이 없습니다");
+    let bad = wrong(&list, &notes);
+    assert!(bad.is_empty(), "지도로 옮긴 자리에서 어긋남 {}: {bad:#?}", bad.len());
+}

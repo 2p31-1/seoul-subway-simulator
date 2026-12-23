@@ -174,6 +174,9 @@ impl Area {
     pub fn contains(self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
     }
+    pub fn meets(self, other: Self) -> bool {
+        self.x < other.right() && other.x < self.right() && self.y < other.bottom() && other.y < self.bottom()
+    }
     /// A box of this size in the middle.
     pub fn middle(self, w: f32, h: f32) -> Self {
         Self::new(self.x + (self.w - w) / 2., self.y + (self.h - h) / 2., w, h)
@@ -217,6 +220,15 @@ pub enum Draw {
     /// Scale what follows about a point.
     Zoom(f32, f32, f32),
     Pop,
+}
+impl Draw {
+    /// The line box of a text.
+    pub fn line(&self) -> Option<Area> {
+        match self {
+            Self::Text { label: l, x, y, .. } => Some(Area::new(*x, y - l.ascent, l.width, l.height)),
+            _ => None,
+        }
+    }
 }
 impl Draw {
     fn nests(&self) -> bool {

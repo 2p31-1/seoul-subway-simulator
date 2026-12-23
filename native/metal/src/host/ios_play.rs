@@ -223,15 +223,12 @@ impl<'a> Play<'a> {
         });
         if self.clock - self.sound.1 >= 1000. {
             // Also for the tests, which cannot hear anything.
-            let shown = crate::audio::hushed() || session.game().is_some_and(|g| g.preferences.fps);
+            let shown = crate::audio::hushed() || session.game().is_some_and(|g| g.preferences.debug);
             let sound = self.game.sound.as_ref().filter(|_| shown).map(Sound::describe);
             self.sound = (sound.unwrap_or_default(), self.clock);
         }
-        let (sound, meter) = (&self.sound.0, &self.game.reading);
+        let sound = &self.sound.0;
         self.shared.state(|s: &mut State| {
-            if s.meter != *meter {
-                s.meter.clone_from(meter);
-            }
             if s.sound != *sound {
                 s.sound.clone_from(sound);
             }

@@ -111,6 +111,8 @@ final class SoundTests: XCTestCase {
         keep("report")
         XCTAssertGreaterThanOrEqual(report.frame.height, 43)
         XCTAssertLessThanOrEqual(report.frame.maxY, button("완료").frame.minY)
+        // The readings must not lie over the state of the sound.
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND value IN {'켬', '끔'}", "디버그 모드")).firstMatch.tap()
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         report.tap()
         XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 60))
@@ -124,6 +126,8 @@ final class SoundTests: XCTestCase {
         keep("back")
         go.tap()
         XCTAssertTrue(go.waitForNonExistence(timeout: 10))
+        sleep(3)
+        keep("debug")
         wait(10, "브라우저에 다녀온 뒤 소리 없음") { number("크기") > 0 }
         // A simulator that was just made may have no voices.
         guard number("한국어") > 0 else { return XCTContext.runActivity(named: "음성이 없어 방송은 보지 못함") { _ in } }

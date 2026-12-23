@@ -114,7 +114,7 @@ fn pulse_group(n: f64, depth: f64) -> f64 {
 
 // Unit-peak bandpass for a damped mechanical mode. Keeping the centre
 // fixed lets rising electrical and tooth orders excite it only in passing.
-struct BodyMode {
+pub(super) struct BodyMode {
     a: f64,
     b: f64,
     c: f64,
@@ -125,7 +125,7 @@ struct BodyMode {
 }
 
 impl BodyMode {
-    fn new(rate: f64, hz: f64, q: f64) -> Self {
+    pub(super) fn new(rate: f64, hz: f64, q: f64) -> Self {
         let w = TAU * hz / rate;
         let alpha = w.sin() / (2. * q);
         Self {
@@ -139,7 +139,7 @@ impl BodyMode {
         }
     }
 
-    fn sample(&mut self, x: f64) -> f64 {
+    pub(super) fn sample(&mut self, x: f64) -> f64 {
         let y = self.c * (x - self.xx) + self.a * self.y + self.b * self.yy;
         self.xx = self.x;
         self.x = x;

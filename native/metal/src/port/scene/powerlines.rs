@@ -206,7 +206,10 @@ fn distribution(batch: &Batch, p: &Support, at: &Local) {
     for (y, r) in [(0.97, 0.14), (0.78, 0.157), (0.61, 0.166), (0.51, 0.171)] {
         circle(batch, at.at(0., y), r, 0.087, STEEL);
     }
-    if kind % 3. != 0. {
+    let wrapped = super::props::facade_sites::distribution_wrap(
+        batch, at.at(0., 0.), yaw + if side < 0. { js::PI } else { 0. }, kind as u32,
+    );
+    if !wrapped && kind % 3. != 0. {
         let center = at.at(0., 1.36 / h);
         circle(batch, center, 0.193, 0.88, JACKET);
         let turn = yaw + if side < 0. { js::PI } else { 0. };

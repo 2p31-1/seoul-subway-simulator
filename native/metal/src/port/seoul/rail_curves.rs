@@ -299,6 +299,10 @@ pub fn ease_rail_curves(
     if let Some(p) = diagonal.filter(|_| line.code == "K1") {
         hold(p[2] - 90., p[2] + 90., 0.05, true);
     }
+    // Roads of the map are smooth already.
+    if let Some(rails) = &track.rails {
+        hold(rails.from, rails.to, 0.01, true);
+    }
     let slope = 0.01 * step;
     let mut tolerance: Vec<f64> = room.iter().map(|r| r.tolerance).collect();
     for i in 1..n {
