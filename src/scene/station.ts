@@ -25,6 +25,7 @@ import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiGates,uiOpening} from './stations/ui-gates.ts'
+import {liftShaft,platformLift} from './stations/platform-lift.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitHall,fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -1216,6 +1217,11 @@ export class Station {
       transferStairs(b,p,p.x,f,y,undefined,{wall,tile:kind?finishPitch[`wall-${kind}`]:1,color:pattern?.tile??detail.tile??this.survey.tile??tiles,glass:0x8fb0a8,bare:p.x<this.platformAxis?-1:1})
     }
     this.machines()
+    const glazed=!isle&&!this.stacked?platformLift(this.c.line.code,st.stop.code):undefined
+    if(glazed)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
+      // Outside the narrow part on either platform.
+      liftShaft(b,glazed,st.d+glazed.at,w,q,f,this.form?.ceiling==='flat'?this.form.height:y-f)
+    }
     if(divider!==undefined){
       const p=this.labels.plaque
       formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
