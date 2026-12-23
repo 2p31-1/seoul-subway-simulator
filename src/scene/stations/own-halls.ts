@@ -1,4 +1,5 @@
 import {HALF,PI,random,type Batch} from '../geometry.ts'
+import {disc} from './nine-ceiling.ts'
 
 // What the ticket halls of the Gimpo Goldline and of the airport railway below
 // ground have of their own: ceilings, heads of the columns and works of art on
@@ -34,6 +35,14 @@ function ribbon(b:Batch,key:string,from:number,to:number,h:number,width:number,m
   }
 }
 
+/** Small round lamps scattered over the whole ceiling, except where `taken`. */
+function downlights(b:Batch,{left,right,a,z,top}:Room,taken:Skip){
+  const wide=right-left,n=Math.round(wide/2),m=Math.round((z-a)/2.1)
+  for(let i=0;i<m;i++)for(let k=0;k<n;k++){
+    const d=a+(z-a)*(i+.5)/m,x=left+wide*(k+.5+(i%2?.22:-.22))/n
+    if(!taken(d,x))disc(b,'lamp',d,x,top-.012,.1,0xf6f8ff)
+  }
+}
 /** Ceilings. Returns where the ordinary lamps are left out. */
 export function ownCeiling(b:Batch,id:string,{left,right,a,z,gate,top}:Room):Skip|undefined{
   const mid=(left+right)/2,wide=right-left
@@ -84,7 +93,16 @@ export function ownCeiling(b:Batch,id:string,{left,right,a,z,gate,top}:Room):Ski
     for(let x=left+.25;x<r;x+=.27)b.sweep('light',p,q,[[x,top-.004,.5],[x,top-.14],[x+.09,top-.14],[x+.09,top-.004,.5]],0x7d6750)
     for(let x=left+1.6;x<r;x+=2.16)b.sweep('strip',p,q,[[x+.11,top-.05],[x+.24,top-.05]],0xfff4e2)
     b.sweep('light',p,q,[[left,top-.002],[r,top-.002]],0x4d443b)
-    return (d,x)=>d>p-.4&&d<q+.4&&x<r+.4
+    downlights(b,{left,right,a,z,gate,y:0,top},(d,x)=>d>p-.4&&d<q+.4&&x<r+.4)
+    return ()=>true
+  }
+  if(id==='A09'){
+    // The cargo terminal: round lamps all over, and two rows of long ones
+    // over the middle. 24881, 24889.
+    const near=(x:number)=>[-1,1].some(s=>Math.abs(x-mid-s*1.5)<.45)
+    downlights(b,{left,right,a,z,gate,y:0,top},(_,x)=>near(x))
+    for(const s of [-1,1])for(let d=a+1.2;d<z-1.4;d+=1.9)b.sweep('strip',d,d+1.3,[[mid+s*1.5-.09,top-.015],[mid+s*1.5+.09,top-.015]],bright)
+    return ()=>true
   }
   if(id==='A042'){
     // Magongnaru: a lit cove follows the wall. 43722, 43724.
@@ -226,6 +244,13 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
     for(const [d,x,r,h] of posts)for(const s of [-1,1])for(const o of [-1,1])
       b.box('lamp',d+s*(r*.8-.03),x+o*(r*.8+.006),y+h/2+.2,.012,h-1.1,.05,0xffeec4)
     return false
+  }
+  if(/^A0[1-4]$/.test(id)){
+    // Fluted pale metal shafts without level joints. 18627, 24863, 43077.
+    for(const [d,x,r,h] of posts)for(let i=0;i<24;i++){
+      const at=(t:number,v:number)=>b.coord(d+Math.cos(t)*(r+.004),x+Math.sin(t)*(r+.004),y+v),t=i*PI/12
+      b.quad('paint',at(t,.14),at(t+.028,.14),at(t+.028,h-.08),at(t,h-.08),0x8f9192)
+    }
   }
   if(id==='A02'){
     // Upright strips of dark and pale stone. 24302, 24303.

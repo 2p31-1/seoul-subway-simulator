@@ -321,6 +321,12 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false){
  * edged in champagne (24128, 32316). */
 type NineGate='disc'|'steel'|'champagne'
 const steelGates=new Set(['903','904','905','906','908','913','915','916','917'])
+/** Halls of the airport railway whose round shafts have no level joints:
+ * photographs 18627, 24631, 24863, 43077 and 27372. */
+const plainShaft=new Set(['A01','A02','A03','A04','A11'])
+/** Cards on top of its gates and bands on their ends: blue at 43714 and
+ * 27342, yellow cards at 24863, 25111 and 33103, white ones at 27389, 24154. */
+const arexGates:Record<string,{card:number,band?:number}>={A01:{card:0xe8d33a},A02:{card:0xe9ecec},A03:{card:0xe8d33a},A04:{card:0xe9ecec,band:0xe9ecec},A042:{card:0x2f66b4,band:0x2f5fae},A05:{card:0x2f66b4,band:0x2f5fae},A09:{card:0xe8d33a},A11:{card:0x2f66b4,band:0x2f5fae}}
 /** One housing. `open` tells which end shows the green arrow. */
 function nineGate(b:Batch,g:number,x:number,y:number,kind:NineGate,open:(s:number)=>boolean){
   // Brushed steel, matched on screen to the mid grey of the photographs.
@@ -360,6 +366,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
   // (photographs 18870, 31402, 25605, 31435, 23899, 18893). Yadang has the
   // plain steel ones without a rail (33096, 25431).
   const at=b.course.nearest(hall.gate),rail=/K[1cf]/.test(code)&&at.stop.code!=='K328'&&isKorail(b.course.line,at.stop.code,at.outside),blue=0x4a76b8
+  const arex=code==='Ke'?arexGates[at.stop.code]:undefined
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -409,6 +416,12 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
         if(s>0)for(const o of [-.11,.11])b.rod('paint',b.coord(g+.5,x+o,y+1.03),b.coord(g+.42,x+o,y+1.3),.02,blue)
         else for(const o of [-.11,.11])b.rod('paint',b.coord(g-.28,x+o,y+1.03),b.coord(g-.2,x+o,y+1.3),.02,blue)
       }
+      if(arex){
+        // A long steel body, a card held up over the entry and a band below the arrow.
+        b.box('paint',g+s*.5,x,y+1.15,.22,.14,.012,arex.card);b.box('steel',g+s*.5,x,y+1.05,.03,.1,.012,0x8d9294)
+        if(arex.band!==undefined)b.box('paint',g+s*.6,x,y+.4,.15,.5,.05,arex.band)
+        for(const o of [-1,1])for(const v of [.45,.72])for(const u of [.1,.28])b.box('rubber',g+s*u,x+o*.137,y+v,.006,.035,.1,0x24282b)
+      }
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
     if(gold)b.box('paint',g,x,y+1.24,.05,.04,.72,0x7a6236)
@@ -416,6 +429,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
     if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
     if(code!=='K9'){
       b.box('steel',g,x,y+.72,.25,.42,.68,steel)
+      if(arex)b.box('steel',g,x,y+.5,.27,.94,.66,steel)
       b.box('steel',g,x,y+1.0,.29,.055,1.27,0xd4d7d6)
       b.box('rubber',g+.3,x,y+1.031,.2,.012,.3,0x20262a)
     }
@@ -705,7 +719,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       part('steel',y+h-.04,.08,.02,0x9a9c9d)
       // Joints of the curved panels.
       if(nine)nineColumn(b,st.stop.code,d,x,y,r,h)
-      if(finish.clad==='panel'&&dress.round&&!(nine&&st.stop.code==='935'))for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
+      if(finish.clad==='panel'&&dress.round&&!(nine&&st.stop.code==='935')&&!plainShaft.has(st.stop.code))for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)

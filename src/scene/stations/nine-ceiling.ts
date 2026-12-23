@@ -9,7 +9,7 @@ function annulus(b:Batch,key:string,d:number,x:number,h:number,inner:number,oute
   for(let i=0;i<n;i++)b.quad(key,p(i,inner),p(i,outer),p(i+1,outer),p(i+1,inner),color)
 }
 /** Small flat disc of sixteen sides, cut into strips so that it takes fewer triangles than a fan. */
-function disc(b:Batch,key:string,d:number,x:number,h:number,r:number,color:number){
+export function disc(b:Batch,key:string,d:number,x:number,h:number,r:number,color:number){
   const p=(i:number)=>b.coord(d+Math.cos(i*PI/8)*r,x+Math.sin(i*PI/8)*r,h)
   for(let i=0;i<8;i++)b.quad(key,p(-i),p(i),p(i+1),p(-i-1),color)
 }
