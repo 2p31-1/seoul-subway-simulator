@@ -360,13 +360,24 @@ pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
     });
     roads(c, &st.stop.code).iter().filter_map(part).chain(lines).collect()
 }
+/// Whether something at `x` and `y` stands between or close to the rails of a
+/// neighbouring track.
+pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
+    neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| {
+        let up = if let Kind::Line(i) = r.kind { other_lines::rise(c, i, d) } else { 0. };
+        js::abs(r.axis(c, d) - x) < 1.95 && y > up - 1.5 && y < up + 4.
+    })
+}
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).find(|r| js::abs(r - x) < 1.98)
 }
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
-    let roads = neighbour_roads(c, a, z);
+    let mut roads = neighbour_roads(c, a, z);
+    // Not the roads in a bore below or on a deck above.
+    let mid = (a + z) / 2.;
+    roads.retain(|r| if let Kind::Line(i) = r.kind { js::abs(other_lines::rise(c, i, mid)) < 4. } else { true });
     if roads.is_empty() {
         return vec![(a, z)];
     }

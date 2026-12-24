@@ -7,6 +7,7 @@ use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
+use super::stations::neighbour::{beside_neighbours, on_neighbour};
 use super::turnout::Axis;
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
@@ -397,6 +398,16 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         Some(p) => (p.x)(d),
         None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
     };
+    // A wall is open where the road of another line on the shared map passes through it.
+    if place.is_none() && crate::seoul::map::on(&c.line.code) {
+        let parts = beside_neighbours(c, a, z, x);
+        if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
+            for (a, z) in parts {
+                barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
+            }
+            return;
+        }
+    }
     let lift = |d: f64| match &place {
         Some(p) => (p.lift)(d),
         None if mounted => js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill),
@@ -648,7 +659,12 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     }
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
-    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.);
+    let turn = rng.next() * 6.;
+    // Nothing grows where the roads of other lines on the shared map converge.
+    if crate::seoul::map::on(&b.course.line.code) && on_neighbour(&b.course, d, x, y) {
+        return;
+    }
+    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
 }
 
 /// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.
