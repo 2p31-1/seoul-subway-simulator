@@ -6,7 +6,7 @@ use super::rig::{self, Zone};
 use crate::geom::{Extra, Geometry, Has, Vertex};
 use crate::texture::Baked;
 
-pub const HEADS: usize = 8;
+pub const HEADS: usize = 16;
 const FILES: [&[u8]; HEADS] = [
     include_bytes!("faces/head-0.bin"),
     include_bytes!("faces/head-1.bin"),
@@ -16,8 +16,16 @@ const FILES: [&[u8]; HEADS] = [
     include_bytes!("faces/head-5.bin"),
     include_bytes!("faces/head-6.bin"),
     include_bytes!("faces/head-7.bin"),
+    include_bytes!("faces/head-8.bin"),
+    include_bytes!("faces/head-9.bin"),
+    include_bytes!("faces/head-10.bin"),
+    include_bytes!("faces/head-11.bin"),
+    include_bytes!("faces/head-12.bin"),
+    include_bytes!("faces/head-13.bin"),
+    include_bytes!("faces/head-14.bin"),
+    include_bytes!("faces/head-15.bin"),
 ];
-const PICTURES: [&[u8]; 18] = [
+const PICTURES: [&[u8]; 19] = [
     include_bytes!("faces/picture-00.bin"),
     include_bytes!("faces/picture-01.bin"),
     include_bytes!("faces/picture-02.bin"),
@@ -36,6 +44,7 @@ const PICTURES: [&[u8]; 18] = [
     include_bytes!("faces/picture-15.bin"),
     include_bytes!("faces/picture-16.bin"),
     include_bytes!("faces/picture-17.bin"),
+    include_bytes!("faces/picture-18.bin"),
 ];
 
 struct Reader(&'static [u8]);
