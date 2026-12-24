@@ -269,6 +269,8 @@
 {"id":"wall-kex-stand","route":"Ke","station":"서울역","service":"12:10","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"직통 객실 전체"},
 {"id":"wall-kex-day","route":"Ke","station":"서울역","service":"12:10","view":"passenger","fov":72,"offset":30000,"speed":100,"tags":["interior","train","passenger"],"note":"낮의 직통 객실과 승객"},
 {"id":"wall-kex-end","route":"Ke","station":"서울역","service":"12:10","view":"passenger","fov":72,"yaw":60,"pitch":-12,"tags":["interior","train","passenger"],"note":"직통 객실의 좌석 옆"},
+{"id":"door-side-kex","route":"Ke","station":"서울역","service":"12:10","offset":30000,"speed":60,"view":"free","spot":[-12,5.2,2.2],"yaw":-90,"fov":66,"tags":["free","train","doors"],"note":"직통의 닫힌 문을 마주 봄"},
+{"id":"door-open-kex","route":"Ke","station":"서울역","service":"12:10","view":"free","spot":[5.2,3,2.4],"yaw":-80,"fov":70,"doors":true,"tags":["free","train","doors"],"note":"승강장에서 본 직통의 열린 문"},
 {"id":"wall-km-stand","route":"Km","station":"김포공항","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-km-desk","route":"Km","station":"김포공항","view":"cab","pitch":-22,"fov":72,"tags":["interior","train","cab"],"note":"운전대"},
 {"id":"wall-kn-stand","route":"Kn","station":"서원","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
