@@ -152,6 +152,16 @@ impl On {
         let q = self.course.place(at, x, 0.);
         ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
     }
+    /// 자기 대피선이 따로 있는 역에서는 분기기까지 그 대피선이고, 지나면 줄기의 선로다.
+    fn looped(&self, c: &Course, d: f64, trunk: f64, own: impl Fn() -> f64) -> f64 {
+        let s = c.nearest(d);
+        if !self.row.loops.contains(&&*s.stop.name) {
+            return trunk;
+        }
+        let side = if d < s.d { -1. } else { 1. };
+        let end = js::max(side * (turnout_end(c, s, side) - s.d), side * (far_turnout_end(c, s, side) - s.d));
+        mix(own(), trunk, smoothstep(end, end + 100., js::abs(d - s.d)))
+    }
     /// 거리가 레일을 따라 잰 길이인가. 줄기의 옆 선로나 차선에서는 아니다.
     pub fn measured(&self) -> bool {
         std::ptr::fn_addr_eq(self.row.roads, main_road as Roads) && !self.course.has_run()
@@ -177,21 +187,17 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| (on.row.roads)(&on.course, at)[1]) };
     if w == 1. { gap } else { mix(own(), gap, w) }
 }
+/// 줄기를 함께 쓰면서 자기 대피선이 따로 있는 역인가.
+pub fn keeps_loop(c: &Course, name: &str) -> bool {
+    c.track.trunks.iter().any(|on| on.row.loops.contains(&name))
+}
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     let siding = if x != 0. {
-        let trunk = on.across(c, d, |_| 0.);
-        let s = c.nearest(d);
-        if on.row.loops.contains(&&*s.stop.name) {
-            let side = if d < s.d { -1. } else { 1. };
-            let end = js::max(side * (turnout_end(c, s, side) - s.d), side * (far_turnout_end(c, s, side) - s.d));
-            mix(own(), trunk, smoothstep(end, end + 100., js::abs(d - s.d)))
-        } else {
-            trunk
-        }
+        on.looped(c, d, on.across(c, d, |_| 0.), &own)
     } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
         siding_at(trunk, at) * on.turn(c, d)
     } else {
@@ -201,9 +207,11 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     if w == 1. { siding } else { mix(own(), siding, w) }
 }
 /// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
-pub fn trunk_far(c: &Course, d: f64) -> Option<f64> {
+/// `own`은 줄기가 없을 때 반대 방향의 대피선이고, 자기 대피선이 있는 역에서 쓴다.
+pub fn trunk_far(c: &Course, d: f64, own: impl Fn() -> f64) -> Option<f64> {
     let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.roads(d)[0] != 0.)?;
-    Some(on.across(c, d, |at| gap_at(&on.course, at)))
+    let trunk = on.across(c, d, |at| gap_at(&on.course, at));
+    Some(on.looped(c, d, trunk, own))
 }
 pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own };

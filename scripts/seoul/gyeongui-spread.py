@@ -89,6 +89,19 @@ def middle(gap, a, b, w):
     return a + (inner - a) * w, b + (gap - inner - b) * w
 
 
+def foot(path, x, z):
+    """`x`, `z`에서 가장 가까운 자리의 거리. 점이 성겨서 점 사이에서 찾는다."""
+    best = None
+    for a, b in zip(path, path[1:]):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        run = dx * dx + dz * dz
+        t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / run)) if run else 0
+        off = math.dist((a[0] + dx * t, a[1] + dz * t), (x, z))
+        if best is None or off < best[0]:
+            best = off, a[2] + (b[2] - a[2]) * t
+    return best[1]
+
+
 def station(key, name):
     """상행과 하행 정차점의 가운데를 하행 선로에서 잰 거리."""
     names = [s[1] for s in DATA[key]['stops']]
@@ -97,7 +110,7 @@ def station(key, name):
     back, other = trace(DATA[key]['back'])
     a, b = at(path, stops[i]), at(back, other[len(names) - 1 - i])
     x, z = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-    return min(path, key=lambda p: math.dist(p[:2], (x, z)))[2]
+    return foot(path, x, z)
 
 
 def main():

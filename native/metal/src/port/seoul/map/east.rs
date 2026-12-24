@@ -199,11 +199,11 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> 
 /// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다. 경의중앙선의
 /// K1은 옆 선로가 아니라 용산 북쪽 구내의 모형에 쓴다(scene/yongsan_north_yard.rs).
 pub const BESIDE: &[(&str, &[&str])] = &[
-    ("Kc", &["KcS", "Ki", "Kf", "K1"]),
+    ("Kc", &["KcS", "Ki", "Kf", "KfG", "K1"]),
     ("KcS", &["Kc", "Ki"]),
     ("Ki", &["Kc", "KcS"]),
-    ("Kf", &["Kc"]),
-    ("KfG", &["Kc"]),
+    ("Kf", &["Kc", "KfG"]),
+    ("KfG", &["Kc", "Kf"]),
 ];
 
 /// 강매 남쪽에서 경의중앙선 하행만 서울역 계통의 두 선로 위를 넘는다. 상행은 땅 위에

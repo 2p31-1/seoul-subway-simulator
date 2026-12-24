@@ -110,9 +110,8 @@ mod tests {
             }
         }
         // data/gyeongui-loops.txt에서 하행과 상행의 마지막 거리가 15 m 넘게 다른 가지.
-        let both = ["Kc 금촌", "Kc 서빙고", "Kc 신원", "Kc 아신", "Kc 운정", "Kc 파주", "Kf 청평"];
-        let mut table: std::collections::BTreeSet<_> = both.iter().flat_map(|name| ["앞", "뒤"].map(|side| format!("{name} {side}"))).collect();
-        table.extend(["Kc 원덕 앞", "Kf 대성리 앞"].map(String::from));
+        let table = ["Kc 서빙고 뒤", "Kc 서빙고 앞", "Kc 원덕 뒤", "Kf 대성리 앞", "Kf 청평 뒤", "Kf 청평 앞"];
+        let table: std::collections::BTreeSet<_> = table.map(String::from).into();
         assert_eq!(uneven, table);
     }
 }

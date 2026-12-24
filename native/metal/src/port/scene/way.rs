@@ -184,7 +184,11 @@ fn lopsided(c: &Course, d: f64) -> f64 {
         return 0.;
     }
     // Beside the trunk its own two roads are the inner ones.
-    if let Some(far) = trunk_far(c, d) {
+    let own = || {
+        let even = gap_at(c, d) - fit_siding(c, d, own_siding(c, d));
+        fit_far(c, d, even)
+    };
+    if let Some(far) = trunk_far(c, d, own) {
         return far - (gap_at(c, d) - siding_at(c, d));
     }
     if let Some((trunk, at, _)) = beside_view(c, d) {
@@ -1457,11 +1461,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let deck = !river_span && !jungang && rail_decks(c).iter().any(|span| mid >= span.a && mid < span.z);
     let ilsan = open_bank_at(c, mid);
     let open_bank = (suburban || ilsan) && !river_span && !jungang && !deck;
-    if c.line.code == "Kc" && yard.stop.name == "용산" {
-        let at = (mid - yard.d) * c.dir;
-        if at >= -965. && at < -185. {
-            return;
-        }
+    // The flyover north of Yongsan builds its own walls, past the point where
+    // Hyochang Park is the nearer station.
+    let flyover = |s: &Platform| s.stop.name == "용산" && (-965. ..-185.).contains(&((mid - s.d) * c.dir));
+    if c.line.code == "Kc" && if crate::seoul::map::on("Kc") { c.stations.iter().any(flyover) } else { flyover(yard) } {
+        return;
     }
     if han_layout(c, mid).is_some() || oryu_section(c, mid) {
         return;

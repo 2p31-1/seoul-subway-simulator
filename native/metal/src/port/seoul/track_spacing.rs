@@ -237,6 +237,10 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
 }
 /// `margin` is 0 when the web leaves it out.
 pub fn shared_route(c: &Course, d: f64, margin: f64) -> bool {
+    // The reference course decides where the two roads are one.
+    if let Some(lane) = &c.track.lane {
+        return shared_route(&lane.course, lane.reference(d), margin);
+    }
     let Some(sections) = &c.track.sections else { return false };
     let Some(section) = sections.get(c.before(d).index).and_then(|s| s.single) else { return false };
     d >= section[0] - margin && d <= section[1] + margin

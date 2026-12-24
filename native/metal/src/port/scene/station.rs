@@ -67,7 +67,7 @@ use super::stations::plastic_seats::{
 use super::stations::stone_core;
 use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
 use super::stations::hall_stands::plain_halls;
-use super::stations::neighbour::{yongsan_jungang, yongsan_jungang_aprons};
+use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
 use super::split_side::{split_aprons, split_side};
@@ -714,6 +714,9 @@ impl Core {
         if riverside {
             custom_aprons = Some(yongsan_jungang_aprons(c, st, here));
         }
+        let shared = shared_aprons(c, st, here);
+        let between = shared.is_some();
+        custom_aprons = custom_aprons.or(shared);
         if name == "금정" && st.layout.as_deref() == Some("twin") {
             custom_aprons = Some(geumjeong_aprons(c, st, gap));
         }
@@ -766,7 +769,7 @@ impl Core {
             wall = js::min(-2.48, aprons[0].left);
             far_wall = js::max(gap + 2.48, aprons[1].right);
         }
-        if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong || riverside) {
+        if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong || riverside || between) {
             wall = aprons[0].left;
             far_wall = aprons[1].right;
         }
@@ -784,7 +787,7 @@ impl Core {
             wall = plan.wall;
             far_wall = plan.far_wall;
         }
-        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
+        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside || between) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
             && (st.layout.as_deref() == Some("side") && st.side < 0.
                 || st.layout.as_deref() == Some("island") && st.side > 0.);
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && st.side > 0. && (custom_aprons.is_none() || gyeongin);
