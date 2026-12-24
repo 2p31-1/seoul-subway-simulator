@@ -336,6 +336,8 @@ pub fn along(c: &Course) -> &[Along] {
         // 금정의 남쪽에서는 4호선이 고가로 1호선 위를 비스듬히 넘어간다.
         let over = together(c, &p.line.code, &q.line.code);
         let least = if over { 0.67 } else { ALONG };
+        // 왕십리 남쪽에서 수인분당선은 두 노선이 나란한 채로 굴에 든다.
+        let exact = over || [&p.line.code, &q.line.code].iter().any(|k| **k == "Kd");
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
@@ -366,11 +368,11 @@ pub fn along(c: &Course) -> &[Along] {
             open = match (open, other(u)) {
                 (Some([a, _, from, to, way]), Some((d, same))) if same == way && (d - to) * way > 0. => Some([a, u, from, d, way]),
                 (last, next) => {
-                    let ends = |[a, z, from, to, _]: [f64; 5]| match (over && next.is_none()).then(|| mouth(z, u)).flatten() {
+                    let ends = |[a, z, from, to, _]: [f64; 5]| match (exact && next.is_none()).then(|| mouth(z, u)).flatten() {
                         Some([z, to]) => [[a, z], [from, to]],
                         None => [[a, z], [from, to]],
                     };
-                    let first = (over && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
+                    let first = (exact && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
                     out.extend(last.map(ends));
                     next.map(|(d, same)| first.map_or([u, u, d, d, same], |[a, from]| [a, u, from, d, same]))
                 }
