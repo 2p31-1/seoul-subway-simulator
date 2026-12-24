@@ -16,7 +16,7 @@ use crate::train::util::*;
 const WHITE: f64 = rgb(0xe9ebeb);
 const GREY: f64 = rgb(0xb9bdc0);
 const STEEL: f64 = rgb(0xdadddd);
-const NAVY: f64 = rgb(0x1d3266);
+const NAVY: f64 = rgb(0x1f2c4c);
 const COVER: f64 = rgb(0xe8edf1);
 const CARPET: f64 = rgb(0x6d6663);
 const BRONZE: f64 = rgb(0x7d7060);
@@ -85,7 +85,7 @@ fn seat(m: &CoachMesh, x: f64, floor: f64, z: f64, dir: f64) {
         let face = |u: f64, v: f64| {
             let y = low + (1.165 - low) * v;
             let bulge = 0.0585 * js::sqrt(js::max(0., 1. - js::pow(js::max(0., v - 0.8) / 0.2, 2.) * 0.95));
-            [x + side * dir * (u - 0.5) * 0.27, floor + y, z + dir * (back(y) + side * (bulge + 0.008))]
+            [x + side * dir * (u - 0.5) * 0.27, floor + y, z + dir * (back(y) + side * (bulge + 0.014))]
         };
         m.patch(LINING, COVER, &face, 4., 8.);
     }
@@ -168,7 +168,7 @@ fn screens(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64) {
         let edge = |y: f64| s * (0.49 + 0.12 * y);
         for d in SIDES {
             let at = z + d * 0.006;
-            m.quad(PANE, rgb(0x5a4c3e), [edge(0.5), b + 0.5, at], [s * WALL, b + 0.5, at], [s * WALL, b + 1.44, at], [edge(1.44), b + 1.44, at], None, None, None);
+            m.quad(WINDOW, rgb(0x5a4c3e), [edge(0.5), b + 0.5, at], [s * WALL, b + 0.5, at], [s * WALL, b + 1.44, at], [edge(1.44), b + 1.44, at], None, None, None);
         }
         m.quad(LINING, BRONZE, [edge(0.03), b + 0.03, z], [s * WALL, b + 0.03, z], [s * WALL, b + 0.5, z], [edge(0.5), b + 0.5, z], None, None, None);
         m.box_(RAIL, STEEL, [s * 0.97, b + 0.018, z], [0.96, 0.035, 0.03]);
