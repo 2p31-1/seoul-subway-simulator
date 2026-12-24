@@ -1,6 +1,7 @@
 //! src/scene/han.ts
 use crate::course::{Course, HanCrossing, Platform};
 use crate::lines::{clamp, mix, smoothstep};
+use crate::scene::other_lines::{YONGSAN_FAN, apart, jungang_pair};
 use crate::seoul::map::l1::{reference, seen, six};
 
 // Sections across the fitted K1 fast, K1 and K1S limited roads, projected
@@ -199,8 +200,13 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
 pub fn han_siding(c: &Course, d: f64) -> Vec<f64> {
     han_layout(c, d).map_or_else(Vec::new, |layout| sidings(c, d, &layout).to_vec())
 }
-/// `han_siding` where the layout at `d` is already known.
+/// `han_siding` where the layout at `d` is already known. Trains of the shared map see
+/// those of the trunk, whose first two are the roads of the Gyeongui–Jungang Line.
 pub fn sidings(c: &Course, d: f64, layout: &HanLayout) -> [f64; 10] {
+    let trunk = |c: &Course, d: f64| han_layout(c, d).map(|layout| sidings(c, d, &layout));
+    if let Some(out) = seen(c, d, &trunk) {
+        return out;
+    }
     let HanLayout { pair, positions: p, y, gap } = *layout;
     let (mut out, mut count) = ([0.; 10], 0);
     let mut push = |x: f64| {
@@ -230,7 +236,40 @@ pub fn sidings(c: &Course, d: f64, layout: &HanLayout) -> [f64; 10] {
     let cut = 1. - smoothstep(135., 326., (noryangjin - d).abs());
     push(p[1] + c.dir * 4.6 * cut);
     push(p[5] + c.dir * 3.8 * cut);
+    if let Some(pair) = jungang_slots(c, d, y) {
+        out[..2].copy_from_slice(&pair);
+    }
     out
+}
+/// The roads of the Gyeongui–Jungang Line beside the yard, up and down, where that line
+/// is on the shared map too. Its own way draws them. Past the yard both lie on road 0.
+pub fn jungang_slots(c: &Course, d: f64, y: f64) -> Option<[f64; 2]> {
+    if !reference(c) || c.line.code != "K1" || !apart("K1", "Kc", "용산") {
+        return None;
+    }
+    let beside = jungang_pair(c, d).filter(|_| (YONGSAN_FAN - 1.0..=JUNGANG_END + 1.).contains(&y));
+    let [down, up] = beside.unwrap_or_else(|| [han_layout(c, d).map_or(0., |l| l.positions[0]); 2]);
+    Some([up, down])
+}
+/// Where the bed of the yard no longer reaches under those two roads.
+pub const JUNGANG_END: f64 = 300.;
+/// Whether the Gyeongui–Jungang Line lays its own roads in the yard of Line 1.
+pub fn jungang_apart(c: &Course) -> bool {
+    c.line.code.starts_with("K1") && apart("K1", "Kc", "용산")
+}
+pub const YARD_ROADS: usize = 10;
+/// A road of the yard besides the local pair, for the scene of the line beside it: the
+/// express and main roads, then those at the intercity platforms where they lie apart.
+pub fn yard_road(c: &Course, d: f64, k: usize) -> Option<f64> {
+    if c.line.code != "K1" || !reference(c) {
+        return None;
+    }
+    let layout = han_layout(c, d).filter(|l| l.y >= YONGSAN_FAN)?;
+    if k < 4 {
+        return Some(layout.positions[[0, 1, 4, 5][k]]);
+    }
+    let x = sidings(c, d, &layout)[k - 2];
+    ((x - layout.positions[5]).abs() > 0.026).then_some(x)
 }
 
 #[cfg(test)]
