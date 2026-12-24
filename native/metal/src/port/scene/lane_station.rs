@@ -1,7 +1,7 @@
 //! Which course a station is modelled on. Trains on a lane (seoul/lanes.rs) and
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
-use crate::scene::other_lines::Others;
+use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
 use crate::scene::turnout::lone_road;
 use crate::js;
@@ -69,6 +69,10 @@ impl Stand {
         let on_reference = if self.home.course.track.lane.is_some() { self.turned()? } else { self.clone() };
         let Self { home: own, st, aside, .. } = on_reference;
         let (home, road) = own.on_trunk(st.d)?;
+        // Its trains have platforms of their own beside those of the trunk.
+        if apart(&own.course.line.code, &home.course.line.code, &st.stop.name) {
+            return None;
+        }
         // Trains of the Eungam loop call at Eungam twice.
         let d = st.d + home.reference(0.) - own.reference(0.);
         let named = home.course.stations.iter().filter(|s| s.stop.name == st.stop.name);

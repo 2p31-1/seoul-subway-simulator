@@ -6,7 +6,7 @@ use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
-use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond};
+use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -384,6 +384,10 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     }
     let floor = f;
     for row in rows {
+        // The line it belongs to draws it itself (scene/station.rs).
+        if row.of.as_ref().is_some_and(|of| b.part || partners(c, &st.stop.name).iter().any(|(o, _)| o.line.code == of.line)) {
+            continue;
+        }
         // A raised platform stands on the ground the player's rails lie on.
         let (f, foot, waist) = (floor + row.lift, js::min(0., row.lift) - 1.36, row.lift + 0.37);
         let [a, z] = match row.bend {

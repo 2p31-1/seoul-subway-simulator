@@ -2,6 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{calls, facing, guests, on_map, same_head};
+use super::other_lines::partners;
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, slide_along, tint, track_ways, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
@@ -401,10 +402,14 @@ impl Station {
     }
     /// `streets`: the roads on screen when the station was asked for.
     pub fn beside(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, streets: Option<OnStreet>) -> Self {
+        Self::build(c, kit, st, net, streets, false)
+    }
+    /// `part`: drawn in the scene of another line whose platforms stand beside these.
+    fn build(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, streets: Option<OnStreet>, part: bool) -> Self {
         // A train on a lane sees the station of the reference course. Only the
         // doors, the stopping guide and the signs of its own face are its own.
         let (rider, stop_at) = (c, st);
-        let shared = on_map(c, st);
+        let shared = if part { None } else { on_map(c, st) };
         let (c, st) = shared.as_ref().map_or((c, st), |s| (&s.home.course, &s.st));
         // The train of the player runs there against the course.
         let mirrored = shared.as_ref().is_some_and(|s| s.home.mirrored());
@@ -413,7 +418,7 @@ impl Station {
         let local = shared.as_ref().filter(|s| s.guest).and_then(|s| s.local());
         let passes = shared.as_ref().is_some_and(|s| s.passes(rider, stop_at)) || local.is_some() && !calls(rider, stop_at);
         let (front, stop_front) = local.as_ref().filter(|_| passes).map_or((rider, stop_at), |(c, st)| (c, st));
-        let mut core = Core::new(c, kit, st, net);
+        let mut core = Core::new(c, kit, st, net, part);
         let home_stop = core.labels.stop;
         if let Some(stand) = shared.as_ref().filter(|_| mirrored) {
             let (c, st) = local.as_ref().map_or((rider, stop_at), |(c, st)| (c, st));
@@ -535,6 +540,16 @@ impl Station {
         for caller in std::mem::take(&mut core.callers) {
             core.batch.append(caller.batch.finish());
         }
+        // The platforms of the lines beside this one, the same from either.
+        if !part {
+            for (c, st) in partners(c, &st.stop.name) {
+                let other = Self::build(c, kit, st, net, None, true);
+                for model in other.shaft.into_iter().chain([other.model, other.slide_a.model, other.slide_b.model, other.steps.model]) {
+                    core.batch.append(model);
+                }
+                core.labels.keep(&other.labels);
+            }
+        }
         let own_hall = |hall: Arc<concourse::Hall>| match &shared {
             Some(stand) => keep_hall(rider, stop_at, concourse::Hall { lane: Some(Arc::new(stand.home.clone())), ..(*hall).clone() }),
             None => hall,
@@ -632,7 +647,7 @@ impl Station {
     }
 }
 impl Core {
-    fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
+    fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, part: bool) -> Self {
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let name = &*st.stop.name;
@@ -717,6 +732,12 @@ impl Core {
         let shared = shared_aprons(c, st, here);
         let between = shared.is_some();
         custom_aprons = custom_aprons.or(shared);
+        // The island between two lines is drawn once, by the line of the player.
+        let mut yielded = false;
+        if let Some(aprons) = custom_aprons.as_mut().filter(|_| part && between) {
+            aprons.retain(|p| p.fence != 0.);
+            yielded = true;
+        }
         if name == "금정" && st.layout.as_deref() == Some("twin") {
             custom_aprons = Some(geumjeong_aprons(c, st, gap));
         }
@@ -770,8 +791,8 @@ impl Core {
             far_wall = js::max(gap + 2.48, aprons[1].right);
         }
         if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong || riverside || between) {
-            wall = aprons[0].left;
-            far_wall = aprons[1].right;
+            wall = if yielded { js::min(-edge, aprons[0].left) } else { aprons[0].left };
+            far_wall = if yielded { js::max(gap + edge, aprons[0].right) } else { aprons[1].right };
         }
         if matches!((code, stop), ("K7", "709") | ("KcN", "K336")) || (code, stop) == ("Kc", "K138") && crate::seoul::map::on("Kc") {
             let edge = st.edge + js::or(st.width.unwrap_or(0.), 3.2);
@@ -807,7 +828,8 @@ impl Core {
         if gayang {
             paint_all(kit, &sheets);
         }
-        let batch = Batch::new(c, kit, "Station");
+        let mut batch = Batch::new(c, kit, "Station");
+        batch.part = part;
         *batch.boxes.borrow_mut() = Some(vec![]);
         *batch.lamps.borrow_mut() = (!outdoor).then(Vec::new);
         let mut core = Self {
@@ -1577,7 +1599,7 @@ impl Core {
                 2.2,
                 3.2,
             );
-        } else {
+        } else if &*st.stop.name != "능곡" || !crate::seoul::map::on("Kc") {
             let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
             pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
