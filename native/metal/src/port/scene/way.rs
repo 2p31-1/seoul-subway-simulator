@@ -461,7 +461,7 @@ fn number(text: &str) -> f64 {
     text.parse().unwrap_or(f64::NAN)
 }
 /// Calls `visit(d, i)` at `i * step + off` for every mark in `a..b`.
-fn interval(a: f64, b: f64, step: f64, visit: &mut dyn FnMut(f64, f64), off: f64) {
+pub fn interval(a: f64, b: f64, step: f64, visit: &mut dyn FnMut(f64, f64), off: f64) {
     let mut i = ((a - off) / step).ceil();
     while i * step + off < b - 1e-5 {
         visit(i * step + off, i);
@@ -2981,37 +2981,49 @@ fn outer_mains(c: &Course, d: f64) -> Option<[f64; 3]> {
         None
     }
 }
-/// Gravel from the own pair to the mains beside it. Where they part it ends on both sides.
-fn between_mains(b: &Batch, a: f64, z: f64) {
+/// Gravel between the roads of the open stretch that lie on one level: the own pair, the
+/// express pair and the mains. Where two of them part it ends on both sides.
+fn between_roads(b: &Batch, a: f64, z: f64) {
+    // A narrower way is covered by the beds of its roads.
+    const LEAST: f64 = 2.6;
     // Half of the width that is filled right across, and how far the edge falls beyond it. Estimates.
     const HALF: f64 = 7.;
     const EDGE: f64 = 0.9;
     let c = &*b.course;
     let inside = |d: f64| js::max(a + 1e-6, js::min(z - 1e-6, d));
     let mid = (a + z) / 2.;
-    if !level_mains(c, mid) || [a, mid, z].iter().any(|&d| outer_mains(c, inside(d)).is_none()) || rail_decks(c).iter().any(|s| mid >= s.a && mid < s.z) {
-        return;
-    }
-    // The near main, the own road next to it and half of the way between them.
-    let place = |d: f64| {
+    // The own pair, then the open roads, each with its height.
+    let all = |d: f64| {
         let d = inside(d);
-        let near = outer_mains(c, d).map_or(0., |[near, ..]| near);
-        let gap = gap_at(c, d);
-        let own = if near < 0. { js::min(0., gap) } else { js::max(0., gap) };
-        [near, own, js::abs(near - own) / 2.]
+        open_roads(c, d).map(|r| [[0., 0.], [gap_at(c, d), 0.], r[0], r[1], r[2], r[3]])
     };
-    if place(mid)[2] < 2.2 {
+    let (Some(here), Some(_), Some(_)) = (all(mid), all(a), all(z)) else { return };
+    if rail_decks(c).iter().any(|s| mid >= s.a && mid < s.z) {
         return;
     }
-    for main in [true, false] {
-        let axis = |d: f64| place(d)[usize::from(!main)];
-        let wide = |d: f64| js::min(HALF, place(d)[2]);
-        let [near, own, _] = place(mid);
-        let left = (near < own) != main;
-        let height = |d: f64, x: f64, y: f64| if js::abs(x) > 0.99 { y - EDGE * smoothstep(HALF, HALF + 1.5, place(d)[2]) } else { y };
-        let half = if left { [P(-1., -0.46), P(-0.85, -0.46), P(0., -0.46)] } else { [P(0., -0.46), P(0.85, -0.46), P(1., -0.46)] };
-        let along = Sweep { shift: Some(&axis), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
-        b.sweep_with(ballast(&b.kit), a, z, &half, 0xb9b2a4, 1.48, 2., along);
+    let mut order: Vec<usize> = (0..here.len()).filter(|&i| js::abs(here[i][1]) < 1e-6).collect();
+    js::sort_by(&mut order, |&i, &j| here[i][0] - here[j][0]);
+    // The islands between the local and the express roads have stairs of their own.
+    let st = c.nearest(mid);
+    let island = z > platform_end(c, st, -1.) && a < platform_end(c, st, 1.);
+    for pair in order.windows(2) {
+        let [i, j] = [pair[0], pair[1]];
+        if island && js::min(i as f64, j as f64) < 2. && js::max(i as f64, j as f64) < 4. {
+            continue;
+        }
+        let at = |k: usize, d: f64| all(d).map_or(here[k][0], |r| r[k][0]);
+        let half = |d: f64| js::abs(at(j, d) - at(i, d)) / 2.;
+        if half(mid) < LEAST {
+            continue;
+        }
+        for (k, side) in [(i, 1.), (j, -1.)] {
+            let axis = |d: f64| at(k, d);
+            let wide = |d: f64| js::min(HALF, half(d));
+            let height = |d: f64, x: f64, y: f64| if js::abs(x) > 0.99 { y - EDGE * smoothstep(HALF, HALF + 1.5, half(d)) } else { y };
+            let profile = if side < 0. { [P(-1., -0.46), P(-0.85, -0.46), P(0., -0.46)] } else { [P(0., -0.46), P(0.85, -0.46), P(1., -0.46)] };
+            let along = Sweep { shift: Some(&axis), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &profile, 0xb9b2a4, 1.48, 2., along);
+        }
     }
 }
 /// The express pair and the Gyeongbu mains where no yard model draws them.
@@ -3043,7 +3055,7 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
         }
     };
     lay([0, 1]);
-    between_mains(b, a, z);
+    between_roads(b, a, z);
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay([2, 3]);

@@ -14,7 +14,7 @@ use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
 use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding, jungang_apart};
+use super::han::{han_layout, han_siding};
 use super::hanyang_platform::hanyang_platform;
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
@@ -2954,6 +2954,29 @@ fn yongsan_ceiling(t: f64) -> f64 {
         7.08
     }
 }
+/// The islands of Yongsan at `d` on the shared map, centre and width, by their place on the
+/// old regular grid: 2·3, 4·5, 6 and the mainline islands 458500959, 458500958 and 428895606.
+/// Each fills the way between its two roads. There is no island at 48, where two roads lie side by side.
+fn yongsan_island(c: &Course, d: f64, off: f64) -> (f64, f64) {
+    let layout = han_layout(c, d).expect("Yongsan lies on the Han layout");
+    // Last two siding slots are the Noryangjin throat, not Yongsan.
+    let mut row = layout.positions.to_vec();
+    let siding = han_siding(c, d);
+    row.extend(&siding[..siding.len().saturating_sub(2)]);
+    js::sort_by(&mut row, |a, b| (a - b) * c.dir);
+    let i = match off as i32 {
+        -32 => 1,
+        -16 => 3,
+        0 => 5,
+        16 => 7,
+        32 => 9,
+        _ => 12,
+    };
+    ((row[i] + row[i + 1]) / 2., js::abs(row[i] - row[i + 1]) - 3.38)
+}
+fn yongsan_mapped(c: &Course) -> bool {
+    c.line.shared && c.track.han.is_some()
+}
 // Yongsan station building 210309806 and islands 458500958/9, 428895606.
 // The ends of the long-distance platforms continue past the headhouse.
 // Their widths follow the tracks, which converge outside the station.
@@ -2962,11 +2985,15 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     let dir = c.dir;
     let at = |t: f64| st.d + t * dir;
     let express = c.track.han.as_ref().is_some_and(|h| h.road == "express");
+    let mapped = yongsan_mapped(c);
     let rows: RefCell<HashMap<u64, Vec<f64>>> = RefCell::default();
     // Centre and width.
     let island = |off: f64, t: f64| {
         if c.track.han.is_none() {
             return (origin + jungang_island(off) * dir, 8.62);
+        }
+        if mapped {
+            return yongsan_island(c, at(t), off);
         }
         let mut rows = rows.borrow_mut();
         let row = rows.entry(t.to_bits()).or_insert_with(|| {
@@ -2987,7 +3014,17 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     // Project the ends of ways 624089661/2, 458500959/8 and 428895606
     // along the southbound track. The intermediate island at +48 m
     // shares its neighbour's estimated limits. Kc has a shorter static yard.
-    let ends = if c.track.han.is_some() {
+    let ends = if mapped {
+        // Platform 6 is way 458500957. No island is estimated here.
+        vec![
+            (-32., 173.7, 174.5),
+            (-16., 174.8, 174.8),
+            (0., 175.4, 192.9),
+            (16., 178.2, 242.2),
+            (32., 217.1, 205.1),
+            (64., 216.9, 211.2),
+        ]
+    } else if c.track.han.is_some() {
         vec![
             (-32., 173.7, 174.5),
             (-16., 174.8, 174.8),
@@ -3001,7 +3038,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     };
     for (off, north, south) in ends {
         for s in [-1., 1.] {
-            if (express || c.track.han.is_none()) && off == 64. {
+            if (express && !mapped || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             let end = if s < 0. { north } else { south };
@@ -3009,7 +3046,8 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             let to = at(s * end);
             let a = js::min(from, to);
             let z = js::max(from, to);
-            let h = if off < 0. { c.line.train.floor - 0.026 } else { 0.58 };
+            let commuter = off < 0. || mapped && off == 0.;
+            let h = if commuter { c.line.train.floor - 0.026 } else { 0.58 };
             let axis = |d: f64| island(off, (d - st.d) * dir).0;
             let width = |d: f64| island(off, (d - st.d) * dir).1;
             // Both edges follow the changing track spacing. Separate rigid slabs
@@ -3044,6 +3082,18 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             );
             for k in [-1., 1.] {
                 let edge = |d: f64| axis(d) + k * (width(d) / 2. - 0.27);
+                // The back of platform 6 has a railing towards the mains.
+                if commuter && off == 0. && k == dir {
+                    for y in [0.58, 1.19] {
+                        b.sweep_with(Mat::STEEL, a, z, &[P(0., h + y), P(0., h + y + 0.056)], 0x9da2a4, 1., 3.2, Sweep { shift: Some(&edge), ..Default::default() });
+                    }
+                    let n = js::ceil((z - a) / 2.);
+                    for i in js::through(0., n, 1.) {
+                        let d = a + (z - a) * i / n;
+                        b.box_(Mat::STEEL, d, edge(d), h + 0.6, 0.059, 1.2, 0.059, 0x9da2a4);
+                    }
+                    continue;
+                }
                 b.sweep_with(
                     Mat::PAINT,
                     a,
@@ -3072,7 +3122,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                 );
             }
             b.box_(Mat::CEMENT, to, axis(to), (h - 0.72) / 2., width(to), h + 0.72, 0.09, 0x959796);
-            if off < 0. {
+            if commuter {
                 continue;
             }
             // Blue service cabinets set back from the platform edge.
@@ -3097,7 +3147,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     }
     // In the rear cab view (11Lu96qJOYE) the stairs and escalator stand
     // side by side on the two islands bordering the departure road.
-    for off in [16., 32., 48.] {
+    for off in [16., 32., if mapped { 64. } else { 48. }] {
         let foot = 124.3;
         let top = 106.5;
         let side = if off == 32. { -dir } else { dir };
@@ -3290,7 +3340,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let top = yongsan_ceiling(t);
         b.box_(Mat::CEMENT, d, mid, top - 0.18, span - 0.1, 0.4, 0.89, 0x878c8d);
         for off in [-32., -16., 0., 16., 32., 48., 64.] {
-            if (express || c.track.han.is_none()) && off == 64. {
+            if mapped && off == 48. {
+                continue;
+            }
+            if (express && !mapped || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             if off >= 16. && off <= 48. && t <= 125. {
@@ -3336,7 +3389,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let t = -97. - length * i / 4.;
         let d = at(t + 0.96);
         for off in [-32., -16., 16., 32., 48., 64.] {
-            if (express || c.track.han.is_none()) && off == 64. {
+            if mapped && off == 48. {
+                continue;
+            }
+            if (express && !mapped || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             let (q, _) = island(off, t + 0.96);
@@ -3367,9 +3423,10 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     let jungang = b.course.line.code.starts_with("Kc");
     let split = c.track.han.as_ref().is_some_and(|h| h.road != "main");
     let express = c.track.han.as_ref().is_some_and(|h| h.road == "express");
+    let mapped = yongsan_mapped(c);
     // Keep the intercity islands and the mall in the same place whether
     // the player is using the local pair or the Gyeongin express pair.
-    if split {
+    if split || mapped {
         origin = han_layout(&b.course, mid).unwrap().positions[4] - 10. * dir;
     }
     if jungang {
@@ -3438,22 +3495,27 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     // The station builder supplies 2/3, 4/5 and 6 on Line 1. Only the
     // outside Gyeongui–Jungang face and the mainline islands remain.
-    let secondary = if express {
+    let secondary = if mapped {
+        // The Gyeongui–Jungang Line brings its own platform 1.
+        vec![16., 32., 64.]
+    } else if express {
         vec![-52., 16., 32., 48.]
     } else if split {
-        // The Gyeongui–Jungang Line brings its own platform 1.
-        let first = (!jungang_apart(c)).then_some(-44.);
-        first.into_iter().chain([16., 32., 48., 64.]).collect()
+        vec![-44., 16., 32., 48., 64.]
     } else if jungang {
         vec![-16., 0., 16., 32., 48.]
     } else {
         vec![-32., -16., 16., 32., 48., 64.]
     };
-    let place = |off: f64| if jungang { jungang_island(off) } else { off };
+    let spot = |off: f64| {
+        if mapped {
+            return yongsan_island(c, mid, off);
+        }
+        (origin + dir * if jungang { jungang_island(off) } else { off }, if off <= 0. { 8.4 } else { 8.62 })
+    };
     for &off in &secondary {
-        let q = origin + place(off) * dir;
+        let (q, w) = spot(off);
         let commuter = off <= 0.;
-        let w = if commuter { 8.4 } else { 8.62 };
         let height = if commuter { f } else { 0.58 };
         let l = q - w / 2.;
         let r = q + w / 2.;
@@ -3640,13 +3702,15 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     for face in [-1., 1.] {
         let end = mid + face * dir * 97.5;
         let side = dir * face;
-        let columns = if split {
+        let columns = if mapped {
+            [&[-32., -16., 0.][..], &secondary].concat()
+        } else if split {
             [&[-28., -12., 4.][..], &secondary].concat()
         } else {
             [&[-32., -16., 0., 16., 32., 48.][..], if jungang { &[] } else { &[64.] }].concat()
         };
         for off in columns {
-            let q = origin + dir * place(off);
+            let (q, _) = spot(off);
             b.pole(Mat::BASE, end, q, 3.31, 0.54, 6.8, 0xc5c6bd);
             for k in [-1., 1.] {
                 b.rod(
