@@ -85,6 +85,7 @@ const MEASURED: &[&str] = &[
     "K8", //
     "K2", "K2S", "K3", "K6", "K7", "Ka", "Kb", "Kg", "Kh", "Kj", "KjD", "Kk", "Km", "Kp", // map-solo
     "K4", "Kd", "Ke", // map-south
+    "K1", "K1S", // map-l1
 ];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
@@ -112,7 +113,14 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     const THROAT: f64 = 250.;
     // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
     // 성수의 지선은 본선 두 선로와 섬식 승강장 둘을 사이에 두고 갈라져 나온다.
-    let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 13. }];
+    // 청라국제도시는 섬을 사이에 두고 14 m 벌어진다.
+    let widest = match c.line.code.as_str() {
+        "K2S" => 25.,
+        "Ke" => 15.,
+        _ => 13.,
+    };
+    let limits = [c.line.train.width + 0.6, widest];
+    let south = matches!(c.line.code.as_str(), "K4" | "Kd" | "Ke");
     let n = c.samples();
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let measure = |d: f64| {
@@ -139,10 +147,12 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     let throat = |i: usize| (0. ..THROAT).contains(&fork(at(i))) && mapped[i].is_some() && !c.tunnel(at(i));
     let open_pair = |s: &Platform| {
         // 곤지암과 부발은 본선 바깥에 승강장이 있고 그 너머가 대피선이다.
-        let main = s.siding.is_none() || c.line.code == "Kh" && s.siding.as_deref() == Some("inner");
+        // 4호선, 수인분당선, 공항철도도 안쪽의 두 가닥이 본선이다.
+        let main = s.siding.is_none() || (c.line.code == "Kh" || south) && s.siding.as_deref() == Some("inner");
         s.outside && s.side < 0. && main && s.layout.as_deref() == Some("side") && !single(s.d)
     };
     // 지상의 섬식 승강장은 너비에서 정한 간격을 지키고, 그 밖의 목은 잰 대로 벌어진다.
+    // 공항철도의 청라국제도시와 수인분당선의 왕십리는 승강장 사이도 잰 값이다.
     let open_island = |s: &Platform| {
         let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
         s.outside && s.side > 0. && main && s.layout.as_deref() == Some("island") && !single(s.d)
@@ -152,7 +162,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         .iter()
         .filter(|s| open_pair(s) || open_island(s))
         .filter_map(|s| {
-            if open_island(s) {
+            if open_island(s) && !south {
                 return Some((s.d, s.half + 10., gap_at(c, s.d)));
             }
             let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();

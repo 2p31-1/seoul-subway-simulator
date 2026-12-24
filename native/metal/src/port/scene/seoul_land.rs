@@ -987,7 +987,7 @@ impl SeoulLand {
             || yongsan_north_mapped(c, cx, cz)
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
-            || neighbour_mapped(c, cx, cz)
+            || neighbour_mapped(c, [x, z, u, v])
             || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
@@ -1013,8 +1013,10 @@ impl SeoulLand {
                 return None;
             }
         }
-        // The other tracks pass over or under the player's at Daebang.
-        let apart = daebang_rail(c, cx, cz).is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
+        // The other tracks pass over or under the player's at Daebang and on
+        // both sides of Geumjeong.
+        let other = daebang_rail(c, cx, cz).or_else(|| super::geumjeong::gyeongbu_rail(c, cx, cz).map(|(rail, _)| rail));
+        let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
         if length < 0.4
             || lead.is_none() && !apart && !wide && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
         {
@@ -1070,6 +1072,7 @@ impl SeoulLand {
         for track in self.background_tracks(cell) {
             self.sidetrack(b, track);
         }
+        super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }

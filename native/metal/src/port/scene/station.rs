@@ -1,7 +1,7 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
-use super::lane_station::{facing, on_map};
+use super::lane_station::{calls, facing, guests, on_map, same_head};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, slide_along, tint, track_ways, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
@@ -67,6 +67,7 @@ use super::stations::plastic_seats::{
 use super::stations::stone_core;
 use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
 use super::stations::hall_stands::plain_halls;
+use super::stations::neighbour::{shared_aprons, yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
 use super::split_side::{split_aprons, split_side};
@@ -232,12 +233,27 @@ struct Core {
     rider: Option<(Arc<Course>, Platform)>,
     /// That train runs on the opposite road.
     turned: bool,
-    /// What stands on the platform for the trains of the opposite road.
-    others: Vec<(Batch, Platform)>,
+    /// What stands on the platform for the other trains that stop here.
+    others: Vec<Head>,
+    /// Every train that calls here, in the same order whichever the player drives.
+    callers: Vec<Caller>,
     /// Edges with screen doors along them.
     screened: RefCell<Vec<f64>>,
     /// Ticket hall over the platform.
     hall: OnceCell<Arc<concourse::Hall>>,
+}
+
+/// Where another train than the player's stops.
+struct Head {
+    batch: Batch,
+    st: Platform,
+    /// Its stop plate.
+    stop: Mat,
+}
+/// A train that calls at the platforms, whether or not it is the player's.
+struct Caller {
+    batch: Batch,
+    st: Platform,
 }
 
 /// Underground stations of Incheon and the Seohae Line, fitted out as sets.
@@ -327,9 +343,28 @@ pub struct Moved {
     pub passing: bool,
 }
 /// Plates that slide out below the doors where a bend leaves a wide gap.
-fn gap_fillers(steps: &Batch, c: &Course, st: &Platform, f: f64) {
+struct GapFiller {
+    d: f64,
+    x: f64,
+    side: f64,
+    /// Where it is on the map.
+    at: [f64; 2],
+}
+impl GapFiller {
+    fn beside(&self, other: &Self) -> f64 {
+        (self.at[0] - other.at[0]).hypot(self.at[1] - other.at[1])
+    }
+    fn draw(&self, steps: &Batch, c: &Course, f: f64) {
+        let &Self { d, x, side, .. } = self;
+        let (width, yaw) = (c.line.train.door_width, side * HALF);
+        steps.box_r(Mat::STEEL, d, x, f - 0.014, width + 0.14, 0.035, 0.46, 0xb7b6af, yaw, 0., 0.);
+        steps.box_r(Mat::PAINT, d, x - side * 0.204, f + 0.007, width + 0.136, 0.012, 0.044, 0xf8bb43, yaw, 0., 0.);
+    }
+}
+fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {
     let t = &c.line.train;
     let (side, edge) = (st.side, st.edge);
+    let mut out = vec![];
     for i in js::upto(0., t.count, 1.) {
         let centre = c.car(st.d, i);
         for &dz in &t.doors {
@@ -338,12 +373,12 @@ fn gap_fillers(steps: &Batch, c: &Course, st: &Platform, f: f64) {
             if edge - sill <= 0.112 {
                 continue;
             }
-            let pos = side * (sill + 0.745);
-            let yaw = side * HALF;
-            steps.box_r(Mat::STEEL, d, pos, f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xb7b6af, yaw, 0., 0.);
-            steps.box_r(Mat::PAINT, d, pos - side * 0.204, f + 0.007, t.door_width + 0.136, 0.012, 0.044, 0xf8bb43, yaw, 0., 0.);
+            let x = side * (sill + 0.745);
+            let p = c.place(d, x * c.layout_sign(d), 0.);
+            out.push(GapFiller { d, x, side, at: [p.x, p.z] });
         }
     }
+    out
 }
 /// The stop display for a train on another course, as seen from `c`: distance,
 /// the platform edge it stands at, and whether the train runs with `c`.
@@ -375,32 +410,61 @@ impl Station {
         let mirrored = shared.as_ref().is_some_and(|s| s.home.mirrored());
         // An express on the through road shares the platforms with the local trains.
         // Where it does not stop, their doors and signs are all there is.
-        let local = shared.as_ref().filter(|s| s.aside).and_then(|s| s.local());
-        let passes = shared.as_ref().is_some_and(|s| s.passes(rider, stop_at));
+        let local = shared.as_ref().filter(|s| s.guest).and_then(|s| s.local());
+        let passes = shared.as_ref().is_some_and(|s| s.passes(rider, stop_at)) || local.is_some() && !calls(rider, stop_at);
         let (front, stop_front) = local.as_ref().filter(|_| passes).map_or((rider, stop_at), |(c, st)| (c, st));
         let mut core = Core::new(c, kit, st, net);
+        let home_stop = core.labels.stop;
         if let Some(stand) = shared.as_ref().filter(|_| mirrored) {
             let (c, st) = local.as_ref().map_or((rider, stop_at), |(c, st)| (c, st));
             core.board(kit, c, st, net, stand.home.reference(stop_at.d));
         }
-        if let Some(stand) = shared.as_ref().filter(|s| !passes && (s.aside || !mirrored)) {
+        let local_stop = core.labels.stop;
+        if let Some(stand) = shared.as_ref().filter(|s| !passes && s.guest) {
             core.guest(kit, rider, stop_at, net, stand.face(rider, stop_at));
         }
-        if let Some((c, st)) = local.as_ref().filter(|_| !passes) {
-            core.others.push((Batch::new(c, kit, "Local head"), st.clone()));
+        if let Some((c, st)) = local.as_ref().filter(|(c, st)| !same_head((c, st), (front, stop_front))) {
+            core.others.push(Head { batch: Batch::new(c, kit, "Local head"), st: st.clone(), stop: local_stop });
         }
+        let mut signs_of = |core: &mut Core, c: &Arc<Course>, st: &Platform| {
+            let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
+            signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut core.sheets))
+        };
         if let Some((c, st)) = facing(rider, stop_at) {
+            let mut stop = home_stop;
             if !mirrored {
-                let board = StationBoard::new(&c, &st, is_korail(&c.line, &st.stop.code, st.outside));
-                core.labels.add_lane(&signs(kit, &c, &st, net, Box::new(move |p| board.paint(p)), Some(&mut core.sheets)));
+                let lane = signs_of(&mut core, &c, &st);
+                core.labels.add_lane(&lane);
+                stop = lane.stop;
             }
-            core.others.push((Batch::new(&c, kit, "Opposite head"), st));
+            core.others.push(Head { batch: Batch::new(&c, kit, "Opposite head"), st, stop });
         }
+        for (c, st) in guests(rider, stop_at) {
+            let taken = |h: &Head| same_head((&h.batch.course, &h.st), (&c, &st));
+            if same_head((&c, &st), (front, stop_front)) || core.others.iter().any(taken) {
+                continue;
+            }
+            let own = signs_of(&mut core, &c, &st);
+            core.labels.keep(&own);
+            core.others.push(Head { batch: Batch::new(&c, kit, "Guest head"), st, stop: own.stop });
+        }
+        // The openings in the screens and the gap fillers belong to the platform,
+        // so they follow from the trains that call here, not from the player's.
+        let mut callers = vec![local.clone().unwrap_or_else(|| (rider.clone(), stop_at.clone()))];
+        callers.extend(facing(rider, stop_at));
+        callers.sort_by(|a, b| b.0.dir.total_cmp(&a.0.dir));
+        callers.extend(guests(rider, stop_at));
         core.batch.streets = streets;
         if shared.is_some() || !core.others.is_empty() {
-            let trains = core.others.iter().map(|(b, st)| (&*b.course, st)).chain([(&**rider, stop_at)]);
-            core.batch.displays = trains.map(|(train, at)| display_beside(c, st, train, at)).collect();
+            let mut displays: Vec<_> = callers.iter().map(|(train, at)| display_beside(c, st, train, at)).collect();
+            let own = display_beside(c, st, rider, stop_at);
+            let shown = |at: &[f64; 3]| js::abs(at[0] - own[0]) < 0.5 && js::abs(at[1] - own[1]) < 0.3;
+            if calls(rider, stop_at) && !displays.iter().any(shown) {
+                displays.push(own);
+            }
+            core.batch.displays = displays;
         }
+        core.callers = callers.into_iter().map(|(c, st)| Caller { batch: Batch::new(&c, kit, "Caller"), st }).collect();
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let bench = |d: f64, x: f64, s: f64| core.bench(d, x, s);
@@ -429,10 +493,10 @@ impl Station {
         let head = shared.is_some().then(|| Batch::new(front, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
         if code.starts_with('K') && !st.absent {
-            core.stop_guide(at_head, stop_front, core.labels.indicator.map(|m| (m, WHITE)));
-            for (b, at) in &core.others {
+            core.stop_guide(at_head, stop_front, core.labels.stop, core.labels.indicator.map(|m| (m, WHITE)));
+            for Head { batch, st, stop, .. } in &core.others {
                 // No train approaches there, so the display is dark.
-                core.stop_guide(b, at, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e))));
+                core.stop_guide(batch, st, *stop, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e))));
             }
         }
         // The floor under a ceiling mirrors its lamps, whatever draws them.
@@ -440,8 +504,8 @@ impl Station {
             core.mirror_floor();
         }
         let monitors = super::props::monitor_sites::Bank::fit(at_head, stop_front, core.labels.indicator);
-        for (b, at) in &core.others {
-            super::props::monitor_sites::Bank::fit(b, at, core.labels.indicator.map(|_| Mat::RUBBER));
+        for Head { batch, st, .. } in &core.others {
+            super::props::monitor_sites::Bank::fit(batch, st, core.labels.indicator.map(|_| Mat::RUBBER));
         }
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
             let (b, dress) = (Batch::new(c, kit, "Stair lining").turned(hall.turned()), core.dress());
@@ -455,17 +519,21 @@ impl Station {
         } else {
             set_platform_exits(c, st, exits);
         }
-        // `finish` looks the materials up. At Gayang some are in use already.
-        if !core.gayang {
+        // `finish` looks the materials up. At Gayang those of the station are in use already.
+        let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
+        {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
-            let across = core.others.iter().map(|(b, _)| b);
-            paint_shown(kit, &core.sheets, &parts.into_iter().chain(&head).chain(across).collect::<Vec<_>>());
+            let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
+            paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
         }
-        for (other, _) in std::mem::take(&mut core.others) {
-            core.batch.append(other.finish());
+        for other in std::mem::take(&mut core.others) {
+            core.batch.append(other.batch.finish());
+        }
+        for caller in std::mem::take(&mut core.callers) {
+            core.batch.append(caller.batch.finish());
         }
         let own_hall = |hall: Arc<concourse::Hall>| match &shared {
             Some(stand) => keep_hall(rider, stop_at, concourse::Hall { lane: Some(Arc::new(stand.home.clone())), ..(*hall).clone() }),
@@ -642,6 +710,13 @@ impl Core {
         if sangbong {
             custom_aprons = Some(sangbong_aprons(c, st, here));
         }
+        let riverside = yongsan_jungang(code, stop);
+        if riverside {
+            custom_aprons = Some(yongsan_jungang_aprons(c, st, here));
+        }
+        let shared = shared_aprons(c, st, here);
+        let between = shared.is_some();
+        custom_aprons = custom_aprons.or(shared);
         if name == "금정" && st.layout.as_deref() == Some("twin") {
             custom_aprons = Some(geumjeong_aprons(c, st, gap));
         }
@@ -694,12 +769,17 @@ impl Core {
             wall = js::min(-2.48, aprons[0].left);
             far_wall = js::max(gap + 2.48, aprons[1].right);
         }
-        if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong) {
+        if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong || riverside || between) {
             wall = aprons[0].left;
             far_wall = aprons[1].right;
         }
-        if matches!((code, stop), ("K7", "709") | ("KcN", "K336") | ("Kc", "K138")) {
+        if matches!((code, stop), ("K7", "709") | ("KcN", "K336")) || (code, stop) == ("Kc", "K138") && crate::seoul::map::on("Kc") {
             let edge = st.edge + js::or(st.width.unwrap_or(0.), 3.2);
+            wall = if st.side > 0. { -2.48 } else { -edge };
+            far_wall = if st.side > 0. { edge } else { 2.48 };
+        }
+        if matches!((code, stop), ("Kf", "K117") | ("Kd", "K209")) {
+            let edge = st.edge + st.width.unwrap();
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
@@ -707,7 +787,7 @@ impl Core {
             wall = plan.wall;
             far_wall = plan.far_wall;
         }
-        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
+        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside || between) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
             && (st.layout.as_deref() == Some("side") && st.side < 0.
                 || st.layout.as_deref() == Some("island") && st.side > 0.);
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && st.side > 0. && (custom_aprons.is_none() || gyeongin);
@@ -786,6 +866,7 @@ impl Core {
             rider: None,
             turned: false,
             others: vec![],
+            callers: vec![],
             hall: OnceCell::new(),
         };
         if let Some(hall) = core.plan_hall() {
@@ -975,7 +1056,7 @@ impl Core {
             round: stout || near.round.or(survey.round).or(finish.round).unwrap_or(false),
         }
     }
-    fn stop_guide(&self, b: &Batch, at: &Platform, display: Option<(Mat, Color)>) {
+    fn stop_guide(&self, b: &Batch, at: &Platform, plate: Mat, display: Option<(Mat, Color)>) {
         let (st, c) = (&self.st, &self.c);
         let stop = &*st.stop.code;
         if st.siding.as_deref() == Some("bypass")
@@ -989,7 +1070,7 @@ impl Core {
         if stop == "139" && st.platform.as_deref() == Some("8") {
             return;
         }
-        fit_stop_guide(b, at, self.labels.stop, display);
+        fit_stop_guide(b, at, plate, display);
         super::props::platform_sites::fit(b, at);
     }
     /// Count texture repeats from the station. Joints laid out from the far
@@ -1445,11 +1526,20 @@ impl Core {
             let extra = siding_at(&self.c, st.d);
             apron(wall, extra - e, None);
             apron(gap - extra + e, far_wall, None);
-        } else if matches!((&*self.c.line.code, &*st.stop.code), ("K7", "709") | ("KcN", "K336") | ("Kc", "K138")) {
+        } else if matches!((&*self.c.line.code, &*st.stop.code), ("K7", "709") | ("KcN", "K336"))
+            || (&*self.c.line.code, &*st.stop.code) == ("Kc", "K138") && crate::seoul::map::on("Kc")
+        {
             if side > 0. {
                 apron(e, far_wall, Some(1.));
             } else {
                 apron(wall, -e, Some(-1.));
+            }
+        } else if matches!((&*self.c.line.code, &*st.stop.code), ("Kf", "K117") | ("Kd", "K209")) {
+            // Trains of the other line stand at the far face.
+            if side > 0. {
+                apron(e, far_wall, None);
+            } else {
+                apron(wall, -e, None);
             }
         } else if self.single && side > 0. {
             apron(e, far_wall, Some(1.));
@@ -2043,10 +2133,27 @@ impl Core {
             positions.extend(t.doors.iter().map(|dz| self.c.shift(centre, -dz)));
         }
         let (own, own_st) = self.rider.as_ref().map_or((&self.c, st), |(c, st)| (c, st));
-        gap_fillers(&self.steps, own, own_st, f);
-        for (other, at) in &self.others {
-            // Those of the other roads stay folded in.
-            gap_fillers(other, &other.course, at, f);
+        // They belong to the platform. A train with its doors elsewhere has none,
+        // unless it is the only one at this edge.
+        let mut mine = gap_fillers(own, own_st);
+        let mut placed: Vec<GapFiller> = vec![];
+        for Caller { batch, st } in &self.callers {
+            for at in gap_fillers(&batch.course, st) {
+                if placed.iter().any(|b| at.beside(b) < 1.) {
+                    continue;
+                }
+                // Those of the other trains stay folded in.
+                match mine.iter().position(|b| at.beside(b) < 0.3) {
+                    Some(k) => mine.swap_remove(k).draw(&self.steps, own, f),
+                    None => at.draw(batch, &batch.course, f),
+                }
+                placed.push(at);
+            }
+        }
+        let edge_at = |train: &Course, at: &Platform| display_beside(&self.c, st, train, at)[1];
+        let here = edge_at(own, own_st);
+        if self.callers.iter().all(|h| js::abs(edge_at(&h.batch.course, &h.st) - here) > 0.3) {
+            mine.iter().for_each(|at| at.draw(&self.steps, own, f));
         }
         js::sort_by(&mut positions, |a, b| a - b);
         let (side, edge) = (self.side, self.edge);
@@ -2055,6 +2162,10 @@ impl Core {
         let pattern = |edge_x: f64, s: f64, animated: bool| {
             let animated = b.far.map_or(animated, |face| face.is(edge_x, s));
             let positions = doors_of(edge_x);
+            // Trains turn back from one edge at Jipyeong. The other has a railing.
+            if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !crate::seoul::map::on("Kc") {
+                return;
+            }
             self.screened.borrow_mut().push(edge_x);
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
@@ -2074,20 +2185,15 @@ impl Core {
             }
             if korea {
                 for (a, z, doors) in &extensions {
-                    station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None);
+                    station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None, None);
                 }
                 // A shorter train opens the doors of its own cars only.
                 let short = animated.then_some(own.half_train).filter(|half| *half + 1. < train_half);
                 if let Some(half) = short {
-                    let (from, to) = (js::max(start, st.d - half), js::min(end, st.d + half));
-                    for (a, z, leaves) in [(start, from, None), (from, to, leaves), (to, end, None)] {
-                        let doors: Vec<f64> = positions.iter().copied().filter(|d| *d > a && *d < z).collect();
-                        if !doors.is_empty() {
-                            station_doors(b, &self.labels, &doors, edge_x, s, f, width, strip as f64, a, z, leaves);
-                        }
-                    }
+                    let own = Some([st.d - half, st.d + half]);
+                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, own);
                 } else {
-                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves);
+                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, None);
                 }
                 let forest = self.details[(edge_x > gap / 2.) as usize].forest == Some(true);
                 let open = self.outdoor && (self.padded || railway_open(&self.c.line.code) || self.c.line.code.starts_with("K1"));

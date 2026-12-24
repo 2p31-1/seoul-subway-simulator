@@ -8,6 +8,7 @@ use crate::lines::Line;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
+mod loops;
 pub mod roads;
 mod solo;
 mod south;
@@ -26,7 +27,7 @@ const SHUTTLE: &[Shared] = &[
 ];
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
 pub fn moved(key: &str) -> bool {
-    [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].concat().contains(&key)
+    [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].iter().any(|list| list.contains(&key))
 }
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는지. docs/rail-map.md 참고. 옮기지 않은
 /// 계통은 이 폴더의 자료를 쓰지 않으므로, 검사를 마친 계통부터 하나씩 켤 수 있다.
@@ -72,6 +73,15 @@ pub fn shared(key: &str) -> impl Iterator<Item = &'static Shared> {
     table.filter(move |_| !tried).chain(TRIED.iter()).filter(move |s| s.key == key)
 }
 
+/// `key`의 역에 함께 서는 다른 노선의 각역 열차. 같은 노선의 다른 운행은 빼고, 역은 따로 두고
+/// 선로만 함께 쓰는 구간도 뺀다.
+/// 서울역행 전철은 같은 노선이지만 행신과 강매에서 섬의 안쪽 면에 서므로, 안전문의 정차 화면과
+/// 발판이 어느 방향을 타든 함께 있도록 넣는다.
+pub fn guests(key: &str) -> impl Iterator<Item = &'static Shared> {
+    let table = [l1::SHARED, east::SHARED, south::SHARED, solo::SHARED].into_iter().flatten();
+    table.filter(move |s| s.on == key && (s.key[..2] != key[..2] || s.key == "KcS") && !s.between() && (s.kinds.is_empty() || s.kinds.contains(&"일반")))
+}
+
 /// 줄기 자신의 간격을 OSM에서 잰 값으로 고치는 자리. `own`은 지금의 식이 낸 값이고,
 /// 고칠 것이 없으면 그대로 돌려준다. 계통을 맡은 파일이 답한다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
@@ -100,13 +110,13 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 /// 자기 선로로 옆을 나란히 달리는 다른 계통.
 pub fn beside(key: &str) -> &'static [&'static str] {
-    east::BESIDE.iter().find(|row| row.0 == key && on(key)).map_or(&[], |row| row.1)
+    east::BESIDE.iter().chain(l1::BESIDE).find(|row| row.0 == key && on(key)).map_or(&[], |row| row.1)
 }
 /// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
 /// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
-    if key == "Kc" && on(key) {
-        east::fit_profile(dir, stops, profile);
+    if on(key) {
+        east::fit_profile(key, dir, stops, profile);
     }
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
@@ -115,12 +125,22 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
         key if !on(key) => own,
         "K1" | "K1S" | "K1D" => l1::fit_far(c, d, own),
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_far(c, d, own),
+        key if uneven(key) => east::fit_far(c, d, own),
         _ => own,
     }
 }
 /// 안쪽 상행 선로를 따로 적는 계통인지.
 pub fn has_far(key: &str) -> bool {
-    on(key) && matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke")
+    on(key) && matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke") || uneven(key)
+}
+/// 상행과 하행의 대피선이 서로 다른 자리에서 갈라지는 계통인지. 한쪽이 이미 본선에
+/// 닿은 곳에도 다른 쪽이 남아 있다.
+pub fn uneven(key: &str) -> bool {
+    on(key) && matches!(key, "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki")
+}
+/// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
+pub fn own_decks(c: &Course, d: f64) -> bool {
+    c.line.code == "K4" && on("K4") && south::own_decks(c, d)
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
@@ -136,6 +156,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::ROADS,
         _ => solo::ROADS,
     };
+    if key == "Kc" && names.last() == Some(&"지평") {
+        east::to_jipyeong(forward.last_mut().expect("no legs"));
+    }
     roads::over(rows, key, names, forward, back);
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
@@ -144,7 +167,13 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
         key if !on(key) => own,
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
+        "K1" | "K1S" | "K1D" => l1::fit_turnout(c, st, side, own),
         "K3" | "K5" | "Kh" => solo::fit_turnout(c, st, side, own),
+        key if uneven(key) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }
+}
+/// 반대 선로의 대피선이 갈라지는 자리. `own`은 `fit_turnout`이 낸 값이다.
+pub fn fit_far_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    if uneven(&c.line.code) { east::fit_turnout(c, st, side, own, true) } else { own }
 }

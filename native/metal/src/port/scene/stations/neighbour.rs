@@ -4,10 +4,12 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
-use crate::scene::other_lines;
+use crate::scene::open_station::Apron;
+use crate::scene::ballast::ballast;
+use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
-use crate::scene::way::gap_at;
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::collections::HashMap;
 
 // Platforms of another line beside the ones the player uses. Offsets are
@@ -25,26 +27,46 @@ struct Island {
     /// Reach along the line and the shift of the axis, both from the stop towards
     /// Yongmun. Without it the island is as long as the player's own.
     bend: &'static [[f64; 2]],
+    /// Height of its rails above the player's.
+    lift: f64,
+    /// Whose platform it is. On the shared map its edges and ends come from there.
+    of: Option<Beyond>,
 }
 const AERO: Island =
-    Island { left: -23.2, right: -17.55, doors: false, post: 0xd7d5cc, deck: 0x746e65, beam: 0x90877e, rows: 0., eave: 5.04, rise: 0.72, bend: &[] };
+    Island { left: -23.2, right: -17.55, doors: false, post: 0xd7d5cc, deck: 0x746e65, beam: 0x90877e, rows: 0., eave: 5.04, rise: 0.72, bend: &[], lift: 0., of: None };
 const DMC: Island =
-    Island { left: -23.2, right: -17.65, doors: false, post: 0xb4aca3, deck: 0x706e71, beam: 0x77757a, rows: 0., eave: 5.2, rise: 0.42, bend: &[] };
+    Island { left: -23.2, right: -17.65, doors: false, post: 0xb4aca3, deck: 0x706e71, beam: 0x77757a, rows: 0., eave: 5.2, rise: 0.42, bend: &[], lift: 0., of: None };
 const NEUNGGOK: Island =
-    Island { left: 5.86, right: 14.85, doors: false, post: 0xa8adb0, deck: 0xb4b2a6, beam: 0x818184, rows: 0., eave: 5.75, rise: -0.5, bend: &[] };
+    Island { left: 5.86, right: 14.85, doors: false, post: 0xa8adb0, deck: 0xb4b2a6, beam: 0x818184, rows: 0., eave: 5.75, rise: -0.5, bend: &[], lift: 0., of: None };
+/// Cheongnyangni: flat pale ceilings on one row of round columns (4223, 42003).
+/// The heights are estimates from those photographs.
+const CHEONGNYANGNI: Island =
+    Island { left: -28.1, right: -19.9, doors: true, post: 0xbdb6aa, deck: 0xbab8b1, beam: 0xa9a8a3, rows: 0., eave: 4.9, rise: 0.05, bend: &[], lift: 0., of: None };
+const SANGBONG: Island =
+    Island { left: 0., right: 0., doors: true, post: 0xe2e0d8, deck: 0x8b8a86, beam: 0xb5afa3, rows: 2.85, eave: 5.3, rise: 1., bend: &[], lift: -3., of: None };
 fn islands(line: &str, code: &str) -> &'static [Island] {
     match (line, code) {
         // Hoegi: Line 1 runs 4.7 and 18.5 m to the left (photographs 20181 and 5209).
         (_, "K118") => {
-            &[Island { left: -17.05, right: -6.25, doors: true, post: 0xe0ded3, deck: 0x8f9b80, beam: 0x398164, rows: 2.6, eave: 5.1, rise: 1.2, bend: &[] }]
+            &[Island { left: -17.05, right: -6.25, doors: true, post: 0xe0ded3, deck: 0x8f9b80, beam: 0x398164, rows: 2.6, eave: 5.1, rise: 1.2, bend: &[], lift: 0., of: None }]
         }
+        // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
+        // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        ("Kf", "K117") => &[
+            Island { left: 8., right: 15.8, of: Some(Beyond { line: "Kc", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI },
+            Island { left: 24.8, right: 33.2, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..CHEONGNYANGNI },
+        ],
+        (_, "K117") => &[Island { of: Some(Beyond { line: "Kf", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI }, Island { left: 27., right: 35., doors: false, ..CHEONGNYANGNI }],
         // Neunggok: platforms 3 to 6, Seohae Line in the middle (27939, 27940).
-        (_, "K321") => &[NEUNGGOK, Island { left: 22.05, right: 29.14, ..NEUNGGOK }],
+        (_, "K321") => &[
+            Island { of: Some(Beyond { line: "Ki", left: Some(Track::Siding), right: Some(Track::Down) }), ..NEUNGGOK },
+            Island { left: 22.05, right: 29.14, of: Some(Beyond { line: "Ki", left: Some(Track::Up), right: Some(Track::Far) }), ..NEUNGGOK },
+        ],
         // Korea Aerospace University and Digital Media City: tracks 1 and 2 lie 11 to
         // 16 m left of the pair for Yongsan, with platform 1 outside them (26582).
         // The Seoul Station branch uses that pair and sees platform 4 instead.
-        ("KcS", "K318") => &[Island { left: 21.9, right: 29.6, ..AERO }],
-        ("KcS", "K316") => &[Island { left: 21.2, right: 28.9, ..DMC }],
+        ("KcS", "K318") => &[Island { left: 21.9, right: 29.6, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..AERO }],
+        ("KcS", "K316") => &[Island { left: 21.2, right: 28.9, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..DMC }],
         // Sangbong: the Gyeongchun island, platforms 4 and 5, beyond the refuge track.
         ("Kc", "K120") => {
             &[Island {
@@ -58,13 +80,40 @@ fn islands(line: &str, code: &str) -> &'static [Island] {
                 eave: 5.35,
                 rise: 1.25,
                 bend: &[[-8., 0.3], [40., -1.1], [80., -1.9], [120., -4.], [160., -6.]],
+                lift: 3.,
+                of: Some(Beyond { line: "Kf", left: Some(Track::Down), right: Some(Track::Up) }),
             }]
         }
-        (_, "K318") => &[AERO],
-        (_, "K316") => &[DMC],
+        // The Jungang platforms from there: the island of 2 and 3 beside the refuge
+        // track, then platform 1. They lie 76 m nearer Cheongnyangni and 3 m lower
+        // (OSM 623450833 on layer 1). Places from the mapped tracks, widths estimated.
+        (_, "K120") => &[
+            Island {
+                left: 21.35,
+                right: 30.25,
+                bend: &[[-161., -9.05], [-120., -6.3], [-80., -3.4], [-40., -1.2], [9., 0.2]],
+                of: Some(Beyond { line: "Kc", left: None, right: Some(Track::Down) }),
+                ..SANGBONG
+            },
+            Island {
+                left: 37.45,
+                right: 43.25,
+                rows: 0.,
+                bend: &[[-161., -8.7], [-120., -5.9], [-80., -3.2], [-40., -1.1], [9., 0.3]],
+                of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }),
+                ..SANGBONG
+            },
+        ],
+        // The same from a Seohae train: platforms 1 and 2, then 7 and 8.
+        ("Ki", "S12") => &[
+            Island { of: Some(Beyond { line: "Kc", left: Some(Track::Siding), right: Some(Track::Down) }), ..NEUNGGOK },
+            Island { of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: Some(Track::Far) }), ..NEUNGGOK },
+        ],
+        (_, "K318") => &[Island { of: Some(Beyond { line: "KcS", left: None, right: Some(Track::Down) }), ..AERO }],
+        (_, "K316") => &[Island { of: Some(Beyond { line: "KcS", left: None, right: Some(Track::Down) }), ..DMC }],
         // Jipyeong: the other island stands beyond two tracks (29779).
         (_, "K138") => {
-            &[Island { left: -23.4, right: -15.8, doors: false, post: 0xdad7c9, deck: 0x868170, beam: 0xccbc9d, rows: 0., eave: 5.02, rise: 0.9, bend: &[] }]
+            &[Island { left: -23.4, right: -15.8, doors: false, post: 0xdad7c9, deck: 0x868170, beam: 0xccbc9d, rows: 0., eave: 5.02, rise: 0.9, bend: &[], lift: 0., of: None }]
         }
         _ => &[],
     }
@@ -78,18 +127,18 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         return &[];
     }
     match code {
-        // Sangbong: refuge track No. 3.
-        "K120" if c.line.code == "Kc" => {
-            const BYPASS: &[[f64; 2]] =
-                &[[-200., -3.6], [-160., -8.4], [-120., -11.8], [-80., -12.6], [0., -12.3], [80., -12.2], [120., -13.2], [200., -15.8]];
-            &[(false, BYPASS)]
-        }
         // Jipyeong: the main towards Wonju and road 3, on the far side of the island.
-        "K138" => &[
+        "K138" if crate::seoul::map::on("Kc") => &[
             (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
             (false, &[[-345., -0.1], [-300., -1.6], [-250., -4.6], [-200., -9.1], [0., -9.7], [160., -10.6]]),
         ],
+        // Yongsan: the through road between the pair (OSM 405672581), which leaves the
+        // road for Yongmun and returns to it. OSM has it 4.0 m from that road and 3.0 m
+        // from the other, too close for two trains. The middle is an estimate.
+        "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
+        // On the shared map the Seohae Line brings its own refuge tracks.
+        "K321" if crate::seoul::map::on("Ki") => &[],
         "K321" => &[
             (true, &[[-250., 0.466], [-120., 0.12], [120., 0.12], [250., 0.466]]),
             (true, &[[-250., 0.588], [-120., 0.88], [120., 0.88], [250., 0.588]]),
@@ -99,6 +148,41 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
 }
 fn korail(c: &Course) -> bool {
     c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")
+}
+/// Yongsan, the Jungang tracks. Line 1 trains use the other face of platform 2.
+pub fn yongsan_jungang(line: &str, code: &str) -> bool {
+    line == "Kc" && code == "K110"
+}
+/// Platform 1 against the wall and the island of platforms 2 and 3, outside the
+/// pair. Road 3 lies 12 m from road 2 (OSM 634602548).
+pub fn yongsan_jungang_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
+    let e = st.edge;
+    let (single, island) = (e + 5., 12. - e);
+    if c.dir > 0. {
+        vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: gap + island, fence: 0. }]
+    } else {
+        vec![Apron { left: -island, right: -e, fence: 0. }, Apron { left: gap + e, right: gap + single, fence: 1. }]
+    }
+}
+/// Digital Media City and Korea Aerospace University: the pair for Seoul Station
+/// and the pair for Yongsan share the island of platforms 2 and 3 between them.
+/// Its far face belongs to the other service, so its width comes from there.
+pub fn shared_aprons(c: &Course, st: &Platform, gap: f64) -> Option<Vec<Apron>> {
+    if !matches!(&*st.stop.code, "K316" | "K318") {
+        return None;
+    }
+    let row = match &*c.line.code {
+        "Kc" => Beyond { line: "KcS", left: Some(Track::Up), right: None },
+        "KcS" => Beyond { line: "Kc", left: None, right: Some(Track::Down) },
+        _ => return None,
+    };
+    let [l, r] = beyond(c, &st.stop.name, &row, 0.)?.at(st.d);
+    let (e, single) = (st.edge, st.edge + js::max(4.1, js::min(7.7, js::or(st.width.unwrap_or(0.), 5.3))));
+    Some(if l < 0. {
+        vec![Apron { left: l, right: -e, fence: 0. }, Apron { left: gap + e, right: gap + single, fence: 1. }]
+    } else {
+        vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: r, fence: 0. }]
+    })
 }
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
@@ -123,6 +207,27 @@ impl Neighbour {
             }
             Kind::Table(..) => None,
         }
+    }
+    /// The walled bed that carries a road past the platforms (`other_lines::SPURS`).
+    pub fn bank(&self, b: &Batch) {
+        let (c, Kind::Line(i)) = (&*b.course, self.kind) else { return };
+        let (a, z) = (self.a, self.z);
+        let wide = |d: f64| other_lines::bank(c, i, d);
+        if js::min(wide(a), wide(z)) < SHOULDER {
+            return;
+        }
+        // The wide side faces the Gyeongchun tracks from either direction.
+        let side = if c.track.lane.is_some() { 1. } else { -1. };
+        let half = |d: f64| (wide(d) + SHOULDER) / 2.;
+        let centre = |d: f64| self.axis(c, d) + side * (wide(d) - SHOULDER) / 2.;
+        let w = js::max(half(a), half(z));
+        let lay = |key: Mat, points: &[ProfilePoint], color: u32| {
+            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+            b.sweep_with(key, a, z, points, color, 2., 3., o);
+        };
+        lay(Mat::CEMENT, &[P(-w, -9.), P(-w, -0.5)], 0xacaaa2);
+        lay(Mat::CEMENT, &[P(w, -0.5), P(w, -9.)], 0xacaaa2);
+        lay(ballast(&b.kit), &[P(-w, -0.5), P(w, -0.5)], 0xc2bbb0);
     }
     pub fn axis(&self, c: &Course, d: f64) -> f64 {
         let (stop, (share, points)) = match self.kind {
@@ -186,28 +291,46 @@ pub fn bridge_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
     if c.dir > 0. { (-10.9, hi) } else { (lo, gap + 10.9) }
 }
 // The mapped rows beside those tracks would lie across them.
-struct Lines(HashMap<(i32, i32), Vec<[f64; 2]>>);
+/// Points of the drawn roads and their direction.
+struct Lines(HashMap<(i32, i32), Vec<[f64; 4]>>);
 fn cell(x: f64, z: f64) -> (i32, i32) {
     ((x / 3.).floor() as i32, (z / 3.).floor() as i32)
 }
-pub fn neighbour_mapped(c: &Course, x: f64, z: f64) -> bool {
+/// Whether the mapped row from `x`, `z` to `u`, `v` is one of the roads drawn here.
+/// A siding that runs into such a road at an angle keeps its rails up to 1.7 m from it.
+pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     let line = c.memo.peek(|| {
-        let mut line = vec![];
+        let mut line: Vec<[f64; 4]> = vec![];
+        let mut add = |d: f64, axis: &dyn Fn(f64) -> f64| {
+            let [p, q] = [d - 1., d + 1.].map(|d| c.place(d, axis(d), 0.));
+            let (dx, dz) = (q.x - p.x, q.z - p.z);
+            let length = js::hypot(&[dx, dz]);
+            line.push([(p.x + q.x) / 2., (p.z + q.z) / 2., dx / length, dz / length]);
+        };
         for st in c.stations.iter().filter(|st| !roads(c, &st.stop.code).is_empty()) {
             for d in js::upto(st.d - 650., st.d + 650., 4.) {
                 if c.nearest(d).index != st.index {
                     continue;
                 }
                 for road in neighbour_roads(c, d, d + 4.) {
-                    let p = c.place(d + 2., road.axis(c, d + 2.), 0.);
-                    line.push([p.x, p.z]);
+                    add(d + 2., &|d| road.axis(c, d));
+                }
+            }
+        }
+        // Its own refuge tracks. One distance serves the whole platform, while the
+        // mapped ones wander up to 1.5 m from it.
+        for st in c.stations.iter().filter(|st| korail(c) && matches!(st.siding.as_deref(), Some("inner" | "outer"))) {
+            for d in js::upto(st.d - 650., st.d + 650., 3.).filter(|d| c.nearest(*d).index == st.index) {
+                for road in [siding_at, far_siding_at] {
+                    if js::abs(road(c, d)) > 0.5 && js::abs(road(c, d) - gap_at(c, d)) > 0.5 {
+                        add(d, &|d| road(c, d) * c.layout_sign(d));
+                    }
                 }
             }
         }
         for (i, [a, z]) in other_lines::other_roads(c) {
             for d in js::upto(a, z, 3.) {
-                let p = c.place(d, other_lines::axis(c, i, d) * c.layout_sign(d), 0.);
-                line.push([p.x, p.z]);
+                add(d, &|d| other_lines::axis(c, i, d) * c.layout_sign(d));
             }
         }
         let mut cells: HashMap<_, Vec<_>> = HashMap::new();
@@ -216,20 +339,31 @@ pub fn neighbour_mapped(c: &Course, x: f64, z: f64) -> bool {
         }
         Lines(cells)
     });
+    let (dx, dz, x, z) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
+    let length = js::hypot(&[dx, dz]);
     let (i, j) = cell(x, z);
     let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| line.0.get(&k)).flatten();
-    near.into_iter().any(|[u, v]| js::pow(u - x, 2.) + js::pow(v - z, 2.) < 9.)
+    near.into_iter().any(|[u, v, p, q]| {
+        let (off, turn) = (js::abs((x - u) * q - (z - v) * p), js::abs(dx * q - dz * p) / length);
+        js::hypot(&[u - x, v - z]) < 3. && (off < 1.7 || turn < 0.044)
+    })
 }
 
 pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     let c = &*b.course;
     let code = &*st.stop.code;
-    let rows = if korail(c) { islands(&c.line.code, code) } else { &[] };
+    let rows = if korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki") { islands(&c.line.code, code) } else { &[] };
     if rows.is_empty() {
         return;
     }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
+    if code == "K138" && !crate::seoul::map::on("Kc") {
+        rail(b, from, to, gap - st.edge - 0.32, f);
+    }
+    let floor = f;
     for row in rows {
+        // A raised platform stands on the ground the player's rails lie on.
+        let (f, foot, waist) = (floor + row.lift, js::min(0., row.lift) - 1.36, row.lift + 0.37);
         let [a, z] = match row.bend {
             [first, .., last] => {
                 let mut ends = [first[0], last[0]].map(|t| st.d + t * c.dir);
@@ -238,7 +372,13 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
             }
             _ => [from, to],
         };
+        let slab = row.of.as_ref().and_then(|of| beyond(c, &st.stop.name, of, row.right - row.left));
+        let [a, z] = slab.as_ref().map_or([a, z], |slab| slab.ends());
         let shift = |d: f64| {
+            if let Some(slab) = &slab {
+                let ([l, r], [p, q]) = (slab.at(d), slab.at((a + z) / 2.));
+                return (l + r - p - q) / 2.;
+            }
             if row.bend.is_empty() {
                 return 0.;
             }
@@ -250,16 +390,17 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
         };
         let along = || Sweep { shift: Some(&shift), ..Sweep::default() };
         let (l, r) = if c.dir > 0. { (row.left, row.right) } else { (gap - row.right, gap - row.left) };
+        let (l, r) = slab.as_ref().map_or((l, r), |slab| slab.at((a + z) / 2.).into());
         let (mid, half) = ((l + r) / 2., (r - l) / 2.);
         let bed = [
-            P3(l, -1.36, 0.17), P3(l, 0.37, 0.38), P3(l + 0.135, f - 0.15, 0.54), P3(r - 0.135, f - 0.15, 0.54), P3(r, 0.37, 0.38),
-            P3(r, -1.36, 0.17),
+            P3(l, foot, 0.17), P3(l, waist, 0.38), P3(l + 0.135, f - 0.15, 0.54), P3(r - 0.135, f - 0.15, 0.54), P3(r, waist, 0.38),
+            P3(r, foot, 0.17),
         ];
         b.sweep_with(Mat::CEMENT, a, z, &bed, 0xa4a39d, 2., 3.2, along());
         let top = [P3(l, f - 0.16, 0.55), P(l, f), P(r, f), P3(r, f - 0.16, 0.38)];
         b.sweep_with(OPEN_PAVING, a, z, &top, 0x949290, 2.12, 3.2, along());
         for end in [a, z] {
-            b.box_(Mat::CEMENT, end, mid + shift(end), (f - 1.36) / 2., 2. * half, f + 1.36, 0.16, 0x777875);
+            b.box_(Mat::CEMENT, end, mid + shift(end), (f + foot) / 2., 2. * half, f - foot, 0.16, 0x777875);
         }
         for s in [-1., 1.] {
             let x = mid + s * half;
@@ -317,7 +458,7 @@ fn rail(b: &Batch, a: f64, z: f64, x: f64, f: f64) {
 #[allow(clippy::too_many_arguments)]
 fn roof(b: &Batch, a: f64, z: f64, mid: f64, half: f64, f: f64, row: &Island, shift: Axis) {
     let w = half + 0.35;
-    let at = |q: f64| row.eave + row.rise * (1. - js::pow(q / w, 2.));
+    let at = |q: f64| row.lift + row.eave + row.rise * (1. - js::pow(q / w, 2.));
     let top: Vec<ProfilePoint> = (0..7)
         .map(|i| {
             let q = -w + 2. * w * i as f64 / 6.;

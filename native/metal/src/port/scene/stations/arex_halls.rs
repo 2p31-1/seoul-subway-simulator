@@ -31,6 +31,8 @@ pub fn hall(s: &Shed, lo: f64, hi: f64) {
     }
 }
 
+/// Off the shared map the played course is on an outer platform track, and only
+/// the far one of the map falls outside the drawn station.
 /// The station draws its own loops round the outside of both islands, so those
 /// of the map would repeat them a few metres away.
 pub fn arex_mapped_siding(c: &Course, x: f64, z: f64) -> bool {
@@ -50,6 +52,9 @@ pub fn arex_mapped_siding(c: &Course, x: f64, z: f64) -> bool {
         }
         let q = c.frame(s.d + t);
         let side = (q.dx * (z - q.z) - q.dz * (x - q.x)) * c.layout_sign(s.d + t);
+        if !crate::seoul::map::on("Ke") {
+            return s.siding.as_deref() == Some("outer") && side < -2.6 && side > -16.;
+        }
         let beyond = js::max(-side, side - gap_at(c, s.d + t));
         beyond > 2.6 && beyond < 16.
     })

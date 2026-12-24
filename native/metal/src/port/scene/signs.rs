@@ -340,6 +340,10 @@ impl Signs {
         self.add_lane(own);
         (self.stop, self.indicator, self.guide, self.led) = (own.stop, own.indicator, own.guide.clone(), own.led);
     }
+    /// Hold the signs of a train that stops here as long as those of the station.
+    pub fn keep(&mut self, other: &Self) {
+        self.keys.extend(&other.keys);
+    }
     /// Take only what stands at the head of the train.
     pub fn take_head(&mut self, own: &Self) {
         (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide.clone());

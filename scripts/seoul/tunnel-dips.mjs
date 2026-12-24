@@ -32,7 +32,12 @@ const step=20,cover=1.2,out={}
 // Bubal and Yeoju the line follows the low hills (2360-3040 s), where a
 // straight grade ran up to 18 m below the fields.
 // West of the Omokcheon tunnel the line is on a bank and bridges, not in a cut.
+// Beomgye - Geumjeong comes up beside the Gyeongbu tracks. Its mouths are 485
+// and 497 m from the stop (OSM 195715990 and 156815579). Before them the rail
+// stays low enough to pass under those tracks. The heights are estimates from
+// the ruling grade.
 const seen={
+  'K4 442 443':[[.4404,24.6],[.5755,25.6],[.7202,26.8],[.8089,32.3]],
   'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],
   'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],
   'K3 318 319':[[.298,13.7],[.585,29.9]],

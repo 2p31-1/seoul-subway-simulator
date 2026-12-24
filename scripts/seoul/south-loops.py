@@ -8,6 +8,7 @@ rails.json은 rails.py가 만든다. 하행 본선을 따라 10 m마다 수직�
 값이고, 하행쪽은 하행 본선에서 하행 대피선까지, 상행쪽은 상행 본선에서 상행 대피선까지다.
 지도에 한쪽만 있으면(월곶) 다른 쪽도 같다고 본다. 본선에 닿기 전에 기지로 갈라져 나가는
 선로(죽전의 상행 쪽)는 거기서부터 반대쪽의 값을 쓴다.
+한대앞은 4호선, 오이도는 수인분당선이 안쪽의 곧은 본선이고 다른 노선이 바깥이다.
 """
 import json
 import math
@@ -15,8 +16,8 @@ import sys
 
 STEP, REACH = 10, 560
 STATIONS = {
-    'K4': ['444', '448', '453', '454'],
-    'Kd': ['K232', 'K233', 'K237', 'K241', 'K246', 'K249', 'K260', 'K262', 'K264', 'K267'],
+    'K4': ['444', '448', '449', '453', '454'],
+    'Kd': ['K232', 'K233', 'K237', 'K241', 'K246', 'K249', 'K258', 'K260', 'K262', 'K264', 'K267'],
     'Ke': ['A04', 'A072'],
 }
 rails, network, target = sys.argv[1:]
@@ -132,7 +133,8 @@ for key, codes in STATIONS.items():
         rows = [smooth(row, 1.2) for row in rows]
         text.append(f'@ {code}')
         used = [k for k in range(len(ts)) if max(r[k] for r in rows) > 0.005]
-        for k in range(used[0] - 1, used[-1] + 2):
+        # 재는 구간 안에서 본선에 닿지 않는 쪽은 끝까지 적는다(한대앞의 상록수 쪽).
+        for k in range(max(used[0] - 1, 0), min(used[-1] + 2, len(ts))):
             text.append(f'{ts[k]} {rows[0][k]:.2f} {rows[1][k]:.2f}')
         toe = [(ts[min(k for k in used if r[k] > 0.05)], ts[max(k for k in used if r[k] > 0.05)]) for r in rows]
         print(key, code, route['stops'][i][1], '승강장 옆', [round(r[start], 1) for r in rows], '분기', toe, '지도에 있음', [o is not None for o in own])
