@@ -2894,8 +2894,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     // Centre and width.
     let island = |off: f64, t: f64| {
         if c.track.han.is_none() {
-            let wide = YONGSAN_ISLANDS.iter().find(|i| i[0] == off).map_or(8.62, |i| i[1]);
-            return (if off == -32. { gap_at(c, at(t)) / 2. } else { origin + off * dir }, wide);
+            return (if off == -32. { gap_at(c, at(t)) / 2. } else { origin + off * dir }, 8.62);
         }
         let mut rows = rows.borrow_mut();
         let row = rows.entry(t.to_bits()).or_insert_with(|| {
@@ -2926,7 +2925,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             (64., 216.9, 211.2),
         ]
     } else {
-        YONGSAN_ISLANDS[2..].iter().map(|[off, _]| (*off, 135., 135.)).collect()
+        [16., 32., 48., 64.].map(|off| (off, 135., 135.)).to_vec()
     };
     for (off, north, south) in ends {
         for s in [-1., 1.] {
@@ -3026,11 +3025,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     }
     // In the rear cab view (11Lu96qJOYE) the stairs and escalator stand
     // side by side on the two islands bordering the departure road.
-    let stairs = if c.track.han.is_some() { [16., 32., 48.] } else { [2, 3, 4].map(|i| YONGSAN_ISLANDS[i][0]) };
-    for off in stairs {
+    for off in [16., 32., 48.] {
         let foot = 124.3;
         let top = 106.5;
-        let side = if off == stairs[1] { -dir } else { dir };
+        let side = if off == 32. { -dir } else { dir };
         let stair = |t: f64| island(off, t).0 - side * 0.88;
         let escalator = |t: f64| island(off, t).0 + side * 1.82;
         for i in js::upto(0., 43., 1.) {
@@ -3368,20 +3366,17 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     // The station builder supplies 2/3, 4/5 and 6 on Line 1. Only the
     // outside Gyeongui–Jungang face and the mainline islands remain.
-    let secondary = if jungang {
-        YONGSAN_ISLANDS.map(|i| i[0]).to_vec()
-    } else if express {
+    let secondary = if express {
         vec![-52., 16., 32., 48.]
     } else if split {
         vec![-44., 16., 32., 48., 64.]
     } else {
-        vec![-32., -16., 16., 32., 48., 64.]
+        vec![if jungang { 0. } else { -32. }, -16., 16., 32., 48., 64.]
     };
     for &off in &secondary {
         let q = origin + off * dir;
-        let commuter = off <= if jungang { 13. } else { 0. };
-        let wide = YONGSAN_ISLANDS.iter().find(|i| jungang && i[0] == off).map(|i| i[1]);
-        let w = wide.unwrap_or(if commuter { 8.4 } else { 8.62 });
+        let commuter = off <= 0.;
+        let w = if commuter { 8.4 } else { 8.62 };
         let height = if commuter { f } else { 0.58 };
         let l = q - w / 2.;
         let r = q + w / 2.;
@@ -3570,8 +3565,6 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         let side = dir * face;
         let columns = if split {
             [&[-28., -12., 4.][..], &secondary].concat()
-        } else if jungang {
-            [&[-32.][..], &secondary].concat()
         } else {
             vec![-32., -16., 0., 16., 32., 48., 64.]
         };
@@ -4139,7 +4132,7 @@ pub(super) fn catenary_beside(
                 roads.extend(gyeongwon_extra(c, d));
             }
             if hub && c.line.code.starts_with("Kc") {
-                roads.extend(yard_roads(gap / 2. + 32. * c.dir, c.dir, (d - st.d) * c.dir));
+                roads.extend(yard_roads(gap / 2. + 32. * c.dir, c.dir));
             }
             let span = |roads: &[f64]| {
                 [js::min(left, js::min_of(roads.iter().copied()) - 2.61), js::max(right, js::max_of(roads.iter().copied()) + 2.61)]
@@ -4251,37 +4244,15 @@ pub(super) fn catenary_beside(
         },
     );
 }
-// The twelve tracks beside the Gyeongui–Jungang pair at Yongsan: where each
-// one lies 137 m before the platform centre, there, and 137 m beyond towards
-// Ichon. OSM 1025048369, 634602548 and the ten west of them (ODbL).
+// Approximated views across the station yard from Gyeongui–Jungang.
 // The Line 1 route builds these running tracks in the Han approach instead.
-const YONGSAN_ROADS: [[f64; 3]; 12] = [
-    [-16.1, -15.9, -15.1],
-    [-11.5, -10.8, -10.5],
-    [-0.1, 0.3, 0.75],
-    [3.9, 5.2, 6.6],
-    [19.75, 19.3, 18.85],
-    [23.8, 23.3, 22.9],
-    [38.4, 38.4, 38.5],
-    [41.85, 42.1, 41.9],
-    [54.2, 54.9, 55.65],
-    [58.55, 59.1, 59.6],
-    [63.05, 63.4, 63.6],
-    [79.55, 79.1, 78.65],
-];
-/// Middle and width of the islands between them: 3 and 4, 5 and 6, then the
-/// three of the main line trains.
-const YONGSAN_ISLANDS: [[f64; 2]; 5] = [[-5.2, 7.7], [12.2, 10.7], [30.8, 11.7], [48.5, 9.4], [71.2, 12.3]];
-fn yard_roads(x: f64, dir: f64, t: f64) -> [f64; 12] {
-    let u = js::max(-1., js::min(1., t / 137.));
-    YONGSAN_ROADS.map(|[a, m, z]| x + dir * (m + js::abs(u) * (if u < 0. { a } else { z } - m)))
+fn yard_roads(x: f64, dir: f64) -> [f64; 12] {
+    [-22., -10., -6., 6., 10., 22., 26., 38., 42., 54., 58., 70.].map(|q| x + dir * q)
 }
 fn station_yard(b: &Batch, st: &Platform, x: f64) {
     let a = st.d - 137.;
     let z = st.d + 137.;
-    let dir = b.course.dir;
-    let place = |d: f64| yard_roads(x, dir, (d - st.d) * dir);
-    let roads = place(st.d);
+    let roads = yard_roads(x, b.course.dir);
     let lo = js::min_of(roads) - 2.;
     let hi = js::max_of(roads) + 2.;
     b.sweep(
@@ -4298,29 +4269,45 @@ fn station_yard(b: &Batch, st: &Platform, x: f64) {
             support(
                 b,
                 d,
-                &place(d),
+                &roads,
                 js::min(lo - 0.65, -2.65),
                 js::max(hi + 0.65, gap_at(&b.course, d) + 2.65),
             );
         }
     });
-    for i in 0..roads.len() {
-        let axis = |d: f64| place(d)[i];
-        let along = || Sweep { shift: Some(&axis), ..Default::default() };
-        // Split in the middle, where the lines turn a little.
-        for [a, z] in [[a, st.d], [st.d, z]] {
-            let bed = [P3(-1.92, -0.49, 0.5), P(-1.24, -0.26), P(1.24, -0.26), P3(1.92, -0.49, 0.5)];
-            b.sweep_with(Mat::STONE, a, z, &bed, 0xb9b5a6, 1.73, 3.2, along());
-            for s in [-1., 1.] {
-                let u = s * 0.751;
-                let rail = [P(u - 0.047, -0.18), P(u - 0.037, 0.), P(u + 0.037, 0.), P(u + 0.047, -0.18)];
-                b.sweep_with(Mat::STEEL, a, z, &rail, 0x7f6053, 1., 3.2, along());
-            }
+    for q in roads {
+        b.sweep(
+            Mat::STONE,
+            a,
+            z,
+            &[
+                P3(q - 1.92, -0.49, 0.5),
+                P(q - 1.24, -0.26),
+                P(q + 1.24, -0.26),
+                P3(q + 1.92, -0.49, 0.5),
+            ],
+            0xb9b5a6,
+            1.73,
+            3.2,
+        );
+        for s in [-1., 1.] {
+            let u = q + s * 0.751;
+            b.sweep(
+                Mat::STEEL,
+                a,
+                z,
+                &[P(u - 0.047, -0.18), P(u - 0.037, 0.), P(u + 0.037, 0.), P(u + 0.047, -0.18)],
+                0x7f6053,
+                1.,
+                3.2,
+            );
+            b.box_(Mat::BASE, st.d + s * 136., q, 0.29, 1.87, 0.92, 0.57, 0x524842);
+            b.box_(Mat::PAINT, st.d + s * 135.68, q, 0.52, 1.96, 0.24, 0.17, 0xb9772e);
         }
         for d in js::upto(a, z, 0.72) {
-            b.box_(Mat::SLEEPER, d, axis(d), -0.212, 2.24, 0.11, 0.23, 0x817b76);
+            b.box_(Mat::SLEEPER, d, q, -0.212, 2.24, 0.11, 0.23, 0x817b76);
         }
-        aerial(b, a, z, &axis);
+        aerial(b, a, z, &|_| q);
     }
 }
 // OSM ways 299211048–52, 380135991 and 624851885. The disused sixth
