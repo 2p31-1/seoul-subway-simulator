@@ -27,6 +27,8 @@ pub struct PlatformDetails {
     /// Clads round columns in small tiles with two hoops of this colour.
     /// Beside the stairs the two colours change places.
     pub tiled: Option<u32>,
+    /// Darker courses round tiled columns: shade, then middle and thickness of each.
+    pub belts: Option<(u32, [[f64; 2]; 3])>,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +53,7 @@ struct Observation<'a> {
     bench_seat_count: Option<f64>,
     forest: Option<bool>,
     tiled: Option<&'a str>,
+    belts: Option<(&'a str, [[f64; 2]; 3])>,
 }
 
 fn paint(value: &str) -> u32 {
@@ -83,6 +86,7 @@ static DETAILS: LazyLock<HashMap<(&str, &str), [PlatformDetails; 3]>> = LazyLock
             bench_seat_count: row.bench_seat_count.or(common.bench_seat_count),
             forest: row.forest.or(common.forest),
             tiled: row.tiled.map(paint).or(common.tiled),
+            belts: row.belts.map(|(color, at)| (paint(color), at)).or(common.belts),
         };
         if row.dir == 0 {
             *sides = [detail; 3];

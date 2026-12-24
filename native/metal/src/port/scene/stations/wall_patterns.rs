@@ -4,6 +4,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
+use crate::scene::stations::wall_dashes::{dashes, Bend};
 use crate::scene::stations::wall_letters::wall_letters;
 use crate::scene::stations::wall_piers::{pilaster, Ribs, Stand};
 use serde::Deserialize;
@@ -37,6 +38,8 @@ enum Shape {
     /// Glazed panels of long tiles, `at` from the middle of each bay. Every
     /// column repeats its own two colours upwards.
     Glazed { every: f64, at: f64, cell: [f64; 2], columns: Vec<[u32; 2]> },
+    /// Short strips scattered over the bend of a `Run` with the same `cove`.
+    Dashes { width: f64, every: f64, cove: f64, color: u32 },
     /// Half discs standing on the skirting inside a stone rim.
     Arch { radius: f64, rim: f64, every: f64, rim_color: u32, colors: Vec<u32> },
 }
@@ -172,6 +175,7 @@ impl Layer {
                 cell: o.cell.unwrap(),
                 columns: o.columns.unwrap().into_iter().map(|pair| pair.map(paint)).collect(),
             },
+            "dashes" => Shape::Dashes { width: o.width.unwrap(), every: o.every.unwrap(), cove: o.cove.unwrap(), color: color(o.color) },
             "arch" => Shape::Arch {
                 radius: o.radius.unwrap(),
                 rim: o.rim.unwrap(),
@@ -332,6 +336,10 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     let bent = Sweep { lum: Some(&lum), uv_origin: if plain { 0. } else { origin }, ..Default::default() };
                     b.sweep_with(mat, d, e, &bend, color, tile, 3.2, bent);
                 }
+            }
+            &Shape::Dashes { width, every, cove, color } => {
+                let bend = Bend { a, z, centre, dir, face, sign, top, light, shade: &shade };
+                dashes(b, &bend, cove, every, width, color);
             }
             Shape::Tiles { rows, colors, every } => {
                 let length = rows[0].len();

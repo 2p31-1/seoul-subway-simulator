@@ -1575,6 +1575,8 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
         8 => Some(TAUPE),
         // Sindorim: white frames on the loop, black ones on the branch.
         2 if id == "234" => Some(if route == "K2D" { DARK } else { WHITE }),
+        // Grey metal heads with white names at Sillim (#3797, #23829, #27530).
+        2 if route == "K2" && id == "230" => Some(DoorFinish { frame: 0x5b5f62, glass: 0x8b9da0, rim: Some(0x34383a), ..SLATE }),
         2 => Some(DoorFinish { frame: 0x8e9295, glass: 0x8b9da0, ..PALE }),
         _ => None,
     }

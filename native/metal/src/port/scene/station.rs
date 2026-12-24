@@ -58,6 +58,7 @@ use super::stations::ui_atrium::{atrium_stairs, plan_atrium, ui_atrium};
 use super::stations::ui_gates::{ui_gates, ui_opening};
 use super::stations::wide_hall::{HallFinish, hall_at, hall_floor, wide_hall};
 use super::stations::maglev::{maglev_floor, maglev_stop};
+use super::stations::line2_adverts::door_adverts;
 use super::stations::line2_finish::{door_lining, elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
@@ -2084,6 +2085,8 @@ impl Core {
                     ui_fascia(b, self.a, self.z, x, s, top + 0.65, self.y);
                 }
                 door_lining(b, &self.c.line.code, &st.stop.code, [self.a, self.z], x, s, top + 0.678, self.y);
+                let below = edge_ceiling(self.form.as_ref(), false, f, self.y);
+                door_adverts(b, &self.c.line.code, &st.stop.code, &self.labels.ads, positions, x, s, f, below);
                 if self.gangnam {
                     // White metal lining closes the gap above the doors at Gangnam.
                     let base = f + 2.92;
@@ -2850,6 +2853,13 @@ impl Core {
                         }
                         if let Some(band) = self.form.as_ref().and_then(|form| form.band).filter(|_| !by_down) {
                             pole(f + 2.56, 0.2, 0.006, Mat::PAINT, band);
+                        }
+                        if let Some((color, belts)) = detail.belts.filter(|_| round) {
+                            // Darker courses of the same upright tiles (Chungjeongno).
+                            let across = radius * 2. + 0.006;
+                            for [h, thick] in belts {
+                                b.place(&tile_shaft(radius, thick, true, wide), mat("post-tile"), d, x, f + h, across, thick, across, color);
+                            }
                         }
                         if finish.is_some_and(|p| p.hoops) {
                             for h in [1.35, 2.35] {

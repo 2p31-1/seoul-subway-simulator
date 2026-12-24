@@ -666,6 +666,16 @@
 {"id": "l2v-ed", "route": "K2", "station": "이대", "view": "free", "dir": 1, "spot": [-45, 3.2, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "이대 승강장"},
 {"id": "l2v-ah", "route": "K2", "station": "아현", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "아현 승강장"},
 {"id": "l2v-cj", "route": "K2", "station": "충정로", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "충정로 승강장"},
-{"id": "l2v-ah-r", "route": "K2", "station": "아현", "view": "free", "dir": -1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "아현 승강장 반대 방향"}
+{"id": "l2v-ah-r", "route": "K2", "station": "아현", "view": "free", "dir": -1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "아현 승강장 반대 방향"},
+{"id": "l2w-gn", "route": "K2", "station": "강남", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "강남 승강장"},
+{"id": "l2w-gd", "route": "K2", "station": "교대", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "교대 승강장"},
+{"id": "l2w-yd", "route": "K2", "station": "영등포구청", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "영등포구청 승강장"},
+{"id": "l2w-hd", "route": "K2", "station": "홍대입구", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "홍대입구 승강장"},
+{"id": "l2w-ss", "route": "K2", "station": "삼성", "view": "free", "dir": 1, "spot": [-45, -2.75, 2.75], "yaw": -10, "pitch": 4, "tags": ["tunnel", "station", "platform"], "note": "삼성 승강장"},
+{"id": "l2w-ej-ad", "route": "K2", "station": "을지로입구", "view": "free", "dir": 1, "spot": [-45, 3.4, 2.75], "yaw": -25, "pitch": 12, "tags": ["tunnel", "station", "platform"], "note": "을지로입구 승강장 안전문 위 기운 광고판"},
+{"id": "l2w-ej-ad-r", "route": "K2", "station": "을지로입구", "view": "free", "dir": -1, "spot": [-45, 3.4, 2.75], "yaw": -25, "pitch": 12, "tags": ["tunnel", "station", "platform"], "note": "을지로입구 승강장 안전문 위 기운 광고판, 반대 방향"},
+{"id": "l2w-nk-w", "route": "K2", "station": "낙성대", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 45, "pitch": 18, "tags": ["tunnel", "station", "platform"], "note": "낙성대 승강장 둥글게 휜 벽의 연두 조각"},
+{"id": "l2w-sr-d", "route": "K2", "station": "신림", "view": "free", "dir": 1, "spot": [-45, -3.4, 2.75], "yaw": 25, "pitch": 6, "tags": ["tunnel", "station", "platform"], "note": "신림 승강장 회색 안전문"},
+{"id": "l2w-ed-ad", "route": "K2", "station": "이대", "view": "free", "dir": 1, "spot": [-45, 3.4, 2.75], "yaw": -25, "pitch": 12, "tags": ["tunnel", "station", "platform"], "note": "이대 승강장 안전문 위 기운 광고판"}
 ]
 }
