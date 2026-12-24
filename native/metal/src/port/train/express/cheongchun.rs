@@ -166,8 +166,16 @@ impl Coach {
             _ => (6, -2.38),
         }
     }
-    fn pair(self, row: usize, s: f64) -> bool {
-        self.0 != 3 || row >= 3 || s > 0.
+    // 3호차 1A는 전동 휠체어 고정 공간. 1D, 2A·D, 3A에는 창 쪽 좌석만 있다.
+    fn places(self, row: usize, s: f64) -> usize {
+        match (self.0, row, s > 0.) {
+            (3, 0, true) => 0,
+            (3, 0 | 1, _) | (3, 2, true) => 1,
+            _ => 2,
+        }
+    }
+    fn folding(self, end: f64) -> bool {
+        !self.cab() && (end > 0. || !matches!(self.0, 3 | 6))
     }
     fn saloon(self) -> [f64; 2] {
         match self.0 {
@@ -929,7 +937,7 @@ fn fittings(kit: &Surfaces) {
                 c.set_fill_style(hex(tint));
                 c.fill_text(text, x, y, None);
             };
-            for (i, k) in [0, 1, 2, 3, 4, 7, 8, 9].into_iter().enumerate() {
+            for (i, k) in [0, 1, 2, 3, 4, 5, 6, 9].into_iter().enumerate() {
                 let y = i as f64 * 52.;
                 if !lit {
                     write(&format!("368{k}02"), 111., y + 26., 43., 0x214785);
@@ -1158,12 +1166,14 @@ mod tests {
         assert_eq!(CARS.iter().map(CarPlan::length).sum::<f64>(), 162.);
         assert_eq!(CARS.iter().map(|p| p.driven).sum::<u8>(), 16);
         let mut total = 0;
+        let mut fold = 0;
         for n in 1..=8 {
             let c = Coach(n);
-            let count: usize = (0..c.seats().0).map(|r| SIDES.iter().filter(|s| c.pair(r, **s)).count() * 2).sum::<usize>()
+            let count: usize = (0..c.seats().0).map(|r| SIDES.iter().map(|s| c.places(r, *s)).sum::<usize>()).sum::<usize>()
                 * if c.double() { 2 } else { 1 };
             assert_eq!(count, [40, 48, 30, 48, 48, 40, 48, 40][n - 1]);
             total += count;
+            fold += SIDES.iter().filter(|s| c.folding(**s)).count() * 6;
             for s in SIDES {
                 for [z, y, w, h] in windows(c, s) {
                     assert!(z - w / 2. > c.start() && z + w / 2. < c.end());
@@ -1175,6 +1185,7 @@ mod tests {
             }
         }
         assert_eq!(total, SPEC.seats.value as usize);
+        assert_eq!(fold, 60);
         for (i, flight) in DECK[8..].chunks_exact(STEPS).enumerate() {
             let end = if i < 2 { 0 } else { 1 };
             assert_eq!(flight[0].y, DECK[i % 2].y);
@@ -1261,7 +1272,7 @@ const INFORMATION: Finish = finish(0.29, 0.08, 1.24, 4.);
 fn interior(sh: &Shell, car: Coach) {
     let m = &sh.body;
     let base = |lo: f64, hi: f64| {
-        m.box_(indoor(0.43), VINYL, [0., ENTRY - 0.003, (lo + hi) * 0.5], [3.007, 0.006, hi - lo]);
+        m.box_(indoor(0.43), VINYL, [0., ENTRY - 0.004, (lo + hi) * 0.5], [3.007, 0.006, hi - lo]);
         m.box_(indoor(0.57), LINER, [0., 3.471, (lo + hi) * 0.5], [2.984, 0.051, hi - lo]);
         for s in SIDES {
             m.box_(LIGHT, rgb(0xfff9e9), [s * 0.77, 3.429, (lo + hi) * 0.5], [0.125, 0.034, hi - lo - 0.091]);
@@ -1284,7 +1295,7 @@ fn interior(sh: &Shell, car: Coach) {
         }
     }
     for end in SIDES {
-        if car.cab() && end < 0. {
+        if end < 0. && !car.folding(end) {
             continue;
         }
         let z = end * (car.end() - 0.925);
@@ -1320,6 +1331,13 @@ fn interior(sh: &Shell, car: Coach) {
                 }
             }
         }
+    }
+    if car.0 == 3 {
+        // 휠체어 고정부와 낮은 손잡이.
+        for s in SIDES {
+            m.box_(STEEL, STEEL_GREY, [0.954 + s * 0.305, ENTRY + 0.009, -2.381], [0.063, 0.018, 0.961]);
+        }
+        m.rod(STEEL, SILVER, [1.401, ENTRY + 0.632, -2.926], [1.401, ENTRY + 0.632, -1.956], 0.021, 7., 0.021, true);
     }
     if matches!(car.0, 3 | 6) {
         // 승강대와 좌석 사이의 화장실 외벽. 통로 반대쪽은 수유실 또는 자판기.
@@ -1509,12 +1527,12 @@ fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
             }
         }
         for row in 0..rows {
-            if !car.pair(row, s) {
+            if car.places(row, s) == 0 {
                 continue;
             }
             let u = first + PITCH * row as f64 - if double { s * 0.476 } else { 0. };
             let forward = if car.plan().turned { 1. } else { -1. };
-            for k in [0.613, 1.114] {
+            for k in [1.114, 0.613].into_iter().take(car.places(row, s)) {
                 seat(m, [s * k, y, u], forward, CLOTH, 0.495);
             }
             if row == if s > 0. { rows / 2 } else { rows - 2 } {
