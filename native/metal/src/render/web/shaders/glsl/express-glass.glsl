@@ -11,4 +11,4 @@
   float edge=1.-smoothstep(rim-.004,rim+.004,-hole);
   if(clearLamp>.5)edge*=.8;
   diffuseColor.rgb=vec3(.006,.007,.008);
-  float density=mix(mix(.52,.46,step(part,10.5)),.05,clearLamp);
+  float density=mix((part<10.5?.38:part<13.5?.62:.78),.05,clearLamp);

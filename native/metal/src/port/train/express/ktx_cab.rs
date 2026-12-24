@@ -98,6 +98,10 @@ pub fn cab(m: &CoachMesh) {
         // 옆창 아래 손잡이
         m.rod(STEEL, rgb(0x55585b), [s * 1.20, 2.62, z(4.55)], [s * 1.20, 2.62, z(5.2)], 0.014, 8., 0.014, true);
     }
+    // 운전대 앞을 막는 벽. 앞유리 밑에서 끝난다.
+    let nose: Vec<UV> = half_ring(2.975, 1., 0.04)[8..].iter().map(|p| [p[0], p[1]]).collect();
+    let nose: Vec<UV> = nose.iter().copied().chain(nose.iter().rev().skip(1).map(|p| [-p[0], p[1]])).collect();
+    m.fill(dim, grey, &flat_at(z(2.975)), &nose);
     // 뒷벽: 배전반 문과 기기실로 가는 문
     let back = |x: f64, y: f64| [x, y, z(5.60)];
     let half: Vec<UV> = half_ring(5.62, 1., 0.05)[8..].iter().map(|p| [p[0], p[1]]).collect();
