@@ -689,7 +689,7 @@ pub fn station_doors(
             let pane = gap / js::ceil(gap / 1.68);
             glass_chart(b, &charts, cursor + js::min(0.84, pane / 2.), x - s * 0.045, s, f);
         }
-        if teal.is_some() && i % 4 == 1 && gap > 1.3 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+        if teal.is_some() && i % 4 == 1 && gap > 1.3 && clear(middle, 2.6) {
             goldline::pane_poster(b, labels.ads[(i >> 2) % 4], cursor + 0.62, x + s * 0.035, s, f);
         }
         if let Some([notice, lit]) = labels.gate_ad
