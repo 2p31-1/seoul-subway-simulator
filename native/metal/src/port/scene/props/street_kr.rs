@@ -54,13 +54,17 @@ pub enum Street {
     /// Yellow pipe barrier with a board and striped feet, 1.20 × 0.90 m est.
     /// Beside exit 6 of Sangok station (photo 44414).
     Barrier,
+    /// Low lamp of plazas and old shopping streets: a glass bowl under a wide
+    /// hood, hung from a hook at +Z. 4.6 m, hood 0.70 m across est.
+    /// Bupyeong station by the market (photo 26226), Dasan linear park.
+    LampHood,
 }
 use Street::*;
 
 impl Street {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Lamp, LampTwin, PoleGear, Bags, FoodBins, ClothesBin, BollardSteel, BollardRubber, BollardStone, LidSewer, LidTelecom,
-        LidValve, NoParking, TyrePost, CycleRack, Cycle, PostBox, Barrier,
+        LidValve, NoParking, TyrePost, CycleRack, Cycle, PostBox, Barrier, LampHood,
     ];
 }
 
@@ -114,6 +118,7 @@ pub fn mesh(kind: Street, lod: Lod) -> Arc<Made> {
         Cycle => cycle(f, near),
         PostBox => post_box(f, near),
         Barrier => barrier(f, near),
+        LampHood => lamp_hood(f, near),
     })
 }
 
@@ -504,6 +509,31 @@ fn no_parking(f: &mut Form, near: bool) {
         }
     }
 }
+fn lamp_hood(f: &mut Form, near: bool) {
+    let (steel, round) = (0x8d9291, if near { 24 } else { 8 });
+    let sides = if near { 14 } else { 6 };
+    f.turned(METAL, steel, [0., 0., 0.], &[(0.10, 0.), (0.10, 0.05), (0.075, 0.09), (0.075, 0.75), (0.055, 0.80), (0.050, 4.05), (0.030, 4.10)], sides);
+    // The hook rises over the hood and comes down on its centre.
+    let n = if near { 10 } else { 4 };
+    let hook: Vec<P> = (0..=n)
+        .map(|i| {
+            let (s, c) = js::sin_cos(i as f64 / n as f64 * js::PI);
+            [0., 4.08 + 0.46 * s, 0.21 * (1. - c)]
+        })
+        .collect();
+    f.tube(METAL, steel, &hook, [0.024, 0.018], if near { 8 } else { 4 });
+    let z = 0.42;
+    // Hood with a rolled rim, closed from below around the glass.
+    let hood = [(0.24, 3.905), (0.34, 3.89), (0.35, 3.90), (0.345, 3.915), (0.22, 3.99), (0.10, 4.03), (0.06, 4.09), (0.03, 4.10)];
+    f.turned(GLOSSY, 0x5f6665, [0., 0., z], &hood, round);
+    let bowl = [(0.02, 3.66), (0.12, 3.68), (0.20, 3.74), (0.238, 3.82), (0.245, 3.905)];
+    f.turned(LENS, 0xeae3c8, [0., 0., z], &bowl, round);
+    if near {
+        f.rod(METAL, steel, [0., 3.96, 0.03], [0., 3.96, z - 0.24], 0.009, 6);
+        f.turned(METAL, 0x6d7271, [0., 1.02, 0.], &[(0.062, 0.), (0.062, 0.03)], sides);
+        bolts(f, 0xa5aaaa, ring(4, 0.085).map(|(x, z)| [x, 0.05, z]));
+    }
+}
 fn barrier(f: &mut Form, near: bool) {
     let (yellow, black) = (0xe9ac18, 0x242424);
     let sides = if near { 12 } else { 5 };
@@ -810,7 +840,7 @@ mod tests {
     use crate::scene::storefronts::testing::batch;
 
     /// Width, height and depth in metres, and the most triangles near and far.
-    const SIZES: [(Street, [f64; 3], usize, usize); 18] = [
+    const SIZES: [(Street, [f64; 3], usize, usize); 19] = [
         (Lamp, [0.40, 9.10, 5.1], 2600, 420),
         (LampTwin, [0.40, 9.10, 5.1], 3200, 560),
         (PoleGear, [1.0, 5.90, 0.95], 9000, 1300),
@@ -829,6 +859,7 @@ mod tests {
         (Cycle, [0.64, 1.10, 1.75], 11000, 2400),
         (PostBox, [0.47, 1.29, 0.53], 900, 260),
         (Barrier, [1.17, 0.91, 0.54], 900, 420),
+        (LampHood, [0.71, 4.60, 1.56], 1700, 420),
     ];
 
     #[test]
