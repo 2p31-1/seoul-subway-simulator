@@ -168,6 +168,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kc" && names.last() == Some(&"지평") {
         east::to_jipyeong(forward.last_mut().expect("no legs"));
     }
+    if key == "Kf" {
+        east::from_cheongnyangni(forward, back);
+    }
     roads::over(rows, key, names, forward, back);
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.

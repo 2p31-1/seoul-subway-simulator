@@ -15,6 +15,17 @@ from pathlib import Path
 DATA = json.loads((Path(__file__).parents[2] / 'native/assets/data/seoul.json').read_text())
 STEP = 50
 WIDE, NARROW = 22, 15
+# seoul.json의 망우선은 광운대~상봉에서 두 방향이 한 선이다. 상행이 따로 있는 석계 남쪽까지는
+# OSM의 선로(625373257, 625354990, 425371609, 425371599, 1005092812, 1005092816, 425371604)에서
+# 잰다. 그 남쪽은 OSM에 선로가 하나(404546111)뿐이라 표에 넣지 않는다.
+MANGU_UP = [
+    (7589.2, -5899.2), (7603.5, -5864.5), (7616.1, -5834.0), (7631.8, -5790.7), (7641.1, -5764.8), (7655.4, -5725.3),
+    (7677.8, -5664.7), (7688.7, -5633.6), (7697.6, -5610.0), (7705.2, -5590.8), (7716.6, -5563.2), (7725.4, -5541.7),
+    (7758.0, -5451.3), (7766.7, -5425.1), (7784.7, -5371.6), (7792.3, -5347.7), (7796.5, -5334.7), (7804.1, -5310.9),
+    (7812.6, -5285.4), (7815.9, -5276.1), (7881.9, -5088.9), (7892.0, -5054.3), (7908.8, -4968.1), (7918.8, -4917.3),
+    (7926.4, -4861.5), (7930.4, -4812.7), (7933.4, -4723.2), (7937.6, -4509.0), (7938.3, -4453.4), (7941.8, -4330.2),
+    (7941.8, -4281.9),
+]
 
 
 def trace(legs):
@@ -146,14 +157,18 @@ def main():
     for key in ('Kc', 'KcS', 'Kf', 'KfG', 'Ki'):
         path, stops = trace(DATA[key]['forward'])
         back = Road(trace(DATA[key]['back'])[0])
+        mangu, reach = Road(trace([MANGU_UP])[0]), (0, 0)
+        if key == 'KfG':
+            reach = foot(path, *MANGU_UP[0]) + 60, foot(path, *MANGU_UP[-1]) - 60
         centre = station(key, '대곡') if key == 'Kc' else -1e9
         names = [s[0] for s in DATA[key]['stops']]
         last, ki, kcs = None, None, None
         for d in range(0, int(path[-1][2]) + 1, STEP // 2):
-            w = sharp(path, back, d)
+            up = mangu if reach[0] < d < reach[1] else back
+            w = sharp(path, up, d)
             if d % STEP and w == 0:
                 continue
-            gap = spread(path, back, d, w)
+            gap = spread(path, up, d, w)
             if gap is None or gap < 2.5:
                 last = None
                 continue

@@ -11,6 +11,7 @@ use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, island_width, siding_at};
+use crate::seoul::network::Legs;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
@@ -79,6 +80,24 @@ pub fn to_jipyeong(leg: &mut Vec<[f64; 2]>) {
     let at = |p: [f64; 2]| leg.iter().position(|q| *q == p).expect("no such point before Jipyeong");
     let (from, to) = (at([54881.0, 9086.7]), at([57196.9, 9627.2]));
     leg.splice(from + 1..to, DOWN_MAIN);
+}
+/// 경춘선이 청량리 1·2번 섬을 떠나는 선로. OSM 903353258의 점이다. 예전 점열은 정차 위치에서
+/// 30~120 m 앞에서 이 선로보다 0.6~1.0 m 바깥에 있어, 섬이 수인분당선 쪽으로 밀렸다.
+/// 첫 역이라 `ROADS`에는 적을 수 없다.
+const LEAVING: [[f64; 2]; 4] =
+    [[6188.06, -1636.97], [6253.65, -1747.35], [6271.03, -1772.88], [6275.67, -1779.76]];
+pub fn from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
+    let laid = |leg: &[[f64; 2]]| {
+        let far = |p: [f64; 2]| (p[0] - LEAVING[0][0]).hypot(p[1] - LEAVING[0][1]);
+        let end = far(LEAVING[3]) + 15.;
+        LEAVING.into_iter().chain(leg.iter().copied().skip_while(|p| far(*p) < end)).collect::<Vec<_>>()
+    };
+    let first = forward.first_mut().expect("no leg after Cheongnyangni");
+    *first = laid(first);
+    let last = back.last_mut().expect("no leg into Cheongnyangni");
+    last.reverse();
+    *last = laid(last);
+    last.reverse();
 }
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
