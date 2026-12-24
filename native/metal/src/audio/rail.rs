@@ -16,6 +16,7 @@ mod bands;
 mod bank;
 mod body;
 mod doors;
+mod leaves;
 mod passer;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
@@ -23,6 +24,7 @@ pub(super) mod message;
 #[cfg(test)]
 pub(super) mod parity;
 mod screen;
+mod seat;
 mod slip;
 mod space;
 mod traction;
@@ -42,6 +44,7 @@ use slip::Slip;
 use space::{DerailmentSound, Room, Space};
 use traction::{Axle, Drive, Motion};
 use warning::Warning;
+use seat::Seat;
 use wiper::Blade;
 
 const TAU: f64 = 2. * PI;
@@ -196,6 +199,7 @@ pub(super) struct Mixer {
     slip: Slip,
     warning: Warning,
     wiper: Blade,
+    seat: Seat,
     /// How much faster the motors turn than the train runs, in m/s, and how
     /// much of their torque they keep.
     creep: [f64; 2],
@@ -328,6 +332,7 @@ impl Mixer {
             slip: Slip::new(rate),
             warning: Warning::new(rate),
             wiper: Blade::new(rate),
+            seat: Seat::new(rate),
             creep: [0., 1.],
         }
     }
@@ -513,6 +518,7 @@ impl Mixer {
             self.slip.set(around.grip);
             self.warning.set(around.signal);
             self.wiper.set(around.wiper);
+            self.seat.set(around.seated);
         }
     }
 
@@ -1050,6 +1056,7 @@ impl Mixer {
         }
         self.warning.render([left, right], self.cab);
         self.wiper.render([left, right], self.cab + 0.1 * self.front);
+        self.seat.render([left, right]);
         let room = Room {
             tunnel: self.tunnel,
             platform: self.station,

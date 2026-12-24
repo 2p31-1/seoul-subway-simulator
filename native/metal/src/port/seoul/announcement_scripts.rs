@@ -498,9 +498,9 @@ impl<'a> Script<'a> {
                 name,
                 "서울역" | "용산" | "영등포" | "청량리" | "수원" | "광명" | "아산" | "평택지제" | "수서" | "상봉" | "행신"
             ) {
-                let srt = matches!(name, "수서" | "평택지제");
-                trains.push(if srt { "SRT" } else { "KTX" });
-                trains_en.push(if srt { "S R T" } else { "K T X" });
+                // SRT, which ran from Suseo, became KTX on 1 September 2026.
+                trains.push("KTX");
+                trains_en.push("K T X");
             }
             if matches!(name, "평택" | "천안" | "온양온천" | "안양") || self.line == 'c' && name == "양평" {
                 trains.push("일반열차");
@@ -585,7 +585,7 @@ impl<'a> Script<'a> {
             }
         }
         if let Some(first) = trains.first() {
-            let fast = matches!(*first, "KTX" | "SRT");
+            let fast = *first == "KTX";
             ko += &format!(" {}{}를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다.", if fast { "빠르고 편안한 " } else { "" }, trains.join("와 "));
         }
         if !english.is_empty() && !gtx {
@@ -593,7 +593,7 @@ impl<'a> Script<'a> {
         }
         if let Some(first) = trains_en.first() {
             let also = if english.is_empty() { "" } else { "also " };
-            let fast = if matches!(*first, "K T X" | "S R T") { "the fast and convenient " } else { "" };
+            let fast = if *first == "K T X" { "the fast and convenient " } else { "" };
             let list: Vec<Cow<str>> = trains_en.iter().map(|&t| t.into()).collect();
             en += &format!(" You can {also}transfer to {fast}{}.", join_english(&list));
         }
@@ -826,7 +826,12 @@ mod tests {
                     "depart" => Occasion::Depart,
                     _ => Occasion::Approach,
                 };
-                let b = bulletin(occasion, &sim, ask[1].num());
+                let mut b = bulletin(occasion, &sim, ask[1].num());
+                // The records are older than the end of the name SRT.
+                if matches!(course.stations[sim.target].stop.name.as_str(), "수서" | "평택지제") {
+                    b.ko = b.ko.replace("KTX", "SRT");
+                    b.en = b.en.replace("K T X", "S R T");
+                }
                 Value::List(vec![b.ko.into(), b.en.into(), b.transfer.into(), b.korail.into()])
             };
             Value::List(input["asked"].list().iter().map(said).collect())

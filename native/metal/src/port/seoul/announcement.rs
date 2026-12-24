@@ -69,7 +69,7 @@ fn local_voice(voices: &[Voice], lang: Language, previous: Option<&str>) -> Opti
 /// Spell acronyms and numbers explicitly for Korean voices that switch
 /// languages mid-sentence or read e.g. 4.19 as a decimal.
 fn pronounce(text: &str) -> String {
-    let text = text.replace("GTX-A", "지티엑스 에이").replace("SRT", "에스알티").replace("KTX", "케이티엑스");
+    let text = text.replace("GTX-A", "지티엑스 에이").replace("KTX", "케이티엑스");
     let text = text.replace("4.19", "사일구");
     let mut out = String::with_capacity(text.len() + 8);
     for (i, c) in text.char_indices() {

@@ -310,6 +310,61 @@ fn a_dry_rail_changes_nothing() {
     assert!(same == wet("round", saloon(12.), 0., &rolls));
 }
 
+/// Someone sits down after two seconds and gets up after four, on a train
+/// which stands. One of its neighbours opens its doors and shuts them.
+#[test]
+fn seats_and_the_doors_beside_are_heard() {
+    use rail::{Around, Camera, Frame, Passer};
+    let play = |name: &str, how: &dyn Fn(f64) -> Around| {
+        let camera = if how(0.).away { Camera::Exterior } else { Camera::Passenger };
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K1", number: "", length: 20. });
+        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::new());
+        for i in 0..8 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 6 == 0 {
+                mixer.around(Around { volume: 0.74, ..how(at) });
+                mixer.frame(Frame { at, position: 1000., camera, volume: if camera == Camera::Exterior { 0.05 } else { 0.74 }, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("stand-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        out.iter().step_by(2).copied().collect::<Vec<f32>>()
+    };
+    let part = |x: &[f32], from: f64, to: f64| loudness(&x[(from * HZ as f64) as usize..(to * HZ as f64) as usize]);
+
+    let calm = play("feet", &|_| Around { seated: Some(false), ..Default::default() });
+    let sits = play("seat", &|t| Around { seated: Some((2. ..4.).contains(&t)), ..Default::default() });
+    let more = |from, to| part(&sits, from, to) - part(&calm, from, to);
+    let (down, up) = (more(2., 2.6), more(4., 4.4));
+    println!("down {down:+.1} dB(A), up {up:+.1} dB(A)");
+    assert!((1. ..12.).contains(&down) && (0.3..down).contains(&up));
+    assert!(sits[..2 * HZ - 1024] == calm[..2 * HZ - 1024] && more(5., 8.).abs() < 0.01);
+    // To another view and back: nobody sat down.
+    let cab = play("look", &|t| Around { seated: (t < 3.).then_some(true).or((t > 5.).then_some(false)), ..Default::default() });
+    assert!(cab == calm);
+
+    // Among the people of a platform.
+    let beside = |doors| Around {
+        away: true,
+        hall: 1.,
+        walls: 1.,
+        passers: [None, None, Some(Passer { level: 0.8, length: 19., doors, ..Default::default() })],
+        ..Default::default()
+    };
+    let shut = play("shut", &|_| beside(0.));
+    // Open from 1 s to 3.8 s, shut from 4.5 s to 7.3 s.
+    let doors = play("leaves", &|t| beside(((t - 1.) / 2.8).min((7.3 - t) / 2.8).clamp(0., 1.)));
+    let more = |from, to| part(&doors, from, to) - part(&shut, from, to);
+    println!("moving {:+.1}, open {:+.1}, shut {:+.1} dB(A)", more(1.5, 3.5), more(4.2, 4.5), more(7.28, 7.5));
+    assert!((2. ..12.).contains(&more(1.5, 3.5)) && more(7.28, 7.5) > more(1.5, 3.5) && doors[..HZ - 1024] == shut[..HZ - 1024]);
+    // Another train in its place makes no sound.
+    let next = play("next", &|t| beside(f64::from(t > 4.)));
+    assert!(next == shut);
+}
+
 /// Ten cars pass at `speed`, beside a listener at `beside` metres. With
 /// AUDIO_WAV_DIR=dir it also keeps what it heard.
 #[test]
@@ -329,7 +384,7 @@ fn a_passing_train_comes_and_goes() {
                     let near = (0..20).map(far).fold(f64::INFINITY, f64::min);
                     let closing = speed * (head / 100.).clamp(-1., 1.);
                     let (level, beside) = ((power / 0.063).sqrt().min(1.2), ((26. - near) / 16.).clamp(0., 1.));
-                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike, wall: 0. }
+                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike, wall: 0., doors: 0. }
                 });
                 let away = camera == Camera::Exterior;
                 mixer.around(Around { volume: 0.74, away, passers: [None, passer, None], ..Default::default() });

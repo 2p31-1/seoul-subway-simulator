@@ -28,6 +28,8 @@ pub struct Passer {
     pub alike: bool,
     /// How much of it comes through the glass of screen doors.
     pub wall: f64,
+    /// How far its doors are open, from 0 to 1.
+    pub doors: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -174,6 +176,7 @@ fn listen(seen: &Seen, cars: &[Car], length: f64, [eye, facing]: [Vector3; 2], o
         length,
         alike: !matches!(seen.who, Who::Intercity(_)),
         wall: 0.,
+        doors: 0.,
     }
 }
 

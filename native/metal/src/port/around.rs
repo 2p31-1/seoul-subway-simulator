@@ -34,6 +34,8 @@ pub struct Around {
     pub walls: f64,
     /// Walking on the ground or through the train, in metres a second.
     pub pace: f64,
+    /// On a seat of the saloon or on one's feet, `None` elsewhere.
+    pub seated: Option<bool>,
     /// Air past the ears, in metres a second.
     pub wind: f64,
     /// How much of the own train comes through the glass of screen doors.
@@ -114,6 +116,7 @@ pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64, scre
             roof: f64::from(covered(c, d, 0.)),
             bridge: bridge(c, d),
             sky: f64::from(away && open),
+            seated: (view.mode == Mode::Passenger).then_some(view.sitting),
             ..base
         };
     };
