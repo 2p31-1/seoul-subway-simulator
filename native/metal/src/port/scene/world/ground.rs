@@ -253,8 +253,9 @@ impl Grounds {
         land.sidetracks(&b, cell);
         // The web has none to compare with.
         if !WEB_LOOK {
-            halls(&b, land, cell);
-            stabled(&b, land, cell, self.minute.load(Relaxed).into());
+            let minute = self.minute.load(Relaxed).into();
+            halls(&b, land, cell, minute);
+            stabled(&b, land, cell, minute);
         }
         let tile = RoadTile::new(&self.source, &b, cell, &streets);
         korean_stalls(&b, land, i as f64, j as f64);

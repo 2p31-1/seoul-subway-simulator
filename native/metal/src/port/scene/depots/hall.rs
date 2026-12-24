@@ -1,15 +1,16 @@
 //! The sheds over the tracks of a depot: long walls with narrow upright
 //! windows and a doorway for every track, open at both ends.
-use super::car::Shell;
+use super::car::{Shell, blend};
 use super::{SETS, STABLED, placed};
-use crate::geom::{Geometry, Matrix4, color, v3};
+use crate::geom::{Geometry, Matrix4, Vector3, color, v3};
 use crate::js;
 use crate::material::Mat;
 use crate::model::{Draw, Instance, Range};
 use crate::scene::geometry::Batch;
 use crate::scene::land::Cell;
+use crate::scene::props::{Lod, add_detail, yard_detail as yard};
 use crate::scene::seoul_land::SeoulLand;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// Lengths in metres. `along` is measured from `at` in the direction of
 /// `turn`, `across` to the right of it, seen from above.
@@ -256,10 +257,26 @@ impl Hall {
             } else {
                 &[(0., 0.9, 0x8b8f8b), (0.9, 1., 0x6f7370)]
             };
-            for (a, b, paint) in parts {
+            for (n, (a, b, paint)) in parts.iter().enumerate() {
                 let (u, v) = (z + step * a, z + step * b);
-                m.quad([[-wide, low, v], [0., high, v], [0., high, u], [-wide, low, u]], color(*paint));
-                m.quad([[0., high, v], [wide, low, v], [wide, low, u], [0., high, u]], color(*paint));
+                // Rain draws soot and rust down to the eaves, from sheet to
+                // sheet more or less.
+                let stain = |side: f64| {
+                    let k = self.at[0] + i as f64 * 12.9898 + side * 78.233 + n as f64 * 3.7;
+                    let k = (js::sin(k) * 43758.5453).rem_euclid(1.);
+                    let rust = if k > 0.82 { 0x7a5a44 } else { 0x55564f };
+                    (blend(*paint, 0x5e605b, 0.03 + 0.09 * k), blend(*paint, rust, 0.08 + 0.2 * k))
+                };
+                let (ridge, foot) = stain(0.);
+                m.shaded(
+                    [[-wide, low, v], [0., high, v], [0., high, u], [-wide, low, u]],
+                    [foot, ridge, ridge, foot],
+                );
+                let (ridge, foot) = stain(1.);
+                m.shaded(
+                    [[0., high, v], [wide, low, v], [wide, low, u], [0., high, u]],
+                    [ridge, foot, foot, ridge],
+                );
             }
         }
         m.quad([[-wide, low, half], [wide, low, half], [0., high, half], [0., high, half]], paint);
@@ -267,12 +284,6 @@ impl Hall {
             [[wide, low, -half], [-wide, low, -half], [0., high, -half], [0., high, -half]],
             paint,
         );
-        // Ventilators on the ridge.
-        if fine && self.windows {
-            for i in 0..(half / 12.) as i32 {
-                m.block([0., high - 0.1, -half + 12. + 24. * i as f64], [1.1, 0.9, 1.6], 0xb4b7b5);
-            }
-        }
         for (end, way) in [(0, -1.), (1, 1.)] {
             let mut doors: Vec<f64> = self.tracks.iter().map(|t| mid - t[end]).collect();
             doors.sort_by(f64::total_cmp);
@@ -360,8 +371,27 @@ impl Hall {
     }
 }
 
-/// The sheds whose middle lies in a 250 m cell.
-pub fn halls(b: &Batch, land: &SeoulLand, (i, j): Cell) {
+/// The model of a fixture close by and `plain` beyond its reach.
+fn fixture(b: &Batch, at: Vector3, plain: Option<(&Arc<Geometry>, Instance, f64)>, build: impl Fn(&Batch, Lod)) {
+    add_detail(b, at, "depot fixtures", build);
+    if let Some((shape, instance, far)) = plain {
+        let mut draw = Draw::instanced(shape, STABLED, vec![instance]);
+        draw.receive_shadow = true;
+        draw.cast_shadow = true;
+        b.push_within(
+            draw,
+            Range {
+                center: at,
+                near: 80.,
+                far,
+                hysteresis: 0.,
+            },
+        );
+    }
+}
+/// The sheds whose middle lies in a 250 m cell, `minute` of the day in Seoul.
+pub fn halls(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
+    let lit = !(400. ..1110.).contains(&minute);
     for hall in HALLS.iter() {
         let [x, z] = hall.at;
         if ((x / 250.).floor() as i32, (z / 250.).floor() as i32) != (i, j) {
@@ -400,33 +430,130 @@ pub fn halls(b: &Batch, land: &SeoulLand, (i, j): Cell) {
                 }
             }
         }
-        let places = lights(hall, land);
-        for [x, z] in &places {
-            b.block(Mat::LAMP, *x, y + 24.46, *z, 2.9, 0.07, 2.4, 0xfff1d6, yaw);
+        let turned = |at: Vector3| {
+            let mut m = Matrix4::new();
+            m.make_rotation_y(-hall.turn.to_radians()).set_position(at.x, at.y, at.z);
+            Instance::new(&m, [1.; 3])
+        };
+        // Ventilators on the ridge.
+        if hall.windows {
+            let vent = Arc::new(vent());
+            let high = y + hall.height + 0.05 * (hall.across[1] - hall.across[0]) / 2.;
+            for k in 0..((hall.along[1] - hall.along[0]) / 24.) as u32 {
+                let [x, z] = hall.world(hall.along[0] + 12. + 24. * k as f64, across);
+                let at = v3(x, high, z);
+                fixture(b, at, Some((&vent, turned(at), 520.)), |b, lod| {
+                    yard::roof_vent(b, at, yaw, k, lod);
+                });
+            }
         }
-        let masts: Vec<_> = places
-            .into_iter()
-            .map(|[x, z]| {
-                let mut m = Matrix4::new();
-                m.make_rotation_y(-hall.turn.to_radians()).set_position(x, y, z);
-                Instance::new(&m, [1.; 3])
-            })
-            .collect();
-        if !masts.is_empty() {
-            let mut draw = Draw::instanced(&mast().into(), STABLED, masts);
+        let rooms = Arc::new(annex());
+        for (k, ([x, z], out)) in annexes(hall, land).into_iter().enumerate() {
+            let at = v3(x, y, z);
+            fixture(b, at, Some((&rooms, turned(at), 900.)), |b, lod| {
+                yard::annex(b, at, out, k as u32, lod);
+            });
+        }
+        // Lamps on the end walls, beside the number of every other door.
+        for (end, way) in [(0, -1.), (1, 1.)] {
+            let [c, s] = hall.direction();
+            for (k, track) in hall.tracks.iter().enumerate().step_by(2) {
+                let [x, z] = hall.world(hall.along[end], track[end] + 1.25);
+                let at = v3(x, y + 7.1, z);
+                fixture(b, at, None, |b, lod| {
+                    yard::work_light(b, at, js::atan2(way * c, way * s), k as u32, lod, lit);
+                });
+            }
+        }
+        let places = lights(hall, land);
+        let far_mast = Arc::new(mast());
+        let glare = {
+            let mut m = Shell::default();
+            m.block([0., 0., 0.], [2.4, 0.07, 2.9], 0xffffff);
+            Arc::new(m.finish())
+        };
+        for (k, [x, z]) in places.into_iter().enumerate() {
+            let at = v3(x, y, z);
+            // Measured from the lamps, not from the foot.
+            let top = v3(x, y + 24., z);
+            add_detail(b, top, "depot fixtures", |b, lod| {
+                yard::light_tower(b, at, yaw + js::PI / 2., k as u32, lod, lit);
+            });
+            let range = Range {
+                center: top,
+                near: 80.,
+                far: 900.,
+                hysteresis: 0.,
+            };
+            let mut draw = Draw::instanced(&far_mast, STABLED, vec![turned(at)]);
             draw.receive_shadow = true;
             draw.cast_shadow = true;
-            b.push_within(
-                draw,
-                Range {
-                    center,
-                    near: 0.,
-                    far: 900.,
-                    hysteresis: 0.,
-                },
-            );
+            b.push_within(draw, range);
+            if lit {
+                let mut lamp = turned(v3(x, y + 24.46, z));
+                lamp.color = [1., 0.88, 0.67];
+                b.push_within(Draw::instanced(&glare, Mat::LAMP, vec![lamp]), range);
+            }
         }
     }
+}
+/// A plain cap for a ventilator seen from afar.
+fn vent() -> Geometry {
+    let mut m = Shell::default();
+    // Turned with the shed: x along the ridge.
+    m.block([0., -0.1, 0.], [1.6, 0.9, 1.1], 0xb4b7b5);
+    m.finish()
+}
+/// Length, depth and height of the rooms built against a long wall.
+const ANNEX: [f64; 3] = [16., 3.4, 3.5];
+/// Where they fit between the wall and the nearest siding, one a side, and
+/// the way they face.
+fn annexes(hall: &Hall, land: &SeoulLand) -> Vec<([f64; 2], f64)> {
+    let mut out = vec![];
+    let [c, s] = hall.direction();
+    if hall.along[1] - hall.along[0] < 80. {
+        return out;
+    }
+    for (side, way) in [(0, -1.), (1, 1.)] {
+        let across = hall.across[side] + way * (ANNEX[1] / 2. + 0.02);
+        let free = |along: &f64| {
+            (-4..=4).all(|k| {
+                // The step before the door stands out a little more.
+                let [x, z] = hall.world(along + ANNEX[0] / 8. * k as f64, across + way * (ANNEX[1] / 2. + 0.4));
+                !land.siding_near(x, z, 2.6)
+            })
+        };
+        let places = (0..9).map(|k| (hall.along[0] + hall.along[1]) / 2. + [1., -1.][k % 2] * 9. * k.div_ceil(2) as f64);
+        let fits = |along: &f64| along - ANNEX[0] / 2. > hall.along[0] + 2. && along + ANNEX[0] / 2. < hall.along[1] - 2.;
+        out.extend(
+            places
+                .filter(fits)
+                .find(free)
+                .map(|along| (hall.world(along, across), js::atan2(-way * s, way * c))),
+        );
+    }
+    out
+}
+/// Offices and stores under a flat roof, x along the shed, seen from afar.
+/// An estimate.
+fn annex() -> Geometry {
+    let mut m = Shell::default();
+    let [long, deep, high] = ANNEX;
+    m.block([0., FOOT, 0.], [long, high - FOOT, deep], 0xb9b4a5);
+    m.block([0., high, 0.], [long + 0.3, 0.22, deep], 0x8c8f8c);
+    for i in 0..6 {
+        let x = -long / 2. + 1.5 + 2.6 * i as f64;
+        let ([y, h], w, paint) = if i == 2 {
+            ([0., 2.2], 1., 0x5d6a70)
+        } else {
+            ([1.05, 1.15], 1.5, DARK)
+        };
+        m.block([x, y, 0.], [w, h, deep + 0.05], paint);
+    }
+    for x in [-4.8, 1.1, 5.6] {
+        m.block([x, high + 0.22, 0.], [0.95, 0.75, 0.5], 0xc3c6c2);
+    }
+    m.finish()
 }
 /// Clear places for the light masts, near the four corners of a shed.
 fn lights(hall: &Hall, land: &SeoulLand) -> Vec<[f64; 2]> {
@@ -504,7 +631,7 @@ mod tests {
     }
     #[test]
     fn doorways_do_not_overlap() {
-        assert!(mast().triangles() < 200);
+        assert!(mast().triangles() < 200 && annex().triangles() < 200);
         for hall in HALLS.iter() {
             for end in 0..2 {
                 let mut at: Vec<f64> = hall.tracks.iter().map(|t| t[end]).collect();

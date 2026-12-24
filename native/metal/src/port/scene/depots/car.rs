@@ -67,8 +67,12 @@ pub(super) struct Shell {
 impl Shell {
     /// Counter-clockwise from outside.
     pub(super) fn quad(&mut self, corners: [V; 4], paint: Color) {
+        self.shaded(corners, [paint; 4]);
+    }
+    /// With a colour for every corner.
+    pub(super) fn shaded(&mut self, corners: [V; 4], paints: [Color; 4]) {
         let n = self.p.len() / 3;
-        for v in corners {
+        for (v, paint) in corners.into_iter().zip(paints) {
             self.p.extend(v);
             self.c.extend([paint.r, paint.g, paint.b]);
         }
@@ -101,7 +105,7 @@ impl Shell {
         Geometry::from_lists(&self.index, &self.p, None, Some(&uv), Some(&self.c)).compute_vertex_normals().bound()
     }
 }
-fn blend(a: u32, b: u32, t: f64) -> Color {
+pub(super) fn blend(a: u32, b: u32, t: f64) -> Color {
     let (a, b) = (color(a), color(b));
     Color { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t }
 }
@@ -265,6 +269,27 @@ pub fn car(livery: &Livery, kind: Kind, detail: Detail) -> Geometry {
     m.finish()
 }
 
+/// The windows of a car with its lamps on, a finger's breadth outside the
+/// glass, and the headlamps of the leading car.
+pub fn glow(livery: &Livery, kind: Kind, lead: bool) -> Geometry {
+    let f = &livery.train;
+    let mut m = Shell::default();
+    let (half, end) = (f.width / 2., f.length / 2. - 0.22);
+    let front = if matches!(kind, Kind::Cab | Kind::Single) { end - 0.5 } else { end };
+    let back = if kind == Kind::Single { -front } else { -end };
+    let white = color(0xffffff);
+    for [a, b] in bays(f, back, front).into_iter().flat_map(|b| b.panes) {
+        m.side(half + 0.006, [f.floor + 0.86, f.floor + 1.61], [a, b], white);
+    }
+    if lead {
+        for x in [-(half - 0.45), half - 0.45] {
+            let (y, z) = (f.floor + 0.5, end + 0.012);
+            m.quad([[x - 0.15, y + 0.02, z], [x + 0.15, y + 0.02, z], [x + 0.15, y + 0.12, z], [x - 0.15, y + 0.12, z]], white);
+        }
+    }
+    m.finish()
+}
+
 /// A plain metro front: painted below, a dark screen above, leaning back.
 fn nose(m: &mut Shell, livery: &Livery, front: f64, end: f64, [sill, eave]: [f64; 2], far: bool) {
     let f = &livery.train;
@@ -332,6 +357,20 @@ mod tests {
                     assert!(b.min.y >= 0. && b.max.y < livery.train.height + 0.4);
                     assert!(b.max.x <= livery.train.width / 2. + 0.01);
                 }
+            }
+        }
+    }
+    /// Light shows in the windows only, clear of the glass.
+    #[test]
+    fn lit_windows_lie_outside_the_glass() {
+        for code in ["K1", "K2", "K9", "Kb", "Kk"] {
+            let livery = Livery::of(code);
+            let g = glow(&livery, Kind::Coach, false);
+            assert!(g.triangles() >= 8 && g.triangles() < 90);
+            assert_eq!(glow(&livery, Kind::Coach, true).triangles(), g.triangles() + 4);
+            for v in &g.vertices {
+                let off = v.position[0].abs() as f64 - livery.train.width / 2.;
+                assert!(off > 0.004 && off < 0.01 && v.normal[0] * v.position[0] > 0.);
             }
         }
     }

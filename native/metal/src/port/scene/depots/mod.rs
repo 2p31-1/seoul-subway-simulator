@@ -8,7 +8,7 @@ use super::seoul_land::SeoulLand;
 use crate::geom::{Geometry, Matrix4, Vector3, v3};
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::model::{Draw, Instance, Range};
-use car::{DETAILS, Detail, Kind, Livery, car};
+use car::{DETAILS, Detail, Kind, Livery, car, glow};
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -63,6 +63,11 @@ pub fn share(minute: f64) -> f64 {
     u + (v - u) * (minute - a) / (b - a)
 }
 
+/// The next sets to leave in the early morning have their lamps on.
+fn lit(rank: f64, minute: f64) -> bool {
+    (265. ..400.).contains(&minute) && rank > share(minute) - 0.15
+}
+
 /// Shared by every depot for as long as the program runs.
 fn shape(code: &'static str, kind: Kind, detail: Detail) -> Arc<Geometry> {
     type Shapes = HashMap<(&'static str, Kind, Detail), Arc<Geometry>>;
@@ -72,6 +77,8 @@ fn shape(code: &'static str, kind: Kind, detail: Detail) -> Arc<Geometry> {
     SHAPES.lock().unwrap().entry((code, kind, detail)).or_insert_with(|| Arc::new(car(&Livery::of(code), kind, detail))).clone()
 }
 
+/// Of the lamps behind the windows.
+const LIGHT: [f32; 3] = [0.86, 0.84, 0.74];
 const SIZE: f64 = 250.;
 /// Cars this close to each other change their detail together.
 const GROUP: f64 = 125.;
@@ -83,6 +90,7 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
     let cell = |[x, z]: [f64; 2]| ((x / SIZE).floor() as i32, (z / SIZE).floor() as i32);
     let share = share(minute);
     let mut groups: BTreeMap<((i32, i32), &'static str, u8), Vec<Instance>> = BTreeMap::new();
+    let mut lamps: BTreeMap<((i32, i32), &'static str, u8, bool), Vec<Instance>> = BTreeMap::new();
     for set in SETS.iter().filter(|s| s.rank < share) {
         let middles = set.ends.windows(2).map(|p| [(p[0][0] + p[1][0]) / 2., (p[0][1] + p[1][1]) / 2.]);
         if !middles.clone().any(|p| cell(p) == (i, j)) {
@@ -104,13 +112,24 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
             // The first car leads backwards along the list.
             let (tail, head) = if n == 0 { (rails[1], rails[0]) } else { (rails[n], rails[n + 1]) };
             let part = ((at[0] / GROUP).floor() as i32, (at[1] / GROUP).floor() as i32);
-            groups.entry((part, set.code, kind as u8)).or_default().push(placed(tail, head));
+            let place = placed(tail, head);
+            if lit(set.rank, minute) {
+                let lamp = Instance { color: LIGHT, ..place.clone() };
+                lamps.entry((part, set.code, kind as u8, n == 0)).or_default().push(lamp);
+            }
+            groups.entry((part, set.code, kind as u8)).or_default().push(place);
         }
     }
-    for (((u, v), code, kind), instances) in groups {
-        let kind = [Kind::Cab, Kind::Single, Kind::Coach, Kind::Motor][kind as usize];
-        let height = instances[0].columns[3][1] as f64;
-        let center = v3((u as f64 + 0.5) * GROUP, height, (v as f64 + 0.5) * GROUP);
+    const KINDS: [Kind; 4] = [Kind::Cab, Kind::Single, Kind::Coach, Kind::Motor];
+    let middle = |(u, v): (i32, i32), i: &Instance| v3((u as f64 + 0.5) * GROUP, i.columns[3][1] as f64, (v as f64 + 0.5) * GROUP);
+    for ((part, code, kind, lead), instances) in lamps {
+        let center = middle(part, &instances[0]);
+        let windows = glow(&Livery::of(code), KINDS[kind as usize], lead);
+        b.push_within(Draw::instanced(&windows.into(), Mat::LAMP, instances), Range { center, near: 0., far: 900., hysteresis: 0. });
+    }
+    for ((part, code, kind), instances) in groups {
+        let kind = KINDS[kind as usize];
+        let center = middle(part, &instances[0]);
         for (n, detail) in DETAILS.into_iter().enumerate() {
             let mut draw = Draw::instanced(&shape(code, kind, detail), STABLED, instances.clone());
             draw.receive_shadow = true;
@@ -222,6 +241,8 @@ mod tests {
     fn more_trains_rest_at_night() {
         assert_eq!(share(120.), 1.);
         assert!(share(480.) < share(780.) && share(780.) < share(1439.));
+        let out = |m: f64| SETS.iter().filter(|s| s.rank < share(m) && lit(s.rank, m)).count();
+        assert!(out(120.) == 0 && out(720.) == 0 && out(310.) > 20 && out(310.) < SETS.len() / 4);
         assert!((share(1439.99) - share(0.)).abs() < 1e-3);
         for m in 0..1440 {
             assert!((0. ..=1.).contains(&share(m as f64)));
