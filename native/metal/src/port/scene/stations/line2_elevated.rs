@@ -3,6 +3,7 @@ use super::line2_finish::*;
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::underpass_steps;
@@ -532,8 +533,16 @@ fn lower(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, axis: f64) {
     for (u, v, q) in [(st.d - st.half, st.d - 7., 0.75), (st.d - 7., st.d + 7., STAIR_OFFSET - STAIR_HALF - 0.03), (st.d + 7., st.d + st.half, 0.75)] {
         b.sweep(Mat::CEMENT, u, v, &[P(x(-0.12), -0.91), P(x(-0.12), -1.48), P(x(q), -1.48)], 0x94948d, 1.85, 3.2);
     }
-    b.sweep(Mat::CEMENT, a, z, &[P(x(0.22), -1.48), P(x(0.22), -4.93), P(axis, -4.93)], 0xc0beb3, 2., 3.2);
-    b.sweep(Mat::STEEL, a, z, &[P(x(0.19), -2.2), P(x(0.19), -3.7)], 0x4d646b, 1., 3.2);
+    b.sweep(Mat::CEMENT, a, z, &[P(x(0.22), -1.48), P(x(0.22), -2.2)], 0xc0beb3, 2., 3.2);
+    b.sweep(Mat::CEMENT, a, z, &[P(x(0.22), -3.7), P(x(0.22), -4.93), P(axis, -4.93)], 0xc0beb3, 2., 3.2);
+    // Real glass where the ticket hall has windows behind it.
+    let hall = station_hall(&b.course, st).filter(|hall| hall.windows.is_some());
+    let [from, to] = hall.map_or([z, z], |hall| [hall.a, hall.z]);
+    for (key, u, v, color) in [(Mat::STEEL, a, from, 0x4d646b), (Mat::GLASS, from, to, 0x6d868d), (Mat::STEEL, to, z, 0x4d646b)] {
+        if v > u {
+            b.sweep(key, u, v, &[P(x(0.19), -2.2), P(x(0.19), -3.7)], color, 1., 3.2);
+        }
+    }
     for j in (-28..=28).map(f64::from) {
         b.box_(Mat::BASE, st.d + j * 1.73, x(0.16), -2.95, 0.07, 1.6, 0.07, 0x5b5650);
     }

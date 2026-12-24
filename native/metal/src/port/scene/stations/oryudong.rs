@@ -51,11 +51,13 @@ pub fn oryu_dong(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) -> [f64; 2]
             if !on && [0., gap, siding, gap - siding].iter().any(|q| js::abs(q - x) < 2.6) {
                 continue;
             }
-            b.pole(Mat::BASE, d, x, (low + SOFFIT - 0.4) / 2., 0.68, SOFFIT - 0.4 - low, 0xe9ebeb);
+            // About 1.7 m thick against the railing in #29197.
+            let thick = if on { 0.84 } else { 0.68 };
+            b.pole(Mat::BASE, d, x, (low + SOFFIT - 0.4) / 2., thick, SOFFIT - 0.4 - low, 0xe9ebeb);
             for y in js::upto(low + 1.1, SOFFIT - 0.5, 1.24) {
-                b.pole(Mat::BASE, d, x, y, 0.684, 0.022, 0x8d9394);
+                b.pole(Mat::BASE, d, x, y, thick + 0.004, 0.022, 0x8d9394);
             }
-            b.pole(Mat::BASE, d, x, low + 0.09, 0.69, 0.18, 0x2c2f31);
+            b.pole(Mat::BASE, d, x, low + 0.09, thick + 0.01, 0.18, 0x2c2f31);
             if on {
                 b.face(Mat::SHADOW, d, x, f + 0.034, 2.9, 2.9, 0., 0xffffff, -HALF);
             }

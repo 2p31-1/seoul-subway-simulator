@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Course} from '../course.ts'
 import {type Batch,random} from './geometry.ts'
+import {tyreGuide} from './guideway.ts'
 import {tree} from './seoul-facades.ts'
 import {creeper,grassClump} from './verge.ts'
 import {gapAt} from './way.ts'
@@ -40,11 +41,22 @@ export function ulineDepot(b:Batch,a:number,z:number){
     b.sweep(key,lo,hi,side>0?p:p.reverse(),color,tile,4,d=>edge(d,s),undefined,false,undefined,from)
   }
   if(typeof document!=='undefined')creeper(b)
-  // Bank under the yard, paved on the left and grassed on the right.
-  for(const s of [-1,1]){
-    strip('cement',s,[[1.7,-.44],[2.9,-.44]],0xa7a49a)
-    strip('creeper',s,s<0?[[2.9,-.46],[8.6,-.46],[17,-7.4]]:[[2.9,-.46],[8.8,-.46],[17,-7.4]],0xb6bd8d,1.4)
+  // Bank under the yard, paved on the left. On the right the paving carries
+  // the lead from the sheds, then grass and two more roads on their own slab.
+  strip('cement',-1,[[1.7,-.44],[2.9,-.44]],0xa7a49a)
+  strip('creeper',-1,[[2.9,-.46],[8.6,-.46],[17,-7.4]],0xb0a97c,1.4)
+  strip('cement',1,[[1.7,-.44],[7,-.44]],0xa7a49a)
+  strip('creeper',1,[[7,-.46],[10.8,-.46]],0xb0a97c,1.4)
+  strip('cement',1,[[10.8,-.44],[17.6,-.44]],0xa7a49a)
+  strip('creeper',1,[[17.6,-.46],[19,-.46],[28,-7.4]],0xb0a97c,1.4)
+  // The lead closes in on the running road ahead of the ramp (54971-54973).
+  const road=(p:number,q:number,offset:(u:number)=>number)=>{
+    const u=Math.max(p,near),v=Math.min(q,far)
+    if(v<=u)return
+    tyreGuide(b,Math.min(at(u),at(v)),Math.max(at(u),at(v)),d=>edge(d,1)+right*offset((from-d)*c.dir))
   }
+  road(24,196,u=>4.6-1.2*(Math.max(0,u-150)/46)**2)
+  for(const x of [12.5,16])road(24,250,()=>x)
   const fence=(s:number,offset:number,p:number,q:number,color:number)=>{
     const side=s*right,x=(d:number)=>edge(d,s)+side*offset
     const [u,v]=[Math.max(p,near),Math.min(q,far)]
@@ -58,7 +70,7 @@ export function ulineDepot(b:Batch,a:number,z:number){
     for(let i=Math.ceil(u/2.4);i*2.4<v;i++)b.box('steel',at(i*2.4),x(at(i*2.4)),.53,.06,1.98,.06,color)
   }
   if(!b.kit.has('Depot mesh'))b.kit.set('Depot mesh',new T.MeshStandardMaterial({
-    color:0x6f9a85,roughness:.6,transparent:true,depthWrite:false,opacity:.42}))
+    color:0x6f9a85,roughness:.6,transparent:true,depthWrite:false,opacity:.2}))
   // Green mesh beside the second track, dark pickets behind it, a second
   // mesh on the right just before the ramp.
   fence(-1,3.1,24,150,0x3f8f6c)
@@ -87,11 +99,11 @@ export function ulineDepot(b:Batch,a:number,z:number){
   // Pines behind the fence on the left, weeds on both sides.
   for(let i=Math.ceil(near/4.6);i*4.6<far;i++){
     const rng=random(Math.imul(i+91,2246822519)),d=at(i*4.6)
-    if(i*4.6>70&&rng()<.8){
-      const p=b.coord(d,edge(d,-1)-right*(7.2+rng()*1.1),-.5),h=3.2+rng()**2*3
+    if(i*4.6>70&&rng()<.9){
+      const p=b.coord(d,edge(d,-1)-right*(7.2+rng()*1.1),-.5),h=3.8+rng()**2*3.4
       tree(b,p.x,p.y,p.z,h,rng,h*.55)
     }
     for(let k=0;k<4;k++)for(const s of [-1,1])
-      grassClump(b,d+k*1.1,edge(d,s)+s*right*(3.4+rng()*4),-.46,.12+rng()**3*.5,rng)
+      grassClump(b,d+k*1.1,edge(d,s)+s*right*((s<0?3.4:4.9)+rng()*3.6),-.46,.12+rng()**3*.5,rng)
   }
 }

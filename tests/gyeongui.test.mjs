@@ -91,3 +91,17 @@ test('yard-side screens sit outside the other service even where tracks fan apar
     }
   }
 })
+
+test('both roads through Sinchon pass the same bores on the way to Seoul Station',()=>{
+  // OSM distances past Gajwa and Sinchon, in metres.
+  const wanted=[['가좌',1667,1747],['신촌',114,942],['신촌',1423,1804]]
+  for(const c of runs.filter(c=>c.line.code==='KcS')){
+    const stop=name=>c.stations.find(s=>s.stop.name===name).d
+    for(const [from,a,z] of wanted){
+      const origin=stop(from)
+      assert.ok(c.tunnel(origin+c.dir*(a+z)/2),`${c.dir} ${from} ${a}-${z}`)
+    }
+    for(const name of ['가좌','신촌','서울역'])assert.equal(c.tunnel(stop(name)),false,name)
+    assert.equal(c.tunnel(stop('신촌')+c.dir*1180),false)
+  }
+})

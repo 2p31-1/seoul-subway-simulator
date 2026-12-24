@@ -129,3 +129,25 @@ function seat(b:Batch,d:number,x:number,f:number){
   }
   b.face('shadow',d,x,f+.03,1.2,2.6,0,0xffffff,-HALF)
 }
+
+/** Blue square with a yellow figure for wheelchair users, painted behind the
+ * studs of one door (#40244). Which door carries it is an estimate. */
+export function wheelchairMark(b:Batch,d:number,edge:number,s:number,f:number){
+  const h=f+.02,half=.45,mid=edge+s*1.45,yellow=0xc9a93c
+  // u runs along the platform, v from the figure's feet up, away from the edge.
+  const p=(u:number,v:number,lift=.004)=>b.coord(d+u,mid+s*v,h+lift)
+  const box=(u:number,v:number,w:number,t:number,color:number,lift=.004)=>
+    b.quad('base',p(u-w/2,v-t/2,lift),p(u+w/2,v-t/2,lift),p(u+w/2,v+t/2,lift),p(u-w/2,v+t/2,lift),color)
+  box(0,0,2*half,2*half,yellow,0)
+  box(0,0,2*half-.05,2*half-.05,0x3c5590,.002)
+  const disc=(u:number,v:number,r:number,color:number,lift:number)=>{
+    for(let i=0;i<4;i++){
+      const at=(k:number)=>p(u+r*Math.cos(k*HALF/3+i*HALF),v+r*Math.sin(k*HALF/3+i*HALF),lift)
+      b.quad('base',at(0),at(1),at(2),at(3),color)
+      b.quad('base',p(u,v,lift),at(0),at(3),at(3),color)
+    }
+  }
+  disc(.02,-.12,.2,yellow,.004);disc(.02,-.12,.14,0x3c5590,.006)
+  disc(-.06,.29,.065,yellow,.008)
+  box(-.05,.08,.09,.28,yellow,.008);box(.05,.02,.24,.07,yellow,.008);box(.17,-.13,.07,.28,yellow,.008)
+}

@@ -11,6 +11,7 @@ use crate::scene::hanyang_yard::{hanyang_outer, hanyang_side};
 use crate::scene::incheon_terminal::incheon_start;
 use crate::scene::oryu_yard::oryu_axes;
 use crate::scene::stations::everline_yard::everline_axes;
+use crate::scene::tunnel_links::link_axes;
 use crate::scene::turnout::{platform_reach, rail_centre};
 use crate::scene::verge::verge_land;
 use crate::scene::way::depot_lead;
@@ -52,6 +53,7 @@ fn axes(c: &Course, joins: &[Join], d: f64, whole: bool) -> Vec<f64> {
     out.extend(geumjeong_through(c, d).into_iter().flatten());
     everline_axes(c, d, &mut out);
     seongsu_links(c, d, &mut out);
+    out.extend(link_axes(c, d));
     if joins.is_empty() {
         return out;
     }

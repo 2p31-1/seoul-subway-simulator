@@ -5,6 +5,7 @@ use crate::lines::{Line, Stop};
 use crate::scene::korean_signs::same;
 use crate::scene::sign_readings::reading;
 use crate::scene::station_plaques::{Panel, arrow, pill, spread, text};
+use crate::scene::stations::line_plaques::line_plaque;
 
 // Name sheets bent round the wide columns of lines 3 and 4. Between 2018 and
 // 2023 the Seoul Metro stations changed to sheets with a dotted route, where the
@@ -21,6 +22,10 @@ pub fn column_sheet(line: &Line, st: &Platform) -> Option<Panel> {
     // The Gwacheon and Ansan lines carry blue KORAIL sheets.
     if st.outside || line.code == "K4" && code.parse::<u32>().is_ok_and(|n| n > 434) {
         return None;
+    }
+    // Anguk: the pale framed board of the walls lies flat on the square columns.
+    if line.code == "K3" && code == "328" {
+        return line_plaque(line, st).map(|board| Panel { width: 1.18, height: 1.18 * board.height / board.width, ..board });
     }
     let route = line.code != "K3" || code.parse::<u32>().is_ok_and(|n| n > 318);
     let s = st.stop.clone();

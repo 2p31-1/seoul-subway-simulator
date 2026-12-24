@@ -19,7 +19,7 @@ const woods:Wood[]=[
 
 export function heungseonWood(b:Batch,a:number,z:number){
   const c=b.course
-  if(c.line.code!=='Kj'||!b.kit.has('Seoul foliage'))return
+  if(!c.line.code.startsWith('Kj')||!b.kit.has('Seoul foliage'))return
   const land=vergeLand.get(c),way=-c.dir
   for(const {at,from,to,side,step,spread,rows} of woods){
     const st=c.stations.find(s=>s.stop.name===at)

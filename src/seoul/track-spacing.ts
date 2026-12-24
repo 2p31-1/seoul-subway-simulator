@@ -43,7 +43,10 @@ function sample(path:Point[],opposite:Point[]){
 
 // Lengths of the approach including the platforms. OSM alignment merges and
 // the northbound KORAIL cab ride constrain these approximate turnout locations.
-const loop:Record<string,number>={'연천':375,'전곡':339,'청산':360,'소요산':326,'동두천':555,'문산':445,'운천':234,'임진강':290,'도라산':304}
+const loop:Record<string,number>={'연천':375,'전곡':339,'청산':360,'소요산':326,'동두천':555,'문산':445,'임진강':290,'도라산':304}
+// Uncheon has no loop: photographs show one road at one platform (#29543,
+// #31404), so the single road runs on from Munsan to Imjingang.
+const through='운천'
 const pairs=['연천 전곡','전곡 청산','청산 소요산','소요산 동두천','문산 운천','운천 임진강','임진강 도라산']
 
 // On the four-track Gyeongin line the two mapped local roads straddle
@@ -93,8 +96,14 @@ export function fitSections(line:string,stops:{name:string}[],f:Point[][],r:Poin
     for(const k of [0,1]){
       const idx=k?j:i,st=tracks[k].stops
       const fit:RunningSection=layout[k][idx]={metres}
-      if(shared)fit.single=[st[idx].d+loop[k?q:p],st[idx+1].d-loop[k?p:q]]
+      if(shared)fit.single=[st[idx].d+(loop[k?q:p]??0),st[idx+1].d-(loop[k?p:q]??0)]
     }
+  }
+  const lone=stops.findIndex(s=>s.name===through)
+  if(lone>0&&lone<f.length)for(const k of [0,1]){
+    // Both sections carry the whole road, from one loop to the next.
+    const i=k?f.length-lone:lone,[u,v]=[layout[k][i-1],layout[k][i]]
+    if(u.single&&v.single)u.single=v.single=[u.single[0],v.single[1]]
   }
   tracks[0].sections=layout[0];tracks[1].sections=layout[1]
 }

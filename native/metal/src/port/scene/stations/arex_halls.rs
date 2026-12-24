@@ -6,6 +6,7 @@ use super::arex_hall_unseo::unseo_hall;
 use super::arex_hall_yeongjong::yeongjong_hall;
 use super::arex_parts::Shed;
 use super::arex_ramp::yeongjong_ramp;
+use super::arex_unseo_plaza::unseo_plaza;
 use crate::course::Course;
 use crate::js;
 
@@ -15,7 +16,10 @@ pub fn hall(s: &Shed, lo: f64, hi: f64) {
         "A06" => gyeyang_hall(s),
         "A07" => geomam_hall(s),
         "A071" => cheongna_hall(&Shed { anchor: Some(13.6), ..*s }, lo),
-        "A08" => unseo_hall(s, hi),
+        "A08" => {
+            unseo_hall(s, hi);
+            unseo_plaza(s);
+        }
         // The headhouse stands apart from the tracks at its surveyed position.
         "A072" => {
             let site = Shed { anchor: Some(3.4), ..*s };

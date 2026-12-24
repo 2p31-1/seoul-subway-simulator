@@ -10,8 +10,9 @@ pub fn goldline(code: &str) -> Option<Fit> {
     Some(match code {
         // Gurae: one island, fare gates at both ends, a wavy light well.
         "G101" => Fit {
+            pads: true,
             floor: 0xc6c4bf,
-            inlay: Some((Inlay::Long, 0x55585b)),
+            inlay: Some((Inlay::Bars, 0x55585b)),
             wall: 0xe9e8e4,
             panel: [1.2, 0.9],
             bond: true,
@@ -85,6 +86,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
             form: Some(Form::Slats),
             lights: &[(1.15, Lamp::Spot, 1.6), (2.05, Lamp::Cross, 1.5), (-1.25, Lamp::Cross, 3.6)],
             niche: true,
+            plate_bench: true,
             stairs: 1.,
             ..FIT
         },
@@ -104,9 +106,10 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Pungmu: indirect light along the doors, pale battens on the wall side.
         "G107" => Fit {
+            frames: true,
             floor: 0xc8c6c0,
             pads: true,
-            inlay: Some((Inlay::Squares, 0x5a5b5e)),
+            inlay: Some((Inlay::Line, 0x5a5b5e)),
             wall: 0xe5e2da,
             panel: [1.4, 1.1],
             bond: true,
@@ -121,6 +124,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
         },
         // Gochon: square lights down the middle, dark cross bands on the floor.
         "G108" => Fit {
+            cabinet_bench: true,
             floor: 0xc6c3bc,
             pads: true,
             inlay: Some((Inlay::Bands, 0x6a6a6b)),
@@ -135,8 +139,10 @@ pub fn goldline(code: &str) -> Option<Fit> {
             stairs: 1.,
             ..FIT
         },
-        // Gimpo Int'l Airport: like Gochon, with a warmer floor.
+        // Gimpo Int'l Airport: like Gochon, with a warmer floor and a tall room in
+        // front of the escalators.
         "G109" => Fit {
+            tall: Some(5.4),
             floor: 0xbfbbb3,
             pads: true,
             inlay: Some((Inlay::Bands, 0x66625e)),

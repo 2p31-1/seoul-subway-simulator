@@ -5,6 +5,7 @@ import {geomamHall} from './arex-hall-geomam.ts'
 import {gyeyangHall} from './arex-hall-gyeyang.ts'
 import {yeongjongRamp} from './arex-ramp.ts'
 import {unseoHall} from './arex-hall-unseo.ts'
+import {unseoPlaza} from './arex-unseo-plaza.ts'
 import {yeongjongHall} from './arex-hall-yeongjong.ts'
 
 /** Station buildings outside the platforms. Offsets are for the airport-bound course. */
@@ -13,7 +14,7 @@ export function hall(s:Shed,lo:number,hi:number){
   if(code==='A06')gyeyangHall(s)
   else if(code==='A07')geomamHall(s)
   else if(code==='A071')cheongnaHall({...s,anchor:13.6},lo)
-  else if(code==='A08')unseoHall(s,hi)
+  else if(code==='A08'){unseoHall(s,hi);unseoPlaza(s)}
   // The headhouse stands apart from the tracks at its surveyed position.
   else if(code==='A072'){
     const site={...s,anchor:3.4}

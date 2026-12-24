@@ -483,6 +483,18 @@ fn compare(path: &str, web: &Value, port: &Value, out: &mut Vec<String>) {
             None => out.push(format!("{path}: web {a:?} port {}", short(b))),
         },
         (a, b) if a == b => {}
+        (Value::List(a), Value::List(b)) if a.iter().chain(b).all(|d| matches!(d, Value::Object(_)) && matches!(d["material"], Value::Text(_))) => {
+            // The materials that only one side has, or has more of.
+            let mut left: Vec<String> = b.iter().map(|d| d["material"].text().to_owned()).collect();
+            let mut lost = vec![];
+            for name in a.iter().map(|d| d["material"].text()) {
+                match left.iter().position(|n| n == name) {
+                    Some(i) => drop(left.remove(i)),
+                    None => lost.push(name),
+                }
+            }
+            out.push(format!("{path}: web {} draws port {}, only the web {lost:?}, only the port {left:?}", a.len(), b.len()));
+        }
         (a, b) => out.push(format!("{path}: web {} port {}", short(a), short(b))),
     }
 }
@@ -552,6 +564,10 @@ pub fn read(bytes: &mut &[u8]) -> Value {
 }
 /// The reverse of `read`.
 fn write(v: &Value, out: &mut Vec<u8>) {
+    put(v, out, true);
+}
+/// `apart` keeps lines and tracks in files of their own, see `share`.
+fn put(v: &Value, out: &mut Vec<u8>, apart: bool) {
     fn count(tag: u8, n: usize, out: &mut Vec<u8>) {
         out.push(tag);
         out.extend(u32::try_from(n).unwrap().to_le_bytes());
@@ -585,17 +601,17 @@ fn write(v: &Value, out: &mut Vec<u8>) {
         }
         Value::List(v) => {
             count(13, v.len(), out);
-            v.iter().for_each(|v| write(v, out));
+            v.iter().for_each(|v| put(v, out, apart));
         }
         Value::Object(v) => {
             count(14, v.len(), out);
             for (k, v) in v {
                 out.extend(u32::try_from(k.len()).unwrap().to_le_bytes());
                 out.extend(k.as_bytes());
-                if matches!(k.as_str(), "line" | "track") && matches!(v, Value::Object(_)) {
+                if apart && matches!(k.as_str(), "line" | "track") && matches!(v, Value::Object(_)) {
                     share(v, out);
                 } else {
-                    write(v, out);
+                    put(v, out, apart);
                 }
             }
         }
@@ -721,7 +737,8 @@ fn run(name: &str, canvases: bool) -> Value {
     read(&mut run.stdout.as_slice())
 }
 /// Cases in which the app has gone past the web to meet the photographs. They
-/// are still built, but not compared. Each is listed in docs/web-port-list.md.
+/// are compared with what the app made at the last release instead, see
+/// `ahead`. Each is listed in docs/web-port-list.md.
 const AHEAD: &[(&str, &str)] = &[
     // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
     ("scene/clearance", "K1G+"),
@@ -754,16 +771,120 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K1 116 창동"),
     ("scene/station", "K1S P147 안양: 지면 높이"),
     ("scene/station", "K1S P163 서정리"),
+    // The exit ends before the wall of the hall.
+    ("scene/station", "K1 142 구일"),
+    // The beams of the deck stop at the openings of the stairs.
+    ("scene/station", "K4 453 안산"),
+    ("scene/station", "K4 445 수리산: 가운데가 열린 지붕"),
+    ("scene/station", "Ki  둘째 역"),
+    // The land opens over the stairs and halls below the platforms (scene/pits.rs).
+    ("scene/seoul-land", "K1"),
+    ("scene/seoul-land", "K1 reverse"),
+    ("scene/seoul-land", "Kc reverse"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
     ("scene/station", "K2 209 한양대: 흰 천장"),
     ("scene/station", "K2 역방향 209 한양대"),
+    // Raised stations of Line 2: rails and notices on the screen doors, brown
+    // glass in the low ones, and no painted lines beside the doors.
+    ("scene/station", "K2 237 당산"),
+    ("scene/station", "K2 역방향 237 당산"),
+    ("scene/station", "K2 역방향 211 성수"),
+    ("scene/station", "K2 역방향 212 건대입구"),
+    ("scene/station", "K2 214 강변"),
+    ("scene/station", "K2S 211-2 신답: 승강장 정원"),
+    ("scene/station", "K2 211 성수: 녹색 지붕"),
+    ("scene/station", "K2 212 건대입구: 지하 통로 둘"),
+    ("scene/station", "K2 213 구의: 녹색 지붕"),
+    ("scene/station", "K2 210 뚝섬: 마루 채광과 벽돌 바닥"),
+    ("scene/station", "K2 역방향 210 뚝섬"),
+    ("scene/station", "K2 역방향 214 강변: 낮은 안전문"),
+    ("scene/station", "K2 215 잠실나루"),
+    ("scene/station", "K2 231 신대방: 석판 벽과 둥근 기둥"),
+    ("scene/station", "K2 232 구로디지털단지: 물결 타일"),
+    ("scene/station", "K2 역방향 233 대림: 꺾은 줄 타일"),
+    ("scene/station", "K2S 211-1 용답"),
+    ("scene/station", "K2S 211 성수 지선"),
     // Duller tactile paving only.
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
     ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+    // Paving of Yangpyeong.
+    ("scene/platform-details", "values"),
+    // The stairwell is as wide as the stairs with the escalator beside them.
+    ("scene/station", "Kk Y112 지석: 오르는 지붕"),
+    ("scene/station", "Kk 역방향 Y116 초당"),
+    // Shelters and signals make way for the exits of the subway.
+    ("scene/seoul-roads", "center"),
+    ("scene/road-traffic", "traffic"),
+    // The lintel over the tunnel stays below the stairs of the exits.
+    ("scene/station", "Km G102 마산: 세 자리 의자"),
 ];
+
+/// What the app itself made of the cases in `AHEAD` when they were last meant to
+/// change. `why.txt` has a line for each: file, case, sum and the reason.
+/// `PORT_AHEAD="reason"` keeps those that differ anew, with that reason.
+mod ahead {
+    use super::*;
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn folder() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ahead")
+    }
+    fn file(name: &str, case: &str) -> PathBuf {
+        let plain = |t: &str| t.replace(|c: char| !c.is_alphanumeric() && c != '+' && c != '-', "_");
+        folder().join(format!("{}/{}.bin", plain(name), plain(case)))
+    }
+    fn sum(bytes: &[u8]) -> String {
+        format!("{:016x}", bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3)))
+    }
+    /// The lines of `why.txt` by file and case.
+    pub fn reasons() -> std::collections::BTreeMap<(String, String), (String, String)> {
+        let text = std::fs::read_to_string(folder().join("why.txt")).unwrap_or_default();
+        let row = |line: &str| {
+            let v: Vec<_> = line.splitn(4, '\t').map(String::from).collect();
+            let [name, case, sum, why] = v.try_into().unwrap_or_else(|_| panic!("why.txt: {line}"));
+            ((name, case), (sum, why))
+        };
+        text.lines().map(row).collect()
+    }
+    /// How a case differs from what was kept. Nothing if it does not.
+    pub fn changes(name: &str, case: &str, made: Value) -> Vec<String> {
+        let (file, key) = (file(name, case), (name.to_string(), case.to_string()));
+        let mut out = vec![];
+        if file.exists() {
+            let bytes = kept(&file);
+            compare("", &read(&mut bytes.as_slice()), &made, &mut out);
+            if reasons().get(&key).is_none_or(|(s, why)| *s != sum(&bytes) || why.trim().is_empty()) {
+                out.push("why.txt does not give the reason of what is kept".into());
+            }
+        } else {
+            out.push("nothing is kept of it".into());
+        }
+        let Some(why) = std::env::var("PORT_AHEAD").ok().filter(|_| !out.is_empty()) else { return out };
+        assert!(!why.trim().is_empty() && !why.contains(['\t', '\n']), "PORT_AHEAD is the reason, on one line");
+        let mut bytes = vec![];
+        put(&made.brief(), &mut bytes, false);
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        keep(&file, &bytes);
+        let mut all = reasons();
+        all.insert(key, (sum(&bytes), why));
+        let text: String = all.iter().map(|((name, case), (sum, why))| format!("{name}\t{case}\t{sum}\t{why}\n")).collect();
+        std::fs::write(folder().join("why.txt"), text).unwrap();
+        println!("{name} {case}: kept anew");
+        vec![]
+    }
+    /// A case that is listed but never met would pass unseen.
+    #[test]
+    fn every_case_ahead_is_kept_with_its_reason() {
+        let listed: std::collections::BTreeSet<_> = AHEAD.iter().map(|(name, case)| (name.to_string(), case.to_string())).collect();
+        let kept: std::collections::BTreeSet<_> = reasons().into_keys().collect();
+        let (new, old): (Vec<_>, Vec<_>) = (listed.difference(&kept).collect(), kept.difference(&listed).collect());
+        assert!(new.is_empty() && old.is_empty(), "not kept yet: {new:?}\nno longer listed, take them out of tests/ahead: {old:?}");
+        assert!(listed.iter().all(|(name, case)| file(name, case).exists()));
+    }
+}
 
 /// Compare every case of a file with what `port` makes of its input.
 ///
@@ -795,14 +916,25 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
     }
     let _ = pictures;
     let cases = recorded(name, true);
+    println!("{name}: {} cases", cases.entries().len());
     let mut failed = vec![];
     for (case, value) in cases.entries() {
         let mut out = vec![];
-        compare("", &value["output"], &port(case, &value["input"]), &mut out);
+        let made = port(case, &value["input"]);
+        compare("", &value["output"], &made, &mut out);
         if AHEAD.contains(&(name, &**case)) {
             // Take the case off the list once the web has caught up.
             if out.is_empty() {
                 failed.push(format!("  {case}\n    is listed as ahead of the web but equals it"));
+            }
+            // What still separates it from the web, to judge a change by before keeping it.
+            if std::env::var_os("PORT_AHEAD_WEB").is_some() {
+                println!("{name} | {case} | 웹과 다른 값 {}개\n    {}", out.len(), out.join("\n    "));
+            }
+            let new = ahead::changes(name, case, made);
+            if !new.is_empty() {
+                let some = new[..new.len().min(12)].join("\n    ");
+                failed.push(format!("  {case}\n    is not as at the last release (here in place of the web), {} changes\n    {some}", new.len()));
             }
             continue;
         }
@@ -915,6 +1047,7 @@ pub fn track(v: &Value) -> Track {
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
         rise: None,
+        beside_run: None,
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {

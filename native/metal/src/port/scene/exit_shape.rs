@@ -1,6 +1,7 @@
 //! src/scene/exit-shape.ts
 use super::geometry::Batch;
-use super::stations::exit_form::{Site, Totem, exit_form};
+use super::stations::exit_form::{Site, TINTED, Totem, exit_form};
+use super::stations::gurae_ring::{REACH, RING_V};
 use super::stations::nine_exits::{Single, single_exit};
 use super::subway_entrances::Entrance;
 use crate::geom::*;
@@ -19,6 +20,8 @@ pub enum Shape {
     Curve,
     Slope,
     Hood,
+    /// Stainless roof at the end of Incheon Line 1.
+    Ramp,
     Plain,
 }
 static LISTS: LazyLock<HashMap<&str, HashSet<String>>> = LazyLock::new(|| {
@@ -43,13 +46,14 @@ const TOTEMS: [(&str, Totem); 9] = [
     ("plum", Totem::Plum),
     ("slate", Totem::Slate),
 ];
-const KITS: [(&str, Shape); 6] = [
+const KITS: [(&str, Shape); 7] = [
     ("portal", Shape::Portal),
     ("wedge", Shape::Wedge),
     ("gate", Shape::Gate),
     ("curve", Shape::Curve),
     ("slope", Shape::Slope),
     ("hood", Shape::Hood),
+    ("ramp", Shape::Ramp),
 ];
 fn find<T: Copy>(kinds: &[(&str, T)], e: &Entrance) -> Option<T> {
     kinds.iter().find(|(k, _)| listed(k, e)).map(|&(_, kind)| kind)
@@ -67,7 +71,7 @@ fn hoops(e: &Entrance) -> Option<Hoop> {
 }
 /// Exits that no other station repeats.
 fn single(e: &Entrance) -> Option<Single> {
-    find(&[("tube", Single::Tube), ("shell", Single::Shell), ("court", Single::Court)], e)
+    find(&[("tube", Single::Tube), ("shell", Single::Shell), ("court", Single::Court), ("ring", Single::Ring)], e)
 }
 pub struct ExitShape {
     pub shape: Shape,
@@ -79,7 +83,7 @@ pub struct ExitShape {
 }
 pub fn exit_shape(e: &Entrance) -> ExitShape {
     let form = exit_form(e);
-    let read = form.cap || form.pier || form.gate || form.visor || form.round || form.slope || form.glaze.is_some();
+    let read = form.cap || form.pier || form.flare || form.visor || form.round || form.slope || form.glaze.is_some();
     let shape = if hoops(e).is_some() || single(e).is_some() {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
@@ -102,7 +106,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         shape,
         pole,
         bare: named || single(e).is_some(),
-        stone: open && (form.stone || listed("stone", e)),
+        stone: form.stone || open && listed("stone", e),
         iron: open && (form.iron || listed("stone", e)),
     }
 }
@@ -152,6 +156,7 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         Shape::Gate if exit_shape(e).pole == Some(Totem::Blue) => Board { blue: true, ..plate(2.42, front + 0.42, w * 0.8, 0.32) },
         // A small one hangs below the copper roof, the other two have their pillar.
         _ if own == Some(Single::Shell) => plate(2.6, front + 1.1, 2., 0.25),
+        _ if own == Some(Single::Ring) => plate(3.35, RING_V - REACH + 2.1, 3.1, 0.36),
         _ if own.is_some() => return None,
         Shape::Gate => {
             let width = js::min(w * 0.82, 3.);
@@ -207,6 +212,10 @@ pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
         1.,
     );
 }
+/// White frames are painted, the others bare metal (19301).
+fn skin(color: u32) -> Mat {
+    if [color >> 16, color >> 8 & 255, color & 255].iter().all(|&c| c > 0xe0) { Mat::PAINT } else { Mat::STEEL }
+}
 /// Glass between slim posts, from the kerb up to a rising or falling edge.
 fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) -> f64, color: u32) {
     let (point, block) = (s.point, s.block);
@@ -216,7 +225,7 @@ fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) -> f
         let v = js::min(to - 0.05, js::max(from + 0.05, from + i * step));
         let h = top(from + i * step);
         if h > 1.12 {
-            block(Mat::STEEL, u, (1.03 + h) / 2., v, 0.07, h - 1.03, 0.07, color);
+            block(skin(color), u, (1.03 + h) / 2., v, 0.07, h - 1.03, 0.07, color);
         }
         if i == n {
             continue;
@@ -266,6 +275,43 @@ pub fn wedge(b: &Batch, e: &Entrance, s: &Site) {
         block(Mat::LAMP, 0., 2.65, v, w * 0.45, 0.02, 0.16, 0xf3f4e6);
     }
 }
+/// Stainless roof at the end of Incheon Line 1. It rises towards the street
+/// over a leaning front and falls to the far end, tall glass below (18708).
+pub fn ramp(b: &Batch, e: &Entrance, s: &Site) {
+    let (w, l) = (e.width, e.length);
+    let (point, block) = (s.point, s.block);
+    let edge = w / 2. - 0.13;
+    let front = -l / 2.;
+    let back = l / 2.;
+    let u = w / 2. + js::min_of([0.3, e.apron[0], e.apron[1]]);
+    let v0 = front - nose(e, 1.5);
+    let v1 = back + js::min(0.2, e.apron[3]);
+    // Underside of the roof, and its edge that thins towards the back.
+    let soffit = |v: f64| 3.5 - 1.1 * (v - v0) / (v1 - v0);
+    let deep = |v: f64| 0.46 - 0.2 * (v - v0) / (v1 - v0);
+    let line = |at: &dyn Fn(f64) -> f64| [[-u, at(v0), v0], [u, at(v0), v0], [u, at(v1), v1], [-u, at(v1), v1]];
+    prism(b, s, Mat::STEEL, line(&soffit), line(&|v| soffit(v) + deep(v)), 0xb4b4b2);
+    // The front leans in below the edge and carries three vents.
+    let lip = |o: f64, v: f64, h: f64| point(o, soffit(v) - h, v);
+    let foot = v0 + 0.7;
+    b.quad(Mat::STEEL, lip(-u, v0, 0.), lip(u, v0, 0.), lip(u - 0.12, foot, 0.3), lip(-u + 0.12, foot, 0.3), 0x9b9c9c, 1.);
+    for o in [-0.5, 0., 0.5] {
+        let (l, r, near, far) = (o * w - 0.22, o * w + 0.22, v0 + 0.16, v0 + 0.46);
+        b.quad(Mat::PAINT, lip(l, near, 0.085), lip(r, near, 0.085), lip(r, far, 0.215), lip(l, far, 0.215), 0xd6d7d5, 1.);
+    }
+    let u = u - 0.12;
+    b.quad(Mat::BASE, lip(-u, foot, 0.3), lip(u, foot, 0.3), lip(u, v1, 0.04), lip(-u, v1, 0.04), 0x8f9091, 1.2);
+    for k in [-1., 1.] {
+        panes(b, s, k * edge, front + 0.5, back, &|v| soffit(v) - 0.12, 0x8d9092);
+        for v in [front + 0.5, front + 1.9] {
+            let q = k * (edge - 0.1);
+            b.rod(Mat::STEEL, point(q, 1.02, v + 0.9), point(q, soffit(v) - 0.2, v), 0.09, 0x6d7073, 0.);
+        }
+    }
+    for v in [front + 1.4, back - 1.6] {
+        block(Mat::LAMP, 0., soffit(v) - 0.24, v, w * 0.3, 0.02, 0.14, 0xf3f4e6);
+    }
+}
 /// Tapering metal frame round the mouth, leaning out over the steps, with a
 /// plain glass box behind it.
 pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
@@ -308,7 +354,12 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         color,
     );
     // On Incheon Line 2 it follows the stairs down to the wall (3287, 19017).
-    let fall = if pole == Some(Totem::Amber) { 1.8 } else { 0.62 };
+    // Those of the Seohae Line stay level to the end (3290, 19343).
+    let fall = match pole {
+        Some(Totem::Amber) => 1.8,
+        Some(Totem::Blue) => 0.,
+        _ => 0.62,
+    };
     frame_roof(
         b,
         e,
@@ -447,7 +498,7 @@ fn dome(b: &Batch, e: &Entrance, s: &Site) {
     let pane = |p: Vector3, q: Vector3, r: Vector3| {
         let mut half = q;
         half.lerp(r, 0.5);
-        b.quad(Mat::GLASS, p, q, half, r, blue, 1.);
+        b.quad(TINTED, p, q, half, r, 0x6d9fc6, 1.);
     };
     for k in js::range(0., 3.) {
         for i in js::range(0., n) {
@@ -492,7 +543,7 @@ fn dome(b: &Batch, e: &Entrance, s: &Site) {
     let reach = js::min(3.6, e.apron[2] - 0.4);
     let v0 = front - reach;
     let v1 = mid - 7.;
-    block(Mat::GLASS, 0., 2.98, (v0 + v1) / 2., 6.6, 0.04, v1 - v0, 0x9cc3d8);
+    block(TINTED, 0., 2.98, (v0 + v1) / 2., 6.6, 0.04, v1 - v0, 0x86b3d3);
     for v in [v0, (v0 + v1) / 2., v1] {
         block(Mat::PAINT, 0., 3.02, v, 6.7, 0.16, 0.14, white);
     }
@@ -519,7 +570,7 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
     for i in js::range_to(0., n) {
         let v = at(i);
         let h = height(v);
-        block(Mat::STEEL, 0., h - 0.03, js::min(back - 0.05, v + 0.05), w, 0.09, 0.09, color);
+        block(skin(color), 0., h - 0.03, js::min(back - 0.05, v + 0.05), w, 0.09, 0.09, color);
         if i == n {
             continue;
         }
@@ -535,11 +586,19 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
             1.,
         );
         for side in [-1., 1.] {
-            b.rod(Mat::STEEL, point(side * edge, h, v), point(side * edge, y, z), 0.065, color, 0.13);
+            b.rod(skin(color), point(side * edge, h, v), point(side * edge, y, z), 0.065, color, 0.13);
         }
     }
     for side in [-1., 1.] {
         panes(b, s, side * edge, from, back, height, color);
+        // White bows spring from the wall along both sides (26132, 25241, 18486).
+        if !listed("bow", e) {
+            continue;
+        }
+        let bow = |i: f64| point(side * (edge + 0.09), 1.02 + 1.5 * js::sin(PI * i / 8.), from + 0.5 + (back - from - 0.6) * i / 8.);
+        for i in js::range(0., 8.) {
+            b.rod(Mat::PAINT, bow(i), bow(i + 1.), 0.09, 0xeef0ee, 0.18);
+        }
     }
 }
 /// Falls ever more steeply, down to the wall at the far end. The white hoods of

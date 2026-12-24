@@ -2,6 +2,8 @@
 use super::stations::ui_tunnel::ui_tunnel;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
+use super::nine_loop::{draw_loop_leads, loop_width};
+use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_links};
 use super::twin_bore::in_twin_bore;
 use super::geometry::{Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::turnout::Axis;
@@ -111,8 +113,10 @@ pub fn line_nine_shield(c: &Course, d: f64) -> bool {
     pair >= 931. && pair <= 935. || bore_at(c, d).is_some_and(|p| !p.partition)
 }
 
-// Section 910, Fig. 18. Use the rounded station chainage (17.7 km)
-// to place the two drives and the cut-and-cover ventilation shaft.
+// Section 910, Fig. 18 gives the lengths of the two drives and of the
+// cut-and-cover ventilation shaft. Its station chainage is rounded (17.7 km),
+// and cab footage in both directions meets the vault nearer Saetgang, so the
+// whole group is set 115 m closer than the chainage alone would put it.
 // https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=17
 struct RiverCuts(Option<[f64; 4]>);
 pub fn saetgang_cuts(c: &Course) -> Option<[f64; 4]> {
@@ -120,7 +124,7 @@ pub fn saetgang_cuts(c: &Course) -> Option<[f64; 4]> {
         .get(|| {
             let stop = if c.line.code.starts_with("K9") { c.stations.iter().find(|s| s.stop.code == "916") } else { None };
             RiverCuts(stop.map(|stop| {
-                let mut cuts = [414., 729.42, 760.72, 922.096].map(|m| stop.d + c.dir * m);
+                let mut cuts = [299., 614.42, 645.72, 807.096].map(|m| stop.d + c.dir * m);
                 js::sort_by(&mut cuts, |a, b| a - b);
                 cuts
             }))
@@ -128,23 +132,57 @@ pub fn saetgang_cuts(c: &Course) -> Option<[f64; 4]> {
         .0
 }
 
-// Open twin-track vaults between Gimpo Airport and Yeomchang, in metres from
-// a station towards VHS Medical Center. Timed against the stations in the cab
-// footage at 0:30, 6:03 and 7:15, so each end may be some 40 m out.
+// Open twin-track vaults between Gimpo Airport and Sports Complex. Metres run
+// from the first station towards VHS Medical Center; a negative number is
+// taken back from the next station. The runs were timed against both platforms
+// in cab footage read every three seconds, so each end may be some 40 m out.
+// The flag marks a vault with a continuous wall between the roads.
+// Express footage only shows that Express Bus Terminal to Sinnonhyeon is
+// vaulted throughout; the ends of those two are estimates. Next to stations
+// with passing roads the box runs on until the last turnout, 250 m out. East of
+// Sinnonhyeon the vault itself is wide enough for the third road, see nine_loop.rs.
 // https://www.youtube.com/watch?v=E-UYelvslIA
-const VAULTS: [(&str, f64, f64); 3] = [("903", -330., -100.), ("909", -660., -150.), ("909", 115., 265.)];
-struct WesternVaults(Vec<[f64; 2]>);
-pub fn western_vaults(c: &Course) -> &[[f64; 2]] {
+// https://www.youtube.com/watch?v=0FrT1wnaKPY
+// https://www.youtube.com/watch?v=WzyIQzoJ_NM
+// https://www.youtube.com/watch?v=DvhYSfwWIuI
+const VAULTS: [(&str, f64, f64, bool); 17] = [
+    ("902", -330., -100., false),
+    ("903", 90., 133., false),
+    ("908", 90., -150., false),
+    ("909", 112., 300., false),
+    ("917", 603., -84., false),
+    ("918", 140., -95., false),
+    ("919", 223., -250., false),
+    ("920", 250., -93., true),
+    ("921", 110., 333., false),
+    ("922", 278., -84., false),
+    ("923", 110., -250., false),
+    ("924", 250., -110., false),
+    ("925", 86., -115., false),
+    ("926", 84., -133., false),
+    ("927", 84., -250., false),
+    ("928", 250., -130., false),
+    ("929", 316., -90., false),
+];
+#[derive(Clone, Copy, Debug)]
+pub struct NineVault {
+    pub a: f64,
+    pub z: f64,
+    pub wall: bool,
+}
+struct NineVaults(Vec<NineVault>);
+pub fn line_nine_vaults(c: &Course) -> &[NineVault] {
     let find = || {
         if !c.line.code.starts_with("K9") {
-            return WesternVaults(vec![]);
+            return NineVaults(vec![]);
         }
-        let span = |&(code, from, to): &(&str, f64, f64)| {
+        let span = |&(code, from, to, wall): &(&str, f64, f64, bool)| {
             let stop = c.stations.iter().find(|s| s.stop.code == code)?;
-            let (e, f) = (stop.d + c.dir * from, stop.d + c.dir * to);
-            Some([js::min(e, f), js::max(e, f)])
+            let next = c.stations.get((stop.index as f64 + c.dir) as isize as usize)?;
+            let [e, f] = [from, to].map(|m| if m < 0. { next.d + c.dir * m } else { stop.d + c.dir * m });
+            Some(NineVault { a: js::min(e, f), z: js::max(e, f), wall })
         };
-        WesternVaults(VAULTS.iter().filter_map(span).collect())
+        NineVaults(VAULTS.iter().filter_map(span).collect())
     };
     &c.memo.peek(find).0
 }
@@ -165,25 +203,26 @@ fn collar() -> Geometry {
 }
 /// `tall` stretches the opening upwards.
 pub fn saetgang_portal(b: &Batch, d: f64, tall: f64) {
-    let centre = gap_at(&b.course, d) / 2.;
-    let span = centre + proportions(&b.course).side;
+    let extra = loop_width(&b.course, d) / 2.;
+    let middle = gap_at(&b.course, d) / 2.;
+    let centre = middle + extra;
+    let span = middle + js::abs(extra) + proportions(&b.course).side;
     b.place(&COLLAR, Mat::CEMENT, d, centre, 0., span, tall, 1., 0x85847e);
 }
 
 /// Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
-/// twin-track arch beyond Saetgang. Neighbouring stretches and stage 2 use
+/// twin-track arch beyond Saetgang. Stage 2 beyond Sports Complex uses
 /// representative section profiles. Pier lengths and spacing are estimates.
 /// https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s
 /// https://news.seoul.go.kr/citybuild/archives/204495
 pub fn line_nine_arch(c: &Course, d: f64) -> bool {
-    let pair = line_nine_pair(c, d);
-    if pair == 916. {
-        return saetgang_cuts(c).is_some_and(|[a, b, u, v]| d >= a && d < b || d >= u && d < v);
-    }
-    if western_vaults(c).iter().any(|&[a, z]| d >= a && d < z) {
-        return true;
-    }
-    pair >= 917. && pair < 920. || pair >= 925. && pair < 930. || bore_at(c, d).is_some_and(|p| p.partition)
+    saetgang_cuts(c).is_some_and(|[a, b, u, v]| d >= a && d < b || d >= u && d < v)
+        || line_nine_vaults(c).iter().any(|p| d >= p.a && d < p.z)
+        || bore_at(c, d).is_some_and(|p| p.partition)
+}
+/// The roads of one vault kept apart by a wall up to the crown.
+pub fn line_nine_wall(c: &Course, d: f64) -> bool {
+    bore_at(c, d).is_some_and(|p| p.partition) || line_nine_vaults(c).iter().any(|p| p.wall && d >= p.a && d < p.z)
 }
 
 // Cab footage of Lines 3 and 4 shows the row of piers give way to one wide
@@ -406,8 +445,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     let roof = dim.roof;
     let wall = if shield { if nine { 3.42 } else { dim.tube_r } } else { dim.side };
     let cy = if nine { 2.59 } else { dim.cy };
-    let centre = |d: f64| if tube { 0. } else { gap_at(c, d) * 0.5 };
-    let half = |d: f64| wall + centre(d) - if tube { 0. } else { js::min(0., siding_at(c, d)) };
+    // The third road at Sinnonhyeon widens the bore on its own side only.
+    let middle = |d: f64| if tube { 0. } else { gap_at(c, d) * 0.5 };
+    let wider = |d: f64| if tube { 0. } else { loop_width(c, d) / 2. };
+    let centre = |d: f64| middle(d) + wider(d);
+    let half = |d: f64| wall + middle(d) + js::abs(wider(d)) - if tube { 0. } else { js::min(0., siding_at(c, d)) };
     let width = |d: f64| half(d) / wall;
     let low = low_fittings(c, (a + z) / 2.);
     let divided = bore_form(c, (a + z) / 2.) == Some(BoreForm::Divided);
@@ -431,26 +473,26 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, a, z, &profile, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
     let floor = [P(-wall, -0.38), P(wall, -0.38)];
     b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&centre), stretch: Some(&width), ..Default::default() });
-    let bore = if nine { bore_at(c, (a + z) / 2.) } else { None };
-    if let Some(bore) = bore {
-        if bore.partition {
-            // A single NATM vault, divided all the way up to the crown.
-            b.sweep_with(
-                Mat::CEMENT, a, z, &[P(-0.105, -0.39), P(-0.105, 6.59), P(0.105, 6.59), P(0.105, -0.39)], 0x948e82, 3.2, 1.5,
-                Sweep { shift: Some(&centre), lum: Some(&illumination), ..Default::default() },
-            );
-            b.sweep_with(
-                Mat::CEMENT, a, z, &[P(-0.19, -0.38), P(-0.19, 0.19), P(0.19, 0.19), P(0.19, -0.38)], 0x6b6860, 2., 1.5,
-                Sweep { shift: Some(&centre), ..Default::default() },
-            );
-            repeat(a, z, 6., 0., |d, _| b.box_(Mat::BASE, d, centre(d), 3.09, 0.219, 6.92, 0.018, 0x484541));
-        } else {
-            // The second road remains visible through the neighbouring mouth.
-            let beside = |_: f64| 8.64;
-            let lit = Sweep { shift: Some(&beside), lum: Some(&illumination), ..Default::default() };
-            b.sweep_with(Mat::LINER, a, z, &profile, 0x888782, 4.8, 1.5, lit);
-            b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&beside), ..Default::default() });
+    if nine {
+        for link in line_nine_links(c).iter().filter(|l| l.high > a && l.low < z) {
+            draw_link(b, a, z, link, false, TIMBER);
         }
+        draw_loop_leads(b, a, z);
+    }
+    if nine && line_nine_wall(c, (a + z) / 2.) {
+        // A single NATM vault, divided all the way up to the crown.
+        let along = || Sweep { shift: Some(&centre), ..Default::default() };
+        let wall = [P(-0.105, -0.39), P(-0.105, 6.59), P(0.105, 6.59), P(0.105, -0.39)];
+        b.sweep_with(Mat::CEMENT, a, z, &wall, 0x948e82, 3.2, 1.5, Sweep { lum: Some(&illumination), ..along() });
+        let foot = [P(-0.19, -0.38), P(-0.19, 0.19), P(0.19, 0.19), P(0.19, -0.38)];
+        b.sweep_with(Mat::CEMENT, a, z, &foot, 0x6b6860, 2., 1.5, along());
+        repeat(a, z, 6., 0., |d, _| b.box_(Mat::BASE, d, centre(d), 3.09, 0.219, 6.92, 0.018, 0x484541));
+    } else if nine && bore_at(c, (a + z) / 2.).is_some() {
+        // The second road remains visible through the neighbouring mouth.
+        let beside = |_: f64| 8.64;
+        let lit = Sweep { shift: Some(&beside), lum: Some(&illumination), ..Default::default() };
+        b.sweep_with(Mat::LINER, a, z, &profile, 0x888782, 4.8, 1.5, lit);
+        b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&beside), ..Default::default() });
     }
     if divided {
         b.sweep_with(
@@ -461,11 +503,11 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     } else if boxed {
         // Separate the shuttle approaches where they straddle Gwangmyeong's
         // high-speed platforms. Follow the moving outer road on the far side.
-        let middle = (a + z) / 2.;
+        let along = (a + z) / 2.;
         if nine
             && let Some([_, start, end, _]) = saetgang_cuts(c)
-            && middle >= start
-            && middle < end
+            && along >= start
+            && along < end
         {
             // Recessed ventilation louvres along both sides of the shaft.
             for side in [-1., 1.] {
@@ -485,7 +527,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
                 }
             }
         }
-        let shuttle = code == "K1G" && &*c.nearest(middle).stop.code == "P144-1" && gap_at(c, middle) > 6.;
+        let shuttle = code == "K1G" && &*c.nearest(along).stop.code == "P144-1" && gap_at(c, along) > 6.;
         if shuttle {
             b.sweep_with(
                 Mat::CEMENT, a, z, &[P(2.55, roof), P(2.26, roof - 0.49), P(2.26, -0.39)], 0x928a85, 3., 1.5,
@@ -500,8 +542,21 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         // Long plain reinforced-concrete piers. No hazard bands on the shaft.
         repeat(a, z, if nine { 8. } else { 9. }, 0., |d, i| {
             let (x, span) = (centre(d), half(d));
-            if !shuttle && x > 1.83 && !js::truthy(siding_at(c, d)) {
-                let length = if nine { 2.32 } else { 1.84 };
+            let length = if nine { 2.32 } else { 1.84 };
+            // Between the running roads, and beside the third one where there is room.
+            let main = middle(d);
+            let mut piers = vec![];
+            if !shuttle && main > 1.83 && !js::truthy(siding_at(c, d)) {
+                let linked = |l: &TunnelLink| d > l.low - 3. && d < l.high + 3.;
+                if !if nine { line_nine_links(c).iter().any(linked) } else { open_links(c).iter().any(linked) } {
+                    piers.push(main);
+                }
+                let wide = loop_width(c, d);
+                if js::abs(wide) > 5. {
+                    piers.push(main + js::sign(wide) * main + wide / 2.);
+                }
+            }
+            for x in piers {
                 b.box_(Mat::COLUMN, d, x, roof * 0.5 - 0.21, 0.36, roof + 0.31, length, if i % 3 != 0 { 0x94938c } else { 0x898984 });
                 b.box_(Mat::CEMENT, d, x, roof - 0.54, 0.58, 0.87, length + 0.24, 0x86847e);
                 b.box_(Mat::CEMENT, d, x, 0.04, 0.43, 0.61, length + 0.09, 0x646460);
@@ -556,9 +611,9 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
         // The existing trolley-wire hangers end at the standard box roof.
         let hanger = |d: f64, _| {
             let (span, x) = (half(d), centre(d));
-            let crown = if tube { cy + wall } else { vault.base + vault.rise * (1. - js::pow(x / span, 2.)).sqrt() };
-            if crown > roof - 0.2 {
-                for rail in if tube { vec![0.] } else { vec![0., 2. * x] } {
+            for rail in if tube { vec![0.] } else { vec![0., 2. * middle(d)] } {
+                let crown = if tube { cy + wall } else { vault.base + vault.rise * (1. - js::pow((x - rail) / span, 2.)).sqrt() };
+                if crown > roof - 0.2 {
                     b.box_(Mat::STEEL, d, rail, (roof - 0.18 + crown) / 2., 0.072, crown - roof + 0.2, 0.07, 0x646464);
                 }
             }
@@ -614,7 +669,7 @@ mod tests {
             let mut pure: Vec<Value> = vec![];
             let mut d = 0.;
             while d < c.length {
-                pure.extend([line_nine_shield(c, d).into(), line_nine_arch(c, d).into(), bore_spacing(c, d, 3.9).into()]);
+                pure.extend([line_nine_shield(c, d).into(), line_nine_arch(c, d).into(), line_nine_wall(c, d).into(), bore_spacing(c, d, 3.9).into()]);
                 d += c.length / 700.;
             }
             let bore = |b: &Bore| Value::List(vec![b.a.into(), b.z.into(), b.from.into(), b.to.into(), b.partition.into()]);
@@ -626,7 +681,8 @@ mod tests {
                 ("pure", Value::List(pure)),
                 ("bores", early_bores(c).iter().map(bore).collect::<Vec<_>>().into()),
                 ("cuts", saetgang_cuts(c).map_or(vec![], |v| v.to_vec()).into()),
-                ("vaults", [western_vaults(c), city_vaults(c)].concat().concat().into()),
+                ("nine", line_nine_vaults(c).iter().map(|v| Value::List(vec![v.a.into(), v.z.into(), v.wall.into()])).collect::<Vec<_>>().into()),
+                ("vaults", city_vaults(c).concat().into()),
                 ("portals", model(&portals.finish(), &kit)),
             ])
         });

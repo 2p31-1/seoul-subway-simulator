@@ -61,3 +61,36 @@ test('Windows light up after dark',()=>{
   const row=rows.find(r=>r[0]===-45780)
   assert.ok(build(row,'night').triangles>=build(row).triangles)
 })
+
+test('The landmarks of Lines 3 and 4 stand clear of the streets',()=>{
+  const [roads]=JSON.parse(gunzipSync(fs.readFileSync('public/data/seoul-streets.bin')))
+  const segments=Object.values(roads).flat()
+  for(const id of ['2806,-569','2546,869','-1684,-664']){
+    const row=rows.find(r=>r[0]+','+r[1]===id),near=segments.filter(s=>Math.hypot(s[0]-row[0],s[1]-row[1])<220)
+    assert.ok(near.length>5,id)
+    const corners=new Map()
+    const b={quad(_k,...q){for(const p of q.slice(0,4))corners.set(Math.round(p.x)+','+Math.round(p.z),p)}}
+    assert.equal(namedBuilding(b,row,0,'day'),true)
+    for(const p of corners.values())for(const [a,c,u,v,w] of near){
+      const l=(u-a)**2+(v-c)**2,t=l?Math.max(0,Math.min(1,((p.x-a)*(u-a)+(p.z-c)*(v-c))/l)):0
+      assert.ok(Math.hypot(p.x-a-t*(u-a),p.z-c-t*(v-c))>w/2,id+' stands on a street '+[p.x,p.z])
+    }
+  }
+})
+
+test('Each landmark reaches the terrain below all of its corners',()=>{
+  const dem=JSON.parse(gunzipSync(fs.readFileSync('public/data/seoul-dem.bin')))
+  const sample=(i,j)=>{const a=Math.floor(i/64),b=Math.floor(j/64);return dem[a+','+b][(j-b*64)*65+i-a*64]}
+  const ground=(x,z)=>{
+    const i=Math.floor(x/64),j=Math.floor(z/64),a=x/64-i,b=z/64-j
+    return sample(i,j)*(1-a)*(1-b)+sample(i+1,j)*a*(1-b)+sample(i,j+1)*(1-a)*b+sample(i+1,j+1)*a*b
+  }
+  for(const id of ['2806,-569','2546,869','-1684,-664']){
+    const row=rows.find(r=>r[0]+','+r[1]===id),level=ground(row[0],row[1]),feet=[]
+    const b={quad(_k,...q){for(const p of q.slice(0,4))if(p.y<level-1.9)feet.push(p.clone())}}
+    namedBuilding(b,row,level,'day')
+    // Foundations end below the terrain, wherever they stand.
+    assert.ok(feet.length>8,id)
+    for(const p of feet)assert.ok(p.y<ground(p.x,p.z)+.05||feet.some(o=>o.y<p.y-.5&&Math.hypot(o.x-p.x,o.z-p.z)<8),id+' floats '+(p.y-ground(p.x,p.z)).toFixed(1))
+  }
+})

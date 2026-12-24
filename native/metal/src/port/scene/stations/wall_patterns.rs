@@ -4,6 +4,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
+use crate::scene::stations::wall_letters::wall_letters;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -24,6 +25,14 @@ enum Shape {
     Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64> },
     /// Diagonal stripes. `lean` is their run per rise.
     Slant { width: f64, every: f64, color: u32, lean: f64, at: Vec<f64> },
+    /// The station name on the joint `base` between a pale and a brown stripe of
+    /// the width `stripe`. With `lean` they are the stripes of a `Slant` layer,
+    /// `width` along the wall.
+    Letters { base: f64, stripe: f64, every: f64, first: f64, width: f64, lean: f64 },
+    /// Upright stripes that bend once at height `turn`. One stands behind every
+    /// name board. Towards both ends of the platform they close up, `step` apart,
+    /// until the wall between them has shrunk to nothing.
+    Chevron { width: f64, step: f64, shrink: f64, turn: f64, lean: f64, color: u32 },
     /// Glazed panels of long tiles, `at` from the middle of each bay. Every
     /// column repeats its own two colours upwards.
     Glazed { every: f64, at: f64, cell: [f64; 2], columns: Vec<[u32; 2]> },
@@ -65,10 +74,16 @@ struct Observed<'a> {
     to: Option<f64>,
     plain: Option<bool>,
     wall: Option<Wall>,
+    base: Option<f64>,
+    stripe: Option<f64>,
+    first: Option<f64>,
     width: Option<f64>,
     every: Option<f64>,
     cove: Option<f64>,
     lean: Option<f64>,
+    step: Option<f64>,
+    shrink: Option<f64>,
+    turn: Option<f64>,
     at: Option<Places>,
     names: Option<bool>,
     radius: Option<f64>,
@@ -126,6 +141,22 @@ impl Layer {
                 every: o.every,
             },
             "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color), lean: o.lean.unwrap_or(1.), at: many(o.at) },
+            "letters" => Shape::Letters {
+                base: o.base.unwrap(),
+                stripe: o.stripe.unwrap(),
+                every: o.every.unwrap(),
+                first: o.first.unwrap_or(0.),
+                width: o.width.unwrap_or(0.),
+                lean: o.lean.unwrap_or(0.),
+            },
+            "chevron" => Shape::Chevron {
+                width: o.width.unwrap(),
+                step: o.step.unwrap(),
+                shrink: o.shrink.unwrap(),
+                turn: o.turn.unwrap(),
+                lean: o.lean.unwrap(),
+                color: color(o.color),
+            },
             "glazed" => Shape::Glazed {
                 every: o.every.unwrap(),
                 at: match o.at {
@@ -169,6 +200,7 @@ fn unit(wall: Wall) -> (f64, f64) {
     match wall {
         Wall::Square => (0.2, 0.2),
         Wall::Mosaic => (0.1, 0.1),
+        Wall::Hex => (0.0525, 0.06),
         Wall::Brick => (0.1, 0.2),
         Wall::Course => (0.1, 0.2),
         Wall::Upright => (0.2, 0.1),
@@ -176,7 +208,7 @@ fn unit(wall: Wall) -> (f64, f64) {
         Wall::Panel => (0.6, 1.2),
         Wall::Sheet => (0.72, 1.6),
         Wall::Ribbed => (0.48, 0.48),
-        Wall::Marble => (0.6, 0.6),
+        Wall::Marble | Wall::Folded => (0.6, 0.6),
         Wall::Granite => (0.4, 0.8),
         Wall::Speckle => (0.6, 1.2),
         Wall::Board => (2.7, 0.45),
@@ -354,8 +386,61 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     }
                 }
             }
+            &Shape::Letters { base, stripe, every, first, width, lean } => {
+                let rise = dir * lean;
+                let l = stripe * 4.2;
+                for i in repeats(every) {
+                    // The pale stripe is above the brown one, before it on a rising joint.
+                    let d = centre + (i * every + first) * dir + (floor + base - FOOT) * rise + if rise < 0. { width } else { 0. };
+                    if d - l > a && d + l < z {
+                        let mut tone = Color::default();
+                        tone.set_scalar(shade(floor + base) * light(d));
+                        wall_letters(b, d, face, floor + base, rise, stripe, sign, tone);
+                    }
+                }
+            }
+            &Shape::Chevron { width, step, shrink, turn, lean, color } => {
+                let bend = course(turn);
+                let color = Color::of(color);
+                let levels = [low, (low + bend) / 2., bend, (bend + high) / 2., high];
+                // Both edges are given at the skirting.
+                let stripe = |from: f64, to: f64| {
+                    let edge = |d: f64, h: f64| js::max(a, js::min(z, d + (bend - js::abs(h - bend) - low) * lean * dir));
+                    for lift in levels.windows(2) {
+                        let (u, v) = (lift[0], lift[1]);
+                        let (p, q, r, s) = (edge(from, u), edge(to, u), edge(to, v), edge(from, v));
+                        if q - p + r - s < 0.02 {
+                            continue;
+                        }
+                        let k = shade((u + v) / 2.) * light((p + q) / 2.);
+                        let corners = [b.coord(p, face, u), b.coord(q, face, u), b.coord(r, face, v), b.coord(s, face, v)];
+                        let [p, q, r, s] = corners;
+                        b.quad(mat, p, q, r, s, *color.clone().multiply_scalar(k), tile);
+                    }
+                };
+                let mut reach = 0.;
+                for inward in [1., -1.] {
+                    let end = centre - inward * half;
+                    // Start beyond the end, so the lean leaves no wedge of bare wall.
+                    let mut last = -2. * step;
+                    let mut i = 1.;
+                    while i * shrink < step {
+                        let next = i * step - i * shrink / 2.;
+                        let (p, q) = (end + inward * last, end + inward * next);
+                        stripe(js::min(p, q), js::max(p, q));
+                        last = i * step + i * shrink / 2.;
+                        reach = next;
+                        i += 1.;
+                    }
+                }
+                for d in &boards {
+                    if js::abs(d - centre) < half - reach - step {
+                        stripe(d + 0.5 * dir - width / 2., d + 0.5 * dir + width / 2.);
+                    }
+                }
+            }
             &Shape::Arch { radius, rim, every, rim_color, ref colors } => {
-                let parts = 12.;
+                let parts = 9.;
                 for i in repeats(every) {
                     let d = centre + (i + 0.5) * every * dir;
                     if d - radius - rim < a || d + radius + rim > z {
@@ -367,12 +452,14 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                         let lum = |e: f64, _: f64, y: f64| shade(y) * light(e);
                         let height = |e: f64, _: f64, h: f64| floor + h * js::max(0.001, tall(e));
                         let u = face + lift * sign;
+                        let row = [P(u, 0.), P(u, 0.5), P(u, 1.)];
+                        let points = if lift != 0. { &row[..] } else { &[row[0], row[2]] };
                         for j in js::range(0., parts) {
                             b.sweep_with(
                                 mat,
                                 at(j),
                                 at(j + 1.),
-                                &[P(u, 0.), P(u, 0.5), P(u, 1.)],
+                                points,
                                 tone,
                                 tile,
                                 9.,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
-import {cutting,openBankAt} from '../src/scene/open-bank.ts'
+import {cutting,grassEdge,openBankAt} from '../src/scene/open-bank.ts'
 import {railDecks} from '../src/scene/rail-ground.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {viaduct} from '../src/scene/way.ts'
@@ -62,5 +62,20 @@ test('between Banwol and Sangnoksu only the listed cells lose the parapet',()=>{
     assert.ok(open.length>=4)
     for(const d of open)assert.ok(!parapet(parts(c,d)))
     assert.ok(!openBankAt(c,near(c,'449')+(near(c,'450')-near(c,'449'))/2))
+  }
+})
+
+test('Gyeyang keeps grass beside its roads instead of a parapet, in both directions',()=>{
+  for(const dir of [1,-1]){
+    const c=course(dir,'Ka'),at=near(c,'I110')
+    for(const t of [-450,-250,0]){
+      const k=parts(c,at+dir*t)
+      assert.ok(!parapet(k),`${dir} ${t}`)
+      assert.ok(k.some(([key])=>key==='rail-bank'),`${dir} ${t}`)
+    }
+    assert.ok(parapet(parts(c,at+dir*400)))
+    // The level strip opens and closes without a step.
+    for(const t of [-640,130])assert.ok(grassEdge(c,at+dir*t)<.01)
+    assert.ok(Math.abs(grassEdge(c,at)-3.2)<.01)
   }
 })

@@ -5,6 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {spans} from '../src/scene/bridges.ts'
+import {railDecks} from '../src/scene/rail-ground.ts'
 import {jungangBridge,jungangViaduct} from '../src/scene/jungang.ts'
 
 function route(dir){
@@ -44,14 +45,15 @@ test('the three surviving Yangsu trusses stay south of both running directions',
   assert.deepEqual(paths[0],paths[1])
 })
 
-test('western concrete viaduct stops at the tunnel mouth without a duplicate cycleway',()=>{
+test('the valley west of Ungilsan is a bank with one road under it',()=>{
+  // OSM maps an embankment 390-851 m before the station and no bridge.
   for(const c of routes){
-    const {b,deck,cycle}=structures(c)
-    const {a,b:z}=spans(c).find(q=>(q.mid-at(c,'K129',0))*c.dir<0)
-    assert.ok(jungangBridge(b,a,z))
-    assert.equal(cycle.length,0)
-    assert.ok(deck.length>0)
-    assert.ok(deck.every(o=>!c.tunnel(o.d)&&o.h>0))
+    const station=at(c,'K129',0)
+    assert.ok(spans(c).every(q=>(q.mid-station)*c.dir>0||Math.abs(q.mid-station)>1600))
+    const decks=railDecks(c).map(q=>[q.a,q.z].map(d=>(d-station)*c.dir).sort((a,b)=>a-b))
+    const valley=decks.filter(([a,z])=>z>-1100&&a<-340)
+    assert.equal(valley.length,1)
+    assert.ok(valley[0][1]-valley[0][0]<30&&valley[0][0]<-576&&valley[0][1]>-576,valley[0].join(' '))
   }
 })
 
@@ -70,5 +72,13 @@ test('mapped elevated sections clear the rails on each side of Yangpyeong and Gu
     const d=at(c,'K129',-1280)
     assert.ok(c.tunnel(d))
     assert.equal(jungangViaduct(structures(c).b,d-20,d+20),false)
+  }
+})
+
+test('short mapped bridges on high banks are open underneath',()=>{
+  for(const c of routes)for(const [code,offset] of [['K334',-3707],['K334',1611],['K330',1992],
+    ['K123',910],['K126',352],['K126',690],['K134',1722],['K135',5292],['K137',3211]]){
+    const d=at(c,code,offset)
+    assert.ok(railDecks(c).some(q=>q.a<d&&d<q.z),code+' '+offset)
   }
 })

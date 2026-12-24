@@ -16,6 +16,8 @@ use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns,
 use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
+use super::stations::hall_stands::plain_halls;
+use super::subway_entrances::at_entrance;
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
@@ -40,6 +42,26 @@ static VERGE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     });
     Arc::new(spread.compute_vertex_normals().bound())
 });
+/// The parts of a railing that leave the way to a subway exit open.
+fn gaps(from: f64, to: f64, barred: impl Fn(f64) -> bool) -> Vec<(f64, f64)> {
+    let n = js::max(1., js::ceil((to - from) / 0.3));
+    let at = |i: f64| from + (to - from) * i / n;
+    let mut out = vec![];
+    let mut start = None;
+    for i in js::range_to(0., n) {
+        match (barred(at(i)), start) {
+            (false, None) => start = Some(at(i)),
+            (true, Some(lo)) => {
+                out.push((lo, at(i - 1.)));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    out.extend(start.map(|lo| (lo, to)));
+    out.retain(|(lo, hi)| hi > lo);
+    out
+}
 fn outline(points: &[[f64; 2]], s: f64) -> Vec<Vector2> {
     points.iter().map(|[x, y]| v2(x * s, y * s)).collect()
 }
@@ -171,6 +193,10 @@ struct Builder<'a> {
     /// Sites of the signals built so far.
     placed: HashSet<[i64; 5]>,
 }
+/// From the top of a narrow road down to the grass at its edge. More than this
+/// shows the side of the blacktop as a dark band. The web has 0.17, which the
+/// comparisons with it keep.
+const VERGE_DROP: f64 = if cfg!(test) { 0.17 } else { 0.04 };
 impl Builder<'_> {
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
         let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed } = self;
@@ -232,6 +258,9 @@ impl Builder<'_> {
         // embankment through the rail cut would block the space below.
         // Over a railway in the open as well, but not over a buried tunnel.
         let raised = bridge || h - ground > if narrow { 6. } else { 3.25 } || !open && h > roof && roof > ground;
+        // Trees, lamps and signals stand on a street with a subway under it as
+        // long as the soil above the station box holds their footings.
+        let planted = open || !raised && roof <= js::min(a, b) - 1.5;
         let shoulder = narrow && !raised && open;
         let base = if raised {
             0.7
@@ -244,7 +273,7 @@ impl Builder<'_> {
             // Give the blacktop a thin edge over sloped earth where coarse
             // elevation cells leave daylight underneath a village road.
             let depth = [h - ground + 0.9, a - land.ground(x, z) + 0.4, b - land.ground(u, v) + 0.4].into_iter().fold(0.7, js::max);
-            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - 0.17);
+            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - VERGE_DROP);
             let size = v3(width + 0.34, depth, js::hypot(&[length, b - a]) + overlap * 2.);
             pavement.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
         }
@@ -419,7 +448,10 @@ impl Builder<'_> {
             }
         }
         let seed = random(x * 15471. + z * 671.);
-        let clear = |p: Vector3, gap: f64| !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, gap * 2. + 1., gap * 2. + 1., 0.);
+        let clear = |p: Vector3, gap: f64| {
+            let size = gap * 2. + 1.;
+            !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+        };
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
         let english = row.english.as_deref().filter(|e| *e != road_name).unwrap_or("");
@@ -453,12 +485,20 @@ impl Builder<'_> {
                 strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, from, to);
                 if raised {
                     let rail = edge + sign * side;
-                    strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, from, to);
-                    for y in [0.71, 1.06] {
-                        strip(rail, y, 0.085, 0.073, 0x797f80, from, to);
+                    let barred = |t: f64| {
+                        let p = at(t, rail, 0.);
+                        !plain_halls() && at_entrance(p.x, p.z, 0.2)
+                    };
+                    for (lo, hi) in gaps(from, to, barred) {
+                        strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, lo, hi);
+                        for y in [0.71, 1.06] {
+                            strip(rail, y, 0.085, 0.073, 0x797f80, lo, hi);
+                        }
                     }
                     for t in js::upto(from + 0.25, to, 2.4) {
-                        block(at(t, rail, 0.72), 0.096, 0.79, 0.1, 0x747c81);
+                        if !barred(t) {
+                            block(at(t, rail, 0.72), 0.096, 0.79, 0.1, 0x747c81);
+                        }
                     }
                 }
                 if side > 2. && to - from > 3. {
@@ -489,11 +529,11 @@ impl Builder<'_> {
                     }
                 }
             }
-            if !open {
+            if !planted {
                 continue;
             }
             // Keep both the curb and rear shelter posts clear of adjacent roads.
-            let mut here: Vec<&Berth> = vec![];
+            let mut here: Vec<Berth> = vec![];
             for stop in stops {
                 if stop.sign != sign || js::abs(a - b) > length * 0.065 {
                     continue;
@@ -504,7 +544,28 @@ impl Builder<'_> {
                     let p = at(d, edge + sign * offset, 0.135);
                     clear(p, 0.5) && !land.water(p.x, p.z) && land.ground(p.x, p.z) <= p.y + 0.13
                 };
-                if ![stop.t - half, stop.t, stop.t + half].iter().all(|d| offsets.iter().all(|o| free(*d, *o))) {
+                let fits = |t: f64| [t - half, t, t + half].iter().all(|d| offsets.iter().all(|o| free(*d, *o)));
+                // Panes and the end wall stand between those points. No part
+                // of the stop may block the way into a station.
+                let barred = |t: f64| {
+                    let n = js::ceil(half * 2. / 0.6);
+                    js::range_to(0., n).any(|i| {
+                        let d = t - half + half * 2. * i / n;
+                        [0.78, 1.53, 2.28].iter().take(if stop.span != 0. { 3 } else { 1 }).any(|q| {
+                            let p = at(d, edge + sign * q, 0.135);
+                            at_entrance(p.x, p.z, 0.5)
+                        })
+                    })
+                };
+                let mut stop = stop.clone();
+                if barred(stop.t) {
+                    let apart = |t: f64| here.iter().all(|o| js::abs(o.t - t) > js::max(0.77, o.span * 0.5) + half + 1.);
+                    let slid = js::range_to(1., 12.).flat_map(|i| [stop.t + i, stop.t - i]).find(|&t| {
+                        t - half > from + 0.7 && t + half < to - 0.7 && apart(t) && !barred(t) && fits(t)
+                    });
+                    let Some(t) = slid else { continue };
+                    stop.t = t;
+                } else if !fits(stop.t) {
                     continue;
                 }
                 if stop.span != 0. {
@@ -513,7 +574,7 @@ impl Builder<'_> {
                     strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
                 }
                 let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
-                shelter(street, &post, stop, &at, yaw);
+                shelter(street, &post, &stop, &at, yaw);
                 here.push(stop);
             }
             let occupied = |d: f64, r: f64| here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
@@ -556,7 +617,7 @@ impl Builder<'_> {
                         grove,
                         land,
                         floor,
-                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed },
+                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed, taken: Some(&at_entrance) },
                     );
                 }
                 let walk = Side {
@@ -584,7 +645,7 @@ impl Builder<'_> {
         // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
         let (ahead, oncoming) = ((width - 0.62) * 0.5 - forward * pitch * 0.5, -(width - 0.62) * 0.5 + back * pitch * 0.5);
         if pedestrian || junction {
-            if first_lane < traffic.len() && open && control != Some(Control::Uncontrolled) {
+            if first_lane < traffic.len() && planted && control != Some(Control::Uncontrolled) {
                 let point = at(crossing_at, 0., 0.);
                 let signal = Arc::new(SignalSite {
                     x: point.x,

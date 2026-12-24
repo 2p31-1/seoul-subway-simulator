@@ -2,8 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {Batch,random} from '../src/scene/geometry.ts'
-import {streetTrees} from '../src/scene/street-trees.ts'
+import {streetTree,streetTrees} from '../src/scene/street-trees.ts'
 import {indexStreets} from '../src/scene/street-finish.ts'
+import {atEntrance,entrances} from '../src/scene/subway-entrances.ts'
 
 const terrain={ground:()=>12,water:()=>false,onTrack:()=>false}
 const open={floor:()=>-Infinity}
@@ -62,4 +63,50 @@ test('campus rows use taller crowns, shared meshes and deterministic spacing',()
   assert.equal(a.parts('Seoul bark')[0].count,24)
   assert.equal(a.parts('Street grate')[0].geometry,city.parts('Street grate')[0].geometry)
   for(const {b} of [a,other,city])b.dispose()
+})
+
+test('a street over a buried station keeps its trees, and a shallow box clears them',async t=>{
+  const page=globalThis.document
+  const pen=()=>new Proxy({},{get:(o,k)=>k==='measureText'?()=>({width:10}):k in o?o[k]:()=>pen(),set:(o,k,v)=>(o[k]=v,true)})
+  globalThis.document={createElement:()=>({width:1,height:1,style:{},getContext:pen})}
+  t.after(()=>globalThis.document=page)
+  const {RoadTile}=await import('../src/scene/seoul-roads.ts')
+  const trees=roof=>{
+    const made={},kit={material:n=>made[n]??=new T.MeshStandardMaterial({name:n}),has:()=>true,set(){},keep:x=>x}
+    const course={line:{code:'K3'},track:{}},grove=new Batch(course,kit)
+    const land={ground:()=>12,roadBase:()=>12,water:()=>false,onTrack:()=>false}
+    // Far from every mapped entrance.
+    const row=[90000,90000,90000,90048,12,0,1,1,0,1,0,0]
+    new RoadTile(grove,[row],land,{floor:()=>roof},new T.Scene())
+    const pit=grove.finish().group.children.find(m=>m.material.name==='Street grate')
+    return pit?.count??0
+  }
+  const plain=trees(-Infinity)
+  assert.ok(plain>=6)
+  assert.equal(trees(2),plain)
+  assert.equal(trees(11.2),0)
+})
+
+test('posts and trees stay out of the entrances and the paving before the first step',()=>{
+  for(const e of entrances){
+    assert.ok(atEntrance(e.x,e.z,.3),e.station+' '+e.exit)
+    const reach=e.length/2+1.2
+    assert.ok(atEntrance(e.x-Math.sin(e.yaw)*reach,e.z-Math.cos(e.yaw)*reach,.3),e.station+' '+e.exit)
+  }
+  assert.ok(!atEntrance(90000,90000,1))
+  assert.equal(draw({taken:()=>true}).matrices.length,0)
+  assert.ok(draw({taken:()=>false}).matrices.length>0)
+})
+
+test('the species of a row follows the nearest station with a photograph',()=>{
+  const at=name=>entrances.find(e=>e.station===name)
+  const of=name=>{const e=at(name);return streetTree(e.x,e.z)}
+  for(const name of ['주엽','경마공원','둔촌오륜','새말','구파발','잠원','쌍문','미아사거리','샛강','가오리','삼양사거리','신사','혜화','남태령','정부과천청사','수리산','등촌','신목동','약수','수유','미아','여의도','송산'])
+    assert.ok(at(name)&&of(name),name)
+  assert.equal(of('백석'),undefined)
+  assert.equal(streetTree(90000,90000),undefined)
+  // A metasequoia narrows to its tip, a plane tree is broad at the top.
+  const top=k=>{const p=k.shape.attributes.position;let r=0;for(let i=0;i<p.count;i++)if(p.getY(i)>.99)r=Math.max(r,Math.hypot(p.getX(i),p.getZ(i)));return r}
+  assert.ok(top(of('주엽'))<.1&&top(of('신사'))>.45)
+  for(const k of [of('주엽'),of('신사'),of('수유')])assert.ok(k.foot>2.5&&k.height[0]>k.foot+2)
 })

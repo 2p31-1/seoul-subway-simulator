@@ -19,6 +19,8 @@ pub struct BoardLook {
     /// Line 1 roundel, and whether the names are parted by dots.
     pub roundel: bool,
     pub dots: bool,
+    /// One long board for both tracks of an island.
+    pub joined: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Board {
@@ -36,12 +38,14 @@ type Names = Option<&'static [&'static str]>;
 #[derive(Clone, Copy)]
 struct Row {
     look: BoardLook,
+    /// Another make of board on the trains towards Incheon.
+    down_look: Option<BoardLook>,
     up: Names,
     down: Names,
     /// Other face of an island whose two tracks run the same way.
     far: Option<Far>,
 }
-const BOX: BoardLook = BoardLook { ground: Ground::Blue, boxed: true, roundel: false, dots: false };
+const BOX: BoardLook = BoardLook { ground: Ground::Blue, boxed: true, roundel: false, dots: false, joined: false };
 const DOTS: BoardLook = BoardLook { dots: true, ..BOX };
 const BIG: BoardLook = BoardLook { boxed: false, ..BOX };
 const BIG_ROUNDEL: BoardLook = BoardLook { roundel: true, ..BIG };
@@ -51,7 +55,7 @@ const NAVY_BOX: BoardLook = BoardLook { ground: Ground::Navy, ..BOX };
 const NORTH: &[&str] = &["의정부", "서울", "인천"];
 const CITY: &[&str] = &["구로", "서울", "연천"];
 const SOUTH: &[&str] = &["서울역", "청량리", "광운대"];
-const PLAIN: Row = Row { look: BOX, up: None, down: None, far: None };
+const PLAIN: Row = Row { look: BOX, down_look: None, up: None, down: None, far: None };
 const fn up(look: BoardLook, names: &'static [&'static str]) -> Row {
     Row { look, up: Some(names), ..PLAIN }
 }
@@ -59,10 +63,10 @@ const fn down(look: BoardLook, names: &'static [&'static str]) -> Row {
     Row { look, down: Some(names), ..PLAIN }
 }
 const fn both(look: BoardLook, up: &'static [&'static str], down: &'static [&'static str]) -> Row {
-    Row { look, up: Some(up), down: Some(down), far: None }
+    Row { look, up: Some(up), down: Some(down), ..PLAIN }
 }
 const fn gyeongin(far: Far, look: BoardLook, up: &'static [&'static str]) -> Row {
-    Row { look, up: Some(up), down: None, far: Some(far) }
+    Row { look, up: Some(up), far: Some(far), ..PLAIN }
 }
 fn row(code: &str) -> Row {
     use Far::*;
@@ -89,7 +93,12 @@ fn row(code: &str) -> Row {
         "141" => up(DOTS, &["서울역", "청량리", "소요산"]),
         "142" => up(NAVY, &["연천", "서울역", "구로"]),
         "146" | "150" | "158" => gyeongin(Express, BOX, CITY),
-        "143" | "148" | "152" | "154" | "156" | "160" => gyeongin(Express, DOTS, CITY),
+        "143" | "148" | "152" | "154" | "160" => gyeongin(Express, DOTS, CITY),
+        "156" => Row {
+            down: Some(&["제물포", "인천"]),
+            down_look: Some(BoardLook { joined: true, ..NAVY_BIG }),
+            ..gyeongin(Express, DOTS, CITY)
+        },
         "147" => gyeongin(Pass, BIG_ROUNDEL, &["구로", "서울역", "연천"]),
         "155" => gyeongin(Pass, NAVY_BIG, &["연천", "서울역", "구로"]),
         "159" => gyeongin(Pass, BOX, CITY),
@@ -123,9 +132,14 @@ pub fn roof_names(code: &str) -> bool {
     matches!(
         code,
         "100" | "101" | "103" | "104" | "105" | "106" | "107" | "108" | "109" | "112" | "114" | "115" | "110" | "118" | "121" | "122" | "123"
-            | "143" | "144" | "145" | "146" | "149" | "151" | "153" | "155" | "157" | "159"
-            | "P144" | "P152" | "P157" | "P161" | "P162" | "P164" | "P167" | "P158" | "P171" | "P173" | "P174"
+            | "143" | "144" | "145" | "146" | "149" | "151" | "153" | "154" | "155" | "156" | "152" | "157" | "158" | "159"
+            | "160" | "P144" | "P146" | "P153" | "P154" | "P159" | "P160" | "P152" | "P157" | "P161" | "P162" | "P164" | "P166" | "P167" | "P168" | "P158" | "P171" | "P173" | "P174"
     )
+}
+/// Blue upright name beside the approach: Wolgye (#20242), Uijeongbu (#36074),
+/// Dangjeong (#18867), Osan Univ. (#18868), Seonghwan (#19098), Bongmyeong (#37390).
+pub fn name_blades(code: &str) -> bool {
+    matches!(code, "118" | "110" | "P151" | "P159" | "P166" | "P170")
 }
 pub fn board_english(name: &str) -> &'static str {
     match name {
@@ -148,6 +162,7 @@ pub fn board_english(name: &str) -> &'static str {
         "외대앞" => "Hankuk Univ. of Foreign Studies",
         "광운대" => "Kwangwoon Univ.",
         "부천" => "Bucheon",
+        "제물포" => "Jemulpo",
         "천안" => "Cheonan",
         "신창" => "Sinchang",
         "부평" => "Bupyeong",
@@ -166,6 +181,7 @@ pub fn board_english(name: &str) -> &'static str {
         "서울 급행" => "Seoul Rapid",
         "용산 급행" => "Yongsan Rapid",
         "동인천 급행" => "Dongincheon Rapid",
+        "동인천(특급·급행)" => "Dongincheon (Express · Rapid)",
         "급행열차 통과선" => "Non-Boarding Track(Express Train)",
         _ => "",
     }
@@ -224,6 +240,7 @@ pub fn line1_boards(code: &str, dir: Dir, number: Option<&str>) -> Option<Line1B
         Some(Far::Pass) => Some(Board { names: vec!["급행열차 통과선"], number: track }),
         Some(Far::Express) => {
             let names = match (down, code) {
+                (true, "156") => vec!["동인천(특급·급행)"],
                 (true, _) => vec!["동인천 급행"],
                 (_, "146") => vec!["구로", "용산 급행"],
                 _ => vec!["용산 급행"],
@@ -242,7 +259,7 @@ pub fn line1_boards(code: &str, dir: Dir, number: Option<&str>) -> Option<Line1B
         _ => None,
     };
     let opposite = (!other.is_empty()).then_some(Board { names: other, number: None });
-    Some(Line1Boards { look: row.look, near, opposite, far })
+    Some(Line1Boards { look: row.down_look.filter(|_| down).unwrap_or(row.look), near, opposite, far })
 }
 /// Numbers of Line 1 outside the tunnel between Jongno and Seoul Station.
 fn listed(code: &str) -> bool {

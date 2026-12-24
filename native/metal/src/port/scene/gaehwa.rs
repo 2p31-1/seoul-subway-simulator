@@ -83,6 +83,12 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let steel = survey.beam.unwrap_or(0x9b9e9a);
     let rise = |x: f64| 6.34 - 1.02 * js::pow(x / 4.84, 2.);
+    // The lower tube leaves the eaves with the arch and bows once on each
+    // side of the column, so each frame reads as two flat crescents.
+    let chord = |x: f64| {
+        let u = js::min(1., js::abs(x) / 4.84);
+        5.2 + 0.12 * (1. - u) + 0.2 * js::sin(PI * u)
+    };
     for j in (-6..6).map(f64::from) {
         let x = j * 0.806;
         let h = rise(x);
@@ -105,17 +111,11 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
             let xx = x + 0.806;
             let h = rise(x) - 0.12;
             let y = rise(xx) - 0.12;
-            for k in [0., 0.5] {
-                b.rod(Mat::PAINT, b.coord(d, c + x, h - k), b.coord(d, c + xx, y - k), 0.064, steel, 0.);
+            let (low, next) = (chord(x), chord(xx));
+            let (from, to) = if j % 2. != 0. { (low, y) } else { (h, next) };
+            for (from, to, r) in [(h, y, 0.12), (low, next, 0.12), (from, to, 0.075)] {
+                b.rod(Mat::PAINT, b.coord(d, c + x, from), b.coord(d, c + xx, to), r, steel, 0.);
             }
-            b.rod(
-                Mat::PAINT,
-                b.coord(d, c + x, h - (if j % 2. != 0. { 0.5 } else { 0. })),
-                b.coord(d, c + xx, y - (if j % 2. != 0. { 0. } else { 0.5 })),
-                0.034,
-                steel,
-                0.,
-            );
         }
         if i % 2. == 0. {
             // Round-cornered base in three courses of large cream tiles, with
@@ -142,7 +142,7 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
                 b.rod(Mat::PAINT, b.coord(d, c + s * 0.2, 4.55), b.coord(d, c + s * 3.06, 5.36), 0.116, steel, 0.);
                 b.face(labels.pole, d, c + s * (half + 0.004), f + 1.27, 0.42, 0.56, s * HALF, WHITE, 0.);
                 if i < 16. {
-                    b.pipe(Mat::PAINT, d, at(t + 12.), c + s * 0.34, 5.68, 0.05, steel);
+                    b.pipe(Mat::PAINT, d, at(t + 12.), c + s * 0.34, 5.68, 0.08, steel);
                 }
             }
             if i % 4. == 0. {
