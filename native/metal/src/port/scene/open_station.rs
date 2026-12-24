@@ -510,6 +510,7 @@ pub fn station_doors(
     // The opening reaches further towards the train, which looks at the display
     // from there.
     let opening = display.map(|(d, way)| if way > 0. { [d - 1.55, d + 0.39] } else { [d - 0.39, d + 1.55] });
+    let turned = display.is_some_and(|(_, way)| way < 0.);
     let display = display.map(|(d, _)| d);
     let divide = |k: &Batch, d: f64, x: f64, l: f64| {
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
@@ -541,12 +542,14 @@ pub fn station_doors(
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
                 glaze(b, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                glaze(b, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
-                b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
+                // From the display towards the train that reads it.
+                let at = |x: f64| if turned { lo + x } else { hi - x };
+                glaze(b, if turned { d + 0.377 } else { d - 0.377 }, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                b.box_(Mat::STEEL, at(0.415), pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
-                    b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
+                    b.box_(Mat::STEEL, at(0.415), pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
-                b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
+                b.box_(Mat::STEEL, at(0.046), pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
                 glaze(b, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
@@ -2366,7 +2369,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     let left = side * c.layout_sign(at) * o < 0.;
-                    let arrow = labels.hubs.filter(|_| !screen && (near || !labels.both())).map(|hubs| hubs.near[if left { 0 } else { 1 }]);
+                    let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
+                    let arrow = hubs.filter(|_| !screen).map(|hubs| hubs[if left { 0 } else { 1 }]);
                     b.face(
                         arrow.unwrap_or(sign),
                         at + o * (0.091 + extra),

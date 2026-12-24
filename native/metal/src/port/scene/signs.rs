@@ -146,6 +146,7 @@ struct Across {
     hubs: Option<[SignKey; 2]>,
     led: SignKey,
     near_led: SignKey,
+    pole: SignKey,
 }
 /// Boards that name the hubs ahead on Lines 3 and 4.
 #[derive(Clone, Copy, Debug)]
@@ -320,6 +321,10 @@ impl Signs {
             _ => self.hubs.and_then(|h| h.far),
         }
     }
+    /// The name sheet on the columns, as the passengers of that side read it.
+    pub fn pole_at(&self, near: bool) -> SignKey {
+        if near { self.pole } else { self.across.map_or(self.far_pole, |a| a.pole) }
+    }
     /// The departures over a platform. Only `led`, of the player's train, is live.
     pub fn led_at(&self, near: bool) -> SignKey {
         self.across.map_or(self.led, |a| if near { a.near_led } else { a.led })
@@ -327,7 +332,7 @@ impl Signs {
     /// Hang the boards of the trains on the lane as well.
     pub fn add_lane(&mut self, lane: &Self) {
         let hubs = lane.hubs.map(|h| h.near);
-        self.across = Some(Across { platform: lane.platform, boards: lane.boards, hubs, led: lane.led, near_led: self.led });
+        self.across = Some(Across { platform: lane.platform, boards: lane.boards, hubs, led: lane.led, near_led: self.led, pole: lane.pole });
         self.keys.extend(&lane.keys);
     }
     /// Take what the train on a lane needs from the signs of its own course.

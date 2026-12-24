@@ -1878,7 +1878,8 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64,
     }
 }
 
-fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
+/// `turned`: seen by a train on the opposite road of a shared map.
+fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
     let c = &*b.course;
     let Proportions { roof, side, tube_r, cy } = proportions(c);
     let other = gap_at(c, d);
@@ -1893,7 +1894,17 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
-    if narrow && c.line.code.starts_with("K") {
+    // Trains of both directions see this front, each from its own road.
+    let shared = (c.track.facing.is_some() || c.track.lane.is_some()) && other > 2.;
+    if narrow && shared {
+        // The bore a train does not run through is not built, so it stays dark.
+        let shut = if turned { 0. } else { other };
+        b.box_(Mat::RUBBER, d - out * 0.6, shut, h / 2., 2. * js::min(wall, other / 2.), h + 1., 0.12, 0x090b0d);
+        let pier = other - 2. * wall;
+        if pier > 0.1 {
+            b.box_(Mat::CEMENT, d, other / 2., h / 2., pier, h + 1., 0.5, 0x7f7a74);
+        }
+    } else if narrow && c.line.code.starts_with("K") {
         // The return road enters a bore of its own. Only its dark mouth and the
         // pier between the two are modelled.
         b.box_(Mat::RUBBER, d - out * 0.6, wall + other / 2., h / 2., other, h + 1., 0.12, 0x090b0d);
@@ -1918,9 +1929,13 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
         b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
         b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
     }
-    for side in [-1., 1.] {
-        let x = if side < 0. { -1.82 } else { 1.81 };
-        b.box_(Mat::DIM, d - 0.4, x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
+    // Reflectors beside the track of either direction, on the side its trains come from.
+    let both = c.track.lane.is_some() || c.track.facing.is_some();
+    let beyond = (both && js::abs(other) > 0.1 && other > left - 0.1 && other < right + 0.1).then_some((other, 0.4));
+    for (road, before) in [(0., -0.4)].into_iter().chain(beyond) {
+        for x in [-1.82, 1.81] {
+            b.box_(Mat::DIM, d + before, road + x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
+        }
     }
 }
 
@@ -2442,7 +2457,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if c.closed_circuit() && c.nearest(d).stop.code == "209" {
             continue;
         }
-        portal(b, d, is_tube(c, d), out, f64::INFINITY);
+        portal(b, d, is_tube(c, d), out, f64::INFINITY, false);
     }
     if let Some([from, to]) = yard {
         gwangmyeong_yard::section(b, js::max(a, from), js::min(z, to));
@@ -2481,9 +2496,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
 }
 
 /// `under` is the floor of a hall that runs on over the end of the platform.
-pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>) {
+/// `turned`: for a train on the opposite road.
+pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>, turned: bool) {
     if b.course.tunnel(d) {
-        portal(b, d, is_tube(&b.course, d), 0., under.unwrap_or(f64::INFINITY));
+        portal(b, d, is_tube(&b.course, d), 0., under.unwrap_or(f64::INFINITY), turned);
     }
 }
 
@@ -3071,7 +3087,7 @@ pub mod tests {
             }
             flatten(&c, vec![]);
             let b = Batch::new(&c, &kit, "");
-            gate_of_tunnel(&b, c.length / 2., None);
+            gate_of_tunnel(&b, c.length / 2., None, false);
             Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
         });
     }
