@@ -34,6 +34,8 @@ const STEP: f64 = 2.;
 const WAY: [f64; 2] = [-0.6, 4.3];
 const TRAIN: f64 = 1.6;
 const TILE: f64 = 4.;
+/// 지붕의 장비까지 잰 간선버스의 높이.
+const BUS: f64 = 3.4;
 
 /// 기울지 않은 상자. 앞쪽은 (dx, dz)이다.
 struct Solid {
@@ -187,7 +189,7 @@ impl Solids {
 
 /// 이 차로에서 가장 큰 차. 폭의 반과 높이. 거울은 뺀다.
 fn largest(lane: &TrafficLane) -> [f64; 2] {
-    if lane.bus { [1.25, 3.1] } else { [1., 2.4] }
+    if lane.bus { [1.25, BUS] } else { [1., 2.4] }
 }
 /// 끊긴 토막: 길이, 이름, 다리인지, 양 끝, 양 끝의 높이와 막은 높이.
 type Cut = (f64, Option<Arc<str>>, bool, [f64; 4], [f64; 3]);
@@ -500,7 +502,7 @@ fn traffic_census() {
     }
 }
 
-/// 도로의 폭 전체를 높이 3.1 m까지 채워도 열차 자리에 들어오지 않아야 한다. 같은 높이로
+/// 도로의 폭 전체를 버스 높이까지 채워도 열차 자리에 들어오지 않아야 한다. 같은 높이로
 /// 건너는 길은 따로 센다.
 #[test]
 fn roads_stay_out_of_the_way_of_trains() {
@@ -536,7 +538,7 @@ fn roads_stay_out_of_the_way_of_trains() {
                     let t = (i as f64 + 0.5) / n;
                     let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
                     let half = [r.width / 2. - 0.3, r.length() / n / 2.];
-                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + 3.1], owner: 0 };
+                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + BUS], owner: 0 };
                     let met = meets(&ways, &car);
                     if met.is_empty() {
                         continue;
@@ -618,7 +620,7 @@ fn cars_wait_at_level_crossings_and_then_cross() {
                 flow.vehicles()
                     .filter(|v| {
                         let p = lane_position(v.lane, v.t);
-                        let car = Solid { x: p.x, z: p.z, dx: v.lane.dx, dz: v.lane.dz, half: [1.25, vehicle_half(v.kind)], y: [p.y + 0.25, p.y + 3.1], owner: 0 };
+                        let car = Solid { x: p.x, z: p.z, dx: v.lane.dx, dz: v.lane.dz, half: [1.25, vehicle_half(v.kind)], y: [p.y + 0.25, p.y + BUS], owner: 0 };
                         meets(&ways, &car).iter().any(|w| rails[ways.list[*w as usize].owner].d.is_some())
                     })
                     .count()
@@ -640,7 +642,7 @@ fn cars_wait_at_level_crossings_and_then_cross() {
             println!("{key} 건널목 {site}: 차로 {}, 건넌 차 자리 {crossed}, 닫힌 뒤 비운 때 {:.1}초", lanes.len(), 90. - f64::from(late) * 0.1);
             for v in flow.vehicles().filter(|_| late < 780) {
                 let p = lane_position(v.lane, v.t);
-                let car = Solid { x: p.x, z: p.z, dx: v.lane.dx, dz: v.lane.dz, half: [1.25, vehicle_half(v.kind)], y: [p.y + 0.25, p.y + 3.1], owner: 0 };
+                let car = Solid { x: p.x, z: p.z, dx: v.lane.dx, dz: v.lane.dz, half: [1.25, vehicle_half(v.kind)], y: [p.y + 0.25, p.y + BUS], owner: 0 };
                 if meets(&ways, &car).iter().any(|w| rails[ways.list[*w as usize].owner].d.is_some()) {
                     println!("  남은 차 {:.0},{:.0} 높이 {:.1}, 차로 {:?}, 정지선 {:?}", p.x, p.z, p.y, [v.lane.dx, v.lane.dz], v.lane.stop);
                 }

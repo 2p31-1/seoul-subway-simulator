@@ -7,7 +7,7 @@ use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
 use super::road_layers::{STOREY, beneath, storeys, unjoined};
-use super::road_over::{FLUSH, OVER, SideTracks, under};
+use super::road_over::{FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
@@ -403,10 +403,14 @@ impl RoadGrade {
                 free.then(|| self.tracks.lift(&self.roads[*id], (g.a + g.b) / 2.)).flatten()
             })
             .collect();
-        if lifts.iter().all(Option::is_none) {
+        let tilts: Vec<f64> = ids.iter().zip(&edges).map(|(id, edge)| self.tilt(&self.roads[*id], edge, self.solved[id])).collect();
+        if lifts.iter().all(Option::is_none) && tilts.iter().all(|y| *y == 0.) {
             return;
         }
-        for (edge, lift) in edges.iter_mut().zip(lifts) {
+        for ((edge, lift), tilt) in edges.iter_mut().zip(lifts).zip(tilts) {
+            if tilt > 0. {
+                edge.ends.iter_mut().for_each(|p| p.cap -= tilt);
+            }
             if let Some(y) = lift {
                 for p in &mut edge.ends {
                     (p.floor, p.over) = (js::max(p.floor, y), true);
@@ -414,6 +418,17 @@ impl RoadGrade {
             }
         }
         self.settle(&ids, &edges, &loose);
+    }
+    /// How much lower a sloping road under the line has to lie: the roof of a
+    /// bus reaches past its axles, so on a slope one end of it stands higher.
+    fn tilt(&self, r: &Road, edge: &Edge, g: Grade) -> f64 {
+        let cap = edge.initial.roof - under(&self.course);
+        let held = edge.ends.iter().all(|p| p.fixed.is_none() && p.cap == cap);
+        let lean = (g.b - g.a).abs() / js::max(r.length(), 1.) * ROOF_END - ROOF_ROOM;
+        match held && r.width >= 6. && js::max(g.a, g.b) > cap - lean {
+            true => js::max(0., lean),
+            false => 0.,
+        }
     }
     /// `loose`: ends of roads that meet without sharing a node. They keep to
     /// one level like the rest of the junction.
