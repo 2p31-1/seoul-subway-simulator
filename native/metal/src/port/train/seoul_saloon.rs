@@ -6,7 +6,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
 use crate::train::printing::{PLACARD, SCREEN};
-use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, moulded_seat, saloon_profile, seat_colour, seat_kind};
+use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
 use crate::train::saloon_seats::{maternity_mark, shaped_bench};
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
@@ -286,7 +286,15 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
     a = seats[0].z - seats[0].pitch / 2.;
     b = seats[(count - 1.) as usize].z + seats[(count - 1.) as usize].pitch / 2.;
     let x = |d: f64| s * (half - d);
-    let back = if priority { plan.priority } else { plan.seat };
+    let back = if priority {
+        plan.priority
+    } else if f.code == "K3" && maternity_seat(&plan, s, mid, 0.) {
+        // The bank with the pink ends is pale blue between them.
+        // https://transphoto.org/photo/1871748/ (set 316, February 2022)
+        rgb(0x9db1e0)
+    } else {
+        plan.seat
+    };
     let frame = |z: f64, h: f64, d: f64| [x(d), y + h, z];
     // Suspended steel seat beams and the recessed equipment grille.
     m.box_(RAIL, rgb(0x66696b), frame(mid, 0.315, 0.36), [0.435, 0.071, b - a]);
