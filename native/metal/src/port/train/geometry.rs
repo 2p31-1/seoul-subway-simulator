@@ -243,37 +243,6 @@ impl CoachMesh {
         draw();
         self.front.set(false);
     }
-    /// How much has been drawn so far, for `line_inside`.
-    pub fn mark(&self) -> usize {
-        self.data[0].borrow().indices.len()
-    }
-    /// Lining behind the painted shell drawn since `from`, so that the livery
-    /// does not show in the cab. Copies the large painted faces above `low`,
-    /// 14 mm towards the middle of a car `half` wide on either side. The black
-    /// surrounds of the glass are the same on both sides and stay as they are.
-    pub fn line_inside(&self, from: usize, low: f64, half: f64, color: f64) {
-        const GAP: f32 = 0.014;
-        let finishes = [PAINT, ALLOY].map(|f| Skin::new(0., f, [0., 0.], false).finish);
-        let skin = Skin::new(color, LINING, [0., 0.], false).vertex([0.; 3], [0.; 3], BLANK_UV, 1.);
-        let narrow = 1. - GAP / half as f32;
-        let pack = &mut *self.data[0].borrow_mut();
-        let faces: Vec<[u32; 3]> = pack.indices[from..].chunks_exact(3).map(|t| [t[0], t[2], t[1]]).collect();
-        for face in faces {
-            let corners = face.map(|i| pack.vertices[i as usize]);
-            let far = |a: usize, b: usize| (0..3).map(|k| (corners[a].position[k] - corners[b].position[k]).powi(2)).sum::<f32>();
-            let large = far(0, 1).max(far(1, 2)).max(far(2, 0)) > 0.07 * 0.07;
-            let painted = finishes.contains(&corners[0].finish) && corners[0].color[..3].iter().any(|c| *c > 18);
-            if !large || !painted || corners.iter().any(|v| f64::from(v.position[1]) < low) {
-                continue;
-            }
-            for v in corners {
-                let [x, y, z] = v.position;
-                let normal = v.normal.map(|n| n.saturating_neg());
-                pack.indices.push(pack.vertices.len() as u32);
-                pack.vertices.push(CoachVertex { position: [x * narrow, y, z - GAP * z.signum()], normal, ..skin });
-            }
-        }
-    }
     /// The finished buffers. The mesh is empty afterwards.
     pub fn take(&self) -> CoachBuffers {
         let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| {
@@ -548,6 +517,37 @@ impl CoachMesh {
             for j in 0..cv {
                 let (a, b, c1, d) = (&grid[i], &grid[i + 1], &normals[i], &normals[i + 1]);
                 self.quad(f, c, a[j], b[j], b[j + 1], a[j + 1], None, Some(&[c1[j], d[j], d[j + 1], c1[j + 1]]), None)
+            }
+        }
+    }
+    /// How much has been drawn so far, for `line_inside`.
+    pub fn mark(&self) -> usize {
+        self.data[0].borrow().indices.len()
+    }
+    /// Lining behind the painted shell drawn since `from`, so that the livery
+    /// does not show in the cab. Copies the large painted faces above `low`,
+    /// 14 mm towards the middle of a car `half` wide on either side. The black
+    /// surrounds of the glass are the same on both sides and stay as they are.
+    pub fn line_inside(&self, from: usize, low: f64, half: f64, color: f64) {
+        const GAP: f32 = 0.014;
+        let finishes = [PAINT, ALLOY].map(|f| Skin::new(0., f, [0., 0.], false).finish);
+        let skin = Skin::new(color, LINING, [0., 0.], false).vertex([0.; 3], [0.; 3], BLANK_UV, 1.);
+        let narrow = 1. - GAP / half as f32;
+        let pack = &mut *self.data[0].borrow_mut();
+        let faces: Vec<[u32; 3]> = pack.indices[from..].chunks_exact(3).map(|t| [t[0], t[2], t[1]]).collect();
+        for face in faces {
+            let corners = face.map(|i| pack.vertices[i as usize]);
+            let far = |a: usize, b: usize| (0..3).map(|k| (corners[a].position[k] - corners[b].position[k]).powi(2)).sum::<f32>();
+            let large = far(0, 1).max(far(1, 2)).max(far(2, 0)) > 0.07 * 0.07;
+            let painted = finishes.contains(&corners[0].finish) && corners[0].color[..3].iter().any(|c| *c > 18);
+            if !large || !painted || corners.iter().any(|v| f64::from(v.position[1]) < low) {
+                continue;
+            }
+            for v in corners {
+                let [x, y, z] = v.position;
+                let normal = v.normal.map(|n| n.saturating_neg());
+                pack.indices.push(pack.vertices.len() as u32);
+                pack.vertices.push(CoachVertex { position: [x * narrow, y, z - GAP * z.signum()], normal, ..skin });
             }
         }
     }

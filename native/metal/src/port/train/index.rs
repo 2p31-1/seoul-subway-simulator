@@ -194,6 +194,8 @@ pub struct Train {
     pub selected: Option<usize>,
     distant: bool,
     layout: HandleLayout,
+    /// Whether the cover of the desk is up. None before the first frame.
+    desk_open: Option<bool>,
     first_card: Option<f64>,
     /// Draws of the plain body of each car, hidden while its saloon shows.
     bodies: Vec<Range<usize>>,
@@ -206,8 +208,6 @@ pub struct Train {
     interiors: [Vec<Mat>; 3],
     last_time: Option<f64>,
     last_speed: f64,
-    /// Whether the cover of the desk is up. None before the first frame.
-    desk_open: Option<bool>,
 }
 /// The set that runs a service. `code` may name a branch, such as K2S.
 pub fn train_spec(code: &str, destination: &str, stops: &[StopLabel], run: &RunLabels) -> TrainSpec {
@@ -291,6 +291,7 @@ pub fn make_train(
         selected: None,
         distant,
         layout: handle_layout(&f.code, Some(&f.number)),
+        desk_open: None,
         first_card,
         bodies,
         places: vec![Matrix4::new(); cars],
@@ -300,7 +301,6 @@ pub fn make_train(
         interiors: Default::default(),
         last_time: None,
         last_speed: 0.,
-        desk_open: None,
         coatings,
         spec,
     }
@@ -318,17 +318,22 @@ pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
             model.node(car, lever(f, layout, 0., brake));
         }
         if has_cover(f) {
-            for shut in [false, true] {
-                let node = model.node(car, Matrix4::new());
-                let m = CoachMesh::new(true, false, false);
-                driver_cab(&m, f, &car_space(f, true), shut);
-                add(&mut model, node, keys, &parts(m.take()), false);
+            for _ in [DESK, COVER] {
+                model.node(car, Matrix4::new());
             }
         }
     }
     let facing = facing(&mut model, car, role == Role::Rear);
     add(&mut model, facing, keys, &parts(body_of(f, role, true, false, !(lead && has_cover(f)))), false);
     if lead {
+        // After the body: the body is the first draw of every saloon.
+        if has_cover(f) {
+            for (node, shut) in [(DESK, false), (COVER, true)] {
+                let m = CoachMesh::new(true, false, false);
+                driver_cab(&m, f, &car_space(f, true), shut);
+                add(&mut model, node, keys, &parts(m.take()), false);
+            }
+        }
         let grip = |draw: &dyn Fn(&CoachMesh)| {
             let m = CoachMesh::new(true, false, false);
             draw(&m);

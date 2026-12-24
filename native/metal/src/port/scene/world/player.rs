@@ -2,7 +2,7 @@
 //! riders, and the soft shadows beneath it.
 use super::build::Builder;
 use super::state;
-use super::view::{Body, Mode, View};
+use super::view::{Body, View};
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, PlaneGeometry, Vector3, v3};
 use crate::lines::{Network, clamp};
@@ -11,6 +11,7 @@ use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::derailment::Pose;
 use crate::scene::passengers::{Carriage, Coaches, Passengers};
 use crate::scene::train_contact::{Bounds, Coach, Player as Moving};
+use crate::scene::world::view::Mode;
 use crate::seoul::dispatch::Dispatch;
 use crate::simulation::Simulation;
 use crate::train::automated::open_end;
