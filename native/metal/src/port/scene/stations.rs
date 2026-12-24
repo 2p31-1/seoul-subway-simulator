@@ -43,6 +43,7 @@ pub mod nine_ceiling;
 pub mod nine_desk;
 pub mod nine_late;
 pub mod floor_hue;
+pub mod gayang_shaft;
 pub mod nine_relief;
 pub mod nine_sheet;
 pub mod nine_exits;

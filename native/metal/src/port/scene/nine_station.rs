@@ -1279,6 +1279,10 @@ pub fn nine_station(
                                     b.box_(Mat::RUBBER, q, x + 0.262 * side, f + h, 0.006, 0.011, 1.67, 0x3e3937);
                                 }
                             }
+                            // Letters on both flanks: photo 35212.
+                            if code == 914. && !WEB_LOOK {
+                                hi_seoul(b, q, x, f + 0.23, 0.267);
+                            }
                         }
                     }
                 } else if island {
