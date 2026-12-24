@@ -12,6 +12,7 @@ use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
+    around::{Neighbours, around, through},
     audio::{Hearing, Listener},
     course::Course,
     game::{Effect, Game, KeyPress, Scene, Stage},
@@ -26,7 +27,12 @@ use seoul_port::{
     session::Pick,
     simulation::{self, Cause, Mode, Simulation},
 };
-use seoul_render::{frame::Frame, gate::Gate, grade::Step, scene::Renderer};
+use seoul_render::{
+    frame::Frame,
+    gate::Gate,
+    grade::Step,
+    scene::{Renderer, Stats},
+};
 use seoul_ui::{
     core,
     desk::Window,
@@ -136,8 +142,7 @@ pub struct Native {
     /// comparisons.
     pub steady: bool,
     pace: Pace,
-    /// What the frame counter of a phone shows below the sound's line.
-    pub reading: String,
+    neighbours: Neighbours,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
     /// How long the last scene took, see `Scenery`.
@@ -163,7 +168,7 @@ fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> B
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, step: Step, window: &Window) {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
     let (width, height) = buffer_size(w, h, scale, quality, step.scale);
     let probe = match world.lighting.reflection {
@@ -184,7 +189,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         low: quality == Quality::Low,
         grade: step.grade,
     };
-    renderer.frame(&frame, pixels(window));
+    renderer.frame(&frame, pixels(window))
 }
 
 impl Job {
@@ -224,7 +229,8 @@ impl Native {
     /// `public` is the folder with data/, art/ and materials/. `settings` is
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
-        let session = Session::new(public, settings, window)?;
+        let mut session = Session::new(public, settings, window)?;
+        session.about = about::app();
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
         Ok(Self {
@@ -254,7 +260,7 @@ impl Native {
             quality: Quality::Auto,
             steady: false,
             pace: Pace::default(),
-            reading: String::new(),
+            neighbours: Neighbours::default(),
             complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
@@ -610,17 +616,15 @@ impl Native {
         }
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
-        draw(renderer, world, &game.sim, quality, step, &self.window);
+        let made = draw(renderer, world, &game.sim, quality, step, &self.window);
         self.drawn += 1;
-        if !game.preferences.fps {
-            self.reading.clear();
-            self.session.note.clear();
-        } else if cfg!(target_os = "ios") {
-            if let Some(text) = self.pace.text(adapts, renderer.size()) {
-                self.reading = text;
-            }
-        } else if !self.steady && let Some(text) = self.pace.short(adapts) {
-            self.session.note = text;
+        if !game.preferences.debug {
+            self.session.debug.clear();
+        } else if !self.steady
+            && let Some(mut lines) = self.pace.lines(adapts, renderer.size())
+        {
+            lines.push(format!("그리기 {} · 삼각형 {:.2}백만", made.draws, made.triangles as f64 / 1e6));
+            self.session.debug = lines;
         }
     }
     fn hearing(&self) -> Option<Hearing> {
@@ -635,10 +639,11 @@ impl Native {
                 _ => Listener::Exterior,
             },
             paused: game.stage != Stage::On && !(game.stage == Stage::Finish && game.sim.derailment.is_some()),
-            volume: if p.muted { 0. } else { p.volume * world.view.audibility() },
+            volume: if p.muted { 0. } else { p.volume * world.view.audibility() * through(&game.sim.course, &world.view) },
             rate: game.rate,
             car: world.view.listener_car(),
-            passing: world.others.traffic.distance,
+            // On foot it is one of the `Neighbours`.
+            passing: if world.view.flying() { f64::INFINITY } else { world.others.traffic.distance },
             after: game.after,
             quiet: p.quiet_derail,
         })
@@ -647,6 +652,15 @@ impl Native {
         if let (Some(hearing), Some(game), Some(sound)) = (self.hearing(), self.session.game(), &mut self.sound) {
             sound.set_old_chime(game.preferences.old_chime);
             sound.set_captions(game.preferences.captions, self.now / 1000.);
+            if let Some(world) = &self.world {
+                let p = &game.preferences;
+                let mut place = around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume }, world.screens());
+                if game.sim.derailment.is_none() {
+                    let others = &world.others;
+                    place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed, world.screens());
+                }
+                sound.around(place);
+            }
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
     }
@@ -790,7 +804,7 @@ mod tests {
     #[test]
     #[ignore = "measures"]
     fn a_derailment_costs_little() {
-        let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public"));
+        let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets"));
         let window = Window { width: 402., height: 874., scale: 3. };
         let screen = Screen::new(SurfaceSource::Offscreen, (1206, 2622)).unwrap();
         let mut game = Native::new(public, "{}", window, screen.device.clone(), screen.queue.clone(), None).unwrap();

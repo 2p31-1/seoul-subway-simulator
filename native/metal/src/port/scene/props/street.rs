@@ -479,7 +479,8 @@ pub fn litter(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Litter
         }
         Recycling => {
             recycling(b, p, yaw, seed, lod);
-            v3(0.550, 0.532, 0.385)
+            // With the tape ends and the label on the front.
+            v3(0.552, 0.532, 0.386)
         }
         FoodBin => {
             food_bin(b, p, yaw, seed, lod);

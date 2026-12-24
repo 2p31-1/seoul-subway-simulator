@@ -285,8 +285,8 @@ class RailStrip{
   // as the detailed junction, including the non-monotonic triangle.
   private guro(out:Ribbons,a:number,b:number,width:number){
     const j=this.fork
-    if(!j||a>=j.b||b<=j.a)return
-    const {roads,clear}=guroJunctionLayout(this.c,j)
+    if(!j)return
+    const {roads:fork,beyond,clear}=guroJunctionLayout(this.c,j),roads=a>=j.b||b<=j.a?beyond:[...fork,...beyond]
     for(const {id,nodes} of roads){
       if(id===j.player)continue
       for(let i=1;i<nodes.length;i++){

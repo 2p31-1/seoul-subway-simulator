@@ -289,7 +289,6 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
             for k in [-1., 1.] {
                 b.box_(Mat::LAMP, d - 0.5 + k * 0.052, m, h - 0.052, 1.35, 0.034, 0.041, 0xfffeef);
             }
-            b.face(Mat::REFLECTION, d - 0.5, m, f + 0.025, 1.37, 0.206, 0., 0xdde8e5, -HALF);
         }
         for s in [-1., 1.] {
             if i % 2. == 0. {

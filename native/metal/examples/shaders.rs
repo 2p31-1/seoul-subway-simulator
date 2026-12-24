@@ -57,7 +57,7 @@ fn run() -> Result<(), String> {
     let [scenes, list] = &args[..] else { return Err("shaders scenes.json warm.json [--check]".into()) };
     let text = std::fs::read_to_string(scenes).map_err(|e| format!("{scenes}: {e}"))?;
     let scenes: Vec<serde_json::Value> = serde_json::from_str(&text).map_err(|e| format!("{scenes}: {e}"))?;
-    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../public");
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
     set_source_dir(public.to_str().ok_or("public 경로")?);
     let list = Path::new(list);
     let hold = std::env::var_os("MOTION_HOLD").map(PathBuf::from);

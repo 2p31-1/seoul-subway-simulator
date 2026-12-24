@@ -19,7 +19,7 @@ pub fn truth(v: bool) -> f64 {
     if v { 1. } else { 0. }
 }
 fn data(file: &str) -> Vec<u8> {
-    std::fs::read(format!("{}/../../../../public/data/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    std::fs::read(format!("{}/../../../assets/data/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
 fn calls(v: &Value) -> impl Iterator<Item = (usize, &Value)> {
     v.list().iter().map(|e| (e[0].text().parse().unwrap(), &e[1]))

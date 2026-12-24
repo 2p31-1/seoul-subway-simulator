@@ -18,7 +18,7 @@ import rasterio as rio
 
 from satellite import cache, fetch, size
 
-data = Path('public/data')
+data = Path('native/assets/data')
 
 
 def missing_tiles():

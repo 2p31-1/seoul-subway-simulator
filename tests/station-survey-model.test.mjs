@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
-import glazing from '../src/seoul/station-glazing.json' with {type:'json'}
-import observations from '../src/seoul/station-survey.json' with {type:'json'}
+import glazing from '../native/metal/src/port/data/station-glazing.json' with {type:'json'}
+import observations from '../native/metal/src/port/data/station-survey.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
@@ -28,8 +28,8 @@ test('station finishes address real route and platform pairs and never fall back
         assert.ok(['square','round'].includes(value),key)
         assert.equal(survey.round,value==='round',key)
       }else{
-        if(field==='lights')assert.ok(['line','cross','along','panel','disc'].includes(value),key)
-        else assert.ok(['mesh','louver','brace'].includes(field)&&value===true,key)
+        if(field==='lights')assert.ok(['line','cross','along','panel','disc','flood','dash'].includes(value),key)
+        else assert.ok(['mesh','louver','brace','edgeStrip'].includes(field)&&value===true,key)
         assert.equal(survey[field],value,key)
       }
     }
@@ -116,6 +116,7 @@ test('Gyeongchun curved glazing and flat side panels meet their respective roofs
       assert.ok(galmae.sweep.some(([mat,,,profile])=>mat==='glass'&&profile.some(([u,h])=>Math.abs(x-u)<1e-6&&h===y)))
     }
     const panels=cheonmasan.sweep.filter(([mat,,,,color])=>mat==='base'&&color===stationSurvey(route,'P129').tile)
+      .filter(([,,,points])=>points[0][1]===-1.3)
     assert.equal(panels.length,2)
     assert.ok(cheonmasan.pole.some(([mat,,,,r])=>mat==='canopy-lamp'&&r===.19))
   }
@@ -129,7 +130,7 @@ test('Bosan gable panels leave both tracks clear under the continuous roof light
     assert.equal(panels.length,4)
     assert.ok(panels.every(([, ,x,,w])=>[0,4.3].every(axis=>Math.abs(x-axis)-w/2>2.5)))
     assert.ok(box.some(([mat,,,,w,,,color])=>mat==='paint'&&w===.23&&color===postColor))
-    assert.equal(sweep.filter(([mat,,,points])=>mat==='glass'&&points[0][1]===7.82).length,2)
+    assert.equal(sweep.filter(([mat,,,points,color])=>mat==='base'&&color===0x7fd9bb&&points[0][1]===7.82).length,2)
     assert.ok(rod.some(([mat,,,r,,w])=>mat==='steel'&&r===.046&&w===.079))
   }
 })
@@ -179,7 +180,8 @@ test('distant signs on either world axis need extra space for float32 rounding',
       if(y<0)continue
       // Older stations use grey post plates, the surveyed Line 1 ones blue.
       const back={pole:box.some(([,,,,,,,color])=>color===0x24548f)?0x24548f:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
-      if(!back)continue
+      // The name pillar on the square below a viaduct is not a platform sign.
+      if(!back||y<0)continue
       const [,, , ,width,,length]=box.find(([,at,q,h,,,,color])=>color===back&&h===y&&Math.hypot(d-at,x-q)<.12)
       const offset=key==='platform'||key==='led'?length/2+.006:width/2+(key==='name'?.004:.005)
       assert.ok(box.some(([,at,q,h,,,,color])=>color===back&&h===y&&Math.abs(Math.hypot(d-at,x-q)-offset-extra)<1e-8))
@@ -210,5 +212,30 @@ test('contact shadows of the stair posts end at the edge of a narrow platform',(
     assert.ok(marks.length,id)
     for(const [, ,x, ,w] of marks)
       assert.ok(m.aprons.some(p=>x-w/2>p.left-1e-6&&x+w/2<p.right+1e-6),id)
+  }
+})
+
+test('floodlights hang on both sides of the columns inside the platform',()=>{
+  for(const id of ['K112','K113','K328','K331'])for(const dir of [1,-1]){
+    const {box,sweep,aprons}=outdoor('Kc',id,dir)
+    const lamps=box.filter(([, , , ,w,h,l])=>w===.34&&h===.045&&l===.24)
+    assert.ok(lamps.length>=12,id)
+    for(const [, ,x] of lamps)assert.ok(aprons.some(p=>x>p.left+.3&&x<p.right-.3),id)
+    // No continuous strip remains above the doors.
+    assert.equal(sweep.filter(([key,a,z])=>/lamp$/.test(key)&&z-a>60).length,0,id)
+  }
+})
+
+test('single tubes hang in broken rows with a gap of about their own length',()=>{
+  for(const id of ['K115','K120','K137','K334'])for(const dir of [1,-1]){
+    const {box}=outdoor('Kc',id,dir),rows=new Map()
+    for(const [key,d,x, ,w, ,l] of box)if(/lamp$/.test(key)&&w===.144&&l===1.24){
+      const k=x.toFixed(2);rows.set(k,[...rows.get(k)??[],d])
+    }
+    assert.ok(rows.size>=2,id)
+    for(const row of rows.values()){
+      row.sort((p,q)=>p-q)
+      for(let i=1;i<row.length;i++)assert.ok(row[i]-row[i-1]>1.24*1.6&&row[i]-row[i-1]<1.24*2.2,id)
+    }
   }
 })

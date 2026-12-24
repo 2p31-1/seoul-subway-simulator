@@ -1,9 +1,11 @@
 //! src/scene/stations/house-parts.ts
+use crate::canvas::{canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::{self, Batch, HALF};
 use std::cell::Cell;
+use std::sync::Arc;
 
 /// Where a building stands. Local metres: u along the track, v from the
 /// footprint's centre away from the track, y above the forecourt.
@@ -60,6 +62,24 @@ impl Site<'_> {
         self.b.face(key, d, self.q + self.s * v, self.base - self.rail + y, w, h, yaw, geometry::WHITE, 0.);
     }
 }
+/// What the shared parts draw into: a site, or its mirror image.
+#[allow(clippy::too_many_arguments)]
+pub trait Plan {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32);
+    fn quad(&self, color: u32, p: &[Spot]);
+    fn rod(&self, e: Spot, f: Spot, r: f64, color: u32);
+}
+impl Plan for Site<'_> {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
+        Site::box_(self, key, u, v, y, along, deep, high, color);
+    }
+    fn quad(&self, color: u32, p: &[Spot]) {
+        Site::quad(self, color, p);
+    }
+    fn rod(&self, e: Spot, f: Spot, r: f64, color: u32) {
+        Site::rod(self, e, f, r, color);
+    }
+}
 #[derive(Clone, Copy, PartialEq)]
 pub enum Axis {
     U,
@@ -67,10 +87,40 @@ pub enum Axis {
 }
 pub const GABLE: u32 = 0xd9a04a;
 pub const RAFTER: [u32; 2] = [0x8f5c1d, 0xd8962e];
+/// Rows of cover tiles across one quad of a roof.
+const ROWS: f64 = 3.;
+/// Fired roof tiles: a round cover tile between two hollow ones. The picture is
+/// one row wide, 0.3 m (an estimate). Smaller copies of it melt into one
+/// grey, so a roof far off has no stripes.
+fn roof_clay(kit: &Surfaces) -> Mat {
+    let key = mat("roof-clay");
+    if !kit.has(key) {
+        let map = Some(Arc::new(canvas_map(128., 128., |p, w, h| {
+            let shade = |x: f64| {
+                // Offset from the crown of the cover tile, which is half the row.
+                let k = js::abs(x / w - 0.5) / 0.25;
+                if k < 1. { 74. + 44. * js::sqrt(1. - k * k) } else { 46. + 24. * (k - 1.) }
+            };
+            for i in 0..128 {
+                let v = js::round(shade(i as f64 + 0.5)) as u32;
+                p.set_fill_style(hex(v << 16 | (v + 3) << 8 | (v + 8)));
+                p.fill_rect(i as f64, 0., 1., h);
+            }
+            // Each tile laps over the one below.
+            p.set_fill_style(css("#15171a70"));
+            p.fill_rect(w * 0.25, 0., w * 0.5, 6.);
+            p.fill_rect(0., h * 0.5, w * 0.25, 6.);
+            p.fill_rect(w * 0.75, h * 0.5, w * 0.25, 6.);
+        }).repeating()));
+        kit.set("roof-clay", Material { map: map.clone(), bump_map: map, bump_scale: 0.03, roughness: 0.78, ..Material::standard() });
+    }
+    key
+}
 // A tiled hip-and-gable roof with lifted corners, its ridge along `axis`.
 #[allow(clippy::too_many_arguments)]
 pub fn tiled(s: &Site, cu: f64, cv: f64, a: f64, b: f64, eave: f64, ridge: f64, axis: Axis, gable: u32, rafter: [u32; 2]) {
     let hip = 0.44;
+    let clay = roof_clay(&s.b.kit);
     let put = |x: f64, y: f64, h: f64| if axis == Axis::U { [cu + x, cv + y, h] } else { [cu + y, cv + x, h] };
     let rise = |t: f64| eave + (ridge - eave) * (0.6 * t + 0.4 * t * t);
     let lift = |k: f64, t: f64| 0.62 * js::pow(js::abs(k), 5.) * js::pow(1. - t, 2.);
@@ -82,14 +132,15 @@ pub fn tiled(s: &Site, cu: f64, cv: f64, a: f64, b: f64, eave: f64, ridge: f64, 
                 let q = 2. * (i + 1.) / columns - 1.;
                 let t = steps[(j - 1.) as usize];
                 let v = steps[j as usize];
-                s.quad(if i % 2. != 0. { 0x3d4045 } else { 0x565a60 }, &[place(p, t), place(q, t), place(q, v), place(p, v)]);
+                let [e, f, g, h] = [place(p, t), place(q, t), place(q, v), place(p, v)].map(|c| s.at(c));
+                s.b.quad(clay, e, f, g, h, 0xffffff, js::max(0.01, e.distance_to(f) / ROWS));
             }
         }
     };
     let slope = [0., 1., 2., 3., 4., 5.].map(|j| j / 5.);
     let low = [0., hip / 2., hip];
-    let long = 2. * js::round(2. * a / 0.8 / 2.) + 1.;
-    let short = 2. * js::round(2. * b / 0.8 / 2.) + 1.;
+    let long = js::round(2. * a / ROWS / 0.3);
+    let short = js::round(2. * b / ROWS / 0.3);
     for o in [-1., 1.] {
         tiles(long, &slope, &|k, t| put(k * reach(t), o * b * (1. - t), rise(t) + lift(k, t)));
         tiles(short, &low, &|k, t| put(o * reach(t), k * b * (1. - t), rise(t) + lift(k, t)));
@@ -135,14 +186,14 @@ pub const WHITE: u32 = 0xecece8;
 pub const PALE: u32 = 0xdcdfdf;
 pub const SLATE: u32 = 0x8fa3a8;
 /// Panel joints on a wall facing away from the tracks.
-pub fn joints(s: &Site, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64) {
+pub fn joints(s: &impl Plan, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64) {
     for y in js::upto(lo + pitch, hi - 0.2, pitch) {
         s.box_(Mat::BASE, u, v, y, along, 0.03, 0.035, 0xa9adad);
     }
 }
 /// Glazed front with white mullions, as an opaque reflective tint.
 #[allow(clippy::too_many_arguments)]
-pub fn glazed(s: &Site, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, tint: u32) {
+pub fn glazed(s: &impl Plan, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, tint: u32) {
     s.box_(Mat::PAINT, u, v, (lo + hi) / 2., along, 0.12, hi - lo, tint);
     let n = js::max(1., js::round(along / pitch));
     for i in js::range_to(0., n) {

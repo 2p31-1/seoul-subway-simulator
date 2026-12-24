@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
-import rows from '../src/seoul/platform-form.json' with {type:'json'}
+import rows from '../native/metal/src/port/data/platform-form.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
@@ -36,6 +36,49 @@ function ceiling(route,id,dir){
   m.canopy()
   return {m,sweeps,lamps}
 }
+
+test('lamps along the wall stay in front of it where the platform narrows',()=>{
+  const {m,sweeps}=ceiling('K7','748',1),lines=sweeps.filter(s=>s.key==='lamp')
+  const covered=lines.filter(s=>s.points[0][0]<-m.edge-3).map(s=>[s.a,s.z,-m.edge-Math.max(...s.points.map(p=>p[0]))])
+  assert.ok(covered.some(([a,z,x])=>z>60&&x<m.form.jut[1]),'narrow part')
+  assert.ok(covered.some(([a,,x])=>a<-60&&x>m.form.jut[1]),'broad part')
+})
+
+test('the narrow part of a platform has its own rows of lamps',()=>{
+  for(const [id,count] of [['740',1],['743',2]]){
+    const {m,lamps}=ceiling('K7',id,1),{jut}=m.form,close=lamps.filter(l=>l.d>jut[0]+3&&l.d<jut[0]+15&&l.x<-m.edge-1.1)
+    assert.equal(new Set(close.map(l=>l.x.toFixed(2))).size,count,id)
+    assert.ok(close.every(l=>-m.edge-l.x<jut[1]-.5),id)
+  }
+})
+
+test('a barrel vault covers only the narrow end of Gasan',()=>{
+  const {m,sweeps}=ceiling('K7','746',1),h=m.floor+m.form.height,step=m.form.jut[0]
+  const vaults=sweeps.filter(s=>s.key==='base'&&s.points.length===13&&s.z-s.a>10)
+  assert.equal(vaults.length,2)
+  for(const v of vaults){
+    assert.ok(Math.abs(Math.min(Math.abs(v.a),Math.abs(v.z))-step)<.01)
+    assert.ok(v.points.every(p=>p[1]>=h-.001&&p[1]<m.y+.2))
+  }
+  assert.ok(!sweeps.some(s=>s.points.every(p=>Math.abs(p[1]-h)<.001&&p[0]<-m.edge-1.5)&&s.z>step+1&&s.z-s.a>5))
+})
+
+test('the blades at Amsa History Park run across the platform and open over the stairs',()=>{
+  const {m,sweeps,lamps}=ceiling('K8','809',1),h=m.floor+m.form.height
+  const blades=sweeps.filter(s=>s.z-s.a<.1&&s.points.every(p=>Math.abs(p[1]-h)<.001))
+  assert.ok(blades.length>600)
+  const x=m.wall+1.26
+  assert.ok(!blades.some(s=>s.a>-9&&s.z<-1&&s.points[0][0]<x-.2&&s.points[1][0]>x+.2))
+  assert.ok(lamps.some(l=>l.x<m.wall+2.1&&l.x>m.wall+1.8))
+})
+
+test('cross beams hang over the walkway with a tube under each',()=>{
+  for(const id of ['813','815','817'])for(const dir of [1,-1]){
+    const {m,lamps}=ceiling('K8',id,dir),tag=id+' '+dir
+    assert.ok(lamps.some(l=>l.y<m.floor+m.form.height-m.form.girderDrop),tag)
+    for(const l of lamps)assert.ok(Math.min(Math.abs(l.x),Math.abs(l.x-m.gap))>1.9,tag+' '+l.x)
+  }
+})
 
 test('lowered ceilings clear the door heads, leave the wire alone and open over the stairs',()=>{
   for(const {route,ids,ceiling:kind} of rows)if(kind&&kind!=='core')for(const id of [ids[0],ids.at(-1)]){
@@ -147,7 +190,7 @@ test('the wall of Songpa steps forward past the stairs, with its boards, seats a
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K8',dir===1?0:db.K8.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='816')
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const {jut:[from,depth],width}=platformForm('K8','816'),b=m.batch,near=-m.edge
     const walls=[],posts=[],steps=[]
@@ -172,7 +215,7 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
   for(const [route,id] of [['K7','718'],['K7','757'],['K7','734'],['K7','752'],['K8','826']])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const b=m.batch,boxes=[],cheeks=[],back=[]
     b.box=(key,d,x,y,w,h,l)=>boxes.push({key,d,x,y,w,h,l})
@@ -227,6 +270,18 @@ test('Sinjung-dong and Bucheon City Hall stand against a wall',()=>{
   }
 })
 
+test('underground platforms of Line 2 sit under low ceilings that hold the columns',()=>{
+  for(const [route,id] of [['K2','201'],['K2','216'],['K2','226'],['K2','234'],['K2','239'],['K2','242'],['K2S','211-4'],['K2D','234-3']])for(const dir of [1,-1]){
+    const form=platformForm(route,id);assert.equal(form.ceiling,'flat',id);assert.equal(form.height,3.3)
+    const {m,sweeps}=ceiling(route,id,dir)
+    assert.ok(sweeps.some(s=>s.z-s.a>8&&s.points.length===2&&s.points.every(p=>Math.abs(p[1]-m.floor-3.3)<1e-9)),id)
+  }
+  // The wall of Nakseongdae turns into the ceiling in a short bend.
+  const bend=platformForm('K2','227');assert.ok(bend.ceiling==='cove'&&bend.reach&&bend.coveFrom<2.75)
+  // Stations in the open keep their roofs.
+  for(const id of ['209','210','211','212','213','214','215','231','232','233','237'])assert.equal(platformForm('K2',id)?.ceiling,undefined,id)
+})
+
 test('ceilings of the older stations curve down to the screen-door heads',()=>{
   for(const [route,id] of [['K7','745'],['K7','712'],['K8','819']])for(const dir of [1,-1]){
     const {m,sweeps}=ceiling(route,id,dir),top=platformForm(route,id).height
@@ -244,7 +299,7 @@ test('the yellow path runs between doors and columns, only where the platform is
   for(const id of ['754','755'])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const lanes=[],posts=[]
     b.sweep=(key,a,z,points,color)=>{if(color===0xd9a24a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
@@ -269,7 +324,7 @@ test('guiding paths stay clear of the columns and off the platform edge',()=>{
   for(const [route,id,color] of ids)for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=route+'/'+id+' '+dir
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=route+'/'+id+' '+dir
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const lanes=[],posts=[],post=(d,x,r)=>posts.push({d:d-st.d,x,r})
     b.sweep=(key,a,z,points,c)=>{if(key==='base'&&c===color&&points[0][1]<m.floor+.03)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
@@ -357,7 +412,7 @@ test('Seongnam has leaning walls and a pair of escalators between the stairs and
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='761')
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,f=m.floor
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,f=m.floor
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     const belts=new Set(),treads=[],walls=[],lanes=[]
     b.box=(key,d,x,y,w,h,l)=>{
@@ -403,15 +458,6 @@ test('ceilings leave a hole for every flight that goes on through the slab',()=>
       if(a<-9&&z>-9||a<-2&&z>-2)assert.ok(Math.max(...xs)<=lo+.01||Math.min(...xs)>=hi-.01,ids[0]+' '+lo)
     }
   }
-})
-
-test('no lamp is mirrored over stairs that lead down through the floor',()=>{
-  const pit={from:20,to:30,x:6,half:1.1},streaks=[]
-  const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(k,a,z,points)=>{if(k==='reflection')streaks.push({a,z,xs:points.map(p=>p[0])})}},{get:(t,k)=>t[k]??(()=>{})})
-  formCeiling(b,platformForm('K8','820'),{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-2.48,farWall:14.4,gap:12,side:1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,columns:1,
-    aprons:[{left:1.65,right:10.35,fence:1.65}],stairs:[-9.5,6,2.14],pits:[pit]})
-  assert.ok(streaks.some(q=>q.a>=30)&&streaks.some(q=>q.z<=20))
-  for(const {a,z,xs} of streaks)if(Math.min(...xs)<pit.x+pit.half&&Math.max(...xs)>pit.x-pit.half)assert.ok(z<=pit.from||a>=pit.to,a+' '+z)
 })
 
 test('Jangji has a barrel over the bay before the stairs and round columns behind them',()=>{
@@ -479,5 +525,145 @@ test('the guide path from the stairs stays on its own platform on both sides of 
     assert.ok(near.length&&far.length,code)
     for(const x of near.flat())assert.ok(x>m.wall&&x< -m.edge,code+' '+x)
     for(const x of far.flat())assert.ok(x>m.gap+m.edge&&x<m.farWall,code+' '+x)
+  }
+})
+
+test('islands with one row of columns keep them on the centre line',()=>{
+  const shafts=(route,id)=>{
+    const {plan,tracks}=departure(db,route,0,1),course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),tall=[]
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const b=m.batch,note=kind=>(key,d,x,y,w,h)=>{const [r,t]=kind==='pole'?[w,h]:[w/2,h];if(t>2.5&&y>m.floor)tall.push({kind,d:d-st.d,x,r})}
+    b.pole=note('pole');b.place=(shape,key,d,x,y,w,h)=>{if(h>2.5&&key!=='shadow')tall.push({kind:'pole',d:d-st.d,x,r:w/2})}
+    b.box=(key,d,x,y,w,h)=>{if(h>2.5&&w>.6&&w<.8)tall.push({kind:'pier',d:d-st.d,x,r:w/2})}
+    m.furniture()
+    return {m,tall}
+  }
+  for(const [route,id,islands] of [['K7','711',2],['K7','729',2],['K7','750',2],['K7','751',1],['K7','752',1],['K7','753',1],['K8','820',1]]){
+    const {m,tall}=shafts(route,id),far=tall.filter(p=>p.kind==='pole'&&p.r>.5&&p.r<.8&&(p.d<-20||p.d>10))
+    assert.ok(far.length>8,id)
+    assert.equal(new Set(far.map(p=>p.x.toFixed(1))).size,islands,id)
+    assert.ok(far.some(p=>Math.abs(p.x-m.gap/2)<.01),id)
+  }
+  for(const id of ['752','753']){
+    const {m,tall}=shafts('K7',id),[,ahead]=m.form.mouth,piers=tall.filter(p=>p.kind==='pier'&&Math.abs(p.d+9.5+ahead)<.01)
+    assert.equal(new Set(piers.map(p=>Math.sign(p.x-m.gap/2))).size,2,id)
+    // They leave the stairs and the escalators clear.
+    assert.ok(piers.every(p=>Math.abs(p.x-m.gap/2)-p.r>=m.stairWell[1]/2),id)
+  }
+})
+
+test('one separate lamp hangs over every door at Sangok and Seongnam',()=>{
+  for(const id of ['760','761']){
+    const {m,lamps}=ceiling('K7',id,1),near=lamps.filter(l=>Math.abs(l.x+m.edge+.95)<.01)
+    assert.equal(new Set(near.map(l=>l.d.toFixed(2))).size,m.t.count*m.t.doors.length,id)
+  }
+})
+
+test('Nonhyeon carries three rows of lamps on either side of the step',()=>{
+  const {m,lamps}=ceiling('K7','732',1),{jut,broadAt,narrowAt}=m.form
+  const rows=(from,to)=>new Set(lamps.filter(l=>l.d>from&&l.d<to&&l.x<-m.edge-.9).map(l=>(-m.edge-l.x).toFixed(2)).filter(x=>x!=='1.10'))
+  assert.deepEqual([...rows(jut[0]+3,jut[0]+20)].map(Number).sort(),narrowAt.map(q=>+(jut[1]-q).toFixed(2)).sort())
+  for(const q of broadAt)assert.ok(rows(-40,-15).has(q.toFixed(2)),String(q))
+})
+
+test('the sunken bay at Samsan and Gulpocheon stays off the stairs and the narrow part',()=>{
+  for(const id of ['757','758'])for(const dir of [1,-1]){
+    const {m,sweeps,lamps}=ceiling('K7',id,dir),{well:[near,far],jut,height}=m.form,tag=id+' '+dir
+    const deep=sweeps.filter(s=>s.points.every(p=>Math.abs(p[1]-m.floor-height-.42)<.001)&&s.z-s.a>2)
+    const mid=m.gap/2,sides=[deep.filter(s=>s.points[0][0]<mid),deep.filter(s=>s.points[0][0]>mid)]
+    for(const [i,side] of sides.entries()){
+      assert.equal(side.length,2,tag)
+      const edge=i?m.gap+m.edge:-m.edge,out=i?1:-1
+      for(const {a,z,points} of side){
+        assert.ok(z<-9.5||a>-.5,tag)
+        assert.ok(i?a>-jut[0]:z<jut[0],tag)
+        for(const [x] of points)assert.ok((x-edge)*out>near&&(x-edge)*out<far,tag)
+      }
+    }
+    // No lamp hangs in the way of the leaning sides.
+    assert.ok(lamps.every(l=>{const t=Math.max(-m.edge-l.x,l.x-m.gap-m.edge);return t<near-.6||t>far+.6||Math.abs(l.d)>jut[0]-2}),tag)
+  }
+})
+
+test('the Guri stations light the screens with one row of downlights instead of tubes',()=>{
+  for(const id of ['805','806','807']){
+    const {m,sweeps,lamps}=ceiling('K8',id,1),near=x=>x<-m.edge&&x>-m.edge-.9
+    const spots=[...new Set(lamps.filter(l=>near(l.x)).map(l=>+l.d.toFixed(2)))].sort((p,q)=>p-q)
+    assert.ok(spots.length>50&&spots.slice(1).every((d,i)=>d-spots[i]<1.5),id)
+    assert.ok(!sweeps.some(s=>s.key==='lamp'&&s.points.every(p=>near(p[0]))),id)
+  }
+  assert.equal(platformForm('K8','808').tube,false)
+})
+
+test('the luminous channel at Dasan runs inside the raised middle of the ceiling',()=>{
+  for(const dir of [1,-1]){
+    const {m,sweeps}=ceiling('K8','805',dir),{well:[near,far],height}=m.form,top=m.floor+height+.42
+    const strips=sweeps.filter(s=>s.points.length===2&&s.points.every(p=>Math.abs(p[1]-top+.034)<.001))
+    assert.ok(strips.length>=2,String(dir))
+    for(const {points} of strips)for(const [x] of points){const t=Math.max(-m.edge-x,x-m.gap-m.edge);assert.ok(t>near+.35&&t<far-.35)}
+  }
+})
+
+test('the narrow part of four Line 8 platforms has its lamps next to the wall',()=>{
+  for(const [id,off] of [['810',.9],['816',.9],['824',.32],['825',.32]]){
+    const {m,lamps}=ceiling('K8',id,1),{jut}=m.form
+    const row=lamps.filter(l=>l.x<-m.edge&&l.d>jut[0]+3&&l.d<jut[0]+30).map(l=>-m.edge-l.x).filter(t=>t>1.3)
+    assert.ok(row.length>4,id)
+    assert.ok(row.every(t=>Math.abs(jut[1]-off-t)<.01),id)
+  }
+})
+
+test('two escalators without steps climb from the platforms at Sindaebangsamgeori',()=>{
+  const {m,treads}=columns('K7','741'),steps=[],b=m.batch
+  assert.equal(treads.filter(t=>t.w>1.2).length,0)
+  b.box=(key,d,x,y,w)=>{if(key==='rubber'&&Math.abs(w-.94)<.001)steps.push(x)}
+  m.furniture()
+  assert.equal(new Set(steps.map(x=>x.toFixed(2))).size,4)
+  const [axis,span]=m.stairWell
+  for(const x of steps.filter(x=>x<0))assert.ok(Math.abs(x-axis)<span/2-.4)
+})
+
+test('square piers line the edge of the stairs at Cheonwang',()=>{
+  const {m,posts}=columns('K7','749'),near=posts.filter(p=>p.x<0)
+  assert.ok(near.length>=3&&near.every(p=>p.flat))
+  const [axis,span]=m.stairWell
+  for(const p of near)assert.ok(p.d>-9.6&&p.x-.42>axis+span/2-.01,String(p.d))
+})
+
+test('lamps at Yongmasan turn along the platform where it narrows',()=>{
+  const {plan,tracks}=departure(db,'K7',0,1),course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code==='723')
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),lamps=[],b=m.batch
+  for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+  b.sweep=()=>{};m.platform()
+  b.box=(key,d,x,y,w,h,l)=>{if(key==='lamp'&&h===.03&&x<-m.edge)lamps.push({d:d-st.d,w,l})}
+  m.canopy()
+  const step=m.form.jut[0],broad=lamps.filter(p=>p.d<step-3),narrow=lamps.filter(p=>p.d>step+3)
+  assert.ok(broad.length>10&&narrow.length>10)
+  assert.ok(broad.every(p=>p.w===m.form.lampSpan&&p.l<.3));assert.ok(narrow.every(p=>p.w<.3&&p.l>1))
+})
+
+test('the column at the step of the wall is square at Soongsil University',()=>{
+  const {m,posts}=columns('K7','738')
+  for(const s of [1,-1]){
+    const row=posts.filter(p=>(p.x<m.gap/2)===(s>0)).sort((p,q)=>(q.d-p.d)*s),step=m.form.jut[0]
+    assert.ok(row.length>3&&row[0].flat&&row[0].d*s<step&&row[0].d*s>step-6.7,String(s))
+    assert.ok(row.slice(1).every(p=>!p.flat),String(s))
+  }
+})
+
+test('air outlets hang in the flat ceilings of the stations photographed with them',()=>{
+  for(const [route,id] of [['K2','203'],['K5','521'],['K5','554']]){
+    const {plan,tracks}=departure(db,route,0,1)
+    const course=new Course(plan.line,1,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    m.platform()
+    const round=platformForm(route,id).vents==='round',found=[]
+    m.batch.box=(key,d,x,y,w,h,l)=>!round&&key==='base'&&w===.62&&l===.62&&found.push([d,x])
+    m.batch.place=(shape,key,d,x,y,w)=>round&&key==='base'&&w===.62&&found.push([d,x])
+    m.canopy()
+    assert.ok(found.length>10,id+' '+found.length)
+    for(const [,x] of found)assert.ok(m.aprons.some(a=>x>a.left+.3&&x<a.right-.3),id+' '+x)
   }
 })

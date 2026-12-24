@@ -4,7 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {gapAt,isTube,proportions} from '../src/scene/way.ts'
-import {uiMouths,uiReach} from '../src/scene/stations/ui-tunnel.ts'
+import {uiMouths,uiReach,uiTunnel} from '../src/scene/stations/ui-tunnel.ts'
 
 for(const dir of [1,-1]){
   const {plan,tracks}=departure(db,'Kl',0,dir),c=new Course(plan.line,dir,tracks)
@@ -33,5 +33,22 @@ for(const dir of [1,-1]){
       // The walkway railing starts 1.76 m out and is 1.86 m high.
       assert.ok(1.76>need(1.86),'railing '+d)
     }
+  })
+  test('Ui-Sinseol opens into halls at its crossovers '+dir,()=>{
+    // One vault over both roads runs 90 m out of Sinseol-dong.
+    const end=at('S122'),far=Math.min(...uiMouths(c).map(({d})=>Math.abs(d-end.d)))
+    assert.ok(Math.abs(far-end.half-90)<.01,String(far-end.half))
+    const boxes=[],batch={course:c,kit:{has:()=>true,material:()=>({})},sweep(){},place(){},frame:d=>c.frame(d),
+      box:(key,d,x)=>{if(key==='column')boxes.push(d)}}
+    const south=Math.sign(end.d-at('S110').d)
+    const piers=(code,way,a,z)=>{
+      const s=at(code),p=s.d+way*(s.half+a),q=s.d+way*(s.half+z)
+      boxes.length=0
+      uiTunnel(batch,Math.min(p,q),Math.max(p,q),false)
+      return boxes.length
+    }
+    for(const [code,way,z] of [['S122',-south,60],['S111',south,150],['S111',-south,20],['S110',south,40]])assert.equal(piers(code,way,1,z),0,code)
+    assert.ok(piers('S111',south,160,220)>10)
+    assert.ok(piers('S113',south,10,100)>10)
   })
 }

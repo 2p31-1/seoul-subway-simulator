@@ -5,6 +5,7 @@ use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::geometry::Batch;
+use crate::scene::stairwell::{ESCALATOR_WELL, well_tint};
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -26,10 +27,18 @@ struct Lists<'a> {
     cap: HashSet<&'a str>,
     pier: HashSet<&'a str>,
     visor: HashSet<&'a str>,
-    gate: HashSet<&'a str>,
     truss: HashSet<&'a str>,
+    gable: HashSet<&'a str>,
+    fan: HashSet<&'a str>,
+    city: HashSet<&'a str>,
+    flare: HashSet<&'a str>,
+    beak: HashMap<&'a str, Hand>,
+    #[serde(rename = "poleSide")]
+    pole_side: HashMap<&'a str, Hand>,
     bow: HashSet<&'a str>,
     barrel: HashSet<&'a str>,
+    shell: HashSet<&'a str>,
+    head: HashMap<&'a str, Head>,
     /// Risers between the pavement and the landing.
     steps: HashMap<&'a str, f64>,
     mouth: HashMap<&'a str, &'a str>,
@@ -37,7 +46,15 @@ struct Lists<'a> {
     glaze: HashMap<&'a str, Vec<&'a str>>,
 }
 static LISTS: LazyLock<Lists<'static>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/exit-form.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../../data/exit-form.json")).unwrap());
+
+/// Side as one walks in. The local +u is on the left.
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Hand {
+    Left,
+    Right,
+}
 
 /// Sign pillar beside an exit. The dark kits of Line 9 and of Incheon stand on
 /// the ground like the black one, Korail's hangs on a pole like the teal one.
@@ -74,6 +91,14 @@ impl Totem {
         }
     }
 }
+/// What stands over the mouth of a sloping roof.
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Head {
+    Board,
+    Frame,
+    Lip,
+}
 pub struct ExitForm {
     /// Risers between the pavement and the landing, 0 without a landing.
     pub steps: f64,
@@ -87,13 +112,25 @@ pub struct ExitForm {
     /// Two broad stone piers below a thin tilted roof.
     pub pier: bool,
     pub visor: bool,
-    pub gate: bool,
     /// Solid roof on lattice beams.
     pub truss: bool,
+    /// The lattice beams carry a low gable.
+    pub gable: bool,
+    /// Standard canopy of the city's operator.
+    pub city: bool,
+    /// Side of the local `u` where its roof juts out.
+    pub beak: Option<f64>,
+    /// Struts fan out below the rim of a bowed roof.
+    pub fan: bool,
+    /// Thin roof that rises and widens towards the street.
+    pub flare: bool,
     /// The sloping roof bends down to the kerb at the far end.
     pub bow: bool,
     /// Half barrel behind a straight lintel.
     pub barrel: bool,
+    /// Glass on a net of tubes, see shell_roof.rs.
+    pub shell: bool,
+    pub head: Option<Head>,
     /// Lanes from left to right as seen from the street: `s` for stairs, `e`
     /// for an escalator.
     pub mouth: Option<&'static str>,
@@ -125,10 +162,16 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         cap: lists.cap.contains(id),
         pier: lists.pier.contains(id),
         visor: lists.visor.contains(id),
-        gate: lists.gate.contains(id),
         truss: lists.truss.contains(id),
+        gable: lists.gable.contains(id),
+        city: lists.city.contains(id),
+        beak: lists.beak.get(id).map(|&hand| if hand == Hand::Left { 1. } else { -1. }),
+        fan: lists.fan.contains(id),
+        flare: lists.flare.contains(id),
         bow: lists.bow.contains(id),
         barrel: lists.barrel.contains(id),
+        shell: lists.shell.contains(id),
+        head: lists.head.get(id).copied(),
         mouth: lists.mouth.get(id).copied(),
         glaze: lists.glaze.get(id).map(|c| Glaze { roof: paint(&c[0]), side: c.get(1).map(paint) }),
     }
@@ -210,11 +253,8 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     let foot = brink + 1.6;
     for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
         block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
-        for i in 0..4 {
-            let v = brink + 0.2 + i as f64 * 0.4;
-            block(Mat::RUBBER, u, 0.036, v, width - 0.5, 0.016, 0.4, 0x3a3c3e - 0x0a0a0a * i);
-            block(Mat::PAINT, u, 0.047, v - 0.19, width - 0.5, 0.006, 0.03, if i > 0 { 0x8a6f20 } else { 0xd9a92c });
-        }
+        let back = e.length / 2. - 0.2;
+        block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, well_tint(e.station, e.wall));
         for side in [-1., 1.] {
             let x = u + side * (width / 2. - 0.16);
             let at = |h: f64, v: f64| point(x, h, v);
@@ -251,13 +291,16 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     }
 }
 
-/// Canopy that follows the stairs down from the mouth.
-pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, bow: bool) {
-    let (point, block) = (s.point, s.block);
+/// Canopy that follows the stairs down from the mouth. The city's own type has
+/// a dark rim and silver ribs. Its roof juts out over one side of the steps,
+/// held by a bent post, while a straight dark post carries the other corner.
+pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, f: &ExitForm) {
+    let (point, block, bow) = (s.point, s.block, f.bow);
     let (w, l, tint) = (e.width, e.length, e.tint);
     let edge = w / 2. - 0.13;
     let front = -l / 2.;
     let n = if bow { 8. } else { 5. };
+    let (rib, rim, clear) = if f.city { (0x9c9b95, 0x454348, 0xc4ccce) } else { (tint, tint, tint) };
     let h = |t: f64| {
         if bow {
             0.55 + 2.4 * js::sqrt(1. - js::pow(js::max(0., (t - 0.05) / 0.97), 2.2))
@@ -266,14 +309,14 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, bow: bool) {
         }
     };
     let at = |u: f64, i: f64, k: f64| point(u, h(i / n) + k, front + l * i / n);
-    let (roof, over) = s.pane(s.glaze.map(|g| g.roof), tint);
+    let (roof, over) = s.pane(s.glaze.map(|g| g.roof), clear);
     let (pane, tone) = s.pane(s.glaze.and_then(|g| g.side), PANE);
     for i in js::upto(0., n, 1.) {
         let far = [at(-w / 2., i + 1., 0.05), at(w / 2., i + 1., 0.05)];
         b.quad(roof, at(-w / 2., i, 0.05), far[0], far[1], at(w / 2., i, 0.05), over, 1.);
         for side in [-1., 1.] {
             let u = side * edge;
-            b.rod(Mat::STEEL, at(u, i, 0.), at(u, i + 1., 0.), 0.075, tint, 0.16);
+            b.rod(Mat::STEEL, at(u, i, 0.), at(u, i + 1., 0.), 0.075, rim, 0.16);
             let (from, to) = (point(u, 1.07, front + l * i / n), point(u, 1.07, front + l * (i + 1.) / n));
             b.quad(pane, from, to, at(u, i + 1., 0.), at(u, i, 0.), tone, 1.);
         }
@@ -282,9 +325,45 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, bow: bool) {
         let v = js::min(l / 2. - 0.07, js::max(front + 0.07, front + l * i / n));
         let top = h(i / n);
         for side in [-1., 1.] {
-            block(Mat::STEEL, side * edge, (1.03 + top) / 2., v, 0.11, top - 1.03, 0.11, tint);
+            let tone = if i != 0. || Some(side) == f.beak { rib } else { rim };
+            block(Mat::STEEL, side * edge, (1.03 + top) / 2., v, 0.11, top - 1.03, 0.11, tone);
         }
-        block(Mat::STEEL, 0., top - 0.02, v, w, 0.1, 0.1, tint);
+        block(Mat::STEEL, 0., top - 0.02, v, w, 0.1, 0.1, if i != 0. { rib } else { rim });
+    }
+    if f.city {
+        for i in js::upto(0., n, 1.) {
+            b.rod(Mat::STEEL, at(0., i, 0.), at(0., i + 1., 0.), 0.03, rib, 0.);
+        }
+    }
+    if let Some(o) = f.beak {
+        let out = js::min(1., e.apron[2] - 0.2);
+        let tip = |k: f64| point(o * (w / 2. + 0.02), 2.9 + k, front - out);
+        let near = |k: f64| point(-o * (w / 2. + 0.02), 2.9 + k, front);
+        let far = |k: f64| point(o * (w / 2. + 0.02), 2.9 + k, front);
+        // Both sides of the glass, as one looks up at it from the steps.
+        b.quad(Mat::GLASS, near(0.05), far(0.05), tip(0.05), near(0.05), 0xc4ccce, 1.);
+        b.quad(Mat::GLASS, near(0.05), tip(0.05), far(0.05), near(0.05), 0xc4ccce, 1.);
+        b.rod(Mat::STEEL, near(0.), tip(0.), 0.09, rim, 0.2);
+        b.rod(Mat::STEEL, tip(0.), far(0.), 0.08, rim, 0.18);
+        b.rod(Mat::STEEL, point(0., 2.88, front - out * 0.48), point(0., 2.88, front), 0.03, rib, 0.);
+        block(Mat::STEEL, -o * edge, 1.44, front + 0.06, 0.2, 2.9, 0.2, rim);
+        let bend = |t: f64| {
+            let turn = t * js::PI / 2.;
+            let reach = (out * 0.86 + 0.1) * js::pow(1. - js::cos(turn), 1.25);
+            point(o * edge, 1.03 + 1.8 * js::sin(turn), front + 0.1 - reach)
+        };
+        for k in js::range(0., 6.) {
+            b.rod(Mat::STEEL, bend(k / 6.), bend((k + 1.) / 6.), 0.06, rib, 0.17);
+        }
+    }
+    if f.fan {
+        // Struts spread from one foot on each kerb to the rim of the roof.
+        for side in [-1., 1.] {
+            for t in [0.3, 0.46, 0.62] {
+                let u = side * (edge + 0.09);
+                b.rod(Mat::STEEL, point(u, 0.98, front + l * 0.74), point(u, h(t) - 0.03, front + l * t), 0.07, 0xa9afb0, 0.16);
+            }
+        }
     }
     if bow {
         // A flat lip shelters the steps.
@@ -293,53 +372,127 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, bow: bool) {
     }
 }
 
+/// Front of a sloping roof. Hyehwa carries a pale board between leaning blue
+/// pipes, Dongguk University a broad bright frame, Seonbawi a level glass lip.
+pub fn roof_head(b: &Batch, e: &Entrance, s: &Site, kind: Head) {
+    let (point, block) = (s.point, s.block);
+    let (w, front) = (e.width, -e.length / 2.);
+    let edge = w / 2. - 0.13;
+    let room = e.apron[2] - 0.2;
+    match kind {
+        Head::Board => {
+            let out = js::min(0.75, room);
+            let blue = 0x7fbfe0;
+            // The pipes lean back towards the roof and draw together as they rise.
+            let at = |side: f64, t: f64| point(side * (edge - 0.16 * t), 0.1 + 3.75 * t, front - out * (1. - t));
+            for side in [-1., 1.] {
+                b.rod(Mat::PAINT, at(side, 0.), at(side, 1.), 0.075, blue, 0.);
+                b.rod(Mat::PAINT, at(side, 0.72), point(side * edge, 2.86, front + 0.1), 0.05, blue, 0.);
+            }
+            for t in [0.7, 0.97] {
+                b.rod(Mat::PAINT, at(-1., t), at(1., t), 0.06, blue, 0.);
+            }
+            b.quad(Mat::BASE, at(-1., 0.71), at(1., 0.71), at(1., 0.96), at(-1., 0.96), 0xe4e6dc, 1.);
+            let shift = point(0., 0., 0.02);
+            let inner = |side: f64, t: f64| *at(side, t).add(shift) - point(0., 0., 0.);
+            b.quad(Mat::BASE, inner(1., 0.71), inner(-1., 0.71), inner(-1., 0.96), inner(1., 0.96), 0xc9ccc4, 1.);
+            // Dark light box along the top edge.
+            block(Mat::STEEL, 0., 4.02, front, w - 0.3, 0.3, 0.3, 0x55585b);
+            block(Mat::RUBBER, 0., 4.02, front - 0.16, w - 0.42, 0.2, 0.02, 0x2c2f33);
+        }
+        Head::Frame => {
+            let out = js::min(0.35, room);
+            let pale = 0xc9ccc9;
+            block(Mat::STEEL, 0., 2.98, front - out / 2. + 0.1, w + 0.3, 0.26, out + 0.2, pale);
+            block(Mat::BASE, 0., 2.84, front - out / 2. + 0.1, w + 0.1, 0.02, out, 0xaeb1ae);
+            for side in [-1., 1.] {
+                let u = side * (w / 2. + 0.04);
+                let (top, mid, low) = (point(u, 2.98, front), point(u, 2.6, front + e.length * 0.5), point(u, 1.56, e.length / 2.));
+                b.rod(Mat::STEEL, top, mid, 0.09, pale, 0.2);
+                b.rod(Mat::STEEL, mid, low, 0.09, pale, 0.2);
+            }
+        }
+        Head::Lip => {
+            let out = js::min(1.1, room);
+            let (back, h, pale) = (front + 1.5, 3.24, 0xdfe2df);
+            let x = w / 2. + js::min(js::min(0.3, e.apron[0] + 0.1), e.apron[1] + 0.1);
+            let color = s.glaze.map_or(e.tint, |g| g.roof);
+            for i in js::range(0., 3.) {
+                let (u0, u1) = (-x + 2. * x * i / 3., -x + 2. * x * (i + 1.) / 3.);
+                let v = front - out;
+                b.quad(TINTED, point(u0, h + 0.04, v), point(u0, h + 0.04, back), point(u1, h + 0.04, back), point(u1, h + 0.04, v), color, 1.);
+            }
+            for i in js::range_to(0., 3.) {
+                let u = -x + 2. * x * i / 3.;
+                b.rod(Mat::PAINT, point(u, h, front - out), point(u, h, back), 0.05, pale, 0.12);
+            }
+            for v in [front - out, front, back] {
+                b.rod(Mat::PAINT, point(-x, h, v), point(x, h, v), 0.05, pale, 0.14);
+            }
+            for side in [-1., 1.] {
+                for v in [front + 0.07, back] {
+                    b.rod(Mat::PAINT, point(side * edge, 1.03, v), point(side * edge, h, v), 0.05, pale, 0.);
+                }
+            }
+        }
+    }
+}
+
 /// Thin solid roof on lattice beams, higher at the street. The posts lean out.
-pub fn truss_roof(b: &Batch, e: &Entrance, s: &Site) {
-let point = s.point;
-let w = e.width;
-let front = -e.length / 2.;
-let back = e.length / 2.;
-let edge = w / 2. - 0.13;
-let n = 5.;
-let green = 0x9dac9c;
-let pale = 0xc9ccc6;
-let right = w / 2. + js::min(0.32, e.apron[1] + 0.1);
-let left = w / 2. + js::min(0.32, e.apron[0] + 0.1);
-let tip = front - js::min(0.8, e.apron[2] - 0.2);
-let h = |v: f64| 3.18 - 0.5 * (v - tip) / (back - tip);
-let at = |u: f64, v: f64, k: f64| point(u, h(v) + k, v);
-b.quad(Mat::STEEL, at(-left, tip, 0.1), at(-left, back, 0.1), at(right, back, 0.1), at(right, tip, 0.1), 0xb7bab6, 1.);
-b.quad(Mat::BASE, at(right, tip, 0.), at(right, back, 0.), at(-left, back, 0.), at(-left, tip, 0.), pale, 1.);
-b.quad(Mat::STEEL, at(right, tip, 0.), at(-left, tip, 0.), at(-left, tip, 0.1), at(right, tip, 0.1), pale, 1.);
-b.quad(Mat::STEEL, at(-left, tip, 0.), at(-left, back, 0.), at(-left, back, 0.1), at(-left, tip, 0.1), pale, 1.);
-b.quad(Mat::STEEL, at(right, back, 0.), at(right, tip, 0.), at(right, tip, 0.1), at(right, back, 0.1), pale, 1.);
-b.quad(Mat::STEEL, at(-left, back, 0.), at(right, back, 0.), at(right, back, 0.1), at(-left, back, 0.1), pale, 1.);
-let head = edge + 0.1;
-let bays = js::max(4., js::round(w / 0.95));
-for i in js::range_to(0., n) {
-let v = front + 0.08 + (e.length - 0.16) * i / n;
-for o in [-1., 1.] {
-b.rod(Mat::STEEL, point(o * edge, 1.03, v), at(o * head, v, 0.), 0.05, green, 0.);
+pub fn truss_roof(b: &Batch, e: &Entrance, s: &Site, gable: bool) {
+    let point = s.point;
+    let w = e.width;
+    let (front, back) = (-e.length / 2., e.length / 2.);
+    let edge = w / 2. - 0.13;
+    let n = 5.;
+    let (green, pale) = (0x9dac9c, 0xc9ccc6);
+    let right = w / 2. + js::min(0.62, e.apron[1] + 0.1);
+    let left = w / 2. + js::min(0.62, e.apron[0] + 0.1);
+    let tip = front - js::min(0.8, e.apron[2] - 0.2);
+    let (ridge, low) = if gable { (0.62, 2.86) } else { (0., 3.18) };
+    let h = |v: f64| low - 0.5 * (v - tip) / (back - tip);
+    let at = |u: f64, v: f64, k: f64| {
+        point(u, h(v) + k + ridge * (1. - js::abs(u) / if u < 0. { left } else { right }), v)
+    };
+    let slopes: &[[f64; 2]] = if gable { &[[-left, 0.], [0., right]] } else { &[[-left, right]] };
+    for &[u, q] in slopes {
+        b.quad(Mat::STEEL, at(u, tip, 0.1), at(u, back, 0.1), at(q, back, 0.1), at(q, tip, 0.1), 0xb7bab6, 1.);
+        b.quad(Mat::BASE, at(q, tip, 0.), at(q, back, 0.), at(u, back, 0.), at(u, tip, 0.), pale, 1.);
+        b.quad(Mat::STEEL, at(q, tip, 0.), at(u, tip, 0.), at(u, tip, 0.1), at(q, tip, 0.1), pale, 1.);
+        b.quad(Mat::STEEL, at(u, back, 0.), at(q, back, 0.), at(q, back, 0.1), at(u, back, 0.1), pale, 1.);
+    }
+    b.quad(Mat::STEEL, at(-left, tip, 0.), at(-left, back, 0.), at(-left, back, 0.1), at(-left, tip, 0.1), pale, 1.);
+    b.quad(Mat::STEEL, at(right, back, 0.), at(right, tip, 0.), at(right, tip, 0.1), at(right, back, 0.1), pale, 1.);
+    // The heads of the posts reach the rim of the roof.
+    let rim = |o: f64| if o < 0. { 0.18 - left } else { right - 0.18 };
+    let bays = 2. * js::max(2., js::round(w / 1.9));
+    let tie = |u: f64, v: f64| point(u, h(v) - 0.4, v);
+    let (glass, tone) = s.pane(s.glaze.and_then(|g| g.side), PANE);
+    for i in js::range_to(0., n) {
+        let v = front + 0.08 + (e.length - 0.16) * i / n;
+        for o in [-1., 1.] {
+            b.rod(Mat::STEEL, point(o * edge, 1.03, v), at(rim(o), v, 0.), 0.05, green, 0.);
+        }
+        // One lattice beam over each pair of posts, level along its foot.
+        b.rod(Mat::STEEL, tie(rim(-1.), v), tie(rim(1.), v), 0.032, green, 0.);
+        let wide = (rim(1.) - rim(-1.)) / bays;
+        for j in js::range(0., bays) {
+            let u = rim(-1.) + wide * j;
+            let q = u + wide;
+            let m = (u + q) / 2.;
+            b.rod(Mat::STEEL, at(u, v, -0.03), tie(m, v), 0.022, green, 0.);
+            b.rod(Mat::STEEL, tie(m, v), at(q, v, -0.03), 0.022, green, 0.);
+        }
+        if i == n {
+            continue;
+        }
+        let next = front + 0.08 + (e.length - 0.16) * (i + 1.) / n;
+        for o in [-1., 1.] {
+            b.quad(glass, point(o * edge, 1.07, v), point(o * edge, 1.07, next), at(rim(o), next, -0.04), at(rim(o), v, -0.04), tone, 1.);
+        }
+    }
 }
-// One lattice beam over each pair of posts.
-b.rod(Mat::STEEL, at(-head, v, -0.4), at(head, v, -0.4), 0.032, green, 0.);
-for j in js::range(0., bays) {
-let u = -head + 2. * head * j / bays;
-let q = u + 2. * head / bays;
-let m = (u + q) / 2.;
-b.rod(Mat::STEEL, at(u, v, -0.03), at(m, v, -0.4), 0.022, green, 0.);
-b.rod(Mat::STEEL, at(m, v, -0.4), at(q, v, -0.03), 0.022, green, 0.);
-}
-if i == n {
-continue;
-}
-let (glass, tone) = s.pane(s.glaze.and_then(|g| g.side), PANE);
-let next = front + 0.08 + (e.length - 0.16) * (i + 1.) / n;
-for o in [-1., 1.] {
-b.quad(glass, point(o * edge, 1.07, v), point(o * edge, 1.07, next), at(o * head, next, -0.04), at(o * head, v, -0.04), tone, 1.);
-}
-}
-}
+
 /// Half barrel of coloured glass behind a straight lintel at the street.
 pub fn barrel_roof(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
 let (point, block) = (s.point, s.block);
@@ -404,22 +557,8 @@ pub fn front_visor(e: &Entrance, s: &Site) {
     }
 }
 
-/// Stone piers that carry a deep solid roof ahead of the mouth.
-pub fn gate_roof(e: &Entrance, s: &Site) {
-    let [left, right, ahead, _] = e.apron;
-    let front = -e.length / 2.;
-    let out = js::min(1.1, ahead - 0.5);
-    let side = js::min(js::min(0.3, left), right);
-    (s.block)(Mat::BASE, 0., 2.92, front - out / 2. + 0.25, e.width + 2. * side, 0.36, out + 0.5, e.tint);
-    for u in [-1., 1.] {
-        let at = u * (e.width / 2. + side - 0.25);
-        (s.block)(Mat::BASE, at, 1.4, front - 0.2, 0.5, 2.8, 0.62, 0xb9b5b0);
-        (s.block)(Mat::BASE, at, 0.35, front - 0.2, 0.54, 0.7, 0.66, 0x77787a);
-    }
-}
-
 const FACE: [&str; 3] = ["Seoul", "Malgun Gothic", "sans-serif"];
-/// Engraved granite posts on both sides of an uncovered stair.
+/// Engraved granite posts on both sides of a stair.
 pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
     let key = mat("Seoul exit stone");
     if !b.kit.has(key) {
@@ -565,6 +704,20 @@ pub fn cap_roof(b: &Batch, e: &Entrance, s: &Site) -> Fascia {
         }
         (s.block)(Mat::BASE, side * edge, 0.56, -e.length / 2. + 0.24, 0.34, 1.12, 0.46, 0xb3b0a9);
     }
+    // Yangjae and Namtaeryeong: split granite outside the parapet.
+    if matches!(&*e.station, "양재" | "남태령") {
+        // Rough upright slabs face the parapet, none quite as thick as the next.
+        let n = js::round((e.length - 0.9) / 0.36);
+        let w = (e.length - 0.9) / n;
+        const TONES: [u32; 5] = [0xb9b2a6, 0xada69b, 0xc1bab0, 0xb3aca2, 0xa8a297];
+        for side in [-1., 1.] {
+            for i in js::range(0., n) {
+                let k = (i * 7. + if side > 0. { 3. } else { 0. }) % 5.;
+                let v = -e.length / 2. + 0.6 + (i + 0.5) * w;
+                (s.block)(Mat::BASE, side * (edge + 0.105), 0.6, v, 0.05 + 0.012 * k, 0.74, w - 0.025, TONES[k as usize]);
+            }
+        }
+    }
     Fascia { u: (x0 + x1) / 2., h: low + 0.2, v: v0, width: x1 - x0 - 2. * r }
 }
 
@@ -595,6 +748,41 @@ pub fn pier_roof(b: &Batch, e: &Entrance, s: &Site) {
         block(Mat::BASE, u, 1.65, front + 0.3, 0.46, 2.3, 0.64, 0xbab9b4);
         block(Mat::RUBBER, u, 1.38, front - 0.022, 0.47, 0.012, 0.01, 0x6e706d);
         block(Mat::GLASS, side * (w / 2. - 0.13), 1.9, 0.35, 0.029, 1.69, l - 1., PANE);
+    }
+}
+
+/// Thin solid roof that rises and widens towards the street, on two round
+/// posts near the mouth and dark square ones behind.
+pub fn flare_roof(b: &Batch, e: &Entrance, s: &Site) {
+    let (point, block) = (s.point, s.block);
+    let [left, right, ahead, _] = e.apron;
+    let (w, l) = (e.width, e.length);
+    let tip = -l / 2. - js::min(0.8, ahead - 0.2);
+    let end = l / 2. + 0.1;
+    let h = |v: f64| 2.55 + 0.65 * (end - v) / (end - tip);
+    let reach = |room: f64, v: f64| w / 2. + 0.08 + js::min(0.5, room - 0.1) * (end - v) / (end - tip);
+    let at = |side: f64, v: f64, up: f64| point(side * reach(if side < 0. { left } else { right }, v), h(v) + up, v);
+    let rim = 0x8a837c;
+    b.quad(Mat::PAINT, at(-1., tip, 0.), at(1., tip, 0.), at(1., end, 0.), at(-1., end, 0.), 0xd2cec6, 1.);
+    b.quad(Mat::STEEL, at(-1., end, 0.14), at(1., end, 0.14), at(1., tip, 0.14), at(-1., tip, 0.14), 0x8c8a87, 1.);
+    for ((o, v), (q, z)) in [((1., tip), (-1., tip)), ((-1., end), (1., end)), ((-1., tip), (-1., end)), ((1., end), (1., tip))] {
+        b.quad(Mat::STEEL, at(o, v, 0.), at(q, z, 0.), at(q, z, 0.14), at(o, v, 0.14), rim, 1.);
+    }
+    // Pale slats close the ceiling over the lower half of the stairs.
+    for i in js::range(0., 7.) {
+        let a = 0.35 + i * 0.45;
+        let z = a + 0.27;
+        let slat = |u: f64, v: f64| point(u, h(v) - 0.03, v);
+        let (from, to) = (-w / 2. + 0.35, w / 2. - 0.35);
+        b.quad(Mat::PAINT, slat(from, a), slat(to, a), slat(to, z), slat(from, z), 0xdedcd2, 1.);
+    }
+    for side in [-1., 1.] {
+        let u = side * (w / 2. - 0.13);
+        let front = -l / 2. + 1.5;
+        b.rod(Mat::STEEL, point(u, 1.03, front), point(u, h(front), front), 0.17, 0x8b9298, 0.);
+        for v in [0.9, l / 2. - 0.35] {
+            block(Mat::STEEL, u, (1.03 + h(v)) / 2., v, 0.17, h(v) - 1.03, 0.24, 0x35302f);
+        }
     }
 }
 
@@ -775,7 +963,9 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     let [left, right, ahead, _] = e.apron;
     let front = -e.length / 2.;
     let mut v = front + 0.45;
-    let u = if right >= 0.95 {
+    // Someone who walks in has the local +u on the left.
+    let other = left >= 0.95 && LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right);
+    let u = if right >= 0.95 && !other {
         e.width / 2. + 0.55
     } else if left >= 0.95 {
         -e.width / 2. - 0.55

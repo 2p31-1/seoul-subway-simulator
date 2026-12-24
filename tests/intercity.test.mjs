@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene,Vector3} from 'three'
 import db from '../public/data/seoul.json' with {type:'json'}
-import rows from '../src/seoul/intercity-data.json' with {type:'json'}
+import rows from '../native/metal/src/port/data/intercity-data.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {gwangmyeongLayout} from '../src/scene/gwangmyeong.ts'
@@ -188,6 +188,28 @@ test('A shared road is reserved for the player or a visible opposing local as a 
     local.visible=false
     traffic.update(sim,[local])
     assert.equal(visible(),6)
+    traffic.dispose()
+  }
+})
+
+test('A train passes the whole Hoegi platform before it leaves the scene',async()=>{
+  for(const [key,dir] of [['Kc',1],['Kf',-1]]){
+    const c=course(key,dir),scene=new Scene(),traffic=new IntercityTraffic(scene,c)
+    await traffic.open()
+    const d=station(c,'회기'),path=run(traffic.paths,801)
+    const sim={plan:{service:{day:0}},position:dir===1?d-300:d,serviceTime:0}
+    const seen=[]
+    for(let t=path.calls[0].time;t<path.calls[1].time;t++){
+      const at=(intercityPosition(path,t)-d)*dir
+      if(Math.abs(at)>800)continue
+      sim.serviceTime=t
+      traffic.update(sim)
+      const cars=traffic.models.get(path)?.cars.filter(car=>car.visible).length??0
+      assert.ok(cars===0||cars===6)
+      if(cars)seen.push(at)
+    }
+    assert.ok(Math.max(...seen)>85)
+    assert.ok(Math.min(...seen)<-85-75-200)
     traffic.dispose()
   }
 })

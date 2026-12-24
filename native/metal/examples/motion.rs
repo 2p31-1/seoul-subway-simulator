@@ -71,7 +71,7 @@ fn run() -> Result<(), String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let drive: Drive = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
     let pose: Pose = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
-    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../public");
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets");
     set_source_dir(public.to_str().ok_or("public 경로")?);
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
 

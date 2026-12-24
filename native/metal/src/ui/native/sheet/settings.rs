@@ -83,8 +83,6 @@ impl Settings<'_> {
             ui.field(Act::Volume, BLOCK.height(44.).line(1., Color::CLEAR).margin(8., 0., 0., 0.), Field::Range { value: self.volume, accent: LIME });
         });
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
-        ui.tree.leave(more);
-        let more = ui.tree.enter(pair);
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
@@ -96,24 +94,33 @@ impl Settings<'_> {
         ui.tree.leave(more);
         let (ink, words) = (css("#e7edf4"), crate::report::words());
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
-        ui.control(Act::Report, true, row.gaps(8.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
-            ui.say(LABEL.color(ink), &words.title);
-            ui.icon_in(Style { margin: [Px(0.), Px(0.), Px(0.), Auto], ..BLOCK }, icons::EXTERNAL_LINK, 18., ink);
+        ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
+            // Inside, so that nobody presses it without having seen that all
+            // can read it.
+            ui.add(COLUMN.flexible(1.), |ui| {
+                ui.say(LABEL.color(ink), &words.title);
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, &words.note);
+            });
+            ui.icon(icons::EXTERNAL_LINK, 18., ink);
         });
-        ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note).margin(6., 0., 0., 0.).fixed() }, &words.note);
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "개발자");
+            let own = ui.tree.enter(pair);
+            self.switch(ui, space, Toggle::Debug, None, if small { "디버그 모드" } else { "디버그 모드 · Shift+F3" });
+            ui.tree.leave(own);
+        });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
-        let mut last = PAIR.margin(16., 0., 0., 0.);
-        if small {
-            // Always in sight while the sheet scrolls.
-            last = Style { position: Position::Sticky, ..PAIR.margin(5., 0., 0., 0.).pad([8., 0., 12., 0.]).fill(css("#141e2b")) };
-            last.inset[2] = Px(-12.);
-        }
+        // Always in sight while the sheet scrolls: over its lower edge, which
+        // takes the place of the padding there.
+        let edge = if small { 12. } else { 23. };
+        let mut last = Style { position: Position::Sticky, ..PAIR.margin(if small { 5. } else { 8. }, 0., -edge, 0.).pad([8., 0., edge, 0.]).fill(css("#141e2b")) };
+        last.inset[2] = Px(-edge);
         let last = ui.add(last, |ui| {
             ui.control(Act::Done, true, wide, |ui| {
                 ui.say(Type::new(14., 750., css("#122016")), "완료");
             });
         });
-        ui.tree.nodes[last].action = small.then_some(Act::Foot);
+        ui.tree.nodes[last].action = Some(Act::Foot);
     }
     fn switch(&self, ui: &mut Ui<Act>, space: &Space, toggle: Toggle, icon: Option<Icon>, name: &str) {
         let on = self.on.contains(&toggle);

@@ -1,4 +1,4 @@
-import text from './report.json' with {type:'json'}
+import text from '../native/metal/src/ui/native/report.json' with {type:'json'}
 
 // A problem is told on GitHub, in the browser of the player. The address and
 // the words are in report.json, which the app reads too: see

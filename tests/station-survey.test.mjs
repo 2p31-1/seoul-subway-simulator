@@ -2,6 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {seoulNetwork} from '../src/seoul/network.ts'
+import {stationSurvey} from '../src/scene/station-survey.ts'
+import {platformDetails} from '../src/scene/platform-details.ts'
 import {stationInventory} from '../scripts/seoul/station-survey.mjs'
 
 const stations = stationInventory()
@@ -40,5 +42,14 @@ test('survey keeps both circular directions and the one-way Eungam loop', () => 
   assert.equal(K6[6].forward, 7)
   for (const name of ['신촌','양평']) {
     assert.ok(stations.filter(s => s.name === name).every(s => !s.transfers.length))
+  }
+})
+
+test('services that call at the same platform read the same finish',()=>{
+  const shared=[['K117',['Kc','Kf']],['K118',['Kc','Kf']],['K119',['Kc','Kf']],['K121',['Kc','Kf','KfG']],['K335',['Kc','KcN','KcS']],
+    ...['U110','U114','U119','U125'].map(id=>[id,['Kj','KjD']])]
+  for(const [id,[first,...rest]] of shared)for(const route of rest){
+    assert.deepEqual(stationSurvey(route,id),stationSurvey(first,id),route+'/'+id)
+    for(const dir of [1,-1])assert.deepEqual(platformDetails(route,id,dir),platformDetails(first,id,dir),route+'/'+id+'/'+dir)
   }
 })

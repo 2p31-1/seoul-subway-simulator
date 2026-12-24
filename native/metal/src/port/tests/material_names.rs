@@ -1,10 +1,9 @@
-//! 웹이 이름으로 부르는 재질이 앱에도 모두 있는지 원본 글에서 견준다. 웹에만
+//! 웹이 이름으로 부르는 재질이 앱에도 모두 있는지 글에서 견준다. 웹에만
 //! 있는 이름은 앱에서 그 자리를 만들 때 멈추게 한다. 그 자리에서 정말 등록되는지는
 //! every_place.rs가 장면을 만들어 본다.
 #![cfg(feature = "oracle")]
 use seoul_port::material::Surfaces;
 use seoul_port::scene::platform_finish::{FINISH_KEYS, finish_materials};
-use std::collections::BTreeMap;
 use std::path::Path;
 
 fn sources(dir: &Path, kind: &str, out: &mut Vec<(String, String)>) {
@@ -18,27 +17,16 @@ fn sources(dir: &Path, kind: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
+/// tests/web/material-names.txt는 44회차 웹 원본에서 뽑은 이름이다. 재질을
+/// 일부러 없앨 때는 그 줄도 지운다.
 #[test]
 fn every_named_material_of_the_web_is_in_the_app() {
-    let port = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (mut web, mut app) = (vec![], vec![]);
-    sources(&port.join("../../../../src/scene"), "ts", &mut web);
-    sources(&port.join("scene"), "rs", &mut app);
-    let mut names = BTreeMap::new();
-    for (file, text) in &web {
-        for call in ["kit.set('", "kit.has('", "kit.material('", "kit.sign('"] {
-            for part in text.split(call).skip(1) {
-                let name = part.split('\'').next().unwrap();
-                // 끝이 '-'인 것은 뒤에 번호를 붙이는 앞부분이다.
-                if !name.ends_with('-') {
-                    names.entry(name).or_insert(file);
-                }
-            }
-        }
-    }
+    let mut app = vec![];
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("scene"), "rs", &mut app);
+    let names: Vec<_> = include_str!("web/material-names.txt").lines().collect();
     assert!(names.len() > 40, "only {} names found", names.len());
     let known = |name: &str| app.iter().any(|(_, text)| text.contains(&format!("\"{name}\"")));
-    let missing: Vec<_> = names.into_iter().filter(|(name, _)| !known(name)).collect();
+    let missing: Vec<_> = names.into_iter().filter(|name| !known(name)).collect();
     assert!(missing.is_empty(), "not in the app: {missing:#?}");
 }
 

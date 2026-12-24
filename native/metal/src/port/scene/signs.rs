@@ -2,15 +2,19 @@
 //!
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
+use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
-    address, among, discs, hue, is_korail, korean_signs, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
+    address, among, discs, hue, is_korail, korean_signs, ky_face, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
 };
-use super::nine_signs::{nine_signs, IslandSigns, NineSigns};
+use super::board::FarBoard;
+use super::nine_signs::{GATE_BOX, GATE_NOTICE, IslandSigns, NineSigns, gate_box, gate_notice, network, nine_signs, verse};
 use super::platform_finish::{door_finish, second_phase};
 use super::sign_readings::{reading, readings};
 use super::platform_access::below_concourse;
 use super::stations::houses::station_house;
+use super::stations::line34_boards::{hub_board, paint_hub_board};
+use super::stations::platform_charts::{self, Charts, GUIDE, NETWORK, SCREEN, SOS};
 use super::station_plaques::{airport_diagram, column_plaque, spread, station_plaque, Panel};
 use super::stop_guide::{stop_display, stop_guide_state, stop_plate, StopGuideState};
 use crate::canvas::canvas_map;
@@ -26,8 +30,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 pub use super::nine_signs::{Painter, SignKey};
-use super::nine_signs::network;
-use crate::seoul::line1_boards::{Board, Line1Boards, line1_boards, roof_names};
+use crate::seoul::line1_boards::{Board, Line1Boards, line1_boards, name_blades, roof_names};
 #[path = "geumjeong_signs.rs"]
 mod geumjeong_signs;
 pub use geumjeong_signs::GeumjeongSign;
@@ -44,10 +47,10 @@ pub struct Sheet {
     /// Lettering without a ground, laid over the lintel of the doors.
     pub clear: bool,
     draw: Painter,
-    /// The advertisements are the same at every station.
+    /// Stations share the advertisements.
     poster: Option<usize>,
 }
-static POSTERS: [OnceLock<Texture>; 4] = [const { OnceLock::new() }; 4];
+static POSTERS: [OnceLock<Texture>; DESIGNS] = [const { OnceLock::new() }; DESIGNS];
 impl Sheet {
     pub fn draw(&self, p: &Pen) {
         (self.draw)(p)
@@ -126,16 +129,27 @@ pub struct CityGlass {
 /// and the second right, as seen by the reader.
 #[derive(Clone, Copy, Debug)]
 pub struct GuideBoards {
+    /// The two boards over an island meet in one.
+    pub joined: bool,
     pub near: [SignKey; 2],
     pub far: Option<[SignKey; 2]>,
     pub opposite: Option<[SignKey; 2]>,
+}
+/// Boards that name the hubs ahead on Lines 3 and 4.
+#[derive(Clone, Copy, Debug)]
+pub struct Hubs {
+    /// The train is on the left on the first and on the right on the second, as
+    /// seen by the reader.
+    pub near: [SignKey; 2],
+    pub far: Option<[SignKey; 2]>,
 }
 /// A copy with some keys replaced shares the sheets of the first.
 #[derive(Clone)]
 pub struct Signs {
     pub name: SignKey,
     opposite: SignKey,
-    /// Both names again on the face towards the middle of a paired island.
+    /// Both names again on the face towards the middle of a paired island. So do
+    /// the two edges of an island between a main and a refuge track (353).
     inward: Option<[SignKey; 2]>,
     pub plaque: Option<Arc<Panel>>,
     pub column: Option<Arc<Panel>>,
@@ -163,14 +177,29 @@ pub struct Signs {
     pub transfer_down: Option<SignKey>,
     /// Route map between the doors.
     pub network_map: Option<SignKey>,
+    /// Sheets, boards and displays on the platforms of Lines 5 and 6.
+    pub charts: Option<Charts>,
+    /// Verse on the glass, and a notice with its lit box, on Line 9.
+    pub poem: Option<SignKey>,
+    pub gate_ad: Option<[SignKey; 2]>,
     pub boards: Option<GuideBoards>,
     /// Name board on the roof of the hall, and the one over its doors.
     pub roof_name: Option<SignKey>,
     pub line1_entrance: Option<SignKey>,
     pub pole: SignKey,
     pub far_pole: SignKey,
+    /// Blue name strip on the columns of the Gyeongui-Jungang and Gyeongchun lines.
+    pub upright: Option<SignKey>,
     pub platform: SignKey,
     pub far_platform: Option<SignKey>,
+    /// The other platform of the maglev names the other end of the line.
+    pub back_platform: Option<SignKey>,
+    pub far_back_platform: Option<SignKey>,
+    /// Boards of Lines 3 and 4, on the side of the train and over the track beyond.
+    pub hubs: Option<Hubs>,
+    /// `platform` and `boards` for the train on the lane beside the reference
+    /// course, which stops on the far side.
+    ride: Option<(SignKey, Option<GuideBoards>)>,
     pub hangang: Option<SignKey>,
     pub far_hangang: Option<SignKey>,
     pub exit: SignKey,
@@ -181,12 +210,16 @@ pub struct Signs {
     pub yongsan_transfer: Option<SignKey>,
     pub map: SignKey,
     pub led: SignKey,
+    /// Indicator above the platform of the other track.
+    pub far_led: Option<SignKey>,
     pub stop: SignKey,
     pub indicator: Option<SignKey>,
     pub car: SignKey,
     pub operator: SignKey,
     pub header: SignKey,
     pub far_header: SignKey,
+    /// Both strips again for the doors behind a refuge track.
+    pub refuge_headers: Option<[SignKey; 2]>,
     /// Line diagram over the doors of the U Line.
     pub head_map: Option<SignKey>,
     /// Four boards on the surface platforms of the Gyeonggang line.
@@ -194,6 +227,8 @@ pub struct Signs {
     /// Screens over the doors of the later phases of Line 9.
     pub nine_screen: Option<SignKey>,
     pub nine_far_screen: Option<SignKey>,
+    /// Boarding guides of Line 9 round island columns: the express track on the left or on the right.
+    pub nine_grades: Option<[SignKey; 2]>,
     // Both islands of Line 9, where local and express trains stop apart.
     pub nine_local_name: Option<SignKey>,
     pub nine_express_name: Option<SignKey>,
@@ -254,6 +289,19 @@ impl Signs {
         self.kit.edit(key, false, |m| m.map = Some(map));
         g.shown = state;
         true
+    }
+    /// The board of the platform where the player's train stops.
+    pub fn boarding(&self, near: bool) -> SignKey {
+        self.ride.as_ref().filter(|_| !near).map_or(self.platform, |r| r.0)
+    }
+    pub fn boarding_guide(&self, near: bool) -> Option<&GuideBoards> {
+        self.ride.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |r| r.1.as_ref())
+    }
+    /// Take what the train on a lane needs from the signs of its own course.
+    pub fn board_lane(&mut self, own: Self) {
+        self.ride = Some((own.platform, own.boards));
+        (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide);
+        self.keys.extend(own.keys);
     }
     pub fn dispose(&self) {
         self.kit.remove(&self.keys);
@@ -829,26 +877,34 @@ impl Art {
     fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
         let up = self.yeoju() || (if i < 2 { self.course.dir } else { -self.course.dir }) < 0.;
-        let east = address(&self.code()[1..]) >= 418.;
-        let (ko, en) = if up {
-            ("판교 이매", "Pangyo   Imae")
-        } else if east {
-            ("여주", "Yeoju")
-        } else {
-            ("부발 여주", "Bubal   Yeoju")
+        // The nearest station is always next to the line badge and the arrow.
+        let names: &[&str] = match (up, self.code()) {
+            (true, "K413") => &["삼동", "이매", "판교"],
+            (true, "K416" | "K417" | "K418") => &["경기광주", "판교"],
+            (true, "K420") => &["부발", "이매", "판교"],
+            (true, _) => &["이매", "판교"],
+            (_, "K418") => &["세종대왕릉", "여주"],
+            (_, "K419") => &["여주"],
+            _ => &["부발", "여주"],
         };
-        let x = 512. - side * 86.;
-        p.set_fill_style(hex(0x124a85));
+        let mut toward: Vec<&Stop> = names.iter().map(|name| self.line.stops.iter().find(|s| s.name == *name).unwrap()).collect();
+        if side > 0. {
+            toward.reverse();
+        }
+        let list = |name: fn(&Stop) -> &str, gap: &str| toward.iter().map(|s| name(s)).collect::<Vec<_>>().join(gap);
+        let (badge, x) = (512. + side * 250., 512. - side * 140.);
+        p.set_fill_style(hex(0x1b5cb0));
         p.fill_rect(0., 0., 1024., 192.);
         arrow(p, 512. + side * 414., 96., if side > 0. { 0. } else { js::PI }, 61., IVORY);
         p.set_stroke_style(IVORY);
-        p.set_line_width(5.);
+        p.set_line_width(4.);
         p.begin_path();
-        p.arc(x - 305., 92., 63., 0., 2. * js::PI);
+        p.arc(badge, 96., 68., 0., 2. * js::PI);
         p.stroke();
-        self.text(p, "경강", x - 305., 94., 45., IVORY, 103., BOLD);
-        self.text(p, ko, x + 66., 66., 80., IVORY, 560., BOLD);
-        self.text(p, en, x + 66., 148., 37., IVORY, 560., BOLD);
+        self.text(p, "경강선", badge, 86., 42., IVORY, 116., BOLD);
+        self.text(p, "Gyeonggang Line", badge, 120., 16., IVORY, 112., BOLD);
+        self.text(p, &list(|s| &s.name, "  "), x, 70., 76., IVORY, 560., BOLD);
+        self.text(p, &list(|s| &s.en, "    "), x, 146., 35., IVORY, 560., BOLD);
     }
     fn city_name(&self, p: &Pen) {
         p.set_fill_style(hex(0xecf3f4));
@@ -995,13 +1051,14 @@ impl Maker<'_> {
         let code = art.code();
         let window = art.line.code == "K3" && code == "335" || art.ko.unseo || art.line.code == "Kp" || art.plaque.as_ref().is_some_and(|p| p.edge.is_none());
         let cut = match id {
-            "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "screen" | "farScreen" => true,
+            "warning" | "caution" | "disc-prev" | "disc-next" | "lift-name" | "arrival-sticker" | "verse" | "screen" | "farScreen" => true,
             "stop" => code == "P144-1",
-            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code),
+            "roof-name" => matches!(code, "115" | "P171" | "P174"),
+            "exterior" => art.line.code == "K7" && code == "728" || station_house(&art.line.code, code) || art.line.code == "Kd" && plain_face(code) || art.line.code == "Kh" && ky_face(code) || matches!(&*art.line.code, "Kk" | "Kp") || arex_shed(&art.line.code, code),
             "name" | "reverse" | "name-inner" | "reverse-inner" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
-        let clear = art.ko.flush.is_some() && matches!(id, "header" | "farHeader")
+        let clear = art.ko.flush.is_some() && (id.starts_with("header") || id.starts_with("farHeader"))
             || plain_head(&art.line.code, art.st.outside) && (id.ends_with("header") || id.ends_with("Header"));
         let key = mat(&name);
         let alpha_test = if cut { 0.48 } else { 0. };
@@ -1102,7 +1159,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         boards,
     });
     let mut sheets = vec![];
-    let mut m = Maker { art: art.clone(), sheets: &mut sheets, prefix: format!("{code}_{}_", st.index) };
+    let mut m = Maker { art: art.clone(), sheets: &mut sheets, prefix: format!("{code}_{}_{}", st.index, if c.track.lane.is_some() { "lane_" } else { "" }) };
     let nine: Option<NineSigns> = (!st.outside && (route == "K9" || route == "K9X")).then(|| {
         let local = net.iter().find(|l| l.code == "K9").unwrap_or(line);
         nine_signs(c, st, &local.stops, &art.links, &mut |id, w, h, brightness, draw| m.boxed(id, w, h, brightness, draw))
@@ -1128,7 +1185,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         Some(n) => n.opposite,
         None => m.make("reverse", board_size, PLAIN, |a, p| a.name(p, a.direction, a.next.as_ref(), a.prev.as_ref())),
     };
-    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle"));
+    let north = st.outside && (route.starts_with("Kc") || route.starts_with("Kf"));
+    let refuge = north && (st.siding.as_deref() == Some("inner") || route == "Kc" && code == "K120");
+    let paired = isle && matches!(st.siding.as_deref(), Some("outer" | "middle")) || refuge;
     let inward = paired.then(|| {
         [
             m.make("name-inner", board_size, PLAIN, |a, p| a.name(p, -a.direction, a.prev.as_ref(), a.next.as_ref())),
@@ -1149,6 +1208,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let two_faced = jayang || city_hall || art.column.is_some();
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
+    let upright = m.make_if(north && code != "K114", "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
@@ -1164,7 +1224,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         let far = pair(["guide-far-1", "guide-far1"], |b| b.far.as_ref());
         let island = st.layout.as_deref() == Some("island") && st.siding.as_deref() != Some("inner");
         let opposite = if island { pair(["guide-opposite-1", "guide-opposite1"], |b| b.opposite.as_ref()) } else { None };
-        GuideBoards { near, far, opposite }
+        GuideBoards { joined: art.boards.as_ref().unwrap().look.joined, near, far, opposite }
     });
     let roof_name = m.make_if(boards.is_some() && roof_names(code), "roof-name", (768, 288), PLAIN, |a, p| a.ko.roof_name(p));
     let line1_entrance = m.make_if(boards.is_some(), "entrance", (1200, 140), PLAIN, |a, p| a.ko.line1_entrance(p));
@@ -1181,20 +1241,40 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             None => a.ko.platform(p, &a.number, a.next.as_ref(), &a.last, a.course.dir, false),
         }),
     };
+    let mut hub_pair = |ids: [&'static str; 2], dir: f64, track: &str| {
+        let board = Arc::new(hub_board(line, code, dir, track)?);
+        Some([(ids[0], -1.), (ids[1], 1.)].map(|(id, to)| {
+            let board = board.clone();
+            m.make(id, (1280, 256), 1.23, move |_, p| paint_hub_board(p, &board, to))
+        }))
+    };
+    let hubs = hub_pair(["hub-near-1", "hub-near1"], c.dir, &art.number).map(|near| Hubs {
+        near,
+        far: if st.outside && !oksu3 { None } else { hub_pair(["hub-far-1", "hub-far1"], -c.dir, if art.number == "1" { "2" } else { "1" }) },
+    });
+    // Lines whose fit-out hangs signs over the platform of the other track.
+    let across = matches!(route, "Kd" | "Kg" | "Kh" | "Ko" | "KoS") && !st.outside || route == "Kk";
     // The Ui-Sinseol board is mirrored on its other face, see korean_signs.rs.
-    let far_platform = if route == "Kl" {
+    let far_platform = if matches!(route, "Kl" | "Kp") {
         Some(m.make("platform-back", (1280, 256), 1.23, |a, p| {
             a.ko.platform(p, &a.number, a.next.as_ref(), &a.last, a.course.dir, true);
         }))
     } else if dangsan {
         Some(m.make("platform-back", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, -a.course.dir)))
     } else {
-        m.make_if(jayang || oksu3 || oksu_rail || isle, "platform-back", (1280, 256), 1.23, |a, p| {
+        m.make_if(jayang || oksu3 || oksu_rail || isle || across || matches!(route, "Ka" | "Ki"), "platform-back", (1280, 256), 1.23, |a, p| {
             let number = if a.number == "1" { "2" } else { "1" };
             a.ko.platform(p, number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, false)
         })
         .or(nine.map(|n| n.far_platform))
     };
+    // The other platform of the maglev names the other end of the line.
+    let mut back = |id: &'static str, far: bool| {
+        m.make_if(route == "Kp" && code != "101", id, (1280, 256), 1.23, move |a, p| {
+            a.ko.platform(p, &a.number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir, far);
+        })
+    };
+    let (back_platform, far_back_platform) = (back("platform-other", false), back("platform-far-back", true));
     let hangang = m.make_if(dangsan, "hangang", (384, 576), PLAIN, |a, p| a.park(p, a.course.dir));
     let far_hangang = m.make_if(dangsan, "hangang-back", (384, 576), PLAIN, |a, p| a.park(p, -a.course.dir));
     let exit = match nine {
@@ -1208,6 +1288,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let yongsan_transfer = m.make_if(oksu_rail, "transfer-notice", (480, 736), PLAIN, Art::yongsan_transfer);
     let map = m.make("map", (2048, 512), 0.79, Art::map);
     let led = m.boxed("led", 1280, 360, 1.05, led);
+    let far_led = across.then(|| {
+        let board = FarBoard::new(c, st, korail);
+        m.boxed("led-back", 1280, 360, 1.05, Box::new(move |p| board.paint(p)))
+    });
     let disc_plate = code == "P144-1";
     let stop_size = (256, if disc_plate { 256 } else { 320 });
     let stop = m.make("stop", stop_size, 0.74, move |a, p| {
@@ -1244,6 +1328,13 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             )
             .unwrap_or(header),
     };
+    // Behind the refuge track the arrow turns over, not the direction.
+    let refuge_headers = refuge.then(|| {
+        [
+            m.make("header-refuge", header_size, PLAIN, |a, p| a.ko.header(p, -a.toward, a.prev.as_ref(), a.next.as_ref())),
+            m.make("farHeader-refuge", header_size, PLAIN, |a, p| a.ko.header(p, -a.toward, a.next.as_ref(), a.prev.as_ref())),
+        ]
+    });
     let gangnam_guide = m.make_if(gangnam, "gangnamGuide", (1280, 256), PLAIN, |a, p| a.ko.gangnam_guide(p, a.course.dir, a.toward));
     let transfer_down = m.make_if(route == "K8" && matches!(code, "811" | "820"), "transferDown", (1536, 256), PLAIN, |a, p| a.ko.transfer_down(p));
     let wayfinding = (kh && st.outside).then(|| {
@@ -1315,11 +1406,16 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let warning = m.make_if(gaehwa || dangsan || matches!((route, code), ("K2", "212") | ("K6", "648")), "warning", (512, 152), PLAIN, Art::warning);
     let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
+    let nine_glass = nine_head(route, st.outside);
+    let poem = m.make_if(nine_glass && matches!(code, "904" | "928"), "verse", (256, 384), PLAIN, |_, p| verse(p));
+    let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
+        .then(|| [m.make("gate-ad", GATE_NOTICE, PLAIN, |_, p| gate_notice(p)), m.make("gate-box", GATE_BOX, 1.25, |_, p| gate_box(p))]);
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
     let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim, "caution", (512, 128), PLAIN, Art::caution);
-    let ads = [("poster0", 0), ("poster1", 1), ("poster2", 2), ("poster3", 3)]
+    let four = campaigns(code);
+    let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {
-            let key = m.make(id, (512, 512), 0.9, move |_, p| poster(p, i));
+            let key = m.make(id, (512, 512), 0.9, move |_, p| design(p, i));
             m.sheets.last_mut().unwrap().poster = Some(i);
             key
         });
@@ -1328,7 +1424,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let mall = m.make_if(yongsan, "mall", (768, 320), PLAIN, Art::mall);
     let store = m.make_if(yongsan, "store", (512, 196), PLAIN, Art::store);
 
-    let suin = route == "Kd" && suin_gate(code);
+    let kyeong = route == "Kh" && ky_face(code);
+    let suin = kyeong || route == "Kd" && suin_gate(code);
     let entrance = if route == "Kp" {
         m.make("entrance", (1280, 256), PLAIN, |a, p| a.ko.entrance(p))
     } else if suin {
@@ -1336,7 +1433,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else {
         exterior
     };
-    let pylon = if suin && pylons(code) {
+    let pylon = if suin && (kyeong || pylons(code)) || matches!(route, "K1" | "K1S" | "K1D" | "K1G") && name_blades(code) {
         Some((256, 1080))
     } else {
         (route == "Kk" && st.outside).then_some((160, 1080))
@@ -1347,6 +1444,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             m.make("disc-prev", (256, 352), PLAIN, |a, p| a.ko.disc(p, a.prev.as_ref())),
             m.make("disc-next", (256, 352), PLAIN, |a, p| a.ko.disc(p, a.next.as_ref())),
         ]
+    });
+    let charts = matches!(route, "K5" | "K5M" | "K6").then(|| Charts {
+        network: m.make(NETWORK.0, NETWORK.1, NETWORK.2, |_, p| platform_charts::network(p)),
+        guide: m.make(GUIDE.0, GUIDE.1, GUIDE.2, |_, p| platform_charts::guide(p)),
+        sos: m.make(SOS.0, SOS.1, SOS.2, |_, p| platform_charts::sos(p)),
+        screen: m.make(SCREEN.0, SCREEN.1, SCREEN.2, |_, p| platform_charts::screen(p)),
     });
     let islands = nine.and_then(|n| n.islands);
     let island = |pick: fn(&IslandSigns) -> SignKey| islands.as_ref().map(pick);
@@ -1379,13 +1482,21 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         gangnam_guide,
         transfer_down,
         network_map,
+        charts,
+        poem,
+        gate_ad,
         boards,
         roof_name,
         line1_entrance,
         pole,
         far_pole,
+        upright,
         platform,
         far_platform,
+        back_platform,
+        far_back_platform,
+        hubs,
+        ride: None,
         hangang,
         far_hangang,
         exit,
@@ -1396,16 +1507,19 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         yongsan_transfer,
         map,
         led,
+        far_led,
         stop,
         indicator,
         car,
         operator,
         header,
         far_header,
+        refuge_headers,
         head_map,
         wayfinding,
         nine_screen: nine.and_then(|n| n.screen),
         nine_far_screen: nine.and_then(|n| n.far_screen),
+        nine_grades: nine.and_then(|n| n.grades),
         nine_local_name: island(|i| i.local_name),
         nine_express_name: island(|i| i.express_name),
         nine_far_local_name: island(|i| i.far_local_name),
@@ -1471,13 +1585,21 @@ impl Signs {
             gangnam_guide: Some(key("sign-gangnamGuide")),
             transfer_down: Some(key("sign-transferDown")),
             network_map: None,
+            charts: None,
+            poem: None,
+            gate_ad: None,
             boards: None,
             roof_name: Some(key("sign-roofName")),
             line1_entrance: Some(key("sign-line1Entrance")),
             pole: key("sign-pole"),
             far_pole: key("sign-farPole"),
+            upright: None,
             platform: key("sign-platform"),
             far_platform: Some(key("sign-farPlatform")),
+            back_platform: Some(key("sign-backPlatform")),
+            far_back_platform: Some(key("sign-farBackPlatform")),
+            hubs: None,
+            ride: None,
             hangang: Some(key("sign-hangang")),
             far_hangang: Some(key("sign-farHangang")),
             exit: key("sign-exit"),
@@ -1488,16 +1610,19 @@ impl Signs {
             yongsan_transfer: Some(key("sign-yongsanTransfer")),
             map: key("sign-map"),
             led: key("sign-led"),
+            far_led: None,
             stop: key("sign-stop"),
             indicator: Some(key("sign-indicator")),
             car: key("sign-car"),
             operator: key("sign-operator"),
             header: key("sign-header"),
             far_header: key("sign-farHeader"),
+            refuge_headers: None,
             head_map: Some(key("sign-headMap")),
             wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
             nine_screen: None,
             nine_far_screen: None,
+            nine_grades: None,
             nine_local_name: nine.then(|| key("sign-nineLocalName")),
             nine_express_name: nine.then(|| key("sign-nineExpressName")),
             nine_far_local_name: nine.then(|| key("sign-nineFarLocalName")),
@@ -1562,8 +1687,12 @@ mod tests {
             "gangnamGuide" => s.gangnam_guide,
             "pole" => Some(s.pole),
             "farPole" => Some(s.far_pole),
+            "upright" => s.upright,
+            "poem" => s.poem,
             "platform" => Some(s.platform),
             "farPlatform" => s.far_platform,
+            "backPlatform" => s.back_platform,
+            "farBackPlatform" => s.far_back_platform,
             "hangang" => s.hangang,
             "farHangang" => s.far_hangang,
             "exit" => Some(s.exit),
@@ -1574,6 +1703,7 @@ mod tests {
             "yongsanTransfer" => s.yongsan_transfer,
             "map" => Some(s.map),
             "led" => Some(s.led),
+            "farLed" => s.far_led,
             "stop" => Some(s.stop),
             "indicator" => s.indicator,
             "car" => Some(s.car),
@@ -1597,6 +1727,8 @@ mod tests {
             "networkMap" => s.network_map,
             "nineScreen" => s.nine_screen,
             "nineFarScreen" => s.nine_far_screen,
+            "nineGradeLeft" => s.nine_grades.map(|g| g[0]),
+            "nineGradeRight" => s.nine_grades.map(|g| g[1]),
             "nineLocalBand" => s.nine_local_band,
             "nineExpressBand" => s.nine_express_band,
             _ => panic!("{name}"),
@@ -1608,7 +1740,7 @@ mod tests {
         // Nothing the web leaves out.
         let has = |name: &str| names.iter().any(|e| e.0 == name);
         for field in
-            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName"]
+            ["liftName", "warning", "store", "towerAd", "gangnamGuide", "farPlatform", "waiting", "office", "indicator", "nineLocalName", "upright", "poem"]
         {
             assert_eq!(key(field).is_some(), has(field), "{field}");
         }
@@ -1637,7 +1769,12 @@ mod tests {
             }
             let pen = Pen::new(sheet.width as f64, sheet.height as f64).traced();
             sheet.draw(&pen);
-            let ops = serde_json::from_str(web["ops"].text()).unwrap();
+            // Hanyang University as its own boards spell it (docs/web-port-list.md).
+            let mut ops = web["ops"].text().replace("漢陽大   ハニャンデ", "汉阳大学   ハニャンデ");
+            if name.starts_with("209_") && (name.ends_with("_name") || name.ends_with("_reverse")) {
+                ops = ops.replace("Hanyang University", "Hanyang Univ.");
+            }
+            let ops = serde_json::from_str(&ops).unwrap();
             if let Err(e) = compare(&pen, &ops, &NoPictures) {
                 errors.push(format!("{name}: {e}"));
             }

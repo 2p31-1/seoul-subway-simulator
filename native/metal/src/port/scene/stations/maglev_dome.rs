@@ -190,18 +190,37 @@ pub fn terminal_dome(s: &Shed) {
                 vec![inner(i, 0.), inner(i, 1.), inner(i + 1., 1.)]
             };
             let glass = wide < 1.2 && j > 2. && j < 6.;
-            let tones = if glass { [0xd3dcd9, 0xc3cfcb] } else { [0xb3b6b5, 0xaaaead] };
+            let tones = if glass { [0xe4eae8, 0xdbe3e0] } else { [0xb3b6b5, 0xaaaead] };
             let colour = tones[((i + j) % 2.) as usize];
-            // Trusses cross the glazing (photos 20494 and 1005), flat and unlit.
+            // Two layers of pale tubes with braces between them cross the glazing
+            // (photos 1005, 20494 and 52908). Drawn as flat unlit strips.
             if glass {
-                let on = |x: f64, y: f64| -> Spot {
-                    let mix = |n: usize| (cell[0][n] * (1. - y) + cell[1][n] * y) * (1. - x) + (cell[3][n] * (1. - y) + cell[2][n] * y) * x;
-                    [mix(0) * 0.988 + PEAK[0] * 0.012, mix(1) * 0.988 + PEAK[1] * 0.012, mix(2) - 0.2]
+                let n = 3.;
+                let on = |x: f64, y: f64, deep: f64| -> Spot {
+                    let mix = |k: usize| (cell[0][k] * (1. - y) + cell[1][k] * y) * (1. - x) + (cell[3][k] * (1. - y) + cell[2][k] * y) * x;
+                    [mix(0) * (1. - deep) + PEAK[0] * deep, mix(1) * (1. - deep) + PEAK[1] * deep, mix(2) - 0.2 - deep * 18.]
                 };
-                for u in [0., 1. / 3., 2. / 3.] {
-                    let (w, tone) = if u == 0. { (0.045, 0x62696c) } else { (0.02, 0x8d9596) };
-                    patch(Mat::LIGHT, &[on(u, 0.), on(u, 1.), on(u + w, 1.), on(u + w, 0.)], tone);
-                    patch(Mat::LIGHT, &[on(0., u), on(1., u), on(1., u + w), on(0., u + w)], tone);
+                let strip = |a: Spot, z: Spot, w: f64, color: u32| {
+                    // Turned to the platform below, so that the tubes keep their width.
+                    let mid: Spot = std::array::from_fn(|k| (a[k] + z[k]) / 2.);
+                    let eye = [-mid[0], 6. - mid[1], 1.6 - mid[2]];
+                    let run: Spot = std::array::from_fn(|k| z[k] - a[k]);
+                    let side = [run[1] * eye[2] - run[2] * eye[1], run[2] * eye[0] - run[0] * eye[2], run[0] * eye[1] - run[1] * eye[0]];
+                    let l = w / 2. / js::hypot(&side);
+                    let t = |v: Spot, m: f64| -> Spot { std::array::from_fn(|k| v[k] + side[k] * l * m) };
+                    patch(Mat::LIGHT, &[t(a, -1.), t(a, 1.), t(z, 1.), t(z, -1.)], color);
+                };
+                for u in js::range(0., n) {
+                    for v in js::range(0., n) {
+                        let at = |x: f64, y: f64, deep: f64| on((u + x) / n, (v + y) / n, deep);
+                        strip(at(0., 0., 0.01), at(1., 0., 0.01), 0.12, 0x8d9596);
+                        strip(at(0., 0., 0.01), at(0., 1., 0.01), 0.12, 0x8d9596);
+                        strip(at(0., 0.5, 0.07), at(1., 0.5, 0.07), 0.26, 0x9aa1a2);
+                        strip(at(0.5, 0., 0.07), at(0.5, 1., 0.07), 0.2, 0xa7adad);
+                        for [x, y] in [[0., 0.], [1., 1.], [0., 1.]] {
+                            strip(at(x, y, 0.012), at(0.5, 0.5, 0.07), 0.13, 0x7a8283);
+                        }
+                    }
                 }
             }
             for piece in if wide < 0.5 && j > 4. { clear(cell) } else { vec![cell] } {

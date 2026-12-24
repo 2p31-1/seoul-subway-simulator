@@ -31,21 +31,33 @@ const boards:Record<string,Board>={
 }
 const tones:Record<string,[string,number]>={K3:['#ea7a35',0xea7a35],K4:['#2f94cf',0x2f94cf]}
 
+/** Walls where the strip ends with the neighbouring names instead of running on. */
+const short=['K4/423','K4/436']
+
+/** Raised platforms whose capsule and strip stand on posts before the windows.
+ * The strip goes on past the board for this far on either side. At Dongjak
+ * the board hangs from the window frame and the strip ends with it. */
+const raised=['409','410','412','431']
+export const stripReach=(code:string)=>code==='431'?0:3.4
+export const windowStrip=(line:string,code:string)=>line==='K4'&&raised.includes(code)?tones.K4[1]:undefined
+
 export function linePlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return hung(line,st)
+  const windows=st.outside&&windowStrip(line.code,st.stop.code)!==undefined
+  if(st.outside&&!windows)return hung(line,st)
   const {code}=st.stop,range=metro[line.code],tone=tones[line.code]
   if(!range)return
-  const [css,hex]=tone,strip=+code>=range[0]&&+code<=range[1]&&!range[2].includes(code)
+  const [css,hex]=tone,strip=windows||+code>=range[0]&&+code<=range[1]&&!range[2].includes(code)
   if(line.code==='K4'&&code==='435')return portrait(st)
   const wings=line.code==='K3'&&winged.includes(code)
   const board=boards[line.code+'/'+code]
+  if(line.code==='K3'&&code==='339')return printed(st,css,hex)
   if(board)return framed(st,css,board)
   // The two newest Line 3 walls carry only letters, under a row of light boxes.
   if(line.code==='K3'&&(code==='351'||code==='352'))return lettered(st)
   if(!strip&&!wings&&!rail[line.code].includes(code))return
   const wide=strip||wings,w=wide?2048:1024
   return {width:wide?4.16:2.08,height:.52,px:w,py:256,enamel:true,
-    bands:wings?[]:[[strip?2.49:3.63,strip?.24:.26,hex]],
+    bands:wings||short.includes(line.code+'/'+code)?[]:[strip?[2.49,.24,hex]:line.code==='K4'?[4.2,.3,0x3d74b4]:[3.63,.26,hex]],
     paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
       if(strip){
         p.fillStyle=css;p.fillRect(0,69,w,118)
@@ -146,6 +158,23 @@ function framed(st:Platform,tone:string,[frame,ground,letters,width,height]:Boar
     }}
 }
 
+// Express Bus Terminal: the names are printed straight on a high strip.
+function printed(st:Platform,css:string,hex:number):Panel{
+  return {width:4.16,height:.36,px:2048,py:178,at:2.6,enamel:true,bands:[[2.6,.36,hex]],
+    paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
+      p.fillStyle=css;p.fillRect(0,0,2048,178)
+      pill(p,612,46,86,86,43,white);text(p,st.stop.code,655,91,36,70,css)
+      text(p,st.stop.name,960,91,88,480,white)
+      text(p,st.stop.en,1360,64,40,300,white);text(p,readings[st.stop.name]??'',1360,118,28,300,white,500)
+      for(const [stop,o] of [[prev,-side],[next,side]] as const){
+        if(!stop)continue
+        const x=1024+o*800,tint=stop===next?white:'#f6dcc9'
+        text(p,stop.name,x,70,56,230,tint);text(p,stop.en,x,128,26,230,tint)
+      }
+      if(next)arrow(p,1024+side*600,91,side,60,white)
+    }}
+}
+
 function lettered(st:Platform):Panel{
   const hue='#34383c'
   return {width:2.2,height:1.1,px:1024,py:512,enamel:true,bands:[[3.6,.34,0xfdfdfb]],
@@ -169,11 +198,11 @@ function lettered(st:Platform):Panel{
 // 446, 451, 453 and 455. The other stations share them.
 // Boards of the Gyeongui-Jungang and Gyeongchun lines whose numbers sit in
 // green discs. Boards seen elsewhere on these lines have open white rings.
-// 110, 119, 120, 123, 325, 335 and 336 have no legible photograph and follow
+// 120, 123, 325 and 336 have no legible photograph and follow
 // the green disc.
 const discs:Record<string,string[]>={
-  Kc:['K110','K120','K121','K122','K123','K135','K136','K137','K315','K318','K319','K320','K322','K325','K328','K335','K336','K337','P313'],
-  Kf:['119','K117','K120','K121','P122','P123','P124']
+  Kc:['K110','K120','K121','K122','K123','K135','K136','K137','K315','K318','K319','K320','K322','K325','K328','K336','K337','P313'],
+  Kf:['K117','K120','K121','P122','P123','P124']
 }
 // Second names in brackets, as far as the photographs can be read.
 const seconds:Record<string,string>={

@@ -90,6 +90,9 @@ pub struct Track {
     /// Rails of the opposite road above those of this one, per sample of the
     /// reference course.
     pub rise: Option<Arc<[f64]>>,
+    /// Metres along the rails of the opposite road, by the samples of the
+    /// train that runs there (seoul/lanes.rs).
+    pub beside_run: Option<Arc<[f64]>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -170,6 +173,20 @@ fn loop_path(path: &[Point], lap: f64) -> Vec<Point> {
     points
 }
 
+/// The distance `metres` along the rails from `d`, with the length of the rails
+/// up to each sample. Without it distances are lengths themselves.
+fn along(run: &[f64], d: f64, metres: f64) -> f64 {
+    if run.is_empty() {
+        return d + metres;
+    }
+    let at = |d: f64| {
+        let t = clamp((d + MARGIN) / STEP, 0., (run.len() - 1) as f64);
+        let i = (t as usize).min(run.len() - 2);
+        mix(run[i], run[i + 1], t - i as f64)
+    };
+    let start = at(d);
+    (0..3).fold(d + metres, |e, _| e + metres - (at(e) - start))
+}
 /// Physical metres along the chosen directional track. East +X, north -Z.
 pub struct Course {
     pub line: Arc<Line>,
@@ -485,16 +502,15 @@ impl Course {
     /// The distance `metres` along the rails from `d`. Cars of a train and
     /// doors of a platform are spaced by this.
     pub fn shift(&self, d: f64, metres: f64) -> f64 {
-        if self.run.is_empty() {
-            return d + metres;
-        }
-        let run = |d: f64| {
-            let t = clamp((d + MARGIN) / STEP, 0., (self.run.len() - 1) as f64);
-            let i = (t as usize).min(self.run.len() - 2);
-            mix(self.run[i], self.run[i + 1], t - i as f64)
-        };
-        let start = run(d);
-        (0..3).fold(d + metres, |e, _| e + metres - (run(e) - start))
+        along(&self.run, d, metres)
+    }
+    /// `shift` and `car` on the rails of the opposite road.
+    pub fn shift_beside(&self, d: f64, metres: f64) -> f64 {
+        let Some(run) = &self.track.beside_run else { return self.shift(d, metres) };
+        self.length - along(run, self.length - d, -metres)
+    }
+    pub fn car_beside(&self, d: f64, i: f64) -> f64 {
+        self.shift_beside(d, self.half_train - (i + 0.5) * self.length_of_car)
     }
     /// Centre of car `i` of a train whose middle is at `d`.
     pub fn car(&self, d: f64, i: f64) -> f64 {
@@ -502,6 +518,11 @@ impl Course {
             return d + self.half_train - (i + 0.5) * self.length_of_car;
         }
         self.shift(d, self.half_train - (i + 0.5) * self.length_of_car)
+    }
+    /// The course that the scenery is built on, the same whichever way a train
+    /// goes. Its distances are `length - d` for a train on a lane beside it.
+    pub fn map(self: &Arc<Self>) -> Arc<Self> {
+        self.track.lane.as_ref().map_or_else(|| self.clone(), |lane| lane.course.clone())
     }
     /// How far the rails of the opposite road lie above those of this one.
     pub fn beside(&self, d: f64) -> f64 {

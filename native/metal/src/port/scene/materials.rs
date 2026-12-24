@@ -180,6 +180,21 @@ impl Surfaces {
             "glass",
             Material { color: color(0xbddeea), transparent: true, opacity: 0.185, depth_write: false, ..standard(0.12, 0.4) },
         );
+        // Screen doors. Seen from a lit platform the panes are dark and carry its
+        // image. Depth is written so that the image is found on the pane itself.
+        kit.set(
+            "screen-glass",
+            Material { color: color(0x6d787c), transparent: true, opacity: 0.27, ..standard(0.07, 0.1) },
+        );
+        // The platform side of the panes at a covered station. In photographs they
+        // are nearly black and hide most of the track. The track side stays clear,
+        // because films from the cab show the platform bright behind them.
+        kit.set(
+            "dark-glass",
+            Material { color: color(0x20282b), transparent: true, opacity: 0.76, ..standard(0.07, 0.1) },
+        );
+        kit.set("post-enamel", standard(0.24, 0.04));
+        kit.set("door-head", standard(0.3, 0.06));
         kit.set("light", Material::basic());
         kit.set("dim", basic(0.48, 0.48, 0.48));
         kit.set("gloom", Material { color: color(0x020509), ..Material::basic() });

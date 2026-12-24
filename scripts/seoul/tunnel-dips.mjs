@@ -5,7 +5,7 @@
 // ruling grade allows, from the 64 m elevation grid. Writes
 // src/seoul/tunnel-dips.json: 'line from to' -> [fraction of the leg, height].
 import {writeFileSync} from 'node:fs'
-import dips from '../../src/seoul/tunnel-dips.json' with {type:'json'}
+import dips from '../../native/metal/src/port/data/tunnel-dips.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {isTube,proportions} from '../../src/scene/way.ts'
 
@@ -26,7 +26,21 @@ const step=20,cover=1.2,out={}
 // a bank through greenhouse fields. Its walls begin some 1040 m out and the
 // box portal stands at 1340 m, so the descent starts after the ring road.
 // The heights are estimates.
-const seen={'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],'K3 318 319':[[.298,13.7],[.585,29.9]]}
+// The line climbs out of the Chowol cutting onto a two kilometre viaduct
+// (cab view y1SC3C0GhiI, 1110-1212 s). Heights are estimates against the
+// river plain, with the climb as steep as the ruling grade allows. Between
+// Bubal and Yeoju the line follows the low hills (2360-3040 s), where a
+// straight grade ran up to 18 m below the fields.
+// West of the Omokcheon tunnel the line is on a bank and bridges, not in a cut.
+const seen={
+  'K3 313 314':[[.3453,1.4],[.63,2.1],[.752,10],[.9,20.4]],
+  'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]],
+  'K3 318 319':[[.298,13.7],[.585,29.9]],
+  'Kd K247 K248':[[.247,24.3],[.325,26],[.473,25.5],[.67,20.5]],
+  'Kh K414 K415':[[.0986,69.6],[.47,73],[.615,74.5],[.8,80]],
+  'Kh K418 K419':[[.181,72.5],[.314,74],[.398,75.5],[.519,71.5],[.663,69],[.76,65.5],[.823,61.5],[.913,57.5]],
+  'Kh K419 K420':[[.149,59],[.33,62],[.593,66],[.725,65],[.855,62]]
+}
 const put=(id,row)=>{
   const [code,p,q]=id.split(' ')
   out[id]=row
@@ -110,5 +124,5 @@ for(const key of Object.keys(routes)){
     put(id,nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)]))
   }
 }
-writeFileSync(new URL('../../src/seoul/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
+writeFileSync(new URL('../../native/metal/src/port/data/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
 console.error(Object.keys(out).length/2+' legs')

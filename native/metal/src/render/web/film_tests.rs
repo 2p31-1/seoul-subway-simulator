@@ -101,7 +101,7 @@ fn paint(film: &Film, device: &g::Device, queue: &g::Queue, encoder: &mut g::Com
 #[ignore = "FILM_CASES 폴더와 GPU가 필요하다"]
 fn film_same_as_chrome() {
     let folder = std::env::var("FILM_CASES").expect("FILM_CASES=<scripts/parity/film.mjs가 만든 폴더>");
-    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public").into()).unwrap();
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
     let mut names: Vec<_> = fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
     names.sort();
     assert!(!names.is_empty());
@@ -114,7 +114,7 @@ fn film_same_as_chrome() {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         paint(&film, &gpu.device, &gpu.queue, &mut encoder, &read("half"), &read("depth"));
         let frame = Frame { exposure: case.exposure, daylight: case.daylight, high: case.high, size: case.size, quality: String::new() };
-        film.develop(gpu, &mut encoder, &frame, case.near, case.far);
+        film.develop(gpu, &mut encoder, &frame, case.near, case.far, None);
         gpu.queue.submit([encoder.finish()]);
         // `read`는 위 줄부터 주므로 웹의 그림을 뒤집는다.
         let ours = renderer.read(&film.output, 4);
@@ -182,7 +182,7 @@ fn film_radiance_same_as_chrome() {
     let folder = std::env::var("FILM_CASES").expect("FILM_CASES=<scripts/parity/film.mjs가 만든 폴더>");
     let read = |kind: &str| fs::read(Path::new(&folder).join("radiance").with_extension(kind)).unwrap();
     let set: Radiance = serde_json::from_slice(&read("set")).unwrap();
-    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public").into()).unwrap();
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
     let gpu = &mut renderer.gpu;
     let mut filters = Filters::new(&gpu.device);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -242,7 +242,7 @@ fn film_radiance_same_as_chrome() {
 fn nothing_is_compiled_or_sent_while_the_gate_is_closed() {
     use crate::warm::{Origin, Warmer, order};
     use std::{sync::mpsc::channel, thread, time::Duration};
-    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public").into()).unwrap();
+    let mut renderer = Renderer::headless(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets").into()).unwrap();
     let gpu = &mut renderer.gpu;
     let gate = gpu.gate.clone();
     let warmer = Warmer::default();

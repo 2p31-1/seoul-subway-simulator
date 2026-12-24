@@ -2,13 +2,14 @@
 // Capture the same sweep profiles, pier caps and suspended decks as the scene.
 // This is an alignment regression check, not a civil engineering assessment.
 import {pathToFileURL} from 'node:url'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {departure,routes} from '../../src/seoul/network.ts'
 import {Batch} from '../../src/scene/geometry.ts'
 import {spans} from '../../src/scene/bridges.ts'
 import {seoulBridge} from '../../src/scene/seoul-bridges.ts'
 import {viaduct} from '../../src/scene/way.ts'
+import {sections} from '../../src/seoul/noise.ts'
 import {barriers,openFence} from '../../src/scene/verge.ts'
 import {platformEnd} from '../../src/scene/turnout.ts'
 import {onHan} from '../../src/scene/han.ts'
@@ -18,6 +19,8 @@ import {magokBridge} from '../../src/scene/magok.ts'
 
 const kit={has:k=>k!=='Seoul foliage',ownSign(){},material:name=>({name})}
 const step=60 // World.advance
+// Plinth height of every wall, 0.28 m under panels and 0.61 m under cast walls among them.
+const plinths=new Set(Object.values(sections).filter(s=>!s.parapet).map(s=>s.foot))
 const epsilon=.0001
 const round=v=>Math.round(v*1000)/1000
 const summary=()=>({sections:0,bridges:0,seams:0,deck:0,bank:0,screen:0,rail:0,bearings:0,ends:0,panels:0,beams:0})
@@ -224,7 +227,8 @@ export function auditStructures(key,dir){
     if(prev.length&&current.length)seam(result,a,prev,current)
     if(current.some(o=>o.kind==='screen')){
       for(const run of barriers(c,a,z)){
-        if(openFence.test(run.style))continue
+        // The panes in a cutting stand on its retaining wall, without a plinth.
+        if(openFence.test(run.style)||run.style==='cutting')continue
         const expected=run.side===0?2:1
         const walls=current.filter(o=>o.kind==='screen'&&o.a<=run.a+epsilon&&o.z>=run.z-epsilon)
         if(walls.length<expected)add(result,'short-wall',run.a,run.z-run.a)

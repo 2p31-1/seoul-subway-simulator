@@ -6,7 +6,7 @@
 // the 64 m elevation grid along such legs instead. Only ever lowers the level.
 // Writes src/seoul/surface-levels.json: 'line from to' -> [fraction of the leg, height].
 import {writeFileSync} from 'node:fs'
-import levels from '../../src/seoul/surface-levels.json' with {type:'json'}
+import levels from '../../native/metal/src/port/data/surface-levels.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {outerAxis} from '../../src/scene/way.ts'
 import {mix} from '../../src/lines.ts'
@@ -19,12 +19,15 @@ const step=40,out={}
 // Legs read from cab views instead of the grid: Baekseok - Daegok climbs out of
 // a cutting and under the expressway, Daegok - Hwajeong runs on a
 // bank through greenhouse fields, Hwajeong - Wondang between a low wall and a
-// wood, Wondang - Wonheung into a hill between stone walls. Estimates, from station to station.
+// wood, Wondang - Wonheung between low walls and grass up to the hill. Estimates, from station to station.
 const seen={
   'K3 313 314':[[0,17],[.45,12],[.54,9.5],[.6,8.7],[.69,8.7],[.73,9.4],[.8,12.6],[.95,16],[1,17]],
-  'K3 316 317':[[0,25],[.13,26.5],[.155,27],[.17,29],[.2,31],[.249,34.5],[.3,36],[.75,33],[.9,26],[1,23.2]],
+  'K3 316 317':[[0,25],[.13,26.5],[.155,27.2],[.2,27.1],[.222,27.4],[.236,30],[.249,34.5],[.3,36],[.75,33],[.9,26],[1,23.2]],
   'K3 314 315':[[0,17],[0.06,16],[0.2,12],[0.45,11],[0.5,11.5],[0.6,11],[0.64,12],[0.68,14],[1,17]],
-  'K3 315 316':[[0,17],[0.53,20.5],[0.56,15.5],[0.625,18],[0.655,23.5],[0.69,24.5],[0.715,20.8],[0.79,22.5],[0.81,30],[0.868,31],[0.89,24],[1,25]]
+  'K3 315 316':[[0,17],[0.53,20.5],[0.56,15.5],[0.625,18],[0.655,23.5],[0.69,24.5],[0.715,20.8],[0.79,22.5],[0.81,30],[0.868,31],[0.89,24],[1,25]],
+  // Incheon Grand Park - Unyeon: walls about as high as the eye between two
+  // tunnels, with wooded slopes behind (D0nF5q4J4-s, frames past the first tunnel).
+  'Kb I226 I227':[[0,36],[0.0303,35.7],[0.0606,35.3],[0.1212,34.7],[0.1515,34.3],[0.2121,33.7],[0.2424,33.3],[0.303,32.7],[0.3333,32.3],[0.3939,31.7],[0.4242,31.3],[0.4848,30.7],[0.5152,30.3],[0.5758,29.7],[0.6061,29.3],[0.6581,25.2],[0.6733,21.0],[0.7312,18.8],[0.7769,16.8],[0.8074,14.1],[0.8607,12.2],[0.8759,13.3],[0.8904,16.4],[0.93,25.8],[0.9394,25.7],[0.9697,25.3],[1,25]]
 }
 for(const [id,rows] of Object.entries(seen)){
   const [code,p,q]=id.split(' ')
@@ -73,5 +76,5 @@ for(const key of Object.keys(routes)){
     out[[code,q.stop.code,p.stop.code].join(' ')]=rows.toReversed().map(([u,v])=>[+(1-u).toFixed(4),v])
   }
 }
-writeFileSync(new URL('../../src/seoul/surface-levels.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
+writeFileSync(new URL('../../native/metal/src/port/data/surface-levels.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
 console.error(Object.keys(out).length/2+' legs')

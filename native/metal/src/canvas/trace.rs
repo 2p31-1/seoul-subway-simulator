@@ -541,23 +541,57 @@ pub fn pair(web: &Value, ours: Vec<Drawn>) -> Pairs {
     out
 }
 
-/// Drawings of `scripts/port/canvas/<module>.mjs`, run by Node on the web
-/// code of this repository.
+/// Drawings of `scripts/port/canvas/<module>.mjs`, recorded from the web code
+/// in `src/port/tests/web/canvas`. `PORT_WEB=record` writes the file again and
+/// `PORT_WEB=run` compares with the web code itself; both need Node.js.
 pub struct Web {
     pub drawings: Vec<Value>,
     /// What several drawings share.
     pub values: Value,
 }
+/// What `run` gives, or gave when it was recorded under this name.
+pub fn recorded(name: &str, run: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../port/tests/web/canvas");
+    let file = std::path::Path::new(folder).join(format!("{name}.bin"));
+    match std::env::var("PORT_WEB").as_deref().unwrap_or_default() {
+        "" if file.exists() || !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../scripts/port/canvas.mjs")).exists() => {
+            let open = std::fs::File::open(&file).unwrap_or_else(|e| panic!("{}: {e}. PORT_WEB=record writes it", file.display()));
+            let mut out = vec![];
+            flate2::read::DeflateDecoder::new(open).read_to_end(&mut out).unwrap();
+            out
+        }
+        // Nothing is recorded yet, but the web code is still here.
+        "" | "run" => run(),
+        "record" => {
+            let bytes = run();
+            let mut pack = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::best());
+            pack.write_all(&bytes).unwrap();
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            // Several tests may record the same drawings at once.
+            static TURN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let turn = TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let part = file.with_extension(format!("{}-{turn}", std::process::id()));
+            std::fs::write(&part, pack.finish().unwrap()).unwrap();
+            std::fs::rename(part, file).unwrap();
+            bytes
+        }
+        other => panic!("PORT_WEB={other}"),
+    }
+}
 impl Web {
     pub fn run(module: &str) -> Self {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../..");
-        let out = std::process::Command::new("node")
-            .args(["scripts/port/canvas.mjs", module])
-            .current_dir(root)
-            .output()
-            .expect("node");
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let mut all: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let mut all: Value = serde_json::from_slice(&recorded(module, || {
+            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../..");
+            let out = std::process::Command::new("node")
+                .args(["scripts/port/canvas.mjs", module])
+                .current_dir(root)
+                .output()
+                .expect("node");
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            out.stdout
+        }))
+        .unwrap();
         let Value::Array(drawings) = all["drawings"].take() else { panic!("no drawings") };
         Self { drawings, values: all["values"].take() }
     }

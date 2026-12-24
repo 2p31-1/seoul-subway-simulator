@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
-import {linesideWalls} from '../src/scene/line1-lineside.ts'
+import {finishKeys} from '../src/scene/platform-finish.ts'
+import {line1Lineside,linesideWalls} from '../src/scene/line1-lineside.ts'
 import {lineside} from '../src/seoul/line1-lineside.ts'
 import {sections} from '../src/seoul/noise.ts'
 
@@ -49,4 +50,16 @@ test('walls beside Line 1 stay clear of the running roads and in one place both 
     }
   }
   assert.ok(seen.size>=lineside.length*.9)
+})
+
+test('buildings beside Line 1 use materials which every scene has',()=>{
+  const common=new Set([...finishKeys,'base','steel','paint','cement','stone','glass','acrylic','absorber'])
+  for(const dir of [1,-1]){
+    const c=course('K1',dir),st=c.stations.find(s=>s.stop.name==='신길'),used=new Set()
+    const note=key=>{used.add(key)}
+    const pen=new Proxy({course:c,kit:{has:key=>key!=='Seoul foliage'},coord:()=>({x:0,y:0,z:0})},{get:(o,k)=>k in o?o[k]:note})
+    line1Lineside(pen,st.d-300,st.d+300)
+    assert.ok(used.has('base'))
+    for(const key of used)assert.ok(common.has(key),key)
+  }
 })

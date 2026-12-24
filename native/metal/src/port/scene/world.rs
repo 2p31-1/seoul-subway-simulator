@@ -52,6 +52,7 @@ use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
+use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
 use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
@@ -215,7 +216,7 @@ impl RailWorld {
     /// run on any thread, before the first `render`.
     pub fn open(sim: &Simulation, net: &Arc<Network>, mode: Mode, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let course = sim.course.clone();
-        let c = &*course;
+        let (c, map) = (&*course, course.map());
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
         sink.begin(&kit);
@@ -232,22 +233,23 @@ impl RailWorld {
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
-            let envelope = s.spawn(|| Arc::new(Clearance::new(c)));
+            let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }
             let ground = Grounds::load_files().map(|(data, hills, power)| {
-                (SeoulLand::new(&course, &data, &done(envelope)), data, hills, power)
+                (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
             });
             (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable))
         });
         kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
+        land.attach_to(&course);
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
         let city = City::new(
-            course.clone(),
+            map,
             kit.clone(),
             land.clone(),
             Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),
@@ -389,6 +391,12 @@ impl RailWorld {
         if let Some(mode) = self.view.mode.flight() {
             self.view.flight.update(&self.course, &self.air, mode, sim.position);
         }
+    }
+    /// The screen doors of the station nearest to the eye.
+    pub fn screens(&self) -> Option<&crate::around::Screens> {
+        let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };
+        let stop = self.stations.get(&self.course.nearest(d).index)?;
+        Some(&stop.station.screens)
     }
     /// How fast a person is, and how high above the ground.
     pub fn in_air(&self) -> [f64; 2] {
@@ -544,7 +552,7 @@ impl RailWorld {
         let mut asked = false;
         for (&i, stop) in &self.stations {
             let Some(upstairs) = &stop.station.upstairs else { continue };
-            if stop.hall.is_none() && near(&upstairs.st) && buried(upstairs) {
+            if stop.hall.is_none() && near(&c.stations[i]) && buried(upstairs) {
                 self.work.request(Key::Hall(i), Rank::Station as u8, Job::Hall(upstairs.clone()));
                 asked = true;
             }
@@ -555,7 +563,7 @@ impl RailWorld {
         for (&i, stop) in &mut self.stations {
             let Some(upstairs) = stop.station.upstairs.as_ref().filter(|_| at.is_some() || stop.open) else { continue };
             let deep = buried(upstairs);
-            let open = near(&upstairs.st) && deep && stop.hall.is_some();
+            let open = near(&c.stations[i]) && deep && stop.hall.is_some();
             if open != stop.open {
                 stop.open = open;
                 stop.hall.iter().for_each(|hall| sink.set_node_visible(hall.id, 0, open));
@@ -686,8 +694,7 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            if let Some(draw) = s.board_picture(&board) {
-                let led = s.labels.led;
+            for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
                 self.boards.cancel(led);
                 self.boards.request(led, 0, Box::new(draw));
@@ -773,6 +780,19 @@ impl RailWorld {
             if self.kit.vertex_material(CANOPY_LAMP).color != color {
                 for copy in [false, true] {
                     self.kit.edit(CANOPY_LAMP, copy, |m| m.color = color);
+                }
+            }
+        }
+        if self.kit.has(WINDOW_GLARE) {
+            let glare = match self.day {
+                LightMode::Night => 0.012,
+                LightMode::Dusk => 0.34,
+                LightMode::Day => 1.5,
+            };
+            let color = *Color::default().set_rgb(glare * 0.93, glare * 0.98, glare * 1.04);
+            if self.kit.vertex_material(WINDOW_GLARE).color != color {
+                for copy in [false, true] {
+                    self.kit.edit(WINDOW_GLARE, copy, |m| m.color = color);
                 }
             }
         }

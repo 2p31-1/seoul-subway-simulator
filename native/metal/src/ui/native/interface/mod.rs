@@ -1868,6 +1868,16 @@ impl Interface {
             self.reveal_node(i, self.space.keyboard > 0.);
         }
     }
+    /// The list around a control whose lower end is hidden, and how far it
+    /// can go to show it.
+    fn covered(&self, act: Act) -> Option<(Act, f32)> {
+        let i = self.place(act)?;
+        let [_, y, _, h] = self.tree.nodes[i].area();
+        let hidden = y + h - self.low(i);
+        let list = self.around(i)?;
+        let (at, room) = self.room(list)?;
+        (hidden > 0.5 && room.range - at > 0.5).then(|| (list, (hidden + 8.).min(room.range - at)))
+    }
     /// `clear`: also of the buttons which stay at the lower end.
     fn reveal_node(&mut self, i: usize, clear: bool) {
         let [_, y, _, h] = self.tree.nodes[i].area();
@@ -2019,8 +2029,6 @@ impl Interface {
     fn bring_control(&mut self, act: Act, twin: usize) {
         if let Some(i) = self.node_of((act, twin)) {
             let [_, y, _, h] = self.tree.nodes[i].area();
-            // Of a switch only the knob with its track, without the name.
-            let (y, h) = if matches!(act, Act::Toggle(_)) { (y + (h - 19.) / 2., 19.) } else { (y, h) };
             self.bring(self.tree.nodes[i].parent, y, h);
         }
     }
@@ -2042,7 +2050,12 @@ impl Interface {
             if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
                 let l = &n.layout;
                 // The start screen of a phone keeps room for its last buttons.
-                let foot = if list == Act::Aside && self.space.small() { 62. + self.space.insets[2] } else { 0. };
+                let foot = match list {
+                    Act::Aside if self.space.small() => 62. + self.space.insets[2],
+                    // The settings have theirs over the lower edge.
+                    Act::Sheet => self.foot(at, inside).map_or(0., |f| self.tree.nodes[f].size().1),
+                    _ => 0.,
+                };
                 let seen = l.size.height - l.border.top - l.border.bottom - foot;
                 let from = y - n.area()[1] - l.border.top;
                 let by = if from + h <= 0. || from >= seen {
@@ -2181,7 +2194,11 @@ impl Interface {
             Act::Help => self.help(),
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Sources => self.requests.push(Request::Sources),
-            Act::Report => self.requests.push(Request::Report),
+            Act::Report => match self.covered(act) {
+                // It says that all can read it: first show that.
+                Some((list, by)) => self.scroll(list, by),
+                None => self.requests.push(Request::Report),
+            },
             Act::Free => {
                 self.booking = None;
                 self.shut();

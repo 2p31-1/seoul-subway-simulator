@@ -406,6 +406,13 @@ impl Person {
         }
         if self.solids.touch(x, z, lo, hi, RADIUS - 1e-3).is_some() { None } else { Some((x, z)) }
     }
+    /// The triangles in the way of a person `ahead` metres on, at the height
+    /// of the body and just over the head.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn obstacles(&self, ahead: f64) -> Vec<[f64; 9]> {
+        let (x, z) = (self.eye.x - self.yaw.sin() * ahead, self.eye.z - self.yaw.cos() * ahead);
+        self.solids.touching(x, z, self.feet + STRIDE, self.feet + HEIGHT + 0.25, RADIUS)
+    }
     /// The attitude of the eye.
     pub fn rotation(&self) -> Quaternion {
         *Quaternion::default().set_from_euler(Euler::ordered(self.pitch, self.yaw, 0., Order::YXZ))

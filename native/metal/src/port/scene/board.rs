@@ -525,6 +525,99 @@ impl StationBoard {
     }
 }
 
+/// Indicator above the platform of the other track. It shows only trains
+/// booked against the player's direction, never the player's own train.
+pub struct FarBoard {
+    course: Arc<Course>,
+    st: Platform,
+    screen: Arc<PlatformScreen>,
+    last: Option<FarState>,
+}
+/// Page, destination, status, position, clock and next stop.
+type FarState = (f64, String, String, Option<f64>, String, Option<String>);
+impl FarBoard {
+    pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
+        Self { course: course.clone(), st: st.clone(), screen: Arc::new(PlatformScreen::facing(course, st, korail)), last: None }
+    }
+    pub fn paint(&self, p: &Pen) {
+        let dest = format!("{}행", self.course.stations[0].stop.name);
+        self.screen.draw(p, &BoardDisplay { dest, status: "잠시만 기다려 주십시오".into(), ..BoardDisplay::default() });
+    }
+    /// The screen alone, to draw on another thread.
+    pub fn screen(&self) -> Arc<PlatformScreen> {
+        self.screen.clone()
+    }
+    /// The new contents, or `None` while nothing shown has changed.
+    pub fn update(&mut self, sim: &BoardInput) -> Option<BoardDisplay> {
+        let (stations, st, now) = (&self.course.stations, &self.st, sim.service_time);
+        let page = js::floor(sim.elapsed / 6.) % 8.;
+        let en = page % 2. == 1.;
+        let tr = |ko: &'static str, english: &'static str| if en { english } else { ko };
+        let bound = |stop: &Stop| if en { format!("For {}", stop.en) } else { format!("{}행", stop.name) };
+        // Counted along the other direction, as the screen does.
+        let find = |d: f64| stations.iter().rposition(|s| s.d == d).map(|i| ((stations.len() - 1 - i) as f64, &stations[i].stop));
+        let own = |run: &[Call]| run.iter().position(|c| c.station == st.d && c.arr > 0.);
+        // The first train to call here that has not left yet.
+        let mut run: Option<(&[Call], usize)> = None;
+        for calls in sim.service.iter().flat_map(|s| &s.opposing) {
+            let Some(at) = own(calls) else { continue };
+            if js::or(calls[at].dep, calls[at].arr + 30.) >= now && run.is_none_or(|(best, i)| calls[at].arr < best[i].arr) {
+                run = Some((calls, at));
+            }
+        }
+        let mut shown = BoardDisplay {
+            page,
+            dest: bound(&stations[0].stop),
+            status: tr("잠시만 기다려 주십시오", "Please wait").into(),
+            type_: tr("일반", "Local").into(),
+            ..BoardDisplay::default()
+        };
+        if let Some((run, at)) = run {
+            let call = &run[at];
+            if let Some((_, stop)) = find(run[run.len() - 1].station) {
+                shown.dest = bound(stop);
+            }
+            shown.here = now >= call.arr;
+            shown.arriving = !shown.here && call.arr - now < 20.;
+            if !shown.here && !shown.arriving {
+                shown.minutes = js::ceil((call.arr - now) / 60.);
+            }
+            let after = run[at + 1..].iter().find(|c| c.arr > 0.);
+            if let Some(after) = after.filter(|_| shown.here) {
+                shown.next = find(after.station).map(|(_, stop)| stop.clone());
+            }
+            shown.status = if shown.here {
+                if after.is_some() { tr("열차 정차 중", "Now boarding") } else { tr("종착 열차입니다", "Last stop") }.into()
+            } else if shown.arriving {
+                tr("열차가 들어오고 있습니다", "Train approaching").into()
+            } else if en {
+                format!("Arrives in {} min", js::string(shown.minutes))
+            } else {
+                format!("{}분 후 도착 예정", js::string(shown.minutes))
+            };
+            let calls: Vec<_> = run.iter().filter(|c| c.arr != 0. || c.dep != 0.).collect();
+            let passed = calls.iter().rposition(|c| js::or(c.arr, c.dep) <= now);
+            if let Some((i, (from, _))) = passed.and_then(|i| Some((i, find(calls[i].station)?))) {
+                let leave = js::or(calls[i].dep, calls[i].arr);
+                let to = calls.get(i + 1).and_then(|c| Some((find(c.station)?.0, c.arr)));
+                shown.marker = Some(from + to.filter(|&(_, due)| due > leave).map_or(0., |(to, due)| {
+                    js::round(8. * js::min(1., js::max(0., (now - leave) / (due - leave))) * (to - from)) / 8.
+                }));
+            }
+        }
+        let local = js::or(sim.environment_start, 0.) / 1000. + 9. * 3600. + sim.elapsed;
+        shown.now = clock(if sim.service.is_some() { now } else { local });
+        shown.date = (sim.environment_start != 0.).then(|| Calendar::new(local * 1000.));
+        let next = shown.next.as_ref().map(|stop| stop.name.clone());
+        let state = (page, shown.dest.clone(), shown.status.clone(), shown.marker, shown.now.clone(), next);
+        if self.last.as_ref() == Some(&state) {
+            return None;
+        }
+        self.last = Some(state);
+        Some(shown)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -545,7 +638,7 @@ mod tests {
     }
     fn service(input: &Value) -> Option<Service> {
         let v = input["service"].some()?;
-        let file = || std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/").to_string() + input["file"].text()).unwrap();
+        let file = || std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/").to_string() + input["file"].text()).unwrap();
         let train = |t: &Value| SignalTrain { calls: calls(&t["calls"]), reverse: t["reverse"].bool(), express: t["express"].bool() };
         Some(Service {
             start: v["start"].num(),

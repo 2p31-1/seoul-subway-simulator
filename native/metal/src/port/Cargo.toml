@@ -13,6 +13,8 @@ path = "lib.rs"
 [features]
 # Comparison with the web, for tests and the tools in examples/.
 oracle = []
+# The look of the app instead of the web's, for every_place.
+app-look = ["oracle"]
 
 [[example]]
 name = "bridge-swap"
@@ -94,4 +96,6 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 flate2 = "1"
 
 [dev-dependencies]
+# The table the renderer looks programs up in.
+seoul-shaders = { path = "../render/web/shaders" }
 seoul-canvas = { path = "../canvas", features = ["trace"] }

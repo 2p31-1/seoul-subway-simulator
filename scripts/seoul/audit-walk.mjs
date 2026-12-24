@@ -3,8 +3,8 @@
 // 역마다 한 줄: 승강장에 서는지, 승강장에서 나가는 계단 끝까지 걸어갈 수 있는지,
 // 거리의 출구로 들어가 승강장에 닿고 다시 나올 수 있는지.
 import {parseArgs} from 'node:util'
-import entrances from '../../src/seoul/subway-entrances.json' with {type:'json'}
-import db from '../../public/data/seoul.json' with {type:'json'}
+import entrances from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure} from '../../src/seoul/network.ts'
 import {run} from './walk-host.mjs'
 
@@ -182,7 +182,9 @@ for(const route of routes){
         r.inside=+(person.feet-c.frame(f.distance).y).toFixed(1)
         // 돌아서서 나간다. 들어온 출구 앞으로 나와야 한다.
         const {way}=w.passages.inside(st,e),far=way&&Math.hypot(way[1].x-way[0].x,way[1].z-way[0].z)/20
-        if(way&&(!toward(way[1].x+(way[1].x-way[0].x)/far,way[1].z+(way[1].z-way[0].z)/far,8)||Math.hypot(p.x-e.x,p.z-e.z)>14))r.bad.push([e.exit??e.node,'out'])
+        // 거리와 승강장이 가까우면 새로 지을 것이 없어 옮겨 간 표시가 나지 않으니 자리로도 본다.
+        const left=way&&(toward(way[1].x+(way[1].x-way[0].x)/far,way[1].z+(way[1].z-way[0].z)/far,8)||Math.hypot(p.x-way[1].x,p.z-way[1].z)>6)
+        if(way&&(!left||Math.hypot(p.x-e.x,p.z-e.z)>14))r.bad.push([e.exit??e.node,'out'])
       }
       r.ms=Math.round(performance.now()-t0)
       out.push(r)

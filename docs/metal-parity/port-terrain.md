@@ -46,7 +46,7 @@ cargo test --release --lib -- scene::riverside scene::rivers scene::far_land sce
 
 ## 자료 묶음
 
-`public/data`의 압축 JSON을 실행 중에 읽지 않는다. `native/metal/src/port/build.rs`가 빌드 때 이진으로 바꿔 실행 파일에 넣고 `seoul/pack.rs`가 읽는다.
+`native/assets/data`의 압축 JSON을 실행 중에 읽지 않는다. `native/metal/src/port/build.rs`가 빌드 때 이진으로 바꿔 실행 파일에 넣고 `seoul/pack.rs`가 읽는다.
 
 | 묶음 | 내용 | 크기 |
 |---|---|---|

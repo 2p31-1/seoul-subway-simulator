@@ -11,6 +11,7 @@ use crate::scene::cityscape::{self, City};
 use crate::scene::concourse::Upstairs;
 use crate::scene::geometry::{Batch, OnStreet};
 use crate::scene::gyeongwon_river::CrossingMotion;
+use crate::scene::land::Surface;
 use crate::scene::magok::magok_bridge;
 use crate::scene::seoul_bridges::seoul_bridge;
 use crate::scene::seoul_facades::MIRROR_LAYER;
@@ -121,12 +122,20 @@ impl Workshop {
             }
             (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),
             (Key::Hall(_), Job::Hall(upstairs)) => {
-                let model = upstairs.build(c, kit);
+                let land = &self.grounds.land;
+                let model = upstairs.build(c, kit, &|x, z| land.ground(x, z));
                 let shells = shells(&model);
                 Piece::Hall(Box::new((model, shells)))
             }
             (Key::Bridge(i), job) => {
-                let span = spans(c)[i];
+                let mut span = spans(c)[i];
+                // Both directions cross the same bridge.
+                let map = c.map();
+                let middle = map.length - (span.a + span.b) / 2.;
+                let shared = c.track.lane.is_some() && c.beside((span.a + span.b) / 2.) == 0.;
+                let same = spans(&map).iter().find(|s| shared && s.a < middle && middle < s.b).copied();
+                let c = if same.is_some() { &map } else { c };
+                span = same.unwrap_or(span);
                 let mut b = Batch::new(c, kit, "River crossing");
                 b.streets = job.streets();
                 let magok = c.line.code == "Ke" && c.frame((span.a + span.b) / 2.).x > -25000.;

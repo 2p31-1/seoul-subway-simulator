@@ -1,4 +1,4 @@
-import observations from '../seoul/station-survey.json' with {type:'json'}
+import observations from '../../native/metal/src/port/data/station-survey.json' with {type:'json'}
 
 // Missing observations preserve the station's existing model. A line name
 // or a station name alone would also change unrelated transfer platforms.
@@ -7,7 +7,9 @@ type Fixtures={
   brace?:boolean
   louver?:boolean
   mesh?:boolean
-  lights?:'line'|'cross'|'along'|'panel'|'disc'
+  lights?:'line'|'cross'|'along'|'panel'|'disc'|'flood'|'dash'
+  /** The row over the doors is one unbroken strip, whatever the others are. */
+  edgeStrip?:boolean
 }
 type Observation=Fixtures & Partial<Record<ColorField,string>> & {
   route:string
@@ -25,7 +27,7 @@ for(const row of observations as Observation[]){
     postColor:color(row.postColor),fascia:color(row.fascia),beam:color(row.beam),
     band:color(row.band),base:color(row.base),ceiling:color(row.ceiling),
     tile:color(row.tile),floor:color(row.floor),brace:row.brace,louver:row.louver,
-    mesh:row.mesh,lights:row.lights
+    mesh:row.mesh,lights:row.lights,edgeStrip:row.edgeStrip
   })
 }
 export function stationSurvey(route:string,id:string):Survey{

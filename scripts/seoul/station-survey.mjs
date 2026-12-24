@@ -1,6 +1,6 @@
 // node scripts/seoul/station-survey.mjs > stations.json
 import {pathToFileURL} from 'node:url'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure, routes, boardable} from '../../src/seoul/network.ts'
 
 /** Inventory keys are (route, index). Keep both occurrences of a loop closure,

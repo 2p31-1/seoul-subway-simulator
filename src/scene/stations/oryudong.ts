@@ -31,9 +31,11 @@ export function oryuDong(b:Batch,st:Platform,aprons:Apron[],f:number):[number,nu
       // The four roads draw together beyond the platforms.
       const gap=gapAt(c,d),siding=sidingAt(c,d)
       if(!on&&[0,gap,siding,gap-siding].some(q=>Math.abs(q-x)<2.6))continue
-      b.pole('base',d,x,(low+soffit-.4)/2,.68,soffit-.4-low,0xe9ebeb)
-      for(let y=low+1.1;y<soffit-.5;y+=1.24)b.pole('base',d,x,y,.684,.022,0x8d9394)
-      b.pole('base',d,x,low+.09,.69,.18,0x2c2f31)
+      // About 1.7 m thick against the railing in #29197.
+      const thick=on?.84:.68
+      b.pole('base',d,x,(low+soffit-.4)/2,thick,soffit-.4-low,0xe9ebeb)
+      for(let y=low+1.1;y<soffit-.5;y+=1.24)b.pole('base',d,x,y,thick+.004,.022,0x8d9394)
+      b.pole('base',d,x,low+.09,thick+.01,.18,0x2c2f31)
       if(on)b.face('shadow',d,x,f+.034,2.9,2.9,0,0xffffff,-HALF)
     }
   }

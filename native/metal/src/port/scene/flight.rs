@@ -198,6 +198,11 @@ impl Flight {
         if to(x, feet, z, Some(0.45)) {
             return;
         }
+        // The pavement of a street may lie well above the land it was laid on.
+        // Whoever comes out of a station stands on it, not in it.
+        if js::abs(feet - land.ground(x, z) - 0.2) < 0.01 && to(x, feet + 1.2, z, Some(0.45)) {
+            return;
+        }
         let mut r = 0.8;
         while r < 8. {
             for (a, b) in [(1., 0.), (-1., 0.), (0., 1.), (0., -1.), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)] {

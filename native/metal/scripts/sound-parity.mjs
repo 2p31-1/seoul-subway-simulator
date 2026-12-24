@@ -75,8 +75,8 @@ function trips(text){
 // scripts/port/chrome-math.mjs. The file comes from
 //   cargo build -p seoul-math --release --target wasm32-unknown-unknown --target-dir target
 const wasm=process.env.PORT_MATH_WASM??join(here,'../target/wasm32-unknown-unknown/release/seoul_math.wasm')
-if(!existsSync(wasm))throw Error('seoul_math.wasm이 없음: '+wasm)
-const math=`js {const f=new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array([${[...readFileSync(wasm)]}]))).exports;`+
+if(!kept&&!existsSync(wasm))throw Error('seoul_math.wasm이 없음: '+wasm)
+const math=kept?'':`js {const f=new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array([${[...readFileSync(wasm)]}]))).exports;`+
   `for(const n of ['sin','cos','tan','asin','acos','atan','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','tanh'])Math[n]=x=>f['js_'+n](+x);`+
   `Math.atan2=(y,x)=>f.js_atan2(+y,+x);`+
   // As V8 adds the squares: scaled by the largest, with what was lost carried on.
@@ -107,20 +107,53 @@ function voices(a,b,shift){
   a.splice(0,a.length,...p);b.splice(0,b.length,...q)
   return x.filter(([i],n)=>i!==y[n][0]).length
 }
+// The app announces the doors before they close, calmly, and on some trains
+// after a chime, as real crews do. The web does so while they close, in a
+// hurry. Only these lines and the chime are left out, by name. All that is
+// said besides is compared with its time. When the doors are announced is
+// tested in src/port/audio.rs (doors_are_announced_before_they_close).
+const doors=new Set(['안전문이 닫힙니다.','출입문 닫습니다.','출입문 닫습니다. 출입문 닫습니다.','출입문이 닫힙니다.',
+  '열차가 곧 출발합니다. 출입문 닫습니다.','출입문이 닫힙니다. 물러서 주시기 바랍니다.',
+  '열차 곧 출발합니다. 출입문 닫습니다. 출입문 닫습니다.','열차 출입문 닫습니다. 출입문 닫습니다.',
+  '출입문이 닫힙니다. 문에서 물러나 주시기 바랍니다. 출입문이 닫힙니다.',
+  'Train is ready to depart. The doors are closing.','The doors are closing. Please stand clear.','The doors are closing.'])
+/** Take the announcements of the doors out of a trip, with their samples and
+ * their end if they were cut off. Returns what was said and the chimes. */
+function withoutDoors(all){
+  const said=[]
+  let chimes=0,closing=false
+  for(const [i,lines] of all.entries())all[i]=lines.filter(l=>{
+    if(l.startsWith('chime ')){chimes++;return false}
+    const text=/^speak \S+ \S+ \S+ (.*)$/.exec(l)?.[1]
+    if(text!==undefined){
+      closing=doors.has(text)
+      if(closing)said.push(text)
+      return !closing
+    }
+    return !(closing&&/^(speech|silence)\b/.test(l))
+  })
+  return {said,chimes}
+}
 let failed=false
 for(const file of files){
   const name=basename(file,'.txt'),text=readFileSync(file,'utf8')
   const live=join(out,name+'-live.play'),own=join(out,name+'-native.play')
-  writeFileSync(live,math+web(text))
+  if(!kept)writeFileSync(live,math+web(text))
   // The first frame of the trip does not count for `--native`, which goes on
   // as soon as the scene is there. Its `down` and `up` take no frame either.
-  writeFileSync(own,text.replace(/^(depart|down|up) .*$/gm,'$&\nrun 0.01'))
+  if(!kept)writeFileSync(own,text.replace(/^(depart|down|up) .*$/gm,'$&\nrun 0.01'))
   const reference=join(out,name+'-web.txt'),result=join(out,name+'-native.txt')
   const there=existsSync(reference)?trips(readFileSync(reference,'utf8')):play('--live',live,reference)
   const ours=kept?trips(readFileSync(result,'utf8')):play('--native',own,result)
   if(there.length!==ours.length)throw Error(`${name}: 운행 ${there.length}개와 ${ours.length}개`)
   for(const [n,a] of there.entries()){
-    const b=ours[n]
+    const b=ours[n],[asked,early]=[a,b].map(withoutDoors)
+    // The same announcements in the same order. The web has no chime.
+    const same=JSON.stringify(asked.said)===JSON.stringify(early.said)&&asked.chimes===0
+    if(!same){
+      failed=true
+      console.log('  문 닫힘 방송이 다름: 웹',asked.said,asked.chimes,'앱',early.said)
+    }
     // The replays take a frame more or less to notice that the scene is there.
     // Both count in steps of 1/64 s. The clocks begin elsewhere, and with 1/60
     // the sums would end a buzzer one step of the simulation earlier or later.
@@ -134,7 +167,7 @@ for(const file of files){
     const strict=[0,1,-1,2,-2,3,-3].map(compare).reduce((m,v)=>v.wrong.length<m.wrong.length?v:m)
     const late=strict.wrong.length?voices(a,b,strict.shift):0
     const {shift,wrong,worst}=late&&late<Infinity?compare(strict.shift):strict
-    console.log(`${name}${there.length>1?` ${n+1}번째 운행`:''}: 웹 ${a.length}, 앱 ${b.length}프레임, 시작 차이 ${shift}, 다른 프레임 ${wrong.length}, ${late&&late<Infinity?`한 프레임 어긋난 음성 명령 ${late}, `:''}나머지의 최대 차이 ${worst.toExponential(1)}`,JSON.stringify(count))
+    console.log(`${name}${there.length>1?` ${n+1}번째 운행`:''}: 웹 ${a.length}, 앱 ${b.length}프레임, 시작 차이 ${shift}, 다른 프레임 ${wrong.length}, ${late&&late<Infinity?`한 프레임 어긋난 음성 명령 ${late}, `:''}나머지의 최대 차이 ${worst.toExponential(1)}, 뺀 문 닫힘 방송 ${early.said.length}줄과 알림음 ${early.chimes}`,JSON.stringify(count))
     for(const i of wrong.slice(0,6)){
       console.log(`  ${(i/64).toFixed(2)}초`)
       a[i].forEach(l=>console.log('    웹',l));b[i+shift].forEach(l=>console.log('    앱',l))

@@ -284,7 +284,7 @@ impl Queue {
                 // backlog of frames and events late.
                 if mail.commands.len() > 1024 {
                     mail.commands
-                        .retain(|c| !matches!(c, Command::Frame(_) | Command::Event(..)));
+                        .retain(|c| !matches!(c, Command::Frame(_) | Command::Around(_) | Command::Event(..)));
                 }
                 // Drained, not taken: the audio thread must find capacity.
                 mail.retired.drain(..).collect::<Vec<_>>()

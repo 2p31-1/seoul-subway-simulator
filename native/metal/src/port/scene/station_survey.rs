@@ -1,4 +1,5 @@
 //! src/scene/station-survey.ts
+use crate::material::WEB_LOOK;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -12,6 +13,8 @@ pub enum Lights {
     Along,
     Panel,
     Disc,
+    Flood,
+    Dash,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -29,6 +32,8 @@ pub struct Survey {
     pub louver: Option<bool>,
     pub mesh: Option<bool>,
     pub lights: Option<Lights>,
+    /// The row over the doors is one unbroken strip, whatever the others are.
+    pub edge_strip: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -49,15 +54,22 @@ struct Observation<'a> {
     louver: Option<bool>,
     mesh: Option<bool>,
     lights: Option<Lights>,
+    edge_strip: Option<bool>,
 }
 
 fn color(s: &str) -> u32 {
     u32::from_str_radix(s.strip_prefix('#').unwrap(), 16).unwrap()
 }
 
+/// Paving read again from photographs taken nearer to the floor.
+const FLOORS: [((&str, &str), u32); 1] = [
+    // Yangpyeong: warm speckled granite (37941).
+    (("Kc", "K135"), 0xa59b8c),
+];
+
 static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/station-survey.json")).unwrap();
+        serde_json::from_str(include_str!("../data/station-survey.json")).unwrap();
     let mut stations = HashMap::new();
     for row in rows {
         let survey = Survey {
@@ -74,8 +86,29 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
             louver: row.louver,
             mesh: row.mesh,
             lights: row.lights,
+            edge_strip: row.edge_strip,
         };
         stations.insert((row.route, row.id), survey);
+    }
+    for ((route, id), floor) in FLOORS {
+        stations.entry((route, id)).or_default().floor = Some(floor);
+    }
+    // Read again beside whites of the same photographs: the grey ceiling of
+    // Gangnam had taken the tint of the paving, the bricks of Sadang
+    // were too brown and its paving too blue.
+    if !WEB_LOOK {
+        stations.entry(("K2", "222")).or_default().ceiling = Some(0xcdcdca);
+        let sadang = stations.entry(("K2", "226")).or_default();
+        sadang.tile = Some(0xd6d0cd);
+        sadang.floor = Some(0xaca8a2);
+        // Beside its white walls the floor of Sindorim is a mid grey stone.
+        stations.entry(("K2", "234")).or_default().floor = Some(0xa09b95);
+        // The ceiling of Gasan Digital Complex is a pale cream, hardly coloured.
+        stations.entry(("K7", "746")).or_default().ceiling = Some(0xcfc7be);
+        // The slabs of Express Bus Terminal carry their colours in the map.
+        let express = stations.entry(("K7", "734")).or_default();
+        express.tile = Some(0xf0eeeb);
+        express.post_color = Some(0xf0eeeb);
     }
     stations
 });

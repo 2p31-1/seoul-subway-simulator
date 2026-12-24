@@ -60,7 +60,7 @@ fn paint(value: &str) -> u32 {
 // Merge common details into each side once, independently of the order of the file.
 static DETAILS: LazyLock<HashMap<(&str, &str), [PlatformDetails; 3]>> = LazyLock::new(|| {
     let mut rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/platform-details.json")).unwrap();
+        serde_json::from_str(include_str!("../data/platform-details.json")).unwrap();
     rows.sort_by_key(|row| row.dir != 0);
     let mut details = HashMap::new();
     for row in rows {
@@ -199,6 +199,8 @@ mod tests {
                 Lights::Along => "along",
                 Lights::Panel => "panel",
                 Lights::Disc => "disc",
+                Lights::Flood => "flood",
+                Lights::Dash => "dash",
             }.into())
         }
         check("scene/platform-details", |case, input| {

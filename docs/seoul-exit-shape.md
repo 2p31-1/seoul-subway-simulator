@@ -2,7 +2,7 @@
 
 출구의 위치와 크기, 지붕 종류는 [수도권 역 외부 출입구](seoul-subway-entrances.md)의 자료를 쓴다. 이 문서는 전 노선에 쓰는 지붕 형식과 표지 기둥을 설명한다. 5~8호선 출구별 목록은 [5~8호선 지상 출구의 모양](seoul-exit-form.md)에 따로 있다.
 
-코드는 `src/scene/exit-shape.ts`(지붕)와 `src/scene/stations/exit-form.ts`(표지 기둥, 돌기둥, 난간, 경사 지붕)이고, 출구 목록은 `src/seoul/exit-shape.json`이다. 한 줄은 `역이름 출구번호 출구번호 …`이다.
+코드는 `src/scene/exit-shape.ts`(지붕)와 `src/scene/stations/exit-form.ts`(표지 기둥, 돌기둥, 난간, 경사 지붕)이고, 출구 목록은 `native/metal/src/port/data/exit-shape.json`이다. 한 줄은 `역이름 출구번호 출구번호 …`이다.
 
 ## 지붕 형식
 번호가 적힌 출구 사진 632장을 한 장씩 작게 보고 나눈 **공용 모델**이다. 치수는 사진 속 사람과 계단에 견준 추정이다.
@@ -10,6 +10,7 @@
 | 이름 | 모양 | 적용 |
 |---|---|---|
 | `portal` | 앞에 넓은 돌기둥 둘, 보도 쪽으로 내민 얇은 쐐기 지붕, 옆은 바닥까지 유리. 가운데에 번호판 | 유리벽에 판형 지붕인 출구의 기본값 |
+| `ramp` | 길 쪽이 높고 뒤로 기우는 은색 지붕, 기댄 기둥과 옆면 유리. 높이는 추정 | 송도달빛축제공원 [사진](https://commons.wikimedia.org/wiki/File:Songdo_Moonlight_Festival_Park_Station_exit_1.jpg) |
 | `wedge` | 네모 기둥 위의 두꺼운 은색 지붕. 앞면에 역명 | 돌벽·타일벽에 판형 지붕인 출구의 기본값 |
 | `gate` | 앞으로 기운 금속 문틀과 그 뒤의 유리 상자. 9호선은 문틀 발치에 둥근 화강석과 안쪽 열차 안내기가 더 있다 | 목록에 적은 9호선, 인천2호선, 서해선, 신분당선, 진접선 출구 |
 | `curve` | 앞이 높고 뒤로 갈수록 가파르게 땅까지 내려가는 유리 지붕 | 목록 |
@@ -21,11 +22,12 @@
 | `tube` | 넓은 회갈색 금속 테 뒤로 높이가 같은 둥근 유리 굴. 옆 벽도 같은 금속 | 동작 6(사진 24856) |
 | `shell` | 보도 위로 넓게 벌어지는 청록 구리 지붕, 마름모 살로 짠 검은 안쪽, 발치의 흰 돌뿔 | 국회의사당 6(사진 19636) |
 | `court` | 돌계단 일곱 단 위의 모래색 돌벽, 촘촘한 흰 살 벽과 살 지붕 | 한성백제 2(사진 27230) |
+| `ring` | 바깥 옆이 볼록한 둥근 고가 보행로가 계단 위를 덮는다. 흰 갈비가 난간 위로 휘고, 트인 가운데로 유리 승강기 탑이 솟는다 | 구래 1(사진 43590, 6380~6382) |
 | `arm` | 지붕 없는 계단 앞에서 짙은 기둥 하나가 내미는 파란 이름판 | 시흥시청 1·3 |
 
 나머지 유리 지붕과 둥근 지붕은 이전 모양이다.
 
-`tube`, `shell`, `court`는 한 출구씩만 있는 모양이고 [`nine-exits.ts`](../src/scene/stations/nine-exits.ts)가 그린다. 사진 번호는 조사 장부의 번호이며, 크기는 사람과 계단에 견준 추정이다. 동작 9번은 사진 19879에 따라 `gate`로 바꿨다.
+`tube`, `shell`, `court`, `ring`은 한 출구씩만 있는 모양이고 [`nine-exits.ts`](../src/scene/stations/nine-exits.ts)와 [`gurae-ring.ts`](../src/scene/stations/gurae-ring.ts)가 그린다. 구래 1번은 지도에 출구가 없어 빈터에 놓은 추정 입구 위에 세웠고, 반지름 8.5 m와 높이는 추정이다. 사진 번호는 조사 장부의 번호이며, 크기는 사람과 계단에 견준 추정이다. 동작 9번은 사진 19879에 따라 `gate`로 바꿨다.
 
 ## 표지 기둥
 | 이름 | 모양 | 쓰는 곳 |
@@ -45,4 +47,4 @@
 ## 확인 방법
 `tests/exit-shape.test.mjs`는 목록의 출구가 실제로 있는지, 지붕이 빈 보도 밖으로 나가지 않는지, 입구 위에 2.05 m 이상 여유가 있는지 본다.
 
-달미 돔의 크기는 [1번 출입구 사진](https://commons.wikimedia.org/wiki/File:Dalmi_Stn._Entrance_1.jpg)에서 문과 표지 기둥에 견준 추정이다. 시흥시청의 이름판은 [1번](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Entrance_1.jpg)과 [3번](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Entrance_3.jpg) 사진을 따랐다. 둘레 땅은 비탈이라 아래에 낮은 턱을 둘렀다. 동춘 1번과 지식정보단지의 `portal` 지붕은 흰색(`pale`)이다. 인천 기둥이 선 출구의 지붕에는 이름판을 달지 않는다. 마전·완정·독정의 흰 유리 지붕은 끝까지 같은 높이(`level`)이고, 인천2호선 `gate`의 유리는 계단을 따라 뒤쪽 벽까지 낮아진다.
+달미 돔의 크기는 [1번 출입구 사진](https://commons.wikimedia.org/wiki/File:Dalmi_Stn._Entrance_1.jpg)에서 문과 표지 기둥에 견준 추정이다. 시흥시청의 이름판은 [1번](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Entrance_1.jpg)과 [3번](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Entrance_3.jpg) 사진을 따랐다. 둘레 땅은 비탈이라 아래에 낮은 턱을 둘렀다. 동춘 1번과 지식정보단지의 `portal` 지붕은 흰색(`pale`)이다. 인천 기둥이 선 출구의 지붕에는 이름판을 달지 않는다. 마전·완정·독정의 흰 유리 지붕은 끝까지 같은 높이(`level`)이고, 인천2호선 `gate`의 유리는 계단을 따라 뒤쪽 벽까지 낮아진다. 석천사거리와 모래내시장, 인천시청 8번에는 옆벽 위에서 솟는 흰 활 모양 살(`bow`)이 있다. 석천사거리 2·3번, 모래내시장 4번, 인천시청 8번만 사진으로 보았고 나머지는 같은 역의 모양을 따랐다. 단의 수, 에스컬레이터, 폭은 [출구 가구](seoul-exit-form.md)의 `steps`와 `mouth`에 출구 50곳을 더했다.

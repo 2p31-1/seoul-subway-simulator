@@ -6,7 +6,7 @@ use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
-use crate::material::{Blending, Mat, Material, Surfaces, mat};
+use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -18,6 +18,8 @@ pub enum Wall {
     Square,
     /// The same tile at half the size.
     Mosaic,
+    /// Hexagons 6 cm across.
+    Hex,
     Brick,
     /// The same tile without a bond.
     Course,
@@ -30,6 +32,8 @@ pub enum Wall {
     /// Folded steel sheet.
     Ribbed,
     Marble,
+    /// Express Bus Terminal, app only.
+    Folded,
     Granite,
     Speckle,
     Board,
@@ -41,6 +45,7 @@ impl Wall {
         match self {
             Wall::Square => mat("wall-square"),
             Wall::Mosaic => mat("wall-mosaic"),
+            Wall::Hex => mat("wall-hex"),
             Wall::Brick => mat("wall-brick"),
             Wall::Course => mat("wall-course"),
             Wall::Upright => mat("wall-upright"),
@@ -49,6 +54,7 @@ impl Wall {
             Wall::Sheet => mat("wall-sheet"),
             Wall::Ribbed => mat("wall-ribbed"),
             Wall::Marble => mat("wall-marble"),
+            Wall::Folded => mat("wall-folded"),
             Wall::Granite => mat("wall-granite"),
             Wall::Speckle => mat("wall-speckle"),
             Wall::Board => mat("wall-board"),
@@ -61,6 +67,7 @@ impl Wall {
         match self {
             Wall::Square => 0.8,
             Wall::Mosaic => 0.4,
+            Wall::Hex => 0.42,
             Wall::Brick => 0.4,
             Wall::Course => 0.4,
             Wall::Upright => 0.4,
@@ -68,12 +75,12 @@ impl Wall {
             Wall::Panel => 1.2,
             Wall::Sheet => 1.44,
             Wall::Ribbed => 0.48,
-            Wall::Marble => 2.4,
+            Wall::Marble | Wall::Folded => 2.4,
             Wall::Granite => 1.6,
             Wall::Speckle => 1.2,
             Wall::Board => 0.9,
             Wall::Clay => 1.2,
-            Wall::Herringbone => 0.58,
+            Wall::Herringbone => 0.374,
         }
     }
 }
@@ -87,6 +94,11 @@ pub const ROOF_DECK: Mat = mat("roof-deck");
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
 pub const PAVING_PITCH: f64 = 1.6;
 pub const CEILING: Mat = mat("ceiling-panel");
+/// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
+/// were set when a face that looks down had half of its present light.
+pub fn ceiling_glow(own: f64) -> f64 {
+    if WEB_LOOK || own == 1. { own } else { js::max(1., own * 0.56) }
+}
 pub const CEILING_PITCH: f64 = 1.2;
 /// Lacquered boards across a platform ceiling, on the same repeat.
 pub const CEILING_BOARD: Mat = mat("ceiling-board");
@@ -112,6 +124,8 @@ pub enum Posts {
 #[serde(rename_all = "lowercase")]
 pub enum Clad {
     Tile,
+    /// Upright tiles in pairs between dark joints, in ticket halls only.
+    Slat,
     /// Small square tiles.
     Small,
     /// Narrow upright tiles, each file half a tile off the next.
@@ -124,12 +138,18 @@ pub enum Clad {
     /// Glazed reeds around the shaft.
     Reed,
 }
-/// Marking at the doors: red studs in the strip, or yellow pads without one.
+/// Marking at the doors: red studs in the strip, yellow pads without one, or a
+/// strip that stays yellow.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Doors {
     Studs,
     Pads,
+    /// Only the arrows.
+    Line,
+    /// Only the arrows, on the stone of Incheon Lines 1 and 2.
+    #[serde(skip)]
+    Arrows,
     /// One row of pads, only drawn on Korail platforms.
     #[serde(skip)]
     Single,
@@ -157,8 +177,11 @@ impl TryFrom<serde_json::Value> for Row {
 #[serde(rename_all = "lowercase")]
 pub enum Barrier {
     Rail,
+    /// Upright bars between two tubes.
+    Bars,
     Glass,
     Mesh,
+    Smoke,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,14 +199,21 @@ struct Observation<'a> {
     radius: Option<f64>,
     capital: Option<bool>,
     slab: Option<&'a str>,
+    stripes: Option<Vec<&'a str>>,
+    drum: Option<&'a str>,
     guide: Option<bool>,
     doors: Option<Doors>,
+    patch: Option<bool>,
+    lead: Option<bool>,
+    trail: Option<bool>,
     floor: Option<Tile>,
     inlay: Option<&'a str>,
     seats: Option<Vec<&'a str>>,
     #[serde(rename = "seatsBack")]
     seats_back: Option<Vec<&'a str>>,
     ledge: Option<&'a str>,
+    #[serde(rename = "ledgeTop")]
+    ledge_top: Option<&'a str>,
     stools: Option<bool>,
     through: Option<Barrier>,
     vending: Option<&'a str>,
@@ -191,6 +221,8 @@ struct Observation<'a> {
     #[serde(rename = "bandHeight")]
     band_height: Option<f64>,
     collar: Option<bool>,
+    seams: Option<bool>,
+    narrow: Option<bool>,
 }
 #[derive(Clone, Copy, Default)]
 struct Known {
@@ -202,19 +234,27 @@ struct Known {
     radius: Option<f64>,
     capital: Option<bool>,
     slab: Option<u32>,
+    stripes: Option<&'static [u32]>,
+    drum: Option<u32>,
     guide: Option<bool>,
     doors: Option<Doors>,
+    patch: Option<bool>,
+    lead: Option<bool>,
+    trail: Option<bool>,
     floor: Option<Tile>,
     inlay: Option<u32>,
     seats: Option<&'static [u32]>,
     seats_back: Option<&'static [u32]>,
     ledge: Option<u32>,
+    ledge_top: Option<u32>,
     stools: Option<bool>,
     through: Option<Barrier>,
     vending: Option<u32>,
     hoops: Option<bool>,
     band_height: Option<f64>,
     collar: Option<bool>,
+    seams: Option<bool>,
+    narrow: Option<bool>,
 }
 impl Known {
     /// What `later` says goes before what is known so far.
@@ -228,19 +268,27 @@ impl Known {
             radius: later.radius.or(self.radius),
             capital: later.capital.or(self.capital),
             slab: later.slab.or(self.slab),
+            stripes: later.stripes.or(self.stripes),
+            drum: later.drum.or(self.drum),
             guide: later.guide.or(self.guide),
             doors: later.doors.or(self.doors),
+            patch: later.patch.or(self.patch),
+            lead: later.lead.or(self.lead),
+            trail: later.trail.or(self.trail),
             floor: later.floor.or(self.floor),
             inlay: later.inlay.or(self.inlay),
             seats: later.seats.or(self.seats),
             seats_back: later.seats_back.or(self.seats_back),
             ledge: later.ledge.or(self.ledge),
+            ledge_top: later.ledge_top.or(self.ledge_top),
             stools: later.stools.or(self.stools),
             through: later.through.or(self.through),
             vending: later.vending.or(self.vending),
             hoops: later.hoops.or(self.hoops),
             band_height: later.band_height.or(self.band_height),
             collar: later.collar.or(self.collar),
+            seams: later.seams.or(self.seams),
+            narrow: later.narrow.or(self.narrow),
         }
     }
 }
@@ -255,9 +303,21 @@ pub struct Finish {
     pub capital: bool,
     /// Colour of backless timber slab benches.
     pub slab: Option<u32>,
+    /// Every third column is painted in the first colour, with upright bands of
+    /// the others in turn.
+    pub stripes: Option<&'static [u32]>,
+    /// A stout round column stands at the foot of the stairs, with a painted
+    /// hoop in this colour.
+    pub drum: Option<u32>,
     pub round: Option<bool>,
     pub guide: bool,
     pub doors: Option<Doors>,
+    /// A second row of yellow slabs behind the studs of every door.
+    pub patch: bool,
+    /// Ribbed slabs from the door nearest the stairs to their first step.
+    pub lead: bool,
+    /// A yellow tactile line runs inside the railing where no train stops.
+    pub trail: bool,
     pub wood: bool,
     pub cabinet: bool,
     /// Lamplight on the ceiling.
@@ -271,6 +331,7 @@ pub struct Finish {
     /// The platform of trains towards the first stop, where it differs.
     pub seats_back: Option<&'static [u32]>,
     pub ledge: Option<u32>,
+    pub ledge_top: Option<u32>,
     /// Separate stools of folded steel sheet instead of a bench.
     pub stools: bool,
     pub through: Option<Barrier>,
@@ -282,6 +343,10 @@ pub struct Finish {
     pub band_height: f64,
     /// Raised rings under the ceiling.
     pub collar: bool,
+    /// Glossy panels with four upright joints round a column.
+    pub seams: bool,
+    /// Width of the tiles round a column.
+    pub tile_width: f64,
     /// Height of the metal foot of a column.
     pub plinth: Option<f64>,
 }
@@ -289,13 +354,13 @@ pub struct Finish {
 // Several rows may describe one station. Later ones add to it.
 static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/platform-finish.json")).unwrap();
+        serde_json::from_str(include_str!("../data/platform-finish.json")).unwrap();
     let mut known = HashMap::<_, Known>::new();
     let hex = |c: &str| u32::from_str_radix(&c[1..], 16).unwrap();
     // The table lives as long as the program, and so do its lists.
     let list = |colors: Vec<&str>| -> &'static [u32] { colors.into_iter().map(hex).collect::<Vec<_>>().leak() };
     for row in rows {
-        let (seats, back) = (row.seats.map(list), row.seats_back.map(list));
+        let (seats, back, stripes) = (row.seats.map(list), row.seats_back.map(list), row.stripes.map(list));
         for id in row.ids {
             // A row that names a branch stays with that branch.
             let k = known.entry((row.route, id)).or_default();
@@ -308,21 +373,32 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
                 radius: row.radius,
                 capital: row.capital,
                 slab: row.slab.map(hex),
+                stripes,
+                drum: row.drum.map(hex),
                 guide: row.guide,
                 doors: row.doors,
+                patch: row.patch,
+                lead: row.lead,
+                trail: row.trail,
                 floor: row.floor,
                 inlay: row.inlay.map(hex),
                 seats,
                 seats_back: back,
                 ledge: row.ledge.map(hex),
+                ledge_top: row.ledge_top.map(hex),
                 stools: row.stools,
                 through: row.through,
                 vending: row.vending.map(hex),
                 hoops: row.hoops,
                 band_height: row.band_height,
                 collar: row.collar,
+                seams: row.seams,
+                narrow: row.narrow,
             });
         }
+    }
+    if !WEB_LOOK {
+        known.entry(("K7", "734")).or_default().wall = Some(Wall::Folded);
     }
     known
 });
@@ -355,6 +431,22 @@ pub fn railway_open(route: &str) -> bool {
 /// Daytime photographs of these lines show the platform tubes switched off.
 pub fn unlit_by_day(route: &str) -> bool {
     matches!(route.as_bytes(), [b'K', b'c' | b'f', ..])
+}
+/// Open platforms with orange pads at the doors and no line along them: the
+/// Gyeonggang line, the Suin line outside its stretch shared with Line 4,
+/// Cheongnyangni, Wangsimni and Gwanggyo. Photographs 362, 371 to 373, 583,
+/// 4224, 6023, 18820, 29122, 30122, 30127, 39003, 40746 and 46508.
+pub fn orange_pads(route: &str, id: &str) -> bool {
+    match route {
+        "Kh" => true,
+        "Kg" => id == "D19",
+        "Kd" => matches!(id[1..].parse(), Ok(209 | 210 | 248..=250 | 259..=267)),
+        _ => false,
+    }
+}
+/// Gyeonggang open platforms use the same slab benches in a redder varnish.
+pub fn slab_route(route: &str) -> bool {
+    railway_open(route) || route == "Kh"
 }
 /// Backless timber slab on two steel blocks, with a pair of low arm rests.
 pub fn slab_bench(b: &Batch, d: f64, x: f64, f: f64, wood: u32) {
@@ -407,12 +499,25 @@ pub fn through_rail(b: &Batch, doors: &[f64], start: f64, end: f64, edge: f64, s
         if z - a > 2.4 {
             b.pole(Mat::STEEL, (a + z) / 2., x, f + 0.58, 0.021, 1.14, steel);
         }
+        if kind == Barrier::Rail {
+            continue;
+        }
+        tube(a, z, 0.17, 0.014);
+        if kind == Barrier::Bars {
+            // Upright bars between two tubes at Neunggok and Mangu (27939, 26728).
+            let n = js::round((z - a) / 0.17);
+            tube(a, z, 1.02, 0.012);
+            for k in js::range(1., n) {
+                b.box_(Mat::STEEL, a + (z - a) * k / n, x, f + 0.595, 0.018, 0.85, 0.018, steel);
+            }
+            continue;
+        }
         let pane = match kind {
-            Barrier::Rail => continue,
+            Barrier::Rail | Barrier::Bars => continue,
             Barrier::Glass => 0xb9cfc6,
+            Barrier::Smoke => 0x4d6063,
             Barrier::Mesh => 0x86b79a,
         };
-        tube(a, z, 0.17, 0.014);
         b.sweep(Mat::PAINT, a + 0.05, z - 0.05, &[P(x, f + 0.2), P(x, f + 1.08)], pane, 1., 3.2);
     }
 }
@@ -462,6 +567,8 @@ pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Fin
         radius: known.radius.unwrap_or(if second { 0.53 } else if metro { 0.48 } else { 0.44 }),
         capital: known.capital == Some(true),
         slab: known.slab,
+        stripes: known.stripes,
+        drum: known.drum,
         round: (second || route == "K3").then_some(true),
         guide: known.guide.unwrap_or(!second && !metro && !["Ka", "Ki", "Kl", "Kn"].contains(&route)),
         doors: known.doors.or(if second {
@@ -469,6 +576,9 @@ pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Fin
         } else {
             ["Ki", "Kl", "Km", "Kn"].contains(&route).then_some(Doors::Pads)
         }),
+        patch: known.patch == Some(true),
+        lead: known.lead == Some(true),
+        trail: known.trail == Some(true),
         wood: second,
         cabinet: second || metro,
         // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
@@ -486,23 +596,28 @@ pub fn platform_finish(route: &str, id: &str, side: f64, dir: f64) -> Option<Fin
         seats: known.seats,
         seats_back: known.seats_back,
         ledge: known.ledge,
+        ledge_top: known.ledge_top,
         stools: known.stools == Some(true),
         through: known.through,
         vending: known.vending,
         hoops: known.hoops == Some(true),
         band_height: known.band_height.unwrap_or(2.36),
         collar: known.collar == Some(true),
+        seams: known.seams == Some(true),
+        tile_width: if known.narrow == Some(true) { 0.07 } else { TILE_WIDTH },
         // Columns of lines 7 and 8 stand on a low foot in every photograph.
         plinth: matches!(number, 7 | 8).then_some(0.1),
     })
 }
 
+/// Usual width of the tiles round a column.
+pub const TILE_WIDTH: f64 = 0.1;
 /// Unit post whose tiles keep their size whatever its girth and height. Whole
 /// tiles go round it, so no seam shows.
-pub fn tile_shaft(radius: f64, height: f64, round: bool) -> Arc<Geometry> {
+pub fn tile_shaft(radius: f64, height: f64, round: bool, wide: f64) -> Arc<Geometry> {
     type Shafts = HashMap<(bool, i64, i64), Arc<Geometry>>;
     static SHAFTS: LazyLock<Mutex<Shafts>> = LazyLock::new(Default::default);
-    let around = js::round(if round { 2. * js::PI * radius } else { 2. * radius } / 0.1);
+    let around = js::round(if round { 2. * js::PI * radius / wide } else { 2. * radius / 0.1 });
     let up = js::round(height / 0.05);
     let make = || {
         let mut shape = if round { CylinderGeometry(&[0.5, 0.5, 1., 28., 1.]) } else { BoxGeometry(&[]) };
@@ -529,8 +644,10 @@ pub fn wall_light(route: &str, top: f64) -> [(f64, f64); 5] {
 pub const TACTILE_TINT: u32 = 0xf0cc9c;
 const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
+// The joints are twice as wide here as the 3 mm of the photographs (26802,
+// 30121, 42796), and so drawn half as dark.
 fn paving(c: &Pen, w: f64, h: f64) {
-    c.set_fill_style(css("#8f8d89"));
+    c.set_fill_style(css("#b4b2ae"));
     c.fill_rect(0., 0., w, h);
     let tone = TONE.map(css);
     for i in 0..4 {
@@ -541,10 +658,10 @@ fn paving(c: &Pen, w: f64, h: f64) {
     }
     let rng = random(619.);
     let speckle = ["#5552", "#fff4", "#7a6f6528"].map(css);
-    for n in 0..5200 {
+    for n in 0..6800 {
         c.set_fill_style(speckle[n % 3]);
         let (x, y) = (rng.next() * w, rng.next() * h);
-        let (w, h) = (1.5 + rng.next() * 1.5, 1.5 + rng.next() * 1.5);
+        let (w, h) = (1. + rng.next(), 1. + rng.next());
         c.fill_rect(x, y, w, h);
     }
 }
@@ -733,6 +850,66 @@ fn vein(c: &Pen, seed: &Random) {
     }
     c.stroke();
 }
+/// Folded marble of Express Bus Terminal (platform photographs of 2009 to
+/// 2023), on the grid of `marble`. White, grey and brown slabs lie mixed. The
+/// layers of a slab bend together and many of them end inside it.
+#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
+fn folded_marble(c: &Pen, w: f64, h: f64) {
+    const STONE: [(&str, [&str; 6]); 3] = [
+        ("#cfccc8", ["#75726f", "#f2f0ed", "#9b9896", "#4d4b4a", "#e4e1dd", "#b5aca4"]),
+        ("#b3b0ad", ["#5d5b5a", "#dddad6", "#8b8886", "#3f3d3d", "#c9c6c2", "#9b9087"]),
+        ("#aaa097", ["#6b5f56", "#d9d2ca", "#8d8177", "#48403b", "#c4bab0", "#e8e3dd"]),
+    ];
+    let rng = random(734.);
+    let (across, along) = (w / 8., h / 4.);
+    c.set_fill_style(css("#77736f"));
+    c.fill_rect(0., 0., w, h);
+    for i in 0..8 {
+        for j in 0..4 {
+            let x = i as f64 * across;
+            let y = (j as f64 + (i % 2) as f64 / 2.) % 4. * along;
+            let (base, tones) = STONE[[0, 0, 1, 0, 2, 1, 0, 2, 1, 0][(rng.next() * 10.) as usize]];
+            let slant = (rng.next() - 0.5) * 2.4;
+            for top in if y + along > h { vec![y, y - h] } else { vec![y] } {
+                let seed = random((i * 31 + j * 7 + 1) as f64);
+                let fold = [(4., 14., 0.012, 0.02), (4., 14., 0.012, 0.02), (2., 3., 0.05, 0.04)]
+                    .map(|(a, b, k, l)| (a + seed.next() * b, k + seed.next() * l, seed.next() * 6.28, (seed.next() - 0.5) * 0.05));
+                c.save();
+                c.begin_path();
+                c.rect(x + 1., top + 1., across - 2., along - 2.);
+                c.clip();
+                c.set_fill_style(css(base));
+                c.fill_rect(x, top, across, along);
+                c.translate(x + across / 2., top + along / 2.);
+                c.rotate(slant);
+                for n in 0..96 {
+                    let broad = n < 16;
+                    let u = (seed.next() * 2. - 1.) * 165.;
+                    let tone = tones[(seed.next() * 6.) as usize];
+                    let (wide, alpha) = if broad {
+                        (9. + seed.next() * 20., 0.28)
+                    } else {
+                        (0.7 + seed.next() * seed.next() * 4.2, 0.3 + seed.next() * 0.45)
+                    };
+                    let (from, to) = if broad || seed.next() < 0.4 {
+                        (-190., 190.)
+                    } else {
+                        let from = seed.next() * 300. - 190.;
+                        (from, from + 40. + seed.next() * 160.)
+                    };
+                    c.set_stroke_style(css(&format!("{tone}{:02x}", (alpha * 255.) as u8)));
+                    c.set_line_width(wide);
+                    c.begin_path();
+                    for v in js::through(from, to, 9.5) {
+                        c.line_to(u + fold.iter().map(|(a, k, p, q)| a * js::sin(v * k + p + u * q)).sum::<f64>(), v);
+                    }
+                    c.stroke();
+                }
+                c.restore();
+            }
+        }
+    }
+}
 /// Speckled slabs of 0.4 × 0.8 m in running bond.
 fn granite(c: &Pen, w: f64, h: f64) {
     let rng = random(645.);
@@ -755,39 +932,91 @@ fn granite(c: &Pen, w: f64, h: f64) {
     }
 }
 
-/// Red bricks of Taepyeong laid in a diagonal herringbone, 0.1 × 0.2 m. A
-/// square of 4√2 units holds the pattern without a visible seam.
+/// Red bricks of Taepyeong (photograph 569), 0.055 x 0.147 m. Pairs lie
+/// crosswise at 45 degrees and leave a small grey square at every corner. One
+/// cell is half a pair's length and width, so the pattern repeats every two
+/// cell diagonals, four of which make this square.
 fn herringbone(c: &Pen, w: f64, _: f64) {
-    c.set_fill_style(css("#75706a"));
+    c.set_fill_style(css("#6f6a62"));
     c.fill_rect(0., 0., w, w);
-    let s = w / (4. * js::sqrt(2.));
-    let bricks = ["#a04a34", "#8d3f2d", "#a8523b", "#6b3a30"].map(css);
+    let cell = w / (2. * js::sqrt(2.));
+    let (long, wide, joint) = (cell * 1.114, cell * 0.886, w * 0.017);
+    let (l, t) = (long - joint, wide / 2. - joint);
+    let bricks = ["#7c4436", "#794134", "#7f4739", "#774033"].map(css);
     c.save();
     c.rotate(js::PI / 4.);
-    for row in -8..9_i32 {
-        for col in -1..14_i32 {
-            let long = match (col - row).rem_euclid(4) {
-                0 => true,
-                3 => false,
-                _ => continue,
-            };
-            c.set_fill_style(bricks[((col + row).rem_euclid(8) >> 1) as usize]);
-            let (w, h) = if long { (s * 2. - 4., s - 4.) } else { (s - 4., s * 2. - 4.) };
-            c.fill_rect(col as f64 * s + 2., row as f64 * s + 2., w, h);
+    for i in -1..5_i32 {
+        for j in -4..4_i32 {
+            let (p, q) = ((i - j).rem_euclid(4), (i + j).rem_euclid(4));
+            let (u, v) = (f64::from(i) * cell, f64::from(j) * cell);
+            for (o, turn) in [(-1., 0), (1., 2)] {
+                c.set_fill_style(bricks[((p + q * 3 + turn) % 4) as usize]);
+                if q % 2 == 1 {
+                    c.fill_rect(u + o * wide / 4. - t / 2., v - l / 2., t, l);
+                } else {
+                    c.fill_rect(u - l / 2., v + o * wide / 4. - t / 2., l, t);
+                }
+            }
         }
     }
     c.restore();
 }
-/// Mixed clay strips of Sunae, 0.1 × 0.3 m.
+/// Moulded concrete of Sindundoyechon in rows of lobed stones, about
+/// 0.4 × 0.34 m, on 2 m panels. U runs up the wall and V along the track.
+fn rubble(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#cbc6bf"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(416.);
+    let (u, v) = (w / 6., h / 5.);
+    let speckle = ["#5a554f2e", "#fff3"].map(css);
+    for n in 0..5200 {
+        c.set_fill_style(speckle[n % 2]);
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        c.fill_rect(x, y, 2., 2.);
+    }
+    // Every stone hangs into the row below and leans to one side.
+    let seam = |i: i32, j: i32| {
+        let lean = [0.1, -0.13, 0.04, 0.16, -0.08][((i * 2 + j + 5) % 5) as usize];
+        (f64::from(j) + f64::from(i % 2) * 0.46 + lean) * v
+    };
+    c.set_line_width(6.);
+    for (shift, color) in [(2.5, "#e6e2dc"), (0., "#8b857d")] {
+        c.set_stroke_style(css(color));
+        for i in 0..6 {
+            for j in -1..6 {
+                let (a, b) = (seam(i, j) + shift, seam(i, j + 1) + shift);
+                let x = f64::from(i) * u + shift;
+                let sag = u * [0.3, 0.12, 0.24, 0.05][((i + j * 3 + 4) % 4) as usize];
+                c.begin_path();
+                c.move_to(x, a);
+                c.quadratic_curve_to(x - sag, (a + b) / 2., x, b);
+                c.move_to(x, a);
+                c.bezier_curve_to(x + u * 0.34, a + v * 0.2, x + u * 0.6, a - v * 0.12, x + u, a + v * 0.05);
+                c.stroke();
+            }
+        }
+    }
+    c.set_fill_style(css("#8b857d"));
+    c.fill_rect(0., 0., 4., h);
+    c.fill_rect(0., 0., w, 4.);
+}
+/// Clay strips of Sunae, 0.1 × 0.3 m, on the stair walls and round the
+/// columns. A strip keeps its colour from row to row (photographs 365, 3478).
 fn clay(c: &Pen, w: f64, h: f64, upright: bool) {
     c.set_fill_style(css("#6d655d"));
     c.fill_rect(0., 0., w, h);
     let rng = random(229.);
-    let strips = ["#8c5248", "#76594c", "#cdbf9f", "#9a6353", "#6f5146", "#d6c9ab", "#84604f"].map(css);
+    let strips = [
+        ["#7b4841", "#74443d", "#7f4f47"],
+        ["#b8a988", "#b1a17f", "#bdb094"],
+        ["#86745f", "#7d6c5a", "#8b7a68"],
+        ["#6c5349", "#75594f", "#644c44"],
+    ]
+    .map(|tones| tones.map(css));
     let (wide, tall) = if upright { (h / 12., w / 4.) } else { (w / 12., h / 4.) };
     for i in 0..4 {
         for j in 0..12 {
-            c.set_fill_style(strips[(rng.next() * 7.) as usize]);
+            c.set_fill_style(strips[j % 4][(rng.next() * 3.) as usize]);
             let (u, v) = (i as f64 * tall + 1.6, j as f64 * wide + 1.2);
             if upright {
                 c.fill_rect(u, v, tall - 3.2, wide - 2.4);
@@ -940,21 +1169,25 @@ fn boss(c: &Pen, w: f64, h: f64) {
 
 /// Materials set by `finish_materials`. `Surfaces::material` calls it when
 /// one of them is asked for first.
-pub const FINISH_KEYS: [Mat; 43] = [
+pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
     mat("paving-open"),
     mat("wall-square"),
     mat("wall-mosaic"),
+    mat("wall-hex"),
     mat("wall-brick"),
     mat("wall-course"),
     mat("wall-upright"),
     mat("wall-clay"),
     mat("post-clay"),
     mat("wall-herringbone"),
+    mat("wall-rubble"),
     mat("wall-panel"),
     mat("wall-ribbed"),
     mat("wall-marble"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("wall-folded"),
     mat("wall-granite"),
     mat("wall-speckle"),
     mat("wall-board"),
@@ -964,6 +1197,7 @@ pub const FINISH_KEYS: [Mat; 43] = [
     mat("post-tile-flat"),
     mat("post-small"),
     mat("post-brick"),
+    mat("post-brick-flat"),
     mat("post-marble"),
     mat("post-stone"),
     mat("post-reed"),
@@ -985,6 +1219,37 @@ pub const FINISH_KEYS: [Mat; 43] = [
     mat("wall-sheet"),
     mat("post-bond"),
 ];
+/// Gangnam: hexagons 6 cm across. Seven in a row and eight rows fill a square
+/// within one per cent.
+fn hexagons(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#5a5853"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(222.);
+    let (wide, tall) = (w / 7., h / 8.);
+    let r = tall / 1.5 - 2.2;
+    for j in 0..8 {
+        for i in 0..7 {
+            c.set_fill_style(css(TONE[(rng.next() * 4.) as usize]));
+            let y = (j as f64 + 0.5) * tall;
+            let shift = (j % 2) as f64 / 2.;
+            // Tiles cut by an edge continue at the opposite one.
+            for x in [(i as f64 + 0.5 + shift) * wide, (i as f64 - 6.5 + shift) * wide] {
+                for v in [y, y - h, y + h] {
+                    if x < -wide || v < -tall || v > h + tall {
+                        continue;
+                    }
+                    c.begin_path();
+                    for k in 0..6 {
+                        let t = k as f64 * js::PI / 3.;
+                        let (x, v) = (x + r * js::sin(t), v + r * js::cos(t));
+                        if k == 0 { c.move_to(x, v) } else { c.line_to(x, v) }
+                    }
+                    c.fill();
+                }
+            }
+        }
+    }
+}
 struct Installed;
 /// Install the maps on first use. Tokyo never draws them.
 pub fn finish_materials(kit: &Surfaces) {
@@ -1052,6 +1317,7 @@ pub fn finish_materials(kit: &Surfaces) {
         for name in ["wall-square", "wall-mosaic"] {
             kit.set(name, Material { map: square.clone(), roughness: 0.31, metalness: 0.02, ..Material::standard() });
         }
+        set("wall-hex", canvas_map(512., 512., hexagons).repeating(), 0.27, 0.02);
         joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
         // Daecheong lays the same tile without a bond, Hangnyeoul on end.
         joined("wall-course", tiles(4, 2, 3.6, "#3f3e3b", false));
@@ -1070,7 +1336,9 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         });
         set("wall-ribbed", ribs.repeating(), 0.38, 0.12);
-        set("wall-herringbone", canvas_map(256., 256., herringbone).repeating(), 0.62, 0.);
+        set("wall-herringbone", canvas_map(512., 512., herringbone).repeating(), 0.62, 0.);
+        let stones = Some(Arc::new(canvas_map(512., 512., rubble).repeating()));
+        kit.set("wall-rubble", Material { map: stones.clone(), bump_map: stones, bump_scale: 1.4, roughness: 0.93, ..Material::standard() });
         // On the wall and round the columns.
         set("wall-clay", canvas_map(384., 256., |c, w, h| clay(c, w, h, true)).repeating(), 0.34, 0.02);
         let mut round = canvas_map(384., 256., |c, w, h| clay(c, w, h, false)).repeating();
@@ -1091,6 +1359,12 @@ pub fn finish_materials(kit: &Surfaces) {
         let marble = canvas_map(1024., 1024., marble).repeating();
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
         let mut slab = marble.copy();
+        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+        {
+            let folded = canvas_map(1024., 1024., folded_marble).repeating();
+            slab = folded.copy();
+            set("wall-folded", folded, 0.2, 0.02);
+        }
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
         set("wall-granite", canvas_map(512., 512., granite).repeating(), 0.36, 0.02);
@@ -1140,8 +1414,13 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         })
         .repeating();
-        brick.repeat = v2(8., 5.);
+        // The drum is 4.1 m around and as tall as the shaft. A square shaft shows
+        // one side at a time, just under 1 m wide.
+        brick.repeat = v2(10., 6.);
+        let mut flat = brick.clone();
+        flat.repeat = v2(2., 6.);
         set("post-brick", brick, 0.5, 0.02);
+        set("post-brick-flat", flat, 0.5, 0.02);
         // Glazed reeds in four browns stand around the columns of Sillim.
         let mut reed = canvas_map(256., 16., |c, w, h| {
             let rng = random(230.);
@@ -1168,13 +1447,16 @@ pub fn finish_materials(kit: &Surfaces) {
 /// Moulded plastic seats fixed to a ledge along the wall. Photographs of
 /// Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
 /// The wall is on the `s` side of `x`.
-pub fn bucket_seats(b: &Batch, d: f64, x: f64, s: f64, f: f64, seats: &[u32], ledge: Option<u32>) {
+pub fn bucket_seats(b: &Batch, d: f64, x: f64, s: f64, f: f64, seats: &[u32], ledge: Option<u32>, top: Option<u32>) {
     let pitch = 0.56;
     let count = seats.len() as f64;
     let length = count * pitch;
     let wall = x + s * 0.5;
     b.box_(Mat::BASE, d, wall - s * 0.25, f + 0.17, 0.5, 0.34, length + 0.16, ledge.unwrap_or(0xcfccc2));
     b.box_(Mat::RUBBER, d, wall - s * 0.25, f + 0.05, 0.51, 0.1, length + 0.17, 0x25282b);
+    if let Some(top) = top {
+        b.box_(Mat::BASE, d, wall - s * 0.25, f + 0.345, 0.54, 0.05, length + 0.2, top);
+    }
     // Front lip, hollow, back and rolled top of one shell. The back of the
     // shell faces the wall and is left out.
     let shell = [[0.55, 0.36], [0.57, 0.4], [0.53, 0.435], [0.34, 0.405], [0.22, 0.43], [0.14, 0.56], [0.09, 0.77], [0.05, 0.79]]
@@ -1238,8 +1520,9 @@ const WHITE: DoorFinish = DoorFinish { head: 0xf0f1ee, frame: 0xe4e5e1, glass: 0
 /// bar on smoked glass at all thirteen stations.
 const LIME: DoorFinish =
     DoorFinish { head: 0x4a5156, frame: 0xe0e2e1, glass: 0x6d787c, strip: Some(0.105), bar: Some(0xb23a40), ..PALE };
-/// Gyeongui Line below ground: grey head, near-black frames, smoked glass.
-const SMOKED: DoorFinish = DoorFinish { head: 0x7b8187, frame: 0x474b50, glass: 0x6a7577, ..PALE };
+/// Gyeongui Line below ground: satin grey head and posts, smoked glass
+/// (205, 5245, 4887, 5263).
+const SMOKED: DoorFinish = DoorFinish { head: 0xa9aaad, frame: 0x8b8d90, glass: 0x5f686a, ..PALE };
 /// Byeollae extension: warm grey frames around dark glass.
 const TAUPE: DoorFinish = DoorFinish { head: 0xe4e0da, frame: 0xb3aaa2, glass: 0x5d666b, ..PALE };
 /// Namwirye opened later with cream screens.
@@ -1313,31 +1596,44 @@ pub fn lintel(route: &str, id: &str) -> Option<Lintel> {
 /// Lines opened since 2016 lay yellow studs in front of the doors only. So do
 /// most Korail platforms rebuilt with screen doors, in a single row.
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
-/// doors. `tone` tints the pads.
+/// doors. `tone` tints the pads and, with `patch`, a row of slabs behind them.
 #[allow(clippy::too_many_arguments)]
-pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color) {
-    let pads = doors != Doors::Studs;
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool, tone: Color, patch: bool, studs: Option<u32>) {
+    let pads = matches!(doors, Doors::Pads | Doors::Single);
+    let ui = b.course.line.code == "Kl";
     let near = edge + s * if pads { 0.45 } else { 0.488 };
     let far = edge + s * match doors {
             Doors::Single => 0.754,
             Doors::Pads => 1.05,
-            Doors::Studs => 0.792,
+            Doors::Studs | Doors::Line | Doors::Arrows => 0.792,
         };
     let h = f + 0.018;
     let half = width / 2. + if pads { 0.2 } else { 0. };
-    let (key, color, tile) = if pads { (Mat::BUMPS, tone, 0.3) } else { (mat("door-studs"), geom::color(0xb9626b), 0.304) };
+    let (key, color, tile) = if pads { (Mat::BUMPS, tone, 0.3) } else { (mat("door-studs"), geom::color(studs.unwrap_or(0xb9626b)), 0.304) };
     // Broad end on one edge of the studs, point towards the other.
-    let arrow = |at: f64, base: f64, tip: f64| {
-        let span = 0.13;
+    let arrow = |at: f64, base: f64, tip: f64, span: f64, color: u32| {
         let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.003);
-        b.quad(Mat::BASE, p(-span, base), p(-0.004, tip), p(0.004, tip), p(span, base), 0x3a383b, 1.);
+        b.quad(Mat::BASE, p(-span, base), p(-0.004, tip), p(0.004, tip), p(span, base), color, 1.);
     };
     for (i, &d) in positions.iter().enumerate() {
-        b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
-        for o in [-1., 1.] {
-            arrow(d + o * (half - 0.14), far, far - s * 0.21);
+        if patch {
+            b.sweep(Mat::BUMPS, d - 0.62, d + 0.62, &[P(far + s * 0.004, h), P(far + s * 0.304, h)], tone, 0.3, 3.2);
         }
-        arrow(d, near, near + s * 0.21);
+        if !matches!(doors, Doors::Line | Doors::Arrows) {
+            b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
+        }
+        // Ui-Sinseol: on the stone between the studs and the doors (#40451, #40145).
+        if ui {
+            for o in [-1., 1.] {
+                arrow(d + o * (half - 0.14), near - s * 0.01, near - s * 0.13, 0.17, 0x26282b);
+            }
+            arrow(d, near - s * 0.17, near - s * 0.05, 0.13, 0x26282b);
+            continue;
+        }
+        for o in [-1., 1.] {
+            arrow(d + o * (half - 0.14), far, far - s * 0.21, 0.13, 0x3a383b);
+        }
+        arrow(d, near, near + s * 0.21, 0.13, 0x3a383b);
         let Some(next) = positions.get(i + 1).filter(|_| !pads && screens && i % 4 == 1) else { continue };
         let at = (d + next) / 2.;
         let x = edge + s * 0.66;
@@ -1354,6 +1650,26 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
         }
         b.box_(Mat::STEEL, at, x, (top + 0.1 + y) / 2., 0.045, y - top - 0.1, 0.045, 0x34373a);
     }
+}
+/// Ribbed slabs run from the studs of one door across the platform, turn at a
+/// studded plate and end at the stairs. Only the door just ahead of the stairs
+/// has them. Which door it is on site is an estimate (docs/seoul-station-survey.md).
+pub fn guide_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64) {
+    toned_way(b, doors, from, x, to, f, TACTILE_TINT);
+}
+/// The same slabs in another colour. Gives the door they start at.
+pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, tone: u32) -> Option<f64> {
+    let door = doors.iter().copied().filter(|&d| d < to - 0.5).fold(f64::NEG_INFINITY, js::max);
+    if !door.is_finite() || js::abs(x - from) < 0.4 {
+        return None;
+    }
+    let (h, turn) = (f + 0.018, x - js::sign(x - from) * 0.15);
+    let p = |d: f64, x: f64| b.coord(d, x, h);
+    b.quad(Mat::RIBS, p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn), tone, 0.3);
+    let strip = [P(x - 0.15, h), P(x + 0.15, h)];
+    b.sweep(Mat::BUMPS, door - 0.15, door + 0.15, &strip, tone, 0.3, 3.2);
+    b.sweep(Mat::RIBS, door + 0.15, to, &strip, tone, 0.3, 3.2);
+    Some(door)
 }
 
 /// Line 1 surface platforms whose stone keeps its polish under a wide roof:
@@ -1374,7 +1690,7 @@ fn mirrored(id: &str) -> bool {
 pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
     // Every EverLine hall is roofed. Its dark granite is polished, and so are the
     // decks of Incheon Line 2 (#19365, #19363) except at Incheon Grand Park.
-    if route == "Kk" || route == "Kb" && id != "I226" {
+    if route == "Kk" || route == "Kb" && id != "I226" || route == "Ka" && id == "I110" {
         GLOSS_PAVING
     } else if outdoor {
         open_paving(route, id)
@@ -1455,6 +1771,7 @@ mod tests {
                 let walls = [
                     Wall::Square,
                     Wall::Mosaic,
+                    Wall::Hex,
                     Wall::Brick,
                     Wall::Course,
                     Wall::Upright,
