@@ -457,7 +457,12 @@ pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
                 let there = &course.stations[at + i - first].track;
                 let own = &mut track.stops[i];
                 own.span = there.span;
-                own.platform_length = there.platform_length;
+                // 옆에 따로 있는 승강장(능곡의 서해선)은 제 길이를 지닌다.
+                own.platform_length = if row.loops.contains(&course.stations[at + i - first].stop.name.as_str()) {
+                    own.platform_length.or(there.platform_length)
+                } else {
+                    there.platform_length
+                };
                 own.reach = there.reach;
                 own.ground = there.ground;
                 own.rail_z = there.rail_z;
