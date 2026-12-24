@@ -148,7 +148,7 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
     let lists = &*LISTS;
     let paint = |c: &&str| u32::from_str_radix(&c[1..], 16).unwrap();
     ExitForm {
-        steps: lists.steps.get(id).copied().unwrap_or(0.),
+        steps: lists.steps.get(id).copied().unwrap_or_else(|| super::seohae_exits::steps(id)),
         pole: if lists.teal.contains(id) {
             Some(Totem::Teal)
         } else if lists.black.contains(id) {
@@ -173,7 +173,7 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         barrel: lists.barrel.contains(id),
         shell: lists.shell.contains(id),
         head: lists.head.get(id).copied(),
-        mouth: lists.mouth.get(id).copied(),
+        mouth: lists.mouth.get(id).copied().or_else(|| super::seohae_exits::mouth(id)),
         glaze: lists.glaze.get(id).map(|c| Glaze { roof: paint(&c[0]), side: c.get(1).map(paint) }),
     }
 }

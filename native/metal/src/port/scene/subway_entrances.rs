@@ -3,7 +3,6 @@ use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood
 use super::geometry::Batch;
 use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
-use super::stations::seohae_exits;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
@@ -158,7 +157,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             b.block(mat, x + c * u + s * v, y + h, z - s * u + c * v, a, bh, d, color, yaw)
         };
         let (frame, dark) = (0x959fa0, 0x303b40);
-        let (canopy, attached, arch) = (roof != "open" || seohae_exits::kit(e).is_some(), roof == "wall", roof == "arch");
+        let (canopy, attached, arch) = (roof != "open" || super::stations::seohae_exits::kit(e).is_some(), roof == "wall", roof == "arch");
         let kind = exit_shape(e);
         let shape = kind.shape;
         // These roofs bring their own posts and panes.

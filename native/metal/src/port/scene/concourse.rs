@@ -14,11 +14,9 @@ use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
-use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, STEPS_RISE, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
-use super::stations::incheon_halls::{Upper, incheon_hall};
+use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
-use super::stations::seohae_halls::seohae_hall;
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::slat_tile::{slat_shaft, slats};
@@ -1953,9 +1951,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
     let room = Room { left, right, a, z, gate, y, top, lane };
     // Hoops and the disc hang below a whole ceiling.
-    let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well | Crown::Dots | Crown::Steps));
+    let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well));
     match &crown {
-        Some((_, oval)) if recess => {
+        Some((_, oval)) if recess || matches!(paint.crown, Some(Crown::Dots | Crown::Steps)) => {
             if tall > 0. {
                 panels(a, loft, left, right, top);
             }
@@ -2214,6 +2212,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Not the same sheet in the same place at every station.
     let turn = if plain_halls() { 0 } else { id.bytes().map(usize::from).sum() };
     let art = own && own_hall(b, id, &room, &posts, tall);
+    let upper = super::stations::incheon_halls::Upper { tall, loft, machines: [gate + 2.55, gate + 2.55 + count * 0.94] };
+    super::stations::incheon_halls::incheon_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &upper);
+    if code == "Ki" && !matches!(id, "S13" | "S14" | "S15") {
+        let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
+        super::stations::seohae_halls::seohae_hall(b, id, &room, &posts, &runs);
+    }
     if hall.windows.is_none() && !art && rail.is_none() {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];
@@ -2230,12 +2234,6 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let up = y + hall.climb() * RISER;
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
-    let upper = Upper { tall, loft, machines: [gate + 2.55, gate + 2.55 + count * 0.94] };
-    incheon_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &upper);
-    if code == "Ki" && !matches!(id, "S13" | "S14" | "S15") {
-        let runs = [0, 1].map(|i| whole_wall(&bays[i], a, hall.windows.map_or(z, |w| w[i][0])));
-        seohae_hall(b, id, &room, &posts, &runs);
-    }
     if nine && number < 927. && !nine_clear(id) {
         nine_desk(b, right, y, gate);
     }
@@ -2551,7 +2549,7 @@ fn columns(
             } else if paint.coffer {
                 COFFER_RISE
             } else if crown.as_ref().is_some_and(|(kind, _)| *kind == Crown::Steps) {
-                STEPS_RISE
+                super::stations::hall_crown::STEPS_RISE
             } else {
                 0.
             };

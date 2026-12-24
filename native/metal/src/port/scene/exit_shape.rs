@@ -85,7 +85,7 @@ pub struct ExitShape {
 pub fn exit_shape(e: &Entrance) -> ExitShape {
     let form = exit_form(e);
     let read = form.cap || form.pier || form.flare || form.visor || form.round || form.slope || form.glaze.is_some();
-    let shape = if hoops(e).is_some() || single(e).is_some() || seohae_exits::kit(e).is_some() {
+    let shape = if hoops(e).is_some() || single(e).is_some() {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
         Shape::Plain
@@ -101,6 +101,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         Shape::Plain
     };
     let pole = form.pole.or_else(|| find(&TOTEMS, e));
+    let shape = if seohae_exits::kit(e).is_some() { Shape::Gate } else { shape };
     let named = matches!(pole, Some(Totem::Sky | Totem::Aqua | Totem::Plum | Totem::Slate | Totem::Amber));
     let open = e.roof == "open";
     ExitShape {

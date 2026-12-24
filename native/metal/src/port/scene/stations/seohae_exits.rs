@@ -36,6 +36,24 @@ pub fn kit(e: &Entrance) -> Option<Kit> {
         _ => return None,
     })
 }
+/// Risers up to the landing, counted on the photographs of the exits that
+/// exit-form.json does not list.
+pub fn steps(id: &str) -> f64 {
+    match id {
+        "신천/1" | "초지/2" | "초지/3" | "원종/4" => 3.,
+        "신천/3" | "신천/4" | "초지/5" | "소새울/3" => 2.,
+        "신천/2" | "시흥능곡/4" => 1.,
+        _ => 0.,
+    }
+}
+/// Lanes of the same exits, see `exit_form::lanes`.
+pub fn mouth(id: &str) -> Option<&'static str> {
+    match id {
+        "신천/1" | "신천/2" | "신천/3" | "신천/4" | "시흥능곡/4" | "초지/2" | "초지/3" | "초지/5" => Some("ee"),
+        "소새울/3" => Some("es"),
+        _ => None,
+    }
+}
 /// Station number on the green disc of the sign pillar.
 pub fn number(e: &Entrance) -> Option<&'static str> {
     Some(match e.station {
