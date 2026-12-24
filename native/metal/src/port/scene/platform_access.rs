@@ -315,7 +315,7 @@ pub fn under_deck(b: &Batch, d: f64, a: f64, z: f64, lo: f64, hi: f64, holes: im
 /// The same treads used by the station meshes. This covers custom stair
 /// locations and handedness without maintaining a second
 /// station-by-station set of coordinates.
-fn tread(call: &BoxCall) -> Option<Tread> {
+fn tread(call: &BoxCall, least: f64) -> Option<Tread> {
     let &BoxCall {
         key,
         d,
@@ -329,7 +329,7 @@ fn tread(call: &BoxCall) -> Option<Tread> {
         rz,
     } = call;
     let turned = js::truthy(ry) || js::truthy(rx) || js::truthy(rz);
-    if turned || w < 0.97 || w > 5.6 || h < 0.065 || l < 0.21 || l > 1.55 {
+    if turned || w < least || w > 5.6 || h < 0.065 || l < 0.21 || l > 1.55 {
         return None;
     }
     let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
@@ -346,12 +346,15 @@ pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]
     set_platform_exits(c, st, list.iter().map(own).collect());
 }
 /// `boxes` are the boxes of the station batch, in the order of the calls.
-/// `far` is the face on the other side where the train stops instead.
-pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>) -> Vec<PlatformExit> {
+/// `far` is the face on the other side where the train stops instead. A flight
+/// that is `divided` by a rail down the middle is walked on the half next to the
+/// train. Where escalators are the only way up (`moving`) their narrower steps count.
+#[allow(clippy::too_many_arguments)]
+pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>, divided: bool, moving: bool) -> Vec<PlatformExit> {
     let f = c.line.train.floor - 0.026;
     let side = st.side;
     let mut routes: Vec<PlatformExit> = vec![];
-    let mut treads: Vec<Tread> = boxes.iter().filter_map(tread).collect();
+    let mut treads: Vec<Tread> = boxes.iter().filter_map(|call| tread(call, if moving { 0.93 } else { 0.97 })).collect();
     let ground = ground_gate(c, st).filter(|gate| side == gate.town);
     if ground.is_some() {
         treads.clear();
@@ -505,5 +508,11 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
     let road = if far.is_some() { gap * c.layout_sign(st.d) } else { 0. };
     let nearest = js::min_of(routes.iter().map(|r| js::abs(r.x - road)));
     routes.retain(|r| js::abs(r.x - road) < nearest + 2.6);
+    for r in routes.iter_mut().filter(|r| divided && r.steps > 0.) {
+        r.width /= 2.;
+        let aside = js::sign(r.x - road) * r.width / 2.;
+        r.x -= aside;
+        r.end_x -= aside;
+    }
     routes
 }
