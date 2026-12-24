@@ -788,7 +788,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             0x252226,
             1.,
             3.,
-            Sweep { shift: Some(x0), ..Sweep::default() },
+            // 자갈과 함께 기울인다. 굽은 곳에서 안쪽 끝이 자갈 위로 나와 검은 띠로 보였다.
+            Sweep { shift: Some(x0), banked: stone && korean, ..Sweep::default() },
         );
     }
     for s in [-1., 1.] {
