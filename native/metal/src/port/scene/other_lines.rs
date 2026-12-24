@@ -391,6 +391,18 @@ pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> 
     }
     out
 }
+/// 옹벽을 세울 자리 바로 옆을 다른 노선이 지나는가. 왕십리 북쪽에서 두 노선은 한 노반 위에서
+/// 만나므로(OSM) 사이에 벽이 없다.
+pub fn line_beside(c: &Course, d: f64, x: f64) -> bool {
+    const NEAR: f64 = 9.;
+    let h = home(c);
+    let pair = matches!(&*h.line.code, "Kc" | "Kd") && apart("Kc", "Kd", "왕십리");
+    pair && other_roads(c).any(|(i, [from, to])| {
+        let line = of(h)[i].1.as_ref().map(|line| &*line.code);
+        let here = matches!(line, Some("Kc" | "Kd")) && (from..=to).contains(&d);
+        here && js::abs(axis(c, i, d) - x) < NEAR && js::abs(rise(c, i, d)) < 1.
+    })
+}
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
     let Some(line) = &of(home(c))[i].1 else { return false };

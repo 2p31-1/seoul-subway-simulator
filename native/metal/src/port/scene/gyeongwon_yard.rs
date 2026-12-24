@@ -117,7 +117,7 @@ static WANG: &[Branch] = &[
     Branch {
         id: 1025048900.,
         from: Some(-1.),
-        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76]],
+        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76], [302., -8.55]],
         ..PLAIN
     },
     Branch {
@@ -162,7 +162,7 @@ static WANG_SHARED: &[Branch] = &[
     Branch {
         id: 1025048900.,
         from: Some(-1.),
-        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76]],
+        points: &[[-292., 0.], [-227., -4.42], [-133., -4.21], [151., -3.94], [181., -7.57], [264., -8.76], [302., -8.55]],
         ..PLAIN
     },
     Branch {
@@ -224,7 +224,7 @@ fn yards(c: &Course) -> std::sync::Arc<Yards> {
             for s in &c.stations {
                 match &*s.stop.code {
                     "K112" => list.push(Yard { d: s.d, seob: true, start: -632., end: 397. }),
-                    "K116" => list.push(Yard { d: s.d, seob: false, start: -620., end: 286. }),
+                    "K116" => list.push(Yard { d: s.d, seob: false, start: -620., end: 302. }),
                     _ => {}
                 }
             }
