@@ -122,7 +122,7 @@ gasan-ceiling --view free --spot -40,3.4,2.6 --yaw 4 --pitch 14 --hide-hud --rou
 gyodae-ceiling --view free --spot -40,-3.4,2.6 --yaw -4 --pitch 14 --hide-hud --route K3 --station 교대
 konkuk-exit --view free --spot -14,2.6,2.75 --yaw 6 --pitch 6 --hide-hud --route K7 --station 건대입구
 cheonho-camera --view free --spot 19,3.4,2.5 --yaw -8 --pitch 12 --hide-hud --route K5 --station 천호
-cheonho-camera2 --view free --spot 3,3.1,2.5 --yaw -10 --pitch 14 --hide-hud --route K5 --station 천호
+cheonho-camera2 --view free --spot 0.2,3.1,2.5 --yaw -10 --pitch 14 --hide-hud --route K5 --station 천호
 # 비가 고인 땅과 얼룩지게 쌓인 눈.
 guil-rain --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather rain
 guil-snow --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather snow

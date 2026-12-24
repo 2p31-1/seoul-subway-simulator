@@ -32,11 +32,46 @@ pub struct Aisle<'a> {
     pub spots: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Prop {
+    Intake,
+    Outlet,
+    Speaker,
+    Detector,
+    /// Looking ahead or back.
+    Camera(f64),
+}
+impl Prop {
+    /// Half its width on the ceiling.
+    fn half(self) -> f64 {
+        match self {
+            Self::Intake | Self::Outlet => 0.31,
+            Self::Speaker => 0.14,
+            Self::Detector => 0.06,
+            Self::Camera(_) => 0.1,
+        }
+    }
+}
+
 /// `height` is the underside at an offset, `open` a hole for stairs.
 pub fn ceiling_props(b: &Batch, r: &Aisle, height: impl Fn(f64) -> f64, open: impl Fn(f64, f64, f64) -> bool) {
+    for (prop, at) in places(r, open) {
+        let h = height(at[1]);
+        match prop {
+            Prop::Intake => intake(b, at, h),
+            Prop::Outlet => outlet(b, at, h),
+            Prop::Speaker => speaker(b, at, h),
+            Prop::Detector => detector(b, at, h),
+            Prop::Camera(way) => camera(b, at, h, way),
+        }
+    }
+}
+/// What hangs where, along and across the track.
+fn places(r: &Aisle, open: impl Fn(f64, f64, f64) -> bool) -> Vec<(Prop, [f64; 2])> {
+    let mut out = vec![];
     let w = js::abs(r.edge - r.back);
     if w < 2.6 {
-        return;
+        return out;
     }
     // Beside the columns, never inside one.
     let beside = |u: f64| {
@@ -45,41 +80,41 @@ pub fn ceiling_props(b: &Batch, r: &Aisle, height: impl Fn(f64) -> f64, open: im
     };
     let at = |k: f64| beside(w * k);
     // Everything stands half way between two lamps.
-    let clear = |d: f64, x: f64, m: f64| {
+    let clear = |[d, x]: [f64; 2], m: f64| {
         let away = js::abs((d - r.centre) - js::round((d - r.centre) / r.pitch) * r.pitch);
         let lamp = r.lamps.iter().any(|row| js::abs(x - row) < m + 0.14 && (r.pitch < 2.4 || away < m + 0.7));
         d > r.a + 1. && d < r.z - 1. && !lamp && !open(d, x, m + 0.3)
     };
     let row = r.lamps.iter().map(|x| js::abs(x - r.edge)).fold(w, js::min);
     let first = r.centre - js::floor((r.centre - r.a - 1.) / 8.4) * 8.4;
-    for (i, o) in js::upto(first, r.z, 8.4).enumerate() {
+    // Round lights stand where the rest would, so all of it moves on by half.
+    let turn = if r.spots { 1.4 } else { 0. };
+    for (i, o) in js::upto(first, r.z, 8.4).map(|o| o + turn).enumerate() {
+        let even = i % 2 == 0;
         // Outlets fill gaps in the lamp row (Gasan), intakes stand between that
         // row and the doors (Cheonho). A row without gaps leaves only the latter.
-        let along = o + if r.spots { 2.8 } else { 1.4 };
-        let gap = [along, r.edge - r.s * row];
-        let door = [along, beside(js::max(row * 0.62, r.rim + 0.38))];
-        let filled = i % 2 == 1 && clear(gap[0], gap[1], 0.31);
-        let vent = if filled { gap } else { door };
-        if !r.vented && clear(vent[0], vent[1], 0.31) {
-            let h = height(vent[1]);
-            if i % 2 == 0 { intake(b, vent, h) } else { outlet(b, vent, h) }
+        let gap = [o + 1.4, r.edge - r.s * row];
+        let door = [o + 1.4, beside(js::max(row * 0.62, r.rim + 0.38))];
+        let vent = if !even && js::abs(row - r.post) > 0.7 && clear(gap, 0.31) { gap } else { door };
+        if !r.vented {
+            out.push((if even { Prop::Intake } else { Prop::Outlet }, vent));
         }
-        let horn = [o + 4.2, at(0.6)];
-        if clear(horn[0], horn[1], 0.14) {
-            speaker(b, horn, height(horn[1]));
-        }
-        for (d, k) in [(o + 7., 0.32), (o + 2.8 + 1.4, 0.86)] {
-            if clear(d, at(k), 0.06) {
-                detector(b, [d, at(k)], height(at(k)));
-            }
-        }
+        out.push((Prop::Speaker, [o + 4.2, at(0.6)]));
+        out.push((Prop::Detector, [o + 7., at(0.32)]));
+        out.push((Prop::Detector, [o + 1.4, at(0.86)]));
         if i % 3 == 1 {
             let x = r.edge - r.s * js::max(0.95, r.rim + 0.15);
-            if clear(o + 7., x, 0.1) {
-                camera(b, [o + 7., x], height(x), if i % 2 == 0 { 1. } else { -1. });
-            }
+            out.push((Prop::Camera(if even { 1. } else { -1. }), [o + 4.2, x]));
         }
     }
+    let mut hung: Vec<(Prop, [f64; 2])> = vec![];
+    for (prop, at) in out {
+        let apart = |&(p, q): &(Prop, [f64; 2])| js::max(js::abs(q[0] - at[0]), js::abs(q[1] - at[1])) > p.half() + prop.half();
+        if clear(at, prop.half()) && hung.iter().all(apart) {
+            hung.push((prop, at));
+        }
+    }
+    hung
 }
 
 /// A white cone on a short neck, open side down.
@@ -129,5 +164,44 @@ pub fn exit_lamp(b: &Batch, d: f64, x: f64, y: f64, top: f64) {
     }
     for (o, yaw) in [(-1., 0.), (1., js::PI)] {
         b.face(crate::material::mat("exit-lamp"), d + o * 0.037, x, y, 0.4, 0.22, yaw, 0xffffff, 0.);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_hangs_in_a_lamp_a_column_or_another_thing() {
+        let mut seen = 0;
+        for s in [-1., 1.] {
+            for (w, post, rows) in [(4.2, 2.35, vec![0.4]), (7., 3.9, vec![2.26, 5.45]), (7., 3.1, vec![2.5, 5.4]), (3.4, 2.35, vec![1.2])] {
+                for (pitch, spots) in [(2.8, false), (5.6, false), (0.1, false), (0.1, true)] {
+                    let edge = 2. * s;
+                    let lamps: Vec<f64> = rows.iter().map(|u| edge - s * u).collect();
+                    let r = Aisle { a: 100., z: 305., centre: 202.5, edge, back: edge - s * w, s, rim: 0.5, post, lamps: &lamps, pitch, vented: false, spots };
+                    let hole = |d: f64, _: f64, m: f64| d > 180. - m && d < 190. + m;
+                    let all = places(&r, hole);
+                    assert!(all.iter().any(|p| p.0 == Prop::Speaker) && all.iter().any(|p| matches!(p.0, Prop::Camera(_))), "{w} {pitch}");
+                    for (i, &(prop, [d, x])) in all.iter().enumerate() {
+                        let (m, u) = (prop.half(), (edge - x) * s);
+                        assert!(u > m && u < w - m, "{prop:?}가 천장 밖 {u} / {w}");
+                        assert!(!hole(d, x, m));
+                        // The columns are 0.5 to 0.7 m across.
+                        assert!(matches!(prop, Prop::Camera(_)) || (u - post).abs() > 0.35 + m, "{prop:?}가 기둥 안 {u}, 기둥 {post}");
+                        for &(other, [e, y]) in &all[..i] {
+                            assert!((d - e).abs().max((x - y).abs()) > m + other.half(), "{prop:?}와 {other:?}가 겹침 {d} {u}");
+                        }
+                        if spots {
+                            // Round lights 1.5 m from the edge, every 2.8 m.
+                            let near = (d - r.centre - 1.4).rem_euclid(2.8);
+                            assert!((u - 1.5).abs() > m + 0.13 || near.min(2.8 - near) > m + 0.13, "{prop:?}가 둥근 등 위 {d} {u}");
+                        }
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen > 1000, "{seen}");
     }
 }

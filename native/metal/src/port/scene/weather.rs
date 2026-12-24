@@ -418,3 +418,20 @@ fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
     }
     Beads { position, rotation, size, amount }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::environment::Preferences;
+
+    #[test]
+    fn more_falls_and_more_lies() {
+        let at = |weather, fall| rain(&Preferences { weather, fall, ..Preferences::default() });
+        let wet: Vec<f64> = (0..=100).map(|i| at(Weather::Rain, f64::from(i))).collect();
+        assert_eq!((wet[0], wet[crate::drive::fall::USUAL as usize]), (0., 1.));
+        assert!(wet.windows(2).all(|w| w[1] >= w[0]) && wet[90] > wet[40] && wet[100] <= 2., "{wet:?}");
+        for weather in [Weather::Clear, Weather::Cloudy, Weather::Snow, Weather::Fog] {
+            assert_eq!(at(weather, 90.), 0.);
+        }
+    }
+}
