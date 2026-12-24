@@ -160,6 +160,19 @@ const SEODONGTAN: [[f64; 3]; 7] = [
     [205., 0., 32.], [240., -1.6, 27.1], [280., -4.1, 22.2], [320., -4.7, 20.5], [360., -5.4, 20.9], [400., -5.2, 24.], [440., -5.3, 27.7],
 ];
 const SPLIT: f64 = 400.;
+/// 거기부터 서동탄 하행에서 잰 상행까지의 거리(OSM 476268644, 476268643). 상행은 경부선의 서쪽으로
+/// 나가 다섯 선로를 가로지른 뒤 하행 옆으로 온다. 0점은 병점이고, 끝에서는 표준 간격에 이어진다.
+const SEODONGTAN_UP: [Pair; 17] = [
+    [360., 26.7], [400., 29.1], [440., 33.2], [480., 37.4], [520., 42.4], [560., 45.2], [600., 44.9], [640., 44.], [680., 43.],
+    [720., 40.2], [760., 35.2], [800., 30.], [840., 24.4], [880., 16.9], [920., 9.2], [960., 5.1], [1000., 4.],
+];
+/// 서동탄 가지에서 줄기를 떠난 뒤 상행까지의 거리.
+fn seodongtan_gap(c: &Course, d: f64, own: f64) -> Option<f64> {
+    let st = c.stations.iter().find(|s| s.stop.code == "P157").filter(|_| c.line.code == "K1D")?;
+    let t = (d - st.d) * c.dir;
+    let [from, to] = [SEODONGTAN_UP[0][0], SEODONGTAN_UP[SEODONGTAN_UP.len() - 1][0]];
+    (t > from && t < to).then(|| mix(along_table(&SEODONGTAN_UP, t), own, smoothstep(to - 40., to, t)))
+}
 
 /// 줄기에서 본 다른 선로의 좌우 거리. `[하행, 상행]`
 pub type Pair = [f64; 2];
@@ -692,6 +705,9 @@ fn two_roads(c: &Course, d: f64, own: f64) -> f64 {
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
         return own;
+    }
+    if let Some(gap) = seodongtan_gap(c, d, own) {
+        return gap;
     }
     let own = at_guil(c, d, 3).or_else(|| hall(c, d).map(|h| h[2])).unwrap_or(own);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
