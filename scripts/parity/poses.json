@@ -1291,6 +1291,20 @@
 {"id": "map-k4-geumj-n-d", "route": "K4", "dir": 1, "station": "금정", "offset": -230, "view": "free", "world": [-3174.2, 76, 21195.6, -3126.6, 42, 21321.9], "fov": 50, "tags": ["map"], "note": "금정 북쪽의 본선, 하행"},
 {"id": "map-k4-geumj-n-u", "route": "K4", "dir": -1, "station": "금정", "offset": 230, "view": "free", "world": [-3174.2, 76, 21195.6, -3126.6, 42, 21321.9], "fov": 50, "tags": ["map"], "note": "금정 북쪽의 본선, 상행"},
 {"id": "map-k4-geumj-s-d", "route": "K4", "dir": 1, "station": "금정", "offset": 230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 하행"},
-{"id": "map-k4-geumj-s-u", "route": "K4", "dir": -1, "station": "금정", "offset": -230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 상행"}
+{"id": "map-k4-geumj-s-u", "route": "K4", "dir": -1, "station": "금정", "offset": -230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 상행"},
+{"id": "map-k1s-suwon-n-sky-d", "route": "K1S", "dir": 1, "station": "수원", "offset": -370.0, "view": "free", "world": [1726.6, 98.4, 32849.1, 1832.2, 38.4, 33042.8], "fov": 50, "tags": ["map"], "note": "수원 북쪽 목의 선로, 하행"},
+{"id": "map-k1s-suwon-n-sky-u", "route": "K1S", "dir": -1, "station": "수원", "offset": 370.0, "view": "free", "world": [1726.6, 98.4, 32849.1, 1832.2, 38.4, 33042.8], "fov": 50, "tags": ["map"], "note": "수원 북쪽 목의 선로, 상행"},
+{"id": "map-k1s-suwon-s-sky-d", "route": "K1S", "dir": 1, "station": "수원", "offset": 530.0, "view": "free", "world": [2203.4, 97.5, 33861.2, 2122.4, 37.5, 33656.6], "fov": 50, "tags": ["map"], "note": "수원 남쪽 목의 선로, 하행"},
+{"id": "map-k1s-suwon-s-sky-u", "route": "K1S", "dir": -1, "station": "수원", "offset": -530.0, "view": "free", "world": [2203.4, 97.5, 33861.2, 2122.4, 37.5, 33656.6], "fov": 50, "tags": ["map"], "note": "수원 남쪽 목의 선로, 상행"},
+{"id": "map-k1s-dujeong-n-sky-d", "route": "K1S", "dir": 1, "station": "두정", "offset": -230.0, "view": "free", "world": [15096.7, 104.5, 80902.7, 15112.4, 54.5, 81102.1], "fov": 50, "tags": ["map"], "note": "두정 북쪽 목의 선로, 하행"},
+{"id": "map-k1s-dujeong-n-sky-u", "route": "K1S", "dir": -1, "station": "두정", "offset": 230.0, "view": "free", "world": [15096.7, 104.5, 80902.7, 15112.4, 54.5, 81102.1], "fov": 50, "tags": ["map"], "note": "두정 북쪽 목의 선로, 상행"},
+{"id": "map-k1s-dujeong-s-sky-d", "route": "K1S", "dir": 1, "station": "두정", "offset": 260.0, "view": "free", "world": [15145.9, 104.2, 81591.6, 15131.7, 54.2, 81391.4], "fov": 50, "tags": ["map"], "note": "두정 남쪽 목의 선로, 하행"},
+{"id": "map-k1s-dujeong-s-sky-u", "route": "K1S", "dir": -1, "station": "두정", "offset": -260.0, "view": "free", "world": [15145.9, 104.2, 81591.6, 15131.7, 54.2, 81391.4], "fov": 50, "tags": ["map"], "note": "두정 남쪽 목의 선로, 상행"},
+{"id": "map-k1s-suwon-n-cab", "route": "K1S", "dir": 1, "station": "수원", "offset": -390, "view": "front", "time": "12:00", "tags": ["map"], "note": "수원 북쪽 목, 하행 운전실"},
+{"id": "map-k1s-suwon-s-cab", "route": "K1S", "dir": 1, "station": "수원", "offset": 440, "view": "front", "time": "12:00", "tags": ["map"], "note": "수원 남쪽 목, 하행 운전실"},
+{"id": "map-k1s-suwon-s-cab-u", "route": "K1S", "dir": -1, "station": "수원", "offset": -560, "view": "front", "time": "12:00", "tags": ["map"], "note": "수원 남쪽 목, 상행 운전실"},
+{"id": "map-k1s-dujeong-n-cab", "route": "K1S", "dir": 1, "station": "두정", "offset": -200, "view": "front", "time": "12:00", "tags": ["map"], "note": "두정 북쪽 목, 하행 운전실"},
+{"id": "map-k1s-dujeong-s-cab", "route": "K1S", "dir": 1, "station": "두정", "offset": 60, "view": "front", "time": "12:00", "tags": ["map"], "note": "두정 남쪽 목, 하행 운전실"},
+{"id": "map-k1s-dujeong-s-cab-u", "route": "K1S", "dir": -1, "station": "두정", "offset": -240, "view": "front", "time": "12:00", "tags": ["map"], "note": "두정 남쪽 목, 상행 운전실"}
 ]
 }
