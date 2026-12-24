@@ -5,6 +5,7 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{han_layout, han_siding};
+use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::gap_at;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
@@ -41,16 +42,18 @@ const END: f64 = -260.;
 // Replace the coarse OSM scenery only inside the surveyed fan, including
 // the short east sidings. The western maintenance depot stays independent.
 pub fn yongsan_north_mapped(c: &Course, x: f64, z: f64) -> bool {
-    if c.track.han.is_none() || x < -1100. || x > -557. || z < 3020. || z > 3960. {
+    if x < -1100. || x > -557. || z < 3020. || z > 3960. || c.track.han.is_none() && line_one(c).is_none() {
         return false;
     }
+    // The Line 1 station carries the fan on to the platforms.
+    let end = if c.track.han.is_some() { -174. } else { END };
     let Some(road) = yongsan_tracks(c).map(|t| t.one_down) else { return false };
     let mut s = z - 4247.;
     for _ in 0..4 {
         let p = road.point(s);
         s = p.s + (x - p.x) * p.dx + (z - p.z) * p.dz;
     }
-    if s < START + 12. || s > -174. {
+    if s < START + 12. || s > end {
         return false;
     }
     let p = road.point(s);
@@ -223,6 +226,27 @@ pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
     }
     js::sort_by(&mut axes, |a, b| a - b);
     Some(axes)
+}
+
+/// The same yard seen from the Gyeongui–Jungang Line: the model of Line 1, laid out on
+/// the reference course of Line 1. The flyover draws the pair of Line 1 itself.
+pub fn yongsan_yard_beside(b: &Batch, a: f64, z: f64) {
+    let c = &b.course;
+    if c.line.code != "Kc" {
+        return;
+    }
+    let Some(hub) = yongsan_tracks(c) else { return };
+    let lo = ((if c.dir > 0. { a } else { z }) - hub.yongsan) * c.dir;
+    let hi = lo + z - a;
+    if lo >= END || hi <= START {
+        return;
+    }
+    let Some(line) = line_one(c) else { return };
+    let Some(h) = &line.track.han else { return };
+    let part = Batch::new(line, &b.kit, "Yongsan north yard");
+    let ends = [js::max(lo, START), js::min(hi, END)].map(|s| h.yongsan + s * line.dir);
+    yongsan_north_yard(&part, js::min(ends[0], ends[1]), js::max(ends[0], ends[1]));
+    b.append(part.finish());
 }
 
 pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {

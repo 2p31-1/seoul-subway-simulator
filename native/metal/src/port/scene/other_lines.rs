@@ -34,6 +34,12 @@ impl std::fmt::Debug for Others {
 const STEP: f64 = 4.;
 /// 이보다 먼 선로는 지도의 배경에 맡긴다.
 const REACH: f64 = 46.;
+/// 경의중앙선과 경춘선은 상봉과 망우 사이에서 92 m까지 벌어졌다가 다시 나란해진다.
+/// 경춘선이 3 m 높아 배경의 선로와는 이어지지 않으므로 끝까지 그린다.
+fn reach(c: &Course, o: &Course) -> f64 {
+    let pair = |a: &Course, b: &Course| a.line.code == "Kc" && b.line.code.starts_with("Kf");
+    if pair(c, o) || pair(o, c) { 100. } else { REACH }
+}
 /// 자기 선로로 보는 거리.
 const SAME: f64 = 0.3;
 /// 기준 선형의 거리, 배치 좌표의 좌우 거리, 레일 높이의 차.
@@ -53,7 +59,15 @@ impl Road {
 struct Roads(Vec<Road>);
 fn of(c: &Course) -> &[Road] {
     let Some(others) = &c.track.others else { return &[] };
-    &c.memo.peek(|| Roads(others.courses().iter().flat_map(|o| beside(c, o)).collect())).0
+    let lines = || others.courses().iter().filter(|o| c.line.code != "Kc" || o.line.code != "K1");
+    &c.memo.peek(|| Roads(lines().flat_map(|o| beside(c, o)).collect())).0
+}
+/// 1호선의 기준 선형. 용산 구내를 두 노선의 장면이 같은 모형으로 그릴 때 쓴다.
+pub fn line_one(c: &Course) -> Option<&Arc<Course>> {
+    if c.line.code != "Kc" {
+        return None;
+    }
+    home(c).track.others.as_ref()?.courses().iter().find(|o| o.line.code == "K1")
 }
 /// 기준 선형과, 상행이면 거기서의 거리.
 fn home(c: &Course) -> &Course {
@@ -100,7 +114,7 @@ fn grid(c: &Course) -> HashMap<(i32, i32), Vec<f64>> {
 /// `x`, `z`에서 가장 가까운 거리.
 fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Option<f64> {
     let (u, v) = cell(x, z);
-    let near = (u - 1..=u + 1).flat_map(|i| (v - 1..=v + 1).map(move |j| (i, j))).filter_map(|k| grid.get(&k)).flatten();
+    let near = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).filter_map(|k| grid.get(&k)).flatten();
     let far = |d: f64| {
         let p = c.frame(d);
         js::hypot(&[p.x - x, p.z - z])
@@ -118,7 +132,7 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
 }
 /// `o`의 두 선로 가운데 `c` 옆을 땅 위로 나란히 달리는 구간. `c`가 이미 그리는 선로는 뺀다.
 fn beside(c: &Course, o: &Course) -> Vec<Road> {
-    let grid = grid(c);
+    let (grid, far) = (grid(c), reach(c, o));
     let mut out = vec![];
     for back in [false, true] {
         let mut run: Vec<Point> = vec![];
@@ -131,7 +145,7 @@ fn beside(c: &Course, o: &Course) -> Vec<Road> {
                 let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
                 let up = p.y - q.y;
                 let along = js::abs(p.dx * q.dx + p.dz * q.dz) > 0.966;
-                (along && !drawn(c, o, d) && !c.tunnel(d) && js::abs(x) < REACH && !own(c, d, x, up)).then_some([d, x, up])
+                (along && !drawn(c, o, d) && !c.tunnel(d) && js::abs(x) < far && !own(c, d, x, up)).then_some([d, x, up])
             });
             let next = point.flatten();
             // 같은 쪽으로 이어지는 점만 한 선로다.
@@ -146,13 +160,10 @@ fn beside(c: &Course, o: &Course) -> Vec<Road> {
     out
 }
 /// 다른 모형이 이미 그리는 선로. 용산 북쪽의 육교(yongsan_flyover.rs)와 1호선의 용산
-/// 구내(han.rs)는 1호선과 경의중앙선의 선로를 서로의 장면에 그리고(용산역 앞뒤 137 m는
-/// open_station.rs의 station_yard), 왕십리 구내
-/// (gyeongwon_yard.rs)는 수인분당선의 선로를 경의중앙선의 장면에 그린다.
+/// 구내(han.rs)는 경의중앙선의 선로를 1호선의 장면에 그리고, 왕십리 구내(gyeongwon_yard.rs)는 수인분당선의 선로를 경의중앙선의 장면에 그린다.
 fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (code, other) = (&*c.line.code, &*o.line.code);
     let (name, [from, to]) = match (code, other) {
-        ("Kc", k1) if k1.starts_with("K1") => ("용산", [-1300., 137.]),
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
         ("Kc", "Kd") => ("왕십리", [-620., 286.]),
         _ => return false,

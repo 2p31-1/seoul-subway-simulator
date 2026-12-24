@@ -79,7 +79,7 @@ use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
-use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
+use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
 use crate::seoul::map::l1::{open_limits, open_roads};
 use crate::seoul::map::{fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
@@ -2468,6 +2468,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     road_box(b, a, z);
     yongsan_flyover(b, a, z);
     yongsan_north_yard(b, a, z);
+    yongsan_yard_beside(b, a, z);
     if c.track.han.is_some() {
         yard_supplies(b, a, z);
         noryangjin_market(b, a, z);
