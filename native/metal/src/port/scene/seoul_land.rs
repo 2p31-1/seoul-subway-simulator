@@ -171,6 +171,7 @@ impl Heights {
         }
         out.cut_beside(c);
         out.cut_dive(c);
+        out.cut_ramp(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
         if c.line.code == "K1G" {
@@ -425,6 +426,23 @@ impl Heights {
                         self.cut_clearance(o, d, &portals, &walled);
                     }
                 }
+            }
+        }
+    }
+    // The ramp of Line 1 towards Cheongnyangni beside the Jungang and Gyeongchun Lines.
+    fn cut_ramp(&mut self, c: &Course) {
+        if !c.line.shared || !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
+            return;
+        }
+        let Some(o) = c.track.others.as_ref().and_then(|o| o.courses().iter().find(|o| o.line.code == "K1")) else { return };
+        let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+        let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
+        let portals = portals(o);
+        for d in upto(from + 200., to - 60., 24.) {
+            if o.tunnel(d) {
+                self.tunnel_clearance(o, d, &portals, &|_| true);
+            } else {
+                self.cut_clearance(o, d, &portals, &|_| true);
             }
         }
     }

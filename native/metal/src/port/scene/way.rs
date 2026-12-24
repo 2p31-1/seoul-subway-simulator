@@ -44,7 +44,8 @@ use super::seoul_tunnel::{
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, mate_roads, other_roads, rise};
-use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
+use super::sunk_beside::{sunk, sunk_way};
+use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, road_beside, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
@@ -1629,7 +1630,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             // The main line comes down to Yeongdeungpo in the open.
-            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) && !line_beside(c, d, x) {
+            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) && !line_beside(c, d, x) && road_beside(c, d, x).is_none() {
                 if ilsan {
                     let ribbed = upper < RIB_TOP && ribbed_at(c, d);
                     match walls.iter_mut().rfind(|w| w.2 == s) {
@@ -1848,7 +1849,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         flank(-1., &right, a, z, open_bank);
     }
     for side in [-1., 1.].into_iter().filter(|_| !climbs && !dives) {
-        let x0: Axis = if side == -1. { &left } else { &right };
+        // Beyond the ramp of Line 1 towards Cheongnyangni the slope begins outside its wall.
+        let ramp = sunk(c, mid).filter(|s| s.side == side);
+        let outside = |d: f64| ramp.as_ref().map_or(0., |s| s.far(c, inside(d))) + side * 1.2;
+        let x0: Axis = if ramp.is_some() { &outside } else if side == -1. { &left } else { &right };
         if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
             continue;
         }
@@ -2654,6 +2658,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                 Some(lift) => b.raised(lift, draw),
                 None => draw(),
             }
+        }
+        if !b.part {
+            sunk_way(b, start, end);
         }
         if in_platform
             && !underground

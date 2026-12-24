@@ -195,6 +195,10 @@ pub fn other_roads(c: &Course) -> impl Iterator<Item = (usize, [f64; 2])> + '_ {
         (i, length.map_or([a, z], |length| [length - z, length - a]))
     })
 }
+/// 그 선로를 내준 노선.
+pub fn line_code(c: &Course, i: usize) -> Option<&str> {
+    of(home(c))[i].1.as_ref().map(|line| &*line.code)
+}
 /// 배치 좌표의 좌우 거리.
 pub fn axis(c: &Course, i: usize, d: f64) -> f64 {
     match &c.track.lane {
@@ -416,6 +420,9 @@ pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> 
 /// 만나므로(OSM) 사이에 벽이 없다.
 pub fn line_beside(c: &Course, d: f64, x: f64) -> bool {
     const NEAR: f64 = 9.;
+    if super::sunk_beside::over_sunk(c, d, x) {
+        return true;
+    }
     let h = home(c);
     let pair = matches!(&*h.line.code, "Kc" | "Kd") && apart(h, "Kc", "Kd", "왕십리");
     pair && other_roads(c).any(|(i, [from, to])| {
