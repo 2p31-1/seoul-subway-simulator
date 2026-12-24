@@ -321,28 +321,6 @@ pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
     }
     found
 }
-/// The parts of a trackside fence at `x` that stay clear of the joins.
-pub fn off_joins(c: &Course, parts: Vec<(f64, f64)>, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
-    if !crate::seoul::map::on(&c.line.code) {
-        return parts;
-    }
-    let mut out: Vec<(f64, f64)> = vec![];
-    for (from, to) in parts {
-        let n = js::ceil((to - from) / 2.);
-        for i in js::range(0., n) {
-            let (u, v) = (from + (to - from) * i / n, from + (to - from) * (i + 1.) / n);
-            let mid = (u + v) / 2.;
-            if joins_around(c, mid).iter().any(|r| js::abs(r - x(mid)) < 2.4) {
-                continue;
-            }
-            match out.last_mut() {
-                Some(last) if i > 0. && u - last.1 < 0.01 => last.1 = v,
-                _ => out.push((u, v)),
-            }
-        }
-    }
-    out
-}
 fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     let [mut first, mut last] = span(j);
     // A siding is level with the running road before a train there could touch it.

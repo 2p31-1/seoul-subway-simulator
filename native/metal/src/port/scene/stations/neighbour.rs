@@ -383,15 +383,16 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
     let mut roads = neighbour_roads(c, a, z);
     // Not the roads in a bore below or on a deck above.
     let mid = (a + z) / 2.;
-    roads.retain(|r| if let Kind::Line(i) = r.kind { js::abs(other_lines::rise(c, i, mid)) < 4. } else { true });
-    if roads.is_empty() {
+    roads.retain(|r| js::abs(r.rise(c, mid)) < 4.);
+    if roads.is_empty() && !crate::seoul::map::on(&c.line.code) {
         return vec![(a, z)];
     }
     let n = js::ceil((z - a) / 2.);
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
-        if roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4)) {
+        let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < 2.4);
+        if roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4)) || joined() {
             continue;
         }
         match out.last_mut() {

@@ -400,7 +400,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     };
     // A wall is open where the road of another line on the shared map passes through it.
     if place.is_none() && crate::seoul::map::on(&c.line.code) {
-        let parts = super::yard_joins::off_joins(c, beside_neighbours(c, a, z, x), x);
+        let parts = beside_neighbours(c, a, z, x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
                 barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
