@@ -11,10 +11,12 @@ use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::verge::verge_land;
 
-/// Middle and half the width of the footprint, north to south.
+/// Middle and half the width of the footprint, north to south. The west wall of
+/// the two northern places stands 4.2 and 2.4 m in from the outline, clear of
+/// the outer road of Line 1, which is not yet drawn where the map has it.
 const PLAN: [([f64; 2], f64); 6] = [
-    ([6039.2, -13787.5], 9.3),
-    ([6042.6, -13747.6], 8.8),
+    ([6041.3, -13787.6], 7.2),
+    ([6043.8, -13747.7], 7.6),
     ([6051.4, -13706.], 8.6),
     ([6059.6, -13676.6], 8.8),
     ([6066.6, -13655.5], 9.3),

@@ -287,6 +287,29 @@ fn roof_paint(b: &Batch, [p, q]: Span) -> Vec<(Span, u32)> {
         _ => vec![([p, q], BLUE)],
     }
 }
+/// Light boards around the opening of the sheets over the stairs, where the cut
+/// members and tubes would show their ends.
+fn opening_trim(b: &Batch, [p, q]: Span, x: f64, section: &Section) {
+    let r = section.r;
+    let y = |u: f64| section.height(u);
+    for d in [p, q] {
+        for i in js::range(0., 8.) {
+            let [u, v] = [i, i + 1.].map(|k| -r + 2. * r * k / 8.);
+            let at = |o: f64, u: f64, h: f64| b.coord(d + o, x + u, y(u) + h);
+            // Each side of the board faces its own way.
+            b.quad(Mat::PAINT, at(-0.03, u, -0.24), at(-0.03, v, -0.24), at(-0.03, v, 0.16), at(-0.03, u, 0.16), TRIM, 1.);
+            b.quad(Mat::PAINT, at(0.03, v, -0.24), at(0.03, u, -0.24), at(0.03, u, 0.16), at(0.03, v, 0.16), TRIM, 1.);
+            b.quad(Mat::PAINT, at(-0.03, v, -0.24), at(-0.03, u, -0.24), at(0.03, u, -0.24), at(0.03, v, -0.24), TRIM, 1.);
+        }
+    }
+    for s in [-1., 1.] {
+        let u = x + s * (r - 0.16);
+        let (low, high) = (VALLEY - 0.24, y(r - 0.16) + 0.16);
+        let board = [P(u - 0.03, high), P(u - 0.03, low), P(u + 0.03, low), P(u + 0.03, high)];
+        b.sweep(Mat::PAINT, p, q, &board, TRIM, 1., 6.);
+    }
+}
+const TRIM: u32 = 0xd6d9d5;
 
 fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: &Look, holes: &[Span]) {
     let Section { roof, r, reach } = section;
@@ -1157,7 +1180,19 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let (s0, g0) = (siding_at(c, st.d), gap_at(c, st.d));
     let roads = [0., g0, s0, g0 - s0].map(|x| js::abs(x - m) + 3.3);
     let inside = js::max_of(roads.into_iter().chain(aprons.iter().flat_map(|p| [p.left, p.right]).map(|x| js::abs(x - m) + 0.5)));
-    let free = |s: f64| js::max(inside, beside_yard(c, st, s));
+    // The roads may move apart below a long hall. Its outer wall stays behind.
+    let spread = if WEB_LOOK {
+        0.
+    } else {
+        js::max_of(js::through(first, last, 4.).chain([last]).flat_map(|d| {
+            let (m, s, g) = (middle(c, d), siding_at(c, d), gap_at(c, d));
+            [0., g, s, g - s].map(|x| js::abs(x - m) + 3.3)
+        }))
+    };
+    let free = |s: f64| {
+        let room = if s < 0. { -l } else { r } - 1.;
+        js::max(js::max(inside, js::min(spread, room)), beside_yard(c, st, s))
+    };
     // The ticket hall lays its own floor over the slab.
     let top = SLAB + if upper.is_some() { 1.11 } else { 1.16 };
     // Under the curved end the slab keeps to the platforms and their stairs.
@@ -1432,6 +1467,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             continue;
         }
         if !WEB_LOOK && st.stop.code == "P147" && s == c.dir && beside {
+            // The last yard road under its south end lies 19 m from the middle
+            // (seoul-yards.bin), further out than below the hall.
+            let near = js::max(near, 21.8);
             shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
             let front = StreetFace::new(b, centre, edge, s, &axis);
             anyang_store(&front, (z - a) / 2., edge * s - near, hall.top - front.level);
@@ -1942,6 +1980,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         } else if !whole {
             for &span in &roofs {
                 canopy(b, span, x, shape, section, &look, &holes);
+            }
+            if bridge && !section.single() {
+                opening_trim(b, [st.d - 6., st.d + 11.], x, &section);
             }
         }
         for &(d, s) in &flights {

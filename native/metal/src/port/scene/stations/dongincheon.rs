@@ -173,15 +173,16 @@ pub fn draw_dongincheon(b: &Batch, st: &Platform, name: Option<Mat>) {
 /// North square, photograph 28230: the stair tower of exit 4 stands in front of
 /// the bank. Its face carries a steel picture of the first station house, and
 /// the side shows the concrete frame. A black guard's van stands under a roof
-/// to the left. The place along the bank and all sizes are estimates.
+/// to the left. The place along the bank and all sizes are estimates. The tower
+/// ends short of the outer track, 9.65 m behind its face.
 pub fn dongincheon_north(f: &StreetFace) {
     let b = f.b;
-    let (half, tall) = (4., 13.4);
+    let (half, tall, back) = (4., 13.4, -6.2);
     let concrete = 0xb4b5b3;
-    f.slab(Mat::CEMENT, [-half, half], [-9., 0.], [3.6, tall], concrete);
-    f.slab(Mat::BASE, [-half - 0.1, half + 0.1], [-9., 0.12], [tall, tall + 0.35], 0xc3c4c1);
+    f.slab(Mat::CEMENT, [-half, half], [back, 0.], [3.6, tall], concrete);
+    f.slab(Mat::BASE, [-half - 0.1, half + 0.1], [back, 0.12], [tall, tall + 0.35], 0xc3c4c1);
     for x in [-half + 0.25, half - 0.25] {
-        f.slab(Mat::CEMENT, [x - 0.25, x + 0.25], [-9., 0.], [-1.2, 3.7], 0xa6a7a5);
+        f.slab(Mat::CEMENT, [x - 0.25, x + 0.25], [back, 0.], [-1.2, 3.7], 0xa6a7a5);
         f.slab(Mat::BASE, [x - 0.12, x + 0.12], [-0.4, 0.1], [tall, tall + 1.1], concrete);
     }
     f.slab(Mat::CEMENT, [-half, half], [-0.4, 0.], [2.9, 3.7], 0x8f918f);
@@ -256,9 +257,9 @@ pub fn dongincheon_north(f: &StreetFace) {
     for o in [-1., 1.] {
         let x = o * half;
         for y in [5.4, 8.3, 11.2] {
-            f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.75] } else { [x - 0.75, x] }, [-8.6, -0.6], [y - 0.3, y + 0.3], 0xc0c1be);
+            f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.75] } else { [x - 0.75, x] }, [back + 0.3, -0.6], [y - 0.3, y + 0.3], 0xc0c1be);
         }
-        for v in [-8.4, -4.6, -0.8] {
+        for v in [back + 0.4, -3.3, -0.8] {
             f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.42] } else { [x - 0.42, x] }, [v - 0.2, v + 0.2], [3.4, 12.6], 0xaaaba8);
         }
     }

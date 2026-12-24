@@ -1,0 +1,387 @@
+//! 4호선, 수인분당선, 9호선, 공항철도(K4 Kd K9 K9X Ke).
+//!
+//! 급행과 직통은 자기 점열이 아니라 각역 열차의 기준 선형을 달린다. OSM 관계에서 두
+//! 열차의 점열은 통과역과 전용 승강장의 앞뒤 50~300 m에서만 다르고, 그 자리의 차이는
+//! 각역 선로와 대피선의 간격이다.
+use super::Shared;
+use crate::course::{Course, Platform, Track, TrackStop};
+use crate::js;
+use crate::lines::{Line, clamp, mix, smoothstep};
+use crate::scene::gayang::PAIR;
+use crate::scene::turnout::platform_reach;
+use crate::scene::way::{gap_at, siding_at};
+use crate::seoul::lanes::mapped_spread;
+use crate::seoul::trunk::{main_road, siding};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// 켠 계통. 한 줄에 하나.
+pub const MOVED: &[&str] = &[];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
+/// 줄기 위를 달리는 구간. 한 줄에 하나.
+pub const SHARED: &[Shared] = &[
+    Shared::new("K4", "K4", "진접", "오이도").only(&["급행"]),
+    Shared::new("Kd", "Kd", "청량리", "인천").only(&["급행"]),
+    // 한대앞 뒤 370 m의 분기기부터 오이도 앞 300 m까지 두 노선은 같은 OSM 선로를 쓴다.
+    // 역 자리도 4호선의 것이다. 오이도의 OSM 승강장(625745866, 625745863)은 4호선 역
+    // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.
+    Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, 130.),
+    // 청량리에서 740~2060 m는 경의중앙선과 같은 OSM 선로다. 두 역의 승강장은 서로 다르다.
+    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.),
+    Shared::new("K9", "K9", "개화", "중앙보훈병원").beside(siding).only(&["급행"]),
+    Shared::new("K9X", "K9", "김포공항", "중앙보훈병원").beside(siding),
+    // 직통열차는 디지털미디어시티와 영종에서 바깥 두 선로로 지난다(OSM 627050936, 627050937,
+    // 627050956, 627050957). 시각표에서 직통열차는 이 두 역과 검암에서 2분씩 서 있는
+    // 일반열차를 앞지르므로 검암에서도 바깥의 본선이다(OSM 관계는 안쪽을 지난다).
+    // 서울역과 인천공항의 전용 승강장은 역 모형에 직통열차가 설 선로가 없어 일반열차와
+    // 같은 선로에 둔다.
+    Shared::new("Ke", "Ke", "서울역", "인천공항2터미널").beside(siding).only(&["직통"]),
+];
+
+/// 4호선에서 본 수인분당선의 선로. 한대앞에서는 네 선로의 바깥 둘(1, 4번), 오이도에서는
+/// 안쪽 둘(2, 3번)에 서고 그 사이에서는 4호선과 같은 선로다.
+fn suin_road(c: &Course, d: f64) -> [f64; 2] {
+    let s = c.nearest(d);
+    match s.stop.code.as_str() {
+        // 상록수 쪽과 달월 쪽에서는 합치지 않고 나란히 나간다.
+        "449" | "456" => {
+            let x = siding_at(c, if apart(c, s, d) { s.d } else { d });
+            [x, gap_at(c, d) - x]
+        }
+        _ => main_road(c, d),
+    }
+}
+/// 한대앞의 중심에서 상록수 쪽으로 바깥 선로가 4호선과 나란한 거리. 수인분당선은 여기서부터
+/// 200 m에 걸쳐 자기 선로로 옮겨 간다. way.rs의 분기기 자리(승강장 끝에서 164 m)다.
+const HANYANG_END: f64 = 269.;
+/// 한대앞의 상록수 쪽과 오이도의 달월 쪽. 두 노선의 선로 사이에 분기기가 없다.
+fn apart(c: &Course, s: &Platform, d: f64) -> bool {
+    let down = (d - s.d) * c.dir;
+    if s.stop.name == "한대앞" { down < 0. } else { down > 0. }
+}
+
+/// 섬식 승강장 바깥의 대피선이 본선에서 벌어진 거리. 역의 가운데에서 하행 쪽으로 10 m마다
+/// [하행 대피선, 상행 대피선]이고, 양 끝은 0이다.
+struct Loops {
+    from: f64,
+    at: Vec<[f64; 2]>,
+}
+static LOOPS: LazyLock<HashMap<&'static str, Loops>> = LazyLock::new(|| {
+    let mut out: HashMap<&str, Loops> = HashMap::new();
+    let mut code = "";
+    for line in include_str!("../../data/south-loops.txt").lines().filter(|l| !l.starts_with('#')) {
+        if let Some(next) = line.strip_prefix("@ ") {
+            code = next;
+            continue;
+        }
+        let row: Vec<f64> = line.split(' ').map(|v| v.parse().expect("a number")).collect();
+        let [t, down, up] = row[..] else { panic!("{code}: {line}") };
+        out.entry(code).or_insert(Loops { from: t, at: vec![] }).at.push([down, up]);
+    }
+    out
+});
+impl Loops {
+    const STEP: f64 = 10.;
+    fn to(&self) -> f64 {
+        self.from + (self.at.len() - 1) as f64 * Self::STEP
+    }
+    /// 이웃한 네 점을 지나는 매끄러운 값.
+    fn read(&self, t: f64, side: usize) -> f64 {
+        if t <= self.from || t >= self.to() {
+            return 0.;
+        }
+        let x = (t - self.from) / Self::STEP;
+        let i = (x as usize).min(self.at.len() - 2);
+        let v = |k: usize| self.at[k.min(self.at.len() - 1)][side];
+        let (u, a, b) = (x - i as f64, v(i), v(i + 1));
+        let (p, q) = ((b - v(i.saturating_sub(1))) / 2., (v(i + 2) - a) / 2.);
+        let (u2, u3) = (u * u, u * u * u);
+        js::max(0., a * (2. * u3 - 3. * u2 + 1.) + p * (u3 - 2. * u2 + u) + b * (3. * u2 - 2. * u3) + q * (u3 - u2))
+    }
+    /// 승강장 옆(가운데에서 `half`까지)에서 대피선까지의 거리. 역 모형은 두 섬의 너비가 같으므로
+    /// 두 쪽의 평균이다.
+    fn hall(&self, half: f64) -> f64 {
+        let near = js::through(-half, half, 10.).flat_map(|t| [self.read(t, 0), self.read(t, 1)]);
+        let (sum, n) = near.fold((0., 0.), |(s, n), x| (s + x, n + 1.));
+        sum / n
+    }
+    /// `side` 쪽(하행 쪽이 +)에서 두 대피선이 모두 본선에 닿은 자리까지.
+    fn end(&self, side: f64) -> f64 {
+        if side < 0. { -self.from } else { self.to() }
+    }
+}
+/// 섬식 승강장 바깥의 대피선이 자기 쪽 본선에서 떨어진 거리. 승강장 옆은 섬의 너비대로
+/// 곧고, 승강장 끝에서 60 m에 걸쳐 OSM에서 잰 값으로 옮겨 간다. `up`은 상행 쪽인가.
+fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
+    if s.siding.as_deref() != Some("inner") {
+        return None;
+    }
+    let loops = LOOPS.get(s.stop.code.as_str())?;
+    let hall = js::abs(siding_at(c, s.d));
+    let away = js::abs(d - s.d) - platform_reach(c, s, d - s.d);
+    Some(mix(hall, loops.read((d - s.d) * c.dir, up as usize), smoothstep(5., 65., away)))
+}
+
+/// 두 선로가 역 사이에서 멀리 갈라지는 구간. `points`는 역 중심에서 하행 쪽으로 간 거리와
+/// OSM에서 잰 간격이고, 양 끝 60 m에서 구간의 보통 간격으로 돌아온다. 어천~사리처럼
+/// 2.3 m에서 9 m까지 흔들리는 곳은 지도의 오차로 보고 넣지 않았다.
+struct Apart {
+    line: &'static str,
+    code: &'static str,
+    points: &'static [[f64; 2]],
+}
+const APART: [Apart; 3] = [
+    // 검암의 계양 쪽. 바깥 본선이 먼저 벌어지고 일반열차는 역 앞 350 m에서 안쪽으로 든다.
+    Apart {
+        line: "Ke",
+        code: "A07",
+        points: &[
+            [-540., 4.2],
+            [-475., 4.7],
+            [-424., 9.2],
+            [-374., 13.4],
+            [-345., 13.8],
+            [-299., 11.5],
+            [-249., 8.4],
+            [-200., 6.3],
+            [-110., 4.2],
+        ],
+    },
+    // 검암의 청라 쪽. 일반열차가 안쪽 승강장에서 바깥 본선으로 나가고, 두 본선 사이에
+    // 유치선 네 가닥이 있다(OSM 233790949, 228171570).
+    Apart {
+        line: "Ke",
+        code: "A07",
+        points: &[
+            [60., 4.2],
+            [130., 4.6],
+            [200., 13.4],
+            [300., 27.4],
+            [350., 28.4],
+            [450., 26.7],
+            [550., 22.6],
+            [650., 14.7],
+            [750., 8.2],
+            [850., 4.5],
+            [930., 4.2],
+        ],
+    },
+    // 한대앞의 사리 쪽. 4호선의 두 선로가 가운데를 지난다(OSM 833822496, 700350356).
+    Apart {
+        line: "Kd",
+        code: "K251",
+        points: &[
+            [-1300., 4.2],
+            [-1120., 8.6],
+            [-1025., 10.7],
+            [-925., 15.4],
+            [-825., 20.6],
+            [-760., 24.6],
+            [-690., 25.4],
+            [-600., 25.2],
+            [-400., 25.6],
+            [-200., 26.8],
+            [0., 26.8],
+        ],
+    },
+];
+/// 점들을 지나는 매끄러운 곡선.
+fn curve(points: &[[f64; 2]], x: f64) -> f64 {
+    let last = points.len() - 1;
+    let i = points[1..last].iter().filter(|p| p[0] <= x).count();
+    let slope = |k: usize| {
+        if k == 0 || k == last {
+            return 0.;
+        }
+        (points[k + 1][1] - points[k - 1][1]) / (points[k + 1][0] - points[k - 1][0])
+    };
+    let ([a, p], [z, q]) = (points[i], points[i + 1]);
+    let run = z - a;
+    let t = js::min(1., js::max(0., (x - a) / run));
+    let u = 1. - t;
+    u * u * (1. + 2. * t) * p + t * t * (3. - 2. * t) * q + run * t * u * (u * slope(i) - t * slope(i + 1))
+}
+/// 이 자리가 드는 갈라진 구간과, 거기서 역 중심으로부터 하행 쪽으로 간 거리.
+fn apart_at(c: &Course, d: f64) -> Option<(&'static Apart, f64)> {
+    APART.iter().filter(|p| p.line == c.line.code).find_map(|p| {
+        let s = c.stations.iter().find(|s| s.stop.code == p.code)?;
+        let out = (d - s.d) * c.dir;
+        (out > p.points[0][0] && out < p.points[p.points.len() - 1][0]).then_some((p, out))
+    })
+}
+/// 4호선이 남태령과 선바위 사이에서 좌우 통행을 바꾸는 자리에서 떨어진 거리. 두 선로는
+/// 서로 다른 굴로 위아래로 엇갈린다(OSM 1041617770은 층 -3, 1041617771은 -2).
+fn from_change(c: &Course, d: f64) -> f64 {
+    c.track.change_at.map_or(f64::INFINITY, |at| js::abs(d - at))
+}
+/// 반대 선로가 기준 선로보다 높은 만큼. 엇갈리는 자리에서 상행이 위로 지난다. 7 m와 앞뒤
+/// 길이는 추정이고, 비탈은 가장 급한 곳이 3%쯤이다.
+pub fn fit_rise(c: &Course, d: f64) -> f64 {
+    7. * (1. - smoothstep(60., 410., from_change(c, d)))
+}
+/// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
+pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    let own = mapped_spread(c, d, own);
+    // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
+    let own = own * smoothstep(0., 60., from_change(c, d));
+    let Some((p, out)) = apart_at(c, d) else { return own };
+    let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
+    mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
+}
+/// 9호선 각역 열차에서 본 급행 선로까지의 거리(승강장 옆). 섬이 없는 역은 두 선로가 붙어 있다.
+fn nine_loop(code: &str, stop: &TrackStop) -> f64 {
+    match (code, stop.siding.as_deref()) {
+        ("907", Some("outer")) => PAIR,
+        // 승강장 폭에서 두 선로의 중심까지. way.rs의 island_width와 같다.
+        (_, Some("outer")) => 4.15 + clamp(js::or(stop.width.unwrap_or(0.), 8.), 7.4, 11.4) - 0.92,
+        (_, Some("through")) => 4.15,
+        // 송파나루는 섬이 가운데 있고 급행이 바깥을 지난다.
+        (_, Some("flank")) => -4.15,
+        _ => 0.,
+    }
+}
+/// 각역 선로가 승강장 끝에서 벌어져 있는 거리와 본선에 닿는 거리(m). 두 선로가 붙어 있는 역은
+/// OSM에서 잰 값이다: 사평, 삼성중앙, 삼전, 송파나루의 여덟 자리에서 55~80 m에 걸쳐
+/// 모이고, 앞뒤가 같은 송파나루에서는 분기점이 역에서 154~159 m다.
+/// 갈라진 구간의 가운데는 사평과 삼성중앙에서 역의 가운데보다 10 m 남짓 개화 쪽이다.
+/// 섬을 사이에 두고 9~12 m 벌어지는 역은 자료가 없어 way.rs의 분기기 자리를 쓴다. 12.2 m인
+/// 마곡나루와 동작에서 가장 급한 곳이 반지름 약 270 m다.
+fn loop_ends(stop: &TrackStop) -> [f64; 2] {
+    if stop.siding.as_deref() == Some("outer") { [24., 164.] } else { [10., 90.] }
+}
+/// 승강장 끝에서 `away`만큼 나간 자리에서 각역 선로가 벌어진 몫.
+fn spread(stop: &TrackStop, away: f64) -> f64 {
+    let [from, to] = loop_ends(stop);
+    1. - smoothstep(from, to, away)
+}
+/// 9호선의 곧은 선로는 급행이 달리는 안쪽 두 가닥(송파나루는 바깥)이고, 각역 열차가 승강장
+/// 앞에서 갈라져 나간다. OSM의 삼전은 급행 두 가닥이 곧고 각역 두 가닥이 양옆으로 벌어진다.
+/// 마곡나루, 가양, 선유도, 샛강, 동작은 OSM에 본선 두 가닥만 있어 같은 모양으로 추정했다.
+pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
+    let near = track.stops.iter().min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)));
+    let Some(s) = near.filter(|s| s.siding.is_some()) else { return 0. };
+    -nine_loop(&line.stops[s.i].code, s) * spread(s, js::abs(d - s.d) - half(s)) * track.opposite.unwrap_or(1.)
+}
+/// 검암 일반열차의 선로에서 바깥 본선까지. 하행 쪽으로 간 거리와 OSM에서 잰 간격이다
+/// (하행 본선 24~25 m마다). 상행 쪽도 0.2 m 안에서 같다.
+const GEOMAM_MAIN: [[f64; 2]; 14] = [
+    [-362., 0.],
+    [-325., 2.],
+    [-300., 3.8],
+    [-250., 7.5],
+    [-225., 9.2],
+    [-200., 10.3],
+    [-150., 10.9],
+    [-50., 11.8],
+    [0., 12.2],
+    [125., 12.2],
+    [150., 11.4],
+    [175., 9.9],
+    [300., 0.6],
+    [318., 0.],
+];
+/// 반대쪽 대피선까지의 거리. 자료가 없으면 좌우 대칭인 `own`이다.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    let s = c.nearest(d);
+    if d == s.d {
+        return own;
+    }
+    loop_width(c, s, d, c.dir > 0.).map_or(own, |x| gap_at(c, d) + x)
+}
+/// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
+pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
+    if c.line.code.starts_with("K9") && nine_loop(&s.stop.code, s) != 0. {
+        return own + side * (loop_ends(s)[1] - 164.);
+    }
+    if let Some(loops) = LOOPS.get(s.stop.code.as_str()).filter(|_| s.siding.as_deref() == Some("inner")) {
+        return s.d + side * loops.end(side * c.dir);
+    }
+    let [from, to] = [GEOMAM_MAIN[0][0], GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0]];
+    if s.stop.code == "A07" { s.d + side * if side * c.dir < 0. { -from } else { to } } else { own }
+}
+/// 대피선까지의 거리.
+pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    let s = c.nearest(d);
+    let away = js::abs(d - s.d) - s.half;
+    if c.line.code == "K9" {
+        let wide = nine_loop(&s.stop.code, s);
+        if wide != 0. {
+            return wide * spread(s, away);
+        }
+    }
+    // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 분기기
+    // 자리(way.rs, 승강장 끝에서 164 m)까지 곧고, 그 뒤는 구내(hanyang_yard.rs)가 잇는다.
+    if s.stop.name == "한대앞" && d != s.d && apart(c, s, d) {
+        return if away < 164. { siding_at(c, s.d) } else { 0. };
+    }
+    // 검암의 바깥 선로는 곧고, 일반열차의 선로가 거기로 다가간다.
+    if s.stop.code == "A07" && d != s.d {
+        return siding_at(c, s.d) * curve(&GEOMAM_MAIN, (d - s.d) * c.dir) / 12.2;
+    }
+    // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
+    if d == s.d {
+        let loops = LOOPS.get(s.stop.code.as_str()).filter(|_| s.outside && s.siding.as_deref() == Some("inner"));
+        return loops.map_or(own, |loops| -loops.hall(s.half));
+    }
+    if let Some(x) = loop_width(c, s, d, c.dir < 0.) {
+        return -x;
+    }
+    own
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seoul::network::Database;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    /// 급행이 달리는 선로는 각역 선로가 갈라지는 곳에서도 다듬은 본선 그대로다.
+    #[test]
+    fn the_express_road_of_line_9_runs_straight() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let [local, _] = db.trunk("K9");
+        let mut track = (*local.track).clone();
+        track.stops.iter_mut().for_each(|s| s.siding = None);
+        let track = Arc::new(track);
+        let main = Course::new(&local.line, 1., &HashMap::from([("K9".to_string(), [track.clone(), track])]));
+        for s in local.stations.iter().filter(|s| nine_loop(&s.stop.code, s) != 0.) {
+            let (mut most, mut wide) = (0f64, 0f64);
+            for k in -300..=300 {
+                let d = s.d + k as f64;
+                let x = siding(&local, d)[0];
+                let p = local.place(d, x * local.layout_sign(d), 0.);
+                let mut at = d;
+                let mut q = main.frame(at);
+                for _ in 0..8 {
+                    at += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
+                    q = main.frame(at);
+                }
+                most = most.max((p.x - q.x).hypot(p.z - q.z));
+                wide = wide.max(x.abs());
+            }
+            println!("{}: 급행이 본선에서 {most:.3} m, 두 선로 사이 {wide:.2} m", s.stop.name);
+            assert!(most < 0.3 && wide > 4., "{}: {most} {wide}", s.stop.name);
+            assert!((nine_loop(&s.stop.code, s) - siding(&local, s.d)[0]).abs() < 1e-9);
+        }
+    }
+    /// 대피선은 승강장 끝에서 멀어질수록 본선에 다가가고, 분기기 끝에서 닿는다.
+    #[test]
+    fn the_refuge_roads_reach_the_main_line() {
+        for (code, loops) in LOOPS.iter() {
+            for side in [0, 1] {
+                assert_eq!([loops.from, loops.to()].map(|t| loops.read(t, side)), [0.; 2], "{code}");
+                assert!((8. ..15.5).contains(&loops.read(0., side)), "{code}");
+                let most = (-200..200).map(|t| (loops.read(t as f64 + 1., side) - loops.read(t as f64, side)).abs()).fold(0., f64::max);
+                assert!(most < 0.26, "{code}: {most}");
+            }
+        }
+    }
+    #[test]
+    fn the_main_line_at_geomam_eases_in() {
+        assert_eq!([-400., 0., 330.].map(|d| curve(&GEOMAM_MAIN, d)), [0., 12.2, 0.]);
+        assert!((-362..318).all(|d| (0. ..12.5).contains(&curve(&GEOMAM_MAIN, d as f64))));
+    }
+}
