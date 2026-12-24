@@ -6,6 +6,7 @@ use super::catenary::{supports, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{apron_holes, underpass_end, underpass_steps};
+use super::props::korail_sites;
 use super::stations::line_sheds::waiting_booth;
 use super::stations::line34_props::{wall_locker, wall_locker_color};
 use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
@@ -495,6 +496,8 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     Some([left, right]) => [right, left],
                     None => [key; 2],
                 };
+                let down = near == (b.course.dir > 0.);
+                let faces = if metro { faces } else { korail_sites::faces(b, &st.stop.code, down, -s, m).unwrap_or(faces) };
                 panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, 0.45, faces);
             }
         }
