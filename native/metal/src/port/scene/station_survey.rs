@@ -13,6 +13,8 @@ pub enum Lights {
     Along,
     Panel,
     Disc,
+    Flood,
+    Dash,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -30,6 +32,8 @@ pub struct Survey {
     pub louver: Option<bool>,
     pub mesh: Option<bool>,
     pub lights: Option<Lights>,
+    /// The row over the doors is one unbroken strip, whatever the others are.
+    pub edge_strip: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -50,11 +54,18 @@ struct Observation<'a> {
     louver: Option<bool>,
     mesh: Option<bool>,
     lights: Option<Lights>,
+    edge_strip: Option<bool>,
 }
 
 fn color(s: &str) -> u32 {
     u32::from_str_radix(s.strip_prefix('#').unwrap(), 16).unwrap()
 }
+
+/// Paving read again from photographs taken nearer to the floor.
+const FLOORS: [((&str, &str), u32); 1] = [
+    // Yangpyeong: warm speckled granite (37941).
+    (("Kc", "K135"), 0xa59b8c),
+];
 
 static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
@@ -75,8 +86,12 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
             louver: row.louver,
             mesh: row.mesh,
             lights: row.lights,
+            edge_strip: row.edge_strip,
         };
         stations.insert((row.route, row.id), survey);
+    }
+    for ((route, id), floor) in FLOORS {
+        stations.entry((route, id)).or_default().floor = Some(floor);
     }
     // Read again beside whites of the same photographs: the grey ceiling of
     // Gangnam had taken the tint of the paving, the bricks of Sadang

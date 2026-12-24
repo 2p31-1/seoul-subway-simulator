@@ -4,6 +4,7 @@ use super::cheongdam::cheongdam_bridge;
 use super::dongho_truss::{DONGHO_PIERS, dongho_truss};
 use super::geometry::{Batch, P, coord};
 use super::han::han_layout;
+use super::gyeongchun_spans::gyeongchun_bridge;
 use super::jungang::jungang_bridge;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
 use super::stations::line2_rails::{JAMSIL_OUTER, pickets};
@@ -136,6 +137,9 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
         return han_bridge(b, h);
     }
     if code == "Kc" && jungang_bridge(&b, start, end) {
+        return b.finish();
+    }
+    if gyeongchun_bridge(&b, start, end) {
         return b.finish();
     }
     if code == "K7" {

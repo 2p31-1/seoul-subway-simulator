@@ -5,8 +5,10 @@ use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
+use crate::scene::platform_finish::toned_way;
 use crate::scene::verge::verge_land;
 use std::sync::Arc;
 
@@ -296,6 +298,8 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
     });
     // Leave the height of a lorry over the street.
     let base = js::max(-6.5, js::min(-3.4, js::max_of(below) + 4.6));
+    // The ticket hall lies within this storey, also where the street is high.
+    let base = station_hall(c, st).map_or(base, |hall| js::min(base, hall.y - 0.1));
     let full = base < -5.6;
     let onward = |s: f64| c.dir * s > 0.;
     for s in [-1., 1.] {
@@ -474,8 +478,13 @@ pub fn u_line_marks(b: &Batch, doors: &[f64], edge: f64, s: f64, f: f64, width: 
         strip(d, 1.57, js::min(end, width - 2.2), 0x86695a);
         strip(d, 0.3, 0.62, 0x86695a);
     }
+    // The second row of studs lies at one door only, where the ribbed slabs to
+    // the stairs begin (36423, 36441). The other doors have the stones alone
+    // (29351, 29339).
+    if let Some(door) = well.and_then(|well| toned_way(b, doors, far, edge + s * (width - 1.62), well - 7.52, f, 0xffffff)) {
+        b.sweep(Mat::BUMPS, door - 0.75, door + 0.75, &[P(near, h), P(far, h)], 0xffffff, 0.3, 2.);
+    }
     for &d in doors {
-        b.sweep(Mat::BUMPS, d - 0.75, d + 0.75, &[P(near, h), P(far, h)], 0xffffff, 0.3, 2.);
         for o in [-1., 1.] {
             let p = |u: f64, x: f64| b.coord(d + o * u, x, h);
             b.quad(Mat::BASE, p(0.44, near), p(0.59, tip), p(0.6, tip), p(0.75, near), 0x2c2d2f, 1.);

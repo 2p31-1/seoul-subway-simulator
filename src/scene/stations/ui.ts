@@ -66,6 +66,14 @@ export function uiLamps(b:Batch,a:number,z:number,first:number,x:number,y:number
     b.box('steel',d,x,y+.1,w+.06,.12,l+.06,0xb9bdbe)
     b.box('lamp',d,x,y+.036,w,.034,l,0xe8f0ff)
   }
+  if(square)return
+  // Square louvres in the panels between the short lamps, one for every other
+  // gap (965, 964). The ceiling lies .26 m above the row.
+  for(let d=first+2.8;d<z-1;d+=8.4){
+    if(gap&&d>gap[0]-.4&&d<gap[1]+.4)continue
+    b.box('base',d,x,y+.243,.6,.03,.6,0xd3d5d4)
+    for(let i=-2;i<=2;i++)b.box('rubber',d+i*.1,x,y+.227,.46,.004,.045,0x55595b)
+  }
 }
 
 /** Off-white fire cabinet let into the side wall (photograph 965): bell and

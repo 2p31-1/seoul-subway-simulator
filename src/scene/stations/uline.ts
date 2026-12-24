@@ -3,6 +3,7 @@ import {HALF,type Batch,type ProfilePoint} from '../geometry.ts'
 import {lift} from './canopies.ts'
 import {vergeLand} from '../verge.ts'
 import {canvasMap} from '../materials.ts'
+import {guideWay} from '../platform-finish.ts'
 import {stationFont} from '../koreanSigns.ts'
 import {uLineStreet} from './uline-street.ts'
 
@@ -200,8 +201,14 @@ export function uLineMarks(b:Batch,doors:number[],edge:number,s:number,f:number,
     strip(d,1.57,Math.min(end,width-2.2),0x86695a)
     strip(d,.3,.62,0x86695a)
   }
+  // The second row of studs lies at one door only, where the ribbed slabs to
+  // the stairs begin (36423, 36441). The other doors have the stones alone
+  // (29351, 29339).
+  if(well){
+    const door=guideWay(b,doors,far,edge+s*(width-1.62),well.d-7.52,f,0xffffff)
+    if(door!==undefined)b.sweep('bumps',door-.75,door+.75,[[near,h],[far,h]],0xffffff,.3,2)
+  }
   for(const d of doors){
-    b.sweep('bumps',d-.75,d+.75,[[near,h],[far,h]],0xffffff,.3,2)
     for(const o of [-1,1]){
       const p=(u:number,x:number)=>b.coord(d+o*u,x,h)
       b.quad('base',p(.44,near),p(.59,tip),p(.6,tip),p(.75,near),0x2c2d2f)

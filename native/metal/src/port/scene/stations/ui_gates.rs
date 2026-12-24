@@ -37,7 +37,7 @@ const LIME: u32 = 0xa3c62f;
 const DARK: u32 = 0x2a2d2f;
 const STEEL: u32 = 0xb4b9ba;
 #[allow(clippy::too_many_arguments)]
-pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64, dress: &Dress, labels: &Signs) {
+pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64, dress: &Dress, labels: &Signs, pillar: bool) {
     let dir = b.course.dir;
     let [a, z] = opening;
     let mid = (a + z) / 2.;
@@ -115,10 +115,16 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
     tile(Mat::BUMPS, [d(half - 0.75), d(half - 0.15)], [near, far]);
     // Six housings leave five ways, the last one wide. They stand across the
     // room, with lime ends under dark rounded tops.
-    let first = -half + 1.5;
+    // At Solbat Park a square pillar behind glass parts the line, four housings
+    // on one side and three on the other (26642, 32959).
     let lane = 0.92;
-    let posts = [first + 0. * lane, first + lane, first + 2. * lane, first + 3. * lane, first + 4. * lane, first + 4. * lane + 1.3];
-    for (i, v) in posts.into_iter().enumerate() {
+    let mut posts = vec![-3.94, -3.02, -2.1, -1.18, 1.18, 2.1, 3.4];
+    if !pillar {
+        posts = js::range(0., 5.).map(|i| -half + 1.5 + i * lane).collect();
+        posts.push(posts[4] + 1.3);
+    }
+    let last = posts.len() - 1;
+    for (i, &v) in posts.iter().enumerate() {
         let at = d(v);
         b.box_(Mat::STEEL, at, x(LINE), f + 0.49, 1.2, 0.98, 0.27, STEEL);
         b.box_(Mat::RUBBER, at, x(LINE), f + 1., 1.16, 0.06, 0.25, DARK);
@@ -158,17 +164,34 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
             b.box_(Mat::GLASS, m, x(LINE), f + 0.62, 0.014, 0.7, w - 0.14, 0xa9d3cd);
         }
     };
-    fence(-half + 0.08, first - 0.16);
-    fence(posts[5] + 0.16, half - 0.08);
+    fence(-half + 0.08, posts[0] - 0.16);
+    fence(posts[last] + 0.16, half - 0.08);
+    if pillar {
+        // White sheets on all four sides, the glass stands in front of its foot.
+        let w = 0.88;
+        let x = x(LINE);
+        for o in [-1., 1.] {
+            skirt([d(-w / 2.), x + o * w / 2.], [d(w / 2.), x + o * w / 2.]);
+            skirt([d(o * w / 2.), x - w / 2.], [d(o * w / 2.), x + w / 2.]);
+            for q in [-1., 1.] {
+                b.pole(Mat::STEEL, d(q * 0.98), x + o * 0.56, f + 0.54, 0.024, 1.08, 0xc3c8c9);
+            }
+            b.box_(Mat::STEEL, d(0.), x + o * 0.56, f + 1.08, 0.045, 0.045, 1.96, 0xc3c8c9);
+            b.box_(Mat::STEEL, d(o * 0.98), x, f + 1.08, 1.12, 0.045, 0.045, 0xc3c8c9);
+            b.box_(Mat::STEEL, d(0.), x + o * 0.56, f + 0.2, 0.035, 0.035, 1.96, 0xc3c8c9);
+            b.box_(Mat::GLASS, d(0.), x + o * 0.56, f + 0.62, 0.014, 0.7, 1.82, 0xa9d3cd);
+        }
+        b.box_(Mat::BASE, d(0.), x, f + 0.06, w + 0.02, 0.12, w + 0.02, DARK);
+    }
     // The guide leads from the doors through the wide way to the stairs.
-    let way = d((posts[4] + posts[5]) / 2.);
+    let way = d((posts[last - 1] + posts[last]) / 2.);
     let turn = (near + far) / 2.;
     tile(Mat::RIBS, [way - 0.15, way + 0.15], [-1.2, LINE - 0.75]);
     tile(Mat::RIBS, [way - 0.15, way + 0.15], [LINE + 0.75, turn + 0.15]);
     tile(Mat::RIBS, [way, d(half - 0.75)], [turn - 0.15, turn + 0.15]);
     // Black signs over both sides of the gates.
     let board = |u: f64, o: f64, label: SignKey| {
-        let at = d((posts[0] + posts[5]) / 2.);
+        let at = d(if pillar { 2.3 } else { (posts[0] + posts[last]) / 2. });
         let h = f + 2.52;
         b.box_(Mat::RUBBER, at, x(u), h, 0.1, 0.42, 2.5, 0x24282b);
         b.face(label, at, x(u) + o * s * 0.056, h, 2.4, 0.38, o * s * HALF, WHITE, 0.);

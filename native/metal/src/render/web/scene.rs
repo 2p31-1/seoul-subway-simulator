@@ -2535,7 +2535,10 @@ impl Renderer {
             self.bind(item, maps);
         }
         if p.name == "main" {
-            let polish = |i: &Item| self.materials.get(&(i.keys[1] as u32)).and_then(|m| m.values.get("polish")).map_or(0., |v| v[0]);
+            let polish = |i: &Item| self.materials.get(&(i.keys[1] as u32)).map_or(0., |m| {
+                // Puddles mirror as well, on ground and roads in the rain.
+                ["polish", "precipitation", "roadRain"].iter().filter_map(|name| m.values.get(*name)).fold(0., |a, v| a.max(v[0]))
+            });
             self.shiny = items.iter().any(|i| polish(i) > 0.);
             stats.draws = items.len();
             stats.triangles = items

@@ -24,7 +24,7 @@ pub enum BoreForm {
 }
 use BoreForm::*;
 type Row = (&'static str, &'static str, &'static str, f64, f64, BoreForm);
-const ROWS: [Row; 35] = [
+const ROWS: [Row; 36] = [
     // te6Zs1Dt26g
     ("Kg", "신사", "논현", 0., 0.42, Arch),
     ("Kg", "신사", "논현", 0.42, 1., Divided),
@@ -49,6 +49,8 @@ const ROWS: [Row; 35] = [
     // Frames 58664 to 58673: close wall piers, then an open crossover hall.
     ("Kg", "광교중앙", "광교", 0., 0.13, Divided),
     ("Kg", "광교중앙", "광교", 0.19, 0.49, Arch),
+    // Close buttresses up to the mouth (2460 to 2490 s) read as a wall.
+    ("Kg", "광교중앙", "광교", 0.5, 0.657, Divided),
     // cDKVLZ-aFDw, seen through a side window facing the opposite road. No pier
     // ever crosses the view; close walls and passing trains set the limits.
     ("Ko", "운정중앙", "킨텍스", 0.004, 0.93, Arch),

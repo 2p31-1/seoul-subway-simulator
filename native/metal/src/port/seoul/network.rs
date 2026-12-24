@@ -230,7 +230,6 @@ fn crossing(from: &str, to: &str) -> Option<[f64; 2]> {
         ("용산", "노량진") => [0.309, 0.72],
         ("강변", "잠실나루") => [0.19, 0.78],
         ("당산", "합정") => [0.17, 0.71],
-        ("팔당", "운길산") => [0.8, 0.92],
         ("운길산", "양수") => [0.21, 0.74],
         // OSM ways 634647642 / 273311554 and 634647657 / 591313380 include
         // the dry approach. Allow for spans() extending each end by 20.4 m
@@ -452,7 +451,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
         // The platforms opposite stand against the wall.
         let second = ["K5", "K6", "K7"].iter().any(|line| key.starts_with(line));
-        let mixed = second && matches!(name, "강동" | "광명사거리" | "새절");
+        // Suseo is the same towards Daehwa, with the third road behind the island.
+        let mixed = second && matches!(name, "강동" | "광명사거리" | "새절") || key == "K3" && name == "수서";
         let isle = mixed && dir == if name == "새절" { 1. } else { -1. };
         let mut siding = if second && sig == "RPRPR" || key == "Ka" && matches!(code, "I112" | "I138") {
             Some("middle")
@@ -569,6 +569,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let jangam = key == "K7" && code == "709";
         // One road ends at one platform inside the depot hall at Sinnae.
         let sinnae = key == "K6" && code == "648";
+        // One road and one platform on its north side (#29543, #4934, #31404).
+        let uncheon = key == "KcN" && code == "K336";
         let dobongsan = key == "K7" && code == "710";
         let terminal = ke && matches!(code, "A10" | "A11");
         // At Gimpo Airport the two operators share an island on each level.
@@ -581,7 +583,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Gaehwa's platform is offset from its stop, see platform_reach. Both
         // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
         // 7.5 m (A-102 and A-103).
-        let eight_cars = gimpo || nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n));
+        // The Gyeonggang line was built for six cars but runs four: cab video
+        // y1SC3C0GhiI shows some 40 m of platform ahead of the stopped train at
+        // Chowol. Take the open stations' mapped 144 m. Shinbundang's first
+        // section has eight-car platforms for its six-car trains. Cab video
+        // te6Zs1Dt26g (276, 408, 546 and 1119 s) shows about a car's length of
+        // them ahead. Those from Migeum on end with the train.
+        let eight_cars = gimpo
+            || nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n))
+            || key == "Kg" && matches!(code, "D07" | "D08" | "D09" | "D11");
         let eungbong = on_river("K115");
         // The four-car shuttle calls at the platforms of ten-car trains. At
         // Guro it stops towards one end, see fit_guro_profile.
@@ -598,10 +608,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(165.)
         } else if shuttle {
             Some(210.)
+        } else if kh && !outside[j] {
+            Some(144.)
         } else {
             None
         };
-        if jangam || sinnae || dobongsan || terminal || gimpo {
+        if jangam || sinnae || uncheon || dobongsan || terminal || gimpo {
             siding = None;
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
@@ -713,21 +725,32 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let source = if key == "K9X" { "K9" } else { key };
             let mut marks = PORTALS.get(&format!("{source} {code} {}", next.code)).cloned();
             // The Choweol tunnel tag ends at the station building, before
-            // the covered platforms. Daylight returns just east of the stop.
+            // the covered platforms. Cab views 8604 to 8606 show daylight right behind
+            // the eastern end of the platforms, about 75 m from the stop.
             if let Some(marks) = marks.as_mut().filter(|_| kh) {
                 if name == "초월" {
                     if next.name == "경기광주" {
                         marks.splice(..2, [1.]);
                     } else {
-                        marks.splice(..1, [1., 0.019]);
+                        marks.splice(..1, [1., 0.0054]);
                     }
                 }
                 if next.name == "초월" {
                     if name == "경기광주" {
                         marks.pop();
                     } else {
-                        marks.push(0.981);
+                        marks.push(0.9742);
                     }
+                }
+            }
+            // The bores beside Sinchon reach the platform ends on the road to Seoul
+            // Station. Daylight is kept along the platforms, as on the other road.
+            if let Some(marks) = marks.as_mut().filter(|_| key == "KcS") {
+                if code == "P314" && marks[0] == 1. {
+                    marks.splice(..1, [0., 0.]);
+                }
+                if next.code == "P314" && marks.len() % 2 == 0 {
+                    marks.pop();
                 }
             }
             let end = !outside[j + 1];
@@ -776,7 +799,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 } else if key.as_bytes()[1] == b'o' {
                     -45.
                 } else {
-                    -17.
+                    // Underground stations lie 17 m down. Jangja Lake Park has a hall
+                    // above its platforms, and the ground there leaves no room for it
+                    // at 17. The depth is an estimate.
+                    if key == "K8" && code == "808" { -19. } else { -17. }
                 }
         };
         let half = match platform_length {
@@ -919,7 +945,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
-        } else if jangam || sinnae {
+        } else if jangam || sinnae || uncheon {
             1
         } else if jungnang || terminal && code == "A10" {
             pick(1, 2)
@@ -946,7 +972,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             turned(!down && !inner_pair)
         } else if ydp {
             if key == "K1G" { dir } else { -1. }
-        } else if jangam {
+        } else if jangam || uncheon {
             dir
         } else if sinnae {
             -dir
@@ -954,7 +980,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam || sinnae || looped {
+            if jangam || sinnae || uncheon || looped {
                 "stacked"
             } else if island {
                 "island"
@@ -963,6 +989,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
             .into(),
         );
+        // Behind the columns there is room for the escalators and a second aisle
+        // (photographs of these nine stations). Estimated from the 1.3 m columns.
+        let wide_shin = key == "Kg" && matches!(code, "D07" | "D08" | "D09" | "D10" | "D11" | "D14" | "D15" | "D16" | "D17");
         stop.width = Some(if oksu {
             7.1
         } else if key == "K3" && name == "옥수" {
@@ -993,7 +1022,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.7
         } else if key == "Kc" && name == "지평" {
             6.2
-        } else if key == "K3" && name == "충무로" {
+        } else if key == "K3" && matches!(name, "충무로" | "교대") || key == "K4" && name == "사당" {
             11.4
         } else if key == "Kp" && island {
             10.
@@ -1007,11 +1036,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             7.5
         } else if island || siding == Some("behind") || (middle_pair || k1 && !gyeongin) && siding == Some("inner") {
             9.
+        } else if wide_shin {
+            7.7
+        } else if nine && matches!(code, "903" | "904" | "912") {
+            6.4
         } else if nine && code == "909" {
             6.6
-        } else if nine && code == "917" {
+        } else if nine && matches!(code, "915" | "917") {
             6.8
-        } else if nine && code == "927" {
+        } else if nine && matches!(code, "927" | "929" | "930") {
             7.2
         } else {
             5.8
@@ -1287,8 +1320,19 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    static LANES: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANES").is_some());
-    make_departure(db, key, index, dir, booking, vehicle, *LANES)
+    make_departure(db, key, index, dir, booking, vehicle, on_lanes(key))
+}
+/// Lines whose two directions run on the lanes of one reference course
+/// (docs/rail-map.md). A line joins once its checks agree.
+const MOVED: &[&str] = &[];
+/// `LANES=1` moves every line, `LANES=K3,K8` only those, `LANES=0` none.
+fn on_lanes(key: &str) -> bool {
+    static LANES: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("LANES").ok());
+    match LANES.as_deref() {
+        None => MOVED.contains(&key),
+        Some("1") => true,
+        Some(list) => list.split(',').any(|l| l == key),
+    }
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 fn make_departure(

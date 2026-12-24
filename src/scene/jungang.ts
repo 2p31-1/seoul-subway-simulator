@@ -69,7 +69,7 @@ function yangsuCycleway(b:Batch,pool:number){
 
 // VmzRvikYsO0 01:58–02:14. Depth of the concrete box increases
 // towards the piers. The deck, parapets and contact wire are in way.ts.
-function girder(b:Batch,start:number,end:number,bays:number,pool:number,long:boolean){
+export function girder(b:Batch,start:number,end:number,bays:number,pool:number,long:boolean){
   const c=b.course
   const rise=long?3.16:0
   const depth=(fraction:number)=>2.85+rise*(2*fraction-1)**2
@@ -117,15 +117,6 @@ export function jungangBridge(b:Batch,start:number,end:number){
     girder(b,at(310),at(1048),8,pool,true)
     girder(b,at(1048),at(1466),9,pool,false)
     yangsuCycleway(b,pool)
-    return true
-  }
-  if(mid<0&&mid>-1600){
-    // The western valley viaduct begins at the tunnel mouth. The
-    // water rectangle continues west into the hillside behind it.
-    const mouth=c.track.zones.find(([d,buried])=>c.dir*(d-station.d)<-900&&
-      c.dir*(d-station.d)>-1350&&buried===(c.dir===1?0:1))
-    if(!mouth)return false
-    girder(b,mouth[0],at(-350),20,pool,false)
     return true
   }
   return false

@@ -1,8 +1,7 @@
 import type {Course} from '../course.ts'
 
 // Jangje-ro (OSM 309944035, layer 2) crosses over the airport railway and the
-// expressway beside it, about 250 m on the Seoul side of Gyeyang: photos of
-// trains leaving the crossover show its deck above the overhead line. The
+// expressway beside it, about 250 m on the Seoul side of Gyeyang. The
 // railway itself stands on an embankment there, so the bridge rows beside the
 // tracks have to be lifted over them.
 export function gyeyangOverpass(c:Course,r:number[]){

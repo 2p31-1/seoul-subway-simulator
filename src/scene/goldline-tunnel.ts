@@ -2,7 +2,7 @@ import {AdditiveBlending,ExtrudeGeometry,MeshBasicMaterial,Shape} from 'three'
 import type {Course} from '../course.ts'
 import type {Batch,ProfilePoint} from './geometry.ts'
 import {seoulTunnel,tunnelProfile} from './seoul-tunnel.ts'
-import {junction,railCentre} from './turnout.ts'
+import {drawLink,tunnelLink} from './tunnel-links.ts'
 import {gapAt,proportions} from './way.ts'
 
 // Gimpo Goldline. The rear-cab ride ptJN14apaVc shows one twin-track vault
@@ -74,33 +74,19 @@ export function goldlineVault(wall:number):ProfilePoint[]{
 /** The link from the Gimpo Airport road to the Yangchon road, seen in frames
  * 60504 and 60626. It leaves the first on the Yangchon side of the break. */
 export function goldlineLink(c:Course,p:number,q:number){
-  const half=24,mid=(p+q)/2,start=mid-c.dir*half,end=mid+c.dir*half
-  const main=(d:number)=>c.dir>0?0:gapAt(c,d),other=(d:number)=>gapAt(c,d)-main(d)
-  const axis=(d:number)=>{
-    const t=Math.min(1,Math.max(0,(d-start)/(end-start)))
-    return main(d)+(other(d)-main(d))*t*t*(3-2*t)
-  }
-  return {start,end,main,other,axis,low:mid-half,high:mid+half}
-}
-function link(b:Batch,a:number,z:number,p:number,q:number){
-  const c=b.course,{start,end,main,other,axis,low,high}=goldlineLink(c,p,q),w=railCentre(c.line.train.gauge)
-  if(start>=a&&start<z)junction(b,start,end,main,axis)
-  if(end>=a&&end<z)junction(b,end,start,other,axis)
-  // The blades take over where the heads would run into the main rails.
-  const from=Math.max(a,low+4),to=Math.min(z,high-4)
-  if(to>from)for(const x of [-w,w]){
-    b.sweep('steel',from,to,[[x-.061,-.157],[x-.031,-.09],[x-.031,-.02],[x+.031,-.02],[x+.031,-.09],[x+.061,-.157]],0x86563b,1,1,axis,undefined,true)
-    b.sweep('chrome',from,to,[[x-.034,-.02],[x-.033,-.002],[x+.033,-.002],[x+.034,-.02]],0xb5aca0,1,1,axis,undefined,true)
-  }
-  // Timber bearers lie across the slab under the whole link.
-  for(let d=Math.ceil(Math.max(a,low)/.625)*.625;d<Math.min(z,high);d+=.625){
-    const x=axis(d),near=Math.abs(x-main(d))<Math.abs(x-other(d))?main(d):other(d)
-    b.box('sleeper',d,(x+near)/2,-.263,Math.abs(x-near)+2.4,.23,.24,0x6d5a49)
-  }
+  const half=24,mid=(p+q)/2
+  return tunnelLink(c,mid-c.dir*half,mid+c.dir*half,1)
 }
 
 function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,offset=0){
   for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
+}
+
+/** Material of the thin skin that carries the spill of the wall lamps. */
+export function spillSkin(b:Batch){
+  if(!b.kit.has(spill))b.kit.set(spill,new MeshBasicMaterial({map:b.kit.material('liner').map,
+    transparent:true,depthWrite:false,blending:AdditiveBlending}))
+  return spill
 }
 
 let collar:ExtrudeGeometry|undefined
@@ -135,11 +121,9 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
   }
   const vault=shape==='vault'
   b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xaec4b9,4.8,1.5,centre,light,false,width)
-  if(!b.kit.has(spill))b.kit.set(spill,new MeshBasicMaterial({map:b.kit.material('liner').map,
-    transparent:true,depthWrite:false,blending:AdditiveBlending}))
   const skin=.985
   const inner=(vault?goldlineVault(side):tunnelProfile('box',side,roof)).map(([x,y]):ProfilePoint=>[x*skin,y>spring?spring+(y-spring)*skin:y])
-  b.sweep(spill,a,z,inner,0xcfe3d6,4.8,3.5,centre,glow,false,width)
+  b.sweep(spillSkin(b),a,z,inner,0xcfe3d6,4.8,3.5,centre,glow,false,width)
   b.sweep('bed',a,z,[[-side,-.38],[side,-.38]],0x4c4d4d,3,1.5,centre,undefined,false,width)
   // Lining joints of the travelling formwork.
   if(vault)repeat(a,z,10,d=>{
@@ -157,7 +141,7 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
     b.sweep('steel',a,z,[[-.035,deck+rail-.05],[-.035,deck+rail],[.035,deck+rail],[.035,deck+rail-.05],[-.035,deck+rail-.05]],0xb4b6b3,1,3,centre)
     repeat(a,z,.8,d=>b.box('steel',d,centre(d),deck+rail/2,.05,rail,.07,0xb4b6b3))
   }
-  for(const [p,q] of crossovers(c))link(b,a,z,p,q)
+  for(const [p,q] of crossovers(c))drawLink(b,a,z,goldlineLink(c,p,q))
   for(const s of [-1,1]){
     const edge=(d:number)=>centre(d)+s*half(d),x=-s
     b.sweep('cement',a,z,[[0,.12],[x*.62,.12],[x*.62,-.4]],0x83847f,3,2,edge,light)

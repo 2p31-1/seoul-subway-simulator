@@ -14,6 +14,7 @@
 use seoul_port::course::Course;
 use seoul_port::geom::v3;
 use seoul_port::lines::Network;
+use seoul_port::material::{Material, Param, kind_name, program_key};
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::platform_exits;
@@ -29,6 +30,8 @@ use seoul_port::seoul::guro_profile::guro_local;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::simulation::{self, Cause, Phase, Simulation};
+use seoul_port::texture::Image;
+use seoul_shaders::program;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock};
@@ -99,12 +102,27 @@ fn near(c: &Course, d: f64) -> String {
     let near = c.stations.iter().min_by(|a, b| (a.d - d).abs().total_cmp(&(b.d - d).abs())).unwrap();
     format!("{d:.0} m ({} {:+.0} m)", near.stop.name, d - near.d)
 }
+/// 렌더러가 이 재질로 처음 그릴 때 찾는 셰이더와 그림 파일이 있어야 한다. 화면에 그린
+/// 그림(canvas)은 재질을 만들 때 이미 그렸으므로 읽지 못하는 색은 거기서 멈춘다.
+fn resolve(m: &Material) {
+    let program = program_key(m);
+    assert!(program::source(kind_name(m.lighting), &program).is_some(), "{}: 셰이더 {program}가 없다", m.name);
+    let maps = [&m.map, &m.normal_map, &m.roughness_map, &m.metalness_map, &m.emissive_map, &m.alpha_map, &m.ao_map, &m.bump_map];
+    let params = m.params.iter().filter_map(|(_, p)| if let Param::Texture(t) = p { Some(t) } else { None });
+    for t in maps.into_iter().flatten().chain(params) {
+        if let Image::File(path) = &t.image {
+            let file = format!("{}/../../../assets/{path}", env!("CARGO_MANIFEST_DIR"));
+            assert!(std::path::Path::new(&file).is_file(), "{}: 그림 {path}가 없다", m.name);
+        }
+    }
+}
 /// 한 장면을 만든다. 화면에 그릴 때 찾는 재질도 모두 있어야 한다.
 fn draw(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, prefs: &Preferences, now: &mut f64, unloading: f64) {
     *now += 250.;
     world.render(sim, prefs, *now, unloading, true, stage);
     for (key, tinted) in stage.materials.drain(..) {
-        if tinted { drop(world.kit.vertex_material(key)) } else { drop(world.kit.material(key)) }
+        let material = if tinted { world.kit.vertex_material(key) } else { world.kit.material(key) };
+        resolve(&material);
     }
 }
 fn open(sim: &Simulation, net: &Arc<Network>) -> (RailWorld, Stage) {
@@ -379,6 +397,7 @@ fn every_stair_can_be_walked() {
                     let good = passed || left < 0.8;
                     println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { "거리로 나감".into() } else { format!("남은 거리 {left:.1} m") });
                     if !good {
+                        blocked(&world, c, st.d, q.y);
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 }
@@ -412,6 +431,24 @@ fn around(world: &RailWorld, stage: &Stage, (x, z): (f64, f64), reach: f64) -> V
 fn blockers(world: &RailWorld, stage: &Stage) -> String {
     let person = &world.view.flight.person;
     around(world, stage, (person.eye.x - person.yaw.sin() * 0.25, person.eye.z - person.yaw.cos() * 0.25), 0.3).join(", ")
+}
+/// 멈춰 선 자리와 앞을 막은 삼각형을 역 가운데와 그 자리의 레일에서 잰 값으로 적는다.
+fn blocked(world: &RailWorld, c: &Course, middle: f64, goal: f64) {
+    let person = &world.view.flight.person;
+    let local = |x: f64, y: f64, z: f64| {
+        let mut d = middle;
+        for _ in 0..20 {
+            let p = c.frame(d);
+            d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+        }
+        let p = c.frame(d);
+        format!("({:+.2}, {:.2}, {:.2})", d - middle, (z - p.z) * p.dx - (x - p.x) * p.dz, y - p.y)
+    };
+    let eye = person.eye;
+    println!("  멈춘 자리 {}, 목표 높이까지 {:.2} m", local(eye.x, person.feet, eye.z), goal - person.feet);
+    for t in person.obstacles(0.3).iter().take(6) {
+        println!("    막은 면 {} {} {}", local(t[0], t[1], t[2]), local(t[3], t[4], t[5]), local(t[6], t[7], t[8]));
+    }
 }
 
 /// 거리의 출구 앞에서 안쪽을 보고 3초, 역 안에서 다시 바깥쪽을 보고 8초 걷는다. 웹의

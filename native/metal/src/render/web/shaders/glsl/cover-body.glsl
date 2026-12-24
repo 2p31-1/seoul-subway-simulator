@@ -21,10 +21,25 @@
             float dust=clamp((diffuseColor.g-.14)*.24,-.045,.08);
             float retention=1.;
           #endif
-          float wet=precipitation.x*exposed*clamp(.86+dust*1.7,.43,1.);
-          float snowDepth=precipitation.y*retention*exposed*clamp(.65+dust*1.4+diffuseColor.g*.65,.25,.98);
+          // Hollows of a metre or two, with a ragged rim. Water stands in the
+          // lowest, and snow goes last from them. Both fade out before a
+          // hollow is as small as a pixel.
+          vec2 spot=cameraPosition.xz-displacement.xz;
+          float near=1.-smoothstep(.3,1.1,max(fwidth(spot.x),fwidth(spot.y)));
+          float hollow=.62*coverCloud(spot*.43)+.26*coverCloud(spot*1.31+17.)+.12*coverCloud(spot*4.7+5.);
+          float wet=min(precipitation.x,1.)*exposed*clamp(.86+dust*1.7,.43,1.);
+          // Ballast, which carries the greatest weights, lets the water through.
+          float brim=.74-.13*precipitation.x;
+          float pool=near*step(WEIGHT,.75)*min(precipitation.x*4.,1.)*smoothstep(brim,brim+.035,hollow)*
+            smoothstep(.985,.998,(normal*mat3(viewMatrix)).y)*(1.-sheltered);
+          float snowDepth=min(precipitation.y,1.)*retention*exposed*clamp(.65+dust*1.4+diffuseColor.g*.65,.25,.98);
+          // Light snow lies in patches, and heavy snow hides the ground.
+          float bare=.86-.62*min(precipitation.y,1.4);
+          snowDepth*=mix(1.,mix(.22,1.,smoothstep(bare-.16,bare+.1,hollow)),near);
+          snowDepth=mix(snowDepth,upward*(1.-sheltered)*retention*.96,smoothstep(1.,2.,precipitation.y));
           vec3 powder=vec3(.78,.83,.87)*(.84+.21*diffuseColor.g);
-          diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.36),powder,snowDepth);
-          roughnessFactor=mix(roughnessFactor,.22,wet);
+          diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.36)*(1.-.42*pool),powder,snowDepth);
+          roughnessFactor=mix(mix(roughnessFactor,.22,wet),.06,pool);
+          mirrored=.92*pool;
         }
         

@@ -1,5 +1,7 @@
 //! `src/seoul/noise-w5.ts`.
 use super::noise::NoiseRow;
+use super::noise_w3;
+use std::sync::LazyLock;
 
 /// Window view on the river side, Yongsan to Eungbong, July 2021. Distances
 /// are scaled from the running time and may be 100 m out.
@@ -23,6 +25,31 @@ pub static RIVERSIDE: &[NoiseRow] = &[
     ("Kc", "옥수", "응봉", 0.03, 0.25, 1., "bars"),
     ("Kc", "옥수", "응봉", 0.28, 0.43, 1., "lowFence"),
 ];
+
+/// Yangwon from the houses west of it, with the hill of the Mangu tunnel
+/// behind it (Commons: Jungang_Line_Yangwon_Station_1 and _2): leaning
+/// tan boards towards the road, green boards farther out, and creeper over the
+/// screen on the other side. How far they run from the station is an estimate.
+pub static APPROACH: &[NoiseRow] = &[
+    ("Kc", "망우", "양원", 0.72, 0.79, -1., "pale"),
+    ("Kc", "망우", "양원", 0.79, 0.95, -1., "tan"),
+    ("Kc", "망우", "양원", 0.72, 0.95, 1., "ivy"),
+];
+
+/// Gyeongchun trains use the tracks of this line from 600 m past Cheongnyangni
+/// to 450 m past Jungnang, so the walls read from their cab view stand here as
+/// well. The two lines then part. The southern wall stays beside this one,
+/// and the coloured boards in the north are beyond the other tracks.
+pub static SHARED: LazyLock<Vec<NoiseRow>> = LazyLock::new(|| {
+    let both = noise_w3::ROWS.iter().filter(|r| matches!((r.1, r.2), ("청량리", "회기") | ("회기", "중랑")));
+    let mut rows: Vec<NoiseRow> = both.map(|r| ("Kc", r.1, r.2, r.3, r.4, r.5, r.6)).collect();
+    rows.extend([
+        ("Kc", "중랑", "상봉", 0.113, 0.379, -1., "ribBeige"),
+        ("Kc", "중랑", "상봉", 0.113, 0.69, 1., "ribWall"),
+        ("Kc", "중랑", "상봉", 0.407, 0.59, -1., "mosaic"),
+    ]);
+    rows
+});
 
 /// The line runs on ballast at ground level here. Grass and scrub begin at
 /// the shoulder without a cable trough or a railing.

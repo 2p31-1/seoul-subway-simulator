@@ -482,6 +482,18 @@ fn compare(path: &str, web: &Value, port: &Value, out: &mut Vec<String>) {
             None => out.push(format!("{path}: web {a:?} port {}", short(b))),
         },
         (a, b) if a == b => {}
+        (Value::List(a), Value::List(b)) if a.iter().chain(b).all(|d| matches!(d, Value::Object(_)) && matches!(d["material"], Value::Text(_))) => {
+            // The materials that only one side has, or has more of.
+            let mut left: Vec<String> = b.iter().map(|d| d["material"].text().to_owned()).collect();
+            let mut lost = vec![];
+            for name in a.iter().map(|d| d["material"].text()) {
+                match left.iter().position(|n| n == name) {
+                    Some(i) => drop(left.remove(i)),
+                    None => lost.push(name),
+                }
+            }
+            out.push(format!("{path}: web {} draws port {}, only the web {lost:?}, only the port {left:?}", a.len(), b.len()));
+        }
         (a, b) => out.push(format!("{path}: web {} port {}", short(a), short(b))),
     }
 }
@@ -758,6 +770,16 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K1 116 창동"),
     ("scene/station", "K1S P147 안양: 지면 높이"),
     ("scene/station", "K1S P163 서정리"),
+    // The exit ends before the wall of the hall.
+    ("scene/station", "K1 142 구일"),
+    // The beams of the deck stop at the openings of the stairs.
+    ("scene/station", "K4 453 안산"),
+    ("scene/station", "K4 445 수리산: 가운데가 열린 지붕"),
+    ("scene/station", "Ki  둘째 역"),
+    // The land opens over the stairs and halls below the platforms (scene/pits.rs).
+    ("scene/seoul-land", "K1"),
+    ("scene/seoul-land", "K1 reverse"),
+    ("scene/seoul-land", "Kc reverse"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
@@ -787,6 +809,16 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
     ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+    // Paving of Yangpyeong.
+    ("scene/platform-details", "values"),
+    // The stairwell is as wide as the stairs with the escalator beside them.
+    ("scene/station", "Kk Y112 지석: 오르는 지붕"),
+    ("scene/station", "Kk 역방향 Y116 초당"),
+    // Shelters and signals make way for the exits of the subway.
+    ("scene/seoul-roads", "center"),
+    ("scene/road-traffic", "traffic"),
+    // The lintel over the tunnel stays below the stairs of the exits.
+    ("scene/station", "Km G102 마산: 세 자리 의자"),
 ];
 
 /// What the app itself made of the cases in `AHEAD` when they were last meant to
@@ -883,6 +915,7 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
     }
     let _ = pictures;
     let cases = recorded(name, true);
+    println!("{name}: {} cases", cases.entries().len());
     let mut failed = vec![];
     for (case, value) in cases.entries() {
         let mut out = vec![];
@@ -892,6 +925,10 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
             // Take the case off the list once the web has caught up.
             if out.is_empty() {
                 failed.push(format!("  {case}\n    is listed as ahead of the web but equals it"));
+            }
+            // What still separates it from the web, to judge a change by before keeping it.
+            if std::env::var_os("PORT_AHEAD_WEB").is_some() {
+                println!("{name} | {case} | 웹과 다른 값 {}개\n    {}", out.len(), out.join("\n    "));
             }
             let new = ahead::changes(name, case, made);
             if !new.is_empty() {
@@ -1009,6 +1046,7 @@ pub fn track(v: &Value) -> Track {
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
         rise: None,
+        beside_run: None,
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {

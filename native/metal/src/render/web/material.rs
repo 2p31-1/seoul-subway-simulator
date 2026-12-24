@@ -2,6 +2,7 @@
 //!
 //! 이름과 문자열은 파이프라인을 처음 만들 때만 쓴다. 프레임마다 읽는 값은 미리 풀어 둔다.
 use super::{gpu::Values, scn};
+pub use port::{kind_name, program_key};
 use seoul_port::material as port;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -270,33 +271,6 @@ impl From<scn::Material> for Material {
             textures,
         };
         Self { structure, rank: m.id as u64, values }
-    }
-}
-
-/// three.js의 재질 이름.
-pub fn kind_name(lighting: port::Lighting) -> &'static str {
-    match lighting {
-        port::Lighting::Standard => "MeshStandardMaterial",
-        port::Lighting::Lambert => "MeshLambertMaterial",
-        port::Lighting::Basic => "MeshBasicMaterial",
-        port::Lighting::Points => "PointsMaterial",
-        port::Lighting::Sprite => "SpriteMaterial",
-        port::Lighting::Depth => "MeshDepthMaterial",
-        port::Lighting::Custom => "ShaderMaterial",
-    }
-}
-
-/// 이식한 재질이 쓰는 셰이더의 이름. 웹 묶음의 `key`와 같다.
-pub fn program_key(m: &port::Material) -> String {
-    let name = match m.program {
-        Some(p) if m.lighting == port::Lighting::Custom => format!("shader:{}", p.0),
-        Some(p) => p.0.into(),
-        None => String::new(),
-    };
-    // weather.ts가 앞선 이름 뒤에 덧붙인다.
-    match m.weather {
-        Some(weight) => format!("{name}-weather-{weight}"),
-        None => name,
     }
 }
 

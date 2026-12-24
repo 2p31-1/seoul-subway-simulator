@@ -167,7 +167,6 @@ function lighting(b:Batch,a:number,z:number,left:number,right:number,f:number,or
     if(!open&&(i-1)%3===0){
       b.box('base',d-.5,m,h-.023,1.44,.038,.222,0x969894)
       for(const k of [-1,1])b.box('lamp',d-.5+k*.052,m,h-.052,1.35,.034,.041,0xfffeef)
-      b.face('reflection',d-.5,m,f+.025,1.37,.206,0,0xdde8e5,-HALF)
     }
     for(const s of [-1,1]){
       if(i%2===0){

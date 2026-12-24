@@ -36,6 +36,8 @@ const rows:readonly Row[]=[
   // Frames 58664 to 58673: close wall piers, then an open crossover hall.
   ['Kg','광교중앙','광교',0,.13,'divided'],
   ['Kg','광교중앙','광교',.19,.49,'arch'],
+  // Close buttresses up to the mouth (2460 to 2490 s) read as a wall.
+  ['Kg','광교중앙','광교',.5,.657,'divided'],
   // cDKVLZ-aFDw, seen through a side window facing the opposite road. No pier
   // ever crosses the view; close walls and passing trains set the limits.
   ['Ko','운정중앙','킨텍스',.004,.93,'arch'],

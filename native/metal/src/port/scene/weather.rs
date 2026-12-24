@@ -8,7 +8,7 @@ use super::world::view::{Body, Mode, View};
 use super::yeongjong::yeongjong_span;
 use crate::course::Course;
 use crate::js::{self, PI};
-use crate::material::{Mat, Surfaces, mat};
+use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::seoul::environment::Weather;
 use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
 use std::sync::LazyLock;
@@ -77,6 +77,13 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
     (Mat::SLEEPER, false, 0.66),
     (Mat::STONE, false, 0.7),
     (Mat::STONE, true, 0.7),
+];
+/// Beyond what the web covers: paved ground, and platforms under the sky.
+const PAVED_COVER: [(Mat, bool, f64); 4] = [
+    (mat("Sidewalk pavers"), false, 0.62),
+    (mat("Sidewalk pavers"), true, 0.62),
+    (mat("paving-open"), false, 0.6),
+    (mat("paving-open"), true, 0.6),
 ];
 pub const TERRAIN_COVER: f64 = 0.68;
 
@@ -236,7 +243,8 @@ impl WeatherEffects {
             (None, None) => return None,
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
-        for (key, copy, weight) in GROUND_COVER.into_iter().chain(skins.map(|key| (key, false, TERRAIN_COVER))) {
+        let paved = PAVED_COVER.into_iter().filter(|_| !WEB_LOOK);
+        for (key, copy, weight) in GROUND_COVER.into_iter().chain(paved).chain(skins.map(|key| (key, false, TERRAIN_COVER))) {
             if !kit.has(key) {
                 continue;
             }

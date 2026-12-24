@@ -47,7 +47,11 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
         "gl_FragColor = vec4( outgoingLight, diffuseColor.a );",
         "gl_FragColor = vec4( outgoingLight, diffuseColor.a );
 #if defined( OPAQUE ) && defined( STANDARD )
+#ifdef WET_MIRROR
+\tgl_FragColor.a = 1.0 - max( polish, mirrored );
+#else
 \tgl_FragColor.a = 1.0 - polish;
+#endif
 #endif",
     );
 }
@@ -59,9 +63,21 @@ pub fn source(name: &str, source: Source) -> Source {
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
+        "Street paving" | "Street markings" => Source { fragment: puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
         _ => source,
     }
+}
+
+/// 찻길의 웅덩이에 주변이 비친다. 웅덩이의 자리는 원문이 이미 정해 둔다.
+fn puddles(text: &Arc<str>) -> String {
+    let text = swap(
+        text,
+        "          float rainFilm=roadRain.x*(.52+.48*puddle);",
+        "          float rainFilm=roadRain.x*(.52+.48*puddle);
+          mirrored=.9*min(roadRain.x,1.)*smoothstep(.45,.95,puddle);",
+    );
+    "#ifndef WET_MIRROR\n#define WET_MIRROR\nfloat mirrored=0.;\n#endif\n".to_owned() + &text
 }
 
 /// 건물로 분류된 16 m 칸에도 마당의 나무, 학교 언덕, 단지의 잔디가 섞여 있다. 위성 영상의 초록과

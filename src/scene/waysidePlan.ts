@@ -132,8 +132,9 @@ function stationPair(c:Course,s:Platform,t:Platform,reverse:boolean,control:Cont
   const dir=reverse?-1:1
   const single=c.track.sections?.[Math.min(s.index,t.index)]?.single
   const start=signalBoundary(c,s,dir)+dir*26,end=signalBoundary(c,t,-dir)-dir*58
-  // The single roads of Lines 6 and 7 run through to the buffer stop.
-  const approach=single&&!/^K[67]$/.test(c.line.code)?single[reverse?0:1]-dir*54:end
+  // The single roads of Lines 6 and 7 run through to the buffer stop, the
+  // one between Munsan and Imjingang through Uncheon.
+  const approach=single&&!/^K[67]$/.test(c.line.code)&&(single[reverse?0:1]-end)*dir<0?single[reverse?0:1]-dir*54:end
   const span=(approach-start)*dir
   if(span<32)return
   const colour=trackside(control)
