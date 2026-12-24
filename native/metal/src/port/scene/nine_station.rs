@@ -1111,7 +1111,9 @@ pub fn nine_station(
             if code == 927. && !WEB_LOOK {
                 // Brown bands half a slab wide: 34752, 36497 and 29361. Their
                 // spacing is taken from the other stations.
-                b.box_(Mat::GRANITE, d, at(1.04 + span / 2.), f + 0.004, span, 0.007, 0.3, 0x9a8b80);
+                let (p, q) = (at(1.04), at(1.04 + span));
+                let band = [P(js::min(p, q), f + 0.008), P(js::max(p, q), f + 0.008)];
+                b.sweep(GRAIN_PAVING, d - 0.15, d + 0.15, &band, 0x9c8f85, GRAIN_PITCH, 3.2);
             }
             if code != 926. && code != 927. && !third {
                 let x = if island { centre } else { at(1.04 + span / 2.) };

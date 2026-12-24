@@ -19,7 +19,7 @@ use super::materials::tile;
 use super::nine_station::{NINE_CEILING, NINE_FINISH, nine_concourse, nine_station};
 use super::open_station::{noryangjin_aprons, open_station, stair_wells, station_doors, well_centre, well_centres, Apron};
 use super::stations::everline::side_belt;
-use super::stations::floor_hue::hued;
+use super::stations::floor_hue::{self, hued};
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
@@ -1037,7 +1037,7 @@ impl Core {
                     ((right - left) / 2. + 1.08) * 4. / 13.
                 } else if let Some(laid) = laid {
                     laid.repeat()
-                } else if self.nine && !WEB_LOOK {
+                } else if floor_hue::grained(&self.c.line.code, self.nine) {
                     platform_finish::GRAIN_PITCH
                 } else if large {
                     2.4
@@ -1053,7 +1053,7 @@ impl Core {
                         mat("dangsan-floor")
                     } else if let Some(laid) = laid {
                         line_two_finish(&b.kit, laid)
-                    } else if self.nine && !WEB_LOOK {
+                    } else if floor_hue::grained(&self.c.line.code, self.nine) {
                         platform_finish::GRAIN_PAVING
                     } else if paved {
                         floor_finish(&self.c.line.code, &st.stop.code, self.outdoor)

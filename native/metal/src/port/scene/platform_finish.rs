@@ -669,7 +669,8 @@ fn paving(c: &Pen, w: f64, h: f64) {
         c.fill_rect(x, y, w, h);
     }
 }
-/// 16 slabs on 512 px, a grain of 5 to 10 mm on each pixel or two. The mean
+/// 16 slabs on 1024 px, a faint grain of 2 to 5 mm on each pixel or two, as in
+/// photographs 34752, 35212, 730 and 27791. The mean
 /// stays near that of `paving`, so the floor colours still hold.
 fn grained(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#8f8d88"));
@@ -678,12 +679,12 @@ fn grained(c: &Pen, w: f64, h: f64) {
     for i in 0..4 {
         for j in 0..4 {
             c.set_fill_style(tone[(i * 3 + j * 2 + (i * j) % 3) % 4]);
-            c.fill_rect(i as f64 * 128. + 1., j as f64 * 128. + 1., 126., 126.);
+            c.fill_rect(i as f64 * 256. + 1.5, j as f64 * 256. + 1.5, 253., 253.);
         }
     }
     let rng = random(733.);
-    let grain = ["#4b484488", "#ffffffb0", "#8b847a70", "#ffffff90", "#6e6a6470"].map(css);
-    for n in 0..26000 {
+    let grain = ["#4b48444c", "#ffffff80", "#8b847a50", "#ffffff60", "#6e6a6448"].map(css);
+    for n in 0..104000 {
         c.set_fill_style(grain[n % 5]);
         let (x, y) = (rng.next() * w, rng.next() * h);
         let (w, h) = (1. + rng.next() * 1.2, 1. + rng.next() * 1.2);
@@ -1334,7 +1335,7 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
-            set("paving-grain", canvas_map(512., 512., grained).repeating(), 0.3, 0.);
+            set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.3, 0.);
         }
         set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
         set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);

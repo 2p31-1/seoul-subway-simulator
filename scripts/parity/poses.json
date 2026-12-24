@@ -619,10 +619,12 @@
 {"id": "l9-rear-915-b", "dir": 1, "route": "K9", "station": "여의도", "view": "free", "spot": [-27.5, 2, 8.25], "yaw": 0, "pitch": -3, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "여의도 대합실의 뒤쪽 계단 위"},
 {"id": "l9-rear-927-a", "dir": 1, "route": "K9", "station": "선정릉", "view": "free", "spot": [-7, 4.3, 2.75], "yaw": 180, "pitch": 3, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "선정릉 승강장에서 본 뒤쪽 계단"},
 {"id": "l9-rear-927-b", "dir": 1, "route": "K9", "station": "선정릉", "view": "free", "spot": [-27.5, 2, 8.25], "yaw": 0, "pitch": -3, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "선정릉 대합실의 뒤쪽 계단 위"},
-{"id": "l9-rear-934-a", "dir": 1, "route": "K9", "station": "송파나루", "view": "free", "spot": [-7, 4.3, 2.75], "yaw": 180, "pitch": 3, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "송파나루 승강장에서 본 뒤쪽 계단"},
+{"id": "l9-rear-934-a", "dir": 1, "route": "K9", "station": "송파나루", "view": "free", "spot": [-7, -7, 2.75], "yaw": 180, "pitch": 3, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "송파나루 승강장에서 본 뒤쪽 계단"},
 {"id": "l9-rear-934-b", "dir": 1, "route": "K9", "station": "송파나루", "view": "free", "spot": [-27.5, 2, 8.25], "yaw": 0, "pitch": -3, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "송파나루 대합실의 뒤쪽 계단 위"},
 {"id": "l9-rear-938-a", "dir": 1, "route": "K9", "station": "중앙보훈병원", "view": "free", "spot": [-7, 4.3, 2.75], "yaw": 180, "pitch": 3, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "중앙보훈병원 승강장에서 본 뒤쪽 계단"},
 {"id": "l9-rear-938-b", "dir": 1, "route": "K9", "station": "중앙보훈병원", "view": "free", "spot": [-27.5, 2, 8.25], "yaw": 0, "pitch": -3, "tags": ["free", "day", "station", "interior", "photo-finish"], "note": "중앙보훈병원 대합실의 뒤쪽 계단 위"},
-{"id": "l9-rear-907-a", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [-7, -4.3, 2.75], "yaw": 180, "pitch": 3, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 승강장에서 본 뒤쪽 계단"}
+{"id": "l9-rear-907-a", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [13, -4.3, 2.75], "yaw": 0, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 가운데 계단"},
+{"id": "l9-rear-907-b", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [73, -4.3, 2.75], "yaw": 0, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 앞 끝 계단"},
+{"id": "l9-rear-907-c", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [-73, -4.3, 2.75], "yaw": 180, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 뒤 끝 계단"}
 ]
 }

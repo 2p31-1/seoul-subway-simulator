@@ -17,11 +17,16 @@ pub fn hued<'a>(b: &'a Batch, line: &str, nine: bool, fit: bool) -> Hued<'a> {
     let [red, blue] = match line {
         _ if WEB_LOOK => [1., 1.],
         _ if nine => [1.03, 0.9],
-        "Km" if fit => [1.04, 0.8],
+        "Km" if fit => [1.13, 0.9],
         "Ke" if fit => [1.02, 0.87],
         _ => [1., 1.],
     };
     Hued { b, red, blue }
+}
+/// Granite with a visible grain, which blurs the lamps: Line 9 (730, 737) and
+/// the Goldline (519, 522, 523, 35407).
+pub fn grained(line: &str, nine: bool) -> bool {
+    !WEB_LOOK && (nine || line == "Km")
 }
 impl Hued<'_> {
     #[allow(clippy::too_many_arguments)]
