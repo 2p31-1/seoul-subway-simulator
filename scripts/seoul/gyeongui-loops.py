@@ -148,7 +148,7 @@ if __name__ == '__main__':
                         # 두 역의 한가운데를 조금 넘는 분기기는 그 앞에서 닫는다(수색).
                         rows = [r for r in rows if r[0] < half]
                         rows[-1] = rows[-1][0], 0
-                    if key == 'Ki' and code == 'S14' and len(rows) > 1 and rows[-2][1] > 0.08:
+                    if key == 'Ki' and code == 'S14' and len(rows) > 1 and rows[-2][1] > 0.05:
                         # 각역 열차가 이 분기기를 지난다. 꺾이지 않게 20 m에 걸쳐 본선에 닿는다.
                         u, v = rows[-2]
                         rows[-1:] = [(u + 10, v * 0.45), (u + 20, v * 0.12), (u + 30, 0)]
