@@ -67,6 +67,7 @@
 {"id": "l78-hall-744c", "route": "K7", "dir": 1, "station": "744", "view": "free", "spot": [30, 5, 7.9], "yaw": 10, "tags": ["l78d", "l78"]},
 {"id": "l78-k7-710-board-f", "route": "K7", "dir": 1, "station": "710", "view": "free", "spot": [-50, 3.6, 2.8], "yaw": 4, "pitch": 4, "tags": ["l78d", "l78", "l78e"]},
 {"id": "l78-k7-710-board-r", "route": "K7", "dir": -1, "station": "710", "view": "free", "spot": [-50, 3.6, 2.8], "yaw": 4, "pitch": 4, "tags": ["l78d", "l78", "l78e"]},
+{"id": "l78-floor-717", "route": "K7", "dir": 1, "station": "717", "view": "free", "spot": [-30, 3, 1.9], "yaw": 4, "tags": ["l78d", "l78", "l78e"]},
 {"id": "l78-cool-712", "route": "K7", "dir": 1, "station": "712", "view": "free", "spot": [-34, 2.6, 1.7], "yaw": 10, "tags": ["l78d", "l78"]},
 {"id": "l78-cool-714", "route": "K7", "dir": 1, "station": "714", "view": "free", "spot": [-36, 2.6, 1.7], "yaw": 10, "tags": ["l78d", "l78"]},
 {"id": "l78-cool-732", "route": "K7", "dir": 1, "station": "732", "view": "free", "spot": [-34, 3, 1.7], "yaw": 10, "tags": ["l78d", "l78"]},
