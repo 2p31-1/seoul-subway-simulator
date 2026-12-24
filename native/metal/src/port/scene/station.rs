@@ -1028,6 +1028,15 @@ impl Core {
                 } else {
                     2.12
                 };
+                let mut paving = color(
+                    look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(0xffffff),
+                );
+                // The cool light from above turned the stone of Line 9 bluer than the
+                // walls. On photographs 494, 734, 7379 and 39123 both have one hue.
+                if self.nine && !WEB_LOOK {
+                    paving.r *= 1.03;
+                    paving.b *= 0.9;
+                }
                 b.sweep_with(
                     if poured {
                         Mat::CEMENT
@@ -1052,7 +1061,7 @@ impl Core {
                         P(r, f),
                         P3(r, f - 0.16, 0.38),
                     ],
-                    look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(0xffffff),
+                    paving,
                     repeat,
                     1.55,
                     Sweep {

@@ -1,7 +1,7 @@
 //! Underground stations of Line 9 (src/scene/nine-station.ts).
 use super::concourse::{Hall, flight, hall_rise, plan_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
-use super::korean_signs::address;
+use super::korean_signs::{address, station_font};
 use super::nine_hall::{draw_hall, nine_hall};
 use super::nine_oval::{COVE_HALF, COVE_SPAN, cove_at, cove_ceiling, cove_top, oval_at, oval_ceiling, stair_piers};
 use super::open_station::Apron;
@@ -9,8 +9,10 @@ use super::platform_details::platform_details;
 use super::platform_finish::{Clad, Finish, Posts, TILE_WIDTH, Wall};
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
+use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
 use super::station_survey::{station_survey, Lights};
+use crate::canvas::{Align, Baseline, Font, css};
 use crate::course::{Course, Platform};
 use crate::geom::{Color, color};
 use crate::js;
@@ -55,6 +57,37 @@ pub const NINE_FINISH: Finish = Finish {
     tile_width: TILE_WIDTH,
     plinth: None,
 };
+/// Bent sheet under the board of a first-stage bench: long flanks between two
+/// end plates that stand a little proud. Enamelled a pale grey at 35214, 35220
+/// and 35202, darker with the letters "HI SEOUL" cut out at 35204.
+fn nine_box(b: &Batch, code: f64, d: f64, x: f64, f: f64) {
+    let shade = match code as u32 {
+        912 | 924 => 0xc3c8cd,
+        922 => 0x8f8d8a,
+        _ => 0xa5a8aa,
+    };
+    b.box_(Mat::PAINT, d, x, f + 0.215, 0.37, 0.37, 1.72, shade);
+    for o in [-1., 1.] {
+        b.box_(Mat::PAINT, d + o * 0.875, x, f + 0.2, 0.44, 0.4, 0.012, shade);
+        b.box_(Mat::RUBBER, d, x + o * 0.17, f + 0.016, 0.02, 0.03, 1.7, 0x2b2d2f);
+    }
+    if code == 922. {
+        hi_seoul(b, d, x, f + 0.22, 0.188);
+    }
+}
+/// The letters on both flanks of a bench, `out` from its middle.
+fn hi_seoul(b: &Batch, d: f64, x: f64, y: f64, out: f64) {
+    let letters = print(b, "nine-hi-seoul", 512., 96., |p, _, _| {
+        p.set_fill_style(css("#2c2a29"));
+        p.set_text_align(Align::Center);
+        p.set_text_baseline(Baseline::Middle);
+        p.set_font(Font::new(station_font(false, "HI SEOUL"), 800, 96.));
+        p.fill_text("HI SEOUL", 256., 50., Some(500.));
+    });
+    for o in [-1., 1.] {
+        b.face(letters, d, x + o * out, y, 1.2, 0.225, o * HALF, WHITE, 0.);
+    }
+}
 /// Escalators at 905 and 932 as well: photos 26005 and 30187.
 fn moves(code: f64) -> bool {
     [905., 926., 928., 929., 932.].contains(&code) || code >= 934.
@@ -169,7 +202,9 @@ pub fn nine_station(
     let detail = |side: f64| platform_details(&b.course.line.code, &st.stop.code, if split { side * b.course.dir } else { 0. });
     let finish = survey.tile.unwrap_or(if code == 915. { 0xf0efeb } else if first { 0xf4ecdf } else { 0xfafcfa });
     // Straight-down ceiling light needs less lift on upright faces.
-    let lift = 1.25;
+    // Beside the floor the panels are a shade darker in photographs 228, 494,
+    // 734, 3344, 5867, 20098 and 28553, and the columns about as bright (41270).
+    let (lift, shaft) = if WEB_LOOK { (1.25, 1.25) } else { (1., 1.15) };
     let wall_paint = tint(finish, lift);
     let pitches = |pitch: f64, offset: f64| js::upto(mid + offset + js::ceil((a + 0.5 - mid - offset) / pitch) * pitch, z - 0.5, pitch);
     // Seokchon Gobun has a raised oval in the ceiling around its middle column.
@@ -480,7 +515,11 @@ pub fn nine_station(
     };
     let seat_of = |d: f64, x: f64, board: u32| {
         if first {
-            b.box_(Mat::STEEL, d, x, f + 0.2, 0.42, 0.4, 1.74, if code == 924. { 0xc9ccd0 } else { 0x8f9294 });
+            if WEB_LOOK {
+                b.box_(Mat::STEEL, d, x, f + 0.2, 0.42, 0.4, 1.74, if code == 924. { 0xc9ccd0 } else { 0x8f9294 });
+            } else {
+                nine_box(b, code, d, x, f);
+            }
             b.box_(Mat::PAINT, d, x, f + 0.425, 0.46, 0.05, 1.8, board);
         } else {
             for o in [-1., 1.] {
@@ -702,7 +741,7 @@ pub fn nine_station(
         let cross = observed.lights.or(survey.lights) == Some(Lights::Cross);
         let enamel = if code == 915. { 0xeae9e5 } else if first { 0xe5ecf7 } else { 0xf5f8fa };
         let post_color = observed.post_color.or(survey.post_color).unwrap_or(if round { enamel } else { finish });
-        let post = tint(post_color, lift);
+        let post = tint(post_color, shaft);
         let base = observed.base.or(survey.base).unwrap_or(if third { 0x8d8e8c } else { 0x484743 });
         let base_h = observed.base_height.unwrap_or(0.13);
         let paint = observed.ceiling.or(survey.ceiling);
@@ -971,7 +1010,7 @@ pub fn nine_station(
                     0.03,
                     roof - f - 0.13,
                     0.62,
-                    tint(0xe8b11c, lift),
+                    tint(0xe8b11c, 1.25),
                 );
             }
             if yellow {
@@ -1163,8 +1202,19 @@ pub fn nine_station(
                     }
                 } else if code == 910. || code == 911. {
                     let x = at(width - 0.36);
-                    b.box_(Mat::STEEL, d, x, f + 0.22, 0.58, 0.44, 3.45, 0x97989a);
-                    b.box_(Mat::BASE, d, x, f + 0.452, 0.59, 0.032, 3.47, 0xb6b5b3);
+                    if WEB_LOOK {
+                        b.box_(Mat::STEEL, d, x, f + 0.22, 0.58, 0.44, 3.45, 0x97989a);
+                        b.box_(Mat::BASE, d, x, f + 0.452, 0.59, 0.032, 3.47, 0xb6b5b3);
+                    } else {
+                        // Two of grey sheet end to end, ribbed along the seat: photo 228.
+                        for o in [-0.88, 0.88] {
+                            b.box_(Mat::PAINT, d + o, x, f + 0.225, 0.56, 0.45, 1.72, 0xa9abac);
+                            for i in (-4..=4).map(f64::from) {
+                                b.box_(Mat::PAINT, d + o, x + i * 0.058, f + 0.456, 0.036, 0.014, 1.7, 0xb9bbbb);
+                            }
+                            hi_seoul(b, d + o, x, f + 0.24, 0.284);
+                        }
+                    }
                 } else if code == 903. && t == 42. {
                     stone_seat(d, at(width - 0.49));
                 } else {
