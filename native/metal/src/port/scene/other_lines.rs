@@ -146,12 +146,13 @@ fn beside(c: &Course, o: &Course) -> Vec<Road> {
     out
 }
 /// 다른 모형이 이미 그리는 선로. 용산 북쪽의 육교(yongsan_flyover.rs)와 1호선의 용산
-/// 구내(han.rs)는 1호선과 경의중앙선의 선로를 서로의 장면에 그리고, 왕십리 구내
+/// 구내(han.rs)는 1호선과 경의중앙선의 선로를 서로의 장면에 그리고(용산역 앞뒤 137 m는
+/// open_station.rs의 station_yard), 왕십리 구내
 /// (gyeongwon_yard.rs)는 수인분당선의 선로를 경의중앙선의 장면에 그린다.
 fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (code, other) = (&*c.line.code, &*o.line.code);
     let (name, [from, to]) = match (code, other) {
-        ("Kc", k1) if k1.starts_with("K1") => ("용산", [-1300., -140.]),
+        ("Kc", k1) if k1.starts_with("K1") => ("용산", [-1300., 137.]),
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
         ("Kc", "Kd") => ("왕십리", [-620., 286.]),
         _ => return false,
