@@ -813,7 +813,7 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
 }
 /// 와이퍼의 축. 움직이는 팔은 마디에 따로 있다.
 fn wiper_root(stock: &Stock, s: f64) -> (V, V) {
-    facing(&stock.deck(), stock.screen[0] - 0.07, s * 0.25)
+    facing(&hump(stock), stock.screen[0] - 0.07, s * 0.25)
 }
 fn wipers_base(m: &CoachMesh, stock: &Stock) {
     for s in SIDES {
@@ -829,7 +829,7 @@ fn wiper(stock: &Stock, s: f64) -> Shapes {
     let at = |d: f64, x: f64, h: f64| minus(raise(facing(&deck, d, s * x), h), o);
     let a = stock.screen[0];
     for k in [0., 0.045] {
-        m.tube(RUBBERY, rgb(0x1b1d1f), &[at(a - 0.07 + k, 0.25, 0.045), at(a + 0.18 + k, 0.44, 0.06), at(a + 0.48 + k, 0.68, 0.055)], 0.011, 6., false);
+        m.tube(RUBBERY, rgb(0x1b1d1f), &[at(a - 0.07 + k, 0.25, 0.075), at(a + 0.18 + k, 0.44, 0.06), at(a + 0.48 + k, 0.68, 0.055)], 0.011, 6., false);
     }
     m.rod(STEEL, rgb(0x64676a), at(a + 0.46, 0.66, 0.055), at(a + 0.55, 0.72, 0.055), 0.016, 8., 0.016, true);
     m.tube(RUBBERY, BLACK, &span(0., 1., 6).into_iter().map(|t| at(mix(a + 0.12, a + 0.90, t), mix(0.63, 0.76, t), 0.022)).collect::<Vec<_>>(), 0.013, 6., false);
