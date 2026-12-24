@@ -241,6 +241,20 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
         _ => None,
     }
 }
+/// 대곡, 행신, 강매 사이의 안쪽 두 선로는 분기기로 끝나지 않고 이웃 역까지 이어진다. 줄기의
+/// 장면이 역에서 먼 곳까지 그려야 하는 자리인가. 상행은 기준 선형이 답한다.
+pub fn inner_roads(c: &Course, d: f64) -> bool {
+    c.line.code == "Kc" && c.track.lane.is_none() && inner_pair(c, d).is_some_and(|k| k.iter().any(|&k| column(c, d, k).is_some_and(|x| x > 0.02)))
+}
+/// 그 구간이 시작하고 끝날 수 있는 자리. 가까운 역이 바뀌는 곳과 강매의 남쪽이다.
+pub fn inner_ends(c: &Course) -> Vec<f64> {
+    if c.line.code != "Kc" || c.track.lane.is_some() {
+        return vec![];
+    }
+    let half = |p: &[Platform]| (inner_pair(c, p[0].d).is_some() || inner_pair(c, p[1].d).is_some()).then(|| (p[0].d + p[1].d) / 2.);
+    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187.);
+    c.stations.windows(2).filter_map(half).chain(south).collect()
+}
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {

@@ -160,6 +160,11 @@ pub fn island_width(c: &Course, d: f64) -> f64 {
     let least = if s.stop.code == "K138" { 6.2 } else { 7.4 };
     return (clamp(js::or(s.isle.or(s.width).unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
+/// Whether there are roads beside the running ones: those of a station with
+/// loops, or the inner pair of the Gyeongui Line, which runs on between stations.
+fn four_roads(c: &Course, d: f64) -> bool {
+    js::truthy(split_at(c, d)) || crate::seoul::map::inner_roads(c, d)
+}
 pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some((trunk, at)) = down_road(c, d) {
         return if lone_road(trunk.nearest(at)).is_some() { siding_at(trunk, at) } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
@@ -859,7 +864,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
                     if single {
                         gap_at(c, d)
                     } else {
-                        if korean && js::truthy(split_at(c, d)) { siding_at(c, d) * (if second { -1. } else { 1. }) } else { 0. }
+                        if korean && four_roads(c, d) { siding_at(c, d) * (if second { -1. } else { 1. }) } else { 0. }
                     }
                 }
             };
@@ -1845,7 +1850,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 return;
             }
             let mut rails = if shared_route(c, d, 0.) { vec![0.] } else { vec![0., gap_at(c, d)] };
-            if js::truthy(split_at(c, d)) {
+            if four_roads(c, d) {
                 rails.extend([siding_at(c, d), far_siding_at(c, d)]);
             }
             rails.extend(mapped_axes(c, d));
@@ -2329,6 +2334,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     uline_depot(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
+    split.extend(crate::seoul::map::inner_ends(c));
     let han = c.track.han.as_ref();
     if let Some(han) = han {
         split.extend([
@@ -2482,7 +2488,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
             loop_fill(b, start, end);
         }
-        if js::truthy(split_at(c, mid)) {
+        if four_roads(c, mid) {
             // One loop may already have joined its main where the other goes on.
             let here = !uneven(&c.line.code) || js::abs(siding_at(c, mid)) > 0.001;
             let there = !uneven(&c.line.code) || js::abs(far_siding_at(c, mid) - gap_at(c, mid)) > 0.001;
