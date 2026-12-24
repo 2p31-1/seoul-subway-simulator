@@ -4350,6 +4350,12 @@ impl Core {
             if self.gayang {
                 continue;
             }
+            let door = |x: f64| {
+                b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
+                b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);
+                b.box_(Mat::GLASS, d + dir * 0.24, x, floor + 1.51, 0.81, 0.54, 0.024, 0x474a47);
+                b.box_(Mat::LIGHT, d + dir * 0.24, x, floor + 2.34, 0.5, 0.23, 0.041, 0x45bd8b);
+            };
             // Loops run past outside the platform of an express. Close off the
             // platforms only.
             if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
@@ -4359,6 +4365,10 @@ impl Core {
                         b.box_(Mat::CEMENT, d, middle, (y + floor) / 2., width, y - floor + 0.25, 0.28, 0xa4a8a7);
                     } else {
                         b.box_(Mat::CEMENT, d, middle, (y + floor) / 2., width, y - floor, 0.22, 0x878580);
+                    }
+                    // The platform against the wall has the door of any other such platform.
+                    if self.mixed && p.right == self.far_wall {
+                        door(middle);
                     }
                 }
             } else if !self.elevated {
@@ -4375,10 +4385,7 @@ impl Core {
                 // The far platform has its door as well once both directions share it.
                 let far = (side < 0. && !self.stacked && self.labels.both()).then_some(gap - center);
                 for x in [center].into_iter().chain(far) {
-                    b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
-                    b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);
-                    b.box_(Mat::GLASS, d + dir * 0.24, x, floor + 1.51, 0.81, 0.54, 0.024, 0x474a47);
-                    b.box_(Mat::LIGHT, d + dir * 0.24, x, floor + 2.34, 0.5, 0.23, 0.041, 0x45bd8b);
+                    door(x);
                 }
                 if side < 0. && !self.stacked {
                     b.box_(Mat::CEMENT, d, gap - center, (y + floor) / 2., end_width, y - floor, 0.22, 0x878580);
