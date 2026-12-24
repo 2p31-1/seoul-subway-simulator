@@ -13,11 +13,19 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::seoul::map::l1::open_roads;
 const WIDTH: f64 = 7.5;
-/// Width of the two islands. Where both lines are on the shared map their roads give it:
-/// half the difference of the two spacings, the same from either line.
+/// Width of the two islands. Where both lines are on the shared map their roads give it, the
+/// same from either line. The lines close up by some 0.3 m along the platforms, whose edges
+/// are straight, so the narrowest place counts.
 fn width(c: &Course, st: &Platform) -> f64 {
-    let own = gap_at(c, st.d);
-    mate_pair(c, st.d).map_or(WIDTH, |[down, up]| js::abs(js::abs(up - down) - js::abs(own)) / 2. - 2. * st.edge)
+    let room = |d: f64| {
+        let ([mut a, mut b], own) = (mate_pair(c, d)?, gap_at(c, d));
+        if a > b {
+            (a, b) = (b, a);
+        }
+        Some(js::min(js::abs(a - js::min(0., own)), js::abs(b - js::max(0., own))) - 2. * st.edge)
+    };
+    let rooms = js::through(st.d - st.half, st.d + st.half, 10.).into_iter().filter_map(room);
+    rooms.reduce(js::min).unwrap_or(WIDTH)
 }
 /// Whether either line lays its own roads through the station.
 fn shared(c: &Course) -> bool {

@@ -1551,8 +1551,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let beside = open_roads(c, mid).is_some();
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
-    // Where the mains begin or end the edges step aside. Both ends of the stretch lie just inside of it.
-    let inside = |d: f64| if beside { js::max(a + 1e-6, js::min(z - 1e-6, d)) } else { d };
+    // Where the mains or the loops of another line begin or end the edges step aside. Both ends of the
+    // stretch lie just inside of it.
+    let inside = |d: f64| if beside || c.line.shared { js::max(a + 1e-6, js::min(z - 1e-6, d)) } else { d };
     let left = |d: f64| outer_axis(c, inside(d), -1.);
     let right = |d: f64| outer_axis(c, inside(d), 1.);
     if open_bank && yard.stop.name == "용산" && js::abs(mid - yard.d) < 490. {
