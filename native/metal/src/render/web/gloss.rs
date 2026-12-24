@@ -131,9 +131,9 @@ impl Gloss {
                 g::BindGroupEntry { binding: 0, resource: self.values.as_entire_binding() },
                 g::BindGroupEntry { binding: 1, resource: g::BindingResource::TextureView(scene) },
                 g::BindGroupEntry { binding: 2, resource: g::BindingResource::TextureView(depth) },
+                g::BindGroupEntry { binding: 3, resource: g::BindingResource::Sampler(&self.linear) },
             ];
             if last {
-                entries.push(g::BindGroupEntry { binding: 3, resource: g::BindingResource::Sampler(&self.linear) });
                 entries.push(g::BindGroupEntry { binding: 4, resource: g::BindingResource::TextureView(&self.hits) });
             }
             let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {

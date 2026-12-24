@@ -2,6 +2,7 @@
 //!
 //! Every line of the Seoul network has a code starting with `K`, so the
 //! drawings the web keeps for the Tokyo lines are not here.
+use super::campaigns::{DESIGNS, campaigns, design};
 use super::geometry::Batch;
 use super::korean_signs::{
     address, among, discs, hue, is_korail, korean_signs, plain_face, poster, pylons, same, sign_operator, suin_gate, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
@@ -44,10 +45,10 @@ pub struct Sheet {
     /// Lettering without a ground, laid over the lintel of the doors.
     pub clear: bool,
     draw: Painter,
-    /// The advertisements are the same at every station.
+    /// Stations share the advertisements.
     poster: Option<usize>,
 }
-static POSTERS: [OnceLock<Texture>; 4] = [const { OnceLock::new() }; 4];
+static POSTERS: [OnceLock<Texture>; DESIGNS] = [const { OnceLock::new() }; DESIGNS];
 impl Sheet {
     pub fn draw(&self, p: &Pen) {
         (self.draw)(p)
@@ -1353,9 +1354,10 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
     let rim = matches!(route, "K5" | "K5M" | "K6" | "K7" | "K8") && door_finish(route, code).is_some_and(|d| d.rim.is_some());
     let caution = m.make_if(nine_head(route, st.outside) || route == "Ke" || rim, "caution", (512, 128), PLAIN, Art::caution);
-    let ads = [("poster0", 0), ("poster1", 1), ("poster2", 2), ("poster3", 3)]
+    let four = campaigns(code);
+    let ads = [("poster0", four[0]), ("poster1", four[1]), ("poster2", four[2]), ("poster3", four[3])]
         .map(|(id, i)| {
-            let key = m.make(id, (512, 512), 0.9, move |_, p| poster(p, i));
+            let key = m.make(id, (512, 512), 0.9, move |_, p| design(p, i));
             m.sheets.last_mut().unwrap().poster = Some(i);
             key
         });

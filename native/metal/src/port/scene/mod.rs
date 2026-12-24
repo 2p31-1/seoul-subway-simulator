@@ -80,6 +80,7 @@ pub mod jayang_hood;
 pub mod jungang;
 pub mod konkuk;
 pub mod korean_cafes;
+pub mod campaigns;
 pub mod korean_signs;
 pub mod korean_stalls;
 pub mod land;

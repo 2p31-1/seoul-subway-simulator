@@ -121,49 +121,101 @@ pub fn refine_hanyang(mut geometry: Geometry) -> Geometry {
     geometry
 }
 
-/// The top of the slab as it shows from the campus: joints every 6 m, a low
-/// coping with a pipe rail on the road side, and dirt where rain collects.
-/// The amounts are estimates; no photograph looks down on it from close by.
-pub fn hanyang_roof(b: &Batch, st: &Platform, lo: f64, hi: f64) {
+/// The storey above both platforms: a pale flat roof over plain concrete with
+/// small windows in groups of six. The southern part stands forward. Read from
+/// the Seoul landscape record of 2019-20, seen from across Jungnangcheon.
+/// The length and the width of about 20 m are from a Sentinel-2 image of July
+/// 2025 with 10 m pixels: the white roof covers the platforms except for some
+/// 12 m at the Wangsimni end. Photographs from the street of 2008 show the wall
+/// divided into panels of about 1.2 m. Heights are estimates.
+pub fn hanyang_hall(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let dir = b.course.dir;
     let (west, east) = if dir == 1. { (lo, hi) } else { (hi, lo) };
     let mid = (lo + hi) / 2.;
+    let out = (west - mid).signum();
     let at = |t: f64| st.d + t * dir;
-    let top = 7.42;
-    let run = |from: f64, to: f64| (js::min(at(from), at(to)), js::max(at(from), at(to)));
-    // The coping of `hanyang_seoul` starts 9 m past the middle.
-    for x in [lo, hi] {
-        let (u, v) = run(-st.half, -5.);
-        b.sweep(Mat::CEMENT, u, v, &[P(x - 0.17, 7.4), P(x - 0.17, 7.76), P(x + 0.17, 7.76), P(x + 0.17, 7.4)], 0xd9d7cd, 2., 3.2);
+    let span = |from: f64, to: f64| (js::min(at(from), at(to)), js::max(at(from), at(to)));
+    let (floor, eave) = (7.36, 12.2);
+    let wall = 0xb9b3a6;
+    // The glazed gate hall stands between the two halves of the wall.
+    let gate = [-3.76, 7.76];
+    let north = -st.half + 12.;
+    let step = st.half - 62.;
+    let street = |t: f64| west + out * if t > step { 1.35 } else { 0.24 };
+    for (from, to) in [(north, gate[0]), (gate[1], step), (step, st.half)] {
+        let (u, v) = span(from, to);
+        let x = street((from + to) / 2.);
+        b.sweep(Mat::BASE, u, v, &[P(west, floor), P(x, floor), P(x, eave)], wall, 3., 3.2);
+        b.sweep(Mat::BASE, u, v, &[P(x + out * 0.03, 8.9), P(x + out * 0.03, 8.97)], 0x9c9586, 1., 3.2);
+        // Joints of the facing panels. The bays have joints of their own.
+        for y in [7.95, 9.45, 11.0, 11.6] {
+            b.sweep(Mat::BASE, u, v, &[P(x + out * 0.006, y), P(x + out * 0.006, y + 0.035)], 0x8f897d, 1., 3.2);
+        }
+        // Bays of 10 m between shallow piers.
+        let bays = js::max(1., js::round((to - from) / 10.));
+        let bay = (to - from) / bays;
+        for i in js::range_to(0., bays) {
+            b.box_(Mat::BASE, at(from + i * bay), x + out * 0.06, (floor + eave) / 2., 0.24, eave - floor, 0.42, 0xaaa497);
+        }
+        for i in js::range(0., bays) {
+            let centre = from + (i + 0.5) * bay;
+            b.box_(Mat::BASE, at(centre), x + out * 0.05, 9.93, 0.16, 0.08, 7.0, 0x9d978b);
+            for k in js::range(1., 8.) {
+                for (y, h) in [(8.64, 2.44), (11.55, 1.26)] {
+                    b.box_(Mat::BASE, at(from + i * bay + k * bay / 8.), x + out * 0.004, y, 0.012, h, 0.035, 0x8f897d);
+                }
+            }
+            for k in js::range(0., 6.) {
+                let d = at(centre + (k - 2.5) * 1.14);
+                b.box_(Mat::STEEL, d, x + out * 0.012, 10.42, 0.05, 0.9, 0.88, 0x6d7373);
+                b.box_(Mat::BASE, d, x + out * 0.03, 10.42, 0.04, 0.8, 0.78, 0x2c383f);
+                b.box_(Mat::STEEL, d, x + out * 0.035, 10.42, 0.05, 0.8, 0.035, 0x6d7373);
+            }
+        }
     }
-    for (from, to) in [(-st.half, -5.), (9., st.half)] {
-        let (u, v) = run(from, to);
-        // Damp dirt along both copings and in the shallow gutter between the tracks.
-        for (x, w, color) in [(lo + 0.62, 0.45, 0x8d8a80), (hi - 0.62, 0.45, 0x8d8a80), (lo + 1.5, 0.43, 0xa9a69b), (hi - 1.5, 0.43, 0xa9a69b), (mid, 0.3, 0x77756d)] {
-            b.sweep(Mat::CEMENT, u, v, &[P(x - w, top + 0.006), P(x + w, top + 0.006)], color, 3., 3.2);
+    // Side of the part that stands forward, and the two ends.
+    b.box_(Mat::BASE, at(step), west + out * 0.68, (floor + eave) / 2., 1.36, eave - floor, 0.2, 0xb0a99c);
+    for (t, wide) in [(north + 0.1, 0.24), (st.half - 0.1, 1.35)] {
+        let x = west + out * wide;
+        b.box_(Mat::BASE, at(t), (x + east) / 2., (floor + eave) / 2., js::abs(x - east), eave - floor, 0.2, wall);
+    }
+    for (from, to) in [(north, gate[0]), (gate[1], st.half)] {
+        let (u, v) = span(from, to);
+        b.sweep(Mat::BASE, u, v, &[P(east - out * 0.24, floor), P(east - out * 0.24, eave)], wall, 3., 3.2);
+    }
+    let (u, v) = span(gate[0], gate[1]);
+    for (x, o) in [(west + out * 0.24, out), (east - out * 0.24, -out)] {
+        b.sweep(Mat::BASE, u, v, &[P(x, 10.7), P(x, eave)], wall, 3., 3.2);
+        // Canopy over each door.
+        b.box_(Mat::PAINT, at(2.), x + o * 0.7, 10.62, 1.5, 0.16, 9.6, 0xe7e8e6);
+    }
+    for (from, to) in [(north - 0.5, step - 0.6), (step - 0.6, st.half + 0.6)] {
+        let (u, v) = span(from, to);
+        let (p, q) = (street(to) + out * 0.7, east - out * 0.8);
+        let (l, r) = (js::min(p, q), js::max(p, q));
+        b.sweep(Mat::BASE, u, v, &[P(l, eave), P(l, eave + 0.34), P(mid, eave + 0.5), P(r, eave + 0.34), P(r, eave), P(l, eave)], 0xa3a5a0, 4., 3.2);
+        b.sweep(Mat::STEEL, u, v, &[P(p + out * 0.012, eave + 0.06), P(p + out * 0.012, eave + 0.32)], 0xa6aaa7, 1., 3.2);
+        for d in js::upto(u + 6., v, 12.) {
+            for x in [l, r] {
+                let len = js::abs(x - mid) - 0.1;
+                let tilt = js::atan2(0.16, js::abs(x - mid)) * (mid - x).signum();
+                b.box_r(Mat::BASE, d, (x + mid) / 2., eave + 0.43, len, 0.07, 0.14, 0xa2a5a1, 0., 0., tilt);
+            }
         }
-        for x in [lo + (hi - lo) / 3., hi - (hi - lo) / 3.] {
-            b.sweep(Mat::BASE, u, v, &[P(x - 0.03, top + 0.01), P(x + 0.03, top + 0.01)], 0x6f7069, 1., 3.2);
+        // Rain leaves a darker margin along both eaves.
+        for (x, w) in [(l, 1.1), (l, 0.5), (r, -1.1), (r, -0.5)] {
+            let rise = |x: f64| eave + 0.5 - 0.16 * js::abs(x - mid) / js::max(0.1, js::abs(if x < mid { l } else { r } - mid));
+            let y = 0.006 + if js::abs(w) < 1. { 0.006 } else { 0. };
+            b.sweep(Mat::BASE, u, v, &[P(js::min(x, x + w), rise(js::min(x, x + w)) + y), P(js::max(x, x + w), rise(js::max(x, x + w)) + y)], if js::abs(w) < 1. { 0x969993 } else { 0xa6a9a3 }, 1., 3.2);
         }
-        let rail = west - (west - mid).signum() * 0.02;
-        for h in [0.78, 1.32] {
-            b.sweep(Mat::STEEL, u, v, &[P(rail - 0.025, top + h), P(rail, top + h + 0.03), P(rail + 0.025, top + h)], 0x9ca19e, 1., 3.2);
-        }
-        for t in js::through(from + 0.5, to - 0.5, 2.) {
-            b.box_(Mat::STEEL, at(t), rail, top + 0.82, 0.045, 1.0, 0.045, 0x8f9592);
+        for end in [u, v] {
+            b.box_(Mat::BASE, end, (l + r) / 2., eave + 0.19, r - l, 0.38, 0.06, 0xb9bcb8);
         }
     }
-    for t in js::upto(-st.half + 6., -5., 6.) {
-        b.box_(Mat::BASE, at(t), mid, 7.428, hi - lo - 0.38, 0.031, 0.074, 0x797b74);
-    }
-    // Rain runs off the copings through spouts and leaves rust and moss below them.
-    for t in js::upto(-st.half + 9., st.half, 12.) {
-        if js::abs(t - 2.) < 12. {
-            continue;
-        }
-        let u = east + (mid - east).signum() * 0.9;
-        b.box_(Mat::RUBBER, at(t), u, top + 0.012, 0.32, 0.02, 0.32, 0x3c3d39);
-        b.box_(Mat::CEMENT, at(t + 0.9), u + (mid - east).signum() * 0.7, top + 0.004, 2.1, 0.012, 1.7, 0x7d7a6e);
+    // Air handling plant along the campus side of the roof.
+    for t in [-61., -24., 31., 64.] {
+        b.box_(Mat::STEEL, at(t), east + out * 1.6, eave + 0.95, 1.5, 1.1, 2.3, 0xc3c8c8);
+        b.box_(Mat::RUBBER, at(t), east + out * 2.36, eave + 0.95, 0.03, 0.8, 1.9, 0x4b5051);
     }
 }
 
