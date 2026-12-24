@@ -154,6 +154,7 @@ pub mod neighbour;
 pub mod pier_signs;
 pub mod undercroft;
 pub mod maglev_terminal;
+pub mod namwirye_cladding;
 pub mod namwirye_hall;
 pub mod namwirye_platform;
 pub mod namwirye_yard;
