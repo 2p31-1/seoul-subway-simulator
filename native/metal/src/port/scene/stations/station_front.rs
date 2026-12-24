@@ -391,6 +391,8 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
             stripes: &[(8.75, 0.62, 0xcdb3a4), (6.35, 0.6, 0xcdb3a4)],
             base: Some((3.6, 0x7b5a54, Base::Wall(Wall::Brick))),
             doors: &[(-30., 10.), (31., 10.)],
+            // Ribbed white eaves carry the blue board (#25678).
+            canopy: Some(Canopy { color: 0xe3e6e6, out: 1.7, height: 3.3, tall: 0.95, ..CANOPY }),
             square: Some(Square {
                 paving: Paving::Slabs,
                 span: (-44., 44.),

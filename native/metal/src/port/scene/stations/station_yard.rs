@@ -623,6 +623,25 @@ pub fn exit_strip(b: &Batch, line: &str, stop: &Stop, exit: &str, d: f64, x: f64
     b.face(band, d, x, y, wide, wide / 16., yaw, WHITE, 0.);
     b.face(number, d, x, y + wide / 32. + 0.22, 1.5, 0.375, yaw, WHITE, 0.);
 }
+/// Black letters of the station name straight on a white beam, `wide` metres of it.
+pub fn beam_name(b: &Batch, stop: &Stop, d: f64, x: f64, y: f64, yaw: f64, wide: f64) {
+    let id = format!("Seoul beam name {}", stop.code);
+    let key = mat(&id);
+    if !b.kit.has(key) {
+        let map = canvas_map(512., 128., |p, w, h| {
+            p.set_fill_style(css("#f3f2ee"));
+            p.fill_rect(0., 0., w, h);
+            p.set_text_align(Align::Center);
+            p.set_text_baseline(Baseline::Middle);
+            p.set_fill_style(css("#26282a"));
+            p.set_font(Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, 104.));
+            p.fill_text(&format!("{}역", stop.name), w / 2., h / 2. + 4., w - 20.);
+        });
+        b.kit.sign(&id, &Arc::new(map), 0.88);
+    }
+    b.own_sign(key);
+    b.face(key, d, x, y, wide, wide / 4., yaw, WHITE, 0.);
+}
 fn draw_board(p: &Pen, w: f64, h: f64, line: &str, stop: &Stop, exit: &str) {
     let font = |px: f64| Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, px);
     let white = || css("#f6f8f8");

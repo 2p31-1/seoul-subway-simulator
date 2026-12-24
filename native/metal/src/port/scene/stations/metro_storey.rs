@@ -12,7 +12,7 @@ use crate::scene::geometry::{Batch, P, PI};
 use crate::scene::platform_finish::Wall;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
 use super::forecourt::{SLAB, pave, street};
-use super::station_yard::{Paving, Yard, exit_strip};
+use super::station_yard::{Paving, Yard, beam_name, exit_strip};
 use crate::scene::verge::verge_land;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -300,13 +300,13 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
         }
     }
     // Bays of the street wall leave out whatever runs across below.
-    let bays = js::round((to - from) / 6.);
+    let arch = street.door == Door::Arch;
+    let bays = js::round((to - from) / if arch { 9.6 } else { 6. });
     let bay = (to - from) / bays;
     let top = SOFFIT;
-    let arch = street.door == Door::Arch;
     for s in [-1., 1.] {
         if street.back > 0. {
-            overhang(b, row, street, s, if s < 0. { lo } else { hi }, [from, to], drop);
+            overhang(b, st, row, street, s, if s < 0. { lo } else { hi }, [from, to], drop);
         }
         for i in js::range(0., bays) {
             let d = from + (i + 0.5) * bay;
@@ -322,7 +322,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             let way = street.ways.iter().find(|(side, at, _)| {
                 side * c.dir == s && js::abs(st.d + at * c.dir - d) <= bay / 2.
             });
-            let high = js::min(base + if arch { 2.75 } else { 3.3 }, top - 0.3);
+            let high = js::min(base + if arch { 3. } else { 3.3 }, top - 0.3);
             let solid = |u: f64, v: f64, p: f64, q: f64| {
                 b.box_(Mat::BASE, d + (u + v) / 2., x, (p + q) / 2., 0.24, q - p, v - u, street.wall);
                 if arch {
@@ -344,15 +344,27 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
                 }
                 continue;
             };
-            let half = if arch { 2.8 } else { 2.35 };
+            let half = if arch { 4.3 } else { 2.35 };
             solid(-bay / 2., -half, low, high);
             solid(half, bay / 2., low, high);
             solid(-bay / 2., bay / 2., high, top);
             if arch {
+                // A low arch over the whole width, with folded steel gates left and
+                // right of the passage (#28448, #21393).
+                for i in js::range(0., 16.) {
+                    let u = (i + 0.5) / 8. - 1.;
+                    let h = 0.04 + 0.72 * u * u;
+                    b.box_(Mat::BASE, d + u * half, x, high - h / 2., 0.24, h, half / 8. + 0.01, street.wall);
+                    b.box_(Mat::BASE, d + u * half, x + s * 0.13, high - h + 0.06, 0.06, 0.14, half / 8. + 0.02, 0xc9c7c0);
+                }
                 for t in [-1., 1.] {
-                    // Haunches make the flat head read as the low arch of the photograph.
-                    b.box_(Mat::BASE, d + t * (half - 0.3), x, high - 0.13, 0.24, 0.26, 0.6, street.wall);
-                    b.box_(Mat::BASE, d + t * (half - 0.85), x, high - 0.06, 0.24, 0.12, 0.5, street.wall);
+                    for i in js::range_to(0., 9.) {
+                        let u = t * (half - 0.1 - i * 0.16);
+                        b.box_(Mat::STEEL, d + u, x - s * 0.2, (base - 0.68 + high - 0.5) / 2., 0.03, high - base + 0.18, 0.03, 0x4a4f50);
+                    }
+                    for h in [0.2, 1.2, 2.2] {
+                        b.box_(Mat::STEEL, d + t * (half - 0.82), x - s * 0.2, base - 0.68 + h, 0.04, 0.05, 1.5, 0x4a4f50);
+                    }
                 }
             }
             let yard = Yard { b, d, dir: 1., x, s };
@@ -360,7 +372,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             yard.hall(0., half * 2., 0., floor, high - floor, 6.5, !arch);
             yard.guide((0., 4.2), (0., 0.9));
             // Dark name band over the doors and the yellow number above it.
-            exit_strip(b, &c.line.code, &st.stop, exit, d, x + s * 0.13, high + 0.2, s * PI / 2., 5.2);
+            exit_strip(b, &c.line.code, &st.stop, exit, d, x + s * 0.13, high + 0.2, s * PI / 2., if arch { 7.4 } else { 5.2 });
         }
         let x = if s < 0. { lo + street.back } else { hi - street.back };
         Yard { b, d: (from + to) / 2., dir: 1., x, s }.pave((from - to) / 2., (to - from) / 2., 0., street.back + 5., street.paving);
@@ -368,10 +380,14 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
 }
 /// The white wall comes down over the pavement at the edge of the deck. A slatted
 /// ceiling with square lamps closes the space behind it (#28447, #28470).
-fn overhang(b: &Batch, row: &Storey, street: &Street, s: f64, edge: f64, [from, to]: [f64; 2], drop: f64) {
+fn overhang(b: &Batch, st: &Platform, row: &Storey, street: &Street, s: f64, edge: f64, [from, to]: [f64; 2], drop: f64) {
     let c = &*b.course;
     let bays = js::round((to - from) / 6.);
-    let grounds = js::range(0., bays).map(|i| rail_foot(c, from + (i + 0.5) * (to - from) / bays, edge, drop, 0.3, 0.3) + 0.8);
+    // The street climbs along the station. The eaves keep one height above the
+    // doors and meet the pavement where it is higher.
+    let bay = |i: f64| from + (i + 0.5) * (to - from) / bays;
+    let near = |d: f64| street.ways.iter().any(|(side, at, _)| side * c.dir == s && js::abs(st.d + at * c.dir - d) <= (to - from) / bays / 2.);
+    let grounds = js::range(0., bays).map(bay).filter(|&d| near(d)).map(|d| rail_foot(c, d, edge, drop, 0.3, 0.3) + 0.8);
     let h = js::max_of(grounds) + 4.3;
     if h > SOFFIT - 0.8 {
         return;
@@ -423,7 +439,12 @@ fn under_gate(b: &Batch, st: &Platform, mid: f64, out: f64, exit: &'static str) 
     }
     b.box_(Mat::BASE, d, mid, g + head + 0.7, 14.3, 1.4, 0.9, WHITE_WALL);
     let yaw = if out < 0. { 0. } else { PI };
-    exit_strip(b, &c.line.code, &st.stop, exit, d + out * 0.47, mid, g + head + 0.4, yaw, 4.6);
+    if exit == "2" {
+        // Only the name in black letters on the white beam (#3728).
+        beam_name(b, &st.stop, d + out * 0.47, mid, g + head + 0.72, yaw, 3.6);
+    } else {
+        exit_strip(b, &c.line.code, &st.stop, exit, d + out * 0.47, mid, g + head + 0.4, yaw, 4.6);
+    }
     b.box_(Mat::BASE, at(5.2), mid, g + head + 0.12, 14.3, 0.24, 9.6, 0xdedcd5);
     for (q, k) in [(2.9, -1.), (2.9, 1.), (7.1, -1.), (7.1, 1.)] {
         let x = mid + k * 3.;
