@@ -16,7 +16,6 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use super::land::Yards;
 use super::other_lines::along_within;
-use super::stations::neighbour;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -322,9 +321,8 @@ pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
     }
     found
 }
-/// Stretches of a trackside fence that stay clear of the neighbouring tracks and of the joins.
-pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
-    let parts = neighbour::beside_neighbours(c, a, z, &x);
+/// The parts of a trackside fence at `x` that stay clear of the joins.
+pub fn off_joins(c: &Course, parts: Vec<(f64, f64)>, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     if !crate::seoul::map::on(&c.line.code) {
         return parts;
     }

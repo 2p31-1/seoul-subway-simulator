@@ -44,7 +44,7 @@ use super::seoul_tunnel::{
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, line_beside, between_level, mate_roads};
-use super::stations::neighbour::{Neighbour, neighbour_roads, yongsan_jungang};
+use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
@@ -74,7 +74,7 @@ use super::turnout::{Axis, far_turnout_end, lone_road, platform_end, platform_re
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, road_axes, wayside};
-use super::yard_joins::{beside_neighbours, draw_joins, join_openings};
+use super::yard_joins::{draw_joins, join_openings, off_joins};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
@@ -1731,7 +1731,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(x0), ..Sweep::default() },
             );
             interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
-            let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
+            let fence = |d: f64| x0(d) + side * FENCE;
+            let clear = |(u, v)| off_joins(c, beside_neighbours(c, u, v, fence), fence);
             let fenced = if unfenced_at(c, mid) || open_shoulder(c, mid) { vec![] } else { standing(c, side, a, z) };
             for (a1, z1) in fenced.into_iter().flat_map(clear) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);

@@ -1,4 +1,5 @@
 //! `src/scene/verge.ts`.
+use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
@@ -6,8 +7,7 @@ use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
-use super::stations::neighbour::on_neighbour;
-use super::yard_joins::{Join, beside_neighbours};
+use super::stations::neighbour::{beside_neighbours, on_neighbour};
 use super::turnout::Axis;
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
@@ -400,7 +400,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     };
     // A wall is open where the road of another line on the shared map passes through it.
     if place.is_none() && crate::seoul::map::on(&c.line.code) {
-        let parts = beside_neighbours(c, a, z, x);
+        let parts = super::yard_joins::off_joins(c, beside_neighbours(c, a, z, x), x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
                 barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
