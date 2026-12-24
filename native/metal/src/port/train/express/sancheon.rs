@@ -322,9 +322,9 @@ pub fn power_near(look: &Look) -> Shapes {
     lamps(&m);
     cab(&m);
     // 운전실의 안벽. 유리 자리는 셰이더가 비운다.
-    shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.07, true);
+    shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.045, true);
     let y = curve(&TOP, 3.80);
-    m.box_(finish(0.7, 0., 0.17, 5.), rgb(0x2b2e31), [0., y - 0.25, TIP + 3.80], [0.32, 0.07, 0.46]);
+    m.housing(finish(0.7, 0., 0.17, 5.), rgb(0x7f8486), [0., y - 0.24, TIP + 3.80], [0.34, 0.10, 0.48], 0.04, 'z', 3.);
     roof_gear(&m);
     chin(&m);
     for s in SIDES {
@@ -531,9 +531,20 @@ fn cab(m: &CoachMesh) {
     let (pale, dark) = (rgb(0x9da1a2), rgb(0x2a2d31));
     // 바닥, 옆벽, 창 사이의 기둥, 천장, 뒷벽
     m.box_(dim, rgb(0x3a3d3f), [0., CAB_FLOOR - 0.025, z(4.15)], [2.44, 0.05, 2.80]);
-    cab_wall(m, dim, pale, [CAB_FLOOR, 2.44], [2.6, 5.55]);
-    cab_wall(m, dim, rgb(0x3b3e42), [2.44, 3.20], [4.92, 5.55]);
-    cab_wall(m, dim, rgb(0x33363a), [2.44, 2.72], [3.02, 3.56]);
+    cab_wall(m, dim, pale, [CAB_FLOOR, 2.40], [2.6, 5.55]);
+    // 창턱을 따라가는 짙은 띠와 옆벽의 스위치 판, 시각표 꽂이
+    cab_wall(m, dim, rgb(0x33363a), [2.40, 2.45], [2.6, 5.55]);
+    for s in SIDES {
+        let x = |d: f64, y: f64| s * (width_at(d, y) - 0.105);
+        m.housing(dim, rgb(0x4a4f53), [x(4.55, 2.2), 2.20, z(4.55)], [0.05, 0.24, 0.44], 0.02, 'x', 2.);
+        for k in 0..6 {
+            for j in 0..2 {
+                let c = [0xb9bdbe, 0x9fa3a5, 0xc78a2a, 0xb9bdbe, 0x3f9a58, 0x9fa3a5][(k + j * 2) % 6];
+                m.box_(indoor(0.3), rgb(c), [x(4.55, 2.2) - s * 0.029, 2.255 - 0.10 * j as f64, z(4.375 + 0.07 * k as f64)], [0.014, 0.034, 0.026]);
+            }
+        }
+    }
+    m.box_(dim, rgb(0xd9d8ce), [0.50, 2.480, z(3.24)], [0.15, 0.010, 0.21]);
     let lamp = curve(&TOP, 4.95) - 0.11;
     m.housing(indoor(0.2), rgb(0xa9abaa), [0., lamp, z(5.10)], [0.62, 0.05, 0.20], 0.02, 'x', 2.);
     m.box_(indoor(1.4), rgb(0xfff2dc), [0., lamp - 0.028, z(5.10)], [0.50, 0.012, 0.12]);
@@ -1236,7 +1247,10 @@ fn vestibule(m: &CoachMesh, kind: Kind, look: &Look) {
         }
         // 문을 여는 기기를 덮은 불룩한 천장
         m.housing(f, tint(pale, 0.96), [s * 1.13, 3.13, door], [0.50, 0.24, 1.26], 0.10, 'z', 4.);
-        // 문턱의 단 둘과 휠체어용 경사판
+        // 문턱 양옆의 막음판과 단 둘, 휠체어용 경사판
+        for d in SIDES {
+            m.box_(indoor(0.36), tint(pale, 0.82), [s * 1.33, 0.93, door + d * 0.585], [0.26, 0.44, 0.02]);
+        }
         m.box_(STEEL, rgb(0xb5b8b8), [s * 1.255, 0.94, door], [0.13, 0.025, 1.12]);
         m.box_(indoor(0.42), rgb(0xc4c7c8), [s * 1.195, 1.04, door], [0.014, 0.18, 1.10]);
         m.box_(indoor(0.38), rgb(0xa9acad), [s * 1.32, 0.85, door], [0.014, 0.17, 1.10]);

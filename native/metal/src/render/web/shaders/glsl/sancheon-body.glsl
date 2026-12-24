@@ -189,9 +189,14 @@
   }else if(part>44.5&&part<45.5){
     // 운전실 안벽: 창보다 조금 크게 비우고, 창틀 둘레와 천장은 어두운 판이다.
     float d=place.z+11.35;
-    if(place.y<1.74||d<2.2&&place.y<2.14||min(windscreen(place,d),cabWindow(place,d))<.018)discard;
-    paint=mix(vec3(.300,.315,.322),vec3(.130,.138,.146),smoothstep(2.42,2.45,place.y));
-    paint*=1.-.4*seam(abs(d-3.62),.003);
+    if(place.y<2.43&&d>2.6||place.y<2.14||min(windscreen(place,d),cabWindow(place,d))<-.026)discard;
+    float frame=min(windscreen(place,d),cabWindow(place,d));
+    paint=mix(vec3(.330,.345,.350),vec3(.420,.430,.430),smoothstep(3.05,3.10,place.y));
+    // 천장 판의 나눔과 창 둘레의 짙은 고무
+    float panel=max(seam(abs(d-3.62),.003),seam(abs(d-4.55),.003));
+    if(place.y>3.05)panel=max(panel,max(seam(abs(place.x)-.42,.003),seam(place.y-3.075,.003)));
+    paint*=1.-.6*panel;
+    paint=mix(paint,vec3(.030,.032,.035),1.-smoothstep(.030,.036,frame));
     cabinLit=1.;supply=innerLamps.y;
   }else if(part>47.5&&part<49.5){
     // 문간의 안벽: 겉판의 뒷면을 가리고 문 자리만 비운다.
