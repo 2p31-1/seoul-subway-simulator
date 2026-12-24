@@ -335,6 +335,11 @@ impl Signs {
         self.add_lane(own);
         (self.stop, self.indicator, self.guide, self.led) = (own.stop, own.indicator, own.guide.clone(), own.led);
     }
+    /// Take only what stands at the head of the train.
+    pub fn take_head(&mut self, own: &Self) {
+        (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide.clone());
+        self.keys.extend(&own.keys);
+    }
     pub fn dispose(&self) {
         self.kit.remove(&self.keys);
     }

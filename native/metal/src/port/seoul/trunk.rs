@@ -204,11 +204,22 @@ impl Home {
         let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
         Some(Self { course: other.clone(), sign: -self.sign, shift: c.length - self.shift })
     }
-    /// 이 자리에서 그대로 따르는 줄기로. 옆 선로를 달리면 None이다.
-    /// `at`은 `course`의 거리다.
-    pub fn on_trunk(&self, at: f64) -> Option<Self> {
-        let (on, _) = on(&self.course, at).filter(|(on, w)| *w == 1. && !on.row.between() && on.roads(at)[0] == 0.)?;
-        Some(Self { course: on.course.clone(), sign: self.sign, shift: self.shift + on.shift })
+    /// 이 자리에서 따르는 줄기와, 거기서 본 열차의 선로의 좌우 거리. 0이면 줄기의 선로
+    /// 그대로다. `at`은 `course`의 거리다.
+    pub fn on_trunk(&self, at: f64) -> Option<(Self, f64)> {
+        let (on, _) = on(&self.course, at).filter(|(on, w)| *w == 1. && !on.row.between())?;
+        let home = Self { course: on.course.clone(), sign: self.sign, shift: self.shift + on.shift };
+        Some((home, on.roads(at)[0]))
+    }
+    /// `course`에서 본 열차의 선로까지, 레일의 오른쪽으로 잰 거리. `d`는 열차의 거리다.
+    pub fn road(&self, train: &Course, d: f64) -> f64 {
+        let (p, q) = (self.course.frame(self.reference(d)), train.frame(d));
+        (q.z - p.z) * p.dx - (q.x - p.x) * p.dz
+    }
+    /// `course`의 선로에서 오른쪽으로 `x`인 자리를 열차의 선로에서 잰다.
+    pub fn beside(&self, train: &Course, d: f64, x: f64) -> f64 {
+        let road = self.road(train, d);
+        if self.mirrored() { road - x } else { x - road }
     }
     pub fn of(c: &Arc<Course>, a: f64, z: f64, common: impl Fn(&Course, f64, f64) -> bool) -> Self {
         let mut home = Self::own(c);

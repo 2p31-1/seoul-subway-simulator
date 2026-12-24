@@ -92,7 +92,7 @@ pub mod campaigns;
 pub mod korean_signs;
 pub mod korean_stalls;
 pub mod land;
-mod lane_station;
+pub mod lane_station;
 pub mod line1_lineside;
 pub mod magok;
 pub mod mapped_roads;
