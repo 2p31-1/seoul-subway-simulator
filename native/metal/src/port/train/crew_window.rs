@@ -2,7 +2,7 @@
 use super::dx_front::DESK_X;
 use super::fleet::TrainSpec;
 use super::light_fronts::desk;
-use super::photo::has_photo_model;
+use super::photo::{has_photo_model, kl};
 use crate::js;
 use crate::geom::Vector3;
 
@@ -72,7 +72,9 @@ pub fn crew_window(f: &TrainSpec, limits: CrewLimits) -> CrewWindow {
     // Prefer the wider fixed window on cars with a narrow crew door. The
     // Line 5 quarter light has a separate external surround (woojin.ts).
     let fixed = fixed_width > right - left;
-    let z = if single {
+    let z = if code == "Kl" {
+        front + kl::POST + kl::LIGHT / 2.
+    } else if single {
         (front + cab_back) / 2.
     } else if code == "K5" {
         front + 0.29

@@ -4,6 +4,7 @@ use crate::js;
 use crate::train::doorway::{LOW_LIGHT, coat, light, low_lights};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::photo::kl;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
 use crate::operators::{Operator, Slot, book, paint};
@@ -352,7 +353,8 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     }
     m.sheet(PAINT, color, &P, start, b + lower, z1, b + low, None);
     m.sheet(PAINT, color, &P, start, b + high, z1, b + js::min(upper, if door { 1.857 } else { 2.244 }), None);
-    m.sheet(PAINT, color, &P, z1 - edge, b + low, z1, b + high, None);
+    let tail = if cab && f.code == "Kl" { l - kl::POST - kl::LIGHT - 0.008 } else { edge };
+    m.sheet(PAINT, color, &P, z1 - tail, b + low, z1, b + high, None);
     if twin && !end {
         let mid = (z0 + z1) / 2.;
         m.sheet(PAINT, color, &P, mid - POST / 2. + 0.008, b + low, mid + POST / 2. - 0.008, b + high, None);

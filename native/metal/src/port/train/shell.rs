@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 use crate::train::util::*;
 use crate::js;
-use crate::train::photo::{has_photo_model, km, photo_stripe};
+use crate::train::photo::{has_photo_model, kl, km, photo_stripe};
 use crate::train::doorway;
 use crate::train::crew_window::{CrewLimits, CrewWindow, crew_limits, crew_window};
 use crate::train::woojin::{woojin_side};
@@ -675,13 +675,15 @@ let eave = g.eave;
 let half = g.half;
 let b = f.floor;
 let z0 = front;
-let z1 = cab_back;
+// The Ui-Sinseol car has one long light up to the first door.
+let long = f.code == "Kl";
+let z1 = if long { f.doors[0] - f.door_width / 2. } else { cab_back };
 let o = side * half;
 let i = side * (half - 0.115);
-let CrewWindow { size, dc, left, right, fixed_width, single, .. } = crew_window(f, CrewLimits { front, cab_back });
+let CrewWindow { size, dc, left, right, fixed_width, single, z, .. } = crew_window(f, CrewLimits { front, cab_back });
 if single {
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: z1 - z0 - 0.66, wh: if doorway::low_lights(&f.code) { doorway::LOW_LIGHT } else { 0.916 }, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: None, frame: None });
+panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: if doorway::low_lights(&f.code) { doorway::LOW_LIGHT } else { 0.916 }, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -850,7 +852,10 @@ if matches!(&*f.code, "Kc" | "Kd" | "Kh") {
 bay.frame = Some(0.026);
 bay.radius = 0.115;
 }
-if f.code == "Ko" {
+// The crew side already reaches the first door.
+let done = f.code == "Kl" && cab && j == 0.;
+if done {
+} else if f.code == "Ko" {
 if end {
 panel(m, &Bay { ww: width, radius: 0.105, ..bay });
 } else {
@@ -924,7 +929,7 @@ woojin_side(m, f, side, a, v, j, width);
 airport_side(m, f, g, side, a, v, j, cab);
 } else if f.code == "Kj" {
 m.sheet(PAINT, rgb(0x17489f), &side_at(o + side * 0.006), a, 1.018, v, 1.089, None);
-} else if !(f.code == "Kk" && end) {
+} else if !(done || f.code == "Kk" && end) {
 stripe(m, f, o, a, v, cab);
 }
 if f.code == "K1" {
