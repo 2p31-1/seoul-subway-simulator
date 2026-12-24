@@ -1029,7 +1029,8 @@ impl RailWorld {
         let Some(screen) = &mut self.windscreen else { return };
         let c = &*self.course;
         let front = sim.position + c.half_train;
-        let falls = matches!(prefs.weather, Weather::Rain | Weather::Snow) && sim.derailment.is_none();
+        let strength = if sim.derailment.is_none() { prefs.falling().strength() } else { 0. };
+        let falls = strength > 0.;
         let open = || {
             let st = c.nearest(front);
             if c.tunnel(front) || (front - st.d).abs() < st.half {
@@ -1041,7 +1042,7 @@ impl RailWorld {
             !under(cover.deck) && !under(cover.road)
         };
         let shower = Shower {
-            strength: if falls && open() { 1. } else { 0. },
+            strength: if falls && open() { strength } else { 0. },
             snow: prefs.weather == Weather::Snow,
             speed: sim.speed,
             auto: prefs.wipers,

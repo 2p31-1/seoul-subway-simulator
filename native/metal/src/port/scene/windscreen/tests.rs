@@ -1,4 +1,6 @@
 use super::*;
+use crate::drive::fall::{Fall, USUAL};
+use crate::seoul::environment::Weather;
 use crate::seoul::network::ROUTES;
 use crate::train::fleet::get_train_spec;
 use crate::train::index::{Role, build_coach};
@@ -101,6 +103,18 @@ fn rain_wets_the_glass_and_wipers_clear_their_fan() {
     }
     assert!(s.drops(Matrix4::new()).is_none());
     assert_eq!(s.wiping(), [0., 1.]);
+}
+#[test]
+fn a_drizzle_wets_the_glass_less_than_a_downpour() {
+    let after = |amount: f64| {
+        let strength = Fall { weather: Weather::Rain, amount }.strength();
+        let mut s = screen("K3");
+        s.settle(Shower { strength, snow: false, speed: 15., auto: false });
+        s.wet_where(false)
+    };
+    assert_eq!(after(0.), 0.);
+    let [light, usual, heavy] = [10., USUAL, 100.].map(after);
+    assert!(light > 0.2 && light < usual - 0.1 && usual < heavy - 0.05, "{light} {usual} {heavy}");
 }
 #[test]
 fn snow_gathers_where_the_wipers_turn() {
