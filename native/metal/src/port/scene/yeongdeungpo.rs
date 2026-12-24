@@ -122,15 +122,15 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         };
         (sidings().iter().map(reach).fold(edge, js::min) - road(active, s)) * c.dir
     };
-    // The gantries end outside the last siding with a wire, and outside all
-    // of them where these spread out.
+    // The gantries end outside the last siding with a wire, where the footing
+    // has room beside a train, and otherwise outside all of them.
     let post = |d: f64| {
         let (active, s) = place(d);
         let mut tracks: Vec<f64> = sidings().iter().filter(|t| t.reaches(s)).map(|t| t.side(s)).collect();
         tracks.push(road(8, s));
         tracks.sort_by(|a, b| b.total_cmp(a));
         let wired = sidings().iter().filter(|t| t.wired && t.reaches(s)).map(|t| t.side(s)).fold(road(8, s), js::min);
-        let gap = tracks.windows(2).find(|p| p[0] <= wired + 0.01 && p[0] - p[1] > 3.9);
+        let gap = tracks.windows(2).find(|p| p[0] <= wired + 0.01 && p[0] - p[1] > 4.3);
         (gap.map_or(tracks[tracks.len() - 1] - 3., |p| (p[0] + p[1]) / 2.) - road(active, s)) * c.dir
     };
     let shift = |d: f64| (left(d) + right(d)) * 0.5;
@@ -278,7 +278,9 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             track(&axis, &beside, t.wired, u, v);
             // The other ends run into a road or on into the map.
             let first = if c.dir > 0. { u } else { v };
-            if DEAD_ENDS.iter().any(|x| js::abs(x - t.from) < 2.) && place(first).1 - t.from < 1. {
+            // A stretch may also start just behind the buffer stop.
+            let ends = !t.reaches(place(first - 0.5 * c.dir).1);
+            if ends && DEAD_ENDS.iter().any(|x| js::abs(x - t.from) < 2.) {
                 buffer(b, first, axis(first), -c.dir);
             }
         }

@@ -680,6 +680,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     let gauge = rail_centre(c.line.train.gauge);
     let beam = beams(b);
     let stone = ballast(&b.kit);
+    let [from, to] = [(a - j.start) * c.dir, (z - j.start) * c.dir];
+    let [from, to] = [js::min(from, to), js::max(from, to)];
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
@@ -688,7 +690,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let last = nodes[i as usize];
             let t = (first.t + last.t) * 0.5;
             let d = j.start + c.dir * t;
-            if d < a || d >= z {
+            let part = [js::max(first.t, from), js::min(last.t, to)];
+            if part[1] - part[0] < 0.01 {
                 continue;
             }
             let u = first.p;
@@ -704,16 +707,25 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             if mate.is_some_and(|x| js::abs(x) < 0.05) {
                 continue;
             }
+            // The rails end with the stretch, where those of the next one
+            // and of the links start. The rest belongs to the stretch that
+            // holds its middle.
+            if !player {
+                let [f, g] = part.map(|t| (t - first.t) / (last.t - first.t));
+                for x in [-gauge, gauge] {
+                    beam(at(f, x, -0.085), at(g, x, -0.085), Mat::STEEL, 0.092, 0.142, 0x744f3b, 0.);
+                    beam(at(f, x, -0.012), at(g, x, -0.012), Mat::CHROME, 0.067, 0.027, 0xc6c6bb, 0.);
+                }
+            }
+            if d < a || d >= z {
+                continue;
+            }
             // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
             if !player {
                 slab(stone, 0., -0.345, 3.49, 0.18, 0xb6ada1);
-                for s in [-1., 1.] {
-                    slab(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
-                    slab(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
-                }
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;

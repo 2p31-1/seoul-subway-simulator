@@ -175,10 +175,12 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
         let step = (l.end() - l.start()) / count;
         for i in js::range(0., count) {
             let t = l.start() + i * step;
-            if !inside(t + step / 2.) {
+            // Cut at the ends of the stretch, where the next one goes on.
+            let [t, end] = [js::max(t, from), js::min(t + step, to)];
+            if end - t < 0.01 {
                 continue;
             }
-            let ends = [t, t + step].map(|t| (at(t), y.axes(at, t).1));
+            let ends = [t, end].map(|t| (at(t), y.axes(at, t).1));
             let line = |x: f64, h: f64| ends.map(|(p, right)| *p.clone().add_scaled_vector(right, x).add_scaled_vector(v3(0., 1., 0.), h));
             let strip = |key: Mat, x: f64, h: f64, w: f64, tall: f64, color: u32| {
                 let [u, v] = line(x, h);
