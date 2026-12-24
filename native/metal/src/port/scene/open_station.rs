@@ -91,6 +91,8 @@ use super::stop_guide::indicator_distance;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_station;
+use super::stations::street_face::StreetFace;
+use super::stations::yongsan_front::yongsan_front;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -3647,24 +3649,32 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     // East rotunda and west enclosed link bridge.
     let east = x - dir * 87.;
-    b.pole(Mat::STEEL, mid - 57. * dir, east, 18.85, 15.86, 38.4, 0x38556a);
-    for i in js::through(0., 9., 1.) {
-        b.pole(Mat::PAINT, mid - 57. * dir, east, i * 4.23, 16.09, 0.35, 0xbebfbc);
+    if !WEB_LOOK {
+        // Straight like the walls. The rotunda is 13 m before the middle of the platforms.
+        let level = |_: f64| 0.;
+        let face = StreetFace::new(b, mid - 13.3 * dir, x - dir * 83., -dir, &level).straight(mid);
+        yongsan_front(&face, 8.22 - face.level);
     }
-    b.pole(Mat::BASE, mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
-    b.pole(Mat::PAINT, mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
-    if let Some(store) = labels.store {
-        b.face(
-            store,
-            mid - 73.4 * dir,
-            east,
-            32.78,
-            14.1,
-            5.62,
-            if dir > 0. { 0. } else { PI },
-            WHITE,
-            0.,
-        );
+    if WEB_LOOK {
+        b.pole(Mat::STEEL, mid - 57. * dir, east, 18.85, 15.86, 38.4, 0x38556a);
+        for i in js::through(0., 9., 1.) {
+            b.pole(Mat::PAINT, mid - 57. * dir, east, i * 4.23, 16.09, 0.35, 0xbebfbc);
+        }
+        b.pole(Mat::BASE, mid - 57. * dir, east, 38.68, 16.4, 1.64, 0xcdcece);
+        b.pole(Mat::PAINT, mid - 57. * dir, east, 32.78, 16.23, 8.03, 0xeaa42d);
+        if let Some(store) = labels.store {
+            b.face(
+                store,
+                mid - 73.4 * dir,
+                east,
+                32.78,
+                14.1,
+                5.62,
+                if dir > 0. { 0. } else { PI },
+                WHITE,
+                0.,
+            );
+        }
     }
     for k in [-1., 1.] {
         let off = x + k * 75.;

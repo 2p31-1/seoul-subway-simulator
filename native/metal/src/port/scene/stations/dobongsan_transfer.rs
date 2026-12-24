@@ -1,8 +1,9 @@
 //! src/scene/stations/dobongsan-transfer.ts
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
-use crate::scene::geometry::Batch;
+use super::street_face::cut_letters;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::geometry::{Batch, HALF, UNITS, WHITE};
 
 // Line 1 side of Dobongsan. The two islands sit between the four mapped
 // tracks and run dead straight, so this uses world axes like the workshops in
@@ -24,8 +25,13 @@ type Span = [f64; 2];
 
 /// Returns the end of the passage from the Line 7 door.
 pub fn dobongsan_transfer(b: &Batch, ground: f64, door: Vector3, floor: f64) -> Vector3 {
+    station_over(b, ground + 0.62, Some((door, floor)))
+}
+/// The building over the tracks, with `rail` the level of Line 1. From Line 1
+/// itself (`seven` is empty) the islands and the way from Line 7 are left out:
+/// the course draws its own platforms.
+pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vector3 {
     let (sin, cos) = (js::sin(YAW), js::cos(YAW));
-    let rail = ground + 0.62;
     let at = |s: f64, u: f64, y: f64| v3(ORIGIN.0 + s * sin + u * cos, rail + y, ORIGIN.1 + s * cos - u * sin);
     // Limits are south, east and height; the box is centred between them.
     let part = |key: Mat, [s0, s1]: Span, [u0, u1]: Span, [y0, y1]: Span, color: u32| {
@@ -88,7 +94,7 @@ pub fn dobongsan_transfer(b: &Batch, ground: f64, door: Vector3, floor: f64) -> 
     };
 
     // Islands with long flat roofs, pale on top and blue along the edges.
-    for u in ISLANDS {
+    for u in ISLANDS.into_iter().filter(|_| seven.is_some()) {
         part(Mat::CEMENT, [-193., 17.], [u - 3.85, u + 3.85], [-0.5, 1.1], 0x8d8f8c);
         part(Mat::PAINT, [-193., 17.], [u - 3.88, u + 3.88], [0.98, 1.12], 0xc7c9c4);
         part(Mat::BASE, [-190., -52.], [u - 4.1, u + 4.1], [5.35, 5.6], PALE);
@@ -199,7 +205,30 @@ pub fn dobongsan_transfer(b: &Batch, ground: f64, door: Vector3, floor: f64) -> 
         }
     }
 
+    if !WEB_LOOK {
+        // Road side (#19919): the name on a grey wall over rows of louvres, and
+        // a stair tower of dark glass that stands above the roof.
+        part(Mat::BASE, [5., 28.], [-26.25, -25.95], [4.4, 8.4], WALL);
+        for y in js::upto(-0.2, 4.2, 0.42) {
+            part(Mat::BASE, [3., 28.], [-26.3, -26.05], [y, y + 0.16], PALE);
+        }
+        for s in js::through(3., 28., 5.) {
+            part(Mat::BASE, [s - 0.12, s + 0.12], [-26.05, -25.85], [-0.6, 4.4], 0x8d9294);
+        }
+        part(Mat::STEEL, [40.3, 44.1], [-24.3, -20.5], [11.6, 16.2], 0x2f5277);
+        for y in js::upto(11.8, 16.1, 0.62) {
+            part(Mat::BASE, [39.9, 44.5], [-24.7, -20.1], [y, y + 0.24], WALL);
+        }
+        part(Mat::BASE, [39.7, 44.7], [-24.9, -19.9], [16.2, 16.6], TRIM);
+        let name = cut_letters(b, "dobongsan-letters", [1024., 448.], &[("도봉산역", 0.32, 0.5, 0.1, 0x35589c), ("Dobongsan Station", 0.78, 0.22, 0.02, 0x35589c)]);
+        for i in 0..4 {
+            let p = at(17., -26.29 - 0.04 * i as f64, 6.5);
+            b.solid(&UNITS.plane, name, p.x, p.y, p.z, 7.8, 3.4, 1., WHITE, YAW - HALF);
+        }
+    }
+
     // Level passage from the Line 7 door, then a covered ramp to the concourse.
+    let Some((door, floor)) = seven else { return at(0., 0., 0.) };
     let s = (door.x - ORIGIN.0) * sin + (door.z - ORIGIN.1) * cos;
     let y = floor - rail;
     part(Mat::CEMENT, [s - 3.6, s + 3.4], [16., 20.6], [y - 0.4, y], DECK);

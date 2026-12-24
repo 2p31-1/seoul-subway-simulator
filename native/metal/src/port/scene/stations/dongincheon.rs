@@ -6,10 +6,12 @@
 //! first of them mapped one level up. Heights are estimates, read off against
 //! the doors, the canopies and the cars in the photographs.
 //! `u` runs away from Seoul, `x` from the middle of the four tracks to the right of a train to Incheon.
+use super::street_face::{StreetFace, cut_letters};
+use crate::canvas::{canvas_map, css};
 use crate::course::Platform;
 use crate::js;
-use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, HALF, WHITE};
+use crate::material::{Mat, Material, mat};
+use crate::scene::geometry::{Batch, HALF, PI, WHITE, random};
 use crate::scene::way::gap_at;
 
 pub const BRIDGE: Bridge = Bridge { from: -5.9, to: 0.3, left: -25.1, right: 13.4, soffit: 6.9, top: 11.1 };
@@ -165,5 +167,145 @@ pub fn draw_dongincheon(b: &Batch, st: &Platform, name: Option<Mat>) {
     for [u, x, y, w] in [[135., -57.7, LOW + 12.6, 4.8], [91., -45.5, LOW + 26.6, 4.]] {
         block(Mat::PAINT, u, x, y, w + 0.2, 0.3, w * 0.375 + 0.2, 0xc9cdcd);
         b.face(name, d(u), at(u, x - 0.18), y, w, w * 0.375, -k * HALF, WHITE, 0.);
+    }
+}
+
+/// North square, photograph 28230: the stair tower of exit 4 stands in front of
+/// the bank. Its face carries a steel picture of the first station house, and
+/// the side shows the concrete frame. A black guard's van stands under a roof
+/// to the left. The place along the bank and all sizes are estimates.
+pub fn dongincheon_north(f: &StreetFace) {
+    let b = f.b;
+    let (half, tall) = (4., 13.4);
+    let concrete = 0xb4b5b3;
+    f.slab(Mat::CEMENT, [-half, half], [-9., 0.], [3.6, tall], concrete);
+    f.slab(Mat::BASE, [-half - 0.1, half + 0.1], [-9., 0.12], [tall, tall + 0.35], 0xc3c4c1);
+    for x in [-half + 0.25, half - 0.25] {
+        f.slab(Mat::CEMENT, [x - 0.25, x + 0.25], [-9., 0.], [-1.2, 3.7], 0xa6a7a5);
+        f.slab(Mat::BASE, [x - 0.12, x + 0.12], [-0.4, 0.1], [tall, tall + 1.1], concrete);
+    }
+    f.slab(Mat::CEMENT, [-half, half], [-0.4, 0.], [2.9, 3.7], 0x8f918f);
+    f.slab(Mat::STEEL, [-half + 0.5, half - 0.5], [-3.4, -3.3], [-0.6, 2.9], 0x2a3033);
+    f.slab(Mat::GRANITE, [-half, half], [-3.3, 1.8], [-0.5, 0.04], 0x9a9891);
+    f.slab(Mat::CEMENT, [-0.4, 0.4], [-0.7, -0.05], [-0.6, 2.9], 0xb9bab6);
+    for x in [-2.3, 2.3] {
+        f.glazing([x - 1.2, x + 1.2], -0.3, [0.05, 2.75], [1.2, 2.7], 0x6e8f8c, 0x5f6d6c);
+    }
+    f.slab(Mat::DIM, [-half + 0.6, half - 0.6], [-3., -0.6], [2.8, 2.86], 0xf0eee2);
+    // White canopy with the name, on two round posts.
+    f.slab(Mat::PAINT, [-half - 0.5, half + 0.2], [-0.05, 1.7], [3.75, 4.75], 0xeef0f0);
+    for x in [-half - 0.2, half - 0.15] {
+        f.pole(Mat::PAINT, x, 1.4, [0., 3.75], 0.13, 0xe9ebeb);
+    }
+    let name = cut_letters(b, "dongincheon-north", [2048., 256.], &[("동인천역  Dongincheon Stn. 東仁川   4 출입구", 0.5, 0.62, 0., 0x20242a)]);
+    f.sign(name, -0.15, 1.72, 4.25, 7.9, 0.98);
+    for x in [-2.6, 0., 2.6] {
+        f.box_(Mat::LAMP, x, 0.9, 3.72, 0.3, 0.04, 0.3, 0xfff4da);
+    }
+    // Steel relief of the old house, some way in front of the wall.
+    let key = mat("dongincheon-relief");
+    if !b.kit.has(key) {
+        let map = canvas_map(1024., 448., |p, w, h| {
+            p.clear_rect(0., 0., w, h);
+            p.set_fill_style(css("#5d656b"));
+            p.fill_rect(w * 0.02, h * 0.34, w * 0.4, h * 0.66);
+            p.begin_path();
+            for (i, [x, y]) in [[0.42, 0.3], [0.6, 0.22], [0.97, 0.12], [0.97, 1.], [0.42, 1.]].into_iter().enumerate() {
+                if i == 0 { p.move_to(w * x, h * y) } else { p.line_to(w * x, h * y) }
+            }
+            p.fill();
+            // Bell turret.
+            p.fill_rect(w * 0.24, h * 0.12, w * 0.07, h * 0.24);
+            p.begin_path();
+            p.move_to(w * 0.225, h * 0.13);
+            p.line_to(w * 0.275, 0.);
+            p.line_to(w * 0.325, h * 0.13);
+            p.fill();
+            let light = |x: f64, y: f64, u: f64, v: f64, round: bool| {
+                p.set_fill_style(css("#aab1b4"));
+                p.fill_rect(w * x, h * y, w * u, h * v);
+                if round {
+                    p.begin_path();
+                    p.arc(w * (x + u / 2.), h * y, w * u / 2., PI, 2. * PI);
+                    p.fill();
+                }
+                p.set_stroke_style(css("#3f474c"));
+                p.set_line_width(5.);
+                p.stroke_rect(w * x, h * y, w * u, h * v);
+                p.fill_rect(0., 0., 0., 0.);
+            };
+            light(0.235, 0.46, 0.09, 0.4, true);
+            for x in [0.06, 0.14, 0.35] {
+                light(x, 0.52, 0.05, 0.28, false);
+            }
+            for x in [0.47, 0.57, 0.67, 0.77, 0.87] {
+                light(x, 0.44, 0.06, 0.34, true);
+            }
+        });
+        b.kit.set("dongincheon-relief", Material { map: Some(std::sync::Arc::new(map)), alpha_test: 0.5, roughness: 0.5, ..Material::standard() });
+    }
+    b.own_sign(key);
+    f.letters(key, -0.4, 0.42, 6.3, 6.9, 3., 0.1);
+    for (x, h) in [(1.5, 1.5), (2.2, 1.35), (2.9, 1.6)] {
+        f.pole(Mat::PAINT, x, 0.7, [4.75, 4.75 + h * 0.8], 0.17, 0x4a5054);
+        f.pole(Mat::PAINT, x, 0.7, [4.75 + h * 0.82, 4.75 + h], 0.1, 0x4a5054);
+    }
+    let old = cut_letters(b, "dongincheon-old-name", [768., 256.], &[("동인천역 최초의 역명", 0.3, 0.26, 0.05, 0x3c4043), ("축현역", 0.72, 0.36, 0.25, 0x3c4043)]);
+    f.sign(old, 1.9, 0.02, 11.7, 3.2, 1.07);
+    // Frame of the side walls: a deep rib at each landing, three thin uprights.
+    for o in [-1., 1.] {
+        let x = o * half;
+        for y in [5.4, 8.3, 11.2] {
+            f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.75] } else { [x - 0.75, x] }, [-8.6, -0.6], [y - 0.3, y + 0.3], 0xc0c1be);
+        }
+        for v in [-8.4, -4.6, -0.8] {
+            f.slab(Mat::CEMENT, if o > 0. { [x, x + 0.42] } else { [x - 0.42, x] }, [v - 0.2, v + 0.2], [3.4, 12.6], 0xaaaba8);
+        }
+    }
+    // Hedge and fence along the foot of the bank.
+    for [a, z] in [[-34., -6.2], [6., 34.]] {
+        let rng = random(160. + a);
+        for x in js::upto(a, z, 0.9) {
+            if !f.free(x, 1., 1.) {
+                continue;
+            }
+            let y = f.ground(x, 1.);
+            f.box_(Mat::BASE, x, 0.6, y + 0.42, 0.95, 0.75 + rng.next() * 0.16, 0.9, [0x4c6238, 0x566c3e, 0x445933][(rng.next() * 3.) as usize]);
+            f.box_(Mat::PAINT, x, 1.35, y + 0.5, 0.05, 1., 0.05, 0x5b4638);
+            for h in [0.35, 0.8] {
+                f.box_(Mat::PAINT, x + 0.45, 1.35, y + h, 0.9, 0.05, 0.05, 0x5b4638);
+            }
+        }
+    }
+    // The van and its roof.
+    let (m, v) = (-17., 3.4);
+    if f.free(m, v, 4.) {
+        let y = f.ground(m, v);
+        f.slab(Mat::BED, [m - 5.4, m + 5.4], [v - 1.7, v + 1.7], [y - 0.4, y + 0.16], 0x9a948a);
+        for u in [-0.72, 0.72] {
+            f.slab(Mat::STEEL, [m - 5.4, m + 5.4], [v + u - 0.04, v + u + 0.04], [y + 0.16, y + 0.32], 0x6d5a4d);
+            for x in [-2.9, 2.9] {
+                f.box_(Mat::STEEL, m + x, v + u, y + 0.68, 0.76, 0.76, 0.12, 0x24272a);
+            }
+        }
+        f.slab(Mat::PAINT, [m - 4.2, m + 4.2], [v - 1.25, v + 1.25], [y + 0.95, y + 1.15], 0x1f2224);
+        f.slab(Mat::PAINT, [m - 2.9, m + 2.9], [v - 1.25, v + 1.25], [y + 1.15, y + 3.1], 0x282c2f);
+        f.slab(Mat::PAINT, [m - 4.2, m + 4.2], [v - 1.4, v + 1.4], [y + 3.1, y + 3.22], 0x1f2224);
+        f.slab(Mat::PAINT, [m - 0.9, m + 0.9], [v - 1.0, v + 1.0], [y + 3.22, y + 3.8], 0x282c2f);
+        for x in [-2., 0., 2.] {
+            f.slab(Mat::STEEL, [m + x - 0.4, m + x + 0.4], [v + 1.25, v + 1.27], [y + 2., y + 2.7], 0x55666c);
+        }
+        for x in [-4.1, 4.1] {
+            for u in [-1.2, 1.2] {
+                f.rod([m + x, v + u, y + 1.1], [m + x, v + u, y + 3.1], 0.03, 0x3a3f42);
+            }
+            f.rod([m + x, v - 1.2, y + 2.], [m + x, v + 1.2, y + 2.], 0.03, 0x3a3f42);
+        }
+        for x in [-5.2, 0., 5.2] {
+            for u in [-1.9, 1.9] {
+                f.box_(Mat::PAINT, m + x, v + u, y + 2.3, 0.14, 4.6, 0.14, 0x757c7e);
+            }
+        }
+        f.quad(Mat::STEEL, [[m - 6., v + 2.5, y + 4.75], [m + 6., v + 2.5, y + 4.75], [m + 6., v - 2.3, y + 4.5], [m - 6., v - 2.3, y + 4.5]], 0x9aa1a2, 1.);
     }
 }

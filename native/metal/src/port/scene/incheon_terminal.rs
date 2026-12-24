@@ -5,13 +5,15 @@ use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Bench, station_doors};
 use crate::scene::platform_finish::OPEN_PAVING;
 use crate::scene::signs::Signs;
+use crate::scene::stations::incheon_front::incheon_front;
+use crate::scene::stations::street_face::StreetFace;
 use crate::scene::turnout::{Axis, junction};
 use crate::scene::way::rails;
 use crate::seoul::track_spacing::spacing;
@@ -282,7 +284,14 @@ fn concourse(b: &Batch, g: &Layout, f: f64, labels: &Signs) {
         }
     };
     building(94., 133., -17., -3.5, 5.75);
-    building(133., 191., -11., 1.18, 6.1);
+    if WEB_LOOK {
+        building(133., 191., -11., 1.18, 6.1);
+    } else {
+        // The house itself, with the annex and the low row to the south of it.
+        building(133., 163., -10.6, 1.18, 6.7);
+        building(163., 173., -8., 1.18, 5.4);
+        incheon_front(&StreetFace::new(b, at(148.), x(-11.), -dir, &|_| 0.));
+    }
     for u in [98., 109., 119.] {
         b.box_(Mat::STEEL, at(u), x(-3.39), f + 1.66, 0.104, 1.13, 3.18, METAL);
         for i in js::range_to(-1., 1.) {
@@ -317,7 +326,9 @@ fn concourse(b: &Batch, g: &Layout, f: f64, labels: &Signs) {
     let name = panel(b, 0.);
     b.face(name, at(93.91), x(-8.), f + 2.11, 6.63, 1.244, face, 0xffffff, 0.);
     b.face(name, at(132.81), x(-1.1), f + 4.61, 4.5, 0.844, face, 0xffffff, 0.);
-    b.face(name, at(162.), x(-11.06), f + 4.52, 8.2, 1.54, -dir * HALF, 0xffffff, 0.);
+    if WEB_LOOK {
+        b.face(name, at(162.), x(-11.06), f + 4.52, 8.2, 1.54, -dir * HALF, 0xffffff, 0.);
+    }
     for u in [145., 162., 179.] {
         b.box_(Mat::BASE, at(u), x(1.28), f + 1.71, 0.15, 2.14, 3.45, METAL);
         b.face(

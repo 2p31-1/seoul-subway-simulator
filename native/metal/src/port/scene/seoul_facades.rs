@@ -20,7 +20,7 @@ use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarde
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use crate::texture::Texture;
 use std::sync::{Arc, LazyLock};
@@ -631,6 +631,11 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 
 /// The platform scene builds the iris garden's visitor centre and the
 /// Line 1 concourse at Dobongsan.
+/// The bus deck of Songnae, the store beside Anyang, and the hall and the
+/// Line 7 shed at Dobongsan.
+const K1_FRONTS: [(f64, f64); 4] = [(-19839., 8664.), (-4930., 18145.), (6057., -13707.), (6032., -13634.)];
+/// Rotunda, canopy and both blocks of the mall in front of Yongsan.
+const YONGSAN: [(f64, f64); 4] = [(-1112., 4077.), (-1124., 4106.), (-1071., 4033.), (-1179., 4124.)];
 const DOBONGSAN: [(f64, f64); 2] = [(6117., -13712.), (6032., -13634.)];
 
 /// One quad of a facade: bottom edge, heights, sheet and its texture window.
@@ -882,6 +887,10 @@ impl SeoulBlocks {
             return;
         }
         if code.starts_with("K1") && gyeongin_hall_row(x, z) {
+            return;
+        }
+        // Fronts that only the app draws.
+        if !WEB_LOOK && (code.starts_with("K1") && at(&K1_FRONTS) || (code.starts_with("K1") || code.starts_with("Kc")) && at(&YONGSAN)) {
             return;
         }
         if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM) || at(&DOBONGSAN)) || code == "K8" && at(&[NAMWIRYE]) {
