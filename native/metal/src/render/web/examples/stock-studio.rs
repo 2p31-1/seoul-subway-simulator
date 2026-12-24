@@ -75,6 +75,9 @@ fn main() -> Result<(), String> {
                 "eum" => IntercityKind::Eum,
                 "cheongryong" => IntercityKind::Cheongryong,
                 "itx" => IntercityKind::Itx,
+                "srt" => IntercityKind::Srt,
+                "cheongchun" => IntercityKind::Cheongchun,
+                "maeum" => IntercityKind::Maeum,
                 _ => IntercityKind::Mugunghwa,
             };
             let start = std::time::Instant::now();
@@ -100,7 +103,7 @@ fn main() -> Result<(), String> {
                 if let Some((id, cars)) = &detail {
                     renderer.set_transform(*id, i + 1, &pose);
                     let open = std::env::var("DOORS").is_ok() as u8 as f64;
-                    for (node, local) in cars[i].doors([open, 0.]).into_iter().flatten() {
+                    for (node, local) in cars[i].opened([open, 0.]) {
                         renderer.set_transform(*id, node, &local);
                     }
                 }
