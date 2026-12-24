@@ -867,7 +867,7 @@ impl RailWorld {
         self.work.pending()
     }
     /// The people on the sidewalks, tile by tile.
-    #[cfg(any(test, feature = "oracle"))]
+    #[cfg(any(test, feature = "oracle", feature = "captures"))]
     pub fn walkers(&self) -> impl Iterator<Item = &[super::street_walkers::Walker]> {
         self.ground.walkers()
     }

@@ -1,6 +1,6 @@
 //! 사람을 가까이서 보는 개발용 캡처. 한 역에서 자리를 바꿔 가며 여러 장을 그린다.
 //!
-//! `cargo run --release -p seoul-render --features oracle --example people -- <계통> <역> <1|-1> <시각> <폴더> <장면>...`
+//! `cargo run --release -p seoul-render --features captures --example people -- <계통> <역> <1|-1> <시각> <폴더> <장면>...`
 //!
 //! 장면은 `이름=종류:수,수...`이고 끝에 `@초`를 붙이면 그만큼 운행을 돌린 뒤 찍는다. 초는 앞 장면보다 늦어야 한다.
 //! - `seat:오른쪽,위[,화각]`: 앉은 자리에서 본다. 각도는 도.
@@ -66,6 +66,8 @@ fn main() -> Result<(), String> {
             if !world.view.flying() {
                 world.switch_to(&game.sim, View::Free, renderer);
             }
+            // 앱의 --capture로 같은 자리를 찍을 때 쓴다.
+            println!("앱 --eye {:.3},{:.3},{:.3} --look-at {:.3},{:.3},{:.3}", eye.x, eye.y, eye.z, target.x, target.y, target.z);
             world.stand(&game.sim, Some(Stand::World { eye, target }), 0., 0., Some(fov.copied().unwrap_or(48.)));
         };
         if kind != "row" {

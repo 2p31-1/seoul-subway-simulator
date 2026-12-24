@@ -13,6 +13,8 @@ path = "lib.rs"
 [features]
 # Comparison with the web, for tests and the tools in examples/.
 oracle = []
+# What the capture tools read of a scene that otherwise looks as in the game.
+captures = []
 
 [[example]]
 name = "bridge-swap"

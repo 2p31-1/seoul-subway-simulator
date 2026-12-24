@@ -73,7 +73,7 @@ impl Walker {
 }
 impl Walker {
     /// Both ends of the stretch, for a capture among them.
-    #[cfg(feature = "oracle")]
+    #[cfg(any(feature = "oracle", feature = "captures"))]
     pub fn way(&self) -> ([Vector3; 2], f64) {
         ([self.a, self.b], self.rank)
     }
