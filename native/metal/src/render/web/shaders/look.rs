@@ -55,13 +55,47 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        // 녹은 레일이 앉는 자리마다 좁게 진다(경춘선 xd6NO3G6Lh8의 1374, 1392, 1551초, 경강선 y1SC3C0GhiI의
+        // 2400초). 분기기의 침목은 두 선로에 걸쳐 길다. 길어진 만큼 자리를 벌려 레일 넷에 맞춘다.
+        "weathered-sleeper" => {
+            let vertex = swap(&source.vertex, "vTie.x*=length(instanceMatrix[0].xyz);", "vTie.x*=length(instanceMatrix[0].xyz);vTieSpread=max(length(instanceMatrix[0].xyz)-2.47,0.)*.5;");
+            let vertex = swap(&vertex, "vTiePatch=vec3(0.);", "vTiePatch=vec3(0.);vTieSpread=0.;");
+            let text = swap(
+                &source.fragment,
+                "float distanceToSeat=abs(abs(vTie.x)-.751);",
+                "float distanceToSeat=min(abs(abs(vTie.x)-.751-vTieSpread),abs(abs(vTie.x)-abs(.751-vTieSpread)));",
+            );
+            let text = swap(&text, "distanceToSeat+.21*(pore-.2)+.46*(dust-.2)", "distanceToSeat+.10*(pore-.2)+.20*(dust-.2)");
+            let text = swap(&text, "smoothstep(.08,.47,bleed)", "smoothstep(.07,.27,bleed)");
+            let text = swap(&text, "smoothstep(.04,.38,abs(vTie.x)+", "smoothstep(.04,.38,abs(abs(vTie.x)-vTieSpread)+");
+            Source { vertex: format!("varying float vTieSpread;\n{vertex}").into(), fragment: format!("varying float vTieSpread;\n{text}").into(), ..source }
+        }
         "seoul-terrain" => Source { fragment: ground(&source.fragment).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
+        "rail-v3-glass" => Source { fragment: frost(&source.fragment).into(), ..source },
         _ => source,
     }
+}
+
+/// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
+/// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
+fn frost(text: &Arc<str>) -> String {
+    let dots = "    outgoingLight=mix(outgoingLight,vec3(.75,.758,.72),clamp(.13+.80*dots+lower,.0,.96));";
+    swap(
+        text,
+        dots,
+        &format!(
+            "{dots}
+    if(vRail.w>15.5){{
+      float low=1.0-smoothstep(.22,.46,vHeight);
+      outgoingLight=diffuseColor.rgb*(.66-.17*low)*mix(.06,1.0,railPower.x)+totalDiffuse*.16+reflection*.25;
+      diffuseColor.a=clamp(.70+.14*low+graze*.15,.0,.95);
+    }}"
+        ),
+    )
 }
 
 /// 건물로 분류된 16 m 칸에도 마당의 나무, 학교 언덕, 단지의 잔디가 섞여 있다. 위성 영상의 초록과
@@ -223,8 +257,35 @@ mod tests {
     }
 
     #[test]
+    fn seat_ends_have_frosted_glass() {
+        let glass = patched("MeshStandardMaterial", "rail-v3-glass").unwrap();
+        assert!(glass.fragment.contains("vRail.w>15.5"));
+    }
+
+    #[test]
     fn green_ground_is_not_paved() {
         let ground = patched("MeshStandardMaterial", "seoul-terrain").unwrap();
         assert!(ground.fragment.contains("urban*=1.-verge;"));
+    }
+
+    #[test]
+    fn rust_follows_every_rail_and_translates() {
+        use crate::{program::{Lights, Params}, translate};
+        for (kind, name, seen) in [("MeshStandardMaterial", "weathered-sleeper", "vTieSpread")] {
+            let lit = kind == "MeshStandardMaterial";
+            let p = Params {
+                kind: kind.into(),
+                instancing: true,
+                instance_color: true,
+                normals: true,
+                fog: lit,
+                opaque: lit,
+                lights: if lit { Lights { hemisphere: 1, ..Lights::default() } } else { Lights::default() },
+                ..Params::default()
+            };
+            let source = patched(kind, name).unwrap();
+            assert!(source.vertex.contains(seen) && source.fragment.contains(seen), "{name}");
+            translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
     }
 }
