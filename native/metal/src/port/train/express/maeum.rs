@@ -2274,7 +2274,9 @@ fn cab_controls(model: &mut Model, car: &mut Car, parent: usize, i: usize, light
             _ => (-0.761 * js::PI, -1.48 * js::PI),
         };
         let at = |r: f64| [r * t.cos(), r * t.sin(), 0.];
-        m.rod(f, c, at(-0.012), at(length), 0.0032, 7., 0.0013, true);
+        // 복침 회전면의 법선 거리는 4.699 mm다. 뿌리 둘의 반지름 합을 4.4 mm로 둔다.
+        let root = if name == "speed" { 0.0032 } else { 0.0022 };
+        m.rod(f, c, at(-0.012), at(length), root, 7., 0.0013, true);
         m.rod(STEEL, FRAME, [0., 0., -0.001], [0., 0., 0.002], 0.007, 10., 0.006, true);
         install(name, parent, pose(origin, pitch), Motion::Turn([0., 0., 1.], sweep), m);
     }
@@ -3177,6 +3179,25 @@ mod tests {
             let dz = brake[14] - main[14];
             assert!((dz - 0.005).abs() < 1e-9);
             assert!((dz * main[10] - 0.004699).abs() < 1e-6);
+            // 두 마디 모두 로컬 Z축 회전이므로 모든 입력에서 바늘과 허브 전체의
+            // 축 방향 범위가 불변이다. 양쪽 끝과 중심에서만 검사하면 중간 교차를 놓친다.
+            let axial_range = |node: usize| {
+                let mut lo = f64::INFINITY;
+                let mut hi = f64::NEG_INFINITY;
+                for draw in car.near.iter().map(|&k| &detail.model.draws[k]).filter(|d| d.node == node) {
+                    let Shape::Coach(g) = &draw.shape else { panic!() };
+                    for v in &g.vertices {
+                        let z = f64::from(v.position[2]);
+                        lo = lo.min(z);
+                        hi = hi.max(z);
+                    }
+                }
+                assert!(lo < 0. && hi > 0. && lo >= -0.00220001 && hi <= 0.00220001);
+                (lo, hi)
+            };
+            let (_, main_front) = axial_range(find("pressure_main").2);
+            let (brake_back, _) = axial_range(find("pressure_brake").2);
+            assert!(dz * main[10] + brake_back - main_front > 0.0002989);
         }
     }
 
