@@ -337,7 +337,8 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
 
 // The glass lobby of exit 1 stands at the road-side corner of the hall and
 // carries the station name in free letters. Its place, size and colours are
-// read from Commons photos of 2018 and earlier, not from a survey.
+// read from Commons photos of 2018 and earlier. The end of the hall it stands
+// at follows exit 1 (node 5021795168) and the outline 226245410 of the map.
 /// Strokes of the three letters, as [q, y, width, height].
 const LETTERS: [&[[f64; 4]]; 3] = [
     // 개
@@ -364,7 +365,9 @@ const LETTERS: [&[[f64; 4]]; 3] = [
 const ROUNDS: [Option<[f64; 3]>; 3] = [None, Some([-0.25, 0.17, 0.3]), Some([-0.24, 0.48, 0.39])];
 fn lobby(b: &Batch, st: &Platform, c: f64) {
     let dir = b.course.dir;
-    let at = |t: f64| st.d + dir * t;
+    // It closes the far end of the hall, away from Gimpo Airport: the map has
+    // exit 1 134 m behind the stopping point.
+    let at = |t: f64| st.d - dir * (162. + t);
     let x = |q: f64| c - dir * q;
     let near = -16.4;
     let wide = 12.6;
@@ -399,12 +402,12 @@ fn lobby(b: &Batch, st: &Platform, c: f64) {
     b.box_(Mat::PAINT, at(front + 5.84), x(mid), 3.95, 3.4, 0.5, 0.06, 0x2b2d30);
     // The road-side eaves of the hall carry the same blue.
     b.box_(Mat::PAINT, at(-81.), x(-16.3), 14.3, 0.34, 0.72, 97.2, blue);
-    // The letters face the arriving train, so they read against q.
+    // The letters face away from the platforms and read along q.
     let scale = 1.16;
     for (i, (strokes, round)) in LETTERS.iter().zip(ROUNDS).enumerate() {
-        let centre = mid - (i as f64 - 1.) * 3.7;
+        let centre = mid + (i as f64 - 1.) * 3.7;
         for &[q, y, w, h] in *strokes {
-            b.box_(Mat::BASE, at(front + 0.42), x(centre - q * scale), 15.2 + y * scale, w * scale, h * scale, 0.2, IVORY);
+            b.box_(Mat::BASE, at(front + 0.42), x(centre + q * scale), 15.2 + y * scale, w * scale, h * scale, 0.2, IVORY);
         }
         let Some([q, y, r]) = round else { continue };
         for j in js::range(0., 10.) {
@@ -412,7 +415,7 @@ fn lobby(b: &Batch, st: &Platform, c: f64) {
             b.box_r(
                 Mat::BASE,
                 at(front + 0.42),
-                x(centre - (q + r * js::cos(e)) * scale),
+                x(centre + (q + r * js::cos(e)) * scale),
                 15.2 + (y + r * js::sin(e)) * scale,
                 0.17 * scale,
                 2.1 * r * js::tan(PI / 10.) * scale,
@@ -420,7 +423,7 @@ fn lobby(b: &Batch, st: &Platform, c: f64) {
                 IVORY,
                 0.,
                 0.,
-                dir * e,
+                -dir * e,
             );
         }
     }

@@ -1038,13 +1038,15 @@ impl Core {
             return;
         }
         let holes: Vec<_> = self.pits().iter().map(|p| Hole { from: p.from, to: p.to, left: p.x - p.half, right: p.x + p.half }).collect();
-        let floors: Vec<_> = self.aprons.borrow().iter().map(|p| Floor { left: p.left, right: p.right, a: f64::NEG_INFINITY, z: f64::INFINITY }).collect();
+        // From one end wall to the other, or the images hang over the track bed beyond.
+        let (a, z) = (self.a + 0.15, self.z - 0.15);
+        let floors: Vec<_> = self.aprons.borrow().iter().map(|p| Floor { left: p.left, right: p.right, a, z }).collect();
         mirror_lamps(&self.batch, &lamps, &floors, self.floor, self.shine(), &holes);
     }
     /// How clearly the stone shows the lamps, from the photographs of each line.
     fn shine(&self) -> f64 {
         let (code, id) = (&*self.c.line.code, &*self.st.stop.code);
-        if let Some(own) = floor_hue::slate_shine(code, id) {
+        if let Some(own) = floor_hue::own_shine(code, id) {
             return own;
         }
         // Line 9 shows crisp lines of light too: photos 233, 28553, 30203 and 23480.

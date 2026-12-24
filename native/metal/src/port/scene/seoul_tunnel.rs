@@ -1,4 +1,5 @@
 //! src/scene/seoul-tunnel.ts
+use super::stations::gayang_shaft::{beside, end_shafts, pierced, stretches};
 use super::stations::ui_tunnel::ui_tunnel;
 use super::bores::{BoreForm, bore_form, low_fittings, northern_kg, wall_fittings};
 use super::incheon2_track::slab_line;
@@ -460,7 +461,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     };
     let vault = vault(c);
     let profile = tunnel_profile(shape, wall, roof, cy, &vault);
-    let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+    let shafts = if boxed { end_shafts(c, a, z) } else { vec![] };
     let lining = if nine {
         0xc1beb4
     } else if slab_line(c) {
@@ -470,7 +471,20 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     } else {
         0xaaa7a0
     };
-    b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, a, z, &profile, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
+    let line = |u: f64, v: f64, points: &[ProfilePoint]| {
+        let lit = Sweep { shift: Some(&centre), lum: Some(&illumination), stretch: Some(&width), ..Default::default() };
+        b.sweep_with(if shield { Mat::LINER } else { Mat::CEMENT }, u, v, points, lining, 4.8, if low.is_some() { 2. } else { 1.5 }, lit);
+    };
+    if shafts.is_empty() {
+        line(a, z, &profile);
+    } else {
+        stretches(&shafts, a, z, |u, v, across| {
+            let d = (u + v) / 2.;
+            for part in pierced(&profile, across, |x| (x - centre(d)) / width(d)) {
+                line(u, v, &part);
+            }
+        });
+    }
     let floor = [P(-wall, -0.38), P(wall, -0.38)];
     b.sweep_with(Mat::BED, a, z, &floor, 0x454648, 3., 1.5, Sweep { shift: Some(&centre), stretch: Some(&width), ..Default::default() });
     if nine {
@@ -562,7 +576,14 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
                 b.box_(Mat::CEMENT, d, x, 0.04, 0.43, 0.61, length + 0.09, 0x646460);
             }
             if nine {
-                b.box_(Mat::CEMENT, d, x, roof - 0.23, span * 2. - 0.18, 0.48, 0.55, 0x96948e);
+                let over: Vec<_> = shafts.iter().copied().filter(|s| d > s.a - 0.3 && d < s.z + 0.3).collect();
+                if over.is_empty() {
+                    b.box_(Mat::CEMENT, d, x, roof - 0.23, span * 2. - 0.18, 0.48, 0.55, 0x96948e);
+                } else {
+                    for [l, r] in beside(&over, x - span + 0.09, x + span - 0.09) {
+                        b.box_(Mat::CEMENT, d, (l + r) / 2., roof - 0.23, r - l, 0.48, 0.55, 0x96948e);
+                    }
+                }
                 for sign in [-1., 1.] {
                     b.box_(Mat::CEMENT, d, x + sign * (span - 0.11), roof * 0.5, 0.24, roof, 0.52, 0xa3a096);
                     b.box_r(Mat::CEMENT, d, x + sign * (span - 0.47), roof - 0.67, 0.94, 0.32, 0.54, 0x96948e, 0., 0., -sign * 0.75);

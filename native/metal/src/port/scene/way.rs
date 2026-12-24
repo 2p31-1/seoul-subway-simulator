@@ -59,7 +59,7 @@ use super::stations::chowol_viaduct::{stay_towers, viaduct_rail};
 use super::stations::gonjiam_works::gonjiam_works;
 use super::stations::gwanggyo::gwanggyo_hoops;
 use super::stations::road_boxes::road_box;
-use super::tunnel_links::draw_open_links;
+use super::tunnel_links::{draw_open_links, nine_bearers};
 use super::stations::yeoju_yard::{yeoju_side, yeoju_yard};
 use super::heungseon_wood::heungseon_wood;
 use super::jayang_hood::{draw_jayang_hood, hood_support};
@@ -835,6 +835,7 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
         let along = Sweep { shift: Some(x0), lum: Some(&pat), banked: true, ..Sweep::default() };
         b.sweep_with(Mat::CEMENT, a, z, &bed, 0x8d8b85, 3., 2.5, along);
     }
+    let borne = nine_bearers(c, a, z);
     let rng = random(js::round(a * 112.));
     interval(
         a,
@@ -875,7 +876,9 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             if t.code == "Kk" && extra == 0. {
                 return plinth(b, d, x, g, roll, !second);
             }
-            if slab && extra == 0. {
+            if borne(d, x) {
+                // Its rails rest on the bearers of a turnout.
+            } else if slab && extra == 0. {
                 for side in [-1., 1.] {
                     b.box_r(Mat::CEMENT, d, x + side * g, -0.205, 0.7, 0.1, 0.3, 0xa39e90, 0., 0., roll);
                 }
