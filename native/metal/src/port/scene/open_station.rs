@@ -254,7 +254,10 @@ pub fn station_doors(
     // Yongsan, Wangsimni, Jungnang and Sangbong show no clear photograph.
     let split = jungang
         && matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..])
-        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120");
+        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K328");
+    // Whole panes with a red band on the emergency exits only. Yadang opened
+    // later than its neighbours and has them too (30743).
+    let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";
     let header_trim = if gtx {
         Some(0xb36fae)
     } else if shin {
@@ -580,7 +583,7 @@ pub fn station_doors(
                 campus_pane(b, d, pane, s, f, l);
                 continue;
             }
-            if hongdae {
+            if whole {
                 // Smoked panes stay plain but for the emergency exit, one to a bay:
                 // a red band with yellow words in the middle (205, 559, 30597).
                 if j == 0. && l > 0.7 {
@@ -795,8 +798,8 @@ pub fn station_doors(
                     leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
             } else {
-                // The leaves carry no band from Hyochang Park to Gajwa (205, 5245).
-                if !hongdae {
+                // The leaves carry no band from Hyochang Park to Gajwa or at Yadang (205, 5245, 30743).
+                if !whole {
                     leaf.box_(
                         Mat::PAINT,
                         mid,
