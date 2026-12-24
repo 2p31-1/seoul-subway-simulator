@@ -2,7 +2,9 @@
 use crate::scene::ballast::ballast;
 use super::geometry::{Batch, random};
 use super::han::{han_layout, han_siding};
-use super::other_lines::{YONGSAN_FAN, apart, line_one};
+use super::other_lines::{YONGSAN_FAN, apart, line_one, partners};
+use super::way::gap_at;
+use crate::seoul::map::l1::trunk_of;
 use super::wayside::{cross_section, on_road, road_axes};
 use super::yongsan_north_yard::yongsan_north_axes;
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
@@ -56,11 +58,62 @@ fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(Mat, f64, f64, 
     }
 }
 
+/// 이 모형의 네 선로. 한 지도에서는 두 노선의 실제 차선을 그대로 따라, 어느 노선에서 보아도 같은 자리다.
+fn junction(c: &Course) -> Option<Junction> {
+    struct Laid(Option<Junction>);
+    if !apart("Kc", "K1", "용산") {
+        return yongsan_tracks(c);
+    }
+    c.memo.peek(|| Laid(yongsan_tracks(c).map(|hub| on_lanes(c, &hub)))).0.clone()
+}
+fn on_lanes(c: &Course, hub: &Junction) -> Junction {
+    let (one, commuter) = if c.line.code == "Kc" {
+        (line_one(c).map(|line| &**line), Some(c.track.lane.as_ref().map_or(c, |lane| &*lane.course)))
+    } else {
+        let one = trunk_of(c);
+        let other = one.and_then(|one| partners(one, "용산").into_iter().find(|(o, _)| o.line.code == "Kc"));
+        (one, other.map(|(o, _)| &**o))
+    };
+    let lay = |r: &YongsanTrack, line: Option<&Course>, up: bool| {
+        let Some((line, hall)) = line.and_then(|line| Some((line, line.stations.iter().find(|s| s.stop.name == "용산")?.d))) else {
+            return r.clone();
+        };
+        r.on_lane(|p| {
+            let mut d = hall + p.s * line.dir;
+            let mut x = 0.;
+            for _ in 0..12 {
+                let side = if up { gap_at(line, d) * line.layout_sign(d) } else { 0. };
+                let q = line.place(d, side, 0.);
+                let along = (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+                x = (q.z - p.z) * p.dx - (q.x - p.x) * p.dz;
+                d -= along * line.dir;
+                if js::abs(along) < 1e-4 {
+                    break;
+                }
+            }
+            x
+        })
+    };
+    Junction {
+        down: lay(&hub.down, commuter, false),
+        up: lay(&hub.up, commuter, true),
+        one_down: lay(&hub.one_down, one, false),
+        one_up: lay(&hub.one_up, one, true),
+        ..hub.clone()
+    }
+}
+
 // The station fan in Line 1 is centred on the chosen running pair. Join
 // its easternmost two faces exactly at the split in way.ts. Keep the
 // original survey alignment all the way to the last possible KTX car.
 fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, YongsanTrack) {
     let c = &part.b.course;
+    // 한 지도에서는 두 선로가 이미 제 차선에 있다. 연결선은 그 상행에 합친다.
+    if apart("Kc", "K1", "용산") {
+        let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { r.until(YONGSAN_FAN) };
+        let survey = yongsan_tracks(c).map_or_else(|| hub.up.clone(), |raw| raw.up);
+        return (end(&hub.down), end(&hub.up), hub.ktx.ladder(-193., &survey, &hub.up));
+    }
     if part.hi <= -310. {
         return (hub.down.clone(), hub.up.clone(), hub.ktx.clone());
     }
@@ -367,7 +420,7 @@ fn equipment(part: &Part, hub: &Junction) {
 
 pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let c = &b.course;
-    let Some(hub) = &yongsan_tracks(c) else { return };
+    let Some(hub) = &junction(c) else { return };
     if a >= hub.to || z <= hub.from {
         return;
     }
@@ -389,8 +442,9 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     tracks(part, ktx, -1, false, true);
     tracks(part, &hub.spur, 1, false, true);
     if commuter && !(ends && lo >= YONGSAN_FAN) {
-        tracks(part, &hub.one_down, 0, false, false);
-        tracks(part, &hub.one_up, 0, false, false);
+        let end = |r: &YongsanTrack| if ends { r.until(YONGSAN_FAN) } else { r.clone() };
+        tracks(part, &end(&hub.one_down), 0, false, false);
+        tracks(part, &end(&hub.one_up), 0, false, false);
         portals(part, &hub.one_down, -1279., if ends { YONGSAN_FAN } else { -160. }, Some(&hub.one_up), true);
     }
     portals(part, &hub.down, -951., -426., Some(&hub.up), false);
@@ -405,9 +459,10 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
 /// The roads of the other line that this model and `yongsan_yard_beside` draw at `d`:
 /// distance to the right of the player's rails and height over them.
 pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
-    let Some(hub) = yongsan_tracks(c).filter(|_| apart("Kc", "K1", "용산")) else { return vec![] };
+    let Some(hub) = junction(c).filter(|_| apart("Kc", "K1", "용산")) else { return vec![] };
     let s = (d - hub.yongsan) * c.dir;
-    if !(-1000. ..YONGSAN_FAN).contains(&s) {
+    // 비스듬히 달리는 두 노선은 역에서 잰 거리가 몇 미터 다르다. 끝은 선로마다 제 거리로 자른다.
+    if !(-1000. ..YONGSAN_FAN + 20.).contains(&s) {
         return vec![];
     }
     let own = c.frame(d);
@@ -415,16 +470,17 @@ pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let commuter = c.line.code == "Kc";
     let pair = if commuter { [&hub.one_down, &hub.one_up] } else { [&hub.down, &hub.up] };
     let mut out: Vec<[f64; 2]> = pair
-        .map(|r| {
+        .into_iter()
+        .filter_map(|r| {
             let mut s = s;
             for _ in 0..4 {
                 let p = r.point(s);
                 s += (d - cross_section(c, p.x, p.z, d).0) * c.dir;
             }
             let p = r.point(s);
-            seen(p.x, p.y, p.z)
+            (s < YONGSAN_FAN).then(|| seen(p.x, p.y, p.z))
         })
-        .to_vec();
+        .collect();
     if let Some((line, han)) = line_one(c).and_then(|line| Some((line, line.track.han.as_ref()?))) {
         let near = han.yongsan + s * line.dir;
         let (u, _) = cross_section(line, own.x, own.z, near);
