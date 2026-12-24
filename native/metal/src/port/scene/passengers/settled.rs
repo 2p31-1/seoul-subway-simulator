@@ -4,7 +4,7 @@
 use super::act::seated;
 use super::hand::Fingers;
 use super::look::{Fabric, Habit, Look, look};
-use super::rig::{BONES, Skeleton, V3, Zone};
+use super::rig::{BONES, NECK, REST, Skeleton, V3, Zone};
 use super::thin;
 use super::wardrobe::{Piece, hands};
 use crate::geom::{ExtraData, Geometry};
@@ -70,6 +70,7 @@ fn level(p: Piece) -> usize {
     match p {
         Piece::Face(_) | Piece::Hair(_) => 4,
         Piece::Hands(_) | Piece::Phone(_) | Piece::Mask => 5,
+        Piece::Top(_) => 6,
         _ => 7,
     }
 }
@@ -96,6 +97,12 @@ fn freeze(l: &Look) -> Settled {
                 let k = 1. - 0.15 * smooth(l.hem - 0.012, l.hem + 0.03, rest[1]) - 0.13 * smooth(l.hem + 0.02, l.hem + 0.09, rest[1]);
                 rest[0] *= k;
                 rest[2] *= k;
+            }
+            // The collar is coarser than the neck in it, which would show through.
+            if zone == Zone::Skin as usize && matches!(p, Piece::Face(_)) {
+                let k = 1. - 0.16 * smooth(1.462, 1.425, rest[1]);
+                rest[0] *= k;
+                rest[2] = REST[NECK][2] + (rest[2] - REST[NECK][2]) * k;
             }
             let n = v.normal.map(f64::from);
             let along = |m: [f64; 4], p: V3| m[0] * p[0] + m[1] * p[1] + m[2] * p[2];
