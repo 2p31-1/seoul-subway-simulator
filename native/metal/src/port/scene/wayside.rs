@@ -9,6 +9,7 @@ use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
+use super::nine_loop::loop_roads;
 use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
@@ -138,7 +139,11 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     if adjacent {
         axis -= s * extra;
     }
-    let rails = road_axes(c, d, true);
+    let mut rails = road_axes(c, d, true);
+    // The third road of Sinnonhyeon and VHS Medical Center and its stub,
+    // between the points and the platforms.
+    let loops = loop_roads(c, d);
+    rails.extend(&loops);
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
     let train = &c.line.train;
@@ -172,6 +177,12 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
         let max = js::min(edge, nearest - clearance(-f) - margin);
         if min <= max {
             return Some(axis + f * js::min(max, js::max(2.168, min)));
+        }
+        // Near its points the third road leaves no room beside this one. The
+        // wall steps out with it, so the post stands as far beyond it and its stub.
+        let beyond = loops.iter().map(|x| (x - axis) * f).filter(|x| *x > 0.04).fold(0., js::max);
+        if beyond > 0. && min <= edge {
+            return Some(axis + f * (beyond + js::max(2.168, min)));
         }
     }
     None
