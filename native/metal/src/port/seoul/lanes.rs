@@ -129,11 +129,19 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         s.outside && s.side < 0. && main && s.layout.as_deref() == Some("side") && !single(s.d)
     };
     let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    // 지상의 섬식 승강장은 너비에서 정한 간격을 지키고, 그 밖의 목은 잰 대로 벌어진다.
+    let open_island = |s: &Platform| {
+        let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
+        s.outside && s.side > 0. && main && s.layout.as_deref() == Some("island") && !single(s.d)
+    };
     let halls: Vec<(f64, f64, f64)> = c
         .stations
         .iter()
-        .filter(|s| open_pair(s))
+        .filter(|s| open_pair(s) || open_island(s))
         .filter_map(|s| {
+            if open_island(s) {
+                return Some((s.d, s.half + 10., gap_at(c, s.d)));
+            }
             let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
             own.sort_by(f64::total_cmp);
             // 종점에서는 상행 자료가 승강장에 닿기 전에 끝나기도 한다. 가장 가까운 값을 쓴다.
