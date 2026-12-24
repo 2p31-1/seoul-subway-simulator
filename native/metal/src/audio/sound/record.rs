@@ -1,5 +1,5 @@
 //! `--ride-sound <line> <1|-1> <station> <seconds> <file.wav> [--old-chime]
-//! [--live] [--slow <seconds>] [--rain] [--cab] [--radio <words|words>]` rides with the ported simulation and writes
+//! [--live] [--slow <seconds>] [--rain] [--cab] [--fall <0-100>] [--radio <words|words>]` rides with the ported simulation and writes
 //! everything that is heard, the voices of this Mac included. No device is
 //! opened and no web code runs. It is as fast as it can and waits for every
 //! voice. With `--live` it runs by the clock and waits for none, as the game,
@@ -10,6 +10,7 @@ use seoul_port::{
     around::around,
     audio::Listener,
     course::Course,
+    drive::fall::{Fall, USUAL},
     scene::world::view::{Mode as Camera, View},
     seoul::announcement_scripts::{Occasion, bulletin},
     seoul::environment::Weather,
@@ -27,6 +28,8 @@ struct How {
     live: bool,
     rain: bool,
     cab: bool,
+    /// How hard it rains, 0 to 100.
+    fall: Option<f64>,
     radio: Vec<String>,
 }
 
@@ -41,6 +44,7 @@ pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
                     "--live" => how.live = true,
                     "--rain" => how.rain = true,
                     "--cab" => how.cab = true,
+                    "--fall" => how.fall = Some(rest.next().and_then(|s| s.parse().ok()).ok_or("--fall 0~100")?),
                     "--radio" => how.radio = rest.next().ok_or("--radio 말|말")?.split('|').map(Into::into).collect(),
                     "--slow" => {
                         let seconds = rest.next().and_then(|s| s.parse().ok()).filter(|s| (0. ..=1e6).contains(s));
@@ -60,7 +64,7 @@ pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
                 ride.join().unwrap_or_else(|_| Err("중단됨".into()))
             })
         }
-        _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav [--old-chime] [--live] [--slow 초] [--rain] [--cab] [--radio 말|말]".into()),
+        _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav [--old-chime] [--live] [--slow 초] [--rain] [--cab] [--fall 0~100] [--radio 말|말]".into()),
     })
 }
 
@@ -97,7 +101,8 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, how: &How)
         after: 0.,
         quiet: false,
     };
-    let weather = if how.rain { Weather::Rain } else { Weather::Clear };
+    let fall = Fall { weather: if how.rain { Weather::Rain } else { Weather::Clear }, amount: how.fall.unwrap_or(USUAL) };
+    sim.set_fall(fall);
     let mut view = View::new(&sim.course, Camera::Passenger, 1.6);
     let mut bridge = 0.;
     let mut caption = Vec::new();
@@ -124,7 +129,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, how: &How)
         }
         let course = &sim.course;
         view.eye_distance = sim.position + course.half_train - course.length_of_car * 0.5;
-        let place = around(&sim, &view, weather, hearing.volume, None);
+        let place = around(&sim, &view, fall, hearing.volume, None);
         if place.bridge.round() != bridge {
             bridge = place.bridge.round();
             println!("{now:7.2} 다리 {bridge}");

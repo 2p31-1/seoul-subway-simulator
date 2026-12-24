@@ -18,7 +18,6 @@ mod speech;
 
 #[cfg(feature = "web-oracle")]
 pub(crate) use page::Tunes;
-#[allow(unused_imports)] // Until the game has its orders.
 pub(crate) use radio::Reception;
 pub(crate) use sound::{Sound, record};
 

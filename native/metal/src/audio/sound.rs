@@ -266,7 +266,6 @@ impl Sound {
 
     /// The log of the train radio, whether the driver speaks and the words, at
     /// every `mix`. Not in the notes either.
-    #[allow(dead_code)] // Until the game has its orders.
     pub fn radio<'a>(&mut self, log: impl ExactSizeIterator<Item = (bool, &'a str)>, how: Reception) {
         if self.ride.is_none() {
             return;

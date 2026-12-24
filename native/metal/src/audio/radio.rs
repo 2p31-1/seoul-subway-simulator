@@ -156,7 +156,7 @@ impl Desk {
             self.count += 1;
             self.speech.speak(&Line {
                 id: self.count,
-                text: call.text.clone(),
+                text: call.text.replace(" km", "킬로미터").replace(" m ", "미터 ").replace(" m부터", "미터부터"),
                 voice,
                 language: Language::Korean,
                 rate: 1.08 * self.rate.max(1.) / if call.driver { DRIVER } else { CONTROL },
