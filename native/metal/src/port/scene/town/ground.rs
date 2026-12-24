@@ -7,12 +7,13 @@ use crate::model::{Draw, Instance};
 use crate::scene::campus::Floor;
 use crate::scene::geometry::Batch;
 use crate::scene::land::Land;
-use crate::scene::street_finish::{ASPHALT, MARKING, PAINTED};
+use crate::scene::street_finish::{ASPHALT, MARKING, PAINTED, SIDEWALK, street_materials};
 use std::sync::Arc;
 
 type Point = [f64; 2];
 const GROUND: Mat = mat("Town ground");
 const COVER: Mat = mat("Town cover");
+const PAVERS: Mat = mat("Town pavers");
 const LINES: Mat = mat("Town lines");
 /// Copies of the street surfaces. They follow the rain with the streets.
 pub const SURFACES: [Mat; 3] = [GROUND, COVER, LINES];
@@ -21,12 +22,23 @@ const GRID: f64 = 32.;
 
 /// Five centimetres are too little to tell two surfaces apart from 200 m on,
 /// so each layer is also drawn a little nearer than the one below.
+/// The street surface multiplies its colour by 0.084, the reflectance of
+/// asphalt. Undoing that here leaves its grain, stains and rain, and lets the
+/// tones below state the reflectance itself.
 fn surfaces(kit: &Surfaces) {
     struct Ready;
+    street_materials(kit);
     kit.memo.get(|| {
-        for (name, from, layer) in [("Town ground", ASPHALT, 1.), ("Town cover", ASPHALT, 2.), ("Town lines", PAINTED, 3.)] {
-            kit.set(name, Material { polygon_offset: Some([-layer, -4. * layer]), ..(*kit.material(from)).clone() });
+        let bare = rgb(1. / 0.084, 1. / 0.082, 1. / 0.082);
+        let layers =
+            [("Town ground", ASPHALT, 1., bare), ("Town cover", ASPHALT, 2., bare), ("Town lines", PAINTED, 3., Color::default())];
+        for (name, from, layer, color) in layers {
+            // The yards and covers carry their tones in the vertices.
+            let vertex_colors = from == ASPHALT;
+            kit.set(name, Material { color, vertex_colors, polygon_offset: Some([-layer, -4. * layer]), ..(*kit.material(from)).clone() });
         }
+        // The blocks of the sidewalks, one sheet to 3.2 m.
+        kit.set("Town pavers", Material { vertex_colors: true, polygon_offset: Some([-2., -8.]), ..(*kit.material(SIDEWALK)).clone() });
         Ready
     });
 }
@@ -80,18 +92,18 @@ fn split(rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
     out
 }
 
-/// One paved or planted surface of a tile.
+/// Everything of one layer of a tile.
 struct Sheet {
     geometry: Geometry,
-    color: u32,
     material: Mat,
+    rise: f64,
 }
 impl Sheet {
-    fn new(material: Mat, color: u32) -> Self {
-        Self { geometry: Geometry { has: Has { normal: true, uv: true, color: false }, ..Geometry::default() }, color, material }
+    fn new(material: Mat, rise: f64) -> Self {
+        Self { geometry: Geometry { has: Has { normal: true, uv: true, color: true }, ..Geometry::default() }, material, rise }
     }
-    /// A convex polygon at a height over the ground.
-    fn lay(&mut self, polygon: &[Point], land: &dyn Land, floor: Floor, rise: f64) {
+    /// A convex polygon of one tone.
+    fn lay(&mut self, polygon: &[Point], land: &dyn Land, floor: Floor, tone: [f64; 3]) {
         let g = &mut self.geometry;
         let first = g.vertices.len() as u32;
         let area: f64 = (0..polygon.len()).map(|i| {
@@ -107,8 +119,11 @@ impl Sheet {
             return;
         }
         for p in polygon {
-            // Negative U selects paving in map metres.
-            g.vertices.push(Vertex::at([p[0], land.ground(p[0], p[1]) + rise, p[1]], [-1., 0.]));
+            // Negative U selects paving in map metres. The blocks repeat every
+            // 3.2 m and count from the tile, to keep their joints sharp.
+            let near = |v: f64, middle: f64| v / 3.2 - (middle / 1408.).floor() * 440.;
+            let uv = if self.material == PAVERS { [near(p[0], x), near(p[1], z)] } else { [-1., 0.] };
+            g.vertices.push(Vertex::at([p[0], land.ground(p[0], p[1]) + self.rise, p[1]], uv).with_color(tone));
         }
         for i in 1..polygon.len() as u32 - 1 {
             // Seen from above, a positive area runs clockwise.
@@ -121,43 +136,77 @@ impl Sheet {
             return;
         }
         let shape = Arc::new(self.geometry.compute_vertex_normals().bound());
-        let mut draw = Draw::instanced(&shape, self.material, vec![Instance::new(&Matrix4::new(), color(self.color).to_array())]);
+        let mut draw = Draw::instanced(&shape, self.material, vec![Instance::new(&Matrix4::new(), [1.; 3])]);
         draw.receive_shadow = true;
         b.push(draw);
     }
 }
-/// Material, colour and height of a cover. Those of the second layer lie on
-/// the concrete, below the carriageways at 19 cm.
-fn finish(cover: Cover) -> (usize, f64) {
-    match cover {
-        Cover::Floor => (0, 0.05),
-        Cover::Alley => (1, 0.1),
-        Cover::Parking => (2, 0.1),
-        Cover::Soil => (3, 0.1),
-        Cover::Lawn => (4, 0.1),
-        Cover::Beds => (5, 0.1),
-        Cover::Pitch => (6, 0.1),
+/// The share of red, green and blue light a surface returns. The values are
+/// estimates for weathered surfaces under the light of this map, set beside the
+/// terrain (0.19) and the carriageways (0.084). Yards differ from house to
+/// house: old and new concrete, blocks, tiles, asphalt and green floor paint.
+fn tone(cover: Cover, tone: u8) -> [f64; 3] {
+    const YARDS: [[f64; 3]; 8] = [
+        [0.195, 0.189, 0.175],
+        [0.168, 0.162, 0.15],
+        [0.232, 0.225, 0.207],
+        [0.148, 0.146, 0.141],
+        [0.205, 0.183, 0.153],
+        [0.192, 0.143, 0.118],
+        [0.118, 0.117, 0.115],
+        [0.128, 0.165, 0.137],
+    ];
+    let (base, spread) = match cover {
+        Cover::Floor => return YARDS[tone as usize],
+        Cover::Alley => ([0.124, 0.122, 0.118], 0.1),
+        Cover::Parking => ([0.1, 0.099, 0.098], 0.12),
+        Cover::Soil => ([0.208, 0.158, 0.106], 0.2),
+        Cover::Lawn => ([0.084, 0.1, 0.043], 0.2),
+        Cover::Beds => ([0.132, 0.1, 0.066], 0.16),
+        Cover::Pitch => ([0.35, 0.275, 0.19], 0.08),
+        // Shades of the block texture, not a reflectance.
+        Cover::Plaza => ([1., 0.98, 0.95], 0.1),
+    };
+    base.map(|v| v * (1. + spread * (tone as f64 / 3.5 - 1.)))
+}
+/// Granite along the edge of a square, except on the edges of the tile.
+fn kerb(b: &Batch, ring: &[Point], land: &dyn Land, floor: Floor) {
+    const TILE: f64 = 176.;
+    for i in 0..ring.len() {
+        let ([x, z], [u, v]) = (ring[i], ring[(i + 1) % ring.len()]);
+        let cut = |a: f64, b: f64| js::abs(a - b) < 0.12 && js::abs(a / TILE - js::round(a / TILE)) * TILE < 0.12;
+        let length = js::hypot(&[u - x, v - z]);
+        let (mx, mz) = ((x + u) / 2., (z + v) / 2.);
+        if length < 0.6 || cut(x, u) || cut(z, v) || b.on_street(mx, mz, 0.1) || floor(mx, mz, 1., 1., 0.) > land.ground(mx, mz) - 0.25 {
+            continue;
+        }
+        let count = (length / 8.).ceil();
+        for k in 0..count as usize {
+            let at = |t: f64| {
+                let (px, pz) = (x + (u - x) * t, z + (v - z) * t);
+                v3(px, land.ground(px, pz) + 0.07, pz)
+            };
+            b.rod(Mat::CEMENT, at(k as f64 / count), at((k as f64 + 1.) / count), 0.1, 0xb9b6ae, 0.2);
+        }
     }
 }
 pub fn draw(b: &Batch, plot: &Plot, land: &dyn Land, floor: Floor) {
     surfaces(&b.kit);
-    let mut sheets = [
-        (GROUND, 0xe9e6de),
-        (COVER, 0xb9babb),
-        (COVER, 0xa4a6a8),
-        (COVER, 0xcbb084),
-        (COVER, 0x8aa35c),
-        (COVER, 0x9b7d56),
-        (COVER, 0xe3c795),
-    ]
-    .map(|(material, color)| Sheet::new(material, color));
-    for (cover, rings) in &plot.covers {
-        let (sheet, rise) = finish(*cover);
+    // The second layer lies on the yards, below the carriageways at 19 cm.
+    let mut sheets = [Sheet::new(GROUND, 0.05), Sheet::new(COVER, 0.1), Sheet::new(PAVERS, 0.12)];
+    for (cover, shade, rings) in &plot.covers {
+        let sheet = &mut sheets[match cover {
+            Cover::Floor => 0,
+            Cover::Plaza => 2,
+            _ => 1,
+        }];
+        let tone = tone(*cover, *shade);
         for polygon in split(rings) {
-            sheets[sheet].lay(&polygon, land, floor, rise);
+            sheet.lay(&polygon, land, floor, tone);
         }
     }
     sheets.into_iter().for_each(|s| s.finish(b));
+    plot.covers.iter().filter(|c| c.0 == Cover::Plaza).for_each(|c| kerb(b, &c.2[0], land, floor));
     // White lines at the sides and the head of every parking space.
     for &[x, z, angle] in &plot.stalls {
         let (c, s) = (js::cos(angle), js::sin(angle));

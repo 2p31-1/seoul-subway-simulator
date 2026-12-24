@@ -37,7 +37,7 @@ pub struct Home {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cover {
-    /// Concrete between the houses of a block.
+    /// The yards of the houses of a block, each of its own tone.
     Floor,
     Alley,
     Parking,
@@ -46,24 +46,43 @@ pub enum Cover {
     Beds,
     /// A school yard or pitch.
     Pitch,
+    /// The paved square in front of a station.
+    Plaza,
 }
-const COVERS: [Cover; 7] =
-    [Cover::Floor, Cover::Alley, Cover::Parking, Cover::Soil, Cover::Lawn, Cover::Beds, Cover::Pitch];
+const COVERS: [Cover; 8] =
+    [Cover::Floor, Cover::Alley, Cover::Parking, Cover::Soil, Cover::Lawn, Cover::Beds, Cover::Pitch, Cover::Plaza];
+/// What stands on a station square.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Thing {
+    Tree,
+    Lamp,
+    Planter,
+    Bench,
+    Bollard,
+    Kiosk,
+    Taxi,
+    Shelter,
+}
+const THINGS: [Thing; 8] = [
+    Thing::Tree, Thing::Lamp, Thing::Planter, Thing::Bench, Thing::Bollard, Thing::Kiosk, Thing::Taxi, Thing::Shelter,
+];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fence {
     Brick,
     Block,
     Render,
     Panel,
+    /// The steel doors of a yard between two posts.
+    Gate,
 }
-const FENCES: [Fence; 4] = [Fence::Brick, Fence::Block, Fence::Render, Fence::Panel];
+const FENCES: [Fence; 5] = [Fence::Brick, Fence::Block, Fence::Render, Fence::Panel, Fence::Gate];
 
 /// One city tile, in map metres.
 #[derive(Default)]
 pub struct Plot {
     pub homes: Vec<Home>,
-    /// The outer ring first, then the holes.
-    pub covers: Vec<(Cover, Vec<Vec<[f64; 2]>>)>,
+    /// Class, one of eight tones, and the outer ring followed by the holes.
+    pub covers: Vec<(Cover, u8, Vec<Vec<[f64; 2]>>)>,
     pub fences: Vec<([f64; 4], Fence)>,
     /// Position and height.
     pub trees: Vec<[f64; 3]>,
@@ -71,6 +90,12 @@ pub struct Plot {
     pub cars: Vec<([f64; 3], u8)>,
     /// Middle and direction of a parking space.
     pub stalls: Vec<[f64; 3]>,
+    /// Power poles of the alleys, with the direction of the alley.
+    pub poles: Vec<[f64; 3]>,
+    /// The two poles a bundle of wires hangs between.
+    pub spans: Vec<[f64; 4]>,
+    /// Position and direction. Kiosks and shelters open towards their +Z.
+    pub things: Vec<([f64; 3], Thing)>,
 }
 pub struct Block {
     pub plots: Vec<Plot>,
@@ -119,18 +144,18 @@ impl Block {
     /// `file` counts blocks of 16 by 16 tiles.
     pub fn parse(bytes: &[u8], file: (i32, i32)) -> Result<Self, String> {
         let mut r = Reader(bytes);
-        if r.take::<5>()? != *b"TOWN1" {
+        if r.take::<5>()? != *b"TOWN3" {
             return Err("not a town file".into());
         }
         let mut plots = Vec::with_capacity(256);
         for n in 0..256 {
             let at = [(file.0 * 16 + n % 16) as f64 * TILE, (file.1 * 16 + n / 16) as f64 * TILE];
             let mut plot = Plot::default();
-            let mut counts = [0; 6];
+            let mut counts = [0; 9];
             for c in &mut counts {
                 *c = r.u16()?;
             }
-            let [homes, covers, fences, trees, cars, stalls] = counts;
+            let [homes, covers, fences, trees, cars, stalls, poles, spans, things] = counts;
             for _ in 0..homes {
                 let [x, z] = r.point(at)?;
                 let (w, l) = (r.u16()? as f64 * STEP, r.u16()? as f64 * STEP);
@@ -150,13 +175,15 @@ impl Block {
                 plot.homes.push(Home { row, kind, source });
             }
             for _ in 0..covers {
-                let (class, rings) = (r.of(&COVERS)?, r.u16()?);
+                // The tone sits above the four bits of the class.
+                let (class, rings) = (r.u8()?, r.u16()?);
+                let cover = *COVERS.get(class as usize & 15).ok_or("unknown class")?;
                 let mut list = Vec::with_capacity(rings);
                 for _ in 0..rings {
                     let n = r.u16()?;
                     list.push((0..n).map(|_| r.point(at)).collect::<Result<_, _>>()?);
                 }
-                plot.covers.push((class, list));
+                plot.covers.push((cover, class >> 4 & 7, list));
             }
             for _ in 0..fences {
                 let ([x, z], [u, v]) = (r.point(at)?, r.point(at)?);
@@ -173,6 +200,18 @@ impl Block {
             for _ in 0..stalls {
                 let [x, z] = r.point(at)?;
                 plot.stalls.push([x, z, r.angle()?]);
+            }
+            for _ in 0..poles {
+                let [x, z] = r.point(at)?;
+                plot.poles.push([x, z, r.angle()?]);
+            }
+            for _ in 0..spans {
+                let ([x, z], [u, v]) = (r.point(at)?, r.point(at)?);
+                plot.spans.push([x, z, u, v]);
+            }
+            for _ in 0..things {
+                let [x, z] = r.point(at)?;
+                plot.things.push(([x, z, r.angle()?], r.of(&THINGS)?));
             }
             plots.push(plot);
         }

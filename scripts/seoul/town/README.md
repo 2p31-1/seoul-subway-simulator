@@ -14,4 +14,4 @@
 | 6 | `pack.py` | `gen/`의 모든 칸을 앱 파일로 |
 | 7 | `check.py` | 선로, 길, 구내, 출구, 물, 다른 건물과 겹치는 것을 센다. 모두 0이어야 한다 |
 
-`shapes.py`는 붙은 덩어리를 나누고 네모로 다듬는다. `gbm.py`는 GlobalBuildingMap의 한 네모를 읽는다.
+`shapes.py`는 붙은 덩어리를 나누고 네모로 다듬는다. `gbm.py`는 GlobalBuildingMap의 한 네모를, `sat.py`는 앱에 든 위성 색(Sentinel-2)을 읽는다.

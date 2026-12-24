@@ -8,8 +8,12 @@ def tight(g):
     # 구멍이 바깥 고리에 닿으면 GEOS가 실패한다. 그때는 다듬지 않고 둔다(5 cm 반올림은 쓰면서 한다)
     try: return geo.set_precision(geo.make_valid(geo.buffer(g,-.01)),.05)
     except geo.errors.GEOSException: return geo.simplify(geo.buffer(g,-.06),.05)
+MIX=(0,0,0,0,1,1,1,2,2,3,3,4,4,5,6,7) # 마당 색의 비율. 색은 town/ground.rs
+def shade(cls,p):
+    c=p.centroid; r=(int(c.x*7)*73856093^int(c.y*7)*19349663)&0xffffffff; r=(r*2654435761>>13)&0xffff
+    return MIX[r%16] if cls==0 else r%8
 def pack(d):
-    fi,fj=d['at']; body=[]; floors=bytearray(); mask=bytearray(32); total=dict(homes=0,covers=0,fences=0,trees=0,cars=0,stalls=0)
+    fi,fj=d['at']; body=[]; floors=bytearray(); mask=bytearray(32); total=dict(homes=0,covers=0,fences=0,trees=0,cars=0,stalls=0,poles=0,spans=0,things=0)
     cell=lambda x,z:(int(x//TILE)-fi*16,int(z//TILE)-fj*16)
     bins={k:{} for k in total}
     def drop(k,x,z,v):
@@ -20,8 +24,11 @@ def pack(d):
     for q in d['trees']: drop('trees',q[0],q[1],q)
     for q in d['cars']: drop('cars',q[0],q[1],q)
     for q in d['stalls']: drop('stalls',q[0],q[1],q)
+    for q in d['poles']: drop('poles',q[0],q[1],q)
+    for q in d['things']: drop('things',q[0],q[1],q)
+    for q in d['spans']: drop('spans',(q[0]+q[2])/2,(q[1]+q[3])/2,q)
     for cls,p,_ in d['ground']:
-        a,b,c,e=geo.bounds(p)
+        a,b,c,e=geo.bounds(p); cls=cls|shade(cls,p)<<4
         for i in range(max(0,int(a//TILE)-fi*16),min(15,int(c//TILE)-fi*16)+1):
             for j in range(max(0,int(b//TILE)-fj*16),min(15,int(e//TILE)-fj*16)+1):
                 x,z=(fi*16+i)*TILE,(fj*16+j)*TILE; q=clip_by_rect(p,x,z,x+TILE,z+TILE)
@@ -34,7 +41,7 @@ def pack(d):
         x0,z0=(fi*16+n%16)*TILE,(fj*16+n//16)*TILE; pt=lambda x,z:i16((x-x0)*S)+i16((z-z0)*S)
         t={k:v.get(n,[]) for k,v in bins.items()}
         if any(t.values()): mask[n>>3]|=1<<(n&7)
-        t['covers'].sort(key=lambda c:c[0])
+        t['covers'].sort(key=lambda c:c[0]&15)
         body.append(b''.join(u16(len(t[k])) for k in total))
         for o in t['homes']:
             r=o['r']; ring=[] if o['ring'] is None else [tuple(p) for p in np.asarray(o['ring'])]
@@ -49,8 +56,11 @@ def pack(d):
         for q in t['trees']: body.append(pt(q[0],q[1])+bytes([min(255,int(q[2]*10))]))
         for q in t['cars']: body.append(pt(q[0],q[1])+i16(((q[2]+np.pi)%(2*np.pi)-np.pi)*1000)+bytes([q[3]]))
         for q in t['stalls']: body.append(pt(q[0],q[1])+i16(((q[2]+np.pi)%(2*np.pi)-np.pi)*1000))
+        for q in t['poles']: body.append(pt(q[0],q[1])+i16(((q[2]+np.pi)%(2*np.pi)-np.pi)*1000))
+        for q in t['spans']: body.append(pt(q[0],q[1])+pt(q[2],q[3]))
+        for q in t['things']: body.append(pt(q[0],q[1])+i16(((q[2]+np.pi)%(2*np.pi)-np.pi)*1000)+bytes([q[3]]))
         for k in total: total[k]+=len(t[k])
-    return b'TOWN1'+b''.join(body)+bytes(floors),struct.pack('<hh',fi,fj)+bytes(mask),total
+    return b'TOWN3'+b''.join(body)+bytes(floors),struct.pack('<hh',fi,fj)+bytes(mask),total
 def save(name,b):
     with open(OUT+name,'wb') as f:
         with gzip.GzipFile(filename='',mode='wb',fileobj=f,compresslevel=9,mtime=0) as g: g.write(b)

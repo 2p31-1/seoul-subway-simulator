@@ -3,10 +3,11 @@ quarters.py [--keep] i,j …   --keep은 바닥 단계 직전 상태도 저장�
 import sys,pickle,time,random,os
 from shapes import *
 from gbm import patch
-from floor import floor_plan
+from floor import floor_plan,outline,cover
+from sat import colour
 from scipy import ndimage as nd
-PAD=64; REACH=520
-KIND=dict(villa=0,house=1,shop=2,works=3,flats=4,farm=5,green=6,shed=7)
+PAD=64; REACH=700
+KIND=dict(villa=0,house=1,shop=2,hall=2,works=3,flats=4,farm=5,green=6,shed=7)
 def raster(gs,x0,z0,n,res,buf=0.):
     """다각형을 격자로. 격자의 가운데 점이 안에 들면 참."""
     from rasterio.features import rasterize; from rasterio.transform import Affine
@@ -23,6 +24,7 @@ class World:
         s.oc=geo.get_coordinates(geo.centroid(s.og))
         s.osm=[(k,i,tg,geo.from_wkb(w)) for k,i,tg,w in pickle.load(open(T+'osm.pkl','rb'))]
         s.ot=geo.STRtree([o[3] for o in s.osm])
+        s.masts=[r[:2] for r in json.loads(gzip.open(D+'seoul-power.bin').read())[0] if r[3]<2]
         s.gates=[(e['x'],e['z']) for e in json.load(open(W+'native/metal/src/port/data/subway-entrances.json'))]
         print('자료',round(time.time()-t,1),'초',file=sys.stderr)
     def tracks(s,box):
@@ -35,7 +37,7 @@ class World:
                 for q in np.split(r,np.flatnonzero(np.diff(a[r,3]))+1) if len(r) else []:
                     if len(q)>1: out.append((geo.LineString(a[q,:2]),bool(a[q[0],3])))
         return out
-KEEP='x0 z0 n near hard ways areas frame out fp R_rail R_wet R_gate R_street R_old taken street R_green R_farm R_hold rows old R_alley alley wet fi fj info R_estate'.split()
+KEEP='x0 z0 n near hard ways areas frame out fp R_rail R_wet R_gate R_street R_old taken street R_green R_farm R_hold rows old R_alley alley wet fi fj info R_estate masts R_hall G fronts halls'.split()
 RES=1.0; TILE=176; FILE=16*TILE            # 파일 하나는 176 m 칸 16×16
 WIDE=dict(motorway=8,trunk=8,primary=8,secondary=6.5,tertiary=4.5,residential=2.6,unclassified=2.8,living_street=2.4,service=2.2,pedestrian=2.4,footway=1.,path=.8,steps=1.,cycleway=1.2,track=1.8,construction=4)
 LANES=dict(residential=2.4,unclassified=2.6,living_street=2.2,service=1.9,pedestrian=2.2,track=1.5)   # 앱이 안 그리는 좁은 길의 반폭
@@ -46,6 +48,7 @@ HOLD=dict(landuse=('railway','military','quarry','construction','reservoir','bas
 def on(tg,table): return any(tg.get(k) in v for k,v in table.items())
 def surface(tg): return tg.get('tunnel','no') in ('no','building_passage') and tg.get('location')!='underground' and not str(tg.get('layer','0')).startswith('-')
 def hashed(x,z,k=0): return random.Random((int(x)*73856093)^(int(z)*19349663)^k)
+def rng_(p): return hashed(p.centroid.x,p.centroid.y,17)
 def make(w,fi,fj):
     t0=time.time(); X,Z=fi*FILE,fj*FILE; x0,z0=X-PAD,Z-PAD; n=FILE+2*PAD; box=(x0,z0,x0+n,z0+n)
     grid=lambda gs,buf=0.: raster(gs,x0,z0,n,RES,buf)
@@ -53,6 +56,9 @@ def make(w,fi,fj):
     tr=w.tracks((x0-REACH,z0-REACH,x0+n+REACH,z0+n+REACH))
     if not tr: return None
     zone=geo.union_all([geo.simplify(g,3).buffer(300 if u else REACH,quad_segs=4) for g,u in tr]).intersection(frame)
+    # 지붕을 씌운 큰 지상역은 선형에 지하로 적혀 있다. 그 둘레는 지상처럼 넓게 본다
+    c_=w.oc; hub=[w.og[i].buffer(REACH) for i in np.flatnonzero((w.ov['class']=='train_station')&(c_[:,0]>x0-REACH)&(c_[:,0]<x0+n+REACH)&(c_[:,1]>z0-REACH)&(c_[:,1]<z0+n+REACH)) if geo.area(w.og[i])>9000 and any(u and g.intersects(w.og[i]) for g,u in tr)]
+    if hub: zone=geo.union_all([zone,*hub]).intersection(frame)
     if zone.is_empty or not zone.intersects(geo.box(X,Z,X+FILE,Z+FILE)): return None
     near=grid([zone])
     # ---- 비켜 갈 것
@@ -81,9 +87,10 @@ def make(w,fi,fj):
     tt=geo.STRtree(tall) if tall else None
     estate=[g for tg,g in areas if tt is not None and tg.get('landuse')=='residential' and g.area<600000 and (len(tt.query(g,'intersects'))>=3 or tg.get('residential')=='apartments')]
     R_estate=grid(estate+[g.buffer(20) for g in tall]+[g.buffer(9) for g in list(old)+[w.og[i] for i in q_ if w.ov['src'][i]=='OpenStreetMap'] if geo.area(g)>900])
+    R_wet|=nd.binary_dilation(cover(x0,z0,n,1)==1,iterations=2)      # 앱이 물로 그리는 16 m 칸
     hard=R_street|R_rail|R_wet|R_gate|R_oldw|R_hall|~near
     soft=hard|R_alley|R_hold|R_green|R_farm|R_estate
-    out=[]; taken=np.zeros((n,n),bool); fp=[]
+    out=[]; taken=np.zeros((n,n),bool); fp=[]; masts=[p for p in w.masts if box[0]<p[0]<box[2] and box[1]<p[1]<box[3]]
     def cells(p,buf=0.):
         a,b,c,d=geo.bounds(p); a,b,c,d=int(a-buf-x0),int(b-buf-z0),int(c+buf-x0)+2,int(d+buf-z0)+2
         a,b=max(a,0),max(b,0); c,d=min(c,n),min(d,n)
@@ -96,6 +103,8 @@ def make(w,fi,fj):
         s=cells(q,.6)
         if s: taken[s[0],s[1]]|=s[2]
         out.append(dict(r=r,ring=ring,src=src,floors=floors,group=group)); fp.append(q)
+    fronts=sorted({(q[2],q[3]) for v in w.lines['stations'].values() for q in v if not q[4] and box[0]-300<q[2]<box[2]+300 and box[1]-300<q[3]<box[3]+300})
+    halls=[w.og[i] for i,k in zip(q_,k_) if k=='train_station' and any(w.og[i].distance(geo.Point(p))<260 for p in fronts)]
     # ---- 1. 실제 윤곽. OSM 먼저, 그다음 위성 판독
     c=w.oc; m=(c[:,0]>x0)&(c[:,0]<x0+n)&(c[:,1]>z0)&(c[:,1]<z0+n); idx=np.flatnonzero(m)
     cls=w.ov['class']; sub=w.ov['subtype']; isosm=w.ov['src']=='OpenStreetMap'; area=geo.area(w.og[idx]); near_old=geo.STRtree(old) if len(old) else None
@@ -168,6 +177,34 @@ def make(w,fi,fj):
                     put(r,None,3,0,'works' if W else None,q); stat['lot']+=1
                     u+=wd+rng.choice((1.0,1.0,1.3,1.6,3.2))
                 v+=l+(rng.uniform(5,7) if W else 1.2 if row%2==0 else 3.6); row+=1
+    # ---- 3-1. 넓은 지붕 하나로 보이는 자리(위성에서 밝고 고르며 둘레에 작은 집이 없다)
+    small=nd.uniform_filter((R_old|taken).astype(np.float32),91); tone=colour(x0,z0,n//4,4.).mean(-1); tone=np.repeat(np.repeat(tone,4,0),4,1)
+    hall=G&~nd.binary_dilation(hard,iterations=2)&~nd.binary_dilation(taken,iterations=3)&~R_hold; hall=nd.binary_opening(hall,iterations=9)
+    lab,k=nd.label(hall)
+    for s_,i in zip(nd.find_objects(lab),range(1,k+1)):
+        m_=lab[s_]==i; a_=m_.sum()
+        if a_<1800 or small[s_][m_].mean()>.12 or tone[s_][m_].mean()<150: continue
+        for p in outline(m_,x0+s_[1].start,z0+s_[0].start,1,3.,1500):
+            r,ring=tidy(p.buffer(-1)) or (None,None)
+            if r is None or min(r[2:4])<22 or max(r[2:4])>185: continue
+            for grow in (1,.93,.86,.78):
+                r_=[r[0],r[1],r[2]*grow,r[3]*grow,r[4]]; ring_=None if ring is None else np.asarray(ring)*grow; q=poly(r_,ring_); s=cells(q)
+                if s is not None and not (hard|taken)[s[0],s[1]][s[2]].any(): put(r_,ring_,3,rng_(q).choice((2,3,3,4)),'hall',q); stat['hall']=stat.get('hall',0)+1; break
+    # ---- 3-2. 집 사이에 남은 자리: 위성에서는 건물인데 윤곽이 없는 곳. 큰 것부터 작은 집을 넣는다
+    room=G&~soft&~nd.binary_dilation(taken,iterations=1); deep=nd.distance_transform_edt(room); zz,xx=np.nonzero(deep[::2,::2]>=2.9); zz*=2; xx*=2
+    order=np.argsort(-np.minimum(deep[zz,xx],7)+((xx*73856093^zz*19349663)&1023)/1023,kind='stable'); full=~room
+    for k in order:
+        iz,ix=zz[k],xx[k]
+        if full[iz,ix]: continue
+        t=np.angle(field[min(m-1,iz//F),min(m-1,ix//F)])/4; rng=hashed(ix+x0,iz+z0,13); px,pz=x0+ix+.5,z0+iz+.5
+        if rng.random()<.5: t+=math.pi/2
+        ct,sn=math.cos(t),math.sin(t); sizes=((13,10.5),(11,9.5),(9.5,8.5),(8.5,7),(7,6.2),(6,5.4))
+        for wd,l in sizes[int(rng.random()*2.2) if deep[iz,ix]>5 else 2:]:
+            uu,vv=np.meshgrid(np.linspace(-.5,.5,int(wd)+1)*wd,np.linspace(-.5,.5,int(l)+1)*l); a,b=(px+uu*ct-vv*sn-x0).astype(int),(pz+uu*sn+vv*ct-z0).astype(int)
+            if a.min()<0 or b.min()<0 or a.max()>=n or b.max()>=n or full[b,a].any(): continue
+            r=[px,pz,wd,l,t]; q=poly(r); s=cells(q)
+            if full[s[0],s[1]][s[2]].any(): continue
+            put(r,None,3,0,None,q); s=cells(q,1.); full[s[0],s[1]]|=s[2]; stat['fill']=stat.get('fill',0)+1; break
     # ---- 4. 갈래와 층수(추정)
     dense=nd.uniform_filter((R_old|taken).astype(np.float32),121)
     wide=[(g,q) for g,q in zip(sl,sw) if q>=4.8]; wt=geo.STRtree([g for g,_ in wide]) if wide else None
@@ -200,5 +237,5 @@ if __name__=='__main__':
     for a in sys.argv[1:]:
         if a[:2]=='--': continue
         i,j=map(int,a.split(',')); d=make(w,i,j)
-        if d: pickle.dump(d,open(T+f'gen/{i}_{j}.pkl','wb'),5); print(a,d['info'],len(d['ground']),*(len(d[k]) for k in('walls','trees','cars','stalls')),flush=True)
+        if d: pickle.dump(d,open(T+f'gen/{i}_{j}.pkl','wb'),5); print(a,d['info'],len(d['ground']),*(len(d[k]) for k in('walls','trees','cars','stalls','poles','spans','things')),flush=True)
         else: print(a,'없음')

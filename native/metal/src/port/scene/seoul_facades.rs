@@ -983,6 +983,16 @@ impl SeoulBlocks {
         } else {
             [0x507c70, 0x767e7a, 0x847c76, 0x648d83][style_seed % 4]
         };
+        // Neighbours paint their roofs years apart: a third in green, most of it
+        // bleached, the rest bare or grey. The shares are estimates.
+        let roof = if office || apt || h > 32. {
+            roof
+        } else {
+            const ROOFS: [u32; 12] = [
+                0x5f7a6c, 0x74897b, 0x85948a, 0x6b8073, 0x7c7e7a, 0x8d8a83, 0x9b978e, 0x6f7170, 0x85807a, 0xa19b90, 0x7a6d64, 0x908c86,
+            ];
+            ROOFS[(mix(x, 3571, z, 911) >> 5) as usize % ROOFS.len()]
+        };
         let district = if !apt && rural.is_none() && h <= 20. && js::max(w, l) <= 32. { roof_district(x, z) } else { None };
         // Surveyed towers, hotels and station fronts keep their own cladding.
         let bare = shaft.is_none() && front.is_none() && hotel.is_none();

@@ -532,6 +532,12 @@
 {"id": "town-ydp-cab", "route": "K1", "dir": -1, "station": "영등포", "offset": -330, "view": "cab", "tags": ["town", "day"], "note": "영등포로 들어가는 운전실"},
 {"id": "town-ydp-window", "route": "K1", "dir": 1, "station": "영등포", "offset": 260, "view": "passenger", "tags": ["town", "day"], "note": "영등포를 지난 차창"},
 {"id": "town-gm-cab", "route": "K1G", "dir": 1, "station": "광명", "offset": -330, "view": "cab", "tags": ["town", "day"], "note": "광명으로 들어가는 운전실"},
-{"id": "town-gm-seat", "route": "K1G", "dir": 1, "station": "광명", "offset": 0, "view": "passenger", "tags": ["town", "day"], "note": "광명 승강장에서"}
+{"id": "town-gm-seat", "route": "K1G", "dir": 1, "station": "광명", "offset": 0, "view": "passenger", "tags": ["town", "day"], "note": "광명 승강장에서"},
+{"id": "town-front-p165-air", "route": "K1S", "station": "평택", "dir": 1, "view": "free", "spot": [-20, -150, 55], "yaw": 140, "pitch": -14, "tags": ["town", "front"], "note": "평택 역 앞마당"},
+{"id": "town-front-p164-e", "route": "K1S", "station": "평택지제", "dir": 1, "view": "free", "spot": [30, -84, 24], "yaw": 90, "pitch": -9, "tags": ["town", "front"], "note": "평택지제 역 앞마당"},
+{"id": "town-front-152-n", "route": "K1", "station": "부평", "dir": 1, "view": "free", "spot": [95, 135, 26], "yaw": -90, "pitch": -9, "tags": ["town", "front"], "note": "부평 역 앞마당"},
+{"id": "town-front-152-s", "route": "K1", "station": "부평", "dir": 1, "view": "free", "spot": [95, -95, 6], "yaw": 90, "pitch": 3, "tags": ["town", "front"], "note": "부평 역 앞마당"},
+{"id": "town-front-150-s", "route": "K1", "station": "송내", "dir": 1, "view": "free", "spot": [-8, -80, 16], "yaw": 90, "pitch": -8, "tags": ["town", "front"], "note": "송내 역 앞마당"},
+{"id": "town-front-135-e", "route": "K1", "station": "용산", "dir": 1, "view": "free", "spot": [-20, -215, 38], "yaw": 90, "pitch": -10, "tags": ["town", "front"], "note": "용산 역 앞마당"}
 ]
 }

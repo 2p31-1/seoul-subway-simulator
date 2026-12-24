@@ -4,6 +4,8 @@
 mod data;
 mod ground;
 mod homes;
+mod square;
+mod wires;
 
 use super::campus::Floor;
 use super::cityscape::Parking;
@@ -113,6 +115,8 @@ pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mod
     let clear = |x: f64, z: f64, r: f64| floor(x, z, r, r, 0.) <= land.ground(x, z);
     homes::fences(&b.batch, plot, land, &clear);
     homes::yards(&b.batch, plot, land, &clear, park);
+    wires::draw(&b.batch, plot, land, &clear);
+    square::draw(&b.batch, plot, land, &clear, park);
 }
 
 #[cfg(test)]

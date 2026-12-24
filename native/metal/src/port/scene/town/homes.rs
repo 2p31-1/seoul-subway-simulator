@@ -124,7 +124,12 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         let turn = -js::atan2(v - z, u - x);
         let ends = [pavement(land, x, z), pavement(land, u, v)];
         let (low, high) = (js::min(ends[0], ends[1]) - 0.3, js::max(ends[0], ends[1]));
+        if kind == Fence::Gate {
+            gate(b, [mx, high, mz], length, turn);
+            continue;
+        }
         let (rise, wide, tone, key) = match kind {
+            Fence::Gate => unreachable!(),
             Fence::Brick => (1.75, 0.2, 0x9c5a44, Mat::BASE),
             Fence::Block => (1.7, 0.17, 0xa9a69c, Mat::CEMENT),
             Fence::Render => (1.8, 0.2, 0xd8cdb8, Mat::BASE),
@@ -134,6 +139,24 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         if kind != Fence::Panel {
             b.block(Mat::CEMENT, mx, high + rise + 0.04, mz, length, 0.09, wide + 0.1, 0xb6b2a7, turn);
         }
+    }
+}
+
+/// Two posts and the painted steel doors between them, wide ones for a car.
+fn gate(b: &Batch, [x, y, z]: [f64; 3], length: f64, turn: f64) {
+    let rng = random(x * 57. + z * 331.);
+    let tone = [0x2f5a45, 0x35506b, 0x6d3b30, 0x4c5053, 0x7f8586, 0x2f5a45][(rng.next() * 6.) as usize];
+    let (c, s) = (js::cos(turn), -js::sin(turn));
+    let part = |key: Mat, u: f64, h: f64, w: f64, height: f64, deep: f64, tone: u32| {
+        b.block(key, x + c * u, y + h, z + s * u, w, height, deep, tone, turn);
+    };
+    for side in [-1., 1.] {
+        part(Mat::BASE, side * (length / 2. - 0.14), 0.95, 0.3, 2.1, 0.3, 0x9a5f4b);
+        part(Mat::CEMENT, side * (length / 2. - 0.14), 2.04, 0.38, 0.1, 0.38, 0xb6b2a7);
+        part(Mat::BASE, side * (length / 4. - 0.07), 0.98, length / 2. - 0.32, 1.72, 0.06, tone);
+    }
+    if length < 1.8 {
+        part(Mat::CEMENT, 0., 2.2, length + 0.3, 0.14, 0.9, 0xb6b2a7);
     }
 }
 
@@ -153,7 +176,7 @@ pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parkin
         let yaw = js::atan2(js::cos(angle), js::sin(angle));
         park(b, x, land.ground(x, z) + 0.1, z, yaw, PAINT[n as usize % PAINT.len()], n % 5 < 2);
     }
-    for (cover, rings) in &plot.covers {
+    for (cover, _, rings) in &plot.covers {
         if *cover == Cover::Beds {
             beds(b, &rings[0], land);
         }
