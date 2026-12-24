@@ -15,7 +15,6 @@ use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
-use super::stations::landing::within_room;
 use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
@@ -237,7 +236,7 @@ pub fn station_hall(c: &Course, st: &Platform) -> Option<Arc<Hall>> {
 /// 1 for an eye well inside the hall of a station or a room without gates, 0
 /// outside them.
 pub fn within_hall(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
-    js::max(within_plan(c, st, eye, at), within_room(c, eye))
+    js::max(within_plan(c, st, eye, at), super::stations::landing::within_room(c, eye))
 }
 /// It fades over the last three metres before the doors and over the top of the
 /// stairs.
