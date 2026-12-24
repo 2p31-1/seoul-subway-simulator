@@ -5,11 +5,12 @@ use super::station_plaques::spread;
 use super::stations::door_heads::door_head;
 use super::stations::houses::station_house;
 use super::stations::line34_boards::{paint_way_out, way_out};
-use crate::canvas::{hex, Align, Baseline, Font, Gradient, Ink, Join, Outline, Pen, Stack};
+use crate::canvas::{hex, Align, Baseline, Font, Gradient, Ink, Outline, Pen, Stack};
 use crate::course::Platform;
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Line, Stop};
+use crate::operators::{self, Operator, Slot};
 use crate::seoul::line1_boards::{Board, BoardLook, Ground, board_english};
 use std::sync::Arc;
 
@@ -86,7 +87,7 @@ fn short_name(s: &Stop) -> String {
     }
 }
 const CITY_HALL_201: &str = "市厅   シチョン";
-// "Korail" and "Seoul" are the local faces preloaded by World. Prefer
+// "Rail" and "Seoul" are the local faces preloaded by World. Prefer
 // Hangul-capable system fonts before the bundled Japanese glyphs.
 macro_rules! families {
     ($($name:literal),*) => {
@@ -101,7 +102,7 @@ pub fn station_font(rail: bool, t: &str) -> Stack {
     if t.chars().any(|c| matches!(c, '一'..='龥' | 'ァ'..='ヶ')) {
         families!("Noto Sans JP Variable", "sans-serif")
     } else if rail {
-        families!("Korail", "Korail Round Gothic", "Korail Round Gothic Bold"; "sans-serif")
+        families!("Rail"; "sans-serif")
     } else {
         families!("Seoul", "SeoulNamsan"; "sans-serif")
     }
@@ -110,9 +111,11 @@ pub fn station_font(rail: bool, t: &str) -> Stack {
 pub(super) fn hue(line: &Line) -> Ink {
     Ink::parse(&line.color).unwrap_or(Ink::BLACK)
 }
-// AREX's white train, aircraft and track pictogram on the blue disc.
-// Photos: Hongik Univ. 20260829 and Terminal 2 20181120-175312.
+/// The mark of the airport railway, or an aircraft on a disc in its blue.
 pub fn airport_mark(p: &Pen, x: f64, y: f64, r: f64) {
+    if operators::symbol(p, Operator::Airport, Slot::SymbolOnDark, [x - r, y - r, 2. * r, 2. * r]) {
+        return;
+    }
     p.save();
     p.translate(x, y);
     p.scale(r / 100., r / 100.);
@@ -120,22 +123,8 @@ pub fn airport_mark(p: &Pen, x: f64, y: f64, r: f64) {
     p.begin_path();
     p.arc(0., 0., 100., 0., js::PI * 2.);
     p.fill();
-    p.set_stroke_style(WHITE);
-    p.set_line_width(7.);
-    p.set_line_join(Join::Round);
-    p.stroke_path(&Outline::svg(
-        "M-36 20 Q-52 16 -42 -49 Q-39 -72 -21 -72 H21 Q39 -72 42 -49 Q52 16 36 20Z M-23 25L-51 72M23 25L51 72M-30 39H30M-42 58H42",
-    ));
     p.set_fill_style(WHITE);
-    p.fill_path(&Outline::svg(
-        "M-4 -24V-51Q0 -62 4 -51V-24L31 -10V-4L4 -10V1L13 7H-13L-4 1V-10L-31 -4V-10Z M-46 2H46V22Q46 31 33 31H-33Q-46 31 -46 22Z",
-    ));
-    p.set_fill_style(hex(0x159fda));
-    for u in [-29., 29.] {
-        p.begin_path();
-        p.arc(u, 15., 6., 0., js::PI * 2.);
-        p.fill();
-    }
+    p.fill_path(&Outline::svg("M-7 -18V-52Q0 -72 7 -52V-18L62 18V30L7 12V42L24 56V65L0 58L-24 65V56L-7 42V12L-62 30V18Z"));
     p.restore();
 }
 pub fn is_korail(line: &Line, code: &str, outside: bool) -> bool {
@@ -144,26 +133,29 @@ pub fn is_korail(line: &Line, code: &str, outside: bool) -> bool {
     (line.code.starts_with("K1") && (!(address(code) >= 124. && address(code) <= 133.) || (code == "133" && outside)))
         || (line.code.starts_with("K3") && address(code) < 319.)
         || (line.code.starts_with("K4") && address(code) >= 435.)
-        || display_line(&line.code).operator == "한국철도공사"
+        || Operator::of_line(&line.code) == Some(Operator::Rail)
 }
 // The operator on a platform sign can differ from both the train operator
 // and the line name. Incheon Transit covers Kkachiul through Seongnam.
-pub struct Agency<'a> {
-    pub ko: &'a str,
-    pub en: &'a str,
+pub struct Agency {
+    pub ko: &'static str,
+    pub en: &'static str,
 }
-pub fn sign_operator<'a>(line: &'a Line, code: &str, outside: bool) -> Agency<'a> {
+fn station_operator(line: &Line, code: &str, outside: bool) -> Option<Operator> {
     if is_korail(line, code, outside) {
-        return Agency { ko: "한국철도공사", en: "KORAIL" };
+        return Some(Operator::Rail);
     }
     if among(&line.code, "ab") || (line.code == "K7" && address(code) >= 751.) {
-        return Agency { ko: "인천교통공사", en: "Incheon Transit Corporation" };
+        return Some(Operator::Incheon);
     }
     if among(&line.code, "12345678") {
-        return Agency { ko: "서울교통공사", en: "Seoul Metro" };
+        return Some(Operator::City);
     }
-    let label = display_line(&line.code);
-    Agency { ko: label.operator, en: label.operator_en }
+    Operator::of_line(&line.code)
+}
+pub fn sign_operator(line: &Line, code: &str, outside: bool) -> Agency {
+    let book = operators::book();
+    station_operator(line, code, outside).map_or(Agency { ko: "", en: "" }, |who| Agency { ko: book.get(who).ko, en: book.get(who).en })
 }
 /// `/^K[set]/.test(code)`
 pub(super) fn among(code: &str, set: &str) -> bool {
@@ -316,7 +308,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let geumjeong = line.code == "K4" && s.code == "443";
     let guro_station = rail && s.code == "141";
     let everline = (line.code == "Kk").then(|| hex(everline_hue(&s.code)));
-    let seoul_metro = sign_operator(line, &s.code, st.outside).ko == "서울교통공사";
+    let seoul_metro = station_operator(line, &s.code, st.outside) == Some(Operator::City);
     let uline = line.code.starts_with("Kj") && s.code.starts_with('U');
     let special = gangnam || kwangwoon || namwirye || suwon || geumjeong || guro_station || hongik_rail;
     let banded = door_head(&line.code, &s.code).is_some_and(|head| head.band.is_some());
@@ -403,14 +395,7 @@ impl KoreanSigns {
         p.restore();
     }
     fn logo(&self, p: &Pen, x: f64, y: f64, size: f64) {
-        p.save();
-        p.translate(x, y);
-        p.transform(1., 0., -0.21, 1., 0., 0.);
-        p.set_font(Font { italic: true, ..Font::new(&["Arial"], 900, size) });
-        p.set_fill_style(WHITE);
-        p.set_text_align(Align::Center);
-        p.fill_text("KORAIL", 0., 0., size * 4.5);
-        p.restore();
+        operators::word(p, Operator::Rail, Slot::WordOnDark, [x - size * 2., y - size * 0.52, size * 4., size * 1.04], WHITE);
     }
     // Commons: Oksu Station (Gyeongui Jungang Line) 20220430 004.jpg.
     // The old enamel uses hollow numbered rings and an unbroken yellow blade.
@@ -1664,18 +1649,8 @@ impl KoreanSigns {
         if self.jayang {
             // Blue cladding with raised lettering. Jayang Station 20260416.jpg.
             let navy = hex(0x172448);
-            p.set_stroke_style(hex(0x232e5f));
-            p.set_line_width(14.);
-            p.begin_path();
-            p.arc(64., 129., 44., 0., js::PI * 2.);
-            p.stroke();
-            p.begin_path();
-            p.move_to(19., 139.);
-            p.line_to(58., 131.);
-            p.line_to(70., 117.);
-            p.line_to(109., 111.);
-            p.stroke();
-            self.label(p, "서울교통공사", 255., 129., 47., 265., navy, 700);
+            let marked = operators::symbol(p, Operator::City, Slot::Symbol, [19., 84., 90., 90.]);
+            self.label(p, operators::ko(Operator::City), if marked { 255. } else { 205. }, 129., 47., if marked { 265. } else { 340. }, navy, 700);
             self.badge(p, 463., 127., 51., "7", hex(0x66761d), WHITE);
             self.label(p, "자 양 역", 714., 127., 104., 353., navy, 700);
             self.label(p, "(뚝섬한강공원)", 1076., 133., 54., 352., navy, 700);

@@ -1,6 +1,7 @@
 //! The interface without a browser: widgets are Rust functions which put
 //! boxes with typed styles into a layout tree, and a painter draws the parts
 //! of the bitmap which changed. docs/metal-parity/native-ui.md describes it.
+pub mod about;
 pub mod act;
 mod ahead;
 pub mod core;
@@ -9,6 +10,7 @@ pub mod edit;
 #[rustfmt::skip]
 pub mod icons;
 pub mod interface;
+pub mod names;
 pub mod prefs;
 pub mod report;
 pub mod sheet;
