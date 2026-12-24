@@ -337,9 +337,11 @@ struct Working<'a> {
     fast: bool,
     kind: Option<&'a str>,
     pass_jungnang: bool,
+    /// Stops whose place comes from the trunk, on the way down.
+    fixed: Vec<bool>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed } = working;
     let key = line.code.as_str();
     let down = dir == 1.;
     let labels: Vec<&Stop> = if down { line.stops.iter().collect() } else { line.stops.iter().rev().collect() };
@@ -381,7 +383,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     // restricting the search window so a neighbouring line cannot win.
     if key != "K6" {
         let first = if key == "K2" { 0 } else { 1 };
-        for index in first..labels.len() - 1 {
+        for index in (first..labels.len() - 1).filter(|&i| !(down && fixed[i])) {
             let stop = labels[index];
             let lap = if index == 0 { markers[markers.len() - 1] } else { 0. };
             let previous = if index == 0 { markers[markers.len() - 2] - lap } else { distances[index - 1] };
@@ -417,7 +419,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         && sindorim > 0
         && sindorim < distances.len() - 1
     {
-        distances[sindorim] += 85. * dir;
+        distances[sindorim] += if down && fixed[sindorim] { 0. } else { 85. * dir };
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
@@ -1407,7 +1409,8 @@ pub(crate) fn make_departure(
     let signature = |i: usize| base.sections.as_ref().and_then(|s| s.get(i)).map_or("", String::as_str);
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
-    let working = Working { fast: fast && !key.starts_with("Kc") && !key.starts_with("Kf") || key == "K9X", kind, pass_jungnang };
+    let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
+    let working = Working { fast: fast && !key.starts_with("Kc") && !key.starts_with("Kf") || key == "K9X", kind, pass_jungnang, fixed };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(key, &line.stops, &route.forward, &route.back, &mut pair);

@@ -1884,6 +1884,11 @@ pub fn flatten(c: &Course, list: Vec<Gap>) {
         let turn = |g: &Gap| Gap { side: g.side, a: lane.reference(g.z), z: lane.reference(g.a) };
         flatten(&lane.course, list.iter().map(turn).collect());
     }
+    for on in &c.track.trunks {
+        let there = |g: &Gap| Gap { side: g.side * on.turn(c, g.a), a: on.at(g.a), z: on.at(g.z) };
+        let kept: Vec<Gap> = list.iter().filter(|g| on.weight(g.a) == 1. && on.weight(g.z) == 1.).map(there).collect();
+        flatten(&on.course, kept);
+    }
     *c.memo.get(Gaps::default).0.write().unwrap() = list;
 }
 /// What still stands between `a` and `z`.

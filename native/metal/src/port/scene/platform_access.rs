@@ -4,6 +4,7 @@ use super::open_station::Apron;
 use super::stations::everline::side_belt;
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::way::{gap_at, siding_at};
+use crate::seoul::trunk::Home;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -335,10 +336,14 @@ fn tread(call: &BoxCall) -> Option<Tread> {
     let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
     solid.then_some(Tread { d, x, y: y + h / 2., w, l })
 }
-/// The exits of a station on the reference course, for the train on the lane
-/// beside it.
-pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]) {
-    let turn = |d: f64, x: f64| (map.length - d, gap_at(map, d) * map.layout_sign(d) - x);
+/// The exits of a station that was built on another course.
+pub fn turn_exits(home: &Home, c: &Course, st: &Platform, list: &[PlatformExit]) {
+    let map = &*home.course;
+    // The sides of the exits are those of the rails, not of the layout.
+    let turn = |d: f64, x: f64| {
+        let [own, _] = home.back(d, d);
+        (own, if home.mirrored() { gap_at(map, d) * map.layout_sign(d) - x } else { x })
+    };
     let own = |e: &PlatformExit| {
         let ((d, x), (end_d, end_x)) = (turn(e.d, e.x), turn(e.end_d, e.end_x));
         PlatformExit { d, x, end_d, end_x, ..*e }

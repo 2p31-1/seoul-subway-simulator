@@ -104,7 +104,7 @@ impl On {
         (self.row.levels)(&self.course, self.at(d))
     }
     /// 줄기의 배치 좌표를 `c`의 것으로 바꾸는 부호.
-    fn turn(&self, c: &Course, d: f64) -> f64 {
+    pub fn turn(&self, c: &Course, d: f64) -> f64 {
         self.course.layout_sign(self.at(d)) * c.layout_sign(d)
     }
     /// 평면 위치와 레일 높이.
@@ -162,22 +162,46 @@ pub fn trunk_edge(trunks: &[On], d: f64) -> Option<f64> {
 /// 선로와 연선을 지을 `Course`. 거리 `d`는 거기서 `sign * d + shift`다. 상행은 기준
 /// 선형에서, 줄기를 함께 쓰는 구간은 줄기에서 짓는다. `common`은 두 선로가 한 구조물에
 /// 있는 구간인가를 묻는다.
+#[derive(Clone, Debug)]
 pub struct Home {
     pub course: Arc<Course>,
     sign: f64,
     shift: f64,
 }
 impl Home {
+    pub fn own(c: &Arc<Course>) -> Self {
+        Self { course: c.clone(), sign: 1., shift: 0. }
+    }
+    /// 이 선형의 거리 `d`에 해당하는 `course`의 거리.
+    pub fn reference(&self, d: f64) -> f64 {
+        self.sign * d + self.shift
+    }
+    /// `course`가 반대로 달리는 쪽이라 좌우와 앞뒤가 바뀌어 보이는가.
+    pub fn mirrored(&self) -> bool {
+        self.sign < 0.
+    }
+    /// 기준 선형으로. `course`가 차선일 때만 부른다.
+    pub fn to_reference(&self) -> Option<Self> {
+        let c = &self.course;
+        let lane = c.track.lane.as_ref()?;
+        Some(Self { course: lane.course.clone(), sign: -self.sign, shift: c.length - self.shift })
+    }
+    /// 이 자리에서 그대로 따르는 줄기로. 옆 선로를 달리면 None이다.
+    pub fn to_trunk(&self, d: f64) -> Option<Self> {
+        let at = self.reference(d);
+        let (on, _) = on(&self.course, at).filter(|(on, w)| *w == 1. && !on.row.between() && on.roads(at)[0] == 0.)?;
+        Some(Self { course: on.course.clone(), sign: self.sign, shift: self.shift + on.shift })
+    }
     pub fn of(c: &Arc<Course>, a: f64, z: f64, common: impl Fn(&Course, f64, f64) -> bool) -> Self {
-        let mut home = Self { course: c.clone(), sign: 1., shift: 0. };
+        let mut home = Self::own(c);
         loop {
             let [from, to] = home.span(a, z);
             let c = home.course.clone();
-            if let Some(lane) = &c.track.lane {
+            if let Some(next) = home.to_reference() {
                 if !common(&c, from, to) {
                     return home;
                 }
-                home = Self { course: lane.course.clone(), sign: -home.sign, shift: c.length - home.shift };
+                home = next;
                 continue;
             }
             let whole = |on: &&On| on.weight(from) == 1. && on.weight(to) == 1.;
@@ -210,6 +234,12 @@ pub struct Plan {
     /// 첫 역의 줄기에서의 번호.
     at: usize,
 }
+impl Plan {
+    /// 이미 승강장의 가운데에 있는 역. 자기 핀으로 다시 옮기지 않는다.
+    pub fn holds(&self, i: usize) -> bool {
+        !self.row.between() && (self.first..=self.last).contains(&i)
+    }
+}
 fn reversed(c: &Course) -> bool {
     c.dir < 0.
 }
@@ -219,8 +249,16 @@ fn leg(c: &Course, i: usize) -> Vec<XY> {
     let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
     let i = if reversed(c) { n - 2 - i } else { i };
     let (a, z) = (down.stations[i].d, down.stations[i + 1].d);
-    let mut leg: Vec<XY> =
-        down.track.path.iter().filter(|p| p[2] >= a - 1e-6 && p[2] <= z + 1e-6).map(|p| [p[0], p[1]]).collect();
+    // 역의 중심은 점열의 꼭짓점이 아니므로 양 끝의 점을 사이에서 구한다.
+    let path = &down.track.path;
+    let end = |d: f64| -> XY {
+        let i = path.partition_point(|p| p[2] < d).clamp(1, path.len() - 1);
+        let ([x, z, a], [u, v, b]) = (path[i - 1], path[i]);
+        let t = (d - a) / (b - a);
+        [mix(x, u, t), mix(z, v, t)]
+    };
+    let inside = path.iter().filter(|p| p[2] > a + 1e-3 && p[2] < z - 1e-3).map(|p| [p[0], p[1]]);
+    let mut leg: Vec<XY> = std::iter::once(end(a)).chain(inside).chain([end(z)]).collect();
     if reversed(c) {
         leg.reverse();
     }
