@@ -2546,6 +2546,16 @@ impl Room<'_> {
             if let Some(plinth) = fit.plinth {
                 b.box_(self.stone, d, centre, f + 0.006, 2.9, 0.009, 2.9, plinth);
             }
+            if self.hall && !WEB_LOOK {
+                // Incheon Airport Terminal 1: four in a row, photo 28488.
+                let row = if i % 2. == 0. { 4 } else { 0 };
+                for at in (0..row).map(|k| d - columns.r - 0.75 - 0.88 * f64::from(k)) {
+                    if at > a + 1. && !self.in_well(at, 0.6) {
+                        self.cube(at, centre);
+                    }
+                }
+                continue;
+            }
             if i % 2. == 0. && columns.seat.is_none() {
                 for o in [-1., 1.] {
                     for k in [-0.36, 0.36] {
