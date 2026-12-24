@@ -210,8 +210,8 @@
     // 창 사이 기둥의 세로 이음
     paint*=1.-.35*seam((fract((place.z-firstBay(style)+.255)/1.78)-.5)*1.78-.89,.003);
     cabinLit=1.;supply=innerLamps.x;
-  }else if(part>.5&&part<1.5||part>4.5&&part<10.5){
-    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천, 10 머리 덮개
+  }else if(part>.5&&part<1.5||part>4.5&&part<12.5){
+    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천, 10 머리 덮개, 11 점무늬 깔개, 12 고리무늬 깔개
     cabinLit=1.;
     if(part>7.5){
       // 기운 등받이와 방석을 한 식으로 두른다.
@@ -224,11 +224,29 @@
         vec2 g=q/.021;
         g.x+=.5*mod(floor(g.y),2.);
         vec2 cell=floor(g);
-        vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
+        vec2 at=vec2(speck(cell),speck(cell+7.))*.24-.12;
         // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
         float px=clamp(length(fwidth(q))*.7,.0001,.02),away=length(fract(g)-.5-at)*.021;
         float ink=clamp((.0019-away)/px+.5,0.,1.)*min(1.,.0038/px);
         paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
+      }else if(part>10.5){
+        // 깔개의 거친 털과 무늬. 멀어지면 무늬가 옅어진다.
+        paint*=mix(.80,1.14,cloud(q*170.)*.5+cloud(q*9.)*.5);
+        float px=max(length(fwidth(q))*.7,.0001);
+        if(part<11.5){
+          vec2 g=q/.062;
+          g.x+=.5*mod(floor(g.y),2.);
+          vec2 away=abs(fract(g)-.5)*.062;
+          paint=mix(paint,vec3(.105,.018,.050),.85*clamp((.0065-max(away.x,away.y))/px+.5,0.,1.)*min(1.,.013/px));
+        }else{
+          vec2 g=q/vec2(.105,.080);
+          g.x+=.5*mod(floor(g.y),2.);
+          vec2 cell=floor(g);
+          vec2 away=abs((fract(g)-.5)*vec2(.105,.080));
+          float ring=length(vec2(max(away.x-.018,0.),away.y))-.021;
+          float shown=.35+.65*step(.45,speck(cell));
+          paint=mix(paint,paint*2.6+vec3(.012,.008,.004),.7*shown*clamp((.0016-abs(ring))/px+.5,0.,1.)*min(1.,.0032/px));
+        }
       }else if(part>9.5){
         // 얇은 부직포: 세로로 진 주름과 비쳐 보이는 천
         float fold=cloud(q*vec2(23.,5.))*.6+cloud(q*vec2(61.,17.))*.4;

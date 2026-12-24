@@ -1019,8 +1019,11 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
         (true, false) => shelves(m, zs),
         _ => racks(m, zs, wall),
     }
-    m.quad(indoor(0.34), look.carpet, [-WALL, FLOOR, z0], [-WALL, FLOOR, z1], [WALL, FLOOR, z1], [WALL, FLOOR, z0], None, None, None);
-    m.quad(indoor(0.34), tint(look.carpet, 1.35), [-0.27, FLOOR + 0.002, z0], [-0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z0], None, None, None);
+    // 특실은 무늬가 있는 깔개다. 산천은 의자 밑에만, SRT는 통로까지 이어진다.
+    let first = kind == Kind::First;
+    let rug = |plain: bool| finish(0.95, 0., 0.34, if !first || plain { 1. } else if look.srt { 12. } else { 11. });
+    m.quad(rug(false), look.carpet, [-WALL, FLOOR, z0], [-WALL, FLOOR, z1], [WALL, FLOOR, z1], [WALL, FLOOR, z0], None, None, None);
+    m.quad(rug(!look.srt), if first && look.srt { look.carpet } else { tint(look.carpet, 1.35) }, [-0.27, FLOOR + 0.002, z0], [-0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z1], [0.27, FLOOR + 0.002, z0], None, None, None);
     strip(m, STEEL, SILVER, [0.275, FLOOR + 0.004], [0.29, FLOOR + 0.004], zs);
     partition(m, z0, 1., look);
     partition(m, z1, -1., look);
