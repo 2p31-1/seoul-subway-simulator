@@ -9,6 +9,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::other_lines::apart;
 use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::platform_access;
 
@@ -16,10 +17,25 @@ pub fn deck_hall(c: &Course, st: &Platform) -> bool {
     c.line.code == "Kd" && matches!(&*st.stop.code, "K209" | "K210")
 }
 /// Underside of the slab, clear of the overhead line and its hangers.
-pub const DECK_SOFFIT: f64 = 7.3;
+const DECK_SOFFIT: f64 = 7.3;
+/// The same, or the beams of the Jungang line's deck where that covers these platforms.
+pub fn deck_soffit(c: &Course, st: &Platform) -> f64 {
+    if under_jungang(c, st) { 6.89 } else { DECK_SOFFIT }
+}
+/// Wangsimni on the shared map: one deck over both islands, built by
+/// gyeongwon_station.rs whichever train the player is in.
+fn under_jungang(c: &Course, st: &Platform) -> bool {
+    st.stop.code == "K210" && apart(&c.line.code, "Kc", &st.stop.name)
+}
 const ROOF: f64 = 4.62;
 
 pub fn deck_station(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, lo: f64, hi: f64) {
+    if under_jungang(&b.course, st) {
+        for p in aprons {
+            ceiling(b, st, p, a, z);
+        }
+        return;
+    }
     // The deck at Wangsimni also covers the island of the Gyeongui-Jungang line.
     let (wide, near) = (st.stop.code == "K210", b.course.dir);
     let u = a - 5.;
