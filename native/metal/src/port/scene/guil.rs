@@ -402,7 +402,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
         let upper = i == 0.;
         let lower = if upper {
-            Survey { floor: Some(0x7b7671), beam: Some(0x8fa8a1), post_color: Some(0x86aaa3), ..Default::default() }
+            Survey { floor: Some(0xcdc9c0), beam: Some(0x8fa8a1), post_color: Some(0x86aaa3), ..Default::default() }
         } else {
             survey
         };

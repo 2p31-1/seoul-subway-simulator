@@ -29,7 +29,7 @@ for(const dir of [1,-1]){
 
   test('AREX supports clear all four tracks and retain the contact wires, direction '+dir,()=>{
     const boxes=[],wires=[]
-    const b={course:c,frame:d=>c.frame(d),coord:(d,x,y)=>[d,x,y],place(){},sweep(){},
+    const b={course:c,frame:d=>c.frame(d),coord:(d,x,y)=>[d,x,y],place(){},sweep(){},pole(){},
       box:(m,d,x,y,w,h)=>boxes.push({m,d,x,y,w,h}),
       rod:(_,a,z,r)=>{if(r===.013)wires.push([a,z])}}
     const [a,z]=[at(2770),at(3430)].sort((x,y)=>x-y)

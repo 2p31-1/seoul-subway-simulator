@@ -46,3 +46,14 @@ test('octagon tiles cover the walkway between the yellow studs or up to the wall
     [['floor-octagon',-4.92,4.92],['floor-octagon',1.08,5.68],['floor-octagon',.12,4.72]])
 })
 test('no pattern outside the listed stations',()=>assert.equal(floorPattern('K3','325'),undefined))
+
+test('rings of pale stone face up and stay between the studs and the wall',()=>{
+  const out=[],b={sweep(){},coord:(d,x)=>({d,x}),quad:(_k,...p)=>out.push(p.slice(0,4))}
+  layFloor(b,floorPattern('K4','437'),100,140,0,8.4,0,100.8,()=>1,1)
+  assert.ok(out.length>150)
+  for(const p of out){
+    assert.ok(p.every(({x})=>x>1.1&&x<8.3))
+    // Clockwise with the platform edge on the left is seen from above.
+    assert.ok(p.reduce((s,q,i)=>{const n=p[(i+1)%4];return s+q.x*n.d-n.x*q.d},0)<0)
+  }
+})

@@ -7,14 +7,14 @@ import {vergeLand} from './verge.ts'
 // from City Hall, widths and heights are read from the pictures by eye.
 type Tower={from:number,to:number,offset:number,deep:number,top:number,bays:number,crown?:number}
 const towers:Tower[]=[
-  {from:204,to:244,offset:13.5,deep:24,top:14,bays:5,crown:25},
-  {from:256,to:286,offset:15,deep:20,top:12.5,bays:4}
+  {from:204,to:244,offset:17,deep:24,top:14,bays:5,crown:25},
+  {from:256,to:286,offset:18.5,deep:20,top:12.5,bays:4}
 ]
 const stone=0xc9c7bf,glass=0x1d262c
 
 export function ulineTowers(b:Batch,a:number,z:number){
   const c=b.course
-  if(c.line.code!=='Kj')return
+  if(!c.line.code.startsWith('Kj'))return
   const st=c.stations.find(s=>s.stop.name==='의정부시청')
   if(!st)return
   const way=-c.dir,land=vergeLand.get(c)

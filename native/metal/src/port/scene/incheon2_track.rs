@@ -75,6 +75,29 @@ pub fn on_piers(c: &Course, d: f64) -> bool {
 }
 const PALE: u32 = 0xb9bdbd;
 
+/// The walk of the other viaducts: a slab at knee height on splayed brackets,
+/// with ladder-like loop rails along its middle. Front views D0nF5q4J4-s
+/// 111-231 s and 2928-3045 s; the pitch is read from the perspective of the
+/// rails, about 3 m.
+fn bracket_walk(b: &Batch, u: f64, v: f64, mid: Axis) {
+    let deck = [P3(-0.5, 0.29, 0.5), P3(-0.5, 0.42, 0.95), P(0.5, 0.42), P3(0.5, 0.29, 0.5), P3(-0.5, 0.29, 0.5)];
+    b.sweep_with(Mat::CEMENT, u, v, &deck, tint(SLAB, 1.12), 2.4, 2.5, along(mid));
+    every(u, v, 2.6, |d| {
+        b.box_(Mat::CEMENT, d, mid(d), 0.2, 0.96, 0.18, 0.22, tint(SLAB, 1.));
+        b.box_(Mat::CEMENT, d, mid(d), -0.16, 0.5, 0.56, 0.2, tint(SLAB, 0.92));
+    });
+    every(u, v, 3.25, |d| {
+        let x = mid(d);
+        for k in [-1., 1.] {
+            b.box_(Mat::STEEL, d, x + k * 0.2, 0.98, 0.05, 1.14, 0.05, PALE);
+        }
+        for y in [1.54, 0.8, 0.6] {
+            b.box_(Mat::STEEL, d, x, y, 0.42, 0.05, 0.05, PALE);
+        }
+        b.box_(Mat::STEEL, d, x, 0.43, 0.5, 0.02, 0.12, PALE);
+    });
+}
+
 /// Raised walk with loop handrails, where the two roads run side by side.
 pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
     let c = &b.course;
@@ -102,6 +125,14 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
             for y in [1.12, 1.5, 1.88] {
                 let ring = [P(-0.022, y), P(0., y + 0.022), P(0.022, y), P(0., y - 0.022), P(-0.022, y)];
                 b.sweep_with(Mat::STEEL, u, v, &ring, PALE, 1., 2.5, along(&edge));
+            }
+            continue;
+        }
+        if light == 1. {
+            let d = (u + v) / 2.;
+            // The open cut has a flat fill between the roads and no walk.
+            if c.surface_level(d) - c.frame(d).y <= -0.8 {
+                bracket_walk(b, u, v, &mid);
             }
             continue;
         }

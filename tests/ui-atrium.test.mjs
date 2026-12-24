@@ -18,15 +18,15 @@ function build(code,dir){
   model.batch.registerExits(st,model.gap,model.aprons)
   return {c,st,model,boxes,hall:model.hall}
 }
-test('Four Ui line stations have a hall open to the platform',()=>{
+test('Six Ui line stations have a hall open to the platform',()=>{
   const {plan,tracks}=departure(db,'Kl',0,1)
   for(const {stop:{code}} of new Course(plan.line,1,tracks).stations){
     const {hall}=build(code,1)
-    assert.equal(!!hall?.open,['S115','S116','S117','S118'].includes(code),code)
+    assert.equal(!!hall?.open,['S115','S116','S117','S118','S119','S122'].includes(code),code)
   }
 })
 test('Both flights of the open stairs meet the hall without low beams over the walkway',()=>{
-  for(const code of ['S115','S118'])for(const dir of [-1,1]){
+  for(const code of ['S115','S118','S119','S122'])for(const dir of [-1,1]){
     const {c,st,model,boxes,hall}=build(code,dir),f=model.floor
     const exits=platformExits(c,st)
     assert.equal(exits.length,2)
@@ -47,8 +47,8 @@ test('Both flights of the open stairs meet the hall without low beams over the w
     assert.ok(holes[0][1]<-model.st.edge&&holes[1][0]>model.gap+model.st.edge)
   }
 })
-test('Plain flights of four more Ui stations reach their hall, and gates at platform level get none',()=>{
-  for(const code of ['S110','S119','S121','S122'])for(const dir of [-1,1]){
+test('Plain flights of three more Ui stations reach their hall, and gates at platform level get none',()=>{
+  for(const code of ['S110','S120','S121'])for(const dir of [-1,1]){
     const {c,st,model,boxes,hall}=build(code,dir)
     assert.equal(hall.flights.length,2,code)
     const [exit]=platformExits(c,st),f=hall.flights[0]
@@ -62,7 +62,7 @@ test('Plain flights of four more Ui stations reach their hall, and gates at plat
     for(const [k,d,x,,w] of boxes)if(k==='lamp'&&d>hall.well[0]&&d<hall.well[1])
       assert.ok(holes.every(([l,r])=>x+w/2<l||x-w/2>r),code)
   }
-  for(const code of ['S111','S112','S113','S114','S120'])assert.equal(build(code,1).hall,undefined,code)
+  for(const code of ['S111','S112','S113','S114'])assert.equal(build(code,1).hall,undefined,code)
 })
 test('Gates at platform level open the side wall towards Sinseol-dong, with a way up behind them',()=>{
   for(const code of ['S111','S112','S113','S114'])for(const dir of [-1,1]){
@@ -72,8 +72,12 @@ test('Gates at platform level open the side wall towards Sinseol-dong, with a wa
     const [a,z]=near??far,wall=near?model.wall:model.farWall,s=near?1:-1
     // Only things of the room stand in the opening, and people fit between the gates.
     const posts=boxes.filter(([k,d,x,,w,h,l])=>k==='steel'&&w===1.2&&h===.98).map(([,d])=>d).sort((p,q)=>p-q)
-    assert.equal(posts.length,6);assert.ok(posts[0]>a&&posts[5]<z)
-    for(let i=1;i<6;i++)assert.ok(posts[i]-posts[i-1]-.27>.6)
+    // The square pillar of Solbat Park parts the line into four and three.
+    const n=code==='S111'?7:6
+    assert.equal(posts.length,n);assert.ok(posts[0]>a&&posts[n-1]<z)
+    const middle=posts.filter(d=>Math.abs(d-(a+z)/2)<.98+.135)
+    if(n===7)assert.equal(middle.length,0)
+    for(let i=1;i<n;i++)assert.ok(posts[i]-posts[i-1]-.27>.6)
     for(const [,d,x,y,w,h,l] of boxes)if(d+l/2>a+.2&&d-l/2<z-.2&&Math.abs(x-wall)<.35)
       assert.ok(y-h/2>f+2.2||y+h/2<f+.05,`${code} ${dir}: ${[d-st.d,x,y,w,h,l]}`)
     const exits=platformExits(c,st)

@@ -3,7 +3,7 @@
 use super::korean_signs::{airport_mark, among, renewed, same, station_font};
 use super::platform_finish::{refaced, second_phase};
 use super::stations::column_sheet::column_sheet;
-use super::stations::express_plaques::{express_plaque, island_plate};
+use super::stations::express_plaques::{express_plaque, island_plate, post_strip};
 use super::stations::metro_pillar::metro_pillar;
 use super::stations::line2_signs::elevated_plaque;
 use super::stations::line_plaques::line_plaque;
@@ -1668,32 +1668,85 @@ fn numbered(p: &Pen, x: f64, y: f64, r: f64, size: f64, code: &str, color: Ink) 
 fn hanja(name: &str) -> &'static str {
     readings(name).and_then(|t| t.split("   ").next()).unwrap_or_default()
 }
-// Commons, 20190323_온수역 7호선 역명판(1). Green sheet, black frame.
+// Photograph 344, June 2026: a white sheet inside a thin green line, which
+// replaced the green one of 2019. A line with a dot joins the neighbours.
 fn onsu(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
-    p.set_fill_style(hex(0x1c1e1c));
-    p.fill_rect(0., 0., 480., 656.);
-    p.set_fill_style(hex(0x4f8430));
-    p.fill_rect(9., 9., 462., 638.);
-    numbered(p, 240., 92., 60., 0.88, "750", WHITE);
-    text(p, "온 수", 165., 212., 86., 190., WHITE, 600, false);
-    text(p, "(성공회대입구)", 352., 222., 33., 190., WHITE, 600, false);
-    text(p, "Onsu", 160., 288., 44., 130., WHITE, 500, false);
-    text(p, "(Sungkonghoe Univ.)", 334., 288., 24., 206., WHITE, 500, false);
-    text(p, "溫水", 170., 346., 38., 90., WHITE, 500, false);
-    text(p, "(聖公會大入口)", 310., 346., 25., 174., WHITE, 500, false);
-    p.set_fill_style(WHITE);
-    p.fill_rect(9., 396., 462., 3.);
-    p.fill_rect(239., 396., 3., 251.);
+    let green = hex(0x5f7a24);
+    for (color, x, y, w, h) in [(hex(0xd9dbdd), 0., 0., 480., 656.), (green, 26., 26., 428., 604.), (hex(0xf1f2f3), 37., 37., 406., 582.)] {
+        p.set_fill_style(color);
+        p.fill_rect(x, y, w, h);
+    }
+    let disc = |x: f64, y: f64, r: f64| {
+        p.begin_path();
+        p.arc(x, y, r, 0., js::PI * 2.);
+        p.fill();
+    };
+    p.set_fill_style(green);
+    disc(108., 142., 37.);
+    text(p, "750", 108., 144., 33., 62., WHITE, 600, false);
+    text(p, "온 수", 232., 142., 80., 164., INK, 600, false);
+    text(p, "(성공회대입구)", 374., 152., 23., 122., INK, 600, false);
+    text(p, "Onsu (Sungkonghoe Univ.)", 240., 214., 27., 330., INK, 500, false);
+    text(p, "溫水   オンス", 240., 256., 25., 300., INK, 500, false);
+    p.set_fill_style(INK);
+    p.fill_rect(80., 352., 320., 3.);
+    disc(240., 353., 8.);
     for (stop, o) in [(prev, -side), (next, side)] {
         let Some(stop) = stop else { continue };
-        let x = 240. + o * 115.;
-        numbered(p, x, 446., 30., 0.88, &stop.code, WHITE);
-        text(p, &stop.name, x, 520., 46., 214., WHITE, 600, false);
-        text(p, &stop.en, x, 570., 28., 214., WHITE, 500, false);
-        text(p, hanja(&stop.name), x, 610., 23., 200., WHITE, 500, false);
+        let x = 240. + o * 98.;
+        text(p, &stop.name, x, 428., 40., 170., INK, 600, false);
+        text(p, &stop.en, x, 474., 23., 170., INK, 500, false);
+        text(p, readings(&stop.name).unwrap_or_default(), x, 508., 19., 170., INK, 500, false);
     }
     if next.is_some() {
-        arrow(p, 240. + side * 182., 444., side, 44., WHITE);
+        arrow(p, 240. + side * 166., 353., side, 34., INK);
+    }
+}
+// Upright board on the white pillars between the windows of Namwirye, from
+// photograph 6320. A dotted line joins the two neighbours under the name.
+fn namwirye(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    let (red, grey, sheet) = (hex(0xb51f47), hex(0x8d8f93), hex(0xf3f3f4));
+    let ring = |x: f64, y: f64, r: f64| {
+        p.begin_path();
+        p.arc(x, y, r, 0., js::PI * 2.);
+        p.fill();
+    };
+    p.set_fill_style(red);
+    p.fill_rect(0., 0., 400., 704.);
+    p.set_fill_style(sheet);
+    p.fill_rect(22., 22., 356., 660.);
+    p.set_fill_style(red);
+    ring(200., 128., 65.);
+    text(p, "821", 200., 131., 58., 108., WHITE, 600, false);
+    text(p, "남 위 례", 200., 274., 84., 282., INK, 600, false);
+    text(p, "Namwirye", 200., 348., 40., 250., INK, 500, false);
+    text(p, "南慰礼   ナムイレ", 200., 396., 30., 250., INK, 500, false);
+    p.set_stroke_style(grey);
+    p.set_line_width(4.);
+    p.set_line_dash(&[4., 7.]);
+    p.begin_path();
+    p.move_to(72., 468.);
+    p.line_to(328., 468.);
+    p.stroke();
+    p.set_line_dash(&[]);
+    p.set_fill_style(sheet);
+    p.set_stroke_style(INK);
+    ring(200., 468., 9.);
+    p.stroke();
+    for (stop, o) in [(prev, -side), (next, side)] {
+        let Some(stop) = stop else { continue };
+        let x = 200. + o * 80.;
+        let c = if same(stop, next) { INK } else { grey };
+        p.set_fill_style(c);
+        ring(x, 468., 20.);
+        text(p, &stop.code, x, 469., 18., 34., WHITE, 600, false);
+        let spaced = stop.name.chars().map(String::from).collect::<Vec<_>>().join(" ");
+        text(p, &spaced, x, 546., 42., 140., c, 600, false);
+        text(p, &stop.en, x, 590., 21., 140., c, 500, false);
+        text(p, hanja(&stop.name), x, 620., 18., 130., c, 500, false);
+    }
+    if next.is_some() {
+        arrow(p, 200. + side * 138., 468., side, 34., INK);
     }
 }
 // Commons, Q69027_Gwangmyeongsageori_A01. The island towards Jangam.
@@ -1772,6 +1825,12 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if line.code == "Ka" && st.stop.code == "I111" {
         let stop = st.stop.clone();
         return Some(Panel::new(0.5, 1., 400., 800., move |p, wall, prev, next| incheon_green(p, &stop, wall, prev, next)));
+    }
+    if line.code == "K8" && st.stop.code == "821" {
+        return Some(Panel::new(0.5, 0.88, 400., 704., namwirye));
+    }
+    if line.code == "Kh" {
+        return post_strip(&st.stop);
     }
     if st.outside {
         return None;

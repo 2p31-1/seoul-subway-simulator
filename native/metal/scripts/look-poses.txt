@@ -105,3 +105,10 @@ gasan-floor --view free --spot -20,4.4,2.75 --yaw -4 --pitch -10 --hide-hud --ro
 # 벽에 붙은 광고를 바로 앞에서.
 posters-gangnam --view free --spot -30,4.6,2.75 --yaw 60 --hide-hud --route K2 --station 강남
 posters-hyehwa --view free --spot -30,4.2,2.75 --yaw 60 --hide-hud --route K4 --station 혜화
+# 창가에서 열린 안전문을 본다. 지하 상대식과 섬식, 고가, 덮개가 있는 지상.
+window-gangnam --route K2 --station 강남 --view window --doors --hide-hud
+window-sicheong --route K2 --station 시청 --view window --doors --hide-hud
+window-gwanghwamun --route K5 --station 광화문 --view window --doors --hide-hud
+window-seongsu --route K2 --station 성수 --view window --doors --hide-hud
+window-hanyang --route K2 --station 한양대 --view window --doors --hide-hud
+window-dongjak --route K9 --station 동작 --view window --doors --hide-hud

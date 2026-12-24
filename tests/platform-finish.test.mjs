@@ -10,7 +10,7 @@ import {Station} from '../src/scene/station.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 import {repeats} from '../src/scene/stations/line2-finish.ts'
-import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+import {doorwayMarks,finishPitch,orangePads,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -24,15 +24,17 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='clad')assert.ok(['tile','small','bond','brick','panel','steel','marble','stone','reed'].includes(value),key)
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
-      else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
+      else if(field==='doors')assert.ok(['studs','pads','line'].includes(value),key)
+      else if(field==='patch'||field==='lead'||field==='trail')assert.equal(value,true,key)
       else if(field==='floor')assert.ok(value in repeats,key)
-      else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='slab'||field==='drum')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
-      else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
+      else if(field==='stripes')assert.ok(value.length>1&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
+      else if(field==='through')assert.ok(['rail','bars','glass','mesh','smoke'].includes(value),key)
       else if(field==='vending')assert.match(value,/^#[0-9a-f]{6}$/,key)
-      else if(field==='hoops'||field==='collar')assert.equal(value,true,key)
-      else if(field==='bandHeight')assert.ok(value>.3&&value<2.6,key)
-      else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
+      else if(field==='bandHeight')assert.ok(value>.3&&value<3.3,key)
+      else if(field==='hoops'||field==='collar'||field==='seams'||field==='narrow')assert.equal(value,true,key)
+      else if(field==='ledge'||field==='ledgeTop')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else if(field==='row')assert.ok(value===1||value==='centre',key)
       else assert.ok(field==='guide'&&typeof value==='boolean'||field==='stools'&&value===true,key)
@@ -55,7 +57,9 @@ function furnish(route,id,dir){
   b.place=(shape,key,d,x,y,w,h)=>posts.push({key,d:d-st.d,x,r:w/2,h,shape})
   b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
   m.platform();m.furniture()
-  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor),shafts:posts}
+  // A column under a flat ceiling of the old lines ends just above the panels.
+  const low=m.form?.ceiling==='flat'?m.form.height+.06:NaN
+  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor||Math.abs(p.h-low)<1e-9),shafts:posts}
 }
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
@@ -143,10 +147,16 @@ test('every second phase stop has the winged wall sign and later extensions keep
 })
 
 test('a column colour in the survey never meets an empty platform',()=>{
-  // Gangdong and Gwangmyeongsageori have columns on the island only.
-  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548')
+  // Gangdong and Gwangmyeongsageori have columns on the island only, Gajwa
+  // only on the surface island of the trains for Seoul Station.
+  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548'&&route+id!=='KcSK315')
     assert.notEqual(platformFinish(route,id,id==='748'?1:-1)?.posts,'none',route+'/'+id)
   assert.equal(platformFinish('K7','748',-1).posts,'none')
+})
+
+test('the Yongsan tunnel stations have open platforms, with drums only at Gongdeok',()=>{
+  for(const id of ['K311','K313','K314','K315'])assert.equal(platformFinish('Kc',id,-1).posts,'none')
+  assert.equal(platformFinish('Kc','K312',-1).posts,'all')
 })
 
 test('the straight platforms of the Gwacheon line have no inner columns',()=>{
@@ -171,7 +181,7 @@ test('platforms with door pads have no continuous stud strip',()=>{
   for(const [route,id,pads] of [['Kl','S114',true],['Kn','S405',true],['K7','721',false]]){
     const {plan,tracks}=departure(db,route,0,1),course=new Course(plan.line,1,tracks)
     const st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),strips=[]
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{}),strips=[]
     m.batch.add=m.batch.quad=()=>{}
     m.batch.sweep=(key,a,z)=>{if(key==='bumps'&&z-a>10)strips.push(key)}
     m.platform()
@@ -189,7 +199,7 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
   for(const [route,id] of [['Kc','K131'],['Kf','P126']])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const glass=[],rails=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps]){
       part.add=()=>{}
@@ -217,7 +227,7 @@ test('the stair well is tiled like the platform wall and phase two walls carry n
   for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','336',true,true],['K3','337',true,false]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const faces=[],walls=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     b.face=key=>faces.push(key)
@@ -233,7 +243,7 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
   const {plan,tracks}=departure(db,'Kc',0,1),course=new Course(plan.line,1,tracks)
   const st=course.stations.find(p=>p.stop.code==='K112')
   assert.equal(st.siding,'inner')
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
   m.finish={...m.finish,through:'rail'}
   const rails=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
@@ -251,6 +261,19 @@ test('trains between two islands never face a railing at the boarding edge',()=>
       assert.equal(m.st.siding,'inner',route+id)
       assert.deepEqual(m.aprons.map(p=>p.fence),[0,0],route+id)
     }
+})
+
+test('five islands of Line 2 keep one line of columns and Bongcheon paints every third',()=>{
+  for(const id of ['219','228','229','230','239'])for(const dir of [1,-1]){
+    const {m,posts}=furnish('K2',id,dir)
+    assert.equal(m.side,1,id)
+    assert.ok(posts.length>10&&posts.every(p=>Math.abs(p.x-m.gap/2)<1e-9),id)
+  }
+  // City Hall has a wide island with columns near both edges.
+  assert.equal(platformFinish('K2','201',1).row,undefined)
+  const {m,posts}=furnish('K2','201',1),drum=posts.filter(p=>p.r===.65)
+  assert.equal(drum.length,1)
+  assert.ok(Math.abs(drum[0].x-m.gap/2)<1e-9)
 })
 
 test('Sindorim keeps one line of columns on the loop and a side platform on the branch',()=>{
@@ -286,4 +309,62 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
     if(step)assert.ok(near.at(-1)<16.45,id)
     else assert.ok(near.at(-1)>50,id)
   }
+})
+
+test('Korail door studs follow the photographs on every platform edge',()=>{
+  // Strip with red studs, strip with yellow doors, yellow pads. Refuge
+  // islands used to lose the strip on the edge next to the main track.
+  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4],['Kc','K116',2,2,2],['Kc','K320',4,0,4],['Kc','K322',4,0,0],['Kc','K110',0,0,4]])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+    const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
+    const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    m.batch.add=m.batch.quad=()=>{}
+    m.batch.sweep=(key,a,z,line)=>{
+      const x=((line[0][0]+line.at(-1)[0])/2).toFixed(1)
+      if(key==='door-studs')studs.add(x);else if(key==='bumps')(z-a>10?long:short).add(x)
+    }
+    m.platform();m.platformDoors()
+    assert.deepEqual([long.size,studs.size,short.size],[strip,red,pads],[route,id,dir].join('/'))
+  }
+})
+
+test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stretch keeps its line',()=>{
+  for(const id of ['K209','K210','K248','K250','K259','K267'])assert.ok(orangePads('Kd',id),id)
+  for(const id of ['K211','K247','K251','K258','K269'])assert.ok(!orangePads('Kd',id),id)
+  assert.ok(orangePads('Kh','K415'));assert.ok(orangePads('Kg','D19'));assert.ok(!orangePads('Kg','D18'))
+  for(const id of ['X101','X102','X103','X105','X106'])assert.equal(platformFinish('Ko',id,1).guide,false,id)
+  for(const id of ['K217','K243','K244','K245','K271'])assert.equal(platformFinish('Kd',id,1).guide,false,id)
+  assert.ok(!orangePads('K4','K251'))
+})
+
+// 중랑·양원·양정·한국항공대 사진에는 승강장 안쪽을 따라가는 노란 줄이 없다.
+test('no guiding line runs along the inside of platforms photographed without one',()=>{
+  for(const [route,ids] of Object.entries({Kc:['K119','K122','K125','K318'],Kf:['K119']}))for(const id of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+    const st=course.stations.find(p=>p.stop.code===id),m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    let long=0
+    m.batch.add=m.batch.quad=()=>{}
+    m.batch.sweep=(key,a,z)=>{if(key==='ribs'&&z-a>30)long++}
+    m.platform()
+    assert.equal(long,0,[route,id,dir].join('/'))
+  }
+})
+
+// 유도블록은 계단에 가까운 문 하나에서 시작해 계단 앞에서 끝난다.
+test('ribbed slabs lead from one door of each edge to the head of the stairs',()=>{
+  for(const [route,ids] of Object.entries({Kc:['K115','K120','K122','K123','K134','K318','K319','K324','K328'],Kf:['P129','P139'],Kj:['U114','U123']}))
+    for(const id of ids)for(const dir of [1,-1]){
+      const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+      const st=course.stations.find(p=>p.stop.code===id),ribs=[],cross=[]
+      const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+      m.batch.add=()=>{};m.batch.quad=key=>key==='ribs'&&cross.push(key)
+      m.batch.sweep=(key,a,z,line)=>key==='ribs'&&z-a<9&&ribs.push({a,z,x:(line[0][0]+line.at(-1)[0])/2})
+      m.platform();m.platformDoors()
+      const name=[route,id,dir].join('/')
+      assert.ok(cross.length>=2&&cross.length===ribs.length,name)
+      for(const r of ribs){
+        assert.ok(m.aprons.some(p=>r.x-.15>p.left+1&&r.x+.15<p.right-1),name)
+        assert.ok(st.d-r.z>6.9&&st.d-r.z<17&&r.z>r.a,name+' '+(st.d-r.z))
+      }
+    }
 })

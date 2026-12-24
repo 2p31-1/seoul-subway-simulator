@@ -95,7 +95,10 @@ test('Gyeonggang line keeps Choweol covered and stops between the outer sidings'
     const at=name=>c.stations.find(s=>s.stop.name===name)
     const d=at('초월').d
     assert.ok(c.tunnel(d)&&c.tunnel(d-dir*250)&&c.tunnel(d+dir*45))
-    assert.ok(!c.tunnel(d+dir*180)&&c.tunnel(d+dir*2700))
+    assert.ok(!c.tunnel(d+dir*90)&&c.tunnel(d+dir*2700))
+    // Six-car platforms below ground, wholly inside Chowol's bore.
+    for(const name of ['판교','성남','이매','초월'])assert.equal(at(name).half,72)
+    for(let u=-72;u<=72;u+=2)assert.ok(c.tunnel(d+u))
     for(const name of ['곤지암','부발']){
       assert.equal(at(name).siding,'inner')
       assert.equal(at(name).side,-1)

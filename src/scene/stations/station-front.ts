@@ -60,6 +60,11 @@ type Front=Readonly<{
   /** Stairs beside the building under a half round roof of coloured glass:
    * centre along the front, clear width and glass colour. */
   stair?:Readonly<{at:number,width:number,color:number}>
+  /** Roofed footbridge over the road, with a flight and a lift on the far
+   * pavement: centre along the front, reach, deck height, place of the pier
+   * on the near pavement and colour of the frame. `turn` is the way the
+   * flight goes down. */
+  bridge?:Readonly<{at:number,reach:number,deck:number,pier:number,color:number,turn:1|-1}>
 }>
 
 const fronts:Readonly<Record<string,Front>>={
@@ -73,10 +78,12 @@ const fronts:Readonly<Record<string,Front>>={
   'K3/316':{sides:[1,-1],at:0,length:90,depth:1.6,top:12.9,foot:5.2,wall:0xdcdfde,
     ribbons:[[10.4,11.9,0x2e3b42],[6.2,7.5,0x2e3b42]],stripes:[[12.1,.6,0xc9694a],[8.3,.42,0xc9694a]],
     doors:[],name:{style:'board',color:0x2f7fa6,width:7}},
-  // Surisan. Pale panels and a glazed gallery on slanted green struts (#44225).
+  // Surisan. Pale panels and a glazed gallery on slanted green struts (#44225),
+  // and a green footbridge over the road (#44233, #44230, #44235).
   'K4/445':{sides:[-1],at:0,length:56,depth:3.4,top:12.8,wall:0xd6d3ca,
     ribbons:[[8.2,11,0x3f5a62]],doors:[[-12,7]],canopy:{color:0xcfccc4,out:1.5,height:3.4},
     feature:{kind:'grid',width:24,y:4.4,top:8.6,color:0x3b5358},gallery:{at:0,width:26,out:2.6,low:6.3,high:8.9,top:11.4,glass:0x4f7078,strut:0x4f9a84},
+    bridge:{at:-22,reach:22.6,deck:5.9,pier:12.6,color:0x4f9d6e,turn:-1},
     name:{style:'letters',color:0x3f74c0,width:9,at:20}},
   // Daeyami. An orange concrete edge on round posts above the road and a
   // slatted board (#28697).
@@ -276,6 +283,7 @@ export function stationFront(b:Batch,st:Platform,lo:number,hi:number){
     if(g)feature(b,g,point,box,strip)
     if(f.pavilion)pavilion(b,f.pavilion,f.top,f.depth,point,box)
     if(f.gallery)gallery(b,f.gallery,point,box)
+    if(f.bridge)footbridge(b,f.bridge,point,box)
     if(f.vault)barrel(b,f.vault,half,f.top,f.depth,point,strip)
     for(const [t,w,top,o] of f.blocks??[]){
       box(finish,t,top/2-.6,o/2,w,top+1.2,o,f.wall)
@@ -453,4 +461,50 @@ function stairPorch(b:Batch,g:NonNullable<Front['stair']>,depth:number,wall:numb
     b.quad('glass',ring(i,.16),ring(i+1,.16),point(at,head+.2,.16),point(at,head+.2,.16),color)
   }
   for(const i of [2.5,5,7.5])b.rod('steel',point(at,head+.2,.2),ring(i,.2),.04,frame)
+}
+/** Deck on a green girder, posts with open glazing and a flat roof. */
+function footbridge(b:Batch,g:NonNullable<Front['bridge']>,point:Point,box:Box){
+  const {at:t,reach:r,deck:y,pier,color,turn}=g,w=3,half=w/2,head=y+2.75,glass=0x8fa9ab,rail=0x6d7675,roof=0xb3b5b0
+  // The deck ends in a landing, where the flight and the lift stand.
+  const end=r+w,n=Math.round(end/2.3)
+  box('paint',t,y-.42,end/2,w,.84,end,color)
+  box('cement',t,y+.02,end/2,w-.1,.06,end,0xa9a8a2)
+  box('paint',t,head+.1,end/2+.2,w+1.1,.2,end+.5,roof)
+  box('base',t,head-.03,end/2+.1,w+.7,.06,end+.2,0x8d908c)
+  for(const k of [-1,1]){
+    const open=(o:number)=>k===turn&&o>r
+    for(let i=0;i<=n;i++)box('paint',t+k*half,(y+head)/2,end*i/n-(i===n?.07:0),.14,head-y,.14,color)
+    const to=k===turn?r:end
+    box('glass',t+k*half,y+1.95,to/2,.03,1.5,to,glass)
+    for(const h of [.3,.62,.94,1.16])box('steel',t+k*half,y+h,to/2,.05,.05,to,rail)
+    if(open(end))box('paint',t+k*half,head-.12,r+half,.14,.24,w,color)
+  }
+  box('glass',t,y+1.95,end,w,1.5,.03,glass)
+  for(const h of [.3,.62,.94,1.16])box('steel',t,y+h,end,w,.05,.05,rail)
+  // Round piers with a cross head on both pavements.
+  for(const o of [pier,r+.55]){
+    b.rod('paint',point(t,-.8,o),point(t,y-1.2,o),.36,color)
+    box('paint',t,y-1.02,o,w-.2,.4,.8,color)
+  }
+  // The flight goes down along the far pavement.
+  const run=y*1.75,a=t+turn*half,o=r+half+.1,wide=2,steps=Math.round(y/.17)
+  for(let i=0;i<steps;i++)box('cement',a+turn*run*(i+.5)/steps,y*(1-(i+1)/steps)+.05,o,run/steps+.04,.16,wide,0xaaa79f)
+  for(const k of [-1,1]){
+    const side=(q:number,h:number)=>point(a+turn*run*q,y*(1-q)+h,o+k*(wide/2+.06))
+    b.quad('paint',side(0,-.36),side(1,-.1),side(1,.26),side(0,.26),color)
+    for(const h of [.62,1.1])b.rod('steel',side(0,h),side(1,h),.05,rail)
+    for(let i=0;i<=5;i++)b.rod('paint',side(i/5,.1),side(i/5,2.5),.1,color)
+    b.quad('glass',side(0,1.15),side(1,1.15),side(1,2.45),side(0,2.45),glass)
+  }
+  const lid=(q:number,k:number,h:number)=>point(a+turn*run*q,y*(1-q)+h,o+k*(wide/2+.45))
+  for(const h of [2.52,2.68])b.quad('paint',lid(-.02,-1,h),lid(1.04,-1,h),lid(1.04,1,h),lid(-.02,1,h),h>2.6?roof:0x8d908c)
+  for(const k of [-1,1])b.quad('paint',lid(-.02,k,2.52),lid(1.04,k,2.52),lid(1.04,k,2.68),lid(-.02,k,2.68),roof)
+  // Glazed lift with a pale head behind the landing.
+  const lift=t-turn*(half+1.25),top=head+1.4,q=r+half
+  box('glass',lift,top/2,q,2.3,top,2.3,0xa9c0c0)
+  box('steel',lift,top/2,q-.6,.2,top,.2,0x59625f)
+  box('paint',lift,1.35,q,1.7,2.4,1.7,0x8f9a98)
+  for(const u of [-1,1])for(const v of [-1,1])box('steel',lift+u*1.15,top/2,q+v*1.15,.14,top,.14,0x9aa09d)
+  for(let h=2.4;h<top-1;h+=2.4)box('steel',lift,h,q,2.36,.1,2.36,0x9aa09d)
+  box('wall-panel',lift,top-.3,q,2.5,1.7,2.5,0xc3b8a4)
 }

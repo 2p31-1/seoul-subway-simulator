@@ -1,8 +1,10 @@
 //! `src/scene/stations/hall-crown.ts`.
+use super::platform_form::{Vents, air_outlet};
+use crate::geom::Color;
 use crate::js::{self, PI};
 use crate::material::Mat;
-use crate::scene::geometry::Batch;
-use crate::scene::platform_finish::CEILING;
+use crate::scene::geometry::{Batch, P, Sweep};
+use crate::scene::platform_finish::{CEILING, CEILING_PITCH};
 use serde::Deserialize;
 
 /// Ticket halls of the Byeollae extension of Line 8 (2024) have one large
@@ -19,6 +21,8 @@ pub enum Crown {
     Drop,
     /// Amsa History Park, hoops of light under an open black ceiling.
     Rings,
+    /// Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights.
+    Well,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Oval {
@@ -84,7 +88,7 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             b.quad(key, at(u, m(x), up), at(u, x, up), at(v, q, up), at(v, m(q), up), c, tile);
         }
     };
-    if matches!(kind, Crown::Louver | Crown::Halo) {
+    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well) {
         ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
     }
     match kind {
@@ -114,6 +118,22 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             for i in js::range(0., 10.) {
                 let t = PI * (i + 0.5) / 5.;
                 b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * 0.62, o.x + js::sin(t) * o.rx * 0.62, h + 0.27, 0.07, 0.02, GLOW);
+            }
+        }
+        Crown::Well => {
+            ring(Mat::PAINT, [1., 0.], [1., 0.4], color, true);
+            disc(CEILING, 1., 0.4, color, 4.8);
+            let tray = |key: Mat, d: f64, x: f64, w: f64, up: f64, c: u32| {
+                b.quad(key, at(d - w, x - w, up), at(d - w, x + w, up), at(d + w, x + w, up), at(d + w, x - w, up), c, 1.);
+            };
+            for i in js::range_to(-2., 2.) {
+                for j in js::range_to(-2., 2.) {
+                    let (d, x) = (o.d + i * 2.1, o.x + j * 2.1);
+                    if in_oval(o, d, x, -0.6) {
+                        tray(Mat::STEEL, d, x, 0.33, 0.385, 0xc6c9c8);
+                        tray(Mat::LAMP, d, x, 0.29, 0.375, 0xe8f0ff);
+                    }
+                }
             }
         }
         Crown::Drop => {
@@ -160,6 +180,94 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             }
             for x in js::through(o.x - o.rx, o.x + o.rx + 0.1, 2.1) {
                 b.pipe(Mat::STEEL, o.d - o.rd - 9., o.d + o.rd + 2., x, h - 0.16, 0.05, 0x3c3d3f);
+            }
+        }
+    }
+}
+
+/// A shallow barrel along the hall between its two rows of columns, `rise`
+/// high, with a steel beam and a line of light along both sides.
+pub fn barrel(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], top: f64, rise: f64, color: Color) {
+    const FOOT: f64 = 0.26;
+    let n = 14.;
+    let mid = (left + right) / 2.;
+    let half = (right - left) / 2.;
+    let p = |i: f64| {
+        let t = PI * i / n;
+        [mid - js::cos(t) * half, top + FOOT + js::pow(js::sin(t), 0.8) * (rise - FOOT)]
+    };
+    // Brighter towards the lamps behind the beams.
+    for i in js::range(0., n) {
+        let glow = 2.1 + 0.9 * js::pow(js::abs(1. - (i + 0.5) / n * 2.), 2.);
+        let ([x, h], [u, k]) = (p(i), p(i + 1.));
+        let bright = Sweep { lum: Some(&|_, _, _| glow), ..Sweep::default() };
+        b.sweep_with(CEILING, a, z, &[P(x, h), P(u, k)], color, CEILING_PITCH, 1.5, bright);
+    }
+    for (x, s) in [(left, 1.), (right, -1.)] {
+        let mut beam = [P(x, top - 0.12), P(x + s * 0.06, top - 0.12), P(x + s * 0.06, top + FOOT)];
+        let mut lamp = [P(x + s * 0.065, top + FOOT - 0.06), P(x + s * 0.065, top + FOOT)];
+        if s < 0. {
+            beam.reverse();
+            lamp.reverse();
+        }
+        b.sweep(Mat::STEEL, a, z, &beam, 0x8f9193, 1., 3.2);
+        b.sweep(Mat::LAMP, a, z, &lamp, 0xfff4e2, 1., 3.2);
+    }
+    let down = b.layout_sign(a) > 0.;
+    for (d, s) in [(a, 1.), (z, -1.)] {
+        for i in js::range(0., n) {
+            let ([x, h], [u, k]) = (p(i), p(i + 1.));
+            let mut q = [b.coord(d, x, top), b.coord(d, u, top), b.coord(d, u, k), b.coord(d, x, h)];
+            if (s > 0.) == down {
+                q.reverse();
+            }
+            b.quad(Mat::BASE, q[0], q[1], q[2], q[3], 0xd9d2c4, 1.);
+        }
+    }
+}
+
+/// Height of the flat tops above the ridges.
+pub const COFFER_RISE: f64 = 0.38;
+/// Square pyramids sunk in a pale concrete ceiling, with a vent in every other
+/// flat top. The tubes hang from the ridges between them, three metres apart
+/// from the gates on. Photographs 26064 and 33943 of Godeok.
+pub fn coffers(b: &Batch, [a, z, gate]: [f64; 3], left: f64, right: f64, top: f64, color: Color, panels: impl Fn(f64, f64, f64, f64)) {
+    const RIDGE: f64 = 0.09;
+    let n = js::max(3., js::round((right - left) / 2.8));
+    let wide = (right - left) / n;
+    let from = gate - js::floor((gate - a - 0.2) / 3.) * 3.;
+    let count = js::floor((z - 0.2 - from) / 3.);
+    let to = from + count * 3.;
+    panels(a, from, left, right);
+    panels(to, z, left, right);
+    let [flat, lit, dim] = [1.6, 1.9, 1.35].map(|k| *color.clone().multiply_scalar(k));
+    // Where the layout is mirrored the corners run the other way round.
+    let down = b.layout_sign(gate) > 0.;
+    let face = |mut q: [[f64; 3]; 4], c: Color| {
+        if !down {
+            q.reverse();
+        }
+        let [p, q, r, s] = q.map(|[d, x, h]| b.coord(d, x, top + h));
+        b.quad(Mat::BASE, p, q, r, s, c, 1.);
+    };
+    for i in js::range(0., count) {
+        for k in js::range(0., n) {
+            let u = from + i * 3.;
+            let v = u + 3.;
+            let l = left + k * wide;
+            let r = l + wide;
+            let q = wide * 0.3;
+            let ring = [[u, l, 0.], [u, r, 0.], [v, r, 0.], [v, l, 0.]];
+            let foot = [[u + RIDGE, l + RIDGE, 0.], [u + RIDGE, r - RIDGE, 0.], [v - RIDGE, r - RIDGE, 0.], [v - RIDGE, l + RIDGE, 0.]];
+            let head = [[u + 0.95, l + q], [u + 0.95, r - q], [v - 0.95, r - q], [v - 0.95, l + q]].map(|[d, x]| [d, x, COFFER_RISE]);
+            for j in 0..4 {
+                let m = (j + 1) % 4;
+                face([ring[m], ring[j], foot[j], foot[m]], flat);
+                face([foot[m], foot[j], head[j], head[m]], if j % 2 == 1 { dim } else { lit });
+            }
+            face([head[3], head[2], head[1], head[0]], flat);
+            if (i + k) % 2. == 0. {
+                air_outlet(b, Vents::Square, u + 1.5, (l + r) / 2., top + COFFER_RISE);
             }
         }
     }

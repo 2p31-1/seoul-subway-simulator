@@ -19,7 +19,7 @@ pub fn oksu_taken(o: f64) -> bool {
 pub fn oksu_rooms(b: &Batch, st: &Platform, wall: f64, s: f64, f: f64) {
     let dir = b.course.dir;
     glass_room(b, st.d + dir * ROOM, wall - s * 1.75, f);
-    vendors(b, st.d + dir * DRINKS, wall - s * 0.72, f, -s, &[0x5d646d, 0xe2dcb4]);
+    vendors(b, st.d + dir * DRINKS, wall - s * 0.72, f, -s, &[0x5d646d, 0xe2dcb4], false);
     // Orange stripes frame the end of the grey machine.
     b.box_(
         Mat::PAINT,

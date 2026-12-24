@@ -1,5 +1,5 @@
 import type {Color} from 'three'
-import {tint,type Batch} from '../geometry.ts'
+import {tint,type Batch,type Shade} from '../geometry.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Course,Platform} from '../../course.ts'
 import {stationKey} from './ansan-line.ts'
@@ -30,6 +30,9 @@ export type Shed=Readonly<{
   /** Rows of columns: mid platform, near the edge or the wall, one
    * direction or none. */
   posts:'middle'|'edge'|'wall'|'none'|1|-1
+  /** Broad legs beside the wall that bow outwards and carry the arch, with
+   * coloured stripes as [height above the platform, size, colour]. */
+  legs?:readonly (readonly [number,number,number])[]
   /** Radius of round clad columns. */
   column?:number
   /** Diagonal bars between the ribs of the glazed vault. */
@@ -54,6 +57,9 @@ export type Shed=Readonly<{
   wall?:Readonly<{panel:number,frame:number,sill:number,head:number,every:number,
     /** Colour and masonry below the windows, studs per bay above them. */
     low?:number,masonry?:'wall-brick'|'wall-square'|'wall-upright'|'wall-course',studs?:number,
+    /** Other tiles in the masonry: upright lines one tile wide this far apart, or
+     * single bricks strewn over the wall, this many to a metre. */
+    lines?:readonly [every:number,color:number],strewn?:readonly [count:number,color:number],
     /** The masonry also covers the bays without windows. */
     full?:boolean}>
   /** Glass waiting room against the wall: frame and name panel. */
@@ -76,10 +82,10 @@ const sheds:Readonly<Record<string,Shed>>={
   // short amber lights in the decking above both platforms.
   'K4/410':{ridge:8.75,slopes:[[1.55,8.62,'glass'],[4.1,7.92,'deck'],[-1.7,6.62,'amber'],[-.46,5.72,'deck'],[-0,4.98,'deck']],bay:5.1,steel:0xb9beac,deck:0x85827c,
     purlin:3,hang:4.86,posts:'none',pier:[.36,0xc6c9ba],
-    wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xcfab96,masonry:'wall-upright'}},
+    wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xddd0bf,masonry:'wall-upright',lines:[.8,0xc98a5e]}},
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
-  'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,
+  'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x33595f,deck:0x373e42,
     purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xc9a88a,true],cove:0xd9d3c2,band:0x2f5f9a,booth:[0x4c4a4b,0x2a2f83],
     wall:{panel:0xdcc6b2,frame:0x8d9392,sill:2.24,head:3.86,every:2,low:0xdcc6b2,masonry:'wall-course',full:true}},
   // Dongjak. Brown-grey rafters and a narrow bright slot above the
@@ -104,9 +110,9 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xcfc5ae,frame:0x1f8f66,sill:2.12,head:3.52,every:1,low:0xb59a86,masonry:'wall-brick'}},
   // Chang-dong. Blue rafters under pale decking. The ridge light spans
   // both tracks and the windows sit above brown and white tiles.
-  'K4/412':{ridge:8.8,slopes:[[2.5,7.75,'glass'],[-0,5.36,'deck']],bay:5.2,steel:0x2c7396,deck:0x91897e,
-    clear:true,purlin:3,hang:4.84,posts:'none',pier:[.42,0x28689a],
-    wall:{panel:0xcdc6b8,frame:0x4b565d,sill:2.12,head:3.46,every:1,low:0xd2c5b4,masonry:'wall-brick'}},
+  'K4/412':{ridge:8.8,slopes:[[2.5,7.75,'glass'],[-0,5.36,'deck']],bay:5.2,steel:0x24647c,deck:0x857e73,
+    clear:true,purlin:3,hang:4.84,posts:'none',pier:[.42,0x1f6a8c],
+    wall:{panel:0xcdc6b8,frame:0x4b565d,sill:2.12,head:3.46,every:1,low:0xe2e1da,masonry:'wall-brick',strewn:[5,0xb58d6a]}},
   // Sangnoksu. Arched pale blue ribs over two islands and four tracks.
   // Cream panels between studs fill the walls above a low window strip.
   'K4/448':{ridge:9.35,slopes:[[1.7,9.05,'glass'],[5.2,8.35,'deck'],[-3.6,7.15,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x6d9db4,deck:0x6f6b66,
@@ -115,12 +121,12 @@ const sheds:Readonly<Record<string,Shed>>={
   // Gojan. Curved mint legs carry one arch from wall to wall. The decking
   // gives way to translucent sheet where the arch comes down beside the wall.
   'K4/451':{ridge:9,slopes:[[1.15,8.82,'glass'],[4.1,7.9,'deck'],[-2.5,6.75,'deck'],[-1.15,5.5,'deck'],[-.42,4.1,'milk'],[-0,2.3,'milk']],bay:4.4,steel:0x7fb8aa,deck:0x6f6a62,outside:0x6fb0d6,
-    purlin:4,hang:4.9,posts:'wall'},
+    purlin:4,hang:4.9,posts:'none',legs:[[1.95,.2,0xa8362f],[1.77,.16,0xe4e6e2],[1.6,.18,0x3a7fb0]]},
   // Jungang. A gable drops to the column rows. Beyond them the roof rises
   // again and curves down to the walls in translucent sheet.
-  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.3,6.1,'milk'],[-0,5.2,'milk']],bay:4.6,steel:0x44795f,deck:0x5d605d,
+  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.36,6.1,'milk'],[-.1,5.1,'milk'],[-0,3.9,'milk']],bay:4.6,steel:0x86ab92,deck:0x5d605d,
     purlin:4,hang:4.9,posts:'middle',
-    wall:{panel:0xc9b98d,frame:0x3f7259,sill:2.02,head:2.96,every:1,studs:3}},
+    wall:{panel:0xc9b98d,frame:0x6f9c80,sill:2.02,head:2.96,every:1,studs:3}},
   // Choji. Mint rafters and dark decking on a banded column row near the
   // wall. Beige sheeting surrounds the windows above cream tiles.
   'K4/452':{ridge:8.65,slopes:[[1.45,8.12,'glass'],[-0,5.24,'deck']],bay:5.6,steel:0x3f9484,deck:0x5c5a58,
@@ -128,7 +134,7 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xb8a793,frame:0x3f9484,sill:2.16,head:3.72,every:2,low:0xd8d0c0,masonry:'wall-square',studs:2}},
   // Jeongwang. Close red ribs carry a glazed barrel over the tracks. Red
   // decking falls from it to the outer walls.
-  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xa8485a,deck:0x974455,outside:0x8d7168,
+  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xb04c50,deck:0x9c4a48,outside:0x8d7168,
     clear:true,purlin:4,hang:4.86,posts:'middle'}
 }
 
@@ -185,6 +191,11 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
         const clear=skin==='glass'&&shed.clear
         b.sweep(clear?'glass':'dangsan-skylight',a,z,[[x(u),y],[x(v),h]],clear?0xeef4f3:sheet(skin==='milk'?0xf2f3e6:0xf2f5f3))
         b.sweep('paint',a,z,[[x(v-.05),h+.05],[x(v-.05),h-.15],[x(v+.05),h-.15],[x(v+.05),h+.05]],steel)
+        // Glazing bars on the curved sides.
+        if(shed.legs&&skin==='milk')for(let i=1,rows=Math.round(length/.55);i<rows;i++){
+          const q=x(at(i/rows)-.03),w=up(i/rows)
+          b.sweep('paint',a,z,[[q,w+.025],[q,w-.025]],steel)
+        }
       }else{
         const lay=(from:number,to:number)=>{
           b.sweep('base',from,to,[[x(u),y],[x(v),h]],shed.outside??0x7b8280)
@@ -208,6 +219,20 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
         const d=a+i*pitch
         if(shed.lattice&&skin==='deck')break
         b.rod('paint',b.coord(d,x(u),y-.16),b.coord(d,x(v),h-.16),skin==='deck'||skin==='amber'?.13:.09,steel,skin==='deck'||skin==='amber'?.2:.1)
+      }
+    }
+    if(shed.legs){
+      // The foot stands on the platform, the knee nearly touches the wall.
+      const leg:[number,number][]=[[1.25,f],[.95,f+.9],[.8,f+1.8],[.95,f+2.8],[1.5,f+3.75],[2.5,shedHeight(shed,r,r-2.5)-.2]]
+      // One slab between two points of the leg, square to the track.
+      const slab=(d:number,[p,u]:[number,number],[q,v]:[number,number],deep:number,wide:number,color:Shade)=>
+        b.box('paint',d,x(r-(p+q)/2),(u+v)/2,deep,Math.hypot(p-q,v-u)+.05,wide,color,0,0,Math.atan2(k*(q-p),v-u))
+      const on=(h:number):[number,number]=>{const i=leg.findIndex(([,y])=>y>=h),[p,u]=leg[i-1],[q,v]=leg[i];return [p+(q-p)*(h-u)/(v-u),h]}
+      for(let i=1;i<n;i++){
+        const d=a+i*pitch
+        for(let j=1;j<leg.length;j++)slab(d,leg[j-1],leg[j],.26,j===1?.42:.3+.06*j,steel)
+        for(const [h,size,color] of shed.legs)slab(d,on(f+h-size/2),on(f+h+size/2),.29,.51,color)
+        b.box('steel',d,x(r-1.24),f+.03,.4,.06,.46,0x8c9391)
       }
     }
     if(shed.lattice)for(let j=1;j<points.length&&points[j][2]==='glass';j++){
@@ -291,10 +316,36 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
   }
 }
 
+/** Platforms where the building over the tracks interrupts the roof: only
+ * the outer walls go on, up to its floor, and rods to the lamp channels. */
+export function shedUnderDeck(b:Batch,shed:Shed,aprons:readonly {left:number,right:number}[],lo:number,hi:number,a:number,z:number,f:number,soffit:number){
+  const c=(lo+hi)/2,r=(hi-lo)/2,n=Math.ceil((z-a)/shed.bay),pitch=(z-a)/n
+  if(shed.wall)for(const k of [-1,1])wall(b,shed.wall,u=>c+k*u,r,a,z,f,soffit,n)
+  for(const {left,right} of aprons)for(let i=0;i<n;i++)for(const k of [-1,1])
+    b.box('steel',a+(i+.5)*pitch,(left+right)/2+k*((right-left)/2-1.08),(soffit+shed.hang)/2,.028,soffit-shed.hang,.028,0x6c7173)
+}
+
 function wall(b:Batch,w:NonNullable<Shed['wall']>,x:(u:number)=>number,r:number,a:number,z:number,f:number,eave:number,n:number){
   // The skin stands proud of the platform slab behind it.
   const face=x(r-.12),out=x(r+.045)
   b.sweep(w.masonry??'base',a,z,[[out,-1.42],[out,w.sill],[face,w.sill],[face,f]],w.low??w.panel,w.masonry?finishPitch[w.masonry]:1)
+  if(w.masonry&&(w.lines||w.strewn)){
+    // The courses are counted from the foot of the outer skin.
+    const near=face+(face-out)*.03,rise=w.lines?.2:.1,run=w.lines?.1:.2,tile=finishPitch[w.masonry]
+    const first=(w.sill+1.42+Math.abs(face-out))%rise,top=w.sill+first-rise
+    const [every,color]=w.lines??[1/w.strewn![0],w.strewn![1]],rows=Math.floor((top-f)/rise)
+    for(let i=0,d=a+.3;d<z-.5;d=a+.3+every*++i){
+      if(w.lines){
+        const at=Math.round(d/run)*run
+        b.sweep(w.masonry,at,at+run,[[near,top],[near,f]],color,tile,3.2,undefined,undefined,false,undefined,at)
+      }else{
+        // Every other course is laid half a brick further on.
+        const k=(i*7+(i>>2)*5)%rows,up=Math.round((w.sill+1.42+Math.abs(face-out)-first)/rise)+1+k
+        const at=(Math.round(d/run)+(up%2?.5:0))*run,wide=run*(i%5?1:2)
+        b.sweep(w.masonry,at,at+wide,[[near,top-k*rise],[near,top-(k+1)*rise]],color,tile,3.2,undefined,undefined,false,undefined,at)
+      }
+    }
+  }
   b.sweep('base',a,z,[[face,w.head],[out,w.head],[out,eave],[face,eave],[face,w.head]],w.panel)
   b.sweep('glass',a,z,[[out,w.sill],[out,w.head]],0xb8d0dc)
   for(const y of [w.sill,w.head])b.sweep('paint',a,z,[[face+(face-out)*.08,y-.045],[face+(face-out)*.08,y+.045],[out,y+.045]],w.frame)

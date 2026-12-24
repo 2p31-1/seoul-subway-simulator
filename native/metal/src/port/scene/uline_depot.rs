@@ -1,5 +1,6 @@
 //! `src/scene/uline-depot.ts`.
 use super::geometry::{Batch, P, ProfilePoint, Sweep, random};
+use super::guideway::tyre_guide;
 use super::seoul_facades::{FOLIAGE, tree};
 use super::verge::{creeper, grass_clump};
 use super::way::gap_at;
@@ -57,10 +58,25 @@ pub fn uline_depot(b: &Batch, a: f64, z: f64) {
         b.sweep_with(key, lo, hi, &p, color, tile, 4., Sweep { shift: Some(&|d| edge(d, s)), uv_origin: from, ..Sweep::default() });
     };
     creeper(b);
-    // Bank under the yard, paved on the left and grassed on the right.
-    for s in [-1., 1.] {
-        strip(Mat::CEMENT, s, &[[1.7, -0.44], [2.9, -0.44]], 0xa7a49a, 2.6);
-        strip(CREEPER, s, &[[2.9, -0.46], [if s < 0. { 8.6 } else { 8.8 }, -0.46], [17., -7.4]], 0xb6bd8d, 1.4);
+    // Bank under the yard, paved on the left. On the right the paving carries
+    // the lead from the sheds, then grass and two more roads on their own slab.
+    strip(Mat::CEMENT, -1., &[[1.7, -0.44], [2.9, -0.44]], 0xa7a49a, 2.6);
+    strip(CREEPER, -1., &[[2.9, -0.46], [8.6, -0.46], [17., -7.4]], 0xb0a97c, 1.4);
+    strip(Mat::CEMENT, 1., &[[1.7, -0.44], [7., -0.44]], 0xa7a49a, 2.6);
+    strip(CREEPER, 1., &[[7., -0.46], [10.8, -0.46]], 0xb0a97c, 1.4);
+    strip(Mat::CEMENT, 1., &[[10.8, -0.44], [17.6, -0.44]], 0xa7a49a, 2.6);
+    strip(CREEPER, 1., &[[17.6, -0.46], [19., -0.46], [28., -7.4]], 0xb0a97c, 1.4);
+    // The lead closes in on the running road ahead of the ramp (54971-54973).
+    let road = |p: f64, q: f64, offset: &dyn Fn(f64) -> f64| {
+        let (u, v) = (js::max(p, near), js::min(q, far));
+        if v > u {
+            let (m, n) = span(u, v);
+            tyre_guide(b, m, n, &|d| edge(d, 1.) + right * offset((from - d) * c.dir));
+        }
+    };
+    road(24., 196., &|u| 4.6 - 1.2 * js::pow(js::max(0., u - 150.) / 46., 2.));
+    for x in [12.5, 16.] {
+        road(24., 250., &|_| x);
     }
     let fence = |s: f64, offset: f64, p: f64, q: f64, color: u32| {
         let side = s * right;
@@ -83,7 +99,7 @@ pub fn uline_depot(b: &Batch, a: f64, z: f64) {
     if !b.kit.has(mat("Depot mesh")) {
         b.kit.set(
             "Depot mesh",
-            Material { color: color(0x6f9a85), roughness: 0.6, transparent: true, depth_write: false, opacity: 0.42, ..Material::standard() },
+            Material { color: color(0x6f9a85), roughness: 0.6, transparent: true, depth_write: false, opacity: 0.2, ..Material::standard() },
         );
     }
     // Green mesh beside the second track, dark pickets behind it, a second
@@ -129,14 +145,14 @@ pub fn uline_depot(b: &Batch, a: f64, z: f64) {
     for i in js::upto(js::ceil(near / 4.6), f64::INFINITY, 1.).take_while(|i| i * 4.6 < far) {
         let rng = random(js::imul(i as i32 + 91, 2246822519_u32 as i32) as f64);
         let d = at(i * 4.6);
-        if i * 4.6 > 70. && rng.next() < 0.8 {
+        if i * 4.6 > 70. && rng.next() < 0.9 {
             let p = b.coord(d, edge(d, -1.) - right * (7.2 + rng.next() * 1.1), -0.5);
-            let h = 3.2 + js::pow(rng.next(), 2.) * 3.;
+            let h = 3.8 + js::pow(rng.next(), 2.) * 3.4;
             tree(b, p.x, p.y, p.z, h, &rng, h * 0.55, false);
         }
         for k in js::range(0., 4.) {
             for s in [-1., 1.] {
-                let x = edge(d, s) + s * right * (3.4 + rng.next() * 4.);
+                let x = edge(d, s) + s * right * ((if s < 0. { 3.4 } else { 4.9 }) + rng.next() * 3.6);
                 grass_clump(b, d + k * 1.1, x, -0.46, 0.12 + js::pow(rng.next(), 3.) * 0.5, &rng);
             }
         }

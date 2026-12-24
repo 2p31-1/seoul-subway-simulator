@@ -59,3 +59,22 @@ test('cross members keep their depth upright on every heading',()=>{
     }
   }
 })
+
+test('posts at Yamok and Sari carry the tape and the steel shoes of the photographs',()=>{
+  const c=course('Kd',1),f=c.line.train.floor-.026
+  for(const code of ['K249','K250','K266']){
+    const st=c.stations.find(s=>s.stop.code===code),roof=gullRoof(c,st),b=new Batch(c,{material:()=>({}),has:()=>false})
+    const left=st.side>0?st.edge:-st.edge-st.width,right=left+st.width,black=[],shoes=[],yellow=[]
+    b.add=()=>{}
+    b.pole=(key,d,x,y,r,h,color)=>{if(color===0x1d1d1c)black.push([y-f,r,h])}
+    b.quad=(key,p,q,u,v,color)=>{if(key==='chrome')shoes.push(p.y);if(color===0xe8c22c)yellow.push(...[p,q,u,v].map(o=>o.y))}
+    gullCanopy(b,st,roof,st.d-60,st.d+60,left,right,f,st.d,.25)
+    assert.equal(black.length>0,code!=='K266',code)
+    assert.equal(shoes.length>0,code==='K250',code)
+    // Round the posts as well at Yamok, only round the pipes at Sari.
+    assert.equal(black.some(([,r])=>r>.1),code==='K249',code)
+    if(!black.length)continue
+    const [low,high]=roof.plan.tape,base=b.coord(st.d,0,f).y
+    assert.ok(Math.min(...yellow)>base+low-.2&&Math.max(...yellow)<base+high+.2,code)
+  }
+})

@@ -12,11 +12,21 @@ pub type Canvas = Bitmap;
 pub const JAPANESE: Stack = &["Noto Sans JP Variable", "Yu Gothic UI", "sans-serif"];
 pub const LATIN: Stack = &["Inter Variable", "Arial", "sans-serif"];
 
+/// Draws one picture. A fault in it, such as a colour that cannot be read,
+/// leaves the rest of the picture out and is noted by the panic hook; the trip
+/// goes on. In tests it still fails.
+pub fn guarded(draw: impl FnOnce()) {
+    if cfg!(any(test, feature = "oracle")) {
+        draw();
+    } else {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(draw));
+    }
+}
 /// `canvasMap(w, h, draw)` of materials.ts.
 #[track_caller]
 pub fn canvas_map(w: f64, h: f64, draw: impl FnOnce(&Pen, f64, f64)) -> Texture {
     let pen = Pen::new(w, h);
-    draw(&pen, w, h);
+    guarded(|| draw(&pen, w, h));
     let mut out = Texture::canvas(pen.finish());
     out.srgb = true;
     out.anisotropy = 8.;
