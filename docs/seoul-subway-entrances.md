@@ -897,6 +897,8 @@
 
 일산 1번은 지도 점이 역 건물 안에 있어 건물 앞벽으로 옮겼다. 표의 15.54m는 지도 점에서 옮긴 거리이며, 앞벽의 자리는 앱의 역 건물 모형에 맞춘 추정이다.
 
+가산디지털단지 10번은 지도에서 계단이 옆 건물의 벽에서 끝난다. 벽 앞에 사람이 설 자리를 두려고 내려가는 쪽으로 2m 물렸다. 사진으로 확인한 자리가 아니라 추정이다.
+
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 사진 |
 |---|---|---|---|---:|---|---|
 | 잠실 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171489) | 사진 없음 |
@@ -929,7 +931,7 @@
 | 가산디지털단지 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3191735345) | 사진 없음 |
 | 가산디지털단지 | 8 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/13011535791) | 사진 없음 |
 | 가산디지털단지 | 9 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3191735569) | [사진](https://commons.wikimedia.org/wiki/File:%EA%B0%80%EC%82%B0%EB%94%94%EC%A7%80%ED%84%B8%EB%8B%A8%EC%A7%80%EC%97%AD_9%EB%B2%88_%EC%B6%9C%EA%B5%AC%2C_2025%EB%85%84_12%EC%9B%94_%EA%B2%A8%EC%9A%B8_%ED%92%8D%EA%B2%BD.jpg) |
-| 가산디지털단지 | 10 | 유리 | 계단 | 5.85m | [위치](https://www.openstreetmap.org/node/5331126026) | 사진 없음 |
+| 가산디지털단지 | 10 | 유리 | 계단 | 6.84m | [위치](https://www.openstreetmap.org/node/5331126026) | 사진 없음 |
 | 암사 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396455839) | 사진 없음 |
 | 암사 | 2 | 아치 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3396455841) | 사진 없음 |
 | 암사 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396455842) | 사진 없음 |

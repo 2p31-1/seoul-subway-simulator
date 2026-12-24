@@ -153,7 +153,7 @@
   {"route": "K5", "ids": ["545"], "photos": [29668], "left": ["clothes"]},
   {"route": "K5", "ids": ["546"], "photos": [21377], "left": ["lockers"], "near": ["atm"], "around": "ads"},
   {"route": "K5", "ids": ["547"], "photos": [19150], "lanes": 7, "left": ["vend"]},
-  {"route": "K5", "ids": ["548"], "photos": [29412], "right": ["clothes", "cafe"]},
+  {"route": "K5", "ids": ["548"], "photos": [29412, 29413], "left": ["clothes", "shut"], "right": ["clothes", "food", "cafe"]},
   {"route": "K5", "ids": ["550"], "photos": [30409], "right": ["clothes", "flowers"], "near": ["atm"]},
   {"route": "K5", "ids": ["553"], "photos": [24993], "lanes": 5},
   {"route": "K5", "ids": ["558"], "photos": [42764], "lanes": 7},

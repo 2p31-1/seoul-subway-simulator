@@ -92,6 +92,11 @@ pub fn post_stripes(route: &str, id: &str) -> &'static [(f64, f64, u32)] {
         _ => &[],
     }
 }
+/// Ansan line stations with an upright blue name strip on the canopy posts:
+/// Banwol (#33688), Jungang (#27286) and Singil Oncheon (#6697).
+pub fn blue_strips(route: &str, id: &str) -> bool {
+    route == "K4" && matches!(id, "447" | "450" | "454")
+}
 /// Colour of the slats where such benches stand.
 pub fn twin_bench_color(route: &str, id: &str) -> Option<u32> {
     ((route, id) == ("K3", "346")).then_some(0xa8322a)
@@ -151,5 +156,25 @@ pub fn centre_block(b: &Batch, a: f64, z: f64, x: f64, half: f64, f: f64, top: f
         part(foot, low, white);
         part(low, high, sky);
         part(high, top, white);
+    }
+}
+/// Yangjae: a ribbed pale strip and a glossy plum panel lean out from the head of
+/// the platform screens to the ceiling (850, 5029).
+pub fn plum_fascia(b: &Batch, a: f64, z: f64, x: f64, s: f64, low: f64, high: f64) {
+    if high < low + 0.1 {
+        return;
+    }
+    let near = x + s * 0.124;
+    let rib = js::min(0.2, (high - low) * 0.35);
+    b.sweep(Mat::BASE, a, z, &[P(x - s * 0.12, low), P(x - s * 0.12, high)], 0x8f8c88, 1.4, 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(near, low - 0.01), P(near, low + rib)], 0xd9d7d3, 1., 3.2);
+    for i in js::range(0., 5.) {
+        let h = low + (i + 0.5) * rib / 5.;
+        b.sweep(Mat::BASE, a, z, &[P(near + s * 0.003, h - 0.006), P(near + s * 0.003, h + 0.006)], 0x8d8b88, 1., 3.2);
+    }
+    let far = near + s * js::min(0.26, (high - low - rib) * 0.6);
+    b.sweep(Mat::PAINT, a, z, &[P(near + s * 0.02, low + rib), P(far, high)], 0x80626c, 1.4, 3.2);
+    for d in js::upto(a + 1.5, z, 3.) {
+        b.sweep(Mat::BASE, d - 0.006, d + 0.006, &[P(near + s * 0.023, low + rib), P(far + s * 0.003, high)], 0x4c3440, 1., 3.2);
     }
 }

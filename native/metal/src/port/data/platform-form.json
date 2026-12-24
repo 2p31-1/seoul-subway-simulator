@@ -60,6 +60,7 @@
  {"route":"K4","ids":["425"],"ceiling":"vault","panel":"#dcd9d2","inner":"#b9bcc0","arches":"#e8dfc6","coping":"#8a4a48"},
  {"route":"K4","ids":["406"],"slats":"#6b4a34"},
  {"route":"K4","ids":["424"],"coping":"#8a4a48"},
+ {"route":"K3","ids":["342"],"coping":"#80636b"},
  {"route":"K3","ids":["318"],"pier":"#8b8f96"},
  {"route":"K3","ids":["310"],"pier":"#b9b8bd"},
  {"route":"K3","ids":["311","312"],"pier":"#b4b3b0"},

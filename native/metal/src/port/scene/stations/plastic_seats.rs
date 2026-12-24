@@ -453,6 +453,10 @@ enum Frame {
     Box,
     /// Granite slabs on a low settle that runs along the wall.
     Steps,
+    /// Church pew: varnished seat and back between solid ends.
+    Pew,
+    /// One thick plank on two short steel feet.
+    Plank,
 }
 /// The seat and its frame, by colour.
 fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
@@ -466,7 +470,7 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "343") => (Frame::Stone, 0x9c7448, 0xa9a8a0),
         ("K3", "344") => (Frame::Stone, 0x9a6e42, 0xc3c0b6),
         ("K4", "409") => (Frame::Stone, 0x7d4430, 0x8b857a),
-        ("K3", "341") => (Frame::Iron, 0x33241f, 0x26211f),
+        ("K3", "341") => (Frame::Iron, 0x8e3b32, 0x2a2422),
         ("K3", "346") => (Frame::Iron, 0x33363a, 0x4d4335),
         ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
         ("K4", "450") => (Frame::Box, 0x8a6248, 0xc7a988),
@@ -478,6 +482,21 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
         _ => return None,
     })
+}
+/// Walls with moulded seats also carry a bench of another make. Which bay it
+/// stands in is an estimate: here the outer ones (#35245, #35258, #35276,
+/// #35046, #30959).
+pub fn outer_seat(b: &Batch, station: (&str, &str), d: f64, x: f64, s: f64, f: f64) -> bool {
+    let look = match station {
+        ("K3", "325") => (Frame::Pew, 0xa8642c, 0x9a5826),
+        ("K3", "336") => (Frame::Loop(3., 0.18), 0x9a9896, 0xbfc3c7),
+        ("K4", "420") => (Frame::Plank, 0xb9783a, 0x9b9c9a),
+        ("K4", "428") => (Frame::Loop(2., 0.18), 0x9a9694, 0xbfc3c7),
+        ("K4", "429") => (Frame::Loop(4., 0.24), 0xe4e3de, 0x5c5f62),
+        _ => return false,
+    };
+    framed_seat(b, look, d, x, s, f);
+    true
 }
 fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64, s: f64, f: f64) {
     let mut long = 1.9;
@@ -564,6 +583,21 @@ fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64
             b.box_(Mat::PAINT, d, x + s * 0.12, f + 0.4, 0.5, 0.1, long, seat);
             b.box_(Mat::PAINT, d, x + s * 0.18, f + 0.23, 0.36, 0.24, long - 0.06, seat);
             b.box_(Mat::RUBBER, d, x + s * 0.2, f + 0.055, 0.32, 0.11, long - 0.06, frame);
+        }
+        Frame::Pew => {
+            b.box_(Mat::PAINT, d, x - s * 0.03, f + 0.43, 0.46, 0.04, long - 0.08, seat);
+            b.box_(Mat::PAINT, d, x + s * 0.21, f + 0.7, 0.04, 0.5, long - 0.08, seat);
+            b.box_(Mat::PAINT, d, x + s * 0.2, f + 0.97, 0.08, 0.05, long - 0.08, frame);
+            for q in [-0.93, 0.93] {
+                b.box_(Mat::PAINT, d + q, x - s * 0.02, f + 0.32, 0.52, 0.64, 0.055, frame);
+                b.box_(Mat::PAINT, d + q, x + s * 0.18, f + 0.81, 0.14, 0.38, 0.055, frame);
+            }
+        }
+        Frame::Plank => {
+            b.box_(Mat::PAINT, d, x, f + 0.42, 0.48, 0.09, long + 0.2, seat);
+            for q in [-0.78, 0.78] {
+                b.box_(Mat::STEEL, d + q, x, f + 0.19, 0.3, 0.38, 0.1, frame);
+            }
         }
         Frame::Cubes => {
             for q in [-0.48, 0.48] {
