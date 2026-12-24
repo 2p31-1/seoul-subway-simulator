@@ -43,8 +43,8 @@ scene/station	K3 역방향 335 옥수	2ab4c507ae480cb0	점자블록 색(45회차
 scene/station	K4 445 수리산: 가운데가 열린 지붕	d1749786710c4e5b	상판의 들보를 계단 구멍에서 끊음. 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
 scene/station	K4 453 안산	5f627f77b205baea	상판의 들보를 계단 구멍에서 끊음. 웹에서 옮긴 승강장 아래 대합실과 계단이 들어감(46회차)
 scene/station	Ki  둘째 역	9cb3e242397dce27	상판의 들보를 계단 구멍에서 끊음(46회차)
-scene/station	Kk Y112 지석: 오르는 지붕	ec4e4494269eb4a2	에스컬레이터가 있는 계단통을 그 폭만큼 넓힘(46회차, docs/web-port-list.md)
-scene/station	Kk 역방향 Y116 초당	60148cb51b3c99d9	에스컬레이터가 있는 계단통을 그 폭만큼 넓힘(46회차, docs/web-port-list.md)
+scene/station	Kk Y112 지석: 오르는 지붕	e39b4ccdf6881a33	에스컬레이터 폭만큼 넓은 계단통과 계단 끝의 대합실 바닥
+scene/station	Kk 역방향 Y116 초당	2eeafb91520761ec	에스컬레이터 폭만큼 넓은 계단통과 계단 끝의 대합실 바닥
 scene/station	Km G102 마산: 세 자리 의자	fafbf43ed4ffcd13	터널 윗벽을 출구 계단 천장 아래로 내리지 않음(46회차, docs/web-port-list.md)
 scene/traffic	K1G	769d4a4f02a12c70	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘
 scene/traffic	K1G 0	87cf8ae1ab27abdf	45회차 배포본의 모양. 웹과 다른 까닭은 oracle.rs의 목록에 적힘

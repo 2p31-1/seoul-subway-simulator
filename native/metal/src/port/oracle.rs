@@ -814,6 +814,10 @@ const AHEAD: &[(&str, &str)] = &[
     // The stairwell is as wide as the stairs with the escalator beside them.
     ("scene/station", "Kk Y112 지석: 오르는 지붕"),
     ("scene/station", "Kk 역방향 Y116 초당"),
+    // The hall below the platforms has a floor at the foot of the stairs, as at
+    // the two above.
+    ("scene/station", "Kk Y118 김량장: 둥근 지붕"),
+    ("scene/station", "Kk 역방향 Y120 고진"),
     // Shelters and signals make way for the exits of the subway.
     ("scene/seoul-roads", "center"),
     ("scene/road-traffic", "traffic"),
