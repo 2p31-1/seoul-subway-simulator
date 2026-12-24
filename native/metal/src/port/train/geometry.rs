@@ -275,6 +275,7 @@ impl CoachMesh {
     }
     /// A smooth mesh with a linear colour of its own at every corner.
     pub fn moulded(&self, f: Finish, corners: impl Iterator<Item = [V; 3]>, indices: &[u32]) {
+        let f = self.surface.get().map_or(f, |surface| surface(f));
         let pack = &mut *self.data[0].borrow_mut();
         let first = pack.vertices.len() as u32;
         let base = Skin::new(0., f, self.slide.get(), false);

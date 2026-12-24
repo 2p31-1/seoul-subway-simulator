@@ -239,9 +239,11 @@ pub fn passenger(m: &CoachMesh, at: V, f: f64, coat: f64, hair: f64) {
     let who = ((at[0] * 37.3 + at[1] * 5.1 + at[2] * 91.7).abs() * 10.) as usize;
     settle(m, settled::settled(who), at, f, coat, hair);
 }
-/// 운전실에 앉은 기관사.
-pub fn driver(m: &CoachMesh, at: V, f: f64, coat: f64, hair: f64) {
-    settle(m, settled::at_work(), at, f, coat, hair);
+/// 운전실에 앉아 앞을 보는 기관사. `hands`는 운전대에 얹은 왼손과 오른손 손목의 자리(차의 좌표)다.
+/// 직접 운전할 때 숨길 수 있게 `Car::driver`에 따로 담는다.
+pub fn driver(m: &CoachMesh, at: V, f: f64, coat: f64, hair: f64, hands: [V; 2]) {
+    let own = hands.map(|h| [f * (h[0] - at[0]), h[1] - at[1], f * (h[2] - at[2])]);
+    settle(m, &settled::at_controls(own), at, f, coat, hair);
 }
 fn settle(m: &CoachMesh, who: &settled::Settled, [x, y, z]: V, f: f64, coat: f64, hair: f64) {
     let mut paint = who.paint;

@@ -3,6 +3,7 @@
 //! 계기판의 배치는 2010년 경부선 시승 사진(국제신문)과 철도산업정보센터의 2008년 운전실 도식을 따랐다. 왼쪽부터
 //! 압력계 셋, 단추와 표시등, 신호 표시와 가로 속도창, 전압·전류계, 운전용 컴퓨터다. 두 자료 모두 치수가 없어 크기와
 //! 높이, 좌석이 왼쪽으로 치우친 정도는 앞유리와 차체 단면 안에 맞춘 추정이고, 뒷벽과 의자는 근거를 찾지 못했다.
+use super::Shapes;
 use super::ktx::{TIP, half_ring};
 use super::parts::*;
 use super::rig::{Cab, Floor, Proof, Room, Screen};
@@ -247,7 +248,14 @@ pub fn cab(m: &CoachMesh) {
         m.rod(STEEL, black, [SEAT + s * 0.30, DECK + 0.66, sit + 0.16], [SEAT + s * 0.26, DECK + 0.46, sit + 0.18], 0.014, 8., 0.014, true);
     }
     m.housing(dim, cloth, [-0.46, 2.62, z(5.55)], [0.40, 0.44, 0.07], 0.04, 'z', 3.);
-    driver(m, [SEAT, DECK + 0.02, sit + 0.02], -1., rgb(0x27324b), rgb(0x1c1917));
+}
+/// 두 손은 제동 기구와 출력 손잡이 바로 뒤의 운전대에 얹는다.
+pub fn crew() -> Shapes {
+    let empty = || CoachMesh::new(false, false, false);
+    let m = empty();
+    let hands = [[-0.62, 2.80, TIP + 4.38], [0.22, 2.80, TIP + 4.38]];
+    driver(&m, [SEAT, DECK + 0.02, TIP + 4.82], -1., rgb(0x27324b), rgb(0x1c1917), hands);
+    Shapes::pack(m, empty(), empty())
 }
 
 /// 다섯 면의 계기.
