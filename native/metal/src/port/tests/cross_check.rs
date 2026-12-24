@@ -11,7 +11,7 @@ use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
-use seoul_port::scene::stations::neighbour::neighbour_roads;
+use seoul_port::scene::stations::neighbour::{Neighbour, neighbour_roads};
 use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::lane_station;
 use seoul_port::scene::way::{far_siding_at, gap_at, laid, side_roads, siding_at};
@@ -303,6 +303,30 @@ fn place(c: &Course, d: f64) -> String {
     let next = &c.stations[(s.index + 1).min(c.stations.len() - 1)];
     format!("{}→{} {:.0} m", s.stop.name, next.stop.name, d - s.d)
 }
+/// 이 열차에서 보이는 옆 계통의 선로들. 세계 좌표와 레일 높이다.
+fn other_lines(c: &Course, d: f64) -> Vec<[f64; 3]> {
+    let (c, d) = home(c, d);
+    let point = |r: &Neighbour| {
+        let p = c.place(d, r.axis(c, d) * c.layout_sign(d), 0.);
+        [p.x, c.frame(d).y + r.lift().map_or(0., |(i, rise)| rise(c, i, d)), p.z]
+    };
+    neighbour_roads(c, d, d + 1.).iter().filter(|r| d >= r.a && d <= r.z).map(point).collect()
+}
+/// 그 자리에 이 운행이 그리는 선로까지의 거리와 높이 차. 토막의 끝에서는 견주지 않는다.
+fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
+    let (e, f) = home(e, f);
+    let (f, x, own) = foot(e, x, z, f);
+    if f < 20. || f > e.length - 20. {
+        return None;
+    }
+    let levels = raised(e, f);
+    let level = |q: f64| {
+        let rise = levels.iter().find(|r| (r[0] - q).abs() < 1e-6 && q.abs() > 1e-6).map(|r| r[1]);
+        own + rise.unwrap_or(if (q - gap_at(e, f)).abs() < 1e-6 { e.beside(f) } else { 0. })
+    };
+    let near = roads(e, f).into_iter().map(|q| [(q - x).abs(), (level(q) - y).abs()]);
+    near.min_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])))
+}
 fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     let c = &list[n].course;
     let shifted = |m: usize| if m == 0 { shift } else { 0. };
@@ -314,6 +338,7 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     at.dedup();
     for d in at.into_iter().filter(|d| list[n].runs(*d, OVERRUN)) {
         let own = c.frame(d);
+        let lines = other_lines(c, d);
         for (m, close) in near(list, grid, n, d) {
             let e = &list[m].course;
             let (f, x, y) = foot(e, own.x, own.z, close);
@@ -350,6 +375,14 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             note("선로", if off < 2.5 { state(off) } else { State::Missing }, off);
             if off < 2.5 {
                 note("높이", state((y - own.y).abs()), (y - own.y).abs());
+            }
+            for [x, y, z] in &lines {
+                if let Some([off, rise]) = beside_line(e, f, *x, *y, *z) {
+                    note("옆 계통 선로", if off < 2.5 { state(off) } else { State::Missing }, off);
+                    if off < 2.5 {
+                        note("옆 계통 높이", state(rise), rise);
+                    }
+                }
             }
         }
     }
