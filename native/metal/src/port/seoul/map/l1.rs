@@ -15,6 +15,7 @@ use crate::scene::turnout::platform_reach;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::yeongdeungpo::yeongdeungpo_layout;
 use crate::scene::yongsan_north_yard::yongsan_north_pairs;
+use crate::seoul::lanes::mapped_spread;
 use crate::seoul::trunk::beside_view;
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
 use std::sync::LazyLock;
@@ -83,7 +84,7 @@ const PITCH: f64 = 4.3;
 /// 완행 선로를 달린다. 본선의 표는 1100 m까지다.
 const EXPRESS_THROAT: f64 = 720.;
 /// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다.
-const PORTAL: f64 = 600.;
+const PORTAL: f64 = 950.;
 /// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
 const NORTH_YARD: Pair = [-1250., -1100.];
 /// 남영에서 남쪽으로 잰 거리. 용산까지 1477 m이므로 위의 구간과 겹친다.
@@ -353,8 +354,8 @@ fn south_levels(c: &Course, d: f64) -> Option<Pair> {
     let from = c.frame(yard_end(c)).y;
     (past > YARD).then(|| [elevation(&[[YARD, from, 0.], [345., 26.3, 0.], [600., 26.3, 0.]], past); 2])
 }
-/// 서울역(지상) 승강장 선로의 높이. 땅의 높이(height.json)이고 추정이다.
-const SEOUL_LEVEL: f64 = 29.69;
+/// 서울역(지상) 승강장 선로의 높이. 다른 지상역처럼 땅의 높이(height.json)에 6.5 m를 더한 추정이다.
+const SEOUL_LEVEL: f64 = 36.19;
 /// 경부 본선은 대방의 북쪽에서 완행과 급행 밑을 지나 동쪽으로 옮긴다(daebang_profile.rs).
 fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
@@ -545,6 +546,15 @@ fn third_road(st: &Platform, own: f64) -> Option<f64> {
 fn at_guil(c: &Course, d: f64, i: usize) -> Option<f64> {
     (c.line.code == "K1" && c.nearest(d).stop.code == "142").then_some(CENTRES[i])
 }
+/// 두 선로만 있는 지상 구간의 간격은 상행 자료에서 잰다(seoul/lanes.rs의 `spreads`). 용산부터
+/// 구로까지는 구내 모형이, 인천은 종점의 모형이 정한다.
+fn two_roads(c: &Course, d: f64, own: f64) -> f64 {
+    let yards = match past_yongsan(c, d) {
+        Some(past) => smoothstep(NORTH_YARD[1], NORTH_YARD[1] + 200., past),
+        None => 1. - smoothstep(YARD, YARD + FAN, past_guro(c, d)),
+    };
+    if yards == 1. { own } else { mix(mapped_spread(c, d, own), own, yards) }
+}
 /// 반대 선로까지의 거리. `own`은 역의 폭과 표준 간격으로 정한 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
@@ -556,7 +566,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         let x = siding_at(c, d);
         own + (up - siding - (own - x)) * x / siding
     });
-    four(c, d).map_or(own, |[_, _, up]| mix(own, up, open(c, d)))
+    four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)))
 }
 /// 네 선로 구간의 안쪽 하행까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {

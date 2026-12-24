@@ -173,6 +173,6 @@ six = [points(legs) for _, legs in route['fast']] + [points(legs) for _, legs in
 rows = [(code, o, [nearest(p, o, t) for p in six]) for code, o, t in walk(route, codes, '135', '141', 0)]
 write(text, '6', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(5)], list)
 # 서울역~용산. 경부 본선은 서울 급행의 선로다. 지하 구간의 입구부터 나란하다.
-rows = [(code, o, [nearest(p, o, t) for p in six[2:4]]) for code, o, t in walk(route, codes, '133', '135', 700)]
+rows = [(code, o, [nearest(p, o, t) for p in six[2:4]]) for code, o, t in walk(route, codes, '133', '135', 500)]
 write(text, 'N', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(2)], list)
 open(target, 'w').write('\n'.join(text) + '\n')

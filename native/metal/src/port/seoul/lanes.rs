@@ -85,6 +85,7 @@ const MEASURED: &[&str] = &[
     "K8", //
     "K2", "K2S", "K3", "K6", "K7", "Ka", "Kb", "Kg", "Kh", "Kj", "KjD", "Kk", "Km", "Kp", // map-solo
     "K4", "Kd", "Ke", // map-south
+    "K1", "K1S", // map-l1
 ];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
