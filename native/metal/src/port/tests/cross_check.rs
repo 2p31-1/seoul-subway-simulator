@@ -12,7 +12,7 @@ use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
-use seoul_port::scene::turnout::platform_end;
+use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::lane_station;
 use seoul_port::scene::other_lines::{axis, other_roads, rise};
 use seoul_port::scene::way::{far_siding_at, gap_at, laid, side_roads, siding_at};
@@ -251,7 +251,11 @@ fn passes(c: &Arc<Course>, s: &Platform) -> bool {
 /// 대피선 쪽 면도 센다. 거기 서는 다른 열차가 있기 때문이다.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let mut edges = vec![s.side * s.edge];
-    if s.layout.as_deref() != Some("stacked") {
+    if lone_road(s).is_some() {
+        // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
+        let roads = [0., gap_at(c, s.d)].into_iter().chain(side_roads(c, s.d));
+        edges.extend(roads.flat_map(|x| [x - s.edge, x + s.edge]));
+    } else if s.layout.as_deref() != Some("stacked") {
         let gap = gap_at(c, s.d);
         let (extra, far) = (siding_at(c, s.d), far_siding_at(c, s.d));
         match s.siding.as_deref() {

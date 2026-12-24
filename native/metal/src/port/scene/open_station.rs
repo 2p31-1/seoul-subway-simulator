@@ -504,7 +504,8 @@ pub fn station_doors(
     let display = if labels.indicator.is_some() && s == st.side && js::abs(edge - s * st.edge) < 0.01 {
         Some(indicator_distance(c, st))
     } else {
-        None
+        let here = |at: &&[f64; 2]| labels.indicator.is_some() && js::abs(at[1] - edge) < 0.3 && at[0] > a && at[0] < z;
+        b.displays.iter().find(here).map(|at| at[0])
     };
     let divide = |k: &Batch, d: f64, x: f64, l: f64| {
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);

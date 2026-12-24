@@ -341,6 +341,19 @@ fn gap_fillers(steps: &Batch, c: &Course, st: &Platform, f: f64) {
         }
     }
 }
+/// The stop display for a train on another course, as seen from `c`: distance
+/// and the platform edge it stands at.
+fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [f64; 2] {
+    let d = super::stop_guide::indicator_distance(train, at);
+    let p = train.place(d, at.side * at.edge * train.layout_sign(d), 0.);
+    let mut near = st.d;
+    for _ in 0..8 {
+        let q = c.frame(near);
+        near += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
+    }
+    let q = c.frame(near);
+    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near)]
+}
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
         Self::beside(c, kit, st, net, None)
@@ -378,6 +391,10 @@ impl Station {
             core.others.push((Batch::new(&c, kit, "Opposite head"), st));
         }
         core.batch.streets = streets;
+        if shared.is_some() || !core.others.is_empty() {
+            let trains = core.others.iter().map(|(b, st)| (&*b.course, st)).chain([(&**rider, stop_at)]);
+            core.batch.displays = trains.map(|(train, at)| display_beside(c, st, train, at)).collect();
+        }
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let bench = |d: f64, x: f64, s: f64| core.bench(d, x, s);
