@@ -226,6 +226,10 @@ pub enum Floor {
     Speckle,
     /// Beige tiles of 0.2 m with a dark one half as wide at every corner.
     Stepped,
+    /// The plain stretches of that floor.
+    Quarry,
+    /// Seoul Station: bars of black and grey stone laid aslant in a basket weave.
+    Weave,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
@@ -1028,6 +1032,8 @@ impl Floor {
             Floor::Lattice => "floor-lattice",
             Floor::Speckle => "wall-speckle",
             Floor::Stepped => "floor-stepped",
+            Floor::Quarry => "floor-quarry",
+            Floor::Weave => "floor-weave",
         }
     }
     pub fn material(self) -> Mat {
@@ -1042,7 +1048,8 @@ impl Floor {
     /// tiles, take the colour laid.
     pub fn pitch(self) -> f64 {
         match self {
-            Floor::Checker | Floor::Octagon | Floor::Squares => 1.6,
+            Floor::Checker | Floor::Octagon | Floor::Squares | Floor::Quarry => 1.6,
+            Floor::Weave => 1.6 * js::sqrt(2.),
             Floor::Fan => 1.2,
             Floor::Clay => 2.4,
             Floor::Patch | Floor::Spot => 4.8,
@@ -1104,6 +1111,40 @@ fn stepped(c: &Pen, rng: &Random) {
             c.fill_rect((x + 2.) * S + 1.5, y * S + 1.5, S - 3., S - 3.);
         }
     }
+}
+fn quarry(c: &Pen, rng: &Random) {
+    c.set_fill_style(css("#6d665e"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..8 {
+        for j in 0..8 {
+            c.set_fill_style(hex(0xb0a28b + js::round(rng.next() * 14.) as u32 * 0x01_01_01));
+            c.fill_rect(i as f64 * 64. + 1., j as f64 * 64. + 1., 62., 62.);
+        }
+    }
+}
+/// Square blocks of four bars, 0.4 × 1.6 m each. Every other block is turned,
+/// so the square repeat is the diagonal of a block.
+fn weave(c: &Pen) {
+    let block = 512. / js::sqrt(2.);
+    let bar = block / 4.;
+    let tones = ["#3b3c40", "#a29e96", "#47484c", "#8b8882"].map(css);
+    c.save();
+    c.rotate(PI / 4.);
+    for i in -2..4_i32 {
+        for j in -3..3_i32 {
+            let (x, y) = (i as f64 * block, j as f64 * block);
+            for (k, tone) in tones.iter().enumerate() {
+                let o = k as f64 * bar;
+                c.set_fill_style(*tone);
+                if (i + j) % 2 == 0 {
+                    c.fill_rect(x, y + o, block + 0.5, bar + 0.5);
+                } else {
+                    c.fill_rect(x + o, y, bar + 0.5, block + 0.5);
+                }
+            }
+        }
+    }
+    c.restore();
 }
 fn octagons(c: &Pen, rng: &Random) {
     c.set_fill_style(css("#75716a"));
@@ -1380,6 +1421,8 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Slate => slate(c, rng),
                     Floor::Lattice => lattice(c, rng),
                     Floor::Stepped => stepped(c, rng),
+                    Floor::Quarry => quarry(c, rng),
+                    Floor::Weave => weave(c),
                     Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => unreachable!("maps of the platform finish"),
                 }
             });
@@ -1397,7 +1440,12 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         Floor::Octagon => install::<7>(kit, floor),
         Floor::Rosette => install::<8>(kit, floor),
         Floor::Squares => install::<9>(kit, floor),
-        Floor::Stepped => install::<13>(kit, floor),
+        Floor::Stepped => {
+            install::<13>(kit, floor);
+            install::<14>(kit, Floor::Quarry);
+        }
+        Floor::Quarry => install::<14>(kit, floor),
+        Floor::Weave => install::<15>(kit, floor),
         Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => {}
     }
 }
