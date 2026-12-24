@@ -51,7 +51,7 @@ const ROTEM: Saloon = Saloon {
 };
 const STEEL: Saloon = Saloon {
     count: 7., pitch: 0.45, trim: Trim::Stainless, seat: hex(0xc2beb8), priority: hex(0xc2beb8), strap: hex(0xe5e3d9),
-    aisle: hex(0x8698a2), border: hex(0x68767d), stripe: hex(0x708444), width: 0.805,
+    aisle: hex(0x8b9c9f), border: hex(0x82939a), stripe: hex(0x708444), width: 0.805,
 };
 const NEW_METRO: Saloon = Saloon {
     count: 6., pitch: 0.48, trim: Trim::Moulded, seat: hex(0x203a68), priority: hex(0xf6a02d), strap: hex(0x999d99),
@@ -89,8 +89,8 @@ fn plans(code: &str) -> Option<Saloon> {
             ..REGIONAL
         },
         "Kg" => Saloon {
-            trim: Trim::Dx, seat: hex(0x365d9b), priority: hex(0xc37a41), strap: hex(0xdadbd6),
-            aisle: hex(0x32679f), border: hex(0x316198), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
+            trim: Trim::Dx, seat: hex(0x3d4aa6), priority: hex(0xb96a33), strap: hex(0xdadbd6),
+            aisle: hex(0x46699b), border: hex(0x446597), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
         },
         "Kh" => Saloon {
             seat: hex(0xa46862), priority: hex(0xb29c72), strap: hex(0xd1d1cf),

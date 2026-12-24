@@ -1,4 +1,5 @@
 //! 2호선 신정지선과 3·4호선 새 전동차의 객실 부품: 좌석 끝 옆판, 손잡이 봉, 천장.
+//! 손잡이 봉과 천장의 긴 살은 6~9호선과 신분당선도 함께 쓴다.
 //!
 //! 모양은 2호선 209편성(2023년 4월, https://transphoto.org/photo/1871767/)과 3호선
 //! 316편성(2022년 2월, https://transphoto.org/photo/1871748/)의 객실 사진을 보고 만들었다.
@@ -7,6 +8,7 @@
 use crate::js;
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::saloon_profile::{Saloon, Trim};
 use crate::train::util::*;
 
 const STEEL: f64 = rgb(0xcad1d6);
@@ -60,32 +62,45 @@ pub fn rails(f: &TrainSpec, a: f64, b: f64) -> Vec<[f64; 2]> {
     starts.zip(ends).map(|(a, b)| [a, b]).filter(|[a, b]| b - a > 0.6).collect()
 }
 
-pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, ceiling: f64, a: f64, b: f64, grip: f64) {
+/// 봉 양 끝을 무엇이 잡는가.
+#[derive(Clone, Copy, PartialEq)]
+enum Hold {
+    /// 천장에서 굽어 내려온 흰 팔.
+    Arms,
+    /// 천장까지 선 강철 봉. 두 줄 사이를 가로대가 잇고 가로대에도 손잡이가 둘 달린다.
+    Posts,
+}
+
+/// 봉이 문마다 끊기는 차종. 6호선 628편성(1871369), 7호선 736편성(1871209), 8호선 804편성
+/// (1871197), 9호선 940편성(1871028), 신분당선 D20편성(1870810)의 사진에서 보았다. 괄호 안은
+/// https://transphoto.org/photo/ 뒤의 번호다.
+fn hold(trim: Trim) -> Option<Hold> {
+    match trim {
+        Trim::Moulded | Trim::Nine | Trim::Dx => Some(Hold::Arms),
+        Trim::Stainless => Some(Hold::Posts),
+        _ => None,
+    }
+}
+pub fn broken_rails(trim: Trim) -> bool {
+    hold(trim).is_some()
+}
+
+pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, plan: &Saloon, ceiling: f64, a: f64, b: f64) {
+    let Some(hold) = hold(plan.trim) else { return };
     let h = f.floor + RAIL_HEIGHT;
-    let arm = rgb(0xe3e4e2);
+    let grip = plan.strap;
+    let list = rails(f, a, b);
     for side in SIDES {
         let r = side * RAIL_X;
-        for [start, end] in rails(f, a, b) {
+        for [start, end] in list.iter().copied() {
             m.rod(RAIL, STEEL, [r, h, start], [r, h, end], 0.017, 10., 0.017, false);
             for (z, q) in [(start, 1.), (end, -1.)] {
-                let root = z + q * 0.03;
-                m.box_(LINING, arm, [side * 1.02, ceiling - 0.012, root], [0.13, 0.024, 0.12]);
-                let path = [
-                    [1.02, ceiling],
-                    [1.018, h + 0.21],
-                    [0.995, h + 0.145],
-                    [0.945, h + 0.095],
-                    [0.88, h + 0.068],
-                    [0.82, h + 0.045],
-                    [0.77, h + 0.014],
-                    [RAIL_X, h],
-                ];
-                m.tube(LINING, arm, &path.map(|[x, y]| [side * x, y, root]), 0.033, 9., false);
-                // The rounded cap on the end of the rail.
-                let cap = [[-0.042, 0.004], [-0.035, 0.024], [-0.018, 0.038], [0., 0.042], [0.03, 0.036], [0.062, 0.019]];
-                for [[u, thin], [v, thick]] in cap.iter().zip(&cap[1..]).map(|(a, b)| [*a, *b]) {
-                    let (from, to) = ([r, h, root + q * u], [r, h, root + q * v]);
-                    m.rod(LINING, arm, from, to, thin, 10., thick, false);
+                match hold {
+                    Hold::Arms => arm(m, side, h, ceiling, z, q),
+                    Hold::Posts => {
+                        m.rod(RAIL, STEEL, [r, h - 0.017, z], [r, ceiling, z], 0.017, 9., 0.017, false);
+                        m.box_(RAIL, STEEL, [r, ceiling - 0.005, z], [0.08, 0.01, 0.08]);
+                    }
                 }
             }
             let middle = (start + end) / 2.;
@@ -97,6 +112,46 @@ pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, ceiling: f64, a: f64, b: f64, gr
             }
         }
     }
+    if hold == Hold::Posts {
+        let bar = ceiling - 0.154;
+        for z in list.iter().flatten().copied() {
+            m.rod(RAIL, STEEL, [-RAIL_X, bar, z], [RAIL_X, bar, z], 0.016, 9., 0.016, false);
+            for x in [-0.21, 0.21] {
+                cross_handle(m, x, bar, z, grip);
+            }
+        }
+    }
+}
+
+/// 굽은 팔과, 봉 끝을 감싸는 둥근 마개. `q`는 봉이 뻗는 방향.
+fn arm(m: &CoachMesh, side: f64, h: f64, ceiling: f64, z: f64, q: f64) {
+    let white = rgb(0xe3e4e2);
+    let root = z + q * 0.03;
+    m.box_(LINING, white, [side * 1.02, ceiling - 0.012, root], [0.13, 0.024, 0.12]);
+    let path = [
+        [1.02, ceiling],
+        [1.018, h + 0.21],
+        [0.995, h + 0.145],
+        [0.945, h + 0.095],
+        [0.88, h + 0.068],
+        [0.82, h + 0.045],
+        [0.77, h + 0.014],
+        [RAIL_X, h],
+    ];
+    m.tube(LINING, white, &path.map(|[x, y]| [side * x, y, root]), 0.033, 9., false);
+    let cap = [[-0.042, 0.004], [-0.035, 0.024], [-0.018, 0.038], [0., 0.042], [0.03, 0.036], [0.062, 0.019]];
+    for [[u, thin], [v, thick]] in cap.iter().zip(&cap[1..]).map(|(a, b)| [*a, *b]) {
+        let (from, to) = ([side * RAIL_X, h, root + q * u], [side * RAIL_X, h, root + q * v]);
+        m.rod(LINING, white, from, to, thin, 10., thick, false);
+    }
+}
+
+/// 가로대의 손잡이는 넓은 띠에 달리고 고리가 차 길이 방향을 본다.
+fn cross_handle(m: &CoachMesh, x: f64, bar: f64, z: f64, grip: f64) {
+    m.box_(STRAP, rgb(0xbfbdb0), [x, bar - 0.052, z], [0.03, 0.136, 0.014]);
+    m.box_(LOOP, grip, [x, bar - 0.158, z], [0.036, 0.08, 0.026]);
+    let loop_ = [[-0.013, -0.196], [0.013, -0.196], [0.058, -0.274], [0.052, -0.302], [-0.052, -0.302], [-0.058, -0.274]];
+    m.tube(LOOP, grip, &loop_.map(|[u, v]| [x, bar + v, z + u]), 0.0105, 8., true);
 }
 
 /// 줄 두 가닥이 봉에 걸리고, 긴 플라스틱 대 아래에 세모 손잡이가 달린다.
@@ -122,8 +177,8 @@ fn handle(m: &CoachMesh, f: &TrainSpec, r: f64, z: f64, i: f64, grip: f64) {
     m.tube(STRAP, rgb(0xbfc1bc), &cord.map(|[x, y]| [r + x, y, z]), 0.004, 5., false);
 }
 
-/// 가운데 긴 살과 그 뒤의 통풍구, 등판 사이의 이음, 문 위 양옆의 환기 살.
-pub fn ceiling_grilles(m: &CoachMesh, f: &TrainSpec, t: f64, a: f64, b: f64) {
+/// 가운데의 긴 살과 그 뒤의 통풍구.
+pub fn ceiling_grille(m: &CoachMesh, t: f64, a: f64, b: f64) {
     let (mid, l) = ((a + b) / 2., b - a);
     m.box_(LINING, rgb(0xe1e1dc), [0., t - 0.026, mid], [0.68, 0.052, l]);
     m.box_(RAIL, rgb(0x8f9393), [0., t - 0.056, mid], [0.32, 0.01, l]);
@@ -142,9 +197,15 @@ pub fn ceiling_grilles(m: &CoachMesh, f: &TrainSpec, t: f64, a: f64, b: f64) {
     for j in js::range_to(-6., 6.) {
         m.box_(RAIL, rgb(0xacaeac), [j * 0.024, t - 0.072, mid], [0.007, 0.018, l]);
     }
-    let panels = js::round(l / 1.15);
     for side in SIDES {
         m.box_(RAIL, rgb(0x777d7e), [side * 0.174, t - 0.054, mid], [0.009, 0.009, l]);
+    }
+}
+
+/// 이어진 등판의 이음과, 문 위 양옆의 환기 살.
+pub fn lamp_seams_and_vents(m: &CoachMesh, f: &TrainSpec, t: f64, a: f64, b: f64) {
+    let panels = js::round((b - a) / 1.15);
+    for side in SIDES {
         for k in js::range(1., panels) {
             m.box_(LINING, rgb(0x9b9ea0), [side * 0.565, t - 0.105, mix(a, b, k / panels)], [0.166, 0.004, 0.009]);
         }
@@ -167,7 +228,7 @@ mod tests {
 
     #[test]
     fn rails_stop_at_every_door() {
-        for code in ["K3", "K4"] {
+        for code in ["K3", "K4", "K6", "K7", "K8", "K9", "Kg"] {
             let f = get_train_spec(code, None);
             let list = rails(&f, -f.length / 2. + 2.3, f.length / 2. - 0.4);
             assert!(list.len() >= f.doors.len(), "{code}: {list:?}");

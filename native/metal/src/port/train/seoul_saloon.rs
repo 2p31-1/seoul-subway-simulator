@@ -5,7 +5,7 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
-use crate::train::new_metro::{ceiling_grilles, hand_rails, side_screen};
+use crate::train::new_metro::{broken_rails, ceiling_grille, hand_rails, lamp_seams_and_vents, side_screen};
 use crate::train::partition::ceiling_start;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
@@ -508,7 +508,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let metal = plan.trim == Trim::Stainless;
     let nine = plan.trim == Trim::Nine;
     let gtx = plan.trim == Trim::Gtx;
-    let new_metro = plan.trim == Trim::Moulded;
+    let broken = broken_rails(plan.trim);
     let legacy = f.code == "K1" && !modern;
     let a = ceiling_start(f, g) + 0.035;
     let b = g.back - 0.04;
@@ -586,7 +586,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             }
             m.box_(RAIL, rgb(0xb6b6b4), [side * 0.931, t - 0.016, z], [0.52, 0.028, 0.014]);
         }
-        if new_metro {
+        if broken {
             continue;
         }
         let r = side * 0.726;
@@ -672,8 +672,8 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             m.box_(LOOP, grip, [r, low + 0.005, z], [0.037, 0.036, 0.034]);
         }
     }
-    if new_metro && m.detailed {
-        hand_rails(m, f, t, a, b, plan.strap);
+    if broken && m.detailed {
+        hand_rails(m, f, &plan, t, a, b);
     }
     if !m.detailed {
         if !legacy && !side_displays {
@@ -693,10 +693,13 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             m.rod(RUBBER, rgb(0x171a1d), [0., t - 0.155, z], [0., t - 0.164, z], 0.034, 12., 0.034, true);
         }
     }
-    if new_metro {
-        ceiling_grilles(m, f, t, a, b);
+    if broken {
+        ceiling_grille(m, t, a, b);
+        if matches!(plan.trim, Trim::Moulded | Trim::Dx) {
+            lamp_seams_and_vents(m, f, t, a, b);
+        }
     }
-    for n in js::range(0., if new_metro { 0. } else { 12. }) {
+    for n in js::range(0., if broken { 0. } else { 12. }) {
         let z = mix(a, b, (n + 0.5) / 12.);
         let vent = l / 12.
             * (if modern {
@@ -954,9 +957,9 @@ pub fn seoul_saloon(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let aisle = plan.width;
     m.sheet(VINYL, plan.aisle, &floor, -aisle, g.cab_back, aisle, g.back, None);
     for s in SIDES {
-        if f.code == "K3" {
-            // One pale floor with a dark seam on either side of the aisle.
-            m.sheet(VINYL, rgb(0x4c535c), &top_at(y + 0.004), s * aisle - 0.003, g.cab_back, s * aisle + 0.003, g.back, None);
+        if f.code == "K3" || f.code == "Kg" {
+            // One floor colour with a dark seam on either side of the aisle.
+            m.sheet(VINYL, rgb(if f.code == "Kg" { 0x263b5c } else { 0x4c535c }), &top_at(y + 0.004), s * aisle - 0.003, g.cab_back, s * aisle + 0.003, g.back, None);
         }
         m.sheet(VINYL, plan.border, &floor, s * aisle, g.cab_back, s * w, g.back, None);
         for z in f.doors.iter().copied() {
