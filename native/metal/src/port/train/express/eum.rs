@@ -88,10 +88,10 @@ pub(super) struct Stock {
     /// 운전실 옆창의 아래와 위.
     pub quarter: [Knots; 2],
     pub quarter_bar: f64,
-    /// 검은 앞판이 시작하는 자리, 앞유리의 아래와 위, 지붕 표시기, 승무원 문의 가운데.
+    /// 검은 앞판이 시작하는 자리(가운데), 앞유리의 아래와 위, 이마등, 승무원 문의 가운데.
     pub hood: f64,
     pub screen: [f64; 2],
-    pub board: f64,
+    pub brow: f64,
     pub crew: f64,
     /// 옆 점검 뚜껑 둘: 가운데 d와 y, 너비, 높이.
     pub hatches: [[f64; 4]; 2],
@@ -99,7 +99,6 @@ pub(super) struct Stock {
     pub cloth: [f64; 2],
     pub shell: f64,
     pub carpet: [f64; 2],
-    pub monitors: bool,
     pub cars: &'static [Coach],
 }
 
@@ -120,7 +119,7 @@ const EUM: Stock = Stock {
     ],
     black: [
         &[[2.2, 2.11], [2.25, 2.14], [2.72, 2.47], [3.22, 2.75], [3.72, 2.96], [4.22, 3.10], [4.72, 3.19], [5.22, 3.22], [5.7, 3.235]],
-        &[[2.2, 2.10], [2.72, 2.14], [3.22, 2.21], [3.72, 2.30], [4.22, 2.43], [4.72, 2.50], [4.97, 2.53], [7.2, 2.53], [7.45, 2.49], [7.69, 2.40], [7.94, 2.26], [8.18, 2.14], [8.43, 2.04], [8.67, 2.0]],
+        &[[2.2, 2.10], [2.72, 2.14], [3.22, 2.21], [3.72, 2.30], [4.22, 2.43], [4.72, 2.50], [4.97, 2.53], [7.2, 2.53], [7.45, 2.49], [7.69, 2.40], [7.94, 2.26], [8.18, 2.14], [8.43, 2.04], [8.67, 1.975]],
     ],
     wave: &[[0., 0.], [1., 0.]],
     joints: [&[[1.98, 2.06], [2.92, 0.91]], &[[3.6, SILL], [3.6, 1.19], [6.54, 3.21], [6.54, EAVE]]],
@@ -129,15 +128,14 @@ const EUM: Stock = Stock {
         &[[2.95, 2.52], [3.1, 2.60], [3.22, 2.68], [3.48, 2.80], [3.72, 2.89], [4.05, 2.97], [4.32, 3.02]],
     ],
     quarter_bar: 3.66,
-    hood: 1.0,
+    hood: 1.05,
     screen: [1.97, 3.42],
-    board: 4.58,
+    brow: 4.58,
     crew: 8.02,
     hatches: [[1.68, 1.31, 0.55, 0.38], [1.27, 0.71, 0.56, 0.42]],
     cloth: [rgb(0x24458f), rgb(0x232c63)],
     shell: rgb(0xd6d2c8),
     carpet: [rgb(0x31557f), rgb(0x2e4a78)],
-    monitors: true,
     // 좌석 46·78·55·74·76·52. 3호차는 휠체어 자리만큼 열이 적다.
     cars: &[
         Coach { rows: 12, pitch: 1.06, superior: true, cab: true, collector: false, turned: false },
@@ -217,6 +215,23 @@ const HALF: Knots = &[
 /// 치마의 아래 끝. 대차 자리에서 올라간다.
 const CHIN: Knots = &[[0., 0.72], [0.003, 0.64], [0.012, 0.57], [0.03, 0.51], [0.08, 0.45], [0.18, 0.395], [0.35, 0.36], [0.8, 0.335], [2., 0.33]];
 const MASK: Knots = &[[1.0, 1.02], [1.9, 1.02], [2.4, 0.99], [3.4, 0.97], [4.5, 0.94], [6.2, 0.93], [7.2, 0.93]];
+
+/// 앞판의 아래끝. 정면에서 수평으로 보이도록 바깥이 `BOW`만큼 뒤에 있다.
+const BOW: f64 = 0.10;
+fn mask(stock: &Stock, d: f64) -> f64 {
+    flow(MASK, js::max(d, stock.hood)) * js::sqrt(clamp((d - stock.hood) / BOW, 0., 1.))
+}
+/// 앞판의 겉면. 가운데가 두 와이퍼 축 사이에서 솟아 있다.
+fn hump(stock: &Stock) -> impl Fn(f64, f64) -> V + '_ {
+    let deck = stock.deck();
+    let end = stock.screen[0];
+    move |d, x| {
+        let rise = 0.036 * knee(stock.hood + 0.03, stock.hood + 0.30, d) * knee(end, end - 0.05, d);
+        let edge = 0.07 * (end - d);
+        let k = rise * knee(0.37 - edge, 0.27 - edge, x.abs());
+        if k > 0. { raise(facing(&deck, d, x), k) } else { deck(d, x) }
+    }
+}
 
 fn span(a: f64, b: f64, n: usize) -> Vec<f64> {
     (0..=n).map(|i| mix(a, b, i as f64 / n as f64)).collect()
@@ -373,7 +388,7 @@ impl Stock {
     }
     fn band(&self, d: f64) -> [f64; 2] {
         let k = self.black.map(|k| flow(k, d));
-        [k[1], k[0]]
+        [js::min(k[1], self.yc(d)), k[0]]
     }
     /// 곧은 몸에서 높이마다의 칠.
     fn paint(&self, y: f64) -> f64 {
@@ -464,11 +479,13 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
     };
     let tip = [0., 0.001, 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.42, 0.52, 0.66, 0.82, 1.0];
     let quarter = stock.quarter_span();
+    let bow = [0.02, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| stock.hood + BOW * k);
     let ends = [stock.hood, stock.screen[0], stock.screen[1], 2.2, quarter[0], quarter[1]];
     let mut ds: Vec<f64> = tip.to_vec();
     ds.extend(step(1.0, 6.6, 0.12));
     ds.extend(step(6.6, end, 0.22));
     ds.extend(ends);
+    ds.extend(bow);
     let c = CAB_BOGIES[0] + CAB_HALF;
     let ds = sorted(ds.into_iter().filter(|d| *d <= end).collect());
     let low: Vec<f64> = sorted(ds.iter().copied().chain([c - 1.98, c - 1.48, c + 1.34, c + 1.72]).collect());
@@ -517,12 +534,21 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
             sheet(m, f, c, &turned, list, lo, hi, k, 0.);
         };
         half(&deck, &blunt, &|_| 0., &shoulder, n(12), PAINTED, stock.blue);
-        half(&deck, &rest, &|d| flow(MASK, js::max(d, stock.hood)), &shoulder, n(10), PAINTED, stock.blue);
+        half(&deck, &rest, &|d| mask(stock, d), &shoulder, n(10), PAINTED, stock.blue);
         // 앞판: 앞유리 자리를 비운다.
         let [a, b] = stock.screen;
         let list = |lo: f64, hi: f64| rest.iter().copied().filter(|d| *d >= lo - 1e-9 && *d <= hi + 1e-9).collect::<Vec<_>>();
-        let mask = |d: f64| flow(MASK, d);
-        half(&deck, &list(stock.hood, a), &|_| 0., &mask, n(8), GLOSS, NIGHT);
+        let mask = |d: f64| mask(stock, d);
+        let hood = hump(stock);
+        if near {
+            let fine = sorted(list(stock.hood, a).into_iter().chain([a - 0.05, a - 0.025]).collect());
+            let lane = |k: f64| move |d: f64| js::min(mask(d), k - 0.07 * (a - d));
+            half(&hood, &fine, &|_| 0., &lane(0.27), 4, GLOSS, NIGHT);
+            half(&hood, &fine, &lane(0.27), &lane(0.37), 3, GLOSS, NIGHT);
+            half(&deck, &fine, &lane(0.37), &mask, 6, GLOSS, NIGHT);
+        } else {
+            half(&deck, &list(stock.hood, a), &|_| 0., &mask, n(8), GLOSS, NIGHT);
+        }
         half(&deck, &list(b, 6.6), &|_| 0., &mask, n(8), GLOSS, rgb(0x22272f));
         half(&deck, &list(6.6, end), &|_| 0., &mask, n(8), PAINTED, ROOFING);
         let pane = sorted(list(a, b).into_iter().chain(heights([(a + b) / 2., 0., (b - a) / 2., 0.13], if near { 6 } else { 2 })).collect());
@@ -559,6 +585,7 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
             m.quad(IRON, GREASE, p, q, [0., q[1], q[2]], [0., p[1], p[2]], None, None, None);
         }
     }
+    brow(m, stock, near);
     // 코끝의 평평한 앞면
     let ring: Vec<UV> = {
         let half: Vec<UV> = span(hem(0.), stock.yc(0.), 10).into_iter().map(|y| [stock.x(0., y), y]).chain([[0.12, flow(stock.top, 0.)]]).collect();
@@ -585,7 +612,7 @@ fn lamps(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, s: f64, near: bool) {
         let p = deck(d, x);
         [s * p[0], p[1], p[2]]
     };
-    let k = stock.hood - 1.0;
+    let k = stock.hood - 0.95;
     // 사다리꼴 자리: 앞이 좁고 뒤가 넓다.
     let inner = move |d: f64| mix(0.87, 0.735, (d - k - 1.02) / 0.78);
     let outer = move |_: f64| 1.005;
@@ -604,11 +631,15 @@ fn lamps(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, s: f64, near: bool) {
         lamp(FRONT, rgb(0xf4f8ff), d, t, 0.033, 0.012);
     }
     if near {
-        for i in 0..6 {
+        // 다섯 줄. 줄마다 안쪽 끝의 등이 크다.
+        for i in 0..5 {
+            let d = 1.10 + 0.072 * i as f64;
+            lamp(TAIL, rgb(0xff2418), d, 0.24, 0.021, 0.010);
             for j in 0..5 {
-                lamp(TAIL, rgb(0xff2418), 1.09 + 0.062 * i as f64, 0.18 + 0.165 * j as f64, 0.0125, 0.010);
+                lamp(TAIL, rgb(0xff2418), d, 0.42 + 0.115 * j as f64, 0.0105, 0.010);
             }
         }
+        trace(m, finish(0.35, 0., 0., 0.), rgb(0xdfe6ec), &at, &[cell(1.07, 0.08), cell(1.25, 0.08), cell(1.43, 0.08)], 0.009, 0.012);
         let line = |a: f64, b: f64, w: f64, c: f64, f: Finish| {
             let p: Vec<[f64; 2]> = [[a, 0.1], [a, 0.9], [b, 0.9], [b, 0.1], [a, 0.1]].iter().map(|[d, t]| cell(*d, *t)).collect();
             trace(m, f, c, &at, &p, w, 0.012);
@@ -621,6 +652,24 @@ fn lamps(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, s: f64, near: bool) {
         sheet(m, TAIL, rgb(0xff2418), &at, &[k + 1.08, k + 1.40], &|d| inner(d) + 0.02, &|d| outer(d) - 0.02, 1, 0.010);
     }
 }
+/// 앞유리 위의 이마등: 위가 넓은 사다리꼴 테 안의 유리와 작은 전조등.
+fn brow(m: &CoachMesh, stock: &Stock, near: bool) {
+    let deck = stock.deck();
+    let c = stock.brow;
+    // 길이의 반, 앞(아래)과 뒤(위)의 반너비
+    let slab = |f: Finish, color: f64, [h, a, b]: V, lift: f64| {
+        let wide = |d: f64| mix(a, b, (d - c + h) / (2. * h));
+        sheet(m, f, color, &deck, &span(c - h, c + h, if near { 4 } else { 1 }), &|d| -wide(d), &wide, if near { 6 } else { 2 }, lift);
+    };
+    if near {
+        let [h, a, b] = [0.205, 0.335, 0.43];
+        let path = [[c - h, -a], [c - h, 0.], [c - h, a], [c + h, b], [c + h, 0.], [c + h, -b], [c - h, -a]];
+        trace(m, RUBBERY, rgb(0x5a5d62), &deck, &dense(&path, 0.10), 0.013, 0.004);
+        slab(GLOSS, rgb(0x2b3a4c), [0.125, 0.215, 0.275], 0.004);
+        slab(STEEL, SILVER, [0.082, 0.118, 0.160], 0.007);
+    }
+    slab(FRONT, rgb(0xf4f8ff), [0.066, 0.100, 0.138], 0.010);
+}
 fn crew_door(m: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     let side = stock.side(s);
     let d = stock.crew;
@@ -631,7 +680,10 @@ fn crew_door(m: &CoachMesh, stock: &Stock, s: f64, near: bool) {
         plate(m, RUBBERY, BLACK, &side, d + k * 0.50, [2.12, 0.034, 0.70, 0.02], 0.004);
         if near {
             let p = |y: f64| raise(facing(&side, d + k * 0.50, y), 0.030);
-            m.rod(STEEL, SILVER, p(1.45), p(2.79), 0.015, 8., 0.015, true);
+            m.rod(STEEL, rgb(0x54585c), p(1.45), p(2.79), 0.015, 8., 0.015, true);
+            for y in [1.47, 2.12, 2.77] {
+                m.rod(STEEL, rgb(0x3a3d40), raise(facing(&side, d + k * 0.50, y), 0.004), p(y), 0.012, 8., 0.018, true);
+            }
         }
     }
     if !near {
@@ -652,6 +704,8 @@ fn crew_door(m: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     let eave = |u: f64, y: f64| side(u, y);
     trace(m, RUBBERY, SEAM, &eave, &span(d - 0.62, d + 0.62, 6).into_iter().map(|u| [u, 3.70]).collect::<Vec<_>>(), 0.030, 0.006);
 }
+/// 덮개의 위끝이 옆의 이음(d 0.42)보다 뒤로 간 길이.
+const COVER: f64 = 0.17;
 /// 코의 덮개: 가운데가 갈라져 양쪽으로 열리고 속에 연결기가 있다.
 fn cover(m: &CoachMesh, stock: &Stock) {
     let deck = stock.deck();
@@ -660,12 +714,20 @@ fn cover(m: &CoachMesh, stock: &Stock) {
         let side = stock.side(s);
         trace(m, RUBBERY, SEAM, &side, &span(hem(edge) + 0.02, stock.yc(edge), 10).into_iter().map(|y| [edge, y]).collect::<Vec<_>>(), 0.020, 0.004);
         let w = stock.x(edge, stock.yc(edge));
-        let arc: Vec<[f64; 2]> = (0..=14).map(|k| { let r = 1. - k as f64 / 14.; [edge + 0.24 * (1. - r * r), s * w * r] }).collect();
+        let arc: Vec<[f64; 2]> = (0..=20).map(|k| { let r = 1. - js::pow(k as f64 / 20., 1.4); [edge + COVER * (1. - js::pow(r, 3.2)), s * w * r] }).collect();
         trace(m, RUBBERY, SEAM, &deck, &arc, 0.020, 0.004);
     }
-    trace(m, RUBBERY, SEAM, &deck, &span(0.0, edge + 0.24, 10).into_iter().map(|d| [d, 0.]).collect::<Vec<_>>(), 0.012, 0.004);
+    // 가운데 이음은 덮개의 위끝에서 코끝을 돌아 걸쇠까지 끊기지 않는다.
+    let tip = [0., 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.38, 0.45, 0.52];
+    let middle: Vec<[f64; 2]> = tip.into_iter().filter(|d| *d < edge + COVER - 0.02).chain([edge + COVER]).map(|d| [d, 0.]).collect();
+    trace(m, RUBBERY, SEAM, &deck, &middle, 0.014, 0.005);
+    for s in SIDES {
+        // 덮개 밑의 좁은 틈
+        let side = stock.side(s);
+        trace(m, RUBBERY, SEAM, &side, &tip.into_iter().filter(|d| *d < edge).chain([edge]).map(|d| [d, hem(d) + 0.022]).collect::<Vec<_>>(), 0.018, 0.004);
+    }
     let face = flat_at(-CAB_HALF - 0.004);
-    m.sheet(RUBBERY, SEAM, &face, 0.006, 0.62, -0.006, 1.0, None);
+    m.sheet(RUBBERY, SEAM, &face, 0.007, 0.72, -0.007, flow(stock.top, 0.) + 0.004, None);
     // 견인 고리 구멍
     m.round(RUBBERY, BLACK, &flat_at(-CAB_HALF - 0.006), -0.10, 0.74, 0.20, 0.13, 0.05, 4.);
     m.rod(STEEL, rgb(0x4a4c4e), [-0.10, 0.73, -CAB_HALF + 0.03], [-0.17, 0.66, -CAB_HALF - 0.07], 0.016, 8., 0.014, true);
@@ -727,10 +789,11 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
         }
     }
     // 앞판의 이음과 나사
+    let hood = hump(stock);
     let fold = [[1.76, 0.73], [1.62, 0.50], [1.70, 0.27], [1.71, 0.]].map(|[d, x]| [k + d, s * x]);
-    trace(m, RUBBERY, rgb(0x3c424b), &deck, &dense(&fold, 0.1), 0.010, 0.004);
+    trace(m, RUBBERY, rgb(0x3c424b), &hood, &dense(&fold, 0.1), 0.010, 0.004);
     for [d, x] in [[1.06, 0.72], [1.84, 0.80], [1.80, 0.02]] {
-        plate(m, STEEL, SILVER, &|u, v| deck(v, u), s * x, [k + d, 0.013, 0.013, 0.012], 0.005);
+        plate(m, STEEL, SILVER, &|u, v| hood(v, u), s * x, [k + d, 0.013, 0.013, 0.012], 0.005);
     }
     // 앞유리 고무와 가는 은빛 테
     let [a, e] = stock.screen;
@@ -743,9 +806,9 @@ fn nose_lines(m: &CoachMesh, stock: &Stock, s: f64) {
     trace(m, STEEL, rgb(0x73767a), &deck, &wider, 0.009, 0.005);
     // 앞유리 밑 덮개의 물결 모양 끝
     let hem: Vec<[f64; 2]> = span(0., 0.86, 14).into_iter().map(|x| [a - 0.17 + 0.09 * js::cos(x * 9.) * js::max(0., 1. - x / 0.45) + 0.12 * js::max(0., x - 0.5), s * x]).collect();
-    trace(m, RUBBERY, BLACK, &deck, &hem, 0.016, 0.005);
+    trace(m, RUBBERY, BLACK, &hood, &dense(&hem, 0.04), 0.020, 0.005);
     for x in [0.12, 0.42, 0.72] {
-        plate(m, STEEL, RIM, &|u, v| deck(v, u), s * x, [a - 0.10, 0.012, 0.012, 0.011], 0.006);
+        plate(m, STEEL, RIM, &|u, v| hood(v, u), s * x, [a - 0.10, 0.012, 0.012, 0.011], 0.006);
     }
 }
 /// 와이퍼의 축. 움직이는 팔은 마디에 따로 있다.
@@ -990,8 +1053,15 @@ fn leaf(stock: &Stock, s: f64, reverse: bool, near: bool) -> Shapes {
                 m.quad(RUBBERY, BLACK, lift(k[0].0), lift(k[1].0), lift(k[1].1), lift(k[0].1), None, None, None);
             }
         }
-        let lock = [2.08, 0.020, 0.020, 0.019];
-        slab(&m, STEEL, &|_| SILVER, lock, None, 0.008, &sorted(heights(lock, 3)));
+        // 타원 창 밑의 양쪽: 연결막 쪽에 매입 손잡이, 객실 쪽에 열쇠
+        let out = if reverse { 1. } else { -1. };
+        let push = |p: V, h: f64| [p[0] + s * h, p[1], p[2]];
+        let key = at(-out * 0.25, 1.80);
+        m.rod(STEEL, SILVER, push(key, 0.002), push(key, 0.010), 0.021, 16., 0.020, true);
+        m.rod(RUBBERY, BLACK, push(key, 0.009), push(key, 0.0115), 0.007, 8., 0.007, true);
+        let grip = at(out * 0.435, 1.83);
+        m.box_(RUBBERY, BLACK, push(grip, 0.004), [0.006, 0.142, 0.038]);
+        m.box_(PAINTED, tint(stock.blue, 0.8), push(grip, 0.006), [0.006, 0.122, 0.020]);
         ring(DOOR_WINDOW, 0.008, -0.045, RUBBERY, BLACK);
         let rim: Vec<V> = outline(DOOR_WINDOW, 0., 8.).iter().map(|[z, y]| { let p = at(*z, *y); [p[0] + s * 0.006, p[1], p[2]] }).collect();
         m.tube(STEEL, RIM, &rim, 0.010, 5., false);
@@ -1004,17 +1074,19 @@ fn leaf(stock: &Stock, s: f64, reverse: bool, near: bool) -> Shapes {
 const STOW: f64 = 0.34;
 fn step(stock: &Stock, s: f64) -> Shapes {
     let m = mesh();
-    for (y, reach, long) in [(0.955, 0.16, 1.06), (0.665, 0.30, 1.10)] {
+    for (y, reach, long) in [(0.955, 0.16, 1.06), (0.665, 0.35, 1.10)] {
         let a = stock.x(20., y) - 0.02;
         m.box_(STEEL, rgb(0x9aa0a4), [s * (a + reach / 2.), y, 0.], [reach, 0.030, long]);
         // 노랑과 검정의 빗금
         let top = y + 0.0165;
-        let (lo, hi) = (a + reach * if reach > 0.2 { 0.45 } else { 0.1 }, a + reach);
+        let (lo, hi) = (a + reach * if reach > 0.2 { 0.50 } else { 0.1 }, a + reach);
         let slant = |c: f64, y: f64, z: [f64; 4]| m.quad(COATED, c, [s * lo, y, z[0]], [s * hi, y, z[1]], [s * hi, y, z[2]], [s * lo, y, z[3]], None, None, None);
         slant(BLACK, top, [-long / 2., -long / 2., long / 2., long / 2.]);
         for k in 0..9 {
             let (w, c) = (long / 9., long * (k as f64 / 9. - 0.5));
-            slant(rgb(0xe8a727), top + 0.001, [c, c + w * 0.45, c + w * 0.95, c + w * 0.5]);
+            // 위와 아래의 빗금은 서로 반대로 기운다.
+            let z = if reach > 0.2 { [c + w * 0.45, c, c + w * 0.5, c + w * 0.95] } else { [c, c + w * 0.45, c + w * 0.95, c + w * 0.5] };
+            slant(rgb(0xe8a727), top + 0.001, z);
         }
     }
     Shapes::pack(m, mesh(), mesh())
@@ -1329,15 +1401,18 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         let rings = [wing(0.90, 0.3), wing(0.96, 0.9), wing(1.05, 1.), wing(1.14, 0.95), wing(1.19, 0.4)];
         rings.windows(2).for_each(|k| m.loft(lit, cloth, &k[1], &k[0], true));
     }
-    let front = if superior {
+    if superior {
         m.rod(lit, tint(cloth, 0.93), [-wide * 0.62, 1.07, 0.285], [wide * 0.62, 1.07, 0.285], 0.062, 14., 0.062, true);
-        0.217
+    }
+    // 흰 덮개는 등받이 꼭대기에서 내려와 머리 받침의 앞을 덮는다.
+    let (hw, cover): (f64, Vec<UV>) = if superior {
+        let round = span(-0.35, 1.9, 9).into_iter().map(|a| [1.07 + 0.067 * js::cos(a), 0.285 - 0.067 * js::sin(a)]);
+        (0.115, [[1.243, 0.415], [1.22, 0.350]].into_iter().chain(round).chain([[0.95, 0.246], [0.86, 0.246]]).collect())
     } else {
-        0.268
+        (0.150, vec![[1.195, 0.470], [1.243, 0.430], [1.243, 0.395], [1.215, 0.345], [1.17, 0.316], [1.08, 0.298], [0.98, 0.283], [0.88, 0.260]])
     };
-    let cover = if superior { [[1.13, front + 0.045], [1.07, front], [1.0, front + 0.025], [0.93, front + 0.055], [0.86, front + 0.050]] } else { [[1.215, 0.385], [1.17, 0.322], [1.08, 0.304], [0.98, 0.289], [0.88, 0.266]] };
     for k in cover.windows(2) {
-        m.quad(indoor(0.56), rgb(0xe9e7e1), [-0.125, k[0][0], k[0][1]], [0.125, k[0][0], k[0][1]], [0.125, k[1][0], k[1][1]], [-0.125, k[1][0], k[1][1]], None, None, None);
+        m.quad(indoor(0.56), rgb(0xe9e7e1), [-hw, k[0][0], k[0][1]], [hw, k[0][0], k[0][1]], [hw, k[1][0], k[1][1]], [-hw, k[1][0], k[1][1]], None, None, None);
     }
     // 팔걸이와 다리
     for s in SIDES {
@@ -1355,16 +1430,31 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     let panel = |c: f64, f: Finish, w: f64, y0: f64, y1: f64, out: f64| {
         m.quad(f, c, behind(-w, y0, out), behind(w, y0, out), behind(w, y1, out), behind(-w, y1, out), None, None, None);
     };
-    panel(tint(shell, 0.90), lit, wide * 0.72, 0.50, 0.72, 0.012);
-    panel(tint(shell, 0.62), indoor(0.36), wide * 0.72, 0.725, 0.745, 0.012);
-    m.housing(indoor(0.40), tint(shell, 0.94), behind(0., 0.46, 0.05), [wide * 1.5, 0.07, 0.10], 0.02, 'x', 1.);
-    if stock.monitors || superior {
+    if superior {
+        panel(tint(shell, 0.90), lit, wide * 0.72, 0.50, 0.72, 0.012);
+        panel(tint(shell, 0.62), indoor(0.36), wide * 0.72, 0.725, 0.745, 0.012);
+        m.housing(indoor(0.40), tint(shell, 0.94), behind(0., 0.46, 0.05), [wide * 1.5, 0.07, 0.10], 0.02, 'x', 1.);
         panel(BLACK, indoor(0.30), 0.140, 0.88, 1.09, 0.006);
         panel(rgb(0x8fb9cc), indoor(0.75), 0.120, 0.905, 1.065, 0.010);
         panel(rgb(0x2c3a45), indoor(0.35), 0.085, 0.78, 0.85, 0.006);
     } else {
-        panel(rgb(0x1f3357), indoor(0.38), 0.115, 0.98, 1.10, 0.008);
-        panel(rgb(0x3a3b3d), indoor(0.36), 0.130, 0.85, 0.94, 0.006);
+        // 일반실: 얕은 주머니, 짙은 안내, 가는 홈, 그 밑에 접은 탁자
+        let w = wide * 0.76;
+        let lip = |a: UV, b: UV| m.rod(lit, tint(shell, 0.86), behind(a[0], a[1], 0.008), behind(b[0], b[1], 0.008), 0.006, 6., 0.006, true);
+        for s in SIDES {
+            lip([s * w, 0.93], [s * w * 0.72, 0.88]);
+            lip([s * w, 0.93], [s * w, 0.68]);
+            lip([s * w, 0.68], [s * w * 0.88, 0.62]);
+        }
+        lip([-w * 0.72, 0.88], [w * 0.72, 0.88]);
+        panel(rgb(0x3a3b3d), indoor(0.36), 0.088, 0.735, 0.855, 0.014);
+        panel(rgb(0xb9b9b4), indoor(0.40), 0.030, 0.815, 0.835, 0.016);
+        panel(rgb(0xb87a3a), indoor(0.40), 0.050, 0.755, 0.765, 0.016);
+        panel(tint(shell, 0.55), indoor(0.32), w * 0.78, 0.672, 0.695, 0.013);
+        m.housing(lit, tint(shell, 0.93), behind(0., 0.445, 0.030), [wide * 1.72, 0.18, 0.035], 0.012, 'z', 2.);
+        for y in [0.415, 0.475] {
+            m.box_(lit, tint(shell, 0.78), behind(0., y, 0.050), [wide * 1.15, 0.010, 0.006]);
+        }
     }
     Shapes::pack(m, mesh(), mesh())
 }
@@ -1522,6 +1612,17 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
     // 앉은 사람과 선반의 짐
     let coats = [0x2a2c31, 0x5b5f66, 0x7c6a55, 0x33475f, 0x8c8478, 0x6e3335, 0xb9b4a8, 0x3d4a3c];
     for z in car.windows() {
+        if superior {
+            for s in SIDES {
+                let x = s * 0.81;
+                m.housing(lit, rgb(0xe2ddd1), [x, FLOOR + 0.43, z - 0.10], [0.085, 0.46, 0.34], 0.03, 'z', 2.);
+                m.housing(lit, stock.cloth[1], [x, FLOOR + 0.665, z - 0.06], [0.088, 0.045, 0.42], 0.018, 'z', 2.);
+                m.box_(indoor(0.28), BLACK, [x, FLOOR + 0.42, z - 0.271], [0.050, 0.25, 0.006]);
+                for y in [0.34, 0.49] {
+                    m.box_(indoor(0.5), rgb(0x8c9094), [x, FLOOR + y, z - 0.275], [0.026, 0.040, 0.004]);
+                }
+            }
+        }
         for x in places(superior) {
             if chance() < 0.24 {
                 let coat = rgb(coats[(chance() * 7.99) as usize]);
@@ -1705,6 +1806,12 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
                 let (u, v) = (w / 2. - 0.012, h / 2. - 0.012);
                 text.card(finish(0.4, 0., 0., 0.), art, at(-u, v, 0.015), at(u, v, 0.015), at(u, -v, 0.015), at(-u, -v, 0.015));
             }
+            if k < 3 {
+                for i in 0..8 {
+                    let u = -w / 2. + w * (i as f64 + 0.5) / 8.;
+                    m.quad(indoor(0.5), rgb(0x9fb2ad), at(u - 0.006, -h / 2. - 0.020, 0.012), at(u + 0.006, -h / 2. - 0.020, 0.012), at(u + 0.006, -h / 2. - 0.006, 0.012), at(u - 0.006, -h / 2. - 0.006, 0.012), None, None, None);
+                }
+            }
             if k == 1 || k == 2 {
                 for i in 0..9 {
                     let v = h / 2. - 0.03 - 0.021 * i as f64;
@@ -1734,6 +1841,11 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
                     let (u, v) = (-0.105 + 0.030 * i as f64, 0.015 - 0.075 * r as f64);
                     m.rod(indoor(0.42), rgb(0xc7c8c4), at(u, v, 0.010), at(u, v + 0.018, 0.034), 0.0085, 6., 0.0075, true);
                 }
+                // 스위치 사이의 낮은 보호대
+                for i in 0..7 {
+                    let (u, v) = (-0.120 + 0.030 * i as f64, 0.005 - 0.075 * r as f64);
+                    m.rod(dim, rgb(0x15171a), at(u, v - 0.010, 0.016), at(u, v + 0.030, 0.016), 0.003, 5., 0.003, true);
+                }
             }
             m.rod(dim, rgb(0x55656d), at(0.095, -0.01, 0.01), at(0.095, -0.01, 0.035), 0.030, 18., 0.026, true);
             m.box_(dim, rgb(0x6b7b83), at(0.095, -0.01, 0.045), [0.07, 0.014, 0.018]);
@@ -1759,6 +1871,15 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
     lever(-44., 0.68, 0.02, 0.15);
     lever(26., 0.60, -0.03, 0.17);
     lever(46., 0.62, 0., 0.12);
+    // 오른쪽 막대의 고무 주름
+    {
+        let t = 46. * js::PI / 180.;
+        let p = [EYE[0] + 0.62 * js::sin(t), 2.19, EYE[2] - 0.62 * js::cos(t)];
+        for k in 0..5 {
+            let (y, r) = (p[1] + 0.011 * k as f64, 0.036 - 0.004 * k as f64);
+            m.rod(RUBBERY, rgb(0x17191b), [p[0], y, p[2]], [p[0], y + 0.010, p[2]], r, 14., r * 0.80, true);
+        }
+    }
     for (deg, c) in [(37., rgb(0xd9a625)), (62., rgb(0xc22a22)), (72., rgb(0xd8d9d6))] {
         let t = deg * js::PI / 180.;
         let p = [EYE[0] + 0.60 * js::sin(t), 2.185, EYE[2] - 0.60 * js::cos(t)];
@@ -1787,7 +1908,6 @@ const SPEED_ART: Rect = cell(640., 640., 200., 280.);
 const RUN_ART: Rect = cell(0., 832., 320., 192.);
 const NAME: Rect = cell(0., 512., 512., 128.);
 const SET_NUMBER: Rect = cell(512., 512., 200., 100.);
-const BOARD: Rect = cell(720., 512., 300., 120.);
 fn board(car: usize) -> Rect {
     cell((car % 2) as f64 * 512., (car / 2) as f64 * 128., 256., 124.)
 }
@@ -1859,8 +1979,6 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
             }
             write(if dragon { "601" } else { "505" }, 612., 562., 92., 700, 0x14171b);
         }
-        block(0x101418, 720., 512., 300., 120.);
-        write(if dragon { "부산  Busan" } else { "안동  Andong" }, 870., 572., 44., 700, 0xf6f3e6);
         // 객실 화면
         block(0x9ccbe0, 0., 640., 320., 192.);
         block(0xe9f1f3, 0., 768., 320., 64.);
@@ -1962,14 +2080,11 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
             let gap = stock.crew - 0.62;
             let (back, y) = if stock.dragon { (1.02, 1.90) } else { (0.66, 2.19) };
             label(NAME, &nose, gap - back, y, 2.10, 0.525);
+            if stock.dragon {
+                label(unit(index), &nose, stock.joints[1][0][0] + 0.42, 1.075, 0.25, 0.07);
+            }
             label(SET_NUMBER, &nose, stock.joints[1][0][0] + if stock.dragon { 0.44 } else { 0.38 }, if stock.dragon { 2.06 } else { 2.08 }, 0.50, 0.25);
         }
-    }
-    if car.cab {
-        // 지붕 앞의 행선 표시창
-        let deck = stock.deck();
-        let p = |u: f64, v: f64| raise(facing(&deck, stock.board + v * 0.14, u * 0.33), 0.008);
-        text.card(f, BOARD, p(1., 1.), p(-1., 1.), p(-1., -1.), p(1., -1.));
     }
 }
 
@@ -1989,10 +2104,6 @@ fn coach(stock: &Stock, car: Coach, index: usize, near: bool, lights: Lights) ->
     underside(&body, car, near);
     if near {
         cabin(&body, &glass, &text, stock, car, index);
-        if car.cab {
-            let deck = stock.deck();
-            frame(&body, RUBBERY, BLACK, &|x, d| deck(d, x), 0., [stock.board, 0.42, 0.20, 0.06], 0.012, 0.005);
-        }
     }
     markings(&text, stock, car, index);
     let whole = Shapes::pack(body, glass, text);
