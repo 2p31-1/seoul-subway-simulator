@@ -119,7 +119,7 @@ pub fn beside(key: &str) -> &'static [&'static str] {
 }
 /// `other`의 선로가 `key`의 장면에서 높이 지날 때 그 축대와 상판도 옆 선로와 함께 그리는가.
 pub fn carries(key: &str, other: &str) -> bool {
-    south::BESIDE.iter().any(|row| row.0 == key && row.1.contains(&other))
+    matches!((key, other), ("K4", "Kd") | ("Kd", "K4"))
 }
 /// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
 /// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
