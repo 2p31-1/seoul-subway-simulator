@@ -231,28 +231,35 @@ pub fn bridge_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
     if c.dir > 0. { (-10.9, hi) } else { (lo, gap + 10.9) }
 }
 // The mapped rows beside those tracks would lie across them.
-struct Lines(HashMap<(i32, i32), Vec<[f64; 2]>>);
+/// Points of the drawn roads and their direction.
+struct Lines(HashMap<(i32, i32), Vec<[f64; 4]>>);
 fn cell(x: f64, z: f64) -> (i32, i32) {
     ((x / 3.).floor() as i32, (z / 3.).floor() as i32)
 }
-pub fn neighbour_mapped(c: &Course, x: f64, z: f64) -> bool {
+/// Whether the mapped row from `x`, `z` to `u`, `v` is one of the roads drawn here.
+/// A siding that runs into such a road at an angle keeps its rails up to 1.7 m from it.
+pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
     let line = c.memo.peek(|| {
-        let mut line = vec![];
+        let mut line: Vec<[f64; 4]> = vec![];
+        let mut add = |d: f64, axis: &dyn Fn(f64) -> f64| {
+            let [p, q] = [d - 1., d + 1.].map(|d| c.place(d, axis(d), 0.));
+            let (dx, dz) = (q.x - p.x, q.z - p.z);
+            let length = js::hypot(&[dx, dz]);
+            line.push([(p.x + q.x) / 2., (p.z + q.z) / 2., dx / length, dz / length]);
+        };
         for st in c.stations.iter().filter(|st| !roads(c, &st.stop.code).is_empty()) {
             for d in js::upto(st.d - 650., st.d + 650., 4.) {
                 if c.nearest(d).index != st.index {
                     continue;
                 }
                 for road in neighbour_roads(c, d, d + 4.) {
-                    let p = c.place(d + 2., road.axis(c, d + 2.), 0.);
-                    line.push([p.x, p.z]);
+                    add(d + 2., &|d| road.axis(c, d));
                 }
             }
         }
         for (i, [a, z]) in other_lines::other_roads(c) {
             for d in js::upto(a, z, 3.) {
-                let p = c.place(d, other_lines::axis(c, i, d) * c.layout_sign(d), 0.);
-                line.push([p.x, p.z]);
+                add(d, &|d| other_lines::axis(c, i, d) * c.layout_sign(d));
             }
         }
         let mut cells: HashMap<_, Vec<_>> = HashMap::new();
@@ -261,9 +268,14 @@ pub fn neighbour_mapped(c: &Course, x: f64, z: f64) -> bool {
         }
         Lines(cells)
     });
+    let (dx, dz, x, z) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
+    let length = js::hypot(&[dx, dz]);
     let (i, j) = cell(x, z);
     let near = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|k| line.0.get(&k)).flatten();
-    near.into_iter().any(|[u, v]| js::pow(u - x, 2.) + js::pow(v - z, 2.) < 9.)
+    near.into_iter().any(|[u, v, p, q]| {
+        let (off, turn) = (js::abs((x - u) * q - (z - v) * p), js::abs(dx * q - dz * p) / length);
+        js::hypot(&[u - x, v - z]) < 3. && (off < 1.7 || turn < 0.044)
+    })
 }
 
 pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
