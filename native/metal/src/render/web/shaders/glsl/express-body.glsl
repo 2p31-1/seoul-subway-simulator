@@ -2,7 +2,7 @@
   vec3 place=vPlace;
   float grime=0.,cabinLit=0.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
-  const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.088,.142,.440),TEAL=vec3(.018,.555,.465);
+  const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.086,.170,.440),TEAL=vec3(.018,.555,.465);
   const vec3 SCARLET=vec3(.46,.020,.030),SKIRT=vec3(.088,.086,.080),ROOF=vec3(.262,.246,.226),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>9.5&&part<10.5){

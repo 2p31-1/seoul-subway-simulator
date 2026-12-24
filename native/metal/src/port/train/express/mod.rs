@@ -289,7 +289,7 @@ impl Circuits {
         let off = |part: u8| match part {
             2 => !self.front,
             3 => !self.tail,
-            1 | 20..=22 | 30 => !room,
+            1 | 20..=24 | 30 => !room,
             _ => false,
         };
         if !shape.vertices.iter().any(|v| off(v.finish[3])) {

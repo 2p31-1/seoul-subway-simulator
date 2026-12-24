@@ -44,7 +44,7 @@ fn each_lamp_circuit_switches_alone() {
                     match v.finish[3] {
                         2 => n[0] += 1,
                         3 => n[1] += 1,
-                        1 | 20..=22 | 30 => n[if i == 0 || i == 19 { 3 } else { 2 }] += 1,
+                        1 | 20..=24 | 30 => n[if i == 0 || i == 19 { 3 } else { 2 }] += 1,
                         _ => {}
                     }
                 }
