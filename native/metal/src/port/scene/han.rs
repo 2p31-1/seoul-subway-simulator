@@ -55,9 +55,9 @@ pub fn on_han(c: &Course, d: f64) -> bool {
 const NORYANGJIN: [f64; 6] = [-28., -18., -2.6, 2.6, 14.8, 18.6];
 // East to west under the mall. Platforms 2/3 and 4/5 occupy the
 // wider intervals, followed by the single northbound face of 6.
-// The centre spacings are estimates. Retain both ends of the existing
-// ladder, including the two elevated lines to Hyochang Park.
-const YONGSAN: [f64; 14] = [-41.4, -34.5, -22., -18., -6., -2., 10., 22., 26., 38., 42., 54., 58., 70.];
+// Read from the OSM tracks across the middle of the station. The through
+// road between the two of the Gyeongui-Jungang Line is not among them.
+const YONGSAN: [f64; 14] = [-41.4, -34.5, -22.3, -17.4, -6., -1.6, 13.3, 17.3, 32.1, 35.6, 48.1, 52.4, 56.9, 73.1];
 fn yongsan_centre(pair: usize) -> f64 {
     (YONGSAN[pair + 2] + YONGSAN[pair + 3]) / 2.
 }
