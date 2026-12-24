@@ -258,11 +258,25 @@ mod tests {
         let data = LandData::load().unwrap();
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let mut away = [[0; 2]; DEPOTS.len()];
+        let mut notes = String::new();
         for (n, (.., fleets)) in DEPOTS.iter().enumerate() {
             let (plan, tracks) = departure(&db, &fleets[0].0[..2], 0, 1., None, None);
             let c = Arc::new(crate::course::Course::new(&plan.line, plan.dir, &tracks));
             let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
             for set in SETS.iter().filter(|s| home(s) == n) {
+                if set.code == "Km" {
+                    let p = set.ends.iter().map(|&[x, z]| v3(x, land.siding_level(x, z).unwrap_or(f64::NAN), z));
+                    for p in p {
+                        let near = land.envelope.adjacent(p.x, p.z);
+                        notes += &format!("{:.0} {:.0} rail {:.2} land {:.2} line {:.1} m at {:.2}", p.x, p.z, p.y, land.surface.ground(p.x, p.z), near.distance, near.height);
+                        if let Some(d) = beside(&land, p) {
+                            let (d, q) = cross_section(&c, p.x, p.z, d);
+                            let b = Embankment::new(&c, d);
+                            notes += &format!(" d {d:.0} of {:.0} q {q:.1} tunnel {} deck {} bank {:.2}", c.length, c.tunnel(d), super::derailment::elevated(&c, d), b.top(p.x, p.y, p.z));
+                        }
+                        notes += &format!(" stands {}\n", standing(&land, set).is_some());
+                    }
+                }
                 if set.ends.iter().any(|&[x, z]| land.siding_level(x, z).is_none()) {
                     away[n][0] += 1;
                 } else if standing(&land, set).is_none() {
@@ -270,7 +284,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(away, AWAY);
+        assert_eq!(away, AWAY, "\n{notes}");
     }
     #[test]
     fn cars_keep_their_pitch_and_stay_clear_of_each_other() {
