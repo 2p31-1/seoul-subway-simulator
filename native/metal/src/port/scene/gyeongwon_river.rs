@@ -432,7 +432,7 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
         }
     }
     // The eaves clear the train on the nearer track.
-    let back = -side * if crate::seoul::map::on(&b.course.line.code) { 18.2 } else { 17.1 };
+    let back = -side * if b.course.line.shared { 18.2 } else { 17.1 };
     let corner = -side * 7.95;
     part(Mat::BASE, back, corner, 0.45, 8.59, 3.57, 6.86, 0xb09065, 0.);
     for i in js::range(0., 14.) {

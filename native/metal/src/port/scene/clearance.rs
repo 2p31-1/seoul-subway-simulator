@@ -70,7 +70,7 @@ fn run(c: &Course, [from, to]: [f64; 2], top: f64, push: &mut dyn FnMut(Sample))
             offsets.extend(han.positions);
             offsets.extend(han_siding(c, d));
         }
-        if station && s.layout.as_deref() == Some("stacked") && crate::seoul::map::on(&c.line.code) && shared_route(c, s.d, 0.) {
+        if station && s.layout.as_deref() == Some("stacked") && c.line.shared && shared_route(c, s.d, 0.) {
             // One road at one platform, on the same side for both directions.
             offsets.push(3.6 * s.side.signum());
         } else if station && s.side < 0. {

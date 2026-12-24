@@ -161,7 +161,7 @@ fn preset(name: &str, line: u32) -> Option<Palette> {
 /// The number that picks the advertisements of a station. The loops of Lines 2
 /// and 6 start their list of stops at another station in each direction.
 fn seat(c: &Course, st: &Platform) -> f64 {
-    let on = crate::seoul::map::on(&c.line.code);
+    let on = c.line.shared;
     match &*c.line.code {
         "K2" if on => st.stop.code.parse().unwrap_or(st.i as f64),
         "K6" if on => c.line.stops.iter().position(|s| s.code == st.stop.code).unwrap_or(st.i) as f64,
@@ -754,7 +754,7 @@ impl Core {
             custom_aprons = Some(yongsan_jungang_aprons(c, st, here));
         }
         let shared = shared_aprons(c, st, here);
-        let hub = riverside && apart("Kc", "K1", name);
+        let hub = riverside && apart(c, "Kc", "K1", name);
         let between = shared.is_some() || hub;
         custom_aprons = custom_aprons.or(shared);
         // The island between two lines is drawn once, by the line of the player.
@@ -823,7 +823,7 @@ impl Core {
             wall = if yielded { js::min(-edge, aprons[0].left) } else { aprons[0].left };
             far_wall = if yielded { js::max(gap + edge, aprons[0].right) } else { aprons[1].right };
         }
-        if matches!((code, stop), ("K7", "709") | ("KcN", "K336")) || (code, stop) == ("Kc", "K138") && crate::seoul::map::on("Kc") {
+        if matches!((code, stop), ("K7", "709") | ("KcN", "K336")) || (code, stop) == ("Kc", "K138") && c.line.shared {
             let edge = st.edge + js::or(st.width.unwrap_or(0.), 3.2);
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
@@ -1593,7 +1593,7 @@ impl Core {
             apron(wall, extra - e, None);
             apron(gap - extra + e, far_wall, None);
         } else if matches!((&*self.c.line.code, &*st.stop.code), ("K7", "709") | ("KcN", "K336"))
-            || (&*self.c.line.code, &*st.stop.code) == ("Kc", "K138") && crate::seoul::map::on("Kc")
+            || (&*self.c.line.code, &*st.stop.code) == ("Kc", "K138") && self.c.line.shared
         {
             if side > 0. {
                 apron(e, far_wall, Some(1.));
@@ -1640,7 +1640,7 @@ impl Core {
                 2.2,
                 3.2,
             );
-        } else if &*st.stop.name != "능곡" || !crate::seoul::map::on("Kc") {
+        } else if &*st.stop.name != "능곡" || !self.c.line.shared {
             let wells = if self.outdoor { stair_wells(&self.c, st) } else { self.pit_wells() };
             let mids = well_centres(&self.c, st, &self.aprons.borrow());
             pierce(a, z, wall, far_wall, &wells, &mids, |u, v, l, r| {
@@ -2284,7 +2284,7 @@ impl Core {
             let animated = b.far.map_or(animated, |face| face.is(edge_x, s));
             let positions = doors_of(edge_x);
             // Trains turn back from one edge at Jipyeong. The other has a railing.
-            if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !crate::seoul::map::on("Kc") {
+            if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !self.c.line.shared {
                 return;
             }
             self.screened.borrow_mut().push(edge_x);

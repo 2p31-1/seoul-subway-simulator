@@ -7,7 +7,7 @@ use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
-use super::stations::neighbour::{mains_beside, road_beside};
+use super::stations::neighbour::{Neighbour, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::wide_yards::mast_between;
@@ -688,7 +688,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         right = x + 2.41;
     }
     // Yards on the shared map have one more road behind the next, and Line 1 its express pair and mains.
-    let shared = crate::seoul::map::on(&c.line.code);
+    let shared = c.line.shared;
     for _ in 0..8 {
         let road = |x: f64| if shared { road_beside(&c, d, x) } else { None };
         let (west, east) = (road(left), road(right));
@@ -698,6 +698,15 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         }
         left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
         right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
+    }
+    // Under the flyover south of Gangmae the wires hang below its deck, and a mast would come up through it.
+    let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
+    if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+        return;
+    }
+    if let (Some(first), Some(last)) = (rails.iter().copied().reduce(js::min), rails.iter().copied().reduce(js::max)) {
+        left = mast_beside(&c, d, first, left);
+        right = mast_beside(&c, d, last, right);
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {

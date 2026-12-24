@@ -58,10 +58,10 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, YARD),
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").beside(limited).levels(south_main_levels).only(&["서울 급행"]).reach(1466., 160.),
     // 병점의 남쪽에서 갈라진 뒤까지 표(SEODONGTAN)로 적고, 거기부터 자기 선형이다.
-    Shared::new("K1D", "K1S", "의정부", "병점").beside(turnback).only(&["일반"]).reach(160., SPLIT).taper(40.),
+    Shared::new("K1D", "K1S", "의정부", "병점").beside(turnback).levels(seodongtan_levels).only(&["일반"]).reach(160., SPLIT).taper(40.),
     Shared::new("K1D", "K1S", "의정부", "남영").beside(turnback).only(&["일반·급행선"]).reach(160., NAMYEONG),
     Shared::new("K1D", "K1", "용산", "구로").beside(fast).only(&["일반·급행선"]).reach(EXPRESS_THROAT, FORK),
-    Shared::new("K1D", "K1S", "가산디지털단지", "병점").beside(turnback).only(&["일반·급행선"]).reach(1100., SPLIT).taper(40.),
+    Shared::new("K1D", "K1S", "가산디지털단지", "병점").beside(turnback).levels(seodongtan_levels).only(&["일반·급행선"]).reach(1100., SPLIT).taper(40.),
     Shared::new("K1S", "K1", "연천", "남영").only(&["일반·급행선"]).reach(160., NAMYEONG),
     Shared::new("K1S", "K1", "용산", "구로").beside(fast).only(&["일반·급행선"]).reach(EXPRESS_THROAT, FORK),
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").only(&["일반·급행선"]).reach(1100., 160.),
@@ -296,6 +296,61 @@ const SEODONGTAN_UP: [Pair; 17] = [
     [360., 26.7], [400., 29.1], [440., 33.2], [480., 37.4], [520., 42.4], [560., 45.2], [600., 44.9], [640., 44.], [680., 43.],
     [720., 40.2], [760., 35.2], [800., 30.], [840., 24.4], [880., 16.9], [920., 9.2], [960., 5.1], [1000., 4.],
 ];
+/// 서동탄 상행이 경부선 밑으로 내려갔다 올라오는 구간과, 그 가운데의 굴(OSM 476268643의 양 끝).
+/// 병점에서 잰 거리.
+pub const DIVE: [f64; 2] = [350., 970.];
+pub const BORE: [f64; 2] = [594., 714.];
+/// 서동탄 하행의 레일에서 상행의 레일까지. 상행은 병점에서 628~690 m에 경부선 네 선로 밑을 지난다.
+/// 깊이는 굴의 높이 5.6 m에 경부선 노반의 두께를 더한 추정이고, 기울기는 30‰ 아래다.
+pub fn dive(t: f64) -> f64 {
+    const DEEP: f64 = -6.9;
+    let points = [[DIVE[0], 0., 0.], [628., DEEP, 0.], [700., DEEP, 0.], [DIVE[1], 0., 0.]];
+    if t > DIVE[0] && t < DIVE[1] { elevation(&points, t) } else { 0. }
+}
+fn from_byeongjeom(c: &Course, d: f64) -> Option<f64> {
+    c.stations.iter().find(|s| s.stop.code == "P157").map(|s| (d - s.d) * c.dir)
+}
+/// 반대 선로의 높이에 더하는 값.
+pub fn fit_rise(c: &Course, d: f64) -> f64 {
+    from_byeongjeom(c, d).filter(|_| c.line.code == "K1D").map_or(0., dive)
+}
+/// 병점의 줄기를 함께 달리는 동안의 높이. 상행만 내려가기 시작한다.
+fn seodongtan_levels(c: &Course, d: f64) -> Option<Pair> {
+    let down = from_byeongjeom(c, d).map(dive).filter(|y| *y != 0.)?;
+    let y = c.frame(d).y;
+    Some([y, y + down])
+}
+/// 구로의 갈림을 지난 신창 하행이 고가에서 내려오는 동안 상행과 본선이 땅 위에 남는 구간. 끝에서는
+/// 높이차가 0.3 m다. 기준 선형의 거리다.
+pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
+    if c.line.code != "K1S" || !reference(c) {
+        return None;
+    }
+    Some([guro_station(c)? + FORK, gasan(c)? - GASAN - 35.])
+}
+pub fn climbs(c: &Course, d: f64) -> bool {
+    let (c, d) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    climb_ends(c).is_some_and(|[a, z]| (a..z).contains(&d))
+}
+/// 상행이 저만의 길로 내려가 있는 곳인가.
+pub fn dives(c: &Course, d: f64) -> bool {
+    let at = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+    dive_ends(c).is_some_and(|[a, .., z]| at > js::min(a, z) && at < js::max(a, z))
+}
+/// 그 길과 굴의 양 끝. 기준 선형의 거리다.
+pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
+    let c = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let st = c.stations.iter().find(|s| s.stop.code == "P157").filter(|_| c.line.code == "K1D")?;
+    Some([DIVE[0], BORE[0], BORE[1], DIVE[1]].map(|t| st.d + t * c.dir))
+}
+/// 서동탄 하행은 경부선 옆을 떠날 때까지 경부선과 같은 높이로 달린다. 신창 계통의 높이표가 그
+/// 자리에서 내는 값이다. 병점에서 잰 거리.
+const BESIDE_GYEONGBU: [(f64, f64); 3] = [(400., 24.8), (590., 24.62), (760., 25.85)];
+pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    let Some((_, stop)) = stops.iter().find(|s| s.0 == "병점").filter(|_| key == "K1D") else { return };
+    profile.extend(BESIDE_GYEONGBU.map(|(t, y)| [stop + dir * t, y, 0.]));
+    profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+}
 /// 서동탄 가지에서 줄기를 떠난 뒤 상행까지의 거리.
 fn seodongtan_gap(c: &Course, d: f64, own: f64) -> Option<f64> {
     let st = c.stations.iter().find(|s| s.stop.code == "P157").filter(|_| c.line.code == "K1D")?;
@@ -1031,17 +1086,52 @@ mod tests {
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
     }
-    /// 줄기는 지상에서 OSM의 점마다 0.5 m 안을 지난다. 두 점 사이의 현이 아니라 점에서 잰다.
+    /// OSM의 꺾인 점 `q`를 둥글린 곳. 지도는 분기기를 한 점의 꺾임으로 적지만 실제 레일은 곡선으로 돈다.
+    /// 꺾인 각에서 번호를 얻고(1/N = 2 tan(각/2)), 반지름은 리드 곡선의 기하인 2·궤간·N²로 둔다. 곡선은
+    /// 양옆 변의 절반을 넘지 못하므로, 점이 촘촘한 보통 곡선은 거의 움직이지 않는다.
+    fn rounded([p, q, r]: [[f64; 2]; 3]) -> [f64; 2] {
+        const GAUGE: f64 = 1.435;
+        let leg = |to: [f64; 2]| {
+            let (x, z) = (to[0] - q[0], to[1] - q[1]);
+            let far = js::hypot(&[x, z]);
+            ([x / far, z / far], far)
+        };
+        let ((a, m), (b, n)) = (leg(p), leg(r));
+        let half = (std::f64::consts::PI - (a[0] * b[0] + a[1] * b[1]).clamp(-1., 1.).acos()) / 2.;
+        if !half.is_finite() || half < 1e-4 {
+            return q;
+        }
+        let number = 0.5 / half.tan();
+        let tangent = (2. * GAUGE * number * number * half.tan()).min(m / 2.).min(n / 2.);
+        // 원호의 가운데는 꺾인 점에서 두 변의 가운데 쪽으로 이만큼 들어온다.
+        let inward = tangent * (half / 2.).tan();
+        let (x, z) = (a[0] + b[0], a[1] + b[1]);
+        let size = js::hypot(&[x, z]);
+        [q[0] + x / size * inward, q[1] + z / size * inward]
+    }
+    #[test]
+    fn a_kink_becomes_the_curve_of_a_turnout() {
+        // 100 m 변의 1:8 꺾임은 궤간의 1/4쯤 들어오고, 곧은 점과 촘촘한 완만한 곡선은 그대로다.
+        let bend = |leg: f64, angle: f64| rounded([[-leg, 0.], [0., 0.], [leg * angle.cos(), leg * angle.sin()]]);
+        let turnout = bend(100., (1f64 / 8.).atan());
+        assert!((js::hypot(&turnout) - 1.435 / 4.).abs() < 0.01 && turnout[1] > 0., "{turnout:?}");
+        assert_eq!(bend(100., 0.), [0., 0.]);
+        assert!(js::hypot(&bend(20., 0.02)) < 0.06);
+    }
+    /// 줄기는 지상에서 OSM의 점마다 0.5 m 안을 지난다. 두 점 사이의 현이 아니라 점에서 재고, 꺾인 점은
+    /// 어디서나 `rounded`로 둥글린다.
     #[test]
     fn the_trunk_follows_the_map() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let mut far: Vec<String> = vec![];
         for key in ["K1", "K1S"] {
             let [c, _] = db.trunk(key);
-            let open = c.track.path.iter().filter(|p| p[2] > 0. && p[2] < c.length && !c.tunnel(p[2]));
+            let open = c.track.path.windows(3).filter(|w| w[1][2] > 0. && w[1][2] < c.length && !c.tunnel(w[1][2]));
             let mut count = 0;
-            for &[x, z, d] in open {
+            for near in open {
                 count += 1;
+                let d = near[1][2];
+                let [x, z] = rounded(std::array::from_fn(|i| [near[i][0], near[i][1]]));
                 let d = along(&c, [x, z], d);
                 // 줄기를 타는 곳의 점열은 줄기의 것이라 줄기에서 잰다. 구로에서는 줄기의 옆 선로를 달린다.
                 if beside_view(&c, d).is_some() {

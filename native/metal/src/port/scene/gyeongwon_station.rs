@@ -452,7 +452,7 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     let right = 28.69;
     let mid = (left + right) / 2.;
     // Beside the shared Bundang line that platform comes from its own model.
-    let apart = apart(&c.line.code, "Kd", &st.stop.name);
+    let apart = apart(c, &c.line.code, "Kd", &st.stop.name);
     if !apart {
         let p = js::min(at(-88.), at(127.));
         let q = js::max(at(-88.), at(127.));

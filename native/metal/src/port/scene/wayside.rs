@@ -146,7 +146,7 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     let loops = loop_roads(c, d);
     rails.extend(&loops);
     // The roads of other lines on the shared map.
-    if crate::seoul::map::on(&c.line.code) {
+    if c.line.shared {
         rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
         rails.extend(joins_beside(c, d));
     }

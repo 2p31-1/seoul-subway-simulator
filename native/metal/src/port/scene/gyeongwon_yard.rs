@@ -181,8 +181,8 @@ static WANG_SHARED: &[Branch] = &[
     },
 ];
 /// Whether the Bundang line draws its own way and platforms beside the Jungang ones.
-fn shared() -> bool {
-    apart("Kc", "Kd", "왕십리")
+fn shared(c: &Course) -> bool {
+    apart(c, "Kc", "Kd", "왕십리")
 }
 
 /// A neighbouring road of the yard, by its OSM way. `from` and `to` name the
@@ -204,16 +204,16 @@ struct Yard {
     end: f64,
 }
 impl Yard {
-    fn tracks(&self) -> &'static [Branch] {
-        if self.seob { SEOB } else { wang() }
+    fn tracks(&self, c: &Course) -> &'static [Branch] {
+        if self.seob { SEOB } else { wang(c) }
     }
     /// Distance from the station centre, positive towards Wangsimni.
     fn along(&self, c: &Course, d: f64) -> f64 {
         (d - self.d) * c.dir
     }
 }
-fn wang() -> &'static [Branch] {
-    if shared() { WANG_SHARED } else { WANG }
+fn wang(c: &Course) -> &'static [Branch] {
+    if shared(c) { WANG_SHARED } else { WANG }
 }
 struct Yards(Vec<Yard>);
 
@@ -279,8 +279,8 @@ pub fn gyeongwon_extra(c: &Course, d: f64) -> Vec<f64> {
         if t < yard.start || t > yard.end {
             continue;
         }
-        for p in yard.tracks() {
-            if !active(p, t) || p.cut && (t < -295. || shared()) {
+        for p in yard.tracks(c) {
+            if !active(p, t) || p.cut && (t < -295. || shared(c)) {
                 continue;
             }
             let x = axis(c, yard, p, d);
@@ -350,7 +350,7 @@ pub fn bundang_cut_depth(t: f64) -> f64 {
 
 pub fn gyeongwon_cutting(c: &Course, nodes: &mut TerrainNodes) {
     // The Bundang line leaves its own space open where it lays its own way.
-    if c.line.code != "Kc" || shared() {
+    if c.line.code != "Kc" || shared(c) {
         return;
     }
     let yards = yards(c);
@@ -360,7 +360,7 @@ pub fn gyeongwon_cutting(c: &Course, nodes: &mut TerrainNodes) {
     for t in js::upto(-715., -211., 8.) {
         let d = st.d + t * c.dir;
         let p = c.frame(d);
-        let x0 = local(c, d, (offset(&wang()[0], t) + offset(&wang()[1], t)) / 2.);
+        let x0 = local(c, d, (offset(&wang(c)[0], t) + offset(&wang(c)[1], t)) / 2.);
         let x = p.x - p.dz * x0;
         let z = p.z + p.dx * x0;
         let i = js::round(x / 32.) as i32;
@@ -619,7 +619,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             }
             continue;
         };
-        let parent = yard.tracks().iter().find(|p| p.id == id);
+        let parent = yard.tracks(c).iter().find(|p| p.id == id);
         let main = |q: f64| match parent {
             Some(parent) => axis(c, yard, parent, q),
             None => local(
@@ -658,14 +658,14 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
     let limit = |d: f64| {
         let t = section.along(c, d);
         if !section.seob && side == c.dir && t < -298. {
-            return local(c, d, (offset(&wang()[0], t) + offset(&wang()[1], t)) * 0.5 - 5.6);
+            return local(c, d, (offset(&wang(c)[0], t) + offset(&wang(c)[1], t)) * 0.5 - 5.6);
         }
         axis(d) + side * (gyeongwon_extra(c, d).iter().map(|x| side * (x - axis(d))).fold(0., js::max) + 2.68)
     };
     let centre = |d: f64| (limit(d) + axis(d)) / 2.;
     let width = |d: f64| (limit(d) - axis(d)).abs() * 0.5;
     // The bed at Wangsimni is the ballast of the roads beside it.
-    let bed = !section.seob && shared();
+    let bed = !section.seob && shared(c);
     let key = if bed { ballast(&b.kit) } else { Mat::STONE };
     b.sweep_with(
         key,
@@ -705,10 +705,10 @@ pub fn gyeongwon_yard(b: &Batch, a: f64, z: f64) {
         if t < yard.start - 34. - (z - a) / 2. || t > yard.end + (z - a) / 2. {
             continue;
         }
-        if !yard.seob && !shared() {
+        if !yard.seob && !shared(c) {
             cutting(b, yard, a, z);
         }
-        for p in yard.tracks().iter().filter(|p| !(p.cut && shared())) {
+        for p in yard.tracks(c).iter().filter(|p| !(p.cut && shared(c))) {
             siding(b, yard, p, a, z);
         }
     }

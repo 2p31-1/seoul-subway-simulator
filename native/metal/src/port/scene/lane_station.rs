@@ -72,7 +72,7 @@ impl Stand {
         let Self { home: own, st, aside, .. } = on_reference;
         let (home, road) = own.on_trunk(st.d)?;
         // Its trains have platforms of their own beside those of the trunk.
-        if apart(&own.course.line.code, &home.course.line.code, &st.stop.name) {
+        if apart(&own.course, &own.course.line.code, &home.course.line.code, &st.stop.name) {
             return None;
         }
         // Trains of the Eungam loop call at Eungam twice.

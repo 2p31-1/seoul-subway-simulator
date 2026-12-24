@@ -67,7 +67,7 @@ pub fn draw_jayang_hood(b: &Batch, a: f64, z: f64) {
     let w = gap_at(c, (from + to) / 2.) / 2. + WALL;
     let mid = |d: f64| gap_at(c, d) / 2.;
     // The two roads draw apart within a section, and the walls with them.
-    let wide = |d: f64| if crate::seoul::map::on(&c.line.code) { (mid(d) + WALL) / w } else { 1. };
+    let wide = |d: f64| if c.line.shared { (mid(d) + WALL) / w } else { 1. };
     let arc = |s: f64, i: f64, inset: f64| {
         let t = i * js::PI / 10.;
         [s * (w - inset - BEND * (1. - js::cos(t))), SPRING - inset + BEND * js::sin(t)]

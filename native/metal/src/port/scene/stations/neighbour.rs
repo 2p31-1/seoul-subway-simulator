@@ -1,8 +1,9 @@
 //! `src/scene/stations/neighbour.ts`.
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{Line, smoothstep};
 use crate::material::Mat;
+use crate::scene::byeongjeom_dive::way;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
@@ -52,8 +53,8 @@ const CHEONGNYANGNI: Island =
     Island { left: -28.1, right: -19.9, doors: true, post: 0xbdb6aa, deck: 0xbab8b1, beam: 0xa9a8a3, rows: 0., eave: 4.9, rise: 0.05, bend: &[], lift: 0., of: None };
 const SANGBONG: Island =
     Island { left: 0., right: 0., doors: true, post: 0xe2e0d8, deck: 0x8b8a86, beam: 0xb5afa3, rows: 2.85, eave: 5.3, rise: 1., bend: &[], lift: -3., of: None };
-fn islands(line: &str, code: &str) -> &'static [Island] {
-    match (line, code) {
+fn islands(line: &Line, code: &str) -> &'static [Island] {
+    match (line.code.as_str(), code) {
         // Hoegi: Line 1 runs 4.7 and 18.5 m to the left (photographs 20181 and 5209).
         (_, "K118") => {
             &[Island { left: -17.05, right: -6.25, of: Some(Beyond { line: "K1", left: Some(Track::Down), right: Some(Track::Up) }), ..HOEGI }]
@@ -121,11 +122,11 @@ fn islands(line: &str, code: &str) -> &'static [Island] {
         ],
         // Susaek: platforms 1 and 2 outside the pair for Seoul Station, then the two
         // islands of 3 to 6 (OSM 847197055 and 847197053, gate sign 222729415490-14).
-        ("KcS", "K317") if crate::seoul::map::on("KcS") => &[
+        ("KcS", "K317") if line.shared => &[
             Island { left: 17.5, right: 25.6, of: Some(Beyond { line: "Kc", left: Some(Track::Siding), right: Some(Track::Down) }), ..SUSAEK },
             Island { left: 32.4, right: 40.9, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: Some(Track::Far) }), ..SUSAEK },
         ],
-        (_, "K317") if crate::seoul::map::on("KcS") => &[
+        (_, "K317") if line.shared => &[
             Island { of: Some(Beyond { line: "KcS", left: None, right: Some(Track::Down) }), ..SUSAEK },
             Island { left: -21.7, right: -16.4, of: Some(Beyond { line: "KcS", left: Some(Track::Up), right: None }), ..SUSAEK },
         ],
@@ -148,7 +149,7 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
     }
     match code {
         // Jipyeong: the main towards Wonju and road 3, on the far side of the island.
-        "K138" if crate::seoul::map::on("Kc") => &[
+        "K138" if c.line.shared => &[
             (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
             (false, &[[-345., -0.1], [-300., -1.6], [-250., -4.6], [-200., -9.1], [0., -9.7], [160., -10.6]]),
             // The first yard road (OSM 587692682), too near for the mapped background.
@@ -158,10 +159,10 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         // road for Yongmun and returns to it. OSM has it 4.0 m from that road and 3.0 m
         // from the other, too close for two trains. The middle is an estimate.
         "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
-        "K118" if crate::seoul::map::on("K1") => &[],
+        "K118" if c.line.shared => &[],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
         // On the shared map the Seohae Line brings its own refuge tracks.
-        "K321" if crate::seoul::map::on("Ki") => &[],
+        "K321" if c.line.shared => &[],
         "K321" => &[
             (true, &[[-250., 0.466], [-120., 0.12], [120., 0.12], [250., 0.466]]),
             (true, &[[-250., 0.588], [-120., 0.88], [120., 0.88], [250., 0.588]]),
@@ -174,7 +175,7 @@ fn korail(c: &Course) -> bool {
 }
 /// Line 1 where both it and the Jungang Line are on the shared map.
 fn line_one(c: &Course) -> bool {
-    c.line.code == "K1" && ["K1", "Kc"].into_iter().all(crate::seoul::map::on)
+    c.line.code == "K1" && c.line.shared
 }
 /// Yongsan, the Jungang tracks. Line 1 trains use the other face of platform 2.
 pub fn yongsan_jungang(line: &str, code: &str) -> bool {
@@ -217,11 +218,11 @@ const HIGH: f64 = 3.2;
 const HALF_DECK: f64 = 2.7;
 /// The islands of other lines drawn at a station: both ends and the sides there.
 pub fn island_slabs(c: &Course, st: &Platform) -> Vec<other_lines::Slab> {
-    if !(korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki")) {
+    if !(korail(c) || c.line.code == "Ki" && c.line.shared) {
         return vec![];
     }
     let slab = |row: &Island| beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left);
-    islands(&c.line.code, &st.stop.code).iter().filter_map(slab).collect()
+    islands(&c.line, &st.stop.code).iter().filter_map(slab).collect()
 }
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
@@ -255,6 +256,7 @@ impl Neighbour {
     pub fn bank(&self, b: &Batch) {
         let (c, Kind::Line(i)) = (&*b.course, self.kind) else { return };
         let (a, z) = (self.a, self.z);
+        way(b, a, z, &|d| self.axis(c, d));
         let wide = |d: f64| other_lines::bank(c, i, d);
         if js::min(wide(a), wide(z)) < SHOULDER {
             return;
@@ -377,7 +379,26 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < 1.98)
+    let level = roads.iter().filter(|r| !splits(c) || js::abs(r.rise(c, d)) < LEVEL);
+    level.map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < 1.98)
+}
+/// Roads farther up or down than this hang from supports of their own.
+const LEVEL: f64 = 1.5;
+/// Measured on Line 1 only. On the other lines a mast between two levels came to stand in their own road.
+fn splits(c: &Course) -> bool {
+    c.line.shared && c.line.code.starts_with("K1")
+}
+/// The place of a mast at `x` beside the own road at `rail`: halfway to a neighbouring road that
+/// climbs or falls away so near that the mast would stand in its way.
+pub fn mast_beside(c: &Course, d: f64, rail: f64, x: f64) -> f64 {
+    if !splits(c) {
+        return x;
+    }
+    let roads = neighbour_roads(c, d - 0.1, d + 0.1);
+    // A train in a bore below or on a high deck passes clear of the mast.
+    let away = roads.iter().filter(|r| js::abs(r.rise(c, d)) >= LEVEL && (-6. ..8.).contains(&r.rise(c, d))).map(|r| r.axis(c, d));
+    let near = away.filter(|r| js::abs(r - x) < 1.98 && js::abs(r - rail) > 3.7 && (r - rail) * (x - rail) > 0.);
+    near.map(|r| (r + rail) / 2.).reduce(|p, q| if js::abs(p - rail) < js::abs(q - rail) { p } else { q }).unwrap_or(x)
 }
 /// The same for the express pair and the mains that Line 1 lays beside its own pair.
 pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
@@ -390,7 +411,7 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
     let mid = (a + z) / 2.;
     roads.retain(|r| js::abs(r.rise(c, mid)) < 4.);
     let mains = open_roads(c, mid).is_some();
-    if roads.is_empty() && !mains && !crate::seoul::map::on(&c.line.code) {
+    if roads.is_empty() && !mains && !c.line.shared {
         return vec![(a, z)];
     }
     // Line 1 runs beside its own express pair and mains.
@@ -403,8 +424,8 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
     for i in js::range(0., n) {
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
         let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < 2.4);
-        let near = |r: &Neighbour| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4);
-        if roads.iter().any(near) || on_mains(u) || on_mains(v) || joined() {
+        let covered = roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4));
+        if covered || on_mains(u) || on_mains(v) || joined() {
             continue;
         }
         match out.last_mut() {
@@ -418,7 +439,7 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
 /// where the two share it.
 pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
     let mut out = aprons.to_vec();
-    if one_hall(&c.line.code, &st.stop.name) {
+    if one_hall(c, &st.stop.name) {
         out.extend(island_slabs(c, st).iter().map(|slab| slab.at(st.d)).map(|[left, right]| Apron { left, right, fence: 0. }));
         js::sort_by(&mut out, |p, q| p.left - q.left);
     }
@@ -464,7 +485,7 @@ pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
         // mapped ones wander up to 1.5 m from it.
         for st in c.stations.iter().filter(|st| korail(c) && matches!(st.siding.as_deref(), Some("inner" | "outer"))) {
             // The inner pair of the Gyeongui Line runs on to the next station.
-            let far = if crate::seoul::map::on(&c.line.code) { 900. } else { 650. };
+            let far = if c.line.shared { 900. } else { 650. };
             for d in js::upto(st.d - far, st.d + far, 3.).filter(|d| c.nearest(*d).index == st.index) {
                 for road in [siding_at, far_siding_at] {
                     if js::abs(road(c, d)) > 0.5 && js::abs(road(c, d) - gap_at(c, d)) > 0.5 {
@@ -497,12 +518,12 @@ pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
 pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     let c = &*b.course;
     let code = &*st.stop.code;
-    let rows = if korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki") || line_one(c) { islands(&c.line.code, code) } else { &[] };
+    let rows = if korail(c) || c.line.code == "Ki" && c.line.shared || line_one(c) { islands(&c.line, code) } else { &[] };
     if rows.is_empty() {
         return;
     }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
-    if code == "K138" && !crate::seoul::map::on("Kc") {
+    if code == "K138" && !c.line.shared {
         rail(b, from, to, gap - st.edge - 0.32, f);
     }
     let floor = f;

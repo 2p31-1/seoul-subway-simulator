@@ -43,7 +43,7 @@ pub fn draw_hapjeong_hood(b: &Batch, a: f64, z: f64) {
     let mid = |d: f64| gap_at(c, d) / 2.;
     let w = half + WALL;
     // The two roads draw apart within a section, and the walls with them.
-    let wide = |d: f64| if crate::seoul::map::on(&c.line.code) { (mid(d) + WALL) / w } else { 1. };
+    let wide = |d: f64| if c.line.shared { (mid(d) + WALL) / w } else { 1. };
     // The bend and the roof on one side, outwards in, for a wall at -w or w.
     let arch = |s: f64, inset: f64| {
         [0., 1., 2., 3., 4.].map(|i| {

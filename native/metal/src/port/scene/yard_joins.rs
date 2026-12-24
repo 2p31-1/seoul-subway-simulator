@@ -293,7 +293,7 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
 }
 /// The same with the joins of the lines that run beside this one on the shared map.
 pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
-    if !crate::seoul::map::on(&c.line.code) || c.tunnel(d) {
+    if !c.line.shared || c.tunnel(d) {
         return vec![];
     }
     let mut out = join_axes(c, d);
@@ -324,7 +324,7 @@ pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
 fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     let [mut first, mut last] = span(j);
     // A siding is level with the running road before a train there could touch it.
-    if j.merges && crate::seoul::map::on(&c.line.code) {
+    if j.merges && c.line.shared {
         const ROOM: f64 = 3.6;
         let clear = |d: f64| js::abs(join_offset(j, d) - edge_road(c, d, j.side)) > ROOM;
         let long = last - first;
@@ -377,7 +377,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let road = |d: f64| edge_road(&c, d, join.side);
         let near = |d: f64| road(d) + join.side * 1.6;
         // The bed goes up and down with the siding. A slope fills the room beside the running road.
-        let falls = crate::seoul::map::on(&c.line.code);
+        let falls = c.line.shared;
         let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * 2.44 } else { near(d) };
         let bed = |inner: &dyn Fn(f64) -> f64, outer: &dyn Fn(f64) -> f64, drop: &dyn Fn(f64, f64) -> f64| {
             let centre = |d: f64| (outer(d) + inner(d)) / 2.;

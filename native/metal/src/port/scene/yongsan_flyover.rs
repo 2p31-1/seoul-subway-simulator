@@ -61,7 +61,7 @@ fn chord(b: &Batch, a: YongsanPoint, z: YongsanPoint) -> impl Fn(Mat, f64, f64, 
 /// 이 모형의 네 선로. 한 지도에서는 두 노선의 실제 차선을 그대로 따라, 어느 노선에서 보아도 같은 자리다.
 fn junction(c: &Course) -> Option<Junction> {
     struct Laid(Option<Junction>);
-    if !apart("Kc", "K1", "용산") {
+    if !apart(c, "Kc", "K1", "용산") {
         return yongsan_tracks(c);
     }
     c.memo.peek(|| Laid(yongsan_tracks(c).map(|hub| on_lanes(c, &hub)))).0.clone()
@@ -109,7 +109,7 @@ fn on_lanes(c: &Course, hub: &Junction) -> Junction {
 fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, YongsanTrack) {
     let c = &part.b.course;
     // 한 지도에서는 두 선로가 이미 제 차선에 있다. 연결선은 그 상행에 합친다.
-    if apart("Kc", "K1", "용산") {
+    if apart(c, "Kc", "K1", "용산") {
         let end = |r: &YongsanTrack| if c.line.code == "Kc" { r.clone() } else { r.until(YONGSAN_FAN) };
         let survey = yongsan_tracks(c).map_or_else(|| hub.up.clone(), |raw| raw.up);
         return (end(&hub.down), end(&hub.up), hub.ktx.ladder(-193., &survey, &hub.up));
@@ -429,7 +429,7 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let part = &Part { b, lo, hi };
     let commuter = c.line.code == "Kc";
     // On the shared map either line lays its own way south of here, in both scenes.
-    let ends = apart("Kc", "K1", "용산");
+    let ends = apart(c, "Kc", "K1", "용산");
     if ends && !commuter && lo >= YONGSAN_FAN {
         return;
     }
@@ -459,7 +459,7 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
 /// The roads of the other line that this model and `yongsan_yard_beside` draw at `d`:
 /// distance to the right of the player's rails and height over them.
 pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
-    let Some(hub) = junction(c).filter(|_| apart("Kc", "K1", "용산")) else { return vec![] };
+    let Some(hub) = junction(c).filter(|_| apart(c, "Kc", "K1", "용산")) else { return vec![] };
     let s = (d - hub.yongsan) * c.dir;
     // 비스듬히 달리는 두 노선은 역에서 잰 거리가 몇 미터 다르다. 끝은 선로마다 제 거리로 자른다.
     if !(-1000. ..YONGSAN_FAN + 20.).contains(&s) {

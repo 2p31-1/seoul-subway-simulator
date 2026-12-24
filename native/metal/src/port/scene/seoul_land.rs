@@ -48,6 +48,7 @@ use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
+use super::byeongjeom_dive::trench;
 use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -169,6 +170,7 @@ impl Heights {
             }
         }
         out.cut_beside(c);
+        out.cut_dive(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
         if c.line.code == "K1G" {
@@ -422,6 +424,30 @@ impl Heights {
                     } else if [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
                         self.cut_clearance(o, d, &portals, &walled);
                     }
+                }
+            }
+        }
+    }
+    // The walls and the bore of the road that dives under the Gyeongbu Line south of
+    // Byeongjeom stand in a trench of their own width.
+    fn cut_dive(&mut self, c: &Course) {
+        const HALF: f64 = 2.9;
+        let path = trench(c);
+        for (k, p) in path.iter().enumerate() {
+            let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
+            for u in i - 4..=i + 4 {
+                for v in j - 4..=j + 4 {
+                    let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);
+                    let range = dx * dx + dz * dz;
+                    if range > 112. * 112. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
+                        continue;
+                    }
+                    let ahead = dx * p.dx + dz * p.dz;
+                    // Past both ends the bed of the road covers what stays open.
+                    let past = k == 0 && ahead < 0. || k == path.len() - 1 && ahead > 0.;
+                    let inside = if range > 64. * 64. || past { -10. } else { SKY + 1. };
+                    let x = (dz * p.dx - dx * p.dz) * 6.4 / HALF;
+                    self.nodes.insert((u, v), TunnelNode { range, x, y: p.y, inside });
                 }
             }
         }

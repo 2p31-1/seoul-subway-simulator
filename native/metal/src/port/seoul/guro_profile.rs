@@ -76,7 +76,7 @@ pub fn fit_guro_profile(line: &Line, dir: Dir, stops: &mut [TrackStop], profile:
     set(profile, origin, 21.9);
     let mut points = |list: &[(f64, f64)]| profile.extend(list.iter().map(|(u, y)| [origin + dir * u, *y, 0.]));
     // Every road is level along the platforms and as far as the yard is laid.
-    if super::map::on(&line.code) {
+    if line.shared {
         points(&[(145., 21.9)]);
     }
     if let Some(guil) = guil {

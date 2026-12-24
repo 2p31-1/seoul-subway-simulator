@@ -119,7 +119,7 @@ pub fn fit_surface_profile(line: &Line, stops: &mut [TrackStop], profile: &mut V
             continue;
         };
         let row = &SECTIONS[k][n];
-        let hoegi = row.code == "123" && super::map::on(&line.code);
+        let hoegi = row.code == "123" && line.shared;
         land.push([d, row.ground]);
         s.ground = Some(row.ground);
         s.elevation_source = Some("model".into());
