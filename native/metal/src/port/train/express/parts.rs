@@ -84,18 +84,40 @@ fn damper(m: &CoachMesh, a: V, b: V, r: f64) {
         m.rod(RUBBERY, DARK, [p[0] - 0.045, p[1], p[2]], [p[0] + 0.045, p[1], p[2]], r * 1.25, 10., r * 1.25, true);
     }
 }
+/// 바퀴의 반지름과 대차 가운데에서 축까지의 거리.
+pub const WHEEL: f64 = 0.46;
+pub const AXLE: f64 = 1.5;
+/// 축 하나와 바퀴 둘. 축의 가운데가 (0, y, z)다.
+pub fn wheelset(m: &CoachMesh, y: f64, z: f64, powered: bool) {
+    const R: f64 = WHEEL;
+    m.rod(STEEL, FRAME, [-0.72, y, z], [0.72, y, z], 0.085, 12., 0.085, true);
+    for s in SIDES {
+        // 답면, 테두리, 얇은 디스크, 바퀴통
+        m.rod(STEEL, TREAD, [s * 0.685, y, z], [s * 0.812, y, z], R, 32., R, true);
+        m.rod(STEEL, TREAD, [s * 0.655, y, z], [s * 0.687, y, z], R + 0.028, 32., R + 0.028, true);
+        m.rod(IRON, RUSTY, [s * 0.812, y, z], [s * 0.822, y, z], R - 0.055, 28., R - 0.075, true);
+        m.rod(IRON, FRAME, [s * 0.82, y, z], [s * 0.90, y, z], 0.13, 14., 0.115, true);
+        // 도는 것이 보이게 하는 디스크의 당김 구멍
+        for k in 0..2 {
+            let a = js::PI * k as f64;
+            let p = [s * 0.822, y + 0.25 * js::cos(a), z + 0.25 * js::sin(a)];
+            m.rod(IRON, DARK, p, [s * 0.8235, p[1], p[2]], 0.026, 10., 0.026, true);
+        }
+    }
+    if !powered {
+        // 축마다 제동 원판 넷
+        for x in [-0.45, -0.17, 0.17, 0.45] {
+            m.rod(STEEL, TREAD, [x - 0.04, y, z], [x + 0.04, y, z], 0.32, 20., 0.32, true);
+        }
+    }
+}
 /// 축간 거리 3 m, 바퀴 지름 0.92 m의 대차. `joint`면 두 차가 함께 얹히는 관절 대차다.
-pub fn bogie(m: &CoachMesh, z: f64, joint: bool, powered: bool) {
-    const R: f64 = 0.46;
+/// 여기에는 틀과 스프링만 있고, 구르는 바퀴는 `wheelset`이다.
+pub fn truck(m: &CoachMesh, z: f64, joint: bool, powered: bool) {
+    const R: f64 = WHEEL;
     for d in SIDES {
-        let axle = z + d * 1.5;
-        m.rod(STEEL, FRAME, [-0.72, R, axle], [0.72, R, axle], 0.085, 12., 0.085, true);
+        let axle = z + d * AXLE;
         for s in SIDES {
-            // 답면, 테두리, 얇은 디스크, 바퀴통
-            m.rod(STEEL, TREAD, [s * 0.685, R, axle], [s * 0.812, R, axle], R, 32., R, true);
-            m.rod(STEEL, TREAD, [s * 0.655, R, axle], [s * 0.687, R, axle], R + 0.028, 32., R + 0.028, true);
-            m.rod(IRON, RUSTY, [s * 0.812, R, axle], [s * 0.822, R, axle], R - 0.055, 28., R - 0.075, true);
-            m.rod(IRON, FRAME, [s * 0.82, R, axle], [s * 0.90, R, axle], 0.13, 14., 0.115, true);
             // 축상과 그 위의 스프링 둘
             m.housing(IRON, FRAME, [s * 1.0, R, axle], [0.24, 0.29, 0.36], 0.07, 'x', 3.);
             m.rod(IRON, FRAME, [s * 1.11, R, axle], [s * 1.165, R, axle], 0.118, 16., 0.105, true);
@@ -113,12 +135,7 @@ pub fn bogie(m: &CoachMesh, z: f64, joint: bool, powered: bool) {
             m.housing(IRON, RUSTY, [s * 0.75, R + 0.03, axle - d * (R + 0.075)], [0.13, 0.34, 0.09], 0.03, 'x', 2.);
             m.rod(IRON, FRAME, [s * 0.75, R + 0.06, axle - d * (R + 0.11)], [s * 0.75, R + 0.30, axle - d * (R + 0.30)], 0.03, 6., 0.03, true);
         }
-        if !powered {
-            // 축마다 제동 원판 넷
-            for x in [-0.45, -0.17, 0.17, 0.45] {
-                m.rod(STEEL, TREAD, [x - 0.04, R, axle], [x + 0.04, R, axle], 0.32, 20., 0.32, true);
-            }
-        } else {
+        if powered {
             m.housing(IRON, FRAME, [0., R + 0.14, axle - d * 0.42], [1.05, 0.52, 0.62], 0.12, 'x', 3.);
         }
     }
@@ -141,6 +158,22 @@ pub fn bogie(m: &CoachMesh, z: f64, joint: bool, powered: bool) {
             m.rod(STEEL, rgb(0x8f8d86), [s * 1.02, 0.72, z], [s * 1.02, 0.79, z], 0.27, 22., 0.345, true);
             m.rod(STEEL, rgb(0x93918a), [s * 1.02, 0.79, z], [s * 1.02, 1.0, z], 0.345, 22., 0.345, true);
             m.rod(STEEL, rgb(0x8f8d86), [s * 1.02, 1.0, z], [s * 1.02, 1.09, z], 0.345, 22., 0.22, true);
+            // 스프링 위의 받침 기둥과, 차체에서 댐퍼 쪽으로 내려오는 구멍 뚫린 판
+            m.rod(STEEL, rgb(0x6f6c66), [s * 1.02, 1.09, z], [s * 1.02, 1.14, z], 0.30, 22., 0.26, true);
+            m.box_(STEEL, rgb(0x716e68), [s * 1.235, 1.54, z], [0.05, 0.82, 0.13]);
+            for d in SIDES {
+                let plate = |u: f64, y: f64, x: f64| [s * x, y, z + d * u];
+                for x in [1.375, 1.395] {
+                    m.quad(IRON, rgb(0x98968f), plate(0.80, 0.86, x), plate(1.10, 0.86, x), plate(0.98, 0.36, x), plate(0.86, 0.36, x), None, None, None);
+                }
+                for (u, w) in [([0.80, 0.86], [0.86, 0.36]), ([0.98, 0.36], [1.10, 0.86])] {
+                    m.quad(IRON, rgb(0x7f7d77), plate(u[0], u[1], 1.375), plate(u[0], u[1], 1.395), plate(w[0], w[1], 1.395), plate(w[0], w[1], 1.375), None, None, None);
+                }
+                for (u, y, r) in [(0.95, 0.72, 0.034), (0.92, 0.46, 0.022)] {
+                    m.rod(RUBBERY, DARK, plate(u, y, 1.39), plate(u, y, 1.397), r, 12., r, true);
+                }
+                m.box_(IRON, FRAME, [s * 1.27, 0.66, z + d * 0.73], [0.20, 0.17, 0.07]);
+            }
             damper(m, [s * 1.34, 0.63, z - 0.70], [s * 1.34, 0.63, z + 0.70], 0.062);
             damper(m, [s * 1.29, 0.40, z - 0.88], [s * 1.29, 0.42, z + 0.10], 0.058);
         } else {
@@ -190,8 +223,32 @@ pub fn seat(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, wide: f64) {
 pub fn passenger(m: &CoachMesh, [x, y, z]: V, f: f64, coat: f64, hair: f64) {
     let dim = indoor(0.42);
     ellipsoid(m, dim, coat, [x, y + 0.72, z - f * 0.08], [0.205, 0.30, 0.135], 7);
-    ellipsoid(m, dim, rgb(0xc39a7d), [x, y + 1.13, z - f * 0.02], [0.078, 0.112, 0.092], 7);
-    ellipsoid(m, dim, hair, [x, y + 1.165, z - f * 0.045], [0.089, 0.105, 0.098], 7);
+    let skin = rgb(0xc39a7d);
+    let at = |u: f64, v: f64, w: f64| [x + u, y + v, z + f * w];
+    // 어깨와 목, 턱이 좁은 얼굴, 코와 귀
+    ellipsoid(m, dim, coat, at(0., 0.93, -0.085), [0.215, 0.085, 0.105], 6);
+    m.rod(dim, skin, at(0., 0.96, -0.065), at(0., 1.09, -0.035), 0.054, 9., 0.049, false);
+    ellipsoid(m, dim, skin, at(0., 1.15, -0.025), [0.071, 0.088, 0.086], 7);
+    ellipsoid(m, dim, skin, at(0., 1.092, 0.008), [0.050, 0.050, 0.056], 6);
+    ellipsoid(m, dim, skin, at(0., 1.128, 0.064), [0.012, 0.022, 0.016], 4);
+    for s in SIDES {
+        ellipsoid(m, dim, skin, at(s * 0.072, 1.135, -0.032), [0.010, 0.027, 0.017], 4);
+    }
+    // 머리카락: 짧은 머리, 단발, 묶은 머리
+    ellipsoid(m, dim, hair, at(0., 1.187, -0.050), [0.080, 0.078, 0.089], 7);
+    match ((x * 37.3 + z * 91.7).abs() as usize) % 3 {
+        0 => ellipsoid(m, dim, hair, at(0., 1.125, -0.078), [0.071, 0.080, 0.058], 6),
+        1 => {
+            ellipsoid(m, dim, hair, at(0., 1.095, -0.082), [0.086, 0.118, 0.064], 6);
+            for s in SIDES {
+                ellipsoid(m, dim, hair, at(s * 0.070, 1.095, -0.040), [0.020, 0.095, 0.045], 5);
+            }
+        }
+        _ => {
+            ellipsoid(m, dim, hair, at(0., 1.135, -0.080), [0.073, 0.075, 0.056], 6);
+            ellipsoid(m, dim, hair, at(0., 1.155, -0.155), [0.036, 0.040, 0.038], 5);
+        }
+    }
     for s in SIDES {
         m.rod(dim, coat, [x + s * 0.20, y + 0.88, z - f * 0.07], [x + s * 0.215, y + 0.63, z + f * 0.10], 0.052, 7., 0.045, true);
         m.rod(dim, coat, [x + s * 0.215, y + 0.63, z + f * 0.10], [x + s * 0.09, y + 0.58, z + f * 0.30], 0.043, 7., 0.036, true);
@@ -201,7 +258,18 @@ pub fn passenger(m: &CoachMesh, [x, y, z]: V, f: f64, coat: f64, hair: f64) {
 }
 /// 외팔 집전장치. 바탕틀은 `base`, 전차선은 4.6 m다(scene/catenary.rs와 같은 값).
 pub fn pantograph(m: &CoachMesh, z: f64, dir: f64, base: f64) {
-    let at = |x: f64, y: f64, d: f64| [x, y, z + dir * d];
+    mast(m, [z, base]);
+    for k in 0..3 {
+        arm(m, k, [z, base], dir, [0.; 3]);
+    }
+}
+const WIRE: f64 = 4.6;
+/// 편 집전장치의 세 마디: 아래팔의 밑, 무릎, 습판 받침.
+pub fn hinges([z, base]: UV, dir: f64) -> [V; 3] {
+    [[0., base + 0.27, z - dir * 0.42], [0., (base + WIRE) * 0.5 + 0.10, z + dir * 0.78], [0., WIRE - 0.10, z - dir * 0.32]]
+}
+/// 지붕에 붙은 애자와 바탕틀.
+pub fn mast(m: &CoachMesh, [z, base]: UV) {
     let red = rgb(0x6d3b2a);
     for s in SIDES {
         for d in SIDES {
@@ -215,19 +283,34 @@ pub fn pantograph(m: &CoachMesh, z: f64, dir: f64, base: f64) {
         m.rod(STEEL, FRAME, [s * 0.42, base + 0.24, z - 0.75], [s * 0.42, base + 0.24, z + 0.75], 0.028, 8., 0.028, true);
         m.rod(STEEL, FRAME, [-0.42, base + 0.24, z + s * 0.62], [0.42, base + 0.24, z + s * 0.62], 0.028, 8., 0.028, true);
     }
-    let wire = 4.6;
-    let (low, knee, head) = (at(0., base + 0.27, -0.42), at(0., (base + wire) * 0.5 + 0.10, 0.78), at(0., wire - 0.10, -0.32));
-    m.rod(STEEL, FRAME, low, knee, 0.048, 10., 0.040, true);
-    m.rod(STEEL, FRAME, at(0.10, base + 0.27, -0.16), at(0.03, knee[1] - 0.06, 0.74), 0.018, 7., 0.018, true);
-    for s in SIDES {
-        m.rod(STEEL, FRAME, [s * 0.05, knee[1], knee[2]], [s * 0.26, head[1], head[2]], 0.024, 8., 0.018, true);
-        // 휜 뿔과 습판 둘
-        let q = |x: f64, y: f64| at(x, wire + y, -0.32 + s * 0.19);
-        m.rod(STEEL, rgb(0x2e2d2c), q(-0.52, -0.018), q(0.52, -0.018), 0.018, 8., 0.018, true);
-        for e in SIDES {
-            m.tube(STEEL, rgb(0x8a8781), &[q(e * 0.52, -0.018), q(e * 0.68, -0.035), q(e * 0.79, -0.10), q(e * 0.84, -0.20)], 0.015, 7., false);
+}
+/// 집전장치의 움직이는 마디 `k`(아래팔, 위팔, 습판). 좌표에서 `from`을 뺀다.
+pub fn arm(m: &CoachMesh, k: usize, [z, base]: UV, dir: f64, from: V) {
+    let put = |p: V| minus(p, from);
+    let at = |x: f64, y: f64, d: f64| put([x, y, z + dir * d]);
+    let wire = WIRE;
+    let [low, knee, head] = hinges([z, base], dir);
+    match k {
+        0 => {
+            m.rod(STEEL, FRAME, put(low), put(knee), 0.048, 10., 0.040, true);
+            m.rod(STEEL, FRAME, at(0.10, base + 0.27, -0.16), at(0.03, knee[1] - 0.06, 0.74), 0.018, 7., 0.018, true);
         }
-        m.rod(STEEL, FRAME, at(s * 0.30, wire - 0.09, -0.51), at(s * 0.30, wire - 0.09, -0.13), 0.013, 6., 0.013, true);
+        1 => {
+            for s in SIDES {
+                m.rod(STEEL, FRAME, put([s * 0.05, knee[1], knee[2]]), put([s * 0.26, head[1], head[2]]), 0.024, 8., 0.018, true);
+            }
+        }
+        _ => {
+            for s in SIDES {
+                // 휜 뿔과 습판 둘
+                let q = |x: f64, y: f64| at(x, wire + y, -0.32 + s * 0.19);
+                m.rod(STEEL, rgb(0x2e2d2c), q(-0.52, -0.018), q(0.52, -0.018), 0.018, 8., 0.018, true);
+                for e in SIDES {
+                    m.tube(STEEL, rgb(0x8a8781), &[q(e * 0.52, -0.018), q(e * 0.68, -0.035), q(e * 0.79, -0.10), q(e * 0.84, -0.20)], 0.015, 7., false);
+                }
+                m.rod(STEEL, FRAME, at(s * 0.30, wire - 0.09, -0.51), at(s * 0.30, wire - 0.09, -0.13), 0.013, 6., 0.013, true);
+            }
+            m.rod(STEEL, FRAME, at(-0.32, wire - 0.09, -0.32), at(0.32, wire - 0.09, -0.32), 0.017, 8., 0.017, true);
+        }
     }
-    m.rod(STEEL, FRAME, at(-0.32, wire - 0.09, -0.32), at(0.32, wire - 0.09, -0.32), 0.017, 8., 0.017, true);
 }

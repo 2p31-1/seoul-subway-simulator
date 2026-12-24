@@ -75,6 +75,9 @@ fn main() -> Result<(), String> {
                 "eum" => IntercityKind::Eum,
                 "cheongryong" => IntercityKind::Cheongryong,
                 "itx" => IntercityKind::Itx,
+                "srt" => IntercityKind::Srt,
+                "cheongchun" => IntercityKind::Cheongchun,
+                "maeum" => IntercityKind::Maeum,
                 _ => IntercityKind::Mugunghwa,
             };
             let start = std::time::Instant::now();
@@ -85,6 +88,13 @@ fn main() -> Result<(), String> {
             let start = std::time::Instant::now();
             let detail = make_detail(&world.kit, stock);
             println!("{kind} 가까운 단계 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
+            // LIGHTS=1101011: 전조등, 후미등, 표지등, 표시기, 객실, 운전실, 운전대
+            if let Ok(v) = std::env::var("LIGHTS") {
+                let b: Vec<bool> = v.chars().map(|c| c == '1').collect();
+                for rear in [false, true] {
+                    seoul_port::train::express::switch(&world.kit, rear, seoul_port::train::express::Lights { head: b[0], tail: b[1], marker: b[2], sign: b[3], saloon: b[4], cab: b[5], desk: b[6] });
+                }
+            }
             let detail = detail.map(|d| (renderer.insert(d.model), d.cars));
             let mut front = game.sim.position + ahead;
             let mut poses = vec![];
@@ -100,7 +110,7 @@ fn main() -> Result<(), String> {
                 if let Some((id, cars)) = &detail {
                     renderer.set_transform(*id, i + 1, &pose);
                     let open = std::env::var("DOORS").is_ok() as u8 as f64;
-                    for (node, local) in cars[i].doors([open, 0.]).into_iter().flatten() {
+                    for (node, local) in cars[i].opened([open, 0.]) {
                         renderer.set_transform(*id, node, &local);
                     }
                 }

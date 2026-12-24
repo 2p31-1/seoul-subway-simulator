@@ -48,10 +48,11 @@ float cabWindow(vec3 p,float d){
   return max(max(q,(4.44+(p.y-2.76)*.45)-d),.6-abs(p.x));
 }
 float lampEye(vec3 p,float d){
-  vec2 q=vec2(abs(p.x)-.735,p.y-1.735);
-  q=vec2(q.x*.966+q.y*.259,q.y*.966-q.x*.259);
-  float r=length(q/vec2(.355,.165+.03*q.x))-1.;
-  return max(r*.17,d-2.6);
+  vec2 q=vec2(abs(p.x)-.775,p.y-1.745);
+  q=vec2(q.x*.940+q.y*.342,q.y*.940-q.x*.342);
+  // 안쪽 끝이 뾰족하고 아래 가장자리가 곧다.
+  float r=length(vec2(q.x/.42,(q.y-.10*q.x)/max(.05,.132+.15*q.x)))-1.;
+  return max(r*.14,d-2.9);
 }
 float powerGlass(vec3 p,float d){
   return min(min(windscreen(p,d),quarter(p,d)),min(cabWindow(p,d),lampEye(p,d)));
@@ -71,5 +72,5 @@ float trailerGlass(vec3 p,float style){
 float doorMiddle(float style){return style==1.?-5.95:-6.6;}
 float doorGlass(vec3 p,float style){
   float m=doorMiddle(style);
-  return plate(p.zy,vec2(m-.12,1.80),vec2(m+.38,2.49),.10);
+  return plate(p.zy,vec2(m-.06,1.79),vec2(m+.34,2.50),.10);
 }

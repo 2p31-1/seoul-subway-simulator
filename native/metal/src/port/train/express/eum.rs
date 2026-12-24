@@ -6,7 +6,7 @@
 //! 길이 비로 읽었다. 카메라까지의 거리는 어림했으므로 5~10 cm의 오차가 있다.
 use super::parts::{COATED, FRONT, IRON, RUBBERY, STEEL, TAIL, finish, indoor, passenger};
 use super::rig::{Cab, CarPlan, Curve, Floor, Joint, Motion, Part, Proof, Rig, Room, Screen, Signal, Spec, guess, source};
-use super::{Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
+use super::{CoachGeometry, Align, BODY, Baseline, Car, Detail, Draw, Euler, Font, LETTERS, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, canvas_map, color, hex, mat, posed, v3};
 use crate::js;
 use crate::model::Instance;
 use crate::train::geometry::*;
@@ -70,8 +70,10 @@ pub(super) struct Coach {
 }
 /// 두 차종이 다른 값.
 pub(super) struct Stock {
-    pub key: &'static str,
+    /// 겉과 객실의 글자, 운전대의 화면. 회로가 달라 재질을 나눈다.
+    pub keys: [&'static str; 2],
     pub labels: Mat,
+    pub desk: Mat,
     pub dragon: bool,
     pub blue: f64,
     pub skirt: f64,
@@ -102,8 +104,9 @@ pub(super) struct Stock {
 }
 
 const EUM: Stock = Stock {
-    key: "eum labels",
+    keys: ["eum labels", "eum desk"],
     labels: mat("eum labels"),
+    desk: mat("eum desk"),
     dragon: false,
     blue: rgb(0x86a6d6),
     skirt: rgb(0x82a1cf),
@@ -146,6 +149,36 @@ const EUM: Stock = Stock {
     ],
 };
 
+/// 따로 켜고 끄는 등의 회로. `board`는 옆면의 행선 표시기와 객실 화면, `desk`는 운전대의 화면과 단추다.
+/// 어느 쪽 앞머리가 전조등을 켜는지는 재질(`BODY`)이 정한다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Lights {
+    pub front: bool,
+    pub tail: bool,
+    pub saloon: bool,
+    pub cab: bool,
+    pub desk: bool,
+    pub board: bool,
+}
+pub(super) const RUNNING: Lights = Lights { front: true, tail: true, saloon: true, cab: true, desk: true, board: true };
+impl Lights {
+    /// 꺼진 회로의 밝기를 0으로 한 모양. 운전실에서 실내등(0.3 밑)보다 밝은 것은 운전대의 화면과 단추다.
+    fn wire(self, shape: &Arc<CoachGeometry>, cab: bool) -> Arc<CoachGeometry> {
+        let off = |f: [u8; 4]| match f[3] {
+            1 if cab => !(if f[2] < 10 { self.cab } else { self.desk }),
+            1 | 30 => !self.saloon,
+            2 => !self.front,
+            3 => !self.tail,
+            _ => false,
+        };
+        if !shape.vertices.iter().any(|v| off(v.finish)) {
+            return shape.clone();
+        }
+        let mut shape = CoachGeometry::clone(shape);
+        shape.vertices.iter_mut().filter(|v| off(v.finish)).for_each(|v| v.finish[2] = 0);
+        Arc::new(shape)
+    }
+}
 fn mesh() -> CoachMesh {
     CoachMesh::new(false, false, false)
 }
@@ -1900,7 +1933,7 @@ fn furnish(kit: &Surfaces, stock: &Stock) {
     let print = Material {
         map: Some(Arc::new(prints(stock, false))),
         emissive: color(0xffffff),
-        emissive_intensity: 1.25,
+        emissive_intensity: SIGN_GLOW,
         emissive_map: Some(Arc::new(prints(stock, true))),
         transparent: true,
         depth_write: false,
@@ -1908,7 +1941,8 @@ fn furnish(kit: &Surfaces, stock: &Stock) {
         polygon_offset: Some([-1., -2.]),
         ..Material::standard()
     };
-    kit.set(stock.key, print);
+    kit.set(stock.keys[1], print.clone());
+    kit.set(stock.keys[0], print);
 }
 fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     let f = finish(0.4, 0., 0., 0.);
@@ -1940,7 +1974,7 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
 }
 
 // ---------------------------------------------------------------- 편성
-fn coach(stock: &Stock, car: Coach, index: usize, near: bool) -> Shapes {
+fn coach(stock: &Stock, car: Coach, index: usize, near: bool, lights: Lights) -> Shapes {
     let (body, glass, text) = (mesh(), mesh(), mesh());
     if car.cab {
         nose(&body, &glass, stock, near);
@@ -1956,17 +1990,26 @@ fn coach(stock: &Stock, car: Coach, index: usize, near: bool) -> Shapes {
     if near {
         cabin(&body, &glass, &text, stock, car, index);
         if car.cab {
-            cockpit(&body, &text, stock);
             let deck = stock.deck();
             frame(&body, RUBBERY, BLACK, &|x, d| deck(d, x), 0., [stock.board, 0.42, 0.20, 0.06], 0.012, 0.005);
         }
     }
     markings(&text, stock, car, index);
-    Shapes::pack(body, glass, text)
+    let whole = Shapes::pack(body, glass, text);
+    Shapes { body: lights.wire(&whole.body, false), ..whole }
+}
+fn den(stock: &Stock, lights: Lights) -> Shapes {
+    let (body, text) = (mesh(), mesh());
+    cockpit(&body, &text, stock);
+    let whole = Shapes::pack(body, mesh(), text);
+    Shapes { body: lights.wire(&whole.body, true), ..whole }
 }
 fn attach(model: &mut Model, stock: &Stock, list: &mut Vec<usize>, shapes: &Shapes, node: usize, tail: bool) {
+    pin(model, stock.labels, list, shapes, node, tail)
+}
+fn pin(model: &mut Model, labels: Mat, list: &mut Vec<usize>, shapes: &Shapes, node: usize, tail: bool) {
     let paint = BODY[tail as usize];
-    for (g, material) in [(&shapes.body, paint), (&shapes.glass, PANE_GLASS), (&shapes.text, stock.labels)] {
+    for (g, material) in [(&shapes.body, paint), (&shapes.glass, PANE_GLASS), (&shapes.text, labels)] {
         if g.indices.is_empty() {
             continue;
         }
@@ -1977,13 +2020,20 @@ fn attach(model: &mut Model, stock: &Stock, list: &mut Vec<usize>, shapes: &Shap
     }
 }
 pub(super) fn make(kit: &Surfaces) -> Detail {
-    assemble(kit, &EUM)
+    make_with_lights(kit, RUNNING)
 }
-pub(super) fn assemble(kit: &Surfaces, stock: &Stock) -> Detail {
+pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
+    assemble(kit, &EUM, lights)
+}
+pub(super) fn assemble(kit: &Surfaces, stock: &Stock, lights: Lights) -> Detail {
     furnish(kit, stock);
-    consist(stock)
+    for (key, on) in [(stock.labels, lights.board), (stock.desk, lights.desk)] {
+        kit.edit(key, false, |m| m.emissive_intensity = if on { SIGN_GLOW } else { 0. });
+    }
+    consist(stock, lights)
 }
-fn consist(stock: &Stock) -> Detail {
+const SIGN_GLOW: f64 = 1.25;
+fn consist(stock: &Stock, lights: Lights) -> Detail {
     let n = stock.cars.len();
     let mut model = Model::default();
     for _ in 0..n {
@@ -1991,18 +2041,29 @@ fn consist(stock: &Stock) -> Detail {
     }
     let still = |p: V| posed(v3(p[0], p[1], p[2]), Euler::new(0., 0., 0.));
     let tilt = |p: V, a: f64| posed(v3(p[0], p[1], p[2]), Euler::new(a, 0., 0.));
-    let leaves = [false, true].map(|reverse| SIDES.map(|s| [true, false].map(|near| leaf(stock, s, reverse, near))));
-    let chairs = [false, true].map(|superior| chair(stock, superior));
+    let leaves = [false, true].map(|reverse| {
+        SIDES.map(|s| {
+            [true, false].map(|near| {
+                let l = leaf(stock, s, reverse, near);
+                Shapes { body: lights.wire(&l.body, false), ..l }
+            })
+        })
+    });
+    let chairs = [false, true].map(|superior| {
+        let c = chair(stock, superior);
+        Shapes { body: lights.wire(&c.body, false), ..c }
+    });
     let (frame, axle, pickup) = (truck(), wheelset(), collector());
     let wipers = SIDES.map(|s| wiper(stock, s));
     let steps = SIDES.map(|s| step(stock, s));
+    let den = den(stock, lights);
     let mut cars = Vec::with_capacity(n);
     let mut made: Vec<(Coach, bool, Shapes, Shapes)> = vec![];
     for (i, &spec) in stock.cars.iter().enumerate() {
         let turned = spec.turned;
         let mut car = Car { turned, ..Car::default() };
         let node = if turned { model.node(i + 1, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { i + 1 };
-        let (mut near, mut middle) = (coach(stock, spec, i, true), coach(stock, spec, i, false));
+        let (mut near, mut middle) = (coach(stock, spec, i, true, lights), coach(stock, spec, i, false, lights));
         let key = Coach { turned: false, ..spec };
         if let Some((.., a, b)) = made.iter().find(|k| k.0 == key && k.1 == (i == 2)) {
             (near.body, near.glass) = (a.body.clone(), a.glass.clone());
@@ -2071,6 +2132,7 @@ fn consist(stock: &Stock) -> Detail {
             }
         }
         if spec.cab {
+            pin(&mut model, stock.desk, &mut car.near, &den, node, turned);
             for (k, s) in SIDES.into_iter().enumerate() {
                 let (p, up) = wiper_root(stock, s);
                 let home = still(p);
@@ -2206,6 +2268,40 @@ mod tests {
             let bytes: usize = seen.values().sum();
             assert!(bytes < 40_000_000, "{kind:?} {bytes}");
         }
+    }
+    #[test]
+    fn lamps_switch_by_circuit() {
+        // 회로를 하나 끄면 그 회로의 밝기만 사라진다.
+        let glow = |lights: Lights| {
+            let kit = Surfaces::default();
+            let set = make_with_lights(&kit, lights);
+            let mut sum = [0u64; 5];
+            for draw in &set.model.draws {
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                let desk = set.cars[0].near.iter().chain(&set.cars[5].near).any(|d| std::ptr::eq(&set.model.draws[*d], draw)) && draw.shape.bounding_box().max.z < 0. && draw.node != 0 && draw.instances.is_empty();
+                for v in &g.vertices {
+                    let k = match v.finish[3] {
+                        2 => 0,
+                        3 => 1,
+                        1 if desk => {
+                            if v.finish[2] < 10 { 2 } else { 3 }
+                        }
+                        1 | 30 => 4,
+                        _ => continue,
+                    };
+                    sum[k] += v.finish[2] as u64;
+                }
+            }
+            (sum, kit.material(EUM.labels).emissive_intensity, kit.material(EUM.desk).emissive_intensity)
+        };
+        let (all, board, desk) = glow(RUNNING);
+        assert!(all.iter().all(|k| *k > 0) && board > 0. && desk > 0.);
+        for (k, off) in [Lights { front: false, ..RUNNING }, Lights { tail: false, ..RUNNING }, Lights { cab: false, ..RUNNING }, Lights { desk: false, ..RUNNING }, Lights { saloon: false, ..RUNNING }].into_iter().enumerate() {
+            let (sum, ..) = glow(off);
+            assert_eq!(sum[k], 0, "{off:?}");
+            assert!((0..5).all(|i| i == k || sum[i] == all[i]), "{off:?} {sum:?} {all:?}");
+        }
+        assert_eq!(glow(Lights { board: false, ..RUNNING }).1, 0.);
     }
     #[test]
     fn the_collector_reaches_the_wire() {

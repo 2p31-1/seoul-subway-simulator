@@ -1,5 +1,6 @@
 //! src/train/conventional.ts
 #![allow(non_snake_case)]
+use crate::train::marks::OPERATOR_MARKS;
 use crate::js;
 use crate::train::geometry::*;
 use crate::train::intercity::{CarModel, IntercityCar, Railcar, cross, minus, normalize};
@@ -33,6 +34,9 @@ fn chassis(m: &CoachMesh, spacing: f64) {
 // The wordmark is made from short strokes so coaches share the same
 // material and never allocate a separate text atlas.
 fn korail(m: &CoachMesh, S: Surface, w: f64) {
+    if !OPERATOR_MARKS {
+        return;
+    }
     let mark = [
         [0., 0., 0., 1.],
         [0., 0.45, 0.73, 1.],
@@ -222,7 +226,7 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
             for j in js::range(0., 5.) {
                 m.sheet(ALLOY, rgb(0x757d86), &at(0.033), z0, 1.03 + j * 0.145, z1, 1.072 + j * 0.145, None);
             }
-            if cab {
+            if cab && OPERATOR_MARKS {
                 let logo = |x: f64, y: f64| at(0.05)(-7.14 - s * (x + 0.14 * y), 1.47 + y);
                 m.sheet(ALLOY, STEEL, &logo, -0.397, -0.104, -0.34, 0.079, None);
                 m.sheet(PAINT, SCARLET, &logo, -0.389, 0.106, 0.21, 0.143, None);
@@ -241,6 +245,8 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
                         None,
                     );
                 }
+            }
+            if cab {
                 m.quad(PAINT, IVORY, side(z0, 1.92), side(z0 - 1.39, 0.98), side(z0, 0.98), side(z0 + 0.28, 1.92), None, None, None);
                 m.quad(PAINT, ITX_RED, side(start, 1.85), side(start, 3.22), side(-7.18, 3.22), side(-8.54, 1.85), None, None, None);
             }

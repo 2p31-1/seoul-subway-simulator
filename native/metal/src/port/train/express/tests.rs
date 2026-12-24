@@ -15,7 +15,9 @@ fn ktx_fits_its_place_and_budget() {
         for d in car.near.iter().chain(&car.middle).chain(&car.steps) {
             let Shape::Coach(g) = &set.model.draws[*d].shape else { panic!() };
             seen.insert(Arc::as_ptr(g), g.vertices.len() * 40 + g.indices.len() * 4);
-            let size = set.model.draws[*d].shape.bounding_box();
+            let draw = &set.model.draws[*d];
+            let mut size = draw.shape.bounding_box();
+            size.apply_matrix4(set.model.world(draw.node));
             assert!(size.max.y < 4.75 && size.min.y > -0.05, "{i} 높이 {size:?}");
             assert!(size.max.x < 1.68, "{i} 너비 {size:?}");
             // 관절 대차와 돌아 나온 고압선은 이웃 차 쪽으로 넘어간다.
@@ -26,6 +28,65 @@ fn ktx_fits_its_place_and_budget() {
     let bytes: usize = seen.values().sum();
     println!("모양 {}개, {:.1} MB", seen.len(), bytes as f64 / 1e6);
     assert!(bytes < 40_000_000, "{bytes}");
+}
+
+#[test]
+fn each_lamp_circuit_switches_alone() {
+    // 등마다 밝기가 있는 꼭짓점의 수: 전조등, 후미등, 객실, 운전실, 표시기
+    let count = |set: &Detail| {
+        let mut n = [0usize; 5];
+        for (i, car) in set.cars.iter().enumerate() {
+            for d in car.near.iter().chain(&car.middle) {
+                let draw = &set.model.draws[*d];
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                n[4] += (draw.material == PRINT) as usize;
+                for v in g.vertices.iter().filter(|v| v.finish[2] > 0) {
+                    match v.finish[3] {
+                        2 => n[0] += 1,
+                        3 => n[1] += 1,
+                        1 | 20..=22 | 30 => n[if i == 0 || i == 19 { 3 } else { 2 }] += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        n
+    };
+    let on = count(&ktx_lit(Circuits::ON));
+    assert!(on.iter().all(|n| *n > 0), "{on:?}");
+    let cases = [
+        Circuits { front: false, ..Circuits::ON },
+        Circuits { tail: false, ..Circuits::ON },
+        Circuits { saloon: false, ..Circuits::ON },
+        Circuits { cab: false, ..Circuits::ON },
+        Circuits { board: false, ..Circuits::ON },
+    ];
+    for (k, lights) in cases.into_iter().enumerate() {
+        let now = count(&ktx_lit(lights));
+        for j in 0..5 {
+            assert_eq!(now[j], if j == k { 0 } else { on[j] }, "{lights:?} {j}");
+        }
+    }
+}
+
+#[test]
+fn moving_parts_have_their_joints() {
+    use rig::Part;
+    let set = ktx_set();
+    for (i, car) in set.cars.iter().enumerate() {
+        let count = |part: Part| car.joints.iter().filter(|j| j.part == part).count();
+        // 관절 대차는 앞차가 하나씩, 가운데 차가 뒤쪽 것까지 가진다.
+        let trucks = if [0, 9, 19].contains(&i) { 2 } else { 1 };
+        assert_eq!([count(Part::Bogie), count(Part::Wheels)], [trucks, trucks * 2], "{i}");
+        let end = i == 0 || i == 19;
+        assert_eq!([count(Part::Wiper), count(Part::Pantograph)], if end { [2, 3] } else { [0, 0] }, "{i}");
+        assert_eq!([count(Part::Door(0)), count(Part::Door(1))], if end { [0, 0] } else { [1, 1] }, "{i}");
+    }
+    // 편 집전장치만 전차선 높이에 닿고, 발판은 문이 열려야 문턱 밖으로 나온다.
+    let head = |i: usize| set.model.world(set.cars[i].joints.iter().rfind(|j| j.part == Part::Pantograph).unwrap().node).elements[13];
+    assert!((head(19) - 4.5).abs() < 1e-6 && head(0) < 4.42, "{} {}", head(0), head(19));
+    let step = set.cars[5].joints.iter().find(|j| j.part == Part::Door(1)).unwrap();
+    assert_eq!([step.at(0.).elements[12], step.at(1.).elements[12]], [-0.30, 0.]);
 }
 
 #[test]
@@ -44,7 +105,7 @@ fn doors_close_back_to_their_place() {
 #[test]
 fn rigs_match_their_trains() {
     use crate::train::intercity::intercity_lengths;
-    for kind in [IntercityKind::Ktx, IntercityKind::Sancheon, IntercityKind::Eum, IntercityKind::Cheongryong, IntercityKind::Mugunghwa, IntercityKind::Itx] {
+    for kind in [IntercityKind::Ktx, IntercityKind::Sancheon, IntercityKind::Eum, IntercityKind::Cheongryong, IntercityKind::Mugunghwa, IntercityKind::Itx, IntercityKind::Srt, IntercityKind::Cheongchun, IntercityKind::Maeum] {
         if let Some(rig) = rig(kind) {
             rig::check(rig, &intercity_lengths(kind));
         }

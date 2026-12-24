@@ -1,7 +1,7 @@
 //! KTX-청룡(EMU-320, 160000호대, 8량). 몸을 만드는 법은 eum.rs와 같고 앞머리의 윤곽, 도장, 량수와 제원이 다르다.
 //!
 //! 앞머리와 도장의 자리는 601호를 옆에서 찍은 사진의 길이 비로 읽었다. 5~10 cm의 오차가 있다.
-use super::eum::{CAB, Coach, Stock, aisle, assemble, hall, plan};
+use super::eum::{CAB, RUNNING, Coach, Stock, aisle, assemble, hall, plan};
 use super::rig::{CarPlan, Curve, Floor, Rig, Room, Signal, Spec, guess, source};
 use super::{Detail, Surfaces, mat};
 use crate::train::util::rgb;
@@ -10,8 +10,9 @@ const fn middle(rows: usize, collector: bool, turned: bool) -> Coach {
     Coach { rows, pitch: 0.98, superior: false, cab: false, collector, turned }
 }
 const LONG: Stock = Stock {
-    key: "cheongryong labels",
+    keys: ["cheongryong labels", "cheongryong desk"],
     labels: mat("cheongryong labels"),
+    desk: mat("cheongryong desk"),
     dragon: true,
     blue: rgb(0x5f80b4),
     skirt: rgb(0x5a79aa),
@@ -55,7 +56,7 @@ const LONG: Stock = Stock {
     ],
 };
 pub(super) fn make(kit: &Surfaces) -> Detail {
-    assemble(kit, &LONG)
+    assemble(kit, &LONG, RUNNING)
 }
 
 const CARS: [CarPlan; 8] = [
