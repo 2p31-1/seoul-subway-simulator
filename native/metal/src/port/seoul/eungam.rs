@@ -6,6 +6,7 @@ use super::track_spacing::RunningSection;
 use super::trunk::On;
 use crate::course::{Course, Track, TrackStop};
 use crate::js;
+use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
@@ -19,11 +20,12 @@ const LOOP: usize = 6;
 /// 고리로 들어가는 선로에서 새로 그린 점들로 바꾸는 자료의 점 수.
 const ENTRY_CUT: usize = 7;
 
+/// 승강장 가운데에서 나란히 뻗는 거리.
+const STRAIGHT: f64 = 88.;
 /// 고리로 들어가는 선로의 첫머리. 자료는 승강장 가운데부터 휘지만 사진(28475)의 승강장은
 /// 양쪽이 곧고 나란하다. 승강장 끝까지 나오는 선로와 나란히 뻗은 뒤 휘어 `to`로 간다.
 /// 반지름은 자료의 곡선(약 140 m)에 가깝게 잡은 추정이다.
 fn entry(to: XY) -> Vec<XY> {
-    const STRAIGHT: f64 = 88.;
     const RADIUS: f64 = 120.;
     // 나오는 선로가 승강장에 들어오는 방향의 반대. 승강장의 축이다.
     let axis = js::atan2(-3856.8 - LEAVING[1], -5467.5 - LEAVING[0]);
@@ -48,6 +50,20 @@ pub fn centred(forward: &Legs, back: &Legs) -> (Legs, Legs) {
 }
 fn moved(list: &[[f64; 2]], by: f64) -> Vec<[f64; 2]> {
     list.iter().map(|[d, y]| [d + by, *y]).collect()
+}
+/// 응암을 떠나 고리를 도는 열차의 선로. 승강장 끝까지는 신내에서 오는 열차가 달리는
+/// 차선을 따라, 두 번 서는 응암이 한 역이 되게 한다.
+pub fn entered(db: &Arc<Database>) -> Track {
+    let [down, up] = db.trunk("K6");
+    let there = &up.stations[up.stations.len() - 1 - LOOP];
+    let mut track = (*down.track).clone();
+    track.trunks = vec![On::whole(up.clone(), f64::NEG_INFINITY, STRAIGHT, there.d)];
+    track.stops[0].edge = Some(there.edge);
+    // 승강장이 끝난 뒤부터 한 선로다.
+    for [from, _] in track.sections.iter_mut().flatten().filter_map(|s| s.single.as_mut()) {
+        *from = from.max(STRAIGHT);
+    }
+    track
 }
 /// 신내에서 와서 고리를 도는 열차의 선로. 응암까지는 신내행 선형의 차선을, 고리에서는
 /// 그 선형을 달린다. `own`은 이 열차의 역과 승강장이다.
@@ -91,6 +107,9 @@ pub fn returning(db: &Arc<Database>, own: &Track) -> Track {
         let a = a.iter().filter(|p| before(p[0])).copied();
         a.chain(b.iter().filter(|p| inside(p[0])).map(|[d, y]| [d + at, *y])).collect()
     });
+    let entered = Arc::new(entered(db));
+    let tracks = HashMap::from([(down.line.code.clone(), [entered.clone(), entered])]);
+    let circle = Arc::new(Course::new(&down.line, 1., &tracks));
     let water = |t: &Track, by: f64, from: f64, to: f64| -> Vec<[f64; 2]> {
         t.water.iter().flatten().filter(|w| w[0] >= from && w[1] <= to).map(|[a, z]| [a + by, z + by]).collect()
     };
@@ -104,7 +123,7 @@ pub fn returning(db: &Arc<Database>, own: &Track) -> Track {
         water: Some([water(first, 0., f64::NEG_INFINITY, at), water(second, at, 0., end)].concat()),
         sections: sections.map(|(a, b)| a.iter().take(n).cloned().chain(b.iter().take(LOOP).map(section)).collect()),
         // 응암에 처음 설 때는 앞의 것을 따른다.
-        trunks: vec![On::whole(up.clone(), f64::NEG_INFINITY, at, 0.), On::whole(down.clone(), at + 1., f64::INFINITY, -at)],
+        trunks: vec![On::whole(up.clone(), f64::NEG_INFINITY, at + STRAIGHT, 0.), On::whole(circle, at + STRAIGHT, f64::INFINITY, -at)],
         ..own.clone()
     }
 }
