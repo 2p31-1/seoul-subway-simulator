@@ -30,7 +30,7 @@ fn write(p: &Pen, text: &str, color: &str, x: f64, y: f64, size: f64, wide: f64)
 fn front(p: &Pen, w: f64, h: f64, name: &str, latin: &str) {
     rect(p, "#b1ada6", 0., 0., w, h);
     for i in js::range(0., h / 3.) {
-        p.set_fill_style(rgba(255., 252., 244., 0.05 + 0.05 * js::sin(i * 1.9)));
+        p.set_fill_style(rgba(255., 252., 244., (0.05 + 0.05 * js::sin(i * 1.9)) as f32));
         p.fill_rect(0., i * 3., w, 1.5);
     }
     rect(p, "#2f4a9a", 8., 10., 34., 26.);
