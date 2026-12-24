@@ -520,6 +520,7 @@ fn entrance(b: &Batch, labels: &Signs, d: f64, x: f64, s: f64, f: f64, dir: f64)
 }
 fn vending(b: &Batch, d: f64, machine: f64, s: f64, f: f64, inner: bool) {
     let dir = b.course.dir;
+    super::props::street_sites::at_vending(b, d, machine, s, f, inner);
     if !inner {
         let other = d + dir * 1.1;
         b.box_(Mat::PAINT, other, machine, f + 0.95, 0.799, 1.92, 1.35, 0x226645);
