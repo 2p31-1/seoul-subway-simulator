@@ -599,13 +599,21 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
     let far = reach(c, o);
     // 약 48도까지.
     let (least, jump) = if crossing(c, o) { (0.67, 5.) } else { (ALONG, 2.) };
+    let heading = |u: f64| {
+        let at = |u: f64| side(u).filter(|_| crossing(c, o)).map(|[x, ..]| o.place(u, x, 0.));
+        let (p, q) = (at(u - 1.)?, at(u + 1.)?);
+        let run = js::hypot(&[q.x - p.x, q.z - p.z]);
+        Some([(q.x - p.x) / run, (q.z - p.z) / run])
+    };
     let probe = |u: f64| {
         let [x, y, bank] = side(u)?;
         let p = o.place(u, x, y);
         let d = foot(c, grid, p.x, p.z)?;
         let q = c.frame(d);
         let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
-        let along = js::abs(p.dx * q.dx + p.dz * q.dz) > least;
+        // 비스듬히 넘어가는 두 선로의 간격이 벌어지는 곳에서는 옆 선로의 방향이 기준 선형과 다르다.
+        let [dx, dz] = heading(u).unwrap_or([p.dx, p.dz]);
+        let along = js::abs(dx * q.dx + dz * q.dz) > least;
         let point = [d, x, p.y - q.y, bank];
         (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
     };
