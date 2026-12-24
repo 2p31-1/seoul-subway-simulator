@@ -783,7 +783,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0. };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -857,6 +857,16 @@ impl Interface {
         let bar = self.scroll_bar();
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
+        let message_top = self.space.insets[0].max(6.) + 54.;
+        let message = self.toast.as_ref().filter(|_| self.small.is_some()).map_or(0., |(text, _)| {
+            let mut hands = Hands::default();
+            let mut ui = Ui::new(BLOCK.width(width).height(height), &mut hands, scale);
+            sheet::toast(&mut ui, text, width, Some(message_top));
+            let mut tree = ui.tree;
+            tree.place(width, height);
+            tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
+        });
+
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
             ui.tree.grid = 1.;
@@ -865,7 +875,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message };
                 let (next, list) = desk::build(ui, self.window, &show);
                 (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
             }
@@ -984,7 +994,7 @@ impl Interface {
         }
         if let Some((text, _)) = &self.toast {
             let controls = self.screen == Screen::Trip && self.small.is_some();
-            sheet::toast(&mut ui, text, width, controls.then(|| self.space.insets[0].max(6.) + 54.));
+            sheet::toast(&mut ui, text, width, controls.then_some(message_top));
         }
         if let Some(l) = &self.list {
             // The field is where the last frame had it.

@@ -8,7 +8,7 @@ use crate::{
 impl Desk<'_, '_> {
     /// `small`: the buttons are those of `touch`, which has its own one to
     /// answer and its branches below the next stop.
-    pub(super) fn subtitles(&mut self, small: bool, insets: [f32; 4]) {
+    pub(super) fn subtitles(&mut self, small: bool, insets: [f32; 4], message: f32) {
         let call = orders::call(self.t, self.s.rate);
         if call.is_none() && self.s.caption.is_empty() {
             return;
@@ -33,6 +33,9 @@ impl Desk<'_, '_> {
                 let tablet = width.min(height) >= 600.;
                 top = top.max(insets[0].max(6.) + if tablet { 128. } else { 112. } + 50. * self.s.branches.len() as f32 + 8.);
             }
+        }
+        if message > 0. {
+            top = top.max(message + 6.);
         }
         let Some(call) = call else {
             self.ui.text(Style { shift: [-0.5, 0.], ..style.absolute_at([Px(top), Auto, Auto, Part(0.5)]) }, &self.s.caption);

@@ -99,6 +99,9 @@ pub struct Show<'a> {
     /// Large buttons for fingers, and what covers the edges of the screen.
     pub touch: bool,
     pub insets: [f32; 4],
+    /// Lower edge of a message over the small controls, which the subtitles
+    /// keep clear of. 0 without one.
+    pub message: f32,
 }
 
 /// A panel of the instruments.
@@ -143,7 +146,7 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
     if t.fault.is_none() && !s.hidden {
-        desk.subtitles(show.bare, show.insets);
+        desk.subtitles(show.bare, show.insets, show.message);
     }
     // Also without the instruments and in an accident.
     if !show.bare && !s.debug.is_empty() {
