@@ -61,7 +61,15 @@ pub fn source(name: &str, source: Source) -> Source {
     match name {
         "floor-mirror-v2" => Source {
             // 더하는 빛은 그대로이고, 등이 비친 만큼을 알파에 남긴다(`material.rs`의 `sheen`).
-            fragment: swap(&source.fragment, "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);", "vMirrorSize.w*2.6,1.4),lit.x*lit.y);").into(),
+            // 윤이 덜한 돌(세기 1, 2)의 등은 사진(공항철도 서울역 18713, 26714, 디지털미디어시티 24642)에서
+            // 흐린 얼룩으로만 보인다. 잘 닦인 돌(세기 3)은 그대로 둔다.
+            vertex: swap(&source.vertex, "(2.5-.5*strength)", "(1.+1.7*max(3.-strength,0.))").into(),
+            fragment: swap(
+                &swap(&source.fragment, "(2.5-.5*vMirrorSize.w)", "(1.+1.7*max(3.-vMirrorSize.w,0.))"),
+                "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);",
+                "vMirrorSize.w*2.6,1.4)*pow(min(vMirrorSize.w/3.,1.),1.5),lit.x*lit.y);",
+            )
+            .into(),
             ..source
         },
         "seoul-canopy" => Source { fragment: super::season::canopy(&source.fragment).into(), ..source },
