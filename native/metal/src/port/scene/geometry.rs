@@ -164,6 +164,10 @@ pub struct Batch {
     pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// Ballast laid so far, to find where two roads share it.
     pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
+    /// Where the stop displays of the trains on the other roads stand: distance,
+    /// offset, and 1 for a train running with the distances or -1. The screens
+    /// leave an opening around them.
+    pub displays: Vec<[f64; 3]>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
     _building: crate::material::Building,
@@ -204,6 +208,7 @@ impl Batch {
             lamps: RefCell::default(),
             beds: RefCell::default(),
             streets: None,
+            displays: vec![],
             _building: kit.build(),
         }
     }

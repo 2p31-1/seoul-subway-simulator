@@ -337,8 +337,9 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
             b.box_(Mat::PAINT, d + 0.62, inside, f + 2.02, 0.1, 0.36, 0.36, 0xbe3431);
         }
     }
-    // Hanging signs follow the platform of the simulated train.
-    if k > 0. {
+    // Hanging signs follow the platform of the simulated train, or stand on both
+    // where the directions share the station.
+    if k > 0. && !labels.both() {
         return;
     }
     for i in js::upto(3., BAYS, 5.) {
@@ -351,7 +352,7 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
         b.box_(Mat::RUBBER, d, x, f + 2.78, if screen { 2.5 } else { 3.8 }, if screen { 0.72 } else { 0.5 }, 0.15, 0x23272a);
         for s in [-1., 1.] {
             b.face(
-                if screen { labels.led } else { labels.exit },
+                if screen { labels.led_at(k < 0.) } else { labels.exit },
                 d + s * 0.081,
                 x,
                 f + 2.78,
