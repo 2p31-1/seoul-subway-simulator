@@ -394,6 +394,11 @@ impl RailWorld {
             self.view.flight.update(&self.course, &self.air, mode, sim.position);
         }
     }
+    /// Puts a model in the way of a person, or takes it away again.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn block(&mut self, model: Option<&crate::model::Model>) {
+        self.air.2.block(model);
+    }
     /// The screen doors of the station nearest to the eye.
     pub fn screens(&self) -> Option<&crate::around::Screens> {
         let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };

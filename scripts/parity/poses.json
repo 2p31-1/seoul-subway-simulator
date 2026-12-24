@@ -1594,6 +1594,14 @@
 {"id": "strap-kd-fore", "route": "Kd", "station": "수서", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
 {"id": "strap-kd-aft", "route": "Kd", "station": "수서", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
 {"id": "strap-kg-fore", "route": "Kg", "station": "강남", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
-{"id": "strap-kg-aft", "route": "Kg", "station": "강남", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"}
+{"id": "strap-kg-aft", "route": "Kg", "station": "강남", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "l9-steps-904-d", "dir": 1, "route": "K9", "station": "신방화", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신방화 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-910-d", "dir": 1, "route": "K9", "station": "염창", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "염창 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-910-u", "dir": -1, "route": "K9", "station": "염창", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "염창 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-912-u", "dir": -1, "route": "K9", "station": "선유도", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "선유도 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-913-d", "dir": 1, "route": "K9", "station": "당산", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "당산 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-917-d", "dir": 1, "route": "K9", "station": "노량진", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "노량진 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-922-d", "dir": 1, "route": "K9", "station": "신반포", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신반포 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-931-d", "dir": 1, "route": "K9", "station": "삼전", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "삼전 승강장의 에스컬레이터와 계단"}
 ]
 }
