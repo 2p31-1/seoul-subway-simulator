@@ -6,7 +6,9 @@ pub fn roof_vent(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod) -> Vector
     let f = Frame::new(b, p, yaw);
     let zinc = if seed & 1 == 1 { 0xa7adab } else { 0x969d9e };
     f.block(0., 0.055, 0., 1.14, 0.31, 1.64, TRIM);
-    f.block(0., 0.425, 0., 1., 0.45, 1.48, 0x353e40);
+    // At |x| = 0.50 the pitched soffit is at y = 0.67091. Keep the foot at
+    // 0.20 and seat the cap on the body even when Mid omits the corner posts.
+    f.block(0., 0.44, 0., 1., 0.48, 1.48, 0x353e40);
     for s in [-1., 1.] {
         piece(
             &f,

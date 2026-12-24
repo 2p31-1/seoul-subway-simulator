@@ -66,7 +66,19 @@ fn carry_points_and_clearance() {
         let stroller = vertices(stroller::folded(near));
         assert!(stroller.iter().all(|p| p[1] >= -0.00001));
         for s in [-1., 1.] {
-            assert!(stroller.iter().any(|p| p[1].abs() < 0.00001 && p[0] * s > 0.17));
+            assert!(
+                stroller
+                    .iter()
+                    .any(|p| p[1].abs() < 0.00001 && p[0] * s > 0.17 && p[2].abs() < 0.001)
+            );
+            if near {
+                // 바퀴의 접촉점은 z=0이다. 두 받침은 앞쪽에서 독립적으로 닿아야 한다.
+                assert!(
+                    stroller
+                        .iter()
+                        .any(|p| p[1].abs() < 0.00001 && (p[0] * s - 0.134).abs() < 0.001 && (p[2] - 0.1135).abs() < 0.001)
+                );
+            }
         }
     }
 }

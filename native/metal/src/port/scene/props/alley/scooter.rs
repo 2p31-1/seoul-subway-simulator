@@ -162,7 +162,10 @@ pub(super) fn draw(f: &Frame<'_>, seed: u32, lod: Lod) {
     shape(f, if near { &*REAR } else { &*FAR_REAR }, [0.; 3], [1.; 3], tone);
     shape(f, if near { &*SEAT } else { &*FAR_SEAT }, [0.; 3], [1.; 3], RUBBER);
     f.block(0., 0.273, -0.06, 0.327, 0.089, 0.808, IRON);
-    f.block(0., 0.948, 0.376, 0.647, 0.047, 0.061, RUBBER);
+    // Seat the bar in the screen base at both distances. Mirror stalks
+    // start on its centreline, clear of the screen on either side.
+    let bar_z = 0.43;
+    f.block(0., 0.948, bar_z, 0.647, 0.047, 0.061, RUBBER);
     f.block(0., 0.986, 0.457, 0.231, 0.192, 0.044, 0x65757c);
     f.block(0., 0.996, -0.815, 0.535, 0.394, 0.471, IRON);
     f.block(0., 1.207, -0.815, 0.553, 0.052, 0.492, 0x535659);
@@ -179,7 +182,7 @@ pub(super) fn draw(f: &Frame<'_>, seed: u32, lod: Lod) {
         f.block(0.272 * s, 1.057, -0.815, 0.017, 0.046, 0.413, 0xc6bfa3);
         f.block(0.174 * s, 1.134, -1.055, 0.05, 0.101, 0.023, STEEL);
         f.block(0.135 * s, 0.909, -1.055, 0.167, 0.05, 0.018, 0xa34b3b);
-        rod(f, [0.239 * s, 0.948, 0.376], [0.307 * s, 1.145, 0.418], 0.017, IRON);
+        rod(f, [0.239 * s, 0.948, bar_z], [0.307 * s, 1.145, 0.418], 0.017, IRON);
         f.block(0.317 * s, 1.165, 0.406, 0.101, 0.061, 0.035, IRON);
         f.block(0.317 * s, 1.166, 0.388, 0.083, 0.048, 0.006, 0x9dabae);
         f.block(0.143 * s, 0.744, 0.609, 0.067, 0.041, 0.048, 0xc69c54);
