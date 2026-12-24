@@ -222,6 +222,7 @@ const RUST: f64 = rgb(0x8b6048);
 const PAINT: Finish = finish(0.28, 0.24, 0., 0.);
 const GLASS: Finish = finish(0.12, 0.1, 0., 0.);
 const WINDOW: Mat = mat("368 glass");
+const INSIDE_GLASS: Mat = mat("368 inner glass");
 const PRINT: Mat = mat("368 print");
 fn mesh() -> CoachMesh {
     CoachMesh::new(false, false, false)
@@ -346,8 +347,26 @@ fn front(sh: &Shell, car: Coach) {
         for p in skirt[0].windows(2) {
             m.tri(IRON, DIRT, p[0], p[1], [0., 0.255, JOINT]);
         }
-        let lower = [1.18, 1.33, 1.63, 1.84, 1.965].map(|y| row(s, 0., 1., y, 0.));
-        skin(m, PAINT, PEARL, &lower, axis);
+        // 은백색 중앙 패널은 등 사이에서 끝나고 옆은 객실 외판과 같은 은색이다.
+        for (a, b, c) in [(0., 0.466, PEARL), (0.466, 1., SILVER)] {
+            let lower = [1.18, 1.33, 1.63, 1.84, 1.965].map(|y| row(s, a, b, y, 0.));
+            skin(m, PAINT, c, &lower, axis);
+        }
+        // 승무원문 아래의 청색 띠가 앞치마의 절곡부로 가늘게 휘어 내려간다.
+        let sweep = [
+            [0.810, 0.875, 0.878],
+            [0.836, 0.974, 1.031],
+            [0.863, 1.051, 1.131],
+            [0.895, 1.114, 1.207],
+            [0.928, 1.159, 1.256],
+            [0.967, 1.188, 1.285],
+            [1., 1.196, 1.293],
+        ]
+        .map(|[u, lo, hi]| {
+            let relief = if u > 0.966 { mix(0.009, 0.002, (u - 0.967) / 0.033) } else { 0.009 };
+            vec![nose(s * u, lo, relief), nose(s * u, hi, relief)]
+        });
+        skin(m, PAINT, NAVY, &sweep, axis);
         let dark = [1.965, 2.02, 2.105].map(|y| row(s, 0., 1., y, 0.));
         skin(m, PAINT, MASK, &dark, axis);
         let wy = WINDSHIELD_Y;
@@ -374,10 +393,16 @@ fn front(sh: &Shell, car: Coach) {
             [0.393, 0.494, 0.494, 0.609, 2.018, 2.018],
             [0.438, 0.525, 0.536, 0.644, 2.24, 2.24],
             [0.509, 0.585, 0.605, 0.701, 2.58, 2.58],
-            [0.596, 0.664, 0.698, 0.766, 2.91, 2.93],
-            [0.728, 0.770, 0.799, 0.843, 3.12, 3.24],
-            [0.873, 0.886, 0.906, 0.917, 3.183, 3.441],
-            [0.972, 0.973, 0.974, 0.976, 3.195, 3.48],
+            [0.554, 0.625, 0.651, 0.729, 2.746, 2.75],
+            [0.600, 0.663, 0.692, 0.758, 2.888, 2.90],
+            [0.649, 0.699, 0.725, 0.787, 2.995, 3.035],
+            [0.702, 0.741, 0.765, 0.817, 3.075, 3.159],
+            [0.756, 0.786, 0.805, 0.849, 3.124, 3.258],
+            [0.812, 0.834, 0.849, 0.883, 3.158, 3.340],
+            [0.865, 0.879, 0.890, 0.914, 3.179, 3.402],
+            [0.913, 0.921, 0.929, 0.942, 3.190, 3.446],
+            [0.953, 0.957, 0.961, 0.968, 3.194, 3.472],
+            [0.978, 0.979, 0.980, 0.981, 3.195, 3.479],
             [1., 1., 1., 1., 3.195, 3.48],
         ];
         for (j, c) in [FOREST, YELLOW, LIME].into_iter().enumerate() {
@@ -388,7 +413,9 @@ fn front(sh: &Shell, car: Coach) {
                 (0..=samples)
                     .map(|i| {
                         let t = i as f64 / samples as f64;
-                        nose(s * mix(r[j], r[j + 1], t), mix(r[4], r[5], mix(ratios[j], ratios[j + 1], t)), 0.014)
+                        let u = mix(r[j], r[j + 1], t);
+                        let relief = mix(0.014, 0.002, ((u - 0.950) / 0.050).clamp(0., 1.));
+                        nose(s * u, mix(r[4], r[5], mix(ratios[j], ratios[j + 1], t)), relief)
                     })
                     .collect::<Vec<_>>()
             };
@@ -401,8 +428,15 @@ fn front(sh: &Shell, car: Coach) {
             skin(m, PAINT, c, &strips, axis);
         }
         // 바깥 은색 패널
-        let edge = lines.map(|r| row(s, r[3], 1., r[5], 0.009));
-        skin(m, PAINT, SILVER, &edge[..7], axis);
+        let edge = lines.map(|r| {
+            (0..=n)
+                .map(|i| {
+                    let u = mix(r[3], 1., i as f64 / n as f64);
+                    nose(s * u, r[5], mix(0.009, 0.001, ((u - 0.950) / 0.050).clamp(0., 1.)))
+                })
+                .collect::<Vec<_>>()
+        });
+        skin(m, PAINT, SILVER, &edge[..edge.len() - 1], axis);
         skin(m, PAINT, SILVER, &[row(s, 0.609, 1., 1.964, 0.011), edge[0].clone()], axis);
         lamps(sh, s);
         if sh.near() {
@@ -513,7 +547,7 @@ fn lamps(sh: &Shell, s: f64) {
             m.round(GLASS, MASK, &lens(0.043), 0., 0., 0.268, 0.268, 0.134, 4.);
             m.ring(STEEL, SILVER, &lens(0.048), 0., 0., 0.238, 0.238, 0.119, 0.012);
             m.round(lit, c, &lens(0.055), 0., 0., 0.207, 0.207, 0.104, 5.);
-            sh.glass.round(GLASS, rgb(0xa1b1bd), &lens(0.064), 0., 0., 0.277, 0.277, 0.138, 5.);
+            sh.glass.round(GLASS, rgb(0xb9c9d5), &|u, h| lens(0.064)(-s * u, h), 0., 0., 0.277, 0.277, 0.138, 5.);
         } else {
             m.round(lit, c, &lens(0.049), 0., 0., 0.24, 0.24, 0.12, 2.);
         }
@@ -566,8 +600,11 @@ fn pane(sh: &Shell, s: f64, x: f64, [z, y, w, h]: Pane) {
     let radius = (w * 0.23).min(0.128);
     if sh.near() {
         // 직각 개구에서 둥근 고무 패킹으로, 이어서 32 mm 안쪽의 유리까지 접는다.
-        m.ring_with(PAINT, SILVER, &side(0.001), z, y, w + 0.006, h + 0.006, 0.002, 0.011, &side(0.006), radius, 4.);
-        m.ring_with(RUBBERY, EDGE, &side(0.006), z, y, w - 0.016, h - 0.016, radius, 0.039, &side(-0.032), radius - 0.034, 4.);
+        // 둥근 모서리 바깥쪽은 외판과 같은 색·평면. 빛을 받으면 직사각 패치로 드러나는 경사를 없앤다.
+        let metal = if x > HALF { PEARL } else { SILVER };
+        m.ring_with(PAINT, metal, &side(0.0005), z, y, w + 0.006, h + 0.006, 0.002, 0.011, &side(0.0005), radius, 4.);
+        m.ring_with(RUBBERY, EDGE, &side(0.0005), z, y, w - 0.016, h - 0.016, radius, 0.010, &side(0.006), radius - 0.010, 4.);
+        m.ring_with(RUBBERY, EDGE, &side(0.006), z, y, w - 0.036, h - 0.036, radius - 0.010, 0.029, &side(-0.032), radius - 0.034, 4.);
         m.ring_with(
             indoor(0.36),
             rgb(0xb4b6b4),
@@ -582,7 +619,8 @@ fn pane(sh: &Shell, s: f64, x: f64, [z, y, w, h]: Pane) {
             radius - 0.034,
             4.,
         );
-        sh.glass.round(GLASS, TINT, &side(-0.032), z, y, w - 0.091, h - 0.091, radius - 0.034, 4.);
+        // 양 측면 모두 유리 앞면이 차체 바깥을 향하게 한다.
+        sh.glass.round(GLASS, TINT, &|u, v| side(-0.032)(z - s * u, v), 0., y, w - 0.091, h - 0.091, radius - 0.034, 4.);
         if w > 1.1 {
             m.box_(STEEL, MASK, side(-0.024)(z, y), [0.024, h - 0.061, 0.021]);
             for k in SIDES {
@@ -708,14 +746,42 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
             m.box_(IRON, MASK, [s * 1.524, DOOR_TOP, door], [0.089, 0.059, DOOR + 0.084]);
             m.box_(STEEL, STEEL_GREY, [s * 1.484, ENTRY - 0.053, door], [0.246, 0.098, 1.068]);
             m.box_(COATED, YELLOW, [s * 1.54, ENTRY - 0.001, door], [0.081, 0.005, 0.951]);
+            // 레일은 차체 쪽에 남고 사각 손잡이와 씰은 미닫이 문짝에 붙어 이동한다.
+            let track_y = DOOR_TOP + 0.061;
+            m.box_(STEEL, STEEL_GREY, [s * 1.576, track_y, door], [0.031, 0.023, 1.157]);
+            m.box_(STEEL, SILVER, [s * 1.593, track_y + 0.004, door], [0.009, 0.008, 1.132]);
             let x = door + door.signum() * 0.731;
-            let h = 2.442;
-            sh.text.sticker(COATED, uv(222., (car.0 - 1) as f64 * 52., 64., 52.), &|u, h| at(x - s * u, h), 0., h, 0.19, 0.164);
+            let label = |u, h| at(x - s * u, h);
+            sh.text.sticker(COATED, uv(222., (car.0 - 1) as f64 * 52., 64., 52.), &label, 0., 2.47, 0.222, 0.094);
+            sh.text.sticker(COATED, seat_tag(car.0 - 1), &label, 0., 2.317, 0.218, 0.083);
+            if car.0 == 3 && door < 0. {
+                // 휠체어 고정 공간이 있는 3호차 앞 승강대. 색판과 픽토그램을 직접 그린다.
+                m.round(COATED, rgb(0x198356), &label, 0., 2.14, 0.179, 0.183, 0.023, 3.);
+                let icon = |u, h| [s * (HALF + 0.008), 2.14 + h, x - s * u];
+                m.round(COATED, PEARL, &icon, 0.003, 0.057, 0.030, 0.030, 0.015, 3.);
+                let rim = (0..=12)
+                    .map(|i| {
+                        let a = js::PI * (0.523 + i as f64 * 0.112);
+                        icon(-0.017 + 0.043 * a.cos(), -0.023 + 0.043 * a.sin())
+                    })
+                    .collect::<Vec<_>>();
+                m.tube(COATED, PEARL, &rim, 0.005, 5., false);
+                m.tube(
+                    COATED,
+                    PEARL,
+                    &[icon(-0.011, 0.041), icon(-0.004, -0.007), icon(0.034, -0.007), icon(0.053, -0.051), icon(0.068, -0.047)],
+                    0.007,
+                    5.,
+                    false,
+                );
+            }
             m.box_(STEEL, STEEL_GREY, [s * 1.573, 2.929, x], [0.047, 0.209, 0.106]);
             for k in 0..3 {
                 let y = 2.864 + 0.066 * k as f64;
-                let lens = if k == 0 && sh.lights.markers { MARKER } else { GLASS };
-                m.rod(lens, [rgb(0xa92a33), YELLOW, GREEN][k], [s * 1.597, y, x], [s * 1.617, y, x], 0.027, 8., 0.021, true);
+                let active = k == 0 && sh.lights.markers;
+                let lens = if active { MARKER } else { GLASS };
+                let color = if active { rgb(0xa92a33) } else { [rgb(0x471e21), rgb(0x594721), rgb(0x15382d)][k] };
+                m.rod(lens, color, [s * 1.597, y, x], [s * 1.617, y, x], 0.027, 8., 0.021, true);
             }
         }
     }
@@ -760,6 +826,9 @@ fn leaf(s: f64, view: View, lights: Lights) -> Shapes {
     if sh.near() {
         m.ring(RUBBERY, EDGE, &side_at(s * (x + 0.002)), 0., 2.164, w, 2.018, 0.029, 0.012);
         m.box_(STEEL, STEEL_GREY, [s * (x - 0.03), 1.213, 0.], [0.067, 0.097, w]);
+        let frame = side_at(s * (x + 0.005));
+        m.round(STEEL, STEEL_GREY, &frame, -0.36, 1.268, 0.094, 0.118, 0.012, 2.);
+        m.round(IRON, EDGE, &side_at(s * (x + 0.007)), -0.36, 1.268, 0.035, 0.089, 0.012, 2.);
         for k in SIDES {
             m.box_(indoor(0.36), SILVER, [s * 1.521, 2.274, k * 0.393], [0.026, 0.635, 0.031]);
         }
@@ -1022,24 +1091,36 @@ fn truck(motor: bool) -> Shapes {
 fn uv(x: f64, y: f64, w: f64, h: f64) -> [f64; 4] {
     [x, y, w, h].map(|t| t / 512.)
 }
+// 아래쪽 빈 칸에 2열×4행. 전면 LED가 차지한 왼쪽 264픽셀과 소등용 (470,470)을 비운다.
+fn seat_rect(index: usize) -> [f64; 4] {
+    [266. + 100. * (index % 2) as f64, 418. + 23. * (index / 2) as f64, 98., 22.]
+}
+fn seat_tag(index: usize) -> [f64; 4] {
+    let [x, y, w, h] = seat_rect(index);
+    uv(x, y, w, h)
+}
 fn fittings(kit: &Surfaces) {
     use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
     if kit.has(WINDOW) {
         return;
     }
-    kit.set(
-        "368 glass",
-        Material {
-            vertex_colors: true,
-            transparent: true,
-            depth_write: false,
-            opacity: 0.39,
-            side: Side::Double,
-            roughness: 0.09,
-            metalness: 0.14,
-            ..Material::standard()
-        },
-    );
+    // 유리를 하나의 버퍼로 유지하고, 보는 방향에 따라 반사·착색의 세기를 구분한다.
+    // 외부의 차콜색 유리와 실내에서의 높은 투과율은 게임용 추정치다.
+    for (name, side, opacity) in [("368 glass", Side::Front, 0.57), ("368 inner glass", Side::Back, 0.11)] {
+        kit.set(
+            name,
+            Material {
+                vertex_colors: true,
+                transparent: true,
+                depth_write: false,
+                opacity,
+                side,
+                roughness: 0.12,
+                metalness: 0.165,
+                ..Material::standard()
+            },
+        );
+    }
     let atlas = |lit: bool| {
         canvas_map(512., 512., |c, w, h| {
             c.clear_rect(0., 0., w, h);
@@ -1060,7 +1141,14 @@ fn fittings(kit: &Surfaces) {
                     write(&format!("368{k}02"), 111., y + 26., 43., 0x214785);
                     c.set_fill_style(hex(0x185192));
                     c.fill_rect(224., y + 2., 60., 48.);
-                    write(&format!("{}", i + 1), 254., y + 26., 41., 0xffffff);
+                    write(&format!("{}호차", i + 1), 254., y + 18., 20., 0xffffff);
+                    write("Car number", 254., y + 38., 9., 0xffffff);
+                    let [u, v, w, h] = seat_rect(i);
+                    c.set_fill_style(hex(0xe2e4e4));
+                    c.fill_rect(u + 1., v + 1., w - 2., h - 2.);
+                    // 고정식 좌석 범위. 방향 화살표는 역전 운행 시 혼동을 피하도록 생략한다.
+                    let range = ["1A-10D", "1A-12D", "1A-9D", "1~7 / 11~17", "1~7 / 11~17", "1A-10D", "1A-12D", "1A-10D"][i];
+                    write(range, u + w * 0.5, v + h * 0.5, 15., 0x214785);
                     c.set_fill_style(hex(0x111815));
                     c.fill_rect(286., y + 1., 226., 50.);
                 }
@@ -1090,7 +1178,7 @@ fn fittings(kit: &Surfaces) {
 }
 fn attach(model: &mut Model, list: &mut Vec<usize>, shape: &Shapes, node: usize, tail: bool, far: bool) {
     let paint = BODY[tail as usize];
-    for (g, mat) in [(&shape.body, paint), (&shape.glass, WINDOW), (&shape.text, PRINT)] {
+    for (g, mat) in [(&shape.body, paint), (&shape.glass, WINDOW), (&shape.glass, INSIDE_GLASS), (&shape.text, PRINT)] {
         if g.indices.is_empty() {
             continue;
         }
@@ -1442,9 +1530,26 @@ mod tests {
     }
     #[test]
     fn independent_lights() {
+        // 실내에서 전면·측면의 높은 불투명도 재질이 뒤집혀 보이지 않게 면 방향을 검사한다.
+        let check_glass = |shape: &Shapes| {
+            assert!(!shape.glass.vertices.is_empty());
+            for v in &shape.glass.vertices {
+                let [x, _, z] = v.position.map(f64::from);
+                let [nx, _, nz, _] = v.normal.map(f64::from);
+                assert!(x * nx + (z - JOINT).min(0.) * nz > 0., "유리 방향 {x} {z} {nx} {nz}");
+            }
+        };
+        for s in SIDES {
+            check_glass(&leaf(s, View::Near, RUNNING));
+        }
+        for i in 0..CARS.len() {
+            let [x, y, w, h] = seat_rect(i);
+            assert!(x >= 264. && y >= 416. && x + w < 0.91 * 512. && y + h <= 512.);
+        }
         // 각 회로 하나만 끈 선두차를 만들고 GPU로 넘기는 발광값과 인쇄면을 직접 비교한다.
-        fn inspect(lights: Lights) -> ([usize; 6], usize, usize) {
+        let inspect = |lights: Lights| {
             let built = shell(Coach(1), View::Near, lights);
+            check_glass(&built);
             let mut active = [0; 6];
             for v in &built.body.vertices {
                 let [_, _, glow, kind] = v.finish;
@@ -1460,7 +1565,7 @@ mod tests {
             }
             let blank = built.text.vertices.iter().filter(|v| v.uv[0] > 0.91 && v.uv[1] < 0.1).count();
             (active, blank, built.body.indices.len() + built.glass.indices.len() + built.text.indices.len())
-        }
+        };
         let (normal, blank, indices) = inspect(RUNNING);
         assert!(normal.iter().all(|n| *n > 0));
         assert_eq!(blank, 0);
