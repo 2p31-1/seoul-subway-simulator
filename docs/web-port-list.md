@@ -80,6 +80,7 @@
 | 46 | 역사와 출구의 방향과 자리를 지도와 사진에 맞춤: 개화, 청라국제도시, 운서 2번 출구, 자기부상 장기주차장·합동청사·파라다이스시티·워터파크·용유([공항철도](seoul-arex-surface.md), [자기부상](seoul-maglev.md)) | `port/scene/gaehwa.rs`, `port/scene/stations/arex_hall_cheongna.rs`, `arex_unseo_plaza.rs`, `maglev_body.rs`, `maglev_exit.rs`, `maglev_ground.rs`, `maglev_ring.rs` | `src/scene/gaehwa.ts`, `src/scene/stations/arex-hall-cheongna.ts`, `arex-unseo-plaza.ts`, `maglev-body.ts`, `maglev-exit.ts`, `maglev-ground.ts`, `maglev-ring.ts` |
 | 46 | 9호선 에스컬레이터 앞에 노란 안내와 신호등이 붙은 기둥과 은색 난간을 세움(마곡나루, 언주부터 중앙보훈병원까지의 에스컬레이터 역). 마곡나루·동작·삼성중앙의 검은 바닥 띠를 사진 폭으로 넓힘. 크기는 추정 | `port/scene/nine_station.rs`의 `landing` | `src/scene/nine-station.ts` |
 | 46 | 영종역에서 운서로 가는 쪽 승강장 끝부터 첫 다리까지 고속도로 쪽에 회색 방음벽을 세움. 끝 자리와 높이는 추정 | `port/scene/verge.rs`의 `walls` | `src/scene/verge.ts` |
+| 46 | 장기역 벽 위쪽에 한쪽이 깊은 접힌 면을 세우고, 디지털미디어시티역(공항철도) 기둥 줄 위에 가장자리가 밝은 낮은 천장을 두고, 운서역 바깥벽을 뿌연 청록 유리로 바꿈. 깊이와 폭은 추정 | `port/scene/stations/fitout.rs`의 `folds`·`soffit`, `arex_parts.rs`의 `Skin::Tinted`, `arex_unseo.rs` | `src/scene/stations/fitout.ts`, `arex-parts.ts`, `arex-unseo.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

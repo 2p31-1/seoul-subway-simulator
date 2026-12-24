@@ -14,7 +14,7 @@ use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -256,6 +256,8 @@ pub struct Fit {
     pub columns: Option<Columns>,
     /// Stone cubes with timber tops instead of the long benches.
     pub cubes: bool,
+    /// A lower ceiling with lit edges along the columns of an island.
+    pub soffit: bool,
     /// Colour of flat pilasters that follow the curved top of the wall in the `Round` form.
     pub pilaster: Pilaster,
     /// Timber slats under the ceiling in front of the stairs: colour and length.
@@ -355,6 +357,7 @@ pub const FIT: Fit = Fit {
     tab: None,
     columns: None,
     cubes: false,
+    soffit: false,
     pilaster: Pilaster::Bands,
     timber: None,
     dado: None,
@@ -1083,6 +1086,9 @@ impl Room<'_> {
             }
         }
         self.wall_face(x, -s, width);
+        if fit.form == Some(Form::Fold) && !WEB_LOOK {
+            self.folds(x, -s);
+        }
         if fit.form == Some(Form::Slats) {
             for u in js::upto(1.24, 2.86, 0.17) {
                 b.sweep(
@@ -1295,6 +1301,29 @@ impl Room<'_> {
                 b.box_(Mat::LIGHT, d, at(u), level - 0.008, w + 0.06, 0.02, l + 0.06, 0x9fa3a5);
                 b.box_(Mat::STRIP, d, at(u), level - 0.02, w, 0.014, l, 0xfafcfa);
             }
+        }
+    }
+
+    /// White sheets folded out of the top of the wall, one to a bay. Each is deep
+    /// at the end away from the stairs and runs back into the wall: photos 520,
+    /// 32866 and 30567. The depths and the bay are estimates.
+    fn folds(&self, x: f64, s: f64) {
+        const BAY: f64 = 2.4;
+        let &Self { b, fit, f, end, z, .. } = self;
+        for d in self.marks(BAY, 0.) {
+            if d + BAY > z - 0.2 || self.in_well(d, 0.3) || self.in_well(d + BAY, 0.3) || self.in_tall(d, BAY) {
+                continue;
+            }
+            let (near, far) = if end > 0. { (d + 0.02, d + BAY - 0.02) } else { (d + BAY - 0.02, d + 0.02) };
+            let at = |t: f64, out: f64, h: f64| b.coord(t, x + s * out, f + h);
+            // Foot on the wall, the folded edge and the top, at either end.
+            let [foot, edge, top] = [at(near, 0.01, 2.27), at(near, 0.52, 2.52), at(near, 0.3, 3.)];
+            let [low, fold, high] = [at(far, 0.01, 2.34), at(far, 0.1, 2.56), at(far, 0.08, 3.)];
+            let shade = |k: f64| tint(fit.wall, 1.98 * k);
+            b.quad(Mat::PAINT, foot, low, fold, edge, shade(0.62), 1.);
+            b.quad(Mat::PAINT, edge, fold, high, top, shade(1.), 1.);
+            // The open end shows the side of the sheet.
+            b.quad(Mat::PAINT, foot, edge, top, at(near, 0.01, 3.), shade(0.8), 1.);
         }
     }
 
@@ -2364,6 +2393,34 @@ impl Room<'_> {
     }
 
     /// Island platform with central columns, stairs and two rows of light.
+    /// A lower ceiling along the columns. Its curved edges catch the line of light
+    /// beside them: photo 24642. The drop and the curve are estimates.
+    fn soffit(&self, centre: f64, half: f64) {
+        let &Self { b, a, z, roof, .. } = self;
+        if half < 1.2 {
+            return;
+        }
+        let curve = [(0., 0.005, 1.5), (0.1, 0.17, 1.36), (0.3, 0.31, 1.14), (0.6, 0.39, 0.94), (0.95, 0.41, 0.8)];
+        let left = curve.iter().map(|&(u, h, k)| P3(centre - half + u, roof - h, k));
+        let right = curve.iter().rev().map(|&(u, h, k)| P3(centre + half - u, roof - h, k));
+        let points: Vec<_> = left.chain(right).collect();
+        let part = |from: f64, to: f64| {
+            if to - from < 2. {
+                return;
+            }
+            b.sweep(Mat::LIGHT, from, to, &points, 0xb9b39c, 1., 3.2);
+            for d in [from, to] {
+                b.box_(Mat::LIGHT, d, centre, roof - 0.2, half * 2. - 0.5, 0.4, 0.03, 0x8f8c80);
+            }
+        };
+        let mut from = a + 0.3;
+        for [lo, hi] in self.openings(-1.4) {
+            part(from, lo);
+            from = hi + 0.2;
+        }
+        part(from, z - 0.3);
+    }
+
     fn isle(&self, columns: &Columns, aprons: &[Apron], left: f64, right: f64) {
         let &Self { b, fit, labels, a, z, f, y, mid, roof, dir, ref flights, .. } = self;
         let centre = (left + right) / 2.;
@@ -2404,6 +2461,9 @@ impl Room<'_> {
                 }
             }
             self.crossings(&|u| centre + u, -span, span);
+        }
+        if fit.soffit && !WEB_LOOK {
+            self.soffit(centre, half - 3.52);
         }
         for s in [-1., 1.] {
             let at = |u: f64| centre + s * (half - u);

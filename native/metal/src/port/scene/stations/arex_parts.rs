@@ -2,7 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::geom::{Shade, color};
 use crate::js;
-use crate::material::{Mat, Material};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::scene::airport_stations::DAYLIGHT;
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -217,10 +217,16 @@ fn inside([x, y]: Point, mid: Point, drop: f64) -> Point {
     let l = js::or(js::hypot(&[mid[0] - x, mid[1] - y]), 1.);
     [x + (mid[0] - x) * drop / l, y + (mid[1] - y) * drop / l]
 }
+const MILKY: Mat = mat("milky-glass");
 /// One bay of a roof. Skylights leave theirs open.
 pub enum Skin {
     Glass(u32),
-    Solid { outer: u32, inner: u32 },
+    /// Tinted panes that hide most of what lies behind them.
+    Tinted(u32),
+    Solid {
+        outer: u32,
+        inner: u32,
+    },
 }
 /// The underside of a roof only receives the brown light from the ground.
 /// Cool the lining and raise it to the grey of the photographs.
@@ -237,6 +243,14 @@ pub fn shell(b: &Batch, [a, z]: [f64; 2], points: &[Point], skin: impl Fn(f64) -
         match skin(i as f64) {
             None => {}
             Some(Skin::Glass(color)) => b.sweep(Mat::GLASS, a, z, &line, color, 1., 3.2),
+            Some(Skin::Tinted(tone)) => {
+                // Milky panes, bright in the sun and sea green in the shade.
+                if !WEB_LOOK && !b.kit.has(MILKY) {
+                    let pane = Material { transparent: true, opacity: 0.56, roughness: 0.22, metalness: 0.05, ..Material::standard() };
+                    b.kit.set("milky-glass", pane);
+                }
+                b.sweep(if WEB_LOOK { Mat::GLASS } else { MILKY }, a, z, &line, tone, 1., 3.2);
+            }
             Some(Skin::Solid { outer, inner }) => {
                 b.sweep(Mat::BASE, a, z, &line, outer, 1., 3.2);
                 let lining = [q, p].map(|p| inside(p, mid, 0.06)).map(|[x, y]| P3(x, y, light));
