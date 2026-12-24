@@ -143,8 +143,20 @@ fn apart_at(c: &Course, d: f64) -> Option<(&'static Apart, f64)> {
         (out > p.points[0][0] && out < p.points[p.points.len() - 1][0]).then_some((p, out))
     })
 }
+/// 4호선이 남태령과 선바위 사이에서 좌우 통행을 바꾸는 자리에서 떨어진 거리. 두 선로는
+/// 서로 다른 굴로 위아래로 엇갈린다(OSM 1041617770은 층 -3, 1041617771은 -2).
+fn from_change(c: &Course, d: f64) -> f64 {
+    c.track.change_at.map_or(f64::INFINITY, |at| js::abs(d - at))
+}
+/// 반대 선로가 기준 선로보다 높은 만큼. 엇갈리는 자리에서 상행이 위로 지난다. 7 m와 앞뒤
+/// 길이는 추정이고, 비탈은 가장 급한 곳이 3%쯤이다.
+pub fn fit_rise(c: &Course, d: f64) -> f64 {
+    7. * (1. - smoothstep(60., 410., from_change(c, d)))
+}
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
+    let own = own * smoothstep(0., 60., from_change(c, d));
     let Some((p, out)) = apart_at(c, d) else { return own };
     let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
     mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
