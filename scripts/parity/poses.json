@@ -567,7 +567,7 @@
 {"id": "stair47-neunggok-street", "route": "Ki", "dir": 1, "station": "능곡", "view": "free", "spot": [-60, 30, 16], "yaw": -25, "tags": ["free", "day", "station", "exterior", "stair47"], "note": "선로 위 건물의 바깥 모습"},
 {"id": "stair47-daegok-street", "route": "Ki", "dir": 1, "station": "대곡", "view": "free", "spot": [-60, 30, 16], "yaw": -25, "tags": ["free", "day", "station", "exterior", "stair47"], "note": "선로 위 건물의 바깥 모습"},
 {"id": "stair47-gyulhyeon-street", "route": "Ka", "dir": 1, "station": "귤현", "view": "free", "spot": [-60, 30, 16], "yaw": -25, "tags": ["free", "day", "station", "exterior", "stair47"], "note": "선로 위 건물의 바깥 모습"},
-{"id": "lift-sindaebang-platform", "route": "K7", "dir": 1, "station": "신대방삼거리", "view": "free", "spot": [-20, -4.4, 2.75], "tags": ["free", "day", "station", "platform"], "note": "계단 대신 에스컬레이터 둘이 있는 승강장"},
+{"id": "lift-sindaebang-platform", "route": "K7", "dir": 1, "station": "신대방삼거리", "view": "free", "spot": [-20, 4.4, 2.75], "tags": ["free", "day", "station", "platform"], "note": "계단 대신 에스컬레이터 둘이 있는 승강장"},
 {"id": "window-k2-gangnam-open", "route": "K2", "dir": 1, "station": "강남", "view": "window", "doors": true, "tags": ["window", "station", "platform"], "note": "문을 연 창가: 지하 상대식. 안전문 유리와 스티커가 객차 안에 없어야 한다"},
 {"id": "window-k5-gwanghwamun-open", "route": "K5", "dir": 1, "station": "광화문", "view": "window", "doors": true, "tags": ["window", "station", "platform"], "note": "문을 연 창가: 지하 섬식"},
 {"id": "window-k4-dongjak-open", "route": "K4", "dir": 1, "station": "동작", "view": "window", "doors": true, "tags": ["window", "station", "platform"], "note": "문을 연 창가: 지상"},
