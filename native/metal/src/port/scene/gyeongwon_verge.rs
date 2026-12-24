@@ -119,8 +119,10 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
     // An unbroken belt of shrubs, taller than a person, fills the narrow strip
     // before Seobinggo-ro. The road and its traffic show over it (aerials of
-    // July 2020, data.si.re.kr 06U00201Ba62000 and 06U00204Ba22000).
-    Verge { code: "K113", start: -911., end: -174., side: -1., belt: true, ..STRIP },
+    // July 2020, data.si.re.kr 06U00201Ba62000 and 06U00204Ba22000). West of
+    // the ramp over the tracks 06U00203Ba62000 shows the same belt; its end
+    // there is an estimate.
+    Verge { code: "K113", start: -1400., end: -174., side: -1., belt: true, ..STRIP },
     // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
     Verge { code: "K113", start: -560., end: -370., side: 1., brush: true, ..STRIP },
     // Creeper that swells over the top of its fence (59687, 59688, 59707).
