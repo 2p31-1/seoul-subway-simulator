@@ -1151,6 +1151,13 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         Some(s) => Some(&s.stop),
         None => loop_.then(|| &stations[1].stop),
     };
+    // Trains leave Eungam round the loop, through Yeokchon. The stops of the
+    // trains back run round it the other way.
+    let around = route == "K6" && code == "610" && crate::seoul::map::on(route);
+    let next = match next {
+        Some(s) if around && s.name == "구산" => line.stops.iter().find(|s| s.name == "역촌"),
+        next => next,
+    };
     let prev = match st.index.checked_sub(1) {
         Some(i) => Some(&stations[i].stop),
         None => loop_.then(|| &stations[stations.len() - 2].stop),

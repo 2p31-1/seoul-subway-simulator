@@ -158,6 +158,17 @@ fn preset(name: &str, line: u32) -> Option<Palette> {
     })
 }
 
+/// The number that picks the advertisements of a station. The loops of Lines 2
+/// and 6 start their list of stops at another station in each direction.
+fn seat(c: &Course, st: &Platform) -> f64 {
+    let on = crate::seoul::map::on(&c.line.code);
+    match &*c.line.code {
+        "K2" if on => st.stop.code.parse().unwrap_or(st.i as f64),
+        "K6" if on => c.line.stops.iter().position(|s| s.code == st.stop.code).unwrap_or(st.i) as f64,
+        _ => st.i as f64,
+    }
+}
+
 /// The measurements and the batches while a station is being built.
 /// Repeat of a wall finish in metres.
 fn tile_pitch(kind: Option<Wall>, material: Mat) -> f64 {
@@ -529,7 +540,9 @@ impl Station {
             b.finish()
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail(), core.moving_only());
+        // The two escalators of Namwirye leave no way up between them.
+        let twin_belts = c.line.code == "K8" && st.stop.code == "821";
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts, core.moving_only());
         if let Some(stand) = &shared {
             turn_exits(&stand.home, rider, stop_at, &exits);
         } else {
@@ -895,7 +908,7 @@ impl Core {
             fitted: Fitted::new(c, st),
             nine: code.starts_with("K9") && !gayang && !stacked && !outdoor,
             metal: ["H", "M", "Z", "E", "N", "I"].contains(&code),
-            seed: st.i as f64 * 23. + code.as_bytes()[0] as f64 * 31.,
+            seed: seat(c, st) * 23. + code.as_bytes()[0] as f64 * 31.,
             korea: code.starts_with('K'),
             passing: RefCell::default(),
             rider: None,
