@@ -6,6 +6,7 @@
 //! 반대 방향의 열차는 기준 선형의 차선이라 따로 적지 않는다. docs/rail-map.md 참고.
 use super::map;
 use super::network::{Database, Label, Legs, XY, departure_of};
+use super::rail_map::mapped_roads;
 use crate::course::{Course, MARGIN, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -43,10 +44,12 @@ pub struct Shared {
     pub reach: [f64; 2],
     /// 정차 위치가 줄기의 역 가운데와 다르다. 거리를 역이 아니라 가까운 점에서 맞춘다.
     pub own_stops: bool,
+    /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 두 점열이 거기서 같으면 짧아도 된다.
+    pub taper: f64,
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -59,6 +62,9 @@ impl Shared {
     }
     pub const fn own_stops(self) -> Self {
         Self { own_stops: true, ..self }
+    }
+    pub const fn taper(self, taper: f64) -> Self {
+        Self { taper, ..self }
     }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
     fn between(&self) -> bool {
@@ -108,7 +114,7 @@ impl On {
         if at < -MARGIN || at > self.course.length + MARGIN {
             return 0.;
         }
-        1. - smoothstep(0., TAPER, js::max(self.from - d, d - self.to))
+        1. - smoothstep(0., self.row.taper, js::max(self.from - d, d - self.to))
     }
     /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
     fn roads(&self, d: f64) -> [f64; 2] {
@@ -379,7 +385,10 @@ pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[L
             if first > 0 {
                 meet(&mut forward[first - 1], a, true);
             }
-            if last < forward.len() {
+            if last < forward.len() && last + 1 == forward.len() && mapped_roads(key, 1.).is_some() {
+                // 지도에서 온 선로의 점은 옮기지 않는다.
+                forward[last][0] = z;
+            } else if last < forward.len() {
                 meet(&mut forward[last], z, false);
             }
         }

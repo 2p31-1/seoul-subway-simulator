@@ -141,11 +141,18 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             }
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
+            // Where one road ends nearer to the platform than the other, its turnout does too.
+            let join = |main: Axis, branch: Axis| {
+                let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
+                let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
+                let start = near.filter(|x| (x - d).abs() > 10.).unwrap_or(d);
+                junction(b, start, start + end - d, main, branch);
+            };
             if lone != Some(2) {
-                junction(b, d, end, &fixed, siding);
+                join(&fixed, siding);
             }
             if lone != Some(1) {
-                junction(b, d, end, gap, far);
+                join(gap, far);
             }
             if st.siding.as_deref() == Some("middle") {
                 junction(b, end, d, siding, far);

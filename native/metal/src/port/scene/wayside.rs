@@ -17,7 +17,7 @@ use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
 use super::yard_joins::join_axes;
-use super::yeongdeungpo::yeongdeungpo_layout;
+use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
@@ -95,7 +95,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     }
     let st = c.nearest(d);
     if st.stop.code == "139" && c.line.code.starts_with("K1") && (d - st.d).abs() < 475. {
-        return yeongdeungpo_layout(c, st, d).to_vec();
+        return yeongdeungpo_layout(c, st, d).into_iter().chain(yeongdeungpo_sidings(c, st, d)).collect();
     }
     if let Some(guro) = guro_layout(c, d) {
         return guro.positions.to_vec();
