@@ -1836,16 +1836,6 @@ fn interior(sh: &Shell, car: Coach) {
                 m.box_(INFORMATION, rgb(0x79dfb3), [s * 0.442, 2.906, z], [0.029, 0.121, 0.268]);
             } else {
                 m.sheet(IRON, MASK, &at, z - 0.48, 1.439, z + 0.48, 2.949, None);
-                for i in 0..4 {
-                    for j in 0..5 {
-                        m.box_(
-                            indoor(0.62),
-                            [NAVY, YELLOW, GREEN, RUST][i],
-                            [s * 0.441, 2.164 + i as f64 * 0.191, z + (j as f64 - 2.) * 0.175],
-                            [0.033, 0.131, 0.096],
-                        );
-                    }
-                }
                 m.box_(STEEL, STEEL_GREY, [s * 0.442, 1.701, z], [0.042, 0.188, 0.705]);
             }
         }
