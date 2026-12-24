@@ -104,9 +104,20 @@ fn refuge(c: &Course, st: &Platform, side: f64) -> Option<(&'static Refuge, bool
     let row = REFUGES.iter().find(|r| r.line == c.line.code && r.code == st.stop.code)?;
     Some((row, side * c.dir > 0.))
 }
+/// 강동의 셋째 선로는 천호 쪽에서만 5호선에 붙는다(158 m). 마천 쪽은 307 m까지 나란히 가다가
+/// 5호선 아래를 건너 멀어진다(OSM 641231853). 멀어지는 선로는 5호선의 장면에 없어, 거기서
+/// 450 m까지 상행 선로에 붙는 것은 지어낸 것이다.
+const MACHEON: [f64; 2] = [300., 450.];
+fn macheon_side(c: &Course, st: &Platform, side: f64) -> bool {
+    c.line.code == "K5" && st.stop.code == "548" && side * c.dir > 0.
+}
 /// 대피선까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     let s = c.nearest(d);
+    if macheon_side(c, s, d - s.d) {
+        let far = js::abs(d - s.d);
+        return if far <= s.half { own } else { siding_at(c, s.d) * (1. - smoothstep(MACHEON[0], MACHEON[1], far)) };
+    }
     let Some((row, ahead)) = refuge(c, s, d - s.d) else { return own };
     let ([from, to], far) = (row.ends[usize::from(ahead)], js::abs(d - s.d));
     let drift = if ahead { 0. } else { row.drift * smoothstep(s.half, 261., far) };
@@ -114,5 +125,8 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 대피선 분기기의 끝.
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    if macheon_side(c, st, side) {
+        return st.d + side * MACHEON[1];
+    }
     refuge(c, st, side).map_or(own, |(row, ahead)| st.d + side * row.ends[usize::from(ahead)][1])
 }
