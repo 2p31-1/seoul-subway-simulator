@@ -95,10 +95,14 @@ pub fn walk(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot
     let mut out = moment(build, beats, marks, path);
     let last = marks.steps() as f64;
     let u = beats.clamp(0., last + 1.);
-    let up = |k: f64| (path(marks.at((u.floor() + k) as i64)).at[1] - path(marks.at((u.floor() + k + 1.) as i64)).at[1]).abs() > 0.01;
+    // A tread, not the sill of a door.
+    let up = |k: f64| {
+        let [a, b] = [k, k + 1.].map(|k| path(marks.at((u.floor() + k) as i64)).at[1]);
+        ease(((a - b).abs() - 0.04) / 0.07)
+    };
     // How much of a stair this is, coming and going within a beat.
     let part = u % 1.;
-    let stair = if (-2..2).any(|k| up(k as f64)) { 1. } else { f64::max(if up(2.) { part } else { 0. }, if up(-3.) { 1. - part } else { 0. }) };
+    let stair = (-2..2).map(|k| up(k as f64)).fold(f64::max(up(2.) * part, up(-3.) * (1. - part)), f64::max);
     out.hips = rise(build, &out);
     if stair == 0. {
         return out;
@@ -405,6 +409,25 @@ mod tests {
             println!("height {height}: slide {:.2} mm a frame, fastest {:.1} mm, lowest {:.1} mm, hips {:.2} mm, up and down {:.0} mm", worst * 1e3, jump * 1e3, low * 1e3, bob * 1e3, (span[1] - span[0]) * 1e3);
             // A frame here is about 4 ms of walking.
             assert!(worst < 0.0005 && bob < 0.010 && jump < 0.03 && low > -0.02, "{worst} {jump} {low}");
+        }
+    }
+    /// The platform lies 26 mm below the floor of the train.
+    #[test]
+    fn nobody_crouches_over_the_sill_of_a_door() {
+        let b = Build::PLAIN;
+        let marks = Marks::even(6.3, step_length(&b, 1.3));
+        let mean = |drop: f64| {
+            let path = |d: f64| Spot { at: [0., drop * ((d - 2.8) / 0.5).clamp(0., 1.), d], yaw: 0. };
+            let height = |i: i32| {
+                let w = walk(&b, f64::from(i) / 100., &marks, &path);
+                w.hips - w.ground
+            };
+            (250..550).map(height).sum::<f64>() / 300.
+        };
+        let flat = mean(0.);
+        for drop in [-0.026, 0.026] {
+            let hips = mean(drop);
+            assert!(hips > flat - 0.012, "{drop}: hips at {hips:.3} m, {flat:.3} m on the flat");
         }
     }
     #[test]
