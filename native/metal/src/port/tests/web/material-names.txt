@@ -1,0 +1,60 @@
+Depot mesh
+Grove shade
+Gyeongwon crest
+Seoul bark
+Seoul foliage
+Seoul road vehicles
+Street LEDs
+Street grate
+Street lighting
+absorber
+ballast
+base
+blade
+cable-tray
+canopy-lamp
+caution-plate
+ceiling-board
+ceiling-boss
+creeper
+depot ballast
+door-studs
+emergency-beacon
+emergency-signs
+front-panel
+gaehwa canopy
+gate-arm
+glint
+gwangmyeong-glazing
+light
+liner
+locker
+oksu-milk
+oksu-polycarbonate
+parked cars
+paving
+paving-gloss
+paving-open
+phone-plate
+post-brick
+post-marble
+post-reed
+post-small
+post-stone
+post-tile-flat
+roof-deck
+shadow
+sleeper
+stone
+track-ballast
+ui-exit
+ui-way
+wall-board
+wall-granite
+wall-herringbone
+wall-marble
+wall-mosaic
+wall-ribbed
+wall-speckle
+wave-tile
+wreck-spark

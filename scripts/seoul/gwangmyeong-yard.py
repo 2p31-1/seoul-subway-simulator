@@ -5,7 +5,7 @@
 
 osm.json은 Overpass에서 받은 railway=rail way와 그 좌표(out geom)다.
 금천구청 남쪽에서 온 셔틀의 두 선로(src/seoul/rail-map.json)를 이어받아
-native/metal/src/port/seoul/rail-map.json을 쓴다. 선로는 [x, z, 레일 높이]이고
+native/metal/src/port/data/rail-map.json을 쓴다. 선로는 [x, z, 레일 높이]이고
 북에서 남으로 적는다. 평면은 OSM, 높이는 추정이다. docs/rail-map.md를 본다.
 """
 import json
@@ -18,7 +18,7 @@ from scipy.linalg import solveh_banded
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "src/seoul/rail-map.json"
-TARGET = ROOT / "native/metal/src/port/seoul/rail-map.json"
+TARGET = ROOT / "native/metal/src/port/data/rail-map.json"
 WAYS = {
     w["id"]: [((p["lon"] - 126.978) * 88400, (37.566 - p["lat"]) * 110990) for p in w["geometry"]]
     for w in json.load(open(sys.argv[1]))["elements"]

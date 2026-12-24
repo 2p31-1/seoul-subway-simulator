@@ -2,7 +2,7 @@
 use crate::canvas::{css, Align, Baseline, Font, Outline, Pen, Stack};
 use crate::js;
 
-// Projected station positions from public/data/seoul.json in the same
+// Projected station positions from native/assets/data/seoul.json in the same
 // east/south metre grid as seoul-streets.bin. Limit the suggested destination
 // to stations adjoining this named road. These are scenery, not a survey of
 // the individual sign faces or a routing graph.

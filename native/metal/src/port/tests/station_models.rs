@@ -63,7 +63,7 @@ fn alone(a: &[Point], b: &[Point]) -> BTreeMap<String, (usize, Vector3)> {
 #[test]
 #[ignore = "builds every station twice"]
 fn both_directions_see_the_same_station() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     seoul_port::seoul::city::set_source_dir(root);
     let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));

@@ -98,7 +98,7 @@ pub(super) mod flora {
     use std::io::Read;
 
     pub fn data(name: &str) -> Vec<u8> {
-        let path = format!("{}/../../../../public/data/seoul-{name}.bin", env!("CARGO_MANIFEST_DIR"));
+        let path = format!("{}/../../../assets/data/seoul-{name}.bin", env!("CARGO_MANIFEST_DIR"));
         let mut out = vec![];
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_end(&mut out).unwrap();
         out

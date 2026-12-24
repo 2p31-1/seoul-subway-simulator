@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
-import rows from '../src/seoul/exit-shape.json' with {type:'json'}
+import entries from '../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import rows from '../native/metal/src/port/data/exit-shape.json' with {type:'json'}
 import {exitForm,riser} from '../src/scene/stations/exit-form.ts'
 import {exitShape} from '../src/scene/exit-shape.ts'
 import {subwayEntrances} from '../src/scene/subway-entrances.ts'

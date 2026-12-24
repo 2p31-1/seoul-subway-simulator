@@ -25,7 +25,7 @@ rails.apply_file(sys.argv[1], locations=True)
 tree = sh.STRtree(rails.lines)
 covered = np.array(rails.covered)
 out = {}
-for key, line in json.loads(Path('public/data/seoul.json').read_text()).items():
+for key, line in json.loads(Path('native/assets/data/seoul.json').read_text()).items():
     for direction in ['forward','back']:
         stops = line['stops'][::1 if direction=='forward' else -1]
         for (a, name, _),(b, dest, _),path in zip(stops,stops[1:],line[direction]):
@@ -43,4 +43,4 @@ for key, line in json.loads(Path('public/data/seoul.json').read_text()).items():
                 out[key+' '+a+' '+b] = marks
                 if direction=='forward':
                     print(key,name,dest,marks)
-Path('src/seoul/portals.json').write_text(json.dumps(out,indent=None,sort_keys=True)+'\n')
+Path('native/metal/src/port/data/portals.json').write_text(json.dumps(out,indent=None,sort_keys=True)+'\n')

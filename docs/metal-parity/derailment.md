@@ -107,7 +107,7 @@ iPhone 17 Pro와 같은 화소 수(1206x2622)로 주행 8초와 탈선 16초(결
 ```sh
 cargo test --release --lib -- a_derailment_costs --ignored --nocapture
 # 시뮬레이터: --target aarch64-apple-ios-sim --no-run으로 빌드한 파일을
-SIMCTL_CHILD_SEOUL_DATA=<저장소>/public/data xcrun simctl spawn <기기> <파일> a_derailment_costs --ignored --nocapture
+SIMCTL_CHILD_SEOUL_DATA=<저장소>/native/assets/data xcrun simctl spawn <기기> <파일> a_derailment_costs --ignored --nocapture
 ```
 
 웹은 중앙 약 3 ms, 95% 26~37 ms, 최대 102~122 ms다(`derailment-view.browser.mjs`, 렌더 함수의 시간만).

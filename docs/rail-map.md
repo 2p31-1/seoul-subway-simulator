@@ -17,7 +17,7 @@
 
 ## 지도
 
-**구현됨(금천구청~광명).** [`rail-map.json`](../native/metal/src/port/seoul/rail-map.json)에는 계통 이름이 없는 선로가 들어 있다. 웹판이 읽는 `src/seoul/rail-map.json`은 광명역 구내를 넣기 전의 자료다.
+**구현됨(금천구청~광명).** [`rail-map.json`](../native/metal/src/port/data/rail-map.json)에는 계통 이름이 없는 선로가 들어 있다. 웹판이 읽는 `src/seoul/rail-map.json`은 광명역 구내를 넣기 전의 자료다.
 
 | 항목 | 내용 |
 | --- | --- |

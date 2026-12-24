@@ -170,6 +170,26 @@ pub fn same(a: &Cell, b: &Cell) -> bool {
         _ => a == b,
     }
 }
+/// 웹과 일부러 달라진 자료와 노선. 광명역 구내를 지도에서 새로 만들어 금천구청~광명의
+/// 선로 간격, 노반, 터널 안쪽이 웹과 다르다(docs/web-port-list.md).
+const AHEAD: [(&str, &str); 5] = [
+    ("way", "K1G"),
+    ("shapes-tunnel", "K1G"),
+    ("shapes-track", "K1G"),
+    ("shapes-land", "K1G"),
+    ("shapes-edges", "K1G"),
+];
+/// 목록에 적은 노선의 다른 값은 빼고 센다. 적어 둔 노선이 웹과 같으면 목록이 낡은 것이다.
+pub fn set_aside(name: &str, bad: &mut Vec<String>) {
+    for (_, line) in AHEAD.iter().filter(|(n, _)| *n == name) {
+        let before = bad.len();
+        bad.retain(|b| b.trim_end().split([' ', ':']).next().unwrap().trim_end_matches(['+', '-']) != *line);
+        println!("{name}: {line}은 웹보다 앞섬, 다른 곳 {}개", before - bad.len());
+        if before == bad.len() {
+            bad.push(format!("{line}: 앞선 목록에 있으나 웹과 같음"));
+        }
+    }
+}
 /// `port`의 값은 자료의 열과 같은 순서여야 한다. 객체의 열은 이름순이다.
 pub fn compare(name: &str, port: impl Fn(&Arc<Course>, &Value) -> Vec<Cell>) {
     let dir = folder();
@@ -189,6 +209,7 @@ pub fn compare(name: &str, port: impl Fn(&Arc<Course>, &Value) -> Vec<Cell>) {
         }
     }
     assert!(total > 0, "{name}: 비교한 값이 없음");
+    set_aside(name, &mut bad);
     println!("{name}: 값 {total}개, 다른 노선 {}개", bad.len());
     assert!(bad.is_empty(), "{name}\n{}", bad.join("\n"));
 }

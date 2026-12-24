@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 /// Line -> both ends on the map, both ends in the model, width.
 static NARROWED: LazyLock<HashMap<String, Vec<[f64; 9]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/cut-roads.json")).expect("cut roads"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/cut-roads.json")).expect("cut roads"));
 
 pub fn cut_roads(c: &Course, roads: &mut RoadNetwork) {
     for &[x, z, u, v, x1, z1, u1, v1, width] in NARROWED.get(&*c.line.code).into_iter().flatten() {

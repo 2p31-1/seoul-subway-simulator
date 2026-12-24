@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import db from '../public/data/seoul.json' with {type:'json'}
-import data from '../src/train/transfer-doors.json' with {type:'json'}
+import data from '../native/metal/src/port/data/transfer-doors.json' with {type:'json'}
 import {stock} from '../src/seoul/stock.ts'
 import {passenger,passengerPage,korailLed,gangwayLed,gangwayBoard} from '../src/train/lcd.ts'
 import {transferDoors} from '../src/train/passenger-transfer.ts'

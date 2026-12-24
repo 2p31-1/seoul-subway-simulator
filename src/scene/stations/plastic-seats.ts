@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {random,type Batch} from '../geometry.ts'
 import {canvasMap,type Surfaces} from '../materials.ts'
-import rows from '../../seoul/plastic-seats.json' with {type:'json'}
+import rows from '../../../native/metal/src/port/data/plastic-seats.json' with {type:'json'}
 
 // Moulded plastic seats in rings around island columns of lines 3 and 4. Colours were read from the
 // photographs listed in docs/seoul-line34-platforms.md. Sizes and the choice

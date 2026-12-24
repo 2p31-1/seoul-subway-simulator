@@ -553,7 +553,7 @@ fn repairs_give_the_same_picture_as_a_new_one() {
 fn whole_map_cost() {
     let read = |path: PathBuf| std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let root = PathBuf::from(std::env::var_os("START_REFERENCE").expect("START_REFERENCE 기준 폴더"));
-    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../../public");
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../assets");
     let catalog = Catalog::new(serde_json::from_slice(&read(root.join("catalog.json"))).unwrap());
     let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&read(public.join("data/seoul-map.json"))).unwrap();
     let window = Window { width: 1440., height: 900., scale: 2. };
