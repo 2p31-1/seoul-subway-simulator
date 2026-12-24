@@ -22,7 +22,7 @@ const MOVED: &[&str] = &[
 const SHUTTLE: &[Shared] = &[
     // 구로에서는 급행의 8·6번이 아니라 9·5번 선로에 선다. 그 갈림은 역 앞 530 m에서 시작한다.
     Shared::new("K1G", "K1", "신도림", "구로").beside(l1::fast).levels(l1::fast_levels).reach(500., -530.),
-    Shared::new("K1G", "K1S", "가산디지털단지", "금천구청").reach(600., 0.),
+    Shared::new("K1G", "K1S", "가산디지털단지", "금천구청").reach(600., 105.).taper(20.),
 ];
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
 pub fn moved(key: &str) -> bool {
