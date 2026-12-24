@@ -7,6 +7,7 @@ rails.json은 rails.py가 만든다. 완행 하행 선로를 따라 약 50 m마�
 한 줄은 `x z 가운데하행 가운데상행 완행상행`, 단위 m. `@`는 계통과 역 번호다.
 구로~구일은 급행이 완행 밑을 비껴 지나므로 가운데 두 값이 음수가 된다.
 용산~신도림은 여섯 선로다. 한 줄은 `x z 급행하행 급행상행 본선하행 본선상행 완행상행`이고 계통은 `6`으로 적는다.
+서울역~용산은 `N`이다. 한 줄은 `x z 본선하행 본선상행`이다.
 """
 import json
 import math
@@ -171,4 +172,7 @@ codes = [s['code'] if isinstance(s, dict) else s[0] for s in route['stops']]
 six = [points(legs) for _, legs in route['fast']] + [points(legs) for _, legs in routes['K1S']['limited']] + [points(route['back'])]
 rows = [(code, o, [nearest(p, o, t) for p in six]) for code, o, t in walk(route, codes, '135', '141', 0)]
 write(text, '6', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(5)], list)
+# 서울역~용산. 경부 본선은 서울 급행의 선로다. 지하 구간의 입구부터 나란하다.
+rows = [(code, o, [nearest(p, o, t) for p in six[2:4]]) for code, o, t in walk(route, codes, '133', '135', 700)]
+write(text, 'N', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(2)], list)
 open(target, 'w').write('\n'.join(text) + '\n')

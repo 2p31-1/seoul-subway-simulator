@@ -23,8 +23,8 @@ use std::sync::LazyLock;
 pub const MOVED: &[&str] = &[];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[];
-/// 줄기 위를 달리는 구간. 한 줄에 하나. 용산 북쪽의 급행 인상선과, 서울 급행이 달리는
-/// 서울역(지상)~용산은 줄기와 다른 선로다.
+/// 줄기 위를 달리는 구간. 한 줄에 하나. 용산 북쪽의 급행 인상선은
+/// 줄기와 다른 선로다. 서울 급행은 서울역(지상)을 떠나 지하 구간의 입구부터 줄기 옆을 달린다.
 pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "연천", "인천").only(&["경원 급행"]),
     Shared::new("K1", "K1", "연천", "남영").only(&["급행", "일반·급행선", "구로 착발"]).reach(160., NAMYEONG),
@@ -34,7 +34,7 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K1", "K1", "오류동", "인천").only(&["구로 착발"]).reach(400., 160.),
     Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD),
     Shared::new("K1S", "K1S", "연천", "신창").beside(rapid).only(&["급행", "경원 급행"]),
-    Shared::new("K1S", "K1", "용산", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(MAIN_THROAT, YARD),
+    Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, YARD),
     Shared::new("K1S", "K1S", "가산디지털단지", "신창").beside(limited).levels(south_main_levels).only(&["서울 급행"]).reach(1466., 160.),
     // 병점의 남쪽 분기기부터는 자기 선형이다. 역까지는 두 선형이 같은 OSM 선로다.
     Shared::new("K1D", "K1S", "의정부", "병점").beside(turnback).only(&["일반"]).reach(160., 20.),
@@ -82,7 +82,10 @@ const PITCH: f64 = 4.3;
 /// 용산에서 북쪽으로 잰 거리. 급행은 600 m에서 완행과 만나고(yongsan_north_yard.rs), 거기부터
 /// 완행 선로를 달린다. 본선의 표는 1100 m까지다.
 const EXPRESS_THROAT: f64 = 720.;
-const MAIN_THROAT: f64 = 1000.;
+/// 남영에서 1호선 지하 구간의 입구 앞까지. 경부 본선은 그 남쪽에서 완행과 나란하다.
+const PORTAL: f64 = 600.;
+/// 용산 북쪽 구내 모형의 끝(yongsan_north_yard.rs). 그 앞에서 표의 값으로 옮긴다.
+const NORTH_YARD: Pair = [-1250., -1100.];
 /// 남영에서 남쪽으로 잰 거리. 용산까지 1477 m이므로 위의 구간과 겹친다.
 const NAMYEONG: f64 = 820.;
 /// 거기서 OSM의 자리로 옮겨 가는 길이. 추정.
@@ -144,7 +147,9 @@ fn yard_end(c: &Course) -> f64 {
 fn beside(c: &Course, d: f64, which: usize) -> Pair {
     // 용산 북쪽의 분기(yongsan_north_yard.rs).
     if let Some(north) = yongsan_north_pairs(c, d) {
-        return north[which];
+        let out = past_yongsan(c, d).filter(|_| which == 1).map_or(1., |s| smoothstep(NORTH_YARD[0], NORTH_YARD[1], s));
+        let table = if out < 1. { namyeong(c, d) } else { None };
+        return table.map_or(north[which], |t| [0, 1].map(|i| mix(t[i], north[which][i], out)));
     }
     if let Some(mains) = south_mains(c, d).filter(|_| which == 1) {
         return mains;
@@ -223,6 +228,17 @@ pub fn trunk_of(c: &Course) -> Option<&Course> {
     }
     c.track.trunks.iter().find_map(|on| trunk_of(&on.course))
 }
+fn past_yongsan(c: &Course, d: f64) -> Option<f64> {
+    c.track.han.as_ref().filter(|_| c.line.code == "K1" && reference(c)).map(|h| (d - h.yongsan) * c.dir)
+}
+/// 지하 구간의 입구부터 용산의 구내 모형까지, 남영을 지나는 경부 본선이 완행 옆을 달리는 구간.
+fn north_ends(c: &Course) -> Option<Pair> {
+    let from = c.stations.iter().find(|s| s.stop.code == "134")?.d - PORTAL;
+    Some([from, c.track.han.as_ref().filter(|_| past_yongsan(c, from).is_some())?.yongsan + NORTH_YARD[1]])
+}
+fn north_mains(c: &Course, d: f64) -> Option<Pair> {
+    north_ends(c).filter(|[a, b]| d > *a && d < *b).map(|_| main_line(c, d))
+}
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
 fn south_mains(c: &Course, d: f64) -> Option<Pair> {
@@ -280,7 +296,7 @@ fn open_axes(c: &Course, d: f64) -> Option<[f64; 4]> {
         return Some(x);
     }
     let pairs = in_the_open(c, d).then(|| [fast(c, d), main_line(c, d)]);
-    let [[a, b], [e, f]] = pairs.or_else(|| Some([[0., gap_at(c, d)], south_mains(c, d).or_else(|| passing_mains(c, d)).or_else(|| links(c, d))?]))?;
+    let [[a, b], [e, f]] = pairs.or_else(|| Some([[0., gap_at(c, d)], south_mains(c, d).or_else(|| passing_mains(c, d)).or_else(|| links(c, d)).or_else(|| north_mains(c, d))?]))?;
     Some([a, b, e, f])
 }
 fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
@@ -292,6 +308,10 @@ fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
     }
     let y = c.frame(d).y;
     if let Some([a, b]) = south_main_levels(c, d) {
+        return Some([y, y + c.beside(d), a, b]);
+    }
+    if north_mains(c, d).is_some() {
+        let [a, b] = main_levels(c, d)?;
         return Some([y, y + c.beside(d), a, b]);
     }
     if passing_mains(c, d).or_else(|| links(c, d)).is_some() {
@@ -311,7 +331,7 @@ fn open_ends(c: &Course) -> Option<[f64; 2]> {
 /// 줄기의 구간을 나누는 자리.
 pub fn open_limits(c: &Course) -> Vec<f64> {
     if c.line.code != "K1S" || !reference(c) {
-        return open_ends(c).map_or(vec![], Vec::from);
+        return [open_ends(c), north_ends(c)].into_iter().flatten().flatten().collect();
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
@@ -333,10 +353,18 @@ fn south_levels(c: &Course, d: f64) -> Option<Pair> {
     let from = c.frame(yard_end(c)).y;
     (past > YARD).then(|| [elevation(&[[YARD, from, 0.], [345., 26.3, 0.], [600., 26.3, 0.]], past); 2])
 }
+/// 서울역(지상) 승강장 선로의 높이. 땅의 높이(height.json)이고 추정이다.
+const SEOUL_LEVEL: f64 = 29.69;
 /// 경부 본선은 대방의 북쪽에서 완행과 급행 밑을 지나 동쪽으로 옮긴다(daebang_profile.rs).
 fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
     let (noryangjin, daebang, singil) = (at("136")?, at("137")?, at("138")?);
+    // 서울역(지상)에서 남영까지 내려온다. 두 역 사이의 높이는 추정이다.
+    let (seoul, namyeong) = (at("133")?, at("134")?);
+    if d < namyeong {
+        let level = c.frame(namyeong).y;
+        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong, level, 0.]], d); 2]);
+    }
     let from = noryangjin + 460.;
     if d <= from || d >= singil {
         return None;
@@ -424,6 +452,11 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
     }
     struct Six(Vec<Row<5>>);
     read(&c.memo.peek(|| Six(project(c, "6"))).0, d)
+}
+/// 남영 앞뒤의 경부 본선 하행과 상행.
+fn namyeong(c: &Course, d: f64) -> Option<Pair> {
+    struct North(Vec<Row<2>>);
+    read(&c.memo.peek(|| North(project(c, "N"))).0, d)
 }
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
 fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
@@ -571,7 +604,7 @@ mod tests {
         for part in DATA.iter() {
             *parts.entry(part.name).or_default() += part.rows.len();
             // 구로~구일의 급행은 완행 밑을 비껴 지난다.
-            for row in part.rows.iter().filter(|_| part.name != "6" && (part.name, part.code) != ("K1", "141")) {
+            for row in part.rows.iter().filter(|_| !matches!(part.name, "6" | "N") && (part.name, part.code) != ("K1", "141")) {
                 let [_, _, a, b, up] = row[..] else { panic!("{} {}", part.name, part.code) };
                 assert!(a > 3.99 && b - a > 3.99 && up - b > 3.99, "{} {}: {row:?}", part.name, part.code);
             }
