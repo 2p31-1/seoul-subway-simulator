@@ -381,6 +381,16 @@ impl Meets {
         }
         Meeting { junctions, stops }
     }
+    /// `meeting(way).junctions[n]`에서 왼쪽과 오른쪽으로 뻗는 가장 넓은 길.
+    pub fn sides(&self, way: u32, n: usize) -> [Option<u32>; 2] {
+        let r = &self.ways[way as usize];
+        let zones = self.zones(way);
+        [-1., 1.].map(|side| {
+            let reaches = |o: &u32| [false, true].iter().any(|e| r.local(self.ways[*o as usize].end(*e))[1] * side > r.width * 0.3);
+            let rank = |o: &u32| (self.ways[*o as usize].width, self.ways[*o as usize].id);
+            zones[n].others.iter().copied().filter(reaches).max_by(|a, b| rank(a).partial_cmp(&rank(b)).unwrap())
+        })
+    }
     /// 옆자리 `low..high`가 다른 도로의 포장에 덮이는 구간. 연석, 보도, 가장자리 선은 여기서 끊긴다.
     pub fn openings(&self, way: u32, low: f64, high: f64) -> Vec<[f64; 2]> {
         let r = &self.ways[way as usize];

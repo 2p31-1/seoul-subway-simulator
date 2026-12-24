@@ -152,6 +152,7 @@ pub mod road_network;
 pub mod road_over;
 pub mod road_rail;
 pub mod road_signs;
+pub mod sign_sizes;
 pub mod road_survey;
 pub mod split_side;
 pub mod road_traffic;

@@ -2195,6 +2195,15 @@
 {"id": "l2w-sa-w", "route": "K2", "station": "사당", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 55, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "사당 승강장 넓은 초록 띠"},
 {"id": "l2w-sin-w", "route": "K2", "station": "신촌", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 35, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "신촌 승강장 벽돌 붙임기둥"},
 {"id": "l2w-jm-w", "route": "K2", "station": "잠실", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 55, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "잠실 승강장 연두 벽돌과 분홍·초록 띠"},
-{"id": "l2w-cj-c", "route": "K2", "station": "충정로", "view": "free", "dir": 1, "spot": [-45, -3.6, 2.75], "yaw": -30, "pitch": 0, "tags": ["tunnel", "station", "platform"], "note": "충정로 승강장 기둥 띠와 의자"}
+{"id": "l2w-cj-c", "route": "K2", "station": "충정로", "view": "free", "dir": 1, "spot": [-45, -3.6, 2.75], "yaw": -30, "pitch": 0, "tags": ["tunnel", "station", "platform"], "note": "충정로 승강장 기둥 띠와 의자"},
+{"id": "gallery-300-window", "route": "Kc", "dir": 1, "station": "한남", "offset": 300, "speed": 0, "yaw": -65, "tags": ["cab", "roads", "gallery"], "note": "한남 +300 m 북쪽 차창: 2층 도로"},
+{"id": "gallery-600-window", "route": "Kc", "dir": 1, "station": "한남", "offset": 600, "speed": 0, "yaw": -65, "tags": ["cab", "roads", "gallery"], "note": "한남 +600 m 북쪽 차창: 2층 도로"},
+{"id": "gallery-900-window", "route": "Kc", "dir": 1, "station": "한남", "offset": 900, "speed": 0, "yaw": -65, "tags": ["cab", "roads", "gallery"], "note": "한남 +900 m 북쪽 차창: 2층 도로"},
+{"id": "gallery-air", "route": "Kc", "dir": 1, "station": "한남", "view": "free", "world": [3215.0, 58.0, 3590.0, 3150.0, 18.0, 3545.0], "fov": 60, "tags": ["roads", "gallery"], "note": "한남~옥수 2층 도로를 강 쪽 하늘에서"},
+{"id": "gallery-east-air", "route": "Kc", "dir": 1, "station": "옥수", "view": "free", "world": [3420.0, 55.0, 3220.0, 3350.0, 17.0, 3140.0], "fov": 60, "tags": ["roads", "gallery"], "note": "2층 도로의 옥수 쪽 끝"},
+{"id": "sign-sindorim", "route": "K2", "dir": 1, "station": "신도림", "view": "free", "world": [-7444.1, 20.4, 5669.7, -7462.9, 22.5, 5660.4], "fov": 50, "tags": ["roads", "signs"], "note": "도림로 도로명판"},
+{"id": "sign-hoegi", "route": "K1", "dir": 1, "station": "회기", "view": "free", "world": [6678.9, 34.8, -2445.1, 6689.5, 37.3, -2461.1], "fov": 50, "tags": ["roads", "signs"], "note": "왕산로 도로명판"},
+{"id": "sign-donong", "route": "Kc", "dir": 1, "station": "도농", "view": "free", "world": [17126.2, 46.0, -5180.5, 17133.1, 47.1, -5161.7], "fov": 50, "tags": ["roads", "signs"], "note": "다산지금로 도로명판"},
+{"id": "sign-narrow", "route": "K1", "dir": 1, "station": "부개", "view": "free", "world": [-21989.6, 34.1, 8908.5, -21990.1, 35.3, 8887.1], "fov": 50, "tags": ["roads", "signs"], "note": "장제로 도로명판"}
 ]
 }
