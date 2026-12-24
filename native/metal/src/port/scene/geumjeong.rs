@@ -7,7 +7,7 @@ use super::station_survey::station_survey;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 const WIDTH: f64 = 7.5;
 const RUN: f64 = 134.;
@@ -101,6 +101,44 @@ pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
     }
     let t = 1. - smoothstep(145., 204., (d - st.d).abs());
     y + (h - 0.593 - y) * t
+}
+
+/// 경부선이 4호선 옆을 지나는 구간의 [z, 레일 높이]. 1호선 열차가 달리는 선형(`K1S`)의
+/// 높이를 옮긴 것이라, 4호선에서 보아도 1호선을 탈 때와 같은 높이에 있다. 그 높이 자체는 추정이다.
+const GYEONGBU: [[f64; 2]; 21] = [
+    [20303., 38.83],
+    [20341., 38.62],
+    [20490., 37.57],
+    [20621., 36.51],
+    [20683., 36.11],
+    [20745., 36.49],
+    [20807., 37.42],
+    [20936., 39.28],
+    [21007., 40.06],
+    [21080., 40.26],
+    [21229., 41.07],
+    [21303., 41.47],
+    [21378., 41.79],
+    [21603., 41.8],
+    [21715., 41.99],
+    [22126., 42.91],
+    [22314., 43.32],
+    [22426., 43.5],
+    [22538., 44.02],
+    [22651., 44.76],
+    [22729., 45.26],
+];
+/// 4호선에서 보는 경부선의 레일 높이와, 그 높이를 따르는 몫(구간의 두 끝에서 0). 4호선은 북쪽에서
+/// 그 밑으로, 남쪽에서 고가로 그 위를 지나므로 4호선의 높이를 따르면 안 된다.
+pub fn gyeongbu_rail(c: &Course, x: f64, z: f64) -> Option<(f64, f64)> {
+    let last = GYEONGBU.len() - 1;
+    if c.line.code != "K4" || !(-3800. ..-2560.).contains(&x) || z <= GYEONGBU[0][0] || z >= GYEONGBU[last][0] {
+        return None;
+    }
+    let i = GYEONGBU[1..last].iter().filter(|p| p[0] <= z).count();
+    let ([a, p], [b, q]) = (GYEONGBU[i], GYEONGBU[i + 1]);
+    let end = js::min(z - GYEONGBU[0][0], GYEONGBU[last][0] - z);
+    Some((mix(p, q, (z - a) / (b - a)), smoothstep(0., 60., end)))
 }
 
 // Line 1 has the two through tracks between its own. They run into its

@@ -1013,8 +1013,10 @@ impl SeoulLand {
                 return None;
             }
         }
-        // The other tracks pass over or under the player's at Daebang.
-        let apart = daebang_rail(c, cx, cz).is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
+        // The other tracks pass over or under the player's at Daebang and on
+        // both sides of Geumjeong.
+        let other = daebang_rail(c, cx, cz).or_else(|| super::geumjeong::gyeongbu_rail(c, cx, cz).map(|(rail, _)| rail));
+        let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
         if length < 0.4
             || lead.is_none() && !apart && !wide && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
         {
