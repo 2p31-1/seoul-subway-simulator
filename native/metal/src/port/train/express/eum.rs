@@ -36,6 +36,8 @@ const CREASE: f64 = 3.18;
 /// 창: 가운데 높이, 반너비, 반높이, 모서리.
 const PANE: [f64; 4] = [2.345, 0.265, 0.285, 0.115];
 /// 승강문: 가운데 높이, 반너비, 반높이, 모서리.
+/// 객실 쪽 창 둘레. 유리보다 넓고 네모지며, 창 위의 등 바로 밑까지 온다.
+const RECESS: [f64; 4] = [2.385, 0.345, 0.375, 0.075];
 const DOOR: [f64; 4] = [2.325, 0.55, 1.085, 0.17];
 const DOOR_WINDOW: [f64; 4] = [2.43, 0.30, 0.435, 0.30];
 const INNER: f64 = 1.43;
@@ -1466,9 +1468,11 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     m.fill(lit, cloth, &top_at(0.455), &rounded(0., -0.04, wide * 1.94 * 0.8, 0.40, 0.07, 2.));
     // 머리 양옆의 날개, 머리 받침과 흰 덮개
     for s in SIDES {
-        let wing = |y: f64, k: f64| -> Vec<V> { rounded(s * wide * 0.78, 0.27, 0.075 * k, 0.15 * k, 0.03 * k, 1.).into_iter().map(|[x, z]| [x, y, z + (y - 1.) * 0.2]).collect() };
-        let rings = [wing(0.90, 0.3), wing(0.97, 0.95), wing(1.14, 0.95), wing(1.19, 0.4)];
-        rings.windows(2).for_each(|k| m.loft(lit, cloth, &k[1], &k[0], true));
+        let wing = |y: f64, k: f64| -> Vec<V> {
+            span(0., 2. * js::PI, 7).into_iter().map(|a| [s * wide * 0.80 + 0.040 * k * js::cos(a), y, 0.275 + (y - 1.) * 0.2 + 0.080 * k * js::sin(a)]).collect()
+        };
+        let rings = [wing(0.86, 0.05), wing(0.95, 0.80), wing(1.05, 1.), wing(1.15, 0.90), wing(1.20, 0.05)];
+        super::parts::skin(&m, lit, cloth, &rings, |p| [s * wide * 0.80, 1.04, 0.275 + (p[1] - 1.) * 0.2]);
     }
     if superior {
         m.rod(lit, tint(cloth, 0.93), [-wide * 0.62, 1.07, 0.285], [wide * 0.62, 1.07, 0.285], 0.062, 14., 0.062, true);
@@ -1524,10 +1528,11 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
             lip([s * w, 0.68], [s * w * 0.88, 0.62]);
         }
         lip([-w * 0.72, 0.88], [w * 0.72, 0.88]);
-        panel(rgb(0x3a3b3d), indoor(0.36), 0.088, 0.735, 0.855, 0.014);
-        panel(rgb(0xb9b9b4), indoor(0.40), 0.030, 0.815, 0.835, 0.016);
-        panel(rgb(0xb87a3a), indoor(0.40), 0.050, 0.755, 0.765, 0.016);
-        panel(tint(shell, 0.55), indoor(0.32), w * 0.86, 0.672, 0.695, 0.013);
+        panel(rgb(0x3a3b3d), indoor(0.36), 0.108, 0.735, 0.830, 0.014);
+        for (y, c) in [(0.812, 0x9c9c98), (0.780, 0x9c9c98), (0.755, 0x9a6a3c)] {
+            panel(rgb(c), indoor(0.36), 0.060, y - 0.003, y + 0.003, 0.016);
+        }
+        panel(tint(shell, 0.68), indoor(0.32), w * 0.86, 0.672, 0.695, 0.013);
         m.box_(lit, tint(shell, 0.93), behind(0., 0.445, 0.030), [wide * 1.72, 0.18, 0.035]);
         for y in [0.415, 0.475] {
             m.box_(lit, tint(shell, 0.78), behind(0., y, 0.050), [wide * 1.15, 0.010, 0.006]);
@@ -1578,8 +1583,7 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
     for s in SIDES {
         // 창이 뚫린 벽
         let at = |z: f64, y: f64| [s * (INNER - 0.05 * js::max(0., y - 2.6)), y, z];
-        let hole = [PANE[0] + 0.01, PANE[1] - 0.02, PANE[2] - 0.02, PANE[3]];
-        let ys = sorted([FLOOR, 1.62, 1.66, 2.05, 2.92].into_iter().chain(heights(hole, 4)).chain([hole[0]]).collect());
+        let ys = sorted([FLOOR, 1.62, 1.66, 2.05, 2.92].into_iter().chain(heights(RECESS, 3)).chain([RECESS[0]]).collect());
         let paint = |y: f64| if y < 1.62 { if superior && stock.dragon { rgb(0x7c2a34) } else { PLINTH } } else if y < 1.66 { SILVER } else { IVORY };
         let inward = |z: f64, y: f64, h: f64| { let p = at(z, y); [p[0] - s * h, p[1], p[2]] };
         let strip = |a: f64, b: f64, hole_at: Option<f64>| {
@@ -1590,7 +1594,7 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
                     None => quad([a, b, b, a]),
                     Some(c) => {
                         let e = (k[1] - k[0]) * 1e-3;
-                        let (p, q) = (reach(hole, k[0] + e), reach(hole, k[1] - e));
+                        let (p, q) = (reach(RECESS, k[0] + e), reach(RECESS, k[1] - e));
                         if p < 1e-6 && q < 1e-6 {
                             quad([a, b, b, a]);
                         } else {
@@ -1610,25 +1614,31 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
             cursor = z + 0.42;
         }
         strip(cursor, z1, None);
-        for z in &sorted_windows {
-            // 창틀의 깊이와 가리개
-            let path = outline(hole, *z, 4.);
-            for k in path.windows(2) {
-                let p = |[z, y]: [f64; 2], x: f64| [s * x, y, z];
-                m.quad(indoor(0.38), rgb(0xc9c4b8), at(k[0][0], k[0][1]), at(k[1][0], k[1][1]), p(k[1], 1.525), p(k[0], 1.525), None, None, None);
+        for (i, z) in sorted_windows.iter().enumerate() {
+            if i % 2 == 0 {
+                let e = z - 0.49;
+                m.quad(lit, rgb(0x8f8b81), inward(e - 0.002, 1.66, 0.002), inward(e + 0.002, 1.66, 0.002), inward(e + 0.002, 2.915, 0.002), inward(e - 0.002, 2.915, 0.002), None, None, None);
             }
+            // 창틀의 깊이와 가리개
+            let (wide, deep) = (outline(RECESS, *z, 3.), outline(PANE, *z, 3.));
+            for (k, q) in wide.windows(2).zip(deep.windows(2)) {
+                let p = |[z, y]: [f64; 2]| [s * 1.525, y, z];
+                m.quad(indoor(0.42), rgb(0xd2cdc1), at(k[0][0], k[0][1]), at(k[1][0], k[1][1]), p(q[1]), p(q[0]), None, None, None);
+            }
+            // 창마다 따로 켜지는 등과, 한 칸 걸러 있는 벽판의 이음
+            along(s, rgb(0xfff1d8), indoor(3.0), [1.408, 2.920], [1.332, 2.930], [z - 0.37, z + 0.37]);
             let drop = chance();
             if drop > 0.62 {
-                let y = if drop > 0.9 { 2.16 } else { mix(2.70, 2.42, (drop - 0.62) / 0.28) };
-                m.quad(indoor(0.42), rgb(0xcac6ba), [s * 1.47, 2.80, z - 0.33], [s * 1.47, 2.80, z + 0.33], [s * 1.47, y, z + 0.33], [s * 1.47, y, z - 0.33], None, None, None);
-                m.box_(indoor(0.36), SILVER, [s * 1.47, y, *z], [0.014, 0.020, 0.66]);
+                let y = if drop > 0.9 { 2.16 } else { mix(2.62, 2.40, (drop - 0.62) / 0.28) };
+                m.quad(indoor(0.42), rgb(0xcac6ba), [s * 1.48, 2.68, z - 0.285], [s * 1.48, 2.68, z + 0.285], [s * 1.48, y, z + 0.285], [s * 1.48, y, z - 0.285], None, None, None);
+                m.box_(indoor(0.36), SILVER, [s * 1.48, y, *z], [0.014, 0.020, 0.57]);
             }
             // 창 사이의 옷걸이, 콘센트
             m.box_(indoor(0.44), rgb(0xeeeae0), inward(z + 0.47, 2.60, 0.012), [0.022, 0.09, 0.022]);
             m.box_(indoor(0.30), rgb(0x2a2c2e), inward(z + 0.47, 1.74, 0.006), [0.012, 0.07, 0.11]);
         }
         // 창 위의 등, 선반의 옆면과 밑, 비치는 푸른 유리, 선반 위의 벽과 등
-        along(s, rgb(0xfff1d8), indoor(3.0), [1.41, 2.925], [1.33, 2.935], [z0, z1]);
+        along(s, rgb(0xd8d3c6), indoor(0.62), [1.41, 2.925], [1.33, 2.935], [z0, z1]);
         along(s, rgb(0xb4b0a5), indoor(0.44), [1.33, 2.935], [1.02, 3.045], [z0, z1]);
         along(s, rgb(0xc4d6c6), indoor(0.62), [1.02, 3.045], [0.80, 3.075], [z0, z1]);
         for k in 1..js::floor((z1 - z0) / 1.96) as usize {
@@ -1867,17 +1877,38 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         sheet(m, dim, wall, &side, &part(rear, back), &|_| 1.5, &ceil, 3, -0.07);
         sheet(m, dim, wall, &side, &part(front, rear), &|_| 1.5, &quarter(0), 3, -0.07);
         sheet(m, dim, wall, &side, &part(front, rear), &quarter(1), &ceil, 1, -0.07);
+        // 옆창의 둘레: 겉판과 내장판 사이
+        for k in 0..2 {
+            let edge: Vec<[f64; 2]> = part(front, rear).into_iter().map(|d| [d, quarter(k)(d)]).collect();
+            reveal(m, dim, rgb(0x24272b), &side, &edge, 0.075);
+        }
+        // 운전대 옆과 앞의 바닥은 좁아지는 몸을 따라간다.
+        let floor = span(1.56, 3.62, 8);
+        for k in floor.windows(2) {
+            let w = |d: f64| s * (stock.x(d, CAB_FLOOR) - 0.03);
+            m.quad(dim, rgb(0x2b2d30), [0., CAB_FLOOR - 0.004, z(k[0])], [0., CAB_FLOOR - 0.004, z(k[1])], [w(k[1]), CAB_FLOOR - 0.004, z(k[1])], [w(k[0]), CAB_FLOOR - 0.004, z(k[0])], None, None, None);
+        }
         // 옆창 앞 모서리의 안쪽 기둥: 두 내장판이 만나는 틈을 덮는다.
         sheet(m, dim, wall, &side, &[front - 0.30, front - 0.12, front + 0.04], &|_| 1.9, &|d| stock.yc(d) + 0.03, 8, -0.085);
         let deck = stock.deck();
         let top = |d: f64, x: f64| { let p = deck(d, x); [s * p[0], p[1], p[2]] };
         let [a, b] = stock.screen;
         let over = |d: f64| stock.x(d, stock.yc(d)) - 0.02;
-        sheet(m, dim, wall, &top, &span(b, back, 10), &|_| 0., &over, 6, -0.07);
-        sheet(m, dim, wall, &top, &span(a, b, 10), &|d| windscreen(stock, d) + 0.02, &over, 3, -0.07);
-        sheet(m, dim, rgb(0x1b1d20), &top, &span(a - 0.42, a - 0.01, 3), &|_| 0., &over, 4, -0.05);
+        sheet(m, dim, wall, &top, &span(b, back, 14), &|_| 0., &over, 9, -0.09);
+        sheet(m, dim, wall, &top, &span(a, b, 10), &|d| windscreen(stock, d) + 0.02, &over, 4, -0.09);
+        sheet(m, dim, rgb(0x1b1d20), &top, &span(1.61, a - 0.01, 4), &|_| 0., &over, 4, -0.055);
         // 햇빛 가리개
         sheet(m, indoor(0.26), rgb(0x55585c), &top, &span(b - 0.24, b - 0.04, 3), &|_| 0.03, &|d| windscreen(stock, d) - 0.10, 3, -0.10);
+    }
+    // 발 앞의 검은 칸막이: 코 안쪽을 가린다.
+    {
+        let d = 1.58;
+        let (low, high) = (CAB_FLOOR - 0.01, stock.yc(d));
+        let deck = stock.deck();
+        let mut half: Vec<UV> = span(low, high, 4).into_iter().map(|y| [stock.x(d, y) - 0.02, y]).collect();
+        half.extend([0.75, 0.5, 0.25, 0.].map(|k| { let p = deck(d, k * stock.x(d, high)); [p[0], p[1] - 0.03] }));
+        let whole: Vec<UV> = half.iter().copied().chain(half.iter().rev().skip(1).map(|p| [-p[0], p[1]])).collect();
+        m.fill(dim, rgb(0x1b1d20), &flat_at(z(d)), &whole);
     }
     // 뒷벽: 오른쪽으로 치우친 나무빛 문과, 그 옆의 장비판
     m.box_(dim, rgb(0xc79d66), [0.33, 2.42, z(back)], [0.66, 1.80, 0.045]);
