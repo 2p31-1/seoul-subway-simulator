@@ -628,6 +628,16 @@ pub fn trim_grass(model: &mut Model) {
         draw.range = draw.sphere.map(|s| Range { center: s.center, near: 0., far: 115., hysteresis: 0.1 });
     }
 }
+/// The same clump at a point of the map.
+pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, turn: f64) {
+    if !b.kit.has(BLADE) {
+        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
+    }
+    let width = 0.25 + height * 1.5;
+    let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), turn);
+    let shade = tint(if tone < 0.2 { 0xad9054 } else { 0x73813b }, 0.7 + 0.45 * tone);
+    b.add(&TUFT, BLADE, Matrix4::new().compose(v3(x, y - 0.025, z), turn, v3(width, height, width)), shade);
+}
 pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
     if !b.kit.has(BLADE) {
         b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });

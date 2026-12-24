@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import osmium
 
-data=Path('public/data')
+data=Path('native/assets/data')
 network=json.loads((data/'seoul.json').read_text())
 def cell(p):
     return int(p.real//250),int(p.imag//250)

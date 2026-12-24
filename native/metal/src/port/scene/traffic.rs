@@ -193,7 +193,7 @@ impl Traffic {
             None => c.place(p, siding_at(c, p) * c.layout_sign(p), 0.),
         };
         for car in 0..self.cars {
-            let at = center + c.half_train - (car as f64 + 0.5) * c.length_of_car;
+            let at = c.car(center, car as f64);
             if (at - station.d).abs() >= station.half + 150. {
                 continue;
             }
@@ -383,7 +383,7 @@ mod tests {
     }
     #[test]
     fn same_as_web() {
-        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let file = |name: &str| std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
         let net = seoul_network(&db);
         // The comparison means nothing unless trains do meet and overtake.

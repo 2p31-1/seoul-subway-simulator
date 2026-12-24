@@ -46,7 +46,7 @@ struct Lists<'a> {
     glaze: HashMap<&'a str, Vec<&'a str>>,
 }
 static LISTS: LazyLock<Lists<'static>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/exit-form.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../../data/exit-form.json")).unwrap());
 
 /// Side as one walks in. The local +u is on the left.
 #[derive(Clone, Copy, PartialEq, Deserialize)]

@@ -420,10 +420,10 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         let mut positions: Vec<f64> = vec![];
         let active = st.platform.as_ref().is_some_and(|p| *p == (i + 1).to_string());
         for j in js::range(0., t.count) {
-            let centre = road.centre + half - (j + 0.5) * t.length;
+            let centre = c.car(road.centre, j);
             let body = Some(c.coach(centre));
             for &dz in &t.doors {
-                let d = centre - dz;
+                let d = c.shift(centre, -dz);
                 positions.push(d);
                 if !active {
                     continue;

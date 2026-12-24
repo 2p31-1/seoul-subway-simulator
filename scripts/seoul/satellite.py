@@ -10,7 +10,7 @@ from PIL import Image
 import tifffile
 cache=Path('.cache/geo')
 cache.mkdir(parents=True,exist_ok=True)
-db=json.load(open('public/data/seoul.json'))
+db=json.load(open('native/assets/data/seoul.json'))
 size=4096
 tiles=set()
 for r in db.values():
@@ -51,7 +51,7 @@ def terrain():
         a=data[int(u),int(v)][int(v%1*256),int(u%1*256)]
         result[p]=round(a[0]*256+a[1]-32768+a[2]/256)
     out={f'{a},{b}':[result[a*64+x,b*64+y] for y in range(65) for x in range(65)] for a,b in tiles}
-    Path('public/data/seoul-dem.bin').write_bytes(gzip.compress(json.dumps(out,separators=(',',':')).encode(),mtime=0))
+    Path('native/assets/data/seoul-dem.bin').write_bytes(gzip.compress(json.dumps(out,separators=(',',':')).encode(),mtime=0))
     print(len(data),'terrain sources',len(tiles),'tiles')
 
 def imagery():
@@ -93,7 +93,7 @@ def imagery():
             f.write(part.read_bytes())
     with concurrent.futures.ThreadPoolExecutor(12) as pool:
         list(pool.map(copy,pending))
-    output=Path('public/data/satellite')
+    output=Path('native/assets/data/satellite')
     output.mkdir(exist_ok=True)
     datasets=[rio.open(p) for p in sources]
     for a,b in sorted(tiles):
@@ -120,7 +120,7 @@ def imagery():
 def cover():
     # 16 m cells. ESA WorldCover 2021 v200 uses 10 m pixels in WGS84.
     # Sample the modal class of nine subpoints to avoid isolated tree rows
-    # turning a whole field into a forest. See public/licenses/seoul.md.
+    # turning a whole field into a forest. See native/assets/licenses/seoul.md.
     source=cache/'worldcover.tif'
     if not source.exists() or source.stat().st_size!=87371384:
         fetch('https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif',source)
@@ -141,7 +141,7 @@ def cover():
             out[f'{i},{j}']=np.argmax(votes,axis=0).astype('uint8').tobytes()
     names=json.dumps(list(out),separators=(',',':')).encode()
     payload=len(names).to_bytes(4,'little')+names+b''.join(out.values())
-    Path('public/data/seoul-cover.bin').write_bytes(gzip.compress(payload,mtime=0))
+    Path('native/assets/data/seoul-cover.bin').write_bytes(gzip.compress(payload,mtime=0))
     print(len(out),'land cover tiles')
 
 if __name__=='__main__':

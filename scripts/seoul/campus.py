@@ -19,7 +19,7 @@ for w in ways(('amenity','university'),('amenity','college')):
     if polygon.area<9000:continue
     polys.append(polygon)
     names.append(w.tags.get('name',''))
-db=json.load(open('public/data/seoul.json'))
+db=json.load(open('native/assets/data/seoul.json'))
 from math import floor
 cell=lambda x,z:(floor(x/250),floor(z/250))
 route={cell(x,z) for r in db.values() for leg in r['forward'] for x,z in leg}
@@ -55,4 +55,4 @@ for w in ways(*(('highway',t) for t in types)):
     except ValueError:pass
     data.append([w.id,kind,width,*[int(v) for p in line.simplify(.6).coords for v in p]])
 print(len(data))
-Path('public/data/seoul-campus.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
+Path('native/assets/data/seoul-campus.json').write_text(json.dumps(data,separators=(',',':'))+'\n')

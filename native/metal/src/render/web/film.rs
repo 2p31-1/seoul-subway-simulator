@@ -1,8 +1,9 @@
 //! 웹 `src/scene/post.ts`의 `Film`. 셰이더 원문은 빌드 때 그 파일에서 가져온다.
 use super::{
     gate::Gate,
+    gloss::{Gloss, Lens},
     gpu::{Fill, Gpu, Shape, Values, firm},
-    program::{LIBRARY, Params},
+    program::{FILM, Params},
     scn::Frame,
 };
 use wgpu as g;
@@ -15,7 +16,9 @@ pub struct Film {
     pub size: [u32; 2],
     /// 화면에 보이는 크기. 다르면 브라우저가 캔버스를 늘리듯 부호화된 값을 선형 보간한다.
     pub shown: [u32; 2],
-    stretch: Option<(g::Texture, g::RenderPipeline)>,
+    /// 화면보다 작게 그릴 때의 그림.
+    small: Option<g::Texture>,
+    stretch: g::RenderPipeline,
     pub samples: u32,
     pub colour: g::TextureView,
     pub depth: g::TextureView,
@@ -27,12 +30,15 @@ pub struct Film {
     occlusion: g::TextureView,
     pub output: g::Texture,
     resolve: g::RenderPipeline,
+    /// 높은 화질에서만 있다.
+    gloss: Option<Gloss>,
     linear: g::Sampler,
     nearest: g::Sampler,
 }
 
 impl Film {
-    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32) -> Self {
+    /// `old`는 크기가 바뀌기 전의 것이다. 거기 있는 파이프라인을 다시 써 화면이 멈추지 않게 한다.
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32, old: Option<&Self>) -> Self {
         let texture = |w: u32, h: u32, format, samples| {
             device.create_texture(&g::TextureDescriptor {
                 label: Some("film"),
@@ -61,6 +67,7 @@ impl Film {
         };
         let [w, h] = size;
         let view = |w, h, format, samples| texture(w, h, format, samples).create_view(&Default::default());
+        let resolve = || {
         let module = device.create_shader_module(g::ShaderModuleDescriptor {
             label: Some("depth resolve"),
             // WebGL의 깊이 블릿처럼 첫 표본을 고른다.
@@ -82,7 +89,7 @@ impl Film {
                 .into(),
             ),
         });
-        let resolve = firm(device, gate, "depth resolve", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        firm(device, gate, "depth resolve", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
             label: Some("depth resolve"),
             layout: None,
             vertex: g::VertexState {
@@ -102,8 +109,9 @@ impl Film {
             }),
             multiview_mask: None,
             cache: None,
-        }));
-        let stretch = (shown != size).then(|| {
+        }))
+        };
+        let stretch = || {
             let module = device.create_shader_module(g::ShaderModuleDescriptor {
                 label: Some("stretch"),
                 source: g::ShaderSource::Wgsl(
@@ -120,7 +128,7 @@ impl Film {
                     .into(),
                 ),
             });
-            let pipeline = firm(device, gate, "stretch", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            firm(device, gate, "stretch", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some("stretch"),
                 layout: None,
                 vertex: g::VertexState {
@@ -140,9 +148,8 @@ impl Film {
                 }),
                 multiview_mask: None,
                 cache: None,
-            }));
-            (texture(w, h, g::TextureFormat::Rgba8Unorm, 1), pipeline)
-        });
+            }))
+        };
         let scene = texture(w, h, HDR, 1);
         let sampler = |filter| {
             device.create_sampler(&g::SamplerDescriptor {
@@ -154,7 +161,8 @@ impl Film {
         Self {
             size,
             shown,
-            stretch,
+            small: (shown != size).then(|| texture(w, h, g::TextureFormat::Rgba8Unorm, 1)),
+            stretch: old.map_or_else(stretch, |f| f.stretch.clone()),
             samples,
             colour: if samples > 1 {
                 view(w, h, HDR, samples)
@@ -168,13 +176,14 @@ impl Film {
             glow: std::array::from_fn(|_| view(w >> 2, h >> 2, HDR, 1)),
             occlusion: view(w, h, g::TextureFormat::Rg16Float, 1),
             output: texture(shown[0], shown[1], g::TextureFormat::Rgba8Unorm, 1),
-            resolve,
+            resolve: old.filter(|f| f.samples == samples).map_or_else(resolve, |f| f.resolve.clone()),
+            gloss: (samples > 1).then(|| Gloss::new(device, gate, size, old.and_then(|f| f.gloss.as_ref()))),
             linear: sampler(g::FilterMode::Linear),
             nearest: sampler(g::FilterMode::Nearest),
         }
     }
 
-    pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64) {
+    pub fn develop(&self, gpu: &mut Gpu, encoder: &mut g::CommandEncoder, frame: &Frame, near: f64, far: f64, shine: Option<&Lens>) {
         let (w, h) = (self.size[0] as f64, self.size[1] as f64);
         let run = |gpu: &mut Gpu,
                        encoder: &mut g::CommandEncoder,
@@ -185,7 +194,7 @@ impl Film {
                        format| {
             let params = Params::film(name);
             let shader = gpu
-                .shader(&params, "", 0, &LIBRARY.film[name])
+                .shader(&params, "", 0, &FILM[name])
                 .unwrap_or_else(|e| panic!("{e}"));
             let values: Values = values.iter().map(|(k, v)| (k.to_string(), v.to_vec())).collect();
             gpu.fill(
@@ -201,38 +210,6 @@ impl Film {
                 },
             );
         };
-        let pixel = [1. / w, 1. / h];
-        let [a, b] = &self.glow;
-        let small = [((self.size[0] >> 2).max(1)) as f64, ((self.size[1] >> 2).max(1)) as f64];
-        run(
-            gpu,
-            encoder,
-            "bright",
-            &[("pixel", &pixel)],
-            &[("inputFrame", &self.scene, &self.linear)],
-            a,
-            HDR,
-        );
-        for k in if frame.high { &[0.8, 2.4][..] } else { &[1.5] } {
-            run(
-                gpu,
-                encoder,
-                "blur",
-                &[("delta", &[k / small[0], 0.])],
-                &[("inputFrame", a, &self.linear)],
-                b,
-                HDR,
-            );
-            run(
-                gpu,
-                encoder,
-                "blur",
-                &[("delta", &[0., k / small[1]])],
-                &[("inputFrame", b, &self.linear)],
-                a,
-                HDR,
-            );
-        }
         if frame.high {
             let source = gpu.device.create_bind_group(&g::BindGroupDescriptor {
                 label: None,
@@ -260,6 +237,48 @@ impl Film {
                 pass.set_bind_group(0, &source, &[]);
                 pass.draw(0..3, 0..1);
             }
+        }
+        // 광택 있는 재질이 보일 때만 비친 것을 더한다.
+        let scene = match (&self.gloss, shine) {
+            (Some(gloss), Some(lens)) if frame.high => {
+                gloss.draw(gpu, encoder, &self.scene, &self.flat_depth, self.size, lens);
+                &gloss.scene
+            }
+            _ => &self.scene,
+        };
+        let pixel = [1. / w, 1. / h];
+        let [a, b] = &self.glow;
+        let small = [((self.size[0] >> 2).max(1)) as f64, ((self.size[1] >> 2).max(1)) as f64];
+        run(
+            gpu,
+            encoder,
+            "bright",
+            &[("pixel", &pixel)],
+            &[("inputFrame", scene, &self.linear)],
+            a,
+            HDR,
+        );
+        for k in if frame.high { &[0.8, 2.4][..] } else { &[1.5] } {
+            run(
+                gpu,
+                encoder,
+                "blur",
+                &[("delta", &[k / small[0], 0.])],
+                &[("inputFrame", a, &self.linear)],
+                b,
+                HDR,
+            );
+            run(
+                gpu,
+                encoder,
+                "blur",
+                &[("delta", &[0., k / small[1]])],
+                &[("inputFrame", b, &self.linear)],
+                a,
+                HDR,
+            );
+        }
+        if frame.high {
             run(
                 gpu,
                 encoder,
@@ -281,20 +300,21 @@ impl Film {
                 ("fx", &[frame.high as u8 as f64]),
             ],
             &[
-                ("frame", &self.scene, &self.linear),
+                ("frame", scene, &self.linear),
                 ("halo", a, &self.linear),
                 ("occlusionMap", &self.occlusion, &self.nearest),
             ],
             &self
-                .stretch
+                .small
                 .as_ref()
-                .map_or(&self.output, |s| &s.0)
+                .unwrap_or(&self.output)
                 .create_view(&Default::default()),
             g::TextureFormat::Rgba8Unorm,
         );
-        let Some((small, pipeline)) = &self.stretch else {
+        let Some(small) = &self.small else {
             return;
         };
+        let pipeline = &self.stretch;
         let group = gpu.device.create_bind_group(&g::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),

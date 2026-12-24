@@ -815,7 +815,7 @@ struct Row<'a> {
 }
 // Several rows may describe one station. Later ones add to it.
 static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
-    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/platform-form.json")).unwrap();
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/platform-form.json")).unwrap();
     let hex = |s: Option<&str>| s.map(|s| u32::from_str_radix(&s[1..], 16).unwrap());
     let mut forms = HashMap::<_, Form>::new();
     for r in rows {
@@ -1299,6 +1299,13 @@ fn sheet(kit: &Surfaces, name: &str, roughness: f64, draw: impl Fn(&Pen, &Random
     });
     kit.set(name, Material { map: Some(Arc::new(map.repeating())), roughness, ..Material::standard() });
 }
+/// Install the blades side by side on first use.
+pub fn louver_material(kit: &Surfaces) {
+    kit.memo.peek(|| {
+        sheet(kit, LOUVER.name, 0.45, |c, _| (LOUVER.draw)(c));
+        Installed::<10>
+    });
+}
 /// Install the open metal ceiling of a station on first use.
 pub fn grille_materials(kit: &Surfaces, form: &Form) {
     let long = form.grille_at == Some(Grille::All) && form.girder_wide.is_none();
@@ -1309,10 +1316,7 @@ pub fn grille_materials(kit: &Surfaces, form: &Form) {
         });
     }
     if form.grille.is_some() && long || form.rib_tone.is_some() {
-        kit.memo.peek(|| {
-            sheet(kit, LOUVER.name, 0.45, |c, _| (LOUVER.draw)(c));
-            Installed::<10>
-        });
+        louver_material(kit);
     }
     if form.grille.is_some() && !long {
         kit.memo.peek(|| {

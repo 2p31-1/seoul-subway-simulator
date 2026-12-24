@@ -97,7 +97,10 @@ pub fn draw_link(b: &Batch, a: f64, z: f64, link: &TunnelLink, stub: bool, beare
 // Gaehwa just east of Eonju; at 0:33 and 0:36 the point machines of both roads
 // lie at both ends of the pair west of Sports Complex. Metres run from the
 // station towards VHS Medical Center, timed against the platforms.
-const NINE: [(&str, f64, f64); 3] = [("926", 105., 155.), ("930", -205., -255.), ("930", -255., -205.)];
+// OSM ways 379091161 and 650568201 give the ones west of Sinnonhyeon and of
+// VHS Medical Center, between the points of the third road there.
+const NINE: [(&str, f64, f64); 5] =
+    [("925", -167., -205.), ("926", 105., 155.), ("930", -205., -255.), ("930", -255., -205.), ("938", -316., -373.)];
 pub fn line_nine_links(c: &Course) -> Vec<TunnelLink<'_>> {
     if !c.line.code.starts_with("K9") {
         return vec![];
@@ -108,24 +111,48 @@ pub fn line_nine_links(c: &Course) -> Vec<TunnelLink<'_>> {
     };
     NINE.iter().filter_map(link).collect()
 }
-/// Gyeyang on the airport railway. In Commons photos 54219624992 and
-/// 54219624927 (2024-04-07) a crossover leaves the airport-bound road just off
-/// the platform and joins the Seoul-bound one, whose train comes in with its
-/// headlights lit. Distances are estimated from the length of the train.
-pub fn open_links(c: &Course) -> Option<TunnelLink<'_>> {
-    let s = c.stations.iter().find(|v| c.line.code == "Ke" && v.stop.code == "A06")?;
-    Some(tunnel_link(c, s.d + c.dir * (s.half + 16.), s.d + c.dir * (s.half + 66.), 1.))
+// Gyeyang on the airport railway. In Commons photos 54219624992 and
+// 54219624927 (2024-04-07) a crossover leaves the airport-bound road just off
+// the platform and joins the Seoul-bound one, whose train comes in with its
+// headlights lit. Distances are estimated from the length of the train.
+// The others are OSM ways 717933089 and 1212198787 at Seoul Station, 226245406
+// at Gyeyang, 227332891 beyond Geomam, 627050955 at Yeongjong, 627050966,
+// 627050967, 627050972 and 627050973 at Terminal 1 and 627050981 before
+// Terminal 2. The pair at Seoul is drawn longer than mapped, and the one at
+// Yeongjong lies just clear of the points of the passing loops. Metres run
+// from the station towards Terminal 2.
+const AREX: [(&str, f64, f64, f64); 11] = [
+    ("A01", 210., 250., 1.),
+    ("A01", 252., 292., -1.),
+    ("A06", -116., -195., 1.),
+    ("A06", 81., 131., 1.),
+    ("A07", 1010., 1065., -1.),
+    ("A072", -228., -277., -1.),
+    ("A10", -228., -178., 1.),
+    ("A10", -228., -178., -1.),
+    ("A10", 246., 293., 1.),
+    ("A10", 246., 293., -1.),
+    ("A11", -399., -486., -1.),
+];
+pub fn open_links(c: &Course) -> Vec<TunnelLink<'_>> {
+    if c.line.code != "Ke" {
+        return vec![];
+    }
+    let link = |&(code, start, end, road): &(&str, f64, f64, f64)| {
+        let s = c.stations.iter().find(|v| v.stop.code == code)?;
+        Some(tunnel_link(c, s.d + c.dir * start, s.d + c.dir * end, road))
+    };
+    AREX.iter().filter_map(link).collect()
 }
 pub fn draw_open_links(b: &Batch, a: f64, z: f64) {
-    if let Some(link) = open_links(&b.course).filter(|l| l.high > a && l.low < z) {
-        draw_link(b, a, z, &link, false, 0x9a9287);
+    for l in open_links(&b.course).iter().filter(|l| l.high > a && l.low < z) {
+        draw_link(b, a, z, l, false, if b.course.tunnel(l.low) { TIMBER } else { 0x9a9287 });
     }
 }
 /// Offsets of the links at `d`, for the sound of the points.
 pub fn link_axes(c: &Course, d: f64) -> Vec<f64> {
-    let links = line_nine_links(c);
-    let open = open_links(c);
-    let mut axes: Vec<f64> = links.iter().chain(&open).filter(|l| d >= l.low && d <= l.high).map(|l| (l.axis)(d)).collect();
+    let on = |l: &&TunnelLink| d >= l.low && d <= l.high;
+    let mut axes: Vec<f64> = line_nine_links(c).iter().chain(&open_links(c)).filter(on).map(|l| (l.axis)(d)).collect();
     axes.extend(loop_axes(c, d));
     axes
 }

@@ -1,4 +1,4 @@
-import table from '../seoul/cut-roads.json' with {type:'json'}
+import table from '../../native/metal/src/port/data/cut-roads.json' with {type:'json'}
 import type {Course} from '../course.ts'
 import type {Roads} from './road-grade.ts'
 

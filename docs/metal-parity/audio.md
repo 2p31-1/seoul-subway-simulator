@@ -7,6 +7,10 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 | 파일(`native/metal/src/`) | 하는 일 |
 |---|---|
 | `audio/rail.rs`, `audio/rail/` | `RailMixer` 이식. 현장음 23구간, 문 경고음, 구동음, 이음매, 분기기, 공기압축기(`pump.rs`), 잔향, 교행, 탈선음 |
+| `audio/rail/body.rs` | 차체의 저음 공진과 60 Hz 험([근거](../seoul-audio.md#차체의-저음과-보조-전원의-험)). 웹판에는 없어 웹과 견주는 시험에서는 끈다 |
+| `port/around.rs`, `audio/rail/around.rs` | 열차 밖의 소리: 큰 다리, 비, 발소리, 거리, 바람, 대합실([근거](../seoul-audio.md#큰-다리-비-걸어-다니는-곳)). 웹판에 없어 `Frame`이 아닌 별도 명령 `Around`로 보내고, 웹과 견주는 기록에는 남기지 않는다 |
+| `port/around/passers.rs`, `audio/rail/passer.rs` | 옆을 지나는 다른 열차: 추월하는 급행, 간선 열차, 걸을 때의 마주 오는 전동차([근거](../seoul-audio.md#옆을-지나는-열차)). `Around`에 실어 보낸다 |
+| `port/around/screens.rs`, `audio/rail/screen.rs` | 걸을 때 승강장 안전문이 열차 소리를 막는다([근거](../seoul-audio.md#승강장-안전문)). 안전문의 자리는 역이 그릴 때 `Station::screens`에 남긴 것을 쓴다 |
 | `port/seoul/turnouts.rs` | 장면의 선로에서 분기기 위치를 찾는다. 500 m씩 처음 지날 때 계산해 둔다 |
 | `audio/engine.rs` | 믹서, 환승곡, 방송 음성, 사용자가 지정한 모터 샘플을 섞는 출력 단계 |
 | `audio/sound.rs` | `Sound`. 이식한 운행을 따라가며(`depart`, `event`, `mix`) 소리와 방송 전체를 재생하거나 파일용 표본으로 만든다 |
@@ -18,7 +22,7 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 | `audio/speech.rs`, `audio/speech/synthesizer.rs` | 방송 문장을 기기의 음성으로 메모리에 합성한다 |
 | `audio/page.rs` | 비교용(시험과 기능 `web-oracle`). 웹 운행 코드가 보낸 메시지를 같은 믹서에 넣는다 |
 
-`field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../public/licenses/audio.md)). 방송 문안과 환승곡은 실행 중에 Rust로 만들며, 음향을 위해 빌드 때 실행하는 웹 코드는 없다.
+`field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../native/assets/licenses/audio.md)). 방송 문안과 환승곡은 실행 중에 Rust로 만들며, 음향을 위해 빌드 때 실행하는 웹 코드는 없다.
 
 믹서는 웹과 같은 배정밀도와 계산 순서를 지킨다. 한 줄을 고치면 웹과 파형이 달라지므로 음색은 `rail.js`에서 먼저 고치고 같은 식을 옮긴다. 도쿄 편성은 옮기지 않았다.
 
@@ -115,7 +119,7 @@ target/release/seoul-metal --ride-sound K3 1 잠원 150 소리.wav   # 노선 �
 
 ```sh
 cargo build --release --locked --target-dir target --target aarch64-apple-ios-sim --bin seoul-metal
-export SIMCTL_CHILD_SEOUL_MUTE=1 SIMCTL_CHILD_SEOUL_DATA=$PWD/../../public/data
+export SIMCTL_CHILD_SEOUL_MUTE=1 SIMCTL_CHILD_SEOUL_DATA=$PWD/../../native/assets/data
 xcrun simctl spawn <기기> $PWD/target/aarch64-apple-ios-sim/release/seoul-metal --ride-sound K3 1 잠원 150 /절대/경로/소리.wav
 ```
 

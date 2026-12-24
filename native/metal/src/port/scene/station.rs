@@ -85,6 +85,7 @@ use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPat
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::around::Screens;
 use crate::texture::Texture;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
@@ -222,6 +223,8 @@ struct Core {
     /// Seoul has fixed strips over the doors and wider column signs.
     korea: bool,
     passing: RefCell<Option<Passing>>,
+    /// Edges with screen doors along them.
+    screened: RefCell<Vec<f64>>,
     /// Ticket hall over the platform.
     hall: OnceCell<Arc<concourse::Hall>>,
 }
@@ -282,7 +285,10 @@ pub struct Station {
     pub slide_b: Sliding,
     pub steps: Sliding,
     pub passing: Option<Passing>,
+    /// What the doors keep from the ears of those on the platforms.
+    pub screens: Screens,
     board: StationBoard,
+    monitors: Option<super::props::monitor_sites::Bank>,
     far_board: Option<FarBoard>,
     kit: Arc<Surfaces>,
     door_width: f64,
@@ -335,6 +341,7 @@ impl Station {
         if !core.outdoor && !st.absent {
             core.mirror_floor();
         }
+        let monitors = super::props::monitor_sites::Bank::fit(&core.batch, st, core.labels.indicator);
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
             let (b, dress) = (Batch::new(c, kit, "Stair lining").turned(hall.turned()), core.dress());
             build_shaft(&b, hall, dress.wall, &dress.finish, dress.ceiling);
@@ -365,21 +372,33 @@ impl Station {
             steps,
             labels,
             passing,
+            screened,
+            edge,
+            gap,
+            side,
             ..
         } = core;
+        let mut faces = screened.into_inner();
+        let slide_a = Sliding::new(slide_a);
+        if faces.is_empty() && !slide_a.model.draws.is_empty() {
+            // The two terminals with platforms of their own.
+            faces = vec![side * edge, gap - side * edge];
+        }
         Self {
             st: station.clone(),
             labels,
             shaft,
             upstairs,
             model: batch.finish(),
-            slide_a: Sliding::new(slide_a),
+            slide_a,
             slide_b: Sliding::new(slide_b),
             steps: Sliding::new(steps),
             passing: passing.into_inner(),
+            screens: Screens::new(c, station, faces),
             board: StationBoard::new(c, station, korail),
             far_board,
             kit: kit.clone(),
+            monitors,
             door_width: c.line.train.door_width,
             open: 0.,
         }
@@ -410,6 +429,9 @@ impl Station {
             self.slide_a.slide(-distance);
             self.slide_b.slide(distance);
             self.steps.slide(js::min(open * 4., 1.) * 0.49);
+            if let Some(monitors) = self.monitors {
+                monitors.update(&self.kit, self.open, open);
+            }
             self.open = open;
         }
         Moved { doors, passing }
@@ -622,6 +644,7 @@ impl Core {
             outdoor,
             gangnam: code == "K2" && stop == "222",
             aprons: RefCell::default(),
+            screened: RefCell::default(),
             custom_aprons,
             gyeongin,
             gayang,
@@ -812,6 +835,7 @@ impl Core {
             return;
         }
         fit_stop_guide(&self.batch, st, self.labels.stop, self.labels.indicator);
+        super::props::platform_sites::fit(&self.batch, st);
     }
     /// Count texture repeats from the station. Joints laid out from the far
     /// end of a long line fray where 32-bit coordinates run out of digits.
@@ -1791,11 +1815,12 @@ impl Core {
         let mut start = self.a;
         let mut end = self.z;
         let mut extensions: Vec<(f64, f64, Vec<f64>)> = vec![];
-        // The four-car Gwangmyeong shuttle stops at the centre of Sindorim
-        // and towards one end of Guro. Leave all six unused bays closed.
-        if self.c.line.code == "K1G" && ["140", "141"].contains(&&*st.stop.code) {
+        // The four-car Gwangmyeong shuttle stops in the middle of platforms
+        // for ten cars, and towards one end at Guro. Leave all six unused
+        // bays closed.
+        if self.c.line.code == "K1G" && (st.platform_length.is_some() || st.stop.code == "141") {
             for dir in [-1., 1.] {
-                let count = if st.stop.code == "140" {
+                let count = if st.stop.code != "141" {
                     3.
                 } else if dir == self.c.dir {
                     0.
@@ -1840,9 +1865,9 @@ impl Core {
         }
         let mut positions: Vec<f64> = vec![];
         for i in js::upto(0., t.count, 1.) {
-            let centre = st.d + train_half - (i + 0.5) * t.length;
+            let centre = self.c.car(st.d, i);
             for &dz in &t.doors {
-                let d = centre - dz;
+                let d = self.c.shift(centre, -dz);
                 positions.push(d);
                 let sill = self.c.body_edge(centre, dz, side, None);
                 if edge - sill > 0.112 {
@@ -1883,6 +1908,7 @@ impl Core {
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" {
                 return;
             }
+            self.screened.borrow_mut().push(edge_x);
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
                 for (a, z, doors) in &extensions {
@@ -3376,9 +3402,11 @@ impl Core {
             b.box_(Mat::STEEL, d - 0.48, x + o * width * 0.35, top - 0.35, 0.04, 0.7, 0.04, 0x8a8c8b);
         }
     }
-    /// Photographs of Lines 5 and 6 show a duller, warmer tactile paving.
+    /// Photographs of Lines 5 and 6 show a duller, warmer tactile paving. So do
+    /// those of Hanyang University, Wondang and Oksu.
     fn warm(&self) -> bool {
         matches!(self.c.line.code.get(..2), Some("K5" | "K6"))
+            || matches!((&*self.c.line.code, &*self.st.stop.code), ("K2", "209") | ("K3", "316" | "335"))
     }
     fn yellow(&self) -> Color {
         if self.warm() {
@@ -4118,6 +4146,7 @@ mod tests {
     /// Every draw of whole stations, with the doors partly open.
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         check("scene/station", |_, input| {
             let kit = Surfaces::open();
             crate::scene::seoul_facades::load_seoul_trees(&kit);

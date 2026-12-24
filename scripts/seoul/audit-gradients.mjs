@@ -1,7 +1,7 @@
 // node scripts/seoul/audit-gradients.mjs [--profile] [K1 ...] > gradients.jsonl
 import {readdirSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure,routes} from '../../src/seoul/network.ts'
 import {guroLocal} from '../../src/seoul/guro-profile.ts'
 import {Course} from '../../src/course.ts'
@@ -26,7 +26,7 @@ function* journeys(){
   }
   // In addition to free runs, sample one booking for each alignment choice.
   // Suin–Bundang expresses use a separate southern path when serving Oido.
-  const directory=new URL('../../public/data/service/',import.meta.url)
+  const directory=new URL('../../native/assets/data/service/',import.meta.url)
   const seen=new Set()
   for(const file of readdirSync(directory).filter(f=>f.endsWith('.bin')).sort()){
     const runs=JSON.parse(gunzipSync(readFileSync(new URL(file,directory))))

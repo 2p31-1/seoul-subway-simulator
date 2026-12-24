@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
-import form from '../src/seoul/exit-form.json' with {type:'json'}
+import entries from '../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import form from '../native/metal/src/port/data/exit-form.json' with {type:'json'}
 import {shellHeight,shellNet,shellRoof,shellTrunks} from '../src/scene/stations/shell-roof.ts'
 
 test('The glass net of Jinjeop clears the stairs, the walk and the streets',()=>{

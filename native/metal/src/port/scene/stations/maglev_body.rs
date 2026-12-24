@@ -3,6 +3,8 @@ use super::arex_hall_parts::{bar, ground, mass, panel, spot};
 use super::arex_parts::{Shed, across, along};
 use super::maglev::Form;
 use super::maglev_exit::maglev_exit;
+use super::maglev_ground::maglev_ground;
+use super::maglev_lantern::{Hole, oval_lantern};
 use super::maglev_ramp::maglev_ramp;
 use super::maglev_ring::{RING_DECK, parking_ring};
 use crate::js;
@@ -39,7 +41,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         parking_ring(s, from, to, w);
     } else {
         // Weather skin, soffit and the rounded rim between them.
-        let rows = if code == "104" { 2. } else { 22. };
+        let rows = 22.;
         let over = if code == "106" { 3.6 } else { 3.8 };
         let a = from - over;
         let z = to + over;
@@ -65,8 +67,14 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             }
         };
         let skin = if code == "105" { 0xd7dad9 } else { 0xb9c0c5 };
+        // The middle columns make room for the lantern near the station centre.
+        let hole = if code == "104" { [10., 17.] } else { [6., 14.] };
+        let open = |i: f64, j: f64| dome && i >= hole[0] && i < hole[1] && j > 2. && j < 7.;
         for i in js::range(0., rows) {
             for j in js::range(0., cols) {
+                if open(i, j) {
+                    continue;
+                }
                 let top = rim - 0.02;
                 panel(s, Mat::BASE, at(i, j, top), at(i, j + 1., top), at(i + 1., j + 1., top), at(i + 1., j, top), skin);
                 panel(s, Mat::PAINT, at(i, j, 0.), at(i + 1., j, 0.), at(i + 1., j + 1., 0.), at(i, j + 1., 0.), deck(i, j));
@@ -80,18 +88,12 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 panel(s, Mat::PAINT, at(i, j, -0.02), at(i, j + 1., -0.02), at(i, j + 1., rim), at(i, j, rim), 0xdfe2e2);
             }
         }
-        // Glazed oval ridge of Paradise City and Water Park seen from outside.
         if dome {
-            let (r, l, m) = (3.8, 12., 16.);
-            for i in js::range(0., m) {
-                let u = i / m * PI * 2.;
-                let v = (i + 1.) / m * PI * 2.;
-                let ring = |e: f64, k: f64| [l * k * js::cos(e), q(1., r * k * js::sin(e)), f + base + rise + (if k < 1. { 1.05 } else { 0.2 })];
-                let peak = [0., q(1., 0.), f + base + rise + 1.3];
-                panel(s, Mat::GLASS, ring(u, 1.), ring(v, 1.), ring(v, 0.72), ring(u, 0.72), 0x67a9d6);
-                bar(s, ring(u, 1.), ring(u, 0.72), 0.05, 0xdfe3e4);
-                panel(s, Mat::GLASS, ring(u, 0.72), ring(v, 0.72), peak, peak, 0x67a9d6);
-            }
+            let y = |x: f64| f + base + rise * (1. - js::pow(js::min(1., js::abs(x / 12.)), 2.));
+            let row = (z - a) / rows;
+            let hole = Hole { from: a + row * hole[0], to: a + row * hole[1], x: half(0.) * 0.4 };
+            let soffit = if code == "105" { tint(0x9da39f, 1.7) } else { lining };
+            oval_lantern(s, &|x| q(1., x), hole, &y, &|x| y(x) + rim - 0.02, soffit, skin);
         }
     }
     for k in [-1., 1.] {
@@ -114,22 +116,22 @@ pub fn maglev_body(s: &Shed, form: &Form) {
         if code == "106" {
             waves(s, &x, from, to, under);
         } else {
-        let band = [
-            [p - 5., x(0.09), under + 0.35],
-            [p, x(0.09), under + 0.35],
-            [r, x(0.09), 0.6],
-            [r, x(0.09), f + 0.3],
-            [r - 3.4, x(0.09), f + 0.3],
-            [p - 5., x(0.09), -1.3],
-        ];
-        panel(s, Mat::BASE, band[0], band[1], band[4], band[5], BLUE);
-        panel(s, Mat::BASE, band[1], band[2], band[3], band[4], BLUE);
-        for (i, &v) in band.iter().enumerate() {
-            bar(s, v, band[(i + 1) % band.len()], 0.05, 0xf0f2f2);
-        }
-        for e in [0.33, 0.66] {
-            bar(s, [p - 5. + (5. + 7.2) * e * 0.4, x(0.1), under + 0.4], [r - 3.4 * (1. - e) - 1., x(0.1), f + 0.28], 0.03, 0xf0f2f2);
-        }
+            let band = [
+                [p - 5., x(0.09), under + 0.35],
+                [p, x(0.09), under + 0.35],
+                [r, x(0.09), 0.6],
+                [r, x(0.09), f + 0.3],
+                [r - 3.4, x(0.09), f + 0.3],
+                [p - 5., x(0.09), -1.3],
+            ];
+            panel(s, Mat::BASE, band[0], band[1], band[4], band[5], BLUE);
+            panel(s, Mat::BASE, band[1], band[2], band[3], band[4], BLUE);
+            for (i, &v) in band.iter().enumerate() {
+                bar(s, v, band[(i + 1) % band.len()], 0.05, 0xf0f2f2);
+            }
+            for e in [0.33, 0.66] {
+                bar(s, [p - 5. + (5. + 7.2) * e * 0.4, x(0.1), under + 0.4], [r - 3.4 * (1. - e) - 1., x(0.1), f + 0.28], 0.03, 0xf0f2f2);
+            }
         }
         // Bright and royal blue panes under the name at Government Complex: photo 44078.
         if code == "103" {
@@ -157,7 +159,17 @@ pub fn maglev_body(s: &Shed, form: &Form) {
                 );
             }
         }
-        b.face(labels.exterior, along(s, if code == "106" { to - 9. } else { r + 7. }), c + k * (w + 0.14), -1.25, 6.4, 1.28, k * HALF, WHITE, 0.);
+        b.face(
+            labels.exterior,
+            along(s, if code == "106" { to - 9. } else { r + 7. }),
+            c + k * (w + 0.14),
+            -1.25,
+            6.4,
+            1.28,
+            k * HALF,
+            WHITE,
+            0.,
+        );
         // Giant V braces run from the piers to the eaves at Water Park.
         if code == "105" {
             for e in [-1., 1.] {
@@ -181,6 +193,7 @@ pub fn maglev_body(s: &Shed, form: &Form) {
             maglev_exit(s, &x, p - 6.5, under, labels.entrance, lift, out);
         }
     }
+    maglev_ground(s, &q, w, from, to);
     // White end walls close the concourse under the girders: photo 43805.
     if code != "102" {
         for t in [from, to] {
@@ -307,8 +320,14 @@ fn disc(s: &Shed, form: &Form) {
         let k = js::min(js::min(0.97, 25. / js::max(0.01, js::abs(u))), 9.4 / js::max(0.01, js::abs(v)));
         [u * k, across(s, c + v * k), low]
     };
-    const RIM: [(f64, f64, u32); 6] =
-        [(-0.2, 0., 0xb4b8b9), (0.55, 0.3, 0xcfd3d4), (0.85, 0.85, 0xdfe2e2), (0.55, 1.35, 0xe4e7e7), (-0.5, 1.7, 0xd2d7d9), (-2.4, 1.9, 0)];
+    const RIM: [(f64, f64, u32); 6] = [
+        (-0.2, 0., 0xb4b8b9),
+        (0.55, 0.3, 0xcfd3d4),
+        (0.85, 0.85, 0xdfe2e2),
+        (0.55, 1.35, 0xe4e7e7),
+        (-0.5, 1.7, 0xd2d7d9),
+        (-2.4, 1.9, 0),
+    ];
     let peak = [0., across(s, c), low + 3.25];
     let middle = [0., across(s, c), low];
     for i in js::range(0., m) {

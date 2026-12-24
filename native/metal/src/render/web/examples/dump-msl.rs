@@ -61,7 +61,7 @@ fn main() {
     std::fs::create_dir_all(&folder).unwrap();
     log::set_logger(DUMP.get_or_init(|| Dump { folder, state: Default::default() })).unwrap();
     log::set_max_level(log::LevelFilter::Debug);
-    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     let mut renderer = seoul_render::scene::Renderer::headless(public.to_path_buf()).unwrap();
     if args[1] == "all" {
         all(&renderer.gpu.device, &args[2]);

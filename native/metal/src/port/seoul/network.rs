@@ -4,7 +4,9 @@ use super::gyeongin_profile::fit_gyeongin_profile;
 use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
+use super::lanes::share_track;
 use super::rail_curves::join_express_leg;
+use super::rail_map::{fit_roads, grade_roads, over_roads};
 use super::seongsu::{Roads, seongsu_profile};
 use super::service::{Booking, apply_booking};
 use super::stock::{seoul_label, stock};
@@ -30,7 +32,7 @@ pub struct Label {
     pub name: String,
     pub en: String,
 }
-/// One line of `public/data/seoul.json`.
+/// One line of `native/assets/data/seoul.json`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Route {
     pub stops: Vec<Label>,
@@ -49,7 +51,7 @@ pub struct Database {
     seongsu: OnceLock<[Arc<Course>; 4]>,
 }
 impl Database {
-    /// `json` is the contents of `public/data/seoul.json`.
+    /// `json` is the contents of `native/assets/data/seoul.json`.
     pub fn read(json: &[u8]) -> serde_json::Result<Arc<Self>> {
         struct InOrder(Vec<(String, Route)>);
         impl<'de> Deserialize<'de> for InOrder {
@@ -91,16 +93,16 @@ impl Database {
 }
 
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/portals.json")).expect("tunnel portals"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/portals.json")).expect("tunnel portals"));
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/tunnel-dips.json")).expect("tunnel dips"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/tunnel-dips.json")).expect("tunnel dips"));
 /// The land beside open cuts between two stations, from scripts/seoul/surface-levels.mjs.
 static SURFACES: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/surface-levels.json")).expect("surface levels"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/surface-levels.json")).expect("surface levels"));
 /// Forward and reverse by service and station code. See docs/seoul-platform-numbers.md.
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../../../src/seoul/platform-numbers.json")).expect("station platform numbers")
+    serde_json::from_str(include_str!("../data/platform-numbers.json")).expect("station platform numbers")
 });
 /// Platforms outside two or more through roads, as at Dongtan.
 fn through_section(section: &str) -> bool {
@@ -109,7 +111,7 @@ fn through_section(section: &str) -> bool {
 }
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/height.json")).expect("station heights"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/height.json")).expect("station heights"));
 // The Gyeongwon line follows the river bank, including three grade crossings.
 // Estimated rail levels from the surrounding bare terrain and filmed roads.
 // At Oksu allow for the lower deck beneath the separate Line 3 bridge.
@@ -312,33 +314,6 @@ fn jungnang_main(legs: &Legs, j: usize, dir: Dir) -> Legs {
     result[j] = main[mid..].iter().copied().chain(after).collect();
     result
 }
-/// The mapped switch bends across the north end of platform 6.
-/// Extend its tangent past the platform, then distribute the
-/// lateral shift over the approach. Rejoin the first full-length link.
-fn gwangmyeong_approach(legs: &mut Legs) {
-    let leg = &legs[0];
-    let ([x, z], [u, v]) = (leg[0], leg[1]);
-    let Some(index) = leg.iter().position(|[a, b]| hypot(&[a - x, b - z]) > 400.) else { return };
-    if index <= 1 || index + 1 >= leg.len() {
-        return;
-    }
-    let ([a, b], [m, n]) = (leg[index], leg[index + 1]);
-    let (initial, exit) = (hypot(&[u - x, v - z]), hypot(&[m - a, n - b]));
-    let (dx, dz) = ((u - x) / initial, (v - z) / initial);
-    let straight = 228.;
-    let (px, pz) = (x + straight * dx, z + straight * dz);
-    let length = hypot(&[a - px, b - pz]);
-    let mut lead = vec![[x, z]];
-    for i in 0..24 {
-        let t = i as f64 / 24.;
-        let k = t * t * (3. - 2. * t);
-        let entry = t * ((1. - t) * (1. - t)) * length;
-        let out = t * t * (1. - t) * length;
-        lead.push([px + k * (a - px) + entry * dx - out * (m - a) / exit, pz + k * (b - pz) + entry * dz - out * (n - b) / exit]);
-    }
-    lead.extend_from_slice(&leg[index..]);
-    legs[0] = lead;
-}
 /// `code` as a number between `from` and `to`, after `prefix`.
 fn numbered(code: &str, prefix: &str, from: u32, to: u32) -> bool {
     let n = code.strip_prefix(prefix).filter(|n| n.len() == 3).and_then(|n| n.parse::<u32>().ok());
@@ -365,10 +340,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let find = |code: &str| labels.iter().position(|s| s.code == code);
     let changed = if pass_jungnang {
         Some(jungnang_main(legs, find("K119").expect("no Jungnang"), dir))
-    } else if key == "K1G" && !down {
-        let mut legs = legs.clone();
-        gwangmyeong_approach(&mut legs);
-        Some(legs)
     } else {
         None
     };
@@ -622,6 +593,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n))
             || key == "Kg" && matches!(code, "D07" | "D08" | "D09" | "D11");
         let eungbong = on_river("K115");
+        // The four-car shuttle calls at the platforms of ten-car trains. At
+        // Guro it stops towards one end, see fit_guro_profile.
+        let shuttle = key == "K1G" && !matches!(code, "139" | "141" | "P144-1");
         let platform_length = if seobinggo {
             Some(206.)
         } else if wangsimni {
@@ -632,6 +606,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(220.)
         } else if eight_cars {
             Some(165.)
+        } else if shuttle {
+            Some(210.)
         } else if kh && !outside[j] {
             Some(144.)
         } else {
@@ -1095,6 +1071,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         fit_gyeongin_profile(line, &mut stops, &mut profile);
     }
     let ground = fit_surface_profile(line, &mut stops, &mut profile);
+    let rails = fit_roads(key, dir, &path, &mut profile, &mut zones);
     // Bound the slope of the eased curve, excluding both flat platform halves.
     // Clamp only the estimate used for rendering, retaining published railZ.
     let main_line = matches!(key.as_bytes()[1], b'1' | b'c'..=b'i' | b'o');
@@ -1109,6 +1086,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     }
     for i in (0..profile.len() - 1).rev() {
         bound(profile[i + 1], &mut profile[i]);
+    }
+    if let Some(rails) = &rails {
+        grade_roads(key, dir, rails, &mut profile);
     }
     for s in &mut stops {
         let altitude = profile.iter().rfind(|p| p[0] == s.d).expect("no level at a station")[1];
@@ -1125,6 +1105,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         stops,
         zones,
         profile,
+        rails,
         surface,
         water: Some(water),
         ground,
@@ -1242,6 +1223,7 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
         let [a, b] = back[0][0];
         back[0].insert(0, [a + dx * 80., b + dz * 80.]);
     }
+    over_roads(key, &mut forward, &mut back);
     Prepared { stops: stops.clone(), forward, back }
 }
 fn css_text(color: crate::canvas::Ink) -> String {
@@ -1338,6 +1320,19 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
+    static LANES: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANES").is_some());
+    make_departure(db, key, index, dir, booking, vehicle, *LANES)
+}
+/// Without `shared`, each direction keeps the path of its own OSM ways.
+fn make_departure(
+    db: &Arc<Database>,
+    key: &str,
+    index: usize,
+    dir: Dir,
+    booking: Option<&Booking>,
+    vehicle: Option<&str>,
+    shared: bool,
+) -> (Journey, Tracks) {
     let booked = booking.map(|b| b.run.type_.as_str());
     let fast = booked.is_some_and(|t| t != "일반" && t != "경원 급행");
     let route = prepare(db, key, index, dir, booking);
@@ -1370,13 +1365,16 @@ pub fn departure(
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(key, &line.stops, &route.forward, &route.back, &mut pair);
+    let line = Arc::new(line);
     if key == "K2" || key == "K2S" {
         let db: Weak<Database> = Arc::downgrade(db);
         let roads = Roads::new(move || db.upgrade().expect("the network is gone").seongsu());
         pair[0].seongsu = Some(roads.clone());
         pair[1].seongsu = Some(roads);
     }
-    let line = Arc::new(line);
+    if shared {
+        share_track(&line, &mut pair);
+    }
     let mut plan = Journey { service: None, line, start, dir, stop_indices, train: None };
     if let Some(booking) = booking {
         apply_booking(&mut plan, &mut pair[if dir == 1. { 0 } else { 1 }], booking, index);
@@ -1413,7 +1411,8 @@ mod tests {
             let length = s.platform_length.unwrap_or(-1.);
             let levels = [s.ground.unwrap(), s.rail_z.unwrap_or(-1e9), s.platform_depth.unwrap()];
             let parallel = if s.parallel { 1. } else { 0. };
-            [s.d, s.i as f64, s.side, s.src, length, s.width.unwrap(), levels[0], levels[1], levels[2], parallel, if s.absent { 1. } else { 0. }]
+            let [north, south] = s.reach.unwrap_or([-1., -1.]);
+            [s.d, s.i as f64, s.side, s.src, length, s.width.unwrap(), levels[0], levels[1], levels[2], parallel, if s.absent { 1. } else { 0. }, north, south]
         };
         let labels = |s: &TrackStop| {
             let list = [&s.level, &s.layout, &s.platform, &s.siding, &s.elevation_source];
@@ -1436,6 +1435,7 @@ mod tests {
             ("opposite", t.opposite.into()),
             ("changeAt", t.change_at.into()),
             ("han", t.han.as_ref().map_or(Value::Null, han)),
+            ("rails", t.rails.as_ref().map_or(Value::Null, |r| Value::F64([vec![r.from, r.to], r.level.concat()].concat()))),
             ("sections", sections.unwrap_or(Value::Null)),
             ("stops", Value::F64(t.stops.iter().flat_map(stop).collect())),
             ("labels", Value::List(t.stops.iter().map(labels).collect())),
@@ -1444,7 +1444,7 @@ mod tests {
 
     #[test]
     fn platform_numbers_follow_service_and_direction() {
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         for (key, checks) in [
             ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
             ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
@@ -1465,7 +1465,7 @@ mod tests {
 
     #[test]
     fn line_two_loop_keeps_platforms_fixed() {
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         let count = db.route("K2").stops.len() - 1;
         for dir in [1., -1.] {
             let (reference, rails) = departure(&db, "K2", 0, dir, None, None);
@@ -1492,7 +1492,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
-        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let file = |name: &str| std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
         check("seoul/network", |case, input| {
             if case == "lines" {
@@ -1508,7 +1508,7 @@ mod tests {
                     Booking { run, day, at: b["at"].num() as usize, runs }
                 });
                 let vehicle = q["vehicle"].some().map(Value::text);
-                let (plan, tracks) = departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), vehicle);
+                let (plan, tracks) = make_departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), vehicle, false);
                 let train = plan.train.as_ref().map(|t| Value::List(vec![(&t.number).into(), (&t.destination).into()]));
                 Value::object([
                     ("line", line(&plan.line)),

@@ -5,7 +5,7 @@
 // ruling grade allows, from the 64 m elevation grid. Writes
 // src/seoul/tunnel-dips.json: 'line from to' -> [fraction of the leg, height].
 import {writeFileSync} from 'node:fs'
-import dips from '../../src/seoul/tunnel-dips.json' with {type:'json'}
+import dips from '../../native/metal/src/port/data/tunnel-dips.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {isTube,proportions} from '../../src/scene/way.ts'
 
@@ -124,5 +124,5 @@ for(const key of Object.keys(routes)){
     put(id,nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)]))
   }
 }
-writeFileSync(new URL('../../src/seoul/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
+writeFileSync(new URL('../../native/metal/src/port/data/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')
 console.error(Object.keys(out).length/2+' legs')

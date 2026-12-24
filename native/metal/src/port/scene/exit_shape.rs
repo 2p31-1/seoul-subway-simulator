@@ -29,7 +29,7 @@ pub enum Shape {
     Plain,
 }
 static LISTS: LazyLock<HashMap<&str, HashSet<String>>> = LazyLock::new(|| {
-    let rows: HashMap<&str, Vec<&str>> = serde_json::from_str(include_str!("../../../../../src/seoul/exit-shape.json")).unwrap();
+    let rows: HashMap<&str, Vec<&str>> = serde_json::from_str(include_str!("../data/exit-shape.json")).unwrap();
     let split = |row: &str| {
         let (station, exits) = row.split_once(' ').unwrap();
         exits.split(' ').map(|n| format!("{station}/{n}")).collect::<Vec<_>>()
@@ -88,7 +88,7 @@ pub struct ExitShape {
 }
 pub fn exit_shape(e: &Entrance) -> ExitShape {
     let form = exit_form(e);
-    let read = form.cap || form.pier || form.visor || form.round || form.slope || form.glaze.is_some();
+    let read = form.cap || form.pier || form.flare || form.visor || form.round || form.slope || form.glaze.is_some();
     let shape = if hoops(e).is_some() || single(e).is_some() {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
@@ -111,7 +111,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
         shape,
         pole,
         bare: named || single(e).is_some(),
-        stone: open && (form.stone || listed("stone", e)),
+        stone: form.stone || open && listed("stone", e),
         iron: open && (form.iron || listed("stone", e)),
     }
 }

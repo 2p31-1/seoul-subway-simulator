@@ -7,7 +7,7 @@ import pathlib
 import re
 
 here = pathlib.Path(__file__).parent
-routes = json.loads((here / "../../../../public/data/seoul.json").read_text())
+routes = json.loads((here / "../../../../native/assets/data/seoul.json").read_text())
 out = [
     "# 웹 장면 묶음을 그리는 경로의 셰이더 목록을 모은다. warm.py가 native/warm.txt에서 만든다.",
     "# seoul-metal --live --mute --hz 12 --size 640x360 --collect src/render/web/warm-web.json --play scripts/play/warm.txt",

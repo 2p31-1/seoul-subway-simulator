@@ -14,6 +14,7 @@ use super::far_land::{Key, Raster};
 use super::geometry::Batch;
 use super::guil::anyang_x;
 use super::guro_junction::guro_right_of_way;
+use super::gwangmyeong_yard;
 use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
@@ -44,10 +45,12 @@ use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
+use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::yard_joins::{yard_joins, Join, Piece, YardMap};
+use super::mapped_roads::mapped_row;
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
@@ -88,7 +91,7 @@ fn portals(c: &Course) -> Vec<f64> {
 /// as high as a tunnel: between the retaining walls of an open cut.
 const SKY: f64 = 100.;
 /// Height over the rails of the walls beside an open cut.
-fn cut_rise(c: &Course, d: f64) -> f64 {
+pub fn cut_rise(c: &Course, d: f64) -> f64 {
     namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
 }
 /// Middle of the space between the walls, and the factor that makes it 12.8 m wide.
@@ -139,6 +142,17 @@ impl Heights {
         out.cut_rivers(c, &water);
         out.cut_railway(c);
         out.cover_tunnels(c, &water);
+        if c.line.code == "K1G" {
+            // Gwangmyeong lies in a cut, open to the sky at both ends of its hall.
+            // The plaza around it is level. Every triangle that touches the edge of
+            // the cut has its vertices within the diagonal of a square.
+            for ([i, j], [_, rail, _]) in gwangmyeong_yard::pit_nodes(64., 91.) {
+                out.cut.insert((i, j), rail + gwangmyeong_yard::PLAZA);
+            }
+            for ([i, j], [x, y, inside]) in gwangmyeong_yard::pit_nodes(32., 64.) {
+                out.nodes.insert((i, j), TunnelNode { range: 0., x, y, inside: SKY + inside / 32. });
+            }
+        }
         out.level_yeongdeungpo(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
@@ -816,8 +830,12 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
+        self.attach_to(&self.course);
+    }
+    /// The same for a train on a lane beside the course of this land.
+    pub fn attach_to(self: &Arc<Self>, course: &Course) {
         let [planting, ground, pier, water, joins, roof, street, yard] = [(); 8].map(|_| Arc::downgrade(self));
-        set_verge_land(&self.course, VergeLand {
+        set_verge_land(course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
@@ -919,10 +937,12 @@ impl SeoulLand {
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
-        if yongsan_north_mapped(c, cx, cz)
+        if gwangmyeong_yard::open(cx, cz, 0.)
+            || yongsan_north_mapped(c, cx, cz)
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
             || neighbour_mapped(c, cx, cz)
+            || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
             || super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)
@@ -977,6 +997,8 @@ impl SeoulLand {
         for track in self.background_tracks(cell) {
             self.sidetrack(b, track);
         }
+        let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
+        yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -1006,7 +1028,7 @@ impl SeoulLand {
             let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
             block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
         }
-        if span > 6. {
+        if span > 6. && !under_portals(cx, cz) {
             // Try either shoulder, then the narrower gap in a parallel yard.
             let free = |q: &f64| {
                 let (px, pz) = (x + normal.x * q, z + normal.z * q);
@@ -1106,7 +1128,7 @@ impl Land for SeoulLand {
             || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
-        planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
+        !gwangmyeong_yard::open(x, z, width) && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
         rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)

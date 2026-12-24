@@ -479,12 +479,18 @@ impl Bundle {
 }
 
 /// three.js `Frustum.setFromProjectionMatrix`(WebGL 깊이 범위)와 같은 여섯 평면.
-pub struct Frustum([DVec4; 6]);
+/// 뒤의 둘은 화면 깊이를 주는 행과, 깊이 1에서 이만큼은 커야 하는 반지름이다.
+pub struct Frustum([DVec4; 6], DVec4, f64);
 
 impl Frustum {
     pub fn new(m: DMat4) -> Self {
         let (x, y, z, w) = (m.row(0), m.row(1), m.row(2), m.row(3));
-        Self([w - x, w + x, w + y, w - y, w - z, w + z].map(|p| p / p.truncate().length()))
+        Self([w - x, w + x, w + y, w - y, w - z, w + z].map(|p| p / p.truncate().length()), w, 0.)
+    }
+    /// 높이가 `height`화소인 그림에서 반지름이 `least`화소에 못 미치는 구는 보지 않는다. 원근 투영에만 쓴다.
+    pub fn over(mut self, least: f64, projection: &DMat4, height: f64) -> Self {
+        self.2 = least * 2. / (height * projection.y_axis.y.abs());
+        self
     }
     pub fn sees(&self, sphere: [f64; 4], world: &DMat4) -> bool {
         let centre = world.transform_point3(DVec3::new(sphere[0], sphere[1], sphere[2]));
@@ -494,7 +500,8 @@ impl Frustum {
             .fold(0., f64::max)
             .sqrt();
         let radius = sphere[3] * scale;
-        self.0.iter().all(|p| p.dot(centre.extend(1.)) >= -radius)
+        let centre = centre.extend(1.);
+        self.0.iter().all(|p| p.dot(centre) >= -radius) && (self.2 == 0. || radius >= self.2 * self.1.dot(centre))
     }
 }
 
@@ -515,6 +522,18 @@ mod tests {
             instanced: None,
         };
         assert_eq!(array.floats(&blob).unwrap(), [-1., 1., 0.]);
+    }
+
+    #[test]
+    fn frustum_drops_what_is_too_small() {
+        let view = DMat4::perspective_rh_gl(std::f64::consts::FRAC_PI_2, 1., 1., 5000.);
+        let at = |z: f64| DMat4::from_translation(DVec3::new(0., 0., z));
+        // 화각 90도에 높이 1000이면 100 m 앞의 0.2 m가 1화소다.
+        let sees = |radius: f64, z: f64| Frustum::new(view).over(1., &view, 1000.).sees([0., 0., 0., radius], &at(z));
+        assert!(sees(0.21, -100.) && !sees(0.19, -100.));
+        assert!(sees(2.1, -1000.) && !sees(1.9, -1000.));
+        // 카메라를 품은 것은 늘 보인다.
+        assert!(sees(5., 1.));
     }
 
     #[test]

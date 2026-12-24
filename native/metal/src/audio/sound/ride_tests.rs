@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use super::*;
 use crate::audio::rail::{
-    Camera, Cause,
-    parity::{compare, floats, web_output},
+    Camera, Cause, as_web,
+    parity::web_output,
 };
 use seoul_port::{
     course::Course,
@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 fn database() -> &'static Arc<Database> {
     static DATA: OnceLock<Arc<Database>> = OnceLock::new();
     DATA.get_or_init(|| {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/seoul.json");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/data/seoul.json");
         Database::read(&std::fs::read(file).unwrap()).unwrap()
     })
 }
@@ -201,11 +201,11 @@ fn a_ported_ride_sounds_like_the_web() {
             },
         ),
     ];
-    let dir = web_output("ride", &scenarios.each_ref().map(|s| s.0));
+    let web = web_output("ride", &scenarios.each_ref().map(|s| s.0));
     for (name, sim, camera, script) in scenarios {
-        let web = floats(&std::fs::read(dir.join(format!("{name}.f32"))).unwrap());
+        let web = &web.iter().find(|w| w.name == name).unwrap().heard;
         // Without voices. Only music could join the train.
-        let mut ride = Ride::new(sim, Speech::default());
+        let mut ride = as_web(|| Ride::new(sim, Speech::default()));
         let mut h = hearing(camera);
         while ride.sound.samples().len() < web.len() {
             let t = f64::from(ride.tick) / 60.;
@@ -216,7 +216,7 @@ fn a_ported_ride_sounds_like_the_web() {
         let approach = ride.events.iter().find(|e| e.1 == Event::Approach);
         let end = approach.map_or(web.len(), |e| (e.0 * 48000.) as usize / BLOCK * BLOCK * 2);
         let end = end.min(web.len());
-        let (peak, bands, level) = compare(&web[..end], &ride.sound.samples()[..end]);
+        let (peak, bands, level) = web.compare(&ride.sound.samples()[..end]);
         println!(
             "{name}: {:.1} s, max |delta| {peak:.2e}, worst band {bands:.4} dB, RMS {level:.3}",
             end as f64 / 96e3
@@ -226,7 +226,6 @@ fn a_ported_ride_sounds_like_the_web() {
             "{name}"
         );
     }
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// A whole leg with a tone in place of the voices.

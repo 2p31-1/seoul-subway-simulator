@@ -1,6 +1,7 @@
 //! three.js `WebGLProgram`과 같은 순서로 셰이더 소스를 조립한다.
 //!
-//! 원문은 빌드 때 `scripts/web-shaders.mjs`가 설치된 three.js와 웹 소스에서 뽑는다.
+//! `three.json`은 three.js r187의 원문이다(MIT, `licenses/three.txt`). 후처리와
+//! 날씨의 원문은 `glsl/`에 있다.
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -23,19 +24,18 @@ pub struct Lut {
 }
 
 /// 젖거나 눈 덮인 땅. 땅 재질이 이미 쓰는 조각 셰이더에 덧붙인다(`WeatherEffects.surface`).
-#[derive(Deserialize)]
 pub struct Cover {
-    head: String,
-    spot: String,
+    head: &'static str,
+    spot: &'static str,
     /// `WEIGHT` 자리에 덮이는 비율이 들어간다.
-    body: String,
+    body: &'static str,
 }
 
 impl Cover {
     pub fn patch(&self, source: &Source, weight: f64) -> Source {
         let body = self.body.replace("WEIGHT", &format!("{weight:.3}"));
         Source {
-            fragment: (self.head.clone() + &source.fragment.replacen(&self.spot, &body, 1)).into(),
+            fragment: (self.head.to_owned() + &source.fragment.replacen(self.spot, &body, 1)).into(),
             ..source.clone()
         }
     }
@@ -47,16 +47,45 @@ pub struct Library {
     pub library: BTreeMap<String, Source>,
     pub pmrem: BTreeMap<String, Source>,
     pub sky: Source,
-    pub film: BTreeMap<String, Source>,
-    pub weather: BTreeMap<String, Source>,
-    pub cover: Cover,
     pub dfg: Lut,
 }
 
 pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/web-shaders.json")))
-        .expect("web shader library")
+    let mut library: Library = serde_json::from_str(include_str!("three.json")).expect("three.js shaders");
+    super::look::chunks(&mut library.chunks);
+    library
 });
+
+macro_rules! glsl {
+    ($($name:literal: $vertex:literal, $fragment:literal;)*) => {
+        LazyLock::new(|| {
+            BTreeMap::from([$(($name, Source {
+                vertex: include_str!(concat!("glsl/", $vertex, ".vert")).into(),
+                fragment: include_str!(concat!("glsl/", $fragment, ".frag")).into(),
+                defines: BTreeMap::new(),
+            })),*])
+        })
+    };
+}
+/// 후처리.
+pub static FILM: LazyLock<BTreeMap<&str, Source>> = glsl! {
+    "occlusion": "film", "occlusion";
+    "composite": "film", "composite";
+    "bright": "film", "bright";
+    "blur": "film", "blur";
+    "dissolve": "dissolve", "dissolve";
+};
+/// 구름과 비, 유리의 물방울.
+pub static WEATHER: LazyLock<BTreeMap<&str, Source>> = glsl! {
+    "weather-clouds": "clouds", "clouds";
+    "weather-field": "field", "field";
+    "weather-beads": "beads", "beads";
+};
+pub const COVER: Cover = Cover {
+    head: include_str!("glsl/cover-head.glsl"),
+    spot: "#include <normal_fragment_maps>",
+    body: include_str!("glsl/cover-body.glsl"),
+};
 
 /// 웹 재질이 고쳐 쓰는 셰이더. `scripts/shader-table.mjs`가 만든다.
 #[derive(Deserialize)]
@@ -76,11 +105,12 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
     let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());
-    Some(Source {
+    let found = Source {
         vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
         fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
         defines: found.defines.clone(),
-    })
+    };
+    Some(super::look::source(name, found))
 }
 
 /// 글자열 목록의 해시. 실행할 때마다 같다.
@@ -102,10 +132,10 @@ pub fn source(kind: &str, key: &str) -> Option<(u64, Source)> {
         return Some((0, LIBRARY.library.get(kind)?.clone()));
     }
     let made = if let Some((base, weight)) = key.rsplit_once("-weather-") {
-        LIBRARY.cover.patch(&source(kind, base)?.1, weight.parse().ok()?)
+        COVER.patch(&source(kind, base)?.1, weight.parse().ok()?)
     } else {
         let name = key.strip_prefix("shader:").unwrap_or(key);
-        LIBRARY.weather.get(name).cloned().or_else(|| patched(kind, name))?
+        WEATHER.get(name).cloned().or_else(|| patched(kind, name))?
     };
     Some((hash(&[&made.vertex, &made.fragment]), made))
 }
@@ -474,6 +504,9 @@ return dot( weights, rgb );
         resolve(&source.vertex, &mut vertex)?;
     }
     resolve(&source.fragment, &mut fragment)?;
+    // 빛이 닿지 않는 화소에서는 조명의 색이 정확히 0이라 더할 것이 없다. 역의 등과 전조등은 거의 모든
+    // 화소에 닿지 않으므로, 건너뛰면 그림은 그대로이고 반사 계산이 크게 준다.
+    let fragment = fragment.replace("RE_Direct( directLight,", "if ( directLight.visible ) RE_Direct( directLight,");
     Ok((
         unroll(&counts(vertex, &p.lights))?,
         unroll(&counts(fragment, &p.lights))?,
@@ -483,6 +516,14 @@ return dot( weights, rgb );
 #[cfg(test)]
 mod tests {
     use super::{super::glsl::translate, *};
+
+    #[test]
+    fn lights_that_do_not_reach_a_pixel_cost_nothing() {
+        let (_, fragment) = assemble(&standard(), &LIBRARY.library["MeshStandardMaterial"]).unwrap();
+        let calls = fragment.matches("RE_Direct( directLight,").count();
+        assert_eq!(calls, 8);
+        assert_eq!(fragment.matches("if ( directLight.visible ) RE_Direct( directLight,").count(), calls);
+    }
 
     fn standard() -> Params {
         Params {
@@ -551,11 +592,11 @@ mod tests {
             kind: "ShaderMaterial".into(),
             ..Default::default()
         };
-        for (name, source) in &LIBRARY.weather {
-            let made = build(&Params { instancing: name == "weather-field", ..custom.clone() }, source);
+        for (name, source) in &*WEATHER {
+            let made = build(&Params { instancing: *name == "weather-field", ..custom.clone() }, source);
             assert!(made.blocks[1].slots.contains_key("seconds"), "{name}");
         }
-        let wet = LIBRARY.cover.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
+        let wet = COVER.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
         assert!(wet.fragment.contains("0.700") && !wet.fragment.contains("WEIGHT"));
         assert!(build(&standard(), &wet).blocks[1].slots.contains_key("precipitation"));
     }
@@ -566,7 +607,7 @@ mod tests {
             kind: "ShaderMaterial".into(),
             ..Default::default()
         };
-        let passes = LIBRARY.film.values().chain(LIBRARY.pmrem.values());
+        let passes = FILM.values().chain(LIBRARY.pmrem.values());
         for source in passes.chain([&LIBRARY.sky]) {
             build(&p, source);
         }

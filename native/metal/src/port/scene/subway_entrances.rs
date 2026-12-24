@@ -45,7 +45,7 @@ pub type Entry = Entrance<'static>;
 
 /// In the order of the file.
 static ENTRANCES: LazyLock<Vec<Entry>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/subway-entrances.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/subway-entrances.json")).unwrap());
 static TILES: LazyLock<HashMap<Tile, Vec<&'static Entry>>> = LazyLock::new(|| {
     let mut tiles = HashMap::<Tile, Vec<&'static Entry>>::new();
     for e in ENTRANCES.iter() {

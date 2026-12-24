@@ -28,6 +28,7 @@ pub struct Prefs {
     pub old_chime: bool,
     /// No voices and softer blows in a derailment.
     pub quiet_derail: bool,
+    pub debug: bool,
     /// Announcements in writing. Until it is chosen: where a voice is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captions: Option<bool>,
@@ -52,6 +53,7 @@ impl Default for Prefs {
             lefty: false,
             old_chime: false,
             quiet_derail: false,
+            debug: false,
             captions: None,
         }
     }
@@ -108,6 +110,7 @@ impl Prefs {
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
             Toggle::QuietDerail => &mut self.quiet_derail,
+            Toggle::Debug => &mut self.debug,
         };
         *v = !*v;
     }
@@ -124,6 +127,7 @@ impl Prefs {
             (Toggle::OldChime, self.old_chime),
             (Toggle::Captions, self.captions.unwrap_or(!voiced)),
             (Toggle::QuietDerail, self.quiet_derail),
+            (Toggle::Debug, self.debug),
         ];
         all.into_iter().filter(|t| t.1).map(|t| t.0).collect()
     }
@@ -148,6 +152,14 @@ mod tests {
             assert_eq!(Prefs::read(&p.write()).captions, Some(voiced));
             assert_eq!(p.on(!voiced), p.on(voiced));
         }
+        // Two settings, of which none switches the other.
+        let mut p = Prefs::default();
+        assert!(!p.fps && !p.debug);
+        p.toggle(Toggle::Debug, true);
+        assert!(!p.fps && Prefs::read(&p.write()).debug);
+        p.toggle(Toggle::Fps, true);
+        p.toggle(Toggle::Debug, true);
+        assert!(p.fps && !p.debug);
         assert!(valid_time("23:59") && !valid_time("24:00") && !valid_time("1:00") && !valid_time("12:60"));
     }
 }

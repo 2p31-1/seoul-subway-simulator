@@ -53,17 +53,24 @@ pub fn gimpo_layout(st: &Platform, dir: f64) -> GimpoLayout {
 }
 
 fn draw_direction(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
-    let line = if nine { "9호선" } else { "공항철도" };
-    let to =
-        if nine { if upper { "중앙보훈병원" } else { "개화" } } else { if upper { "서울역" } else { "인천공항2터미널" } };
-    let en = if nine {
-        if upper { "VHS Medical Center" } else { "Gaehwa" }
-    } else {
-        if upper { "Seoul Station" } else { "Incheon Airport Terminal 2" }
-    };
-    ctx.set_fill_style(if nine { css("#574b35") } else { css("#007fb6") });
+    if !nine {
+        // Sky blue over the doors, in two lines: photos 4923, 5475 and 18824.
+        ctx.set_fill_style(css("#1497e2"));
+        ctx.fill_rect(0., 0., w, h);
+        ctx.set_text_align(Align::Center);
+        ctx.set_text_baseline(Baseline::Middle);
+        ctx.set_fill_style(css("#fff"));
+        ctx.set_font(Font::new(SANS, 700, 74.));
+        ctx.fill_text(if upper { "서울역 방면" } else { "인천국제공항 방면" }, 480., 60., 880.);
+        ctx.set_font(Font::new(SANS, 400, 38.));
+        ctx.fill_text(if upper { "To Seoul Station" } else { "To Incheon Int'l Airport" }, 480., 126., 880.);
+        return;
+    }
+    let to = if upper { "중앙보훈병원" } else { "개화" };
+    let en = if upper { "VHS Medical Center" } else { "Gaehwa" };
+    ctx.set_fill_style(css("#574b35"));
     ctx.fill_rect(0., 0., w, h);
-    ctx.set_fill_style(if nine { css("#be9e58") } else { css("#004e82") });
+    ctx.set_fill_style(css("#be9e58"));
     ctx.fill_rect(0., 0., 154., h);
     ctx.set_text_align(Align::Center);
     ctx.set_text_baseline(Baseline::Middle);
@@ -71,9 +78,9 @@ fn draw_direction(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
     ctx.set_font(Font::new(SANS, 700, 82.));
     ctx.fill_text(if upper { "B3" } else { "B4" }, 77., 83., None);
     ctx.set_font(Font::new(SANS, 700, 58.));
-    ctx.fill_text(&format!("{}  {} 방면", line, to), 555., 56., 775.);
+    ctx.fill_text(&format!("9호선  {to} 방면"), 555., 56., 775.);
     ctx.set_font(Font::new(SANS, 400, 36.));
-    ctx.fill_text(&format!("{}   {}", (if nine { "Line 9" } else { "AREX" }), en), 555., 122., 774.);
+    ctx.fill_text(&format!("Line 9   {en}"), 555., 122., 774.);
 }
 
 fn direction_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
@@ -86,10 +93,79 @@ fn direction_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
     key
 }
 
-fn draw_level(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
+/// Slate plate on the columns of the airport side. Seen from the doors the
+/// trains leave to the right on B3 and to the left on B4: photos 2089, 41321,
+/// 2281 and 24343.
+fn arex_plate(ctx: &Pen, w: f64, h: f64, upper: bool) {
+    let font = |weight: u16, size: f64| ctx.set_font(Font::new(SANS, weight, size));
+    let (slate, blue, white) = (css("#3d454b"), css("#1d9be4"), css("#fff"));
+    ctx.set_fill_style(slate);
+    ctx.fill_rect(0., 0., w, h);
+    ctx.set_fill_style(blue);
+    ctx.begin_path();
+    ctx.arc(192., 106., 66., 0., PI * 2.);
+    ctx.fill();
+    // A train head on rails.
+    ctx.set_fill_style(white);
+    ctx.begin_path();
+    ctx.round_rect(160., 62., 64., 70., 18.);
+    ctx.fill();
+    ctx.set_fill_style(blue);
+    ctx.fill_rect(169., 78., 46., 24.);
+    for x in [174., 210.] {
+        ctx.begin_path();
+        ctx.arc(x, 117., 5., 0., PI * 2.);
+        ctx.fill();
+    }
+    ctx.set_stroke_style(white);
+    ctx.set_line_width(6.);
+    ctx.begin_path();
+    for o in [-1., 1.] {
+        ctx.move_to(192. + o * 18., 134.);
+        ctx.line_to(192. + o * 32., 158.);
+    }
+    ctx.move_to(168., 148.);
+    ctx.line_to(216., 148.);
+    ctx.stroke();
+    ctx.set_fill_style(white);
+    ctx.set_text_align(Align::Center);
+    ctx.set_text_baseline(Baseline::Middle);
+    font(700, 58.);
+    ctx.fill_text("김포공항", 192., 224., 300.);
+    font(400, 30.);
+    ctx.fill_text("Gimpo Int'l Airport", 192., 274., 300.);
+    font(400, 22.);
+    ctx.fill_text("金浦空港 · 金浦机场", 192., 308., 300.);
+    ctx.fill_rect(28., 344., 328., 4.);
+    let (s, left) = if upper { (1., 34.) } else { (-1., 128.) };
+    let stops = if upper {
+        [("마곡나루", "Magongnaru"), ("서울역", "Seoul Station")]
+    } else {
+        [("계양", "Gyeyang"), ("인천국제공항", "Incheon Int'l Airport")]
+    };
+    ctx.set_text_align(Align::Left);
+    for (i, (ko, en)) in stops.into_iter().enumerate() {
+        let down = i as f64 * 76.;
+        font(700, 32.);
+        ctx.fill_text(ko, left, 392. + down, 222.);
+        font(400, 20.);
+        ctx.fill_text(en, left, 422. + down, 222.);
+    }
+    ctx.set_line_width(11.);
+    ctx.begin_path();
+    let x = 192. + s * 122.;
+    ctx.move_to(x - s * 36., 440.);
+    ctx.line_to(x + s * 32., 440.);
+    ctx.move_to(x + s * 4., 410.);
+    ctx.line_to(x + s * 34., 440.);
+    ctx.line_to(x + s * 4., 470.);
+    ctx.stroke();
+}
+
+fn draw_level(ctx: &Pen, w: f64, h: f64, upper: bool) {
     ctx.set_fill_style(css("#14171c"));
     ctx.fill_rect(0., 0., w, h);
-    ctx.set_fill_style(if nine { css("#827559") } else { css("#5f727d") });
+    ctx.set_fill_style(css("#827559"));
     ctx.fill_rect(0., 295., w, 185.);
     ctx.set_text_align(Align::Center);
     ctx.set_text_baseline(Baseline::Middle);
@@ -99,25 +175,21 @@ fn draw_level(ctx: &Pen, w: f64, h: f64, upper: bool, nine: bool) {
     ctx.set_font(Font::new(SANS, 700, 100.));
     ctx.fill_text(if upper { "B3" } else { "B4" }, 192., 210., None);
     ctx.set_font(Font::new(SANS, 700, 52.));
-    ctx.fill_text(
-        if nine {
-            if upper { "중앙보훈병원" } else { "개화 방면" }
-        } else {
-            if upper { "서울역 방면" } else { "인천공항 방면" }
-        },
-        192.,
-        357.,
-        355.,
-    );
+    ctx.fill_text(if upper { "중앙보훈병원" } else { "개화 방면" }, 192., 357., 355.);
     ctx.set_font(Font::new(SANS, 400, 36.));
-    ctx.fill_text(if nine { "9호선  Line 9" } else { "공항철도  AREX" }, 192., 426., 350.);
+    ctx.fill_text("9호선  Line 9", 192., 426., 350.);
 }
 
 fn level_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
     let name = format!("gimpo-pillar-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
     let key = mat(&name);
     if !b.kit.has(key) {
-        b.kit.sign(&name, &Arc::new(canvas_map(384., 480., |g, w, h| draw_level(g, w, h, upper, nine))), 0.92);
+        let map = if nine {
+            canvas_map(384., 480., |g, w, h| draw_level(g, w, h, upper))
+        } else {
+            canvas_map(384., 528., |g, w, h| arex_plate(g, w, h, upper))
+        };
+        b.kit.sign(&name, &Arc::new(map), 0.92);
     }
     b.own_sign(key);
     key
@@ -271,10 +343,10 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let through = t.code == "KeX";
     let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
     for i in js::range(0., t.count) {
-        let centre = st.d + c.half_train - t.length * (i + 0.5);
+        let centre = c.car(st.d, i);
         let body = Some(c.coach(centre));
         for &dz in doors {
-            let d = centre - dz;
+            let d = c.shift(centre, -dz);
             positions.push(d);
             if through {
                 continue;
@@ -409,11 +481,24 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             b.pole(Mat::PAINT, d, x(u), (ceiling + f) / 2., 0.7, ceiling - f, tint(post, 1.5));
             b.pole(Mat::RUBBER, d, x(u), f + centre, 0.72, detail.base_height.unwrap_or(0.175), base);
             let q = x(u) - s * 0.711;
-            b.box_(Mat::BASE, d, q, f + 1.81, 0.045, 0.88, 0.71, 0x282b2f);
-            b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, 0.875, -s * HALF, 0xffffff, 0.);
-            for offset in [1.62, 3.63, 5.86] {
-                b.box_(Mat::BASE, d, edge + s * offset, ceiling - 0.061, 0.37, 0.115, 4.92, GREY);
+            let tall = if local { 0.875 } else { 0.9625 };
+            b.box_(Mat::BASE, d, q, f + 1.81, 0.045, tall + 0.005, 0.71, 0x282b2f);
+            b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, tall, -s * HALF, 0xffffff, 0.);
+            let rows: &[f64] = if upper { &[1.62, 3.63, 5.86] } else { &[5.86] };
+            for &offset in rows {
+                b.box_(Mat::LIGHT, d, edge + s * offset, ceiling - 0.061, 0.37, 0.115, 4.92, GREY);
                 b.box_(Mat::STRIP, d, edge + s * offset, ceiling - 0.131, 0.27, 0.035, 4.75, 0xfff8e8);
+            }
+            if !upper {
+                // Square panels and short cross lights take turns over the doors on
+                // B4: photos 18824 and 41324. Their spacing is an estimate.
+                let u = edge + s * 2.45;
+                b.box_(Mat::LIGHT, d - 1.875, u, ceiling - 0.02, 1.26, 0.04, 1.26, 0x9a9c9c);
+                for o in [-0.305, 0.305] {
+                    b.box_(Mat::STRIP, d - 1.875, u + o, ceiling - 0.045, 0.58, 0.02, 1.2, 0xf6f8fb);
+                }
+                b.box_(Mat::LIGHT, d + 1.875, u, ceiling - 0.035, 1.34, 0.07, 0.24, GREY);
+                b.box_(Mat::STRIP, d + 1.875, u, ceiling - 0.078, 1.27, 0.02, 0.17, 0xfff8e8);
             }
             if i % 2. == 0. {
                 let y = f + 2.56;
@@ -434,7 +519,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         }
         for o in [-1., 1.] {
             let u = x(mid + o * 2.14);
-            b.box_(Mat::BASE, at(east), u, ceiling - 0.033, 3.54, 0.066, 0.358, GREY);
+            b.box_(Mat::LIGHT, at(east), u, ceiling - 0.033, 3.54, 0.066, 0.358, GREY);
             for k in [-1., 1.] {
                 b.box_(Mat::STRIP, at(east + 0.071 * k), u, ceiling - 0.073, 3.42, 0.023, 0.092, 0xfffef6);
             }
@@ -548,8 +633,13 @@ mod tests {
     #[test]
     fn signs_equal_the_web() {
         pictures("gimpo", |key, p, w, h| {
-            let draw = if key.starts_with("gimpo-pillar-") { draw_level } else { draw_direction };
-            draw(p, w, h, key.contains("B3"), key.ends_with("-9"));
+            let upper = key.contains("B3");
+            let nine = key.ends_with("-9");
+            match key.starts_with("gimpo-pillar-") {
+                true if nine => draw_level(p, w, h, upper),
+                true => arex_plate(p, w, h, upper),
+                false => draw_direction(p, w, h, upper, nine),
+            }
         });
     }
 }

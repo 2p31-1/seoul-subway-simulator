@@ -8,9 +8,9 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
-const INTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin.woff2"));
-const INTER_EXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin-ext.woff2"));
-const BARLOW: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/barlow-condensed.woff2"));
+const INTER: &[u8] = include_bytes!("fonts/inter-latin.woff2");
+const INTER_EXT: &[u8] = include_bytes!("fonts/inter-latin-ext.woff2");
+const BARLOW: &[u8] = include_bytes!("fonts/barlow-condensed.woff2");
 
 // unicode-range of the @fontsource style sheets.
 fn latin(c: u32) -> bool {

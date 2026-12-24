@@ -282,6 +282,7 @@ impl Trip {
             hidden_from_probe: &hidden,
             size: self.size,
             low: self.game.preferences.quality == Quality::Low,
+            grade: Default::default(),
         };
         self.renderer.frame(&frame, self.size)
     }
@@ -856,7 +857,7 @@ fn main() -> Result<(), String> {
         return Err("perf-native <frame|pieces|open|ride|overlap|pace> <계통> <역> <1|-1> [수]".into());
     };
     let number: f64 = rest.first().map_or(Ok(600.), |n| n.parse()).map_err(|_| "수")?;
-    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     seoul_port::seoul::city::set_source_dir(public);
     let railway = step("노선 자료", Railway::open)?;
     let line = railway.line(key).ok_or("계통 없음")?;

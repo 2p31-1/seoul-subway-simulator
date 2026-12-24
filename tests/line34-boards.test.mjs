@@ -5,7 +5,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {signs} from '../src/scene/signs.ts'
 import {koreanSigns} from '../src/scene/koreanSigns.ts'
-import photographed from '../src/seoul/hub-boards.json' with {type:'json'}
+import photographed from '../native/metal/src/port/data/hub-boards.json' with {type:'json'}
 import {hubBoard,paintHubBoard} from '../src/scene/stations/line34-boards.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {openStation} from '../src/scene/openStation.ts'

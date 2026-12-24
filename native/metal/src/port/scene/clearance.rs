@@ -1,6 +1,8 @@
 //! `src/scene/clearance.ts`.
 use super::arex_west::susaek_rails;
+use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
+use super::mapped_roads::mapped_axes;
 use super::way::{gap_at, proportions, siding_at};
 use crate::course::Course;
 use crate::js;
@@ -58,6 +60,14 @@ impl Clearance {
                 }
             }
         }
+        if c.line.code == "K1G" {
+            // No building stands on the open strips of Gwangmyeong. Their level is
+            // that of the kerb, so that streets nearby keep to the ground.
+            let rail = c.frame(c.stations.iter().find(|s| s.stop.code == "P144-1").expect("no Gwangmyeong").d).y;
+            for [x, z] in gwangmyeong_yard::strips() {
+                push(Sample { x, z, rail, roof: rail + 14.2, r: 3. });
+            }
+        }
         let mut d = -180.;
         while d < c.length + 180. {
             let (p, s) = (c.frame(d), c.nearest(d));
@@ -75,6 +85,7 @@ impl Clearance {
             if c.line.code == "Ke" {
                 offsets.extend(susaek_rails(c, d));
             }
+            offsets.extend(mapped_axes(c, d));
             if let Some(han) = han_layout(c, d) {
                 offsets.extend(han.positions);
                 offsets.extend(han_siding(c, d));

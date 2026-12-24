@@ -553,7 +553,7 @@ fn repairs_give_the_same_picture_as_a_new_one() {
 fn whole_map_cost() {
     let read = |path: PathBuf| std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let root = PathBuf::from(std::env::var_os("START_REFERENCE").expect("START_REFERENCE 기준 폴더"));
-    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../../public");
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../assets");
     let catalog = Catalog::new(serde_json::from_slice(&read(root.join("catalog.json"))).unwrap());
     let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&read(public.join("data/seoul-map.json"))).unwrap();
     let window = Window { width: 1440., height: 900., scale: 2. };
@@ -1225,8 +1225,12 @@ fn a_problem_can_be_told_in_a_low_window() {
         let area = |a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
         let ([x, y, w, h], done) = (area(Act::Report), area(Act::Done));
         assert!(x >= 0. && x + w <= width && h >= 43. && y > 0. && y + h < done[1], "{width}: {y} {h} {done:?}");
-        let note = ui.elements().into_iter().find(|e| e.label.starts_with("GitHub 계정")).unwrap();
-        assert!(note.rect[1] + note.rect[3] <= done[1], "{width}: {:?} {done:?}", note.rect);
+        // What all can read is told inside the button, also to a screen reader.
+        let told = ui.tree.nodes.iter().position(|n| n.action == Some(Act::Report)).unwrap();
+        let text = ui.tree.nodes.iter().enumerate().filter(|(i, n)| *i > told && matches!(n.content, Content::Text(_))).nth(1).unwrap().1.area();
+        assert!(text[0] >= x && text[0] + text[2] <= x + w && text[1] > y && text[1] + text[3] <= y + h, "{width}: {text:?}");
+        let button = ui.elements().into_iter().find(|e| e.id == Act::Report.id()).unwrap();
+        assert!(button.label.starts_with("문제 신고 GitHub 계정") && button.label.contains("누구에게나 보입니다"), "{}", button.label);
         click(&mut ui, Act::Report);
         assert!(matches!(std::mem::take(&mut ui.requests)[..], [Request::Report]));
         // As a link: only the return key follows it.
@@ -1235,6 +1239,32 @@ fn a_problem_can_be_told_in_a_low_window() {
         assert!(ui.requests.is_empty());
         key(&mut ui, Key::Enter);
         assert!(matches!(ui.requests[..], [Request::Report]));
+    }
+}
+
+/// The button which stays at the lower end can hide who will read it. A press
+/// then only shows that, and the next one goes on.
+#[test]
+fn a_problem_is_not_told_before_the_note_is_seen() {
+    for (width, height) in [(667., 375.), (320., 568.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+        ui.settings();
+        frame(&mut ui);
+        let area = |ui: &Interface, a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+        // Its name can be seen, but not the lower half.
+        let ([_, y, _, h], foot) = (area(&ui, Act::Report), area(&ui, Act::Foot)[1]);
+        ui.scroll(Act::Sheet, y + h / 2. - foot);
+        frame(&mut ui);
+        let ([x, y, _, h], foot) = (area(&ui, Act::Report), area(&ui, Act::Foot)[1]);
+        assert!(y + 20. < foot && y + h > foot + 10., "{width}: {y} {h} {foot}");
+        click_at(&mut ui, x + 20., y + 15.);
+        frame(&mut ui);
+        assert!(ui.requests.is_empty(), "{width}");
+        let ([x, y, _, h], foot) = (area(&ui, Act::Report), area(&ui, Act::Foot)[1]);
+        assert!(y + h <= foot, "{width}: {y} {h} {foot}");
+        click_at(&mut ui, x + 20., y + 15.);
+        assert!(matches!(ui.requests[..], [Request::Report]), "{width}");
     }
 }
 

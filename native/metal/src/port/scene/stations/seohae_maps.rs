@@ -52,7 +52,7 @@ fn sheet(p: &Pen, x: f64, y: f64, u: f64, v: f64, seed: usize) {
     p.stroke();
     p.set_fill_style(css("#d8362c"));
     p.begin_path();
-    p.arc(x + u * 0.48, y + v * 0.54, 8., 0., 2. * PI);
+    p.arc(x + u * 0.48, y + v * 0.54, 8., 0., 7.);
     p.fill();
     p.restore();
 }
@@ -69,7 +69,7 @@ pub fn wall_maps(b: &Batch, t: f64, face: f64, s: f64, f: f64) {
             p.set_stroke_style(css("#e8ebec"));
             p.set_line_width(3.);
             p.begin_path();
-            p.arc(u / 2., top / 2., 16., 0., 2. * PI);
+            p.arc(u / 2., top / 2., 16., 0., 7.);
             p.stroke();
             p.set_fill_style(css("#e8ebec"));
             p.set_text_align(Align::Center);

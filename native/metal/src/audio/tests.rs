@@ -20,6 +20,281 @@ fn tone(samples: &[f32], hz: f32) -> f32 {
     2. * x.hypot(y) / samples.len() as f32
 }
 #[test]
+fn peaks_bend_without_a_step_and_never_pass_full_scale() {
+    use engine::bend;
+    let mut last = bend(-4.);
+    for i in -3999..=4000 {
+        let (x, y) = (i as f32 / 1000., bend(i as f32 / 1000.));
+        assert!(y >= last && y - last < 0.00101 && y.abs() <= 1., "{x} {y}");
+        assert!(x.abs() > 0.8 || x == y);
+        last = y;
+    }
+}
+
+/// Power of bands a quarter of an octave wide, from tones of 0.1 s.
+fn bands(heard: &[f32]) -> Vec<(f32, f32)> {
+    let part = HZ / 10;
+    let band = |i: usize| {
+        let hz = 31.5 * 2_f32.powf(i as f32 / 4.);
+        let width = hz * (2_f32.powf(0.125) - 2_f32.powf(-0.125));
+        let parts = heard.chunks_exact(part);
+        let n = parts.len() as f32;
+        let power = parts.map(|p| tone(p, hz).powi(2) / 2.).sum::<f32>() / n;
+        // A rectangular window of 0.1 s passes 10 Hz of noise.
+        (hz, power * width / 10.)
+    };
+    (0..34).map(band).collect()
+}
+/// What A-weighting makes of the power at a frequency.
+fn weight(hz: f32) -> f32 {
+    let f = hz * hz;
+    let (a, b, c, d) = (20.6_f32.powi(2), 107.7_f32.powi(2), 737.9_f32.powi(2), 12194_f32.powi(2));
+    (1.2589 * d * f * f / ((f + a) * ((f + b) * (f + c)).sqrt() * (f + d))).powi(2)
+}
+/// dB(A) against full scale.
+fn loudness(heard: &[f32]) -> f32 {
+    10. * bands(heard).iter().map(|b| b.1 * weight(b.0)).sum::<f32>().log10()
+}
+
+/// Inside a car on lines 1, 4, 5 and 7 (docs/seoul-audio.md): below 160 Hz a
+/// running train is louder than all of it is A-weighted, and a standing one
+/// hums at 120 Hz. With AUDIO_WAV_DIR=dir it also keeps what it heard.
+#[test]
+fn a_car_booms_and_hums_like_the_recorded_ones() {
+    let ride = |code: &str, speed: f64, camera: rail::Camera| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code, number: "312025", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..10 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                mixer.frame(rail::Frame {
+                    at,
+                    speed,
+                    position: 1000. + speed * at,
+                    camera,
+                    volume: 0.74,
+                    tunnel: true,
+                    ..Default::default()
+                });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            let name = format!("steady-{code}-{speed}-{camera:?}.wav");
+            std::fs::write(std::path::Path::new(&dir).join(name), sound::wav(&out)).unwrap();
+        }
+        out[4 * HZ..].iter().step_by(2).copied().collect::<Vec<_>>()
+    };
+    for code in ["K1", "K3", "K4", "K5", "K9"] {
+        let bands = bands(&ride(code, 20., rail::Camera::Passenger));
+        let low: f32 = bands.iter().filter(|b| (45. ..180.).contains(&b.0)).map(|b| b.1).sum();
+        let all: f32 = bands.iter().map(|b| b.1 * weight(b.0)).sum();
+        let boom = 10. * (low / all).log10();
+        println!("{code}: below 160 Hz {boom:+.1} dB against dB(A) {:.1}", 10. * all.log10());
+        assert!((2. ..8.).contains(&boom), "{code} {boom}");
+        let still = ride(code, 0., rail::Camera::Passenger);
+        let [mains, wrong] = [120., 100.].map(|hz| tone(&still, hz));
+        println!("  standing: 120 Hz {mains:.4}, 100 Hz {wrong:.4}");
+        assert!(mains > 4. * wrong, "{code}");
+    }
+    ride("K4", 20., rail::Camera::Cab);
+    ride("K4", 20., rail::Camera::Exterior);
+}
+
+/// Rain, a walk and a bridge, against the train beside them. With
+/// AUDIO_WAV_DIR=dir it also keeps what it heard.
+#[test]
+fn the_surroundings_are_heard_beside_the_train() {
+    use rail::{Around, Camera, Frame};
+    let play = |name: &str, frame: Frame, around: Around| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..12 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                mixer.around(around);
+                mixer.frame(Frame { at, position: 1000. + frame.speed * at, ..frame });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("around-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        let heard: Vec<f32> = out[4 * HZ..].iter().step_by(2).copied().collect();
+        let peak = heard.iter().fold(0_f32, |a, x| a.max(x.abs()));
+        println!("{name:16} {:6.1} dB(A), peak {peak:.3}", loudness(&heard));
+        heard
+    };
+    let dry = Around { volume: 0.74, ..Default::default() };
+    let wet = Around { rain: 1., ..dry };
+    let away = Around { away: true, sky: 1., ..dry };
+    let frame = |camera, speed| Frame { camera, speed, volume: 0.74, ..Default::default() };
+    // Someone far from the train hears next to nothing of it.
+    let far = Frame { volume: 0.74 * 0.05, ..frame(Camera::Exterior, 0.) };
+
+    let level = |name: &str, frame: Frame, around: Around| loudness(&play(name, frame, around));
+    let saloon = level("saloon", frame(Camera::Passenger, 0.), dry);
+    let rain = level("saloon-rain", frame(Camera::Passenger, 0.), wet);
+    let cab = level("cab", frame(Camera::Cab, 20.), dry);
+    let screen = level("cab-rain", frame(Camera::Cab, 20.), wet);
+    let running = level("saloon-20", frame(Camera::Passenger, 20.), dry);
+    let running_wet = level("saloon-20-rain", frame(Camera::Passenger, 20.), wet);
+    // Clear while it stands, and under the noise of the running train.
+    assert!((1. ..7.).contains(&(rain - saloon)), "{saloon} {rain}");
+    assert!((0. ..4.).contains(&(screen - cab)), "{cab} {screen}");
+    assert!((-0.2..2.5).contains(&(running_wet - running)), "{running} {running_wet}");
+
+    let nothing = level("far", far, dry);
+    let street = level("street", far, away);
+    let storm = level("street-rain", far, Around { rain: 1., ..away });
+    let stroll = Around { pace: 1.5, ..away };
+    let hall = Around { sky: 0., hall: 1., walls: 1., ..stroll };
+    level("street-walk", far, stroll);
+    level("street-snow", far, Around { snow: true, ..stroll });
+    let run = level("hall-run", far, Around { pace: 5., ..hall });
+    let still = level("hall", far, Around { pace: 0., ..hall });
+    level("glide", far, Around { wind: 25., ..away });
+    let platform = level("exterior-20", frame(Camera::Exterior, 20.), away);
+    assert!(street > nothing + 3. && street < running - 6., "{nothing} {street}");
+    assert!(storm > street + 5. && storm < platform, "{street} {storm} {platform}");
+    assert!(run > still + 1., "{still} {run}");
+
+    // Steps follow one another at the pace of a walk: 1.5 m/s, 0.755 m each.
+    let steps = play("hall-walk", far, hall);
+    let peak = |heard: &[f32]| heard.iter().fold(0_f32, |a, x| a.max(x.abs()));
+    let (own, others) = (peak(&steps), peak(&play("hall-still", far, Around { pace: 0., ..hall })));
+    assert!(own > 1.15 * others, "{own} {others}");
+    let loud: Vec<f32> = steps.chunks(HZ / 100).map(|c| c.iter().map(|x| x * x).sum::<f32>()).collect();
+    let alike = |lag: usize| loud.iter().zip(&loud[lag..]).map(|(a, b)| a * b).sum::<f32>();
+    let every = (30..80).max_by(|a, b| alike(*a).total_cmp(&alike(*b))).unwrap();
+    assert!((48..=53).contains(&every), "{every}");
+
+    // A large bridge: more below 160 Hz, by 1.6 to 3.1 dB on line 4.
+    let boom = |heard: &[f32]| -> f32 {
+        let low = bands(heard).iter().filter(|b| (45. ..160.).contains(&b.0)).map(|b| b.1).sum::<f32>();
+        10. * low.log10()
+    };
+    let ground = play("ground", frame(Camera::Passenger, 18.), dry);
+    let bridge = play("bridge", frame(Camera::Passenger, 18.), Around { bridge: 1., ..dry });
+    let more = boom(&bridge) - boom(&ground);
+    println!("bridge {more:+.1} dB below 160 Hz");
+    assert!((1.2..3.3).contains(&more), "{more}");
+
+    // Muted or paused, there is nothing at all.
+    let paused = Frame { paused: true, ..far };
+    for (frame, around) in [(paused, wet), (Frame { volume: 0., ..far }, Around { volume: 0., ..hall })] {
+        assert!(play("silent", frame, around).iter().all(|x| x.abs() < 1e-6));
+    }
+}
+
+/// Ten cars pass at `speed`, beside a listener at `beside` metres. With
+/// AUDIO_WAV_DIR=dir it also keeps what it heard.
+#[test]
+fn a_passing_train_comes_and_goes() {
+    use rail::{Around, Camera, Frame, Passer};
+    let pass = |name: &str, camera: Camera, own: f64, run: Option<(f64, f64, bool)>, met: Option<f64>| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K9", number: "", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..24 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                let passer = run.map(|(speed, beside, alike)| {
+                    let head = (12. - at) * speed;
+                    let far = |i: usize| (head + 10. * i as f64 - 95.).hypot(beside);
+                    let power: f64 = (0..20).map(|i| 1. / (far(i).powi(2) + 9.)).sum();
+                    let near = (0..20).map(far).fold(f64::INFINITY, f64::min);
+                    let closing = speed * (head / 100.).clamp(-1., 1.);
+                    let (level, beside) = ((power / 0.063).sqrt().min(1.2), ((26. - near) / 16.).clamp(0., 1.));
+                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike, wall: 0. }
+                });
+                let away = camera == Camera::Exterior;
+                mixer.around(Around { volume: 0.74, away, passers: [None, passer, None], ..Default::default() });
+                let volume = if away { 0.74 * own } else { 0.74 };
+                // As the mixer itself lets a train of the other direction pass.
+                let passing = met.map_or(f64::INFINITY, |speed| ((12. - at) * speed).abs());
+                mixer.frame(Frame { at, camera, volume, position: 1000., passing, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("pass-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        assert!(out.iter().all(|x| x.is_finite()));
+        let at = |from: usize| loudness(&out.iter().step_by(2).copied().skip(from * HZ).take(2 * HZ).collect::<Vec<_>>());
+        let levels = [at(1), at(11), at(22)];
+        println!("{name:18} before {:6.1}, beside {:6.1}, after {:6.1} dB(A)", levels[0], levels[1], levels[2]);
+        levels
+    };
+    let still = pass("saloon-none", Camera::Passenger, 1., None, None);
+    let opposing = pass("saloon-opposing", Camera::Passenger, 1., None, Some(18.));
+    let express = pass("saloon-express", Camera::Passenger, 1., Some((18., 4., true)), None);
+    let platform = pass("platform-express", Camera::Exterior, 0.3, Some((18., 4., true)), None);
+    let slow = pass("platform-slow", Camera::Exterior, 0.3, Some((8., 4., true)), None);
+    let ktx = pass("platform-ktx", Camera::Exterior, 0.3, Some((38., 8., false)), None);
+    // About as loud in a standing train as one of the other direction, and
+    // louder on the platform.
+    assert!((express[1] - opposing[1]).abs() < 3., "{express:?} {opposing:?}");
+    assert!(express[1] > still[1] + 4. && express[1] < platform[1] - 3., "{express:?} {still:?} {platform:?}");
+    assert!(platform[1] > platform[0] + 10. && platform[1] > slow[1] + 3. && ktx[1] > platform[1] - 3.);
+    assert!((express[2] - still[2]).abs() < 3., "{express:?} {still:?}");
+}
+
+/// The player's train runs past somebody on its platform. The numbers are those
+/// of a platform of Line 2, less what the microphones differ by without doors.
+#[test]
+fn screen_doors_keep_the_train_out() {
+    use rail::{Around, Camera, Frame};
+    let play = |name: &str, speed: f64, wall: f64, hall: f64| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K2", number: "", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..10 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                mixer.around(Around { volume: 0.74, away: true, walls: hall, hall, wall, ..Default::default() });
+                let volume = if speed < 0. { 0. } else { 0.74 };
+                mixer.frame(Frame { at, camera: Camera::Exterior, volume, speed: speed.max(0.), position: 1000. + speed.max(0.) * at, tunnel: true, station: hall, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("screen-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        assert!(out.iter().all(|x| x.is_finite()));
+        out.iter().step_by(2).copied().skip(3 * HZ).collect::<Vec<f32>>()
+    };
+    let bare = play("none", 12., 0., 0.);
+    let level = |name: &str, wall: f64| {
+        let less = loudness(&bare) - loudness(&play(name, 12., wall, 0.));
+        println!("{name:8} {less:5.1} dB(A) less");
+        less
+    };
+    let (shut, open, roofed, gates) = (level("shut", 1.), level("open", 0.61), level("roofed", 0.46), level("gates", 0.15));
+    assert!((14. ..17.5).contains(&shut) && (5. ..8.).contains(&open), "{shut} {open}");
+    assert!((3.5..5.5).contains(&roofed) && (0.8..1.6).contains(&gates), "{roofed} {gates}");
+    let [a, b] = [bands(&bare), bands(&play("shut", 12., 1., 0.))];
+    // As read off figure 6 of the paper, less 1.5 dB.
+    for (from, to, less) in [(56., 113., 8.5), (280., 1120., 17.), (2240., 2820., 12.5)] {
+        let sum = |b: &[(f32, f32)]| b.iter().filter(|b| (from..to).contains(&b.0)).map(|b| b.1).sum::<f32>();
+        let got = 10. * (sum(&a) / sum(&b)).log10();
+        println!("{from:5.0}~{to:.0} Hz {got:5.1} dB less, measured {less}");
+        assert!((got - less).abs() < 2.5, "{from} {got}");
+    }
+    // The platform itself, and a train behind the doors: 57 to 60 dB(A) and 67 to 70 there.
+    let quiet = loudness(&play("platform", -1., 1., 1.));
+    let train = loudness(&play("train", 12., 1., 1.));
+    println!("platform {quiet:.1}, with a train {train:.1} dB(A)");
+    assert!(train > quiet + 1.);
+}
+
+#[test]
 fn simulator_is_silent_unless_audio_is_requested() {
     // (simulator, SEOUL_MUTE, SEOUL_AUDIO)
     assert!(silence(true, false, false));

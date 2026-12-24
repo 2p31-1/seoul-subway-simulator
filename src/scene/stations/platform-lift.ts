@@ -1,5 +1,5 @@
 import type {Batch} from '../geometry.ts'
-import rows from '../../seoul/platform-lift.json' with {type:'json'}
+import rows from '../../../native/metal/src/port/data/platform-lift.json' with {type:'json'}
 
 // Glazed lift shafts against the rear wall of a side platform. Sources and
 // what is estimated in docs/seoul-platform-form.md.

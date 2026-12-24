@@ -2,7 +2,7 @@
 
 > 이 조사 뒤 선형을 다시 맞추었습니다. 지금 상태와 고친 곳은 [평면선형 문서](seoul-alignment.md)에 있습니다. 아래 「보정」은 옛 방식(`smoothRailCurves`)입니다.
 
-2026-12-16 기준 조사입니다. 원본 선형(OSM → `public/data/seoul.json`)과 게임 선형(`Course`)을 나누어 정리합니다. 모든 기준은 진단용 비교 구간이며, 후보나 분류가 곧 선형 오류라는 뜻은 아닙니다. 선형 코드는 바꾸지 않았습니다.
+2026-12-16 기준 조사입니다. 원본 선형(OSM → `native/assets/data/seoul.json`)과 게임 선형(`Course`)을 나누어 정리합니다. 모든 기준은 진단용 비교 구간이며, 후보나 분류가 곧 선형 오류라는 뜻은 아닙니다. 선형 코드는 바꾸지 않았습니다.
 
 이 문서의 근거는 세 종류입니다. 문장마다 어느 쪽인지 구별해 읽어 주세요.
 
@@ -14,7 +14,7 @@
 
 ### 전제
 
-- 커밋 `c1b8cc7`(브랜치 `feature/native-metal-realism`)의 `public/data/seoul.json`, `public/data/service/*.bin`, `src/` 기준입니다.
+- 커밋 `c1b8cc7`(브랜치 `feature/native-metal-realism`)의 `native/assets/data/seoul.json`, `native/assets/data/service/*.bin`, `src/` 기준입니다.
 - `scripts/seoul/audit-reverse-curves.mjs`는 이 문서 작성 시점에 아직 커밋되지 않은 파일입니다. 같은 결과를 얻으려면 이 파일이 작업 트리에 있어야 합니다.
 - Node 26.9.0에서 실행했습니다. `.ts` 파일을 직접 import하므로 TypeScript 형식 제거를 지원하는 Node가 필요합니다.
 - 결과는 결정적입니다. 같은 커밋에서 다시 실행하면 `candidates.json`은 바이트 단위로 같고, `params.json`·`summary.*`는 생성 시각과 명령행만 다릅니다(실측, 2회 실행 비교).

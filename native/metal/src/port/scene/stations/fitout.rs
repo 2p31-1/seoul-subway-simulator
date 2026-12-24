@@ -1127,11 +1127,14 @@ impl Room<'_> {
             }
         }
         if fit.form == Some(Form::Battens) {
+            // They stop at the stair well, which lies on the side of `end`.
+            let edge = js::min(z, js::max(a, well));
+            let (from, to) = if end > 0. { (a, edge) } else { (edge, z) };
             for u in js::upto(width * 0.5 + 0.12, width - 0.05, 0.2) {
                 b.sweep(
                     Mat::LIGHT,
-                    a,
-                    js::min(z, js::max(a, well)),
+                    from,
+                    to,
                     &[P3(at(u), roof + 0.12, 0.7), P(at(u), roof), P(at(u + 0.09), roof), P3(at(u + 0.09), roof + 0.12, 0.7)],
                     0xaaa9a4,
                     1.,

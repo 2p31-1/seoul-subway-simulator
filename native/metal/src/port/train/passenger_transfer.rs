@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 // line, interchange station, alighting direction and connecting line. Omit
 // conflicting positions for different directions of the same connection.
 static DOORS: LazyLock<HashMap<String, HashMap<String, String>>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/train/transfer-doors.json")).expect("transfer doors"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/transfer-doors.json")).expect("transfer doors"));
 
 fn cars(code: &str) -> f64 {
     match code {

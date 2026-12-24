@@ -143,7 +143,7 @@ pub fn indicator_distance(c: &Course, st: &Platform) -> f64 {
     let code = &*st.stop.code;
     let reserve = (code == "902" || code == "A05") && st.half >= 81. && c.line.train.count == 6.
         || spare_cars(c, st).iter().any(|&d| d > st.d)
-        || c.line.code == "K1G" && (code == "140" || code == "141" && c.dir < 0.);
+        || c.line.code == "K1G" && (st.platform_length.is_some() || code == "141" && c.dir < 0.);
     st.d + c.half_train + if reserve { 5.72 } else { 3.46 }
 }
 

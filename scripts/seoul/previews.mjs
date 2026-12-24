@@ -3,7 +3,7 @@ import {chromium} from 'playwright'
 import {mkdir,writeFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const inspect=process.argv.includes('--inspect')
-const dest=inspect?(process.env.CAPTURE_DIR||'outputs/seoul/fleet'):'public/art/seoul'
+const dest=inspect?(process.env.CAPTURE_DIR||'outputs/seoul/fleet'):'native/assets/art/seoul'
 await mkdir(dest,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader']})
 try {

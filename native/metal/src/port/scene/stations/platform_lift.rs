@@ -35,7 +35,7 @@ fn color(s: &str) -> u32 {
     u32::from_str_radix(&s[1..], 16).unwrap()
 }
 static LIFTS: LazyLock<HashMap<(&str, &str), PlatformLift>> = LazyLock::new(|| {
-    let rows: Vec<Row> = serde_json::from_str(include_str!("../../../../../../src/seoul/platform-lift.json")).unwrap();
+    let rows: Vec<Row> = serde_json::from_str(include_str!("../../data/platform-lift.json")).unwrap();
     let lift = |r: Row<'static>| {
         let lift = PlatformLift {
             at: r.at,

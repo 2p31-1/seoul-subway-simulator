@@ -5,7 +5,7 @@ use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use crate::course::Course;
 use crate::js;
 use crate::material::Mat;
-use crate::seoul::line1_lineside::{GROVES, LINESIDE, SHEDS};
+use crate::seoul::line1_lineside::{GROVES, House, LINESIDE, LowHall, SHEDS};
 use std::sync::{Arc, Mutex};
 
 // Mapped and filmed walls which stand clear of the tracks, often beyond
@@ -17,6 +17,7 @@ fn style(finish: &str) -> &'static str {
         "low" => "low",
         "tall" => "upright",
         "panel" => "greenPanel",
+        "greenPane" => "greenPane",
         "grey" => "grey",
         "pastel" => "pastel",
         "foldedPale" => "foldedPale",
@@ -212,6 +213,7 @@ struct Shed {
     across: [f64; 2],
     top: f64,
     depth: f64,
+    house: Option<House>,
 }
 struct Sheds(Vec<Shed>);
 fn line_sheds(c: &Course) -> &[Shed] {
@@ -220,19 +222,19 @@ fn line_sheds(c: &Course) -> &[Shed] {
             return Sheds(vec![]);
         }
         let coarse = coarse_line(c);
-        let shed = |&(_, top, depth, [x, z, u, v]): &(&str, f64, f64, [f64; 4])| {
+        let shed = |&(_, top, depth, [x, z, u, v], house): &LowHall| {
             let (p, q) = (locate(c, &coarse, x, z)?, locate(c, &coarse, u, v)?);
             if c.tunnel(p[0]) || p[1] * q[1] <= 0. {
                 return None;
             }
             let (n, f) = if p[0] < q[0] { (p, q) } else { (q, p) };
-            Some(Shed { ends: [n[0], f[0]], across: [n[1], f[1]], top, depth })
+            Some(Shed { ends: [n[0], f[0]], across: [n[1], f[1]], top, depth, house })
         };
         Sheds(SHEDS.iter().filter_map(shed).collect())
     };
     &c.memo.peek(find).0
 }
-fn draw_shed(b: &Batch, a: f64, z: f64, &Shed { ends: [first, last], across: [p, q], top, depth }: &Shed) {
+fn draw_shed(b: &Batch, a: f64, z: f64, &Shed { ends: [first, last], across: [p, q], top, depth, house }: &Shed) {
     let (from, to) = (js::max(a, first), js::min(z, last));
     if from >= to {
         return;
@@ -243,7 +245,34 @@ fn draw_shed(b: &Batch, a: f64, z: f64, &Shed { ends: [first, last], across: [p,
         b.sweep_with(key, from, to, points, color, 2.4, 8., Sweep { shift: Some(&x), ..Sweep::default() });
     };
     let strip = |low: f64, high: f64, out: f64, color: u32, key: Mat| sweep(key, &[P(-s * out, low), P(-s * out, high)], color);
-    sweep(Mat::BASE, &[P(0., -5.), P(0., top), P(s * depth, top), P(s * depth, -5.)], 0xdcdcd6);
+    let outline = [P(0., -5.), P(0., top), P(s * depth, top), P(s * depth, -5.)];
+    if let Some(House { floors, wall, band }) = house {
+        let storey = (top - 0.5) / floors;
+        sweep(Mat::BASE, &outline, wall);
+        strip(top - 0.3, top, 0.12, band, Mat::BASE);
+        for i in js::range(0., floors) {
+            let y = i * storey + 0.95;
+            strip(y, y + 1.35, 0.03, 0x55676b, Mat::STEEL);
+            strip(y + 1.35, y + 1.6, 0.09, band, Mat::BASE);
+            strip(y - 0.14, y, 0.09, band, Mat::BASE);
+        }
+        // Brickwork between the windows, counted from one end.
+        let n = js::max(2., js::round((last - first) / 3.));
+        let bay = (last - first) / n;
+        for i in js::range_to(0., n) {
+            let d = first + i * bay;
+            if d >= from && d <= to {
+                b.box_(Mat::BASE, d, x(d) - s * 0.03, top / 2., 0.12, top - 0.3, if i % n != 0. { 0.55 } else { 0.9 }, wall);
+            }
+        }
+        for d in [first, last] {
+            if d >= from && d <= to {
+                b.box_(Mat::BASE, d, x(d) + s * depth / 2., (top - 5.) / 2., depth, top + 5., 0.12, wall);
+            }
+        }
+        return;
+    }
+    sweep(Mat::BASE, &outline, 0xdcdcd6);
     sweep(Mat::BASE, &[P(-s * 0.35, top + 0.12), P(s * (depth + 0.35), top + 0.12)], 0x7f9b90);
     strip(top - 0.35, top + 0.12, 0.35, 0x6d8a80, Mat::BASE);
     strip(top - 1.35, top - 0.6, 0.03, 0x8d5248, Mat::BASE);

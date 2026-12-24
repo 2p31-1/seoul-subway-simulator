@@ -60,9 +60,15 @@ fn color(s: &str) -> u32 {
     u32::from_str_radix(s.strip_prefix('#').unwrap(), 16).unwrap()
 }
 
+/// Paving read again from photographs taken nearer to the floor.
+const FLOORS: [((&str, &str), u32); 1] = [
+    // Yangpyeong: warm speckled granite (37941).
+    (("Kc", "K135"), 0xa59b8c),
+];
+
 static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/station-survey.json")).unwrap();
+        serde_json::from_str(include_str!("../data/station-survey.json")).unwrap();
     let mut stations = HashMap::new();
     for row in rows {
         let survey = Survey {
@@ -82,6 +88,9 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
             edge_strip: row.edge_strip,
         };
         stations.insert((row.route, row.id), survey);
+    }
+    for ((route, id), floor) in FLOORS {
+        stations.entry((route, id)).or_default().floor = Some(floor);
     }
     stations
 });

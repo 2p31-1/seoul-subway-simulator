@@ -2,6 +2,7 @@
 //! web module: the same algorithm and the same numbers, producing buffers
 //! the renderer uploads as they are. See docs/metal-parity/rust-port.md.
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub mod around;
 pub mod audio;
 pub mod canvas;
 pub mod course;
@@ -18,6 +19,7 @@ pub mod model;
 pub mod oracle;
 #[cfg(any(test, feature = "oracle"))]
 pub mod pmd;
+pub mod polish;
 #[cfg(test)]
 mod review;
 pub mod scene;

@@ -172,7 +172,7 @@ pub(super) fn draw(c: &Pen, region: Region, bg: Ink, paint: impl Fn(f64, f64)) {
     c.set_text_align(Align::Center);
     c.set_text_baseline(Baseline::Middle);
     c.set_line_join(Join::Round);
-    paint(w, h);
+    guarded(|| paint(w, h));
     c.restore();
 }
 const PRINT: Stack = &["Bahnschrift", "Inter Variable", "Noto Sans JP Variable", "Noto Sans JP", "Meiryo", "sans-serif"];

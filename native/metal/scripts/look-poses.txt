@@ -1,0 +1,70 @@
+# 재질과 빛이 나빠지지 않았는지 보는 대표 자세. 한 줄에 이름과 --capture 옵션.
+# README 그림의 자세와 대표 역·드론·날씨. look-watch.sh가 읽는다.
+oksu --route K3 --station 옥수 --offset 417 --speed 71 --notch 3
+hangang --route K1 --station 용산 --offset 1400 --view drone
+cheongdam-night --route K7 --station 자양 --offset 350 --view front --time 22:00 --speed 61
+gapyeong --route Kf --station P134 --offset 1592 --eye 48460,94,-28337 --look-at 48422,73,-28445 --fov 48 --hide-hud
+live-cab --route K3 --station 옥수 --offset 250 --speed 69 --notch 4
+live-train --route K3 --station 옥수 --offset 260 --speed 70 --notch 4 --view exterior
+live-saloon --route K3 --station 옥수 --view passenger --doors
+live-night --route K7 --station 자양 --offset 350 --speed 64 --notch 4 --time 20:30
+live-drone --route K1 --station 용산 --offset 1400 --speed 50 --view drone
+live-hanyang --route K2 --station 한양대 --view drone --hide-hud
+native-cab --route K7 --station 자양 --offset 440 --speed 33 --notch 4
+hanyang-outer --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 한양대 --direction -1
+hanyang-platform --route K2 --station 한양대 --direction -1 --offset -310 --time 09:52 --eye 5800.98,25.19,1073.00 --look-at 5811.93,20.26,1113.00 --fov 49 --hide-hud
+konkuk --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 건대입구 --time 08:07
+jayang --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K7 --station 728
+sinnae --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K6 --station 648
+gojan --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route Kd --station 고잔 --time 11:00
+maglev-t1 --view free --spot -21,1.4,2.4 --yaw -2 --hide-hud --route Kp --station 101
+sindorim --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K1 --station 140
+dorimcheon --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2D --station 234-1
+sinjeongnegeori --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2D --station 234-3
+wondang --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K3 --station 316
+Kg-saloon --route Kg --station 강남 --view passenger --time 08:00 --hide-hud
+K2-saloon --route K2 --station 성수 --view passenger --hide-hud
+Ko-saloon --route Ko --station 운정중앙 --view passenger --hide-hud
+K2-flank --route K2 --station 성수 --offset 500 --view exterior --hide-hud
+guro --route K1 --station 141 --view drone --orbit 170,120 --yaw 60 --hide-hud
+guro-junction --route K1 --station 141 --offset 420 --view drone --hide-hud
+guil --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud
+hangang-window --route K1 --station 용산 --offset 1300 --eye -2370.6,27,5223.2 --look-at -3337,62,5122 --fov 46 --hide-hud
+hangang-saloon --route K1 --station 용산 --offset 1795 --view window --hide-hud
+yeouido-park --route K1 --station 용산 --offset 1300 --eye -2900,28,5020 --look-at -3337,60,5122 --fov 58 --hide-hud
+seongsu-west-1 --route K2 --station 211 --eye 6448,106,2140 --look-at 6515,26,2234 --fov 49 --hide-hud
+yangsu --route Kc --station 운길산 --offset 770 --time 11:00 --view drone --hide-hud
+gangnam-k2 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 강남
+gangnam-sbd --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route Kg --station 강남
+express-k7 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K7 --station 고속터미널
+seoul-k1 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K1 --station 133
+myeongdong --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K4 --station 명동
+gwanghwamun --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K5M --station 광화문
+apgujeong --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K3 --station 압구정
+noksapyeong --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K6 --station 녹사평
+jamsil-k8 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K8 --station 잠실
+dangsan --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 당산
+seongsu --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 성수
+oksu-platform --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K3 --station 옥수
+drone-oksu --route K3 --station 옥수 --view drone --hide-hud
+drone-gangbyeon --route K2 --station 강변 --view drone --hide-hud
+drone-suwon --route K1S --station 수원 --view drone --hide-hud
+drone-dobong --route K1 --station 도봉산 --view drone --hide-hud
+drone-yongmun --route Kc --station 용문 --view drone --hide-hud
+drone-rain --route K3 --station 옥수 --view drone --weather rain --hide-hud
+drone-night --route K2 --station 당산 --view drone --night --hide-hud
+cab-tunnel --route K2 --station 강남 --offset 500 --speed 60 --notch 3
+cab-arrive --route K7 --station 고속터미널 --offset -160 --speed 40
+hanyang-night --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 한양대 --night
+drone-snow --route Kc --station 운길산 --view drone --weather snow --hide-hud
+tunnel-front --route K5M --station 광화문 --offset 400 --view front --speed 50 --hide-hud
+cheongdam --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K7 --station 청담
+noryangjin --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K1 --station 노량진
+hall-sangbong --view free --route Kf --station K120 --eye 9523.52,32.35,-3457.98 --look-at 9538.93,32.00,-3466.27 --hide-hud
+hall-cheongpyeong --view free --route Kf --station P132 --eye 39672.36,47.35,-18819.90 --look-at 39686.14,47.00,-18830.51 --hide-hud
+hall-namyeong --view free --route K1 --station 134 --eye -591.20,21.35,2838.78 --look-at -588.91,21.00,2856.03 --hide-hud
+hall-changdong --view free --route K1 --station 116 --eye 6167.87,33.97,-9662.29 --look-at 6176.30,33.62,-9645.13 --hide-hud
+brick-dangsan --view free --spot -60,34,-6 --yaw 60 --hide-hud --route K2 --station 당산
+brick-guui --view free --spot 0,-45,-3 --yaw -90 --hide-hud --route K2 --station 구의
+pavers --view free --spot -60,18,-9.3 --yaw 20 --hide-hud --route K2 --station 구의
+pavers-b --view free --spot 0,-52,-8.6 --yaw -40 --hide-hud --route K2 --station 구의

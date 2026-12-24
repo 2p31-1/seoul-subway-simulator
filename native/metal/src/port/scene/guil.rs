@@ -394,7 +394,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     let z = st.d + st.half;
     let train = &c.line.train;
     let mut positions: Vec<f64> = js::range(0., train.count as f64)
-        .flat_map(|j| train.doors.iter().map(move |d| st.d + c.half_train - (j + 0.5) * train.length - d))
+        .flat_map(|j| train.doors.iter().map(move |d| c.shift(c.car(st.d, j), -d)))
         .collect();
     js::sort_by(&mut positions, |x, y| x - y);
     for i in [0., 1., 3.] {

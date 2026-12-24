@@ -10,6 +10,7 @@ use super::geometry::{Batch, OnStreet};
 use super::infill::load_seoul_buildings;
 use super::land::{Cell, Land, Towers};
 use super::materials::LightMode;
+use super::gwangmyeong_yard::terminal_site;
 use super::riverbus::river_bus_footprint;
 use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
@@ -52,7 +53,7 @@ impl Blocks {
         for mut b in rows {
             dangsan_infill(&mut b);
             named_row(&mut b);
-            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
+            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) || terminal_site(b.x, b.z) {
                 continue;
             }
             let k = key(b.x, b.z);
@@ -527,12 +528,12 @@ mod tests {
         crate::seoul::pack::towers()
     }
     fn packed(name: &str) -> Vec<u8> {
-        std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+        std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
     }
 
     #[test]
     fn same_as_web() {
-        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../../public/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
+        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../assets/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
         load_shop_map(&packed("seoul-shops.bin")).unwrap();
         let blocks = Blocks::load().unwrap();
         let towers = Arc::new(towers());
@@ -622,7 +623,7 @@ mod tests {
     #[test]
     #[ignore = "a measurement, not a check"]
     fn cost_of_the_city() {
-        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../../public/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
+        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../assets/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
         load_shop_map(&packed("seoul-shops.bin")).unwrap();
         let t = Cpu::now();
         let text = crate::seoul::city::unzip("./data/seoul-buildings.bin").unwrap();

@@ -2,7 +2,7 @@
 // run of each express, branch and passing pattern in the timetables.
 import {readFileSync,readdirSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {routes} from '../../src/seoul/network.ts'
 import {guroLocal} from '../../src/seoul/guro-profile.ts'
 
@@ -13,7 +13,7 @@ export function* journeys(keys=[],services=false){
     for(const dir of [1,-1])yield {key,dir,start:dir===1||key==='K2'?0:end}
   }
   if(!services)return
-  const url=new URL('../../public/data/service/',import.meta.url),seen=new Set()
+  const url=new URL('../../native/assets/data/service/',import.meta.url),seen=new Set()
   for(const file of readdirSync(url).filter(f=>f.endsWith('.bin')).sort()){
     const runs=JSON.parse(gunzipSync(readFileSync(new URL(file,url))))
     for(const run of runs){

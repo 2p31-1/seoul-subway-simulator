@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
+import entries from '../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
 import {escalatorWell,lintel,stairwell,stairwellMaterials,throughWell,well,wellTint} from '../src/scene/stairwell.ts'
 import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 import {random} from '../src/scene/geometry.ts'

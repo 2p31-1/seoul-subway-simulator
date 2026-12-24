@@ -420,3 +420,60 @@ fn stream(input: &Value) -> Value {
     assert!(again.add_sections.is_empty() && again.drop_sections.is_empty());
     out
 }
+
+/// Shops make some ticket halls longer. The street must still lie over them,
+/// or the whole hall is left out. `PLACES=K5,K7` picks lines.
+#[test]
+#[ignore = "reads the land of every line"]
+fn long_halls_stay_under_the_street() {
+    use super::ground::Grounds;
+    use crate::material::Surfaces;
+    use crate::scene::clearance::Clearance;
+    use crate::scene::land::Surface;
+    use crate::scene::seoul_land::SeoulLand;
+    use crate::scene::station::Station;
+    use crate::scene::stations::hall_stands::{hall_plan, plain};
+    use crate::seoul::network::{Database, departure, seoul_network};
+    plain::set(false);
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    crate::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = seoul_network(&db);
+    let (data, ..) = Grounds::load_files().unwrap();
+    let wanted = std::env::var("PLACES").ok();
+    let (mut lost, mut seen) = (vec![], 0);
+    for line in net.iter().filter(|l| wanted.as_ref().is_none_or(|w| w.split(',').any(|w| w == l.code))) {
+        for dir in [1., -1.] {
+            let start = if dir > 0. { 0 } else { line.stops.len() - 1 };
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| departure(&db, &line.code, start, dir, None, None)));
+            let Ok((plan, tracks)) = made else {
+                println!("{} {dir}: no trip from the end", line.code);
+                continue;
+            };
+            let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            if !c.stations.iter().any(|st| hall_plan(&c.line.code, &st.stop.code).is_some()) {
+                continue;
+            }
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            let kit = Surfaces::open();
+            for st in &c.stations {
+                let Some(plan) = hall_plan(&c.line.code, &st.stop.code) else { continue };
+                let name = format!("{} {} {} {dir}", c.line.code, st.stop.code, st.stop.name);
+                let station = Station::new(&c, &kit, st, &net);
+                let Some(up) = &station.upstairs else {
+                    println!("{name}: no hall");
+                    continue;
+                };
+                let hall = &up.hall;
+                let ground = |x: f64, z: f64| land.ground(x, z);
+                let [short, long] = [Some(17.5), None].map(|free| hall.climb_with(&c, free, ground));
+                seen += 1;
+                println!("{name}: {:.1} m, climb {short} -> {long}, {plan:?}", hall.z - hall.gate);
+                if short >= 0. && long < 0. {
+                    lost.push(name);
+                }
+            }
+        }
+    }
+    assert!(seen > 0 && lost.is_empty(), "{seen} halls, broken: {lost:#?}");
+}

@@ -2,7 +2,7 @@
 use crate::geom::Vector3;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, P, P3, ProfilePoint};
+use crate::scene::geometry::{Batch, P, ProfilePoint};
 
 /// Inside of a ticket hall.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +31,14 @@ pub fn annulus(b: &Batch, key: Mat, d: f64, x: f64, h: f64, inner: f64, outer: f
     let p = |i: f64, r: f64| round(b, d, x, i, n, r, h);
     for i in js::range(0., n) {
         b.quad(key, p(i, inner), p(i, outer), p(i + 1., outer), p(i + 1., inner), color, 1.);
+    }
+}
+/// Small flat disc of sixteen sides, cut into strips so that it takes fewer triangles than a fan.
+#[allow(clippy::too_many_arguments)]
+pub fn disc(b: &Batch, key: Mat, d: f64, x: f64, h: f64, r: f64, color: u32) {
+    let p = |i: f64| b.coord(d + js::cos(i * PI / 8.) * r, x + js::sin(i * PI / 8.) * r, h);
+    for i in js::range(0., 8.) {
+        b.quad(key, p(-i), p(i), p(i + 1.), p(-i - 1.), color, 1.);
     }
 }
 /// Upright band round (d, x).
@@ -130,6 +138,19 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
             }
             Some(Box::new(move |u, x| js::hypot(&[u - d, x - mid]) < r + 0.5))
         }
+        "904" => {
+            // Sinbanghwa: small round lamps all over the ceiling. Photos 30255, 30256
+            // and 39348. Their spacing is an estimate.
+            let n = js::round(wide / 1.9);
+            let m = js::round((z - a) / 2.);
+            for i in js::range(0., m) {
+                let shift = if i % 2. != 0. { 0.2 } else { -0.2 };
+                for k in js::range(0., n) {
+                    disc(b, Mat::LAMP, a + (z - a) * (i + 0.5) / m, left + wide * (k + 0.5 + shift) / n, top - 0.012, 0.13, 0xf4f7ff);
+                }
+            }
+            Some(Box::new(|_, _| true))
+        }
         "915" => {
             // Yeouido: rows of glowing discs in a shallow tray over the columns.
             // Photo 40986. The size of the discs is an estimate.
@@ -150,7 +171,7 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
                 for k in js::range(0., n) {
                     let d = p + (q - p) * (i + 0.5) / m;
                     let x = mid - half + half * 2. * (k + 0.5) / n;
-                    annulus(b, Mat::STRIP, d, x, top - 0.012, 0., 0.17, 0xf1f5f8, 8.);
+                    disc(b, Mat::STRIP, d, x, top - 0.012, 0.17, 0xf1f5f8);
                 }
             }
             Some(Box::new(move |d, x| d > p - 0.6 && d < q + 0.6 && js::abs(x - mid) < half + 0.5))
@@ -183,9 +204,8 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
             let Islet { d, x, long, half } = islet(left, lane, gate, z);
             let n = 36.;
             let h = top - 0.03;
-            let p = |i: f64, k: f64, v: f64| {
-                b.coord(d + js::cos(i * 2. * PI / n) * (long + k), x + js::sin(i * 2. * PI / n) * (half + k), v)
-            };
+            let p =
+                |i: f64, k: f64, v: f64| b.coord(d + js::cos(i * 2. * PI / n) * (long + k), x + js::sin(i * 2. * PI / n) * (half + k), v);
             for i in js::range(0., n) {
                 let j = i + 1.;
                 b.quad(Mat::PAINT, p(i, 0., h), p(j, 0., h), b.coord(d, x, h), b.coord(d, x, h), 0x2b2529, 1.);
@@ -205,6 +225,24 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
             }
             Some(Box::new(move |u, v| js::pow((u - d) / (long + 0.7), 2.) + js::pow((v - x) / (half + 0.7), 2.) < 1.))
         }
+        "911" => {
+            // Sinmokdong: a round skylight between two columns, with a ring of dark
+            // stone and scattered strokes on the floor below. Photo 39293.
+            let [d, x] = skylit(left, wide, gate);
+            annulus(b, Mat::STRIP, d, x, top - 0.012, 0., 2.7, 0xf4f9ff, 36.);
+            hoop(b, Mat::LIGHT, d, x, top - 0.16, top, 2.75, 0xd9dad8, 36.);
+            annulus(b, Mat::LIGHT, d, x, top - 0.16, 2.7, 2.95, 0xe4e5e2, 36.);
+            hoop(b, Mat::LIGHT, d, x, top - 0.16, top, 2.95, 0xb4b6b5, 36.);
+            annulus(b, Mat::BASE, d, x, y + 0.006, 3.3, 3.62, 0x34363a, 36.);
+            for n in 0..9 {
+                let i = f64::from(n);
+                let t = i * 2.39996;
+                let k = 0.5 + 1.9 * f64::from((n * 5) % 9) / 9.;
+                let long = 0.5 + 0.3 * f64::from(n % 3);
+                b.box_r(Mat::BASE, d + js::cos(t) * k, x + js::sin(t) * k, y + 0.004, 0.07, 0.006, long, 0x3a3c40, t * 1.7, 0., 0.);
+            }
+            Some(Box::new(move |u, v| js::hypot(&[u - d, v - x]) < 3.5))
+        }
         "930" => {
             // Sports Complex: round wells of light between small downlights.
             // Photos 43149, 32330 and 25938.
@@ -222,6 +260,58 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
                 }
             }
             Some(Box::new(|_, _| true))
+        }
+        "935" => {
+            // Hanseong Baekje: a timber grid under warm square lights, set in
+            // staggered rows. Photos 19277, 24127 and 32304. The real mesh is finer.
+            let pitch = 0.42;
+            let h = top - 0.05;
+            let cols = js::round(wide / 1.9);
+            let rows = js::round((z - a - 1.) / 1.7);
+            for i in js::range(0., rows) {
+                let odd = i % 2.;
+                for j in js::range(0., cols - odd) {
+                    let d = a + 0.9 + i * 1.7;
+                    let x = left + wide * (j + 0.5 + odd * 0.5) / cols;
+                    let p = |s: f64, t: f64| b.coord(d + s * 0.36, x + t * 0.36, top - 0.012);
+                    b.quad(Mat::LAMP, p(-1., -1.), p(-1., 1.), p(1., 1.), p(1., -1.), 0xffe6c4, 1.);
+                }
+            }
+            for x in js::upto(left + pitch / 2., right, pitch) {
+                let lath = [P(x - 0.012, top - 0.01), P(x - 0.012, h), P(x + 0.012, h), P(x + 0.012, top - 0.01)];
+                b.sweep(Mat::PAINT, a + 0.05, z - 0.05, &lath, 0x9a7850, 1., 3.2);
+            }
+            for d in js::upto(a + pitch / 2., z, pitch) {
+                b.box_(Mat::PAINT, d, mid, top - 0.03, wide - 0.02, 0.036, 0.022, 0x8e6e49);
+            }
+            Some(Box::new(|_, _| true))
+        }
+        "920" => {
+            // Dongjak: the hall looks out on both sides through rows of tall windows
+            // in pale frames, and no column stands in it. Photos 32357, 20901, 26532.
+            let sill = y + 0.95;
+            let head = top - 0.3;
+            let n = js::max(4., js::round((z - a - 1.) / 3.));
+            let step = (z - a - 1.) / n;
+            for (wall, s) in [(left, 1.), (right, -1.)] {
+                for i in js::range(0., n) {
+                    let d = a + 0.5 + (i + 0.5) * step;
+                    let half = step / 2. - 0.3;
+                    let x = wall + s * 0.015;
+                    let pane =
+                        [b.coord(d - half, x, sill), b.coord(d + half, x, sill), b.coord(d + half, x, head), b.coord(d - half, x, head)];
+                    let [p0, p1, p2, p3] = pane;
+                    b.quad(Mat::LIGHT, p0, p1, p2, p3, 0xe3ebee, 1.);
+                    for k in [-1., -1. / 3., 1. / 3., 1.] {
+                        b.box_(Mat::PAINT, d + k * half, wall + s * 0.03, (sill + head) / 2., 0.06, head - sill, 0.06, 0xc9cbc7);
+                    }
+                    for v in [sill, sill + (head - sill) * 0.62, head] {
+                        b.box_(Mat::PAINT, d, wall + s * 0.03, v, 0.06, 0.06, half * 2., 0xc9cbc7);
+                    }
+                    b.box_(Mat::BASE, d, wall + s * 0.08, sill - 0.05, 0.16, 0.05, step, 0xd8d8d3);
+                }
+            }
+            None
         }
         "936" => {
             // Olympic Park: thin pale hoops of three sizes hang
@@ -268,7 +358,8 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
     }
 }
 
-/// A hall without columns, desk or booth.
+/// Halls of Line 9 with windows along both walls, and so neither columns nor
+/// an office beside the gates.
 pub fn nine_clear(id: &str) -> bool {
     id == "920"
 }
@@ -408,12 +499,26 @@ fn green_wall(b: &Batch, d: f64, l: f64, r: f64, low: f64, high: f64) {
         let size = 0.1 + 0.09 * ((k * 7) % 5) as f64 / 4.;
         let t = i * 1.9;
         let out = 0.05 + 0.13 * ((k * 3) % 4) as f64 / 3.;
-        let p = |k: f64, o: f64, e: f64| {
-            b.coord(d - out - e, x + js::cos(t) * k - js::sin(t) * o, h + js::sin(t) * k + js::cos(t) * o)
-        };
+        let p = |k: f64, o: f64, e: f64| b.coord(d - out - e, x + js::cos(t) * k - js::sin(t) * o, h + js::sin(t) * k + js::cos(t) * o);
         let color = [0x4a7a35, 0x6b8f3a, 0x37612d, 0x8a9a3e, 0x2f5530][k % 5];
         b.quad(Mat::BASE, p(-size, 0., 0.), p(0., size * 0.45, 0.03), p(size, 0., 0.05), p(0., -size * 0.45, 0.03), color, 1.);
     }
+}
+/// Middle of the skylight of Sinmokdong, between two columns of one row.
+fn skylit(left: f64, wide: f64, gate: f64) -> Spot {
+    [gate + 7.4, left + js::min(4.1, wide * 0.24)]
+}
+/// Timber lid on blocks of pale stone.
+#[allow(clippy::too_many_arguments)]
+fn stone_bench(b: &Batch, d: f64, x: f64, y: f64, long: f64, blocks: u32, yaw: f64) {
+    let (c, e) = (js::cos(yaw), js::sin(yaw));
+    let many = blocks > 1;
+    for i in 0..blocks {
+        let u = if many { (f64::from(i) / f64::from(blocks - 1) - 0.5) * (long - 0.34) } else { 0. };
+        let deep = if many { 0.3 } else { long - 0.04 };
+        b.box_r(Mat::BASE, d + c * u, x + e * u, y + 0.19, 0.42, 0.38, deep, 0xb1b0aa, -yaw, 0., 0.);
+    }
+    b.box_r(Mat::BASE, d, x, y + 0.41, 0.48, 0.06, long, 0xb9824c, -yaw, 0., 0.);
 }
 /// Planted beds in the halls of Line 9. The lane is the tactile path.
 pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane, .. }: &Room, mouth: f64) {
@@ -445,6 +550,30 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 b.box_r(Mat::BASE, u, v, y + 0.4 + 0.04 * f64::from(i % 2), 0.13, 0.1, 0.13, 0xb8322f, t, 0., 0.);
             }
         }
+        "911" => {
+            let [d, x] = skylit(left, right - left, gate);
+            for t in [55., 125., 235., 305.].map(|t: f64| t * PI / 180.) {
+                stone_bench(b, d + js::cos(t) * 2.35, x + js::sin(t) * 2.35, y, 1.25, 2, t + PI / 2.);
+            }
+        }
+        "904" => {
+            // Sinbanghwa: long benches between the columns. Photo 39348.
+            let x = left + js::min(4.1, (right - left) * 0.24);
+            for [u, v] in [[6.2, -1.7], [8.6, -1.7], [7.4, 0.], [7.4, 1.7]] {
+                if x + v < lane - 0.9 {
+                    stone_bench(b, gate + u, x + v, y, 1.7, 3, 0.);
+                }
+            }
+        }
+        "912" => {
+            // Seonyudo: single stone cubes in two rows by the end wall. Photo 39285.
+            let n = js::min(5., js::floor((mouth - 1.7 - left - 0.6) / 0.95));
+            for i in js::range(0., n) {
+                for u in [0.55, 1.45] {
+                    stone_bench(b, z - u, left + 0.9 + i * 0.95, y, 0.5, 1, 0.);
+                }
+            }
+        }
         "916" | "915" => {
             // Saetgang: a wall of small tiles in ink greys, with two timber benches on
             // stone blocks before it. The picture is our own. Photo 35061.
@@ -466,9 +595,8 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             b.quad(Mat::PAINT, b.coord(d, l, low), b.coord(d, l, high), b.coord(d, r, high), b.coord(d, r, low), ground, 1.);
             let tone = |i: f64, j: f64| -> Option<u32> {
                 let (u, v) = (i * w, j * h);
-                let k = js::sin(u * 1.15 + js::sin(v * 2.1) * 1.1)
-                    + 0.8 * js::sin(v * 2.7 - u * 0.6 + 1.3)
-                    + 0.35 * js::sin(u * 4.1 + v * 3.3);
+                let k =
+                    js::sin(u * 1.15 + js::sin(v * 2.1) * 1.1) + 0.8 * js::sin(v * 2.7 - u * 0.6 + 1.3) + 0.35 * js::sin(u * 4.1 + v * 3.3);
                 if ink {
                     return match k {
                         _ if k > 1.25 => Some(0xc9c8c2),
@@ -576,7 +704,15 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 return;
             }
             let at = |x: f64, h: f64| b.coord(z - 0.03, x, h);
-            b.quad(Mat::GRANITE, at(l, y + 0.4), at(l, top - 0.45), at(r, top - 0.45), at(r, y + 0.4), if id == "933" { 0x7d807f } else { 0x3b4048 }, 1.);
+            b.quad(
+                Mat::GRANITE,
+                at(l, y + 0.4),
+                at(l, top - 0.45),
+                at(r, top - 0.45),
+                at(r, y + 0.4),
+                if id == "933" { 0x7d807f } else { 0x3b4048 },
+                1.,
+            );
             let m = (l + r) / 2.;
             for h in js::upto(y + 0.62, top - 0.5, 0.24) {
                 b.box_(Mat::BASE, z - 0.036, m, h, r - l, 0.012, 0.012, 0x272b31);
@@ -599,9 +735,8 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
             let at = |x: f64, h: f64| b.coord(z - 0.03, x, h);
             b.quad(Mat::GRANITE, at(l, y + 0.3), at(l, top - 0.4), at(r, top - 0.4), at(r, y + 0.3), 0x6f7270, 1.);
             green_wall(b, z - 0.03, l + 0.1, r - 0.1, y + 0.6, top - 0.45);
-            let plants: Vec<_> = (0..7)
-                .map(|i| [z - 0.6, l + (r - l) * (f64::from(i) + 0.5) / 7., if i % 2 == 1 { 0.6 } else { 0.85 }])
-                .collect();
+            let plants: Vec<_> =
+                (0..7).map(|i| [z - 0.6, l + (r - l) * (f64::from(i) + 0.5) / 7., if i % 2 == 1 { 0.6 } else { 0.85 }]).collect();
             bed(b, y, &[[d, l], [d, r], [z - 0.04, r], [z - 0.04, l]], &plants, 0xd2d1cb);
             // Round brown pots stand about the floor nearby. Photo 46957.
             for i in 0..6 {
@@ -655,8 +790,7 @@ pub fn nine_beds(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, lane
                 })
                 .collect();
             line.extend([[line[8][0], left + 0.06], [line[0][0], left + 0.06]]);
-            let plants: Vec<_> =
-                (0..6).map(|i| [c + 0.9 + i as f64 * 0.62, left + 0.7, if i % 2 == 1 { 0.6 } else { 0.82 }]).collect();
+            let plants: Vec<_> = (0..6).map(|i| [c + 0.9 + i as f64 * 0.62, left + 0.7, if i % 2 == 1 { 0.6 } else { 0.82 }]).collect();
             bed(b, y, &line, &plants, 0xd2d1cb);
         }
         _ => {}
