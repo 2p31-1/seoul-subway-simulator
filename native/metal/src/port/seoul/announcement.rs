@@ -47,6 +47,10 @@ impl Voice {
         self.locale().split('-').next().is_some_and(|l| l.eq_ignore_ascii_case(&lang.tag()[..2]))
     }
 }
+/// The one who also reads the announcements.
+pub fn korean_voice(voices: &[Voice]) -> Option<&Voice> {
+    local_voice(voices, Language::Korean, None).map(|i| &voices[i])
+}
 /// The narrator for a language, never a voice of another language.
 fn local_voice(voices: &[Voice], lang: Language, previous: Option<&str>) -> Option<usize> {
     // macOS also advertises novelty voices as en-US. Prefer a narrator

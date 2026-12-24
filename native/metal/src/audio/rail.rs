@@ -23,8 +23,11 @@ pub(super) mod message;
 #[cfg(test)]
 pub(super) mod parity;
 mod screen;
+mod slip;
 mod space;
 mod traction;
+mod warning;
+mod wiper;
 #[cfg(test)]
 mod web_doors;
 
@@ -35,8 +38,11 @@ use around::Surroundings;
 use bank::{Bank, Mix, Sample};
 use body::Body;
 use pump::Pump;
+use slip::Slip;
 use space::{DerailmentSound, Room, Space};
 use traction::{Axle, Drive, Motion};
+use warning::Warning;
+use wiper::Blade;
 
 const TAU: f64 = 2. * PI;
 /// Frames mixed with one set of smoothed controls, as in an AudioWorklet.
@@ -187,6 +193,12 @@ pub(super) struct Mixer {
     /// None only as in the web game.
     body: Option<Body>,
     around: Option<Surroundings>,
+    slip: Slip,
+    warning: Warning,
+    wiper: Blade,
+    /// How much faster the motors turn than the train runs, in m/s, and how
+    /// much of their torque they keep.
+    creep: [f64; 2],
 }
 
 impl Mixer {
@@ -313,6 +325,10 @@ impl Mixer {
             pump: Pump::new(code, train.number),
             body,
             around,
+            slip: Slip::new(rate),
+            warning: Warning::new(rate),
+            wiper: Blade::new(rate),
+            creep: [0., 1.],
         }
     }
 
@@ -494,6 +510,9 @@ impl Mixer {
     pub(super) fn around(&mut self, around: Around) {
         if let Some(place) = &mut self.around {
             place.set(around);
+            self.slip.set(around.grip);
+            self.warning.set(around.signal);
+            self.wiper.set(around.wiper);
         }
     }
 
@@ -824,11 +843,13 @@ impl Mixer {
             ..
         } = self;
         let [diameter, gear, cycles, ..] = self.stock;
+        let [creep, torque] = self.creep;
+        let (rim, power, regeneration) = ((speed + creep).max(0.), power * torque, regeneration * torque);
         let inv = 1. / self.rate;
         let progress = unit(speed / 22.);
         let moving = ramp(0.2, 4., speed);
         let torque = power + 0.75 * regeneration;
-        let wheel_hz = speed / (PI * diameter);
+        let wheel_hz = rim / (PI * diameter);
         let rotor = wheel_hz * gear;
         let drift = (power - regeneration)
             * if cycles == 2. && !self.drive.synchronous {
@@ -839,7 +860,7 @@ impl Mixer {
         // A linear-motor train has no gear mesh. For the rotating machines the
         // electrical and mechanical orders follow wheel speed independently.
         let motor_hz = if self.linear {
-            speed * 6.8 + 3.7 * torque
+            rim * 6.8 + 3.7 * torque
         } else {
             (rotor * cycles + drift).max(0.)
         };
@@ -883,7 +904,7 @@ impl Mixer {
         let wheels = wheel_hz * inv;
         let converter = (0.95 + 0.29 * outside - 0.1 * cab - 0.3 * self.front) * self.motor_level;
         let motion = Motion {
-            speed,
+            speed: rim,
             outside,
             linear: self.linear,
             level: if self.levitated { 0.66 } else { self.stock[6] } * converter,
@@ -1013,8 +1034,10 @@ impl Mixer {
         self.turnouts(self.position, next, &g, rate);
         self.sway = smooth(self.sway, self.turning, 1. - (-dt * 5.).exp());
         self.position = next;
+        self.creep = self.slip.advance(dt);
         self.recordings([left, right], &g);
         self.traction([left, right], dt);
+        self.slip.render([left, right], self.speed, self.stock[0], [self.outside, self.cab]);
         if let Some(body) = &mut self.body {
             let bridge = self.around.as_ref().map_or(0., Surroundings::bridge);
             body.render([left, right], self.speed, [self.outside, bridge], self.rate);
@@ -1025,6 +1048,8 @@ impl Mixer {
         if self.buzzer_at != f64::NEG_INFINITY {
             self.buzzer([left, right], if paused { 0. } else { rate });
         }
+        self.warning.render([left, right], self.cab);
+        self.wiper.render([left, right], self.cab + 0.1 * self.front);
         let room = Room {
             tunnel: self.tunnel,
             platform: self.station,

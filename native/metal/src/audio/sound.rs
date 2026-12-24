@@ -6,6 +6,7 @@ use super::{
     RATE, device,
     engine::Command,
     fleet, music,
+    radio::{self, Desk, Reception},
     rail::{Around, BLOCK, Event, Mixer, Train},
     speech::Speech,
 };
@@ -25,6 +26,7 @@ pub(crate) struct Sound {
     /// What an offline ride was told, see engine::Command's Display.
     notes: Option<RefCell<String>>,
     pub(super) speech: Speech,
+    radio: Desk,
     #[cfg(any(test, feature = "web-oracle"))]
     pub(super) introduced: bool,
     ride: Option<RailAudio>,
@@ -53,7 +55,7 @@ impl Sound {
     pub fn new() -> Self {
         let mut speech = Speech::new();
         speech.allow_aloud();
-        Self::with(device::Queue::open(), speech)
+        Self { radio: Desk::new(Speech::new()), ..Self::with(device::Queue::open(), speech) }
     }
 
     /// Nothing is played. `advance` renders and `wav` returns the result.
@@ -74,6 +76,7 @@ impl Sound {
             output,
             notes: None,
             speech,
+            radio: Desk::new(Speech::default()),
             #[cfg(any(test, feature = "web-oracle"))]
             introduced: false,
             ride: None,
@@ -127,6 +130,8 @@ impl Sound {
         );
         self.send(Command::Layer(fleet(&train.code)));
         self.send(Command::Ride(Some(Box::new(mixer))));
+        let order = self.radio.depart(&train.code);
+        self.transmit(order);
         let mut ride = RailAudio::default();
         ride.set_old_chime(self.old_chime);
         ride.set_captions(self.captions, now);
@@ -210,6 +215,8 @@ impl Sound {
             self.obey();
             self.ride = None;
             self.speech.ahead(Vec::new());
+            let order = self.radio.clear();
+            self.transmit(order);
             self.send(Command::Ride(None));
         }
     }
@@ -257,6 +264,26 @@ impl Sound {
         }
     }
 
+    /// The log of the train radio, whether the driver speaks and the words, at
+    /// every `mix`. Not in the notes either.
+    #[allow(dead_code)] // Until the game has its orders.
+    pub fn radio<'a>(&mut self, log: impl ExactSizeIterator<Item = (bool, &'a str)>, how: Reception) {
+        if self.ride.is_none() {
+            return;
+        }
+        let audible = how.level > 0. && self.output.audible();
+        let level = if audible { how.level } else { 0. };
+        self.output.send([Command::RadioLevel(level)]);
+        let order = self.radio.hear(log, Reception { level, ..how });
+        self.transmit(order);
+    }
+    fn transmit(&mut self, order: Option<radio::Order>) {
+        self.output.send(order.map(|order| match order {
+            radio::Order::Say(message) => Command::Radio(message),
+            radio::Order::Stop(id) => Command::RadioStop(id),
+        }));
+    }
+
     /// Once for every display frame, also while the trip stands still.
     pub fn wait(&mut self, now: f64) {
         self.tend();
@@ -264,6 +291,8 @@ impl Sound {
         let Some(ride) = &mut self.ride else { return };
         ride.wait(now);
         self.obey();
+        let order = self.radio.tend(now, self.patient());
+        self.transmit(order);
         self.news = self.progress();
         for (id, progress) in &self.news {
             if let Some(ride) = &mut self.ride {
@@ -361,7 +390,10 @@ impl Sound {
             .output
             .spoken()
             .into_iter()
-            .filter_map(|(serial, began)| self.speech.progress(serial, began))
+            .filter_map(|(serial, began)| {
+                self.radio.progress(serial, began);
+                self.speech.progress(serial, began)
+            })
             .collect();
         news.extend(self.speech.heard());
         let failures = self.speech.failures();

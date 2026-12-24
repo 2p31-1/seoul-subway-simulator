@@ -5,6 +5,7 @@ use super::{
     rail::{Mixer, Train},
     *,
 };
+use seoul_port::around::{Grip, Signal, Wiper};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -189,6 +190,124 @@ fn the_surroundings_are_heard_beside_the_train() {
     for (frame, around) in [(paused, wet), (Frame { volume: 0., ..far }, Around { volume: 0., ..hall })] {
         assert!(play("silent", frame, around).iter().all(|x| x.abs() < 1e-6));
     }
+}
+
+/// Ten seconds in a train where `how` tells the grip and the signal at every
+/// moment, without the first two. With AUDIO_WAV_DIR=dir it also keeps them.
+fn wet(name: &str, frame: rail::Frame, rain: f64, how: &dyn Fn(f64) -> (Grip, Signal)) -> Vec<f32> {
+    let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+    let (mut left, mut right) = ([0.; 128], [0.; 128]);
+    let mut out = Vec::new();
+    for i in 0..10 * HZ / 128 {
+        let at = (i * 128) as f64 / f64::from(RATE);
+        if i % 19 == 0 {
+            let (grip, signal) = how(at);
+            mixer.around(rail::Around { volume: 0.74, rain, grip, signal, ..Default::default() });
+            mixer.frame(rail::Frame { at, position: 1000. + frame.speed * at, volume: 0.74, ..frame });
+        }
+        mixer.render(&mut left, &mut right);
+        out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+    }
+    if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+        std::fs::write(std::path::Path::new(&dir).join(format!("wet-{name}.wav")), sound::wav(&out)).unwrap();
+    }
+    let heard: Vec<f32> = out[4 * HZ..].iter().step_by(2).copied().collect();
+    let peak = heard.iter().fold(0_f32, |a, x| a.max(x.abs()));
+    println!("{name:16} {:6.1} dB(A), peak {peak:.3}", loudness(&heard));
+    heard
+}
+
+fn saloon(speed: f64) -> rail::Frame {
+    rail::Frame { camera: rail::Camera::Passenger, speed, ..Default::default() }
+}
+
+fn rolls(_: f64) -> (Grip, Signal) {
+    Default::default()
+}
+
+/// Rain that pours, wheels that spin, slide and have flats.
+#[test]
+fn wet_rail_is_heard() {
+    use rail::Frame;
+    // Six times the rain against the usual (`Fall::strength` is its root).
+    let rain: Vec<f32> = [0.5, 1., 2.5].map(|r| loudness(&wet(&format!("rain-{r}"), saloon(0.), r, &rolls))).into();
+    assert!(rain[1] > rain[0] + 0.3 && (3. ..12.).contains(&(rain[2] - rain[1])), "{rain:?}");
+
+    // Spinning up for a second and caught again, over and over.
+    let wave = |t: f64, top: f64| top * if t % 1.4 < 0.9 { t % 1.4 / 0.9 } else { ((1.4 - t % 1.4) / 0.4 - 0.2).max(0.) };
+    let pull = Frame { power: 1., ..saloon(5.) };
+    let holds = wet("power", pull, 0., &rolls);
+    let spins = wet("spin", pull, 0., &|t| (Grip { motor: wave(t, 3.), wheels: wave(t, 3.), flat: 0. }, Signal::default()));
+    let brake = Frame { regen: 0.5, air: 0.4, cylinder: 150., ..saloon(12.) };
+    let stops = wet("brake", brake, 0., &rolls);
+    let slides = wet("slide", brake, 0., &|t| (Grip { motor: -wave(t, 6.), wheels: -wave(t, 6.), flat: 0. }, Signal::default()));
+    let (spun, slid) = (loudness(&spins) - loudness(&holds), loudness(&slides) - loudness(&stops));
+    println!("spinning {spun:+.1} dB(A), sliding {slid:+.1} dB(A)");
+    assert!((0.5..8.).contains(&spun) && (0.5..8.).contains(&slid));
+
+    // A flat strikes once a turn: 0.86 m across.
+    let flat = |metres| move |_: f64| (Grip { flat: metres, ..Default::default() }, Signal::default());
+    let (round, worn) = (wet("round", saloon(12.), 0., &rolls), wet("flat", saloon(12.), 0., &flat(120.)));
+    let louder = loudness(&worn) - loudness(&round);
+    let turn = std::f64::consts::PI * 0.86 / 12.;
+    // What the flats add, as all noise stays the same: how long until it is
+    // like itself again.
+    let blows: Vec<f32> = worn.iter().zip(&round).map(|(a, b)| a - b).collect();
+    let mut loud: Vec<f32> = blows.chunks(HZ / 200).map(|c| c.iter().map(|x| x * x).sum::<f32>().sqrt()).collect();
+    let mean = loud.iter().sum::<f32>() / loud.len() as f32;
+    loud.iter_mut().for_each(|x| *x -= mean);
+    let alike = |lag: usize| loud.iter().zip(&loud[lag..]).map(|(a, b)| a * b).sum::<f32>() / loud.iter().map(|x| x * x).sum::<f32>();
+    let every = (20..80).max_by(|a, b| alike(*a).total_cmp(&alike(*b))).unwrap();
+    println!("a flat {louder:+.1} dB(A), every {:.3} s of {turn:.3}, alike {:.2}", every as f64 / 200., alike(every));
+    assert!((0.3..6.).contains(&louder) && (every as f64 / 200. - turn).abs() < 0.006 && alike(every) > 0.5);
+}
+
+#[test]
+fn the_signal_is_heard_in_the_cab() {
+    use rail::{Camera, Frame};
+    // The buzzer stays in the cab, and the chime comes once.
+    let fast = |_: f64| (Grip::default(), Signal { alarm: true, limit: 45., shown: true });
+    let cab = |camera| Frame { camera, ..saloon(12.) };
+    let [inside, behind] = [Camera::Cab, Camera::Passenger].map(|c| {
+        tone(&wet(&format!("alarm-{c:?}"), cab(c), 0., &fast)[..HZ], 1960.)
+    });
+    assert!(inside > 0.01 && behind < 0.1 * inside, "{inside} {behind}");
+    let lower = |t: f64| (Grip::default(), Signal { alarm: false, limit: if t < 5. { 65. } else { 45. }, shown: true });
+    let heard = wet("chime", cab(Camera::Cab), 0., &lower);
+    let ring = |from: f64| tone(&heard[(from * RATE as f64) as usize..][..HZ / 10], 1318.5);
+    assert!(ring(3.03) > 4. * ring(2.5) && ring(3.03) > 4. * ring(5.), "{} {} {}", ring(2.5), ring(3.03), ring(5.));
+}
+
+#[test]
+fn a_wiper_sweeps_and_knocks() {
+    use rail::{Around, Camera, Frame};
+    // A wiper goes there and back in two seconds and knocks where it turns.
+    let sweep = |dry: f64| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K4", number: "", length: 20. });
+        let (mut left, mut right, mut out) = ([0.; 128], [0.; 128], Vec::new());
+        for i in 0..6 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 19 == 0 {
+                let way = 1. - (1. - at % 2.).abs();
+                let wiper = Wiper { at: if at < 1. { 0. } else { (at - 1.).min(1.).min(way) }, dry };
+                mixer.around(Around { volume: 0.74, wiper, ..Default::default() });
+                mixer.frame(Frame { at, position: 1000., camera: Camera::Cab, volume: 0.74, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(&left);
+        }
+        println!("wiper, dry {dry}: at rest {:.1}, moving {:.1} dB(A)", loudness(&out[HZ / 2..HZ]), loudness(&out[3 * HZ..5 * HZ]));
+        loudness(&out[3 * HZ..5 * HZ]) - loudness(&out[HZ / 2..HZ])
+    };
+    let (wet, dry) = (sweep(0.), sweep(1.));
+    assert!((0.5..12.).contains(&wet) && dry > wet, "{wet} {dry}");
+}
+
+#[test]
+fn a_dry_rail_changes_nothing() {
+    // Wheels which roll on dry rail change no sample.
+    let same = wet("dry", saloon(12.), 0., &|_| (Grip::default(), Signal { alarm: false, limit: 65., shown: true }));
+    assert!(same == wet("round", saloon(12.), 0., &rolls));
 }
 
 /// Ten cars pass at `speed`, beside a listener at `beside` metres. With

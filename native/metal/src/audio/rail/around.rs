@@ -140,7 +140,7 @@ impl Surroundings {
             *now = smooth(*now, goal, if i == 0 { 1. - (-dt * 60.).exp() } else { glide });
         }
         let [volume, away, rain, roof, sky, hall, walls, wind, _] = self.now;
-        let walking = g.away && g.pace > 0.3;
+        let walking = g.pace > 0.3;
         let heard = rain + sky + hall + wind > 1e-4 || walking || self.since < 0.5;
         let trains = self.passers.iter().zip(&g.passers).any(|(p, goal)| p.heard(goal.as_ref()));
         if volume < 1e-5 || !(heard || trains) {
@@ -157,7 +157,8 @@ impl Surroundings {
         let open = rain * OPEN * away * (1. - 0.62 * roof);
         // The train runs into the rain: more of it strikes the front.
         let pane = rain * inside * (0.35 + 0.65 * cab) * (1. - 0.8 * roof);
-        let falling = 34. * pane * (1. + cab * speed / 9.) + 26. * rain * away;
+        // Harder rain has more drops: its power goes with their number.
+        let falling = rain * (34. * pane * (1. + cab * speed / 9.) + 26. * rain * away);
         let chance = falling / self.rate;
         let gust = self.swell[0].low(random(&mut self.seed)) * 4.;
         let traffic = self.swell[1].low(random(&mut self.seed)) * 7.;
@@ -171,8 +172,8 @@ impl Surroundings {
         let step = if walking { g.pace / length / self.rate } else { 0. };
         // Stone and tiles knock. Asphalt, earth and snow do not.
         let hard = hall.max(walls);
-        let crunch = if g.snow { 1. - hard } else { 0. };
-        let splash = rain * (1. - hard);
+        let crunch = if g.snow { away * (1. - hard) } else { 0. };
+        let splash = away * unit(rain) * (1. - hard);
         for i in 0..n {
             let noise = [random(&mut self.seed), random(&mut self.seed)];
             if random(&mut self.seed).abs() < chance {

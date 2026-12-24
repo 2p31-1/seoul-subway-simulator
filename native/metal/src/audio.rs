@@ -11,12 +11,15 @@ mod music;
 /// Messages of the web code, to compare with it.
 #[cfg(any(test, feature = "web-oracle"))]
 mod page;
+mod radio;
 mod rail;
 mod sound;
 mod speech;
 
 #[cfg(feature = "web-oracle")]
 pub(crate) use page::Tunes;
+#[allow(unused_imports)] // Until the game has its orders.
+pub(crate) use radio::Reception;
 pub(crate) use sound::{Sound, record};
 
 const RATE: f32 = 48000.;

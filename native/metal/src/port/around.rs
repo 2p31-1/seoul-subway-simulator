@@ -7,8 +7,10 @@ use crate::scene::world::view::{Mode, View};
 use crate::seoul::environment::Weather;
 use crate::simulation::Simulation;
 
+mod handling;
 mod passers;
 mod screens;
+pub use handling::{Grip, Signal, Wiper};
 pub use passers::{Neighbours, Passer};
 pub use screens::Screens;
 
@@ -19,7 +21,7 @@ pub struct Around {
     pub volume: f64,
     /// Not in the train.
     pub away: bool,
-    /// Rain at this place, and how much of it falls on a roof overhead.
+    /// Rain at this place, 1 at the usual strength and more when it pours, and how much of it falls on a roof overhead.
     pub rain: f64,
     pub roof: f64,
     pub snow: bool,
@@ -30,12 +32,15 @@ pub struct Around {
     /// Among the people of a station, and between its walls.
     pub hall: f64,
     pub walls: f64,
-    /// Walking on the ground, in metres a second.
+    /// Walking on the ground or through the train, in metres a second.
     pub pace: f64,
     /// Air past the ears, in metres a second.
     pub wind: f64,
     /// How much of the own train comes through the glass of screen doors.
     pub wall: f64,
+    pub grip: Grip,
+    pub signal: Signal,
+    pub wiper: Wiper,
     /// Other trains. Filled in from `Neighbours`.
     pub passers: [Option<Passer>; 3],
 }
