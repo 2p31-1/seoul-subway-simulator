@@ -157,3 +157,38 @@ pub fn route_sheet(b: &Batch, out: bool, [d, x, f]: [f64; 3], r: f64, yaw: f64) 
     let tall = (r + 0.012) * WRAP_ANGLE * H / W;
     b.wrap(key, d, x, f + 0.68 + tall / 2., r + 0.012, tall, yaw, WHITE);
 }
+/// Way to the Bundang Line round the columns of Seonjeongneung: 25416, 28949
+/// and 29361. Every other column keeps its station name, which is an estimate.
+pub fn transfer_sheet(b: &Batch, [d, x, f]: [f64; 3], r: f64, yaw: f64) {
+    const W: f64 = 1024.;
+    const H: f64 = 560.;
+    let key: Mat = mat("nine-sheet-bundang");
+    if !b.kit.has(key) {
+        let map = canvas_map(W, H, |p, w, h| {
+            p.set_fill_style(css("#0a51b0"));
+            p.fill_rect(0., 0., w, h);
+            p.set_fill_style(css("#1b1d20"));
+            p.fill_rect(w * 0.6, 0., w * 0.4, h);
+            disc(p, "#f5c417", 150., 150., 96.);
+            write(p, "분당선", "#1b1d20", [150., 138.], 56., Align::Center, 170.);
+            write(p, "Bundang Line", "#1b1d20", [150., 184.], 22., Align::Center, 160.);
+            write(p, "갈아타는 곳", "#ffffff", [54., 372.], 92., Align::Left, 480.);
+            write(p, "Transfer  換乘  乗り換え", "#ffffff", [54., 456.], 38., Align::Left, 480.);
+            for (x, name, en) in [(650., "수원", "Suwon"), (826., "왕십리", "Wangsimni")] {
+                write(p, name, "#ffffff", [x, 392.], 48., Align::Left, 165.);
+                write(p, en, "#ffffff", [x, 442.], 28., Align::Left, 165.);
+            }
+            p.set_stroke_style(css("#ffffff"));
+            p.set_line_width(12.);
+            p.begin_path();
+            p.move_to(790., 170.);
+            p.line_to(960., 170.);
+            p.move_to(896., 106.);
+            p.line_to(960., 170.);
+            p.line_to(896., 234.);
+            p.stroke();
+        });
+        b.kit.set("nine-sheet-bundang", Material { map: Some(Arc::new(map)), roughness: 0.5, ..Material::standard() });
+    }
+    b.wrap(key, d, x, f + 1.62, r + 0.012, (r + 0.012) * WRAP_ANGLE * H / W, yaw, WHITE);
+}
