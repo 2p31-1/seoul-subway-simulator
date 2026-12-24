@@ -898,7 +898,11 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         own + (up - siding - (own - x)) * x / siding
     });
     let st = c.nearest(d);
-    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
+    let two = || {
+        let beyond = two_roads(c, d, own);
+        past_split(c, d).map_or(beyond, |(up, far)| mix(up, beyond, smoothstep(0., 60., far)))
+    };
+    let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
@@ -909,6 +913,19 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         return out;
     }
     mix(along_table(&GURO_UP, past), out, smoothstep(1122., 1182., past))
+}
+/// 네 선로로 갈라지는 역의 표(`split`)가 끝난 뒤, 그 끝의 상행 간격과 끝에서 떨어진 거리.
+fn past_split(c: &Course, d: f64) -> Option<(f64, f64)> {
+    let st = c.nearest(d);
+    let table = split(&st.stop.code).filter(|_| matches!(c.line.code.as_str(), "K1" | "K1S"))?;
+    let (t, first, last) = ((d - st.d) * c.dir, table[0], table[table.len() - 1]);
+    if t >= last[0] {
+        Some((last[3], t - last[0]))
+    } else if t < first[0] && first[1] == 0. {
+        Some((first[3], first[0] - t))
+    } else {
+        None
+    }
 }
 /// 구로 남쪽의 갈림에서 경부 완행 하행부터 상행까지(OSM 335690423, 311725639, 783570015). 두 고가가 682 m에서
 /// 6 m까지 다가섰다가 다시 벌어진다.

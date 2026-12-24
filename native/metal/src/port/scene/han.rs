@@ -107,6 +107,9 @@ fn yongsan_south(c: &Course, pair: usize, y: f64) -> Option<([f64; 11], f64)> {
     };
     Some((std::array::from_fn(at), smoothstep(470., 530., y)))
 }
+/// 한 지도에서 노량진 남쪽 구내의 끝에 닿는 완행 두 선로의 간격. 그 남쪽의 열린 구간과 같다. OSM은 거기서
+/// 460 m에 4.9 m, 600 m부터 4.6 m다.
+const SOUTH_GAP: f64 = 4.7;
 fn yongsan_centre(pair: usize) -> f64 {
     (YONGSAN[pair + 2] + YONGSAN[pair + 3]) / 2.
 }
@@ -210,7 +213,7 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
     // 한 지도에서는 승강장을 잰 OSM의 간격(4.4 m)을 완행 두 선로도 쓴다.
     let local = pair == 2 && crate::seoul::map::on(&c.line.code);
     let spread = if pair == 4 { 8.08 } else if local { YONGSAN[5] - YONGSAN[4] - 3.86 } else { 0.14 };
-    let approach = if is_north { 3.86 + spread * (1. - smoothstep(105., 216., yard.abs())) } else { mix(3.86, gauge, fade) };
+    let approach = if is_north { 3.86 + spread * (1. - smoothstep(105., 216., yard.abs())) } else { mix(if local && yard > 0. { SOUTH_GAP } else { 3.86 }, gauge, fade) };
     // 북쪽의 간격(4.75 m)에서 구내의 간격으로 180 m에 걸쳐 좁힌다. 길이는 추정이다.
     let approach = if local && is_north { mix(4.75, approach, smoothstep(-650., -470., y)) } else { approach };
     let gap = mix(approach, pos(pair + 1) - pos(pair), blend);
