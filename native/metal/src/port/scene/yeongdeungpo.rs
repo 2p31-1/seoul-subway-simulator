@@ -726,7 +726,7 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stair
     let x = |q: f64| tracks[0] + dir * (q - ROADS[0]);
     let box_ = |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_(key, at(t), x(q), y, w, h, l, color);
     // The hall and the shafts of the stairs, in the coordinates of the plan.
-    let across = |x: f64| ROADS[0] + dir * (x - tracks[0]);
+    let across = |q: f64| dir * (q - x(0.));
     let span = |p: f64, q: f64| [js::min(p, q), js::max(p, q)];
     let mut voids: Vec<Block> = stairs
         .iter()
