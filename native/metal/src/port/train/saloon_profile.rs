@@ -2,7 +2,7 @@
 //! same fleet code as K2, so match both cab ends of the train when choosing a
 //! furnishing scheme. The web's comments list the sources of each entry.
 use super::fleet::TrainSpec;
-use super::korail_seats::{Bench, korail_bench};
+use super::metropolitan_seats::{Bench, korail_bench};
 use crate::js;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
