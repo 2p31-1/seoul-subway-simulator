@@ -512,9 +512,14 @@ mod tests {
     use crate::oracle::{Value, check, course, model};
     use crate::scene::land::Surface;
 
-    struct Ground;
+    struct Ground {
+        level: bool,
+    }
     impl Surface for Ground {
         fn ground(&self, x: f64, z: f64) -> f64 {
+            if self.level {
+                return 20.;
+            }
             let k = ((x / 176.).floor() * 7. + (z / 176.).floor() * 3.) % 11.;
             if k == 4. {
                 return f64::NAN;
@@ -532,10 +537,11 @@ mod tests {
     fn same_as_web() {
         check("scene/subway-entrances", |_, input| {
             let (course, kit) = (course(input), Surfaces::open());
+            let land = Ground { level: input["level"].bool() };
             let tile = |t: &Value| {
                 let t = t.nums();
                 let b = Batch::new(&course, &kit, "시험");
-                subway_entrances(&b, &Ground, (t[0] as i32, t[1] as i32));
+                subway_entrances(&b, &land, (t[0] as i32, t[1] as i32));
                 model(&b.finish(), &kit)
             };
             Value::List(input["tiles"].list().iter().map(tile).collect())

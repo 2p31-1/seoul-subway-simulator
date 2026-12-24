@@ -8,7 +8,7 @@ use super::airport_stations::DAYLIGHT;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
+use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
 use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
@@ -17,7 +17,9 @@ use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
+use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
+use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
@@ -31,7 +33,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{Color, Shade, Vector3, color, rgb};
 use crate::js::{self, PI};
 use crate::lines::smoothstep;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
 use crate::seoul::trunk::Home;
 use serde::Deserialize;
@@ -94,6 +96,9 @@ pub struct Hall {
     /// A second opening behind the landing, over escalators that come up from
     /// the other side.
     pub moving: Option<[f64; 2]>,
+    /// The opening above the same flights again, turned round the middle of
+    /// the platform: these come up from its other half.
+    pub rear: Option<[f64; 2]>,
     pub mouths: [f64; 2],
     pub open: Option<Open>,
     /// The stairs climb outside the hall and end at doors in its back wall.
@@ -160,6 +165,23 @@ impl Hall {
         let mut holes: Vec<_> = self.flights.iter().map(side).collect();
         js::sort_by(&mut holes, |p, q| p[0] - q[0]);
         holes
+    }
+    /// The openings in the floor along the hall.
+    fn wells(&self) -> impl Iterator<Item = [f64; 2]> {
+        [self.well].into_iter().chain(self.moving).chain(self.rear)
+    }
+    /// Where the flights that lead up into it start.
+    pub fn feet(&self) -> impl Iterator<Item = f64> {
+        let back = self.rear.map(|rear| rear[0] + self.well[1]);
+        self.flights.iter().flat_map(move |f| [Some(f.d), back.map(|sum| sum - f.d)]).flatten()
+    }
+    /// The same flights lead up from the other half of the platform round
+    /// `middle` as well.
+    pub fn both_ways(mut self, middle: f64) -> Self {
+        let [from, to] = self.well.map(|d| 2. * middle - d);
+        self.rear = Some([to, from]);
+        self.a = to - BACK;
+        self
     }
     /// Where the higher part starts, clear of the signs over the gates.
     fn loft(&self) -> f64 {
@@ -284,6 +306,12 @@ pub struct Bank {
 pub fn plan_hall(
     c: &Course, st: &Platform, f: f64, ceiling: f64, left: f64, right: f64, flights: Vec<Flight>, bank: Option<Bank>, tall: Option<f64>,
 ) -> Arc<Hall> {
+    keep_hall(c, st, hall_over(c, st, f, ceiling, left, right, flights, bank, tall))
+}
+#[allow(clippy::too_many_arguments)]
+pub fn hall_over(
+    c: &Course, st: &Platform, f: f64, ceiling: f64, left: f64, right: f64, flights: Vec<Flight>, bank: Option<Bank>, tall: Option<f64>,
+) -> Hall {
     let Flight { d, count, .. } = flights[0];
     let moving = bank.map(|b| b.moving);
     let end = d + (count - 0.5) * TREAD;
@@ -298,7 +326,7 @@ pub fn plan_hall(
         || matches!(code.get(..2), Some("K9" | "Ke" | "Km" | "Kl"))
         || paint(code, id).is_some_and(|p| p.crown.is_some() || p.garden.is_some() || p.gallery.is_some() || p.atrium.is_some() || p.arch.is_some());
     let exits = (!whole).then(|| exit_count(c, st, &exit_numbers(c, st)));
-    let hall = Hall {
+    Hall {
         y: f + count * RISER,
         a: start - BACK,
         gate,
@@ -311,8 +339,7 @@ pub fn plan_hall(
         mouths: [mid - off, mid + off],
         tall,
         ..Hall::default()
-    };
-    keep_hall(c, st, hall)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -1636,6 +1663,9 @@ impl Sheets<'_> {
 /// platforms go on upstairs, and the Bundang line and others show crisp
 /// images (30170, 30473, 25855).
 fn hall_shine(code: &str, id: &str) -> f64 {
+    if let Some(own) = floor_hue::hall(code) {
+        return own.shine;
+    }
     let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
     if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING { 3. } else { 1. }
 }
@@ -1660,7 +1690,7 @@ impl Upstairs {
         let hall = &*self.hall;
         build_hall(&b, &self.st, hall, &self.dress, &self.labels);
         let lamps = b.lamps.take().unwrap_or_default();
-        let wells = std::iter::once(hall.well).chain(hall.moving).filter(|_| !hall.doors);
+        let wells = hall.wells().filter(|_| !hall.doors);
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
         mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
@@ -1680,9 +1710,19 @@ impl Upstairs {
         model
     }
 }
+/// The middle of the aisle beside the openings between `left` and `right`
+/// that is nearest to `lane` of those at least a metre and a half wide, or of
+/// the widest.
+fn free_aisle(left: f64, right: f64, holes: &[[f64; 2]], lane: f64) -> f64 {
+    let edges: Vec<_> = [left].into_iter().chain(holes.iter().flatten().copied()).chain([right]).collect();
+    let gaps: Vec<_> = edges.chunks_exact(2).map(|e| (e[1] - e[0], (e[0] + e[1]) / 2.)).collect();
+    let near = |p: &&(f64, f64), q: &&(f64, f64)| js::abs(p.1 - lane).total_cmp(&js::abs(q.1 - lane));
+    let wide = gaps.iter().filter(|g| g.0 > 1.5).min_by(near);
+    wide.or_else(|| gaps.iter().max_by(|p, q| p.0.total_cmp(&q.0))).map_or(lane, |g| g.1)
+}
 /// Everything above the platform ceiling, apart from the stairs.
 pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: &Signs) {
-    let &Hall { y, a, z, gate, left, right, well: [w0, w1], mouths, moving, open, .. } = hall;
+    let &Hall { y, a, z, gate, left, right, well: [w0, w1], mouths, moving, rear, open, .. } = hall;
     let flights = &hall.flights;
     let finish = &dress.finish;
     let line = &b.course.line;
@@ -1702,7 +1742,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Pale walls of the Incheon lines without a stripe come out greyer than photographed.
     let wall = shades.wall.unwrap_or(dress.wall);
     let wall = if paint.bare && matches!(code, "Ka" | "Kb" | "Ki") { tint(wall, 1.24) } else { color(wall) };
-    let slab = shades.floor.unwrap_or(dress.floor);
+    let grain = floor_hue::hall(code);
+    let slab = shades.floor.or(grain.map(|g| g.floor)).unwrap_or(dress.floor);
     // Two lines with halls of their own, see own_halls.rs.
     let own = matches!(code, "Ke" | "Km");
     // A short hall has no room for some of the parts along its walls.
@@ -1724,22 +1765,32 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Distance of both rows of columns from the walls.
     let aisle = (right - left) * if flights.len() == 1 { 0.27 } else { 0.34 };
     // Polished 0.6 m slabs, or matt tiles of 0.4 m.
-    let (stone, slabs) = if paint.tiled { (PAVING, PAVING_PITCH) } else { (GLOSS_PAVING, 2.4) };
+    let (stone, slabs) = match &grain {
+        Some(_) => (GRAIN_PAVING, GRAIN_PITCH),
+        None if paint.tiled => (PAVING, PAVING_PITCH),
+        None => (GLOSS_PAVING, 2.4),
+    };
+    let [ground_light, roof_light] = grain.map_or([1.; 2], |g| [g.ground, g.roof]);
     let holes = hall.holes();
     // Where the last opening ends.
     let landing = moving.map_or(w1, |m| m[1]);
     // Light falls off slightly between the rows of tubes and towards the walls.
-    let lit = |d: f64, _: f64, _: f64| 1.02 + 0.1 * js::cos((d - gate) * PI / 1.5);
+    let lit = |d: f64, _: f64, _: f64| ground_light * (1.02 + 0.1 * js::cos((d - gate) * PI / 1.5));
     let lay = |u: f64, v: f64, l: f64, r: f64, h: f64| {
         let shine = Sweep { lum: Some(&lit), ..Sweep::default() };
         b.sweep_with(stone, u, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine);
     };
-    lay(a, w0, left, right, y);
+    match rear {
+        Some([r0, r1]) => {
+            lay(a, r0, left, right, y);
+            lay(r1, w0, left, right, y);
+        }
+        None => lay(a, w0, left, right, y),
+    }
     lay(landing, z, left, right, y);
     let mut wells = vec![];
     if !hall.doors {
-        wells.push([w0, w1]);
-        wells.extend(moving);
+        wells.extend(hall.wells());
     }
     for &[u, v] in &wells {
         let mut from = left;
@@ -1756,7 +1807,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     inlays(b, hall, &paint, stone, slabs, landing);
     // Tactile path from the stairs through the wide gate to both exits.
-    let guide = |key: Mat, u: f64, v: f64, l: f64, r: f64| b.sweep(key, u, v, &[P(l, y + 0.012), P(r, y + 0.012)], TACTILE_TINT, 0.3, 3.2);
+    let ochre = b.course.line.code.starts_with("K9") && !WEB_LOOK;
+    let guide = |key: Mat, u: f64, v: f64, l: f64, r: f64| {
+        let (key, tone) = match key {
+            Mat::BUMPS if ochre => (Mat::OCHRE_BUMPS, 0xfff7ea),
+            Mat::RIBS if ochre => (Mat::OCHRE_RIBS, 0xfff7ea),
+            _ => (key, TACTILE_TINT),
+        };
+        b.sweep(key, u, v, &[P(l, y + 0.012), P(r, y + 0.012)], tone, 0.3, 3.2);
+    };
     let across = |u: f64, v: f64, p: f64, q: f64| guide(Mat::RIBS, u, v, js::min(p, q) - 0.15, js::max(p, q) + 0.15);
     let number = id.parse::<f64>().unwrap_or(f64::NAN);
     let digit = code.strip_prefix('K').and_then(|n| n.bytes().next()).unwrap_or(0);
@@ -1801,6 +1860,18 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 across(w1 + 2.4, w1 + 2.7, x, lane);
             }
         }
+    }
+    if let Some([r0, _]) = rear {
+        // Round the parapet of the flights behind, and on between both rows to
+        // the path from those ahead.
+        let aside = free_aisle(left, right, &holes, lane);
+        for &Flight { x, width, .. } in flights {
+            guide(Mat::BUMPS, r0 - 0.6, r0 - 0.3, x - width / 2., x + width / 2.);
+            guide(Mat::RIBS, r0 - 2.4, r0 - 0.6, x - 0.15, x + 0.15);
+            across(r0 - 2.7, r0 - 2.4, x, aside);
+        }
+        guide(Mat::RIBS, r0 - 2.4, w1 + 2.4, aside - 0.15, aside + 0.15);
+        across(w1 + 2.4, w1 + 2.7, aside, lane);
     }
     guide(Mat::RIBS, if moving.is_some() { w1 + 1.1 } else { w1 + 2.7 }, gate - 0.9, lane - 0.15, lane + 0.15);
     guide(Mat::RIBS, gate + 0.9, z - 3.3, lane - 0.15, lane + 0.15);
@@ -1935,7 +2006,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Suspended panels, cross tubes in rows.
     let rim = shades.ceiling.unwrap_or_else(|| hall_ceiling(code, dress.ceiling));
     let lid = pale(rim);
-    let bright = |d: f64, _: f64, _: f64| 2.2 + 0.12 * js::cos((d - gate) * PI / 1.5);
+    let bright = |d: f64, _: f64, _: f64| roof_light * (2.2 + 0.12 * js::cos((d - gate) * PI / 1.5));
     let panels = |u: f64, v: f64, l: f64, r: f64, h: f64| {
         let glow = Sweep { lum: Some(&bright), ..Sweep::default() };
         let (deck, pitch) = if rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
@@ -2079,7 +2150,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none()) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
-            let (shut, way, out) = if i == 1 { (v, u, 1.) } else { (u, v, -1.) };
+            let (shut, way, out) = if i > 0 { (v, u, 1.) } else { (u, v, -1.) };
             for (x, s) in [(l, -1.), (r, 1.)] {
                 b.sweep(key, u, v, &[P(x, y - 0.55), P(x, y + 1.02), P(x + s * 0.12, y + 1.02), P(x + s * 0.12, y)], wall, pitch, 3.2);
                 let rail = [P(x + s * 0.03, y + 1.02), P(x + s * 0.03, y + 1.07), P(x + s * 0.09, y + 1.07), P(x + s * 0.09, y + 1.02)];
@@ -2143,6 +2214,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
         b.face(print.tracks, w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
+        if let Some([r0, _]) = rear {
+            hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
+            b.face(print.tracks, r0 - 0.566, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
+        }
     }
     for x in mouths {
         hang(z - 1.6, x, y + 2.5, 2.7, 0.253, Some(print.out), None);
@@ -2186,7 +2261,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     {
         rail_halls::rail_tickets(b, hall, own, gate + 2.55, gate + 2.55 + count * 0.94);
     }
-    for i in js::range(0., count) {
+    // Seoul Metro runs Line 9 from Eonju on, with machines and offices of its own.
+    let metro = nine && number > 925. && !WEB_LOOK;
+    if metro {
+        nine_late::tickets(b, left, y, gate + 2.55, fits);
+        if fits(gate - 1.9, 0.4) && bare(gate - 1.9, 0.4, 0) {
+            nine_late::adjuster(b, gate - 1.9, left, y);
+        }
+    }
+    for i in js::range(0., if metro { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -2225,7 +2308,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let up = y + hall.climb() * RISER;
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
-    if nine && number < 927. && !nine_clear(id) {
+    if metro {
+        nine_late::office(b, id, right, y, top, gate);
+    } else if nine && number < 927. && !nine_clear(id) {
         nine_desk(b, right, y, gate);
     }
     if nine {
@@ -2242,7 +2327,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for o in [-0.45, 0.45] {
         b.box_(Mat::PAINT, door + o, right - 0.065, y + 1.05, 0.05, 2.08, 0.86, shades.door.unwrap_or(0x6d777c));
     }
-    b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
+    // The office beside the gates carries the name there.
+    if !metro {
+        b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
+    }
     b.box_(Mat::PAINT, door - 1.9, right - 0.09, y + 0.75, 0.18, 1.3, 0.72, 0xc9cccb);
     b.box_(Mat::RED, door - 1.9, right - 0.19, y + 1.52, 0.05, 0.11, 0.11, 0xffffff);
     for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
@@ -2560,7 +2648,8 @@ fn columns(
                 }
                 // None stands in the way of the stairs, where islands lie off the middle.
                 let blocks = |f: &Flight| js::abs(x - f.x) < f.width / 2. + r + 0.3;
-                if d > w0 - r - 0.2 && d < landing + 1.5 && hall.flights.iter().any(blocks) {
+                let behind = hall.rear.is_some_and(|[r0, r1]| d > r0 - 1.5 && d < r1 + r + 0.2);
+                if (behind || d > w0 - r - 0.2 && d < landing + 1.5) && hall.flights.iter().any(blocks) {
                     continue;
                 }
                 let part = |key: Mat, at: f64, tall: f64, grow: f64, color: u32| {
@@ -2610,7 +2699,7 @@ fn columns(
                 part(Mat::STEEL, y + h - 0.04, 0.08, 0.02, 0x9a9c9d);
                 // Joints of the curved panels.
                 if nine {
-                    nine_column(b, id, d, x, y, r, h);
+                    nine_column(b, id, d, x, y, r, h, round && !faced);
                 }
                 let smooth = nine && id == "935" || plain_shaft(id);
                 if !smooth && shades.foot.is_none() && !eight && !faced && dress.finish.clad == Clad::Panel && dress.round {
@@ -2788,15 +2877,17 @@ pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: 
         let l = x - width / 2. - 0.11;
         let r = x + width / 2. + 0.11;
         let low = hall.y - 0.52;
-        for side in [l, r] {
-            b.sweep(key, w0, end, &[P(side, low), P3(side, top, 0.8)], wall, pitch, 3.2);
-        }
-        for d in [w0, end] {
-            Sheets(b).draw(key, d, l, r, low, top, wall, pitch);
-        }
-        b.sweep(CEILING, w0, end, &[P(l, top), P(r, top)], ceiling, CEILING_PITCH, 3.2);
-        for d in js::upto(w0 + 1.5, end, 2.6) {
-            b.box_(Mat::LAMP, d, x, top - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
+        for [u, v] in [[w0, end]].into_iter().chain(hall.rear.map(|[r0, r1]| [r0 - 2.4, r1])) {
+            for side in [l, r] {
+                b.sweep(key, u, v, &[P(side, low), P3(side, top, 0.8)], wall, pitch, 3.2);
+            }
+            for d in [u, v] {
+                Sheets(b).draw(key, d, l, r, low, top, wall, pitch);
+            }
+            b.sweep(CEILING, u, v, &[P(l, top), P(r, top)], ceiling, CEILING_PITCH, 3.2);
+            for d in js::upto(u + 1.5, v, 2.6) {
+                b.box_(Mat::LAMP, d, x, top - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
+            }
         }
     }
 }

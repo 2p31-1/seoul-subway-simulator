@@ -7,7 +7,7 @@ use super::way::{gap_at, siding_at};
 use crate::seoul::trunk::Home;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::memo::Memo;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -485,7 +485,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             ("Km", "G100") => {
                 let wall = face.x + face.s * st.width.unwrap_or(0.);
                 let d = st.d - dir * 9.6;
-                level(d, wall - face.s * 0.5, d, wall + face.s * 4.6, 1.6);
+                // Up to the edge of the floor behind the gates.
+                level(d, wall - face.s * 0.5, d, wall + face.s * 5., 1.6);
             }
             // Through the middle gate of the building behind the platform.
             ("KcN" | "KcD", "K336") => {
@@ -507,7 +508,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 level(st.d + dir * 73.5, back - face.s * 0.7, st.d + dir * 73.5, back + face.s * 4.4, 1.8);
             }
             ("K9", "901") => {
-                for lane in [-0.485, 0.485] {
+                // On either side of the columns under the hall (gaehwa.rs).
+                for lane in if WEB_LOOK { [-0.485, 0.485] } else { [-1.1, 1.1] } {
                     level(st.d - dir * 39., gap / 2. + lane, st.d - dir * 52., gap / 2. + lane, 0.65);
                 }
             }
