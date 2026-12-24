@@ -235,7 +235,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ridge: 8.7,
                     slopes: &[(2.35, 7.93, Skin::Glass), (-1.35, 5.75, Skin::Deck), (-0., 5.3, Skin::Deck)],
                     bay: 5.4,
-                    steel: 0x33595f,
+                    steel: 0x2e5a7c,
                     deck: 0x373e42,
                     purlin: 3.,
                     hang: 4.72,
@@ -243,16 +243,16 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     truss: Some(0.74),
                     cove: Some(0xd9d3c2),
                     band: Some(0x2f5f9a),
-                    pier: Some((0.62, 0xc9a88a)),
+                    pier: Some((0.62, 0xcbb49c)),
                     pier_tiles: true,
                     booth: Some((0x4c4a4b, 0x2a2f83)),
                     wall: Some(Wall {
-                        panel: 0xdcc6b2,
+                        panel: 0xded0c0,
                         frame: 0x8d9392,
                         sill: 2.24,
                         head: 3.86,
                         every: 2.,
-                        low: Some(0xdcc6b2),
+                        low: Some(0xded0c0),
                         masonry: Some(Finish::Course),
                         studs: 0.,
                         full: true,
@@ -673,7 +673,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     a,
                     z,
                     &[P(x(u), y), P(x(v), h)],
-                    if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
+                    if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk && shed.legs.is_some() { 0xdcefe6 } else if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
                     1.,
                     3.2,
                 );
@@ -693,6 +693,10 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                         let q = x(at(i / rows) - 0.03);
                         let w = up(i / rows);
                         b.sweep(Mat::PAINT, a, z, &[P(q, w + 0.025), P(q, w - 0.025)], steel, 1., 3.2);
+                    }
+                    // Uprights between the legs (#28004).
+                    for d in js::range(0., n * 4.).map(|i| a + (i + 0.5) * pitch / 4.) {
+                        b.rod(Mat::PAINT, b.coord(d, x(u), y), b.coord(d, x(v), h), 0.022, steel, 0.022);
                     }
                 }
             } else {

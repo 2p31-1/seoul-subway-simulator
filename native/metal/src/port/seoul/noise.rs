@@ -275,13 +275,17 @@ fn build() -> Vec<(&'static str, Section)> {
         ("slate", section(&[(3.19, 0x798395, Flat)], 0x737778, 3., 0., 0.28)),
         ("slateGlass", section(&[(1.44, 0x798395, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x70788c, Flat)], 0x777f87, 3., 0., 0.28)),
         // On a concrete wall as high as the cab window (te6Zs1Dt26g 2499–2511 s).
-        ("stoneRib", section(&[(5.9, 0xbcb1a2, Vertical)], 0xd8d2c5, 2.5, 0., 2.45)),
+        ("stoneRib", section(&[(2.45, 0xded5c3, Slab), (5.9, 0xbcb1a2, Vertical)], 0xd8d2c5, 2.5, 0., 0.28)),
         ("cutTiers", section(&[(2.35, 0xb4bbc1, Concrete), (5.4, 0xaab1b7, Concrete)], 0xb7b4ab, 4., 0., 0.28)),
         ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
         // Tall green mesh on a pale concrete base before the Wanggil portal.
         ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
         // The same with a coil of razor wire along the top.
         ("wireCoil", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
+        // Both sides of Surisan. Heights are read against the eye of someone on the platform.
+        ("paleBoard", section(&[(0.35, 0x9b958b, Slab), (2.65, 0xe2dcd3, Flat)], 0x9a958d, 2., 0., 0.28)),
+        ("greyFold", section(&[(2.75, 0x9b9b9d, Vertical)], 0x86878a, 2., 0., 0.28)),
+        ("greyStrip", section(&[(2., 0xb4b1ae, Vertical), (2.7, 0xb9c6ba, Glass), (4.2, 0xb4b1ae, Vertical)], 0x8d8e90, 2., 0., 0.28)),
         // Between Sangnoksu and Banwol: a thin green net between pale posts on the
         // viaduct, and a stained wall on one side in front of the tunnel.
         ("greenNet", section(&[(0.3, 0x98958c, Slab), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
