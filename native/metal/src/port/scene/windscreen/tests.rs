@@ -1,0 +1,123 @@
+use super::*;
+use crate::seoul::network::ROUTES;
+use crate::train::fleet::get_train_spec;
+use crate::train::index::{Role, build_coach};
+
+fn lead(code: &'static str, number: Option<&str>) -> (&'static str, Pane, Arms) {
+    let spec = get_train_spec(code, number);
+    let parts = build_coach(&spec, Role::Lead, true, false).parts();
+    let pane = Pane::new(&parts[1]).unwrap_or_else(|| panic!("{code} has no front window"));
+    let arms = Arms::new(&pane, &parts[0]);
+    (code, pane, arms)
+}
+/// The leading car of every train of the network.
+fn leads() -> Vec<(&'static str, Pane, Arms)> {
+    let more = [("K1", Some("312014")), ("K1", Some("5111")), ("K5", Some("5001"))];
+    let mut list: Vec<(&'static str, Option<&str>)> = ROUTES.iter().map(|r| (r.0, None)).chain(more).collect();
+    // Branches run the trains of their line.
+    list.dedup_by_key(|(code, number)| (get_train_spec(code, *number).code, *number));
+    std::thread::scope(|s| {
+        let work: Vec<_> = list.chunks(8).map(|part| s.spawn(move || part.iter().map(|(c, n)| lead(c, *n)).collect::<Vec<_>>())).collect();
+        work.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    })
+}
+/// These have none. https://2427junction.com/61a-8sl01.jpg
+const BARE: [&str; 2] = ["Kl", "Kn"];
+
+#[test]
+fn every_wiper_stays_on_the_glass() {
+    let mut bad = vec![];
+    for (code, pane, arms) in leads() {
+        let swept = swept_cells(&pane, &arms).iter().zip(&pane.clear).filter(|(a, b)| **a && **b).count() as f64 * CELL * CELL;
+        let turns: Vec<_> = arms.turns().map(|t| t.to_degrees().round()).collect();
+        let (mut worst, mut edge) = (1.0_f64, 0.0_f64);
+        for k in 0..=60 {
+            for [a, b] in arms.blades(f64::from(k) / 60.) {
+                let on = (0..=40).filter(|i| pane.clear(mix(a, b, f64::from(*i) / 40.))).count();
+                if k > 12 {
+                    worst = worst.min(on as f64 / 41.);
+                }
+                let z = |p: P| (pane.z(p) - pane.z(mix(a, b, 0.5))).abs();
+                edge = edge.max(z(a)).max(z(b));
+            }
+        }
+        eprintln!("{code:4} glass {:.2} m2 swept {swept:.2} m2 turns {turns:?} least on glass {worst:.2} bend {edge:.2}", pane.area());
+        if BARE.contains(&code) {
+            assert!(arms.is_empty(), "{code} has wipers now: take it off the list");
+        } else if arms.is_empty() || worst < 0.9 || swept < 0.12 || turns.iter().any(|t| t.abs() < 20.) {
+            bad.push(code);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+#[test]
+fn parked_wipers_are_the_model_itself() {
+    let spec = get_train_spec("K3", None);
+    let parts = build_coach(&spec, Role::Lead, true, false).parts();
+    let pane = Pane::new(&parts[1]).unwrap();
+    let arms = Arms::new(&pane, &parts[0]);
+    let mut count = 0;
+    arms.pose(&pane, 0., |first, list| {
+        assert_eq!(bytemuck::cast_slice::<_, u8>(list), bytemuck::cast_slice::<_, u8>(&parts[0].vertices[first..first + list.len()]));
+        count += list.len();
+    });
+    assert!(count > 0);
+    // And elsewhere nothing goes through the glass.
+    arms.pose(&pane, 0.5, |_, list| {
+        for v in list {
+            let p = v.position.map(f64::from);
+            assert!(!pane.clear([p[0], p[1]]) || p[2] < pane.z([p[0], p[1]]) + 0.01);
+        }
+    });
+}
+
+fn screen(code: &'static str) -> Windscreen {
+    let (_, pane, arms) = lead(code, None);
+    Windscreen::new(Arc::new(pane), arms)
+}
+#[test]
+fn rain_wets_the_glass_and_wipers_clear_their_fan() {
+    let rain = Shower { strength: 1., snow: false, speed: 15., auto: false };
+    let mut s = screen("K3");
+    assert!(s.drops(Matrix4::new()).is_none(), "dry glass draws nothing");
+    s.settle(rain);
+    let before = [s.wet_where(true), s.wet_where(false)];
+    assert!(before[0] > 0.5 && (before[0] - before[1]).abs() < 0.05, "{before:?}");
+    s.settle(Shower { auto: true, ..rain });
+    let after = [s.wet_where(true), s.wet_where(false)];
+    assert!(after[0] < 0.5 * after[1], "{after:?}");
+    assert!(s.wiping()[1] < 0.05);
+    // Under the ground it dries, and the wipers go home.
+    for _ in 0..90 {
+        s.settle(Shower { strength: 0., auto: true, ..rain });
+    }
+    assert!(s.drops(Matrix4::new()).is_none());
+    assert_eq!(s.wiping(), [0., 1.]);
+}
+#[test]
+fn snow_gathers_where_the_wipers_turn() {
+    let snow = Shower { strength: 1.2, snow: true, speed: 8., auto: false };
+    let mut s = screen("K3");
+    s.settle(snow);
+    s.settle(snow);
+    let share = |s: &Windscreen| s.spots.iter().filter(|p| p.snow > 0.3).count();
+    let before = share(&s);
+    assert!(before > 0);
+    s.settle(Shower { auto: true, ..snow });
+    assert!(share(&s) < before);
+    assert!(s.spots.iter().any(|p| p.snow > 0.75), "a ridge");
+}
+#[test]
+#[ignore = "a measurement"]
+fn a_step_of_the_glass() {
+    let mut s = screen("K3");
+    let rain = Shower { strength: 1., snow: false, speed: 15., auto: true };
+    s.settle(rain);
+    let from = std::time::Instant::now();
+    for _ in 0..600 {
+        s.step(1. / 60., rain);
+        std::hint::black_box(s.drops(Matrix4::new()));
+    }
+    eprintln!("{:?} a frame, {:?} cells", from.elapsed() / 600, s.pane.size);
+}

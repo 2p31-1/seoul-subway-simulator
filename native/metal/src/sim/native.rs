@@ -180,6 +180,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         eye: &world.view.eye,
         lighting: &world.lighting,
         weather: &world.weather,
+        glass: world.drops(),
         seconds: sim.elapsed,
         mirror: world.reflection.mirror.as_ref(),
         feed: world.feed.as_ref(),

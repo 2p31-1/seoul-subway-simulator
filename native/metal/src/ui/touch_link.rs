@@ -274,6 +274,7 @@ fn request(part: Part) -> Option<String> {
         AutoDoors => "door-auto",
         Headlight => "headlight",
         Foglight => "foglight",
+        Wiper => "wiper",
         Assist => "assist",
         Regen => "regen",
         Pause => "pause",

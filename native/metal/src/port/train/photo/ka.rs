@@ -291,17 +291,19 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     }
     let pivot = S(0.071)(-0.547, 0.717);
     let joint = S(0.047)(0.051, 1.021);
-    m.rod(TRIM, rgb(0x192026), S(0.)(-0.547, 0.717), pivot, 0.038, 10., 0.038, true);
-    m.rod(CHROME, rgb(0x818996), pivot, S(0.08)(-0.547, 0.717), 0.015, 8., 0.015, true);
-    m.rod(RUBBER, SEAL, pivot, joint, 0.014, 8., 0.014, true);
-    m.tube(
-        TRIM,
-        SEAL,
-        &[-0.354, -0.16, 0.051, 0.26, 0.445].into_iter().map(|x| S(0.043)(x, 1.019 + 0.032 * x)).collect::<Vec<_>>(),
-        0.014,
-        6.,
-        false,
-    );
+    m.wiper(pivot, [S(0.043)(-0.354, 1.008), S(0.043)(0.445, 1.033)], || {
+        m.rod(TRIM, rgb(0x192026), S(0.)(-0.547, 0.717), pivot, 0.038, 10., 0.038, true);
+        m.rod(CHROME, rgb(0x818996), pivot, S(0.08)(-0.547, 0.717), 0.015, 8., 0.015, true);
+        m.rod(RUBBER, SEAL, pivot, joint, 0.014, 8., 0.014, true);
+        m.tube(
+            TRIM,
+            SEAL,
+            &[-0.354, -0.16, 0.051, 0.26, 0.445].into_iter().map(|x| S(0.043)(x, 1.019 + 0.032 * x)).collect::<Vec<_>>(),
+            0.014,
+            6.,
+            false,
+        );
+    });
 }
 
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {

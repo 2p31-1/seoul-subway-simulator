@@ -94,16 +94,19 @@ fn wipers<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R) {
         let y = 1.703;
         let u = mix(low, high, 0.48);
         let v = 2.327;
-        m.rod(RUBBER, SEAL, S(0.018)(x, y), S(0.077)(x, y), 0.043, 12., 0.043, true);
-        m.rod(CHROME, rgb(0x767b7c), S(0.077)(x, y), S(0.091)(x, y), 0.018, 8., 0.018, true);
-        for d in SIDES {
-            let a = x + d * 0.028;
-            let b = u + d * 0.012;
-            m.tube(TRIM, rgb(0x222628), &[S(0.081)(a, y), S(0.092)(mix(a, b, 0.28), 1.82), S(0.066)(b, v)], 0.011, 6., false);
-        }
-        m.rod(TRIM, rgb(0x656868), S(0.04)(u, v), S(0.088)(u, v), 0.026, 8., 0.026, true);
-        m.rod(RUBBER, rgb(0x111315), S(0.039)(low, 1.988), S(0.039)(high, 2.692), 0.014, 7., 0.014, true);
-        m.rod(TRIM, rgb(0x696c70), S(0.055)(low, 1.997), S(0.055)(high, 2.676), 0.007, 6., 0.007, true);
+        let links = SIDES.map(|d| [S(0.081)(x + d * 0.028, y), S(0.066)(u + d * 0.012, v)]);
+        m.upright_wiper(&links, [S(0.039)(low, 1.988), S(0.039)(high, 2.692)], || {
+            m.rod(RUBBER, SEAL, S(0.018)(x, y), S(0.077)(x, y), 0.043, 12., 0.043, true);
+            m.rod(CHROME, rgb(0x767b7c), S(0.077)(x, y), S(0.091)(x, y), 0.018, 8., 0.018, true);
+            for d in SIDES {
+                let a = x + d * 0.028;
+                let b = u + d * 0.012;
+                m.tube(TRIM, rgb(0x222628), &[S(0.081)(a, y), S(0.092)(mix(a, b, 0.28), 1.82), S(0.066)(b, v)], 0.011, 6., false);
+            }
+            m.rod(TRIM, rgb(0x656868), S(0.04)(u, v), S(0.088)(u, v), 0.026, 8., 0.026, true);
+            m.rod(RUBBER, rgb(0x111315), S(0.039)(low, 1.988), S(0.039)(high, 2.692), 0.014, 7., 0.014, true);
+            m.rod(TRIM, rgb(0x696c70), S(0.055)(low, 1.997), S(0.055)(high, 2.676), 0.007, 6., 0.007, true);
+        });
     }
 }
 

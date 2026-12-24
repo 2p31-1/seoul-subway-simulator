@@ -371,9 +371,11 @@ let spindle = if modern { 0.034 } else { -0.182 };
 let y = glass_lo - 0.112;
 m.rod(CHROME, rgb(0xaaa8a1), S(spindle, y), layer(0.045)(spindle, y), 0.026, 10., 0.026, true);
 let point = layer(0.053);
+m.wiper(point(spindle, y), [point(-0.42, glass_lo + 0.063), point(-0.964, glass_lo + 0.428)], || {
 m.tube(TRIM, SEAL, &[point(spindle, y), point(-0.34, y + 0.079), point(-0.69, glass_lo + 0.225)], 0.013, 7., false);
 m.tube(RUBBER, rgb(0x141418), &[point(-0.42, glass_lo + 0.063), point(-0.69, glass_lo + 0.225), point(-0.964, glass_lo + 0.428)], 0.009, 7., false);
 m.rod(CHROME, rgb(0xbebfb9), S(0.009, y), point(0.009, y), 0.012, 7., 0.012, true);
+});
 lamps(m, &layer, rear, modern);
 skirt(m, &layer, z, modern);
 }

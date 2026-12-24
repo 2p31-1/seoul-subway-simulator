@@ -182,11 +182,13 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     // outside the car; no opaque backing plate crosses the driver's eye line.
     let p = S(0.053);
     let pivot = p(-0.721, b + 0.665);
-    m.rod(TRIM, rgb(0x232627), S(0.004)(-0.721, b + 0.665), pivot, 0.036, 12., 0.036, true);
-    m.rod(CHROME, rgb(0xb9bbbc), pivot, S(0.061)(-0.721, b + 0.665), 0.013, 8., 0.013, true);
-    m.tube(TRIM, rgb(0x15191b), &[pivot, p(-0.542, b + 0.795), p(-0.207, b + 1.014), p(-0.097, b + 1.033)], 0.014, 7., false);
-    m.tube(RUBBER, rgb(0x101316), &[p(-0.636, b + 1.019), p(-0.291, b + 1.035), p(0.068, b + 1.034), p(0.318, b + 1.021)], 0.013, 7., false);
-    m.tube(TRIM, rgb(0x303438), &[p(-0.433, b + 1.037), p(-0.283, b + 1.057), p(0.088, b + 1.055), p(0.168, b + 1.033)], 0.008, 6., false);
+    m.wiper(pivot, [p(-0.636, b + 1.019), p(0.318, b + 1.021)], || {
+        m.rod(TRIM, rgb(0x232627), S(0.004)(-0.721, b + 0.665), pivot, 0.036, 12., 0.036, true);
+        m.rod(CHROME, rgb(0xb9bbbc), pivot, S(0.061)(-0.721, b + 0.665), 0.013, 8., 0.013, true);
+        m.tube(TRIM, rgb(0x15191b), &[pivot, p(-0.542, b + 0.795), p(-0.207, b + 1.014), p(-0.097, b + 1.033)], 0.014, 7., false);
+        m.tube(RUBBER, rgb(0x101316), &[p(-0.636, b + 1.019), p(-0.291, b + 1.035), p(0.068, b + 1.034), p(0.318, b + 1.021)], 0.013, 7., false);
+        m.tube(TRIM, rgb(0x303438), &[p(-0.433, b + 1.037), p(-0.283, b + 1.057), p(0.088, b + 1.055), p(0.168, b + 1.033)], 0.008, 6., false);
+    });
     for s in SIDES {
         lamp(m, &S, s, b + 0.308, rear);
     }

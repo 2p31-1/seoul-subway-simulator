@@ -74,6 +74,8 @@
 | 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
 | 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
 | 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
+| 47 | 운전실 앞유리에 비와 눈이 맺히고 와이퍼가 닦음(정지·간헐·저속·고속, `;` 키와 화면 버튼, 설정 "와이퍼 자동"). 마주 오는 전동차의 와이퍼도 움직임 | `port/drive/wiper.rs`, `port/scene/windscreen.rs`, `render/web/windscreen.rs`, `render/web/shaders/windscreen.wgsl`, `CoachMesh::wiper`와 차종별 `train/photo/` | 없음. 운전실의 `beads`(`src/scene/weather.ts`)를 대신함 |
+| 47 | 객실에서 의자·봉·승객에 막히며 걷고 연결 통로로 다음 칸에 감. 가까운 빈자리에 앉기, 걷던 자리 저장 | `port/scene/world/stroll.rs`, `world/view.rs`, `game.rs`의 `steps` | `src/scene/world.ts`의 `walk` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

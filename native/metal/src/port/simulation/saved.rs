@@ -18,6 +18,9 @@ pub struct Look {
     pub view: View,
     pub car: usize,
     pub sitting: bool,
+    /// Where in the car the passenger stood, as x and z in its space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f64; 2]>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Train {

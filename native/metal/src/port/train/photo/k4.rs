@@ -378,15 +378,17 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     for s in SIDES {
         let x = if s == 1. { 0.754 } else { 0.041 };
         let blade = 0.443 * s;
-        m.rod(TRIM, rgb(0x363739), S(0.)(x, b + 0.793), p(x, b + 0.793), 0.041, 10., 0.041, true);
-        m.rod(RUBBER, SEAL, p(x, b + 0.793), p(blade, b + 0.968), 0.014, 7., 0.014, true);
-        m.rod(TRIM, MASK, p(x + 0.029, b + 0.791), p(blade + 0.028, b + 0.948), 0.01, 6., 0.01, true);
-        m.tube(RUBBER, SEAL, &[p(blade - 0.407, b + 0.985), p(blade, b + 0.955), p(blade + 0.407, b + 0.972)], 0.013, 6., false);
-        if !m.distant {
-            let linkage = S(0.07);
-            m.rod(CHROME, rgb(0x84898b), linkage(blade - 0.091, b + 0.983), linkage(blade + 0.087, b + 0.948), 0.008, 6., 0.008, true);
-            m.rod(ALLOY, STEEL, p(blade, b + 0.955), linkage(blade, b + 0.955), 0.018, 8., 0.018, true);
-        }
+        m.wiper(p(x, b + 0.793), [p(blade - 0.407, b + 0.985), p(blade + 0.407, b + 0.972)], || {
+            m.rod(TRIM, rgb(0x363739), S(0.)(x, b + 0.793), p(x, b + 0.793), 0.041, 10., 0.041, true);
+            m.rod(RUBBER, SEAL, p(x, b + 0.793), p(blade, b + 0.968), 0.014, 7., 0.014, true);
+            m.rod(TRIM, MASK, p(x + 0.029, b + 0.791), p(blade + 0.028, b + 0.948), 0.01, 6., 0.01, true);
+            m.tube(RUBBER, SEAL, &[p(blade - 0.407, b + 0.985), p(blade, b + 0.955), p(blade + 0.407, b + 0.972)], 0.013, 6., false);
+            if !m.distant {
+                let linkage = S(0.07);
+                m.rod(CHROME, rgb(0x84898b), linkage(blade - 0.091, b + 0.983), linkage(blade + 0.087, b + 0.948), 0.008, 6., 0.008, true);
+                m.rod(ALLOY, STEEL, p(blade, b + 0.955), linkage(blade, b + 0.955), 0.018, 8., 0.018, true);
+            }
+        });
     }
     apron(m, f, g);
 }

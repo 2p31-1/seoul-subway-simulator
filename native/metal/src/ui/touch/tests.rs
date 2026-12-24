@@ -41,9 +41,10 @@ fn load(file: &Path) -> Case {
         _ => None,
     };
     // The web adds them as they come up.
-    let mut cues: Vec<Cue> = Cue::ALL.into_iter().filter(|c| sheet != Some(Sheet::Cab) && c.due(&trip)).collect();
+    let scene: Scene = serde_json::from_value(show.clone()).unwrap();
+    let mut cues: Vec<Cue> = Cue::ALL.into_iter().filter(|c| sheet != Some(Sheet::Cab) && c.due(&trip, &scene)).collect();
     let place = |c: &Cue| {
-        let id = ["#reverser", "#changeover", "#door", "#ato"][Cue::ALL.iter().position(|a| a == c).unwrap()];
+        let id = ["#reverser", "#changeover", "#door", "#ato", "#wiper"][Cue::ALL.iter().position(|a| a == c).unwrap()];
         v["boxes"].as_array().unwrap().iter().position(|e| e["n"].as_str().unwrap().contains(id))
     };
     cues.sort_by_key(place);
@@ -56,7 +57,7 @@ fn load(file: &Path) -> Case {
         ..Pose::default()
     };
     let journey: Journey = serde_json::from_value(v["journey"].clone()).unwrap();
-    Case { journey, trip, scene: serde_json::from_value(show.clone()).unwrap(), screen, pose, boxes: v["boxes"].clone() }
+    Case { journey, trip, scene, screen, pose, boxes: v["boxes"].clone() }
 }
 impl Case {
     fn frame(&self) -> Frame {

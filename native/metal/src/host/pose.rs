@@ -351,6 +351,7 @@ impl Posed {
             eye: &world.view.eye,
             lighting: &world.lighting,
             weather: &world.weather,
+            glass: world.drops(),
             seconds: self.sim.elapsed,
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),

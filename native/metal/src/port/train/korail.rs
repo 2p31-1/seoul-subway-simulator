@@ -164,6 +164,7 @@ let low = if flat { 1.985 } else if round { 2.028 } else { 2.137 };
 let high = if flat { 2.409 } else if round { 2.52 } else { 2.526 };
 let u = lean * mix(lower, upper, 0.56);
 let h = mix(low, high, 0.56);
+m.wiper(v(px, py), [S(0.065)(lean * lower, low), S(0.065)(lean * upper, high)], || {
 m.rod(TRIM, SEAL, S(0.022)(px, py), v(px, py), 0.046, 12., 0.046, true);
 m.rod(REFLECTOR, rgb(0x51514f), v(px, py), S(0.103)(px, py), 0.022, 9., 0.022, true);
 m.tube(RUBBER, SEAL, &[v(px, py), v(mix(px, u, 0.171), mix(py, h, 0.171)), S(0.083)(u, h)], 0.011, 7., false);
@@ -172,6 +173,7 @@ let blade = |a: f64, rise: f64| S(0.065)(lean * mix(lower, upper, a), mix(low, h
 m.rod(RUBBER, rgb(0x0c1010), blade(0., 0.), blade(1., 0.), 0.012, 7., 0.012, true);
 m.rod(TRIM, rgb(0x313334), blade(0.08, 0.017), blade(0.92, 0.017), 0.005, 6., 0.005, true);
 m.rod(TRIM, rgb(0x171819), S(0.085)(u, h), S(0.057)(u, h), 0.018, 7., 0.018, true);
+});
 }
 
 // Four independent cab profiles, all relative to the end of the car.

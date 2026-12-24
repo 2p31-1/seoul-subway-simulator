@@ -297,20 +297,22 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     // Only one wiper. The blade lies almost horizontally just above the sill.
     let p = skin(0.047);
     let arm = skin(0.061);
-    m.rod(TRIM, GRAPHITE, skin(0.001)(-0.836, sill - 0.124), arm(-0.836, sill - 0.124), 0.025, 10., 0.025, true);
-    m.tube(
-        TRIM,
-        rgb(0x191c1e),
-        &[arm(-0.836, sill - 0.124), arm(-0.741, sill - 0.077), arm(-0.449, sill + 0.093), arm(-0.295, sill + 0.143)],
-        0.011,
-        6.,
-        false,
-    );
-    m.tube(RUBBER, rgb(0x121619), &[p(-0.638, sill + 0.139), p(-0.289, sill + 0.151), p(0.029, sill + 0.154)], 0.012, 6., false);
-    if m.detailed {
-        m.tube(TRIM, GRAPHITE, &[arm(-0.576, sill + 0.143), arm(-0.29, sill + 0.16), arm(-0.036, sill + 0.159)], 0.006, 6., false);
-        m.rod(CHROME, rgb(0x767974), p(-0.835, sill - 0.124), skin(0.068)(-0.835, sill - 0.124), 0.014, 8., 0.014, true);
-    }
+    m.wiper(arm(-0.836, sill - 0.124), [p(-0.638, sill + 0.139), p(0.029, sill + 0.154)], || {
+        m.rod(TRIM, GRAPHITE, skin(0.001)(-0.836, sill - 0.124), arm(-0.836, sill - 0.124), 0.025, 10., 0.025, true);
+        m.tube(
+            TRIM,
+            rgb(0x191c1e),
+            &[arm(-0.836, sill - 0.124), arm(-0.741, sill - 0.077), arm(-0.449, sill + 0.093), arm(-0.295, sill + 0.143)],
+            0.011,
+            6.,
+            false,
+        );
+        m.tube(RUBBER, rgb(0x121619), &[p(-0.638, sill + 0.139), p(-0.289, sill + 0.151), p(0.029, sill + 0.154)], 0.012, 6., false);
+        if m.detailed {
+            m.tube(TRIM, GRAPHITE, &[arm(-0.576, sill + 0.143), arm(-0.29, sill + 0.16), arm(-0.036, sill + 0.159)], 0.006, 6., false);
+            m.rod(CHROME, rgb(0x767974), p(-0.835, sill - 0.124), skin(0.068)(-0.835, sill - 0.124), 0.014, 8., 0.014, true);
+        }
+    });
     // Recessed LED case behind the curved glass, above the driver's eye.
     band(TRIM, rgb(0x191e20), -1.302, 0.534, &|_: f64| b + 2.014, &(|x: f64| head(x) + 0.03), -0.024, 24., 2.);
     let card = |rect: Rect, style: Finish, x: f64, y: f64, w: f64, dy: f64, depth: f64| {

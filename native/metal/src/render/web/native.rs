@@ -305,7 +305,7 @@ impl Renderer {
     fn coach(&self, s: &CoachGeometry) -> Geometry {
         let names = [("position", 3), ("uv", 2), ("normal", 3), ("color", 3), ("railFinish", 4), ("railSlide", 2)];
         Geometry {
-            woven: self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX),
+            woven: self.buffer(bytemuck::cast_slice(&s.vertices), g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST),
             layout: &COACH,
             base: 0,
             attributes: names.into_iter().map(|(n, c)| (n.into(), c)).collect(),
@@ -885,6 +885,13 @@ impl SceneSink for Renderer {
             let d = Arc::make_mut(d);
             (d.cast, d.receive) = (cast, receive);
         }
+    }
+
+    fn write_vertices(&mut self, id: ModelId, draw: usize, first: usize, vertices: &[CoachVertex]) {
+        let Some(shape) = self.part(id, draw).and_then(|id| self.draws.get(&id)).and_then(|d| self.geometry.get(&d.geometry)) else {
+            return;
+        };
+        self.uploads.push(&shape.woven, (first * size_of::<CoachVertex>()) as u64, bytemuck::cast_slice(vertices));
     }
 
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {

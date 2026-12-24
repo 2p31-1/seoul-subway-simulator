@@ -322,6 +322,10 @@ impl View {
     pub fn flying(self) -> bool {
         matches!(self, Self::Drone | Self::Free | Self::Glide)
     }
+    /// Inside the saloon, where the passenger can walk about.
+    pub fn riding(self) -> bool {
+        matches!(self, Self::Passenger | Self::Window)
+    }
     /// On foot or in the air as a person.
     pub fn person(self) -> bool {
         matches!(self, Self::Free | Self::Glide)
@@ -331,6 +335,26 @@ impl View {
 pub struct Glide {
     pub speed: f64,
     pub height: f64,
+}
+/// The windscreen wipers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Wiper {
+    /// 0 off, 1 with pauses, 2 slow, 3 fast
+    pub step: u8,
+    /// It rains or snows.
+    pub wet: bool,
+}
+impl Wiper {
+    pub fn on(self) -> bool {
+        self.step > 0
+    }
+    pub fn name(self) -> &'static str {
+        ["와이퍼", "와이퍼 간헐", "와이퍼 저속", "와이퍼 고속"][usize::from(self.step.min(3))]
+    }
+    /// One word, for the narrowest buttons.
+    pub fn short(self) -> &'static str {
+        self.name().rsplit(' ').next().unwrap_or_default()
+    }
 }
 /// Settings and the camera, which the application owns.
 #[derive(Clone, Debug, Deserialize)]
@@ -362,4 +386,6 @@ pub struct Scene {
     /// What the station says, while it has no voice. One line per language.
     #[serde(default)]
     pub caption: String,
+    #[serde(default)]
+    pub wiper: Wiper,
 }

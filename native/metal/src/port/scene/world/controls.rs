@@ -2,6 +2,7 @@
 //! it is drawn by.
 use super::RailWorld;
 use super::view::Mode;
+use crate::drive::wiper::Speed;
 use crate::game::Scene;
 use crate::model::SceneSink;
 use crate::scene::person::Controls;
@@ -59,6 +60,24 @@ impl Scene for Stagehand<'_> {
     }
     fn walk(&mut self, forward: f64, across: f64) {
         self.world.walk(forward, across);
+    }
+    fn walkable(&self) -> bool {
+        self.world.view.mode.riding()
+    }
+    fn stroll(&mut self, dt: f64, forward: f64, right: f64) {
+        self.world.stroll(dt, forward, right, self.sink);
+    }
+    fn settle(&mut self) -> Option<bool> {
+        Some(self.world.settle())
+    }
+    fn whereabouts(&self) -> Option<[f64; 2]> {
+        self.world.view.whereabouts()
+    }
+    fn put(&mut self, at: [f64; 2]) {
+        self.world.put(at);
+    }
+    fn wiper(&mut self, turn: bool) -> Speed {
+        self.world.wiper(turn)
     }
     fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64) {
         self.world.render(sim, preferences, now, unloading, self.complete, self.sink);

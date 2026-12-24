@@ -836,33 +836,37 @@ fn vestibule(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
         }
     } else if steel_door {
         // A sliding end door has a single high window and sheet metal kick panel.
-        m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.829, 1.978, 0.044, 0.047);
-        m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 0.036, 0.37, y + 0.86, None);
-        m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 1.7, 0.37, y + 1.953, None);
-        for s in SIDES {
-            m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), s * 0.24, y + 0.86, s * 0.37, y + 1.7, None);
-        }
-        m.ring(RUBBER, rgb(0x30343a), &at(-0.017), 0., y + 1.28, 0.535, 0.891, 0.078, 0.037);
-        m.round(WINDOW, rgb(0x436366), &at(-0.015), 0., y + 1.28, 0.472, 0.826, 0.05, 5.);
-        let handle = |d: f64, h: f64| at(d)(0.315 * side, y + h);
-        m.tube(
-            RAIL,
-            STEEL,
-            &[handle(-0.02, 0.75), handle(0.034, 0.75), handle(0.045, 0.765), handle(0.045, 1.108), handle(0.034, 1.125), handle(-0.02, 1.125)],
-            0.013,
-            8.,
-            false,
-        );
+        m.leaf(-side, -side * 0.7, || {
+            m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.829, 1.978, 0.044, 0.047);
+            m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 0.036, 0.37, y + 0.86, None);
+            m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), -0.37, y + 1.7, 0.37, y + 1.953, None);
+            for s in SIDES {
+                m.sheet(LINING, rgb(0xc8cbca), &at(-0.019), s * 0.24, y + 0.86, s * 0.37, y + 1.7, None);
+            }
+            m.ring(RUBBER, rgb(0x30343a), &at(-0.017), 0., y + 1.28, 0.535, 0.891, 0.078, 0.037);
+            m.round(WINDOW, rgb(0x436366), &at(-0.015), 0., y + 1.28, 0.472, 0.826, 0.05, 5.);
+            let handle = |d: f64, h: f64| at(d)(0.315 * side, y + h);
+            m.tube(
+                RAIL,
+                STEEL,
+                &[handle(-0.02, 0.75), handle(0.034, 0.75), handle(0.045, 0.765), handle(0.045, 1.108), handle(0.034, 1.125), handle(-0.02, 1.125)],
+                0.013,
+                8.,
+                false,
+            );
+        });
     } else {
         // Tinted automatic gangway door, with a low warning band. Keep the
         // aperture transparent so the adjoining coach is visible through it.
-        m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.886, 1.978, 0.026, 0.058);
-        m.round(WINDOW, rgb(0x7aa3a1), &at(-0.018), 0., y + 1., 0.779, 1.869, 0.021, 5.);
-        for [h, w] in [[0.689, 0.094], [1.182, 0.028]] {
-            m.sheet(GEL, rgb(0x9fafa9), &at(-0.014), -0.385, y + h - w / 2., 0.385, y + h + w / 2., None);
-        }
-        m.box_(RAIL, STEEL, [side * 0.407, y + 0.993, z + side * 0.017], [0.085, 0.16, 0.061]);
-        m.rod(GEL, rgb(0x459d77), at(0.049)(side * 0.407, y + 0.993), at(0.053)(side * 0.407, y + 0.993), 0.024, 9., 0.024, true);
+        m.leaf(-side, -side * 0.72, || {
+            m.ring(RAIL, STEEL, &at(-0.024), 0., y + 1., 0.886, 1.978, 0.026, 0.058);
+            m.round(WINDOW, rgb(0x7aa3a1), &at(-0.018), 0., y + 1., 0.779, 1.869, 0.021, 5.);
+            for [h, w] in [[0.689, 0.094], [1.182, 0.028]] {
+                m.sheet(GEL, rgb(0x9fafa9), &at(-0.014), -0.385, y + h - w / 2., 0.385, y + h + w / 2., None);
+            }
+            m.box_(RAIL, STEEL, [side * 0.407, y + 0.993, z + side * 0.017], [0.085, 0.16, 0.061]);
+            m.rod(GEL, rgb(0x459d77), at(0.049)(side * 0.407, y + 0.993), at(0.053)(side * 0.407, y + 0.993), 0.024, 9., 0.024, true);
+        });
     }
     if m.detailed {
         let x = side * (radius + (if modern { 0.108 } else { 0.133 }));

@@ -29,6 +29,8 @@ writeFileSync(new URL('../src/ui/touch/icons.rs',import.meta.url),`//! Generated
 pub fn paths(name: &str) -> &'static [&'static str] {
     match name {
 ${body}
+        // Not from lucide: the fan a wiper leaves, and its arm.
+        "Wiper" => &["M2.5 9.5a14 14 0 0 1 19 0L16 15.5a6 6 0 0 0-8 0z", "M12 20.5L15 7.5", "M12 20.5h.01"],
         _ => &[],
     }
 }

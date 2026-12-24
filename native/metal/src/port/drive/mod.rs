@@ -3,3 +3,4 @@ pub mod adhesion;
 pub mod fall;
 pub mod radio;
 pub mod signals;
+pub mod wiper;
