@@ -245,7 +245,9 @@ pub fn station_doors(
         let code = &*st.stop.code;
         let number = code.strip_prefix('K').and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
         match &*c.line.code {
-            "Kc" | "KcS" => matches!(number, 110..=113 | 115..=138 | 317..=335),
+            "Kc" | "KcS" => matches!(number, 110..=113 | 115..=138 | 316..=335) || matches!(code, "P313" | "P314") || code == "K315" && &*c.line.code == "KcS",
+            // Uncheon and Imjingang (4934, 4935).
+            "KcN" | "KcD" => matches!(number, 335..=337),
             "Ki" => matches!(code, "S07" | "S08" | "S09" | "S10"),
             line => line.starts_with("Kf") && ["P12", "P13", "P14", "K118", "K119", "K12"].iter().any(|p| code.starts_with(p)),
         }
@@ -255,7 +257,7 @@ pub fn station_doors(
     // Yongsan, Wangsimni, Jungnang and Sangbong show no clear photograph.
     let split = jungang
         && matches!(c.line.code.as_bytes(), [b'K', b'c' | b'f', ..])
-        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K328");
+        && !matches!(&*st.stop.code, "K110" | "K116" | "K118" | "K119" | "K120" | "K315" | "K316" | "K328");
     // Whole panes with a red band on the emergency exits only. Yadang opened
     // later than its neighbours and has them too (30743).
     let whole = hongdae || c.line.code == "Kc" && st.stop.code == "K328";

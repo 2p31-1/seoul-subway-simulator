@@ -1993,6 +1993,10 @@ impl Core {
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" {
                 return;
             }
+            // No doors were built at Dorasan (2102, 26734).
+            if self.c.line.code.starts_with("Kc") && st.stop.code == "K338" {
+                return;
+            }
             self.screened.borrow_mut().push(edge_x);
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
