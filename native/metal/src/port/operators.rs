@@ -456,7 +456,10 @@ pub fn word(p: &Pen, who: Operator, slot: Slot, place: [f64; 4], ink: Ink) {
     if !symbol(p, who, slot, place) {
         let [x, y, w, h] = place;
         p.save();
-        line(p, ko(who), [x + w * 0.04, y, w * 0.92, h], h * 0.7, 700, ink);
+        // 도안이 있던 자리를 채운다. 긴 이름은 눌러 쓰지 않고 줄인다.
+        p.set_font(Font::new(PLAIN, 700, 100.));
+        let size = (h * 0.84).min(w * 0.96 / p.measure_text(ko(who)).width.max(1.) * 100.);
+        line(p, ko(who), [x + w * 0.01, y, w * 0.98, h], size, 700, ink);
         p.restore();
     }
 }
