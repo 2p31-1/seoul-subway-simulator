@@ -55,7 +55,7 @@ fn terminals() -> &'static [&'static (String, Vec<String>)] {
 fn endpoint(number: &str) -> Option<f64> {
     terminals().iter().position(|t| t.0 == number).map(|i| i as f64)
 }
-fn atlas_height() -> f64 {
+pub(super) fn atlas_height() -> f64 {
     2048. + 20. * js::ceil(terminals().len() as f64 / 3.)
 }
 /// `stop.replace(/(광역|버스)?환승센터$|공영차고지$/,'')`, then its last part.

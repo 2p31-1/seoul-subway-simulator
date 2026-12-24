@@ -126,7 +126,13 @@ fn pieces(length: f64, step: f64) -> usize {
 
 /// `g` has four vertices for each panel, as `RoadKit::panel` writes them.
 pub(super) fn pressed(g: Geometry, kind: RoadVehicle) -> Geometry {
-    let bow = bow(kind);
+    finished(g, bow(kind))
+}
+/// The same finish for a body of flat sheets.
+pub(super) fn pressed_flat(g: Geometry) -> Geometry {
+    finished(g, None)
+}
+fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
     let ExtraData::F32(finish) = &g.extra[0].data else { panic!("finish of the fleet") };
     let single = |hex: i32| color(hex).to_array().map(|c| c as f32);
     let liveries = [0x185ec1, 0x5eb430, 0xc73443].map(single);

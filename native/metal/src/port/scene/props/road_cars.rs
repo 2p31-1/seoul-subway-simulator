@@ -13,6 +13,7 @@ mod bus;
 mod common;
 mod parts;
 mod sedan;
+pub mod service;
 mod shape;
 mod truck;
 mod utility;
