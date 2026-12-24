@@ -32,9 +32,9 @@ fn ktx_fits_its_place_and_budget() {
 
 #[test]
 fn each_lamp_circuit_switches_alone() {
-    // 등마다 밝기가 있는 꼭짓점의 수: 전조등, 후미등, 객실, 운전실, 표시기
+    // 등마다 밝기가 있는 꼭짓점의 수: 전조등, 후미등, 객실, 운전실, 표시기, 운전대
     let count = |set: &Detail| {
-        let mut n = [0usize; 5];
+        let mut n = [0usize; 6];
         for (i, car) in set.cars.iter().enumerate() {
             for d in car.near.iter().chain(&car.middle) {
                 let draw = &set.model.draws[*d];
@@ -44,6 +44,7 @@ fn each_lamp_circuit_switches_alone() {
                     match v.finish[3] {
                         2 => n[0] += 1,
                         3 => n[1] += 1,
+                        1 if i == 0 || i == 19 => n[5] += 1,
                         1 | 20..=24 | 30 => n[if i == 0 || i == 19 { 3 } else { 2 }] += 1,
                         _ => {}
                     }
@@ -60,10 +61,11 @@ fn each_lamp_circuit_switches_alone() {
         Circuits { saloon: false, ..Circuits::ON },
         Circuits { cab: false, ..Circuits::ON },
         Circuits { board: false, ..Circuits::ON },
+        Circuits { desk: false, ..Circuits::ON },
     ];
     for (k, lights) in cases.into_iter().enumerate() {
         let now = count(&ktx_lit(lights));
-        for j in 0..5 {
+        for j in 0..6 {
             assert_eq!(now[j], if j == k { 0 } else { on[j] }, "{lights:?} {j}");
         }
     }
