@@ -3,6 +3,7 @@ use super::Shared;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
+use crate::scene::bridges::spans;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
 use crate::seoul::network::SINJEONG_DIVE;
@@ -40,7 +41,8 @@ pub const SHARED: &[Shared] = &[
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
     Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 280.),
     // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
-    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).own_stops().reach(700., 48.),
+    // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
+    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).own_stops().reach(700., 48.).taper(100.),
 ];
 /// 성수의 지선은 본선을 사이에 둔 두 바깥 선로에 선다. 본선에서 갈라진 뒤에도 같은
 /// 거리로 이어, 줄기를 떠나는 동안 본선으로 붙지 않게 한다.
@@ -79,7 +81,14 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if c.line.code == "K2S" && leaving(c) {
         return spread_at(c, d).map(|s| s[0]).filter(|gap| *gap > 0.).unwrap_or(own);
     }
-    mapped_spread(c, d, own)
+    let loose = if c.line.code == "K3" { off_bridge(c, d) } else { 1. };
+    if loose == 0. { own } else { mix(own, mapped_spread(c, d, own), loose) }
+}
+/// 동호대교 위에서 0, 다리를 벗어나 60 m에서 1. 다리의 상판과 트러스는 두 선로가 나란한
+/// 것으로 지었다. OSM의 두 선은 다리 위에서 3.8~4.4 m로 흔들리지만 그린 이의 오차로 본다.
+fn off_bridge(c: &Course, d: f64) -> f64 {
+    let out = spans(c).iter().map(|s| (s.a - d).max(d - s.b)).fold(f64::INFINITY, f64::min);
+    smoothstep(0., 60., out)
 }
 /// 지상에서 가운데 두 본선이 곧고 바깥의 대피선이 갈라지는 역. OSM에서 쟀다.
 struct Refuge {

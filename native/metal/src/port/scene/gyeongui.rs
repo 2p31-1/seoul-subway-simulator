@@ -182,6 +182,16 @@ pub fn gyeongui_margin(c: &Course, d: f64, side: f64) -> Option<Margin> {
     if (c.dir < 0. || both) && shore > 0. && (is("대곡", "능곡") || is("곡산", "대곡") || is("능곡", "행신") && f < 0.61) {
         return None;
     }
+    // The formation widens only where a siding lies beside the outer track. Here
+    // the nearest one of the depot is 24 m or more away on OSM, past open ground.
+    let clear = is("능곡", "행신")
+        || is("행신", "강매")
+        || is("강매", "한국항공대")
+        || is("문산", "파주") && f > 0.19 && f < 0.49
+        || is("한국항공대", "수색") && f > 0.67 && f < 0.83;
+    if both && shore > 0. && clear {
+        return None;
+    }
     let (leg, spans) = leg_row(MARGINS, &start.stop.name, &end.stop.name)?;
     let span = spans.iter().find(|(a, z, s, _)| *a <= f && f < *z && (*s == 0. || *s == shore))?;
     Some(Margin { leg, kind: span.3, start: start.d, length: end.d - start.d, shore })

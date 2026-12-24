@@ -68,7 +68,9 @@ impl Loops {
             let y = p * (2. * t3 - 3. * t2 + 1.) + slope(i - 1) * run * (t3 - 2. * t2 + t) + q * (3. * t2 - 2. * t3) + slope(i) * run * (t3 - t2);
             js::max(0., js::min(1., y))
         };
-        Some(mix(1., x, smoothstep(s.half, s.half + 40., away)))
+        // 서해선처럼 열차가 승강장보다 훨씬 짧으면 표가 시작하는 자리에서 풀기 시작한다.
+        let foot = js::max(s.half, rows[0][0] - 5.);
+        Some(mix(1., x, smoothstep(foot, foot + 40., away)))
     }
 }
 

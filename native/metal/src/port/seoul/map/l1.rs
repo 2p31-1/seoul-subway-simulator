@@ -11,6 +11,7 @@ use crate::scene::daebang_platforms::island_span;
 use crate::scene::guil::CENTRES;
 use crate::scene::guro_junction::run_level;
 use crate::scene::guro_yard::{guro_layout, guro_station};
+use crate::scene::gyeongin_station::get_gaebong;
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -51,8 +52,7 @@ pub const SHARED: &[Shared] = &[
     // 동인천 남쪽의 급행 선로가 완행에 닿는 곳까지다.
     Shared::new("K1", "K1", "용산", "동인천").beside(fast).levels(fast_levels).only(&["급행", "일반·급행선"]).reach(EXPRESS_THROAT, 740.),
     // 개봉과 오류동 사이의 건넘선에서 완행 선로로 옮긴다.
-    Shared::new("K1", "K1", "용산", "개봉").beside(fast).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 700.),
-    Shared::new("K1", "K1", "오류동", "인천").only(&["구로 착발"]).reach(400., 160.),
+    Shared::new("K1", "K1", "용산", "인천").beside(guro_local).levels(fast_levels).only(&["구로 착발"]).reach(EXPRESS_THROAT, 160.),
     Shared::new("K1S", "K1", "연천", "구로").beside(south).levels(south_levels).only(&["일반"]).reach(160., YARD),
     Shared::new("K1S", "K1S", "연천", "신창").beside(rapid).only(&["급행", "경원 급행"]),
     Shared::new("K1S", "K1", "남영", "구로").beside(main_line).levels(main_levels).only(&["서울 급행"]).reach(PORTAL, YARD),
@@ -151,7 +151,7 @@ pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
 pub const HOEGI: f64 = 28.6;
 /// 광운대에서 신이문까지 1호선과 나란한 망우선의 레일 높이. 경춘선의 광운대 정차점(1호선의 것보다 73 m 남쪽)에서 잰 거리와
 /// 1호선 표(line1_profile.rs)의 값이고, 2700 m에서 제 높이로 돌아간다.
-pub const MANGU: &[(f64, f64)] = &[(877., 24.5), (1099., 24.5), (1453., 24.7), (1866., 21.9), (2350., 22.6)];
+pub const MANGU: &[(f64, f64)] = &[(877., 24.5), (1107., 24.5), (1463., 24.7), (1877., 21.9), (2388., 22.6)];
 
 /// 이 파일의 역 표는 모두 정차점(승강장 가운데)에서 잰다. 자료의 역 점은 승강장 끝이라 28~164 m 다르다.
 /// 의정부와 광운대는 본선 두 선로가 역 앞에서 벌어진다. 역에서 잰 거리와 상행까지의 간격이다.
@@ -321,6 +321,16 @@ const FAN: f64 = 160.;
 /// 경인선과 용산~구로의 급행 선로.
 pub fn fast(c: &Course, d: f64) -> Pair {
     beside(c, d, 0)
+}
+/// 구로에서 떠나거나 끝나는 완행. 개봉까지 급행 선로를 달리고 그 남쪽의 건넘선(gyeongin_station.rs)에서
+/// 완행 선로로 옮긴다.
+pub fn guro_local(c: &Course, d: f64) -> Pair {
+    let over = get_gaebong(c).map_or(0., |plan| plan.turn(d));
+    if over == 1. {
+        return [0., gap_at(c, d)];
+    }
+    let [down, up] = fast(c, d);
+    [mix(down, 0., over), mix(up, gap_at(c, d), over)]
 }
 /// 경부 본선. 서울 급행이 달린다.
 pub fn main_line(c: &Course, d: f64) -> Pair {
@@ -741,7 +751,9 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     struct North(Vec<Row<2>>);
-    read(&c.memo.peek(|| North(project(c, "N"))).0, d)
+    let rows = &c.memo.peek(|| North(project(c, "N"))).0;
+    // 서울 급행은 자료가 시작하기 57 m 앞에서 줄기 옆으로 온다. 거기까지는 첫 값이다.
+    read(rows, js::max(d, rows.first()?.d))
 }
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
 fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
@@ -905,7 +917,9 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
-        let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
+        // 0으로 끝나는 표는 단선에 닿는 분기기에서 끝나므로 다른 값과 섞지 않는다.
+        let end = |value: f64, far: f64| if value == 0. { f64::from(u8::from(far >= 0.)) } else { smoothstep(0., 40., far) };
+        let inside = end(table[0][1], t - from) * end(table[table.len() - 1][1], to - t);
         return mix(out, along_table(table, t), inside);
     }
     let past = past_guro(c, d);

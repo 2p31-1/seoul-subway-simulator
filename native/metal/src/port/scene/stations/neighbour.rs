@@ -433,7 +433,9 @@ pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
         // Its own refuge tracks. One distance serves the whole platform, while the
         // mapped ones wander up to 1.5 m from it.
         for st in c.stations.iter().filter(|st| korail(c) && matches!(st.siding.as_deref(), Some("inner" | "outer"))) {
-            for d in js::upto(st.d - 650., st.d + 650., 3.).filter(|d| c.nearest(*d).index == st.index) {
+            // The inner pair of the Gyeongui Line runs on to the next station.
+            let far = if crate::seoul::map::on(&c.line.code) { 900. } else { 650. };
+            for d in js::upto(st.d - far, st.d + far, 3.).filter(|d| c.nearest(*d).index == st.index) {
                 for road in [siding_at, far_siding_at] {
                     if js::abs(road(c, d)) > 0.5 && js::abs(road(c, d) - gap_at(c, d)) > 0.5 {
                         add(d, &|d| road(c, d) * c.layout_sign(d));

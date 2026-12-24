@@ -1110,6 +1110,8 @@
 {"id":"south-samjeon-express-u","route":"K9X","station":"석촌","dir":-1,"offset":1637,"view":"front","tags":["map-south"]},
 {"id":"south-gayang-local-d","route":"K9","station":"가양","offset":-240,"view":"front","tags":["map-south"]},
 {"id":"south-gayang-express-d","route":"K9X","station":"가양","offset":-240,"view":"front","tags":["map-south"]},
+{"id": "map-k3-dongho-front-d", "route": "K3", "dir": 1, "station": "옥수", "offset": 125, "view": "cab", "tags": ["map"], "note": "동호대교에 들어서는 하행"},
+{"id": "map-k3-dongho-front-u", "route": "K3", "dir": -1, "station": "옥수", "offset": -1290, "view": "cab", "tags": ["map"], "note": "동호대교에 들어서는 상행"},
 {"id": "map-k3-yeonsinnae-d", "route": "K3", "dir": 1, "station": "연신내", "offset": 250, "view": "free", "world": [-5022.1, 14.7, -5901.8, -5060.3, 13.9, -5957.5], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-k3-yeonsinnae-u", "route": "K3", "dir": -1, "station": "연신내", "offset": 250, "view": "free", "world": [-5022.1, 14.7, -5901.8, -5060.3, 13.9, -5957.5], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-k3-anguk-d", "route": "K3", "dir": 1, "station": "안국", "offset": 250, "view": "free", "world": [759.3, 15.6, -1230.7, 701.9, 14.8, -1195.2], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
@@ -1374,6 +1376,14 @@
 {"id": "map-ki-wonjong-d", "route": "Ki", "dir": 1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 하행"},
 {"id": "map-ki-wonjong-in-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "cab", "tags": ["map"], "note": "원종 대피선이 갈라지는 곳, 상행"},
 {"id": "map-ki-wonjong-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 상행"},
+{"id": "map-ki-gimpo-in-d", "route": "Ki", "dir": 1, "station": "김포공항", "offset": -60, "view": "cab", "tags": ["map"], "note": "83 m 아래로 내린 승강장, 하행"},
+{"id": "map-ki-gimpo-in-u", "route": "Ki", "dir": -1, "station": "김포공항", "offset": -60, "view": "cab", "tags": ["map"], "note": "83 m 아래로 내린 승강장, 상행"},
+{"id": "map-ki-gimpo-dive-d", "route": "Ki", "dir": 1, "station": "김포공항", "offset": 600, "view": "cab", "tags": ["map"], "note": "김포공항을 떠나 비탈에 드는 곳, 하행"},
+{"id": "map-ki-gimpo-dive-u", "route": "Ki", "dir": -1, "station": "김포공항", "offset": 600, "view": "cab", "tags": ["map"], "note": "김포공항을 떠나 비탈에 드는 곳, 상행"},
+{"id": "map-ki-neunggok-mouth-d", "route": "Ki", "dir": 1, "station": "능곡", "offset": 900, "view": "cab", "tags": ["map"], "note": "능곡을 떠나 굴로 드는 곳, 하행"},
+{"id": "map-ki-neunggok-mouth-u", "route": "Ki", "dir": -1, "station": "능곡", "offset": -900, "view": "cab", "tags": ["map"], "note": "능곡을 떠나 굴로 드는 곳, 상행"},
+{"id": "map-ki-bucheon-in-d", "route": "Ki", "dir": 1, "station": "부천종합운동장", "offset": -60, "view": "cab", "tags": ["map"], "note": "7호선 아래로 내린 승강장, 하행"},
+{"id": "map-ki-bucheon-in-u", "route": "Ki", "dir": -1, "station": "부천종합운동장", "offset": -60, "view": "cab", "tags": ["map"], "note": "7호선 아래로 내린 승강장, 상행"},
 {"id": "map-k1g-guro-40-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 40, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 40 m"},
 {"id": "map-k1g-guro-330-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 330 m"},
 {"id": "map-k1g-guro-640-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 640, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 640 m"},
@@ -1462,7 +1472,6 @@
 {"id": "map-k9-gaehwa-d", "route": "K9", "dir": 1, "station": "개화", "offset": 180, "view": "front", "time": "12:00", "tags": ["map"], "note": "지상의 개화역과 차량기지 갈림, 하행"},
 {"id": "map-k9-gaehwa-u", "route": "K9", "dir": -1, "station": "개화", "offset": 180, "view": "front", "time": "12:00", "tags": ["map"], "note": "지상의 개화역과 차량기지 갈림, 상행"},
 {"id": "map-k9-bohun-d", "route": "K9", "dir": 1, "station": "중앙보훈병원", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "종점의 건넘선, 하행"},
-{"id": "map-k9-bohun-u", "route": "K9", "dir": -1, "station": "중앙보훈병원", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "종점의 건넘선, 상행"},
 {"id": "map-ke-gimpo-d", "route": "Ke", "dir": 1, "station": "김포공항", "offset": 250, "view": "front", "time": "12:00", "tags": ["map"], "note": "5호선, 9호선과 나란한 김포공항에서 떠난 뒤, 하행"},
 {"id": "map-ke-gimpo-u", "route": "Ke", "dir": -1, "station": "김포공항", "offset": 250, "view": "front", "time": "12:00", "tags": ["map"], "note": "5호선, 9호선과 나란한 김포공항에서 떠난 뒤, 상행"},
 {"id": "map-ke-magoknaru-d", "route": "Ke", "dir": 1, "station": "마곡나루", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "9호선과 엇갈리는 마곡나루에 들기 전, 하행"},
@@ -1484,6 +1493,8 @@
 {"id": "map-k5m-gangdong-out-d", "route": "K5M", "dir": 1, "station": "둔촌동", "offset": -300, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동에서 갈라진 마천 가지, 하행"},
 {"id": "map-k5m-gangdong-out-u", "route": "K5M", "dir": -1, "station": "둔촌동", "offset": -300, "view": "front", "time": "12:00", "tags": ["map"], "note": "강동에서 갈라진 마천 가지, 상행"},
 {"id": "map-k6-dongmyo-d", "route": "K6", "dir": 1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 하행"},
-{"id": "map-k6-dongmyo-u", "route": "K6", "dir": -1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 상행"}
+{"id": "map-k6-dongmyo-u", "route": "K6", "dir": -1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 상행"},
+{"id": "map-k1g-geumcheon-gate-air-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"},
+{"id": "map-k1g-geumcheon-gate-air-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"}
 ]
 }
