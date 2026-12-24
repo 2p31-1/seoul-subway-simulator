@@ -12,7 +12,8 @@ use std::sync::LazyLock;
 // between 4 and 5 ends at a buffer stop.
 // An estimate: roads 8 and 9 are moved by up to 0.9 m where the map has them,
 // at 2.9 m the closest and too near for two trains to pass, less than
-// four metres from their neighbour.
+// four metres from their neighbour. The sidings beside them towards Sindorim
+// are moved south by up to 0.6 m: 3.3 m apart on the map, trains could not pass.
 // `road` and `along` (the metres on that road itself) hold one number for
 // each ten metres from -480 on, `wired` and `plain` the ends of a siding and
 // evenly spaced numbers between them.
@@ -147,5 +148,14 @@ mod tests {
             }
         }
         assert!(sidings().iter().any(|t| t.wired));
+        // Clear of the points at both ends.
+        for s in 0..=400 {
+            let s = s as f64;
+            let mut at = vec![road(8, s)];
+            at.extend(south.iter().filter(|t| t.reaches(s)).map(|t| t.side(s)).take(3));
+            for p in at.windows(2) {
+                assert!(p[0] - p[1] > 3.6, "{s}: {:.2}", p[0] - p[1]);
+            }
+        }
     }
 }
