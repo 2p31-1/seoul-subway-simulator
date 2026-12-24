@@ -3,7 +3,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::mix;
-use crate::scene::turnout::{far_turnout_end, turnout_end};
+use crate::scene::turnout::{far_turnout_end, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::trunk::keeps_loop;
 use std::collections::HashMap;
@@ -185,6 +185,97 @@ pub fn bank(c: &Course, i: usize, d: f64) -> f64 {
     }
 }
 
+/// 건너편 승강장이 닿는 선로.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Track {
+    Down,
+    Up,
+    Siding,
+    Far,
+}
+/// 다른 노선이 같은 이름의 역에 둔 승강장. 왼쪽 끝은 그 노선 하행에서 볼 때 `left`의
+/// 오른쪽에, 오른쪽 끝은 `right`의 왼쪽에 닿는다. 하나만 적으면 그 노선의 승강장 폭이다.
+#[derive(Clone, Copy, Debug)]
+pub struct Beyond {
+    pub line: &'static str,
+    pub left: Option<Track>,
+    pub right: Option<Track>,
+}
+/// 그 승강장의 거리마다 양 끝의 좌우 거리. 이 열차의 배치 좌표이고 거리 순서다.
+pub struct Slab(pub Vec<[f64; 3]>);
+impl Slab {
+    pub fn at(&self, d: f64) -> [f64; 2] {
+        let p = &self.0;
+        let i = p.partition_point(|q| q[0] <= d).clamp(1, p.len() - 1);
+        let (a, b) = (p[i - 1], p[i]);
+        let t = js::max(0., js::min(1., (d - a[0]) / (b[0] - a[0])));
+        [mix(a[1], b[1], t), mix(a[2], b[2], t)]
+    }
+    pub fn ends(&self) -> [f64; 2] {
+        [self.0[0][0], self.0[self.0.len() - 1][0]]
+    }
+}
+/// 벽을 등진 승강장의 폭(scene/station.rs). 상봉의 중앙선 승강장은 `row`의 폭이다.
+fn depth(t: &Platform, row: f64) -> f64 {
+    if t.stop.name == "상봉" {
+        return row;
+    }
+    if t.layout.as_deref() == Some("stacked") {
+        return t.width.unwrap_or(5.3);
+    }
+    js::max(4.1, js::min(7.7, js::or(t.width.unwrap_or(0.), 5.3)))
+}
+/// 건너편 승강장을 그 노선의 기준 선형에서 읽는다. 옆에 그 노선이 없으면 None이다.
+pub fn beyond(c: &Course, name: &str, row: &Beyond, width: f64) -> Option<Slab> {
+    let h = home(c);
+    let o = h.track.others.as_ref()?.courses().iter().find(|o| o.line.code == row.line)?;
+    let t = o.stations.iter().find(|s| s.stop.name == name)?;
+    let start = h.stations.iter().find(|s| s.stop.name == name)?.d;
+    let gap = gap_at(o, t.d);
+    let x = |track: Track| match track {
+        Track::Down => 0.,
+        Track::Up => gap,
+        Track::Siding => siding_at(o, t.d),
+        Track::Far => far_siding_at(o, t.d),
+    };
+    let (left, right) = (row.left.map(|k| x(k) + t.edge), row.right.map(|k| x(k) - t.edge));
+    let wide = depth(t, width);
+    let (left, right) = (left.or(right.map(|r| r - wide))?, right.or(left.map(|l| l + wide))?);
+    let (a, z) = (platform_end(o, t, -1.), platform_end(o, t, 1.));
+    let point = |u: f64| {
+        let side = |x: f64| {
+            let p = o.place(u, x * o.layout_sign(u), 0.);
+            let d = settle(h, start, p.x, p.z);
+            let q = h.frame(d);
+            [d, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * h.layout_sign(d)]
+        };
+        let ([d, l], [_, r]) = (side(left), side(right));
+        [d, js::min(l, r), js::max(l, r)]
+    };
+    let mut out: Vec<[f64; 3]> = js::through(a, z, 10.).into_iter().filter(|u| *u < z - 0.1).chain([z]).map(point).collect();
+    if let Some(lane) = &c.track.lane {
+        for p in &mut out {
+            let d = lane.reference(p[0]);
+            let gap = gap_at(c, d);
+            *p = [d, gap - p[2], gap - p[1]];
+        }
+    }
+    out.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    Some(Slab(out))
+}
+/// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
+fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
+    for _ in 0..12 {
+        let p = c.frame(d);
+        let along = (x - p.x) * p.dx + (z - p.z) * p.dz;
+        d += along;
+        if js::abs(along) < 0.001 {
+            break;
+        }
+    }
+    d
+}
+
 const CELL: f64 = 60.;
 fn cell(x: f64, z: f64) -> (i32, i32) {
     ((x / CELL).floor() as i32, (z / CELL).floor() as i32)
@@ -205,15 +296,7 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
         let p = c.frame(d);
         js::hypot(&[p.x - x, p.z - z])
     };
-    let mut d = near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?;
-    for _ in 0..8 {
-        let p = c.frame(d);
-        let along = (x - p.x) * p.dx + (z - p.z) * p.dz;
-        d += along;
-        if js::abs(along) < 0.001 {
-            break;
-        }
-    }
+    let d = settle(c, near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?, x, z);
     (0. ..=c.length).contains(&d).then_some(d)
 }
 /// `o`의 두 선로와, 줄기를 함께 쓰는 역의 `o`만의 대피선 가운데 `c` 옆을 땅 위로 나란히
