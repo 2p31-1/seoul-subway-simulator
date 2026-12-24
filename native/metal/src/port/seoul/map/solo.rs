@@ -88,6 +88,10 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K3" => mix(4.19, mapped, off_bridge(c, d)),
         // 3.72~4.32 m로 흔들린다. 다리의 벽과 보는 3.86 m에 맞추어 지었다.
         "K7" => mix(own, mapped, off_bridge(c, d)),
+        // 당산철교는 상판 하나에 두 선로가 나란하다. OSM에서는 곧은 데가 3.70~3.78 m, 굽은 데를
+        // 지나 4.04~4.15 m이고, 굽기 시작하는 100 m에서만 두 선의 점이 어긋나 6.4 m까지 벌어진다.
+        // 잠실철교는 4.2~4.7 m로 고르므로 그대로 쓴다.
+        "K2" if c.frame(d).x < 0. => mix(own, mapped, off_bridge(c, d)),
         _ => mapped,
     }
 }
