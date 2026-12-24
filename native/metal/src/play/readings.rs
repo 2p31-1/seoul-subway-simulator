@@ -91,6 +91,7 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
         speed: sim.speed,
         notch: sim.notch,
         reverser: sim.reverser as i32,
+        reverser_free: sim.reverser_free(),
         auto_doors: sim.auto_doors,
         buzzer: sim.buzzer,
         dwell: sim.dwell,

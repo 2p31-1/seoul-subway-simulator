@@ -181,6 +181,9 @@ pub struct Trip {
     pub notch: i32,
     /// 1 forward, 0 neutral, -1 reverse
     pub reverser: i32,
+    /// The simulation lets it move.
+    #[serde(default = "free")]
+    pub reverser_free: bool,
     pub auto_doors: bool,
     /// Seconds left of the door buzzer.
     pub buzzer: f64,
@@ -227,6 +230,10 @@ pub struct Trip {
     pub level: f64,
     #[serde(default)]
     pub fault: Option<Fault>,
+}
+/// Trips written down before it was told.
+fn free() -> bool {
+    true
 }
 impl Trip {
     /// km/h
