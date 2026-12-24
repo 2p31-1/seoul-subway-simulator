@@ -213,15 +213,51 @@ enum View {
     Mid,
     Far,
 }
+// 점등 상태를 형상 생성 때 고른다. 진행 방향에 따른 전조·후미 전환은 공용 재질이 맡는다.
+#[derive(Clone, Copy)]
+pub(super) struct Lights {
+    pub front: bool,
+    pub tail: bool,
+    pub markers: bool,
+    pub saloon: bool,
+    pub cab: bool,
+    pub information: bool,
+}
+const RUNNING: Lights = Lights { front: true, tail: true, markers: true, saloon: true, cab: true, information: true };
+const MARKER: Finish = finish(0.19, 0.03, 1.67, 4.);
+fn unlit(f: Finish) -> Finish {
+    finish(f.v[0], f.v[1], 0., 0.)
+}
+fn dark_room(f: Finish) -> Finish {
+    if f.v[3] == 1. { unlit(f) } else { f }
+}
+fn dark_signs(f: Finish) -> Finish {
+    if f == INFORMATION { unlit(f) } else { f }
+}
+fn dark_both(f: Finish) -> Finish {
+    dark_signs(dark_room(f))
+}
 struct Shell {
+    lights: Lights,
     body: CoachMesh,
     glass: CoachMesh,
     text: CoachMesh,
     view: View,
 }
 impl Shell {
-    fn new(view: View) -> Self {
-        Self { body: mesh(), glass: mesh(), text: mesh(), view }
+    fn new(view: View, lights: Lights) -> Self {
+        let body = mesh();
+        body.surface.set(match (lights.saloon, lights.information) {
+            (false, false) => Some(dark_both),
+            (false, true) => Some(dark_room),
+            (true, false) => Some(dark_signs),
+            (true, true) => None,
+        });
+        Self { lights, body, glass: mesh(), text: mesh(), view }
+    }
+    fn display(&self, lit: [f64; 4]) -> [f64; 4] {
+        // 꺼지면 같은 사각형에서 아틀라스의 빈 곳을 읽고 아래의 검은 렌즈를 남긴다.
+        if self.lights.information { lit } else { uv(470., 470., 4., 4.) }
     }
     fn near(&self) -> bool {
         self.view == View::Near
@@ -361,7 +397,7 @@ fn front(sh: &Shell, car: Coach) {
     m.round(GLASS, EDGE, &panel, 0., 3.271, 0.547, 0.302, 0.062, 3.);
     if sh.view != View::Far {
         // 편성 방향이 바뀌어도 틀린 종착지가 고정되지 않게 서비스명만 표시.
-        sh.text.sticker(COATED, uv(0., 416., 264., 72.), &|u, y| nose(-u, y, 0.045), 0., 3.27, 0.485, 0.217);
+        sh.text.sticker(COATED, sh.display(uv(0., 416., 264., 72.)), &|u, y| nose(-u, y, 0.045), 0., 3.27, 0.485, 0.217);
         sh.text.sticker(COATED, uv(0., (car.0 - 1) as f64 * 52., 222., 52.), &|u, y| nose(-u, y, 0.029), 0., 1.501, 0.287, 0.176);
     }
     if sh.near() {
@@ -407,6 +443,7 @@ fn lamps(sh: &Shell, s: f64) {
     for (y, beam) in [(1.821, true), (1.502, false)] {
         // 2단 원형 반사경 위쪽 전조등. 그 아래 직사각형이 적색 후미 표지.
         let lens = |r| move |x: f64, h: f64| nose(s * (0.474 + x / 1.606), y + h, r);
+        let beam = beam && sh.lights.front;
         let lit = if beam { FRONT } else { GLASS };
         let c = if beam { rgb(0xfff5d9) } else { rgb(0x39434c) };
         if sh.near() {
@@ -420,7 +457,8 @@ fn lamps(sh: &Shell, s: f64) {
         }
     }
     m.round(GLASS, rgb(0x472d34), &|u, y| nose(s * u, y, 0.038), 0.473, 1.25, 0.165, 0.135, 0.019, 2.);
-    m.round(TAIL, rgb(0xff2420), &|u, y| nose(s * u, y, 0.054), 0.508, 1.25, 0.07, 0.092, 0.032, 3.);
+    let (rear, color) = if sh.lights.tail { (TAIL, rgb(0xff2420)) } else { (GLASS, rgb(0x5f181d)) };
+    m.round(rear, color, &|u, y| nose(s * u, y, 0.054), 0.508, 1.25, 0.07, 0.092, 0.032, 3.);
 }
 
 // [차의 길이 방향 중심, 높이, 폭, 높이]. 복층 양쪽의 짧은 창은 서로 반대 끝에 있다.
@@ -606,7 +644,8 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
             m.box_(STEEL, STEEL_GREY, [s * 1.573, 2.929, x], [0.047, 0.209, 0.106]);
             for k in 0..3 {
                 let y = 2.864 + 0.066 * k as f64;
-                m.rod(GLASS, [rgb(0xa92a33), YELLOW, GREEN][k], [s * 1.597, y, x], [s * 1.617, y, x], 0.027, 8., 0.021, true);
+                let lens = if k == 0 && sh.lights.markers { MARKER } else { GLASS };
+                m.rod(lens, [rgb(0xa92a33), YELLOW, GREEN][k], [s * 1.597, y, x], [s * 1.617, y, x], 0.027, 8., 0.021, true);
             }
         }
     }
@@ -620,11 +659,19 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
         sh.text.sticker(COATED, uv(0., (car.0 - 1) as f64 * 52., 222., 52.), &|u, h| at(here - s * u, h), 0., 1.506, 0.587, 0.131);
         let z = back + 1.399;
         m.round(GLASS, EDGE, &at, z, 2.925, 0.698, 0.186, 0.035, 2.);
-        sh.text.sticker(COATED, uv(286., (car.0 - 1) as f64 * 52., 226., 52.), &|u, h| [s * 1.576, h, z - s * u], 0., 2.927, 0.622, 0.141);
+        sh.text.sticker(
+            COATED,
+            sh.display(uv(286., (car.0 - 1) as f64 * 52., 226., 52.)),
+            &|u, h| [s * 1.576, h, z - s * u],
+            0.,
+            2.927,
+            0.622,
+            0.141,
+        );
     }
 }
-fn leaf(s: f64, view: View) -> Shapes {
-    let sh = Shell::new(view);
+fn leaf(s: f64, view: View, lights: Lights) -> Shapes {
+    let sh = Shell::new(view, lights);
     let m = &sh.body;
     let x = 1.573;
     let w = DOOR - 0.012;
@@ -1048,8 +1095,8 @@ fn wipers(model: &mut Model, car: &mut Car, node: usize) {
     }
 }
 
-fn shell(car: Coach, view: View) -> Shapes {
-    let sh = Shell::new(view);
+fn shell(car: Coach, view: View, lights: Lights) -> Shapes {
+    let sh = Shell::new(view, lights);
     if car.cab() {
         front(&sh, car);
     }
@@ -1091,36 +1138,39 @@ fn frame() -> Model {
 fn root(model: &mut Model, c: Coach) -> usize {
     if c.plan().turned { model.node(c.0, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { c.0 }
 }
-fn distant() -> Model {
+fn distant(lights: Lights) -> Model {
     let mut model = frame();
     for i in 1..=8 {
         let c = Coach(i);
         let node = root(&mut model, c);
-        attach(&mut model, &mut vec![], &shell(c, View::Far), node, c.plan().turned, true);
+        attach(&mut model, &mut vec![], &shell(c, View::Far, lights), node, c.plan().turned, true);
     }
     model
 }
 pub(super) fn far(kit: &Surfaces) -> Model {
     super::furnish(kit);
-    distant()
+    distant(RUNNING)
 }
 pub(super) fn make(kit: &Surfaces) -> Detail {
-    fittings(kit);
-    consist()
+    make_with_lights(kit, RUNNING)
 }
-fn consist() -> Detail {
+pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
+    fittings(kit);
+    consist(lights)
+}
+fn consist(lights: Lights) -> Detail {
     let mut model = frame();
     let mut cars = Vec::with_capacity(8);
     let axle = wheel();
     let chassis = [truck(false), truck(true)];
-    let leaves = SIDES.map(|s| [leaf(s, View::Near), leaf(s, View::Mid)]);
+    let leaves = SIDES.map(|s| [leaf(s, View::Near, lights), leaf(s, View::Mid, lights)]);
     for number in 1..=8 {
         let c = Coach(number);
         let spec = c.plan();
         let node = root(&mut model, c);
         let mut car = Car { turned: spec.turned, ..Car::default() };
-        attach(&mut model, &mut car.near, &shell(c, View::Near), node, car.turned, false);
-        attach(&mut model, &mut car.middle, &shell(c, View::Mid), node, car.turned, false);
+        attach(&mut model, &mut car.near, &shell(c, View::Near, lights), node, car.turned, false);
+        attach(&mut model, &mut car.middle, &shell(c, View::Mid, lights), node, car.turned, false);
         for pivot in spec.bogies {
             let child = movement(&mut model, &mut car, node, Part::Bogie, place([0., 0., pivot]), Motion::Turn([0., 1., 0.], 1.));
             attach(&mut model, &mut car.near, &chassis[(spec.driven > 0) as usize], child, car.turned, false);
@@ -1198,9 +1248,50 @@ mod tests {
         }
     }
     #[test]
+    fn independent_lights() {
+        // 각 회로 하나만 끈 선두차를 만들고 GPU로 넘기는 발광값과 인쇄면을 직접 비교한다.
+        fn inspect(lights: Lights) -> ([usize; 6], usize, usize) {
+            let built = shell(Coach(1), View::Near, lights);
+            let mut active = [0; 6];
+            for v in &built.body.vertices {
+                let [_, _, glow, kind] = v.finish;
+                match (kind, glow) {
+                    (2, 1..) => active[0] += 1,
+                    (3, 1..) => active[1] += 1,
+                    (4, 53) => active[2] += 1,
+                    (1, 46) => active[3] += 1,
+                    (1, 28) => active[4] += 1,
+                    (4, 40) if v.position[2] > -5.95 => active[5] += 1,
+                    _ => {}
+                }
+            }
+            let blank = built.text.vertices.iter().filter(|v| v.uv[0] > 0.91 && v.uv[1] < 0.1).count();
+            (active, blank, built.body.indices.len() + built.glass.indices.len() + built.text.indices.len())
+        }
+        let (normal, blank, indices) = inspect(RUNNING);
+        assert!(normal.iter().all(|n| *n > 0));
+        assert_eq!(blank, 0);
+        let choices = [
+            Lights { front: false, ..RUNNING },
+            Lights { tail: false, ..RUNNING },
+            Lights { markers: false, ..RUNNING },
+            Lights { saloon: false, ..RUNNING },
+            Lights { cab: false, ..RUNNING },
+            Lights { information: false, ..RUNNING },
+        ];
+        for (k, l) in choices.into_iter().enumerate() {
+            let (active, blank, size) = inspect(l);
+            let mut expected = normal;
+            expected[k] = 0;
+            assert_eq!(active, expected, "회로 {k}");
+            assert_eq!(blank, if k == 5 { 12 } else { 0 });
+            assert_eq!(size, indices);
+        }
+    }
+    #[test]
     fn orientation_motion_and_budget() {
-        let set = consist();
-        let far = distant();
+        let set = consist(RUNNING);
+        let far = distant(RUNNING);
         let mut bytes = HashMap::new();
         assert_eq!(far.draws.len(), 8);
         for (i, car) in set.cars.iter().enumerate() {
@@ -1291,7 +1382,11 @@ fn interior(sh: &Shell, car: Coach) {
         base(car.start(), car.end());
         saloon(car, m, ENTRY, 3.41);
         if car.cab() {
+            // 운전실 신호 화면은 안내기와 전원을 공유하지 않는다.
+            let saved = m.surface.get();
+            m.surface.set(if sh.lights.cab { None } else { Some(dark_both) });
             cab(sh);
+            m.surface.set(saved);
         }
     }
     for end in SIDES {
