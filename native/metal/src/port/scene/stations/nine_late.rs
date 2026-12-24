@@ -253,7 +253,7 @@ pub fn office(b: &Batch, id: &str, right: f64, y: f64, top: f64, gate: f64) {
                     }
                 }
                 for x in [130., 610., 846.] {
-                    write(p, "서울교통공사", "#66757a", x, 318., 22., 170.);
+                    write(p, "서울지하철", "#66757a", x, 318., 22., 170.);
                 }
             });
             let plate = sign(b, "nine-late-plate", 256., 128., 0.3, |p| {
