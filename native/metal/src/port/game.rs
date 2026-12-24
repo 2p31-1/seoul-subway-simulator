@@ -667,9 +667,10 @@ impl Game {
         if self.keys.contains(&key) { 1. } else { 0. }
     }
     fn stroll(&mut self, scene: &mut impl Scene, dt: f64, forward: f64, right: f64) {
-        let car = scene.car();
+        let before = (scene.mode(), scene.car());
         scene.stroll(dt, forward, right);
-        if scene.car() != car {
+        // Through to the next car, or out onto a platform.
+        if (scene.mode(), scene.car()) != before {
             self.show_view(scene);
         }
     }

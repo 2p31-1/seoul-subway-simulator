@@ -99,10 +99,11 @@ struct Choices {
     roads: bool,
     cars: bool,
     passengers: bool,
+    wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -253,6 +254,7 @@ impl Posed {
             roads: pose.prefs.roads,
             cars: pose.prefs.cars,
             passengers: pose.prefs.passengers,
+            wipers: pose.prefs.wipers,
             time: pose.time.clone(),
             weather: weather(&pose.weather)?,
             shake: false,

@@ -555,6 +555,9 @@
 {"id": "wiper-ext-k3-rain", "route": "K3", "station": "옥수", "offset": 417, "speed": 40, "weather": "rain", "view": "exterior", "tags": ["wiper"], "note": "바깥 시점의 비"},
 {"id": "wiper-saloon-k3-end", "route": "K3", "station": "옥수", "view": "passenger", "yaw": 0, "tags": ["wiper"], "note": "걷기 전 객실"},
 {"id": "wiper-cab-k3-clear", "route": "K3", "station": "옥수", "offset": 417, "speed": 71, "tags": ["wiper"], "note": "맑은 날은 그대로"},
-{"id": "wiper-cab-kh-clear", "route": "Kh", "station": "초월", "offset": 400, "speed": 60, "tags": ["wiper"], "note": "맑은 날은 그대로"}
+{"id": "wiper-cab-kh-clear", "route": "Kh", "station": "초월", "offset": 400, "speed": 60, "tags": ["wiper"], "note": "맑은 날은 그대로"},
+{"id": "wiper-off-k3-day", "route": "K3", "station": "옥수", "offset": 417, "speed": 71, "weather": "rain", "prefs": {"wipers": false}, "tags": ["wiper"], "note": "와이퍼를 끈 젖은 유리. 선로와 표지가 읽혀야 한다"},
+{"id": "wiper-off-k6-night", "route": "K6", "station": "신내", "dir": -1, "time": "22:00", "weather": "rain", "prefs": {"wipers": false}, "tags": ["wiper"], "note": "와이퍼를 끈 밤비"},
+{"id": "wiper-off-k4-stop", "route": "K4", "station": "상록수", "offset": -260, "speed": 35, "weather": "rain", "prefs": {"wipers": false}, "tags": ["wiper"], "note": "젖은 유리 너머의 정지 위치 표지와 승강장"}
 ]
 }

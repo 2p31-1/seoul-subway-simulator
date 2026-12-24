@@ -1,6 +1,7 @@
 //! src/scene/world.ts. `RailWorld` puts the parts of the scene together
 //! and runs one frame; what it shows goes to a `SceneSink`, and what the
 //! renderer needs besides is in its public fields.
+pub mod boarding;
 pub mod build;
 pub mod controls;
 pub mod disaster;
@@ -24,6 +25,7 @@ pub mod trains;
 pub mod view;
 pub mod work;
 
+use self::boarding::{ABOARD, ASHORE, CROSSING, Doorway};
 use self::build::Builder;
 use self::disaster::{Beside, Disaster, heard};
 use self::footing::Footing;
@@ -46,7 +48,7 @@ use super::far_bridges::FarBridges;
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
 use super::flight::Stand;
-use super::passages::Passages;
+use super::passages::{Arrival, Passages};
 use super::person::{Controls, Terrain};
 use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
@@ -70,8 +72,8 @@ use super::weather::{Cover, GroundCover, WeatherEffects, WeatherFrame, bridge_co
 use super::windscreen::{Drops, Shower, Windscreen};
 use crate::course::{Course, Platform};
 use crate::drive::wiper::Speed;
-use crate::geom::Color;
-use crate::lines::Network;
+use crate::geom::{Color, Vector3, v3};
+use crate::lines::{Network, smoothstep};
 use crate::material::{Mat, Surfaces, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
@@ -218,6 +220,11 @@ pub struct RailWorld {
     /// The time of that, and the car.
     slid: Option<(f64, usize)>,
     pace: f64,
+    /// The side on which the doors are open at a platform, 1 on the right.
+    door: Option<f64>,
+    /// Where the eye was before somebody got on or off, and since when it
+    /// moves on.
+    crossing: Option<(Vector3, Option<f64>)>,
     /// Since the last frame.
     strolled: bool,
     loaded: bool,
@@ -331,6 +338,8 @@ impl RailWorld {
             ends: [0.; 2],
             slid: None,
             pace: 0.,
+            door: None,
+            crossing: None,
             strolled: false,
             loaded: false,
             course,
@@ -376,6 +385,57 @@ impl RailWorld {
             self.view.flight.arrive(to);
             self.view.mode = Mode::Free;
             self.stream.refresh();
+        }
+    }
+    /// Somebody who has walked up to an open door of the train gets on. Call
+    /// this after `move_flight`.
+    pub fn board(&mut self, sink: &mut dyn SceneSink) {
+        let Some(side) = self.door.filter(|_| self.view.mode == Mode::Free) else { return };
+        let (person, body) = (&self.view.flight.person, &self.player.body);
+        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
+        let found = self.view.coaches.iter().enumerate().find_map(|(car, coach)| {
+            let back = *coach.rotation.clone().invert();
+            let mut p = v3(person.eye.x, person.feet, person.eye.z);
+            p.sub(coach.position).apply_quaternion(back);
+            let way = *v3(person.wish.0, 0., person.wish.1).apply_quaternion(back);
+            let level = (p.y - body.floor).abs() < 0.6;
+            doors.enter([p.x, p.z], [way.x, way.z]).filter(|_| level).map(|z| (car, z))
+        });
+        let Some((car, z)) = found else { return };
+        let x = side * (body.width / 2. - ABOARD);
+        self.crossing = Some((self.view.eye.position, None));
+        self.view.board(car);
+        self.stream.refresh();
+        self.player.set_car(&self.kit, sink, car);
+        self.put([x, z]);
+    }
+    /// Somebody in the saloon who walks out of an open door gets off. False
+    /// if there is none that way.
+    fn alight(&mut self, way: [f64; 2], sink: &mut dyn SceneSink) -> bool {
+        let Some(side) = self.door.filter(|_| self.view.mode.riding() && !self.view.sitting) else { return false };
+        let body = &self.player.body;
+        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
+        if self.view.whereabouts().and_then(|at| doors.leave(at, way)).is_none() {
+            return false;
+        }
+        let (c, d) = (&*self.course, self.view.eye_distance);
+        let p = c.place(d, side * (c.nearest(d).edge + ASHORE), body.floor);
+        self.crossing = Some((self.view.eye.position, None));
+        self.view.alight(Arrival { feet: v3(p.x, p.y, p.z), yaw: 0., d, way: None });
+        self.stream.refresh();
+        self.player.set_car(&self.kit, sink, self.view.listener_car());
+        true
+    }
+    /// The way of the eye between the two floors. `now` is in ms.
+    fn cross(&mut self, now: f64) {
+        let Some((from, since)) = &mut self.crossing else { return };
+        let left = 1. - smoothstep(0., CROSSING, (now - *since.get_or_insert(now)) / 1000.);
+        let to = &mut self.view.eye.position;
+        // Farther than a step is no step: nothing was free by the door.
+        if left <= 0. || from.distance_to_squared(*to) > 16. {
+            self.crossing = None;
+        } else {
+            to.lerp(*from, left);
         }
     }
     /// The viewer is a person, walking or in the air.
@@ -448,6 +508,9 @@ impl RailWorld {
         let Some(plan) = self.player.plan(self.view.car).filter(|_| self.disaster.is_none()) else { return };
         let long = forward.hypot(right).max(1.);
         let [forward, right] = [forward, right].map(|v| v / long * PACE * dt);
+        if self.alight(self.view.bearing(forward, right), sink) {
+            return;
+        }
         let (far, changed) = self.view.stroll(&plan, &self.player.company(), &self.player.body, forward, right);
         self.pace = if dt > 0. { far / dt } else { 0. };
         self.strolled = true;
@@ -810,6 +873,9 @@ impl RailWorld {
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
+        self.cross(now);
+        let open = sim.doors > 0.95 && sim.stopped() && sim.derailment.is_none();
+        self.door = open.then(|| c.door_side(sim.current_platform()));
         let mut power = [1., 0.];
         let mut aboard = prefs.passengers;
         if let Some(disaster) = &mut self.disaster {

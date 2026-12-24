@@ -6,6 +6,7 @@ use crate::scene::buffer_stop::buffer_site;
 use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
+use crate::scene::passages::Arrival;
 use crate::scene::person::{Controls, Terrain};
 use super::stroll::Plan;
 use crate::scene::wreck_view::WreckEye;
@@ -370,6 +371,36 @@ impl View {
     pub fn put(&mut self, at: [f64; 2]) {
         self.spot = Some(at);
     }
+    /// Metres `forward` and `right` of where the passenger looks, in the
+    /// space of the car.
+    pub fn bearing(&self, forward: f64, right: f64) -> [f64; 2] {
+        let gain = js::min(1., self.eye.fov / 65.);
+        let yaw = self.turn.x - self.gaze.x * 1.08 * gain - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
+        let (s, c) = (js::sin(yaw), js::cos(yaw));
+        [right * c - forward * s, -right * s - forward * c]
+    }
+    /// Step out onto a platform, still looking the same way.
+    pub fn alight(&mut self, mut to: Arrival) {
+        let v = self.eye.direction();
+        let pitch = js::asin(clamp(v.y, -1., 1.));
+        to.yaw = js::atan2(-v.x, -v.z);
+        self.release_mouse();
+        self.centre();
+        (self.mode, self.desk, self.sitting, self.spot) = (Mode::Free, false, false, None);
+        self.flight.arrive(to);
+        self.flight.person.pitch = pitch;
+    }
+    /// Step into a car from a platform. `Self::put` says where.
+    pub fn board(&mut self, car: usize) {
+        let (yaw, pitch) = (self.flight.person.yaw, self.flight.person.pitch);
+        let heading = Euler::default().set_from_quaternion(self.coaches[car].rotation, Order::YXZ).y;
+        let turn = yaw - heading;
+        self.release_mouse();
+        self.centre();
+        (self.mode, self.desk, self.sitting, self.car) = (Mode::Passenger, false, false, car);
+        // A passenger looks down a little when not told otherwise.
+        self.turn = Vector2::new(js::sin(turn).atan2(js::cos(turn)), clamp(pitch + 0.089, -1.18, 1.18));
+    }
     /// Walk `forward` and `right` metres over the floor. Returns how far it
     /// went, and whether the passenger has come to another car.
     pub fn stroll(&mut self, plan: &Plan, others: &[[f64; 2]], body: &Body, forward: f64, right: f64) -> (f64, bool) {
@@ -377,10 +408,7 @@ impl View {
             return (0., false);
         }
         let from = self.spot.unwrap_or_else(|| plan.stand(self.standing(body)));
-        let gain = js::min(1., self.eye.fov / 65.);
-        let yaw = self.turn.x - self.gaze.x * 1.08 * gain - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
-        let (s, c) = (js::sin(yaw), js::cos(yaw));
-        let to = plan.step(from, [right * c - forward * s, -right * s - forward * c], others);
+        let to = plan.step(from, self.bearing(forward, right), others);
         let far = (to[0] - from[0]).hypot(to[1] - from[1]);
         self.spot = Some(to);
         let half = body.length / 2.;

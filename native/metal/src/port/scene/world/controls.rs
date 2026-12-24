@@ -48,6 +48,7 @@ impl Scene for Stagehand<'_> {
     }
     fn move_flight(&mut self, dt: f64, held: Controls) {
         self.world.move_flight(dt, held);
+        self.world.board(self.sink);
     }
     fn move_cab(&mut self, metres: f64) {
         self.world.move_cab(metres);
