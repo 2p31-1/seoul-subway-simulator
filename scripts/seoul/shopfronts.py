@@ -245,6 +245,17 @@ def frontage(row, idx, tree, roads, widths, route):
     return sites
 
 
+def plain(name):
+    """Shops in stations are registered under their railway company. The app has
+    no names of those: 'X유통간석역' becomes '간석역 편의점'."""
+    name = re.sub('코레일수도권동부본부지점', '', name)
+    if not name.startswith('코레일유통'):
+        return name
+    rest = name[5:]
+    station = re.fullmatch(r'(.*역)점?', rest)
+    return f'{station[1]} 편의점' if station else rest or '편의점'
+
+
 def assign(blocks, tree, groups, route):
     roads, widths = road_index()
     centers = geo.points([blocks[i][:2] for i in groups])
@@ -273,7 +284,7 @@ def assign(blocks, tree, groups, route):
                 if not slot or slot in used or len(row)>7 and row[7] and slot>row[7]:
                     continue
                 used.add(slot)
-                output.append([*row[:2],edge,offset,floor,name,kind,density])
+                output.append([*row[:2],edge,offset,floor,plain(name),kind,density])
                 break
     return sorted(output)
 
