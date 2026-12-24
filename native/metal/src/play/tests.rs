@@ -1107,7 +1107,7 @@ struct Names(Player);
 impl Names {
     fn new() -> Self {
         let lock = NAMES.lock().unwrap_or_else(|e| e.into_inner());
-        let mut p = Player::new(1280., 800.);
+        let mut p = Player::new(1440., 1300.);
         p.names = Some(lock);
         p.session.names_in(None);
         Self(p)

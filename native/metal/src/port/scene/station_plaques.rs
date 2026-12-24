@@ -1457,7 +1457,8 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
     }
     let number = st.stop.code.parse().unwrap_or(f64::NAN);
     if line.code == "K7" && number > 750. {
-        return Some(if number < 757. || number == 758. {
+        // Bucheon City Hall, 33384 and 7556: a white board in an olive rim.
+        return Some(if number < 755. || number == 756. || number == 758. {
             lime_board(&st.stop, number != 758.)
         } else {
             route_board(&st.stop, 0x67702c, if number < 760. { 0x67702c } else { 0x24241f }, 1.2, 0.6)

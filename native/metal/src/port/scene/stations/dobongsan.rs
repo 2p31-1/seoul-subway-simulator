@@ -218,7 +218,7 @@ fn gable(b: &Batch, start: f64, end: f64, wall: f64, k: f64) {
     for s in [-1., 1.] {
         for j in js::range(0., cells) {
             let t = -1. + 2. * j / cells;
-            b.rod(Mat::BASE, p(s * t, 0.), p(s * (t + 1.) / 2., (1. - t) / 2.), 0.045, FRAME, 0.11);
+            b.rod(Mat::BASE, p(s * t, 0.), p(s * (t + 1.) / 2., (1. - t) / 2.), 0.055, FRAME, 0.17);
         }
     }
 }
@@ -310,9 +310,12 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
         let d = at(i + 0.5);
         let inside = face - k * 0.04;
         b.pole(Mat::STEEL, d, wall - k * 2.25, f + 4.42, 0.016, 1.9, 0x6d716e);
-        b.pole(Mat::BASE, d, wall - k * 2.25, f + 3.56, 0.09, 0.16, 0x8c8f8b);
-        b.pole(Mat::BASE, d, wall - k * 2.25, f + 3.45, 0.2, 0.09, 0xc9cbc5);
-        b.pole(Mat::LAMP, d, wall - k * 2.25, f + 3.4, 0.165, 0.05, 0xfff3dc);
+        // Bell lamps, about half a metre across (photographs 41190, 6839).
+        b.pole(Mat::BASE, d, wall - k * 2.25, f + 3.66, 0.1, 0.24, 0x5f6361);
+        for (h, r) in [(3.52, 0.15), (3.46, 0.21), (3.4, 0.26)] {
+            b.pole(Mat::BASE, d, wall - k * 2.25, f + h, r, 0.065, 0xc9cbc5);
+        }
+        b.pole(Mat::LAMP, d, wall - k * 2.25, f + 3.355, 0.235, 0.03, 0xfff3dc);
         if i == door || js::abs(d - st.d) < 8.4 {
             continue;
         }

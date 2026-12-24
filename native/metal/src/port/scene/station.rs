@@ -19,6 +19,7 @@ use super::materials::tile;
 use super::nine_station::{NINE_CEILING, NINE_FINISH, nine_concourse, nine_station};
 use super::open_station::{noryangjin_aprons, open_station, stair_wells, station_doors, well_centre, well_centres, Apron};
 use super::stations::everline::side_belt;
+use super::stations::floor_hue::{self, hued};
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
@@ -807,6 +808,9 @@ impl Core {
     }
     fn mirror_floor(&self) {
         let lamps = self.batch.lamps.take().unwrap_or_default();
+        if self.shine() == 0. {
+            return;
+        }
         let holes: Vec<_> = self.pits().iter().map(|p| Hole { from: p.from, to: p.to, left: p.x - p.half, right: p.x + p.half }).collect();
         let floors: Vec<_> = self.aprons.borrow().iter().map(|p| Floor { left: p.left, right: p.right, a: f64::NEG_INFINITY, z: f64::INFINITY }).collect();
         mirror_lamps(&self.batch, &lamps, &floors, self.floor, self.shine(), &holes);
@@ -814,6 +818,9 @@ impl Core {
     /// How clearly the stone shows the lamps, from the photographs of each line.
     fn shine(&self) -> f64 {
         let (code, id) = (&*self.c.line.code, &*self.st.stop.code);
+        if let Some(own) = floor_hue::slate_shine(code, id) {
+            return own;
+        }
         // Line 9 shows crisp lines of light too: photos 233, 28553, 30203 and 23480.
         if self.nine || floor_finish(code, id, false) == platform_finish::GLOSS_PAVING {
             return 3.;
@@ -1038,6 +1045,8 @@ impl Core {
                     ((right - left) / 2. + 1.08) * 4. / 13.
                 } else if let Some(laid) = laid {
                     laid.repeat()
+                } else if floor_hue::grained(&self.c.line.code, self.nine) {
+                    platform_finish::GRAIN_PITCH
                 } else if large {
                     2.4
                 } else if paved {
@@ -1045,13 +1054,15 @@ impl Core {
                 } else {
                     2.12
                 };
-                b.sweep_with(
+                hued(b, &self.c.line.code, self.nine, self.fit.is_some()).sweep_with(
                     if poured {
                         Mat::CEMENT
                     } else if dangsan {
                         mat("dangsan-floor")
                     } else if let Some(laid) = laid {
                         line_two_finish(&b.kit, laid)
+                    } else if floor_hue::grained(&self.c.line.code, self.nine) {
+                        platform_finish::GRAIN_PAVING
                     } else if paved {
                         floor_finish(&self.c.line.code, &st.stop.code, self.outdoor)
                     } else {
