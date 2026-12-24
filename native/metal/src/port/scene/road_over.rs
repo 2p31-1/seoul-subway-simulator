@@ -1,0 +1,83 @@
+//! 지도의 측선 위를 건너는 도로. `Clearance`는 열차가 달리는 선로만 알아서, 그 옆의 경부선이나
+//! 차량기지 위를 지나는 다리는 땅에서 3.8 m만 떠 있었다. 측선의 열차와 전차선을 그 다리가
+//! 뚫지 않도록 바닥판의 높이와 교각의 자리를 여기서 정한다.
+use super::clearance::Clearance;
+use super::daebang::daebang_rail;
+use super::geumjeong::geumjeong_level;
+use super::land::Surface;
+use super::oksu_bank::oksu_rail_level;
+use super::road_network::Road;
+use super::seoul_land::LandData;
+use super::sidetrack_support::SidetrackLevels;
+use crate::course::Course;
+use crate::js;
+use crate::lines::mix;
+use std::sync::Arc;
+
+/// 측선의 노반에서 그 위 도로면까지. 레일은 노반에서 0.59 m, 조가선은 5.98 m 위에 있다.
+/// 바닥판 두께 0.7 m와 그 밑의 틈 0.3 m를 더한다. 실제 다리 높이를 잰 값은 아니다.
+pub const OVER: f64 = 7.;
+/// 선로 중심에서 교각까지 비워 둘 거리.
+const ROOM: f64 = 2.6;
+
+/// 건널목에서 노반부터 도로면까지. 레일 머리보다 1 cm 높다.
+pub const FLUSH: f64 = 0.605;
+
+/// 지도의 측선과 그 노반의 높이.
+#[derive(Default)]
+pub struct SideTracks(Option<Tracks>);
+struct Tracks {
+    data: Arc<LandData>,
+    level: Box<dyn Fn(f64, f64) -> f64 + Send + Sync>,
+}
+impl SideTracks {
+    /// `ground`는 도로를 깎기 전의 땅이다. 깎은 뒤의 땅은 이보다 높지 않으므로 그 위의
+    /// 측선도 여기서 구한 높이를 넘지 않는다.
+    pub fn new(c: &Arc<Course>, data: &Arc<LandData>, ground: Arc<dyn Surface>, envelope: &Arc<Clearance>) -> Self {
+        let (c, yards, envelope, levels) = (c.clone(), data.clone(), envelope.clone(), SidetrackLevels::default());
+        let level = move |x: f64, z: f64| {
+            let near = |x: f64, z: f64| envelope.adjacent(x, z);
+            let bed = daebang_rail(&c, x, z).map_or_else(|| levels.at(&yards.yards, &*ground, &near, &c, x, z), |rail| rail - 0.58);
+            geumjeong_level(&c, x, z, oksu_rail_level(&c, x, z, bed))
+        };
+        Self(Some(Tracks { data: data.clone(), level: Box::new(level) }))
+    }
+    /// 바닥 자리(가운데, 폭, 길이, 회전) 밑에 있는 측선 가운데 가장 높은 노반. 없으면 -∞.
+    pub fn below(&self, x: f64, z: f64, w: f64, l: f64, turn: f64) -> f64 {
+        let (cs, sn) = (js::cos(turn), js::sin(turn));
+        self.highest(x, z, js::hypot(&[w, l]) * 0.5 + ROOM, |[a, b, u, v]| {
+            let n = js::ceil(js::hypot(&[u - a, v - b]) / 3.);
+            js::range_to(0., n).any(|i| {
+                let (dx, dz) = (mix(a, u, i / n) - x, mix(b, v, i / n) - z);
+                js::abs(dx * cs + dz * sn) < w * 0.5 + ROOM && js::abs(dz * cs - dx * sn) < l * 0.5 + ROOM
+            })
+        })
+    }
+    /// 땅의 도로가 같은 높이에서 가로지르는 측선의 노반. 없으면 -∞.
+    pub fn crossed(&self, r: &Road) -> f64 {
+        let side = |[x, z, u, v]: [f64; 4], a: f64, b: f64| (u - x) * (b - z) - (v - z) * (a - x);
+        let road = [r.x, r.z, r.u, r.v];
+        self.highest((r.x + r.u) / 2., (r.z + r.v) / 2., r.length() * 0.5, |row| {
+            let [a, b, u, v] = row;
+            side(road, a, b) * side(road, u, v) < 0. && side(row, r.x, r.z) * side(row, r.u, r.v) < 0.
+        })
+    }
+    fn highest(&self, x: f64, z: f64, reach: f64, under: impl Fn([f64; 4]) -> bool) -> f64 {
+        let Some(Tracks { data, level }) = &self.0 else { return f64::NEG_INFINITY };
+        // 측선은 한 토막이 18 m까지이고 가운데 점의 칸에 들어 있다.
+        let reach = reach + 9.1;
+        let cells = |q: f64| ((q - reach) / 250.).floor() as i32..=((q + reach) / 250.).floor() as i32;
+        let mut top = f64::NEG_INFINITY;
+        for i in cells(x) {
+            for j in cells(z) {
+                for &row in data.yards.get(&(i, j)).into_iter().flatten() {
+                    let [a, b, u, v] = row;
+                    if js::hypot(&[(a + u) / 2. - x, (b + v) / 2. - z]) <= reach && under(row) {
+                        top = js::max(top, js::max(level(a, b), level(u, v)));
+                    }
+                }
+            }
+        }
+        top
+    }
+}

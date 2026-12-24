@@ -38,6 +38,7 @@ use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
+use super::road_over::SideTracks;
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
@@ -816,7 +817,8 @@ impl SeoulLand {
         let base = Arc::new(move |x: f64, z: f64| base.road_base(x, z));
         let clear = envelope.clone();
         let clear = Arc::new(move |x: f64, z: f64, w: f64, l: f64, turn: f64| clear.floor(x, z, w, l, turn));
-        let grade = Arc::new(RoadGrade::new(course.clone(), base, clear, roads.clone()));
+        let tracks = SideTracks::new(course, data, base.clone(), envelope);
+        let grade = Arc::new(RoadGrade::over(course.clone(), base, clear, tracks, roads.clone()));
         let carve = grade.clone();
         let carve = Arc::new(move |x: f64, z: f64, y: f64| carve.cut(x, z, y));
         let mut junction: HashMap<Cell, Vec<YongsanPoint>> = HashMap::new();

@@ -522,6 +522,18 @@
 {"id": "mouth-park", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 1109, "view": "free", "world": [-19289.5, 50.8, 13848.1, -19287.4, 24.8, 13919.9], "fov": 55, "tags": ["track", "cut"], "note": "인천대공원 뒤 깊은 갱구"},
 {"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"},
 {"id": "daebang-siding", "route": "K1", "dir": 1, "station": "용산", "offset": 3900, "view": "free", "world": [-4356, 25.5, 5874, -4384, 22.5, 5842], "fov": 55, "tags": ["track", "alignment"], "note": "지하 통과부 지붕 옆에서 땅까지 받친 측선"},
-{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}}
+{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}},
+{"id": "roads-singil-cab", "route": "K1", "dir": 1, "station": "신길", "offset": 45, "view": "cab", "tags": ["roads"], "note": "신길 앞 넓은 다리 운전실"},
+{"id": "roads-singil-drone", "route": "K1", "dir": 1, "station": "신길", "offset": 45, "view": "drone", "tags": ["roads"], "note": "신길 앞 넓은 다리 하늘"},
+{"id": "roads-yeongdeungpo-cab", "route": "K1", "dir": 1, "station": "신길", "offset": 1010, "view": "cab", "tags": ["roads"], "note": "영등포역 옆 다리 운전실"},
+{"id": "roads-yeongdeungpo-drone", "route": "K1", "dir": 1, "station": "신길", "offset": 1010, "view": "drone", "tags": ["roads"], "note": "영등포역 옆 다리 하늘"},
+{"id": "roads-seokgye-cab", "route": "K1", "dir": 1, "station": "석계", "offset": 1310, "view": "cab", "tags": ["roads"], "note": "신이문 앞 다리 운전실"},
+{"id": "roads-seokgye-drone", "route": "K1", "dir": 1, "station": "석계", "offset": 1310, "view": "drone", "tags": ["roads"], "note": "신이문 앞 다리 하늘"},
+{"id": "roads-hannam-cab", "route": "Kc", "dir": 1, "station": "한남", "offset": 5, "view": "cab", "tags": ["roads"], "note": "한남 뒤 다리 운전실"},
+{"id": "roads-hannam-drone", "route": "Kc", "dir": 1, "station": "한남", "offset": 5, "view": "drone", "tags": ["roads"], "note": "한남 뒤 다리 하늘"},
+{"id": "roads-eungbong-cab", "route": "Kc", "dir": 1, "station": "응봉", "offset": 5, "view": "cab", "tags": ["roads"], "note": "응봉 뒤 다리 운전실"},
+{"id": "roads-eungbong-drone", "route": "Kc", "dir": 1, "station": "응봉", "offset": 5, "view": "drone", "tags": ["roads"], "note": "응봉 뒤 다리 하늘"},
+{"id": "roads-gajwa-cab", "route": "KcS", "dir": 1, "station": "가좌", "offset": 170, "view": "cab", "tags": ["roads"], "note": "가좌 뒤 다리 운전실"},
+{"id": "roads-gajwa-drone", "route": "KcS", "dir": 1, "station": "가좌", "offset": 170, "view": "drone", "tags": ["roads"], "note": "가좌 뒤 다리 하늘"}
 ]
 }

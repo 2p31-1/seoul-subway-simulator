@@ -8,6 +8,7 @@ mod bores;
 mod cuts;
 mod grades;
 mod sidetracks;
+mod traffic;
 
 use seoul_port::course::Course;
 use seoul_port::geom::{Matrix4, v3};

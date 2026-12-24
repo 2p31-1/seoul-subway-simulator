@@ -297,6 +297,11 @@ impl Builder<'_> {
             if h > foot + 0.79
                 && open
                 && let Some(d) = dongho_pier(row, length)
+                // Not between the rails of a side track.
+                && let Some(d) = [d, length * 0.18, length * 0.82].into_iter().find(|&d| {
+                    let p = at(d, 0., 0.);
+                    grade.tracks.below(p.x, p.z, width * 0.58, 1.85, -yaw) == f64::NEG_INFINITY
+                })
             {
                 let pier = at(d, 0., 0.);
                 let (y, tall) = ((pier.y + foot - 1.) * 0.5, pier.y - foot + 0.4);

@@ -1,0 +1,537 @@
+//! 도로와 차가 철로를 뚫지 않는지 본다. 차로마다 2 m 간격으로 가장 큰 차(버스나 트럭)의
+//! 상자를 놓고, 실제로 만든 선로, 역, 교량, 측선의 삼각형과 겹치는지 잰다. 길 바닥, 보도,
+//! 가로 시설은 거꾸로 그 삼각형이 열차 자리(레일 밑 0.6 m부터 위 4.3 m)에 들어오는지 본다.
+//! `PLACES=K1,Kc TABLE=<파일> cargo test --release -p seoul-port --test ground -- traffic --nocapture`
+use super::{FILES, land, lines};
+use rayon::prelude::*;
+use seoul_port::course::Course;
+use seoul_port::geom::{Matrix4, Vector3, v3};
+use seoul_port::material::{Mat, Surfaces};
+use seoul_port::model::{Model, Shape, Topology};
+use seoul_port::scene::bridges::spans;
+use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::land::{Cell, Land, Surface};
+use seoul_port::scene::magok::magok_bridge;
+use seoul_port::scene::road_features::load_road_features;
+use seoul_port::scene::road_grade::{Clear, RoadGrade};
+use seoul_port::scene::road_network::{Edit, RoadNetwork};
+use seoul_port::scene::road_traffic::{TrafficLane, lane_position};
+use seoul_port::scene::seoul_bridges::seoul_bridge;
+use seoul_port::scene::seoul_facades::load_seoul_trees;
+use seoul_port::scene::seoul_land::SeoulLand;
+use seoul_port::scene::seoul_roads::{RoadTile, StreetSource};
+use seoul_port::scene::station::Station;
+use seoul_port::scene::street_finish::Streets;
+use seoul_port::scene::way::{gap_at, side_roads, track_section};
+use seoul_port::seoul::city;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+const STEP: f64 = 2.;
+/// 레일 밑의 도상과 위의 열차. 전차선은 넣지 않는다.
+const WAY: [f64; 2] = [-0.6, 4.3];
+const TRAIN: f64 = 1.6;
+const TILE: f64 = 4.;
+
+/// 기울지 않은 상자. 앞쪽은 (dx, dz)이다.
+struct Solid {
+    x: f64,
+    z: f64,
+    dx: f64,
+    dz: f64,
+    half: [f64; 2],
+    y: [f64; 2],
+    owner: usize,
+}
+impl Solid {
+    fn corners(&self) -> [[f64; 2]; 4] {
+        let [w, l] = self.half;
+        [[-w, -l], [w, -l], [w, l], [-w, l]].map(|[q, s]| [self.x + self.dx * s - self.dz * q, self.z + self.dz * s + self.dx * q])
+    }
+    /// 삼각형을 상자의 여섯 면으로 잘라 남는 것이 있는가.
+    fn cuts(&self, triangle: &[Vector3; 3]) -> bool {
+        let local = triangle.map(|p| {
+            let (x, z) = (p.x - self.x, p.z - self.z);
+            [z * self.dx - x * self.dz, p.y, x * self.dx + z * self.dz]
+        });
+        let bounds = [[-self.half[0], self.half[0]], self.y, [-self.half[1], self.half[1]]];
+        let outside = |k: usize| local.iter().all(|p| p[k] <= bounds[k][0]) || local.iter().all(|p| p[k] >= bounds[k][1]);
+        if (0..3).any(outside) {
+            return false;
+        }
+        let mut shape = local.to_vec();
+        for (k, [low, high]) in bounds.into_iter().enumerate() {
+            for (limit, sign) in [(low, 1.), (high, -1.)] {
+                let inside = |p: &[f64; 3]| (p[k] - limit) * sign;
+                let mut next = vec![];
+                for (i, a) in shape.iter().enumerate() {
+                    let b = &shape[(i + 1) % shape.len()];
+                    let (u, v) = (inside(a), inside(b));
+                    if u > 0. {
+                        next.push(*a);
+                    }
+                    if (u > 0.) != (v > 0.) {
+                        let t = u / (u - v);
+                        next.push(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t));
+                    }
+                }
+                shape = next;
+                if shape.is_empty() {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+fn tile(x: f64, z: f64) -> Cell {
+    ((x / TILE).floor() as i32, (z / TILE).floor() as i32)
+}
+/// 상자를 4 m 칸에 나눠 담는다.
+#[derive(Default)]
+struct Solids {
+    list: Vec<Solid>,
+    bins: HashMap<Cell, Vec<u32>>,
+}
+impl Solids {
+    fn push(&mut self, s: Solid) {
+        let corners = s.corners();
+        let range = |k: usize| corners.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], p| [a.min(p[k]), b.max(p[k])]);
+        let ([x0, x1], [z0, z1]) = (range(0), range(1));
+        let (a, b) = (tile(x0, z0), tile(x1, z1));
+        let at = self.list.len() as u32;
+        for i in a.0..=b.0 {
+            for j in a.1..=b.1 {
+                self.bins.entry((i, j)).or_default().push(at);
+            }
+        }
+        self.list.push(s);
+    }
+    fn around(&self, [x0, z0]: [f64; 2], [x1, z1]: [f64; 2]) -> Vec<u32> {
+        let (a, b) = (tile(x0, z0), tile(x1, z1));
+        let mut out: Vec<u32> = vec![];
+        if i64::from(b.0 - a.0 + 1) * i64::from(b.1 - a.1 + 1) > self.bins.len() as i64 {
+            return (0..self.list.len() as u32).collect();
+        }
+        for i in a.0..=b.0 {
+            for j in a.1..=b.1 {
+                out.extend(self.bins.get(&(i, j)).into_iter().flatten());
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+    /// 이 모형의 삼각형이 들어온 상자와 그 재질.
+    fn pierced(&self, model: &Model) -> HashSet<(u32, Mat)> {
+        let mut found = HashSet::new();
+        for draw in &model.draws {
+            let Shape::Standard(geometry) = &draw.shape else { continue };
+            if draw.topology != Topology::Triangles || draw.group.is_some_and(|g| g > 0) || geometry.vertices.is_empty() {
+                continue;
+            }
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for v in &geometry.vertices {
+                let p = v.p();
+                for (k, q) in [p.x, p.y, p.z].into_iter().enumerate() {
+                    (lo[k], hi[k]) = (lo[k].min(q), hi[k].max(q));
+                }
+            }
+            let world = model.world(draw.node);
+            let places: Vec<Matrix4> = match draw.instances.is_empty() {
+                true => vec![world],
+                false => draw.instances.iter().map(|i| *Matrix4::new().multiply_matrices(world, i.matrix())).collect(),
+            };
+            for m in places {
+                let (mut a, mut b) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for i in 0..8 {
+                    let pick = |k: usize| if i >> k & 1 == 0 { lo[k] } else { hi[k] };
+                    let mut p = v3(pick(0), pick(1), pick(2));
+                    p.apply_matrix4(m);
+                    for (k, q) in [p.x, p.y, p.z].into_iter().enumerate() {
+                        (a[k], b[k]) = (a[k].min(q), b[k].max(q));
+                    }
+                }
+                let near: Vec<u32> = self.around([a[0], a[2]], [b[0], b[2]]);
+                if !near.iter().any(|i| self.list[*i as usize].y[0] < b[1] && self.list[*i as usize].y[1] > a[1]) {
+                    continue;
+                }
+                let points: Vec<Vector3> = geometry.vertices.iter().map(|v| *v.p().apply_matrix4(m)).collect();
+                let corners: Vec<usize> = match geometry.indices.is_empty() {
+                    true => (0..points.len()).collect(),
+                    false => geometry.indices.iter().map(|i| *i as usize).collect(),
+                };
+                for t in corners.as_chunks::<3>().0 {
+                    let t = t.map(|i| points[i]);
+                    let least = |f: fn(&Vector3) -> f64| t.iter().map(f).fold(f64::INFINITY, f64::min);
+                    let most = |f: fn(&Vector3) -> f64| t.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
+                    let (low, high) = (least(|p| p.y), most(|p| p.y));
+                    let near = match near.len() {
+                        0..=16 => near.clone(),
+                        _ => self.around([least(|p| p.x), least(|p| p.z)], [most(|p| p.x), most(|p| p.z)]),
+                    };
+                    for i in near {
+                        let s = &self.list[i as usize];
+                        if s.y[0] < high && s.y[1] > low && !found.contains(&(i, draw.material)) && s.cuts(&t) {
+                            found.insert((i, draw.material));
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+/// 이 차로에서 가장 큰 차. 폭의 반과 높이. 거울은 뺀다.
+fn largest(lane: &TrafficLane) -> [f64; 2] {
+    if lane.bus { [1.25, 3.1] } else { [1., 2.4] }
+}
+struct Rail {
+    /// 선로 위의 거리. 측선이면 없다.
+    d: Option<f64>,
+    y: f64,
+}
+/// 같은 자리의 겹침을 도로 한 토막마다 모은 것.
+#[derive(Default)]
+struct Hit {
+    length: f64,
+    seen: HashSet<u32>,
+    rise: [f64; 2],
+}
+pub struct Census {
+    /// 겹친 차 자리의 길이(m): 종류마다.
+    pub totals: BTreeMap<(&'static str, &'static str), f64>,
+    pub rows: Vec<String>,
+    pub samples: usize,
+}
+
+/// 땅 위를 달리는 자리와 그 둘레의 칸.
+fn around(c: &Course) -> (Vec<f64>, Vec<Cell>) {
+    let open: Vec<f64> = (0..).map(|i| f64::from(i) * STEP).take_while(|d| *d <= c.length).filter(|d| !c.tunnel(*d)).collect();
+    let mut cells: Vec<Cell> = vec![];
+    for &d in &open {
+        let p = c.frame(d);
+        let (i, j) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        cells.extend((i - 2..=i + 2).flat_map(|a| (j - 2..=j + 2).map(move |b| (a, b))));
+    }
+    cells.sort_unstable();
+    cells.dedup();
+    (open, cells)
+}
+/// 열차 자리: 달리는 선로와 지도의 측선.
+fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids, Vec<Rail>) {
+    let (mut ways, mut rails) = (Solids::default(), vec![]);
+    for &d in open {
+        let p = c.frame(d);
+        let mut across = vec![0., gap_at(c, d)];
+        across.extend(side_roads(c, d));
+        across.sort_by(f64::total_cmp);
+        across.dedup_by(|a, b| (*a - *b).abs() < 0.3);
+        for q in across {
+            let q = q * c.layout_sign(d);
+            rails.push(Rail { d: Some(d), y: p.y });
+            let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
+            ways.push(Solid { x, z, dx: p.dx, dz: p.dz, half: [TRAIN, STEP / 2.], y: WAY.map(|h| p.y + h), owner: rails.len() - 1 });
+        }
+    }
+    for t in cells.iter().flat_map(|cell| land.background_tracks(*cell)) {
+        let length = (t.u - t.x).hypot(t.v - t.z);
+        let (dx, dz, n) = ((t.u - t.x) / length, (t.v - t.z) / length, (length / STEP).ceil());
+        for i in 0..n as usize {
+            let s = (i as f64 + 0.5) / n;
+            let y = t.y + (t.h - t.y) * s + 0.593;
+            rails.push(Rail { d: None, y });
+            let (x, z) = (t.x + dx * length * s, t.z + dz * length * s);
+            ways.push(Solid { x, z, dx, dz, half: [TRAIN, length / n / 2.], y: WAY.map(|h| y + h), owner: rails.len() - 1 });
+        }
+    }
+    (ways, rails)
+}
+/// 이 차 자리와 겹치는 열차 자리.
+fn meets(ways: &Solids, car: &Solid) -> Vec<u32> {
+    let corners = car.corners();
+    let [a, b, e, f] = corners.map(|[x, z]| [v3(x, car.y[0], z), v3(x, car.y[1], z)]);
+    let faces = [[a[0], b[0], e[0]], [a[0], e[0], f[0]], [a[1], b[1], e[1]], [a[1], e[1], f[1]]];
+    let sides = [[a, b], [b, e], [e, f], [f, a]].map(|[p, q]| [[p[0], q[0], q[1]], [p[0], q[1], p[1]]]);
+    let range = |k: usize| corners.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], p| [a.min(p[k]), b.max(p[k])]);
+    let ([x0, x1], [z0, z1]) = (range(0), range(1));
+    let mut near = ways.around([x0, z0], [x1, z1]);
+    near.retain(|w| faces.iter().chain(sides.iter().flatten()).any(|t| ways.list[*w as usize].cuts(t)));
+    near
+}
+
+fn census(key: &str) -> Census {
+    load_road_features(&city::unzip("data/seoul-road-features.bin").unwrap()).unwrap();
+    let (c, land) = land(key, 1.);
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    seoul_port::scene::road_models::fleet_material(&kit);
+    let (open, cells) = around(&c);
+    let line: Vec<[f64; 3]> = open.iter().step_by(5).map(|d| [*d, c.frame(*d).x, c.frame(*d).z]).collect();
+    let (ways, rails) = trains(&c, &land, &open, &cells);
+
+    // 거리와 그 위의 차로.
+    let envelope = land.envelope.clone();
+    let clearance: Arc<Clear> = Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r));
+    // 측선을 모르던 때의 자리와 높이를 함께 본다.
+    let old = &land.grade;
+    let old = Arc::new(RoadGrade::new(c.clone(), old.ground.clone(), old.clearance.clone(), mapped(&land)));
+    let sources = [("전", old), ("후", land.grade.clone())]
+        .map(|(stage, grade)| (stage, StreetSource { course: c.clone(), kit: kit.clone(), land: land.clone(), clearance: clearance.clone(), grade }));
+    let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(cells.iter().copied().collect()) };
+    let bodies = Mutex::new(vec![]);
+    let work: Vec<(&'static str, &StreetSource, Cell)> =
+        sources.iter().flat_map(|(stage, source)| cells.iter().map(move |cell| (*stage, source, *cell))).collect();
+    let lanes: Vec<(&'static str, Arc<TrafficLane>)> = work
+        .par_iter()
+        .flat_map_iter(|&(stage, source, cell)| {
+            let mut grove = Batch::new(&c, &kit, "");
+            grove.streets = Some(streets.check());
+            let tile = RoadTile::new(source, &grove, cell, &streets);
+            let mut hits = vec![];
+            for (what, model) in [("바닥", &tile.pavement), ("시설", &tile.street), ("나무", &grove.finish())] {
+                hits.extend(ways.pierced(model).into_iter().map(|(i, m)| (stage, what, i, m)));
+            }
+            bodies.lock().unwrap().extend(hits);
+            tile.traffic.into_iter().map(move |lane| (stage, lane))
+        })
+        .collect();
+    let mut cars = Solids::default();
+    for (n, (_, lane)) in lanes.iter().enumerate() {
+        let count = (lane.length / STEP).ceil();
+        let [half, height] = largest(lane);
+        for i in 0..count as usize {
+            let p = lane_position(lane, (i as f64 + 0.5) / count);
+            let half = [half, lane.length / count / 2.];
+            cars.push(Solid { x: p.x, z: p.z, dx: lane.dx, dz: lane.dz, half, y: [p.y + 0.25, p.y + height], owner: n });
+        }
+    }
+
+    let mut hits: BTreeMap<(&'static str, String, usize), Hit> = BTreeMap::new();
+    let note = |hits: &mut BTreeMap<_, Hit>, kind: &'static str, what: String, i: u32, rise: f64| {
+        let car = &cars.list[i as usize];
+        let hit = hits.entry((kind, what, car.owner)).or_insert_with(|| Hit { rise: [f64::INFINITY, f64::NEG_INFINITY], ..Hit::default() });
+        if hit.seen.insert(i) {
+            hit.length += car.half[1] * 2.;
+        }
+        hit.rise = [hit.rise[0].min(rise), hit.rise[1].max(rise)];
+    };
+    // 차와 열차 자리.
+    for (i, car) in cars.list.iter().enumerate() {
+        for w in meets(&ways, car) {
+            let rail = &rails[ways.list[w as usize].owner];
+            let what = if rail.d.is_some() { "본선" } else { "측선" };
+            note(&mut hits, "열차 자리", what.into(), i as u32, car.y[0] - 0.25 - rail.y);
+        }
+        // 땅에 묻힌 차.
+        let earth = land.ground(car.x, car.z) - car.y[0];
+        if earth > 0.35 && !land.surface.open(car.x, car.z) {
+            note(&mut hits, "땅에 묻힘", "땅".into(), i as u32, earth);
+        }
+    }
+    // 차와 만든 구조물.
+    enum Part {
+        Track(f64),
+        Station(usize),
+        Bridge(usize),
+        Side(Cell),
+    }
+    let mut sections: Vec<i64> = open.iter().map(|d| (d / 60.).floor() as i64).collect();
+    sections.dedup();
+    let parts: Vec<Part> = sections
+        .into_iter()
+        .map(|i| Part::Track(i as f64 * 60.))
+        .chain((0..c.stations.len()).filter(|i| !c.tunnel(c.stations[*i].d)).map(Part::Station))
+        .chain((0..spans(&c).len()).map(Part::Bridge))
+        .chain(cells.iter().map(|cell| Part::Side(*cell)))
+        .collect();
+    let built: Vec<(&'static str, u32, Mat)> = parts
+        .par_iter()
+        .flat_map_iter(|part| {
+            let (what, model) = match part {
+                Part::Track(a) => ("선로", track_section(&c, &kit, *a, (a + 60.).min(c.length)).model),
+                Part::Station(i) => ("역", Station::beside(&c, &kit, &c.stations[*i], &FILES.net, None).model),
+                Part::Bridge(i) => {
+                    let (span, b) = (spans(&c)[*i], Batch::new(&c, &kit, "River crossing"));
+                    let magok = c.line.code == "Ke" && c.frame((span.a + span.b) / 2.).x > -25000.;
+                    ("교량", if magok { magok_bridge(b, span.a, span.b) } else { seoul_bridge(b, span.a, span.b) })
+                }
+                Part::Side(cell) => {
+                    let b = Batch::new(&c, &kit, "Street");
+                    land.sidetracks(&b, *cell);
+                    ("측선", b.finish())
+                }
+            };
+            cars.pierced(&model).into_iter().map(move |(i, m)| (what, i, m))
+        })
+        .collect();
+    let name = |m: Mat| kit.material(m).name.clone();
+    for (what, i, m) in built {
+        note(&mut hits, "구조물", format!("{what} {}", name(m)), i, 0.);
+    }
+
+    let mut out = Census { totals: BTreeMap::new(), rows: vec![], samples: cars.list.len() };
+    for ((kind, what, n), hit) in &hits {
+        let (stage, lane) = &lanes[*n];
+        *out.totals.entry((*stage, *kind)).or_default() += hit.length;
+        let at = &cars.list[*hit.seen.iter().min().unwrap() as usize];
+        out.rows.push(format!(
+            "{stage}\t{key}\t차\t{kind}\t{what}\t{}\t{:.0}\t{:.0}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}",
+            place(&c, &line, at.x, at.z),
+            at.x,
+            at.z,
+            at.y[0] - 0.25,
+            hit.length,
+            hit.rise[0],
+            hit.rise[1],
+            describe(if *stage == "전" { &sources[0].1.grade } else { &land.grade }, lane.salt, lane.x, lane.z)
+        ));
+    }
+    let mut parts: BTreeMap<(&'static str, &'static str, String, bool, Cell), (HashSet<u32>, u32)> = BTreeMap::new();
+    for (stage, what, i, m) in bodies.into_inner().unwrap() {
+        let way = &ways.list[i as usize];
+        let spot = ((way.x / 30.).floor() as i32, (way.z / 30.).floor() as i32);
+        let entry = parts.entry((stage, what, name(m), rails[way.owner].d.is_some(), spot)).or_insert((HashSet::new(), i));
+        entry.0.insert(i);
+    }
+    for ((stage, what, material, own, _), (seen, first)) in &parts {
+        let way = &ways.list[*first as usize];
+        let length: f64 = seen.iter().map(|i| ways.list[*i as usize].half[1] * 2.).sum();
+        let kind = match *what {
+            "바닥" => "길 바닥",
+            "시설" => "보도와 시설",
+            _ => "길가 나무",
+        };
+        *out.totals.entry((*stage, kind)).or_default() += length;
+        out.rows.push(format!(
+            "{stage}\t{key}\t길\t{kind}\t{material}\t{}\t{:.0}\t{:.0}\t{:.1}\t{length:.1}\t0\t0\t{}",
+            place(&c, &line, way.x, way.z),
+            way.x,
+            way.z,
+            way.y[0] - WAY[0],
+            if *own { "본선" } else { "측선" }
+        ));
+    }
+    out
+}
+/// 측선에서 떼어 놓기 전, 지도 그대로의 도로.
+fn mapped(land: &SeoulLand) -> Arc<RoadNetwork> {
+    let table: Vec<[f64; 10]> = serde_json::from_str(include_str!("../../data/yard-roads.json")).unwrap();
+    let mut roads = (*land.roads).clone();
+    for [x, z, u, v, x1, z1, u1, v1, ..] in table {
+        let cell = (((x + u) / 500.).floor() as i32, ((z + v) / 500.).floor() as i32);
+        let map = &FILES.land.streets;
+        let Some(id) = map.cell(cell).find(|id| (map[*id].x, map[*id].z, map[*id].u, map[*id].v) == (x, z, u, v)) else { continue };
+        roads.edit(cell, |r| match (r.x, r.z, r.u, r.v) == (x1, z1, u1, v1) {
+            true => Edit::Replace(Box::new(map[id].clone())),
+            false => Edit::Keep,
+        });
+    }
+    Arc::new(roads)
+}
+/// 가까운 역과 거기서의 거리, 선로에서 떨어진 거리.
+fn place(c: &Course, line: &[[f64; 3]], x: f64, z: f64) -> String {
+    let (mut best, mut at) = (f64::INFINITY, 0.);
+    for &[d, a, b] in line {
+        let r = (a - x).hypot(b - z);
+        if r < best {
+            (best, at) = (r, d);
+        }
+    }
+    let s = c.nearest(at);
+    format!("{}\t{:+.0}\t{:.0}\t{at:.0}", s.stop.name, at - s.d, best)
+}
+fn describe(grade: &RoadGrade, salt: f64, x: f64, z: f64) -> String {
+    let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+    let around = (i - 1..=i + 1).flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b)));
+    let found = around.flat_map(|cell| grade.roads.corrected(cell)).find(|id| {
+        let r = &grade.roads[*id];
+        r.salt == salt && r.x == x && r.z == z
+    });
+    found.map_or(String::new(), |id| {
+        let r = &grade.roads[id];
+        let g = grade.profile(id);
+        let flags = [(r.bridge, "교량"), (r.freeway, "자동차길"), (g.overpass, "고가")];
+        let flags: Vec<&str> = flags.iter().filter(|f| f.0).map(|f| f.1).collect();
+        format!("{}\t{}\t{}\t{},{},{},{}", r.name.as_deref().unwrap_or("-"), r.width, flags.join("·"), r.x, r.z, r.u, r.v)
+    })
+}
+
+#[test]
+#[ignore = "a table of the whole network"]
+fn traffic_census() {
+    let mut table = String::new();
+    for key in lines(&["K1", "Kc"]) {
+        if key == "K9X" {
+            continue;
+        }
+        let start = std::time::Instant::now();
+        let found = census(&key);
+        println!("{key}: 차 자리 {}, {:.0?}, {:.0}초", found.samples, found.totals, start.elapsed().as_secs_f64());
+        table.extend(found.rows.iter().map(|r| format!("{r}\n")));
+        if let Ok(file) = std::env::var("TABLE") {
+            std::fs::write(file, &table).unwrap();
+        }
+    }
+}
+
+/// 도로의 폭 전체를 높이 3.1 m까지 채워도 열차 자리에 들어오지 않아야 한다. 같은 높이로
+/// 건너는 길은 따로 센다.
+#[test]
+fn roads_stay_out_of_the_way_of_trains() {
+    let mut failed = vec![];
+    for key in lines(&["K1", "Kc", "K1S", "K3"]) {
+        if key == "K9X" {
+            continue;
+        }
+        let (c, land) = land(&key, 1.);
+        let (open, cells) = around(&c);
+        let (ways, rails) = trains(&c, &land, &open, &cells);
+        let old = RoadGrade::new(c.clone(), land.grade.ground.clone(), land.grade.clearance.clone(), mapped(&land));
+        let count = |grade: &RoadGrade| {
+            let (mut length, mut level, mut worst) = ([0.; 2], 0., vec![]);
+            for id in cells.iter().flat_map(|cell| grade.roads.corrected(*cell)) {
+                let r = &grade.roads[id];
+                let g = grade.profile(id);
+                // 차가 다니는 길만.
+                if r.length() < 1. || r.width < 5. || g.blocked() {
+                    continue;
+                }
+                let crossing = !r.bridge && land.grade.tracks.crossed(r) != f64::NEG_INFINITY;
+                let (dx, dz, n) = ((r.u - r.x) / r.length(), (r.v - r.z) / r.length(), (r.length() / STEP).ceil());
+                let mut sum = 0.;
+                for i in 0..n as usize {
+                    let t = (i as f64 + 0.5) / n;
+                    let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
+                    let half = [r.width / 2. - 0.3, r.length() / n / 2.];
+                    let met = meets(&ways, &Solid { x, z, dx, dz, half, y: [y + 0.25, y + 3.1], owner: 0 });
+                    if met.is_empty() {
+                        continue;
+                    }
+                    if crossing {
+                        level += half[1] * 2.;
+                        continue;
+                    }
+                    let own = met.iter().any(|w| rails[ways.list[*w as usize].owner].d.is_some());
+                    length[usize::from(own)] += half[1] * 2.;
+                    sum += half[1] * 2.;
+                }
+                if sum > 0. {
+                    worst.push((sum, r.name.clone(), r.bridge, [r.x, r.z, r.u, r.v]));
+                }
+            }
+            worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+            (length, level, worst)
+        };
+        let (before, after) = (count(&old), count(&land.grade));
+        println!("{key}: 겹친 길 [측선, 본선] {:.0?} → {:.0?} m, 건널목 {:.0} → {:.0} m", before.0, after.0, before.1, after.1);
+        if after.0.iter().sum::<f64>() > 0. {
+            for w in after.2.iter().take(12) {
+                println!("  {w:?}");
+            }
+            failed.push(key);
+        }
+    }
+    assert!(failed.is_empty(), "열차 자리에 든 길: {failed:?}");
+}

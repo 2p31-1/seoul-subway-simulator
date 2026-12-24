@@ -6,6 +6,7 @@ use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
+use super::road_over::{FLUSH, OVER, SideTracks};
 use super::seoul_bridges::metro_deck_level;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
 use super::ttukseom::ttukseom_road_level;
@@ -144,15 +145,22 @@ type Cuts = Box<[f64; NODES * NODES]>;
 pub struct RoadGrade {
     pub course: Arc<Course>,
     pub clearance: Arc<Clear>,
+    /// The side tracks of the map.
+    pub tracks: SideTracks,
     pub roads: Arc<RoadNetwork>,
-    ground: Arc<Ground>,
+    /// Before the roads are cut into it.
+    pub ground: Arc<Ground>,
     heights: HashMap<Node, f64>,
     solved: HashMap<RoadId, Grade>,
     cuts: HashMap<Cell, OnceLock<Cuts>>,
 }
 impl RoadGrade {
     pub fn new(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, roads: Arc<RoadNetwork>) -> Self {
-        let mut grade = Self { course, clearance, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new() };
+        Self::over(course, ground, clearance, SideTracks::default(), roads)
+    }
+    /// The same with the side tracks of the map, which the bridges span too.
+    pub fn over(course: Arc<Course>, ground: Arc<Ground>, clearance: Arc<Clear>, tracks: SideTracks, roads: Arc<RoadNetwork>) -> Self {
+        let mut grade = Self { course, clearance, tracks, roads, ground, heights: HashMap::new(), solved: HashMap::new(), cuts: HashMap::new() };
         grade.solve();
         grade
     }
@@ -249,6 +257,28 @@ impl RoadGrade {
                 for p in &mut ends {
                     p.floor = js::max(p.floor, floor);
                     p.over = level && bridge;
+                }
+            }
+        }
+        // The map leaves out tracks on viaducts and in tunnels, so a bridge
+        // always passes over a side track. Surveyed decks keep their level.
+        if bridge && ends.iter().all(|p| p.fixed.is_none()) {
+            let bed = self.tracks.below((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
+            // Not up into a viaduct of the line above both.
+            let limit = if roof >= js::max(a, b) + 5.5 { roof - 9.1 } else { f64::INFINITY };
+            if bed != f64::NEG_INFINITY && bed + OVER <= limit {
+                for p in &mut ends {
+                    p.floor = js::max(p.floor, bed + OVER);
+                    p.over = true;
+                }
+            }
+        }
+        // A street on the ground meets a side track at a level crossing.
+        if !bridge && roof == f64::NEG_INFINITY && ends.iter().all(|p| p.fixed.is_none()) {
+            let bed = self.tracks.crossed(r);
+            if bed != f64::NEG_INFINITY {
+                for p in &mut ends {
+                    (p.fixed, p.cap, p.base) = (Some(bed + FLUSH), bed + FLUSH, bed + FLUSH);
                 }
             }
         }
