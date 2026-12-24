@@ -77,7 +77,8 @@ fn files_are_whole() {
                 homes += tile.homes.len();
                 for h in &tile.homes {
                     assert_eq!(((h.row.x / 176.).floor() as i32, (h.row.z / 176.).floor() as i32), k);
-                    assert!(h.row.floors >= 1. && h.row.h < 90. && h.row.w.min(h.row.l) >= 2.5, "{h:?}");
+                    // The towers of 49 storeys at Gwangmyeong are 145 m on the map.
+                    assert!(h.row.floors >= 1. && h.row.h < 146. && h.row.w.min(h.row.l) >= 2.5, "{h:?}");
                 }
             }
         }
