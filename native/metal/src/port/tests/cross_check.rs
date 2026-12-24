@@ -14,6 +14,7 @@ use seoul_port::scene::stations::neighbour::neighbour_roads;
 use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::seongsu::seongsu_cell;
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{BTreeMap, HashMap};
@@ -121,6 +122,18 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     out
 }
 
+/// 성수 서쪽에서 따로 그리는 네 선로 가운데 이 점에 가장 가까운 선로까지의 거리와 그 높이.
+fn junction(c: &Course, d: f64, x: f64, z: f64) -> Option<(f64, f64)> {
+    let cell = seongsu_cell(c, d - 5., d + 5.)?;
+    let roads = (0..4).flat_map(|k| cell.rows.windows(2).map(move |w| (w[0][k], w[1][k])));
+    let off = roads.map(|(a, b)| {
+        let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+        let t = (((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+        ((a[0] + dx * t - x).hypot(a[2] + dz * t - z), a[1] + (b[1] - a[1]) * t)
+    });
+    off.min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 const CELL: f64 = 60.;
 type Grid = HashMap<(i32, i32), Vec<(usize, f64)>>;
 fn cell(x: f64, z: f64) -> (i32, i32) {
@@ -221,10 +234,12 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let x = x + shifted(n);
             let other = roads(e, f).into_iter().enumerate().map(|(i, q)| if i > 0 { q + shifted(m) } else { q });
             let gap = gap_at(e, f);
+            let beyond = junction(e, f, own.x, own.z);
             let (off, y) = other.fold((f64::INFINITY, y), |best, q| {
                 let level = if (q - gap - shifted(m)).abs() < 1e-6 { y + e.beside(f) } else { y };
                 if (q - x).abs() < best.0 { ((q - x).abs(), level) } else { best }
             });
+            let (off, y) = beyond.filter(|b| b.0 < off).unwrap_or((off, y));
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
                 continue;

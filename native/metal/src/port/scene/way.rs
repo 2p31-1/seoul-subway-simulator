@@ -138,8 +138,8 @@ fn split_at(c: &Course, d: f64) -> f64 {
             None => 1.,
         };
     }
-    let length = platform_reach(c, s, d - s.d);
-    return 1. - smoothstep(length + 24., length + 164., js::abs(d - s.d));
+    let end = js::abs(turnout_end(c, s, if d < s.d { -1. } else { 1. }) - s.d);
+    return 1. - smoothstep(end - 140., end, js::abs(d - s.d));
 }
 
 fn island_width(c: &Course, d: f64) -> f64 {
