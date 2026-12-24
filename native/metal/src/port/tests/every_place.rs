@@ -361,6 +361,8 @@ struct Walk {
     passed: bool,
     /// 끝에 닿기 전에 서 있는 것에 막혀 자리가 바뀌었다.
     walled: bool,
+    /// 걸은 줄. 가운데가 0이고, 옆줄은 너비의 몇 배만큼 비켰는지다.
+    lane: f64,
     goal: f64,
 }
 impl Walk {
@@ -399,7 +401,7 @@ fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &
                 draw(world, stage, sim, &noon(), now, 0.);
             };
             arrive(world, start);
-            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, goal: q.y };
+            let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, lane, goal: q.y };
             for _ in 0..30 * 40 {
                 let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
                 walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
@@ -456,7 +458,8 @@ fn every_stair_can_be_walked() {
                         (true, true) => format!("벽에 막혀 거리로 나감 (계단 끝까지 {left:.1} m)"),
                         _ => format!("남은 거리 {left:.1} m"),
                     };
-                    println!("{key} {dir} {} 계단 {i} {way}: {how}", st.stop.name);
+                    let lane = if walk.lane == 0. { String::new() } else { format!(", 가운데는 막히고 {:+} 줄", walk.lane) };
+                    println!("{key} {dir} {} 계단 {i} {way}: {how}{lane}", st.stop.name);
                     if !walk.good() {
                         blocked(world, c, st.d, walk.goal);
                         println!("    막은 것: {}", blockers(world, stage));
@@ -477,9 +480,9 @@ fn a_blocked_way_is_found() {
     seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
     let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
-    let (mut open_ways, mut missed) = (0, vec![]);
-    // 앞쪽 계단은 대합실로, 뒤쪽 계단은 뚜껑 아래에서 거리로 이어지는 역과, 평평한 개찰구가 있는 역.
-    for (key, name) in [("K9", "공항시장"), ("K8", "남위례")] {
+    let (mut open_ways, mut streets, mut missed) = (0, 0, vec![]);
+    // 계단이 대합실로 이어지는 역, 평평한 개찰구가 있는 역, 계단이 뚜껑 아래에서 거리로 이어지는 역.
+    for (key, name) in [("K9", "공항시장"), ("K8", "남위례"), ("Ke", "인천공항1터미널")] {
         let mut sim = local(&db, &net, key, 1.);
         let course = sim.course.clone();
         let c = &*course;
@@ -509,6 +512,7 @@ fn a_blocked_way_is_found() {
             world.block(None);
             let [up, down, up_walled, down_walled] = results[..] else { panic!("걸은 횟수가 다르다") };
             open_ways += usize::from(up.0);
+            streets += usize::from(up.0 && up.1);
             if up.0 && up_walled.0 {
                 missed.push(format!("{key} {name} 출구 {i} 올라가기"));
             }
@@ -519,6 +523,7 @@ fn a_blocked_way_is_found() {
         }
     }
     assert!(open_ways >= 3, "그냥 걸을 수 있는 길이 {open_ways}곳뿐이다");
+    assert!(streets > 0, "거리로 나가는 길을 하나도 보지 못했다");
     assert!(missed.is_empty(), "막았는데 지나간 길: {missed:#?}");
 }
 
