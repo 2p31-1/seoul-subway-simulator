@@ -1,5 +1,5 @@
 //! Underground stations of Line 9 (src/scene/nine-station.ts).
-use super::concourse::{Hall, flight, hall_rise, plan_hall};
+use super::concourse::{Hall, flight, hall_over, hall_rise, keep_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::korean_signs::{address, station_font};
 use super::nine_hall::{draw_hall, nine_hall};
@@ -206,15 +206,15 @@ fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> 
 fn pairs(st: &Platform) -> bool {
     matches!(st.siding.as_deref(), Some("outer" | "inner"))
 }
-/// The flights leading ahead go on to a ticket hall. Those behind end under
-/// their lid as before.
+/// The flights at both ends of the platform go on to one ticket hall.
 pub fn nine_concourse(c: &Course, st: &Platform, aprons: &[Apron], [f, y]: [f64; 2], [wall, far_wall]: [f64; 2]) -> Arc<Hall> {
     let code = address(&st.stop.code);
     let up = |p: &Apron| {
         let [x, width] = access_of(code, p, pairs(st));
         flight(st.d + 14., x, width, y - f)
     };
-    plan_hall(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect(), None, hall_rise("K9", &st.stop.code))
+    let hall = hall_over(c, st, f, y, wall, far_wall, aprons.iter().map(up).collect(), None, hall_rise("K9", &st.stop.code));
+    keep_hall(c, st, if WEB_LOOK { hall } else { hall.both_ways(st.d) })
 }
 
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
@@ -276,8 +276,7 @@ pub fn nine_station(
     let mut flights: Vec<_> = above.iter().flat_map(|hall| &hall.flights).collect();
     js::sort_by(&mut flights, |m, n| m.x - n.x);
     // Open over the flights that go on to the ticket hall.
-    let slab = |from: f64, to: f64, left: f64, right: f64| {
-        let [u, v] = above.map_or([z, z], |hall| hall.well);
+    let pierced = |from: f64, to: f64, left: f64, right: f64, [u, v]: [f64; 2]| {
         let p = js::min(to, js::max(from, u));
         let q = js::min(to, js::max(p, v));
         plate(from, p, left, right);
@@ -288,6 +287,12 @@ pub fn nine_station(
             x = flight.x + flight.width / 2. + 0.05;
         }
         plate(p, q, x, right);
+    };
+    let slab = |from: f64, to: f64, left: f64, right: f64| {
+        let well = above.map_or([z, z], |hall| hall.well);
+        let Some(rear) = above.and_then(|hall| hall.rear) else { return pierced(from, to, left, right, well) };
+        pierced(from, js::min(mid, to), left, right, rear);
+        pierced(js::max(mid, from), to, left, right, well);
     };
     // The ceiling height over a point, for whatever hangs from it.
     let over = |d: f64, x: f64| {
@@ -641,8 +646,9 @@ pub fn nine_station(
     // stands where they reach the ceiling. Rise, pitch and positions are estimated.
     let deep = 6.;
     // Length and height of the opening above a flight, and where its lid ends.
-    let opening = |dir: f64| match above {
-        Some(hall) if dir > 0. => [hall.well[1] - mid - 14., hall.y - 0.5, hall.well[0] - mid - 14.],
+    let beyond = |dir: f64| above.filter(|hall| dir > 0. || hall.rear.is_some());
+    let opening = |dir: f64| match beyond(dir) {
+        Some(hall) => [hall.well[1] - mid - 14., hall.y - 0.5, hall.well[0] - mid - 14.],
         _ => [8.9, y - 0.02, 8.9],
     };
     let flank = |x: f64, d: f64, dir: f64, width: f64, slope: f64| {
@@ -710,7 +716,7 @@ pub fn nine_station(
         let green = code == 936. || code == 938.;
         let along = |t: f64| d + dir * t;
         let split = code == 926. || code == 934.;
-        let on = above.filter(|_| dir > 0.).map(|hall| &hall.flights[0]);
+        let on = beyond(dir).map(|hall| &hall.flights[0]);
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.32, 0.17) };
         let angle = dir * js::atan(rise / run);
         let count = on.map_or(28., |flight| flight.count);
@@ -751,7 +757,7 @@ pub fn nine_station(
         board(along(-0.9), x, labels.exit, width, 0.2 * width);
     };
     let stair = |x: f64, d: f64, dir: f64, width: f64| {
-        let on = above.filter(|_| dir > 0.).map(|hall| &hall.flights[0]);
+        let on = beyond(dir).map(|hall| &hall.flights[0]);
         let [shaft, ..] = opening(dir);
         let (run, rise) = if on.is_some() { (0.292, 0.157) } else { (0.295, 0.158) };
         let count = on.map_or(30., |flight| flight.count);

@@ -95,6 +95,9 @@ pub struct Hall {
     /// A second opening behind the landing, over escalators that come up from
     /// the other side.
     pub moving: Option<[f64; 2]>,
+    /// The opening above the same flights again, turned round the middle of
+    /// the platform: these come up from its other half.
+    pub rear: Option<[f64; 2]>,
     pub mouths: [f64; 2],
     pub open: Option<Open>,
     /// The stairs climb outside the hall and end at doors in its back wall.
@@ -161,6 +164,23 @@ impl Hall {
         let mut holes: Vec<_> = self.flights.iter().map(side).collect();
         js::sort_by(&mut holes, |p, q| p[0] - q[0]);
         holes
+    }
+    /// The openings in the floor along the hall.
+    fn wells(&self) -> impl Iterator<Item = [f64; 2]> {
+        [self.well].into_iter().chain(self.moving).chain(self.rear)
+    }
+    /// Where the flights that lead up into it start.
+    pub fn feet(&self) -> impl Iterator<Item = f64> {
+        let back = self.rear.map(|rear| rear[0] + self.well[1]);
+        self.flights.iter().flat_map(move |f| [Some(f.d), back.map(|sum| sum - f.d)]).flatten()
+    }
+    /// The same flights lead up from the other half of the platform round
+    /// `middle` as well.
+    pub fn both_ways(mut self, middle: f64) -> Self {
+        let [from, to] = self.well.map(|d| 2. * middle - d);
+        self.rear = Some([to, from]);
+        self.a = to - BACK;
+        self
     }
     /// Where the higher part starts, clear of the signs over the gates.
     fn loft(&self) -> f64 {
@@ -285,6 +305,12 @@ pub struct Bank {
 pub fn plan_hall(
     c: &Course, st: &Platform, f: f64, ceiling: f64, left: f64, right: f64, flights: Vec<Flight>, bank: Option<Bank>, tall: Option<f64>,
 ) -> Arc<Hall> {
+    keep_hall(c, st, hall_over(c, st, f, ceiling, left, right, flights, bank, tall))
+}
+#[allow(clippy::too_many_arguments)]
+pub fn hall_over(
+    c: &Course, st: &Platform, f: f64, ceiling: f64, left: f64, right: f64, flights: Vec<Flight>, bank: Option<Bank>, tall: Option<f64>,
+) -> Hall {
     let Flight { d, count, .. } = flights[0];
     let moving = bank.map(|b| b.moving);
     let end = d + (count - 0.5) * TREAD;
@@ -299,7 +325,7 @@ pub fn plan_hall(
         || matches!(code.get(..2), Some("K9" | "Ke" | "Km" | "Kl"))
         || paint(code, id).is_some_and(|p| p.crown.is_some() || p.garden.is_some() || p.gallery.is_some() || p.atrium.is_some() || p.arch.is_some());
     let exits = (!whole).then(|| exit_count(c, st, &exit_numbers(c, st)));
-    let hall = Hall {
+    Hall {
         y: f + count * RISER,
         a: start - BACK,
         gate,
@@ -312,8 +338,7 @@ pub fn plan_hall(
         mouths: [mid - off, mid + off],
         tall,
         ..Hall::default()
-    };
-    keep_hall(c, st, hall)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -1661,7 +1686,7 @@ impl Upstairs {
         let hall = &*self.hall;
         build_hall(&b, &self.st, hall, &self.dress, &self.labels);
         let lamps = b.lamps.take().unwrap_or_default();
-        let wells = std::iter::once(hall.well).chain(hall.moving).filter(|_| !hall.doors);
+        let wells = hall.wells().filter(|_| !hall.doors);
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
         mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
@@ -1681,9 +1706,19 @@ impl Upstairs {
         model
     }
 }
+/// The middle of the aisle beside the openings between `left` and `right`
+/// that is nearest to `lane` of those at least a metre and a half wide, or of
+/// the widest.
+fn free_aisle(left: f64, right: f64, holes: &[[f64; 2]], lane: f64) -> f64 {
+    let edges: Vec<_> = [left].into_iter().chain(holes.iter().flatten().copied()).chain([right]).collect();
+    let gaps: Vec<_> = edges.chunks_exact(2).map(|e| (e[1] - e[0], (e[0] + e[1]) / 2.)).collect();
+    let near = |p: &&(f64, f64), q: &&(f64, f64)| js::abs(p.1 - lane).total_cmp(&js::abs(q.1 - lane));
+    let wide = gaps.iter().filter(|g| g.0 > 1.5).min_by(near);
+    wide.or_else(|| gaps.iter().max_by(|p, q| p.0.total_cmp(&q.0))).map_or(lane, |g| g.1)
+}
 /// Everything above the platform ceiling, apart from the stairs.
 pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: &Signs) {
-    let &Hall { y, a, z, gate, left, right, well: [w0, w1], mouths, moving, open, .. } = hall;
+    let &Hall { y, a, z, gate, left, right, well: [w0, w1], mouths, moving, rear, open, .. } = hall;
     let flights = &hall.flights;
     let finish = &dress.finish;
     let line = &b.course.line;
@@ -1735,12 +1770,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let shine = Sweep { lum: Some(&lit), ..Sweep::default() };
         b.sweep_with(stone, u, v, &[P(l, h), P(r, h)], slab, slabs, 3.2, shine);
     };
-    lay(a, w0, left, right, y);
+    match rear {
+        Some([r0, r1]) => {
+            lay(a, r0, left, right, y);
+            lay(r1, w0, left, right, y);
+        }
+        None => lay(a, w0, left, right, y),
+    }
     lay(landing, z, left, right, y);
     let mut wells = vec![];
     if !hall.doors {
-        wells.push([w0, w1]);
-        wells.extend(moving);
+        wells.extend(hall.wells());
     }
     for &[u, v] in &wells {
         let mut from = left;
@@ -1810,6 +1850,18 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 across(w1 + 2.4, w1 + 2.7, x, lane);
             }
         }
+    }
+    if let Some([r0, _]) = rear {
+        // Round the parapet of the flights behind, and on between both rows to
+        // the path from those ahead.
+        let aside = free_aisle(left, right, &holes, lane);
+        for &Flight { x, width, .. } in flights {
+            guide(Mat::BUMPS, r0 - 0.6, r0 - 0.3, x - width / 2., x + width / 2.);
+            guide(Mat::RIBS, r0 - 2.4, r0 - 0.6, x - 0.15, x + 0.15);
+            across(r0 - 2.7, r0 - 2.4, x, aside);
+        }
+        guide(Mat::RIBS, r0 - 2.4, w1 + 2.4, aside - 0.15, aside + 0.15);
+        across(w1 + 2.4, w1 + 2.7, aside, lane);
     }
     guide(Mat::RIBS, if moving.is_some() { w1 + 1.1 } else { w1 + 2.7 }, gate - 0.9, lane - 0.15, lane + 0.15);
     guide(Mat::RIBS, gate + 0.9, z - 3.3, lane - 0.15, lane + 0.15);
@@ -2088,7 +2140,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none()) {
         for &[l, r] in &holes {
             // People come out at `way`, where the parapet ends.
-            let (shut, way, out) = if i == 1 { (v, u, 1.) } else { (u, v, -1.) };
+            let (shut, way, out) = if i > 0 { (v, u, 1.) } else { (u, v, -1.) };
             for (x, s) in [(l, -1.), (r, 1.)] {
                 b.sweep(key, u, v, &[P(x, y - 0.55), P(x, y + 1.02), P(x + s * 0.12, y + 1.02), P(x + s * 0.12, y)], wall, pitch, 3.2);
                 let rail = [P(x + s * 0.03, y + 1.02), P(x + s * 0.03, y + 1.07), P(x + s * 0.09, y + 1.07), P(x + s * 0.09, y + 1.02)];
@@ -2152,6 +2204,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
         b.face(print.tracks, w1 + 0.566, x, y + 2.45, 3.2, 0.2, PI, WHITE, 0.);
+        if let Some([r0, _]) = rear {
+            hang(r0 - 0.5, x, y + 2.45, 3.2, 0.3, None, Some(print.out));
+            b.face(print.tracks, r0 - 0.566, x, y + 2.45, 3.2, 0.2, 0., WHITE, 0.);
+        }
     }
     for x in mouths {
         hang(z - 1.6, x, y + 2.5, 2.7, 0.253, Some(print.out), None);
@@ -2582,7 +2638,8 @@ fn columns(
                 }
                 // None stands in the way of the stairs, where islands lie off the middle.
                 let blocks = |f: &Flight| js::abs(x - f.x) < f.width / 2. + r + 0.3;
-                if d > w0 - r - 0.2 && d < landing + 1.5 && hall.flights.iter().any(blocks) {
+                let behind = hall.rear.is_some_and(|[r0, r1]| d > r0 - 1.5 && d < r1 + r + 0.2);
+                if (behind || d > w0 - r - 0.2 && d < landing + 1.5) && hall.flights.iter().any(blocks) {
                     continue;
                 }
                 let part = |key: Mat, at: f64, tall: f64, grow: f64, color: u32| {
@@ -2810,15 +2867,17 @@ pub fn build_shaft(b: &Batch, hall: &Hall, wall: u32, finish: &Finish, ceiling: 
         let l = x - width / 2. - 0.11;
         let r = x + width / 2. + 0.11;
         let low = hall.y - 0.52;
-        for side in [l, r] {
-            b.sweep(key, w0, end, &[P(side, low), P3(side, top, 0.8)], wall, pitch, 3.2);
-        }
-        for d in [w0, end] {
-            Sheets(b).draw(key, d, l, r, low, top, wall, pitch);
-        }
-        b.sweep(CEILING, w0, end, &[P(l, top), P(r, top)], ceiling, CEILING_PITCH, 3.2);
-        for d in js::upto(w0 + 1.5, end, 2.6) {
-            b.box_(Mat::LAMP, d, x, top - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
+        for [u, v] in [[w0, end]].into_iter().chain(hall.rear.map(|[r0, r1]| [r0 - 2.4, r1])) {
+            for side in [l, r] {
+                b.sweep(key, u, v, &[P(side, low), P3(side, top, 0.8)], wall, pitch, 3.2);
+            }
+            for d in [u, v] {
+                Sheets(b).draw(key, d, l, r, low, top, wall, pitch);
+            }
+            b.sweep(CEILING, u, v, &[P(l, top), P(r, top)], ceiling, CEILING_PITCH, 3.2);
+            for d in js::upto(u + 1.5, v, 2.6) {
+                b.box_(Mat::LAMP, d, x, top - 0.03, 1.2, 0.03, 0.2, 0xe8f0ff);
+            }
         }
     }
 }
