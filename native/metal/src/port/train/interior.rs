@@ -4,6 +4,7 @@ use crate::js;
 use crate::train::airport_interior::airport_interior;
 use crate::train::automated::open_end;
 use crate::train::cushion_data::{BACK as BACK_CUSHION, PAN as PAN_CUSHION};
+use crate::train::express_interior::express_interior;
 use crate::train::fleet::TrainSpec;
 use crate::train::gangway::{glazed_end, open_gangway, walk_through};
 use crate::train::geometry::*;
@@ -576,6 +577,9 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let compact = light_rail_profile(&*f.code);
     let deck = compact.map(|v| v.deck).unwrap_or(f.deck);
     m.sheet(VINYL, deck, &floor, -w, front, w, back, None);
+    if f.code == "KeX" {
+        return express_interior(m, f, g, cab);
+    }
     let plan = saloon_profile(f);
     if m.distant {
         let moulded = plan.map(|v| v.trim) == Some(Trim::Bucket) || plan.map(|v| v.trim) == Some(Trim::Moulded);

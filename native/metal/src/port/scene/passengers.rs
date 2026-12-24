@@ -40,6 +40,7 @@ use crate::material::Surfaces;
 use crate::model::{ModelId, SceneSink};
 use crate::simulation::ARRIVAL_WINDOW;
 use crate::train::airport_interior::AIRPORT_BENCH;
+use crate::train::express_interior::{PLACES, ROWS, row};
 use crate::train::line5::line_five_bench;
 use crate::train::saloon_profile::{
     SeatKind, has_long_bench, light_rail_profile, moulded_seat, saloon_profile, seat_kind,
@@ -137,10 +138,15 @@ fn in_talk(seated: &[SeatedRider], crowd: u32) -> HashMap<u32, f64> {
     let mut rest = &list[..];
     while let [a, b, ..] = rest {
         let close = a.side == b.side && b.z - a.z < 0.6 && senior(&a.rider) == senior(&b.rider);
+        // Where the second one is from the first, 1 for the left.
+        let to = match (a.row, b.row) {
+            (Some([x, end]), Some([next, _])) => ((next - x) * end).signum(),
+            _ => a.side,
+        };
         let talk = close && look::Dice::new((a.rider.who + crowd) as u64 ^ 0x7a1c).next() < 0.13;
         if talk {
-            out.insert(a.rider.who, a.side);
-            out.insert(b.rider.who, -b.side);
+            out.insert(a.rider.who, to);
+            out.insert(b.rider.who, -to);
         }
         rest = &rest[if talk { 2 } else { 1 }..];
     }
@@ -350,14 +356,19 @@ impl Passengers {
         };
         let crowd = std::cell::RefCell::new(&mut self.crowd);
         let known = |r: &Rider| crowd.borrow_mut().person(r.who, senior(r), t.doors.len());
-        let bench = |side: f64| side * (t.width / 2. - BENCH);
+        // Across the car, and which way somebody there faces.
+        let place_of = |r: &SeatedRider| match r.row {
+            Some([x, end]) => (x, if end > 0. { 0. } else { PI }),
+            None => (r.side * (t.width / 2. - BENCH), -r.side * PI / 2.),
+        };
         let mut sit = |l: &Look, r: &SeatedRider| {
             let lap = l.bag.is_some();
             let pose = match self.talking.get(&r.rider.who) {
                 Some(to) => act::chatting(&Look { habit: Habit::Idle, ..l.clone() }, now, lap, *to),
                 None => act::seated(l, now, lap),
             };
-            carry(l, &pose, [bench(r.side), t.floor, r.z], -r.side * PI / 2., 0.62, lap);
+            let (x, yaw) = place_of(r);
+            carry(l, &pose, [x, t.floor, r.z], yaw, 0.62, lap);
         };
         let sign = c.door_side(st);
         let access = platform_exits(c, st);
@@ -403,9 +414,10 @@ impl Passengers {
                         continue;
                     }
                     let body = &t.cars[coach];
-                    let facing = body.yaw - r.side * PI / 2.;
+                    let (seat, yaw) = place_of(&r);
+                    let facing = body.yaw + yaw;
                     if age < q.rise {
-                        let at = body.to_world(bench(r.side), t.floor, r.z);
+                        let at = body.to_world(seat, t.floor, r.z);
                         street.put(&l, &act::rising(&l, now, age / q.rise), at, facing, 0.48);
                         continue;
                     }
@@ -426,11 +438,14 @@ impl Passengers {
                         continue;
                     }
                     let trip = street.trip(r.rider.who, || {
-                        let aisle = r.side * 0.2;
+                        let aisle = r.side * if r.row.is_some() { 0.1 } else { 0.2 };
+                        // Up from the seat, straight ahead.
+                        let up = [seat + yaw.sin() * act::RISE, r.z + yaw.cos() * act::RISE];
                         let near = dz - (dz - r.z).clamp(-0.4, 0.4);
                         let mut points = vec![
-                            body.to_world(bench(r.side) - r.side * act::RISE, t.floor, r.z),
-                            body.to_world(aisle, t.floor, r.z + (dz - r.z).clamp(-0.5, 0.5)),
+                            body.to_world(up[0], t.floor, up[1]),
+                            // Between the rows there is only one way out.
+                            body.to_world(aisle, t.floor, if r.row.is_some() { up[1] } else { r.z + (dz - r.z).clamp(-0.5, 0.5) }),
                         ];
                         if (dz - r.z).abs() > 0.9 {
                             points.push(body.to_world(aisle, t.floor, near));
@@ -587,6 +602,35 @@ fn leave(
     make(way, act::step(l))
 }
 
+/// Everyone in the pairs of seats of the airport express.
+fn row_riders(car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
+    let turned = if rear { -1. } else { 1. };
+    let mut next = seat_plan(car as f64, density, PLACES.len() as f64, 4. * ROWS as f64, None);
+    let mut who = car as u32 * 200;
+    let mut seated = vec![];
+    for side in [-1., 1.] {
+        for end in [-1., 1.] {
+            for k in 0..ROWS {
+                for x in PLACES {
+                    who += 1;
+                    let Some(person) = next.next(true) else { continue };
+                    // There are no seats kept for the old, who sit among the others.
+                    let old = who % 7 == 3;
+                    let id = person.style as usize % if old { 2 } else { 8 } + if old { 8 } else { 0 };
+                    let height = person.height * if old { 0.976 } else { 1. };
+                    seated.push(SeatedRider {
+                        rider: Rider { id, height, who },
+                        side: turned * side,
+                        z: turned * row(end, k),
+                        row: Some([turned * side * x, turned * end]),
+                    });
+                }
+            }
+        }
+    }
+    seated
+}
+
 /// Everyone on a seat of the car, in the order the seats are visited.
 fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) -> Vec<SeatedRider> {
     let spec = &s.course.line.train;
@@ -600,6 +644,9 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
             .map(|p| (p.count, p.pitch))
             .or_else(|| light_rail_profile(code).map(|p| (p.count, p.pitch)))
     };
+    if code == "KeX" {
+        return row_riders(car, rear, density);
+    }
     // Leave a gap at the player's seat and at the vertical handrails.
     let orientation = if rear { -1. } else { 1. };
     let seats = bench.map_or(6., |b| b.0);
@@ -617,7 +664,9 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
         rider: Rider { id: 8 + person.style as usize % 2, height: person.height * 0.976, who },
         side: orientation * side,
         z: orientation * z,
+        row: None,
     };
+
     for sign in [-1., 1.] {
         for j in 1..t.doors.len() {
             let edge = spec.door_width * 0.5 + 0.088;
@@ -654,6 +703,7 @@ fn seat_riders(t: &Coaches, s: &Motion, car: usize, rear: bool, density: f64) ->
                     rider: Rider { id, height: occupant.height, who },
                     side: orientation * sign,
                     z: orientation * z,
+                    row: None,
                 });
             }
         }

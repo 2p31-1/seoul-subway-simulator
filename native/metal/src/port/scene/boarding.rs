@@ -19,6 +19,9 @@ pub struct SeatedRider {
     pub rider: Rider,
     pub side: f64,
     pub z: f64,
+    /// Across the car, and the end of it that the seat faces, for seats in rows.
+    /// The others are along the walls.
+    pub row: Option<[f64; 2]>,
 }
 
 /// One seated rider's way off at the terminal.
@@ -426,7 +429,7 @@ pub(super) mod tests {
     fn queue(_: usize, row: &Value) -> Value {
         let seat = |s: &Value| {
             let s = s.nums();
-            SeatedRider { rider: Rider { id: s[0] as usize, height: s[1], who: 0 }, side: s[2], z: s[3] }
+            SeatedRider { rider: Rider { id: s[0] as usize, height: s[1], who: 0 }, side: s[2], z: s[3], row: None }
         };
         let seats: Vec<_> = row["seats"].list().iter().map(seat).collect();
         let list = terminal_queue(&seats, &row["doors"].nums());

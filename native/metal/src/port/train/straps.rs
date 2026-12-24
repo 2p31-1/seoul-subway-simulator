@@ -22,8 +22,8 @@ pub struct Strap {
 /// The middle of the bar at the foot of every loop, in the space of a car
 /// whose cab, if any, is ahead.
 pub fn straps(f: &TrainSpec, g: &CarSpace) -> Vec<[f64; 3]> {
-    // Loops of another make.
-    if f.code == "Ke" {
+    // Loops of another make, and none at all between the seats of the express.
+    if f.code == "Ke" || f.code == "KeX" {
         return vec![];
     }
     let Some(plan) = saloon_profile(f) else { return plain_straps(f, g) };

@@ -968,7 +968,7 @@ if len > 0.42 {
 m.box_(RAIL, rgb(0xb9bfc0), [i - side * 0.002, b + 0.054, mid], [0.014, 0.108, len]);
 m.box_(RUBBER, rgb(0x635f5d), [i - side * 0.012, b + 0.011, mid], [0.012, 0.018, len]);
 }
-if width > 0.4 && f.code != "Ko" {
+if width > 0.4 && f.code != "Ko" && !(express && !end) {
 m.box_(RAIL, rgb(0xd5dbdb), [i - side * 0.008, wy - 0.482, mid], [0.039, 0.025, width + 0.057]);
 if m.detailed {
 if !end && cabin.is_none() && f.code != "K5" {
