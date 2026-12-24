@@ -1428,7 +1428,11 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    make_departure(db, key, index, dir, booking, vehicle, on_lanes(key))
+    let (plan, mut tracks) = make_departure(db, key, index, dir, booking, vehicle, on_lanes(key));
+    if key == "K6" && dir == 1. && on_lanes(key) {
+        tracks.get_mut(key).expect("no K6")[0] = Arc::new(super::eungam::entered(db));
+    }
+    (plan, tracks)
 }
 /// The local trains of a line as the others that share its rails see them.
 pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
