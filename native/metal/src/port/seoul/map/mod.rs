@@ -149,7 +149,7 @@ pub fn uneven(key: &str) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    c.line.code == "K4" && on("K4") && south::own_decks(c, d)
+    on(&c.line.code) && south::own_decks(c, d)
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {

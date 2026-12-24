@@ -277,7 +277,12 @@ pub fn fit_rise(c: &Course, d: f64) -> f64 {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳. 상판 둘의 끝이 닿지 않는 간격부터다.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    apart_at(c, d).is_some_and(|(p, _)| p.code == "443") && gap_at(c, d) > 7.
+    match &*c.line.code {
+        "K4" => apart_at(c, d).is_some_and(|(p, _)| p.code == "443") && gap_at(c, d) > 7.,
+        // 한대앞의 사리 쪽에서는 벌어진 두 선로 사이로 4호선이 고가로 올라간다.
+        "Kd" => c.stations.iter().find(|s| s.stop.name == "한대앞").is_some_and(|s| (-1200. ..-360.).contains(&((d - s.d) * c.dir))) && gap_at(c, d) > 7.,
+        _ => false,
+    }
 }
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
