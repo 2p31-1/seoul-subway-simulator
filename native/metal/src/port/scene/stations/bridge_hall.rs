@@ -27,12 +27,12 @@ fn built(c: &Course, st: &Platform) -> bool {
         "Kc" | "KcS" => matches!(
             id,
             "K335" | "K330" | "K329" | "K328" | "K327" | "K326" | "K325" | "K324" | "K323" | "K322" | "K321" | "K320" | "K319" | "K317" | "K316"
-                | "K118" | "K122" | "K124" | "K126" | "K130" | "K133" | "K135" | "K136" | "K137" | "K138"
+                | "K117" | "K118" | "K122" | "K124" | "K126" | "K130" | "K133" | "K135" | "K136" | "K137" | "K138"
         ),
         // The Seohae line shares the four buildings from Ilsan to Goksan.
         "Ki" => matches!(id, "S07" | "S08" | "S09" | "S10"),
         "K4" | "K4S" => matches!(id, "445" | "453" | "456"),
-        line if line.starts_with("Kf") => matches!(id, "P126" | "P122" | "P140" | "K118"),
+        line if line.starts_with("Kf") => matches!(id, "P126" | "P122" | "P140" | "K117" | "K118"),
         line if line.starts_with("Kd") => matches!(id, "K255" | "K258"),
         _ => false,
     }
