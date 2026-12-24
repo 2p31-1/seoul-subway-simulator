@@ -3054,23 +3054,29 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
     let covered = covered_cheongdam(c, mid);
     let dongjak = code == "K4";
     let jamsil = code == "K2" && c.frame(mid).x > 0.;
-    let gap = gap_at(c, mid);
+    // 지도의 간격은 토막 안에서도 바뀐다. 상판과 난간이 거리마다 그 간격을 따른다.
+    let own = gap_at(c, mid);
+    let gap = |d: f64| if crate::seoul::map::on(&c.line.code) { gap_at(c, d) } else { own };
+    let centre = |d: f64| gap(d) / 2.;
+    let half = own / 2.;
     let blue = if dongjak { 0x426f90 } else { 0x696d69 };
     let edge = 2.61;
-    b.sweep(
+    b.sweep_with(
         Mat::CEMENT,
         a,
         z,
-        &[P(-edge, -1.71), P(-edge, -0.43), P(gap + edge, -0.43), P(gap + edge, -1.71)],
+        &[P(-half - edge, -1.71), P(-half - edge, -0.43), P(half + edge, -0.43), P(half + edge, -1.71)],
         if covered { 0x676763 } else { 0x90887c },
         2.5,
         3.2,
+        Sweep { shift: Some(&centre), stretch: Some(&|d| (centre(d) + edge) / (half + edge)), ..Sweep::default() },
     );
     for side in [-1., 1.] {
-        let track = if side < 0. { 0. } else { gap };
-        let x = track + side * edge;
+        let track = |d: f64| if side < 0. { 0. } else { gap(d) };
+        let along = || Sweep { shift: Some(&track), ..Sweep::default() };
+        let x = side * edge;
         let walk = x - side * 0.42;
-        b.sweep(
+        b.sweep_with(
             Mat::CEMENT,
             a,
             z,
@@ -3078,9 +3084,10 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             if covered { 0x75746d } else { 0xada9a2 },
             1.4,
             3.2,
+            along(),
         );
-        interval(a, z, 1.6, &mut |d, _| b.box_(Mat::RUBBER, d, walk, 0.058, 0.81, 0.01, 0.025, 0x403d32), 0.);
-        let acoustic = !jamsil && dangsan_wall(b, a, z, side, &|_| track);
+        interval(a, z, 1.6, &mut |d, _| b.box_(Mat::RUBBER, d, track(d) + walk, 0.058, 0.81, 0.01, 0.025, 0x403d32), 0.);
+        let acoustic = !jamsil && dangsan_wall(b, a, z, side, &track);
         let open = if code != "K2" || acoustic {
             None
         } else if !jamsil {
@@ -3097,7 +3104,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             None if dongjak => 0.44,
             None => 0.82,
         };
-        b.sweep(
+        b.sweep_with(
             Mat::PAINT,
             a,
             z,
@@ -3105,12 +3112,13 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
             open.map_or(blue, |rail| rail.color),
             1.37,
             3.2,
+            along(),
         );
         if let Some(rail) = open {
-            pickets(b, a, z, x, rail);
+            pickets(b, a, z, &|d| track(d) + x, rail);
         }
         for y in if acoustic || open.is_some() { vec![] } else { vec![sidewall + 0.1, sidewall + 0.36] } {
-            b.sweep(
+            b.sweep_with(
                 Mat::STEEL,
                 a,
                 z,
@@ -3118,16 +3126,17 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
                 0x848c8b,
                 1.,
                 3.2,
+                along(),
             );
         }
         if !acoustic && open.is_none() {
-            interval(a, z, 2.56, &mut |d, _| b.box_(Mat::STEEL, d, x, sidewall + 0.18, 0.067, 0.44, 0.065, 0x6f7a7b), 0.);
+            interval(a, z, 2.56, &mut |d, _| b.box_(Mat::STEEL, d, track(d) + x, sidewall + 0.18, 0.067, 0.44, 0.065, 0x6f7a7b), 0.);
         }
         if covered {
             for i in (0..4).map(f64::from) {
                 let q = x - 0.15 * side;
                 let y = 0.18 + i * 0.089;
-                b.sweep(
+                b.sweep_with(
                     Mat::RUBBER,
                     a,
                     z,
@@ -3135,12 +3144,13 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
                     0x303534,
                     1.,
                     3.2,
+                    along(),
                 );
             }
         }
         for rail in [-1., 1.] {
-            let u = track + rail * 0.498;
-            b.sweep(
+            let u = rail * 0.498;
+            b.sweep_with(
                 Mat::GRIME,
                 a,
                 z,
@@ -3148,10 +3158,11 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
                 0x714835,
                 0.81,
                 2.4,
+                along(),
             );
         }
     }
-    supports(a, z, |d, _| support(b, d, &[0., gap], -2.47, gap + 2.47));
+    supports(a, z, |d, _| support(b, d, &[0., gap(d)], -2.47, gap(d) + 2.47));
 }
 
 #[cfg(test)]

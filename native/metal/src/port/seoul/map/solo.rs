@@ -4,6 +4,7 @@ use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::bridges::spans;
+use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
 use crate::seoul::network::SINJEONG_DIVE;
@@ -81,14 +82,27 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if c.line.code == "K2S" && leaving(c) {
         return spread_at(c, d).map(|s| s[0]).filter(|gap| *gap > 0.).unwrap_or(own);
     }
-    let loose = if c.line.code == "K3" { off_bridge(c, d) } else { 1. };
-    if loose == 0. { own } else { mix(own, mapped_spread(c, d, own), loose) }
+    let mapped = mapped_spread(c, d, own);
+    match c.line.code.as_str() {
+        // OSM의 두 선은 다리 위에서 3.84~4.53 m로 흔들린다. 그 가운데 값이다.
+        "K3" => mix(4.19, mapped, off_bridge(c, d)),
+        // 3.72~4.32 m로 흔들린다. 다리의 벽과 보는 3.86 m에 맞추어 지었다.
+        "K7" => mix(own, mapped, off_bridge(c, d)),
+        _ => mapped,
+    }
 }
-/// 동호대교 위에서 0, 다리를 벗어나 60 m에서 1. 다리의 상판과 트러스는 두 선로가 나란한
-/// 것으로 지었다. OSM의 두 선은 다리 위에서 3.8~4.4 m로 흔들리지만 그린 이의 오차로 본다.
+/// 한강 다리 위에서 0, 벗어나면 1. 상판과 트러스는 두 선로가 나란한 것으로 지었고, OSM의 두
+/// 선이 다리 위에서 흔들리는 것은 그린 이의 오차로 본다. 승강장의 간격은 끝까지 같아야 하므로,
+/// 승강장이 다리에 가까우면 그 사이에서만 옮기고, 붙어 있으면(자양) 승강장 끝부터 다리 위에서 옮긴다.
 fn off_bridge(c: &Course, d: f64) -> f64 {
-    let out = spans(c).iter().map(|s| (s.a - d).max(d - s.b)).fold(f64::INFINITY, f64::min);
-    smoothstep(0., 60., out)
+    const EASE: f64 = 60.;
+    let side = |edge: f64, out: f64| {
+        let s = c.nearest(edge);
+        let room = (edge - s.d).abs() - platform_reach(c, s, edge - s.d) - 1.;
+        let (from, ease) = if room < 30. { (room - EASE, EASE) } else { (0., room.min(EASE)) };
+        smoothstep(from, from + ease, out)
+    };
+    spans(c).iter().map(|s| side(s.a, s.a - d).max(side(s.b, d - s.b))).fold(1., f64::min)
 }
 /// 지상에서 가운데 두 본선이 곧고 바깥의 대피선이 갈라지는 역. OSM에서 쟀다.
 struct Refuge {
