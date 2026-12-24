@@ -170,13 +170,14 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K4", "432") => (6.4, vec![strip(1.2, 2., 0., 0.4, 0xa3bba8),strip(2.4, 2.8, 0., 1.2, 0xa3bba8),strip(1.6, 2.4, 2.4, 2.8, 0xa3bba8),strip(3.2, 3.6, 2., 3.2, 0xa3bba8),strip(2.4, 3.2, 4., 4.4, 0xa3bba8),strip(1.2, 1.6, 4.4, 5.6, 0xa3bba8)]),
         // Mia: a dark band beside the yellow studs that steps inwards and breaks off.
         ("K4", "415") => (6.4, vec![strip(1.15, 1.5, 0., 2.4, 0x55565a),strip(1.35, 1.7, 2.4, 2.8, 0x55565a),strip(1.55, 1.9, 2.8, 5.2, 0x55565a)]),
-        ("K4", "434") => (3.2, vec![strip(1.6, 2.4, 0., 1.2, 0x8b8a88),strip(2.8, 3.6, 1.6, 2.8, 0x8b8a88)]),
+        // Namtaeryeong: dark open squares one behind the other (24707).
+        ("K4", "434") => (4.8, vec![strip(1.6, 3.6, 0., 0.8, 0x777674),strip(2.8, 3.6, 0.8, 2.4, 0x777674),strip(1.6, 3.6, 2.4, 3.2, 0x777674)]),
         // Seoul Grand Park: pale rings side by side along the columns (#30032).
         ("K4", "437") => {
             let rings = Rings { u: 4.2, r: 1.5, w: 0.34, color: 0xcbbba9 };
             return Some(Pattern { period: 3.1, rings: Some(rings), ..Pattern::default() });
         }
-        ("K4", "435") => (4.8, chequer(0x7f8182)),
+        ("K4", "435") => (4.8, chequer(0x70736e)),
         ("K4", "442") => (4.8, vec![strip(2.8, 3., 0., 4.8, 0x7d7e80),strip(1.1, 2.8, 0., 0.2, 0x7d7e80),strip(3., 5.7, 0., 0.2, 0x7d7e80)]),
         ("K4", "425") => (0., vec![strip(2.3, 2.7, 0., 0., 0x7d7d7c)]),
         // Seoul Station: a dark line along pale slabs, as renewed by 2018.
