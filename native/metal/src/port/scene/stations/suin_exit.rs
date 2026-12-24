@@ -2,7 +2,7 @@
 use crate::geom::*;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::exit_shape::{Board, panes, prism};
+use crate::scene::exit_shape::{Board, frame_roof, panes, prism};
 use crate::scene::geometry::Batch;
 use crate::scene::stations::exit_form::{PANE, Site, stone_posts};
 use crate::scene::subway_entrances::Entrance;
@@ -35,6 +35,7 @@ pub fn suin(e: &Entrance) -> bool {
             | "가천대"
             | "구성"
             | "상갈"
+            | "정자"
     )
 }
 /// Board of the exits under glass.
@@ -44,17 +45,18 @@ pub fn glass_board(e: &Entrance) -> Option<Board> {
     }
     let front = -e.length / 2.;
     // On the edge of the roof (2033, 23945), small below the second beam (3742,
-    // 30461), or across the mouth (2548, 25725).
+    // 30461 and 41711), or across the mouth (2548, 25725).
     let (h, v, width) = match e.station {
         "오리" | "이매" => (3.06, front - 0.1, js::min(e.width * 0.92, 2.9)),
         "가천대" | "태평" => (2.36, front + 1.3, 1.5),
+        "정자" => (2.4, front + 0.8, e.width * 0.62),
         _ => (2.5, front + 0.12, js::min(e.width * 0.9, 2.9)),
     };
     Some(Board { h, v, width, height: width / 8., size: [512., 64.], back: true, blue: true })
 }
 /// What stands before the mouth: engraved posts and the raised glass.
 pub fn front_parts(b: &Batch, e: &Entrance, s: &Site) {
-    if matches!(e.station, "상갈" | "이매" | "태평" | "가천대") {
+    if matches!(e.station, "상갈" | "이매" | "태평" | "가천대" | "정자") {
         stone_posts(b, e, s);
     }
     if matches!(e.station, "상갈" | "구성") {
@@ -111,6 +113,81 @@ pub fn sheet(b: &Batch, e: &Entrance, s: &Site) {
             let h = under(v + 0.4);
             if h > 1.9 {
                 b.rod(Mat::LAMP, (s.point)(q, under(v) - 0.012, v), (s.point)(q, h - 0.012, v + 0.4), 0.05, 0xf3f4e6, 0.02);
+            }
+        }
+    }
+}
+
+/// Panelled gates of the Suin and Bundang sections.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Panel {
+    /// The lintel leans out over the steps, glass slopes down behind it
+    /// (4627, 19067, 20085 and 25050).
+    Visor,
+    /// Solid roof with the name on the edge of the lintel (4615, 30117, 4612).
+    Lintel,
+}
+pub fn panel(e: &Entrance) -> Option<Panel> {
+    match e.station {
+        "신갈" | "보정" => Some(Panel::Visor),
+        "인하대" | "숭의" | "신포" => Some(Panel::Lintel),
+        _ => None,
+    }
+}
+pub fn panel_board(e: &Entrance, kind: Panel) -> Board {
+    let front = -e.length / 2.;
+    let (h, v, width, height) = match kind {
+        Panel::Visor => (2.36, front + 0.3, e.width * 0.72, 0.34),
+        Panel::Lintel => (2.93, front - 0.17, e.width * 0.86, 0.44),
+    };
+    Board { h, v, width, height, size: [512., 64.], back: true, blue: true }
+}
+pub fn panel_gate(b: &Batch, e: &Entrance, s: &Site, kind: Panel) {
+    let u = e.width / 2.;
+    let (front, back) = (-e.length / 2., e.length / 2.);
+    let rect = |a: f64, z: f64, v: [f64; 2], h: f64| [[a, h, v[0]], [z, h, v[0]], [z, h, v[1]], [a, h, v[1]]];
+    let color = match (kind, e.station) {
+        (Panel::Visor, _) => 0xb5a797,
+        (_, "신포") => 0xa3a7ab,
+        _ => 0xb7b3af,
+    };
+    let lean = js::min(0.4, e.apron[2]);
+    // Piers lean out towards the street; those of Sinpo stand straight (4612).
+    let step = if e.station == "신포" { 0. } else { lean };
+    for side in [-1., 1.] {
+        let (a, z) = (side * (u + 0.1), side * (u - 0.4));
+        let (a, z) = (js::min(a, z), js::max(a, z));
+        let low = rect(a, z, [front + 0.25, front + 1.05], 0.02);
+        prism(b, s, Mat::PAINT, low, rect(a, z, [front + 0.25 - step, front + 1.05 - step * 0.6], 2.62), color);
+        for h in [0.9, 1.75] {
+            let v = front + 0.245 - step * h / 2.62;
+            (s.block)(Mat::STEEL, (a + z) / 2., h, v, z - a, 0.02, 0.012, 0x8d8882);
+        }
+    }
+    match kind {
+        Panel::Visor => {
+            let tip = front - js::min(1., e.apron[2]);
+            let low = rect(-u - 0.1, u + 0.1, [front - lean, front + 0.5], 2.56);
+            prism(b, s, Mat::PAINT, low, rect(-u - 0.1, u + 0.1, [tip, tip + 0.3], 3.62), color);
+            let at = |q: f64, k: f64| (s.point)(q, 2.56 + 1.06 * k, front - lean + (tip - front + lean) * k - 0.006);
+            let n = js::round(e.width / 1.1);
+            for i in js::range(1., n) {
+                let q = (u + 0.1) * (2. * i / n - 1.);
+                b.rod(Mat::STEEL, at(q, 0.), at(q, 1.), 0.007, 0x8d8175, 0.);
+            }
+            let fall = |v: f64| 2.9 - 1.5 * js::pow(js::max(0., (v - front - 0.5) / (back - front - 0.5)), 1.3);
+            frame_roof(b, e, s, &fall, front + 0.5, 0xc9c6bf);
+        }
+        Panel::Lintel => {
+            let v = [front + 0.25 - step - 0.02, back];
+            prism(b, s, Mat::PAINT, rect(-u - 0.1, u + 0.1, v, 2.62), rect(-u - 0.1, u + 0.1, v, 3.16), color);
+            for side in [-1., 1.] {
+                panes(b, s, side * (u - 0.13), front + 1., back, &|_| 2.62, 0x9da2a5);
+            }
+            for v in [front + 1.6, front + 3.6, front + 5.6] {
+                for side in [-1., 1.] {
+                    (s.block)(Mat::LAMP, side * u * 0.55, 2.6, v, 0.36, 0.03, 0.36, 0xf3f4e6);
+                }
             }
         }
     }

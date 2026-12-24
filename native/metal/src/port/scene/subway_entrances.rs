@@ -3,6 +3,7 @@ use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood
 use super::geometry::Batch;
 use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
+use super::stations::chowol_hall::chowol_hall;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
@@ -105,6 +106,9 @@ pub fn has_entrance(tile: Tile) -> bool {
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
+        if e.station == "초월" {
+            chowol_hall(b, land);
+        }
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
         let Some([low, high]) = entrance_levels(land, e) else { continue };
         let (s, c) = js::sin_cos(yaw);

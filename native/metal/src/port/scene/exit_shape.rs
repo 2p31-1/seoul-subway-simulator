@@ -4,7 +4,7 @@ use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::gurae_ring::{REACH, RING_V};
 use super::stations::nine_exits::{Single, single_exit};
 use super::stations::pipe_gate::{pipe_board, pipe_exit, pipes};
-use super::stations::suin_exit::{PANEL, RIM, TOP, glass_board, suin};
+use super::stations::suin_exit::{PANEL, RIM, TOP, glass_board, panel, panel_board, panel_gate, suin};
 use super::subway_entrances::Entrance;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -154,12 +154,15 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
     let plate = |h: f64, v: f64, width: f64, height: f64| Board { h, v, width, height, size: [512., 64.], back: true, blue: false };
     Some(match shape {
         // Stations of the Suin-Bundang Line hang a long blue one (4552, 23950, 47062).
+        // At Omokcheon it lies on the front edge of the roof (42803, 42871).
+        Shape::Portal if e.station == "오목천" => Board { blue: true, ..plate(3.02, front - nose(e, 0.8) - 0.03, w * 0.88, 0.4) },
         Shape::Portal if suin(e) => Board { blue: true, ..plate(2.46, front + 0.36, js::min(w * 0.76, 2.9), 0.32) },
         Shape::Portal => Board { size: [104., 124.], ..plate(2.38, front + 0.34, 0.52, 0.62) },
         Shape::Wedge => Board { back: false, ..plate(3.03, front - js::min(0.35, nose(e, 0.35)) - 0.075, w - 0.3, 0.29) },
         // Hung from the canopy before the doors of the dome.
         _ if hoops(e) == Some(Hoop::Dome) => Board { blue: true, ..plate(2.62, front - 1.9, 2.4, 0.3) },
         Shape::Gate if pipes(e).is_some() => pipe_board(e),
+        Shape::Gate if panel(e).is_some() => return panel(e).map(|kind| panel_board(e, kind)),
         // The Seohae Line hangs a blue one under the lintel (3295, 3290, 19341).
         Shape::Gate if exit_shape(e).pole == Some(Totem::Blue) => Board { blue: true, ..plate(2.42, front + 0.42, w * 0.8, 0.32) },
         // A small one hangs below the copper roof, the other two have their pillar.
@@ -352,6 +355,9 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
     }
     if let Some(kind) = pipes(e) {
         return pipe_exit(b, e, s, kind);
+    }
+    if let Some(kind) = panel(e) {
+        return panel_gate(b, e, s, kind);
     }
     let pole = exit_shape(e).pole;
     let (w, l) = (e.width, e.length);

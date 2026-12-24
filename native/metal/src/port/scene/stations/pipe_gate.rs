@@ -30,15 +30,7 @@ pub fn pipes(e: &Entrance) -> Option<Pipes> {
 }
 pub fn pipe_board(e: &Entrance) -> Board {
     let width = js::min(e.width * 0.72, 2.6);
-    Board {
-        h: NAME,
-        v: -e.length / 2. + 0.1,
-        width,
-        height: width / 8.,
-        size: [512., 64.],
-        back: true,
-        blue: false,
-    }
+    Board { h: NAME, v: -e.length / 2. + 0.1, width, height: width / 8., size: [512., 64.], back: true, blue: false }
 }
 pub fn pipe_exit(b: &Batch, e: &Entrance, s: &Site, kind: Pipes) {
     // Green laminated glass, clearly coloured on every photograph.
@@ -84,21 +76,11 @@ fn pipe_gate(b: &Batch, e: &Entrance, s: &Site) {
         prism(b, s, Mat::PAINT, ring(0., 0.012), ring(0.998, 0.012), 0x7f8587);
         for i in 0..5 {
             let i = i as f64;
-            prism(
-                b,
-                s,
-                Mat::PAINT,
-                ring(i / 5. + 0.003, 0.),
-                ring((i + 1.) / 5. - 0.003, 0.),
-                0xd3d7d8,
-            );
+            prism(b, s, Mat::PAINT, ring(i / 5. + 0.003, 0.), ring((i + 1.) / 5. - 0.003, 0.), 0xd3d7d8);
         }
         // Granite cheeks run down beside the steps.
-        let (a, z) = if e.apron[if side > 0. { 1 } else { 0 }] > 0.4 {
-            sides(side, u - 0.08, u + 0.36)
-        } else {
-            sides(side, u - 0.34, u + 0.1)
-        };
+        let (a, z) =
+            if e.apron[if side > 0. { 1 } else { 0 }] > 0.4 { sides(side, u - 0.08, u + 0.36) } else { sides(side, u - 0.34, u + 0.1) };
         let end = front - js::min(1.3, js::max(0., e.apron[2] - 0.3));
         let face = |v: f64, top: f64| {
             let low = js::min((s.ground)(a, v), (s.ground)(z, v)) - 0.1;
@@ -110,40 +92,15 @@ fn pipe_gate(b: &Batch, e: &Entrance, s: &Site) {
             prism(b, s, Mat::BASE, face(front - 0.35, 0.5), face(end, 0.06), 0xcbc9c4);
         }
         // The first pipe leaves the piers forwards and turns across.
-        let run = [
-            [u - 0.13, 2.94, front + 0.32 - lean],
-            [u - 0.13, 3., front - reach + 0.32],
-            [u - 0.36, 3., front - reach + 0.1],
-        ];
+        let run = [[u - 0.13, 2.94, front + 0.32 - lean], [u - 0.13, 3., front - reach + 0.32], [u - 0.36, 3., front - reach + 0.1]];
         for pair in run.windows(2) {
             let p = |c: [f64; 3]| point(side * c[0], c[1], c[2]);
             b.rod(Mat::PAINT, p(pair[0]), p(pair[1]), 0.085, PIPE, 0.);
         }
-        b.rod(
-            Mat::PAINT,
-            point(0., 2.96, front + 0.1),
-            point(side * (u - 0.5), 3., front - reach + 0.1),
-            0.05,
-            PIPE,
-            0.,
-        );
+        b.rod(Mat::PAINT, point(0., 2.96, front + 0.1), point(side * (u - 0.5), 3., front - reach + 0.1), 0.05, PIPE, 0.);
     }
-    b.rod(
-        Mat::PAINT,
-        point(-u + 0.33, 3., front - reach + 0.1),
-        point(u - 0.33, 3., front - reach + 0.1),
-        0.085,
-        PIPE,
-        0.,
-    );
-    b.rod(
-        Mat::PAINT,
-        point(-u + 0.2, 2.96, front + 0.1),
-        point(u - 0.2, 2.96, front + 0.1),
-        0.075,
-        PIPE,
-        0.,
-    );
+    b.rod(Mat::PAINT, point(-u + 0.33, 3., front - reach + 0.1), point(u - 0.33, 3., front - reach + 0.1), 0.085, PIPE, 0.);
+    b.rod(Mat::PAINT, point(-u + 0.2, 2.96, front + 0.1), point(u - 0.2, 2.96, front + 0.1), 0.075, PIPE, 0.);
     hangers(b, s, front + 0.1, 2.9);
     let (tip, rear) = (front - room(1.4), front + 0.78);
     block(TINTED, 0., 3.2, (tip + rear) / 2., w + 0.36, 0.03, rear - tip, GREEN);
@@ -214,26 +171,10 @@ fn clam(b: &Batch, e: &Entrance, s: &Site) {
         let next = at(k + 1);
         let (start, end) = (if k == 0 { front - nose } else { v }, next);
         for i in 0..RIB.len() - 1 {
-            b.quad(
-                TINTED,
-                rib(i, 0.15, start),
-                rib(i, 0.15, end),
-                rib(i + 1, 0.15, end),
-                rib(i + 1, 0.15, start),
-                GREEN,
-                1.,
-            );
+            b.quad(TINTED, rib(i, 0.15, start), rib(i, 0.15, end), rib(i + 1, 0.15, end), rib(i + 1, 0.15, start), GREEN, 1.);
         }
         let side = |h: f64, v: f64| point(-u - 0.04 + (post + u) * (h - 0.4) / 2.28, h, v);
-        b.quad(
-            TINTED,
-            side(0.45, v),
-            side(2.6, v),
-            side(2.6, next),
-            side(0.45, next),
-            GREEN,
-            1.,
-        );
+        b.quad(TINTED, side(0.45, v), side(2.6, v), side(2.6, next), side(0.45, next), GREEN, 1.);
         // Pipes between the ribs.
         for i in [2, 5, 9] {
             b.rod(Mat::PAINT, rib(i, 0., v), rib(i, 0., next), 0.035, PIPE, 0.);
@@ -243,15 +184,7 @@ fn clam(b: &Batch, e: &Entrance, s: &Site) {
     for i in 0..RIB.len() - 1 {
         let foot = |i: usize| point(js::max(-u, js::min(u, u + RIB[i][0] * scale)), 0.9, last);
         if RIB[i + 1][1] > 0.9 {
-            b.quad(
-                TINTED,
-                foot(i),
-                rib(i, 0., last),
-                rib(i + 1, 0., last),
-                foot(i + 1),
-                GREEN,
-                1.,
-            );
+            b.quad(TINTED, foot(i), rib(i, 0., last), rib(i + 1, 0., last), foot(i + 1), GREEN, 1.);
         }
     }
     hangers(b, s, front + 0.1, 3.02);

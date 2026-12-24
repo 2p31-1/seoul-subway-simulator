@@ -6,6 +6,7 @@ pub mod bridge_hall;
 pub mod bubal_arch;
 pub mod cheongnyangni;
 pub mod cheonmasan;
+pub mod chowol_hall;
 pub mod chowol_viaduct;
 pub mod dark_slabs;
 pub mod direction_boards;
