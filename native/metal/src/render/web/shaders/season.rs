@@ -27,7 +27,8 @@ pub fn ground(text: &str) -> String {
 
 /// 나무 한 그루의 색에서 붉은빛보다 푸른빛이 세면 늘푸른나무다(`street_trees.rs`, `pine.rs`).
 pub fn canopy(text: &str) -> String {
-    let text = format!("uniform vec4 season;\n{text}");
+    // 잎 진 가지에는 눈이 조금만 앉는다. 카드를 통째로 덮으면 회색 잎으로 보인다.
+    let text = format!("#define SEOUL_GROUND_WEATHER\nfloat groundDust=0.;float snowRetention=1.;\nuniform vec4 season;\n{text}");
     swap(
         &text,
         "#include <color_fragment>",
@@ -50,7 +51,13 @@ pub fn canopy(text: &str) -> String {
     float fine=1.-smoothstep(.35,1.1,max(fwidth(twig.x),fwidth(twig.y)));
     vec2 q=floor(twig);
     float speck=fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);
-    diffuseColor.a*=mix(1.,mix(.72,.10+speck,fine),season.y*falls);
+    // 떨어져서 보면 잔가지 대신 가지 다발 사이의 틈이 보인다.
+    vec2 bough=vMapUv*vec2(96.,58.);
+    float broad=1.-smoothstep(.5,1.4,max(fwidth(bough.x),fwidth(bough.y)));
+    float gap=fract(sin(dot(floor(bough),vec2(39.346,11.135)))*24634.6345);
+    float open=mix(.42,mix(.16+.62*gap,.02+.95*speck,fine),broad);
+    diffuseColor.a*=mix(1.,open,season.y*falls);
+    snowRetention=1.-.78*season.y*falls;
   }
   #endif",
     )

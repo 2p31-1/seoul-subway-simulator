@@ -35,7 +35,9 @@
           float snowDepth=min(precipitation.y,1.)*retention*exposed*clamp(.65+dust*1.4+diffuseColor.g*.65,.25,.98);
           // Light snow lies in patches, and heavy snow hides the ground.
           float bare=.86-.62*min(precipitation.y,1.4);
+          #ifndef SEOUL_EVEN_SNOW
           snowDepth*=mix(1.,mix(.22,1.,smoothstep(bare-.16,bare+.1,hollow)),near);
+          #endif
           snowDepth=mix(snowDepth,upward*(1.-sheltered)*retention*.96,smoothstep(1.,2.,precipitation.y));
           vec3 powder=vec3(.78,.83,.87)*(.84+.21*diffuseColor.g);
           diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.36)*(1.-.42*pool),powder,snowDepth);

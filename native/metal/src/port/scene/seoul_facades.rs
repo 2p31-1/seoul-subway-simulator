@@ -221,7 +221,12 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     // Weeping willows are rare in the upland forest. Keep them more
     // frequent in low riverside thickets.
     let shape = (rng.next() * if y > 38. && thicket { 3.16 } else { 4. }).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    // The bluish tones stay green all winter. Most trees do not, and no willow.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        2 if !WEB_LOOK => 0xbcd5a6,
+        4 if !WEB_LOOK && shape == 3 => 0xb4d09c,
+        n => FOLIAGE_COLORS[n],
+    };
     let shade = tint(shade, 0.39 + rng.next() * 0.47);
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(rng.next() * PI);

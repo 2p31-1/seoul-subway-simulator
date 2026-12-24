@@ -281,5 +281,23 @@ mod tests {
             assert!(source.vertex.contains(seen) && source.fragment.contains(seen), "{name}");
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
+        // 계절과 눈을 함께 받는 나무와 찻길.
+        for name in ["seoul-canopy", "Street paving", "Street markings"] {
+            let p = Params {
+                kind: "MeshStandardMaterial".into(),
+                instancing: name == "seoul-canopy",
+                instance_color: name == "seoul-canopy",
+                colors: true,
+                normals: true,
+                fog: true,
+                opaque: true,
+                alpha_test: name == "seoul-canopy",
+                maps: vec![("map".into(), 0)],
+                lights: Lights { hemisphere: 1, ..Lights::default() },
+                ..Params::default()
+            };
+            let source = super::super::program::COVER.patch(&patched("MeshStandardMaterial", name).unwrap(), 0.5);
+            translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
     }
 }
