@@ -97,12 +97,15 @@ fn adjacent(x: f64) -> bool {
 pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
     let jangam = line == "K7" && stops.first().is_some_and(|s| s.name == "장암");
     let sinnae = line == "K6" && stops.last().is_some_and(|s| s.name == "신내");
-    if jangam || sinnae {
+    let kkachisan = line == "K2D" && stops.last().is_some_and(|s| s.name == "까치산");
+    if jangam || sinnae || kkachisan {
         // Both directions use OSM way 321131946 at Jangam. The common
         // vertices end at the turnout into 455642404 / 554737600. Sinnae is
         // the other end of Line 6, with one road at its platform. Extend
         // the single road past the drawable terminal margin to avoid a
         // second switch behind the stop. Other sections stay paired.
+        // The Sinjeong branch runs over one road from Sinjeongnegeori to its
+        // one platform at Kkachisan (OSM 640451721).
         let reversed = |path: &[Point]| path.iter().rev().copied().collect::<Vec<_>>();
         let (out, back) =
             if jangam { (f[0].clone(), r.last().unwrap().clone()) } else { (reversed(f.last().unwrap()), reversed(&r[0])) };
@@ -175,7 +178,7 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let s = c.before(d);
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
-    if matches!(&*c.line.code, "K6" | "K7") {
+    if matches!(&*c.line.code, "K6" | "K7" | "K2D") {
         return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {

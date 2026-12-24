@@ -95,6 +95,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         trunks: vec![],
         rise: None,
         beside_run: None,
+        spread: None,
         facing: None,
         opposite: num(&t["opposite"]),
         change_at: num(&t["changeAt"]),

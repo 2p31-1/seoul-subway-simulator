@@ -6,7 +6,7 @@ use crate::material::Mat;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
-// at the front of a four-car train at Yeoju is a modelling allowance.
+// at the front of a train is a modelling allowance.
 pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
     if let Some([north, south]) = st.reach {
         return js::max(st.half, if side * c.dir < 0. { north } else { south });
@@ -29,8 +29,17 @@ pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
         "K415" => js::max(st.half, 69.),
         "K418" => js::max(st.half, if side * c.dir < 0. { 107.6 } else { 72.6 }),
         "K419" => js::max(st.half, 70.),
-        "K420" => js::max(st.half, if side < 0. { 96.3 } else { 45. }),
+        "K420" => js::max(st.half, 70.7),
         _ => js::max(st.half, 72.),
+    }
+}
+/// Where a station has a third road and no fourth: 1 where it lies `siding_at`
+/// from the own road, 2 where it lies as far from the opposite one.
+pub fn lone_road(st: &Platform) -> Option<u8> {
+    match st.siding.as_deref() {
+        Some("beside" | "behind") => Some(1),
+        Some("across" | "beyond") => Some(2),
+        _ => None,
     }
 }
 pub fn platform_end(c: &Course, st: &Platform, side: f64) -> f64 {
@@ -62,10 +71,9 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     platform_end(c, st, side) + side * 164.
 }
 
-// Yeoju's two trains stop at opposite ends of one island. Its stairs
-// and covered access stay in the middle when the direction changes.
-pub fn platform_access(c: &Course, st: &Platform) -> f64 {
-    if c.line.code == "Kh" && st.stop.code == "K420" { (platform_end(c, st, -1.) + platform_end(c, st, 1.)) / 2. } else { st.d }
+/// The middle of the stairs.
+pub fn platform_access(_: &Course, st: &Platform) -> f64 {
+    st.d
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -131,13 +139,15 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
             if siding(end).abs() < 2. {
                 continue;
             }
-            junction(b, d, end, &fixed, siding);
-            // The road beside or behind an island joins one running road only.
-            if matches!(st.siding.as_deref(), Some("beside" | "behind")) {
-                continue;
-            }
             let opposite = |x: f64| gap(x) - siding(x);
-            junction(b, d, end, gap, &opposite);
+            // The road beside or behind an island joins one running road only.
+            let lone = lone_road(st);
+            if lone != Some(2) {
+                junction(b, d, end, &fixed, siding);
+            }
+            if lone != Some(1) {
+                junction(b, d, end, gap, &opposite);
+            }
             if st.siding.as_deref() == Some("middle") {
                 junction(b, end, d, siding, &opposite);
             }

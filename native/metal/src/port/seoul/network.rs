@@ -337,9 +337,11 @@ struct Working<'a> {
     fast: bool,
     kind: Option<&'a str>,
     pass_jungnang: bool,
+    /// Stops whose place comes from the trunk, on the way down.
+    fixed: Vec<bool>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed } = working;
     let key = line.code.as_str();
     let down = dir == 1.;
     let labels: Vec<&Stop> = if down { line.stops.iter().collect() } else { line.stops.iter().rev().collect() };
@@ -356,13 +358,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         None
     };
     let (mut path, mut distances) = trace(changed.as_ref().unwrap_or(legs));
-    // At Yeoju the mapped stop nodes are near opposite ends of the
-    // island. Locate the formation centres with room for the leading cab.
+    // At Yeoju the mapped stop nodes are 78 m apart, each at the leading cab of
+    // a four-car train in the middle of the island (OSM 628199084 and 628199087).
+    // Both trains stop there, 40.9 m short of the node of the arriving one.
     // Moving the first point changes chainage for every subsequent point.
     if kh {
         let n = path.len();
         let (end, inner) = if down { (n - 1, path[n - 2]) } else { (0, path[1]) };
-        let shift = if down { 15.2 } else { -11.45 };
+        let shift = if down { 40.9 } else { -37.1 };
         let [x, z, _] = path[end];
         let fraction = shift / hypot(&[inner[0] - x, inner[1] - z]);
         path[end][0] += fraction * (inner[0] - x);
@@ -376,12 +379,20 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         }
     }
     let mut markers = distances.clone();
+    // The survey fractions of the last leg are those between the nodes.
+    if kh {
+        if down {
+            *markers.last_mut().expect("no stops") += 40.9;
+        } else {
+            markers[0] = 37.1;
+        }
+    }
     // A stop_position at the leading end of a train is not the centre of
     // its platform. Project the shared map pin back onto each physical rail,
     // restricting the search window so a neighbouring line cannot win.
     if key != "K6" {
         let first = if key == "K2" { 0 } else { 1 };
-        for index in first..labels.len() - 1 {
+        for index in (first..labels.len() - 1).filter(|&i| !(down && fixed[i])) {
             let stop = labels[index];
             let lap = if index == 0 { markers[markers.len() - 1] } else { 0. };
             let previous = if index == 0 { markers[markers.len() - 2] - lap } else { distances[index - 1] };
@@ -417,7 +428,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         && sindorim > 0
         && sindorim < distances.len() - 1
     {
-        distances[sindorim] += 85. * dir;
+        distances[sindorim] += if down && fixed[sindorim] { 0. } else { 85. * dir };
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
@@ -598,6 +609,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let jangam = key == "K7" && code == "709";
         // One road ends at one platform inside the depot hall at Sinnae.
         let sinnae = key == "K6" && code == "648";
+        // The branch platform at Kkachisan has one road, towards that of Line 5.
+        let kkachisan = key == "K2D" && code == "234-4";
         // One road and one platform on its north side (#29543, #4934, #31404).
         let uncheon = key == "KcN" && code == "K336";
         let dobongsan = key == "K7" && code == "710";
@@ -642,7 +655,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        if jangam || sinnae || uncheon || dobongsan || terminal || gimpo {
+        if jangam || sinnae || kkachisan || uncheon || dobongsan || terminal || gimpo {
             siding = None;
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
@@ -667,6 +680,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The Sinjeong branch has a side platform of its own above the loop.
         let sinjeong = key == "K2D" && name == "신도림";
         let island = if jangam
+            || kkachisan
             || sinjeong
             || dobongsan
             || walled
@@ -974,7 +988,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
-        } else if jangam || sinnae || uncheon {
+        } else if jangam || sinnae || kkachisan || uncheon {
             1
         } else if jungnang || terminal && code == "A10" {
             pick(1, 2)
@@ -1003,13 +1017,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if key == "K1G" { dir } else { -1. }
         } else if jangam || uncheon {
             dir
-        } else if sinnae {
+        } else if sinnae || kkachisan {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam || sinnae || uncheon || looped {
+            if jangam || sinnae || kkachisan || uncheon || looped {
                 "stacked"
             } else if island {
                 "island"
@@ -1407,7 +1421,8 @@ pub(crate) fn make_departure(
     let signature = |i: usize| base.sections.as_ref().and_then(|s| s.get(i)).map_or("", String::as_str);
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
     // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
-    let working = Working { fast: fast && !key.starts_with("Kc") && !key.starts_with("Kf") || key == "K9X", kind, pass_jungnang };
+    let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
+    let working = Working { fast: fast && !key.starts_with("Kc") && !key.starts_with("Kf") || key == "K9X", kind, pass_jungnang, fixed };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(key, &line.stops, &route.forward, &route.back, &mut pair);

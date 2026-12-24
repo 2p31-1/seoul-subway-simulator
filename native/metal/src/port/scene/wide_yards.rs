@@ -28,7 +28,8 @@ const DUJEONG: &[&[f64]] = &[
     &[100., 15., 20.1, 24.1], &[150., 15., 20., 24.2],
 ];
 // Byeongjeom (#800, #29204): the two main roads pass between the islands, whose
-// outer roads are 37 m apart.
+// outer roads are 37 m apart. Trains from Cheonan use the inner face, platform 3.
+// The outer road, platform 4, leads to Seodongtan.
 #[rustfmt::skip]
 const BYEONGJEOM: &[&[f64]] = &[
     &[-150., 13.4, 18.], &[-100., 14.5, 19.2], &[-50., 15.2, 19.9], &[0., 15.2, 20.], &[50., 15.1, 20.], &[100., 15., 20.],
@@ -199,11 +200,13 @@ fn wide_road(c: &Course, st: &Platform, plan: &Plan, d: f64, n: usize) -> f64 {
     let t = (d - st.d) * c.dir;
     let gap = gap_at(c, d);
     let inner = siding_at(c, d) + 4.3;
+    // At Byeongjeom the opposite road is on the inner face of its island.
+    let outer = if st.siding.as_deref() == Some("beside") { 4.3 } else { inner };
     // Two roads leave each other room where the islands are drawn wider than mapped.
     let pair = plan.roads[0].len() == 3;
     let at = |n: usize| {
         let room = |k: usize| if pair { k as f64 * 4.2 } else { 0. };
-        clamp(mapped(plan, t, n), inner + room(n - 1), gap - inner - if pair { (2. - n as f64) * 4.2 } else { 0. })
+        clamp(mapped(plan, t, n), inner + room(n - 1), gap - outer - if pair { (2. - n as f64) * 4.2 } else { 0. })
     };
     let mut x = at(n);
     // Three roads: the middle one is centred along the platforms.

@@ -338,13 +338,15 @@ impl Station {
         // doors, the stopping guide and the signs of its own face are its own.
         let (rider, stop_at) = (c, st);
         let shared = on_map(c, st);
-        let (c, st) = shared.as_ref().map_or((c, st), |(map, st)| (map, st));
+        let (c, st) = shared.as_ref().map_or((c, st), |s| (&s.home.course, &s.st));
+        // The train of the player runs there against the course.
+        let mirrored = shared.as_ref().is_some_and(|s| s.home.mirrored());
         let mut core = Core::new(c, kit, st, net);
-        if shared.is_some() {
-            core.board(kit, rider, stop_at, net);
+        if let Some(stand) = shared.as_ref().filter(|_| mirrored) {
+            core.board(kit, rider, stop_at, net, stand.home.reference(stop_at.d));
         }
         if let Some((c, st)) = facing(rider, stop_at) {
-            if shared.is_none() {
+            if !mirrored {
                 let board = StationBoard::new(&c, &st, is_korail(&c.line, &st.stop.code, st.outside));
                 core.labels.add_lane(&signs(kit, &c, &st, net, Box::new(move |p| board.paint(p)), Some(&mut core.sheets)));
             }
@@ -397,8 +399,8 @@ impl Station {
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
         let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail());
-        if shared.is_some() {
-            turn_exits(c, rider, stop_at, &exits);
+        if let Some(stand) = &shared {
+            turn_exits(&stand.home, rider, stop_at, &exits);
         } else {
             set_platform_exits(c, st, exits);
         }
@@ -414,9 +416,9 @@ impl Station {
         if let Some((across, _)) = core.across.take() {
             core.batch.append(across.finish());
         }
-        let own_hall = |hall: Arc<concourse::Hall>| match &rider.track.lane {
-            Some(lane) if shared.is_some() => keep_hall(rider, stop_at, concourse::Hall { lane: Some(lane.clone()), ..(*hall).clone() }),
-            _ => hall,
+        let own_hall = |hall: Arc<concourse::Hall>| match &shared {
+            Some(stand) => keep_hall(rider, stop_at, concourse::Hall { lane: Some(Arc::new(stand.home.clone())), ..(*hall).clone() }),
+            None => hall,
         };
         // Halls that no `Core` keeps, such as those over surface stations.
         if let Some(hall) = station_hall(c, st).filter(|_| shared.is_some() && core.hall.get().is_none()) {
@@ -455,7 +457,7 @@ impl Station {
         }
         if shared.is_some() {
             let (sign, own) = (c.layout_sign(st.d), rider.layout_sign(stop_at.d));
-            faces.iter_mut().for_each(|x| *x = (gap_at(c, st.d) - *x) * sign * own);
+            faces.iter_mut().for_each(|x| *x = if mirrored { gap_at(c, st.d) - *x } else { *x } * sign * own);
         }
         Self {
             st: station.clone(),
@@ -541,7 +543,7 @@ impl Core {
         let shibuya = stop == "G01";
         let elevated = st.outside || stop == "P144-1";
         let outdoor = elevated && code.starts_with('K');
-        let single = stacked && code == "K6";
+        let single = stacked && matches!(code, "K6" | "K2D");
         let isle = st.siding.as_deref() == Some("behind");
         let mixed = isle || st.siding.as_deref() == Some("beside");
         let gap = if single {
@@ -739,8 +741,8 @@ impl Core {
         core
     }
     /// For a train on the lane beside this course.
-    fn board(&mut self, kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network) {
-        self.batch.far = Some(Face::beside(&self.c, st));
+    fn board(&mut self, kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network, at: f64) {
+        self.batch.far = Some(Face::beside(&self.c, at, st));
         self.steps = Batch::new(c, kit, "Gap fillers");
         self.rider = Some((c.clone(), st.clone()));
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
