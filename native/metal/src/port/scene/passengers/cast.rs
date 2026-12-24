@@ -9,6 +9,7 @@ use super::wardrobe::{FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
+use rayon::prelude::*;
 use seoul_math::{cos, sin};
 
 /// All people share one vertex-coloured material and its shadow.
@@ -223,11 +224,11 @@ impl Cast {
         for head in 0..portrait::heads().len() {
             portrait::mesh(head, LAYERS[0]);
         }
-        for p in Piece::all() {
+        Piece::all().collect::<Vec<_>>().into_par_iter().for_each(|p| {
             for lod in 0..LODS {
                 p.mesh(lod);
             }
-        }
+        });
         laps::prepare();
     }
     /// The rows of everyone's pieces, for tests.

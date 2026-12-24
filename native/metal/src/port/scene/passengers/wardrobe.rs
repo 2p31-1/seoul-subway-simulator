@@ -46,7 +46,7 @@ pub const BOTTOMS: usize = 6;
 pub const KNIT: usize = 7;
 const SLACKS: usize = 0;
 pub const BAGS: usize = BARE + BACKPACKS + 1;
-const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
+pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
 /// The piece for what the hands of a woman or a man are doing.
 pub fn hands(woman: bool, what: hand::Fingers) -> Piece {
     let what = hand::FINGERS.iter().position(|f| *f == what).unwrap();
@@ -105,7 +105,7 @@ impl Piece {
     pub fn mesh(self, lod: usize) -> Arc<Geometry> {
         static MADE: [[OnceLock<Arc<Geometry>>; LODS]; PIECES] = [const { [const { OnceLock::new() }; LODS] }; PIECES];
         let make = || match (lod, self) {
-            (0, Self::Hands(i)) => Arc::new(portrait::skin_of(hand::hands(i % hand::SHAPES, hand::FINGERS[i / hand::SHAPES])).bound()),
+            (0, Self::Hands(i)) => Arc::new(portrait::skin_of(hand::hands(i % hand::SHAPES, hand::FINGERS[i / hand::SHAPES]), super::light::hands(i)).bound()),
             (0, Self::Top(KNIT)) => Arc::new(tailored::garment(tailored::KNIT).expect("the pullover comes with the game")),
             (0, Self::Bottom(SLACKS)) => Arc::new(slacks()),
             (0, _) => {

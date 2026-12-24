@@ -10,6 +10,7 @@ mod figure;
 mod gait;
 mod hand;
 mod laps;
+mod light;
 mod look;
 mod portrait;
 mod rig;

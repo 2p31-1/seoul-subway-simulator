@@ -3,11 +3,13 @@
 //! picture of its own; `rider.rs` of the renderer shades them.
 use super::cast::SHADOW;
 use super::faces;
+use super::light;
 use super::figure::{Grip, share_of};
 use super::rig::{self, V3, add, cross, dot, scale, sub, unit};
 use crate::geom::{Extra, ExtraData, Geometry, lerp as mix};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::texture::Texture;
+#[cfg(test)]
 use rayon::prelude::*;
 use seoul_math::{cos, sin};
 use std::collections::HashMap;
@@ -48,26 +50,34 @@ pub struct Coat {
 
 /// Bare skin without a picture, for the hands.
 pub(super) const BARE_SKIN: Mat = mat("riders-skin");
-/// Works out what the shader of the skin reads at each vertex of a hand.
-pub(super) fn skin_of(mut g: Geometry) -> Geometry {
-    let around = Around::new([&g]);
-    let open = g.vertices.par_iter().map(|v| {
-        let (p, n) = (point(v.position), unit(point(v.normal)));
-        [around.open(add(p, scale(n, 3e-4)), n, 0.022) as f32, 0., 0.10, 0.]
-    });
-    let marks = open.collect::<Vec<_>>().into_flattened();
+/// Gives a hand what the shader of the skin reads at each vertex.
+pub(super) fn skin_of(mut g: Geometry, open: &[u8]) -> Geometry {
+    assert_eq!(open.len(), g.vertices.len());
+    let marks = open.iter().flat_map(|o| [f32::from(*o) / 255., 0., 0.10, 0.]).collect();
     g.extra.push(Extra::f32("riderMark", 4, marks));
     g
+}
+/// How open each vertex of a hand is.
+#[cfg(test)]
+pub(super) fn light_on(g: &Geometry) -> Vec<u8> {
+    let around = Around::new([g]);
+    let open = g.vertices.iter().map(|v| {
+        let (p, n) = (point(v.position), unit(point(v.normal)));
+        light::byte(around.open(add(p, scale(n, 3e-4)), n, 0.022))
+    });
+    open.collect()
 }
 
 pub fn heads() -> &'static [Head] {
     static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
         let make = |i| {
             let mut head = faces::head(i);
-            head.mark();
+            head.tuck();
+            head.mark(light::head(i));
             head
         };
-        (0..faces::HEADS).into_par_iter().map(make).collect()
+        // On one thread: others of the pool may be waiting for this.
+        (0..faces::HEADS).map(make).collect()
     });
     &HEADS
 }
@@ -138,6 +148,7 @@ pub fn set_material(kit: &Surfaces) {
 }
 
 /// Triangles near a place.
+#[cfg(test)]
 struct Around {
     cells: HashMap<[i32; 3], Vec<u32>>,
     triangles: Vec<[V3; 3]>,
@@ -149,6 +160,7 @@ fn cell(p: V3) -> [i32; 3] {
 fn point(p: [f32; 3]) -> V3 {
     p.map(f64::from)
 }
+#[cfg(test)]
 impl Around {
     fn new<'a>(meshes: impl IntoIterator<Item = &'a Geometry>) -> Self {
         let mut out = Self { cells: HashMap::new(), triangles: vec![] };
@@ -222,7 +234,7 @@ impl Head {
     }
     /// Makes the foot of the neck fill every collar: shoulders are drawn in to
     /// it and a thin throat is let out.
-    fn tuck(&mut self) {
+    pub(super) fn tuck(&mut self) {
         /// Half the depth of the neck in the collar.
         const DEEP: f64 = 0.054;
         const BACK: f64 = -0.012;
@@ -260,6 +272,7 @@ impl Head {
             }
         }
     }
+    #[cfg(test)]
     /// Gives each vertex the least cover of those it shares a face with.
     fn shrink(g: &Geometry, rows: &mut [[f64; 4]]) {
         let key = |i: u32| g.vertices[i as usize].position.map(f32::to_bits);
@@ -300,67 +313,79 @@ impl Head {
         }
         (0..g.vertices.len() as u32).map(|i| sums.get(&key(i)).map_or([0., 1., 0.], |v| unit(*v))).collect()
     }
-    /// Works out what the shaders read at each vertex: how open it is, how
-    /// wet, how thin and how covered by hair; and of hair which way it runs.
-    fn mark(&mut self) {
-        self.tuck();
+    /// Works out how open each vertex is and, on the skin, how wet, how thin
+    /// and how covered by hair. Sheet after sheet, as `mark` reads it.
+    #[cfg(test)]
+    pub(super) fn light(&self) -> Vec<u8> {
         let get = |l: Layer| self.mesh(l);
         let skin = Around::new(get(Layer::Skin));
         let hair = Around::new(get(Layer::Hair));
         let eyes: Vec<V3> = get(Layer::Eyes).map_or(vec![], |g| g.vertices.iter().map(|v| point(v.position)).collect());
-        let marks: Vec<Vec<f32>> = self
-            .sheets
-            .iter()
-            .map(|s| {
-                let strands = if s.layer == Layer::Hair || s.layer == Layer::Lashes || s.layer == Layer::Brows { Self::strands(&s.mesh) } else { vec![] };
-                let mut rows: Vec<[f64; 4]> = s
-                    .mesh
-                    .vertices
-                    .par_iter()
-                    .enumerate()
-                    .map(|(i, v)| {
-                        let (p, n) = (point(v.position), unit(point(v.normal)));
-                        // Out of the surface a little, so it does not meet itself.
-                        let out = add(p, scale(n, 3e-4));
-                        match s.layer {
-                            Layer::Skin => {
-                                let open = skin.open(out, n, 0.035);
-                                let hood = hair.open(out, n, 0.05);
-                                let wet = eyes.iter().map(|e| rig::length(sub(*e, p))).fold(1., f64::min);
-                                let wet = 1. - rig::ease((wet - 0.0006) / 0.0014);
-                                let head = sub(p, rig::REST[rig::HEAD]);
-                                let ear = rig::ease((head[0].abs() - 0.071) / 0.008) * rig::ease((0.06 - head[2]) / 0.02);
-                                let covered = rig::ease((0.24 - hood) / 0.18);
-                                [open * (0.50 + 0.50 * hood), wet, ear, covered]
-                            }
-                            Layer::Eyes => [skin.open(out, n, 0.012), 1., 0., 0.],
-                            Layer::Lashes | Layer::Brows => {
-                                let [x, y, z] = strands[i];
-                                [1., x, y, z]
-                            }
-                            // Both sides of a lock are seen, the open one counts.
-                            Layer::Hair => {
-                                let away = unit(sub(p, [0., 1.56, 0.]));
-                                let o = hair.open(add(p, scale(away, 1e-3)), away, 0.03);
-                                let [x, y, z] = strands[i];
-                                [0.22 + 0.78 * o, x, y, z]
-                            }
-                        }
-                    })
-                    .collect();
-                if s.layer == Layer::Skin {
+        let mut out = vec![];
+        for s in &self.sheets {
+            // Out of the surface a little, so it does not meet itself.
+            let place = |v: &crate::geom::Vertex| {
+                let (p, n) = (point(v.position), unit(point(v.normal)));
+                (p, n, add(p, scale(n, 3e-4)))
+            };
+            let vertices = &s.mesh.vertices;
+            match s.layer {
+                Layer::Skin => {
+                    let mut rows: Vec<[f64; 4]> = vertices
+                        .par_iter()
+                        .map(|v| {
+                            let (p, n, on) = place(v);
+                            let open = skin.open(on, n, 0.035);
+                            let hood = hair.open(on, n, 0.05);
+                            let wet = eyes.iter().map(|e| rig::length(sub(*e, p))).fold(1., f64::min);
+                            let wet = 1. - rig::ease((wet - 0.0006) / 0.0014);
+                            let head = sub(p, rig::REST[rig::HEAD]);
+                            let ear = rig::ease((head[0].abs() - 0.071) / 0.008) * rig::ease((0.06 - head[2]) / 0.02);
+                            let covered = rig::ease((0.24 - hood) / 0.18);
+                            [open * (0.50 + 0.50 * hood), wet, ear, covered]
+                        })
+                        .collect();
                     // The colour of the hair must not run out over the skin
                     // beside it, so only what is well inside keeps it.
                     for _ in 0..2 {
                         Self::shrink(&s.mesh, &mut rows);
                     }
+                    out.extend(rows.into_iter().flatten().map(light::byte));
                 }
-                rows.into_iter().flatten().map(|v| v as f32).collect()
-            })
-            .collect();
-        for (s, marks) in self.sheets.iter_mut().zip(marks) {
+                Layer::Eyes => out.par_extend(vertices.par_iter().map(|v| {
+                    let (_, n, on) = place(v);
+                    light::byte(skin.open(on, n, 0.012))
+                })),
+                Layer::Lashes | Layer::Brows => {}
+                // Both sides of a lock are seen, the open one counts.
+                Layer::Hair => out.par_extend(vertices.par_iter().map(|v| {
+                    let (p, ..) = place(v);
+                    let away = unit(sub(p, [0., 1.56, 0.]));
+                    light::byte(0.22 + 0.78 * hair.open(add(p, scale(away, 1e-3)), away, 0.03))
+                })),
+            }
+        }
+        out
+    }
+    /// Gives each vertex what the shaders read: the baked light, and of hair
+    /// which way it runs.
+    fn mark(&mut self, mut light: &[u8]) {
+        for s in &mut self.sheets {
+            let mut shares = |each: usize| {
+                let (own, rest) = light.split_at(s.mesh.vertices.len() * each);
+                light = rest;
+                own.iter().map(|b| f32::from(*b) / 255.)
+            };
+            let along = |g: &Geometry| Self::strands(g).into_iter().map(|v| v.map(|v| v as f32));
+            let marks: Vec<f32> = match s.layer {
+                Layer::Skin => shares(4).collect(),
+                Layer::Eyes => shares(1).flat_map(|open| [open, 1., 0., 0.]).collect(),
+                Layer::Lashes | Layer::Brows => along(&s.mesh).flat_map(|[x, y, z]| [1., x, y, z]).collect(),
+                Layer::Hair => shares(1).zip(along(&s.mesh)).flat_map(|(open, [x, y, z])| [open, x, y, z]).collect(),
+            };
             s.mesh.extra.push(Extra::f32("riderMark", 4, marks));
         }
+        assert!(light.is_empty(), "the light is of another head");
     }
 }
 /// What the glasses of somebody have to fit.
@@ -381,7 +406,10 @@ impl Fit {
     }
     /// How far the skin reaches from `from` along `ray`.
     pub fn reach(&self, from: V3, ray: V3) -> Option<f64> {
-        self.skin.iter().filter_map(|t| meet(from, ray, t)).reduce(f64::max)
+        // Rays run along an axis here, and most of the skin is beside them.
+        let across = |k: &usize| ray[*k] == 0.;
+        let beside = |t: &&[V3; 3]| (0..3).filter(across).all(|k| t.iter().any(|p| p[k] <= from[k]) && t.iter().any(|p| p[k] >= from[k]));
+        self.skin.iter().filter(beside).filter_map(|t| meet(from, ray, t)).reduce(f64::max)
     }
 }
 

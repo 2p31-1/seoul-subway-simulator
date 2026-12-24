@@ -6,6 +6,7 @@ use super::hand::{self, Fingers};
 use super::rig::{Build, FOOT, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, Turn, V3, add, arm, dot, leg, scale, sub, unit};
 use super::wardrobe::{BACKPACKS, BARE, BOTTOMS, Piece, TOPS, hands};
 use crate::geom::{ExtraData, Geometry};
+use rayon::prelude::*;
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::{LazyLock, OnceLock};
 
@@ -86,9 +87,14 @@ fn lay(ground: [f64; STEPS], size: f64) -> (f64, f64) {
 /// Heights of the clothes over a thigh, from the hip to beyond the knee.
 const ALONG: usize = 24;
 const REACH: f64 = 1.2;
-fn thigh(top: usize, bottom: usize) -> &'static [f64; ALONG] {
-    static MADE: [[OnceLock<[f64; ALONG]>; BOTTOMS]; TOPS] = [const { [const { OnceLock::new() }; BOTTOMS] }; TOPS];
-    MADE[top][bottom].get_or_init(|| {
+fn thigh(piece: Piece) -> &'static [f64; ALONG] {
+    static MADE: [OnceLock<[f64; ALONG]>; TOPS + BOTTOMS] = [const { OnceLock::new() }; TOPS + BOTTOMS];
+    let slot = match piece {
+        Piece::Top(i) => i,
+        Piece::Bottom(i) => TOPS + i,
+        _ => unreachable!("{piece:?} does not cover a thigh"),
+    };
+    MADE[slot].get_or_init(|| {
         let b = Build::PLAIN;
         let hip = SEAT + FLESH;
         let ankle = REST[leg(0, FOOT)][1];
@@ -108,10 +114,8 @@ fn thigh(top: usize, bottom: usize) -> &'static [f64; ALONG] {
             shrug: 0.,
         };
         let k = Skeleton::new(&b, &s);
-        let grounds = [Piece::Top(top), Piece::Bottom(bottom)].map(|p| {
-            let g = p.mesh(0);
-            Ground::of(&g, &worn(&g, &k, &b))
-        });
+        let g = piece.mesh(0);
+        let ground = Ground::of(&g, &worn(&g, &k, &b));
         let [from, to] = [THIGH, SHIN].map(|j| k.at[leg(0, j)]);
         let along = sub(to, from);
         let up = upright(along);
@@ -119,7 +123,7 @@ fn thigh(top: usize, bottom: usize) -> &'static [f64; ALONG] {
         for (i, high) in out.iter_mut().enumerate() {
             let on = add(from, scale(along, i as f64 / (ALONG - 1) as f64 * REACH));
             let at = [-0.045, -0.022, 0., 0.022].map(|x| add(on, [x, 0., 0.]));
-            let found = grounds.iter().flat_map(|g| at.iter().filter_map(|p| g.height(*p, up, 0.19)));
+            let found = at.iter().filter_map(|p| ground.height(*p, up, 0.19));
             *high = found.fold(0.045, f64::max);
         }
         out
@@ -145,7 +149,8 @@ pub fn on_thigh(pieces: &[Piece], height: f64, side: usize, [from, to]: [V3; 2],
     let of = |want: fn(&Piece) -> Option<usize>| pieces.iter().find_map(want).unwrap_or(0);
     let top = of(|p| if let Piece::Top(i) = p { Some(*i) } else { None });
     let bottom = of(|p| if let Piece::Bottom(i) = p { Some(*i) } else { None });
-    let heights = thigh(top, bottom);
+    let worn = [thigh(Piece::Top(top)), thigh(Piece::Bottom(bottom))];
+    let heights: [f64; ALONG] = std::array::from_fn(|i| worn[0][i].max(worn[1][i]));
     let along = sub(to, from);
     let long = dot(along, along).sqrt();
     let height_at = |f: f64| {
@@ -198,12 +203,11 @@ pub fn on_bag(bag: usize, side: usize, height: f64) -> (V3, Turn) {
 }
 /// Measures everything ahead of time, for a worker thread.
 pub fn prepare() {
-    for top in 0..TOPS {
-        for bottom in 0..BOTTOMS {
-            thigh(top, bottom);
-        }
-    }
-    for bag in 0..=BACKPACKS {
-        [0, 1].map(|side| on_bag(bag, side, 1.));
-    }
+    let clothes: Vec<_> = (0..TOPS).map(Piece::Top).chain((0..BOTTOMS).map(Piece::Bottom)).collect();
+    clothes.into_par_iter().for_each(|p| {
+        thigh(p);
+    });
+    (0..2 * (BACKPACKS + 1)).into_par_iter().for_each(|i| {
+        on_bag(i / 2, i % 2, 1.);
+    });
 }
