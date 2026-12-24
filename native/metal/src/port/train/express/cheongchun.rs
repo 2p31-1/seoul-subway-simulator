@@ -5,7 +5,7 @@ use super::parts::*;
 use super::rig::{self, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, guess, source};
 use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
 use crate::js;
-use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, rounded, side_at, top_at};
+use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, side_at, top_at};
 use crate::train::util::rgb;
 
 const HALF: f64 = 1.56;
@@ -21,6 +21,7 @@ const DOUBLE_END: f64 = 3.81;
 const LANDING: f64 = 5.23;
 const STEPS: usize = 7;
 const DOOR: f64 = 0.96;
+const CAB_PLATFORM: f64 = -1.389;
 const DOOR_TOP: f64 = 3.18;
 const REPORT: &str = "국토교통부 CODIL OTKCRK150165 p.111 그림 2.1.5~6";
 const KORAIL: &str = "한국철도공사 차량 소개 ITX-청춘 (key=1510)";
@@ -86,7 +87,7 @@ const fn platform(z: f64) -> Floor {
     tile([-1.48, 1.48], [z - 0.46, z + 0.46], ENTRY)
 }
 const fn plain(cab: bool) -> [Floor; 3] {
-    if cab { [aisle(-5.80, 10.5), platform(-4.80), platform(7.6)] } else { [aisle(-10., 10.), platform(-7.1), platform(7.1)] }
+    if cab { [aisle(-5.80, 10.5), platform(CAB_PLATFORM), platform(7.6)] } else { [aisle(-10., 10.), platform(-7.1), platform(7.1)] }
 }
 const fn terrace(end: f64, side: f64, start: f64, stop: f64, y: f64) -> Floor {
     let inside = if start < 4.1 { 0.08 } else { 0.45 };
@@ -155,17 +156,9 @@ impl Coach {
         self.plan().faces[1] - 0.25
     }
     fn doors(self) -> [f64; 2] {
-        if self.cab() { [-4.8, 7.6] } else { [-7.1, 7.1] }
+        if self.cab() { [CAB_PLATFORM, 7.6] } else { [-7.1, 7.1] }
     }
-    fn seats(self) -> (usize, f64) {
-        match self.0 {
-            1 | 8 => (10, -3.14),
-            2 | 7 => (12, -5.24),
-            3 => (9, -2.4),
-            6 => (10, -3.35),
-            _ => (6, -2.38),
-        }
-    }
+
     // 3호차 1A는 전동 휠체어 고정 공간. 1D, 2A·D, 3A에는 창 쪽 좌석만 있다.
     fn places(self, row: usize, s: f64) -> usize {
         match (self.0, row, s > 0.) {
@@ -177,20 +170,42 @@ impl Coach {
     fn folding(self, end: f64) -> bool {
         !self.cab() && (end > 0. || !matches!(self.0, 3 | 6))
     }
-    fn saloon(self) -> [f64; 2] {
+    // 좌석표의 1호차 1~3열, 8호차 8~10열은 운전실과 첫 승강대 사이 별실이다.
+    // 방마다 같은 기준에서 창문과 좌석을 나눈다. 칸막이·승강대 위치는 사진 비례 추정.
+    fn bays(self) -> &'static [Bay] {
+        const CAB_BAYS: &[Bay] = &[Bay::new(-5.912, -2.394, -5.161, 3), Bay::new(-0.412, 6.686, 0.253, 7)];
+        const MOTOR: &[Bay] = &[Bay::new(-5.94, 5.94, -5.24, 12)];
+        const ACCESSIBLE: &[Bay] = &[Bay::new(-3.08, 5.94, -2.4, 9)];
+        const NURSING: &[Bay] = &[Bay::new(-4.05, 5.94, -3.35, 10)];
+        const DOUBLE: &[Bay] = &[Bay::new(-DOUBLE_END, DOUBLE_END, -2.38, 6)];
         match self.0 {
-            1 | 8 => [-3.85, 6.35],
-            2 | 7 => [-5.94, 5.94],
-            3 => [-3.08, 5.94],
-            6 => [-4.05, 5.94],
-            _ => [-DOUBLE_END, DOUBLE_END],
+            1 | 8 => CAB_BAYS,
+            2 | 7 => MOTOR,
+            3 => ACCESSIBLE,
+            6 => NURSING,
+            _ => DOUBLE,
         }
+    }
+}
+#[derive(Clone, Copy)]
+struct Bay {
+    ends: [f64; 2],
+    first: f64,
+    rows: usize,
+}
+impl Bay {
+    const fn new(start: f64, stop: f64, first: f64, rows: usize) -> Self {
+        Self { ends: [start, stop], first, rows }
     }
 }
 const PITCH: f64 = 0.952;
 const SILVER: f64 = rgb(0xc4c8c8);
 const PEARL: f64 = rgb(0xe1e3e0);
 const GREEN: f64 = rgb(0x24a969);
+// 일반 도색의 윗띠는 복층차의 가운데 무늬보다 밝다.
+const LIME: f64 = rgb(0x62b95f);
+const FOREST: f64 = rgb(0x177451);
+const SIGN_SLICES: usize = 12;
 const YELLOW: f64 = rgb(0xf0cd39);
 const NAVY: f64 = rgb(0x285693);
 const MASK: f64 = rgb(0x252830);
@@ -360,8 +375,24 @@ fn front(sh: &Shell, car: Coach) {
             [0.972, 0.973, 0.974, 0.976, 3.195, 3.48],
             [1., 1., 1., 1., 3.195, 3.48],
         ];
-        for (j, c) in [rgb(0x088662), YELLOW, GREEN].into_iter().enumerate() {
-            let strips = lines.map(|r| [j, j + 1].map(|k| nose(s * r[k], mix(r[4], r[5], [0., 0.33, 0.54, 1.][k]), 0.014)).to_vec());
+        for (j, c) in [FOREST, YELLOW, LIME].into_iter().enumerate() {
+            // 어깨 곡면의 안쪽을 직선으로 가로지르면 중간에서 색띠가 가려진다.
+            let samples = if sh.near() { 3 } else { 1 };
+            let strip = |r: [f64; 6]| {
+                let ratios = [0., 0.33, 0.54, 1.];
+                (0..=samples)
+                    .map(|i| {
+                        let t = i as f64 / samples as f64;
+                        nose(s * mix(r[j], r[j + 1], t), mix(r[4], r[5], mix(ratios[j], ratios[j + 1], t)), 0.014)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut strips = vec![strip(lines[0])];
+            for pair in lines.windows(2) {
+                for i in 1..=samples {
+                    strips.push(strip(std::array::from_fn(|k| mix(pair[0][k], pair[1][k], i as f64 / samples as f64))));
+                }
+            }
             skin(m, PAINT, c, &strips, axis);
         }
         // 바깥 은색 패널
@@ -397,8 +428,34 @@ fn front(sh: &Shell, car: Coach) {
     m.round(GLASS, EDGE, &panel, 0., 3.271, 0.547, 0.302, 0.062, 3.);
     if sh.view != View::Far {
         // 편성 방향이 바뀌어도 틀린 종착지가 고정되지 않게 서비스명만 표시.
-        sh.text.sticker(COATED, sh.display(uv(0., 416., 264., 72.)), &|u, y| nose(-u, y, 0.045), 0., 3.27, 0.485, 0.217);
-        sh.text.sticker(COATED, uv(0., (car.0 - 1) as f64 * 52., 222., 52.), &|u, y| nose(-u, y, 0.029), 0., 1.501, 0.287, 0.176);
+        // 정면에서 표지와 차호의 중앙 글자가 차체 안으로 파묻히지 않도록 곡면을 따라 나눈다.
+        let count = if sh.near() { SIGN_SLICES } else { 6 };
+        for i in 0..count {
+            let t = i as f64 / count as f64;
+            let d = 1. / count as f64;
+            let left = 0.5 - t;
+            let right = left - d;
+            let at = |u, y| nose(0.486 * u, y, 0.029);
+            m.quad(GLASS, EDGE, at(left, 3.154), at(right, 3.154), at(right, 3.386), at(left, 3.386), None, None, None);
+            sh.text.sticker(
+                COATED,
+                sh.display(uv(t * 264., 416., 264. * d, 72.)),
+                &|u, y| nose(-u, y, 0.041),
+                -(left + right) * 0.2425,
+                3.27,
+                0.485 * d,
+                0.217,
+            );
+            sh.text.sticker(
+                COATED,
+                uv(t * 222., (car.0 - 1) as f64 * 52., 222. * d, 52.),
+                &|u, y| nose(-u, y, 0.016),
+                -(left + right) * 0.1435,
+                1.501,
+                0.287 * d,
+                0.176,
+            );
+        }
     }
     if sh.near() {
         m.ring(STEEL, STEEL_GREY, &panel, 0., 3.271, 0.566, 0.316, 0.062, 0.008);
@@ -474,13 +531,21 @@ fn windows(car: Coach, s: f64) -> Vec<Pane> {
             }
         }
     } else {
-        let (rows, start) = car.seats();
-        for i in (0..rows).step_by(2) {
-            let pair = i + 1 < rows;
-            v.push([start + PITCH * (i as f64 + if pair { 0.5 } else { 0. }), 2.298, if pair { 1.584 } else { 0.729 }, 0.816]);
+        for bay in car.bays() {
+            let mut i = 0;
+            // 운전실 쪽 세 줄은 좁은 창 한 개와 두 줄 폭의 넓은 창 한 개.
+            if car.cab() {
+                v.push([bay.first, 2.298, 0.709, 0.816]);
+                i = 1;
+            }
+            while i < bay.rows {
+                let pair = i + 1 < bay.rows;
+                v.push([bay.first + PITCH * (i as f64 + if pair { 0.5 } else { 0. }), 2.298, if pair { 1.584 } else { 0.729 }, 0.816]);
+                i += 2;
+            }
         }
         if car.cab() {
-            v.extend([[-7.322, 2.549, 0.616, 0.688], [-6.63, 2.448, 0.287, 0.853], [-5.81, 2.291, 0.499, 0.803]]);
+            v.extend([[-7.322, 2.549, 0.616, 0.688], [-6.63, 2.448, 0.287, 0.853]]);
         }
     }
     v.push([car.doors()[1] + 1.411, 2.301, 0.626, 0.806]);
@@ -575,9 +640,9 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
                 }
             };
             stripe(1.196, 1.293, NAVY);
-            stripe(3.195, 3.289, rgb(0x088662));
+            stripe(3.195, 3.289, FOREST);
             stripe(3.289, 3.349, YELLOW);
-            stripe(3.349, 3.48, GREEN);
+            stripe(3.349, 3.48, LIME);
             if car.double() {
                 stripe(2.925, 3.057, rgb(0x0f614c));
                 stripe(2.803, 2.899, rgb(0x359961));
@@ -639,7 +704,7 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
             m.box_(STEEL, STEEL_GREY, [s * 1.484, ENTRY - 0.053, door], [0.246, 0.098, 1.068]);
             m.box_(COATED, YELLOW, [s * 1.54, ENTRY - 0.001, door], [0.081, 0.005, 0.951]);
             let x = door + door.signum() * 0.731;
-            let h = if car.cab() && door < 0. { 2.904 } else { 2.442 };
+            let h = 2.442;
             sh.text.sticker(COATED, uv(222., (car.0 - 1) as f64 * 52., 64., 52.), &|u, h| at(x - s * u, h), 0., h, 0.19, 0.164);
             m.box_(STEEL, STEEL_GREY, [s * 1.573, 2.929, x], [0.047, 0.209, 0.106]);
             for k in 0..3 {
@@ -1233,8 +1298,9 @@ mod tests {
         let mut fold = 0;
         for n in 1..=8 {
             let c = Coach(n);
-            let count: usize = (0..c.seats().0).map(|r| SIDES.iter().map(|s| c.places(r, *s)).sum::<usize>()).sum::<usize>()
-                * if c.double() { 2 } else { 1 };
+            let count: usize =
+                c.bays().iter().flat_map(|bay| 0..bay.rows).map(|r| SIDES.iter().map(|s| c.places(r, *s)).sum::<usize>()).sum::<usize>()
+                    * if c.double() { 2 } else { 1 };
             assert_eq!(count, [40, 48, 30, 48, 48, 40, 48, 40][n - 1]);
             total += count;
             fold += SIDES.iter().filter(|s| c.folding(**s)).count() * 6;
@@ -1259,6 +1325,36 @@ mod tests {
                 assert!((step[0].z[end] - step[1].z[1 - end]).abs() < 1e-6);
                 assert!((step[0].y[0] - step[1].y[0]).abs() < 0.18);
             }
+        }
+    }
+    #[test]
+    fn cab_vestibule_separates_three_and_seven_rows() {
+        for i in [0, 7] {
+            let car = Coach(i + 1);
+            let [short, long] = car.bays() else { panic!("선두차 두 객실") };
+            assert_eq!((short.rows, long.rows), (3, 7));
+            assert!(short.ends[0] > -5.987);
+            let [door, back] = car.doors();
+            assert!(short.ends[1] < door - DOOR / 2. && long.ends[0] > door + DOOR / 2.);
+            assert!(long.ends[1] < back - DOOR / 2.);
+            assert_eq!(ROOMS[i].floors[1], platform(door));
+            assert_eq!(ROOMS[i].floors[2], platform(back));
+            for bay in [short, long] {
+                let [lo, hi] = bay.ends;
+                for s in SIDES {
+                    let panes = windows(car, s).into_iter().filter(|p| p[0] > lo && p[0] < hi).collect::<Vec<_>>();
+                    assert_eq!(panes.len(), bay.rows.div_ceil(2));
+                    assert!(panes.iter().all(|[z, _, w, _]| z - w * 0.5 > lo && z + w * 0.5 < hi));
+                    for r in 0..bay.rows {
+                        let row = bay.first + PITCH * r as f64;
+                        assert!(panes.iter().any(|[z, _, w, _]| (z - row).abs() < w * 0.5));
+                        assert!(row - 0.459 > lo && row + 0.459 < hi);
+                    }
+                }
+            }
+            // 열려도 두 문짝은 각각 객실 쪽으로 움직이며 서로 닿지 않는다.
+            assert!(door + 0.97 + DOOR / 2. < back - 0.97 - DOOR / 2.);
+            assert!(door - DOOR / 2. > short.ends[1]);
         }
     }
     #[test]
@@ -1298,7 +1394,7 @@ mod tests {
             let mut expected = normal;
             expected[k] = 0;
             assert_eq!(active, expected, "회로 {k}");
-            assert_eq!(blank, if k == 5 { 12 } else { 0 });
+            assert_eq!(blank, if k == 5 { 4 * (SIGN_SLICES + 2) } else { 0 });
             assert_eq!(size, indices);
         }
     }
@@ -1519,7 +1615,7 @@ fn interior(sh: &Shell, car: Coach) {
     }
     if matches!(car.0, 3 | 6) {
         // 승강대와 좌석 사이의 화장실 외벽. 통로 반대쪽은 수유실 또는 자판기.
-        let (a, b) = (-6.309, car.saloon()[0]);
+        let (a, b) = (-6.309, car.bays()[0].ends[0]);
         for s in SIDES {
             let len = if car.0 == 3 && s > 0. { 1.125 } else { b - a - 0.034 };
             let z = a + len / 2.;
@@ -1608,14 +1704,25 @@ fn lcd(m: &CoachMesh, [x, y, z]: V, face: f64, w: f64) {
     m.box_(INFORMATION, rgb(0xfac45a), [x, y - w * 0.207, z + 0.048 * face], [w * 0.636, 0.019, 0.004]);
 }
 fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
-    let [a, b] = car.saloon();
+    for &bay in car.bays() {
+        fit_bay(car, m, y, ceiling, bay);
+    }
+}
+fn fit_bay(car: Coach, m: &CoachMesh, y: f64, ceiling: f64, bay: Bay) {
+    let Bay { ends: [a, b], first, rows } = bay;
+    let short = car.cab() && rows == 3;
     let (len, z) = (b - a, (a + b) / 2.);
     let double = car.double();
-    let carpet = if double { rgb(0x675b56) } else { rgb(0x54425c) };
+    let carpet = if double {
+        rgb(0x675b56)
+    } else if short {
+        rgb(0x878b89)
+    } else {
+        rgb(0x54425c)
+    };
     let trim = if car.0 == 6 { rgb(0xcfad31) } else { rgb(0x632c63) };
     m.box_(indoor(0.36), carpet, [0., y - 0.018, z], [2.985, 0.036, len]);
     m.box_(indoor(0.53), if double { TEAL } else { LINER }, [0., ceiling + 0.032, z], [2.994, 0.063, len]);
-    let (rows, first) = car.seats();
     for i in 0..(len / 0.235) as usize {
         for s in SIDES {
             let x = if i % 2 == 0 { 0.192 } else { 0.076 };
@@ -1681,13 +1788,36 @@ fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
                 true,
             );
             m.box_(indoor(0.38), rgb(0x504848), [x, y + 0.667, rack_z], [0.47, 0.209, 0.334]);
+        } else if short && s < 0. {
+            // 뒤에서 보이는 운전실 문, 하단 통풍구와 상부 정보판.
+            let back = flat_at(a + 0.015);
+            m.sheet(indoor(0.45), LINER, &back, -0.442, y, 0.442, top, None);
+            m.ring(STEEL, STEEL_GREY, &flat_at(a + 0.018), 0., y + 1.015, 0.662, 1.996, 0.027, 0.019);
+            for i in 0..7 {
+                m.box_(IRON, STEEL_GREY, [0., y + 0.109 + 0.022 * i as f64, a + 0.024], [0.387, 0.011, 0.011]);
+            }
+            m.box_(IRON, MASK, [0., ceiling - 0.221, a + 0.04], [1.528, 0.212, 0.057]);
+            lcd(m, [0., ceiling - 0.216, a + 0.109], 1., 0.444);
+            for k in SIDES {
+                m.box_(INFORMATION, TEAL, [k * 0.514, ceiling - 0.217, a + 0.072], [0.297, 0.061, 0.008]);
+            }
+            m.rod(indoor(0.45), rgb(0xa4372a), [-0.613, 1.192, a + 0.169], [-0.613, 1.625, a + 0.169], 0.078, 10., 0.066, true);
+            m.box_(IRON, MASK, [-0.601, 1.641, a + 0.169], [0.147, 0.056, 0.041]);
         } else {
-            lcd(m, [0., ceiling - 0.21, z + s * len * 0.27], -s, 0.544);
+            if !short {
+                lcd(m, [0., ceiling - 0.21, z + s * len * 0.27], -s, 0.544);
+            }
             // 객실 통로에 열려 있는 미닫이 유리문과 상부 안내기.
             m.box_(STEEL, STEEL_GREY, [s * 0.537, y + 1.061, end - s * 0.063], [0.067, 2.052, 0.041]);
             m.box_(INFORMATION, rgb(0x65ab7d), [0., ceiling - 0.075, end - s * 0.051], [0.385, 0.065, 0.046]);
         }
-        let light = if double { 7 } else { 10 };
+        let light = if double {
+            7
+        } else if short {
+            3
+        } else {
+            10
+        };
         for i in 0..light {
             let d = len / light as f64;
             m.box_(LIGHT, rgb(0xfff9eb), [s * 0.695, ceiling - 0.032, a + d * (i as f64 + 0.5)], [0.245, 0.045, d - 0.061]);
@@ -1711,9 +1841,9 @@ fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
             let u = first + PITCH * row as f64 - if double { s * 0.476 } else { 0. };
             let forward = if car.plan().turned { 1. } else { -1. };
             for k in [1.114, 0.613].into_iter().take(car.places(row, s)) {
-                seat(m, [s * k, y, u], forward, CLOTH, 0.495);
+                seat(m, [s * k, y, u], forward, if short { rgb(0x206197) } else { CLOTH }, 0.495);
             }
-            if row == if s > 0. { rows / 2 } else { rows - 2 } {
+            if !short && row == if s > 0. { rows / 2 } else { rows - 2 } {
                 passenger(m, [s * 1.114, y, u], forward, if s < 0. { rgb(0x594a48) } else { rgb(0x607b8a) }, EDGE);
             }
             for offset in [1.1, 1.263] {
