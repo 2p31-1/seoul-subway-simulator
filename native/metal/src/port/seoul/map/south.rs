@@ -154,8 +154,17 @@ const UNDER_LINE_5: [f64; 2] = [650., -19.5];
 /// 운전실 영상에 보인다(scene/seoul_tunnel.rs VAULTS). 레일 높이는 아래층에서 비탈 한도 안으로
 /// 올라올 수 있는 만큼인 추정이다.
 const ONE_VAULT: [f64; 2] = [340., -9.];
+/// 수인분당선은 왕십리의 서울숲 쪽에서 두 선로를 잇는 건널선(OSM 1465570747, 1465570748)과 구내로 가는
+/// 선로의 갈림(1465570749)을 땅 위에서 지난 뒤에 내려가고, 역에서 625 m에서 굴에 든다(405479645).
+/// 내려간 깊이와 닿는 곳은 비탈이 3%를 넘지 않고 어귀에서 굴의 지붕이 땅 밑에 들게 정한 추정이다. 역에서
+/// 잰 거리와 레일 높이다.
+const WANGSIMNI_DIP: [[f64; 2]; 2] = [[255., 21.7], [1145., -2.8]];
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(from), Some(to)) = (at("왕십리").filter(|_| key == "Kd"), at("서울숲")) {
+        profile.extend(WANGSIMNI_DIP.map(|[u, y]| [from + js::sign(to - from) * u, y, 0.]));
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     if let (Some(gimpo), Some(market)) = (at("김포공항").filter(|_| key.starts_with("K9")), at("공항시장")) {
         profile.push([market + js::sign(gimpo - market) * ONE_VAULT[0], ONE_VAULT[1], 0.]);
         profile.sort_by(|a, b| a[0].total_cmp(&b[0]));

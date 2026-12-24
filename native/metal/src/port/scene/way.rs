@@ -2276,7 +2276,11 @@ fn track_along(
     }
     let mut model = b.finish();
     // The way of the lines beside this one, the same from either.
-    for (o, [from, to]) in along_within(c, a, z) {
+    for (o, [from, mut to]) in along_within(c, a, z) {
+        // The Bundang Line goes into its tunnel south of Wangsimni, still beside this one: with its mouth.
+        if o.line.code == "Kd" && o.track.zones.iter().any(|zone| js::abs(zone[0] - to) < 0.01) && o.tunnel(to + 0.1) {
+            to += 0.5;
+        }
         let mut b = Batch::new(&o, kit, "Track beside");
         b.part = true;
         b.streets = streets.clone();
