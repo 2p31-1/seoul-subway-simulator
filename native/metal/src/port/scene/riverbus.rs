@@ -2,6 +2,7 @@
 use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, canvas_map, css, rgba};
 use crate::geom::*;
 use crate::geom::{Geometry, Vector3, Vertex, color};
+use crate::operators;
 use crate::js;
 use crate::material::{Blending, Mat, Material, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink, Topology};
@@ -143,7 +144,7 @@ pub fn lettering(p: &Pen) {
     row(8., css("#0000"), css("#0a367a"), "Hangang Bus", 114.);
     row(9., css("#16336d"), css("#ffffff"), "Hangang Bus", 82.);
     row(10., css("#16336d"), css("#ffffff"), "한강버스     HANGANG BUS", 80.);
-    row(11., css("#362658"), css("#d3fe7c"), "Nice to   CU", 102.);
+    row(11., css("#362658"), css("#d3fe7c"), operators::sign("CONVENIENCE").0[0], 102.);
     let mut sky = Gradient::linear(0., 12. * 128., 0., 13. * 128.);
     sky.add_color_stop(0., css("#1168aa"));
     sky.add_color_stop(0.72, css("#efabaa"));
@@ -157,12 +158,12 @@ pub fn lettering(p: &Pen) {
     }
     p.set_fill_style(css("#fff"));
     p.fill_text("한강에서 만나는 서울", 512., 12. * 128. + 57., 950.);
-    row(13., css("#283742"), css("#ffe9c4"), "bb.q CHICKEN", 88.);
-    row(14., css("#234c39"), css("#fff"), "STARBUCKS", 98.);
-    row(15., css("#342821"), css("#fff"), "TERAROSA", 98.);
-    row(16., css("#2d3848"), css("#fff"), "Vinyl.", 108.);
-    row(17., css("#303438"), css("#fff"), "BITE & REST", 94.);
-    row(18., css("#283242"), css("#ffdfbe"), "Newcase", 95.);
+    row(13., css("#283742"), css("#ffe9c4"), operators::sign("CHICKEN").0[0], 88.);
+    row(14., css("#234c39"), css("#fff"), operators::sign("COFFEE").0[0], 98.);
+    row(15., css("#342821"), css("#fff"), operators::sign("ROASTERY").0[0], 98.);
+    row(16., css("#2d3848"), css("#fff"), operators::sign("RECORDS").0[0], 108.);
+    row(17., css("#303438"), css("#fff"), operators::sign("SNACKS").0[0], 94.);
+    row(18., css("#283242"), css("#ffdfbe"), operators::sign("GIFTS").0[0], 95.);
     row(19., css("#394550"), css("#fff"), "여객 대기실", 84.);
     // Interior depth behind the dark glass. The 16 neighbouring panes
     // in each strip share a horizon, bright ceiling and reflected sky.
