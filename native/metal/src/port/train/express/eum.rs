@@ -1805,6 +1805,17 @@ fn vestibule(m: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
 /// 운전사의 눈. 의자는 가운데에 하나 있다.
 const EYE: V = [0., 2.78, 4.32 - CAB_HALF];
 const CAB_FLOOR: f64 = 1.52;
+/// 기관사 의자의 가운데 z.
+const CHAIR: f64 = 4.34 - CAB_HALF;
+/// 두 손목의 자리(왼손, 오른손). 운전대 안쪽 끝에서 손바닥이 상판에 닿고, 손끝 앞에 손잡이가 있다.
+const WRISTS: [V; 2] = [[-0.36, 2.22, EYE[2] - 0.33], [0.30, 2.22, EYE[2] - 0.37]];
+/// 앞 운전실에 앉은 기관사. 운전실 내장처럼 바깥빛을 받는다.
+fn crew() -> Shapes {
+    let m = mesh();
+    m.surface.set(Some(|_| finish(0.6, 0.02, 0.20, 24.)));
+    super::parts::driver(&m, [0., CAB_FLOOR + 0.03, CHAIR + 0.04], -1., rgb(0x27324b), rgb(0x1c1917), WRISTS);
+    Shapes::pack(m, mesh(), mesh())
+}
 /// 운전대의 화면들: 눈을 둘러싼 각도(도, 오른쪽이 +), 거리, 가운데 높이, 너비, 높이, 뒤로 누운 각도.
 const PANELS: [[f64; 6]; 6] = [
     [-37., 0.90, 2.325, 0.290, 0.215, 24.],
@@ -1998,10 +2009,10 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         m.rod(indoor(0.5), c, p, [p[0], p[1] + 0.022, p[2]], 0.022, 14., 0.020, true);
     }
     // 기관사 의자: 목 받침이 있는 짙은 의자
-    let (y, c) = (CAB_FLOOR, z(4.42));
+    let (y, c) = (CAB_FLOOR, CHAIR);
     let blue = rgb(0x2a2f3a);
-    m.rod(dim, rgb(0x4a4d50), [0., y, c], [0., y + 0.40, c], 0.07, 12., 0.055, true);
-    m.housing(dim, blue, [0., y + 0.46, c - 0.02], [0.50, 0.13, 0.50], 0.06, 'y', 3.);
+    m.rod(dim, rgb(0x4a4d50), [0., y, c], [0., y + 0.36, c], 0.07, 12., 0.055, true);
+    m.housing(dim, blue, [0., y + 0.42, c - 0.02], [0.50, 0.13, 0.50], 0.06, 'y', 3.);
     m.housing(dim, blue, [0., y + 0.86, c + 0.27], [0.48, 0.66, 0.13], 0.06, 'z', 3.);
     m.housing(dim, blue, [0., y + 1.29, c + 0.30], [0.30, 0.19, 0.10], 0.05, 'z', 3.);
     for s in SIDES {
@@ -2271,6 +2282,8 @@ fn consist(stock: &Stock, lights: Lights) -> Detail {
     let wipers = SIDES.map(|s| wiper(stock, s));
     let steps = SIDES.map(|s| step(stock, s));
     let den = den(stock, lights);
+    let crew = crew();
+    let crew = Shapes { body: lights.wire(&crew.body, true), ..crew };
     let front_pane = FrontPane::new();
     let mut cars = Vec::with_capacity(n);
     let mut made: Vec<(Coach, bool, Shapes, Shapes)> = vec![];
@@ -2354,6 +2367,9 @@ fn consist(stock: &Stock, lights: Lights) -> Detail {
         }
         if spec.cab {
             pin(&mut model, stock.desk, &mut car.near, &den, node, turned);
+            if !turned {
+                attach(&mut model, stock, &mut car.driver, &crew, node, turned);
+            }
             for (k, s) in SIDES.into_iter().enumerate() {
                 let (p, up) = wiper_root(stock, s);
                 let home = still(p);
@@ -2545,10 +2561,12 @@ mod tests {
                         let Shape::Coach(g) = &draw.shape else { panic!() };
                         g.indices.len() / 3 * draw.instances.len().max(1)
                     };
-                    let triangles: usize = list.iter().map(count).sum();
+                    let crew = if limit > 9_000 { &car.driver[..] } else { &[] };
+                    let triangles: usize = list.iter().chain(crew).map(count).sum();
+                    println!("{kind:?} {i} {limit}: {triangles}");
                     assert!(triangles < limit, "{kind:?} {i}: {triangles}");
                 }
-                for d in car.near.iter().chain(&car.middle).chain(&car.steps) {
+                for d in car.near.iter().chain(&car.driver).chain(&car.middle).chain(&car.steps) {
                     let draw = &set.model.draws[*d];
                     let Shape::Coach(g) = &draw.shape else { panic!() };
                     seen.insert(Arc::as_ptr(g), g.vertices.len() * 40 + g.indices.len() * 4);
@@ -2564,7 +2582,25 @@ mod tests {
                 }
             }
             let bytes: usize = seen.values().sum();
+            println!("{kind:?} {bytes}");
             assert!(bytes < 40_000_000, "{kind:?} {bytes}");
+        }
+    }
+    #[test]
+    fn a_driver_sits_in_the_leading_cab() {
+        for (set, ..) in sets() {
+            assert!(set.cars.iter().enumerate().all(|(i, c)| c.driver.len() == usize::from(i == 0)));
+            let Shape::Coach(g) = &set.model.draws[set.cars[0].driver[0]].shape else { panic!() };
+            let points: Vec<V> = g.vertices.iter().map(|v| v.position.map(f64::from)).collect();
+            for at in WRISTS {
+                let near = points.iter().map(|p| js::hypot(&minus(*p, at))).fold(f64::MAX, f64::min);
+                assert!(near < 0.06, "손목에서 {near} m");
+            }
+            // 다리는 운전대 밑에(발끝은 받침 속으로 조금 들어가도 보이지 않는다), 머리는 눈높이의 둘레에 있다.
+            let front = points.iter().filter(|p| p[1] < 2.05).map(|p| p[2]).fold(f64::MAX, f64::min);
+            assert!(front > EYE[2] - 0.75, "{front}");
+            let top = points.iter().map(|p| p[1]).fold(0., f64::max);
+            assert!((EYE[1]..EYE[1] + 0.25).contains(&top), "{top}");
         }
     }
     #[test]
