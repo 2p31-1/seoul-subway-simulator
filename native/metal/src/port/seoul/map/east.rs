@@ -108,6 +108,22 @@ pub fn from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
     *last = laid(last);
     last.reverse();
 }
+/// 수인분당선이 청량리 1번에 서는 자리. 첫 역이라 그 너머의 선로는 첫 두 점을 이은 방향으로
+/// 뻗는데, OSM의 첫 두 점(30 m)은 승강장 끝선(1471757669)보다 1도 틀어져 80 m 앞에서 1.6 m
+/// 안쪽으로 들어온다. 승강장 건너편 끝(OSM 778783894)과 이은 곧은 선로로 놓는다.
+const PLATFORM_ONE: [f64; 2] = [6180.73, -1649.47];
+pub fn suin_from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
+    let laid = |leg: &[[f64; 2]]| {
+        let past = |p: &[f64; 2]| (p[0] - PLATFORM_ONE[0]).hypot(p[1] - PLATFORM_ONE[1]) < 60.;
+        std::iter::once(PLATFORM_ONE).chain(leg.iter().copied().skip_while(past)).collect::<Vec<_>>()
+    };
+    let first = forward.first_mut().expect("no leg after Cheongnyangni");
+    *first = laid(first);
+    let last = back.last_mut().expect("no leg into Cheongnyangni");
+    last.reverse();
+    *last = laid(last);
+    last.reverse();
+}
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
     Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., 187.),

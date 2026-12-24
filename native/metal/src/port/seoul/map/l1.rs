@@ -10,7 +10,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::daebang_platforms::island_span;
 use crate::scene::guil::CENTRES;
 use crate::scene::guro_junction::run_level;
-use crate::scene::guro_yard::{guro_layout, guro_station};
+use crate::scene::guro_yard::{guro_layout, guro_player, guro_station};
 use crate::scene::gyeongin_station::get_gaebong;
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
@@ -988,8 +988,9 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         let inside = end(table[0][1], t - from) * end(table[table.len() - 1][1], to - t);
         return mix(out, along_table(table, t), inside);
     }
+    // 본선의 두 선로는 4~6 m로 나란하다. 표는 완행의 것이다.
     let past = past_guro(c, d);
-    if c.line.code != "K1S" || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
+    if c.line.code != "K1S" || guro_player(c) != 2. || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
         return out;
     }
     mix(along_table(&GURO_UP, past), out, smoothstep(1122., 1182., past))

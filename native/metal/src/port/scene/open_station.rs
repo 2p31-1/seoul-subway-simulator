@@ -75,7 +75,7 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, hall_aprons, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, hall_aprons, hall_sides, neighbour_roads, neighbours};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
 use super::other_lines::{partners, yields_ground, yields_hall};
@@ -2511,7 +2511,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         // One building over both lines.
         let walled = yields_hall(c, &st.stop.name, b.part);
         let under = hall_aprons(c, st, aprons);
-        let over = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
+        let over = hall_sides(c, st, &under, [lo, hi]);
         canopies(b, st, aprons, a, z, f, access, above || crossed && st.stop.code == "K119", labels.upright);
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f);

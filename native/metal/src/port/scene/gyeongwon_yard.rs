@@ -6,7 +6,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{aerial, supports};
 use crate::scene::geometry::*;
 use crate::scene::land::{TerrainNodes, TunnelNode};
-use crate::scene::other_lines::{apart, partners};
+use crate::scene::other_lines::{apart, partners, rise_of};
 use crate::scene::rail_ground::bank_foot;
 use crate::scene::turnout::{Axis, junction, rail_centre};
 use crate::scene::verge::grass_clump;
@@ -180,6 +180,32 @@ static WANG_SHARED: &[Branch] = &[
         ..PLAIN
     },
 ];
+/// The spurs beyond the Bundang mains, which they leave.
+const SPURS: [f64; 2] = [778783885., 672855094.];
+/// How far the Bundang mains beside the yard lie below the Jungang rails, 0 or less.
+fn sunk(c: &Course, d: f64) -> f64 {
+    js::min(0., rise_of(c, "Kd", d).unwrap_or(0.))
+}
+/// Whether the wall of `c` at `x` would stand on a spur of the yard at Wangsimni.
+pub fn spur_beside(c: &Course, d: f64, x: f64) -> bool {
+    if c.line.code != "Kd" || !shared(c) {
+        return false;
+    }
+    let Some((o, st)) = partners(c, "왕십리").into_iter().find(|(o, _)| o.line.code == "Kc") else { return false };
+    let at = c.place(d, x * c.layout_sign(d), 0.);
+    if js::hypot(&[at.x - o.frame(st.d).x, at.z - o.frame(st.d).z]) > 400. {
+        return false;
+    }
+    let mut u = st.d;
+    for _ in 0..4 {
+        let p = o.frame(u);
+        u += (at.x - p.x) * p.dx + (at.z - p.z) * p.dz;
+    }
+    let p = o.frame(u);
+    let q = local(o, u, ((at.z - p.z) * p.dx - (at.x - p.x) * p.dz) * o.layout_sign(u));
+    let t = (u - st.d) * o.dir;
+    wang(o).iter().any(|r| SPURS.contains(&r.id) && active(r, t) && js::abs(offset(r, t) - q) < 2.4)
+}
 /// Whether the Bundang line draws its own way and platforms beside the Jungang ones.
 fn shared(c: &Course) -> bool {
     apart(c, "Kc", "Kd", "왕십리")
@@ -641,6 +667,64 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
     }
 }
 
+/// The bed beside the Jungang roads on the shared map. While the Bundang mains climb out of their
+/// cutting it ends at the wall above them, and they and their spurs lie on a bed at their own level.
+fn yard_bed(b: &Batch, yard: &Yard, a: f64, z: f64, side: f64, axis: Axis) {
+    let c = &b.course;
+    let low = [a, (a + z) / 2., z].iter().any(|d| sunk(c, *d) < -0.02);
+    // From the near main to the wall, and the widest bed before there is another road on it.
+    const WALL: f64 = 3.;
+    const WIDE: f64 = 8.5;
+    let near = |d: f64| axis(d);
+    let wall = |d: f64| near(d) + js::max(2.68, js::min(WIDE, side * (axis_of(c, yard, 0, d) - near(d)) - WALL)) * side;
+    let last = |d: f64| near(d) + side * (gyeongwon_extra(c, d).iter().map(|x| side * (x - near(d))).fold(0., js::max) + 2.68);
+    let bed = |from: Axis, to: Axis, slope: bool| {
+        let centre = |d: f64| (from(d) + to(d)) / 2.;
+        let width = |d: f64| js::max(0.01, (to(d) - from(d)).abs() / 2.);
+        let foot = bank_foot(b, &centre, Some(&width), 3.32);
+        let top = [P(-1., -3.32), P(-1., -0.489), P(1., -0.489), P(1., -3.32)];
+        let form = Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&foot), ..Sweep::default() };
+        b.sweep_with(ballast(&b.kit), a, z, &top, 0xaba08f, 1.54, 1.6, form);
+        if slope {
+            let line = [P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)];
+            let form = Sweep { shift: Some(to), height: Some(&bank_foot(b, to, None, 3.32)), ..Sweep::default() };
+            b.sweep_with(ballast(&b.kit), a, z, &line, 0xaba08f, 1.8, 1.55, form);
+        }
+    };
+    if !low {
+        return bed(&near, &last, true);
+    }
+    bed(&near, &wall, false);
+    // The far bed begins where the first spur leaves the mains.
+    let beyond = |d: f64| side * (last(d) - axis_of(c, yard, 1, d)) > 0.;
+    let marks: Vec<f64> = js::through(a, z, 2.).collect();
+    let (Some(first), Some(end)) = (marks.iter().copied().find(|d| beyond(*d)), marks.iter().copied().rfind(|d| beyond(*d))) else { return };
+    if end - first < 1. {
+        return;
+    }
+    let far = |d: f64| last(js::max(first, js::min(end, d)));
+    b.raised((BESIDE, |c, _, d| sunk(c, d)), || {
+        let centre = |d: f64| (wall(d) + far(d)) / 2.;
+        let width = |d: f64| js::max(0.01, (far(d) - wall(d)).abs() / 2.);
+        b.sweep_with(
+            ballast(&b.kit),
+            first,
+            end,
+            &[P(-1., -0.489), P(1., -0.489)],
+            0xaba08f,
+            1.54,
+            1.6,
+            Sweep { shift: Some(&centre), stretch: Some(&width), ..Sweep::default() },
+        );
+        let line = [P(0., -0.49), P(side * 0.71, -0.54), P(side * 3.76, -3.32)];
+        let form = Sweep { shift: Some(&far), height: Some(&bank_foot(b, &far, None, 3.32)), ..Sweep::default() };
+        b.sweep_with(ballast(&b.kit), first, end, &line, 0xaba08f, 1.8, 1.55, form);
+    });
+}
+fn axis_of(c: &Course, yard: &Yard, k: usize, d: f64) -> f64 {
+    axis(c, yard, &wang(c)[k], d)
+}
+
 // Remove the through-track fence where it would run through a turnout.
 // Carry the ballast and its sloping toe beyond the last yard track instead.
 pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> bool {
@@ -652,9 +736,14 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
         if y.seob {
             return if side == c.dir { t >= -649. && t <= 404. } else { t >= -253. && t <= -162. };
         }
-        if side == c.dir { t >= -567. && t <= 294. } else { t >= -300. && t <= 270. }
+        let first = if shared(c) { -640. } else { -567. };
+        if side == c.dir { t >= first && t <= 294. } else { t >= -300. && t <= 270. }
     });
     let Some(section) = section else { return false };
+    if !section.seob && side == c.dir && shared(c) {
+        yard_bed(b, section, a, z, side, axis);
+        return true;
+    }
     let limit = |d: f64| {
         let t = section.along(c, d);
         if !section.seob && side == c.dir && t < -298. {
@@ -709,7 +798,12 @@ pub fn gyeongwon_yard(b: &Batch, a: f64, z: f64) {
             cutting(b, yard, a, z);
         }
         for p in yard.tracks(c).iter().filter(|p| !(p.cut && shared(c))) {
-            siding(b, yard, p, a, z);
+            if shared(c) && SPURS.contains(&p.id) {
+                // They leave the Bundang mains at the level those have there.
+                b.raised((BESIDE, |c, _, d| sunk(c, d)), || siding(b, yard, p, a, z));
+            } else {
+                siding(b, yard, p, a, z);
+            }
         }
     }
 }
