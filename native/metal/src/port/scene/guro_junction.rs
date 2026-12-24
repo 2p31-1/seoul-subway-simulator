@@ -736,7 +736,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 }
             }
             if !high {
-                slab(stone, 0., -3.48, 3.94, 6.1, 0xa59d8d);
+                slab(stone, 0., -0.73, 3.94, 0.6, 0xa59d8d);
+                slab(Mat::CEMENT, 0., -3.78, 3.8, 5.5, 0xb7b6b0);
                 if t > 615. && guil(id).is_some() {
                     // Flat fill between the low roads on the approach to the
                     // Guil bridge. The vertical end of the fill is its abutment.
@@ -759,7 +760,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let low = |m: &usize| *m as f64 != id && !guro_upper_road(*m as f64, t) && t <= plan.roads[*m].nodes[plan.roads[*m].nodes.len() - 1].t;
                         (0..ATLAS.len()).filter(low).map(level).filter(|q| q.0 > 0.6).min_by(|a, b| a.0.total_cmp(&b.0))
                     };
-                    let edge = |f: f64| beside(f).filter(|q| q.0 < 11.);
+                    let edge = |f: f64| beside(f).filter(|q| q.0 < 18.);
                     let put = |f: f64, x: f64, h: f64| at(f, s * x, h);
                     let face = |key: Mat, mut p: [Vector3; 4], color: u32| {
                         if s < 0. {
@@ -777,8 +778,8 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         face(stone, [put(0., 1.9, -0.44), put(0., w, fill(h)), put(1., x, fill(y)), put(1., 1.9, -0.44)], 0xafa797);
                         if h < -0.7 && y < -0.7 {
                             let wall = [put(0., w, h - 0.6), put(1., x, y - 0.6), put(1., x, -0.3), put(0., w, -0.3)];
-                            face(Mat::CEMENT, [wall[3], wall[0], wall[1], wall[2]], 0xa9a59a);
-                            face(Mat::CEMENT, [put(0., w - 0.25, -0.3), put(0., w, -0.3), put(1., x, -0.3), put(1., x - 0.25, -0.3)], 0xb3afa4);
+                            face(Mat::CEMENT, [wall[3], wall[0], wall[1], wall[2]], 0xb7b6b0);
+                            face(Mat::CEMENT, [put(0., w - 0.25, -0.3), put(0., w, -0.3), put(1., x, -0.3), put(1., x - 0.25, -0.3)], 0xc0bfb9);
                         }
                         continue;
                     }
@@ -798,7 +799,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         let (key, color) = match what {
                             0. => (stone, 0xafa797),
                             1. => (Mat::STONE, 0x7f8262),
-                            _ => (Mat::CEMENT, 0xa9a59a),
+                            _ => (Mat::CEMENT, 0xb7b6b0),
                         };
                         face(key, [put(0., x, h), put(0., v, k), put(1., v, k), put(1., x, h)], color);
                     }
