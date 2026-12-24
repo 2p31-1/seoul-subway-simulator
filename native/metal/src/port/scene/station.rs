@@ -787,7 +787,9 @@ impl Core {
             wall = plan.wall;
             far_wall = plan.far_wall;
         }
-        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside || between) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
+        // At Sindorim the island keeps its hall, with the outer roads beside it.
+        let flank = st.side > 0. && !outdoor && st.siding.as_deref() == Some("flank");
+        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside || between) && (mixed || flank || matches!(st.siding.as_deref(), None | Some("through")))
             && (st.layout.as_deref() == Some("side") && st.side < 0.
                 || st.layout.as_deref() == Some("island") && st.side > 0.);
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && st.side > 0. && (custom_aprons.is_none() || gyeongin);
@@ -913,10 +915,12 @@ impl Core {
         let saejeol = code == "K6" && st.stop.code == "616";
         // So does that of any other island with a third road behind it.
         let own = saejeol || self.isle;
+        let island = st.side > 0.;
         let twins = matches!(code, "K5" | "K6" | "K7" | "Ka" | "Ki")
             && st.side > 0.
             && matches!(st.siding.as_deref(), Some("outer" | "middle"))
             && st.stop.code != "616";
+        let flank = island && st.siding.as_deref() == Some("flank");
         let plain = !self.outdoor
             && (!self.stacked || self.single)
             && !self.nine
@@ -926,7 +930,7 @@ impl Core {
             && self.looped.is_none()
             && (!self.mixed || own)
             && code != "Kl"
-            && (matches!(st.siding.as_deref(), None | Some("through")) || twins || own)
+            && (matches!(st.siding.as_deref(), None | Some("through")) || flank || twins || own)
             && (st.half > 28. || code == "Kn" || code == "Kb" && self.fitted.is_some() && incheon2_hall(st))
             && !konkuk(c, st)
             && !matches!(&*st.stop.code, "709" | "142" | "728");
@@ -934,7 +938,6 @@ impl Core {
             return None;
         }
         let tall = hall_rise(code, &st.stop.code);
-        let island = st.side > 0.;
         let (flights, bank) = if self.fitted.is_some() {
             // The hall takes the bank of stairs which climbs along the track.
             let bank = match code {
