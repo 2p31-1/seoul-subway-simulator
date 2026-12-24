@@ -1,5 +1,7 @@
 //! 가까이에서 보는 고속열차. 거리마다 세 단계이고, 먼 단계는 `intercity::make_intercity`의 모형이다.
 //! 겉의 도장과 이음선은 셰이더가 차의 좌표로 그린다(shaders/glsl/express*.glsl).
+mod cheongryong;
+mod eum;
 mod itx;
 mod ktx;
 mod mugunghwa;
@@ -207,6 +209,8 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
         IntercityKind::Ktx => ktx_set(),
         IntercityKind::Mugunghwa => mugunghwa::make(kit),
         IntercityKind::Itx => itx::make(kit),
+        IntercityKind::Eum => eum::make(kit),
+        IntercityKind::Cheongryong => cheongryong::make(kit),
         _ => return None,
     })
 }
@@ -214,6 +218,8 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
 pub fn rig(kind: IntercityKind) -> Option<&'static rig::Rig> {
     match kind {
         IntercityKind::Ktx => Some(&ktx::RIG),
+        IntercityKind::Eum => Some(&eum::RIG),
+        IntercityKind::Cheongryong => Some(&cheongryong::RIG),
         _ => None,
     }
 }
