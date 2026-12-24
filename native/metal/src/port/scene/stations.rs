@@ -66,6 +66,7 @@ pub mod under_station;
 pub mod globe_lamp;
 pub mod gyeyang_front;
 pub mod hall_garden;
+pub mod hall_fittings;
 pub mod hall_stands;
 pub mod incheon1_guide;
 pub mod incheon2_guide;

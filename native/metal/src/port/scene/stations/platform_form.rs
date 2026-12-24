@@ -224,6 +224,8 @@ pub enum Floor {
     Lattice,
     /// Granite with fine grain and faint joints.
     Speckle,
+    /// Beige tiles of 0.2 m with a dark one half as wide at every corner.
+    Stepped,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
@@ -1025,6 +1027,7 @@ impl Floor {
             Floor::Grid => "paving",
             Floor::Lattice => "floor-lattice",
             Floor::Speckle => "wall-speckle",
+            Floor::Stepped => "floor-stepped",
         }
     }
     pub fn material(self) -> Mat {
@@ -1048,6 +1051,7 @@ impl Floor {
             Floor::Speckle => Wall::Speckle.pitch(),
             Floor::Grid => PAVING_PITCH,
             Floor::Lattice => 2.,
+            Floor::Stepped => 1.,
             Floor::Rosette => 2.8,
         }
     }
@@ -1077,6 +1081,27 @@ fn squares(c: &Pen) {
         for j in 0..4 {
             c.set_fill_style(css(if (i + j) % 2 == 1 { "#8f8c87" } else { "#c3c0b8" }));
             c.fill_rect(i as f64 * 128. + 1., j as f64 * 128. + 1., 126., 126.);
+        }
+    }
+}
+/// Each row climbs by one small stone, so the dark ones form aslant lines.
+fn stepped(c: &Pen, rng: &Random) {
+    const S: f64 = 51.2;
+    c.set_fill_style(css("#6d665e"));
+    c.fill_rect(0., 0., 512., 512.);
+    // The pattern repeats every five small stones along both axes.
+    let shades: Vec<u32> = (0..20).map(|_| js::round(rng.next() * 14.) as u32 * 0x01_01_01).collect();
+    for i in -12..13_i32 {
+        for j in -12..13_i32 {
+            let (x, y) = ((2 * i - j) as f64, (i + 2 * j) as f64);
+            if !(-3. ..11.).contains(&x) || !(-3. ..11.).contains(&y) {
+                continue;
+            }
+            let k = ((2 * i - j).rem_euclid(10) * 10 + (i + 2 * j).rem_euclid(10)) as usize % shades.len();
+            c.set_fill_style(hex(0xb5a58c + shades[k]));
+            c.fill_rect(x * S + 1.5, y * S + 1.5, S * 2. - 3., S * 2. - 3.);
+            c.set_fill_style(hex(0x645f5b + shades[k]));
+            c.fill_rect((x + 2.) * S + 1.5, y * S + 1.5, S - 3., S - 3.);
         }
     }
 }
@@ -1354,6 +1379,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Spot => spots(c, rng),
                     Floor::Slate => slate(c, rng),
                     Floor::Lattice => lattice(c, rng),
+                    Floor::Stepped => stepped(c, rng),
                     Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => unreachable!("maps of the platform finish"),
                 }
             });
@@ -1371,6 +1397,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         Floor::Octagon => install::<7>(kit, floor),
         Floor::Rosette => install::<8>(kit, floor),
         Floor::Squares => install::<9>(kit, floor),
+        Floor::Stepped => install::<13>(kit, floor),
         Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => {}
     }
 }
