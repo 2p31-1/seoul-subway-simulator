@@ -14,10 +14,11 @@ use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
 use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::lane_station;
-use seoul_port::scene::way::{far_siding_at, gap_at, side_roads, siding_at};
+use seoul_port::scene::way::{far_siding_at, gap_at, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
-use seoul_port::seoul::map::l1::open_roads;
+use seoul_port::seoul::map::l1::{fast_levels, open_roads};
+use seoul_port::seoul::trunk::beside_view;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::seongsu::seongsu_cell;
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
@@ -31,6 +32,16 @@ struct Ride {
     dir: f64,
     name: String,
     course: Arc<Course>,
+    /// 첫 정차역부터 끝 정차역까지. 노선의 나머지는 이 열차가 다니지 않는다.
+    span: [f64; 2],
+}
+/// 시각표의 열차가 역에서 더 나아가는 길이와, 열차에서 내다보이는 길이.
+const OVERRUN: f64 = 200.;
+const SIGHT: f64 = 600.;
+impl Ride {
+    fn runs(&self, d: f64, more: f64) -> bool {
+        d >= self.span[0] - more && d <= self.span[1] + more
+    }
 }
 
 /// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
@@ -51,7 +62,17 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
             let mut make = |kind: &str, from: usize, booking: Option<&Booking>| {
                 let (plan, tracks) = departure(db, key, from, dir, booking, None);
                 let way = if dir > 0. { "하행" } else { "상행" };
-                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Arc::new(Course::new(&plan.line, dir, &tracks)) });
+                let course = Arc::new(Course::new(&plan.line, dir, &tracks));
+                // K1S와 K1D의 용산~구로 셔틀처럼 노선의 일부만 달리는 열차가 있다.
+                let ends = booking.map(|b| [b.run.calls.first().unwrap(), b.run.calls.last().unwrap()].map(|c| c.station as usize - shift));
+                let span = ends.filter(|_| key != "K2" && key != "K6").map_or([0., course.length], |ends| {
+                    let at = |i: usize| course.stations.iter().find(|s| s.i == i).map(|s| s.d);
+                    match ends.map(at) {
+                        [Some(a), Some(z)] if a < z => [a, z],
+                        _ => [0., course.length],
+                    }
+                });
+                out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course, span });
             };
             if key != "K9X" {
                 make("기본", if dir > 0. { 0 } else { line.stops.len() - 1 }, None);
@@ -142,7 +163,30 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
 fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
     let lines = neighbour_roads(c, d, d + 1.);
     let lines = lines.iter().filter_map(|r| r.lift().map(|(i, rise)| [r.axis(c, d), rise(c, i, d)]));
-    open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(lines).collect()
+    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(lines).collect();
+    // 안양천을 건너는 급행 두 선로는 상행 완행과 같은 높이다.
+    if let Some([y, _]) = fast_levels(c, d).filter(|_| c.line.code == "K1" && c.track.lane.is_none()) {
+        out.extend(side_roads(c, d).map(|x| [x, y - c.frame(d).y]));
+    }
+    out
+}
+
+/// 이 자리의 선로를 짓는 줄기와 거기서의 거리(way.rs의 track_beside). 열차가 달리는 선로를
+/// 줄기가 그리지 않으면 열차가 스스로 짓는다. 상행은 줄기의 옆 선로를 달릴 때만 옮긴다.
+fn home(c: &Course, d: f64) -> (&Course, f64) {
+    let (map, at) = c.track.lane.as_ref().map_or((c, d), |lane| (&*lane.course, lane.reference(d)));
+    let mut out = (c, d);
+    let mut here = (map, at);
+    while let Some((trunk, at, own)) = beside_view(here.0, here.1) {
+        if !laid(here.0, here.1) {
+            break;
+        }
+        here = (&**trunk, at);
+        if own != 0. || c.track.lane.is_none() || !std::ptr::eq(out.0, c) {
+            out = here;
+        }
+    }
+    out
 }
 
 /// 성수 서쪽에서 따로 그리는 네 선로 가운데 이 점에 가장 가까운 선로까지의 거리와 그 높이.
@@ -220,6 +264,11 @@ fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
             _ => {}
         }
         edges.push(gap - s.side * s.edge);
+        // 반대 방향의 승강장이 마주 보는 자리에 있지 않은 역(외대앞, 광운대). 그 열차의 면을 센다.
+        let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0));
+        if let Some(t) = other.map(|o| &o.stations[o.stations.len() - 1 - s.index]) {
+            edges.push(gap - t.side * t.edge);
+        }
         match s.siding.as_deref() {
             Some("outer") => edges.push(far + s.edge),
             Some("inner") => edges.push(far - s.edge),
@@ -263,14 +312,22 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
     at.extend((0..=(c.length / 100.) as usize).map(|i| i as f64 * 100.));
     at.sort_by(f64::total_cmp);
     at.dedup();
-    for d in at {
+    for d in at.into_iter().filter(|d| list[n].runs(*d, OVERRUN)) {
         let own = c.frame(d);
         for (m, close) in near(list, grid, n, d) {
             let e = &list[m].course;
             let (f, x, y) = foot(e, own.x, own.z, close);
-            if f < 0. || f > e.length {
+            if f < 0. || f > e.length || !list[m].runs(f, SIGHT) {
                 continue;
             }
+            // 옆 선로를 달리는 열차는 줄기가 그린 선로를 본다.
+            let (e, f, x, y) = match home(e, f) {
+                (trunk, _) if std::ptr::eq(trunk, &**e) => (&**e, f, x, y),
+                (trunk, at) => {
+                    let (f, x, y) = foot(trunk, own.x, own.z, at);
+                    (trunk, f, x, y)
+                }
+            };
             let x = x + shifted(n);
             let other = roads(e, f).into_iter().enumerate().map(|(i, q)| if i > 0 { q + shifted(m) } else { q });
             let gap = gap_at(e, f);
@@ -296,10 +353,13 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             }
         }
     }
-    for s in c.stations.iter().filter(|s| !s.absent) {
+    for s in c.stations.iter().filter(|s| !s.absent && list[n].runs(s.d, 0.)) {
         for (m, close) in near(list, grid, n, s.d) {
             let e = &list[m].course;
             let t = e.nearest(close);
+            if !list[m].runs(t.d, SIGHT) {
+                continue;
+            }
             if t.absent || t.stop.name != s.stop.name || t.stop.code != s.stop.code || (t.d - close).abs() > 150. {
                 continue;
             }
@@ -309,7 +369,14 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let [p, q] = faces(c, s)[0];
             let gap = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
             let far = |[u, v]: [Point; 2]| gap(u, p).max(gap(v, q)).min(gap(v, p).max(gap(u, q)));
-            let off = faces(e, t).into_iter().map(far).fold(f64::INFINITY, f64::min);
+            // 성수의 지선처럼 승강장의 길이가 다르면 끝이 맞을 수 없다. 두 끝이 상대의 가장자리
+            // 줄 위에 있는지, 곧 옆으로 벗어난 거리만 본다.
+            let aside = |[u, v]: [Point; 2]| {
+                let (dx, dz) = (v[0] - u[0], v[1] - u[1]);
+                [p, q].map(|a| ((a[1] - u[1]) * dx - (a[0] - u[0]) * dz).abs() / dx.hypot(dz)).into_iter().fold(0., f64::max)
+            };
+            let differ = (s.half - t.half).abs() > 10.;
+            let off = faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
             let mapped = joined(c) && joined(e);
             // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
             let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };

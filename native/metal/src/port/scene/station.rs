@@ -229,6 +229,8 @@ struct Core {
     passing: RefCell<Option<Passing>>,
     /// The course and the station of a train on the lane beside `c`.
     rider: Option<(Arc<Course>, Platform)>,
+    /// That train runs on the opposite road.
+    turned: bool,
     /// What stands on the platform for the other trains that stop here.
     others: Vec<Head>,
     /// Edges with screen doors along them.
@@ -837,6 +839,7 @@ impl Core {
             korea: code.starts_with('K'),
             passing: RefCell::default(),
             rider: None,
+            turned: false,
             others: vec![],
             hall: OnceCell::new(),
         };
@@ -847,6 +850,7 @@ impl Core {
     }
     /// For a train on the lane beside this course.
     fn board(&mut self, kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network, at: f64) {
+        self.turned = true;
         self.batch.far = Some(Face::beside(&self.c, at, st));
         self.steps = Batch::new(c, kit, "Gap fillers");
         self.rider = Some((c.clone(), st.clone()));
@@ -2538,6 +2542,10 @@ impl Core {
             -(e + if drums { 3.45 } else if self.isle { 2.5 } else { self.form.as_ref().and_then(|form| form.row).unwrap_or(2.35) })
         };
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && s > 0.;
+        // Where both directions share the model, what stands on the side of one
+        // train stands on the side of the other as well.
+        let full = 2. * self.platform_axis;
+        let second = self.labels.both() && !self.stacked && !self.single && !self.mixed;
         let plastic = self.finish.and_then(|_| plastic_seats(&self.c.line.code, &st.stop.code));
         let ring = plastic.and_then(|p| p.ring.as_deref());
         let twin = plastic.and_then(|p| p.twin);
@@ -2546,6 +2554,9 @@ impl Core {
             for off in [-46.5, -27.9, 21.7, 40.3] {
                 if js::abs(off) + 3. < st.half {
                     twin_seats(b, st.d + off, center, f, color);
+                    if second && paired {
+                        twin_seats(b, st.d + off, full - center, f, color);
+                    }
                 }
             }
         }
@@ -3064,8 +3075,13 @@ impl Core {
                     b.sweep(platform_finish::PAVING, d - 1., d + 1., &[P(x - 1., f + 0.012), P(x + 1., f + 0.012)], pad, platform_finish::PAVING_PITCH, 1.55);
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
+                // A single row serves both sides of the island.
+                let faced = second && row && isle;
                 if round && i % 2. == 0. && !plain_halls() {
                     transfer_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
+                    if faced {
+                        transfer_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, -delta);
+                    }
                 }
                 let sign_x = x + delta * (radius + 0.025);
                 if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
@@ -3076,27 +3092,21 @@ impl Core {
                     let r = clear.fold(radius + 0.008, js::max);
                     let ratio = self.labels.column.as_ref().map_or(4. / 3., |c| c.py / c.px);
                     let height = r * WRAP_ANGLE * ratio;
-                    let label = if x == line { self.labels.pole } else { self.labels.far_pole };
+                    let label = self.labels.pole_at(x == line);
                     b.wrap(Mat::STEEL, d, x, f + 1.62, r - 0.003, height + 0.03, delta * HALF, 0x8d979b);
                     b.wrap(label, d, x, f + 1.62, r, height, delta * HALF, WHITE);
-                    if middle {
+                    if middle || faced {
                         b.wrap(Mat::STEEL, d, x, f + 1.62, r - 0.003, height + 0.03, -delta * HALF, 0x8d979b);
-                        b.wrap(self.labels.far_pole, d, x, f + 1.62, r, height, -delta * HALF, WHITE);
+                        b.wrap(self.labels.pole_at(false), d, x, f + 1.62, r, height, -delta * HALF, WHITE);
                     }
                 } else if self.korea {
                     let (width, height) = self.labels.column.as_ref().map_or((0.5, 0.667), |c| (c.width, c.height));
-                    b.box_(Mat::STEEL, d, sign_x, f + 1.6, 0.042, height + 0.037, width + 0.036, 0x8d979b);
-                    b.face(
-                        if x == line { self.labels.pole } else { self.labels.far_pole },
-                        d,
-                        sign_x + delta * 0.024,
-                        f + 1.6,
-                        width,
-                        height,
-                        delta * HALF,
-                        WHITE,
-                        0.,
-                    );
+                    let sides = [(delta, x == line), (-delta, false)];
+                    for (to, near) in sides.into_iter().take(if faced { 2 } else { 1 }) {
+                        let at = x + to * (radius + 0.025);
+                        b.box_(Mat::STEEL, d, at, f + 1.6, 0.042, height + 0.037, width + 0.036, 0x8d979b);
+                        b.face(self.labels.pole_at(near), d, at + to * 0.024, f + 1.6, width, height, to * HALF, WHITE, 0.);
+                    }
                 } else {
                     b.box_(Mat::STEEL, d, sign_x, f + 1.6, 0.042, 1.52, 0.408, 0x8d979b);
                     b.face(
@@ -3123,7 +3133,10 @@ impl Core {
                         0.,
                     );
                 }
-                if i % 4. == 3. {
+                if i % 4. == 3. && faced {
+                    // Clear of the name sheets on both faces.
+                    b.box_(Mat::RED, d + radius + 0.04, x, f + 1.14, 0.23, 0.48, 0.12, tint(0x881816, 0.4));
+                } else if i % 4. == 3. {
                     b.box_(
                         Mat::RED,
                         d,
@@ -3151,19 +3164,37 @@ impl Core {
             let middle = matches!(js::round(js::abs(d - st.d) / 6.2), 4. | 5.);
             if isle && divider.is_none() && i % 5. == 2. && lines && !middle {
                 wire_basket(b, d + 1.25, column, f);
+                if second && !row {
+                    wire_basket(b, d + 1.25, full - column, f);
+                }
             }
             if !wall_bench && !island_seats && ring.is_none() && twin.is_none() && i % 3. == 1. && i < count * 2. - 1. && clear(3.1, 0.95, column + s * 0.22) {
                 self.bench(d + 3.1, column + s * 0.22, s);
+                if second {
+                    self.bench(d + 3.1, full - column - s * 0.22, -s);
+                }
             }
             if !wall_bench && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
-                self.vending(d + 2.06, if isle { center + 0.07 } else { self.wall + 0.44 }, s, finish.and_then(|p| p.vending).filter(|_| isle).unwrap_or(0xf1efe9));
+                let body = finish.and_then(|p| p.vending).filter(|_| isle).unwrap_or(0xf1efe9);
+                self.vending(d + 2.06, if isle { center + 0.07 } else { self.wall + 0.44 }, s, body);
+                // The machine of the other side stands beside it on one island, where
+                // the bay has neither a seat nor a map.
+                if second && isle && !paired {
+                    if i % 3. != 1. && i % 4. != 2. && clear(3.3, 0.6, center - 0.07) {
+                        self.vending(d + 3.3, center - 0.07, -s, body);
+                    }
+                } else if second {
+                    self.vending(d + 2.06, if isle { full - center - 0.07 } else { self.far_wall - 0.44 }, -s, body);
+                }
             }
             if near.forest != Some(true) && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) && clear(3.1, 2.1, column + s * 0.24) {
                 let x = column + s * 0.24;
-                b.box_(Mat::PAINT, d + 3.1, x, f + 1.49, 0.132, 1.12, 4.15, 0x3b4248);
-                b.face(self.labels.map, d + 3.1, x - s * 0.075, f + 1.49, 4., 1., -s * HALF, WHITE, 0.);
-                for o in [-1., 1.] {
-                    b.box_(Mat::STEEL, d + 3.1 + o * 1.7, x, f + 0.52, 0.085, 1.04, 0.085, 0x636a70);
+                for (x, s) in [(x, s), (full - x, -s)].into_iter().take(if second { 2 } else { 1 }) {
+                    b.box_(Mat::PAINT, d + 3.1, x, f + 1.49, 0.132, 1.12, 4.15, 0x3b4248);
+                    b.face(self.labels.map, d + 3.1, x - s * 0.075, f + 1.49, 4., 1., -s * HALF, WHITE, 0.);
+                    for o in [-1., 1.] {
+                        b.box_(Mat::STEEL, d + 3.1 + o * 1.7, x, f + 0.52, 0.085, 1.04, 0.085, 0x636a70);
+                    }
                 }
             }
         }
@@ -3242,6 +3273,12 @@ impl Core {
             };
             form_spine(b, divider, &spine);
         }
+        let locker = |d: f64, x: f64| {
+            self.cabinet(d, x, 0.);
+            if second && paired {
+                self.cabinet(d, full - x, 0.);
+            }
+        };
         if finish.is_some_and(|p| p.cabinet) && divider.is_none() {
             for near in [-25.85, 30.55] {
                 let o = if isle && !self.single { near } else { self.locker_bay(near) };
@@ -3252,15 +3289,15 @@ impl Core {
                     self.cabinet(st.d + o, if s > 0. { self.far_wall - 0.27 } else { self.wall + 0.27 }, -s);
                 } else if isle && (self.c.line.code.starts_with("K5") || self.c.line.code.starts_with("K6")) {
                     // Island lockers on lines 5 and 6 stand against a column.
-                    self.cabinet(st.d + js::round(o / 6.2) * 6.2 + 1.05, column, 0.);
+                    locker(st.d + js::round(o / 6.2) * 6.2 + 1.05, column);
                 } else if isle && self.c.line.code == "K7" && !row && finish.is_some_and(|p| p.posts == Posts::All) {
                     // On line 7 the case and its end panel follow the column.
-                    self.cabinet(st.d + js::round(o / 6.2) * 6.2 + 1.6, column, 0.);
+                    locker(st.d + js::round(o / 6.2) * 6.2 + 1.6, column);
                 } else if row && s > 0. {
                     // A single row of columns stands on the same line.
-                    self.cabinet(st.d + js::round(o / 6.2) * 6.2 + 3.1, center, 0.);
+                    locker(st.d + js::round(o / 6.2) * 6.2 + 3.1, center);
                 } else if s > 0. {
-                    self.cabinet(st.d + o, center, 0.);
+                    locker(st.d + o, center);
                 } else {
                     let walls = [(self.wall, 1.), (self.far_wall, -1.)];
                     for &(wall, q) in &walls[..if self.stacked { 1 } else { 2 }] {
@@ -4146,13 +4183,21 @@ impl Core {
                 }
             }
         }
+        // Two islands on either side of a middle road: the far track is that of
+        // the other direction, beyond the second island.
+        let full = 2. * self.platform_axis;
+        let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && s > 0.;
+        let aside = |edge: f64| {
+            let near = js::min(js::abs(edge), js::abs(edge - gap));
+            (if paired { js::min(near, js::abs(edge - full)) } else { near }) > e + 0.4
+        };
         // Air outlets in the flat ceilings that have no form of their own, between
         // the lamps by the doors and the next row.
         if let Some(vents) = self.form.filter(|_| !formed && self.finish.is_some()).and_then(|form| form.vents) {
             for &Apron { left, right, .. } in self.aprons.borrow().iter() {
                 for x in [left + 1.9, right - 1.9] {
                     let edge = if x < (left + right) / 2. { left } else { right };
-                    if right - left < 3. || js::min(js::abs(edge), js::abs(edge - gap)) > e + 0.4 {
+                    if right - left < 3. || aside(edge) {
                         continue;
                     }
                     for d in js::upto(first_lamp + 1.4, z - 1., 8.4).filter(|&d| !well_at(d, x)) {
@@ -4165,7 +4210,7 @@ impl Core {
         if metro && self.finish.is_some() && !st.absent && !plain_halls() {
             for &Apron { left, right, .. } in self.aprons.borrow().iter() {
                 for (edge, inward) in [(left, 1.), (right, -1.)] {
-                    if right - left < 4.6 || js::min(js::abs(edge), js::abs(edge - gap)) > e + 0.4 {
+                    if right - left < 4.6 || aside(edge) {
                         continue;
                     }
                     let x = edge + inward * 2.05;
@@ -4177,7 +4222,9 @@ impl Core {
             let xs = if self.stacked {
                 vec![-s * 1.2]
             } else {
-                vec![-s * 1.2, gap + s * 1.2]
+                let mut xs = vec![-s * 1.2, gap + s * 1.2];
+                xs.extend((paired && self.labels.both()).then_some(full + s * 1.2));
+                xs
             };
             for x in xs {
                 for i in js::upto(0., 4., 1.) {
@@ -4232,7 +4279,7 @@ impl Core {
             }
             let exit = !korea && j % 3. == 2.;
             // The far side has the boards of the other direction.
-            let far = (self.labels.both() && !self.stacked).then_some((gap - x, -s, false));
+            let far = (self.labels.both() && !self.stacked).then_some((if paired { full } else { gap } - x, -s, false));
             for (x, s, near) in [(x, s, true)].into_iter().chain(far) {
                 let key = if exit { self.labels.exit } else { self.labels.boarding(near) };
                 let width = if exit { 2.08 } else { 2.54 };
@@ -4330,7 +4377,7 @@ impl Core {
                 let at = hall.track_d(d);
                 at > hall.a - 0.5 && at < hall.z + hall.mouth_run() + 0.5
             });
-            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05));
+            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05), self.turned);
             let dir = if d == z { -1. } else { 1. };
             let end_width = if side > 0. { gap - edge * 2. } else { -wall - edge };
             let center = if side > 0. { gap / 2. } else { (wall - edge) / 2. };

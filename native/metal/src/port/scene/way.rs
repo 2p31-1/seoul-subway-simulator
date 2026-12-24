@@ -80,7 +80,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
-use crate::seoul::map::l1::{open_limits, open_roads};
+use crate::seoul::map::l1::{open_limits, open_roads, unused};
 use crate::seoul::map::{fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -1764,8 +1764,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             if hood_support(b, d) || onyang_support(b, d) {
                 return;
             }
-            if let Some(north) = yongsan_north_axes(c, d) {
-                return support(b, d, &north, js::min_of(north.iter().copied()) - 2.64, js::max_of(north.iter().copied()) + 2.64);
+            if north_yard_portal(b, d) {
+                return;
             }
             if let Some(crossing) = gaebong_at(c, d) {
                 let roads: Vec<f64> = (0..4).map(|i| crossing.road(c, i, d)).collect();
@@ -1779,7 +1779,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 rails.extend([siding_at(c, d), far_siding_at(c, d)]);
             }
             rails.extend(mapped_axes(c, d));
-            rails.extend(open_roads(c, d).into_iter().flat_map(|r| [r[0][0], r[1][0]]));
+if let Some(r) = open_roads(c, d) {
+                // Mains on the level between the player's two roads hang from the same portals.
+                let list = if r[0][0] == 0. && r[2][1] == 0. { &r[2..] } else { &r[..2] };
+                rails.extend(list.iter().map(|r| r[0]).filter(|x| js::abs(x - gap_at(c, d)) > 0.02 && js::abs(*x) > 0.02));
+            }
             let around = |rails: &[f64], margin: f64| {
                 support(b, d, rails, js::min_of(rails.iter().copied()) - margin, js::max_of(rails.iter().copied()) + margin)
             };
@@ -1874,7 +1878,8 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64,
     }
 }
 
-fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
+/// `turned`: seen by a train on the opposite road of a shared map.
+fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
     let c = &*b.course;
     let Proportions { roof, side, tube_r, cy } = proportions(c);
     let other = gap_at(c, d);
@@ -1889,7 +1894,17 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
-    if narrow && c.line.code.starts_with("K") {
+    // Trains of both directions see this front, each from its own road.
+    let shared = (c.track.facing.is_some() || c.track.lane.is_some()) && other > 2.;
+    if narrow && shared {
+        // The bore a train does not run through is not built, so it stays dark.
+        let shut = if turned { 0. } else { other };
+        b.box_(Mat::RUBBER, d - out * 0.6, shut, h / 2., 2. * js::min(wall, other / 2.), h + 1., 0.12, 0x090b0d);
+        let pier = other - 2. * wall;
+        if pier > 0.1 {
+            b.box_(Mat::CEMENT, d, other / 2., h / 2., pier, h + 1., 0.5, 0x7f7a74);
+        }
+    } else if narrow && c.line.code.starts_with("K") {
         // The return road enters a bore of its own. Only its dark mouth and the
         // pier between the two are modelled.
         b.box_(Mat::RUBBER, d - out * 0.6, wall + other / 2., h / 2., other, h + 1., 0.12, 0x090b0d);
@@ -1914,9 +1929,13 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
         b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
         b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
     }
-    for side in [-1., 1.] {
-        let x = if side < 0. { -1.82 } else { 1.81 };
-        b.box_(Mat::DIM, d - 0.4, x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
+    // Reflectors beside the track of either direction, on the side its trains come from.
+    let both = c.track.lane.is_some() || c.track.facing.is_some();
+    let beyond = (both && js::abs(other) > 0.1 && other > left - 0.1 && other < right + 0.1).then_some((other, 0.4));
+    for (road, before) in [(0., -0.4)].into_iter().chain(beyond) {
+        for x in [-1.82, 1.81] {
+            b.box_(Mat::DIM, d + before, road + x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
+        }
     }
 }
 
@@ -1979,9 +1998,9 @@ fn common(c: &Course, a: f64, z: f64) -> bool {
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
 /// train brings its own.
-fn laid(c: &Course, d: f64) -> bool {
+pub fn laid(c: &Course, d: f64) -> bool {
     let Some((trunk, at, own)) = beside_view(c, d) else { return true };
-    own == 0. || road_axes(trunk, at, false).iter().any(|x| js::abs(x - own) < 0.05)
+    own == 0. || unused(trunk, at, own) || road_axes(trunk, at, false).iter().any(|x| js::abs(x - own) < 0.05)
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {
@@ -2441,7 +2460,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if c.closed_circuit() && c.nearest(d).stop.code == "209" {
             continue;
         }
-        portal(b, d, is_tube(c, d), out, f64::INFINITY);
+        portal(b, d, is_tube(c, d), out, f64::INFINITY, false);
     }
     if let Some([from, to]) = yard {
         gwangmyeong_yard::section(b, js::max(a, from), js::min(z, to));
@@ -2481,9 +2500,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
 }
 
 /// `under` is the floor of a hall that runs on over the end of the platform.
-pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>) {
+/// `turned`: for a train on the opposite road.
+pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>, turned: bool) {
     if b.course.tunnel(d) {
-        portal(b, d, is_tube(&b.course, d), 0., under.unwrap_or(f64::INFINITY));
+        portal(b, d, is_tube(&b.course, d), 0., under.unwrap_or(f64::INFINITY), turned);
     }
 }
 
@@ -2721,13 +2741,28 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
         if from_hall > 105. && from_hall < 174. {
             return;
         }
-        let p =
-            yongsan_north_axes(c, d).unwrap_or_else(|| roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect());
+        if north_yard_portal(b, d) {
+            return;
+        }
+        let p: Vec<f64> = roads(d).iter().enumerate().filter(|(i, _)| lower(*i)).map(|(_, x)| *x).collect();
         if deck {
             han_support(b, d, &p);
         } else {
             support(b, d, &p, js::min_of(p.iter().copied()) - 2.64, js::max_of(p.iter().copied()) + 2.64);
         }
+    });
+}
+
+/// The portal over the whole yard north of Yongsan, if `d` lies in it.
+fn north_yard_portal(b: &Batch, d: f64) -> bool {
+    let Some(roads) = yongsan_north_axes(&b.course, d) else { return false };
+    support(b, d, &roads, js::min_of(roads.iter().copied()) - 2.64, js::max_of(roads.iter().copied()) + 2.64);
+    true
+}
+/// All of them between `a` and `z`, for a scene of another line that draws the yard.
+pub fn north_yard_portals(b: &Batch, a: f64, z: f64) {
+    supports(a, z, |d, _| {
+        north_yard_portal(b, d);
     });
 }
 
@@ -2743,6 +2778,13 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let lay = |list: [usize; 2]| {
         let beds = TrackBeds::new(b, a, z, 1., &roads);
         for i in list {
+            // Not those the course draws as its own pair or its refuge tracks.
+            let mid = (a + z) / 2.;
+            let drawn = [0., gap_at(c, mid), siding_at(c, mid), far_siding_at(c, mid)];
+            let level = open_roads(c, mid).map_or(0., |r| r[i][1]);
+            if js::abs(level) < 1. && drawn.iter().any(|x| js::abs(x - roads(mid)[i]) < 0.02) {
+                continue;
+            }
             let axis = |d: f64| roads(d)[i];
             beds.lay(&axis, |r| r[i]);
             for q in [-0.751, 0.751] {
@@ -2756,6 +2798,9 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay([2, 3]);
+        if roads((a + z) / 2.)[0] == 0. && drop(c, (a + z) / 2.) == 0. {
+            return;
+        }
         supports(a, z, |d, _| {
             // Inside the box and its ramps the wire hangs from the walls.
             if drop(c, d) > -1.5 {
@@ -3062,7 +3107,7 @@ pub mod tests {
             }
             flatten(&c, vec![]);
             let b = Batch::new(&c, &kit, "");
-            gate_of_tunnel(&b, c.length / 2., None);
+            gate_of_tunnel(&b, c.length / 2., None, false);
             Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
         });
     }

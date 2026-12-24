@@ -1,4 +1,5 @@
 //! `src/scene/wide-yards.ts`.
+use super::ballast::ballast;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
 use super::open_station::Apron;
 use super::platform_finish::{OPEN_PAVING, ROOF_DECK};
@@ -282,8 +283,8 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {
         let inner = siding_at(c, at.d);
         let (near, far) = (at.x - inner, gap_at(c, at.d) - inner - at.x);
-        let own = [0, 1].iter().any(|&n| js::abs(in_throat(c, at.t, n) - at.x) < 1.1) && js::min(near, far) > 1.5;
-        return Some((row, own));
+        // Roads 4 and 7 run on beside the express ones until they join them.
+        return Some((row, js::min(near, far) > 1.5));
     }
     if at.t < plan.roads[0][0] || at.t > plan.roads[plan.roads.len() - 1][0] {
         return Some((row, false));
@@ -378,7 +379,7 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
             let axis = |d: f64| gap_at(c, d) / 2.;
             let width = |d: f64| (gap_at(c, d) / 2. - 1.5) / half;
             let bed = Sweep { shift: Some(&axis), stretch: Some(&width), ..Sweep::default() };
-            b.sweep_with(Mat::STONE, s, e, &[P(-half, -0.6), P(half, -0.6)], 0xa8a29a, 2.2, 4., bed);
+            b.sweep_with(ballast(&b.kit), s, e, &[P(-half, -0.6), P(half, -0.6)], 0xb9b2a4, 1.48, 2., bed);
         }
         if st.stop.code == "P155" {
             for n in [1, 3] {
@@ -425,7 +426,7 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     }
     let gap = gap_at(c, st.d);
     let [own, far] = plan.sides(c);
-    b.sweep(Mat::STONE, p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xa8a29a, 2.2, 4.);
+    b.sweep(ballast(&b.kit), p, q, &[P(-own - 2.6, -0.6), P(gap + far + 2.6, -0.6)], 0xb9b2a4, 1.48, 2.);
     for x in [plan.near / 2., gap - plan.near / 2.] {
         let half = |_: f64| plan.near / 2. - RIM;
         let hall = roofless(&st.stop.code);

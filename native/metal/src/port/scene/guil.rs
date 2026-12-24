@@ -417,6 +417,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         .flat_map(|j| train.doors.iter().map(move |d| c.shift(c.car(st.d, j), -d)))
         .collect();
     js::sort_by(&mut positions, |x, y| x - y);
+    // On the shared map the platforms stay where they are, whichever the train uses.
+    let far_edge = if guil_roads(c, st.d).is_some() { st.edge } else { 1.69 };
     for i in [0., 1., 3.] {
         // The upper deck has its own outer cladding. Inside it shares the mint
         // steel and the blue deck of the lower one (Commons: Korail_guil_station_platform_2nd_floor.jpg).
@@ -431,8 +433,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         let lining = platform_details(&c.line.code, &st.stop.code, -1.);
         let q = guil_axis(c, g, st.d, i);
         let s = if i == 0. { -c.dir } else { c.dir };
-        let edge = if i == g.active { st.edge } else { 1.69 };
-        let width = if i == 1. { CENTRES[2] - CENTRES[1] - edge - (if g.active == 2. { st.edge } else { 1.69 }) } else { 4.75 };
+        let edge = if i == g.active { st.edge } else { far_edge };
+        let width = if i == 1. { CENTRES[2] - CENTRES[1] - edge - (if g.active == 2. { st.edge } else { far_edge }) } else { 4.75 };
         let near = q.x + s * edge;
         let centre = near + s * width / 2.;
         let y = f + q.y;
