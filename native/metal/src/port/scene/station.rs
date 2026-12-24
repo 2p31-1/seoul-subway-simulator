@@ -67,6 +67,7 @@ use super::stations::plastic_seats::{
 use super::stations::stone_core;
 use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
 use super::stations::hall_stands::plain_halls;
+use super::stations::neighbour::{yongsan_jungang, yongsan_jungang_aprons};
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
 use super::split_side::{split_aprons, split_side};
@@ -370,9 +371,9 @@ fn gap_fillers(c: &Course, st: &Platform) -> Vec<GapFiller> {
     }
     out
 }
-/// The stop display for a train on another course, as seen from `c`: distance
-/// and the platform edge it stands at.
-fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [f64; 2] {
+/// The stop display for a train on another course, as seen from `c`: distance,
+/// the platform edge it stands at, and whether the train runs with `c`.
+fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [f64; 3] {
     let d = super::stop_guide::indicator_distance(train, at);
     let p = train.place(d, at.side * at.edge * train.layout_sign(d), 0.);
     let mut near = st.d;
@@ -381,7 +382,9 @@ fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [
         near += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
     }
     let q = c.frame(near);
-    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near)]
+    let own = train.frame(d);
+    let way = js::sign(own.dx * q.dx + own.dz * q.dz);
+    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near), way]
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
@@ -684,6 +687,10 @@ impl Core {
         if sangbong {
             custom_aprons = Some(sangbong_aprons(c, st, here));
         }
+        let riverside = yongsan_jungang(code, stop);
+        if riverside {
+            custom_aprons = Some(yongsan_jungang_aprons(c, st, here));
+        }
         if name == "금정" && st.layout.as_deref() == Some("twin") {
             custom_aprons = Some(geumjeong_aprons(c, st, gap));
         }
@@ -736,7 +743,7 @@ impl Core {
             wall = js::min(-2.48, aprons[0].left);
             far_wall = js::max(gap + 2.48, aprons[1].right);
         }
-        if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong) {
+        if let Some(aprons) = custom_aprons.as_ref().filter(|_| sangbong || riverside) {
             wall = aprons[0].left;
             far_wall = aprons[1].right;
         }
@@ -745,11 +752,16 @@ impl Core {
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
+        if matches!((code, stop), ("Kf", "K117") | ("Kd", "K209")) {
+            let edge = st.edge + st.width.unwrap();
+            wall = if st.side > 0. { -2.48 } else { -edge };
+            far_wall = if st.side > 0. { edge } else { 2.48 };
+        }
         if let Some(plan) = &looped {
             wall = plan.wall;
             far_wall = plan.far_wall;
         }
-        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
+        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
             && (st.layout.as_deref() == Some("side") && st.side < 0.
                 || st.layout.as_deref() == Some("island") && st.side > 0.);
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && st.side > 0. && (custom_aprons.is_none() || gyeongin);
@@ -1477,6 +1489,13 @@ impl Core {
                 apron(e, far_wall, Some(1.));
             } else {
                 apron(wall, -e, Some(-1.));
+            }
+        } else if matches!((&*self.c.line.code, &*st.stop.code), ("Kf", "K117") | ("Kd", "K209")) {
+            // Trains of the other line stand at the far face.
+            if side > 0. {
+                apron(e, far_wall, None);
+            } else {
+                apron(wall, -e, None);
             }
         } else if self.single && side > 0. {
             apron(e, far_wall, Some(1.));

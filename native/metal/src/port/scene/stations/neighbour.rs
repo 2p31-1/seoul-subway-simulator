@@ -4,6 +4,7 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
+use crate::scene::open_station::Apron;
 use crate::scene::other_lines;
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
@@ -32,12 +33,23 @@ const DMC: Island =
     Island { left: -23.2, right: -17.65, doors: false, post: 0xb4aca3, deck: 0x706e71, beam: 0x77757a, rows: 0., eave: 5.2, rise: 0.42, bend: &[] };
 const NEUNGGOK: Island =
     Island { left: 5.86, right: 14.85, doors: false, post: 0xa8adb0, deck: 0xb4b2a6, beam: 0x818184, rows: 0., eave: 5.75, rise: -0.5, bend: &[] };
+/// Cheongnyangni: flat pale ceilings on one row of round columns (4223, 42003).
+/// The heights are estimates from those photographs.
+const CHEONGNYANGNI: Island =
+    Island { left: -28.1, right: -19.9, doors: true, post: 0xbdb6aa, deck: 0xbab8b1, beam: 0xa9a8a3, rows: 0., eave: 4.9, rise: 0.05, bend: &[] };
 fn islands(line: &str, code: &str) -> &'static [Island] {
     match (line, code) {
         // Hoegi: Line 1 runs 4.7 and 18.5 m to the left (photographs 20181 and 5209).
         (_, "K118") => {
             &[Island { left: -17.05, right: -6.25, doors: true, post: 0xe0ded3, deck: 0x8f9b80, beam: 0x398164, rows: 2.6, eave: 5.1, rise: 1.2, bend: &[] }]
         }
+        // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
+        // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        ("Kf", "K117") => &[
+            Island { left: 8., right: 15.8, ..CHEONGNYANGNI },
+            Island { left: 24.8, right: 33.2, ..CHEONGNYANGNI },
+        ],
+        (_, "K117") => &[CHEONGNYANGNI, Island { left: 27., right: 35., doors: false, ..CHEONGNYANGNI }],
         // Neunggok: platforms 3 to 6, Seohae Line in the middle (27939, 27940).
         (_, "K321") => &[NEUNGGOK, Island { left: 22.05, right: 29.14, ..NEUNGGOK }],
         // Korea Aerospace University and Digital Media City: tracks 1 and 2 lie 11 to
@@ -99,6 +111,21 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
 }
 fn korail(c: &Course) -> bool {
     c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")
+}
+/// Yongsan, the Jungang tracks. Line 1 trains use the other face of platform 2.
+pub fn yongsan_jungang(line: &str, code: &str) -> bool {
+    line == "Kc" && code == "K110"
+}
+/// Platform 1 against the wall and the island of platforms 2 and 3, outside the
+/// pair. Road 3 lies 12 m from road 2 (OSM 634602548).
+pub fn yongsan_jungang_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
+    let e = st.edge;
+    let (single, island) = (e + 5., 12. - e);
+    if c.dir > 0. {
+        vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: gap + island, fence: 0. }]
+    } else {
+        vec![Apron { left: -island, right: -e, fence: 0. }, Apron { left: gap + e, right: gap + single, fence: 1. }]
+    }
 }
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {

@@ -147,7 +147,7 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
             }
             let q = c.frame(d);
             let across = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * st.side * c.layout_sign(d);
-            let near = (d - st.d).abs() < st.half + 8. && across > 0. && across < width + 2.;
+            let near = (d - st.d).abs() < st.half + 8. && across > 0. && across < width + 6.;
             near.then(|| format!("{}\t{}\t{}\t{:.3}\t{across:.3}\t{:.3}\n", st.stop.name, c.dir, plain(name), d - st.d, p.y - q.y))
         });
         let text: String = rows.collect();

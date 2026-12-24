@@ -8,6 +8,7 @@ use crate::lines::Line;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
+mod loops;
 pub mod roads;
 mod solo;
 mod south;
@@ -99,21 +100,25 @@ pub fn beside(key: &str) -> &'static [&'static str] {
 /// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
 /// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
-    if key == "Kc" {
-        east::fit_profile(dir, stops, profile);
-    }
+    east::fit_profile(key, dir, stops, profile);
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
         "K1" | "K1S" | "K1D" => l1::fit_far(c, d, own),
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_far(c, d, own),
+        key if uneven(key) => east::fit_far(c, d, own),
         _ => own,
     }
 }
 /// 안쪽 상행 선로를 따로 적는 계통인지.
 pub fn has_far(key: &str) -> bool {
-    matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke")
+    matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke") || uneven(key)
+}
+/// 상행과 하행의 대피선이 서로 다른 자리에서 갈라지는 계통인지. 한쪽이 이미 본선에
+/// 닿은 곳에도 다른 쪽이 남아 있다.
+pub fn uneven(key: &str) -> bool {
+    matches!(key, "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki")
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
@@ -140,6 +145,11 @@ pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
         "K3" | "K5" | "Kh" => solo::fit_turnout(c, st, side, own),
+        key if uneven(key) => east::fit_turnout(c, st, side, own, false),
         _ => own,
     }
+}
+/// 반대 선로의 대피선이 갈라지는 자리. `own`은 `fit_turnout`이 낸 값이다.
+pub fn fit_far_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    if uneven(&c.line.code) { east::fit_turnout(c, st, side, own, true) } else { own }
 }

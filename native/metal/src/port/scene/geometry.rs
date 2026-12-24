@@ -160,10 +160,11 @@ pub struct Batch {
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
+    /// Where the stop displays of the trains on the other roads stand: distance,
+    /// offset, and 1 for a train running with the distances or -1. The screens
+    /// leave an opening around them.
+    pub displays: Vec<[f64; 3]>,
     /// `onStreet` for this chunk, set by the tile that builds it.
-    /// Where the stop displays of the trains on the other roads stand: distance
-    /// and offset. The screens leave an opening around them.
-    pub displays: Vec<[f64; 2]>,
     pub streets: Option<OnStreet>,
     _building: crate::material::Building,
 }

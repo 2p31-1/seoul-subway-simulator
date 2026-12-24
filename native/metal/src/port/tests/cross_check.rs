@@ -137,9 +137,12 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     out
 }
 
-/// 자기 레일과 높이가 다를 수 있는 옆 선로: 노량진~신도림의 네 선로와 구로 남쪽의 갈림.
+/// 자기 레일과 높이가 다를 수 있는 옆 선로: 노량진~신도림의 네 선로, 구로 남쪽의 갈림,
+/// 옆을 달리는 다른 계통의 선로.
 fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
-    open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).collect()
+    let lines = neighbour_roads(c, d, d + 1.);
+    let lines = lines.iter().filter_map(|r| r.lift().map(|(i, rise)| [r.axis(c, d), rise(c, i, d)]));
+    open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(lines).collect()
 }
 
 /// 성수 서쪽에서 따로 그리는 네 선로 가운데 이 점에 가장 가까운 선로까지의 거리와 그 높이.

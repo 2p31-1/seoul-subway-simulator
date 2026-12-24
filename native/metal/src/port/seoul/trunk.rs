@@ -10,7 +10,7 @@ use super::rail_map::mapped_roads;
 use crate::course::{Course, MARGIN, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::turnout::lone_road;
+use crate::scene::turnout::{far_turnout_end, lone_road, turnout_end};
 use crate::scene::way::{gap_at, far_siding_at, siding_at};
 use std::sync::Arc;
 
@@ -46,10 +46,12 @@ pub struct Shared {
     pub own_stops: bool,
     /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 두 점열이 거기서 같으면 짧아도 된다.
     pub taper: f64,
+    /// 줄기 옆을 달리면서 자기 대피선이 따로 있는 역의 이름.
+    pub loops: &'static [&'static str],
 }
 impl Shared {
     pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
-        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER }
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2], own_stops: false, taper: TAPER, loops: &[] }
     }
     pub const fn beside(self, roads: Roads) -> Self {
         Self { roads, ..self }
@@ -59,6 +61,9 @@ impl Shared {
     }
     pub const fn only(self, kinds: &'static [&'static str]) -> Self {
         Self { kinds, ..self }
+    }
+    pub const fn loops(self, loops: &'static [&'static str]) -> Self {
+        Self { loops, ..self }
     }
     pub const fn own_stops(self) -> Self {
         Self { own_stops: true, ..self }
@@ -178,7 +183,15 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let [x, up] = on.roads(d);
     let (trunk, at) = (&on.course, on.at(d));
     let siding = if x != 0. {
-        on.across(c, d, |_| 0.)
+        let trunk = on.across(c, d, |_| 0.);
+        let s = c.nearest(d);
+        if on.row.loops.contains(&&*s.stop.name) {
+            let side = if d < s.d { -1. } else { 1. };
+            let end = js::max(side * (turnout_end(c, s, side) - s.d), side * (far_turnout_end(c, s, side) - s.d));
+            mix(own(), trunk, smoothstep(end, end + 100., js::abs(d - s.d)))
+        } else {
+            trunk
+        }
     } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
         siding_at(trunk, at) * on.turn(c, d)
     } else {
