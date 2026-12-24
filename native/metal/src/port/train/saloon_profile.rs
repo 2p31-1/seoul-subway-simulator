@@ -83,8 +83,9 @@ fn plans(code: &str) -> Option<Saloon> {
             seat: hex(0x284988), strap: hex(0x8a3538), aisle: hex(0xa9aeae), border: hex(0x8b929b), stripe: hex(0xd5ac22),
             ..RAIL_BLUE
         },
+        // Set 361008. https://commons.wikimedia.org/wiki/File:Korail_361608_inside.JPG
         "Kf" => Saloon {
-            seat: hex(0x357955), strap: hex(0x1b5b87), aisle: hex(0xa4aba6), border: hex(0x737978), stripe: hex(0x849b8f),
+            seat: hex(0x4f7d40), strap: hex(0x1b5b87), aisle: hex(0xa4aba6), border: hex(0x737978), stripe: hex(0x849b8f),
             ..REGIONAL
         },
         "Kg" => Saloon {
