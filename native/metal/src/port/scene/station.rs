@@ -65,7 +65,7 @@ use super::stations::plastic_seats::{
     octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
 use super::stations::stone_core;
-use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
+use super::stations::hall_fittings::{metro_stairs, platform_fittings, stair_curtain, stair_stone, transfer_sheets};
 use super::stations::hall_stands::plain_halls;
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
@@ -3398,11 +3398,13 @@ impl Core {
         }
         let moving = matches!(kind, Some(FlightKind::Lift | FlightKind::Pair));
         let steps = if moving || self.moving_only() { 0. } else { count };
+        let stone = stair_stone(&self.c.line.code, &self.st.stop.code);
+        let [tread, nosing] = stone.unwrap_or([0xaaa49c, 0xc0b9aa]);
         for j in js::range(0., steps) {
             let h = (j + 1.) * 0.157;
-            b.box_(Mat::BASE, d + j * 0.292, x, f + h / 2., width, h, 0.294, 0xaaa49c);
-            b.box_(Mat::STEEL, d + j * 0.292 - 0.132, x, f + h, width, 0.014, 0.048, 0xc0b9aa);
-            if j % 6. == 0. {
+            b.box_(Mat::BASE, d + j * 0.292, x, f + h / 2., width, h, 0.294, tread);
+            b.box_(Mat::STEEL, d + j * 0.292 - 0.132, x, f + h, width, 0.014, 0.048, nosing);
+            if stone.is_none() && j % 6. == 0. {
                 b.box_(Mat::PAINT, d + j * 0.292 - 0.112, x, f + h + 0.007, width, 0.014, 0.036, 0xd9ad48);
             }
         }
@@ -3520,6 +3522,10 @@ impl Core {
             b.pole(platform_finish::PAVING, at, x, f + 0.006, r + 0.32, 0.012, 0x4c4f52);
             b.pole(mat("post-brick"), at, x, (f + head) / 2., r, head - f, self.survey.post_color.unwrap_or(0x963d2b));
             b.pole(Mat::PAINT, at, x, f + 2.3, r + 0.012, 0.24, drum);
+        }
+        if metro_stairs(&self.c.line.code, &self.st.stop.code) && !self.outdoor {
+            let edge = self.form.filter(|p| p.ceiling.is_some()).map_or(y, |p| js::min(y, f + p.height));
+            stair_curtain(b, d - 0.16, axis, span, edge - 0.42, edge);
         }
         let board = js::min(width, 2.14);
         let x = if lifts[1] > 0. { axis } else { x };

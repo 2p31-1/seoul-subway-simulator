@@ -479,6 +479,7 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K4", "420") => (Frame::Steps, 0x3a3a3d, 0x232326),
         ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
+        ("K3", "351") => (Frame::Cubes, 0xb7b2a8, 0x837e76),
         ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
         _ => return None,
     })

@@ -134,7 +134,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Buramsan: dark slabs scattered among pale ones (#36041, #2983).
         ("K4", "409") => (4.8, chequer(0x5f6264)),
         // Bulgwang: bars of darker stone in two staggered rows.
-        ("K3", "322") => (2.4, vec![strip(1.2, 3., 0., 1.2, 0x8f8e8a),strip(3., 5.7, 1.2, 2.4, 0x8f8e8a)]),
+        ("K3", "322") => (2.4, vec![strip(1.2, 3., 0., 1.2, 0x767470),strip(3., 5.7, 1.2, 2.4, 0x767470)]),
         // Express Bus Terminal: loose dark stones along the walkway.
         ("K3", "339") => (3.2, vec![strip(1.6, 2., 0., 0.4, 0x5d5d61),strip(2.4, 2.8, 0.8, 1.2, 0x5d5d61),strip(2., 2.4, 1.6, 2., 0x5d5d61),strip(3.2, 3.6, 2.4, 2.8, 0x5d5d61)]),
         ("K3", "335") => (4.8, chequer(0x86857f)),

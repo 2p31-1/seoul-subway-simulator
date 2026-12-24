@@ -88,9 +88,9 @@ fn exit_light(b: &Batch, d: f64, x: f64, y: f64, up: f64) {
         b.box_(Mat::STEEL, d, x, (foot + up) / 2., 0.025, up - foot, 0.025, 0x9a9fa1);
     }
 }
-fn curtain(b: &Batch, d: f64, left: f64, right: f64, top: f64, red: bool) {
+fn curtain_edge(b: &Batch, red: bool) -> Mat {
     let (name, ink) = if red { ("Hall curtain edge red", "#c8322b") } else { ("Hall curtain edge", "#1d1d1b") };
-    let edge = print(b, name, 1024., 32., 0.82, |p| {
+    print(b, name, 1024., 32., 0.82, |p| {
         rect(p, if red { "#eceae4" } else { "#f0c419" }, 0., 0., 1024., 32.);
         p.set_fill_style(css(ink));
         for i in 0..17 {
@@ -102,7 +102,10 @@ fn curtain(b: &Batch, d: f64, left: f64, right: f64, top: f64, red: bool) {
             p.line_to(x + 32., 32.);
             p.fill();
         }
-    });
+    })
+}
+fn curtain(b: &Batch, d: f64, left: f64, right: f64, top: f64, red: bool) {
+    let edge = curtain_edge(b, red);
     let (mid, wide) = ((left + right) / 2., right - left);
     b.box_(Mat::STEEL, d, mid, top - CURTAIN / 2., wide, CURTAIN, 0.05, 0xa9adad);
     // Sheets of about three metres keep their stripes in proportion.
@@ -116,6 +119,33 @@ fn curtain(b: &Batch, d: f64, left: f64, right: f64, top: f64, red: bool) {
             b.box_(Mat::STEEL, d, left + wide * i / n, top - CURTAIN / 2. + 0.05, 0.03, CURTAIN - 0.1, 0.062, 0x7f8587);
         }
     }
+}
+/// Clear pane with a striped edge over the foot of the platform stairs, from
+/// the edge of the ceiling down to `low`. Photographs 2985, 4195, 20113, 20119,
+/// 20224, 26160, 28609, 29549 and 29553. Its height is an estimate.
+pub fn stair_curtain(b: &Batch, d: f64, x: f64, wide: f64, low: f64, top: f64) {
+    let edge = curtain_edge(b, false);
+    b.box_(Mat::GLASS, d, x, (low + top) / 2., wide, top - low, 0.012, 0xa9b4b2);
+    let n = js::max(1., js::round(wide / 3.));
+    for i in js::range(0., n) {
+        for (o, yaw) in [(-0.01, 0.), (0.01, PI)] {
+            b.face(edge, d + o, x + wide * ((i + 0.5) / n - 0.5), low + 0.045, wide / n, 0.09, yaw, WHITE, 0.);
+        }
+    }
+}
+/// Stations of the Seoul Metro parts of Lines 3 and 4 below the ground.
+pub fn metro_stairs(route: &str, id: &str) -> bool {
+    let stop = id.parse::<u32>().unwrap_or(0);
+    route == "K3" && matches!(stop, 320..=349) || route == "K4" && matches!(stop, 413..=433)
+}
+/// Stone of the platform stairs of Lines 3 and 4 and their nosing: dark grey
+/// granite in all photographs, paler at Isu (28609) and Express Bus Terminal
+/// (28643).
+pub fn stair_stone(route: &str, id: &str) -> Option<[u32; 2]> {
+    if !matches!(route, "K3" | "K4") {
+        return None;
+    }
+    Some(if matches!((route, id), ("K3", "339") | ("K4", "433")) { [0x96938d, 0xb3b0aa] } else { [0x716e69, 0x8f8c86] })
 }
 /// A dark dome under a white foot.
 fn camera(b: &Batch, d: f64, x: f64, top: f64) {

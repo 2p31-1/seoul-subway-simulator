@@ -2173,7 +2173,8 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 side(vec![P(at(0.3), h - 0.17), P(at(0.44), h - 0.008), P(at(0.8), h - 0.008), P(at(0.94), h - 0.17)]);
                 side(vec![P(at(0.26), h - 0.004), P(at(0.26), h - 0.17), P(at(0.3), h - 0.17)]);
                 side(vec![P(at(0.94), h - 0.17), P(at(0.98), h - 0.17), P(at(0.98), h - 0.004)]);
-                lamps(2.8, &|d| {
+                // An unbroken line of light at Jinjeop (18763).
+                lamps(if r.lights == Some(Lights::Disc) { 1.32 } else { 2.8 }, &|d| {
                     if !in_well(d, at(0.62), 0.7) {
                         b.box_(Mat::LAMP, d, at(0.62), h - 0.05, 0.13, 0.05, 1.3, COOL);
                     }
