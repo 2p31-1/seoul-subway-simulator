@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::stations::neighbour::{beside_neighbours, neighbour_roads};
+use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
@@ -79,7 +79,7 @@ use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
-use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
+use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard, yongsan_yard_beside};
 use crate::seoul::map::l1::{open_limits, open_roads, unused};
 use crate::seoul::map::{fit_far, fit_gap, fit_siding, uneven};
 use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
@@ -2415,7 +2415,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             }
         }
         for road in neighbour_roads(c, start, end) {
-            let draw = || rails(b, road.a, road.z, true, 0, Some(&|d| road.axis(c, d)));
+            let draw = || {
+                road.bank(b);
+                rails(b, road.a, road.z, true, 0, Some(&|d| road.axis(c, d)));
+            };
             match road.lift() {
                 Some(lift) => b.raised(lift, draw),
                 None => draw(),
@@ -2481,6 +2484,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     road_box(b, a, z);
     yongsan_flyover(b, a, z);
     yongsan_north_yard(b, a, z);
+    yongsan_yard_beside(b, a, z);
     if c.track.han.is_some() {
         yard_supplies(b, a, z);
         noryangjin_market(b, a, z);
@@ -2533,7 +2537,8 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
             b.sweep_with(ballast(&b.kit), a, z, &[P(-w * share, y), P(w * share, y)], color, 1.48, 3., o);
         };
         lay(1., -0.42, 0xc2bbb0);
-        if w > 1.6 {
+        // At Yongsan the through road runs up the middle.
+        if w > 1.6 && !yongsan_jungang(&c.line.code, &c.nearest((a + z) / 2.).stop.code) {
             lay(0.46, -0.4, 0x9a9a62);
         }
     }

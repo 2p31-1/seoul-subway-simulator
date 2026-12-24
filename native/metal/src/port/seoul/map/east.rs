@@ -183,9 +183,10 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> 
     toe.map_or(own, |u| s.d + side * u)
 }
 
-/// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다.
+/// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다. 경의중앙선의
+/// K1은 옆 선로가 아니라 용산 북쪽 구내의 모형에 쓴다(scene/yongsan_north_yard.rs).
 pub const BESIDE: &[(&str, &[&str])] = &[
-    ("Kc", &["KcS", "Ki", "Kf"]),
+    ("Kc", &["KcS", "Ki", "Kf", "K1"]),
     ("KcS", &["Kc", "Ki"]),
     ("Ki", &["Kc", "KcS"]),
     ("Kf", &["Kc"]),
