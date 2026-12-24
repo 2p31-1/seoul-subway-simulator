@@ -640,6 +640,8 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
     }
     paints
 });
+/// Open joints of columns clad in large panels.
+const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014, 0x77787a), (2.21, 0.014, 0x77787a)];
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
 fn paint(route: &str, id: &str) -> Option<Paints> {
     let line = route.get(..2).unwrap_or(route);
