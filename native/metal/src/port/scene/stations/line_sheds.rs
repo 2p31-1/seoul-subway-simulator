@@ -673,7 +673,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                     a,
                     z,
                     &[P(x(u), y), P(x(v), h)],
-                    if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
+                    if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk && shed.legs.is_some() { 0xdcefe6 } else if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
                     1.,
                     3.2,
                 );
@@ -693,6 +693,10 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
                         let q = x(at(i / rows) - 0.03);
                         let w = up(i / rows);
                         b.sweep(Mat::PAINT, a, z, &[P(q, w + 0.025), P(q, w - 0.025)], steel, 1., 3.2);
+                    }
+                    // Uprights between the legs (#28004).
+                    for d in js::range(0., n * 4.).map(|i| a + (i + 0.5) * pitch / 4.) {
+                        b.rod(Mat::PAINT, b.coord(d, x(u), y), b.coord(d, x(v), h), 0.022, steel, 0.022);
                     }
                 }
             } else {

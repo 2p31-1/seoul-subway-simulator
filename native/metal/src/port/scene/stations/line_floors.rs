@@ -207,7 +207,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("Kc" | "KcS", "K319") => return Some(Pattern { joint: Some([-14.6, 0.28]), ..Pattern::default() }),
         // Sangnoksu and Gojan: green tiles with nested octagons.
         ("K4", "448") => return Some(Pattern { tiles: Some((Floor::Octagon, 0x9faa97)), ..Pattern::default() }),
-        ("K4", "451") => return Some(Pattern { tiles: Some((Floor::Octagon, 0xa9ada0)), ..Pattern::default() }),
+        ("K4", "451") => return Some(Pattern { tiles: Some((Floor::Octagon, 0xb0c0aa)), ..Pattern::default() }),
         // Ansan: the same tiles down the middle of one half, plain slabs elsewhere.
         // Which half they lie in is an estimate.
         ("K4", "453") => return Some(Pattern { tiles: Some((Floor::Octagon, 0xaab09f)), inset: Some(2.1), reach: Some([-96., 8.]), ..Pattern::default() }),
