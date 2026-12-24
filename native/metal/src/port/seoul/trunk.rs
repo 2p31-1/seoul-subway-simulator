@@ -60,7 +60,7 @@ impl Shared {
         Self { own_stops: true, ..self }
     }
     /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
-    fn between(&self) -> bool {
+    pub fn between(&self) -> bool {
         self.own_stops || self.reach.iter().any(|r| *r < 0.)
     }
     pub const fn reach(self, before: f64, after: f64) -> Self {
@@ -128,15 +128,15 @@ impl On {
     }
     /// 옆 선로를 달리는 `c`의 수직선이 줄기의 다른 선로와 만나는 자리까지, `c`의 배치 좌표.
     /// 두 선로가 벌어지는 곳에서는 수직선의 방향이 줄기와 달라 좌우 거리의 차와 같지 않다.
-    fn across(&self, c: &Course, d: f64, road: impl Fn([f64; 2]) -> f64) -> f64 {
+    fn across(&self, c: &Course, d: f64, road: impl Fn(f64) -> f64) -> f64 {
         let p = c.frame(d);
         let mut at = self.at(d);
         for _ in 0..4 {
-            let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+            let x = road(at) * self.course.layout_sign(at);
             let q = self.course.place(at, x, 0.);
             at -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
         }
-        let x = road((self.row.roads)(&self.course, at)) * self.course.layout_sign(at);
+        let x = road(at) * self.course.layout_sign(at);
         let q = self.course.place(at, x, 0.);
         ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
     }
@@ -162,7 +162,7 @@ pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
     let [down, up] = on.roads(d);
-    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |roads| roads[1]) };
+    let gap = if down == 0. { up * on.turn(c, d) } else { on.across(c, d, |at| (on.row.roads)(&on.course, at)[1]) };
     if w == 1. { gap } else { mix(own(), gap, w) }
 }
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
@@ -174,6 +174,11 @@ pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
         on.across(c, d, |_| 0.)
     };
     if w == 1. { siding } else { mix(own(), siding, w) }
+}
+/// 옆 선로를 달리는 열차에서 줄기의 반대 선로까지. 줄기의 선로를 달리면 None.
+pub fn trunk_far(c: &Course, d: f64) -> Option<f64> {
+    let (on, _) = on(c, d).filter(|(on, w)| *w == 1. && on.roads(d)[0] != 0.)?;
+    Some(on.across(c, d, |at| gap_at(&on.course, at)))
 }
 pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own };

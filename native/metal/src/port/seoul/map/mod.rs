@@ -61,6 +61,13 @@ pub fn shared(key: &str) -> impl Iterator<Item = &'static Shared> {
     table.filter(move |_| !tried).chain(TRIED.iter()).filter(move |s| s.key == key)
 }
 
+/// `key`의 역에 함께 서는 다른 노선의 각역 열차. 같은 노선의 다른 운행은 빼고, 역은 따로 두고
+/// 선로만 함께 쓰는 구간도 뺀다.
+pub fn guests(key: &str) -> impl Iterator<Item = &'static Shared> {
+    let table = [l1::SHARED, east::SHARED, south::SHARED, solo::SHARED].into_iter().flatten();
+    table.filter(move |s| s.on == key && s.key[..2] != key[..2] && !s.between() && (s.kinds.is_empty() || s.kinds.contains(&"일반")))
+}
+
 /// 줄기 자신의 간격을 OSM에서 잰 값으로 고치는 자리. `own`은 지금의 식이 낸 값이고,
 /// 고칠 것이 없으면 그대로 돌려준다. 계통을 맡은 파일이 답한다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {

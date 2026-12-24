@@ -13,6 +13,7 @@ use super::stock::{seoul_label, stock};
 use super::trunk::{join_trunks, over_trunks, trunk_pair};
 use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
 use super::yongsan_profile::yongsan_profile;
+use crate::scene::lane_station::Guests;
 use crate::scene::other_lines::Others;
 use crate::course::{Course, HanCrossing, Track, TrackStop, Tracks};
 use crate::js::hypot;
@@ -476,7 +477,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Normalise each cross section relative to the player's road. The
         // local and fast trains may use opposite faces of the same island.
         // South of Byeongjeom the expresses keep to the local roads (OSM route relations).
-        let inner = fast && (gyeongin || !parallel && !(k1 && numbered(code, "P", 157, 177)));
+        // Those of the Suin-Bundang Line have no roads of their own.
+        let inner = fast && key != "Kd" && (gyeongin || !parallel && !(k1 && numbered(code, "P", 157, 177)));
         // Three roads at two platforms. A middle road between two islands
         // turns trains back. At Gangdong the trains from Hanam and Macheon use
         // the two faces of one island, trains to Jangam the near face at
@@ -1509,6 +1511,12 @@ pub(crate) fn make_departure(
                 beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
             }));
         }
+        pair[0].guests = super::map::guests(key)
+            .map(|row| {
+                let db = db.clone();
+                Guests { from: row.from, to: row.to, courses: Others::new(move || db.trunk(row.key).to_vec()) }
+            })
+            .collect();
         share_track(&line, &mut pair);
     }
     let mut plan = Journey { service: None, line, start, dir, stop_indices, train: None };

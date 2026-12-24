@@ -82,7 +82,7 @@ use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
 use crate::seoul::map::l1::{open_limits, open_roads};
 use crate::seoul::map::{fit_far, fit_gap, fit_siding};
-use crate::seoul::trunk::{Home, beside_view, trunk_gap, trunk_siding};
+use crate::seoul::trunk::{Home, beside_view, trunk_far, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::geom::*;
@@ -177,13 +177,12 @@ fn lopsided(c: &Course, d: f64) -> f64 {
     if !crate::seoul::map::has_far(&c.line.code) {
         return 0.;
     }
-    if let Some((trunk, at, x)) = beside_view(c, d) {
-        if x == 0. {
-            return if trunk.track.lane.is_none() { lopsided(trunk, at) } else { 0. };
-        }
-        // Beside the trunk its own two roads are the inner ones.
-        let up = gap_at(c, d) - siding_at(c, d);
-        return gap_at(trunk, at) - x - up;
+    // Beside the trunk its own two roads are the inner ones.
+    if let Some(far) = trunk_far(c, d) {
+        return far - (gap_at(c, d) - siding_at(c, d));
+    }
+    if let Some((trunk, at, _)) = beside_view(c, d) {
+        return if trunk.track.lane.is_none() { lopsided(trunk, at) } else { 0. };
     }
     let siding = siding_at(c, d);
     // The two refuge roads of the southern lines may end at different places.

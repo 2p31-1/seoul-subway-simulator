@@ -128,7 +128,7 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     }
     if s.siding.is_some() {
         let own = out.clone();
-        out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.3)));
+        out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.01)));
     }
     out.extend(neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)));
     out.extend(raised(c, d).iter().map(|r| r[0]));
