@@ -2361,7 +2361,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     center
                 };
-                bench(mid, seat, side);
+                // Clear of the foot of the stairs, where people would step onto it under
+                // the exit board. The next bay has no seat of its own.
+                let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && crate::seoul::map::on(&c.line.code);
+                bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
             } else if i % 6. == 2. && active {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);

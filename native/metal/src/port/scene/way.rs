@@ -43,6 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
+use super::other_lines::{along, along_within};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -2041,7 +2042,7 @@ fn track_along(
     trackside: impl Fn(&Batch, f64, f64) -> Option<Lamps>,
 ) -> TrackSection {
     let mut b = Batch::new(c, kit, "Track");
-    b.streets = streets;
+    b.streets = streets.clone();
     let mut lamps = None;
     // Like the web, keep only the lamps of the last span that has any.
     let mut span = |a: f64, z: f64| {
@@ -2065,6 +2066,14 @@ fn track_along(
         span(a, z);
     }
     let mut model = b.finish();
+    // The way of the lines beside this one, the same from either.
+    for (o, [from, to]) in along_within(c, a, z) {
+        let mut b = Batch::new(&o, kit, "Track beside");
+        b.part = true;
+        b.streets = streets.clone();
+        track_span(&b, from, to, |_, _, _| None);
+        model.append(0, b.finish());
+    }
     trim_grass(&mut model);
     if let Some(lamps) = &mut lamps {
         lamps.attach(&model);
@@ -2286,6 +2295,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             transitions.push((d, if js::truthy(pair[1][1]) { -1. } else { 1. }));
         }
     }
+    split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));
     let mut split = split.list;
     js::sort_by(&mut split, |x, y| x - y);
     if bore_ends(c).next().is_some() {
@@ -2427,7 +2437,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                 rails(b, start, end, true, 0, None);
             }
         }
-        for road in neighbour_roads(c, start, end) {
+        for road in neighbour_roads(c, start, end).into_iter().filter(|r| !b.part && !r.self_drawn(c, mid)) {
             let draw = || {
                 road.bank(b);
                 rails(b, road.a, road.z, true, 0, Some(&|d| road.axis(c, d)));

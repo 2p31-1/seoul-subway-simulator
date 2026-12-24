@@ -238,6 +238,10 @@ impl Neighbour {
             Kind::Table(..) => None,
         }
     }
+    /// Whether the line it belongs to draws its own way at `d` (`other_lines::along`).
+    pub fn self_drawn(&self, c: &Course, d: f64) -> bool {
+        matches!(self.kind, Kind::Line(i) if other_lines::self_drawn(c, i, d))
+    }
     /// The walled bed that carries a road past the platforms (`other_lines::SPURS`).
     pub fn bank(&self, b: &Batch) {
         let (c, Kind::Line(i)) = (&*b.course, self.kind) else { return };
