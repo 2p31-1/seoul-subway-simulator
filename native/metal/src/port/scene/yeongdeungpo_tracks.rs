@@ -10,6 +10,8 @@ use std::sync::LazyLock;
 // lines of the station model. Singil side: 5 runs into 6 at 77 m, 6 into 7 at
 // 188 m. Sindorim side: 5 is OSM 311725613 and 6 is 315166260; 315166254
 // between 4 and 5 ends at a buffer stop.
+// Roads 8 and 9 are moved by up to 0.9 m where the map has them closer than
+// four metres to their neighbour.
 // `road` and `along` (the metres on that road itself) hold one number for
 // each ten metres from -480 on, `wired` and `plain` the ends of a siding and
 // evenly spaced numbers between them.
@@ -112,7 +114,7 @@ mod tests {
             }
         }
         for i in 0..9 {
-            assert!((station_metre(i, 0.)).abs() < 1e-9 && (station_metre(i, 90.) - 90.).abs() < 1.);
+            assert!((station_metre(i, 0.)).abs() < 1e-9 && (station_metre(i, 90.) - 90.).abs() < 1.5);
         }
     }
     #[test]

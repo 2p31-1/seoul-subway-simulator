@@ -522,6 +522,27 @@
 {"id": "mouth-park", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 1109, "view": "free", "world": [-19289.5, 50.8, 13848.1, -19287.4, 24.8, 13919.9], "fov": 55, "tags": ["track", "cut"], "note": "인천대공원 뒤 깊은 갱구"},
 {"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"},
 {"id": "daebang-siding", "route": "K1", "dir": 1, "station": "용산", "offset": 3900, "view": "free", "world": [-4356, 25.5, 5874, -4384, 22.5, 5842], "fov": 55, "tags": ["track", "alignment"], "note": "지하 통과부 지붕 옆에서 땅까지 받친 측선"},
-{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}}
+{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}},
+{"id": "yards-jichuk-air", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6500, 230, -9180, -6480, 35, -9430], "tags": ["yards"]},
+{"id": "yards-jichuk-window", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "passenger", "tags": ["yards"]},
+{"id": "yards-jichuk-night", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6500, 120, -9250, -6480, 35, -9430], "time": "02:00", "tags": ["yards"]},
+{"id": "yards-gunja-air", "route": "K2S", "station": "용답", "dir": 1, "offset": -700, "view": "free", "world": [6480, 260, 1000, 6690, 15, 900], "tags": ["yards"]},
+{"id": "yards-gunja-window", "route": "K2S", "station": "용답", "dir": 1, "offset": -780, "view": "passenger", "tags": ["yards"]},
+{"id": "yards-guro-throat-air", "route": "K1", "station": "구로", "dir": 1, "offset": -200, "view": "free", "world": [-8640, 170, 7090, -8610, 20, 7130], "tags": ["yards"]},
+{"id": "yards-guro-throat-cab", "route": "K1G", "station": "구로", "dir": 1, "offset": 60, "tags": ["yards"]},
+{"id": "yards-guro-6-cab", "route": "K1S", "station": "구로", "dir": 1, "offset": -120, "tags": ["yards"]},
+{"id": "yards-guro-depot", "route": "K1", "station": "구로", "dir": 1, "offset": -200, "view": "free", "world": [-8790, 90, 7480, -8815, 18, 7575], "tags": ["yards"]},
+{"id": "yards-jichuk-shed", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6290, 45, -9560, -6394, 18, -9400], "tags": ["yards"]},
+{"id": "yards-ydp-singil", "route": "K1", "station": "영등포", "dir": 1, "offset": -200, "view": "free", "world": [-6040, 170, 5640, -6010, 20, 5520], "tags": ["yards"]},
+{"id": "yards-ydp-sindorim", "route": "K1", "station": "영등포", "dir": 1, "offset": 200, "view": "free", "world": [-6440, 190, 5900, -6500, 20, 5770], "tags": ["yards"]},
+{"id": "yards-ydp-cab", "route": "K1", "station": "영등포", "dir": 1, "offset": -330, "tags": ["yards"]},
+{"id": "yards-ydp-south", "route": "K1S", "station": "영등포", "dir": 1, "offset": -20, "view": "free", "world": [-6300, 24, 5700, -6200, 18, 5625], "tags": ["yards"]},
+{"id": "yards-jichuk-rush", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6500, 120, -9250, -6480, 35, -9430], "time": "08:20", "tags": ["yards"]},
+{"id": "yards-jichuk-dawn", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6500, 120, -9250, -6480, 35, -9430], "time": "05:10", "tags": ["yards"]},
+{"id": "yards-yongsan-east", "route": "Kc", "station": "용산", "dir": 1, "offset": 180, "view": "free", "world": [-1110, 130, 3830, -1090, 20, 3900], "tags": ["yards"]},
+{"id": "yards-yongsan-west", "route": "Kc", "station": "용산", "dir": 1, "offset": -180, "view": "free", "world": [-1330, 130, 4060, -1290, 20, 4100], "tags": ["yards"]},
+{"id": "yards-yongsan-cab", "route": "Kc", "station": "용산", "dir": 1, "offset": 0, "tags": ["yards"]},
+{"id": "yards-ydp-platform", "route": "K1S", "station": "영등포", "dir": 1, "offset": 60, "view": "free", "world": [-6320.0, 20.6, 5662.0, -6400.0, 19.6, 5703.0], "tags": ["yards"]},
+{"id": "yards-gwangundae-night", "route": "K1", "station": "광운대", "dir": 1, "offset": 0, "view": "free", "world": [7650, 70, -6050, 7540, 22, -6150], "time": "02:30", "tags": ["yards"]}
 ]
 }
