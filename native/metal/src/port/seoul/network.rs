@@ -1287,8 +1287,19 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    static LANES: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANES").is_some());
-    make_departure(db, key, index, dir, booking, vehicle, *LANES)
+    make_departure(db, key, index, dir, booking, vehicle, on_lanes(key))
+}
+/// Lines whose two directions run on the lanes of one reference course
+/// (docs/rail-map.md). A line joins once its checks agree.
+const MOVED: &[&str] = &[];
+/// `LANES=1` moves every line, `LANES=K3,K8` only those, `LANES=0` none.
+fn on_lanes(key: &str) -> bool {
+    static LANES: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("LANES").ok());
+    match LANES.as_deref() {
+        None => MOVED.contains(&key),
+        Some("1") => true,
+        Some(list) => list.split(',').any(|l| l == key),
+    }
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 fn make_departure(

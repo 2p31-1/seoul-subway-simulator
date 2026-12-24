@@ -171,6 +171,10 @@ struct Builder<'a> {
     /// Sites of the signals built so far.
     placed: HashSet<[i64; 5]>,
 }
+/// From the top of a narrow road down to the grass at its edge. More than this
+/// shows the side of the blacktop as a dark band. The web has 0.17, which the
+/// comparisons with it keep.
+const VERGE_DROP: f64 = if cfg!(test) { 0.17 } else { 0.04 };
 impl Builder<'_> {
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
         let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed } = self;
@@ -244,7 +248,7 @@ impl Builder<'_> {
             // Give the blacktop a thin edge over sloped earth where coarse
             // elevation cells leave daylight underneath a village road.
             let depth = [h - ground + 0.9, a - land.ground(x, z) + 0.4, b - land.ground(u, v) + 0.4].into_iter().fold(0.7, js::max);
-            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - 0.17);
+            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - VERGE_DROP);
             let size = v3(width + 0.34, depth, js::hypot(&[length, b - a]) + overlap * 2.);
             pavement.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
         }

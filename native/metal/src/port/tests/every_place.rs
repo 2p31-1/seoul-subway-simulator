@@ -379,6 +379,7 @@ fn every_stair_can_be_walked() {
                     let good = passed || left < 0.8;
                     println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { "거리로 나감".into() } else { format!("남은 거리 {left:.1} m") });
                     if !good {
+                        blocked(&world, c, st.d, q.y);
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 }
@@ -412,6 +413,24 @@ fn around(world: &RailWorld, stage: &Stage, (x, z): (f64, f64), reach: f64) -> V
 fn blockers(world: &RailWorld, stage: &Stage) -> String {
     let person = &world.view.flight.person;
     around(world, stage, (person.eye.x - person.yaw.sin() * 0.25, person.eye.z - person.yaw.cos() * 0.25), 0.3).join(", ")
+}
+/// 멈춰 선 자리와 앞을 막은 삼각형을 역 가운데와 그 자리의 레일에서 잰 값으로 적는다.
+fn blocked(world: &RailWorld, c: &Course, middle: f64, goal: f64) {
+    let person = &world.view.flight.person;
+    let local = |x: f64, y: f64, z: f64| {
+        let mut d = middle;
+        for _ in 0..20 {
+            let p = c.frame(d);
+            d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+        }
+        let p = c.frame(d);
+        format!("({:+.2}, {:.2}, {:.2})", d - middle, (z - p.z) * p.dx - (x - p.x) * p.dz, y - p.y)
+    };
+    let eye = person.eye;
+    println!("  멈춘 자리 {}, 목표 높이까지 {:.2} m", local(eye.x, person.feet, eye.z), goal - person.feet);
+    for t in person.obstacles(0.3).iter().take(6) {
+        println!("    막은 면 {} {} {}", local(t[0], t[1], t[2]), local(t[3], t[4], t[5]), local(t[6], t[7], t[8]));
+    }
 }
 
 /// 거리의 출구 앞에서 안쪽을 보고 3초, 역 안에서 다시 바깥쪽을 보고 8초 걷는다. 웹의
