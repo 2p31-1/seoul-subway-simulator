@@ -502,10 +502,15 @@ pub fn station_doors(
         3.2,
     );
     let display = if labels.indicator.is_some() && s == st.side && js::abs(edge - s * st.edge) < 0.01 {
-        Some(indicator_distance(c, st))
+        Some((indicator_distance(c, st), 1.))
     } else {
-        None
+        let here = |at: &&[f64; 3]| labels.indicator.is_some() && js::abs(at[1] - edge) < 0.3 && at[0] > a && at[0] < z;
+        b.displays.iter().find(here).map(|at| (at[0], at[2]))
     };
+    // The opening reaches further towards the train, which looks at the display
+    // from there.
+    let opening = display.map(|(d, way)| if way > 0. { [d - 1.55, d + 0.39] } else { [d - 0.39, d + 1.55] });
+    let display = display.map(|(d, _)| d);
     let divide = |k: &Batch, d: f64, x: f64, l: f64| {
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
         k.box_(Mat::STEEL, d, x, f + 1.04, 0.062, 0.062, l, metal);
@@ -634,10 +639,10 @@ pub fn station_doors(
         }
     };
     let fixed = |lo: f64, hi: f64| {
-        if let Some(display) = display.filter(|display| lo < display - 1.55 && hi > display + 0.39) {
-            fixed_part(lo, display - 1.55, false);
-            fixed_part(display - 1.55, display + 0.39, true);
-            fixed_part(display + 0.39, hi, false);
+        if let Some([from, to]) = opening.filter(|[from, to]| lo < *from && hi > *to) {
+            fixed_part(lo, from, false);
+            fixed_part(from, to, true);
+            fixed_part(to, hi, false);
         } else {
             fixed_part(lo, hi, false);
         }
