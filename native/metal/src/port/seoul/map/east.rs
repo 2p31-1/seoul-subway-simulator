@@ -13,7 +13,15 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, island_width, siding_at};
 
 /// 켠 계통. 한 줄에 하나.
-pub const MOVED: &[&str] = &[];
+pub const MOVED: &[&str] = &[
+    "Kc", //
+    "KcS",
+    "KcD",
+    "KcN",
+    "Kf",
+    "KfG",
+    "Ki",
+];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 ///
 /// 서울역 계통은 이 세 역에서 경의중앙선과 나란하다(OSM). 두 선을 따로 다듬으면 사이가 0.6 m까지
