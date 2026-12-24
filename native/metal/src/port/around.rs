@@ -26,7 +26,8 @@ pub struct Around {
     /// Rain at this place, 1 at the usual strength and more when it pours, and how much of it falls on a roof overhead.
     pub rain: f64,
     pub roof: f64,
-    pub snow: bool,
+    /// Snow lying about: 1 at the usual strength, more when it falls thickly.
+    pub snow: f64,
     /// The track runs over a large bridge.
     pub bridge: f64,
     /// Under the open sky, away from the train.
@@ -130,7 +131,7 @@ pub fn around(sim: &Simulation, view: &View, fall: Fall, volume: f64, screens: O
     let rain = on(Weather::Rain);
     let base = Around {
         volume,
-        snow: on(Weather::Snow) > 0.,
+        snow: on(Weather::Snow),
         grip: grip(sim, view.listener_car()),
         signal: signal(sim),
         ..Around::default()
@@ -225,7 +226,7 @@ mod tests {
         let rain = |sim: &Simulation, amount| around(sim, &view, of(Weather::Rain, amount), 0.7, None).rain;
         assert!(rain(&sim, 0.) == 0. && (rain(&sim, USUAL) - 1.).abs() < 1e-9 && rain(&sim, 100.) > 1.8);
         let snow = |amount| around(&sim, &view, of(Weather::Snow, amount), 0.7, None).snow;
-        assert!(snow(USUAL) && !snow(0.));
+        assert!(snow(0.) == 0. && snow(10.) < 0.9 && (snow(USUAL) - 1.).abs() < 1e-9 && snow(100.) > 1.1);
         assert_eq!(around(&sim, &view, Fall::default(), 0.7, None).grip, Grip::default());
 
         sim.set_fall(of(Weather::Rain, 100.));

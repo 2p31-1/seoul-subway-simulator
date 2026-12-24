@@ -155,7 +155,9 @@ fn the_surroundings_are_heard_beside_the_train() {
     let stroll = Around { pace: 1.5, ..away };
     let hall = Around { sky: 0., hall: 1., walls: 1., ..stroll };
     level("street-walk", far, stroll);
-    level("street-snow", far, Around { snow: true, ..stroll });
+    level("street-snow", far, Around { snow: 1., ..stroll });
+    let quiet = [0., 0.4, 1., 1.8].map(|snow| level(&format!("street-snow-{snow}"), far, Around { snow, ..away }));
+    assert!(quiet.windows(2).all(|q| q[1] < q[0] - 0.5), "{quiet:?}");
     let run = level("hall-run", far, Around { pace: 5., ..hall });
     let still = level("hall", far, Around { pace: 0., ..hall });
     level("glide", far, Around { wind: 25., ..away });

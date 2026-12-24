@@ -162,7 +162,8 @@ impl Surroundings {
         let chance = falling / self.rate;
         let gust = self.swell[0].low(random(&mut self.seed)) * 4.;
         let traffic = self.swell[1].low(random(&mut self.seed)) * 7.;
-        let hush = if g.snow { 0.45 } else { 1. };
+        // The more of it lies there, the more it swallows.
+        let hush = 0.45_f64.powf(g.snow);
         // Between the walls of a street, not up in the air.
         let town = TOWN * sky * hush * (1. - 0.7 * unit(wind / 25.)) * (1. + 0.45 * traffic.clamp(-1., 1.));
         let blow = WIND * unit(wind / 32.).powf(1.4) * (1. + 0.5 * gust.clamp(-1., 1.));
@@ -172,7 +173,7 @@ impl Surroundings {
         let step = if walking { g.pace / length / self.rate } else { 0. };
         // Stone and tiles knock. Asphalt, earth and snow do not.
         let hard = hall.max(walls);
-        let crunch = if g.snow { away * (1. - hard) } else { 0. };
+        let crunch = unit(g.snow) * away * (1. - hard);
         let splash = away * unit(rain) * (1. - hard);
         for i in 0..n {
             let noise = [random(&mut self.seed), random(&mut self.seed)];
