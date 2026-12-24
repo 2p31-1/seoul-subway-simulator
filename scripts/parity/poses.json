@@ -1462,7 +1462,6 @@
 {"id": "map-k9-gaehwa-d", "route": "K9", "dir": 1, "station": "개화", "offset": 180, "view": "front", "time": "12:00", "tags": ["map"], "note": "지상의 개화역과 차량기지 갈림, 하행"},
 {"id": "map-k9-gaehwa-u", "route": "K9", "dir": -1, "station": "개화", "offset": 180, "view": "front", "time": "12:00", "tags": ["map"], "note": "지상의 개화역과 차량기지 갈림, 상행"},
 {"id": "map-k9-bohun-d", "route": "K9", "dir": 1, "station": "중앙보훈병원", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "종점의 건넘선, 하행"},
-{"id": "map-k9-bohun-u", "route": "K9", "dir": -1, "station": "중앙보훈병원", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "종점의 건넘선, 상행"},
 {"id": "map-ke-gimpo-d", "route": "Ke", "dir": 1, "station": "김포공항", "offset": 250, "view": "front", "time": "12:00", "tags": ["map"], "note": "5호선, 9호선과 나란한 김포공항에서 떠난 뒤, 하행"},
 {"id": "map-ke-gimpo-u", "route": "Ke", "dir": -1, "station": "김포공항", "offset": 250, "view": "front", "time": "12:00", "tags": ["map"], "note": "5호선, 9호선과 나란한 김포공항에서 떠난 뒤, 상행"},
 {"id": "map-ke-magoknaru-d", "route": "Ke", "dir": 1, "station": "마곡나루", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "9호선과 엇갈리는 마곡나루에 들기 전, 하행"},
