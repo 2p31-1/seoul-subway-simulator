@@ -35,6 +35,8 @@ pub enum Act {
     SwitchPower,
     SwitchSignal,
     Branch(u8),
+    /// Repeat the order of the control room.
+    Answer,
     Resume,
     Restart,
     /// Back before a derailment, and on to its report.

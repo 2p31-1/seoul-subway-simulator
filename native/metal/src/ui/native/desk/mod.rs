@@ -4,6 +4,7 @@ mod cab;
 mod card;
 mod hint;
 mod menu;
+mod orders;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 #[cfg(test)]
@@ -141,8 +142,8 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     if t.fault.is_none() && !show.bare {
         if s.hidden { desk.shown_again() } else { desk.instruments() }
     }
-    if t.fault.is_none() && !s.hidden && !s.caption.is_empty() {
-        desk.caption();
+    if t.fault.is_none() && !s.hidden {
+        desk.subtitles(show.bare, show.insets);
     }
     // Also without the instruments and in an accident.
     if !show.bare && !s.debug.is_empty() {
@@ -216,21 +217,6 @@ impl Desk<'_, '_> {
             self.score(PANEL.absolute_at(at), false);
         }
         self.ui.tree.leave(at);
-    }
-    /// Announcement without a voice, see src/seoul/announcement.ts.
-    fn caption(&mut self) {
-        let Window { width, height, .. } = self.w;
-        let size = (0.012 * width).clamp(12., 16.);
-        let style = Style {
-            size: [Length::MaxContent, Auto],
-            max: [Px((0.78 * width).min(40. * size)), Auto],
-            shift: [-0.5, 0.],
-            text_align: Align::Center,
-            wrap: Wrap::WordsAnywhere,
-            ..PANEL.pad(sides(8., 14.)).text(Type::new(size, 400., PAPER).line(1.5))
-        };
-        let top = (0.15 * height).clamp(98., 132.);
-        self.ui.text(style.absolute_at([Px(top), Auto, Auto, Part(0.5)]), &self.s.caption);
     }
     /// Readings for developers at the left edge, where no instrument is.
     fn debug(&mut self) {
@@ -308,6 +294,10 @@ impl Desk<'_, '_> {
         if read.alarm {
             t.color = css("#ff976d");
             dot = (css("#ff7749"), Shadow::drop(0., 9., css("#ff825f")));
+        }
+        if read.slip {
+            t.color = css("#ffda8e");
+            dot = (css("#ffbc44"), Shadow::drop(0., 8., css("#ffbc44")));
         }
         if read.buzzing {
             t = t.color(css("#ffda8e")).tabular();

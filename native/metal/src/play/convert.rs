@@ -118,6 +118,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::Fullscreen => Act::Full,
         Part::HideInstruments | Part::ShowInstruments => Act::Hide,
         Part::Branch(i) => Act::Branch(i as u8),
+        Part::Answer => Act::Answer,
         Part::ResetCamera | Part::Toggle(_) | Part::Lever | Part::Handle(_) | Part::Fly(_) | Part::Panel => return None,
     })
 }

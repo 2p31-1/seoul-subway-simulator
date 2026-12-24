@@ -1,0 +1,60 @@
+//! Subtitles: the station while it has no voice, and the control room.
+use super::*;
+use crate::{
+    core::{Span, widget::AMBER},
+    touch::orders,
+};
+
+impl Desk<'_, '_> {
+    /// `small`: the buttons are those of `touch`, which has its own one to
+    /// answer and its branches below the next stop.
+    pub(super) fn subtitles(&mut self, small: bool, insets: [f32; 4]) {
+        let call = orders::call(self.t, self.s.rate);
+        if call.is_none() && self.s.caption.is_empty() {
+            return;
+        }
+        let Window { width, height, .. } = self.w;
+        let size = (0.012 * width).clamp(12., 16.);
+        let t = Type::new(size, 400., PAPER).line(1.5);
+        let style = Style {
+            size: [Length::MaxContent, Auto],
+            max: [Px((0.78 * width).min(40. * size)), Auto],
+            text_align: Align::Center,
+            wrap: Wrap::WordsAnywhere,
+            ..PANEL.pad(sides(8., 14.)).text(t)
+        };
+        let mut top = (0.15 * height).clamp(98., 132.);
+        let low = width > height && height <= 500.;
+        if call.is_some() && small {
+            // A low screen has room above the branches, a high one below them.
+            if low {
+                top = insets[0].max(6.) + 56.;
+            } else if !self.s.branches.is_empty() {
+                let tablet = width.min(height) >= 600.;
+                top = top.max(insets[0].max(6.) + if tablet { 128. } else { 112. } + 50. * self.s.branches.len() as f32 + 8.);
+            }
+        }
+        let Some(call) = call else {
+            self.ui.text(Style { shift: [-0.5, 0.], ..style.absolute_at([Px(top), Auto, Auto, Part(0.5)]) }, &self.s.caption);
+            return;
+        };
+        let column = Style { align: Align::Center, ..COLUMN.gaps(6.) };
+        let at = self.ui.tree.enter(column.absolute_at([Px(top), Px(0.), Auto, Px(0.)]));
+        if !self.s.caption.is_empty() {
+            self.ui.text(style, &self.s.caption);
+        }
+        let who = t.weight(700.).color(css("#8fd0ff"));
+        self.ui.rich(style, &[Span(call.who, who), Span("  ", t), Span(call.text, t)]);
+        if call.open && !small {
+            let back = AMBER.mix(css("#ffcd76"), self.ui.over(Act::Answer));
+            let button = MIDDLE.height(34.).gaps(8.).pad(sides(0., 14.)).round(9.).fill(back);
+            let ink = css("#201807");
+            self.ui.control(Act::Answer, true, button, |ui| {
+                ui.text(BLOCK.text(Type::new(13., 700., ink)).nowrap(), "복창");
+                let plate = KEY.height(20.).text(KEY.text.size(11.).color(ink)).line(1., ink);
+                key(ui, plate, "Enter");
+            });
+        }
+        self.ui.tree.leave(at);
+    }
+}

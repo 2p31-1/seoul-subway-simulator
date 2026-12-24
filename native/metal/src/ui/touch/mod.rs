@@ -11,6 +11,7 @@ mod draw;
 mod frame;
 pub(crate) mod guide;
 mod icons;
+pub(crate) mod orders;
 pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;

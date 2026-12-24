@@ -43,7 +43,7 @@ fn load(file: &Path) -> Case {
     // The web adds them as they come up.
     let mut cues: Vec<Cue> = Cue::ALL.into_iter().filter(|c| sheet != Some(Sheet::Cab) && c.due(&trip)).collect();
     let place = |c: &Cue| {
-        let id = ["#reverser", "#changeover", "#door", "#ato"][Cue::ALL.iter().position(|a| a == c).unwrap()];
+        let id = ["#reverser", "#changeover", "#door", "#ato", "#answer"][Cue::ALL.iter().position(|a| a == c).unwrap()];
         v["boxes"].as_array().unwrap().iter().position(|e| e["n"].as_str().unwrap().contains(id))
     };
     cues.sort_by_key(place);
@@ -883,4 +883,74 @@ fn the_next_stop_folds_without_changing_colours() {
         }
         assert!(sizes.len() > 1, "nothing was folded");
     }
+}
+
+/// What the signals, the wheels and the control room ask for.
+#[test]
+fn the_signals_and_the_wheels_are_told_in_words() {
+    use super::{orders::{self, Ask}, trip::{Mode, Radio, Signal}};
+    let (j, mut t, scene) = example();
+    (t.mode, t.phase, t.notch, t.speed, t.reverser) = (Mode::Drive, Phase::Driving, 2, 15., 1);
+    (t.terminal, t.changeover, t.line_speed, t.buzzer, t.derail_risk) = (None, None, 80., 0., 0.);
+    let plain = reading::read(&j, &t, &scene);
+    assert!(!plain.notable && !plain.slip && plain.ask.is_none());
+    let free = Signal { limit: None, alarm: false, braking: false, emergency: false, special: false, lamps: false, ahead: None };
+    let mut with = |s: Option<Signal>, slipping, speed| {
+        (t.signal, t.slipping, t.speed) = (s, slipping, speed);
+        reading::read(&j, &t, &scene)
+    };
+    // A free way changes nothing.
+    assert_eq!(with(Some(free), [0.; 2], 15.), plain);
+    let r = with(Some(Signal { limit: Some(45.8), ahead: Some(347.), ..free }), [0.; 2], 10.);
+    assert_eq!((&*r.limit, &*r.state, r.alarm, r.notable), ("45", "차내 신호 45 km/h · 앞차 350 m", false, true));
+    let r = with(Some(Signal { limit: Some(45.), alarm: true, ..free }), [0.; 2], 15.);
+    assert_eq!((&*r.state, &*r.hint, r.ask, r.alarm && r.overspeed), ("신호 경보", "제동하세요 · 신호 허용 45 km/h", Some(Ask::Brake), true));
+    let hold = Signal { limit: Some(0.), braking: true, emergency: true, ..free };
+    let r = with(Some(hold), [0.; 2], 15.);
+    assert_eq!((&*r.hint, r.ask, r.alarm), ("정차 후 비상 위치로 해제", Some(Ask::Heed), true));
+    let r = with(Some(hold), [0.; 2], 0.);
+    assert_eq!((r.ask, r.alarm, r.overspeed), (Some(Ask::Confirm), true, false));
+    let r = with(Some(Signal { special: true, ..free }), [0.; 2], 3.);
+    assert_eq!((&*r.limit, &*r.state), ("15", "특수 운전 15 km/h"));
+    let r = with(None, [0.4, 0.], 5.);
+    assert_eq!((&*r.state, r.slip, r.alarm), ("공전", true, false));
+    let r = with(None, [0.1, 0.4], 5.);
+    assert_eq!((&*r.state, r.hint.contains("늦추세요")), ("활주", false));
+
+    // The words go when they were read, unless an answer is due.
+    let said = |since, open| Some(Radio { text: "여기는 관제, 통화 시험입니다.".into(), driver: false, since, open, count: 1, score: None });
+    t.radio = said(2., false);
+    assert!(orders::call(&t, 1).is_some_and(|c| c.who == "관제" && !c.open));
+    t.radio = said(20., false);
+    assert!(orders::call(&t, 1).is_none() && orders::call(&t, 10).is_some());
+    t.radio = said(20., true);
+    assert!(orders::call(&t, 1).is_some_and(|c| c.open));
+    t.mode = Mode::Ride;
+    assert!(orders::call(&t, 1).is_some_and(|c| !c.open), "승객 모드에서는 기관사가 답한다");
+}
+
+/// The button to answer is there on every screen, clear of the others and of
+/// the lever.
+#[test]
+fn an_order_can_be_answered_by_the_thumb() {
+    use super::trip::{Mode, Radio};
+    let (j, mut t, mut scene) = example();
+    (t.mode, t.phase, t.ato_available) = (Mode::Drive, Phase::Closed, true);
+    t.radio = Some(Radio { text: "앞차가 늦습니다.".into(), driver: false, since: 1., open: true, count: 1, score: None });
+    for (w, h) in [(320., 568.), (568., 320.), (393., 852.), (852., 393.), (744., 1133.), (1366., 1024.)] {
+        for (lefty, view) in [false, true].into_iter().flat_map(|l| [View::Cab, View::Drone, View::Free].map(|v| (l, v))) {
+            (scene.lefty, scene.view) = (lefty, view);
+            let mut hud = TouchHud::new(Screen::new(w, h, 2., [0.; 4]), 0.);
+            hud.update(&j, &t, &scene, 0.);
+            let own = hud.spots().iter().find(|s| s.part == Part::Answer).expect("복창 단추").area;
+            assert!(own.w >= 44. && own.h >= 44. && own.x >= 0. && own.right() <= w && own.bottom() <= h, "{w}x{h} {own:?}");
+            for s in hud.spots().iter().filter(|s| !matches!(s.part, Part::Answer | Part::Panel)) {
+                assert!(!s.area.grow(-0.1, -0.1).meets(own), "{w}x{h} {view:?} 왼손 {lefty}: {own:?} {:?} {:?}", s.part, s.area);
+            }
+        }
+    }
+    t.mode = Mode::Ride;
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
+    hud.update(&j, &t, &scene, 0.);
+    assert!(hud.spots().iter().all(|s| s.part != Part::Answer));
 }

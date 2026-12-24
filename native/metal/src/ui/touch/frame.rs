@@ -118,6 +118,8 @@ pub enum Part {
     HideInstruments,
     ShowInstruments,
     Branch(usize),
+    /// Repeat the order of the control room.
+    Answer,
     /// The background of a sheet or of a group of buttons.
     Panel,
 }
@@ -153,9 +155,11 @@ pub enum Cue {
     Changeover,
     Door,
     Ato,
+    /// The control room waits for an answer.
+    Answer,
 }
 impl Cue {
-    pub const ALL: [Self; 4] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato];
+    pub const ALL: [Self; 5] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato, Self::Answer];
     pub fn due(self, t: &Trip) -> bool {
         t.mode == Mode::Drive
             && match self {
@@ -165,6 +169,7 @@ impl Cue {
                 Self::Changeover => t.changeover.as_ref().is_some_and(|c| !c.notice.is_empty()),
                 Self::Door => matches!(t.phase, Phase::Open | Phase::Stopped),
                 Self::Ato => t.ato || t.ato_available && t.phase == Phase::Closed && t.buzzer <= 0.,
+                Self::Answer => super::orders::asks(t),
             }
     }
 }
@@ -830,7 +835,7 @@ impl Build<'_> {
         } else {
             wrapped(&r.hint, hint, room, false)
         };
-        let pill = self.pose.awake || r.alarm || r.buzzing || r.risk > 0.;
+        let pill = self.pose.awake || r.alarm || r.notable || r.buzzing || r.risk > 0.;
         let seats = matches!(self.scene.view, View::Passenger | View::Window);
         let score = if self.scene.score { self.trip.results.last() } else { None };
         let mut keys = self.context();
@@ -912,14 +917,14 @@ impl Build<'_> {
             let at = Area::new(middle - wide / 2., y, wide, pill_text.height + 4. + pill_low);
             let (back, text) = if r.risk > 0. {
                 (rgba(0x51181af5), rgb(0xfff2db))
-            } else if r.buzzing {
+            } else if r.buzzing || r.slip {
                 (PILL, rgb(0xffda8e))
             } else if r.alarm {
                 (PILL, rgb(0xff976d))
             } else {
                 (PILL, WHITE)
             };
-            let (dot, blur, glow) = if r.buzzing {
+            let (dot, blur, glow) = if r.buzzing || r.slip {
                 (rgb(0xffbc44), 8., rgb(0xffbc44))
             } else if r.alarm {
                 (rgb(0xff7749), 9., rgb(0xff825f))
@@ -1102,6 +1107,10 @@ impl Build<'_> {
                     back: rgba(0x0f2d26bf),
                     on: Some(true),
                     ..button(Part::Ato, vec![(label("ATO 해제", Type::new(12., 720.)), rgb(0x8ff3d5))], "ATO 해제")
+                }),
+                Cue::Answer => list.push(Button {
+                    back: rgb(0x8fd0ff),
+                    ..button(Part::Answer, vec![(label("복창", text), rgb(0x0b1f30))], "무전 복창")
                 }),
                 Cue::Ato => {
                     let (back, color) = if r.ato_enabled {

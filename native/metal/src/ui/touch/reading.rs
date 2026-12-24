@@ -2,6 +2,7 @@
 //! far as the phone layout shows it.
 use super::{
     guide::{self, Basis, round},
+    orders::{self, Ask, Tone},
     trip::{Journey, LimitKind, Mode, Phase, Scene, Trip},
 };
 
@@ -58,6 +59,12 @@ pub struct Reading {
     pub control: Control,
     pub state: String,
     pub alarm: bool,
+    /// The lamp for wheels which spin or slide.
+    pub slip: bool,
+    /// `state` tells of the signals or the wheels.
+    pub notable: bool,
+    /// The hint is theirs, and what it asks for.
+    pub ask: Option<Ask>,
     pub buzzing: bool,
     /// Share of the risk of derailment, when there is one.
     pub risk: f64,
@@ -179,6 +186,7 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
     let reversing = t.reverser == -1 && t.phase == Phase::Driving;
     let risk = guide.as_ref().map_or(0., |g| g.risk);
     let limit = if reversing { REVERSE } else { guide.as_ref().map_or(t.line_speed, |g| g.limit) };
+    let limit = orders::allowed(t).map_or(limit, |l| l.min(limit));
     let ideal = round(limit.min(t.reference));
     let arrived = t.current == j.last();
     let target = if arrived { current } else { &j.stations[t.target] };
@@ -235,8 +243,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             near: !notice.is_empty() || n.distance < 700.,
         }
     });
-    let overspeed =
-        risk > 0. || t.phase == Phase::Driving && if signal.is_some() { v > limit } else { t.over_limit };
+    let notice = orders::notice(t);
+    let overspeed = risk > 0.
+        || t.speed > 0. && t.signal.as_ref().is_some_and(|s| !ride && (s.alarm || s.braking))
+        || t.phase == Phase::Driving && if signal.is_some() { v > limit } else { t.over_limit };
 
     let buzzing = t.buzzer > 0.;
     let side = match (t.phase, current.door_side > 0) {
@@ -248,6 +258,8 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         "감속 · 탈선 위험".into()
     } else if buzzing {
         format!("{side}문 닫힘 부저 {}초", fixed((t.buzzer * 10.).ceil() / 10., 1))
+    } else if let Some(n) = &notice {
+        n.state.clone()
     } else {
         let label = if reversing {
             if t.at_reverse_boundary { "후진 한계" } else { "후진 중" }
@@ -296,7 +308,12 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             clock(due)
         )
     });
-    let hint = direction(j, t).unwrap_or_else(|| match t.phase {
+    // Emergency braking comes before the direction, the rest after it.
+    let wanted = notice.as_ref().filter(|n| !n.hint.is_empty());
+    let first = wanted.is_some() && t.signal.as_ref().is_some_and(|s| s.emergency);
+    let direction = direction(j, t).filter(|_| !first);
+    let ask = wanted.filter(|_| direction.is_none()).map(|n| n.ask);
+    let hint = direction.or_else(|| wanted.map(|n| n.hint.clone())).unwrap_or_else(|| match t.phase {
         _ if ride => timing.clone(),
         Phase::Open => "출입문을 닫아 주세요".into(),
         Phase::Closing => "출입문 닫는 중".into(),
@@ -335,8 +352,8 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
         pass,
         limit_ahead,
         progress: if arrived { 1. } else { t.progress(j) },
-        speed: whole(v),
-        gauge: (v / limit.max(80.)).min(1.),
+        speed: whole(v + t.creep * 3.6),
+        gauge: ((v + t.creep * 3.6) / limit.max(80.)).min(1.),
         limit: plain(limit),
         overspeed,
         approach: !ride && t.phase == Phase::Driving && d < t.braking_distance * 1.6 + 60.,
@@ -355,7 +372,10 @@ pub fn read(j: &Journey, t: &Trip, scene: &Scene) -> Reading {
             _ => Control::Power,
         },
         state,
-        alarm: missed || overspeed,
+        alarm: missed || overspeed || notice.as_ref().is_some_and(|n| n.tone == Tone::Alarm),
+        slip: notice.as_ref().is_some_and(|n| n.tone == Tone::Slip),
+        notable: notice.is_some(),
+        ask,
         buzzing,
         risk,
         timing: hint == timing,
@@ -397,6 +417,7 @@ impl Reading {
     fn for_scene(mut self, scene: &Scene) -> Self {
         if scene.view == super::trip::View::Glide {
             self.hint.clear();
+            self.ask = None;
         }
         self
     }
