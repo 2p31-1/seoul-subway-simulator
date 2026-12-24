@@ -8,6 +8,8 @@ use crate::train::fleet::{TrainSpec, get_train_spec};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Cab,
+    /// A train of one car, with a front at both ends.
+    Single,
     Coach,
     /// With the pantograph folded on the roof.
     Motor,
@@ -87,6 +89,13 @@ impl Shell {
         self.quad([[x, y, w], [x, y, z], [x, v, z], [x, v, w]], paint);
         self.quad([[-x, y, z], [-x, y, w], [-x, v, w], [-x, v, z]], paint);
     }
+    /// Adds another piece, turned half around.
+    fn turned(&mut self, other: Self) {
+        let n = self.p.len() / 3;
+        self.p.extend(other.p.chunks_exact(3).flat_map(|p| [-p[0], p[1], -p[2]]));
+        self.c.extend(other.c);
+        self.index.extend(other.index.iter().map(|i| i + n));
+    }
     pub(super) fn finish(self) -> Geometry {
         let uv = vec![0.; self.p.len() / 3 * 2];
         Geometry::from_lists(&self.index, &self.p, None, Some(&uv), Some(&self.c)).compute_vertex_normals().bound()
@@ -132,9 +141,11 @@ pub fn car(livery: &Livery, kind: Kind, detail: Detail) -> Geometry {
     let f = &livery.train;
     let mut m = Shell::default();
     let half = f.width / 2.;
-    let (back, end) = (-f.length / 2. + 0.22, f.length / 2. - 0.22);
+    let end = f.length / 2. - 0.22;
     // The nose takes the last half metre of a leading car.
-    let front = if kind == Kind::Cab { end - 0.5 } else { end };
+    let (single, cab) = (kind == Kind::Single, matches!(kind, Kind::Cab | Kind::Single));
+    let front = if cab { end - 0.5 } else { end };
+    let back = if single { -front } else { -end };
     let (sill, eave) = (f.floor - 0.11, f.height - 0.251);
     let (low, high) = (f.floor + 0.8, f.floor + 1.67);
     let far = detail == Detail::Far;
@@ -193,8 +204,10 @@ pub fn car(livery: &Livery, kind: Kind, detail: Detail) -> Geometry {
         }
         m.quad(corners, color(paint));
     };
-    end_wall(back, -1., 0x74797b);
-    if kind != Kind::Cab {
+    if !single {
+        end_wall(back, -1., 0x74797b);
+    }
+    if !cab {
         end_wall(front, 1., 0x74797b);
     }
 
@@ -222,8 +235,10 @@ pub fn car(livery: &Livery, kind: Kind, detail: Detail) -> Geometry {
         for z in [-f.length * 0.25, f.length * 0.25] {
             m.block([0., f.height - 0.04, z], [1.72, 0.27, 3.5], 0x8d9294);
         }
-        m.block([0., f.floor - 0.05, back - 0.11], [1.2, 2.05, 0.23], 0x2b2d2f);
-        if kind != Kind::Cab {
+        if !single {
+            m.block([0., f.floor - 0.05, back - 0.11], [1.2, 2.05, 0.23], 0x2b2d2f);
+        }
+        if !cab {
             m.block([0., f.floor - 0.05, front + 0.11], [1.2, 2.05, 0.23], 0x2b2d2f);
         }
     }
@@ -239,8 +254,13 @@ pub fn car(livery: &Livery, kind: Kind, detail: Detail) -> Geometry {
         }
         m.block([0., y + 0.12, 0.], [1.75, 0.05, 0.32], 0x4a4846);
     }
-    if kind == Kind::Cab {
+    if cab {
         nose(&mut m, livery, front, end, [sill, eave], far);
+    }
+    if single {
+        let mut other = Shell::default();
+        nose(&mut other, livery, front, end, [sill, eave], far);
+        m.turned(other);
     }
     m.finish()
 }
@@ -299,9 +319,9 @@ mod tests {
     /// Trains of a depot come by the hundred.
     #[test]
     fn cars_are_light_and_keep_to_their_length() {
-        for code in ["K1S", "K2", "K3", "K3R", "K5", "K8", "K9", "Ke", "Kb", "Km"] {
+        for code in ["K1S", "K2", "K3", "K3R", "K5", "K8", "K9", "Ke", "Kb", "Kk", "Km"] {
             let livery = Livery::of(code);
-            for kind in [Kind::Cab, Kind::Coach, Kind::Motor] {
+            for kind in [Kind::Cab, Kind::Single, Kind::Coach, Kind::Motor] {
                 let [near, middle, far] = DETAILS.map(|d| car(&livery, kind, d));
                 assert!(near.triangles() < 700 && middle.triangles() < 420 && far.triangles() < 90,
                     "{code} {kind:?}: {} {} {}", near.triangles(), middle.triangles(), far.triangles());

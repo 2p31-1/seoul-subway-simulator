@@ -95,6 +95,7 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
         let last = set.ends.len() - 2;
         for (n, at) in middles.enumerate().filter(|(_, p)| cell(*p) == (i, j)) {
             let kind = match n {
+                0 if last == 0 => Kind::Single,
                 0 => Kind::Cab,
                 n if n == last => Kind::Cab,
                 n if n % 3 == 1 => Kind::Motor,
@@ -107,7 +108,7 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
         }
     }
     for (((u, v), code, kind), instances) in groups {
-        let kind = [Kind::Cab, Kind::Coach, Kind::Motor][kind as usize];
+        let kind = [Kind::Cab, Kind::Single, Kind::Coach, Kind::Motor][kind as usize];
         let height = instances[0].columns[3][1] as f64;
         let center = v3((u as f64 + 0.5) * GROUP, height, (v as f64 + 0.5) * GROUP);
         for (n, detail) in DETAILS.into_iter().enumerate() {
@@ -142,7 +143,7 @@ mod tests {
     #[test]
     fn depots_hold_no_more_than_they_can() {
         type Depot = (f64, f64, usize, &'static [(&'static str, usize)]);
-        const DEPOTS: [Depot; 26] = [
+        const DEPOTS: [Depot; 27] = [
             (6616., 732., 404, &[("K2", 38), ("K1S", 6)]), // 군자
             (-6360., -9386., 370, &[("K3", 20), ("K3R", 16)]), // 지축
             (11735., 9455., 330, &[("K3", 29)]), // 수서
@@ -167,6 +168,7 @@ mod tests {
             (-48407., 15138., 130, &[("Ke", 31)]), // 용유
             (-19379., 14490., 62, &[("Kb", 43)]), // 운연
             (-31978., -8120., 40, &[("Km", 29)]), // 김포한강
+            (16335., 35843., 30, &[("Kk", 30)]), // 용인 삼가
             (7520., -6180., 30, &[("K1", 3)]),                             // 광운대역의 유치선
             (6035., -1387., 8, &[("Kc", 1)]),                              // 청량리역의 유치선
         ];
