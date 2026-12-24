@@ -437,6 +437,20 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         }
     }
+    if key == "KcS" && on {
+        // The island of platforms 2 and 3 is one for both pairs, so its trains stop
+        // abreast of those for Yongsan. The mapped nodes lie 4.1 and 0.3 m apart.
+        for (code, [x, z]) in [("K316", [-6871.06, -1273.2]), ("K318", [-9690.92, -4080.])] {
+            let index = find(code).expect("a stop of the Seoul Station branch");
+            let near = path.windows(2).filter_map(|w| {
+                let ([p, q, a], [u, v, b]) = (w[0], w[1]);
+                let t = (((x - p) * (u - p) + (z - q) * (v - q)) / ((b - a) * (b - a))).clamp(0., 1.);
+                let away = hypot(&[p + (u - p) * t - x, q + (v - q) * t - z]);
+                (away < 45.).then_some((away, a + t * (b - a)))
+            });
+            distances[index] = near.min_by(|p, q| p.0.total_cmp(&q.0)).expect("the pair for Yongsan is close").1;
+        }
+    }
     if key == "K2" {
         centre_loop(&mut path, &mut distances, &mut markers);
     }

@@ -264,6 +264,31 @@ pub fn beyond(c: &Course, name: &str, row: &Beyond, width: f64) -> Option<Slab> 
     out.sort_by(|a, b| a[0].total_cmp(&b[0]));
     Some(Slab(out))
 }
+/// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
+/// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
+const PARTNERS: &[([&str; 2], &[&str])] =
+    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"])];
+/// 두 노선이 이 역에 저마다의 모형을 두는가.
+pub fn apart(a: &str, b: &str, name: &str) -> bool {
+    let on = crate::seoul::map::on;
+    a != b && on(a) && on(b) && PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && stops.contains(&name))
+}
+/// 이 역에서 선로와 승강장 아래의 바닥, 역사를 상대 노선이 그리는가. 능곡의 네 승강장은
+/// 경의중앙선의 땅 위에 함께 서고, 수색의 역사 하나는 타는 노선이 그린다.
+pub fn yields_ground(line: &str, name: &str) -> bool {
+    line == "Ki" && apart("Kc", line, name)
+}
+pub fn yields_hall(line: &str, name: &str, part: bool) -> bool {
+    yields_ground(line, name) || part && name == "수색"
+}
+pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Platform)> {
+    let h = home(c);
+    let Some(others) = &h.track.others else { return vec![] };
+    let own = &*h.line.code;
+    let beside = |o: &&Arc<Course>| apart(own, &o.line.code, name);
+    let station = |o: &'a Arc<Course>| Some((o, o.stations.iter().find(|s| s.stop.name == name)?));
+    others.courses().iter().filter(beside).filter_map(station).collect()
+}
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
 fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
     for _ in 0..12 {
