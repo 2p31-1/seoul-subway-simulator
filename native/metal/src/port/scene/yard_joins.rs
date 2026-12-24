@@ -377,7 +377,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         let road = |d: f64| edge_road(&c, d, join.side);
         let near = |d: f64| road(d) + join.side * 1.6;
         // The bed goes up and down with the siding. A slope fills the room beside the running road.
-        let falls = crate::seoul::map::on(&c.line.code);
+        let falls = c.line.shared;
         let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * 2.44 } else { near(d) };
         let bed = |inner: &dyn Fn(f64) -> f64, outer: &dyn Fn(f64) -> f64, drop: &dyn Fn(f64, f64) -> f64| {
             let centre = |d: f64| (outer(d) + inner(d)) / 2.;
