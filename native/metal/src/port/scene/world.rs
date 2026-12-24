@@ -54,6 +54,7 @@ use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
 use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
+use super::road_rail::crossing_poses;
 use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
 use super::signal_traffic::Estimates;
@@ -672,6 +673,8 @@ impl RailWorld {
         } else {
             self.air.2.leave();
         }
+        let crossings = crossing_poses(c, sim.position, sim.elapsed, &self.others.cars());
+        self.ground.shut(crossings.iter().map(|p| p.blink >= 0.));
         self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
 
@@ -714,7 +717,7 @@ impl RailWorld {
                 sink.write_instances(track.shown.id, lamps.draw, range.start, &lamps.instances[range.clone()]);
             }
             if let Some(crossing) = &mut track.crossing {
-                crossing.update(sim.position, sim.elapsed, track.shown.id, sink);
+                crossing.update(crossings[crossing.site], track.shown.id, sink);
             }
         }
     }

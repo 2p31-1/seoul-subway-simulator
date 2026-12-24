@@ -124,8 +124,8 @@ struct Arm {
 /// The barriers and lamps of a chunk. `new` finds them in the finished model
 /// and `update` writes the instances that changed.
 pub struct CrossingMotion {
-    d: f64,
-    half_train: f64,
+    /// Place among the crossings of the line.
+    pub site: usize,
     arms: [Arm; 2],
     /// Draws of the model with the booms and the lamps.
     booms: usize,
@@ -158,15 +158,16 @@ pub fn crossing_pose(distance: f64, half_train: f64, time: f64) -> Pose {
 impl CrossingMotion {
     /// None when no crossing lies between `a` and `z`.
     pub fn new(c: &Course, a: f64, z: f64, model: &mut Model) -> Option<Self> {
-        let site = *gyeongwon_crossings(c).0.iter().rfind(|p| p.d >= a && p.d < z)?;
+        let list = gyeongwon_crossings(c);
+        let index = list.0.iter().rposition(|p| p.d >= a && p.d < z)?;
+        let site = list.0[index];
         let find = |shape: &Arc<Geometry>| model.draws.iter().position(|d| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, shape)));
         let (booms, lamps) = (find(&STRIPE)?, find(&WARNING)?);
         if let Some(sphere) = &mut model.draws[booms].sphere {
             sphere.radius += 9.;
         }
         Some(Self {
-            d: site.d,
-            half_train: c.half_train,
+            site: index,
             arms: crossing_arms(c, &site),
             booms,
             lamps,
@@ -176,8 +177,7 @@ impl CrossingMotion {
             pose: Pose { angle: f64::NAN, blink: f64::NAN },
         })
     }
-    pub fn update(&mut self, position: f64, elapsed: f64, id: ModelId, sink: &mut dyn SceneSink) {
-        let pose = crossing_pose(self.d - position, self.half_train, elapsed);
+    pub fn update(&mut self, pose: Pose, id: ModelId, sink: &mut dyn SceneSink) {
         if pose.angle != self.pose.angle {
             for Arm { root, axis, side, first, n } in self.arms {
                 let shift = *Matrix4::new().make_translation(-root.x, -root.y, -root.z);
@@ -492,7 +492,7 @@ mod tests {
         let mut moving = CrossingMotion::new(c, site.d - 30., site.d + 30., &mut model).unwrap();
         let draws = [moving.booms, moving.lamps];
         let steps = [-400., -250., -210., -190., 0., 140., 400.].into_iter().enumerate().map(|(i, t)| {
-            moving.update(site.d + t, i as f64 * 0.37, ModelId(0), &mut Writer(&mut model));
+            moving.update(crossing_pose(-t, c.half_train, i as f64 * 0.37), ModelId(0), &mut Writer(&mut model));
             let mut draws = draws.to_vec();
             draws.sort();
             let part = |d: &usize| -> Value {

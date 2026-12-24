@@ -1,6 +1,7 @@
 //! `src/scene/road-flow.ts`.
 use super::bus_routes::get_bus_route;
 use super::road_models::RoadVehicle;
+use super::road_rail::CLEAR;
 use super::road_traffic::TrafficLane;
 use super::street_signals::SignalSite;
 use crate::js;
@@ -88,6 +89,17 @@ struct Gate {
     stop: f64,
     axis: f64,
     clear: f64,
+    /// A level crossing instead of a signal.
+    rail: Option<usize>,
+}
+impl Gate {
+    fn aspect(&self, time: f64, shut: &[bool]) -> Aspect {
+        match self.rail {
+            Some(i) if shut.get(i).is_some_and(|s| *s) => Aspect::Red,
+            Some(_) => Aspect::Green,
+            None => aspect(time, self.axis),
+        }
+    }
 }
 /// A lane of one street tile. The same lane stays the same `Arc` for as long
 /// as its tile is kept.
@@ -198,8 +210,11 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
                 let stop = stop * lane.sign;
                 let axis = || lane.crossing.as_ref().map_or((js::abs(lane.dx) < js::abs(lane.dz)) as u32 as f64, |c| c.axis());
                 match path.gates.last_mut() {
-                    Some(last) if stop - last.stop < 38. => last.clear = stop + 8.,
-                    _ => path.gates.push(Gate { stop, axis: axis(), clear: stop + 8. }),
+                    Some(last) if stop - last.stop < 38. && last.rail.is_none() && lane.rail.is_none() => last.clear = stop + 8.,
+                    _ => {
+                        let clear = stop + if lane.rail.is_some() { CLEAR } else { 8. };
+                        path.gates.push(Gate { stop, axis: axis(), clear, rail: lane.rail });
+                    }
                 }
             }
         }
@@ -207,7 +222,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
     // A route may begin inside a junction if the upstream map has a
     // different lane count. Keep its source idle while the gate is shut.
     for path in &mut paths {
-        path.source = path.gates.iter().find(|g| g.stop < path.start + 6. && g.clear > path.start - 6.).map(|g| g.axis);
+        path.source = path.gates.iter().find(|g| g.rail.is_none() && g.stop < path.start + 6. && g.clear > path.start - 6.).map(|g| g.axis);
         let lane = &path.links[0].lane;
         if path.source.is_some() || lane.freeway {
             continue;
@@ -238,7 +253,7 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
     }
     paths
 }
-fn advance(path: &mut Path, time: f64, dt: f64) {
+fn advance(path: &mut Path, time: f64, dt: f64, shut: &[bool]) {
     let speed = path.speed;
     // Do not admit traffic onto a link that is already full.
     let room = path.drivers.back().is_none_or(|tail| tail.s - path.start > tail.half + 11.);
@@ -262,7 +277,7 @@ fn advance(path: &mut Path, time: f64, dt: f64) {
             let d = next.stop - front;
             // Clear the whole crosswalk before entering a blocked junction.
             let blocked = ahead.is_some_and(|(s, v, half)| s - half < next.clear + 2. * driver.half + 2. && v < 3.);
-            let light = aspect(time, next.axis);
+            let light = next.aspect(time, shut);
             if blocked || light == Aspect::Red || light == Aspect::Amber && d >= driver.v * driver.v / 7.6 {
                 limit = js::max(0., d);
             }
@@ -301,8 +316,8 @@ impl Default for RoadFlow {
 }
 impl RoadFlow {
     /// `lanes` are read only when the set of tiles changed or the clock
-    /// jumped.
-    pub fn update(&mut self, lanes: &[Lane], time: f64, rebuild: bool) {
+    /// jumped. `shut` tells which level crossings wait for a train.
+    pub fn update(&mut self, lanes: &[Lane], time: f64, rebuild: bool, shut: &[bool]) {
         if !time.is_finite() {
             return;
         }
@@ -319,7 +334,7 @@ impl RoadFlow {
             }
             for path in &mut self.paths {
                 let lane = path.links[0].lane.clone();
-                path.interval = if path.gates.is_empty() { lane.spacing / path.speed } else { 8.1 + lane.lane * 0.27 };
+                path.interval = if path.gates.iter().all(|g| g.rail.is_some()) { lane.spacing / path.speed } else { 8.1 + lane.lane * 0.27 };
                 // A tile stream may merge two chains. Keep the vehicles from
                 // both halves, not just the first link in the new chain.
                 let mut previous: Vec<usize> = vec![];
@@ -352,7 +367,7 @@ impl RoadFlow {
                 }
                 path.spawn = time - warm + path.interval - offset / path.speed;
                 for step in 0..(warm * 4.) as usize {
-                    advance(path, time - warm + step as f64 * 0.25, 0.25);
+                    advance(path, time - warm + step as f64 * 0.25, 0.25, shut);
                 }
             }
         }
@@ -361,7 +376,7 @@ impl RoadFlow {
             let dt = (time - then) / steps;
             for path in &mut self.paths {
                 for i in 1..=steps as usize {
-                    advance(path, then + dt * i as f64, dt);
+                    advance(path, then + dt * i as f64, dt, shut);
                 }
             }
         }

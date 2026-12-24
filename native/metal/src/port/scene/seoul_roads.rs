@@ -10,6 +10,7 @@ pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
 use super::road_junction::{marking_range, Range};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
+use super::road_rail::{rail_crossing, stop_for_trains};
 use super::road_traffic::{lanes, RoadSpan, TrafficLane};
 use super::seoul_land::Land;
 use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns, Streets, ASPHALT, MARKING, PAINTED, SIDEWALK};
@@ -224,7 +225,16 @@ impl Builder<'_> {
         }
         // Check both ends. A steep span can cross the train clearance even
         // when its midpoint is above the portal or under the viaduct.
+        let railway = rail_crossing(course, row);
         if profile.blocked() {
+            // The crossing lays its own pavement. Cars wait there for trains.
+            if let Some(site) = railway.filter(|_| row.chained) {
+                let [a, b] = site.level;
+                let (entry, exit, offset) = (begin * 0.01, end * 0.01, chain * 0.1);
+                let mut over = lanes(&RoadSpan { x, z, dx, dz, length, a, b, width, forward, back, freeway, salt, offset, entry, exit });
+                stop_for_trains(&mut over, &site);
+                traffic.extend(over);
+            }
             return;
         }
         let open = roof == f64::NEG_INFINITY;
@@ -328,7 +338,8 @@ impl Builder<'_> {
                 if p.x > -6460. && p.x < -6225. && p.z > 5640. && p.z < 5690. && course.line.code.starts_with("K1") {
                     continue;
                 }
-                if floor(p.x, p.z, width, 5., -yaw) != f64::NEG_INFINITY {
+                let side = grade.tracks.below(p.x, p.z, width - 0.46, 3.4, -yaw);
+                if floor(p.x, p.z, width, 5., -yaw) != f64::NEG_INFINITY || side != f64::NEG_INFINITY {
                     continue;
                 }
                 let foot = js::min(p.y - 3., land.ground(p.x, p.z) - 1.);
@@ -396,6 +407,9 @@ impl Builder<'_> {
                     lane.stop = Some(lane.offset + from + 1.12);
                 }
             }
+        }
+        if let Some(site) = railway {
+            stop_for_trains(&mut traffic[first_lane..], &site);
         }
         const WHITE: u32 = 0xeae9df;
         const YELLOW: u32 = 0xe6ac27;

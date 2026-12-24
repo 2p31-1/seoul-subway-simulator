@@ -13,6 +13,7 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::{Cell, Land, Surface};
 use seoul_port::scene::magok::magok_bridge;
 use seoul_port::scene::road_features::load_road_features;
+use seoul_port::scene::road_flow::{RoadFlow, vehicle_half};
 use seoul_port::scene::road_grade::{Clear, RoadGrade};
 use seoul_port::scene::road_network::{Edit, RoadNetwork};
 use seoul_port::scene::road_traffic::{TrafficLane, lane_position};
@@ -534,4 +535,70 @@ fn roads_stay_out_of_the_way_of_trains() {
         }
     }
     assert!(failed.is_empty(), "열차 자리에 든 길: {failed:?}");
+}
+
+/// 서빙고북부 건널목: 차로가 선로 위에서 끊기지 않고, 열차가 오면 차가 정지선 앞에 선다.
+#[test]
+fn cars_wait_at_the_level_crossing_and_then_cross() {
+    let (c, land) = land("Kc", 1.);
+    let kit = Surfaces::open();
+    load_seoul_trees(&kit);
+    let site = &seoul_port::scene::gyeongwon_river::gyeongwon_crossings(&c).0[2];
+    let middle = c.frame(site.d);
+    let cell = ((middle.x / 250.).floor() as i32, (middle.z / 250.).floor() as i32);
+    let cells: HashSet<Cell> = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (cell.0 + i, cell.1 + j))).collect();
+    let envelope = land.envelope.clone();
+    let source = StreetSource {
+        course: c.clone(),
+        kit: kit.clone(),
+        land: land.clone(),
+        clearance: Arc::new(move |x: f64, z: f64, w: f64, l: f64, r: f64| envelope.floor(x, z, w, l, r)),
+        grade: land.grade.clone(),
+    };
+    let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(cells.clone()) };
+    let lanes: Vec<Arc<TrafficLane>> = cells
+        .iter()
+        .flat_map(|cell| {
+            let mut grove = Batch::new(&c, &kit, "");
+            grove.streets = Some(streets.check());
+            RoadTile::new(&source, &grove, *cell, &streets).traffic
+        })
+        .filter(|lane| lane.salt == 3411.)
+        .collect();
+    let mut stops: Vec<f64> = lanes.iter().filter(|l| l.rail == Some(2)).map(|l| l.sign).collect();
+    stops.sort_by(f64::total_cmp);
+    assert_eq!(stops, [-1., 1.], "방향마다 정지선 하나");
+    // 선로를 덮는 자리의 차, 정지선에 선 차.
+    let over = |flow: &RoadFlow| {
+        flow.vehicles()
+            .filter(|v| {
+                let p = lane_position(v.lane, v.t);
+                let (dx, dz) = (p.x - middle.x, p.z - middle.z);
+                let gap = gap_at(&c, site.d) * 0.5 * c.layout_sign(site.d);
+                let across = dz * middle.dx - dx * middle.dz - gap;
+                (dx * middle.dx + dz * middle.dz).abs() < 12. && across.abs() < gap.abs() + 1.6 + vehicle_half(v.kind)
+            })
+            .map(|v| (lane_position(v.lane, v.t).y - middle.y).abs())
+            .fold((0, 0f64), |(n, most), y| (n + 1, most.max(y)))
+    };
+    let mut flow = RoadFlow::default();
+    let (mut crossed, mut off) = (0, 0f64);
+    let mut time = 100.;
+    flow.update(&lanes, time, true, &[false; 4]);
+    for _ in 0..1200 {
+        time += 0.1;
+        flow.update(&lanes, time, false, &[false; 4]);
+        let (n, y) = over(&flow);
+        (crossed, off) = (crossed + n, off.max(y));
+    }
+    assert!(crossed > 0, "건널목을 건너는 차가 없음");
+    assert!(off < 0.6, "레일 머리에서 {off} m 떨어진 차");
+    // 이미 들어선 차가 빠져나갈 시간.
+    let shut = [false, false, true, false];
+    for step in 0..900 {
+        time += 0.1;
+        flow.update(&lanes, time, false, &shut);
+        assert!(step < 80 || over(&flow).0 == 0, "닫힌 건널목 위의 차, {step}");
+    }
+    assert!(flow.vehicles().count() > 0, "기다리는 차가 없음");
 }

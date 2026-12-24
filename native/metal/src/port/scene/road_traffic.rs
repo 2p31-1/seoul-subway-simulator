@@ -57,6 +57,8 @@ pub struct TrafficLane {
     pub crossing: Option<Crossing>,
     /// Chainage of the stop line.
     pub stop: Option<f64>,
+    /// The level crossing behind the stop line, which stands for no signal.
+    pub rail: Option<usize>,
 }
 
 /// The map is east (+X), south (+Z). Turn clockwise to get the driver's
@@ -102,6 +104,7 @@ pub fn lanes(span: &RoadSpan) -> Vec<TrafficLane> {
                 bus: i == 0. && !freeway && width >= 7.,
                 crossing: None,
                 stop: None,
+                rail: None,
             }
         })
     };
@@ -272,6 +275,8 @@ struct Blind {
 pub struct RoadTraffic {
     pub pools: Vec<Pool>,
     pub crossings: RoadCrossings,
+    /// Level crossings closed for a train.
+    pub shut: Vec<bool>,
     flow: RoadFlow,
     lanes: Vec<Lane>,
     ready: bool,
@@ -295,6 +300,7 @@ impl RoadTraffic {
         Self {
             pools: limits.map(Pool::new).collect(),
             crossings: RoadCrossings::new(),
+            shut: vec![],
             flow: RoadFlow::default(),
             lanes: vec![],
             ready: false,
@@ -353,7 +359,7 @@ impl RoadTraffic {
             return false;
         }
         self.lamps_on = lamps_on;
-        self.flow.update(&self.lanes, time, changed || force);
+        self.flow.update(&self.lanes, time, changed || force, &self.shut);
         self.last_time = time;
         self.occupied.clear();
         for (p, yaw) in &self.standing {
