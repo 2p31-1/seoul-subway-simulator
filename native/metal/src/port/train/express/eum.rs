@@ -1455,11 +1455,14 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         let at = |u: f64, t: f64| [art[0] + u * art[2], 1. - art[1] - t * art[3]];
         weave.quad(finish(0.85, 0., 0., 0.), WHITE, q[0], q[1], q[2], q[3], Some(&[at(u0, t0), at(u1, t0), at(u1, t1), at(u0, t1)]), None, None);
     };
-    let face: Vec<Vec<V>> = back[1..=6].iter().rev().map(|k| row(*k, 0.12 * js::PI, 0.88 * js::PI, 4, 0.003)).collect();
-    for (i, k) in face.windows(2).enumerate() {
+    // 일반실의 흰 덮개는 천에 바짝 붙으므로, 그 밑에는 무늬를 깔지 않는다.
+    let low: [f64; 4] = std::array::from_fn(|i| mix(back[3][i], back[4][i], 0.62));
+    let tall: Vec<[f64; 4]> = if superior { back[1..=6].iter().rev().copied().collect() } else { [low].into_iter().chain(back[1..=3].iter().rev().copied()).collect() };
+    let face: Vec<Vec<V>> = tall.iter().map(|k| row(*k, 0.12 * js::PI, 0.88 * js::PI, 4, 0.003)).collect();
+    for k in face.windows(2) {
         for j in 0..4 {
-            let t = i as f64 * 0.15 + j as f64 * 0.06;
-            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [0., 1.], [t, t + 0.15]);
+            let [t0, t1] = [k[0][j][1], k[1][j][1]].map(|y| tall[0][0] - y + j as f64 * 0.06);
+            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [0., 1.], [t0, t1]);
         }
     }
     let half = wide * 0.72;
@@ -1508,7 +1511,6 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
             let edge = js::acos(js::pow(js::min(0.128 / (k[2] * wide * 2.), 0.98), 1. / 0.45));
             row(k, front * edge, front * (js::PI - edge), 3, 0.006)
         };
-        let low = std::array::from_fn(|i| mix(back[3][i], back[4][i], 0.62));
         let over = [1.243, 0.409, 0.34, 0.002];
         let mut rows = vec![hug(low, 1.)];
         rows.extend(back[4..].iter().map(|k| hug(*k, 1.)));
@@ -1522,7 +1524,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     // 팔걸이와 다리
     for s in SIDES {
         m.housing(lit, rgb(0xd9d4c8), [s * wide * 1.02, 0.50, 0.06], [0.055, 0.24, 0.40], 0.05, 'x', 1.);
-        m.box_(lit, if superior { cloth } else { rgb(0xc9c4b8) }, [s * wide * 1.02, 0.630, -0.01], [0.060, 0.030, 0.43]);
+        m.box_(lit, cloth, [s * wide * 1.02, 0.630, -0.01], [0.060, 0.030, 0.43]);
     }
     m.box_(indoor(0.30), rgb(0xa7a49b), [0., 0.16, 0.03], [0.09, 0.30, 0.34]);
     // 등 뒤의 탁자, 그물, 안내, 화면
@@ -2419,7 +2421,7 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
         }
         // 의자 천: 짧고 긴 실이 세로로 늘어선 무늬. 우등실은 점이 지그재그로 놓인다.
         let thread = match (dragon, lit) {
-            (true, false) => [0xa3a7ae, 0xaa9a94],
+            (true, false) => [0x9d9b98, 0xaa9a94],
             (true, true) => [0x4c4f53, 0x4d443f],
             (false, false) => [0x4a6fc2, 0x4c5aa6],
             (false, true) => [0x20315e, 0x22294e],
