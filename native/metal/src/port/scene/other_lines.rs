@@ -412,7 +412,7 @@ fn grid(c: &Course) -> HashMap<(i32, i32), Vec<f64>> {
     }
     out
 }
-/// `x`, `z`에서 가장 가까운 거리.
+/// `x`, `z`에서 가장 가까운 거리. 종점의 정차 지점을 지나 승강장 앞까지 이어지는 선로에서도 찾는다.
 fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Option<f64> {
     let (u, v) = cell(x, z);
     let near = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).filter_map(|k| grid.get(&k)).flatten();
@@ -421,7 +421,7 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
         js::hypot(&[p.x - x, p.z - z])
     };
     let d = settle(c, near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?, x, z);
-    (0. ..=c.length).contains(&d).then_some(d)
+    (-LEAD..=c.length + LEAD).contains(&d).then_some(d)
 }
 /// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로다.
 fn loops_apart(o: &Course, name: &str) -> bool {
