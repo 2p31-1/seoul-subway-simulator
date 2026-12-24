@@ -341,9 +341,9 @@ fn gap_fillers(steps: &Batch, c: &Course, st: &Platform, f: f64) {
         }
     }
 }
-/// The stop display for a train on another course, as seen from `c`: distance
-/// and the platform edge it stands at.
-fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [f64; 2] {
+/// The stop display for a train on another course, as seen from `c`: distance,
+/// the platform edge it stands at, and whether the train runs with `c`.
+fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [f64; 3] {
     let d = super::stop_guide::indicator_distance(train, at);
     let p = train.place(d, at.side * at.edge * train.layout_sign(d), 0.);
     let mut near = st.d;
@@ -352,7 +352,9 @@ fn display_beside(c: &Course, st: &Platform, train: &Course, at: &Platform) -> [
         near += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
     }
     let q = c.frame(near);
-    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near)]
+    let own = train.frame(d);
+    let way = js::sign(own.dx * q.dx + own.dz * q.dz);
+    [near, ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(near), way]
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
