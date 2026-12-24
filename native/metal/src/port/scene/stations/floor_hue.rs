@@ -35,12 +35,15 @@ pub struct HallHue {
     /// Light on the floor and on the ceiling, against that of the other lines.
     pub ground: f64,
     pub roof: f64,
+    /// How clearly the floor shows the lamps, see `mirror_lamp`.
+    pub shine: f64,
 }
 /// The halls of Line 9 have the granite of its platforms. Beside a column the
 /// floor is nearly as bright and the ceiling three quarters as bright (30230,
-/// 23474, 27394, 29928, 40857 and 30259).
+/// 23474, 27394, 29928, 40857 and 30259). The lamps show in it as distinct
+/// spots, with a blur from the grain.
 pub fn hall(line: &str) -> Option<HallHue> {
-    (!WEB_LOOK && line.starts_with("K9")).then_some(HallHue { floor: 0xf0ebe0, ground: 1.25, roof: 0.74 })
+    (!WEB_LOOK && line.starts_with("K9")).then_some(HallHue { floor: 0xf0ebe0, ground: 1.25, roof: 0.74, shine: 2. })
 }
 impl Hued<'_> {
     #[allow(clippy::too_many_arguments)]

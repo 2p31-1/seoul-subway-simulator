@@ -1663,6 +1663,9 @@ impl Sheets<'_> {
 /// platforms go on upstairs, and the Bundang line and others show crisp
 /// images (30170, 30473, 25855).
 fn hall_shine(code: &str, id: &str) -> f64 {
+    if let Some(own) = floor_hue::hall(code) {
+        return own.shine;
+    }
     let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
     if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING { 3. } else { 1. }
 }
