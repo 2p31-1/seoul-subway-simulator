@@ -375,19 +375,30 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         // One bed as far as the running road, on a bank or wall down to the ground.
         let edge = |d: f64| x(d) + join.side * 2.44;
         let road = |d: f64| edge_road(&c, d, join.side);
-        let inner = |d: f64| road(d) + join.side * 1.6;
-        let centre = |d: f64| (edge(d) + inner(d)) / 2.;
-        let half = |d: f64| js::max(0.02, (edge(d) - inner(d)).abs() / 2.);
-        b.sweep_with(
-            Mat::STONE,
-            from,
-            to,
-            &[P(-1., -3.32), P(-1., -0.53), P(1., -0.53), P(1., -3.32)],
-            0x8b8069,
-            1.54,
-            1.6,
-            Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&bank_foot(b, &centre, Some(&half), 3.32)), ..Sweep::default() },
-        );
+        let near = |d: f64| road(d) + join.side * 1.6;
+        // The bed goes up and down with the siding. A slope fills the room beside the running road.
+        let falls = c.line.shared;
+        let inner = |d: f64| if falls && (x(d) - near(d)) * join.side > 2.44 { x(d) - join.side * 2.44 } else { near(d) };
+        let bed = |inner: &dyn Fn(f64) -> f64, outer: &dyn Fn(f64) -> f64, drop: &dyn Fn(f64, f64) -> f64| {
+            let centre = |d: f64| (outer(d) + inner(d)) / 2.;
+            let half = |d: f64| js::max(0.02, (outer(d) - inner(d)).abs() / 2.);
+            let foot = bank_foot(b, &centre, Some(&half), 3.32);
+            let level = |d: f64, x: f64, y: f64| if y == -3.32 { foot(d, x, y) } else { y + drop(d, x) };
+            b.sweep_with(
+                Mat::STONE,
+                from,
+                to,
+                &[P(-1., -3.32), P(-1., -0.53), P(1., -0.53), P(1., -3.32)],
+                0x8b8069,
+                1.54,
+                1.6,
+                Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&level), ..Sweep::default() },
+            );
+        };
+        bed(&inner, &edge, &|d, _| if falls { rise(d) } else { 0. });
+        if falls && js::max_of(join.rise.iter().map(|r| r.abs())) > 0.05 {
+            bed(&near, &inner, &|d, x| if x * join.side > 0. { rise(d) } else { 0. });
+        }
         let along = || Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() };
         b.sweep_with(ballast(&b.kit), from, to, &[P(-2.13, -0.56), P(-1.41, -0.258), P(1.41, -0.258), P(2.13, -0.56)], 0xaba08f, 1.8, 1.28, along());
         for q in [-g, g] {

@@ -495,7 +495,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     }
     // 검암의 바깥 선로는 곧고, 일반열차의 선로가 거기로 다가간다.
     if s.stop.code == "A07" && d != s.d {
-        return siding_at(c, s.d) * curve(&GEOMAM_MAIN, (d - s.d) * c.dir) / 12.2;
+        // 역 모형의 폭이 OSM보다 좁아, 승강장 옆에서는 곧게 두고 그 폭보다 좁아지는 곳부터 자료를 따른다.
+        let hall = siding_at(c, s.d);
+        return js::sign(hall) * js::min(js::abs(hall), curve(&GEOMAM_MAIN, (d - s.d) * c.dir));
     }
     let side = if s.siding.as_deref() == Some("outer") { 1. } else { -1. };
     // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.

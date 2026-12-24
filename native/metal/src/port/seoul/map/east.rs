@@ -251,8 +251,13 @@ pub fn inner_ends(c: &Course) -> Vec<f64> {
     if c.line.code != "Kc" || c.track.lane.is_some() {
         return vec![];
     }
-    let half = |p: &[Platform]| (inner_pair(c, p[0].d).is_some() || inner_pair(c, p[1].d).is_some()).then(|| (p[0].d + p[1].d) / 2.);
-    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187.);
+    // 안쪽 선로가 끝나는 쪽에서는 1 cm 앞에서 자른다. 바로 그 자리의 값은 이미 다음 역의 것이다.
+    const BEFORE: f64 = 0.01;
+    let half = |p: &[Platform]| {
+        let [near, next] = [&p[0], &p[1]].map(|s| inner_pair(c, s.d).is_some());
+        (near || next).then(|| (p[0].d + p[1].d) / 2. - if near && !next { BEFORE } else { 0. })
+    };
+    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187. - BEFORE);
     let mut ends: Vec<f64> = c.stations.windows(2).filter_map(half).chain(south).collect();
     ends.extend(inner_forks(c, &ends));
     ends
