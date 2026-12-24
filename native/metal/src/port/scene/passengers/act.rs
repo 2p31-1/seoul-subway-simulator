@@ -92,7 +92,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
                 laps::on_thigh(&l.pieces, h, side, ends, 0.42 + 0.12 * ((q * 9. + 0.4 * side as f64) % 1.), 0.16 + 0.22 * ((q * 5.) % 1.))
             }
         };
-        Hold::Set { at, elbow: [s * 0.9, -0.6, -0.7], turn }
+        Hold::Set { at, elbow: [s * 0.4, -0.8, -0.7], turn }
     };
     match l.habit {
         Habit::Typing | Habit::Watching => {
