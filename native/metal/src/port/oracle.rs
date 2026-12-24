@@ -758,6 +758,26 @@ const AHEAD: &[(&str, &str)] = &[
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
     ("scene/station", "K2 209 한양대: 흰 천장"),
     ("scene/station", "K2 역방향 209 한양대"),
+    // Raised stations of Line 2: rails and notices on the screen doors, brown
+    // glass in the low ones, and no painted lines beside the doors.
+    ("scene/station", "K2 237 당산"),
+    ("scene/station", "K2 역방향 237 당산"),
+    ("scene/station", "K2 역방향 211 성수"),
+    ("scene/station", "K2 역방향 212 건대입구"),
+    ("scene/station", "K2 214 강변"),
+    ("scene/station", "K2S 211-2 신답: 승강장 정원"),
+    ("scene/station", "K2 211 성수: 녹색 지붕"),
+    ("scene/station", "K2 212 건대입구: 지하 통로 둘"),
+    ("scene/station", "K2 213 구의: 녹색 지붕"),
+    ("scene/station", "K2 210 뚝섬: 마루 채광과 벽돌 바닥"),
+    ("scene/station", "K2 역방향 210 뚝섬"),
+    ("scene/station", "K2 역방향 214 강변: 낮은 안전문"),
+    ("scene/station", "K2 215 잠실나루"),
+    ("scene/station", "K2 231 신대방: 석판 벽과 둥근 기둥"),
+    ("scene/station", "K2 232 구로디지털단지: 물결 타일"),
+    ("scene/station", "K2 역방향 233 대림: 꺾은 줄 타일"),
+    ("scene/station", "K2S 211-1 용답"),
+    ("scene/station", "K2S 211 성수 지선"),
     // Duller tactile paving only.
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
