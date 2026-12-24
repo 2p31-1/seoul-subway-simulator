@@ -549,6 +549,21 @@ pub fn yeongdeungpo_station(
                 2.,
                 Sweep { shift: Some(&|d| face(d) - side * 0.085), ..Default::default() },
             );
+            if !high {
+                // Red and yellow by turns up to the tactile paving, photographed
+                // in March 2024.
+                let across = |d: f64, q: f64| b.coord(d, face(d) - side * q, h + 0.011);
+                let piece = 0.72;
+                for (n, u) in js::upto(lo, hi, piece).enumerate() {
+                    let v = js::min(hi, u + piece);
+                    let mut corners = [across(u, 0.15), across(v, 0.15), across(v, 0.41), across(u, 0.41)];
+                    if side < 0. {
+                        corners.reverse();
+                    }
+                    let [p, q, r, s] = corners;
+                    b.quad(Mat::PAINT, p, q, r, s, if n % 2 == 0 { 0xb23a45 } else { 0xe6b93c }, 1.);
+                }
+            }
             if !high || i == active {
                 continue;
             }
@@ -682,9 +697,11 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0xa8503c } else { 0x9d4a4b });
             } else {
                 let plinth = local.base_height.unwrap_or(0.16);
-                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(MINT));
+                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x68bd9b }));
                 b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
-                b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
+                if high {
+                    b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
+                }
                 for s in [-1., 1.] {
                     b.rod(Mat::PAINT, b.coord(d, q, top - 0.7), b.coord(d, q + s * 1.5, CHORD), 0.05, MINT, 0.1);
                 }
