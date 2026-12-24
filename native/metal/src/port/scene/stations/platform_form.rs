@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
+use crate::scene::stations::line56_rooms::{Barrel, cove_color, door_cove, duct, duct_names, holed_tile};
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
 use crate::scene::stations::stair_bay::{Bay, stair_bay};
@@ -171,6 +172,8 @@ pub enum Flight {
 pub enum Vents {
     Round,
     Square,
+    /// Tiles with nine round holes.
+    Holes,
 }
 /// An air outlet in a ceiling `h` above the rail: stepped rings 0.62 m across,
 /// or a square louvre.
@@ -181,6 +184,9 @@ pub fn air_outlet(b: &Batch, kind: Vents, d: f64, x: f64, h: f64) {
             b.place(&SPOT, Mat::BASE, d, x, h - 0.024 - i as f64 * 0.004, q * 2., 1., q * 2., tone);
         }
         return;
+    }
+    if kind == Vents::Holes {
+        return holed_tile(b, d, x, h);
     }
     b.box_(Mat::BASE, d, x, h - 0.012, 0.62, 0.024, 0.62, 0xd3d1cb);
     for i in [-2., -1., 0., 1., 2.] {
@@ -508,6 +514,18 @@ pub struct Form {
     pub well: Option<[f64; 2]>,
     /// Gain of the ceiling colours.
     pub glow: f64,
+    /// Metal cove between the screen doors and the lamps.
+    pub cove: Option<u32>,
+    /// The vault gives way to a flat ceiling this far on either side of the
+    /// station centre.
+    pub level: Option<f64>,
+    /// This stretch of a vaulted platform is the flat one.
+    pub capped: bool,
+    /// Of two rows of lamps, the one by the wall runs along the platform and
+    /// the one by the doors lies across it.
+    pub crossed: bool,
+    /// A round duct along the ridge of a gable, with lit names on it.
+    pub duct: bool,
 }
 impl Default for Form {
     fn default() -> Self {
@@ -660,6 +678,11 @@ impl Default for Form {
             well: None,
             sheet: false,
             glow: 1.,
+            cove: None,
+            level: None,
+            capped: false,
+            crossed: false,
+            duct: false,
         }
     }
 }
@@ -992,6 +1015,22 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
         // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
         forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
+        for (&(route, id), form) in &mut forms {
+            if matches!(route, "K5" | "K6") && form.ceiling.is_some() {
+                form.cove = cove_color(route, id);
+            }
+        }
+        // The vaults of Hapjeong and Korea University end at a wall across the
+        // platform, with a flat ceiling between them (#2977, #25292).
+        for id in ["622", "640"] {
+            let form = forms.entry(("K6", id)).or_default();
+            (form.level, form.vents) = (Some(24.), Some(Vents::Square));
+        }
+        forms.entry(("K6", "628")).or_default().vents = Some(Vents::Holes);
+        forms.entry(("K6", "636")).or_default().vents = Some(Vents::Square);
+        forms.entry(("K5", "P555")).or_default().crossed = true;
+        forms.entry(("K5", "544")).or_default().duct = true;
+        forms.entry(("K5", "528")).or_default().bright = Some(1.9);
     }
     forms
 });
@@ -1611,8 +1650,48 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         }
         return;
     }
+    if let (Some(level), Some(crown)) = (form.level, form.crown)
+        && r.side < 0.
+    {
+        let vault = Form { level: None, ..*form };
+        let flat = Form { capped: true, ..vault };
+        let [from, to] = [js::max(r.a, r.d - level), js::min(r.z, r.d + level)];
+        for (part, a, z) in [(&vault, r.a, from), (&flat, from, to), (&vault, to, r.z)] {
+            if z - a > 0.5 {
+                form_ceiling(b, part, &Room { a, z, openings: r.openings.clone(), ..*r });
+            }
+        }
+        let mut color = lamplit(form.panel.unwrap_or(r.ceiling), form.glow);
+        color.multiply_scalar(1.05);
+        for apron in r.aprons {
+            let s = if (apron.left + apron.right) / 2. < if r.single { 0. } else { r.gap / 2. } { 1. } else { -1. };
+            let (edge, back) = if s > 0. { (apron.right, apron.left) } else { (apron.left, apron.right) };
+            let barrel = Barrel::new(form, crown, form.leans.unwrap_or(SPRING), [r.f, r.y], [back, edge], s);
+            for (d, way) in [(from, -1.), (to, 1.)] {
+                barrel.close(b, d, way, edge, r.f + form.height, color);
+            }
+        }
+        return;
+    }
     let &Room { a, z, f, y, .. } = r;
     let aisle = form.height;
+    if let Some(cove) = form.cove {
+        for p in r.aprons {
+            let mid = (p.left + p.right) / 2.;
+            let centre = if r.mixed { p.fence == 0. } else { r.side > 0. && !r.single };
+            let s = if mid < if r.single { 0. } else { r.gap / 2. } { 1. } else { -1. };
+            let (top, reach) = match (ceiling, form.crown.filter(|_| !centre && !form.capped)) {
+                (Ceiling::Cavern, _) => (f + 3.95, 0.46),
+                (_, Some(crown)) => (f + Barrel::foot(form, crown, form.leans.unwrap_or(SPRING), y - f), Barrel::REACH),
+                _ => (edge_ceiling(Some(form), centre, f, y), 0.46),
+            };
+            for (o, edge) in [(-1., p.left), (1., p.right)] {
+                if centre || o == s {
+                    door_cove(b, [a, z], edge, o, f, top, reach, cove);
+                }
+            }
+        }
+    }
     let bright = |c: u32| *lamplit(c, form.glow).multiply_scalar(ceiling_glow(form.glow) / form.glow);
     let panel = match form.panel {
         _ if form.bright.is_some() => {
@@ -2489,6 +2568,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         return;
                     }
                     let (u, v) = match r.lights.unwrap_or(Lights::Line) {
+                        _ if form.crossed => if js::abs(x - edge) < w * 0.5 { (1.24, 0.3) } else { (0.3, 1.24) },
                         Lights::Disc => {
                             b.place(&SPOT, Mat::LAMP, d, x, h - 0.022, 0.36, 1., 0.36, CASING);
                             b.place(&SPOT, Mat::LAMP, d, x, h - 0.034, 0.3, 1., 0.3, COOL);
@@ -2555,17 +2635,35 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 // One barrel over the whole platform, from the foot of the wall
                 // lining to the head of the doors. Its crown lies midway.
                 let h = f + aisle;
-                let axis = (back + edge - s * 0.05) / 2.;
-                let half = js::abs(axis - back);
-                let rise = js::min(aisle + crown, y - f - 0.12) - spring;
-                let end = js::asin((aisle - spring) / rise);
-                let far = half / js::cos(end);
+                let barrel = Barrel::new(form, crown, spring, [f, y], [back, edge], s);
+                let &Barrel { axis, half, far, end, rise, .. } = &barrel;
                 let turn = js::asin((SPRING + 0.8 - spring) / rise);
                 let arc = |t: f64, k: f64| P3(axis - s * half * js::cos(t), f + spring + rise * js::sin(t), k);
-                let under = |x: f64| {
-                    let u = js::min(1., js::abs(x - axis) / if (x - axis) * s > 0. { far } else { half });
-                    f + spring + rise * js::sqrt(1. - u * u)
-                };
+                let under = |x: f64| barrel.under(x);
+                if form.capped {
+                    // The lining runs on up to a flat ceiling around the stairs.
+                    let turn = js::asin((aisle - spring) / rise);
+                    bore(back, s, turn, &arc);
+                    let level = [P(arc(turn, 1.)[0], h), P(edge - s * 0.05, h)];
+                    plane(&level, panel);
+                    seams(&level, 1.4);
+                    b.sweep(Mat::BASE, a, z, &[P(edge - s * 0.05, h), P(edge - s * 0.05, y + 0.2)], panel, 1., 4.2);
+                    slats(edge - s * 0.62, h - 0.12);
+                    lamps(2.8, &|d| {
+                        if !in_well(d, axis, 0.7) {
+                            b.box_(Mat::LAMP, d, axis, h - 0.02, 0.29, 0.05, 1.33, CASING);
+                            b.box_(Mat::LAMP, d, axis, h - 0.036, 0.2, 0.03, 1.24, COOL);
+                        }
+                    });
+                    for x in [axis - s * 0.9, axis + s * 0.9] {
+                        lamps(8.4, &|d| {
+                            if d + 1.4 < z - 1. && !in_well(d + 1.4, x, 0.7) {
+                                air_outlet(b, form.vents.unwrap_or(Vents::Square), d + 1.4, x, h);
+                            }
+                        });
+                    }
+                    continue;
+                }
                 bore(back, s, turn, &arc);
                 let rising = (0..=9).map(|i| {
                     let t = turn + (PI / 2. - turn) * i as f64 / 9.;
@@ -2765,6 +2863,15 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         }
                     });
                 }
+                if form.duct {
+                    let at = h + 0.22 + rise - 0.1;
+                    plane(&duct(mid, at), inner);
+                    for (i, d) in [r.d - 34., r.d + 16.].into_iter().enumerate() {
+                        if d > a + 3. && d < z - 3. && !in_well(d - 2.6, mid, 0.4) && !in_well(d + 2.6, mid, 0.4) {
+                            duct_names(b, i, d, mid, at);
+                        }
+                    }
+                }
                 if form.rise.is_none() {
                     b.sweep(Mat::STEEL, a, z, &[P(mid - 0.16, h + rise + 0.13), P(mid, h + rise + 0.04), P(mid + 0.16, h + rise + 0.13)], 0xd6d7d3, 1., 3.2);
                 }
@@ -2839,6 +2946,25 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                             b.pole(Mat::LAMP, d + 1.4, x, h + top + 0.035, 0.07, 0.025, 0xfff3cf);
                         }
                     });
+                }
+                // Pairs of louvres lie in the slopes of the vault at Dongmyo (#24541).
+                if vault && form.vents == Some(Vents::Square) {
+                    let on = |u: f64, low: f64| P(mid + u * half, h + 0.05 + top * js::sqrt(1. - u * u) - low);
+                    let wide = 0.36 / half;
+                    for u in [-0.5, 0.5] {
+                        lamps(5.6, &|o| {
+                            for d in [o + 1., o + 1.9] {
+                                if d > z - 0.6 || in_well(d, mid + u * half, 0.7) {
+                                    continue;
+                                }
+                                b.sweep(Mat::BASE, d - 0.31, d + 0.31, &[on(u - wide, 0.012), on(u + wide, 0.012)], 0xd3d1cb, 1., 4.2);
+                                for i in [-2., -1., 0., 1., 2.] {
+                                    let at = d + i * 0.105;
+                                    b.sweep(Mat::BASE, at - 0.025, at + 0.025, &[on(u - wide * 0.86, 0.018), on(u + wide * 0.86, 0.018)], 0x55534f, 1., 4.2);
+                                }
+                            }
+                        });
+                    }
                 }
                 if form.domes {
                     lamps(5.6, &|d| {

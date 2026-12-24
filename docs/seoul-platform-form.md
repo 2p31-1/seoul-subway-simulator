@@ -336,6 +336,22 @@
 
 환승역은 역명판 띠 위에 갈아타는 노선의 색 띠가 한 줄 더 있다. [5호선 까치산 초록](https://commons.wikimedia.org/wiki/File:Seoul-metro-518-Kkachisan-station-sign-20180915-172522.jpg), [5호선 신길 파랑](https://commons.wikimedia.org/wiki/File:Seoul-metro-525-Singil-station-sign-20180915-143836.jpg), [5호선 천호 분홍](https://commons.wikimedia.org/wiki/File:547_Cheonho_Station_Sign_for_Banghwa.JPG), [6호선 불광 주황](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120228.jpg), [6호선 합정 초록](https://commons.wikimedia.org/wiki/File:Safety_equipment_locker_Seoul_subway.jpg), [6호선 공덕 보라](https://commons.wikimedia.org/wiki/File:Gongdeok_Station_20210628_002.jpg), [6호선 약수 주황](https://commons.wikimedia.org/wiki/File:633_%EC%95%BD%EC%88%98.jpg), [6호선 청구 보라](https://commons.wikimedia.org/wiki/File:634_%EC%B2%AD%EA%B5%AC.jpg), [6호선 석계 남색](https://commons.wikimedia.org/wiki/File:Seoul-metro-644-Seokgye-station-sign-20180914-100302.jpg), [6호선 태릉입구 진녹색](https://commons.wikimedia.org/wiki/File:%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG). 색은 사진 추정이고 띠의 높이와 폭은 영등포구청 역명판과 같은 공용 모형이다.
 
+## 5·6호선 승강장에서 앱에만 있는 부품
+
+코드는 `stations/line56_rooms.rs`와 `stations/platform_form.rs`의 앱 전용 값에 있다. 웹판에는 없다.
+
+| 역 | 부품 | 사진 |
+|---|---|---|
+| 5·6호선에서 천장 모양을 적은 역. 신내 제외 | 안전문 머리와 등 사이를 잇는 금속 곡면 | [김포공항](https://m.blog.naver.com/jihwan090428/223933824403), [합정](https://m.blog.naver.com/qkrtmdwns0x/223288074093), [공덕](https://commons.wikimedia.org/wiki/File:20260807_6%ED%98%B8%EC%84%A0_%EA%B3%B5%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 6호선 합정, 고려대 | 둥근 천장이 역 가운데에서 끝나고 계단 둘레는 평천장. 둘 사이를 세로 판 벽이 막음 | [합정 1](https://commons.wikimedia.org/wiki/File:622_Hapjeong_Station_Line_6_Platform_20240630_102943.jpg), [합정 2](https://commons.wikimedia.org/wiki/File:622_Hapjeong_Station_Line_6_Platform_20240630_131913.jpg), [고려대](https://commons.wikimedia.org/wiki/File:Goryodae03.jpg) |
+| 6호선 삼각지 | 평천장 판 사이의 구멍 아홉 개짜리 판 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223885169678) |
+| 5호선 김포공항, 신길, 공덕 등 환승역 | 둥근 기둥을 감싼 짙은 갈아타는 곳 안내 | [공덕](https://commons.wikimedia.org/wiki/File:20260807_6%ED%98%B8%EC%84%A0_%EA%B3%B5%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 5호선 군자 | 기둥 띠를 7호선 색으로, 천장 가운데를 지나는 둥근 관과 7호선 방면을 적은 어두운 구간. 글이 놓인 자리는 추정 | [사진](https://commons.wikimedia.org/wiki/File:20250708_5%ED%98%B8%EC%84%A0_%EA%B5%B0%EC%9E%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 5호선 발산, 명일 | 흰 바탕에 노란 출구 번호와 그림표를 넣은 넓은 매단 표지 | [발산](https://commons.wikimedia.org/wiki/File:Seoul-metro-515-Balsan-station-platform-20180915-164124.jpg), [명일](https://commons.wikimedia.org/wiki/File:Seoul-metro-551-Myeongil-station-platform-20180914-122322.jpg) |
+| 5호선 아차산, 길동, 고덕 | 반은 희고 반은 노란 넓은 매단 표지. 화살표는 벽 쪽 끝 | [아차산](https://commons.wikimedia.org/wiki/File:Seoul-metro-545-Achasan-station-platform-20180914-110404.jpg), [길동](https://commons.wikimedia.org/wiki/File:Seoul-metro-549-Gil-dong-station-platform-20180914-114506.jpg), [고덕](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg) |
+
+금속 곡면은 사진이 있는 역의 모양을 두 노선의 나머지 역에도 쓴 공용 모델이다. 합정과 고려대에서 평천장이 역 가운데에서 양쪽으로 24 m씩 이어진다는 값, 곡면의 깊이, 표지를 거는 자리와 크기는 사진 추정이다. 표지의 출구 번호는 지도에 있는 번호 가운데 가장 작은 것과 큰 것이다.
+
 ## 7·8호선 승강장 폭과 기둥 줄
 
 사진 한 장에서 안전문 밑선과 벽 밑선, 기둥 밑동의 기울기를 읽고 눈높이를 1.55 m로 두어 셈했다. 도면이나 실측이 아니며 0.5 m 넘게 틀릴 수 있다. 계단 옆에서만 넓어지는 역도 전체를 한 폭으로 그린다.

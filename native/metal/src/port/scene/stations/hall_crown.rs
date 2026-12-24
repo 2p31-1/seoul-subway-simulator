@@ -1,4 +1,5 @@
 //! `src/scene/stations/hall-crown.ts`.
+use super::line56_halls::skylight;
 use super::platform_form::{Vents, air_outlet};
 use crate::geom::Color;
 use crate::js::{self, PI};
@@ -23,6 +24,8 @@ pub enum Crown {
     Rings,
     /// Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights.
     Well,
+    /// Noksapyeong on Line 6, a glass dome in the middle of a wide cone.
+    Eye,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Oval {
@@ -35,12 +38,11 @@ pub struct Oval {
 /// Where the feature lies, halfway between the gates and the exits.
 pub fn crown_oval(kind: Crown, gate: f64, z: f64, left: f64, right: f64) -> Oval {
     let most = if kind == Crown::Louver { 6.4 } else { 5.2 };
-    Oval {
-        d: (gate + z) / 2. + 0.4,
-        x: (left + right) / 2.,
-        rd: js::min(most, (z - gate) / 2. - 2.6),
-        rx: js::min((right - left) / 2. - 1.1, most),
-    }
+    let rd = js::min(most, (z - gate) / 2. - 2.6);
+    let rx = js::min((right - left) / 2. - 1.1, most);
+    let round = js::min(rd, rx);
+    let [rd, rx] = if kind == Crown::Eye { [round, round] } else { [rd, rx] };
+    Oval { d: (gate + z) / 2. + 0.4, x: (left + right) / 2., rd, rx }
 }
 pub fn in_oval(o: &Oval, d: f64, x: f64, m: f64) -> bool {
     js::pow((d - o.d) / (o.rd + m), 2.) + js::pow((x - o.x) / (o.rx + m), 2.) < 1.
@@ -88,7 +90,7 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             b.quad(key, at(u, m(x), up), at(u, x, up), at(v, q, up), at(v, m(q), up), c, tile);
         }
     };
-    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well) {
+    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well | Crown::Eye) {
         ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
     }
     match kind {
@@ -132,6 +134,37 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
                     if in_oval(o, d, x, -0.6) {
                         tray(Mat::STEEL, d, x, 0.33, 0.385, 0xc6c9c8);
                         tray(Mat::LAMP, d, x, 0.29, 0.375, 0xe8f0ff);
+                    }
+                }
+            }
+        }
+        Crown::Eye => {
+            const DOME: f64 = 0.74;
+            const STEPS: usize = 5;
+            ring(Mat::BASE, [1., 0.], [DOME + 0.07, 0.42], color, true);
+            ring(Mat::LIGHT, [DOME + 0.07, 0.42], [DOME, 0.46], 0xf1f2ee, true);
+            let glass = skylight(b);
+            let level = |i: usize| {
+                let k = 1. - i as f64 / STEPS as f64;
+                [DOME * k, 0.46 + 0.55 * (1. - k * k)]
+            };
+            for i in 0..STEPS {
+                ring(glass, level(i), level(i + 1), 0xf4f8fb, true);
+            }
+            // Bars in triangles under the panes, every other hoop out of step.
+            let node = |i: usize, j: f64| {
+                let [k, up] = level(i);
+                let t = PI * 2. * (j + (i % 2) as f64 / 2.) / 18.;
+                at(o.d - js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k, up - 0.03)
+            };
+            for i in 0..STEPS {
+                for j in js::range(0., 18.) {
+                    let here = node(i, j);
+                    let back = if i % 2 == 0 { j - 1. } else { j + 1. };
+                    b.rod(Mat::PAINT, here, node(i, j + 1.), 0.022, 0xb9bcb8, 0.);
+                    b.rod(Mat::PAINT, here, node(i + 1, j), 0.022, 0xb9bcb8, 0.);
+                    if i + 1 < STEPS {
+                        b.rod(Mat::PAINT, here, node(i + 1, back), 0.022, 0xb9bcb8, 0.);
                     }
                 }
             }
