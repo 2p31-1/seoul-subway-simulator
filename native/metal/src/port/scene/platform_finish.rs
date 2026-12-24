@@ -1026,7 +1026,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-panel"),
     mat("wall-ribbed"),
     mat("wall-marble"),
-    #[cfg(not(any(test, feature = "oracle")))]
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
     mat("wall-folded"),
     mat("wall-granite"),
     mat("wall-speckle"),
@@ -1164,7 +1164,7 @@ pub fn finish_materials(kit: &Surfaces) {
         let marble = canvas_map(1024., 1024., marble).repeating();
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
         let mut slab = marble.copy();
-        #[cfg(not(any(test, feature = "oracle")))]
+        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
         {
             let folded = canvas_map(1024., 1024., folded_marble).repeating();
             slab = folded.copy();
