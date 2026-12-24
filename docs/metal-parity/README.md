@@ -50,7 +50,7 @@ SSIM이나 ΔE가 얼마 이상이면 통과라는 단일 기준은 두지 않�
 - 이식한 장면
   - 선로: [선로](port-track.md), [전차선](port-catenary.md), [교량과 터널](port-bridges.md), [선로변과 신호](port-wayside.md)
   - 역: [공통 역사](station-port.md), [표지](station-signs.md), [용산·서부](port-west.md), [광역·공항 노선](port-station-lines.md), [동부·2호선과 한강공원](port-station-east.md)
-  - 도시와 지형: [건물과 원경](port-city.md), [도로](port-roads.md), [지형](port-terrain.md), [거리와 보행자](port-street.md), [식재](port-flora.md)
+  - 도시와 지형: [건물과 원경](port-city.md), [도로](port-roads.md), [교차로와 도로 밑의 땅](road-junctions.md), [지형](port-terrain.md), [거리와 보행자](port-street.md), [식재](port-flora.md)
   - 차량과 승객: [차체와 객실](rust-port-train.md), [운전실](rust-port-cab.md), [승객](passengers.md)
 - 영역별 대조 기록: [재질](materials.md), [역 마감](station-finishes.md), [자연물](nature.md)
 - [배포](release.md), [데이터팩의 배포 방식과 형식](data-packs.md)
