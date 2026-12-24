@@ -85,7 +85,11 @@ fn standing(land: &SeoulLand, set: &Set) -> Option<Vec<Vector3>> {
     let clear = rails.windows(2).all(|p| {
         (0..=4).all(|k| {
             let at = *p[0].clone().lerp(p[1], k as f64 / 4.);
-            land.surface.ground(at.x, at.z) <= at.y - 0.05
+            // Over the whole width, down to the sleepers: a slope may bury
+            // one rail and leave the other.
+            let [dx, dz] = [p[1].x - p[0].x, p[1].z - p[0].z];
+            let [dx, dz] = [dx / dx.hypot(dz), dz / dx.hypot(dz)];
+            [-1.3, 0., 1.3].iter().all(|q| land.surface.ground(at.x - dz * q, at.z + dx * q) <= at.y - 0.2)
         })
     });
     clear.then_some(rails)
