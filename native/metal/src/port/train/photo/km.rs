@@ -5,6 +5,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{Operator, Slot, book, paint};
 use crate::train::util::*;
 
 // Gimpo Goldline 1119, the recessed six-sided light housings on 1228,
@@ -281,16 +282,10 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     m.round(RUBBER, BLACK, &S(0.013), 0., 1.968, 0.584, 0.239, 0.039, 5.);
     legend(m, &S, PLACARD.destination, 0., 1.968, 0.535, 0.184, false);
     legend(m, &S, if rear { PLACARD.tail_number } else { PLACARD.number }, 0., 0.204, 0.422, 0.119, true);
-    // Blue and gold rail symbol at the left of the indicator.
-    for [x, color] in [[-0.644, rgb(0x4268ad)], [-0.571, rgb(0xeff7f3)], [-0.498, rgb(0xf1c636)]] {
-        m.fill(
-            PAINT,
-            color,
-            &S(0.022),
-            &[[x - 0.031, 1.89], [x + 0.02, 2.014], [x + 0.135, 2.014], [x + 0.11, 1.975], [x + 0.054, 1.975], [x + 0.012, 1.89]],
-        );
+    paint(m, Operator::Gimpo, Slot::SymbolOnDark, &S(0.022), -0.52, 1.952, 0.32, 0.13);
+    if book().get(Operator::Gimpo).own(Slot::WordOnDark).is_some() {
+        paint(m, Operator::Gimpo, Slot::WordOnDark, &S(0.022), 0.512, 1.962, 0.32, 0.15);
     }
-    m.tube(PAINT, rgb(0x5888bc), &[S(0.019)(0.37, 1.982), S(0.019)(0.51, 2.031), S(0.019)(0.654, 1.963), S(0.019)(0.48, 1.894)], 0.017, 5., false);
     m.rod(CHROME, rgb(0x6f6d70), S(0.022)(-0.085, 0.741), S(0.022)(0.227, 0.741), 0.015, 6., 0.015, true);
     wiper(m, &S, [0., 0.74], [-0.456, 1.241], [-0.707, 1.517]);
 }

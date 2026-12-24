@@ -6,6 +6,7 @@ use crate::train::geometry::*;
 use crate::train::photo::km::{legend, moulding, window_band, wiper};
 use crate::train::printing::PLACARD;
 use crate::train::shell::CarSpace;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::util::*;
 
 // ECOBEE 1001B: bowed full-height windscreen, hooked lamp pockets and
@@ -16,29 +17,6 @@ use crate::train::util::*;
 const HONEY: f64 = rgb(0xf8ae1d);
 const SNOW: f64 = rgb(0xe1e3e2);
 const BLACK: f64 = rgb(0x11161a);
-
-fn emblem(m: &CoachMesh, P: Surface, x: f64, y: f64, w: f64, c: f64) {
-    if m.distant && w < 0.2 {
-        return;
-    }
-    let steps = if m.distant { 4. } else { 10. };
-    for d in SIDES {
-        let mut path: Vec<V> = vec![];
-        for j in js::range_to(0., steps) {
-            let t = j / steps;
-            path.push(P(x + d * t * w, y + w * (0.11 - 0.39 * js::cos(js::PI * t))));
-        }
-        m.tube(PAINT, c, &path, w * 0.068, 5., false);
-        m.tube(
-            PAINT,
-            c,
-            &[P(x, y), P(x + d * w * 0.24, y + w * 0.23), P(x + d * w * 0.56, y + w * 0.36), P(x + d * w * 0.76, y + w * 0.36)],
-            w * 0.056,
-            5.,
-            false,
-        );
-    }
-}
 
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let S = moulding(
@@ -179,7 +157,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         );
         m.patch(PAINT, BLACK, &(|u: f64, v: f64| S(0.012)(d * h * mix(1., 0.94 + 0.06 * v, u), mix(0.006, 0.677, v))), 5., 6.);
     }
-    emblem(m, &S(0.029), 0., 0.431, 0.318, rgb(0xe8e9de));
+    paint(m, Operator::Maglev, Slot::SymbolOnDark, &S(0.029), 0., 0.47, 0.66, 0.29);
     legend(m, &S, if rear { PLACARD.tail_number } else { PLACARD.number }, 0., 0.137, 0.46, 0.112, true);
     legend(m, &S, PLACARD.service, -0.372, 2.112, 0.437, 0.184, false);
     legend(m, &S, PLACARD.destination, 0.217, 2.112, 0.702, 0.193, false);
@@ -209,7 +187,9 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
             let edge = 0.35 + (1. - js::sqrt(js::max(0., 1. - v * v)));
             P(z0 + edge * u, b + mix(0.009, 0.677, v))
         }), 1., 14.);
-        emblem(m, &P, z0 + 1.1, b + 0.336, 0.178, rgb(0x414952));
+        if !m.distant {
+            paint(m, Operator::Maglev, Slot::Symbol, &P, z0 + 1.1, b + 0.358, -side * 0.37, 0.162);
+        }
     }
     let end = if f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) { z1 + f.door_width } else { z1 };
     m.sheet(PAINT, rgb(0x805326), &P, z0, b + 2.087, end, b + 2.112, None);
