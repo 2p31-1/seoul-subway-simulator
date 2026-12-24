@@ -1021,6 +1021,8 @@ impl Core {
                     ((right - left) / 2. + 1.08) * 4. / 13.
                 } else if let Some(laid) = laid {
                     laid.repeat()
+                } else if self.nine && !WEB_LOOK {
+                    platform_finish::GRAIN_PITCH
                 } else if large {
                     2.4
                 } else if paved {
@@ -1052,6 +1054,8 @@ impl Core {
                         mat("dangsan-floor")
                     } else if let Some(laid) = laid {
                         line_two_finish(&b.kit, laid)
+                    } else if self.nine && !WEB_LOOK {
+                        platform_finish::GRAIN_PAVING
                     } else if paved {
                         floor_finish(&self.c.line.code, &st.stop.code, self.outdoor)
                     } else {
