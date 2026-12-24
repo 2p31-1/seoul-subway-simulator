@@ -44,7 +44,7 @@ fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     if lone_road(up) == Some(1) {
         return Some(true);
     }
-    (alike(down, up) || lone_road(down) == Some(1)).then_some(false)
+    (alike(down, up) || lone_road(down) == Some(1) || WHOLE.contains(&&*down.stop.code)).then_some(false)
 }
 /// Where a station is built, and the platform there of the train on that course.
 #[derive(Clone, Debug)]
