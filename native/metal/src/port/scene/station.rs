@@ -19,6 +19,7 @@ use super::materials::tile;
 use super::nine_station::{NINE_CEILING, NINE_FINISH, nine_concourse, nine_station};
 use super::open_station::{noryangjin_aprons, open_station, stair_wells, station_doors, well_centre, well_centres, Apron};
 use super::stations::everline::side_belt;
+use super::stations::floor_hue::hued;
 use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
@@ -1045,24 +1046,7 @@ impl Core {
                 } else {
                     2.12
                 };
-                let mut paving = color(
-                    look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(0xffffff),
-                );
-                // The cool light from above turned the stone bluer than the walls. On
-                // photographs both have one hue on Line 9 (494, 734, 7379, 39123),
-                // and the granite of the Goldline is a warm beige (404, 520, 522, 523).
-                // The slate of the airport railway has no blue in it (24980, 24642).
-                if !WEB_LOOK {
-                    let [red, blue] = match &*self.c.line.code {
-                        _ if self.nine => [1.03, 0.9],
-                        "Km" if self.fit.is_some() => [1.04, 0.8],
-                        "Ke" if self.fit.is_some() => [1.02, 0.87],
-                        _ => [1., 1.],
-                    };
-                    paving.r *= red;
-                    paving.b *= blue;
-                }
-                b.sweep_with(
+                hued(b, &self.c.line.code, self.nine, self.fit.is_some()).sweep_with(
                     if poured {
                         Mat::CEMENT
                     } else if dangsan {
@@ -1088,7 +1072,7 @@ impl Core {
                         P(r, f),
                         P3(r, f - 0.16, 0.38),
                     ],
-                    paving,
+                    look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(if !WEB_LOOK && self.nine { 0xd0cdc8 } else { 0xffffff }),
                     repeat,
                     1.55,
                     Sweep {

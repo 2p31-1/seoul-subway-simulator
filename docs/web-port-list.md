@@ -74,14 +74,6 @@
 | 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
 | 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
 | 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
-| 46 | 비탈에 선 출구에서 앞 계단이 땅까지 이어지게 단을 더 놓음(사람이 못 오르던 출구가 열림) | `port/scene/stations/exit_form.rs` | `src/scene/stations/exit-form.ts` |
-| 46 | 두 기둥 사이에서 좌우로 흔들리기만 하는 사람도 막힌 것으로 봄(선정릉 3번) | `port/scene/person.rs` | `src/scene/person.ts` |
-| 46 | 양촌역에서 나가는 자리를 바닥 끝으로 옮김 | `port/scene/platform_access.rs` | `src/scene/platform-access.ts` |
-| 46 | 역사와 출구의 방향과 자리를 지도와 사진에 맞춤: 개화, 청라국제도시, 운서 2번 출구, 자기부상 장기주차장·합동청사·파라다이스시티·워터파크·용유([공항철도](seoul-arex-surface.md), [자기부상](seoul-maglev.md)) | `port/scene/gaehwa.rs`, `port/scene/stations/arex_hall_cheongna.rs`, `arex_unseo_plaza.rs`, `maglev_body.rs`, `maglev_exit.rs`, `maglev_ground.rs`, `maglev_ring.rs` | `src/scene/gaehwa.ts`, `src/scene/stations/arex-hall-cheongna.ts`, `arex-unseo-plaza.ts`, `maglev-body.ts`, `maglev-exit.ts`, `maglev-ground.ts`, `maglev-ring.ts` |
-| 46 | 9호선 에스컬레이터 앞에 노란 안내와 신호등이 붙은 기둥과 은색 난간을 세움(마곡나루, 언주부터 중앙보훈병원까지의 에스컬레이터 역). 마곡나루·동작·삼성중앙의 검은 바닥 띠를 사진 폭으로 넓힘. 크기는 추정 | `port/scene/nine_station.rs`의 `landing` | `src/scene/nine-station.ts` |
-| 46 | 영종역에서 운서로 가는 쪽 승강장 끝부터 첫 다리까지 고속도로 쪽에 회색 방음벽을 세움. 끝 자리와 높이는 추정 | `port/scene/verge.rs`의 `walls` | `src/scene/verge.ts` |
-| 46 | 장기역 벽 위쪽에 한쪽이 깊은 접힌 면을 세우고, 디지털미디어시티역(공항철도) 기둥 줄 위에 가장자리가 밝은 낮은 천장을 두고, 운서역 바깥벽을 뿌연 청록 유리로 바꿈. 깊이와 폭은 추정 | `port/scene/stations/fitout.rs`의 `folds`·`soffit`, `arex_parts.rs`의 `Skin::Tinted`, `arex_unseo.rs` | `src/scene/stations/fitout.ts`, `arex-parts.ts`, `arex-unseo.ts` |
-| 46 | 언주·선정릉·종합운동장의 안전구역에 거울, 읽히는 SOS 전화, 안내문, 글자 있는 기둥을 두고, 김포골드라인 벽의 빈 검은 판을 SOS 전화와 안내문으로, 은색 상자를 흰 소화전으로 바꿈. 놓인 자리는 추정 | `port/scene/stations/wall_calls.rs`, `nine_machines.rs`의 `safety_zone`, `fitout.rs` | `src/scene/stations/nine-machines.ts`, `fitout.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 
