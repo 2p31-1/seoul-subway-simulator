@@ -17,6 +17,7 @@ use seoul_port::scene::guil::guil_limits;
 use seoul_port::scene::guro_junction::guro_bounds;
 use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::han::on_han;
+use seoul_port::scene::intercity::{Path, ROWS, Roads, intercity_paths};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -29,6 +30,8 @@ const SECTION: f64 = 60.;
 const SLAB: f64 = 2.;
 /// How far cant lifts or lowers a rail on a bend.
 const CANT: f64 = 0.17;
+/// The widest intercity coach (Mugunghwa).
+const COACH: f64 = 3.2;
 const LOW: f64 = 0.42;
 const HIGH: f64 = 3.9;
 /// Rails that far apart in height belong to roads which cross on two levels.
@@ -189,6 +192,13 @@ struct Ride<'a> {
     crossing: Option<[f64; 2]>,
     out: Found,
     runs: Runs,
+    /// Intercity trains, one for each road they may take, and from where to
+    /// where any of them runs.
+    paths: Vec<(Path, [f64; 2])>,
+    express: Roads,
+    guest_hit: f64,
+    /// Metres where an intercity train runs beside its rails.
+    stray: f64,
     /// What was found, once for each thing, road and 100 m.
     said: std::collections::HashSet<String>,
 }
@@ -212,8 +222,20 @@ impl<'a> Ride<'a> {
             cells.extend(at("139").map(|d| [d - 480., d + 480.]));
             cells.extend(at("141").map(|d| [d - 1500., d + 1500.]));
         }
+        let mut paths: Vec<(Path, [f64; 2])> = vec![];
+        let center = seoul_port::scene::intercity::gwangmyeong(c);
+        for path in intercity_paths(c, &ROWS, center) {
+            let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm);
+            let at = path.calls.iter().map(|call| call.at);
+            let (from, to) = (at.clone().fold(f64::INFINITY, f64::min), at.fold(f64::NEG_INFINITY, f64::max));
+            match paths.iter_mut().find(|p| way(&p.0) == way(&path)) {
+                Some((_, reach)) => *reach = [reach[0].min(from), reach[1].max(to)],
+                None => paths.push((path, [from, to])),
+            }
+        }
         let special = ["Kj", "Kn", "Kp"].contains(&&*c.line.train.code);
-        Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(), said: Default::default() }
+        Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(),
+            paths, express: Roads::new(c), guest_hit: 0., stray: 0., said: Default::default() }
     }
     fn junction(&self, d: f64) -> bool {
         self.cells.iter().any(|[a, b]| d >= a - 1. && d <= b + 1.)
@@ -253,46 +275,85 @@ impl<'a> Ride<'a> {
                 if i > 1 && next(i - 2, p, 1.2).is_none() || i + 3 <= count && next(i + 3, p, 1.2).is_none() {
                     continue;
                 }
-                for piece in things.slab((from + to) / 2.) {
-                    let [d, x, y] = [0, 1, 2].map(|k| extent(&piece.at, k));
-                    let (l, r) = (p[0].min(q[0]) - w, p[0].max(q[0]) + w);
-                    if d.1 < from || d.0 > to || x.1 < l || x.0 > r || y.1 < LOW + p[1].min(q[1]) || y.0 > HIGH + p[1].max(q[1]) {
-                        continue;
-                    }
-                    let mut shape = piece.at.to_vec();
-                    cut(&mut shape, 0, from, true);
-                    cut(&mut shape, 0, to, false);
-                    for v in &mut shape {
-                        let t = (v[0] - from) / SLAB;
-                        v[1] -= p[0] + (q[0] - p[0]) * t;
-                        v[2] -= p[1] + (q[1] - p[1]) * t;
-                    }
-                    for (k, limit, above) in [(1, -w, true), (1, w, false), (2, LOW, true), (2, HIGH, false)] {
-                        cut(&mut shape, k, limit, above);
-                    }
-                    if shape.is_empty() {
-                        continue;
-                    }
-                    let (l, r) = extent(&shape, 1);
-                    let depth = w - if l < 0. && r > 0. { 0. } else { l.abs().min(r.abs()) };
-                    // Up to 6 cm is within the accuracy of the swept width on a bend.
-                    if depth > 0.06 {
-                        self.out.hit = self.out.hit.max(depth);
-                        let st = self.c.before(from);
-                        let place = (from - st.d) / 100.;
-                        if self.said.insert(format!("{:?} {:.0} {} {place:.0}", piece.material, p[0], st.index)) {
-                            println!(
-                                "    {} {:+.0} m, road at {:+.2} m, {:+.2} m up: {:?} reaches in {depth:.2} m, {:.2?}",
-                                st.stop.name,
-                                from - st.d,
-                                p[0],
-                                p[1],
-                                piece.material,
-                                shape[0]
-                            );
-                        }
-                        self.runs.note("hit", from, depth, 12.);
-                    }
+                let depth = self.sweep(things, from, w, *p, *q, "road");
+                self.out.hit = self.out.hit.max(depth);
+            }
+        }
+    }
+    /// How far anything reaches into a train that goes from `p` to `q` within
+    /// one slab.
+    fn sweep(&mut self, things: &Stretch, from: f64, w: f64, p: [f64; 2], q: [f64; 2], what: &'static str) -> f64 {
+        let to = from + SLAB;
+        let mut most = 0f64;
+        for piece in things.slab((from + to) / 2.) {
+            let [d, x, y] = [0, 1, 2].map(|k| extent(&piece.at, k));
+            let (l, r) = (p[0].min(q[0]) - w, p[0].max(q[0]) + w);
+            if d.1 < from || d.0 > to || x.1 < l || x.0 > r || y.1 < LOW + p[1].min(q[1]) || y.0 > HIGH + p[1].max(q[1]) {
+                continue;
+            }
+            let mut shape = piece.at.to_vec();
+            cut(&mut shape, 0, from, true);
+            cut(&mut shape, 0, to, false);
+            for v in &mut shape {
+                let t = (v[0] - from) / SLAB;
+                v[1] -= p[0] + (q[0] - p[0]) * t;
+                v[2] -= p[1] + (q[1] - p[1]) * t;
+            }
+            for (k, limit, above) in [(1, -w, true), (1, w, false), (2, LOW, true), (2, HIGH, false)] {
+                cut(&mut shape, k, limit, above);
+            }
+            if shape.is_empty() {
+                continue;
+            }
+            let (l, r) = extent(&shape, 1);
+            let depth = w - if l < 0. && r > 0. { 0. } else { l.abs().min(r.abs()) };
+            // Up to 6 cm is within the accuracy of the swept width on a bend.
+            if depth <= 0.06 {
+                continue;
+            }
+            most = most.max(depth);
+            let st = self.c.before(from);
+            let place = (from - st.d) / 100.;
+            if self.said.insert(format!("{what} {:?} {:.0} {} {place:.0}", piece.material, p[0], st.index)) {
+                println!(
+                    "    {} {:+.0} m, {what} at {:+.2} m, {:+.2} m up: {:?} reaches in {depth:.2} m, {:.2?}",
+                    st.stop.name,
+                    from - st.d,
+                    p[0],
+                    p[1],
+                    piece.material,
+                    shape[0]
+                );
+            }
+            self.runs.note(if what == "road" { "hit" } else { "intercity hit" }, from, depth, 12.);
+        }
+        most
+    }
+    /// The same for the intercity trains, where the traffic puts them. They
+    /// are not all on roads whose rails are found above.
+    fn intercity(&mut self, track: &Stretch, things: &Stretch, a: f64, z: f64, rails: bool) {
+        for i in 0..((z - a) / SLAB).floor() as usize {
+            let (from, to) = (a + i as f64 * SLAB, a + (i + 1) as f64 * SLAB);
+            let mut lanes: Vec<[f64; 2]> = vec![];
+            for (path, _) in self.paths.iter().filter(|(_, reach)| from >= reach[0] && to <= reach[1]) {
+                let (x, y) = (self.express.axis(self.c, path, from), self.express.axis(self.c, path, to));
+                let Some((x, y)) = x.zip(y).filter(|(x, y)| (x - y).abs() < 0.4) else { continue };
+                if !lanes.iter().any(|l| (l[0] - x).abs() < 0.02 && (l[1] - y).abs() < 0.02) {
+                    lanes.push([x, y]);
+                }
+            }
+            if lanes.is_empty() {
+                continue;
+            }
+            let bend = self.c.curvature((from + to) / 2.).abs();
+            let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
+            let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
+            for [x, y] in lanes {
+                let depth = self.sweep(things, from, w, [x, 0.], [y, 0.], "intercity train");
+                self.guest_hit = self.guest_hit.max(depth);
+                if rails && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && r[1].abs() < LEVEL) {
+                    self.stray += SLAB;
+                    self.runs.note("no rails under an intercity train", from, x.abs(), 12.);
                 }
             }
         }
@@ -317,6 +378,7 @@ impl<'a> Ride<'a> {
             let (a, z) = (i as f64 * SECTION, c.length.min((i + 1) as f64 * SECTION));
             let built = Stretch::new(&track_section(c, &self.kit, a, z).model, c, a, z);
             self.hits(&built, &built, a, z);
+            self.intercity(&built, &built, a, z, true);
             structures.look(c, &built, a, z);
             // Rails which end at a section boundary have to meet the next piece.
             let here = built.rails(a + 0.02);
@@ -421,7 +483,9 @@ impl<'a> Ride<'a> {
             for i in 0..((to - from) / SECTION).ceil() as usize {
                 let (a, z) = (from + i as f64 * SECTION, to.min(from + (i + 1) as f64 * SECTION));
                 let track = Stretch::new(&track_section(c, &self.kit, a, z).model, c, a, z);
-                self.hits(&track, &Stretch::new(&model, c, a, z), a, z);
+                let things = Stretch::new(&model, c, a, z);
+                self.hits(&track, &things, a, z);
+                self.intercity(&track, &things, a, z, false);
             }
         }
     }
@@ -459,6 +523,9 @@ fn measure(key: &str) {
         ride.track();
         ride.stations();
         println!("{key} {dir} {:.2?}", ride.out);
+        if !ride.paths.is_empty() {
+            println!("{key} {dir} intercity trains: hit {:.2} m, {:.0} m without rails", ride.guest_hit, ride.stray);
+        }
         ride.runs.list(key, &c, SLAB);
         if ride.out != Found::default() {
             failed.push(format!("{key} {dir}: {:.2?}", ride.out));

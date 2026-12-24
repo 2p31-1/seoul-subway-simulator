@@ -17,7 +17,7 @@ use crate::seoul::drive_state::DriveState;
 pub use crate::seoul::intercity_schedule::*;
 use crate::seoul::track_spacing::JUNGNANG_FORK;
 
-pub(crate) fn gwangmyeong(c: &Course) -> Option<f64> {
+pub fn gwangmyeong(c: &Course) -> Option<f64> {
     let station = c.stations.iter().find(|s| s.stop.name == "광명").filter(|_| c.line.code == "K1G")?;
     Some(gwangmyeong_layout(station.d, c.dir).center)
 }
