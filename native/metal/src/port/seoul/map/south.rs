@@ -18,6 +18,8 @@ use std::sync::LazyLock;
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
     "K4", //
+    "K9", "K9X", //
+    "Ke",
 ];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[];
