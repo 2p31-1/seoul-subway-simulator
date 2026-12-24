@@ -147,14 +147,16 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         *known.entry(key(x, z)).or_insert_with(|| {
             let level = ground.ground(x, z);
             let mut y = level;
-            if let Some((rail, part)) = gyeongbu_rail(c, x, z) {
-                // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
-                y = mix(level, js::max(level, rail - 0.58), part);
-            } else if follow {
+            let main = gyeongbu_rail(c, x, z);
+            if follow && (main.is_none() || c.line.code != "K4") {
                 let Adjacent { height, distance } = adjacent(x, z);
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
                 y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
+            }
+            if let Some((rail, part)) = main {
+                // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
+                y = mix(y, js::max(level, rail - 0.58), part);
             }
             nodes.push(Node { x, z, y, edges: vec![] });
             nodes.len() - 1

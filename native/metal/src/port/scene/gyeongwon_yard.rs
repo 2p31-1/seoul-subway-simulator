@@ -349,7 +349,8 @@ pub fn bundang_cut_depth(t: f64) -> f64 {
 }
 
 pub fn gyeongwon_cutting(c: &Course, nodes: &mut TerrainNodes) {
-    if c.line.code != "Kc" {
+    // The Bundang line leaves its own space open where it lays its own way.
+    if c.line.code != "Kc" || shared() {
         return;
     }
     let yards = yards(c);

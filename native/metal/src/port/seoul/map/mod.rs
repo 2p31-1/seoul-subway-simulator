@@ -153,6 +153,14 @@ pub fn uneven(key: &str) -> bool {
 pub fn own_decks(c: &Course, d: f64) -> bool {
     on(&c.line.code) && south::own_decks(c, d)
 }
+/// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
+pub fn own_bores(c: &Course, d: f64) -> bool {
+    on(&c.line.code) && south::own_bores(c, d)
+}
+/// 한 상자 굴이 그 두 굴로 갈라지는 거리.
+pub fn bores_part(c: &Course) -> Option<f64> {
+    south::bores_part(c).filter(|_| on(&c.line.code))
+}
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
     if c.line.code == "K4" && on("K4") { south::fit_rise(c, d) } else { 0. }

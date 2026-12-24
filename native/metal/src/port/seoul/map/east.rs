@@ -11,6 +11,7 @@ use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, island_width, siding_at};
+use crate::scene::turnout::platform_reach;
 use crate::seoul::network::Legs;
 
 /// 켠 계통. 한 줄에 하나.
@@ -65,6 +66,14 @@ pub const ROADS: &[Road] = &[
             [-6808.38, -1241.53], [-6793.02, -1228.76], [-6777.64, -1215.99], [-6762.24, -1203.22], [-6746.93, -1190.30],
             [-6731.78, -1177.13], [-6716.80, -1163.72], [-6701.93, -1150.15], [-6687.06, -1136.58],
         ],
+        up: &[],
+    },
+    // 원종의 각역 열차는 바깥 선로에 서고 본선은 두 섬의 안쪽을 지난다(OSM 1058238445).
+    // 점열은 본선을 따라 그어져 있어, 섬이 본선 자리에 겹쳤다.
+    Road {
+        key: "Ki",
+        at: "원종",
+        down: &[[-15300.78, 4221.42], [-15301.42, 4260.90], [-15288.88, 4439.02], [-15291.71, 4880.86], [-15299.46, 4981.90], [-15299.25, 5021.59]],
         up: &[],
     },
 ];
@@ -147,14 +156,18 @@ fn held(c: &Course, s: &Platform, k: usize) -> Option<f64> {
     };
     c.memo.peek(|| Platforms(c.stations.iter().map(|s| std::array::from_fn(|k| mean(s, k))).collect())).0[s.index][k]
 }
+/// 역 가운데에서 승강장 끝까지. 중랑의 승강장은 열차보다 20 m 길다.
+fn hall(c: &Course, d: f64, s: &Platform) -> f64 {
+    js::max(s.half, platform_reach(c, s, d - s.d))
+}
 /// 승강장 끝에서 역 사이로 나온 거리. 정차 위치의 여유를 뺀다.
-fn past(d: f64, s: &Platform) -> f64 {
-    js::abs(d - s.d) - s.half - 12.
+fn past(c: &Course, d: f64, s: &Platform) -> f64 {
+    js::abs(d - s.d) - hall(c, d, s) - 12.
 }
 fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
     let along = spread(c).at(d, k).map(|(x, _)| x);
     let s = c.nearest(d);
-    let out = past(d, s);
+    let out = past(c, d, s);
     if out >= THROAT {
         return along;
     }
@@ -162,7 +175,7 @@ fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
         (Some(held), Some(along)) => {
             let plain = mix(held, along, smoothstep(0., THROAT, out));
             // 승강장 끝에서 표와 조금만 다르면 그 차이만 줄여 가며 표의 모양을 따른다.
-            let end = spread(c).at(s.d + js::sign(d - s.d) * (s.half + 12.), k).map(|(x, _)| held - x);
+            let end = spread(c).at(s.d + js::sign(d - s.d) * (hall(c, d, s) + 12.), k).map(|(x, _)| held - x);
             Some(end.map_or(plain, |left| {
                 let shaped = mix(held, along + left * (1. - smoothstep(0., THROAT, out)), smoothstep(0., MERGE, out));
                 mix(shaped, plain, smoothstep(0.8, 2., js::abs(left)))
@@ -204,7 +217,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     } else {
         own
     };
-    let out = past(d, s);
+    let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {
         // 승강장 끝선은 역에 하나라서, 굴이나 표의 끝이 바로 앞이어도 간격은 승강장을 따라
@@ -236,7 +249,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         return full * share;
     }
     // 안쪽에 있는 두 선로도 서로 4 m는 떨어진다.
-    let within = |x: f64| column(c, d, BACK).filter(|_| x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
+    // 굴 안의 간격은 표가 아니라 식의 값이라 재지 않는다.
+    let mapped = trust(c, c.nearest(d).d) > 0.;
+    let within = |x: f64| column(c, d, BACK).filter(|_| mapped && x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
     if c.line.code != "Kc" {
         return within(own);
     }
