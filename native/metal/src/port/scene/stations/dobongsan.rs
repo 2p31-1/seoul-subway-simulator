@@ -1,4 +1,5 @@
 //! src/scene/stations/dobongsan.ts
+use super::dobongsan_board::way_board;
 use super::dobongsan_transfer::{dobongsan_transfer, iris_garden_centre};
 use crate::course::Platform;
 use crate::js;
@@ -337,30 +338,23 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
             b.box_(Mat::PAINT, d + 0.62, inside, f + 2.02, 0.1, 0.36, 0.36, 0xbe3431);
         }
     }
-    // Hanging signs follow the platform of the simulated train.
-    if k > 0. {
-        return;
-    }
     for i in js::upto(3., BAYS, 5.) {
         let d = at(i) + 0.45;
-        let screen = i % 2. == 0.;
         let x = wall - k * 2.9;
         if js::abs(d - st.d) < 8.4 {
             continue;
         }
-        b.box_(Mat::RUBBER, d, x, f + 2.78, if screen { 2.5 } else { 3.8 }, if screen { 0.72 } else { 0.5 }, 0.15, 0x23272a);
+        if i % 2. != 0. {
+            way_board(b, d, x, f + 2.78, f + 3.5);
+            continue;
+        }
+        // The departure screens show the trains of the simulated platform.
+        if k > 0. {
+            continue;
+        }
+        b.box_(Mat::RUBBER, d, x, f + 2.78, 2.5, 0.72, 0.15, 0x23272a);
         for s in [-1., 1.] {
-            b.face(
-                if screen { labels.led } else { labels.exit },
-                d + s * 0.081,
-                x,
-                f + 2.78,
-                if screen { 2.4 } else { 3.7 },
-                if screen { 0.66 } else { 0.4625 },
-                if s > 0. { PI } else { 0. },
-                WHITE,
-                0.,
-            );
+            b.face(labels.led, d + s * 0.081, x, f + 2.78, 2.4, 0.66, if s > 0. { PI } else { 0. }, WHITE, 0.);
             b.box_(Mat::STEEL, d, x + s * 0.95, f + 3.6, 0.04, 1.3, 0.04, 0x767b79);
         }
         b.box_(Mat::STEEL, d, x, f + 4.22, 3.6, 0.09, 0.09, 0xa6a69e);

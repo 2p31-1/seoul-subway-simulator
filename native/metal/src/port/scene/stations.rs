@@ -102,6 +102,7 @@ pub mod centre_wall;
 pub mod cross_beam;
 pub mod deck_hall;
 pub mod dobongsan;
+pub mod dobongsan_board;
 pub mod dobongsan_transfer;
 pub mod door_heads;
 pub mod escalators;
