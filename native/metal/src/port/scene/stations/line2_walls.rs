@@ -3,6 +3,7 @@
 //! estimates in metres from the rail; the photographs are named in
 //! docs/seoul-line2-streets.md.
 use super::line2_finish::LINE_TWO_HALL;
+use super::line2_houses::BESIDE_PLATFORM;
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -113,7 +114,7 @@ pub fn konkuk_street(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         b.sweep(Mat::PAINT, a, z, &[P(x(0.3), 5.52), P(x(0.3), 5.9), P(x(-0.1), 5.98)], BLUE, 1., 3.2);
         // Tower beside the last bay.
         let map = s * turn;
-        if map < 0. {
+        if map < 0. && BESIDE_PLATFORM {
             let (t0, t1) = (st.half - 7.6, st.half - 0.4);
             let (mid, l) = ((t0 + t1) / 2., t1 - t0);
             let (near, far) = (0.24, 3.9);

@@ -2,6 +2,7 @@
 //! a family list, the weights of CSS and one fallback face per character.
 use super::ffi::*;
 use std::{
+    sync::atomic::{AtomicU64, Ordering},
     cell::RefCell,
     collections::HashMap,
     rc::Rc,
@@ -141,27 +142,55 @@ struct Faces {
     asked: HashMap<FaceId, Cf>,
 }
 static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
+/// PostScript names behind the family "Rail", bold and regular. Without them
+/// its texts have the next family of their list.
+static RAIL: Mutex<[String; 2]> = Mutex::new([String::new(), String::new()]);
+static RAIL_EDITION: AtomicU64 = AtomicU64::new(0);
+/// Fonts which are not installed are passed over.
+pub fn set_rail(names: [&str; 2]) {
+    let mut rail = RAIL.lock().unwrap_or_else(|e| e.into_inner());
+    if *rail == names {
+        return;
+    }
+    *rail = names.map(Into::into);
+    drop(rail);
+    FACES.lock().unwrap_or_else(|e| e.into_inner()).family.retain(|key, _| key.0 != "rail");
+    RAIL_EDITION.fetch_add(1, Ordering::Release);
+}
 /// The fonts and laid out texts of a thread.
 #[derive(Default)]
 struct Library {
     fonts: HashMap<(FaceId, u32, bool, bool), Rc<Font>>,
     shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
+    /// Of `RAIL`, when the shapes were made.
+    rail: u64,
+}
+/// Forgets what was laid out with other fonts of the family "Rail".
+fn library<T>(call: impl FnOnce(&mut Library) -> T) -> T {
+    LIBRARY.with_borrow_mut(|l| {
+        let rail = RAIL_EDITION.load(Ordering::Acquire);
+        if l.rail != rail {
+            l.shapes.clear();
+            l.rail = rail;
+        }
+        call(l)
+    })
 }
 thread_local! {
     static LIBRARY: RefCell<Library> = RefCell::default();
 }
 
 pub fn shape(spec: &Spec, text: &str) -> Rc<Shape> {
-    LIBRARY.with_borrow_mut(|l| l.shape(spec, text, false))
+    library(|l| l.shape(spec, text, false))
 }
 /// Text of a canvas. Chromium lays out its words one by one there, so a
 /// space is never kerned.
 pub fn words(spec: &Spec, text: &str) -> Rc<Shape> {
-    LIBRARY.with_borrow_mut(|l| l.shape(spec, text, true))
+    library(|l| l.shape(spec, text, true))
 }
 /// The first available face, whose metrics set the line box.
 pub fn primary(spec: &Spec) -> Rc<Font> {
-    LIBRARY.with_borrow_mut(|l| {
+    library(|l| {
         let mut all = FACES.lock().unwrap();
         let faces = all.faces(spec);
         l.font(&all, faces[0], spec)
@@ -252,11 +281,10 @@ impl Faces {
                 vec![self.add(d, Some(latin), false)]
             }
             // @font-face rules of seoul/style.css resolve local files.
-            "korail" => self.local(if weight >= 600 {
-                &["KorailB", "Korail B", "KorailRoundGothicBold", "KORAIL"]
-            } else {
-                &["KorailM", "Korail M", "KorailRoundGothicMedium", "KORAIL"]
-            }),
+            "rail" => {
+                let name = RAIL.lock().unwrap_or_else(|e| e.into_inner())[usize::from(weight < 600)].clone();
+                self.local(&[&name])
+            }
             "seoul" => self.local(if weight >= 600 {
                 &["SeoulNamsanB", "SeoulNamsan B", "서울남산체 B"]
             } else {

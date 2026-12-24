@@ -1,0 +1,341 @@
+//! What people do with their bodies when they are not walking: sit, stand,
+//! wait, read a phone, doze.
+use super::gait::{Walk, step_length};
+use super::hand::{self, Fingers};
+use super::laps;
+use super::look::{Habit, Look};
+use super::wardrobe::{KNIT, PADDED, Piece, is_pack};
+use super::rig::{Build, FOOT, Foot, Hold, REST, SHIN, Skeleton, Stance, THIGH, V3, add, arm, ease, leg, mix, scale, sub, unit};
+use seoul_math::sin;
+use std::f64::consts::PI;
+
+/// The surface of a seat over the floor, pressed down.
+pub const SEAT: f64 = 0.440;
+/// From the axis of the hips to what they sit on.
+pub const FLESH: f64 = 0.086;
+
+/// A phone before somebody whose shoulders are at `from`, its glass to the
+/// eyes. `low` is how much further down it is than usual, `off` how far to
+/// the left of the middle.
+fn reading(b: &Build, from: V3, low: f64, off: f64, both: bool) -> [Hold; 2] {
+    let h = b.height;
+    let at = add(from, [off * h, (-0.215 - low) * h, (0.325 + 0.3 * low) * h]);
+    // Not quite to the eyes, a phone stands a little steeper.
+    let face = unit(sub(add(from, [0., 0.200 * h, 0.105 * h - 0.16 * h]), at));
+    let up = unit(sub([0., 1., 0.], scale(face, face[1])));
+    let hold = |side: usize| {
+        let (at, turn) = hand::holding(side, h, at, up, face);
+        let s = if side == 0 { 1. } else { -1. };
+        Hold::Set { at, elbow: [s * 0.55, -1., -0.35], turn }
+    };
+    [if both { hold(0) } else { Hold::Hang { swing: 0.02, out: 0.02, bend: 0.2 } }, hold(1)]
+}
+/// From -1 to 1, another for each `n`: what sets people apart in how they
+/// carry themselves.
+fn own(l: &Look, n: f64) -> f64 {
+    ((l.phase * (7.31 + 4.17 * n) + 0.37 * n) % 1.) * 2. - 1.
+}
+
+fn dot2([a, b]: [f64; 2]) -> f64 {
+    a * a + b * b
+}
+
+/// Small movements that never repeat for long. `n` picks one of them.
+fn drift(t: f64, phase: f64, n: f64) -> f64 {
+    let p = phase * 2. * PI + n * 1.7;
+    0.5 * sin(t * 0.61 + p) + 0.3 * sin(t * 1.13 + 2.3 * p) + 0.2 * sin(t * 0.27 + 0.7 * p)
+}
+
+/// On a bench. The origin is on the floor below the hips, +Z to the aisle.
+pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
+    let b = &l.build;
+    let h = b.height;
+    let hip = SEAT + FLESH * (0.4 + 0.6 * b.girth);
+    let q = l.phase;
+    // Feet tucked in, flat below the knees or a little out.
+    let [thigh, shin] = b.shanks();
+    let feet = [0, 1].map(|side| {
+        let s = if side == 0 { 1. } else { -1. };
+        let tuck = -0.07 + 0.12 * ((q * 7.3 + side as f64 * 0.31) % 1.);
+        let ankle = REST[leg(0, FOOT)][1] * h;
+        let forward = (thigh * thigh - (hip - shin - ankle).powi(2)).max(0.01).sqrt() + tuck * h;
+        let apart = (0.092 + 0.055 * ((q * 3.7) % 1.) * if l.pieces.iter().any(|p| matches!(p, super::wardrobe::Piece::Bottom(4))) { 0. } else { 1. }) * h;
+        Foot { at: [s * apart, ankle, forward], yaw: s * (0.05 + 0.22 * ((q * 5.1) % 1.)), pitch: 0., toes: 0. }
+    });
+    let breath = sin(t * 1.5 + q * 9.) * 0.006;
+    let sway = 0.012 * drift(t * 1.4, q, 1.);
+    let mut out = Stance {
+        hips: [0., hip, 0.],
+        pelvis: [-0.16, 0., 0.],
+        trunk: [0.17 + 0.10 * ((q * 11.) % 1.) + breath, 0.05 * drift(t * 0.3, q, 2.) + 0.05 * own(l, 1.), sway + 0.055 * own(l, 2.)],
+        head: [0.02 + 0.10 * own(l, 3.), 0.30 * own(l, 4.) + 0.16 * drift(t * 0.21, q, 3.), 0.06 * own(l, 5.) + 0.02 * drift(t * 0.4, q, 4.)],
+        feet,
+        knees: [0.03 + 0.10 * ((q * 3.7) % 1.); 2],
+        hands: [Hold::Hang { swing: 0.3, out: 0., bend: 1. }; 2],
+        fingers: Fingers::Loose,
+        shrug: 0.,
+    };
+    // The thighs, for hands to lie on.
+    let thighs = Skeleton::new(b, &out);
+    let chest = [0., hip + (REST[arm(0, 1)][1] - REST[leg(0, 0)][1]) * h, -0.02 * h];
+    let pack = l.bag.is_some_and(is_pack);
+    // Hands on the thighs, or around the bag on the lap.
+    let resting = |s: f64| {
+        let side = usize::from(s < 0.);
+        let (at, turn) = match l.bag {
+            Some(bag) if lap => {
+                let (at, turn) = laps::on_bag(bag % PADDED, side, h);
+                (add(out.hips, at), turn)
+            }
+            _ => {
+                let ends = [THIGH, SHIN].map(|k| thighs.at[leg(side, k)]);
+                laps::on_thigh(&l.pieces, h, side, ends, 0.42 + 0.12 * ((q * 9. + 0.4 * side as f64) % 1.), 0.16 + 0.22 * ((q * 5.) % 1.))
+            }
+        };
+        Hold::Set { at, elbow: [s * 0.9, -0.6, -0.7], turn }
+    };
+    match l.habit {
+        Habit::Typing | Habit::Watching => {
+            let both = l.habit == Habit::Typing;
+            // Some hold it up before them, others bow over it.
+            let bow = own(l, 3.);
+            let low = if lap { -0.150 + 0.030 * bow } else { 0.010 + 0.060 * bow };
+            let both = both || lap && pack;
+            let off = 0.035 * own(l, 4.) - if both { 0. } else { 0.045 };
+            out.hands = reading(b, chest, low, off, both);
+            out.fingers = if both { Fingers::Typing } else { Fingers::Watching };
+            if !both {
+                out.hands[0] = resting(1.);
+            }
+            out.head = [0.38 + 0.13 * bow + 0.03 * drift(t * 0.5, q, 5.), 1.6 * off + 0.05 * own(l, 5.) + 0.04 * drift(t * 0.3, q, 3.), 0.09 * own(l, 6.)];
+            out.trunk[0] += 0.07 + 0.05 * bow;
+        }
+        Habit::Idle => {
+            out.hands = [resting(1.), resting(-1.)];
+            out.fingers = Fingers::Resting;
+        }
+        Habit::Dozing => {
+            out.hands = [resting(1.), resting(-1.)];
+            out.fingers = Fingers::Resting;
+            // The head sinks slowly and starts up again.
+            let cycle = (t * 0.055 + q * 5.) % 1.;
+            let sink = ease(cycle / 0.8) * (1. - ease((cycle - 0.93) / 0.04));
+            out.head = [0.22 + 0.36 * sink, 0.10 * (q - 0.5), 0.26 * (((q * 13.) % 1.) - 0.5) * (0.4 + sink)];
+            out.trunk[0] += 0.05 * sink;
+        }
+    }
+    out
+}
+
+/// Standing at a place, shifting from one leg to the other. `ride` is how
+/// much a moving floor shakes, 0 on a platform.
+pub fn standing(l: &Look, t: f64, ride: f64) -> Stance {
+    let b = &l.build;
+    let (h, q) = (b.height, l.phase);
+    // Rest on one leg for a while, then on the other.
+    let shift = {
+        let v = sin(t * (0.19 + 0.08 * q) + q * 31.);
+        ease(v * 1.6 + 0.5) * 2. - 1.
+    } * 0.030;
+    let apart = 0.088 + 0.045 * ((q * 3.1) % 1.) + 0.03 * ride;
+    let ahead = 0.055 * (((q * 7.7) % 1.) - 0.5);
+    let feet = [0, 1].map(|side| {
+        let s = if side == 0 { 1. } else { -1. };
+        Foot { at: [s * apart * h, REST[leg(0, FOOT)][1] * h, s * ahead * h], yaw: s * (0.10 + 0.20 * ((q * 5.3) % 1.)), pitch: 0., toes: 0. }
+    });
+    let shake = ride * 0.020 * (sin(t * 2.3 + q * 40.) + 0.6 * sin(t * 3.7 + q * 17.));
+    let lean = shift / 0.030;
+    // The weight is over the middle of the feet, which reach further forward
+    // than back, and the leg that carries it is all but straight.
+    let pack = l.bag.is_some_and(is_pack);
+    let sideways = shift * h + 0.5 * shake;
+    let forward = 0.016 * h;
+    let leg_length = 0.9975 * b.shanks().iter().sum::<f64>();
+    let high = feet.iter().enumerate().map(|(side, f)| {
+        let s = if side == 0 { 1. } else { -1. };
+        let off = [f.at[0] - sideways - s * REST[leg(0, THIGH)][0] * h, f.at[2] - forward];
+        f.at[1] + (leg_length * leg_length - dot2(off)).sqrt()
+    });
+    // The pelvis tips a little, which takes one of the hips up.
+    let hips = [sideways, high.fold(f64::MAX, f64::min) - 0.004 * lean.abs() * h, forward];
+    let mut out = Stance {
+        hips,
+        pelvis: [0.02, 0.05 * drift(t * 0.2, q, 6.), 0.045 * lean],
+        // Bowed a little against a load on the back.
+        trunk: [if l.senior { 0.16 } else { 0.035 } + if pack { 0.055 } else { 0. } + 0.004 * sin(t * 1.5 + q * 9.), 0.06 * drift(t * 0.23, q, 2.), -0.050 * lean - 1.2 * shake],
+        head: [0.02, 0.35 * drift(t * 0.17, q, 3.), 0.03 * drift(t * 0.3, q, 4.)],
+        feet,
+        knees: [0.12; 2],
+        hands: [Hold::Hang { swing: 0.03, out: 0.03, bend: 0.18 }, Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 }],
+        fingers: Fingers::Loose,
+        shrug: 0.,
+    };
+    let shoulders = [hips[0], hips[1] + (REST[arm(0, 1)][1] - REST[leg(0, 0)][1]) * h, hips[2] + 0.3 * out.trunk[0] * h];
+    match l.habit {
+        Habit::Typing | Habit::Watching => {
+            let both = l.habit == Habit::Typing;
+            let bow = own(l, 3.);
+            let off = 0.03 * own(l, 4.) - if both { 0. } else { 0.045 };
+            let arms = reading(b, shoulders, -0.045 + 0.055 * bow, off, both);
+            out.hands = if both { arms } else { [out.hands[0], arms[1]] };
+            out.fingers = if both { Fingers::Typing } else { Fingers::Watching };
+            out.head = [0.36 + 0.13 * bow + 0.03 * drift(t * 0.5, q, 5.), 1.6 * off + 0.05 * drift(t * 0.3, q, 3.), 0.07 * own(l, 6.)];
+            out.trunk[0] += 0.03;
+        }
+        Habit::Idle | Habit::Dozing if q < 0.35 => {
+            // One hand over the other wrist before the body.
+            out.hands = [1., -1.].map(|s| Hold::Reach {
+                at: [hips[0] + s * 0.045 * h, hips[1] - 0.005 * h, (0.195 - s * 0.016) * h + hips[2]],
+                elbow: [s, -0.4, -0.7],
+                twist: 0.25,
+                bend: 0.45,
+            });
+        }
+        // There are none on a pullover.
+        Habit::Dozing if !l.pieces.contains(&Piece::Top(KNIT)) => {
+            // Hands in the pockets of the coat.
+            out.hands = [1., -1.].map(|s| Hold::Reach {
+                at: [hips[0] + s * 0.116 * h, hips[1] + 0.112 * h, 0.078 * h + hips[2]],
+                elbow: [s * 0.8, -0.3, -1.],
+                twist: 0.1,
+                bend: 0.30,
+            });
+            out.fingers = Fingers::Pockets;
+        }
+        Habit::Idle | Habit::Dozing => {}
+    }
+    out
+}
+
+/// How far in front of the seat somebody stands who got up from it.
+pub const RISE: f64 = 0.36;
+/// Turned to a neighbour in talk, `to` 1 for the left and -1 for the right.
+pub fn chatting(l: &Look, t: f64, lap: bool, to: f64) -> Stance {
+    let mut out = seated(l, t, lap);
+    // Now one nods, now the other.
+    let nod = drift(t * 1.7, l.phase, 7.);
+    out.trunk[1] = to * 0.16;
+    out.head = [0.03 + 0.07 * nod, to * (0.62 + 0.10 * drift(t * 0.35, l.phase, 8.)), -to * 0.07 + 0.03 * nod];
+    out
+}
+
+/// Getting up. The origin stays that of the seat.
+pub fn rising(l: &Look, t: f64, q: f64) -> Stance {
+    let mut to = standing(l, t, 0.);
+    let ahead = [0., 0., RISE];
+    to.hips = add(to.hips, ahead);
+    to.feet.iter_mut().for_each(|f| f.at = add(f.at, ahead));
+    for h in &mut to.hands {
+        if let Hold::Reach { at, .. } | Hold::Set { at, .. } = h {
+            *at = add(*at, ahead);
+        }
+    }
+    let mut out = blend(&seated(l, t, l.bag.is_some()), &to, q);
+    // The head goes forward before the hips leave the seat.
+    let lean = sin(PI * ease(q * 1.1));
+    out.trunk[0] += 0.42 * lean;
+    out.pelvis[0] += 0.28 * lean;
+    out.head[0] -= 0.25 * lean;
+    out
+}
+
+/// Between two poses, for sitting down, standing up, setting out and
+/// turning to face something.
+pub fn blend(a: &Stance, b: &Stance, t: f64) -> Stance {
+    let q = ease(t);
+    let num = |a: f64, b: f64| a + (b - a) * q;
+    let foot = |a: &Foot, b: &Foot| Foot {
+        at: mix(a.at, b.at, q),
+        yaw: num(a.yaw, b.yaw),
+        pitch: num(a.pitch, b.pitch),
+        toes: num(a.toes, b.toes),
+    };
+    let hand = |a: &Hold, b: &Hold| match (*a, *b) {
+        (Hold::Hang { swing, out, bend }, Hold::Hang { swing: s, out: o, bend: e }) => {
+            Hold::Hang { swing: num(swing, s), out: num(out, o), bend: num(bend, e) }
+        }
+        (Hold::Reach { at, elbow, twist, bend }, Hold::Reach { at: p, elbow: e, twist: w, bend: v }) => {
+            Hold::Reach { at: mix(at, p, q), elbow: mix(elbow, e, q), twist: num(twist, w), bend: num(bend, v) }
+        }
+        (Hold::Set { at, elbow, turn }, Hold::Set { at: p, elbow: e, turn: r }) => {
+            Hold::Set { at: mix(at, p, q), elbow: mix(elbow, e, q), turn: turn.toward(&r, q) }
+        }
+        // Between hanging and reaching the change is made half way.
+        (a, b) => if q < 0.5 { a } else { b },
+    };
+    Stance {
+        hips: mix(a.hips, b.hips, q),
+        pelvis: mix(a.pelvis, b.pelvis, q),
+        trunk: mix(a.trunk, b.trunk, q),
+        head: mix(a.head, b.head, q),
+        feet: [foot(&a.feet[0], &b.feet[0]), foot(&a.feet[1], &b.feet[1])],
+        knees: [num(a.knees[0], b.knees[0]), num(a.knees[1], b.knees[1])],
+        hands: [hand(&a.hands[0], &b.hands[0]), hand(&a.hands[1], &b.hands[1])],
+        fingers: if q < 0.5 { a.fingers } else { b.fingers },
+        shrug: num(a.shrug, b.shrug),
+    }
+}
+
+/// Looks around a little while walking, or down at a phone.
+pub fn strolling(l: &Look, w: &Walk, t: f64) -> Stance {
+    let c = super::gait::Carriage {
+        arms: 0.75 + 0.45 * ((l.phase * 3.3) % 1.),
+        stoop: if l.senior { 0.16 } else { 0.02 + 0.05 * ((l.phase * 7.1) % 1.) },
+    };
+    let mut out = super::gait::striding(&l.build, w, &c);
+    out.head[1] += 0.14 * drift(t * 0.4, l.phase, 3.);
+    if l.habit == Habit::Watching {
+        let h = l.build.height;
+        let shoulders = [out.hips[0], out.hips[1] + (REST[arm(0, 1)][1] - REST[leg(0, 0)][1]) * h, 0.];
+        out.hands[1] = reading(&l.build, shoulders, -0.03, -0.045, false)[1];
+        out.fingers = Fingers::Watching;
+        out.head[0] += 0.34;
+    }
+    out
+}
+/// The step somebody takes at their own speed.
+pub fn step(l: &Look) -> f64 {
+    step_length(&l.build, l.speed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::look::look;
+    use super::super::rig::{BONES, FINGERS, FORE, HAND, dot, length};
+    use super::*;
+
+    #[test]
+    fn limbs_reach_and_nobody_sinks_into_the_seat() {
+        for who in 0..3000 {
+            let l = look(who, who % 9 == 0);
+            for t in [0., 3.7, 41.2] {
+                for (sitting, s) in [(true, seated(&l, t, false)), (true, seated(&l, t, true)), (false, standing(&l, t, 1.)), (false, standing(&l, t, 0.))] {
+                    let k = Skeleton::new(&l.build, &s);
+                    for side in 0..2 {
+                        assert!(length(sub(k.at[leg(side, FOOT)], s.feet[side].at)) < 0.02, "{who} {sitting}: foot");
+                        if let Hold::Reach { at, .. } | Hold::Set { at, .. } = s.hands[side] {
+                            let gap = length(sub(k.at[arm(side, HAND)], at));
+                            assert!(gap < 0.03, "{who} {sitting}: hand {gap} m short");
+                        }
+                        // Hands before the belly, elbows not through the back rest.
+                        if sitting {
+                            assert!(k.at[arm(side, FORE)][2] > -0.24, "{who}: elbow {:?}", k.at[arm(side, FORE)]);
+                            // Knuckles above the thigh, not in it.
+                            let [from, to, hand] = [leg(side, THIGH), leg(side, SHIN), arm(side, FINGERS)].map(|b| k.at[b]);
+                            let on = sub(hand, from);
+                            let along = unit(sub(to, from));
+                            let off = sub(on, scale(along, dot(on, along)));
+                            assert!(off[1] > 0.050, "{who}: hand {off:?} from the thigh");
+                            assert!(k.at[leg(side, THIGH)][1] > SEAT + 0.06);
+                            // Knees about as high as the hips.
+                            let knee = k.at[leg(side, SHIN)][1] - k.at[leg(side, THIGH)][1];
+                            assert!(knee.abs() < 0.17, "{who}: knee {knee}");
+                        }
+                    }
+                    assert!(k.at.iter().flatten().all(|v| v.is_finite()));
+                    assert_eq!(k.at.len(), BONES);
+                }
+            }
+        }
+    }
+}

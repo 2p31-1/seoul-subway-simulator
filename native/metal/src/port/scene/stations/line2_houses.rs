@@ -97,8 +97,8 @@ pub fn street_side(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sil
         "210" => return super::line2_walls::block_wall(b, st, x, f, sill, s),
         "213" => return super::line2_walls::apron(b, st, x, f, sill),
         "231" => return shell(b, st, x, f, sill, head, radius),
-        "232" => return footbridge(b, st, x, s, &GURO_BRIDGE),
-        "233" => return footbridge(b, st, x, s, &DAERIM_BRIDGE),
+        "232" if BESIDE_PLATFORM => return footbridge(b, st, x, s, &GURO_BRIDGE),
+        "233" if BESIDE_PLATFORM => return footbridge(b, st, x, s, &DAERIM_BRIDGE),
         _ => return,
     };
     let side = Side { b, st, x, s, house, street: st.ground.unwrap_or(0.) - b.course.frame(st.d).y };
@@ -106,6 +106,9 @@ pub fn street_side(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sil
 }
 
 const BAND: f64 = -1.;
+/// Footbridges and stair towers whose place is known only as a distance along
+/// the platform. They wait until all services share one map.
+pub const BESIDE_PLATFORM: bool = false;
 /// The face of the bays lies this far outside the platform wall.
 const FACE: f64 = -0.42;
 const DARK: u32 = 0x232627;

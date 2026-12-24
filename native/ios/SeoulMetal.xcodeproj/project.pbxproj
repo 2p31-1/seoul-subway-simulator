@@ -371,7 +371,7 @@
 					"@executable_path/Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
-				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
+				OTHER_LDFLAGS = "$(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
 				PRODUCT_NAME = SeoulMetal;
 				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";
@@ -454,7 +454,7 @@
 					"@executable_path/Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = "$(inherited) $(RUST_TARGET_DIR)/$(RUST_TRIPLE)/$(RUST_PROFILE)";
-				OTHER_LDFLAGS = "$(inherited) -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
+				OTHER_LDFLAGS = "$(inherited) -Wl,-no_exported_symbols -lseoul_metal -lc++ -lresolv -lobjc -liconv $(SEOUL_WEB_LDFLAGS)";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SEOUL_BUNDLE_ID)";
 				PRODUCT_NAME = SeoulMetal;
 				RUST_TARGET_DIR = "$(SRCROOT)/../metal/target";

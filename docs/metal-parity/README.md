@@ -53,4 +53,5 @@ SSIM이나 ΔE가 얼마 이상이면 통과라는 단일 기준은 두지 않�
   - 도시와 지형: [건물과 원경](port-city.md), [도로](port-roads.md), [지형](port-terrain.md), [거리와 보행자](port-street.md), [식재](port-flora.md)
   - 차량과 승객: [차체와 객실](rust-port-train.md), [운전실](rust-port-cab.md), [승객](passengers.md)
 - 영역별 대조 기록: [재질](materials.md), [역 마감](station-finishes.md), [자연물](nature.md)
+- [운영사의 이름과 마크, 프리셋 파일](operators.md), [App Store 설명에 넣을 말](app-store.md)
 - [배포](release.md), [데이터팩의 배포 방식과 형식](data-packs.md)
