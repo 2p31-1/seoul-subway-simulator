@@ -31,6 +31,7 @@
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
 | 46 | 승객과 보행자의 몸을 뼈 23개로 움직이고, 사람마다 체형·옷·머리·가방·버릇이 다르게 함. 발은 디딘 자리에 머묾([설명](metal-parity/passengers.md)) | `port/scene/passengers/`, `passengers.rs`, `street_walkers.rs` | `src/scene/passengers.ts`, `src/scene/street-walkers.ts` |
 | 46 | 살갗, 눈, 머리카락, 옷감과 옷 주름을 그리는 셰이더 | `render/web/shaders/rider.rs` | `src/scene/passengers.ts` |
+| 46 | 32 m 안의 승객과 보행자에 그림이 있는 얼굴과 머리 여덟([자료](metal-parity/passengers.md#얼굴-자료)) | `port/scene/passengers/faces.rs`, `portrait.rs`, `scripts/passengers/faces.py` | `src/scene/passengers.ts` |
 | 46 | 휴대전화를 쥔 손, 옆 사람과 이야기하는 승객, 무릎에 올린 배낭 | `port/scene/passengers/hand.rs`, `act.rs`, `passengers.rs`의 `in_talk` | `src/scene/passengers.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제

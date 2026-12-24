@@ -2,6 +2,7 @@
 //! the eye. Each layer is a mesh on the resting figure of `rig` with a
 //! picture of its own; `rider.rs` of the renderer shades them.
 use super::cast::SHADOW;
+use super::faces;
 use super::rig::{self, V3, add, cross, dot, scale, sub, unit};
 use crate::geom::{Extra, Geometry};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
@@ -26,8 +27,8 @@ pub struct Sheet {
     pub layer: Layer,
     /// With `riderBones` and `riderWeights`.
     pub mesh: Geometry,
-    /// Below `public/`.
-    pub picture: String,
+    /// One of `faces::picture`.
+    pub picture: usize,
     /// The linear colour of the picture on the whole, which the colours of a
     /// person replace.
     pub mean: [f64; 3],
@@ -60,9 +61,12 @@ pub(super) fn skin_of(mut g: Geometry) -> Geometry {
 
 pub fn heads() -> &'static [Head] {
     static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
-        let mut heads: Vec<Head> = vec![];
-        heads.par_iter_mut().for_each(Head::mark);
-        heads
+        let make = |i| {
+            let mut head = faces::head(i);
+            head.mark();
+            head
+        };
+        (0..faces::HEADS).into_par_iter().map(make).collect()
     });
     &HEADS
 }
@@ -87,9 +91,11 @@ pub fn set_material(kit: &Surfaces) {
     let plain = vec![("mean", Param::Numbers(vec![1.; 3]))];
     kit.set("riders-skin", Material { vertex_colors: true, ..Material::standard() }.with_program(Program("rider-skin"), plain));
     kit.edit(BARE_SKIN, false, |m| m.side = Side::Front);
+    // Several heads share a picture.
+    let mut pictures: HashMap<usize, Arc<Texture>> = HashMap::new();
     for (i, head) in heads().iter().enumerate() {
         for s in &head.sheets {
-            let picture = Arc::new(Texture { srgb: true, anisotropy: 8., ..Texture::file(&s.picture) });
+            let picture = pictures.entry(s.picture).or_insert_with(|| Arc::new(Texture { anisotropy: 8., ..Texture::baked(faces::picture(s.picture)) })).clone();
             let mean = vec![("mean", Param::Numbers(s.mean.to_vec()))];
             let base = Material { vertex_colors: true, map: Some(picture.clone()), ..Material::standard() };
             let set = |kind: &str, side: Side, m: Material| {
@@ -194,7 +200,7 @@ impl Around {
     }
 }
 /// How far along the ray it meets the triangle.
-fn meet(p: V3, ray: V3, [a, b, c]: &[V3; 3]) -> Option<f64> {
+pub fn meet(p: V3, ray: V3, [a, b, c]: &[V3; 3]) -> Option<f64> {
     let (u, v) = (sub(*b, *a), sub(*c, *a));
     let h = cross(ray, v);
     let d = dot(u, h);
@@ -329,6 +335,28 @@ impl Head {
         }
     }
 }
+/// What the glasses of somebody have to fit.
+pub struct Fit {
+    /// The middle of the left eye.
+    pub eye: V3,
+    skin: Vec<[V3; 3]>,
+}
+impl Fit {
+    pub fn new(head: usize) -> Self {
+        let get = |layer| heads()[head].mesh(layer).expect("every head has skin and eyes");
+        let eyes: Vec<V3> = get(Layer::Eyes).vertices.iter().map(|v| point(v.position)).filter(|p| p[0] > 0.).collect();
+        let skin = get(Layer::Skin);
+        Self {
+            eye: scale(eyes.iter().fold([0.; 3], |a, b| add(a, *b)), 1. / eyes.len() as f64),
+            skin: skin.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|i| point(skin.vertices[i as usize].position))).collect(),
+        }
+    }
+    /// How far the skin reaches from `from` along `ray`.
+    pub fn reach(&self, from: V3, ray: V3) -> Option<f64> {
+        self.skin.iter().filter_map(|t| meet(from, ray, t)).reduce(f64::max)
+    }
+}
+
 /// The layers of a head ready for the renderer.
 pub fn mesh(head: usize, layer: Layer) -> Option<Arc<Geometry>> {
     static MADE: LazyLock<Vec<Vec<Option<Arc<Geometry>>>>> = LazyLock::new(|| {

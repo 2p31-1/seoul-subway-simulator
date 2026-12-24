@@ -5,9 +5,11 @@ mod act;
 mod cast;
 #[cfg(test)]
 mod commuter;
+mod faces;
 mod figure;
 mod gait;
 mod hand;
+mod laps;
 mod look;
 mod portrait;
 mod rig;

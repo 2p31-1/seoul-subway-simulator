@@ -20,10 +20,12 @@ pub enum Fingers {
     Watching,
     /// Both hold it.
     Typing,
+    /// Lying flat on something.
+    Resting,
     /// Out of sight in the coat.
     Pockets,
 }
-pub const FINGERS: [Fingers; 3] = [Fingers::Loose, Fingers::Watching, Fingers::Typing];
+pub const FINGERS: [Fingers; 4] = [Fingers::Loose, Fingers::Watching, Fingers::Typing, Fingers::Resting];
 /// Of a slight and of a strong hand.
 pub const SHAPES: usize = 2;
 
@@ -75,13 +77,17 @@ fn pose(what: Fingers, side: usize) -> Pose {
                 thumb: Some(on_phone(MIDDLE[0] - 0.012 + 0.004 * side as f64, MIDDLE[1] - 0.030 + 0.010 * side as f64, glass + 1.6 * behind)),
             }
         }
+        // One hand watches, the other lies on the thigh.
+        (Fingers::Resting, _) | (Fingers::Watching, _) => {
+            Pose { fingers: [[-0.12, 0.10, 0.04, -0.19], [-0.12, 0.13, 0.06, -0.02], [-0.08, 0.15, 0.08, 0.11], [-0.04, 0.16, 0.08, 0.25]], thumb: Some([0.0800, 0.0560, -0.0330]) }
+        }
         // Bent a little more from finger to finger.
         _ => Pose { fingers: [[0.10, 0.12, 0.05, -0.20], [0.16, 0.20, 0.10, -0.02], [0.22, 0.26, 0.14, 0.12], [0.26, 0.28, 0.14, 0.26]], thumb: Some([0.0850, 0.0440, -0.0420]) },
     }
 }
 
 /// The directions of a hand of the resting figure.
-fn axes(side: usize) -> [V3; 3] {
+pub fn axes(side: usize) -> [V3; 3] {
     let s = if side == 0 { 1. } else { -1. };
     let along = unit(sub(REST[arm(side, rig::FINGERS)], REST[arm(side, rig::HAND)]));
     let back = unit([-s * along[1], s * along[0], 0.]);
@@ -103,6 +109,14 @@ pub fn holding(side: usize, height: f64, at: V3, up: V3, face: V3) -> (V3, Turn)
     let [middle, own_up, own_face] = phone(side);
     let turn = Turn::onto(own_up, own_face, up, face);
     (sub(at, turn.apply(scale(sub(middle, REST[arm(side, rig::HAND)]), height))), turn)
+}
+
+/// The turn of a hand whose fingers point along `to`, its back towards `up`.
+pub fn laid(side: usize, to: V3, up: V3) -> Turn {
+    let [along, _, back] = axes(side);
+    let to = unit(to);
+    let up = unit(sub(up, scale(to, dot(up, to))));
+    Turn::onto(along, back, to, up)
 }
 
 /// A turn about a point.

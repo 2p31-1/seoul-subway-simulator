@@ -5,7 +5,7 @@
 //! The shapes are estimates of ordinary clothes, without brands or uniforms.
 use super::figure::{Figure, Grip, Point, Sample, coarser};
 use super::hand;
-use super::portrait;
+use super::portrait::{self, Fit};
 use super::tailored;
 use super::rig::{self, Zone, arm, ease, leg};
 use crate::geom::{ExtraData, Geometry, lerp as mix};
@@ -37,15 +37,15 @@ pub enum Piece {
 }
 pub const FACES: usize = 10;
 pub const HAIR: usize = 14;
-pub const GLASSES: usize = 4;
-/// Glasses from here on are the same again, fitted to the heads of `portrait`.
+pub const GLASSES: usize = FITTED + 2 * super::faces::HEADS;
+/// Glasses from here on are fitted to a head of `portrait`, two for each.
 pub const FITTED: usize = 2;
 pub const TOPS: usize = 10;
 pub const BOTTOMS: usize = 6;
 /// Those that were fitted from scanned patterns rather than built here.
 pub const KNIT: usize = 7;
 const SLACKS: usize = 0;
-pub const BAGS: usize = 13;
+pub const BAGS: usize = BARE + BACKPACKS + 1;
 const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
 /// The piece for what the hands of a woman or a man are doing.
 pub fn hands(woman: bool, what: hand::Fingers) -> Piece {
@@ -54,7 +54,7 @@ pub fn hands(woman: bool, what: hand::Fingers) -> Piece {
 }
 /// Bags after so many are the same again, fitted over a padded coat.
 pub const PADDED: usize = 5;
-/// Backpacks from here on lie on a lap, their straps out of sight below.
+/// Bags from here on are on a lap, their straps out of sight.
 pub const BARE: usize = 2 * PADDED;
 /// Bags worn on the back. The others hang at the side or in front.
 pub const BACKPACKS: usize = 3;
@@ -409,21 +409,80 @@ fn mask(parts: &mut Figure) {
 }
 
 fn glasses(parts: &mut Figure, id: usize) {
-    let [_, mut head, mut z] = SKULL;
-    if id >= FITTED {
-        (head, z) = (head + 0.009, z - 0.005);
-    }
     parts.next(Zone::Fixed, ON_HEAD);
+    if let Some(i) = id.checked_sub(FITTED) {
+        return spectacles(parts, &Fit::new(i / 2), if i % 2 == 1 { 0x938669 } else { BLACK }, if i % 2 == 1 { [0.0212, 0.0190] } else { [0.0218, 0.0162] });
+    }
+    let [_, head, z] = SKULL;
     parts.limb(BLACK, [-0.011, head, z + 0.104], [0.011, head, z + 0.104], 0.0011, 0.0011);
     for s in [-1., 1.] {
         {
             parts
-                .rim(if id % FITTED == 1 { 0x938669 } else { BLACK })
+                .rim(if id == 1 { 0x938669 } else { BLACK })
                 .scale(1.0, 0.80, 1.)
                 .rotate_y(s * 0.22)
                 .translate(s * 0.036, head - 0.007, z + 0.099);
             parts.limb(BLACK, [s * 0.060, head, z + 0.092], [s * 0.080, head + 0.006, z], 0.0012, 0.0012);
         }
+    }
+}
+
+/// Glasses that sit on the nose of a head and reach behind its ears. `half`
+/// is half the size of a lens.
+fn spectacles(parts: &mut Figure, fit: &Fit, color: u32, half: [f64; 2]) {
+    const WIRE: f64 = 0.0009;
+    const WRAP: f64 = 0.14;
+    let front = |x: f64, y: f64| fit.reach([x, y, 0.], [0., 0., 1.]).unwrap_or(0.);
+    // The eye looks through a little above the middle.
+    let (across, y) = (fit.eye[0], fit.eye[1] - 0.003);
+    let rim = |a: f64| {
+        let (x, y) = (half[0] * cos(a), half[1] * sin(a));
+        [across + x * cos(WRAP), y, -x * sin(WRAP)]
+    };
+    // Clear of the lashes, the brow and the cheek all around.
+    let clear = (0..24).map(|i| {
+        let [x, dy, dz] = rim(i as f64 / 24. * 2. * PI);
+        front(x, y + dy) + 0.0022 - dz
+    });
+    let z = clear.fold(fit.eye[2] + 0.0195, f64::max);
+    let inner = across - half[0] * cos(WRAP);
+    // Over the bridge of the nose, which it does not touch.
+    let high = y + 0.30 * half[1];
+    let over = (front(0., high + 0.002) + 0.0018).max(z + 0.0015);
+    let mut last = [-inner, high, z + half[0] * sin(WRAP)];
+    for (x, up) in [(-0.5, 0.0014), (0., 0.0022), (0.5, 0.0014), (1., 0.)] {
+        let q = 1. - x * x;
+        let next = [inner * x, high + up, z + half[0] * sin(WRAP) * (1. - q) + (over - z) * q];
+        parts.limb(color, last, next, WIRE, WIRE);
+        last = next;
+    }
+    for s in [-1., 1.] {
+        parts
+            .rim(color)
+            .scale(half[0] / 0.025, half[1] / 0.025, 0.85)
+            .rotate_y(s * WRAP)
+            .translate(s * across, y, z);
+        // A pad on each side of the nose.
+        let pad = [s * (inner - 0.0015), y - 0.35 * half[1]];
+        let rest = front(pad[0], pad[1]).min(z);
+        parts.limb(0xc9c4bb, [pad[0], pad[1] + 0.003, rest + 0.0008], [pad[0] + s * 0.0012, pad[1] - 0.003, rest + 0.0006], 0.0012, 0.0012);
+        parts.limb(color, [s * (inner + 0.001), pad[1] + 0.003, z], [pad[0], pad[1] + 0.002, rest + 0.0012], 0.0004, 0.0004);
+        // Straight back beside the temple, over the ear and down behind it.
+        let beside = |y: f64, z: f64| fit.reach([0., y, z], [s, 0., 0.]).unwrap_or(0.) + 0.0016;
+        let top = y + 0.35 * half[1];
+        let outer = across + half[0] * cos(WRAP) * 0.97;
+        let corner = [s * outer, top, z - half[0] * sin(WRAP)];
+        let hinge = [s * (outer + 0.004).max(beside(top, corner[2] - 0.010)), top + 0.0005, corner[2] - 0.004];
+        parts.limb(color, corner, hinge, WIRE, 0.0013);
+        let mut last = hinge;
+        for i in 1..=6 {
+            let z = hinge[2] + (0.006 - hinge[2]) * i as f64 / 6.;
+            // The ear itself is no part of the side it runs along.
+            let next = [s * beside(top + 0.010, z).max(last[0].abs() - 0.004), top + 0.0005 + 0.003 * i as f64 / 6., z];
+            parts.limb(color, last, next, 0.0011, 0.0011);
+            last = next;
+        }
+        parts.limb(color, last, [last[0], last[1] - 0.018, -0.012], 0.0012, 0.0014);
     }
 }
 
@@ -977,6 +1036,9 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         parts.next(Zone::Bag, Grip::Bone(rig::PELVIS));
         pack(parts, [-0.105, 0.865, 0.170], [0.110, 0.165, 0.036], 0.45, 1.);
         pack(parts, [-0.105, 0.925, 0.180], [0.113, 0.108, 0.036], 0.40, 0.9);
+        if !straps {
+            return;
+        }
         parts.next(Zone::Bag, Grip::Trunk);
         // From the bag up the back, over the left shoulder and down again.
         let line = [
