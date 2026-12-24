@@ -11,6 +11,9 @@ pub const PATH_X: f64 = 0.83;
 pub const GUIDE_X: f64 = 1.22;
 pub const GUIDE_Y: f64 = 0.23;
 
+/// Radius of the tyres of the U Line.
+const VAL_WHEEL: f64 = 0.47;
+
 const STEEL: f64 = rgb(0x52585a);
 const TREAD: f64 = rgb(0x26292c);
 
@@ -18,7 +21,8 @@ const TREAD: f64 = rgb(0x26292c);
 // VAL has independent hub drives, K-AGT a central drive and an axle casing.
 pub fn rubber_bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
     let val = f.code == "Kj";
-    let r = if val { 0.377 } else { 0.392 };
+    // 0.47 from B06 against the height of its door: 61a-8u103.jpg.
+    let r = if val { VAL_WHEEL } else { 0.392 };
     let n = if m.distant {
         8.
     } else if m.detailed {
@@ -154,18 +158,19 @@ pub fn rubber_equipment(m: &CoachMesh, f: &TrainSpec) {
         }
         if val {
             // Dark sill below the white body, cut round each wheel.
-            let hem = 0.44;
-            let r = 0.377;
-            let reach = 0.44;
+            let hem = 0.64;
+            let top = b + 0.002;
+            let r = VAL_WHEEL;
+            let reach = 0.505;
             let cut = js::sqrt(reach * reach - js::pow(r - hem, 2.));
             let out = d * (x - 0.018);
             let paint = rgb(0x3a4145);
             let step = if m.distant { 2. } else { 8. };
-            m.box_(PAINT, paint, [out, (hem + 0.76) / 2., 0.], [0.03, 0.76 - hem, 2. * (axis - cut)]);
+            m.box_(PAINT, paint, [out, (hem + top) / 2., 0.], [0.03, top - hem, 2. * (axis - cut)]);
             for q in SIDES {
                 let end = q * (f.length / 2. - 0.24);
                 let arch = |t: f64| {
-                    let y = mix(hem, 0.76, t);
+                    let y = mix(hem, top, t);
                     [y, js::sqrt(js::max(0., reach * reach - js::pow(y - r, 2.)))]
                 };
                 m.patch(PAINT, paint, &(|u: f64, v: f64| {
@@ -178,7 +183,7 @@ pub fn rubber_equipment(m: &CoachMesh, f: &TrainSpec) {
                 }), 1., step);
             }
             if !m.distant {
-                m.sheet(PAINT, rgb(0xd2b13a), &side_at(out + d * 0.018), -0.07, 0.6, 0.07, 0.64, None);
+                m.sheet(PAINT, rgb(0xd2b13a), &side_at(out + d * 0.018), -0.07, 0.78, 0.07, 0.82, None);
             }
         } else {
             m.box_(TRIM, rgb(0x4a4a47), [d * (x - 0.057), b - 0.278, 0.], [0.094, 0.157, f.length - 0.857]);

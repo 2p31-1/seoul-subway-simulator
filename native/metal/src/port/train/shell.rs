@@ -40,7 +40,7 @@ let door_height = if f.code == "E" { 1.85 } else if f.code == "G" { 1.84 } else 
 // That of the U Line rakes back as far as the first window.
 let shoulder = match &*f.code {
 "K4" if cab => cab_back - 0.794,
-"Kj" if cab => front + 0.33,
+"Kj" if cab => front + 0.425,
 _ => front,
 };
 CarSpace { front, back, cab_back, eave, ceiling, door_height, half: f.width / 2., shoulder }
@@ -113,13 +113,13 @@ return vec![[0.29, 0.385, b], [0.385, 0.654, a], [0.654, 0.714, b]];
 return vec![[0.286, 0.371, a], [0.371, 0.407, rgb(0xffffff)], [0.407, 0.434, rgb(0x737578)], [0.434, 0.473, rgb(0xefefeb)], [0.473, 0.561, b]];
 }
 "Kj" => {
-return vec![[0.038, 0.109, rgb(0x17489f)], [0.21, 0.281, rgb(0x6cb449)]];
+return vec![[0.35, 0.422, rgb(0x17489f)], [0.503, 0.571, rgb(0x6cb449)]];
 }
 "Kn" => {
 return vec![];
 }
 "Kk" => {
-return vec![[0.28, 0.332, rgb(0xa0c837)], [0.374, 0.477, rgb(0x51ad4b)], [0.477, 0.601, rgb(0x78bd57)]];
+return vec![[0.29, 0.345, rgb(0x7cc832)], [0.371, 0.59, rgb(0x479b28)]];
 }
 "K1" => {
 return vec![];
@@ -167,6 +167,13 @@ m.sheet(PAINT, c, &S, z0, floor + lo, z1, floor + hi, None);
 }
 }
 
+/// The broad black rubber around the windows of the EverLine.
+fn rubber_rim(m: &CoachMesh, o: f64, z: f64, y: f64, w: f64) {
+if !m.distant {
+m.ring(RUBBER, GASKET, &side_at(o + js::sign(o) * 0.006), z, y, w + 0.01, 0.86, 0.13, 0.05);
+}
+}
+
 fn roof_bands(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, eave: f64, cab_back: Option<f64>) {
 if has_photo_model(&*f.code) {
 return;
@@ -196,7 +203,7 @@ if cab_back.is_some() {
 m.fill(PAINT, rgb(0xe9e7e1), &S, &[[cab_back.unwrap() - 0.067, eave - 0.066], [cab_back.unwrap() + 0.03, eave - 0.072], [cab_back.unwrap() + 0.13, f.floor - 0.11], [cab_back.unwrap() + 0.026, f.floor - 0.11]]);
 }
 } else if code == "Kj" {
-b(0.231, 0.011, rgb(0xe53940));
+b(0.322, 0.102, rgb(0xe53940));
 } else if code == "Kk" {
 b(0.209, 0., rgb(0x195ca6));
 } else if code == "T" {
@@ -372,7 +379,7 @@ if airport {
 m.sheet(PAINT, door_color, &side_at(o + side * 0.004), z - D / 2., top, z + D / 2., 3.158, None);
 }
 m.sheet(LINING, CREAM, &side_at(i), z - D / 2., top, z + D / 2., eave, None);
-m.sheet(painted(f), if orange { EXPRESS_ORANGE } else { f.body }, &S, z - D / 2., b - 0.225, z + D / 2., b, None);
+m.sheet(painted(f), if orange { EXPRESS_ORANGE } else { f.body }, &S, z - D / 2., if f.code == "Kj" { b - 0.005 } else { b - 0.225 }, z + D / 2., b, None);
 if express {
 stripe(m, f, o, z - D / 2., z + D / 2., cab);
 }
@@ -428,15 +435,15 @@ let hi = js::max(a, h);
 let plug = doorway::plug(&f.code);
 let travel = if plug { d } else { d * w };
 m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
-let outer = if f.code == "Kb" { o + side * 0.059 } else if f.code == "Kk" { o + side * 0.03 } else if express { o - side * 0.012 } else if doorway::low_lights(&f.code) { o - side * 0.021 } else if plug { o - side * 0.006 } else { o - side * 0.029 };
-let inner = if f.code == "Kb" { o + side * 0.027 } else if f.code == "Kk" { o - side * 0.014 } else if plug { o - side * 0.05 } else { i + side * 0.042 };
+let outer = if f.code == "Kj" { o + side * 0.034 } else if f.code == "Kb" { o + side * 0.059 } else if f.code == "Kk" { o + side * 0.03 } else if express { o - side * 0.012 } else if doorway::low_lights(&f.code) { o - side * 0.021 } else if plug { o - side * 0.006 } else { o - side * 0.029 };
+let inner = if f.code == "Kj" { o + side * 0.004 } else if f.code == "Kb" { o + side * 0.027 } else if f.code == "Kk" { o - side * 0.014 } else if plug { o - side * 0.05 } else { i + side * 0.042 };
 let frame_top = b + dh - 0.004;
 let metro = f.code == "K4" || f.code == "K5";
 let nine = f.code == "K9";
 let ww = js::min(if f.code == "Kn" { 0.37 } else if f.code == "Kj" { 0.385 } else if express { 0.395 } else if nine { 0.32 } else if metro { 0.417 } else { 0.565 }, w - 0.142);
-let wy = b + (if f.code == "Kn" { 1.287 } else if f.code == "Kj" { 0.92 } else if express { 1.195 } else if nine { 1.245 } else { 1.25 });
-let wh = if f.code == "Kn" { 0.859 } else if f.code == "Kj" { 1.58 } else if express { 0.75 } else if nine { 0.73 } else if f.code == "M" { 1.071 } else { 0.946 };
-let radius = if express { 0.032 } else if metro { 0.105 } else { 0.086 };
+let wy = b + (if f.code == "Kn" { 1.287 } else if f.code == "Kj" { 1.03 } else if express { 1.195 } else if nine { 1.245 } else { 1.25 });
+let wh = if f.code == "Kn" { 0.859 } else if f.code == "Kj" { 1.35 } else if express { 0.75 } else if nine { 0.73 } else if f.code == "M" { 1.071 } else { 0.946 };
+let radius = if express { 0.032 } else if f.code == "Kj" { 0.07 } else if metro { 0.105 } else { 0.086 };
 // The panel's own lip of 7 mm lies outside the frame.
 let light = doorway::light(&f.code);
 let (ww, wh, wy, radius) = light.as_ref().map_or((ww, wh, wy, radius), |l| (l.w + 0.014, l.h + 0.014, b + l.y, l.r));
@@ -495,12 +502,13 @@ sillim_door(m, f, outer, z, d);
 } else if airport {
 airport_stripe(m, f, outer, lo + 0.003, hi - 0.003, cab, true);
 } else if f.code == "Kj" {
-// The green line stops at the tall panes, the blue one passes below them.
+// Both lines stop at the tall panes.
 let mid = (lo + hi) / 2.;
 let S = side_at(outer + side * 0.006);
-m.sheet(PAINT, rgb(0x17489f), &S, lo + 0.003, b + 0.038, hi - 0.003, b + 0.109, None);
 for [from, to] in [[lo + 0.003, mid - ww / 2. - 0.012], [mid + ww / 2. + 0.012, hi - 0.003]] {
-m.sheet(PAINT, rgb(0x6cb449), &S, from, b + 0.21, to, b + 0.281, None);
+for [low, high, color] in band_profile(f) {
+m.sheet(PAINT, color, &S, from, b + low, to, b + high, None);
+}
 }
 } else if !"IAE".contains(&*f.code) {
 stripe(m, f, outer, lo + 0.003, hi - 0.003, cab);
@@ -838,12 +846,16 @@ let twin = matches!(&*f.code, "Kl" | "Km" | "Kp");
 // The wall beside the gangway has no window on these.
 let blank = twin && j == f.doors.len() as f64;
 let width = if blank { 0. } else { js::max(0., js::min(len - D - 0.106, if end { 1.19 } else { bay_width(&*f.code).unwrap_or(2.34) })) };
+// The end window of the EverLine is next to the doors, whose leaves pass outside.
+let wide = f.code == "Kk" && end;
+let width = if wide { 1.24 } else { width };
+let pane = if !wide { mid } else if j == 0. { v - 0.89 } else { a + 0.89 };
 let blue_window = f.code == "Kn";
 let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
 let wy = b + level;
 let porthole = f.code == "M" && end && width > 0.74;
 let radius = if porthole { 0.359 } else if f.code == "K5" || airport { 0.112 } else if matches!(f.code.as_bytes(), [b'K', b'3' | b'4']) { 0.105 } else { 0.054 };
-let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else { tall }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
+let mut bay = Bay { z0: a, z1: v, bottom: if f.code == "Kj" { b - 0.005 } else { b - 0.225 }, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else { tall }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
 if f.code == "K1" && f.number == "5111" {
 bay.single_pane = Some(false);
 }
@@ -879,7 +891,8 @@ panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v
 let pitch = (len - D - 0.16) / 3.;
 for n in [-1., 0., 1.] {
 let center = mid + n * pitch;
-panel(m, &Bay { z0: if n == -1. { a } else { center - pitch / 2. }, z1: if n == 1. { v } else { center + pitch / 2. }, window_z: Some(center), ww: pitch - 0.295, wh: 1.057, wy: b + 1.3, radius: 0.114, ..bay });
+panel(m, &Bay { z0: if n == -1. { a } else { center - pitch / 2. }, z1: if n == 1. { v } else { center + pitch / 2. }, window_z: Some(center), ww: pitch - 0.295, wh: 0.85, wy: b + 1.27, radius: 0.13, ..bay });
+rubber_rim(m, o, center, b + 1.27, pitch - 0.295);
 }
 } else if express && !end {
 // The airport express has a continuous black surround, six real
@@ -896,18 +909,21 @@ panel(m, &Bay { z0, z1: z0 + pocket, ww: 0., dark_frame: Some(true), ..bay });
 } else {
 if f.code == "Kj" {
 // Black from the doors to the ends, down to just above the green line.
-bay.wh = 1.48;
-bay.wy = b + 1.1;
+bay.wh = 1.135;
+bay.wy = b + 1.2325;
 bay.dark_frame = Some(true);
 if end {
 bay.ww = 0.435;
-bay.window_z = if j == 0. { Some(if cab { a + 0.263 } else { a + 0.547 }) } else { Some(v - 0.472) };
+bay.window_z = if j == 0. { Some(if cab { a + 0.38 } else { a + 0.547 }) } else { Some(v - 0.472) };
 }
 }
 if f.code == "Kk" {
-bay.wh = 1.057;
-bay.wy = b + 1.3;
-bay.radius = 0.114;
+// Level with the lights of the doors: 61a-8y105.jpg.
+bay.wh = 0.85;
+bay.wy = b + 1.27;
+bay.radius = 0.13;
+bay.window_z = Some(pane);
+rubber_rim(m, o, pane, b + 1.27, width);
 }
 if blue_window {
 bay.radius = 0.092;
@@ -932,7 +948,8 @@ woojin_side(m, f, side, a, v, j, width);
 } else if airport {
 airport_side(m, f, g, side, a, v, j, cab);
 } else if f.code == "Kj" {
-m.sheet(PAINT, rgb(0x17489f), &side_at(o + side * 0.006), a, 1.018, v, 1.089, None);
+let [low, high] = super::automated::VAL_BLUE;
+m.sheet(PAINT, rgb(0x17489f), &side_at(o + side * 0.006), a, low, v, high, None);
 } else if !(done || f.code == "Kk" && end) {
 stripe(m, f, o, a, v, cab);
 }
@@ -968,7 +985,7 @@ m.box_(RAIL, rgb(0xb9bfc0), [i - side * 0.002, b + 0.054, mid], [0.014, 0.108, l
 m.box_(RUBBER, rgb(0x635f5d), [i - side * 0.012, b + 0.011, mid], [0.012, 0.018, len]);
 }
 if width > 0.4 && f.code != "Ko" {
-m.box_(RAIL, rgb(0xd5dbdb), [i - side * 0.008, wy - 0.482, mid], [0.039, 0.025, width + 0.057]);
+m.box_(RAIL, rgb(0xd5dbdb), [i - side * 0.008, if f.code == "Kj" { b + 0.64 } else { wy - 0.482 }, pane], [0.039, 0.025, width + 0.057]);
 if m.detailed {
 if !end && cabin.is_none() && f.code != "K5" {
 m.sticker(STICKER, PLACARD.ad[((j + (if side < 0. { 1. } else { 3. })) % 8.) as usize], &side_at(i - side * 0.004), v - 0.275, wy - 0.089, side * 0.258, 0.128);
@@ -984,7 +1001,7 @@ m.sticker(STICKER, PLACARD.map, &side_at(i - side * 0.004), a + 0.24, wy + 0.11,
 // Its notice is attached to the removable fittings.
 if end && !(f.code == "K3" && j == f.doors.len() as f64 && side < 0.) {
 let label = if cabin.is_some() { PLACARD.access_bar } else { PLACARD.access };
-m.sticker(STICKER, label, &side_at(i - side * 0.006), mid, wy + 0.08, side * (if cabin.is_some() { 0.476 } else { 0.327 }), if cabin.is_some() { 0.105 } else { 0.171 });
+m.sticker(STICKER, label, &side_at(i - side * 0.006), pane, wy + 0.08, side * (if cabin.is_some() { 0.476 } else { 0.327 }), if cabin.is_some() { 0.105 } else { 0.171 });
 }
 }
 }
@@ -1007,7 +1024,7 @@ if j < f.doors.len() as f64 {
 car_door(m, f, g, side, f.doors[j as usize], j, reverse, cab);
 }
 }
-roof_bands(m, f, o, front, back, eave, if cab { Some(cab_back) } else { None });
+roof_bands(m, f, o, g.shoulder, back, eave, if cab { Some(cab_back) } else { None });
 if f.code == "K1" && f.number != "312025" {
 let start = if cab { front + 0.528 } else { front };
 for y in [eave - 0.344, eave - 0.082] {
@@ -1015,7 +1032,11 @@ m.box_(ALLOY, rgb(0xbfc1bf), [o + side * 0.005, y, (start + back) / 2.], [0.014,
 }
 }
 let full = g.shoulder;
-m.box_(TRIM, rgb(0x737c82), [o - side * 0.008, b - 0.222, (full + back) / 2.], [0.024, 0.023, back - full]);
+if f.code == "Kk" {
+// Blue below the floor, along the whole car.
+m.sheet(PAINT, rgb(0x195ca6), &side_at(o + side * 0.005), full, b - 0.223, back, b - 0.004, None);
+}
+m.box_(TRIM, rgb(0x737c82), [o - side * 0.008, if f.code == "Kj" { b - 0.012 } else { b - 0.222 }, (full + back) / 2.], [0.024, 0.023, back - full]);
 m.box_(CHROME, rgb(0xcad2d4), [o + side * 0.005, eave - 0.013, (full + back) / 2.], [0.013, 0.024, back - full]);
 for z in f.doors.iter().copied() {
 m.box_(TRIM, rgb(0x55595c), [o + side * 0.009, eave - 0.191, z + 0.915], [0.019, 0.133, 0.077]);

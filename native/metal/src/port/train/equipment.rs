@@ -445,7 +445,9 @@ fn connector(m: &CoachMesh, f: &TrainSpec, z: f64, sign: f64) {
 pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let b = f.floor;
     let L = f.length;
-    m.box_(TRIM, FRAME, [0., b - 0.198, (g.shoulder + g.back) / 2.], [f.width - 0.106, 0.182, g.back - g.shoulder]);
+    // The tall tyres of the U Line pass beside its frame.
+    let wide = if f.code == "Kj" { 1.3 } else { f.width - 0.106 };
+    m.box_(TRIM, FRAME, [0., b - 0.198, (g.shoulder + g.back) / 2.], [wide, 0.182, g.back - g.shoulder]);
     if f.code == "Kj" || f.code == "Kn" {
         rubber_equipment(m, f);
         connector(m, f, g.back, 1.);
@@ -461,7 +463,6 @@ pub fn equipment(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
             bogie(m, f, z);
             m.box_(TRIM, rgb(0x373d41), [0., 0.191, z], [0.692, 0.342, 1.634]);
             m.box_(ALLOY, rgb(0x686963), [0., 0.003, z], [0.591, 0.038, 1.518]);
-            m.box_(PAINT, rgb(0x184ca4), [d * (g.half - 0.067), 0.682, 0.], [0.127, 0.139, L - 0.796]);
             m.housing(ALLOY, rgb(0xc9cdcd), [0., f.height + 0.063, d * 4.12], [1.85, 0.21, 3.844], 0.103, 'z', 4.);
             m.box_(TRIM, rgb(0x626767), [d * 0.979, f.height + 0.03, d * 4.12], [0.124, 0.098, 3.205]);
         }
