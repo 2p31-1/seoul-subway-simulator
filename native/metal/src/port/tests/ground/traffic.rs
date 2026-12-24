@@ -16,6 +16,7 @@ use seoul_port::scene::road_features::load_road_features;
 use seoul_port::scene::road_flow::{RoadFlow, vehicle_half};
 use seoul_port::scene::road_grade::{Clear, RoadGrade};
 use seoul_port::scene::road_network::{Edit, RoadNetwork};
+use seoul_port::scene::road_rail::rail_crossing;
 use seoul_port::scene::road_traffic::{TrafficLane, lane_position};
 use seoul_port::scene::seoul_bridges::seoul_bridge;
 use seoul_port::scene::seoul_facades::load_seoul_trees;
@@ -188,6 +189,8 @@ impl Solids {
 fn largest(lane: &TrafficLane) -> [f64; 2] {
     if lane.bus { [1.25, 3.1] } else { [1., 2.4] }
 }
+/// 끊긴 토막: 길이, 이름, 다리인지, 양 끝, 양 끝의 높이와 막은 높이.
+type Cut = (f64, Option<Arc<str>>, bool, [f64; 4], [f64; 3]);
 struct Rail {
     /// 선로 위의 거리. 측선이면 없다.
     d: Option<f64>,
@@ -491,12 +494,19 @@ fn roads_stay_out_of_the_way_of_trains() {
         let (ways, rails) = trains(&c, &land, &open, &cells);
         let old = RoadGrade::new(c.clone(), land.grade.ground.clone(), land.grade.clearance.clone(), mapped(&land));
         let count = |grade: &RoadGrade| {
-            let (mut length, mut level, mut worst) = ([0.; 2], 0., vec![]);
+            let (mut length, mut level, mut worst, mut cut) = ([0.; 2], 0., vec![], vec![]);
             for id in cells.iter().flat_map(|cell| grade.roads.corrected(*cell)) {
                 let r = &grade.roads[id];
                 let g = grade.profile(id);
                 // 차가 다니는 길만.
-                if r.length() < 1. || r.width < 5. || g.blocked() {
+                if r.length() < 1. || r.width < 5. {
+                    continue;
+                }
+                // 열차 자리에 막혀 그리지 않는 길. 차가 그 앞에서 사라진다. 건널목은 스스로 포장한다.
+                if g.blocked() {
+                    if r.width >= 6. && rail_crossing(&c, r).is_none() {
+                        cut.push((r.length(), r.name.clone(), r.bridge, [r.x, r.z, r.u, r.v], [g.a, g.b, g.roof]));
+                    }
                     continue;
                 }
                 let crossing = !r.bridge && land.grade.tracks.crossed(r) != f64::NEG_INFINITY;
@@ -523,10 +533,14 @@ fn roads_stay_out_of_the_way_of_trains() {
                 }
             }
             worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-            (length, level, worst)
+            cut.sort_by(|a, b| b.0.total_cmp(&a.0));
+            (length, level, worst, cut)
         };
         let (before, after) = (count(&old), count(&land.grade));
         println!("{key}: 겹친 길 [측선, 본선] {:.0?} → {:.0?} m, 건널목 {:.0} → {:.0} m", before.0, after.0, before.1, after.1);
+        let total = |cut: &[Cut]| cut.iter().map(|c| c.0).sum::<f64>();
+        println!("  끊긴 길 {}토막 {:.0} m → {}토막 {:.0} m", before.3.len(), total(&before.3), after.3.len(), total(&after.3));
+        after.3.iter().take(12).for_each(|c| println!("  끊김 {c:?}"));
         if after.0.iter().sum::<f64>() > 0. {
             for w in after.2.iter().take(12) {
                 println!("  {w:?}");

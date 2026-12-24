@@ -225,9 +225,10 @@ impl RoadGrade {
             // the lane ran across the field above the bore, open to the sky.
             // https://map.kakao.com/?panoid=1202946488&pan=354.6&map_attribute=ROADVIEW
             let gyeongchun = c.line.code.starts_with("Kf");
-            // The Gyeongui and Jungang mains keep to the ground. A road bridge
-            // there spans the tracks unless they stand on a tall viaduct.
-            let level = gyeongchun || c.line.code.starts_with("Kc");
+            // Line 1 and the Gyeongui and Jungang mains keep to the ground. A
+            // road bridge there spans the tracks unless they stand on a tall
+            // viaduct. The overpass beside Sinimun station is one of them.
+            let level = gyeongchun || c.line.code.starts_with("Kc") || c.line.code.starts_with("K1");
             let headroom = match bridge && !overpass && !upper {
                 true if level => 10.5,
                 true => 5.5,
