@@ -81,7 +81,10 @@ pub fn station_metre(road: usize, t: f64) -> f64 {
     FIRST + STEP * (i as f64 - 1. + (t - v[i - 1]) / (v[i] - v[i - 1]))
 }
 pub fn road(i: usize, s: f64) -> f64 {
-    between(&TRACKS.roads[i], (s - FIRST) / STEP)
+    let own = between(&TRACKS.roads[i], (s - FIRST) / STEP);
+    // 5 runs into 6 and 6 into 7. Just before they part, their curves would
+    // cross by a centimetre: there they lie on the same rails.
+    if i == 4 || i == 5 { js::max(own, road(i + 1, s)) } else { own }
 }
 pub fn sidings() -> &'static [Siding] {
     &TRACKS.sidings
