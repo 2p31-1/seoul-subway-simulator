@@ -1136,9 +1136,9 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
     // 19690). Yadang has the plain steel ones without a rail (33096, 25431), and
     // some stations of Line 1 have silver ones with arms ("gates" in
     // concourse.json).
-    // Both blues are deep and have little green, estimated from 31429, 31358,
-    // 31583 and 35742.
-    let blue: u32 = if ends == Ends::Navy { 0x2f3b7c } else { 0x4c5c98 };
+    let blue = rail_halls::gate_blue(ends);
+    // Navy ones and those without the blue rail keep the common housing.
+    let closed_body = rail && ends != Ends::Navy;
     const BRONZE: u32 = 0x7a6236;
     let &Hall { y, gate: g, left, right, .. } = hall;
     let pitch = 0.92;
@@ -1171,7 +1171,14 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
         if nine {
             nine_gate(b, g, x, y, kind, open);
         }
-        for s in [-1., 1.].into_iter().filter(|_| !nine) {
+        if closed_body {
+            rail_halls::gate_housing(b, g, x, y, ends);
+            for s in [-1., 1.] {
+                b.box_(Mat::RUBBER, g + s * 0.796, x, y + 0.72, 0.15, 0.22, 0.012, 0x15191b);
+                arrow(g + s * 0.804, 0.72, s);
+            }
+        }
+        for s in [-1., 1.].into_iter().filter(|_| !nine && !closed_body) {
             b.box_(Mat::STEEL, g + s * 0.46, x, y + 0.49, 0.27, 0.98, 0.32, STEEL);
             b.box_(Mat::RUBBER, g + s * 0.622, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
             signal(g + s * 0.631, 0.81, s);
@@ -1243,23 +1250,6 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
                 for [p, q] in [[(0.58, 0.98), (0.56, 1.26)], [(0.56, 1.26), (0.5, 1.31)], [(0.5, 1.31), (0.08, 1.31)], [(0.08, 1.31), (0.03, 1.26)], [(0.03, 1.26), (0.02, 1.)]] {
                     b.rod(Mat::PAINT, at(p.0, p.1), at(q.0, q.1), 0.03, blue, 0.);
                 }
-            } else if rail {
-                if ends == Ends::Steel {
-                    b.box_(Mat::STEEL, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, 0xc4c8c9);
-                } else {
-                    b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, blue);
-                }
-                if ends == Ends::Rim {
-                    b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.05, 0.285, 0.1, 0.62, blue);
-                    b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.95, 0.285, 0.12, 0.62, blue);
-                }
-                b.box_(Mat::RUBBER, g + s * 0.627, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
-                arrow(g + s * 0.635, 0.81, s);
-                b.box_(Mat::PAINT, g + s * 0.33, x, y + 1.03, 0.3, 0.035, 0.6, blue);
-                let (p, q) = if s > 0. { (0.5, 0.42) } else { (-0.28, -0.2) };
-                for o in [-0.11, 0.11] {
-                    b.rod(Mat::PAINT, b.coord(g + p, x + o, y + 1.03), b.coord(g + q, x + o, y + 1.3), 0.02, blue, 0.);
-                }
             }
             // Red ends under a dark bent rail on Incheon Line 1 (19380, 25035, 27908).
             if turn {
@@ -1290,18 +1280,13 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
         if gold {
             b.box_(Mat::PAINT, g, x, y + 1.24, 0.05, 0.04, 0.72, BRONZE);
         }
-        if rail && ends != Ends::Navy {
-            for o in [-0.11, 0.11] {
-                b.rod(Mat::PAINT, b.coord(g - 0.2, x + o, y + 1.3), b.coord(g + 0.42, x + o, y + 1.3), 0.02, blue, 0.);
-            }
-        }
         if turn {
             b.rod(Mat::RUBBER, b.coord(g - 0.3, x - 0.1, y + 1.3), b.coord(g + 0.3, x - 0.1, y + 1.3), 0.024, 0x2a2d2f, 0.);
         }
         if orange {
             b.box_(Mat::PAINT, g, x - 0.1, y + 1.33, 0.05, 0.035, 1.02, SHELL);
         }
-        if !nine {
+        if !nine && !closed_body {
             b.box_(Mat::STEEL, g, x, y + 0.72, 0.25, 0.42, 0.68, STEEL);
             let (key, color) = lid.map_or((Mat::STEEL, 0xd4d7d6), |lid| (Mat::PAINT, lid));
             b.box_(key, g, x, y + 1., 0.29, 0.055, 1.27, color);
