@@ -8,7 +8,7 @@ use super::tunnel_links::{TIMBER, TunnelLink, draw_link, line_nine_links, open_l
 use super::twin_bore::in_twin_bore;
 use super::geometry::{BESIDE, Batch, P, P3, PI, ProfilePoint, Sweep};
 use super::turnout::Axis;
-use super::way::{Proportions, gap_at, is_tube, proportions, siding_at};
+use super::way::{Proportions, far_siding_at, gap_at, is_tube, proportions, siding_at};
 use crate::course::Course;
 use crate::material::Mat;
 use crate::js;
@@ -539,8 +539,16 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
     // The third road at Sinnonhyeon widens the bore on its own side only.
     let middle = |d: f64| if tube { 0. } else { gap_at(c, d) * 0.5 };
     let wider = |d: f64| if tube { 0. } else { loop_width(c, d) / 2. };
-    let centre = |d: f64| middle(d) + wider(d);
-    let half = |d: f64| wall + middle(d) + js::abs(wider(d)) - if tube { 0. } else { js::min(0., siding_at(c, d)) };
+    // How far the loops lie outside the running roads. They need not mirror one another.
+    let loops = |d: f64| {
+        if tube {
+            return [0., 0.];
+        }
+        let near = js::max(0., -siding_at(c, d));
+        [near, if crate::seoul::map::has_far(&c.line) { js::max(0., far_siding_at(c, d) - gap_at(c, d)) } else { near }]
+    };
+    let centre = |d: f64| middle(d) + wider(d) + (loops(d)[1] - loops(d)[0]) / 2.;
+    let half = |d: f64| wall + middle(d) + js::abs(wider(d)) + (loops(d)[0] + loops(d)[1]) / 2.;
     let width = |d: f64| half(d) / wall;
     let low = low_fittings(c, (a + z) / 2.);
     let divided = bore_form(c, (a + z) / 2.) == Some(BoreForm::Divided);
