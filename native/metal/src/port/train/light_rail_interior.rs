@@ -265,6 +265,21 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
     }
     for q in SIDES {
         let z = if q < 0. { a } else { b };
+        if f.code == "Km" && q < 0. && mid < f.doors[0] {
+            // Towards the windscreen the row ends without a panel. A pole rises from
+            // the corner of the seat and sweeps back to the rail overhead, and a bar
+            // joins it to the side. https://2427junction.com/61a-8gp20.jpg
+            let foot = z + 0.06;
+            let pole: Vec<_> = js::range(0., 13.)
+                .map(|i| {
+                    let bend = js::pow(js::max(0., (i - 2.) / 10.), 1.6);
+                    pt(0.66 + (f.width / 2. - handrail - 0.66) * bend, 0.36 + i * 0.1275, foot + 0.6 * bend)
+                })
+                .collect();
+            m.tube(RAIL, SILVER, &pole, 0.016, 8., false);
+            m.rod(RAIL, SILVER, pt(0.118, 0.7, foot), pt(0.665, 0.7, foot), 0.015, 8., 0.015, true);
+            continue;
+        }
         if !ever && !val && !mag {
             m.housing(LINING, CREAM, pt(0.356, 0.358, z + q * 0.024), [0.489, 0.365, 0.046], 0.055, 'z', 4.);
             m.rod(RAIL, SILVER, pt(0.119, 0.726, z), pt(0.584, 0.726, z), 0.014, 8., 0.014, true);

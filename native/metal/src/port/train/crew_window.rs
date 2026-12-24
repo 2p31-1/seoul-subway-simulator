@@ -24,7 +24,10 @@ pub fn korean_eye(f: &TrainSpec) -> Vector3 {
     } else {
         f.width * 0.129 * if code == "K9" { 1. } else { -1. }
     };
-    Vector3::new(x, f.floor + 1.39, -f.length / 2. + 1.819)
+    // In a short cab the seat stands closer to the desk, and so does whoever sits in it.
+    // Otherwise the back of the seat would come into view.
+    let z = js::min(1.819 - f.length / 2., crew_limits(f).cab_back - 0.13);
+    Vector3::new(x, f.floor + 1.39, z)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
