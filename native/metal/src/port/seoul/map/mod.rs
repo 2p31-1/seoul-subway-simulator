@@ -3,7 +3,8 @@
 //! docs/rail-map.md의 "줄기" 참고.
 use super::trunk::{Shared, siding};
 use super::network::Legs;
-use crate::course::{Course, Platform};
+use crate::course::{Course, Platform, Track, TrackStop};
+use crate::lines::Line;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
@@ -69,6 +70,11 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_gap(c, d, own),
         _ => solo::fit_gap(c, d, own),
     }
+}
+/// 열차가 통과선에서 벗어나 승강장 쪽 대피선으로 옮겨 가는 거리. 진행 방향의 오른쪽이 +다.
+/// 거리 `d`와 점열은 곧게 나가는 통과선의 것이다.
+pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
+    if line.code == "K9" { south::aside(line, track, half, d) } else { 0. }
 }
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {

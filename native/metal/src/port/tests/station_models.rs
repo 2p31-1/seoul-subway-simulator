@@ -14,6 +14,7 @@ use seoul_port::model::{Draw, Model, Shape};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::gap_at;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -127,9 +128,10 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
     // 섬식 승강장은 가운데까지, 상대식은 벽까지.
     // 한가운데 선 기둥과 등은 양쪽에서 모두 센다.
     let width = if st.side > 0. { (gap_at(c, st.d) / 2. - st.edge).max(2.5) + 0.1 } else { 5. };
-    let along: Vec<_> = (0..=(st.half * 2.) as usize)
+    // 끝에서 0.5 m, 끝선에서 0.36 m 떨어진 기둥이 곡선에서 들락거리지 않게 조금 넓게 잡는다.
+    let along: Vec<_> = (0..=(st.half * 2.) as usize + 2)
         .map(|k| {
-            let d = st.d - st.half + k as f64;
+            let d = st.d - st.half - 1. + k as f64;
             (c.frame(d), st.side * c.layout_sign(d))
         })
         .collect();
@@ -138,7 +140,7 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
         let on = along.iter().any(|(q, side)| {
             let (x, z) = (p.x - q.x, p.z - q.z);
             let across = (z * q.dx - x * q.dz) * side;
-            (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.3 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
+            (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.2 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
         });
         if on {
             if std::env::var("SHOW").is_ok_and(|show| show == plain(name)) {
@@ -316,4 +318,92 @@ fn both_directions_see_the_same_station() {
     println!("견주지 않은 노선 {}: {}", whole.len(), whole.join(", "));
     println!("목록에서 뺄 수 있는 역 {}: {}", gone.len(), gone.join(", "));
     assert!(new.is_empty(), "상·하행이 새로 달라진 역 {}곳\n{}", new.len(), new.join("\n"));
+}
+
+/// 급행이 보는 역과 각역 열차가 보는 역을 견준다. 서는 역도, 지나치는 역도 같은 모형이어야
+/// 한다. 지도로 옮긴 노선에서 0.1% 넘게 다른 역이 있으면 실패하고, 옮기지 않은 노선은 적기만 한다.
+/// `ONLY=K9,K9X STOPS=가양 OUT=차이.tsv cargo test --release -p seoul-port --test station_models -- --ignored --nocapture expresses`
+#[test]
+#[ignore = "builds every station of the expresses twice"]
+fn expresses_see_the_same_station() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    seoul_port::seoul::city::set_source_dir(root);
+    let read = |name: &str| std::fs::read(format!("{root}/data/{name}")).unwrap();
+    let db = Database::read(&read("seoul.json")).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let list = |name: &str| std::env::var(name).ok().map(|v| v.split(',').map(String::from).collect::<Vec<_>>());
+    let (only, stops) = (list("ONLY"), list("STOPS"));
+    let mut jobs = vec![];
+    for line in net.iter().filter(|l| available(&l.code) && only.as_ref().is_none_or(|o| o.contains(&l.code))) {
+        let key = line.code.as_str();
+        // 9호선의 김포공항 착발 급행은 개화가 없는 노선으로 적혀 있다.
+        let (base, shift) = if key == "K9X" { ("K9", 1) } else { (key, 0) };
+        let last = net.iter().find(|l| l.code == base).unwrap().stops.len() - 1;
+        for (dir, way) in [(1., "하행"), (-1., "상행")] {
+            let course = |key: &str, from: usize, booking: Option<&Booking>| {
+                let (plan, tracks) = departure(&db, key, from, dir, booking, None);
+                Arc::new(Course::new(&plan.line, dir, &tracks))
+            };
+            let mut found: BTreeMap<String, Booking> = BTreeMap::new();
+            for day in [0., 1.] {
+                let runs = read_runs(&read(&runs_file(key, day)), key).unwrap();
+                for run in runs.iter().filter(|r| r.dir == dir && r.key == corridor(key) && r.type_ != "일반") {
+                    if found.get(&run.type_).is_none_or(|old| run.calls.len() > old.run.calls.len()) {
+                        found.insert(run.type_.clone(), Booking { run: run.clone(), day, at: 0, runs: runs.clone() });
+                    }
+                }
+            }
+            if found.is_empty() {
+                continue;
+            }
+            let local = course(base, if dir > 0. { 0 } else { last }, None);
+            for (kind, booking) in found {
+                let fast = course(key, booking.run.calls[0].station as usize - shift, Some(&booking));
+                for s in fast.stations.iter().filter(|s| stops.as_ref().is_none_or(|o| o.contains(&s.stop.name))) {
+                    if let Some(t) = local.stations.iter().find(|t| t.stop.code == s.stop.code) {
+                        jobs.push((format!("{key} {way} {kind}\t{}", s.stop.name), fast.clone(), s.index, local.clone(), t.index));
+                    }
+                }
+            }
+        }
+    }
+    assert!(!jobs.is_empty(), "견준 역이 없습니다");
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        let mut out = vec![];
+        while let Some((name, fast, i, local, j)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let moved = fast.track.lane.is_some() || fast.track.facing.is_some();
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| [built(fast, &kit, *i, &net).0, built(local, &kit, *j, &net).0]));
+            let Ok([a, b]) = made else {
+                out.push((100., moved, format!("{name}\t짓지 못함")));
+                continue;
+            };
+            let sides = [alone(&a, &b), alone(&b, &a)];
+            let count: usize = sides.iter().flat_map(|m| m.values()).map(|v| v.0).sum();
+            let [p, q] = sides.map(|m| {
+                let mut m: Vec<_> = m.into_iter().collect();
+                m.sort_by_key(|v| std::cmp::Reverse(v.1.0));
+                m.truncate(8);
+                m.iter().map(|(name, (n, p))| format!("{name} {n}({:.1},{:.1},{:.1})", p.x, p.y, p.z)).collect::<Vec<_>>().join(" ")
+            });
+            let share = count as f64 * 100. / (a.len() + b.len()) as f64;
+            out.push((share, moved, format!("{name}\t급행 {}점\t각역 {}점\t급행에만 {p}\t각역에만 {q}", a.len(), b.len())));
+        }
+        out
+    };
+    let mut rows: Vec<(f64, bool, String)> = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let text: String = rows.iter().map(|(share, _, row)| format!("{share:.2}%\t{row}\n")).collect();
+    match std::env::var("OUT") {
+        Ok(file) => std::fs::write(file, &text).unwrap(),
+        Err(_) => print!("{text}"),
+    }
+    let bad: Vec<_> = rows.iter().filter(|r| r.1 && r.0 >= SAME).map(|r| r.2.split('\t').take(2).collect::<Vec<_>>().join(" ")).collect();
+    println!("견준 역 {}, 지도로 옮긴 노선에서 다른 역 {}", rows.len(), bad.len());
+    assert!(bad.is_empty(), "급행이 보는 역이 다릅니다: {}", bad.join(", "));
 }

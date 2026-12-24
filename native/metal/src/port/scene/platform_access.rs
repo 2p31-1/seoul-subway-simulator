@@ -345,11 +345,10 @@ fn tread(call: &BoxCall, least: f64) -> Option<Tread> {
 }
 /// The exits of a station that was built on another course.
 pub fn turn_exits(home: &Home, c: &Course, st: &Platform, list: &[PlatformExit]) {
-    let map = &*home.course;
     // The sides of the exits are those of the rails, not of the layout.
     let turn = |d: f64, x: f64| {
         let [own, _] = home.back(d, d);
-        (own, if home.mirrored() { gap_at(map, d) * map.layout_sign(d) - x } else { x })
+        (own, home.beside(c, own, x))
     };
     let own = |e: &PlatformExit| {
         let ((d, x), (end_d, end_x)) = (turn(e.d, e.x), turn(e.end_d, e.end_x));
