@@ -855,6 +855,13 @@ impl Room<'_> {
         }
     }
 
+    /// Tactile tiles. Only the airport railway and the Goldline were measured.
+    fn studs(&self) -> Mat {
+        if self.gold_line || self.arex_line { Mat::OCHRE_BUMPS } else { Mat::BUMPS }
+    }
+    fn guides(&self) -> Mat {
+        if self.gold_line || self.arex_line { Mat::OCHRE_RIBS } else { Mat::RIBS }
+    }
     fn door_side(&self, edge: f64, s: f64) {
         let &Self { b, st, fit, a, z, f, y, roof, ref cars, gold_line, arex_line, .. } = self;
         let at = |u: f64| edge + s * u;
@@ -933,7 +940,7 @@ impl Room<'_> {
                 if arex_line {
                     door_studs(b, d, &at, f, st.stop.code == "A042", pad);
                 } else {
-                    b.sweep(Mat::BUMPS, d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
+                    b.sweep(self.studs(), d - 0.98, d + 0.98, &[P(at(0.44), f + 0.014), P(at(1.02), f + 0.014)], pad, 0.29, 2.);
                 }
                 for o in if arex_line { &[][..] } else { &[-1., 0., 1.] } {
                     let q = d + o * 0.8;
@@ -956,11 +963,11 @@ impl Room<'_> {
                     continue;
                 }
                 let near = at(if arex_line { 0.93 } else { 1.04 });
-                b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+                b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(near, f + 0.014), P(at(1.46), f + 0.014)], tint(0xfff0dc, 0.9), 0.29, 3.2);
             }
         }
         if !fit.pads {
-            b.sweep(Mat::RIBS, a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
+            b.sweep(self.guides(), a + 1.2, z - 1.2, &[P(at(1.46), f + 0.012), P(at(1.76), f + 0.012)], tint(0xfff0dc, 0.9), 0.29, 3.2);
         }
         for &(u, kind, pitch) in fit.lights {
             if kind == Lamp::Spot && u > 0. && u < 1.7 {
@@ -1896,7 +1903,7 @@ impl Room<'_> {
         rail(2.68, 0x9da2a5, Mat::STEEL, 0.04, 0.5);
         b.box_(Mat::STEEL, along(-0.42), lane(0.75), f + 0.008, 1.3, 0.016, 0.8, 0x7a7e80);
         b.sweep(
-            Mat::BUMPS,
+            self.studs(),
             js::min(along(-1.75), along(-1.45)),
             js::max(along(-1.75), along(-1.45)),
             &[P(lane(0.1), f + 0.013), P(lane(2.65), f + 0.013)],
@@ -1998,10 +2005,10 @@ impl Room<'_> {
         }
         let yellow = tint(0xfff0dc, 0.9);
         let from = at(if fit.pads { 1.04 } else { 1.76 });
-        b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(from, f + 0.013), P(at(lane + 0.15), f + 0.013)], yellow, 0.29, 3.2);
+        b.sweep(self.guides(), d - 0.15, d + 0.15, &[P(from, f + 0.013), P(at(lane + 0.15), f + 0.013)], yellow, 0.29, 3.2);
         let turn = d + e * 0.15;
         let ribs = [P(at(lane - 0.15), f + 0.013), P(at(lane + 0.15), f + 0.013)];
-        b.sweep(Mat::RIBS, js::min(turn, foot), js::max(turn, foot), &ribs, yellow, 0.29, 3.2);
+        b.sweep(self.guides(), js::min(turn, foot), js::max(turn, foot), &ribs, yellow, 0.29, 3.2);
     }
     /// The train door nearest to `want`, the first of two as near.
     fn door_near(&self, want: f64) -> Option<f64> {
@@ -2834,10 +2841,10 @@ impl Room<'_> {
             let cross = every.reduce(|p, q| if away(q) < away(p) { q } else { p }).unwrap_or(mid);
             let (last, pad) = (mid + e * (st.half - 1.), tint(0xfff0dc, 0.9));
             let wide = [P(centre - half + 0.82, f + 0.012), P(centre + half - 0.82, f + 0.012)];
-            b.sweep(Mat::RIBS, cross - 0.15, cross + 0.15, &wide, pad, 0.29, 3.2);
+            b.sweep(self.guides(), cross - 0.15, cross + 0.15, &wide, pad, 0.29, 3.2);
             let (p, q) = (cross + e * 0.3, last);
-            b.sweep(Mat::RIBS, js::min(p, q), js::max(p, q), &[P(centre - 0.15, f + 0.012), P(centre + 0.15, f + 0.012)], pad, 0.29, 3.2);
-            b.sweep(Mat::BUMPS, cross - 0.3, cross + 0.3, &[P(centre - 0.3, f + 0.013), P(centre + 0.3, f + 0.013)], pad, 0.3, 3.2);
+            b.sweep(self.guides(), js::min(p, q), js::max(p, q), &[P(centre - 0.15, f + 0.012), P(centre + 0.15, f + 0.012)], pad, 0.29, 3.2);
+            b.sweep(self.studs(), cross - 0.3, cross + 0.3, &[P(centre - 0.3, f + 0.013), P(centre + 0.3, f + 0.013)], pad, 0.3, 3.2);
         }
         self.inlay(&|u| centre + u, width, -half + 2., half - 2.);
     }

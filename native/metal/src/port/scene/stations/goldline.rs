@@ -172,7 +172,7 @@ pub fn door_marks(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64) {
     let s = js::sign(at(1.) - at(0.));
     let pad = tint(0xfff0dc, 0.9);
     let row = [P(at(0.5), f + 0.014), P(at(0.8), f + 0.014)];
-    b.sweep_with(Mat::BUMPS, d - 1.05, d + 1.05, &row, pad, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
+    b.sweep_with(Mat::OCHRE_BUMPS, d - 1.05, d + 1.05, &row, pad, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
     // A triangle that narrows along the track from its middle at `q`.
     let arrow = |q: f64, foot: f64, long: f64, half: f64, color: u32| {
         let shift = |_: f64| at(foot);
@@ -184,7 +184,7 @@ pub fn door_marks(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64) {
         let (foot, way) = if o == 0. { (0.502, s) } else { (0.798, -s) };
         arrow(d + o, foot, way * 0.13, 0.148, 0x26272a);
     }
-    b.sweep(Mat::RIBS, d - 0.15, d + 0.15, &[P(at(0.8), f + 0.014), P(at(1.46), f + 0.014)], pad, 0.29, 3.2);
+    b.sweep(Mat::OCHRE_RIBS, d - 0.15, d + 0.15, &[P(at(0.8), f + 0.014), P(at(1.46), f + 0.014)], pad, 0.29, 3.2);
     // A line of paint from (t,u) to (v,w): along the track and off the edge.
     let line = |t: f64, u: f64, v: f64, w: f64, wide: f64, color: u32| {
         let long = js::hypot(&[v - t, w - u]) + wide * 0.4;

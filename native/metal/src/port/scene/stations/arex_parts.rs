@@ -140,7 +140,7 @@ pub fn door_studs<'a>(b: &Batch, d: f64, at: &dyn Fn(f64) -> f64, f: f64, printe
     let s = js::sign(at(1.) - at(0.));
     let near = 0.62;
     let row = [P(at(near), f + 0.014), P(at(near + 0.3), f + 0.014)];
-    b.sweep_with(Mat::BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
+    b.sweep_with(Mat::OCHRE_BUMPS, d - 0.9, d + 0.9, &row, color, 0.3, 2., Sweep { uv_origin: d, ..Sweep::default() });
     for o in [-0.72, 0., 0.72] {
         let q = d + o;
         let foot = match (printed, o == 0.) {
@@ -174,7 +174,7 @@ pub fn paving(s: &Shed, bands: f64, color: u32) {
         if s.st.stop.code == "A08" {
             for side in [-1., 1.].into_iter().filter(|side| fence != *side) {
                 let x = (if side < 0. { left } else { right }) - side * 1.95;
-                b.sweep(Mat::RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
+                b.sweep(Mat::OCHRE_RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
             }
         }
         if bands == 0. {

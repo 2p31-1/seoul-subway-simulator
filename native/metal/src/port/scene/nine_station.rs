@@ -451,7 +451,7 @@ pub fn nine_station(
         }
         // Continuous guide strip along the doors (Yeouido, Dongjak and Express Bus Terminal).
         if guided {
-            b.sweep(Mat::RIBS, a, z, &[P(at(1.82), f + 0.011), P(at(2.12), f + 0.011)], tint(0xfff8e6, 1.), 0.3, 3.2);
+            b.sweep(Mat::OCHRE_RIBS, a, z, &[P(at(1.82), f + 0.011), P(at(2.12), f + 0.011)], tint(0xfff8e6, 1.), 0.3, 3.2);
         }
         // Six tactile tiles per doorway, aligned to the same rolling-stock
         // coordinates as the sliding leaves, including the opposite platform.
@@ -459,11 +459,11 @@ pub fn nine_station(
             for off in &train.doors {
                 let d = car - off;
                 b.sweep_with(
-                    Mat::BUMPS,
+                    Mat::OCHRE_BUMPS,
                     d - 0.90,
                     d + 0.90,
                     &[P(at(0.58), f + 0.014), P(at(0.88), f + 0.014)],
-                    tint(if code == 924. { 0xffbf35 } else { 0xfff5e6 }, 1.),
+                    tint(if WEB_LOOK && code == 924. { 0xffbf35 } else { 0xfff5e6 }, 1.),
                     0.30,
                     2.,
                     Sweep { uv_origin: d, ..Sweep::default() },
@@ -1002,17 +1002,19 @@ pub fn nine_station(
                 stair_piers(b, mid + dir * 14., dir, access, span, f, roof, wall_paint);
             }
             let yellow = code == 930. || code == 935. || code == 937.;
+            // Its tiles are no yellower than the others: photos 495, 32303 and 52315.
+            let deep_yellow = yellow && WEB_LOOK;
             let dest = if guided { 2.12 } else { 1.78 };
             // The strip crosses the whole floor at 919 and 932: photos 497 and 30187.
             let ends = if code == 919. || code == 932. {
                 if island { [left + 1., right - 1.] } else { [at(1.), at(width - 0.25)] }
             } else if island { [left + dest, right - dest] } else { [at(dest), access] };
             b.sweep(
-                Mat::BUMPS,
+                Mat::OCHRE_BUMPS,
                 approach - 0.15,
                 approach + 0.15,
                 &[P(ends[0], f + 0.013), P(ends[1], f + 0.013)],
-                tint(if yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1),
+                tint(if deep_yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1),
                 0.30,
                 3.2,
             );
@@ -1029,11 +1031,11 @@ pub fn nine_station(
                 // It need not meet the strip at its middle (#39795, #39136).
                 let door = if js::abs(near - approach) < 0.75 { approach } else { near };
                 let (from, to) = (edge + o * 0.88, x + o * 0.15);
-                let tone = tint(if yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1);
-                b.box_r(Mat::RIBS, door, (from + to) / 2., f + 0.012, 0.3, 0.012, js::abs(to - from), tone, HALF, 0., 0.);
+                let tone = tint(if deep_yellow { 0xf3bd49 } else { 0xfff7ea }, 1.1);
+                b.box_r(Mat::OCHRE_RIBS, door, (from + to) / 2., f + 0.012, 0.3, 0.012, js::abs(to - from), tone, HALF, 0., 0.);
                 if js::abs(door - approach) > 0.32 && !guided {
                     let (p, q) = (js::min(door, approach) + 0.15, js::max(door, approach) - 0.15);
-                    b.sweep(Mat::RIBS, p, q, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], tone, 0.3, 3.2);
+                    b.sweep(Mat::OCHRE_RIBS, p, q, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], tone, 0.3, 3.2);
                 }
             }
             if code == 929. {
@@ -1042,10 +1044,10 @@ pub fn nine_station(
                 let warm = tint(0xfff7ea, 1.1);
                 for x in ends {
                     let path = [P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)];
-                    b.sweep(Mat::RIBS, js::min(turn, approach), js::max(turn, approach), &path, warm, 0.3, 3.2);
+                    b.sweep(Mat::OCHRE_RIBS, js::min(turn, approach), js::max(turn, approach), &path, warm, 0.3, 3.2);
                 }
                 let path = [P(js::min(ends[0], ends[1]) - 0.15, f + 0.013), P(js::max(ends[0], ends[1]) + 0.15, f + 0.013)];
-                b.sweep(Mat::BUMPS, turn - 0.15, turn + 0.15, &path, warm, 0.3, 3.2);
+                b.sweep(Mat::OCHRE_BUMPS, turn - 0.15, turn + 0.15, &path, warm, 0.3, 3.2);
             }
             // Yellow way-out band up the wall before the escalators: photos 18802, 28553, 27580.
             if (code == 926. || code == 928. || code == 929.) && !island {
@@ -1064,7 +1066,7 @@ pub fn nine_station(
                 let x = if island { centre + 1.67 } else { access };
                 let start = mid + dir * 6.5;
                 let path = [P(x - 0.15, f + 0.015), P(x + 0.15, f + 0.015)];
-                b.sweep(Mat::RIBS, js::min(start, approach), js::max(start, approach), &path, 0xf3bd49, 0.3, 3.2);
+                b.sweep(Mat::OCHRE_RIBS, js::min(start, approach), js::max(start, approach), &path, if WEB_LOOK { 0xf3bd49 } else { 0xfff7ea }, 0.3, 3.2);
             }
         }
         // Sports Complex has one broad dark band along the foot of the wall.

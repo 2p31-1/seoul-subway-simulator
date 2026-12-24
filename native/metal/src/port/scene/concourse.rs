@@ -1757,7 +1757,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     }
     inlays(b, hall, &paint, stone, slabs, landing);
     // Tactile path from the stairs through the wide gate to both exits.
-    let guide = |key: Mat, u: f64, v: f64, l: f64, r: f64| b.sweep(key, u, v, &[P(l, y + 0.012), P(r, y + 0.012)], TACTILE_TINT, 0.3, 3.2);
+    let pale = b.course.line.code.starts_with("K9") && !WEB_LOOK;
+    let guide = |key: Mat, u: f64, v: f64, l: f64, r: f64| {
+        let (key, tone) = match key {
+            Mat::BUMPS if pale => (Mat::OCHRE_BUMPS, 0xfff7ea),
+            Mat::RIBS if pale => (Mat::OCHRE_RIBS, 0xfff7ea),
+            _ => (key, TACTILE_TINT),
+        };
+        b.sweep(key, u, v, &[P(l, y + 0.012), P(r, y + 0.012)], tone, 0.3, 3.2);
+    };
     let across = |u: f64, v: f64, p: f64, q: f64| guide(Mat::RIBS, u, v, js::min(p, q) - 0.15, js::max(p, q) + 0.15);
     let number = id.parse::<f64>().unwrap_or(f64::NAN);
     let digit = code.strip_prefix('K').and_then(|n| n.bytes().next()).unwrap_or(0);
