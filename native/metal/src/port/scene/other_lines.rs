@@ -3,7 +3,7 @@
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -148,7 +148,7 @@ fn beside(c: &Course, o: &Course) -> Vec<Road> {
 fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
     let (gap, siding) = (gap_at(c, d), siding_at(c, d));
     let same = |road: f64, level: f64| js::abs(x - road) < SAME && js::abs(up - level) < 1.;
-    same(0., 0.) || same(gap, c.beside(d)) || same(siding, 0.) || same(gap - siding, 0.)
+    same(0., 0.) || same(gap, c.beside(d)) || same(siding, 0.) || same(far_siding_at(c, d), 0.)
 }
 fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
     let mut points = std::mem::take(run);
