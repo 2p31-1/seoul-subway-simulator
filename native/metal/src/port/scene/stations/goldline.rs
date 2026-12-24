@@ -1,8 +1,11 @@
 //! src/scene/stations/goldline.ts
 use super::fitout::{FIT, Fit, Form, Inlay, Lamp};
+use crate::canvas::{Align, Baseline, Font, Pen, css};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
+use crate::scene::korean_signs::station_font;
+use crate::scene::stations::line2_campus::print;
 
 // Gimpo Goldline platforms below ground, photographed between 2019 and 2026.
 // docs/seoul-goldline.md lists the pictures behind each row.
@@ -219,4 +222,78 @@ pub fn purifier(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
         b.box_(Mat::BASE, d + o, q + s * 0.226, f + 1.36, 0.012, 0.2, 0.2, 0x24282d);
         b.box_r(Mat::BASE, d + o, q + s * 0.234, f + 1.36, 0.01, 0.1, 0.1, 0x3465a8, 0., PI / 4., 0.);
     }
+}
+
+/// Teal border printed round the glass of the platform doors.
+pub const BORDER: u32 = 0x3d7468;
+fn letters(p: &Pen, text: &str, color: &str, x: f64, y: f64, size: f64, wide: f64) {
+    p.set_fill_style(css(color));
+    p.set_text_align(Align::Center);
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(Font::new(station_font(false, text), 700, size));
+    p.fill_text(text, x, y, Some(wide));
+}
+/// Yellow plate at the foot of a door leaf, dark at both ends with a warning
+/// triangle on each. Photos 40263, 40269 and 40283.
+fn gap_plate(p: &Pen, w: f64, h: f64, text: &str) {
+    p.set_fill_style(css("#ecc825"));
+    p.fill_rect(0., 0., w, h);
+    for x in [0., w - 84.] {
+        p.set_fill_style(css("#24262a"));
+        p.fill_rect(x, 0., 84., h);
+        p.set_fill_style(css("#ecc825"));
+        p.begin_path();
+        p.move_to(x + 42., 22.);
+        p.line_to(x + 74., h - 24.);
+        p.line_to(x + 10., h - 24.);
+        p.close_path();
+        p.fill();
+        p.set_fill_style(css("#24262a"));
+        p.fill_rect(x + 39., 50., 6., 26.);
+        p.fill_rect(x + 39., 82., 6., 7.);
+    }
+    letters(p, text, "#1f2124", w / 2., h / 2. + 3., 58., w - 190.);
+}
+/// Prints on a door leaf: a red bar along the top (520, 522 and 523) and the
+/// yellow plate at the foot, Korean on the left leaf and English on the right.
+pub fn leaf_prints(b: &Batch, d: f64, x: f64, s: f64, f: f64, wide: f64, left: bool) {
+    let plate = if left {
+        print(b, "goldline-gap", 768., 128., |p, w, h| gap_plate(p, w, h, "발빠짐 주의"))
+    } else {
+        print(b, "goldline-gap-en", 768., 128., |p, w, h| gap_plate(p, w, h, "Please, Mind the gap"))
+    };
+    b.face(plate, d, x, f + 0.29, wide, 0.15, s * HALF, WHITE, 0.);
+    let bar = print(b, "goldline-rush", 768., 128., |p, w, h| {
+        p.set_fill_style(css("#b92a31"));
+        p.fill_rect(0., 0., w, h);
+        letters(p, "무리한 승차 금지", "#fff", w / 2., h / 2. + 3., 74., w - 60.);
+    });
+    b.face(bar, d, x, f + 2.05, wide, 0.13, s * HALF, WHITE, 0.);
+}
+/// Words on the lime bar of the emergency panes: photo 6720.
+pub fn exit_bar(b: &Batch, d: f64, x: f64, s: f64, f: f64) {
+    let bar = print(b, "goldline-exit", 1024., 64., |p, w, h| {
+        p.set_fill_style(css("#c3d23f"));
+        p.fill_rect(0., 0., w, h);
+        letters(p, "비상문 EMERGENCY EXIT DOOR 非常门", "#2b3a22", w / 2., h / 2. + 2., 38., w - 40.);
+    });
+    b.face(bar, d, x, f + 1.02, 0.96, 0.06, s * HALF, WHITE, 0.);
+}
+/// Poster over the whole height of one pane, a picture above plain lines:
+/// photos 520, 522, 523 and 40283. Which panes have one is an estimate.
+pub fn pane_poster(b: &Batch, art: Mat, d: f64, x: f64, s: f64, f: f64) {
+    let sheet = print(b, "goldline-poster", 288., 640., |p, w, h| {
+        p.set_fill_style(css("#f3f2ee"));
+        p.fill_rect(0., 0., w, h);
+        p.set_fill_style(css("#8c2348"));
+        p.fill_rect(0., 0., w, 74.);
+        p.fill_rect(0., h - 56., w, 56.);
+        p.set_fill_style(css("#5c5f66"));
+        for (i, y) in js::upto(400., 540., 26.).enumerate() {
+            p.fill_rect(34., y, if i % 3 == 2 { 140. } else { 220. }, 9.);
+        }
+    });
+    b.box_(Mat::PAINT, d, x, f + 1.16, 0.012, 1.96, 0.9, 0xe9e8e4);
+    b.face(sheet, d, x + s * 0.008, f + 1.16, 0.88, 1.94, s * HALF, WHITE, 0.);
+    b.face(art, d, x + s * 0.011, f + 1.45, 0.88, 0.88, s * HALF, WHITE, 0.);
 }
