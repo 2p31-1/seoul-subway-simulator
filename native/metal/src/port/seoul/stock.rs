@@ -61,7 +61,8 @@ pub fn stock(code: &str) -> Option<&'static Stock> {
 pub fn all() -> impl Iterator<Item = (&'static str, &'static Stock)> {
     STOCK.iter().map(|(c, s)| (*c, s))
 }
-/// Name and English name of the lines without a number.
+/// Name and English name of the lines without a number. Brand names are not in
+/// the app: a preset may give them, so these lines take the name of their operator.
 fn regional(n: char) -> Option<[&'static str; 2]> {
     Some(match n {
         'a' => ["인천1호선", "Incheon 1"],
@@ -73,10 +74,10 @@ fn regional(n: char) -> Option<[&'static str; 2]> {
         'g' => ["신분당선", "Shinbundang"],
         'h' => ["경강선", "Gyeonggang"],
         'i' => ["서해선", "Seohae"],
-        'j' => ["의정부경전철", "U Line"],
-        'k' => ["용인경전철", "EverLine"],
+        'j' => ["의정부경전철", operators::en(Operator::Uijeongbu)],
+        'k' => ["용인경전철", operators::en(Operator::Yongin)],
         'l' => ["우이신설선", "Ui–Sinseol"],
-        'm' => ["김포골드라인", "Gimpo Goldline"],
+        'm' => [operators::ko(Operator::Gimpo), operators::en(Operator::Gimpo)],
         'n' => ["신림선", "Sillim"],
         'p' => ["공항 자기부상", "Airport Maglev"],
         'o' => ["GTX-A", "GTX-A"],

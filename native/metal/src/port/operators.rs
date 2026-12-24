@@ -33,10 +33,10 @@ operators! {
     Airport "airport" "공항철도" "공항철도" "Airport Railroad";
     AirportExpress "airport-express" "공항철도 직통열차" "직통열차" "Express";
     Shinbundang "shinbundang" "신분당선" "신분당선" "Shinbundang";
-    Uijeongbu "uijeongbu" "의정부경전철" "의정부경전철" "U Line";
-    Yongin "yongin" "용인경전철" "용인경전철" "EverLine";
+    Uijeongbu "uijeongbu" "의정부경전철" "의정부경전철" "Uijeongbu Light Rail";
+    Yongin "yongin" "용인경전철" "용인경전철" "Yongin Light Rail";
     Ui "ui" "우이신설선" "우이신설선" "Ui–Sinseol";
-    Gimpo "gimpo" "김포골드라인" "김포골드라인" "Gimpo Goldline";
+    Gimpo "gimpo" "김포 도시철도" "김포 도시철도" "Gimpo Line";
     Sillim "sillim" "신림선" "신림선" "Sillim";
     Maglev "maglev" "공항 자기부상" "공항 자기부상" "Airport Maglev";
     Gtx "gtx" "GTX-A" "GTX-A" "GTX-A";
@@ -606,7 +606,7 @@ mod tests {
     }
     #[test]
     fn a_name_takes_its_particle() {
-        for (name, said) in [("서울지하철", "서울지하철을"), ("공항철도", "공항철도를"), ("GTX-A", "GTX-A를"), ("노선 7", "노선 7을")] {
+        for (name, said) in [("서울지하철", "서울지하철을"), ("공항철도", "공항철도를"), ("GTX-A", "GTX-A를"), ("노선 7", "노선 7을"), ("김포 도시철도", "김포 도시철도를")] {
             assert_eq!(with_object(name), said);
         }
     }
@@ -624,5 +624,16 @@ mod tests {
         for (code, _) in crate::seoul::stock::all() {
             assert_eq!(Operator::of_line(code).is_none(), code.starts_with("K1"), "{code}");
         }
+    }
+    /// 지어 붙인 상표 같은 이름은 앱에 두지 않고, 노선의 이름은 이 표를 따른다.
+    #[test]
+    fn lines_have_plain_names() {
+        let label = |code| {
+            let l = crate::seoul::stock::seoul_label(code);
+            [l.name, l.en, l.short]
+        };
+        assert_eq!(label("Kj"), ["의정부경전철", "Uijeongbu Light Rail", "의정"]);
+        assert_eq!(label("Kk"), ["용인경전철", "Yongin Light Rail", "용인"]);
+        assert_eq!(label("Km"), ["김포 도시철도", "Gimpo Line", "김포"]);
     }
 }

@@ -241,7 +241,10 @@ impl Session {
         if *operators::book() != book {
             operators::install(book);
         }
-        self.ui.operators(|code| Some(stock::seoul_label(code).operator.to_owned()));
+        self.ui.operators(|code| {
+            let label = stock::seoul_label(code);
+            [label.name, label.operator].map(str::to_owned)
+        });
         self.answer();
     }
     fn answer(&mut self) {

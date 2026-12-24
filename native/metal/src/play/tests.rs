@@ -1121,6 +1121,7 @@ fn preset(name: &str) -> Vec<u8> {
     let mut book = seoul_port::operators::Book::default();
     book.entitle(name);
     book.rename(seoul_port::operators::Operator::City, "한빛도시철도", "Hanbit Metro");
+    book.rename(seoul_port::operators::Operator::Gimpo, "가온골드", "Gaon Gold");
     book.write().into_bytes()
 }
 fn operator(p: &Player) -> String {
@@ -1165,6 +1166,9 @@ fn a_preset_from_outside_is_shown_and_a_wrong_one_changes_nothing() {
     p.session.received(p.scene.as_mut(), Ok(preset("한빛")));
     p.frame();
     assert_eq!((operator(p).as_str(), p.session.ui.sheet_name()), ("한빛도시철도", "이름과 마크"));
+    // This line has the name of its operator.
+    let c = p.session.ui.catalog();
+    assert_eq!(c.routes[c.find("Km").unwrap()].name, "가온골드");
     // The facts for a report have no names of the user's.
     p.click("완료");
     assert_eq!(p.session.ui.sheet_name(), "환경 설정");
