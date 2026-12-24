@@ -37,6 +37,8 @@ pub enum Pane {
     Blind,
     /// A black curtain is always drawn.
     Dark,
+    /// Something brown stands right behind it.
+    Brown,
 }
 /// Centre and size.
 type Field = [f64; 4];
@@ -57,6 +59,10 @@ pub struct Wall {
     /// Recess of the extinguisher and the intercom, by centre.
     pub extinguisher: [f64; 2],
     pub call: [f64; 2],
+    /// The white box of the intercom, where it stands apart from its red sign.
+    pub intercom: Option<[f64; 2]>,
+    /// The sign of the car that takes bicycles, by its centre.
+    pub bicycle: Option<[f64; 2]>,
 }
 /// Seen on 9003, mirrored here so that its door is on the right. The photograph
 /// is older than 2018, when Line 9 got blinds like those of the other
@@ -66,7 +72,7 @@ const NINE: Wall = Wall {
     vents: &[[1.06, 0.18, 0.4, 0.16]],
     hatches: &[[0.14, 0.67, 1.03, 1.2], [-0.87, 1.51, 0.65, 1.05]],
     frames: &[],
-    rail: None, extinguisher: [-0.67, 0.41], call: [0.5, 1.5],
+    rail: None, extinguisher: [-0.67, 0.41], call: [0.5, 1.5], intercom: None, bicycle: None,
 };
 /// Seen on a new train of Line 2 in July 2023, the kind that runs the Sinjeong
 /// branch here (2045 and 2545). Its door stood open, so its window is an
@@ -78,7 +84,7 @@ const SEOUL: Wall = Wall {
     vents: &[],
     hatches: &[[-0.04, 0.45, 0.6, 0.62]],
     frames: &[],
-    rail: Some([-0.6, 0.26, 1.1]), extinguisher: [0.47, 0.47], call: [0.47, 1.5],
+    rail: Some([-0.6, 0.26, 1.1]), extinguisher: [0.47, 0.47], call: [0.47, 1.5], intercom: None, bicycle: None,
 };
 /// Seen on 371006.
 const KORAIL: Wall = Wall {
@@ -86,7 +92,7 @@ const KORAIL: Wall = Wall {
     vents: &[],
     hatches: &[[-0.91, 0.7, 0.6, 1.14], [0.15, 1.21, 0.97, 0.7], [-0.05, 0.46, 0.58, 0.64]],
     frames: &[[-0.93, 1.82, 0.53, 0.37], [0.14, 1.82, 0.53, 0.37]],
-    rail: None, extinguisher: [0.45, 0.48], call: [-0.49, 1.19],
+    rail: None, extinguisher: [0.45, 0.48], call: [-0.49, 1.19], intercom: None, bicycle: None,
 };
 /// Seen on the first batch of the 2000 series.
 const AIRPORT: Wall = Wall {
@@ -94,7 +100,7 @@ const AIRPORT: Wall = Wall {
     vents: &[[-0.4, 2.06, 0.65, 0.09], [-0.4, 0.05, 0.62, 0.07]],
     hatches: &[[-0.82, 1.56, 0.39, 0.75], [-0.18, 1.56, 0.85, 0.75], [-0.82, 0.6, 0.39, 1.], [-0.18, 0.6, 0.85, 1.]],
     frames: &[],
-    rail: None, extinguisher: [-1.24, 0.44], call: [-1.24, 1.55],
+    rail: None, extinguisher: [-1.24, 0.44], call: [-1.24, 1.55], intercom: None, bicycle: None,
 };
 /// Seen on the mock-up of the 150 km/h trains, of which 223 is one, in May 2023.
 /// Its door stood open, so the height of the window is an estimate.
@@ -104,28 +110,39 @@ const NEW_AIRPORT: Wall = Wall {
     vents: &[],
     hatches: &[[-0.68, 1.59, 0.82, 0.68], [0., 1.59, 0.52, 0.68], [-0.8, 0.57, 0.68, 1.08], [-0.1, 0.57, 0.69, 1.08]],
     frames: &[],
-    rail: Some([-1.14, 0.25, 1.18]), extinguisher: [0.46, 0.42], call: [0.42, 1.37],
+    rail: Some([-1.14, 0.25, 1.18]), extinguisher: [0.46, 0.42], call: [0.42, 1.37], intercom: None, bicycle: None,
 };
-/// The older cars of line 5 to 8. On a 5000 the driver walks to a steel door in
-/// the middle with the shut cab behind its pane, and a film of dots covers the
-/// pane on line 7. The rest is taken from the walls between their cars.
+/// Seen on set 736 of line 7, mirrored here like NINE. People hide the lower
+/// half of its door, so the height of the window is an estimate. Lines 6 and 8,
+/// whose cars are related, take it by estimate.
+/// https://transphoto.org/photo/1871209/
+const SEVEN: Wall = Wall {
+    door: 1.01, width: 0.62, window: [1.42, 0.31, 0.7], pane: Pane::Brown, steel: true,
+    vents: &[],
+    hatches: &[[0.08, 0.46, 0.76, 0.49]],
+    frames: &[[-0.42, 1.46, 0.23, 0.33]],
+    rail: None, extinguisher: [-0.81, 0.47], call: [0.48, 1.3], intercom: Some([0.48, 1.72]), bicycle: Some([-0.02, 1.05]),
+};
+/// An older car of line 5, whose driver walks to a steel door in the middle with
+/// the shut cab behind its pane. The rest is taken from the walls between its cars.
 /// https://mediahub.seoul.go.kr/uploads/mediahub/2021/04/fwqeVBYiMOnXtJHuCpXRGoTzNyBsUkod.png
 const MIDDLE: Wall = Wall {
     door: 0., width: 0.72, window: [1.32, 0.34, 0.82], pane: Pane::Blind, steel: true,
     vents: &[],
     hatches: &[[-0.86, 0.5, 0.72, 0.76], [0.98, 0.46, 0.5, 0.6]],
     frames: &[[-0.86, 1.36, 0.53, 0.37], [0.98, 1.36, 0.53, 0.37]],
-    rail: None, extinguisher: [0.56, 0.44], call: [0.56, 1.42],
+    rail: None, extinguisher: [0.56, 0.44], call: [0.56, 1.42], intercom: None, bicycle: None,
 };
 
-/// None on the driverless trains. Only the new K2, K9, Kh and Ke have been seen. The
+/// None on the driverless trains. Only the new K2, K7, K9, Kh and Ke have been seen. The
 /// others take the wall of a related train, which is a guess.
 pub fn wall(f: &TrainSpec) -> Option<Wall> {
     if driverless(&f.code) {
         return None;
     }
     Some(match &*f.code {
-        "K6" | "K7" | "K8" | "Ka" => MIDDLE,
+        "K6" | "K7" | "K8" => SEVEN,
+        "Ka" => MIDDLE,
         "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => KORAIL,
         "Ke" => NEW_AIRPORT,
         "KeX" | "Ko" => AIRPORT,
@@ -133,7 +150,7 @@ pub fn wall(f: &TrainSpec) -> Option<Wall> {
         _ => SEOUL,
     })
 }
-/// The crew door is across from the desk in all four that were seen.
+/// The crew door is across from the desk in all five that were seen.
 fn hand(f: &TrainSpec) -> f64 {
     if korean_eye(f).x > 0. { -1. } else { 1. }
 }
@@ -183,6 +200,7 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     match wall.pane {
         Pane::Blind => m.round(LINING, rgb(0xc6cbc8), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
         Pane::Dark => m.round(RUBBER, rgb(0x14181a), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
+        Pane::Brown => m.round(LINING, rgb(0x5b4c40), &glass, door, b + height, pane_width, pane_height, 0.03, 3.),
     }
     // The handle is on the side nearer the middle of the car.
     let grip = door - k * (wall.width / 2. - 0.07);
@@ -220,6 +238,13 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     m.box_(GEL, RED, [x, y + 0.45, z + 0.004], [0.14, 0.14, 0.004]);
     let [x, y] = [k * wall.call[0], b + wall.call[1]];
     m.sticker(STICKER, PLACARD.call, &at(0.004), x, y, 0.17, 0.243);
+    if let Some([x, y]) = wall.intercom {
+        m.housing(LINING, rgb(0xeeeeea), [k * x, b + y, z + 0.035], [INTERCOM[0], INTERCOM[1], 0.07], 0.012, 'z', 3.);
+        m.box_(RUBBER, rgb(0x3a3230), [k * x, b + y + 0.05, z + 0.071], [0.04, 0.05, 0.003]);
+    }
+    if let Some([x, y]) = wall.bicycle {
+        bicycle_sign(m, k * x, b + y, z);
+    }
     if let Some([from, to, y]) = wall.rail {
         let [from, to, y, out] = [k * from, k * to, b + y, z + 0.055];
         m.tube(RAIL, STEEL, &[[from, y, z], [from, y, out], [to, y, out], [to, y, z]], 0.014, 8., false);
@@ -234,6 +259,37 @@ pub fn cab_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     };
     m.sticker(MONITOR, SCREEN.car_label, &at(0.004), label, b + if f.code == "Ke" { 2.09 } else { 2.16 }, 0.32, 0.09);
     m.sticker(STICKER, PLACARD.staff, &at(-0.006), door, b + 1.84, 0.2, 0.08);
+}
+
+const INTERCOM: UV = [0.2, 0.28];
+const BICYCLE_SIGN: UV = [0.5, 0.5];
+
+/// A white bicycle on a dark plate over a pale plate with a few lines of text.
+fn bicycle_sign(m: &CoachMesh, x: f64, y: f64, z: f64) {
+    let [w, h] = [BICYCLE_SIGN[0] / 2., BICYCLE_SIGN[1] / 2.];
+    let split = y - 0.03;
+    let plate = flat_at(z + 0.004);
+    m.sheet(LINING, rgb(0x4a4850), &plate, x - w, split, x + w, y + h, None);
+    m.sheet(LINING, rgb(0xd9d7d2), &plate, x - w, y - h, x + w, split, None);
+    let white = rgb(0xf2f2ef);
+    let front = z + 0.006;
+    let hub = y + 0.075;
+    for s in SIDES {
+        m.ring(LINING, white, &flat_at(front), x + s * 0.085, hub, 0.1, 0.1, 0.05, 0.01);
+    }
+    // Hubs, pedals, saddle and the head of the fork.
+    let [back, fork, pedal, saddle, head] =
+        [[-0.085, 0.], [0.085, 0.], [-0.012, 0.], [-0.04, 0.072], [0.058, 0.078]];
+    for (a, c) in [(back, pedal), (back, saddle), (pedal, saddle), (pedal, head), (saddle, head), (fork, head)] {
+        let at = |p: UV| [x + p[0], hub + p[1], front];
+        m.rod(LINING, white, at(a), at(c), 0.0045, 4., 0.0045, false);
+    }
+    m.box_(LINING, white, [x - 0.044, hub + 0.084, front], [0.045, 0.01, 0.003]);
+    m.box_(LINING, white, [x + 0.048, hub + 0.09, front], [0.045, 0.01, 0.003]);
+    for (i, length) in [0.3, 0.2, 0.26, 0.34].into_iter().enumerate() {
+        let line = y - 0.075 - i as f64 * 0.04;
+        m.box_(LINING, rgb(0x6d6a6a), [x - w + 0.05 + length / 2., line, z + 0.005], [length, 0.011, 0.002]);
+    }
 }
 
 /// Standing in front of a dark recess, `z` being the face of the wall.
@@ -365,6 +421,8 @@ mod tests {
                 assert!(f.floor + p[1] + p[3] / 2. <= g.ceiling, "{code}: {p:?}");
             }
             parts.extend(v.frames);
+            parts.extend(v.intercom.map(|p| [p[0], p[1], INTERCOM[0], INTERCOM[1]]));
+            parts.extend(v.bicycle.map(|p| [p[0], p[1], BICYCLE_SIGN[0], BICYCLE_SIGN[1]]));
             for (i, a) in parts.iter().enumerate() {
                 for b in &parts[i + 1..] {
                     let apart = (0..2).any(|k| (a[k] - b[k]).abs() >= (a[k + 2] + b[k + 2]) / 2. - 1e-9);
@@ -375,7 +433,7 @@ mod tests {
     }
     #[test]
     fn the_crew_door_is_across_from_the_driver() {
-        for (code, side) in [("K2", 1.), ("K9", -1.), ("Kh", 1.), ("Ke", 1.)] {
+        for (code, side) in [("K2", 1.), ("K7", -1.), ("K9", -1.), ("Kh", 1.), ("Ke", 1.)] {
             assert_eq!(hand(&get_train_spec(code, None)), side, "{code}");
         }
     }
