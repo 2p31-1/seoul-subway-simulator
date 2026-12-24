@@ -1164,7 +1164,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         return;
     }
     if gyeongin_form(&b.course, st).is_some() {
-        return gyeongin_station(b, st, aprons, labels, f);
+        gyeongin_station(b, st, aprons, labels, f);
+        neighbours(b, st, f);
+        return;
     }
     let c = &*b.course;
     let gyeonggang = c.line.code == "Kh";

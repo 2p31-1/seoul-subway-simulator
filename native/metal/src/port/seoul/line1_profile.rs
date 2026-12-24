@@ -119,10 +119,11 @@ pub fn fit_surface_profile(line: &Line, stops: &mut [TrackStop], profile: &mut V
             continue;
         };
         let row = &SECTIONS[k][n];
+        let hoegi = row.code == "123" && super::map::on(&line.code);
         land.push([d, row.ground]);
         s.ground = Some(row.ground);
         s.elevation_source = Some("model".into());
-        profile.iter_mut().rfind(|p| p[0] == d).expect("no level at the station")[1] = row.rail;
+        profile.iter_mut().rfind(|p| p[0] == d).expect("no level at the station")[1] = if hoegi { super::map::l1::HOEGI } else { row.rail };
         let Some(&Some((other, m))) = at.get(i + 1) else { continue };
         if other != k || m.abs_diff(n) != 1 {
             continue;

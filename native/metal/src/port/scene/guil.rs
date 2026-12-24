@@ -475,7 +475,8 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 }
             }
         }
-        if i != 1. && g.active != i {
+        // On the shared map station.rs has the doors of both outer platforms.
+        if i != 1. && g.active != i && !labels.both() {
             station_doors(
                 b,
                 labels,
