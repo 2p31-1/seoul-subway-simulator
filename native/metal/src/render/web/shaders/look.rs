@@ -59,17 +59,17 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
+        "floor-mirror-v2" => Source {
+            // 더하는 빛은 그대로이고, 등이 비친 만큼을 알파에 남긴다(`material.rs`의 `sheen`).
+            fragment: swap(&source.fragment, "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);", "vMirrorSize.w*2.6,1.4),lit.x*lit.y);").into(),
+            ..source
+        },
         "seoul-terrain" => Source { fragment: ground(&source.fragment).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
         "Street paving" | "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
-        "floor-mirror-v2" => Source {
-            // 더하는 빛은 그대로이고, 등이 비친 만큼을 알파에 남긴다(`material.rs`의 `sheen`).
-            fragment: swap(&source.fragment, "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);", "vMirrorSize.w*2.6,1.4),lit.x*lit.y);").into(),
-            ..source
-        },
         _ => source,
     }
 }
