@@ -10,6 +10,7 @@ use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::nine_loop::loop_roads;
+use super::stations::neighbour::neighbour_roads;
 use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
@@ -144,6 +145,10 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     // between the points and the platforms.
     let loops = loop_roads(c, d);
     rails.extend(&loops);
+    // The roads of other lines on the shared map.
+    if crate::seoul::map::on(&c.line.code) {
+        rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
+    }
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
     let train = &c.line.train;
