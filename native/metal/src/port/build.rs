@@ -1,5 +1,5 @@
 //! Packs the map around the lines into the program. The files of
-//! `public/data` are gzipped JSON, whose reading would take most of the
+//! `native/assets/data` are gzipped JSON, whose reading would take most of the
 //! loading time. `seoul/pack.rs` is the reader and describes each layout.
 use std::io::Read;
 use std::path::Path;
@@ -17,7 +17,7 @@ fn main() {
     write("power.pack", power(&source("power")));
 }
 fn source(name: &str) -> Vec<u8> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../../public/data/seoul-{name}.bin"));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../assets/data/seoul-{name}.bin"));
     println!("cargo:rerun-if-changed={}", path.display());
     let file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut out = vec![];

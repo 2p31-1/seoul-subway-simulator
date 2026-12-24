@@ -1,4 +1,4 @@
-import data from '../seoul/bus-stops.json' with {type:'json'}
+import data from '../../native/metal/src/port/data/bus-stops.json' with {type:'json'}
 
 export type BusStop={
   id:string

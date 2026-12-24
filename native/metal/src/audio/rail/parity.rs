@@ -1,11 +1,15 @@
 //! Replays scripts/audio-parity.mjs: the web mixer and this port receive the
 //! same frames and events at the same block and must give the same samples.
-//! AUDIO_WAV_DIR=dir also keeps both results as WAV files for listening.
+//! What the web mixer gave is recorded in rail/web. `PORT_WEB=run` runs it in
+//! place of the records and `PORT_WEB=record` writes them again; both need
+//! Node.js. AUDIO_WAV_DIR=dir also keeps the results as WAV files for
+//! listening, those of the web only when it runs.
 use super::*;
 use crate::audio::sound::wav;
 use serde_json::Value;
 use std::{
     fs,
+    io::{Read, Write},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -16,8 +20,107 @@ fn number(v: &Value) -> f64 {
     v.as_f64().unwrap()
 }
 
-/// Run the web side. Without names it renders every scenario.
-pub(in crate::audio) fn web_output(tag: &str, scenarios: &[&str]) -> PathBuf {
+/// A stereo rendering, whole or as much as a record keeps of it.
+pub(in crate::audio) struct Heard {
+    length: usize,
+    /// Every how many samples are kept. Odd, so that both channels are.
+    step: usize,
+    samples: Vec<f32>,
+    /// Energy in each half second: 24 bands of the left channel, then both
+    /// channels unfiltered.
+    energy: Vec<[f64; 25]>,
+}
+
+const PART: usize = 24000;
+const STEP: usize = 97;
+/// Samples of a record are kept in ten millionths.
+const FINE: f64 = 1e7;
+
+impl Heard {
+    fn new(stereo: &[f32], step: usize) -> Self {
+        Self {
+            length: stereo.len(),
+            step,
+            samples: stereo.iter().step_by(step).copied().collect(),
+            energy: energy(stereo),
+        }
+    }
+    pub(in crate::audio) fn len(&self) -> usize {
+        self.length
+    }
+    /// Largest sample difference, largest band difference in dB and web RMS.
+    /// Without its end `native` is compared up to the last whole half second.
+    pub(in crate::audio) fn compare(&self, native: &[f32]) -> (f64, f64, f64) {
+        assert!(native.len() <= self.length);
+        let pairs = self.samples.iter().zip(native.iter().step_by(self.step));
+        let peak = pairs.map(|(a, b)| f64::from(a - b).abs()).fold(0., f64::max);
+        let whole = native.len() == self.length;
+        let parts = if whole { self.energy.len() } else { native.len() / 2 / PART };
+        let frames = if whole { native.len() / 2 } else { parts * PART };
+        let ours = energy(native);
+        let rms = |of: &[[f64; 25]], band: usize, n: usize| {
+            f64::sqrt(of[..parts].iter().map(|e| e[band]).sum::<f64>() / n as f64)
+        };
+        let decibels = |of, band| 20. * rms(of, band, frames).max(1e-9).log10();
+        let bands = (0..24).map(|b| (decibels(&self.energy, b) - decibels(&ours, b)).abs());
+        (peak, bands.fold(0., f64::max), rms(&self.energy, 24, frames * 2))
+    }
+    fn record(&self) -> Value {
+        let samples = self.samples.iter().map(|&x| (f64::from(x) * FINE).round() as i64);
+        let energy = self.energy.iter().map(|e| e.to_vec());
+        serde_json::json!({
+            "length": self.length,
+            "samples": samples.collect::<Vec<_>>(),
+            "energy": energy.collect::<Vec<_>>(),
+        })
+    }
+    fn recorded(v: &Value) -> Self {
+        let samples = v["samples"].as_array().unwrap().iter();
+        let energy = v["energy"].as_array().unwrap().iter();
+        Self {
+            length: v["length"].as_u64().unwrap() as usize,
+            step: STEP,
+            samples: samples.map(|x| (number(x) / FINE) as f32).collect(),
+            energy: energy.map(|e| std::array::from_fn(|i| number(&e[i]))).collect(),
+        }
+    }
+}
+
+/// What the web mixer gave for a scenario and the messages it was given.
+pub(in crate::audio) struct Reference {
+    pub name: String,
+    run: Value,
+    pub heard: Heard,
+    /// Every sample, when the web mixer has just run.
+    all: Option<Vec<f32>>,
+}
+
+/// The web side of these scenarios, or of all without names.
+pub(in crate::audio) fn web_output(tag: &str, scenarios: &[&str]) -> Vec<Reference> {
+    let records = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/audio/rail/web");
+    let mode = std::env::var("PORT_WEB").unwrap_or_default();
+    assert!(["", "run", "record"].contains(&mode.as_str()), "PORT_WEB={mode}");
+    let index = |dir: &Path| -> Vec<String> {
+        serde_json::from_slice(&fs::read(dir.join("index.json")).unwrap()).unwrap()
+    };
+    // Nothing may be recorded yet while the web mixer is still here.
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public/audio/rail.js");
+    if mode.is_empty() && (records.join("index.json").exists() || !web.exists()) {
+        let names = if scenarios.is_empty() {
+            index(&records)
+        } else {
+            scenarios.iter().map(|&s| s.to_owned()).collect()
+        };
+        let read = |name: String| {
+            let file = fs::File::open(records.join(format!("{name}.bin"))).unwrap();
+            let mut text = String::new();
+            flate2::read::DeflateDecoder::new(file).read_to_string(&mut text).unwrap();
+            let mut kept: Value = serde_json::from_str(&text).unwrap();
+            let heard = Heard::recorded(&kept["heard"]);
+            Reference { name, run: kept["run"].take(), heard, all: None }
+        };
+        return names.into_iter().map(read).collect();
+    }
     let dir = std::env::temp_dir().join(format!("seoul-audio-{tag}-{}", std::process::id()));
     let status = Command::new("node")
         .arg("scripts/audio-parity.mjs")
@@ -27,7 +130,28 @@ pub(in crate::audio) fn web_output(tag: &str, scenarios: &[&str]) -> PathBuf {
         .status()
         .expect("Node.js runs the web mixer");
     assert!(status.success());
-    dir
+    let names = index(&dir);
+    // Those of a few scenarios are among all of them.
+    let record = mode == "record" && scenarios.is_empty();
+    if record {
+        fs::create_dir_all(&records).unwrap();
+        fs::write(records.join("index.json"), serde_json::to_string(&names).unwrap()).unwrap();
+    }
+    let read = |name: String| {
+        let all = floats(&fs::read(dir.join(format!("{name}.f32"))).unwrap());
+        let run: Value = serde_json::from_slice(&fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+        if record {
+            let kept = serde_json::json!({"run": run, "heard": Heard::new(&all, STEP).record()});
+            let file = fs::File::create(records.join(format!("{name}.bin"))).unwrap();
+            let mut pack = flate2::write::DeflateEncoder::new(file, flate2::Compression::best());
+            pack.write_all(kept.to_string().as_bytes()).unwrap();
+            pack.finish().unwrap();
+        }
+        Reference { name, run, heard: Heard::new(&all, 1), all: Some(all) }
+    };
+    let found = names.into_iter().map(read).collect();
+    fs::remove_dir_all(dir).unwrap();
+    found
 }
 
 fn replay(run: &Value, frames: usize) -> Vec<f32> {
@@ -59,29 +183,26 @@ fn replay(run: &Value, frames: usize) -> Vec<f32> {
     stereo
 }
 
-fn rms(x: impl Iterator<Item = f64>) -> f64 {
-    let (n, sum) = x.fold((0., 0.), |(n, sum), x| (n + 1., sum + x * x));
-    f64::sqrt(sum / n)
-}
-
-// Level in dB of 24 logarithmic bands from 50 Hz to 12 kHz, left channel.
-fn spectrum(stereo: &[f32]) -> Vec<f64> {
-    (0..24)
-        .map(|band| {
-            let hz = 50. * 240_f64.powf(f64::from(band) / 23.);
-            let mut mode = [0.; 4];
-            let w = TAU * hz / HZ;
-            let alpha = w.sin() / 8.;
-            let filtered = stereo.iter().step_by(2).map(|&x| {
-                let y = (alpha * (f64::from(x) - mode[1]) + 2. * w.cos() * mode[2]
-                    - (1. - alpha) * mode[3])
-                    / (1. + alpha);
-                mode = [f64::from(x), mode[0], y, mode[2]];
-                y
-            });
-            20. * rms(filtered).max(1e-9).log10()
-        })
-        .collect()
+/// See `Heard::energy`. The bands are logarithmic, from 50 Hz to 12 kHz.
+fn energy(stereo: &[f32]) -> Vec<[f64; 25]> {
+    let mut found = vec![[0.; 25]; (stereo.len() / 2).div_ceil(PART)];
+    for band in 0..24 {
+        let hz = 50. * 240_f64.powf(band as f64 / 23.);
+        let mut mode = [0.; 4];
+        let w = TAU * hz / HZ;
+        let alpha = w.sin() / 8.;
+        for (i, &x) in stereo.iter().step_by(2).enumerate() {
+            let y = (alpha * (f64::from(x) - mode[1]) + 2. * w.cos() * mode[2]
+                - (1. - alpha) * mode[3])
+                / (1. + alpha);
+            mode = [f64::from(x), mode[0], y, mode[2]];
+            found[i / PART][band] += y * y;
+        }
+    }
+    for (i, &x) in stereo.iter().enumerate() {
+        found[i / 2 / PART][24] += f64::from(x) * f64::from(x);
+    }
+    found
 }
 
 /// The web mixer's output for messages recorded elsewhere, each with the
@@ -105,56 +226,60 @@ pub(in crate::audio) fn web_replay(commands: &[Value], frames: usize) -> Vec<f32
     out
 }
 
-pub(in crate::audio) fn floats(bytes: &[u8]) -> Vec<f32> {
+fn floats(bytes: &[u8]) -> Vec<f32> {
     let words = bytes.as_chunks::<4>().0.iter();
     words.map(|b| f32::from_le_bytes(*b)).collect()
 }
 
-/// Largest sample difference, largest band difference in dB and web RMS.
+#[cfg(feature = "web-oracle")]
 pub(in crate::audio) fn compare(web: &[f32], native: &[f32]) -> (f64, f64, f64) {
     assert_eq!(web.len(), native.len());
-    let pairs = web.iter().zip(native);
-    let peak = pairs.map(|(a, b)| f64::from(a - b).abs());
-    let bands = spectrum(web)
-        .into_iter()
-        .zip(spectrum(native))
-        .map(|(a, b)| (a - b).abs());
-    (
-        peak.fold(0., f64::max),
-        bands.fold(0., f64::max),
-        rms(web.iter().map(|&x| f64::from(x))),
-    )
+    Heard::new(web, 1).compare(native)
+}
+
+/// The kept samples and bands must be enough to notice a small change.
+#[test]
+fn a_record_notices_a_changed_sound() {
+    let tone = |gain: f64, hz: f64| -> Vec<f32> {
+        let at = |i: usize| (gain * f64::sin(TAU * hz * i as f64 / HZ)) as f32;
+        (0..PART * 3).flat_map(|i| [at(i), at(i)]).collect()
+    };
+    let web = tone(0.1, 440.);
+    let kept = Heard::recorded(&Heard::new(&web, STEP).record());
+    let (peak, bands, level) = kept.compare(&web);
+    assert!(peak < 1e-7 && bands < 1e-9 && (level - 0.1 / f64::sqrt(2.)).abs() < 1e-4);
+    let (peak, bands, _) = kept.compare(&web[..PART * 5]);
+    assert!(peak < 1e-7 && bands < 1e-9);
+    // A hundredth louder, and a hundredth of a hertz higher.
+    assert!(kept.compare(&tone(0.101, 440.)).1 > 0.01);
+    assert!(kept.compare(&tone(0.1, 440.01)).0 > 3e-5);
 }
 
 #[test]
 fn native_mixer_matches_the_web_mixer_sample_by_sample() {
-    let dir = web_output("mixer", &[]);
-    let read = |name: &str| fs::read(dir.join(name)).unwrap();
-    let json = |name: &str| serde_json::from_slice::<Value>(&read(name)).unwrap();
     let keep = std::env::var_os("AUDIO_WAV_DIR");
     let mut failed = Vec::new();
-    let list = json("index.json");
-    assert!(list.as_array().unwrap().len() > 45);
-    for name in list.as_array().unwrap() {
-        let name = name.as_str().unwrap();
-        let web = floats(&read(&format!("{name}.f32")));
-        let native = replay(&json(&format!("{name}.json")), web.len() / 2);
-        let (peak, bands, level) = compare(&web, &native);
+    let list = web_output("mixer", &[]);
+    assert!(list.len() > 45);
+    for Reference { name, run, heard, all } in &list {
+        let native = replay(run, heard.len() / 2);
+        let (peak, bands, level) = heard.compare(&native);
         println!(
             "{name:20} web {:6.2} dBFS  max |delta| {peak:.2e}  worst band {bands:.4} dB",
             20. * level.log10()
         );
         if let Some(keep) = &keep {
             let keep = Path::new(keep);
-            fs::write(keep.join(format!("{name}-web.wav")), wav(&web)).unwrap();
+            if let Some(web) = all {
+                fs::write(keep.join(format!("{name}-web.wav")), wav(web)).unwrap();
+            }
             fs::write(keep.join(format!("{name}-metal.wav")), wav(&native)).unwrap();
         }
         assert!(level > 0.003, "{name} is silent");
         // One 16-bit step is 3e-5.
         if peak > 3e-5 || bands > 0.01 {
-            failed.push(name.to_owned());
+            failed.push(name);
         }
     }
-    fs::remove_dir_all(&dir).unwrap();
     assert!(failed.is_empty(), "{failed:?}");
 }

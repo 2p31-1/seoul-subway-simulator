@@ -1,8 +1,8 @@
 // 웹의 실제 역 형상 위를 걷고 난 기록을 남긴다. 앱이 같은 조작으로 같은 자리에 닿는지 본다.
 //   PORT_MATH_WASM=<seoul_math.wasm> node scripts/seoul/walk-trace.mjs K2 한양대,뚝섬 > walk.json
 //   cargo run --release -p seoul-port --features oracle --example walk -- walk.json
-import entrances from '../../src/seoul/subway-entrances.json' with {type:'json'}
-import db from '../../public/data/seoul.json' with {type:'json'}
+import entrances from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure} from '../../src/seoul/network.ts'
 import {run} from './walk-host.mjs'
 

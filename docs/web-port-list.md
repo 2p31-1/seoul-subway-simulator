@@ -5,6 +5,8 @@
 | 빌드 | 달라진 것 | 앱의 파일 | 웹판의 파일 |
 |---|---|---|---|
 | 45 | 차 안에 66·112 Hz 차체 공진을 더하고, 정차 중 험을 50 Hz 배음에서 60 Hz 전원과 송풍기의 배음으로 바꿈. 0.8을 넘는 출력은 자르지 않고 눌러 줌(`audio/engine.rs`의 `bend`)([근거](seoul-audio.md#차체의-저음과-보조-전원의-험)) | `native/metal/src/audio/rail/body.rs`, `audio/rail.rs` | `public/audio/rail.js`(`RailMixer`의 `traction`) |
+| 45 | 노선, 지형, 위성, 재질, 소리 자료를 `native/assets`로 옮김. 내용은 44회차와 같고 `public/`에는 링크를 남김 | `native/assets` | `public/data`, `public/materials`, `public/art`, `public/licenses`, `public/audio/field.wav` |
+| 45 | 코드가 읽는 JSON을 앱 쪽으로 옮김. 내용은 44회차와 같음 | `native/metal/src/port/data/*.json`, `native/metal/src/ui/native/report.json` | `src/seoul/*.json`, `src/train/transfer-doors.json`, `src/report.json` |
 | 45 | 금천구청~광명 선로를 절대좌표 지도 하나로 옮기고, 광명셔틀이 서는 10량 승강장을 역의 실제 길이로 놓음. 4량 정차 위치([설명](rail-map.md)) | `native/metal/src/port/seoul/rail_map.rs`, `scene/mapped_roads.rs` | `feature/web`에 이미 있음(`src/seoul/rail-map.ts`, `src/scene/mapped-roads.ts`) |
 | 45 | 문제 신고의 공개 안내를 단추 아래에서 단추 안으로 옮기고, 안내가 가린 채 누르면 먼저 다 보이게 올림 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `covered` | `src/seoul/main.ts`, `src/seoul/style.css`의 `#report` |
 | 45 | FPS 표시(F3)에는 fps만 두고, 앱 버전·노선·위치와 성능 수치는 따로 켜는 디버그 모드(Shift+F3, 설정의 '개발자' 칸)에 적음 | `ui/native/sheet/settings.rs`, `ui/native/desk/mod.rs`의 `debug`, `play/lib.rs`, `port/game.rs`, `sim/native.rs` | `src/ui.ts`의 `Preferences`, `src/game.ts`의 F3, `src/hud.ts`, `src/seoul/main.ts` |
@@ -47,3 +49,12 @@
 | 46 | 법랑 판, 돌판, 광고판에 비친 등이 타일처럼 조각나지 않고 길게 이어짐. 신도림역(2호선) 바닥 색을 사진에서 다시 읽음. 바닥에 비친 등을 밝게 | `render/web/shaders/gloss.wgsl`의 `tiled`, `port/polish.rs`, `port/scene/station_survey.rs` | `src/scene/post.ts`, `src/seoul/station-survey.json` |
 | 46 | 3·4호선 지하 역 안전문에 발빠짐 주의 표와 드문드문 빛나는 광고, 노선도. 7·8호선 지하 역(부천·인천·별내 구간 빼고)에도 드문 광고를 넣고 바닥의 노선색 줄을 없앰. 교대(3호선)의 자주색 띠를 넣고 명동의 붉은 띠를 자주색 법랑으로 | `port/scene/stations/metro_doors.rs`, `line2_finish.rs`의 `door_lining`, `platform_form.rs`의 `coping` | `src/scene/openStation.ts`, `src/scene/station.ts` |
 | 46 | 가상 광고를 네 가지에서 열 가지로 늘리고 역마다 네 가지를 골라 씀 | `port/scene/campaigns.rs`, `signs.rs` | `src/scene/koreanSigns.ts`, `src/scene/signs.ts` |
+
+## 웹판(`feature/web`)의 알려진 문제
+
+갈라질 때의 웹판(d3df1d5f6)을 검사해서 나온 것이다. 따로 적지 않은 것은 앱에서도 같은지 보지 않았다.
+
+- **막힌 출구**: 합정 2번, 천호 10번(5호선 두 계통 모두), 숭실대입구 1번, 노량진 8번(9호선)은 `audit-walk`에서 출구 입구에 걸린다. 앱의 45 빌드에서는 다섯 곳 모두 지나간다. 그 밖에 걷기 실패가 더 있으며, 이 가운데 34건은 전부터 있던 것인지 가리지 못했다.
+- **풍무역 계단**: 고촌 방면 승강장에서 계단 끝까지 10.5 m를 남기고 멈춘다. 천장 살이 승강장이 아니라 계단 구멍 위에 깔리기 때문으로 보인다(`src/scene/stations/fitout.ts`).
+- **광명셔틀의 옆 선로**: `audit-envelope --stations K1G`에서 걸림 1,141건, `jump` 2건이 나온다. 운전하는 선로에는 걸림이 없다. 대부분 광명역 가까이에서 여러 선로의 침목이 겹치는 자리이고, 터널 안에서는 갈라지는 선로에 벽 설비가 최대 1.6 m 들어온다. K1D와 K1S는 0건이다. 앱에서는 45 빌드에서 이 구내를 새로 만들었다.
+- **가평 터널 앞 다리**: 다리가 끝나는 곳에서 난간이 끊겨 있다.

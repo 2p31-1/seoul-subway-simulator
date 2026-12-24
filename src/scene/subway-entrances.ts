@@ -4,7 +4,7 @@ import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
-import entries from '../seoul/subway-entrances.json' with {type:'json'}
+import entries from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
 // services using the platforms below it. See docs/seoul-subway-entrances.md.

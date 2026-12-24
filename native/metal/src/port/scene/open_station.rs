@@ -801,7 +801,7 @@ pub fn station_doors(
 #[derive(serde::Deserialize)]
 struct Glazing(f64, f64, f64, String, String);
 static SIDE_WINDOWS: std::sync::LazyLock<HashMap<String, Glazing>> = std::sync::LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../../../src/seoul/station-glazing.json")).unwrap()
+    serde_json::from_str(include_str!("../data/station-glazing.json")).unwrap()
 });
 
 fn u_line_wall(route: &str, id: &str) -> bool {

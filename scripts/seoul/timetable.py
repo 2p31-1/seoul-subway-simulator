@@ -3,9 +3,9 @@ from pathlib import Path
 from collections import defaultdict,Counter
 import gzip,json,sys
 
-routes=json.load(open('public/data/seoul.json'))
+routes=json.load(open('native/assets/data/seoul.json'))
 source=Path(sys.argv[1])
-folder=Path('public/data/service')
+folder=Path('native/assets/data/service')
 folder.mkdir(exist_ok=True)
 alias={'서울':'서울역','지하서울역':'서울역','지하청량리':'청량리'}
 lines=dict(zip('I1 I2 K SU A G KK S'.split(),'abcdefhi'))

@@ -1,5 +1,5 @@
 //! Telling of a problem on GitHub, in the browser of the player. The address
-//! and the words are those of the web page: src/report.json, and
+//! and the words are those of the web page: report.json, and
 //! src/report.ts makes the same text.
 use crate::touch::trip::View;
 use serde::Deserialize;
@@ -22,7 +22,7 @@ pub struct Words {
     fields: HashMap<String, String>,
     views: HashMap<String, String>,
 }
-static FILE: LazyLock<File> = LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/report.json")).expect("the file is part of the program"));
+static FILE: LazyLock<File> = LazyLock::new(|| serde_json::from_str(include_str!("report.json")).expect("the file is part of the program"));
 
 pub fn words() -> &'static Words {
     &FILE.ko
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn same_address_as_the_web() {
         let facts = Facts { line: "3호선 & #1".into(), bound: "오금행".into(), station: "옥수 → 압구정".into(), view: words().view(View::Free).into(), sound: "100% '가' (나)\n+?=/😀".into(), ..Facts::default() };
-        assert_eq!(facts.address(), include_str!("../../../../../tests/report-address.txt").trim_end());
+        assert_eq!(facts.address(), include_str!("report-address.txt").trim_end());
         let long = Facts { sound: "가".repeat(5000), ..facts };
         assert!(long.address().len() < 6000);
     }

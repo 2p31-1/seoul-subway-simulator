@@ -104,7 +104,7 @@ def main(directory):
             runs.extend(r for r in convert(book) if r)
     print(len(runs), Counter(r['type'] for r in runs))
     lines = [json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in runs]
-    Path('src/seoul/intercity-data.json').write_text('[\n' + ',\n'.join(lines) + '\n]\n', encoding='utf8')
+    Path('native/metal/src/port/data/intercity-data.json').write_text('[\n' + ',\n'.join(lines) + '\n]\n', encoding='utf8')
 
 
 if __name__ == '__main__':

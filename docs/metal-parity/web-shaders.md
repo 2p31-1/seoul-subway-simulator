@@ -1,10 +1,10 @@
 # 웹 셰이더 번역
 
-Metal판은 웹의 GLSL을 WGSL로 자동 번역해 쓴다. three.js의 기본 재질, `onBeforeCompile`로 고친 재질, `ShaderMaterial`, 환경맵 필터, 후처리가 모두 대상이다. 손으로 옮긴 사본이 없으므로 웹 셰이더가 바뀌면 다시 빌드하기만 하면 된다.
+Metal판은 웹의 GLSL을 WGSL로 자동 번역해 쓴다. three.js의 기본 재질, `onBeforeCompile`로 고친 재질, `ShaderMaterial`, 환경맵 필터, 후처리가 모두 대상이다. 빌드에 Node.js는 필요 없다. 원문은 저장소에 자료로 들어 있다.
 
 ## 흐름
 
-1. 빌드 때 `native/metal/scripts/web-shaders.mjs`가 설치된 three.js와 `src/scene/post.ts`에서 GLSL 원문, `ShaderChunk`, DFG 표를 JSON으로 뽑는다.
+1. 원문은 `native/metal/src/render/web/shaders/`에 둔다. `three.json`은 three.js r185의 기본 재질과 `ShaderChunk`, 환경맵 필터, DFG 표이고 `glsl/`은 후처리, 구름·비, 젖은 땅의 GLSL이다. 화면을 바꾸려면 `glsl/`의 파일을 고친다.
 2. 고친 재질의 원문은 [장면 묶음](scn-format.md)의 `program` 레코드로 온다.
 3. `render/web/shaders/program.rs`가 `WebGLProgram`과 같은 규칙으로 `#define`, 조명 개수, `#include`, 반복문 펼치기를 적용한다.
 4. `render/web/shaders/glsl.rs`가 최종 GLSL을 옮긴다.

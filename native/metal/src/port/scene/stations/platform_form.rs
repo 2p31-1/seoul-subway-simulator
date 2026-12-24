@@ -575,7 +575,7 @@ struct Row<'a> {
 }
 // Several rows may describe one station. Later ones add to it.
 static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
-    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/platform-form.json")).unwrap();
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/platform-form.json")).unwrap();
     let hex = |s: Option<&str>| s.map(|s| u32::from_str_radix(&s[1..], 16).unwrap());
     let mut forms = HashMap::<_, Form>::new();
     for r in rows {

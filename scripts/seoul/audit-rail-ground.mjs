@@ -6,7 +6,7 @@
 import {readFileSync,readdirSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {spawnSync} from 'node:child_process'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {decodeCover} from '../../src/seoul/cover.ts'
 import {departure,routes} from '../../src/seoul/network.ts'
@@ -37,7 +37,7 @@ import {yongsanNorthAxes,yongsanNorthYard} from '../../src/scene/yongsan-north-y
 const args=process.argv.slice(2)
 const keys=args.filter(k=>!k.startsWith('--'))
 const selected=key=>!keys.length||keys.includes(key)
-const bytes=name=>gunzipSync(readFileSync(new URL('../../public/data/seoul-'+name+'.bin',import.meta.url)))
+const bytes=name=>gunzipSync(readFileSync(new URL('../../native/assets/data/seoul-'+name+'.bin',import.meta.url)))
 const [source]=JSON.parse(bytes('streets')),yards=JSON.parse(bytes('yards'))
 const raster=JSON.parse(bytes('dem')),cover=decodeCover(Uint8Array.from(bytes('cover')).buffer)
 const round=x=>Math.round(x*100)/100
@@ -94,7 +94,7 @@ function* journeys(){
     yield {key,dir,start}
   }
   if(!args.includes('--express'))return
-  const directory=new URL('../../public/data/service/',import.meta.url),seen=new Set()
+  const directory=new URL('../../native/assets/data/service/',import.meta.url),seen=new Set()
   for(const file of readdirSync(directory).filter(f=>f.endsWith('.bin')).sort()){
     const runs=JSON.parse(gunzipSync(readFileSync(new URL(file,directory))))
     for(const run of runs){

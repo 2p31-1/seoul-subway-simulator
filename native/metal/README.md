@@ -4,10 +4,9 @@ macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리�
 
 ## 시작하기
 
-저장소 루트에서 실행합니다. Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음, TypeScript를 직접 읽을 수 있는 Node.js 22.18 이상과 저장소의 npm 의존성이 필요합니다. Cargo 의존성은 최초 빌드 때 내려받습니다.
+저장소 루트에서 실행합니다. Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음이 필요합니다. Cargo 의존성은 최초 빌드 때 내려받습니다.
 
 ```sh
-npm ci
 ./native/metal/scripts/run.sh
 ```
 
@@ -160,7 +159,7 @@ cd native/metal
 
 ## 데이터와 구현 범위
 
-- 실행 중 [`public/`](../../public)의 노선·지형·건물 자료, 재질 사진, 차량 그림을 읽습니다. `SEOUL_DATA`를 설정하면 그 폴더를 `public/data` 대신 사용합니다. 앱 번들에서는 `Contents/Resources/`를 읽습니다. [자료 출처와 라이선스](../../public/licenses/seoul.md)를 참조하세요.
+- 실행 중 [`native/assets/`](../assets)의 노선·지형·건물 자료, 재질 사진, 차량 그림을 읽습니다. `SEOUL_DATA`를 설정하면 그 폴더를 `native/assets/data` 대신 사용합니다. 앱 번들에서는 `Contents/Resources/`를 읽습니다. [자료 출처와 라이선스](../../native/assets/licenses/seoul.md)를 참조하세요.
 - 주행 물리와 운행 규칙은 웹판의 계산을 옮긴 [seoul-port](src/port)에 있습니다. 같은 조작에서 웹판과 비트까지 같은 상태가 나오는지 시험합니다.
 - 운전 범위는 한 편성의 직접 운전, 승객 모드, 다음 정차역까지의 ATO입니다. 신호와 기기 표시는 게임용 모사입니다.
 - 건물 입면, 역 구조물 치수, 교각·가선·신호 위치에는 추정이 포함됩니다. 역이나 터널 입구에서 지형과 구조물이 겹치거나 외부 카메라가 구조물을 통과할 수 있습니다.

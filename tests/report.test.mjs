@@ -12,7 +12,7 @@ test('the app writes the same address',()=>{
   // native/metal/src/ui/native/report.rs has the same facts.
   const facts={line:'3호선 & #1',bound:'오금행',station:'옥수 → 압구정',view:words.ko.views.free,sound:"100% '가' (나)\n+?=/😀"}
   const address=reportAddress(words.ko,facts)
-  assert.equal(address,readFileSync(new URL('report-address.txt',import.meta.url),'utf8').trimEnd())
+  assert.equal(address,readFileSync(new URL('../native/metal/src/ui/native/report-address.txt',import.meta.url),'utf8').trimEnd())
   const {page,title,body}=read(address)
   assert.equal(page,'https://github.com/2p31-1/seoul-subway-simulator/issues/new')
   assert.equal(title,'문제 신고: 3호선 & #1 오금행')

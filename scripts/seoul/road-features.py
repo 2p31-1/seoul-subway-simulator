@@ -13,7 +13,7 @@ from pathlib import Path
 
 import osmium
 
-roads = json.loads(gzip.decompress(Path('public/data/seoul-streets.bin').read_bytes()))[0]
+roads = json.loads(gzip.decompress(Path('native/assets/data/seoul-streets.bin').read_bytes()))[0]
 # Reject markings which belong only to footpaths, private drives, flyovers
 # or tunnel ways absent from the street model. Keys match roads.py.
 allowed = {'motorway','trunk','primary','secondary','tertiary','residential','unclassified'}
@@ -114,4 +114,4 @@ records.extend(r for _,r in nearest.values())
 records.sort()
 print(Counter(r[1] for r in records), 'nodes', len({r[3] for r in records}))
 payload=json.dumps(records,separators=(',',':')).encode()
-Path('public/data/seoul-road-features.bin').write_bytes(gzip.compress(payload,mtime=0))
+Path('native/assets/data/seoul-road-features.bin').write_bytes(gzip.compress(payload,mtime=0))

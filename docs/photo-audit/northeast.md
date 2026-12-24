@@ -9,7 +9,7 @@
 
 ## 읽는 법
 
-[정차 목록](../../public/data/seoul.json) 기준 `Kc` 53, `KcS` 22, `KcN` 3, `KcD` 2, `Kf` 24, `KfG` 22. 경의중앙 58역과 경춘 25역을 **83행**으로 나눴다. 기존 78행에서 합쳤던 청량리~망우는 노선별로 기록한다. 가좌와 상봉은 다른 승강장도 따로 보았다. 같은 역의 다른 계통·반대 방향까지 확인했다는 뜻은 아니다.
+[정차 목록](../../native/assets/data/seoul.json) 기준 `Kc` 53, `KcS` 22, `KcN` 3, `KcD` 2, `Kf` 24, `KfG` 22. 경의중앙 58역과 경춘 25역을 **83행**으로 나눴다. 기존 78행에서 합쳤던 청량리~망우는 노선별로 기록한다. 가좌와 상봉은 다른 승강장도 따로 보았다. 같은 역의 다른 계통·반대 방향까지 확인했다는 뜻은 아니다.
 
 ```sh
 ~/Applications/SeoulMetal.app/Contents/MacOS/seoul-metal --route Kc --station 운길산 --offset 576 --view front --time 12:00 --hide-hud --capture "$TMPDIR/ungilsan.png"

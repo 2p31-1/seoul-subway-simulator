@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {doorFinish,finishKeys as names,finishPitch,lintel,platformFinish,secondPhase} from '../../../../src/scene/platform-finish.ts'
 import {network,surfaces} from '../../fixture.mjs'
-import rows from '../../../../src/seoul/platform-finish.json' with {type:'json'}
+import rows from '../../../../native/metal/src/port/data/platform-finish.json' with {type:'json'}
 
 const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','floor','inlay','seats','seatsBack','ledge','doors','row','through','capital','slab','stools','ceiling','vending','hoops','bandHeight','collar','plinth']
 export default {

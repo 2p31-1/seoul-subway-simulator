@@ -620,7 +620,7 @@ mod tests {
     impl Phone {
         fn new(web: bool) -> Self {
             let options = serde_json::json!({
-                "resources": concat!(env!("CARGO_MANIFEST_DIR"), "/../../public"),
+                "resources": concat!(env!("CARGO_MANIFEST_DIR"), "/../assets"),
                 "query": "route=K3&station=옥수&dir=1",
                 "width": 603, "height": 1311, "scale": 1.5,
                 "insets": [59., 0., 34., 0.], "silent": true, "web": web,

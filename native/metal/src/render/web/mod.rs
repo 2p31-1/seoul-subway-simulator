@@ -6,7 +6,7 @@ use std::path::PathBuf;
 fn public() -> Result<PathBuf, String> {
     let data = crate::data_path("");
     let found = data.ancestors().find(|d| d.join("materials").is_dir());
-    Ok(found.ok_or("public/materials 폴더를 찾을 수 없습니다.")?.to_path_buf())
+    Ok(found.ok_or("native/assets/materials 폴더를 찾을 수 없습니다.")?.to_path_buf())
 }
 
 /// 웹 장면 묶음 전용 옵션이면 실행하고 결과를 돌려준다. 쓰는 법은 [`tool::command`]에 있다.

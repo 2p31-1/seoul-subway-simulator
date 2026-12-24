@@ -59,7 +59,7 @@ impl Drawing {
 
 #[derive(Clone, Debug)]
 pub enum Image {
-    /// Below `public/`: jpg, png, webp or hdr.
+    /// Below `native/assets/`: jpg, png, webp or hdr.
     File(String),
     Canvas(Arc<Drawing>),
     /// The first row is at v = 0 unless `flip_y`.
