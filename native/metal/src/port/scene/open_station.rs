@@ -82,9 +82,9 @@ use super::stations::undercroft::undercroft;
 use super::stations::line2_finish::{Tile, elevated, finish, line_two_look, stair_axis};
 use super::stations::seohae::{seohae, seohae_station};
 use super::stations::ansan_line::station_key;
-use super::stations::line_plaques::{strip_reach, window_strip};
+use super::stations::line_plaques::{STRIP_REACH, window_strip};
 use super::stations::plastic_seats::window_seat;
-use super::stations::line_sheds::{Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
+use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
 use super::stations::metro_doors::{PUSH_BAR, Pane, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
@@ -830,8 +830,10 @@ pub fn station_doors(
                 }
             }
             b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, jamb);
-            // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
-            let plain = bundang || orange_pads(&c.line.code, id) || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
+            // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines,
+            // nor on the Ansan Line from Sanbon to Oido (#6583, #24865, #18773, #295, #18774).
+            let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
+            let plain = bundang || ansan || orange_pads(&c.line.code, id) || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
@@ -1575,7 +1577,16 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if bow {
             arch_roof(b, a, z, center, span, roof, survey.ceiling.unwrap_or(0x35496b), survey.beam.unwrap_or(0x898884), fascia);
         } else if web {
-            lattice_roof(b, a, z, center, span, roof, survey.ceiling.unwrap_or(0x5f6a68), survey.beam.unwrap_or(0x999084), fascia);
+            let (sheet, steel) = (survey.ceiling.unwrap_or(0x5f6a68), survey.beam.unwrap_or(0x999084));
+            if &*st.stop.code == "449" {
+                // The truss covers the middle. Plain girders carry both ends.
+                let end = (z - a) * GIRDER_ENDS;
+                girder_roof(b, a, a + end, center, span, roof, sheet, steel, fascia);
+                lattice_roof(b, a + end, z - end, center, span, roof, sheet, steel, fascia, true);
+                girder_roof(b, z - end, z, center, span, roof, sheet, steel, fascia);
+            } else {
+                lattice_roof(b, a, z, center, span, roof, sheet, steel, fascia, false);
+            }
         } else if !arch {
             let mut prof = [
                 P(center - span / 2., roof + 0.22),
@@ -2149,6 +2160,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 if bow && xs.len() == 1 {
                     arch_arms(b, d, x, span, h, survey.beam.unwrap_or(0x898884));
                 }
+                if &*st.stop.code == "449" && web && xs.len() == 1 && js::min(d - a, z - d) < (z - a) * GIRDER_ENDS {
+                    girder_arms(b, d, x, span, h, survey.beam.unwrap_or(0x999084));
+                }
                 for o in [-1., 1.] {
                     // Between the posts beside a stair, a brace would bar the way up.
                     if stair_bay && (x - center) * o < 0. {
@@ -2182,7 +2196,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         let wide = if own.as_ref().is_some_and(|own| own.cladding) { 0.37 } else { r };
                         let bent = round && wide < 0.24;
                         let reach = if bent || !round { wide } else { wide - 0.018 };
-                        name_strip(b, name, d, x, f + (if survey.band.is_some() { 2.45 } else { 2.2 }), reach, o, along, bent);
+                        // At Singil Oncheon it ends right above the stripes of the post (#6692).
+                        let y = if key == ("K4", "454") { 1.72 } else if survey.band.is_some() { 2.45 } else { 2.2 };
+                        name_strip(b, name, d, x, f + y, reach, o, along, bent);
                         if o > 0. && c.line.code.starts_with("Kc") && st.stop.code == "K126" {
                             // Orange tape between white edges, just below the strips of
                             // Deokso (33363, 24723).
@@ -2267,15 +2283,20 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // A blue strip on slim posts runs past the capsule, before the windows.
                 let x = center + fence * (w * 0.5 - 0.3);
                 let y = f + 1.72;
-                let past = strip_reach(code);
-                let reach = board.width / 2. + past;
+                let reach = board.width / 2. + STRIP_REACH;
                 b.box_(Mat::STRIP, mid, x, y, 0.05, 0.24, reach * 2., tint(ribbon, 0.647));
-                if past > 0. {
-                    for o in [-reach + 0.3, -board.width * 0.3, board.width * 0.3, reach - 0.3] {
-                        b.box_(Mat::STEEL, mid + o, x + fence * 0.06, f + 0.92, 0.06, 1.84, 0.06, 0xa9acac);
-                    }
+                for o in [-reach + 0.3, -board.width * 0.3, board.width * 0.3, reach - 0.3] {
+                    b.box_(Mat::STEEL, mid + o, x + fence * 0.06, f + 0.92, 0.06, 1.84, 0.06, 0xa9acac);
                 }
                 b.face(labels.name_for(fence != st.side), mid, x - fence * 0.036, y, board.width, board.height, -fence * HALF, WHITE, 0.);
+            } else if let (true, Some(board)) = (key == ("K4", "431") && fence != 0., &labels.plaque) {
+                // Dongjak: a bright steel pier in the wall carries the upright sheet.
+                if i % 3. == 0. {
+                    let x = center + fence * (w * 0.5 - 0.14);
+                    b.box_(Mat::STEEL, mid, x, f + 1.5, 0.05, 3., 1.02, 0xc9cbcc);
+                    b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
+                    b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
+                }
             } else if i % 3. == 0. && !uline {
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));

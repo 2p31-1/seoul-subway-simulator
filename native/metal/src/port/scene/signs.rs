@@ -14,6 +14,7 @@ use super::sign_readings::{reading, readings};
 use super::platform_access::below_concourse;
 use super::stations::houses::station_house;
 use super::stations::line34_boards::{hub_board, paint_hub_board};
+use super::stations::line34_props::blue_strips;
 use super::stations::platform_charts::{self, Charts, GUIDE, NETWORK, SCREEN, SOS};
 use super::station_plaques::{airport_diagram, column_plaque, spread, station_plaque, Panel};
 use super::stop_guide::{stop_display, stop_guide_state, stop_plate, StopGuideState};
@@ -1210,7 +1211,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let two_faced = jayang || city_hall || art.column.is_some();
     let far_pole =
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
-    let upright = m.make_if(north && code != "K114", "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
+    let upright = m.make_if(north && code != "K114" || blue_strips(route, code), "upright", (256, 848), 0.71, |a, p| a.ko.upright(p));
     let boards = art.boards.as_ref().map(|boards| {
         let mut pair = |ids: [&'static str; 2], pick: fn(&Line1Boards) -> Option<&Board>| {
             pick(boards).map(|_| {
