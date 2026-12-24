@@ -1331,8 +1331,14 @@ fn prints(look: &Look, lit: bool) -> crate::texture::Texture {
                 c.set_fill_style(hex(0x1d1d18));
                 c.fill_rect(x + 12., y + 10., 232., 92.);
             }
-            write(&format!("{} CAR", i + 1), x + 74., y + 32., 34., 700, 0xd9e04a);
-            write("KTX-산천", x + 128., y + 76., 40., 700, 0xffa22a);
+            // 윗줄은 네모 안의 호차 번호, 아랫줄은 붉은 글이다. 행선 대신 열차 이름을 쓴다.
+            c.set_stroke_style(hex(0x7ee04a));
+            c.set_line_width(3.);
+            c.stroke_rect(x + 18., y + 15., 52., 36.);
+            write(&format!("{}", i + 1), x + 44., y + 34., 38., 700, 0xff8a2a);
+            write("호차", x + 108., y + 34., 38., 700, 0x7ee04a);
+            write("KTX", x + 194., y + 34., 36., 700, 0xff8a2a);
+            write("산    천", x + 128., y + 79., 40., 700, 0xff3a34);
             // 점으로 된 화면
             c.set_fill_style(hex(if lit { 0x000000 } else { 0x12120f }));
             for k in 0..58 {
