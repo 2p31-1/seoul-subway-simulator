@@ -1044,8 +1044,8 @@ fn connection(m: &CoachMesh, d: f64, end: f64, near: bool) {
                 [x, 0.87, z - d * 0.193],
                 [x, 0.673, z - d * 0.092],
                 [x, 0.541, z + d * 0.065],
-                [x, 0.509, z + d * 0.139],
-                [x, 0.501, z + d * 0.249],
+                [x, 0.501, z + d * 0.139],
+                [x, 0.501, z + d * 0.250],
             ];
             m.tube(RUBBERY, BLACK, &path, 0.027, 6., false);
             m.rod(STEEL, PRIMER, path[1], path[2], 0.039, 8., 0.039, true);
