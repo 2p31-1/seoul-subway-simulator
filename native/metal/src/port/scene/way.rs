@@ -69,7 +69,7 @@ use super::stations::sindun::{open_fields, walled_cut};
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
-use super::turnout::{Axis, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::turnout::{Axis, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, toe, turnout_end};
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
@@ -139,7 +139,8 @@ fn split_at(c: &Course, d: f64) -> f64 {
         };
     }
     let length = platform_reach(c, s, d - s.d);
-    return 1. - smoothstep(length + 24., length + 164., js::abs(d - s.d));
+    let end = length + toe(c, s, if d > s.d { 1. } else { -1. });
+    return 1. - smoothstep(length + 24., end, js::abs(d - s.d));
 }
 
 fn island_width(c: &Course, d: f64) -> f64 {

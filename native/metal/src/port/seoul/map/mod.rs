@@ -2,7 +2,8 @@
 //! 구간(`SHARED`)을 구간을 맡은 파일에 한 줄씩 적는다. 읽는 코드는 seoul/trunk.rs에 있다.
 //! docs/rail-map.md의 "줄기" 참고.
 use super::trunk::{Shared, siding};
-use crate::course::Course;
+use crate::course::{Course, Platform, Track, TrackStop};
+use crate::lines::Line;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
@@ -60,6 +61,16 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_gap(c, d, own),
         _ => solo::fit_gap(c, d, own),
     }
+}
+/// 열차가 통과선에서 벗어나 승강장 쪽 대피선으로 옮겨 가는 거리. 진행 방향의 오른쪽이 +다.
+/// 거리 `d`와 점열은 곧게 나가는 통과선의 것이다.
+pub fn aside(line: &Line, track: &Track, half: &dyn Fn(&TrackStop) -> f64, d: f64) -> f64 {
+    if line.code == "K9" { south::aside(line, track, half, d) } else { 0. }
+}
+/// 승강장 끝에서 대피선의 분기기까지. `down`은 역에서 하행 쪽이면 1, 상행 쪽이면 -1이다.
+/// None이면 모든 역에 쓰는 추정값이다.
+pub fn toe(c: &Course, s: &Platform, down: f64) -> Option<f64> {
+    if c.line.code == "Ke" { south::toe(s, down) } else { None }
 }
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {

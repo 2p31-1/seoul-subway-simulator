@@ -68,7 +68,12 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     if st.stop.code == "K119" {
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
-    platform_end(c, st, side) + side * 164.
+    platform_end(c, st, side) + side * toe(c, st, side)
+}
+/// From the end of the platform to the tip of the turnout. 164 m is an estimate
+/// for the stations without a value of their own.
+pub fn toe(c: &Course, st: &Platform, side: f64) -> f64 {
+    crate::seoul::map::toe(c, st, side * c.dir).unwrap_or(164.)
 }
 
 /// The middle of the stairs.

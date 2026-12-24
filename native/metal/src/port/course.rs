@@ -300,6 +300,20 @@ impl Course {
                 zz[i] = z / w;
             }
         }
+        if seoul && data.lane.is_none() {
+            // Local trains leave the through road for the loop at their platform.
+            let aside = |d: f64| crate::seoul::map::aside(line, &data, &half_platform, d);
+            let (xs, zs) = (xx.clone(), zz.clone());
+            for i in 1..n - 1 {
+                let x = aside(i as f64 * STEP - MARGIN);
+                if x != 0. {
+                    let (u, v) = (xs[i + 1] - xs[i - 1], zs[i + 1] - zs[i - 1]);
+                    let l = js::hypot(&[u, v]);
+                    xx[i] -= x * v / l;
+                    zz[i] += x * u / l;
+                }
+            }
+        }
         let on_trunk = |i: usize| {
             let d = i as f64 * STEP - MARGIN;
             crate::seoul::trunk::on_trunk(&data.trunks, d).map(|(on, w)| (on, d, w))
