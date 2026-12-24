@@ -1,5 +1,6 @@
 //! `src/scene/turnout.ts`.
 use super::geometry::{Batch, P, Sweep};
+use super::other_lines::one_hall;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -79,7 +80,10 @@ pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
 
 /// The middle of the stairs.
 pub fn platform_access(c: &Course, st: &Platform) -> f64 {
-    match bridge_house(c, st) {
+    // One building stands over both pairs of tracks at Susaek (OSM), 29 m towards
+    // Munsan from the platforms for Yongsan and 9 m from those for Seoul Station.
+    let susaek = one_hall(&c.line.code, &st.stop.name) && st.stop.code == "K317";
+    match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
         Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
         None => st.d,
     }

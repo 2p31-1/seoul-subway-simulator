@@ -367,13 +367,17 @@ pub fn apart(a: &str, b: &str, name: &str) -> bool {
     let on = crate::seoul::map::on;
     a != b && on(a) && on(b) && PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && stops.contains(&name))
 }
+/// 경의중앙선과 서울역 계통의 승강장 위에 역사 하나가 걸쳐 있는 역. 타는 노선이 모두 그린다.
+pub fn one_hall(line: &str, name: &str) -> bool {
+    matches!(line, "Kc" | "KcS") && apart("Kc", "KcS", name)
+}
 /// 이 역에서 선로와 승강장 아래의 바닥, 역사를 상대 노선이 그리는가. 능곡의 네 승강장은
-/// 경의중앙선의 땅 위에 함께 서고, 수색의 역사 하나는 타는 노선이 그린다.
+/// 경의중앙선의 땅 위에 함께 선다.
 pub fn yields_ground(line: &str, name: &str) -> bool {
     line == "Ki" && apart("Kc", line, name)
 }
 pub fn yields_hall(line: &str, name: &str, part: bool) -> bool {
-    yields_ground(line, name) || part && name == "수색"
+    yields_ground(line, name) || part && one_hall(line, name)
 }
 pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Platform)> {
     let h = home(c);

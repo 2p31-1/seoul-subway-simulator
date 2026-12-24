@@ -75,10 +75,10 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, hall_aprons, neighbour_roads, neighbours};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
-use super::other_lines::{yields_ground, yields_hall};
+use super::other_lines::{partners, yields_ground, yields_hall};
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
@@ -1350,7 +1350,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let gap_outer = gap_at(&b.course, st.d);
     let outside = js::min(0., siding_at(&b.course, st.d));
     // Up to the island that the line beside this one draws.
-    let clear = if b.part { st.edge } else { 2.36 };
+    let clear = if b.part || !partners(c, &st.stop.name).is_empty() { st.edge } else { 2.36 };
     let lo = js::min_of(aprons.iter().map(|p| p.left).chain([outside - clear]));
     let hi = js::max_of(aprons.iter().map(|p| p.right).chain([gap_outer - outside + clear]));
     let dome = suin_roof(c, st, lo, hi);
@@ -2508,13 +2508,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let crossed = has_crossing(&c.line.code, &st.stop.code);
         // One building over both lines.
         let walled = yields_hall(&c.line.code, &st.stop.name, b.part);
+        let under = hall_aprons(c, st, aprons);
+        let over = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
         canopies(b, st, aprons, a, z, f, access, above || crossed && st.stop.code == "K119", labels.upright);
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f);
         } else if above && !walled {
             // Somebody on foot can go up into most of the buildings over the tracks.
-            let (lo, hi) = bridge_span(c, st, lo, hi);
-            let upper = plan_deck_hall(c, st, aprons, lo, hi);
+            let (lo, hi) = bridge_span(c, st, over[0], over[1]);
+            let upper = plan_deck_hall(c, st, &under, lo, hi);
             if let Some(upper) = &upper {
                 deck_shell(b, st, lo, hi, upper, fascia);
             }
@@ -2525,7 +2527,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         neighbours(b, st, f);
         if !walled {
-            hall_wings(b, st, lo, hi);
+            hall_wings(b, st, over[0], over[1]);
         }
         if pungsan(c, st) {
             stone_walls(b, st, lo, hi);
