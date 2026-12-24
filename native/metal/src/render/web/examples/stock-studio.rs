@@ -92,7 +92,7 @@ fn main() -> Result<(), String> {
             let lamps: Option<Vec<bool>> = std::env::var("LIGHTS").ok().map(|v| v.chars().map(|c| c == '1').collect());
             // LIGHTS=1101011: 전조등, 후미등, 표지등, 표시기, 객실, 운전실, 운전대
             let detail = match &lamps {
-                Some(b) if matches!(stock, IntercityKind::Ktx) => Some(make_lit(&world.kit, Circuits { front: b[0], tail: b[1], board: b[3], saloon: b[4], cab: b[5] })),
+                Some(b) if matches!(stock, IntercityKind::Ktx) => Some(make_lit(&world.kit, Circuits { front: b[0], tail: b[1], board: b[3], saloon: b[4], cab: b[5], desk: b[6] })),
                 _ => make_detail(&world.kit, stock),
             };
             println!("{kind} 가까운 단계 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);

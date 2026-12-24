@@ -28,8 +28,47 @@ pub struct Settled {
     /// Linear colours of the zones.
     pub paint: [V3; super::rig::ZONES],
 }
+pub const SKIN: usize = Zone::Skin as usize;
 pub const HAIR: usize = Zone::Hair as usize;
 pub const COAT: usize = Zone::Outer as usize;
+
+/// Where somebody in the saloon looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gaze {
+    Ahead,
+    /// Out of a window on this side: 1 for the left (+x), -1 for the right.
+    Out(i8),
+    Phone,
+    /// The eyes shut, the head against the seat.
+    Asleep,
+}
+/// So few of them bow over a phone that a row of seats does not nod as one.
+pub fn gaze(who: usize) -> Gaze {
+    use Gaze::*;
+    [Ahead, Phone, Out(1), Asleep, Phone, Out(-1), Ahead, Phone][(who + who / 8 * 3) % 8]
+}
+/// Leaning on the back of the seat, and turned to what they look at.
+fn at_rest(l: &mut Look, gaze: Gaze) -> Stance {
+    l.habit = match (gaze, l.habit) {
+        (Gaze::Phone, Habit::Typing) => Habit::Typing,
+        (Gaze::Phone, _) => Habit::Watching,
+        (Gaze::Asleep, _) => Habit::Dozing,
+        _ => Habit::Idle,
+    };
+    let mut s = seated(l, 0., false);
+    let own = (l.phase * 13.7) % 1. - 0.5;
+    s.trunk = [0.05 + 0.06 * own, 0.10 * own, 0.05 * own];
+    s.head = match gaze {
+        Gaze::Ahead => [0.02 + 0.08 * own, 0.30 * own, 0.05 * own],
+        Gaze::Out(side) => [0.03, f64::from(side) * (0.80 + 0.30 * own), 0.04 * own],
+        Gaze::Phone => [0.26 + 0.10 * own, 0.10 * own, 0.06 * own],
+        Gaze::Asleep => [0.12 + 0.10 * own, 0.30 * own, 0.24 * if own < 0. { -1. } else { 1. }],
+    };
+    if let Gaze::Out(side) = gaze {
+        s.trunk[1] += 0.12 * f64::from(side);
+    }
+    s
+}
 
 /// Those in the saloon.
 pub fn settled(who: usize) -> &'static Settled {
@@ -56,12 +95,13 @@ static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     let mut people: Vec<Look> = (0..KINDS as u32).map(|who| look(who, false)).collect();
     // Their bags are on the racks above them.
     people.iter_mut().for_each(|l| l.bag = None);
+    let stances: Vec<Stance> = people.iter_mut().enumerate().map(|(who, l)| at_rest(l, gaze(who))).collect();
     // Each mesh is made once, and kept until everybody has theirs.
-    let mut wanted: Vec<Piece> = people.iter().flat_map(|l| worn(l, seated(l, 0., false).fingers)).collect();
+    let mut wanted: Vec<Piece> = people.iter().zip(&stances).flat_map(|(l, s)| worn(l, s.fingers)).collect();
     wanted.sort_by_key(|p| p.index());
     wanted.dedup();
     let _meshes: Vec<Arc<Geometry>> = wanted.into_par_iter().map(Piece::whole).collect();
-    people.par_iter().map(|l| freeze(l, &seated(l, 0., false))).collect()
+    people.par_iter().zip(&stances).map(|(l, s)| freeze(l, s)).collect()
 });
 
 /// Glasses are left out: thin wires that take as many triangles as a face.
@@ -124,9 +164,13 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
         }
         // The foot of the neck spreads over the shoulders, under every top there
         // is. Behind and beside it nothing but the clothes may be seen.
+        // The same goes for the shirt under a coat, which comes through its back.
+        let zones: Vec<usize> = rows_of("riderBones").map(|b| b[3] as usize).collect();
+        let coated = zones.iter().zip(&g.vertices).any(|(z, v)| *z == COAT && v.position[2] < -0.05 && (1.30..1.40).contains(&v.position[1]));
         let hidden = |i: &u32| {
             let v = &g.vertices[*i as usize].position;
-            matches!(p, Piece::Face(_)) && v[1] < 1.425 && v[2] < 0.03
+            let under = coated && zones[*i as usize] == Zone::Inner as usize && v[1] < 1.45 && v[2] < 0.;
+            under || matches!(p, Piece::Face(_)) && v[1] < 1.425 && v[2] < 0.03
         };
         out.indices.extend(g.indices.chunks_exact(3).filter(|t| !t.iter().all(hidden)).flatten().map(|i| first + i));
     }
@@ -145,12 +189,19 @@ mod tests {
     #[test]
     fn they_sit_on_the_seat_and_are_light() {
         for (i, s) in ALL.iter().enumerate() {
-            assert!(s.indices.len() / 3 < 3200, "{i}: {} triangles", s.indices.len() / 3);
+            assert!(s.indices.len() / 3 < 3300, "{i}: {} triangles", s.indices.len() / 3);
             let (low, high) = s.points.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.at[1]), b.max(p.at[1])));
             assert!((-0.03..0.05).contains(&low), "{i}: the soles are at {low}");
             assert!((1.05..1.50).contains(&high), "{i}: the head is at {high}");
             assert!(s.points.iter().all(|p| p.at[0].abs() < 0.42 && (-0.40..0.80).contains(&p.at[2])), "{i}");
         }
+    }
+    /// Not even half of them look down, and both windows have somebody.
+    #[test]
+    fn they_do_not_all_bow() {
+        let count = |g: Gaze| (0..KINDS).filter(|who| gaze(*who) == g).count();
+        assert!(count(Gaze::Phone) * 2 < KINDS);
+        assert!([Gaze::Ahead, Gaze::Out(1), Gaze::Out(-1), Gaze::Asleep].iter().all(|g| count(*g) > 2));
     }
     /// The wrists are where a cab wants them, and the face is to the front.
     #[test]
