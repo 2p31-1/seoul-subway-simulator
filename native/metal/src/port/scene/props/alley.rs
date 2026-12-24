@@ -5,7 +5,8 @@
 //! frontage with the common near (<25 m) and mid (25–80 m) distance bands.
 //! Skip the group beyond 80 m. Use the same seed at both distances.
 //!
-//! Example inside a plot's distance callback:
+//! For a town plot's level 1.3 or 2.2 m opening use
+//! `gate_between(b, a, z, stable_id, lod)`. A 2.62 m bay can take
 //! `model(b, foot, -street_angle, stable_id, lod, Alley::Gate)`.
 //! Replace a plain gate or roof tank at its existing site. Do not build a
 //! second one over it. Choose the wall tangent so the face points outside.
@@ -17,10 +18,12 @@ use crate::geom::CylinderGeometry;
 use facade_sites::unplaced::{self, Study};
 
 mod courtyard;
+mod gate;
 mod scooter;
 mod utility;
 
-pub use utility::{LINE_HEIGHT, connect};
+pub use gate::gate_between;
+pub use utility::{LINE_HEIGHT, connect, connect_aligned, strand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Alley {
@@ -162,6 +165,11 @@ pub fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: Alley) 
 
 type Point = [f64; 3];
 
+// Instance matrices ultimately store f32 coordinates.
+fn valid_pair(a: Vector3, z: Vector3) -> bool {
+    a.to_array().into_iter().chain(z.to_array()).all(|x| (x as f32).is_finite())
+}
+
 fn rod(f: &Frame<'_>, a: Point, b: Point, width: f64, tint: u32) {
     let at = |[x, y, z]: Point| f.at(x, y, z);
     f.batch.rod(Mat::BASE, at(a), at(b), width * 0.5, tint, width);
@@ -179,7 +187,9 @@ fn drum(f: &Frame<'_>, p: Point, d: f64, h: f64, tint: u32) {
 #[cfg(test)]
 pub(super) fn samples(test: &mut impl FnMut(&str, usize, &dyn Fn(&Batch, Vector3, f64, u32, Lod) -> Vector3)) {
     for kind in Alley::ALL {
-        test(kind.name(), kind.budget(), &|b, p, yaw, s, lod| model(b, p, yaw, s, lod, kind));
+        test(kind.name(), kind.budget(), &|b, p, yaw, s, lod| {
+            model(b, p, yaw, s, lod, kind)
+        });
     }
 }
 

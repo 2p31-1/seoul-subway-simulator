@@ -12,7 +12,9 @@ pub(super) fn pole(f: &Frame<'_>, seed: u32, lod: Lod) {
     static SHAFT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[0.106, 0.179, 7.4, 12.]).bound()));
     shape(f, &SHAFT, [0., 3.7, 0.], [1.; 3], 0x9d9a90);
     facade::pole_cover(f.batch, f.p, f.yaw, seed, lod, 0.35, facade::PoleCover::Hazard);
-    f.block(0., LINE_HEIGHT - 0.059, 0., 0.098, 0.085, 0.547, STEEL);
+    // At mid distance the crossarm also represents the omitted clamps.
+    let cap = if lod == Lod::Mid { 0.017 } else { 0. };
+    f.block(0., LINE_HEIGHT - 0.059 + cap / 2., 0., 0.098, 0.085 + cap, 0.547, STEEL);
     f.block(0., 2.47, 0.164, 0.153, 0.294, 0.028, 0xd7d9d0);
     f.face(0., 2.554, 0.18, 0.141, 0.058, 0x46698a);
     if lod == Lod::Mid {
@@ -54,51 +56,114 @@ fn deflection(t: f64, depth: f64) -> f64 {
     4. * depth * t * (1. - t)
 }
 
-/// Connect two pole attachment centres, in world metres. Use each foot
-/// plus (0, LINE_HEIGHT, 0). Call once per pair at the chosen LOD.
-/// Two parallel strands follow the same attachments at either distance.
-/// The caller checks clearance at the sagged midpoint and keeps the span
-/// out of buildings and existing lines. Returns world AABB size or None
-/// for invalid, implausibly steep or unsupported spans (3–36 m in plan).
+// town/floor.py joins poles <48 m apart. Rounding each endpoint to
+// a 5 cm grid can add at most sqrt(2)*0.05 m to the plan distance.
+const MAX_SPAN: f64 = 48.071;
+
+fn distance(start: Vector3, end: Vector3) -> Option<f64> {
+    if !valid_pair(start, end) {
+        return None;
+    }
+    let len = js::hypot(&[end.x - start.x, end.z - start.z]);
+    ((3.0..=MAX_SPAN).contains(&len) && (end.y - start.y).abs() <= 0.25 * len).then_some(len)
+}
+
+fn hang(b: &Batch, a: Vector3, z: Vector3, width: f64, sag: f64, steps: i32) {
+    let mut prev = a;
+    for i in 1..=steps {
+        let t = f64::from(i) / f64::from(steps);
+        let mut p = *a.clone().lerp(z, t);
+        p.y -= deflection(t, sag);
+        b.rod(Mat::BASE, prev, p, width * 0.5, CABLE, width);
+        prev = p;
+    }
+}
+
+/// One existing wire, with final world attachments (including any lateral
+/// offsets), full width and midspan drop in metres. Keeps the existing tall
+/// pole's six independent heights and profiles. Never creates its supports.
+/// Six wires together cost at most 1440 / 288 triangles at Near / Mid.
+pub fn strand(b: &Batch, start: Vector3, end: Vector3, width: f64, sag: f64, lod: Lod) -> Option<Vector3> {
+    let len = distance(start, end)?;
+    if !(0.015..=0.075).contains(&width) || !(0.0..=0.031 * len).contains(&sag) {
+        return None;
+    }
+    hang(
+        b,
+        start,
+        end,
+        width,
+        sag,
+        if lod == Lod::Mid {
+            4
+        } else if len > 36. {
+            20
+        } else {
+            16
+        },
+    );
+    let pad = width * std::f64::consts::SQRT_2;
+    Some(v3(
+        (end.x - start.x).abs() + pad,
+        (end.y - start.y).abs() + sag + pad,
+        (end.z - start.z).abs() + pad,
+    ))
+}
+
+/// Two world fixing centres on parallel crossarms normal to the span.
+/// Use each foot plus (0, LINE_HEIGHT, 0) for Alley::Pole. Call once per
+/// supported pair, after checking both poles and clearance along the sag.
+/// Returns world AABB size, or None for spans outside 3–48.071 m in plan,
+/// non-finite inputs or height differences over 25% of the plan distance.
 pub fn connect(b: &Batch, start: Vector3, end: Vector3, seed: u32, lod: Lod) -> Option<Vector3> {
-    if !start.to_array().into_iter().chain(end.to_array()).all(f64::is_finite) {
+    let len = distance(start, end)?;
+    let normal = [(start.z - end.z) / len, (end.x - start.x) / len];
+    Some(bundle(b, (start, normal), (end, normal), len, seed, lod))
+}
+
+/// As connect(), but each end supplies its own (world fixing centre, pole
+/// yaw in radians). In town the yaw is minus the stored alley direction.
+/// Pair clamps on the same side of the chord, including at a reversed pole.
+pub fn connect_aligned(b: &Batch, start: (Vector3, f64), end: (Vector3, f64), seed: u32, lod: Lod) -> Option<Vector3> {
+    let ((a, yaw_a), (z, yaw_z)) = (start, end);
+    let len = distance(a, z)?;
+    if !yaw_a.is_finite() || !yaw_z.is_finite() {
         return None;
     }
-    let (dx, dy, dz) = (end.x - start.x, end.y - start.y, end.z - start.z);
-    let len = js::hypot(&[dx, dz]);
-    if !(3.0..=36.0).contains(&len) || dy.abs() > 0.25 * len {
-        return None;
-    }
-    let mut greatest: f64 = 0.;
+    let normal = |yaw| {
+        let (x, z_axis) = js::sin_cos(yaw);
+        if z_axis * (z.x - a.x) - x * (z.z - a.z) < 0. {
+            [-x, -z_axis]
+        } else {
+            [x, z_axis]
+        }
+    };
+    Some(bundle(b, (a, normal(yaw_a)), (z, normal(yaw_z)), len, seed, lod))
+}
+
+fn bundle(b: &Batch, (a, na): (Vector3, [f64; 2]), (z, nz): (Vector3, [f64; 2]), len: f64, seed: u32, lod: Lod) -> Vector3 {
     let near = lod == Lod::Near;
-    let steps = if near { 16 } else { 6 };
-    for (s, factor, thick) in [(-1., 0.021, 0.027), (1., 0.029, 0.036), (0., 0.026, 0.015)] {
+    let steps = match (near, len > 36.) {
+        (true, true) => 20,
+        (true, false) => 16,
+        (false, true) => 8,
+        (false, false) => 6,
+    };
+    let mut greatest: f64 = 0.;
+    for (s, factor, width) in [(-1., 0.021, 0.027), (1., 0.029, 0.036), (0., 0.026, 0.015)] {
         if !near && s == 0. {
             continue;
         }
         let sag = factor * len * (0.94 + f64::from(seed % 5) * 0.031);
         greatest = greatest.max(sag);
-        let point = |i| {
-            let t = f64::from(i) / f64::from(steps);
-            let offset = 0.14 * s / len;
-            v3(
-                start.x + dx * t - dz * offset,
-                start.y + dy * t - deflection(t, sag),
-                start.z + dz * t + dx * offset,
-            )
-        };
-        let mut a = point(0);
-        for i in 1..=steps {
-            let z = point(i);
-            b.rod(Mat::BASE, a, z, thick * 0.5, CABLE, thick);
-            a = z;
-        }
+        let at = |p: Vector3, [nx, nz]: [f64; 2]| v3(p.x + nx * 0.14 * s, p.y, p.z + nz * 0.14 * s);
+        hang(b, at(a, na), at(z, nz), width, sag, steps);
     }
-    Some(v3(
-        dx.abs() + dz.abs() / len * 0.28 + 0.06,
-        dy.abs() + greatest + 0.06,
-        dz.abs() + dx.abs() / len * 0.28 + 0.06,
-    ))
+    v3(
+        (z.x - a.x).abs() + 0.28 * na[0].abs().max(nz[0].abs()) + 0.06,
+        (z.y - a.y).abs() + greatest + 0.06,
+        (z.z - a.z).abs() + 0.28 * na[1].abs().max(nz[1].abs()) + 0.06,
+    )
 }
 
 // hbgXvh5uUIY 483 and 1605 s. Galvanised triangular brace and a shallow
