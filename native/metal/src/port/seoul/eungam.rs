@@ -49,6 +49,8 @@ pub fn returning(db: &Arc<Database>, own: &Track) -> Track {
             rail_z: t.rail_z,
             platform_depth: t.platform_depth,
             elevation_source: t.elevation_source.clone(),
+            // 새절의 셋째 선로는 하행 자료에만 있어, 합친 선형에서 옮겨 적은 것을 쓴다.
+            siding: t.siding.clone(),
             ..own.clone()
         }
     };
