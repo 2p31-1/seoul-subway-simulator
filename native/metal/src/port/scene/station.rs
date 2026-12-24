@@ -228,6 +228,8 @@ struct Core {
     passing: RefCell<Option<Passing>>,
     /// The course and the station of a train on the lane beside `c`.
     rider: Option<(Arc<Course>, Platform)>,
+    /// That train runs on the opposite road.
+    turned: bool,
     /// What stands on the platform for the trains of the opposite road.
     others: Vec<(Batch, Platform)>,
     /// Edges with screen doors along them.
@@ -779,6 +781,7 @@ impl Core {
             korea: code.starts_with('K'),
             passing: RefCell::default(),
             rider: None,
+            turned: false,
             others: vec![],
             hall: OnceCell::new(),
         };
@@ -789,6 +792,7 @@ impl Core {
     }
     /// For a train on the lane beside this course.
     fn board(&mut self, kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network, at: f64) {
+        self.turned = true;
         self.batch.far = Some(Face::beside(&self.c, at, st));
         self.steps = Batch::new(c, kit, "Gap fillers");
         self.rider = Some((c.clone(), st.clone()));
@@ -4254,7 +4258,7 @@ impl Core {
                 let at = hall.track_d(d);
                 at > hall.a - 0.5 && at < hall.z + hall.mouth_run() + 0.5
             });
-            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05));
+            gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05), self.turned);
             let dir = if d == z { -1. } else { 1. };
             let end_width = if side > 0. { gap - edge * 2. } else { -wall - edge };
             let center = if side > 0. { gap / 2. } else { (wall - edge) / 2. };
