@@ -6,12 +6,14 @@
 //! - `seat:오른쪽,위[,화각]`: 앉은 자리에서 본다. 각도는 도.
 //! - `rail:d,x,h,d,x,h[,화각]`: 역 가운데에서 잰 선로 거리, 문이 열리는 쪽으로 간 거리, 레일 위 높이로 눈과 볼 곳.
 //! - `row:번호,수,노인(0|1),돌린 각도,거리,높이[,화각]`: 승강장에 여러 사람을 나란히 세워 앞에서 본다. 높이는 바닥에서 잰다.
+//! - `stairs:번호[,화각]`: 승강장 출구 계단의 아래에서 걸어 나가는 사람을 본다. 번호는 가까운 순서.
 //! - `walk:거리,순위[,화각]`: 보행자가 많은 인도를 골라 사람 사이에서 본다. 거리는 볼 곳까지.
 use seoul_port::{
     geom::{Vector3, v3},
     scene::{
         flight::Stand,
         passengers::{Cast, Habit, look as person, standing},
+        platform_access::platform_exits,
         world::{RailWorld, lighting::probe_position, view::Mode as View},
     },
     seoul::environment::Preferences,
@@ -67,7 +69,7 @@ fn main() -> Result<(), String> {
                 world.switch_to(&game.sim, View::Free, renderer);
             }
             // 앱의 --capture로 같은 자리를 찍을 때 쓴다.
-            println!("앱 --eye {:.3},{:.3},{:.3} --look-at {:.3},{:.3},{:.3}", eye.x, eye.y, eye.z, target.x, target.y, target.z);
+            println!("앱 {name} --eye {:.3},{:.3},{:.3} --look-at {:.3},{:.3},{:.3}", eye.x, eye.y, eye.z, target.x, target.y, target.z);
             world.stand(&game.sim, Some(Stand::World { eye, target }), 0., 0., Some(fov.copied().unwrap_or(48.)));
         };
         if kind != "row" {
@@ -100,6 +102,22 @@ fn main() -> Result<(), String> {
                 row.place(&mut renderer);
                 let up = |v: Vector3| v3(v.x, v.y + height, v.z);
                 look(&mut world, &mut renderer, up(b), up(a), fov.first());
+            }
+            ("stairs", [rank, fov @ ..]) => {
+                let (c, st) = (&game.sim.course, game.sim.current_platform());
+                let mut exits: Vec<_> = platform_exits(c, st).iter().copied().filter(|e| e.steps > 0.).collect();
+                exits.sort_by(|a, b| (a.d - st.d).abs().total_cmp(&(b.d - st.d).abs()));
+                let e = exits.get(*rank as usize).ok_or("계단이 없음")?;
+                let back = if e.end_d < e.d { 1. } else { -1. };
+                let point = |d: f64, x: f64, h: f64| {
+                    let p = c.place(d, x, h);
+                    v3(p.x, p.y, p.z)
+                };
+                // 사람의 옆모습이 보이게 난간 바깥쪽으로 조금 비켜선다.
+                let eye = point(e.d + back * 4.5, e.x + 0.9, e.y + 1.55);
+                let along = 0.22;
+                let target = point(e.d + (e.end_d - e.d) * along, e.x, e.y + (e.end_y - e.y) * along + 0.7);
+                look(&mut world, &mut renderer, eye, target, fov.first());
             }
             ("walk", [far, rank, fov @ ..]) => {
                 // 길과 사람이 먼저 와야 고를 수 있다.

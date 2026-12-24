@@ -260,8 +260,10 @@ def picture(name, atlas=None, block=4):
         return seen[name]
     img = Image.open(io.BytesIO(source(name)))
     img = (atlas.cut(img) if atlas else img).convert('RGBA')
-    if img.width > 2048:
-        img = img.resize((2048, 2048), Image.LANCZOS)
+    # The GPU takes whole blocks alone.
+    side = min(img.width, 2048) // block * block
+    if img.width != side:
+        img = img.resize((side, side), Image.LANCZOS)
     n = seen[name] = len(names)
     names.append({'file': f'picture-{n:02}.bin', 'source': name, 'size': list(img.size), 'block': block})
     print(names[-1])

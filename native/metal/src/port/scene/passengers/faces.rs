@@ -142,6 +142,7 @@ mod tests {
         let mut bytes = 0;
         for i in 0..PICTURES.len() {
             let p = picture(i);
+            assert_eq!([p.width % p.block, p.height % p.block], [0, 0], "the GPU takes whole blocks alone");
             assert_eq!(p.levels, p.width.max(p.height).ilog2() + 1);
             assert_eq!(p.sizes().map(|[w, h]| w * h * 16).sum::<u32>() as usize, p.data.len());
             bytes += p.data.len();

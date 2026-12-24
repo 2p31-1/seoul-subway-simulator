@@ -13,17 +13,17 @@
     },
     "head-1.bin": {
       "bytes": 175245,
-      "sha256": "fc95f58b91a51b318d779b341001b53e78eaf589405d8d6f76137a7017ab0ce4",
+      "sha256": "856e17f6087527364ee2328a93c0e30508ea7892b7eea15a29b38fc456cfab86",
       "triangles": 11578
     },
     "head-2.bin": {
       "bytes": 252409,
-      "sha256": "3a477c233a011f842f24ffeb10eabbb75f1ccfd1e8bc981a509f9c8c02937080",
+      "sha256": "706129447c1aacd4a281992bcd1949287830896b8609be47e2ea3bfe1b70bd2a",
       "triangles": 16044
     },
     "head-3.bin": {
       "bytes": 205817,
-      "sha256": "dd144fb4e3bfcb78997e86bbe397d0be893172335906fa5706cac030745ac159",
+      "sha256": "8509780a7057b3775027f598399650d63518fd168999cabf0102107ea9d8154e",
       "triangles": 13852
     },
     "head-4.bin": {
@@ -33,7 +33,7 @@
     },
     "head-5.bin": {
       "bytes": 205873,
-      "sha256": "35229b631b23af1137949dd98988bac48310c874e740105cb54938f0707c04bb",
+      "sha256": "578145d7349f24f7f74e80ccb5fe0d37194989bbb6cc645a92dec1fdd0ca3366",
       "triangles": 13856
     },
     "head-6.bin": {
@@ -43,7 +43,7 @@
     },
     "head-7.bin": {
       "bytes": 175485,
-      "sha256": "3bc2662615055ad99c7e8f5c87f5e80da1acdf9dcaf5ff3bbccbaaf48816f363",
+      "sha256": "1fbcd8f88f75fca3da2c975f320f523537c8e394997e662907e24002872396d5",
       "triangles": 11586
     },
     "picture-00.bin": {
@@ -89,12 +89,12 @@
     "picture-04.bin": {
       "source": "packs/hair01/hair/toigo_blunt_bob_with_bangs/AuburnHair.png",
       "size": [
-        2048,
-        2048
+        2046,
+        2046
       ],
       "block": 6,
-      "bytes": 2497722,
-      "sha256": "94d1826eb91d42ab19684a44122ea9012d0619f78c014aac2e451b52254f0d02"
+      "bytes": 2486778,
+      "sha256": "4b5629d75ee800a7a75793a9acfc968b1f116220c01e2b1dca896ea2cdcafd32"
     },
     "picture-05.bin": {
       "source": "packs/makehuman_system_assets/skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png",
@@ -129,12 +129,12 @@
     "picture-08.bin": {
       "source": "packs/makehuman_system_assets/hair/short04/short04_diffuse.png",
       "size": [
-        2048,
-        2048
+        2046,
+        2046
       ],
       "block": 6,
-      "bytes": 2497722,
-      "sha256": "a989f7104431a166e09d374fbf9d2c986a0bf390c0fd79bbebc1920cf176c545"
+      "bytes": 2486778,
+      "sha256": "0a0d33297bff08e8c106e2f8a44ea2107dc01d79edac67b0fbea5dc84c8786ca"
     },
     "picture-09.bin": {
       "source": "packs/makehuman_system_assets/eyebrows/eyebrow004/eyebrow004.png",
@@ -149,12 +149,12 @@
     "picture-10.bin": {
       "source": "packs/makehuman_system_assets/hair/ponytail01/ponytail01_diffuse.png",
       "size": [
-        2048,
-        2048
+        2046,
+        2046
       ],
       "block": 6,
-      "bytes": 2497722,
-      "sha256": "4f805cf2152565135b02dd88c8521849df243b4303db426522452c74a19c3401"
+      "bytes": 2486778,
+      "sha256": "1a1e4f5ef1c729cb3fb67637692b9c59c0d1c8ebdecf5e601a60fedcf908c810"
     },
     "picture-11.bin": {
       "source": "packs/makehuman_system_assets/skins/young_asian_male/young_lightskinned_male_diffuse3.png",
@@ -169,12 +169,12 @@
     "picture-12.bin": {
       "source": "packs/makehuman_system_assets/hair/short02/short02_diffuse.png",
       "size": [
-        2048,
-        2048
+        2046,
+        2046
       ],
       "block": 6,
-      "bytes": 2497722,
-      "sha256": "5cd8a241a9eb764f191d887fefa8116bc10073b0f5be72ebd82e744fbe1247f5"
+      "bytes": 2486778,
+      "sha256": "877bb7f2620535e52e4925ae72c321d41336a0268750d31b1b5eb0ff8e0f1035"
     },
     "picture-13.bin": {
       "source": "packs/makehuman_system_assets/skins/middleage_asian_female/middleage_lightskinned_female_diffuse2.png",
@@ -189,12 +189,12 @@
     "picture-14.bin": {
       "source": "packs/hair01/hair/toigo_curled_under_bob/GingerHair.png",
       "size": [
-        2048,
-        2048
+        2046,
+        2046
       ],
       "block": 6,
-      "bytes": 2497722,
-      "sha256": "1ffb8d00222873d3fc8366a330a7c2c9fa15c2e7f21b0aca75913cc436a2ad4d"
+      "bytes": 2486778,
+      "sha256": "eb3cdb0e65b3a742be793b99d3d59bb45dff97c899641c53dd158245a0be9b81"
     },
     "picture-15.bin": {
       "source": "packs/makehuman_system_assets/skins/old_asian_female/old_lightskinned_female_diffuse2.png",

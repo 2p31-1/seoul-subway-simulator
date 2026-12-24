@@ -1,3 +1,4 @@
+use super::portrait::LAYERS;
 use super::rig::BONES;
 use super::wardrobe::Piece;
 use super::*;
@@ -133,15 +134,21 @@ fn whole_figures_are_whole() {
 /// Keeps what reaches the renderer.
 #[derive(Default)]
 struct Screen {
-    draws: Vec<Option<(Draw, usize)>>,
+    /// The draws of each model with how many instances they show.
+    models: Vec<Option<Vec<(Draw, usize)>>>,
+}
+impl Screen {
+    fn draw(&mut self, id: ModelId, draw: usize) -> &mut (Draw, usize) {
+        &mut self.models[id.0 as usize].as_mut().unwrap()[draw]
+    }
 }
 impl SceneSink for Screen {
-    fn insert(&mut self, mut model: Model) -> ModelId {
-        self.draws.push(Some((model.draws.remove(0), 0)));
-        ModelId(self.draws.len() as u64 - 1)
+    fn insert(&mut self, model: Model) -> ModelId {
+        self.models.push(Some(model.draws.into_iter().map(|d| (d, 0)).collect()));
+        ModelId(self.models.len() as u64 - 1)
     }
     fn remove(&mut self, id: ModelId) {
-        self.draws[id.0 as usize].take().expect("removed twice");
+        self.models[id.0 as usize].take().expect("removed twice");
     }
     fn set_transform(&mut self, _: ModelId, node: usize, _: &Matrix4) {
         assert_eq!(node, 1);
@@ -149,18 +156,16 @@ impl SceneSink for Screen {
     fn set_node_visible(&mut self, _: ModelId, _: usize, _: bool) {}
     fn set_draw_visible(&mut self, _: ModelId, _: usize, _: bool) {}
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
-        assert_eq!(draw, 0);
-        let room = &mut self.draws[id.0 as usize].as_mut().unwrap().0.instances;
-        room[first..first + instances.len()].copy_from_slice(instances);
+        self.draw(id, draw).0.instances[first..first + instances.len()].copy_from_slice(instances);
     }
-    fn set_instance_count(&mut self, id: ModelId, _: usize, count: usize) {
-        self.draws[id.0 as usize].as_mut().unwrap().1 = count;
+    fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
+        self.draw(id, draw).1 = count;
     }
-    fn write_morph_weights(&mut self, id: ModelId, _: usize, weights: &[f32]) {
-        self.draws[id.0 as usize].as_mut().unwrap().0.morph_weights[..weights.len()].copy_from_slice(weights);
+    fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]) {
+        self.draw(id, draw).0.morph_weights[..weights.len()].copy_from_slice(weights);
     }
-    fn write_poses(&mut self, id: ModelId, _: usize, poses: &[[f32; 4]]) {
-        self.draws[id.0 as usize].as_mut().unwrap().0.poses[..poses.len()].copy_from_slice(poses);
+    fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
+        self.draw(id, draw).0.poses[..poses.len()].copy_from_slice(poses);
     }
     fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {
         unreachable!("riders have no textures");
@@ -171,8 +176,8 @@ fn the_renderer_follows_the_crowd() {
     let mut screen = Screen::default();
     let mut cast = Cast::new(true);
     cast.sync(&mut screen);
-    assert!(screen.draws.is_empty());
-    let shown = |s: &Screen| s.draws.iter().flatten().map(|d| d.1).sum::<usize>();
+    assert!(screen.models.is_empty());
+    let shown = |s: &Screen| s.models.iter().flatten().map(|m| m[0].1).sum::<usize>();
     // One, then many of them: the draws make room.
     for n in [1, 60, 7, 0] {
         cast.begin(Matrix4::new());
@@ -183,13 +188,16 @@ fn the_renderer_follows_the_crowd() {
         cast.sync(&mut screen);
         cast.place(&mut screen);
         assert_eq!(cast.count(), n as usize);
-        assert_eq!(shown(&screen), cast.worn().len());
-        for (d, count) in screen.draws.iter().flatten() {
+        // Heads up close come in layers beside the pieces.
+        let heads = (0..n).filter(|who| look(*who, false).portrait.is_some()).count();
+        assert!(n < 60 || heads > 30);
+        assert_eq!(shown(&screen), cast.worn().len() + heads * LAYERS.len());
+        for (d, count) in screen.models.iter().flatten().flatten() {
             assert!(*count <= d.instances.len() && d.poses.len() == d.instances.len() * rig::ROW);
         }
     }
     cast.dispose(&mut screen);
-    assert!(screen.draws.iter().all(Option::is_none));
+    assert!(screen.models.iter().all(Option::is_none));
 }
 
 /// Time this thread has spent computing, which a busy machine hardly changes.
