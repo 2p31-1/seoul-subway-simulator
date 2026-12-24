@@ -547,6 +547,26 @@
 {"id": "window-k4-dongjak-open", "route": "K4", "dir": 1, "station": "동작", "view": "window", "doors": true, "tags": ["window", "station", "platform"], "note": "문을 연 창가: 지상"},
 {"id": "window-k2-seongsu-open", "route": "K2", "dir": 1, "station": "성수", "view": "window", "doors": true, "tags": ["window", "station", "platform"], "note": "문을 연 창가: 고가"},
 {"id": "free-gangnam-doors-open", "route": "K2", "dir": 1, "station": "강남", "view": "free", "spot": [-40, 3.6, 2.75], "yaw": -12, "doors": true, "tags": ["free", "station", "platform"], "note": "승강장에서 본 열린 안전문: 상대식"},
-{"id": "free-gwanghwamun-doors-open", "route": "K5", "dir": 1, "station": "광화문", "view": "free", "spot": [-40, -3.6, 2.75], "yaw": 12, "doors": true, "tags": ["free", "station", "platform"], "note": "승강장에서 본 열린 안전문: 섬식"}
+{"id": "free-gwanghwamun-doors-open", "route": "K5", "dir": 1, "station": "광화문", "view": "free", "spot": [-40, -3.6, 2.75], "yaw": 12, "doors": true, "tags": ["free", "station", "platform"], "note": "승강장에서 본 열린 안전문: 섬식"},
+{"id": "roads-hit-01", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "world": [761.3, 28.1, 5138.8, 769.0, 22.6, 5114.0], "fov": 55, "tags": ["roads"], "note": "서빙고 -134 m: 선로 위 다리나 건널목"},
+{"id": "roads-hit-02", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "world": [1367.9, 27.2, 5114.0, 1391.0, 21.7, 5126.0], "fov": 55, "tags": ["roads"], "note": "서빙고 +486 m: 선로 위 다리나 건널목"},
+{"id": "roads-hit-03", "route": "K2", "dir": 1, "station": "합정", "view": "free", "world": [-5991.7, 12.3, 2440.6, -5974.0, 12.7, 2454.0], "fov": 60, "tags": ["roads"], "note": "합정 -794 m: 선로 밑 길"},
+{"id": "roads-hit-04", "route": "K1", "dir": 1, "station": "월계", "view": "free", "world": [7169.0, 28.6, -7060.3, 7178.0, 29.0, -7040.0], "fov": 60, "tags": ["roads"], "note": "월계 +396 m: 선로 밑 길"},
+{"id": "roads-hit-05", "route": "K2", "dir": 1, "station": "한양대", "view": "free", "world": [5810.9, 22.2, 1387.9, 5832.0, 22.6, 1381.0], "fov": 60, "tags": ["roads"], "note": "한양대 +243 m: 선로 밑 길"},
+{"id": "roads-hit-06", "route": "Kc", "dir": 1, "station": "월롱", "view": "free", "world": [-16686.0, 18.4, -24683.2, -16685.0, 18.8, -24661.0], "fov": 60, "tags": ["roads"], "note": "월롱 +965 m: 선로 밑 길"},
+{"id": "roads-hit-07", "route": "Kc", "dir": 1, "station": "파주", "view": "free", "world": [-16405.2, 15.4, -27496.8, -16386.0, 15.8, -27508.0], "fov": 60, "tags": ["roads"], "note": "파주 +126 m: 선로 밑 길"},
+{"id": "roads-hit-08", "route": "K2", "dir": 1, "station": "당산", "view": "free", "world": [-6908.2, 11.7, 3838.6, -6917.0, 12.1, 3859.0], "fov": 60, "tags": ["roads"], "note": "당산 -477 m: 선로 밑 길"},
+{"id": "roads-hit-09", "route": "K1", "dir": 1, "station": "소사", "view": "free", "world": [-16187.0, 28.2, 9214.9, -16180.0, 28.6, 9236.0], "fov": 60, "tags": ["roads"], "note": "소사 +64 m: 선로 밑 길"},
+{"id": "roads-hit-10", "route": "Kc", "dir": 1, "station": "서빙고", "view": "free", "world": [444.7, 28.7, 5276.1, 470.0, 23.2, 5282.0], "fov": 55, "tags": ["roads"], "note": "서빙고 -424 m: 선로 위 다리나 건널목"},
+{"id": "roads-hit-11", "route": "K1", "dir": 1, "station": "월계", "view": "free", "world": [7071.8, 28.0, -7868.5, 7084.0, 28.4, -7850.0], "fov": 60, "tags": ["roads"], "note": "월계 -424 m: 선로 밑 길"},
+{"id": "roads-hit-12", "route": "K1", "dir": 1, "station": "동인천", "view": "free", "world": [-30711.8, 12.4, 9891.4, -30701.0, 12.8, 9872.0], "fov": 60, "tags": ["roads"], "note": "동인천 +304 m: 선로 밑 길"},
+{"id": "roads-hit-13", "route": "K1", "dir": 1, "station": "덕정", "view": "free", "world": [7371.4, 77.8, -33551.7, 7358.0, 78.2, -33534.0], "fov": 60, "tags": ["roads"], "note": "덕정 -2763 m: 선로 밑 길"},
+{"id": "roads-hit-14", "route": "K1", "dir": 1, "station": "회룡", "view": "free", "world": [6116.0, 44.4, -17720.9, 6138.0, 44.8, -17724.0], "fov": 60, "tags": ["roads"], "note": "회룡 -201 m: 선로 밑 길"},
+{"id": "roads-hit-15", "route": "K1", "dir": 1, "station": "동두천", "view": "free", "world": [6930.3, 70.5, -40257.6, 6954.0, 65.0, -40247.0], "fov": 55, "tags": ["roads"], "note": "동두천 -91 m: 선로 위 다리나 건널목"},
+{"id": "roads-hit-16", "route": "K1", "dir": 1, "station": "부평", "view": "free", "world": [-23099.8, 30.7, 8344.4, -23124.0, 25.2, 8335.0], "fov": 55, "tags": ["roads"], "note": "부평 +657 m: 선로 위 다리나 건널목"},
+{"id": "roads-hit-17", "route": "K2", "dir": 1, "station": "잠실나루", "view": "free", "world": [11239.2, 18.1, 5244.8, 11220.0, 18.5, 5256.0], "fov": 60, "tags": ["roads"], "note": "잠실나루 +242 m: 선로 밑 길"},
+{"id": "roads-hit-18", "route": "K1", "dir": 1, "station": "청량리", "view": "free", "world": [6287.1, 35.8, -1718.6, 6308.0, 30.3, -1734.0], "fov": 55, "tags": ["roads"], "note": "청량리 -549 m: 선로 위 다리나 건널목"},
+{"id": "roads-hit-19", "route": "K1", "dir": 1, "station": "전곡", "view": "free", "world": [7892.0, 76.2, -54611.0, 7914.0, 76.6, -54608.0], "fov": 60, "tags": ["roads"], "note": "전곡 -3821 m: 선로 밑 길"},
+{"id": "roads-hit-20", "route": "K1", "dir": 1, "station": "도원", "view": "free", "world": [-29356.5, 19.8, 10984.9, -29349.0, 20.2, 10964.0], "fov": 60, "tags": ["roads"], "note": "도원 -351 m: 선로 밑 길"}
 ]
 }

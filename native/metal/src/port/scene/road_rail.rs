@@ -4,56 +4,128 @@
 use super::gyeongwon_river::{Pose, crossing_pose, gyeongwon_crossings};
 use super::road_network::Road;
 use super::road_traffic::TrafficLane;
+use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
+use std::sync::Arc;
 
-/// 선로 한가운데서 정지선까지. 차단기는 6 m쯤에 있다.
-pub const STOP: f64 = 8.;
-/// 정지선에서 건널목을 다 빠져나간 자리까지.
-pub const CLEAR: f64 = STOP * 2.;
+/// 차단기가 있는 건널목의 선로 한가운데서 정지선까지. 차단기는 6 m쯤에 있다.
+const STOP: f64 = 8.;
+
+/// OSM에서 열차가 달리는 선로를 같은 높이로 건너는 도로의 점들(railway=level_crossing). 지도의
+/// 도로와 만나는 것만 적었다. 자리는 절대 좌표라 어느 노선, 어느 방향에서도 같다.
+/// 차단기 모형은 아직 없다. 포장은 보통 도로로 그린다.
+const LEVEL: &[(&str, &[[f64; 2]])] = &[
+    ("월롱 통일로", &[[-16681., -24668.], [-16682.2, -24654.7]]),
+    ("백마 고풍로43번길", &[[-16353., -10526.]]),
+    ("문산 통일로 북행", &[[-16724.3, -32974.]]),
+    ("문산 통일로 남행", &[[-16719.8, -32995.]]),
+    ("임진강", &[[-20012., -35750.]]),
+    ("임진강 말우물길", &[[-19286., -35634.]]),
+    ("운천", &[[-19030., -35416.]]),
+    ("운천 통일로2033번길", &[[-18436., -34873.]]),
+    ("회기", &[[7268., -2811.]]),
+];
+/// 레일 머리에서 도로면까지.
+const HEAD: f64 = -0.02;
+
+struct Level {
+    nodes: &'static [[f64; 2]],
+    d: f64,
+    y: f64,
+}
+struct Levels(Vec<Level>);
+/// 이 노선이 땅 위에서 지나는 건널목.
+fn levels(c: &Course) -> Arc<Levels> {
+    c.memo.get(|| {
+        let mut found: Vec<(f64, f64)> = vec![(9., 0.); LEVEL.len()];
+        let mut d = 0.;
+        while d < c.length {
+            let p = c.frame(d);
+            let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
+            let (x, z) = (p.x - p.dz * q, p.z + p.dx * q);
+            for ((_, nodes), best) in LEVEL.iter().zip(&mut found) {
+                let r = nodes.iter().map(|n| js::hypot(&[n[0] - x, n[1] - z])).fold(f64::INFINITY, js::min);
+                if r < best.0 {
+                    *best = (r, d);
+                }
+            }
+            d += 1.;
+        }
+        let near = LEVEL.iter().zip(found).filter(|(_, (r, d))| *r < 9. && !c.tunnel(*d));
+        Levels(near.map(|((_, nodes), (_, d))| Level { nodes, d, y: c.frame(d).y + HEAD }).collect())
+    })
+}
+/// 건널목 위에 놓인 도로의 끝이면 그 도로면의 높이.
+pub fn level_node(c: &Course, x: f64, z: f64) -> Option<f64> {
+    levels(c).0.iter().find(|l| l.nodes.iter().any(|n| js::hypot(&[n[0] - x, n[1] - z]) < 1.)).map(|l| l.y)
+}
 
 /// 도로 한 토막이 건너는 건널목.
 #[derive(Clone, Copy, Debug)]
 pub struct RailCrossing {
-    /// `gyeongwon_crossings`의 차례.
+    /// `crossing_poses`의 차례.
     pub site: usize,
     /// 토막의 시작에서 선로 한가운데까지. 토막 밖일 수도 있다.
     pub at: f64,
-    /// 양 끝의 도로면.
+    /// 거기서 정지선까지.
+    pub stop: f64,
+    /// 양 끝의 도로면. 포장을 건널목이 스스로 까는 곳에만 쓴다.
     pub level: [f64; 2],
 }
 /// 차가 다니는 폭의 도로만 본다. 나란한 길과 다리는 아니다.
 pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
-    if c.line.code != "Kc" || r.bridge || r.width < 6. {
+    if r.bridge || r.width < 6. {
         return None;
     }
     let length = r.length();
     let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
-    gyeongwon_crossings(c).0.iter().enumerate().find_map(|(site, p)| {
-        // 두 선로의 가운데.
-        let f = c.frame(p.d);
-        let q = super::way::gap_at(c, p.d) * 0.5 * c.layout_sign(p.d);
-        let (x, z) = (f.x - f.dz * q, f.z + f.dx * q);
-        let at = (x - r.x) * dx + (z - r.z) * dz;
-        let aside = (z - r.z) * dx - (x - r.x) * dz;
-        if p.service || js::abs(aside) > 3. || at < -STOP || at > length + STOP || js::abs(f.dx * dx + f.dz * dz) > 0.75 {
+    // 두 선로의 가운데에서 이 길까지: 길을 따라간 거리, 옆으로 벗어난 거리, 선로와 이루는 각의 코사인.
+    let meet = |d: f64| {
+        let f = c.frame(d);
+        let q = gap_at(c, d) * 0.5 * c.layout_sign(d);
+        let (x, z) = (f.x - f.dz * q - r.x, f.z + f.dx * q - r.z);
+        (f.y, x * dx + z * dz, js::abs(z * dx - x * dz), js::abs(f.dx * dx + f.dz * dz))
+    };
+    let sites = gyeongwon_crossings(c);
+    let barrier = sites.0.iter().enumerate().find_map(|(site, p)| {
+        let (y, at, aside, along) = meet(p.d);
+        if p.service || aside > 3. || at < -STOP || at > length + STOP || along > 0.75 {
             return None;
         }
         // 이음매가 있는 끝은 포장과 같은 높이, 선로 사이의 끝은 레일 머리.
         let level = [[r.x, r.z], [r.u, r.v]].map(|[x, z]| {
             let joint = p.joints.iter().find(|j| js::hypot(&[j[0] - x, j[1] - z]) < 1.);
-            f.y + joint.map_or(-0.02, |j| j[2])
+            y + joint.map_or(HEAD, |j| j[2])
         });
-        Some(RailCrossing { site, at, level })
+        Some(RailCrossing { site, at, stop: STOP, level })
+    });
+    barrier.or_else(|| {
+        levels(c).0.iter().enumerate().find_map(|(i, l)| {
+            let (y, at, aside, along) = meet(l.d);
+            // 비스듬할수록 멀리 선다. 가장 바깥 차로의 차도 선로 중심에서 3.2 m 떨어진다.
+            let across = js::max(0.2, js::sqrt(1. - along * along));
+            let stop = js::min(38., (gap_at(c, l.d).abs() * 0.5 + 3.2 + r.width * 0.5 * along) / across);
+            let close = aside < 6. && at > -stop && at < length + stop;
+            close.then_some(RailCrossing { site: sites.0.len() + i, at, stop, level: [y + HEAD; 2] })
+        })
+    })
+}
+/// 건널목에 닿는 길인가. 차가 다니지 않는 좁은 길도 센다.
+pub fn at_crossing(c: &Course, r: &Road) -> bool {
+    gyeongwon_crossings(c).0.iter().any(|p| {
+        let f = c.frame(p.d);
+        let ends = [[r.x, r.z], [r.u, r.v], [(r.x + r.u) / 2., (r.z + r.v) / 2.]];
+        ends.iter().any(|[x, z]| js::hypot(&[x - f.x, z - f.z]) < 30.)
     })
 }
 /// 이 토막에 있는 정지선. `lanes`는 이 토막의 차로이다.
 pub fn stop_for_trains(lanes: &mut [TrafficLane], crossing: &RailCrossing) {
     for lane in lanes {
-        let at = crossing.at - lane.sign * STOP;
+        let at = crossing.at - lane.sign * crossing.stop;
         if (0. ..lane.length).contains(&at) {
             lane.stop = Some(lane.offset + at);
-            lane.rail = Some(crossing.site);
+            lane.rail = Some((crossing.site, crossing.stop * 2.));
         }
     }
 }
@@ -76,14 +148,15 @@ fn approach(x: f64, z: f64, cars: &[[f64; 4]]) -> Option<[f64; 2]> {
     (near <= far).then(|| [(near + far) * 0.5, (far - near) * 0.5 + 10.])
 }
 /// 건널목마다 차단기의 각도와 경보등. 어느 열차든 오면 내려온다.
-pub fn crossing_poses(c: &Course, position: f64, time: f64, others: &[Cars]) -> Vec<Pose> {
-    if c.line.code != "Kc" {
+pub fn crossing_poses(c: &Course, position: f64, time: f64, others: impl FnOnce() -> Vec<Cars>) -> Vec<Pose> {
+    let (sites, levels) = (gyeongwon_crossings(c), levels(c));
+    if sites.0.is_empty() && levels.0.is_empty() {
         return vec![];
     }
-    let sites = gyeongwon_crossings(c);
-    let poses = sites.0.iter().map(|p| {
-        let f = c.frame(p.d);
-        let own = crossing_pose(p.d - position, c.half_train, time);
+    let others = others();
+    let poses = sites.0.iter().map(|p| p.d).chain(levels.0.iter().map(|l| l.d)).map(|d| {
+        let f = c.frame(d);
+        let own = crossing_pose(d - position, c.half_train, time);
         others.iter().filter_map(|cars| approach(f.x, f.z, cars)).fold(own, |pose, [distance, half]| {
             let other = crossing_pose(distance, half, time);
             Pose { angle: js::min(pose.angle, other.angle), blink: js::max(pose.blink, other.blink) }

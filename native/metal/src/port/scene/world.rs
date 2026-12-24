@@ -673,7 +673,7 @@ impl RailWorld {
         } else {
             self.air.2.leave();
         }
-        let crossings = crossing_poses(c, sim.position, sim.elapsed, &self.others.cars());
+        let crossings = crossing_poses(c, sim.position, sim.elapsed, || self.others.cars());
         self.ground.shut(crossings.iter().map(|p| p.blink >= 0.));
         self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);

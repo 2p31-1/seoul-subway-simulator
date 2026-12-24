@@ -57,8 +57,9 @@ pub struct TrafficLane {
     pub crossing: Option<Crossing>,
     /// Chainage of the stop line.
     pub stop: Option<f64>,
-    /// The level crossing behind the stop line, which stands for no signal.
-    pub rail: Option<usize>,
+    /// The level crossing behind the stop line, which stands for no signal,
+    /// and the way to its far side.
+    pub rail: Option<(usize, f64)>,
 }
 
 /// The map is east (+X), south (+Z). Turn clockwise to get the driver's

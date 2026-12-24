@@ -6,7 +6,8 @@ use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
-use super::road_over::{FLUSH, OVER, SideTracks};
+use super::road_over::{FLUSH, OVER, SideTracks, UNDER};
+use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
 use super::ttukseom::ttukseom_road_level;
@@ -164,12 +165,27 @@ impl RoadGrade {
         grade.solve();
         grade
     }
+    /// Whether the middle of the road runs across the line, not along it.
+    fn crosses(&self, r: &Road) -> bool {
+        let length = r.length();
+        let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+        let near = |t: f64| (self.clearance)(r.x + dx * t, r.z + dz * t, 0.5, 0.5, 0.) != f64::NEG_INFINITY;
+        // Look on past the ends: the map cuts streets into short pieces.
+        let n = js::ceil(length / 2.);
+        let inside = js::upto(0., n, 1.).any(|i| near(length * i / n));
+        inside && js::upto(-20., length + 20., 2.).filter(|t| near(*t)).count() <= 14
+    }
     /// The levels of one road alone.
     fn edge(&self, r: &Road) -> Edge {
         let &Road { x, z, u, v, width: w, bridge, freeway, .. } = r;
         let c = &*self.course;
         let length = r.length();
         let mut roof = (self.clearance)((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
+        // Streets that really cross the line at grade.
+        let level = if bridge { [None; 2] } else { [level_node(c, x, z), level_node(c, u, v)] };
+        if level.iter().any(Option::is_some) {
+            roof = f64::NEG_INFINITY;
+        }
         let banghwa = if c.line.code == "Ke" {
             banghwa_deck(&[r.x, r.z, r.u, r.v, r.width, r.bridge as u32 as f64, r.forward, r.back, r.freeway as u32 as f64])
         } else {
@@ -213,6 +229,11 @@ impl RoadGrade {
             y
         };
         let (a, b) = (initial(0, x, z), initial(1, u, v));
+        for (p, level) in ends.iter_mut().zip(level) {
+            if let Some(y) = level {
+                (p.fixed, p.cap, p.base, p.floor) = (Some(y), y, y, f64::NEG_INFINITY);
+            }
+        }
         let gyeyang = gyeyang_overpass(c, r);
         let gw = gyeyang || gyeongwon_overpass(c, r);
         let overpass = bridge && (deck == 2 || gw);
@@ -242,9 +263,9 @@ impl RoadGrade {
             } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
-                    p.cap = js::min(p.cap, roof - 9.1);
+                    p.cap = js::min(p.cap, roof - UNDER);
                 }
-            } else if bridge || js::min(a, b) >= roof {
+            } else if bridge || js::min(a, b) >= roof || js::min(a, b) >= roof - 4. && self.crosses(r) {
                 let floor = roof
                     + if gyeyang {
                         4.2
@@ -259,15 +280,35 @@ impl RoadGrade {
                     p.floor = js::max(p.floor, floor);
                     p.over = level && bridge;
                 }
+            } else if !at_crossing(c, r) && self.crosses(r) {
+                // A street that meets the line below its rails goes under it.
+                for p in &mut ends {
+                    p.cap = js::min(p.cap, roof - UNDER);
+                }
             }
         }
         // The map leaves out tracks on viaducts and in tunnels, so a bridge
         // always passes over a side track. Surveyed decks keep their level.
         if bridge && ends.iter().all(|p| p.fixed.is_none()) {
             let bed = self.tracks.below((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
-            // Not up into a viaduct of the line above both.
-            let limit = if roof >= js::max(a, b) + 5.5 { roof - 9.1 } else { f64::INFINITY };
-            if bed != f64::NEG_INFINITY && bed + OVER <= limit {
+            // Clear of the line of the player as well: below its viaduct, or
+            // above both when little is missing.
+            let level = match bed + OVER {
+                y if roof == f64::NEG_INFINITY || y <= roof - UNDER || y >= roof + 0.86 => y,
+                y if y >= roof - 3. && ends[0].cap == f64::INFINITY => roof + 0.86,
+                _ => f64::NEG_INFINITY,
+            };
+            if bed != f64::NEG_INFINITY && level != f64::NEG_INFINITY {
+                for p in &mut ends {
+                    p.floor = js::max(p.floor, level);
+                    p.over = true;
+                }
+            }
+        }
+        // The ramp of a bridge can lie over the outer tracks too.
+        if !bridge && roof == f64::NEG_INFINITY && js::max(r.lift[0], r.lift[1]) > 0. && ends.iter().all(|p| p.fixed.is_none()) {
+            let bed = self.tracks.below((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
+            if bed != f64::NEG_INFINITY && (a + b) / 2. > bed + 1.5 {
                 for p in &mut ends {
                     p.floor = js::max(p.floor, bed + OVER);
                     p.over = true;

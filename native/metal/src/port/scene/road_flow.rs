@@ -1,7 +1,6 @@
 //! `src/scene/road-flow.ts`.
 use super::bus_routes::get_bus_route;
 use super::road_models::RoadVehicle;
-use super::road_rail::CLEAR;
 use super::road_traffic::TrafficLane;
 use super::street_signals::SignalSite;
 use crate::js;
@@ -212,8 +211,8 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
                 match path.gates.last_mut() {
                     Some(last) if stop - last.stop < 38. && last.rail.is_none() && lane.rail.is_none() => last.clear = stop + 8.,
                     _ => {
-                        let clear = stop + if lane.rail.is_some() { CLEAR } else { 8. };
-                        path.gates.push(Gate { stop, axis: axis(), clear, rail: lane.rail });
+                        let clear = stop + lane.rail.map_or(8., |(_, clear)| clear);
+                        path.gates.push(Gate { stop, axis: axis(), clear, rail: lane.rail.map(|(site, _)| site) });
                     }
                 }
             }

@@ -252,6 +252,10 @@ fn trains(c: &Course, land: &SeoulLand, open: &[f64], cells: &[Cell]) -> (Solids
     }
     (ways, rails)
 }
+/// 열차가 다니지 않는 측선을 같은 높이에서 가로지르는가. `y`는 도로면이다.
+fn flush(way: &Solid, rail: &Rail, car: &Solid, y: f64) -> bool {
+    rail.d.is_none() && (y - rail.y).abs() < 0.9 && (way.dx * car.dx + way.dz * car.dz).abs() < 0.9
+}
 /// 이 차 자리와 겹치는 열차 자리.
 fn meets(ways: &Solids, car: &Solid) -> Vec<u32> {
     let corners = car.corners();
@@ -301,7 +305,8 @@ fn census(key: &str) -> Census {
             tile.traffic.into_iter().map(move |lane| (stage, lane))
         })
         .collect();
-    let mut cars = Solids::default();
+    // `core`는 옆과 위아래를 0.3 m 줄인 차이다. 여기까지 들어오지 않은 것은 스친 것으로 센다.
+    let (mut cars, mut core) = (Solids::default(), Solids::default());
     for (n, (_, lane)) in lanes.iter().enumerate() {
         let count = (lane.length / STEP).ceil();
         let [half, height] = largest(lane);
@@ -309,6 +314,8 @@ fn census(key: &str) -> Census {
             let p = lane_position(lane, (i as f64 + 0.5) / count);
             let half = [half, lane.length / count / 2.];
             cars.push(Solid { x: p.x, z: p.z, dx: lane.dx, dz: lane.dz, half, y: [p.y + 0.25, p.y + height], owner: n });
+            let half = [half[0] - 0.3, half[1]];
+            core.push(Solid { x: p.x, z: p.z, dx: lane.dx, dz: lane.dz, half, y: [p.y + 0.55, p.y + height - 0.3], owner: n });
         }
     }
 
@@ -326,7 +333,8 @@ fn census(key: &str) -> Census {
         for w in meets(&ways, car) {
             let rail = &rails[ways.list[w as usize].owner];
             let what = if rail.d.is_some() { "본선" } else { "측선" };
-            note(&mut hits, "열차 자리", what.into(), i as u32, car.y[0] - 0.25 - rail.y);
+            let level = flush(&ways.list[w as usize], rail, car, car.y[0] - 0.25);
+            note(&mut hits, if level { "측선 건널목" } else { "열차 자리" }, what.into(), i as u32, car.y[0] - 0.25 - rail.y);
         }
         // 땅에 묻힌 차.
         let earth = land.ground(car.x, car.z) - car.y[0];
@@ -350,7 +358,7 @@ fn census(key: &str) -> Census {
         .chain((0..spans(&c).len()).map(Part::Bridge))
         .chain(cells.iter().map(|cell| Part::Side(*cell)))
         .collect();
-    let built: Vec<(&'static str, u32, Mat)> = parts
+    let built: Vec<(&'static str, u32, Mat, bool)> = parts
         .par_iter()
         .flat_map_iter(|part| {
             let (what, model) = match part {
@@ -367,12 +375,13 @@ fn census(key: &str) -> Census {
                     ("측선", b.finish())
                 }
             };
-            cars.pierced(&model).into_iter().map(move |(i, m)| (what, i, m))
+            let deep = core.pierced(&model);
+            cars.pierced(&model).into_iter().map(move |(i, m)| (what, i, m, deep.contains(&(i, m))))
         })
         .collect();
     let name = |m: Mat| kit.material(m).name.clone();
-    for (what, i, m) in built {
-        note(&mut hits, "구조물", format!("{what} {}", name(m)), i, 0.);
+    for (what, i, m, deep) in built {
+        note(&mut hits, if deep { "구조물" } else { "구조물 스침" }, format!("{what} {}", name(m)), i, 0.);
     }
 
     let mut out = Census { totals: BTreeMap::new(), rows: vec![], samples: cars.list.len() };
@@ -387,7 +396,7 @@ fn census(key: &str) -> Census {
             at.z,
             at.y[0] - 0.25,
             hit.length,
-            hit.rise[0],
+            if kind.starts_with("구조물") { at.y[0] - 0.25 - rail_at(&c, &line, at.x, at.z) } else { hit.rise[0] },
             hit.rise[1],
             describe(if *stage == "전" { &sources[0].1.grade } else { &land.grade }, lane.salt, lane.x, lane.z)
         ));
@@ -433,6 +442,11 @@ fn mapped(land: &SeoulLand) -> Arc<RoadNetwork> {
         });
     }
     Arc::new(roads)
+}
+/// 가까운 본선의 레일 높이.
+fn rail_at(c: &Course, line: &[[f64; 3]], x: f64, z: f64) -> f64 {
+    let far = |p: &[f64; 3]| (p[1] - x).hypot(p[2] - z);
+    line.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map_or(0., |p| c.frame(p[0]).y)
 }
 /// 가까운 역과 거기서의 거리, 선로에서 떨어진 거리.
 fn place(c: &Course, line: &[[f64; 3]], x: f64, z: f64) -> String {
@@ -516,11 +530,13 @@ fn roads_stay_out_of_the_way_of_trains() {
                     let t = (i as f64 + 0.5) / n;
                     let (x, z, y) = (r.x + (r.u - r.x) * t, r.z + (r.v - r.z) * t, g.a + (g.b - g.a) * t);
                     let half = [r.width / 2. - 0.3, r.length() / n / 2.];
-                    let met = meets(&ways, &Solid { x, z, dx, dz, half, y: [y + 0.25, y + 3.1], owner: 0 });
+                    let car = Solid { x, z, dx, dz, half, y: [y + 0.25, y + 3.1], owner: 0 };
+                    let met = meets(&ways, &car);
                     if met.is_empty() {
                         continue;
                     }
-                    if crossing {
+                    let level_with = |w: &u32| flush(&ways.list[*w as usize], &rails[ways.list[*w as usize].owner], &car, y);
+                    if crossing || rail_crossing(&c, r).is_some() || met.iter().all(level_with) {
                         level += half[1] * 2.;
                         continue;
                     }
@@ -579,7 +595,7 @@ fn cars_wait_at_the_level_crossing_and_then_cross() {
         })
         .filter(|lane| lane.salt == 3411.)
         .collect();
-    let mut stops: Vec<f64> = lanes.iter().filter(|l| l.rail == Some(2)).map(|l| l.sign).collect();
+    let mut stops: Vec<f64> = lanes.iter().filter(|l| l.rail.is_some_and(|(site, _)| site == 2)).map(|l| l.sign).collect();
     stops.sort_by(f64::total_cmp);
     assert_eq!(stops, [-1., 1.], "방향마다 정지선 하나");
     // 선로를 덮는 자리의 차, 정지선에 선 차.
