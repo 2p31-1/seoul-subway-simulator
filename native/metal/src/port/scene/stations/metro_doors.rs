@@ -6,8 +6,9 @@
 //!
 //! Lines 3 and 4 have fewer advertisements and no red bar. Their notices and
 //! frames are read at Myeong-dong, Express Bus Terminal, Seoul National
-//! University of Education and Jongno 3-ga, those of Jamsil on Line 8 and
-//! Express Bus Terminal on Line 7 at the stations themselves.
+//! University of Education and Jongno 3-ga. Lines 7 and 8 have a few posters
+//! too: seen at Konkuk University, Express Bus Terminal, Gasan Digital Complex
+//! and Jamsil, estimated elsewhere.
 use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::{Batch, HALF, WHITE};
 use crate::scene::nine_signs::network;
@@ -33,6 +34,12 @@ pub fn older_doors(line: &str, stop: &str, outside: bool, korail: bool) -> bool 
     !WEB_LOOK && !outside && !korail && stop.len() == 3 && (line == "K3" || line == "K4" && stop > "409")
 }
 
+/// Underground stations of Seoul Metro on Lines 7 and 8. Those of Bucheon and
+/// Incheon, and of the Byeollae extension, are not among the photographs.
+pub fn later_doors(line: &str, stop: &str, outside: bool) -> bool {
+    !WEB_LOOK && !outside && stop.len() == 3 && (line == "K7" && stop <= "750" || line == "K8" && stop >= "810")
+}
+
 /// What hangs on the fixed pane before the door `i`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pane {
@@ -40,12 +47,11 @@ pub enum Pane {
     Poster,
     Map,
 }
-pub fn pane(line: &str, stop: &str, i: usize, metro: bool, older: bool) -> Pane {
-    let sparse = older || !WEB_LOOK && matches!((line, stop), ("K7", "734") | ("K8", "814"));
+pub fn pane(i: usize, metro: bool, older: bool, later: bool) -> Pane {
     match i % 4 {
         0 | 2 if metro => Pane::Poster,
         1 if metro => Pane::Map,
-        1 if sparse => Pane::Poster,
+        1 if older || later => Pane::Poster,
         3 if older && i % 8 == 3 => Pane::Map,
         _ => Pane::Clear,
     }

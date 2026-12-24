@@ -92,3 +92,16 @@ express-k3 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K3 --sta
 hyehwa --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K4 --station 혜화
 # 매단 표지에 가리지 않은 천장등이 신도림 바닥에 비치는 모습.
 sindorim-floor --view free --spot -14,-4.6,2.75 --yaw 4 --pitch -10 --hide-hud --route K2 --station 신도림
+# 5·6·7·9호선의 이용객 많은 역.
+yeouido-k5 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K5 --station 여의도
+cheonho-k5 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K5 --station 천호
+gwanghwamun-k5 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K5 --station 광화문
+itaewon --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K6 --station 이태원
+konkuk-k7 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K7 --station 건대입구
+gasan-k7 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K7 --station 가산디지털단지
+# 매단 표지가 등을 가리지 않는 자리의 바닥.
+itaewon-floor --view free --spot -14,-4.6,2.75 --yaw 4 --pitch -10 --hide-hud --route K6 --station 이태원
+gasan-floor --view free --spot -20,4.4,2.75 --yaw -4 --pitch -10 --hide-hud --route K7 --station 가산디지털단지
+# 벽에 붙은 광고를 바로 앞에서.
+posters-gangnam --view free --spot -30,4.6,2.75 --yaw 60 --hide-hud --route K2 --station 강남
+posters-hyehwa --view free --spot -30,4.2,2.75 --yaw 60 --hide-hud --route K4 --station 혜화
