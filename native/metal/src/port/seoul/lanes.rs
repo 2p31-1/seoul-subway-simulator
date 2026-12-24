@@ -136,6 +136,16 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         let roads = c.track.sections.iter().flatten().filter_map(|s| s.single);
         roads.map(|[a, z]| js::max(a - d, d - z)).fold(f64::INFINITY, js::min)
     };
+    // 선형을 매끄럽게 하면 분기점에서도 두 선로가 조금 떨어진 것으로 잰다. 단선에서는 두 선로가
+    // 하나이므로, 분기점에서 0이 되도록 그만큼을 60 m에 걸쳐 뺀다.
+    let ends: Vec<(f64, f64)> = c.track.sections.iter().flatten().filter_map(|s| s.single).flat_map(|[a, z]| {
+        let first = |i: Option<usize>| i.and_then(|i| mapped.get(i).copied().flatten()).unwrap_or(0.);
+        [(a, first((0..n).rev().find(|&i| at(i) < a))), (z, first((0..n).find(|&i| at(i) > z)))]
+    }).collect();
+    let left = |d: f64| {
+        let near = ends.iter().min_by(|p, q| (p.0 - d).abs().total_cmp(&(q.0 - d).abs()));
+        near.map_or(0., |(end, gap)| gap * (1. - smoothstep(0., 60., (d - end).abs())))
+    };
     let throat = |i: usize| (0. ..THROAT).contains(&fork(at(i))) && mapped[i].is_some() && !c.tunnel(at(i));
     let open_pair = |s: &Platform| {
         // 곤지암과 부발은 본선 바깥에 승강장이 있고 그 너머가 대피선이다.
@@ -188,13 +198,18 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     }
     (0..n)
         .map(|i| {
+            // 단선 안에서는 두 선로가 하나다. 다른 값을 두면 분기점을 낀 두 표본 사이에서 섞여 나온다.
+            if fork(at(i)) <= 0. {
+                return [0., 0.];
+            }
             // 분기점에서는 두 선로가 만나므로 평균하는 폭을 줄이고 0까지 좁아지게 둔다.
             let throat = throat(i);
             let (wide, least) = if throat { (js::min(SMOOTH, fork(at(i))), 0.) } else { (SMOOTH, limits[0]) };
             let reach = (wide / STEP) as usize;
             let part = &mapped[i.saturating_sub(reach)..(i + reach + 1).min(n)];
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
-            let gap = if count > 0. { clamp(sum / count, least, limits[1]) } else { 0. };
+            let over = if throat { left(at(i)) } else { 0. };
+            let gap = if count > 0. { clamp(sum / count - over, least, limits[1]) } else { 0. };
             let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
             // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
             let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));
