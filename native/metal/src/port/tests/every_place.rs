@@ -15,6 +15,8 @@ use seoul_port::course::Course;
 use seoul_port::geom::v3;
 use seoul_port::lines::Network;
 use seoul_port::material::{Material, Param, kind_name, program_key};
+use seoul_port::scene::concourse::station_hall;
+use seoul_port::scene::land::Surface;
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::platform_exits;
@@ -355,6 +357,7 @@ fn every_exit_can_be_walked() {
 #[test]
 #[ignore = "역마다 1분쯤 걸린다"]
 fn every_stair_can_be_walked() {
+    static LAND: OnceLock<Arc<LandData>> = OnceLock::new();
     let wanted = std::env::var("STOPS").ok();
     every_line(|db, net, key, dir, failed| {
         let mut sim = local(db, net, key, dir);
@@ -369,6 +372,15 @@ fn every_stair_can_be_walked() {
             world.switch_to(&sim, Mode::Free, &mut stage);
             let mut now = 1e6;
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            if let Some(hall) = station_hall(c, st).filter(|hall| hall.climb() < 0.) {
+                // 땅이 낮아 짓지 못한 대합실. 계단 위가 막힌다.
+                let land = SeoulLand::new(&course, LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course)));
+                let covers: Vec<_> = (0..=8)
+                    .map(|i| hall.place(c, hall.a + (hall.z + 5. - hall.a) * f64::from(i) / 8., (hall.left + hall.right) / 2., hall.y))
+                    .map(|p| format!("{:.1}", land.ground(p.x, p.z) - p.y))
+                    .collect();
+                println!("{key} {dir} {} 대합실이 땅 위로 나옴: 바닥 {:.1} m, 땅까지 {}", st.stop.name, hall.y, covers.join(" "));
+            }
             if platform_exits(c, st).is_empty() {
                 // 있던 계단이 사라져도 막힌 줄은 늘지 않는다. 앞뒤 기록을 견줄 때 보이게 적는다.
                 println!("{key} {dir} {} 계단 없음", st.stop.name);
