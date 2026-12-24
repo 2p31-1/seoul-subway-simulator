@@ -226,7 +226,7 @@ fn bench(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, s: f64, a: f64, b: f64) {
             [s * rack, floor + 1.738, z],
         ];
         m.tube(RAIL, INOX, &p, 0.015, 8., false);
-        m.rod(RAIL, rgb(0xbabfc2), [s * rack, floor + 1.735, z - 0.021], [s * rack, floor + 1.735, z + 0.021], 0.025, 8., 0.025, true);
+        m.sleeve(RAIL, rgb(0xbabfc2), [s * rack, floor + 1.745, z], 0.021, 0.018, 0.025, 9.);
     }
     for z in [a, b] {
         m.rod(RAIL, INOX, [x(0.119), floor + 1.755, z], [s * rack, floor + 1.755, z], 0.013, 7., 0.013, true);
@@ -319,7 +319,7 @@ fn handle(m: &CoachMesh, f: &TrainSpec, x: f64, rail_y: f64, z: f64, id: f64) {
     m.box_(STRAP, strap_color, [(cx + x) / 2., (rail_y + stem) / 2., z], [0.012, rail_y - stem, 0.026]);
     m.box_(LOOP, tint(grip, 0.83), [cx, stem + 0.004, cz], [0.033, 0.023, 0.036]);
     m.rod(LOOP, rgb(0x9a9c9a), [cx - 0.011, stem + 0.038, cz], [cx + 0.011, stem + 0.038, cz], 0.0045, 6., 0.0045, true);
-    m.rod(RAIL, INOX, [x, rail_y, z - 0.015], [x, rail_y, z + 0.015], 0.021, 6., 0.021, true);
+    m.sleeve(RAIL, INOX, [x, rail_y, z], 0.015, 0.016, 0.021, 9.);
 }
 
 fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
@@ -391,7 +391,7 @@ fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             let support = if f.code == "K5" && (j == 0. || j == interval) { 0.526 } else { 0.331 };
             m.tube(RAIL, INOX, &[[rail_x, rail_y, z], [s * (support + 0.063), rail_y + 0.062, z], [s * support, ceiling, z]], 0.014, 7., false);
             m.box_(RAIL, rgb(0xc1c6c8), [s * support, t - 0.009, z], [0.081, 0.044, 0.067]);
-            m.rod(RAIL, INOX, [rail_x, rail_y, z - 0.023], [rail_x, rail_y, z + 0.023], 0.024, 7., 0.024, true);
+            m.sleeve(RAIL, INOX, [rail_x, rail_y, z], 0.023, 0.016, 0.024, 9.);
         }
     }
     if !m.detailed {

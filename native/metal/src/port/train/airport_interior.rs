@@ -160,7 +160,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         for k in js::range_to(0., 11.) {
             let z = mix(a + 0.036, b - 0.036, k / 11.);
             m.rod(RAIL, STEEL, [x, y, z], [x, t, z], 0.014, 7., 0.014, true);
-            m.rod(RAIL, STEEL, [x, y, z - 0.033], [x, y, z + 0.033], 0.023, 8., 0.023, true);
+            m.sleeve(RAIL, STEEL, [x, y, z], 0.033, 0.017, 0.023, 10.);
         }
         for k in js::range(0., 50.) {
             let z = mix(a, b, (k + 0.5) / 50.);
@@ -168,7 +168,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 continue;
             }
             let base = y - (if k % 2. == 0. { 0.127 } else { 0.18 });
-            m.rod(RAIL, STEEL, [x, y, z - 0.026], [x, y, z + 0.026], 0.027, 8., 0.027, true);
+            m.sleeve(RAIL, STEEL, [x, y, z], 0.026, 0.017, 0.027, 10.);
             m.rod(STRAP, rgb(0x92979a), [x, y, z], [x, base, z], 0.012, 5., 0.012, true);
             let triangular = js::abs(z) < 7.7;
             let shape: Vec<UV> = if triangular {

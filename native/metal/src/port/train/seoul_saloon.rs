@@ -5,6 +5,7 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
+use crate::train::new_metro::{ceiling_grilles, hand_rails, side_screen};
 use crate::train::partition::ceiling_start;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
@@ -373,31 +374,9 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
         }
     }
     let rack = 0.883;
-    let rail_y = y + 1.91;
     for q in SIDES {
         let z = if q < 0. { a } else { b };
-        let shield = [[0.127, 0.325], [0.556, 0.325], [0.646, 0.41], [0.68, 0.712], [0.672, 1.053], [0.561, 1.277], [0.127, 1.277]];
-        m.fill(PANE, rgb(0x94aeb5), &(|d: f64, h: f64| frame(z, h, d)), &shield);
-        m.tube(RAIL, STEEL, &shield.iter().copied().map(|[d, h]| frame(z, h, d)).collect::<Vec<_>>(), 0.015, 9., true);
-        for h in [0.504, 0.946, 1.189] {
-            m.box_(RAIL, STEEL, frame(z, h, 0.169), [0.092, 0.042, 0.05]);
-        }
-        m.tube(
-            RAIL,
-            STEEL,
-            &[
-                frame(z, 0.345, 0.57),
-                frame(z, 0.397, 0.655),
-                frame(z, 0.756, 0.699),
-                frame(z, 1.2, 0.69),
-                frame(z, 1.49, 0.618),
-                frame(z, 1.762, 0.49),
-            ],
-            0.017,
-            10.,
-            false,
-        );
-        m.tube(RAIL, STEEL, &[[x(0.12), y + 1.777, z], [s * rack, y + 1.75, z], [s * 0.792, y + 1.785, z], [s * 0.726, rail_y, z]], 0.016, 9., false);
+        side_screen(m, f, s, z, q);
     }
     if !priority {
         // 316: the stanchion is offset from the middle, alongside seat four.
@@ -493,7 +472,7 @@ fn korail_handles(m: &CoachMesh, f: &TrainSpec, r: f64, a: f64, b: f64) {
             if f.code == "Kc" {
                 m.box_(STRAP, color, [r, (h + y) / 2. - 0.012, z], [0.026, h - y - 0.012, 0.029]);
                 m.box_(LOOP, color, [r, y + 0.019, z], [0.029, 0.034, 0.036]);
-                m.rod(RAIL, STEEL, [r, h, z - 0.018], [r, h, z + 0.018], 0.024, 8., 0.024, true);
+                m.sleeve(RAIL, STEEL, [r, h, z], 0.018, 0.017, 0.024, 10.);
                 continue;
             }
             // Flexible belt wraps around the rail, then enters the rigid ferrule.
@@ -529,6 +508,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let metal = plan.trim == Trim::Stainless;
     let nine = plan.trim == Trim::Nine;
     let gtx = plan.trim == Trim::Gtx;
+    let new_metro = plan.trim == Trim::Moulded;
     let legacy = f.code == "K1" && !modern;
     let a = ceiling_start(f, g) + 0.035;
     let b = g.back - 0.04;
@@ -606,6 +586,9 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             }
             m.box_(RAIL, rgb(0xb6b6b4), [side * 0.931, t - 0.016, z], [0.52, 0.028, 0.014]);
         }
+        if new_metro {
+            continue;
+        }
         let r = side * 0.726;
         let h = y + 1.91;
         m.rod(RAIL, STEEL, [r, h, a], [r, h, b], 0.017, 10., 0.017, true);
@@ -636,7 +619,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                     false,
                 );
             }
-            m.rod(RAIL, STEEL, [r, h, z - 0.041], [r, h, z + 0.041], 0.027, 9., 0.027, true);
+            m.sleeve(RAIL, STEEL, [r, h, z], 0.041, 0.017, 0.027, 10.);
         }
         if first {
             korail_handles(m, f, r, a, b);
@@ -685,9 +668,12 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 rgb(0xbfc1bc)
             };
             m.box_(STRAP, belt, [r, (low + h) / 2. - 0.009, z], [0.014, h - low - 0.021, 0.031]);
-            m.rod(RAIL, STEEL, [r, h, z - 0.02], [r, h, z + 0.02], 0.024, 8., 0.024, true);
+            m.sleeve(RAIL, STEEL, [r, h, z], 0.02, 0.017, 0.024, 10.);
             m.box_(LOOP, grip, [r, low + 0.005, z], [0.037, 0.036, 0.034]);
         }
+    }
+    if new_metro && m.detailed {
+        hand_rails(m, f, t, a, b, plan.strap);
     }
     if !m.detailed {
         if !legacy && !side_displays {
@@ -707,7 +693,10 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             m.rod(RUBBER, rgb(0x171a1d), [0., t - 0.155, z], [0., t - 0.164, z], 0.034, 12., 0.034, true);
         }
     }
-    for n in js::range(0., 12.) {
+    if new_metro {
+        ceiling_grilles(m, f, t, a, b);
+    }
+    for n in js::range(0., if new_metro { 0. } else { 12. }) {
         let z = mix(a, b, (n + 0.5) / 12.);
         let vent = l / 12.
             * (if modern {
@@ -965,6 +954,10 @@ pub fn seoul_saloon(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let aisle = plan.width;
     m.sheet(VINYL, plan.aisle, &floor, -aisle, g.cab_back, aisle, g.back, None);
     for s in SIDES {
+        if f.code == "K3" {
+            // One pale floor with a dark seam on either side of the aisle.
+            m.sheet(VINYL, rgb(0x4c535c), &top_at(y + 0.004), s * aisle - 0.003, g.cab_back, s * aisle + 0.003, g.back, None);
+        }
         m.sheet(VINYL, plan.border, &floor, s * aisle, g.cab_back, s * w, g.back, None);
         for z in f.doors.iter().copied() {
             m.sheet(VINYL, rgb(0xe6b332), &top_at(y + 0.005), s * (w - 0.03), z - f.door_width / 2., s * w, z + f.door_width / 2., None);

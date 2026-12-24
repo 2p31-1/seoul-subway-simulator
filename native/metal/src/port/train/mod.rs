@@ -39,6 +39,7 @@ pub mod line_nine_lcd;
 pub mod line_two_decals;
 pub mod metro_desk;
 pub mod metro_display;
+pub mod new_metro;
 pub mod nose;
 pub mod partition;
 pub mod passenger_art;

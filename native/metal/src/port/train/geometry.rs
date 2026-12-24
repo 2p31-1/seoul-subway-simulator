@@ -67,6 +67,8 @@ finishes! {
     INK = 30 [0.51, 0.05, 0.10, 0.];
     PANE = 31 [0.09, 0.01, 0.01, 0.];
     FRIT = 32 [0.26, 0.015, 0.01, 13.];
+    // Even frosted acrylic in its own colour.
+    FROST = 33 [0.42, 0.015, 0.01, 16.];
 }
 
 pub const KINDS: [&str; 4] = ["body", "glass", "atlas", "screen"];
@@ -286,7 +288,7 @@ impl CoachMesh {
         if self.reversed && f == STRAP {
             f = REVERSE_STRAP
         }
-        let kind = if [PANE, WINDOW, FRIT].contains(&f) {
+        let kind = if [PANE, WINDOW, FRIT, FROST].contains(&f) {
             1
         } else if [STICKER, INK, BOARD, GLYPH, DARK_GLYPH, GLASS_NOTE].contains(&f) {
             2
@@ -443,6 +445,21 @@ impl CoachMesh {
     }
     /// Sweep a tube, sharing rings and tangents across every bend. The web's
     /// defaults are `n = 6`, `closed = false`.
+    /// Sleeve round a rail along z. Its ends slope down to the rail: a flat
+    /// polished end mirrors one bright lamp over its whole face.
+    pub fn sleeve(&self, f: Finish, c: f64, [x, y, z]: V, half: f64, rail: f64, r: f64, n: f64) {
+        let slope = r - rail;
+        self.rod(f, c, [x, y, z - half + slope], [x, y, z + half - slope], r, n, r, false);
+        for side in [-1., 1.] {
+            let (thin, thick) = ([x, y, z + side * half], [x, y, z + side * (half - slope)]);
+            if side < 0. {
+                self.rod(f, c, thin, thick, rail, n, r, false);
+            } else {
+                self.rod(f, c, thick, thin, r, n, rail, false);
+            }
+        }
+    }
+
     pub fn tube(&self, f: Finish, c: f64, points: &[V], r: f64, n: f64, closed: bool) {
         let mut u: V = [0., 0., 0.];
         let count = points.len();

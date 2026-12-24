@@ -55,13 +55,13 @@ const STEEL: Saloon = Saloon {
 };
 const NEW_METRO: Saloon = Saloon {
     count: 6., pitch: 0.48, trim: Trim::Moulded, seat: hex(0x203a68), priority: hex(0xf6a02d), strap: hex(0x999d99),
-    aisle: hex(0xc4c4bf), border: hex(0x878c91), stripe: hex(0x368451), width: 0.562,
+    aisle: hex(0xc4c4bf), border: hex(0x72787b), stripe: hex(0x368451), width: 0.562,
 };
 
 fn plans(code: &str) -> Option<Saloon> {
     Some(match code {
         "K2" => ROTEM,
-        "K3" => Saloon { seat: hex(0xeceeec), aisle: hex(0xc1c6c8), border: hex(0x909798), stripe: hex(0xea762f), ..NEW_METRO },
+        "K3" => Saloon { seat: hex(0xeceeec), aisle: hex(0xbfc1bd), border: hex(0xbfc1bd), stripe: hex(0xc96a35), ..NEW_METRO },
         "K4" => Saloon { seat: hex(0x92b2eb), aisle: hex(0x83b9f3), border: hex(0x9ba0a2), stripe: hex(0x328ccd), ..NEW_METRO },
         "K6" => Saloon { strap: hex(0xd4d4ce), stripe: hex(0xa5714c), ..STEEL },
         "K7" => STEEL,
