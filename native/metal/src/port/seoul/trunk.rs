@@ -185,6 +185,10 @@ pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
     let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
     Some((&on.course, on.at(d), on.roads(d)[0]))
 }
+/// 줄기를 조금이라도 따르는 자리인가.
+pub fn shares(c: &Course, d: f64) -> bool {
+    on(c, d).is_some()
+}
 /// `own`은 줄기가 없을 때의 값이다.
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
