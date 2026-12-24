@@ -1,4 +1,5 @@
 //! src/scene/stations/exit-form.ts
+use super::seohae_exits::{number, pillar};
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
@@ -981,8 +982,12 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
     let amber = pole == Totem::Amber;
     let (paint, cap, solid) = pole.colours();
     let key = mat(name);
+    let seohae = number(e).filter(|_| pole == Totem::Blue);
     if !b.kit.has(key) {
-        let map = canvas_map(128., if amber { 704. } else if black { 1024. } else { 640. }, |c, w, h| {
+        let map = canvas_map(128., if amber { 704. } else if black { 1024. } else if seohae.is_some() { 740. } else { 640. }, |c, w, h| {
+            if let Some(number) = seohae {
+                return pillar(c, e, number, w, h);
+            }
             if matches!(pole, Totem::Sky | Totem::Aqua | Totem::Plum | Totem::Slate) {
                 return incheon_pillar(c, e, pole);
             }
@@ -1038,6 +1043,13 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         block(Mat::RUBBER, u, y + 1.86, v, 0.44, 3.72, 0.44, solid);
         block(key, u, y + 1.9, v, 0.455, 3.6, 0.455, 0xffffff);
         block(Mat::RUBBER, u, y + 3.73, v, 0.47, 0.06, 0.47, solid);
+    } else if seohae.is_some() {
+        // Taller than Korail's, on a dark tube (3290, 19341, 45646).
+        b.rod(Mat::STEEL, (s.point)(u, y - 0.1, v), (s.point)(u, y + 2.2, v), 0.085, 0x4b4e52, 0.);
+        block(key, u, y + 3.4, v, 0.43, 2.48, 0.43, 0xffffff);
+        for h in [2.14, 4.66] {
+            block(Mat::RUBBER, u, y + h, v, 0.46, 0.04, 0.46, 0x26334a);
+        }
     } else {
         b.rod(Mat::STEEL, (s.point)(u, y - 0.1, v), (s.point)(u, y + 2., v), 0.075, 0x8f9794, 0.);
         block(key, u, y + 2.98, v, 0.42, 2.1, 0.42, 0xffffff);

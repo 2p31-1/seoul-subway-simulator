@@ -23,7 +23,13 @@ pub enum Crown {
     Rings,
     /// Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights.
     Well,
+    /// Citizens' Park on Incheon Line 2, a white oval strewn with small lamps (#30688).
+    Dots,
+    /// Incheon City Hall on Line 2, ovals one above the other (#27396, #27826).
+    Steps,
 }
+/// Height of the topmost oval of `Crown::Steps`.
+pub const STEPS_RISE: f64 = 0.36;
 #[derive(Clone, Copy, Debug)]
 pub struct Oval {
     pub d: f64,
@@ -88,7 +94,7 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             b.quad(key, at(u, m(x), up), at(u, x, up), at(v, q, up), at(v, m(q), up), c, tile);
         }
     };
-    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well) {
+    if matches!(kind, Crown::Louver | Crown::Halo | Crown::Well | Crown::Dots | Crown::Steps) {
         ring(Mat::BASE, [1., -0.003], [1.13, -0.003], panel, false);
     }
     match kind {
@@ -133,6 +139,35 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
                         tray(Mat::STEEL, d, x, 0.33, 0.385, 0xc6c9c8);
                         tray(Mat::LAMP, d, x, 0.29, 0.375, 0xe8f0ff);
                     }
+                }
+            }
+        }
+        Crown::Dots => {
+            ring(Mat::PAINT, [1., 0.], [1., 0.4], color, true);
+            disc(CEILING, 1., 0.4, color, 4.8);
+            // Curved rows, closer together than the panels.
+            for [k, n] in [[0.86, 22.], [0.64, 16.], [0.42, 11.], [0.18, 5.]] {
+                for i in js::range(0., n) {
+                    let t = PI * 2. * (i + k * 3.) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * k, o.x + js::sin(t) * o.rx * k, h + 0.39, 0.075, 0.02, GLOW);
+                }
+            }
+        }
+        Crown::Steps => {
+            let step = STEPS_RISE / 3.;
+            for (i, [k, l]) in [[1., 0.78], [0.78, 0.55], [0.55, 0.]].into_iter().enumerate() {
+                let up = i as f64 * step;
+                ring(Mat::PAINT, [k, up], [k, up + step], color, true);
+                if l > 0. {
+                    ring(CEILING, [k, up + step], [l, up + step], color, true);
+                } else {
+                    disc(CEILING, k, up + step, color, 4.8);
+                }
+                let n = [20., 13., 6.][i];
+                let m = if l > 0. { (k + l) / 2. } else { k * 0.55 };
+                for j in js::range(0., n) {
+                    let t = PI * 2. * (j + 0.5) / n;
+                    b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * m, o.x + js::sin(t) * o.rx * m, h + up + step - 0.008, 0.08, 0.02, GLOW);
                 }
             }
         }

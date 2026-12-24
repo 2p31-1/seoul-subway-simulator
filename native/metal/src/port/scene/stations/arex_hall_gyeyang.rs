@@ -1,5 +1,6 @@
 //! src/scene/stations/arex-hall-gyeyang.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, sheet, title};
+use super::gyeyang_yard::gyeyang_yard;
 use super::arex_parts::{Point, Shed, across, along, turn_of};
 use crate::js;
 use crate::material::Mat;
@@ -213,6 +214,7 @@ pub fn gyeyang_hall(s: &Shed) {
         let (p, q) = between(u, v);
         b.pipe(Mat::BASE, p, q, x(MIDDLE - SPAN - 0.35), f + 3.65, 0.62, SILVER);
     }
+    gyeyang_yard(s, y0 + 0.02);
     if s.seat.is_none() {
         title(s, 0., bow(0.) - 0.05, f + 7.05, 12.5, -1.);
     }

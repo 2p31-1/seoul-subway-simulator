@@ -7,6 +7,7 @@ use super::globe_lamp::globe;
 use super::incheon1_guide::{incheon1_exit, incheon1_guide, seoul};
 use super::incheon2::{band, seat, stone};
 use super::incheon2_underground::{Access, Along, Flank, Lateral, access, hall_sill, hang, hang_deep, hood, lid, span, tubes};
+use super::incheon_platforms::incheon_platform;
 use super::mosaic_tile::{MOSAIC_PITCH, mosaic};
 use super::seohae_guide::{Way, seohae_exit, seohae_guide};
 use super::seohae_maps::wall_maps;
@@ -361,6 +362,10 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         side.pavement();
         if let Some(post) = &plan.posts {
             side.posts(post, 3.95);
+        }
+
+        if route == "Ka" {
+            incheon_platform(&side, id);
         }
 
         let Style { plaque, signs: boards, .. } = style;
