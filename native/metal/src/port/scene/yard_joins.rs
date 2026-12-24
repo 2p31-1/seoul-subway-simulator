@@ -15,6 +15,8 @@ use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use super::land::Yards;
+use super::other_lines::along_within;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -288,6 +290,36 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
 pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
     let joins = joins_between(c, d, d + 0.01);
     joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
+}
+/// The same with the joins of the lines that run beside this one on the shared map.
+pub fn joins_beside(c: &Course, d: f64) -> Vec<f64> {
+    if !c.line.shared || c.tunnel(d) {
+        return vec![];
+    }
+    let mut out = join_axes(c, d);
+    let p = c.frame(d);
+    for (o, [u, _]) in along_within(c, d, d + 0.02) {
+        out.extend(join_axes(&o, u).into_iter().map(|x| {
+            let q = o.place(u, x * o.layout_sign(u), 0.);
+            ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d)
+        }));
+    }
+    out
+}
+/// `joins_beside` in steps of 2 m, for things that stand close together.
+pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
+    type Seen = ((usize, u64, i64), Vec<f64>);
+    thread_local!(static LAST: RefCell<Option<Seen>> = const { RefCell::new(None) });
+    let cell = (d / 2.).floor();
+    let id = (std::ptr::from_ref(c) as usize, c.length.to_bits(), cell as i64);
+    if let Some(known) = LAST.with_borrow(|last| last.as_ref().filter(|l| l.0 == id).map(|l| l.1.clone())) {
+        return known;
+    }
+    let found = joins_beside(c, cell * 2. + 1.);
+    if verge_land(c).is_some() {
+        LAST.set(Some((id, found.clone())));
+    }
+    found
 }
 fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     let [mut first, mut last] = span(j);
