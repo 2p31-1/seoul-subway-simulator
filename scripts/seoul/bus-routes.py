@@ -83,6 +83,8 @@ def main(locations, routes):
         x, z = round((lon - 126.978) * 88400, 1), round((37.566 - lat) * 110990, 1)
         if not len(tracks.query(Point(x, z), predicate='dwithin', distance=520)):
             continue
+        # The app has no names of the operators.
+        name = name.removeprefix('서울교통공사.')
         stops.append(dict(id=ars, name=name, type=kind, x=x, z=z,
                           blue=sorted(service['blue']), green=sorted(service['green'])))
         used.update(service['blue'], service['green'])

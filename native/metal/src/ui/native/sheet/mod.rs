@@ -2,6 +2,7 @@
 //! and instructions. Lists of choices, notes and the loading screen too.
 pub mod diagram;
 mod help;
+mod names;
 mod settings;
 mod timetable;
 
@@ -15,6 +16,7 @@ use crate::{
     icons,
     start::{LIME, Space, catalog::Catalog},
 };
+pub use names::Sheet as NamesSheet;
 pub use settings::Settings;
 pub use timetable::{Row, Table, chart_size, train_row_height};
 
@@ -51,6 +53,7 @@ pub struct Search<'a> {
 pub enum Sheet<'a> {
     Search(Search<'a>),
     Settings(&'a Settings<'a>),
+    Names(NamesSheet<'a>),
     /// Instructions, with those for fingers.
     Help { touch: bool },
     Timetable(&'a Table<'a>),
@@ -63,7 +66,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     let small = space.small();
     let wide = match sheet {
         Sheet::Timetable(_) => (0.94 * width).min(690.),
-        Sheet::Settings(_) => (0.94 * width).min(476.),
+        Sheet::Settings(_) | Sheet::Names(_) => (0.94 * width).min(476.),
         _ => (0.92 * width).min(490.),
     };
     // The browser leaves some room around dialogs.
@@ -72,7 +75,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     let tall = match sheet {
         _ if keyboard > 0. => (0.94 * height).min(above),
         _ if small => (0.94 * height).min(height - insets[0] - insets[2] - 12.),
-        Sheet::Timetable(_) | Sheet::Settings(_) => 0.92 * height,
+        Sheet::Timetable(_) | Sheet::Settings(_) | Sheet::Names(_) => 0.92 * height,
         _ => height - 34.,
     };
     let shade = Style { justify: Align::Center, align: Align::Center, blur: 6., background: css("#020710a8"), z: 50, ..BLOCK.absolute_at([Px(0.); 4]) };
@@ -96,6 +99,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     match sheet {
         Sheet::Search(s) => search(ui, s, space),
         Sheet::Settings(s) => s.show(ui, space),
+        Sheet::Names(s) => s.show(ui, space),
         Sheet::Help { touch } => help::show(ui, *touch, small),
         Sheet::Timetable(t) => t.show(ui, space),
     }
