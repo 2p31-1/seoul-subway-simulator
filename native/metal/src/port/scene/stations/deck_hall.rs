@@ -25,7 +25,7 @@ pub fn deck_soffit(c: &Course, st: &Platform) -> f64 {
 /// Wangsimni on the shared map: one deck over both islands, built by
 /// gyeongwon_station.rs whichever train the player is in.
 fn under_jungang(c: &Course, st: &Platform) -> bool {
-    st.stop.code == "K210" && apart(&c.line.code, "Kc", &st.stop.name)
+    st.stop.code == "K210" && apart(c, &c.line.code, "Kc", &st.stop.name)
 }
 const ROOF: f64 = 4.62;
 

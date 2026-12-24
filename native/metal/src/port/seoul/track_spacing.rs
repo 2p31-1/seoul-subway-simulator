@@ -96,10 +96,11 @@ fn adjacent(x: f64) -> bool {
     (3.7..=5.4).contains(&x)
 }
 
-pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
+pub fn fit_sections(line: &crate::lines::Line, f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
+    let (shared, stops, line) = (line.shared, &line.stops, line.code.as_str());
     let jangam = line == "K7" && stops.first().is_some_and(|s| s.name == "장암");
     let sinnae = line == "K6" && stops.last().is_some_and(|s| s.name == "신내");
-    let on = super::map::on(line);
+    let on = shared;
     let kkachisan = on && line == "K2D" && stops.last().is_some_and(|s| s.name == "까치산");
     if jangam || sinnae || kkachisan {
         // Both directions use OSM way 321131946 at Jangam. The common
@@ -219,7 +220,7 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let s = c.before(d);
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
-    if matches!(&*c.line.code, "K6" | "K7") || &*c.line.code == "K2D" && super::map::on("K2D") {
+    if matches!(&*c.line.code, "K6" | "K7") || &*c.line.code == "K2D" && c.line.shared {
         return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {

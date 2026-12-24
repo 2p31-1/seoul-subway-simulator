@@ -43,7 +43,7 @@ const FAR_ISLAND: f64 = 27.7;
 /// Platforms under the station building. On the shared map the Jungang line builds
 /// it over the island of the Gyeongchun Line too, so it has one roof in either scene.
 pub fn hall_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> Option<[f64; 2]> {
-    if !apart("Kc", "Kf", &st.stop.name) {
+    if !apart(c, "Kc", "Kf", &st.stop.name) {
         return Some([lo, hi]);
     }
     if !c.line.code.starts_with("Kc") {

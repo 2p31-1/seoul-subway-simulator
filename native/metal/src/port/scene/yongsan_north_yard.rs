@@ -170,7 +170,7 @@ impl Roads {
                 // The generic Namyeong scenery omits the innermost road beside
                 // the Line 1 formation. Tie into its surviving neighbour at the seam.
                 // On the shared map both mains run on to the north (map/l1.rs).
-                if !self.main && column == 1 && s < -1030. && !crate::seoul::map::on(&c.line.code) {
+                if !self.main && column == 1 && s < -1030. && !c.line.shared {
                     q = mix(self.origin(c, s) + sample(s, 2), q, smoothstep(START, -1030., s));
                 }
                 if self.main && (column == 3 || column == 5) && from < -800. {

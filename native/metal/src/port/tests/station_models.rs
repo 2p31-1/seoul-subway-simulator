@@ -248,7 +248,7 @@ fn both_lines_see_the_same_station() {
             let (plan, tracks) = departure(&db, key, 0, 1., None, None);
             Arc::new(Course::new(&plan.line, 1., &tracks))
         });
-        for name in names.iter().filter(|name| apart(pair[0], pair[1], name) && stops.as_ref().is_none_or(|s| s.iter().any(|s| s == *name))) {
+        for name in names.iter().filter(|name| courses.iter().all(|c| apart(c, pair[0], pair[1], name)) && stops.as_ref().is_none_or(|s| s.iter().any(|s| s == *name))) {
             let [a, b] = [0, 1].map(|i| {
                 let c = &courses[i];
                 let at = c.stations.iter().position(|s| s.stop.name == **name).expect("the station of both lines");

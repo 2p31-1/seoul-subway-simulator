@@ -134,7 +134,7 @@ pub fn outer_rail(c: &Course, d: f64, side: f64) -> f64 {
         return 0.;
     }
     // On the shared map the other pair stands where OSM has it and brings its own wayside.
-    if crate::seoul::map::on(&c.line.code) {
+    if c.line.shared {
         return 0.;
     }
     let (start, end) = leg_at(c, d);
@@ -178,7 +178,7 @@ pub fn gyeongui_margin(c: &Course, d: f64, side: f64) -> Option<Margin> {
     }
     // No sidings lie that near on OSM, only fields. The outbound trains had the
     // wide formation there until both directions shared one map.
-    let both = crate::seoul::map::on("Kc");
+    let both = c.line.shared;
     if (c.dir < 0. || both) && shore > 0. && (is("대곡", "능곡") || is("곡산", "대곡") || is("능곡", "행신") && f < 0.61) {
         return None;
     }

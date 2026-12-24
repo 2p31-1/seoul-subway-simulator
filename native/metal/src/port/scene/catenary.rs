@@ -688,7 +688,7 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
         right = x + 2.41;
     }
     // Yards on the shared map have one more road behind the next, and Line 1 its express pair and mains.
-    let shared = crate::seoul::map::on(&c.line.code);
+    let shared = c.line.shared;
     for _ in 0..8 {
         let road = |x: f64| if shared { road_beside(&c, d, x) } else { None };
         let (west, east) = (road(left), road(right));

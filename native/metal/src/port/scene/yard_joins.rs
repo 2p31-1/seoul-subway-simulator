@@ -292,7 +292,7 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
 fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     let [mut first, mut last] = span(j);
     // A siding is level with the running road before a train there could touch it.
-    if j.merges && crate::seoul::map::on(&c.line.code) {
+    if j.merges && c.line.shared {
         const ROOM: f64 = 3.6;
         let clear = |d: f64| js::abs(join_offset(j, d) - edge_road(c, d, j.side)) > ROOM;
         let long = last - first;

@@ -87,6 +87,8 @@ pub struct Gaebong {
     pub end: f64,
     inner: bool,
     cross: bool,
+    /// Whether the line lies on the shared map.
+    shared: bool,
 }
 impl Gaebong {
     /// How far a train on the crossover has moved over, from 0 on the inner road to 1 on the outer.
@@ -109,7 +111,7 @@ impl Gaebong {
     }
     /// The surveyed roads of the shared map. A train that crosses over there sees those of its trunk.
     fn mapped(&self) -> bool {
-        !self.inner && crate::seoul::map::on("K1")
+        !self.inner && self.shared
     }
     pub fn right(&self, c: &Course, d: f64) -> f64 {
         if self.mapped() { gap_at(c, d) } else { self.far(c, d) }
@@ -183,7 +185,7 @@ fn plan(c: &Course) -> Option<Gaebong> {
         (false, true) => 934.49,
         (false, false) => 936.47,
     });
-    Some(Gaebong { a: js::min(from(540.), from(990.)), z: js::max(from(540.), from(990.)), start, end, inner, cross })
+    Some(Gaebong { a: js::min(from(540.), from(990.)), z: js::max(from(540.), from(990.)), start, end, inner, cross, shared: c.line.shared })
 }
 
 pub fn gaebong_at(c: &Course, d: f64) -> Option<Gaebong> {

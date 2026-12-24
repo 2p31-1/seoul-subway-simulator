@@ -82,7 +82,7 @@ pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
 pub fn platform_access(c: &Course, st: &Platform) -> f64 {
     // One building stands over both pairs of tracks at Susaek (OSM), 29 m towards
     // Munsan from the platforms for Yongsan and 9 m from those for Seoul Station.
-    let susaek = one_hall(&c.line.code, &st.stop.name) && st.stop.code == "K317";
+    let susaek = one_hall(c, &st.stop.name) && st.stop.code == "K317";
     match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
         Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
         None => st.d,
@@ -92,7 +92,7 @@ pub fn platform_access(c: &Course, st: &Platform) -> f64 {
 /// the platforms. At Digital Media City OSM has it 30 m towards Munsan, one block
 /// across the tracks of both services, so its place comes from the ground.
 pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
-    (st.stop.code == "K316" && matches!(&*c.line.code, "Kc" | "KcS") && crate::seoul::map::on(&c.line.code)).then_some([-6869., -1321.3])
+    (st.stop.code == "K316" && matches!(&*c.line.code, "Kc" | "KcS") && c.line.shared).then_some([-6869., -1321.3])
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -156,7 +156,7 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
             let opposite = |d: f64| far(d) - gap(d);
-            if uneven(&c.line.code) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
+            if uneven(&c.line) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
                 junction(b, other, heel(other), gap, far);
             }
             if !joins(d, siding) {
@@ -167,13 +167,13 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             let join = |main: Axis, branch: Axis| {
                 let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
                 let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
-                let start = near.filter(|x| (x - d).abs() > 10. && crate::seoul::map::on(&c.line.code)).unwrap_or(d);
+                let start = near.filter(|x| (x - d).abs() > 10. && c.line.shared).unwrap_or(d);
                 junction(b, start, start + end - d, main, branch);
             };
             if lone != Some(2) {
                 join(&fixed, siding);
             }
-            if lone != Some(1) && !uneven(&c.line.code) {
+            if lone != Some(1) && !uneven(&c.line) {
                 join(gap, far);
             }
             if st.siding.as_deref() == Some("middle") {

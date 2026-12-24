@@ -606,7 +606,7 @@ pub fn yeongdeungpo_station(
                 }
             }
             // On the shared map every face has the doors of station.rs.
-            if !high || i == active || labels.both() && (i < 4. || crate::seoul::map::on("K1S")) {
+            if !high || i == active || labels.both() && (i < 4. || c.line.shared) {
                 continue;
             }
             // The screens follow the curve at the ends of the platform.

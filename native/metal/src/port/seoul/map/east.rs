@@ -356,7 +356,7 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
         "Kc" if dir > 0. => find("강매").into_iter().for_each(|d| over_seoul_roads(d, profile)),
         "Kf" | "KfG" => {
             find("상봉").into_iter().for_each(|d| level(d, dir, SANGBONG, profile));
-            if let Some(d) = find("광운대").filter(|_| key == "KfG" && super::on("K1")) {
+            if let Some(d) = find("광운대").filter(|_| key == "KfG") {
                 let own = elevation(profile, d + dir * 2700.);
                 let points: Vec<_> = super::l1::MANGU.iter().copied().chain([(2700., own)]).collect();
                 level(d, dir, &points, profile);
