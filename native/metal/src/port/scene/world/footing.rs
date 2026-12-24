@@ -55,6 +55,9 @@ pub struct Footing {
     /// There is a town around, and not only a tunnel.
     active: bool,
     stamp: u64,
+    /// Put in the way by a test.
+    #[cfg(any(test, feature = "oracle"))]
+    barrier: Shells,
 }
 fn cells(size: f64, x: f64, z: f64, reach: f64) -> impl Iterator<Item = Cell> {
     let at = move |v: f64| ((v - reach) / size).floor() as i32..=((v + reach) / size).floor() as i32;
@@ -71,10 +74,17 @@ impl Footing {
             work: None,
             active: false,
             stamp: 0,
+            #[cfg(any(test, feature = "oracle"))]
+            barrier: vec![],
         }
     }
     pub fn stamp(&self) -> u64 {
         self.stamp
+    }
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn block(&mut self, model: Option<&Model>) {
+        self.stamp += 1;
+        self.barrier = model.map_or(vec![], shells);
     }
     pub fn section(&mut self, i: i64, model: Option<&Model>) {
         self.stamp += 1;
@@ -173,6 +183,8 @@ impl Footing {
             && self.town(d, x, z, 0.).iter().all(|k| self.near.contains_key(k))
     }
     pub fn shells(&self, d: f64, x: f64, z: f64, each: &mut dyn FnMut(&Shell)) {
+        #[cfg(any(test, feature = "oracle"))]
+        self.barrier.iter().for_each(&mut *each);
         let track = self.sections.iter().filter(|(i, _)| ((**i as f64 + 0.5) * SECTION - d).abs() < 90.);
         track.for_each(|(_, s)| s.iter().for_each(&mut *each));
         for stop in self.stations.values() {
