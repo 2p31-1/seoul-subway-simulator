@@ -80,7 +80,7 @@ impl Lane {
     }
 }
 /// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
-const MEASURED: &[&str] = &["K2", "K2S", "K3", "Kb", "Kk", "Kp", "K7", "Kg", "Kh", "Kj", "KjD", "Ka"];
+const MEASURED: &[&str] = &["K2", "K2S", "K3", "Kb", "Kk", "Kp", "K6", "K7", "Kg", "Kh", "Kj", "KjD", "Km", "Ka"];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
@@ -103,6 +103,8 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
 fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     const EASE: f64 = 100.;
     const SMOOTH: f64 = 30.;
+    // 단선이 두 선로로 갈라지는 분기점에서 이만큼은 식을 섞지 않고 잰 값만 쓴다.
+    const THROAT: f64 = 250.;
     // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
     // 성수의 지선은 본선 두 선로와 섬식 승강장 둘을 사이에 두고 갈라져 나온다.
     let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 13. }];
@@ -123,12 +125,18 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         across.min_by(|a, b| a.abs().total_cmp(&b.abs())).filter(|x| *x > 0. && *x < 45.)
     };
     let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
+    let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    // 단선의 분기점에서 두 선로 쪽으로 나온 거리.
+    let fork = |d: f64| {
+        let roads = c.track.sections.iter().flatten().filter_map(|s| s.single);
+        roads.map(|[a, z]| js::max(a - d, d - z)).fold(f64::INFINITY, js::min)
+    };
+    let throat = |i: usize| (0. ..THROAT).contains(&fork(at(i))) && mapped[i].is_some() && !c.tunnel(at(i));
     let open_pair = |s: &Platform| {
         // 곤지암과 부발은 본선 바깥에 승강장이 있고 그 너머가 대피선이다.
         let main = s.siding.is_none() || c.line.code == "Kh" && s.siding.as_deref() == Some("inner");
         s.outside && s.side < 0. && main && s.layout.as_deref() == Some("side") && !single(s.d)
     };
-    let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
     // 지상의 섬식 승강장은 너비에서 정한 간격을 지키고, 그 밖의 목은 잰 대로 벌어진다.
     let open_island = |s: &Platform| {
         let main = matches!(s.siding.as_deref(), None | Some("flank")) && s.stop.code != "211";
@@ -162,7 +170,7 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         }
         // 바깥의 대피선은 본선의 간격을 바꾸지 않는다.
         let forked = !matches!(s.siding.as_deref(), None | Some("flank" | "inner")) || s.layout.as_deref() == Some("stacked");
-        mapped[i].is_none() || c.tunnel(d) || single(d) || far < s.half + if forked { 190. } else { 25. }
+        mapped[i].is_none() || c.tunnel(d) || single(d) && !throat(i) || far < s.half + if forked { 190. } else { 25. }
     };
     let mut room = vec![f64::INFINITY; n];
     for i in 0..n {
@@ -171,13 +179,16 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     for i in (0..n - 1).rev() {
         room[i] = js::min(room[i], room[i + 1] + STEP);
     }
-    let reach = (SMOOTH / STEP) as usize;
     (0..n)
         .map(|i| {
+            // 분기점에서는 두 선로가 만나므로 평균하는 폭을 줄이고 0까지 좁아지게 둔다.
+            let throat = throat(i);
+            let (wide, least) = if throat { (js::min(SMOOTH, fork(at(i))), 0.) } else { (SMOOTH, limits[0]) };
+            let reach = (wide / STEP) as usize;
             let part = &mapped[i.saturating_sub(reach)..(i + reach + 1).min(n)];
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
-            let gap = if count > 0. { clamp(sum / count, limits[0], limits[1]) } else { 0. };
-            let open = if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
+            let gap = if count > 0. { clamp(sum / count, least, limits[1]) } else { 0. };
+            let open = if throat { 1. } else if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
             // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
             let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));
             match hall {
