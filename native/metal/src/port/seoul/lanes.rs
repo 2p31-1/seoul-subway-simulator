@@ -129,12 +129,27 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         s.outside && s.side < 0. && main && s.layout.as_deref() == Some("side") && !single(s.d)
     };
     let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    let halls: Vec<(f64, f64, f64)> = c
+        .stations
+        .iter()
+        .filter(|s| open_pair(s))
+        .filter_map(|s| {
+            let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
+            own.sort_by(f64::total_cmp);
+            // 종점에서는 상행 자료가 승강장에 닿기 전에 끝나기도 한다. 가장 가까운 값을 쓴다.
+            let beyond = || {
+                let near = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half + EASE);
+                near.filter_map(|i| mapped[i].map(|x| (js::abs(at(i) - s.d), x))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
+            };
+            own.get(own.len() / 2).copied().or_else(beyond).map(|x| (s.d, s.half + 10., clamp(x, limits[0], limits[1])))
+        })
+        .collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
     let shut = |i: usize| {
         let d = at(i);
         let s = c.nearest(d);
         let far = js::abs(d - s.d);
-        if open_pair(s) && (far < s.half + 25. || !(0. ..=c.length).contains(&d)) {
+        if halls.iter().any(|h| h.0 == s.d) && (far < s.half + 25. || !(0. ..=c.length).contains(&d)) {
             return false;
         }
         // 바깥의 대피선은 본선의 간격을 바꾸지 않는다.
@@ -149,16 +164,6 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         room[i] = js::min(room[i], room[i + 1] + STEP);
     }
     let reach = (SMOOTH / STEP) as usize;
-    let halls: Vec<(f64, f64, f64)> = c
-        .stations
-        .iter()
-        .filter(|s| open_pair(s))
-        .filter_map(|s| {
-            let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
-            own.sort_by(f64::total_cmp);
-            own.get(own.len() / 2).map(|x| (s.d, s.half + 10., clamp(*x, limits[0], limits[1])))
-        })
-        .collect();
     (0..n)
         .map(|i| {
             let part = &mapped[i.saturating_sub(reach)..(i + reach + 1).min(n)];
@@ -256,7 +261,7 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let own = || front.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge);
         stop.edge = Some(trunk_edge(&rough.track.trunks, stop.d).unwrap_or_else(own));
     }
-    let mut lane = opposite(build(1., shared.clone()));
+    let lane = opposite(build(1., shared.clone()));
     let mut length = 0.;
     let step = |(i, p): (usize, &[f64; 4])| {
         let q = lane.points[i.saturating_sub(1)];
@@ -264,9 +269,15 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         length
     };
     shared.beside_run = Some(lane.points.iter().enumerate().map(step).collect());
-    let reference = Arc::get_mut(&mut lane.course).expect("the course was just built");
-    reference.track = Arc::new(shared.clone());
-    pair[1] = mirrored(up, &shared, lane);
+    // 상행이 타는 역도 기준 선형에 지으므로, 그 기준 선형에서도 건너편 열차를 알아야 한다.
+    // 서로를 붙잡아 지워지지 않는 고리가 되지 않게, 그 건너편은 한 겹에서 끝난다.
+    let points = lane.points;
+    let over = |facing: Option<Facing>| {
+        let course = build(1., Track { facing, ..shared.clone() });
+        mirrored(up, &shared, Lane { course, points: points.clone() })
+    };
+    let across = Facing(build(-1., over(None)));
+    pair[1] = over(Some(across));
     shared.facing = Some(Facing(build(-1., pair[1].clone())));
     pair[0] = shared;
 }
