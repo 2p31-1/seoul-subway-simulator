@@ -1,8 +1,10 @@
 //! src/scene/yongsan-north-yard.ts
 use crate::course::Course;
+use crate::geom::Color;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::scene::ballast::ballast;
 use crate::scene::buffer_stop_model::stop;
 use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
@@ -343,11 +345,12 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         let mut right = gap_at(c, d);
         let s = (d - h.yongsan) * c.dir;
         for road in &tracks.lines {
-            // The roads to the buffer stops lie apart, on beds of their own.
-            if s < road.from || s > road.to || matches!(road.route, Route::Bay { .. }) {
+            if s < road.from || s > road.to {
                 continue;
             }
             let x = tracks.x(c, road, s) * c.dir;
+            // 막힌 급행 두 선로 쪽으로는 자갈밭이 그 끝에서 40 m에 걸쳐 넓어진다.
+            let x = if matches!(road.route, Route::Bay { .. }) { x * smoothstep(road.from, road.from + 40., s) } else { x };
             left = js::min(left, x);
             right = js::max(right, x);
         }
@@ -356,14 +359,18 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
     // Preserve metre-scale ballast UVs as the formation changes width.
     let width = bounds((u + v) / 2.).1;
     let w = width / 2.;
+    // 한 지도에서는 두 노선의 장면이 이 바닥을 함께 쓴다. 역 쪽의 자갈밭(way.rs)과 재질과 빛깔이 같다.
+    let shared = reference(c);
+    let grass = smoothstep(185., 486., js::abs((lo + hi) / 2.));
+    let fill = if shared { *Color::of(0xd2ccc6).lerp(Color::of(0xb4ae94), grass) } else { Color::of(0x867c72) };
     b.sweep_with(
-        Mat::STONE,
+        if shared { ballast(&b.kit) } else { Mat::STONE },
         js::min(u, v),
         js::max(u, v),
         &[P(-w, -2.35), P(-w, -0.585), P(w, -0.585), P(w, -2.35)],
-        0x867c72,
-        2.,
-        3.,
+        fill,
+        if shared { 1.48 } else { 2. },
+        if shared { 1.48 } else { 3. },
         Sweep {
             shift: Some(&|d| bounds(d).0),
             stretch: Some(&|d| bounds(d).1 / width),
