@@ -28,6 +28,20 @@ pub fn hued<'a>(b: &'a Batch, line: &str, nine: bool, fit: bool) -> Hued<'a> {
 pub fn grained(line: &str, nine: bool) -> bool {
     !WEB_LOOK && (nine || line == "Km")
 }
+/// The finish of a ticket hall.
+#[derive(Clone, Copy)]
+pub struct HallHue {
+    pub floor: u32,
+    /// Light on the floor and on the ceiling, against that of the other lines.
+    pub ground: f64,
+    pub roof: f64,
+}
+/// The halls of Line 9 have the granite of its platforms. Beside a column the
+/// floor is nearly as bright and the ceiling three quarters as bright (30230,
+/// 23474, 27394, 29928, 40857 and 30259).
+pub fn hall(line: &str) -> Option<HallHue> {
+    (!WEB_LOOK && line.starts_with("K9")).then_some(HallHue { floor: 0xf0ebe0, ground: 1.25, roof: 0.74 })
+}
 impl Hued<'_> {
     #[allow(clippy::too_many_arguments)]
     pub fn sweep_with(&self, key: Mat, a: f64, z: f64, points: &[ProfilePoint], paint: u32, tile: f64, step: f64, o: Sweep) {
