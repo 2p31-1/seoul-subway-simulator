@@ -44,7 +44,7 @@ use super::seoul_tunnel::{
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, mate_roads, other_roads, rise};
-use super::sunk_beside::{sunk, sunk_way};
+use super::sunk_beside::{risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, road_beside, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -2661,6 +2661,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
         if !b.part {
             sunk_way(b, start, end);
+            risen_way(b, start, end);
         }
         if in_platform
             && !underground

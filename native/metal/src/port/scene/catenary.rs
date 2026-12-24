@@ -7,7 +7,7 @@ use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
-use super::stations::neighbour::{Neighbour, mains_beside, mast_beside, neighbour_roads, road_beside};
+use super::stations::neighbour::{Neighbour, beam_end, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use super::wide_yards::mast_between;
@@ -707,8 +707,10 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     }
     if shared {
         // Not over a road that climbs or falls away, where there is room before it.
-        left = mast_beside(&c, d, rails, ends[0], -1.).unwrap_or(left);
-        right = mast_beside(&c, d, rails, ends[1], 1.).unwrap_or(right);
+        let place = |x: f64, end: f64, side: f64| {
+            beam_end(&c, d, rails, x, side).or_else(|| mast_beside(&c, d, rails, end, side)).unwrap_or(x)
+        };
+        (left, right) = (place(left, ends[0], -1.), place(right, ends[1], 1.));
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
