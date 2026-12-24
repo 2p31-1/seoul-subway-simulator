@@ -1,0 +1,286 @@
+//! 가까이에서 보는 고속열차. 거리마다 세 단계이고, 먼 단계는 `intercity::make_intercity`의 모형이다.
+//! 겉의 도장과 이음선은 셰이더가 차의 좌표로 그린다(shaders/glsl/express*.glsl).
+mod itx;
+mod ktx;
+mod mugunghwa;
+mod parts;
+pub mod rig;
+#[cfg(test)]
+mod tests;
+
+use crate::canvas::{Align, Baseline, Font, Stack, canvas_map, hex};
+use crate::geom::{Euler, Matrix4, color, v3};
+use crate::js;
+use crate::material::{Mat, Material, Program, Side, Surfaces, mat};
+use crate::model::{CoachGeometry, Draw, Model, Shape};
+use crate::train::geometry::{CoachMesh, Rect, SIDES};
+use crate::train::index::posed;
+use crate::train::intercity::IntercityKind;
+use std::sync::Arc;
+
+/// 속과 대차까지 있는 단계는 이 거리(m) 안에서만 그린다.
+pub const NEAR: f64 = 45.;
+/// 그 밖에서 겉만 정확한 단계.
+pub const MIDDLE: f64 = 170.;
+
+const BODY: [Mat; 2] = [mat("express"), mat("express tail")];
+const GLASS: [Mat; 2] = [mat("express glass"), mat("express glass tail")];
+const PRINT: Mat = mat("express print");
+const SHEET: [f64; 2] = [1024., 512.];
+const LETTERS: Stack = &["Inter Variable", "Noto Sans KR Variable", "Apple SD Gothic Neo", "sans-serif"];
+
+/// 한 모양의 세 부분.
+pub struct Shapes {
+    body: Arc<CoachGeometry>,
+    glass: Arc<CoachGeometry>,
+    text: Arc<CoachGeometry>,
+}
+impl Shapes {
+    fn pack(body: CoachMesh, glass: CoachMesh, text: CoachMesh) -> Self {
+        let whole = |m: CoachMesh| Arc::new(m.take().body);
+        Self { body: whole(body), glass: whole(glass), text: whole(text) }
+    }
+}
+/// 글자 그림에서의 자리.
+pub struct Style;
+impl Style {
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        [x / SHEET[0], y / SHEET[1], w / SHEET[0], h / SHEET[1]]
+    }
+    fn number(&self, n: usize) -> Rect {
+        let i = (n - 1) as f64;
+        Self::rect((i % 8.) * 128., js::floor(i / 8.) * 128., 128., 128.)
+    }
+    fn print(&self, name: &str) -> Rect {
+        match name {
+            "set" => Self::rect(256., 256., 256., 122.),
+            "seats" => Self::rect(512., 256., 256., 128.),
+            _ => Self::rect(256., 384., 412., 128.),
+        }
+    }
+}
+/// `lit`이면 스스로 빛나는 표시기의 글자만 남긴다.
+fn prints(lit: bool) -> crate::texture::Texture {
+    canvas_map(SHEET[0], SHEET[1], |c, w, h| {
+        c.clear_rect(0., 0., w, h);
+        if lit {
+            c.set_fill_style(hex(0x000000));
+            c.fill_rect(0., 0., w, h);
+        }
+        c.set_text_align(Align::Center);
+        c.set_text_baseline(Baseline::Middle);
+        let write = |s: &str, x: f64, y: f64, size: f64, weight: u16, color: u32| {
+            c.set_fill_style(hex(color));
+            c.set_font(Font::new(LETTERS, weight, size));
+            c.fill_text(s, x, y, None);
+        };
+        let numbers: usize = if lit { 0 } else { 18 };
+        for n in 1..=numbers {
+            let i = (n - 1) as f64;
+            let (x, y) = ((i % 8.) * 128., js::floor(i / 8.) * 128.);
+            c.set_stroke_style(hex(0x15181c));
+            c.set_line_width(4.);
+            c.begin_path();
+            c.round_rect(x + 6., y + 6., 116., 116., 18.);
+            c.stroke();
+            c.set_fill_style(hex(0xf2f2ee));
+            c.begin_path();
+            c.round_rect(x + 27., y + 31., 74., 64., 7.);
+            c.fill();
+            write("car", x + 64., y + 19., 21., 500, 0x15181c);
+            write(&n.to_string(), x + 64., y + 65., 54., 700, 0x101215);
+            write("호차", x + 64., y + 108., 20., 500, 0x15181c);
+        }
+        if !lit {
+            write("033", 384., 317., 104., 600, 0x2c2e31);
+            write("좌석번호", 640., 292., 40., 500, 0xf4f4f0);
+            write("14D ← 1A", 640., 344., 50., 500, 0xf4f4f0);
+            // 붉은 점 표시기
+            c.set_fill_style(hex(0x15161a));
+            c.begin_path();
+            c.round_rect(256., 384., 412., 128., 26.);
+            c.fill();
+            c.set_fill_style(hex(0x2c2728));
+            c.begin_path();
+            c.round_rect(270., 398., 384., 100., 16.);
+            c.fill();
+        }
+        write("KTX", 462., 450., 84., 700, if lit { 0xff3a52 } else { 0xff4038 });
+        c.set_fill_style(hex(0x201c1e));
+        for k in 0..64 {
+            c.fill_rect(270. + 6. * k as f64, 398., 1.6, 100.);
+        }
+        for k in 0..17 {
+            c.fill_rect(270., 398. + 6. * k as f64, 384., 1.6);
+        }
+    })
+}
+fn furnish(kit: &Surfaces) {
+    if kit.has(PRINT) {
+        return;
+    }
+    for (i, tail) in [0f64, 1.].into_iter().enumerate() {
+        let body = Material { vertex_colors: true, side: Side::Double, ..Material::standard() };
+        kit.set(["express", "express tail"][i], body.with_program(Program("express"), vec![("tailLamps", tail.into())]));
+        let glass = Material { vertex_colors: true, transparent: true, depth_write: false, ..Material::standard() };
+        kit.set(["express glass", "express glass tail"][i], glass.with_program(Program("express-glass"), vec![("tailLamps", tail.into())]));
+    }
+    let print = Material {
+        map: Some(Arc::new(prints(false))),
+        emissive: color(0xffffff),
+        emissive_intensity: 1.6,
+        emissive_map: Some(Arc::new(prints(true))),
+        transparent: true,
+        depth_write: false,
+        roughness: 0.4,
+        polygon_offset: Some([-1., -2.]),
+        ..Material::standard()
+    };
+    kit.set("express print", print);
+}
+
+/// 한 차에서 단계마다 보일 것.
+#[derive(Clone, Default, Debug)]
+pub struct Car {
+    near: Vec<usize>,
+    middle: Vec<usize>,
+    /// 문이 열리면 나오는 발판.
+    steps: Vec<usize>,
+    /// 문짝의 마디와 닫힌 자리. 차의 왼쪽(-x), 오른쪽 차례다.
+    leaves: Option<[(usize, Matrix4); 2]>,
+    /// 집전장치, 와이퍼, 바퀴, 대차와 둘째 문.
+    joints: Vec<rig::Joint>,
+    /// 뒤로 돌려 이은 차. 차의 왼쪽이 편성의 오른쪽이다.
+    turned: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Level {
+    Near,
+    Middle,
+    Far,
+}
+impl Level {
+    /// 단계가 바뀌는 자리에서 깜박이지 않게 지금 단계에 조금 더 머문다.
+    pub fn at(distance: f64, now: Self) -> Self {
+        let slack = |edge: f64, inside: bool| if inside { edge * 1.08 } else { edge };
+        if distance < slack(NEAR, now == Self::Near) {
+            Self::Near
+        } else if distance < slack(MIDDLE, now != Self::Far) {
+            Self::Middle
+        } else {
+            Self::Far
+        }
+    }
+}
+#[derive(Clone)]
+pub struct Detail {
+    pub model: Model,
+    pub cars: Vec<Car>,
+}
+impl Car {
+    pub fn show(&self, sink: &mut dyn crate::model::SceneSink, id: crate::model::ModelId, level: Level, open: bool) {
+        let lists = [(&self.near, level == Level::Near), (&self.middle, level == Level::Middle), (&self.steps, level == Level::Near && open)];
+        for (list, visible) in lists {
+            list.iter().for_each(|d| sink.set_draw_visible(id, *d, visible));
+        }
+    }
+    pub fn joints(&self) -> &[rig::Joint] {
+        &self.joints
+    }
+    /// `open`은 편성의 왼쪽, 오른쪽 문이 열린 정도(0~1)다. 문짝은 먼저 밖으로 나온 뒤 객실 쪽으로 민다.
+    pub fn doors(&self, open: [f64; 2]) -> Option<[(usize, Matrix4); 2]> {
+        let mut leaves = self.leaves?;
+        for (k, (_, local)) in leaves.iter_mut().enumerate() {
+            let t = open[if self.turned { 1 - k } else { k }];
+            let (out, along) = (js::min(1., t / 0.22), js::max(0., (t - 0.14) / 0.86));
+            let shift = Matrix4::new().make_translation(SIDES[k] * 0.075 * out, 0., 0.97 * along * along * (3. - 2. * along)).to_owned();
+            *local = *Matrix4::new().multiply_matrices(*local, shift);
+        }
+        Some(leaves)
+    }
+}
+
+/// 가까운 두 단계. 차 `i`의 마디는 `i + 1`이라 먼 모형과 같다. 처음에는 모두 숨어 있다.
+pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
+    furnish(kit);
+    Some(match kind {
+        IntercityKind::Ktx => ktx_set(),
+        IntercityKind::Mugunghwa => mugunghwa::make(kit),
+        IntercityKind::Itx => itx::make(kit),
+        _ => return None,
+    })
+}
+/// 운전과 승차에 쓸 자료. 아직 만들지 않은 차종은 없다.
+pub fn rig(kind: IntercityKind) -> Option<&'static rig::Rig> {
+    match kind {
+        IntercityKind::Ktx => Some(&ktx::RIG),
+        _ => None,
+    }
+}
+fn ktx_set() -> Detail {
+    use ktx::Kind;
+    let style = Style;
+    let mut model = Model::default();
+    for _ in 0..20 {
+        model.node(0, Matrix4::new());
+    }
+    let power = [ktx::power_near(&style), ktx::power_mid()];
+    let coach = |kind, centre, seeds: &[u32]| -> (Vec<Shapes>, Shapes, Shapes) {
+        (seeds.iter().map(|s| ktx::coach_near(kind, centre, *s)).collect(), ktx::coach_mid(kind, centre), ktx::step(kind))
+    };
+    // 속이 다른 둘을 번갈아 써서 이웃한 차의 승객이 같지 않다.
+    let end = coach(Kind::End, false, &[11]);
+    let first = coach(Kind::First, false, &[23]);
+    let middle = coach(Kind::Middle, false, &[37, 52]);
+    let centre = coach(Kind::Middle, true, &[71]);
+    let leaves = [false, true].map(|first| SIDES.map(|s| ktx::leaf(s, first)));
+    let mut cars = vec![];
+    for i in 0..20usize {
+        let turned = i >= 10;
+        let turn = |angle| posed(v3(0., 0., 0.), Euler::new(0., angle, 0.));
+        let node = if turned { model.node(i + 1, turn(js::PI)) } else { i + 1 };
+        let tail = turned as usize;
+        let mut car = Car { turned, ..Car::default() };
+        let put = |model: &mut Model, shapes: &Shapes, node: usize| -> Vec<usize> {
+            let parts = [(&shapes.body, BODY[tail]), (&shapes.glass, GLASS[tail]), (&shapes.text, PRINT)];
+            let filled = parts.into_iter().filter(|p| !p.0.indices.is_empty());
+            filled
+                .map(|(shape, material)| {
+                    let mut draw = Draw::new(Shape::Coach(shape.clone()), material);
+                    (draw.node, draw.visible, draw.receive_shadow) = (node, false, true);
+                    draw.cast_shadow = material == BODY[tail];
+                    model.push(draw)
+                })
+                .collect()
+        };
+        if i == 0 || i == 19 {
+            car.near = put(&mut model, &power[0], node);
+            car.middle = put(&mut model, &power[1], node);
+        } else {
+            // 2~4호차가 특실이다.
+            let (kind, (near, mid, step)) = match i {
+                1 | 18 => (Kind::End, &end),
+                2..=4 => (Kind::First, &first),
+                9 => (Kind::Middle, &centre),
+                _ => (Kind::Middle, &middle),
+            };
+            car.near = put(&mut model, &near[i % near.len()], node);
+            car.middle = put(&mut model, mid, node);
+            car.steps = put(&mut model, step, node);
+            let text = Shapes::pack(CoachMesh::new(false, false, false), CoachMesh::new(false, false, false), ktx::labels(kind, i, &style));
+            car.near.extend(put(&mut model, &text, node));
+            let home = posed(v3(0., 0., kind.door() - Kind::Middle.door()), Euler::new(0., 0., 0.));
+            let nodes = [0, 1].map(|k| {
+                let hinge = model.node(node, home);
+                // 중간 단계에서도 문 자리가 뚫려 보이지 않게 문짝을 쓴다. 단계마다 따로 켜고 끄므로 그리기도 둘이다.
+                for list in [&mut car.near, &mut car.middle] {
+                    list.extend(put(&mut model, &leaves[(kind == Kind::First) as usize][k], hinge));
+                }
+                (hinge, home)
+            });
+            car.leaves = Some(nodes);
+        }
+        cars.push(car);
+    }
+    Detail { model, cars }
+}

@@ -439,8 +439,9 @@ m.box_(TRIM, TYRE, [s * (if san { 1.497 } else { 1.42 }), 2.055, TIP + 7.553], [
 }
 }
 
-fn emblem(m: &CoachMesh, s: f64, w: f64) {
-let at = |u: f64, v: f64| [s * (w + 0.023), 1.975 + v * 0.428, -5.401 - s * (u + 0.23 * v) * 0.451];
+/// `z`는 가운데의 자리, `k`는 크기다. 배경 모형은 -5.401과 1을 쓴다.
+pub(in crate::train) fn emblem(m: &CoachMesh, s: f64, w: f64, z: f64, k: f64) {
+let at = |u: f64, v: f64| [s * (w + 0.023), 1.975 + v * 0.428 * k, z - s * (u + 0.23 * v) * 0.451 * k];
 let bar = |a: f64, b: f64, c: f64, d: f64, color: f64| {
 let r = 0.103 / js::hypot(&[d - b, c - a]);
 let x = (b - d) * r;
@@ -488,7 +489,7 @@ for z in js::upto(a + 0.145, b, 0.286) {
 m.sheet(ALLOY, GREY, &vent, z, height - 0.46, z + 0.048, height - 0.052, None);
 }
 }
-emblem(m, s, w);
+emblem(m, s, w, -5.401, 1.);
 }
 }
 

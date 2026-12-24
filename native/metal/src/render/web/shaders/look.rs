@@ -64,6 +64,39 @@ pub fn source(name: &str, source: Source) -> Source {
     }
 }
 
+/// 웹에 없는 재질. 배경 열차의 원문에 고속열차의 겉과 유리를 끼워 만든다.
+pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
+    let glass = match name {
+        "express" => false,
+        "express-glass" => true,
+        _ => return None,
+    };
+    let base = base();
+    let vertex = swap(&base.vertex, "varying vec3 vStock;", "varying vec3 vPlace; varying vec4 vPart;");
+    let vertex = swap(&vertex, "vStock=railFinish.xyz;", "vPlace=position; vPart=railFinish;");
+    let fragment = swap(&base.fragment, "varying vec3 vStock;", include_str!("glsl/express.glsl"));
+    let lamp = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
+    let body = if glass { include_str!("glsl/express-glass.glsl") } else { include_str!("glsl/express-body.glsl") };
+    let fragment = swap(&fragment, lamp, body);
+    let fragment = swap(&fragment, "roughnessFactor=vStock.x/255.;", if glass { "roughnessFactor=.045;" } else { "roughnessFactor=rough;" });
+    let fragment = swap(&fragment, "metalnessFactor=vStock.y/255.;", if glass { "metalnessFactor=0.;" } else { "metalnessFactor=metal;" });
+    let fragment = if glass {
+        // 비친 빛은 투명도와 상관없이 남기고, 유리의 짙기만 뒤의 객실을 가린다.
+        swap(
+            &fragment,
+            "#include <opaque_fragment>",
+            "float bright=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+\tfloat cover=clamp(mix(density,1.,edge)+min(bright,1.)*.35,0.,1.);
+\toutgoingLight/=max(cover,.05);
+\tdiffuseColor.a=cover;
+#include <opaque_fragment>",
+        )
+    } else {
+        fragment
+    };
+    Some(Source { vertex: vertex.into(), fragment: fragment.into(), ..base })
+}
+
 /// 건물로 분류된 16 m 칸에도 마당의 나무, 학교 언덕, 단지의 잔디가 섞여 있다. 위성 영상의 초록과
 /// 땅의 기울기로 가려 그런 곳은 포장하지 않는다. 초록 옥상은 밝아서 빠진다.
 /// 서울 0,0과 1,0 타일에서 초록 지수의 가운데 값은 건물 0.09, 숲 0.45~0.77이다.

@@ -281,6 +281,23 @@ pub fn intercity_position(calls: &[Call], forward: f64, time: f64) -> Option<f64
     Some(a.at + (b.at - a.at) * progress / duration)
 }
 
+/// Seconds since the train came to rest at a call and until it leaves, by the
+/// same estimate as `intercity_position`.
+pub fn standing(calls: &[Call], days: Days, clock: IntercityClock) -> Option<[f64; 2]> {
+    let previous_day = clock.time < calls.first()?.time - 80.;
+    if !days.runs_on(clock.day - previous_day as i64) {
+        return None;
+    }
+    let time = clock.time + if previous_day { DAY_SECONDS } else { 0. };
+    let dwell = |a: &Call, b: &Call| ((b.time - a.time) / 6.).min(15.);
+    calls.iter().enumerate().filter(|(_, call)| !call.pass).find_map(|(i, call)| {
+        let before = if i == 0 { 15. } else { dwell(&calls[i - 1], call) };
+        let after = calls.get(i + 1).map_or(15., |next| dwell(call, next));
+        let since = time - (call.time - before);
+        (since >= 0. && since <= before + after).then_some([since, before + after - since])
+    })
+}
+
 pub fn position_on_day(calls: &[Call], forward: f64, days: Days, clock: IntercityClock) -> Option<f64> {
     let previous_day = clock.time < calls[0].time - 80.;
     if !days.runs_on(clock.day - previous_day as i64) {
@@ -296,6 +313,20 @@ pub(crate) mod tests {
     use crate::oracle::{Value, check, course};
     use crate::seoul::service::Service;
     use std::sync::Arc;
+
+    #[test]
+    fn a_train_stands_while_its_doors_may_be_open() {
+        let call = |at, time, pass| Call { at, time, pass };
+        let calls = [call(0., 1000., false), call(900., 1040., true), call(9000., 1600., false)];
+        for t in 900..1720 {
+            let clock = IntercityClock { day: 1, time: t as f64 };
+            let Some([since, left]) = standing(&calls, Days(1 << 1), clock) else { continue };
+            let at = |t| intercity_position(&calls, 1., t).unwrap();
+            assert!((at(clock.time - since) - at(clock.time + left)).abs() < 1e-9, "{t}");
+        }
+        assert!(standing(&calls, Days(1 << 1), IntercityClock { day: 1, time: 1040. }).is_none());
+        assert!(standing(&calls, Days(1 << 2), IntercityClock { day: 1, time: 1600. }).is_none());
+    }
 
     pub fn kind_name(kind: IntercityKind) -> &'static str {
         match kind {

@@ -125,6 +125,15 @@ impl Roads {
         Some(if path.forward > 0. { x } else { gap - x })
     }
 
+    /// Which side the platform is on, 1 for the right of the formation. The
+    /// low islands at Yeongdeungpo, Gwangmyeong, Suwon and further south lie
+    /// outside the two main roads, so it is the side away from the other one.
+    fn platform_side(&self, c: &Course, path: &Path, at: f64) -> Option<f64> {
+        let back = Path { calls: vec![], forward: -path.forward, ..path.clone() };
+        let away = self.axis(c, path, at)? - self.axis(c, &back, at)?;
+        (away.abs() > 1.).then(|| js::sign(away) * c.layout_sign(at) * path.forward)
+    }
+
     /// Reserve the whole formation before adding any cars. Through trains can
     /// pass a local on its platform road but cannot occupy the same track after
     /// the merge. Test the visible opposing train too, including free-run traffic.
@@ -174,6 +183,13 @@ pub struct Train {
     pub kind: IntercityKind,
     /// The visible cars only.
     pub cars: Vec<CarPose>,
+    /// How far the doors on the left and right of the formation are open, 0 to 1.
+    pub doors: [f64; 2],
+}
+/// The leaves start after the brakes are set and are shut before the train leaves.
+fn opening([since, left]: [f64; 2]) -> f64 {
+    let part = |t: f64| (t / 2.8).clamp(0., 1.);
+    part(since - 1.2).min(part(left - 2.))
 }
 fn pose(car: usize, p: &Frame, q: &Frame, forward: Dir) -> CarPose {
     CarPose {
@@ -227,12 +243,13 @@ impl IntercityTraffic {
         &self.paths
     }
     /// Takes the poses gathered for a train.
-    fn place(&mut self, id: TrainId, kind: IntercityKind) {
+    fn place(&mut self, id: TrainId, kind: IntercityKind, doors: [f64; 2]) {
         self.active.push(id);
         let i = self.trains.iter().position(|t| t.id == id).unwrap_or_else(|| {
-            self.trains.push(Train { id, kind, cars: Vec::with_capacity(kind.lengths().len()) });
+            self.trains.push(Train { id, kind, cars: Vec::with_capacity(kind.lengths().len()), doors });
             self.trains.len() - 1
         });
+        self.trains[i].doors = doors;
         std::mem::swap(&mut self.trains[i].cars, &mut self.poses);
     }
     /// `opposing` holds x and z of every visible car of the opposing subway train.
@@ -301,11 +318,14 @@ impl IntercityTraffic {
             if self.poses.is_empty() || whole && self.poses.len() != lengths.len() {
                 continue;
             }
-            self.place(TrainId::Road(index), kind);
+            let open = standing(&path.calls, path.days, clock).map_or(0., opening);
+            let side = if open > 0. { self.roads.platform_side(c, path, at) } else { None };
+            let doors = side.map_or([0.; 2], |side| if side > 0. { [0., open] } else { [open, 0.] });
+            self.place(TrainId::Road(index), kind, doors);
             self.occupied.push(Occupied { center: at, half, forward });
         }
         if let Some(id) = self.flyover(sim, clock) {
-            self.place(id, IntercityKind::Eum);
+            self.place(id, IntercityKind::Eum, [0.; 2]);
         }
         let active = &self.active;
         self.trains.retain(|t| active.contains(&t.id));
