@@ -150,7 +150,7 @@ fn island_width(c: &Course, d: f64) -> f64 {
     // The roads at Gaehwa close up before the scissors 174 m from the stop.
     let taper = if c.line.code == "K9" && s.stop.code == "901" { 64. } else { 85. };
     let least = if s.stop.code == "K138" { 6.2 } else { 7.4 };
-    return (clamp(js::or(s.width.unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
+    return (clamp(js::or(s.isle.or(s.width).unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
     let own = trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)));

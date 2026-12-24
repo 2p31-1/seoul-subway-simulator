@@ -11,7 +11,7 @@ use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
-use seoul_port::scene::turnout::platform_end;
+use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::way::{gap_at, side_roads};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
@@ -166,7 +166,11 @@ fn joined(c: &Course) -> bool {
 /// 자기 승강장과 건너편 승강장의 양 끝.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let mut edges = vec![s.side * s.edge];
-    if s.layout.as_deref() != Some("stacked") {
+    if lone_road(s).is_some() {
+        // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
+        let roads = [0., gap_at(c, s.d)].into_iter().chain(side_roads(c, s.d));
+        edges.extend(roads.flat_map(|x| [x - s.edge, x + s.edge]));
+    } else if s.layout.as_deref() != Some("stacked") {
         edges.push(gap_at(c, s.d) - s.side * s.edge);
     }
     let end = |x: f64, side: f64| {
