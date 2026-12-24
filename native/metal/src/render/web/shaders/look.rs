@@ -66,18 +66,19 @@ pub fn source(name: &str, source: Source) -> Source {
 
 /// 웹에 없는 재질. 배경 열차의 원문에 고속열차의 겉과 유리를 끼워 만든다.
 pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
-    let glass = match name {
-        "express" => false,
-        "express-glass" => true,
+    let (glass, shared, own) = match name {
+        "express" => (false, include_str!("glsl/express.glsl"), include_str!("glsl/express-body.glsl")),
+        "express-glass" => (true, include_str!("glsl/express.glsl"), include_str!("glsl/express-glass.glsl")),
+        "sancheon" => (false, include_str!("glsl/sancheon.glsl"), include_str!("glsl/sancheon-body.glsl")),
+        "sancheon-glass" => (true, include_str!("glsl/sancheon.glsl"), include_str!("glsl/sancheon-glass.glsl")),
         _ => return None,
     };
     let base = base();
     let vertex = swap(&base.vertex, "varying vec3 vStock;", "varying vec3 vPlace; varying vec4 vPart;");
     let vertex = swap(&vertex, "vStock=railFinish.xyz;", "vPlace=position; vPart=railFinish;");
-    let fragment = swap(&base.fragment, "varying vec3 vStock;", include_str!("glsl/express.glsl"));
+    let fragment = swap(&base.fragment, "varying vec3 vStock;", shared);
     let lamp = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
-    let body = if glass { include_str!("glsl/express-glass.glsl") } else { include_str!("glsl/express-body.glsl") };
-    let fragment = swap(&fragment, lamp, body);
+    let fragment = swap(&fragment, lamp, own);
     let fragment = swap(&fragment, "roughnessFactor=vStock.x/255.;", if glass { "roughnessFactor=.045;" } else { "roughnessFactor=rough;" });
     let fragment = swap(&fragment, "metalnessFactor=vStock.y/255.;", if glass { "metalnessFactor=0.;" } else { "metalnessFactor=metal;" });
     let fragment = if glass {
