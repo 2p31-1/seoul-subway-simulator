@@ -53,6 +53,8 @@
 | 46 | 법랑 판, 돌판, 광고판에 비친 등이 타일처럼 조각나지 않고 길게 이어짐. 신도림역(2호선) 바닥 색을 사진에서 다시 읽음. 바닥에 비친 등을 밝게 | `render/web/shaders/gloss.wgsl`의 `tiled`, `port/polish.rs`, `port/scene/station_survey.rs` | `src/scene/post.ts`, `src/seoul/station-survey.json` |
 | 46 | 3·4호선 지하 역 안전문에 발빠짐 주의 표와 드문드문 빛나는 광고, 노선도. 7·8호선 지하 역(부천·인천·별내 구간 빼고)에도 드문 광고를 넣고 바닥의 노선색 줄을 없앰. 교대(3호선)의 자주색 띠를 넣고 명동의 붉은 띠를 자주색 법랑으로 | `port/scene/stations/metro_doors.rs`, `line2_finish.rs`의 `door_lining`, `platform_form.rs`의 `coping` | `src/scene/openStation.ts`, `src/scene/station.ts` |
 | 46 | 가상 광고를 네 가지에서 열 가지로 늘리고 역마다 네 가지를 골라 씀 | `port/scene/campaigns.rs`, `signs.rs` | `src/scene/koreanSigns.ts`, `src/scene/signs.ts` |
+| 47 | 구로역 양쪽 목에 건넘선 열 개와 시셔스를 넣음. 6·7번과 기지선이 옆 선로와 겹치던 자리는 한 벌만 그림 | `port/scene/guro_links.rs`, `guro_junction.rs`, `guro_yard.rs` | `src/scene/guro-junction.ts`, `src/scene/guro-yard.ts` |
+| 47 | 군자와 지축 차량기지에 열차를 세우고 검수고를 지음. 시각에 따라 수가 다름 | `port/scene/depots/`, `seoul_land.rs`의 `siding_level`, `world/ground.rs` | `src/scene/seoul-land.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

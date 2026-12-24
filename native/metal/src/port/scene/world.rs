@@ -488,6 +488,7 @@ impl RailWorld {
         let minute = (clock / 60000.).floor();
         if self.minute != Some(minute) {
             self.minute = Some(minute);
+            self.ground.set_clock(state::clock(sim));
             self.day = lighting_mode(prefs.light.filter(|_| prefs.time.is_empty()), clock);
         }
         // A station ahead may add the daylit surface at any moment.

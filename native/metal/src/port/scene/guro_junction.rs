@@ -6,6 +6,7 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
+use crate::scene::guro_links::{TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
 use std::collections::HashMap;
@@ -254,8 +255,15 @@ const TRIANGLE: [[f64; 2]; 20] = [
     [898., -473.],
 ];
 type Pair = [f64; 2];
+const DEPOT_END: f64 = 740.;
+/// Where the two depot roads run into the mapped tracks of the yard:
+/// OSM 311725619 and 311725692 in world coordinates.
+const DEPOT: [(f64, Pair); 2] = [(6., [-8815.2, 7573.2]), (11., [-8811.5, 7572.8])];
+/// Middles of the near half of the scissors between the two, whose far half
+/// is mapped yard as well.
+const DEPOT_SCISSORS: [Pair; 2] = [[-8814.55, 7567.15], [-8812.5, 7567.1]];
 pub fn guro_right_of_way(c: &Course, x: f64, z: f64) -> bool {
-    if guro_station(c).is_none() {
+    if guro_station(c).is_none() || DEPOT_SCISSORS.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 0.4) {
         return false;
     }
     if guro_mapped_yard(c, x, z) {
@@ -346,6 +354,9 @@ fn grade(i: f64, t: f64) -> f64 {
         9. | 10. => {
             return 21.9 - 4.4 * smoothstep(145., 400., t) + 3. * smoothstep(970., 1450., t);
         }
+        11. => {
+            return lead_level(t);
+        }
         _ => {
             return 21.9 - 4.4 * climb;
         }
@@ -385,9 +396,15 @@ fn build(c: &Course, j: &Junction) -> Plan {
             delta.lerp(normal(dir * 4.3, p.y), smoothstep(890., 1100., t));
         }
         let mut point = *delta.add(v3(p.x, p.y, p.z));
+        // The player's road gives way to the map at the entrance of the yard.
+        if let Some((_, [x, z])) = DEPOT.iter().find(|d| d.0 == id) {
+            let [e, r] = sample(ATLAS[id as usize], DEPOT_END);
+            let mapped = v3(x - 0.663 * (u - e) - 0.748 * (q - r), point.y, z + 0.748 * (u - e) - 0.663 * (q - r));
+            point.lerp(mapped, smoothstep(560., DEPOT_END, t));
+        }
         // One set of rails until the depot lead splits from platform 9.
-        if id == 11. && t < 235. {
-            return *point.lerp(position(c, player, start, 8., t), 1. - smoothstep(175., 235., t));
+        if id == 11. && t < 215. {
+            return *point.lerp(position(c, player, start, 8., t), 1. - smoothstep(150., 215., t));
         }
         point
     }
@@ -395,8 +412,8 @@ fn build(c: &Course, j: &Junction) -> Plan {
     let mut roads: Vec<Road> = js::range(0., ATLAS.len() as f64)
         .map(|id| {
             let mut nodes = vec![];
-            let end = if id == 6. || id == 11. { 740. } else { 1100. };
-            for t in js::through(if id == 11. { 175. } else { 145. }, end, 5.) {
+            let end = if id == 6. || id == 11. { DEPOT_END } else { 1100. };
+            for t in js::through(if id == 11. { 150. } else { 145. }, end, 5.) {
                 nodes.push(Axis { t, p: position(id, t) });
             }
             Road { id, nodes }
@@ -443,12 +460,34 @@ fn build(c: &Course, j: &Junction) -> Plan {
             }
         }
     }
-    Plan { roads, cells }
+    let mut plan = Plan { roads, cells };
+    for (n, p) in link_nodes(&plan, c, start).into_iter().enumerate() {
+        plan.cells.entry(key(p)).or_default().push((-2. - n as f64, p));
+    }
+    plan
 }
 fn key(p: Vector3) -> i64 {
     (js::floor(p.x / 8.) * 65536. + js::floor(p.z / 8.)) as i64
 }
+/// The road an entry shares its rails with: platform 7 runs into 8 for a
+/// few metres, and the depot lead leaves 9.
+fn twin(id: f64) -> Option<usize> {
+    match id {
+        6. => Some(7),
+        11. => Some(8),
+        _ => None,
+    }
+}
 impl Plan {
+    /// A road between its nodes, which are five metres apart. Not for the
+    /// triangle.
+    pub fn at(&self, id: usize, t: f64) -> Vector3 {
+        let nodes = &self.roads[id].nodes;
+        let u = (t - nodes[0].t) / 5.;
+        let i = js::max(0., js::min(nodes.len() as f64 - 2., js::floor(u)));
+        let k = i as usize;
+        *nodes[k].p.clone().lerp(nodes[k + 1].p, js::max(0., js::min(1., u - i)))
+    }
     /// Pass -1 for `skip` to test every road.
     pub fn clear(&self, p: Vector3, bottom: f64, top: f64, r: f64, skip: f64) -> bool {
         let cell = key(p);
@@ -569,6 +608,11 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             let at = |f: f64, x: f64, h: f64| *u.clone().lerp(v, f).add_scaled_vector(normal, x).add_scaled_vector(UP, h);
             let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, col: u32| beam(at(0., x, y), at(1., x, y), key, w, h, col, 0.);
             let high = guro_upper_road(id, t);
+            // Across to the road it runs into, and one set of rails there.
+            let mate = twin(id).map(|m| plan.at(m, t).sub(at(0.5, 0., 0.)).dot(normal)).filter(|x| js::abs(*x) < 2. * TIE);
+            if mate.is_some_and(|x| js::abs(x) < 0.05) {
+                continue;
+            }
             if !player {
                 slab(Mat::STONE, 0., -0.345, 3.49, 0.18, 0x9d8e7b);
                 for s in [-1., 1.] {
@@ -578,7 +622,9 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
-                    beam(at(f, -1.19, -0.211), at(f, 1.19, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
+                    for [u, v] in exposed([-1.19, 1.19], mate.as_slice()) {
+                        beam(at(f, u, -0.211), at(f, v, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
+                    }
                 }
                 for h in [4.6, 5.69] {
                     slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
@@ -638,6 +684,7 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
             }
         }
     }
+    guro_links(b, a, z);
 }
 
 #[cfg(test)]
