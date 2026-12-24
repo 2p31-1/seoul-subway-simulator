@@ -16,6 +16,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::Batch;
 use crate::scene::signs::Signs;
+use crate::scene::turnout::bridge_house;
 use crate::scene::verge::verge_land;
 use crate::scene::way::{gap_at, siding_at};
 use crate::scene::wayside::cross_section;
@@ -150,7 +151,8 @@ pub fn house_site(line: &str, x: f64, z: f64) -> bool {
 pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let c = &b.course;
     let Some(row) = row(&c.line.code, &st.stop.code) else { return };
-    let (d, mapped) = cross_section(c, row.x, row.z, st.d);
+    let [x, z] = bridge_house(c, st).unwrap_or([row.x, row.z]);
+    let (d, mapped) = cross_section(c, x, z, st.d);
     let p = c.frame(d);
     let s = js::or(js::sign(mapped), 1.);
     let gap = gap_at(c, d);
@@ -173,9 +175,9 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let out = [-p.dz * turn, p.dx * turn];
     let site = Site {
         b,
-        x: row.x + out[0] * push,
-        z: row.z + out[1] * push,
-        base: ground.map_or(p.y - 1., |g| g(row.x, row.z)),
+        x: x + out[0] * push,
+        z: z + out[1] * push,
+        base: ground.map_or(p.y - 1., |g| g(x, z)),
         along,
         out,
         yaw: js::atan2(along[0], along[1]),
