@@ -28,6 +28,7 @@ pub struct Settled {
     /// Linear colours of the zones.
     pub paint: [V3; super::rig::ZONES],
 }
+pub const SKIN: usize = Zone::Skin as usize;
 pub const HAIR: usize = Zone::Hair as usize;
 pub const COAT: usize = Zone::Outer as usize;
 

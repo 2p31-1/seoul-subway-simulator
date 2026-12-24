@@ -288,10 +288,10 @@ fn blinds(m: &CoachMesh) {
     let cloth = rgb(0xa9a598);
     for s in SIDES {
         let (a, b) = (front(s * 0.08, 3.415, -0.08), front(s * 0.80, 3.365, -0.08));
-        m.rod(indoor(0.24), cloth, a, b, 0.020, 12., 0.020, true);
+        m.rod(finish(0.8, 0., 0.24, 24.), cloth, a, b, 0.020, 12., 0.020, true);
         let (c, d) = (front(s * 0.08, 3.355, -0.07), front(s * 0.80, 3.315, -0.07));
-        m.quad(indoor(0.30), cloth, a, b, d, c, None, None, None);
-        m.rod(indoor(0.18), DARK, c, d, 0.006, 6., 0.006, true);
+        m.quad(finish(0.8, 0., 0.30, 24.), cloth, a, b, d, c, None, None, None);
+        m.rod(finish(0.6, 0.02, 0.18, 24.), DARK, c, d, 0.006, 6., 0.006, true);
         let ring = front(s * 0.42, 3.31, -0.07);
         m.tube(STEEL, SILVER, &(0..10).map(|k| js::PI * k as f64 / 5.).map(|t| [ring[0] + 0.012 * js::cos(t), ring[1] + 0.012 * js::sin(t), ring[2]]).collect::<Vec<_>>(), 0.002, 5., true);
     }
