@@ -394,7 +394,7 @@ fn dial_point(x: f64, angle: f64, across: f64, radial: f64) -> V {
 }
 
 fn cab_half(y: f64) -> f64 {
-    1.5 - (y - 3.28).max(0.) * 0.5
+    1.5 - (y - CAB_SHOULDER).max(0.) * 0.5
 }
 
 fn cab_nose(y: f64) -> f64 {
@@ -843,6 +843,10 @@ fn instrument(m: &CoachMesh, screen: &Screen, i: usize, d: f64, on: bool) {
     }
 }
 
+const CAB_SHOULDER: f64 = 3.28;
+const WINDSHIELD_TOP: f64 = 3.63;
+const LINING_TOP: f64 = 3.705;
+
 /// 옆벽·뒤벽은 지붕 어깨에 맞춰 꺾는다. 유리 안팎의 창틀은 같은 열린 영역을 공유한다.
 fn cab_lining(m: &CoachMesh, d: f64, trim: f64) {
     let at = |x: f64, y, l: f64| [-d * x, y, d * l];
@@ -853,7 +857,7 @@ fn cab_lining(m: &CoachMesh, d: f64, trim: f64) {
     let front = |x, y| at(x, y, cab_nose(y) - 0.099);
     let glass = |x: f64, y| at(x, y, cab_nose(y) - 0.029 - 0.01 * x * x);
 
-    for (a, b) in [(CAB_FLOOR, 2.38), (2.38, 2.65), (2.65, 3.28), (3.28, 3.705)] {
+    for (a, b) in [(CAB_FLOOR, 2.38), (2.38, 2.65), (2.65, CAB_SHOULDER), (CAB_SHOULDER, WINDSHIELD_TOP), (WINDSHIELD_TOP, LINING_TOP)] {
         let back = |s: f64, y| at(s * (cab_half(y) - 0.052), y, 5.964);
         m.quad(dim, trim, back(-1., a), back(1., a), back(1., b), back(-1., b), None, None, None);
         for s in SIDES {
@@ -867,11 +871,12 @@ fn cab_lining(m: &CoachMesh, d: f64, trim: f64) {
                 m.housing(dim, frame, at(s * 1.401, 2.649, 7.445), [0.117, 0.053, 0.797], 0.019, 'y', 3.);
             }
             m.quad(dim, trim, wall(start, a), corner(a), corner(b), wall(start, b), None, None, None);
-            m.quad(dim, trim, corner(a), front(s * 1.18, a), front(s * 1.18, b), corner(b), None, None, None);
+            // 외판과 똑같이 아래 앞쪽에서 위 옆쪽으로 대각선을 잇고 면의 방향만 바꾼다.
+            m.quad(dim, trim, front(s * 1.18, a), front(s * 1.18, b), corner(b), corner(a), None, None, None);
         }
     }
     m.sheet(deep, frame, &front, -1.18, 2.39, 1.18, 2.78, None);
-    m.sheet(dim, trim, &front, -1.18, 3.63, 1.18, 3.705, None);
+    m.sheet(dim, trim, &front, -1.18, WINDSHIELD_TOP, 1.18, LINING_TOP, None);
     m.sheet(dim, frame, &front, -0.036, 2.78, 0.036, 3.63, None);
     m.fill(dim, trim, &|x, l| at(x, 3.7025, l), &[[-1.236, 5.962], [1.236, 5.962], [1.236, 7.89], [1.18, 8.478], [-1.18, 8.478], [-1.236, 7.89]]);
     // 검은 창대와 앞창 기둥. 유리 아래에서 앞머리 속 기기가 보이지 않도록 닫는다.
@@ -1028,6 +1033,30 @@ fn driver(shell: &Shell, d: f64) {
         m.box_(dim, DARK, at(x, 1.971, 8.128), [0.159, 0.071, 0.213]);
     }
 }
+
+// 지붕이 안으로 좁아지는 구간은 네 모서리가 한 평면에 놓이지 않는다.
+// 창 윗변과 천장 끝에서 내장과 외판을 함께 나눠 삼각면 중간의 관통을 막는다.
+fn cab_panels(m: &CoachMesh, d: f64) {
+    let face = |x, y| [x, y, d * cab_nose(y)];
+    for (a, b, c) in [
+        (0.45, 1.32, BLUE),
+        (1.32, 2.38, IVORY),
+        (2.38, 2.78, RED),
+        (2.78, CAB_SHOULDER, RED),
+        (CAB_SHOULDER, WINDSHIELD_TOP, RED),
+        (WINDSHIELD_TOP, LINING_TOP, GREY),
+        (LINING_TOP, 3.86, GREY),
+    ] {
+        if !(2.78..WINDSHIELD_TOP).contains(&a) {
+            m.sheet(PAINT, c, &face, -1.18, a, 1.18, b, None);
+        }
+        for s in SIDES {
+            let corner = |y| [s * cab_half(y), y, d * cab_edge(y)];
+            m.quad(PAINT, c, face(s * 1.18, a), corner(a), corner(b), face(s * 1.18, b), None, None, None);
+        }
+    }
+}
+
 fn cab(shell: &Shell, d: f64) {
     let m = &shell.body;
     let (nose, edge, half) = (cab_nose, cab_edge, cab_half);
@@ -1035,16 +1064,7 @@ fn cab(shell: &Shell, d: f64) {
     let glazing = |x: f64, y| [x, y, d * (nose(y) - 0.025 + 0.01 * (1. - x * x))];
     let forward = d < 0.;
     let lit = (forward && shell.lights.front).then_some(FRONT);
-    // 3개의 면이 꺾여 만나는 앞머리. 옆 모따기와 창은 따로 남긴다.
-    for (a, b, c) in [(0.45, 1.32, BLUE), (1.32, 2.38, IVORY), (2.38, 2.78, RED), (2.78, 3.28, RED), (3.28, 3.63, RED), (3.63, 3.86, GREY)] {
-        if !(2.78..3.63).contains(&a) {
-            m.sheet(PAINT, c, &face, -1.18, a, 1.18, b, None);
-        }
-        for s in SIDES {
-            let corner = |y| [s * half(y), y, d * edge(y)];
-            m.quad(PAINT, c, face(s * 1.18, a), corner(a), corner(b), face(s * 1.18, b), None, None, None);
-        }
-    }
+    cab_panels(m, d);
     m.sheet(COATED, DARK, &face, -0.036, 2.78, 0.036, 3.63, None);
     m.box_(IRON, DARK, [0., 0.905, d * 9.392], [0.902, 0.527, 0.033]);
     m.box_(COATED, GREY, [0., 3.652, d * (nose(3.652) + 0.019)], [2.346, 0.052, 0.124]);
@@ -1060,7 +1080,6 @@ fn cab(shell: &Shell, d: f64) {
     let number = label(0., 0., 256., 96.);
     if shell.near {
         shell.text.sticker(COATED, number, &|x, y| [d * x, y, d * 9.388], 0., 1.642, 0.61, 0.224);
-        shell.text.sticker(COATED, label(256., 0., 256., 96.), &|x, y| [d * x, y, d * 9.388], 0., 2.095, 1.23, 0.405);
         driver(shell, d);
     }
     for s in SIDES {
@@ -1832,6 +1851,103 @@ mod tests {
                         assert!((x * side - coach_half(y)).abs() < 0.013 && y > 0.505);
                     }
                 }
+            }
+        }
+    }
+
+    // 외판 삼각형의 YZ 투영을 경계로 내장 삼각형을 잘라낸다. 두 면 사이의 X 방향
+    // 차이는 겹치는 다각형에서 선형이므로 꼭짓점과 변의 교점만으로 최댓값을 얻는다.
+    fn max_overhang(skin: [V; 3], trim: [V; 3]) -> Option<(f64, V)> {
+        let [a, b, c] = skin;
+        let area = |p: V, q: V, r: V| (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]);
+        let det = area(a, b, c);
+        assert!(det.abs() > 1e-8);
+        let mut poly = trim.to_vec();
+        for (p, q) in [(a, b), (b, c), (c, a)] {
+            let distance = |v| det.signum() * area(p, q, v);
+            let mut prev = *poly.last()?;
+            let mut before = distance(prev);
+            let mut next = Vec::with_capacity(poly.len() + 1);
+            for v in poly {
+                let now = distance(v);
+                if (before < 0.) != (now < 0.) {
+                    next.push(crate::train::geometry::along(prev, v, before / (before - now)));
+                }
+                if now >= 0. {
+                    next.push(v);
+                }
+                prev = v;
+                before = now;
+            }
+            poly = next;
+        }
+        poly.into_iter()
+            .map(|v| {
+                let x = (a[0] * area(b, c, v) + b[0] * area(c, a, v) + c[0] * area(a, b, v)) / det;
+                ((v[0] - x) * a[0].signum(), v)
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    #[test]
+    fn windshield_lining_clears_each_panel_triangle() {
+        fn triangles(shapes: &Shapes) -> impl Iterator<Item = [V; 3]> + '_ {
+            shapes.body.indices.chunks_exact(3).map(move |idx| [0, 1, 2].map(|k| shapes.body.vertices[idx[k] as usize].position.map(f64::from)))
+        }
+        for d in SIDES {
+            let skin = Shell::new(true);
+            let inside = Shell::new(true);
+            cab_panels(&skin.body, d);
+            driver(&inside, d);
+            let (outside, inside) = (skin.pack(), inside.pack());
+            for s in SIDES {
+                // 종전 내장판에서 외판 대각선과 교차하던 변과 사진 판독 때의 높이를 재현한다.
+                let old = [[s * 1.446, 3.28, d * 8.119], [s * 1.18, 3.28, d * 8.732], [s * 1.18, 3.705, d * 8.47275]];
+                let sample = crate::train::geometry::along(old[0], old[2], (3.5 - 3.28) / (3.705 - 3.28));
+                let mut at_sample = f64::NEG_INFINITY;
+                let mut before = (f64::NEG_INFINITY, [0.; 3]);
+                let mut peak = (f64::NEG_INFINITY, [0.; 3]);
+                let mut covered = [false; 3];
+                for outer in triangles(&outside) {
+                    // 정면의 수직판과 어깨 아래쪽은 기존 차체 외곽 검사에서 다룬다.
+                    if !outer.iter().any(|p| s * p[0] > 1.19) || outer.iter().any(|p| p[1] < CAB_SHOULDER - 1e-5) {
+                        continue;
+                    }
+                    if let Some((dx, p)) = max_overhang(outer, old) {
+                        if dx > before.0 {
+                            before = (dx, p);
+                        }
+                    }
+                    if let Some((dx, _)) = max_overhang(outer, [sample; 3]) {
+                        at_sample = at_sample.max(dx);
+                    }
+                    let y0 = outer.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+                    let band = if y0 < WINDSHIELD_TOP - 1e-5 {
+                        0
+                    } else if y0 < LINING_TOP - 1e-5 {
+                        1
+                    } else {
+                        2
+                    };
+                    for inner in triangles(&inside) {
+                        if inner.iter().all(|p| p[1] < y0) || inner.iter().all(|p| d * p[2] < 7.8) || inner.iter().all(|p| s * p[0] < 1.16) {
+                            continue;
+                        }
+                        if let Some((dx, p)) = max_overhang(outer, inner) {
+                            covered[band] = true;
+                            if dx > peak.0 {
+                                peak = (dx, p);
+                            }
+                        }
+                    }
+                }
+                assert!((at_sample - 0.029804).abs() < 0.00001 && (before.0 - 0.032440).abs() < 0.00001);
+                for (p, target) in before.1.into_iter().zip([1.305464, 3.504540, 8.305897]) {
+                    assert!((p.abs() - target).abs() < 1e-5);
+                }
+                assert!(covered.into_iter().all(|ok| ok));
+                assert!(peak.0.is_finite() && peak.0 < -0.005, "운전실 {d} 측면 {s} 외판과 내장 간격 부족 {peak:?}");
+                println!("운전실 {d} 측면 {s} 최대 돌출 {:.6} m → {:.6} m at {:?}", before.0, peak.0, peak.1);
             }
         }
     }

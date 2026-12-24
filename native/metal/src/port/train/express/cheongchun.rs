@@ -222,6 +222,7 @@ const RUST: f64 = rgb(0x8b6048);
 const PAINT: Finish = finish(0.28, 0.24, 0., 0.);
 const GLASS: Finish = finish(0.12, 0.1, 0., 0.);
 const WINDOW: Mat = mat("368 glass");
+const WINDSCREEN: Mat = mat("368 windscreen");
 const INSIDE_GLASS: Mat = mat("368 inner glass");
 const PRINT: Mat = mat("368 print");
 fn mesh() -> CoachMesh {
@@ -283,9 +284,6 @@ impl Shell {
     fn near(&self) -> bool {
         self.view == View::Near
     }
-    fn glass(&self) -> &CoachMesh {
-        if self.near() { &self.glass } else { &self.body }
-    }
     fn pack(self) -> Shapes {
         Shapes::pack(self.body, self.glass, self.text)
     }
@@ -324,10 +322,49 @@ fn windshield(y: f64) -> f64 {
     let corner = ((y - 2.555).abs() - 0.326).max(0.) / 0.124;
     0.349 + 0.048 * (1. - corner * corner).max(0.).sqrt() + 0.012 * (y - 2.1)
 }
+const NEAR_COLUMNS: usize = 16;
+fn windscreen_panel(m: &CoachMesh, s: f64, n: usize) {
+    let panel = WINDSHIELD_Y.map(|y| (0..=n).map(|i| nose(s * mix(0., windshield(y), i as f64 / n as f64), y, -0.018)).collect::<Vec<_>>());
+    skin(m, GLASS, TINT, &panel, |p| [0., p[1], JOINT]);
+}
+fn windscreen() -> Shapes {
+    let glass = mesh();
+    for s in SIDES {
+        windscreen_panel(&glass, s, NEAR_COLUMNS);
+    }
+    Shapes::pack(mesh(), glass, mesh())
+}
+
+// 전면 유리 쪽의 연녹색이 지붕 쪽으로 돌아간다. 세로등에서 좁게 시작한 노란 선은
+// 양쪽 녹색 사이를 벗어나지 않는다. 앞면에서 옆면으로 꺾이는 위치와 폭은 사진 비례 추정.
+const BAND_PAINT: [f64; 3] = [LIME, YELLOW, FOREST];
+const BAND_Y: [f64; 4] = [3.48, 3.349, 3.289, 3.195];
+// 유리에서 바깥으로 향하는 네 경계 u, 아래쪽(외판)과 위쪽(지붕)의 y.
+const SHOULDER: [[f64; 6]; 14] = [
+    [0.393, 0.395, 0.397, 0.609, 2.018, 2.018],
+    [0.438, 0.467, 0.477, 0.644, 2.24, 2.24],
+    [0.509, 0.567, 0.587, 0.701, 2.58, 2.58],
+    [0.554, 0.617, 0.643, 0.729, 2.746, 2.75],
+    [0.600, 0.663, 0.692, 0.758, 2.888, 2.90],
+    [0.649, 0.699, 0.725, 0.787, 2.995, 3.035],
+    [0.702, 0.741, 0.765, 0.817, 3.075, 3.159],
+    [0.756, 0.786, 0.805, 0.849, 3.124, 3.258],
+    [0.812, 0.834, 0.849, 0.883, 3.158, 3.340],
+    [0.865, 0.879, 0.890, 0.914, 3.179, 3.402],
+    [0.913, 0.921, 0.929, 0.942, 3.190, 3.446],
+    [0.953, 0.957, 0.961, 0.968, 3.194, 3.472],
+    [0.978, 0.979, 0.980, 0.981, 3.195, 3.479],
+    [1., 1., 1., 1., 3.195, 3.48],
+];
+fn shoulder_at(r: [f64; 6], j: usize, t: f64) -> [f64; 2] {
+    let height = mix(BAND_Y[j], BAND_Y[j + 1], t);
+    let across = (BAND_Y[0] - height) / (BAND_Y[0] - BAND_Y[3]);
+    [mix(r[j], r[j + 1], t), mix(r[5], r[4], across)]
+}
 fn front(sh: &Shell, car: Coach) {
     let m = &sh.body;
     let n = match sh.view {
-        View::Near => 16,
+        View::Near => NEAR_COLUMNS,
         View::Mid => 7,
         View::Far => 3,
     };
@@ -372,8 +409,10 @@ fn front(sh: &Shell, car: Coach) {
         let wy = WINDSHIELD_Y;
         let side = wy.map(|y| row(s, windshield(y), 1., y, 0.));
         skin(m, PAINT, MASK, &side, axis);
-        let panel = wy.map(|y| row(s, 0., windshield(y), y, -0.018));
-        skin(sh.glass(), GLASS, TINT, &panel, axis);
+        // 근거리 주시창은 양 끝 운전실이 하나의 버퍼를 공유한다.
+        if !sh.near() {
+            windscreen_panel(m, s, n);
+        }
         let lip = wy.map(|y| vec![nose(s * windshield(y), y, 0.), nose(s * windshield(y), y, -0.018)]);
         skin(m, RUBBERY, EDGE, &lip, axis);
         for y in [2.105, 3.005] {
@@ -389,38 +428,20 @@ fn front(sh: &Shell, car: Coach) {
             m.tri(PAINT, MASK, p[0], p[1], [0., ROOF, JOINT]);
         }
         // 세로등 위에서 가늘게 갈라진 황색과 두 녹색 띠가 지붕 모서리를 돌아 옆으로 이어진다.
-        let lines = [
-            [0.393, 0.494, 0.494, 0.609, 2.018, 2.018],
-            [0.438, 0.525, 0.536, 0.644, 2.24, 2.24],
-            [0.509, 0.585, 0.605, 0.701, 2.58, 2.58],
-            [0.554, 0.625, 0.651, 0.729, 2.746, 2.75],
-            [0.600, 0.663, 0.692, 0.758, 2.888, 2.90],
-            [0.649, 0.699, 0.725, 0.787, 2.995, 3.035],
-            [0.702, 0.741, 0.765, 0.817, 3.075, 3.159],
-            [0.756, 0.786, 0.805, 0.849, 3.124, 3.258],
-            [0.812, 0.834, 0.849, 0.883, 3.158, 3.340],
-            [0.865, 0.879, 0.890, 0.914, 3.179, 3.402],
-            [0.913, 0.921, 0.929, 0.942, 3.190, 3.446],
-            [0.953, 0.957, 0.961, 0.968, 3.194, 3.472],
-            [0.978, 0.979, 0.980, 0.981, 3.195, 3.479],
-            [1., 1., 1., 1., 3.195, 3.48],
-        ];
-        for (j, c) in [FOREST, YELLOW, LIME].into_iter().enumerate() {
+        for (j, c) in BAND_PAINT.into_iter().enumerate() {
             // 어깨 곡면의 안쪽을 직선으로 가로지르면 중간에서 색띠가 가려진다.
             let samples = if sh.near() { 3 } else { 1 };
             let strip = |r: [f64; 6]| {
-                let ratios = [0., 0.33, 0.54, 1.];
                 (0..=samples)
                     .map(|i| {
-                        let t = i as f64 / samples as f64;
-                        let u = mix(r[j], r[j + 1], t);
+                        let [u, y] = shoulder_at(r, j, i as f64 / samples as f64);
                         let relief = mix(0.014, 0.002, ((u - 0.950) / 0.050).clamp(0., 1.));
-                        nose(s * u, mix(r[4], r[5], mix(ratios[j], ratios[j + 1], t)), relief)
+                        nose(s * u, y, relief)
                     })
                     .collect::<Vec<_>>()
             };
-            let mut strips = vec![strip(lines[0])];
-            for pair in lines.windows(2) {
+            let mut strips = vec![strip(SHOULDER[0])];
+            for pair in SHOULDER.windows(2) {
                 for i in 1..=samples {
                     strips.push(strip(std::array::from_fn(|k| mix(pair[0][k], pair[1][k], i as f64 / samples as f64))));
                 }
@@ -428,11 +449,11 @@ fn front(sh: &Shell, car: Coach) {
             skin(m, PAINT, c, &strips, axis);
         }
         // 바깥 은색 패널
-        let edge = lines.map(|r| {
+        let edge = SHOULDER.map(|r| {
             (0..=n)
                 .map(|i| {
                     let u = mix(r[3], 1., i as f64 / n as f64);
-                    nose(s * u, r[5], mix(0.009, 0.001, ((u - 0.950) / 0.050).clamp(0., 1.)))
+                    nose(s * u, r[4], mix(0.009, 0.001, ((u - 0.950) / 0.050).clamp(0., 1.)))
                 })
                 .collect::<Vec<_>>()
         });
@@ -683,9 +704,9 @@ fn wall(sh: &Shell, car: Coach, s: f64) {
                 }
             };
             stripe(1.196, 1.293, NAVY);
-            stripe(3.195, 3.289, FOREST);
-            stripe(3.289, 3.349, YELLOW);
-            stripe(3.349, 3.48, LIME);
+            for (j, color) in BAND_PAINT.into_iter().enumerate() {
+                stripe(BAND_Y[j + 1], BAND_Y[j], color);
+            }
             if car.double() {
                 stripe(2.925, 3.057, rgb(0x0f614c));
                 stripe(2.803, 2.899, rgb(0x359961));
@@ -1099,15 +1120,14 @@ fn seat_tag(index: usize) -> [f64; 4] {
     let [x, y, w, h] = seat_rect(index);
     uv(x, y, w, h)
 }
-fn fittings(kit: &Surfaces) {
-    use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
-    if kit.has(WINDOW) {
-        return;
-    }
-    // 유리를 하나의 버퍼로 유지하고, 보는 방향에 따라 반사·착색의 세기를 구분한다.
-    // 외부의 차콜색 유리와 실내에서의 높은 투과율은 게임용 추정치다.
-    for (name, side, opacity) in [("368 glass", Side::Front, 0.57), ("368 inner glass", Side::Back, 0.11)] {
-        kit.set(
+fn glass_surfaces(kit: &Surfaces) {
+    // 외부에서 본 주시창은 하늘과 승강장 지붕이 비쳐 운전실 뒤가 흐리다.
+    // 불투명도는 사진을 참고한 추정치다. 실내에서 보는 면은 측창과 같은 값을 유지한다.
+    for (name, side, opacity) in
+        [("368 windscreen", Side::Front, 0.76), ("368 inner glass", Side::Back, 0.11), ("368 glass", Side::Front, 0.57)]
+    {
+        // set은 모든 면을 양면으로 바꾸므로 바깥쪽 착색이 운전석에서도 겹쳐 보인다.
+        kit.set_apart(
             name,
             Material {
                 vertex_colors: true,
@@ -1121,6 +1141,13 @@ fn fittings(kit: &Surfaces) {
             },
         );
     }
+}
+fn fittings(kit: &Surfaces) {
+    use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
+    if kit.has(WINDOW) {
+        return;
+    }
+    glass_surfaces(kit);
     let atlas = |lit: bool| {
         canvas_map(512., 512., |c, w, h| {
             c.clear_rect(0., 0., w, h);
@@ -1177,8 +1204,11 @@ fn fittings(kit: &Surfaces) {
     );
 }
 fn attach(model: &mut Model, list: &mut Vec<usize>, shape: &Shapes, node: usize, tail: bool, far: bool) {
+    attach_with_window(model, list, shape, node, tail, far, WINDOW);
+}
+fn attach_with_window(model: &mut Model, list: &mut Vec<usize>, shape: &Shapes, node: usize, tail: bool, far: bool, outside: Mat) {
     let paint = BODY[tail as usize];
-    for (g, mat) in [(&shape.body, paint), (&shape.glass, WINDOW), (&shape.glass, INSIDE_GLASS), (&shape.text, PRINT)] {
+    for (g, mat) in [(&shape.body, paint), (&shape.glass, outside), (&shape.glass, INSIDE_GLASS), (&shape.text, PRINT)] {
         if g.indices.is_empty() {
             continue;
         }
@@ -1345,6 +1375,7 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
     let mut cars = Vec::with_capacity(8);
     let axle = wheel();
     let chassis = [truck(false), truck(true)];
+    let front_glass = windscreen();
     let leaves = SIDES.map(|s| [leaf(s, View::Near, lights), leaf(s, View::Mid, lights)]);
     for number in 1..=8 {
         let c = Coach(number);
@@ -1363,6 +1394,7 @@ fn consist(lights: Lights) -> (Detail, Vec<Control>) {
             }
         }
         if c.cab() {
+            attach_with_window(&mut model, &mut car.near, &front_glass, node, car.turned, false, WINDSCREEN);
             wipers(&mut model, &mut car, node);
             cab_controls(&mut model, &mut car, node, number - 1, lights.cab, &mut controls);
         }
@@ -1529,6 +1561,52 @@ mod tests {
         }
     }
     #[test]
+    fn shoulder_bands_follow_the_roof_without_crossing() {
+        assert_eq!(BAND_PAINT, [LIME, YELLOW, FOREST]);
+        let last = *SHOULDER.last().unwrap();
+        for j in 0..3 {
+            for k in 0..=1 {
+                let [u, y] = shoulder_at(last, j, k as f64);
+                assert_eq!(u, 1.);
+                assert!((y - BAND_Y[j + k]).abs() < 1e-9);
+            }
+            // (u, y) 도장면의 네 모서리에서 감기는 방향이 바뀌면 띠가 접힌다.
+            for pair in SHOULDER.windows(2) {
+                let q =
+                    [shoulder_at(pair[0], j, 0.), shoulder_at(pair[0], j, 1.), shoulder_at(pair[1], j, 1.), shoulder_at(pair[1], j, 0.)];
+                for i in 0..4 {
+                    let [u, y] = q[i];
+                    let [a, b] = q[(i + 1) % 4];
+                    let [c, d] = q[(i + 3) % 4];
+                    assert!((a - u) * (d - y) - (b - y) * (c - u) > 0., "띠 {j} {q:?}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn windscreen_only_shows_the_inner_face_to_the_driver() {
+        use crate::train::intercity::{cross, minus};
+        let kit = Surfaces::default();
+        glass_surfaces(&kit);
+        for (key, side, opacity) in [(WINDOW, Side::Front, 0.57), (WINDSCREEN, Side::Front, 0.76), (INSIDE_GLASS, Side::Back, 0.11)] {
+            let m = kit.material(key);
+            assert_eq!(m.side, side);
+            assert_eq!(m.opacity, opacity);
+            assert!(m.transparent && !m.depth_write);
+        }
+        let front = windscreen();
+        let g = &front.glass;
+        assert_eq!(g.indices.len(), 2 * (WINDSHIELD_Y.len() - 1) * NEAR_COLUMNS * 6);
+        for triangle in g.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| g.vertices[triangle[i] as usize].position.map(f64::from));
+            let n = cross(minus(b, a), minus(c, a));
+            for eye in CAB.eyes {
+                let to_eye = minus(eye, a);
+                assert!((0..3).map(|k| n[k] * to_eye[k]).sum::<f64>() < 0.);
+            }
+        }
+    }
+    #[test]
     fn independent_lights() {
         // 실내에서 전면·측면의 높은 불투명도 재질이 뒤집혀 보이지 않게 면 방향을 검사한다.
         let check_glass = |shape: &Shapes| {
@@ -1539,6 +1617,7 @@ mod tests {
                 assert!(x * nx + (z - JOINT).min(0.) * nz > 0., "유리 방향 {x} {z} {nx} {nz}");
             }
         };
+        check_glass(&windscreen());
         for s in SIDES {
             check_glass(&leaf(s, View::Near, RUNNING));
         }
@@ -1678,6 +1757,18 @@ mod tests {
             let c = Coach(i + 1);
             assert_eq!(car.turned, i >= 4);
             let root = set.model.draws[car.near[0]].node;
+            let panes = car.near.iter().map(|i| &set.model.draws[*i]);
+            assert_eq!(panes.clone().filter(|d| d.material == WINDSCREEN).count(), usize::from(c.cab()));
+            if c.cab() {
+                let pane = panes.clone().find(|d| d.material == WINDSCREEN).unwrap();
+                assert_eq!(pane.node, root);
+                let Shape::Coach(outer) = &pane.shape else { panic!() };
+                assert!(
+                    panes
+                        .filter(|d| d.material == INSIDE_GLASS && d.node == root)
+                        .any(|d| matches!(&d.shape, Shape::Coach(inner) if Arc::ptr_eq(outer, inner)))
+                );
+            }
             let f = far.draws[i].node;
             assert_eq!(set.model.world(root), far.world(f));
             assert_eq!(set.model.nodes[i + 1].parent, Some(0));
@@ -1836,16 +1927,6 @@ fn interior(sh: &Shell, car: Coach) {
                 m.box_(INFORMATION, rgb(0x79dfb3), [s * 0.442, 2.906, z], [0.029, 0.121, 0.268]);
             } else {
                 m.sheet(IRON, MASK, &at, z - 0.48, 1.439, z + 0.48, 2.949, None);
-                for i in 0..4 {
-                    for j in 0..5 {
-                        m.box_(
-                            indoor(0.62),
-                            [NAVY, YELLOW, GREEN, RUST][i],
-                            [s * 0.441, 2.164 + i as f64 * 0.191, z + (j as f64 - 2.) * 0.175],
-                            [0.033, 0.131, 0.096],
-                        );
-                    }
-                }
                 m.box_(STEEL, STEEL_GREY, [s * 0.442, 1.701, z], [0.042, 0.188, 0.705]);
             }
         }
