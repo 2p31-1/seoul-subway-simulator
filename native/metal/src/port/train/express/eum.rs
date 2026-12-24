@@ -42,7 +42,8 @@ const DOOR: [f64; 4] = [2.325, 0.55, 1.085, 0.17];
 const DOOR_WINDOW: [f64; 4] = [2.43, 0.30, 0.435, 0.30];
 const INNER: f64 = 1.43;
 
-const PAINTED: Finish = finish(0.27, 0.30, 0., 0.);
+/// 금속 가루가 든 도장: 하늘과 등이 비친다.
+const PAINTED: Finish = finish(0.23, 0.50, 0., 0.);
 const GLOSS: Finish = finish(0.10, 0.04, 0., 0.);
 const CLEAR: Finish = finish(0.05, 0.05, 0., 0.);
 const MID_PANE: Finish = finish(0.08, 0., 0.9, 30.);
@@ -1428,7 +1429,7 @@ fn underside(m: &CoachMesh, car: Coach, near: bool) {
 // ---------------------------------------------------------------- 객실
 /// 앞(-z)을 보는 의자 하나. 바닥 가운데가 원점이다. 여러 자리에 함께 쓴다.
 fn chair(stock: &Stock, superior: bool) -> Shapes {
-    let m = mesh();
+    let (m, weave) = (mesh(), mesh());
     let (cloth, shell) = (stock.cloth[superior as usize], stock.shell);
     let wide = if superior { 0.255 } else { 0.228 };
     let lit = indoor(0.46);
@@ -1448,6 +1449,21 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     };
     let cushion: Vec<Vec<V>> = back.iter().map(|k| row(*k, 0., js::PI, 8, 0.)).collect();
     super::parts::skin(&m, lit, cloth, &cushion, |p| [0., p[1] - 0.04, 0.5]);
+    // 천의 무늬: 등받이 앞과 방석 위에 겹친 그림
+    let art = FABRIC[superior as usize];
+    let print = |q: [V; 4], [u0, u1]: UV, [t0, t1]: UV| {
+        let at = |u: f64, t: f64| [art[0] + u * art[2], 1. - art[1] - t * art[3]];
+        weave.quad(finish(0.85, 0., 0., 0.), WHITE, q[0], q[1], q[2], q[3], Some(&[at(u0, t0), at(u1, t0), at(u1, t1), at(u0, t1)]), None, None);
+    };
+    let face: Vec<Vec<V>> = back[1..=6].iter().rev().map(|k| row(*k, 0.12 * js::PI, 0.88 * js::PI, 4, 0.003)).collect();
+    for (i, k) in face.windows(2).enumerate() {
+        for j in 0..4 {
+            let (t, u) = (i as f64 * 0.15, j as f64 / 4.);
+            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [u, u + 0.25], [t, t + 0.15]);
+        }
+    }
+    let half = wide * 0.72;
+    print([[half, 0.4575, 0.13], [-half, 0.4575, 0.13], [-half, 0.4575, -0.22], [half, 0.4575, -0.22]], [0., 1.], [0.40, 1.]);
     // 뒤의 천은 흰 판에 가리지 않는 양옆만 만든다.
     for (from, to) in [(-1., -0.8), (-0.2, 0.)] {
         let rear: Vec<Vec<V>> = back.iter().map(|k| row(*k, from * js::PI, to * js::PI, 2, 0.)).collect();
@@ -1461,7 +1477,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     super::parts::skin(&m, lit, shell, &inset, |p| [0., p[1] - 0.04, 0.1]);
     // 방석
     let pad = |y: f64, k: f64| -> Vec<V> { rounded(0., -0.04, wide * 1.94 * k, 0.50 * k, 0.09, 2.).into_iter().map(|[x, z]| [x, y, z]).collect() };
-    let rings = [pad(0.30, 0.94), pad(0.34, 1.0), pad(0.41, 1.0), pad(0.445, 0.94), pad(0.455, 0.80)];
+    let rings = [pad(0.31, 0.97), pad(0.41, 1.0), pad(0.445, 0.94), pad(0.455, 0.80)];
     for k in rings.windows(2) {
         m.loft(lit, cloth, &k[1], &k[0], true);
     }
@@ -1490,7 +1506,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     // 팔걸이와 다리
     for s in SIDES {
         m.housing(lit, rgb(0xd9d4c8), [s * wide * 1.02, 0.50, 0.06], [0.055, 0.24, 0.40], 0.05, 'x', 1.);
-        m.housing(lit, if superior { cloth } else { rgb(0xc9c4b8) }, [s * wide * 1.02, 0.635, -0.01], [0.062, 0.035, 0.44], 0.015, 'z', 1.);
+        m.box_(lit, if superior { cloth } else { rgb(0xc9c4b8) }, [s * wide * 1.02, 0.630, -0.01], [0.060, 0.030, 0.43]);
     }
     m.box_(indoor(0.30), rgb(0xa7a49b), [0., 0.16, 0.03], [0.09, 0.30, 0.34]);
     // 등 뒤의 탁자, 그물, 안내, 화면
@@ -1521,7 +1537,12 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     } else {
         // 일반실: 얕은 주머니, 짙은 안내, 가는 홈, 그 밑에 접은 탁자
         let w = wide * 0.62;
-        let lip = |a: UV, b: UV| m.rod(lit, tint(shell, 0.86), behind(a[0], a[1], 0.002), behind(b[0], b[1], 0.002), 0.006, 4., 0.006, false);
+        let lip = |a: UV, b: UV| {
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let k = 0.005 / js::hypot(&[dx, dy]);
+            let (ox, oy) = (-dy * k, dx * k);
+            m.quad(lit, tint(shell, 0.78), behind(a[0] + ox, a[1] + oy, 0.013), behind(b[0] + ox, b[1] + oy, 0.013), behind(b[0] - ox, b[1] - oy, 0.013), behind(a[0] - ox, a[1] - oy, 0.013), None, None, None);
+        };
         for s in SIDES {
             lip([s * w, 0.93], [s * w * 0.72, 0.88]);
             lip([s * w, 0.93], [s * w, 0.68]);
@@ -1535,10 +1556,12 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         panel(tint(shell, 0.68), indoor(0.32), w * 0.86, 0.672, 0.695, 0.013);
         m.box_(lit, tint(shell, 0.93), behind(0., 0.445, 0.030), [wide * 1.72, 0.18, 0.035]);
         for y in [0.415, 0.475] {
-            m.box_(lit, tint(shell, 0.78), behind(0., y, 0.050), [wide * 1.15, 0.010, 0.006]);
+            let [x, y, z] = behind(0., y, 0.0485);
+            let w = wide * 0.575;
+            m.quad(lit, tint(shell, 0.78), [x - w, y - 0.005, z], [x + w, y - 0.005, z], [x + w, y + 0.005, z], [x - w, y + 0.005, z], None, None, None);
         }
     }
-    Shapes::pack(m, mesh(), mesh())
+    Shapes::pack(m, mesh(), weave)
 }
 /// 의자의 가운데 x.
 fn places(superior: bool) -> [f64; 4] {
@@ -1625,6 +1648,12 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
                 let p = |[z, y]: [f64; 2]| [s * 1.525, y, z];
                 m.quad(indoor(0.42), rgb(0xd2cdc1), at(k[0][0], k[0][1]), at(k[1][0], k[1][1]), p(q[1]), p(q[0]), None, None, None);
             }
+            // 유리 둘레의 검은 고무
+            let [y, w, h, c] = PANE;
+            for (k, q) in deep.windows(2).zip(outline([y, w - 0.020, h - 0.020, c - 0.02], *z, 3.).windows(2)) {
+                let p = |[z, y]: [f64; 2]| [s * 1.522, y, z];
+                m.quad(indoor(0.2), rgb(0x1b1c1e), p(k[0]), p(k[1]), p(q[1]), p(q[0]), None, None, None);
+            }
             // 창마다 따로 켜지는 등과, 한 칸 걸러 있는 벽판의 이음
             along(s, rgb(0xfff1d8), indoor(3.0), [1.408, 2.920], [1.332, 2.930], [z - 0.37, z + 0.37]);
             let drop = chance();
@@ -1648,9 +1677,17 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
         along(s, rgb(0xe2ded2), indoor(0.52), [0.80, 3.062], [0.785, 3.085], [z0, z1]);
         along(s, rgb(0xe2ded2), indoor(0.50), [0.785, 3.085], [0.80, 3.118], [z0, z1]);
         along(s, rgb(0xa9c0b3), indoor(0.50), [0.80, 3.105], [1.25, 3.10], [z0, z1]);
-        along(s, rgb(0xf3ead6), indoor(1.05), [1.27, 3.09], [1.02, 3.42], [z0, z1]);
-        along(s, rgb(0xe9e5da), indoor(0.72), [1.02, 3.42], [0.58, 3.50], [z0, z1]);
-        along(s, rgb(0xd9d8d2), indoor(0.56), [0.58, 3.50], [0., 3.52], [z0, z1]);
+        along(s, rgb(0xfaf0dc), indoor(1.75), [1.27, 3.09], [1.02, 3.42], [z0, z1]);
+        along(s, rgb(0xefe9dc), indoor(1.10), [1.02, 3.42], [0.80, 3.46], [z0, z1]);
+        along(s, rgb(0xe6e2d7), indoor(0.80), [0.80, 3.46], [0.50, 3.505], [z0, z1]);
+        along(s, rgb(0x3a3b3b), indoor(0.30), [0.50, 3.505], [0.485, 3.507], [z0, z1]);
+        // 가운데의 가로 홈이 난 판
+        along(s, rgb(0xd3d2ca), indoor(0.56), [0.485, 3.507], [0., 3.52], [z0, z1]);
+        let tiles = js::floor((z1 - z0) / 1.0) as usize;
+        for k in 0..tiles {
+            let [a, b] = [k, k + 1].map(|k| mix(z0, z1, k as f64 / tiles as f64));
+            text.card(finish(0.6, 0., 0., 0.), GROOVES, [s * 0.45, 3.5035, a], [0., 3.5155, a], [0., 3.5155, b], [s * 0.45, 3.5035, b]);
+        }
         // 자리마다의 읽는 등과 번호판, 천장의 둥근 등
         for z in &sorted_windows {
             m.box_(indoor(0.30), rgb(0x2b2e30), [s * 1.17, 2.985, *z], [0.15, 0.020, 0.26]);
@@ -1659,7 +1696,7 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
             }
         }
         for k in 0..6 {
-            m.box_(indoor(2.2), rgb(0xfff6e6), [s * 0.36, 3.505, mix(z0 + 1., z1 - 1., k as f64 / 5.)], [0.09, 0.012, 0.09]);
+            m.box_(indoor(2.2), rgb(0xfff6e6), [s * 0.64, 3.478, mix(z0 + 1., z1 - 1., k as f64 / 5.)], [0.09, 0.012, 0.09]);
         }
     }
     // 객실 앞뒤의 벽: 유리문, 검은 안내판, 화면 셋
@@ -1855,7 +1892,8 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
     let back = stock.joints[1][3][0] - 0.12;
     // 바닥, 뒷벽과 문, 옆의 밝은 내장, 천장
     m.box_(dim, rgb(0x3d3f42), [0., CAB_FLOOR - 0.02, z((3.6 + back) / 2.)], [2.94, 0.04, back - 3.6]);
-    let wall = rgb(0xb9b5aa);
+    let wall = rgb(0xa8a49a);
+    let low = rgb(0x4b4c4e);
     let arch: Vec<UV> = {
         let mut half: Vec<UV> = [1.4, 1.8, 2.2, 2.6, 3.0, 3.3, 3.5, 3.65, 3.78, 3.87].iter().map(|y| [stock.x(back, *y) - 0.05, *y]).collect();
         half.push([0., flow(stock.top, back) - 0.05]);
@@ -1873,9 +1911,14 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         let part = |a: f64, b: f64| ds.iter().copied().filter(|d| *d >= a - 1e-9 && *d <= b + 1e-9).collect::<Vec<_>>();
         let quarter = |k: usize| move |d: f64| flow(stock.quarter[k], d);
         let ceil = |d: f64| stock.yc(d) + 0.06;
-        sheet(m, dim, wall, &side, &part(1.60, front), &|_| 1.5, &ceil, 3, -0.07);
-        sheet(m, dim, wall, &side, &part(rear, back), &|_| 1.5, &ceil, 3, -0.07);
-        sheet(m, dim, wall, &side, &part(front, rear), &|_| 1.5, &quarter(0), 3, -0.07);
+        // 허리 밑은 짙은 회색이다.
+        let waist = |d: f64| js::min(2.02, ceil(d) - 0.02);
+        for (from, to) in [(1.60, front), (rear, back), (front, rear)] {
+            sheet(m, dim, low, &side, &part(from, to), &|_| 1.5, &waist, 2, -0.07);
+        }
+        sheet(m, dim, wall, &side, &part(1.60, front), &waist, &ceil, 3, -0.07);
+        sheet(m, dim, wall, &side, &part(rear, back), &waist, &ceil, 3, -0.07);
+        sheet(m, dim, wall, &side, &part(front, rear), &waist, &quarter(0), 2, -0.07);
         sheet(m, dim, wall, &side, &part(front, rear), &quarter(1), &ceil, 1, -0.07);
         // 옆창의 둘레: 겉판과 내장판 사이
         for k in 0..2 {
@@ -1895,7 +1938,23 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         let [a, b] = stock.screen;
         let over = |d: f64| stock.x(d, stock.yc(d)) - 0.02;
         sheet(m, dim, wall, &top, &span(b, back, 14), &|_| 0., &over, 9, -0.09);
-        sheet(m, dim, wall, &top, &span(a, b, 10), &|d| windscreen(stock, d) + 0.02, &over, 4, -0.09);
+        // 앞유리 둘레의 검은 테는 모서리까지 이어지고, 그 밖이 밝은 내장판이다.
+        let rim = |d: f64| js::min(js::max(windscreen(stock, d), 0.80) + 0.10, over(d) - 0.01);
+        sheet(m, dim, wall, &top, &span(a, b, 10), &rim, &over, 4, -0.09);
+        sheet(m, dim, rgb(0x191b1e), &top, &screen_steps(stock, 4), &|d| js::min(windscreen(stock, d) + 0.004, rim(d)), &rim, 2, -0.075);
+        sheet(m, dim, rgb(0x191b1e), &top, &[b - 0.002, b + 0.05, b + 0.10], &|_| 0., &|_| 0.90, 6, -0.098);
+        // 천장판의 이음
+        let joint = rgb(0x4d4b45);
+        for d in [b + 0.62, b + 1.55, b + 2.60].into_iter().filter(|d| *d < back - 0.2) {
+            trace(m, dim, joint, &top, &span(0.001, over(d), 8).into_iter().map(|x| [d, x]).collect::<Vec<_>>(), 0.007, -0.102);
+        }
+        trace(m, dim, joint, &top, &span(b + 0.12, back, 12).into_iter().map(|d| [d, 0.62]).collect::<Vec<_>>(), 0.007, -0.102);
+        // 천장의 등판과 송풍구
+        sheet(m, dim, rgb(0xe8e4d8), &top, &span(b + 0.85, b + 1.30, 3), &|_| 0.16, &|_| 0.44, 2, -0.104);
+        for k in 0..5 {
+            let d = b + 1.80 + 0.045 * k as f64;
+            sheet(m, dim, rgb(0x2a2b2d), &top, &[d, d + 0.022], &|_| 0.18, &|_| 0.46, 2, -0.104);
+        }
         sheet(m, dim, rgb(0x1b1d20), &top, &span(1.61, a - 0.01, 4), &|_| 0., &over, 4, -0.055);
         // 햇빛 가리개
         sheet(m, indoor(0.26), rgb(0x55585c), &top, &span(b - 0.24, b - 0.04, 3), &|_| 0.03, &|d| windscreen(stock, d) - 0.10, 3, -0.10);
@@ -2002,11 +2061,45 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
             button(0.0, -0.120, 0.014, rgb(0xd9a625), 0.6);
         }
     }
-    // 가운데의 비스듬한 서류판
-    let tray = |u: f64, v: f64, h: f64| [EYE[0] + u, 2.185 + v * 0.30 + h, EYE[2] - 0.50 - v];
-    m.loft(dim, tint(black, 1.15), &[tray(-0.24, 0., -0.05), tray(0.24, 0., -0.05), tray(0.24, 0.33, -0.05), tray(-0.24, 0.33, -0.05)], &[tray(-0.24, 0., 0.02), tray(0.24, 0., 0.02), tray(0.24, 0.33, 0.02), tray(-0.24, 0.33, 0.02)], true);
-    m.quad(dim, tint(black, 1.15), tray(-0.24, 0., 0.02), tray(0.24, 0., 0.02), tray(0.24, 0.33, 0.02), tray(-0.24, 0.33, 0.02), None, None, None);
-    m.quad(indoor(0.42), rgb(0xe3e2db), tray(-0.20, 0.03, 0.022), tray(0.17, 0.03, 0.022), tray(0.17, 0.29, 0.022), tray(-0.20, 0.29, 0.022), None, None, None);
+    // 가운데의 비스듬한 서류판: 앞면에 스위치가 둘 있는 두꺼운 상자
+    let tray = |u: f64, v: f64, h: f64| [EYE[0] + u, 2.185 + v * 0.26 + h, EYE[2] - 0.50 - v];
+    let slab = |h: f64| [tray(-0.24, 0., h), tray(0.24, 0., h), tray(0.24, 0.33, h), tray(-0.24, 0.33, h)];
+    let [p, q, u, v] = slab(0.055);
+    m.loft(dim, tint(black, 1.15), &slab(-0.05), &slab(0.055), true);
+    m.quad(dim, tint(black, 1.25), p, q, u, v, None, None, None);
+    m.quad(indoor(0.36), rgb(0xd9d8d1), tray(-0.215, 0.02, 0.057), tray(0.205, 0.02, 0.057), tray(0.205, 0.315, 0.057), tray(-0.215, 0.315, 0.057), None, None, None);
+    text.card(finish(0.7, 0., 0., 0.), PAPER, tray(-0.21, 0.31, 0.0585), tray(0.20, 0.31, 0.0585), tray(0.20, 0.025, 0.0585), tray(-0.21, 0.025, 0.0585));
+    for x in [-0.17, 0.13] {
+        m.box_(dim, rgb(0x0e1012), tray(x, -0.003, 0.004), [0.030, 0.058, 0.010]);
+        m.box_(dim, rgb(0x3b3e41), tray(x, -0.009, 0.012), [0.022, 0.026, 0.008]);
+        m.box_(indoor(0.4), rgb(0xd9d8d2), tray(x, -0.0135, 0.018), [0.010, 0.003, 0.001]);
+    }
+    m.rod(dim, rgb(0x15171a), tray(0.24, 0.10, 0.), tray(0.315, 0.10, 0.), 0.024, 14., 0.024, true);
+    m.rod(indoor(0.42), rgb(0xd8bd2e), tray(0.262, 0.10, 0.), tray(0.290, 0.10, 0.), 0.0245, 14., 0.0245, false);
+    // 상판에 놓인 것: 이름표가 붙은 단추와 돌리는 스위치
+    let on = |deg: f64, r: f64, h: f64| {
+        let t = deg * js::PI / 180.;
+        [EYE[0] + r * js::sin(t), 2.170 + (r - 0.50) * 0.083 + h, EYE[2] - r * js::cos(t)]
+    };
+    let tag = |deg: f64, r: f64| m.box_(indoor(0.40), rgb(0xd9d8d2), on(deg, r, 0.003), [0.042, 0.003, 0.012]);
+    for (deg, r, c) in [(-36., 0.80, 0xc22a22), (-31.5, 0.80, 0xe2e6e2), (-27., 0.80, 0xe2e6e2), (31., 0.72, 0xd9a625), (31., 0.60, 0xd9a625)] {
+        m.rod(STEEL, SILVER, on(deg, r, 0.), on(deg, r, 0.010), 0.017, 14., 0.017, true);
+        m.rod(indoor(0.55), rgb(c), on(deg, r, 0.006), on(deg, r, 0.018), 0.012, 14., 0.011, true);
+        tag(deg, r - 0.032);
+    }
+    for (deg, r) in [(-41., 0.80), (66., 0.72), (76., 0.72)] {
+        m.box_(STEEL, rgb(0xa9acab), on(deg, r, 0.003), [0.050, 0.006, 0.050]);
+        m.rod(dim, rgb(0x1a1c1e), on(deg, r, 0.004), on(deg, r, 0.026), 0.016, 14., 0.013, true);
+        m.box_(dim, rgb(0x2a2d30), on(deg, r, 0.030), [0.008, 0.012, 0.034]);
+        tag(deg, r - 0.042);
+    }
+    // 비상 단추: 붉은 버섯과 흰 고리
+    m.rod(indoor(0.4), rgb(0xdedcd6), on(57., 0.70, 0.), on(57., 0.70, 0.006), 0.034, 18., 0.034, true);
+    m.rod(indoor(0.6), rgb(0xc21f1c), on(57., 0.70, 0.006), on(57., 0.70, 0.030), 0.020, 18., 0.027, true);
+    // 덮개 위의 책과 서류철
+    m.box_(dim, rgb(0x2b5fae), [0.50, 2.478, EYE[2] - 0.99], [0.27, 0.030, 0.19]);
+    m.box_(dim, rgb(0xd9d8d2), [0.78, 2.480, EYE[2] - 0.76], [0.17, 0.034, 0.24]);
+    m.box_(dim, rgb(0x1b1d20), [0.78, 2.499, EYE[2] - 0.76], [0.18, 0.004, 0.25]);
     // 손잡이: 왼쪽에 둘(전후진, 제동), 서류판 오른쪽에 하나(역행), 그 오른쪽의 막대
     let lever = |deg: f64, r: f64, lean: f64, long: f64| {
         let t = deg * js::PI / 180.;
@@ -2060,6 +2153,10 @@ const TCMS_ART: Rect = cell(320., 640., 320., 240.);
 const SPEED_ART: Rect = cell(640., 640., 200., 280.);
 const RUN_ART: Rect = cell(0., 832., 320., 192.);
 const SET_NUMBER: Rect = cell(512., 512., 200., 100.);
+/// 천장의 홈, 운전대의 서류, 의자 천(일반실, 우등실).
+const GROOVES: Rect = cell(4., 516., 120., 120.);
+const PAPER: Rect = cell(132., 516., 240., 120.);
+const FABRIC: [Rect; 2] = [cell(850., 516., 80., 400.), cell(938., 516., 80., 400.)];
 fn board(car: usize) -> Rect {
     cell((car % 2) as f64 * 512., (car / 2) as f64 * 128., 256., 124.)
 }
@@ -2117,56 +2214,145 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
         block(0xe9f1f3, 0., 768., 320., 64.);
         write(if dragon { "KTX-청룡" } else { "KTX-이음" }, 160., 700., 50., 700, 0x16356f);
         write("다음 역 안내", 160., 800., 34., 600, 0x24303a);
-        // 차량 상태 화면
+        // 차량 상태 화면: 압력계 셋, 전동기마다의 막대, 아래의 단추
         block(0x15181b, 320., 640., 320., 240.);
+        block(0x2a3036, 320., 640., 320., 18.);
+        write("2026-03-26  09:59", 384., 650., 12., 500, 0xdfe5e5);
+        write("운전모드: ATP", 500., 650., 13., 600, 0xe8c44a);
+        write("MC-IC: 67", 596., 650., 12., 500, 0xe8c44a);
+        let line = |tint: u32, w: f64, a: [f64; 2], b: [f64; 2]| {
+            c.set_stroke_style(hex(tint));
+            c.set_line_width(w);
+            c.begin_path();
+            c.move_to(a[0], a[1]);
+            c.line_to(b[0], b[1]);
+            c.stroke();
+        };
         for k in 0..3 {
-            let y = 690. + 62. * k as f64;
+            let y = 706. + 60. * k as f64;
             c.set_stroke_style(hex(0xe8ecec));
-            c.set_line_width(4.);
+            c.set_line_width(2.5);
             c.begin_path();
-            c.arc(362., y + 14., 25., js::PI, js::PI * 2.);
+            c.arc(360., y, 26., js::PI, js::PI * 2.);
             c.stroke();
-            block(0xd84a3c, 361., y - 6., 3., 20.);
+            for i in 0..=8 {
+                let a = js::PI * (1. + i as f64 / 8.);
+                line(0xe8ecec, 1.5, [360. + 20. * js::cos(a), y + 20. * js::sin(a)], [360. + 26. * js::cos(a), y + 26. * js::sin(a)]);
+            }
+            let a = js::PI * (1.25 + 0.12 * k as f64);
+            line(0xe0503c, 2.5, [360., y], [360. + 22. * js::cos(a), y + 22. * js::sin(a)]);
+            write(["7.1", "0.0", "0.0"][k], 360., y + 9., 12., 600, 0xf2f4f4);
         }
-        for k in 0..10 {
-            let y = 678. + 16. * k as f64;
-            block(0xd8a43a, 416., y, 206., 5.);
-            block(0xf2f2ea, 416., y + 6., 160., 2.);
+        block(0x2f9a57, 398., 672., 6., 150.);
+        block(0xc83a32, 398., 672., 6., 34.);
+        for k in 0..12 {
+            let y = 672. + 13. * k as f64;
+            block(0x59606a, 414., y + 9., 214., 1.);
+            block(0xd8a43a, 414., y, 150. + 9. * (k % 5) as f64, 4.);
+            write(&format!("{}", k + 1), 634., y + 3., 8., 500, 0xdfe5e5);
         }
-        block(0x4a5055, 320., 848., 320., 32.);
-        write("운전모드  ATP", 500., 658., 21., 600, 0xe8c44a);
-        // 속도계
+        for k in 0..8 {
+            block(0x4a5055, 322. + 40. * k as f64, 838., 36., 18.);
+            block(0x3a4045, 322. + 40. * k as f64, 859., 36., 18.);
+        }
+        // 속도계: 눈금 0~400과 옆의 단추
         block(0x14306a, 640., 640., 200., 280.);
-        c.set_stroke_style(hex(0xf4f6f8));
-        c.set_line_width(4.);
-        for k in 0..=16 {
-            let a = js::PI * (0.75 + 1.5 * k as f64 / 16.);
-            let (r0, r1) = (if k % 4 == 0 { 62. } else { 70. }, 82.);
-            c.begin_path();
-            c.move_to(740. + r0 * js::cos(a), 738. + r0 * js::sin(a));
-            c.line_to(740. + r1 * js::cos(a), 738. + r1 * js::sin(a));
-            c.stroke();
+        for k in 0..=40 {
+            let a = js::PI * (0.75 + 1.5 * k as f64 / 40.);
+            let r0 = if k % 5 == 0 { 58. } else { 66. };
+            line(0xf4f6f8, if k % 5 == 0 { 3. } else { 1.5 }, [728. + r0 * js::cos(a), 736. + r0 * js::sin(a)], [728. + 74. * js::cos(a), 736. + 74. * js::sin(a)]);
         }
-        c.set_stroke_style(hex(0xffffff));
-        c.set_line_width(5.);
-        c.begin_path();
-        c.move_to(740., 738.);
-        c.line_to(740. - 44., 738. + 44.);
-        c.stroke();
-        write("0", 740., 738., 30., 700, 0xffffff);
-        write("km/h", 740., 846., 22., 500, 0xd6e0f0);
-        // 운전 정보
+        for k in 0..=4 {
+            let a = js::PI * (0.75 + 1.5 * k as f64 / 4.);
+            write(&format!("{}", k * 100), 728. + 43. * js::cos(a), 736. + 43. * js::sin(a), 14., 600, 0xf4f6f8);
+        }
+        line(0xffffff, 4., [728., 736.], [728. - 46., 736. + 46.]);
+        write("0", 728., 762., 26., 700, 0xffffff);
+        write("km/h", 728., 826., 16., 500, 0xd6e0f0);
+        for k in 0..3 {
+            block(0xd6e0f0, 660., 850. + 14. * k as f64, 120. - 24. * k as f64, 3.);
+        }
+        for k in 0..9 {
+            block(0x24488e, 814., 650. + 29. * k as f64, 22., 22.);
+            write(&format!("F{}", k + 1), 825., 661. + 29. * k as f64, 11., 600, 0xe8eef6);
+        }
+        // 운전 정보: 편성 그림, 설정속도, 아래의 푸른 단추
         block(0x07090c, 0., 832., 320., 192.);
-        write("운전 정보", 160., 850., 21., 600, 0xf2f4f4);
+        write(train, 34., 844., 15., 700, 0xf2f4f4);
+        write(goal, 34., 861., 13., 600, 0xe8c44a);
+        write("운전 정보", 160., 846., 17., 600, 0xf2f4f4);
+        write("09:59:23", 284., 845., 15., 600, 0xf2f4f4);
         let n = cars.len();
+        block(0x4a5560, 8., 872., 304., 1.);
         for k in 0..n {
             let w = 280. / n as f64;
-            block(0x9fc4d6, 20. + w * k as f64, 878., w - 5., 18.);
+            let x = 20. + w * k as f64;
+            block(0xc9d6dc, x, 880., w - 4., 17.);
+            block(0x07090c, x + 1.5, 881.5, w - 7., 14.);
+            write(&format!("{}", k + 1), x + w / 2. - 2., 889., 12., 600, 0xf2f4f4);
+            block(0x7f8a92, x + 4., 898., 7., 4.);
+            block(0x7f8a92, x + w - 15., 898., 7., 4.);
         }
-        write("설정속도", 160., 928., 22., 600, 0xf2f4f4);
-        write("150", 160., 964., 46., 700, 0x79e34b);
-        for k in 0..7 {
-            block(0x1f57b4, 6. + 44.5 * k as f64, 994., 41., 26.);
+        line(0x59a7e0, 2., [20., 875.], [300., 875.]);
+        write("누적거리", 50., 922., 13., 500, 0xc8d0d4);
+        write("14808 m", 50., 942., 15., 600, 0x79e34b);
+        write("설정속도", 160., 918., 16., 600, 0xf2f4f4);
+        write("150", 160., 952., 48., 700, 0x79e34b);
+        write("추진명령치", 268., 922., 13., 500, 0xc8d0d4);
+        write("0 %", 280., 942., 15., 600, 0x79e34b);
+        for k in 0..8 {
+            block(if k > 5 { 0xb03a4a } else { 0x2f6fd8 }, 5. + 39. * k as f64, 986., 37., 32.);
+            block(0x1f57b4, 6.5 + 39. * k as f64, 987.5, 34., 29.);
+            block(0xe8eef6, 12. + 39. * k as f64, 998., 23., 3.);
+            block(0xe8eef6, 15. + 39. * k as f64, 1005., 17., 3.);
+        }
+        if !lit {
+            // 천장의 가로 홈: 1 m에 스물넷
+            for k in 0..24 {
+                block(0x77766f, 4., 517. + 5. * k as f64, 116., 1.6);
+                block(0xa9a89f, 4., 518.6 + 5. * k as f64, 116., 0.8);
+            }
+            // 두 쪽짜리 서류의 글줄
+            for page in 0..2 {
+                let x = 140. + 122. * page as f64;
+                block(0x2f3a4a, x, 522., 78., 3.);
+                for k in 0..17 {
+                    let long = 60. + ((k * 37 + page * 23) % 45) as f64;
+                    block(0x7c7f82, x, 531. + 6. * k as f64, long, 1.3);
+                }
+            }
+            block(0x9a9a94, 252., 518., 1., 116.);
+        }
+        // 의자 천: 짧고 긴 실이 세로로 늘어선 무늬. 우등실은 점이 지그재그로 놓인다.
+        let thread = match (dragon, lit) {
+            (true, false) => [0xb9bdc3, 0xb7a49d],
+            (true, true) => [0x55585c, 0x544945],
+            (false, false) => [0x5d86d8, 0x5a68b4],
+            (false, true) => [0x26396a, 0x262d55],
+        };
+        let mut dice = 0x9e37_79b9u32;
+        let mut roll = |n: u32| {
+            dice ^= dice << 13;
+            dice ^= dice >> 17;
+            dice ^= dice << 5;
+            f64::from(dice % n)
+        };
+        for k in 0..20 {
+            let x = 851. + 4. * k as f64;
+            let mut y = 517. + roll(24);
+            while y < 900. {
+                let long = 4. + roll(18);
+                if roll(10) < 6. {
+                    block(thread[0], x + roll(2), y, 1.2, js::min(long, 914. - y));
+                }
+                y += long + 3. + roll(9);
+            }
+        }
+        for k in 0..66 {
+            for i in 0..13 {
+                let x = 940. + 6. * i as f64 + if k % 8 < 4 { (k % 4) as f64 } else { 4. - (k % 4) as f64 };
+                block(thread[1], x, 518. + 6. * k as f64, 1.6, 2.2);
+            }
         }
     })
 }
@@ -2363,7 +2549,11 @@ fn consist(stock: &Stock, lights: Lights) -> Detail {
             }
         }
         seats.bound();
+        let mut weave = seats.clone();
+        (weave.shape, weave.material, weave.cast_shadow) = (Shape::Coach(chairs[spec.superior as usize].text.clone()), stock.labels, false);
+        weave.bound();
         car.near.push(model.push(seats));
+        car.near.push(model.push(weave));
         // 대차와 바퀴
         for z in spec.bogies() {
             let home = still([0., 0., z]);
