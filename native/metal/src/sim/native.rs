@@ -59,6 +59,11 @@ pub enum Request {
     Fullscreen,
     /// Show a page in the browser, or a file which comes with the app.
     Browse(String),
+    /// Let the user choose a PNG picture or a preset of names, and answer with
+    /// [`Native::chosen`].
+    Choose { picture: bool },
+    /// Let the user keep this file or hand it on.
+    Export { name: String, bytes: Arc<[u8]> },
 }
 
 /// The scene of a trip to be made.
@@ -371,6 +376,16 @@ impl Native {
     /// Change the settings as the dialog does.
     pub fn set(&mut self, prefs: seoul_ui::prefs::Prefs) {
         self.with(|session, scene| session.set(scene, prefs));
+    }
+    /// The file which [`Request::Choose`] has asked for.
+    pub fn chosen(&mut self, path: &Path) {
+        self.session.chosen(seoul_play::names::read(path));
+        self.orders();
+    }
+    /// A preset of names was dropped on the window or sent to the app.
+    pub fn received(&mut self, path: &Path) {
+        let file = seoul_play::names::read(path);
+        self.with(|session, scene| session.received(scene, file));
     }
     pub fn event(&mut self, event: Event) -> bool {
         let used = self.with(|session, scene| session.event(scene, event.clone()));
@@ -692,6 +707,8 @@ impl Native {
                 Order::Keep(trip) => self.requests.push(Request::Keep(trip)),
                 Order::Haptic(notch) => self.requests.push(Request::Haptic(notch)),
                 Order::Fullscreen => self.requests.push(Request::Fullscreen),
+                Order::Choose { picture } => self.requests.push(Request::Choose { picture }),
+                Order::Export { name, bytes } => self.requests.push(Request::Export { name, bytes }),
                 Order::Browse(url) => self.requests.push(Request::Browse(url.into())),
                 Order::Report(mut facts) => {
                     (facts.app, facts.device, facts.system) = (about::app(), about::device(), about::system());

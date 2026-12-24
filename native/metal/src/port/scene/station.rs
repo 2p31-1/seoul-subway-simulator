@@ -4,7 +4,7 @@ use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_ri
 use super::lane_station::on_map;
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
-use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
+use super::geometry::{OnStreet, random, slide, slide_along, tint, track_ways, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::daebang_platforms::daebang_aprons;
 use super::geumjeong::geumjeong_aprons;
 use super::gimpo_transfer::gimpo_transfer;
@@ -252,20 +252,33 @@ impl Fitted {
 pub struct Sliding {
     pub model: Model,
     moved: f64,
+    /// For the door leaves, the way along the track at each flat print.
+    along: Vec<Vec<[f64; 2]>>,
 }
 impl Sliding {
     fn new(b: Batch) -> Self {
         Self {
             model: b.finish(),
             moved: 0.,
+            along: vec![],
         }
+    }
+    /// The panes and prints of a leaf stand square to its boxes. They have to
+    /// go along the track with them, not towards the train.
+    fn leaves(b: Batch) -> Self {
+        let mut new = Self::new(b);
+        new.along = track_ways(&new.model);
+        new
     }
     fn slide(&mut self, distance: f64) {
         // The draws of one batch have moved by the same distance.
         let from = self.moved;
-        for draw in &mut self.model.draws {
+        for (i, draw) in self.model.draws.iter_mut().enumerate() {
             let mut moved = from;
-            slide(&mut draw.instances, &mut moved, distance);
+            match self.along.get(i).filter(|ways| !ways.is_empty()) {
+                Some(ways) => slide_along(&mut draw.instances, ways, &mut moved, distance),
+                None => slide(&mut draw.instances, &mut moved, distance),
+            };
             self.moved = moved;
         }
     }
@@ -364,7 +377,7 @@ impl Station {
             b.finish()
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail());
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail(), core.moving_only());
         if shared.is_some() {
             turn_exits(c, rider, stop_at, &exits);
         } else {
@@ -412,7 +425,7 @@ impl Station {
             ..
         } = core;
         let mut faces = screened.into_inner();
-        let slide_a = Sliding::new(slide_a);
+        let slide_a = Sliding::leaves(slide_a);
         if faces.is_empty() && !slide_a.model.draws.is_empty() {
             // The two terminals with platforms of their own.
             faces = vec![side * edge, gap - side * edge];
@@ -428,7 +441,7 @@ impl Station {
             upstairs,
             model: batch.finish(),
             slide_a,
-            slide_b: Sliding::new(slide_b),
+            slide_b: Sliding::leaves(slide_b),
             steps: Sliding::new(steps),
             passing: passing.into_inner(),
             screens: Screens::new(rider, station, faces),

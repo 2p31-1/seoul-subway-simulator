@@ -117,6 +117,13 @@ impl Settings<'_> {
         });
         let (ink, words) = (css("#e7edf4"), crate::report::words());
         let row = if small { Style { min: [Auto, Px(45.)], ..ROW.pad(sides(9., 7.)).margin(7., 0., 0., 0.) } } else { ROW.pad(sides(12., 11.)).margin(10., 0., 0., 0.) };
+        ui.control(Act::Names, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
+            ui.add(COLUMN.flexible(1.), |ui| {
+                ui.say(LABEL.color(ink), "이름과 마크");
+                ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.5)).margin(3., 0., 0., 0.) }, "운영사의 이름을 고치고 그림을 넣습니다.");
+            });
+            ui.icon(icons::TRAIN_FRONT, 18., ink);
+        });
         ui.control(Act::Report, true, row.gaps(12.).round(10.).fill(css("#1b2635")).line(1., css("#334150")).fixed(), |ui| {
             // Inside, so that nobody presses it without having seen that all
             // can read it.
@@ -131,6 +138,11 @@ impl Settings<'_> {
             let own = ui.tree.enter(pair);
             self.switch(ui, space, Toggle::Debug, None, if small { "디버그 모드" } else { "디버그 모드 · Shift+F3" });
             ui.tree.leave(own);
+        });
+        let about = crate::about::words();
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 6., 0.), &about.title);
+            ui.text(Style { wrap: Wrap::Words, ..BLOCK.text(note.line(1.6)) }, &about.unofficial);
         });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
         // Always in sight while the sheet scrolls: over its lower edge, which

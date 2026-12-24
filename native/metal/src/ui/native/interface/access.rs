@@ -1,8 +1,8 @@
 //! What assistive technology and tests of the application see.
 use crate::touch::Fly;
-use super::{Interface, Phase, Screen};
+use super::{Interface, Open, Phase, Screen};
 use crate::{
-    act::{Act, Bar, Choice, Toggle},
+    act::{Act, Bar, Choice, Toggle, Word},
     core::{
         Field,
         layout::{Content, Node},
@@ -137,7 +137,12 @@ impl Act {
                 Choice::Kind => "열차 종류",
                 Choice::Light => "시간대",
                 Choice::Quality => "그래픽",
+                Choice::Operator => "운영사",
+                Choice::Preset => "프리셋",
             },
+            Self::Word(Word::Korean) => "한글 이름",
+            Self::Word(Word::English) => "영문 이름",
+            Self::Word(Word::Preset) => "프리셋 이름",
             Self::Fly(way) => match way {
                 Fly::Forward => "앞으로",
                 Fly::Back => "뒤로",
@@ -181,6 +186,10 @@ impl Interface {
         }
         if let Some(name) = act.name() {
             return name.into();
+        }
+        if let (Act::Mark(i) | Act::NoMark(i), Some(Open::Names(sheet))) = (act, &self.open) {
+            let place = sheet.names.places.get(usize::from(i)).map_or("", |p| p.name);
+            return format!("{place} {}", if matches!(act, Act::Mark(_)) { "그림 고르기" } else { "그림 지우기" });
         }
         let mut words = Vec::new();
         self.words(index, &mut words);
