@@ -11,6 +11,7 @@ use super::dongincheon::{dongincheon_north, draw_dongincheon};
 use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
+use super::seodongtan_front::seodongtan_front;
 use super::songnae_front::{songnae_deck, songnae_south};
 use super::street_face::StreetFace;
 use super::forecourt::pylon;
@@ -2159,6 +2160,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let rail = b.coord(st.d, 0., 0.).y;
         station_over(b, rail, None);
         line7_shed(b, rail + 1.2);
+    }
+    if id == "P157-1" && !WEB_LOOK {
+        seodongtan_front(b, b.coord(st.d, 0., 0.).y);
     }
     if id == "P165" && !WEB_LOOK {
         let (axis, reach) = (|d: f64| middle(c, d), 38.);

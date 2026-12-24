@@ -49,6 +49,8 @@ pub mod nine_exits;
 pub mod nine_machines;
 pub mod osan_centre;
 pub mod jije_front;
+pub mod mangwolsa_front;
+pub mod seodongtan_front;
 pub mod osandae_front;
 pub mod uiwang_front;
 pub mod own_halls;

@@ -100,11 +100,7 @@ impl<'a> StreetFace<'a> {
     /// Tinted glass in the colour it is given. Steel shows little but the sky
     /// in it and turns pale tints dark.
     pub fn glass(&self) -> Mat {
-        const GLASS: Mat = mat("street-face-glass");
-        if !self.b.kit.has(GLASS) {
-            self.b.kit.set("street-face-glass", Material { roughness: 0.18, metalness: 0.2, ..Material::standard() });
-        }
-        GLASS
+        street_glass(self.b)
     }
     pub fn pole(&self, key: Mat, a: f64, v: f64, [low, high]: [f64; 2], r: f64, color: u32) {
         if let Some(pivot) = self.pivot {
@@ -240,6 +236,15 @@ impl<'a> StreetFace<'a> {
         }
         PLAIN
     }
+}
+
+/// See `StreetFace::glass`.
+pub fn street_glass(b: &Batch) -> Mat {
+    const GLASS: Mat = mat("street-face-glass");
+    if !b.kit.has(GLASS) {
+        b.kit.set("street-face-glass", Material { roughness: 0.18, metalness: 0.2, ..Material::standard() });
+    }
+    GLASS
 }
 
 /// Letters without a ground, for `StreetFace::letters`. Each line: text,
