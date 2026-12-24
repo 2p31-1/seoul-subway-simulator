@@ -108,6 +108,10 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
 pub fn has_far(key: &str) -> bool {
     matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke")
 }
+/// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
+pub fn own_decks(c: &Course, d: f64) -> bool {
+    c.line.code == "K4" && south::own_decks(c, d)
+}
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
     if c.line.code == "K4" { south::fit_rise(c, d) } else { 0. }

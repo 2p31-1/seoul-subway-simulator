@@ -1504,9 +1504,8 @@ pub(crate) fn make_departure(
         join_trunks(plans, &mut pair[0]);
         let beside = super::map::beside(key);
         if !beside.is_empty() {
-            let db: Weak<Database> = Arc::downgrade(db);
+            let db = db.clone();
             pair[0].others = Some(Others::new(move || {
-                let db = db.upgrade().expect("the network is gone");
                 beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
             }));
         }

@@ -1600,7 +1600,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         );
     }
     let north_axes = yongsan_north_axes(c, mid);
-    if deck {
+    // Beyond Geumjeong each road of Line 4 climbs over Line 1 on its own.
+    let own_decks = crate::seoul::map::own_decks(c, mid);
+    if own_decks {
+        for x in [&left as Axis, &right] {
+            if deck { rail_viaduct(b, a, z, x, x, suburban, None) } else { rail_bank(b, a, z, x, x) }
+        }
+    } else if deck {
         rail_viaduct(b, a, z, &left, &right, suburban, None);
     } else if !river_span && !jungang && !open_bank && c.line.code.starts_with("K") {
         rail_bank(b, a, z, &left, &right);
@@ -1726,6 +1732,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             interval(u, v, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
         }
     };
+    if own_decks {
+        flank(1., &left, a, z);
+        flank(-1., &right, a, z);
+    }
     for side in [-1., 1.] {
         let x0: Axis = if side == -1. { &left } else { &right };
         if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
@@ -1786,6 +1796,12 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     rails.push((if c.dir > 0. { 0. } else { gap_at(c, d) }) - c.dir * lead.spread(t));
                     return around(&rails, 2.41);
                 }
+            }
+            if own_decks {
+                for x in rails {
+                    support(b, d, &[x], x - 2.41, x + 2.41);
+                }
+                return;
             }
             support(b, d, &rails, left(d) - 2.41, right(d) + 2.41);
         });
