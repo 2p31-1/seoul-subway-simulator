@@ -278,7 +278,8 @@ pub fn beyond(c: &Course, name: &str, row: &Beyond, width: f64) -> Option<Slab> 
     out.sort_by(|a, b| a[0].total_cmp(&b[0]));
     Some(Slab(out))
 }
-/// 옆 노선이 자기 연선을 통째로 그리는 구간. 앞은 `c`의 거리, 뒤는 그 노선의 거리다.
+/// 옆 노선이 자기 연선을 통째로 그리는 구간. 앞은 `c`의 거리, 뒤는 그 노선의 거리다. 마주
+/// 달리는 노선이면 뒤의 거리는 줄어든다.
 pub struct Along {
     pub course: Arc<Course>,
     pub spans: Vec<[[f64; 2]; 2]>,
@@ -316,42 +317,48 @@ pub fn along(c: &Course) -> &[Along] {
             let g = q.frame(d);
             let x = ((g.z - f.z) * f.dx - (g.x - f.x) * f.dz) * p.layout_sign(u);
             let own = [0., gap_at(p, u)];
-            let theirs = [x, x + gap_at(q, d)];
+            let same = f.dx * g.dx + f.dz * g.dz;
+            // 하행끼리 마주 달리는 노선(왕십리의 수인분당선)은 상행이 반대쪽에 있다.
+            let theirs = [x, x + gap_at(q, d) * same.signum()];
             let clear = over && js::abs(f.y - g.y) > 5. || own.iter().all(|a| theirs.iter().all(|b| js::abs(a - b) > CLEAR));
-            let along = f.dx * g.dx + f.dz * g.dz > least && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
+            let along = js::abs(same) > least && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
             let ground = !p.tunnel(u) && !q.tunnel(d);
-            (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some(d)
+            (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some((d, same.signum()))
         };
         let mut out: Vec<[[f64; 2]; 2]> = vec![];
-        let mut open: Option<[f64; 4]> = None;
+        let mut open: Option<[f64; 5]> = None;
         // 굴 어귀에서 끝나는 구간은 어귀까지 잇는다.
         let mouth = |mut seen: f64, mut gone: f64| {
             for _ in 0..14 {
                 let mid = (seen + gone) / 2.;
                 if other(mid).is_some() { seen = mid } else { gone = mid }
             }
-            let d = other(seen)?;
+            let (d, _) = other(seen)?;
             let near = q.track.zones.iter().map(|z| z[0]).find(|at| js::abs(at - d) < 0.5);
             Some([seen, near.unwrap_or(d)])
         };
         for u in js::upto(0., p.length, PITCH) {
             open = match (open, other(u)) {
-                (Some([a, _, from, to]), Some(d)) if d > to => Some([a, u, from, d]),
+                (Some([a, _, from, to, way]), Some((d, same))) if same == way && (d - to) * way > 0. => Some([a, u, from, d, way]),
                 (last, next) => {
-                    let ends = |[a, z, from, to]: [f64; 4]| match (over && next.is_none()).then(|| mouth(z, u)).flatten() {
+                    let ends = |[a, z, from, to, _]: [f64; 5]| match (over && next.is_none()).then(|| mouth(z, u)).flatten() {
                         Some([z, to]) => [[a, z], [from, to]],
                         None => [[a, z], [from, to]],
                     };
                     let first = (over && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
                     out.extend(last.map(ends));
-                    next.map(|d| first.map_or([u, u, d, d], |[a, from]| [a, u, from, d]))
+                    next.map(|(d, same)| first.map_or([u, u, d, d, same], |[a, from]| [a, u, from, d, same]))
                 }
             };
         }
-        out.extend(open.map(|[a, z, from, to]| [[a, z], [from, to]]));
+        out.extend(open.map(|[a, z, from, to, _]| [[a, z], [from, to]]));
         out.retain(|s| s[0][1] - s[0][0] > 3. * PITCH);
         if turned {
             out.iter_mut().for_each(|s| s.reverse());
+            // 앞의 구간은 언제나 거리가 느는 차례로 둔다.
+            for s in out.iter_mut().filter(|s| s[0][0] > s[0][1]) {
+                s.iter_mut().for_each(|ends| ends.reverse());
+            }
         }
         out
     };
@@ -376,9 +383,10 @@ pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> 
                 }
                 let f = c.frame(u);
                 let guess = theirs[0] + (u - own[0]) / (own[1] - own[0]) * (theirs[1] - theirs[0]);
-                js::max(theirs[0], js::min(theirs[1], settle(&row.course, guess, f.x, f.z)))
+                settle(&row.course, guess, f.x, f.z).clamp(js::min(theirs[0], theirs[1]), js::max(theirs[0], theirs[1]))
             };
-            out.push((row.course.clone(), [there(from), there(to)]));
+            let ends = [there(from), there(to)];
+            out.push((row.course.clone(), if ends[0] > ends[1] { [ends[1], ends[0]] } else { ends }));
         }
     }
     out
@@ -429,7 +437,7 @@ pub fn on_other_rails(c: &Course, d: f64, x: f64) -> bool {
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
 pub const PARTNERS: &[([&str; 2], &[&str])] =
-    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"]), (["Kc", "K1"], &["용산"]), (["KfG", "K1"], &["광운대"])];
+    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "KfG"], &["상봉"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"]), (["Kc", "K1"], &["용산"]), (["KfG", "K1"], &["광운대"])];
 /// 두 노선이 이 역에 저마다의 모형을 두는가.
 pub fn apart(a: &str, b: &str, name: &str) -> bool {
     let on = crate::seoul::map::on;
@@ -453,7 +461,9 @@ pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Plat
     let h = home(c);
     let Some(others) = &h.track.others else { return vec![] };
     let own = &*h.line.code;
-    let beside = |o: &&Arc<Course>| apart(own, &o.line.code, name);
+    // 광운대에서 온 열차도 상봉의 경춘선 승강장에 선다. 경의중앙선 장면에는 경춘선의 모형 하나면 된다.
+    let twice = |o: &Course| own == "Kc" && o.line.code == "KfG";
+    let beside = |o: &&Arc<Course>| apart(own, &o.line.code, name) && !twice(o);
     let station = |o: &'a Arc<Course>| Some((o, o.stations.iter().find(|s| s.stop.name == name)?));
     others.courses().iter().filter(beside).filter_map(station).collect()
 }
@@ -661,7 +671,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
         ("Kc", "K1") => ("용산", [-1008., YONGSAN_FAN]),
         ("Kc", "Kd") if !apart("Kc", "Kd", "왕십리") => ("왕십리", [-620., 286.]),
         // 구로 남쪽의 갈림(guro_junction.rs).
-        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-2000., 1100.]),
+        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-1700., 1100.]),
         _ => return false,
     };
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))

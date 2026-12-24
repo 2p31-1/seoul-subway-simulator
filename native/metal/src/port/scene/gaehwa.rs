@@ -681,13 +681,12 @@ struct Scissors {
     half: f64,
     a: f64,
     z: f64,
-    span: f64,
 }
 impl Scissors {
     fn new(c: &Course, st: &Platform) -> Self {
         let center = st.d + c.dir * 215.;
         let half = 41.;
-        Self { center, half, a: center - half, z: center + half, span: gap_at(c, center) }
+        Self { center, half, a: center - half, z: center + half }
     }
     fn position(&self, d: f64) -> f64 {
         let t = js::min(1., js::max(0., (d - self.a) / (self.z - self.a)));
@@ -704,16 +703,19 @@ pub fn scissors_axes(c: &Course, d: f64) -> Vec<f64> {
         return vec![];
     }
     let plan = Scissors::new(c, st);
-    vec![plan.span * plan.position(d), plan.span * (1. - plan.position(d))]
+    let span = gap_at(c, d);
+    vec![span * plan.position(d), span * (1. - plan.position(d))]
 }
 fn scissors(b: &Batch, st: &Platform) {
     let c = &b.course;
     let plan = Scissors::new(c, st);
-    let Scissors { center, half, a, z, span } = plan;
+    let Scissors { center, half, a, z } = plan;
+    // 두 본선은 건넘선을 지나는 동안에도 모이고 있다.
+    let span = |d: f64| gap_at(c, d);
     let w = rail_centre(c.line.train.gauge);
     let position = |d: f64| plan.position(d);
     for k in [-1., 1.] {
-        let shift = |d: f64| span * (if k < 0. { position(d) } else { 1. - position(d) });
+        let shift = |d: f64| span(d) * (if k < 0. { position(d) } else { 1. - position(d) });
         for x in [-w, w] {
             b.sweep_with(
                 Mat::STEEL,
@@ -756,17 +758,20 @@ fn scissors(b: &Batch, st: &Platform) {
         for side in [-1., 1.] {
             let tip = center + side * (half - 5.);
             let x = shift(tip);
-            let toward = if x < span / 2. { 1. } else { -1. };
+            let toward = if x < span(tip) / 2. { 1. } else { -1. };
             b.box_(Mat::BASE, tip, x - toward * 1.73, -0.11, 0.631, 0.24, 1.21, 0x393d42);
             b.box_(Mat::STEEL, tip, x - toward * 1.73, 0.028, 0.65, 0.059, 1.22, 0x8e9190);
             for j in [-1., 1.] {
                 b.box_(Mat::STEEL, tip + j * 0.22, x - toward * 0.72, -0.11, 2.35, 0.051, 0.089, 0x56575a);
             }
-            let frog = center + side * 6.13;
+            // 건넘선의 안쪽 레일이 본선의 안쪽 레일과 만나는 자리.
+            let from = |d: f64| js::min(shift(d), span(d) - shift(d));
+            let away = js::through(0., half, 0.25).into_iter().find(|t| from(center + side * t) <= 2. * w).unwrap_or(half);
+            let frog = center + side * away;
             b.box_(
                 Mat::STEEL,
                 frog,
-                (if x < span / 2. { 0. } else { span }) + toward * (w - 0.154),
+                (if x < span(tip) / 2. { 0. } else { span(frog) }) + toward * (w - 0.154),
                 -0.075,
                 0.076,
                 0.119,
@@ -776,9 +781,12 @@ fn scissors(b: &Batch, st: &Platform) {
         }
     }
     // The centre of each bearer must line up with the 625 mm track grid.
-    b.sweep(ballast(&b.kit), a, z, &[P(0.91, -0.292), P(span / 2., -0.275), P(span - 0.91, -0.292)], 0xb4a99a, 1.7, 2.);
+    for (from, to) in js::upto(a, z - 1., 10.25).into_iter().map(|d| (d, js::min(z, d + 10.25))) {
+        let wide = span((from + to) / 2.);
+        b.sweep(ballast(&b.kit), from, to, &[P(0.91, -0.292), P(wide / 2., -0.275), P(wide - 0.91, -0.292)], 0xb4a99a, 1.7, 2.);
+    }
     for d in js::upto(js::ceil(a / 0.625) * 0.625, z, 0.625) {
-        b.box_(Mat::SLEEPER, d, span / 2., -0.214, span - 2.4, 0.124, 0.248, 0x867e73);
+        b.box_(Mat::SLEEPER, d, span(d) / 2., -0.214, span(d) - 2.4, 0.124, 0.248, 0x867e73);
     }
 }
 
@@ -945,6 +953,8 @@ fn landscape(b: &Batch, st: &Platform) {
     // along the lead and bring its invert below the rail bed in either view.
     let c = &b.course;
     let shift = |t: f64| js::min(0., b.frame(st.d + c.dir * (t + (if c.dir < 0. { 2. } else { 0. }))).y - level(t));
+    // 농지 쪽의 자갈과 소나무는 벌어진 상행 선로만큼 물러난다. 자리의 값은 3.86 m 간격에서 정했다.
+    let wider = |t: f64| js::max(0., gap_at(c, st.d + c.dir * t) - 3.86);
     for i in js::range(1., WIDTHS.len() as f64) {
         let [t, edge] = WIDTHS[(i - 1.) as usize];
         let u = WIDTHS[i as usize][0];
@@ -953,7 +963,7 @@ fn landscape(b: &Batch, st: &Platform) {
         if t < 450. {
             // Past the platforms the bank on the farm side is grass up to the
             // shoulder of the track.
-            let q = if t < 95. { -19. } else { -5.6 };
+            let q = if t < 95. { -19. } else { -5.6 - wider(t) };
             let mid = |a: f64, l: f64, r: f64| {
                 let mut p = bottom(a, -0.68);
                 *p.add(point(a, (l + r) / 2., 0.)).sub(point(a, (edge - 19.) / 2., 0.))
@@ -1027,7 +1037,8 @@ fn landscape(b: &Batch, st: &Platform) {
         for [q, a, z, gap, tall] in [[-35., -18., 130., 2.9, 5.4], [-23.6, 20., 118., 2.9, 5.4], [-10.6, 112., 540., 4.2, 3.9]] {
             let mut t = a;
             while t < z {
-                let p = point(t, q + rng.next() * 1.3, -0.66);
+                let aside = if q > -19. { wider(t) } else { 0. };
+                let p = point(t, q - aside + rng.next() * 1.3, -0.66);
                 pine(b, p.x, p.y, p.z, tall + rng.next() * tall * 0.75, &rng);
                 t += gap + rng.next() * 2.3;
             }

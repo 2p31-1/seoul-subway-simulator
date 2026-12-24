@@ -13,7 +13,7 @@ use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::{han_layout, han_siding, yongsan_aprons};
-use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
+use seoul_port::scene::mapped_roads::{mapped_axes, mapped_levels, on_map};
 use seoul_port::scene::open_station::noryangjin_aprons;
 use seoul_port::scene::other_lines::{Slab, partners};
 use seoul_port::scene::yongsan_flyover::flyover_roads;
@@ -190,7 +190,7 @@ fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
     }
     let lines = neighbour_roads(c, d, d + 1.);
     let lines = lines.iter().filter_map(|r| r.lift().map(|(i, rise)| [r.axis(c, d), rise(c, i, d)]));
-    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(flyover_roads(c, d)).chain(lines).collect();
+    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(flyover_roads(c, d)).chain(mapped_levels(c, d)).chain(lines).collect();
     // 안양천을 건너는 급행 두 선로는 상행 완행과 같은 높이다.
     if let Some([y, _]) = fast_levels(c, d).filter(|_| c.line.code == "K1" && c.track.lane.is_none()) {
         out.extend(side_roads(c, d).map(|x| [x, y - c.frame(d).y]));
@@ -306,6 +306,21 @@ fn seen_faces(c: &Arc<Course>, s: &Platform) -> Vec<[Point; 2]> {
     let [Some(a), Some(z)] = ends else { return faces(c, s) };
     a.into_iter().zip(z).map(|(a, z)| [a, z]).collect()
 }
+/// 상대의 승강장과 길이가 다를 때, 두 끝의 바로 옆에 있는 면까지의 거리. 영등포 5번처럼
+/// 휘는 승강장은 두 끝을 이은 줄과 견줄 수 없다.
+fn beside_longer(c: &Arc<Course>, s: &Platform, half: f64, ends: [Point; 2]) -> Option<f64> {
+    let stand = lane_station::on_map(c, s);
+    let (home, st) = stand.as_ref().map_or((c, s), |t| (&t.home.course, &t.st));
+    if (st.half - half).abs() <= 10. {
+        return None;
+    }
+    let [a, z] = ends.map(|[x, z]| {
+        let d = foot(home, x, z, st.d).0;
+        let edges = model_edges(home, st, d).unwrap_or_else(|| if stand.is_some() { edges(home, st) } else { edges(c, s) }).into_iter();
+        edges.map(|e| home.place(d, e * home.layout_sign(d), 0.)).map(|p| (p.x - x).hypot(p.z - z)).collect::<Vec<f64>>()
+    });
+    Some(a.into_iter().zip(z).map(|(a, z)| a.max(z)).fold(f64::INFINITY, f64::min))
+}
 /// 다른 노선의 열차가 서는, 건너편에 따로 그린 승강장의 면.
 fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let point = |d: f64, x: f64| {
@@ -323,6 +338,15 @@ fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
 /// 역에 있는 모든 승강장의 양 끝. 첫 값은 자기 열차가 서는 면이다. 대피선이 있는 섬은
 /// 대피선 쪽 면도 센다. 거기 서는 다른 열차가 있기 때문이다.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
+    let end = |x: f64, side: f64| {
+        let d = platform_end(c, s, side);
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    edges(c, s).into_iter().map(|x| [end(x, -1.), end(x, 1.)]).collect()
+}
+/// 그 면들의 좌우 거리.
+fn edges(c: &Course, s: &Platform) -> Vec<f64> {
     let mut edges = vec![s.side * s.edge];
     if lone_road(s).is_some() {
         // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
@@ -348,12 +372,7 @@ fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
             _ => {}
         }
     }
-    let end = |x: f64, side: f64| {
-        let d = platform_end(c, s, side);
-        let p = c.place(d, x * c.layout_sign(d), 0.);
-        [p.x, p.z]
-    };
-    edges.into_iter().map(|x| [end(x, -1.), end(x, 1.)]).collect()
+    edges
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -505,7 +524,8 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
                 [p, q].map(|a| ((a[1] - u[1]) * dx - (a[0] - u[0]) * dz).abs() / dx.hypot(dz)).into_iter().fold(0., f64::max)
             };
             let differ = (s.half - t.half).abs() > 10.;
-            let off = seen_faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
+            let whole = || seen_faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
+            let off = beside_longer(e, t, s.half, [p, q]).unwrap_or_else(whole);
             let mapped = joined(c) && joined(e);
             // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
             let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };
