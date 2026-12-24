@@ -798,6 +798,10 @@
 {"id": "map-kos-dongtan-d", "route": "KoS", "dir": 1, "station": "동탄", "offset": -250, "view": "free", "world": [10414.0, 15.7, 40559.0, 10414.0, 14.9, 40491.8], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-kos-dongtan-u", "route": "KoS", "dir": -1, "station": "동탄", "offset": 250, "view": "free", "world": [10414.0, 15.7, 40559.0, 10414.0, 14.9, 40491.8], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-kg-gwanggyojungang-d", "route": "Kg", "dir": 1, "station": "광교중앙", "offset": 250, "view": "free", "world": [6472.3, 54.7, 30760.5, 6521.0, 53.9, 30806.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
-{"id": "map-kg-gwanggyojungang-u", "route": "Kg", "dir": -1, "station": "광교중앙", "offset": 250, "view": "free", "world": [6472.3, 54.7, 30760.5, 6521.0, 53.9, 30806.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"}
+{"id": "map-kg-gwanggyojungang-u", "route": "Kg", "dir": -1, "station": "광교중앙", "offset": 250, "view": "free", "world": [6472.3, 54.7, 30760.5, 6521.0, 53.9, 30806.7], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
+{"id": "map-k7-gwangmyeong-wall-d", "route": "K7", "dir": 1, "station": "광명사거리", "offset": 250, "view": "free", "world": [-10891.9, -2.2, 9614.5, -10954.8, -3.1, 9590.8], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 하행 열차"},
+{"id": "map-k7-gwangmyeong-wall-u", "route": "K7", "dir": -1, "station": "광명사거리", "offset": 250, "view": "free", "world": [-10891.9, -2.2, 9614.5, -10954.8, -3.1, 9590.8], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"},
+{"id": "map-k3-suseo-wall-d", "route": "K3", "dir": 1, "station": "수서", "offset": 250, "view": "free", "world": [10921.4, 4.5, 8737.7, 10984.9, 3.7, 8715.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 하행 열차"},
+{"id": "map-k3-suseo-wall-u", "route": "K3", "dir": -1, "station": "수서", "offset": 250, "view": "free", "world": [10921.4, 4.5, 8737.7, 10984.9, 3.7, 8715.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"}
 ]
 }
