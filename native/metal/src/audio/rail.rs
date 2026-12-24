@@ -15,6 +15,7 @@ mod around;
 mod bands;
 mod bank;
 mod body;
+mod doors;
 mod passer;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
@@ -24,6 +25,8 @@ pub(super) mod parity;
 mod screen;
 mod space;
 mod traction;
+#[cfg(test)]
+mod web_doors;
 
 pub(crate) use around::Around;
 #[cfg(test)]
@@ -42,6 +45,10 @@ pub(super) const BLOCK: usize = 128;
 #[cfg(test)]
 thread_local! {
     static AS_WEB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+#[cfg(test)]
+pub(super) fn is_web() -> bool {
+    AS_WEB.get()
 }
 /// Mixers made in here have nothing that the web game has not.
 #[cfg(test)]
@@ -192,7 +199,7 @@ impl Mixer {
             _ => code,
         };
         let mut seed = 3569 + i32::from(code.as_bytes()[0]) * 17881;
-        let bank = Bank::new(code);
+        let bank = Bank::new(code, train.number);
         let mut voice = |key| {
             let mut voice = Sample::looping(bank.region(key));
             voice.cursor = (0.5 + 0.48 * random(&mut seed)) * voice.region[1] as f64;
@@ -473,6 +480,16 @@ impl Mixer {
         }
     }
 
+    /// The chime before the voice that announces the doors, on the trains
+    /// which have one.
+    pub(super) fn chime(&mut self, at: f64) {
+        let rate = self.goal.map_or(1., |goal| goal.rate);
+        if let Some(region) = self.bank.chime(rate).filter(|_| self.derailment.is_none()) {
+            let fine = self.bank.fine;
+            *self.quiet() = Sample::enable(region, Mix(doors::LEVEL, fine, 0.), at, f64::INFINITY);
+        }
+    }
+
     /// What is heard besides the train. Comes with every frame.
     pub(super) fn around(&mut self, around: Around) {
         if let Some(place) = &mut self.around {
@@ -503,8 +520,10 @@ impl Mixer {
                 let region = self
                     .bank
                     .door(opening, self.goal.map_or(1., |goal| goal.rate));
+                let fine = self.bank.fine;
+                let level = if self.body.is_some() { doors::LEVEL } else { 0.68 };
                 let voice = self.quiet();
-                *voice = Sample::enable(region, Mix(0.68, 1., pan), at, FOREVER);
+                *voice = Sample::enable(region, Mix(level, fine, pan), at, FOREVER);
                 voice.door = Some(opening);
             }
             Event::Depart => {
@@ -532,7 +551,12 @@ impl Mixer {
     // the 420 Hz reed and its harmonics run on the physical audio clock.
     fn buzzer(&mut self, [left, right]: [&mut [f32]; 2], rate: f64) {
         let age = self.time - self.buzzer_at;
-        let gain = 0.085 * (0.68 + 0.32 * self.cab - 0.26 * self.outside);
+        // It sounds in the cab. In the saloon there is a wall before it.
+        let gain = if self.body.is_some() {
+            0.085 * (0.06 + 0.94 * self.cab)
+        } else {
+            0.085 * (0.68 + 0.32 * self.cab - 0.26 * self.outside)
+        };
         for (i, (left, right)) in left.iter_mut().zip(right).enumerate() {
             let t = age + i as f64 * rate / self.rate;
             if t >= 0.8 {
@@ -834,6 +858,8 @@ impl Mixer {
         // The hum of 50 Hz of the web game. Here it is in the body.
         let hum = if self.body.is_some() { 0. } else { 0.0048 * (1. - 0.58 * outside) };
         let seal = 4. * opening * (1. - opening);
+        // The doors have their own motors, see doors.rs.
+        let own = if self.body.is_some() { 0. } else { 1. };
         let friction = if self.levitated || self.tyres {
             0.
         } else {
@@ -905,7 +931,7 @@ impl Mixer {
             self.impact *= impact_decay;
             self.ringing *= ring_decay;
             let fan = hum * (sin(self.fan) + 0.64 * sin(2. * self.fan) + 0.47 * sin(3. * self.fan));
-            let servo = seal * (0.008 * sin(self.auxiliary) + 0.014 * self.contact);
+            let servo = own * seal * (0.008 * sin(self.auxiliary) + 0.014 * self.contact);
             let brake_tone = 0.011
                 * friction
                 * tone_flutter

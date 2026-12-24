@@ -468,6 +468,10 @@ impl Batch {
                 self.light(key, rgb, Lamp { d: (a + b) / 2., x: (l + r) / 2., y: low, w: r - l, l: b - a });
             }
         }
+        // Far along a line 32-bit coordinates are as coarse as the joints of
+        // tiles, which then fray. Whole repeats are left out of the count.
+        let whole = tile * 40.;
+        let origin = if crate::material::WEB_LOOK || o.uv_origin != 0. { o.uv_origin } else { js::floor(a / whole) * whole };
         let parts = ((b - a) / step).ceil();
         let span = points.len();
         let mut diffs = vec![0.; span];
@@ -489,7 +493,7 @@ impl Batch {
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [diffs[j] / tile, (d - o.uv_origin) / tile];
+                let uv = [diffs[j] / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }

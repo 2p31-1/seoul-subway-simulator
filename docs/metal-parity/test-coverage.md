@@ -13,12 +13,12 @@
 | `every_place_of_every_service_can_be_built` | 위와 같은 것을 급행처럼 선로가 다른 열차로 봄 | 위와 같음. 다른 열차가 0종인 노선도 통과한다. 종류마다 가장 긴 열차 하나만 본다 |
 | `every_accident_can_be_built` | 사고 장면을 만들고, 사고가 끝까지 진행되고, 되돌릴 수 있음 | 구조대가 왔는지(수만 적는다), 차량이 벽을 뚫는지 |
 | `same_as_web` 류 | 정한 입력에서 기록해 둔 웹의 결과와 같음 | **웹에도 있는 잘못.** 막힌 출구 둘은 웹에서도 막혀 있다. 기록에 없는 역과 자리 |
-| `same_as_web`의 `AHEAD` 34건(`oracle.rs`) | 만들다 멈추지 않고, 웹과 다르기는 함 | 다른 점이 의도한 것뿐인지. 광명셔틀, 한양대, 옥수, 원당 등이 여기에 든다 |
-| `both_directions_see_the_same_station` | 견준 역이 하나라도 있음 | **두 방향이 같은지.** 차이는 표로만 나온다. '짓지 못함'도 통과다 |
-| `digest_of_every_shape` | 적은 줄이 하나라도 있음 | 모양이 바뀌었는지. 두 커밋의 표를 견줘야 안다. '짓지 못함'도 통과다 |
+| `same_as_web`의 `AHEAD` 34건(`oracle.rs`) | 웹과 다르고, 마지막으로 의도해서 바꾼 뒤(`tests/ahead`) 그대로임 | 그때의 모양이 옳았는지. 광명셔틀, 한양대, 옥수, 원당 등이 여기에 든다 |
+| `both_directions_see_the_same_station` | 모든 역을 지었고, `tests/station_models.tsv`에 적힌 것 말고는 두 방향이 같음 | **목록에 적힌 노선과 역이 같은지.** 지금은 거의 모든 노선이 `*` 한 줄로 적혀 있어 견주지 않는다. 역 모형을 아직 방향마다 따로 짓기 때문이다. 역으로 적힌 곳은 1%p 넘게 더 달라질 때만 실패한다. 글과 색은 보지 않는다 |
+| `digest_of_every_shape` | 모든 역과 선로 칸을 지음 | 모양이 바뀌었는지. 두 커밋의 표를 견줘야 안다 |
 | `every_run_shares_one_map` | 지도로 옮긴 구간에서 운행끼리 어긋나지 않음 | 옮기지 않은 구간. 어긋난 수만 적는다 |
 | `roads_that_stop_short` | 늘 통과함 | 끊긴 선로가 있는지. 표를 사람이 읽어야 한다 |
-| `captured_web_programs_translate` | `WEB_SHADERS` 폴더가 있으면 모두 번역됨 | **폴더가 없으면 아무것도 하지 않고 통과한다** |
+| `captured_web_programs_translate` | `WEB_SHADERS` 폴더의 프로그램이 모두 번역됨 | 폴더가 없으면 돌지 않는다(건너뜀으로 센다) |
 | `tests/ground`의 넷 | 정한 노선에서 땅과 구조물이 맞물림 | 다른 노선. 38개 가운데 옹벽 9, 굴 2, 도로 4, 옆 선로 3개만 본다. `PLACES=all`로 모두 볼 수 있다. 실제 지형과 같은지도 모른다 |
 
 `PLACES`에 없는 노선을 적으면 `every_place.rs`의 시험은 아무것도 돌지 않고 통과한다. 결과 줄에 노선이 나오는지 함께 본다.
@@ -55,6 +55,19 @@
 | iOS `SeoulMetalUITests` | 단추가 나타나고 눌리고 다음 화면으로 감. 일부는 화면이 움직였는지도 봄 | 화면에 이상한 것이 있는지. 가짜 통화 등 일부는 Release에서 건너뛴다 |
 | `scripts/parity/run.mjs` | 자세마다 그림을 찍고 웹과의 지표를 적음 | 지표가 나빠져도 실패하지 않는다. 찍지 못했을 때만 실패한다 |
 | 이름이 `cost`, `speed`, `timing`으로 된 시험 | 시간을 적음 | 빠른지 느린지 판정하지 않는다 |
+
+## 의도해서 모양을 바꾸었을 때
+
+실패가 의도한 변경 때문이면 기준을 새로 저장하고 까닭을 함께 남긴다. 저장한 파일은 고친 코드와 같은 커밋에 넣는다. 까닭을 모르면 저장하지 말고 먼저 원인을 찾는다.
+
+| 시험 | 새로 저장하는 법 | 남는 것 |
+| --- | --- | --- |
+| 웹보다 앞선 사례(`AHEAD`) | `PORT_AHEAD="까닭" cargo test --release -p seoul-port --lib` | 달라진 사례만 `tests/ahead`에 새로 저장되고 `why.txt`의 그 줄에 까닭이 적힌다 |
+| 상·하행이 다른 역 | `KEEP="까닭" cargo test --release -p seoul-port --features oracle --test station_models -- --ignored both` | 새로 다른 역만 까닭과 함께 더해지고, 같아진 역은 빠진다 |
+
+저장할 때는 시험 이름으로 거르지 않는다. 선로 칸을 보는 시험은 이름이 `cells_equal_the_web`이라 `same_as_web`으로 거르면 빠진다.
+
+`AHEAD`에 줄을 더하거나 빼면 `tests/ahead`도 맞춰야 한다. 맞지 않으면 `every_case_ahead_is_kept_with_its_reason`이 실패한다.
 
 ## 새 시험을 쓸 때
 

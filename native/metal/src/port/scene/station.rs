@@ -57,7 +57,7 @@ use super::stations::ui_atrium::{atrium_stairs, plan_atrium, ui_atrium};
 use super::stations::ui_gates::{ui_gates, ui_opening};
 use super::stations::wide_hall::{HallFinish, hall_at, hall_floor, wide_hall};
 use super::stations::maglev::{maglev_floor, maglev_stop};
-use super::stations::line2_finish::{elevated, finish as line_two_finish, line_two_look, stair_axis};
+use super::stations::line2_finish::{door_lining, elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
@@ -92,7 +92,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{Color, color};
 use crate::js;
 use crate::lines::{clamp, Network};
-use crate::material::{mat, Mat, Surfaces};
+use crate::material::{mat, Mat, Surfaces, WEB_LOOK};
 use crate::model::{Instance, Model};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
@@ -1393,6 +1393,12 @@ impl Core {
         }
         for WallRun { x, s: sign, a, z } in runs {
             let (detail, pattern, wall_kind) = self.wall_look(sign);
+            // Lamps hang over the platform only, and the doors keep their light from
+            // the wall across the tracks. Through the glass it is close to black.
+            let across = if self.single { sign != -side } else if self.mixed { sign >= 0. } else { side >= 0. };
+            let shut = !WEB_LOOK && self.korea && !self.outdoor && self.finish.is_some() && !self.stacked && across;
+            let gain = if shut { 0.34 } else { 1. };
+            let luminous = |d: f64, x: f64, y: f64| luminous(d, x, y) * gain;
             let wall_mat = wall_kind.map_or_else(|| self.wall_finish(), Wall::material);
             let forest = detail.forest == Some(true);
             let beside = if self.single { sign == -side } else if self.mixed { sign < 0. } else { side < 0. };
@@ -2000,6 +2006,7 @@ impl Core {
                     ui_marks(b, &positions, edge_x, s, f, width);
                     ui_fascia(b, self.a, self.z, x, s, top + 0.65, self.y);
                 }
+                door_lining(b, &self.c.line.code, &st.stop.code, [self.a, self.z], x, s, top + 0.678, self.y);
                 if self.gangnam {
                     // White metal lining closes the gap above the doors at Gangnam.
                     let base = f + 2.92;
@@ -2601,6 +2608,7 @@ impl Core {
                     Some(Clad::Steel) => Mat::STEEL,
                     _ if self.luxury => Mat::STEEL,
                     Some(_) if seams => Mat::PAINT,
+                    Some(Clad::Panel) if !WEB_LOOK => mat("post-enamel"),
                     _ => Mat::BASE,
                 };
                 if let Some(tiled) = detail.tiled {
@@ -2735,6 +2743,13 @@ impl Core {
                             for u in [-1., 1.] {
                                 for v in [-1., 1.] {
                                     b.box_(Mat::STEEL, d + u * radius, x + v * radius, f + length / 2., 0.09, length, 0.09, 0xb4b6b7);
+                                }
+                            }
+                            // The sheets round a post meet at upright seams (Sadang, Hongik University).
+                            if !WEB_LOOK && round && !seams && clad == Clad::Panel {
+                                for (o, q) in [(0.707, 0.707), (0.707, -0.707), (-0.707, 0.707), (-0.707, -0.707)] {
+                                    let r = radius - 0.004;
+                                    b.box_(Mat::STEEL, d + o * r, x + q * r, f + length / 2., 0.012, length, 0.012, 0x8b8a8c);
                                 }
                             }
                         }
@@ -3663,7 +3678,7 @@ impl Core {
                 slab_services(b, &st.stop.code, &self.aprons.borrow(), y, &lengths);
             } else if let Some(finish) = &self.finish {
                 let pitch = platform_finish::CEILING_PITCH;
-                let glow = finish.ceiling;
+                let glow = platform_finish::ceiling_glow(finish.ceiling);
                 sheet(&|u, v, l, r| {
                     let origin = Sweep { uv_origin: self.origin(pitch), ..Default::default() };
                     b.sweep_with(platform_finish::CEILING, u, v, &[P3(l, y + 0.043, glow), P3(r, y + 0.043, glow)], ceiling, pitch, 4.2, origin);

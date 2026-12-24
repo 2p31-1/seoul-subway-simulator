@@ -9,6 +9,7 @@
 //! 여섯째 `every_exit_can_be_entered`는 거리의 출구로 들어가 역 안에 닿고 되돌아 나오는지 본다.
 //! `every_exit_can_be_walked`는 만들다 멈추는 자리만 찾고, 어디에 닿았는지는 보지 않는다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
+//! `--features app-look`로 바꾸면 웹이 아니라 앱의 모습으로 만든다. 앱에만 있는 재질은 이렇게 해야 거친다.
 #![cfg(feature = "oracle")]
 use seoul_port::course::Course;
 use seoul_port::geom::v3;

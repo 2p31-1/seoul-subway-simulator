@@ -168,7 +168,7 @@ pub(super) fn still(mut still: Still) -> Result<(), String> {
     setup.wall = still.wall.unwrap_or(setup.wall);
     let choice = |name: &str, usual: &str| still.pose.get(name).and_then(|v| v.as_str()).unwrap_or(usual).to_string();
     setup.settings = serde_json::json!({
-        "muted": true, "quality": "high", "shake": false, "time": choice("time", "12:00"), "weather": choice("weather", "clear"),
+        "muted": true, "quality": choice("quality", "high"), "shake": false, "time": choice("time", "12:00"), "weather": choice("weather", "clear"),
     })
     .to_string();
     let mut r = Replay::new(&setup, None)?;

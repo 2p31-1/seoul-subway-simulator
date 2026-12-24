@@ -11,6 +11,8 @@ pub(super) enum Command {
     Ride(Option<Box<Mixer>>),
     Frame(Frame),
     Around(Around),
+    /// Before the voice that announces the doors, at this time of the ride.
+    Chime(f64),
     Event(Event, f64, f64),
     /// The train is back on the rails, at this earlier time.
     Rewind(f64),
@@ -53,6 +55,7 @@ impl std::fmt::Display for Command {
             Self::Ride(mixer) => write!(f, "ride {}", mixer.is_some()),
             Self::Frame(frame) => write!(f, "frame {frame:?}"),
             Self::Around(around) => write!(f, "around {around:?}"),
+            Self::Chime(at) => write!(f, "chime {at}"),
             Self::Rewind(at) => write!(f, "rewind {at}"),
             Self::Event(name, at, side) => write!(f, "event {name:?} {at} {side}"),
             Self::Layer(fleet) => write!(f, "layer {fleet}"),
@@ -129,6 +132,11 @@ impl Engine {
             Command::Around(around) => {
                 if let Some(mixer) = &mut self.mixer {
                     mixer.around(around);
+                }
+            }
+            Command::Chime(at) => {
+                if let Some(mixer) = &mut self.mixer {
+                    mixer.chime(at);
                 }
             }
             Command::Event(event, at, side) => {
