@@ -28,7 +28,7 @@ use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, sus
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
-use crate::scene::platform_access::below_concourse;
+use crate::scene::platform_access::{below_concourse, boarded};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
@@ -1743,10 +1743,14 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let under = below_concourse(st);
     let bridge = hall.is_none() && !under;
     let single = matches!(shape.roof, Roof::Wing | Roof::Gull);
-    let opening = FLIGHT * if single { OPEN } else { 0.72 };
+    // The ridge of the dished sheets at Yeoncheon hangs as low as a single row.
+    let long = single || shape.roof == Roof::Dish;
+    let opening = FLIGHT * if long { OPEN } else { 0.72 };
     let mut holes: Vec<Span> = flights.iter().map(|&(d, s)| span(d, d - s * opening)).collect();
     if bridge {
-        holes.push([st.d - 1., st.d + 11.]);
+        // From where the heads of people on the stairs reach the sheets. The
+        // building covers the rest.
+        holes.push([st.d - 6., st.d + 11.]);
     }
     let below = hall.is_none() || under;
     // Observations of one side stay on that side when the course reverses.
@@ -1762,11 +1766,12 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     for &Apron { left, right, fence } in aprons {
         let w = right - left;
         let x = (left + right) / 2.;
-        let active = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+        let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+        let stops = boarded(b, st, left, right);
         let side = if left > 0. { 1. } else { -1. };
         let dir = if !split {
             0.
-        } else if active {
+        } else if near {
             c.dir
         } else {
             -c.dir
@@ -1811,7 +1816,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
         }
         for &(d, s) in &flights {
-            hall_stairs(b, x, f, d, s, if single { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
+            hall_stairs(b, x, f, d, s, if long { 1. - OPEN } else { 0.3 }, labels, look.beam.unwrap_or(0x5c7f78));
         }
         if below {
             stairs(b, st, x, f, labels, false, VALLEY + 0.4, st.d);
@@ -1980,14 +1985,14 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 }
                 continue;
             }
-            if !active {
+            if !stops {
                 continue;
             }
-            if let Some(guide) = labels.boards.as_ref().filter(|_| kind == 2.) {
+            if let Some(guide) = labels.boarding_guide(near).filter(|_| kind == 2.) {
                 hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
             } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
                 let screen = labels.boards.is_some() || i % 8. == 2.;
-                let sign = if screen { labels.led } else { labels.platform };
+                let sign = if screen { labels.led } else { labels.boarding(near) };
                 let q = x - side * 0.55;
                 b.box_(Mat::RUBBER, d, q, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {
@@ -2044,7 +2049,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     // A portal at the height of a flight to the hall leaves it free. Its pieces
     // stand on the platforms beside the glazed covers.
     let beside = |d: f64| {
-        let climbs = single && flights.iter().any(|&(p, s)| (-0.4..FLIGHT * 0.66).contains(&(s * (p - d))));
+        let climbs = flights.iter().any(|&(p, s)| (-0.4..FLIGHT * 0.66).contains(&(s * (p - d))));
         aprons.iter().filter(|_| climbs).map(|p| (p.left + p.right) / 2.).collect::<Vec<_>>()
     };
     if st.layout.as_deref() != Some("twin") {
