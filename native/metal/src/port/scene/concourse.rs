@@ -16,7 +16,7 @@ use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::landing::within_room;
-use super::stations::line34_halls::{jinjeop, line_hall};
+use super::stations::line34_halls::{above_coves, jinjeop, line_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::rail_halls::{self, Ends, rail_hall};
@@ -2098,7 +2098,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             if crown.as_ref().is_some_and(|(kind, oval)| *kind == Crown::Rings || in_oval(oval, d, x, 0.8)) {
                 continue;
             }
-            if dark.as_ref().is_some_and(|dark| dark(d, x)) || flush.as_ref().is_some_and(|flush| in_uline_oval(flush, d, x)) {
+            if above_coves(code, id, x, left, right) || dark.as_ref().is_some_and(|dark| dark(d, x)) || flush.as_ref().is_some_and(|flush| in_uline_oval(flush, d, x)) {
                 continue;
             }
             if arch.is_some_and(|[l, r]| d > hall.loft() - 0.4 && d < z - 2. && x > l - 0.7 && x < r + 0.7) {

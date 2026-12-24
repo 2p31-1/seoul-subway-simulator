@@ -61,6 +61,28 @@ fn waffle(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room, color: u
         }
     }
 }
+/// Half the width of the raised middle at Garak Market.
+fn cove_half(left: f64, right: f64) -> f64 {
+    js::min(2.1, (right - left) * 0.24)
+}
+/// Whether a lamp of the plain ceiling at `x` would hang above those ledges.
+pub fn above_coves(route: &str, id: &str, x: f64, left: f64, right: f64) -> bool {
+    route.starts_with("K3") && id == "350" && js::abs(x - (left + right) / 2.) > cove_half(left, right) - 0.7
+}
+/// Garak Market: the middle of the ceiling stands higher, between slanting
+/// panels lit from behind a ledge along both sides (41513).
+fn coves(b: &Batch, &Room { left, right, a, z, top, .. }: &Room) {
+    const DROP: f64 = 0.34;
+    let (c, half) = ((left + right) / 2., cove_half(left, right));
+    for (wall, s) in [(left, -1.), (right, 1.)] {
+        let (inner, ledge) = (c + s * half, c + s * (half + 0.7));
+        b.sweep(Mat::STRIP, a, z, &[P(inner, top - 0.012), P(ledge, top - DROP + 0.05)], 0xfff4dc, 1., 6.4);
+        b.sweep(Mat::BASE, a, z, &[P(ledge, top - DROP + 0.05), P(ledge, top - DROP), P(wall, top - DROP)], 0xe4e2db, 1., 6.4);
+        for d in js::upto(a + 2., z - 1., 3.) {
+            b.box_(Mat::LAMP, d, (ledge + wall) / 2., top - DROP - 0.012, 0.3, 0.02, 1.2, 0xe8f0ff);
+        }
+    }
+}
 /// Mia: open grids of reddish brown blades over the gates.
 fn blades(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room) {
     // The platform below has another ceiling, so nobody else need have made it.
@@ -588,6 +610,7 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K3", "323") => stripes(b, room, posts),
         ("K3", "325") => lines(b, room, &[(0.98, 0.07), (1.14, 0.07), (2.02, 0.07), (2.18, 0.07)], 0xf1f0ea),
         ("K3", "327") => waffle(b, room, 0x55544d),
+        ("K3", "350") => coves(b, room),
         ("K4", "435") => {
             lines(b, room, &[(0.44, 0.6)], 0xb5703f);
             lines(b, room, &[(0.96, 0.1), (2.08, 0.1), (2.34, 0.1)], 0x5f8262);
