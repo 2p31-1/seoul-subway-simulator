@@ -11,6 +11,7 @@ use super::interior::passenger_space;
 use super::line5::{line_five_collector, line_five_lead};
 use super::metro_desk::route_planes;
 use super::nose::nose;
+use super::partition::driverless;
 use super::printing::{RunLabels, StopLabel};
 use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
@@ -40,6 +41,9 @@ fn role(f: &TrainSpec, car: usize) -> Role {
 }
 /// One body with its furniture. `detailed` is the car the player is in.
 pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> CoachBuffers {
+    body_of(f, role, detailed, distant, true)
+}
+fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool) -> CoachBuffers {
     let rear = role == Role::Rear;
     let m = &CoachMesh::new(detailed, distant, rear);
     let cab = role != Role::Coach;
@@ -55,12 +59,17 @@ pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> 
         equipment(m, f, g, cab)
     }
     if cab {
+        let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
         if role == Role::Lead && f.code.starts_with('K') { m.front_lamps(draw) } else { draw() }
         if f.code == "Kk" {
             automated_end(m, f, g, true, true)
         }
-        if !open_end(&f.code) {
+        if detailed && f.code.starts_with('K') {
+            // The sill of the windscreen is nowhere lower than this.
+            m.line_inside(from, f.floor + 0.66, g.half, rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf }));
+        }
+        if desk && !open_end(&f.code) {
             driver_cab(m, f, g, !(detailed && role == Role::Lead))
         }
     }
@@ -166,6 +175,12 @@ enum Stage {
 /// Node 1 of a saloon follows the car, these two turn with the controller.
 const MASTER: usize = 2;
 const BRAKE: usize = 3;
+/// The open desk and its cover, on the trains that nobody drives.
+const DESK: usize = 4;
+const COVER: usize = 5;
+fn has_cover(f: &TrainSpec) -> bool {
+    driverless(&f.code) && !open_end(&f.code)
+}
 
 /// Each car is an independent local rail-level transform, ready to follow
 /// the sampled track. Forward is -Z.
@@ -179,6 +194,8 @@ pub struct Train {
     pub selected: Option<usize>,
     distant: bool,
     layout: HandleLayout,
+    /// Whether the cover of the desk is up. None before the first frame.
+    desk_open: Option<bool>,
     first_card: Option<f64>,
     /// Draws of the plain body of each car, hidden while its saloon shows.
     bodies: Vec<Range<usize>>,
@@ -274,6 +291,7 @@ pub fn make_train(
         selected: None,
         distant,
         layout: handle_layout(&f.code, Some(&f.number)),
+        desk_open: None,
         first_card,
         bodies,
         places: vec![Matrix4::new(); cars],
@@ -299,10 +317,23 @@ pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
         for brake in [false, true] {
             model.node(car, lever(f, layout, 0., brake));
         }
+        if has_cover(f) {
+            for _ in [DESK, COVER] {
+                model.node(car, Matrix4::new());
+            }
+        }
     }
     let facing = facing(&mut model, car, role == Role::Rear);
-    add(&mut model, facing, keys, &parts(build_coach(f, role, true, false)), false);
+    add(&mut model, facing, keys, &parts(body_of(f, role, true, false, !(lead && has_cover(f)))), false);
     if lead {
+        // After the body: the body is the first draw of every saloon.
+        if has_cover(f) {
+            for (node, shut) in [(DESK, false), (COVER, true)] {
+                let m = CoachMesh::new(true, false, false);
+                driver_cab(&m, f, &car_space(f, true), shut);
+                add(&mut model, node, keys, &parts(m.take()), false);
+            }
+        }
         let grip = |draw: &dyn Fn(&CoachMesh)| {
             let m = CoachMesh::new(true, false, false);
             draw(&m);
@@ -312,13 +343,13 @@ pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
             add(&mut model, MASTER, keys, &grip(&|m| rotary_handle(m, false)), false);
             add(&mut model, BRAKE, keys, &grip(&|m| rotary_handle(m, true)), false);
         } else {
-            add(&mut model, MASTER, keys, &grip(&|m| master_handle(m, f.code.starts_with('K'), f.code == "K2")), false);
+            add(&mut model, MASTER, keys, &grip(&|m| master_handle(m, f.code.starts_with('K'), matches!(&*f.code, "K2" | "K3"))), false);
         }
         if let Some(route) = coatings.route {
-            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., f.code == "K6", f.code == "K2");
+            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., &f.code);
             for (plane, key) in planes.into_iter().zip(route) {
                 let mut draw = Draw::new(plane, key);
-                draw.node = car;
+                draw.node = if has_cover(f) { DESK } else { car };
                 model.push(draw);
             }
         }
@@ -479,6 +510,17 @@ impl Train {
             self.coatings.state.power = power;
             self.coatings.power_route(kit);
         }
+    }
+    /// Put the cover of a driverless train up while somebody drives by hand.
+    pub fn open_desk(&mut self, sink: &mut dyn SceneSink, open: bool) {
+        if self.desk_open == Some(open) || !has_cover(&self.spec) {
+            return;
+        }
+        let Stage::Shown(id) = self.saloons[Role::Lead as usize] else { return };
+        for (node, visible) in [(DESK, open), (MASTER, open), (BRAKE, open), (COVER, !open)] {
+            sink.set_node_visible(id, node, visible);
+        }
+        self.desk_open = Some(open);
     }
     pub fn set_lamps(&mut self, headlight: bool, foglight: bool) {
         if self.spec.code.starts_with('K') {
