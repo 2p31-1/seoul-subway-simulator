@@ -17,7 +17,7 @@ use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{JUNGANG_END, han_layout, jungang_apart, on_han, sidings};
+use super::han::{JUNGANG_END, JUNGANG_LEVEL, han_layout, jungang_apart, on_han, sidings};
 use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, mate_roads};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -2251,6 +2251,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             han.yongsan - c.dir * 650.,
             han.yongsan - c.dir * 260.,
             han.yongsan - c.dir * 180.,
+            han.yongsan + c.dir * JUNGANG_LEVEL,
             han.yongsan + c.dir * JUNGANG_END,
             han.noryangjin + c.dir * 460.,
         ]);
@@ -2591,7 +2592,8 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     // The Gyeongui–Jungang Line lays its own two roads, 6 and 7 here. The bed of the yard
     // reaches under them as far as it does in the middle of this span.
     let jungang = jungang_apart(c);
-    let reaches = (YONGSAN_FAN..=JUNGANG_END).contains(&layout.y);
+    let reaches = (YONGSAN_FAN..=JUNGANG_LEVEL).contains(&layout.y);
+    let slopes = jungang && (JUNGANG_LEVEL..=JUNGANG_END).contains(&layout.y);
     let section = |d: f64| {
         let mut p = Roads { list: [0.; 16], count: 6 };
         match han_layout(c, d) {
@@ -2662,6 +2664,18 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
             }
             profile.push(P(right, -0.52));
             b.sweep(ballast(&b.kit), start, end, &profile, fill, 1.48, 1.48);
+            if let Some([_, [up, rise]]) = mate_roads(c, d).filter(|_| slopes) {
+                // From the outer road down to the bed of the Gyeongui–Jungang Line.
+                let edge = roads(d).list[0];
+                let s = js::sign(up - edge);
+                let mut bank = [P(edge + s * 2.7, -0.52), P(up - s * 2., rise - 0.75), P(up + s * 3., rise - 0.75)];
+                if s < 0. {
+                    bank.reverse();
+                }
+                if (up - edge) * s > 5. {
+                    b.sweep(ballast(&b.kit), start, end, &bank, fill, 1.48, 1.48);
+                }
+            }
             if grass < 0.1 {
                 continue;
             }

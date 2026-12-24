@@ -492,6 +492,10 @@ fn mate(line: &str) -> Option<(&'static str, &'static str)> {
 /// 기준 선형 `c`의 `d`에서 본 그 노선의 하행과 상행. 용산에서는 1호선이 본 경의중앙선, 금정에서는
 /// 1호선과 4호선이 서로 본 것이다. 좌우 거리이고, 역에서 700 m까지 있다.
 pub fn mate_pair(c: &Course, d: f64) -> Option<[f64; 2]> {
+    Some(mate_roads(c, d)?.map(|r| r[0]))
+}
+/// 그 두 선로의 좌우 거리와, `c`의 레일에서 잰 높이.
+pub fn mate_roads(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
     struct Pair(Option<[Vec<Road>; 2]>);
     let (line, name) = mate(&c.line.code).filter(|_| c.track.lane.is_none())?;
     let build = || {
@@ -502,7 +506,7 @@ pub fn mate_pair(c: &Course, d: f64) -> Option<[f64; 2]> {
         Some([road(&|_| Some([0.; 3])), road(&|u| Some([gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]))])
     };
     let roads = c.memo.peek(|| Pair(build())).0.as_ref()?;
-    let at = |k: usize| roads[k].iter().find(|r| (r.ends()[0]..=r.ends()[1]).contains(&d)).map(|r| r.at(d, 1));
+    let at = |k: usize| roads[k].iter().find(|r| (r.ends()[0]..=r.ends()[1]).contains(&d)).map(|r| [r.at(d, 1), r.at(d, 2)]);
     Some([at(0)?, at(1)?])
 }
 /// 이 열차의 레일보다 `level`만큼 높은 상판의 기둥이 `x`에 설 때, 그 밑을 지나는 선로에

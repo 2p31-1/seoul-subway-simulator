@@ -251,7 +251,9 @@ pub fn jungang_slots(c: &Course, d: f64, y: f64) -> Option<[f64; 2]> {
     let [down, up] = beside.unwrap_or_else(|| [han_layout(c, d).map_or(0., |l| l.positions[0]); 2]);
     Some([up, down])
 }
-/// Where the bed of the yard no longer reaches under those two roads.
+/// Past the platforms those two roads run down below the yard, whose level bed ends here.
+pub const JUNGANG_LEVEL: f64 = 105.;
+/// Where the bed of the yard no longer slopes down to those two roads.
 pub const JUNGANG_END: f64 = 300.;
 /// Whether the Gyeongui–Jungang Line lays its own roads in the yard of Line 1.
 pub fn jungang_apart(c: &Course) -> bool {
