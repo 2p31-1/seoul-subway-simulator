@@ -4,6 +4,7 @@ use super::bus_shelter::{bus_berth, shelter, Berth};
 use super::campus::{campus_surface, campus_verge};
 use super::geometry::{random, Batch};
 use super::han_crossings::{dongho_pier, far_bridge_deck};
+use super::oksu_bank::in_gallery;
 use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
@@ -312,7 +313,10 @@ impl Builder<'_> {
         // long as the soil above the station box holds their footings.
         let planted = open || !raised && roof <= js::min(a, b) - 1.5;
         let shoulder = narrow && !raised && open;
-        let base = if raised {
+        let boxed = in_gallery(row);
+        let base = if boxed {
+            0.1
+        } else if raised {
             0.7
         } else if shoulder {
             0.21
@@ -335,6 +339,7 @@ impl Builder<'_> {
             teal_girders(pavement, row, a, b, overlap, &strip, land, floor);
         }
         if raised
+            && !boxed
             && !teal
             && !ttukseom_ramp_pier(pavement, row, land, Some(h))
             && !overpass
@@ -650,6 +655,9 @@ impl Builder<'_> {
                         strip(edge, 0.51, 0.125, 0.24, 0x656e72, lo, hi);
                     }
                 }
+                continue;
+            }
+            if boxed {
                 continue;
             }
             let kerbs = rest(0., length, &mut gone(width * 0.5, width * 0.5 + 0.2));
