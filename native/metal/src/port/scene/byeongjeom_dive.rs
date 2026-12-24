@@ -66,7 +66,8 @@ fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
 }
 /// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
 pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
-    let (k, stop) = branch(c)?;
+    // 신창행의 장면에서는 그 선로들이 이 열차의 선로다.
+    let (k, stop) = branch(c).filter(|_| &*c.line.code == "K1D")?;
     let (t, off) = beside(k, stop, x, z)?;
     (off < 12. && t > BORE[0] - 3. && t < BORE[1] + 3.).then(|| k.frame(stop + t * k.dir).y)
 }
