@@ -441,7 +441,7 @@
 | 용두 | 2 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404936952) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-3-Yongdu-station-entrance-2-20181122-110108.jpg) |
 | 용두 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404936953) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222659538053) |
 | 용두 | 5 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404936955) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-211-3-Yongdu-station-entrance-5-20181122-110624.jpg) |
-| 일산 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404973348) | [사진](https://commons.wikimedia.org/wiki/File:K326_Ilsan_Station_Exit_1.JPG) |
+| 일산 | 1 | 건물 | 건물 외벽 | 15.54m | [위치](https://www.openstreetmap.org/node/3404973348) | [사진](https://commons.wikimedia.org/wiki/File:K326_Ilsan_Station_Exit_1.JPG) |
 | 동두천 | 2 | 건물 | 건물 외벽 | 3.00m | [위치](https://www.openstreetmap.org/node/3404990966) | [사진](https://commons.wikimedia.org/wiki/File:%EB%8F%99%EB%91%90%EC%B2%9C%EC%97%AD_2%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
 | 녹천 | 1 | 아치 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3404991207) | [사진](https://commons.wikimedia.org/wiki/File:Korail_nokcheon_station_exit1.jpg) |
 | 녹천 | 2 | 아치 | 도로 | 5.41m | [위치](https://www.openstreetmap.org/node/3404991208) | [사진](https://commons.wikimedia.org/wiki/File:Korail_nokcheon_station_exit2.jpg) |
@@ -898,6 +898,8 @@
 위 표에 없던 7·8호선 역의 출구를 같은 지도 자료에서 찾아 더했다. 차도, 건물, 다른 출구, 지상 선로와 겹치지 않고 비탈이 0.9 m 안인 곳만 넣었다. 도로는 게임에 그린 폭을 쓰므로, 지도 위치가 차도 안에 들어가는 출구는 보도까지 옮겼다.
 
 방향 근거가 '사진과 도로'인 출구는 사진에서 차도가 어느 쪽에 있는지 보고 들어가는 방향을 정했다. '도로'는 가까운 도로를 따라 역 중심 쪽으로 내려간다고 본 추정이다. 이미 사진으로 확인한 출구에 같은 규칙을 대면 열에 일곱쯤 맞는다. '사진 없음'인 출구의 차양과 색은 같은 역에서 번호가 가까운 출구를 따랐고, 그런 출구도 없으면 지붕 없는 화강석 입구로 두었다. 실제 모양과 다를 수 있다.
+
+일산 1번은 지도 점이 역 건물 안에 있어 건물 앞벽으로 옮겼다. 표의 15.54m는 지도 점에서 옮긴 거리이며, 앞벽의 자리는 앱의 역 건물 모형에 맞춘 추정이다.
 
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 사진 |
 |---|---|---|---|---:|---|---|

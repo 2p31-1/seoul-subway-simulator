@@ -13,6 +13,8 @@ path = "lib.rs"
 [features]
 # Comparison with the web, for tests and the tools in examples/.
 oracle = []
+# The look of the app instead of the web's, for every_place.
+app-look = ["oracle"]
 
 [[example]]
 name = "bridge-swap"

@@ -983,9 +983,11 @@ pub fn station_front(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             );
             // The shell hides the sky behind the platform windows. A lit sheet
             // stands in for the daylight that comes round it.
-            if let Some(pane) = line_shed(c, st).and_then(|shed| shed.wall.as_ref()) {
+            if let Some(shed) = line_shed(c, st) {
                 let x = edge + s * 0.09;
-                b.sweep(SKYLIGHT, a, z, &[P(x, pane.sill), P(x, pane.head)], tint(0xe9f1f4, 2.1), 1., 6.);
+                for [sill, head] in shed.wall.iter().map(|w| [w.sill, w.head]).chain(shed.upper) {
+                    b.sweep(SKYLIGHT, a, z, &[P(x, sill), P(x, head)], tint(0xe9f1f4, 2.1), 1., 6.);
+                }
             }
             if let Some((h, color, base)) = f.base {
                 if foot > 0. {

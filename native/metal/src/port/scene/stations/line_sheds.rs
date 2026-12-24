@@ -5,6 +5,7 @@
 //! finishes are read from those pictures. Heights, bay lengths and purlin
 //! spacings are estimates in metres above the rail head.
 use super::ansan_line::station_key;
+use super::hall_stands::plain_halls;
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
@@ -101,6 +102,8 @@ pub struct Shed {
     pub cove: Option<u32>,
     /// Name band along the top of the windows.
     pub band: Option<u32>,
+    /// Sill and head of a second row of windows above that band.
+    pub upper: Option<[f64; 2]>,
     pub wall: Option<Wall>,
     /// Glass waiting room against the wall: frame and name panel.
     pub booth: Option<(u32, u32)>,
@@ -129,6 +132,7 @@ const PLAIN: Shed = Shed {
     pier_tiles: false,
     cove: None,
     band: None,
+    upper: None,
     wall: None,
     booth: None,
     end: None,
@@ -389,6 +393,39 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
         }
         // Chang-dong. Blue rafters under pale decking. The ridge light spans
         // both tracks and the windows sit above brown and white tiles.
+        // A third of the bricks are brown, and a blue beam parts the low
+        // windows from a second row under the roof (#25388, #34540, #5982).
+        ("K4", "412") if !plain_halls() => {
+            const {
+                &Shed {
+                    ridge: 8.8,
+                    slopes: &[(2.5, 7.75, Skin::Glass), (-0., 5.36, Skin::Deck)],
+                    bay: 5.2,
+                    steel: 0x24647c,
+                    deck: 0x857e73,
+                    purlin: 3.,
+                    hang: 4.84,
+                    posts: Posts::None,
+                    clear: true,
+                    pier: Some((0.42, 0x1f6a8c)),
+                    band: Some(0x2a5c94),
+                    upper: Some([4.3, 4.95]),
+                    wall: Some(Wall {
+                        panel: 0xcdc6b8,
+                        frame: 0x4b565d,
+                        sill: 2.25,
+                        head: 3.15,
+                        every: 1.,
+                        low: Some(0xe2e1da),
+                        masonry: Some(Finish::Brick),
+                        studs: 0.,
+                        full: false,
+                        marks: Marks::Strewn(17., 0xb58d6a),
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
         ("K4", "412") => {
             const {
                 &Shed {
@@ -831,7 +868,7 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
             b.sweep(Mat::PAINT, a, z, &[P(x(r - 0.14), 3.93), P(x(r - 0.14), 4.22)], band, 1., 3.2);
         }
         if let Some(w) = &shed.wall {
-            wall(b, w, x, r, a, z, f, eave, n);
+            wall(b, w, shed.upper, x, r, a, z, f, eave, n);
         }
         if let Some(end) = shed.end {
             let inner = r - (aprons.first().map_or(5.3, |p| js::abs(p.right - p.left)));
@@ -919,7 +956,7 @@ pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     let pitch = (z - a) / n;
     if let Some(w) = &shed.wall {
         for k in [-1., 1.] {
-            wall(b, w, |u| c + k * u, r, a, z, f, soffit, n);
+            wall(b, w, None, |u| c + k * u, r, a, z, f, soffit, n);
         }
     }
     for p in aprons {
@@ -932,7 +969,7 @@ pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     }
 }
 #[allow(clippy::too_many_arguments)]
-fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
+fn wall(b: &Batch, w: &Wall, upper: Option<[f64; 2]>, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
     // The skin stands proud of the platform slab behind it.
     let face = x(r - 0.12);
     let out = x(r + 0.045);
@@ -976,7 +1013,21 @@ fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: 
             lay(at, run * if i % 5. != 0. { 1. } else { 2. }, top - k * rise, top - (k + 1.) * rise);
         }
     }
-    b.sweep(Mat::BASE, a, z, &[P(face, w.head), P(out, w.head), P(out, eave), P(face, eave), P(face, w.head)], w.panel, 1., 3.2);
+    let panels = |low: f64, high: f64| {
+        b.sweep(Mat::BASE, a, z, &[P(face, low), P(out, low), P(out, high), P(face, high), P(face, low)], w.panel, 1., 3.2);
+    };
+    if let Some([sill, head]) = upper {
+        panels(w.head, sill);
+        panels(head, eave);
+        b.sweep(Mat::GLASS, a, z, &[P(out, sill), P(out, head)], 0xb8d0dc, 1., 3.2);
+        let bays = js::round((z - a) / 1.1);
+        for i in js::range_to(0., bays) {
+            let d = js::min(js::max(a + (z - a) * i / bays, a + 0.03), z - 0.03);
+            b.box_(Mat::PAINT, d, (face + out) / 2., (sill + head) / 2., 0.1, head - sill, 0.06, w.frame);
+        }
+    } else {
+        panels(w.head, eave);
+    }
     b.sweep(Mat::GLASS, a, z, &[P(out, w.sill), P(out, w.head)], 0xb8d0dc, 1., 3.2);
     for y in [w.sill, w.head] {
         b.sweep(
@@ -1013,7 +1064,7 @@ fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: 
         }
     }
     // Panel joints above and below the windows.
-    for y in [(w.head + eave) / 2., (f + w.sill) / 2.] {
+    for y in [(w.head + upper.map_or(eave, |u| u[0])) / 2., (f + w.sill) / 2.] {
         b.sweep(Mat::STEEL, a, z, &[P(face + (face - out) * 0.03, y), P(face + (face - out) * 0.03, y + 0.018)], 0x9b9f9d, 1., 3.2);
     }
 }

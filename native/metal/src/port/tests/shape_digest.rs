@@ -43,7 +43,7 @@ fn digest<'a>(models: impl IntoIterator<Item = &'a Model>, kit: &Surfaces) -> St
     format!("{size}\t{:016x}", hash.finish())
 }
 
-/// 장면이 먼저 만드는 재질을 쓰는 칸은 여기에서 짓지 못한다. 그런 칸도 줄로 남긴다.
+/// 짓다가 멈춘 곳도 줄로 남기고, 다 적은 뒤에 시험을 실패로 끝낸다.
 fn attempt(build: impl FnOnce() -> String) -> String {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)).unwrap_or_else(|_| "짓지 못함".into())
 }
@@ -102,4 +102,6 @@ fn digest_of_every_shape() {
         Ok(file) => std::fs::write(file, text).unwrap(),
         Err(_) => print!("{text}"),
     }
+    let broken: Vec<_> = rows.iter().filter(|r| r.contains("\t짓지 못함") || r.ends_with("\t떠날 수 없음")).map(String::as_str).collect();
+    assert!(broken.is_empty(), "{}곳을 짓지 못했습니다\n{}", broken.len(), broken.join("\n"));
 }

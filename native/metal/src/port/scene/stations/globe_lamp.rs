@@ -5,7 +5,7 @@ use crate::material::Mat;
 use crate::scene::geometry::Batch;
 use std::sync::{Arc, LazyLock};
 
-static BALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(SphereGeometry(&[0.5, 12., 8.]).bound()));
+pub static BALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(SphereGeometry(&[0.5, 12., 8.]).bound()));
 pub fn globe(b: &Batch, d: f64, x: f64, y: f64, r: f64) {
     b.place(&BALL, Mat::LAMP, d, x, y, r * 2., r * 2., r * 2., 0xfff6e6);
 }

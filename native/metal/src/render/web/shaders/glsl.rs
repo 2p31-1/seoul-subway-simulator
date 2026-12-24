@@ -1446,12 +1446,11 @@ mod tests {
     }
 
     /// `node scripts/parity/shaders.mjs <폴더>`로 모은 웹 프로그램을 모두 번역한다.
-    /// 자료는 저장소에 없으므로 폴더를 `WEB_SHADERS`로 알려 줄 때만 실행한다.
+    /// 자료는 저장소에 없으므로 폴더를 `WEB_SHADERS`로 알려 줄 때만 `--ignored`로 실행한다.
     #[test]
+    #[ignore = "needs the folder of captured programs in WEB_SHADERS"]
     fn captured_web_programs_translate() {
-        let Some(dir) = std::env::var_os("WEB_SHADERS") else {
-            return;
-        };
+        let dir = std::env::var_os("WEB_SHADERS").expect("WEB_SHADERS에 웹 프로그램을 모은 폴더를 적으세요");
         let mut count = 0;
         let mut failed = vec![];
         for entry in std::fs::read_dir(dir).unwrap() {

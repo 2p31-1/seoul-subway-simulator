@@ -1,5 +1,6 @@
 //! The lighting half of `RailWorld`: lamps, sky, fog and grading.
 use super::view::{Motion, View};
+use crate::material::WEB_LOOK;
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
@@ -49,7 +50,7 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
         overhead: hex(0xf2f8ff),
         sky_light: hex(0xe1edff),
         ground_light: hex(0x887568),
-        pale_floor: hex(0xa8a7a3),
+        pale_floor: hex(if WEB_LOOK { 0xa8a7a3 } else { 0xcdc9c1 }),
         headlight: hex(0xe5ebff),
         foglight: hex(0xffd48b),
         lamp: hex(0xfff4dd),
@@ -319,11 +320,15 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // would lay sun-like column shadows across the floor.
     let korea = c.line.code.starts_with('K');
     let fittings = if korea { interior } else { 0. };
+    // Photographs of Gangnam, Hongik University, Sadang and Sindorim show the
+    // walls and the white ceilings as bright as the floor or brighter. Tubes
+    // light in all directions, so most of their light is counted as scattered.
+    let (scattered, overhead) = if WEB_LOOK { (0.95, 0.86) } else { (1.45, 0.3) };
     let ambient = Ambient {
         sky: palette.sky_light,
         ground: *palette.ground_light.clone().lerp(palette.pale_floor, js::max(fittings, room)),
         intensity: mix(
-            0.091 + mix(0.58, 0.95, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+            0.091 + mix(0.58, scattered, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
             1.25,
             room,
         ),
@@ -344,7 +349,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let slant = mix(12., 2.6, fittings) * scale;
     let direct = Sun {
         color: *palette.overhead.clone().lerp(sunlight, outside),
-        intensity: (0.05 + mix(1.42, 0.86, fittings) * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
+        intensity: (0.05 + mix(1.42, overhead, fittings) * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
         position: v3(dx - slant, pt.y + 22. * scale, dz - slant),
         target: v3(dx, pt.y, dz),
         extent: if surface { 38. } else { 16. },

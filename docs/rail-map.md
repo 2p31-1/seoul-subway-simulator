@@ -131,6 +131,21 @@ OSM의 `layer`는 겹치는 순서만 나타내어 높이로 쓰지 않았다. �
 
 이렇게 하면 상행과 하행, 종별, 갈래의 자리가 값이 아니라 구조로 같아진다. 차선의 간격은 지금의 모형 값이므로 실제와 1–3 m 다를 수 있다. 구간마다 OSM과 사진으로 고칠 때는 기준 선형 한 곳만 고치면 모든 열차에 반영된다.
 
+### 차선을 켜는 절차
+
+코드는 `native/metal/src/port/seoul/lanes.rs`(차선), `scene/lane_station.rs`(양방향이 함께 쓰는 역), `seoul/network.rs`의 `MOVED`(차선으로 달리는 계통)에 있다. `MOVED`에 없는 계통은 방향마다 자기 OSM 점열로 달린다.
+
+켜기 전에는 환경 변수 `LANES`로 시험한다. `LANES=1`은 모든 계통, `LANES=K3,K8`은 적은 계통만, `LANES=0`은 아무것도 켜지 않는다. 다음 시험은 `cargo test --release --locked -p seoul-port --features oracle --test <이름> -- --ignored --nocapture <함수>`로 돌린다.
+
+| 순서 | 시험과 함수 | 통과 기준 |
+| --- | --- | --- |
+| 1 | `cross_check`의 `every_run_shares_one_map` (`ONLY=<계통>`) | 견준 쌍이 0이 아니고, 그 계통의 상·하행 쌍이 모두 0.05 m 안 |
+| 2 | `station_models`의 `both_directions_see_the_same_station` (`ONLY`, `STOPS`) | 다른 점 5% 이상인 역이 없거나 까닭을 적음. 전광판이 한쪽에만 없는 역이 없음 |
+| 3 | `every_place` (`PLACES=<계통>`) | 켜지 않았을 때보다 실패가 늘지 않음 |
+| 4 | 환승역을 함께 쓰는 계통과 1번을 다시 (`ONLY=<계통>,<계통>`) | 어긋난 쌍이 켜기 전보다 늘지 않음 |
+
+모두 맞으면 `MOVED`에 계통을 더하고, `LANES` 없이 1~3을 한 번 더 돌린다. 웹판과 견주는 시험은 차선을 끈 선형을 쓰므로 `MOVED`의 영향을 받지 않는다.
+
 ## 전환 순서
 
 한 번에 한 계통씩 옮긴다. 옮기지 않은 계통은 기존 자료를 그대로 쓰고, 마지막 계통을 옮긴 뒤 기존 자료를 지운다.

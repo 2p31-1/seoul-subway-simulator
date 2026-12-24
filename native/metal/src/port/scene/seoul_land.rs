@@ -29,12 +29,14 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
+use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
+use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
@@ -522,12 +524,16 @@ pub struct Ground {
     carve: Arc<Carve>,
     /// For every tile of the raster and one around it.
     blocks: KeyMap<(i32, i32), OnceLock<Block>>,
+    /// Holes for the stairs down from the platforms.
+    pits: Vec<Pit>,
 }
 impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks }
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![] };
+        out.pits = pits(course, |x, z| out.ground(x, z));
+        out
     }
     fn node(&self, i: i32, j: i32) -> f64 {
         let sample = || {
@@ -565,8 +571,12 @@ impl Ground {
         let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
         whole.then(node).flatten().map_or([0., 0., -10.], |q| [q.x, q.y, q.inside])
     }
-    /// Whether the terrain has a hole here, as `excludeTunnel` cuts it.
+    /// Whether the terrain has a hole here, from a pit or as `excludeTunnel`
+    /// cuts it.
     pub fn open(&self, x: f64, z: f64) -> bool {
+        if self.pits.iter().any(|pit| pit.holds(x, z)) {
+            return true;
+        }
         let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
         let (a, b) = ((x / size).floor() * size, (z / size).floor() * size);
         let (u, v) = ((x - a) / size, (z - b) / size);
@@ -597,7 +607,9 @@ impl Ground {
             frames.extend(self.mask(x, z).map(|v| v as f32));
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
-        geometry.compute_vertex_normals().bound()
+        let mut geometry = geometry.compute_vertex_normals();
+        cut(&mut geometry, &self.pits, [ox, oz]);
+        geometry.bound()
     }
 }
 impl Surface for Ground {
@@ -880,6 +892,40 @@ impl SeoulLand {
         }
         out
     }
+    /// The top of the pavement of a street that is no viaduct, as
+    /// `seoul_roads` lays it. A wide street keeps to the high side of a slope,
+    /// so on the other side it can lie metres above the land. -∞ elsewhere.
+    pub fn pavement(&self, x: f64, z: f64) -> f64 {
+        let mut top = f64::NEG_INFINITY;
+        let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
+        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
+                continue;
+            }
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+            let out = js::abs(q) - r.width * 0.5;
+            let side = if r.width >= 10. { 2.56 } else { 1.64 };
+            if !(0. ..=side + 0.1).contains(&out) || r.divided && q < 0. {
+                continue;
+            }
+            let Range { from, to } = marking_range(&self.roads, r);
+            if t < from || t > to {
+                continue;
+            }
+            let grade = self.grade.profile(id);
+            let h = (grade.a + grade.b) * 0.5;
+            // `road_level` lifts a street without a ramp by 3.7 m at most.
+            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
+            if grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
+                continue;
+            }
+            top = js::max(top, grade.a + (grade.b - grade.a) * t / length + 0.135);
+        }
+        top
+    }
     /// Below or on a bridge of a road.
     pub fn overpass(&self, x: f64, z: f64) -> bool {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
@@ -1139,6 +1185,9 @@ impl Land for SeoulLand {
     }
     fn roof_at(&self, x: f64, z: f64) -> f64 {
         self.roofs.get().map_or(f64::NEG_INFINITY, |roof| roof(x, z))
+    }
+    fn paving(&self, x: f64, z: f64) -> f64 {
+        self.pavement(x, z)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
