@@ -592,9 +592,9 @@
 {"id": "map-k1-hufs-d", "route": "K1", "dir": 1, "station": "외대앞", "offset": 300, "view": "free", "world": [7348.4, 58, -2953.4, 7415.2, 24, -3070.7], "fov": 50, "tags": ["map"], "note": "외대앞의 두 승강장, 하행"},
 {"id": "map-k1-hufs-u", "route": "K1", "dir": -1, "station": "외대앞", "offset": -300, "view": "free", "world": [7348.4, 58, -2953.4, 7415.2, 24, -3070.7], "fov": 50, "tags": ["map"], "note": "외대앞의 두 승강장, 상행"},
 {"id": "map-kc-munsan-d", "route": "Kc", "dir": 1, "station": "문산", "offset": 0, "view": "free", "world": [-16822.2, 50, -31923.4, -16803.2, 16, -31863.8], "fov": 50, "tags": ["map"], "note": "문산 구내, Kc 하행"},
-{"id": "map-kc-munsan-u", "route": "Kc", "dir": -1, "station": "문산", "offset": 0, "view": "free", "world": [-16822.2, 50, -31923.4, -16803.2, 16, -31863.8], "fov": 50, "tags": ["map"], "note": "문산 구내, Kc 상행"},
+{"id": "map-kc-munsan-u", "route": "Kc", "dir": -1, "station": "파주", "offset": 4396, "view": "free", "world": [-16822.2, 50, -31923.4, -16803.2, 16, -31863.8], "fov": 50, "tags": ["map"], "note": "문산 구내, Kc 상행"},
 {"id": "map-kcn-munsan-d", "route": "KcN", "dir": 1, "station": "문산", "offset": 0, "view": "free", "world": [-16822.2, 50, -31923.4, -16803.2, 16, -31863.8], "fov": 50, "tags": ["map"], "note": "문산 구내, KcN 하행"},
-{"id": "map-kcn-munsan-u", "route": "KcN", "dir": -1, "station": "문산", "offset": 0, "view": "free", "world": [-16822.2, 50, -31923.4, -16803.2, 16, -31863.8], "fov": 50, "tags": ["map"], "note": "문산 구내, KcN 상행"},
+{"id": "map-kcn-munsan-u", "route": "KcN", "dir": -1, "station": "운천", "offset": 3962, "view": "free", "world": [-16822.2, 50, -31923.4, -16803.2, 16, -31863.8], "fov": 50, "tags": ["map"], "note": "문산 구내, KcN 상행"},
 {"id": "map-kc-goksan-d", "route": "Kc", "dir": 1, "station": "곡산", "offset": 0, "view": "free", "world": [-15603.1, 51.5, -8856.3, -15520.7, 17.5, -8729.2], "fov": 50, "tags": ["map"], "note": "곡산, Kc 하행"},
 {"id": "map-kc-goksan-u", "route": "Kc", "dir": -1, "station": "곡산", "offset": 0, "view": "free", "world": [-15603.1, 51.5, -8856.3, -15520.7, 17.5, -8729.2], "fov": 50, "tags": ["map"], "note": "곡산, Kc 상행"},
 {"id": "map-kcs-goksan-d", "route": "KcS", "dir": 1, "station": "곡산", "offset": 0, "view": "free", "world": [-15603.1, 51.5, -8856.3, -15520.7, 17.5, -8729.2], "fov": 50, "tags": ["map"], "note": "곡산, KcS 하행"},
@@ -633,9 +633,9 @@
 {"id": "map-kfg-sangbong-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 0, "view": "free", "world": [9470.8, 67, -3390.4, 9606.9, 33, -3460.7], "fov": 50, "tags": ["map"], "note": "상봉, KfG 상행"},
 {"id": "map-kc-yangjeong-d", "route": "Kc", "dir": 1, "station": "양정", "offset": 0, "view": "free", "world": [19119.1, 66.5, -4236.3, 19201.4, 32.5, -4110.2], "fov": 50, "tags": ["map"], "note": "양정, Kc 하행"},
 {"id": "map-kc-yangjeong-u", "route": "Kc", "dir": -1, "station": "양정", "offset": 0, "view": "free", "world": [19119.1, 66.5, -4236.3, 19201.4, 32.5, -4110.2], "fov": 50, "tags": ["map"], "note": "양정, Kc 상행"},
-{"id": "map-kc-jipyeong-d", "route": "Kc", "dir": 1, "station": "지평", "offset": 0, "view": "free", "world": [57449.8, 129.5, 9863.4, 57532.9, 95.5, 9901.5], "fov": 50, "tags": ["map"], "note": "지평 4번 승강장, Kc 하행"},
+{"id": "map-kc-jipyeong-d", "route": "Kc", "dir": 1, "station": "용문", "offset": 3541, "view": "free", "world": [57449.8, 129.5, 9863.4, 57532.9, 95.5, 9901.5], "fov": 50, "tags": ["map"], "note": "지평 4번 승강장, Kc 하행"},
 {"id": "map-kc-jipyeong-u", "route": "Kc", "dir": -1, "station": "지평", "offset": 0, "view": "free", "world": [57449.8, 129.5, 9863.4, 57532.9, 95.5, 9901.5], "fov": 50, "tags": ["map"], "note": "지평 4번 승강장, Kc 상행"},
-{"id": "map-kc-jipyeong-x-d", "route": "Kc", "dir": 1, "station": "지평", "offset": -450, "view": "free", "world": [57100.4, 129, 9582.7, 57231.7, 95, 9655.8], "fov": 50, "tags": ["map"], "note": "지평 앞 건넘선, Kc 하행"},
+{"id": "map-kc-jipyeong-x-d", "route": "Kc", "dir": 1, "station": "용문", "offset": 3131, "view": "free", "world": [57100.4, 129, 9582.7, 57231.7, 95, 9655.8], "fov": 50, "tags": ["map"], "note": "지평 앞 건넘선, Kc 하행"},
 {"id": "map-kc-jipyeong-x-u", "route": "Kc", "dir": -1, "station": "지평", "offset": 300, "view": "free", "world": [57100.4, 129, 9582.7, 57231.7, 95, 9655.8], "fov": 50, "tags": ["map"], "note": "지평 앞 건넘선, Kc 상행"}
 ]
 }
