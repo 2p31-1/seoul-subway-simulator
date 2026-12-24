@@ -1276,7 +1276,8 @@ fn mechanism(model: &mut Model, car: &mut Car, node: usize, i: usize) {
                 node,
                 Part::Wiper,
                 pose(origin, 0.),
-                Motion::Turn([0., -0.748, 0.663], s * 0.89),
+                // 경사면의 법선 둘레로 돌되 양쪽 블레이드 끝은 중앙에서 겹치지 않는다.
+                Motion::Turn([0., -0.75, 7.0_f64.sqrt() * 0.25], s * 0.52),
                 0.,
             );
             let m = mesh();
@@ -1308,6 +1309,15 @@ fn mechanism(model: &mut Model, car: &mut Car, node: usize, i: usize) {
                 ],
                 0.019,
                 7.,
+                false,
+            );
+            m.rod(STEEL, FRAME, p(0.565, 0.286, 0.258), p(0.554, 0.301, 0.237), 0.027, 9., 0.024, true);
+            m.tube(
+                IRON,
+                FRAME,
+                &[p(0.558, 0.108, 0.105), p(0.571, 0.28, 0.247), p(0.601, 0.545, 0.566)],
+                0.009,
+                6.,
                 false,
             );
             let blade = Shapes::pack(m, mesh(), mesh());
@@ -1363,7 +1373,12 @@ fn mechanism(model: &mut Model, car: &mut Car, node: usize, i: usize) {
     }
 }
 
-fn build(far: bool, lights: Lights) -> Detail {
+/// 편성의 차례, 조작부 이름, 마디 번호, 원위치, 값이 1일 때의 운동.
+/// 기관실 부품은 차체의 고정된 제어 위치에서 0~1로 조작한다. 역전기와 좌석은 중립에서 ±1.
+pub(super) type Control = (usize, &'static str, usize, Matrix4, Motion);
+
+fn build(far: bool, lights: Lights) -> (Detail, Vec<Control>) {
+    let mut controls = Vec::new();
     let mut model = Model::default();
     let mut cars = Vec::new();
     for _ in LENGTHS {
@@ -1430,22 +1445,28 @@ fn build(far: bool, lights: Lights) -> Detail {
                 }
             }
             mechanism(&mut model, &mut car, node, i);
+            if cab(i) {
+                controls.extend(cab_controls(&mut model, &mut car, node, i, lights));
+            }
         }
         cars.push(car);
     }
-    Detail { model, cars }
+    (Detail { model, cars }, controls)
 }
 
 pub(super) fn make(kit: &Surfaces) -> Detail {
     make_with_lights(kit, RUNNING)
 }
 pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
+    make_with_controls(kit, lights).0
+}
+pub(super) fn make_with_controls(kit: &Surfaces, lights: Lights) -> (Detail, Vec<Control>) {
     materials(kit);
     build(false, lights)
 }
 pub(super) fn far(kit: &Surfaces) -> Model {
     materials(kit);
-    build(true, RUNNING).model
+    build(true, RUNNING).0.model
 }
 
 // 운전실 사진의 왼쪽 녹색 상태판, 편성도, 원형 속도계와 오른쪽 별도 화면.
@@ -1473,16 +1494,6 @@ fn instruments(m: &CoachMesh) {
                 let tick = if j % 5 == 0 { 0.036 } else { 0.015 };
                 lamp(0.483 + 0.284 * t.cos(), 0.477 + 0.381 * t.sin(), tick, 0.023, LIP);
             }
-            m.rod(
-                indoor(1.57),
-                amber,
-                at(0.009)(0.489, 0.477),
-                at(0.009)(0.318, 0.144),
-                0.003,
-                6.,
-                0.001,
-                true,
-            );
             lamp(0.362, 0.186, 0.221, 0.075, rgb(0x2d86bc));
         } else if k == 1 {
             for j in 0..4 {
@@ -1531,11 +1542,411 @@ fn instruments(m: &CoachMesh) {
         let y = 2.133 - 0.074 * a.sin();
         m.sheet(TRIM, FRAME, &at(0.014), x, y, x + 0.004, y + 0.008, None);
     }
-    m.rod(TRIM, RED, at(0.02)(0.145, 2.133), at(0.02)(0.184, 2.19), 0.003, 5., 0.001, true);
+    m.ring(STEEL, ALLOY, &at(0.014), 0.145, 2.133, 0.20, 0.20, 0.099, 0.007);
+    for s in SIDES {
+        for d in SIDES {
+            m.round(
+                STEEL,
+                ALLOY,
+                &at(0.014),
+                0.145 + s * 0.094,
+                2.133 + d * 0.094,
+                0.009,
+                0.009,
+                0.004,
+                2.,
+            );
+        }
+    }
+    for j in 0..65 {
+        if j % 4 == 0 {
+            continue;
+        }
+        let a = js::PI * (0.761 + 1.48 * j as f64 / 64.);
+        let p = |r: f64| at(0.015)(0.145 + r * a.cos(), 2.133 - r * a.sin());
+        m.rod(TRIM, FRAME, p(0.077), p(0.082), 0.0009, 4., 0.0009, false);
+    }
+    // 실제 사진의 신호등 위 적색 렌즈와 황색 기능 키. 눈금 글씨는 미확인이다.
+    m.ring(IRON, ALLOY, &at(0.011), -0.049, 2.259, 0.06, 0.06, 0.03, 0.006);
+    m.round(GLINT, rgb(0x891b21), &at(0.012), -0.049, 2.259, 0.048, 0.048, 0.024, 4.);
+    for screen in CAB.screens {
+        let [[a, b, _], [c, _, _], _, _] = screen.corners;
+        for j in 0..7 {
+            let x = mix(a, c, 0.084 + 0.133 * j as f64);
+            m.ring(STEEL, FRAME, &at(0.004), x, 1.984, (c - a) * 0.112, 0.028, 0.003, 0.003);
+        }
+        for x in [a - 0.007, c + 0.007] {
+            for y in [b + 0.009, 2.014] {
+                m.round(STEEL, ALLOY, &at(0.003), x, y, 0.008, 0.008, 0.004, 2.);
+            }
+        }
+    }
+}
+
+// 철도산업정보센터 2024-09-09 동해선 시운전 정면 사진. 열차정보·속도계 아래의 조작판,
+// 오른쪽으로 꺾인 스위치 판, 봉 손잡이와 가림막을 참고했다. 사진에 가려진 좌측 레버의
+// 기능, 역전기 위치, 압력계의 지시 범위, 손잡이 각도와 의자 이동량은 추정값이다.
+const LEVERS: [(&str, f64, f64, f64, f64); 3] = [
+    ("throttle", 0.038, -10.281, 0.145, -0.514),
+    ("reverser", -0.106, -10.336, 0.089, 0.534),
+    ("brake", -0.929, -10.283, 0.133, 0.601),
+];
+const TOGGLES: [(&str, f64, f64); 3] = [
+    ("headlamp_switch", 0.607, -10.335),
+    ("wiper_switch", 0.699, -10.315),
+    ("cab_light_switch", 0.791, -10.295),
+];
+const BUTTONS: [(&str, f64, f64, u32); 4] = [
+    ("emergency_stop", 0.475, -10.346, 0xbe2732),
+    ("acknowledge", 0.382, -10.241, 0x40ab87),
+    ("door_left", 0.503, -10.213, 0xffbe2e),
+    ("door_right", 0.624, -10.185, 0x42b98f),
+];
+
+fn desk_fittings(m: &CoachMesh) {
+    let panel = rgb(0x7d8287);
+    let ivory = rgb(0xd7d4c3);
+    for (name, x, z, _, _) in LEVERS {
+        let short = name == "reverser";
+        let span = if short { 0.174 } else { 0.244 };
+        m.housing(TRIM, panel, [x, 1.937, z], [0.124, 0.024, span + 0.041], 0.011, 'y', 2.);
+        m.housing(TRIM, SEAL, [x, 1.952, z], [0.048, 0.009, span], 0.007, 'y', 2.);
+        m.rod(STEEL, FRAME, [x - 0.043, 1.956, z], [x + 0.043, 1.956, z], 0.022, 10., 0.022, true);
+        let count = match name {
+            "throttle" => 4,
+            "brake" => 7,
+            _ => 2,
+        };
+        for k in 0..=count {
+            let offset = span * (k as f64 / count as f64 - 0.5) * 0.83;
+            m.box_(
+                TRIM,
+                if k == 0 { rgb(0xffb56f) } else { LIP },
+                [x + 0.04, 1.951, z + offset],
+                [0.019, 0.004, 0.004],
+            );
+        }
+        for d in SIDES {
+            for s in SIDES {
+                let p = |y| [x + d * 0.051, y, z + s * (span * 0.5 + 0.009)];
+                m.rod(STEEL, ALLOY, p(1.949), p(1.954), 0.0045, 6., 0.004, true);
+            }
+        }
+    }
+    // 600 mm 가량 돌출된 운전대 모서리와 오른쪽 날개 판의 벌어진 각.
+    let edge = |x: f64| -10.126 + 0.197 * (x - 0.3).max(0.);
+    let wing = |x, y| [x, y, edge(x)];
+    m.quad(
+        TRIM,
+        panel,
+        wing(0.304, 1.929),
+        wing(1.133, 1.929),
+        [1.133, 1.929, -10.432],
+        [0.304, 1.929, -10.486],
+        None,
+        None,
+        None,
+    );
+    m.quad(
+        TRIM,
+        FRAME,
+        wing(0.304, 1.929),
+        wing(1.133, 1.929),
+        wing(1.133, 1.842),
+        wing(0.304, 1.842),
+        None,
+        None,
+        None,
+    );
+    m.tube(
+        TRIM,
+        SEAL,
+        &[wing(-1.109, 1.915), wing(0.301, 1.915), wing(1.135, 1.915)],
+        0.015,
+        9.,
+        false,
+    );
+    for (name, x, z, _) in BUTTONS {
+        let r = if name == "emergency_stop" { 0.05 } else { 0.032 };
+        m.rod(STEEL, ALLOY, [x, 1.926, z], [x, 1.943, z], r, 14., r, true);
+        m.rod(TRIM, SEAL, [x, 1.942, z], [x, 1.946, z], r * 0.91, 14., r * 0.89, true);
+        m.box_(TRIM, LIP, [x, 1.933, z + r + 0.017], [0.052, 0.004, 0.012]);
+    }
+    m.housing(TRIM, rgb(0x42464b), [0.704, 1.937, -10.321], [0.308, 0.014, 0.159], 0.007, 'y', 2.);
+    for (_, x, z) in TOGGLES {
+        m.rod(STEEL, ALLOY, [x, 1.944, z], [x, 1.953, z], 0.025, 10., 0.023, true);
+        m.rod(TRIM, SEAL, [x, 1.953, z], [x, 1.962, z], 0.013, 9., 0.011, true);
+        m.box_(TRIM, LIP, [x, 1.947, z + 0.034], [0.029, 0.004, 0.012]);
+    }
+    m.tube(
+        STEEL,
+        ALLOY,
+        &[
+            [0.19, 1.932, -10.424],
+            [0.19, 2.004, -10.417],
+            [0.19, 2.012, -10.207],
+            [0.19, 1.932, -10.189],
+        ],
+        0.012,
+        9.,
+        false,
+    );
+    // 중앙의 빈 운전시각표 고정판. 실물 사진 속 문서 내용은 재현하지 않는다.
+    m.housing(TRIM, FRAME, [-0.496, 1.936, -10.307], [0.48, 0.02, 0.311], 0.009, 'y', 3.);
+    m.box_(TRIM, ivory, [-0.495, 1.948, -10.302], [0.422, 0.005, 0.276]);
+    m.box_(STEEL, ALLOY, [-0.495, 1.953, -10.442], [0.287, 0.013, 0.027]);
+    for j in 0..7 {
+        let x = -0.821 + j as f64 * 0.073;
+        let z = -10.463;
+        m.rod(TRIM, SEAL, [x, 1.926, z], [x, 1.943, z], 0.023, 10., 0.023, true);
+        m.rod(
+            indoor(0.736),
+            [rgb(0x46b882), rgb(0xae4140), ivory][j % 3],
+            [x, 1.942, z],
+            [x, 1.951, z],
+            0.018,
+            9.,
+            0.016,
+            true,
+        );
+    }
+    // 좌측 통화기와 짧은 나선 코드. 손이 닿는 책상 아래쪽에는 고무 페달과 받침.
+    m.housing(TRIM, SEAL, [-1.102, 1.966, -10.298], [0.074, 0.062, 0.267], 0.03, 'z', 3.);
+    for d in SIDES {
+        let z = -10.298 + 0.098 * d;
+        m.rod(TRIM, SEAL, [-1.102, 1.929, z], [-1.102, 1.975, z], 0.049, 12., 0.04, true);
+    }
+    let spiral = (0..=74)
+        .map(|k| {
+            let a = k as f64 * js::PI * 0.33;
+            [-1.163 + 0.013 * a.cos(), 1.962 + 0.013 * a.sin(), -10.178 - k as f64 * 0.0037]
+        })
+        .collect::<Vec<_>>();
+    m.tube(TRIM, SEAL, &spiral, 0.004, 4., false);
+    m.box_(TRIM, SEAL, [-0.481, 1.191, -10.213], [0.648, 0.062, 0.408]);
+    for d in SIDES {
+        let x = -0.479 + 0.155 * d;
+        m.quad(
+            TRIM,
+            FRAME,
+            [x - 0.095, 1.215, -10.054],
+            [x + 0.095, 1.215, -10.054],
+            [x + 0.095, 1.342, -10.291],
+            [x - 0.095, 1.342, -10.291],
+            None,
+            None,
+            None,
+        );
+        for j in 0..5 {
+            m.box_(
+                TRIM,
+                SEAL,
+                [x, 1.249 + 0.019 * j as f64, -10.104 - 0.0355 * j as f64],
+                [0.173, 0.012, 0.011],
+            );
+        }
+    }
+    for x in [-0.682, -0.278] {
+        m.box_(STEEL, FRAME, [x, FLOOR + 0.025, -9.61], [0.074, 0.049, 0.679]);
+        m.box_(STEEL, ALLOY, [x, FLOOR + 0.053, -9.61], [0.033, 0.009, 0.611]);
+    }
+    for s in SIDES {
+        // 경사진 앞유리 곁 A기둥과 접히는 상단 차양의 안내선.
+        m.tube(
+            TRIM,
+            rgb(0xb9b9ae),
+            &[
+                [s * 1.063, 2.327, -10.961],
+                [s * 1.167, 2.532, -10.876],
+                [s * 1.211, 3.175, -10.237],
+                [s * 1.169, 3.292, -10.053],
+            ],
+            0.043,
+            8.,
+            false,
+        );
+        m.tube(
+            TRIM,
+            SEAL,
+            &[
+                [s * 1.031, 2.341, -11.151],
+                [s * 1.116, 2.506, -11.026],
+                [s * 1.116, 3.146, -10.324],
+            ],
+            0.018,
+            7.,
+            false,
+        );
+        m.rod(
+            STEEL,
+            FRAME,
+            [s * 1.029, 2.781, -10.287],
+            [s * 1.029, 3.198, -10.287],
+            0.006,
+            6.,
+            0.006,
+            true,
+        );
+        m.box_(TRIM, LIP, [s * 0.844, 2.182, -7.361], [1.024, 2.031, 0.073]);
+    }
+    m.box_(TRIM, ivory, [0., 2.135, -7.363], [0.664, 1.945, 0.071]);
+    m.ring(TRIM, FRAME, &flat_at(-7.403), 0., 2.133, 0.684, 1.959, 0.037, 0.019);
+    m.box_(STEEL, ALLOY, [0.263, 2.081, -7.438], [0.124, 0.023, 0.061]);
+}
+
+fn cab_controls(model: &mut Model, car: &mut Car, parent: usize, i: usize, lights: Lights) -> Vec<Control> {
+    let mut controls = Vec::with_capacity(17);
+    let lit_mesh = || {
+        let m = mesh();
+        supply(&m, lights.cab);
+        m
+    };
+    let mut install = |name: &'static str, owner: usize, home: Matrix4, motion: Motion, m: CoachMesh| {
+        let node = model.node(owner, home);
+        attach(model, &mut car.near, &Shapes::pack(m, mesh(), mesh()), node, car.turned, false);
+        controls.push((i, name, node, home, motion));
+        node
+    };
+    let across = [1., 0., 0.];
+    for (name, x, z, h, angle) in LEVERS {
+        let m = lit_mesh();
+        let short = name == "reverser";
+        let steel = if short { ALLOY } else { SEAL };
+        m.rod(STEEL, ALLOY, [0., 0., 0.], [0., h, 0.], 0.012, 10., 0.009, true);
+        for k in 0..4 {
+            let y = 0.009 + 0.008 * k as f64;
+            let r = 0.022 - k as f64 * 0.002;
+            m.rod(RUBBERY, SEAL, [0., y, 0.], [0., y + 0.006, 0.], r, 8., r * 0.72, true);
+        }
+        if short {
+            m.rod(STEEL, ALLOY, [-0.033, h, 0.], [0.034, h, 0.], 0.017, 12., 0.017, true);
+        } else {
+            m.rod(TRIM, steel, [0., h - 0.047, 0.], [0., h, 0.], 0.017, 10., 0.023, true);
+            ellipsoid(&m, TRIM, steel, [0., h, 0.], [0.036, 0.028, 0.029], 6);
+            m.rod(TRIM, FRAME, [0., h + 0.025, 0.], [0., h + 0.029, 0.], 0.014, 9., 0.012, true);
+        }
+        install(name, parent, pose([x, 1.96, z], 0.), Motion::Turn(across, angle), m);
+    }
+    for (name, x, z) in TOGGLES {
+        let m = lit_mesh();
+        m.rod(STEEL, ALLOY, [0., 0., 0.], [0., 0.029, 0.], 0.007, 7., 0.006, true);
+        m.rod(TRIM, SEAL, [0., 0.028, 0.], [0., 0.054, 0.], 0.011, 9., 0.009, true);
+        install(name, parent, pose([x, 1.96, z], -0.385), Motion::Turn(across, 0.77), m);
+    }
+    for (name, x, z, c) in BUTTONS {
+        let m = lit_mesh();
+        let stop = name == "emergency_stop";
+        let r = if stop { 0.041 } else { 0.022 };
+        if stop {
+            m.rod(STEEL, FRAME, [0., -0.021, 0.], [0., 0.027, 0.], 0.019, 11., 0.022, true);
+            m.rod(TRIM, rgb(c), [0., 0.024, 0.], [0., 0.055, 0.], r * 0.83, 14., r, true);
+            m.rod(TRIM, rgb(c), [0., 0.055, 0.], [0., 0.059, 0.], r, 14., r * 0.81, true);
+        } else {
+            m.rod(indoor(0.834), rgb(c), [0., -0.006, 0.], [0., 0.013, 0.], r, 12., r, true);
+        }
+        install(
+            name,
+            parent,
+            pose([x, 1.946, z], 0.),
+            Motion::Slide([0., if stop { -0.022 } else { -0.009 }, 0.]),
+            m,
+        );
+    }
+    // 액정 위의 속도 바늘 한 개, 바로 오른쪽 압력계 한 판의 복침. 틸트는 화면 기울기와 같다.
+    let [[left, top, zt], [right, _, _], [_, bottom, zb], _] = CAB.screens[2].corners;
+    let speed_center = [mix(left, right, 0.489), mix(bottom, top, 0.477), mix(zb, zt, 0.477) + 0.009];
+    let pitch = ((zt - zb) / (top - bottom)).atan();
+    let z = -10.528 - (2.133 - 2.025) * 0.08 / 0.22;
+    for (name, origin, length, c) in [
+        ("speed", speed_center, 0.077, rgb(0xffbd4c)),
+        ("pressure_main", [0.145, 2.133, z + 0.019], 0.071, SEAL),
+        ("pressure_brake", [0.145, 2.133, z + 0.024], 0.062, RED),
+    ] {
+        let m = lit_mesh();
+        let f = if name == "speed" { indoor(1.57) } else { TRIM };
+        let t = -0.761 * js::PI;
+        let at = |r: f64| [r * t.cos(), r * t.sin(), 0.];
+        m.rod(f, c, at(-0.012), at(length), 0.0032, 7., 0.0013, true);
+        m.rod(STEEL, FRAME, [0., 0., -0.001], [0., 0., 0.002], 0.007, 10., 0.006, true);
+        install(name, parent, pose(origin, pitch), Motion::Turn([0., 0., 1.], -1.48 * js::PI), m);
+    }
+
+    // 의자 이동 레일과 등받이 각도. 회전축은 좌판 뒤 힌지에 고정해 좌판과 함께 움직인다.
+    let chair = rgb(0xb6a68d);
+    let m = lit_mesh();
+    m.box_(IRON, FRAME, [0., 0.079, 0.], [0.452, 0.052, 0.337]);
+    m.rod(IRON, SEAL, [0., 0.088, 0.], [0., 0.328, 0.], 0.113, 14., 0.094, true);
+    for j in 0..6 {
+        let y = 0.126 + j as f64 * 0.03;
+        m.rod(RUBBERY, OIL, [0., y, 0.], [0., y + 0.019, 0.], 0.119, 12., 0.111, true);
+    }
+    m.housing(TRIM, chair, [0., 0.411, -0.019], [0.536, 0.143, 0.523], 0.066, 'y', 4.);
+    m.housing(TRIM, rgb(0xc4b499), [0., 0.457, -0.035], [0.419, 0.081, 0.453], 0.039, 'y', 3.);
+    for s in SIDES {
+        m.housing(TRIM, SEAL, [s * 0.307, 0.662, 0.024], [0.084, 0.065, 0.422], 0.03, 'z', 4.);
+        m.box_(TRIM, FRAME, [s * 0.306, 0.548, 0.182], [0.041, 0.232, 0.061]);
+        m.rod(
+            STEEL,
+            ALLOY,
+            [s * 0.252, 0.419, 0.212],
+            [s * 0.338, 0.419, 0.212],
+            0.034,
+            11.,
+            0.032,
+            true,
+        );
+    }
+    let seat = install("seat", parent, pose([-0.48, FLOOR, -9.624], 0.), Motion::Slide([0., 0., 0.154]), m);
+    let back = lit_mesh();
+    let sections = [
+        [0., 0.234, 0.056],
+        [0.068, 0.261, 0.042],
+        [0.372, 0.279, 0.058],
+        [0.697, 0.269, 0.096],
+        [0.829, 0.223, 0.103],
+        [0.928, 0.203, 0.106],
+        [1.017, 0.164, 0.109],
+        [1.045, 0.109, 0.112],
+    ];
+    let rows = sections.map(|[h, w, z]| {
+        [
+            [-1., 0.],
+            [-0.938, -0.065],
+            [-0.756, -0.094],
+            [-0.547, -0.062],
+            [0., -0.048],
+            [0.547, -0.062],
+            [0.756, -0.094],
+            [0.938, -0.065],
+            [1., 0.],
+            [0.928, 0.057],
+            [0., 0.074],
+            [-0.928, 0.057],
+            [-1., 0.],
+        ]
+        .into_iter()
+        .map(|[x, d]| [w * x, h, z + d])
+        .collect::<Vec<V>>()
+    });
+    skin(&back, TRIM, chair, &rows, |p| [0., p[1], 0.071]);
+    for s in SIDES {
+        let seam = sections.map(|[h, w, z]| [s * w * 0.752, h, z - 0.095]);
+        back.tube(TRIM, rgb(0x837765), &seam, 0.0035, 5., false);
+    }
+    back.housing(TRIM, chair, [0., 1.03, 0.107], [0.282, 0.045, 0.143], 0.02, 'y', 3.);
+    install("seat_back", seat, pose([0., 0.419, 0.212], 0.), Motion::Turn(across, 0.135), back);
+
+    // 와이퍼는 이미 차체 마디에 있으므로 같은 축과 운동을 가리킨다.
+    let mut wipers = car.joints().iter().filter(|j| j.part == Part::Wiper);
+    for name in ["wiper_left", "wiper_right"] {
+        if let Some(w) = wipers.next() {
+            controls.push((i, name, w.node, w.home, w.motion));
+        }
+    }
+    controls
 }
 
 fn cab_room(m: &CoachMesh) {
-    let chair = rgb(0xab967a);
     m.box_(TRIM, FRAME, [0., FLOOR - 0.041, -9.923], [2.773, 0.082, 2.636]);
     m.box_(TRIM, rgb(0x434954), [0., 1.532, -10.721], [2.423, 0.756, 0.64]);
     m.housing(TRIM, rgb(0x5a6169), [0., 1.862, -10.555], [2.466, 0.126, 0.883], 0.051, 'y', 3.);
@@ -1543,53 +1954,8 @@ fn cab_room(m: &CoachMesh) {
     m.sheet(TRIM, rgb(0x20242b), &at, -1.172, 1.914, 1.172, 2.307, None);
     m.box_(TRIM, SEAL, [0., 2.318, -10.756], [2.392, 0.039, 0.311]);
     instruments(m);
-    for (x, length, c) in [(-0.902, 0.191, SEAL), (-0.727, 0.126, ALLOY)] {
-        m.housing(TRIM, FRAME, [x, 1.943, -10.297], [0.154, 0.05, 0.311], 0.024, 'y', 2.);
-        m.box_(TRIM, SEAL, [x, 1.97, -10.297], [0.044, 0.012, 0.239]);
-        m.rod(
-            STEEL,
-            ALLOY,
-            [x, 1.97, -10.292],
-            [x, 1.971 + length, -10.274],
-            0.016,
-            9.,
-            0.014,
-            true,
-        );
-        m.housing(TRIM, c, [x, 1.971 + length, -10.278], [0.089, 0.056, 0.067], 0.022, 'x', 3.);
-        for j in 0..6 {
-            m.box_(TRIM, LIP, [x + 0.043, 1.971, -10.39 + j as f64 * 0.033], [0.021, 0.006, 0.004]);
-        }
-    }
-    for j in 0..3 {
-        for k in 0..5 {
-            let x = 0.31 + k as f64 * 0.097 + j as f64 * 0.028;
-            let z = -10.372 + j as f64 * 0.084;
-            let button = |h| [x, 1.927 + h, z];
-            let c = [0x6abb8a, 0xf5be41, 0xe64733, 0x66717a, 0xedebe5][(j + k) % 5];
-            m.rod(TRIM, SEAL, button(0.), button(0.018), 0.033, 8., 0.032, true);
-            m.rod(indoor(0.76), rgb(c), button(0.018), button(0.034), 0.022, 8., 0.023, true);
-        }
-    }
-    m.rod(
-        TRIM,
-        SEAL,
-        [0.891, 1.922, -10.271],
-        [0.891, 1.984, -10.271],
-        0.058,
-        12.,
-        0.032,
-        true,
-    );
-    m.rod(TRIM, RED, [0.891, 1.983, -10.271], [0.891, 2.021, -10.271], 0.049, 14., 0.046, true);
-    m.rod(IRON, FRAME, [-0.48, FLOOR, -9.624], [-0.48, 1.564, -9.624], 0.106, 12., 0.075, true);
-    m.housing(TRIM, chair, [-0.48, 1.585, -9.624], [0.525, 0.126, 0.52], 0.058, 'y', 3.);
-    m.housing(TRIM, chair, [-0.48, 2.002, -9.334], [0.539, 0.85, 0.139], 0.058, 'z', 3.);
-    m.housing(TRIM, chair, [-0.48, 2.492, -9.325], [0.389, 0.197, 0.131], 0.054, 'z', 3.);
+    desk_fittings(m);
     for s in SIDES {
-        let x = -0.48 + s * 0.303;
-        m.box_(TRIM, SEAL, [x, 1.813, -9.59], [0.079, 0.053, 0.41]);
-        m.box_(TRIM, FRAME, [x, 1.708, -9.467], [0.045, 0.198, 0.051]);
         m.box_(TRIM, LIP, [s * 1.366, 2.141, -9.419], [0.161, 1.968, 1.582]);
         m.box_(TRIM, FRAME, [s * 1.18, 3.091, -9.535], [0.165, 0.349, 1.444]);
         m.box_(indoor(0.831), rgb(0xfff9e8), [s * 0.827, 3.215, -9.231], [0.206, 0.037, 0.798]);
@@ -2004,10 +2370,75 @@ mod tests {
             assert!(eye[1] > 2.316 && eye[2] > -10.291 && eye[2] < -9.49);
         }
     }
+    fn validate_controls(detail: &Detail, controls: &[Control]) {
+        let names = [
+            "throttle",
+            "brake",
+            "reverser",
+            "headlamp_switch",
+            "wiper_switch",
+            "cab_light_switch",
+            "emergency_stop",
+            "acknowledge",
+            "door_left",
+            "door_right",
+            "speed",
+            "pressure_main",
+            "pressure_brake",
+            "seat",
+            "seat_back",
+            "wiper_left",
+            "wiper_right",
+        ];
+        assert_eq!(controls.len(), 2 * names.len());
+        let mut nodes = std::collections::HashSet::new();
+        for i in [0, 3] {
+            let car = &detail.cars[i];
+            let find = |name| controls.iter().find(|c| c.0 == i && c.1 == name).unwrap();
+            for key in names {
+                let &(_, name, node, home, motion) = find(key);
+                assert!(nodes.insert(node), "중복 마디 {node}");
+                assert!(car.near.iter().any(|d| detail.model.draws[*d].node == node));
+                assert!(home.elements.iter().all(|n| n.is_finite()));
+                if name.starts_with("wiper_") && name != "wiper_switch" {
+                    let hinge = car.joints().iter().find(|j| j.node == node).unwrap();
+                    assert_eq!((hinge.part, hinge.motion, hinge.home), (Part::Wiper, motion, home));
+                    // 두 블레이드의 끝이 중앙선을 넘어 동시에 같은 위치에 놓이지 않는다.
+                    let s = if name == "wiper_left" { -1. } else { 1. };
+                    for t in [0., 0.25, 0.5, 0.75, 1.] {
+                        let e = hinge.at(t).elements;
+                        let x = e[0] * s * 0.631 + e[4] * 0.754 + e[8] * 0.833 + e[12];
+                        assert!(s * x > 0.04, "{name} {t} {x}");
+                    }
+                } else {
+                    assert!(!car.middle.iter().any(|d| detail.model.draws[*d].node == node));
+                }
+                match motion {
+                    Motion::Turn(axis, radians) => {
+                        assert!((axis.iter().map(|x| x * x).sum::<f64>() - 1.).abs() < 1e-6);
+                        assert!(radians.abs() > 0.01 && radians.abs() < 2. * js::PI);
+                    }
+                    Motion::Slide(v) => assert!(v.iter().any(|v| v.abs() > 0.005)),
+                }
+            }
+            assert_eq!(detail.model.nodes[find("seat_back").2].parent, Some(find("seat").2));
+            let speed = find("speed").3.elements;
+            let corners = CAB.screens[2].corners;
+            assert!(speed[12] > corners[0][0] && speed[12] < corners[1][0]);
+            assert!(speed[13] > corners[2][1] && speed[13] < corners[0][1]);
+            let main = find("pressure_main").3.elements;
+            let brake = find("pressure_brake").3.elements;
+            assert_eq!(&main[12..14], &brake[12..14]);
+            assert!(main[14] < brake[14]);
+        }
+    }
+
     #[test]
     fn formation_motion_and_budget() {
-        let close = build(false, RUNNING);
-        let far = build(true, RUNNING);
+        let (close, controls) = build(false, RUNNING);
+        validate_controls(&close, &controls);
+        let (far, empty) = build(true, RUNNING);
+        assert!(empty.is_empty());
         let mut bytes = HashMap::new();
         for (i, car) in close.cars.iter().enumerate() {
             let plan = SPEC.cars[i];
