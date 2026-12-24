@@ -99,8 +99,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         m.rod(TRIM, rgb(0x495157), beam(0., 0.046), beam(1., 0.046), 0.056, 9., 0.039, true);
         if m.distant {
             m.rod(
-                if rear { PAINT } else { LED },
-                if rear { rgb(0x606a6b) } else { rgb(0xfffee7) },
+                LED,
+                if rear { rgb(0xf2362a) } else { rgb(0xfffee7) },
                 beam(0., 0.092),
                 beam(1., 0.092),
                 0.03,
@@ -112,8 +112,8 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             for j in js::range(0., 10.) {
                 let u = j / 10.;
                 m.rod(
-                    if rear { PAINT } else { LED },
-                    if rear { rgb(0x606a6b) } else { rgb(0xfffee7) },
+                    LED,
+                    if rear { rgb(0xf2362a) } else { rgb(0xfffee7) },
                     beam(u, 0.092),
                     beam(u + 0.082, 0.092),
                     0.03,
@@ -204,10 +204,13 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     m.sheet(PAINT, SNOW, &P, z0, b - 0.111, z1, b + 0.005, None);
     // Streamlined side window corner dives toward the front skirt.
     if cab {
-        m.patch(PAINT, BLACK, &(|u: f64, v: f64| P(z0 + 0.86 * u, b + mix(0.009 + 0.668 * (1. - js::pow(1. - u, 2.)), 0.677, v))), 12., 1.);
+        m.patch(PAINT, BLACK, &(|u: f64, v: f64| {
+            // Upright at the skirt, level where it meets the window band.
+            let edge = 0.35 + (1. - js::sqrt(js::max(0., 1. - v * v)));
+            P(z0 + edge * u, b + mix(0.009, 0.677, v))
+        }), 1., 14.);
         emblem(m, &P, z0 + 1.1, b + 0.336, 0.178, rgb(0x414952));
     }
     let end = if f.doors.iter().copied().any(|d| js::abs(z1 - d + f.door_width / 2.) < 0.01) { z1 + f.door_width } else { z1 };
     m.sheet(PAINT, rgb(0x805326), &P, z0, b + 2.087, end, b + 2.112, None);
-    m.sheet(PAINT, SNOW, &P, z0, b - 0.217, end, b - 0.111, None);
 }

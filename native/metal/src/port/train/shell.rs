@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 use crate::train::util::*;
 use crate::js;
-use crate::train::photo::{has_photo_model, photo_stripe};
+use crate::train::photo::{has_photo_model, km, photo_stripe};
 use crate::train::crew_window::{CrewLimits, CrewWindow, crew_limits, crew_window};
 use crate::train::woojin::{woojin_side};
 use crate::train::arex::{airport_side, airport_stripe};
@@ -23,6 +23,8 @@ pub eave: f64,
 pub ceiling: f64,
 pub door_height: f64,
 pub half: f64,
+/// Where the body has its full section, behind a nose that turns into the sides.
+pub shoulder: f64,
 }
 
 pub fn car_space(f: &TrainSpec, cab: bool) -> CarSpace {
@@ -33,7 +35,14 @@ let cab_back = if cab && !open_end(&*f.code) { limits.cab_back } else { front + 
 let eave = f.height - (if f.code == "E" { 0.218 } else { 0.251 });
 let ceiling = js::min(f.height - 0.097, f.floor + 2.265);
 let door_height = if f.code == "E" { 1.85 } else if f.code == "G" { 1.84 } else { 1.87 };
-CarSpace { front, back, cab_back, eave, ceiling, door_height, half: f.width / 2. }
+// The moulded nose of Line 4 ends at the front jamb of the crew door.
+// That of the U Line rakes back as far as the first window.
+let shoulder = match &*f.code {
+"K4" if cab => cab_back - 0.794,
+"Kj" if cab => front + 0.33,
+_ => front,
+};
+CarSpace { front, back, cab_back, eave, ceiling, door_height, half: f.width / 2., shoulder }
 }
 
 pub fn painted(f: &TrainSpec) -> Finish {
@@ -403,9 +412,9 @@ let inner = if f.code == "Kb" { o + side * 0.027 } else { i + side * 0.042 };
 let frame_top = b + dh - 0.004;
 let metro = f.code == "K4" || f.code == "K5";
 let nine = f.code == "K9";
-let ww = js::min(if f.code == "Kn" { 0.37 } else if f.code == "Kj" { 0.358 } else if express { 0.395 } else if nine { 0.32 } else if metro { 0.417 } else { 0.565 }, w - 0.142);
-let wy = b + (if f.code == "Kn" { 1.287 } else if express { 1.195 } else if nine { 1.245 } else { 1.25 });
-let wh = if f.code == "Kn" { 0.859 } else if f.code == "Kj" { 1.185 } else if express { 0.75 } else if nine { 0.73 } else if f.code == "M" { 1.071 } else { 0.946 };
+let ww = js::min(if f.code == "Kn" { 0.37 } else if f.code == "Kj" { 0.385 } else if express { 0.395 } else if nine { 0.32 } else if metro { 0.417 } else { 0.565 }, w - 0.142);
+let wy = b + (if f.code == "Kn" { 1.287 } else if f.code == "Kj" { 0.92 } else if express { 1.195 } else if nine { 1.245 } else { 1.25 });
+let wh = if f.code == "Kn" { 0.859 } else if f.code == "Kj" { 1.58 } else if express { 0.75 } else if nine { 0.73 } else if f.code == "M" { 1.071 } else { 0.946 };
 panel(m, &Bay { z0: lo, z1: hi, bottom: b + 0.013, top: frame_top, wy, ww, wh, radius: if express { 0.032 } else if metro { 0.105 } else { 0.086 }, outer, inner, interior_finish: if m.detailed { etching(&*f.code) } else { None }, skin: if korail { PAINT } else if steel.is_some() { ALLOY } else { painted(f) }, color: if korail { upper_paint } else { door_color }, inside: lining_color, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None });
 if korail {
 // See the four dated photographs in korail.ts. Carry the colours with
@@ -456,10 +465,21 @@ if f.code == "Kn" {
 sillim_door(m, f, outer, z, d);
 } else if airport {
 airport_stripe(m, f, outer, lo + 0.003, hi - 0.003, cab, true);
+} else if f.code == "Kj" {
+// The green line stops at the tall panes, the blue one passes below them.
+let mid = (lo + hi) / 2.;
+let S = side_at(outer + side * 0.006);
+m.sheet(PAINT, rgb(0x17489f), &S, lo + 0.003, b + 0.038, hi - 0.003, b + 0.109, None);
+for [from, to] in [[lo + 0.003, mid - ww / 2. - 0.012], [mid + ww / 2. + 0.012, hi - 0.003]] {
+m.sheet(PAINT, rgb(0x6cb449), &S, from, b + 0.21, to, b + 0.281, None);
+}
 } else if !"IAE".contains(&*f.code) {
 stripe(m, f, outer, lo + 0.003, hi - 0.003, cab);
 }
 m.slide.set([0., 0.]);
+}
+if f.code == "Km" {
+km::door_frame(m, f, o, z, dh);
 }
 let led_y = b + dh + 0.116;
 let board_w = js::min(D - 0.07, if f.code.starts_with("K") { 0.676 } else { 1.14 });
@@ -631,7 +651,9 @@ let body = if express { EXPRESS_ORANGE } else { f.body };
 // On Line 1 the crew door sits directly behind the solid cab corner.
 // Leave room behind its window for the fully open first passenger door.
 let korail = f.code == "K1";
+if g.shoulder == g.front {
 panel(m, &Bay { z0, z1: dc - size / 2., bottom: b - 0.225, top: eave, wy: b + 1.302, ww: fixed_width, wh: 0.906, radius: 0.055, outer: o, inner: i, skin: painted(f), color: if f.code == "K5" || f.code == "Ke" { rgb(0x171b1f) } else { body }, inside: rgb(0xa7a491), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None });
+}
 if f.code == "K5" {
 let face = side_at(o + side * 0.006);
 m.sheet(PAINT, f.body, &face, z0, b - 0.225, dc - size / 2., b + 0.325, None);
@@ -758,14 +780,17 @@ if cab && !open_end(&*f.code) {
 crew_side(m, f, g, side);
 }
 for j in js::range_to(0., f.doors.len() as f64) {
-let a = if j == 0. { if cab && !open_end(&*f.code) { cab_back } else { front } } else { f.doors[(j - 1.) as usize] + D / 2. };
+let a = if j == 0. { if cab && !open_end(&*f.code) { cab_back } else if f.code == "Kj" { g.shoulder } else { front } } else { f.doors[(j - 1.) as usize] + D / 2. };
 let v = if j == f.doors.len() as f64 { back } else { f.doors[j as usize] - D / 2. };
 let len = v - a;
 let mid = (a + v) / 2.;
 let end = j == f.doors.len() as f64 || j == 0.;
 // Reserve a full door-leaf pocket on both sides so the panel never
 // slides across a clear saloon window, including the Tozai wide doors.
-let width = js::max(0., js::min(len - D - 0.106, if end { 1.19 } else { bay_width(&*f.code).unwrap_or(2.34) }));
+let twin = matches!(&*f.code, "Km" | "Kp");
+// The wall beside the gangway has no window on these two.
+let blank = twin && j == f.doors.len() as f64;
+let width = if blank { 0. } else { js::max(0., js::min(len - D - 0.106, if end { 1.19 } else { bay_width(&*f.code).unwrap_or(2.34) })) };
 let blue_window = f.code == "Kn";
 let wy = b + 1.277;
 let porthole = f.code == "M" && end && width > 0.74;
@@ -788,6 +813,11 @@ for s in SIDES {
 panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v }, window_z: Some(mid + s * (ww / 2. + 0.165)), ww, wh: 0.914, radius: 0.132, single_pane: Some(true), ..bay });
 }
 }
+} else if twin && !end {
+// Two lights with a post between them.
+for s in SIDES {
+panel(m, &Bay { z0: if s < 0. { a } else { mid }, z1: if s < 0. { mid } else { v }, window_z: Some(mid + s * (km::LIGHT + km::POST) / 2.), ww: km::LIGHT, radius: 0.09, ..bay });
+}
 } else if f.code == "Kk" && !end {
 // Three fixed lights between the two doorway pockets on ART 105.
 let pitch = (len - D - 0.16) / 3.;
@@ -809,11 +839,13 @@ panel(m, &Bay { z0, z1: z0 + pocket, ww: 0., dark_frame: Some(true), ..bay });
 }
 } else {
 if f.code == "Kj" {
-bay.wh = 1.253;
-bay.wy = b + 1.214;
+// Black from the doors to the ends, down to just above the green line.
+bay.wh = 1.48;
+bay.wy = b + 1.1;
+bay.dark_frame = Some(true);
 if end {
 bay.ww = 0.435;
-bay.window_z = if j == 0. { Some(a + 0.547) } else { Some(v - 0.472) };
+bay.window_z = if j == 0. { Some(if cab { a + 0.263 } else { a + 0.547 }) } else { Some(v - 0.472) };
 }
 }
 if f.code == "Kk" {
@@ -828,7 +860,7 @@ bay.ww = 0.415;
 bay.window_z = if j == 0. { Some(a + 0.365) } else { Some(v - 0.365) };
 }
 }
-panel(m, &Bay { dark_frame: Some(f.code == "Kb"), ..bay });
+panel(m, &Bay { dark_frame: Some(f.code == "Kb" || f.code == "Kj"), ..bay });
 if f.code == "Kb" {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), a, b + 1.735, v, b + g.door_height, None);
 }
@@ -926,8 +958,9 @@ for y in [eave - 0.344, eave - 0.082] {
 m.box_(ALLOY, rgb(0xbfc1bf), [o + side * 0.005, y, (start + back) / 2.], [0.014, 0.021, back - start]);
 }
 }
-m.box_(TRIM, rgb(0x737c82), [o - side * 0.008, b - 0.222, (front + back) / 2.], [0.024, 0.023, back - front]);
-m.box_(CHROME, rgb(0xcad2d4), [o + side * 0.005, eave - 0.013, (front + back) / 2.], [0.013, 0.024, back - front]);
+let full = g.shoulder;
+m.box_(TRIM, rgb(0x737c82), [o - side * 0.008, b - 0.222, (full + back) / 2.], [0.024, 0.023, back - full]);
+m.box_(CHROME, rgb(0xcad2d4), [o + side * 0.005, eave - 0.013, (full + back) / 2.], [0.013, 0.024, back - full]);
 for z in f.doors.iter().copied() {
 m.box_(TRIM, rgb(0x55595c), [o + side * 0.009, eave - 0.191, z + 0.915], [0.019, 0.133, 0.077]);
 m.box_(if reverse { REAR_LAMP } else { DOOR_LAMP }, rgb(0x8c2424), [o + side * 0.025, eave - 0.167, z + 0.915], [0.021, 0.059, 0.042]);
@@ -945,13 +978,16 @@ let color = if f.code == "G" { rgb(0xa52c29) } else if f.code == "M" { rgb(0xd41
 let crown = f.height - eave;
 let soffit = ceiling - (if f.code == "K5" || f.code == "K6" { 0.019 } else { 0.087 });
 let cap = |a: f64, z: f64| [half * js::sin(a), eave + crown * js::pow(js::max(0., js::cos(a)), 0.58), z];
-m.patch(painted(f), color, &(|u: f64, v: f64| cap((u - 0.5) * js::PI, mix(front, back, v))), if m.detailed { 32. } else { 14. }, 1.);
+// The cove stays inside a nose that narrows.
+let cove = js::max(front, g.shoulder - 0.3);
+let start = g.shoulder + if f.code == "Kj" && g.shoulder > front { super::automated::VAL_BROW } else { 0. };
+m.patch(painted(f), color, &(|u: f64, v: f64| cap((u - 0.5) * js::PI, mix(start, back, v))), if m.detailed { 32. } else { 14. }, 1.);
 m.box_(LINING, rgb(0xe7e6e0), [0., ceiling + 0.016, (front + back) / 2.], [(half - 0.24) * 2., 0.038, back - front]);
 for sign in SIDES {
-let p = [[sign * (half - 0.116), eave - 0.006, front], [sign * (half - 0.193), soffit, front], [sign * (half - 0.366), ceiling, front]];
+let p = [[sign * (half - 0.116), eave - 0.006, cove], [sign * (half - 0.193), soffit, cove], [sign * (half - 0.366), ceiling, cove]];
 m.loft(LINING, rgb(0xd5d5d1), &p, &p.iter().copied().map(|[x, y, _]| [x, y, back]).collect::<Vec<_>>(), false);
 if m.detailed {
-for z in js::upto(front + 1.21, back - 0.62, 1.62) {
+for z in js::upto(g.shoulder + 1.21, back - 0.62, 1.62) {
 m.box_(TRIM, rgb(0x69686a), [sign * js::min(0.69, half - 0.423), f.height - 0.014, z], [0.771, 0.017, 0.032]);
 }
 }

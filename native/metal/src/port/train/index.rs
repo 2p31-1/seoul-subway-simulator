@@ -5,16 +5,17 @@ use super::cab::{cab_position, driver_cab, master_handle, master_position, rotar
 use super::coatings::{Canvases, Coatings, make_coatings};
 use super::equipment::{equipment, pantograph};
 use super::fleet::{TrainSpec, get_train_spec};
-use super::geometry::{ALLOY, CoachBuffers, CoachMesh, clamp};
+use super::geometry::{CoachBuffers, CoachMesh, clamp};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
 use super::interior::passenger_space;
+use super::levitation::levitation;
 use super::line5::{line_five_collector, line_five_lead};
 use super::metro_desk::route_planes;
 use super::nose::nose;
 use super::printing::{RunLabels, StopLabel};
+use super::rooftop::rooftop;
 use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
-use super::util::rgb;
 use super::woojin::woojin_numbers;
 use crate::geom::{Box3, Euler, Matrix4, Quaternion, Vector3, v3};
 use crate::js;
@@ -48,12 +49,11 @@ pub fn build_coach(f: &TrainSpec, role: Role, detailed: bool, distant: bool) -> 
     roof(m, f, g);
     passenger_space(m, f, g, cab);
     if f.code == "Kp" {
-        for x in [-0.92, 0.92] {
-            m.box_(ALLOY, rgb(0x44474c), [x, 0.38, 0.], [0.62, 0.68, f.length - 1.24])
-        }
+        levitation(m, f, g, cab)
     } else {
         equipment(m, f, g, cab)
     }
+    rooftop(m, f, g);
     if cab {
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
         if role == Role::Lead && f.code.starts_with('K') { m.front_lamps(draw) } else { draw() }
@@ -607,8 +607,9 @@ mod tests {
                     };
                     add("sides", &|m| sides_and_doors(m, f, g, cab, rear));
                     add("roof", &|m| roof(m, f, g));
-                    if f.code != "Kp" {
-                        add("equipment", &|m| equipment(m, f, g, cab));
+                    add("equipment", &|m| if f.code == "Kp" { levitation(m, f, g, cab) } else { equipment(m, f, g, cab) });
+                    if matches!(&*f.code, "Km" | "Kp") {
+                        add("rooftop", &|m| rooftop(m, f, g));
                     }
                     if cab {
                         add("face", &|m| {
