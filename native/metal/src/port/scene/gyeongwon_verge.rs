@@ -44,6 +44,7 @@ struct Verge {
     turf: bool,
     hedge: bool,
     stones: bool,
+    belt: bool,
 }
 const STRIP: Verge = Verge {
     code: "",
@@ -63,6 +64,7 @@ const STRIP: Verge = Verge {
     turf: false,
     hedge: false,
     stones: false,
+    belt: false,
 };
 /// The terrain at the line, when the world supplies it.
 struct Land(Option<Arc<VergeLand>>);
@@ -115,7 +117,10 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: 528., end: 886., side: 1., dense: true, ..STRIP },
     Verge { code: "K112", start: 925., end: 1141., side: 1., ..STRIP },
     Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
-    Verge { code: "K113", start: -911., end: -174., side: -1., ..STRIP },
+    // An unbroken belt of shrubs, taller than a person, fills the narrow strip
+    // before Seobinggo-ro. The road and its traffic show over it (aerials of
+    // July 2020, data.si.re.kr 06U00201Ba62000 and 06U00204Ba22000).
+    Verge { code: "K113", start: -911., end: -174., side: -1., belt: true, ..STRIP },
     // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
     Verge { code: "K113", start: -560., end: -370., side: 1., brush: true, ..STRIP },
     // Creeper that swells over the top of its fence (59687, 59688, 59707).
@@ -512,6 +517,19 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             }
             for k in js::range(0., 4.) {
                 tuft(0.25, k, outer(d) + sign * (2.5 + rng.next() * 1.9), -0.6, 0.2 + js::pow(rng.next(), 2.) * 0.55);
+            }
+            continue;
+        }
+        if strip.belt {
+            for (i, o) in [4.7, 6.3, 7.9, 9.5, 11.1].into_iter().enumerate() {
+                let p = b.coord(d + i as f64 * 0.2, outer(d) + sign * (o + rng.next() * 0.9), -0.78);
+                if land.clear(p.x, p.z, 1.2) {
+                    let h = 2.1 + js::pow(rng.next(), 2.) * 1.9;
+                    tree(b, p.x, land.ground(p.x, p.z).unwrap_or(p.y), p.z, h, &rng, 2. + rng.next() * 1.3, true);
+                }
+            }
+            for k in js::range(0., 3.) {
+                tuft(0.3, k, outer(d) + sign * (2.96 + rng.next() * 1.1), -0.61, 0.2 + rng.next() * 0.5);
             }
             continue;
         }
