@@ -282,8 +282,8 @@ pub fn wide_row(c: &Course, row: [f64; 4]) -> Option<([f64; 4], bool)> {
     if at.st.stop.code == "P155" && at.t > LAST && at.t < JOINED {
         let inner = siding_at(c, at.d);
         let (near, far) = (at.x - inner, gap_at(c, at.d) - inner - at.x);
-        let own = [0, 1].iter().any(|&n| js::abs(in_throat(c, at.t, n) - at.x) < 1.1) && js::min(near, far) > 1.5;
-        return Some((row, own));
+        // Roads 4 and 7 run on beside the express ones until they join them.
+        return Some((row, js::min(near, far) > 1.5));
     }
     if at.t < plan.roads[0][0] || at.t > plan.roads[plan.roads.len() - 1][0] {
         return Some((row, false));

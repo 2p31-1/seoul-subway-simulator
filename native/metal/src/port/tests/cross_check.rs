@@ -14,7 +14,6 @@ use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
 use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::lane_station;
-use seoul_port::scene::other_lines::{axis, other_roads, rise};
 use seoul_port::scene::way::{far_siding_at, gap_at, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
@@ -152,18 +151,19 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     }
     if s.siding.is_some() {
         let own = out.clone();
-        out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.3)));
+        out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.01)));
     }
     out.extend(neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)));
     out.extend(raised(c, d).iter().map(|r| r[0]));
     out
 }
 
-/// 자기 레일과 높이가 다를 수 있는 옆 선로: 노량진~신도림의 네 선로와 구로 남쪽의 갈림.
+/// 자기 레일과 높이가 다를 수 있는 옆 선로: 노량진~신도림의 네 선로, 구로 남쪽의 갈림,
+/// 옆을 달리는 다른 계통의 선로.
 fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
-    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).collect();
-    // 다른 계통의 기준 선형에서 온 옆 선로.
-    out.extend(other_roads(c).filter(|(_, [a, z])| *a <= d && d <= *z).map(|(i, _)| [axis(c, i, d), rise(c, i, d)]));
+    let lines = neighbour_roads(c, d, d + 1.);
+    let lines = lines.iter().filter_map(|r| r.lift().map(|(i, rise)| [r.axis(c, d), rise(c, i, d)]));
+    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(lines).collect();
     // 안양천을 건너는 급행 두 선로는 상행 완행과 같은 높이다.
     if let Some([y, _]) = fast_levels(c, d).filter(|_| c.line.code == "K1" && c.track.lane.is_none()) {
         out.extend(side_roads(c, d).map(|x| [x, y - c.frame(d).y]));

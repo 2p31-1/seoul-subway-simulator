@@ -135,3 +135,15 @@ window-gwanghwamun --route K5 --station 광화문 --view window --doors --hide-h
 window-seongsu --route K2 --station 성수 --view window --doors --hide-hud
 window-hanyang --route K2 --station 한양대 --view window --doors --hide-hud
 window-dongjak --route K9 --station 동작 --view window --doors --hide-hud
+south-geumjeong-d --route K4 --station 금정 --offset 500 --time 11:00 --eye -2640,190,22420 --look-at -2880,15,22200 --fov 60 --hide-hud
+south-geumjeong-u --route K4 --station 금정 --direction -1 --offset -500 --time 11:00 --eye -2640,190,22420 --look-at -2880,15,22200 --fov 60 --hide-hud
+south-geumjeong-cab-d --route K4 --station 금정 --offset 450 --time 11:00
+south-geumjeong-cab-u --route K4 --station 산본 --direction -1 --offset 450 --time 11:00
+south-sanbon-d --route K4 --station 산본 --offset -60 --time 11:00 --eye -3960,95,23200 --look-at -3890,20,23030 --fov 60 --hide-hud
+south-sanbon-u --route K4 --station 산본 --direction -1 --offset 60 --time 11:00 --eye -3960,95,23200 --look-at -3890,20,23030 --fov 60 --hide-hud
+south-samjeon-local-d --route K9 --station 삼전 --offset -190
+south-samjeon-express-d --route K9X --station 삼전 --offset -190
+south-samjeon-local-u --route K9 --station 삼전 --direction -1 --offset -190
+south-samjeon-express-u --route K9X --station 삼전 --direction -1 --offset -190
+south-gayang-local-d --route K9 --station 가양 --offset -240
+south-gayang-express-d --route K9X --station 가양 --offset -240

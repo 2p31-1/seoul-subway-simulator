@@ -65,7 +65,11 @@
 | Kc | 덕소 (K126) | 2 | 3 | 회기·용산·문산 방면 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223080594905) [승강장](https://ko.wikipedia.org/wiki/덕소역) |
 | Kc | 도심 (K127) | 1 | 2 | 용산·문산 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829115445) [승강장](https://ko.wikipedia.org/wiki/도심역) |
 | Kc | 오빈 (K134) | 1 | 2 | 회기·문산 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829308520) [승강장](https://ko.wikipedia.org/wiki/오빈역) |
+| Kf | 청량리 (K117) | 2 | 2 | 두 방향이 한 선로를 쓴다. 전광판이 춘천행을 2번으로 안내 | [사진1](https://m.blog.naver.com/ianhan/223146018223) [지도](https://www.openstreetmap.org/way/623814227) |
 | Kf, KfG | 상봉 (K120) | 5 | 4 | 퇴계원·가평·춘천 방면 5번, 중랑·청량리 방면 4번 | [사진1](https://commons.wikimedia.org/wiki/File:Gyeongchun_Line_Sangbong_Station_Platform.JPG) [사진2](https://m.blog.naver.com/qkrtmdwns0x/223670963197) |
+| Kc | 용산 (K110) | 1 | 2 | 벽 쪽 1번이 이촌 방면, 1호선 3번과 한 섬인 2번이 효창공원앞 방면 | [지도](https://www.openstreetmap.org/way/624089661) [지도](https://www.openstreetmap.org/way/624089662) |
+| Kc | 왕십리 (K116) | 1 | 2 | 1번 덕소·용문, 2번 용산·대곡·문산. 전광판도 문산행을 2번으로 안내 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [지도](https://www.openstreetmap.org/way/848399340) |
+| Kc | 청량리 (K117) | 4 | 5 | 표지에 문산·왕십리·옥수 방면은 5번 이용 | [사진1](https://m.blog.naver.com/correctgame/224279755597) [지도](https://www.openstreetmap.org/way/623814224) [지도](https://www.openstreetmap.org/way/623814223) |
 | Kc | 이촌 (K111) | 2 | 1 | 문산 방면 1번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222786939414) |
 | Kc | 도농 (K124) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222837123038) |
 | Kc | 팔당 (K128) | 2 | 3 | 국수·양평 방면 1번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://commons.wikimedia.org/wiki/File:Paldang_Station_20190320_140623.jpg) |
@@ -109,6 +113,7 @@
 | Kf, KfG | 김유정 (P138) | 2 | 3 | 남춘천·춘천 방면 1번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4120) |
 | Kf, KfG | 남춘천 (P139) | 2 | 3 | 상봉 방면 3번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/ferrovia/70108691765) |
 | Kf, KfG | 춘천 (P140) | 1 | 2 | 청량리·광운대 방면 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221266955420) |
+| Kd | 청량리 (K209) | 1 | 1 | 두 방향이 한 선로를 쓴다. 왕십리·선릉·수원 방면 1번 | [사진1](https://m.blog.naver.com/jeon704/221451149698) [지도](https://www.openstreetmap.org/way/623814227) |
 | Kd | 왕십리 (K210) | 4 | 3 | 선릉·기흥·수원·인천 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [승강장](https://ko.wikipedia.org/wiki/왕십리역) |
 | Kd | 선정릉 (K214) | 1 | 2 | 선릉·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223344961033) [승강장](https://ko.wikipedia.org/wiki/선정릉역) |
 | Kd | 수내 (K229) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624460379) [승강장](https://ko.wikipedia.org/wiki/수내역) |

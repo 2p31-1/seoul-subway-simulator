@@ -3,6 +3,7 @@ use super::geometry::{Batch, P, Sweep};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
@@ -71,6 +72,11 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
+/// The same for the loop of the opposite road.
+pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
+    crate::seoul::map::fit_far_turnout(c, st, side, turnout_end(c, st, side))
+}
+
 /// The middle of the stairs.
 pub fn platform_access(_: &Course, st: &Platform) -> f64 {
     st.d
@@ -131,16 +137,19 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             continue;
         }
         for side in [-1., 1.] {
-            let d = turnout_end(c, st, side);
-            if d < a || d >= z || siding(d).abs() > 0.01 {
-                continue;
-            }
-            let end = if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
-            if siding(end).abs() < 2. {
-                continue;
-            }
+            let (d, other) = (turnout_end(c, st, side), far_turnout_end(c, st, side));
+            let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
+            let joins = |d: f64, out: Axis| d >= a && d < z && out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.;
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
+            let opposite = |d: f64| far(d) - gap(d);
+            if uneven(&c.line.code) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
+                junction(b, other, heel(other), gap, far);
+            }
+            if !joins(d, siding) {
+                continue;
+            }
+            let end = heel(d);
             // Where one road ends nearer to the platform than the other, its turnout does too.
             let join = |main: Axis, branch: Axis| {
                 let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
@@ -151,7 +160,7 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             if lone != Some(2) {
                 join(&fixed, siding);
             }
-            if lone != Some(1) {
+            if lone != Some(1) && !uneven(&c.line.code) {
                 join(gap, far);
             }
             if st.siding.as_deref() == Some("middle") {
