@@ -101,6 +101,8 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "323") => (4.8, chequer(0x9b9b99)),
         // Jongno 3-ga: a dark strip outside each row of columns.
         ("K3", "329") => (0., vec![strip(1.4, 1.75, 0., 0., 0x6a6a6c)]),
+        // Dogok: pale stones along the middle of grey ones (804, 24966).
+        ("K3", "344") => (0., vec![strip(2.5, 2.95, 0., 0., 0xc9bcb0)]),
         ("K3", "330") => (4.8, chequer(0x8f8e8b)),
         // Suseo: brown bars across the walkway.
         ("K3", "349") => (9.4, vec![strip(1.1, 5., 0., 0.3, 0x9a6f58)]),

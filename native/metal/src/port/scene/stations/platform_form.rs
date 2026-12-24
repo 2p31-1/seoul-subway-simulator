@@ -2321,6 +2321,29 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let [l, q] = holes[0];
                 stair_bay(b, &Bay { from: well[0], to: top[0], lo: js::max(l, left), hi: js::min(q, right), s, h, panel });
             }
+            // Jongno 3-ga: flat red strips run from door to door between the lamps
+            // (41371, 41373, 41375).
+            if let Some(rung) = form.rung.filter(|_| centre && !form.holes) {
+                let [from, to] = [left + 0.95, right - 0.95];
+                lamps(1.4, &|o| {
+                    let d = o + 0.7;
+                    let part = |p: f64, q: f64| {
+                        if q > p + 0.05 {
+                            b.box_(Mat::PAINT, d, (p + q) / 2., h - 0.015, q - p, 0.05, 0.13, rung);
+                        }
+                    };
+                    let mut x = from;
+                    if d > well[0] - 0.1 && d < well[1] + 0.1 {
+                        for &[l, q] in &holes {
+                            part(x, js::min(l, to));
+                            x = js::max(x, q);
+                        }
+                    }
+                    if d < z - 0.5 {
+                        part(x, to);
+                    }
+                });
+            }
             // Boxed beams hang below the panels, one along the platform carrying
             // the lamps and the rest across it.
             let mut drop = 0.;

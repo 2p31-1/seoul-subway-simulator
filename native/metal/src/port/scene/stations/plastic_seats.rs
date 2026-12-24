@@ -475,7 +475,7 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
         ("K4", "450") => (Frame::Box, 0x8a6248, 0xc7a988),
         ("K4", "422") => (Frame::Fold, 0xb0622f, 0xb0622f),
-        ("K3", "347") => (Frame::Slats, 0x8f6240, 0x8f9395),
+        ("K3", "347") => (Frame::Slats, 0xb9bcbf, 0x8f9395),
         ("K4", "420") => (Frame::Steps, 0x3a3a3d, 0x232326),
         ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),

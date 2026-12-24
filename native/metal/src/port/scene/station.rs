@@ -2605,7 +2605,10 @@ impl Core {
                     let [from, _] = form.jut.unwrap();
                     (d - st.d) * (if x == line { 1. } else { -1. }) > from - 6.7
                 });
-                let square = by_down || last || gate && !mouth.is_some_and(|mouth| mouth.round) || pier.is_some();
+                // Some of the old columns at Jongno 3-ga kept their upright granite
+                // tiles (41374, 41375, 28641). Which ones is an estimate.
+                let old = self.c.line.code == "K3" && st.stop.code == "329" && i % 4. == 1. && !by_down && !gate;
+                let square = old || by_down || last || gate && !mouth.is_some_and(|mouth| mouth.round) || pier.is_some();
                 let broad = mouth.is_some() && square;
                 let round = beyond > 0. && after(i) && !self.form.is_some_and(|form| form.after_square) || drum > 0. || !square && detail.round.unwrap_or(default_round);
                 // The stone carries its own joints, plinth and head.
@@ -2705,6 +2708,14 @@ impl Core {
                 } else if carved {
                     let top = f + self.form.as_ref().map_or(3.3, |form| form.height);
                     stone_column(b, d, x, f, top, detail.post_color.or(self.survey.post_color).unwrap_or(paint));
+                } else if old {
+                    b.place(&tile_shaft(radius, length, false, wide), mat("post-tile-flat"), d, x, f + length / 2., radius * 2., length, radius * 2., color(0x9b968b));
+                    for q in [-0.62, -0.2, 0.2, 0.62] {
+                        for [across, along] in [[radius * 2. + 0.01, 0.05], [0.05, radius * 2. + 0.01]] {
+                            let [u, v] = if along > across { [q * radius, 0.] } else { [0., q * radius] };
+                            b.box_(Mat::BASE, d + v, x + u, f + length / 2., across, length, along, 0x3f3f3d);
+                        }
+                    }
                 } else if spiral.is_none() && (clad == Some(Clad::Tile) || clad == Some(Clad::Small) && !round) {
                     let tile = mat(if round { "post-tile" } else { "post-tile-flat" });
                     let skin = if matches!(self.c.line.code.get(..2), Some("K5" | "K6")) { tint(post, POST_LIGHT) } else { color(post) };
