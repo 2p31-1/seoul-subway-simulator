@@ -306,7 +306,14 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let [p, q] = faces(c, s)[0];
             let gap = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
             let far = |[u, v]: [Point; 2]| gap(u, p).max(gap(v, q)).min(gap(v, p).max(gap(u, q)));
-            let off = faces(e, t).into_iter().map(far).fold(f64::INFINITY, f64::min);
+            // 성수의 지선처럼 승강장의 길이가 다르면 끝이 맞을 수 없다. 두 끝이 상대의 가장자리
+            // 줄 위에 있는지, 곧 옆으로 벗어난 거리만 본다.
+            let aside = |[u, v]: [Point; 2]| {
+                let (dx, dz) = (v[0] - u[0], v[1] - u[1]);
+                [p, q].map(|a| ((a[1] - u[1]) * dx - (a[0] - u[0]) * dz).abs() / dx.hypot(dz)).into_iter().fold(0., f64::max)
+            };
+            let differ = (s.half - t.half).abs() > 10.;
+            let off = faces(e, t).into_iter().map(|face| if differ { aside(face) } else { far(face) }).fold(f64::INFINITY, f64::min);
             let mapped = joined(c) && joined(e);
             // 가장 가까운 면도 다른 승강장이면 상대는 이 면을 그리지 않는다.
             let state = |off: f64| if off < 2.5 { state(off) } else { State::Missing };
