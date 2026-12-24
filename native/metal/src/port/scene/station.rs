@@ -46,7 +46,7 @@ use super::stations::platform_form::air_outlet;
 use super::stations::wonjong::WONJONG_WELL;
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
-use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, twin_bench, twin_bench_color, wall_shop};
+use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, info_stand, info_stand_stop, plum_fascia, relief_case, twin_bench, twin_bench_color, wall_shop};
 use super::stations::platform_furniture::platform_shop;
 use super::stations::platform_lift::{lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
@@ -3225,6 +3225,9 @@ impl Core {
         } = self;
         if matches!(&*self.c.line.code, "K7" | "K8") {
             return self.glazed_cabinet(d, x, s);
+        }
+        if matches!(&*self.c.line.code, "K3" | "K4") {
+            return relief_case(b, &self.c.line.code, &self.st.stop.code, d, x, s, f);
         }
         let (h, w, l) = (2.02, 0.5, 0.62);
         b.box_(Mat::PAINT, d, x, f + h / 2., w, h, l, 0x1c4f9c);

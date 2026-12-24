@@ -2,12 +2,12 @@
 //!
 //! Single objects read from platform photographs of Lines 3 and 4. Links are in
 //! docs/seoul-line34-platforms.md. Sizes and places along the platform are estimates.
-use crate::canvas::css;
+use crate::canvas::{Pen, css};
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, P, P3, WHITE};
 use crate::scene::stations::hall_fittings::print;
-use crate::scene::stations::hall_stands::station_plan;
+use crate::scene::stations::hall_stands::{station_plan, write};
 use crate::scene::stations::plastic_seats::EIGHT;
 use crate::scene::stations::platform_furniture::Shop;
 
@@ -88,6 +88,156 @@ pub fn info_stand(b: &Batch, d: f64, x: f64, f: f64) {
         b.pole(Mat::STEEL, d + s * (long / 2. + 0.06), x, f + 1.1, 0.03, 2.2, 0xc3c8c9);
     }
     b.face(Mat::SHADOW, d, x, f + 0.03, 0.9, long + 0.5, 0., WHITE, -HALF);
+}
+fn block(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
+    p.set_fill_style(css(color));
+    p.fill_rect(x, y, w, h);
+}
+/// A crumpled foil bag, `n` picks its creases.
+fn foil(p: &Pen, n: u32, x: f64, y: f64, w: f64, h: f64) {
+    const TONES: [&str; 5] = ["#d6dadd", "#8f959a", "#eef1f2", "#686e74", "#b4babe"];
+    let at = |k: u32| f64::from((n * 37 + k * 53 + n * k * 11) % 97) / 97.;
+    p.set_fill_style(css("#a9afb4"));
+    p.begin_path();
+    p.move_to(x + w * 0.12, y);
+    p.line_to(x + w * 0.86, y + h * 0.05);
+    p.line_to(x + w, y + h * 0.55);
+    p.line_to(x + w * 0.92, y + h);
+    p.line_to(x + w * 0.06, y + h);
+    p.line_to(x, y + h * 0.5);
+    p.fill();
+    for k in 0..14 {
+        let (u, v) = (0.1 + 0.62 * at(k * 3), 0.08 + 0.66 * at(k * 3 + 1));
+        let (a, c) = (0.1 + 0.18 * at(k * 3 + 2), 0.08 + 0.2 * at(k + 41));
+        p.set_fill_style(css(TONES[(k % 5) as usize]));
+        p.begin_path();
+        p.move_to(x + w * u, y + h * v);
+        p.line_to(x + w * (u + a), y + h * (v + c * 0.4));
+        p.line_to(x + w * (u + a * 0.3), y + h * (v + c));
+        p.fill();
+    }
+}
+/// Front of the relief cabinet of Seoul Metro, 1.2 by 1.94 m: foil bags on
+/// blue shelves behind glass, a blue strip across the middle (28564, 20120).
+fn relief_front(p: &Pen) {
+    block(p, "#4a7fd0", 0., 0., 600., 970.);
+    for (x, y, w, h) in [(24., 24., 268., 130.), (308., 24., 268., 130.), (24., 166., 268., 122.), (308., 166., 268., 122.), (24., 300., 268., 116.), (308., 300., 268., 116.)] {
+        block(p, "#23292f", x, y, w, h);
+        for i in 0..3u32 {
+            foil(p, i + (x + y) as u32, x + 6. + f64::from(i) * 86., y + 22., 84., h - 24.);
+        }
+    }
+    for (x, y, w, h) in [(24., 520., 140., 426.), (178., 520., 398., 90.), (178., 622., 398., 132.), (178., 766., 398., 180.)] {
+        block(p, "#262c32", x, y, w, h);
+    }
+    foil(p, 5, 386., 634., 150., 118.);
+    for i in 0..3u32 {
+        foil(p, 11 + i, 186. + f64::from(i) * 128., 790., 124., 154.);
+    }
+    block(p, "#1646b4", 0., 418., 600., 100.);
+    p.set_fill_style(css("#ffffff"));
+    p.begin_path();
+    p.arc(92., 458., 27., 0., PI * 2.);
+    p.fill();
+    block(p, "#ffffff", 70., 470., 58., 30.);
+    block(p, "#1646b4", 84., 458., 34., 16.);
+    write(p, "구호용품 보관함", 350., 454., 50., 400., "#ffffff");
+    write(p, "Relief Goods Storage", 350., 496., 23., 300., "#dfe8fb");
+    for (x, y) in [(62., 156.), (330., 524.)] {
+        block(p, "#c8232b", x, y, 200., 34.);
+        write(p, "화재발생시 사용", x + 100., y + 18., 24., 180., "#ffffff");
+    }
+    block(p, "#f3f2ee", 344., 160., 190., 142.);
+    block(p, "#c8232b", 344., 160., 190., 30.);
+    block(p, "#e9e8e2", 34., 532., 118., 104.);
+    for i in 0..5 {
+        block(p, "#c8232b", 356. + f64::from(i) * 35., 234., 24., 26.);
+    }
+    for i in 0..6 {
+        block(p, "#5d6367", 44. + f64::from(i % 3) * 36., 546. + f64::from(i / 3) * 42., 24., 32.);
+    }
+    block(p, "#e2c62f", 312., 382., 180., 32.);
+    write(p, "감시 카메라 작동중", 402., 399., 20., 170., "#23272b");
+    block(p, "#e2c62f", 44., 790., 58., 82.);
+    block(p, "#20824c", 50., 796., 46., 48.);
+}
+/// Side of it: the name down a white strip in a red frame over a round mark.
+fn relief_side(p: &Pen) {
+    block(p, "#4a7fd0", 0., 0., 220., 970.);
+    block(p, "#c8232b", 48., 40., 124., 452.);
+    block(p, "#f7f6f2", 62., 54., 96., 424.);
+    for (i, c) in ["구", "호", "용", "품", "보", "관", "함"].into_iter().enumerate() {
+        write(p, c, 110., 88. + i as f64 * 59., 52., 80., "#b01f27");
+    }
+    for (r, color) in [(66., "#ffffff"), (56., "#1f5fc0")] {
+        p.set_fill_style(css(color));
+        p.begin_path();
+        p.arc(110., 640., r, 0., PI * 2.);
+        p.fill();
+    }
+    block(p, "#ffffff", 84., 612., 52., 24.);
+    block(p, "#ffffff", 98., 640., 24., 34.);
+}
+/// Front of the olive steel cabinet of Korail with masks for a fire (29326).
+fn mask_front(p: &Pen) {
+    block(p, "#747a58", 0., 0., 600., 970.);
+    for x in [34., 312.] {
+        block(p, "#2b2d29", x, 40., 254., 820.);
+        for i in 0..5 {
+            let y = 190. + f64::from(i) * 160.;
+            block(p, "#5b6048", x, y, 254., 10.);
+            block(p, if i > 2 { "#8a2f2c" } else { "#565a55" }, x + 20., y - 84., 214., 84.);
+        }
+    }
+    block(p, "#f4f3ee", 44., 46., 96., 806.);
+    for (i, c) in ["화", "재", "용", "마", "스", "크", "보", "관", "함"].into_iter().enumerate() {
+        write(p, c, 92., 96. + i as f64 * 88., 72., 90., "#bf2a26");
+    }
+    block(p, "#efeee8", 320., 60., 238., 82.);
+    write(p, "화재발생시 사용", 439., 102., 30., 220., "#a5272a");
+    block(p, "#24476f", 320., 156., 238., 300.);
+    for i in 0..6 {
+        block(p, "#c9cfd2", 334. + f64::from(i % 2) * 112., 214. + f64::from(i / 2) * 76., 98., 62.);
+    }
+    block(p, "#e2b92f", 362., 470., 150., 42.);
+}
+fn mask_side(p: &Pen) {
+    block(p, "#747a58", 0., 0., 220., 970.);
+    block(p, "#24303a", 48., 110., 124., 120.);
+    block(p, "#147a4a", 30., 400., 160., 190.);
+    p.set_fill_style(css("#ffffff"));
+    p.begin_path();
+    p.arc(104., 470., 38., 0., PI * 2.);
+    p.fill();
+    block(p, "#ffffff", 88., 508., 32., 44.);
+}
+/// Glazed relief cabinet of Lines 3 and 4, 1.2 m wide. `s` points away from
+/// the wall behind it. Zero is among the columns, where it looks up the line.
+pub fn relief_case(b: &Batch, route: &str, id: &str, d: f64, x: f64, s: f64, f: f64) {
+    let (wide, deep, high) = (1.2, 0.44, 1.94);
+    let korail = if route.starts_with("K3") { id < "320" } else { id > "433" };
+    let (front, side, paint) = if korail {
+        (print(b, "mask-front", 600., 970., 0., mask_front), print(b, "mask-side", 220., 970., 0., mask_side), 0x747a58)
+    } else {
+        (print(b, "relief-front", 600., 970., 0., relief_front), print(b, "relief-side", 220., 970., 0., relief_side), 0x4a7fd0)
+    };
+    let y = f + 0.06 + high / 2.;
+    let (across, along) = if s == 0. { (wide, deep) } else { (deep, wide) };
+    b.box_(Mat::PAINT, d, x, y, across, high, along, paint);
+    b.box_(Mat::RUBBER, d, x, f + 0.03, across - 0.03, 0.06, along - 0.03, 0x23272b);
+    let (near, far) = (deep / 2. + 0.004, wide / 2. + 0.004);
+    if s == 0. {
+        b.face(front, d + near, x, y, wide, high, PI, WHITE, 0.);
+        for q in [-1., 1.] {
+            b.face(side, d, x + q * far, y, deep, high, q * HALF, WHITE, 0.);
+        }
+    } else {
+        b.face(front, d, x + s * near, y, wide, high, s * HALF, WHITE, 0.);
+        for q in [-1., 1.] {
+            b.face(side, d + q * far, x, y, deep, high, if q < 0. { 0. } else { PI }, WHITE, 0.);
+        }
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.028, across + 0.5, along + 0.5, 0., WHITE, -HALF);
 }
 /// Indeogwon: shop against the wall, pale below and glazed above, with a dark head.
 pub fn wall_shop(route: &str, id: &str) -> Option<Shop> {

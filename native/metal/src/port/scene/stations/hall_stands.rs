@@ -215,7 +215,7 @@ fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
     p.set_fill_style(css(color));
     p.fill_rect(x, y, w, h);
 }
-fn write(p: &Pen, text: &str, x: f64, y: f64, size: f64, width: f64, color: &str) {
+pub(super) fn write(p: &Pen, text: &str, x: f64, y: f64, size: f64, width: f64, color: &str) {
     p.set_fill_style(css(color));
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
