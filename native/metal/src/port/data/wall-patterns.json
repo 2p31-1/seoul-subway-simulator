@@ -92,7 +92,7 @@
 {"route":"K2","id":"236","dir":0,"wall":"hex","tile":"#5a6396","layers":[{"kind":"pier","width":1.0,"every":4.7,"at":[2.35],"color":"#e2e1dc"},{"kind":"band","from":2.59,"to":2.68,"color":"#7c5a9c","plain":true}]},
 {"route":"K2","id":"238","dir":0,"wall":"upright","tile":"#e6dabf","layers":[{"kind":"band","from":2.59,"to":2.71,"color":"#d98f5f","plain":true}]},
 {"route":"K2","id":"239","dir":0,"wall":"panel","tile":"#d6cfc0"},
-{"route":"K2","id":"240","dir":0,"wall":"square","tile":"#ded4c5","layers":[{"kind":"pier","width":0.8,"every":14.1,"at":[4.7],"color":"#83594a"}]},
+{"route":"K2","id":"240","dir":0,"wall":"square","tile":"#ded4c5","layers":[{"kind":"pier","wall":"brick","width":1.6,"every":14.1,"at":[4.7],"depth":0.28,"ribs":5,"color":"#6a4a3c"}]},
 {"route":"K2","id":"241","dir":0,"wall":"panel","tile":"#e2e0d8","layers":[{"kind":"run","width":0.9,"cove":1.1,"colors":["#d9bcc2","#e2e0d8","#d9bcc2","#e2e0d8","#d3d08e","#e2e0d8","#d3d08e","#e2e0d8","#c9cfc6","#e2e0d8"]}]},
 {"route":"K2","id":"242","dir":0,"wall":"brick","tile":"#e2d7ba","layers":[{"kind":"pier","width":0.8,"every":9.4,"at":[2.35],"color":"#e2d7ba","depth":0.35,"ribs":1}]},
 {"route":"K2","id":"243","dir":0,"wall":"upright","tile":"#b3aaa2","layers":[{"kind":"band","from":0.5,"to":0.9,"color":"#7c7876"},{"kind":"band","from":2.3,"to":2.5,"color":"#7c7876"}]},

@@ -676,6 +676,11 @@
 {"id": "l2w-ej-ad-r", "route": "K2", "station": "을지로입구", "view": "free", "dir": -1, "spot": [-45, 3.4, 2.75], "yaw": -25, "pitch": 12, "tags": ["tunnel", "station", "platform"], "note": "을지로입구 승강장 안전문 위 기운 광고판, 반대 방향"},
 {"id": "l2w-nk-w", "route": "K2", "station": "낙성대", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 45, "pitch": 18, "tags": ["tunnel", "station", "platform"], "note": "낙성대 승강장 둥글게 휜 벽의 연두 조각"},
 {"id": "l2w-sr-d", "route": "K2", "station": "신림", "view": "free", "dir": 1, "spot": [-45, -3.4, 2.75], "yaw": 25, "pitch": 6, "tags": ["tunnel", "station", "platform"], "note": "신림 승강장 회색 안전문"},
-{"id": "l2w-ed-ad", "route": "K2", "station": "이대", "view": "free", "dir": 1, "spot": [-45, 3.4, 2.75], "yaw": -25, "pitch": 12, "tags": ["tunnel", "station", "platform"], "note": "이대 승강장 안전문 위 기운 광고판"}
+{"id": "l2w-ed-ad", "route": "K2", "station": "이대", "view": "free", "dir": 1, "spot": [-45, 3.4, 2.75], "yaw": -25, "pitch": 12, "tags": ["tunnel", "station", "platform"], "note": "이대 승강장 안전문 위 기운 광고판"},
+{"id": "l2w-gd-w", "route": "K2", "station": "교대", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 55, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "교대 승강장 두 색 벽 띠"},
+{"id": "l2w-sg-w", "route": "K2", "station": "신당", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 55, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "신당 승강장 두 색 벽 띠"},
+{"id": "l2w-sa-w", "route": "K2", "station": "사당", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 55, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "사당 승강장 넓은 초록 띠"},
+{"id": "l2w-sin-w", "route": "K2", "station": "신촌", "view": "free", "dir": 1, "spot": [-45, 2.75, 2.75], "yaw": 35, "pitch": 3, "tags": ["tunnel", "station", "platform"], "note": "신촌 승강장 벽돌 붙임기둥"},
+{"id": "l2w-cj-c", "route": "K2", "station": "충정로", "view": "free", "dir": 1, "spot": [-45, -3.6, 2.75], "yaw": -30, "pitch": 0, "tags": ["tunnel", "station", "platform"], "note": "충정로 승강장 기둥 띠와 의자"}
 ]
 }

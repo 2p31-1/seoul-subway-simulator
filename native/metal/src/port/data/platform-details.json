@@ -303,7 +303,7 @@
   {"route":"K2","id":"202","dir":-1,"baseHeight":0.1},
   {"route":"K2","id":"203","dir":-1,"floor":"#8f9090"},
   {"route":"K2","id":"204","dir":1,"post":"square","postColor":"#DCCEB7","base":"#302B2D","baseHeight":0.1,"bench":"#8B6958"},
-  {"route":"K2","id":"205","dir":-1,"postColor":"#9f9186","floor":"#b9b8b4"},
+  {"route":"K2","id":"205","dir":-1,"post":"square","postColor":"#d6c19a","floor":"#b9b8b4"},
   {"route":"K2","id":"206","dir":1,"bench":"#795343"},
   {"route":"K2","id":"207","dir":-1,"bench":"#C3C1BC"},
   {"route":"K2","id":"207","dir":1,"tile":"#cbc3bf"},
