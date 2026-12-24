@@ -564,6 +564,17 @@ mod tests {
         let long = format!(r#"{{"format":"railmarks","version":1,"operators":{{"nine":{{"ko":"{}"}}}}}}"#, "가".repeat(999));
         assert_eq!(Book::read(long.as_bytes()).unwrap().get(Operator::Nine).ko.chars().count(), MOST_LETTERS);
     }
+    /// 문서에 딸린 보기. 지어낸 회사 둘이 들어 있다.
+    #[test]
+    fn the_example_is_a_preset() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../docs/metal-parity/example.railmarks");
+        let book = Book::read(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!([Operator::City, Operator::Rail].map(|o| book.get(o).ko), ["한빛도시철도", "가온철도"]);
+        for (who, slot) in [Operator::City, Operator::Rail].into_iter().flat_map(|o| Slot::ALL.map(|s| (o, s))) {
+            assert!(book.get(who).own(slot).is_some(), "{} {}", who.what(), slot.what());
+        }
+        assert!(book.get(Operator::Nine).ko == Operator::Nine.plain()[0]);
+    }
     #[test]
     fn a_name_takes_its_particle() {
         for (name, said) in [("서울지하철", "서울지하철을"), ("공항철도", "공항철도를"), ("GTX-A", "GTX-A를"), ("노선 7", "노선 7을")] {

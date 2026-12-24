@@ -1,6 +1,6 @@
 //! `--native`: the window of the game that runs without JavaScript, and
 //! its replay off screen.
-use super::{keyboard::Keyboard, mouse::Mouse, screen::Screen};
+use super::{files, keyboard::Keyboard, mouse::Mouse, screen::Screen};
 use crate::{
     audio::Sound,
     host::{pose::Pose, ride_store::RideStore},

@@ -4,7 +4,7 @@
 실행 파일과 자료의 글자를 UTF-8과 UTF-16으로 찾고, gzip으로 묶은 자료는 풀어서 본다.
 출처와 이용 조건을 적은 문서(licenses 폴더와 .md, LICENSE)는 회사 이름을 밝혀야 하므로 뺀다.
 운영사의 이름을 새로 적어야 하면 port/operators.rs를 거친다. 인자 없이 부르면 저장소의 자료를 본다."""
-import gzip, re, sys, zlib
+import re, shutil, subprocess, sys, tempfile, zlib
 from pathlib import Path
 
 NAMES = ['서울교통공사', '서울메트로', '서울도시철도공사', '한국철도공사', '코레일', '인천교통공사', '네오트랜스',
@@ -34,6 +34,12 @@ def exempt(path):
 def contents(path):
     """파일과, 그 안에 묶인 자료."""
     data = path.read_bytes()
+    if data[:4] in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe'):
+        # 배포본처럼 기호를 뗀다. 함수의 이름은 앱에 남지 않는다.
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(shutil.copy(path, folder))
+            subprocess.run(['strip', '-S', '-x', copy], check=True, capture_output=True)
+            data = copy.read_bytes()
     yield '', data
     # 실행 파일에도 gzip이 여럿 들어 있다.
     at = data.find(b'\x1f\x8b\x08')
