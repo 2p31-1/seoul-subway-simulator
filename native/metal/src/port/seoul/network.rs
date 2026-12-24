@@ -964,6 +964,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         // Bokjeong's Bundang platform lies one storey below that of
                         // Line 8, with a single flight between.
                         ("Kd", "K222") if on => -23.,
+                        // The Gimpo line is on the fourth basement at Gimpo Airport and
+                        // passes below Line 5 on the way there (itwiki.kr). At
+                        // Bupyeong-gu Office Line 7 lies under Incheon Line 1, and at
+                        // Seongnam it is 43 m below the street (namu.wiki). The metres
+                        // of the first two are estimates.
+                        ("Km", "G109") if on => -27.,
+                        ("K7", "759") if on => -24.,
+                        ("K7", "761") if on => -43.,
                         // Seoul Station's platform is 51.9 m down (press reports). The
                         // airport line is the lowest of the lines at each of the others.
                         ("Ke", "A01") if on => -53.,
