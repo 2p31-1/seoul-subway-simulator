@@ -4071,7 +4071,11 @@ impl Core {
         } = self;
         let x = side * (edge + 0.29);
         for d in [a, z] {
-            let hall = self.hall.get().filter(|hall| d > hall.a - 0.5 && d < hall.z + 0.5);
+            // The stairs of the exits go on past the end wall of the hall.
+            let hall = self.hall.get().filter(|hall| {
+                let at = hall.track_d(d);
+                at > hall.a - 0.5 && at < hall.z + hall.mouth_run() + 0.5
+            });
             gate_of_tunnel(b, d, hall.map(|hall| hall.y - 0.05));
             let dir = if d == z { -1. } else { 1. };
             let end_width = if side > 0. { gap - edge * 2. } else { -wall - edge };
