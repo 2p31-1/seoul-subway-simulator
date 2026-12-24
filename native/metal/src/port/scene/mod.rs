@@ -30,6 +30,7 @@ pub mod derailment;
 pub mod emergency;
 pub mod floor_mirror;
 pub mod gyeongan;
+pub mod hall_places;
 pub mod gyeongchun_spans;
 pub mod onyang_hood;
 pub mod sindap_bank;

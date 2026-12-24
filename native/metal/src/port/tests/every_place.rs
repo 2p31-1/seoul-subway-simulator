@@ -16,7 +16,9 @@ use seoul_port::course::Course;
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::lines::Network;
 use seoul_port::material::{Material, Param, kind_name, mat, program_key};
+use seoul_port::scene::concourse::station_hall;
 use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::hall_places::{facing, hall_places, spot};
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
@@ -525,6 +527,94 @@ fn a_blocked_way_is_found() {
     assert!(open_ways >= 3, "그냥 걸을 수 있는 길이 {open_ways}곳뿐이다");
     assert!(streets > 0, "거리로 나가는 길을 하나도 보지 못했다");
     assert!(missed.is_empty(), "막았는데 지나간 길: {missed:#?}");
+}
+
+/// 대합실의 걷는 길을 양쪽으로 걷고, 서는 자리에 서 본다. 자리는 역 가운데와 레일에서 잰 값으로 적는다.
+fn walk_halls(db: &Arc<Database>, net: &Arc<Network>, key: &str, dir: f64, wanted: Option<&str>, failed: &mut Vec<String>) {
+    let mut sim = local(db, net, key, dir);
+    let course = sim.course.clone();
+    let c = &*course;
+    for st in &c.stations {
+        if wanted.is_some_and(|w| !w.split(',').any(|w| w == st.stop.name)) {
+            continue;
+        }
+        place(&mut sim, st.d.clamp(0., c.length));
+        let (mut world, mut stage) = open(&sim, net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        let Some(hall) = station_hall(c, st) else { continue };
+        let Some(places) = hall_places(c, st, &hall) else { continue };
+        let name = format!("{key} {dir} {}", st.stop.name);
+        let local = |p: [f64; 2]| format!("[{:.2}, {:.2}]", p[0] - st.d, p[1]);
+        println!("{name}: 바닥 {:.2}, 개찰구 {:.2}, 길 {}, 자리 {}", hall.y, places.gate - st.d, places.ways.len(), places.stands.len());
+        let mut arrive = |world: &mut RailWorld, stage: &mut Stage, from: [f64; 2], to: [f64; 2]| {
+            let (p, q) = (spot(&hall, c, from), spot(&hall, c, to));
+            world.arrive(Arrival { feet: v3(p.x, p.y + 0.1, p.z), yaw: facing(p, q), d: hall.track_d(from[0]), way: None });
+            draw(world, stage, &sim, &noon(), &mut now, 0.);
+            draw(world, stage, &sim, &noon(), &mut now, 0.);
+        };
+        for (i, way) in places.ways.iter().enumerate() {
+            println!("{name} 길 {i}: {}", way.line.iter().map(|&p| local(p)).collect::<Vec<_>>().join(" "));
+            let back: Vec<_> = way.line.iter().rev().copied().collect();
+            for (how, line) in [("나감", &way.line), ("들어옴", &back)] {
+                arrive(&mut world, &mut stage, line[0], line[1]);
+                for leg in line.windows(2) {
+                    let q = spot(&hall, c, leg[1]);
+                    let left = |world: &RailWorld| {
+                        let person = &world.view.flight.person;
+                        (person.eye.x - q.x).hypot(person.eye.z - q.z).max((person.feet - q.y).abs())
+                    };
+                    for _ in 0..30 * 40 {
+                        if left(&world) < 0.25 {
+                            break;
+                        }
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = facing(eye, q);
+                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+                    }
+                    if left(&world) >= 0.25 {
+                        println!("{name} 길 {i} {how}: {} 앞 {:.1} m에서 막힘. {}", local(leg[1]), left(&world), blockers(&world, &stage));
+                        failed.push(format!("{name} 길 {i} {how} {}", local(leg[1])));
+                        break;
+                    }
+                }
+            }
+        }
+        for (i, stand) in places.stands.iter().enumerate() {
+            arrive(&mut world, &mut stage, stand.at, stand.to);
+            for _ in 0..30 {
+                world.step_flight(&sim, 1. / 30., Controls::default());
+            }
+            let p = spot(&hall, c, stand.at);
+            let person = &world.view.flight.person;
+            let off = (person.eye.x - p.x).hypot(person.eye.z - p.z).max((person.feet - p.y).abs());
+            let near = around(&world, &stage, (p.x, p.z), 0.25);
+            println!("{name} 자리 {i} {:?}: {} → {}, 밀림 {off:.2} m{}", stand.deed, local(stand.at), local(stand.to), if near.is_empty() { String::new() } else { format!(", 닿음 {}", near.join(", ")) });
+            if off > 0.2 || !near.is_empty() {
+                failed.push(format!("{name} 자리 {i} {:?} {}", stand.deed, local(stand.at)));
+            }
+        }
+    }
+}
+#[test]
+#[ignore = "역마다 1분쯤 걸린다"]
+fn every_hall_way_is_free() {
+    let wanted = std::env::var("STOPS").ok();
+    every_line(|db, net, key, dir, failed| walk_halls(db, net, key, dir, wanted.as_deref(), failed));
+}
+/// 한 역만 늘 걷는다. 대합실의 물건을 옮기다 길을 막으면 여기서 드러난다.
+#[test]
+fn the_hall_ways_of_bongeunsa_are_free() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let mut failed = vec![];
+    for dir in [1., -1.] {
+        walk_halls(&db, &net, "K9", dir, Some("봉은사"), &mut failed);
+    }
+    assert!(failed.is_empty(), "막힌 길과 자리: {failed:#?}");
 }
 
 /// `x`, `z`에서 `reach` 안에 있어 사람을 막을 수 있는 것. 재질과 닿은 자리(세계 좌표), 발에서 잰 높이를 적는다.

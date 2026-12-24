@@ -1139,6 +1139,24 @@ struct Lane {
     /// Red ends under a dark bent rail on Incheon Line 1.
     turn: bool,
 }
+const GATE_PITCH: f64 = 0.92;
+const GATE_WIDE: f64 = 1.36;
+/// Number of narrow gates, `most` at most, and both ends of the row with the
+/// wide one at the right.
+fn gate_row(left: f64, right: f64, most: f64) -> (f64, [f64; 2]) {
+    let from = left + 1.5;
+    let to = right - 4.6;
+    let lanes = js::min(most, js::max(2., js::floor((to - from - GATE_WIDE) / GATE_PITCH)));
+    let total = lanes * GATE_PITCH + GATE_WIDE;
+    let start = (from + to) / 2. - total / 2.;
+    (lanes, [start, start + total])
+}
+/// Both ends of the fare gates of a hall of Line 9.
+pub(super) fn gate_span(c: &Course, st: &Platform, hall: &Hall) -> [f64; 2] {
+    let (code, id) = (&*c.line.code, &*st.stop.code);
+    let most = paint(code, id).and_then(|p| p.lanes).unwrap_or_else(|| hall_lanes(code, id, exit_count(c, st, &exit_numbers(c, st))));
+    gate_row(hall.left, hall.right, most).1
+}
 /// Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
 /// flaps that stand open. Nobody has to pay, so arms do not block the way.
 /// Returns the ends of the row across the hall.
@@ -1165,13 +1183,9 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
     const BLUE: u32 = 0x4a76b8;
     const BRONZE: u32 = 0x7a6236;
     let &Hall { y, gate: g, left, right, .. } = hall;
-    let pitch = 0.92;
-    let wide = 1.36;
-    let from = left + 1.5;
-    let to = right - 4.6;
-    let lanes = js::min(if azure { 4. } else { most }, js::max(2., js::floor((to - from - wide) / pitch)));
-    let total = lanes * pitch + wide;
-    let x0 = (from + to) / 2. - total / 2.;
+    let pitch = GATE_PITCH;
+    let (lanes, [x0, end]) = gate_row(left, right, if azure { 4. } else { most });
+    let total = end - x0;
     let mut posts: Vec<f64> = js::range(0., lanes + 1.).map(|i| x0 + i * pitch).collect();
     posts.push(x0 + total);
     for (i, &x) in posts.iter().enumerate() {
@@ -1316,7 +1330,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             continue;
         }
         let last = i as f64 == lanes;
-        let gap = if last { wide } else { pitch };
+        let gap = if last { GATE_WIDE } else { pitch };
         if last || !arms {
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
@@ -1713,7 +1727,7 @@ impl Upstairs {
 /// The middle of the aisle beside the openings between `left` and `right`
 /// that is nearest to `lane` of those at least a metre and a half wide, or of
 /// the widest.
-fn free_aisle(left: f64, right: f64, holes: &[[f64; 2]], lane: f64) -> f64 {
+pub(super) fn free_aisle(left: f64, right: f64, holes: &[[f64; 2]], lane: f64) -> f64 {
     let edges: Vec<_> = [left].into_iter().chain(holes.iter().flatten().copied()).chain([right]).collect();
     let gaps: Vec<_> = edges.chunks_exact(2).map(|e| (e[1] - e[0], (e[0] + e[1]) / 2.)).collect();
     let near = |p: &&(f64, f64), q: &&(f64, f64)| js::abs(p.1 - lane).total_cmp(&js::abs(q.1 - lane));
