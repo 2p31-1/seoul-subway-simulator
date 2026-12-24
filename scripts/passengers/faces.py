@@ -254,6 +254,27 @@ class Atlas:
         return Image.composite(out, Image.new('RGB', out.size, plain), share)
 
 
+def layers(ktx):
+    """The size of a picture and the bytes of its levels."""
+    assert ktx[:12] == b'\xabKTX 11\xbb\r\n\x1a\n'
+    head = struct.unpack('<13I', ktx[12:64])
+    at, rows = 64 + head[12], []
+    for _ in range(head[11]):
+        size, = struct.unpack_from('<I', ktx, at)
+        rows.append(ktx[at + 4:at + 4 + size])
+        at += 4 + size
+    return head[6], head[7], rows
+
+
+def opened(ktx):
+    """The same without compression, as RGBA."""
+    with tempfile.TemporaryDirectory() as folder:
+        a, b = Path(folder, 'a.ktx'), Path(folder, 'b.ktx')
+        a.write_bytes(ktx)
+        subprocess.run(['xcrun', 'TextureConverter', '--mode=decompress', '--decompression_format=RGBA8', f'--output={b}', a], check=True, stdout=subprocess.DEVNULL)
+        return b.read_bytes()
+
+
 def picture(name, atlas=None, block=4):
     """Bakes a picture and returns its number."""
     if name in seen:
@@ -270,7 +291,7 @@ def picture(name, atlas=None, block=4):
     if SEE:
         (SEE / f'{n}.rgba').write_bytes(img.tobytes())
         img.save(SEE / f'{n}.png')
-    key = SEE and SEE / f'{sha256(img.tobytes()).hexdigest()}-{block}.ktx'
+    key = SEE and SEE / f'{sha256(img.tobytes()).hexdigest()}-{block}-a.ktx'
     if key and key.exists():
         ktx = key.read_bytes()
     else:
@@ -280,20 +301,20 @@ def picture(name, atlas=None, block=4):
             img.transpose(Image.FLIP_TOP_BOTTOM).save(a)
             # Hair keeps its cover at every size.
             cover = ['--alpha_to_coverage', '--alpha_reference=0.5'] if name.startswith((f'{PACK}/hair', HAIRS)) else []
-            subprocess.run(['xcrun', 'TextureConverter', f'--compression_format=ASTC{block}x{block}', '--compression_quality=Highest', '--compressor=ARM', '--gamma_in=sRGB', '--gamma_out=sRGB', '--srgb_format', *cover, f'--output={b}', a], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(['xcrun', 'TextureConverter', f'--compression_format=ASTC{block}x{block}', '--compression_quality=Highest', '--compressor=ARM', '--alpha_mode=Preserve', '--gamma_in=sRGB', '--gamma_out=sRGB', '--srgb_format', *cover, f'--output={b}', a], check=True, stdout=subprocess.DEVNULL)
             ktx = b.read_bytes()
         if key:
             key.write_bytes(ktx)
-    assert ktx[:12] == b'\xabKTX 11\xbb\r\n\x1a\n'
-    head = struct.unpack('<13I', ktx[12:64])
-    wide, high, levels, skip = head[6], head[7], head[11], head[12]
-    at, rows = 64 + skip, []
-    for i in range(levels):
-        size, = struct.unpack_from('<I', ktx, at)
-        w, h = max(1, wide >> i), max(1, high >> i)
-        assert size == -(-w // block) * -(-h // block) * 16
-        rows.append(ktx[at + 4:at + 4 + size])
-        at += 4 + size
+    wide, high, rows = layers(ktx)
+    levels = len(rows)
+    for i, row in enumerate(rows):
+        assert len(row) == -(-max(1, wide >> i) // block) * -(-max(1, high >> i) // block) * 16
+    # What is clear has to stay so, as far as the smaller sizes.
+    _, _, plain = layers(opened(ktx))
+    clear = img.getchannel('A').tobytes()
+    for i in range(3 if max(img.size) > 600 else 1):
+        a = plain[i][3::4]
+        assert abs(sum(a) / len(a) - sum(clear) / len(clear)) < 12, (name, i, sum(a) / len(a), sum(clear) / len(clear))
     chains.append(struct.pack('<4sBBHH', b'SRP1', block, levels, wide, high) + b''.join(rows))
     return n
 
