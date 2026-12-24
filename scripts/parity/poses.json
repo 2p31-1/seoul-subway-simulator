@@ -1086,8 +1086,6 @@
 {"id":"south-deep-k214","route":"Kd","station":"선정릉","view":"free","spot":[-30.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
 {"id":"south-deep-k220","route":"Kd","station":"대모산입구","view":"free","spot":[-30.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
 {"id":"south-deep-k221","route":"Kd","station":"수서","view":"free","spot":[-30.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
-{"id":"south-gayang-d","route":"K9","station":"가양","view":"free","spot":[-40.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
-{"id":"south-gayang-u","route":"K9","station":"가양","dir":-1,"view":"free","spot":[-40.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
 {"id":"south-airport-market-d","route":"K9","station":"공항시장","view":"free","spot":[-40.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
 {"id":"south-airport-market-u","route":"K9","station":"공항시장","dir":-1,"view":"free","spot":[-40.0,3.6,2.75],"yaw":-12,"tags":["map-south"]},
 {"id":"south-geumjeong-d","route":"K4","station":"금정","offset":500,"view":"free","world":[-2640,190,22420,-2880,15,22200],"fov":60,"time":"11:00","tags":["map-south"]},
@@ -1495,6 +1493,19 @@
 {"id": "map-k6-dongmyo-d", "route": "K6", "dir": 1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 하행"},
 {"id": "map-k6-dongmyo-u", "route": "K6", "dir": -1, "station": "동묘앞", "offset": -250, "view": "front", "time": "12:00", "tags": ["map"], "note": "1호선 밑의 동묘앞 앞, 상행"},
 {"id": "map-k1g-geumcheon-gate-air-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"},
-{"id": "map-k1g-geumcheon-gate-air-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"}
+{"id": "map-k1g-geumcheon-gate-air-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -150, "view": "free", "world": [-7362, 62, 12385, -7384, 17, 12405], "fov": 60, "time": "12:00", "tags": ["map"], "note": "금천구청 남쪽에서 셔틀이 갈라지는 자리를 위에서"},
+{"id": "south-split-k9-gaehwa-d", "route": "K9", "dir": 1, "station": "김포공항", "offset": -900, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 층으로 갈라지는 칸굴, 하행"},
+{"id": "south-split-k9-gaehwa-u", "route": "K9", "dir": -1, "station": "김포공항", "offset": 900, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 층에서 모이는 칸굴, 상행"},
+{"id": "south-split-k9-start-d", "route": "K9", "dir": 1, "station": "개화", "offset": 1520, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "한 상자에서 두 칸으로 갈라지는 자리, 하행"},
+{"id": "south-split-k9-market-d", "route": "K9", "dir": 1, "station": "공항시장", "offset": -352, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 칸이 한 아치로 모이는 자리, 하행"},
+{"id": "south-split-k9-market-u", "route": "K9", "dir": -1, "station": "공항시장", "offset": 320, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "한 아치에서 두 칸으로 갈라지는 자리, 상행"},
+{"id": "south-split-ke-gimpo-d", "route": "Ke", "dir": 1, "station": "김포공항", "offset": 900, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 칸굴, 하행"},
+{"id": "south-split-ke-gimpo-u", "route": "Ke", "dir": -1, "station": "김포공항", "offset": -900, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 칸굴, 상행"},
+{"id": "south-split-k9x-samjeon-u", "route": "K9X", "dir": -1, "station": "삼전", "offset": -200, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "원형굴에서 대피선 앞 상자로, 급행 상행"},
+{"id": "south-wide-ke-geomam-sky", "route": "Ke", "dir": 1, "station": "검암", "offset": 0, "view": "drone", "time": "12:00", "tags": ["map-south"], "note": "네 선로를 덮는 역사 지붕"},
+{"id": "south-wide-ke-geomam-free", "route": "Ke", "dir": 1, "station": "검암", "spot": [-30.0, 3.6, 2.75], "yaw": -12, "view": "free", "time": "12:00", "tags": ["map-south"], "note": "역사 지붕 밑의 통과선"},
+{"id": "south-wide-ke-yeongjong-sky", "route": "Ke", "dir": 1, "station": "영종", "offset": 0, "view": "drone", "time": "12:00", "tags": ["map-south"], "note": "진입로 교각과 통과선"},
+{"id": "south-wide-ke-yeongjong-end-d", "route": "Ke", "dir": 1, "station": "영종", "offset": 70, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "승강장 끝의 기둥과 통과선"},
+{"id": "south-wide-ke-magok-u", "route": "Ke", "dir": -1, "station": "마곡나루", "offset": 1290, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "전차선 기둥과 선로"}
 ]
 }

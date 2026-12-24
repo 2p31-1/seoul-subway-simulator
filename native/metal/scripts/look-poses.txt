@@ -124,8 +124,6 @@ south-wangsimni-d --route Kd --station 왕십리 --offset -60 --time 11:00 --eye
 south-wangsimni-u --route Kd --station 왕십리 --direction -1 --offset 60 --time 11:00 --eye 5235,90,100 --look-at 5212,15,-402 --fov 55 --hide-hud
 south-gaehwa-d --route K9 --station 개화 --offset 60 --time 11:00 --eye -16176,74,-1373 --look-at -16019,14,-1387 --fov 55 --hide-hud
 south-gaehwa-u --route K9 --station 개화 --direction -1 --offset -60 --time 11:00 --eye -16176,74,-1373 --look-at -16019,14,-1387 --fov 55 --hide-hud
-south-gayang-d --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 가양
-south-gayang-u --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 가양 --direction -1
 south-airport-market-d --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 공항시장
 south-airport-market-u --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 공항시장 --direction -1
 # 창가에서 열린 안전문을 본다. 지하 상대식과 섬식, 고가, 덮개가 있는 지상.
