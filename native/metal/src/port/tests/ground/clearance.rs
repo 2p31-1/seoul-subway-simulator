@@ -187,6 +187,8 @@ struct Ride<'a> {
     crossing: Option<[f64; 2]>,
     out: Found,
     runs: Runs,
+    /// What was found, once for each thing, road and 100 m.
+    said: std::collections::HashSet<String>,
 }
 impl<'a> Ride<'a> {
     fn new(c: &'a Arc<Course>) -> Self {
@@ -209,7 +211,7 @@ impl<'a> Ride<'a> {
             cells.extend(at("141").map(|d| [d - 1500., d + 1500.]));
         }
         let special = ["Kj", "Kn", "Kp"].contains(&&*c.line.train.code);
-        Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default() }
+        Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(), said: Default::default() }
     }
     fn junction(&self, d: f64) -> bool {
         self.cells.iter().any(|[a, b]| d >= a - 1. && d <= b + 1.)
@@ -271,8 +273,17 @@ impl<'a> Ride<'a> {
                     // Up to 6 cm is within the accuracy of the swept width on a bend.
                     if depth > 0.06 {
                         self.out.hit = self.out.hit.max(depth);
-                        if std::env::var_os("SHOW").is_some() {
-                            println!("    {from:.0} {:?} {depth:.2} {:.2?}", piece.material, shape[0]);
+                        let st = self.c.before(from);
+                        let place = (from - st.d) / 100.;
+                        if self.said.insert(format!("{:?} {:.0} {} {place:.0}", piece.material, p[0], st.index)) {
+                            println!(
+                                "    {} {:+.0} m, road at {:+.2} m: {:?} reaches in {depth:.2} m, {:.2?}",
+                                st.stop.name,
+                                from - st.d,
+                                p[0],
+                                piece.material,
+                                shape[0]
+                            );
                         }
                         self.runs.note("hit", from, depth, 12.);
                     }
@@ -309,7 +320,7 @@ impl<'a> Ride<'a> {
                 // A road that forks here starts beside a rail which itself runs on.
                 if off > 0.015 && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
                     self.out.step += 1;
-                    if std::env::var_os("SHOW").is_some() {
+                    if self.said.insert(format!("step {a:.0} {:.1}", r[0])) {
                         println!("    {a:.0} rails {old:.3?} -> {r:.3?} of {before:.3?} -> {here:.3?}");
                     }
                     self.runs.note("step", a, off, 0.);
