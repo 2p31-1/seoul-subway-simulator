@@ -35,6 +35,10 @@
 | 46 | 대합실 천장에 피난 표지등, 제연경계벽, 환기구, 감시카메라, 안내판을 달고 기둥 간격을 7 m에서 5.2 m로 줄임 | `port/scene/stations/hall_fittings.rs`, `port/scene/concourse.rs`의 `build_hall`, `columns` | `src/scene/concourse.ts` |
 | 46 | 미아사거리 바닥 무늬, 창동 창벽, 동대문 기둥의 1호선 안내판, 원당 대화 방면 행선판과 코레일 구간 행선판의 파랑을 사진에 맞춤 | `port/scene/stations/line_floors.rs`, `platform_form.rs`, `line_sheds.rs`, `hall_fittings.rs`, `line34_boards.rs` | `src/scene/stations/line-floors.ts`, `platform-form.ts`, `line-sheds.ts`, `line34-boards.ts` |
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
+| 46 | 승객과 보행자의 몸을 뼈 23개로 움직이고, 사람마다 체형·옷·머리·가방·버릇이 다르게 함. 발은 디딘 자리에 머묾([설명](metal-parity/passengers.md)) | `port/scene/passengers/`, `passengers.rs`, `street_walkers.rs` | `src/scene/passengers.ts`, `src/scene/street-walkers.ts` |
+| 46 | 살갗, 눈, 머리카락, 옷감과 옷 주름을 그리는 셰이더 | `render/web/shaders/rider.rs` | `src/scene/passengers.ts` |
+| 46 | 32 m 안의 승객과 보행자에 그림이 있는 얼굴과 머리 여덟([자료](metal-parity/passengers.md#얼굴-자료)) | `port/scene/passengers/faces.rs`, `portrait.rs`, `scripts/passengers/faces.py` | `src/scene/passengers.ts` |
+| 46 | 휴대전화를 쥔 손, 옆 사람과 이야기하는 승객, 무릎에 올린 배낭 | `port/scene/passengers/hand.rs`, `act.rs`, `passengers.rs`의 `in_talk` | `src/scene/passengers.ts` |
 | 46 | 지하철 위 거리에도 정류장·신호등·가로등을 세운 뒤로 출구 다섯 곳(합정 2, 천호 10, 숭실대입구 1, 노량진 8)이 막힌 것을 고침. 정류장 유리와 신호등 기둥이 출구 앞을 비켜 서고, 바닥의 가로등 불빛에는 부딪히지 않으며, 땅보다 높은 보도에서는 보도 위에 섬. 출구가 보도보다 낮게 앉은 곳(경복궁 4, 남태령 3)도 보도에서 들어감. 웹판도 앞의 다섯 곳이 막힘 | `port/scene/seoul_roads.rs`, `street_signals.rs`, `solids.rs`, `flight.rs`, `passages.rs` | `src/scene/seoul-roads.ts`, `street-signals.ts`, `solids.ts`, `flight.ts`, `passages.ts` |
 | 46 | 경의중앙선·경춘선 대합실을 역마다 다르게 하고 안내판·전광판·개찰구를 사진에 맞춤. 상봉은 경춘선 승강장에서도 같은 대합실로 이어짐 | `port/scene/stations/rail_halls.rs`, `port/data/concourse.json`, `hall_plans.json` | `src/scene/concourse.ts` |
 | 46 | 양평·원덕 바닥과 덕소 기둥 띠를 사진에 맞춤 | `port/scene/station_survey.rs`의 `FLOORS`, `open_station.rs`, `stations/line_floors.rs` | `src/scene/station-survey.ts` |
@@ -75,6 +79,10 @@
 | 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
 | 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
 | 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
+| 47 | 구로역 양쪽 목에 건넘선 열 개와 시셔스를 넣음. 6·7번과 기지선이 옆 선로와 겹치던 자리는 한 벌만 그림 | `port/scene/guro_links.rs`, `guro_junction.rs`, `guro_yard.rs` | `src/scene/guro-junction.ts`, `src/scene/guro-yard.ts` |
+| 47 | 수도권 차량기지 스무 곳에 열차를 세우고 검수고를 지음. 시각에 따라 수가 다름 | `port/scene/depots/`, `seoul_land.rs`의 `siding_level`, `world/ground.rs` | `src/scene/seoul-land.ts` |
+| 47 | 경의·중앙선 용산역의 옆 선로 열두 줄과 승강장 다섯을 지도 자리로 옮겨 역 밖의 선로와 이음 | `port/scene/open_station.rs`의 `YONGSAN_ROADS` | `src/scene/openStation.ts` |
+| 47 | 영등포역 양쪽 목의 5~9번 선로를 지도 자리로 옮기고, 남쪽 측선 네 선과 막다른 선로의 차막이를 넣음 | `port/scene/yeongdeungpo_tracks.rs`, `yeongdeungpo_tracks.txt`, `yeongdeungpo.rs`, `wayside.rs` | `src/scene/yeongdeungpo.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

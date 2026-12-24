@@ -47,7 +47,7 @@ python3 scripts/parity/residual.py outputs/parity/<run> --web-before outputs/par
 | `yaw`, `pitch` | 기본 시선에서의 회전(°). 오른쪽과 위가 양수. 드론의 `yaw`는 열차를 도는 각도 |
 | `fov` | 세로 화각(°). 생략하면 시점 기본값 |
 | `orbit` | 드론의 `radius`, `height`(m) |
-| `spot` | 자유 시점을 열차 기준으로 놓는다. `[전방, 우측, 레일면 위]`(m) |
+| `spot` | 자유 시점을 열차 가운데 기준으로 놓는다. `[전방, 우측, 레일면 위]`(m). 앞면은 편성 길이의 절반보다 앞이다 |
 | `world` | 자유 시점을 월드 좌표로 놓는다. 눈과 표적 `[x,y,z,x,y,z]`(m). 기존 Metal `--eye`·`--look-at` 장면을 그대로 옮길 때 쓴다 |
 | `time`, `date`, `weather` | 시각, 날짜(해 뜨고 지는 시각에 영향), `clear` `cloudy` `rain` `snow` `fog` |
 | `speed`, `notch`, `doors`, `headlight`, `foglight` | 속도(km/h), 노치(-9~5), 문 열림, 등화 |

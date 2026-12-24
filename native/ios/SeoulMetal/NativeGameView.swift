@@ -24,6 +24,9 @@ final class NativeGameView: UIView {
         var faults = 0
         var link: String?
         var links = 0
+        /// `picture` or `preset` to choose one, or a file to hand on.
+        var file: String?
+        var files = 0
         /// What the engine knows about its sound, in the debug mode.
         var sound: String?
     }
@@ -43,6 +46,8 @@ final class NativeGameView: UIView {
     var onState: ((State) -> Void)?
     /// The player asks for a web page or a text of the bundle.
     var onLink: ((String) -> Void)?
+    /// The player wants to choose a file, or to hand one on.
+    var onFile: ((String) -> Void)?
     /// A scene did not open, with what the engine knows about it.
     var onFault: ((String) -> Void)?
     private(set) var state = State()
@@ -178,6 +183,7 @@ final class NativeGameView: UIView {
         // part of the old one in its right proportions.
         layer.contentsGravity = .resizeAspectFill
         app = text.withCString { seoul_metal_app_create(Unmanaged.passUnretained(layer).toOpaque(), $0) }
+        giveWaiting()
         if app == nil {
             state.error = "화면을 만들지 못했습니다."
             onState?(state)
@@ -250,6 +256,20 @@ final class NativeGameView: UIView {
         return buffer.withUnsafeBytes { Data($0.prefix(length)) }
     }
 
+    /// Files for an engine which has not started yet.
+    private var waiting: [(URL, Bool)] = []
+    /// A copy of a file: `asked` for by the engine, or sent to the app.
+    func give(_ file: URL, asked: Bool) {
+        guard app != nil else { return waiting.append((file, asked)) }
+        file.path.withCString { seoul_metal_app_file(app, $0, asked) }
+    }
+    private func giveWaiting() {
+        guard app != nil, !waiting.isEmpty else { return }
+        let files = waiting
+        waiting = []
+        files.forEach { give($0.0, asked: $0.1) }
+    }
+
     /// State and timings as the engine reports them.
     func report() -> String {
         String(data: json { seoul_metal_app_state_json(app, $0, $1) }, encoding: .utf8) ?? "{}"
@@ -261,6 +281,7 @@ final class NativeGameView: UIView {
         let before = state
         state = report.state
         if before.links != state.links, let link = state.link { onLink?(link) }
+        if before.files != state.files, let file = state.file { onFile?(file) }
         if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
         if before.field != state.field { keyboard.show(state.field) }
         if before.sound != state.sound { tell() }

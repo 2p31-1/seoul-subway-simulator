@@ -21,3 +21,6 @@ outputs/
 .DS_Store
 Thumbs.db
 .codegraph/
+# 이름과 마크 프리셋은 가상 회사로 만든 보기만 둔다.
+*.railmarks
+!native/metal/scripts/example.railmarks

@@ -5,6 +5,7 @@ use super::passenger_art::{WHITE as PALE, label, rect};
 use super::tgis::cab_time as time;
 use crate::canvas::{Ink, Pen, css, rgba};
 use crate::js;
+use crate::operators::{self, Operator};
 use crate::seoul::brake_blend::BrakeBlend;
 use crate::seoul::changeover::{ChangeoverState, Notice, Power, Signal};
 use crate::seoul::dispatch::CabDisplay;
@@ -283,7 +284,7 @@ pub fn traffic_display(p: &Pen, code: &str, d: &CabDisplay) {
     rect(p, 0., 0., 896., 53., css("#15254a"), 0.);
     within(p, "열차위치정보", 139., 28., 26., WHITE, 226.);
     plain(p, time(d.now), 448., 28., 35., GOLD);
-    plain(p, "서울교통공사", 764., 28., 23., PALE);
+    plain(p, operators::ko(Operator::City), 764., 28., 23., PALE);
     rect(p, 0., 54., 896., 43., css("#324b8a"), 0.);
     rect(p, 12., 59., 125., 33., css("#b63866"), 11.);
     plain(p, &d.number, 75., 77., 23., PALE);

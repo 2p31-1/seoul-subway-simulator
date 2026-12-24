@@ -21,6 +21,7 @@ use super::stations::town::named_row;
 use super::street_finish::Streets;
 use super::stations::hall_stands::plain_halls;
 use super::subway_entrances::{clear_entrances, has_entrance, subway_entrances};
+use super::town::{self, Town};
 use crate::course::Course;
 use crate::js;
 use crate::material::Surfaces;
@@ -108,6 +109,8 @@ pub struct City {
     pub background: Background,
     pub park: Parking,
     fitted: HashMap<Key, OnceLock<Fitted>>,
+    /// Quarters the records leave empty.
+    town: Town,
 }
 impl City {
     pub fn new(
@@ -115,7 +118,10 @@ impl City {
         blocks: Arc<Blocks>, background: Background, park: Parking,
     ) -> Self {
         let fitted = blocks.tiles.keys().map(|k| (*k, OnceLock::new())).collect();
-        Self { course, kit, land, clearance, roads, blocks, background, park, fitted }
+        Self { course, kit, land, clearance, roads, blocks, background, park, fitted, town: Town::default() }
+    }
+    pub fn with_town(self, town: Town) -> Self {
+        Self { town, ..self }
     }
     /// A record with its outline cut back from the roads.
     fn footprint(&self, k: Key, i: usize) -> Cow<'_, SeoulBlock> {
@@ -137,6 +143,10 @@ impl City {
                     if inside_building(row, x, z) && inside_building(&self.footprint((i, j), n), x, z) {
                         top = js::max(top, self.land.ground(row.x, row.z) + seoul_roof_height(row, x, z));
                     }
+                }
+                let town = self.town.plot((i, j));
+                for row in town.iter().flat_map(|t| &t.homes).map(|h| &h.row).filter(|r| inside_building(r, x, z)) {
+                    top = js::max(top, self.land.ground(row.x, row.z) + row.h);
                 }
             }
         }
@@ -168,6 +178,9 @@ impl City {
                 b.building(&self.footprint(k, i), datum, mode, Some(land), low);
                 b.courtyard(row, land, floor);
             }
+        }
+        if let Some(plot) = self.town.plot(k) {
+            town::draw(&mut b, &plot, land, floor, mode, self.park);
         }
         subway_entrances(&b.batch, land, k);
         street_lifts(&b.batch, land, k);
@@ -232,6 +245,15 @@ impl City {
                     self.blocks.skyline.get(&k).into_iter().flatten().for_each(|n| place(*n as usize));
                 } else {
                     (0..rows.len()).for_each(place);
+                    // The same limits as for the buildings of the records.
+                    let town = self.town.plot(k);
+                    for row in town.iter().flat_map(|t| &t.homes).map(|h| &h.row) {
+                        let small = row.w * row.l < if range > 8 { 530. } else { 240. };
+                        if row.h < 14. && range > 5 && small || row.h < 32. && i * i + j * j > 144 {
+                            continue;
+                        }
+                        b.building(row, land.ground(row.x, row.z), mode, None, NO);
+                    }
                 }
             }
         }
@@ -395,7 +417,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k))
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k) || city.town.has(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {
