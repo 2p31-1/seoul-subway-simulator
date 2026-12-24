@@ -1239,7 +1239,7 @@ impl Side<'_> {
                     b.sweep(key, lo, hi, &[P(x(u), f + 0.004), P(x(u + 0.6), f + 0.004)], shade(dark, 4.), 0.6, 3.2);
                 }
                 let (lo, hi) = self.line.run(-bank + 15., bank - 15.);
-                b.sweep(Mat::RIBS, lo, hi, &[P(x(2.45), f + 0.009), P(x(2.75), f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, lo, hi, &[P(x(2.45), f + 0.009), P(x(2.75), f + 0.009)], 0xf6ecdc, 0.3, 3.2);
             }
         }
         // A ribbed line passes the stairs on the side of the doors (Choji: Commons,
@@ -1247,7 +1247,7 @@ impl Side<'_> {
         if let Some(lane) = plan.lane {
             for k in [-1., 1.] {
                 let (lo, hi) = self.line.run(k * (bank - 13.7), k * (bank + 14.4));
-                b.sweep(Mat::RIBS, lo, hi, &[P(x(lane - 0.15), f + 0.009), P(x(lane + 0.15), f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, lo, hi, &[P(x(lane - 0.15), f + 0.009), P(x(lane + 0.15), f + 0.009)], 0xf6ecdc, 0.3, 3.2);
             }
         }
         // Tactile lines before the first treads.

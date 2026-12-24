@@ -998,6 +998,9 @@
 {"id": "people-zoom", "route": "K2", "station": "강남", "view": "passenger", "pitch": 2, "fov": 25, "time": "08:10", "tags": ["people"], "note": "얼굴 가까이"},
 {"id": "people-k7", "route": "K7", "station": "728", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people"], "note": "다른 노선의 같은 자리"},
 {"id": "people-kc", "route": "Kc", "station": "상봉", "view": "passenger", "pitch": -4, "time": "08:10", "tags": ["people"], "note": "다른 노선의 같은 자리"},
-{"id": "people-plat", "route": "K2", "station": "강남", "view": "free", "spot": [10, 6, 2.4], "yaw": -20, "time": "08:10", "doors": true, "tags": ["people"], "note": "승강장에서 타고 내리는 사람"}
+{"id": "people-plat", "route": "K2", "station": "강남", "view": "free", "spot": [10, 6, 2.4], "yaw": -20, "time": "08:10", "doors": true, "tags": ["people"], "note": "승강장에서 타고 내리는 사람"},
+{"id": "sn-st-kj-u113", "route": "Kj", "dir": 1, "station": "경전철의정부", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"},
+{"id": "sn-st-kj-u119", "route": "Kj", "dir": 1, "station": "새말", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"},
+{"id": "sn-st-kj-u123", "route": "Kj", "dir": 1, "station": "어룡", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"}
 ]
 }

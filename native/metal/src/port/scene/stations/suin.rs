@@ -226,7 +226,7 @@ pub fn suin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for p in aprons {
             let (outer, s) = if p.left + p.right < lo + hi { (p.left, 1.) } else { (p.right, -1.) };
             let x = outer + s * 0.42;
-            b.sweep(Mat::RIBS, a, z, &[P(x + s * 0.3, f + 0.012), P(x + s * 0.6, f + 0.012)], 0xfbd484, 0.29, 3.2);
+            b.sweep(Mat::RIBS, a, z, &[P(x + s * 0.3, f + 0.012), P(x + s * 0.6, f + 0.012)], 0xf6ecdc, 0.29, 3.2);
             for h in [0.34, 0.72, 1.12] {
                 let rail = [P(x, f + h - 0.022), P(x - s * 0.03, f + h), P(x, f + h + 0.022), P(x + s * 0.03, f + h), P(x, f + h - 0.022)];
                 b.sweep(Mat::STEEL, a + 0.4, z - 0.4, &rail, 0xa9aeb0, 1., 3.2);

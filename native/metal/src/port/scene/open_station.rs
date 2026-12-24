@@ -2696,10 +2696,16 @@ fn glass_well(b: &Batch, d: f64, x: f64, f: f64, labels: &Signs, roof: f64, out:
     }
     b.pipe(Mat::CHROME, d - 7.25, d + 7., inner, f + 1.05, 0.045, 0xdfe2e3);
     b.rod(Mat::CHROME, b.coord(d + 7., inner, f + 1.05), b.coord(d + 7., wall, f + 1.05), 0.09, 0xdfe2e3, 0.);
-    // Handrails run down both sides of the flight.
-    for q in [inner + out * 0.1, wall - out * 0.1] {
-        b.rod(Mat::CHROME, b.coord(d - 7., q, f + 0.86), b.coord(d - 1.25, q, f - 1.95), 0.05, 0xd3d7d8, 0.);
+    // The thick rail turns back at the head of the flight and runs down it
+    // (29349, 29355); the wall has a thin one.
+    let bend = [(-7.25, 0., 1.05), (-7.36, 0.05, 1.05), (-7.4, 0.14, 1.04), (-7.34, 0.23, 1.02), (-7.2, 0.27, 0.96), (-1.25, 0.27, -1.95)];
+    for w in bend.windows(2) {
+        let [p, q] = [w[0], w[1]].map(|(u, o, h)| b.coord(d + u, inner + out * o, f + h));
+        b.rod(Mat::CHROME, p, q, 0.09, 0xdfe2e3, 0.);
     }
+    b.box_(Mat::STEEL, d - 7.2, inner + out * 0.27, f + 0.47, 0.09, 0.94, 0.03, 0x9a7d66);
+    let thin = wall - out * 0.1;
+    b.rod(Mat::CHROME, b.coord(d - 7., thin, f + 0.86), b.coord(d - 1.25, thin, f - 1.95), 0.05, 0xd3d7d8, 0.);
     for o in [-0.8, 0.8] {
         b.box_(Mat::STEEL, d - 7.15, x + o, (roof + f + 2.39) / 2., 0.047, roof - f - 2.39, 0.044, 0x34383c);
     }

@@ -1006,7 +1006,7 @@ pub fn platform_form(route: &str, id: &str) -> Option<Form> {
 }
 
 /// Tint for the yellow tactile paving, the median of 55 platform photographs.
-pub const AGED_YELLOW: Color = rgb(0.86, 0.72, 2.4);
+pub const AGED_YELLOW: Color = rgb(0.84, 0.8, 0.82);
 
 impl Floor {
     /// Kinds with a map of their own. Marble, speckle and grid share those

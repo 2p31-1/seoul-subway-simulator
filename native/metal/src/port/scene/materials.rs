@@ -115,8 +115,10 @@ fn dangsan_floor(c: &Pen, w: f64, h: f64) {
         }
     }
 }
+/// Ochre, not lemon: in platform photographs of 19 lines the blue of these
+/// blocks is about half their red and the green four fifths.
 fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
-    c.set_fill_style(css("#f0ad26"));
+    c.set_fill_style(css("#d9b069"));
     c.fill_rect(0., 0., w, h);
     let rng = random(4771.);
     for _ in 0..7000 {
@@ -124,7 +126,7 @@ fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
         let (x, y) = (rng.next() * w, rng.next() * h);
         c.fill_rect(x, y, 1.5, 1.5);
     }
-    c.set_stroke_style(css("#a67316"));
+    c.set_stroke_style(css("#95774a"));
     c.set_line_width(3.);
     c.stroke_rect(0., 0., w, h);
     let (across, down) = if bump { (5, 5) } else { (4, 1) };
@@ -138,11 +140,11 @@ fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
             } else {
                 c.round_rect(x - 10., 9., 20., h - 18., 6.);
             }
-            c.set_shadow(0., 4., 3., css("#693d02"));
-            c.set_fill_style(css("#ffcb41"));
+            c.set_shadow(0., 4., 3., css("#66502a"));
+            c.set_fill_style(css("#ecc67c"));
             c.fill();
-            c.set_shadow(0., 0., 0., css("#693d02"));
-            c.set_stroke_style(css("#ffc33e"));
+            c.set_shadow(0., 0., 0., css("#66502a"));
+            c.set_stroke_style(css("#e6bf74"));
             c.set_line_width(1.);
             c.stroke();
         }

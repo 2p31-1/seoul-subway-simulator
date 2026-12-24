@@ -645,7 +645,7 @@ pub fn wall_light(route: &str, top: f64) -> [(f64, f64); 5] {
 }
 
 /// Multiplies the yellow tactile sheets. Matched to platform photographs by eye.
-pub const TACTILE_TINT: u32 = 0xf0cc9c;
+pub const TACTILE_TINT: u32 = 0xf6ecdc;
 const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
 // The joints are twice as wide here as the 3 mm of the photographs (26802,
