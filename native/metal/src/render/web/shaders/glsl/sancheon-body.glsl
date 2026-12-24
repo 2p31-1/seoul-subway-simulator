@@ -188,7 +188,7 @@
     // 운전실 안벽: 창보다 조금 크게 비우고, 창틀 둘레와 천장은 어두운 판이다.
     float d=place.z+11.35;
     if(place.y<1.74||d<2.2&&place.y<2.14||min(windscreen(place,d),cabWindow(place,d))<.018)discard;
-    paint=mix(vec3(.300,.315,.322),vec3(.060,.066,.072),smoothstep(2.42,2.45,place.y));
+    paint=mix(vec3(.300,.315,.322),vec3(.130,.138,.146),smoothstep(2.42,2.45,place.y));
     paint*=1.-.4*seam(abs(d-3.62),.003);
     cabinLit=1.;supply=innerLamps.y;
   }else if(part>47.5&&part<49.5){
@@ -213,7 +213,9 @@
     cabinLit=1.;
     if(part>7.5){
       // 기운 등받이와 방석을 한 식으로 두른다.
-      vec2 q=vec2(place.x,place.y+place.z);
+      // 옆을 보는 면은 z와 y로 펴서 무늬가 늘어지지 않게 한다.
+      vec3 lie=normalize(cross(dFdx(place),dFdy(place)));
+      vec2 q=abs(lie.x)>.72?place.zy:vec2(place.x,place.y+place.z);
       if(part<8.5){
         // 앉은 자리의 털이 누워 희끗하고, 그 위에 가는 점이 흩어져 있다.
         paint=mix(paint*.86,paint*1.22+vec3(.012,.008,.006),smoothstep(.42,.85,cloud(q*5.5)));
@@ -222,7 +224,7 @@
         vec2 cell=floor(g);
         vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
         // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
-        float px=max(length(fwidth(q))*.7,.0001),away=length(fract(g)-.5-at)*.026;
+        float px=clamp(length(fwidth(q))*.7,.0001,.02),away=length(fract(g)-.5-at)*.026;
         float ink=clamp((.0022-away)/px+.5,0.,1.)*min(1.,.0044/px);
         paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
       }else{
@@ -247,7 +249,7 @@
   if(cabinLit>0.){
     totalEmissiveRadiance=paint*vPart.z/32.*cabinLit*supply;
     // 등을 끄면 창으로 든 바깥 빛만 받는다.
-    diffuseColor.rgb*=mix(part>5.5&&part<7.5?.08:.6,.25,supply);
+    diffuseColor.rgb*=mix(part>5.5&&part<7.5?.08:part>4.5&&part<5.5||part>44.5&&part<45.5?1.:.6,.25,supply);
   }
   // 등: 2 전조등, 3 후미등, 4 옆의 표지등
   if(part>1.5&&part<4.5){

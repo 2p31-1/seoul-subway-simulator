@@ -97,9 +97,9 @@ const LOOK: Look = Look {
     print: mat("sancheon print"),
     number: "16",
     seats: "14D → 1A",
-    cloth: [rgb(0x6c4680), rgb(0x6b666c)],
+    cloth: [rgb(0x74608a), rgb(0x6b666c)],
     weave: [8., 8.],
-    trim: [rgb(0x6c4680), rgb(0xd9b98c)],
+    trim: [rgb(0x74608a), rgb(0xd9b98c)],
     rest: rgb(0xd6d5d0),
     wall: rgb(0xcfcbc2),
     carpet: rgb(0x55595a),
@@ -320,7 +320,7 @@ pub fn power_near(look: &Look) -> Shapes {
     lamps(&m);
     cab(&m);
     // 운전실의 안벽. 유리 자리는 셰이더가 비운다.
-    shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.55], 0.07, true);
+    shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.07, true);
     let y = curve(&TOP, 3.80);
     m.box_(finish(0.7, 0., 0.17, 5.), rgb(0x2b2e31), [0., y - 0.25, TIP + 3.80], [0.32, 0.07, 0.46]);
     roof_gear(&m);
@@ -373,8 +373,15 @@ fn crew_door(m: &CoachMesh, s: f64) {
 }
 /// 겉면 위의 글자. 읽는 방향이 차의 어느 쪽에서도 바르다.
 fn label(m: &CoachMesh, rect: Rect, at: Surface, s: f64, z: f64, y: f64, w: f64, h: f64) {
-    let p = |u: f64, v: f64| at(z - s * u * w / 2., y + v * h / 2.);
-    m.card(finish(0.4, 0., 0., 0.), rect, p(-1., 1.), p(1., 1.), p(1., -1.), p(-1., -1.));
+    // 굽은 면에 파묻히지 않게 여덟 칸으로 나누어 붙인다.
+    let p = |i: usize, j: usize| at(z - s * (i as f64 / 4. - 0.5) * w, y + (0.5 - j as f64 / 2.) * h);
+    let [left, top, wide, tall] = rect;
+    for j in 0..2 {
+        for i in 0..4 {
+            let cell = [left + wide * i as f64 / 4., top + tall * j as f64 / 2., wide / 4., tall / 2.];
+            m.card(finish(0.4, 0., 0., 0.), cell, p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1));
+        }
+    }
 }
 fn lamps(m: &CoachMesh) {
     // 유리 안쪽의 은빛 그릇. 앞유리에 닿지 않게 등의 높이까지만 있다.
@@ -525,9 +532,11 @@ fn cab(m: &CoachMesh) {
     cab_wall(m, dim, pale, [CAB_FLOOR, 2.44], [2.6, 5.55]);
     cab_wall(m, dim, rgb(0x3b3e42), [2.44, 3.20], [4.92, 5.55]);
     cab_wall(m, dim, rgb(0x33363a), [2.44, 2.72], [3.02, 3.56]);
-    m.box_(indoor(0.2), rgb(0xa9abaa), [0., 3.60, z(5.12)], [1.9, 0.03, 0.86]);
-    m.box_(indoor(1.4), rgb(0xfff2dc), [0., 3.578, z(5.12)], [0.50, 0.02, 0.12]);
-    let wall: Vec<UV> = [(-1.33, CAB_FLOOR), (1.33, CAB_FLOOR), (1.33, 2.7), (1.17, 3.35), (0.93, 3.62), (-0.93, 3.62), (-1.17, 3.35), (-1.33, 2.7)].map(|(x, y)| [x, y]).to_vec();
+    let lamp = curve(&TOP, 4.95) - 0.11;
+    m.housing(indoor(0.2), rgb(0xa9abaa), [0., lamp, z(5.10)], [0.62, 0.05, 0.20], 0.02, 'x', 2.);
+    m.box_(indoor(1.4), rgb(0xfff2dc), [0., lamp - 0.028, z(5.10)], [0.50, 0.012, 0.12]);
+    let half = |s: f64| half_ring(5.55, s, 0.05, 12).iter().map(|p| [p[0], p[1]]).collect::<Vec<UV>>();
+    let wall: Vec<UV> = half(1.).into_iter().chain(half(-1.).into_iter().rev()).collect();
     m.fill(dim, rgb(0x8b8f91), &flat_at(z(5.55)), &wall);
     // 뒷벽 가운데의 기기실 문과 양옆의 차단기 함, 소화기
     let door = |x: f64, y: f64| [x, y, z(5.53)];
@@ -622,7 +631,7 @@ fn cab(m: &CoachMesh) {
 fn driver() -> Shapes {
     let m = mesh();
     m.surface.set(Some(cab_finish));
-    passenger(&m, [0., CAB_FLOOR + 0.04, TIP + 4.02], -1., rgb(0x1f2a44), rgb(0x1c1917));
+    super::parts::driver(&m, [0., CAB_FLOOR + 0.04, TIP + 4.02], -1., rgb(0x1f2a44), rgb(0x1c1917));
     Shapes::pack(m, mesh(), mesh())
 }
 fn crew_seat(m: &CoachMesh, [x, y, z]: V) {
@@ -956,6 +965,12 @@ fn strip(m: &CoachMesh, f: Finish, c: f64, a: UV, b: UV, [z0, z1]: UV) {
         m.quad(f, c, [s * a[0], a[1], z0], [s * a[0], a[1], z1], [s * b[0], b[1], z1], [s * b[0], b[1], z0], None, None, None);
     }
 }
+/// 폭을 따라 밝기가 고르게 바뀌는 띠. `[p, q]`는 두 변의 밝기 비율이다.
+fn fade(m: &CoachMesh, f: Finish, c: f64, a: UV, b: UV, [p, q]: UV, [z0, z1]: UV) {
+    for s in SIDES {
+        m.quad(f, c, [s * a[0], a[1], z0], [s * a[0], a[1], z1], [s * b[0], b[1], z1], [s * b[0], b[1], z0], None, None, Some(&[p, p, q, q]));
+    }
+}
 fn chain(m: &CoachMesh, f: Finish, c: f64, points: &[UV], z: UV) {
     points.windows(2).for_each(|p| strip(m, f, c, p[0], p[1], z));
 }
@@ -966,7 +981,7 @@ fn saloon(m: &CoachMesh, kind: Kind, look: &Look) {
     let start = -stop + 0.03;
     for s in SIDES {
         let lining = finish(0.6, 0.02, 0.50, 50. + 2. * kind.style());
-        m.sheet(lining, wall, &side_at(s * WALL), start, 0.72, stop - 0.02, 2.72, None);
+        m.sheet(lining, wall, &side_at(s * WALL), start, FLOOR - 0.07, stop - 0.02, 2.72, None);
         // 창틀의 안쪽 깊이와 굽은 턱
         for (i, [a, b]) in kind.bays().into_iter().enumerate() {
             let (z, w) = ((a + b) / 2., b - a);
@@ -1034,8 +1049,8 @@ fn racks(m: &CoachMesh, zs: UV, wall: f64) {
     let white = rgb(0xe3e5e4);
     chain(m, indoor(1.15), white, &[[0.92, 3.26], [0.84, 3.258]], zs);
     chain(m, indoor(1.15), white, &[[0.66, 3.274], [0.44, 3.275], [0.42, 3.225]], zs);
-    chain(m, indoor(0.95), white, &[[0.42, 3.225], [0.22, 3.225]], zs);
-    chain(m, indoor(0.82), white, &[[0.22, 3.225], [0., 3.225]], zs);
+    fade(m, indoor(1.15), white, [0.42, 3.225], [0.21, 3.225], [0.92, 0.74], zs);
+    fade(m, indoor(1.15), white, [0.21, 3.225], [0., 3.225], [0.74, 0.68], zs);
     // 천장 가운데 판의 이음과 바람 나오는 틈
     let n = ((zs[1] - zs[0]) / 1.78) as usize;
     for k in 0..=n {
@@ -1105,8 +1120,9 @@ fn bins(m: &CoachMesh, zs: UV) {
     chain(m, lit, rgb(0xe4e1da), &[[1.00, 2.800], [0.945, 2.825], [0.895, 2.88], [0.87, 2.95], [0.865, 3.03], [0.88, 3.11], [0.92, 3.18], [0.93, 3.21]], zs);
     chain(m, lit, rgb(0xd6d3cc), &[[0.93, 3.21], [0.815, 3.246]], zs);
     cove(m, zs, rgb(0xfff3dc), 3.2);
-    chain(m, indoor(1.10), rgb(0xcfccc5), &[[0.735, 3.260], [0.50, 3.272]], zs);
-    chain(m, indoor(0.82), rgb(0xcfccc5), &[[0.50, 3.272], [0.24, 3.278], [0., 3.280]], zs);
+    let ceiling = rgb(0xcfccc5);
+    fade(m, indoor(1.15), ceiling, [0.735, 3.260], [0.45, 3.273], [1., 0.76], zs);
+    fade(m, indoor(1.15), ceiling, [0.45, 3.273], [0., 3.280], [0.76, 0.64], zs);
     reading(m, zs, |_| [1.19, 2.789, 0.], rgb(0x6d6664), rgb(0xffe8c4));
     let n = ((zs[1] - zs[0]) / 0.98) as usize;
     for k in 0..=n {
@@ -1133,8 +1149,9 @@ fn shelves(m: &CoachMesh, zs: UV) {
     chain(m, indoor(0.36), rgb(0xb7a68b), &[[0.868, 2.995], [1.30, 2.90]], zs);
     chain(m, lit, tan, &[[1.31, 2.90], [1.30, 3.00], [1.16, 3.16], [0.96, 3.225], [0.815, 3.246]], zs);
     cove(m, zs, rgb(0xffd9a0), 3.0);
-    chain(m, indoor(1.05), rgb(0xd6c09c), &[[0.735, 3.260], [0.50, 3.272]], zs);
-    chain(m, indoor(0.78), rgb(0xd0b996), &[[0.50, 3.272], [0.24, 3.278], [0., 3.280]], zs);
+    let ceiling = rgb(0xd6c09c);
+    fade(m, indoor(1.10), ceiling, [0.735, 3.260], [0.45, 3.273], [1., 0.74], zs);
+    fade(m, indoor(1.10), ceiling, [0.45, 3.273], [0., 3.280], [0.74, 0.60], zs);
     reading(m, zs, |_| [1.20, 2.788, 0.], rgb(0xb5a58d), rgb(0xffdfae));
     let n = ((zs[1] - zs[0]) / 1.96) as usize;
     for k in 0..=n {
@@ -1185,7 +1202,7 @@ fn vestibule(m: &CoachMesh, kind: Kind, look: &Look) {
     let ground = if look.srt { rgb(0xa8947a) } else { rgb(0x7c8082) };
     // 겉판의 안쪽을 가리는 안벽. 문 자리만 비운다.
     for s in SIDES {
-        flank(m, finish(0.6, 0., 0.42, look.part(48. + kind.style())), s, [0.80, 3.40], &[-stop, z0 + 0.03], -0.035);
+        flank(m, finish(0.6, 0., 0.42, look.part(48. + kind.style())), s, [FLOOR - 0.07, 3.40], &[-stop, z0 + 0.03], -0.035);
     }
     m.quad(indoor(0.30), ground, [-1.20, FLOOR, -stop - 0.2], [-1.20, FLOOR, z0], [1.20, FLOOR, z0], [1.20, FLOOR, -stop - 0.2], None, None, None);
     m.quad(f, tint(pale, 0.97), [-1.36, 3.14, -stop], [-1.36, 3.14, z0], [1.36, 3.14, z0], [1.36, 3.14, -stop], None, None, None);
@@ -1234,7 +1251,7 @@ fn vestibule(m: &CoachMesh, kind: Kind, look: &Look) {
     m.box_(STEEL, SILVER, [-0.415, 2.02, mid + 0.24], [0.03, 0.16, 0.035]);
     m.box_(indoor(1.4), rgb(0x3aa35c), [-0.421, 2.17, mid + 0.24], [0.006, 0.026, 0.06]);
     let sign = flat_at(gate - 0.010);
-    m.sheet(indoor(0.7), rgb(0x2a4f9b), &sign, -1.02, 2.30, -0.84, 2.48, None);
+    m.sheet(indoor(0.7), rgb(0x2a4f9b), &sign, -1.00, 2.34, -0.88, 2.46, None);
     // 소화기 칸: 흰 테, 어두운 속, 붉은 통과 그 밑의 안내판
     m.ring(indoor(0.30), rgb(0xa8acae), &sign, -0.66, 2.36, 0.22, 0.56, 0.02, 0.008);
     m.round(indoor(0.14), rgb(0x24272a), &sign, -0.66, 2.37, 0.13, 0.46, 0.02, 3.);
@@ -1244,15 +1261,19 @@ fn vestibule(m: &CoachMesh, kind: Kind, look: &Look) {
     m.sheet(indoor(0.55), rgb(0x3b7f45), &flat_at(gate - 0.004), -0.66, 1.99, -0.58, 2.06, None);
     // 짐칸 위쪽의 갈색 유리와 알루미늄 테, 안내문
     let pane = flat_at(gate + 0.004);
-    m.sheet(finish(0.08, 0., 0.22, 1.), rgb(0x54483d), &pane, 0.54, 2.02, 1.16, 3.00, None);
-    m.ring(indoor(0.36), rgb(0xb9bcbd), &pane, 0.85, 2.51, 0.64, 1.00, 0.01, 0.022);
-    m.sheet(indoor(0.55), rgb(0xe2e0d4), &flat_at(gate + 0.010), 0.68, 2.22, 0.94, 2.72, None);
+    m.sheet(finish(0.08, 0., 0.42, 1.), rgb(0x65574a), &pane, 0.63, 2.03, 1.15, 2.97, None);
+    m.housing(indoor(0.36), rgb(0xb9bcbd), [0.89, 2.99, gate + 0.004], [0.58, 0.036, 0.036], 0.008, 'x', 1.);
+    m.housing(indoor(0.36), rgb(0xb9bcbd), [0.89, 2.01, gate + 0.004], [0.58, 0.036, 0.036], 0.008, 'x', 1.);
+    for x in [0.615, 1.165] {
+        m.housing(indoor(0.36), rgb(0xb9bcbd), [x, 2.50, gate + 0.004], [0.036, 1.0, 0.036], 0.008, 'y', 1.);
+    }
+    m.sheet(indoor(0.55), rgb(0xe2e0d4), &flat_at(gate + 0.010), 0.76, 2.22, 1.02, 2.72, None);
     // 유리 너머로 비치는 선반 셋
     for y in [2.14, 2.42, 2.78] {
-        m.sheet(indoor(0.24), rgb(0x8b7a68), &flat_at(gate + 0.007), 0.55, y, 1.15, y + 0.018, None);
+        m.sheet(indoor(0.24), rgb(0x8b7a68), &flat_at(gate + 0.007), 0.63, y, 1.15, y + 0.018, None);
     }
     for k in 0..8 {
-        m.sheet(indoor(0.40), rgb(0x9a9a86), &flat_at(gate + 0.013), 0.71, 2.28 + 0.05 * k as f64, 0.91, 2.30 + 0.05 * k as f64, None);
+        m.sheet(indoor(0.40), rgb(0x9a9a86), &flat_at(gate + 0.013), 0.79, 2.28 + 0.05 * k as f64, 0.99, 2.30 + 0.05 * k as f64, None);
     }
     // 연결 통로 양옆의 접는 의자: 천 등받이 앞에 흰 앉을깨가 접혀 있다.
     for s in SIDES {
