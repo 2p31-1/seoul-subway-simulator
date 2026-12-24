@@ -11,6 +11,7 @@ use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::stations::line2_campus::print;
 use super::stations::nine_machines::{lift_block, machines, safety_zone};
+use super::stations::nine_sheet::route_sheet;
 use super::station_survey::{station_survey, Lights};
 use crate::canvas::{Align, Baseline, Font, css};
 use crate::course::{Course, Platform};
@@ -1162,7 +1163,9 @@ pub fn nine_station(
                     b.pole(Mat::STEEL, d + 0.63, x, f + 0.58, 0.035, 0.09, 0x59595c);
                     b.box_(Mat::RUBBER, d + 0.63, x, f + 0.643, 0.19, 0.047, 0.043, 0x2a2a2c);
                 }
-                if let Some(band) = observed.band.or(survey.band) {
+                // The gold at Noryangjin is the head of a sheet, not a band: 736 and 2957.
+                let sheet = code == 917. && !WEB_LOOK;
+                if let Some(band) = observed.band.or(survey.band).filter(|_| !sheet) {
                     if round {
                         b.pole(Mat::PAINT, d, x, f + 2.07, r + 0.007, 0.21, band);
                     } else {
@@ -1184,6 +1187,11 @@ pub fn nine_station(
                     }
                 }
                 for o in [-1., 1.].into_iter().filter(|o| island || *o == -s) {
+                    if sheet {
+                        // The first platform is the one of the train that is driven.
+                        route_sheet(b, (index == 0) == (b.course.dir > 0.), [d, x, f], r, o * HALF);
+                        continue;
+                    }
                     if code == 913. {
                         b.box_(Mat::BASE, d, x + o * (r + 0.008), f + 1.54, 0.017, 0.51, 1.023, 0x504d47);
                         b.face(labels.name_for(o > 0.), d, x + o * (r + 0.021), f + 1.54, 1., 0.5, o * HALF, WHITE, 0.);

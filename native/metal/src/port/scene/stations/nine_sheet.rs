@@ -1,0 +1,159 @@
+//! Route sheet wrapped round the columns of Noryangjin (photograph 736): a gold
+//! head with the station, an arrow to the next one and the stops to the end of
+//! the line. The photograph shows the side for Gaehwa; the other is drawn alike.
+use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
+use crate::js::{self, PI};
+use crate::material::{Mat, Material, mat};
+use crate::scene::geometry::{Batch, WHITE, WRAP_ANGLE};
+use crate::scene::korean_signs::station_font;
+use std::sync::Arc;
+
+const W: f64 = 768.;
+const H: f64 = 1280.;
+const GOLD: &str = "#b8932f";
+
+/// Every stop from 901 on. An express course carries only its own.
+const STOPS: [(&str, &str); 38] = [
+    ("개화", "Gaehwa"),
+    ("김포공항", "Gimpo Int'l Airport"),
+    ("공항시장", "Airport Market"),
+    ("신방화", "Sinbanghwa"),
+    ("마곡나루", "Magongnaru"),
+    ("양천향교", "Yangcheon Hyanggyo"),
+    ("가양", "Gayang"),
+    ("증미", "Jeungmi"),
+    ("등촌", "Deungchon"),
+    ("염창", "Yeomchang"),
+    ("신목동", "Sinmokdong"),
+    ("선유도", "Seonyudo"),
+    ("당산", "Dangsan"),
+    ("국회의사당", "National Assembly"),
+    ("여의도", "Yeouido"),
+    ("샛강", "Saetgang"),
+    ("노량진", "Noryangjin"),
+    ("노들", "Nodeul"),
+    ("흑석", "Heukseok"),
+    ("동작", "Dongjak"),
+    ("구반포", "Gubanpo"),
+    ("신반포", "Sinbanpo"),
+    ("고속터미널", "Express Bus Terminal"),
+    ("사평", "Sapyeong"),
+    ("신논현", "Sinnonhyeon"),
+    ("언주", "Eonju"),
+    ("선정릉", "Seonjeongneung"),
+    ("삼성중앙", "Samseong Jungang"),
+    ("봉은사", "Bongeunsa"),
+    ("종합운동장", "Sports Complex"),
+    ("삼전", "Samjeon"),
+    ("석촌고분", "Seokchon Gobun"),
+    ("석촌", "Seokchon"),
+    ("송파나루", "Songpanaru"),
+    ("한성백제", "Hanseong Baekje"),
+    ("올림픽공원", "Olympic Park"),
+    ("둔촌오륜", "Dunchon Oryun"),
+    ("중앙보훈병원", "VHS Medical Center"),
+];
+/// The stop where the sheet hangs, 917, as an index.
+const HERE: usize = 16;
+
+/// Lines met at a stop, as the discs beside it on the sheet.
+fn discs(code: u32) -> &'static [(&'static str, &'static str)] {
+    match code {
+        902 => &[("5", "#8b50a4"), ("공항", "#0090d2"), ("서해", "#81a914"), ("김포", "#a17e46")],
+        905 => &[("공항", "#0090d2")],
+        913 => &[("2", "#00a23f")],
+        915 => &[("5", "#8b50a4")],
+        916 => &[("신림", "#6789ca")],
+        917 => &[("1", "#0052a4")],
+        920 => &[("4", "#00a4e3")],
+        923 => &[("7", "#697215"), ("3", "#ef7c1c")],
+        925 => &[("신분", "#d4003b")],
+        927 => &[("분당", "#fabe00")],
+        930 => &[("2", "#00a23f")],
+        933 => &[("8", "#e6186c")],
+        936 => &[("5", "#8b50a4")],
+        _ => &[],
+    }
+}
+fn write(p: &Pen, text: &str, color: &str, [x, y]: [f64; 2], size: f64, align: Align, wide: f64) {
+    p.set_fill_style(css(color));
+    p.set_text_align(align);
+    p.set_text_baseline(Baseline::Middle);
+    p.set_font(Font::new(station_font(false, text), 700, size));
+    p.fill_text(text, x, y, Some(wide));
+}
+fn disc(p: &Pen, color: &str, x: f64, y: f64, r: f64) {
+    p.set_fill_style(css(color));
+    p.begin_path();
+    p.arc(x, y, r, 0., PI * 2.);
+    p.fill();
+}
+fn arrow(p: &Pen, from: [f64; 2], to: [f64; 2]) {
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    let long = js::hypot(&[dx, dy]);
+    let (u, v) = (dx / long * 24., dy / long * 24.);
+    p.set_stroke_style(css(GOLD));
+    p.set_line_width(9.);
+    p.begin_path();
+    p.move_to(from[0], from[1]);
+    p.line_to(to[0], to[1]);
+    p.move_to(to[0] - u - v, to[1] - v + u);
+    p.line_to(to[0], to[1]);
+    p.line_to(to[0] - u + v, to[1] - v - u);
+    p.stroke();
+}
+fn draw(p: &Pen, stops: &[usize]) {
+    let (here, end) = (STOPS[stops[0]], STOPS[stops[stops.len() - 1]]);
+    p.set_fill_style(css("#e4e8ee"));
+    p.fill_rect(0., 0., W, H);
+    p.set_fill_style(css(GOLD));
+    p.fill_rect(0., 0., W, 138.);
+    disc(p, "#ffffff", 262., 69., 44.);
+    write(p, "9", GOLD, [262., 71.], 68., Align::Center, 60.);
+    write(p, here.0, "#ffffff", [326., 52.], 58., Align::Left, 400.);
+    write(p, here.1, "#ffffff", [326., 106.], 30., Align::Left, 400.);
+    // Next stops on the left, then the whole way down the sheet.
+    arrow(p, [128., 252.], [40., 252.]);
+    write(p, &format!("{}방면", end.0), "#33363a", [36., 340.], 36., Align::Left, 230.);
+    write(p, &format!("To {}", end.1), "#5b5f64", [36., 376.], 20., Align::Left, 230.);
+    for (i, &stop) in stops.iter().skip(1).take(2).enumerate() {
+        let y = 460. + i as f64 * 74.;
+        write(p, STOPS[stop].0, "#7b7f84", [36., y], 30., Align::Left, 230.);
+        write(p, STOPS[stop].1, "#94989c", [36., y + 27.], 16., Align::Left, 230.);
+    }
+    arrow(p, [362., 200.], [362., 276.]);
+    let (top, foot) = (204., H - 66.);
+    let pitch = (foot - top) / (stops.len() - 1) as f64;
+    p.set_fill_style(css("#8d6f2a"));
+    p.fill_rect(507., top - 34., 10., foot - top + 50.);
+    for (i, &stop) in stops.iter().enumerate() {
+        let y = top + i as f64 * pitch;
+        let met = discs(stop as u32 + 901);
+        for (k, (name, color)) in met.iter().enumerate() {
+            let x = 462. - k as f64 * 46.;
+            disc(p, color, x, y, 21.);
+            write(p, name, "#ffffff", [x, y + 1.], if name.chars().count() > 1 { 16. } else { 30. }, Align::Center, 36.);
+        }
+        disc(p, if met.is_empty() { "#f6f7f8" } else { "#b3261f" }, 512., y, 8.);
+        if i == 0 {
+            p.set_fill_style(css(GOLD));
+            p.fill_rect(540., y - 25., 170., 50.);
+        }
+        let ink = if i == 0 { "#ffffff" } else { "#2b2d30" };
+        write(p, STOPS[stop].0, ink, [550., y - 7.], js::min(31., pitch * 0.6), Align::Left, 200.);
+        write(p, STOPS[stop].1, if i == 0 { "#ffffff" } else { "#6c7075" }, [550., y + 16.], js::min(14., pitch * 0.28), Align::Left, 200.);
+    }
+}
+/// The sheet on a column of radius `r`, for trains to Gaehwa or, when `out`,
+/// to VHS Medical Center.
+pub fn route_sheet(b: &Batch, out: bool, [d, x, f]: [f64; 3], r: f64, yaw: f64) {
+    let name = if out { "nine-sheet-vhs" } else { "nine-sheet-gaehwa" };
+    let key: Mat = mat(name);
+    if !b.kit.has(key) {
+        let stops: Vec<_> = if out { (HERE..STOPS.len()).collect() } else { (0..=HERE).rev().collect() };
+        let map = Some(Arc::new(canvas_map(W, H, |p, _, _| draw(p, &stops))));
+        b.kit.set(name, Material { map, roughness: 0.5, ..Material::standard() });
+    }
+    let tall = (r + 0.012) * WRAP_ANGLE * H / W;
+    b.wrap(key, d, x, f + 0.68 + tall / 2., r + 0.012, tall, yaw, WHITE);
+}
