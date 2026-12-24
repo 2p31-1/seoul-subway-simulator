@@ -32,12 +32,28 @@ pub struct StreetFace<'a> {
     /// Point of the line whose tangent the whole front follows, for buildings
     /// that stay straight where the track bends.
     pivot: Option<f64>,
+    /// Stands at its place on the map, whichever line passes.
+    mapped: bool,
+}
+/// Line through two points of the map, for `Batch::on_axis`. It runs from the
+/// left hand to the right of somebody in front, with 0 in the middle.
+pub fn chord([px, pz]: [f64; 2], [qx, qz]: [f64; 2], t: f64) -> Frame {
+    let n = js::hypot(&[qx - px, qz - pz]);
+    let (dx, dz) = ((qx - px) / n, (qz - pz) / n);
+    Frame { x: (px + qx) / 2. + dx * t, z: (pz + qz) / 2. + dz * t, dx, dz, yaw: js::atan2(-dx, -dz), ..Frame::default() }
 }
 #[allow(clippy::too_many_arguments)]
 impl<'a> StreetFace<'a> {
     pub fn new(b: &'a Batch, d: f64, x: f64, s: f64, axis: &'a dyn Fn(f64) -> f64) -> Self {
         let level = street(b, d, axis(d) + x + s * 4.) + 0.1;
-        Self { b, d, x, s, way: s * b.layout_sign(d), level, axis, pivot: None }
+        Self { b, d, x, s, way: s * b.layout_sign(d), level, axis, pivot: None, mapped: false }
+    }
+    /// A front on an axis of the map (`chord`), inside `Batch::on_axis`.
+    /// Nothing where the terrain is not there.
+    pub fn on_map(b: &'a Batch) -> Option<Self> {
+        let p = b.coord(0., 4., 0.);
+        let level = verge_land(&b.course)?.ground.as_ref().map(|ground| ground(p.x, p.z))? + 0.1;
+        Some(Self { b, d: 0., x: 0., s: 1., way: 1., level, axis: &|_| 0., pivot: None, mapped: true })
     }
     /// The same on the tangent of the line at `d`.
     pub fn straight(self, d: f64) -> Self {
@@ -172,6 +188,11 @@ impl<'a> StreetFace<'a> {
     }
     /// Terrain at a point, above the paving of the front.
     pub fn ground(&self, a: f64, v: f64) -> f64 {
+        if self.mapped {
+            let p = self.at(a, v, 0.);
+            let land = verge_land(&self.b.course);
+            return land.and_then(|land| land.ground.as_ref().map(|ground| ground(p.x, p.z))).map_or(0., |y| y + 0.1 - p.y);
+        }
         let (d, x) = self.on_course(a, v);
         street(self.b, d, x) + 0.1 - self.level
     }

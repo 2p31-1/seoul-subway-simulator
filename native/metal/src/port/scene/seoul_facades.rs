@@ -631,11 +631,14 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 
 /// The platform scene builds the iris garden's visitor centre and the
 /// Line 1 concourse at Dobongsan.
-/// The bus deck of Songnae, the store beside Anyang, and the hall and the
+/// The station buildings of Seodongtan, Seryu and Sinchang beside the tracks,
+/// the bus deck of Songnae, the store beside Anyang, and the hall and the
 /// Line 7 shed at Dobongsan. Three filled-in houses, on no map, stood on the
 /// open square north of Dongincheon (#28230, #28231).
-const K1_FRONTS: [(f64, f64); 8] = [
+const K1_FRONTS: [(f64, f64); 10] = [
     (6553., 41075.),
+    (3192., 35712.),
+    (-2454., 88391.),
     (-19839., 8664.),
     (-4930., 18145.),
     (6057., -13707.),
