@@ -8,10 +8,11 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
-use super::road_junction::{marking_range, Range};
+use super::road_corner::{self, corners, footway, Corner};
+use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
 use super::road_rail::{rail_crossing, stop_for_trains};
-use super::road_traffic::{lanes, RoadSpan, TrafficLane};
+use super::road_traffic::{lanes, LaneGate, RoadSpan, Rule, TrafficLane};
 use super::seoul_land::Land;
 use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns, Streets, ASPHALT, MARKING, PAINTED, SIDEWALK};
 use super::street_signals::{fixtures, SignalSite};
@@ -28,6 +29,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, Surfaces};
 use crate::model::Model;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock};
 
@@ -161,6 +163,8 @@ impl RoadTile {
             traffic: vec![],
             walkers: vec![],
             placed: HashSet::new(),
+            meets: Meets::new(grade, cell),
+            corners: HashMap::new(),
         };
         for id in roads.corrected(cell) {
             tile.segment(id, stops.get(&id).map_or(&[], Vec::as_slice));
@@ -193,20 +197,55 @@ struct Builder<'a> {
     walkers: Vec<Walker>,
     /// Sites of the signals built so far.
     placed: HashSet<[i64; 5]>,
+    /// 이 칸과 둘레의 도로가 만나는 곳.
+    meets: Meets,
+    corners: HashMap<u32, Rc<Vec<Corner>>>,
 }
 /// From the top of a narrow road down to the grass at its edge. More than this
 /// shows the side of the blacktop as a dark band. The web has 0.17, which the
 /// comparisons with it keep.
 const VERGE_DROP: f64 = if cfg!(test) { 0.17 } else { 0.04 };
 impl Builder<'_> {
+    /// 이 토막이 맡은 모서리.
+    fn own_corners(&mut self, way: u32) -> Rc<Vec<Corner>> {
+        let Self { meets, corners: known, .. } = self;
+        known.entry(way).or_insert_with(|| Rc::new(corners(meets, way, meets.around(way)))).clone()
+    }
+    /// 둥근 모퉁이가 대신하는 연석의 구간: 오른쪽과 왼쪽.
+    fn rounded(&mut self, way: u32) -> [Vec<[f64; 2]>; 2] {
+        let near: Vec<u32> = self.meets.around(way).chain([way]).collect();
+        let mut out = [vec![], vec![]];
+        let found: Vec<Corner> = near.into_iter().flat_map(|i| self.own_corners(i).to_vec()).collect();
+        let w = &self.meets.ways[way as usize];
+        for c in found {
+            let [s, q] = w.local(c.at);
+            for [dx, dz] in c.arms {
+                let along = dx * w.dx + dz * w.dz;
+                let end = q + (dz * w.dx - dx * w.dz) * c.size;
+                if along.abs() > 0.9 && (q.abs() - w.width / 2.).abs() < 0.4 && (end.abs() - w.width / 2.).abs() < 0.8 && (c.level[0] - w.level(s)).abs() < 1.6 {
+                    let t = s + along * c.size;
+                    out[usize::from(q < 0.)].push([s.min(t), s.max(t)]);
+                }
+            }
+        }
+        out
+    }
     fn segment(&mut self, id: RoadId, stops: &[Berth]) {
-        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed } = self;
+        let way = self.meets.find(id).filter(|i| self.meets.ways[*i as usize].main);
+        let meeting = way.map_or_else(Meeting::default, |i| self.meets.meeting(i));
+        let rounded = way.map_or_else(Default::default, |i| self.rounded(i));
+        if let Some(way) = way {
+            for c in self.own_corners(way).iter() {
+                road_corner::place(&self.pavement, &self.street, c);
+            }
+        }
+        let Self { land, floor, grade, streets, grove, pavement, street, signs, traffic, walkers, placed, meets, .. } = self;
         let (land, floor, grade, grove) = (*land, *floor, *grade, *grove);
         let course = &*grade.course;
         let row = &grade.roads[id];
         // See scripts/seoul/roads.py. `lift` holds optional approach/deck
         // lifts in decimetres. Turns are signed centiradians.
-        let &Road { x, z, u, v, width, bridge, forward, back, freeway, salt, chain, crossing, begin, end, divided, .. } = row;
+        let &Road { x, z, u, v, width, bridge, forward, back, freeway, salt, chain, begin, end, divided, .. } = row;
         let length = row.length();
         if length < 1. {
             return;
@@ -386,12 +425,44 @@ impl Builder<'_> {
         let pitch = (width - 0.62) / n;
         // Roads.py retains the measured OSM crossing nodes and turn lane tags.
         // Clip curbs at intersecting roads instead of blocking the side street.
-        let &Road { start, stop, centre, speed, turns, bus_lane, .. } = row;
-        let Range { from, to } = marking_range(&grade.roads, row);
-        let junction = control == Some(Control::Junction) && to - from >= 5.2;
-        let crossing_at = if junction { to - 2.5 } else { js::min(centre * 0.1, to - 2.05) };
-        let pedestrian = crossing > 0. && crossing_at >= from + 2.5;
-        let limit = if pedestrian || junction { js::min(to, crossing_at - 2.37) } else { to };
+        let &Road { stop, speed, turns, bus_lane, .. } = row;
+        let on = |t: f64| (0. ..length).contains(&t);
+        let from = meeting.junctions.iter().filter(|j| j.low < 0.05 && j.high > 0.).map(|j| js::min(j.high, length)).fold(0., js::max);
+        let to = meeting.junctions.iter().filter(|j| j.high > length - 0.05 && j.low < length).map(|j| js::max(j.low, 0.)).fold(length, js::min);
+        let to = js::max(from, to);
+        let walks: Vec<f64> = meeting.stops.iter().filter_map(|s| s.walk).filter(|t| on(*t)).collect();
+        let crossing_at = walks.last().copied();
+        let pedestrian = crossing_at.is_some();
+        let ahead: Vec<f64> = meeting.stops.iter().filter_map(|s| s.ahead).collect();
+        let oncoming: Vec<f64> = meeting.stops.iter().filter_map(|s| s.oncoming).collect();
+        // 화살표는 이 토막의 마지막 정지선 앞에 둔다.
+        let limit = ahead.iter().filter(|t| on(**t)).fold(None, |_, t| Some(*t)).map_or(to, |t| t - LINE_WIDTH / 2. - 0.1);
+        let nose = |t: f64| [t - ZEBRA - 0.3, t + ZEBRA + 0.3];
+        // 교차로 안, 횡단보도, 정지선 너머에는 차선을 긋지 않는다.
+        let mut inside: Vec<[f64; 2]> = meeting.junctions.iter().map(|j| [j.low, j.high]).collect();
+        let mut bare = inside.clone();
+        for s in &meeting.stops {
+            let mut span = s.walk.map_or([f64::INFINITY, f64::NEG_INFINITY], nose);
+            if let Some(t) = s.ahead {
+                span[0] = js::min(span[0], t - LINE_WIDTH / 2.);
+            }
+            if let Some(t) = s.oncoming {
+                span[1] = js::max(span[1], t + LINE_WIDTH / 2.);
+            }
+            let mut walk = s.walk.map(nose);
+            if let Some(j) = s.junction.map(|n| meeting.junctions[n]) {
+                // 횡단보도와 교차로 사이.
+                let far = s.post() > j.high;
+                let end = usize::from(!far);
+                let edge = if far { j.high } else { j.low };
+                span[end] = edge;
+                if let Some(walk) = &mut walk {
+                    walk[end] = edge;
+                }
+            }
+            bare.push(span);
+            inside.extend(walk);
+        }
         for lane in &mut traffic[first_lane..] {
             if bus_lane == 2. {
                 lane.bus = lane.lane == forward - 1.;
@@ -399,13 +470,68 @@ impl Builder<'_> {
             if speed != 0. {
                 lane.speed = js::min(lane.speed, speed / 3.6);
             }
-            if !freeway && !bridge && !pedestrian && width >= 7. {
-                if lane.sign > 0. && stop >= 38. {
-                    lane.stop = Some(lane.offset + to - 1.12);
+        }
+        // 신호등은 정지선이 아니라 횡단보도가 있는 토막이 맡는다.
+        let sites: Vec<Option<Arc<SignalSite>>> = meeting
+            .stops
+            .iter()
+            .map(|s| {
+                let junction = s.junction.map(|n| meeting.junctions[n]);
+                let t = s.post();
+                if !on(t) || !planted || control == Some(Control::Uncontrolled) || junction.is_some_and(|j| !j.signal) || first_lane == traffic.len() {
+                    return None;
                 }
-                if lane.sign < 0. && start >= 38. {
-                    lane.stop = Some(lane.offset + from + 1.12);
+                let point = at(t, 0., 0.);
+                let axis = junction.map_or(js::abs(dx) < js::abs(dz), |j| j.axis == 1);
+                let control = if s.walk.is_none() { Some(Control::Junction) } else { control.filter(|c| *c == Control::Signal) };
+                let signal = Arc::new(SignalSite {
+                    x: point.x,
+                    y: point.y,
+                    z: point.z,
+                    dx,
+                    dz,
+                    width,
+                    second_axis: AtomicBool::new(axis),
+                    forward,
+                    back,
+                    divided,
+                    grade: (b - a) / length,
+                    control,
+                    turns,
+                });
+                fixtures(street, placed, &signal);
+                Some(signal)
+            })
+            .collect();
+        for lane in &mut traffic[first_lane..] {
+            // 교차로마다 하나. 정지선이 앞 토막에 있어도 적어 둔다.
+            for (n, j) in meeting.junctions.iter().enumerate() {
+                let ahead_of = |sign: f64| meeting.stops.iter().zip(&sites).find(|(s, _)| s.junction == Some(n) && (s.post() < j.low) == (sign > 0.));
+                let (near, far) = if lane.sign > 0. { (j.low, j.high) } else { (j.high, j.low) };
+                let before = ahead_of(lane.sign);
+                let line = before.and_then(|(s, _)| if lane.sign > 0. { s.ahead } else { s.oncoming });
+                let beyond = ahead_of(-lane.sign).and_then(|(s, _)| s.walk);
+                let rule = match (j.signal, j.axis) {
+                    (true, _) => Rule::Signal,
+                    (false, 0) => Rule::Major,
+                    _ => Rule::Yield,
+                };
+                lane.gates.push(LaneGate {
+                    stop: line.unwrap_or(near - lane.sign * 1.6),
+                    clear: beyond.map_or(far, |t| t + lane.sign * (ZEBRA + 0.4)),
+                    rule,
+                    axis: j.axis,
+                    junction: Some(j.id),
+                    site: before.and_then(|(_, site)| site.clone()),
+                });
+            }
+            for (s, site) in meeting.stops.iter().zip(&sites).filter(|(s, _)| s.junction.is_none()) {
+                let (Some(walk), Some(line)) = (s.walk, if lane.sign > 0. { s.ahead } else { s.oncoming }) else { continue };
+                if control == Some(Control::Uncontrolled) {
+                    continue;
                 }
+                let axis = usize::from(js::abs(dx) < js::abs(dz));
+                lane.gates.push(LaneGate { stop: line, clear: walk + lane.sign * (ZEBRA + 0.4), rule: Rule::Signal, axis, junction: None, site: site.clone() });
             }
         }
         if let Some(site) = railway {
@@ -417,30 +543,38 @@ impl Builder<'_> {
             street.add(shape, PAINTED, Matrix4::new().compose(p, turn, size), color);
         };
         let paint_in = |q: f64, y: f64, w: f64, color: u32, lo: f64, hi: f64| {
-            let (lo, hi) = (js::max(from, lo), js::min(to, hi));
+            let (lo, hi) = (js::max(0., lo), js::min(length, hi));
             if hi - lo < 0.115 {
                 return;
             }
             mark(&MARKING, at((lo + hi) * 0.5, q, y), rot, v3(w, 1., (hi - lo) * stretch), color);
         };
-        let paint = |q: f64, y: f64, w: f64, color: u32| paint_in(q, y, w, color, from, limit);
+        // 옆자리 `q`에서 차선을 그을 수 있는 구간.
+        let runs = |q: f64| {
+            let mut cuts = bare.clone();
+            cuts.extend(way.into_iter().flat_map(|i| meets.merged(i, q)));
+            rest(0., length, &mut cuts)
+        };
+        let paint = |q: f64, y: f64, w: f64, color: u32| runs(q).iter().for_each(|[lo, hi]| paint_in(q, y, w, color, *lo, *hi));
         for i in 1..n as usize {
             let i = i as f64;
             let q = (width - 0.62) * 0.5 - i * pitch;
             if i == forward {
                 if width >= 10. {
-                    let hatched = pedestrian && width >= 14. && limit - from > 13.;
-                    let gap = if hatched { 0.283 } else { 0.113 };
-                    for s in [-1., 1.] {
-                        paint(q + s * gap, 0.029, 0.132, YELLOW);
-                    }
-                    if hatched {
-                        let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), 0.68);
-                        let skew = *rot.clone().multiply(turn);
-                        let mut d = limit - 2.;
-                        while d > from + 0.57 {
-                            mark(&MARKING, at(d, q, 0.031), skew, v3(0.124, 1., 0.87), YELLOW);
-                            d -= 1.24;
+                    let hatched = |run: &[f64; 2]| width >= 14. && run[1] - run[0] > 13. && ahead.iter().any(|t| (0. ..1.).contains(&(t - run[1])));
+                    for run in runs(q) {
+                        let gap = if hatched(&run) { 0.283 } else { 0.113 };
+                        for s in [-1., 1.] {
+                            paint_in(q + s * gap, 0.029, 0.132, YELLOW, run[0], run[1]);
+                        }
+                        if hatched(&run) {
+                            let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), 0.68);
+                            let skew = *rot.clone().multiply(turn);
+                            let mut d = run[1] - 0.6;
+                            while d > run[0] + 0.57 {
+                                mark(&MARKING, at(d, q, 0.031), skew, v3(0.124, 1., 0.87), YELLOW);
+                                d -= 1.24;
+                            }
                         }
                     }
                 } else {
@@ -452,17 +586,18 @@ impl Builder<'_> {
                 }
             } else if row.chained {
                 let period = if freeway { 12. } else { 8. };
-                let solid = if pedestrian && i < forward { js::max(from, limit - 10.8) } else { limit };
-                for t in js::upto(-((chain * 0.1) % period), solid, period) {
-                    paint_in(q, 0.028, 0.134, WHITE, js::max(from, t), js::min(solid, t + period * 0.45));
-                }
-                if solid < limit {
-                    paint_in(q, 0.028, 0.136, WHITE, solid, limit - 1.4);
-                }
-            } else if pedestrian && i < forward {
-                let solid = js::max(from, limit - 10.8);
-                if solid < limit {
-                    paint_in(q, 0.028, 0.136, WHITE, solid, limit - 1.4);
+                // 정지선 앞 10.8 m는 실선이다.
+                let mut solid: Vec<[f64; 2]> =
+                    if i < forward { ahead.iter().map(|t| [t - 10.8, *t]).collect() } else { oncoming.iter().map(|t| [*t, t + 10.8]).collect() };
+                for [lo, hi] in runs(q) {
+                    for s in &solid {
+                        paint_in(q, 0.028, 0.136, WHITE, js::max(lo, s[0]), js::min(hi, s[1]));
+                    }
+                    for [lo, hi] in rest(lo, hi, &mut solid) {
+                        for t in js::upto(-((chain * 0.1) % period), hi, period) {
+                            paint_in(q, 0.028, 0.134, WHITE, js::max(lo, t), js::min(hi, t + period * 0.45));
+                        }
+                    }
                 }
             }
         }
@@ -478,20 +613,39 @@ impl Builder<'_> {
         let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
         for sign in [1., -1.] {
             let edge = sign * width * 0.5;
-            let side = if width >= 10. { 2.56 } else { 1.64 };
-            paint(edge - sign * 0.32, 0.027, 0.133, if bridge || freeway { WHITE } else { YELLOW });
+            let side = footway(width);
+            // 다른 길이 붙는 곳과 둥근 모퉁이에서는 연석과 보도를 끊는다.
+            let gone = |low: f64, high: f64| {
+                let mut cuts = way.map_or_else(Vec::new, |i| meets.openings(i, sign * low, sign * high));
+                cuts.extend(&rounded[usize::from(sign < 0.)]);
+                cuts
+            };
+            let line = edge - sign * 0.32;
+            let mut cuts = gone(width * 0.5 - 0.4, width * 0.5 - 0.24);
+            cuts.extend(walks.iter().map(|t| nose(*t)));
+            for [lo, hi] in rest(0., length, &mut cuts) {
+                paint_in(line, 0.027, 0.133, if bridge || freeway { WHITE } else { YELLOW }, lo, hi);
+            }
             if divided && sign < 0. && !bridge && !freeway {
-                strip(edge, 0.136, 0.365, 0.34, 0x98988e, from, to);
-                if width >= 11. {
-                    strip(edge, 0.51, 0.125, 0.24, 0x656e72, from, to);
+                let mut cuts = gone(width * 0.5 - 0.1, width * 0.5 + 0.1);
+                cuts.extend(&inside);
+                for [lo, hi] in rest(0., length, &mut cuts) {
+                    strip(edge, 0.136, 0.365, 0.34, 0x98988e, lo, hi);
+                    if width >= 11. {
+                        strip(edge, 0.51, 0.125, 0.24, 0x656e72, lo, hi);
+                    }
                 }
                 continue;
             }
+            let kerbs = rest(0., length, &mut gone(width * 0.5, width * 0.5 + 0.2));
+            let broken = |d: f64, r: f64| kerbs.iter().all(|[lo, hi]| d < lo + if *lo > 0. { r } else { 0. } || d > hi - if *hi < length { r } else { 0. });
             if bridge || freeway {
                 let joint = |angle: f64| 0.02 + js::min(1.5, js::max(0., sign * js::tan(angle / 2.) * width * 0.5));
                 let barrier = |lo: f64, hi: f64| {
-                    strip(edge - sign * 0.12, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
-                    strip(edge - sign * 0.12, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
+                    for [lo, hi] in rest(lo, hi, &mut gone(width * 0.5 - 0.26, width * 0.5 + 0.02)) {
+                        strip(edge - sign * 0.12, 0.38, 0.28, 0.86, 0x93948f, lo, hi);
+                        strip(edge - sign * 0.12, 0.87, 0.13, 0.14, 0xb8bcb8, lo, hi);
+                    }
                 };
                 let (lo, hi) = (-joint(entry), length + joint(exit));
                 if course.line.code == "K7" {
@@ -500,13 +654,17 @@ impl Builder<'_> {
                     barrier(lo, hi);
                 }
             } else {
-                strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, from, to);
-                strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, from, to);
+                for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
+                    strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
+                }
+                for [lo, hi] in &kerbs {
+                    strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, *lo, *hi);
+                }
                 if raised {
                     let rail = edge + sign * side;
                     let barred = |t: f64| {
                         let p = at(t, rail, 0.);
-                        !plain_halls() && at_entrance(p.x, p.z, 0.2)
+                        broken(t, 0.) || !plain_halls() && at_entrance(p.x, p.z, 0.2)
                     };
                     for (lo, hi) in gaps(from, to, barred) {
                         strip(rail, 0.29, 0.21, 0.38, 0xa4a7a5, lo, hi);
@@ -521,8 +679,10 @@ impl Builder<'_> {
                     }
                 }
                 if side > 2. && to - from > 3. {
-                    strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, from, to);
-                    for d in js::upto(from + 3.75, to - 1.25, 9.1) {
+                    for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 1.4, width * 0.5 + 1.8)) {
+                        strip(edge + sign * 1.61, 0.14, 0.27, 0.016, 0xd4a545, lo, hi);
+                    }
+                    for d in js::upto(from + 3.75, to - 1.25, 9.1).filter(|d| !broken(*d, 0.4)) {
                         // Cast-iron storm grates lie at the gutter, outside the edge stripe.
                         paint_in(edge - sign * 0.168, 0.031, 0.205, 0x303034, d - 0.336, d + 0.336);
                         for dt in [-0.24, -0.079, 0.079, 0.24] {
@@ -530,7 +690,7 @@ impl Builder<'_> {
                         }
                     }
                 }
-                if pedestrian {
+                for crossing_at in walks.iter().copied().filter(|t| !broken(*t, 1.)) {
                     let p = at(crossing_at, edge + sign * 0.78, 0.11);
                     if clear(p, 0.35) {
                         strip(edge + 0.76 * sign, -0.18, 1.59, 0.44, 0xbcbcb3, crossing_at - 2.09, crossing_at + 2.09);
@@ -596,11 +756,11 @@ impl Builder<'_> {
                 shelter(street, &post, &stop, &at, yaw);
                 here.push(stop);
             }
-            let occupied = |d: f64, r: f64| here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
+            let occupied = |d: f64, r: f64| broken(d, r) || here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
             if to - from < 9. {
                 continue;
             }
-            let blocked = |d: f64| occupied(d, 1.2) || pedestrian && js::abs(d - crossing_at) < 2.65;
+            let blocked = |d: f64| occupied(d, 1.2) || walks.iter().any(|t| js::abs(d - t) < 2.65);
             let mut t = from + (to - from) * if at_crossing { 0.72 } else { 0.52 };
             if blocked(t) {
                 t = if blocked(from + 2.4) { to - 2.4 } else { from + 2.4 };
@@ -630,7 +790,7 @@ impl Builder<'_> {
             }
             if !bridge && !freeway && to - from > 10. {
                 let lamp_at = if lamp { t } else { f64::INFINITY };
-                let crossing_at = if pedestrian || junction { crossing_at } else { f64::INFINITY };
+                let crossing_at = crossing_at.unwrap_or(f64::INFINITY);
                 if !raised {
                     street_trees(
                         grove,
@@ -662,45 +822,16 @@ impl Builder<'_> {
         // Guro Health Center crossing: white diamonds, arrows, conspicuous
         // transverse stop lines, and yellow tactile paving behind the kerb.
         // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
-        let (ahead, oncoming) = ((width - 0.62) * 0.5 - forward * pitch * 0.5, -(width - 0.62) * 0.5 + back * pitch * 0.5);
-        if pedestrian || junction {
-            if first_lane < traffic.len() && planted && control != Some(Control::Uncontrolled) {
-                let point = at(crossing_at, 0., 0.);
-                let signal = Arc::new(SignalSite {
-                    x: point.x,
-                    y: point.y,
-                    z: point.z,
-                    dx,
-                    dz,
-                    width,
-                    second_axis: AtomicBool::new(js::abs(dx) < js::abs(dz)),
-                    forward,
-                    back,
-                    divided,
-                    grade: (b - a) / length,
-                    control,
-                    turns,
-                });
-                fixtures(street, placed, &signal);
-                for lane in &mut traffic[first_lane..] {
-                    lane.stop = Some(lane.offset + if lane.sign > 0. { limit - 1.96 } else { crossing_at + 4.02 });
-                    lane.crossing = Some(signal.clone());
-                }
-                if back != 0. {
-                    paint_in(oncoming, 0.061, back * pitch, WHITE, crossing_at + 3.38, crossing_at + 3.81);
-                }
+        for t in &walks {
+            for q in js::upto(-width * 0.5 + 0.67, width * 0.5 - 0.4, 0.9) {
+                paint_in(q, 0.063, 0.478, WHITE, t - ZEBRA, t + ZEBRA);
             }
-            if pedestrian {
-                for q in js::upto(-width * 0.5 + 0.67, width * 0.5 - 0.4, 0.9) {
-                    paint_in(q, 0.063, 0.478, WHITE, crossing_at - 1.99, crossing_at + 1.99);
-                }
-            }
-            paint_in(ahead, 0.06, forward * pitch, WHITE, limit - 1.64, limit - 1.22);
-        } else if stop >= 38. && forward != 0. && to - from > 2. && !freeway && !bridge {
-            paint_in(ahead, 0.06, forward * pitch, WHITE, to - 0.94, to - 0.55);
         }
-        if to - from >= 1.1 && (start == 27. || start >= 38.) && back != 0. {
-            paint_in(oncoming, 0.059, back * pitch, WHITE, from + 0.66, from + 1.06);
+        let half = LINE_WIDTH / 2.;
+        for (lines, q, count) in [(&ahead, (width - 0.62) * 0.5 - forward * pitch * 0.5, forward), (&oncoming, -(width - 0.62) * 0.5 + back * pitch * 0.5, back)] {
+            for t in lines {
+                paint_in(q, 0.06, count * pitch, WHITE, t - half, t + half);
+            }
         }
         if bridge || freeway || !(at_crossing || turns != 0. || limit - from > 29. && chain % 1211. < 290.) {
             return;

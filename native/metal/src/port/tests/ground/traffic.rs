@@ -211,7 +211,7 @@ pub struct Census {
 }
 
 /// 땅 위를 달리는 자리와 그 둘레의 칸.
-fn around(c: &Course) -> (Vec<f64>, Vec<Cell>) {
+pub(super) fn around(c: &Course) -> (Vec<f64>, Vec<Cell>) {
     let open: Vec<f64> = (0..).map(|i| f64::from(i) * STEP).take_while(|d| *d <= c.length).filter(|d| !c.tunnel(*d)).collect();
     let mut cells: Vec<Cell> = vec![];
     for &d in &open {

@@ -6,6 +6,7 @@ use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
+use super::road_layers::{STOREY, beneath, storeys, unjoined};
 use super::road_over::{FLUSH, OVER, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
@@ -287,6 +288,15 @@ impl RoadGrade {
                 }
             }
         }
+        // Over another road, on the ground or on a bridge of its own.
+        if bridge && ends.iter().all(|p| p.fixed.is_none()) {
+            let up = storeys(r);
+            let below = beneath(&self.roads, r).into_iter().map(|[x, z]| (self.ground)(x, z) + 0.29 + STOREY);
+            let least = below.fold(f64::NEG_INFINITY, js::max);
+            for (p, y) in ends.iter_mut().zip([a, b]) {
+                p.floor = js::max(p.floor, js::max(least, if up > 0. { y + up * STOREY } else { least }));
+            }
+        }
         // The map leaves out tracks on viaducts and in tunnels, so a bridge
         // always passes over a side track. Surveyed decks keep their level.
         if bridge && ends.iter().all(|p| p.fixed.is_none()) {
@@ -381,7 +391,8 @@ impl RoadGrade {
     fn solve(&mut self) {
         let ids = self.nearby();
         let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
-        self.settle(&ids, &edges);
+        let loose = unjoined(&self.roads, &ids);
+        self.settle(&ids, &edges, &loose);
         // Ramps show only now where they lie low over a side track.
         let lifts: Vec<Option<f64>> = ids
             .par_iter()
@@ -402,9 +413,11 @@ impl RoadGrade {
                 }
             }
         }
-        self.settle(&ids, &edges);
+        self.settle(&ids, &edges, &loose);
     }
-    fn settle(&mut self, ids: &[RoadId], edges: &[Edge]) {
+    /// `loose`: ends of roads that meet without sharing a node. They keep to
+    /// one level like the rest of the junction.
+    fn settle(&mut self, ids: &[RoadId], edges: &[Edge], loose: &[([(usize, usize); 2], f64)]) {
         let mut names: HashMap<Node, u32> = HashMap::with_capacity(ids.len() * 2);
         let mut points: Vec<Point> = vec![];
         let mut ends: Vec<[u32; 2]> = Vec::with_capacity(ids.len());
@@ -439,7 +452,9 @@ impl RoadGrade {
             }
         }
         // Neighbours of a point in the order of the roads.
-        let links = Links::new(points.len(), &ends, edges);
+        let mut pairs: Vec<([u32; 2], f64)> = ends.iter().zip(edges).map(|(e, edge)| (*e, edge.drop)).collect();
+        pairs.extend(loose.iter().map(|(at, gap)| (at.map(|(n, end)| ends[n][end]), gap * 0.015)));
+        let links = Links::new(points.len(), &pairs);
         // Solve the two grade envelopes across the connected roads. Carry
         // ceilings down from underpasses first, then extend each climb from
         // the high end so it can never displace that ceiling further away.
@@ -625,19 +640,20 @@ struct Links {
     links: Vec<(u32, f64)>,
 }
 impl Links {
-    fn new(points: usize, ends: &[[u32; 2]], edges: &[Edge]) -> Self {
+    /// `pairs`: two points and the level difference allowed between them.
+    fn new(points: usize, pairs: &[([u32; 2], f64)]) -> Self {
         let mut first = vec![0u32; points + 1];
-        for i in ends.iter().flatten() {
+        for i in pairs.iter().flat_map(|p| &p.0) {
             first[*i as usize + 1] += 1;
         }
         for i in 0..points {
             first[i + 1] += first[i];
         }
         let mut next = first.clone();
-        let mut links = vec![(0, 0.); ends.len() * 2];
-        for ([a, b], edge) in ends.iter().zip(edges) {
+        let mut links = vec![(0, 0.); pairs.len() * 2];
+        for ([a, b], drop) in pairs {
             for (from, to) in [(a, b), (b, a)] {
-                links[next[*from as usize] as usize] = (*to, edge.drop);
+                links[next[*from as usize] as usize] = (*to, *drop);
                 next[*from as usize] += 1;
             }
         }
