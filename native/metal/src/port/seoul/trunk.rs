@@ -1,0 +1,343 @@
+//! 여러 계통이 함께 쓰는 줄기.
+//!
+//! 한 계통의 기준 선형(seoul/lanes.rs)이 다른 계통의 기준 선형 위를 지나는 구간을
+//! 적으면, 그 구간의 평면, 높이, 승강장 끝, 옆 선로의 거리를 줄기의 `Course`에서
+//! 가져온다. 거리는 줄기의 거리에 상수를 더한 값이므로 `역 + 몇 m`도 같은 자리다.
+//! 반대 방향의 열차는 기준 선형의 차선이라 따로 적지 않는다. docs/rail-map.md 참고.
+use super::map;
+use super::network::{Database, Label, Legs, XY, departure_of};
+use crate::course::{Course, MARGIN, Track};
+use crate::js;
+use crate::lines::{mix, smoothstep};
+use crate::scene::way::{gap_at, siding_at};
+use std::sync::Arc;
+
+/// 줄기의 `Course`와 거리에서 [하행, 상행] 열차가 달리는 선로를 배치 좌표의 좌우 거리로
+/// 돌려준다. 하행이 0인 곳은 줄기의 선로 그대로다.
+pub type Roads = fn(&Course, f64) -> [f64; 2];
+/// 그 두 선로의 레일 높이. None이면 줄기의 높이다.
+pub type Levels = fn(&Course, f64) -> Option<[f64; 2]>;
+/// 줄기의 선로.
+pub fn main_road(c: &Course, d: f64) -> [f64; 2] {
+    [0., gap_at(c, d)]
+}
+/// 줄기의 대피선. 좌우 대칭인 네 선로에서 나머지 둘이다.
+pub fn siding(c: &Course, d: f64) -> [f64; 2] {
+    let x = siding_at(c, d);
+    [x, gap_at(c, d) - x]
+}
+/// 줄기를 함께 쓰는 구간. `Shared::new(..)`에 필요한 것만 이어 적는다.
+#[derive(Clone, Copy, Debug)]
+pub struct Shared {
+    pub key: &'static str,
+    pub on: &'static str,
+    /// `key`의 하행 순서로 첫 역과 끝 역의 이름. 한 역이면 같은 이름이다.
+    pub from: &'static str,
+    pub to: &'static str,
+    pub roads: Roads,
+    pub levels: Levels,
+    /// 이 종별의 열차만. 각역 열차는 `"일반"`이다. 비우면 모두.
+    pub kinds: &'static [&'static str],
+    /// 첫 역과 끝 역의 중심에서 바깥으로 몇 m까지 줄기를 따르는가. 실제 분기기까지 적는다.
+    /// 음수면 역은 두고 사이의 선로만 함께 쓴다.
+    pub reach: [f64; 2],
+}
+impl Shared {
+    pub const fn new(key: &'static str, on: &'static str, from: &'static str, to: &'static str) -> Self {
+        Self { key, on, from, to, roads: main_road, levels: |_, _| None, kinds: &[], reach: [160.; 2] }
+    }
+    pub const fn beside(self, roads: Roads) -> Self {
+        Self { roads, ..self }
+    }
+    pub const fn levels(self, levels: Levels) -> Self {
+        Self { levels, ..self }
+    }
+    pub const fn only(self, kinds: &'static [&'static str]) -> Self {
+        Self { kinds, ..self }
+    }
+    /// 역은 따로 있고 사이의 선로만 함께 쓰는가.
+    fn between(&self) -> bool {
+        self.reach.iter().any(|r| *r < 0.)
+    }
+    pub const fn reach(self, before: f64, after: f64) -> Self {
+        Self { reach: [before, after], ..self }
+    }
+}
+/// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 추정.
+const TAPER: f64 = 200.;
+
+/// 기준 선형의 한 구간이 지나는 줄기.
+#[derive(Clone)]
+pub struct On {
+    /// 이 선형과 같은 쪽으로 달리는 줄기의 `Course`.
+    pub course: Arc<Course>,
+    row: &'static Shared,
+    /// 줄기를 따르는 거리.
+    from: f64,
+    to: f64,
+    /// 줄기의 거리에서 이 선형의 거리를 뺀 값.
+    shift: f64,
+}
+impl std::fmt::Debug for On {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "On({} {:.0}..{:.0} {:+.1})", self.course.line.code, self.from, self.to, self.shift)
+    }
+}
+impl On {
+    /// 줄기에서 같은 자리의 거리.
+    pub fn at(&self, d: f64) -> f64 {
+        d + self.shift
+    }
+    /// 줄기를 얼마나 따르는가. 1이면 줄기 그대로, 0이면 자기 선형이다.
+    pub fn weight(&self, d: f64) -> f64 {
+        let at = self.at(d);
+        if at < -MARGIN || at > self.course.length + MARGIN {
+            return 0.;
+        }
+        1. - smoothstep(0., TAPER, js::max(self.from - d, d - self.to))
+    }
+    /// 달리는 선로와 반대 선로. 줄기의 배치 좌표.
+    fn roads(&self, d: f64) -> [f64; 2] {
+        (self.row.roads)(&self.course, self.at(d))
+    }
+    fn levels(&self, d: f64) -> Option<[f64; 2]> {
+        (self.row.levels)(&self.course, self.at(d))
+    }
+    /// 줄기의 배치 좌표를 `c`의 것으로 바꾸는 부호.
+    fn turn(&self, c: &Course, d: f64) -> f64 {
+        self.course.layout_sign(self.at(d)) * c.layout_sign(d)
+    }
+    /// 평면 위치와 레일 높이.
+    pub fn place(&self, d: f64) -> [f64; 3] {
+        let at = self.at(d);
+        let p = self.course.place(at, self.roads(d)[0] * self.course.layout_sign(at), 0.);
+        [p.x, p.z, self.levels(d).map_or(p.y, |y| y[0])]
+    }
+    /// 거리가 레일을 따라 잰 길이인가. 줄기의 옆 선로나 차선에서는 아니다.
+    pub fn measured(&self) -> bool {
+        std::ptr::fn_addr_eq(self.row.roads, main_road as Roads) && !self.course.has_run()
+    }
+}
+/// 이 자리에서 가장 많이 따르는 줄기와 그 몫. 상행은 기준 선형이 대신 답한다.
+fn on(c: &Course, d: f64) -> Option<(&On, f64)> {
+    on_trunk(&c.track.trunks, d)
+}
+pub fn on_trunk(trunks: &[On], d: f64) -> Option<(&On, f64)> {
+    let all = trunks.iter().map(|on| (on, on.weight(d)));
+    all.filter(|(_, w)| *w > 0.).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+/// 줄기 위에 있는 자리를 줄기에서 본 것: 줄기, 거기서의 거리, 달리는 선로의 좌우 거리.
+pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
+    let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
+    Some((&on.course, on.at(d), on.roads(d)[0]))
+}
+/// `own`은 줄기가 없을 때의 값이다.
+pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
+    let Some((on, w)) = on(c, d) else { return own() };
+    let [down, up] = on.roads(d);
+    let gap = (up - down) * on.turn(c, d);
+    if w == 1. { gap } else { mix(own(), gap, w) }
+}
+/// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
+pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
+    let Some((on, w)) = on(c, d) else { return own() };
+    let x = on.roads(d)[0];
+    let siding = if x == 0. { siding_at(&on.course, on.at(d)) } else { -x } * on.turn(c, d);
+    if w == 1. { siding } else { mix(own(), siding, w) }
+}
+pub fn trunk_rise(c: &Course, d: f64, own: f64) -> f64 {
+    let Some((on, w)) = on(c, d) else { return own };
+    let rise = match on.levels(d) {
+        Some([down, up]) => up - down,
+        None if on.roads(d)[0] == 0. => on.course.beside(on.at(d)),
+        None => 0.,
+    };
+    mix(own, rise, w)
+}
+/// 줄기에서 정한 승강장 끝선.
+pub fn trunk_edge(trunks: &[On], d: f64) -> Option<f64> {
+    let (on, _) = on_trunk(trunks, d).filter(|(on, w)| *w == 1. && !on.row.between())?;
+    on.course.stations.iter().find(|s| js::abs(s.d - on.at(d)) < 0.5).map(|s| s.edge)
+}
+/// 선로와 연선을 지을 `Course`. 거리 `d`는 거기서 `sign * d + shift`다. 상행은 기준
+/// 선형에서, 줄기를 함께 쓰는 구간은 줄기에서 짓는다. `common`은 두 선로가 한 구조물에
+/// 있는 구간인가를 묻는다.
+pub struct Home {
+    pub course: Arc<Course>,
+    sign: f64,
+    shift: f64,
+}
+impl Home {
+    pub fn of(c: &Arc<Course>, a: f64, z: f64, common: impl Fn(&Course, f64, f64) -> bool) -> Self {
+        let mut home = Self { course: c.clone(), sign: 1., shift: 0. };
+        loop {
+            let [from, to] = home.span(a, z);
+            let c = home.course.clone();
+            if let Some(lane) = &c.track.lane {
+                if !common(&c, from, to) {
+                    return home;
+                }
+                home = Self { course: lane.course.clone(), sign: -home.sign, shift: c.length - home.shift };
+                continue;
+            }
+            let whole = |on: &&On| on.weight(from) == 1. && on.weight(to) == 1.;
+            let Some(on) = c.track.trunks.iter().find(whole) else { return home };
+            let own_road = js::through(from, to, 10.).into_iter().chain([to]).all(|d| on.roads(d)[0] == 0.);
+            if !own_road && !common(&c, from, to) {
+                return home;
+            }
+            home = Self { course: on.course.clone(), sign: home.sign, shift: home.shift + on.shift };
+        }
+    }
+    /// 이 선형의 구간을 `course`의 거리로. 작은 값이 먼저다.
+    pub fn span(&self, a: f64, z: f64) -> [f64; 2] {
+        let [a, z] = [a, z].map(|d| self.sign * d + self.shift);
+        if a <= z { [a, z] } else { [z, a] }
+    }
+    /// `span`의 반대.
+    pub fn back(&self, a: f64, z: f64) -> [f64; 2] {
+        let [a, z] = [a, z].map(|d| (d - self.shift) * self.sign);
+        if a <= z { [a, z] } else { [z, a] }
+    }
+}
+
+/// 어느 역부터 어느 역까지 어느 줄기를 따르는가. 역은 하행 순서의 번호다.
+pub struct Plan {
+    row: &'static Shared,
+    course: Arc<Course>,
+    first: usize,
+    last: usize,
+    /// 첫 역의 줄기에서의 번호.
+    at: usize,
+}
+fn reversed(c: &Course) -> bool {
+    c.dir < 0.
+}
+/// 줄기의 역 사이 점열. `c`가 달리는 쪽의 순서이고 기준 선형의 것이다.
+fn leg(c: &Course, i: usize) -> Vec<XY> {
+    let n = c.stations.len();
+    let down = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let i = if reversed(c) { n - 2 - i } else { i };
+    let (a, z) = (down.stations[i].d, down.stations[i + 1].d);
+    let mut leg: Vec<XY> =
+        down.track.path.iter().filter(|p| p[2] >= a - 1e-6 && p[2] <= z + 1e-6).map(|p| [p[0], p[1]]).collect();
+    if reversed(c) {
+        leg.reverse();
+    }
+    leg
+}
+/// 다른 자리로 옮긴 역에 이웃 구간을 부드럽게 잇는다. `end`는 구간의 끝을 옮겼는지다.
+fn meet(leg: &mut [XY], to: XY, end: bool) {
+    const RUN: f64 = 240.;
+    let n = leg.len();
+    let index = |k: usize| if end { n - 1 - k } else { k };
+    let [x, z] = leg[index(0)];
+    let (dx, dz) = (to[0] - x, to[1] - z);
+    let (mut d, mut before) = (0., [x, z]);
+    for k in 0..n {
+        let p = leg[index(k)];
+        d += js::hypot(&[p[0] - before[0], p[1] - before[1]]);
+        before = p;
+        let f = 1. - smoothstep(0., RUN, d);
+        leg[index(k)] = [p[0] + dx * f, p[1] + dz * f];
+    }
+}
+/// `key`의 구간을 줄기의 점열로 바꾼다. `kind`는 열차의 종별이다.
+pub fn over_trunks(db: &Arc<Database>, key: &str, kind: Option<&str>, stops: &[Label], forward: &mut Legs) -> Vec<Plan> {
+    let kind = kind.unwrap_or("일반");
+    let mut out = vec![];
+    for row in map::shared(key).filter(|row| row.kinds.is_empty() || row.kinds.contains(&kind)) {
+        // 줄기는 각역 열차의 선형이다.
+        if row.on == key && kind == "일반" {
+            continue;
+        }
+        let find = |name: &str, from: usize| {
+            let i = stops[from..].iter().position(|s| s.name == name);
+            from + i.unwrap_or_else(|| panic!("{key}: no station {name} on the way along {}", row.on))
+        };
+        let first = find(row.from, 0);
+        let last = find(row.to, first);
+        let pair = db.trunk(row.on);
+        let seek = |c: &Course, name: &str| {
+            c.stations.iter().position(|s| s.stop.name == name).unwrap_or_else(|| panic!("{}: no station {name}", row.on))
+        };
+        let [down, up] = &pair;
+        let backward = if first == last {
+            // 한 역이면 달리는 쪽을 점열에서 본다.
+            let near = first.min(forward.len() - 1);
+            let (a, z) = (forward[near][0], *forward[near].last().unwrap());
+            let p = down.frame(down.stations[seek(down, row.from)].d);
+            (z[0] - a[0]) * p.dx + (z[1] - a[1]) * p.dz < 0.
+        } else {
+            seek(down, row.from) > seek(down, row.to)
+        };
+        let course = if backward { up } else { down }.clone();
+        let at = seek(&course, row.from);
+        for i in first..=last {
+            let there = course.stations.get(at + i - first).map(|s| &s.stop.name);
+            assert_eq!(there, Some(&stops[i].name), "{key} does not call where {} does", row.on);
+        }
+        if row.between() {
+            out.push(Plan { row, course, first, last, at });
+            continue;
+        }
+        for i in first..last {
+            forward[i] = leg(&course, at + i - first);
+        }
+        if first < last {
+            let (a, z) = (forward[first][0], *forward[last - 1].last().unwrap());
+            if first > 0 {
+                meet(&mut forward[first - 1], a, true);
+            }
+            if last < forward.len() {
+                meet(&mut forward[last], z, false);
+            }
+        }
+        out.push(Plan { row, course, first, last, at });
+    }
+    out
+}
+/// 하행 `track`에 줄기를 잇는다. 정차 위치의 거리는 그대로 두고, 역의 자리에 딸린 값은
+/// 줄기의 것을 쓴다.
+pub fn join_trunks(plans: Vec<Plan>, track: &mut Track) {
+    for Plan { row, course, first, last, at } in plans {
+        let (a, z) = (track.stops[first].d, track.stops[last].d);
+        let mut shift = course.stations[at].d - a;
+        if row.between() {
+            // 역의 자리는 다르고 선로의 점은 같다. 가운데의 점에서 잰다.
+            let middle = (a - row.reach[0] + z + row.reach[1]) / 2.;
+            let p = track.path.iter().min_by(|p, q| js::abs(p[2] - middle).total_cmp(&js::abs(q[2] - middle))).unwrap();
+            let mut d = p[2] + shift;
+            for _ in 0..12 {
+                let q = course.frame(d);
+                d += (p[0] - q.x) * q.dx + (p[1] - q.z) * q.dz;
+            }
+            shift = d - p[2];
+        } else {
+            for i in first..=last {
+                let there = &course.stations[at + i - first].track;
+                let own = &mut track.stops[i];
+                own.span = there.span;
+                own.platform_length = there.platform_length;
+                own.reach = there.reach;
+                own.ground = there.ground;
+                own.rail_z = there.rail_z;
+                own.platform_depth = there.platform_depth;
+                own.elevation_source = there.elevation_source.clone();
+            }
+        }
+        let far = |edge: bool, reach: f64| if edge && !row.between() { f64::INFINITY } else { reach };
+        track.trunks.push(On {
+            from: a - far(first == 0, row.reach[0]),
+            to: z + far(last + 1 == track.stops.len(), row.reach[1]),
+            course,
+            row,
+            shift,
+        });
+    }
+}
+/// 줄기로 쓰는 각역 열차의 두 방향.
+pub fn trunk_pair(db: &Arc<Database>, key: &str) -> [Arc<Course>; 2] {
+    let (plan, tracks) = departure_of(db, key);
+    [1., -1.].map(|dir| Arc::new(Course::new(&plan.line, dir, &tracks)))
+}

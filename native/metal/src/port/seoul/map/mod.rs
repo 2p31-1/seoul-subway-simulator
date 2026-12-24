@@ -1,0 +1,70 @@
+//! 계통마다 적는 한 지도의 자료. 옮긴 계통(`MOVED`)과 다른 계통의 선로를 함께 쓰는
+//! 구간(`SHARED`)을 구간을 맡은 파일에 한 줄씩 적는다. 읽는 코드는 seoul/trunk.rs에 있다.
+//! docs/rail-map.md의 "줄기" 참고.
+use super::trunk::{Shared, siding};
+use crate::course::Course;
+use std::sync::LazyLock;
+mod east;
+mod l1;
+mod solo;
+mod south;
+
+/// 광명셔틀과 8호선.
+const MOVED: &[&str] = &[
+    "K8", //
+];
+/// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
+pub fn moved(key: &str) -> bool {
+    [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].concat().contains(&key)
+}
+/// 표를 고치지 않고 구간을 시험한다. 적은 계통은 표의 줄을 쓰지 않는다. `;`로 잇는다.
+/// `SHARED="K1S,K1,연천,구로;K1,K1,용산,구로,siding,300,250,급행+특급"`
+/// (계통, 줄기, 첫 역, 끝 역, main 또는 siding, 앞과 뒤로 더 가는 m, 종별)
+static TRIED: LazyLock<Vec<Shared>> = LazyLock::new(|| {
+    let Ok(text) = std::env::var("SHARED") else { return vec![] };
+    let text: &'static str = text.leak();
+    let row = |row: &'static str| {
+        let part: Vec<&'static str> = row.split(',').map(str::trim).collect();
+        let [key, on, from, to, rest @ ..] = &part[..] else { panic!("SHARED: {row}") };
+        let mut out = Shared::new(key, on, from, to);
+        match rest.first() {
+            None | Some(&"main") => {}
+            Some(&"siding") => out.roads = siding,
+            Some(other) => panic!("SHARED: no road {other}"),
+        }
+        for (i, reach) in out.reach.iter_mut().enumerate() {
+            if let Some(metres) = rest.get(1 + i) {
+                *reach = metres.parse().unwrap_or_else(|_| panic!("SHARED: {row}"));
+            }
+        }
+        if let Some(kinds) = rest.get(3) {
+            out.kinds = kinds.split('+').collect::<Vec<_>>().leak();
+        }
+        out
+    };
+    text.split(';').filter(|row| !row.trim().is_empty()).map(row).collect()
+});
+pub fn shared(key: &str) -> impl Iterator<Item = &'static Shared> {
+    let tried = TRIED.iter().any(|s| s.key == key);
+    let table = [l1::SHARED, east::SHARED, south::SHARED, solo::SHARED].into_iter().flatten();
+    table.filter(move |_| !tried).chain(TRIED.iter()).filter(move |s| s.key == key)
+}
+
+/// 줄기 자신의 간격을 OSM에서 잰 값으로 고치는 자리. `own`은 지금의 식이 낸 값이고,
+/// 고칠 것이 없으면 그대로 돌려준다. 계통을 맡은 파일이 답한다.
+pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    match c.line.code.as_str() {
+        "K1" | "K1S" | "K1D" => l1::fit_gap(c, d, own),
+        "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki" => east::fit_gap(c, d, own),
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_gap(c, d, own),
+        _ => solo::fit_gap(c, d, own),
+    }
+}
+pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    match c.line.code.as_str() {
+        "K1" | "K1S" | "K1D" => l1::fit_siding(c, d, own),
+        "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki" => east::fit_siding(c, d, own),
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_siding(c, d, own),
+        _ => solo::fit_siding(c, d, own),
+    }
+}
