@@ -216,7 +216,7 @@ pub struct Carriage {
 }
 
 /// A foot with its heel up over the same ball.
-fn heel(build: &Build, foot: &Foot, pitch: f64) -> Foot {
+pub fn heel(build: &Build, foot: &Foot, pitch: f64) -> Foot {
     let h = build.height;
     let arm = [0., (REST[leg(0, FOOT)][1] - 0.012) * h, -REST[leg(0, TOES)][2] * h];
     let up = |pitch: f64| Turn::y(foot.yaw).after(&Turn::x(pitch)).apply(arm);

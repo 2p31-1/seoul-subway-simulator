@@ -1,6 +1,6 @@
 //! What people do with their bodies when they are not walking: sit, stand,
 //! wait, read a phone, doze.
-use super::gait::{Walk, step_length};
+use super::gait::{Walk, heel, step_length};
 use super::hand::{self, Fingers};
 use super::laps;
 use super::look::{Habit, Look};
@@ -56,15 +56,21 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
     let h = b.height;
     let hip = SEAT + FLESH * (0.4 + 0.6 * b.girth);
     let q = l.phase;
-    // Feet tucked in, flat below the knees or a little out.
+    // Hardly anybody has the feet side by side: one is further out and the
+    // other below the seat, often on its ball.
     let [thigh, shin] = b.shanks();
+    let narrow = l.pieces.iter().any(|p| matches!(p, Piece::Bottom(4)));
+    let (middle, gap) = (0.035 * own(l, 7.) - 0.005, own(l, 8.));
+    let gap = gap.signum() * gap.abs().sqrt() * if narrow { 0.035 } else { 0.085 };
     let feet = [0, 1].map(|side| {
         let s = if side == 0 { 1. } else { -1. };
-        let tuck = -0.07 + 0.12 * ((q * 7.3 + side as f64 * 0.31) % 1.);
+        let tuck = middle + s * gap;
         let ankle = REST[leg(0, FOOT)][1] * h;
         let forward = (thigh * thigh - (hip - shin - ankle).powi(2)).max(0.01).sqrt() + tuck * h;
-        let apart = (0.092 + 0.055 * ((q * 3.7) % 1.) * if l.pieces.iter().any(|p| matches!(p, super::wardrobe::Piece::Bottom(4))) { 0. } else { 1. }) * h;
-        Foot { at: [s * apart, ankle, forward], yaw: s * (0.05 + 0.22 * ((q * 5.1) % 1.)), pitch: 0., toes: 0. }
+        let apart = (0.092 + if narrow { 0. } else { 0.055 * ((q * 3.7) % 1.) + 0.012 * own(l, 9. + side as f64) }) * h;
+        let flat = Foot { at: [s * apart, ankle, forward], yaw: s * (0.16 + 0.11 * own(l, 5.1)) + 0.09 * own(l, 11. + side as f64), pitch: 0., toes: 0. };
+        // An ankle bends only so far.
+        heel(b, &flat, (-tuck - 0.055).max(0.) * 7.)
     });
     let breath = sin(t * 1.5 + q * 9.) * 0.006;
     let sway = 0.012 * drift(t * 1.4, q, 1.);
