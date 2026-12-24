@@ -1181,6 +1181,14 @@
 {"id": "l9-post-235-a", "dir": -1, "route": "K9X", "station": "신논현", "view": "free", "spot": [-222, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "동쪽 분기기 밖에서 본 23.5 km 표와 차막이"},
 {"id": "l9-post-235-b", "dir": -1, "route": "K9X", "station": "신논현", "view": "free", "spot": [-192, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "23.5 km 표 가까이"},
 {"id": "l9-post-369-a", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [192, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 28 m 앞"},
-{"id": "l9-post-369-b", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [208, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 12 m 앞"}
+{"id": "l9-post-369-b", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [208, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 12 m 앞"},
+{"id": "l9-steps-904-d", "dir": 1, "route": "K9", "station": "신방화", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신방화 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-910-d", "dir": 1, "route": "K9", "station": "염창", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "염창 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-910-u", "dir": -1, "route": "K9", "station": "염창", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "염창 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-912-u", "dir": -1, "route": "K9", "station": "선유도", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "선유도 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-913-d", "dir": 1, "route": "K9", "station": "당산", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "당산 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-917-d", "dir": 1, "route": "K9", "station": "노량진", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "노량진 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-922-d", "dir": 1, "route": "K9", "station": "신반포", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "신반포 승강장의 에스컬레이터와 계단"},
+{"id": "l9-steps-931-d", "dir": 1, "route": "K9", "station": "삼전", "view": "free", "spot": [5, 4.3, 2.75], "yaw": 0, "pitch": 4, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "삼전 승강장의 에스컬레이터와 계단"}
 ]
 }
