@@ -1,4 +1,5 @@
 //! src/scene/jayang.ts
+use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::platform_finish::Wall;
 use super::station_survey::station_survey;
@@ -368,10 +369,12 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             if !exit && !led && i % 3. != 0. {
                 continue;
             }
+            if led {
+                hang_board(b, st, labels.led, at(t + 1.7), q(x(5.44)), f, 6.7, 0.);
+                continue;
+            }
             let panel = if exit {
                 if t > 0. { labels.far_exit } else { labels.exit }
-            } else if led {
-                labels.led
             } else if active {
                 labels.platform
             } else {
@@ -380,13 +383,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let u = x(5.44);
             let y = 4.095;
             let w = 2.71;
-            let height = if exit {
-                0.655
-            } else if led {
-                0.745
-            } else {
-                0.544
-            };
+            let height = if exit { 0.655 } else { 0.544 };
             box_(Mat::BASE, t + 1.7, u, y, w + 0.096, height + 0.077, 0.14, 0x344343);
             for k in [-1., 1.] {
                 box_(Mat::STEEL, t + 1.7, u + k * 0.99, (y + 6.7) / 2., 0.042, 6.7 - y, 0.042, SILVER);

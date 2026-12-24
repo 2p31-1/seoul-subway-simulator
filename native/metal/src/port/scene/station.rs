@@ -1,5 +1,6 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, FarBoard, StationBoard};
+use super::board_sizes::hang_board;
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::on_map;
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
@@ -24,7 +25,6 @@ use super::platform_access::{below_concourse, pierce, register_exits, set_platfo
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
-use super::platform_screens::single_board;
 use super::stations;
 use super::nine_signs::SignKey;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
@@ -4131,25 +4131,7 @@ impl Core {
                 }
             }
             if guide.is_none() && j % 3. == 0. {
-                let single = single_board(&self.c.line.code, &st.stop.code);
-                let screen = if single { 1.19 } else { 2.38 };
-                let hanger = if single { 0.36 } else { 0.72 };
-                b.box_(
-                    Mat::RUBBER,
-                    d + 2.15,
-                    x,
-                    h,
-                    screen + 0.08,
-                    if korea { 0.75 } else { 0.657 },
-                    0.17,
-                    0x131719,
-                );
-                for yaw in [0., PI] {
-                    b.plate(self.labels.led, d + 2.15, x, h, screen, if korea { 0.67 } else { 0.593 }, yaw, 0.092, WHITE);
-                }
-                for off in [-hanger, hanger] {
-                    b.box_(Mat::STEEL, d + 2.15, x + off, (y + h) / 2., 0.038, y - h, 0.038, 0x8c9194);
-                }
+                hang_board(b, st, self.labels.led, d + 2.15, x, self.floor, y, 0.);
             }
             if self.historic {
                 b.pole(Mat::LAMP, d + 1.8, x + s * 0.69, 3.91, 0.169, 0.52, 0xff5621);

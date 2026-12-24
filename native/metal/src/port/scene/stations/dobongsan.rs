@@ -3,6 +3,7 @@ use super::dobongsan_transfer::{dobongsan_transfer, iris_garden_centre};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::board_sizes::hang_board;
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, lay_deck};
 use crate::scene::platform_details::platform_details;
@@ -345,22 +346,26 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
         if js::abs(d - st.d) < 8.4 {
             continue;
         }
-        b.box_(Mat::RUBBER, d, x, f + 2.78, if screen { 2.5 } else { 3.8 }, if screen { 0.72 } else { 0.5 }, 0.15, 0x23272a);
+        b.box_(Mat::STEEL, d, x, f + 4.22, 3.6, 0.09, 0.09, 0xa6a69e);
+        if screen {
+            hang_board(b, st, labels.led, d, x, f, f + 4.2, 0.);
+            continue;
+        }
+        b.box_(Mat::RUBBER, d, x, f + 2.78, 3.8, 0.5, 0.15, 0x23272a);
         for s in [-1., 1.] {
             b.face(
-                if screen { labels.led } else { labels.exit },
+                labels.exit,
                 d + s * 0.081,
                 x,
                 f + 2.78,
-                if screen { 2.4 } else { 3.7 },
-                if screen { 0.66 } else { 0.4625 },
+                3.7,
+                0.4625,
                 if s > 0. { PI } else { 0. },
                 WHITE,
                 0.,
             );
             b.box_(Mat::STEEL, d, x + s * 0.95, f + 3.6, 0.04, 1.3, 0.04, 0x767b79);
         }
-        b.box_(Mat::STEEL, d, x, f + 4.22, 3.6, 0.09, 0.09, 0xa6a69e);
     }
 }
 

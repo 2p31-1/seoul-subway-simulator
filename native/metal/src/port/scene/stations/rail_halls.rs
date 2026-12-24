@@ -356,7 +356,7 @@ pub fn rail_screen(b: &Batch, hall: &Hall, d: f64, x0: f64, lane: f64, top: f64)
 /// The two departure boards before the gates, and the blue one between the
 /// gates and the stairs. `led` shows the trains of this direction.
 #[allow(clippy::too_many_arguments)]
-pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrints, led: Mat, top: f64, screen: bool, swap: bool) {
+pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrints, led: Mat, share: f64, top: f64, screen: bool, swap: bool) {
     let &Hall { y, gate, .. } = hall;
     let centre = (x0 + x1) / 2.;
     let wide = js::min(1.9, (x1 - x0) * 0.34);
@@ -373,8 +373,10 @@ pub fn rail_boards(b: &Batch, hall: &Hall, [x0, x1]: [f64; 2], prints: &RailPrin
     // Seen from outside the gates +x lies on the left.
     for (s, key) in [(-1., if swap { led } else { prints.idle }), (1., if swap { prints.idle } else { led })] {
         let (d, x) = (gate + 0.75, centre + s * at);
+        // `share` of the face is lit: a single panel is half as wide as a pair.
+        let wide = if key == led { wide * share } else { wide };
         b.box_(Mat::RUBBER, d, x, low + h / 2., wide + 0.1, h + 0.1, 0.16, 0x17191b);
-        b.face(key, d + 0.1, x, low + h / 2., wide, if key == led { wide * 360. / 1280. } else { h }, PI, WHITE, 0.);
+        b.face(key, d + 0.1, x, low + h / 2., wide, if key == led { wide / share * 360. / 1280. } else { h }, PI, WHITE, 0.);
         hang(d, x, low + h, wide);
     }
     let d = if screen { gate - 2.14 } else { gate - 0.9 };

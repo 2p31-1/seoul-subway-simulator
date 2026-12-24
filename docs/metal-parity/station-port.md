@@ -8,6 +8,7 @@
 |---|---|
 | `station.rs` | `Station::new`가 역 하나를 만든다. 작업 스레드에서 불러도 된다 |
 | `open_station.rs` | 지상역의 지붕, 벽, 계단, 승강장문, 역 앞 선로 |
+| `board_sizes.rs` | 승강장 도착 안내기의 틀과 화면 크기, 매단 높이([설명](../seoul-arrival-boards.md)) |
 | `platform_finish.rs` | 지하 승강장의 공용 마감([설명](../seoul-underground-platforms.md)). 역별 선택값, 바닥·벽·기둥의 줄눈 그림, 안전문 색. 재질은 역을 처음 만들 때 한 번 만든다 |
 | `stations/incheon2.rs` | 인천2호선 고가역 다섯 곳. 타원 지붕, 드러난 보, 접힌 유리벽의 세 가지 |
 | `stations/line_sheds.rs` | 3·4호선 지상역의 지붕. 역마다 다른 단면과 기둥을 표 하나로 적는다 |

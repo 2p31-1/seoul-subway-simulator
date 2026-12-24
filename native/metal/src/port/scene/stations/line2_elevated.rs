@@ -3,6 +3,7 @@ use super::line2_finish::*;
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::board_sizes::hang_board;
 use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -66,7 +67,7 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             if i % 3. == 0. {
                 name_bay(b, look, labels, d, &x, s, f, far);
             } else if i % 6. == 1. {
-                screen(b, labels, d, &x, &y, f, s);
+                hang_board(b, st, labels.led, d, x(3.6), f, y(3.6) - 0.1, 0.);
             } else if i % 6. == 4. {
                 guide(b, labels, d, &x, &y, f);
             } else if look.vendor == Some(i) {
@@ -468,17 +469,6 @@ fn name_bay(b: &Batch, look: &Elevated, labels: &Signs, d: f64, x: &dyn Fn(f64) 
         }
     }
     b.face(Mat::SHADOW, d, x(0.62), f + 0.026, 1.3, 4.4, 0., WHITE, -HALF);
-}
-
-pub fn screen(b: &Batch, labels: &Signs, d: f64, x: &dyn Fn(f64) -> f64, y: &dyn Fn(f64) -> f64, f: f64, s: f64) {
-    let u = 3.6;
-    let h = f + 2.72;
-    b.box_(Mat::RUBBER, d, x(u), h, 2.45, 0.72, 0.17, 0x202327);
-    for o in [-1., 1.] {
-        b.face(labels.led, d + o * 0.09, x(u), h, 2.35, 0.64, if o > 0. { PI } else { 0. }, WHITE, 0.);
-        let v = u - s * o * 0.8;
-        b.box_(Mat::RUBBER, d, x(v), (y(v) + h) / 2. - 0.05, 0.045, y(v) - h - 0.1, 0.045, 0x303234);
-    }
 }
 
 pub fn guide(b: &Batch, labels: &Signs, d: f64, x: &dyn Fn(f64) -> f64, y: &dyn Fn(f64) -> f64, f: f64) {

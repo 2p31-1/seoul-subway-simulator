@@ -5,6 +5,7 @@
 //! parts is read off photographs. The plan and the sizes are estimates.
 //! It is only built for a person on foot. See docs/seoul-concourse.md.
 use super::airport_stations::DAYLIGHT;
+use super::board_sizes::face_width;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
@@ -1371,8 +1372,9 @@ pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2]
         }
     }
     let d = gate + out * 1.2;
-    b.box_(Mat::RUBBER, d, middle, y + 2.44, 1.79, 0.55, 0.17, 0x131719);
-    b.face(labels.led, d + out * 0.09, middle, y + 2.44, 1.73, 0.49, if out > 0. { PI } else { 0. }, WHITE, 0.);
+    let wide = face_width(&b.course, st, 1.73);
+    b.box_(Mat::RUBBER, d, middle, y + 2.44, wide + 0.06, 0.55, 0.17, 0x131719);
+    b.face(labels.led, d + out * 0.09, middle, y + 2.44, wide, 0.49, if out > 0. { PI } else { 0. }, WHITE, 0.);
     x1 - 0.68
 }
 /// Round glass booth beside the gates. Those of Seoul Metro have a brown base,
@@ -2168,7 +2170,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let centre = (x0 + x1) / 2.;
     if let (Some(rail), Some(own)) = (rail, &rail_print) {
         let ends = [x0, x1];
-        rail_halls::rail_boards(b, hall, ends, own, labels.led, top, rail.screen, swap);
+        rail_halls::rail_boards(b, hall, ends, own, labels.led, face_width(&b.course, st, 1.), top, rail.screen, swap);
         rail_halls::rail_wide_gate(b, hall, x1, own);
         if rail.screen {
             rail_halls::rail_screen(b, hall, gate - 2.2, x0, lane, top);
@@ -2210,11 +2212,13 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if rail.is_none() {
         // Set into the board, so that it hides none of the words.
         let k = span / 8.8;
+        let k = js::min(k, 0.87);
         let head = y + 2.44 + 0.36 * k;
-        b.box_(Mat::RUBBER, gate + 1.2, centre, y + 2.44, 2.46 * k, 0.75 * k, 0.17, 0x131719);
-        b.face(labels.led, gate + 1.29, centre, y + 2.44, 2.38 * k, 0.67 * k, PI, WHITE, 0.);
-        for o in [-0.8, 0.8] {
-            b.box_(Mat::STEEL, gate + 1.2, centre + o * k, (head + top) / 2., 0.035, top - head, 0.035, 0x7f888b);
+        let wide = face_width(&b.course, st, 2.38 * k);
+        b.box_(Mat::RUBBER, gate + 1.2, centre, y + 2.44, wide + 0.08 * k, 0.75 * k, 0.17, 0x131719);
+        b.face(labels.led, gate + 1.29, centre, y + 2.44, wide, 0.67 * k, PI, WHITE, 0.);
+        for o in [-0.3, 0.3] {
+            b.box_(Mat::STEEL, gate + 1.2, centre + o * wide, (head + top) / 2., 0.035, top - head, 0.035, 0x7f888b);
         }
     }
     // Ticket machines, prints and the network map along the walls.

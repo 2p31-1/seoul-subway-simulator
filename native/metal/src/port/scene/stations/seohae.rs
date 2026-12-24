@@ -7,6 +7,7 @@ use super::seohae_guide::{daegok_board, neunggok_board};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::scene::board_sizes::hang_board;
 use crate::scene::concourse::Hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
@@ -256,9 +257,13 @@ fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apr
             }
             continue;
         }
-        let (key, w, h) = if i % 4. == 0. { (labels.led, 2.1, 0.6) } else { (labels.platform, 2.5, 0.484) };
         let side = if c > 0. { 1. } else { -1. };
-        board(b, key, d + 1.1, c - side * (half - 2.05), f + 2.62, w, h, y(half - 2.05) - 0.2);
+        let (q, x, roof) = (d + 1.1, c - side * (half - 2.05), y(half - 2.05) - 0.2);
+        if i % 4. == 0. {
+            hang_board(b, st, labels.led, q, x, f, roof, 0.);
+        } else {
+            board(b, labels.platform, q, x, f + 2.62, 2.5, 0.484, roof);
+        }
     }
     if !vault {
         // Read on the way to the stairs, one board on each side of the columns.

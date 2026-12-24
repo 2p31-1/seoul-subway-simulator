@@ -5,6 +5,7 @@ pub mod airport_stations;
 pub mod arex_west;
 pub mod ballast;
 pub mod board;
+pub mod board_sizes;
 pub mod boarding;
 pub mod bores;
 pub mod bridges;

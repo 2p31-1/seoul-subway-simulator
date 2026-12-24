@@ -1,4 +1,5 @@
 //! src/scene/platform-screens.ts
+use super::board_sizes::{board_size, korail_board, Kind};
 use super::korean_signs::station_font;
 use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
@@ -108,10 +109,10 @@ pub struct BoardDisplay {
 
 // Platform equipment belongs to the station, independent of the train's
 // operator. A site-specific exception wins over a corridor-level reference.
-pub fn board_style(line: &str, station: &str, korail: bool) -> &'static str {
-    if korail {
-        if line == "Kd" && station == "K222" {
-            return "bokjeong";
+pub fn board_style(line: &str, station: &str, korail: bool, outside: bool) -> &'static str {
+    if korail_board(line, korail, outside) {
+        if board_size(line, station, korail, outside).kind == Kind::Single {
+            return "panel";
         }
         if line.starts_with("Kc") {
             return "gyeongui";
@@ -137,12 +138,6 @@ pub fn board_style(line: &str, station: &str, korail: bool) -> &'static str {
         return "incheon";
     }
     return "regional";
-}
-// A single 16:9 monitor, without a second panel for advertising.
-// Hanam Pungsan (8TEJ7PzVwC8), Samsan Gymnasium (mg9111g59R4) and
-// the Bundang platform of Bokjeong (8qo5o6WC-P8).
-pub fn single_board(line: &str, station: &str) -> bool {
-    return (line == "K5" && station == "556") || (line == "K7" && station == "757") || (line == "Kd" && station == "K222");
 }
 /// `text` with the rail fonts.
 fn rail_text(p: &Pen, s: &str, x: f64, y: f64, size: f64, color: Ink, width: f64) {
@@ -212,6 +207,8 @@ fn matrix(p: &Pen) {
 }
 pub struct PlatformScreen {
     pub style: &'static str,
+    /// One panel, without a second for advertising.
+    single: bool,
     /// Colour of the line.
     ink: Ink,
     line: Arc<Line>,
@@ -222,7 +219,8 @@ pub struct PlatformScreen {
 impl PlatformScreen {
     pub fn new(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
         Self {
-            style: board_style(&course.line.code, &st.stop.code, korail),
+            style: board_style(&course.line.code, &st.stop.code, korail, st.outside),
+            single: board_size(&course.line.code, &st.stop.code, korail, st.outside).kind == Kind::Single,
             ink: css(&course.line.color),
             line: course.line.clone(),
             dir: course.dir,
@@ -263,7 +261,7 @@ impl PlatformScreen {
         let step = if count == 1. { 0. } else { 484. / (count - 1.) };
         let start = index - count + 1.;
         let at = |i: f64| 562. - (index - i) * step;
-        let rail = *style == "bokjeong";
+        let rail = *style == "panel";
         let bar = self.ink;
         rect(p, 8., 291., 624., 14., bar, 0.);
         for i in js::through(start, index, 1.) {
@@ -879,7 +877,7 @@ impl PlatformScreen {
     }
     // Bokjeong (8qo5o6WC-P8) uses a separate destination, subject
     // and departure line above the WHITE station labels.
-    fn bokjeong(&self, p: &Pen, d: &BoardDisplay) {
+    fn panel(&self, p: &Pen, d: &BoardDisplay) {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let green = hex(0x93fdaf);
@@ -1047,14 +1045,14 @@ impl PlatformScreen {
             self.korail(p, d);
         } else if kind == "nine" {
             self.nine(p, d);
-        } else if single_board(&self.line.code, &self.st.stop.code) {
+        } else if self.single {
             // The texture atlas uses the same 1280 pixels as the twin sets.
             // The housing and visible screen are half as wide in the world.
             p.scale(2., 1.);
-            if kind == "bokjeong" {
-                self.bokjeong(p, d);
-            } else {
-                self.smrt(p, d);
+            match kind {
+                "panel" => self.panel(p, d),
+                "metro" => self.metro(p, d),
+                _ => self.smrt(p, d),
             }
             self.location(p, d);
         } else {

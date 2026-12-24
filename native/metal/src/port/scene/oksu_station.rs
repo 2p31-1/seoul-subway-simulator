@@ -1,4 +1,5 @@
 //! src/scene/oksu-station.ts
+use super::board_sizes::hang_board;
 use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
@@ -478,22 +479,23 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if j % 7. == 1. {
                 let x = (wall + edge) * 0.5;
-                let key = if j % 2. == 0. && s == st.side {
-                    labels.led
-                } else if s == st.side {
+                if j % 2. == 0. && s == st.side {
+                    hang_board(b, st, labels.led, m, x, f, side_roof - 0.1, 0.);
+                    continue;
+                }
+                let key = if s == st.side {
                     labels.platform
                 } else {
                     labels.far_platform.unwrap_or(labels.platform)
                 };
                 // The board marks the side of the train, so its faces are a pair.
-                let led = key == labels.led;
-                let hubs = labels.hubs.filter(|_| !led);
+                let hubs = labels.hubs;
                 let faces = match if s == st.side { hubs.map(|h| h.near) } else { hubs.and_then(|h| h.far) } {
                     Some([left, right]) if s * b.course.layout_sign(m) > 0. => [left, right],
                     Some([left, right]) => [right, left],
                     None => [key; 2],
                 };
-                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, if led { 2.25 * 360. / 1280. } else { 0.45 }, faces);
+                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, 0.45, faces);
             }
         }
         for d in [a, z] {

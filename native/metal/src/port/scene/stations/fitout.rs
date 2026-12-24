@@ -15,6 +15,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::scene::board_sizes::hang_board;
 use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
@@ -2005,6 +2006,10 @@ impl Room<'_> {
         }
     }
 
+    fn screen(&self, d: f64, x: f64, led: SignKey) {
+        let lid = if self.in_tall(d, 0.) { self.y - 0.05 } else { self.roof };
+        hang_board(self.b, self.st, led, d, x, self.f, lid, 0.);
+    }
     /// The screen and direction sign of the track nearest to a platform edge.
     fn above(&self, edge: f64) -> [SignKey; 2] {
         let labels = self.labels;
@@ -2061,7 +2066,7 @@ impl Room<'_> {
         let [led, guide] = self.above(at(0.));
         if fit.wells.is_some() {
             for d in self.marks(26., -6.) {
-                self.hang(d, at(w * 0.42), led, 2.1, 0.59);
+                self.screen(d, at(w * 0.42), led);
             }
             for d in self.marks(26., 7.) {
                 self.hang(d, at(w * 0.42), guide, 2.3, 0.46);
@@ -2082,8 +2087,8 @@ impl Room<'_> {
             }
             return;
         }
-        self.hang(mid - e * 3.1, at(w * 0.52), led, 2.1, 0.59);
-        self.hang(mid + e * 7.4, at(w * 0.5), led, 2.1, 0.59);
+        self.screen(mid - e * 3.1, at(w * 0.52), led);
+        self.screen(mid + e * 7.4, at(w * 0.5), led);
         self.hang(mid - e * 9.8, at(w * 0.5), guide, 2.3, 0.46);
         for d in [-13.2, -7.1, 2.3, 7.] {
             let q = mid + e * d;
@@ -2569,7 +2574,7 @@ impl Room<'_> {
             };
             let [led, guide] = self.above(at(0.));
             for d in self.marks(26., -6.).into_iter().filter(|&d| !self.open(d, 1.)) {
-                self.hang(d, at(u), led, 2.1, 0.59);
+                self.screen(d, at(u), led);
             }
             for d in self.marks(26., 7.).into_iter().filter(|&d| !self.open(d, 1.)) {
                 self.hang(d, at(u), guide, 2.3, 0.46);
@@ -2808,7 +2813,7 @@ impl Room<'_> {
             }
             b.face(Mat::SHADOW, d, centre, f + 0.026, 1.4, 2.4, 0., 0xffffff, -HALF);
             for o in [-1., 1.] {
-                self.hang(mid + e * 3., centre + o * 1.6, self.above(centre + o * half)[0], 1.9, 0.53);
+                self.screen(mid + e * 3., centre + o * 1.6, self.above(centre + o * half)[0]);
             }
             self.stool(mid + e * 1.3, centre + 0.42);
             self.stool(mid + e * 1.3, centre - 0.42);

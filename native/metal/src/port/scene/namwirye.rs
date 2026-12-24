@@ -2,6 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::board_sizes::hang_board;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
@@ -165,13 +166,15 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             if s == st.side && i % 3. == 0. {
                 let q = edge + s * 2.09;
-                let screen = i % 2. == 1.;
-                let w = if screen { 2.16 } else { 2.56 };
-                let h = if screen { 0.61 } else { 0.51 };
+                if i % 2. == 1. {
+                    hang_board(b, st, labels.led, m, q, f, roof - 0.1, 0.);
+                    continue;
+                }
+                let (w, h) = (2.56, 0.51);
                 for k in [-1., 1.] {
                     b.box_(Mat::STEEL, m, q + k * 0.77, roof - 1.49, 0.043, 2.79, 0.043, SLATE);
                     b.face(
-                        if screen { labels.led } else { labels.platform },
+                        labels.platform,
                         m + k * 0.085,
                         q,
                         f + 2.75,

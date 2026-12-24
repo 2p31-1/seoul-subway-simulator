@@ -1,5 +1,6 @@
 //! src/scene/openStation.ts
 use super::airport_stations::airport_station;
+use super::board_sizes::hang_board;
 use super::concourse::{Hall, station_hall};
 use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
@@ -2373,21 +2374,25 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { labels.led } else { labels.boarding(near) };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
-                b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
+                if screen {
+                    hang_board(b, st, labels.led, at, x, f, h, extra);
+                    continue;
+                }
+                let sign = labels.boarding(near);
+                b.box_(Mat::RUBBER, at, x, y, 2.49, 0.576, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     let left = side * c.layout_sign(at) * o < 0.;
-                    let arrow = labels.hubs.filter(|_| !screen).map(|hubs| hubs.near[if left { 0 } else { 1 }]);
+                    let arrow = labels.hubs.map(|hubs| hubs.near[if left { 0 } else { 1 }]);
                     b.face(
                         arrow.unwrap_or(sign),
                         at + o * (0.091 + extra),
                         x,
                         y,
                         2.38,
-                        if screen { 0.67 } else { 0.484 },
+                        0.484,
                         if o > 0. { PI } else { 0. },
                         WHITE,
                         0.,

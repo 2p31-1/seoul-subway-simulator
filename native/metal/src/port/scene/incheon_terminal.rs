@@ -6,6 +6,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, mat};
+use crate::scene::board_sizes::hang_board;
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::catenary::{support, supports};
 use crate::scene::geometry::*;
@@ -181,7 +182,7 @@ fn panel(b: &Batch, n: f64) -> Mat {
 
 // A shallow folded metal roof, with the suspended signs in the central
 // aisle. Dimensions and the spacing of the trusses are visual estimates.
-fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, bench: Bench, third: bool, detail: PlatformDetails) {
+fn canopy(b: &Batch, st: &Platform, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, bench: Bench, third: bool, detail: PlatformDetails) {
     let dir = b.course.dir;
     let round = detail.round == Some(true);
     let plinth = detail.base_height.unwrap_or(0.52);
@@ -230,11 +231,7 @@ fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, ben
                 b.box_(Mat::STEEL, d + dir * 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
-            b.box_(Mat::RUBBER, d + dir * 4., m, f + 2.64, 2.39, 0.71, 0.16, 0x181e24);
-            for s in [-1., 1.] {
-                b.face(labels.led, d + dir * 4. - s * 0.083, m, f + 2.64, 2.29, 0.63, if s > 0. { 0. } else { PI }, 0xffffff, 0.);
-                b.box_(Mat::STEEL, d + dir * 4., m + s * 0.72, h - 0.45, 0.045, 0.94, 0.04, METAL);
-            }
+            hang_board(b, st, labels.led, d + dir * 4., m, f, h, 0.);
         } else if !third {
             for s in [-1., 1.] {
                 bench(d + dir * 4., m - s * 0.39, s);
@@ -474,7 +471,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         }
     }
     let roof = |u: f64, v: f64, q: f64, w: f64, third: bool| {
-        canopy(b, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
+        canopy(b, st, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
             if third { PlatformDetails::default() } else { platform_details(&c.line.code, &st.stop.code, 0.) })
     };
     roof(-29., 192., gap / 2., gap - e * 2. + 0.5, false);
