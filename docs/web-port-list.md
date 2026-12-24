@@ -37,6 +37,7 @@
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
 | 46 | 지하철 위 거리에도 정류장·신호등·가로등을 세운 뒤로 출구 다섯 곳(합정 2, 천호 10, 숭실대입구 1, 노량진 8)이 막힌 것을 고침. 정류장 유리와 신호등 기둥이 출구 앞을 비켜 서고, 바닥의 가로등 불빛에는 부딪히지 않으며, 땅보다 높은 보도에서는 보도 위에 섬. 출구가 보도보다 낮게 앉은 곳(경복궁 4, 남태령 3)도 보도에서 들어감. 웹판도 앞의 다섯 곳이 막힘 | `port/scene/seoul_roads.rs`, `street_signals.rs`, `solids.rs`, `flight.rs`, `passages.rs` | `src/scene/seoul-roads.ts`, `street-signals.ts`, `solids.ts`, `flight.ts`, `passages.ts` |
 | 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |
+| 46 | 비탈의 넓은 도로가 높은 쪽에 맞춰져 보도가 땅보다 1.6 m 넘게 뜬 곳에서, 묻히던 출구(시청 5, 경복궁 3-1, 가락시장 2 등)를 보도 높이로 올리고 아래를 받침. 높이 뜬 길의 난간은 출구 앞에서 끊고, 가게 차양은 보도 위로 2 m가 남지 않으면 달지 않음(학동 1) | `port/scene/subway_entrances.rs`, `seoul_land.rs`, `land.rs`, `passages.rs`, `seoul_roads.rs`, `seoul_facades.rs` | `src/scene/subway-entrances.ts`, `seoul-land.ts`, `passages.ts`, `seoul-roads.ts`, `seoul-facades.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

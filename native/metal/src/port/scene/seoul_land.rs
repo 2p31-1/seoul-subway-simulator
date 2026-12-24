@@ -35,6 +35,7 @@ use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
+use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
@@ -880,6 +881,40 @@ impl SeoulLand {
         }
         out
     }
+    /// The top of the pavement of a street that is no viaduct, as
+    /// `seoul_roads` lays it. A wide street keeps to the high side of a slope,
+    /// so on the other side it can lie metres above the land. -∞ elsewhere.
+    pub fn pavement(&self, x: f64, z: f64) -> f64 {
+        let mut top = f64::NEG_INFINITY;
+        let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
+        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
+                continue;
+            }
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+            let out = js::abs(q) - r.width * 0.5;
+            let side = if r.width >= 10. { 2.56 } else { 1.64 };
+            if !(0. ..=side + 0.1).contains(&out) || r.divided && q < 0. {
+                continue;
+            }
+            let Range { from, to } = marking_range(&self.roads, r);
+            if t < from || t > to {
+                continue;
+            }
+            let grade = self.grade.profile(id);
+            let h = (grade.a + grade.b) * 0.5;
+            // `road_level` lifts a street without a ramp by 3.7 m at most.
+            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
+            if grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
+                continue;
+            }
+            top = js::max(top, grade.a + (grade.b - grade.a) * t / length + 0.135);
+        }
+        top
+    }
     /// Below or on a bridge of a road.
     pub fn overpass(&self, x: f64, z: f64) -> bool {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
@@ -1135,6 +1170,9 @@ impl Land for SeoulLand {
     }
     fn roof_at(&self, x: f64, z: f64) -> f64 {
         self.roofs.get().map_or(f64::NEG_INFINITY, |roof| roof(x, z))
+    }
+    fn paving(&self, x: f64, z: f64) -> f64 {
+        self.pavement(x, z)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();
