@@ -482,13 +482,13 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, front_pane: &FrontPane, stock: &Stock,
     };
     let tip = [0., 0.001, 0.003, 0.007, 0.012, 0.02, 0.03, 0.045, 0.07, 0.10, 0.14, 0.19, 0.25, 0.32, 0.42, 0.52, 0.62, 0.74, 0.86, 1.0];
     let quarter = stock.quarter_span();
-    let bow = [0.0005, 0.006, 0.03, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| stock.hood + BOW * k);
+    let bow: &[f64] = if near { &[0.0005, 0.006, 0.03, 0.08, 0.2, 0.4, 0.7, 1.] } else { &[0.0005, 0.08, 0.4, 1.] };
     let ends = [stock.hood, stock.screen[0], stock.screen[1], 2.2, quarter[0], quarter[1]];
     let mut ds: Vec<f64> = tip.to_vec();
     ds.extend(step(1.0, 6.6, 0.12));
     ds.extend(step(6.6, end, 0.22));
     ds.extend(ends);
-    ds.extend(bow);
+    ds.extend(bow.iter().map(|k| stock.hood + BOW * k));
     let c = CAB_BOGIES[0] + CAB_HALF;
     let ds = sorted(ds.into_iter().filter(|d| *d <= end).collect());
     let low: Vec<f64> = sorted(ds.iter().copied().chain([c - 1.98, c - 1.48, c + 1.34, c + 1.72]).collect());
@@ -1435,9 +1435,8 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         [0.36, 0.20, 0.44, 0.045], [0.46, 0.23, 0.47, 0.060], [0.60, 0.265, 0.485, 0.062], [0.78, 0.305, 0.485, 0.058], [0.94, 0.345, 0.475, 0.060], [1.06, 0.375, 0.465, 0.066], [1.15, 0.395, 0.45, 0.060],
         [1.21, 0.405, 0.42, 0.045], [1.235, 0.408, 0.34, 0.015],
     ];
-    let row = |[y, z, w, t]: [f64; 4], from: f64, to: f64, grow: f64| -> Vec<V> {
+    let row = |[y, z, w, t]: [f64; 4], from: f64, to: f64, n: usize, grow: f64| -> Vec<V> {
         // 단면: 옆이 조금 앞으로 감싼 납작한 타원
-        let n = js::max(2., js::ceil((to - from) / js::PI * 8. - 1e-6)) as usize;
         span(from, to, n).into_iter().map(|a| {
             let (c, s) = (js::cos(a), js::sin(a));
             let x = w * wide * 2. * js::sign(c) * js::pow(c.abs(), 0.45);
@@ -1445,17 +1444,17 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
             [x, y, z + wing - (t + grow) * s]
         }).collect()
     };
-    let cushion: Vec<Vec<V>> = back.iter().map(|k| row(*k, 0., js::PI, 0.)).collect();
+    let cushion: Vec<Vec<V>> = back.iter().map(|k| row(*k, 0., js::PI, 8, 0.)).collect();
     super::parts::skin(&m, lit, cloth, &cushion, |p| [0., p[1] - 0.04, 0.5]);
     // 뒤의 천은 흰 판에 가리지 않는 양옆만 만든다.
     for (from, to) in [(-1., -0.8), (-0.2, 0.)] {
-        let rear: Vec<Vec<V>> = back.iter().map(|k| row(*k, from * js::PI, to * js::PI, 0.)).collect();
+        let rear: Vec<Vec<V>> = back.iter().map(|k| row(*k, from * js::PI, to * js::PI, 2, 0.)).collect();
         super::parts::skin(&m, lit, cloth, &rear, |p| [0., p[1] - 0.04, 0.1]);
     }
     // 천이 둘레를 감싸고, 흰 판은 그 안쪽에 덧대어 있다.
     let inset: Vec<Vec<V>> = back[..8].iter().enumerate().map(|(i, k)| {
         let rim = if i == 7 { 0.125 } else { 0.085 };
-        row(*k, -js::PI * (1. - rim), -js::PI * rim, if i == 7 { 0.002 } else { 0.010 })
+        row(*k, -js::PI * (1. - rim), -js::PI * rim, 7, if i == 7 { 0.002 } else { 0.010 })
     }).collect();
     super::parts::skin(&m, lit, shell, &inset, |p| [0., p[1] - 0.04, 0.1]);
     // 방석
@@ -1468,7 +1467,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     // 머리 양옆의 날개, 머리 받침과 흰 덮개
     for s in SIDES {
         let wing = |y: f64, k: f64| -> Vec<V> { rounded(s * wide * 0.78, 0.27, 0.075 * k, 0.15 * k, 0.03 * k, 1.).into_iter().map(|[x, z]| [x, y, z + (y - 1.) * 0.2]).collect() };
-        let rings = [wing(0.90, 0.3), wing(0.96, 0.9), wing(1.05, 1.), wing(1.14, 0.95), wing(1.19, 0.4)];
+        let rings = [wing(0.90, 0.3), wing(0.97, 0.95), wing(1.14, 0.95), wing(1.19, 0.4)];
         rings.windows(2).for_each(|k| m.loft(lit, cloth, &k[1], &k[0], true));
     }
     if superior {
@@ -1806,7 +1805,7 @@ fn vestibule(m: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
 const EYE: V = [0., 2.78, 4.32 - CAB_HALF];
 const CAB_FLOOR: f64 = 1.52;
 /// 기관사 의자의 가운데 z.
-const CHAIR: f64 = 4.34 - CAB_HALF;
+const CHAIR: f64 = 4.28 - CAB_HALF;
 /// 두 손목의 자리(왼손, 오른손). 운전대 안쪽 끝에서 손바닥이 상판에 닿고, 손끝 앞에 손잡이가 있다.
 const WRISTS: [V; 2] = [[-0.36, 2.22, EYE[2] - 0.33], [0.30, 2.22, EYE[2] - 0.37]];
 /// 앞 운전실에 앉은 기관사. 운전실 내장처럼 바깥빛을 받는다.
