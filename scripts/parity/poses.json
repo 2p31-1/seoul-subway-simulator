@@ -1192,6 +1192,12 @@
 {"id": "l9-post-235-a", "dir": -1, "route": "K9X", "station": "신논현", "view": "free", "spot": [-222, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "동쪽 분기기 밖에서 본 23.5 km 표와 차막이"},
 {"id": "l9-post-235-b", "dir": -1, "route": "K9X", "station": "신논현", "view": "free", "spot": [-192, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "23.5 km 표 가까이"},
 {"id": "l9-post-369-a", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [192, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 28 m 앞"},
-{"id": "l9-post-369-b", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [208, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 12 m 앞"}
+{"id": "l9-post-369-b", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [208, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 12 m 앞"},
+{"id": "l9-mirror-gurae-d", "route": "Km", "station": "구래", "dir": 1, "offset": -60, "view": "front", "tags": ["front", "gap"], "note": "구래 승강장 끝벽 바깥의 바닥"},
+{"id": "l9-mirror-gochon-d", "route": "Km", "station": "고촌", "dir": 1, "offset": -60, "view": "front", "tags": ["front", "gap"], "note": "고촌 승강장 끝벽 바깥의 바닥"},
+{"id": "l9-mirror-925-d", "route": "K9", "station": "신논현", "dir": 1, "offset": -60, "view": "front", "tags": ["front", "gap"], "note": "신논현 승강장 끝벽 바깥의 바닥"},
+{"id": "l9-mirror-gurae-u", "route": "Km", "station": "구래", "dir": -1, "offset": -60, "view": "front", "tags": ["front", "gap"], "note": "구래 승강장 끝벽 바깥의 바닥"},
+{"id": "l9-mirror-gochon-u", "route": "Km", "station": "고촌", "dir": -1, "offset": -60, "view": "front", "tags": ["front", "gap"], "note": "고촌 승강장 끝벽 바깥의 바닥"},
+{"id": "l9-mirror-925-u", "route": "K9", "station": "신논현", "dir": -1, "offset": -60, "view": "front", "tags": ["front", "gap"], "note": "신논현 승강장 끝벽 바깥의 바닥"}
 ]
 }
