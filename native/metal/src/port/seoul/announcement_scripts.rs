@@ -339,7 +339,7 @@ impl<'a> Script<'a> {
             let (grade, kind) = if fast { ("급행", "express") } else { ("일반", "all-stop") };
             return pair(
                 format!("이 열차는 {names}행 {grade} 열차입니다."),
-                format!("This is the {kind} train bound for {en} Thank you for using the metro 9."),
+                format!("This is the {kind} train bound for {en} Thank you for using {}.", operators::en(Operator::Nine)),
             );
         }
         if self.key == "K6" && sim.course.dir < 0. && name == "응암" {

@@ -304,8 +304,9 @@ fn airport_end(p: &Pen) {
     sign(a.maker, css("#c8c9c7"), &|_, _| {
         box_(p, 0., 82., 222., 11., css("#ece7d3"), 0.);
         label(p, "2024", 32., 18., 12., WHITE, 920., 720.);
-        label(p, "HYUNDAI", 124., 34., 16., navy, 82., 720.);
-        label(p, "Rotem", 147., 64., 33., navy, 107., 830.);
+        let (maker, _) = operators::sign("ROLLING|STOCK");
+        label(p, maker[0], 124., 34., 16., navy, 82., 720.);
+        label(p, maker.get(1).unwrap_or(&""), 147., 64., 33., navy, 107., 830.);
         stroke(p, burgundy, 4., &[139., 44., 146., 40.]);
     });
     sign(a.cctv, WHITE, &|_, _| {

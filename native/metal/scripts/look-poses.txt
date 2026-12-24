@@ -105,6 +105,29 @@ gasan-floor --view free --spot -20,4.4,2.75 --yaw -4 --pitch -10 --hide-hud --ro
 # 벽에 붙은 광고를 바로 앞에서.
 posters-gangnam --view free --spot -30,4.6,2.75 --yaw 60 --hide-hud --route K2 --station 강남
 posters-hyehwa --view free --spot -30,4.2,2.75 --yaw 60 --hide-hud --route K4 --station 혜화
+# 두 방향이 같은 지도를 보는지(docs/rail-map.md). -d와 -u는 같은 절대좌표를 하행과 상행에서 찍는다.
+south-geomam-yard-d --route Ke --station 검암 --offset 60 --time 11:00 --eye -27144,82,-267 --look-at -27379,12,-299 --fov 55 --hide-hud
+south-geomam-yard-u --route Ke --station 검암 --direction -1 --offset -60 --time 11:00 --eye -27144,82,-267 --look-at -27379,12,-299 --fov 55 --hide-hud
+south-geomam-d --route Ke --station 검암 --offset -60 --time 11:00 --eye -26750,57,-310 --look-at -26902,12,-348 --fov 55 --hide-hud
+south-geomam-u --route Ke --station 검암 --direction -1 --offset 60 --time 11:00 --eye -26750,57,-310 --look-at -26902,12,-348 --fov 55 --hide-hud
+south-yeongjong-d --route Ke --station 영종 --offset -60 --time 11:00 --eye -39899,72,5972 --look-at -40055,12,5996 --fov 55 --hide-hud
+south-yeongjong-u --route Ke --station 영종 --direction -1 --offset 60 --time 11:00 --eye -39899,72,5972 --look-at -40055,12,5996 --fov 55 --hide-hud
+south-hanyang-k4-d --route K4 --station 한대앞 --offset -60 --time 11:00 --eye -10921,95,28445 --look-at -10785,20,28719 --fov 55 --hide-hud
+south-hanyang-k4-u --route K4 --station 한대앞 --direction -1 --offset 60 --time 11:00 --eye -10921,95,28445 --look-at -10785,20,28719 --fov 55 --hide-hud
+south-hanyang-kd-d --route Kd --station 한대앞 --offset -60 --time 11:00 --eye -10930,95,28452 --look-at -10791,20,28724 --fov 55 --hide-hud
+south-hanyang-kd-u --route Kd --station 한대앞 --direction -1 --offset 60 --time 11:00 --eye -10930,95,28452 --look-at -10791,20,28724 --fov 55 --hide-hud
+south-oido-k4-d --route K4 --station 오이도 --offset -60 --time 11:00 --eye -21165,83,22760 --look-at -21152,18,22553 --fov 55 --hide-hud
+south-oido-k4-u --route K4 --station 오이도 --direction -1 --offset 60 --time 11:00 --eye -21165,83,22760 --look-at -21152,18,22553 --fov 55 --hide-hud
+south-oido-kd-d --route Kd --station 오이도 --offset -60 --time 11:00 --eye -21172,83,22810 --look-at -21159,18,22603 --fov 55 --hide-hud
+south-oido-kd-u --route Kd --station 오이도 --direction -1 --offset 60 --time 11:00 --eye -21172,83,22810 --look-at -21159,18,22603 --fov 55 --hide-hud
+south-wangsimni-d --route Kd --station 왕십리 --offset -60 --time 11:00 --eye 5235,90,100 --look-at 5212,15,-402 --fov 55 --hide-hud
+south-wangsimni-u --route Kd --station 왕십리 --direction -1 --offset 60 --time 11:00 --eye 5235,90,100 --look-at 5212,15,-402 --fov 55 --hide-hud
+south-gaehwa-d --route K9 --station 개화 --offset 60 --time 11:00 --eye -16176,74,-1373 --look-at -16019,14,-1387 --fov 55 --hide-hud
+south-gaehwa-u --route K9 --station 개화 --direction -1 --offset -60 --time 11:00 --eye -16176,74,-1373 --look-at -16019,14,-1387 --fov 55 --hide-hud
+south-gayang-d --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 가양
+south-gayang-u --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 가양 --direction -1
+south-airport-market-d --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 공항시장
+south-airport-market-u --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 공항시장 --direction -1
 # 창가에서 열린 안전문을 본다. 지하 상대식과 섬식, 고가, 덮개가 있는 지상.
 window-gangnam --route K2 --station 강남 --view window --doors --hide-hud
 window-sicheong --route K2 --station 시청 --view window --doors --hide-hud

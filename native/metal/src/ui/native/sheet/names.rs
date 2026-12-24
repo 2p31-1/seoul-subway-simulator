@@ -52,7 +52,7 @@ impl Sheet<'_> {
         });
         if let Some((image, version)) = &names.preview {
             let [w, h] = [image.width() as f32, image.height() as f32];
-            let wide = (space.width * 0.94).min(476.) - if small { 26. } else { 48. };
+            let wide = (space.width * 0.94).min(476.).min(space.width - 36.) - if small { 26. } else { 48. };
             let picture = Picture::Image { image: image.clone(), version: *version, fit: Fit::Contain, brightness: 1., shadow: Shadow::NONE };
             ui.picture(BLOCK.width(wide).height((wide * h / w).round()).margin(gap, 0., 0., 0.).round(12.).fixed(), picture);
         }

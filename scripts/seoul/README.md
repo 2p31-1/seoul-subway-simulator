@@ -68,7 +68,6 @@ node scripts/seoul/audit-operations.mjs --ato > outputs/ato.jsonl
 `npm run dev` 실행 중 별도 셸에서 다음 명령을 사용합니다. 브라우저를 직접 지정할 때는 환경 변수 `CHROME`에 실행 파일 경로를 넣습니다. 기본 포트는 5287입니다.
 
 ```sh
-node scripts/seoul/previews.mjs
 node scripts/seoul/smoke.mjs
 node scripts/seoul/check-service.mjs
 node scripts/seoul/check-controls.mjs
@@ -76,7 +75,7 @@ node scripts/seoul/check-environment.mjs
 npm run test:browser
 ```
 
-미리보기 스크립트는 게임과 동일한 3D 차량을 렌더링해 `native/assets/art/seoul`에 씁니다. 브라우저 검사 캡처는 `outputs/seoul`에 남습니다. `smoke.mjs K1 K2 K9`처럼 일부 계통만 지정할 수도 있습니다. 시간표나 노선이 바뀐 뒤에는 `npm test`와 `npm run build`로 검증합니다.
+출발 화면의 열차 그림(`native/assets/art/seoul`)은 `native/metal/src/render/web/examples/portraits.rs`로 만듭니다. 방법은 그 파일의 첫머리에 있습니다. 브라우저 검사 캡처는 `outputs/seoul`에 남습니다. `smoke.mjs K1 K2 K9`처럼 일부 계통만 지정할 수도 있습니다. 시간표나 노선이 바뀐 뒤에는 `npm test`와 `npm run build`로 검증합니다.
 
 ## 시각 오차 해석
 

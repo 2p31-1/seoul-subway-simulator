@@ -799,6 +799,13 @@ pub struct SeoulLand {
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
 }
+/// Middles of two short pieces that touch no other track in OpenStreetMap and
+/// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
+const LOOSE: [[f64; 2]; 2] = [[-31879.5, -8089.7], [65366., -35602.6]];
+fn loose(x: f64, z: f64) -> bool {
+    LOOSE.iter().any(|[u, v]| js::hypot(&[x - u, z - v]) < 3.)
+}
+
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -983,7 +990,8 @@ impl SeoulLand {
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
-        if gwangmyeong_yard::open(cx, cz, 0.)
+        if loose(cx, cz)
+            || gwangmyeong_yard::open(cx, cz, 0.)
             || yongsan_north_mapped(c, cx, cz)
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)

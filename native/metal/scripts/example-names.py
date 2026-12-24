@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""보기 프리셋 docs/metal-parity/example.railmarks를 만든다. 회사도 마크도 지어낸 것이다. Pillow가 필요하다."""
+"""보기 프리셋 native/metal/scripts/example.railmarks를 만든다. 회사도 마크도 지어낸 것이다. Pillow가 필요하다."""
 import base64, io, json, math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -58,6 +58,6 @@ book = {'format': 'railmarks', 'version': 1, 'name': '한빛과 가온(보기)',
     'city': {'ko': '한빛도시철도', 'en': 'Hanbit City Rail', 'marks': marks(ray, 'Hanbit', '#7a2f8f', '#ffffff')},
     'rail': {'ko': '가온철도', 'en': 'Gaon Rail', 'marks': marks(peak, 'GAON', '#0c6b58', '#f4f7ee')},
 }}
-path = Path(__file__).resolve().parents[3] / 'docs/metal-parity/example.railmarks'
+path = Path(__file__).with_name('example.railmarks')
 path.write_text(json.dumps(book, ensure_ascii=False, indent=1) + '\n')
 print(path.name, path.stat().st_size)

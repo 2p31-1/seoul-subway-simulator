@@ -286,9 +286,9 @@ pub fn striding(build: &Build, w: &Walk, c: &Carriage) -> Stance {
     });
     let turn = 0.09 * w.swing * w.pace;
     let arm = |s: f64| Hold::Hang {
-        swing: (0.05 - s * 0.40 * w.swing * c.arms) * w.pace,
+        swing: (0.05 - s * 0.60 * w.swing * c.arms) * w.pace,
         out: 0.03,
-        bend: 0.14 + w.pace * (0.20 - s * 0.24 * w.swing * c.arms).max(0.),
+        bend: 0.14 + w.pace * (0.20 - s * 0.34 * w.swing * c.arms).max(0.),
     };
     Stance {
         hips,

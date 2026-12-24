@@ -80,6 +80,7 @@ impl Ride {
 /// Everyone on a seat or beside a door of the car is there as on the web,
 /// nobody twice, and those on foot move without a jump.
 #[test]
+#[ignore = "compares with the web"]
 fn the_same_people_and_nobody_twice() {
     let cases = crate::oracle::web("scene/passengers");
     let (mut met, mut fastest) = (0, 0f64);

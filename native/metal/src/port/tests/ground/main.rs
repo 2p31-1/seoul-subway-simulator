@@ -9,6 +9,7 @@ mod clearance;
 mod cuts;
 mod grades;
 mod pits;
+mod masts;
 mod sidetracks;
 mod structures;
 
