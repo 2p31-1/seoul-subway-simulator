@@ -394,7 +394,9 @@ fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
 mod tests {
     use super::*;
     use crate::seoul::network::{Database, departure_of};
-    /// 노선 자료를 버린 뒤에 물어도, 능곡의 경의중앙선 옆에는 서해선의 두 선로가 있다.
+    /// 노선 자료를 버린 뒤에 물어도, 능곡의 경의중앙선 옆에는 서해선의 본선 둘과 대피선
+    /// 둘이 있다. OSM에서 경의중앙선 하행부터 4.7, 16.3, 20.6, 31.0 m다(1184994232,
+    /// 896567006, 896567005, 623896874).
     #[test]
     fn the_roads_outlive_the_network() {
         let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
@@ -402,8 +404,11 @@ mod tests {
         let c = Course::new(&plan.line, 1., &tracks);
         drop(db);
         let d = c.stations.iter().find(|s| s.stop.name == "능곡").unwrap().d;
-        let near = other_roads(&c).filter(|(_, [a, z])| *a < d && d < *z).map(|(i, _)| axis(&c, i, d)).collect::<Vec<_>>();
-        assert_eq!(near.len(), 2, "{near:?}");
-        assert!(near.iter().all(|x| *x > 10. && *x < gap_at(&c, d) - 10.), "{near:?}");
+        let mut near = other_roads(&c).filter(|(_, [a, z])| *a < d && d < *z).map(|(i, _)| axis(&c, i, d)).collect::<Vec<_>>();
+        let osm = [4.7, 16.3, 20.6, 31.];
+        near.sort_by(f64::total_cmp);
+        assert_eq!(near.len(), osm.len(), "{near:?}");
+        // 대피선의 간격은 두 방향의 평균이라 0.6 m까지 벗어난다.
+        assert!(near.iter().zip(osm).all(|(x, y)| (x - y).abs() < 0.8), "{near:?}");
     }
 }
