@@ -13,7 +13,7 @@ use super::way::{gap_at, rails, siding_at};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::material::{KeyMap, Mat};
+use crate::material::{KeyMap, Mat, WEB_LOOK};
 use crate::seoul::rail_map::{BACK, rail_section, road_offset, road_rise, shares_line_one};
 use std::cell::RefCell;
 
@@ -21,6 +21,8 @@ use std::cell::RefCell;
 /// two of the Gyeongbu main, and the other road of Line 1.
 const ROADS: std::ops::Range<usize> = 0..4;
 const APART: f64 = 0.05;
+/// Length over which the gravel between the roads begins beside the station. An estimate.
+const THIN: f64 = 45.;
 struct Plan {
     a: f64,
     z: f64,
@@ -79,7 +81,7 @@ pub fn mapped_gap(c: &Course, d: f64) -> Option<f64> {
     }
     let (x, o) = (road_offset(c, BACK, d), s.out(d));
     if o < 60. && shares_line_one(c) {
-        return Some(road_offset(c, 3, d));
+        return Some(mix(road_offset(c, 3, d), x, smoothstep(0., 60., o)));
     }
     if o < 60. {
         return Some(mix(mapped_plan(c)?.station[3], x, smoothstep(0., 60., o)));
@@ -204,7 +206,32 @@ pub fn draw_mapped(b: &Batch, a: f64, z: f64) {
         b.sweep_with(ballast(&b.kit), a, z, &[P(-0.5, -0.45), P(0.5, -0.45)], 0xb9b2a4, 1.48, 2., along);
     };
     if !trough {
-        return fill(&lo, &hi);
+        let gate = if c.dir == 1. { p.a } else { p.z };
+        let out = |d: f64| js::max(0., (d - gate) * c.dir);
+        if WEB_LOOK || js::min(out(a), out(z)) >= THIN {
+            return fill(&lo, &hi);
+        }
+        // Towards the station the fill thins out along the beds of the roads and leaves the soil between them.
+        let at = |i: usize, d: f64| {
+            let mut x = [0, 1, 2, 3].map(|r| p.x(c, r, d));
+            js::sort_by(&mut x, |p, q| p - q);
+            x[i]
+        };
+        for i in 0..3 {
+            for side in [1., -1.] {
+                let own = |d: f64| at(if side > 0. { i } else { i + 1 }, d);
+                let wide = |d: f64| {
+                    let (half, w) = ((at(i + 1, d) - at(i, d)) / 2., smoothstep(0., THIN, out(d)));
+                    let ragged = 0.22 * (js::sin(d * 0.9 + side) + js::sin(d * 2.3 + i as f64)) * w * (1. - w) * 4.;
+                    js::min(half, mix(js::min(half, 1.6), half, w) + ragged)
+                };
+                let height = |d: f64, x: f64, y: f64| if x.abs() > 0.99 { y - 0.35 * (1. - smoothstep(0., THIN, out(d))) } else { y };
+                let along = Sweep { shift: Some(&own), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
+                let half = if side > 0. { [P(0., -0.45), P(0.8, -0.45), P(1., -0.45)] } else { [P(-1., -0.45), P(-0.8, -0.45), P(0., -0.45)] };
+                b.sweep_with(ballast(&b.kit), a, z, &half, 0xb9b2a4, 1.48, 2., along);
+            }
+        }
+        return;
     }
     let near = |d: f64| -wall_at(c, d, -1.);
     let far = |d: f64| gap_at(c, d) + wall_at(c, d, 1.);

@@ -589,6 +589,10 @@ impl Course {
         let i = (t as usize).min(rise.len() - 2);
         mix(rise[i], rise[i + 1], t - i as f64)
     }
+    /// Whether the opposite road has levels of its own anywhere.
+    pub fn uneven(&self) -> bool {
+        self.track.lane.as_ref().map_or(self, |lane| &lane.course).track.rise.is_some()
+    }
     /// Whether distances are not lengths along the rails.
     pub fn has_run(&self) -> bool {
         !self.run.is_empty()

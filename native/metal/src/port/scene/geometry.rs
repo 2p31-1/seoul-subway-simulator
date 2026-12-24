@@ -519,6 +519,11 @@ impl Batch {
         for j in 1..span {
             diffs[j] = diffs[j - 1] + js::hypot(&[points[j][0] - points[j - 1][0], points[j][1] - points[j - 1][1]]);
         }
+        // Stones and concrete keep their size however wide the sheet grows. Its texture
+        // is counted in metres to the side, so that sheets beside each other agree.
+        let level = points.iter().all(|p| js::abs(p[1] - points[0][1]) < 0.8);
+        let spread = !crate::material::WEB_LOOK && o.stretch.is_some() && level && (key == super::ballast::BALLAST || key == Mat::STONE || key == Mat::CEMENT);
+        let run: Vec<f64> = if spread { points.iter().map(|p| p[0] - points[0][0]).collect() } else { vec![] };
         let rings = parts as usize + 1;
         let mut out = Vec::with_capacity(rings * span);
         for i in 0..rings {
@@ -533,7 +538,8 @@ impl Batch {
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [(diffs[j] + o.u_start) / tile, (d - origin) / tile];
+                let u = if spread { points[0][0] * width + offset + run[j] * width.abs() } else { diffs[j] + o.u_start };
+                let uv = [u / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }

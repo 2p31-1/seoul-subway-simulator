@@ -8,8 +8,9 @@ use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
-use super::stations::neighbour::{beside_neighbours, on_neighbour};
+use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
 use super::turnout::Axis;
+use super::way::gap_at;
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
@@ -171,7 +172,36 @@ pub fn barriers(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
         .into_iter()
         .filter(|r| r.first < z && r.last > a && !pair_beyond(c, (a + z) / 2., r.side))
         .map(|NoiseRun { first, last, side, style }| Barrier { first, last, side, style, a: js::max(a, first), z: js::min(z, last) })
+        .flat_map(|run| outside_branch(c, run))
         .collect()
+}
+/// The roads to Sinchang and to Seodongtan run side by side south of Byeongjeom with no
+/// wall between them (t-geiZME6lo 72-114 s). The wall stands where the branch has left.
+fn outside_branch(c: &Course, run: Barrier) -> Vec<Barrier> {
+    const BESIDE: f64 = 15.;
+    const PIECE: f64 = 4.;
+    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D") || !c.line.shared || !js::truthy(run.side) || run.z <= run.a {
+        return vec![run];
+    }
+    let roads = neighbour_roads(c, run.a, run.z);
+    let between = |d: f64| {
+        let edge = if run.side < 0. { 0. } else { gap_at(c, d) };
+        roads.iter().any(|r| r.a <= d && d <= r.z && (2. ..BESIDE).contains(&(run.side * (r.axis(c, d) - edge))))
+    };
+    // Whole pieces counted along the line, so that every stretch cuts the wall at the same places.
+    let mut out: Vec<Barrier> = vec![];
+    let mut d = run.a;
+    while d < run.z - 1e-6 {
+        let end = js::min(run.z, ((d / PIECE + 1e-6).floor() + 1.) * PIECE);
+        if !between((d + end) / 2.) {
+            match out.last_mut() {
+                Some(last) if js::abs(last.z - d) < 1e-6 => last.z = end,
+                _ => out.push(Barrier { a: d, z: end, ..run }),
+            }
+        }
+        d = end;
+    }
+    out
 }
 
 // Only the approach faces cross the boundary between the regular deck
@@ -400,7 +430,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
     };
     // A wall is open where the road of another line on the shared map passes through it.
-    if place.is_none() && crate::seoul::map::on(&c.line.code) {
+    if place.is_none() && c.line.shared {
         let parts = beside_neighbours(c, a, z, x);
         if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
             for (a, z) in parts {
@@ -662,7 +692,7 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
     let turn = rng.next() * 6.;
     // Nothing grows where the roads of other lines on the shared map converge.
-    if crate::seoul::map::on(&b.course.line.code) && (on_neighbour(&b.course, d, x, y) || gyeongwon_extra(&b.course, d).iter().any(|r| js::abs(r - x) < 1.88)) {
+    if b.course.line.shared && (on_neighbour(&b.course, d, x, y) || gyeongwon_extra(&b.course, d).iter().any(|r| js::abs(r - x) < 1.88)) {
         return;
     }
     b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);

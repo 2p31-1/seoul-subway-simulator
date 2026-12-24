@@ -218,7 +218,6 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
     for row in [NORTH, SOUTH] {
         connection(b, a, z, s, row);
     }
-    let gap = spacing(c, mid);
     let edge = |d: f64, side: f64| {
         let row = if side == c.dir { NORTH } else { SOUTH };
         let t = s.metres(d);
@@ -230,7 +229,7 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
     // covered cable trough beside each running rail. Taper before the points.
     for side in [-1., 1.] {
         let row = if side == c.dir { NORTH } else { SOUTH };
-        let origin = if side < 0. { 0. } else { gap };
+        let origin = |d: f64| if side < 0. { 0. } else { spacing(c, d) };
         let from = s.at(row[0][0]);
         let to = s.at(if std::ptr::eq(row, SOUTH) { 3295. } else { 3250. });
         let start = js::max(a, js::min(from, to));
@@ -247,9 +246,9 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
             0x958c7e,
             1.8,
             2.,
-            Sweep { shift: Some(&|d| origin + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() },
+            Sweep { shift: Some(&|d| origin(d) + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() },
         );
-        let line = |_: f64| origin + side * 2.22;
+        let line = |d: f64| origin(d) + side * 2.22;
         b.sweep_with(
             Mat::CEMENT,
             start,
@@ -306,7 +305,7 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
         }
     }
     supports(a, z, |d, _| {
-        let mut rails = vec![0., gap];
+        let mut rails = vec![0., spacing(c, d)];
         rails.extend(susaek_rails(c, d));
         support(b, d, &rails, js::min_of(rails.iter().copied()) - 2.54, js::max_of(rails.iter().copied()) + 2.54);
     });

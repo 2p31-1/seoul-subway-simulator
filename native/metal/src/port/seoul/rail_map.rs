@@ -132,7 +132,7 @@ pub const GATE: f64 = 118.;
 fn on_line_one(c: &Course, name: &str) -> Option<Vec<[f64; 3]>> {
     let k = GYEONGBU.iter().position(|n| *n == name).filter(|_| c.line.code == "K1G")?;
     let home = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
-    let o = home.track.others.as_ref()?.courses().iter().find(|o| o.line.code == "K1S" && super::map::on("K1S"))?;
+    let o = home.track.others.as_ref()?.courses().iter().find(|o| o.line.code == "K1S")?;
     let st = o.stations.iter().find(|s| s.stop.code == "P144")?.d;
     let point = |t: f64| {
         let d = st + t;

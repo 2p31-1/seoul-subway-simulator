@@ -83,7 +83,7 @@ pub fn hanyang_overlay(c: &Course, row: [f64; 4], level: &dyn Fn(f64, f64) -> f6
     if js::abs(q) > 24. {
         return Overlay::Keep;
     }
-    if !crate::seoul::map::on(&c.line.code) {
+    if !c.line.shared {
         return own_overlay(c, row, level, t, q);
     }
     // The two lines draw each other's roads from their reference courses

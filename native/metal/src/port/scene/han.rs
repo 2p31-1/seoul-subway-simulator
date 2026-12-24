@@ -242,7 +242,7 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
     let fade = 1. - smoothstep(146., if is_north { 624. } else { 441. }, crate::js::max(0., if is_north { -yard } else { yard }));
     let gauge = NORYANGJIN[pair + 1] - NORYANGJIN[pair];
     // 한 지도에서는 승강장을 잰 OSM의 간격(4.4 m)을 완행 두 선로도 쓴다.
-    let local = pair == 2 && crate::seoul::map::on(&c.line.code);
+    let local = pair == 2 && c.line.shared;
     let spread = if pair == 4 { 8.08 } else if local { YONGSAN[5] - YONGSAN[4] - 3.86 } else { 0.14 };
     let approach = if is_north { 3.86 + spread * (1. - smoothstep(105., 216., yard.abs())) } else if local && yard > 0. {
         mix(gauge, SOUTH_GAP, smoothstep(330., 460., yard))
@@ -349,7 +349,7 @@ pub fn sidings(c: &Course, d: f64, layout: &HanLayout) -> [f64; 10] {
 /// The roads of the Gyeongui–Jungang Line beside the yard, up and down, where that line
 /// is on the shared map too. Its own way draws them. Past the yard both lie on road 0.
 pub fn jungang_slots(c: &Course, d: f64, y: f64) -> Option<[f64; 2]> {
-    if !reference(c) || c.line.code != "K1" || !apart("K1", "Kc", "용산") {
+    if !reference(c) || c.line.code != "K1" || !apart(c, "K1", "Kc", "용산") {
         return None;
     }
     let beside = mate_pair(c, d).filter(|_| (YONGSAN_FAN - 1.0..=JUNGANG_END + 1.).contains(&y));
@@ -362,7 +362,7 @@ pub const JUNGANG_LEVEL: f64 = 105.;
 pub const JUNGANG_END: f64 = 300.;
 /// Whether the Gyeongui–Jungang Line lays its own roads in the yard of Line 1.
 pub fn jungang_apart(c: &Course) -> bool {
-    c.line.code.starts_with("K1") && apart("K1", "Kc", "용산")
+    c.line.code.starts_with("K1") && apart(c, "K1", "Kc", "용산")
 }
 pub const YARD_ROADS: usize = 10;
 /// A road of the yard besides the local pair, for the scene of the line beside it: the

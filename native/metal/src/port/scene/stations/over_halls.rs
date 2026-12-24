@@ -129,7 +129,7 @@ fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
         // Trains for Seoul Station keep to another pair of tracks here.
         "K320" if south => [-46., 16., -21.8, 26.2, 11.8, 0.],
         "K319" if south => [47., 120., -56.2, 25.8, 11., 0.],
-        "K317" if south && one_hall("KcS", &st.stop.name) => [-66.42, 49.58, -13.65, 38.35, 11.6, -1.],
+        "K317" if south && one_hall(c, &st.stop.name) => [-66.42, 49.58, -13.65, 38.35, 11.6, -1.],
         "K317" if south => [-67., 49., -13.5, 38.5, 11.6, -1.],
         "K335" => [-144., -87., -20., 47., 14.5, 1.],
         "K330" => [-57., 21., -15., 24., 11.6, 0.],

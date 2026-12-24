@@ -2376,7 +2376,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 };
                 // Clear of the foot of the stairs, where people would step onto it under
                 // the exit board. The next bay has no seat of its own.
-                let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && crate::seoul::map::on(&c.line.code);
+                let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
                 bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
             } else if i % 6. == 2. && active {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
@@ -2509,7 +2509,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let above = !walk_out && !below_concourse(st);
         let crossed = has_crossing(&c.line.code, &st.stop.code);
         // One building over both lines.
-        let walled = yields_hall(&c.line.code, &st.stop.name, b.part);
+        let walled = yields_hall(c, &st.stop.name, b.part);
         let under = hall_aprons(c, st, aprons);
         let over = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
         canopies(b, st, aprons, a, z, f, access, above || crossed && st.stop.code == "K119", labels.upright);
@@ -2585,7 +2585,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         suin_halls(b, st, labels, a, z, f, lo, hi, aprons);
     } else if noryangjin {
         noryangjin_station(b, st, aprons, f, labels);
-    } else if hub && yields_hall(&c.line.code, &st.stop.name, b.part) {
+    } else if hub && yields_hall(c, &st.stop.name, b.part) {
         // Line 1 builds the hall over both lines and the islands beyond.
     } else if hub {
         yongsan(b, st, labels, gap / 2., f);
@@ -2692,12 +2692,12 @@ pub(super) fn well_centres(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<f
 #[allow(clippy::too_many_arguments)]
 pub(super) fn lay_deck(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, lo: f64, hi: f64, color: u32) {
     let c = &b.course;
-    if yields_ground(&c.line.code, &st.stop.name) {
+    if yields_ground(c, &st.stop.name) {
         return;
     }
     // Neunggok lies on the ground, with the tracks of two lines between its platforms.
     // Pale ballast shows behind the screen doors there (43070).
-    let (key, color) = if &*st.stop.name == "능곡" && crate::seoul::map::on("Kc") { (ballast(&b.kit), 0xc2bbb0) } else { (Mat::CEMENT, color) };
+    let (key, color) = if &*st.stop.name == "능곡" && c.line.shared { (ballast(&b.kit), 0xc2bbb0) } else { (Mat::CEMENT, color) };
     pierce(a, z, lo, hi, &stair_wells(c, st), &well_centres(c, st, aprons), |u, v, l, r| {
         b.sweep(key, u, v, &[P(l, -1.36), P(l, -0.42), P(r, -0.42), P(r, -1.36)], color, 2.2, 3.2);
     });

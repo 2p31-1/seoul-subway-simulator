@@ -1030,6 +1030,7 @@ pub fn line(v: &Value) -> Line {
     let triple = |p: &Value| [p[0].num(), p[1].num(), p[2].num()];
     Line {
         code: s("code"),
+        shared: false,
         name: s("name"),
         en: s("en"),
         color: s("color"),
