@@ -369,6 +369,10 @@ fn every_stair_can_be_walked() {
             world.switch_to(&sim, Mode::Free, &mut stage);
             let mut now = 1e6;
             draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            if platform_exits(c, st).is_empty() {
+                // 있던 계단이 사라져도 막힌 줄은 늘지 않는다. 앞뒤 기록을 견줄 때 보이게 적는다.
+                println!("{key} {dir} {} 계단 없음", st.stop.name);
+            }
             for (i, e) in platform_exits(c, st).iter().enumerate() {
                 let ahead = (e.end_d - e.d).signum();
                 let (foot, head) = ((e.d - ahead * 1.2, e.x, e.y), (e.end_d, e.end_x, e.end_y));
