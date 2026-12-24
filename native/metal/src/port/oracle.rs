@@ -418,6 +418,18 @@ fn compare(path: &str, web: &Value, port: &Value, out: &mut Vec<String>) {
             }
         }
         (a, b) if a == b => {}
+        (Value::List(a), Value::List(b)) if a.iter().chain(b).all(|d| matches!(d, Value::Object(_)) && matches!(d["material"], Value::Text(_))) => {
+            // The materials that only one side has, or has more of.
+            let mut left: Vec<String> = b.iter().map(|d| d["material"].text().to_owned()).collect();
+            let mut lost = vec![];
+            for name in a.iter().map(|d| d["material"].text()) {
+                match left.iter().position(|n| n == name) {
+                    Some(i) => drop(left.remove(i)),
+                    None => lost.push(name),
+                }
+            }
+            out.push(format!("{path}: web {} draws port {}, only the web {lost:?}, only the port {left:?}", a.len(), b.len()));
+        }
         (a, b) => out.push(format!("{path}: web {} port {}", short(a), short(b))),
     }
 }
@@ -602,6 +614,7 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
     }
     let _ = pictures;
     let cases = web(name);
+    println!("{name}: {} cases", cases.entries().len());
     let mut failed = vec![];
     for (case, value) in cases.entries() {
         let mut out = vec![];

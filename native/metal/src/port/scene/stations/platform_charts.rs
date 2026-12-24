@@ -73,7 +73,7 @@ pub fn network(p: &Pen) {
             let n = js::max(1., js::round(js::hypot(&[u - x, v - y]) / 17.));
             for k in js::range(0., n) {
                 p.begin_path();
-                p.arc(x + (u - x) * k / n, y + (v - y) * k / n, 2.6, 0., PI * 2.);
+                p.arc(x + (u - x) * k / n, y + (v - y) * k / n, 2.6, 0., 7.);
                 p.set_fill_style(hex(0xffffff));
                 p.fill();
                 p.stroke();
@@ -152,7 +152,7 @@ pub fn screen(p: &Pen) {
     for i in [0., 1., 2., 3.] {
         p.set_fill_style(hex(if i == 2. { 0xf0a840 } else { 0x8fa3ad }));
         p.begin_path();
-        p.arc(20. + i * 40., 90., 6., 0., PI * 2.);
+        p.arc(20. + i * 40., 90., 6., 0., 7.);
         p.fill();
     }
     fill(p, 0xe8eef0, 160., 8., w - 168., h - 16.);
