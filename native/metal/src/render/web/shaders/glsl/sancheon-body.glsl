@@ -220,7 +220,10 @@
         g.x+=.5*mod(floor(g.y),2.);
         vec2 cell=floor(g);
         vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
-        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*inside((length(fract(g)-.5-at)-.085)*.026));
+        // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
+        float px=max(length(fwidth(q))*.7,.0001),away=length(fract(g)-.5-at)*.026;
+        float ink=clamp((.0022-away)/px+.5,0.,1.)*min(1.,.0044/px);
+        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
       }else{
         vec2 g=vec2(q.x+q.y,q.x-q.y)/.026;
         float line=max(slats(g.x,1.,.80),slats(g.y,1.,.80));
