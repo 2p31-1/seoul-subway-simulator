@@ -25,6 +25,9 @@ pub struct TrackStop {
     pub platform: Option<String>,
     /// outer, inner, through, bypass or flank
     pub siding: Option<String>,
+    /// Width of the island beside the third road, where only the trains on the
+    /// opposite road stop at it.
+    pub isle: Option<f64>,
     pub parallel: bool,
     /// Length of the platform north and south of the stop, where the train
     /// does not stop at its middle.

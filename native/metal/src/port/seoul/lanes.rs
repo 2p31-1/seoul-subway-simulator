@@ -220,6 +220,7 @@ fn reversed<T, U>(list: &[T], each: impl Fn(&T) -> U) -> Vec<U> {
 }
 /// 한쪽 승강장에만 붙은 셋째 선로(강동, 광명사거리, 새절, 수서)를 반대 방향에서도
 /// 적는다. 거리는 그대로 두고 반대 선로에서 잰다(`scene/turnout.rs`의 `lone_road`).
+/// 셋째 선로까지의 거리는 사이에 낀 섬의 너비로 정하므로 그 섬에 서는 쪽의 너비를 함께 쓴다.
 fn mirror_third_roads(pair: &mut [Track; 2]) {
     let seen = |own: &TrackStop| match own.siding.as_deref()? {
         "beside" => Some("across".to_string()),
@@ -229,9 +230,9 @@ fn mirror_third_roads(pair: &mut [Track; 2]) {
     let [down, up] = pair;
     for (a, b) in down.stops.iter_mut().zip(up.stops.iter_mut().rev()) {
         if let Some(kind) = seen(a) {
-            b.siding = Some(kind);
+            (b.siding, b.isle) = (Some(kind), a.width.or(Some(0.)));
         } else if let Some(kind) = seen(b) {
-            a.siding = Some(kind);
+            (a.siding, a.isle) = (Some(kind), b.width.or(Some(0.)));
         }
     }
 }

@@ -1083,6 +1083,7 @@ pub fn track(v: &Value) -> Track {
                 layout: t(&s["layout"]),
                 platform: t(&s["platform"]),
                 siding: t(&s["siding"]),
+                isle: None,
                 parallel: s["parallel"].some().is_some_and(Value::bool),
                 reach: s["reach"].some().map(pair),
                 absent: s["absent"].some().is_some_and(Value::bool),
