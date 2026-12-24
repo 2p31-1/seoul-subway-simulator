@@ -4,6 +4,7 @@
 mod data;
 mod ground;
 mod homes;
+mod low_rise;
 mod square;
 mod wires;
 
@@ -102,12 +103,16 @@ impl std::ops::Deref for Tile {
 /// Everything added to a detailed tile.
 pub fn draw(b: &mut SeoulBlocks, plot: &Plot, land: &dyn Land, floor: Floor, mode: LightMode, park: Parking) {
     ground::draw(&b.batch, plot, land, floor);
+    let lanes = low_rise::Lanes::of(plot);
     for home in &plot.homes {
         let row = &home.row;
         let SeoulBlock { x, z, w, l, yaw, .. } = *row;
         let datum = land.ground(x, z);
         let low = floor(x, z, w + 0.2, l + 0.23, yaw * 0.001);
         if low <= datum && !land.on_track(x, z, w, l, yaw * 0.001) {
+            if !b.on_station(row) && low_rise::draw(&b.batch, home, land, &lanes) {
+                continue;
+            }
             b.building(row, datum, mode, Some(land), low);
             homes::finish(&b.batch, home, datum, land);
         }

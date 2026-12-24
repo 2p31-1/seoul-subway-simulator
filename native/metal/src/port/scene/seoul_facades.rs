@@ -870,6 +870,10 @@ impl SeoulBlocks {
             }
         }
     }
+    /// Whether the platform model stands where a record does.
+    pub fn on_station(&self, row: &SeoulBlock) -> bool {
+        self.station.as_ref().is_some_and(|s| s.covers(row.x, row.z, row.w, row.l, row.yaw * 0.001))
+    }
     /// The web defaults are no land and `clear = -Infinity`.
     pub fn building(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
         let near = land.is_some();
