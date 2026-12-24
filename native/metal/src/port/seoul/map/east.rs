@@ -67,6 +67,8 @@ fn inner(c: &Course, d: f64, columns: [usize; 2]) -> [f64; 2] {
 struct Platforms(Vec<[Option<f64>; 5]>);
 /// 승강장 끝에서 역 사이의 값으로 옮겨 가는 길이. 추정.
 const THROAT: f64 = 100.;
+/// 승강장의 곧은 간격에서 표의 기울기로 옮겨 가는 길이. 추정.
+const MERGE: f64 = 30.;
 fn held(c: &Course, s: &Platform, k: usize) -> Option<f64> {
     let mean = |s: &Platform, k: usize| {
         let at = |i: i32| spread(c).at(s.d + i as f64 / 4. * s.half, k).map(|(x, _)| x);
@@ -86,7 +88,15 @@ fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
         return along;
     }
     match (held(c, s, k), along) {
-        (Some(held), Some(along)) => Some(mix(held, along, smoothstep(0., THROAT, out))),
+        (Some(held), Some(along)) => {
+            let plain = mix(held, along, smoothstep(0., THROAT, out));
+            // 승강장 끝에서 표와 조금만 다르면 그 차이만 줄여 가며 표의 모양을 따른다.
+            let end = spread(c).at(s.d + js::sign(d - s.d) * (s.half + 12.), k).map(|(x, _)| held - x);
+            Some(end.map_or(plain, |left| {
+                let shaped = mix(held, along + left * (1. - smoothstep(0., THROAT, out)), smoothstep(0., MERGE, out));
+                mix(shaped, plain, smoothstep(0.8, 2., js::abs(left)))
+            }))
+        }
         // 표가 끝난 뒤에도 승강장의 간격에서 식으로 옮겨 간다.
         (Some(held), None) if k == BACK => Some(held),
         _ => along,
