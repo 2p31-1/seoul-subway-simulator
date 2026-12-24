@@ -22,16 +22,24 @@ pub fn light(code: &str) -> Option<Light> {
         "Kg" => Light { w: 0.4, h: 0.72, y: 1.24, r: 0.13, frame: 0.02 },
         // 106 at Gangnam University. Black rubber without a metal frame.
         "Kk" => Light { w: 0.62, h: 0.85, y: 1.27, r: 0.13, frame: 0. },
+        // The lights of doors and sides are level: 61a-8ui03.jpg, 61a-8gp03.jpg.
+        "Kl" => Light { w: 0.53, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0. },
+        "Km" => Light { w: 0.49, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0.011 },
         _ => return None,
     })
 }
+/// Height of every light of the Ui-Sinseol and Gimpo cars, 0.65 to 0.74 m in photographs.
+pub const LOW_LIGHT: f64 = 0.7;
+pub fn low_lights(code: &str) -> bool {
+    matches!(code, "Kl" | "Km")
+}
 
 /// Leaves that swing clear and open outside the body: flush ones on the Shinbundang
-/// cars and the AREX express, and ones that stand proud of the side even when closed
+/// cars, the AREX express, the Ui-Sinseol and Gimpo cars, and ones that stand proud of the side even when closed
 /// on the EverLine.
 /// https://2427junction.com/koreaseoularex1000.html
 pub fn plug(code: &str) -> bool {
-    matches!(code, "Kg" | "Kk" | "KeX")
+    matches!(code, "Kg" | "Kk" | "Kl" | "Km" | "KeX")
 }
 
 /// Radius of the upper and lower corners of the hole in the side. The AREX local, GTX
@@ -43,6 +51,7 @@ fn corners(code: &str) -> Option<[f64; 2]> {
         "K2" | "K3" | "K4" | "K5" | "K6" | "K7" | "K8" | "K9" | "Ka" | "Kg" => [0.085, 0.],
         // Square doors. Only the seam is needed, the radius is a guess.
         "KeX" => [0.02, 0.],
+        "Kl" | "Km" => [0.05, 0.],
         _ => return None,
     })
 }
@@ -220,6 +229,16 @@ mod tests {
             assert!(z < f.door_width / 2. + 0.012 && y < 1.882 && y > -0.012, "{z} {y}");
             // Nobody walks into a corner: the middle metre is clear to 1.85 m.
             assert!(z > 0.5 || y > 1.85 || y < 0.03, "{z} {y}");
+        }
+    }
+    #[test]
+    fn seats_end_before_the_doors() {
+        use crate::train::saloon_profile::light_rail_profile;
+        for code in ["Kj", "Kk", "Kl", "Km", "Kn", "Kp"] {
+            let f = get_train_spec(code, None);
+            let bench = light_rail_profile(code).unwrap();
+            let gap = f.doors[1] - f.doors[0] - f.door_width;
+            assert!(gap - bench.count * bench.pitch > 0.19, "{code}: {gap}");
         }
     }
 }

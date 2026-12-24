@@ -426,7 +426,7 @@ let hi = js::max(a, h);
 let plug = doorway::plug(&f.code);
 let travel = if plug { d } else { d * w };
 m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
-let outer = if f.code == "Kb" { o + side * 0.059 } else if f.code == "Kk" { o + side * 0.03 } else if express { o - side * 0.012 } else if plug { o - side * 0.006 } else { o - side * 0.029 };
+let outer = if f.code == "Kb" { o + side * 0.059 } else if f.code == "Kk" { o + side * 0.03 } else if express { o - side * 0.012 } else if doorway::low_lights(&f.code) { o - side * 0.021 } else if plug { o - side * 0.006 } else { o - side * 0.029 };
 let inner = if f.code == "Kb" { o + side * 0.027 } else if f.code == "Kk" { o - side * 0.014 } else if plug { o - side * 0.05 } else { i + side * 0.042 };
 let frame_top = b + dh - 0.004;
 let metro = f.code == "K4" || f.code == "K5";
@@ -681,7 +681,7 @@ let i = side * (half - 0.115);
 let CrewWindow { size, dc, left, right, fixed_width, single, .. } = crew_window(f, CrewLimits { front, cab_back });
 if single {
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: z1 - z0 - 0.66, wh: 0.916, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: None, frame: None });
+panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: z1 - z0 - 0.66, wh: if doorway::low_lights(&f.code) { doorway::LOW_LIGHT } else { 0.916 }, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: None, frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -829,15 +829,15 @@ let mid = (a + v) / 2.;
 let end = j == f.doors.len() as f64 || j == 0.;
 // Reserve a full door-leaf pocket on both sides so the panel never
 // slides across a clear saloon window, including the Tozai wide doors.
-let twin = matches!(&*f.code, "Km" | "Kp");
-// The wall beside the gangway has no window on these two.
+let twin = matches!(&*f.code, "Kl" | "Km" | "Kp");
+// The wall beside the gangway has no window on these.
 let blank = twin && j == f.doors.len() as f64;
 let width = if blank { 0. } else { js::max(0., js::min(len - D - 0.106, if end { 1.19 } else { bay_width(&*f.code).unwrap_or(2.34) })) };
 let blue_window = f.code == "Kn";
 let wy = b + 1.277;
 let porthole = f.code == "M" && end && width > 0.74;
 let radius = if porthole { 0.359 } else if f.code == "K5" || airport { 0.112 } else if matches!(f.code.as_bytes(), [b'K', b'3' | b'4']) { 0.105 } else { 0.054 };
-let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else { 0.916 }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
+let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else if doorway::low_lights(&f.code) { doorway::LOW_LIGHT } else { 0.916 }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
 if f.code == "K1" && f.number == "5111" {
 bay.single_pane = Some(false);
 }

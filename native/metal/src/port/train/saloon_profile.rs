@@ -246,7 +246,7 @@ pub fn light_rail_profile(code: &str) -> Option<LightRail> {
     match code {
         "Kj" => car(3., 0.456, 0x274977, 0xcdd0c3, 0x737979),
         "Kk" => car(15., 0.45, 0xbfc1bd, 0xdcdfd9, 0x787d7d),
-        "Kl" => car(8., 0.45, 0x7192af, 0xcad945, 0x575963),
+        "Kl" => car(9., 0.45, 0x7192af, 0xcad945, 0x575963),
         "Km" => car(8., 0.448, 0x825e4b, 0xe0dfd3, 0xbeb9ac),
         "Kn" => car(8., 0.45, 0x4874aa, 0xf3efeb, 0x809395),
         "Kp" => car(8., 0.45, 0x203052, 0x283c64, 0xa7aaa9),

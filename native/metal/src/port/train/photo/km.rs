@@ -1,6 +1,7 @@
 //! src/train/photo/Km.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{LOW_LIGHT, coat, light, low_lights};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
@@ -22,7 +23,7 @@ const BLACK: f64 = rgb(0x11151b);
 pub const LIGHT: f64 = 1.02;
 pub const POST: f64 = 0.16;
 /// The band just encloses the windows (61a-8gp04.jpg).
-const BAND: UV = [0.768, 1.8];
+const BAND: UV = [0.8, 1.7];
 
 // Surface coordinates are metres above the floor and observer's right.
 // Each section gives the outer mask and the clear aperture in half-widths.
@@ -300,8 +301,15 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
     let door = js::abs(x) < f.width / 2. - 0.02;
     let cab = js::abs(z0 + f.length / 2. - 0.48) < 0.001;
     let end = z0 < f.doors[0] || z1 > f.doors[(f.doors.len() as f64 - 1.) as usize];
-    let twin = matches!(&*f.code, "Km" | "Kp") && !door && !cab;
+    let twin = matches!(&*f.code, "Kl" | "Km" | "Kp") && !door && !cab;
     let last = z1 > f.doors[f.doors.len() - 1];
+    if door && let Some(light) = light(&f.code) {
+        let mid = (z0 + z1) / 2.;
+        let near = f.doors.iter().copied().find(|z| js::abs(z - mid) < f.door_width / 2.).unwrap_or(mid);
+        let hole = near + js::sign(mid - near) * f.door_width / 4.;
+        coat(m, color, &P, [z0, z1], [b + lower, b + js::min(upper, 1.857)], hole, b, &light);
+        return;
+    }
     if twin && last {
         m.sheet(PAINT, color, &P, z0, b + lower, z1, b + upper, None);
         return;
@@ -311,8 +319,13 @@ pub fn window_band(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, color
             2. * LIGHT + POST
         } else if door { js::min(0.565, f.door_width / 2. - 0.142) } else { js::max(0., js::min(l - f.door_width - 0.106, if end { 1.19 } else { 2.34 })) };
     let edge = if cab { 0.322 } else { js::max(0., (l - w) * 0.5 - 0.008) };
-    let low = if door { 0.771 } else { 0.805 };
-    let high = if door { 1.73 } else { 1.764 };
+    let [low, high] = if low_lights(&f.code) {
+        [1.277 - LOW_LIGHT / 2. - 0.014, 1.277 + LOW_LIGHT / 2. + 0.029]
+    } else if door {
+        [0.771, 1.73]
+    } else {
+        [0.805, 1.764]
+    };
     let start = z0 + (if cab { edge } else { 0. });
     if cab {
         // The lead corner rises from the waist into the dark window band.

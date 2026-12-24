@@ -43,6 +43,12 @@ fn car(
         "Ka" => 4.22,
         "Kj" => 3.95,
         "Kk" => 8.64,
+        // Nine seats of 450 mm and two half doors fill the space between the doors.
+        // The nose to the first door in 61a-8ui03.jpg gives the same.
+        "Kl" => 5.9,
+        // From the ends and doors of 1209 in 61a-8gp02.jpg and 61a-8gp03.jpg, for a
+        // body of 13.7 m. Within about 0.2 m.
+        "Km" => 6.5,
         "E" => 5.11,
         "S" => 4.82,
         _ if door_count == 4. => 4.72,
@@ -168,6 +174,9 @@ fn fleet(code: &str) -> Option<TrainSpec> {
         // Clear opening of the Innovia ART 200: 1,830 mm.
         // https://2427junction.com/koreaseoulyrtc1.html
         "Kk" => spec.door_width = 1.83,
+        // https://2427junction.com/koreaseoului.html
+        // https://2427junction.com/koreaseoulgp.html
+        "Kl" | "Km" => spec.door_width = 1.5,
         _ => {}
     }
     Some(spec)
