@@ -5,7 +5,7 @@
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
 use super::Shared;
 use super::spread::Spread;
-use crate::course::{Course, elevation};
+use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, siding_at};
@@ -45,9 +45,29 @@ fn seoul_roads(c: &Course, d: f64) -> [f64; 2] {
 }
 /// 경의중앙선에서 갈라져 그 안쪽을 달리는 두 선로. 갈라지기 전에는 줄기의 선로다.
 fn inner(c: &Course, d: f64, columns: [usize; 2]) -> [f64; 2] {
-    let gap = gap_at(c, d);
-    let [down, up] = columns.map(|k| spread(c).at(d, k).map_or(0., |(x, _)| if x < 0.02 { 0. } else { x }));
-    [down, gap - up]
+    let [down, up] = columns.map(|k| column(c, d, k).map_or(0., |x| if x < 0.02 { 0. } else { x }));
+    [down, gap_at(c, d) - up]
+}
+/// 역마다 승강장을 따라 고른 표의 값. 승강장 끝선은 역에 하나라서 간격도 하나여야 한다.
+struct Platforms(Vec<[Option<f64>; 5]>);
+/// 승강장 끝에서 역 사이의 값으로 옮겨 가는 길이. 추정.
+const THROAT: f64 = 100.;
+fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
+    let along = spread(c).at(d, k).map(|(x, _)| x);
+    let s = c.nearest(d);
+    let out = js::abs(d - s.d) - s.half - 12.;
+    if out >= THROAT {
+        return along;
+    }
+    let mean = |s: &Platform, k: usize| {
+        let at = |i: i32| spread(c).at(s.d + i as f64 / 4. * s.half, k).map(|(x, _)| x);
+        (-4..=4).map(at).sum::<Option<f64>>().map(|sum| sum / 9.)
+    };
+    let held = c.memo.peek(|| Platforms(c.stations.iter().map(|s| std::array::from_fn(|k| mean(s, k))).collect())).0[s.index][k];
+    match (held, along) {
+        (Some(held), Some(along)) => Some(mix(held, along, smoothstep(0., THROAT, out))),
+        _ => along,
+    }
 }
 fn jungnang_mains(c: &Course, d: f64) -> [f64; 2] {
     let x = if c.nearest(d).stop.code == "K119" { siding_at(c, d) } else { 0. };
@@ -65,27 +85,39 @@ fn open(c: &Course, d: f64) -> f64 {
     let after = zones[i..].iter().find(|z| z[1] == 1.).map_or(f64::INFINITY, |z| z[0] - d);
     js::min(before, after)
 }
-/// 반대 선로까지의 거리.
+/// 나란한 두 선로의 가장 좁은 간격.
+const NARROWEST: f64 = 4.;
+/// 반대 선로까지의 거리. OSM에서 4 m보다 좁은 곳은 그린 선의 오차로 본다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
-    let Some((gap, left)) = spread(c).at(d, BACK) else { return own };
-    mix(own, gap, smoothstep(0., EASE, js::min(left, open(c, d))))
+    let (Some((_, left)), Some(gap)) = (spread(c).at(d, BACK), column(c, d, BACK)) else { return own };
+    let s = c.nearest(d);
+    // 승강장 배치가 OSM과 달라 간격만 옮길 수 없는 역은 식의 값을 둔다.
+    let apart = if c.line.code.starts_with("Kf") && s.stop.code == "P140" { js::abs(d - s.d) - s.half - 12. } else { f64::INFINITY };
+    let gap = js::max(gap, NARROWEST);
+    mix(own, gap, smoothstep(0., EASE, js::min(js::min(left, apart), open(c, d))))
+}
+/// 이 자리에서 경의중앙선 안쪽에 나란한 계통의 열.
+fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
+    let s = c.nearest(d);
+    match &*s.stop.name {
+        "대곡" => Some(SEOHAE),
+        // 강매를 지나면 서울역 계통은 다른 구조물을 달린다.
+        "행신" => Some(SEOUL),
+        "강매" if d < s.d + 187. => Some(SEOUL),
+        _ => None,
+    }
 }
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    // 안쪽에 있는 두 선로도 서로 4 m는 떨어진다.
+    let within = |x: f64| column(c, d, BACK).filter(|_| x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
     if c.line.code != "Kc" {
-        return own;
+        return within(own);
     }
-    let s = c.nearest(d);
-    let columns = match &*s.stop.name {
-        "대곡" => SEOHAE,
-        // 강매를 지나면 서울역 계통은 다른 구조물을 달린다.
-        "행신" | "강매" if d < s.d + 187. || s.stop.name == "행신" => SEOUL,
-        "강매" => return 0.,
-        _ => return own,
-    };
+    let Some(columns) = inner_pair(c, d) else { return if c.nearest(d).stop.name == "강매" { 0. } else { within(own) } };
     // 두 선로는 가운데에서 같은 거리에 놓는다. 표의 값과 최대 0.5 m 다르다.
-    let [down, up] = columns.map(|k| spread(c).at(d, k).map_or(0., |(x, _)| x));
+    let [down, up] = columns.map(|k| column(c, d, k).unwrap_or(0.));
     (down + up) / 2.
 }
 

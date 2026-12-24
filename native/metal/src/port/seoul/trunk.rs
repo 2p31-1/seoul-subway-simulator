@@ -68,7 +68,7 @@ impl Shared {
     }
 }
 /// 줄기를 떠난 뒤 자기 선형으로 옮겨 가는 길이. 추정.
-const TAPER: f64 = 200.;
+pub const TAPER: f64 = 200.;
 
 /// 기준 선형의 한 구간이 지나는 줄기.
 #[derive(Clone)]

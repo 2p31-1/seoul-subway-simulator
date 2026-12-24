@@ -163,6 +163,10 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
     mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
 }
+/// 안쪽 상행 선로까지의 거리. 자료가 없으면 좌우 대칭인 `own`이다.
+pub fn fit_far(_: &Course, _: f64, own: f64) -> f64 {
+    own
+}
 /// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
 pub fn fit_turnout(_: &Course, _: &Platform, _: f64, own: f64) -> f64 {
     own

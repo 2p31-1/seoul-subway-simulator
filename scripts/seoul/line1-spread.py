@@ -92,7 +92,7 @@ def apart(row):
     """가운데 두 선로의 중심을 두고 간격만 넓힌다."""
     a, b, up = row
     up = max(up, 3 * LEAST)
-    middle, half = (a + b) / 2, max(b - a, LEAST) / 2
+    middle, half = (a + b) / 2, min(max(b - a, LEAST), up - 2 * LEAST) / 2
     middle = min(max(middle, LEAST + half), up - LEAST - half)
     return middle - half, middle + half, up
 

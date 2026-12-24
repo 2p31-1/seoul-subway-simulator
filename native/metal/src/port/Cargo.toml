@@ -13,6 +13,8 @@ path = "lib.rs"
 [features]
 # Comparison with the web, for tests and the tools in examples/.
 oracle = []
+# What the capture tools read of a scene that otherwise looks as in the game.
+captures = []
 # The look of the app instead of the web's, for every_place.
 app-look = ["oracle"]
 
@@ -26,14 +28,6 @@ required-features = ["oracle"]
 
 [[example]]
 name = "city-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "crowd-swap"
-required-features = ["oracle"]
-
-[[example]]
-name = "crowd-world"
 required-features = ["oracle"]
 
 [[example]]

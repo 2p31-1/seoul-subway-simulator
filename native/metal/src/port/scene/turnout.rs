@@ -109,7 +109,7 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
     Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
-pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
+pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
     let c = &*b.course;
     if !c.line.code.starts_with('K') || c.line.code == "Kp" {
         return;
@@ -139,17 +139,16 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
             if siding(end).abs() < 2. {
                 continue;
             }
-            let opposite = |x: f64| gap(x) - siding(x);
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
             if lone != Some(2) {
                 junction(b, d, end, &fixed, siding);
             }
             if lone != Some(1) {
-                junction(b, d, end, gap, &opposite);
+                junction(b, d, end, gap, far);
             }
             if st.siding.as_deref() == Some("middle") {
-                junction(b, end, d, siding, &opposite);
+                junction(b, end, d, siding, far);
             }
         }
     }
