@@ -16,6 +16,7 @@ use seoul_port::model::{Model, Shape, Topology};
 use seoul_port::scene::guil::guil_limits;
 use seoul_port::scene::guro_junction::guro_bounds;
 use seoul_port::scene::gyeongin_station::get_gaebong;
+use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{Path, ROWS, Roads, intercity_paths};
 use seoul_port::scene::station::Station;
@@ -223,7 +224,8 @@ impl<'a> Ride<'a> {
             cells.extend(at("141").map(|d| [d - 1500., d + 1500.]));
         }
         let mut paths: Vec<(Path, [f64; 2])> = vec![];
-        let center = seoul_port::scene::intercity::gwangmyeong(c);
+        let hall = c.stations.iter().find(|s| s.stop.name == "광명" && c.line.code == "K1G");
+        let center = hall.map(|s| gwangmyeong_layout(s.d, c.dir).center);
         for path in intercity_paths(c, &ROWS, center) {
             let way = |p: &Path| (p.forward > 0., p.via_gm, p.stop_gm);
             let at = path.calls.iter().map(|call| call.at);
