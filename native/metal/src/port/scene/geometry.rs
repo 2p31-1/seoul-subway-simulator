@@ -110,6 +110,8 @@ pub struct Sweep<'a> {
     /// Width factor at a distance.
     pub stretch: Option<&'a dyn Fn(f64) -> f64>,
     pub uv_origin: f64,
+    /// Metres across the texture before the first point.
+    pub u_start: f64,
     /// Height at (d, x, y), in place of the profile's.
     pub height: Option<&'a dyn Fn(f64, f64, f64) -> f64>,
 }
@@ -160,6 +162,8 @@ pub struct Batch {
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
     /// Lights placed so far, where a floor is going to mirror them.
     pub lamps: RefCell<Option<Vec<Lamp>>>,
+    /// Ballast laid so far, to find where two roads share it.
+    pub(super) beds: RefCell<Vec<super::ballast::Bed>>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
     _building: crate::material::Building,
@@ -198,6 +202,7 @@ impl Batch {
             model: RefCell::default(),
             boxes: RefCell::default(),
             lamps: RefCell::default(),
+            beds: RefCell::default(),
             streets: None,
             _building: kit.build(),
         }
@@ -498,7 +503,7 @@ impl Batch {
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [diffs[j] / tile, (d - origin) / tile];
+                let uv = [(diffs[j] + o.u_start) / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -647,6 +652,7 @@ mod tests {
                 stretch: Some(&|d| 1. + 0.001 * d),
                 uv_origin: at,
                 height: Some(&|d, x, y| y + 0.1 * js::cos(x + d)),
+                ..Sweep::default()
             };
             b.sweep_with(Mat::RAIL_WEB, at, at + 60., &profile, 0x8a7766, 2.6, 1.5, options);
             model(&b.finish(), &kit)

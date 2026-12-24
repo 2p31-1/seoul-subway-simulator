@@ -1,6 +1,7 @@
 //! src/scene/korean-cafes.ts
 use crate::canvas::{Align, Baseline, Font, Gradient, Ink, Pen, Stack, canvas_map, css, hex};
 use crate::geom::*;
+use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material};
 use crate::model::Draw;
@@ -26,6 +27,10 @@ pub struct Site {
 }
 #[derive(Clone, Copy, Debug)]
 struct Finish {
+    /// Its row of [`FINISHES`], which also chooses the build of the front.
+    house: Option<usize>,
+    /// The words come from a preset.
+    own: bool,
     title: &'static str,
     detail: &'static str,
     badge: &'static str,
@@ -43,37 +48,41 @@ struct Finish {
 // https://www.theventi.co.kr/new2022/store/index.html?page=66
 // https://utravel.com.hk/spot/detail/40525/dunkin-donuts
 // https://www.segye.com/newsView/20240617508841
-// The names that a pattern of the original matches; ^ is the start.
-type Brand = (&'static [&'static str], &'static str, &'static str, &'static str, u32, u32, u32);
+// Fourteen made-up houses, each with the finish of a common kind of chain.
+// A preset may give one the words of its fascia, small print and badge.
+type House = (&'static str, &'static str, &'static str, u32, u32, u32);
 #[rustfmt::skip]
-const FINISHES: [Brand; 14] = [
-    (&["스타벅스", "STARBUCKS"], "STARBUCKS", "", "★", 0x232a28, 0x00754b, WHITE),
-    (&["이디야", "EDIYA"], "EDIYA COFFEE", "이디야커피", "E", 0x16387a, 0x244880, WHITE),
-    (&["메가MGC커피", "메가커피", "MEGAMGCCOFFEE", "MEGACOFFEE"], "MEGA MGC COFFEE", "BIG SIZE   2 SHOT", "M", 0x363636, 0xffce12, WHITE),
-    (&["컴포즈", "COMPOSE"], "COMPOSE COFFEE", "컴포즈커피", "C", 0x302c2c, 0xffba15, 0xffdb67),
-    (&["투썸", "TWOSOME"], "A TWOSOME PLACE", "dessert cafe", "A", 0x323338, 0xc0282f, WHITE),
-    (&["빽다방", "PAIK'SCOFFEE", "PAIK’SCOFFEE", "PAIKSCOFFEE"], "빽다방", "PAIK’S COFFEE", "빽", 0xffdc2e, 0x132e6f, 0x132e6f),
-    (&["파리바게뜨", "파리바게트", "PARISBAGUETTE"], "PARIS BAGUETTE", "파리바게뜨", "PB", 0x124683, 0x105194, WHITE),
-    (&["뚜레쥬르", "TOUSLESJOURS"], "TOUS les JOURS", "뚜레쥬르", "TLJ", 0x154c40, 0xba8754, 0xfff9db),
-    (&["할리스", "HOLLYS"], "HOLLYS", "할리스", "H", 0x4a2626, 0xb52738, WHITE),
-    (&["커피빈", "COFFEEBEAN"], "The Coffee Bean", "& Tea Leaf", "CB", 0x4a374a, 0x713a80, WHITE),
-    (&["더벤티", "THEVENTI"], "theVenti COFFEE", "더벤티", "V", 0x622e74, 0x72398b, 0xe8f5ff),
-    (&["던킨", "DUNKIN"], "DUNKIN’ DONUTS", "", "D", 0x473835, 0xea7521, 0xffa443),
-    (&["^공차", "GONGCHA"], "Gong cha", "공차", "茶", 0xb51c28, 0xd6212a, WHITE),
-    (&["매머드", "MAMMOTH"], "MAMMOTH COFFEE", "매머드커피", "M", 0x333334, 0xb55133, WHITE),
+const FINISHES: [House; 14] = [
+    ("별밭커피", "COFFEE", "★", 0x232a28, 0x00754b, WHITE),
+    ("느티커피", "COFFEE", "느", 0x16387a, 0x244880, WHITE),
+    ("가득한커피", "BIG SIZE", "가", 0x363636, 0xffce12, WHITE),
+    ("골목커피", "COFFEE", "골", 0x302c2c, 0xffba15, 0xffdb67),
+    ("두자리카페", "DESSERT", "두", 0x323338, 0xc0282f, WHITE),
+    ("동네다방", "COFFEE", "다", 0xffdc2e, 0x132e6f, 0x132e6f),
+    ("고운빵집", "BAKERY", "빵", 0x124683, 0x105194, WHITE),
+    ("나날빵집", "BAKERY", "나", 0x154c40, 0xba8754, 0xfff9db),
+    ("언덕커피", "COFFEE", "언", 0x4a2626, 0xb52738, WHITE),
+    ("콩볶는언덕", "ROASTERY", "콩", 0x4a374a, 0x713a80, WHITE),
+    ("넉넉한커피", "COFFEE", "넉", 0x622e74, 0x72398b, 0xe8f5ff),
+    ("동그란도넛", "DONUTS", "도", 0x473835, 0xea7521, 0xffa443),
+    ("찻잎한잔", "TEA", "茶", 0xb51c28, 0xd6212a, WHITE),
+    ("큰잔커피", "COFFEE", "큰", 0x333334, 0xb55133, WHITE),
 ];
 
 fn finish(s: &Site) -> Finish {
-    let key = s.name.replace(|c: char| c.is_whitespace() || c == '\u{feff}', "").to_uppercase();
-    let matches = |name: &&str| name.strip_prefix('^').map_or_else(|| key.contains(*name), |name| key.starts_with(name));
-    for (names, title, detail, badge, body, accent, ink) in FINISHES {
-        if names.iter().any(matches) {
-            return Finish { title, detail, badge, body, accent, ink };
+    for (house, (name, detail, badge, body, accent, ink)) in FINISHES.into_iter().enumerate() {
+        if name == s.name {
+            let (words, own) = operators::sign(name);
+            let word = |i: usize, plain| if own { words.get(i).copied().unwrap_or("") } else { plain };
+            let (title, detail, badge) = (words[0], word(1, detail), word(2, badge));
+            return Finish { house: Some(house), own, title, detail, badge, body, accent, ink };
         }
     }
     let bakery = s.kind == ShopKind::Bakery;
     let light = js::to_int32(js::floor(s.x + s.z)) & 1 == 1;
     Finish {
+        house: None,
+        own: false,
         title: s.name,
         detail: if bakery { "BAKERY" } else { "COFFEE" },
         badge: if bakery { "B" } else { "C" },
@@ -214,22 +223,25 @@ fn graphics(c: &Pen, rows: &[Finish]) {
     }
     for (i, f) in rows.iter().enumerate() {
         let t = TOP + i as f64 * ROW;
-        let star = f.badge == "★";
+        let house = f.house.filter(|_| f.own);
+        let star = house == Some(0);
         let ink = hex(f.ink);
         let accent = hex(f.accent);
         rect(0., t, 672., ROW, hex(f.body));
         c.set_shadow_color(css("#0009"));
         c.set_shadow_blur(5.);
         c.set_shadow_offset_y(4.);
-        if f.title == "MEGA MGC COFFEE" {
-            text("MEGA", 141., t + 42., 210., 59., ink, 900);
-            text("MGC", 325., t + 42., 131., 48., accent, 920);
-            text("COFFEE", 522., t + 42., 246., 59., ink, 900);
-        } else if f.title == "DUNKIN’ DONUTS" {
-            text("DUNKIN’", 195., t + 52., 269., 59., ink, 890);
-            text("DONUTS", 477., t + 52., 274., 59., css("#ff6db4"), 890);
-        } else if f.title == "A TWOSOME PLACE" {
-            text("A T W O S O M E  P L A C E", 264., t + 49., 449., 43., ink, 650);
+        let words: Vec<&str> = f.title.split(' ').collect();
+        if let (Some(2), [one, two, three]) = (house, &words[..]) {
+            text(one, 141., t + 42., 210., 59., ink, 900);
+            text(two, 325., t + 42., 131., 48., accent, 920);
+            text(three, 522., t + 42., 246., 59., ink, 900);
+        } else if let (Some(11), [one, two]) = (house, &words[..]) {
+            text(one, 195., t + 52., 269., 59., ink, 890);
+            text(two, 477., t + 52., 274., 59., css("#ff6db4"), 890);
+        } else if house == Some(4) {
+            let spaced: Vec<String> = words.iter().map(|w| w.chars().map(String::from).collect::<Vec<_>>().join(" ")).collect();
+            text(&spaced.join("  "), 264., t + 49., 449., 43., ink, 650);
         } else {
             text(
                 f.title,
@@ -243,7 +255,7 @@ fn graphics(c: &Pen, rows: &[Finish]) {
         }
         c.set_shadow_blur(0.);
         c.set_shadow_offset_y(0.);
-        if f.title == "MEGA MGC COFFEE" {
+        if house == Some(2) {
             text(f.detail, 341., t + 79., 235., 15., ink, 620);
         } else if !f.detail.is_empty() {
             text(f.detail, 561., t + 53., 108., 18., ink, 620);
@@ -313,9 +325,9 @@ impl CafeFronts {
             return false;
         }
         let f = finish(s);
-        let star = f.badge == "★";
-        let bread = s.kind == ShopKind::Bakery || f.badge == "PB" || f.badge == "TLJ";
-        let takeout = ["MEGA MGC COFFEE", "COMPOSE COFFEE", "빽다방", "theVenti COFFEE"].contains(&f.title);
+        let star = f.house == Some(0);
+        let bread = s.kind == ShopKind::Bakery || matches!(f.house, Some(6 | 7));
+        let takeout = matches!(f.house, Some(2 | 3 | 5 | 10));
         let half = w / 2.;
         let band = js::max(0.68, js::min(1., h * 0.227));
         let lintel = h - band;
@@ -458,7 +470,7 @@ impl CafeFronts {
                     if star { 1.44 } else { 1.12 },
                     0.735,
                     0.79,
-                    [if bread || f.title == "A TWOSOME PLACE" { 608. } else { 448. }, 216., 160., 168.],
+                    [if bread || f.house == Some(4) { 608. } else { 448. }, 216., 160., 168.],
                     light * 0.91,
                     0.,
                     false,
@@ -505,7 +517,7 @@ impl CafeFronts {
             let emblem = js::min(0.64, band * 0.77);
             panel(-door_side * w * 0.33, 0.963, lintel - 0.74, emblem, emblem, [672., strip, 96., ROW], light, 0., true);
         } else {
-            let count = if f.title == "A TWOSOME PLACE" { 3. } else { 1. };
+            let count = if f.house == Some(4) { 3. } else { 1. };
             for j in (0..count as i32).map(f64::from) {
                 let u = w * ((j + 0.5) / count - 0.5);
                 box_(Mat::BASE, u, 1.216, lintel - 0.038, w / count - 0.11, 0.52, 0.111, f.accent);
