@@ -666,6 +666,10 @@
 {"id": "k1hall-p171", "route": "K1S", "dir": 1, "station": "쌍용", "view": "free", "spot": [26.7, 2.1, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p172", "route": "K1S", "dir": 1, "station": "아산", "view": "free", "spot": [26.7, 16.8, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p174", "route": "K1S", "dir": 1, "station": "배방", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
-{"id": "k1hall-p176", "route": "K1S", "dir": 1, "station": "온양온천", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"}
+{"id": "k1hall-p176", "route": "K1S", "dir": 1, "station": "온양온천", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-137", "route": "K1", "dir": 1, "station": "대방", "view": "free", "spot": [26.7, -5.9, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-144", "route": "K1", "dir": 1, "station": "오류동", "view": "free", "spot": [11.9, 12.0, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-150", "route": "K1", "dir": 1, "station": "송내", "view": "free", "spot": [-19.1, 15.6, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-155", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [-15.6, 15.1, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"}
 ]
 }

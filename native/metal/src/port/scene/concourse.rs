@@ -1875,6 +1875,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let (Some(rail), Some(stripe)) = (rail, shades.stripe) {
         rail_halls::rail_belts(b, hall, rail.belts, stripe, hall.windows.unwrap_or([[z, z]; 2]));
     }
+    if let Some(stripe) = shades.stripe.filter(|_| rail.is_none()) {
+        rail_halls::rail_belts(b, hall, line1_halls::wall_belts(code, id), stripe, hall.windows.unwrap_or([[z, z]; 2]));
+    }
     open_walls(b, hall, wall, key, pitch);
     let sheets = Sheets(b);
     // Some halls have stone along the foot of the walls and columns.

@@ -48,6 +48,11 @@ pub fn gate_ends(line: &str, id: &str) -> Ends {
         _ => Ends::Blue,
     }
 }
+/// Middles of the sky blue belts on the tiled walls of Daebang and Singil
+/// (32029, 29811, 31811). The heights are estimates.
+pub fn wall_belts(line: &str, id: &str) -> &'static [f64] {
+    if line1(line) && matches!(id, "137" | "138") { &[0.9, 1.95] } else { &[] }
+}
 /// Height of the sill above the floor of the hall.
 pub const SILL: f64 = 0.9;
 /// Windows in the wall where the stairs come up, seen behind the gates in the
