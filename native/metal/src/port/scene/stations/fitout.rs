@@ -389,11 +389,32 @@ pub const FIT: Fit = Fit {
     cabinet_bench: false,
     machine: false,
 };
+/// Shades read again against the floor of the same photographs. The walls of the
+/// Goldline are no brighter than its floor (404, 520, 522, 523 and 6394), nor are
+/// those of Magongnaru (6414), and the ceilings of the airport railway in the
+/// city are greyer than they came out (24980, 25801, 3072 and 24642). Those four
+/// were taken in the dark, so their ceilings go only half of the way.
+fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
+    let scale = |c: u32, k: [f64; 3]| {
+        let part = |shift: u32, k: f64| (js::round(f64::from(c >> shift & 255) * k) as u32) << shift;
+        part(16, k[0]) | part(8, k[1]) | part(0, k[2])
+    };
+    match (route, id) {
+        ("Km", _) => fit.wall = scale(fit.wall, [0.84, 0.825, 0.8]),
+        ("Ke", "A01") => fit.ceiling = 0x747573,
+        ("Ke", "A02") => fit.ceiling = 0x838583,
+        ("Ke", "A03") => fit.ceiling = 0x72716e,
+        ("Ke", "A04") => fit.ceiling = 0x82827f,
+        ("Ke", "A042") => fit.wall = scale(fit.wall, [0.84; 3]),
+        _ => {}
+    }
+    fit
+}
 pub fn fitting(c: &Course, st: &Platform) -> Option<Fit> {
     if st.outside {
         return None;
     }
-    match &*c.line.code {
+    let fit = match &*c.line.code {
         "Km" => goldline(&st.stop.code),
         "Ke" => arex_underground(&st.stop.code),
         "Kg" => shinbundang(&st.stop.code),
@@ -401,7 +422,8 @@ pub fn fitting(c: &Course, st: &Platform) -> Option<Fit> {
         "Kh" => gyeonggang(&st.stop.code),
         code if code.starts_with("Ko") => gtx(&st.stop.code),
         _ => None,
-    }
+    }?;
+    Some(if WEB_LOOK { fit } else { reread(&c.line.code, &st.stop.code, fit) })
 }
 
 /// The part of a ceiling section between two distances from the doors.

@@ -1031,11 +1031,19 @@ impl Core {
                 let mut paving = color(
                     look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(0xffffff),
                 );
-                // The cool light from above turned the stone of Line 9 bluer than the
-                // walls. On photographs 494, 734, 7379 and 39123 both have one hue.
-                if self.nine && !WEB_LOOK {
-                    paving.r *= 1.03;
-                    paving.b *= 0.9;
+                // The cool light from above turned the stone bluer than the walls. On
+                // photographs both have one hue on Line 9 (494, 734, 7379, 39123),
+                // and the granite of the Goldline is a warm beige (404, 520, 522, 523).
+                // The slate of the airport railway has no blue in it (24980, 24642).
+                if !WEB_LOOK {
+                    let [red, blue] = match &*self.c.line.code {
+                        _ if self.nine => [1.03, 0.9],
+                        "Km" if self.fit.is_some() => [1.04, 0.8],
+                        "Ke" if self.fit.is_some() => [1.02, 0.87],
+                        _ => [1., 1.],
+                    };
+                    paving.r *= red;
+                    paving.b *= blue;
                 }
                 b.sweep_with(
                     if poured {
