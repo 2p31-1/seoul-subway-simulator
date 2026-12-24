@@ -4,6 +4,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
+use crate::scene::stations::wall_gears::wall_gear;
 use crate::scene::stations::wall_letters::wall_letters;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -22,7 +23,7 @@ enum Shape {
     /// they bend over to the ceiling in a quarter circle of that radius.
     Run { width: f64, colors: Vec<u32>, cove: f64 },
     /// Tile pictures, top course first. A dot leaves the wall as it is.
-    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64> },
+    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64>, gears: bool },
     /// Diagonal stripes. `lean` is their run per rise.
     Slant { width: f64, every: f64, color: u32, lean: f64, at: Vec<f64> },
     /// The station name on the joint `base` between a pale and a brown stripe of
@@ -93,6 +94,8 @@ struct Observed<'a> {
     #[serde(borrow)]
     colors: Option<Colors<'a>>,
     rows: Option<Vec<&'a str>>,
+    /// Every two by two tiles of one colour carry a toothed ring.
+    gears: Option<bool>,
     cell: Option<[f64; 2]>,
     columns: Option<Vec<[&'a str; 2]>>,
 }
@@ -139,6 +142,7 @@ impl Layer {
                     _ => panic!("tiles need named colours"),
                 },
                 every: o.every,
+                gears: o.gears.unwrap_or_default(),
             },
             "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color), lean: o.lean.unwrap_or(1.), at: many(o.at) },
             "letters" => Shape::Letters {
@@ -319,7 +323,7 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     b.sweep_with(mat, d, e, &bend, color, tile, 3.2, bent);
                 }
             }
-            Shape::Tiles { rows, colors, every } => {
+            Shape::Tiles { rows, colors, every, gears } => {
                 let length = rows[0].len();
                 let every = every.unwrap_or(length as f64 * run);
                 let base = course(layer.from.unwrap());
@@ -334,6 +338,15 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                             if let Some(&color) = colors.get(&same[0]) {
                                 let d = joint(centre + if dir > 0. { u } else { -u - n * run });
                                 strip(d, d + n * run, y, js::min(top, y + rise), color);
+                                // Counted on the lower course of each pair.
+                                for g in js::range(0., if *gears && k % 2 == 1 { js::floor(n / 2.) } else { 0. }) {
+                                    let e = d + g * 2. * run;
+                                    if e > a && e + 2. * run < z && y + 2. * rise < top {
+                                        let mut tone = Color::default();
+                                        tone.set_scalar(shade(y + rise) * light(e));
+                                        wall_gear(b, e, face, y, sign, tone);
+                                    }
+                                }
                             }
                             j += same.len();
                         }

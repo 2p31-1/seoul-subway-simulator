@@ -282,7 +282,8 @@ fn printed(stop: &Stop, tone: u32) -> Panel {
             arrow(p, 1024. + side * 600., 91., side, 60., WHITE);
         }
     };
-    Panel { at: 2.6, enamel: true, bands: vec![(2.6, 0.36, tone)], ..Panel::new(4.16, 0.36, 2048., 178., paint) }
+    // The band runs along the top of the wall, above the letters (#919, #28936).
+    Panel { at: 3.6, enamel: true, bands: vec![(3.6, 0.36, tone)], ..Panel::new(4.16, 0.36, 2048., 178., paint) }
 }
 
 /// The blue board KORAIL hangs under the canopies from Geumjeong to Oido. The

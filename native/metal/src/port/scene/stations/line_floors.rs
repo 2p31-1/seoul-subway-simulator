@@ -126,6 +126,8 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K3", "313") => (4.8, chequer(0xb2947f)),
         ("K4", "411") => (4.8, chequer(0xa28672)),
         ("K4", "410") => (4.8, chequer(0x8a7365)),
+        // Buramsan: dark slabs scattered among pale ones (#36041, #2983).
+        ("K4", "409") => (4.8, chequer(0x5f6264)),
         // Bulgwang: bars of darker stone in two staggered rows.
         ("K3", "322") => (2.4, vec![strip(1.2, 3., 0., 1.2, 0x8f8e8a),strip(3., 5.7, 1.2, 2.4, 0x8f8e8a)]),
         // Express Bus Terminal: loose dark stones along the walkway.
@@ -165,7 +167,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
             let rings = Rings { u: 4.2, r: 1.5, w: 0.34, color: 0xcbbba9 };
             return Some(Pattern { period: 3.1, rings: Some(rings), ..Pattern::default() });
         }
-        ("K4", "435") => (4.8, chequer(0x8f8e84)),
+        ("K4", "435") => (4.8, chequer(0x7f8182)),
         ("K4", "442") => (4.8, vec![strip(2.8, 3., 0., 4.8, 0x7d7e80),strip(1.1, 2.8, 0., 0.2, 0x7d7e80),strip(3., 5.7, 0., 0.2, 0x7d7e80)]),
         ("K4", "425") => (0., vec![strip(2.3, 2.7, 0., 0., 0x7d7d7c)]),
         // Seoul Station: a dark line along pale slabs, as renewed by 2018.
