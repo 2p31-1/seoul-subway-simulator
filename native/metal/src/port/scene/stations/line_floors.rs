@@ -12,6 +12,7 @@ use crate::scene::stations::platform_form::Floor;
 // inwards and is mirrored at the other edge. Widths come from the count of
 // floor stones beside them, and the pitch along the track is an estimate.
 struct Piece {
+    /// Negative distances count from the middle outwards.
     u: [f64; 2],
     a: f64,
     z: f64,
@@ -118,6 +119,9 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Daeseong-ri: dark bars right across the middle of the walkway, every
         // other one shorter (26757, 27834).
         ("Kf" | "KfG", "P131") => (3.6, vec![strip(2.1, MIDDLE, 0., 0.6, 0x6b6c70), strip(2.7, MIDDLE, 1.8, 2.4, 0x6b6c70)]),
+        // Gapyeong: a dark line runs the whole platform on both sides of the
+        // columns (26912, 34870, 54120).
+        ("Kf" | "KfG", "P134") => (0., vec![strip(-1.02, -0.76, 0., 0., 0x55565b)]),
         // Cheongnyangni: blue-grey fields of chequers on polished slabs, between
         // the columns and the doors (4223). Their spacing is an estimate.
         ("Kc" | "Kf", "K117") => (18., field(2.4, 0x6c757b)),
@@ -229,6 +233,13 @@ pub fn lay_floor(
         // Leave the middle clear where the platform tapers, and stop at a wall.
         let closed = wall != 0.;
         let half = (right - left) / 2.;
+        if l < 0. {
+            for s in [-1., 1.] {
+                let [p, q] = [l, far].map(|u| left + half - s * u);
+                lay(js::min(p, q), js::max(p, q), from, to, color);
+            }
+            return;
+        }
         let r = match (closed, far == MIDDLE) {
             (true, _) => js::min(far, right - left - 0.12),
             (false, true) => half,
