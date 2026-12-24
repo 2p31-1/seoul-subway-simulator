@@ -197,7 +197,7 @@ impl Cast {
         if s.fingers != Fingers::Pockets {
             put(hands(l.woman, s.fingers), me);
         }
-        let phone = matches!(s.fingers, Fingers::Watching | Fingers::Typing);
+        let phone = matches!(s.fingers, Fingers::Watching | Fingers::Typing | Fingers::StrapWatching);
         if phone && lod < FAR {
             put(Piece::Phone(usize::from(l.phase % 0.1 < 0.035)), me);
         }

@@ -5,7 +5,7 @@ use super::hand::{self, Fingers};
 use super::laps;
 use super::look::{Habit, Look};
 use super::wardrobe::{KNIT, PADDED, Piece, is_pack};
-use super::rig::{Build, FOOT, Foot, Hold, REST, SHIN, Skeleton, Stance, THIGH, V3, add, arm, ease, leg, mix, scale, sub, unit};
+use super::rig::{Build, FOOT, FORE, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, UPPER, V3, add, arm, ease, leg, length, mix, scale, sub, unit};
 use seoul_math::sin;
 use std::f64::consts::PI;
 
@@ -17,7 +17,7 @@ pub const FLESH: f64 = 0.086;
 /// A phone before somebody whose shoulders are at `from`, its glass to the
 /// eyes. `low` is how much further down it is than usual, `off` how far to
 /// the left of the middle.
-fn reading(b: &Build, from: V3, low: f64, off: f64, both: bool) -> [Hold; 2] {
+fn reading(b: &Build, from: V3, low: f64, off: f64, both: bool, apart: f64) -> [Hold; 2] {
     let h = b.height;
     let at = add(from, [off * h, (-0.215 - low) * h, (0.325 + 0.3 * low) * h]);
     // Not quite to the eyes, a phone stands a little steeper.
@@ -26,7 +26,7 @@ fn reading(b: &Build, from: V3, low: f64, off: f64, both: bool) -> [Hold; 2] {
     let hold = |side: usize| {
         let (at, turn) = hand::holding(side, h, at, up, face);
         let s = if side == 0 { 1. } else { -1. };
-        Hold::Set { at, elbow: [s * 0.55, -1., -0.35], turn }
+        Hold::Set { at, elbow: [s * apart, -1., -0.35], turn }
     };
     [if both { hold(0) } else { Hold::Hang { swing: 0.02, out: 0.02, bend: 0.2 } }, hold(1)]
 }
@@ -45,6 +45,10 @@ fn drift(t: f64, phase: f64, n: f64) -> f64 {
     let p = phase * 2. * PI + n * 1.7;
     0.5 * sin(t * 0.61 + p) + 0.3 * sin(t * 1.13 + 2.3 * p) + 0.2 * sin(t * 0.27 + 0.7 * p)
 }
+
+/// How far the elbows point outwards on a seat, where there are others on
+/// both sides.
+const CLOSE: f64 = 0.1;
 
 /// On a bench. The origin is on the floor below the hips, +Z to the aisle.
 pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
@@ -92,7 +96,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
                 laps::on_thigh(&l.pieces, h, side, ends, 0.42 + 0.12 * ((q * 9. + 0.4 * side as f64) % 1.), 0.16 + 0.22 * ((q * 5.) % 1.))
             }
         };
-        Hold::Set { at, elbow: [s * 0.9, -0.6, -0.7], turn }
+        Hold::Set { at, elbow: [s * CLOSE, -0.8, -0.7], turn }
     };
     match l.habit {
         Habit::Typing | Habit::Watching => {
@@ -102,7 +106,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
             let low = if lap { -0.150 + 0.030 * bow } else { 0.010 + 0.060 * bow };
             let both = both || lap && pack;
             let off = 0.035 * own(l, 4.) - if both { 0. } else { 0.045 };
-            out.hands = reading(b, chest, low, off, both);
+            out.hands = reading(b, chest, low, off, both, CLOSE);
             out.fingers = if both { Fingers::Typing } else { Fingers::Watching };
             if !both {
                 out.hands[0] = resting(1.);
@@ -176,7 +180,7 @@ pub fn standing(l: &Look, t: f64, ride: f64) -> Stance {
             let both = l.habit == Habit::Typing;
             let bow = own(l, 3.);
             let off = 0.03 * own(l, 4.) - if both { 0. } else { 0.045 };
-            let arms = reading(b, shoulders, -0.045 + 0.055 * bow, off, both);
+            let arms = reading(b, shoulders, -0.045 + 0.055 * bow, off, both, 0.55);
             out.hands = if both { arms } else { [out.hands[0], arms[1]] };
             out.fingers = if both { Fingers::Typing } else { Fingers::Watching };
             out.head = [0.36 + 0.13 * bow + 0.03 * drift(t * 0.5, q, 5.), 1.6 * off + 0.05 * drift(t * 0.3, q, 3.), 0.07 * own(l, 6.)];
@@ -205,6 +209,35 @@ pub fn standing(l: &Look, t: f64, ride: f64) -> Stance {
         Habit::Idle | Habit::Dozing => {}
     }
     out
+}
+
+/// Where somebody stands who holds a strap whose bar is `high` over the
+/// floor: how far it is to their left and in front. Not everybody is tall
+/// enough for a high one.
+pub fn below(l: &Look, high: f64) -> Option<[f64; 2]> {
+    let h = l.build.height;
+    let up = high - 0.082 * h - REST[arm(0, UPPER)][1] * h;
+    let bone = |a: usize, b: usize| length(sub(REST[arm(0, b)], REST[arm(0, a)]));
+    let long = 0.965 * h * (bone(UPPER, FORE) + bone(FORE, HAND));
+    let ahead = (long * long - up * up).max(0.).sqrt().min(0.37 * h);
+    (ahead > 0.06).then_some([(REST[arm(0, UPPER)][0] * l.build.shoulders - 0.01) * h, ahead])
+}
+/// Standing with the left hand in a strap, whose bar is at `bar`.
+pub fn strapped(l: &Look, t: f64, ride: f64, bar: V3) -> Stance {
+    let mut out = standing(l, t, ride);
+    let (at, turn) = hand::gripping(0, l.build.height, bar, [0.05, 1., 0.22], [1., 0., 0.]);
+    out.hands[0] = Hold::Set { at, elbow: [0.45, -1., 0.], turn };
+    out.fingers = if out.fingers == Fingers::Watching { Fingers::StrapWatching } else { Fingers::Strap };
+    // The other hand hangs when both were clasped or in the pockets.
+    if out.fingers == Fingers::Strap {
+        out.hands[1] = Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 };
+    }
+    out
+}
+/// Whether somebody likes to hold on, and has the left hand free for it.
+pub fn holds_on(l: &Look) -> bool {
+    let tote = l.bag.is_some_and(|b| b % PADDED == PADDED - 1);
+    !tote && l.habit != Habit::Typing && (l.phase * 17.3) % 1. < 0.8
 }
 
 /// How far in front of the seat somebody stands who got up from it.
@@ -287,7 +320,7 @@ pub fn strolling(l: &Look, w: &Walk, t: f64) -> Stance {
     if l.habit == Habit::Watching {
         let h = l.build.height;
         let shoulders = [out.hips[0], out.hips[1] + (REST[arm(0, 1)][1] - REST[leg(0, 0)][1]) * h, 0.];
-        out.hands[1] = reading(&l.build, shoulders, -0.03, -0.045, false)[1];
+        out.hands[1] = reading(&l.build, shoulders, -0.03, -0.045, false, 0.55)[1];
         out.fingers = Fingers::Watching;
         out.head[0] += 0.34;
     }
