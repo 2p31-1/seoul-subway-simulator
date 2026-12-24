@@ -36,8 +36,37 @@
 | 46 | 미아사거리 바닥 무늬, 창동 창벽, 동대문 기둥의 1호선 안내판, 원당 대화 방면 행선판과 코레일 구간 행선판의 파랑을 사진에 맞춤 | `port/scene/stations/line_floors.rs`, `platform_form.rs`, `line_sheds.rs`, `hall_fittings.rs`, `line34_boards.rs` | `src/scene/stations/line-floors.ts`, `platform-form.ts`, `line-sheds.ts`, `line34-boards.ts` |
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
 | 46 | 지하철 위 거리에도 정류장·신호등·가로등을 세운 뒤로 출구 다섯 곳(합정 2, 천호 10, 숭실대입구 1, 노량진 8)이 막힌 것을 고침. 정류장 유리와 신호등 기둥이 출구 앞을 비켜 서고, 바닥의 가로등 불빛에는 부딪히지 않으며, 땅보다 높은 보도에서는 보도 위에 섬. 출구가 보도보다 낮게 앉은 곳(경복궁 4, 남태령 3)도 보도에서 들어감. 웹판도 앞의 다섯 곳이 막힘 | `port/scene/seoul_roads.rs`, `street_signals.rs`, `solids.rs`, `flight.rs`, `passages.rs` | `src/scene/seoul-roads.ts`, `street-signals.ts`, `solids.ts`, `flight.ts`, `passages.ts` |
+| 46 | 경의중앙선·경춘선 대합실을 역마다 다르게 하고 안내판·전광판·개찰구를 사진에 맞춤. 상봉은 경춘선 승강장에서도 같은 대합실로 이어짐 | `port/scene/stations/rail_halls.rs`, `port/data/concourse.json`, `hall_plans.json` | `src/scene/concourse.ts` |
+| 46 | 양평·원덕 바닥과 덕소 기둥 띠를 사진에 맞춤 | `port/scene/station_survey.rs`의 `FLOORS`, `open_station.rs`, `stations/line_floors.rs` | `src/scene/station-survey.ts` |
+| 46 | 야당역 뒷면의 유리 띠와 청록 승강기 탑, 승강장 바깥 나무 울타리 | `port/scene/stations/houses_unjeong.rs`, `rear_fences.rs` | `src/scene/stations/houses-unjeong.ts`, `rear-fences.ts` |
+| 46 | 승강장 아래에 대합실이 있는 역에서 둑의 옹벽이 계단과 대합실을 지나지 않게 함(청평 등) | `port/scene/rail_ground.rs`의 `rail_bank` | `src/scene/rail-ground.ts` |
+| 46 | 용인경전철에서 계단 옆에 에스컬레이터가 있는 역(지석, 초당 등)의 계단통을 그 폭만큼 넓힘 | `port/scene/platform_access.rs`, `stations/everline.rs`의 `side_belt` | `src/scene/platform-access.ts` |
+| 46 | 풍무 천장 살이 계단통 위로 지나가지 않게 함 | `port/scene/stations/fitout.rs` | `src/scene/stations/fitout.ts` |
+| 46 | 출구 번호가 없는 역의 나가는 곳 판에 남던 흰 자리를 없애고, 오른쪽 벽에 가게가 있으면 공지 게시대를 놓지 않음 | `port/scene/concourse.rs` | `src/scene/concourse.ts` |
+| 46 | 설정의 FPS 표시 옆 빈칸과 아래 줄에 붙은 것을 없애고 스위치를 한 표에 모음. '완료'를 모든 화면 크기에서 설정 바닥에 고정함 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `bring` | `src/seoul/main.ts`와 `style.css`의 설정 |
 | 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |
 | 46 | 비탈의 넓은 도로가 높은 쪽에 맞춰져 보도가 땅보다 1.6 m 넘게 뜬 곳에서, 묻히던 출구(시청 5, 경복궁 3-1, 가락시장 2 등)를 보도 높이로 올리고 아래를 받침. 높이 뜬 길의 난간은 출구 앞에서 끊고, 가게 차양은 보도 위로 2 m가 남지 않으면 달지 않음(학동 1) | `port/scene/subway_entrances.rs`, `seoul_land.rs`, `land.rs`, `passages.rs`, `seoul_roads.rs`, `seoul_facades.rs` | `src/scene/subway-entrances.ts`, `seoul-land.ts`, `passages.ts`, `seoul-roads.ts`, `seoul-facades.ts` |
+| 46 | 문 닫힘 소리를 실제 녹음에 맞춰 새로 만듦: 방송이 문보다 먼저 나오고, 경고음의 빠르기를 고치고, 공기식과 전기식 문을 나누고, 스피커와 객실의 울림을 더함([근거](seoul-audio.md#출입문)) | `native/metal/src/audio/rail/doors.rs`, `port/audio.rs`의 `announce_doors`, `port/seoul/announcement.rs`의 `natural` | `public/audio/rail.js`, `src/audio.ts`, `src/seoul/announcement.ts` |
+| 46 | 비친 등을 더 밝게 함 | `render/web/shaders/gloss.wgsl` | `src/scene/post.ts` |
+| 46 | 객실의 승객이 받는 빛에 하한을 둠 | `render/web/shaders/look.rs`의 `cabin`, `render/web/material.rs` | `src/scene/passengers.ts` |
+| 46 | 한양대역의 바닥돌, 등 간격, 문 앞 삼각 표시, 안전문 유리의 문구와 포스터 | `port/scene/stations/line2_campus.rs`, `line2_finish.rs`, `scene/open_station.rs` | `src/scene/stations/line2-campus.ts`, `line2-finish.ts`, `src/scene/openStation.ts` |
+| 46 | 지붕이나 땅에 덮인 전 역에서 안전문 유리를 승강장 쪽에서만 어둡게. 한양대역 기둥을 흰 법랑 패널로 | `port/scene/materials.rs`의 `dark-glass`, `scene/open_station.rs`의 `glaze`, `stations/line2_campus.rs` | `src/scene/materials.ts`, `src/scene/openStation.ts`, `src/scene/stations/line2-campus.ts` |
+| 46 | 한양대역 위의 빈 판을 한 층짜리 건물로 바꿈(45의 난간·이음·때를 대신함) | `port/scene/hanyang_seoul.rs`의 `hanyang_hall` | `src/scene/hanyang-seoul.ts` |
+| 46 | 2호선 지상역 안전문의 막대 색과 발빠짐 주의 표, 바닥 줄 없앰. 건대입구·강변의 갈색 유리. 성수 바닥돌 | `port/scene/open_station.rs`, `scene/konkuk.rs`, `stations/line2_finish.rs` | `src/scene/openStation.ts`, `src/scene/konkuk.ts`, `src/scene/stations/line2-finish.ts` |
+| 46 | 기와지붕의 골 간격을 0.3 m로 줄이고 무늬 그림으로 그림 | `port/scene/stations/house_parts.rs` | `src/scene/stations/house-parts.ts` |
+| 46 | 안전문 머리를 등이 비치는 법랑 판으로 | `port/material.rs`의 `DOOR_HEAD`, `port/polish.rs` | `src/scene/materials.ts`, `src/scene/openStation.ts` |
+| 46 | 지하 역에서 흩어진 빛을 늘리고 바로 위에서 내리는 빛을 줄여 벽과 천장을 밝힘. 5~8호선 천장에 따로 곱하던 값은 그만큼 낮춤. 한양대역 천장판을 더 희게 | `port/scene/world/lighting.rs`의 `lights`, `scene/platform_finish.rs`의 `ceiling_glow`, `stations/line2_finish.rs`의 `Tile::Panels` | `src/scene/world.ts`, `src/scene/platform-finish.ts`, `src/scene/stations/line2-finish.ts` |
+| 46 | 법랑 패널 기둥에 등이 비치게 하고 둥근 기둥에 세로 이음을 넣음 | `port/scene/materials.rs`의 `post-enamel`, `scene/station.rs` | `src/scene/materials.ts`, `src/scene/station.ts` |
+| 46 | 서울역(1호선)·잠실·홍대입구의 안전문 머리와 천장 사이 틈을 자주색 법랑 띠로 막음 | `port/scene/stations/line2_finish.rs`의 `door_lining`, `scene/station.rs` | `src/scene/station.ts` |
+| 46 | 1호선(서울역~동대문)·2호선 지하 역의 안전문 고정 유리에 빛나는 광고, 노선도, 어두운 판을 번갈아 두고 붉은 막대와 발빠짐 주의 표를 붙임. 바닥의 노선색 짧은 줄을 없앰. 승강장 바닥의 광택을 높임 | `port/scene/stations/metro_doors.rs`, `scene/open_station.rs`, `port/polish.rs` | `src/scene/openStation.ts`, `src/scene/post.ts` |
+| 46 | 노선 거리로 세는 무늬 좌표에서 온전한 반복 횟수를 빼 32비트 소수의 자릿수를 아낌. 앱 화면에서 달라진 곳은 확인하지 못함 | `port/scene/geometry.rs`의 `sweep_with` | `src/scene/geometry.ts` |
+| 46 | 고속터미널역(7호선)의 벽·기둥·바닥 돌을 흰색·회색·갈색이 섞인 휘어진 결로 새로 그림 | `port/scene/platform_finish.rs`의 `folded_marble`, `stations/platform_form.rs`의 `Floor::Folded` | `src/scene/platform-finish.ts`, `src/scene/stations/platform-form.ts` |
+| 46 | 강남역(2호선) 천장, 사당역(2호선) 벽과 바닥, 고속터미널역(7호선) 벽 색을 사진에서 다시 읽음 | `port/scene/station_survey.rs` | `src/seoul/station-survey.json` |
+| 46 | 한양대역 위 건물의 길이를 위성 영상에 맞추고 외벽 판의 줄눈을 넣음. 벽돌의 장마다 색 차이를 반으로 줄임 | `port/scene/hanyang_seoul.rs`의 `hanyang_hall`, `stations/line2_finish.rs`의 `glazed` | `src/scene/hanyang-seoul.ts`, `src/scene/stations/line2-finish.ts` |
+| 46 | 지하 역에서 승강장이 없는 쪽(선로 건너편) 벽을 어둡게. 안전문이 등을 가려 유리 너머가 거의 검게 보임 | `port/scene/station.rs`의 `shut` | `src/scene/station.ts` |
+| 46 | 법랑 판, 돌판, 광고판에 비친 등이 타일처럼 조각나지 않고 길게 이어짐. 신도림역(2호선) 바닥 색을 사진에서 다시 읽음. 바닥에 비친 등을 밝게 | `render/web/shaders/gloss.wgsl`의 `tiled`, `port/polish.rs`, `port/scene/station_survey.rs` | `src/scene/post.ts`, `src/seoul/station-survey.json` |
+| 46 | 3·4호선 지하 역 안전문에 발빠짐 주의 표와 드문드문 빛나는 광고, 노선도. 7·8호선 지하 역(부천·인천·별내 구간 빼고)에도 드문 광고를 넣고 바닥의 노선색 줄을 없앰. 교대(3호선)의 자주색 띠를 넣고 명동의 붉은 띠를 자주색 법랑으로 | `port/scene/stations/metro_doors.rs`, `line2_finish.rs`의 `door_lining`, `platform_form.rs`의 `coping` | `src/scene/openStation.ts`, `src/scene/station.ts` |
+| 46 | 가상 광고를 네 가지에서 열 가지로 늘리고 역마다 네 가지를 골라 씀 | `port/scene/campaigns.rs`, `signs.rs` | `src/scene/koreanSigns.ts`, `src/scene/signs.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

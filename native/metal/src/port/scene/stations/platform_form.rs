@@ -3,10 +3,10 @@ use crate::canvas::{Pen, canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
 use crate::lines::Stop;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall};
+use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
@@ -218,6 +218,8 @@ pub enum Floor {
     Spot,
     Slate,
     Marble,
+    /// Express Bus Terminal, app only.
+    Folded,
     Grid,
     Lattice,
     /// Granite with fine grain and faint joints.
@@ -986,6 +988,11 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.glow = if matches!(r.route, "K7" | "K8") { 2.4 } else { 1. };
         }
     }
+    if !WEB_LOOK {
+        forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
+        // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
+        forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
+    }
     forms
 });
 /// Branch trains to Macheon share the platforms of Line 5.
@@ -1011,6 +1018,7 @@ impl Floor {
             Floor::Spot => "floor-spot",
             Floor::Slate => "floor-slate",
             Floor::Marble => "wall-marble",
+            Floor::Folded => "wall-folded",
             Floor::Grid => "paving",
             Floor::Lattice => "floor-lattice",
             Floor::Speckle => "wall-speckle",
@@ -1034,7 +1042,7 @@ impl Floor {
             Floor::Clay => 2.4,
             Floor::Patch | Floor::Spot => 4.8,
             Floor::Slate => 1.2 * js::sqrt(2.),
-            Floor::Marble => Wall::Marble.pitch(),
+            Floor::Marble | Floor::Folded => Wall::Marble.pitch(),
             Floor::Speckle => Wall::Speckle.pitch(),
             Floor::Grid => PAVING_PITCH,
             Floor::Lattice => 2.,
@@ -1367,7 +1375,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Slate => slate(c, rng),
                     Floor::Lattice => lattice(c, rng),
                     Floor::Stepped => stepped(c, rng),
-                    Floor::Marble | Floor::Speckle | Floor::Grid => unreachable!("maps of the platform finish"),
+                    Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => unreachable!("maps of the platform finish"),
                 }
             });
             Installed::<KIND>
@@ -1385,7 +1393,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         Floor::Rosette => install::<8>(kit, floor),
         Floor::Squares => install::<9>(kit, floor),
         Floor::Stepped => install::<13>(kit, floor),
-        Floor::Marble | Floor::Speckle | Floor::Grid => {}
+        Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => {}
     }
 }
 
@@ -1600,16 +1608,16 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
     }
     let &Room { a, z, f, y, .. } = r;
     let aisle = form.height;
-    let bright = |c: u32| lamplit(c, form.glow);
+    let bright = |c: u32| *lamplit(c, form.glow).multiply_scalar(ceiling_glow(form.glow) / form.glow);
     let panel = match form.panel {
         _ if form.bright.is_some() => {
             // Only the warm ground light reaches a face that looks down.
             // Photographs of the bright ceilings are lighter and close to
             // neutral. The narrow side platforms need more of it than the islands.
-            let bounce = form.bright.unwrap() * if r.side < 0. { 1.2 } else { 1. };
+            let bounce = ceiling_glow(form.bright.unwrap()) * if r.side < 0. { 1.2 } else { 1. };
             *color(form.panel.unwrap_or(r.ceiling)).multiply(rgb(bounce, bounce * 1.03, bounce * 1.14))
         }
-        None if r.glow != 1. => lit(r.ceiling, r.glow),
+        None if r.glow != 1. => lit(r.ceiling, ceiling_glow(r.glow)),
         panel => bright(panel.unwrap_or(r.ceiling)),
     };
     let inner = form.inner.map_or(panel, bright);
@@ -1790,7 +1798,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 if o > 0. {
                     p.reverse();
                 }
-                b.sweep(Mat::PAINT, a, z, &p, coping, 1., 3.2);
+                b.sweep(if WEB_LOOK { Mat::PAINT } else { Mat::DOOR_HEAD }, a, z, &p, coping, 1., 3.2);
             }
         }
         if ceiling == Ceiling::Flat {
@@ -3213,6 +3221,7 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
             let floor = [P(lo, f + 0.006), P3((left + right) / 2., f + 0.006, 1.1), P(hi, f + 0.006)];
             let polished = match kind {
                 Floor::Marble => Some(0xd8d2cb),
+                Floor::Folded => Some(0xf0eeea),
                 Floor::Speckle => Some(form.stone.unwrap_or(0xcfc8bb)),
                 _ => None,
             };

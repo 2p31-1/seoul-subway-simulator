@@ -121,7 +121,7 @@ fn other(code: &str) -> Option<(&'static str, &'static str)> {
 pub fn incheon2_exit(b: &Batch, st: &Platform, right: bool, above: bool) -> Mat {
     let link = other(&st.stop.code);
     let down = above && matches!(&*st.stop.code, "I201" | "I202");
-    let name = format!("Incheon 2 exit {link:?} {right} {above} {down}");
+    let name = format!("Incheon 2 exit {} {right} {above} {down}", link.map_or(String::new(), |(text, tint)| format!("{text} {tint}")));
     let key = mat(&name);
     if !b.kit.has(key) {
         let map = canvas_map(1536., 200., |p, w, h| {

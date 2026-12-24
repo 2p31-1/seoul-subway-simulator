@@ -967,22 +967,23 @@ fn the_name_of_a_switch_shows_all_of_it() {
     assert_eq!(press(&mut ui, true), 0.);
     // Also if it has the keyboard already.
     for _ in 0..2 {
-        assert_eq!(press(&mut ui, false).round(), -10.);
+        let whole = 10. + (row(&ui)[3] - 19.) / 2.;
+        assert!((press(&mut ui, false) + whole).abs() <= 1.);
     }
 }
 
-/// Chromium finds a box one point before its left and upper edge, and of two
-/// which touch the later one.
+/// Chromium finds a box one point before its left and upper edge.
 #[test]
 fn the_pointer_is_one_point_wide() {
     let mut ui = interface();
     click(&mut ui, Act::Settings);
     let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
-    let (above, below) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::MouseLook)));
-    assert_eq!(above[1] + above[3], below[1]);
-    let at = |y| ui.at(below[0] + 9., y).map(|u| u.0);
-    assert_eq!(at(below[1] - 1.), Some(Act::Toggle(Toggle::Fps)));
-    assert_eq!(at(below[1] - 0.75), Some(Act::Toggle(Toggle::MouseLook)));
+    let (fps, look, assist) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::MouseLook)), area(Act::Toggle(Toggle::Assist)));
+    // The switches stand in one table, without a gap in it.
+    assert!(fps[1] == look[1] && look[0] > fps[0] + fps[2] && assist[1] == fps[1] + fps[3] + 10.);
+    let at = |y| ui.at(assist[0] + 9., y).map(|u| u.0);
+    assert_ne!(at(assist[1] - 1.), Some(Act::Toggle(Toggle::Assist)));
+    assert_eq!(at(assist[1] - 0.75), Some(Act::Toggle(Toggle::Assist)));
     // Round corners do not belong to it: 0.29 of their radius on the diagonal.
     let [l, t, w, h] = area(Act::Weather(0));
     let sunny = |d: f32, e: f32| ui.at(if d < 0. { l + w + d } else { l + d }, if e < 0. { t + h + e } else { t + e }).map(|u| u.0) == Some(Act::Weather(0));
@@ -1239,6 +1240,48 @@ fn a_problem_can_be_told_in_a_low_window() {
         assert!(ui.requests.is_empty());
         key(&mut ui, Key::Enter);
         assert!(matches!(ui.requests[..], [Request::Report]));
+    }
+}
+
+/// Also above the wheels of a time on a tablet, and where the settings are
+/// higher than the window. What gets the keyboard is not behind it.
+#[test]
+fn the_settings_can_be_closed_without_scrolling() {
+    for (width, height, touch, keyboard) in [(1133., 744., true, 0.), (1133., 744., true, 320.), (744., 1133., true, 320.), (874., 402., true, 0.), (1440., 810., false, 0.), (1000., 560., false, 0.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
+        ui.settings();
+        ui.covered = keyboard;
+        frame(&mut ui);
+        frame(&mut ui);
+        let area = |ui: &Interface, a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
+        let ([_, y, _, h], [_, top, _, tall]) = (area(&ui, Act::Done), area(&ui, Act::Sheet));
+        assert!(y >= top && y + h <= top + tall && y + h <= height - keyboard, "{width}x{height} {keyboard}: {y} {h}, {top} {tall}");
+        // It stays there to the very end.
+        ui.scroll(Act::Sheet, 5000.);
+        frame(&mut ui);
+        frame(&mut ui);
+        let end = area(&ui, Act::Done);
+        assert!((end[1] - y).abs() < 1., "{width}x{height} {keyboard}: {y} {end:?}");
+        let debug = area(&ui, Act::Toggle(Toggle::Debug));
+        assert!(debug[1] + debug[3] <= area(&ui, Act::Foot)[1], "{width}x{height}: {debug:?}");
+        if !touch {
+            ui.scrolls.remove(&Act::Sheet);
+            frame(&mut ui);
+            let mut seen = Vec::new();
+            for _ in 0..30 {
+                key(&mut ui, Key::Tab);
+                frame(&mut ui);
+                // Behind the last one it leaves the window for a moment.
+                let Some(at) = ui.ring else { continue };
+                let ([_, y, _, h], foot) = (area(&ui, at), area(&ui, Act::Foot)[1]);
+                assert!(at == Act::Done || y + h <= foot + 1., "{at:?} {y} {h} {foot}");
+                seen.push(at);
+            }
+            assert!([Act::Toggle(Toggle::Debug), Act::Report, Act::Done].iter().all(|a| seen.contains(a)), "{seen:?}");
+        }
+        click(&mut ui, Act::Done);
+        assert!(ui.open.is_none());
     }
 }
 

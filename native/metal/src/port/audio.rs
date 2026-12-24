@@ -3,9 +3,9 @@ pub use crate::scene::derailment::Cause;
 use crate::js;
 use crate::seoul::brake_blend::compressor_car;
 use crate::seoul::turnouts::{Turnout, turnouts_between};
-use crate::seoul::announcement::{Order, Progress, StationPa, Voice};
+use crate::seoul::announcement::{Order, Progress, StationPa, Voice, spoken_seconds};
 use crate::seoul::transfer_music::Tune;
-use crate::seoul::announcement_scripts::Occasion;
+use crate::seoul::announcement_scripts::{Occasion, bulletin};
 use crate::simulation::{Derailment, EventName, Mode, Phase, Simulation};
 
 /// Where the listener is. Aerial views hear the train from outside.
@@ -192,6 +192,8 @@ pub enum Command {
     Frame(Frame),
     /// At this time of the simulation, with the platform on this side.
     Event { name: EventName, at: f64, side: f64 },
+    /// The chime before the voice that announces the doors.
+    Chime(f64),
     /// The train is back on the rails, at this earlier time.
     Rewind(f64),
     Announce(Order),
@@ -204,8 +206,52 @@ pub struct RailAudio {
     pa: StationPa,
     latest: Option<Frame>,
     commands: Vec<Command>,
+    /// The doors are announced before they close and not while they do.
+    early: bool,
+    /// When that has been done at this stop, in the time of the simulation.
+    announced: Option<f64>,
 }
+
+/// The leaves start to move so long after the doors are told to close.
+const LEAVES: f64 = 1.48;
+/// Length of the chime until the voice, on trains which have one.
+const CHIME: f64 = 2.5;
+/// Trains which play a chime before that voice. Recorded on Line 9 only.
+pub fn has_door_chime(code: &str) -> bool {
+    !matches!(code.as_bytes().get(1), Some(b'1'..=b'8' | b'c' | b'd' | b'f' | b'h' | b'i'))
+}
+
 impl RailAudio {
+    /// Whether doors which close by themselves are announced ahead, as real
+    /// crews do and the web game does not.
+    pub fn set_early(&mut self, on: bool) {
+        self.early = on;
+        self.pa.natural = on;
+    }
+    /// The voice should end just before the leaves move. Faster than 1x there
+    /// is no time for it.
+    fn announce_doors(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
+        let Some(left) = sim.closes_in().filter(|left| *left < 14. && self.early && self.announced.is_none()) else {
+            return;
+        };
+        if hearing.paused || hearing.rate > 1. || self.latest.is_none() {
+            return;
+        }
+        let state = sim.state();
+        let text = bulletin(Occasion::Close, &state, hearing.rate);
+        let voice = spoken_seconds(&text) + 0.35 - LEAVES;
+        // A short stop has no time for the chime.
+        let chime = has_door_chime(&sim.plan.line.code) && left > voice + 0.6 * CHIME;
+        if left <= voice + if chime { CHIME } else { 0. } {
+            let lead = if chime { js::max(0., left - voice) } else { 0. };
+            self.announced = Some(sim.elapsed);
+            self.pa.say_after(lead, Occasion::Close, &state, hearing.volume, hearing.rate, now);
+            self.announce();
+            if chime {
+                self.commands.push(Command::Chime(sim.elapsed));
+            }
+        }
+    }
     /// Earlier classical transfer cues, from the next announcement.
     pub fn set_old_chime(&mut self, on: bool) {
         self.pa.tune = if on { Tune::Classic } else { Tune::Original };
@@ -245,10 +291,12 @@ impl RailAudio {
         self.pa.advance(now);
         self.announce();
         self.send(acoustic_frame(sim, hearing));
+        self.announce_doors(sim, hearing, now);
     }
     /// Forget the derailment. The clock goes back with the train.
     pub fn rewind(&mut self, at: f64) {
         self.latest = None;
+        self.announced = None;
         self.commands.push(Command::Rewind(at));
     }
     /// An entry of `Simulation::events`. Pass them on after every call that
@@ -269,7 +317,13 @@ impl RailAudio {
         if sim.derailment.is_some() {
             return;
         }
+        // Someone may have kept the doors open after all.
+        let told = self.announced.is_some_and(|then| at - then < 14.);
+        if matches!(name, EventName::Close | EventName::Unlock | EventName::Depart) {
+            self.announced = None;
+        }
         let occasion = match name {
+            EventName::Close if told => None,
             EventName::Close => Some(Occasion::Close),
             EventName::Depart => Some(Occasion::Depart),
             EventName::Approach => Some(Occasion::Approach),
@@ -426,6 +480,7 @@ mod tests {
                 for command in audio.commands() {
                     match command {
                         Command::Rewind(_) => unreachable!("nothing goes back here"),
+                        Command::Chime(_) => unreachable!("the web game has none"),
                         Command::Frame(f) => {
                             if k % 25 == 0 || f.derailment.is_some() && k < at(&derail.unwrap()[0]) + 4 {
                                 frames.push(Value::List(vec![k.into(), row(&f)]));
@@ -477,5 +532,58 @@ mod tests {
     #[test]
     fn same_as_web() {
         check("audio", |_, input| ride(input));
+    }
+
+    /// The crew speaks before the doors move, and once.
+    #[test]
+    fn doors_are_announced_before_they_close() {
+        use crate::course::Course;
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let hearing = Hearing {
+            listener: Listener::Passenger, paused: false, volume: 0.7, rate: 1., car: 0, passing: f64::INFINITY, after: 0., quiet: false,
+        };
+        let voice = |lang: &str| Voice { id: lang.into(), name: lang.into(), lang: lang.into(), local: true, default: true };
+        // The first stop lasts five seconds, which is too short for a chime.
+        for (key, early, stop) in [("K2", true, 5.), ("K5", true, 5.), ("K9", true, 5.), ("K9", true, 9.), ("K2", false, 5.)] {
+            let (plan, tracks): (Journey, _) = departure(&db, key, 6, 1., None, None);
+            let course = Arc::new(Course::new(&plan.line, 1., &tracks));
+            let mut sim = Simulation::new(course, Arc::new(plan), Mode::Ride).unwrap();
+            sim.dwell = stop;
+            let mut ride = RailAudio::default();
+            ride.set_early(early);
+            ride.set_voices(vec![voice("ko-KR"), voice("en-US")], 0.);
+            let (mut said, mut chimes, mut close) = (Vec::new(), Vec::new(), 0.);
+            for tick in 0..60 * 20 {
+                let now = f64::from(tick) / 60.;
+                sim.step(1. / 60.);
+                for event in std::mem::take(&mut sim.events) {
+                    if event.0 == EventName::Close {
+                        close = now;
+                    }
+                    if event.0 != EventName::Depart {
+                        ride.event(event, &sim, now);
+                    }
+                }
+                ride.update(&sim, &hearing, now);
+                for command in ride.commands() {
+                    match command {
+                        Command::Announce(Order::Speak(line)) if line.language == Language::Korean => {
+                            said.push(now);
+                            ride.spoken(line.id, Progress::Start, now);
+                            ride.spoken(line.id, Progress::End, now);
+                        }
+                        Command::Chime(_) => chimes.push(now),
+                        _ => (),
+                    }
+                }
+            }
+            println!("{key} {early}: chime {chimes:.2?}, voice {said:.2?}, doors {close:.2}");
+            assert_eq!(said.len(), 1, "{key}");
+            let lead = close - said[0];
+            assert!(if early { (0.8..4.).contains(&lead) } else { lead.abs() < 0.05 }, "{key} {lead}");
+            assert_eq!(chimes.len(), (key == "K9" && stop > 5.) as usize, "{key} {stop}");
+            assert!(chimes.iter().all(|at| (1.4..2.6).contains(&(said[0] - at))));
+        }
     }
 }
