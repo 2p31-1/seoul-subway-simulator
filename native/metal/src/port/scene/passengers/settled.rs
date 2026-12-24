@@ -1,0 +1,134 @@
+//! People who sit still behind the windows of other trains. The same bodies
+//! and clothes as those around the player, but posed once, thinned and
+//! coloured here, so that they are plain triangles of the coach they sit in.
+use super::act::seated;
+use super::hand::Fingers;
+use super::look::{Fabric, Habit, Look, look};
+use super::rig::{BONES, Skeleton, V3, Zone};
+use super::thin;
+use super::wardrobe::{Piece, hands};
+use crate::geom::{ExtraData, Geometry};
+use rayon::prelude::*;
+use std::sync::{Arc, LazyLock};
+
+/// How many different ones there are.
+pub const KINDS: usize = 32;
+/// A vertex of somebody, in the space of `seated`.
+#[derive(Clone, Copy)]
+pub struct Point {
+    pub at: V3,
+    pub normal: V3,
+    /// Linear, still to be multiplied with the dye of the zone.
+    pub shade: V3,
+    pub zone: usize,
+}
+pub struct Settled {
+    pub points: Vec<Point>,
+    pub indices: Vec<u32>,
+    /// Linear colours of the zones.
+    pub paint: [V3; super::rig::ZONES],
+}
+pub const HAIR: usize = Zone::Hair as usize;
+pub const COAT: usize = Zone::Outer as usize;
+
+/// Those in the saloon, and somebody at work in a cab.
+pub fn settled(who: usize) -> &'static Settled {
+    &ALL[who % KINDS]
+}
+pub fn at_work() -> &'static Settled {
+    &ALL[KINDS]
+}
+
+static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
+    let mut people: Vec<Look> = (0..KINDS as u32).map(|who| look(who, false)).collect();
+    let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.contains(&Piece::Mask);
+    let mut driver = (0..).map(|who| look(who, false)).find(fit).unwrap();
+    driver.habit = Habit::Idle;
+    people.push(driver);
+    // Their bags are on the racks above them.
+    people.iter_mut().for_each(|l| l.bag = None);
+    // Each mesh is made once, and kept until everybody has theirs.
+    let mut wanted: Vec<Piece> = people.iter().flat_map(worn).collect();
+    wanted.sort_by_key(|p| p.index());
+    wanted.dedup();
+    let _meshes: Vec<Arc<Geometry>> = wanted.into_par_iter().map(Piece::whole).collect();
+    people.par_iter().map(freeze).collect()
+});
+
+/// Glasses are left out: thin wires that take as many triangles as a face.
+fn worn(l: &Look) -> Vec<Piece> {
+    let fingers = seated(l, 0., false).fingers;
+    let mut out: Vec<Piece> = l.pieces.iter().copied().filter(|p| !matches!(p, Piece::Glasses(_))).collect();
+    out.push(hands(l.woman, fingers));
+    if matches!(fingers, Fingers::Watching | Fingers::Typing) {
+        out.push(Piece::Phone(0));
+    }
+    out
+}
+/// What is seen through a window from two metres on: faces keep more.
+fn level(p: Piece) -> usize {
+    match p {
+        Piece::Face(_) | Piece::Hair(_) => 4,
+        Piece::Hands(_) | Piece::Phone(_) | Piece::Mask => 5,
+        _ => 7,
+    }
+}
+fn freeze(l: &Look) -> Settled {
+    let mut rows = vec![];
+    Skeleton::new(&l.build, &seated(l, 0., false)).write(&l.build, &mut rows);
+    let mut out = Settled { points: vec![], indices: vec![], paint: l.paint.map(|c| [0, 1, 2].map(|k| f64::from(c[k]))) };
+    for p in worn(l) {
+        let g = thin::piece(p, level(p));
+        let rows_of = |name: &str| {
+            let e = g.extra.iter().find(|e| e.name == name).expect("people have bones");
+            let ExtraData::F32(data) = &e.data else { unreachable!("people carry floats") };
+            data.chunks_exact(e.size)
+        };
+        let first = out.points.len() as u32;
+        for ((v, bones), shares) in g.vertices.iter().zip(rows_of("riderBones")).zip(rows_of("riderWeights")) {
+            // The same sum as in `rider.rs` of the renderer.
+            let row = |i: usize| -> [f64; 4] {
+                std::array::from_fn(|c| (0..3).map(|k| f64::from(shares[k]) * f64::from(rows[(bones[k] as usize).min(BONES - 1) * 3 + i][c])).sum())
+            };
+            let zone = bones[3] as usize;
+            let mut rest = v.position.map(f64::from);
+            if zone == Zone::Bottom as usize {
+                let k = 1. - 0.15 * smooth(l.hem - 0.012, l.hem + 0.03, rest[1]) - 0.13 * smooth(l.hem + 0.02, l.hem + 0.09, rest[1]);
+                rest[0] *= k;
+                rest[2] *= k;
+            }
+            let n = v.normal.map(f64::from);
+            let along = |m: [f64; 4], p: V3| m[0] * p[0] + m[1] * p[1] + m[2] * p[2];
+            let turned: V3 = std::array::from_fn(|i| along(row(i), n));
+            out.points.push(Point {
+                at: std::array::from_fn(|i| along(row(i), rest) + row(i)[3]),
+                normal: super::rig::unit(turned),
+                shade: v.color.map(f64::from),
+                zone,
+            });
+        }
+        out.indices.extend(g.indices.iter().map(|i| first + i));
+    }
+    out
+}
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Coaches have room for so many triangles, and seats are where they are.
+    #[test]
+    fn they_sit_on_the_seat_and_are_light() {
+        for (i, s) in ALL.iter().enumerate() {
+            assert!(s.indices.len() / 3 < 3200, "{i}: {} triangles", s.indices.len() / 3);
+            let (low, high) = s.points.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.at[1]), b.max(p.at[1])));
+            assert!((-0.03..0.05).contains(&low), "{i}: the soles are at {low}");
+            assert!((1.05..1.50).contains(&high), "{i}: the head is at {high}");
+            assert!(s.points.iter().all(|p| p.at[0].abs() < 0.42 && (-0.40..0.80).contains(&p.at[2])), "{i}");
+        }
+    }
+}

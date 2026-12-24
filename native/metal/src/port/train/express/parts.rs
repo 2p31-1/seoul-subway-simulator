@@ -1,5 +1,6 @@
 //! 고속열차가 함께 쓰는 부품: 매끈한 겉, 대차, 의자, 앉은 사람, 집전장치.
 use crate::js;
+use crate::scene::passengers::settled;
 use crate::train::geometry::*;
 use crate::train::intercity::{cross, minus, normalize};
 use crate::train::util::rgb;
@@ -224,42 +225,25 @@ pub fn seat(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, wide: f64) {
     }
     m.box_(indoor(0.32), rgb(0x73787a), [x, y + 0.17, z], [0.07, 0.34, 0.32]);
 }
-/// 의자에 앉은 사람. 유리 너머로만 보이므로 얼굴은 없다.
-pub fn passenger(m: &CoachMesh, [x, y, z]: V, f: f64, coat: f64, hair: f64) {
-    let dim = indoor(0.42);
-    ellipsoid(m, dim, coat, [x, y + 0.72, z - f * 0.08], [0.205, 0.30, 0.135], 7);
-    let skin = rgb(0xc39a7d);
-    let at = |u: f64, v: f64, w: f64| [x + u, y + v, z + f * w];
-    // 어깨와 목, 턱이 좁은 얼굴, 코와 귀
-    ellipsoid(m, dim, coat, at(0., 0.93, -0.085), [0.215, 0.085, 0.105], 6);
-    m.rod(dim, skin, at(0., 0.96, -0.065), at(0., 1.09, -0.035), 0.054, 9., 0.049, false);
-    ellipsoid(m, dim, skin, at(0., 1.15, -0.025), [0.071, 0.088, 0.086], 7);
-    ellipsoid(m, dim, skin, at(0., 1.092, 0.008), [0.050, 0.050, 0.056], 6);
-    ellipsoid(m, dim, skin, at(0., 1.128, 0.064), [0.012, 0.022, 0.016], 4);
-    for s in SIDES {
-        ellipsoid(m, dim, skin, at(s * 0.072, 1.135, -0.032), [0.010, 0.027, 0.017], 4);
-    }
-    // 머리카락: 짧은 머리, 단발, 묶은 머리
-    ellipsoid(m, dim, hair, at(0., 1.187, -0.050), [0.080, 0.078, 0.089], 7);
-    match ((x * 37.3 + z * 91.7).abs() as usize) % 3 {
-        0 => ellipsoid(m, dim, hair, at(0., 1.125, -0.078), [0.071, 0.080, 0.058], 6),
-        1 => {
-            ellipsoid(m, dim, hair, at(0., 1.095, -0.082), [0.086, 0.118, 0.064], 6);
-            for s in SIDES {
-                ellipsoid(m, dim, hair, at(s * 0.070, 1.095, -0.040), [0.020, 0.095, 0.045], 5);
-            }
-        }
-        _ => {
-            ellipsoid(m, dim, hair, at(0., 1.135, -0.080), [0.073, 0.075, 0.056], 6);
-            ellipsoid(m, dim, hair, at(0., 1.155, -0.155), [0.036, 0.040, 0.038], 5);
-        }
-    }
-    for s in SIDES {
-        m.rod(dim, coat, [x + s * 0.20, y + 0.88, z - f * 0.07], [x + s * 0.215, y + 0.63, z + f * 0.10], 0.052, 7., 0.045, true);
-        m.rod(dim, coat, [x + s * 0.215, y + 0.63, z + f * 0.10], [x + s * 0.09, y + 0.58, z + f * 0.30], 0.043, 7., 0.036, true);
-        m.rod(dim, rgb(0x2b303a), [x + s * 0.10, y + 0.52, z], [x + s * 0.11, y + 0.52, z + f * 0.44], 0.078, 7., 0.066, true);
-        m.rod(dim, rgb(0x2b303a), [x + s * 0.11, y + 0.50, z + f * 0.44], [x + s * 0.11, y + 0.08, z + f * 0.46], 0.060, 7., 0.050, true);
-    }
+/// 의자에 앉은 승객. 역과 전동차의 승객과 같은 몸이고 자리마다 다른 사람이다.
+/// 원점은 엉덩이 밑의 바닥, `f`는 보는 쪽(z)이며 겉옷과 머리 색만 받는다.
+pub fn passenger(m: &CoachMesh, at: V, f: f64, coat: f64, hair: f64) {
+    let who = ((at[0] * 37.3 + at[1] * 5.1 + at[2] * 91.7).abs() * 10.) as usize;
+    settle(m, settled::settled(who), at, f, coat, hair);
+}
+/// 운전실에 앉은 기관사.
+pub fn driver(m: &CoachMesh, at: V, f: f64, coat: f64, hair: f64) {
+    settle(m, settled::at_work(), at, f, coat, hair);
+}
+fn settle(m: &CoachMesh, who: &settled::Settled, [x, y, z]: V, f: f64, coat: f64, hair: f64) {
+    let mut paint = who.paint;
+    paint[settled::COAT] = linear(coat);
+    paint[settled::HAIR] = linear(hair);
+    let corners = who.points.iter().map(|p| {
+        let ([u, v, w], [a, b, c]) = (p.at, p.normal);
+        [[x + f * u, y + v, z + f * w], [f * a, b, f * c], std::array::from_fn(|k| p.shade[k] * paint[p.zone][k])]
+    });
+    m.moulded(indoor(0.42), corners, &who.indices);
 }
 /// 외팔 집전장치. 바탕틀은 `base`, 전차선은 4.6 m다(scene/catenary.rs와 같은 값).
 pub fn pantograph(m: &CoachMesh, z: f64, dir: f64, base: f64) {

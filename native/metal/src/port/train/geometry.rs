@@ -131,7 +131,7 @@ static LINEAR: LazyLock<[f64; 256]> = LazyLock::new(|| {
         if c < 0.04045 { c * 0.0773993808 } else { js::pow(c * 0.9478672986 + 0.0521327014, 2.4) }
     })
 });
-fn linear(c: f64) -> V {
+pub(crate) fn linear(c: f64) -> V {
     let c = js::to_int32(c);
     [c >> 16, c >> 8, c].map(|n| LINEAR[(n & 255) as usize])
 }
@@ -272,6 +272,14 @@ impl CoachMesh {
             let [a, b, c] = [row[0] as u32, row[1] as u32, row[2] as u32];
             pack.indices.extend([offset + a, offset + if side > 0. { c } else { b }, offset + if side > 0. { b } else { c }]);
         }
+    }
+    /// A smooth mesh with a linear colour of its own at every corner.
+    pub fn moulded(&self, f: Finish, corners: impl Iterator<Item = [V; 3]>, indices: &[u32]) {
+        let pack = &mut *self.data[0].borrow_mut();
+        let first = pack.vertices.len() as u32;
+        let base = Skin::new(0., f, self.slide.get(), false);
+        pack.vertices.extend(corners.map(|[at, normal, light]| Skin { light, ..base }.vertex(at, normal, BLANK_UV, 1.)));
+        pack.indices.extend(indices.iter().map(|i| first + i));
     }
     fn pack(
         &self, mut f: Finish, c: f64, [a, b, d, e]: [V; 4], triangle: bool,

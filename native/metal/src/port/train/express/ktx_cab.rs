@@ -85,8 +85,8 @@ pub const ROOMS: [Room; 20] = {
 
 pub fn cab(m: &CoachMesh) {
     let z = |d: f64| TIP + d;
-    let (black, grey, cream) = (rgb(0x1d1f21), rgb(0x3c4044), rgb(0xa8a496));
-    let (dim, matt) = (indoor(0.17), finish(0.9, 0., 0.10, 1.));
+    let (black, grey, cream) = (rgb(0x303335), rgb(0x4a4f53), rgb(0xa8a496));
+    let (dim, matt) = (finish(0.6, 0.02, 0.17, 24.), finish(0.9, 0., 0.10, 24.));
     // 바닥과 옆벽, 천장
     for (a, b, w) in [(3.45, 4.40, 2.30), (4.40, 7.15, 2.62)] {
         m.box_(dim, rgb(0x343534), [0., DECK - 0.03, z((a + b) / 2.)], [w, 0.06, b - a]);
@@ -247,13 +247,13 @@ pub fn cab(m: &CoachMesh) {
         m.rod(STEEL, black, [SEAT + s * 0.30, DECK + 0.66, sit + 0.16], [SEAT + s * 0.26, DECK + 0.46, sit + 0.18], 0.014, 8., 0.014, true);
     }
     m.housing(dim, cloth, [-0.46, 2.62, z(5.55)], [0.40, 0.44, 0.07], 0.04, 'z', 3.);
-    passenger(m, [SEAT, DECK + 0.02, sit + 0.02], -1., rgb(0x27324b), rgb(0x1c1917));
+    driver(m, [SEAT, DECK + 0.02, sit + 0.02], -1., rgb(0x27324b), rgb(0x1c1917));
 }
 
 /// 다섯 면의 계기.
 fn instruments(m: &CoachMesh) {
-    let (black, white, glass) = (rgb(0x15171a), rgb(0xc9d2d2), rgb(0x0c1a20));
-    let (matt, pane, lit) = (finish(0.9, 0., 0.10, 1.), finish(0.12, 0., 0.5, 1.), indoor(0.9));
+    let (black, white, glass) = (rgb(0x26292c), rgb(0xc9d2d2), rgb(0x0c1a20));
+    let (matt, pane, lit) = (finish(0.9, 0., 0.10, 24.), finish(0.12, 0., 0.5, 24.), indoor(0.9));
     // 면의 가운데에서 잰 가로 x, 비탈을 따라 잰 세로 y(m)
     let on = |k: usize, x: f64, y: f64, out: f64| {
         let ([a, p], [b, q]) = (FACETS[k], FACETS[k + 1]);

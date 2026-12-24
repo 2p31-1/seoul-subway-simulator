@@ -15,6 +15,7 @@ mod light;
 mod look;
 mod portrait;
 mod rig;
+pub mod settled;
 #[allow(dead_code)]
 #[path = "props/people/portrait.rs"]
 mod shapes;

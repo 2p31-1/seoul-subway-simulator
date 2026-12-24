@@ -176,6 +176,8 @@
     float joint=seam(d-4.40,.003)+seam(place.y-3.40,.003)*step(4.4,d);
     paint*=1.-.6*clamp(joint,0.,1.);
     cabinLit=1.;
+  }else if(part>23.5&&part<24.5){
+    cabinLit=1.; // KTX 운전실의 책상과 계기
   }else if(part>.5&&part<1.5){
     cabinLit=1.;
   }else if(part>29.5&&part<33.5){
@@ -192,7 +194,8 @@
   diffuseColor.rgb=paint;
   if(cabinLit>0.){
     totalEmissiveRadiance=paint*vPart.z/32.*cabinLit;
-    diffuseColor.rgb*=.25;
+    // 운전실은 큰 창으로 바깥빛이 들고, 객실은 거의 등만 받는다.
+    diffuseColor.rgb*=part>22.5&&part<24.5?.85:.25;
   }
   // 등: 2 전조등, 3 후미등, 4 늘 켜진 것
   if(part>1.5&&part<4.5){
