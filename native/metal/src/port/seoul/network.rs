@@ -940,6 +940,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     match (key, code) {
                         ("K8", "808") => -19.,
                         ("Kg", "D13") => -26.,
+                        // The Seohae Line boards 83 m below the street at Gimpo Airport
+                        // (Goyang Sinmun, 2023; itwiki.kr has 85 m), under Lines 5 and 9,
+                        // the airport railroad and the Gimpo Goldline.
+                        ("Ki", "S13") if on => -83.,
+                        // It crosses under Line 7 at Bucheon Stadium. An estimate.
+                        ("Ki", "S15") if on => -27.,
                         // At Incheon City Hall Line 2 (fourth basement) passes below Line 1
                         // (second basement), which needs room for its hall under the
                         // street. The metres are estimates.
@@ -1065,7 +1071,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let leg = format!("{source} {code} {}", next.code);
             // On both sides of Suseo the Bundang line is already below the valleys.
             let deep = on && key == "Kd" && [code, &next.code].contains(&"K221");
-            for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|_| !deep) {
+            // The Seohae Line has only the mouth of its tunnel after Neunggok to clear. From
+            // there it falls straight to Gimpo Airport, below every valley and the Han.
+            let mouth = |u: f64| if name == "능곡" { u < 0.2 } else { next.name == "능곡" && u > 0.8 };
+            let sunk = on && key == "Ki" && ["S13", "S15"].iter().any(|s| code == *s || next.code == *s);
+            for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|[u, _]| !deep && (!sunk || mouth(*u))) {
                 profile.push([d + (far - d) * u, *y, 0.]);
             }
             surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));
