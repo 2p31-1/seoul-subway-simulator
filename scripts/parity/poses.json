@@ -1033,6 +1033,12 @@
 {"id": "l9-v1-a10", "dir": 1, "route": "Ke", "station": "인천공항1터미널", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -10, "pitch": -2, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "인천공항1터미널 승강장"},
 {"id": "l9-rear-907-a", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [13, -4.3, 2.75], "yaw": 0, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 가운데 계단"},
 {"id": "l9-rear-907-b", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [73, -4.3, 2.75], "yaw": 0, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 앞 끝 계단"},
-{"id": "l9-rear-907-c", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [-73, -4.3, 2.75], "yaw": 180, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 뒤 끝 계단"}
+{"id": "l9-rear-907-c", "dir": 1, "route": "K9", "station": "가양", "view": "free", "spot": [-73, -4.3, 2.75], "yaw": 180, "pitch": 8, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "가양 뒤 끝 계단"},
+{"id": "l9-post-267-a", "dir": -1, "route": "K9", "station": "신논현", "view": "free", "spot": [158, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "26.7 km 표 30 m 앞"},
+{"id": "l9-post-267-b", "dir": -1, "route": "K9", "station": "신논현", "view": "free", "spot": [175, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "26.7 km 표 13 m 앞"},
+{"id": "l9-post-235-a", "dir": -1, "route": "K9X", "station": "신논현", "view": "free", "spot": [-222, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "동쪽 분기기 밖에서 본 23.5 km 표와 차막이"},
+{"id": "l9-post-235-b", "dir": -1, "route": "K9X", "station": "신논현", "view": "free", "spot": [-192, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "23.5 km 표 가까이"},
+{"id": "l9-post-369-a", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [192, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 28 m 앞"},
+{"id": "l9-post-369-b", "dir": -1, "route": "K9X", "station": "중앙보훈병원", "view": "free", "spot": [208, 0, 2.6], "yaw": 0, "pitch": -4, "tags": ["free", "tunnel"], "note": "36.9 km 표 12 m 앞"}
 ]
 }
