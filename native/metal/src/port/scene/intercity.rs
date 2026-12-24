@@ -35,7 +35,9 @@ fn jungang(c: &Course) -> Option<Corridor> {
         return None;
     }
     let at = |code: &str| Some(c.stations.iter().find(|s| s.stop.code == code)?.d * c.dir);
-    Some(Corridor { west: at("K118")?, east: if gyeongchun { at("K119")? + JUNGNANG_FORK } else { at("K121")? } })
+    // Trains share the mains from Cheongnyangni. They come and go halfway,
+    // out of sight of both platforms, not beside the one at Hoegi.
+    Some(Corridor { west: (at("K117")? + at("K118")?) / 2., east: if gyeongchun { at("K119")? + JUNGNANG_FORK } else { at("K121")? } })
 }
 
 /// The lateral positions of the roads intercity trains run on.

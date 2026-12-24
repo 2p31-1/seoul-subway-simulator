@@ -4,8 +4,11 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {gapAt,isTube,proportions} from '../src/scene/way.ts'
-import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts,westernVaults} from '../src/scene/seoul-tunnel.ts'
+import {gapAt,isTube,proportions,sidingAt} from '../src/scene/way.ts'
+import {lineNineLinks,openLinks} from '../src/scene/tunnel-links.ts'
+import {turnoutsBetween} from '../src/seoul/turnouts.ts'
+import {loopLeads,loopWidth} from '../src/scene/nine-loop.ts'
+import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts,lineNineVaults,lineNineWall} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
   const stops=db[key==='K9X'?'K9':key].stops
@@ -19,7 +22,7 @@ function between(c,a,b){
 function segment(c,d){
   const b=new Batch(c,{}),boxes=[],sweeps=[]
   b.box=(...args)=>boxes.push(args)
-  b.rod=()=>{}
+  b.rod=b.pole=b.quad=()=>{}
   b.sweep=(...args)=>sweeps.push(args)
   assert.ok(seoulTunnel(b,d-24,d+24,isTube(c,d)))
   return {boxes,sweeps}
@@ -110,7 +113,7 @@ test('Saetgang separates two arches and the 916S shaft at the same chainages in 
     const c=route(key,dir)
     const origin=c.stations.find(s=>s.stop.code==='916').d
     const cuts=saetgangCuts(c)
-    assert.deepEqual(cuts.map(d=>Math.round((d-origin)*dir*1000)).sort((a,b)=>a-b),[414000,729420,760720,922096])
+    assert.deepEqual(cuts.map(d=>Math.round((d-origin)*dir*1000)).sort((a,b)=>a-b),[299000,614420,645720,807096])
     const b=new Batch(c,{}),faces=[]
     b.place=(...args)=>faces.push(args)
     for(const d of cuts){
@@ -127,12 +130,12 @@ test('Saetgang separates two arches and the 916S shaft at the same chainages in 
         if(clearance<.25)assert.ok(y>c.line.train.wire+.12)
       }
     }
-    for(const [s,arch] of [[340,false],[550,true],[745,false],[829,true],[1000,false]]){
+    for(const [s,arch] of [[270,false],[435,true],[630,false],[714,true],[885,false]]){
       const d=origin+s*dir
       assert.equal(lineNineArch(c,d),arch)
       const {boxes}=segment(c,d)
       assert.equal(boxes.some(([name])=>name==='column'),!arch)
-      assert.equal(boxes.filter(([name,,,,,,length])=>name==='rubber'&&length===4.72).length,s===745?6:0)
+      assert.equal(boxes.filter(([name,,,,,,length])=>name==='rubber'&&length===4.72).length,s===630?6:0)
     }
   }
   assert.deepEqual(saetgangCuts(route('Kg',1)),[])
@@ -173,20 +176,91 @@ test('Sillim trains share one vault with a clear walkway, and boxes surround eve
   }
   assert.deepEqual(sillimCuts(route('Kg',1)),[])
 })
-test('The open vaults west of Yeomchang lie at the same places in both directions and clear both roads',()=>{
+test('The vaults of Line 9 lie at the same places in both directions and clear both roads',()=>{
   for(const key of ['K9','K9X'])for(const dir of [-1,1]){
     const c=route(key,dir),at=code=>c.stations.find(s=>s.stop.code===code).d
-    const spans=westernVaults(c)
-    assert.deepEqual(spans.map(([a,z])=>Math.round(z-a)),[230,510,150])
-    assert.ok(lineNineArch(c,(at('908')+at('909'))/2))
-    assert.ok(!lineNineArch(c,(at('909')+at('910'))/2)&&!lineNineArch(c,(at('907')+at('908'))/2))
-    for(const [a,z] of spans)for(let d=a;d<=z;d+=5){
-      // Clear of the platforms, the divided vault and anything drawn as a tube.
-      assert.ok(!isTube(c,d)&&!boreAt(c,d)&&Math.abs(c.nearest(d).d-d)>c.nearest(d).half)
+    const spans=lineNineVaults(c)
+    assert.equal(spans.length,17)
+    for(const [code,share,arch] of [
+      ['904',.5,false],['907',.5,false],['908',.5,true],['909',.6,false],['917',.3,false],['917',.8,true],
+      ['918',.5,true],['919',.5,true],['920',.5,true],['921',.25,true],['921',.7,false],['922',.2,false],['922',.7,true],
+      ['923',.4,true],['924',.6,true],['925',.5,true],['926',.5,true],['927',.5,true],['928',.6,true],['929',.1,false],['929',.6,true]
+    ]){
+      const next=String(Number(code)+1)
+      assert.equal(lineNineArch(c,at(code)+(at(next)-at(code))*share),arch,[key,dir,code,share].join())
+    }
+    // Only Dongjak to Gubanpo and Gonghang Market keep a wall between the roads.
+    const walled=spans.filter(p=>p.wall)
+    assert.equal(walled.length,1)
+    assert.ok(Math.abs(walled[0].z-walled[0].a-478)<8)
+    const wall=(at('920')+at('921'))/2
+    assert.ok(lineNineWall(c,wall)&&!lineNineWall(c,(at('919')+at('920'))/2))
+    assert.ok(segment(c,wall).sweeps.some(([material,,,profile])=>material==='cement'&&profile.some(([x,y])=>x===.105&&y>6)))
+    for(const {a,z,wall} of spans)for(let d=a+.5;d<z;d+=5){
+      // Clear of the platforms and anything drawn as a tube.
+      assert.ok(!isTube(c,d)&&Math.abs(c.nearest(d).d-d)>c.nearest(d).half,[key,dir,d].join())
       const gap=gapAt(c,d),span=proportions(c).side+gap/2
       const roof=x=>2.54+4.05*Math.sqrt(1-((x-gap/2)/span)**2)
       for(const road of [0,gap])for(const o of [-1.6,1.6])assert.ok(roof(road+o)>c.line.train.height+.1,[key,dir,d,gap].join())
+      if(wall)assert.ok(gap/2-.19>c.line.train.width/2+.15,[gap,c.line.train.width].join())
     }
   }
-  assert.deepEqual(westernVaults(route('Kg',1)),[])
+  assert.deepEqual(lineNineVaults(route('Kg',1)),[])
+})
+
+test('Line 9 crossovers lie clear of walls and piers, and the train sounds over them',()=>{
+  for(const dir of [-1,1]){
+    const c=route('K9',dir),links=lineNineLinks(c)
+    assert.equal(links.length,5)
+    for(const l of links){
+      // The one before the terminus is in the wide box, the others under vaults.
+      const box=c.nearest(l.start).stop.code==='938'
+      for(const d of [l.low,l.high])assert.ok(lineNineArch(c,d)!==box&&!lineNineWall(c,d)&&!isTube(c,d))
+      const gap=gapAt(c,l.start)
+      assert.deepEqual([l.axis(l.start),l.axis(l.end)].map(x=>Math.abs(x-(dir<0?0:gap))<.01),[true,false])
+      assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
+      assert.ok(segment(c,(l.low+l.high)/2).sweeps.some(([name])=>name==='chrome'))
+    }
+  }
+  assert.deepEqual(lineNineLinks(route('Kg',1)),[])
+})
+
+test('The third road joins the road for Gaehwa on both sides of Sinnonhyeon and before the terminus',()=>{
+  for(const dir of [-1,1]){
+    const c=route('K9',dir),leads=loopLeads(c),gap=d=>dir<0?0:gapAt(c,d)
+    assert.deepEqual(leads.map(l=>c.nearest(l.from).stop.code).sort(),['925','925','938'])
+    for(const l of leads){
+      const st=c.nearest(l.from),span=(l.from-st.d)*l.out
+      assert.ok(Math.abs(l.axis(l.toe)-gap(l.toe))<1e-6&&span>=st.half)
+      // It leaves the platform where the station draws it, on the outer side.
+      assert.ok((l.axis(l.from)-gap(l.from))*dir>10)
+      assert.ok(turnoutsBetween(c,Math.min(l.toe,l.from)-5,Math.max(l.toe,l.from)+5).length>0||dir>0)
+      for(let d=l.low;d<=l.high;d+=5)assert.ok(Math.abs(loopWidth(c,d))>=Math.abs(l.axis(d)-gap(d))-1e-6)
+    }
+    const [stub]=leads.flatMap(l=>l.stub??[])
+    assert.ok(Math.abs(Math.abs(stub.axis(stub.end)-gap(stub.end))-4.25)<.01)
+    const s=c.stations.find(v=>v.stop.code==='925')
+    assert.ok(segment(c,s.d+dir*206).boxes.some(v=>v[0]==='paint'))
+  }
+})
+
+test('Airport railway crossovers join both roads clear of platforms, tubes and passing loops',()=>{
+  for(const dir of [-1,1]){
+    const c=route('Ke',dir),links=openLinks(c),count={}
+    for(const l of links){
+      const st=c.nearest((l.low+l.high)/2),gap=gapAt(c,l.start)
+      count[st.stop.code]=(count[st.stop.code]??0)+1
+      const first=Math.abs(l.axis(l.start))<.01
+      assert.ok(first||Math.abs(l.axis(l.start)-gap)<.01)
+      assert.ok(Math.abs(l.axis(l.end)-(first?gapAt(c,l.end):0))<.01)
+      for(const d of [l.low,l.high]){
+        assert.ok(Math.abs(d-st.d)>st.half&&!isTube(c,d)&&Math.abs(sidingAt(c,d))<.05)
+      }
+      assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
+      if(c.tunnel(l.low))for(const [name,d,x] of segment(c,(l.low+l.high)/2).boxes)
+        assert.ok(name!=='column'||d<=l.low-3||d>=l.high+3,[st.stop.code,d-l.low,x].join())
+    }
+    assert.deepEqual(count,{A01:2,A06:2,A07:1,A072:1,A10:4,A11:1})
+  }
+  assert.deepEqual(openLinks(route('K9',1)),[])
 })

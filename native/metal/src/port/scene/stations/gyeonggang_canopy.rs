@@ -6,6 +6,7 @@
 //! docs/seoul-suin-platforms.md. Heights and bays are estimated from the
 //! screen doors, signs and people, in metres.
 use super::cross_beam::cross_beam;
+use super::express_plaques::{STRIP, strip_wraps};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -25,6 +26,19 @@ pub struct Plan {
     post: u32,
     floor: Option<Floor>,
     pub room: Option<u32>,
+    /// Square paving patch round the post instead of a dark disc.
+    square: bool,
+    /// Flared steel shoe under each post.
+    shoe: bool,
+    tape: Option<Tape>,
+}
+/// Black and yellow tape: from and to above the floor, and whether it goes
+/// round the post as well as the pipe.
+#[derive(Clone, Copy)]
+struct Tape {
+    from: f64,
+    to: f64,
+    post: bool,
 }
 fn plan(c: &Course, st: &Platform) -> Option<Plan> {
     let (ceiling, beam, post, floor, room) = match (&*c.line.code, &*st.stop.code) {
@@ -33,14 +47,20 @@ fn plan(c: &Course, st: &Platform) -> Option<Plan> {
         ("Kd", "K266") => (0x857b72, 0xcfc6ba, 0xd9d1c8, None, None),
         ("Kd", "K267") => (0x75695f, 0xb99f82, 0xc9b79c, None, None),
         ("Kh", "K415") => (0x6f655c, 0xe0dacd, 0xe4dfd8, Some(Floor::Patch), None),
-        ("Kh", "K416") => (0x6d645c, 0xdcdad3, 0xe3e6e7, Some(Floor::Band), None),
+        ("Kh", "K416") => (0x6d645c, 0xdcdad3, 0xe3e6e7, Some(Floor::Band), Some(0xeceae4)),
         ("Kh", "K417") => (0x716a68, 0xe2dfd6, 0xe1e2df, Some(Floor::Band), Some(0xe6e4de)),
-        ("Kh", "K418") => (0x69635c, 0xa08a70, 0xd8d8d3, None, Some(0xd3765a)),
+        ("Kh", "K418") => (0x69635c, 0xbdb5a8, 0xd8d8d3, None, Some(0xd58e7a)),
         ("Kh", "K419") => (0x6b6a6b, 0xd6d2ca, 0xd9dad8, None, Some(0xc05a56)),
         ("Kh", "K420") => (0x757475, 0xcfcdc7, 0xd4d6dd, None, Some(0xb75648)),
         _ => return None,
     };
-    Some(Plan { ceiling, beam, post, floor, room })
+    let tape = match &*st.stop.code {
+        "K249" => Some(Tape { from: 1.35, to: 1.55, post: true }),
+        "K250" => Some(Tape { from: 0.42, to: 1.42, post: false }),
+        _ => None,
+    };
+    let square = c.line.code == "Kh" && matches!(&*st.stop.code, "K418" | "K420");
+    Some(Plan { ceiling, beam, post, floor, room, square, shoe: st.stop.code == "K250", tape })
 }
 
 #[derive(Clone, Copy)]
@@ -80,7 +100,7 @@ const STEPS: [f64; 6] = [0.06, 0.24, 0.44, 0.66, 0.85, 1.];
 #[allow(clippy::too_many_arguments)]
 pub fn gull_canopy(
     b: &Batch, st: &Platform, roof: &GullRoof, a: f64, z: f64, left: f64, right: f64, f: f64, access: f64, plinth: f64, open: Option<Open>,
-    well: Option<[f64; 2]>,
+    well: Option<[f64; 2]>, plate: Mat,
 ) {
     let plan = &roof.plan;
     let valley = roof.valley;
@@ -97,7 +117,11 @@ pub fn gull_canopy(
         None => vec![[a - 0.35, z + 0.35]],
     };
     for s in [-1., 1.] {
-        let parted = open.filter(|o| o.side == s).map(|o| vec![[a - 0.35, o.a], [o.z, z + 0.35]]);
+        let parted = open.filter(|o| o.side == s).map(|o| {
+            let mut runs = vec![[a - 0.35, js::min(o.a, z + 0.35)], [js::max(o.z, a - 0.35), z + 0.35]];
+            runs.retain(|[p, q]| *q > p + 0.4);
+            runs
+        });
         for &[u, v] in parted.as_ref().unwrap_or(&runs) {
             // The roof parts in the middle where steps climb through it.
             let cut = well.is_some_and(|w| u == w[0]);
@@ -157,12 +181,30 @@ pub fn gull_canopy(
                 b.pole(Mat::PAINT, d, x, (f + top) / 2., 0.165, top - f, post);
                 b.pole(Mat::STEEL, d, x, f + plinth / 2., 0.2, plinth, 0x9a9d9e);
             }
-            b.pole(Mat::GRANITE, d, x, f + 0.006, 0.52, 0.014, 0x565759);
+            if plan.shoe {
+                b.box_(Mat::GRANITE, d, x, f + 0.006, 1.3, 0.014, 1.3, 0x74736f);
+                shoe(b, d, x, f);
+            } else if plan.square {
+                b.box_(Mat::GRANITE, d, x, f + 0.004, 0.98, 0.01, 0.98, 0x7f7e7c);
+            } else {
+                b.pole(Mat::GRANITE, d, x, f + 0.006, 0.52, 0.014, 0x565759);
+            }
+            if let Some(strip) = plan.tape.filter(|strip| strip.post) {
+                tape(b, d, x, f, 0.17, strip);
+            }
+            if strip_wraps(&st.stop.code) {
+                for o in [-1., 1.] {
+                    b.wrap(plate, d, x, f + 1.95, STRIP.0, STRIP.1, o * PI / 2., WHITE);
+                }
+            }
             b.face(Mat::SHADOW, d, x, f + 0.036, 2.16, 2.8, 0., 0xffffff, -HALF);
             if i % 2. == 0. {
                 // Bright rainwater pipe with an elbow under the girder.
                 let q = d + 0.24;
                 b.pole(Mat::CHROME, q, x, (f + top - 0.55) / 2., 0.055, top - 0.55 - f, 0xc9cccd);
+                if let Some(strip) = plan.tape {
+                    tape(b, q, x, f, 0.06, strip);
+                }
                 let elbow = if pair { x - js::sign(x - center) * 0.7 } else { x + 0.24 };
                 b.rod(Mat::CHROME, b.coord(q, x, top - 0.56), b.coord(q - 0.16, elbow, top - 0.12), 0.055, 0xc9cccd, 0.);
             }
@@ -184,6 +226,37 @@ pub fn gull_canopy(
                 b.box_(Mat::GRANITE, d, tight.map_or(center, |o| center - o.side * 1.05), f + 0.004, w, 0.016, 0.6, 0x626365);
             } else {
                 b.box_(Mat::GRANITE, d, center + (if i % 2. != 0. { -1. } else { 1. }) * w * 0.27, f + 0.004, w * 0.44, 0.016, 0.88, 0x707070);
+            }
+        }
+    }
+}
+
+/// Bright steel skirt that spreads from the post to the floor.
+fn shoe(b: &Batch, d: f64, x: f64, f: f64) {
+    let n = 10.;
+    let p = |i: f64, r: f64, y: f64| b.coord(d + js::cos(i / n * PI * 2.) * r, x + js::sin(i / n * PI * 2.) * r, f + y);
+    for i in js::range(0., n) {
+        b.quad(Mat::CHROME, p(i, 0.36, 0.014), p(i + 1., 0.36, 0.014), p(i + 1., 0.19, 0.3), p(i, 0.19, 0.3), 0xc9cccd, 1.);
+    }
+}
+
+/// Black tape with slanting yellow stripes round a post or a pipe.
+fn tape(b: &Batch, d: f64, x: f64, f: f64, r: f64, Tape { from, to, .. }: Tape) {
+    // The flat faces have to clear the round shaft, and one stripe climbs one step per turn.
+    let n = if r > 0.1 { 10. } else { 6. };
+    let out = (r + 0.008) / js::cos(PI / n);
+    let count = js::max(1., js::round((to - from) / 0.2));
+    let step = (to - from) / count;
+    b.pole(Mat::PAINT, d, x, f + (from + to) / 2., r + 0.004, to - from, 0x1d1d1c);
+    let p = |i: f64, y: f64| {
+        b.coord(d + js::cos(i / n * PI * 2.) * out, x + js::sin(i / n * PI * 2.) * out, f + js::max(from, js::min(to, y)))
+    };
+    for k in js::range(-1., count) {
+        for i in js::range(0., n) {
+            let y = from + (k + i / n) * step;
+            let next = y + step / n;
+            if next + step / 2. > from && y < to {
+                b.quad(Mat::PAINT, p(i, y), p(i + 1., next), p(i + 1., next + step / 2.), p(i, y + step / 2.), 0xe8c22c, 1.);
             }
         }
     }

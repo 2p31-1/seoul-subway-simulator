@@ -93,6 +93,20 @@ pub fn ui_lamps(b: &Batch, [a, z]: [f64; 2], first: f64, x: f64, y: f64, doors: 
         b.box_(Mat::STEEL, d, x, y + 0.1, w + 0.06, 0.12, l + 0.06, 0xb9bdbe);
         b.box_(Mat::LAMP, d, x, y + 0.036, w, 0.034, l, 0xe8f0ff);
     }
+    if square {
+        return;
+    }
+    // Square louvres in the panels between the short lamps, one for every other
+    // gap (965, 964). The ceiling lies .26 m above the row.
+    for d in js::upto(first + 2.8, z - 1., 8.4) {
+        if gap.is_some_and(|[from, to]| d > from - 0.4 && d < to + 0.4) {
+            continue;
+        }
+        b.box_(Mat::BASE, d, x, y + 0.243, 0.6, 0.03, 0.6, 0xd3d5d4);
+        for i in js::range_to(-2., 2.) {
+            b.box_(Mat::RUBBER, d + i * 0.1, x, y + 0.227, 0.46, 0.004, 0.045, 0x55595b);
+        }
+    }
 }
 
 /// Off-white fire cabinet let into the side wall (photograph 965): bell and

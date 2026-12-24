@@ -11,7 +11,9 @@ use super::oksu_bank::oksu_path;
 use super::riverside::SeoulWater;
 use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
+use super::stations::gyeyang_front::gyeyang_plot;
 use super::ttukseom::ttukseom_paved;
+use super::unyeon_woods::unyeon_woods;
 use super::woodland::{Woodland, woodland};
 use crate::course::Course;
 use crate::geom::*;
@@ -53,7 +55,8 @@ impl Planting<'_> {
     /// The height to plant at, or none where nothing may grow.
     fn root(&self, x: f64, z: f64, width: f64) -> Option<f64> {
         let code = self.course.line.code.as_str();
-        if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) {
+        if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) || code == "Ka" && gyeyang_plot(x, z)
+        {
             return None;
         }
         let span = 1.26 * width;
@@ -166,6 +169,11 @@ impl Planting<'_> {
         let (i, j) = cell;
         self.forest(b, cell);
         woodland(self.woodland, self.cover, cell, |x, z, h, w, rng| self.plant(b, x, z, h, w, rng, true));
+        unyeon_woods(cell, |x, z, h, w, rng| {
+            if self.class(x, z) == 2 {
+                self.plant(b, x, z, h, w, rng, false);
+            }
+        });
         if self.course.closed_circuit() && i == 23 && (j == 3 || j == 4) {
             self.campus(b, j);
         }

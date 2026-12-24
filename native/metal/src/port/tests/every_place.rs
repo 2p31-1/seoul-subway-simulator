@@ -14,6 +14,7 @@
 use seoul_port::course::Course;
 use seoul_port::geom::v3;
 use seoul_port::lines::Network;
+use seoul_port::material::{Material, Param, kind_name, program_key};
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::platform_exits;
@@ -29,6 +30,8 @@ use seoul_port::seoul::guro_profile::guro_local;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::simulation::{self, Cause, Phase, Simulation};
+use seoul_port::texture::Image;
+use seoul_shaders::program;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock};
@@ -99,12 +102,27 @@ fn near(c: &Course, d: f64) -> String {
     let near = c.stations.iter().min_by(|a, b| (a.d - d).abs().total_cmp(&(b.d - d).abs())).unwrap();
     format!("{d:.0} m ({} {:+.0} m)", near.stop.name, d - near.d)
 }
+/// 렌더러가 이 재질로 처음 그릴 때 찾는 셰이더와 그림 파일이 있어야 한다. 화면에 그린
+/// 그림(canvas)은 재질을 만들 때 이미 그렸으므로 읽지 못하는 색은 거기서 멈춘다.
+fn resolve(m: &Material) {
+    let program = program_key(m);
+    assert!(program::source(kind_name(m.lighting), &program).is_some(), "{}: 셰이더 {program}가 없다", m.name);
+    let maps = [&m.map, &m.normal_map, &m.roughness_map, &m.metalness_map, &m.emissive_map, &m.alpha_map, &m.ao_map, &m.bump_map];
+    let params = m.params.iter().filter_map(|(_, p)| if let Param::Texture(t) = p { Some(t) } else { None });
+    for t in maps.into_iter().flatten().chain(params) {
+        if let Image::File(path) = &t.image {
+            let file = format!("{}/../../../assets/{path}", env!("CARGO_MANIFEST_DIR"));
+            assert!(std::path::Path::new(&file).is_file(), "{}: 그림 {path}가 없다", m.name);
+        }
+    }
+}
 /// 한 장면을 만든다. 화면에 그릴 때 찾는 재질도 모두 있어야 한다.
 fn draw(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, prefs: &Preferences, now: &mut f64, unloading: f64) {
     *now += 250.;
     world.render(sim, prefs, *now, unloading, true, stage);
     for (key, tinted) in stage.materials.drain(..) {
-        if tinted { drop(world.kit.vertex_material(key)) } else { drop(world.kit.material(key)) }
+        let material = if tinted { world.kit.vertex_material(key) } else { world.kit.material(key) };
+        resolve(&material);
     }
 }
 fn open(sim: &Simulation, net: &Arc<Network>) -> (RailWorld, Stage) {

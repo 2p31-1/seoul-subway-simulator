@@ -1,23 +1,38 @@
 //! src/scene/gyeonggang.ts
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::ballast::ballast;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_access::{apron_holes, around_wells};
+use crate::scene::platform_access::{Room, apron_holes, around_wells};
 use crate::scene::platform_details::platform_details;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
 use crate::scene::signs::Signs;
+use crate::scene::stations::forecourt::gate_board;
+use crate::scene::stations::gonjiam::gonjiam_walls;
+use crate::scene::stations::gyeonggang_fronts::{Openings, Plot, gwangju_hall, has_street_hall, samdong_hall, street_hall};
 use crate::scene::stations::gyeonggang_canopy::{gull_room, gull_room_at, gull_waiting};
 use crate::scene::stations::sindun::{sindun, sindun_station};
 use crate::scene::turnout::{platform_access, platform_end};
 use crate::scene::way::{gap_at, siding_at};
-use std::sync::{Arc, LazyLock};
 
+/// The room of the ticket hall, with its walls, floor and beams.
+fn hall_room(c: &Course, st: &Platform) -> Option<Room> {
+    let hall = station_hall(c, st)?;
+    Some(Room {
+        from: hall.a - 0.3,
+        to: hall.z + 1.9,
+        left: hall.left - 0.3,
+        right: hall.right + 0.3,
+        low: hall.y - 0.15,
+        high: hall.y + 3.9,
+    })
+}
 const PORCELAIN: u32 = 0xe2e0d4;
 const METAL: u32 = 0xb3b8b6;
 const TEAL: u32 = 0x548988;
@@ -53,7 +68,11 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
         let v = mid + q;
         let h = height(x);
         let y = height(q);
-        b.sweep(if sun { Mat::GLASS } else { Mat::BASE }, a, z, &[P(u, h), P(v, y)], if sun { 0xc6e6ec } else { 0xb8bdbe }, 1., 3.2);
+        b.sweep(if sun { Mat::GLASS } else { Mat::BASE }, a, z, &[P(u, h), P(v, y)], if sun { 0xc6e6ec } else if samdong { 0x7b615a } else { 0xb8bdbe }, 1., 3.2);
+        // Brown sheets show from the platform only. The weather side is grey metal.
+        if samdong && !sun {
+            b.sweep(Mat::BASE, a, z, &[P(u, h + 0.05), P(v, y + 0.05)], 0xa9b0b2, 1., 3.2);
+        }
         b.sweep(
             Mat::STEEL,
             a,
@@ -108,130 +127,23 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
     }
 }
 
-// OSM 627904279 and drone oqaX4FKqF3c at 00:45. Green lift tower,
-// paired V-shaped supports and the covered path to the forecourt.
-fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs, wells: &[[f64; 2]]) {
-    let dir = b.course.dir;
-    let x = |q: f64| m + dir * q;
-    let d = |t: f64| st.d + t * dir;
-    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, d(0.), m, -4.1, 2. * r, 6.56, 80., 0xabaaa2);
-    for s in [-1., 1.] {
-        let side = |l: f64| x(s * (r + l));
-        b.box_(Mat::BASE, d(0.), side(0.), -0.49, 0.37, 3.28, 80., 0xe4c594);
-        b.box_(Mat::BASE, d(0.), side(0.044), -3.92, 0.41, 3.51, 80., PORCELAIN);
-        for i in js::range_to(-10., 10.) {
-            b.box_(Mat::BASE, d(i * 4.), side(0.272), -4., 0.109, 3.29, 0.064, 0x8c8e89);
-            if i % 4. == 0. && i < 10. {
-                for k in [-1., 1.] {
-                    b.rod(
-                        Mat::PAINT,
-                        b.coord(d(i * 4. + 4.), side(0.201), 1.24),
-                        b.coord(d(i * 4. + 4. + 4. * k), side(0.201), 4.77),
-                        0.229,
-                        PORCELAIN,
-                        0.311,
-                    );
-                }
-            }
-        }
-        for h in [-2.31, -0.83, 1.12, 4.84] {
-            b.box_(Mat::BASE, d(0.), side(0.22), h, 0.48, 0.15, 80.49, PORCELAIN);
-        }
-        b.box_(Mat::STEEL, d(-3.), side(1.17), -0.56, 2.12, 12.34, 3.66, 0x397a72);
-        for k in [-1., 1.] {
-            b.box_(Mat::BASE, d(-3. + 1.82 * k), side(1.19), -0.55, 2.25, 12.44, 0.137, METAL);
-        }
-        for k in js::range(0., 6.) {
-            b.box_(Mat::BASE, d(-3.), side(2.254), -6.52 + k * 2.39, 0.124, 0.074, 3.66, METAL);
-        }
-        b.box_(Mat::PAINT, d(-3.), side(1.17), 5.74, 2.36, 0.26, 4.08, METAL);
-        b.box_(Mat::BASE, d(19.), side(0.46), 0.03, 0.43, 1.89, 8.86, PORCELAIN);
-        b.face(labels.exterior, d(19.), side(0.686), 0.03, 8.64, 1.728, s * dir * HALF, 0xffffff, 0.);
-        b.box_(Mat::STEEL, d(7.), side(0.37), -4.89, 0.25, 3.51, 11.6, TEAL);
-        for t in js::range_to(2., 12.) {
-            b.box_(Mat::BASE, d(t), side(0.522), -4.89, 0.083, 3.51, 0.05, METAL);
-        }
-        b.box_(Mat::PAINT, d(7.), side(0.55), -3.13, 0.194, 0.36, 11.51, 0x174a8c);
-        for j in js::range_to(-18., 18.) {
-            let t = j * 2.1;
-            if t > 1. && t < 13. || (t + 3.).abs() < 2. {
-                continue;
-            }
-            b.box_(Mat::BASE, d(t), side(0.266), -4.24, 0.063, 3.91, 0.042, METAL);
-        }
-        for t in [-27., -15., 22., 32.] {
-            b.box_(Mat::STEEL, d(t), side(0.287), -4.93, 0.089, 2.96, 2.34, 0xa4aba8);
-            b.box_(Mat::PAINT, d(t), side(0.338), -4.93, 0.027, 2.96, 0.027, STEEL);
-        }
-        b.box_(Mat::GLASS, d(7.), side(7.), -2.87, 13.4, 0.122, 4.15, 0x9ac1b7);
-        for t in [5.01, 8.99] {
-            b.box_(Mat::PAINT, d(t), side(7.), -2.93, 13.42, 0.185, 0.109, METAL);
-            for q in [1., 6.81, 12.8] {
-                b.pole(Mat::PAINT, d(t), side(q), -5.06, 0.082, 4.28, METAL);
-            }
-        }
-    }
-}
-
-// The station hall sits below the tracks. In the approach footage the
-// canopy has a broad glazed roof and no overhead pedestrian bridge.
-fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs, wells: &[[f64; 2]]) {
-    let dir = b.course.dir;
-    let q = mid + dir * r;
-    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, st.d, mid, -4.17, 2. * r, 6.4, 71.83, 0xb8b2a1);
-    for i in js::range_to(-3., 3.) {
-        let d = st.d + i * 9.63;
-        b.box_(Mat::STEEL, d, q, -1.86, 0.31, 5.7, 9.47, TEAL);
-        b.box_(Mat::BASE, d, q, -5.37, 0.34, 2.08, 9.47, PORCELAIN);
-        for j in js::range_to(-3., 3.) {
-            b.box_(Mat::BASE, d + j * 1.36, q + dir * 0.2, -1.83, 0.087, 5.66, 0.064, METAL);
-        }
-        for j in js::range_to(0., 5.) {
-            b.box_(Mat::BASE, d, q + dir * 0.223, -2.12 + j * 0.34, 0.136, 0.098, 9.68, METAL);
-        }
-        let x = q + 4.36 * dir;
-        b.pole(Mat::BASE, d, x, -3.18, 0.466, 7.64, PORCELAIN);
-        for k in [-1., 1.] {
-            for t in [-1., 1.] {
-                b.rod(Mat::PAINT, b.coord(d, x, 0.51), b.coord(d + 3.4 * t, x + k * 2.81, 5.7), 0.163, PORCELAIN, 0.);
-            }
-        }
-    }
-    let door = q + dir * 0.39;
-    b.box_(Mat::STEEL, st.d, door, -4.63, 0.219, 3.47, 24., 0x427674);
-    b.box_(Mat::PAINT, st.d, door + dir * 0.19, -2.88, 0.46, 0.443, 24.42, 0x175295);
-    for j in js::range_to(-12., 12.) {
-        b.box_(Mat::BASE, st.d + j, door + dir * 0.14, -4.67, 0.099, 3.44, 0.052, METAL);
-    }
-    b.box_(Mat::BASE, st.d, q + dir * 3.94, 5.81, 8.74, 0.38, 69., PORCELAIN);
-    b.face(labels.exterior, st.d, q + dir * 8.36, 4.18, 12.1, 2.42, dir * HALF, 0xffffff, 0.);
-}
-
 // OSM hall outlines in metres relative to the eastbound stop, or
-// relative to the middle of the shared island at Yeoju.
-// The outer colours follow the Wikimedia station panorama photographs.
-/// Distance, offset, length, width, height, wall and trim of a hall.
-type Frontage = (f64, f64, f64, f64, f64, u32, u32);
-fn frontage(name: &str) -> Option<Frontage> {
+// relative to the middle of the shared island at Yeoju: distance, offset,
+// length and width.
+fn frontage(name: &str) -> Option<[f64; 4]> {
     Some(match name {
-        "곤지암" => (-5., 0., 78., 43., 6.11, 0xd5cfac, 0xe3c738),
-        "이천" => (19., -33., 91., 18., 8.3, 0xb7bba6, 0xd3ac39),
-        "부발" => (-21., 65., 92., 17., 9.7, 0xb4aca2, 0xe08730),
-        "세종대왕릉" => (4., -32., 58., 16., 9.44, 0x92523c, 0x364555),
-        "여주" => (16.85, 37., 88., 17., 8.41, 0xa28b76, 0xb74232),
+        "곤지암" => [-5., 0., 78., 43.],
+        "이천" => [19., -33., 91., 18.],
+        "부발" => [-21., 65., 92., 17.],
+        "세종대왕릉" => [4., -32., 58., 16.],
+        "여주" => [16.85, 37., 88., 17.],
         _ => return None,
     })
 }
 
-static VASE: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
-    let outline =
-        [[9., 0.], [10.3, 2.], [11.2, 4.7], [11., 7.], [10.2, 10.6], [9.3, 13.1], [8.3, 15.4], [7.7, 16.5], [7.8, 16.9], [0., 16.9]];
-    Arc::new(LatheGeometry(&outline.map(|[x, y]| v2(x, y)), &[48.]).bound())
-});
-
 fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
     let name = &*st.stop.name;
-    let Some((t, q, l, w, height, wall, trim)) = frontage(name) else { return };
+    let Some([t, q, l, w]) = frontage(name) else { return };
     let dir = b.course.dir;
     let access = platform_access(&b.course, st);
     let d = access + dir * t;
@@ -239,13 +151,24 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
     let x = dir * (q - (if dir < 0. { if name == "여주" { 14.5 } else { 4.3 } } else { 0. }));
     let s = if q < 0. { -dir } else { dir };
     let front = x + s * w / 2.;
-    let roof = ground + height;
-    let side = name == "곤지암";
-    // The hall of this elevated station is below the tracks.
-    let top = if side { -0.84 } else { roof };
+    let room = hall_room(&b.course, st);
+    if has_street_hall(&st.stop.code) {
+        let open = Openings { wells, access, room: room.as_ref() };
+        street_hall(b, &st.stop.code, Plot { d, front, s, ground, length: l }, labels, open);
+        // Covered access from the hall to the stairs under the railway.
+        let gap = gap_at(&b.course, access);
+        let end = x - s * w / 2.;
+        around_wells(b, wells, access, Mat::CEMENT, access, (end + gap / 2.) / 2., -3.71, (end - gap / 2.).abs(), 5.44, 9.09, 0xb8bdb6, room.as_ref());
+        for k in [-1., 1.] {
+            around_wells(b, wells, access, Mat::STEEL, access + k * 4.59, (end + gap / 2.) / 2., -3.6, (end - gap / 2.).abs(), 2.97, 0.18, TEAL, room.as_ref());
+        }
+        return;
+    }
+    // The hall of Gonjiam is below the tracks.
+    let (wall, trim, top) = (0xd5cfac, 0xe3c738, -0.84);
     let h = top - ground;
-    around_wells(b, wells, access, Mat::BASE, d, x, ground + h / 2., w, h, l, wall);
-    around_wells(b, wells, access, Mat::BASE, d, x, top - 0.115, w + 0.7, 0.29, l + 0.86, PORCELAIN);
+    around_wells(b, wells, access, Mat::BASE, d, x, ground + h / 2., w, h, l, wall, room.as_ref());
+    around_wells(b, wells, access, Mat::BASE, d, x, top - 0.115, w + 0.7, 0.29, l + 0.86, PORCELAIN, room.as_ref());
     let bays = js::round(l / 2.);
     let pitch = l / bays;
     for k in [-1., 1.] {
@@ -263,72 +186,17 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
         }
         b.box_(Mat::PAINT, d, edge + k * 0.67, top - 0.323, 1.64, 0.474, l * 0.83, trim);
         b.box_(Mat::STEEL, d, edge + k * 0.17, ground + 3.09, 0.32, 0.152, l, METAL);
-        if side && k == -s {
-            continue;
-        }
-        b.box_(Mat::BASE, d, edge + k * 0.903, top + 0.941, 0.168, 2.02, 9.66, STEEL);
-        b.face(labels.exterior, d, edge + k * 1.002, top + 0.941, 9.51, 1.901, k * HALF, 0xffffff, 0.);
     }
-    if !side {
-        // Covered access from the hall to the stairs under the railway.
-        let gap = gap_at(&b.course, access);
-        let end = x - s * w / 2.;
-        around_wells(b, wells, access, Mat::CEMENT, access, (end + gap / 2.) / 2., -3.71, (end - gap / 2.).abs(), 5.44, 9.09, 0xb8bdb6);
-        for k in [-1., 1.] {
-            around_wells(b, wells, access, Mat::STEEL, access + k * 4.59, (end + gap / 2.) / 2., -3.6, (end - gap / 2.).abs(), 2.97, 0.18, TEAL);
+    gonjiam_walls(b, st, labels.exterior);
+    // Thick pale yellow columns with white joints beside the doors (19774).
+    for i in js::range_to(-2., 2.) {
+        b.pole(Mat::PAINT, d + i * 7., front + s * 2.6, -3.87, 0.95, 5.31, 0xcfcf73);
+        for y in js::upto(-5.3, -1.6, 1.2) {
+            b.pole(Mat::BASE, d + i * 7., front + s * 2.6, y, 0.96, 0.05, 0xe8e8d8);
         }
     }
-    // Entrance treatment from the individual panorama of each hall.
-    if name == "이천" {
-        let u = st.d - dir * 0.6;
-        let v = x + 9.3 * s;
-        b.place(&VASE, Mat::BASE, u, v, ground, 1., 1., 1., 0xe4e1c5);
-        for i in js::range(0., 24.) {
-            let theta = i * PI / 12.;
-            let rx = js::sin(theta);
-            let rz = js::cos(theta);
-            b.rod(
-                Mat::STEEL,
-                b.coord(u + rz * 10.85, v + rx * 10.85, ground + 8.3),
-                b.coord(u + rz * 9.52, v + rx * 9.52, ground + 12.8),
-                0.136,
-                0x354751,
-                0.,
-            );
-        }
-        b.box_(Mat::PAINT, d + dir * 17., front + s * 3.54, -2.72, 7.04, 0.484, 24.8, trim);
-    } else if name == "여주" {
-        let u = d + dir * 6.;
-        b.pole(Mat::BASE, u, front, ground + 4.71, 9., 9.42, PORCELAIN);
-        for y in [1.76, 6.61, 9.78] {
-            b.pole(Mat::STEEL, u, front, ground + y, 9.09, if y > 9. { 0.51 } else { 3.46 }, 0x486a72);
-        }
-        for i in js::range(0., 38.) {
-            let theta = i * 2. * PI / 38.;
-            b.box_(Mat::BASE, u + js::cos(theta) * 9.13, front + js::sin(theta) * 9.13, ground + 4.61, 0.129, 9.17, 0.134, PORCELAIN);
-        }
-        b.pole(Mat::BASE, u, front, ground + 10.24, 9.46, 0.429, METAL);
-    } else if name == "세종대왕릉" {
-        b.box_(Mat::PAINT, d, x, top + 0.45, w + 2.84, 0.57, l * 0.67, 0x363e49);
-        b.box_(Mat::PAINT, d, x, top + 0.98, w + 1.79, 0.48, l * 0.53, 0x506170);
-        for i in js::range_to(-4., 4.) {
-            b.box_(Mat::PAINT, d + i * 2.92, front + s * 2.31, -3.38, 0.21, 6.27, 0.195, 0x7e483a);
-        }
-    } else if name == "부발" {
-        for j in js::range_to(-5., 5.) {
-            let u = d + j * 5.7;
-            b.pole(Mat::STEEL, u, front + s * 3.22, -4.58, 0.133, 3.86, METAL);
-            for k in [-1., 1.] {
-                b.rod(Mat::PAINT, b.coord(u, front + s * 3.22, -3.31), b.coord(u + k * 2.62, front + s * 3.22, -1.43), 0.115, METAL, 0.);
-            }
-        }
-        b.box_(Mat::BASE, d, front + s * 2.11, -1.33, 4.28, 0.204, 63.27, trim);
-    } else {
-        for i in js::range_to(-3., 3.) {
-            b.pole(Mat::PAINT, d + i * 4.66, front + s * 0.95, -3.87, 0.46, 5.31, trim);
-        }
-        b.box_(Mat::BASE, d, front + s * 2.23, -1.46, 4.85, 0.22, 37.16, STEEL);
-    }
+    gate_board(b, labels.entrance, d, front + s * 3.7, -2.35, 6.4, s);
+    b.box_(Mat::BASE, d, front + s * 2.23, -1.46, 4.85, 0.22, 37.16, STEEL);
 }
 
 // Close the widening gap between the separate rail decks at the throat.
@@ -526,10 +394,12 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
     }
     if samdong || gwangju {
         vault(b, st, mid, r);
+        let room = hall_room(&b.course, st);
+        let open = Openings { wells, access: platform_access(&b.course, st), room: room.as_ref() };
         if samdong {
-            samdong_hall(b, st, mid, r, labels, wells);
+            samdong_hall(b, st, mid, r, labels, open);
         } else {
-            gwangju_hall(b, st, mid, r, labels, wells);
+            gwangju_hall(b, st, mid, r, labels, open);
         }
     }
     for &Apron { left, right, fence } in aprons {
@@ -605,12 +475,17 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         // side of the lift has a pair of steel doors under the call panel.
         let d = st.d + b.course.dir * (if samdong { -20. } else { 19. });
         let x = center + fence * if room.is_none() { 0.77 } else { 1.6 };
-        let front = if b.course.line.code == "Kh" && st.stop.code == "K419" { 0xc98a83 } else { PORCELAIN };
-        lift_shaft(b, d, x, fence, if room.is_none() { 0x8fc0ae } else { 0xb5d3cc }, front);
+        // Clear green glass, but frosted at Icheon. Sejong has a green frame.
+        let kh = b.course.line.code == "Kh";
+        let frost = (!kh || st.stop.code == "K417").then_some(if room.is_none() { 0x8fc0ae } else { 0xb5d3cc });
+        let (front, frame) = if kh && st.stop.code == "K419" { (0xc98a83, 0x4f9a80) } else { (PORCELAIN, METAL) };
+        lift_shaft(b, d, x, fence, frost, front, frame);
         b.box_(Mat::STEEL, d, x - fence * 1.19, 2.36, 0.096, 2.37, 1.56, 0x929897);
         b.box_(Mat::RUBBER, d, x - fence * 1.25, 2.36, 0.03, 2.37, 0.024, 0x26292b);
         b.box_(Mat::RUBBER, d + 1.08, x - fence * 1.21, 2.34, 0.11, 0.31, 0.149, 0x333739);
-        b.box_(Mat::BASE, d, x - fence * 1.21, 3.864, 0.046, 0.115, 3.22, 0x639e90);
+        if !gwangju {
+            b.box_(Mat::BASE, d, x - fence * 1.21, 3.864, 0.046, 0.115, 3.22, 0x639e90);
+        }
         // Four dark slabs lie in front of the lift at Gyeonggi Gwangju
         // (photograph 19697). Only one platform is photographed.
         if gwangju {
@@ -624,7 +499,17 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         }
         let q = st.d + b.course.dir * (if samdong { 19. } else { -20. });
         let panel = if samdong { platform_details(&b.course.line.code, &st.stop.code, -fence * b.course.dir).tile } else { None };
-        b.box_(Mat::BASE, q, x, 4.12, 2.58, 0.23, 5.36, panel.unwrap_or(PORCELAIN));
+        if gwangju {
+            // Plain grey fascia on square corner posts (photographs 23647 and 37304).
+            b.box_(Mat::PAINT, q, x, 3.92, 2.62, 0.76, 5.4, 0x9ba5aa);
+            for s in [-1., 1.] {
+                for k in [-1., 1.] {
+                    b.box_(Mat::PAINT, q + s * 2.56, x + k * 1.17, 2.34, 0.24, 2.4, 0.24, 0x9ba5aa);
+                }
+            }
+        } else {
+            b.box_(Mat::BASE, q, x, 4.12, 2.58, 0.23, 5.36, panel.unwrap_or(PORCELAIN));
+        }
         if let Some(panel) = panel {
             let front = x - fence * 1.172;
             b.box_(Mat::PAINT, q, front, 3.902, 0.082, 0.16, 5.16, 0x678f7d);
@@ -656,26 +541,27 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
     }
 }
 
-/// Lift tower of frosted green glass in a steel frame. The panelled front
+/// Lift tower of clear or frosted green glass in a steel frame. The panelled front
 /// faces the nearer platform edge (photographs 677, 19697 and 19796).
-fn lift_shaft(b: &Batch, d: f64, x: f64, fence: f64, glass: u32, front: u32) {
+fn lift_shaft(b: &Batch, d: f64, x: f64, fence: f64, frost: Option<u32>, front: u32, frame: u32) {
     let (w, l, lo, hi) = (2.37, 3.32, 1.12, 4.66);
     let face = x - fence * w / 2.;
     let mid = (lo + hi) / 2.;
     b.box_(Mat::BASE, d, x, lo + 0.09, w, 0.18, l, 0x55595b);
+    let (key, glass) = frost.map_or((Mat::GLASS, 0x5f9a88), |c| (Mat::BASE, c));
     b.box_(Mat::BASE, d, x, hi - 0.2, w, 0.4, l, PORCELAIN);
     b.box_(Mat::BASE, d, face + fence * 0.06, mid, 0.12, hi - lo - 0.1, l - 0.1, front);
     for k in [-1., 1.] {
         for e in [-1., 1.] {
-            b.box_(Mat::STEEL, d + k * (l / 2. - 0.06), x + e * (w / 2. - 0.06), mid, 0.12, hi - lo, 0.12, METAL);
+            b.box_(Mat::STEEL, d + k * (l / 2. - 0.06), x + e * (w / 2. - 0.06), mid, 0.12, hi - lo, 0.12, frame);
         }
-        b.box_(Mat::BASE, d + k * (l / 2. - 0.04), x, 2.79, w - 0.24, 2.98, 0.04, glass);
-        b.box_(Mat::STEEL, d + k * (l / 2. - 0.02), x, 2.75, w - 0.2, 0.06, 0.05, METAL);
+        b.box_(key, d + k * (l / 2. - 0.04), x, 2.79, w - 0.24, 2.98, 0.04, glass);
+        b.box_(Mat::STEEL, d + k * (l / 2. - 0.02), x, 2.75, w - 0.2, 0.06, 0.05, frame);
     }
     let back = x + fence * (w / 2. - 0.04);
-    b.box_(Mat::BASE, d, back, 2.79, 0.04, 2.98, l - 0.24, glass);
-    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.75, 0.05, 0.06, l - 0.2, METAL);
-    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.79, 0.05, 2.98, 0.06, METAL);
+    b.box_(key, d, back, 2.79, 0.04, 2.98, l - 0.24, glass);
+    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.75, 0.05, 0.06, l - 0.2, frame);
+    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.79, 0.05, 2.98, 0.06, frame);
 }
 
 /// Samdong: a thick bowed arm springing from the round column to the roof.

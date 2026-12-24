@@ -72,6 +72,12 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const steel=survey.beam??0x9b9e9a
   const rise=(x:number)=>6.34-1.02*(x/4.84)**2
+  // The lower tube leaves the eaves with the arch and bows once on each
+  // side of the column, so each frame reads as two flat crescents.
+  const chord=(x:number)=>{
+    const u=Math.min(1,Math.abs(x)/4.84)
+    return 5.2+.12*(1-u)+.2*Math.sin(Math.PI*u)
+  }
   for(let j=-6;j<6;j++){
     const x=j*.806,h=rise(x),xx=x+.806,y=rise(xx)
     b.sweep('gaehwa canopy',a,z,[[c+x,h],[c+xx,y]],survey.ceiling??0xe6e4de)
@@ -83,8 +89,10 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
     const t=-37+i*6,d=at(t)
     for(let j=-6;j<6;j++){
       const x=j*.806,xx=x+.806,h=rise(x)-.12,y=rise(xx)-.12
-      for(const k of [0,.5])b.rod('paint',b.coord(d,c+x,h-k),b.coord(d,c+xx,y-k),.064,steel)
-      b.rod('paint',b.coord(d,c+x,h-(j%2?.5:0)),b.coord(d,c+xx,y-(j%2?0:.5)),.034,steel)
+      const low=chord(x),next=chord(xx)
+      b.rod('paint',b.coord(d,c+x,h),b.coord(d,c+xx,y),.12,steel)
+      b.rod('paint',b.coord(d,c+x,low),b.coord(d,c+xx,next),.12,steel)
+      b.rod('paint',b.coord(d,c+x,j%2?low:h),b.coord(d,c+xx,j%2?y:next),.075,steel)
     }
     if(i%2===0){
       // Round-cornered base in three courses of large cream tiles, with
@@ -103,7 +111,7 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
         b.rod('steel',b.coord(d,x+s*.16,top),b.coord(d,c+s*4.6,top+.17),.095,0xb4b2ac)
         b.rod('paint',b.coord(d,c+s*.2,4.55),b.coord(d,c+s*3.06,5.36),.116,steel)
         b.face(labels.pole,d,c+s*(half+.004),f+1.27,.42,.56,s*HALF)
-        if(i<16)b.pipe('paint',d,at(t+12),c+s*.34,5.68,.05,steel)
+        if(i<16)b.pipe('paint',d,at(t+12),c+s*.34,5.68,.08,steel)
       }
       if(i%4===0){
         // Wheeled fire extinguisher leaning on the base.

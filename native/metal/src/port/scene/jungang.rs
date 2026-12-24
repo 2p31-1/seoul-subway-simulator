@@ -98,7 +98,7 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
 
 // VmzRvikYsO0 01:58–02:14. Depth of the concrete box increases
 // towards the piers. The deck, parapets and contact wire are in way.ts.
-fn girder(b: &Batch, start: f64, end: f64, bays: f64, pool: f64, long: bool) {
+pub fn girder(b: &Batch, start: f64, end: f64, bays: f64, pool: f64, long: bool) {
     let c = &b.course;
     let rise = if long { 3.16 } else { 0. };
     let depth = |fraction: f64| 2.85 + rise * js::pow(2. * fraction - 1., 2.);
@@ -157,16 +157,6 @@ pub fn jungang_bridge(b: &Batch, start: f64, end: f64) -> bool {
         girder(b, at(310.), at(1048.), 8., pool, true);
         girder(b, at(1048.), at(1466.), 9., pool, false);
         yangsu_cycleway(b, pool);
-        return true;
-    }
-    if mid < 0. && mid > -1600. {
-        // The western valley viaduct begins at the tunnel mouth. The
-        // water rectangle continues west into the hillside behind it.
-        let mouth = c.track.zones.iter().find(|[d, buried, _]| {
-            c.dir * (d - station.d) < -900. && c.dir * (d - station.d) > -1350. && *buried == (if c.dir == 1. { 0. } else { 1. })
-        });
-        let Some(mouth) = mouth else { return false };
-        girder(b, mouth[0], at(-350.), 20., pool, false);
         return true;
     }
     false

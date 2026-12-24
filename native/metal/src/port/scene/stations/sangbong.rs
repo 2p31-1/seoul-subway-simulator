@@ -177,7 +177,7 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
     }
     shop(b, st.d + 9. * c.dir, x, f, side);
     screen(b, platform_end(c, st, -1.), platform_end(c, st, 1.), if c.dir > 0. { -1. } else { 1. }, 2. * x);
-    kiosk(b, st.d - 7. * c.dir, x, f);
+    kiosk(b, st.d - 7. * c.dir, x, f, false);
 }
 /// Floor at the foot of a flight: up to the doors of the hall, or a short tiled
 /// passage without one.
@@ -261,8 +261,8 @@ fn shop(b: &Batch, d: f64, x: f64, f: f64, side: f64) {
     b.box_(Mat::LAMP, d, x, f + 2.3, 0.3, 0.03, l - 1., 0xf1f2ea);
     b.box_(Mat::LIGHT, d + l / 2. + 0.06, x - side * 0.5, f + 1.4, 1., 0.9, 0.03, 0xdfe6e4);
 }
-/// Red Gyeongchun Line stand with drink machines on both faces.
-pub fn kiosk(b: &Batch, d: f64, x: f64, f: f64) {
+/// Machines under one red hood, or in the charcoal frame with amber ends.
+pub fn kiosk(b: &Batch, d: f64, x: f64, f: f64, amber: bool) {
     let w = 1.7;
     let l = 4.6;
     b.sweep(
@@ -277,12 +277,15 @@ pub fn kiosk(b: &Batch, d: f64, x: f64, f: f64) {
             P(x + w / 2., f + 1.95),
             P(x + w / 2., f),
         ],
-        0xb3262a,
+        if amber { 0x4b4d50 } else { 0xb3262a },
         1.,
         3.2,
     );
     for s in [-1., 1.] {
-        b.box_(Mat::PAINT, d + s * l / 2., x, f + 1.02, w - 0.02, 2.04, 0.04, 0xa92327);
+        b.box_(Mat::PAINT, d + s * l / 2., x, f + 1.02, w - 0.02, 2.04, 0.04, if amber { 0x4b4d50 } else { 0xa92327 });
+        if amber {
+            b.box_(Mat::PAINT, d + s * (l / 2. + 0.022), x, f + 1.02, 0.62, 2.02, 0.02, 0xe39a2b);
+        }
         for i in js::range(0., 3.) {
             let q = x + s * (w / 2. + 0.02);
             let u = d - 1.4 + 1.4 * i;

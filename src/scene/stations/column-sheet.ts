@@ -2,6 +2,7 @@ import type {Line,Stop} from '../../lines.ts'
 import type {Platform} from '../../course.ts'
 import {arrow,pill,text,type Ctx,type Panel} from '../station-plaques.ts'
 import {readings} from '../signReadings.ts'
+import {linePlaque} from './line-plaques.ts'
 
 // Name sheets bent round the wide columns of lines 3 and 4. Between 2018 and
 // 2023 the Seoul Metro stations changed to sheets with a dotted route, where the
@@ -15,6 +16,11 @@ export function columnSheet(line:Line,st:Platform):Panel|undefined{
   const {code}=st.stop,tone=tones[line.code]
   // The Gwacheon and Ansan lines carry blue KORAIL sheets.
   if(!tone||st.outside||line.code==='K4'&&+code>434)return
+  // Anguk: the pale framed board of the walls lies flat on the square columns.
+  if(line.code==='K3'&&code==='328'){
+    const board=linePlaque(line,st)
+    return board&&{...board,width:1.18,height:1.18*board.height/board.width}
+  }
   return {width:.5,height:.667,px:576,py:768,bend:true,paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
     const s=st.stop,route=line.code!=='K3'||+code>318
     const disc=(x:number,y:number,r:number,n:string)=>{

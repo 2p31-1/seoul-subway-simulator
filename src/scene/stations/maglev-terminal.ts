@@ -1,5 +1,5 @@
 import {tint} from '../geometry.ts'
-import {along,crossBoard,ends,type Point,type Shed} from './arex-parts.ts'
+import {along,crossBoard,ends,wayBoard,type Point,type Shed} from './arex-parts.ts'
 import {bar,mass,type Spot} from './arex-hall-parts.ts'
 import {terminalDome} from './maglev-dome.ts'
 import {airportFront} from './maglev-airport.ts'
@@ -67,7 +67,7 @@ export function maglevTerminal(s:Shed){
   }
   const roof=f+3.7
   crossBoard(b,labels.led,st.d-10.5,m,f+2.95,2.2,.48,roof)
-  crossBoard(b,labels.platform,st.d+10.5,m,f+2.95,2.3,.46,roof)
+  wayBoard(s,st.d+10.5,m,f+2.95,2.3,.46,roof,1,true)
   // Timber slabs on steel legs, photo 20494.
   for(const t of [-6,0,6])for(const o of [-1,1]){
     const d=st.d+t+o*.95

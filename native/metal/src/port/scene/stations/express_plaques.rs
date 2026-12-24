@@ -2,7 +2,7 @@
 use crate::canvas::{Align, Baseline, Font, Ink, Join, Outline, Pen, css, hex};
 use crate::js;
 use crate::lines::{Line, Stop};
-use crate::scene::geometry::{PI, random};
+use crate::scene::geometry::{PI, WRAP_ANGLE, random};
 use crate::scene::korean_signs::{same, station_font};
 use crate::scene::sign_readings::readings;
 use crate::scene::station_plaques::{INK, Panel, WHITE, arrow, pill, spread};
@@ -177,13 +177,24 @@ fn hoops(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
 }
 fn grids(p: &Pen, w: f64, h: f64, tone: Ink, _: Ink) {
     p.set_fill_style(tone);
-    for [x, y, s, t] in [[0.62, 0.04, 13., -0.18], [0.5, 0.72, 12., -0.22], [0.04, 0.62, 8., 0.1]] {
+    // Five grids of squares, two of them fine and faint (photograph 18854):
+    // corner, pitch, turn, columns, rows and strength.
+    for ([x, y, q, t], [n, m], ink) in [
+        ([0.56, 0.143, 0.029, -0.32], [10, 12], 0.5),
+        ([0.4, 0.195, 0.0115, 0.14], [10, 10], 0.35),
+        ([0.2, 0.63, 0.0125, 0.72], [9, 9], 0.35),
+        ([-0.03, 0.712, 0.029, 0.12], [13, 13], 0.75),
+        ([0.424, 0.7, 0.038, -0.28], [18, 16], 1.),
+    ] {
+        let pitch = q * w;
+        let side = pitch * 0.64;
         p.save();
+        p.set_global_alpha(ink);
         p.translate(x * w, y * h);
         p.rotate(t);
-        for i in 0..20 {
-            for j in 0..15 {
-                p.fill_rect(i as f64 * s * 1.5, j as f64 * s * 1.5, s, s);
+        for i in 0..n {
+            for j in 0..m {
+                p.fill_rect(i as f64 * pitch, j as f64 * pitch, side, side);
             }
         }
         p.restore();
@@ -272,6 +283,10 @@ fn blocks(p: &Pen, w: f64, h: f64, tone: Ink, light: Ink) {
     }
     p.set_global_alpha(1.);
 }
+/// Panel, pattern, second pattern colour and name strip. The lit scene deepens
+/// saturated colours, so strong greens, blues and purples start paler here.
+/// Panel, pattern, second pattern colour and name strip. The lit scene deepens
+/// saturated colours, so strong greens, blues and purples start paler here.
 fn art(code: &str) -> Option<Art> {
     let art = |ground, tone, light, board, draw| {
         let [ground, tone, light, board] = [ground, tone, light, board].map(hex);
@@ -281,13 +296,13 @@ fn art(code: &str) -> Option<Art> {
         "D04" => art(0xa68591, 0x43378a, 0x5d4c9b, 0x2d2768, leaning),
         "D06" => art(0x4c8791, 0x1d4c7f, 0x3b7489, 0x143c8a, cells),
         "D08" => art(0xc79d61, 0xd9ba8b, 0xb5813f, 0xa9692b, hoops),
-        "D09" => art(0xa840a6, 0x5b2360, 0xbd62ba, 0x55155a, grids),
-        "D10" => art(0x2f7a2c, 0x276326, 0x74a180, 0x1c4f1e, forks),
-        "D11" => art(0x1c6ccb, 0x6fabe8, 0x3b86d8, 0x17256f, ripples),
-        "D12" => art(0xa26bb8, 0x7a489b, 0xb98acb, 0x3b1a47, |p, w, h, tone, light| trunks(p, w, h, tone, light, 8, 1212., 240.)),
-        "D13" => art(0xcf8a2e, 0xb8701f, 0xdda04e, 0x9e4023, comb),
-        "D14" => art(0x3a7a2c, 0xa5b168, 0x2b6121, 0x2a5b2b, twists),
-        "D15" => art(0x1c7aa5, 0x3f93b8, 0x176c95, 0x0a4b8f, slants),
+        "D09" => art(0x96529a, 0x54285a, 0xbd62ba, 0x55155a, grids),
+        "D10" => art(0x477348, 0x3a6040, 0x87a38f, 0x2a4c2e, forks),
+        "D11" => art(0x1240d0, 0x6f9df2, 0x2c60ea, 0x111c66, ripples),
+        "D12" => art(0x94699f, 0x704b88, 0xad89b8, 0x3a2144, |p, w, h, tone, light| trunks(p, w, h, tone, light, 8, 1212., 240.)),
+        "D13" => art(0xb3752c, 0x93601f, 0xc98d45, 0x7f2f20, comb),
+        "D14" => art(0x79a06f, 0x5f6b3a, 0x6a8f61, 0x43643f, twists),
+        "D15" => art(0x3b7397, 0x5c94b0, 0x33698a, 0x23508a, slants),
         "D16" => art(0xa45f2c, 0xefe2d0, 0xc08a5c, 0x8d6138, petals),
         "D17" => art(0x4aa58e, 0x27796a, 0xa9cfbb, 0x155d4d, targets),
         "D18" => art(0x36405f, 0x4d5a82, 0x7c7f9c, 0x2a3b60, blocks),
@@ -593,6 +608,64 @@ fn under_course(stop: &Stop, wings: bool) -> Panel {
     Panel { lift: Some(0.519), ..Panel::new(3.6, 1.5625, 1536., 667., paint) }
 }
 
+/// Seolleung, Hanti, Guryong, Gaepo-dong and Daemosan: a capsule on the amber
+/// course, which itself carries the neighbours in the same row.
+fn course_capsule(stop: Stop) -> Panel {
+    let tone = hex(0xeaa623);
+    Panel::new(6., 0.6, 2048., 205., move |p, side, prev, next| {
+        p.set_fill_style(tone);
+        p.fill_rect(0., 41., 2048., 123.);
+        for (station, x) in [(prev, 1024. - side * 715.), (next, 1024. + side * 660.)] {
+            let Some(station) = station else { continue };
+            p.set_fill_style(WHITE);
+            dot(p, x - 190., 102., 46.);
+            text(p, &station.code, x - 190., 104., 34., 84., INK, 600);
+            text(p, &spaced(&station.name), x - 20., 102., 72., 220., INK, 700);
+            text(p, &station.en, x + 165., 84., 28., 140., INK, 500);
+            text(p, hanja(&station.name), x + 165., 120., 28., 130., INK, 500);
+            if same(station, next) {
+                arrow(p, if side > 0. { x + 300. } else { x - 285. }, 102., side, 74., INK);
+            }
+        }
+        pill(p, 624., 0., 800., 205., 102., tone);
+        pill(p, 646., 22., 756., 161., 80., WHITE);
+        pill(p, 668., 40., 125., 125., 62., tone);
+        text(p, &stop.code, 730., 104., 50., 112., INK, 600);
+        let long = js::length(&stop.name) > 3;
+        let (x, size, room) = if long { (985., 84., 350.) } else { (965., 92., 270.) };
+        text(p, &spaced(&stop.name), x, 103., size, room, INK, 700);
+        text(p, &stop.en, 1262., 78., if long { 38. } else { 46. }, 220., INK, 500);
+        text(p, hanja(&stop.name), 1262., 132., 40., 200., INK, 500);
+    })
+}
+
+/// Blue strip bent round the canopy posts of Gonjiam and Yeoju: the name one
+/// letter under another and the English below.
+pub fn strip_wraps(code: &str) -> bool {
+    matches!(code, "K415" | "K420")
+}
+/// Its radius and height.
+pub const STRIP: (f64, f64) = (0.169, 0.9);
+pub fn post_strip(stop: &Stop) -> Option<Panel> {
+    if !strip_wraps(&stop.code) {
+        return None;
+    }
+    let stop = stop.clone();
+    let px = 256.;
+    let width = STRIP.0 * WRAP_ANGLE;
+    let py = js::round(px * STRIP.1 / width);
+    Some(Panel::new(width, STRIP.1, px, py, move |p, _, _, _| {
+        p.set_fill_style(hex(0x1c4fa8));
+        p.fill_rect(0., 0., px, py);
+        let step = 130.;
+        let top = py * 0.45 - (js::length(&stop.name) as f64 - 1.) * step / 2.;
+        for (i, letter) in stop.name.chars().enumerate() {
+            text(p, letter.encode_utf8(&mut [0; 4]), px / 2., top + i as f64 * step, 118., 200., WHITE, 600);
+        }
+        text(p, &stop.en, px / 2., py * 0.8, 46., 220., WHITE, 500);
+    }))
+}
+
 /// None at Nonhyeon, whose wall panel no photograph shows, and at Gangnam,
 /// Seoul Station and Gwanggyo, which have their own boards.
 pub fn express_plaque(line: &Line, stop: &Stop) -> Option<Panel> {
@@ -605,6 +678,7 @@ pub fn express_plaque(line: &Line, stop: &Stop) -> Option<Panel> {
         }
         "Kd" => match lettered(code) {
             Some(wings) => Some(under_course(stop, wings)),
+            None if matches!(code, "K215" | "K216" | "K218" | "K219" | "K220") => Some(course_capsule(stop.clone())),
             None => (code < "K248" || code > "K268").then(|| rail_capsule(stop.clone(), false, code != "K228")),
         },
         "Kh" => matches!(code, "K409" | "K410" | "K411" | "K414").then(|| rail_capsule(stop.clone(), true, true)),

@@ -2,6 +2,7 @@
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::platform_access::{Stairwell, UNDERPASS_DROP, stairwell};
 use crate::scene::signs::Signs;
@@ -37,7 +38,12 @@ pub fn gyeyang_access(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, 
     for q in [-inner, outer] {
         b.box_(Mat::CEMENT, d, u(q), f - 3., 0.052, 6., 14., 0xa9adab);
     }
-    b.box_(Mat::CEMENT, d + 7.02, u(middle), low + 2.7, width, 6., 0.05, 0xa9adab);
+    // Both flights end at a door of the ticket hall.
+    let door = if station_hall(&b.course, st).is_some_and(|hall| hall.doors) { 2.4 } else { -0.3 };
+    b.box_(Mat::CEMENT, d + 7.02, u(middle), low + (door + 5.7) / 2., width, 5.7 - door, 0.05, 0xa9adab);
+    if door > 0. {
+        b.box_(Mat::GRANITE, d + 7.08, u(middle), low - 0.066, width, 0.132, 0.24, 0xb7b7b2);
+    }
 
     // Standing escalator on the wall side, level at the head and at the foot.
     let near = -inner + WIDE + 0.16;

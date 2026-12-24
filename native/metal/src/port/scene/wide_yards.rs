@@ -362,7 +362,7 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                     st,
                     a,
                     z,
-                    Low { from: -125., to: 135., hall: None, paving: 0x77706b, green: true, axis: &axis, half: &half },
+                    Low { wrap: false, from: -125., to: 135., hall: None, paving: 0x77706b, green: true, axis: &axis, half: &half },
                 );
             }
         }
@@ -383,13 +383,15 @@ pub fn wide_yards(b: &Batch, a: f64, z: f64) {
                 let axis = |d: f64| (road(d, n) + road(d, n + 1)) / 2.;
                 let half = |d: f64| js::abs(road(d, n + 1) - road(d, n)) / 2. - RIM;
                 let hall = Some([-161., -57.]);
-                low_platform(b, st, a, z, Low { from: FROM, to: TO, hall, paving: 0x8f8d88, green: false, axis: &axis, half: &half });
+                low_platform(b, st, a, z, Low { wrap: false, from: FROM, to: TO, hall, paving: 0x8f8d88, green: false, axis: &axis, half: &half });
             }
         }
     }
 }
 /// One of the low islands for the Gyeongbu line, between `from` and `to`.
 struct Low<'a> {
+    /// Yellow warning wraps round the posts.
+    wrap: bool,
     from: f64,
     to: f64,
     /// Part covered by the station building.
@@ -424,7 +426,7 @@ fn four_yard(b: &Batch, st: &Platform, plan: &Four, a: f64, z: f64) {
     for x in [plan.near / 2., gap - plan.near / 2.] {
         let half = |_: f64| plan.near / 2. - RIM;
         let hall = roofless(&st.stop.code);
-        low_platform(b, st, a, z, Low { from: -122., to: 122., hall, paving: plan.paving, green: true, axis: &|_| x, half: &half });
+        low_platform(b, st, a, z, Low { wrap: st.stop.code == "P165", from: -122., to: 122., hall, paving: plan.paving, green: true, axis: &|_| x, half: &half });
     }
 }
 fn shrub_bed(b: &Batch, st: &Platform, a: f64, z: f64) {
@@ -522,6 +524,10 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
         if green {
             b.box_(Mat::PAINT, d, x, (top + HEIGHT) / 2., 0.3, top - HEIGHT, 0.3, if under { 0xcfcabd } else { 0x5d9378 });
             b.box_(Mat::RUBBER, d, x, HEIGHT + 0.07, 0.34, 0.14, 0.34, 0x2b2d2e);
+            // Yellow warning wraps at Pyeongtaek (#28842), without their lettering.
+            if low.wrap && i % 2. == 0. {
+                b.box_(Mat::PAINT, d, x, HEIGHT + 1.3, 0.35, 1.9, 0.35, 0xd99b27);
+            }
         } else {
             b.box_(Mat::BASE, d, x, (top + HEIGHT) / 2., 0.52, top - HEIGHT, 0.52, 0xdfe0dc);
             b.box_(Mat::PAINT, d, x, HEIGHT + 0.55, 0.54, 1.1, 0.54, 0x4fb5c0);
@@ -535,6 +541,19 @@ fn low_platform(b: &Batch, st: &Platform, a: f64, z: f64, low: Low) {
             }
         } else {
             b.box_(Mat::PAINT, d, x, 4.3, half(d) * 2. - 0.6, 0.16, 0.14, beam);
+        }
+        // Tall white louvred cabinet beside a post (#24564).
+        if low.wrap && i % 8. == 3. {
+            let o = d - c.dir * 0.72;
+            b.box_(Mat::BASE, o, x, HEIGHT + 1.02, 0.86, 1.9, 0.8, 0xdcd9cf);
+            for s in [-1., 1.] {
+                for j in js::range(0., 9.) {
+                    b.box_(Mat::BASE, o + s * 0.405, x, HEIGHT + 0.3 + j * 0.18, 0.66, 0.05, 0.012, 0x9b9a92);
+                }
+            }
+            for s in [-1., 1.] {
+                b.box_(Mat::STEEL, o, x + s * 0.3, HEIGHT + 0.04, 0.08, 0.08, 0.7, 0x6d7072);
+            }
         }
         if i % 3. == 1. {
             b.box_(Mat::BASE, d + c.dir * 3., x, HEIGHT + 0.43, 0.45, 0.07, 1.8, 0x995e32);

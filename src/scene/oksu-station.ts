@@ -10,6 +10,7 @@ import type {Apron} from './openStation.ts'
 import {supports,suspension} from './catenary.ts'
 import {vergeLand} from './verge.ts'
 import {waitingBooth} from './stations/line-sheds.ts'
+import {wallLocker,wallLockers} from './stations/line34-props.ts'
 import {oksuRooms,oksuTaken} from './stations/oksu-rooms.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -278,6 +279,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
           })
         }else bench(m,x,s)
       }
+      if(metro&&bay===21)wallLocker(b,m,wall-s*.44,s,f,wallLockers['K3/335'])
       if(metro&&j%6===4){
         const x=wall-s*.2
         b.box('paint',m,x,f+1.64,.058,.088,5.18,orange)
@@ -286,7 +288,9 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       if(j%7===1){
         const x=(wall+edge)*.5
         const key=j%2===0&&s===st.side?labels.led:s===st.side?labels.platform:labels.farPlatform??labels.platform
-        panel(b,m,x,f+2.77,sideRoof-.1,2.25,key===labels.led?2.25*360/1280:.45,key)
+        // The board marks the side of the train, so its faces are a pair.
+        const pair=key===labels.led?undefined:s===st.side?labels.hubs?.near:labels.hubs?.far,left=s*b.course.layoutSign(m)>0?0:1
+        panel(b,m,x,f+2.77,sideRoof-.1,2.25,key===labels.led?2.25*360/1280:.45,key,pair&&[pair[left],pair[1-left]])
       }
     }
     for(const d of [a,z]){
@@ -353,11 +357,11 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
   otherLine(b,!metro)
 }
 
-function panel(b:Batch,d:number,x:number,y:number,h:number,w:number,t:number,key:string){
+function panel(b:Batch,d:number,x:number,y:number,h:number,w:number,t:number,key:string,faces:readonly string[]=[key,key]){
   b.box('rubber',d,x,y,w+.072,t+.062,.149,dark)
   for(const s of sides){
     b.box('steel',d,x+s*w*.33,(h+y)/2,.035,h-y,.053,metal)
-    b.face(key,d+s*.078,x,y,w,t,s>0?PI:0)
+    b.face(faces[s>0?1:0],d+s*.078,x,y,w,t,s>0?PI:0)
   }
 }
 
