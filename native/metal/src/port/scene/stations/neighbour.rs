@@ -8,6 +8,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
 use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
+use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::collections::HashMap;
@@ -184,6 +185,10 @@ pub fn shared_aprons(c: &Course, st: &Platform, gap: f64) -> Option<Vec<Apron>> 
         vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: r, fence: 0. }]
     })
 }
+/// A road this far above the player's rails stands on a viaduct, a lower one on a walled bank.
+const HIGH: f64 = 3.2;
+/// From the axis of a single track to the edge of its slab.
+const HALF_DECK: f64 = 2.7;
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
     pub a: f64,
@@ -216,6 +221,9 @@ impl Neighbour {
         if js::min(wide(a), wide(z)) < SHOULDER {
             return;
         }
+        if other_lines::rise(c, i, (a + z) / 2.) > HIGH {
+            return self.deck(b, i);
+        }
         // The wide side faces the Gyeongchun tracks from either direction.
         let side = if c.track.lane.is_some() { 1. } else { -1. };
         let half = |d: f64| (wide(d) + SHOULDER) / 2.;
@@ -228,6 +236,65 @@ impl Neighbour {
         lay(Mat::CEMENT, &[P(-w, -9.), P(-w, -0.5)], 0xacaaa2);
         lay(Mat::CEMENT, &[P(w, -0.5), P(w, -9.)], 0xacaaa2);
         lay(ballast(&b.kit), &[P(-w, -0.5), P(w, -0.5)], 0xc2bbb0);
+    }
+    /// The viaduct under a road that passes high over the ground: one slab for
+    /// tracks side by side, parapets on its outer edges and single columns. Drawn
+    /// `raised` with the rails. Its form follows the Ansan Line decks in way.rs.
+    fn deck(&self, b: &Batch, i: usize) {
+        let (c, a, z) = (&*b.course, self.a, self.z);
+        let up = |d: f64| other_lines::rise(c, i, d);
+        // Distance to the next track on the same slab.
+        let partner = |d: f64, side: f64| {
+            let roads = other_lines::other_roads(c).filter(|(j, [p, q])| *j != i && *p <= d && d <= *q);
+            let near = roads.filter(|(j, _)| js::abs(other_lines::rise(c, *j, d) - up(d)) < 1.);
+            let gaps = near.map(|(j, _)| (other_lines::axis(c, j, d) - other_lines::axis(c, i, d)) * side);
+            gaps.filter(|g| *g > 0.5 && *g < 2. * HALF_DECK).min_by(f64::total_cmp)
+        };
+        let half = |d: f64, side: f64| partner(d, side).map_or(HALF_DECK, |g| g / 2.);
+        let (left, right) = (|d: f64| self.axis(c, d) - half(d, -1.), |d: f64| self.axis(c, d) + half(d, 1.));
+        let centre = |d: f64| (left(d) + right(d)) / 2.;
+        let slab = [P(-0.5, -0.5), P(0.5, -0.5), P(0.5, -1.55), P(-0.5, -1.55), P(-0.5, -0.5)];
+        let form = Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d)), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &slab, 0xb7b6af, 2., 2.5, form);
+        let mid = (a + z) / 2.;
+        for (side, edge) in [(-1., &left as &dyn Fn(f64) -> f64), (1., &right)] {
+            if partner(mid, side).is_some() {
+                continue;
+            }
+            let along = || Sweep { shift: Some(edge), ..Sweep::default() };
+            let t = side * 0.23;
+            let wall = [P(-t, -0.5), P(-t, 0.83), P(0., 0.83), P(0., -1.)];
+            b.sweep_with(Mat::CEMENT, a, z, &wall, 0xdadbd7, 2., 2.5, along());
+            for y in [1.02, 1.23] {
+                let tube = [P(-t - 0.02, y - 0.03), P(-t, y + 0.03), P(-t + 0.02, y - 0.03)];
+                b.sweep_with(Mat::STEEL, a, z, &tube, 0xbec6c6, 1., 2., along());
+            }
+        }
+        if partner(mid, -1.).is_some() {
+            return;
+        }
+        // One column carries the slab of both tracks.
+        let middle = |d: f64| self.axis(c, d) + partner(d, 1.).map_or(0., |g| g / 2.);
+        let clear = |site: &PierSite| site.posts.iter().all(|p| !other_lines::blocks(c, site.d, middle(site.d) + p, up(site.d)));
+        let mut k = ((a - 12.) / 27.).ceil();
+        while k * 27. < z + 12. {
+            let at = k * 27.;
+            k += 1.;
+            let sites = [0., -4., 4., -8., 8.].into_iter().filter_map(|t| rail_pier_site(c, at + t, &middle, &[0.]));
+            let Some(PierSite { d, posts }) = sites.into_iter().find(clear) else { continue };
+            if d < a || d >= z {
+                continue;
+            }
+            let wide = right(d) - left(d) + partner(d, 1.).unwrap_or(0.);
+            let (lo, hi) = (js::min(-wide / 2., posts[0] - 1.3), js::max(wide / 2., posts[posts.len() - 1] + 1.3));
+            let soffit = rail_crosshead(b, d, middle(d) + (lo + hi) / 2., -1.53, hi - lo, 0.92, 2.2, 0xbdb9b2);
+            for post in posts {
+                let foot = rail_foot(c, d, middle(d) + post, -12., 2., 1.9) - up(d);
+                if soffit - foot > 0.5 {
+                    b.box_(Mat::CEMENT, d, middle(d) + post, (soffit + foot) / 2., 2., soffit - foot + 0.05, 1.9, 0xb7b3a9);
+                }
+            }
+        }
     }
     pub fn axis(&self, c: &Course, d: f64) -> f64 {
         let (stop, (share, points)) = match self.kind {

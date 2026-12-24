@@ -41,7 +41,18 @@ const REACH: f64 = 46.;
 /// 선로도 상봉 서쪽에서 80 m까지 벌어진다.
 fn reach(c: &Course, o: &Course) -> f64 {
     let east = |c: &Course| c.line.code == "Kc" || c.line.code.starts_with("Kf");
-    if east(c) && east(o) { 100. } else { REACH }
+    if crossing(c, o) {
+        130.
+    } else if east(c) && east(o) {
+        100.
+    } else {
+        REACH
+    }
+}
+/// 한대앞의 상록수 쪽에서 4호선 고가는 수인분당선 위를 비스듬히 넘어간다. 가까이서 고가가
+/// 끊겨 보이지 않도록 더 벌어질 때까지 잇는다.
+fn crossing(c: &Course, o: &Course) -> bool {
+    crate::seoul::map::carries(&c.line.code, &o.line.code)
 }
 /// 이미 있는 선로로 보는 거리. 분기기에서 막 갈라지는 선로는 따로 그린다.
 const SAME: f64 = 0.05;
@@ -323,8 +334,23 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     };
     let keep = |p: &Point| !drawn(c, o, p[0]) && !own(c, p[0], p[1], p[2]) && !known(p);
     let sides = [&down as Side, &up, &near, &far];
-    sides.into_iter().flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect()
+    let mut out: Vec<Road> = sides.into_iter().flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
+    if crossing(c, o) {
+        for p in out.iter_mut().flat_map(|road| &mut road.0).filter(|p| p[2] > 0.6) {
+            p[3] = SHOULDER;
+        }
+    }
+    out
 }
+/// 이 열차의 레일보다 `level`만큼 높은 상판의 기둥이 `x`에 설 때, 그 밑을 지나는 선로에
+/// 닿는가. 3 m 넘게 낮은 선로만 본다. 나란한 상판의 선로는 기둥 옆이 아니라 위에 있다.
+pub fn blocks(c: &Course, d: f64, x: f64, level: f64) -> bool {
+    let own = [(0., 0.), (gap_at(c, d), c.beside(d))];
+    let others = other_roads(c).filter(|(_, [a, z])| (*a..=*z).contains(&d)).map(|(i, _)| (axis(c, i, d), rise(c, i, d)));
+    own.into_iter().chain(others).any(|(road, up)| up < level - 3. && js::abs(road - x) < CLEAR)
+}
+/// 선로 중심에서 기둥 중심까지의 가장 짧은 거리. 차량 한계 1.9 m에 기둥의 반 폭과 여유를 더했다.
+const CLEAR: f64 = 3.4;
 /// `o`의 표에 적힌 옆 선로 가운데 `c`의 장면에 보이는 구간.
 fn spurs(c: &Course, o: &Course) -> Vec<Road> {
     let rows = SPURS.iter().filter(|spur| spur.line == o.line.code);
@@ -344,6 +370,8 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 /// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
+    // 약 48도까지.
+    let (least, jump) = if crossing(c, o) { (0.67, 5.) } else { (ALONG, 2.) };
     let (mut out, mut run): (Vec<Road>, Vec<Point>) = (vec![], vec![]);
     for u in js::upto(from, to, STEP) {
         let point = side(u).and_then(|[x, y, bank]| {
@@ -351,12 +379,12 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
             let d = foot(c, grid, p.x, p.z)?;
             let q = c.frame(d);
             let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
-            let along = js::abs(p.dx * q.dx + p.dz * q.dz) > ALONG;
+            let along = js::abs(p.dx * q.dx + p.dz * q.dz) > least;
             let point = [d, x, p.y - q.y, bank];
             (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
         });
         // 같은 쪽으로 이어지는 점만 한 선로다.
-        let joins = |p: &Point| run.last().is_none_or(|q| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < 2.);
+        let joins = |p: &Point| run.last().is_none_or(|q| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < jump);
         if !point.as_ref().is_some_and(joins) {
             close(&mut run, &mut out);
         }
