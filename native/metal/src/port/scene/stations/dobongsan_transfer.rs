@@ -172,8 +172,11 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
     for y in js::upto(0.2, 11.4, 0.62) {
         part(Mat::BASE, [39.9, 44.5], [-24.7, -20.1], [y, y + 0.3], WALL);
     }
+    // Clear of the four roads: slim between the two middle ones, the next row
+    // on the ground of the island, the last beyond the eastern road.
+    let [east, row, slim] = if WEB_LOOK { [16.4, 10.6, 0.42] } else { [17.7, 9., 0.2] };
     for s in [-26., -16., -6., 4., 14., 24., 34., 42.] {
-        for u in [-18.6, ISLANDS[0], ISLANDS[1], 16.4, 26.6] {
+        for u in [-18.6, ISLANDS[0], ISLANDS[1], east, 26.6] {
             // Island columns stop with the platforms.
             if s > 17. && (js::abs(u) < 8. || u > 20.) || s > 28. && u > 10. {
                 continue;
@@ -182,8 +185,12 @@ pub fn station_over(b: &Batch, rail: f64, seven: Option<(Vector3, f64)>) -> Vect
         }
     }
     for s in [24., 34., 42.] {
-        for u in [0., 10.6] {
-            part(Mat::BASE, [s - 0.42, s + 0.42], [u - 0.42, u + 0.42], [-0.6, 7.35], 0xb4b6b3);
+        for (u, half) in [(0., slim), (row, 0.42)] {
+            // The middle roads draw together towards Dobong.
+            if !WEB_LOOK && u == 0. && s > 40. {
+                continue;
+            }
+            part(Mat::BASE, [s - 0.42, s + 0.42], [u - half, u + half], [-0.6, 7.35], 0xb4b6b3);
         }
     }
     // Street stair on the Dobong hill side and the one down beside Line 7.

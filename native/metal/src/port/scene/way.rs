@@ -370,6 +370,11 @@ fn gimpo_level(st: &Platform) -> bool {
 }
 
 pub fn is_tube(c: &Course, d: f64) -> bool {
+    // A train on the opposite road runs through the same bores. The numbers of
+    // the stations it has passed would put the ends of a bore elsewhere.
+    if let Some(lane) = &c.track.lane {
+        return is_tube(&lane.course, lane.reference(d));
+    }
     if c.line.code.starts_with("K9") || c.line.code == "Ke" {
         let st = c.nearest(d);
         if gimpo_level(st) && js::abs(st.d - d) <= GIMPO_REACH {
