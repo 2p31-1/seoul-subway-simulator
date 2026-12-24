@@ -172,6 +172,42 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             let (from, to, before) = (-w / 2. - left, w / 2. + right, front - ahead);
             let tall = high - low + 0.6;
             block(Mat::BASE, (from + to) / 2., high - y - tall / 2., (before + back + rear) / 2., to - from, tall, back + rear - before, 0x999991);
+            // Rails where the landing ends in a drop, none where it meets the
+            // pavement or the slope.
+            let open = |u: f64, v: f64, out: [f64; 2]| {
+                [0.1, 0.4, 0.8].into_iter().any(|d| {
+                    let (u, v) = (u + out[0] * d, v + out[1] * d);
+                    js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v)) > high - 0.6
+                })
+            };
+            let edges = [
+                ([from, before], [from, back + rear], [-1., 0.], left),
+                ([to, before], [to, back + rear], [1., 0.], right),
+                ([from, before], [to, before], [0., -1.], ahead),
+                ([from, back + rear], [to, back + rear], [0., 1.], rear),
+            ];
+            for ([u0, v0], [u1, v1], out, _) in edges.into_iter().filter(|edge| edge.3 > 0.3) {
+                let (wide, deep) = (u1 - u0, v1 - v0);
+                let n = js::max(1., js::round((wide + deep) / 1.2));
+                let at = |i: f64| (u0 + wide * i / n - out[0] * 0.12, v0 + deep * i / n - out[1] * 0.12);
+                let base = high - y + 0.05;
+                for i in js::range_to(0., n) {
+                    let (u, v) = at(i + 0.5);
+                    if [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
+                        continue;
+                    }
+                    let beam = |h: f64, thick: f64, tall: f64, mat: Mat, color: u32| {
+                        block(mat, u, base + h, v, js::max(thick, wide / n), tall, js::max(thick, deep / n), color);
+                    };
+                    beam(0.06, 0.2, 0.18, Mat::BASE, 0xa4a7a5);
+                    beam(0.62, 0.05, 0.05, Mat::STEEL, 0x797f80);
+                    beam(1.08, 0.07, 0.07, Mat::STEEL, 0x797f80);
+                    for k in [0., 1.] {
+                        let (u, v) = at(i + k);
+                        block(Mat::STEEL, u, base + 0.55, v, 0.06, 1.1, 0.06, 0x747c81);
+                    }
+                }
+            }
         }
         let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
         // Without steps the paving slopes up to the threshold.
