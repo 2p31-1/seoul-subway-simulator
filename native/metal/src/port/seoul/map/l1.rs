@@ -337,7 +337,8 @@ fn open_levels(c: &Course, d: f64) -> Option<[f64; 4]> {
         return Some([y, y + c.beside(d), a, b]);
     }
     if north_mains(c, d).is_some() {
-        let [a, b] = main_levels(c, d)?;
+        // 남영부터는 완행과 같은 높이다.
+        let [a, b] = main_levels(c, d).unwrap_or([y; 2]);
         return Some([y, y + c.beside(d), a, b]);
     }
     if passing_mains(c, d).or_else(|| links(c, d)).is_some() {
@@ -518,7 +519,7 @@ fn hall(c: &Course, d: f64) -> Option<[f64; 3]> {
 fn open(c: &Course, d: f64) -> f64 {
     let st = c.nearest(d);
     let out = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
-    smoothstep(24., 164., out)
+    smoothstep(0., 70., out)
 }
 /// 줄기의 하행 선형만 고친다. 반대 방향은 그 차선이다.
 pub fn reference(c: &Course) -> bool {

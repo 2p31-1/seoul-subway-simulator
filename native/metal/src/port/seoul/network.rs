@@ -485,7 +485,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // local and fast trains may use opposite faces of the same island.
         // South of Byeongjeom the expresses keep to the local roads (OSM route relations).
         // Those of the Suin-Bundang Line have no roads of their own.
-        let inner = fast && key != "Kd" && (gyeongin || !parallel && !(k1 && numbered(code, "P", 157, 177)));
+        // On the shared map those from the surface station of Seoul have the inner
+        // pair as far as Suwon.
+        let limited = seoul_express && numbered(code, "P", 142, 155) && super::map::on(key);
+        let inner = fast && key != "Kd" && (gyeongin || limited || !parallel && !(k1 && numbered(code, "P", 157, 177)));
         // Three roads at two platforms. A middle road between two islands
         // turns trains back. At Gangdong the trains from Hanam and Macheon use
         // the two faces of one island, trains to Jangam the near face at
@@ -628,6 +631,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Hoegi: Line 1 has an island of its own, west of the Gyeongui–Jungang one.
         if k1 && name == "회기" {
             siding = None;
+        }
+        // The Gyeongbu mains pass Namyeong away from its island.
+        if seoul_express && name == "남영" && super::map::on(key) {
+            siding = Some("bypass");
         }
         let jungnang = code == "K119";
         if jungnang {
