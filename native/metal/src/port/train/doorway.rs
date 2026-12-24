@@ -25,8 +25,35 @@ pub fn light(code: &str) -> Option<Light> {
         // The lights of doors and sides are level: 61a-8ui03.jpg, 61a-8gp03.jpg.
         "Kl" => Light { w: 0.53, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0. },
         "Km" => Light { w: 0.49, h: LOW_LIGHT, y: 1.277, r: 0.12, frame: 0.011 },
+        // Square side view of a 2022 delivery, door 248 pixels wide and 318 high.
+        "Ke" => Light { w: 0.37, h: 0.8, y: 1.225, r: 0.12, frame: 0.012 },
+        // 61a-40203.jpg. The leaves hang outside and show no metal frame.
+        "Kb" => Light { w: 0.375, h: 0.785, y: 1.355, r: 0.12, frame: 0. },
+        // One light in a single leaf, a third of its width. `LIP` goes around it.
+        "Ko" => Light { w: 0.43, h: 0.71, y: 1.12, r: 0.1, frame: 0. },
         _ => return None,
     })
+}
+/// Width of the black rubber around the light of a GTX-A door.
+pub const LIP: f64 = 0.034;
+/// Whether the side above the door is plain, without a guide rail.
+pub fn plain_head(code: &str) -> bool {
+    light(code).is_some() && code != "Kb"
+}
+/// Whether one plate runs along the sill, instead of a step below it.
+pub fn single_plate(code: &str) -> bool {
+    plain_head(code) && code != "Ko"
+}
+/// Centre and height of the lights in the side of Incheon Line 2, level with those in
+/// its doors.
+pub const HIGH_LIGHT: [f64; 2] = [1.35, 0.76];
+/// Centre above the floor and height of the side windows that keep a line of their own.
+pub fn side_light(code: &str) -> Option<[f64; 2]> {
+    match code {
+        "Kl" | "Km" => Some([1.277, LOW_LIGHT]),
+        "Kb" => Some(HIGH_LIGHT),
+        _ => None,
+    }
 }
 /// Height of every light of the Ui-Sinseol and Gimpo cars, 0.65 to 0.74 m in photographs.
 pub const LOW_LIGHT: f64 = 0.7;
@@ -42,8 +69,8 @@ pub fn plug(code: &str) -> bool {
     matches!(code, "Kg" | "Kk" | "Kl" | "Km" | "KeX")
 }
 
-/// Radius of the upper and lower corners of the hole in the side. The AREX local, GTX
-/// and Incheon Line 2 doors and the light rail cars are not measured yet.
+/// Radius of the upper and lower corners of the hole in the side. Those of Incheon Line 2
+/// are square. The AREX local cars and the other light rail cars do not show theirs.
 fn corners(code: &str) -> Option<[f64; 2]> {
     Some(match code {
         "K1" | "Kc" | "Kd" | "Kf" | "Kh" | "Ki" => [0.085, 0.07],
@@ -52,6 +79,8 @@ fn corners(code: &str) -> Option<[f64; 2]> {
         // Square doors. Only the seam is needed, the radius is a guess.
         "KeX" => [0.02, 0.],
         "Kl" | "Km" => [0.05, 0.],
+        // All corners are round, also above the sill: 23 of 507 pixels.
+        "Ko" => [0.085, 0.085],
         _ => return None,
     })
 }
@@ -106,7 +135,7 @@ pub fn doorway(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, dh: f64, finish: Fi
         }
         ring(CHROME, rgb(0xd3d8da), [0., -0.011], [0.006, -0.008]);
         ring(CHROME, rgb(0xd3d8da), [0.006, -0.008], [0.004, 0.]);
-        if plug(&f.code) {
+        if plug(&f.code) || f.code == "Ko" {
             ring(RUBBER, rgb(0x1b2023), [0.004, 0.], [-0.06, 0.]);
         } else {
             ring(TRIM, rgb(0x70777a), [0.004, 0.], [-0.01, 0.002]);

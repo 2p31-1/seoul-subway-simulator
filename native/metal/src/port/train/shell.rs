@@ -404,9 +404,11 @@ let travel = if z > 0. { -1. } else { 1. };
 m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
 let outer = o - side * 0.003;
 let inner = o - side * 0.048;
-panel(m, &Bay { z0: z - D / 2. + 0.004, z1: z + D / 2. - 0.004, bottom: b + 0.012, top: top - 0.006, wy: b + 1.247, ww: 0.799, wh: 0.856, radius: 0.142, outer, inner, skin: PAINT, color: rgb(0xececee), inside: rgb(0xe4e2db), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: None });
+let light = doorway::light("Ko").unwrap();
+panel(m, &Bay { z0: z - D / 2. + 0.004, z1: z + D / 2. - 0.004, bottom: b + 0.012, top: top - 0.006, wy: b + light.y, ww: light.w - 2. * doorway::LIP + 0.014, wh: light.h - 2. * doorway::LIP + 0.014, radius: light.r - doorway::LIP + 0.007, outer, inner, skin: PAINT, color: rgb(0xececee), inside: rgb(0xe4e2db), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: Some(light.frame) });
+m.ring(RUBBER, rgb(0x15181c), &side_at(outer + side * 0.004), z, b + light.y, light.w, light.h, light.r, doorway::LIP);
 for x in [outer + side * 0.002, inner - side * 0.002] {
-m.sheet(PAINT, rgb(0xce3087), &side_at(x), z - D / 2. + 0.004, top - 0.125, z + D / 2. - 0.004, top - 0.012, None);
+m.sheet(PAINT, rgb(0xce3087), &side_at(x), z - D / 2. + 0.004, top - 0.137, z + D / 2. - 0.004, top - 0.006, None);
 }
 for u in SIDES {
 m.box_(RUBBER, rgb(0x242429), [o - side * 0.025, b + dh / 2., z + u * (D / 2. - 0.009)], [0.045, dh - 0.024, 0.016]);
@@ -485,7 +487,7 @@ m.sticker(GLASS_NOTE, PLACARD.doornote, &side_at(glass - side * 0.0007), center,
 m.sticker(GLASS_NOTE, PLACARD.doornote, &side_at(glass + side * 0.0007), center, wy + 0.125, -side * 0.118, 0.151);
 }
 }
-if light.is_some() && m.detailed && !plug {
+if doorway::single_plate(&f.code) && m.detailed && !plug {
 doorway::pulls(m, f, outer, z, d);
 }
 if f.code == "Kn" {
@@ -592,7 +594,7 @@ m.box_(RUBBER, rgb(0x1c2426), [i - side * 0.008, top - 0.012, z], [0.016, 0.017,
 m.box_(RAIL, rgb(0xc5cdce), [i - side * 0.017, top - 0.032, z], [0.012, 0.014, D + 0.064]);
 m.box_(RAIL, rgb(0xa1a6a3), [o + side * 0.008, b - 0.012, z], [0.091, 0.025, D + 0.046]);
 // KORAIL's stock has a single plate, with the door's paint going on below it.
-if doorway::light(&f.code).is_none() {
+if !doorway::single_plate(&f.code) {
 m.box_(RUBBER, rgb(0x191d21), [o + side * 0.023, b - 0.072, z], [0.036, 0.081, D + 0.057]);
 m.box_(ALLOY, rgb(0xbcc0c2), [o + side * 0.042, b - 0.109, z], [0.044, 0.022, D + 0.103]);
 }
@@ -631,7 +633,7 @@ if plan.is_none() || index == 0. || index == f.doors.len() as f64 - 1. {
 m.sticker(STICKER, PLACARD.door_label, &metal, z + D / 2. + 0.201, b + 1.612, side * 0.174, 0.113);
 m.ring(RAIL, rgb(0xaeb4b1), &metal, z + D / 2. + 0.201, b + 1.612, 0.185, 0.125, 0.003, 0.005);
 }
-if doorway::light(&f.code).is_none() {
+if !doorway::plain_head(&f.code) {
 m.box_(RAIL, rgb(0xc2c7c5), [o + side * 0.014, top + 0.091, z], [0.034, 0.029, D + 0.108]);
 m.box_(TRIM, rgb(0x444d52), [o + side * 0.016, top + 0.073, z], [0.027, 0.01, D + 0.106]);
 }
@@ -682,8 +684,9 @@ let o = side * half;
 let i = side * (half - 0.115);
 let CrewWindow { size, dc, left, right, fixed_width, single, z, .. } = crew_window(f, CrewLimits { front, cab_back });
 if single {
+let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: if doorway::low_lights(&f.code) { doorway::LOW_LIGHT } else { 0.916 }, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
+panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + level, ww: if long { kl::LIGHT } else { z1 - z0 - 0.66 }, wh: tall, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: Some(z), frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -836,10 +839,11 @@ let twin = matches!(&*f.code, "Kl" | "Km" | "Kp");
 let blank = twin && j == f.doors.len() as f64;
 let width = if blank { 0. } else { js::max(0., js::min(len - D - 0.106, if end { 1.19 } else { bay_width(&*f.code).unwrap_or(2.34) })) };
 let blue_window = f.code == "Kn";
-let wy = b + 1.277;
+let [level, tall] = doorway::side_light(&f.code).unwrap_or([1.277, 0.916]);
+let wy = b + level;
 let porthole = f.code == "M" && end && width > 0.74;
 let radius = if porthole { 0.359 } else if f.code == "K5" || airport { 0.112 } else if matches!(f.code.as_bytes(), [b'K', b'3' | b'4']) { 0.105 } else { 0.054 };
-let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else if doorway::low_lights(&f.code) { doorway::LOW_LIGHT } else { 0.916 }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
+let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else { tall }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
 if f.code == "K1" && f.number == "5111" {
 bay.single_pane = Some(false);
 }

@@ -1,4 +1,5 @@
 //! src/train/crew-window.ts
+use super::doorway::side_light;
 use super::dx_front::DESK_X;
 use super::fleet::TrainSpec;
 use super::light_fronts::desk;
@@ -83,6 +84,6 @@ pub fn crew_window(f: &TrainSpec, limits: CrewLimits) -> CrewWindow {
     } else {
         (left + right) / 2.
     };
-    let y = f.floor + if single { 1.277 } else if fixed { 1.302 } else { 1.238 };
+    let y = f.floor + if let Some([level, _]) = side_light(code) { level } else if single { 1.277 } else if fixed { 1.302 } else { 1.238 };
     CrewWindow { size, dc, left, right, fixed_width, single, z, y }
 }

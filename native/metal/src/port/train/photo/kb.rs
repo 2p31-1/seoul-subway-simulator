@@ -1,6 +1,7 @@
 //! src/train/photo/Kb.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{HIGH_LIGHT, coat, light};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::photo::ka::incheon;
@@ -148,11 +149,24 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let b = f.floor;
     let at_front = js::abs(z0 + f.length / 2. - 0.48) < 0.001;
     let end = if at_front { js::min(z1, z0 + 0.93) } else { z0 };
-    let top = 0.757;
-    let sill = if js::abs(x) < f.width / 2. - 0.01 { 0.776 } else { 0.819 };
-    for [c, a, t] in [[rgb(0xffffff), 0.506, 0.572], [ORANGE, 0.572, top], [MASK, top, sill]] {
+    // 61a-40203.jpg: the belt lies close below the windows.
+    let top = 0.935;
+    let light = light("Kb").unwrap();
+    let door = f.doors.iter().copied().find(|d| z0 > d - f.door_width / 2. && z1 < d + f.door_width / 2.);
+    if let Some(door) = door {
+        // The leaves are black around the lights and a darker grey than the side below.
+        let mid = (z0 + z1) / 2.;
+        let hole = door + js::sign(mid - door) * f.door_width / 4.;
+        coat(m, MASK, &p, [z0, z1], [b + top, b + 1.857], hole, b, &light);
+        m.sheet(PAINT, rgb(0x8d9096), &p, z0, b + 0.015, z1, b + 0.678, None);
+    }
+    let sill = if door.is_some() { top } else { HIGH_LIGHT[0] - HIGH_LIGHT[1] / 2. + 0.002 };
+    for [c, a, t] in [[rgb(0xffffff), 0.678, 0.746], [ORANGE, 0.746, top], [MASK, top, sill]] {
+        if t <= a {
+            continue;
+        }
         let height = |z: f64, y: f64| {
-            let u = clamp((z - z0 - 0.139 * (top - y) / (top - 0.506)) / 0.72, 0., 1.);
+            let u = clamp((z - z0 - 0.139 * (top - y) / (top - 0.678)) / 0.72, 0., 1.);
             b + mix(-0.225, y, 1. - js::pow(1. - u, 3.))
         };
         if at_front {
