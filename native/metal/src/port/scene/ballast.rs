@@ -158,8 +158,9 @@ pub fn line_one_sleeper(b: &Batch, d: f64, x: f64, extra: f64, g: f64) {
         0.,
         if flip { -roll } else { roll },
     );
-    for side in [-1., 1.] {
-        let centre = side * g;
+    // The bearer also carries the rails of the road that branches off.
+    let second = (!WEB_LOOK && extra.abs() > 0.3).then_some(extra);
+    for centre in std::iter::once(0.).chain(second).flat_map(|road| [road - g, road + g]) {
         let (u, v) = (x + centre * cos + 0.155 * sin, centre * sin - 0.155 * cos);
         b.box_r(Mat::RUBBER, d, u, v, 0.169, 0.012, 0.193, 0x382e26, 0., 0., roll);
     }
@@ -560,7 +561,8 @@ impl Road {
         self.chips.push(part);
     }
     fn fasten(&mut self, f: &Fastening, position: f64) {
-        if self.taken(position) {
+        let shared = self.taken(position);
+        if shared && WEB_LOOK {
             return;
         }
         for (k, [mut seat, mut clip]) in f.parts.into_iter().enumerate() {
@@ -568,6 +570,10 @@ impl Road {
             let Spot { sign, sin, cos, .. } = f.spot;
             let at = f.spot.seen(self.layer.center, position + centre * cos, centre * sign * sin);
             (seat.columns[3], clip.columns[3]) = (at, at);
+            // Beside the player's road only the rails it does not have.
+            if shared && ((position + centre).abs() - self.rail).abs() < 0.3 {
+                continue;
+            }
             let [seat_reach, clip_reach] = &f.reach[k % 2];
             clip_reach.cover(&mut self.spheres[1], &at);
             seat_reach.cover(&mut self.spheres[2], &at);

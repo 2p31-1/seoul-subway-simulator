@@ -72,6 +72,21 @@ pub fn source(name: &str, source: Source) -> Source {
             .into(),
             ..source
         },
+        // 녹은 레일이 앉는 자리마다 좁게 진다(경춘선 xd6NO3G6Lh8의 1374, 1392, 1551초, 경강선 y1SC3C0GhiI의
+        // 2400초). 분기기의 침목은 두 선로에 걸쳐 길다. 길어진 만큼 자리를 벌려 레일 넷에 맞춘다.
+        "weathered-sleeper" => {
+            let vertex = swap(&source.vertex, "vTie.x*=length(instanceMatrix[0].xyz);", "vTie.x*=length(instanceMatrix[0].xyz);vTieSpread=max(length(instanceMatrix[0].xyz)-2.47,0.)*.5;");
+            let vertex = swap(&vertex, "vTiePatch=vec3(0.);", "vTiePatch=vec3(0.);vTieSpread=0.;");
+            let text = swap(
+                &source.fragment,
+                "float distanceToSeat=abs(abs(vTie.x)-.751);",
+                "float distanceToSeat=min(abs(abs(vTie.x)-.751-vTieSpread),abs(abs(vTie.x)-abs(.751-vTieSpread)));",
+            );
+            let text = swap(&text, "distanceToSeat+.21*(pore-.2)+.46*(dust-.2)", "distanceToSeat+.10*(pore-.2)+.20*(dust-.2)");
+            let text = swap(&text, "smoothstep(.08,.47,bleed)", "smoothstep(.07,.27,bleed)");
+            let text = swap(&text, "smoothstep(.04,.38,abs(vTie.x)+", "smoothstep(.04,.38,abs(abs(vTie.x)-vTieSpread)+");
+            Source { vertex: format!("varying float vTieSpread;\n{vertex}").into(), fragment: format!("varying float vTieSpread;\n{text}").into(), ..source }
+        }
         "seoul-canopy" => Source { fragment: super::season::canopy(&source.fragment).into(), ..source },
         "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
@@ -245,5 +260,26 @@ mod tests {
     fn green_ground_is_not_paved() {
         let ground = patched("MeshStandardMaterial", "seoul-terrain").unwrap();
         assert!(ground.fragment.contains("urban*=1.-verge;"));
+    }
+
+    #[test]
+    fn rust_follows_every_rail_and_translates() {
+        use crate::{program::{Lights, Params}, translate};
+        for (kind, name, seen) in [("MeshStandardMaterial", "weathered-sleeper", "vTieSpread"), ("MeshBasicMaterial", "floor-mirror-v2", "vMirrorSize")] {
+            let lit = kind == "MeshStandardMaterial";
+            let p = Params {
+                kind: kind.into(),
+                instancing: true,
+                instance_color: true,
+                normals: true,
+                fog: lit,
+                opaque: lit,
+                lights: if lit { Lights { hemisphere: 1, ..Lights::default() } } else { Lights::default() },
+                ..Params::default()
+            };
+            let source = patched(kind, name).unwrap();
+            assert!(source.vertex.contains(seen) && source.fragment.contains(seen), "{name}");
+            translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
     }
 }
