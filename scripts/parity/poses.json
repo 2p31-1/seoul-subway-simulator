@@ -1,5 +1,5 @@
 {
-"defaults":{"dir":1,"offset":0,"view":"cab","yaw":0,"pitch":0,"time":"12:00","date":"2026-03-20","weather":"clear","speed":0,"notch":0,
+"defaults":{"dir":1,"offset":0,"view":"cab","yaw":0,"pitch":0,"time":"12:00","date":"2026-06-10","weather":"clear","speed":0,"notch":0,
   "doors":false,"hud":false,"headlight":true,"foglight":false,"size":[1440,810],"elapsed":3,"tags":[]},
 "poses":[
 {"id":"cab-k3-oksu","route":"K3","station":"옥수","tags":["cab","day","station","core"],"note":"3호선 운전대, 동호대교 앞"},

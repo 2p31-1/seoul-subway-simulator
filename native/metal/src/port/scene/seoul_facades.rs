@@ -20,7 +20,7 @@ use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarde
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model};
 use crate::texture::Texture;
 use std::sync::{Arc, LazyLock};
@@ -248,7 +248,11 @@ pub fn potted(b: &Batch, at: Vector3, height: f64, rng: &Random, width: f64) {
         return;
     }
     let shape = (rng.next() * 3.).floor() as usize;
-    let shade = FOLIAGE_COLORS[(rng.next() * 5.).floor() as usize];
+    // Indoors the leaves stay on all year: only the evergreen tones.
+    let shade = match (rng.next() * 5.).floor() as usize {
+        n if WEB_LOOK => FOLIAGE_COLORS[n],
+        n => FOLIAGE_COLORS[if n % 2 == 0 { 2 } else { 4 }],
+    };
     let shade = tint(shade, 1.5 + rng.next() * 0.7);
     let mut matrix = Matrix4::new();
     matrix.make_rotation_y(rng.next() * PI);
