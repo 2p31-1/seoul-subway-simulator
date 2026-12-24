@@ -108,6 +108,7 @@ fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
         };
         test(&format!("D2-{kind:?}"), limit, &|b, p, y, s, l| litter(b, p, y, s, l, kind));
     }
+    street_sites::samples(&mut test);
     for cover in [PoleCover::Studded, PoleCover::Hazard] {
         test(&format!("E1-{cover:?}"), 1500, &|b, p, y, s, l| {
             pole_cover(b, p, y, s, l, 0.34, cover)
