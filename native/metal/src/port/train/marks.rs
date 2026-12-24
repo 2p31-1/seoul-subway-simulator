@@ -1,4 +1,4 @@
 //! 차체에 그리는 운영 회사와 상품의 표시. 도장, 차호, 호차, 행선 표시는 여기에 들지 않는다.
 
 /// 거짓이면 표시를 그리지 않고 도장만 남긴다.
-pub const OPERATOR_MARKS: bool = true;
+pub const OPERATOR_MARKS: bool = false;

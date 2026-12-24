@@ -85,7 +85,7 @@
     }
     paint=mix(paint,INKED,lines*.85);
     // 앞쪽의 벌레 자국, 아래로 갈수록 짙은 먼지
-    grime=.10+.55*smoothstep(1.7,.35,y)*(.45+.55*fine)+.34*smoothstep(3.4,4.1,y)*(.5+.5*fine);
+    grime=.10+.72*smoothstep(1.9,.40,y)*(.45+.55*fine)+.34*smoothstep(3.4,4.1,y)*(.5+.5*fine);
     grime+=.25*smoothstep(1.9,.2,d)*step(.975,speck(floor(place.xy*vec2(140.))))*step(1.,y)*(1.-smoothstep(.2,.9,fwidth(y)*140.));
     rough=mix(mix(.24,.55,grime),.95,vented);metal=.05;
   }else if(part>10.5&&part<15.5){
@@ -155,7 +155,7 @@
     }
     paint=mix(paint,INKED,lines*.85);
     float leak=smoothstep(.55,.95,cloud(vec2(z*13.,y*.5)))*smoothstep(3.3,2.6,y);
-    grime=.07+.62*smoothstep(1.40,.35,y)*(.35+.65*fine)+.07*leak+.62*smoothstep(3.38,3.47,y)*(.45+.55*fine);
+    grime=.08+.80*smoothstep(1.75,.40,y)*(.35+.65*fine)+.07*leak+.62*smoothstep(3.38,3.47,y)*(.45+.55*fine);
     grime+=.25*smoothstep(1.4,.0,stop-abs(z))*smoothstep(1.6,.8,y);
     rough=mix(.25,.6,grime);metal=.05;
   }else if(part>19.5&&part<22.5){

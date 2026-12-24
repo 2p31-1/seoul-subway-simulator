@@ -284,9 +284,16 @@ fn lamps(m: &CoachMesh) {
     }
 }
 fn blinds(m: &CoachMesh) {
-    // 말아 올린 햇빛 가리개. 눈높이(3.22 m)보다 위에 둔다.
+    // 창마다 위쪽 말이에 감아 올린 햇빛 가리개와 당김 고리. 눈높이(3.22 m)보다 위에 둔다.
+    let cloth = rgb(0xa9a598);
     for s in SIDES {
-        m.quad(indoor(0.30), rgb(0xa9a598), front(s * 0.07, 3.43, -0.07), front(s * 0.80, 3.38, -0.07), front(s * 0.82, 3.31, -0.07), front(s * 0.07, 3.355, -0.07), None, None, None);
+        let (a, b) = (front(s * 0.08, 3.415, -0.08), front(s * 0.80, 3.365, -0.08));
+        m.rod(indoor(0.24), cloth, a, b, 0.020, 12., 0.020, true);
+        let (c, d) = (front(s * 0.08, 3.355, -0.07), front(s * 0.80, 3.315, -0.07));
+        m.quad(indoor(0.30), cloth, a, b, d, c, None, None, None);
+        m.rod(indoor(0.18), DARK, c, d, 0.006, 6., 0.006, true);
+        let ring = front(s * 0.42, 3.31, -0.07);
+        m.tube(STEEL, SILVER, &(0..10).map(|k| js::PI * k as f64 / 5.).map(|t| [ring[0] + 0.012 * js::cos(t), ring[1] + 0.012 * js::sin(t), ring[2]]).collect::<Vec<_>>(), 0.002, 5., true);
     }
 }
 fn roof_gear(m: &CoachMesh) {
