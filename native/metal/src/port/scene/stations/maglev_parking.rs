@@ -22,7 +22,7 @@ const GRASS: u32 = 0x7c8262;
 
 fn finishes(s: &Shed) {
     let kit = &s.b.kit;
-    if kit.has(TOPS) {
+    if kit.has(SIDES) {
         return;
     }
     // Eight cars seen from above, nose to tail across the strip.
