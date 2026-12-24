@@ -9,6 +9,7 @@ use super::network::{Database, Label, Legs, XY, departure_of};
 use crate::course::{Course, MARGIN, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
+use crate::scene::turnout::lone_road;
 use crate::scene::way::{gap_at, far_siding_at, siding_at};
 use std::sync::Arc;
 
@@ -168,10 +169,15 @@ pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
 /// 옆 선로를 달리는 열차에게는 줄기의 선로가 대피선 자리에 있다.
 pub fn trunk_siding(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {
     let Some((on, w)) = on(c, d) else { return own() };
-    let siding = if on.roads(d)[0] == 0. {
-        siding_at(&on.course, on.at(d)) * on.turn(c, d)
-    } else {
+    let [x, up] = on.roads(d);
+    let (trunk, at) = (&on.course, on.at(d));
+    let siding = if x != 0. {
         on.across(c, d, |_| 0.)
+    } else if on.row.between() || lone_road(trunk.nearest(at)) != Some(2) || js::abs(up - gap_at(trunk, at)) < 1e-6 {
+        siding_at(trunk, at) * on.turn(c, d)
+    } else {
+        // 돌아오는 열차가 줄기의 셋째 선로에 서면, 이 열차에게는 줄기의 상행 선로가 셋째다.
+        (up - gap_at(trunk, at)) * on.turn(c, d)
     };
     if w == 1. { siding } else { mix(own(), siding, w) }
 }

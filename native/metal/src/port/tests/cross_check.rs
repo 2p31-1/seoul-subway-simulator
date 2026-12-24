@@ -23,7 +23,7 @@ use seoul_port::seoul::seongsu::seongsu_cell;
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const TOLERANCE: f64 = 0.05;
 struct Ride {
@@ -35,11 +35,13 @@ struct Ride {
 
 /// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
 fn rides(only: Option<&[&str]>) -> Vec<Ride> {
+    // 성수의 네 선로는 처음 볼 때 노선망에서 읽으므로, 노선망을 끝까지 들고 있는다.
+    static NETWORK: OnceLock<Arc<Database>> = OnceLock::new();
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/");
     let read = |name: &str| std::fs::read(format!("{root}{name}")).unwrap();
-    let db = Database::read(&read("seoul.json")).unwrap();
+    let db = NETWORK.get_or_init(|| Database::read(&read("seoul.json")).unwrap());
     let mut out = vec![];
-    for line in &seoul_network(&db) {
+    for line in &seoul_network(db) {
         let key = line.code.as_str();
         if only.is_some_and(|only| !only.contains(&key)) {
             continue;
@@ -47,7 +49,7 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
         let shift = usize::from(key == "K9X");
         for dir in [1., -1.] {
             let mut make = |kind: &str, from: usize, booking: Option<&Booking>| {
-                let (plan, tracks) = departure(&db, key, from, dir, booking, None);
+                let (plan, tracks) = departure(db, key, from, dir, booking, None);
                 let way = if dir > 0. { "하행" } else { "상행" };
                 out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Arc::new(Course::new(&plan.line, dir, &tracks)) });
             };
