@@ -4,6 +4,7 @@ use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use super::super::seoul_facades::SeoulBlock;
 use super::arex_town::arex_block;
+use super::line2_town::{line2_block, line2_size};
 use super::line34_town::line34_block;
 use super::line56_town::line56_block;
 use super::maglev_town::maglev_block;
@@ -16,12 +17,15 @@ fn lookup(row: &SeoulBlock) -> Option<Block> {
     {
         return Some(block);
     }
-    if row.x < -27000. { maglev_block(row.x, row.z).or_else(|| arex_block(row.x, row.z)) } else { line34_block(row.x, row.z) }
+    if row.x < -27000. { maglev_block(row.x, row.z).or_else(|| arex_block(row.x, row.z)) } else { line34_block(row.x, row.z).or_else(|| line2_block(row.x, row.z)) }
 }
 /// Corrects the height that the far view and the roof queries use.
 pub fn named_row(row: &mut SeoulBlock) {
     if let Some(block) = lookup(row) {
         row.h = block.height;
+        if let Some([w, l]) = line2_size(row.x, row.z) {
+            (row.w, row.l) = (w, l);
+        }
     }
 }
 /// Draws a named building and reports whether the common one is replaced.

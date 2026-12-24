@@ -1,5 +1,6 @@
 //! src/scene/stations/line2-elevated.ts
 use super::line2_finish::*;
+use super::line2_houses::{roof_skin, street_side};
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -31,7 +32,7 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
         let eave = f + (if look.pane.is_some() { 3.86 } else { 4.2 });
         let y = |u: f64| eave + (RIDGE - eave) * u / radius;
         outer_wall(b, look, a, z, &x, f, eave, bays, pitch, s);
-        roof(b, look, a, z, &x, &y, radius, bays, pitch);
+        roof(b, look, roof_skin(st), a, z, &x, &y, radius, bays, pitch);
         for i in js::range_to(0., bays) {
             let d = a + i * pitch;
             // Beside the stairwell the posts move to the passenger side of it.
@@ -76,6 +77,7 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             }
         }
         lower(b, st, &x, axis);
+        street_side(b, st, &x, f, look.sill, look.head, radius, s);
     }
     // Longitudinal bearers for the registration hangers of both roads.
     for q in [0., gap] {
@@ -209,8 +211,7 @@ fn outer_wall(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64
 }
 
 #[allow(clippy::too_many_arguments)]
-fn roof(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64, y: &dyn Fn(f64) -> f64, radius: f64, bays: f64, pitch: f64) {
-    let skin = 0x8b9393;
+fn roof(b: &Batch, look: &Elevated, skin: u32, a: f64, z: f64, x: &dyn Fn(f64) -> f64, y: &dyn Fn(f64) -> f64, radius: f64, bays: f64, pitch: f64) {
     let edge = radius - look.slit;
     let slab = |from: f64, to: f64, p: f64, q: f64| {
         b.sweep(Mat::BASE, p, q, &[P(x(from), y(from) + 0.05), P(x(to), y(to) + 0.05)], skin, 1., 3.2);
