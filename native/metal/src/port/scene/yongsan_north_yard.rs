@@ -4,13 +4,14 @@ use crate::geom::Color;
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
-use crate::scene::ballast::ballast;
+use crate::scene::ballast::{TrackBeds, ballast, line_one_sleeper};
 use crate::scene::buffer_stop_model::stop;
+use crate::scene::catenary::aerial;
 use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
 use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
-use crate::scene::way::{gap_at, north_yard_portals};
+use crate::scene::way::{gap_at, interval, north_yard_portals, running_rail};
 use crate::seoul::map::l1::{along_table, reference};
 use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
@@ -393,6 +394,26 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         let left = at(if c.dir > 0. { u } else { v });
         let right = at(if c.dir > 0. { v } else { u });
         let axis = |d: f64| tracks.x(c, r, (d - h.yongsan) * c.dir) * c.dir;
+        // Near a set of points the sleepers belong to the other road.
+        let joins = |s: f64| r.from != START && s < r.from + 15. && !matches!(r.route, Route::Bay { .. }) || r.to != END && s > r.to - 18.;
+        if matches!(r.route, Route::Bay { .. }) && r.from >= lo && r.from < hi {
+            stop(b, at(r.from), axis(at(r.from)), -c.dir);
+        }
+        // On the shared map the roads look like those beside the platforms (way.rs).
+        if shared {
+            TrackBeds::new(b, left, right, 1., &axis).lay(&axis, |x| *x);
+            for q in [-0.751, 0.751] {
+                running_rail(b, left, right, q, &axis, true, true);
+            }
+            let mut sleeper = |d: f64, _: f64| {
+                if !joins((d - h.yongsan) * c.dir) {
+                    line_one_sleeper(b, d, axis(d), 0., 0.751);
+                }
+            };
+            interval(left, right, 0.625, &mut sleeper, 0.);
+            aerial(b, left, right, &axis);
+            continue;
+        }
         b.sweep_with(
             Mat::STONE,
             left,
@@ -437,9 +458,6 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(&axis), ..Default::default() },
             );
         }
-        if matches!(r.route, Route::Bay { .. }) && r.from >= lo && r.from < hi {
-            stop(b, at(r.from), axis(at(r.from)), -c.dir);
-        }
         for i in js::upto(js::ceil(u / 0.69), f64::INFINITY, 1.).take_while(|&i| i * 0.69 < v) {
             let s = i * 0.69;
             let d = at(s);
@@ -447,7 +465,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
             if i % 7. == 0. {
                 b.box_(Mat::BASE, d, x, c.line.train.wire + 0.46, 0.027, 0.93, 0.027, 0x51463e);
             }
-            if r.from != START && s < r.from + 15. && !matches!(r.route, Route::Bay { .. }) || r.to != END && s > r.to - 18. {
+            if joins(s) {
                 continue;
             }
             b.box_(Mat::BASE, d, x, -0.212, 2.4, 0.124, 0.243, 0x968b79);

@@ -461,7 +461,7 @@ fn number(text: &str) -> f64 {
     text.parse().unwrap_or(f64::NAN)
 }
 /// Calls `visit(d, i)` at `i * step + off` for every mark in `a..b`.
-fn interval(a: f64, b: f64, step: f64, visit: &mut dyn FnMut(f64, f64), off: f64) {
+pub fn interval(a: f64, b: f64, step: f64, visit: &mut dyn FnMut(f64, f64), off: f64) {
     let mut i = ((a - off) / step).ceil();
     while i * step + off < b - 1e-5 {
         visit(i * step + off, i);
