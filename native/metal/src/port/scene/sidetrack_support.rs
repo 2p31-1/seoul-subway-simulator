@@ -144,7 +144,7 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         // Line 4 shares the Ansan line's embankments south of Geumjeong.
         || c.line.code == "K4" && z > 21000.
         // The leads of the depot at Jangam meet Line 7 on its own bank, 2 m above the field.
-        || c.line.code == "K7" && crate::seoul::map::on("K7");
+        || c.line.code == "K7" && c.line.shared;
     let mut point = |nodes: &mut Vec<Node>, x: f64, z: f64| -> usize {
         *known.entry(key(x, z)).or_insert_with(|| {
             let level = ground.ground(x, z);
