@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 pub struct Prefs {
     pub muted: bool,
     pub volume: f32,
+    /// How hard it rains or snows, 0 to 100.
+    pub fall: f32,
+    /// Trains ahead and behind with their signals.
+    pub trains: bool,
+    /// Orders by radio, and how loud.
+    pub radio: bool,
+    pub radio_volume: f32,
     /// auto, high or low
     pub quality: String,
     /// real, day, dusk or night
@@ -38,6 +45,10 @@ impl Default for Prefs {
         Self {
             muted: false,
             volume: 0.74,
+            fall: 40.,
+            trains: true,
+            radio: true,
+            radio_volume: 0.7,
             quality: "auto".into(),
             light: "real".into(),
             assist: false,
@@ -78,6 +89,7 @@ impl Prefs {
         if !valid_time(&p.time) {
             p.time.clear();
         }
+        p.fall = if p.fall.is_finite() { p.fall.clamp(0., 100.) } else { 40. };
         if !WEATHERS.contains(&&*p.weather) {
             p.weather = "clear".into();
         }

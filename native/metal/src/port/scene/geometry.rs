@@ -1,4 +1,5 @@
 //! src/scene/geometry.ts
+use super::platform_access::Face;
 use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
@@ -76,6 +77,20 @@ pub fn coord(p: &Frame, x: f64, y: f64) -> Vector3 {
     v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
 }
 
+/// A light fitting seen from below: its middle, its underside and its outline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    pub d: f64,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub l: f64,
+}
+/// Dark casings share the unlit finish of the lamps.
+fn luminous(key: Mat, c: Color) -> bool {
+    (key == Mat::LAMP || key == Mat::STRIP) && c.r + c.g + c.b > 1.5
+}
+
 /// Instances of one shape in one material.
 struct Collection {
     shape: Arc<Geometry>,
@@ -125,6 +140,9 @@ pub struct Batch {
     /// Where the batch sees the line turned by half a circle, and the lateral
     /// place of the axis there. See `Hall::turn`.
     turn: Option<[f64; 2]>,
+    /// The face where the train stops, for a station on the reference course
+    /// seen from the lane beside it.
+    pub far: Option<Face>,
     /// Distances along an axis of the map instead of the line. Sides then keep
     /// their sign, whichever way the train runs.
     axis: Cell<Option<fn(f64) -> Frame>>,
@@ -140,6 +158,8 @@ pub struct Batch {
     model: RefCell<Model>,
     /// Upright boxes placed by `box_`, when a station asks for them.
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
+    /// Lights placed so far, where a floor is going to mirror them.
+    pub lamps: RefCell<Option<Vec<Lamp>>>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
     _building: crate::material::Building,
@@ -167,6 +187,7 @@ impl Batch {
             kit: kit.clone(),
             name,
             turn: None,
+            far: None,
             axis: Cell::default(),
             frame: Cell::new((f64::NAN, Frame::default())),
             lift: Cell::default(),
@@ -176,6 +197,7 @@ impl Batch {
             signs: RefCell::default(),
             model: RefCell::default(),
             boxes: RefCell::default(),
+            lamps: RefCell::default(),
             streets: None,
             _building: kit.build(),
         }
@@ -251,15 +273,34 @@ impl Batch {
     }
     /// d = distance along track, x = right, y = railhead height.
     pub fn place<'a>(
-        &self, shape: &Arc<Geometry>, material: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
+        &self,
+        shape: &Arc<Geometry>,
+        material: Mat,
+        d: f64,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        length: f64,
         color: impl Into<Shade<'a>>,
     ) {
         self.place_r(shape, material, d, x, y, w, h, length, color, 0., 0., 0.);
     }
     /// `place` with the angles `ry, rx, rz`.
     pub fn place_r<'a>(
-        &self, shape: &Arc<Geometry>, material: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, length: f64,
-        color: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
+        &self,
+        shape: &Arc<Geometry>,
+        material: Mat,
+        d: f64,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        length: f64,
+        color: impl Into<Shade<'a>>,
+        ry: f64,
+        rx: f64,
+        rz: f64,
     ) {
         let p = self.frame(d);
         let side = self.layout_sign(d);
@@ -295,30 +336,51 @@ impl Batch {
         self.box_r(key, d, x, y, w, h, l, c, 0., 0., 0.);
     }
     /// `box` with the angles `ry, rx, rz`.
-    pub fn box_r<'a>(
-        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
-    ) {
+    pub fn box_r<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64) {
+        let c = Color::of(c);
         self.place_r(&UNITS.unit_box, key, d, x, y, w, h, l, c, ry, rx, rz);
+        if h < 0.16 && ry == 0. && rx == 0. && rz == 0. {
+            self.light(key, c, Lamp { d, x, y: y - h / 2., w, l });
+        }
         if let Some(list) = &mut *self.boxes.borrow_mut() {
             list.push(BoxCall { key, d, x, y, w, h, l, ry, rx, rz });
         }
     }
+    fn light(&self, key: Mat, c: Color, lamp: Lamp) {
+        if let Some(list) = &mut *self.lamps.borrow_mut()
+            && luminous(key, c)
+        {
+            list.push(lamp);
+        }
+    }
     /// `block` of another shape.
     pub fn solid<'a>(
-        &self, shape: &Arc<Geometry>, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
+        &self,
+        shape: &Arc<Geometry>,
+        key: Mat,
+        x: f64,
+        y: f64,
+        z: f64,
+        w: f64,
+        h: f64,
+        l: f64,
+        c: impl Into<Shade<'a>>,
+        yaw: f64,
     ) {
         // The shared helper object of the web keeps the order of `place`.
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, 0., Order::YXZ));
         self.add(shape, key, Matrix4::new().compose(v3(x, y, z), q, v3(w, h, l)), c);
     }
     /// World coordinates, turned by `yaw` about the vertical.
-    pub fn block<'a>(
-        &self, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64,
-    ) {
+    pub fn block<'a>(&self, key: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>, yaw: f64) {
         self.solid(&UNITS.unit_box, key, x, y, z, w, h, l, c, yaw);
     }
     pub fn pole<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
+        let c = Color::of(c);
         self.place(if r > 0.16 { &UNITS.pillar } else { &UNITS.tube }, key, d, x, y, r * 2., h, r * 2., c);
+        if h < 0.16 {
+            self.light(key, c, Lamp { d, x, y: y - h / 2., w: r * 1.8, l: r * 1.8 });
+        }
     }
     pub fn octagon<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
         self.place(&UNITS.octagon, key, d, x, y, r * 2., h, r * 2., c);
@@ -326,17 +388,13 @@ impl Batch {
     pub fn hoop<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
         self.place(&UNITS.hoop, key, d, x, y, r * 2., h, r * 2., c);
     }
-    pub fn face<'a>(
-        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
-    ) {
+    pub fn face<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64) {
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
     }
     /// Face mounted on an object at `d`, raised along its own normal by `out`.
     /// Offsetting `d` instead sinks the face into its board on the inside of
     /// a curve.
-    pub fn plate<'a>(
-        &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, out: f64, c: impl Into<Shade<'a>>,
-    ) {
+    pub fn plate<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, out: f64, c: impl Into<Shade<'a>>) {
         let p = self.frame(d);
         let side = self.layout_sign(d);
         let (x, turn) = (x * side, p.yaw + yaw * side);
@@ -392,7 +450,15 @@ impl Batch {
         self.sweep_with(key, a, b, points, color, tile, step, Sweep::default());
     }
     pub fn sweep_with<'a>(
-        &self, key: Mat, a: f64, b: f64, points: &[ProfilePoint], color: impl Into<Shade<'a>>, tile: f64, step: f64, o: Sweep,
+        &self,
+        key: Mat,
+        a: f64,
+        b: f64,
+        points: &[ProfilePoint],
+        color: impl Into<Shade<'a>>,
+        tile: f64,
+        step: f64,
+        o: Sweep,
     ) {
         if b <= a + 0.0001 {
             return;
@@ -400,6 +466,17 @@ impl Batch {
         // The order of the meshes follows the first call for a key.
         self.mesh(key, |_| ());
         let rgb = Color::of(color);
+        if self.lamps.borrow().is_some() && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
+            let of = |i: usize| points.iter().map(move |p| p[i]);
+            let (l, r, low) = (js::min_of(of(0)), js::max_of(of(0)), js::min_of(of(1)));
+            if js::max_of(of(1)) - low < 0.16 {
+                self.light(key, rgb, Lamp { d: (a + b) / 2., x: (l + r) / 2., y: low, w: r - l, l: b - a });
+            }
+        }
+        // Far along a line 32-bit coordinates are as coarse as the joints of
+        // tiles, which then fray. Whole repeats are left out of the count.
+        let whole = tile * 40.;
+        let origin = if crate::material::WEB_LOOK || o.uv_origin != 0. { o.uv_origin } else { js::floor(a / whole) * whole };
         let parts = ((b - a) / step).ceil();
         let span = points.len();
         let mut diffs = vec![0.; span];
@@ -421,7 +498,7 @@ impl Batch {
                 let x = (xx * width * cosine + offset) * sign - y * sine;
                 let brightness = k * o.lum.map_or(1., |f| f(d, x, y));
                 let at = [p.x - p.dz * x, p.y + y * cosine + xx * sign * sine, p.z + p.dx * x];
-                let uv = [diffs[j] / tile, (d - o.uv_origin) / tile];
+                let uv = [diffs[j] / tile, (d - origin) / tile];
                 out.push(Vertex::at(at, uv).with_color([rgb.r * brightness, rgb.g * brightness, rgb.b * brightness]));
             }
         }
@@ -575,7 +652,12 @@ mod tests {
             let model = b.finish();
             times.push(start.elapsed().as_secs_f64() * 1000.);
             instances = model.draws.iter().map(|d| d.instances.len()).sum();
-            vertices = model.draws.iter().filter(|d| d.instances.is_empty()).map(|d| if let crate::model::Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 }).sum();
+            vertices = model
+                .draws
+                .iter()
+                .filter(|d| d.instances.is_empty())
+                .map(|d| if let crate::model::Shape::Standard(g) = &d.shape { g.vertices.len() } else { 0 })
+                .sum();
         }
         times.sort_by(f64::total_cmp);
         println!("{instances} instances, {vertices} vertices: median {:.2} ms, worst {:.2} ms", times[30], times[59]);

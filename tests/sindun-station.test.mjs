@@ -4,7 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {cutTop,sindun,sindunStation,walledCut} from '../src/scene/stations/sindun.ts'
+import {cutTop,sindun,sindunHall,sindunRoof,sindunStation,walledCut} from '../src/scene/stations/sindun.ts'
 import {gapAt} from '../src/scene/way.ts'
 import {platformEnd} from '../src/scene/turnout.ts'
 
@@ -16,6 +16,14 @@ for(const dir of [1,-1])test(`Sindundoyechon lies in a walled cutting with its h
   assert.ok(Math.abs(cutTop(0)-(st.ground-rail))<1)
   assert.deepEqual(walledCut(c,st.d),[34,84])
   assert.equal(walledCut(c,st.d+dir*600),undefined)
+  // The canopies stop on both sides of the hall.
+  const from=platformEnd(c,st,-1),to=platformEnd(c,st,1),roofs=sindunRoof(c,st,from,to)
+  assert.equal(roofs[0][0],from);assert.equal(roofs[1][1],to)
+  for(const [a,z] of roofs){
+    assert.ok(z-a>30)
+    for(let d=a+.5;d<z-.5;d++)assert.ok(!sindunHall(c,st,d))
+  }
+  assert.equal(Math.round(roofs[1][0]-roofs[0][1]),30)
   const gap=gapAt(c,st.d),e=st.edge,f=c.line.train.floor-.026
   const aprons=[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
   const b=new Batch(c,{material:()=>({}),has:()=>false,set(){}}),boxes=[],faces=[]

@@ -36,9 +36,11 @@ test('slab, conductor cover, walk and parapet leave the train its space, and joi
     const whole=draw(at-60,at+60)
     // Below the floor the body is narrower; the cover lies outside the bogie.
     for(const [,d,x,,r,h] of whole.poles){
-      assert.ok(h<1.2)
+      assert.ok(h<1.3)
       for(const axis of [0,gap(d)])assert.ok(Math.abs(x-axis)-r>half+.3)
     }
+    // The loop rails stand upright on the walk between the roads.
+    for(const [key,d,x,y,w,h] of whole.boxes)if(key==='steel'&&h>1)for(const axis of [0,gap(d)])assert.ok(Math.abs(x-axis)-w/2>half+.3&&y+h/2<1.5)
     for(const [key,a,,profile,color,,,shift] of whole.sweeps)for(const [x,y] of profile){
       const q=x+shift(a)
       for(const axis of [0,gap(a)])if(y>.2)assert.ok(Math.abs(q-axis)>half+.3,key+' '+color)

@@ -9,6 +9,7 @@ use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
+use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
 use super::red_footbridge::red_footbridge;
@@ -107,6 +108,7 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     out.extend(gyeongwon_extra(c, d));
     out.extend(susaek_rails(c, d));
     out.extend(incheon_spur(c, d));
+    out.extend(yeoju_roads(c, d));
     if joins {
         out.extend(join_axes(c, d));
     }
@@ -600,6 +602,7 @@ mod tests {
                             closed: false,
                             departure_time: None,
                             estimates: &estimates,
+                            signals: None,
                         });
                         colours.push(Value::F32(lamps.instances.iter().flat_map(|i| i.color).collect()));
                     }
@@ -637,6 +640,7 @@ mod tests {
             service.opposing = input["opposing"].list().iter().map(calls).collect();
             service.signal_trains = input["signal"].some().map(|l| {
                 let train = |t: &Value| SignalTrain {
+                    number: String::new(),
                     calls: calls(&t["calls"]),
                     reverse: t["reverse"].bool(),
                     express: t["express"].bool(),

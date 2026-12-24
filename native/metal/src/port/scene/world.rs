@@ -552,7 +552,7 @@ impl RailWorld {
         let mut asked = false;
         for (&i, stop) in &self.stations {
             let Some(upstairs) = &stop.station.upstairs else { continue };
-            if stop.hall.is_none() && near(&upstairs.st) && buried(upstairs) {
+            if stop.hall.is_none() && near(&c.stations[i]) && buried(upstairs) {
                 self.work.request(Key::Hall(i), Rank::Station as u8, Job::Hall(upstairs.clone()));
                 asked = true;
             }
@@ -563,7 +563,7 @@ impl RailWorld {
         for (&i, stop) in &mut self.stations {
             let Some(upstairs) = stop.station.upstairs.as_ref().filter(|_| at.is_some() || stop.open) else { continue };
             let deep = buried(upstairs);
-            let open = near(&upstairs.st) && deep && stop.hall.is_some();
+            let open = near(&c.stations[i]) && deep && stop.hall.is_some();
             if open != stop.open {
                 stop.open = open;
                 stop.hall.iter().for_each(|hall| sink.set_node_visible(hall.id, 0, open));
@@ -694,8 +694,7 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            if let Some(draw) = s.board_picture(&board) {
-                let led = s.labels.led;
+            for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
                 self.boards.cancel(led);
                 self.boards.request(led, 0, Box::new(draw));
@@ -813,6 +812,7 @@ impl RailWorld {
             speed: sim.speed,
             doors: sim.doors,
             weather: prefs.weather,
+            fall: prefs.fall,
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
@@ -823,7 +823,7 @@ impl RailWorld {
 
         // After a derailment the other trains stand still.
         if sim.derailment.is_none() {
-            self.others.update(&self.kit, sink, &sim.state());
+            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref());
         }
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));

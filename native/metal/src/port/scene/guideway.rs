@@ -1,6 +1,7 @@
 //! `src/scene/guideway.ts`.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use super::stations::everline_yard::{crossovers, depot_triangle, walkway_runs};
+use super::stations::maglev_switch::clear_of_switch;
 use super::turnout::{Axis, rail_centre};
 use super::way::gap_at;
 use crate::js;
@@ -125,20 +126,28 @@ pub fn maglev_guide(b: &Batch, a: f64, z: f64, axis: Axis, walk: Option<Axis>) {
     }
     let Some(walk) = walk else { return };
     let mid = |d: f64| (axis(d) + walk(d)) / 2.;
-    sweep(Mat::STEEL, &[P(-0.42, -0.24), P(-0.42, -0.12), P(0.42, -0.12), P(0.42, -0.24)], 0xa9afb1, 0.8, &mid);
-    for d in marks(a, z, 4.8) {
-        b.box_(Mat::STEEL, d, mid(d), -0.117, 0.8, 0.008, 0.05, 0x6c7274);
+    let clear = clear_of_switch(&b.course, a, z);
+    let rail = |p: f64, q: f64, profile: &[ProfilePoint], color: u32| {
+        b.sweep_with(Mat::STEEL, p, q, profile, color, 0.8, 5., Sweep { shift: Some(&mid), ..Sweep::default() })
+    };
+    for &[p, q] in &clear {
+        rail(p, q, &[P(-0.42, -0.24), P(-0.42, -0.12), P(0.42, -0.12), P(0.42, -0.24)], 0xa9afb1);
+        for d in marks(p, q, 4.8) {
+            b.box_(Mat::STEEL, d, mid(d), -0.117, 0.8, 0.008, 0.05, 0x6c7274);
+        }
     }
     // The platforms have no walkway rails.
     if js::abs((a + z) / 2. - b.course.nearest((a + z) / 2.).d) < 34. {
         return;
     }
-    for s in [-1., 1.] {
-        for y in [0.12, 0.5, 0.88] {
-            sweep(Mat::STEEL, &[P(0.4 * s, y - 0.025), P(0.4 * s, y + 0.025), P(0.36 * s, y + 0.025)], 0xb4babd, 0.8, &mid);
-        }
-        for d in marks(a, z, 3.) {
-            b.box_(Mat::STEEL, d, mid(d) + 0.42 * s, 0.36, 0.05, 1.06, 0.07, 0xaab0b3);
+    for &[p, q] in &clear {
+        for s in [-1., 1.] {
+            for y in [0.12, 0.5, 0.88] {
+                rail(p, q, &[P(0.4 * s, y - 0.025), P(0.4 * s, y + 0.025), P(0.36 * s, y + 0.025)], 0xb4babd);
+            }
+            for d in marks(p, q, 3.) {
+                b.box_(Mat::STEEL, d, mid(d) + 0.42 * s, 0.36, 0.05, 1.06, 0.07, 0xaab0b3);
+            }
         }
     }
 }

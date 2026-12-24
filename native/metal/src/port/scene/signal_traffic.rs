@@ -3,6 +3,7 @@ use std::cell::RefCell;
 
 use super::wayside_plan::{Control, Signal, SignalRole, number};
 use crate::course::Course;
+use crate::drive::signals::Signals;
 use crate::seoul::service::{Service, counterpart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,8 @@ pub struct SignalState<'a> {
     pub closed: bool,
     pub departure_time: Option<f64>,
     pub estimates: &'a Estimates,
+    /// Trains that drive by themselves in place of the timetable's points.
+    pub signals: Option<&'a Signals>,
 }
 
 /// Sample once per simulated quarter-second across all visible heads.
@@ -63,7 +66,14 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
     if slot.as_ref().is_none_or(|prev| prev.0 != tick) {
         let mut trains = vec![];
         if let Some(list) = &service.signal_trains {
-            for t in list {
+            if let Some(signals) = sim.signals {
+                trains.extend(signals.trains(sim.service_time).filter(|t| !t.aside).map(|t| Traffic {
+                    at: t.at,
+                    reverse: false,
+                    express: Some(t.express),
+                }));
+            }
+            for t in list.iter().filter(|t| t.reverse || sim.signals.is_none()) {
                 if let Some(train) = counterpart(&t.calls, sim.service_time, t.reverse) {
                     trains.push(Traffic {
                         at: train.at,
@@ -132,7 +142,17 @@ pub fn aspect_on(h: &Signal, sim: &SignalState, adjacent: bool, road: Option<Roa
         }
     }
     let express = road == Some(Road::Express);
-    let occupied = traffic(sim, |trains| {
+    // The lamps ahead are what the equipment in the cab goes by.
+    let speed = if adjacent || h.reverse { None } else { sim.signals.and_then(|s| s.shown_at(h.d)) };
+    match speed {
+        Some(0.) => return Aspect::R,
+        Some(v) if v < 30. => return Aspect::YY,
+        Some(v) if v < 50. => return Aspect::Y,
+        Some(v) if v < 70. => return Aspect::YG,
+        _ => {}
+    }
+    let occupied = speed.is_none()
+        && traffic(sim, |trains| {
         for train in trains {
             let d = train.at;
             if let Some([a, b]) = h.single
@@ -211,11 +231,13 @@ mod tests {
                 let signal_trains = s["signal"].some().map(|express| {
                     vec![
                         SignalTrain {
+                            number: String::new(),
                             calls: up.clone(),
                             reverse: true,
                             express: express[0].bool(),
                         },
                         SignalTrain {
+                            number: String::new(),
                             calls: down,
                             reverse: false,
                             express: express[1].bool(),
@@ -238,6 +260,7 @@ mod tests {
                     closed: s["closed"].bool(),
                     departure_time: s["departure"].some().map(Value::num),
                     estimates: &Estimates::default(),
+                    signals: None,
                 };
                 let both = |h: &&Signal| format!("{:?} {:?}", aspect_for(h, &sim, false), aspect_for(h, &sim, true)).into();
                 out.push(Value::List(heads.iter().map(both).collect()));

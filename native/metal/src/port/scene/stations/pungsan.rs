@@ -50,10 +50,36 @@ pub fn stone_cut(c: &Course, d: f64) -> Option<[f64; 2]> {
     near.then_some([34., 84.])
 }
 
-const STONE: u32 = 0xcdc6b7;
-const JOINT: u32 = 0x8f897c;
-const RELIEF: u32 = 0xdad5ca;
-const CARVED: u32 = 0xb9b2a4;
+/// Pale grey blocks, weathered darker along the joints (#352, #36817, #46864).
+const STONE: u32 = 0xc6c5bf;
+const JOINT: u32 = 0x9c9b95;
+const RELIEF: u32 = 0xcfcdc6;
+const CUT: u32 = 0x96948e;
+/// Outlines on the panels, metres from their centre.
+type Line = &'static [(f64, f64)];
+const CARVINGS: [&[Line]; 3] = [
+    // Two cranes in flight over a strip of cloud.
+    &[
+        &[(-1.7, 0.1), (-1.25, 0.16), (-0.95, 0.42), (-0.7, 0.12), (-0.3, 0.2), (-0.75, -0.02), (-1.25, 0.02), (-1.7, 0.1)],
+        &[(0.2, -0.1), (0.65, -0.02), (0.9, 0.34), (1.15, -0.02), (1.6, 0.1), (1.1, -0.2), (0.65, -0.18), (0.2, -0.1)],
+        &[(-1.8, -0.5), (-1.3, -0.42), (-0.7, -0.52), (0., -0.44)],
+    ],
+    // A crane standing in the reeds.
+    &[
+        &[(-0.5, -0.6), (-0.45, -0.15), (-0.75, 0.05), (-0.3, 0.2), (0.1, 0.02), (-0.2, -0.12), (-0.45, -0.15)],
+        &[(-0.3, 0.2), (-0.12, 0.5), (0.12, 0.55)],
+        &[(0.7, -0.65), (0.85, 0.), (1.05, 0.45)],
+        &[(1., -0.65), (1.05, -0.1), (1.35, 0.3)],
+        &[(1.3, -0.65), (1.3, -0.2), (1.65, 0.05)],
+        &[(-1.8, -0.62), (1.85, -0.62)],
+    ],
+    // Hills above the water.
+    &[
+        &[(-1.9, -0.2), (-1.3, 0.35), (-0.8, 0.02), (-0.2, 0.55), (0.5, -0.05), (1., 0.28), (1.8, -0.2)],
+        &[(-1.7, -0.42), (-0.9, -0.36), (-0.2, -0.44)],
+        &[(0.1, -0.56), (0.8, -0.5), (1.7, -0.58)],
+    ],
+];
 pub fn stone_walls(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let c = &*b.course;
     let dir = c.dir;
@@ -87,7 +113,7 @@ pub fn stone_walls(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         };
         let face = side(&[P(-0.35, -1.4), P(0., 99.), P(0.45, 99.), P(0.45, 98.)]);
         b.sweep_with(
-            Mat::STONE,
+            Mat::BASE,
             from,
             to,
             &face,
@@ -99,42 +125,53 @@ pub fn stone_walls(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 ..along()
             },
         );
-        // Courses of split blocks, on the slight batter of the face.
-        for y in js::upto(0.2, 6., 0.9) {
+        // Courses of split blocks, on the slight batter of the face. The upright
+        // joints are drawn beside the platforms only.
+        let flush = |d: f64, h: f64| axis(d) - s * (0.37 - 0.35 * (h + 1.4) / (top(d) + 1.4));
+        for (k, y) in js::upto(-0.4, 6.2, 0.42).enumerate() {
             let h = |d: f64| js::min(y, top(d) - 0.08);
-            let q = |d: f64| axis(d) - s * (0.37 - 0.35 * (h(d) + 1.4) / (top(d) + 1.4));
+            let q = |d: f64| flush(d, h(d));
             let level = |d: f64, _: f64, v: f64| h(d) + v;
             let line = Sweep {
                 shift: Some(&q),
                 height: Some(&level),
                 ..Sweep::default()
             };
-            b.sweep_with(Mat::PAINT, from, to, &side(&[P(0., 0.), P(0., 0.05)]), JOINT, 2., 14., line);
+            b.sweep_with(Mat::PAINT, from, to, &side(&[P(0., 0.), P(0., 0.035)]), JOINT, 2., 14., line);
+            if !(0. ..=5.6).contains(&y) {
+                continue;
+            }
+            for d in js::upto(st.d - st.half + (k % 2) as f64 * 0.6, st.d + st.half, 1.2) {
+                let (x, q) = (flush(d, y), flush(d, y + 0.42));
+                let p = |o: f64, x: f64, y: f64| b.coord(d + o, x, y);
+                b.quad(Mat::PAINT, p(-0.015, x, y), p(0.015, x, y), p(0.015, q, y + 0.42), p(-0.015, q, y + 0.42), JOINT, 1.);
+            }
         }
-        // Carved panels of cranes and reeds, two courses above the platform.
-        for u in js::through(-81., 81., 9.) {
-            let d = st.d + dir * u;
-            let x = axis(d) - s * 0.24;
-            b.box_(Mat::BASE, d, x, 3.25, 0.12, 1.5, 3.9, RELIEF);
-            let front = x - s * 0.07;
-            for (o, y, l, t) in [
-                (-1.1, 3.35, 1.1, 0.3),
-                (-0.55, 3.6, 0.9, -0.5),
-                (0.35, 3.15, 1.2, 0.24),
-                (1.05, 3.45, 0.9, -0.42),
-            ] {
-                b.rod(
-                    Mat::BASE,
-                    b.coord(d + o - l / 2., front, y - t / 2.),
-                    b.coord(d + o + l / 2., front, y + t / 2.),
-                    0.05,
-                    CARVED,
-                    0.1,
+        // Smooth panels with cranes, reeds and hills cut into them.
+        for k in 0..19 {
+            let d = st.d + dir * (-81. + 9. * k as f64);
+            let x = axis(d) - s * 0.2;
+            b.box_(Mat::BASE, d, x, 3.25, 0.12, 1.55, 4.1, RELIEF);
+            let z = x - s * 0.065;
+            for pair in CARVINGS[k % CARVINGS.len()].iter().flat_map(|line| line.windows(2)) {
+                let ((o, y), (u, v)) = (pair[0], pair[1]);
+                let l = js::hypot(&[u - o, v - y]);
+                let (n, m) = (-(v - y) / l * 0.018, (u - o) / l * 0.018);
+                b.quad(
+                    Mat::PAINT,
+                    b.coord(d + o - n, z, 3.25 + y - m),
+                    b.coord(d + u - n, z, 3.25 + v - m),
+                    b.coord(d + u + n, z, 3.25 + v + m),
+                    b.coord(d + o + n, z, 3.25 + y + m),
+                    CUT,
+                    1.,
                 );
             }
-            for o in [-1.7, -1.5, 1.6] {
-                b.box_(Mat::BASE, d + o, front, 3.1, 0.05, 1., 0.05, CARVED);
-            }
+        }
+        // Grey downpipes.
+        for u in js::through(-67.5, 67.5, 27.) {
+            let d = st.d + dir * u;
+            b.box_(Mat::BASE, d, axis(d) - s * 0.24, 2.6, 0.22, 7., 0.34, 0x9aa9b4);
         }
         // Cable pipes along the foot, rail on the coping and grass above.
         for y in [0.05, 0.3] {

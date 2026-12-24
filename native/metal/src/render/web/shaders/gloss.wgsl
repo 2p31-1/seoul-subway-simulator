@@ -63,6 +63,16 @@ fn facing(at: vec2i, p: vec3f) -> vec3f {
     // 바닥은 조금 기울어 있어도 평평하게 본다. 깊이의 오차가 반사를 흔들지 않는다.
     return select(n, c.up.xyz, dot(n, c.up.xyz) > .985);
 }
+// 타일로 붙인 벽의 광택은 이 범위에 둔다(polish.rs). 법랑 판과 돌판은 그 밖이라 평평하게 비친다.
+fn tiled(gloss: f32) -> bool {
+    return gloss > .475 && gloss < .735;
+}
+// 비친 화소 하나는 화면의 네 화소를 맡는다. 한 점만 읽으면 잔무늬가 알갱이로 튄다.
+fn around(s: vec2f) -> vec3f {
+    let uv = s / c.size; let d = 1. / c.size;
+    return .25 * (textureSampleLevel(image, smp, uv + d * vec2f(.5, 1.), 0.).rgb + textureSampleLevel(image, smp, uv + d * vec2f(-1., .5), 0.).rgb
+        + textureSampleLevel(image, smp, uv + d * vec2f(-.5, -1.), 0.).rgb + textureSampleLevel(image, smp, uv + d * vec2f(1., -.5), 0.).rgb);
+}
 fn world(p: vec3f) -> vec3f {
     return c.eye.xyz + vec3f(dot(p, c.east.xyz), dot(p, c.up.xyz), dot(p, c.south.xyz));
 }
@@ -76,7 +86,7 @@ fn world(p: vec3f) -> vec3f {
     let p = place(vec2f(at) + .5, z);
     var n = facing(at, p);
     let level = dot(n, c.up.xyz);
-    if abs(level) < .3 && gloss < .9 {
+    if abs(level) < .3 && tiled(gloss) {
         // 벽에 붙인 타일은 한 장마다 조금씩 기울어 비친 등이 조각난다.
         let w = world(p);
         let along = dot(w.xz, normalize(vec2f(-dot(n, c.south.xyz), dot(n, c.east.xyz))));
@@ -88,6 +98,7 @@ fn world(p: vec3f) -> vec3f {
     let ray = reflect(normalize(p), n);
     let start = p + n * (.012 + .002 * z);
     var since = 0.;
+    var clear = 0.;
     var to = .10 + .012 * z;
     let jitter = hash(vec2f(at));
     var found = vec4f(0.);
@@ -99,8 +110,9 @@ fn world(p: vec3f) -> vec3f {
         if any(s < vec2f(0.)) || any(s >= c.size) { break; }
         let behind = -q.z - away(vec2i(s));
         if behind > 0. {
-            // 지나온 구간을 반씩 줄여 닿은 자리를 찾는다.
-            var a = since; var b = t;
+            // 바로 앞에 살핀 자리부터 반씩 줄여 닿은 자리를 찾는다. 살피지 않은 구간의 끝에서
+            // 시작하면 그 사이에 닿은 면을 놓쳐, 화소마다 맞고 빗나가 점무늬가 된다.
+            var a = clear; var b = t;
             for (var k = 0; k < 9; k++) {
                 let m = .5 * (a + b);
                 let h = start + ray * m;
@@ -114,13 +126,18 @@ fn world(p: vec3f) -> vec3f {
                 let uv = s / c.size;
                 let edge = min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y));
                 // 비스듬히 보이는 면은 화소가 모자라 늘어나고, 등진 면은 비친 것과 다른 쪽이다.
-                let seen = facing(vec2i(s), h);
+                // 법선은 그 화소의 자리에서 구한다. 광선 위의 점과는 몇 cm 어긋나 이웃과의 차가 무너진다.
+                let seen = facing(vec2i(s), place(floor(s) + .5, away(vec2i(s))));
                 let broad = smoothstep(.06, .30, dot(seen, -normalize(h))) * smoothstep(.0, .2, -dot(seen, ray));
                 let sure = broad * smoothstep(0., .15, edge) * (1. - smoothstep(45., 70., b));
-                found = vec4f(min(textureLoad(image, vec2i(s), 0).rgb, vec3f(5.)), 1.) * sure;
+                let light = min(around(s), vec3f(5.));
+                // 등은 그림에 담은 밝기보다 훨씬 밝다. 비친 자리에서 그 차이가 드러난다.
+                let lamp = 1. + mix(1.3, 3.2, smoothstep(.5, .9, level)) * smoothstep(1.8, 3.4, max(light.r, max(light.g, light.b)));
+                found = vec4f(light * lamp, 1.) * sure;
                 break;
             }
         }
+        clear = t;
         since = to;
         to = to * 1.24 + .03;
     }
@@ -138,13 +155,18 @@ fn world(p: vec3f) -> vec3f {
     let level = abs(dot(n, c.up.xyz));
     // 덜 닦인 면일수록 넓게 흐린다. 바닥에서는 비친 등이 보는 쪽으로 길게 늘어난다.
     let blur = mix(.030, .0022, smoothstep(.1, .9, gloss)) * c.size.y / (1. + .10 * z) + 1.;
-    let shape = mix(vec2f(1.), vec2f(.55, 1.9), level) * blur;
+    // 벽의 판에서는 판에서 나오는 쪽으로 늘어나, 따로 매단 등이 한 줄로 이어진다.
+    let panel = select(0., 1. - level, !tiled(gloss) && gloss < .9);
+    let shape = (mix(vec2f(1.), vec2f(.55, 1.9), level) + panel * vec2f(-.4, 2.2)) * blur;
+    let lean = length(n.xy);
+    let axis = select(vec2f(0., 1.), n.xy / max(lean, .001), lean > .05);
     let turn = hash(pixel.xy) * 6.2832;
     var sum = vec4f(0.);
     var weight = 0.;
     for (var i = 0; i < 14; i++) {
         let a = f32(i) * 2.39996 + turn;
-        let to = pixel.xy + vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / 14.) * shape;
+        let spot = vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / 14.) * shape;
+        let to = pixel.xy + spot.y * axis + spot.x * vec2f(axis.y, -axis.x);
         let other = textureLoad(image, clamp(vec2i(to), vec2i(0), vec2i(c.size) - 1), 0).a;
         let w = 1. - smoothstep(.04, .22, abs(other - here.a));
         sum += textureSampleLevel(hits, smp, to / c.size, 0.) * w;

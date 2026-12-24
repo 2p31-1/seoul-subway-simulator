@@ -7,6 +7,7 @@ use super::guro_junction::guro_traffic;
 use super::guro_yard::guro_layout;
 use super::way::{gap_at, is_tube, siding_at};
 use crate::course::{Course, Frame, Platform};
+use crate::drive::signals::{self, Signals};
 use crate::js;
 use crate::lines::{clamp, segment};
 use crate::seoul::calendar::service_clock;
@@ -108,6 +109,9 @@ pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&
     }))
 }
 
+/// Metres within which the cars of a train on the same road are drawn.
+pub const SEEN: f64 = 900.;
+
 pub struct Traffic {
     trains: Vec<PathRun>,
     /// Whether each opposing train of the timetable takes the inner pair at Guil.
@@ -120,6 +124,9 @@ pub struct Traffic {
     pub other: Shown,
     /// Empty except while an express overtakes the player.
     pub passing: Shown,
+    /// The nearest trains ahead and behind on this road, by their place in
+    /// the timetable. Those farther than `SEEN` have no visible cars.
+    pub same: Vec<(usize, Shown)>,
     pub light: Option<Beam>,
     /// To the opposing train, infinite when it is out of sight.
     pub distance: f64,
@@ -159,6 +166,7 @@ impl Traffic {
             trajectory: None,
             other: Shown::default(),
             passing: Shown::default(),
+            same: vec![],
             light: None,
             distance: f64::INFINITY,
             timetable,
@@ -216,9 +224,60 @@ impl Traffic {
             limit: c.limit(center),
         };
     }
+    /// The trains that share the road with the player.
+    fn follow(&mut self, c: &Course, signals: &Signals, d: f64, time: f64) {
+        let mut near: Vec<signals::Shown> = signals.trains(time).filter(|t| (t.at - d).abs() < SEEN + 600.).collect();
+        near.sort_by(|a, b| (a.at - d).abs().total_cmp(&(b.at - d).abs()));
+        let ahead = near.iter().filter(|t| t.at > d).take(2);
+        let behind = near.iter().filter(|t| t.at <= d).take(1);
+        let guil = guil_limits(c);
+        let waits = signals.waits();
+        self.same.clear();
+        for t in ahead.chain(behind) {
+            // One of two trains side by side stands on the road beside.
+            let station = c.nearest(t.at);
+            let beside = t.aside || waits && (t.at - d).abs() < 420.;
+            if beside && station.siding.is_none() {
+                continue;
+            }
+            let point = |p: f64| match guil.filter(|g| beside && p >= g.a && p <= g.b) {
+                Some(g) => {
+                    let q = guil_axis(c, &g, p, if c.dir > 0. { 1. } else { 2. });
+                    c.place(p, q.x * c.layout_sign(p), q.y)
+                }
+                None => c.place(p, if beside { siding_at(c, p) * c.layout_sign(p) } else { 0. }, 0.),
+            };
+            let mut shown = Shown { updated: true, ..Shown::default() };
+            for car in 0..self.cars {
+                let at = c.car(t.at, car as f64);
+                if (at - d).abs() > SEEN || at < 0. || at > c.length {
+                    continue;
+                }
+                let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
+                let rotation = [pos.pitch, js::atan2(a.x - b.x, a.z - b.z), c.frame(at).roll];
+                shown.cars.push(CarPose { car, position: [pos.x, pos.y, pos.z], rotation });
+            }
+            let door = t.standing.map_or(0., |[since, left]| clamp((since - 1.).min(left - 3.) / 1.9, 0., 1.));
+            let side = c.door_side(station);
+            shown.motion = Motion {
+                speed: t.v * 3.6,
+                left: if side > 0. { door } else { 0. },
+                right: if side < 0. { door } else { 0. },
+                station: station.index,
+                standing: t.standing.is_some(),
+                limit: c.limit(t.at),
+            };
+            if beside && !t.aside {
+                // Whoever listens for a passing train finds it here too.
+                self.passing = shown.clone();
+            }
+            self.same.push((t.id, shown));
+        }
+    }
     /// `d` is the player's position, `elapsed` the time since boarding and
     /// `clock` the environment time of a free run in epoch seconds.
-    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64, clock: Option<f64>) {
+    /// `signals` has the trains on the player's own road.
+    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64, clock: Option<f64>, signals: Option<&Signals>) {
         let mut dt = (elapsed - self.previous).max(0.);
         self.previous = elapsed;
         while dt > 0.0001 {
@@ -242,7 +301,16 @@ impl Traffic {
         let mut inner = false;
         let guil = guil_limits(c);
         if let Some(service) = c.track.service.as_deref() {
-            self.overtake(c, guil.as_ref(), service, d, elapsed);
+            match signals {
+                Some(signals) => {
+                    self.passing = Shown::default();
+                    self.follow(c, signals, d, service.start + elapsed);
+                }
+                None => {
+                    self.same.clear();
+                    self.overtake(c, guil.as_ref(), service, d, elapsed);
+                }
+            }
             for (i, calls) in service.opposing.iter().enumerate() {
                 let Some(other) = counterpart(calls, service.start + elapsed, true) else { continue };
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
@@ -405,7 +473,7 @@ mod tests {
                 let timetable = clock.and_then(|_| free_timetable(&plan, &c, &net, |f| Some(file(f))));
                 let mut traffic = Traffic::new(&c, q["start"].num(), 0., timetable);
                 let tick = |t: &[f64]| {
-                    traffic.update(&c, t[0], t[1], clock.map(|clock| clock + t[1]));
+                    traffic.update(&c, t[0], t[1], clock.map(|clock| clock + t[1]), None);
                     met.set(met.get() + traffic.other.cars.len());
                     overtaken.set(overtaken.get() + traffic.passing.cars.len());
                     unseen.set(unseen.get() + (traffic.passing.updated && traffic.passing.cars.is_empty()) as usize);

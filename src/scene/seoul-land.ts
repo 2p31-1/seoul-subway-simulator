@@ -1,3 +1,4 @@
+import {gyeyangPlot} from './stations/gyeyang-front.ts'
 import {arexMappedSiding} from './stations/arex-halls.ts'
 import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
@@ -18,7 +19,9 @@ import {mappedRow} from './mapped-roads.ts'
 import {onSuwonIsland,wideRow} from './wide-yards.ts'
 import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
+import {yeojuMapped} from './stations/yeoju-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
+import {unyeonWoods} from './unyeon-woods.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
 import {fields,landMask,embankments} from './fields.ts'
 import {farmStructures,jeongokLots,soilShade} from './farmland.ts'
@@ -38,6 +41,7 @@ import {metroBridgeRoads} from './seoul-bridges.ts'
 import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
+import {underPortals,yardPortals} from './byeongjeom-yard.ts'
 import {yardJoins} from './yard-joins.ts'
 import {arexWestAt} from './arex-west.ts'
 import {cutRoads} from './cut-roads.ts'
@@ -59,8 +63,10 @@ import type {Course} from '../course.ts'
 import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
+import {railDecks} from './rail-ground.ts'
 import {walledCut} from './stations/sindun.ts'
 import {stoneCut} from './stations/pungsan.ts'
+import {bankReach} from './sindap-bank.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -298,7 +304,11 @@ export class SeoulLand{
       // Between walls the ground stays up to their coping, and only the space
       // inside is left out.
       if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,portals,walled)
-      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutRise(c,d)-.1:mix(p.y-2,low,smoothstep(120,360,mouth))
+      // The Gyeonggang line runs over low hills between its stations. The
+      // straight ground estimate would dig the fields out from beside it.
+      const hills=c.line.code==='Kh'?smoothstep(150,300,Math.abs(d-c.nearest(d).d)):0
+      const bed=p.y-(hills&&railDecks(c).some(q=>d>q.a&&d<q.z)?4.5:2.1)
+      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutRise(c,d)-.1:mix(mix(p.y-2,low,smoothstep(120,360,mouth)),bed,hills)
       const [near,far]=stoneCut(c,d)??walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
@@ -398,7 +408,9 @@ export class SeoulLand{
     // bore, or daylight shows through the ground around a narrow one and
     // the ground lies on the outer tracks of a wide one.
     const {side,tubeR,cy}=proportions(this.c),tube=isTube(this.c,d),centre=tube?0:gapAt(this.c,d)/2
-    const scale=6.4/(tube?tubeR*.8:centre+side+.2-Math.min(0,sidingAt(this.c,d))),drop=tube?7.22-tubeR-cy:0
+    // At Chowol the ground falls below the platforms before the exit.
+    const st=this.c.nearest(d),platforms=this.c.line.code==='Kh'&&Math.abs(d-st.d)<=st.half+3?st.edge+(st.width||5.3)+.4:0
+    const scale=6.4/(tube?tubeR*.8:centre+Math.max(platforms,side+.2-Math.min(0,sidingAt(this.c,d)))),drop=tube?7.22-tubeR-cy:0
     for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
       const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
       const id=u*65536+v
@@ -420,7 +432,7 @@ export class SeoulLand{
     return mouth<1&&walled(near+(near<s?-4:4))?sky-mouth:mouth
   }
   private opening(d:number){
-    const c=this.c,left=outerAxis(c,d,-1),right=outerAxis(c,d,1),wall=namwiryeWall(c,d)===undefined?2.83:3.72
+    const c=this.c,left=outerAxis(c,d,-1)-bankReach(c,d,-1),right=outerAxis(c,d,1)+bankReach(c,d,1),wall=namwiryeWall(c,d)===undefined?2.83:3.72
     return {centre:(left+right)/2,scale:6.4/((right-left)/2+wall)}
   }
   // The same mask between the walls of an open cut.
@@ -488,7 +500,7 @@ export class SeoulLand{
     if(gyeongwonMapped(this.c,cx,cz))return
     if(oksuMapped(this.c,cx,cz)||neighbourMapped(this.c,cx,cz))return
     if(mappedRow(this.c,cx,cz)||this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
+    if(yeojuMapped(this.c,cx,cz)||guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return
@@ -539,7 +551,7 @@ export class SeoulLand{
     box('steel',0,0,5.98,.039,.042,span+.05,0x3a3734)
     const droppers=Math.ceil(span/5)
     for(let n=0;n<droppers;n++)box('steel',((n+.5)/droppers-.5)*span,0,5.58,.028,.79,.028,0x46443f)
-    if(span>6){
+    if(span>6&&!underPortals(cx,cz)){
       // Try either shoulder, then the narrower gap in a parallel yard.
       for(const q of [2.32,-2.32,2,-2]){
         const side=Math.sign(q),px=x+normal.x*q,pz=z+normal.z*q
@@ -638,6 +650,7 @@ export class SeoulLand{
   private root(x:number,z:number,width:number){
     if(this.c.line?.code==='K7'&&ttukseomPaved(x,z))return
     if((this.c.line?.code==='Kc'||this.c.line?.code==='K3')&&oksuPath(x,z))return
+    if(this.c.line?.code==='Ka'&&gyeyangPlot(x,z))return
     const span=1.26*width
     if(!this.plantingClear(x,z,width)||this.envelope.floor(x,z,span,span,0)!==-Infinity)return
     const y=pavement(this,x,z)
@@ -687,6 +700,7 @@ export class SeoulLand{
   private grove(b:Batch,i:number,j:number,seed:()=>number){
     this.forest(b,i,j,true)
     woodland(this.woodland,this.cover,i,j,(x,z,h,w,rng)=>this.plant(b,x,z,h,w,rng,true))
+    unyeonWoods(i,j,(x,z,h,w,rng)=>this.wooded(x,z)&&this.plant(b,x,z,h,w,rng))
     // The upper walk crosses the buried tracks. Plant on the actual
     // hillside only where soil covers the tunnel, never on the exposed slab.
     if(this.c.closedCircuit&&i===23&&(j===3||j===4)){
@@ -992,6 +1006,7 @@ export class SeoulLand{
         const b=new Batch(this.c,this.kit,'Street '+k)
         const seed=random(i*7821+j*1309)
         for(const row of this.yards[k]??[])this.sidetrack(b,row)
+        yardPortals(b,i,j,(x,z)=>this.formation(x,z),(x,z)=>this.envelope.floor(x,z,1.2,1.2,0)===-Infinity)
         const deck=new RoadTile(b,this.roads[k]??[],this,this.envelope,this.scene,this.roads,[i,j])
         koreanStalls(b,this,i,j)
         const banks=new Batch(this.c,this.kit,'Fields '+k)

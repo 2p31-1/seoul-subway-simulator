@@ -1645,6 +1645,7 @@ dependencies = [
  "rayon",
  "seoul-canvas",
  "seoul-math",
+ "seoul-shaders",
  "serde",
  "serde_json",
 ]

@@ -51,6 +51,8 @@ pub struct NineSigns {
     /// Screens over the doors of the later phases, on this face and the other.
     pub screen: Option<SignKey>,
     pub far_screen: Option<SignKey>,
+    /// Boarding guides round island columns: the express track on the left or on the right.
+    pub grades: Option<[SignKey; 2]>,
     pub islands: Option<IslandSigns>,
 }
 /// What the painters share.
@@ -558,6 +560,91 @@ pub fn network(p: &Pen) {
     }
 }
 
+// Stickers on the fixed glass. The verse and the notice are our own.
+/// White verse straight on the dark glass. Photos 30257 and 30197.
+pub fn verse(p: &Pen) {
+    text(p, "첫차를 기다리며", 128., 40., 30., 240., WHITE, 600, Align::Center);
+    let lines = ["아직 어두운 창에", "내 얼굴이 먼저 도착한다", "", "먼 데서 바람이 불면", "불빛이 뒤따라오고", "", "오늘도 나는", "한 칸의 아침을 탄다"];
+    for (i, line) in lines.into_iter().enumerate().filter(|(_, line)| !line.is_empty()) {
+        text(p, line, 128., 104. + i as f64 * 34., 20., 236., WHITE, 500, Align::Center);
+    }
+}
+pub const GATE_NOTICE: (usize, usize) = (1024, 820);
+pub const GATE_BOX: (usize, usize) = (1024, 200);
+/// Golden notice as high as the doors, and the lit box above it.
+/// Photos 30243, 30218 and 32426.
+pub fn gate_notice(p: &Pen) {
+    let (w, h) = (GATE_NOTICE.0 as f64, GATE_NOTICE.1 as f64);
+    let mut glow = Gradient::linear(0., 0., 0., h);
+    glow.add_color_stop(0., hex(0xe9b83c));
+    glow.add_color_stop(0.55, hex(0xc9821b));
+    glow.add_color_stop(1., hex(0x8d4f10));
+    p.set_fill_style(&glow);
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(hex(0xffe9a0).alpha(0x33 as f32 / 255.));
+    let (x, y) = (w * 0.27, h * 0.4);
+    for i in js::range(0., 14.) {
+        let t = i * js::PI / 7.;
+        p.begin_path();
+        p.move_to(x, y);
+        p.line_to(x + js::cos(t) * w, y + js::sin(t) * w);
+        p.line_to(x + js::cos(t + 0.2) * w, y + js::sin(t + 0.2) * w);
+        p.fill();
+    }
+    circle(p, x, y, w * 0.14, hex(0xfff3c4));
+    p.set_fill_style(hex(0x6d3b0c));
+    for i in js::range(0., 9.) {
+        p.fill_rect(w * (0.03 + i * 0.055), h * (0.8 - 0.05 * (i * 5. % 4.)), w * 0.045, h * 0.2);
+    }
+    p.set_fill_style(hex(0xf6c945));
+    p.fill_rect(w * 0.53, 0., w * 0.47, h);
+    p.set_fill_style(hex(0x8d4f10));
+    p.fill_rect(w * 0.525, 0., w * 0.01, h);
+    let brown = hex(0x4a2a0a);
+    text(p, "강변의", w * 0.765, h * 0.24, h * 0.1, w * 0.4, brown, 700, Align::Center);
+    text(p, "아침", w * 0.765, h * 0.42, h * 0.17, w * 0.42, hex(0x7d1f12), 800, Align::Center);
+    text(p, "걸어서 5분", w * 0.765, h * 0.62, h * 0.075, w * 0.4, brown, 600, Align::Center);
+    p.set_fill_style(hex(0xfff6d8));
+    p.fill_rect(w * 0.58, h * 0.8, w * 0.37, h * 0.1);
+    text(p, "한강공원 산책길", w * 0.765, h * 0.85, h * 0.05, w * 0.35, brown, 600, Align::Center);
+}
+pub fn gate_box(p: &Pen) {
+    let (w, h) = (GATE_BOX.0 as f64, GATE_BOX.1 as f64);
+    p.set_fill_style(hex(0xfffbe9));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(hex(0xe8b52e));
+    p.fill_rect(0., h * 0.84, w, h * 0.16);
+    text(p, "강변의 아침을 걷다", w / 2., h * 0.44, h * 0.5, w * 0.9, hex(0x3a2a12), 800, Align::Center);
+}
+
+/// Which side the expresses and the all-stop trains leave from. A slim strip
+/// in the first phase (photos 26546, 26553), a tall band later (39124, 2955).
+fn grade(p: &Pen, w: f64, h: f64, hand: f64, slim: bool) {
+    let half = w / 2.;
+    p.set_fill_style(hex(if slim { 0xece9e4 } else { 0xa9aba8 }));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(hex(0xc8202f));
+    p.fill_rect(if hand < 0. { 0. } else { half }, 0., half, h);
+    for fast in [true, false] {
+        let side = if fast { hand } else { -hand };
+        let color = if fast { WHITE } else { INK };
+        let angle = if side > 0. { 0. } else { js::PI };
+        let at = |u: f64| half + side * u * half;
+        let name = if fast { "급행" } else { "일반" };
+        if slim {
+            text(p, name, at(0.2), h * 0.52, h * 0.62, half * 0.34, color, 700, Align::Center);
+            text(p, if fast { "Express" } else { "All Stop" }, at(0.52), h * 0.32, h * 0.3, half * 0.28, color, 600, Align::Center);
+            text(p, if fast { "急行" } else { "一般" }, at(0.52), h * 0.72, h * 0.26, half * 0.28, color, 600, Align::Center);
+            arrow(p, at(0.8), h * 0.52, angle, h * 0.3, color);
+        } else {
+            arrow(p, at(0.66), h * 0.25, angle, h * 0.14, color);
+            text(p, name, at(0.52), h * 0.62, h * 0.24, half * 0.6, color, 700, Align::Center);
+            let foreign = if fast { "急行  Express" } else { "All Stop  一般" };
+            text(p, foreign, at(0.48), h * 0.84, h * 0.11, half * 0.72, color, 600, Align::Center);
+        }
+    }
+}
+
 pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>], make: Make) -> NineSigns {
     let s = &st.stop;
     let phase1 = address(&s.code) <= 925.;
@@ -613,7 +700,25 @@ pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>]
     };
     let screen = late("screen", dir);
     let far_screen = late("farScreen", -dir);
-    let base = NineSigns { name, opposite, header, far_header, platform: active, far_platform, exit: out, pole, screen, far_screen, islands: None };
+    let grades = matches!(&*s.code, "920" | "925" | "938").then(|| {
+        let (w, h) = if phase1 { (1088, 128) } else { (1024, 512) };
+        [("gradeLeft", -1.), ("gradeRight", 1.)]
+            .map(|(id, hand)| make(id, w, h, BRIGHTNESS, Box::new(move |p| grade(p, w as f64, h as f64, hand, phase1))))
+    });
+    let base = NineSigns {
+        name,
+        opposite,
+        header,
+        far_header,
+        platform: active,
+        far_platform,
+        exit: out,
+        pole,
+        screen,
+        far_screen,
+        grades,
+        islands: None,
+    };
     if !split {
         return base;
     }

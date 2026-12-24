@@ -1,6 +1,6 @@
 //! src/scene/stations/over-halls.ts
 use crate::course::{Course, Platform};
-use crate::geom::Vector3;
+use crate::geom::{Vector3, color};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
@@ -25,7 +25,7 @@ fn gyeongui(c: &Course) -> bool {
 #[rustfmt::skip]
 pub fn hall_look(c: &Course, st: &Platform) -> Option<HallLook> {
     Some(match &*st.stop.code {
-        _ if !gyeongui(c) => return None,
+        _ if !matches!(&*c.line.code, "Kc" | "KcS" | "K4" | "K4S") => return None,
         "K335" => HallLook { wall: 0xe6e8e6, glass: 0x31485a, trim: 0xf1f2f0, frame: None, vault: None, gable: None },
         "K330" => HallLook { wall: 0xc9cccb, glass: 0x7f9ca2, trim: 0xdfe1df, frame: None, vault: None, gable: None },
         "K329" => HallLook { wall: 0xe3e7e7, glass: 0x3d9680, trim: 0xeef0ef, frame: None, vault: Some(0xd3dadb), gable: None },
@@ -36,8 +36,11 @@ pub fn hall_look(c: &Course, st: &Platform) -> Option<HallLook> {
         "K324" => HallLook { wall: 0xe4e6e3, glass: 0x35897c, trim: 0xf0f1ef, frame: None, vault: None, gable: None },
         "K323" => HallLook { wall: 0xd8d2c2, glass: 0x7d9f74, trim: 0xe3dece, frame: Some(0xb09a55), vault: None, gable: None },
         "K321" => HallLook { wall: 0xc4c8cc, glass: 0x5d7f92, trim: 0xdadddf, frame: None, vault: None, gable: None },
+        "K317" => HallLook { wall: 0xd6cfc6, glass: 0x5c9486, trim: 0xe3ddd4, frame: None, vault: Some(0x8fc3cc), gable: None },
         "K122" => HallLook { wall: 0xdcdcd3, glass: 0x4c6f72, trim: 0xe6e6de, frame: None, vault: None, gable: Some(0x8d7c6d) },
         "K124" => HallLook { wall: 0xd9d4c4, glass: 0x47777f, trim: 0xe6e2d6, frame: None, vault: None, gable: None },
+        // Surisan, exits 1 and 3 (44222, 44229, 44241): white panels and green glass.
+        "445" => HallLook { wall: 0xdfe0db, glass: 0x4f8276, trim: 0xe6e7e3, frame: Some(0x6f9f92), vault: None, gable: None },
         "K126" => HallLook { wall: 0xb9bdbb, glass: 0x2f7268, trim: 0xd3d6d4, frame: None, vault: None, gable: None },
         _ => return None,
     })
@@ -65,8 +68,8 @@ pub fn hall_vault(b: &Batch, d: f64, x: f64, span: f64, color: u32) {
     }
 }
 /// Yangwon: a glazed gable above the tracks at both ends of the hall.
-pub fn hall_gable(b: &Batch, d: f64, x: f64, look: &HallLook) {
-    let (half, wide, inner, foot, top) = (7.4, 8.2, 6., 12.1, 17.5);
+pub fn hall_gable(b: &Batch, d: f64, x: f64, look: &HallLook, half: f64) {
+    let (wide, inner, foot, top) = (8.2, 6., 12.1, 17.5);
     let peak = top - 1.2;
     let (glass, gable) = (look.glass, look.gable.unwrap_or(look.wall));
     const BAR: u32 = 0xc3cac7;
@@ -86,27 +89,27 @@ pub fn hall_gable(b: &Batch, d: f64, x: f64, look: &HallLook) {
             both(Mat::PAINT, [p(g, side, (peak + foot) / 2.), p(g, side, foot), p(g, end, foot), p(g, end, foot)], glass);
             // Small paired windows either side of the glass.
             for u in [5., 8.2] {
-                b.box_(Mat::PAINT, d + s * 6.95, x + k * u, 9.3, 2.1, 1.1, 0.12, glass);
+                b.box_(Mat::PAINT, d + s * (half - 0.45), x + k * u, 9.3, 2.1, 1.1, 0.12, glass);
             }
         }
     }
     for s in [-1., 1.] {
         // The glass narrows in steps down the wall.
         for i in js::range(0., 4.) {
-            b.box_(Mat::PAINT, d + s * 7.18, x, foot - (i + 0.5) * 0.8, 2. * (inner - i * 1.35), 0.8, 0.64, glass);
+            b.box_(Mat::PAINT, d + s * (half - 0.22), x, foot - (i + 0.5) * 0.8, 2. * (inner - i * 1.35), 0.8, 0.64, glass);
         }
         for i in js::range(0., 9.) {
             let y = foot - 3.2 + i * 0.8;
             let w = if y < foot { inner - (foot - y) / 0.8 * 1.35 + 1.35 } else { inner * (peak - y) / (peak - foot) };
             if w > 0.3 {
-                b.box_(Mat::PAINT, d + s * 7.52, x, y, 2. * js::min(w, inner), 0.07, 0.06, BAR);
+                b.box_(Mat::PAINT, d + s * (half + 0.12), x, y, 2. * js::min(w, inner), 0.07, 0.06, BAR);
             }
         }
         for i in js::range_to(-4., 4.) {
             let u = i * 1.35;
             let hi = foot + (peak - foot) * (1. - js::abs(u) / inner);
             let lo = foot - 0.8 * js::min(4., js::floor((inner - js::abs(u)) / 1.35) + 1.);
-            b.box_(Mat::PAINT, d + s * 7.52, x + u, (lo + hi) / 2., 0.07, hi - lo, 0.06, BAR);
+            b.box_(Mat::PAINT, d + s * (half + 0.12), x + u, (lo + hi) / 2., 0.07, hi - lo, 0.06, BAR);
         }
     }
 }
@@ -119,8 +122,13 @@ pub fn hall_gable(b: &Batch, d: f64, x: f64, look: &HallLook) {
 // stands against the wing, or 0. Wings stop short of those fronts.
 #[rustfmt::skip]
 fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
+    let south = c.line.code == "KcS";
     Some(match &*st.stop.code {
         _ if !gyeongui(c) => return None,
+        // Trains for Seoul Station keep to another pair of tracks here.
+        "K320" if south => [-46., 16., -21.8, 26.2, 11.8, 0.],
+        "K319" if south => [47., 120., -56.2, 25.8, 11., 0.],
+        "K317" if south => [-67., 49., -13.5, 38.5, 11.6, -1.],
         "K335" => [-144., -87., -20., 47., 14.5, 1.],
         "K330" => [-57., 21., -15., 24., 11.6, 0.],
         "K328" => [-64., 18., -51., 15., 12.4, 0.],
@@ -132,7 +140,7 @@ fn wing(c: &Course, st: &Platform) -> Option<[f64; 6]> {
         "K321" => [-23., 58., -38., 43., 14.6, -1.],
         "K320" => [-47., 15., -9., 39., 11.8, 0.],
         "K319" => [48., 121., -43., 39., 11., 0.],
-        "K317" => [-87., 29., -55., 11., 11.6, 0.],
+        "K317" => [-87., 29., -41., 11., 11.6, -1.],
         "K122" => [-55., 29., -18., 26., 11.4, 0.],
         "K124" => [-33., 29., -38., 36., 12.2, 0.],
         "K126" => [-40., 30., -39., 32., 13.6, 0.],
@@ -158,8 +166,19 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let [q, r] = if dir > 0. { [left, right] } else { [gap - right, gap - left] };
     let outer = js::max(0., -siding_at(c, st.d)) - gap / 2.;
     // Clear of the platforms and of the loops outside them.
-    let near = js::min(lo - 1.4, -outer - 4.2);
-    let far = js::max(hi + 1.4, gap + outer + 4.2);
+    // At Pungsan the stone walls of the cutting pass below the building
+    // (#46864): it stands behind them and reaches over the empty bed.
+    let over = if &*st.stop.code == "K325" { 5.3 } else { 1.4 };
+    let near = js::min(lo - over, -outer - 4.2);
+    let far = js::max(hi + over, gap + outer + 4.2);
+    if over > 2. {
+        for (x, s) in [(lo, -1.), (hi, 1.)] {
+            let q = x + s * (over + 0.7) / 2.;
+            let d = st.d + dir * (from + to) / 2.;
+            b.box_(Mat::BASE, d, q, (6.5 + top) / 2., over - 0.7, top - 6.5, to - from, 0xd9dad6);
+            b.box_(Mat::BASE, d, q, top + 0.16, over - 0.4, 0.34, to - from, look.trim);
+        }
+    }
     let n = js::max(2., js::round((to - from) / 9.5));
     let bay = (to - from) / n;
     for (x, y, s) in [(q, near, -1.), (far, r, 1.)] {
@@ -184,8 +203,9 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 }
                 for j in js::range(0., floors) {
                     let h = ground + (j + 0.56) * rise;
-                    // Only the storeys above the canopies show towards the tracks.
-                    if k != s && h < 7. {
+                    // Storeys below the platforms are hidden from the tracks, and
+                    // those behind the cutting walls of Pungsan too.
+                    if k != s && h < if over > 2. { 7. } else { 2.9 } {
                         continue;
                     }
                     if k == s && j == 0. && i == door {
@@ -206,6 +226,18 @@ pub fn hall_wings(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                         );
                     }
                     b.box_(Mat::PAINT, d, u + k * 0.06, h - tall / 2., 0.16, 0.1, bay - 1.3, look.trim);
+                }
+            }
+            // Joints of the wall panels behind the platform (30742). Their pitch
+            // is an estimate from the waiting hall of the same building.
+            if over < 2. {
+                let u = if s < 0. { y } else { x } - s * 0.004;
+                let joint = *color(look.wall).multiply_scalar(0.62);
+                for v in js::upto(1.9, top - 0.2, 1.25) {
+                    b.box_(Mat::BASE, d, u, v, 0.02, 0.03, bay, joint);
+                }
+                for m in js::range(0., 4.) {
+                    b.box_(Mat::BASE, d + (m / 4. - 0.5) * bay, u, (0.6 + top) / 2., 0.02, top - 0.6, 0.03, joint);
                 }
             }
             if i != door || s * dir == front {

@@ -691,6 +691,8 @@ fn a_small_window_with_a_mouse_keeps_the_instruments() {
 #[test]
 fn the_keyboard_presses_buttons_in_a_trip() {
     let mut p = Player::new(1440., 1300.);
+    // Enter also answers the control room.
+    p.session.ui.prefs.radio = false;
     let press = |p: &mut Player, code: &str, how: Held| {
         let used = p.session.press(p.scene.as_mut(), code, true, how);
         p.session.press(p.scene.as_mut(), code, false, how);

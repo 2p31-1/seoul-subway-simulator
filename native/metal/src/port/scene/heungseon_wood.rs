@@ -30,7 +30,7 @@ const WOODS: [Wood; 3] = [
 
 pub fn heungseon_wood(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
-    if c.line.code != "Kj" || !b.kit.has(FOLIAGE) {
+    if !c.line.code.starts_with("Kj") || !b.kit.has(FOLIAGE) {
         return;
     }
     let way = -c.dir;

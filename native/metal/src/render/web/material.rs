@@ -2,6 +2,7 @@
 //!
 //! 이름과 문자열은 파이프라인을 처음 만들 때만 쓴다. 프레임마다 읽는 값은 미리 풀어 둔다.
 use super::{gpu::Values, scn};
+pub use port::{kind_name, program_key};
 use seoul_port::material as port;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -181,12 +182,14 @@ struct Basics {
     occlusion: f64,
     size: f64,
     polish: f64,
+    /// 객실 등이 이 재질에 주는 조도의 하한.
+    cabin: f64,
 }
 
 impl Basics {
     fn values(self, side: Side) -> Values {
         let sign = if side == Side::Back { -1. } else { 1. };
-        let list: [(&str, &[f64]); 15] = [
+        let list: [(&str, &[f64]); 16] = [
             ("diffuse", &self.color),
             ("emissive", &self.emissive),
             ("roughness", &[self.roughness]),
@@ -202,6 +205,7 @@ impl Basics {
             ("ior", &[1.5]),
             ("size", &[self.size]),
             ("polish", &[self.polish]),
+            ("cabin", &[self.cabin]),
         ];
         list.into_iter().map(|(name, v)| (name.into(), v.to_vec())).collect()
     }
@@ -222,6 +226,7 @@ impl From<scn::Material> for Material {
             occlusion: m.ao_map_intensity,
             size: m.size,
             polish: 0.,
+            cabin: 0.,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -269,33 +274,6 @@ impl From<scn::Material> for Material {
     }
 }
 
-/// three.js의 재질 이름.
-pub fn kind_name(lighting: port::Lighting) -> &'static str {
-    match lighting {
-        port::Lighting::Standard => "MeshStandardMaterial",
-        port::Lighting::Lambert => "MeshLambertMaterial",
-        port::Lighting::Basic => "MeshBasicMaterial",
-        port::Lighting::Points => "PointsMaterial",
-        port::Lighting::Sprite => "SpriteMaterial",
-        port::Lighting::Depth => "MeshDepthMaterial",
-        port::Lighting::Custom => "ShaderMaterial",
-    }
-}
-
-/// 이식한 재질이 쓰는 셰이더의 이름. 웹 묶음의 `key`와 같다.
-pub fn program_key(m: &port::Material) -> String {
-    let name = match m.program {
-        Some(p) if m.lighting == port::Lighting::Custom => format!("shader:{}", p.0),
-        Some(p) => p.0.into(),
-        None => String::new(),
-    };
-    // weather.ts가 앞선 이름 뒤에 덧붙인다.
-    match m.weather {
-        Some(weight) => format!("{name}-weather-{weight}"),
-        None => name,
-    }
-}
-
 impl Material {
     /// 이식한 장면의 재질. `find`는 텍스처를 올리고 번호를 준다.
     pub fn native(
@@ -328,6 +306,7 @@ impl Material {
             occlusion: m.ao_map_intensity,
             size: m.size,
             polish: m.polish,
+            cabin: if m.name == "riders" { 2.4 } else { 0. },
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();

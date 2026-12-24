@@ -50,6 +50,10 @@ pub struct Pose {
     time: String,
     date: Option<String>,
     weather: String,
+    /// How hard it rains or snows, 0 to 100.
+    fall: f64,
+    /// Trains ahead and behind on the same road, for a trip of the timetable.
+    trains: bool,
     /// km/h
     speed: f64,
     notch: i32,
@@ -89,6 +93,7 @@ pub struct Change {
     passengers: Option<bool>,
     time: Option<String>,
     weather: Option<String>,
+    fall: Option<f64>,
 }
 /// Settings other than those of the game, under their names there.
 #[derive(Clone, Debug, Deserialize)]
@@ -128,6 +133,8 @@ impl Default for Pose {
             time: "12:00".into(),
             date: None,
             weather: "clear".into(),
+            fall: seoul_port::drive::fall::USUAL,
+            trains: false,
             speed: 0.,
             notch: 0,
             doors: false,
@@ -255,6 +262,7 @@ impl Posed {
             passengers: pose.prefs.passengers,
             time: pose.time.clone(),
             weather: weather(&pose.weather)?,
+            fall: pose.fall,
             shake: false,
             ..Preferences::default()
         };
@@ -311,6 +319,7 @@ impl Posed {
         if let Some(to) = &to.weather {
             p.weather = weather(to)?;
         }
+        p.fall = to.fall.unwrap_or(p.fall);
         if let Some(to) = &to.time {
             p.time.clone_from(to);
             let booked = self.sim.plan.service.as_ref().map(|s| s.start);
@@ -386,6 +395,7 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         changeover.update(position, true);
     }
     s.update_brakes(0.);
+    s.set_signals(p.trains);
     world.switch_to(sim, mode, sink);
     let stand = match (p.orbit, p.world, p.spot) {
         _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),

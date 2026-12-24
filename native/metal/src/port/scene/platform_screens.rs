@@ -3,7 +3,7 @@ use super::korean_signs::station_font;
 use crate::canvas::{css, hex, rgba, Align, Baseline, Font, Gradient, Ink, Pen};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::Stop;
+use crate::lines::{Dir, Line, Stop};
 use crate::train::passenger_art::{campaign, rect};
 use crate::train::saloon_profile::saloon_profile;
 use crate::train::seated_load::{seat_density, seat_tier, Stock};
@@ -214,7 +214,8 @@ pub struct PlatformScreen {
     pub style: &'static str,
     /// Colour of the line.
     ink: Ink,
-    course: Arc<Course>,
+    line: Arc<Line>,
+    dir: Dir,
     st: Platform,
     stops: Vec<Stop>,
 }
@@ -223,13 +224,21 @@ impl PlatformScreen {
         Self {
             style: board_style(&course.line.code, &st.stop.code, korail),
             ink: css(&course.line.color),
-            course: course.clone(),
+            line: course.line.clone(),
+            dir: course.dir,
             st: st.clone(),
             stops: course.stations.iter().map(|s| s.stop.clone()).collect(),
         }
     }
+    /// The screen of the same station for trains the other way.
+    pub fn facing(course: &Arc<Course>, st: &Platform, korail: bool) -> Self {
+        let mut screen = Self::new(course, &Platform { index: course.stations.len() - 1 - st.index, ..st.clone() }, korail);
+        screen.dir = -course.dir;
+        screen.stops.reverse();
+        screen
+    }
     fn station(&self, mut index: f64) -> Option<&Stop> {
-        if index < 0. && self.course.line.code == "K2" {
+        if index < 0. && self.line.code == "K2" {
             index += self.stops.len() as f64 - 1.;
         }
         if index < 0. {
@@ -244,7 +253,7 @@ impl PlatformScreen {
         let Self { st, stops, style, .. } = self;
         let index = st.index as f64;
         let en = d.page % 2. == 1.;
-        let count = if self.course.line.code == "K2" {
+        let count = if self.line.code == "K2" {
             js::min(4., stops.len() as f64 - 1.)
         } else {
             js::min(4., index + 1.)
@@ -315,7 +324,7 @@ impl PlatformScreen {
             ..
         } = d;
         let express = *express;
-        let n = self.course.line.train.count;
+        let n = self.line.train.count;
         let destination = if en {
             dest.strip_prefix("For ").unwrap_or(dest)
         } else if express {
@@ -400,7 +409,7 @@ impl PlatformScreen {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
         let type_ = if en && !d.express { "All Stop" } else { &d.type_ };
-        let n = self.course.line.train.count;
+        let n = self.line.train.count;
         let cars = if js::truthy(n) {
             if en {
                 format!("{} cars", js::string(n))
@@ -580,7 +589,7 @@ impl PlatformScreen {
         let st = &self.st;
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
-        let line = &self.course.line;
+        let line = &self.line;
         let BoardDisplay {
             dest,
             second,
@@ -703,7 +712,7 @@ impl PlatformScreen {
             .as_ref()
             .zip(d.last.as_ref())
             .filter(|_| d.page == 2. && !d.here && !d.arriving);
-        let ict = self.course.line.code == "K7" && number(&self.st.stop.code) >= 751.;
+        let ict = self.line.code == "K7" && number(&self.st.stop.code) >= 751.;
         let mut glow = Gradient::linear(0., 0., 0., 226.);
         glow.add_color_stop(0., hex(0x064a9f));
         glow.add_color_stop(0.6, hex(0x03132c));
@@ -767,7 +776,7 @@ impl PlatformScreen {
     fn airport(&self, p: &Pen, d: &BoardDisplay) {
         let en = d.page % 2. == 1.;
         let tr = |english, ko| if en { english } else { ko };
-        let out = self.course.dir == 1.;
+        let out = self.dir == 1.;
         let row = &self.stops;
         let now = &d.now;
         rect(p, 0., 0., 640., 360., hex(0x050607), 0.);
@@ -905,7 +914,7 @@ impl PlatformScreen {
     // game's occupied-seat model, shared with the passengers and Line 9.
     // There is no source of crowding data for a following train.
     fn load(&self, p: &Pen, d: &BoardDisplay) -> bool {
-        let train = &self.course.line.train;
+        let train = &self.line.train;
         if train.doors.is_empty() || d.now.is_empty() {
             return false;
         }
@@ -1011,7 +1020,7 @@ impl PlatformScreen {
             campaign(p, js::floor(d.page / 2.) + (self.st.index as f64), 640., 308.);
         }
         rect(p, 0., 308., 640., 52., hex(0xad160e), 0.);
-        let loop_ = self.course.line.code == "K2" && !en && d.dest.ends_with(" 방면");
+        let loop_ = self.line.code == "K2" && !en && d.dest.ends_with(" 방면");
         let w = if loop_ { 153. } else { 94. };
         rect(p, 0., 308., w, 52., hex(0xe8edf8), 0.);
         text(
@@ -1038,7 +1047,7 @@ impl PlatformScreen {
             self.korail(p, d);
         } else if kind == "nine" {
             self.nine(p, d);
-        } else if single_board(&self.course.line.code, &self.st.stop.code) {
+        } else if single_board(&self.line.code, &self.st.stop.code) {
             // The texture atlas uses the same 1280 pixels as the twin sets.
             // The housing and visible screen are half as wide in the world.
             p.scale(2., 1.);

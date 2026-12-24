@@ -6,6 +6,7 @@ use super::geometry::*;
 use super::open_station::{Apron, Bench};
 use super::platform_access::{apron_holes, underpass_end, underpass_steps};
 use super::stations::line_sheds::waiting_booth;
+use super::stations::line34_props::{wall_locker, wall_locker_color};
 use super::stations::oksu_rooms::{oksu_rooms, oksu_taken};
 use super::signs::Signs;
 use super::verge::verge_land;
@@ -464,6 +465,12 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     bench(m, x, s);
                 }
             }
+            if metro
+                && bay == 21.
+                && let Some(color) = wall_locker_color("K3", "335")
+            {
+                wall_locker(b, m, wall - s * 0.44, s, f, color);
+            }
             if metro && j % 6. == 4. {
                 let x = wall - s * 0.2;
                 b.box_(Mat::PAINT, m, x, f + 1.64, 0.058, 0.088, 5.18, ORANGE);
@@ -478,7 +485,15 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     labels.far_platform.unwrap_or(labels.platform)
                 };
-                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, if key == labels.led { 2.25 * 360. / 1280. } else { 0.45 }, key);
+                // The board marks the side of the train, so its faces are a pair.
+                let led = key == labels.led;
+                let hubs = labels.hubs.filter(|_| !led);
+                let faces = match if s == st.side { hubs.map(|h| h.near) } else { hubs.and_then(|h| h.far) } {
+                    Some([left, right]) if s * b.course.layout_sign(m) > 0. => [left, right],
+                    Some([left, right]) => [right, left],
+                    None => [key; 2],
+                };
+                panel(b, m, x, f + 2.77, side_roof - 0.1, 2.25, if led { 2.25 * 360. / 1280. } else { 0.45 }, faces);
             }
         }
         for d in [a, z] {
@@ -513,7 +528,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         b.box_(Mat::PAINT, st.d + 3.48 * k + j * 0.837, q - s * 0.11, f + 1.68, 0.046, 0.94, 0.787, IVORY);
                     }
                 }
-                panel(b, st.d, q - s * 0.72, f + 2.79, 5.51, 1.31, 0.327, labels.office.unwrap());
+                panel(b, st.d, q - s * 0.72, f + 2.79, 5.51, 1.31, 0.327, [labels.office.unwrap(); 2]);
             }
         }
     }
@@ -563,11 +578,11 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     interchange(b);
     other_line(b, !metro);
 }
-fn panel(b: &Batch, d: f64, x: f64, y: f64, h: f64, w: f64, t: f64, key: Mat) {
+fn panel(b: &Batch, d: f64, x: f64, y: f64, h: f64, w: f64, t: f64, faces: [Mat; 2]) {
     b.box_(Mat::RUBBER, d, x, y, w + 0.072, t + 0.062, 0.149, DARK);
     for s in SIDES {
         b.box_(Mat::STEEL, d, x + s * w * 0.33, (h + y) / 2., 0.035, h - y, 0.053, METAL);
-        b.face(key, d + s * 0.078, x, y, w, t, if s > 0. { PI } else { 0. }, WHITE, 0.);
+        b.face(faces[if s > 0. { 1 } else { 0 }], d + s * 0.078, x, y, w, t, if s > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 fn waiting_room(b: &Batch, st: &Platform, wall: f64, s: f64, f: f64, labels: &Signs) {
@@ -607,7 +622,7 @@ fn downstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
         b.pipe(Mat::STEEL, d - 7., d + 7., q, f + 1.02, 0.059, METAL);
     }
     b.box_(Mat::STEEL, d + 7., x, f + 0.49, 2.25, 0.98, 0.09, METAL);
-    panel(b, d - 7.1, x, f + 2.49, 5.13, 2.39, 0.6, labels.exit);
+    panel(b, d - 7.1, x, f + 2.49, 5.13, 2.39, 0.6, [labels.exit; 2]);
 }
 const LANDING: f64 = 7.66;
 fn upstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
@@ -636,7 +651,7 @@ fn upstairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
                 b.box_(Mat::STEEL, low + (high - low) * i / 10., q, f + 0.54 + i * (LANDING - f) / 10., 0.057, 1.08, 0.063, METAL);
             }
         }
-        panel(b, at(s * 18.55), x, f + 2.78, 5.46, 3.1, 0.775, labels.exit);
+        panel(b, at(s * 18.55), x, f + 2.78, 5.46, 3.1, 0.775, [labels.exit; 2]);
     }
 }
 fn lower_hall(b: &Batch, st: &Platform, mid: f64, out: f64) {
