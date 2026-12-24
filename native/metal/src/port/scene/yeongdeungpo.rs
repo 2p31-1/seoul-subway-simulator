@@ -112,7 +112,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         let (from, to, side) = (js::max(a, first), js::min(z, last), c.dir);
         if from < to {
             let run = verge::Barrier { first, last, side, style, a: from, z: to };
-            verge::barrier(b, &run, side, &barrier, Some(verge::Place { x: &barrier, lift: &|_| 0., deep: 0.7 }));
+            verge::barrier(b, &run, side, &barrier, Some(verge::Place { x: &barrier, lift: &|_| 0., deep: 0.7, free: [false; 2] }));
         }
     }
     let lo = js::max(a, st.d - 145.);

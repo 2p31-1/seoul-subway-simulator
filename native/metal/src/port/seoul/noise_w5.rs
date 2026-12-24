@@ -51,6 +51,21 @@ pub static SHARED: LazyLock<Vec<NoiseRow>> = LazyLock::new(|| {
     rows
 });
 
+/// Stations of the Gyeongui-Jungang Line whose photographs show a screen on
+/// the side of the station house: Wollong 25042, Obin 37944, Jipyeong 37910.
+/// The screens at Sinchon are on the map (OSM ways 836894694 and 836894695).
+/// How far those of the photographs run is an estimate, and so is the finish
+/// of the mapped ones.
+pub static STATIONS: &[NoiseRow] = &[
+    ("Kc", "파주", "월롱", 0.9, 1., 1., "mintSlots"),
+    ("Kc", "월롱", "금촌", 0., 0.07, 1., "mintSlots"),
+    ("Kc", "아신", "오빈", 0.87, 1., 1., "mintPanes"),
+    ("Kc", "오빈", "양평", 0., 0.16, 1., "mintPanes"),
+    ("Kc", "용문", "지평", 0.9, 1., -1., "greenHead"),
+    ("KcS", "신촌", "서울역", 0.732, 0.797, 1., "grey"),
+    ("KcS", "신촌", "서울역", 0.734, 0.801, -1., "grey"),
+];
+
 /// The line runs on ballast at ground level here. Grass and scrub begin at
 /// the shoulder without a cable trough or a railing.
 pub fn scrub_leg(from: &str, to: &str) -> bool {

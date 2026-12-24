@@ -308,7 +308,8 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
             }
         }
     }
-    for wall in lineside_walls(c).iter() {
+    let walls = lineside_walls(c);
+    for wall in walls.iter() {
         let (pins, shrubs, bank) = (&wall.pins, wall.shrubs, wall.bank);
         let (first, last) = (pins[0][0], pins[pins.len() - 1][0]);
         if first >= z || last <= a {
@@ -317,7 +318,15 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
         let (x, lift) = (along(pins, 1), along(pins, 2));
         let side = if x((first + last) / 2.) < 0. { -1. } else { 1. };
         let run = Barrier { first, last, side, style: wall.style, a: js::max(a, first), z: js::min(z, last) };
-        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7. }));
+        // A pier or a street in its line parts a wall, but does not end it.
+        let ends = [pins[0], pins[pins.len() - 1]];
+        let free = ends.map(|p| {
+            !walls.iter().any(|w| {
+                let (near, far) = (w.pins[0], w.pins[w.pins.len() - 1]);
+                w.pins != *pins && [near, far].iter().any(|q| js::abs(q[0] - p[0]) < 24. && js::abs(q[1] - p[1]) < 3.)
+            })
+        });
+        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7., free }));
         // Earth runs from the foot of the wall down to the formation.
         if bank != 0. {
             let mut slope = foot(bank).map(|[u, y]| P(-side * u, y));

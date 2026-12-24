@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-#[derive(Clone, Copy, PartialEq)]
-enum Face {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Face {
     Flat,
     Glass,
     Vertical,
@@ -28,7 +28,8 @@ enum Face {
     Concrete,
 }
 use Face::*;
-type Panel = (f64, u32, Face);
+/// Top, colour and face.
+pub type Panel = (f64, u32, Face);
 /// Out from the wall, height and brightness.
 pub type Point = [f64; 3];
 pub const ACRYLIC: Mat = mat("acrylic");
@@ -72,6 +73,7 @@ pub struct Section {
     pub setback: f64,
     /// Colour of the concrete parapet that carries the screen.
     pub parapet: Option<u32>,
+    pub panels: Vec<Panel>,
 }
 fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Section {
     let top = panels[panels.len() - 1].0;
@@ -215,7 +217,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
     let cast = panels[0].2 == Cast;
     add(Mat::STEEL, post, if cast { rail(top, 0.19, 0.11) } else { rail(top, 0.103, 0.088) });
     let setback = if js::truthy(bend) { 3.5 } else { 3.16 };
-    Section { strips, ribs, post, pitch, bend, foot, top, knee, cast, setback, parapet: None }
+    Section { strips, ribs, post, pitch, bend, foot, top, knee, cast, setback, parapet: None, panels: panels.to_vec() }
 }
 /// EverLine screens stand on its own concrete parapet, whose top is 1.14 m
 /// above rail. The parapet keeps its line and colour where a screen starts.
@@ -314,6 +316,7 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greyBands", section(&[(1.52, 0xcacbc6, Flat), (1.68, 0x868887, Flat), (2.9, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
         ("greyLow", section(&[(1.75, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
         ("grey", section(&[(3.18, 0xb8b6ac, Flat)], 0x737c7b, 3., 0., 0.28)),
+        ("greyFar", Section { setback: 6.3, ..section(&[(3.18, 0xb8b6ac, Flat)], 0x737c7b, 3., 0., 0.28) }),
         ("sand", section(&[(4.15, 0xc5af91, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("tan", section(&[(1.7, 0xb3a496, Vertical), (3.4, 0xb3a496, Vertical)], 0x8b8176, 2., 0., 0.28)),
         ("mint", section(&[(1.27, 0x468d74, Flat), (1.91, 0x98b8b2, Glass), (3.5, 0x6eaa54, Flat)], 0x737c7b, 3., 0., 0.28)),
@@ -432,6 +435,12 @@ fn build() -> Vec<(&'static str, Section)> {
         // sheets under pale ones, a coped concrete wall, a low green fence with a
         // thick grey rail, and green panels crossed by a paler band.
         ("bluePale", section(&[(1.9, 0x5f7f9f, Flat), (4.3, 0xa3b0bd, Flat)], 0x8d979e, 3., 0., 0.28)),
+        // Low slotted boards under clear panes at Wollong, mint panes on the viaduct
+        // at Obin, and green boards on the retaining wall of Jipyeong.
+        // Beyond the siding.
+        ("mintSlots", Section { setback: 6.9, ..section(&[(1.2, 0x9fd0b8, Flat), (1.95, 0xb9c3c4, Glass)], 0x8a8f8e, 4., 0., 0.15) }),
+        ("mintPanes", section(&[(0.95, 0x9cc7b4, Flat), (2.05, 0x8fcdb8, Glass), (3.1, 0x8fcdb8, Glass)], 0x9fb9ae, 2., 0., 0.28)),
+        ("greenHead", section(&[(1.3, 0x46ad58, Flat), (2.15, 0xc5cdd0, Glass), (2.85, 0xc5cdd0, Glass), (3.07, 0x5bbd5a, Flat)], 0x9aa3a5, 2.5, 0., 0.15)),
         ("copedWall", section(&[(2.5, 0xdcdad2, Slab)], 0xb9b6ac, 8., 0., 0.28)),
         ("fenceRail", section(&[(0.92, 0x35895f, Flat), (1.12, 0x9da5a6, Flat)], 0x8b9392, 2., 0., -0.2)),
         ("greenPlaid", section(&[(0.95, 0x2f8f6b, Flat), (1.55, 0x7cc4a4, Flat), (2.6, 0x2f8f6b, Flat)], 0x5f8f7c, 2.5, 0., 0.28)),
@@ -470,7 +479,7 @@ pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> 
 fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
     let rows: Vec<&NoiseRow> =
-        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::APPROACH).chain(noise_w5::VIADUCT).chain(&*noise_w5::SHARED).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
+        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::APPROACH).chain(noise_w5::VIADUCT).chain(noise_w5::STATIONS).chain(&*noise_w5::SHARED).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG" || r.0 == "Kc" && matches!(key, "KcS" | "KcN")).collect();
     let mut cuts: Vec<[f64; 2]> = if key.starts_with("Kf") { vec![] } else { spans(c).iter().map(|s| [s.a, s.b]).collect() };
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {

@@ -10,8 +10,10 @@
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::acoustic_wall::{self, Kind::{Cast, Clear, Louver}, Look as Wall, Reach, UNJEONG};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use crate::scene::way::{gap_at, siding_at};
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
@@ -51,52 +53,63 @@ const CURVED: Look = Look {
     lean: Some((1.7, 0.75)),
     ..LOOK
 };
-const SINWON: &[Look] = &[Look { bands: &[(1.5, 0x4bab76, Rib), (4.3, 0xb4e4b2, Rib)], post: 0xb7bdb9, ..LOOK }];
-const ASIN: &[Look] = &[Look { bands: &[(1.5, 0x45a570, Rib), (4.3, 0x9fdca6, Rib)], post: 0xaab2ae, ..LOOK }];
-const GUKSU: &[Look] = &[Look {
-    bands: &[(1.05, 0x2f9a66, Rib), (2., 0x55b87c, Rib), (3.3, 0x6fb3a6, Glass)],
-    post: 0x9db1ab,
-    lean: Some((2.4, 0.36)),
-    ..LOOK
-}];
 const UNGILSAN: &[Look] = &[CURVED, Look { side: Yongmun, ..CURVED }];
-const YANGSU: &[Look] =
-    &[Look { side: Yongmun, bands: &[(1.7, 0x3f9a4c, Rib), (2.5, 0x7fae9c, Glass), (4.4, 0x4aa65a, Rib)], post: 0x9fb8a4, ..LOOK }];
 const PALDANG: &[Look] = &[Look { side: Yongmun, bands: &[(1.25, 0x77736b, Plain)], post: 0x5f5c55, bay: 6., bank: true, ..LOOK }];
 const DEOKSO: &[Look] = &[
     Look { side: Yongmun, bands: &[(2.9, 0xa79f92, Block)], post: 0x9a9388, bay: 8., ..LOOK },
     Look { off: 8.4, open: Some(44.), bands: &[(0.5, 0xa9a69e, Plain), (3., 0xbdb8ae, Rib)], post: 0x98958d, ..LOOK },
 ];
-const UNJEONG: &[Look] = &[Look {
-    side: Yongmun,
-    bands: &[(2.1, 0x8d8c86, Block), (3., 0xb3b9bb, Rib), (4.2, 0xc3d2d0, Glass)],
-    post: 0x7f9fc2,
-    bay: 4.,
-    lean: Some((3.5, 0.3)),
-    ..LOOK
-}];
-const NEUNGGOK: &[Look] = &[Look {
-    side: Yongmun,
-    bands: &[(0.5, 0xa8a69f, Plain), (1.4, 0x3da968, Rib), (1.85, 0xcdbfae, Rib), (2.85, 0x9fb7ae, Glass), (3.3, 0xcdbfae, Rib)],
+/// Concrete foot of the sheet walls.
+const FOOT: acoustic_wall::Band = (0.12, 0xaaa79d, Cast);
+const SHEETS: Wall = Wall { foot: -0.9, bands: Cow::Borrowed(&[]), post: 0, bay: 2.6, lean: None, accent: None };
+static SINWON: Wall = Wall { bands: Cow::Borrowed(&[FOOT, (1.5, 0x4bab76, Louver), (4.3, 0xb4e4b2, Louver)]), post: 0xb7bdb9, ..SHEETS };
+static ASIN: Wall = Wall { bands: Cow::Borrowed(&[FOOT, (1.5, 0x45a570, Louver), (4.3, 0x9fdca6, Louver)]), post: 0xaab2ae, ..SHEETS };
+static GUKSU: Wall = Wall {
+    bands: Cow::Borrowed(&[FOOT, (1.05, 0x2f9a66, Louver), (2., 0x55b87c, Louver), (2.4, 0x6fb3a6, Clear), (3.3, 0x6fb3a6, Clear)]),
+    post: 0x9db1ab,
+    lean: Some((2.4, 0.36)),
+    ..SHEETS
+};
+static YANGSU: Wall =
+    Wall { bands: Cow::Borrowed(&[FOOT, (1.7, 0x3f9a4c, Louver), (2.5, 0x7fae9c, Clear), (4.4, 0x4aa65a, Louver)]), post: 0x9fb8a4, ..SHEETS };
+static NEUNGGOK: Wall = Wall {
+    bands: Cow::Borrowed(&[
+        (0.5, 0xa8a69f, Cast),
+        (1.4, 0x3da968, Louver),
+        (1.85, 0xcdbfae, Louver),
+        (2.85, 0x9fb7ae, Clear),
+        (3.3, 0xcdbfae, Louver),
+    ]),
     post: 0x8d9698,
     bay: 4.,
     lean: Some((2.85, 0.3)),
-    ..LOOK
-}];
+    ..SHEETS
+};
+/// The walls built of sheets between H posts, and their side.
+fn sheets(code: &str) -> Option<(Side, &'static Wall)> {
+    Some(match code {
+        "K329" => (Yongmun, &UNJEONG),
+        "K131" => (Munsan, &SINWON),
+        "K133" => (Munsan, &ASIN),
+        "K132" => (Munsan, &GUKSU),
+        "K130" => (Yongmun, &YANGSU),
+        "K321" => (Yongmun, &NEUNGGOK),
+        _ => return None,
+    })
+}
 pub fn refuge_wall(b: &Batch, st: &Platform) {
     if b.course.line.code != "Kc" || st.siding.as_deref() != Some("inner") {
         return;
     }
+    if let Some((side, look)) = sheets(&st.stop.code) {
+        let (s, axis) = axis_of(b, side, LOOK.off);
+        let ends = [st.d - REACH, st.d + REACH];
+        return acoustic_wall::acoustic_wall(b, look, Reach { first: ends[0], last: ends[1], step: [true; 2] }, [ends[0], ends[1] + 1.], s, &axis, &|_| 0.);
+    }
     let looks = match st.stop.code.as_str() {
-        "K131" => SINWON,
-        "K133" => ASIN,
-        "K132" => GUKSU,
         "K129" => UNGILSAN,
-        "K130" => YANGSU,
         "K128" => PALDANG,
         "K126" => DEOKSO,
-        "K329" => UNJEONG,
-        "K321" => NEUNGGOK,
         _ => return,
     };
     for look in looks {
@@ -108,11 +121,15 @@ pub fn refuge_wall(b: &Batch, st: &Platform) {
         }
     }
 }
-fn wall(b: &Batch, &Look { side, bands, post, bay, lean, off, bank, .. }: &Look, a: f64, z: f64) {
-    // The course runs on the left of the plan, so its own refuge lies at -x.
+/// The side of the plan a wall lies on, and its distance from the course. The
+/// course runs on the left of the plan, so its own refuge lies at -x.
+fn axis_of(b: &Batch, side: Side, off: f64) -> (f64, impl Fn(f64) -> f64 + '_) {
     let c = &*b.course;
     let s = if (side == Yongmun) == (c.dir > 0.) { -1. } else { 1. };
-    let axis = |d: f64| s * off + if s < 0. { siding_at(c, d) } else { gap_at(c, d) - siding_at(c, d) };
+    (s, move |d| s * off + if s < 0. { siding_at(c, d) } else { gap_at(c, d) - siding_at(c, d) })
+}
+fn wall(b: &Batch, &Look { side, bands, post, bay, lean, off, bank, .. }: &Look, a: f64, z: f64) {
+    let (s, axis) = axis_of(b, side, off);
     let top = bands[bands.len() - 1].0;
     let lay = |key: Mat, line: &[ProfilePoint], color: u32| {
         b.sweep_with(key, a, z, line, color, 2., 4., Sweep { shift: Some(&axis), ..Default::default() })
