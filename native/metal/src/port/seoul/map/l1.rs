@@ -4,7 +4,7 @@
 //! 거기서 옆으로 떨어진 선로를 달린다. 떨어진 거리는 역 구내에서는 구내 모형의 배치를,
 //! 역 사이에서는 OSM에서 잰 표(data/line1-spread.txt)를 따른다.
 use super::Shared;
-use crate::course::{Course, MARGIN, elevation};
+use crate::course::{Course, MARGIN, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::guil::CENTRES;
@@ -256,6 +256,25 @@ fn joined(c: &Course, d: f64) -> bool {
     let next = if d > st.d { c.stations.get(st.index + 1) } else { st.index.checked_sub(1).map(|i| &c.stations[i]) };
     st.parallel && next.is_none_or(|n| n.parallel && n.siding.is_some())
 }
+/// 셋째 선로가 하행 승강장에만 있는 역. OSM에서 잰 셋째 선로와 상행까지의 거리.
+/// 의정부 2번, 광운대 2번, 병점 2번(급행) 앞의 선로다.
+fn third(st: &Platform) -> Option<Pair> {
+    if st.siding.as_deref() != Some("beside") {
+        return None;
+    }
+    match st.stop.code.as_str() {
+        "110" => Some([13.8, 17.9]),
+        "119" => Some([9.8, 14.8]),
+        "P157" => Some([9.7, 25.3]),
+        _ => None,
+    }
+}
+/// 모형이 승강장 폭으로 정한 셋째 선로의 자리(way.rs의 `own_siding`)를 잰 값으로 늘인다.
+fn third_road(st: &Platform, own: f64) -> Option<f64> {
+    let [siding, _] = third(st)?;
+    let width = js::min(js::max(js::or(st.width.unwrap_or(0.), 8.), 7.4), 11.4);
+    Some(own * siding / (4.15 + width - 0.92))
+}
 /// 구일역의 `i`번째 선로 자리.
 fn at_guil(c: &Course, d: f64, i: usize) -> Option<f64> {
     (c.line.code == "K1" && c.nearest(d).stop.code == "142").then_some(CENTRES[i])
@@ -266,11 +285,22 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         return own;
     }
     let own = at_guil(c, d, 3).unwrap_or(own);
+    // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
+    let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
+        let x = siding_at(c, d);
+        own + (up - siding - (own - x)) * x / siding
+    });
     four(c, d).map_or(own, |[_, _, up]| mix(own, up, open(c, d)))
 }
 /// 네 선로 구간의 안쪽 하행까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
-    if own == 0. || !reference(c) || !joined(c, d) {
+    if own == 0. || !reference(c) {
+        return own;
+    }
+    if let Some(third) = third_road(c.nearest(d), own) {
+        return third;
+    }
+    if !joined(c, d) {
         return own;
     }
     let own = at_guil(c, d, 1).unwrap_or(own);
