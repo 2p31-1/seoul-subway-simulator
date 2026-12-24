@@ -15,6 +15,7 @@ use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
+use super::subway_entrances::at_entrance;
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
@@ -1768,14 +1769,20 @@ impl SeoulBlocks {
                 let tx = x + c * (i - width * 0.5) - s * offset;
                 let tz = z + s * (i - width * 0.5) + c * offset;
                 let y = land.ground(tx, tz);
-                if !(clearance(tx, tz, 8., 8., a) > y || land.on_track(tx, tz, 8., 8., a) || self.batch.on_street(tx, tz, 2.)) {
+                if !(clearance(tx, tz, 8., 8., a) > y
+                    || land.on_track(tx, tz, 8., 8., a)
+                    || self.batch.on_street(tx, tz, 2.)
+                    || at_entrance(tx, tz, 1.5))
+                {
                     let height = 5. + rng.next() * 5.;
                     tree(&self.batch, tx, y, tz, height, &rng, height, false);
                     // Underplanting is lower and set back towards the plinth.
                     for d in [-1.7, 1.7] {
                         let u = tx + d * c + side * 1.75 * s;
                         let v = tz + d * s - side * 1.75 * c;
-                        tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        if !at_entrance(u, v, 1.5) {
+                            tree(&self.batch, u, land.ground(u, v), v, 1.55 + rng.next() * 1.6, &rng, 3.6, true);
+                        }
                     }
                 }
                 i += 7. + rng.next() * 6.;

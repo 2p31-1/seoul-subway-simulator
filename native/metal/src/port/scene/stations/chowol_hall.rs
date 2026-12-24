@@ -9,7 +9,7 @@ use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, mat};
-use crate::scene::geometry::Batch;
+use crate::scene::geometry::{Batch, UNITS};
 use crate::scene::land::Land;
 use std::sync::Arc;
 
@@ -83,6 +83,12 @@ impl House<'_> {
         let c = self.p((u + w) / 2., (v + o) / 2., (low + high) / 2.);
         self.b.block(key, c.x, c.y, c.z, js::abs(o - v), high - low, js::abs(w - u), color, self.yaw);
     }
+    /// Cut-out letters on one plane: a thin box would show its far face mirrored
+    /// between them.
+    fn print(&self, key: Mat, [u, v]: [f64; 2], [low, high]: [f64; 2], width: f64, turn: f64) {
+        let q = *Quaternion::default().set_from_euler(Euler::ordered(0., turn, 0., Order::YXZ));
+        self.b.add(&UNITS.plane, key, Matrix4::new().compose(self.p(u, v, (low + high) / 2.), q, v3(width, high - low, 1.)), 0xffffff);
+    }
     fn quad(&self, key: Mat, corners: [[f64; 3]; 4], color: u32) {
         let [a, b, c, d] = corners.map(|[u, v, h]| self.p(u, v, h));
         self.b.quad(key, a, b, c, d, color, 1.6);
@@ -90,6 +96,14 @@ impl House<'_> {
     fn post(&self, u: f64, v: f64, [low, high]: [f64; 2], r: f64, color: u32) {
         self.b.rod(Mat::PAINT, self.p(u, v, low), self.p(u, v, high), r, color, 0.);
     }
+}
+
+/// Whether a plant would stand in the hall or on the paving before it.
+pub fn chowol_ground(x: f64, z: f64, width: f64) -> bool {
+    let (dx, dz) = (x - HOME[0], z - HOME[1]);
+    let (u, v) = (dx * ALONG[0] + dz * ALONG[1], dz * ALONG[0] - dx * ALONG[1] - FRONT);
+    let r = width / 2.;
+    u > LEFT - 6. - r && u < RIGHT + 2. + r && v > -DEEP - r && v < 12. + r
 }
 
 pub fn chowol_hall(b: &Batch, land: &dyn Land) {
@@ -151,7 +165,7 @@ fn shell(e: &House) {
         e.block(Mat::GLASS, [u - 0.3, u + 0.3], [0.02, 0.07], [0.78, 3.42], 0x24443e);
     }
     let name = letters(e.b, false);
-    e.block(name, [31., 43.], [0.14, 0.16], [3.75, 7.05], 0xffffff);
+    e.print(name, [37., 0.16], [3.75, 7.05], 12., js::atan2(-ALONG[1], ALONG[0]));
 }
 
 /// Opening with four round columns, the mint canopy and the doors of exit 1.
@@ -242,7 +256,7 @@ fn glass(e: &House) {
         e.block(Mat::PAINT, [LEFT - 0.84, LEFT - 0.72], [q - 0.05, q + 0.05], [low - 0.1, low + 3.7], 0xd5d9d9);
         e.b.rod(Mat::PAINT, e.p(LEFT - 0.78, q, low + 3.2), e.p(LEFT + 1.6, q, low - 0.1), 0.05, 0xd5d9d9, 0.);
     }
-    e.block(letters(e.b, true), [LEFT - 0.98, LEFT - 0.96], [v + 0.1, o - 0.1], [low + 0.6, low + 3.1], 0xffffff);
+    e.print(letters(e.b, true), [LEFT - 0.98, (v + o) / 2.], [low + 0.6, low + 3.1], o - v - 0.2, js::atan2(-ALONG[0], -ALONG[1]));
 }
 
 /// Terrace, steps and ramp, the covered way to the bus stop and the pillar.

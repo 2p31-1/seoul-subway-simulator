@@ -384,9 +384,9 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) 
     let at = um + 8.;
     b.pole(Mat::GRANITE, d(at), jar, street + 0.1, 3.9, 0.5, 0xb7b4ac);
     b.pole(Mat::BASE, d(at), jar, street + 0.16, 3.5, 0.5, 0x607548);
-    b.place(&POT, Mat::BASE, d(at), jar, street + 0.36, 1., 1., 1., 0x74503a);
+    b.place(&POT, Mat::BASE, d(at), jar, street + 0.36, 1., 1., 1., 0x8c6a3a);
     let arm = |u: f64, h: f64| b.coord(d(at + u), jar, street + h);
-    b.rod(Mat::BASE, arm(-4.6, 0.9), arm(-1.9, 2.9), 0.5, 0x8d6340, 0.);
-    b.rod(Mat::BASE, arm(-1.9, 2.9), arm(-0.5, 3.7), 0.36, 0x8d6340, 0.);
+    b.rod(Mat::BASE, arm(-4.6, 0.9), arm(-1.9, 2.9), 0.5, 0xa07a40, 0.);
+    b.rod(Mat::BASE, arm(-1.9, 2.9), arm(-0.5, 3.7), 0.36, 0xa07a40, 0.);
     b.box_(Mat::GRANITE, d(um), x(FAR + 8.4), street - 0.82, 16., 1.6, 36., 0xc4bdb1);
 }

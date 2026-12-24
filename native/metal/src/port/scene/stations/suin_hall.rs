@@ -601,12 +601,19 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
     let half = 27.;
     let wall = 0xdcd8cd;
     let d = st.d;
+    let dir = b.course.dir;
     for s in [-1., 1.] {
         let p = if s < 0. { lo } else { hi };
-        let x = p + s * 0.9;
+        // Four sidings lie between the platform and exit 1, up to 25 m from the
+        // running line, so that front stands beyond them.
+        let beyond = s == -dir;
+        let x = p + s * if beyond { 17.9 } else { 0.9 };
         let foot = rail_foot(&b.course, d, x, -6., 2., 2. * half);
         if foot > -3. {
             continue;
+        }
+        if beyond {
+            b.box_(Mat::CEMENT, d, x - s * 4.6, -1.05, 7.8, 0.5, 2. * half, 0x9d9b94);
         }
         b.box_(Mat::BASE, d, x - s * 0.35, (-3. + 0.2) / 2., 0.7, 3.2, 2. * half, wall);
         for y in js::upto(-2.4, 0.2, 0.8) {
@@ -634,7 +641,6 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
         b.box_(Mat::PAINT, d, x + s * 0.9, -2.75, 1.9, 0.5, 31., 0xd9ab3b);
         // Both fronts carry the name at the Hogupo end: on the left at exit 2 and
         // on the right at exit 1 (25257 and 25258).
-        let dir = b.course.dir;
         gate_board(b, labels.entrance, d - dir * 5., x + s * 1.92, -2.72, 7.2, s);
         letters(b, labels.exterior, d - dir * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
         pave(b, d - half, d + half, x - s * 2.4, x + s * 18., &BRICK);
