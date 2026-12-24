@@ -1324,6 +1324,10 @@
 {"id": "map-kfg-sangbong-edge-d", "route": "KfG", "dir": 1, "station": "상봉", "offset": 60, "view": "front", "tags": ["map"], "note": "상봉에서 망우선이 갈라지는 곳"},
 {"id": "map-kfg-sangbong-edge-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": -120, "view": "front", "tags": ["map"], "note": "상봉에서 망우선이 갈라지는 곳"},
 {"id": "map-kcd-imjingang-edge-d", "route": "KcD", "dir": 1, "station": "임진강", "offset": 200, "view": "front", "tags": ["map"], "note": "임진강 북쪽, 단선으로 들어가는 곳"},
-{"id": "map-kcd-imjingang-edge-u", "route": "KcD", "dir": -1, "station": "임진강", "offset": -260, "view": "front", "tags": ["map"], "note": "임진강 북쪽, 단선으로 들어가는 곳"}
+{"id": "map-kcd-imjingang-edge-u", "route": "KcD", "dir": -1, "station": "임진강", "offset": -260, "view": "front", "tags": ["map"], "note": "임진강 북쪽, 단선으로 들어가는 곳"},
+{"id": "map-ki-wonjong-in-d", "route": "Ki", "dir": 1, "station": "원종", "offset": -300, "view": "cab", "tags": ["map"], "note": "원종 대피선이 갈라지는 곳, 하행"},
+{"id": "map-ki-wonjong-d", "route": "Ki", "dir": 1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 하행"},
+{"id": "map-ki-wonjong-in-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "cab", "tags": ["map"], "note": "원종 대피선이 갈라지는 곳, 상행"},
+{"id": "map-ki-wonjong-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 상행"}
 ]
 }
