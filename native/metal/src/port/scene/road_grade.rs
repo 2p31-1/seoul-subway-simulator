@@ -565,11 +565,16 @@ impl RoadGrade {
         })
     }
     /// A tilted road over the 32 m terrain triangles may intersect the
-    /// high side even with both endpoints above the sampled DEM. Cut only
-    /// the triangles touched by the lanes and never lift terrain to a deck.
+    /// high side even with both endpoints above the sampled DEM. Lower the
+    /// corners of a triangle no further than the road on it asks for, and
+    /// never lift terrain to a deck. Carrying the slope of a short ramp on to
+    /// corners 30 m away dug trenches of 3 to 4 m beside the streets.
     fn block(&self, u: i32, v: i32) -> Cuts {
         let mut cuts: Cuts = Box::new([f64::INFINITY; NODES * NODES]);
         let (left, top) = (u * NODES as i32, v * NODES as i32);
+        // The terrain at the corners of the block and of the triangles around it.
+        const WIDE: usize = NODES + 2;
+        let mut levels = vec![f64::NAN; WIDE * WIDE];
         // Include roads in the adjoining cell.
         let cells = |n: i32| {
             let edge = n as f64 * BLOCK;
@@ -580,29 +585,32 @@ impl RoadGrade {
             if grade.blocked() {
                 continue;
             }
-            let &Road { x, z, u, v, width: w, .. } = &self.roads[id];
-            let (dx, dz) = (u - x, v - z);
-            let len = js::hypot(&[dx, dz]);
-            if len < 1. {
+            let r = &self.roads[id];
+            let length = r.length();
+            if length < 1. {
                 continue;
             }
-            let (slope, count) = ((grade.b - grade.a) / (len * len), 2 * (len / 16.).ceil() as usize);
-            for n in 0..=count {
-                for side in [-1., 0., 1.] {
-                    let (t, r) = (n as f64 / count as f64, side * w * 0.5 / len);
-                    let (px, pz) = (x + t * dx - r * dz, z + t * dz + r * dx);
-                    let (i, j) = ((px / 32.).floor() as i32, (pz / 32.).floor() as i32);
-                    for k in i..=i + 1 {
-                        for l in j..=j + 1 {
-                            let (a, b) = ((k - left) as usize, (l - top) as usize);
-                            if a < NODES && b < NODES {
-                                let cap = grade.a + ((k as f64 * 32. - x) * dx + (l as f64 * 32. - z) * dz) * slope - 0.12;
-                                let cut = &mut cuts[a * NODES + b];
-                                if cap < *cut {
-                                    *cut = cap;
-                                }
-                            }
-                        }
+            for (px, pz, corners) in footprint(r, length) {
+                let t = ((px - r.x) * (r.u - r.x) + (pz - r.z) * (r.v - r.z)) / (length * length);
+                let y = grade.a + (grade.b - grade.a) * t - 0.12;
+                let inside = |k: i32, l: i32| (0..NODES as i32).contains(&(k - left)) && (0..NODES as i32).contains(&(l - top));
+                if !corners.iter().any(|&(k, l, part)| part > 0. && inside(k, l)) {
+                    continue;
+                }
+                let base = corners.map(|(k, l, _)| {
+                    // One corner lies in the block, so the others are at most one step away.
+                    let level = &mut levels[(k - left + 1) as usize * WIDE + (l - top + 1) as usize];
+                    if level.is_nan() {
+                        *level = (self.ground)(k as f64 * 32., l as f64 * 32.);
+                    }
+                    *level
+                });
+                let over = base.iter().zip(&corners).map(|(b, c)| b * c.2).sum::<f64>() - y;
+                let square = corners.iter().map(|c| c.2 * c.2).sum::<f64>();
+                for (&(k, l, part), base) in corners.iter().zip(base) {
+                    if part > 0. && inside(k, l) {
+                        let cut = &mut cuts[(k - left) as usize * NODES + (l - top) as usize];
+                        *cut = js::min(*cut, base - if over > 0. { over * part / square } else { over });
                     }
                 }
             }
@@ -647,6 +655,63 @@ impl RoadGrade {
         }
         carved
     }
+}
+
+/// Beside the lanes the pavement needs room too.
+const FOOTWAY: f64 = 3.;
+/// Where a road over the terrain can stand highest or lowest against it: both
+/// are flat within a triangle, so these are the corners of the pieces that the
+/// triangles cut the road into. Each comes with the corners of a triangle on
+/// it, in steps of 32 m, and their shares of its level.
+fn footprint(r: &Road, length: f64) -> Vec<(f64, f64, [(i32, i32, f64); 3])> {
+    let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+    let half = r.width / 2. + FOOTWAY;
+    // Reach a little past the ends, where the next piece turns away.
+    let past = js::min(half * 0.3, 3.);
+    let corner = |t: f64, q: f64| [(r.x + dx * t - dz * q) / 32., (r.z + dz * t + dx * q) / 32.];
+    let ring = [corner(-past, -half), corner(length + past, -half), corner(length + past, half), corner(-past, half)];
+    let mut points = vec![];
+    for n in 0..4 {
+        let (a, b) = (ring[n], ring[(n + 1) % 4]);
+        points.push(a);
+        // The edges of the triangles run along x, along z and along x + z.
+        for [p, q] in [[a[0], b[0]], [a[1], b[1]], [a[0] + a[1], b[0] + b[1]]] {
+            let (low, high) = (js::min(p, q), js::max(p, q));
+            for k in low.ceil() as i32..=high.floor() as i32 {
+                if high - low > 1e-9 {
+                    let s = (k as f64 - p) / (q - p);
+                    points.push([a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]);
+                }
+            }
+        }
+    }
+    let range = |i: usize| {
+        let (low, high) = ring.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (js::min(a, p[i]), js::max(b, p[i])));
+        low.ceil() as i32..=high.floor() as i32
+    };
+    for k in range(0) {
+        for l in range(1) {
+            let (x, z) = (k as f64 * 32. - r.x, l as f64 * 32. - r.z);
+            let (t, q) = (x * dx + z * dz, z * dx - x * dz);
+            if (-past..=length + past).contains(&t) && q.abs() <= half {
+                points.push([k as f64, l as f64]);
+            }
+        }
+    }
+    points
+        .into_iter()
+        .map(|[x, z]| {
+            let (i, j) = (x.floor(), z.floor());
+            let (u, v) = (x - i, z - j);
+            let (i, j) = (i as i32, j as i32);
+            // The same diagonal as `Ground::coarse`.
+            let corners = match u + v <= 1. {
+                true => [(i, j, 1. - u - v), (i + 1, j, u), (i, j + 1, v)],
+                false => [(i + 1, j + 1, u + v - 1.), (i + 1, j, 1. - v), (i, j + 1, 1. - u)],
+            };
+            (x * 32., z * 32., corners)
+        })
+        .collect()
 }
 
 /// The neighbours of every point in one array.
@@ -708,6 +773,49 @@ mod tests {
             16. + (z / 210.).floor() % 4. * 3.1
         } else {
             f64::NEG_INFINITY
+        }
+    }
+
+    /// The terrain stays under every street, and is not dug away beside it.
+    #[test]
+    fn terrain_is_cut_no_deeper_than_the_streets_ask() {
+        // Two short ramps on a hillside, one of them turning.
+        let hill = |x: f64, z: f64| 30. + 0.11 * x + 0.04 * z + 1.5 * js::sin(x / 23.) * js::sin(z / 31.);
+        for turn in 0..24 {
+            let angle = f64::from(turn) * js::PI / 12.;
+            let (dx, dz) = (js::cos(angle), js::sin(angle));
+            let r = Road { x: 41., z: 77., u: 41. + dx * 13., v: 77. + dz * 13., width: 7., ..Road::default() };
+            let (a, b) = (hill(r.x, r.z) - 1., hill(r.u, r.v) - 1.4);
+            let mut level: HashMap<(i32, i32), f64> = HashMap::new();
+            let node = |k: i32, l: i32| hill(k as f64 * 32., l as f64 * 32.);
+            for (x, z, corners) in footprint(&r, 13.) {
+                let y = a + (b - a) * ((x - r.x) * dx + (z - r.z) * dz) / 13.;
+                let over = corners.iter().map(|c| node(c.0, c.1) * c.2).sum::<f64>() - y;
+                let square = corners.iter().map(|c| c.2 * c.2).sum::<f64>();
+                for (k, l, part) in corners {
+                    if part > 0. && over > 0. {
+                        let y = level.entry((k, l)).or_insert_with(|| node(k, l));
+                        *y = y.min(node(k, l) - over * part / square);
+                    }
+                }
+            }
+            for i in 0..=26 {
+                for q in -6..=6 {
+                    let (t, q) = (f64::from(i) * 0.5, f64::from(q));
+                    let (x, z) = (r.x + dx * t - dz * q, r.z + dz * t + dx * q);
+                    let (i, j) = ((x / 32.).floor(), (z / 32.).floor());
+                    let (u, v) = (x / 32. - i, z / 32. - j);
+                    let at = |k: i32, l: i32| level.get(&(i as i32 + k, j as i32 + l)).copied().unwrap_or(node(i as i32 + k, j as i32 + l));
+                    let land = match u + v <= 1. {
+                        true => (1. - u - v) * at(0, 0) + u * at(1, 0) + v * at(0, 1),
+                        false => (u + v - 1.) * at(1, 1) + (1. - v) * at(1, 0) + (1. - u) * at(0, 1),
+                    };
+                    assert!(land <= a + (b - a) * t / 13. + 1e-6, "{turn}: 땅이 길 위로 {:.2} m", land - a - (b - a) * t / 13.);
+                }
+            }
+            for ((k, l), y) in level {
+                assert!(node(k, l) - y < 5., "{turn}: 땅을 {:.1} m 깎음", node(k, l) - y);
+            }
         }
     }
 

@@ -585,6 +585,8 @@
 {"id": "junction-guro-air", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "free", "world": [-6672.7, 80.1, 9013.9, -6624, 32.1, 8998], "fov": 60, "tags": ["roads", "junction"], "note": "구로디지털단지 앞 교차로를 위에서"},
 {"id": "junction-guro-eye", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "free", "world": [-6655.0, 34.1, 9008.2, -6617.8, 33.3, 8994.3], "fov": 66, "tags": ["roads", "junction"], "note": "구로디지털단지 앞 교차로를 보도에서"},
 {"id": "junction-guro-spot", "route": "K2", "station": "구로디지털단지", "view": "free", "spot": [-190, 95, 75], "yaw": -25, "pitch": -22, "tags": ["roads", "junction"], "note": "구로디지털단지역 앞 두 다리"},
-{"id": "junction-jeongwang-g", "route": "K4", "dir": 1, "station": "정왕", "view": "free", "size": [1440, 1080], "world": [-20812.61, 11.7, 23815.11, -20794.94, 18, 23781.1], "fov": 66, "tags": ["roads", "junction"], "note": "정왕역 앞 건널목"}
+{"id": "junction-jeongwang-g", "route": "K4", "dir": 1, "station": "정왕", "view": "free", "size": [1440, 1080], "world": [-20812.61, 11.7, 23815.11, -20794.94, 18, 23781.1], "fov": 66, "tags": ["roads", "junction"], "note": "정왕역 앞 건널목"},
+{"id": "junction-anyang-air", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "world": [-4990.0, 62.0, 18250.0, -4930.0, 33.0, 18307.0], "fov": 60, "tags": ["roads", "junction"], "note": "안양역 앞 로터리를 위에서"},
+{"id": "junction-anyang-eye", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "world": [-4900.0, 33.5, 18285.0, -4935.0, 32.5, 18310.0], "fov": 66, "tags": ["roads", "junction"], "note": "안양역 앞 로터리를 보도에서"}
 ]
 }
