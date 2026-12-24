@@ -16,6 +16,11 @@ pub(crate) mod unplaced;
 #[cfg(test)]
 pub(crate) use examples::{Example, sample};
 
+/// Same mounts and fan grille for villas and alley walls.
+pub(super) fn condenser(f: &Frame<'_>, lod: Lod) {
+    homes::condenser(f, lod);
+}
+
 // All the fittings reuse the batch's unit mesh and the common surface.
 fn drum(f: &Frame<'_>, x: f64, y: f64, z: f64, diameter: f64, h: f64, tint: u32) {
     let a = f.at(x, y, z);
@@ -68,7 +73,7 @@ pub(crate) fn distribution_wrap(b: &Batch, p: Vector3, yaw: f64, seed: u32) -> b
 const REPEAT_W: f64 = 0.800;
 const REPEAT_H: f64 = 0.804;
 struct FiredClay(Mat);
-fn masonry(kit: &Surfaces) -> Mat {
+pub(super) fn masonry(kit: &Surfaces) -> Mat {
     kit.memo
         .peek(|| {
             let mut map = canvas_map(400., 402., |pen, w, h| {
