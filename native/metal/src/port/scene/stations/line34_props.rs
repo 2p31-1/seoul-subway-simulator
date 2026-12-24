@@ -239,6 +239,10 @@ pub fn relief_case(b: &Batch, route: &str, id: &str, d: f64, x: f64, s: f64, f: 
     }
     b.face(Mat::SHADOW, d, x, f + 0.028, across + 0.5, along + 0.5, 0., WHITE, -HALF);
 }
+/// Drink machines are dark green on Lines 3 and 4 (38330, 20120, 26380, 505).
+pub fn vending_paint(line: &str) -> u32 {
+    if matches!(line, "K3" | "K4") { 0x1f6a3e } else { 0xf1efe9 }
+}
 /// Indeogwon: shop against the wall, pale below and glazed above, with a dark head.
 pub fn wall_shop(route: &str, id: &str) -> Option<Shop> {
     ((route, id) == ("K4", "440")).then_some(Shop { fascia: 0x565a60, frame: 0xc9cdcd, panel: 0xa9c9c8, open: true })
