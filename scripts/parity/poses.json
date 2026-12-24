@@ -547,6 +547,8 @@
 {"id": "yards-yongyu", "route": "Ke", "station": "인천공항1터미널", "dir": 1, "offset": 0, "view": "free", "world": [-48230, 75, 15290, -48330, 8, 15150], "time": "05:10", "tags": ["yards"]},
 {"id": "yards-unyeon", "route": "Kb", "station": "운연", "dir": 1, "offset": 0, "view": "free", "world": [-19220, 60, 14470, -19310, 12, 14370], "time": "05:10", "tags": ["yards"]},
 {"id": "yards-hangang", "route": "Km", "station": "양촌", "dir": 1, "offset": 0, "view": "free", "world": [-31850, 55, -8190, -31950, 8, -8110], "time": "05:10", "tags": ["yards"]},
+{"id": "rails-third-hangang-low", "route": "Km", "station": "양촌", "dir": 1, "offset": 0, "view": "free", "world": [-31905, 14, -8170, -31950, 8, -8110], "time": "12:00", "tags": ["rails"]},
+{"id": "rails-third-uijeongbu", "route": "KjD", "station": "차량기지임시승강장", "dir": 1, "offset": 0, "view": "free", "world": [10230, 85, -18000, 10240, 40, -18130], "time": "12:00", "tags": ["rails"]},
 {"id": "yards-yongin", "route": "Kk", "station": "삼가", "dir": 1, "offset": 0, "view": "free", "world": [16440, 105, 35790, 16370, 60, 35860], "time": "05:10", "tags": ["yards"]},
 {"id": "yards-gwangundae-night", "route": "K1", "station": "광운대", "dir": 1, "offset": 0, "view": "free", "world": [7650, 70, -6050, 7540, 22, -6150], "time": "02:30", "tags": ["yards"]},
 {"id": "isle-suseo-platform", "route": "K3", "dir": -1, "station": "수서", "view": "free", "spot": [-22, 8.6, 2.75], "tags": ["free", "day", "station", "platform", "isle-hall"], "note": "셋째 선로 쪽 승강장에서 계단을 봄"},
