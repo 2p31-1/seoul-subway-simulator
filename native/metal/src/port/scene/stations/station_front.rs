@@ -1053,7 +1053,7 @@ impl Face<'_> {
         let steps = js::round(rise.abs() / 0.17);
         for i in js::range(0., steps) {
             let q = (i + 0.5) / steps;
-            self.block(Mat::GRANITE, t0 + run * q, h0 + rise * (i + 1.) / steps - 0.12, g.out, run.abs() / steps + 0.03, 0.24, half * 2. - 0.1, 0x9b9891);
+            self.block(Mat::BASE, t0 + run * q, h0 + rise * (i + 1.) / steps - 0.12, g.out, run.abs() / steps + 0.03, 0.24, half * 2. - 0.1, 0x9b9891);
         }
         if h0 == 0. {
             // A flared slab on leaning posts over the foot, and the blue board.
@@ -1063,8 +1063,8 @@ impl Face<'_> {
                 b.rod(Mat::PAINT, self.point(t0 - d * 0.1, 0., g.out + k * 1.45), self.point(t0 - d * 0.7, 3.4, g.out + k * 1.45), 0.2, FRAME, 0.);
             }
             self.block(Mat::PAINT, t0 - d * 0.2, 2.75, g.out, 0.08, 0.5, 2.5, 0x2467b5);
-            for (k, yaw) in [(-1., 0.), (1., PI), (-1., PI), (1., 0.)] {
-                b.face(sign, self.at(t0 - d * 0.2 + k * 0.06), self.out + self.s * g.out, self.y(2.75), 2.5, 0.42, yaw, WHITE, 0.);
+            for yaw in [0., PI] {
+                b.plate(sign, self.at(t0 - d * 0.2), self.out + self.s * g.out, self.y(2.75), 2.5, 0.42, yaw, 0.06, WHITE);
             }
         } else if g.out < 2. {
             // Slanted struts out of the wall.

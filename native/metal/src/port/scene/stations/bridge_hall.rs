@@ -5,7 +5,7 @@ use super::undercroft::undercroft;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
-use crate::scene::concourse::{Dress, Flight, Hall, keep_hall};
+use crate::scene::concourse::{Dress, Flight, Hall, ROOM, keep_hall};
 use crate::scene::geometry::Batch;
 use crate::scene::nine_station::NINE_FINISH;
 use crate::scene::open_station::{Apron, well_centre};
@@ -202,7 +202,9 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
 }
-const FOOTING: u32 = 0x96938b;
+const FOOTING: u32 = 0xa9a7a0;
+/// Outside of the walls of the halls under the tracks.
+const SKIN: u32 = 0xdcddda;
 /// Closes the gap between a hall under the platforms and the street, which
 /// lies up to two metres lower in the terrain data.
 pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, f64) -> f64) {
@@ -210,6 +212,14 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     let code = &*c.line.code;
     if !hall.under || code == "K2" || metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some()) {
         return;
+    }
+    // The walls are single sheets. A skin outside hides the backs of the posters
+    // and signs that hang on them.
+    if hall.windows.is_none() {
+        let high = hall.high.unwrap_or(ROOM);
+        for x in [hall.left - 0.08, hall.right + 0.08] {
+            b.box_(Mat::BASE, (hall.a + hall.z) / 2., x, hall.y + high / 2., 0.08, high, hall.z - hall.a, SKIN);
+        }
     }
     // From the outer face of the walls to that of the doors at the exits.
     let (from, to) = (hall.a - 0.2, hall.z + 1.7);
@@ -229,10 +239,10 @@ pub fn hall_footing(b: &Batch, st: &Platform, hall: &Hall, ground: &dyn Fn(f64, 
     let h = deepest + 0.35;
     let y = top - h / 2.;
     for x in [l + 0.1, r - 0.1] {
-        b.box_(Mat::CEMENT, (from + to) / 2., x, y, 0.2, h, to - from, FOOTING);
+        b.box_(Mat::PAINT, (from + to) / 2., x, y, 0.2, h, to - from, FOOTING);
     }
     for d in [from + 0.1, to - 0.1] {
-        b.box_(Mat::CEMENT, d, (l + r) / 2., y, r - l - 0.4, h, 0.2, FOOTING);
+        b.box_(Mat::PAINT, d, (l + r) / 2., y, r - l - 0.4, h, 0.2, FOOTING);
     }
 }
 /// Seoul Metro halls use the colour of their line, the others the blue of the

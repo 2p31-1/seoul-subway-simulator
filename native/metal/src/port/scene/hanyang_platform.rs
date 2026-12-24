@@ -30,8 +30,8 @@ fn house(b: &Batch, w: f64, l: f64, point: &dyn Fn(f64, f64, f64) -> Vector3, bl
     // Pillar left of the middle, as seen from the street.
     let inner = [(half - 0.4, 0.8), (0.75, 0.9), (0.4 - half, 0.8)];
     for (u, w) in inner {
-        block(Mat::GRANITE, u, 0.9, front + 0.4, w + 0.03, 1.8, 0.83, 0x77706c);
-        block(Mat::GRANITE, u, (1.8 + eaves) / 2., front + 0.4, w, eaves - 1.8, 0.8, PANEL);
+        block(Mat::BASE, u, 0.9, front + 0.4, w + 0.03, 1.8, 0.83, 0x77706c);
+        block(Mat::BASE, u, (1.8 + eaves) / 2., front + 0.4, w, eaves - 1.8, 0.8, PANEL);
         for h in [2.9, 4.] {
             block(Mat::RUBBER, u, h, front - 0.002, w, 0.02, 0.01, 0x8b8a86);
         }
@@ -48,7 +48,7 @@ fn house(b: &Batch, w: f64, l: f64, point: &dyn Fn(f64, f64, f64) -> Vector3, bl
     // Side walls: granite below, framed glass above.
     for k in [-1., 1.] {
         let u = k * (half - 0.08);
-        block(Mat::GRANITE, u, 0.55, 0., 0.16, 1.1, l, 0x8b8681);
+        block(Mat::BASE, u, 0.55, 0., 0.16, 1.1, l, 0x8b8681);
         let n = 5.;
         let bay = (l - 0.8) / n;
         for i in js::range(0., n) {

@@ -42,7 +42,7 @@ use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 pub const RISER: f64 = 0.157;
 const TREAD: f64 = 0.292;
 /// Clear height of the hall.
-const ROOM: f64 = 2.95;
+pub const ROOM: f64 = 2.95;
 /// Behind the stairs, from the stairs to the gates, and on to the exits.
 const BACK: f64 = 5.;
 const PAID: f64 = 8.6;

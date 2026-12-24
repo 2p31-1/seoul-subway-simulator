@@ -569,7 +569,7 @@ pub fn exit_board(b: &Batch, line: &str, stop: &Stop, exit: &str) -> Mat {
     let id = format!("Seoul station porch {line}{}{exit}", stop.code);
     let key = mat(&id);
     if !b.kit.has(key) {
-        let map = canvas_map(1024., 128., |p, w, h| draw_board(p, w, h, stop, exit));
+        let map = canvas_map(1024., 128., |p, w, h| draw_board(p, w, h, line, stop, exit));
         b.kit.sign(&id, &Arc::new(map), 0.92);
     }
     b.own_sign(key);
@@ -623,14 +623,14 @@ pub fn exit_strip(b: &Batch, line: &str, stop: &Stop, exit: &str, d: f64, x: f64
     b.face(band, d, x, y, wide, wide / 16., yaw, WHITE, 0.);
     b.face(number, d, x, y + wide / 32. + 0.22, 1.5, 0.375, yaw, WHITE, 0.);
 }
-fn draw_board(p: &Pen, w: f64, h: f64, stop: &Stop, exit: &str) {
+fn draw_board(p: &Pen, w: f64, h: f64, line: &str, stop: &Stop, exit: &str) {
     let font = |px: f64| Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, px);
     let white = || css("#f6f8f8");
     let m = h / 2.;
     p.set_fill_style(css("#2467b5"));
     p.fill_rect(0., 0., w, h);
     p.set_text_baseline(Baseline::Middle);
-    p.set_fill_style(css("#6cc0e6"));
+    p.set_fill_style(css(if line == "K3" { "#ef7c1c" } else { "#6cc0e6" }));
     p.begin_path();
     p.arc(76., m, 42., 0., 7.);
     p.fill();
