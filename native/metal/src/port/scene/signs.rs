@@ -24,6 +24,7 @@ use crate::identity::{display_line, draw_mark, draw_operator};
 use crate::js;
 use crate::lines::{main_code, Line, Network, Stop};
 use crate::material::{mat, Side, Surfaces};
+use crate::operators::{self, Operator, Slot};
 use crate::seoul::ko::sign_text;
 use crate::texture::Texture;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -402,7 +403,11 @@ impl Art {
         p.fill_rect(0., 0., w, h);
         p.set_fill_style(hex(0xd9862b));
         p.fill_rect(0., 108., w, 42.);
-        self.text(p, "U Line 의정부경전철", 150., 130., 22., hex(0xffffff), 270., BOLD);
+        self.text(p, &{
+            let book = operators::book();
+            let one = book.get(Operator::Uijeongbu);
+            format!("{} {}", one.en, one.ko)
+        }, 150., 130., 22., hex(0xffffff), 270., BOLD);
         let mut stops: Vec<_> = self.line.stops.iter().collect();
         if self.toward > 0. {
             stops.reverse();
@@ -833,10 +838,7 @@ impl Art {
         p.set_fill_style(hex(0xf5f5f0));
         p.fill_rect(0., 0., 640., 174.);
         if self.korail {
-            p.save();
-            p.transform(1., 0., -0.18, 1., 18., 0.);
-            self.text(p, "KORAIL", 320., 91., 143., hex(0x144a95), 581., Type { weight: 900, latin: true, ..BOLD });
-            p.restore();
+            operators::word(p, Operator::Rail, Slot::Word, [30., 22., 580., 130.], hex(0x144a95));
             return;
         }
         draw_operator(p, &self.line.code, 87., 87., 72.);

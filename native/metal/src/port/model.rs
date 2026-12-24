@@ -117,6 +117,9 @@ pub struct Draw {
     pub instance_extra: Vec<Extra>,
     /// Weights of the morph targets, for each instance in turn.
     pub morph_weights: Vec<f32>,
+    /// Matrices of the bones and colours of each instance in turn, as many
+    /// texels for each. See `scene::passengers::rig`.
+    pub poses: Vec<[f32; 4]>,
     /// Around all instances, for culling.
     pub sphere: Option<Sphere>,
     /// Index into `Model::nodes`.
@@ -143,6 +146,7 @@ impl Draw {
             instances: vec![],
             instance_extra: vec![],
             morph_weights: vec![],
+            poses: vec![],
             sphere: None,
             node: 0,
             group: None,
@@ -271,6 +275,15 @@ pub struct ModelId(pub u64);
 /// buffers change. The calls keep those apart from anything that makes new
 /// buffers, pipelines or draw lists: only `insert` and `remove` do that,
 /// and `Surfaces::changed` says which materials are new in structure.
+/// Some triangles of an instanced draw, for some of its instances: both from
+/// the first to the one after the last, the triangles as places in the list of
+/// indices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Part {
+    pub indices: [u32; 2],
+    pub instances: [u32; 2],
+}
+
 pub trait SceneSink {
     /// A new scene with its table of materials, before any `insert`. What
     /// is left of the last scene goes.
@@ -291,6 +304,13 @@ pub trait SceneSink {
     /// Draw only the first `count` instances.
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize);
     fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]);
+    /// Overwrite the poses of the first instances. Recorders in tests may
+    /// leave them out.
+    fn write_poses(&mut self, _id: ModelId, _draw: usize, _poses: &[[f32; 4]]) {}
+    /// From now on a draw shows only `seen`, and casts the shadows of
+    /// `thrown`. Many shapes in one geometry cost hardly more than one this
+    /// way. Recorders in tests may leave them out.
+    fn set_parts(&mut self, _id: ModelId, _draw: usize, _seen: &[Part], _thrown: &[Part]) {}
     /// Replace part of a canvas texture: x, y, width and height from the
     /// top left, and tightly packed RGBA8 rows.
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]);
