@@ -256,8 +256,9 @@ def plain(name):
     return f'{station[1]} 편의점' if station else rest or '편의점'
 
 
-# Chains get the made-up names of FINISHES in port/scene/korean_cafes.rs. The app
-# holds no names of real ones; a preset may bring them back.
+# Chains get made-up names: these the ones of FINISHES in port/scene/korean_cafes.rs,
+# the others those of shop-chains.tsv. The app holds no names of real ones; a preset
+# may bring them back.
 HOUSES = {'스타벅스|STARBUCKS':'별밭커피', '이디야|EDIYA':'느티커피',
           '메가MGC커피|메가커피|MEGAMGCCOFFEE|MEGACOFFEE':'가득한커피', '컴포즈|COMPOSE':'골목커피',
           '투썸|TWOSOME':'두자리카페', "빽다방|PAIK['’]?SCOFFEE":'동네다방',
@@ -266,11 +267,30 @@ HOUSES = {'스타벅스|STARBUCKS':'별밭커피', '이디야|EDIYA':'느티커�
           '던킨|DUNKIN':'동그란도넛', '^공차|GONGCHA':'찻잎한잔', '매머드|MAMMOTH':'큰잔커피'}
 
 
+CHAINS = []
+
+
+def chains():
+    """Rows of shop-chains.tsv as (text to find, made-up name, kinds), longest first."""
+    if not CHAINS:
+        for line in (Path(__file__).parent/'shop-chains.tsv').read_text().splitlines():
+            if not line.startswith('#'):
+                house, _, kinds, texts = line.split('\t')
+                CHAINS.extend((text, house, kinds.split()) for text in texts.split('|'))
+        CHAINS.sort(key=lambda row: -len(row[0]))
+    return CHAINS
+
+
 def housed(name, kind):
-    if kind not in ('cafe','bakery','restaurant','fastfood'):
-        return name
     key = re.sub(r'\s','',name).upper()
-    return next((house for real,house in HOUSES.items() if re.search(real,key)), name)
+    if kind in ('cafe','bakery','restaurant','fastfood'):
+        for real,house in HOUSES.items():
+            if re.search(real,key):
+                return house
+    # A short text only counts at the start: it may be part of another word.
+    key = key.lower()
+    return next((house for text,house,kinds in chains()
+                 if kind in kinds and (key.startswith(text) or len(text)>=4 and text in key)), name)
 
 
 def assign(blocks, tree, groups, route):

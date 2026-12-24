@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
+use crate::scene::way::siding_at;
 
 #[derive(Clone, Copy)]
 pub struct Shed<'a> {
@@ -43,6 +44,12 @@ pub fn across(s: &Shed, q: f64) -> f64 {
         None if s.b.course.dir > 0. => q,
         None => s.anchor.unwrap_or(s.gap) - q,
     }
+}
+/// Half the distance between the outermost tracks. Trains call at the inner
+/// pair where the passing loops run round the outside of the islands.
+pub fn half_yard(s: &Shed) -> f64 {
+    let siding = if s.st.siding.is_some() { siding_at(&s.b.course, s.st.d) } else { 0. };
+    s.gap / 2. - js::min(0., siding)
 }
 pub fn turn_of(s: &Shed) -> f64 {
     s.seat.map_or(s.b.course.dir, |p| p.turn)

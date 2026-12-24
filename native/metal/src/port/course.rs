@@ -25,6 +25,9 @@ pub struct TrackStop {
     pub platform: Option<String>,
     /// outer, inner, through, bypass or flank
     pub siding: Option<String>,
+    /// Width of the island beside the third road, where only the trains on the
+    /// opposite road stop at it.
+    pub isle: Option<f64>,
     pub parallel: bool,
     /// Length of the platform north and south of the stop, where the train
     /// does not stop at its middle.
@@ -93,6 +96,15 @@ pub struct Track {
     /// Metres along the rails of the opposite road, by the samples of the
     /// train that runs there (seoul/lanes.rs).
     pub beside_run: Option<Arc<[f64]>>,
+    /// The mapped distance to the opposite road and how far it applies, from 0
+    /// to 1, per sample of the reference course (seoul/lanes.rs).
+    pub spread: Option<Arc<[[f64; 2]]>>,
+    /// The course of the trains on the opposite road, where they share this one.
+    pub facing: Option<crate::seoul::lanes::Facing>,
+    /// Where this reference course runs over that of another line (seoul/trunk.rs).
+    pub trunks: Vec<crate::seoul::trunk::On>,
+    /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
+    pub others: Option<Arc<crate::scene::other_lines::Others>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -293,6 +305,30 @@ impl Course {
                 zz[i] = z / w;
             }
         }
+        if seoul && data.lane.is_none() {
+            // Local trains leave the through road for the loop at their platform.
+            let aside = |d: f64| crate::seoul::map::aside(line, &data, &half_platform, d);
+            let (xs, zs) = (xx.clone(), zz.clone());
+            for i in 1..n - 1 {
+                let x = aside(i as f64 * STEP - MARGIN);
+                if x != 0. {
+                    let (u, v) = (xs[i + 1] - xs[i - 1], zs[i + 1] - zs[i - 1]);
+                    let l = js::hypot(&[u, v]);
+                    xx[i] -= x * v / l;
+                    zz[i] += x * u / l;
+                }
+            }
+        }
+        let on_trunk = |i: usize| {
+            let d = i as f64 * STEP - MARGIN;
+            crate::seoul::trunk::on_trunk(&data.trunks, d).map(|(on, w)| (on, d, w))
+        };
+        for i in 0..n {
+            if let Some((on, d, w)) = on_trunk(i) {
+                let [x, z, y] = on.place(d);
+                (xx[i], zz[i], yy[i]) = (mix(xx[i], x, w), mix(zz[i], z, w), mix(yy[i] as f64, y, w) as f32);
+            }
+        }
         for i in 0..n {
             let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));
             let raw = js::atan2(xx[a] - xx[b], zz[a] - zz[b]);
@@ -377,11 +413,26 @@ impl Course {
             for v in &mut bank {
                 *v = js::asin(*v as f64 / gauge) as f32;
             }
+            for (i, v) in bank.iter_mut().enumerate() {
+                if let Some((on, d, w)) = on_trunk(i) {
+                    *v = mix(*v as f64, on.course.frame(on.at(d)).roll, w) as f32;
+                }
+            }
         }
         let mut run = vec![];
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
             hh = lane.points.iter().map(|p| p[3]).collect();
+        }
+        for i in 0..n {
+            if let Some((on, d, w)) = on_trunk(i) {
+                // So are those of a line that follows another.
+                hh[i] = mix_angle(hh[i], on.course.frame(on.at(d)).yaw, w);
+            }
+        }
+        // Eased bends are shorter than the surveyed line. Trains on both roads
+        // measure along the rails once they share the course.
+        if data.lane.is_some() || data.rise.is_some() || data.trunks.iter().any(|on| !on.measured()) {
             let mut sum = 0.;
             run = (0..n)
                 .map(|i| {
@@ -533,6 +584,10 @@ impl Course {
         let t = clamp((d + MARGIN) / STEP, 0., (rise.len() - 1) as f64);
         let i = (t as usize).min(rise.len() - 2);
         mix(rise[i], rise[i + 1], t - i as f64)
+    }
+    /// Whether distances are not lengths along the rails.
+    pub fn has_run(&self) -> bool {
+        !self.run.is_empty()
     }
     pub fn samples(&self) -> usize {
         self.x.len()

@@ -27,7 +27,7 @@ const NAMES: &str = "1 2 3 4 5 6 7 8 9 a b c d e f g h i j k l m n o p \
     2S 2D 9X eX 311047 5111 312014 1G-1 1G-311047 1G-5111 1G-312014";
 const SIZE: [usize; 2] = [1100, 430];
 /// 가로와 세로로 이만큼 크게 그려 줄인다.
-const FINE: usize = 2;
+const FINE: usize = 4;
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();

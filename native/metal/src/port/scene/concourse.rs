@@ -35,7 +35,7 @@ use crate::js::{self, PI};
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
-use crate::seoul::lanes::Lane as Beside;
+use crate::seoul::trunk::Home;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock, RwLock};
@@ -114,9 +114,9 @@ pub struct Hall {
     /// The hall lies towards the start of the line: its own distances run
     /// backwards from this one, and its sides change places.
     pub turn: Option<f64>,
-    /// The hall was built on the reference course, for a train on the lane
-    /// beside it. Its distances are those of that course.
-    pub lane: Option<Arc<Beside>>,
+    /// The hall was built on another course: the reference, for a train on the
+    /// lane beside it, or the line whose rails this one uses. Its distances are those of that course.
+    pub lane: Option<Arc<Home>>,
     /// Unknown until the land has been asked.
     pub(super) fit: OnceLock<Fit>,
 }

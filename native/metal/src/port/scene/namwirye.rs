@@ -172,7 +172,8 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             } else if i == 15. {
                 waiting_room(b, start + 0.45, end - 0.45, wall - s * 0.42, s, f);
             }
-            if s == st.side && i % 3. == 0. {
+            let near = s == st.side;
+            if (near || labels.both()) && i % 3. == 0. {
                 let q = edge + s * 2.09;
                 let screen = i % 2. == 1.;
                 let w = if screen { 2.16 } else { 2.56 };
@@ -180,7 +181,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 for k in [-1., 1.] {
                     b.box_(Mat::STEEL, m, q + k * 0.77, roof - 1.49, 0.043, 2.79, 0.043, SLATE);
                     b.face(
-                        if screen { labels.led } else { labels.platform },
+                        if screen { labels.led_at(near) } else { labels.boarding(near) },
                         m + k * 0.085,
                         q,
                         f + 2.75,

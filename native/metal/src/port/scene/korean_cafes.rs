@@ -83,7 +83,7 @@ fn finish(s: &Site) -> Finish {
     Finish {
         house: None,
         own: false,
-        title: s.name,
+        title: operators::sign(s.name).0[0],
         detail: if bakery { "BAKERY" } else { "COFFEE" },
         badge: if bakery { "B" } else { "C" },
         body: if light { 0xede5d7 } else { 0x303c38 },
