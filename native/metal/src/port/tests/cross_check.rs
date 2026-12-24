@@ -303,7 +303,7 @@ fn seen_faces(c: &Arc<Course>, s: &Platform) -> Vec<[Point; 2]> {
             edges.into_iter().map(|x| home.place(d, x * home.layout_sign(d), 0.)).map(|p| [p.x, p.z]).collect::<Vec<Point>>()
         })
     });
-    let [Some(a), Some(z)] = ends else { return faces(c, s) };
+    let [Some(a), Some(z)] = ends else { return faces(home, st) };
     a.into_iter().zip(z).map(|(a, z)| [a, z]).collect()
 }
 /// 상대의 승강장과 길이가 다를 때, 두 끝의 바로 옆에 있는 면까지의 거리. 영등포 5번처럼
