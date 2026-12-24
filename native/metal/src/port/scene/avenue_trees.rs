@@ -34,7 +34,7 @@ pub fn load(kit: &Surfaces) {
 /// 수종을 모르는 길. 가까운 길은 같은 나무가 줄지어 서도록 700 m 칸마다 하나를 고른다.
 pub fn usual(p: Vector3, school: bool) -> Species {
     let cell = |v: f64| js::floor(v / 700.) as i64;
-    let pick = (cell(p.x) * 7 + cell(p.z) * 13).rem_euclid(if school { 2 } else { 7 });
+    let pick = (cell(p.x) * 3 + cell(p.z) * 5).rem_euclid(if school { 2 } else { 7 });
     if school {
         [Species::Cherry, Species::Zelkova][pick as usize]
     } else {
