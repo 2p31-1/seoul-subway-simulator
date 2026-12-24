@@ -1,5 +1,7 @@
-//! The sheds of the depots beside the lines and the trains at rest there.
+//! The sheds and fences of the depots beside the lines and the trains at rest
+//! there.
 pub mod car;
+pub mod fence;
 pub mod hall;
 
 use super::derailment::Embankment;

@@ -7,6 +7,7 @@ use super::work::{Job, Key, Piece, Rank};
 use crate::geom::{Geometry, Matrix4, color, merge_geometries, rgb, v2};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model, SceneSink};
+use crate::scene::depots::fence::{fence_material, fences};
 use crate::scene::depots::{hall::halls, stabled, stabled_material};
 use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_light, corridor_material, corridor_reach};
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
@@ -131,6 +132,7 @@ impl Grounds {
         // they are built on other threads before the first car drives.
         fleet_material(kit);
         stabled_material(kit);
+        fence_material(kit);
         corridor_material(kit);
         // `excludeTunnel`: the hill stays whole, only what reaches into the
         // tunnel is cut away.
@@ -255,6 +257,7 @@ impl Grounds {
         if !WEB_LOOK {
             let minute = self.minute.load(Relaxed).into();
             halls(&b, land, cell, minute);
+            fences(&b, land, cell);
             stabled(&b, land, cell, minute);
         }
         let tile = RoadTile::new(&self.source, &b, cell, &streets);

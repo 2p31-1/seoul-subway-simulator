@@ -863,6 +863,7 @@
 {"id": "yards-shed-door", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6303.5, 30, -9278.5, -6312.7, 25, -9331.8], "time": "10:00", "tags": ["yards"]},
 {"id": "yards-shed-night", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6303.5, 30, -9278.5, -6312.7, 25, -9331.8], "time": "05:10", "tags": ["yards"]},
 {"id": "yards-shed-side", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6391.0, 34, -9315.2, -6397.4, 26, -9368.7], "time": "10:00", "tags": ["yards"]},
+{"id": "yards-fence", "route": "K3", "station": "지축", "dir": 1, "offset": -900, "view": "free", "world": [-6262, 24.5, -9246, -6320, 22, -9290], "time": "13:00", "tags": ["yards"]},
 {"id": "yards-gaehwa", "route": "K9", "station": "개화", "dir": 1, "offset": 0, "view": "free", "world": [-16330, 75, -1190, -16480, 8, -1370], "time": "13:00", "tags": ["yards"]},
 {"id": "yards-yongyu", "route": "Ke", "station": "인천공항1터미널", "dir": 1, "offset": 0, "view": "free", "world": [-48230, 75, 15290, -48330, 8, 15150], "time": "13:00", "tags": ["yards"]},
 {"id": "yards-unyeon", "route": "Kb", "station": "운연", "dir": 1, "offset": 0, "view": "free", "world": [-19220, 60, 14470, -19310, 12, 14370], "time": "13:00", "tags": ["yards"]},
