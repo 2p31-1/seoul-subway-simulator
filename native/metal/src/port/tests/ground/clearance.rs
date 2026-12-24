@@ -275,16 +275,28 @@ impl<'a> Ride<'a> {
                 if i > 1 && next(i - 2, p, 1.2).is_none() || i + 3 <= count && next(i + 3, p, 1.2).is_none() {
                     continue;
                 }
-                let depth = self.sweep(things, from, w, *p, *q, "road");
-                self.out.hit = self.out.hit.max(depth);
+                let found = self.sweep(things, from, w, *p, *q);
+                // The road may also end where this section does.
+                let edge = i < 2 || i + 3 > count;
+                if !found.is_empty() && !(edge && self.ends(from, p)) {
+                    self.out.hit = self.out.hit.max(self.tell(found, from, *p, "road"));
+                }
             }
         }
     }
-    /// How far anything reaches into a train that goes from `p` to `q` within
-    /// one slab.
-    fn sweep(&mut self, things: &Stretch, from: f64, w: f64, p: [f64; 2], q: [f64; 2], what: &'static str) -> f64 {
+    /// Whether a road ends within a few metres, also beyond this section.
+    fn ends(&self, from: f64, p: &[f64; 2]) -> bool {
+        let (a, z) = ((from - 12.).max(0.), (from + SLAB + 12.).min(self.c.length));
+        let built = Stretch::new(&track_section(self.c, &self.kit, a, z).model, self.c, a, z);
+        let there = |r: &[f64; 2]| (r[0] - p[0]).abs() < 1.2 && (r[1] - p[1]).abs() < LEVEL;
+        let mut places = [from - 4., from + SLAB + 4.].into_iter().filter(|d| *d > a && *d < z);
+        places.any(|d| !self.roads(&built, d).iter().any(there))
+    }
+    /// What reaches into a train that goes from `p` to `q` within one slab,
+    /// how far and where.
+    fn sweep(&self, things: &Stretch, from: f64, w: f64, p: [f64; 2], q: [f64; 2]) -> Vec<(Mat, f64, [f64; 3])> {
         let to = from + SLAB;
-        let mut most = 0f64;
+        let mut found = vec![];
         for piece in things.slab((from + to) / 2.) {
             let [d, x, y] = [0, 1, 2].map(|k| extent(&piece.at, k));
             let (l, r) = (p[0].min(q[0]) - w, p[0].max(q[0]) + w);
@@ -308,21 +320,26 @@ impl<'a> Ride<'a> {
             let (l, r) = extent(&shape, 1);
             let depth = w - if l < 0. && r > 0. { 0. } else { l.abs().min(r.abs()) };
             // Up to 6 cm is within the accuracy of the swept width on a bend.
-            if depth <= 0.06 {
-                continue;
+            if depth > 0.06 {
+                found.push((piece.material, depth, shape[0]));
             }
+        }
+        found
+    }
+    /// Writes down what was found and gives the greatest depth.
+    fn tell(&mut self, found: Vec<(Mat, f64, [f64; 3])>, from: f64, p: [f64; 2], what: &'static str) -> f64 {
+        let mut most = 0f64;
+        for (material, depth, at) in found {
             most = most.max(depth);
             let st = self.c.before(from);
             let place = (from - st.d) / 100.;
-            if self.said.insert(format!("{what} {:?} {:.0} {} {place:.0}", piece.material, p[0], st.index)) {
+            if self.said.insert(format!("{what} {material:?} {:.0} {} {place:.0}", p[0], st.index)) {
                 println!(
-                    "    {} {:+.0} m, {what} at {:+.2} m, {:+.2} m up: {:?} reaches in {depth:.2} m, {:.2?}",
+                    "    {} {:+.0} m, {what} at {:+.2} m, {:+.2} m up: {material:?} reaches in {depth:.2} m, {at:.2?}",
                     st.stop.name,
                     from - st.d,
                     p[0],
                     p[1],
-                    piece.material,
-                    shape[0]
                 );
             }
             self.runs.note(if what == "road" { "hit" } else { "intercity hit" }, from, depth, 12.);
@@ -349,7 +366,8 @@ impl<'a> Ride<'a> {
             let w = COACH / 2. + 0.02 + 24.5 * 24.5 / 16. * bend;
             let roads = if rails { self.roads(track, from + 0.02) } else { vec![] };
             for [x, y] in lanes {
-                let depth = self.sweep(things, from, w, [x, 0.], [y, 0.], "intercity train");
+                let found = self.sweep(things, from, w, [x, 0.], [y, 0.]);
+                let depth = self.tell(found, from, [x, 0.], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
                 if rails && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && r[1].abs() < LEVEL) {
                     self.stray += SLAB;
