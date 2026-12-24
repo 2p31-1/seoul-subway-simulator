@@ -80,10 +80,10 @@ struct Post {
     strap: Option<V3>,
 }
 impl Post {
-    /// Beside the door at `dz`, below one of the `straps` over the bench on
+    /// Beside the door at `dz`, 1 or -1 `away` from it along the car, below one of the `straps` over the bench on
     /// the side they face if there is one within reach.
-    fn new(r: &Rider, l: &Look, straps: &[V3], floor: f64, dz: f64) -> Self {
-        let (side, away) = (if r.id % 2 == 1 { 1. } else { -1. }, if dz < 0. { -1. } else { 1. });
+    fn new(r: &Rider, l: &Look, straps: &[V3], floor: f64, dz: f64, away: f64) -> Self {
+        let side = if r.id % 2 == 1 { 1. } else { -1. };
         let free = Self { x: 0.03, z: dz + away * 0.74, yaw: side * 1.4, strap: None };
         if !act::holds_on(l) {
             return free;
@@ -454,7 +454,11 @@ impl Passengers {
         for (i, d) in self.boarding.doors.iter().enumerate() {
             let (coach, dz) = (i / t.doors.len(), t.doors[i % t.doors.len()]);
             let (body, distance) = (&t.cars[coach], chainage(coach, dz));
-            let post = |r: &Rider, l: &Look| Post::new(r, l, &self.straps.as_ref().unwrap().1, t.floor, dz);
+            // Towards the end of the car, but the wall of a cab is close to
+            // the first and the last door of the train.
+            let at_cab = i == 0 || i + 1 == self.boarding.doors.len();
+            let away = if (dz < 0.) == at_cab { 1. } else { -1. };
+            let post = |r: &Rider, l: &Look| Post::new(r, l, &self.straps.as_ref().unwrap().1, t.floor, dz, away);
             let mut stand = |r: &Rider| {
                 if coach == car {
                     let l = known(r);
