@@ -451,6 +451,8 @@ impl Heights {
     }
     fn bore_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool, own: Option<f64>) {
         let p = on_bed(c, d, own);
+        // 두 선로 사이의 꼭짓점은 어느 쪽에서 재도 부호가 같아야, 그 사이에서 0을 지나 구멍이 나지 않는다.
+        let facing = if own.is_some_and(|x| x != 0.) { -1. } else { 1. };
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
         // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
         // bore, or daylight shows through the ground around a narrow one and
@@ -483,7 +485,7 @@ impl Heights {
                 } else {
                     (centre, scale, drop)
                 };
-                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }
@@ -496,6 +498,8 @@ impl Heights {
     }
     fn bed_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool, own: Option<f64>) {
         let p = on_bed(c, d, own);
+        // 두 선로 사이의 꼭짓점은 어느 쪽에서 재도 부호가 같아야, 그 사이에서 0을 지나 구멍이 나지 않는다.
+        let facing = if own.is_some_and(|x| x != 0.) { -1. } else { 1. };
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
         let (centre, scale) = opening(c, d, own);
         // Vertices past 64 m are closed. They still carry the offset and the rail level,
@@ -508,7 +512,7 @@ impl Heights {
                     continue;
                 }
                 let s = d + dx * p.dx + dz * p.dz;
-                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale * facing;
                 let inside = if range > 64. * 64. {
                     -10.
                 } else if c.tunnel(s) {
