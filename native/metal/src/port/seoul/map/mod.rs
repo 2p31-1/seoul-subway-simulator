@@ -115,6 +115,7 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
+        "K3" | "Kh" => solo::fit_turnout(c, st, side, own),
         _ => own,
     }
 }
