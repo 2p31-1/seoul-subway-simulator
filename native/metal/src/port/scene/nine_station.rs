@@ -14,7 +14,7 @@ use super::station_survey::{station_survey, Lights};
 use crate::course::{Course, Platform};
 use crate::geom::{Color, color};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::sync::Arc;
 
 pub const NINE_CEILING: u32 = 0xe4e4e0;
@@ -58,6 +58,54 @@ pub const NINE_FINISH: Finish = Finish {
 /// Escalators at 905 and 932 as well: photos 26005 and 30187.
 fn moves(code: f64) -> bool {
     [905., 926., 928., 929., 932.].contains(&code) || code >= 934.
+}
+/// What stands before the escalators.
+#[derive(Clone, Copy, PartialEq)]
+enum Gate {
+    /// White posts at both sides and in the middle, with rails up to the steps.
+    Railed,
+    /// The same with fixed stairs in place of the escalator on the low side.
+    Beside,
+    /// Two dark posts without rails: photo 26005.
+    Dark,
+}
+/// Low rails lead to the steps, with posts at their ends that carry yellow
+/// notices and a lit arrow: photos 19291, 18802, 28553, 30187, 494, 498 and 495.
+/// `along` counts from the first step up the flight. `right` is the side of
+/// those who walk up to it. Sizes are estimates.
+fn landing(b: &Batch, along: &dyn Fn(f64) -> f64, [x, f, half]: [f64; 3], right: f64, gate: Gate) {
+    let dark = gate == Gate::Dark;
+    for o in [-1., 0., 1.] {
+        if dark && o == 0. || gate == Gate::Beside && o < 0. {
+            continue;
+        }
+        let q = x + o * half;
+        let p = along(-0.93);
+        let e = along(if o == 0. { -0.6 } else { 0.75 });
+        b.box_(Mat::STEEL, p, q, f + 0.5, 0.09, 1., 0.09, if dark { 0x2c3033 } else { 0xe4e5e3 });
+        b.box_(Mat::RUBBER, p, q, f + 1.03, 0.092, 0.13, 0.092, 0x1c1e20);
+        if !WEB_LOOK {
+            let front = along(-0.93 - 0.0475);
+            b.box_(Mat::RUBBER, p, q, f + 0.06, 0.1, 0.12, 0.1, 0x1c1e20);
+            for h in [0.42, 0.54, 0.66, 0.78] {
+                b.box_(Mat::PAINT, front, q, f + h, 0.062, 0.075, 0.004, 0xf0bf1e);
+                b.box_(Mat::RUBBER, along(-0.93 - 0.05), q, f + h, 0.026, 0.04, 0.003, 0x24272a);
+            }
+            // The escalator on the right runs up, the one on the left comes down.
+            let closed = o * right < 0. && gate != Gate::Beside;
+            b.box_(Mat::LAMP, front, q, f + 1.03, 0.05, 0.05, 0.004, if closed { 0xff3b2e } else { 0x3dff9a });
+        }
+        if o == 0. || dark {
+            continue;
+        }
+        for h in [0.2, 0.88] {
+            b.rod(Mat::STEEL, b.coord(p, q, f + h), b.coord(e, q, f + h), 0.02, 0xc9cccd, 0.);
+        }
+        for i in js::range(1., 8.) {
+            let t = p + (e - p) * i / 8.;
+            b.rod(Mat::STEEL, b.coord(t, q, f + 0.2), b.coord(t, q, f + 0.88), 0.009, 0xc9cccd, 0.);
+        }
+    }
 }
 /// Centre and width of the flights over one platform.
 fn access_of(code: f64, &Apron { left, right, fence }: &Apron, paired: bool) -> [f64; 2] {
@@ -584,26 +632,11 @@ pub fn nine_station(
             b.box_(Mat::LAMP, along(-0.5), q, f + 0.78, 0.068, 0.064, 0.017, 0xffcf57);
         }
         b.box_(Mat::STEEL, along(-0.61), x, f + 0.012, width + 0.12, 0.024, 0.87, 0x858483);
-        if code == 936. {
-            for o in [-1., 0., 1.] {
-                // Olympic Park: low rails lead to the steps, with white posts under black
-                // caps at their ends. Photo 19291.
-                let q = x + o * (width / 2. + 0.14);
-                let p = along(-0.93);
-                let e = along(if o == 0. { -0.6 } else { 0.75 });
-                b.box_(Mat::STEEL, p, q, f + 0.5, 0.09, 1., 0.09, 0xe4e5e3);
-                b.box_(Mat::RUBBER, p, q, f + 1.03, 0.092, 0.13, 0.092, 0x1c1e20);
-                if o == 0. {
-                    continue;
-                }
-                for h in [0.2, 0.88] {
-                    b.rod(Mat::STEEL, b.coord(p, q, f + h), b.coord(e, q, f + h), 0.02, 0xc9cccd, 0.);
-                }
-                for i in js::range(1., 8.) {
-                    let t = p + (e - p) * i / 8.;
-                    b.rod(Mat::STEEL, b.coord(t, q, f + 0.2), b.coord(t, q, f + 0.88), 0.009, 0xc9cccd, 0.);
-                }
-            }
+        if !WEB_LOOK || code == 936. {
+            // Beside a wall the outer post keeps in front of it.
+            let half = width / 2. + if code == 936. { 0.14 } else { 0.05 };
+            let right = dir * b.course.layout_sign(d);
+            landing(b, &along, [x, f, half], right, if code == 905. { Gate::Dark } else if split { Gate::Beside } else { Gate::Railed });
         }
         flank(x, d, dir, width, rise / run);
         board(along(-0.9), x, labels.exit, width, 0.2 * width);
@@ -960,7 +993,16 @@ pub fn nine_station(
             // plain floors: photos 18802, 27922, 493, 6738, 494, 498, 495 and 3344.
             if code != 926. && code != 927. && !third {
                 let x = if island { centre } else { at(1.04 + span / 2.) };
-                b.box_(Mat::GRANITE, d, x, f + 0.004, span, 0.007, if first { 0.16 } else { 0.087 }, 0x333338);
+                let broad = match code as u32 {
+                    _ if WEB_LOOK => None,
+                    // Half a slab beside the columns, and wider still at Dongjak:
+                    // photos 26005 and 26553. Samseong Jungang: 28553.
+                    905 => Some(0.3),
+                    920 => Some(0.45),
+                    928 => Some(0.2),
+                    _ => None,
+                };
+                b.box_(Mat::GRANITE, d, x, f + 0.004, span, 0.007, broad.unwrap_or(if first { 0.16 } else { 0.087 }), 0x333338);
             }
             // The columns of Sports Complex end with its wide middle: photos 6223 and 6238.
             // The floor before the flights of Songpa Naru is clear: photos 494 and 32310.
