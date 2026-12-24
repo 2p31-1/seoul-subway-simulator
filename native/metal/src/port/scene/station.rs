@@ -650,7 +650,7 @@ impl Core {
             wall = aprons[0].left;
             far_wall = aprons[1].right;
         }
-        if matches!((code, stop), ("K7", "709") | ("KcN", "K336")) {
+        if matches!((code, stop), ("K7", "709") | ("KcN", "K336") | ("Kc", "K138")) {
             let edge = st.edge + js::or(st.width.unwrap_or(0.), 3.2);
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
@@ -1373,7 +1373,7 @@ impl Core {
             let extra = siding_at(&self.c, st.d);
             apron(wall, extra - e, None);
             apron(gap - extra + e, far_wall, None);
-        } else if matches!((&*self.c.line.code, &*st.stop.code), ("K7", "709") | ("KcN", "K336")) {
+        } else if matches!((&*self.c.line.code, &*st.stop.code), ("K7", "709") | ("KcN", "K336") | ("Kc", "K138")) {
             if side > 0. {
                 apron(e, far_wall, Some(1.));
             } else {
@@ -1983,10 +1983,6 @@ impl Core {
         let pattern = |edge_x: f64, s: f64, animated: bool| {
             let animated = b.far.map_or(animated, |face| face.is(edge_x, s));
             let positions = doors_of(edge_x);
-            // Trains turn back from one edge at Jipyeong. The other has a railing.
-            if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" {
-                return;
-            }
             self.screened.borrow_mut().push(edge_x);
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {

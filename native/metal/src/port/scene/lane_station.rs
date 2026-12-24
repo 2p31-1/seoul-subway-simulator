@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 /// Stations with models of their own that place the train by its direction.
 /// They are still built once for each direction.
-const APART: [&str; 9] = ["902", "A05", "P144-1", "161", "142", "901", "907", "139", "K138"];
+const APART: [&str; 6] = ["902", "A05", "P144-1", "161", "142", "139"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 3] = ["122", "140", "141"];
+const WHOLE: [&str; 5] = ["119", "122", "140", "141", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.

@@ -308,6 +308,14 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     four(c, d).map_or(own, |[down, inner, up]| mix(own, (down + up - inner) / 2., open(c, d)))
 }
 
+/// 네 선로 구간의 안쪽 상행까지의 거리.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if !reference(c) || third(c.nearest(d)).is_some() {
+        return own;
+    }
+    four(c, d).map_or(own, |[_, inner, _]| mix(own, inner, open(c, d)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

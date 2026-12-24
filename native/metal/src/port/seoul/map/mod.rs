@@ -69,3 +69,26 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         _ => solo::fit_siding(c, d, own),
     }
 }
+
+/// 자기 선로로 옆을 나란히 달리는 다른 계통.
+pub fn beside(key: &str) -> &'static [&'static str] {
+    east::BESIDE.iter().find(|row| row.0 == key).map_or(&[], |row| row.1)
+}
+/// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
+/// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
+pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    if key == "Kc" {
+        east::fit_profile(dir, stops, profile);
+    }
+}
+/// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    match c.line.code.as_str() {
+        "K1" | "K1S" | "K1D" => l1::fit_far(c, d, own),
+        _ => own,
+    }
+}
+/// 반대 선로의 높이에 더하는 값.
+pub fn fit_rise(c: &Course, d: f64) -> f64 {
+    if c.line.code == "K4" { south::fit_rise(c, d) } else { 0. }
+}

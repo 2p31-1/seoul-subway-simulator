@@ -100,6 +100,8 @@ pub struct Track {
     pub facing: Option<crate::seoul::lanes::Facing>,
     /// Where this reference course runs over that of another line (seoul/trunk.rs).
     pub trunks: Vec<crate::seoul::trunk::On>,
+    /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
+    pub others: Option<Arc<crate::scene::other_lines::Others>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }

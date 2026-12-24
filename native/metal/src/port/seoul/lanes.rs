@@ -87,7 +87,7 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
     part(&mut out);
     for (i, y) in out.iter_mut().enumerate() {
-        *y = trunk_rise(c, at(i), *y);
+        *y = trunk_rise(c, at(i), *y + super::map::fit_rise(c, at(i)));
     }
     if let Some(section) = rail_section(c) {
         for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
