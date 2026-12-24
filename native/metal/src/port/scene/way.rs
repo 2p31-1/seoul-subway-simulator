@@ -1321,7 +1321,23 @@ fn walled_ramp(b: &Batch, a: f64, z: f64, axis: Axis) {
     const DEEP: f64 = 30.;
     let foot = bank_foot(b, axis, None, DEEP);
     let line = [P(-3., -DEEP), P(-3., -0.45), P(3., -0.45), P(3., -DEEP)];
-    b.sweep_with(Mat::CEMENT, a, z, &line, 0xb7b6af, 2., 2.5, Sweep { shift: Some(axis), height: Some(&foot), ..Sweep::default() });
+    b.sweep_with(Mat::CEMENT, a, z, &line, *PALE_CEMENT, 2., 2.5, Sweep { shift: Some(axis), height: Some(&foot), ..Sweep::default() });
+    // A coping along the top and a joint between the pours.
+    for side in [-1., 1.] {
+        let cap = [P(side * 2.98, -0.85), P(side * 3.1, -0.85), P(side * 3.1, -0.4), P(side * 2.98, -0.4)];
+        b.sweep_with(Mat::CEMENT, a, z, &cap, *PALE_CEMENT, 2., 2.5, Sweep { shift: Some(axis), ..Sweep::default() });
+        interval(
+            a,
+            z,
+            10.,
+            &mut |d, _| {
+                let x = axis(d) + side * 3.;
+                let low = js::min(-1., rail_foot(&b.course, d, x, -DEEP, 0., 0.));
+                b.box_(Mat::BASE, d, x, (low - 0.85) / 2., 0.03, -0.85 - low, 0.05, 0x77736a);
+            },
+            0.,
+        );
+    }
 }
 /// The ground that carries the tracks of Line 1 between the two cuttings of
 /// Line 4 north of Geumjeong. The terrain is open from one cutting to the other.
