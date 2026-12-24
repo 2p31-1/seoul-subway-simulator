@@ -34,10 +34,11 @@ varying vec3 vRiderHair;
 ";
 const MOVE: &str = "#include <begin_vertex>
 \tvec4 riderRest = vec4( transformed, 1.0 );
-\t// 윗옷 끝단보다 위에 있는 하의는 안으로 들여 천을 뚫고 나오지 않게 한다.
+\t// 윗옷 끝단보다 위에 있는 하의는 몸의 가운데로 들여 천을 뚫고 나오지 않게 한다. 앞여밈처럼
+\t// 겹친 천은 법선이 제각각이라 법선을 따라 들이면 오히려 튀어나온다.
 \tif ( riderBones.w > 4.5 && riderBones.w < 5.5 ) {
 \t\tfloat riderHem = texelFetch( poseTexture, ivec2( 77, gl_InstanceID ), 0 ).x;
-\t\triderRest.xyz -= normal * 0.024 * smoothstep( riderHem - 0.012, riderHem + 0.03, position.y );
+\t\triderRest.xz *= 1.0 - 0.15 * smoothstep( riderHem - 0.012, riderHem + 0.03, position.y ) - 0.13 * smoothstep( riderHem + 0.02, riderHem + 0.09, position.y );
 \t}
 \ttransformed = vec3( dot( riderX, riderRest ), dot( riderY, riderRest ), dot( riderZ, riderRest ) );
 ";
@@ -69,7 +70,7 @@ vec3 riderBleed;
 \tfloat riderFront = smoothstep( 0.055, 0.09, riderFace.z );
 \tfloat riderOil = riderFront * exp( - pow2( riderFace.x / 0.034 ) ) * smoothstep( 0.03, 0.075, riderFace.y );
 \triderOil = max( riderOil, 0.9 * smoothstep( 0.098, 0.118, riderFace.z ) * exp( - pow2( riderFace.x / 0.014 ) ) * smoothstep( 0.0, 0.03, riderFace.y ) );
-\troughnessFactor = mix( 0.62, 0.43, riderOil ) * mix( 1.0, vRiderRough, 0.5 );
+\troughnessFactor = mix( 0.62, 0.48, riderOil ) * mix( 1.0, vRiderRough, 0.5 );
 \troughnessFactor = mix( roughnessFactor, 0.16, vRiderMark.y );
 \triderSmooth = nonPerturbedNormal;
 \tfloat riderCurve = length( fwidth( nonPerturbedNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-5 );
@@ -91,7 +92,7 @@ const EYE: Skin = Skin {
     globals: "",
     color: "\t// 붉은 갈색 홍채를 짙은 갈색으로 바꾼다.
 \tfloat riderIris = smoothstep( 0.02, 0.12, diffuseColor.r - 1.6 * diffuseColor.b );
-\tvec3 riderBrown = dot( diffuseColor.rgb, vec3( 0.4, 0.4, 0.2 ) ) * vec3( 0.95, 0.56, 0.34 );
+\tvec3 riderBrown = dot( diffuseColor.rgb, vec3( 0.4, 0.4, 0.2 ) ) * vec3( 1.55, 0.86, 0.50 );
 \tdiffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.80, 0.77, 0.75 ), riderBrown, riderIris );
 ",
     surface: "\troughnessFactor = 0.09;
@@ -123,22 +124,22 @@ float riderLobe( vec3 t, vec3 h, float power ) {
 \tvec2 riderTexel = fwidth( vMapUv ) * vec2( textureSize( map, 0 ) );
 \tdiffuseColor.a = saturate( diffuseColor.a * ( 1.0 + 0.22 * max( 0.0, log2( max( riderTexel.x, riderTexel.y ) ) ) ) );
 ",
-    surface: "\troughnessFactor = 0.5 * mix( 1.0, vRiderRough, 0.5 );
+    surface: "\troughnessFactor = 0.68 * mix( 1.0, vRiderRough, 0.5 );
 \triderStrand = vRiderMark.yzw - normal * dot( normal, vRiderMark.yzw );
 \triderStrand /= max( length( riderStrand ), 1e-6 );
 \t// 넓은 판에서도 올마다 조금씩 다른 쪽으로 튕긴다.
-\tnormal = normalize( normal + cross( normal, riderStrand ) * clamp( ( riderLock - 1.0 ) * 0.45, - 0.5, 0.5 ) );
+\tnormal = normalize( normal + cross( normal, riderStrand ) * clamp( ( riderLock - 1.0 ) * 0.30, - 0.35, 0.35 ) );
 ",
     diffuse: "float riderSide = sqrt( max( 1.0 - pow2( dot( riderStrand, directLight.direction ) ), 0.0 ) );
 \tfloat riderFacing = saturate( ( dot( geometryNormal, directLight.direction ) + 0.3 ) / 1.3 );
 \treflectedLight.directDiffuse += directLight.color * riderFacing * mix( 1.0, riderSide, 0.6 ) * diffuseBRDF * vRiderMark.x;",
-    specular: "float riderSlip = ( riderLock - 1.0 ) * 0.10;
+    specular: "float riderSlip = ( riderLock - 1.0 ) * 0.16;
 \tvec3 riderHalf = normalize( directLight.direction + geometryViewDir );
-\tfloat riderFirst = riderLobe( normalize( riderStrand + ( riderSlip - 0.08 ) * geometryNormal ), riderHalf, 110.0 );
-\tfloat riderSecond = riderLobe( normalize( riderStrand + ( riderSlip + 0.10 ) * geometryNormal ), riderHalf, 22.0 );
-\treflectedLight.directSpecular += irradiance * vRiderMark.x * ( 0.045 * riderFirst + 0.50 * riderSecond * riderShade + 0.006 * riderSecond ) * riderLock;",
+\tfloat riderFirst = riderLobe( normalize( riderStrand + ( riderSlip - 0.08 ) * geometryNormal ), riderHalf, 36.0 );
+\tfloat riderSecond = riderLobe( normalize( riderStrand + ( riderSlip + 0.10 ) * geometryNormal ), riderHalf, 11.0 );
+\treflectedLight.directSpecular += irradiance * vRiderMark.x * ( 0.011 * riderFirst + 0.26 * riderSecond * riderShade + 0.0025 * riderSecond ) * riderLock;",
     after: "\treflectedLight.indirectDiffuse *= vRiderMark.x;
-\treflectedLight.indirectSpecular *= vRiderMark.x * mix( 0.10, 0.42, saturate( 0.5 * riderLock ) );
+\treflectedLight.indirectSpecular *= vRiderMark.x * mix( 0.04, 0.17, saturate( 0.5 * riderLock ) );
 ",
 };
 
@@ -170,6 +171,7 @@ impl Skin {
 const FABRIC: &str = "varying vec3 vRiderRest;
 varying vec3 vRiderOut;
 flat varying int vRiderFabric;
+flat varying int vRiderPart;
 float riderDot( vec2 p ) {
 \tvec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
 \tq += dot( q, q.yzx + 33.33 );
@@ -222,12 +224,60 @@ vec2 riderCloth( vec2 p ) {
 \t}
 \treturn vec2( 0.0, 1.0 );
 }
+// 솔기 하나. 화면의 한 칸보다 가늘면 그만큼 옅다.
+float riderSeam( float at, float width ) {
+\tfloat w = max( fwidth( at ), 1e-6 );
+\treturn ( 1.0 - smoothstep( width, width + w, abs( at ) ) ) * min( 1.0, width / w );
+}
+// 뾰족한 마루가 이어지는 주름.
+float riderCrease( vec2 p ) {
+\tfloat a = 1.0 - abs( 2.0 * riderCloud( p ) - 1.0 );
+\treturn a * a;
+}
+// 옷이 몸에서 당겨지고 접히는 자리의 주름(m)과 솔기. 높이는 기준 자세의 것이다: 팔꿈치 1.08, 허리 1.02,
+// 샅 0.86, 무릎 0.49, 발목 0.13 m. 두꺼운 천은 크고 무디게, 얇은 천은 잘게 접힌다.
+vec2 riderDrape( vec3 p, vec3 n, int part ) {
+\tfloat side = abs( p.x );
+\tfloat fine = vRiderFabric == 1 || vRiderFabric == 2 ? 0.75 : 1.15;
+\tfloat soft = vRiderFabric == 1 ? 1.0 : vRiderFabric == 2 ? 0.7 : 1.15;
+\tif ( part == 5 ) {
+\t\tfloat knee = exp( - pow2( ( p.y - 0.49 ) / 0.075 ) ) * ( n.z < 0.0 ? 1.0 : 0.45 );
+\t\tfloat lap = exp( - pow2( ( p.y - 0.85 ) / 0.07 ) ) * smoothstep( - 0.3, 0.5, n.z );
+\t\tfloat ankle = exp( - pow2( ( p.y - 0.16 ) / 0.075 ) );
+\t\tfloat a = riderCrease( fine * vec2( p.x * 9.0 + p.z * 7.0, p.y * 42.0 + 9.0 * p.z ) );
+\t\tfloat b = riderCrease( fine * vec2( p.y * 24.0 + side * 60.0, side * 14.0 - p.y * 9.0 ) );
+\t\tfloat fall = riderCloud( vec2( p.x * 26.0 + p.z * 21.0, p.y * 3.5 ) );
+\t\tfloat seam = riderSeam( p.z - 0.004, 0.0011 ) * step( 0.35, abs( n.x ) );
+\t\treturn vec2( soft * ( 0.0042 * a * ( knee + 0.9 * ankle ) + 0.0036 * b * lap + 0.0030 * fall ) - 0.0007 * seam, seam );
+\t}
+\t// 팔의 가운뎃줄은 어깨에서 손목까지 바깥으로 벌어진다.
+\tfloat sleeve = smoothstep( - 0.007, 0.007, side - 0.106 - 0.2124 * ( 1.355 - p.y ) );
+\tvec2 arm = vec2( 0.0 );
+\t{
+\t\tfloat elbow = exp( - pow2( ( p.y - 1.08 ) / 0.060 ) );
+\t\tfloat cuff = exp( - pow2( ( p.y - 0.905 ) / 0.045 ) );
+\t\tfloat pit = exp( - pow2( ( p.y - 1.27 ) / 0.050 ) ) * smoothstep( 0.2, - 0.6, n.x * sign( p.x ) );
+\t\tfloat a = riderCrease( fine * vec2( side * 8.0 + p.z * 10.0, p.y * 46.0 + 16.0 * p.z * sign( n.x * p.x ) ) );
+\t\tfloat b = riderCloud( fine * vec2( p.z * 24.0 + side * 18.0, p.y * 7.0 ) );
+\t\tarm.x = soft * ( 0.0046 * a * ( elbow + 0.7 * cuff + 0.8 * pit ) + 0.0030 * b );
+\t}
+\tfloat waist = exp( - pow2( ( p.y - 1.01 ) / 0.080 ) );
+\tfloat pit = exp( - pow2( ( p.y - 1.25 ) / 0.080 ) ) * smoothstep( 0.05, 0.15, side );
+\tfloat a = riderCrease( fine * vec2( p.x * 7.0 + p.z * 6.0, p.y * 34.0 + 5.0 * sin( p.x * 14.0 ) ) );
+\tfloat b = riderCrease( fine * vec2( p.y * 22.0 + side * 30.0, side * 16.0 - p.y * 8.0 ) );
+\tfloat fall = riderCloud( vec2( p.x * 22.0 + p.z * 17.0, p.y * 4.0 ) );
+\tfloat seam = riderSeam( p.z + 0.004, 0.0010 ) * step( 0.6, abs( n.x ) ) * step( p.y, 1.22 );
+\tseam = max( seam, riderSeam( p.z + 0.016, 0.0010 ) * step( 0.5, n.y ) * step( 1.36, p.y ) );
+\treturn mix( vec2( soft * ( 0.0040 * a * waist + 0.0042 * b * pit + 0.0034 * fall ) - 0.0007 * seam, seam ), arm, sleeve );
+}
 float riderHeight;
 ";
 const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본 자리로 올을 놓는다.
 \tvec2 riderCloths = riderCloth( abs( vRiderOut.x ) > abs( vRiderOut.z ) ? vec2( vRiderRest.z + 0.7, vRiderRest.y ) : vRiderRest.xy );
-\triderHeight = riderCloths.x;
-\tdiffuseColor.rgb *= riderCloths.y;
+\tvec2 riderFolds = vRiderFabric > 0 ? riderDrape( vRiderRest, normalize( vRiderOut ), vRiderPart ) : vec2( 0.0 );
+\triderHeight = riderCloths.x + riderFolds.x;
+\t// 접힌 골에는 빛이 덜 든다.
+\tdiffuseColor.rgb *= riderCloths.y * ( 0.93 + 18.0 * clamp( riderFolds.x, 0.0, 0.006 ) ) * ( 1.0 - 0.45 * riderFolds.y );
 ";
 const RELIEF: &str = "\tif ( vRiderFabric > 0 ) {
 \t\tvec3 riderX = dFdx( - vViewPosition ), riderY = dFdy( - vViewPosition );
@@ -252,9 +302,10 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \tvRiderHair = texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 ).rgb;", BONES * 3 + 2))
     } else {
         // 구역 3은 겉옷, 4는 속옷, 5는 하의다. 옷감의 번호는 끝단 높이의 옆에 있다.
-        ("varying vec3 vRiderRest;\nvarying vec3 vRiderOut;\nflat varying int vRiderFabric;\n", format!("\n\tvRiderRest = position;\n\tvRiderOut = normal;
+        ("varying vec3 vRiderRest;\nvarying vec3 vRiderOut;\nflat varying int vRiderFabric;\nflat varying int vRiderPart;\n", format!("\n\tvRiderRest = position;\n\tvRiderOut = normal;
 \tvec4 riderWear = texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 );
 \tint riderPart = int( riderBones.w + 0.5 );
+\tvRiderPart = riderPart;
 \tvRiderFabric = riderPart == 3 ? int( riderWear.y + 0.5 ) : riderPart == 4 ? 5 : riderPart == 5 ? int( riderWear.z + 0.5 ) : 0;", WEAR))
     };
     let turn = "\n\tvec3 riderAlong = vec3( dot( riderX.xyz, riderMark.yzw ), dot( riderY.xyz, riderMark.yzw ), dot( riderZ.xyz, riderMark.yzw ) );
