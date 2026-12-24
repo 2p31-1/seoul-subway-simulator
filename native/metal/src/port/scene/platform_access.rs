@@ -4,6 +4,7 @@ use super::open_station::Apron;
 use super::stations::everline::side_belt;
 use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
 use super::way::{gap_at, siding_at};
+use crate::seoul::trunk::Home;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -66,9 +67,10 @@ pub struct Face {
     pub s: f64,
 }
 impl Face {
-    /// Where the train on a lane stops, seen from the reference course.
-    pub fn beside(map: &Course, st: &Platform) -> Self {
-        Self { x: gap_at(map, map.length - st.d) - st.side * st.edge, s: -st.side }
+    /// Where the train on the opposite road stops, seen from the course of the
+    /// model. `at` is the distance there.
+    pub fn beside(map: &Course, at: f64, st: &Platform) -> Self {
+        Self { x: gap_at(map, at) - st.side * st.edge, s: -st.side }
     }
     pub fn is(&self, x: f64, s: f64) -> bool {
         js::abs(self.x - x) < 0.05 && self.s == s
@@ -335,10 +337,14 @@ fn tread(call: &BoxCall) -> Option<Tread> {
     let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
     solid.then_some(Tread { d, x, y: y + h / 2., w, l })
 }
-/// The exits of a station on the reference course, for the train on the lane
-/// beside it.
-pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]) {
-    let turn = |d: f64, x: f64| (map.length - d, gap_at(map, d) * map.layout_sign(d) - x);
+/// The exits of a station that was built on another course.
+pub fn turn_exits(home: &Home, c: &Course, st: &Platform, list: &[PlatformExit]) {
+    let map = &*home.course;
+    // The sides of the exits are those of the rails, not of the layout.
+    let turn = |d: f64, x: f64| {
+        let [own, _] = home.back(d, d);
+        (own, if home.mirrored() { gap_at(map, d) * map.layout_sign(d) - x } else { x })
+    };
     let own = |e: &PlatformExit| {
         let ((d, x), (end_d, end_x)) = (turn(e.d, e.x), turn(e.end_d, e.end_x));
         PlatformExit { d, x, end_d, end_x, ..*e }

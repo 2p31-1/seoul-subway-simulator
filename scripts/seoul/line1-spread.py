@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""1호선 네 선로 구간의 선로 간격을 OSM에서 잰다.
+
+Usage: line1-spread.py rails.json native/assets/data/seoul.json native/metal/src/port/data/line1-spread.txt
+rails.json은 rails.py가 만든다. 완행 하행 선로를 따라 약 50 m마다 수직으로 잘라
+가운데 하행, 가운데 상행, 완행 상행까지의 거리를 적는다. 오른쪽(서쪽)이 +다.
+한 줄은 `x z 가운데하행 가운데상행 완행상행`, 단위 m. `@`는 계통과 역 번호다.
+구로~구일은 급행이 완행 밑을 비껴 지나므로 가운데 두 값이 음수가 된다.
+용산~신도림은 여섯 선로다. 한 줄은 `x z 급행하행 급행상행 본선하행 본선상행 완행상행`이고 계통은 `6`으로 적는다.
+"""
+import json
+import math
+import sys
+
+STEP = 50
+FINE = 12.5
+# 나란한 두 선로의 중심 간격은 이보다 좁을 수 없다. OSM에는 2 m인 곳도 있다.
+LEAST = 4.0
+# 계통, 첫 역, 끝 역, 첫 역에서 건너뛰는 거리. 구로 남쪽 145 m까지는
+# guro_yard.rs의 배치를 쓴다. 두정 북쪽 끝부터는 상행이 고가로 넘어가 네 선로가 아니다.
+PARTS = [('K1', '141', '160', 0), ('K1S', '141', 'P168', 150)]
+
+rails, network, target = sys.argv[1:]
+data = json.load(open(rails))
+nodes = {str(k): v for k, v in (data['nodes'] if isinstance(data['nodes'], list) else data['nodes'].items())}
+routes = json.load(open(network))
+CELL = 100
+cells = {}
+
+
+def cell(x, z):
+    return math.floor(x / CELL), math.floor(z / CELL)
+
+
+for way, tags, refs in data['ways']:
+    if 'service' in tags or tags.get('tunnel'):
+        continue
+    line = [nodes.get(str(n)) for n in refs]
+    for a, b in zip(line, line[1:]):
+        if not a or not b or a == b:
+            continue
+        n = int(math.dist(a, b) // 50) + 1
+        for k in range(n + 1):
+            at = cell(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+            cells.setdefault(at, set()).add((*a, *b))
+
+
+def cut(ax, az, bx, bz, o, t):
+    """좌우 거리. 수직선과 만나지 않으면 None."""
+    u = (ax - o[0]) * t[0] + (az - o[1]) * t[1]
+    v = (bx - o[0]) * t[0] + (bz - o[1]) * t[1]
+    if u * v > 0 or u == v or abs(u - v) < 0.9 * math.hypot(bx - ax, bz - az):
+        return None
+    f = u / (u - v)
+    return -(ax + (bx - ax) * f - o[0]) * t[1] + (az + (bz - az) * f - o[1]) * t[0]
+
+
+def crossings(o, t):
+    i, j = cell(*o)
+    near = set().union(*(cells.get((i + a, j + b), ()) for a in (-1, 0, 1) for b in (-1, 0, 1)))
+    found = sorted(x for s in near if (x := cut(*s, o, t)) is not None and abs(x) < 70)
+    # 이어진 두 구간이 한 점에서 만나면 한 선로다.
+    return [x for i, x in enumerate(found) if i == 0 or x - found[i - 1] > 0.3]
+
+
+def nearest(path, o, t):
+    found = [x for a, b in zip(path, path[1:]) if math.dist(a, o) < 400 and (x := cut(*a, *b, o, t)) is not None]
+    return min(found, key=abs, default=None)
+
+
+def filled(row):
+    known = [i for i, x in enumerate(row) if x is not None]
+    out = []
+    for i, x in enumerate(row):
+        if x is None:
+            a = max((k for k in known if k < i), default=known[0])
+            b = min((k for k in known if k > i), default=known[-1])
+            x = row[a] if a == b else row[a] + (row[b] - row[a]) * min(max((i - a) / (b - a), 0), 1)
+        out.append(x)
+    return out
+
+
+def smooth(row, width=30 / FINE):
+    reach = int(width * 3)
+    weights = [math.exp(-(h / width) ** 2 / 2) for h in range(-reach, reach + 1)]
+    last = len(row) - 1
+    return [sum(row[min(last, max(0, i + h))] * weights[h + reach] for h in range(-reach, reach + 1)) / sum(weights)
+            for i in range(len(row))]
+
+
+def apart(row):
+    """가운데 두 선로의 중심을 두고 간격만 넓힌다."""
+    a, b, up = row
+    up = max(up, 3 * LEAST)
+    middle, half = (a + b) / 2, max(b - a, LEAST) / 2
+    middle = min(max(middle, LEAST + half), up - LEAST - half)
+    return middle - half, middle + half, up
+
+
+def walk(route, codes, first, last, skip):
+    """하행 완행을 따라 일정한 간격의 자리와 방향."""
+    for i in range(codes.index(first), codes.index(last)):
+        gone, due = 0, skip if codes[i] == first else 0
+        for a, b in zip(route['forward'][i], route['forward'][i][1:]):
+            run = math.dist(a, b)
+            while run and due <= gone + run:
+                f = (due - gone) / run
+                yield codes[i], (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f), ((b[0] - a[0]) / run, (b[1] - a[1]) / run)
+                due += FINE
+            gone += run
+
+
+def points(legs):
+    return [p for leg in legs for p in leg]
+
+
+def write(text, name, rows, columns, fit, free=0):
+    whole = [list(c) if i < free else fit(c) for i, c in enumerate(zip(*columns))]
+    code = None
+    for i in range(0, len(rows), round(STEP / FINE)):
+        if rows[i][0] != code:
+            code = rows[i][0]
+            text.append(f'@ {name} {code}')
+        text.append(' '.join(f'{v:.2f}' for v in (*rows[i][1], *whole[i])))
+    raw = [r[2] for r in rows]
+    n = len(columns)
+    off = max(abs(whole[i][k] - raw[i][k]) for i in range(len(rows)) for k in range(n) if raw[i][k] is not None)
+    print(name, len(rows), '빠진 표본', [sum(r[k] is None for r in raw) for k in range(n)], f'OSM과 가장 큰 차 {off:.2f} m')
+
+
+text = ['# 자료 © OpenStreetMap contributors, ODbL. scripts/seoul/line1-spread.py가 만든다.']
+for key, first, last, skip in PARTS:
+    route = routes[key]
+    codes = [s['code'] if isinstance(s, dict) else s[0] for s in route['stops']]
+    back = points(route['back'])
+    fast = [points(legs) for _, legs in route['fast']] if key == 'K1' else None
+    rows = []
+    for code, o, t in walk(route, codes, first, last, skip):
+        up = nearest(back, o, t)
+        inner = [None, None]
+        if fast:
+            inner = [nearest(p, o, t) for p in fast]
+        elif up:
+            found = [x for x in crossings(o, t) if 2.5 < x < up - 2.5]
+            # 병점의 셋 가운데 첫째는 급행이 서는 대피선이다.
+            if len(found) == 3 and code in ('P156', 'P157'):
+                found = found[1:]
+            inner = found if len(found) == 2 else inner
+        rows.append((code, o, [*inner, up]))
+    # 구로~구일의 급행은 아래층으로 지난다. 구일에서 200 m 앞부터 네 선로가 나란하다.
+    below = sum(r[0] == '141' for r in rows) - 200 / FINE if key == 'K1' else 0
+    write(text, key, rows, [smooth(filled([r[2][c] for r in rows])) for c in range(3)], apart, below)
+
+# 용산~신도림. 완행은 K1, 급행은 K1의 급행, 본선은 K1S 서울 급행의 선로다.
+route = routes['K1']
+codes = [s['code'] if isinstance(s, dict) else s[0] for s in route['stops']]
+six = [points(legs) for _, legs in route['fast']] + [points(legs) for _, legs in routes['K1S']['limited']] + [points(route['back'])]
+rows = [(code, o, [nearest(p, o, t) for p in six]) for code, o, t in walk(route, codes, '135', '141', 0)]
+write(text, '6', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(5)], list)
+open(target, 'w').write('\n'.join(text) + '\n')

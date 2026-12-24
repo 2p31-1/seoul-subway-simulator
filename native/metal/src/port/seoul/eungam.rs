@@ -77,7 +77,8 @@ pub fn returning(db: &Arc<Database>, own: &Track) -> Track {
         ground,
         water: Some([water(first, 0., f64::NEG_INFINITY, at), water(second, at, 0., end)].concat()),
         sections: sections.map(|(a, b)| a.iter().take(n).cloned().chain(b.iter().take(LOOP).map(section)).collect()),
-        trunks: vec![On::whole(up.clone(), f64::NEG_INFINITY, at, 0.), On::whole(down.clone(), at, f64::INFINITY, -at)],
+        // 응암에 처음 설 때는 앞의 것을 따른다.
+        trunks: vec![On::whole(up.clone(), f64::NEG_INFINITY, at, 0.), On::whole(down.clone(), at + 1., f64::INFINITY, -at)],
         ..own.clone()
     }
 }

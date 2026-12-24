@@ -9,6 +9,7 @@ use super::arex_ramp::yeongjong_ramp;
 use super::arex_unseo_plaza::unseo_plaza;
 use crate::course::Course;
 use crate::js;
+use crate::scene::way::gap_at;
 
 /// Station buildings outside the platforms. Offsets are for the airport-bound course.
 pub fn hall(s: &Shed, lo: f64, hi: f64) {
@@ -30,14 +31,13 @@ pub fn hall(s: &Shed, lo: f64, hi: f64) {
     }
 }
 
-/// Both stations have the played course on an outer platform track, so the
-/// far platform track of the map falls outside the drawn station. It would
-/// repeat the same line under the entrance hall.
+/// The station draws its own loops round the outside of both islands, so those
+/// of the map would repeat them a few metres away.
 pub fn arex_mapped_siding(c: &Course, x: f64, z: f64) -> bool {
     if c.line.code != "Ke" {
         return false;
     }
-    c.stations.iter().filter(|s| s.siding.as_deref() == Some("outer") && matches!(&*s.stop.code, "A07" | "A072")).any(|s| {
+    c.stations.iter().filter(|s| matches!(&*s.stop.code, "A07" | "A072")).any(|s| {
         let p = c.frame(s.d);
         let u = x - p.x;
         let v = z - p.z;
@@ -50,6 +50,7 @@ pub fn arex_mapped_siding(c: &Course, x: f64, z: f64) -> bool {
         }
         let q = c.frame(s.d + t);
         let side = (q.dx * (z - q.z) - q.dz * (x - q.x)) * c.layout_sign(s.d + t);
-        side < -2.6 && side > -16.
+        let beyond = js::max(-side, side - gap_at(c, s.d + t));
+        beyond > 2.6 && beyond < 16.
     })
 }
