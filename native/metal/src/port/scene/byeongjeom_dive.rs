@@ -7,7 +7,7 @@
 use super::ballast::ballast;
 use super::catenary::aerial;
 use super::geometry::*;
-use super::rail_ground::rail_street;
+use super::rail_ground::{bank_surface, rail_street};
 use super::turnout::Axis;
 use super::way::{gap_at, interval};
 use crate::course::{Course, Frame};
@@ -140,8 +140,14 @@ pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
     for (u, v, part) in list {
         match part {
             Part::Level => {}
-            Part::Open => open(b, &c, u, v, x0),
-            Part::Bore => bore(b, &c, u, v, x0),
+            Part::Open => {
+                open(b, &c, u, v, x0);
+                apron(b, &c, u, v, x0);
+            }
+            Part::Bore => {
+                bore(b, &c, u, v, x0);
+                apron(b, &c, u, v, x0);
+            }
         }
     }
 }
@@ -215,6 +221,19 @@ fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
         let top = js::max(brim(d, -1.), brim(d, 1.)) + 0.25;
         b.box_(Mat::CEMENT, d + out * 0.15, x0(d), (SOFFIT + top) / 2., 2. * INNER, top - SOFFIT, 0.3, 0xbfbcb2);
         b.box_(Mat::CEMENT, d + out * 0.17, x0(d), top + 0.06, 2. * OUTER + 0.2, 0.12, 0.44, 0xc9c6bc);
+    }
+}
+/// 옹벽 바깥의 땅. 땅의 격자는 32 m라 굽은 길을 비운 자리가 옹벽보다 조금 넓다. 그 틈을 땅의 바로 밑에서 메운다.
+fn apron(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
+    const WIDE: f64 = 2.6;
+    let deep = depth(c, x0, a, z);
+    let level = |d: f64, x: f64, _: f64| rail_street(c, d, x0(d) + x, -deep(d)) + deep(d) - 0.05;
+    for side in [-1., 1.] {
+        let mut strip = [P(side * (OUTER - 0.02), 0.), P(side * (OUTER + WIDE / 2.), 0.), P(side * (OUTER + WIDE), 0.)];
+        if side < 0. {
+            strip.reverse();
+        }
+        b.sweep_with(bank_surface(b), a, z, &strip, 0xffffff, 23., 2.5, Sweep { shift: Some(x0), height: Some(&level), ..Sweep::default() });
     }
 }
 fn bore(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
