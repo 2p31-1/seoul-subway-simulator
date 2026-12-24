@@ -23,7 +23,8 @@ enum Shape {
     /// they bend over to the ceiling in a quarter circle of that radius.
     Run { width: f64, colors: Vec<u32>, cove: f64 },
     /// Tile pictures, top course first. A dot leaves the wall as it is.
-    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64>, gears: bool },
+    /// With `cut` only the lower right half of every tile has the colour.
+    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64>, gears: bool, cut: bool },
     /// Diagonal stripes. `lean` is their run per rise.
     Slant { width: f64, every: f64, color: u32, lean: f64, at: Vec<f64> },
     /// The station name on the joint `base` between a pale and a brown stripe of
@@ -96,6 +97,8 @@ struct Observed<'a> {
     rows: Option<Vec<&'a str>>,
     /// Every two by two tiles of one colour carry a toothed ring.
     gears: Option<bool>,
+    /// The colour covers half of each tile, below the diagonal.
+    cut: Option<bool>,
     cell: Option<[f64; 2]>,
     columns: Option<Vec<[&'a str; 2]>>,
 }
@@ -143,6 +146,7 @@ impl Layer {
                 },
                 every: o.every,
                 gears: o.gears.unwrap_or_default(),
+                cut: o.cut.unwrap_or_default(),
             },
             "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color), lean: o.lean.unwrap_or(1.), at: many(o.at) },
             "letters" => Shape::Letters {
@@ -323,7 +327,11 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     b.sweep_with(mat, d, e, &bend, color, tile, 3.2, bent);
                 }
             }
-            Shape::Tiles { rows, colors, every, gears } => {
+            Shape::Tiles { rows, colors, every, gears, cut } => {
+                // Whether the reader's right hand points along the line.
+                let onward = b.coord(centre, x, 0.);
+                let (east, front) = (b.coord(centre + 1., x, 0.) - onward, b.coord(centre, x + sign, 0.) - onward);
+                let onward = v3(0., 1., 0.).cross(front).dot(east) > 0.;
                 let length = rows[0].len();
                 let every = every.unwrap_or(length as f64 * run);
                 let base = course(layer.from.unwrap());
@@ -337,6 +345,20 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                             let u = i * every + (j as f64 - length as f64 / 2.) * run;
                             if let Some(&color) = colors.get(&same[0]) {
                                 let d = joint(centre + if dir > 0. { u } else { -u - n * run });
+                                if *cut {
+                                    for g in js::range(0., n) {
+                                        let e = d + g * run;
+                                        if e < a || e + run > z || y + rise > top {
+                                            continue;
+                                        }
+                                        let (l, r) = if onward { (e, e + run) } else { (e + run, e) };
+                                        let tone = *Color::of(color).multiply_scalar(shade(y + rise / 2.) * light(e));
+                                        let tip = b.coord(r, face, y + rise);
+                                        b.quad(Mat::PAINT, b.coord(l, face, y), b.coord(r, face, y), tip, tip, tone, 1.);
+                                    }
+                                    j += same.len();
+                                    continue;
+                                }
                                 strip(d, d + n * run, y, js::min(top, y + rise), color);
                                 // Counted on the lower course of each pair.
                                 for g in js::range(0., if *gears && k % 2 == 1 { js::floor(n / 2.) } else { 0. }) {

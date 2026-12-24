@@ -54,13 +54,15 @@ const BLACK: u32 = 0x3b3c3f;
 fn strip(l: f64, r: f64, a: f64, z: f64, color: u32) -> Piece {
     Piece { u: [l, r], a, z, color }
 }
-/// One bay of the fret at Dongguk University, laid as bars of a square spiral.
-fn fret(color: u32) -> Vec<Piece> {
-    let (w, at) = (0.2, 1.75);
-    // Across from, across to, along from, along to.
-    [[0., 1.2, 0., w], [0., w, w, 2.4], [w, 1., 2.2, 2.4], [0.8, 1., 0.8, 2.2], [0.4, 0.8, 0.8, 1.], [0.4, 0.6, 1., 1.8]]
-        .map(|[l, r, a, z]| strip(at + l, at + r, a, z, color))
-        .into()
+/// One bay of the fret at Dongguk University (849, 25014): a single pale band
+/// that turns up, over, down, over and up again, with darker stone between.
+/// The width is counted in floor stones, the length is an estimate.
+fn fret(pale: u32, dark: u32) -> Vec<Piece> {
+    let (w, at) = (0.28, 1.75);
+    // First and last lane from the edge, across to, along from, along to.
+    let pale = [[0., 5., 0., 0.2], [4., 5., 0.2, 2.], [0., 3., 0.4, 0.6], [2., 3., 0.6, 2.], [2., 5., 2., 2.2], [0., 1., 0.6, 2.4]].map(|p| (p, pale));
+    let dark = [[0., 4., 0.2, 0.4], [3., 4., 0.4, 2.], [1., 2., 0.6, 2.2], [1., 5., 2.2, 2.4]].map(|p| (p, dark));
+    pale.into_iter().chain(dark).map(|([l, r, a, z], color)| strip(at + l * w, at + r * w, a, z, color)).collect()
 }
 /// Darker stones in twos and threes, one stone out of step in every row.
 fn chequer(dark: u32) -> Vec<Piece> {
@@ -94,7 +96,7 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K4", "414") => (4.8, loose(0x8b8b87)),
         // Maebong: pale lines along the platform with small black insets.
         ("K3", "343") => (1.6, vec![strip(1.95, 2.03, 0., 1.6, 0xc9c9c4),strip(3.55, 3.63, 0., 1.6, 0xc9c9c4),strip(1.6, 1.76, 0., 0.16, 0x37393b),strip(2.8, 2.96, 0.8, 0.96, 0x37393b),strip(4., 4.16, 0., 0.16, 0x37393b)]),
-        ("K3", "332") => (2.6, fret(0x9a8670)),
+        ("K3", "332") => (2.4, fret(0xa58f79, 0x85888c)),
         ("K3", "333") => (4.8, chequer(0x77766f)),
         // Geumho: dark bars across the walkway.
         ("K3", "334") => (1.6, vec![strip(1.6, 3.4, 0., 0.8, 0x8b8a84)]),

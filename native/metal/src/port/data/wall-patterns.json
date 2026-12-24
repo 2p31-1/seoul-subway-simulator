@@ -1,5 +1,5 @@
 [
-{"route":"K3","id":"309","dir":0,"layers":[{"kind":"band","from":0,"to":0.8,"color":"#bccb95"},{"kind":"band","from":2.2,"to":2.4,"color":"#d8782e"}]},
+{"route":"K3","id":"309","dir":0,"tile":"#d3cfae","layers":[{"kind":"band","to":0.2,"color":"#b9c98f"},{"kind":"tiles","from":0.2,"rows":["......gg..........g.................gg..........","gg....gg..gggg....ggg......gg..gg...gg....gggg..","ggggggll..ggll..gglllg..ggggg..ggggggllg..ggll..","llggggllggggllggggllllggggllggggllggggllggggllgg"],"colors":{"g":"#8fb46a","l":"#b0c68a"}},{"kind":"tiles","from":1.2,"cut":true,"rows":["...o.....o.....b.....b.....b.....b.....o.....o.."],"colors":{"o":"#c9693b","b":"#9fadb8"}},{"kind":"tiles","from":1.8,"cut":true,"rows":["...o.....o.....o.....b.....b.....b.....b.....o.."],"colors":{"o":"#c9693b","b":"#9fadb8"}},{"kind":"band","from":2.2,"to":2.4,"color":"#d8782e"},{"kind":"tiles","from":2.6,"cut":true,"rows":["...o.....o.....o.....o.....b.....b.....b.....b.."],"colors":{"o":"#c9693b","b":"#9fadb8"}}]},
 {"route":"K3","id":"310","dir":0,"tile":"#c2d0db","layers":[{"kind":"band","from":2.55,"to":2.6,"color":"#2f6b57","plain":true},{"kind":"band","from":2.6,"to":2.85,"color":"#d8782e","plain":true}]},
 {"route":"K3","id":"311","dir":0,"wall":"ribbed"},
 {"route":"K3","id":"312","dir":0,"layers":[{"kind":"band","from":2.4,"to":2.6,"color":"#d9743c"}]},
