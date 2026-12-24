@@ -379,15 +379,19 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    let level = roads.iter().filter(|r| !c.line.shared || js::abs(r.rise(c, d)) < LEVEL);
+    let level = roads.iter().filter(|r| !splits(c) || js::abs(r.rise(c, d)) < LEVEL);
     level.map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < 1.98)
 }
 /// Roads farther up or down than this hang from supports of their own.
 const LEVEL: f64 = 1.5;
+/// Measured on Line 1 only. On the other lines a mast between two levels came to stand in their own road.
+fn splits(c: &Course) -> bool {
+    c.line.shared && c.line.code.starts_with("K1")
+}
 /// The place of a mast at `x` beside the own road at `rail`: halfway to a neighbouring road that
 /// climbs or falls away so near that the mast would stand in its way.
 pub fn mast_beside(c: &Course, d: f64, rail: f64, x: f64) -> f64 {
-    if !c.line.shared {
+    if !splits(c) {
         return x;
     }
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
