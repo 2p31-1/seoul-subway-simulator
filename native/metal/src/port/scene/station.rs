@@ -3016,6 +3016,10 @@ impl Core {
                 let x = column + s * 0.24;
                 b.box_(Mat::PAINT, d + 3.1, x, f + 1.49, 0.132, 1.12, 4.15, 0x3b4248);
                 b.face(self.labels.map, d + 3.1, x - s * 0.075, f + 1.49, 4., 1., -s * HALF, WHITE, 0.);
+                // People walk on both sides of it on an island.
+                if self.on_island() {
+                    b.face(self.labels.map, d + 3.1, x + s * 0.075, f + 1.49, 4., 1., s * HALF, WHITE, 0.);
+                }
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + 3.1 + o * 1.7, x, f + 0.52, 0.085, 1.04, 0.085, 0x636a70);
                 }
