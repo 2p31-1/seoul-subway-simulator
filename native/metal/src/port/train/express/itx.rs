@@ -9,6 +9,39 @@ use crate::js;
 use crate::train::geometry::{CoachMesh, Finish, SIDES, Surface, V, along, clamp, flat_at, mix, side_at, top_at};
 use crate::train::util::rgb;
 
+/// 모형 생성 시 선택하는 전원 상태. 운행 방향에 따른 앞·뒤 전환은 공통 셰이더가 담당한다.
+#[derive(Clone, Copy)]
+pub(super) struct Lights {
+    pub front: bool,
+    pub tail: bool,
+    pub markers: bool,
+    pub saloon: bool,
+    pub cab: bool,
+    pub information: bool,
+}
+const RUNNING: Lights = Lights {
+    front: true,
+    tail: true,
+    markers: true,
+    saloon: true,
+    cab: true,
+    information: true,
+};
+
+fn unlit(f: Finish) -> Finish {
+    let [rough, metal, _, part] = f.v;
+    if part == 30. {
+        finish(rough, metal, 0., 33.)
+    } else if part == 1. || part == 4. {
+        finish(rough, metal, 0., 0.)
+    } else {
+        f
+    }
+}
+fn lighting(m: &CoachMesh, on: bool) {
+    m.surface.set(if on { None } else { Some(unlit) });
+}
+
 const WINDOW: Mat = mat("itx window");
 const RED: f64 = rgb(0xd3253c);
 const MASK: f64 = rgb(0x303440);
@@ -323,7 +356,7 @@ fn windscreen(m: &CoachMesh, s: f64, divisions: usize) {
     });
     skin(m, GLAZE, SMOKE, &pane, |p| [0., p[1], JOIN]);
 }
-fn face(m: &CoachMesh, glass: &CoachMesh, near: bool) {
+fn face(m: &CoachMesh, glass: &CoachMesh, near: bool, lights: Lights) {
     let n = if near { 20 } else { 10 };
     let axis = |p: V| [0., p[1], JOIN];
     let corners = EDGES;
@@ -358,7 +391,7 @@ fn face(m: &CoachMesh, glass: &CoachMesh, near: bool) {
         for pair in red[0].windows(2) {
             m.tri(IRON, GREASE, pair[0], pair[1], [0., 0.56, -9.94]);
         }
-        lamps(m, glass, s, near);
+        lamps(m, glass, s, near, lights);
         if near {
             nose_detail(m, s);
         }
@@ -704,7 +737,7 @@ fn cab_interior(m: &CoachMesh) {
 }
 
 // 등기구는 위로 가며 뒤로 휘는 검은 하우징 속에 아래 전조등, 위 후미등 순서로 들어간다.
-fn lamps(m: &CoachMesh, glass: &CoachMesh, s: f64, near: bool) {
+fn lamps(m: &CoachMesh, glass: &CoachMesh, s: f64, near: bool, lights: Lights) {
     let lens = |u: f64, y: f64, depth: f64| nose(s * u, y, depth);
     let bounds = [
         [1.62, 0.391, 0.416],
@@ -728,8 +761,20 @@ fn lamps(m: &CoachMesh, glass: &CoachMesh, s: f64, near: bool) {
     }
     // 2중 반사경. u의 단위는 모선 각도의 비율이므로 세로와 가로 축척이 다르다.
     for (u, y, r, f, paint) in [
-        (0.515, 1.808, 0.125, FRONT, rgb(0xfff3d5)),
-        (0.645, 2.105, 0.076, TAIL, rgb(0xff1712)),
+        (
+            0.515,
+            1.808,
+            0.125,
+            if lights.front { FRONT } else { GLAZE },
+            if lights.front { rgb(0xfff3d5) } else { SILVER },
+        ),
+        (
+            0.645,
+            2.105,
+            0.076,
+            if lights.tail { TAIL } else { GLAZE },
+            if lights.tail { rgb(0xff1712) } else { rgb(0x651424) },
+        ),
     ] {
         let at = |d| move |x: f64, dy: f64| lens(u + x / 3.65 + dy * 0.25, y + dy, d);
         if near {
@@ -1056,8 +1101,9 @@ fn shell(m: &CoachMesh, glass: &CoachMesh, car: Coach, s: f64, near: bool) {
 
 // Car::doors의 양의 z 이동을 항상 객실 쪽으로 돌린다. x축 180도 회전으로 좌우를
 // 그대로 두고 문짝을 만들 때 y와 z를 역변환한다. 카드는 고정된 벽 쪽에 붙는다.
-fn leaf(s: f64, reverse: bool, near: bool) -> Shapes {
+fn leaf(s: f64, reverse: bool, near: bool, powered: bool) -> Shapes {
     let (m, glass) = (mesh(), mesh());
+    lighting(&m, powered);
     let at = |extra: f64| {
         move |z: f64, y: f64| {
             let x = s * (HALF + 0.009 + extra);
@@ -1117,9 +1163,10 @@ const MARKER: &str = "itx side marker";
 
 // 앞유리는 바깥 승객 창보다 옅게 한다. 앞뒤 등과 호차판은 기존 방향·발광 재질,
 // 실내 등기구와 측등은 별도 그리기로 나누어 나중에 각각 켜고 끌 수 있게 한다.
-fn fixtures(model: &mut Model, car: &mut Car, spec: Coach, node: usize) {
-    let mut push = |m: CoachMesh, material: &str| {
-        let mut draw = Draw::new(Shape::Coach(std::sync::Arc::new(m.take().body)), mat(material));
+fn fixtures(model: &mut Model, car: &mut Car, spec: Coach, node: usize, switches: Lights) {
+    let dark = BODY[car.turned as usize];
+    let mut push = |m: CoachMesh, material: Mat| {
+        let mut draw = Draw::new(Shape::Coach(std::sync::Arc::new(m.take().body)), material);
         (draw.node, draw.visible, draw.receive_shadow) = (node, false, true);
         car.near.push(model.push(draw));
     };
@@ -1128,12 +1175,15 @@ fn fixtures(model: &mut Model, car: &mut Car, spec: Coach, node: usize) {
         for s in SIDES {
             windscreen(&front, s, 10);
         }
-        push(front, FRONT_GLASS);
+        push(front, mat(FRONT_GLASS));
         let lights = mesh();
+        lighting(&lights, switches.cab);
         lights.box_(indoor(0.98), LIP, [0., 3.286, -8.432], [0.653, 0.027, 0.137]);
-        push(lights, CAB_LIGHT);
+        push(lights, if switches.cab { mat(CAB_LIGHT) } else { dark });
     }
     let (lights, markers) = (mesh(), mesh());
+    lighting(&lights, switches.saloon);
+    lighting(&markers, switches.markers);
     let (a, b) = (spec.row(0) - 0.578, spec.row(spec.rows() - 1) + 0.578);
     for s in SIDES {
         lights.box_(indoor(1.73), rgb(0xfff8eb), [s * 0.633, 3.25, (a + b) * 0.5], [0.117, 0.046, b - a]);
@@ -1149,8 +1199,8 @@ fn fixtures(model: &mut Model, car: &mut Car, spec: Coach, node: usize) {
             true,
         );
     }
-    push(lights, ROOM_LIGHT);
-    push(markers, MARKER);
+    push(lights, if switches.saloon { mat(ROOM_LIGHT) } else { dark });
+    push(markers, if switches.markers { mat(MARKER) } else { dark });
 }
 
 const LABEL: Mat = mat("itx labels");
@@ -1260,7 +1310,7 @@ fn fittings(kit: &Surfaces) {
     );
 }
 
-fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64) {
+fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64, information: bool) {
     let d = car.door();
     let side = |extra| side_at(s * (HALF + extra));
     let label = |left, width, z, y, w, h, offset| {
@@ -1271,7 +1321,13 @@ fn markings(m: &CoachMesh, text: &CoachMesh, car: Coach, s: f64) {
     let panel_y = if car.collector() { 1.47 } else { 2.34 };
     m.round(RUBBERY, BLACK, &side(0.01), panel, panel_y, 0.541, 0.244, 0.027, 3.);
     m.ring(STEEL, FRAME, &side(0.013), panel, panel_y, 0.527, 0.233, 0.021, 0.013);
-    label(305., 205., panel, panel_y, 0.46, 0.185, 0.017);
+    if information {
+        label(305., 205., panel, panel_y, 0.46, 0.185, 0.017);
+    } else {
+        // 기존 캔버스의 비어 있는 여백을 가리키면 꺼진 흑색 표시기와 인쇄 차호만 남는다.
+        let blank = [0.06, 0.954, 0.15, 0.032];
+        text.sticker(COATED, blank, &|u, h| side(0.017)(panel - s * u, h), 0., panel_y, 0.46, 0.185);
+    }
     label(210., 88., d + 0.811 * d.signum(), 1.992, 0.202, 0.163, 0.013);
     label(0., 205., 0., 1.356, 0.592, 0.181, 0.01);
     if car.cab() {
@@ -1331,8 +1387,9 @@ fn seat_pair(m: &CoachMesh, s: f64, z: f64, f: f64) {
         }
     }
 }
-fn seat_bank() -> Shapes {
+fn seat_bank(powered: bool) -> Shapes {
     let m = mesh();
+    lighting(&m, powered);
     for r in BANK {
         for s in SIDES {
             seat_pair(&m, s, (r as f64 - 8.) * PITCH, -1.);
@@ -1354,7 +1411,7 @@ fn rack(m: &CoachMesh, s: f64, z: f64) {
     }
 }
 
-fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64) {
+fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64, information: bool) {
     let panel = indoor(0.46);
     let trim = indoor(0.34);
     let natural = rgb(0xdcded9);
@@ -1373,8 +1430,21 @@ fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64) {
         }
         m.box_(panel, natural, [0., 3.108, z], [0.878, 0.343, 0.063]);
         m.box_(trim, BLACK, [0., 3.108, z], [0.477, 0.236, 0.085]);
-        m.box_(indoor(0.86), rgb(0x39526a), [0., 3.108, z], [0.429, 0.204, 0.089]);
-        m.box_(indoor(1.19), strip, [0., 3.183, z], [0.377, 0.021, 0.091]);
+        let room = m.surface.get();
+        lighting(m, information);
+        m.box_(
+            indoor(0.86),
+            if information { rgb(0x39526a) } else { BLACK },
+            [0., 3.108, z],
+            [0.429, 0.204, 0.089],
+        );
+        m.box_(
+            indoor(1.19),
+            if information { strip } else { BLACK },
+            [0., 3.183, z],
+            [0.377, 0.021, 0.091],
+        );
+        m.surface.set(room);
         m.box_(STEEL, SILVER, [0., FLOOR + 0.003, z], [0.852, 0.008, 0.099]);
     }
     // 문간과 연결 통로의 천장.
@@ -1475,7 +1545,7 @@ fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64) {
 }
 
 // 일반실 2+2 배열. 마주보는 편성에서도 의자는 같은 진행 방향이다.
-fn cabin(m: &CoachMesh, car: Coach) {
+fn cabin(m: &CoachMesh, car: Coach, information: bool) {
     let (first, last) = (car.row(0) - 0.578, car.row(car.rows() - 1) + 0.578);
     let (len, center) = (last - first, (last + first) * 0.5);
     let f = if car.turned() { 1. } else { -1. };
@@ -1537,7 +1607,7 @@ fn cabin(m: &CoachMesh, car: Coach) {
             }
         }
     }
-    vestibule(m, car, first, last);
+    vestibule(m, car, first, last, information);
     let entry = car.door() - car.door().signum() * 0.92;
     m.box_(indoor(0.46), LIP, [1.02, 2.126, entry], [0.883, 1.919, 0.173]);
     m.box_(indoor(0.33), BLACK, [1.076, 1.74, entry], [0.36, 0.734, 0.19]);
@@ -2011,10 +2081,13 @@ fn tread() -> Shapes {
     solid(m)
 }
 
-fn coach(car: Coach, near: bool) -> Shapes {
+fn coach(car: Coach, near: bool, lights: Lights) -> Shapes {
     let (body, glass, text) = (mesh(), mesh(), mesh());
+    lighting(&body, lights.saloon);
     if car.cab() {
-        face(&body, &glass, near);
+        lighting(&body, lights.cab);
+        face(&body, &glass, near, lights);
+        lighting(&body, lights.saloon);
     } else {
         connection(&body, -1., car.end(), near);
     }
@@ -2022,11 +2095,11 @@ fn coach(car: Coach, near: bool) -> Shapes {
     for s in SIDES {
         shell(&body, &glass, car, s, near);
         if near {
-            markings(&body, &text, car, s);
+            markings(&body, &text, car, s, lights.information);
         }
     }
     if near {
-        cabin(&body, car);
+        cabin(&body, car, lights.information);
     }
     underside(&body, car, near);
     roof(&body, car, near);
@@ -2047,18 +2120,22 @@ fn attach(model: &mut Model, list: &mut Vec<usize>, shapes: &Shapes, node: usize
 }
 
 pub(super) fn make(kit: &Surfaces) -> Detail {
-    fittings(kit);
-    consist()
+    make_with_lights(kit, RUNNING)
 }
 
-fn consist() -> Detail {
+pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
+    fittings(kit);
+    consist(lights)
+}
+
+fn consist(lights: Lights) -> Detail {
     let mut model = Model::default();
     // 기존 먼 모형과 동일한 마디 1..6을 먼저 만든 뒤 뒤집힘과 출입문을 자식으로 잇는다.
     for _ in 0..6 {
         model.node(0, Matrix4::new());
     }
-    let leaves = [false, true].map(|reverse| SIDES.map(|s| [true, false].map(|near| leaf(s, reverse, near))));
-    let seats = seat_bank();
+    let leaves = [false, true].map(|reverse| SIDES.map(|s| [true, false].map(|near| leaf(s, reverse, near, lights.saloon))));
+    let seats = seat_bank(lights.saloon);
     let wheel = wheelset();
     let arms = collector_parts();
     let blade = blade();
@@ -2080,9 +2157,9 @@ fn consist() -> Detail {
         } else {
             number
         };
-        attach(&mut model, &mut car.near, &coach(spec, true), node, turned);
-        attach(&mut model, &mut car.middle, &coach(spec, false), node, turned);
-        fixtures(&mut model, &mut car, spec, node);
+        attach(&mut model, &mut car.near, &coach(spec, true, lights), node, turned);
+        attach(&mut model, &mut car.middle, &coach(spec, false, lights), node, turned);
+        fixtures(&mut model, &mut car, spec, node, lights);
         let bank = model.node(number, at([0., 0., spec.row(8) * if turned { -1. } else { 1. }]));
         attach(&mut model, &mut car.near, &seats, bank, turned);
         // 차축은 대차 좌표를 상속한다. 대차를 돌려도 윤축은 올바른 위치에서 자전한다.
@@ -2168,6 +2245,61 @@ mod tests {
     }
 
     #[test]
+    fn switches_do_not_affect_other_lights_or_geometry() {
+        // 실내등과 정보판은 공통 전원을 공유하지 않는다. 한 번에 한 스위치만 끈다.
+        let car = Coach { number: 1 };
+        let baseline = coach(car, true, RUNNING);
+        let options = [
+            Lights { front: false, ..RUNNING },
+            Lights { tail: false, ..RUNNING },
+            Lights { markers: false, ..RUNNING },
+            Lights { saloon: false, ..RUNNING },
+            Lights { cab: false, ..RUNNING },
+            Lights {
+                information: false,
+                ..RUNNING
+            },
+            RUNNING,
+        ];
+        for (off, lights) in options.into_iter().enumerate() {
+            let near = coach(car, true, lights);
+            let mid = coach(car, false, lights);
+            for (a, b) in [
+                (&baseline.body, &near.body),
+                (&baseline.text, &near.text),
+                (&baseline.glass, &near.glass),
+            ] {
+                assert_eq!(a.indices.len(), b.indices.len());
+                assert_eq!(a.vertices.len(), b.vertices.len());
+                assert!(a.vertices.iter().zip(&b.vertices).all(|(p, q)| p.position == q.position));
+            }
+            let emits = |g: &super::super::CoachGeometry, k: u8| g.vertices.iter().any(|v| v.finish[3] == k && v.finish[2] > 0);
+            for g in [&near.body, &mid.body] {
+                assert_eq!(emits(g, 2), off != 0);
+                assert_eq!(emits(g, 3), off != 1);
+            }
+            // 승객 창의 중거리 대체색과 문창, 운전대의 버튼 발광.
+            assert_eq!(emits(&mid.body, 30), off != 3);
+            assert_eq!(emits(&leaf(-1., true, false, lights.saloon).body, 30), off != 3);
+            assert_eq!(emits(&near.body, 4), off != 4);
+            // 정보 화면이 끄는 것은 점등판뿐이다. 호차판과 차호 UV는 변하지 않는다.
+            assert_eq!(near.text.vertices[0].uv == baseline.text.vertices[0].uv, off != 5);
+            assert_eq!(near.text.vertices[4].uv, baseline.text.vertices[4].uv);
+            let screen = near.body.vertices.iter().any(|v| {
+                v.position[0].abs() < 0.24 && v.position[1] > 3.16 && v.position[1] < 3.209 && v.finish[2] == 38 && v.finish[3] == 1
+            });
+            assert_eq!(screen, off != 5);
+            let mut model = Model::default();
+            let mut state = Car::default();
+            fixtures(&mut model, &mut state, car, 0, lights);
+            assert_eq!(state.near.len(), 4);
+            for (name, k) in [(MARKER, 2), (ROOM_LIGHT, 3), (CAB_LIGHT, 4)] {
+                assert_eq!(model.draws.iter().any(|d| d.material == mat(name)), off != k);
+            }
+        }
+    }
+
+    #[test]
     fn driving_dimensions_and_aisles() {
         let lengths = crate::train::intercity::intercity_lengths(super::super::IntercityKind::Itx);
         rig::check(&RIG, &lengths);
@@ -2248,7 +2380,7 @@ mod tests {
 
     #[test]
     fn train_fits_and_leaves_slide_towards_cabin() {
-        let set = consist();
+        let set = consist(RUNNING);
         assert_eq!(set.cars.len(), 6);
         let mut bytes = HashMap::new();
         for (i, car) in set.cars.iter().enumerate() {

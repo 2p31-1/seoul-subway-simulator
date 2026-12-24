@@ -142,6 +142,37 @@ pub const RIG: rig::Rig = rig::Rig {
     rooms: &ROOMS,
 };
 
+/// 앞유리 위 표지등과 양쪽의 가느다란 전조등을 각각 켤 수 있다.
+/// 편성 양 끝의 방향은 공용 차체 재질이 판정한다.
+#[derive(Clone, Copy)]
+pub(super) struct Lights {
+    pub front: bool,
+    pub tail: bool,
+    pub markers: bool,
+    pub saloon: bool,
+    pub cab: bool,
+    pub information: bool,
+}
+const RUNNING: Lights = Lights {
+    front: true,
+    tail: true,
+    markers: true,
+    saloon: true,
+    cab: true,
+    information: true,
+};
+
+fn supply(m: &CoachMesh, on: bool) {
+    fn unlit(f: Finish) -> Finish {
+        let [rough, metal, _, part] = f.v;
+        if part == 1. || part == 30. {
+            finish(rough, metal, 0., 0.)
+        } else {
+            f
+        }
+    }
+    m.surface.set(if on { None } else { Some(unlit) });
+}
 const RED: f64 = rgb(0xd5233f);
 const LIP: f64 = rgb(0xe1e2df);
 const NAVY: f64 = rgb(0x344053);
@@ -298,10 +329,25 @@ fn seam(m: &CoachMesh, s: f64, points: &[[f64; 2]], r: f64) {
     path.push(front(s, a, b, 0.008));
     m.tube(RUBBERY, SEAL, &path, r, 5., false);
 }
-fn features(m: &CoachMesh, g: &CoachMesh, t: &CoachMesh, s: f64, range: Range) {
+fn features(m: &CoachMesh, g: &CoachMesh, t: &CoachMesh, s: f64, range: Range, lights: Lights) {
     let near = range == Near;
     // 치켜 올라간 두 줄의 등. 위는 백색 6구이고 아래는 작은 적색 소자 12개다.
-    for (f, c, y0, y1, n) in [(FRONT, rgb(0xfff9e3), 2.096, 2.292, 6), (TAIL, rgb(0xff1623), 1.989, 2.135, 12)] {
+    for (f, c, y0, y1, n) in [
+        (
+            if lights.front { FRONT } else { GLINT },
+            if lights.front { rgb(0xfff9e3) } else { FRAME },
+            2.096,
+            2.292,
+            6,
+        ),
+        (
+            if lights.tail { TAIL } else { GLINT },
+            if lights.tail { rgb(0xff1623) } else { rgb(0x59222a) },
+            1.989,
+            2.135,
+            12,
+        ),
+    ] {
         let light = |d: f64| {
             move |u: f64, h: f64| {
                 let a = (u + 0.5).clamp(0., 1.);
@@ -469,8 +515,8 @@ fn features(m: &CoachMesh, g: &CoachMesh, t: &CoachMesh, s: f64, range: Range) {
     }
     for u in [0.023, 0.066] {
         m.rod(
-            FRONT,
-            LIP,
+            if lights.markers { FRONT } else { GLINT },
+            if lights.markers { LIP } else { FRAME },
             front(s, u, 3.602, 0.022),
             front(s, u, 3.602, 0.054),
             0.032,
@@ -554,7 +600,7 @@ fn pane<F: Fn(f64, f64) -> V>(m: &CoachMesh, g: &CoachMesh, at: impl Fn(f64) -> 
     }
 }
 
-fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range) {
+fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Lights) {
     let a = start(i);
     let b = end(i);
     let z = door(i);
@@ -592,6 +638,7 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range) {
     }
     flat(prev, v, SILL, HEAD, RED);
     if cab(i) {
+        supply(m, lights.cab);
         // 좁은 승무원문과 수직 창. 계단 위 손잡이는 양쪽으로 대칭이다.
         let c = JOIN + 0.481;
         flat(a, x, 0.951, SILVER_Y, NAVY);
@@ -624,6 +671,7 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range) {
             }
         }
     }
+    supply(m, lights.saloon);
     flat(l, r, 0.951, FLOOR, NAVY);
     flat(l, r, 3.172, COVE, RED);
     if range != Far {
@@ -667,8 +715,9 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range) {
 }
 
 // 문짝 자체의 +z 운동을 항상 객실 창 쪽으로 돌린다. 발판은 별도 마디를 쓴다.
-fn leaf(s: f64, reverse: bool, range: Range) -> Shapes {
+fn leaf(s: f64, reverse: bool, range: Range, lights: Lights) -> Shapes {
     let (m, g) = (mesh(), mesh());
+    supply(&m, lights.saloon);
     let at = |d: f64| {
         move |z: f64, y: f64| {
             let x = s * (HALF + 0.006 + d);
@@ -783,7 +832,7 @@ fn materials(kit: &Surfaces) {
         },
     );
 }
-fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64) {
+fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     let d = door(i);
     let z = d + d.signum() * 0.741;
     let at = side_at(s * (HALF + 0.019));
@@ -799,7 +848,9 @@ fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64) {
             height,
         );
     };
-    sticker(0., 132., z, 2.308, 0.317, 0.308);
+    if information {
+        sticker(0., 132., z, 2.308, 0.317, 0.308);
+    }
     sticker(396., 116., z, 1.992, 0.283, 0.205);
     sticker(141., 253., -1.14, 1.32, 0.435, 0.213);
     m.box_(STEEL, FRAME, at(0., 3.209), [0.058, 0.124, 0.173]);
@@ -1115,16 +1166,18 @@ fn truck(motor: bool, near: bool) -> Shapes {
     Shapes::pack(m, mesh(), mesh())
 }
 
-fn shell(i: usize, range: Range) -> Shapes {
+fn shell(i: usize, range: Range, lights: Lights) -> Shapes {
     let (m, g, t) = (mesh(), mesh(), mesh());
     for s in SIDES {
         if cab(i) {
+            supply(&m, lights.cab);
             paint_face(&m, &g, s, range);
-            features(&m, &g, &t, s, range);
+            features(&m, &g, &t, s, range, lights);
         }
-        side(&m, &g, i, s, range);
+        supply(&m, lights.saloon);
+        side(&m, &g, i, s, range, lights);
         if range == Near {
-            labels(&m, &t, i, s);
+            labels(&m, &t, i, s, lights.information);
         }
     }
     gangway(&m, i, 1., range);
@@ -1134,7 +1187,7 @@ fn shell(i: usize, range: Range) -> Shapes {
     roof(&m, i, range);
     chassis(&m, i, range);
     if range == Near {
-        interior(&m, &g, i);
+        interior(&m, &g, i, lights);
     }
     if range == Far {
         for z in SPEC.cars[i].bogies {
@@ -1310,7 +1363,7 @@ fn mechanism(model: &mut Model, car: &mut Car, node: usize, i: usize) {
     }
 }
 
-fn build(far: bool) -> Detail {
+fn build(far: bool, lights: Lights) -> Detail {
     let mut model = Model::default();
     let mut cars = Vec::new();
     for _ in LENGTHS {
@@ -1331,20 +1384,20 @@ fn build(far: bool) -> Detail {
             i + 1
         };
         if far {
-            attach(&mut model, &mut car.near, &shell(i, Far), node, turned, true);
+            attach(&mut model, &mut car.near, &shell(i, Far, lights), node, turned, true);
         } else {
-            attach(&mut model, &mut car.near, &shell(i, Near), node, turned, false);
-            attach(&mut model, &mut car.middle, &shell(i, Mid), node, turned, false);
+            attach(&mut model, &mut car.near, &shell(i, Near, lights), node, turned, false);
+            attach(&mut model, &mut car.middle, &shell(i, Mid, lights), node, turned, false);
         }
         let d = door(i);
         let home = if d > 0. { pose([0., 4., d], js::PI) } else { pose([0., 0., d], 0.) };
         car.leaves = Some(SIDES.map(|s| {
             let child = model.node(node, home);
             if far {
-                attach(&mut model, &mut car.near, &leaf(s, d > 0., Far), child, turned, true);
+                attach(&mut model, &mut car.near, &leaf(s, d > 0., Far, lights), child, turned, true);
             } else {
-                attach(&mut model, &mut car.near, &leaf(s, d > 0., Near), child, turned, false);
-                attach(&mut model, &mut car.middle, &leaf(s, d > 0., Mid), child, turned, false);
+                attach(&mut model, &mut car.near, &leaf(s, d > 0., Near, lights), child, turned, false);
+                attach(&mut model, &mut car.middle, &leaf(s, d > 0., Mid, lights), child, turned, false);
             }
             (child, home)
         }));
@@ -1384,12 +1437,15 @@ fn build(far: bool) -> Detail {
 }
 
 pub(super) fn make(kit: &Surfaces) -> Detail {
+    make_with_lights(kit, RUNNING)
+}
+pub(super) fn make_with_lights(kit: &Surfaces, lights: Lights) -> Detail {
     materials(kit);
-    build(false)
+    build(false, lights)
 }
 pub(super) fn far(kit: &Surfaces) -> Model {
     materials(kit);
-    build(true).model
+    build(true, RUNNING).model
 }
 
 // 운전실 사진의 왼쪽 녹색 상태판, 편성도, 원형 속도계와 오른쪽 별도 화면.
@@ -1545,23 +1601,25 @@ fn cab_room(m: &CoachMesh) {
     m.box_(TRIM, SEAL, [0., 3.114, -10.373], [0.124, 0.16, 0.077]);
 }
 
-fn partition(m: &CoachMesh, g: &CoachMesh, z: f64, solid: bool) {
+fn partition(m: &CoachMesh, g: &CoachMesh, z: f64, solid: bool, lights: Lights) {
     for s in SIDES {
         m.box_(TRIM, LIP, [s * 0.959, 2.2, z], [1.005, 2.08, 0.081]);
         m.box_(TRIM, FRAME, [s * 0.447, 2.1, z], [0.028, 1.876, 0.087]);
     }
     m.box_(TRIM, LIP, [0., 3.136, z], [0.925, 0.211, 0.089]);
     m.box_(TRIM, SEAL, [0., 3.109, z], [0.691, 0.141, 0.102]);
+    supply(m, lights.information);
     for d in SIDES {
         for j in 0..9 {
             m.box_(
                 indoor(1.17),
-                rgb(0x86efab),
+                if lights.information { rgb(0x86efab) } else { SEAL },
                 [-0.269 + j as f64 * 0.067, 3.11, z + d * 0.052],
                 [0.044, 0.044, 0.006],
             );
         }
     }
+    supply(m, lights.saloon);
     if solid {
         m.box_(TRIM, rgb(0xb9b9b8), [0., 2.102, z], [0.856, 1.883, 0.057]);
         m.box_(STEEL, FRAME, [0.327, 2.041, z], [0.102, 0.04, 0.16]);
@@ -1746,7 +1804,7 @@ fn saloon(m: &CoachMesh, i: usize, s: f64) {
     }
 }
 
-fn interior(m: &CoachMesh, g: &CoachMesh, i: usize) {
+fn interior(m: &CoachMesh, g: &CoachMesh, i: usize, lights: Lights) {
     let (a, b) = (start(i), end(i));
     let center = (a + b) * 0.5;
     let len = b - a;
@@ -1756,7 +1814,9 @@ fn interior(m: &CoachMesh, g: &CoachMesh, i: usize) {
     let c = (first + last) * 0.5;
     let l = last - first;
     if cab(i) {
+        supply(m, lights.cab);
         cab_room(m);
+        supply(m, lights.saloon);
     }
     for s in SIDES {
         for (x, y, w, h, color, light) in [
@@ -1800,18 +1860,25 @@ fn interior(m: &CoachMesh, g: &CoachMesh, i: usize) {
         m.housing(TRIM, LIP, [0., 3.038, z], [0.612, 0.392, 0.151], 0.038, 'z', 3.);
         for d in SIDES {
             m.box_(TRIM, SEAL, [0., 3.011, z + 0.076 * d], [0.527, 0.291, 0.015]);
-            m.box_(indoor(0.857), rgb(0x244e70), [0., 3.01, z + 0.088 * d], [0.498, 0.258, 0.011]);
+            supply(m, lights.information);
+            m.box_(
+                indoor(0.857),
+                if lights.information { rgb(0x244e70) } else { SEAL },
+                [0., 3.01, z + 0.088 * d],
+                [0.498, 0.258, 0.011],
+            );
             for k in 0..4 {
                 m.box_(
                     indoor(1.16),
-                    LIP,
+                    if lights.information { LIP } else { SEAL },
                     [-0.094 + 0.062 * k as f64, 3.003, z + 0.095 * d],
                     [0.041, 0.074, 0.01],
                 );
             }
+            supply(m, lights.saloon);
         }
     }
-    partition(m, g, first, cab(i));
+    partition(m, g, first, cab(i), lights);
     partition(
         m,
         g,
@@ -1823,6 +1890,7 @@ fn interior(m: &CoachMesh, g: &CoachMesh, i: usize) {
             last
         },
         false,
+        lights,
     );
     lobby(m, i);
 }
@@ -1831,6 +1899,66 @@ fn interior(m: &CoachMesh, g: &CoachMesh, i: usize) {
 mod tests {
     use super::*;
     use std::{collections::HashMap, sync::Arc};
+    #[test]
+    fn six_lighting_circuits() {
+        // 기본 주행 상태에서 한 회로씩 끄고 실제 메시의 발광값을 확인한다.
+        // body의 방향 선택(전조·표지등/후미등)은 공용 렌더러가 한다.
+        let switches = [
+            Lights { front: false, ..RUNNING },
+            Lights { tail: false, ..RUNNING },
+            Lights { markers: false, ..RUNNING },
+            Lights { saloon: false, ..RUNNING },
+            Lights { cab: false, ..RUNNING },
+            Lights {
+                information: false,
+                ..RUNNING
+            },
+            RUNNING,
+        ];
+        for (off, lights) in switches.into_iter().enumerate() {
+            let parts = shell(0, Near, lights);
+            let mut lit = [false; 6];
+            for v in &parts.body.vertices {
+                let [_, y, z] = v.position;
+                let [_, _, glow, part] = v.finish;
+                if glow == 0 {
+                    continue;
+                }
+                match part {
+                    2 if y > 3.5 => lit[2] = true,
+                    2 => lit[0] = true,
+                    3 => lit[1] = true,
+                    1 if z < -8.95 => lit[4] = true,
+                    1 if glow == 40 && y > 3.15 => lit[3] = true,
+                    1 if glow == 37 && y > 2.9 => lit[5] = true,
+                    _ => {}
+                }
+            }
+            assert_eq!(lit, std::array::from_fn(|i| i != off), "차단 회로 {off}");
+            let printed = &parts.text.vertices;
+            assert!(!printed.is_empty());
+            // 외부 안내 LED만 꺼지고 차번과 좌석 범위는 남는다.
+            assert_eq!(
+                printed.iter().any(|v| v.position[2] > 10. && v.position[1] > 2.3),
+                lights.information
+            );
+            assert!(printed.iter().any(|v| v.position[1] < 1.5));
+        }
+        let dark = Lights {
+            front: false,
+            tail: false,
+            markers: false,
+            saloon: false,
+            cab: false,
+            information: false,
+        };
+        for level in [Near, Mid, Far] {
+            let parts = shell(0, level, dark);
+            assert!(parts.body.vertices.iter().all(|v| v.finish[2] == 0));
+            assert!(leaf(1., true, level, dark).body.vertices.iter().all(|v| v.finish[2] == 0));
+        }
+    }
+
     #[test]
     fn routes_through_each_car() {
         rig::check(&RIG, &LENGTHS);
@@ -1878,8 +2006,8 @@ mod tests {
     }
     #[test]
     fn formation_motion_and_budget() {
-        let close = build(false);
-        let far = build(true);
+        let close = build(false, RUNNING);
+        let far = build(true, RUNNING);
         let mut bytes = HashMap::new();
         for (i, car) in close.cars.iter().enumerate() {
             let plan = SPEC.cars[i];
