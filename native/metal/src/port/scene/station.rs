@@ -60,7 +60,7 @@ use super::stations::wide_hall::{HallFinish, hall_at, hall_floor, wide_hall};
 use super::stations::maglev::{maglev_floor, maglev_stop};
 use super::stations::line2_finish::{door_lining, elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::line_floors::{floor_pattern, lay_floor};
-use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
+use super::stations::idle_edge::{door_rails, idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
     octagon_bench, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
@@ -1993,8 +1993,11 @@ impl Core {
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" {
                 return;
             }
-            // No doors were built at Dorasan (2102, 26734).
+            // Dorasan has tube frames between the doors of the train instead of
+            // screens, and a pad behind the row of studs at each one (2102).
             if self.c.line.code.starts_with("Kc") && st.stop.code == "K338" {
+                door_rails(b, positions, edge_x + s * 0.32, f, width, self.a, self.z);
+                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Line, false, color(TACTILE_TINT), true, None);
                 return;
             }
             self.screened.borrow_mut().push(edge_x);

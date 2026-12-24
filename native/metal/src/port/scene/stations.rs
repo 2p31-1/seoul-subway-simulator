@@ -181,6 +181,7 @@ pub mod yangchon;
 pub mod forecourts;
 pub mod house_parts;
 pub mod houses;
+pub mod mixed_brick;
 pub mod houses_east;
 pub mod houses_ilsan;
 pub mod houses_jungang;

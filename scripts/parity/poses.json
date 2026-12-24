@@ -1001,6 +1001,22 @@
 {"id": "people-plat", "route": "K2", "station": "강남", "view": "free", "spot": [10, 6, 2.4], "yaw": -20, "time": "08:10", "doors": true, "tags": ["people"], "note": "승강장에서 타고 내리는 사람"},
 {"id": "sn-st-kj-u113", "route": "Kj", "dir": 1, "station": "경전철의정부", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"},
 {"id": "sn-st-kj-u119", "route": "Kj", "dir": 1, "station": "새말", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"},
-{"id": "sn-st-kj-u123", "route": "Kj", "dir": 1, "station": "어룡", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"}
+{"id": "sn-st-kj-u123", "route": "Kj", "dir": 1, "station": "어룡", "view": "free", "spot": [-10.2, 4.03, 2.57], "yaw": 8, "pitch": -14, "fov": 70, "tags": ["free", "station", "platform", "stairs"], "note": "의정부경전철 계단 머리의 굽은 난간과 유리, 바닥 점자블록"},
+{"id": "sn-pf-kcs-p314-f", "route": "KcS", "station": "신촌", "dir": 1, "spot": [-17.5, 7.55, 2.74], "yaw": -5, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcs-p313-f", "route": "KcS", "station": "서울역", "dir": 1, "spot": [-17.5, 4.83, 2.74], "yaw": 5, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcs-p313-r", "route": "KcS", "station": "서울역", "dir": -1, "spot": [-17.5, 7.55, 2.74], "yaw": -5, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcs-p314-r", "route": "KcS", "station": "신촌", "dir": -1, "spot": [-17.5, 7.55, 2.74], "yaw": -5, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcn-k336-f", "route": "KcN", "station": "운천", "dir": 1, "spot": [24.5, 5.42, 2.74], "yaw": 183, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcn-k337-f", "route": "KcN", "station": "임진강", "dir": 1, "spot": [24.5, -3.68, 2.74], "yaw": 183, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcn-k337-r", "route": "KcN", "station": "임진강", "dir": -1, "spot": [24.5, -3.68, 2.74], "yaw": 183, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcn-k336-r", "route": "KcN", "station": "운천", "dir": -1, "spot": [24.5, -3.68, 2.74], "yaw": 183, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcd-k338-f", "route": "KcD", "station": "도라산", "dir": 1, "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kcd-k338-r", "route": "KcD", "station": "도라산", "dir": -1, "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74, "view": "free", "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kf-k117", "route": "Kf", "station": "청량리", "view": "free", "spot": [-12.5, -6.65, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kf-k118", "route": "Kf", "station": "회기", "view": "free", "spot": [-12.5, 6.34, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kf-k119", "route": "Kf", "station": "중랑", "view": "free", "spot": [-12.5, -3.19, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kf-k121", "route": "Kf", "station": "망우", "view": "free", "spot": [-12.5, -7.46, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-pf-kfg-119", "route": "KfG", "station": "광운대", "view": "free", "spot": [-12.5, -3.68, 2.74], "fov": 70, "headlight": false, "tags": ["free", "study-north"]},
+{"id": "sn-fr-k336", "route": "KcN", "station": "운천", "view": "free", "spot": [14, 38, 2.6], "yaw": -110, "pitch": 2, "fov": 78, "headlight": false, "tags": ["free", "study-north"], "note": "운천역 정면의 벽돌"}
 ]
 }
