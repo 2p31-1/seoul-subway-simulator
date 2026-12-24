@@ -67,6 +67,12 @@ fn facing(at: vec2i, p: vec3f) -> vec3f {
 fn tiled(gloss: f32) -> bool {
     return gloss > .475 && gloss < .735;
 }
+// 비친 화소 하나는 화면의 네 화소를 맡는다. 한 점만 읽으면 잔무늬가 알갱이로 튄다.
+fn around(s: vec2f) -> vec3f {
+    let uv = s / c.size; let d = 1. / c.size;
+    return .25 * (textureSampleLevel(image, smp, uv + d * vec2f(.5, 1.), 0.).rgb + textureSampleLevel(image, smp, uv + d * vec2f(-1., .5), 0.).rgb
+        + textureSampleLevel(image, smp, uv + d * vec2f(-.5, -1.), 0.).rgb + textureSampleLevel(image, smp, uv + d * vec2f(1., -.5), 0.).rgb);
+}
 fn world(p: vec3f) -> vec3f {
     return c.eye.xyz + vec3f(dot(p, c.east.xyz), dot(p, c.up.xyz), dot(p, c.south.xyz));
 }
@@ -92,6 +98,7 @@ fn world(p: vec3f) -> vec3f {
     let ray = reflect(normalize(p), n);
     let start = p + n * (.012 + .002 * z);
     var since = 0.;
+    var clear = 0.;
     var to = .10 + .012 * z;
     let jitter = hash(vec2f(at));
     var found = vec4f(0.);
@@ -103,8 +110,9 @@ fn world(p: vec3f) -> vec3f {
         if any(s < vec2f(0.)) || any(s >= c.size) { break; }
         let behind = -q.z - away(vec2i(s));
         if behind > 0. {
-            // 지나온 구간을 반씩 줄여 닿은 자리를 찾는다.
-            var a = since; var b = t;
+            // 바로 앞에 살핀 자리부터 반씩 줄여 닿은 자리를 찾는다. 살피지 않은 구간의 끝에서
+            // 시작하면 그 사이에 닿은 면을 놓쳐, 화소마다 맞고 빗나가 점무늬가 된다.
+            var a = clear; var b = t;
             for (var k = 0; k < 9; k++) {
                 let m = .5 * (a + b);
                 let h = start + ray * m;
@@ -118,16 +126,18 @@ fn world(p: vec3f) -> vec3f {
                 let uv = s / c.size;
                 let edge = min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y));
                 // 비스듬히 보이는 면은 화소가 모자라 늘어나고, 등진 면은 비친 것과 다른 쪽이다.
-                let seen = facing(vec2i(s), h);
+                // 법선은 그 화소의 자리에서 구한다. 광선 위의 점과는 몇 cm 어긋나 이웃과의 차가 무너진다.
+                let seen = facing(vec2i(s), place(floor(s) + .5, away(vec2i(s))));
                 let broad = smoothstep(.06, .30, dot(seen, -normalize(h))) * smoothstep(.0, .2, -dot(seen, ray));
                 let sure = broad * smoothstep(0., .15, edge) * (1. - smoothstep(45., 70., b));
-                let light = min(textureLoad(image, vec2i(s), 0).rgb, vec3f(5.));
+                let light = min(around(s), vec3f(5.));
                 // 등은 그림에 담은 밝기보다 훨씬 밝다. 비친 자리에서 그 차이가 드러난다.
                 let lamp = 1. + mix(1.3, 3.2, smoothstep(.5, .9, level)) * smoothstep(1.8, 3.4, max(light.r, max(light.g, light.b)));
                 found = vec4f(light * lamp, 1.) * sure;
                 break;
             }
         }
+        clear = t;
         since = to;
         to = to * 1.24 + .03;
     }

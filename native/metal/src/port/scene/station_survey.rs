@@ -88,6 +88,8 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
         sadang.floor = Some(0xaca8a2);
         // Beside its white walls the floor of Sindorim is a mid grey stone.
         stations.entry(("K2", "234")).or_default().floor = Some(0xa09b95);
+        // The ceiling of Gasan Digital Complex is a pale cream, hardly coloured.
+        stations.entry(("K7", "746")).or_default().ceiling = Some(0xcfc7be);
         // The slabs of Express Bus Terminal carry their colours in the map.
         let express = stations.entry(("K7", "734")).or_default();
         express.tile = Some(0xf0eeeb);

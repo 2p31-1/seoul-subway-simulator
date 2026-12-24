@@ -79,7 +79,7 @@ use super::yeongdeungpo::yeongdeungpo_station;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::{mat, Mat, WEB_LOOK};
+use crate::material::{Mat, WEB_LOOK};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
