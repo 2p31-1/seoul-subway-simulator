@@ -165,8 +165,9 @@ fn driven(p: vec2f, pixel: f32) -> Drop {
     if here.z > .004 {
         let grain = .62 * noise(p * 95.) + .38 * noise(p * 310. + 5.);
         let lie = smoothstep(grain - .12, grain + .22, here.z * 1.25) * smoothstep(0., .06, here.z);
-        let light = mix(around, sky, .6) * (.70 + .22 * grain);
-        let packed = min(.94, lie * (.62 + .36 * here.z));
+        let grey = vec3f(dot(sky, vec3f(.2126, .7152, .0722)));
+        let light = mix(mix(around, sky, .85), grey, .5) * (.78 + .24 * grain);
+        let packed = min(.96, lie * (.74 + .30 * here.z));
         colour = colour * (1. - packed) + light * packed;
         alpha = alpha * (1. - packed) + packed;
     }

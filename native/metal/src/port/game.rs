@@ -549,7 +549,7 @@ impl Game {
             self.step_flight(scene, dt);
         } else if !self.keys.is_empty() || scene.walkable() && !self.flight_touches.is_empty() {
             let [forward, right] = self.steps(scene);
-            scene.stroll(dt, forward, right);
+            self.stroll(scene, dt, forward, right);
         }
         let phase = self.sim.phase;
         self.remember();
@@ -665,6 +665,13 @@ impl Game {
     }
     fn held(&self, key: Key) -> f64 {
         if self.keys.contains(&key) { 1. } else { 0. }
+    }
+    fn stroll(&mut self, scene: &mut impl Scene, dt: f64, forward: f64, right: f64) {
+        let car = scene.car();
+        scene.stroll(dt, forward, right);
+        if scene.car() != car {
+            self.show_view(scene);
+        }
     }
     /// Which way the passenger walks: forward and to the right.
     fn steps(&self, scene: &impl Scene) -> [f64; 2] {
@@ -1200,7 +1207,7 @@ impl Game {
         if self.stage == Stage::On && scene.walkable() {
             let held = Controls::from(key);
             let axis = |a: bool, b: bool| f64::from(u8::from(a)) - f64::from(u8::from(b));
-            return scene.stroll(0.16, axis(held.forward, held.back), axis(held.right, held.left));
+            return self.stroll(scene, 0.16, axis(held.forward, held.back), axis(held.right, held.left));
         }
         if self.stage == Stage::On && scene.mode().flight().is_some() {
             self.move_flight(scene, 0.16, key.into());
