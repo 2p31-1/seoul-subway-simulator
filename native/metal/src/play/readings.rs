@@ -1,5 +1,6 @@
 //! What the instruments show, taken from the simulation.
 use seoul_port::{
+    drive::{radio::From, signals::Hold},
     lines::Line,
     scene::derailment::Cause as Fall,
     seoul::{
@@ -89,10 +90,28 @@ pub fn trip(sim: &Simulation, clock: f64) -> trip::Trip {
         phase: phase(sim.phase),
         position: sim.position,
         speed: sim.speed,
-        signal: None,
-        radio: None,
-        creep: 0.,
-        slipping: [0.; 2],
+        signal: sim.signals.as_ref().map(|s| trip::Signal {
+            limit: s.cab.limit.is_finite().then_some(s.cab.limit),
+            alarm: s.cab.alarm.is_some(),
+            braking: s.cab.hold != Hold::None,
+            emergency: s.cab.hold == Hold::Emergency,
+            special: s.cab.special,
+            lamps: s.lamps(),
+            ahead: s.cab.gap.is_finite().then_some(s.cab.gap),
+        }),
+        radio: sim.radio.as_ref().and_then(|r| {
+            let last = r.log.last()?;
+            Some(trip::Radio {
+                text: last.text.clone(),
+                driver: last.from == From::Driver,
+                since: sim.elapsed - last.at,
+                open: r.open().is_some(),
+                count: r.log.len(),
+                score: r.marks.score(),
+            })
+        }),
+        creep: sim.rim_speed() - sim.speed,
+        slipping: sim.adhesion.as_ref().map_or([0.; 2], |r| r.slipping()),
         notch: sim.notch,
         reverser: sim.reverser as i32,
         auto_doors: sim.auto_doors,

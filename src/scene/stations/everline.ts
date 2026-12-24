@@ -1,8 +1,9 @@
 import {layDeck} from '../openStation.ts'
+import {gapAt} from '../way.ts'
 import {crossBeam} from './cross-beam.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
-import {underpassSteps} from '../platform-access.ts'
+import {underpassDrop,underpassSteps} from '../platform-access.ts'
 import {railFoot,railPierSite} from '../rail-ground.ts'
 import {platformEnd} from '../turnout.ts'
 import {Batch,HALF,PI,tint,type ProfilePoint} from '../geometry.ts'
@@ -26,6 +27,23 @@ const under=new Set(['Y111','Y124'])
 /** Platforms above the ticket hall. The stairs lead down. */
 export const everlineUpper=(st:Platform)=>shed.has(st.stop.code)||vault.has(st.stop.code)||st.stop.code==='Y110'
 export const everline=(c:Course,st:Platform)=>c.line.code==='Kk'&&(everlineUpper(st)||under.has(st.stop.code))
+
+// An escalator goes down beside the stairs, as in Commons photographs of
+// 2013 of every stop between Jiseok and Jeondae·Everland. It is on the
+// window side, except at Samga. Offsets run from the middle of the platform
+// towards the windows. City Hall, Myongji Univ., Jungang Market and Dunjeon
+// show the stairwell alone.
+type Well={stairs:number,moving:number}
+const beside:Well={stairs:0,moving:1.72}
+const wells:Record<string,Well>={Y112:beside,Y113:beside,Y114:beside,Y115:beside,Y119:beside,Y121:beside,Y122:beside,Y116:{stairs:.9,moving:-.82}}
+const flight=1.08,belt=.6
+/** Edges of the floor opening from the middle of the platform, for windows on side `s`. */
+export function everlineWell(c:Course,st:Platform,s:number):[number,number]|undefined{
+  const w=c.line.code==='Kk'?wells[st.stop.code]:undefined
+  if(!w)return
+  const l=Math.min(w.stairs-flight,w.moving-belt),r=Math.max(w.stairs+flight,w.moving+belt)
+  return s>0?[l,r]:[-r,-l]
+}
 
 const everlineHue=(st:Platform)=>everlineHues[(Number(st.stop.code.slice(1))-110)%5]
 
@@ -132,9 +150,10 @@ function trainHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,mid:
       const d=a+(i+.5)*(z-a)/panes
       b.face('reflection',d,glint,f+.021,1.9,(z-a)/panes-.2,0,0xf4f7fa,-HALF)
     }
-    opening(b,st,(p.left+p.right)/2,f,labels,d=>top(d,(p.left+p.right)/2))
+    const well=wells[st.stop.code],axis=(p.left+p.right)/2
+    opening(b,st,axis+s*(well?.stairs??0),f,labels,d=>top(d,axis),well&&s*(well.moving-well.stairs))
     lift(b,(dir*s<0?z-2.6:a+2.6),(p.left+p.right)/2,f)
-    furniture(b,st,labels,wall,s,f,d=>top(d,wall),a,z,mid)
+    furniture(b,st,labels,wall,s,f,d=>top(d,wall),a,z,mid,!!well)
   }
   body(b,st,a,z,lo,hi,mid,labels)
 }
@@ -228,7 +247,7 @@ function terminus(b:Batch,st:Platform,labels:Signs,f:number,gap:number){
     const d=st.d+dir*12.6,x=mid+s*2.1
     b.box('rubber',d,x,f+2.62,2.5,.42,.2,0x262b2f)
     for(const k of [-1,1]){
-      b.face(labels.led,d+k*.105,x,f+2.62,1.42,.36,k>0?PI:0)
+      b.face(x>gapAt(b.course,st.d)/2?labels.farLed??labels.led:labels.led,d+k*.105,x,f+2.62,1.42,.36,k>0?PI:0)
       b.pole('steel',d,x+k*.6,(top(x)+f+2.8)/2,.018,top(x)-f-2.8,0x8b8d8b)
     }
     // Name boards stand on the outer platforms and face the island.
@@ -364,20 +383,23 @@ function endScreens(b:Batch,a:number,z:number,wall:number,s:number,f:number,top:
   }
 }
 
-function opening(b:Batch,st:Platform,x:number,f:number,labels:Signs,top:(d:number)=>number){
+function opening(b:Batch,st:Platform,x:number,f:number,labels:Signs,top:(d:number)=>number,moving=0){
   const d=st.d
   underpassSteps(b,d,x,f)
+  if(moving)descending(b,d-7,x+moving,f,Math.sign(moving))
   b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
   // Green glass balustrade with a steel top rail around the stairwell.
   for(const s of [-1,1]){
-    const q=x+s*1.13
+    // The guard rail runs round the outside of the escalator.
+    const q=x+s*1.13+(s===Math.sign(moving)?s*(Math.abs(moving)-.48):0)
     b.box('granite',d,q,f+.05,.13,.1,14,0xb6b7b6)
     b.box('glass',d,q,f+.6,.02,.86,13.9,0x5fa79b)
     b.pipe('steel',d-7,d+7,q,f+1.12,.03,rail)
     for(let i=0;i<=8;i++)b.box('steel',d-7+i*1.75,q,f+.58,.05,1.08,.05,rail)
   }
-  b.box('glass',d+7,x,f+.6,2.2,.86,.02,0x5fa79b)
-  b.box('steel',d+7,x,f+1.12,2.26,.06,.06,rail)
+  const more=moving?Math.abs(moving)-.48:0,back=x+Math.sign(moving)*more/2
+  b.box('glass',d+7,back,f+.6,2.2+more,.86,.02,0x5fa79b)
+  b.box('steel',d+7,back,f+1.12,2.26+more,.06,.06,rail)
   const h=f+2.95,at=d-7.5,roof=top(at)
   b.box('rubber',at,x,h,2.35,.5,.14,0x222b30)
   b.face(labels.exit,at-.075,x,h,2.28,.46,0)
@@ -429,7 +451,7 @@ function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:numbe
   const near=mid+s*(mid+st.edge+1.15),d=st.d-9.2*dir,h=f+3.12,roof=top(d)
   b.box('rubber',d,near,h,1.5,.42,.2,0x262b2f)
   for(const k of [-1,1]){
-    b.face(labels.led,d+k*.105,near,h,1.42,.36,k>0?PI:0)
+    b.face(wall>gapAt(b.course,st.d)/2?labels.farLed??labels.led:labels.led,d+k*.105,near,h,1.42,.36,k>0?PI:0)
     b.pole('steel',d,near+k*.5,(roof+h)/2+.6,.018,Math.max(.1,roof-h+1.2),0x8b8d8b)
   }
 }
@@ -563,6 +585,32 @@ function escalator(b:Batch,foot:number,x:number,f:number){
   b.box('steel',foot-.7,x,f+.012,.94,.024,1.3,0x8f9394)
 }
 
+// Down to the same landing as underpassSteps. The well has its own cheek
+// away from the stairs, a dark floor and an end wall.
+function descending(b:Batch,from:number,x:number,f:number,s:number){
+  const low=f-underpassDrop,foot=from+1.05,run=underpassDrop/Math.tan(PI/6),n=Math.round(underpassDrop/.2),end=foot+run
+  b.box('steel',from+.5,x,f+.012,.9,.024,1.06,0x8f9394)
+  for(let i=0;i<n;i++){
+    const h=f-underpassDrop*(i+1)/n
+    b.box('rubber',foot+run*(i+.5)/n,x,h-.16,.84,.32,run/n+.006,0x3b3e40)
+    b.box('paint',foot+run*(i+.96)/n,x,h+.003,.84,.012,.03,0xd9b23a)
+  }
+  b.box('rubber',(end+from+14)/2,x,low-.03,1.18,.06,from+14-end,0x313339)
+  b.box('cement',from+7,x+s*.6,f-3,.052,6,14,0xa9adab)
+  b.box('cement',from+13.97,x,f-3,1.2,6,.05,0xa9adab)
+  for(const k of [-1,1]){
+    const q=x+k*.5
+    b.rod('steel',b.coord(foot-.3,q,f),b.coord(end,q,low),.3,0xa9adae,.1)
+    b.quad('glass',b.coord(foot,q,f+.2),b.coord(end,q,low+.2),b.coord(end,q,low+.92),b.coord(foot,q,f+.92),0x7fa9a4)
+    b.rod('rubber',b.coord(foot-.1,q,f+.96),b.coord(end,q,low+.96),.045,0x1c2023)
+    b.pipe('rubber',from-.35,foot-.1,q,f+.96,.045,0x1c2023)
+    b.box('steel',from+.3,q,f+.47,.1,.92,1.2,0xa9adae)
+    // Post with an upright notice at the head of the belt.
+    b.box('steel',from-.75,q,f+.55,.15,1.1,.1,0xb9bcba)
+    b.box('paint',from-.803,q,f+.62,.11,.78,.012,0xeceeea)
+  }
+}
+
 // Gangnam Univ. and Jeondae·Everland have the ticket hall over the tracks.
 function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:number,z:number,lo:number,hi:number,stairs:Stairs){
   const tone=paint(b,st),mid=(lo+hi)/2,dir=b.course.dir,y=f+3.62
@@ -570,10 +618,10 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
   const panel=(u:number,v:number,l:number,r:number)=>{
     b.sweep('paint',u,v,[[l,y],[r,y]],ceiling,1.2,20)
   }
-  // An escalator runs beside the stairs, on the window side, at Kangnam Univ.
-  const moving=st.stop.code==='Y111',side=(p:Apron)=>p.fence||(p.left<mid?-1:1)
+  // An escalator runs beside the stairs, on the window side, at both stations.
+  const kangnam=st.stop.code==='Y111',side=(p:Apron)=>p.fence||(p.left<mid?-1:1)
   const wells=aprons.map(p=>{
-    const x=(p.left+p.right)/2,s=side(p),far=moving?2.42:1.17
+    const x=(p.left+p.right)/2,s=side(p),far=2.42
     return s<0?[x-far,x+1.17]:[x-1.17,x+far]
   }).sort((p,q)=>p[0]-q[0])
   const over=(x:number)=>wells.some(([p,q])=>x>p-.03&&x<q+.03)
@@ -606,12 +654,12 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
       for(let j=0;j<4;j++)b.pole('paint',d,x,y-.64+j*.18,.58+j*.075,.18,0xa9a49a)
     }
     stairs(b,st,cx(p),f,labels,false,y,access)
-    if(moving)escalator(b,st.d-7.8,cx(p)+s*1.76,f)
+    escalator(b,st.d-7.8,cx(p)+s*1.76,f)
     glazing(b,a,z,wall,s,f,()=>y,false)
     endScreens(b,a,z,wall,s,f,()=>y+.4,edge+s*.55)
-    furniture(b,st,labels,wall,s,f,()=>y,a,z,mid,moving)
+    furniture(b,st,labels,wall,s,f,()=>y,a,z,mid,true)
     // The front of the terminus towards Giheung has no lift towers.
-    for(const d of [a-1.3,z+1.3])if(moving||(d-st.d)*dir>0)tower(b,d,wall-s*1.55,f)
+    for(const d of [a-1.3,z+1.3])if(kangnam||(d-st.d)*dir>0)tower(b,d,wall-s*1.55,f)
   }
   // Glazed upper storey and light spandrel over the tracks. The roof bows
   // along the line, highest past the middle, and turns down at its edges.
@@ -631,7 +679,7 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
     const n=Math.round((v-u)/1.6)
     // The street side of Kangnam Univ. is panelled towards Everland and
     // glazed towards Giheung. The far side has no photograph.
-    const solid=moving&&s===dir
+    const solid=kangnam&&s===dir
     if(solid){
       const [g,h]=dir>0?[st.d+1,v]:[u,st.d-1]
       b.sweep('base',g,h,[[x+s*.09,0],[x+s*.09,1]],0xb9ad9a,1.6,2.6,undefined,undefined,false,undefined,0,(d,_x,k)=>k?peak-.6+bow(d):y-.1)
@@ -647,8 +695,8 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
   }
   for(const o of accesses[st.stop.code]??[])exitway(b,st.d,o.side*dir<0?l:r,y+.55,o,dir,labels.pylon,everlineHue(st))
   strip('base',[[l+.8,peak],[mid,peak+.12],[r-.8,peak]],0xa5a49e)
-  if(!moving)hood(b,dir>0?u:v,-dir,-dir,l,r,y,peak+bow(dir>0?u:v))
-  for(const d of moving?[u,v]:[dir>0?v:u]){
+  if(!kangnam)hood(b,dir>0?u:v,-dir,-dir,l,r,y,peak+bow(dir>0?u:v))
+  for(const d of kangnam?[u,v]:[dir>0?v:u]){
     const s=d===u?-1:1,top=peak+bow(d)
     b.box('base',d,mid,y+.6,r-l,1.4,.16,0xaeaaa2)
     b.box('steel',d,mid,(y+1.3+top-.4)/2,r-l,top-y-1.7,.1,0x587478)

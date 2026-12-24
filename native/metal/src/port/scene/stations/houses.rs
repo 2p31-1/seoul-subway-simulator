@@ -1,9 +1,12 @@
 //! src/scene/stations/houses.ts
+use super::ground_houses::{ground_site, ground_station};
 use super::house_parts::*;
 use super::houses_east::{cheonmasan, chuncheon, jipyeong, sinnae, yongmun};
+use super::houses_gates::{deokso, gangmae};
 use super::houses_ilsan::{baengma, goksan, ilsan, munsan, neunggok, pungsan};
-use super::houses_mangu::mangu;
 use super::houses_jungang::{asin, guksu, maseok, obin, paju, sinwon, wollong};
+use super::houses_mangu::mangu;
+use super::houses_north::{dorasan, imjingang, sangcheon, susaek, uncheon};
 use super::houses_plaza::{aerospace, byeollae, cheongpyeong, media_city, pyeongnae, toegyewon, wondeok, yangjeong};
 use super::houses_unjeong::{geumchon, geumneung, haengsin, tanhyeon, unjeong, yadang};
 use super::pole_sign::pole_sign;
@@ -39,12 +42,14 @@ struct House {
     /// Colour of the square, and of the bands laid across it.
     tone: u32,
     weave: Option<u32>,
+    /// Whether a name pole stands on the square.
+    pole: bool,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, pole: true, draw }
 }
-static GYEONGCHUN: [House; 14] = [
+static GYEONGCHUN: [House; 15] = [
     House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     house("P122", 11089., -5175., 9., sinnae),
     House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
@@ -54,15 +59,17 @@ static GYEONGCHUN: [House; 14] = [
     House { tone: 0xa3968c, weave: Some(0x9c5f57), ..house("P130", 29510., -9583., 15., maseok) },
     house("P131", 35468., -13099., 15., daeseongri),
     House { front: 12., ..house("P132", 39645., -18838., 21., cheongpyeong) },
+    house("P133", 42097., -22682., 15., sangcheon),
     House { back: 14.3, ..house("P134", 47123., -27553., 24., gapyeong) },
     house("P136", 54031., -29402., 0., baegyangri),
     house("P137", 57999., -26641., 18., gangchon),
     House { back: 8.2, ..house("P138", 65104., -27983., 15., gimyujeong) },
     house("P140", 65291., -35393., 0., chuncheon),
 ];
-static JUNGANG: [House; 27] = [
+static JUNGANG: [House; 30] = [
     House { back: 12., front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     House { back: 8., front: 8.5, ..house("K125", 19123., -4220., 27., yangjeong) },
+    House { front: 7., tone: 0xa9685e, ..house("K126", 20392., -2283., 12., deokso) },
     house("K128", 23553., 2176., 18., paldang),
     house("K130", 31020., 2253., 6., yangsu),
     house("K131", 34851., 4430., 12., sinwon),
@@ -73,7 +80,9 @@ static JUNGANG: [House; 27] = [
     house("K137", 54519., 9321., 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
     house("K316", -6846., -1302., 30., media_city),
+    House { back: 7., ..house("K317", -7268., -1672., 33., susaek) },
     house("K318", -9685., -4136., 21., aerospace),
+    House { tone: 0x4c4642, weave: Some(0xc9b48c), ..house("K319", -11722., -5211., 21., gangmae) },
     House { back: 8., ..house("K320", -12729., -5153., 12., haengsin) },
     House { back: 8., tone: 0xb0796a, ..house("K321", -13863., -5906., 18., neunggok) },
     House { back: 7., ..house("K323", -15599., -8838., 15., goksan) },
@@ -81,7 +90,7 @@ static JUNGANG: [House; 27] = [
     House { back: 9., ..house("K325", -16967., -11783., 24., pungsan) },
     House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
     House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
-    House { back: 6., front: 12., ..house("K328", -19157., -16308., 18., yadang) },
+    House { back: 8.4, front: 12., ..house("K328", -19157., -16308., 18., yadang) },
     House { back: 7., front: 27., ..house("K329", -18669., -17702., 12., unjeong) },
     House { back: 6., front: 10., ..house("K330", -18773., -20586., 24., geumneung) },
     House { back: 4., front: 8., ..house("K331", -17973., -22199., 27., geumchon) },
@@ -89,10 +98,17 @@ static JUNGANG: [House; 27] = [
     house("K334", -16371., -27661., 18., paju),
     House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
 ];
+static NORTH: [House; 3] = [
+    // The footprint itself: its rear wall is the back of the platform.
+    house("K336", -18392.8, -34849.2, 12., uncheon),
+    House { pole: false, tone: 0xb9b8a6, weave: Some(0x8f9384), ..house("K337", -20194., -35787., 21., imjingang) },
+    House { front: 12., pole: false, tone: 0xa05f52, weave: Some(0xc9b68e), ..house("K338", -23702., -36920., 27., dorasan) },
+];
 fn rows(line: &str) -> &'static [House] {
     match line {
         "Kf" | "KfG" => &GYEONGCHUN,
-        "Kc" => &JUNGANG,
+        "Kc" | "KcS" => &JUNGANG,
+        "KcN" | "KcD" => &NORTH,
         _ => &[],
     }
 }
@@ -100,22 +116,35 @@ fn row(line: &str, code: &str) -> Option<&'static House> {
     rows(line).iter().find(|h| h.code == code)
 }
 pub fn station_house(line: &str, code: &str) -> bool {
-    row(line, code).is_some() || viaduct_house(line, code)
+    row(line, code).is_some() || ground_station(line, code) || viaduct_house(line, code)
 }
 /// Footprints whose model has its origin elsewhere.
-const REPLACED: [[f64; 2]; 13] = [
+const REPLACED: [[f64; 2]; 17] = [
     [-13891., -5878.],
     [-15576., -8849.],
     [-16225., -10245.],
     [-16941., -11796.],
     [-18433., -12893.],
     [-16815., -32040.],
-    [47125., -27549.], [54029., -29391.], [31033., 2230.], [54509., 9303.], [65303., -35388.], [27181., -10327.], [11077., -5175.],
+    [47125., -27549.],
+    [54029., -29391.],
+    [31033., 2230.],
+    [54509., 9303.],
+    [65303., -35388.],
+    [27181., -10327.],
+    [11077., -5175.],
+    [-7285., -1652.],
+    [-20212., -35788.],
+    [-20176., -35786.],
+    [-18393., -34849.],
 ];
 /// Footprints drawn here instead of with the generic town.
 pub fn house_site(line: &str, x: f64, z: f64) -> bool {
+    if ground_site(line, x, z) {
+        return true;
+    }
     let rows = rows(line);
-    !rows.is_empty() && (REPLACED.contains(&[x, z]) || rows.iter().any(|h| h.x == x && h.z == z))
+    ground_site(line, x, z) || !rows.is_empty() && (REPLACED.contains(&[x, z]) || rows.iter().any(|h| h.x == x && h.z == z))
 }
 
 pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
@@ -187,6 +216,9 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
             }
             lay(i + u, j + v, i + 1., j + 1., row.tone);
         }
+    }
+    if !row.pole {
+        return;
     }
     let u = -0.62 * js::min(site.half.get(), 20.);
     let v = front + deep - 4.;

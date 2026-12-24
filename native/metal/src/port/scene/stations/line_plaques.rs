@@ -47,8 +47,19 @@ fn board(route: &str, code: &str) -> Option<Board> {
     Some(Board { frame, ground, letters, width, height })
 }
 
+/// Raised platforms whose capsule and strip stand on posts before the windows.
+/// The strip goes on past the board for this far on either side. At Dongjak
+/// the board hangs from the window frame and the strip ends with it.
+pub fn strip_reach(code: &str) -> f64 {
+    if code == "431" { 0. } else { 3.4 }
+}
+pub fn window_strip(line: &str, code: &str) -> Option<u32> {
+    (line == "K4" && matches!(code, "409" | "410" | "412" | "431")).then_some(FOURTH.tone)
+}
+
 pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
-    if st.outside {
+    let windows = st.outside && window_strip(&line.code, &st.stop.code).is_some();
+    if st.outside && !windows {
         return hung(line, &st.stop);
     }
     let boards = match &*line.code {
@@ -57,7 +68,7 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
         _ => return None,
     };
     let code = &*st.stop.code;
-    let strip = code.parse().is_ok_and(|n: u32| boards.metro.contains(&n)) && !boards.not.contains(&code);
+    let strip = windows || code.parse().is_ok_and(|n: u32| boards.metro.contains(&n)) && !boards.not.contains(&code);
     let tone = boards.tone;
     if line.code == "K4" && code == "435" {
         return Some(portrait(&st.stop));
@@ -65,6 +76,9 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     // The renewed walls of the Ilsan line have no strip at all. Two orange wings
     // with rounded ends name the neighbours beside the capsule.
     let wings = line.code == "K3" && matches!(code, "311" | "317" | "318");
+    if line.code == "K3" && code == "339" {
+        return Some(printed(&st.stop, tone));
+    }
     if let Some(board) = board(&line.code, code) {
         return Some(framed(&st.stop, hex(tone), board));
     }
@@ -78,6 +92,14 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     let wide = strip || wings;
     let w = if wide { 2048. } else { 1024. };
     let digits = if line.code == "K3" { INK } else { WHITE };
+    // The strip of these walls ends with the neighbouring names.
+    let short = line.code == "K4" && matches!(code, "423" | "436");
+    let bands = match () {
+        _ if wings || short => vec![],
+        _ if strip => vec![(2.49, 0.24, tone)],
+        _ if line.code == "K4" => vec![(4.2, 0.3, 0x3d74b4)],
+        _ => vec![(3.63, 0.26, tone)],
+    };
     let stop = st.stop.clone();
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
         let css = hex(tone);
@@ -139,7 +161,7 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
         p.restore();
     };
     Some(Panel {
-        bands: if wings { vec![] } else { vec![if strip { (2.49, 0.24, tone) } else { (3.63, 0.26, tone) }] },
+        bands,
         enamel: true,
         ..Panel::new(if wide { 4.16 } else { 2.08 }, 0.52, w, 256., paint)
     })
@@ -232,6 +254,32 @@ fn framed(stop: &Stop, tone: Ink, Board { frame, ground, letters, width, height 
     Panel { edge: Some(frame), enamel: true, ..Panel::new(width, height, px, py, paint) }
 }
 
+/// Express Bus Terminal: the names are printed straight on a high strip.
+fn printed(stop: &Stop, tone: u32) -> Panel {
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let css = hex(tone);
+        p.set_fill_style(css);
+        p.fill_rect(0., 0., 2048., 178.);
+        pill(p, 612., 46., 86., 86., 43., WHITE);
+        text(p, &stop.code, 655., 91., 36., 70., css, 600, false);
+        text(p, &stop.name, 960., 91., 88., 480., WHITE, 600, false);
+        text(p, &stop.en, 1360., 64., 40., 300., WHITE, 600, false);
+        text(p, reading(&stop.name), 1360., 118., 28., 300., WHITE, 500, false);
+        for (stop, o) in [(prev, -side), (next, side)] {
+            let Some(stop) = stop else { continue };
+            let x = 1024. + o * 800.;
+            let tint = if same(stop, next) { WHITE } else { hex(0xf6dcc9) };
+            text(p, &stop.name, x, 70., 56., 230., tint, 600, false);
+            text(p, &stop.en, x, 128., 26., 230., tint, 600, false);
+        }
+        if next.is_some() {
+            arrow(p, 1024. + side * 600., 91., side, 60., WHITE);
+        }
+    };
+    Panel { at: 2.6, enamel: true, bands: vec![(2.6, 0.36, tone)], ..Panel::new(4.16, 0.36, 2048., 178., paint) }
+}
+
 fn lettered(stop: &Stop) -> Panel {
     let stop = stop.clone();
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
@@ -271,9 +319,9 @@ fn green_disc(route: &str, code: &str) -> bool {
         "Kc" => matches!(
             code,
             "K110" | "K120" | "K121" | "K122" | "K123" | "K135" | "K136" | "K137" | "K315" | "K318" | "K319" | "K320" | "K322"
-                | "K325" | "K328" | "K335" | "K336" | "K337" | "P313"
+                | "K325" | "K328" | "K336" | "K337" | "P313"
         ),
-        _ => matches!(code, "119" | "K117" | "K120" | "K121" | "P122" | "P123" | "P124"),
+        _ => matches!(code, "K117" | "K120" | "K121" | "P122" | "P123" | "P124"),
     }
 }
 /// Second names in brackets, as far as the photographs can be read.

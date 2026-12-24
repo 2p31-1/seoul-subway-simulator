@@ -910,7 +910,7 @@ fn the_signals_and_the_wheels_are_told_in_words() {
     assert_eq!((&*r.hint, r.ask, r.alarm), ("정차 후 비상 위치로 해제", Some(Ask::Heed), true));
     let r = with(Some(hold), [0.; 2], 0.);
     assert_eq!((r.ask, r.alarm, r.overspeed), (Some(Ask::Confirm), true, false));
-    let r = with(Some(Signal { special: true, ..free }), [0.; 2], 3.);
+    let r = with(Some(Signal { limit: Some(0.), special: true, ..free }), [0.; 2], 3.);
     assert_eq!((&*r.limit, &*r.state), ("15", "특수 운전 15 km/h"));
     let r = with(None, [0.4, 0.], 5.);
     assert_eq!((&*r.state, r.slip, r.alarm), ("공전", true, false));

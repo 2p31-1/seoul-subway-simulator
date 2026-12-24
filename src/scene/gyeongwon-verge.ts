@@ -13,6 +13,10 @@ import {gweParked} from './gyeongwon-station.ts'
 type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean,willows?:boolean,crest?:boolean,turf?:boolean,hedge?:boolean,stones?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
+  // Bushes behind the thin green fence and a long blue hoarding (59625, 59626).
+  {code:'K110',start:395,end:510,side:1,dense:true},
+  {code:'K110',start:395,end:545,side:1,hedge:true},
+  {code:'K110',start:440,end:560,side:1,offset:27,wall:'blue'},
   {code:'K110',start:495,end:616,side:-1,dense:true},
   {code:'K110',start:511,end:630,side:1,dense:true},
   {code:'K110',start:679,end:876,side:1,dense:true},
@@ -39,6 +43,7 @@ const strips:Verge[]=[
   // Grass from the ballast on and thick scrub behind (59678, 59679).
   {code:'K112',start:300,end:528,side:1,meadow:true,dense:true},
   {code:'K112',start:300,end:610,side:1,turf:true},
+  {code:'K112',start:465,end:600,side:1,hedge:true},
   {code:'K112',start:528,end:886,side:1,dense:true},
   {code:'K112',start:925,end:1141,side:1},
   {code:'K113',start:-1072,end:-132,side:1,dense:true},
@@ -175,7 +180,8 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     }
   }
   if(strip.stones){
-    // Seven courses, each set back a little, slumped halfway along.
+    // Seven courses, each set back a little, slumped halfway along. Loose
+    // blocks stand proud of a dark core.
     const top=(d:number)=>{
       const u=along(d)-strip.start
       return Math.min(1,u/3,(strip.end-strip.start-u)/3)*(1-.42*Math.exp(-(((u-37)/4.5)**2)))
@@ -183,18 +189,24 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     for(let i=0;i<7;i++){
       const o=sign*i*.11,y=-.75+i*.33
       const p:[number,number][]=[[o,y],[o,y+.31],[o+sign*.13,y+.33]]
-      b.sweep('cement',lo,hi,sign>0?p:p.reverse(),[0xb4b6b0,0x9da09a,0xbdbeb8][i%3],1.1,3,anchor,undefined,false,undefined,st.d,
+      b.sweep('cement',lo,hi,sign>0?p:p.reverse(),0x6d6f69,1.1,3,anchor,undefined,false,undefined,st.d,
         (d,_,h)=>-.75+(h+.75)*Math.max(.03,top(d)))
+    }
+    for(let n=Math.floor(Math.min(along(lo),along(hi))/.86);n*.86<Math.max(along(lo),along(hi));n++)for(let i=0;i<7;i++){
+      const rng=random(Math.imul(n*7+i,2654435761)),d=st.d+s*(n+i%2*.5)*.86,k=Math.max(.03,top(d))
+      if(d<lo||d>=hi||rng()<.05)continue
+      const grey=0x86+Math.floor(rng()*0x34)
+      b.box('cement',d,anchor(d)+sign*(i*.11+.06-rng()*.09),-.75+(i+.5)*.33*k,.26,.27*k,.68+rng()*.16,grey<<16|grey+1<<8|grey-5)
     }
     const soil:[number,number][]=[[sign*.72,1.52],[sign*3.6,1.7],[sign*4.4,-1.2]]
     if(typeof document!=='undefined')leaves(b)
     b.sweep('creeper',lo,hi,sign>0?soil:soil.reverse(),0xb9c69a,3,4,anchor,undefined,false,undefined,st.d,
       (d,_,h)=>-.75+(h+.75)*Math.max(.03,top(d)))
   }
-  if(strip.turf){
+  if(strip.turf||strip.hedge){
     // Low grass and weeds from the ballast to the foot of the viaduct.
     if(typeof document!=='undefined')leaves(b)
-    const p:[number,number][]=[[sign*2.5,-.62],[sign*3.2,-.56],[sign*8.4,-.56],[sign*8.8,-1.4]]
+    const p:[number,number][]=[[sign*2.5,-.62],[sign*3.2,-.56],[sign*(strip.hedge?7.3:8.4),-.56],[sign*(strip.hedge?7.6:8.8),-1.4]]
     b.sweep('creeper',lo,hi,sign>0?p:p.reverse(),0xc4d08e,1.3,4,outer,undefined,false,undefined,st.d)
   }
   // Round street trees and pines behind the fence.
@@ -231,6 +243,11 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       if(rng()<.3){
         const p=b.coord(d,anchor(d)+sign*(rng()<.6?1.6+rng()*1.6:-.5),rng()<.6?1.4:-.6)
         tree(b,p.x,p.y,p.z,.9+rng()*1.1,rng,1.7+rng()*1.3,true)
+      }
+      // Broad crowns over the wall, in front of the flats.
+      if(n%6===0){
+        const p=b.coord(d,anchor(d)+sign*(5.5+rng()*4),1),h=9.5+rng()*4
+        if(!land||land.plantingClear(p.x,p.z,3))tree(b,p.x,land?.ground?.(p.x,p.z)??p.y,p.z,h,rng,h*.66)
       }
       continue
     }
@@ -287,6 +304,8 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     }
     if(strip.willows){
       if(n%2===0)plant(10.5+rng()*8,7+rng()**2*4.5,5.4+rng()*2.8,true)
+      // A second row nearer the river closes the gaps between the crowns.
+      else plant(20+rng()*7,8+rng()*4,6+rng()*2.6,true)
       continue
     }
     if(rng()<patch+(thick?.36:-.11))plant(5.63+rng()*1.6,h,1.41+rng()*2.54)

@@ -19,6 +19,8 @@ function flights(route,name,dir){
   batch.box=(...args)=>{
     const [key,d,x,y,w]=args
     if(key==='granite'&&Math.abs(w-2.12)<.001&&y<model.floor-1)treads.push({d,x})
+    // The escalators of the maglev lie on one rubber bed.
+    if(route==='Kp'&&key==='rubber'&&w===2.16)treads.push({d,x})
     box(...args)
   }
   batch.sweep=(key,a,z,points,color,tile,step,shift,lum,banked,stretch,_origin,height)=>{

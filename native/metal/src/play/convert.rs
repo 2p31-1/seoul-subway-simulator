@@ -1,5 +1,6 @@
 //! The same things under the names of both sides.
 use seoul_port::{
+    drive::fall::Fall,
     game::{self, Action},
     lines::Network,
     scene::{flight::FlightKey, materials::LightMode, world::view::Mode},
@@ -79,6 +80,7 @@ pub fn action(act: Act) -> Option<Action> {
         Act::SwitchSignal => Action::SwitchSignal,
         Act::Restart => Action::Restart,
         Act::Rewind => Action::Rewind,
+        Act::Answer => Action::Answer,
         Act::Skip => Action::Skip,
         Act::Turn => Action::Turn,
         Act::Exit => Action::Exit,
@@ -150,6 +152,10 @@ pub fn preferences(p: &Prefs) -> Preferences {
         shake: p.shake,
         time: p.time.clone(),
         weather: Weather::parse(&p.weather).unwrap_or_default(),
+        fall: f64::from(p.fall),
+        trains: p.trains,
+        radio: p.radio,
+        radio_volume: f64::from(p.radio_volume),
         terrain: p.terrain,
         roads: p.roads,
         cars: p.cars,
@@ -162,6 +168,10 @@ pub fn preferences(p: &Prefs) -> Preferences {
         debug: p.debug,
         captions: p.captions,
     }
+}
+/// Rain or snow of 0 to 100 in words.
+pub fn falling(weather: &str, amount: f32) -> String {
+    Fall { weather: Weather::parse(weather).unwrap_or_default(), amount: f64::from(amount) }.label()
 }
 /// Settings which the game changes by a key.
 pub fn adopt(p: &mut Prefs, from: &game::Game) {

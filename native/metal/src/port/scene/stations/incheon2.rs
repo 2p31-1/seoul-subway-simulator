@@ -5,13 +5,16 @@
 //! below the deck. Three roofs are told apart in the photographs linked from
 //! docs/seoul-elevated-platforms.md. All dimensions are estimated from the
 //! people, doors and trains in the pictures.
+use super::bridge_hall::end_hall;
 use super::geombawi::geombawi_passages;
 use super::grand_park::grand_park_bridge;
+use super::incheon2_guide::{incheon2_exit, incheon2_guide};
 use super::shell_exits::shell_exits;
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::{keep_hall, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{UNDERPASS_DROP, stair_holes, under_deck, underpass_steps};
@@ -58,6 +61,8 @@ const WOOD: u32 = 0x90613a;
 const PANE: u32 = 0xb9d2d8;
 const CLADDING: u32 = 0xb9bbbd;
 const HALL_BOTTOM: f64 = -5.62;
+/// How far each bay of the front of Incheon Grand Park swings out.
+const SWING: f64 = 1.45;
 
 struct Section<'a> {
     b: &'a Batch,
@@ -96,6 +101,19 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     }
     for side in [-1., 1.] {
         platform(s, side, kind);
+    }
+    // The part for people on foot takes the building from the foot of the stairs
+    // to its end wall. Its windows lie behind those of the outer wall.
+    let wells = [-1., 1.].map(|k| c + k * (st.edge + c + r) / 2.);
+    let at = st.d + 6.82;
+    if let Some(mut room) = end_hall(at, 1., z + 2.1 - at, c - r + 0.5, c + r - 0.5, &wells, 13.82, Some(f - UNDERPASS_DROP), 2.3) {
+        if kind == Kind::Hall {
+            // The link to the footbridge of Incheon Grand Park starts beside one door.
+            room.mouths = [c - 3.1, c + 3.1];
+        } else {
+            room.windows = Some([[room.a + 1.2, st.d + 12.8]; 2]);
+        }
+        keep_hall(&b.course, st, room);
     }
     ticket_hall(s, kind);
 }
@@ -249,6 +267,32 @@ fn end_walls(b: &Batch, ends: [f64; 2], c: f64, s: f64, from: f64, to: f64, top:
     }
 }
 
+/// Geomam closes both ends with one skin of silver panels. Its top follows the
+/// roof round the outer corner and its foot reaches the hall below. Six by ten
+/// panels are counted roughly from two pictures out of the driver's window.
+fn panelled_end(b: &Batch, d: f64, out: f64, x: &dyn Fn(f64) -> f64, from: f64, to: f64, top: &dyn Fn(f64) -> f64) {
+    const SILVER: u32 = 0xb3babd;
+    const SEAM: u32 = 0x868e92;
+    let cols: [f64; 8] = std::array::from_fn(|i| match i {
+        0..6 => from + (to - 0.62 - from) * i as f64 / 5.,
+        6 => to - 0.16,
+        _ => to + 0.02,
+    });
+    let p = |u: f64, h: f64| b.coord(d, x(u), h);
+    for (i, pair) in cols.windows(2).enumerate() {
+        let [u, v] = [pair[0], pair[1]];
+        b.quad(Mat::BASE, p(u, HALL_BOTTOM), p(v, HALL_BOTTOM), p(v, top(v)), p(u, top(u)), SILVER, 1.);
+        if i < 5 {
+            b.box_(Mat::STEEL, d + out * 0.01, x(v), (HALL_BOTTOM + top(v)) / 2., 0.02, top(v) - HALL_BOTTOM, 0.02, SEAM);
+        }
+    }
+    for h in js::upto(HALL_BOTTOM + 1.2, top(to), 1.2) {
+        b.box_(Mat::STEEL, d + out * 0.01, x((from + to) / 2.), h, to - from, 0.02, 0.02, SEAM);
+    }
+    // The return beside the track hides the edge of the skin.
+    b.box_(Mat::BASE, d - out * 0.12, x(from), (HALL_BOTTOM + top(from)) / 2., 0.06, top(from) - HALL_BOTTOM, 0.24, SILVER);
+}
+
 // Commons Q54257 Geomam B02; platform photographs of Geombawi, 2016.
 fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
     let geomam = st.stop.code == "I207";
@@ -274,7 +318,8 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         } else {
             [P(x(open), ridge + 0.2), P(x(wall + 0.3), eave + 0.2), P(x(wall + 0.3), eave - 0.1), P(x(wall), eave - 0.1)]
         };
-        b.sweep(Mat::BASE, low, high, &skin, ALUMINIUM, 1., 3.2);
+        let past = if geomam { 0.3 } else { 0. };
+        b.sweep(Mat::BASE, low - past, high + past, &skin, ALUMINIUM, 1., 3.2);
         b.sweep(Mat::BASE, low, high, &[P3(x(open), ridge, 1.5), P3(x(wall - 0.02), eave, 1.5)], ceiling, 1., 3.2);
         b.sweep(Mat::BASE, low, high, &[P(x(open), ridge + 0.2), P(x(open), ridge - 0.42), P(x(open + 0.1), ridge - 0.42)], PALE, 1., 3.2);
         for u in js::upto(open + 0.7, wall - 0.4, 1.06) {
@@ -353,8 +398,19 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
                 }
             }
         });
-        end_walls(b, [low - 0.1, high + 0.1], c, s, st.edge + c + 0.5, wall + 0.9, ridge + 0.75);
         if geomam {
+            let top = |u: f64| {
+                if u > wall {
+                    eave - 0.5
+                } else if u > wall - 0.3 {
+                    eave + 0.02
+                } else {
+                    y(u) + 0.2
+                }
+            };
+            for (d, out) in [(low - 0.1, -1.), (high + 0.1, 1.)] {
+                panelled_end(b, d, out, &x, st.edge + c + 0.5, wall, &top);
+            }
             // Large pale green tiles face the platform at the Dokjeong end (#19365).
             let ahead = b.course.dir > 0.;
             let d = if ahead { low + 0.02 } else { high - 0.02 };
@@ -363,6 +419,8 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
             let top = eave + 0.3;
             let corner = |u: f64, h: f64| b.coord(d, x(u), h);
             b.quad(mat("square-tile"), corner(p, f), corner(q, f), corner(q, top), corner(p, top), tint(0xa3c9b8, 2.6), 2.);
+        } else {
+            end_walls(b, [low - 0.1, high + 0.1], c, s, st.edge + c + 0.5, wall + 0.9, ridge + 0.75);
         }
     }
     frames(low, high, if geomam { 4.5 } else { 4.1 }, |d, _, _| b.box_(Mat::PAINT, d, c, ridge - 0.2, 2. * open, 0.34, 0.22, PALE));
@@ -435,7 +493,7 @@ fn hall(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         for d in [low, high] {
             b.box_(Mat::BASE, d, x((open + wall + 0.5) / 2.), (roof + ceiling_y) / 2., wall + 0.5 - open, roof - ceiling_y, 0.2, PALE);
         }
-        end_walls(b, [low - 0.12, high + 0.12], c, s, st.edge + c + 0.5, wall + 1.2, roof + 0.3);
+        end_walls(b, [low - 0.12, high + 0.12], c, s, st.edge + c + 0.5, wall + SWING + 0.25, roof + 0.3);
     }
     frames(low, high, 8., |d, _, _| b.box_(Mat::PAINT, d, c, ceiling_y + 0.72, 2. * open, 0.56, 0.5, PALE));
 }
@@ -444,19 +502,34 @@ fn hall(&Section { b, st, a, z, c, r, f, .. }: &Section) {
 // towards the foot, leaving the green curtain wall between them.
 fn facade(b: &Batch, x: impl Fn(f64) -> f64, d: f64, next: f64, wall: f64, roof: f64) {
     let foot = HALL_BOTTOM;
-    let out = |t: f64| wall + 0.12 + 0.95 * t;
+    let out = |t: f64| wall + 0.12 + SWING * t;
     let at = |t: f64| d + (next - d) * t;
+    let cap = roof - 0.62;
     let p = |t: f64, h: f64, lift: f64| b.coord(at(t), x(out(t) + lift), h);
-    b.quad(Mat::GLASS, p(0., foot, 0.), p(1., foot, 0.), p(1., roof, 0.), p(0., roof, 0.), 0x4f8f82, 1.);
+    // A white band closes the top of the glass (photographs 19019, 25927).
+    b.quad(Mat::GLASS, p(0., foot, 0.), p(1., foot, 0.), p(1., cap, 0.), p(0., cap, 0.), 0x3f7d70, 1.);
+    b.quad(Mat::BASE, p(0., cap, 0.04), p(1., cap, 0.04), p(1., roof, 0.04), p(0., roof, 0.04), 0xe6e9e8, 1.);
     b.quad(Mat::BASE, p(0.62, foot, 0.05), p(1., foot, 0.05), p(1., roof, 0.05), p(0.38, roof, 0.05), 0xe6e9e8, 1.);
     b.quad(Mat::BASE, b.coord(next, x(wall), foot), p(1., foot, 0.), p(1., roof, 0.), b.coord(next, x(wall), roof), 0xd6dada, 1.);
-    for i in (1..9).map(f64::from) {
-        let h = foot + (roof - foot) * i / 9.;
-        let t = 0.62 - 0.24 * i / 9.;
-        b.rod(Mat::PAINT, p(0., h, 0.03), p(t, h, 0.03), 0.03, 0xa8bdb8, 0.);
+    let left = |h: f64| 0.62 - 0.24 * (h - foot) / (roof - foot);
+    // Flat strip between two corners of a bay, a little off its face.
+    let strip = |key: Mat, [t, h]: [f64; 2], [u, k]: [f64; 2], lift: f64, color: u32| {
+        b.quad(key, p(t, h, lift), p(u, h, lift), p(u, k, lift), p(t, k, lift), color, 1.);
+    };
+    for i in (1..13).map(f64::from) {
+        let h = foot + (cap - foot) * i / 13.;
+        strip(Mat::PAINT, [0., h], [left(h), h + 0.05], 0.03, 0xa8bdb8);
     }
-    for i in (1..4).map(f64::from) {
-        b.rod(Mat::PAINT, p(i * 0.125, foot, 0.03), p(i * 0.125, roof, 0.03), 0.03, 0xa8bdb8, 0.);
+    for i in (1..6).map(f64::from) {
+        let t = i * 0.095;
+        strip(Mat::PAINT, [t, foot], [t + 0.007, js::min(cap, foot + (roof - foot) * (0.62 - t) / 0.24)], 0.03, 0xa8bdb8);
+    }
+    // Open joints between the cladding panels.
+    for h in js::upto(foot + 0.62, roof - 0.1, 0.62) {
+        strip(Mat::BASE, [left(h), h], [1., h + 0.022], 0.056, 0x9aa3a3);
+    }
+    for t in js::upto(0.5, 0.99, 0.125) {
+        strip(Mat::BASE, [t, js::max(foot, foot + (roof - foot) * (0.62 - t) / 0.24)], [t + 0.004, roof], 0.056, 0x9aa3a3);
     }
 }
 
@@ -510,12 +583,12 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
             a + 1.,
             z - 1.,
             &[P(x(u - 0.16), lamp_y + 0.36), P(x(u - 0.16), lamp_y + 0.28), P(x(u + 0.16), lamp_y + 0.28), P(x(u + 0.16), lamp_y + 0.36)],
-            0x6f7376,
+            0xc6c9c8,
             1.,
             3.2,
         );
     }
-    stairs(b, st, labels, mid, s, f);
+    stairs(b, st, mid, s, f);
     // Timber benches, boards with an orange border and a drinks machine
     // are all kept against the outside wall.
     for t in if kind == Kind::Hall { [-18.4, -10.4, 13.6, 18.2] } else { [-17., -12.4, 11.2, 17.4] } {
@@ -538,9 +611,9 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     for (t, screen) in [(-14.6, true), (-3.4, false), (9.6, true), (18.2, false)] {
         let d = st.d + t * dir;
         let q = x(edge + 1.95);
-        let h = f + (if screen { 2.72 } else { 2.62 });
-        let w = if screen { 2.1 } else { 2.5 };
-        let k = if screen { 0.6 } else { 0.484 };
+        let h = f + (if screen { 2.72 } else { 2.66 });
+        let w = if screen { 2.1 } else { 2.9 };
+        let k = if screen { 0.6 } else { 0.378 };
         for j in [-0.62, 0.62] {
             b.box_(Mat::RUBBER, d, q + j, (ceiling + h) / 2., 0.045, ceiling - h, 0.045, 0x24262a);
         }
@@ -549,7 +622,8 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
             b.box_(Mat::PAINT, d, q, h - k / 2. - 0.07, w + 0.1, 0.045, 0.22, ORANGE);
         }
         for j in [-1., 1.] {
-            b.face(if screen { labels.led } else { labels.platform }, d + j * 0.1, q, h, w, k, if j > 0. { PI } else { 0. }, WHITE, 0.);
+            let key = if screen { labels.led } else { incheon2_guide(b, st, near, j * s * b.course.layout_sign(st.d) > 0.) };
+            b.face(key, d + j * 0.1, q, h, w, k, if j > 0. { PI } else { 0. }, WHITE, 0.);
         }
     }
 }
@@ -570,27 +644,47 @@ pub fn seat(b: &Batch, d: f64, x: f64, f: f64) {
 
 // The hall lies below the tracks. Glazed balustrades stand on a stone kerb
 // around the opening; the aisle past it keeps to the screen doors.
-pub fn stairs(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, f: f64) {
+pub fn stairs(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
+    const PANEL: u32 = 0x8fc2c4;
+    const RAILS: [f64; 4] = [0.2, 0.41, 0.62, 0.83];
+    // Plain steel bars at Incheon Grand Park (#423, #6144).
+    let bars = st.stop.code == "I226";
     let d = st.d;
     underpass_steps(b, d, x, f);
     b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
     for k in [-1., 1.] {
         let q = x + k * 1.13;
-        b.box_(Mat::GRANITE, d, q, f + 0.11, 0.16, 0.22, 14.1, 0xa9a9a5);
-        b.box_(Mat::GLASS, d, q, f + 0.62, 0.024, 0.78, 14., 0x8fc2c4);
+        if bars {
+            for h in RAILS {
+                b.pipe(Mat::CHROME, d - 7., d + 7., q, f + h, 0.017, 0xc9cccb);
+            }
+        } else {
+            b.box_(Mat::GRANITE, d, q, f + 0.11, 0.16, 0.22, 14.1, 0xa9a9a5);
+            b.box_(Mat::GLASS, d, q, f + 0.62, 0.024, 0.78, 14., PANEL);
+        }
         b.pipe(Mat::CHROME, d - 7., d + 7., q, f + 1.05, 0.032, 0xd9dcdc);
         for i in (0..=7).map(f64::from) {
             b.box_(Mat::STEEL, d - 7. + 2. * i, q, f + 0.63, 0.05, 0.84, 0.05, 0xb7babb);
         }
     }
-    b.box_(Mat::GLASS, d + 7., x, f + 0.62, 2.24, 0.78, 0.024, 0x8fc2c4);
+    if bars {
+        for h in RAILS {
+            b.box_(Mat::CHROME, d + 7., x, f + h, 2.24, 0.034, 0.034, 0xc9cccb);
+        }
+    } else {
+        b.box_(Mat::GLASS, d + 7., x, f + 0.62, 2.24, 0.78, 0.024, PANEL);
+    }
     b.box_(Mat::CHROME, d + 7., x, f + 1.05, 2.26, 0.05, 0.05, 0xd9dcdc);
-    let q = x - s * 0.3;
-    b.box_(Mat::RUBBER, d - 7.6, q, f + 2.62, 2.4, 0.52, 0.16, 0x24262a);
-    b.face(labels.exit, d - 7.6 - 0.09, q, f + 2.62, 2.28, 0.48, 0., WHITE, 0.);
-    b.face(labels.exit, d - 7.6 + 0.09, q, f + 2.62, 2.28, 0.48, PI, WHITE, 0.);
-    for j in [-0.8, 0.8] {
-        b.box_(Mat::RUBBER, d - 7.6, q + j, f + 3.5, 0.04, 1.3, 0.04, 0x24262a);
+    // The board hangs over the aisle by the doors and points to the stairs.
+    let q = x - s * 1.3;
+    let side = b.course.layout_sign(d);
+    b.box_(Mat::RUBBER, d - 7.6, q, f + 2.66, 2.48, 0.39, 0.15, 0x24262a);
+    for j in [-1., 1.] {
+        let key = incheon2_exit(b, st, j * s * side < 0., true);
+        b.face(key, d - 7.6 + j * 0.082, q, f + 2.66, 2.4, 0.3125, if j > 0. { PI } else { 0. }, WHITE, 0.);
+    }
+    for j in [-0.78, 0.78] {
+        b.box_(Mat::RUBBER, d - 7.6, q + j, f + 3.5, 0.032, 1.3, 0.032, 0x24262a);
     }
 }
 
@@ -648,8 +742,17 @@ fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
     let w = r - 0.1;
     let front = kind == Kind::Hall;
     b.sweep(Mat::CEMENT, low, high, &[P(c - w, HALL_BOTTOM), P(c + w, HALL_BOTTOM)], 0x9d9f9c, 2., 3.2);
-    b.sweep(Mat::GRANITE, low, high, &[P(c - w + 0.1, floor), P(c + w - 0.1, floor)], 0xb7b2aa, 2., 3.2);
+    let room = station_hall(&b.course, st);
+    let ends = room.as_ref().map_or(vec![[low, high]], |room| vec![[low, room.a - 0.1], [room.z + 1.7, high]]);
+    for [u, v] in ends {
+        if v - u > 0.02 {
+            b.sweep(Mat::GRANITE, u, v, &[P(c - w + 0.1, floor), P(c + w - 0.1, floor)], 0xb7b2aa, 2., 3.2);
+        }
+    }
     for i in (-3..=3).map(f64::from) {
+        if room.as_ref().is_some_and(|room| st.d + i * 6.2 >= room.a - 0.7) {
+            continue;
+        }
         for k in [-1., 1.] {
             b.box_(Mat::LAMP, st.d + i * 6.2, c + k * 4.4, -1.46, 0.6, 0.05, 1.2, 0xf6f8f4);
         }

@@ -18,15 +18,15 @@ struct Tower {
     crown: Option<f64>,
 }
 const TOWERS: [Tower; 2] = [
-    Tower { from: 204., to: 244., offset: 13.5, deep: 24., top: 14., bays: 5., crown: Some(25.) },
-    Tower { from: 256., to: 286., offset: 15., deep: 20., top: 12.5, bays: 4., crown: None },
+    Tower { from: 204., to: 244., offset: 17., deep: 24., top: 14., bays: 5., crown: Some(25.) },
+    Tower { from: 256., to: 286., offset: 18.5, deep: 20., top: 12.5, bays: 4., crown: None },
 ];
 const STONE: u32 = 0xc9c7bf;
 const GLASS: u32 = 0x1d262c;
 
 pub fn uline_towers(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
-    if c.line.code != "Kj" {
+    if !c.line.code.starts_with("Kj") {
         return;
     }
     let Some(st) = c.stations.iter().find(|s| s.stop.name == "의정부시청") else { return };

@@ -691,6 +691,8 @@ fn a_small_window_with_a_mouse_keeps_the_instruments() {
 #[test]
 fn the_keyboard_presses_buttons_in_a_trip() {
     let mut p = Player::new(1440., 1300.);
+    // Enter also answers the control room.
+    p.session.ui.prefs.radio = false;
     let press = |p: &mut Player, code: &str, how: Held| {
         let used = p.session.press(p.scene.as_mut(), code, true, how);
         p.session.press(p.scene.as_mut(), code, false, how);
@@ -1112,4 +1114,24 @@ fn wet_rails_are_told_of_once() {
     (p.session.ui.prefs.weather, p.session.ui.prefs.wet_told) = ("rain".into(), true);
     p.click("직접 운전");
     assert!(p.session.riding() && !told(&p));
+}
+
+/// The button and Enter answer the control room, and the slider speaks of
+/// millimetres.
+#[test]
+fn an_order_is_repeated_by_the_button() {
+    let mut p = Player::new(1440., 900.);
+    p.click("직접 운전");
+    let open = |p: &Player| p.sim().radio.as_ref().is_some_and(|r| r.open().is_some());
+    for _ in 0..60 {
+        if open(&p) {
+            break;
+        }
+        p.run(1.);
+    }
+    assert!(open(&p) && p.says("관제"));
+    p.frame();
+    p.click("무전 복창");
+    assert!(!open(&p) && p.says("기관사"));
+    assert_eq!((p.session.ui.falling)("rain", 50.), "강한 비 15 mm/h");
 }

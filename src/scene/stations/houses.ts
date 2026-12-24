@@ -5,6 +5,7 @@ import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
 import {gapAt,sidingAt} from '../way.ts'
 import {poleSign} from './pole-sign.ts'
+import {groundSite,groundStation} from './ground-houses.ts'
 import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
@@ -12,6 +13,8 @@ import {aerospace,byeollae,cheongpyeong,mediaCity,pyeongnae,toegyewon,wondeok,ya
 import {baengma,goksan,ilsan,munsan,neunggok,pungsan} from './houses-ilsan.ts'
 import {geumchon,geumneung,haengsin,tanhyeon,unjeong,yadang} from './houses-unjeong.ts'
 import {mangu} from './houses-mangu.ts'
+import {deokso,gangmae} from './houses-gates.ts'
+import {dorasan,imjingang,sangcheon,susaek,uncheon} from './houses-north.ts'
 import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 
 // Station buildings that stand beside the tracks. Centres and sizes follow the
@@ -21,7 +24,7 @@ import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 // no footprint, or one that spans the tracks, the house stands by estimate on
 // the side of the town.
 // `front` sets where the paving starts, for squares with furniture on them.
-type House={x:number,z:number,court?:number,back?:number,front?:number,/** Colour of the square. */tone?:number,/** Colour of the bands laid across the square. */weave?:number,draw:(s:Site,labels:Labels)=>void}
+type House={x:number,z:number,court?:number,back?:number,front?:number,/** Colour of the square. */tone?:number,/** Colour of the bands laid across the square. */weave?:number,/** False where no name pole stands on the square. */pole?:boolean,draw:(s:Site,labels:Labels)=>void}
 const gyeongchun:Record<string,House>={
   K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
   P122:{x:11089,z:-5175,court:9,draw:sinnae},
@@ -32,6 +35,7 @@ const gyeongchun:Record<string,House>={
   P130:{x:29510,z:-9583,court:15,tone:0xa3968c,weave:0x9c5f57,draw:maseok},
   P131:{x:35468,z:-13099,court:15,draw:daeseongri},
   P132:{x:39645,z:-18838,court:21,front:12,draw:cheongpyeong},
+  P133:{x:42097,z:-22682,court:15,draw:sangcheon},
   P134:{x:47123,z:-27553,court:24,back:14.3,draw:gapyeong},
   P136:{x:54031,z:-29402,draw:baegyangri},
   P137:{x:57999,z:-26641,court:18,draw:gangchon},
@@ -41,6 +45,7 @@ const gyeongchun:Record<string,House>={
 const jungang:Record<string,House>={
   K121:{x:10205,z:-3722,court:30,back:12,front:17,draw:mangu},
   K125:{x:19123,z:-4220,court:27,back:8,front:8.5,draw:yangjeong},
+  K126:{x:20392,z:-2283,court:12,front:7,tone:0xa9685e,draw:deokso},
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
   K131:{x:34851,z:4430,court:12,draw:sinwon},
@@ -51,7 +56,9 @@ const jungang:Record<string,House>={
   K137:{x:54519,z:9321,draw:yongmun},
   K138:{x:57605,z:9892,court:12,draw:jipyeong},
   K316:{x:-6846,z:-1302,court:30,draw:mediaCity},
+  K317:{x:-7268,z:-1672,court:33,back:7,draw:susaek},
   K318:{x:-9685,z:-4136,court:21,draw:aerospace},
+  K319:{x:-11722,z:-5211,court:21,tone:0x4c4642,weave:0xc9b48c,draw:gangmae},
   K320:{x:-12729,z:-5153,court:12,back:8,draw:haengsin},
   K321:{x:-13863,z:-5906,court:18,back:8,tone:0xb0796a,draw:neunggok},
   K323:{x:-15599,z:-8838,court:15,back:7,draw:goksan},
@@ -67,13 +74,20 @@ const jungang:Record<string,House>={
   K334:{x:-16371,z:-27661,court:18,draw:paju},
   K335:{x:-16848,z:-32041,court:12,back:9,draw:munsan}
 }
-const rowOf=(line:string)=>line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'?jungang:undefined
-export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||viaductHouse(line,code)
+const north:Record<string,House>={
+  // The footprint itself: its rear wall is the back of the platform.
+  K336:{x:-18392.8,z:-34849.2,court:12,draw:uncheon},
+  K337:{x:-20194,z:-35787,court:21,pole:false,tone:0xb9b8a6,weave:0x8f9384,draw:imjingang},
+  K338:{x:-23702,z:-36920,court:27,front:12,pole:false,tone:0xa05f52,weave:0xc9b68e,draw:dorasan}
+}
+const rowOf=(line:string)=>line==='KcN'||line==='KcD'?north:line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'||line==='KcS'?jungang:undefined
+export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||groundStation(line,code)||viaductHouse(line,code)
 // Footprints whose model has its origin elsewhere.
 const replaced=['-13891 -5878','-15576 -8849','-16225 -10245','-16941 -11796','-18433 -12893','-16815 -32040',
-  '47125 -27549','54029 -29391','31033 2230','54509 9303','65303 -35388','27181 -10327','11077 -5175']
+  '47125 -27549','54029 -29391','31033 2230','54509 9303','65303 -35388','27181 -10327','11077 -5175','-7285 -1652','-20212 -35788','-20176 -35786','-18393 -34849']
 /** Footprints drawn here instead of with the generic town. */
 export const houseSite=(line:string,x:number,z:number)=>{
+  if(groundSite(line,x,z))return true
   const rows=rowOf(line)
   return !!rows&&(replaced.includes(x+' '+z)||Object.values(rows).some(h=>h.x===x&&h.z===z))
 }
@@ -133,6 +147,7 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
     if(v)lay(i+u,j,i+1,j+v,row.weave!)
     lay(i+u,j+v,i+1,j+1,tone)
   }
+  if(row.pole===false)return
   const u=-.62*Math.min(half,20),v=front+deep-4,foot=at(u,v,0)
   poleSign(b,st,pen,u,v,land.ground(foot.x,foot.z)-base)
 }

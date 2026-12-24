@@ -19,7 +19,7 @@ export function uiOpening(c:Course,st:Platform,sign:number):[number,number]|unde
 }
 
 const riser=.157,tread=.292,steps=13,lime=0xa3c62f,dark=0x2a2d2f,steel=0xb4b9ba
-export function uiGates(b:Batch,opening:[number,number],wall:number,s:number,f:number,y:number,dress:Dress,labels:{exit:string,platform:string,map?:string}){
+export function uiGates(b:Batch,opening:[number,number],wall:number,s:number,f:number,y:number,dress:Dress,labels:{exit:string,platform:string,map?:string},pillar=false){
   const dir=b.course.dir,[a,z]=opening,mid=(a+z)/2,top=y+.043,key='wall-'+dress.finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
   // `u` runs outwards from the platform wall, `v` along the ride to Sinseol-dong.
   const X=(u:number)=>wall-s*u,D=(v:number)=>mid+dir*v,half=(z-a)/2,rear=X(deep)
@@ -57,7 +57,11 @@ export function uiGates(b:Batch,opening:[number,number],wall:number,s:number,f:n
 
   // Six housings leave five ways, the last one wide. They stand across the
   // room, with lime ends under dark rounded tops.
-  const first=-half+1.5,lane=.92,posts=[0,1,2,3,4].map(i=>first+i*lane);posts.push(first+4*lane+1.3)
+  // At Solbat Park a square pillar behind glass parts the line, four housings
+  // on one side and three on the other (26642, 32959).
+  const lane=.92,posts=pillar?[-3.94,-3.02,-2.1,-1.18,1.18,2.1,3.4]:[0,1,2,3,4].map(i=>-half+1.5+i*lane)
+  if(!pillar)posts.push(posts[4]+1.3)
+  const last=posts.length-1
   for(const [i,v] of posts.entries()){
     const d=D(v)
     b.box('steel',d,X(line),f+.49,1.2,.98,.27,steel)
@@ -81,15 +85,29 @@ export function uiGates(b:Batch,opening:[number,number],wall:number,s:number,f:n
       b.box('glass',m,X(line),f+.62,.014,.7,w-.14,0xa9d3cd)
     }
   }
-  fence(-half+.08,first-.16);fence(posts[5]+.16,half-.08)
+  fence(-half+.08,posts[0]-.16);fence(posts[last]+.16,half-.08)
+  if(pillar){
+    // White sheets on all four sides, the glass stands in front of its foot.
+    const w=.88,x=X(line)
+    for(const o of [-1,1]){
+      sheet(key,D(-w/2),x+o*w/2,D(w/2),x+o*w/2,f,top,dress.wall,pitch)
+      sheet(key,D(o*w/2),x-w/2,D(o*w/2),x+w/2,f,top,dress.wall,pitch)
+      for(const q of [-1,1])b.pole('steel',D(q*.98),x+o*.56,f+.54,.024,1.08,0xc3c8c9)
+      b.box('steel',D(0),x+o*.56,f+1.08,.045,.045,1.96,0xc3c8c9)
+      b.box('steel',D(o*.98),x,f+1.08,1.12,.045,.045,0xc3c8c9)
+      b.box('steel',D(0),x+o*.56,f+.2,.035,.035,1.96,0xc3c8c9)
+      b.box('glass',D(0),x+o*.56,f+.62,.014,.7,1.82,0xa9d3cd)
+    }
+    b.box('base',D(0),x,f+.06,w+.02,.12,w+.02,dark)
+  }
   // The guide leads from the doors through the wide way to the stairs.
-  const way=D((posts[4]+posts[5])/2),turn=(near+far)/2
+  const way=D((posts[last-1]+posts[last])/2),turn=(near+far)/2
   flat('ribs',way-.15,way+.15,-1.2,line-.75,f+.014,0xf4e2b4,.3);flat('ribs',way-.15,way+.15,line+.75,turn+.15,f+.014,0xf4e2b4,.3)
   tile(way,D(half-.75),turn-.15,turn+.15)
 
   // Black signs over both sides of the gates.
   const board=(u:number,o:number,label:string)=>{
-    const at=D((posts[0]+posts[5])/2),h=f+2.52
+    const at=D(pillar?2.3:(posts[0]+posts[last])/2),h=f+2.52
     b.box('rubber',at,X(u),h,.1,.42,2.5,0x24282b);b.face(label,at,X(u)+o*s*.056,h,2.4,.38,o*s*HALF)
     for(const q of [-.9,.9])b.box('steel',at+q,X(u),(h+.2+top)/2,.03,top-h-.2,.03,0x7f888b)
   }

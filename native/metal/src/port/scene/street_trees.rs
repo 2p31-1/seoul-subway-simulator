@@ -2,6 +2,7 @@
 use super::geometry::{Batch, Random};
 use super::seoul_facades::tree;
 use super::seoul_land::Land;
+use super::subway_entrances::entrances_near;
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::{mat, Mat, Material};
@@ -26,6 +27,8 @@ pub struct Verge<'a> {
     pub crossing_at: f64,
     pub blocked: &'a dyn Fn(f64, f64) -> bool,
     pub seed: &'a Random,
+    /// Subway entrances on the walk.
+    pub taken: Option<&'a dyn Fn(f64, f64, f64) -> bool>,
 }
 
 /// A road may run beside a cutting even when its pavement clears the track.
@@ -97,15 +100,15 @@ fn ironwork() -> Geometry {
 /// Reuse the two upright broadleaf trees in riverside-trees.png. The bottom
 /// of the cards is cropped above the printed roots. Three curved planes
 /// join the solid trunk and fork, leaving the footway visible underneath.
-fn leaves() -> Geometry {
+fn leaves(taper: [f64; 3]) -> Geometry {
     let (mut xyz, mut uv, mut colors, mut normals): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = Default::default();
     let mut idx = vec![];
     for i in 0..3 {
         let a = PI * i as f64 / 3.;
         let (c, s) = (js::cos(a), js::sin(a));
-        for v in [0., 0.48, 1.] {
+        for (v, taper) in [0., 0.48, 1.].into_iter().zip(taper) {
             for u in [-1., 0., 1.] {
-                let x = u * if i == 1 { 0.45 } else { 0.5 } * if v == 0. { 0.81 } else { 1. };
+                let x = u * if i == 1 { 0.45 } else { 0.5 } * taper;
                 let z = x * x * if i == 2 { -0.53 } else { 0.46 };
                 xyz.extend([c * x - s * z, v + if v == 0. && u != 0. { 0.074 } else { 0. }, s * x + c * z]);
                 normals.extend([c * x, 0.9, s * x]);
@@ -125,12 +128,72 @@ fn leaves() -> Geometry {
     Geometry::from_lists(&idx, &xyz, Some(&normals), Some(&uv), Some(&colors))
 }
 static GRATE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(ironwork().bound()));
-static CROWN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(leaves().bound()));
+static CROWN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(leaves([0.81, 1., 1.]).bound()));
+static SPIRE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(leaves([1., 0.68, 0.13]).bound()));
 const STREET_GRATE: Mat = mat("Street grate");
 const FOLIAGE: Mat = mat("Seoul foliage");
 const BARK: Mat = mat("Seoul bark");
 const UP: Vector3 = v3(0., 1., 0.);
-fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, school: bool) {
+
+/// Trees along the wide streets near a station. Metres, all sizes are read by
+/// eye against people, buses and lamp posts in the photographs.
+#[derive(Debug, PartialEq)]
+pub struct Kind {
+    /// Least, and what chance adds.
+    height: [f64; 2],
+    width: [f64; 2],
+    /// Height of the lowest leaves over the pavement.
+    foot: f64,
+    /// The crown tapers to a point.
+    spire: bool,
+    leaf: [u32; 2],
+    bark: u32,
+    trunk: f64,
+    /// Depth of the crown over its width.
+    depth: f64,
+}
+const BROAD: Kind = Kind {
+    height: [7.6, 2.8],
+    width: [4.3, 0.9],
+    foot: 3.4,
+    spire: false,
+    leaf: [0x8a9e76, 0xabc19a],
+    bark: 0x584c3d,
+    trunk: 1.,
+    depth: 0.91,
+};
+static PLAIN: Kind = Kind { depth: 0.76, ..BROAD };
+static CAMPUS: Kind = Kind { height: [8.6, 2.6], width: [4.8, 0.9], leaf: [0x99ac80, 0xa8b56d], ..BROAD };
+static METASEQUOIA: Kind =
+    Kind { height: [12.5, 3.5], width: [4.2, 0.8], foot: 2.7, spire: true, leaf: [0x6f8a5c, 0x7f9a68], bark: 0x6b4c3a, trunk: 1.35, ..BROAD };
+static GINKGO: Kind = Kind { height: [8.8, 3.], width: [3.9, 0.8], foot: 3.2, leaf: [0xa3b566, 0xb9c274], bark: 0x6a6156, trunk: 1.1, ..BROAD };
+static PLANE: Kind = Kind { height: [10.6, 3.], width: [5.4, 0.8], foot: 4.1, leaf: [0x8fa36c, 0xa2b37e], bark: 0x9a9484, trunk: 1.6, ..BROAD };
+static PINE: Kind = Kind { height: [7., 2.4], width: [4., 1.], foot: 4.3, leaf: [0x54694c, 0x617657], bark: 0x6e4d3b, trunk: 0.95, ..BROAD };
+static ZELKOVA: Kind = Kind { height: [9.4, 2.4], width: [5.8, 0.7], foot: 3.6, leaf: [0x86a068, 0x9cb27a], bark: 0x5f5245, trunk: 1.35, ..BROAD };
+/// Only stations whose photographs show the row. See docs/seoul-subway-entrances.md.
+fn planted(station: &str) -> Option<&'static Kind> {
+    Some(match station {
+        "주엽" | "경마공원" | "둔촌오륜" | "새말" => &METASEQUOIA,
+        "구파발" | "잠원" | "쌍문" | "미아사거리" | "샛강" | "가오리" | "삼양사거리" => &GINKGO,
+        "신사" | "혜화" | "남태령" | "정부과천청사" | "수리산" | "등촌" | "신목동" => &PLANE,
+        "약수" | "수유" | "미아" => &PINE,
+        "여의도" | "송산" => &ZELKOVA,
+        _ => return None,
+    })
+}
+/// The kind of tree on a street: that of the nearest exit within 170 m.
+pub fn street_tree(x: f64, z: f64) -> Option<&'static Kind> {
+    let (mut near, mut kind) = (170. * 170., None);
+    for e in entrances_near(x, z) {
+        let d = (e.x - x) * (e.x - x) + (e.z - z) * (e.z - z);
+        if d < near {
+            near = d;
+            kind = planted(e.station);
+        }
+    }
+    kind
+}
+fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kind: &Kind) {
     let Verge { at, edge, yaw, seed, .. } = *o;
     if !b.kit.has(STREET_GRATE) {
         b.kit.set("Street grate", Material { vertex_colors: true, roughness: 0.78, ..Material::standard() });
@@ -142,37 +205,23 @@ fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, sch
     matrix.set_position(p.x, p.y, p.z);
     b.add(&GRATE, STREET_GRATE, &matrix, 0xffffff);
     let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
-    let radius = 0.085 + width * 0.013;
+    let radius = (0.085 + width * 0.013) * kind.trunk;
+    let rise = kind.foot - 3.4;
     let base = up(p, -0.12);
-    let fork = up(p, 2.48 + seed.next() * 0.41);
+    let fork = up(p, 2.48 + rise + seed.next() * 0.41);
     let key = if b.kit.has(BARK) { BARK } else { Mat::BASE };
-    b.rod(key, base, fork, radius, 0x584c3d, 0.);
-    b.rod(key, fork, up(p, 4.62), radius * 0.8, 0x594836, 0.);
+    b.rod(key, base, fork, radius, kind.bark, 0.);
+    b.rod(key, fork, up(p, 4.62 + rise), radius * 0.8, kind.bark, 0.);
     for sign in [-1., 1.] {
-        let end = up(*p.clone().add_scaled_vector(along, sign * width * 0.146), 4.21 + seed.next() * 0.45);
-        b.rod(key, fork, end, radius * 0.49, 0x61503f, 0.);
+        let end = up(*p.clone().add_scaled_vector(along, sign * width * 0.146), 4.21 + rise + seed.next() * 0.45);
+        b.rod(key, fork, end, radius * 0.49, kind.bark, 0.);
     }
-    let y = 3.43 + seed.next() * 0.26;
+    let y = kind.foot + seed.next() * 0.26;
     matrix.make_rotation_y(yaw + seed.next() * PI);
-    matrix.scale(v3(width, height - y, width * if school { 0.91 } else { 0.76 }));
+    matrix.scale(v3(width, height - y, width * kind.depth));
     matrix.set_position(p.x, p.y + y, p.z);
-    let tone = match (school, seed.next()) {
-        (true, r) => {
-            if r < 0.64 {
-                0x99ac80
-            } else {
-                0xa8b56d
-            }
-        }
-        (false, r) => {
-            if r < 0.5 {
-                0x8a9e76
-            } else {
-                0xabc19a
-            }
-        }
-    };
-    b.add(&CROWN, FOLIAGE, &matrix, tone);
+    let tone = kind.leaf[usize::from(seed.next() >= 0.5)];
+    b.add(if kind.spire { &SPIRE } else { &CROWN }, FOLIAGE, &matrix, tone);
 }
 
 pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
@@ -205,19 +254,24 @@ pub fn street_trees(b: &Batch, land: &dyn Land, floor: &Floor, o: &Verge) {
         if b.on_street(p.x, p.z, if urban { 0.73 } else { 2.1 }) {
             continue;
         }
-        let height = if urban { (if school { 7.15 } else { 6.3 }) + seed.next() * 1.74 } else { 4.7 + seed.next() * 4.1 };
-        let width = if urban { (if school { 4.24 } else { 3.45 }) + seed.next() * 0.67 } else { height };
+        if o.taken.is_some_and(|taken| taken(p.x, p.z, if urban { 0.9 } else { 1.3 })) {
+            continue;
+        }
+        let kind = if urban { street_tree(p.x, p.z) } else { None }.unwrap_or(if school { &CAMPUS } else { &PLAIN });
+        let height = if urban { kind.height[0] + seed.next() * kind.height[1] } else { 4.7 + seed.next() * 4.1 };
+        let width = if urban { kind.width[0] + seed.next() * kind.width[1] } else { height };
         let Some(y) = street_tree_base(land, floor, p, width) else { continue };
         if urban {
-            if y > p.y - 0.01 || p.y - y > 1.21 {
+            // The pit is in the paving, which carries its own fill down to the soil.
+            if y > p.y - 0.01 {
                 continue;
             }
-            avenue(b, p, o, d, width, height, school);
+            avenue(b, p, o, d, width, height, kind);
         } else {
             tree(b, p.x, y, p.z, height, seed, height, false);
             if seed.next() > 0.53 {
                 let other = at(d + 1.76, edge + sign * (side + 0.64), 0.);
-                if b.on_street(other.x, other.z, 1.43) {
+                if b.on_street(other.x, other.z, 1.43) || o.taken.is_some_and(|taken| taken(other.x, other.z, 1.3)) {
                     continue;
                 }
                 if let Some(base) = street_tree_base(land, floor, other, 3.6) {

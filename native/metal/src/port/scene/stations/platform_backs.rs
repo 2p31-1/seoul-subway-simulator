@@ -57,7 +57,7 @@ struct Ribbed {
 fn ribbed(id: &str) -> Option<Ribbed> {
     match id {
         "115" => Some(Ribbed { sheet: 0xe2dfcf, paint: 0x7f9a86, rails: [0.14, 1.04, 2.22], window: [1.08, 2.18], every: 1. }),
-        "117" => Some(Ribbed { sheet: 0xe6e4d6, paint: 0x5b9a6a, rails: [0.14, 1.16, 2.14], window: [1.2, 2.1], every: 4. }),
+        "117" => Some(Ribbed { sheet: 0xe6e4d6, paint: 0x7f9e86, rails: [0.14, 1.16, 2.14], window: [1.2, 2.1], every: 4. }),
         _ => None,
     }
 }
@@ -475,20 +475,10 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
         let color = if id == "P142" { 0x73887a } else { 0x74776f };
         b.sweep(WAVE_TILE, a + 0.3, z - 0.3, &[P(l, f + 0.005), P(r, f + 0.005)], color, 0.8, 3.2);
     } else if id == "158" {
-        // Jemulpo (#2041): thin pale strips across and along the dark stone.
-        for d in js::upto(a + 2.1, z - 0.4, 4.2) {
-            b.sweep(stone, d - 0.09, d + 0.09, &[P(left + 1.25, f + 0.0045), P(right - 1.25, f + 0.0045)], 0xc9c6bd, 2.12, 3.2);
-        }
-        for o in [-1., 1.] {
-            b.sweep(
-                stone,
-                a + 0.3,
-                z - 0.3,
-                &[P((left + right) / 2. + o * 1.05 - 0.09, f + 0.005), P((left + right) / 2. + o * 1.05 + 0.09, f + 0.005)],
-                0xc9c6bd,
-                2.12,
-                3.2,
-            );
+        // Jemulpo (#2041): thin pale strips across the dark stone. The photograph
+        // shows one clearly; their spacing is an estimate.
+        for d in js::upto(a + 4.2, z - 0.4, 8.4) {
+            b.sweep(stone, d - 0.05, d + 0.05, &[P(left + 1.25, f + 0.0045), P(right - 1.25, f + 0.0045)], 0xa5a199, 2.12, 3.2);
         }
     } else if id == "148" {
         // Bucheon (#275, #27779): single black stones in a pale polished floor.
@@ -500,8 +490,10 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
                 b.sweep(stone, d - 0.15, d + 0.15, &[P(x - 0.3, f + 0.005), P(x + 0.3, f + 0.005)], 0x3a3634, 2.12, 3.2);
             }
         }
-    } else if id == "P157" {
-        // Byeongjeom (#800): darker brown slabs in patches among the grey ones.
+    } else if id == "P157" || id == "P172" {
+        // Byeongjeom (#800) and Asan (#290): darker slabs in patches among the
+        // plain ones.
+        let dark = if id == "P157" { 0x8a7567 } else { 0x6e6761 };
         let l = left + 1.3;
         let n = js::floor((right - left - 2.6) / 0.6);
         for (i, d) in js::upto(a + 0.8, z - 2., 1.8).enumerate() {
@@ -512,8 +504,12 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
             let j = h * 5. % js::max(1., n - 1.);
             let w = if h % 3. != 0. { 1.2 } else { 0.6 };
             let slab = [P(l + j * 0.6, f + 0.005), P(l + j * 0.6 + w, f + 0.005)];
-            b.sweep(stone, d, d + if h % 2. != 0. { 1.8 } else { 1.2 }, &slab, 0x8a7567, 2.12, 3.2);
+            b.sweep(stone, d, d + if h % 2. != 0. { 1.8 } else { 1.2 }, &slab, dark, 2.12, 3.2);
         }
+    } else if id == "P157-1" {
+        // Seodongtan (#30609, #803): a dark strip along the middle, under the posts.
+        let m = (left + right) / 2.;
+        b.sweep(stone, a + 0.3, z - 0.3, &[P(m - 0.38, f + 0.005), P(m + 0.38, f + 0.005)], 0x4a4b4e, 2.12, 3.2);
     } else if id == "P171" {
         // Ssangyong (#289): dark square frames in a row behind the posts. Their
         // spacing along the platform is an estimate.
@@ -554,60 +550,107 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
 /// the one over the entrance higher. The limits along the track are those of
 /// the mapped building. It stands clear of the mapped sidings, so its depth
 /// and height are estimates.
-pub fn baebang_hall(b: &Batch, st: &Platform, ground: f64, band: Option<Mat>) {
+pub fn baebang_hall(b: &Batch, st: &Platform, ground: f64, band: Option<Mat>, name: Option<Mat>) {
     let s = b.course.dir;
     let near = s * (24.4 + gap_at(&b.course, st.d) / 2.);
     let deep = 11.;
-    let at = |d: f64| st.d + s * d;
     let floor = ground - 0.6;
-    for i in js::range(0., 7.) {
-        let tall = i == 4.;
-        let p = at(-45. + i * 8.2);
-        let q = at(-45. + i * 8.2 + 7.5);
-        let a = js::min(p, q);
-        let z = js::max(p, q);
-        let h = ground + if tall { 12.6 } else { 9.2 };
-        let mid = ground + 7.6;
-        let line = (0..9).map(|j| {
-            let j = j as f64;
-            let t = j / 8. * PI;
-            P(near + s * deep * (1. - js::cos(t)) / 2., h - 2.6 + 2.6 * js::sin(t))
+    let at = |t: f64| st.d + s * t;
+    const PANEL: u32 = 0xd9dcdb;
+    const JOINT: u32 = 0x8d9496;
+    const STONE: u32 = 0xb4b5b1;
+    const TEAL: u32 = 0x4d9c99;
+    const SHADED: u32 = 0xc3c8c8;
+    let front = mat("front-panel");
+    let out = |o: f64| near + s * o;
+    let slab = |key: Mat, p: f64, q: f64, o: f64, low: f64, high: f64, thick: f64, color: u32| {
+        b.box_(key, at((p + q) / 2.), out(o), (low + high) / 2., thick, high - low, q - p, color);
+    };
+    // Seven pods seen from the square, left to right: width and height.
+    let pods = [[6.2, 9.4], [6.2, 9.4], [6.2, 9.4], [6.2, 9.4], [7., 11.4], [9.4, 13.4], [7., 11.4]];
+    let gap = (58. - pods.iter().fold(0., |v, p| v + p[0])) / 6.;
+    let mut from = -45.;
+    for (i, [wide, tall]) in pods.into_iter().enumerate() {
+        let (p, q) = (from, from + wide);
+        let (main, last) = (i == 5, i == 6);
+        let (a, z) = (js::min(at(p), at(q)), js::max(at(p), at(q)));
+        from = q + gap;
+        let h = ground + tall;
+        let y0 = if last { floor } else { ground + if main { 3.7 } else { 2.9 } };
+        let belly = ground + tall * 0.42;
+        // The front bulges below the middle and leans back towards the top.
+        let face = |y: f64| {
+            deep - if y > belly {
+                2.7 * js::pow((y - belly) / (h - belly), 2.)
+            } else {
+                1.1 * js::pow((belly - y) / (belly - ground), 2.)
+            }
+        };
+        const ROWS: usize = 8;
+        let line: [ProfilePoint; ROWS + 1] = std::array::from_fn(|j| {
+            let y = h + (y0 - h) * j as f64 / ROWS as f64;
+            P(out(face(y)), y)
         });
-        let mut ring = vec![P(near, floor)];
+        let mut ring = vec![P(near, y0), P(near, h)];
         ring.extend(line);
-        ring.push(P(near + s * deep, floor));
-        b.sweep(Mat::BASE, a, z, &if s > 0. { ring.clone() } else { reversed(&ring) }, 0xdfe2e2, 3., 6.);
+        b.sweep(Mat::BASE, a, z, &if s > 0. { ring.clone() } else { reversed(&ring) }, PANEL, 3., 6.);
         for d in [a, z] {
-            for j in js::range(1., ring.len() as f64) {
-                let [u, y, _] = ring[(j - 1.) as usize];
-                let [v, w, _] = ring[j as usize];
-                b.quad(Mat::BASE, b.coord(d, u, floor), b.coord(d, v, floor), b.coord(d, v, w), b.coord(d, u, y), 0xd3d7d8, 3.);
+            for pair in line.windows(2) {
+                let ([u, y, _], [v, w, _]) = (pair[0], pair[1]);
+                b.quad(Mat::BASE, b.coord(d, near, w), b.coord(d, v, w), b.coord(d, u, y), b.coord(d, near, y), SHADED, 3.);
+                b.quad(Mat::BASE, b.coord(d, near, y), b.coord(d, u, y), b.coord(d, v, w), b.coord(d, near, w), SHADED, 3.);
             }
         }
-        // Panel joints, and glass between the vaults.
-        for k in js::range(1., 5.) {
-            b.box_(
-                Mat::STEEL,
-                a + k * (z - a) / 5.,
-                near + s * (deep + 0.02),
-                (floor + h - 2.6) / 2.,
-                0.05,
-                h - 2.6 - floor,
-                0.05,
-                0x9aa3a6,
-            );
+        // Joints of the square panels.
+        for [x, y, _] in &line[1..ROWS] {
+            b.box_(Mat::STEEL, (a + z) / 2., x + s * 0.01, *y, 0.05, 0.05, wide, JOINT);
         }
-        if i < 6. {
-            let e = at(-45. + i * 8.2 + 7.85);
-            b.box_(Mat::STEEL, e, near + s * deep / 2., (floor + mid) / 2., deep - 1.6, mid - floor, 0.9, 0x6f9d98);
-        }
-        if tall {
-            b.box_(Mat::BASE, (a + z) / 2., near + s * (deep + 1.3), ground + 3.5, 3., 0.4, 12., 0xe6e8e8);
-            b.box_(Mat::STEEL, (a + z) / 2., near + s * (deep + 0.05), ground + 1.7, 0.12, 3., 6.6, 0x3f5a63);
-            b.box_(Mat::BASE, (a + z) / 2., near + s * (deep + 2.84), ground + 3.5, 0.06, 0.55, 8., 0x2459a8);
-            if let Some(band) = band {
-                b.face(band, (a + z) / 2., near + s * (deep + 2.875), ground + 3.5, 4.7, 0.55, s * HALF, WHITE, 0.);
+        let cols = if main { 7 } else { 5 };
+        for k in 0..=cols {
+            for j in 1..line.len() {
+                let d = a + 0.03 + (z - a - 0.06) * k as f64 / cols as f64;
+                let rib = main && k > 0 && k < cols && j < 5;
+                let shift = s * if rib { 0.12 } else { 0. };
+                let ([u, y, _], [v, w, _]) = (line[j - 1], line[j]);
+                let (r, color, width) = if rib { (0.07, 0x9ba1a2, 0.34) } else { (0.025, JOINT, 0.05) };
+                b.rod(Mat::STEEL, b.coord(d, u + shift, y), b.coord(d, v + shift, w), r, color, width);
             }
+        }
+        if !main && !last {
+            // Banded stone below the pods.
+            let p = p - if i != 0 { gap } else { 0. };
+            slab(front, p, q, (deep - 1.4) / 2., floor, y0, deep - 1.4, STONE);
+            slab(Mat::STEEL, p, q, deep - 1.38, ground + 1.5, ground + 1.56, 0.06, 0x8c8d89);
+        }
+        if i < 6 {
+            slab(Mat::STEEL, q, q + gap, (deep - 2.4) / 2., floor, ground + if i < 4 { 8. } else { 9.6 }, deep - 2.4, TEAL);
+            for y in js::upto(ground + 3.4, ground + if i < 4 { 7.8 } else { 9.4 }, 1.1) {
+                slab(Mat::BASE, q, q + gap, deep - 2.38, y, y + 0.07, 0.06, 0x86bdb8);
+            }
+        }
+        if !main {
+            continue;
+        }
+        // Doors behind two round columns, under a wide canopy.
+        let m = (p + q) / 2.;
+        slab(front, p - gap, q + gap, (deep - 3.) / 2., floor, y0, deep - 3., 0xc9ccca);
+        slab(Mat::STEEL, m - 4.2, m + 4.2, deep - 2.95, ground + 0.05, ground + 3.1, 0.1, 0x2f3f45);
+        for k in js::range_to(0., 6.) {
+            let t = m - 4.2 + k * 1.4;
+            slab(Mat::STEEL, t - 0.04, t + 0.04, deep - 2.87, ground + 0.05, ground + 3.1, 0.08, 0xaab0b1);
+        }
+        for o in [-3.7, 3.7] {
+            b.pole(Mat::BASE, at(m + o), out(deep + 0.6), (floor + ground + 3.4) / 2., 0.62, ground + 3.4 - floor, 0xd2d4d1);
+        }
+        slab(Mat::BASE, m - 7., m + 7., deep - 0.2, ground + 3.4, ground + 4.1, 6., 0xe1e3e1);
+        slab(Mat::PAINT, m - 4.3, m + 4.3, deep + 2.83, ground + 3.44, ground + 4.06, 0.06, 0x2459a8);
+        if let Some(band) = band {
+            b.face(band, at(m), out(deep + 2.875), ground + 3.75, 4.8, 0.56, s * HALF, WHITE, 0.);
+        }
+        // Blank panel which carries the letters.
+        slab(Mat::BASE, m - 2.7, m + 2.7, deep - 0.35, ground + 4.1, ground + 8.6, 1.1, 0xe0e2df);
+        if let Some(name) = name {
+            b.face(name, at(m), out(deep + 0.215), ground + 7.6, 4.9, 1.84, s * HALF, WHITE, 0.);
         }
     }
 }

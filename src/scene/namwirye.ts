@@ -98,9 +98,10 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       }
       if(Math.abs(t)<13)continue
       if(i%4===1){
+        // The board covers the whole breadth of a flat white pillar.
         const q=wall-s*.25
-        b.box('paint',m,q,f+1.64,.096,.97,1.81,ivory)
-        b.face(labels.nameFor(s!==st.side),m,q-s*.052,f+1.64,1.77,.944,-s*HALF)
+        b.box('paint',m,q,(roof+f)/2,.096,roof-f,.52,ivory)
+        b.face(s===st.side?labels.pole:labels.farPole,m,q-s*.052,f+1.68,.5,.88,-s*HALF)
       }else if(i%4===2)bench(m,wall-s*.73,s)
       else if(i===15)waitingRoom(b,start+.45,end-.45,wall-s*.42,s,f)
       if(s===st.side&&i%3===0){

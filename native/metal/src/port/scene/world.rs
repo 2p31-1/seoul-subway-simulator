@@ -694,8 +694,7 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            if let Some(draw) = s.board_picture(&board) {
-                let led = s.labels.led;
+            for (led, draw) in s.board_pictures(&board) {
                 // Only the latest picture matters.
                 self.boards.cancel(led);
                 self.boards.request(led, 0, Box::new(draw));
@@ -813,6 +812,7 @@ impl RailWorld {
             speed: sim.speed,
             doors: sim.doors,
             weather: prefs.weather,
+            fall: prefs.fall,
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
@@ -823,7 +823,7 @@ impl RailWorld {
 
         // After a derailment the other trains stand still.
         if sim.derailment.is_none() {
-            self.others.update(&self.kit, sink, &sim.state());
+            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref());
         }
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));

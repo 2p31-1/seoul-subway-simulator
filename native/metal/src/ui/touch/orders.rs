@@ -35,7 +35,7 @@ const SPECIAL: f64 = 15.;
 pub fn allowed(t: &Trip) -> Option<f64> {
     let s = t.signal.as_ref().filter(|_| t.mode == Mode::Drive)?;
     let limit = s.limit.map(f64::floor);
-    if s.special { Some(limit.map_or(SPECIAL, |l| l.min(SPECIAL))) } else { limit }
+    if s.special { Some(SPECIAL) } else { limit }
 }
 
 pub fn notice(t: &Trip) -> Option<Notice> {

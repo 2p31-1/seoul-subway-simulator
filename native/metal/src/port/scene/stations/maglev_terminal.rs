@@ -1,6 +1,6 @@
 //! src/scene/stations/maglev-terminal.ts
 use super::arex_hall_parts::{bar, mass};
-use super::arex_parts::{Point, Shed, along, cross_board, ends};
+use super::arex_parts::{Point, Shed, along, cross_board, ends, way_board};
 use super::maglev_airport::airport_front;
 use super::maglev_dome::terminal_dome;
 use crate::js;
@@ -98,7 +98,7 @@ pub fn maglev_terminal(s: &Shed) {
     }
     let roof = f + 3.7;
     cross_board(b, labels.led, st.d - 10.5, m, f + 2.95, 2.2, 0.48, roof);
-    cross_board(b, labels.platform, st.d + 10.5, m, f + 2.95, 2.3, 0.46, roof);
+    way_board(s, st.d + 10.5, m, f + 2.95, 2.3, 0.46, roof, 1., true);
     // Timber slabs on steel legs, photo 20494.
     for t in [-6., 0., 6.] {
         for o in [-1., 1.] {

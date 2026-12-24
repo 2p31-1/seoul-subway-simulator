@@ -1,13 +1,18 @@
 //! `src/scene/stations/incheon1.ts`.
+use super::bridge_hall::plan_under_hall;
 use super::gyeyang_access::gyeyang_access;
+use super::gyeyang_front::gyeyang_front;
+use super::incheon1_guide::seoul;
 use super::incheon2::{frames, seat};
 use crate::canvas::{Align, Baseline, Font, Join, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::lines::Stop;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{stair_holes, under_deck};
+use crate::scene::platform_finish::GLOSS_PAVING;
 use crate::scene::signs::{SignKey, Signs};
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -55,7 +60,11 @@ pub fn incheon1_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     let holes = stair_holes(&b.course, st, gap).into_iter().map(|[l, r]| [c + l, c + r]);
     under_deck(b, st.d, a, z, c - r, c + r, holes, 0x8e8f8a);
     match kind {
-        Kind::Shed => shed(s),
+        Kind::Shed => {
+            plan_under_hall(&b.course, st, aprons, f, st.d, None);
+            shed(s);
+            gyeyang_front(b, st, aprons, labels, f, gap, a, z);
+        }
         Kind::Yard => yard(s),
     }
 }
@@ -79,10 +88,6 @@ pub fn board(b: &Batch, key: SignKey, d: f64, x: f64, y: f64, w: f64, h: f64, to
         b.face(key, d + j * 0.1, x, y, w, h, if j > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
-/// Screen or painted board with its width and height.
-fn hung(labels: &Signs, led: bool) -> (SignKey, f64, f64) {
-    if led { (labels.led, 2.1, 0.6) } else { (labels.platform, 2.5, 0.484) }
-}
 
 // Naver blog digmon2001 223925333863 and gtree5115 224476542325; Commons
 // Incheon-Rapid-Transit-1-Gyeyang-station-platform.
@@ -101,7 +106,7 @@ fn shed(section: &Section) {
             .collect()
     };
     let rib = survey.beam.unwrap_or(0xb7b3aa);
-    let ceiling = survey.ceiling.unwrap_or(0x9d9992);
+    let ceiling = tint(survey.ceiling.unwrap_or(0x9d9992), 1.7);
     let n = js::round((z - a) / 7.7);
     let bay = (z - a) / n;
     for i in js::range(0., n) {
@@ -165,6 +170,12 @@ fn shed_side(&Section { b, st, labels, f, a, z, c, r }: &Section, s: f64, bay: f
         let bar = [P(x(wall - 0.02), h - 0.04), P(x(wall - 0.1), h - 0.04), P(x(wall - 0.1), h + 0.04), P(x(wall - 0.02), h + 0.04)];
         sweep(Mat::PAINT, &bar, PAINTED);
     }
+    // A brown line runs along the grey stone in front of the doors and thin
+    // dark ones cross it (#24777, #29005, #20178).
+    b.sweep(GLOSS_PAVING, a, z, &[P(x(e + 1.35), f + 0.004), P(x(e + 1.65), f + 0.004)], 0xb39c8c, 2., 3.2);
+    frames(a + 3.8, z - 3.8, bay, |d, _, _| {
+        b.sweep(GLOSS_PAVING, d - 0.06, d + 0.06, &[P(x(e + 0.02), f + 0.003), P(x(e + 1.75), f + 0.003)], 0x8c8780, 2., 3.2);
+    });
     // Stainless rails run in front of a painted tile dado.
     for h in [0.92, 1.12, 1.34] {
         let rail = [P(x(wall - 0.34), f + h - 0.025), P(x(wall - 0.38), f + h), P(x(wall - 0.34), f + h + 0.025)];
@@ -206,10 +217,11 @@ fn shed_side(&Section { b, st, labels, f, a, z, c, r }: &Section, s: f64, bay: f
     }
     let q = (e + r) / 2. - 0.25;
     for (t, led) in [(-50., true), (-27., false), (12., true), (36., false), (58., true)] {
-        let (key, w, h) = hung(labels, led);
+        let guide = if own { labels.platform } else { labels.far_platform.unwrap_or(labels.platform) };
+        let (key, w, h) = if led { (labels.led, 2.1, 0.6) } else { (guide, 2.5, 0.484) };
         board(b, key, st.d + t * dir, x(q), f + 2.7, w, h, y(q) - 0.3);
     }
-    lift(b, st.d + 19.5 * dir, x((e + r) / 2. + 0.35), f);
+    lift(b, st.d + 19.5 * dir, x((e + r) / 2. + 0.25), f);
     let vend = st.d - 37. * dir;
     b.box_(Mat::PAINT, vend, x(r - 0.75), f + 0.92, 0.72, 1.84, 0.96, 0xeef0ee);
     b.box_(Mat::LIGHT, vend - 0.08, x(r - 1.12), f + 1.28, 0.02, 0.86, 0.66, 0xb9cbd6);
@@ -239,7 +251,9 @@ fn mural(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64) {
 }
 
 fn lift(b: &Batch, d: f64, x: f64, f: f64) {
-    let (w, l, h) = (1.8, 2., 2.9);
+    // About as wide as it is deep, and nearly twice a person high (#24777).
+    let (w, l, h) = (2.6, 2.7, 4.);
+    let bars = [0.06, 1.04, 2.02, 3., h];
     let (pane, frame) = (0x3f8f7d, 0x24604f);
     for k in [-1., 1.] {
         b.box_(Mat::GLASS, d, x + k * w / 2., f + h / 2., 0.03, h, l, pane);
@@ -247,10 +261,10 @@ fn lift(b: &Batch, d: f64, x: f64, f: f64) {
         for j in [-1., 1.] {
             b.box_(Mat::PAINT, d + k * l / 2., x + j * w / 2., f + h / 2., 0.09, h, 0.09, frame);
         }
-        for y in [0.06, 1.05, 2.05, h] {
+        for y in bars {
             b.box_(Mat::PAINT, d + k * l / 2., x, f + y, w, 0.06, 0.07, frame);
         }
-        for y in [0.06, 1.05, 2.05, h] {
+        for y in bars {
             b.box_(Mat::PAINT, d, x + k * w / 2., f + y, 0.07, 0.06, l, frame);
         }
     }
@@ -454,9 +468,81 @@ fn yard_side(&Section { b, st, labels, f, c, r, .. }: &Section, s: f64) {
     for t in [-46., -34., -22., 22., 34., 46.] {
         plaque(b, labels, st.d + t * dir, x(wall - 0.13), x(wall - 0.155), f + 2.06, s, own);
     }
-    for (t, led) in [(-41., true), (-28., false), (26., true), (43., false)] {
-        let (key, w, h) = hung(labels, led);
-        board(b, key, st.d + t * dir, x((e + r) / 2. - 0.15), f + 2.62, w, h, CANOPY);
+    let q = x((e + r) / 2. - 0.15);
+    for t in [-41., 26.] {
+        board(b, labels.led, st.d + t * dir, q, f + 2.62, 2.1, 0.6, CANOPY);
+    }
+    for t in [-28., 43.] {
+        guide(b, st, s, st.d + t * dir, q, f + 2.62, CANOPY);
+    }
+}
+
+/// Where the trains go, in white on grey towards the track, and the way out in
+/// black on yellow, on one hanging board (4495). The size is an estimate.
+fn guide(b: &Batch, st: &Platform, s: f64, d: f64, x: f64, y: f64, top: f64) {
+    let stations = &b.course.stations;
+    let own = (s == -1.) == (st.side == -1.);
+    let next = if own { stations.get(st.index + 1) } else { st.index.checked_sub(1).map(|i| &stations[i]) }.map(|s| &s.stop);
+    let end = &stations[if own { stations.len() - 1 } else { 0 }].stop;
+    let (w, h) = (2.9, 0.44);
+    // The next stop and the last one, once each.
+    let stops = |pick: fn(&Stop) -> &str, gap: &str| {
+        let last = pick(end);
+        match next.map(pick).filter(|s| !s.is_empty() && *s != last) {
+            Some(first) => format!("{first}{gap}{last}"),
+            None => last.to_owned(),
+        }
+    };
+    let print = |left: bool| {
+        let name = format!("Gyulhyeon guide {}{s}{left}", b.course.dir);
+        let key = mat(&name);
+        if !b.kit.has(key) {
+            let map = canvas_map(1024., 155., |p, u, v| {
+                let half = u * 0.49;
+                let (to, out) = if left { (0., half) } else { (u - half, 0.) };
+                p.set_fill_style(css("#59626a"));
+                p.fill_rect(to, 0., half, v);
+                p.set_fill_style(css("#e8b83a"));
+                p.fill_rect(out, 0., u - half, v);
+                p.set_text_align(Align::Center);
+                p.set_text_baseline(Baseline::Middle);
+                p.set_line_width(9.);
+                let arrow = |at: f64, k: f64, color: &str| {
+                    p.set_stroke_style(css(color));
+                    p.begin_path();
+                    p.move_to(at - k * 30., v / 2.);
+                    p.line_to(at + k * 30., v / 2.);
+                    p.move_to(at + k * 4., v / 2. - 26.);
+                    p.line_to(at + k * 30., v / 2.);
+                    p.line_to(at + k * 4., v / 2. + 26.);
+                    p.stroke();
+                };
+                let k = if left { -1. } else { 1. };
+                let mid = to + half / 2. - k * 34.;
+                p.set_fill_style(css("#ffffff"));
+                p.set_font(seoul(700, 47.));
+                p.fill_text(&stops(|s| &s.name, " "), mid, v * 0.42, half - 110.);
+                p.set_font(seoul(500, 21.));
+                p.fill_text(&stops(|s| &s.en, "  "), mid, v * 0.76, half - 110.);
+                arrow(if left { 48. } else { u - 48. }, k, "#ffffff");
+                p.set_fill_style(css("#26282b"));
+                p.set_font(seoul(700, 62.));
+                p.fill_text("나가는 곳", out + (u - half) / 2., v * 0.52, 300.);
+                arrow(if left { u - 54. } else { 54. }, -k, "#26282b");
+            });
+            b.kit.sign(&name, &Arc::new(map), 0.92);
+        }
+        b.own_sign(key);
+        key
+    };
+    for j in [-1.1, 1.1] {
+        b.box_(Mat::RUBBER, d, x + j, (top + y) / 2., 0.03, top - y, 0.03, 0x8d9194);
+    }
+    b.box_(Mat::RUBBER, d, x, y, w + 0.04, h + 0.04, 0.12, 0x4a5056);
+    // The track lies to the left of somebody who looks ahead from the platform on the right.
+    for j in [-1., 1.] {
+        let key = print(s * b.course.layout_sign(d) * j < 0.);
+        b.face(key, d + j * 0.066, x, y, w, h, if j > 0. { PI } else { 0. }, WHITE, 0.);
     }
 }
 

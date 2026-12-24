@@ -6,9 +6,10 @@
 //! and benches keep to that row, and screen doors line both edges.
 //! Photographs are listed in docs/seoul-underground-platforms.md. Dimensions
 //! and the plan of the stairs are estimates.
-use super::fit_out::{Hood, Plan, Post, ROOF, Side, Style, Wall, bays};
+use super::fit_out::{Hood, SILVER, Plan, Post, ROOF, Side, Style, Wall, bays};
 use super::incheon2::stone;
-use super::incheon2_underground::{AISLE, Along, access, hall_sill, hang, hood, lid};
+use super::incheon1_guide::incheon1_guide;
+use super::incheon2_underground::{AISLE, Access, Along, access, hall_sill, hang, hang_deep, hood, lid};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, mat};
@@ -67,7 +68,7 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
             let far = if aprons.len() > 1 { second } else { s > 0. };
             let face = Side { x: &x, ..row };
             if old {
-                hood(b, a, z, &x, f, roof, y, false, white, false);
+                hood(b, a, z, &x, f, roof, y, false, tint(SILVER, 1.9), false);
             } else {
                 face.flat(a, z, y);
             }
@@ -85,10 +86,11 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
                 b.face(labels.map, at(t), mid + s * 0.034, f + 1.5, 2.4, 0.6, s * HALF, WHITE, 0.);
             }
             let boards = &style.signs;
-            let wide = js::min(boards.width, 2.2);
-            let guide = labels.far_platform.filter(|_| far).unwrap_or(labels.platform);
+            let wide = js::min(boards.width, 2.4);
+            let guides = [-1., 1.].map(|v| incheon1_guide(b, st, !far, v * s * b.course.layout_sign(st.d) < 0.));
+            let tall = wide * boards.tall / boards.width;
             for &t in boards.platform {
-                hang(b, at(t), &x, roof, [2., wide, f + 2.68, wide * 0.192], guide, boards.dark);
+                hang_deep(b, at(t), &x, roof, [2., wide, f + 2.68, tall], guides, boards.dark, boards.deep);
             }
             for &t in boards.exit {
                 hang(b, at(t), &x, roof, [1.9, 1.8, f + 2.68, 0.38], labels.exit, 0xe9c51d);
@@ -100,7 +102,7 @@ pub fn islands(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         let middle = |u: f64| mid + u - AISLE - BLOCK / 2.;
         for k in [-1., 1.] {
             let cut = if dir * k > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
-            access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, dir * k, true, false, cut);
+            access(b, &middle, AISLE + BLOCK, f, roof, upper, &line.bank(k, bank), white, dir * k, &Access { open: true, ..Access::new(cut) });
         }
         if let Some(posts) = &plan.posts {
             row.posts(posts, 0.);
@@ -225,7 +227,8 @@ impl Shut<'_> {
         let middle = |u: f64| mid + u - AISLE - BLOCK / 2.;
         for k in [-1., 1.] {
             let line = line.bank(k, bank);
-            access(b, &middle, AISLE + BLOCK, f, roof, roof + 0.6, &line, tint(0xb9b8b3, 0.4), b.course.dir * k, true, true, roof + 0.6);
+            let kind = Access { open: true, unlit: true, ..Access::new(roof + 0.6) };
+            access(b, &middle, AISLE + BLOCK, f, roof, roof + 0.6, &line, tint(0xb9b8b3, 0.4), b.course.dir * k, &kind);
         }
     }
 }

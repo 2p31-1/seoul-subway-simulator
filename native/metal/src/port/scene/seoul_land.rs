@@ -36,6 +36,7 @@ use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
 use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
+use super::road_junction::{Range, marking_range};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
 use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
@@ -43,7 +44,10 @@ use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::stations::pungsan::stone_cut;
+use super::rail_ground::rail_decks;
+use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
+use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
@@ -94,7 +98,7 @@ pub fn cut_rise(c: &Course, d: f64) -> f64 {
 }
 /// Middle of the space between the walls, and the factor that makes it 12.8 m wide.
 fn opening(c: &Course, d: f64) -> (f64, f64) {
-    let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
+    let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
     let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
     ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
 }
@@ -324,7 +328,12 @@ impl Heights {
                 // tunnel, or the bore stands above the ground behind its mouth.
                 let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
-                mix(p.y - 2., low, smoothstep(120., 360., mouth))
+                let cut = mix(p.y - 2., low, smoothstep(120., 360., mouth));
+                // The Gyeonggang line runs over low hills between its stations. The
+                // straight ground estimate would dig the fields out from beside it.
+                let hills = if c.line.code == "Kh" { smoothstep(150., 300., js::abs(d - c.nearest(d).d)) } else { 0. };
+                let raised = hills > 0. && rail_decks(c).iter().any(|q| d > q.a && d < q.z);
+                mix(cut, p.y - if raised { 4.5 } else { 2.1 }, hills)
             };
             let [near, far] = stone_cut(c, d).or_else(|| walled_cut(c, d)).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
             for u in i - 2..=i + 2 {
@@ -431,7 +440,11 @@ impl Heights {
         let Proportions { side, tube_r, cy, .. } = proportions(c);
         let tube = is_tube(c, d);
         let centre = if tube { 0. } else { gap_at(c, d) / 2. };
-        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + side + 0.2 - js::min(0., siding_at(c, d)) };
+        // At Chowol the ground falls below the platforms before the exit.
+        let st = c.nearest(d);
+        let chowol = c.line.code == "Kh" && js::abs(d - st.d) <= st.half + 3.;
+        let platforms = if chowol { st.edge + js::or(st.width.unwrap_or(0.), 5.3) + 0.4 } else { 0. };
+        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + js::max(platforms, side + 0.2 - js::min(0., siding_at(c, d))) };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
@@ -789,7 +802,7 @@ pub struct SeoulLand {
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
-        let cover = data.cover.clone();
+        let cover = if c.line.code == "Kk" { data.water.everline().clone() } else { data.cover.clone() };
         let mut nodes = TerrainNodes::new();
         gyeongwon_cutting(c, &mut nodes);
         if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.code == "K113") {
@@ -879,6 +892,40 @@ impl SeoulLand {
         }
         out
     }
+    /// The top of the pavement of a street that is no viaduct, as
+    /// `seoul_roads` lays it. A wide street keeps to the high side of a slope,
+    /// so on the other side it can lie metres above the land. -∞ elsewhere.
+    pub fn pavement(&self, x: f64, z: f64) -> f64 {
+        let mut top = f64::NEG_INFINITY;
+        let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
+        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            let length = r.length();
+            if r.width < 6. || r.bridge || r.freeway || r.is_campus() || length < 1. {
+                continue;
+            }
+            let (dx, dz) = ((r.u - r.x) / length, (r.v - r.z) / length);
+            let (t, q) = ((x - r.x) * dx + (z - r.z) * dz, (z - r.z) * dx - (x - r.x) * dz);
+            let out = js::abs(q) - r.width * 0.5;
+            let side = if r.width >= 10. { 2.56 } else { 1.64 };
+            if !(0. ..=side + 0.1).contains(&out) || r.divided && q < 0. {
+                continue;
+            }
+            let Range { from, to } = marking_range(&self.roads, r);
+            if t < from || t > to {
+                continue;
+            }
+            let grade = self.grade.profile(id);
+            let h = (grade.a + grade.b) * 0.5;
+            // `road_level` lifts a street without a ramp by 3.7 m at most.
+            let most = if r.lift == [0., 0.] { 3.8 } else { 3.25 };
+            if grade.blocked() || h - self.ground((r.x + r.u) * 0.5, (r.z + r.v) * 0.5) > most {
+                continue;
+            }
+            top = js::max(top, grade.a + (grade.b - grade.a) * t / length + 0.135);
+        }
+        top
+    }
     /// Below or on a bridge of a road.
     pub fn overpass(&self, x: f64, z: f64) -> bool {
         let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
@@ -944,6 +991,7 @@ impl SeoulLand {
             || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
+            || super::stations::yeoju_yard::yeoju_mapped(c, cx, cz)
             || guro_right_of_way(c, cx, cz)
             || super::geumjeong::geumjeong_mapped(c, cx, cz)
             || super::stations::arex_halls::arex_mapped_siding(c, cx, cz)
@@ -995,6 +1043,8 @@ impl SeoulLand {
         for track in self.background_tracks(cell) {
             self.sidetrack(b, track);
         }
+        let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
+        yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -1024,7 +1074,7 @@ impl SeoulLand {
             let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
             block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
         }
-        if span > 6. {
+        if span > 6. && !under_portals(cx, cz) {
             // Try either shoulder, then the narrower gap in a parallel yard.
             let free = |q: &f64| {
                 let (px, pz) = (x + normal.x * q, z + normal.z * q);
@@ -1131,6 +1181,9 @@ impl Land for SeoulLand {
     }
     fn roof_at(&self, x: f64, z: f64) -> f64 {
         self.roofs.get().map_or(f64::NEG_INFINITY, |roof| roof(x, z))
+    }
+    fn paving(&self, x: f64, z: f64) -> f64 {
+        self.pavement(x, z)
     }
     fn background_tracks(&self, cell: Cell) -> Vec<SideTrack> {
         let rows = self.data.yards.get(&cell).into_iter().flatten();

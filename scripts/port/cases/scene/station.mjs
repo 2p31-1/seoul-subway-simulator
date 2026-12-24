@@ -45,7 +45,7 @@ const places=[
   ['Kn',0,1,undefined,'둘째 역'],['Ki',0,1,undefined,'둘째 역'],['Kd',0,1,'K272','인천'],
   ['K6',0,1,'648','신내: 지상 승강장'],['K3',0,1,'320','구파발'],['Ka',0,1,'I112','박촌'],['Ka',0,1,'I129','인천1호선 섬식'],['Ka',-1,-1,'I132','인천1호선 섬식'],['Ka',0,1,'I138','인천1호선 끝']]
 const cases={}
-// STATION=K2:222,K3:335 은 고른 역만, STATION=all:K2 는 그 노선의 양방향 모든 역을 본다.
+// STATION=K2:222,K3:335 은 고른 역만(표본에 없어도 된다), STATION=all:K2 는 그 노선의 양방향 모든 역을 본다.
 // 한 번에 다 들면 메모리가 모자라므로 STATION=all:K2#0, #1, …로 열두 역씩 나눈다.
 const only=process.env.STATION
 const trips=new Map()
@@ -68,6 +68,14 @@ if(only?.startsWith('all:')){
     course.stations.forEach(({stop,index},i)=>list.push([`${route} ${dir} ${index} ${stop.code} ${stop.name}`,build(route,from,dir,all=>all[i])]))
   }
   Object.assign(cases,Object.fromEntries(part===undefined?list:list.slice(part*12,part*12+12)))
-}else for(const [route,from,dir,code,name] of places)if(!only||only.split(',').includes(route+':'+(code??'')))
-  cases[route+' '+(dir>0?'':'역방향 ')+(code??'')+' '+name]=build(route,from,dir,all=>code?all.find(s=>s.stop.code===code):all[1])
+}else{
+  for(const [route,from,dir,code,name] of places)if(!only||only.split(',').includes(route+':'+(code??'')))
+    cases[route+' '+(dir>0?'':'역방향 ')+(code??'')+' '+name]=build(route,from,dir,all=>code?all.find(s=>s.stop.code===code):all[1])
+  // 표본에 없는 역을 고르면 양방향을 모두 본다. 없는 역이면 멈춘다.
+  for(const key of only?.split(',')??[]){
+    const [route,code]=key.split(':')
+    if(places.some(p=>p[0]===route&&(p[3]??'')===code))continue
+    for(const [from,dir] of [[0,1],[-1,-1]])cases[`${route} ${dir} ${code}`]=build(route,from,dir,all=>all.find(s=>s.stop.code===code))
+  }
+}
 export default cases

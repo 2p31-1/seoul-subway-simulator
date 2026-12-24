@@ -214,6 +214,8 @@ pub enum Action {
     /// Back to some seconds before the derailment, or on to its end.
     Rewind,
     Skip,
+    /// Repeat the order of the control room.
+    Answer,
 }
 impl Action {
     /// From the `data-act` of a button.
@@ -242,6 +244,7 @@ impl Action {
             "ato" => Self::Ato,
             "switch-power" => Self::SwitchPower,
             "switch-signal" => Self::SwitchSignal,
+            "answer" => Self::Answer,
             "regen" => Self::Regen,
             "forward" => Self::Forward,
             "direction-neutral" => Self::DirectionNeutral,
@@ -386,6 +389,9 @@ impl Game {
         let booked = sim.plan.service.as_ref().map(|s| s.start);
         sim.environment_start = environmental_start(&preferences, 0., wall, booked);
         sim.driver_assist = preferences.assist;
+        sim.set_fall(preferences.falling());
+        sim.set_signals(preferences.trains);
+        sim.set_radio(preferences.radio, preferences.falling());
         Ok(Self {
             settings_key: environment_key(&preferences),
             time_key: time_key(&preferences),
@@ -417,6 +423,11 @@ impl Game {
     /// which time of day is set, as in the saved trip.
     pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
         self.sim.resume(saved, clock, &self.preferences, wall)?;
+        self.sim.adhesion = None;
+        self.sim.set_fall(self.preferences.falling());
+        (self.sim.signals, self.sim.radio) = (None, None);
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
         self.look = Some(saved.look);
         Ok(())
     }
@@ -431,6 +442,7 @@ impl Game {
         self.sim.environment_start = previous.environment_start;
         self.sim.elapsed = previous.elapsed;
         self.sim.continue_at_station(previous);
+        (self.sim.adhesion, self.sim.flats) = (previous.adhesion.clone(), previous.flats);
     }
     pub fn begin(&mut self, scene: &mut impl Scene, now: f64) {
         self.stage = Stage::On;
@@ -601,6 +613,9 @@ impl Game {
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
         };
         self.sim = to;
+        self.sim.set_fall(self.preferences.falling());
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
         self.sim.notch = 0;
         (self.after, self.rate) = (0., 1.);
         scene.restore();
@@ -897,6 +912,11 @@ impl Game {
             Action::SwitchPower => s.switch_power(),
             Action::SwitchSignal => s.switch_signal(),
             Action::Regen => s.toggle_regen(),
+            Action::Answer => {
+                if !s.answer_radio() {
+                    return;
+                }
+            }
             Action::Forward => return self.select_direction(Reverser::Forward),
             Action::DirectionNeutral => return self.select_direction(Reverser::Neutral),
             Action::Reverse => return self.select_direction(Reverser::Reverse),
@@ -996,6 +1016,7 @@ impl Game {
                 }
                 return;
             }
+            Key::Enter if !repeat => return self.act(scene, Action::Answer),
             Key::Letter(b'U') if !repeat => return self.act(scene, Action::Headlight),
             Key::Letter(b'O') if !repeat => return self.act(scene, Action::Foglight),
             Key::Up | Key::Down if repeat => return,
@@ -1214,6 +1235,9 @@ impl Game {
         }
         self.effects.push(Effect::ResetFps);
         self.sim.driver_assist = self.preferences.assist;
+        self.sim.set_fall(self.preferences.falling());
+        self.sim.set_signals(self.preferences.trains);
+        self.sim.set_radio(self.preferences.radio, self.preferences.falling());
         if matches!(self.stage, Stage::Pause | Stage::Finish) {
             self.effects.push(Effect::Pause { end: self.stage == Stage::Finish });
         }
@@ -1504,7 +1528,9 @@ mod tests {
     fn play(input: &Value) -> Value {
         let (course, plan) = journey(input);
         let (mode, wall, begin) = (mode(&input["mode"]), input["wall"].num(), input["begin"].num());
-        let mut game = Game::new(course, plan, mode, Preferences::default(), wall + begin).unwrap();
+        // The web has no other trains, no radio and no wet rail.
+        let p = Preferences { trains: false, radio: false, fall: 0., ..Preferences::default() };
+        let mut game = Game::new(course, plan, mode, p, wall + begin).unwrap();
         let view = Game::first_view(mode);
         let mut scene = Recorder { tick: 0, mode: view, car: 0, sitting: false, contact: false, calls: vec![] };
         let (mut asked, mut rows) = (vec![], vec![]);
