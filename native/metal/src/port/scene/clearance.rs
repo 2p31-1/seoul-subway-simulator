@@ -8,6 +8,7 @@ use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
+use crate::seoul::track_spacing::shared_route;
 use crate::material::KeyMap;
 
 const SIZE: f64 = 60.;
@@ -91,7 +92,10 @@ impl Clearance {
                 offsets.extend(han.positions);
                 offsets.extend(han_siding(c, d));
             }
-            if station && s.side < 0. {
+            if station && s.layout.as_deref() == Some("stacked") && crate::seoul::map::on(&c.line.code) && shared_route(c, s.d, 0.) {
+                // One road at one platform, on the same side for both directions.
+                offsets.push(3.6 * s.side.signum());
+            } else if station && s.side < 0. {
                 offsets.extend([-3.6, gap + 3.6]);
             }
             for local in offsets {
