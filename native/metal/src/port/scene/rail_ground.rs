@@ -409,6 +409,7 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
         }
     }
+    super::rail_bridges::add_road_bridges(c, &mut result, |x, z| project(c, x, z));
     result
 }
 

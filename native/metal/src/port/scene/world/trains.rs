@@ -9,6 +9,7 @@ use crate::drive::signals::Signals;
 use crate::lines::Line;
 use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
+use crate::scene::road_rail::{Cars, car};
 use crate::scene::traffic::{CarPose, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
 use crate::seoul::drive_state::DriveState;
@@ -196,6 +197,15 @@ impl OtherTrains {
             (Stock::Intercity(kind), Made::Intercity(stand)) => drop(self.stock.insert(kind, *stand)),
             _ => unreachable!("stock of another kind"),
         }
+    }
+    /// The visible cars of every train but the player's.
+    pub fn cars(&self) -> Vec<Cars> {
+        let shown = [&self.traffic.other, &self.traffic.passing].into_iter().chain(self.traffic.same.iter().map(|(_, s)| s));
+        let trains = self.intercity.iter().flat_map(|list| list.trains());
+        shown
+            .map(|t| t.cars.iter().map(|p| car(p.position, p.rotation)).collect())
+            .chain(trains.map(|t| t.cars.iter().map(|p| car(p.position, p.rotation)).collect()))
+            .collect()
     }
     pub fn update(
         &mut self,
