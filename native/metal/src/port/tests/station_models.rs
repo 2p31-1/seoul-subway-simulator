@@ -11,6 +11,7 @@ use seoul_port::course::{Course, Platform};
 use seoul_port::geom::{Vector3, v3};
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::{Draw, Model, Shape};
+use seoul_port::scene::other_lines::{PARTNERS, apart};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::gap_at;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
@@ -222,6 +223,55 @@ fn a_missing_board_is_found() {
     let before: Vec<_> = before.iter().map(|(at, n)| (at.as_str(), *n)).collect();
     assert_eq!(lost(&before, &now), ["led\t4 → 0", "steel\t40 → 39", "면 floor\t100 → 90"].map(at));
     assert_eq!(["822_18_led", "822_5_lane_farHeader", "post-tile", "wall_brick_2"].map(plain), ["led", "header", "post-tile", "wall_brick_2"]);
+}
+/// 나란한 두 노선이 저마다의 역을 함께 짓는 곳(`other_lines::PARTNERS`)에서, 두 노선의 장면에 선
+/// 승강장, 지붕, 역사가 같은 자리와 길이인지 본다. 두 노선이 모두 켜져 있을 때만 견준다.
+/// `ONLY=Kc`는 그 노선이 든 짝만, `STOPS=상봉`은 그 역만 본다. 다른 점은 재질마다
+/// 모두 적고, 0.1%를 넘으면 실패한다.
+#[test]
+#[ignore = "builds the stations two lines share"]
+fn both_lines_see_the_same_station() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    seoul_port::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let list = |name: &str| std::env::var(name).ok().map(|v| v.split(',').map(String::from).collect::<Vec<_>>());
+    let (only, stops) = (list("ONLY"), list("STOPS"));
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", Material::standard());
+    let (mut seen, mut wrong) = (0, vec![]);
+    for (pair, names) in PARTNERS {
+        if only.as_ref().is_some_and(|o| !pair.iter().any(|key| o.iter().any(|o| o == key))) {
+            continue;
+        }
+        let courses = pair.map(|key| {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            Arc::new(Course::new(&plan.line, 1., &tracks))
+        });
+        for name in names.iter().filter(|name| apart(pair[0], pair[1], name) && stops.as_ref().is_none_or(|s| s.iter().any(|s| s == *name))) {
+            let [a, b] = [0, 1].map(|i| {
+                let c = &courses[i];
+                let at = c.stations.iter().position(|s| s.stop.name == **name).expect("the station of both lines");
+                built(c, &kit, at, &net).0
+            });
+            let (p, q) = (alone(&a, &b), alone(&b, &a));
+            let count = |m: &BTreeMap<String, (usize, Vector3)>| m.values().map(|v| v.0).sum::<usize>();
+            let share = (count(&p) + count(&q)) as f64 / (a.len() + b.len()) as f64 * 100.;
+            let text = format!("{}·{} {name}: 점 {}과 {}, 다른 점 {share:.2}%", pair[0], pair[1], a.len(), b.len());
+            println!("{text}");
+            for (key, m) in pair.iter().zip([p, q]) {
+                let mut m: Vec<_> = m.into_iter().collect();
+                m.sort_by_key(|v| std::cmp::Reverse(v.1.0));
+                m.iter().take(12).for_each(|(name, (n, p))| println!("  {key}에만 {name} {n}({:.1},{:.1},{:.1})", p.x, p.y, p.z));
+            }
+            seen += 1;
+            if share >= SAME {
+                wrong.push(text);
+            }
+        }
+    }
+    println!("견준 역 {seen}");
+    assert!(wrong.is_empty(), "두 노선에서 다른 역 {}곳\n{}", wrong.len(), wrong.join("\n"));
 }
 #[test]
 #[ignore = "builds every station twice"]

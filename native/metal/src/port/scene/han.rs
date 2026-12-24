@@ -158,7 +158,9 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
     let blend = smoothstep(116., if is_north { 495. } else { 260. }, if is_north { yard } else { -yard });
     let fade = 1. - smoothstep(146., if is_north { 624. } else { 441. }, crate::js::max(0., if is_north { -yard } else { yard }));
     let gauge = NORYANGJIN[pair + 1] - NORYANGJIN[pair];
-    let spread = if pair == 4 { 8.08 } else { 0.14 };
+    // 한 지도에서는 승강장을 잰 OSM의 간격(4.4 m)을 완행 두 선로도 쓴다.
+    let local = pair == 2 && crate::seoul::map::on(&c.line.code);
+    let spread = if pair == 4 { 8.08 } else if local { YONGSAN[5] - YONGSAN[4] - 3.86 } else { 0.14 };
     let approach = if is_north { 3.86 + spread * (1. - smoothstep(105., 216., yard.abs())) } else { mix(3.86, gauge, fade) };
     let gap = mix(approach, pos(pair + 1) - pos(pair), blend);
     let centre = c.dir * gap / 2.;
