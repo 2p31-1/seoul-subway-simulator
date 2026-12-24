@@ -4,8 +4,9 @@
   float grime=0.,cabinLit=0.,supply=1.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
   vec3 BASE=mix(vec3(.735,.735,.715),vec3(.735,.695,.580),srt);
-  vec3 ACCENT=mix(vec3(.080,.105,.460),vec3(.058,.011,.046),srt);
-  const vec3 ROOF=vec3(.040,.043,.050),INKED=vec3(.012,.013,.016);
+  vec3 ACCENT=mix(vec3(.100,.128,.470),vec3(.058,.011,.046),srt);
+  vec3 ROOF=mix(vec3(.066,.068,.074),vec3(.042,.041,.046),srt);
+  const vec3 INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>39.5&&part<40.5){
     float d=place.z+11.35,y=place.y,x=abs(place.x);
@@ -95,7 +96,7 @@
     vec3 dark=mix(vec3(.010),vec3(.052),1.-slats(y,.052,.5));
     dark=mix(dark,vec3(.028),1.-smoothstep(.02,.05,abs(fract((d-8.20)/1.105+.5)-.5)*1.105));
     paint=mix(paint,dark,side*inside(vent));
-    if(d>8.05&&d<20.9&&y>3.29)paint=mix(paint,srt>.5?ACCENT:ROOF*1.8,1.-side*inside(vent));
+    if(d>8.05&&d<20.9&&y>3.29)paint=mix(paint,srt>.5?ACCENT:ROOF*1.2,1.-side*inside(vent));
     if(y>3.875&&d>5.7)paint=mix(vec3(.105,.108,.112),vec3(.150),fine)*mix(.7,1.,1.-seam(abs(fract((d-5.7)/2.1+.5)-.5)*2.1,.012));
     // 앞의 통풍: 산천은 점 구멍, SRT는 비스듬한 살
     if(d<2.2&&y>1.37&&y<1.86){
@@ -194,7 +195,7 @@
     // 문간의 안벽: 겉판의 뒷면을 가리고 문 자리만 비운다.
     float m=doorMiddle(step(48.5,part));
     if(plate(place.zy,vec2(m-.59,.725),vec2(m+.59,3.19),.075)<.004)discard;
-    paint=mix(vec3(.545,.575,.600),vec3(.690,.600,.450),srt);
+    paint=mix(vec3(.680,.700,.710),vec3(.690,.600,.450),srt);
     cabinLit=1.;supply=innerLamps.x;
   }else if(part>49.5&&part<52.5){
     // 객실 안쪽 벽: 겉의 창보다 조금 작게 뚫려 있다.
@@ -220,7 +221,10 @@
         g.x+=.5*mod(floor(g.y),2.);
         vec2 cell=floor(g);
         vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
-        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*inside((length(fract(g)-.5-at)-.085)*.026));
+        // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
+        float px=max(length(fwidth(q))*.7,.0001),away=length(fract(g)-.5-at)*.026;
+        float ink=clamp((.0022-away)/px+.5,0.,1.)*min(1.,.0044/px);
+        paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
       }else{
         vec2 g=vec2(q.x+q.y,q.x-q.y)/.026;
         float line=max(slats(g.x,1.,.80),slats(g.y,1.,.80));
