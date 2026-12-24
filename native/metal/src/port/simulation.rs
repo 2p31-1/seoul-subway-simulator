@@ -410,6 +410,12 @@ impl Simulation {
         &self.course.stations[self.target]
     }
 
+    /// Seconds until the doors close by themselves, while they are open.
+    pub fn closes_in(&self) -> Option<f64> {
+        let auto = self.mode == Mode::Ride || self.ato || self.auto_doors;
+        let held = if self.reference_hold { 41. - self.stage } else { 0. };
+        (auto && self.phase == Phase::Open).then(|| js::max(self.dwell, held))
+    }
     pub fn service_time(&self) -> f64 {
         self.plan.service.as_ref().map_or(0., |s| s.start) + self.elapsed
     }

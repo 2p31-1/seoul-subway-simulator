@@ -5,6 +5,14 @@ export const PI=Math.PI, HALF=PI/2
 export type Shade=string|number|T.Color
 export type ProfilePoint=[x:number,y:number,brightness?:number]
 export type Instance=[T.Matrix4,T.Color]
+/** A light fitting seen from below: its middle, its underside and its outline. */
+export type Lamp={d:number,x:number,y:number,w:number,l:number}
+const luminous=(key:string,c:Shade)=>{
+  if(key!=='lamp'&&key!=='strip')return false
+  // Dark casings share the unlit finish of the lamps.
+  const {r,g,b}=new T.Color(c)
+  return r+g+b>1.5
+}
 type Buffer={p:number[],uv:number[],c:number[],i:number[]}
 type Collection={shape:T.BufferGeometry;material:T.Material;instances:Instance[]}
 const white=new T.Color(0xffffff)
@@ -38,6 +46,8 @@ export class Batch{
   course:Course
   kit:Surfaces
   group=new T.Group()
+  /** Lights placed so far, where a floor is going to mirror them. */
+  lamps?:Lamp[]
   private frames=new Map<number,Frame>()
   private lift?:(d:number)=>number
   private collections=new Map<string,Collection>()
@@ -109,6 +119,7 @@ export class Batch{
       return
     }
     this.place(unitBox,key,d,x,y,w,h,l,c,ry,rx,rz)
+    if(this.lamps&&h<.16&&!ry&&!rx&&!rz&&luminous(key,c))this.lamps.push({d,x,y:y-h/2,w,l})
   }
   block(key:string,x:number,y:number,z:number,w:number,h:number,l:number,c:Shade=white,yaw=0){
     tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.rotation.set(0,yaw,0)
@@ -120,6 +131,7 @@ export class Batch{
   }
   pole(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
     this.place(r>.16?unitPillar:unitTube,key,d,x,y,r*2,h,r*2,c)
+    if(this.lamps&&h<.16&&luminous(key,c))this.lamps.push({d,x,y:y-h/2,w:r*1.8,l:r*1.8})
   }
   octagon(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
     this.place(unitOctagon,key,d,x,y,r*2,h,r*2,c)
@@ -170,6 +182,10 @@ export class Batch{
   /** Sweep a profile through a curve. UVs in metres keep texture detail constant. */
   sweep(key:string,a:number,b:number,points:ProfilePoint[],color:Shade=white,tile=1,step=3.2,shift?:((d:number)=>number),lum?:((d:number,x:number,y:number)=>number),banked=false,stretch?:((d:number)=>number),uvOrigin=0,height?:(d:number,x:number,y:number)=>number){
     if(b<=a+.0001)return
+    if(this.lamps&&!shift&&!stretch&&!height&&luminous(key,color)){
+      const xs=points.map(p=>p[0]),l=Math.min(...xs),r=Math.max(...xs),low=Math.min(...points.map(p=>p[1]))
+      if(Math.max(...points.map(p=>p[1]))-low<.16)this.lamps.push({d:(a+b)/2,x:(l+r)/2,y:low,w:r-l,l:b-a})
+    }
     const buf=this.meshBuffer(key)
     const rgb=new T.Color(color),parts=Math.ceil((b-a)/step),span=points.length
     const diffs=[0]

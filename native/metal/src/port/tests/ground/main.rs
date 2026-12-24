@@ -8,6 +8,7 @@ mod bores;
 mod clearance;
 mod cuts;
 mod grades;
+mod pits;
 mod sidetracks;
 mod structures;
 

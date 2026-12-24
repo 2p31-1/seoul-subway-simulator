@@ -1,7 +1,9 @@
 //! src/scene/platform-access.ts
 use super::geometry::{Batch, BoxCall, P};
 use super::open_station::Apron;
-use super::way::siding_at;
+use super::stations::everline::side_belt;
+use super::stations::ground_houses::{GROUND_WAY, TERMINAL_RUN, ground_gate, terminal_gate};
+use super::way::{gap_at, siding_at};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -9,8 +11,9 @@ use crate::memo::Memo;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-/// Lines 3 and 4 with stairs leading down from the platform.
-const LINE_STAIRS: [&str; 11] = ["314", "316", "319", "409", "410", "411", "412", "431", "444", "446", "447"];
+/// Lines 3 and 4 with stairs leading down from the platform, and Yongdap,
+/// whose hall is at street level under the tracks (19105, 27099, 34472).
+const LINE_STAIRS: [&str; 12] = ["211-1", "314", "316", "319", "409", "410", "411", "412", "431", "444", "446", "447"];
 const LOW_CONCOURSE: [&str; 72] = ["장기주차장", "합동청사", "파라다이스시티", "워터파크", "용유", "소요산", "청산", "부평", "동암", "주안", "동인천", "세류", "세마", "덕정", "덕계", "녹양", "가능", "동두천중앙", "지행", "양주", "아산", "탕정", "온양온천", "망월사", "도봉", "방학", "보산", "갈매", "남영", "성수", "당산", "구의", "강변", "뚝섬", "신대방", "대림", "구로디지털단지", "잠실나루", "삼동", "경기광주", "곤지암", "이천", "부발", "세종대왕릉", "여주", "검단오류", "왕길", "검바위", "인천대공원", "고잔", "상록수", "중앙", "초지", "정왕", "신길온천", "원인재", "호구포", "월곶", "인천논현", "소래포구", "남동인더스파크", "달월", "어천", "소사", "쌍용", "배방", "신창", "도봉산", "광운대", "석계", "대방", "신길"];
 /// The digits after a one-letter prefix.
 fn numbered(code: &str, prefix: &str) -> Option<u32> {
@@ -26,14 +29,20 @@ pub fn below_concourse(st: &Platform) -> bool {
         // Cheonmasan, Chuncheon, Yangsu, Asin and Yangpyeong to Jipyeong have the
         // concourse overhead. So do Munsan and Geumneung to Goksan, but not Geumchon,
         // Wollong and Paju. Jungnang, Sangbong, Guri, Yangjeong and Korea Aerospace
-        // University also have it below.
-        || matches!(numbered(code, "K"), Some(119 | 120 | 123 | 125 | 127..=129 | 131 | 132 | 134 | 318 | 331 | 333 | 334))
+        // University also have it below, and Dorasan has glazed stairwells down
+        // from the platforms and nothing over the tracks.
+        || matches!(numbered(code, "K"), Some(119 | 120 | 123 | 125 | 127..=129 | 131 | 132 | 134 | 318 | 331 | 333 | 334 | 338))
         || matches!(numbered(code, "P"), Some(124 | 125 | 127 | 128 | 130..=139))
         // U Line exit signs point down. Hoeryong and the depot platform have the
         // gates beside the platform, so no stairs are drawn there.
         || matches!(numbered(code, "U"), Some(110 | 112..=125))
         || matches!(numbered(code, "Y"), Some(110 | 112..=123))
         || LOW_CONCOURSE.contains(&&*st.stop.name)
+}
+/// Uncheon and Imjingang stand level with their platforms: the photographs
+/// show gates and doors at the back of the platform and no stairs.
+pub fn level_gates(c: &Course, st: &Platform) -> bool {
+    matches!(&*c.line.code, "KcN" | "KcD") && matches!(&*st.stop.code, "K336" | "K337")
 }
 
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.
@@ -48,6 +57,32 @@ pub struct PlatformExit {
     pub end_y: f64,
     pub width: f64,
     pub steps: f64,
+}
+/// The edge of a platform in layout coordinates, and the side of the platform
+/// there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Face {
+    pub x: f64,
+    pub s: f64,
+}
+impl Face {
+    /// Where the train on a lane stops, seen from the reference course.
+    pub fn beside(map: &Course, st: &Platform) -> Self {
+        Self { x: gap_at(map, map.length - st.d) - st.side * st.edge, s: -st.side }
+    }
+    pub fn is(&self, x: f64, s: f64) -> bool {
+        js::abs(self.x - x) < 0.05 && self.s == s
+    }
+    fn on(&self, left: f64, right: f64) -> bool {
+        self.is(if self.s > 0. { left } else { right }, self.s)
+    }
+}
+/// Whether the train of the player stops at a platform between two edges.
+pub fn boarded(b: &Batch, st: &Platform, left: f64, right: f64) -> bool {
+    match b.far {
+        Some(face) => face.on(left, right),
+        None => left <= st.edge + 0.05 && right >= -st.edge - 0.05,
+    }
 }
 /// By platform index: the web keys a `WeakMap` with the platform object.
 #[derive(Default)]
@@ -171,8 +206,12 @@ pub struct Stairwell {
     pub outer: f64,
 }
 /// Gyeyang has an escalator beside the stairs, so its opening reaches the
-/// wall-side columns. Every other surface station keeps the common opening.
+/// wall-side columns, and so have most stops of the EverLine. Every other
+/// surface station keeps the common opening.
 pub fn stairwell(c: &Course, st: &Platform) -> Stairwell {
+    if let Some(belt) = side_belt(c, st) {
+        return belt.opening();
+    }
     let wide = c.line.code == "Ka" && st.stop.code == "I110";
     Stairwell { inner: STAIR_HALF, outer: if wide { 1.6 } else { STAIR_HALF } }
 }
@@ -201,24 +240,50 @@ pub fn apron_holes(aprons: &[Apron]) -> Vec<[f64; 2]> {
     holes
 }
 
+/// What a hall that can be walked in leaves open: its distances along the line,
+/// its sides and its heights.
+#[derive(Clone, Copy)]
+pub struct Room {
+    pub from: f64,
+    pub to: f64,
+    pub left: f64,
+    pub right: f64,
+    pub low: f64,
+    pub high: f64,
+}
 /// A solid ticket hall under the platforms, with a shaft left for each flight
-/// and for the passage at its foot. Wells are sorted across the line.
+/// and for the passage at its foot. Wells are sorted across the line. A hall
+/// that can be walked in leaves its own room open.
 #[allow(clippy::too_many_arguments)]
-pub fn around_wells(b: &Batch, wells: &[[f64; 2]], access: f64, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32) {
+pub fn around_wells(
+    b: &Batch, wells: &[[f64; 2]], access: f64, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32, room: Option<&Room>,
+) {
+    let solid = |u: f64, v: f64, p: f64, q: f64, low: f64, high: f64| {
+        if v - u > 0.01 && q - p > 0.01 && high - low > 0.01 {
+            b.box_(key, (u + v) / 2., (p + q) / 2., (low + high) / 2., q - p, high - low, v - u, color);
+        }
+    };
     let (a, z) = (d - l / 2., d + l / 2.);
     let (left, right) = (x - w / 2., x + w / 2.);
+    let (low, high) = (y - h / 2., y + h / 2.);
     let lo = js::max(a, access - 7.);
     let hi = js::min(z, access + 7. + PASSAGE_RUN);
     let mut cut = wells.iter().filter(|[p, q]| *q > left && *p < right).peekable();
-    if hi <= lo || cut.peek().is_none() {
-        b.box_(key, d, x, y, w, h, l, color);
-        return;
-    }
     let part = |u: f64, v: f64, p: f64, q: f64| {
-        if v - u > 0.01 && q - p > 0.01 {
-            b.box_(key, (u + v) / 2., (p + q) / 2., y, q - p, h, v - u, color);
-        }
+        let meets = |r: &&Room| !(u >= r.to || v <= r.from || p >= r.right || q <= r.left || low >= r.high || high <= r.low);
+        let Some(room) = room.filter(meets) else { return solid(u, v, p, q, low, high) };
+        let (s, e) = (js::max(u, room.from), js::min(v, room.to));
+        let (m, n) = (js::max(p, room.left), js::min(q, room.right));
+        solid(u, s, p, q, low, high);
+        solid(e, v, p, q, low, high);
+        solid(s, e, p, m, low, high);
+        solid(s, e, n, q, low, high);
+        solid(s, e, m, n, low, js::min(high, room.low));
+        solid(s, e, m, n, js::max(low, room.high), high);
     };
+    if hi <= lo || cut.peek().is_none() {
+        return part(a, z, left, right);
+    }
     part(a, lo, left, right);
     part(hi, z, left, right);
     let mut from = left;
@@ -270,13 +335,36 @@ fn tread(call: &BoxCall) -> Option<Tread> {
     let solid = [Mat::GRANITE, Mat::CEMENT, Mat::BASE, Mat::STEEL, Mat::PAINT, Mat::TILE, Mat::RUBBER, Mat::LIGHT].contains(&key);
     solid.then_some(Tread { d, x, y: y + h / 2., w, l })
 }
+/// The exits of a station on the reference course, for the train on the lane
+/// beside it.
+pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]) {
+    let turn = |d: f64, x: f64| (map.length - d, gap_at(map, d) * map.layout_sign(d) - x);
+    let own = |e: &PlatformExit| {
+        let ((d, x), (end_d, end_x)) = (turn(e.d, e.x), turn(e.end_d, e.end_x));
+        PlatformExit { d, x, end_d, end_x, ..*e }
+    };
+    set_platform_exits(c, st, list.iter().map(own).collect());
+}
 /// `boxes` are the boxes of the station batch, in the order of the calls.
-pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron]) {
+/// `far` is the face on the other side where the train stops instead. A flight
+/// that is `divided` by a rail down the middle is walked on the half next to the
+/// train.
+pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>, divided: bool) -> Vec<PlatformExit> {
     let f = c.line.train.floor - 0.026;
     let side = st.side;
     let mut routes: Vec<PlatformExit> = vec![];
     let mut treads: Vec<Tread> = boxes.iter().filter_map(tread).collect();
-    treads.retain(|t| side * t.x >= st.edge + t.w / 2. - 0.14 && js::abs(t.d - st.d) < st.half + 30.);
+    let ground = ground_gate(c, st).filter(|gate| side == gate.town);
+    if ground.is_some() {
+        treads.clear();
+    }
+    treads.retain(|t| {
+        let behind = match far {
+            Some(Face { x, s }) => s * (t.x - x) >= t.w / 2. - 0.14,
+            None => side * t.x >= st.edge + t.w / 2. - 0.14,
+        };
+        behind && js::abs(t.d - st.d) < st.half + 30.
+    });
     for &start in &treads {
         if js::abs(start.y - f) > 0.24 || start.l > 0.6 {
             continue;
@@ -339,6 +427,13 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 steps: 0.,
             });
         };
+        if let Some(gate) = ground {
+            let wall = side * (st.edge + st.width.unwrap_or(0.));
+            level(gate.d, wall - side * 0.6, gate.d, wall + side * GROUND_WAY, 2.6);
+        } else if let Some(gate) = terminal_gate(c, st) {
+            let middle = (aprons[0].left + aprons[0].right) / 2.;
+            level(gate.d - gate.out * 2., middle, gate.d + gate.out * (TERMINAL_RUN - 1.4), middle, 2.6);
+        } else {
         match (&*c.line.code, &*st.stop.code) {
             ("K1", "161") => {
                 let base = st.d + if dir < 0. { 64.3 } else { 0. };
@@ -353,7 +448,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             ("K1", "142") => {
                 let x = side * (st.edge + 2.56);
-                level(st.d + dir * 89., x, st.d + dir * 92.6, x, 1.8);
+                // Up to the door of the lift at 92.7 m, with room to stand.
+                level(st.d + dir * 89., x, st.d + dir * 92.2, x, 1.8);
             }
             ("K8", "821") => {
                 let outer = aprons[1].right - gap / 2.;
@@ -377,6 +473,20 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 let d = st.d - dir * 9.6;
                 level(d, wall - side * 0.5, d, wall + side * 4.6, 1.6);
             }
+            // Through the middle gate of the building behind the platform.
+            ("KcN" | "KcD", "K336") => {
+                let back = side * (st.edge + st.width.unwrap_or(5.8));
+                let d = st.d + dir * 12.35;
+                level(d, back - side * 0.7, d, back + side * 2.6, 0.7);
+            }
+            // Which end the way out lies at is not known.
+            ("KcN" | "KcD", "K337") => {
+                let back = side * (st.edge + st.width.unwrap_or(5.8));
+                let x = (back + side * st.edge) / 2.;
+                for e in [-1., 1.] {
+                    level(st.d + e * (st.half - 6.), x, st.d + e * (st.half - 1.), x, 1.8);
+                }
+            }
             // Through the wide end of the hall, between its two piers.
             ("K6", "648") => {
                 let back = side * (st.edge + st.width.unwrap_or(4.4));
@@ -389,10 +499,18 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             _ => {}
         }
+        }
     }
     // Keep the face next to the running track, excluding the opposite
     // platform and parallel islands in the same station batch.
-    let nearest = js::min_of(routes.iter().map(|r| js::abs(r.x)));
-    routes.retain(|r| js::abs(r.x) < nearest + 2.6);
-    set_platform_exits(c, st, routes);
+    let road = if far.is_some() { gap * c.layout_sign(st.d) } else { 0. };
+    let nearest = js::min_of(routes.iter().map(|r| js::abs(r.x - road)));
+    routes.retain(|r| js::abs(r.x - road) < nearest + 2.6);
+    for r in routes.iter_mut().filter(|r| divided && r.steps > 0.) {
+        r.width /= 2.;
+        let aside = js::sign(r.x - road) * r.width / 2.;
+        r.x -= aside;
+        r.end_x -= aside;
+    }
+    routes
 }

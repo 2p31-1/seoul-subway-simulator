@@ -13,6 +13,7 @@ use crate::geom::{Shade, color};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::airport_stations::DAYLIGHT;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::rail_ground::rail_foot;
@@ -307,7 +308,7 @@ fn wall_line(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64, plan: &Plan, cen
     let panel = match kind {
         Hall => 0xcdc8ba,
         Truss => 0xe3e0d8,
-        Gable => 0x8d8a86,
+        Gable => 0xa7a49b,
         Shell => 0xc6bcae,
         Tent => 0xd9d8d2,
         Wing => 0xdcdbd7,
@@ -333,7 +334,10 @@ fn wall_line(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64, plan: &Plan, cen
     if kind == Gable {
         b.sweep(Mat::BASE, a, z, &[P(x, head), P(x, eave), P(x - s * 0.12, eave), P(x - s * 0.12, head)], panel, 1.6, 3.2);
         for y in js::upto(head + 0.5, eave, 0.5) {
-            b.sweep(Mat::BASE, a, z, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.03)], 0x6f6d6a, 1., 3.2);
+            b.sweep(Mat::BASE, a, z, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.03)], 0x7d7a74, 1., 3.2);
+        }
+        for y in js::upto(-2.7, sill - 0.1, 0.5) {
+            b.sweep(Mat::BASE, a, z, &[P(x + s * 0.056, y), P(x + s * 0.056, y + 0.03)], 0x7d7a74, 1., 3.2);
         }
     }
     let rows = match kind {
@@ -372,6 +376,10 @@ fn wall_line(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64, plan: &Plan, cen
                     0x86b7ab,
                     1.,
                 );
+                // Outside, the strip goes on down to the soffit of the hall (25055, 38984).
+                let g = |y: f64| d + t + 1.16 * (y - head) / (eave - 0.3 - head);
+                let e = |p: f64, y: f64| b.coord(p, x + s * 0.07, y);
+                b.quad(Mat::STEEL, e(g(-3.1), -3.1), e(g(-3.1) + 0.34, -3.1), e(g(sill) + 0.34, sill), e(g(sill), sill), 0x4f8a82, 1.);
             }
         }
     }
@@ -458,6 +466,17 @@ fn columns(
                 b.pole(Mat::STEEL, d, x, f + 0.08, r + 0.025, 0.16, base.unwrap_or(0x3b3836));
             }
             if plan.kind == Wing {
+                // Thin terracotta joints between the curved panels (photographs 3576, 6024 and 33751).
+                for y in [1.2, 2.5, 3.8] {
+                    if f + y < h {
+                        b.pole(Mat::PAINT, d, x, f + y, r + 0.004, 0.016, 0xb07a62);
+                    }
+                }
+                for k in js::range(0., 4.) {
+                    let t = (k + 0.5) * PI / 2.;
+                    let (q, m, l) = (x + js::sin(t) * r, (h + f + 0.16) / 2., h - f - 0.16);
+                    b.box_(Mat::PAINT, d + js::cos(t) * r, q, m, 0.016, l, 0.016, 0xb07a62);
+                }
                 for k in [-1., 1.] {
                     let q = x + k * 2.1;
                     b.rod(Mat::PAINT, b.coord(d, x, h - 1.5), b.coord(d, q, roof.at(q) - 0.34), 0.07, 0xb9bab6, 0.14);
@@ -479,8 +498,12 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
         Gable => 40.,
         _ => 46.,
     };
+    // The hall for people on foot lies towards one end of the building. Incheon
+    // Nonhyeon hangs above a street, so its building goes on to the end of it.
+    let room = station_hall(&b.course, st).filter(|room| room.under);
+    let hung = room.as_ref().filter(|_| kind == Wing);
     let u = js::max(a, st.d - span / 2.);
-    let v = js::min(z, st.d + span / 2.);
+    let v = js::min(z, hung.map_or(st.d + span / 2., |room| room.z + 1.9));
     let foot = js::min_of([u, st.d, v].map(|d| rail_foot(&b.course, d, mid, -30., r - l, 1.)));
     if foot > -4.6 {
         return;
@@ -488,15 +511,37 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
     let (wall, trim) = match kind {
         Hall => (0xcac5b7, 0x6d7a78),
         Truss => (0xe2dfd7, 0x6ea3a4),
-        Gable => (0xa09d98, 0x5f7f7c),
+        Gable => (0xa7a49b, 0x5f7f7c),
         Shell => (0xcfc5b7, 0x9b8f82),
         Tent => (0x9fb4bd, 0x7d9fa8),
         Wing => (0xe0dfdb, 0x5d7f72),
         Vault => (0xd6d2c9, 0x5a4338),
     };
+    // An end wall, left open where the hall passes through it.
+    let end = |d: f64, low: f64| {
+        let (top, p, q) = (-1.36, l + 0.15, r - 0.15);
+        let part = |m: f64, n: f64, y: f64, h: f64| {
+            if n - m > 0.02 && h - y > 0.02 {
+                b.box_(Mat::BASE, d, (m + n) / 2., (y + h) / 2., n - m, h - y, 0.12, wall);
+            }
+        };
+        match &room {
+            Some(room) if d >= room.a - 0.3 && d <= room.z + 2. => {
+                let (m, n) = (room.left - 0.13, room.right + 0.13);
+                part(p, m, low, top);
+                part(n, q, low, top);
+                part(m, n, low, room.y - 0.36);
+            }
+            _ => part(p, q, low, top),
+        }
+    };
     if matches!(kind, Truss | Tent | Wing) {
         // The hall under Incheon Nonhyeon hangs above the street.
-        let hall = if kind == Wing { js::min(-3.6, js::max(foot + 4.2, -5.)) } else { foot };
+        let hall = match hung {
+            Some(room) => room.y - 0.36,
+            None if kind == Wing => js::min(-3.6, js::max(foot + 4.2, -5.)),
+            None => foot,
+        };
         for s in [-1., 1.] {
             let x = if s < 0. { l } else { r };
             if kind == Tent {
@@ -513,7 +558,7 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
             }
         }
         for d in [u, v] {
-            b.box_(Mat::BASE, d, mid, (hall - 1.36) / 2., r - l - 0.3, -1.36 - hall, 0.12, wall);
+            end(d, hall);
         }
         if kind == Wing {
             hall_piers(b, u, v, l, r, hall);
@@ -535,10 +580,26 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
         for y in js::upto(foot + 1.3, -3.2, 1.3) {
             b.sweep(Mat::BASE, u, v, &[P(x + s * 0.006, y), P(x + s * 0.006, y + 0.025)], 0x9b9890, 1., 3.2);
         }
+        // Dark teal glazing on both sides of the doors at Hogupo.
+        if kind == Gable {
+            for o in [-1., 1.] {
+                let w = span / 2. - 11.;
+                let d = st.d + o * (11. + w / 2.);
+                let n = js::round(w / 1.5);
+                let mid = (foot - 3.4) / 2. + 0.1;
+                b.box_(Mat::STEEL, d, x + s * 0.03, mid, 0.05, -3.6 - foot, w, 0x2f5f5c);
+                for i in js::range_to(0., n) {
+                    b.box_(Mat::PAINT, d - w / 2. + w * i / n, x + s * 0.07, mid, 0.05, -3.6 - foot, 0.07, 0x8fa09d);
+                }
+                for y in js::upto(foot + 1.5, -3.8, 1.5) {
+                    b.box_(Mat::PAINT, d, x + s * 0.07, y, 0.05, 0.07, w, 0x8fa09d);
+                }
+            }
+        }
         entrance(b, st, kind, labels, x, s, foot, trim);
     }
     for d in [u, v] {
-        b.box_(Mat::BASE, d, mid, (foot - 1.36) / 2., r - l - 0.3, -1.36 - foot, 0.12, wall);
+        end(d, foot);
     }
 }
 
@@ -600,7 +661,7 @@ fn entrance(b: &Batch, st: &Platform, kind: Kind, labels: &Signs, x: f64, s: f64
     gate_board(b, labels.entrance, d, x + s * (reach + 0.08), foot + 3.4 + canopy / 2., if canopy > 0.8 { 7.4 } else { 5.2 }, s);
     if kind == Shell {
         b.face(labels.exterior, d, x + s * 0.05, y, 8.2, 1.64, s * HALF, WHITE, 0.);
-    } else {
+    } else if kind != Gable {
         letters(b, labels.exterior, d, x + s * if matches!(kind, Vault | Tent) { 0.42 } else { 0.06 }, y, letter, s);
     }
     if depth != 0. {

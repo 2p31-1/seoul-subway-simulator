@@ -2,6 +2,9 @@ import {Batch,PI} from '../geometry.ts'
 import {flags,gateBoard,letters,pave,pylon,street} from './forecourt.ts'
 import {railFoot} from '../rail-ground.ts'
 import type {signs} from '../signs.ts'
+import type {Apron} from '../openStation.ts'
+import {buildingHall,deckSlab} from './bridge-hall.ts'
+import {hallHoles} from '../concourse.ts'
 import type {Course,Platform} from '../../course.ts'
 
 // Station buildings of the Suin section with separate platform canopies.
@@ -22,12 +25,15 @@ const over:Record<string,Over>={
   K267:{half:33,near:34,far:3,top:16.4,wall:0xe4e4e6,glass:0x5aa39a,trim:0xb898a4,roof:'flat',front:-1}
 }
 const below=new Set(['K259','K264'])
+// Yamok has its hall in the building beside the tracks, and Yeonsu is too
+// short for the shared plan.
+const walked=new Set(['K250','K267'])
 export const suinHall=(c:Course,st:Platform)=>c.line.code==='Kd'&&(st.stop.code in over||below.has(st.stop.code))
 /** Height of the slab which carries the overhead line inside these halls. */
 export const suinSlab=(c:Course,st:Platform,d:number)=>
-  c.line.code==='Kd'&&Math.abs(d-st.d)<(over[st.stop.code]?.half??-1)+.3?6.52:0
+  c.line.code==='Kd'&&Math.abs(d-st.d)<(over[st.stop.code]?.half??-1)+.3?walked.has(st.stop.code)?6.44:6.52:0
 
-export function suinHalls(b:Batch,st:Platform,labels:Labels,a:number,z:number,f:number,lo:number,hi:number){
+export function suinHalls(b:Batch,st:Platform,labels:Labels,a:number,z:number,f:number,lo:number,hi:number,aprons:readonly Apron[]){
   const code=st.stop.code
   if(code==='K259')return darwol(b,st,labels,a,z,f,lo,hi)
   if(code==='K264')return namdong(b,st,labels,lo,hi)
@@ -35,8 +41,17 @@ export function suinHalls(b:Batch,st:Platform,labels:Labels,a:number,z:number,f:
   // Footprints are recorded towards Incheon. Swap the sides on the way back.
   const l=lo-(dir>0?plan.near:plan.far),r=hi+(dir>0?plan.far:plan.near)
   const mid=(l+r)/2,span=r-l,d=st.d,floor=7.54
-  b.box('cement',d,mid,7.04,span,1,2*half,0x9d9b94)
-  for(let u=-half+1.6;u<half;u+=4.4)b.box('paint',d+u,mid,6.43,span,.22,.34,0x8d8f8c)
+  const hall=walked.has(code)?buildingHall(b,st,aprons,lo,hi,half):undefined
+  if(hall)deckSlab(b,st,hall,-half,half,l,r,0x9d9b94)
+  else b.box('cement',d,mid,7.04,span,1,2*half,0x9d9b94)
+  for(let u=-half+1.6;u<half;u+=4.4){
+    // The beams stop at the openings of the stairs.
+    let from=l
+    for(const [p,q] of [...hall&&d+u>hall.well[0]-.3&&d+u<hall.well[1]+.3?hallHoles(hall):[],[r,r]]){
+      if(p-from>.01)b.box('paint',d+u,(from+p)/2,6.43,p-from,.22,.34,0x8d8f8c)
+      from=q
+    }
+  }
   const sill=code==='K267'?10.2:8.65,head=code==='K267'?11.5:10.7
   const side=(x:number,s:number)=>{
     b.box('base',d,x,(floor-1+sill)/2,.3,sill-floor+1,2*half,wall)

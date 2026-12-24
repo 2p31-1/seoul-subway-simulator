@@ -95,8 +95,23 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     if line == "K4" && n >= 443. || line == "Kd" && number(id.get(1..).unwrap_or("")) >= 251. {
         return if open { Concrete } else { Low };
     }
+    if open && tube_portal(c, d) {
+        return Tube;
+    }
+    // Trusses on round columns over the wider stations of the Gyeongui line
+    // (27025, 27568, 43380 and 26731).
+    let jungang = line.starts_with("Kc") && open;
+    if jungang && k_number(id).is_some_and(|n| (316..=339).contains(&n)) {
+        return Tube;
+    }
     if k_line(line, "ci") && open && st.track.siding.is_some() {
         return Crossbeam;
+    }
+    // Jungang line beyond Hoegi: plain grey tubes beside each
+    // road (photographs 25100, 1970 and 33550). The stretches
+    // between the photographed stations are taken to be the same.
+    if jungang && k_number(id).is_some_and(|n| (118..=129).contains(&n)) {
+        return Tube;
     }
     if k_line(line, "fh") && open {
         return Tube;
@@ -117,6 +132,18 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
         return Urban;
     }
     Low
+}
+
+/// The three digits of a code such as `K118`.
+fn k_number(id: &str) -> Option<u32> {
+    id.strip_prefix('K').filter(|n| n.len() == 3)?.parse().ok()
+}
+/// Jungang line from Dosim to Jipyeong: one steel tube spans the roads instead
+/// of a truss (photographs 25830, 427, 28750, 25296 and 1970, Dosim itself is
+/// an assumption). So it does at Korea Aerospace University (27187), Neunggok
+/// (27940, 41497), Ilsan (46879) and Uncheon (31404).
+pub fn tube_portal(c: &Course, d: f64) -> bool {
+    c.line.code.starts_with("Kc") && k_number(&c.nearest(d).stop.code).is_some_and(|n| matches!(n, 127..=138 | 318 | 321 | 326 | 336))
 }
 
 pub fn feeder_height(kind: SupportType) -> f64 {

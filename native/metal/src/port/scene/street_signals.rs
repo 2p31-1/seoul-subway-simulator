@@ -1,6 +1,7 @@
 //! `src/scene/street-signals.ts`.
 use super::geometry::Batch;
 use super::road_features::Control;
+use super::subway_entrances::at_entrance;
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::Mat;
@@ -93,8 +94,15 @@ pub fn signal_layout(c: &SignalSite) -> Vec<Approach> {
         } else {
             vec![centre]
         };
-        if n != 0. || c.control != Some(Control::Junction) {
-            sides.push(Approach { sign, s: sign * ARM_OFFSET, q: curb(c, sign), heads, arrow });
+        if n == 0. && c.control == Some(Control::Junction) {
+            continue;
+        }
+        // The post makes way for the people at the mouth of a subway exit.
+        let q = curb(c, sign);
+        let free = |s: &f64| !at_entrance(c.x + c.dx * s - c.dz * q, c.z + c.dz * s + c.dx * q, 0.25);
+        let steps = if sign > 0. && c.control == Some(Control::Junction) { 2. } else { 10. };
+        if let Some(s) = js::range_to(0., steps).map(|i| sign * (ARM_OFFSET + 0.4 * i)).find(free) {
+            sides.push(Approach { sign, s, q, heads, arrow });
         }
     }
     sides

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {StationBoard} from '../src/scene/board.ts'
+import {FarBoard,StationBoard} from '../src/scene/board.ts'
 import {corridorRuns} from '../src/seoul/service.ts'
 
 function display(code,names,dir=1,at=1){
@@ -80,4 +80,19 @@ test('missing the stop is not departure and an express stays non-stop until the 
   const words=draw({target:sim.final,phase:'driving',calls:[sim.current,sim.final],position:1050})
   assert.ok(words.includes('통과 열차입니다')&&words.includes('급행'))
   assert.ok(draw({position:1101}).includes('통과했습니다'))
+})
+
+test('the board over the other track shows only trains booked the other way',()=>{
+  const stations=['왕십리','구룡','개포동','인천'].map((name,index)=>({stop:{name,en:'EN-'+name,code:String(index)},index,i:index,d:index*1000}))
+  const course={stations,dir:1,line:{code:'Kd',color:'#fa0',stops:stations.map(s=>s.stop)}}
+  const board=new FarBoard(course,stations[1],true),words=[]
+  const p=new Proxy({fillText:t=>words.push(t),createLinearGradient:()=>({addColorStop(){}})},{get:(o,k)=>o[k]??(()=>{})})
+  const kit={has:()=>true,material:()=>({map:{image:{getContext:()=>p}}})}
+  const opposing=[[[3000,0,600],[2000,700,730],[1000,800,830],[0,900,0]]]
+  const draw=(serviceTime,service={opposing})=>{words.length=0;board.update({elapsed:0,serviceTime,plan:{service}},kit,'led-back');return words}
+  assert.ok(draw(650).includes('왕십리행')&&words.includes('3분 후 도착 예정'))
+  assert.ok(draw(790).includes('열차가 들어오고 있습니다'))
+  assert.ok(draw(810).includes('왕십리 역입니다'))
+  assert.ok(draw(900).includes('왕십리행')&&!words.some(w=>/분 후|정차/.test(w)))
+  assert.ok(draw(0,null)&&!words.some(w=>/인천|분 후/.test(w)))
 })

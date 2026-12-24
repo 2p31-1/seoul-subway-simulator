@@ -9,15 +9,18 @@
 //! 여섯째 `every_exit_can_be_entered`는 거리의 출구로 들어가 역 안에 닿고 되돌아 나오는지 본다.
 //! `every_exit_can_be_walked`는 만들다 멈추는 자리만 찾고, 어디에 닿았는지는 보지 않는다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
+//! `--features app-look`로 바꾸면 웹이 아니라 앱의 모습으로 만든다. 앱에만 있는 재질은 이렇게 해야 거친다.
 #![cfg(feature = "oracle")]
 use seoul_port::course::Course;
 use seoul_port::geom::v3;
 use seoul_port::lines::Network;
+use seoul_port::material::{Material, Param, kind_name, program_key};
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::platform_exits;
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
+use seoul_port::scene::solids::{Solids, shells};
 use seoul_port::scene::subway_entrances::{Entry, entrance_levels, entrances};
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
@@ -27,6 +30,8 @@ use seoul_port::seoul::guro_profile::guro_local;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::simulation::{self, Cause, Phase, Simulation};
+use seoul_port::texture::Image;
+use seoul_shaders::program;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock};
@@ -97,12 +102,27 @@ fn near(c: &Course, d: f64) -> String {
     let near = c.stations.iter().min_by(|a, b| (a.d - d).abs().total_cmp(&(b.d - d).abs())).unwrap();
     format!("{d:.0} m ({} {:+.0} m)", near.stop.name, d - near.d)
 }
+/// 렌더러가 이 재질로 처음 그릴 때 찾는 셰이더와 그림 파일이 있어야 한다. 화면에 그린
+/// 그림(canvas)은 재질을 만들 때 이미 그렸으므로 읽지 못하는 색은 거기서 멈춘다.
+fn resolve(m: &Material) {
+    let program = program_key(m);
+    assert!(program::source(kind_name(m.lighting), &program).is_some(), "{}: 셰이더 {program}가 없다", m.name);
+    let maps = [&m.map, &m.normal_map, &m.roughness_map, &m.metalness_map, &m.emissive_map, &m.alpha_map, &m.ao_map, &m.bump_map];
+    let params = m.params.iter().filter_map(|(_, p)| if let Param::Texture(t) = p { Some(t) } else { None });
+    for t in maps.into_iter().flatten().chain(params) {
+        if let Image::File(path) = &t.image {
+            let file = format!("{}/../../../assets/{path}", env!("CARGO_MANIFEST_DIR"));
+            assert!(std::path::Path::new(&file).is_file(), "{}: 그림 {path}가 없다", m.name);
+        }
+    }
+}
 /// 한 장면을 만든다. 화면에 그릴 때 찾는 재질도 모두 있어야 한다.
 fn draw(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, prefs: &Preferences, now: &mut f64, unloading: f64) {
     *now += 250.;
     world.render(sim, prefs, *now, unloading, true, stage);
     for (key, tinted) in stage.materials.drain(..) {
-        if tinted { drop(world.kit.vertex_material(key)) } else { drop(world.kit.material(key)) }
+        let material = if tinted { world.kit.vertex_material(key) } else { world.kit.material(key) };
+        resolve(&material);
     }
 }
 fn open(sim: &Simulation, net: &Arc<Network>) -> (RailWorld, Stage) {
@@ -377,12 +397,59 @@ fn every_stair_can_be_walked() {
                     let good = passed || left < 0.8;
                     println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { "거리로 나감".into() } else { format!("남은 거리 {left:.1} m") });
                     if !good {
+                        blocked(&world, c, st.d, q.y);
+                        println!("    막은 것: {}", blockers(&world, &stage));
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 }
             }
         }
     });
+}
+
+/// `x`, `z`에서 `reach` 안에 있어 사람을 막을 수 있는 것. 재질과 닿은 자리(세계 좌표), 발에서 잰 높이를 적는다.
+fn around(world: &RailWorld, stage: &Stage, (x, z): (f64, f64), reach: f64) -> Vec<String> {
+    let person = &world.view.flight.person;
+    let (mut whole, mut out) = (stage.whole(), vec![]);
+    for draw in std::mem::take(&mut whole.draws) {
+        let name = world.kit.material(draw.material).name.to_string();
+        whole.draws = vec![draw];
+        let mut solids = Solids::default();
+        solids.clear(x, person.feet, z, 0);
+        shells(&whole).iter().for_each(|s| solids.add(s));
+        // 넘어설 수 있는 0.6 m 위로 키 1.8 m까지 20 cm씩 본다.
+        let hits: Vec<_> = (3..9).filter_map(|i| {
+            let low = f64::from(i) * 0.2;
+            solids.touch(x, z, person.feet + low, person.feet + low + 0.2, reach).map(|t| (low, t))
+        }).collect();
+        if let (Some((low, (_, a, b))), Some((high, _))) = (hits.first(), hits.last()) {
+            out.push(format!("{name} (x {a:.2}, z {b:.2}, 발에서 {low:.1}~{:.1} m)", high + 0.2));
+        }
+    }
+    out
+}
+/// 멈춰 선 사람의 바로 앞에 있는 것.
+fn blockers(world: &RailWorld, stage: &Stage) -> String {
+    let person = &world.view.flight.person;
+    around(world, stage, (person.eye.x - person.yaw.sin() * 0.25, person.eye.z - person.yaw.cos() * 0.25), 0.3).join(", ")
+}
+/// 멈춰 선 자리와 앞을 막은 삼각형을 역 가운데와 그 자리의 레일에서 잰 값으로 적는다.
+fn blocked(world: &RailWorld, c: &Course, middle: f64, goal: f64) {
+    let person = &world.view.flight.person;
+    let local = |x: f64, y: f64, z: f64| {
+        let mut d = middle;
+        for _ in 0..20 {
+            let p = c.frame(d);
+            d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+        }
+        let p = c.frame(d);
+        format!("({:+.2}, {:.2}, {:.2})", d - middle, (z - p.z) * p.dx - (x - p.x) * p.dz, y - p.y)
+    };
+    let eye = person.eye;
+    println!("  멈춘 자리 {}, 목표 높이까지 {:.2} m", local(eye.x, person.feet, eye.z), goal - person.feet);
+    for t in person.obstacles(0.3).iter().take(6) {
+        println!("    막은 면 {} {} {}", local(t[0], t[1], t[2]), local(t[3], t[4], t[5]), local(t[6], t[7], t[8]));
+    }
 }
 
 /// 거리의 출구 앞에서 안쪽을 보고 3초, 역 안에서 다시 바깥쪽을 보고 8초 걷는다. 웹의
@@ -432,11 +499,12 @@ fn every_exit_can_be_entered() {
                 // 목표를 보며 걷는다. 다른 곳으로 이어지면 0, 아니면 남은 거리.
                 let toward = |world: &mut RailWorld, x: f64, z: f64, seconds: usize| {
                     for _ in 0..seconds * 60 {
-                        let eye = world.view.flight.person.eye;
+                        let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
                         world.view.flight.person.yaw = (eye.x - x).atan2(eye.z - z);
                         world.step_flight(&sim, 1. / 60., Controls { forward: true, ..Controls::default() });
                         let next = world.view.flight.person.eye;
-                        if (next.x - eye.x).hypot(next.z - eye.z) > 3. {
+                        // 계단이 출구 바로 아래면 높이만 바뀐다. 떨어질 때는 한 번에 1 m를 넘지 않는다.
+                        if (next.x - eye.x).hypot(next.z - eye.z) > 3. || (world.view.flight.person.feet - feet).abs() > 2. {
                             return 0.;
                         }
                     }
@@ -450,22 +518,45 @@ fn every_exit_can_be_entered() {
                     }
                     left == 0.
                 };
+                // `from`에서 `yaw` 쪽을 보고 섰을 때의 앞과 옆, 높이.
+                let seen = |world: &RailWorld, from: (f64, f64, f64), (s, k): (f64, f64)| {
+                    let person = &world.view.flight.person;
+                    let (x, z) = (person.eye.x - from.0, person.eye.z - from.2);
+                    format!("앞 {:.1} 옆 {:.1} 높이 {:.1}", x * s + z * k, x * k - z * s, person.feet - from.1)
+                };
                 world.arrive(way[0].clone());
                 settle(&mut world, &mut stage);
+                let mouth = (e.x - e.yaw.sin() * e.length / 2., way[0].feet.y, e.z - e.yaw.cos() * e.length / 2.);
+                let began = seen(&world, mouth, e.yaw.sin_cos());
+                // 지나가더라도 출구 앞 끝에서 이만큼(m) 안에 있는 것을 적는다. 두 방향을 견줄 때 쓴다.
+                if let Some(reach) = std::env::var("LOOK").ok().and_then(|v| v.parse().ok()) {
+                    println!("  둘레 {}", around(&world, &stage, (mouth.0, mouth.2), reach).join(", "));
+                }
                 let (s, k, v) = (e.yaw.sin(), e.yaw.cos(), 2.6 - e.length / 2.);
                 let left = toward(&mut world, e.x + s * v, e.z + k * v, 3);
                 if !say("들어가기", left) {
+                    println!("  선 자리 {began}, 멈춘 자리 {}, 출구 (x {:.2}, z {:.2}, 방향 {:.4})", seen(&world, mouth, e.yaw.sin_cos()), e.x, e.z, e.yaw);
+                    println!("  막은 것: {}", blockers(&world, &stage));
                     continue;
                 }
                 settle(&mut world, &mut stage);
                 let Some(path) = &way[1].way else { continue };
                 let (dx, dz) = (path[1].x - path[0].x, path[1].z - path[0].z);
-                let far = dx.hypot(dz) / 20.;
-                let mut left = toward(&mut world, path[1].x + dx / far, path[1].z + dz / far, 8);
+                let run = dx.hypot(dz);
+                let (s, k, end) = (dx / run, dz / run, (path[1].x, path[1].y, path[1].z));
+                let began = seen(&world, end, (s, k));
+                // 대합실이 길면 끝 벽에 닿아야 나간다. 벽보다 먼 곳을 보고 걷는다.
+                let mut left = toward(&mut world, end.0 + s * 60., end.2 + k * 60., 14);
+                let stop = seen(&world, end, (s, k));
                 let eye = world.view.flight.person.eye;
                 // 들어온 출구 앞으로 나와야 한다.
-                if left == 0. && (eye.x - e.x).hypot(eye.z - e.z) > 14. {
-                    left = (eye.x - e.x).hypot(eye.z - e.z);
+                let off = (eye.x - e.x).hypot(eye.z - e.z);
+                if left == 0. && off > 14. {
+                    println!("  다른 곳으로 나옴: 출구에서 {off:.1} m");
+                    left = off;
+                } else if left > 0. {
+                    println!("  선 자리 {began}, 멈춘 자리 {stop}, 끝 (x {:.2}, z {:.2})", end.0, end.2);
+                    println!("  막은 것: {}", blockers(&world, &stage));
                 }
                 say("나오기", left);
             }

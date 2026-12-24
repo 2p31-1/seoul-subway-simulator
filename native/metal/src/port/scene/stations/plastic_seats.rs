@@ -24,6 +24,8 @@ struct Row<'a> {
     top: Option<&'a str>,
     #[serde(default)]
     bands: Vec<(f64, f64, &'a str)>,
+    #[serde(default, rename = "bandTile")]
+    band_tile: bool,
     #[serde(default)]
     steel: Vec<[f64; 3]>,
     #[serde(default)]
@@ -31,11 +33,23 @@ struct Row<'a> {
     #[serde(default)]
     fan: f64,
     #[serde(default, borrow)]
-    stripe: Vec<(f64, &'a str)>,
+    stripe: Vec<Stripe<'a>>,
     spiral: Option<Spiral>,
     #[serde(default, borrow)]
     fret: Vec<(f64, f64, &'a str)>,
     twin: Option<&'a str>,
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum Stripe<'a> {
+    Tiled(f64, &'a str),
+    /// The third word names a polished steel sheet.
+    Sheet(f64, &'a str, Sheet),
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Sheet {
+    Steel,
 }
 /// Coloured tiles that climb round the column: single tiles or wide bands.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -60,13 +74,15 @@ pub struct Seats {
     pub top: u32,
     /// Painted or tiled hoops: height above the platform, depth, colour.
     pub bands: Vec<(f64, f64, u32)>,
+    /// The bands are courses of tiles with joints.
+    pub band_tile: bool,
     /// Metal collars: height, depth, projection from the column.
     pub steel: Vec<[f64; 3]>,
     pub octagon: bool,
     /// Span of the slats spread over the column head, zero without them.
     pub fan: f64,
-    /// Upright tile strips on four sides, widest first: width, colour.
-    pub stripe: Vec<(f64, u32)>,
+    /// Upright tile strips on four sides, widest first: width, colour and finish.
+    pub stripe: Vec<(f64, u32, Mat)>,
     pub spiral: Option<Spiral>,
     /// Hoops with a raised meander, as `bands`.
     pub fret: Vec<(f64, f64, u32)>,
@@ -84,10 +100,18 @@ static KNOWN: LazyLock<Known> = LazyLock::new(|| {
             plinth: r.plinth.map_or(0x8f9194, hex),
             top: r.top.map_or(0x8f9194, hex),
             bands: r.bands.iter().map(|&(y, h, c)| (y, h, hex(c))).collect(),
+            band_tile: r.band_tile,
             steel: r.steel,
             octagon: r.octagon,
             fan: r.fan,
-            stripe: r.stripe.iter().map(|&(w, c)| (w, hex(c))).collect(),
+            stripe: r
+                .stripe
+                .iter()
+                .map(|&stripe| match stripe {
+                    Stripe::Tiled(w, c) => (w, hex(c), Mat::PAINT),
+                    Stripe::Sheet(w, c, Sheet::Steel) => (w, hex(c), Mat::STEEL),
+                })
+                .collect(),
             spiral: r.spiral,
             fret: r.fret.iter().map(|&(y, h, c)| (y, h, hex(c))).collect(),
             twin: r.twin.map(hex),
@@ -205,7 +229,7 @@ fn prism(top: f64) -> Arc<Geometry> {
             .bound(),
     )
 }
-static EIGHT: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(1.));
+pub static EIGHT: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(1.));
 static TAPER: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(0.62));
 
 pub const STONE: Mat = mat("stone-post");
@@ -241,7 +265,7 @@ pub fn seat_materials(kit: &Surfaces, seats: &Seats) {
         }
         Some(Spiral::Bands) => {
             kit.memo.peek(|| {
-                spiral_material(kit, "post-bands", 48, 20, true, |i, j| if (i + j * 2) % 12 < 6 { "#7d7973" } else { "#cbc8c1" });
+                spiral_material(kit, "post-bands", 48, 20, true, |i, j| if (i + j * 2) % 12 < 6 { "#6f6c68" } else { "#aaa59d" });
                 Installed::<3>
             });
         }
@@ -390,13 +414,13 @@ pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
         ("K3", "349") => 0x6a4632,
         ("K4", "415") => 0x9a7446,
         ("K4", "416") => 0x6a4634,
-        ("K4", "420") => 0xb98a50,
         ("K4", "421") => 0xc3c7c9,
         ("K4", "423") => 0x7a4f30,
         ("K4", "433") => 0x8a4f30,
         ("K4", "437" | "441") => 0xb98a55,
         ("K4", "438") => 0xb87f45,
         ("K4", "439") => 0xb9673a,
+        ("K4", "446") => 0xc0632c,
         ("K4", "447") => 0xb98a52,
         ("K4", "449") => 0x7c4430,
         ("K4", "453") => 0xb9552f,
@@ -425,6 +449,10 @@ enum Frame {
     Cubes,
     /// A long stone shelf along the wall.
     Ledge,
+    /// Timber top on one wooden box.
+    Box,
+    /// Granite slabs on a low settle that runs along the wall.
+    Steps,
 }
 /// The seat and its frame, by colour.
 fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
@@ -438,13 +466,16 @@ fn frame(station: (&str, &str)) -> Option<(Frame, u32, u32)> {
         ("K3", "343") => (Frame::Stone, 0x9c7448, 0xa9a8a0),
         ("K3", "344") => (Frame::Stone, 0x9a6e42, 0xc3c0b6),
         ("K4", "409") => (Frame::Stone, 0x7d4430, 0x8b857a),
-        ("K3", "341") => (Frame::Iron, 0x7c2f2a, 0x2b2426),
+        ("K3", "341") => (Frame::Iron, 0x33241f, 0x26211f),
         ("K3", "346") => (Frame::Iron, 0x33363a, 0x4d4335),
         ("K4", "410") => (Frame::Logs, 0xc0853f, 0xa8632c),
+        ("K4", "450") => (Frame::Box, 0x8a6248, 0xc7a988),
         ("K4", "422") => (Frame::Fold, 0xb0622f, 0xb0622f),
         ("K3", "347") => (Frame::Slats, 0x8f6240, 0x8f9395),
+        ("K4", "420") => (Frame::Steps, 0x3a3a3d, 0x232326),
         ("K4", "436") => (Frame::Ledge, 0xb3b3b0, 0x3a3b3d),
         ("K3", "352") => (Frame::Cubes, 0xb4b6b3, 0x7d807e),
+        ("K3", "350") => (Frame::Cubes, 0xc4bfb4, 0x8b867c),
         _ => return None,
     })
 }
@@ -498,6 +529,13 @@ fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64
                 b.box_(Mat::PAINT, d + q, x, f + 0.29, 0.3, 0.19, 0.18, frame);
             }
         }
+        Frame::Box => {
+            for q in [-0.15, 0., 0.15] {
+                b.box_(Mat::PAINT, d, x + q, f + 0.42, 0.135, 0.05, long, seat);
+            }
+            b.box_(Mat::PAINT, d, x, f + 0.2, 0.4, 0.39, 0.95, frame);
+            b.box_(Mat::PAINT, d, x, f + 0.025, 0.44, 0.05, 1., seat);
+        }
         Frame::Fold => {
             b.box_(Mat::PAINT, d, x, f + 0.43, 0.46, 0.045, long, seat);
             for q in [-0.94, 0.94] {
@@ -512,6 +550,13 @@ fn framed_seat(b: &Batch, (kind, seat, frame): (Frame, u32, u32), d: f64, x: f64
             b.box_(Mat::STEEL, d, x, f + 0.35, 0.1, 0.05, 1.8, frame);
             for q in [-0.62, 0.62] {
                 b.box_(Mat::STEEL, d + q, x, f + 0.17, 0.3, 0.34, 0.05, frame);
+            }
+        }
+        Frame::Steps => {
+            long = 4.4;
+            b.box_(Mat::STEEL, d, x + s * 0.24, f + 0.19, 0.42, 0.38, long, frame);
+            for q in [-1.44, 0., 1.44] {
+                b.box_(Mat::STEEL, d + q, x + s * 0.17, f + 0.41, 0.52, 0.06, 1.02, seat);
             }
         }
         Frame::Ledge => {

@@ -24,7 +24,7 @@ function section(dir){
 }
 
 test('Namwirye has separate entrances, a covered crossing and window signs in both directions',()=>{
-  const labels={exit:'exit',led:'led',platform:'platform',nameFor:far=>far?'other':'here'}
+  const labels={exit:'exit',led:'led',platform:'platform',pole:'here',farPole:'other'}
   for(const dir of [1,-1]){
     const {b,c,st,gap,aprons,boxes,faces,quads}=section(dir)
     const f=c.line.train.floor-.026
@@ -48,7 +48,7 @@ test('Namwirye has separate entrances, a covered crossing and window signs in bo
       for(const [,,x,,width,height,yaw] of boards){
         assert.equal(Math.sign(x-gap/2),key==='here'?st.side:-st.side)
         assert.ok(yaw*(x-gap/2)<0)
-        assert.ok(Math.abs(width/height-960/512)<.01)
+        assert.ok(Math.abs(width/height-400/704)<.01)
       }
     }
     for(const [key,d,x,y,w,h] of boxes){

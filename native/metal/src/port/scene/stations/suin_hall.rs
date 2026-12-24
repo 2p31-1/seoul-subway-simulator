@@ -4,11 +4,13 @@
 //! Footprints follow the OpenStreetMap ways named below, fitted around the
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
+use super::bridge_hall::{building_hall, deck_slab};
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
+use crate::scene::open_station::Apron;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
 
@@ -69,13 +71,24 @@ fn over(code: &str) -> Option<Over> {
 pub fn suin_hall(c: &Course, st: &Platform) -> bool {
     c.line.code == "Kd" && matches!(&*st.stop.code, "K249" | "K250" | "K266" | "K267" | "K259" | "K264")
 }
+/// Yamok has its hall in the building beside the tracks, and Yeonsu is too
+/// short for the shared plan.
+fn walked(code: &str) -> bool {
+    matches!(code, "K250" | "K267")
+}
 /// Height of the slab which carries the overhead line inside these halls.
 pub fn suin_slab(c: &Course, st: &Platform, d: f64) -> f64 {
-    if c.line.code == "Kd" && js::abs(d - st.d) < over(&st.stop.code).map_or(-1., |o| o.half) + 0.3 { 6.52 } else { 0. }
+    if c.line.code != "Kd" || js::abs(d - st.d) >= over(&st.stop.code).map_or(-1., |o| o.half) + 0.3 {
+        0.
+    } else if walked(&st.stop.code) {
+        6.44
+    } else {
+        6.52
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: f64, hi: f64) {
+pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, lo: f64, hi: f64, aprons: &[Apron]) {
     let code = &*st.stop.code;
     if code == "K259" {
         return darwol(b, st, labels, a, z, f, lo, hi);
@@ -93,9 +106,22 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
     let span = r - l;
     let d = st.d;
     let floor = 7.54;
-    b.box_(Mat::CEMENT, d, mid, 7.04, span, 1., 2. * half, 0x9d9b94);
+    let hall = walked(code).then(|| building_hall(&b.course, st, aprons, lo, hi, half));
+    if let Some(hall) = &hall {
+        deck_slab(b, st, hall, [-half, half], [l, r], 0x9d9b94);
+    } else {
+        b.box_(Mat::CEMENT, d, mid, 7.04, span, 1., 2. * half, 0x9d9b94);
+    }
     for u in js::upto(-half + 1.6, half, 4.4) {
-        b.box_(Mat::PAINT, d + u, mid, 6.43, span, 0.22, 0.34, 0x8d8f8c);
+        // The beams stop at the openings of the stairs.
+        let open = hall.as_ref().filter(|hall| d + u > hall.well[0] - 0.3 && d + u < hall.well[1] + 0.3);
+        let mut from = l;
+        for [p, q] in open.map_or(vec![], |hall| hall.holes()).into_iter().chain([[r, r]]) {
+            if p - from > 0.01 {
+                b.box_(Mat::PAINT, d + u, (from + p) / 2., 6.43, p - from, 0.22, 0.34, 0x8d8f8c);
+            }
+            from = q;
+        }
     }
     let sill = if code == "K267" { 10.2 } else { 8.65 };
     let head = if code == "K267" { 11.5 } else { 10.7 };

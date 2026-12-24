@@ -13,7 +13,7 @@ const BLUE: u32 = 0x2357a5;
 const GREEN: u32 = 0x2f7f73;
 const MULLION: u32 = 0xd9dfdd;
 // Glass band with upright bars.
-fn ribbon(s: &Site, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, color: u32) {
+fn ribbon(s: &impl Plan, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, color: u32) {
     s.box_(Mat::PAINT, u, v, (lo + hi) / 2., along, 0.1, hi - lo, color);
     let n = js::round(along / pitch);
     for i in js::range_to(0., n) {
@@ -141,10 +141,32 @@ pub fn yadang(s: &Site, labels: &Signs) {
     chute(s, -21., -33., front - 1., 6., 5.6, 0x79aea4, 0xdfe5e6);
     s.box_(Mat::BASE, -35., front - 1., 3.1, 4., 7.4, 0.4, WHITE);
     s.box_(Mat::PAINT, -35., front + 2.76, 3.1, 3.9, 0.08, 0.6, BLUE);
-    s.box_(Mat::PAINT, -20.5, -3., 7., 3.6, 3.6, 14.6, 0x3f8c8c);
-    for u in [-22.3, -18.7] {
-        for v in [-4.8, -1.2] {
-            s.box_(Mat::STEEL, u, v, 7., 0.14, 0.14, 14.6, MULLION);
+    // Towards the platform: panels, a band of glass, and a lift tower of teal
+    // glass in a blue grid beside the end block (#18935).
+    let back = -front;
+    joints(s, 6., back - 0.02, 46., 5.6, 12.2, 1.1);
+    joints(s, -19.5, back - 0.02, 7., 5.5, 10.9, 1.1);
+    for i in js::range(0., 16.) {
+        s.box_(Mat::BASE, -15.5 + i * 2.9, back - 0.015, 8.9, 0.035, 0.03, 6.6, 0xa9adad);
+    }
+    ribbon(s, 6., back - 0.05, 38., 8.2, 10.6, 1.6, GREEN);
+    for i in js::range_to(0., 24.) {
+        s.box_(Mat::STEEL, 6. + (i / 24. - 0.5) * 38., back - 0.13, 9.4, 0.08, 0.08, 2.4, MULLION);
+    }
+    let (tower, glass) = (-20.5, 0x2f9c94);
+    s.box_(Mat::PAINT, tower, back - 0.6, 7., 4.4, 3.4, 14.6, glass);
+    s.box_(Mat::BASE, tower, back - 0.6, 14.45, 4.7, 3.7, 0.3, 0xdde2e3);
+    for v in [back - 2.32, back + 1.12] {
+        for u in js::range_to(0., 4.) {
+            s.box_(Mat::STEEL, tower + (u / 4. - 0.5) * 4.4, v, 7., 0.09, 0.09, 14.6, 0x2f6f96);
+        }
+        for y in js::upto(1.2, 14.2, 1.3) {
+            s.box_(Mat::STEEL, tower, v, y, 4.4, 0.08, 0.08, 0x2f6f96);
+        }
+    }
+    for u in [tower - 2.22, tower + 2.22] {
+        for y in js::upto(1.2, 14.2, 1.3) {
+            s.box_(Mat::STEEL, u, back - 0.6, y, 0.08, 3.4, 0.08, 0x2f6f96);
         }
     }
     for u in [-3., 0., 3.] {
@@ -241,7 +263,10 @@ pub fn geumneung(s: &Site, labels: &Signs) {
     s.sign(labels.exterior, 4., front + 0.7, 13.2, 12.6, 2.52);
 }
 /// Haengsin: stone blocks round a glazed corner drum, two signs on the roof.
-pub fn haengsin(s: &Site, labels: &Signs) {
+pub fn haengsin(site: &Site, labels: &Signs) {
+    // Written as seen from the square (#19026, #38550), with u to the right.
+    // The tracks towards Jipyeong run to the left there.
+    let s = &Turned(site);
     let front = 8.;
     let stone = 0xd8cdbd;
     s.box_(Mat::BASE, 4., 0., 6.6, 34., 2. * front, 14.6, stone);
@@ -280,7 +305,22 @@ pub fn haengsin(s: &Site, labels: &Signs) {
     s.box_(Mat::PAINT, -20., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
     for [u, v] in [[-9., front - 1.], [9., front - 1.]] {
         s.box_(Mat::PAINT, u, v, 15.7, 6.8, 0.5, 2.4, 0x2f6cb8);
-        s.sign(labels.exterior, u, v + 0.27, 15.7, 12.2, 2.44);
+        site.sign(labels.exterior, -u, v + 0.27, 15.7, 12.2, 2.44);
+    }
+}
+/// The mirror image, its faces still turned outwards.
+struct Turned<'a>(&'a Site<'a>);
+#[allow(clippy::too_many_arguments)]
+impl Plan for Turned<'_> {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
+        self.0.box_(key, -u, v, y, along, deep, high, color);
+    }
+    fn quad(&self, color: u32, p: &[Spot]) {
+        let p: Vec<_> = p.iter().rev().map(|&[u, v, y]| [-u, v, y]).collect();
+        self.0.quad(color, &p);
+    }
+    fn rod(&self, [u, v, y]: Spot, [w, x, z]: Spot, r: f64, color: u32) {
+        self.0.rod([-u, v, y], [-w, x, z], r, color);
     }
 }
 /// Geumchon: a white louvred hood against the viaduct over a wavy canopy.
