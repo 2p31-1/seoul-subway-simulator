@@ -139,7 +139,7 @@ fn board(d: f64, kind: MarkerKind) -> WaysideSite {
 }
 
 /// `Number(text)` for station codes and platform numbers.
-pub(super) fn number(text: &str) -> f64 {
+pub(crate) fn number(text: &str) -> f64 {
     let text = text.trim();
     if text.is_empty() {
         return 0.;

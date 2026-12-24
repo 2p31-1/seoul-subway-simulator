@@ -600,6 +600,7 @@ mod tests {
                             closed: false,
                             departure_time: None,
                             estimates: &estimates,
+                            signals: None,
                         });
                         colours.push(Value::F32(lamps.instances.iter().flat_map(|i| i.color).collect()));
                     }
@@ -637,6 +638,7 @@ mod tests {
             service.opposing = input["opposing"].list().iter().map(calls).collect();
             service.signal_trains = input["signal"].some().map(|l| {
                 let train = |t: &Value| SignalTrain {
+                    number: String::new(),
                     calls: calls(&t["calls"]),
                     reverse: t["reverse"].bool(),
                     express: t["express"].bool(),

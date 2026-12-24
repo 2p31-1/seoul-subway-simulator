@@ -813,6 +813,7 @@ impl RailWorld {
             speed: sim.speed,
             doors: sim.doors,
             weather: prefs.weather,
+            fall: prefs.fall,
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
@@ -823,7 +824,7 @@ impl RailWorld {
 
         // After a derailment the other trains stand still.
         if sim.derailment.is_none() {
-            self.others.update(&self.kit, sink, &sim.state());
+            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref());
         }
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));

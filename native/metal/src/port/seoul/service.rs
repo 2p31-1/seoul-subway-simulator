@@ -62,6 +62,7 @@ pub struct Booking {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignalTrain {
+    pub number: String,
     pub calls: Vec<Call>,
     pub reverse: bool,
     pub express: bool,
@@ -250,6 +251,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
             }
             // A Gyeongwon rapid uses the outer local pair west of Guro.
             signal_trains.push(SignalTrain {
+                number: other.number.clone(),
                 calls: result,
                 reverse,
                 express: other.type_ != "일반" && other.type_ != "경원 급행",

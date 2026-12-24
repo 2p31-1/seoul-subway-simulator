@@ -10,11 +10,14 @@ mod flying;
 mod guide;
 mod junctions;
 mod keys;
+mod radio;
 mod reverser;
 mod route;
 mod saved;
+mod signals;
 mod timetable;
 mod walking;
+mod wet;
 mod wreck;
 
 use seoul_port::course::Course;

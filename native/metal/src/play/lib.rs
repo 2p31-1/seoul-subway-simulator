@@ -454,9 +454,11 @@ impl Session {
         // The sound heeds no other keys.
         let sound = code == "KeyM";
         let (control, command) = (control && !sound, other && (system || !sound));
-        // These two only have a meaning after a derailment.
+        // These two only have a meaning after a derailment, and Enter also
+        // while the control room waits for an answer.
         let fallen = self.game().is_some_and(|g| g.sim.derailment.is_some());
-        let key = Key::parse(code).filter(|key| fallen || !matches!(key, Key::Enter | Key::Backspace));
+        let called = self.game().is_some_and(|g| g.sim.radio.as_ref().is_some_and(|r| r.open().is_some()));
+        let key = Key::parse(code).filter(|key| fallen || called && *key == Key::Enter || !matches!(key, Key::Enter | Key::Backspace));
         key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, control, command }, down))
     }
     /// The window is hidden.
