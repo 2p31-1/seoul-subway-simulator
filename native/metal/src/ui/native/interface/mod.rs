@@ -534,12 +534,10 @@ impl Interface {
             sheet.show(names, typed);
         }
     }
-    /// Names of the operators have changed.
-    pub fn operators(&mut self, name: impl Fn(&str) -> Option<String>) {
+    /// Names of the operators have changed, and with them those of some lines.
+    pub fn operators(&mut self, names: impl Fn(&str) -> [String; 2]) {
         for route in &mut self.catalog.routes {
-            if let Some(name) = name(&route.code) {
-                route.operator = name;
-            }
+            [route.name, route.operator] = names(&route.code);
         }
     }
     pub fn help(&mut self) {

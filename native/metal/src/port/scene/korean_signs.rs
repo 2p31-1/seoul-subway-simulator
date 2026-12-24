@@ -1956,7 +1956,10 @@ impl KoreanSigns {
                 self.label(p, &stop.name, x, 98., 58., 210., WHITE, 700);
                 self.label(p, english(stop), x, 166., 26., 210., WHITE, 500);
             }
-            self.badge(p, 1040., 128., 72., "골드", WHITE, INK);
+            let name = operators::ko(Operator::Gimpo);
+            // The badge has the part of the name by which the line is called.
+            let short: String = if name.contains("골드") { "골드".into() } else { name.chars().take(2).collect() };
+            self.badge(p, 1040., 128., 72., &short, WHITE, INK);
             self.horizontal(p, 1190., 128., 1., 110., WHITE);
             return;
         }

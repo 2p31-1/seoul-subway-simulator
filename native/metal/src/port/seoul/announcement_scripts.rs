@@ -690,11 +690,15 @@ fn farewell(line: char) -> (Cow<'static, str>, Cow<'static, str>) {
             " When you get off, please check again if there is anything left behind in the car. Thank you.",
         ),
         'a' | 'b' => (" 내리실 때에는 차 안에 물건을 두고 내리지 않도록 다시 한번 살펴보시기 바랍니다. 오늘도 {name} 이용해 주셔서 감사합니다. 안녕히 가십시오.", " Thank you."),
-        'm' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 김포골드라인을 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.", " Thank you."),
+        'm' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 {name} 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.", " Thank you."),
         'o' => (" 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 GTX-A를 이용해주셔서 고맙습니다. 안녕히 가십시오.", with!(" Thank you.")),
         _ => (" 내리실 때 소지품을 확인해 주십시오. 고맙습니다.", " Please check your belongings. Thank you."),
     };
-    let who = if line == '9' { Operator::Nine } else { Operator::Incheon };
+    let who = match line {
+        '9' => Operator::Nine,
+        'm' => Operator::Gimpo,
+        _ => Operator::Incheon,
+    };
     (ko.replace("{name}", &with_object(operators::ko(who))).into(), en.replace("{name}", operators::en(Operator::Nine)).into())
 }
 

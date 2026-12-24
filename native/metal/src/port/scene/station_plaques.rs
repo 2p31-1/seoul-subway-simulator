@@ -12,6 +12,7 @@ use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, O
 use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
+use crate::operators::{self, Operator};
 
 pub type Paint = Box<dyn Fn(&Pen, f64, Option<&Stop>, Option<&Stop>) + Send + Sync>;
 pub struct Panel {
@@ -1864,6 +1865,7 @@ pub fn column_plaque(line: &Line, st: &Platform) -> Option<Panel> {
 // Fixed concourse diagram. The two services and connections follow the
 // public AREX chart, https://www.airportrailroad.com/train/normal/introduce.
 // The orange line is passenger information, independent of player services.
+/// A name which a preset may change is empty here: only the Gimpo line has one.
 fn airport_links(code: &str) -> Option<&'static [(&'static str, Ink)]> {
     Some(match code {
         "A01" => const { &[("1호선", hex(0x164592)), ("4호선", hex(0x2ca7cb)), ("GTX-A", hex(0x892c66)), ("경의선", hex(0x6cbba8))] },
@@ -1873,7 +1875,7 @@ fn airport_links(code: &str) -> Option<&'static [(&'static str, Ink)]> {
         "A042" => const { &[("9호선", hex(0xb69c58))] },
         "A05" => {
             const {
-                &[("5호선", hex(0x8260a4)), ("9호선", hex(0xb69c58)), ("김포골드라인", hex(0xaa921d)), ("서해선", hex(0x89af43))]
+                &[("5호선", hex(0x8260a4)), ("9호선", hex(0xb69c58)), ("", hex(0xaa921d)), ("서해선", hex(0x89af43))]
             }
         }
         "A06" => const { &[("인천1호선", hex(0x73a8ca))] },
@@ -1950,6 +1952,7 @@ pub fn airport_diagram(p: &Pen, stops: &[Stop], current: &str) {
             let j = j as f64;
             let y = 341. + j * 39.;
             pill(p, x - 51., y - 9., 18., 18., 9., col);
+            let label = if label.is_empty() { operators::ko(Operator::Gimpo) } else { label };
             text(p, label, x + 22., y, 19., 96., INK, 500, false);
         }
     }
