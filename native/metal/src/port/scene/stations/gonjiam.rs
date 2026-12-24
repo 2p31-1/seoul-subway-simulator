@@ -111,6 +111,10 @@ pub fn gonjiam_walls(b: &Batch, st: &Platform, name: Mat) {
             }
             fin(b, &p, end, e, &x);
             // Blue letters on the upper half, leaning out with the face (19773).
+            // Only the end towards Chowol has them: the other fin is bare (19312, 46490).
+            if e > 0. {
+                continue;
+            }
             let lean = js::atan(5. / (CROWN - STREET));
             b.face(name, d(end - e * 3.), x(2.2 + 5. * 0.7 + 0.1), STREET + (CROWN - STREET) * 0.7, 14., 2.8, s * HALF, 0xffffff, lean);
         }

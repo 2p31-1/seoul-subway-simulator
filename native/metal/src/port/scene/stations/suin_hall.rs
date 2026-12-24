@@ -198,6 +198,8 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         if width < 4. {
             continue;
         }
+        // Someone facing the front has d growing to the right when s is 1, so an
+        // offset of s * u stays at the same place in both directions.
         let main = s == plan.front * dir;
         let foot = rail_foot(&b.course, d, x, -6., 2., 2. * half);
         let room = js::max(1., width - 4.2);
@@ -218,8 +220,8 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         gate_board(b, labels.entrance, d, x + s * 0.2, 6.72, 7.4, s);
         match code {
             "K250" => {
-                letters(b, labels.exterior, d - dir * s * 6., x + s * 0.2, 11.4, 1.15, s);
-                escalators(b, labels.entrance, d + dir * s * (half - 5.), x, s);
+                letters(b, labels.exterior, d - s * 6., x + s * 0.2, 11.4, 1.15, s);
+                escalators(b, labels.entrance, d + s * (half - 5.), x, s);
                 pave(b, d - half - 3., d + half + 3., x, x + s * 12., &BRICK);
             }
             "K266" => {
@@ -233,22 +235,22 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
                     b.box_(Mat::STEEL, d, at, y - 1.35 + k * 0.34, 0.05, 0.04, 8.4, 0x9ea3a4);
                 }
                 letters(b, labels.exterior, d, at + s * 0.06, y, 1.35, s);
-                flags(b, d + dir * s * 7., x + s * 6.);
+                flags(b, d + s * 7., x + s * 6.);
                 pave(b, d - half - 4., d + half + 4., x, x + s * 20., &BRICK);
             }
             _ => {
-                letters(b, labels.exterior, d + dir * s * half * 0.42, x + s * 0.2, 13.9, 2.1, s);
+                letters(b, labels.exterior, d + s * half * 0.42, x + s * 0.2, 13.9, 2.1, s);
                 // A few pink panels break up the white cladding.
                 for (u, y, l) in [(-0.72, 14.6, 1.9), (-0.3, 9.4, 2.1), (-0.05, 8.3, 1.7), (0.1, 14.9, 1.8), (0.72, 9.2, 2.)] {
-                    b.box_(Mat::PAINT, d + dir * s * u * half, x + s * 0.156, y, 0.012, 1., l, 0xcfa3b4);
+                    b.box_(Mat::PAINT, d + s * u * half, x + s * 0.156, y, 0.012, 1., l, 0xcfa3b4);
                 }
-                flags(b, d - dir * s * 4., x + s * 7.);
-                pylon(b, labels.pylon, d + dir * s * (half + 3.), x + s * 15., 8.2);
+                flags(b, d - s * 4., x + s * 7.);
+                pylon(b, labels.pylon, d + s * (half + 3.), x + s * 15., 8.2);
                 pave(b, d - half - 4., d + half + 4., x - s * 3., x + s * 22., &SLAB);
             }
         }
         if code == "K267" || code == "K266" {
-            tower(b, d - dir * s * (half - 3.), x + s * (if code == "K267" { 2.1 } else { -1.9 }), foot, top, code == "K267");
+            tower(b, d - s * (half - 3.), x + s * (if code == "K267" { 2.1 } else { -1.9 }), foot, top, code == "K267");
         }
     }
 }
@@ -630,9 +632,11 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
             b.box_(Mat::BASE, d - 24. + i * 8., x - s * 0.6, (foot - 3.) / 2., 1.3, -3. - foot, 1.4, wall);
         }
         b.box_(Mat::PAINT, d, x + s * 0.9, -2.75, 1.9, 0.5, 31., 0xd9ab3b);
+        // Both fronts carry the name at the Hogupo end: on the left at exit 2 and
+        // on the right at exit 1 (25257 and 25258).
         let dir = b.course.dir;
-        gate_board(b, labels.entrance, d - dir * s * 5., x + s * 1.92, -2.72, 7.2, s);
-        letters(b, labels.exterior, d - dir * s * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
+        gate_board(b, labels.entrance, d - dir * 5., x + s * 1.92, -2.72, 7.2, s);
+        letters(b, labels.exterior, d - dir * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
         pave(b, d - half, d + half, x - s * 2.4, x + s * 18., &BRICK);
     }
 }

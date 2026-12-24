@@ -668,12 +668,12 @@ fn entrance(b: &Batch, st: &Platform, kind: Kind, labels: &Signs, x: f64, s: f64
         pave(b, d - 25., d + 25., x + s * 0.1, x + s * depth, paving);
     }
     if kind == Vault {
-        pylon(b, labels.pylon, d + dir * s * 7.5, x + s * 9., 8.2);
-        covered_walk(b, d - dir * s * 3.6, x + s * 3., x + s * 22., brown);
+        pylon(b, labels.pylon, d + s * 7.5, x + s * 9., 8.2);
+        covered_walk(b, d - s * 3.6, x + s * 3., x + s * 22., brown);
     }
     // Hogupo. The lift tower rises well above the ridge beside the entrance.
     if kind == Gable && s == dir {
-        lift_tower(b, d + dir * s * 16., x + s * 2.3, labels, s);
+        lift_tower(b, d + s * 16., x + s * 2.3, labels, s);
     }
 }
 
