@@ -278,7 +278,8 @@ pub fn beyond(c: &Course, name: &str, row: &Beyond, width: f64) -> Option<Slab> 
     out.sort_by(|a, b| a[0].total_cmp(&b[0]));
     Some(Slab(out))
 }
-/// 옆 노선이 자기 연선을 통째로 그리는 구간. 앞은 `c`의 거리, 뒤는 그 노선의 거리다.
+/// 옆 노선이 자기 연선을 통째로 그리는 구간. 앞은 `c`의 거리, 뒤는 그 노선의 거리다. 마주
+/// 달리는 노선이면 뒤의 거리는 줄어든다.
 pub struct Along {
     pub course: Arc<Course>,
     pub spans: Vec<[[f64; 2]; 2]>,
@@ -312,27 +313,33 @@ pub fn along(c: &Course) -> &[Along] {
             let g = q.frame(d);
             let x = ((g.z - f.z) * f.dx - (g.x - f.x) * f.dz) * p.layout_sign(u);
             let own = [0., gap_at(p, u)];
-            let theirs = [x, x + gap_at(q, d)];
+            let same = f.dx * g.dx + f.dz * g.dz;
+            // 하행끼리 마주 달리는 노선(왕십리의 수인분당선)은 상행이 반대쪽에 있다.
+            let theirs = [x, x + gap_at(q, d) * same.signum()];
             let clear = own.iter().all(|a| theirs.iter().all(|b| js::abs(a - b) > CLEAR));
-            let along = f.dx * g.dx + f.dz * g.dz > ALONG && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
+            let along = js::abs(same) > ALONG && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
             let ground = !p.tunnel(u) && !q.tunnel(d);
-            (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some(d)
+            (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some((d, same.signum()))
         };
         let mut out: Vec<[[f64; 2]; 2]> = vec![];
-        let mut open: Option<[f64; 4]> = None;
+        let mut open: Option<[f64; 5]> = None;
         for u in js::upto(0., p.length, PITCH) {
             open = match (open, other(u)) {
-                (Some([a, _, from, to]), Some(d)) if d > to => Some([a, u, from, d]),
+                (Some([a, _, from, to, way]), Some((d, same))) if same == way && (d - to) * way > 0. => Some([a, u, from, d, way]),
                 (last, next) => {
-                    out.extend(last.map(|[a, z, from, to]| [[a, z], [from, to]]));
-                    next.map(|d| [u, u, d, d])
+                    out.extend(last.map(|[a, z, from, to, _]| [[a, z], [from, to]]));
+                    next.map(|(d, same)| [u, u, d, d, same])
                 }
             };
         }
-        out.extend(open.map(|[a, z, from, to]| [[a, z], [from, to]]));
+        out.extend(open.map(|[a, z, from, to, _]| [[a, z], [from, to]]));
         out.retain(|s| s[0][1] - s[0][0] > 3. * PITCH);
         if turned {
             out.iter_mut().for_each(|s| s.reverse());
+            // 앞의 구간은 언제나 거리가 느는 차례로 둔다.
+            for s in out.iter_mut().filter(|s| s[0][0] > s[0][1]) {
+                s.iter_mut().for_each(|ends| ends.reverse());
+            }
         }
         out
     };
@@ -354,9 +361,10 @@ pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> 
                 }
                 let f = c.frame(u);
                 let guess = theirs[0] + (u - own[0]) / (own[1] - own[0]) * (theirs[1] - theirs[0]);
-                js::max(theirs[0], js::min(theirs[1], settle(&row.course, guess, f.x, f.z)))
+                settle(&row.course, guess, f.x, f.z).clamp(js::min(theirs[0], theirs[1]), js::max(theirs[0], theirs[1]))
             };
-            out.push((row.course.clone(), [there(from), there(to)]));
+            let ends = [there(from), there(to)];
+            out.push((row.course.clone(), if ends[0] > ends[1] { [ends[1], ends[0]] } else { ends }));
         }
     }
     out

@@ -385,7 +385,8 @@ impl Heights {
             let portals = portals(o);
             let platform = |d: f64| o.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
             let walled = |d: f64| d > 0. && d < o.length && cut_rise(o, d) > 0.8 && !platform(d) && walled_cut(o, d).is_none();
-            for [_, [from, to]] in &row.spans {
+            for &[_, [u, v]] in &row.spans {
+                let (from, to) = (js::min(u, v), js::max(u, v));
                 // The ends of a span lie at a tunnel mouth as often as not.
                 for d in upto(from - 48., to + 48., 24.) {
                     if o.tunnel(d) {
