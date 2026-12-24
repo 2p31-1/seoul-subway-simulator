@@ -41,6 +41,7 @@ pub mod metro_kit;
 pub mod migeum_wall;
 pub mod nine_ceiling;
 pub mod nine_desk;
+pub mod nine_late;
 pub mod nine_exits;
 pub mod nine_machines;
 pub mod osan_centre;

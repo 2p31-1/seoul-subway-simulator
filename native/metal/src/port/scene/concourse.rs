@@ -18,6 +18,7 @@ use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, cro
 use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
+use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
@@ -31,7 +32,7 @@ use crate::course::{Course, Platform};
 use crate::geom::{Color, Shade, Vector3, color, rgb};
 use crate::js::{self, PI};
 use crate::lines::smoothstep;
-use crate::material::{Mat, Material, Surfaces, mat};
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::model::Model;
 use crate::seoul::lanes::Lane as Beside;
 use serde::Deserialize;
@@ -2186,7 +2187,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     {
         rail_halls::rail_tickets(b, hall, own, gate + 2.55, gate + 2.55 + count * 0.94);
     }
-    for i in js::range(0., count) {
+    // Seoul Metro runs Line 9 from Eonju on, with machines and offices of its own.
+    let metro = nine && number > 925. && !WEB_LOOK;
+    if metro {
+        nine_late::tickets(b, left, y, gate + 2.55, fits);
+        if fits(gate - 1.9, 0.4) && bare(gate - 1.9, 0.4, 0) {
+            nine_late::adjuster(b, gate - 1.9, left, y);
+        }
+    }
+    for i in js::range(0., if metro { 0. } else { count }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {
             continue;
@@ -2225,7 +2234,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let up = y + hall.climb() * RISER;
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
-    if nine && number < 927. && !nine_clear(id) {
+    if metro {
+        nine_late::office(b, id, right, y, top, gate);
+    } else if nine && number < 927. && !nine_clear(id) {
         nine_desk(b, right, y, gate);
     }
     if nine {
@@ -2242,7 +2253,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for o in [-0.45, 0.45] {
         b.box_(Mat::PAINT, door + o, right - 0.065, y + 1.05, 0.05, 2.08, 0.86, shades.door.unwrap_or(0x6d777c));
     }
-    b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
+    // The office beside the gates carries the name there.
+    if !metro {
+        b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
+    }
     b.box_(Mat::PAINT, door - 1.9, right - 0.09, y + 0.75, 0.18, 1.3, 0.72, 0xc9cccb);
     b.box_(Mat::RED, door - 1.9, right - 0.19, y + 1.52, 0.05, 0.11, 0.11, 0xffffff);
     for d in [if paint.garden.is_some() { gate + 15.2 } else { gate + 7.6 }, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1) && bare(d, 0.1, 0)) {
