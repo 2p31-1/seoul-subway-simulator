@@ -6,7 +6,6 @@ use crate::scene::buffer_stop::buffer_site;
 use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
-use crate::scene::passages::Arrival;
 use crate::scene::person::{Controls, Terrain};
 use super::stroll::Plan;
 use crate::scene::wreck_view::WreckEye;
@@ -379,16 +378,15 @@ impl View {
         let (s, c) = (js::sin(yaw), js::cos(yaw));
         [right * c - forward * s, -right * s - forward * c]
     }
-    /// Step out onto a platform, still looking the same way.
-    pub fn alight(&mut self, mut to: Arrival) {
+    /// Step out onto a platform at the first of `spots` that is free, still
+    /// looking the same way.
+    pub fn alight(&mut self, spots: Vec<Vector3>, d: f64) {
         let v = self.eye.direction();
         let pitch = js::asin(clamp(v.y, -1., 1.));
-        to.yaw = js::atan2(-v.x, -v.z);
         self.release_mouse();
         self.centre();
         (self.mode, self.desk, self.sitting, self.spot) = (Mode::Free, false, false, None);
-        self.flight.arrive(to);
-        self.flight.person.pitch = pitch;
+        self.flight.step_out(spots, d, js::atan2(-v.x, -v.z), pitch);
     }
     /// Step into a car from a platform. `Self::put` says where.
     pub fn board(&mut self, car: usize) {

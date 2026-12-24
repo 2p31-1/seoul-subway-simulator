@@ -25,7 +25,7 @@ pub mod trains;
 pub mod view;
 pub mod work;
 
-use self::boarding::{ABOARD, ASHORE, CROSSING, Doorway, LANDING};
+use self::boarding::{ABOARD, CROSSING, Doorway};
 use self::build::Builder;
 use self::disaster::{Beside, Disaster, heard};
 use self::footing::Footing;
@@ -48,7 +48,7 @@ use super::far_bridges::FarBridges;
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
 use super::flight::Stand;
-use super::passages::{Arrival, Passages};
+use super::passages::Passages;
 use super::person::{Controls, Terrain};
 use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
@@ -421,14 +421,14 @@ impl RailWorld {
             return false;
         }
         let (c, d) = (&*self.course, self.view.eye_distance);
-        // Up to whatever stands near the edge, such as the wall of the stairs.
         let edge = c.nearest(d).edge;
-        let [start, p] = [LANDING, ASHORE].map(|far| {
-            let p = c.place(d, side * (edge + far), body.floor);
+        let spot = |[far, along]: [f64; 2]| {
+            let p = c.place(d + along, side * (edge + far), body.floor);
             v3(p.x, p.y, p.z)
-        });
+        };
+        let spots = boarding::spots().map(spot).collect();
         self.crossing = Some((self.view.eye.position, None));
-        self.view.alight(Arrival { feet: p, yaw: 0., d, way: Some(vec![start, p]) });
+        self.view.alight(spots, d);
         self.stream.refresh();
         self.player.set_car(&self.kit, sink, self.view.listener_car());
         true

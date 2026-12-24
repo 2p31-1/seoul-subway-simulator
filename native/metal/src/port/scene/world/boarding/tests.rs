@@ -35,6 +35,14 @@ fn the_platform_leads_in_only_at_a_door() {
     assert_eq!(RIGHT.enter([-2.3, 7.], [1., 0.]), None);
 }
 
+#[test]
+fn the_first_place_to_stand_is_straight_ahead() {
+    let all: Vec<_> = spots().collect();
+    assert_eq!(all[0], [1.2, 0.]);
+    assert!(all.windows(2).all(|p| p[0][1].abs() <= p[1][1].abs()));
+    assert!(all.iter().all(|p| p[1].abs() < 2.5));
+}
+
 /// Off by every other door of three cars and straight back in by it. Returns
 /// what went wrong.
 fn visit(route: &str, station: &str, dir: f64) -> Vec<String> {
@@ -89,7 +97,7 @@ fn visit(route: &str, station: &str, dir: f64) -> Vec<String> {
             at.sub(coach.position).apply_quaternion(*coach.rotation.clone().invert());
             let gap = at.x * side - half;
             eprintln!("{name}: {gap:.2} m from the car, {:.2} m along, floor {:+.2}", at.z - z, at.y - world.player.body.floor);
-            if !(0.5..3.5).contains(&gap) || (at.z - z).abs() > 3. || (at.y - world.player.body.floor).abs() > 0.4 {
+            if !(0.35..3.5).contains(&gap) || (at.z - z).abs() > 3. || (at.y - world.player.body.floor).abs() > 0.4 {
                 bad.push(format!("{name}: stands at {at:?}"));
             }
             // Back to the door.

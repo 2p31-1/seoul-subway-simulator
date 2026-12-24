@@ -10,14 +10,19 @@ const OUTSIDE: f64 = 1.05;
 const ROOM: f64 = 0.5;
 /// How straight at the door the way must lead, as the cosine of the angle.
 const STRAIGHT: f64 = 0.7;
-/// Where to stand afterwards: from the edge of the platform, and from the
-/// side of the car.
-pub const ASHORE: f64 = 1.2;
-/// The nearest to the edge.
-pub const LANDING: f64 = 0.4;
+/// Where to stand afterwards: from the edge of the platform, nearer if
+/// something is in the way, and from the side of the car.
+const ASHORE: [f64; 4] = [1.2, 0.9, 0.65, 0.4];
 pub const ABOARD: f64 = 0.62;
 /// Seconds the eye takes from one floor to the other.
 pub const CROSSING: f64 = 0.9;
+
+/// Where to stand on the platform, from its edge and along the track from the
+/// door. Straight ahead if possible, otherwise beside it.
+pub fn spots() -> impl Iterator<Item = [f64; 2]> {
+    let along = (0..=7).flat_map(|i| [f64::from(i) * 0.35, f64::from(i) * -0.35]).skip(1);
+    along.flat_map(|z| ASHORE.map(|x| [x, z]))
+}
 
 /// The doors that are open now.
 #[derive(Clone, Copy, Debug)]

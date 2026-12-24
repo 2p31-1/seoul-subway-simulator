@@ -36,6 +36,9 @@ pub enum FlightKey {
 }
 const NORMAL_RADIUS: f64 = 78.;
 
+/// How much higher or lower than the floor of the train a platform may be.
+const LEVEL: f64 = 0.3;
+
 /// Positions use the same east / south metre grid as Course.frame.
 /// The free camera keeps its own track coordinate for streaming, even when
 /// the train leaves the station. All speeds are per wall-clock second.
@@ -50,6 +53,8 @@ pub struct Flight {
     /// Look for a free place to stand as soon as the surroundings are there.
     unsettled: bool,
     way: Option<Vec<Vector3>>,
+    /// Where to stand on the platform by an open door, the best place first.
+    spots: Vec<Vector3>,
     height: f64,
     radius: f64,
     /// `stand` has put the eye where the land would not let it be.
@@ -78,6 +83,7 @@ impl Default for Flight {
             yaw: 0.,
             unsettled: false,
             way: None,
+            spots: vec![],
             height: 54.,
             radius: NORMAL_RADIUS,
             fixed: false,
@@ -105,6 +111,7 @@ impl Flight {
         self.distance = d;
         self.unsettled = false;
         self.way = None;
+        self.spots.clear();
         if mode == FlightMode::Drone {
             if Self::mall(course, d) {
                 // Start south of the I'Park Mall deck, looking past the apron.
@@ -157,6 +164,14 @@ impl Flight {
         self.put(to.yaw, -0.1, false);
         self.unsettled = true;
         self.way = to.way;
+        self.spots.clear();
+    }
+    /// Come out of a train, looking along `yaw` and `pitch`. `d` is the place
+    /// along the track.
+    pub fn step_out(&mut self, spots: Vec<Vector3>, d: f64, yaw: f64, pitch: f64) {
+        self.arrive(Arrival { feet: spots[0], yaw, d, way: None });
+        self.person.pitch = pitch;
+        self.spots = spots;
     }
     /// Columns and benches differ from station to station. Take the nearest
     /// gap.
@@ -164,7 +179,19 @@ impl Flight {
         let Vector3 { x, y, z } = self.position;
         let feet = y - EYES;
         let way = self.way.take();
+        let spots = std::mem::take(&mut self.spots);
         let person = &mut self.person;
+        // Beside an open door may be the well of a stair, a bench or a wall.
+        // Only the platform itself will do, if need be a narrow place on it.
+        for room in [Some(0.45), None] {
+            for p in &spots {
+                if let Some(floor) = person.footing(land, p.x, p.y, p.z, LEVEL, room).filter(|floor| floor - p.y < LEVEL) {
+                    person.eye.set(p.x, floor + EYES, p.z);
+                    person.feet = floor;
+                    return;
+                }
+            }
+        }
         // The wide room keeps out of hollow columns, too.
         let mut to = |x: f64, y: f64, z: f64, room: Option<f64>| {
             let floor = person.footing(land, x, y, z, 1.6, room);
