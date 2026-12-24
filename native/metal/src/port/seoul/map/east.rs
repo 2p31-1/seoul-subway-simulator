@@ -241,6 +241,20 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
         _ => None,
     }
 }
+/// 대곡, 행신, 강매 사이의 안쪽 두 선로는 분기기로 끝나지 않고 이웃 역까지 이어진다. 줄기의
+/// 장면이 역에서 먼 곳까지 그려야 하는 자리인가. 상행은 기준 선형이 답한다.
+pub fn inner_roads(c: &Course, d: f64) -> bool {
+    c.line.code == "Kc" && c.track.lane.is_none() && inner_pair(c, d).is_some_and(|k| k.iter().any(|&k| column(c, d, k).is_some_and(|x| x > 0.02)))
+}
+/// 그 구간이 시작하고 끝날 수 있는 자리. 가까운 역이 바뀌는 곳과 강매의 남쪽이다.
+pub fn inner_ends(c: &Course) -> Vec<f64> {
+    if c.line.code != "Kc" || c.track.lane.is_some() {
+        return vec![];
+    }
+    let half = |p: &[Platform]| (inner_pair(c, p[0].d).is_some() || inner_pair(c, p[1].d).is_some()).then(|| (p[0].d + p[1].d) / 2.);
+    let south = c.stations.iter().find(|s| s.stop.name == "강매").map(|s| s.d + 187.);
+    c.stations.windows(2).filter_map(half).chain(south).collect()
+}
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
@@ -327,8 +341,9 @@ fn over_seoul_roads(gangmae: f64, profile: &mut Vec<[f64; 3]>) {
 const SANGBONG: &[(f64, f64)] =
     &[(-446., 30.23), (-406., 30.33), (-366., 30.66), (-326., 31.06), (-286., 31.45), (-246., 31.84), (-206., 32.23), (-166., 32.49)];
 /// 서해선은 능곡 남쪽 약 830 m에서 굴에 들어가 약 950 m에서 경의선 밑을 지난다(OSM
-/// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 기울기는 31‰ 아래. 추정.
-const NEUNGGOK: &[(f64, f64)] = &[(450., 17.2), (560., 15.9), (720., 11.2), (850., 7.2), (960., 4.), (1229., 3.)];
+/// layer -4). 경의선 레일보다 약 10 m 낮게 두었다. 내려가기 전에는 나란한 경의선과 같은
+/// 높이다. 기울기는 31‰ 아래. 추정.
+const NEUNGGOK: &[(f64, f64)] = &[(300., 13.7), (560., 13.8), (720., 11.2), (850., 7.2), (960., 4.), (1229., 3.)];
 /// 역에서 하행 쪽으로 잰 점들로 그 구간의 높이를 바꾼다.
 fn level(stop: f64, dir: f64, points: &[(f64, f64)], profile: &mut Vec<[f64; 3]>) {
     let [a, z] = [points[0].0, points[points.len() - 1].0];

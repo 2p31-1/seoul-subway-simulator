@@ -361,6 +361,14 @@ pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
     });
     roads(c, &st.stop.code).iter().filter_map(part).chain(lines).collect()
 }
+/// Whether something at `x` and `y` stands between or close to the rails of a
+/// neighbouring track.
+pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
+    neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| {
+        let up = if let Kind::Line(i) = r.kind { other_lines::rise(c, i, d) } else { 0. };
+        js::abs(r.axis(c, d) - x) < 1.95 && y > up - 1.5 && y < up + 4.
+    })
+}
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).find(|r| js::abs(r - x) < 1.98)
@@ -371,8 +379,11 @@ pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
 }
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
-    let roads = neighbour_roads(c, a, z);
-    let mains = open_roads(c, (a + z) / 2.).is_some();
+    let mut roads = neighbour_roads(c, a, z);
+    // Not the roads in a bore below or on a deck above.
+    let mid = (a + z) / 2.;
+    roads.retain(|r| if let Kind::Line(i) = r.kind { js::abs(other_lines::rise(c, i, mid)) < 4. } else { true });
+    let mains = open_roads(c, mid).is_some();
     if roads.is_empty() && !mains {
         return vec![(a, z)];
     }
@@ -444,7 +455,9 @@ pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
         // Its own refuge tracks. One distance serves the whole platform, while the
         // mapped ones wander up to 1.5 m from it.
         for st in c.stations.iter().filter(|st| korail(c) && matches!(st.siding.as_deref(), Some("inner" | "outer"))) {
-            for d in js::upto(st.d - 650., st.d + 650., 3.).filter(|d| c.nearest(*d).index == st.index) {
+            // The inner pair of the Gyeongui Line runs on to the next station.
+            let far = if crate::seoul::map::on(&c.line.code) { 900. } else { 650. };
+            for d in js::upto(st.d - far, st.d + far, 3.).filter(|d| c.nearest(*d).index == st.index) {
                 for road in [siding_at, far_siding_at] {
                     if js::abs(road(c, d)) > 0.5 && js::abs(road(c, d) - gap_at(c, d)) > 0.5 {
                         add(d, &|d| road(c, d) * c.layout_sign(d));

@@ -162,6 +162,13 @@ pub fn climbs(c: &Course, d: f64) -> bool {
 pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
     east::climb_ends(c).filter(|_| on(&c.line.code))
 }
+/// 줄기의 안쪽에 다른 계통의 두 선로가 분기기 너머까지 이어지는 곳인가. 그 양 끝에서 조각을 나눈다.
+pub fn inner_roads(c: &Course, d: f64) -> bool {
+    on(&c.line.code) && east::inner_roads(c, d)
+}
+pub fn inner_ends(c: &Course) -> Vec<f64> {
+    if on(&c.line.code) { east::inner_ends(c) } else { vec![] }
+}
 /// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
 pub fn own_bores(c: &Course, d: f64) -> bool {
     on(&c.line.code) && south::own_bores(c, d)

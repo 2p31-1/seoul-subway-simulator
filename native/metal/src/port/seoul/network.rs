@@ -940,6 +940,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     match (key, code) {
                         ("K8", "808") => -19.,
                         ("Kg", "D13") => -26.,
+                        // The Seohae Line boards 83 m below the street at Gimpo Airport
+                        // (Goyang Sinmun, 2023; itwiki.kr has 85 m), under Lines 5 and 9,
+                        // the airport railroad and the Gimpo Goldline.
+                        ("Ki", "S13") if on => -83.,
+                        // It crosses under Line 7 at Bucheon Stadium. An estimate.
+                        ("Ki", "S15") if on => -27.,
                         // At Incheon City Hall Line 2 (fourth basement) passes below Line 1
                         // (second basement), which needs room for its hall under the
                         // street. The metres are estimates.
@@ -947,7 +953,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         ("Kb", "I221") => -39.,
                         // Both roads reach this level within the grade limit from
                         // the lower storey at Gimpo Airport. Estimated.
-                        ("K9" | "K9X", "903") if on => -18.5,
+                        ("K9" | "K9X", "903") if on => -20.,
                         // Where two lines cross, the storeys are published (station
                         // articles on itwiki.kr) and the metres are estimates that keep
                         // one tunnel clear of the other. Line 9 lies right under Line 3
@@ -964,6 +970,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         // Bokjeong's Bundang platform lies one storey below that of
                         // Line 8, with a single flight between.
                         ("Kd", "K222") if on => -23.,
+                        // The Gimpo line is on the fourth basement at Gimpo Airport and
+                        // passes below Line 5 on the way there (itwiki.kr). At
+                        // Bupyeong-gu Office Line 7 lies under Incheon Line 1, and at
+                        // Seongnam it is 43 m below the street (namu.wiki). The metres
+                        // of the first two are estimates.
+                        ("Km", "G109") if on => -27.,
+                        ("K7", "759") if on => -24.,
+                        ("K7", "761") if on => -43.,
                         // Seoul Station's platform is 51.9 m down (press reports). The
                         // airport line is the lowest of the lines at each of the others.
                         ("Ke", "A01") if on => -53.,
@@ -1047,11 +1061,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     dip(-24.);
                 }
             }
-            // Past the two storeys at Gimpo Airport both roads run level, below Line 5
-            // in the same street. An estimate.
-            if on && ke && between("마곡나루", "김포공항") {
-                profile.push([if name == "김포공항" { d + 650. } else { far - 650. }, -19.5, 0.]);
-            }
             // Line 9 climbs over Line 7, which it crosses 411 m past Express Bus
             // Terminal. An estimate.
             if on && key.starts_with("K9") && between("고속터미널", "사평") {
@@ -1065,7 +1074,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let leg = format!("{source} {code} {}", next.code);
             // On both sides of Suseo the Bundang line is already below the valleys.
             let deep = on && key == "Kd" && [code, &next.code].contains(&"K221");
-            for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|_| !deep) {
+            // The Seohae Line has only the mouth of its tunnel after Neunggok to clear. From
+            // there it falls straight to Gimpo Airport, below every valley and the Han.
+            let mouth = |u: f64| if name == "능곡" { u < 0.2 } else { next.name == "능곡" && u > 0.8 };
+            let sunk = on && key == "Ki" && ["S13", "S15"].iter().any(|s| code == *s || next.code == *s);
+            for [u, y] in VALLEYS.get(&leg).into_iter().flatten().filter(|[u, _]| !deep && (!sunk || mouth(*u))) {
                 profile.push([d + (far - d) * u, *y, 0.]);
             }
             surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));

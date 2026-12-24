@@ -8,10 +8,10 @@ use crate::course::{Course, Platform, Track, TrackStop};
 use crate::js;
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::gayang::PAIR;
-use crate::scene::turnout::platform_reach;
+use crate::scene::turnout::{platform_reach, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::lanes::mapped_spread;
-use crate::seoul::trunk::{main_road, siding};
+use crate::seoul::trunk::{beside_view, main_road, siding};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -146,14 +146,23 @@ fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
     Some(mix(hall, loops.read((d - s.d) * c.dir + shift, up as usize), smoothstep(5., 65., away)))
 }
 
-/// 공항철도는 김포공항을 떠나 5호선 송정~마곡의 굴 밑을 두 번 지난다. 5호선 높이는 공표값이고, 공항철도는
-/// 두 굴이 닿지 않게 레일을 7 m 넘게 낮춘 추정이다. 김포공항에서 잰 거리와 레일 높이다.
-const UNDER_LINE_5: [[f64; 2]; 2] = [[750., -18.], [1340., -16.]];
+/// 공항철도는 김포공항을 떠나 5호선 송정~마곡의 굴 밑을 두 번 지난다. 5호선 높이는 공표값이다. 위아래
+/// 두 층이던 공항철도의 두 선로가 여기서 같은 높이가 되고, 두 굴이 닿지 않게 레일을 8 m 넘게 낮춘
+/// 추정이다. 김포공항에서 잰 거리와 레일 높이다.
+const UNDER_LINE_5: [f64; 2] = [650., -19.5];
+/// 9호선의 두 층은 공항시장 앞 330 m에서 한 높이가 된다. 거기서부터 두 선로가 한 아치 굴을 지나는 것이
+/// 운전실 영상에 보인다(scene/seoul_tunnel.rs VAULTS). 레일 높이는 아래층에서 비탈 한도 안으로
+/// 올라올 수 있는 만큼인 추정이다.
+const ONE_VAULT: [f64; 2] = [340., -9.];
 pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    if let (Some(gimpo), Some(market)) = (at("김포공항").filter(|_| key.starts_with("K9")), at("공항시장")) {
+        profile.push([market + js::sign(gimpo - market) * ONE_VAULT[0], ONE_VAULT[1], 0.]);
+        profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
     let (Some(gimpo), Some(magok)) = (at("김포공항").filter(|_| key == "Ke"), at("마곡나루")) else { return };
     let way = js::sign(magok - gimpo);
-    profile.extend(UNDER_LINE_5.map(|[t, y]| [gimpo + way * t, y, 0.]));
+    profile.push([gimpo + way * UNDER_LINE_5[0], UNDER_LINE_5[1], 0.]);
     profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
 }
 /// 두 선로가 역 사이에서 멀리 갈라지는 구간. `points`는 역 중심에서 하행 쪽으로 간 거리와
@@ -221,7 +230,8 @@ const APART: [Apart; 6] = [
     },
     // 금정의 범계 쪽. 상행은 역 앞 2.1 km에서 하행과 갈라져 제 굴로 1호선 밑을 지나고, 1호선
     // 건너편에서 나온다(OSM 156815579와 195715990, 626510489와 626510488). 두 굴 사이가
-    // 1.3 km 앞에서 100 m 만에 11 m 벌어지는 것은 지도의 꺾임으로 보고 둥글게 이었다.
+    // 1.3 km 앞에서 100 m 만에 11 m 벌어지는 것은 지도의 꺾임으로 보고 둥글게 이었다. 승강장
+    // 옆은 두 선로가 나란해야 하므로 역의 너비로 곧다(OSM과 1 m 안).
     Apart {
         line: "K4",
         code: "443",
@@ -257,11 +267,11 @@ const APART: [Apart; 6] = [
             [-400., 39.4],
             [-350., 42.5],
             [-300., 44.1],
-            [-250., 42.9],
-            [-200., 40.2],
-            [-150., 37.4],
-            [-100., 36.3],
-            [-50., 35.6],
+            [-250., 42.6],
+            [-200., 39.6],
+            [-150., 36.7],
+            [-115., 35.6],
+            [-50., 35.52],
         ],
     },
     // 금정의 산본 쪽. 두 선로는 1호선 양쪽에서 저마다의 고가로 올라 산본 앞에서 만난다
@@ -451,6 +461,13 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
+    // 급행이 지나는 분기기는 각역 열차의 것이다.
+    if c.line.code == "K9X" {
+        let (down, at, way) = c.track.lane.as_ref().map_or((c, s.d, side), |lane| (&*lane.course, lane.reference(s.d), -side));
+        if let Some((trunk, at, _)) = beside_view(down, at) {
+            return s.d + side * js::abs(turnout_end(trunk, trunk.nearest(at), way) - at);
+        }
+    }
     if c.line.code.starts_with("K9") && nine_loop(&s.stop.code, s) != 0. {
         return own + side * (loop_ends(s)[1] - 164.);
     }

@@ -687,13 +687,17 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     if let Some(x) = east {
         right = x + 2.41;
     }
-    for _ in 0..4 {
-        let (west, east) = (mains_beside(&c, d, left), mains_beside(&c, d, right));
-        if west.is_none() && east.is_none() {
+    // Yards on the shared map have one more road behind the next, and Line 1 its express pair and mains.
+    let shared = crate::seoul::map::on(&c.line.code);
+    for _ in 0..8 {
+        let road = |x: f64| if shared { road_beside(&c, d, x) } else { None };
+        let (west, east) = (road(left), road(right));
+        let mains = [left, right].map(|x| mains_beside(&c, d, x));
+        if west.or(east).or(mains[0]).or(mains[1]).is_none() {
             break;
         }
-        left = west.map_or(left, |x| x - 2.41);
-        right = east.map_or(right, |x| x + 2.41);
+        left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
+        right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {

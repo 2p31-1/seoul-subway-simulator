@@ -289,8 +289,18 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
     let joins = joins_between(c, d, d + 0.01);
     joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
-fn rise_at(j: &Join, d: f64) -> f64 {
-    let [first, last] = span(j);
+fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
+    let [mut first, mut last] = span(j);
+    // A siding is level with the running road before a train there could touch it.
+    if j.merges && crate::seoul::map::on(&c.line.code) {
+        const ROOM: f64 = 3.6;
+        let clear = |d: f64| js::abs(join_offset(j, d) - edge_road(c, d, j.side)) > ROOM;
+        let long = last - first;
+        let steps = js::ceil(long / 4.);
+        let far = |k: f64| if j.rise[1] == 0. { first + long * k / steps } else { last - long * k / steps };
+        let near = js::through(0., steps, 1.).find(|k| !clear(far(*k))).map_or(steps, |k| js::max(k, 1.));
+        if j.rise[1] == 0. { last = far(near) } else { first = far(near) }
+    }
     mix(j.rise[0], j.rise[1], smoothstep(first, last, d))
 }
 /// Widen a row of masts to take in the joins, with their own wires where
@@ -298,7 +308,7 @@ fn rise_at(j: &Join, d: f64) -> f64 {
 pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, right: &mut f64) {
     for j in joins_between(c, d, d + 0.01) {
         // A siding that climbs away has wires at its own height.
-        if rise_at(&j, d).abs() > 0.4 {
+        if rise_at(c, &j, d).abs() > 0.4 {
             continue;
         }
         let x = join_offset(&j, d);
@@ -328,7 +338,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         }
         let g = rail_centre(c.line.train.gauge);
         let x = |d: f64| join_offset(&join, d);
-        let rise = |d: f64| rise_at(&join, d);
+        let rise = |d: f64| rise_at(&c, &join, d);
         let height = |d: f64, _x: f64, y: f64| y + rise(d);
         // One bed as far as the running road, on a bank or wall down to the ground.
         let edge = |d: f64| x(d) + join.side * 2.44;

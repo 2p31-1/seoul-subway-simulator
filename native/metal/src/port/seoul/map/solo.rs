@@ -3,6 +3,8 @@ use super::Shared;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
+use crate::scene::bridges::spans;
+use crate::scene::turnout::platform_reach;
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
 use crate::seoul::network::SINJEONG_DIVE;
@@ -40,7 +42,8 @@ pub const SHARED: &[Shared] = &[
     // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
     Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 280.),
     // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
-    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).own_stops().reach(700., 48.),
+    // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
+    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).own_stops().reach(700., 48.).taper(100.),
 ];
 /// 성수의 지선은 본선을 사이에 둔 두 바깥 선로에 선다. 본선에서 갈라진 뒤에도 같은
 /// 거리로 이어, 줄기를 떠나는 동안 본선으로 붙지 않게 한다.
@@ -79,7 +82,27 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if c.line.code == "K2S" && leaving(c) {
         return spread_at(c, d).map(|s| s[0]).filter(|gap| *gap > 0.).unwrap_or(own);
     }
-    mapped_spread(c, d, own)
+    let mapped = mapped_spread(c, d, own);
+    match c.line.code.as_str() {
+        // OSM의 두 선은 다리 위에서 3.84~4.53 m로 흔들린다. 그 가운데 값이다.
+        "K3" => mix(4.19, mapped, off_bridge(c, d)),
+        // 3.72~4.32 m로 흔들린다. 다리의 벽과 보는 3.86 m에 맞추어 지었다.
+        "K7" => mix(own, mapped, off_bridge(c, d)),
+        _ => mapped,
+    }
+}
+/// 한강 다리 위에서 0, 벗어나면 1. 상판과 트러스는 두 선로가 나란한 것으로 지었고, OSM의 두
+/// 선이 다리 위에서 흔들리는 것은 그린 이의 오차로 본다. 승강장의 간격은 끝까지 같아야 하므로,
+/// 승강장이 다리에 가까우면 그 사이에서만 옮기고, 붙어 있으면(자양) 승강장 끝부터 다리 위에서 옮긴다.
+fn off_bridge(c: &Course, d: f64) -> f64 {
+    const EASE: f64 = 60.;
+    let side = |edge: f64, out: f64| {
+        let s = c.nearest(edge);
+        let room = (edge - s.d).abs() - platform_reach(c, s, edge - s.d) - 1.;
+        let (from, ease) = if room < 30. { (room - EASE, EASE) } else { (0., room.min(EASE)) };
+        smoothstep(from, from + ease, out)
+    };
+    spans(c).iter().map(|s| side(s.a, s.a - d).max(side(s.b, d - s.b))).fold(1., f64::min)
 }
 /// 지상에서 가운데 두 본선이 곧고 바깥의 대피선이 갈라지는 역. OSM에서 쟀다.
 struct Refuge {

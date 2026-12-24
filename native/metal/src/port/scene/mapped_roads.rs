@@ -81,7 +81,7 @@ pub fn mapped_gap(c: &Course, d: f64) -> Option<f64> {
     }
     let (x, o) = (road_offset(c, BACK, d), s.out(d));
     if o < 60. && shares_line_one(c) {
-        return Some(road_offset(c, 3, d));
+        return Some(mix(road_offset(c, 3, d), x, smoothstep(0., 60., o)));
     }
     if o < 60. {
         return Some(mix(mapped_plan(c)?.station[3], x, smoothstep(0., 60., o)));
