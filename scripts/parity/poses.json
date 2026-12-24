@@ -1271,6 +1271,9 @@
 {"id": "map-k5-gangdong-wall-u", "route": "K5", "dir": -1, "station": "강동", "offset": 250, "view": "free", "world": [13625.9, 1.6, 3343.4, 13687.9, 0.8, 3368.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"},
 {"id": "map-kc-seobinggo-d", "route": "Kc", "dir": 1, "station": "서빙고", "offset": 295, "view": "front", "tags": ["map"], "note": "구내에서 갈라지는 선로와 풀"},
 {"id": "map-kcs-seoul-u", "route": "KcS", "dir": -1, "station": "서울역", "offset": 970, "view": "front", "tags": ["map"], "note": "서울역 북쪽의 갈라지는 선로"},
-{"id": "map-kfg-sangbong-front-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 3005, "view": "front", "tags": ["map"], "note": "망우선 옆 선로"}
+{"id": "map-kfg-sangbong-front-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 3005, "view": "front", "tags": ["map"], "note": "망우선 옆 선로"},
+{"id": "map-kfg-cover-siding-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 3040, "view": "window", "tags": ["map"], "note": "덮개 밑의 옆 선로와 유치선"},
+{"id": "map-kfg-cover-u", "route": "KfG", "dir": -1, "station": "상봉", "offset": 2830, "view": "window", "tags": ["map"], "note": "덮개 밑의 경원선 선로"},
+{"id": "map-kfg-cover-d", "route": "KfG", "dir": 1, "station": "광운대", "offset": 1250, "view": "front", "tags": ["map"], "note": "덮개를 하행 운전실에서"}
 ]
 }
