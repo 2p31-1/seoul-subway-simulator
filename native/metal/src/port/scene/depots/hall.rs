@@ -139,6 +139,20 @@ const INSIDE: u32 = 0x6d6c66;
 const THICK: f64 = 0.3;
 /// The top of the concrete floor, below the rail heads.
 const SLAB: f64 = -0.12;
+/// The seven bars of a digit, 0.36 m wide and 0.72 m high: the top one, on
+/// round to the right, and the middle one last. Then those of every digit.
+const BARS: [[f64; 4]; 7] = [
+    [-0.18, 0.18, 0.62, 0.72],
+    [0.08, 0.18, 0.36, 0.72],
+    [0.08, 0.18, 0., 0.36],
+    [-0.18, 0.18, 0., 0.1],
+    [-0.18, -0.08, 0., 0.36],
+    [-0.18, -0.08, 0.36, 0.72],
+    [-0.18, 0.18, 0.31, 0.41],
+];
+const SEGMENTS: [u8; 10] = [
+    0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111,
+];
 /// The walls go down past the ballast.
 const FOOT: f64 = -1.4;
 
@@ -249,7 +263,10 @@ impl Hall {
             }
         }
         m.quad([[-wide, low, half], [wide, low, half], [0., high, half], [0., high, half]], paint);
-        m.quad([[wide, low, -half], [-wide, low, -half], [0., high, -half], [0., high, -half]], paint);
+        m.quad(
+            [[wide, low, -half], [-wide, low, -half], [0., high, -half], [0., high, -half]],
+            paint,
+        );
         // Ventilators on the ridge.
         if fine && self.windows {
             for i in 0..(half / 12.) as i32 {
@@ -315,6 +332,29 @@ impl Hall {
                 from = door + DOOR[0];
             }
             plate([from, wide], [FOOT, DOOR[1] + 0.7], paint, color(INSIDE));
+            // The number of the track on a white board over its door.
+            if !fine {
+                continue;
+            }
+            let mut doors: Vec<f64> = self.tracks.iter().map(|t| mid - t[end]).collect();
+            doors.sort_by(f64::total_cmp);
+            for (n, door) in doors.into_iter().enumerate() {
+                let mut patch = |[a, b]: [f64; 2], [y, v]: [f64; 2], out: f64, paint: u32| {
+                    // Across as read from outside.
+                    let (a, b, z) = (door + way * a, door + way * b, z + way * out);
+                    m.quad([[a, y, z], [b, y, z], [b, v, z], [a, v, z]], color(paint));
+                };
+                patch([-0.62, 0.62], [6.62, 7.62], 0.03, 0xf2f1ea);
+                let text = (n + 1).to_string();
+                for (k, digit) in text.bytes().enumerate() {
+                    let x = (k as f64 - (text.len() as f64 - 1.) / 2.) * 0.52;
+                    for (bar, [a, b, y, v]) in BARS.into_iter().enumerate() {
+                        if SEGMENTS[(digit - b'0') as usize] >> bar & 1 == 1 {
+                            patch([x + a, x + b], [6.76 + y, 6.76 + v], 0.05, 0x25282b);
+                        }
+                    }
+                }
+            }
         }
         m.finish()
     }
