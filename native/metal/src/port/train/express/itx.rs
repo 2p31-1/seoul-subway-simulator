@@ -2002,32 +2002,42 @@ fn leaf(s: f64, reverse: bool, near: bool, powered: bool) -> Shapes {
 }
 
 const FRONT_GLASS: &str = "itx windscreen";
+const INNER_GLASS: &str = "itx inner windscreen";
+const SIDE_GLASS: &str = "itx cab side glass";
 const CAB_LIGHT: &str = "itx cab light";
 const ROOM_LIGHT: &str = "itx saloon light";
 const MARKER: &str = "itx side marker";
 
-// 운전실 유리만 한 장의 메시로 묶는다. 앞과 양옆의 시야가 달라지지 않게
-// 같은 투명도를 적용한다. 사진에서 읽을 수 없는 투과율은 게임용 조정값이다.
-type CabGlass = std::sync::Arc<super::CoachGeometry>;
+// 앞유리의 안팎은 같은 곡면을 반대 방향에서 본다. 쪽창과 승무원문 유리는 양면을 유지한다.
+type Pane = std::sync::Arc<super::CoachGeometry>;
+struct CabGlass {
+    front: Pane,
+    sides: Pane,
+}
 fn cab_glass() -> CabGlass {
-    let front = mesh();
+    let (front, sides) = (mesh(), mesh());
     for s in SIDES {
         windscreen(&front, s, true);
         let pane = QUARTER.map(|[y, _, _]| quarter_row(s, y, 0.16));
-        skin(&front, GLAZE, SMOKE, &pane, |p| [0., p[1], JOIN]);
-        front.round(GLAZE, SMOKE, &side_at(s * (HALF - 0.018)), CREW_Z, 2.746, 0.281, 0.723, 0.012, 3.);
+        skin(&sides, GLAZE, SMOKE, &pane, |p| [0., p[1], JOIN]);
+        sides.round(GLAZE, SMOKE, &side_at(s * (HALF - 0.018)), CREW_Z, 2.746, 0.281, 0.723, 0.012, 3.);
     }
-    std::sync::Arc::new(front.take().body)
+    CabGlass {
+        front: Pane::new(front.take().body),
+        sides: Pane::new(sides.take().body),
+    }
 }
 fn fixtures(model: &mut Model, car: &mut Car, spec: Coach, node: usize, switches: Lights, glass: &CabGlass) {
     let dark = BODY[car.turned as usize];
-    let mut push = |geometry: CabGlass, material: Mat| {
+    let mut push = |geometry: Pane, material: Mat| {
         let mut draw = Draw::new(Shape::Coach(geometry), material);
         (draw.node, draw.visible, draw.receive_shadow) = (node, false, true);
         car.near.push(model.push(draw));
     };
     if spec.cab() {
-        push(glass.clone(), mat(FRONT_GLASS));
+        push(glass.sides.clone(), mat(SIDE_GLASS));
+        push(glass.front.clone(), mat(INNER_GLASS));
+        push(glass.front.clone(), mat(FRONT_GLASS));
         let lights = mesh();
         lighting(&lights, switches.cab);
         lights.box_(indoor(0.98), LIP, [0., 3.286, -8.432], [0.653, 0.027, 0.137]);
@@ -2085,17 +2095,27 @@ fn glazing(kit: &Surfaces) {
             },
         );
     }
-    if !kit.has(mat(FRONT_GLASS)) {
-        kit.set(
-            FRONT_GLASS,
+    // 승강장에서는 앞창에 지붕이 강하게 비치고, 실내가 밝으면 차양과 뒤 벽이 희미하게 보인다.
+    // 불투명도는 사진을 참고한 추정치다. 투명 재질의 화면 반사 마스크는 광택 1에서만 켜진다.
+    for (name, side, opacity, polish) in [
+        (FRONT_GLASS, Side::Front, 0.72, 1.),
+        (INNER_GLASS, Side::Back, 0.245, 0.80),
+        (SIDE_GLASS, Side::Double, 0.245, 0.80),
+    ] {
+        if kit.has(mat(name)) {
+            continue;
+        }
+        // set은 모든 면을 양면으로 바꾼다. 외측 착색이 운전석 시야에 겹치지 않게 한다.
+        kit.set_apart(
+            name,
             Material {
                 vertex_colors: true,
                 transparent: true,
                 depth_write: false,
-                opacity: 0.245,
-                side: Side::Double,
-                // 안에서 내다보는 투과율은 유지하고 굽은 유리에 비치는 지붕과 하늘을 보강한다.
-                polish: 0.80,
+                force_single_pass: true,
+                opacity,
+                side,
+                polish,
                 env_map_intensity: 1.22,
                 roughness: 0.06,
                 metalness: 0.07,
@@ -3208,12 +3228,17 @@ mod tests {
     fn cab_glass_keeps_visibility_and_roof_paint_does_not_double_back() {
         let kit = Surfaces::default();
         glazing(&kit);
-        let glass = kit.material(mat(FRONT_GLASS));
-        assert_eq!(glass.side, Side::Double);
-        assert!(glass.transparent && !glass.depth_write && glass.vertex_colors);
-        assert_eq!(glass.opacity, 0.245);
+        for (name, side, opacity, polish) in [
+            (FRONT_GLASS, Side::Front, 0.72, 1.),
+            (INNER_GLASS, Side::Back, 0.245, 0.80),
+            (SIDE_GLASS, Side::Double, 0.245, 0.80),
+        ] {
+            let m = kit.material(mat(name));
+            assert_eq!((m.side, m.opacity, m.polish), (side, opacity, polish));
+            assert!(m.transparent && !m.depth_write && m.vertex_colors && m.force_single_pass);
+            assert_eq!((m.env_map_intensity, m.roughness, m.metalness), (1.22, 0.06, 0.07));
+        }
         assert_eq!(kit.material(WINDOW).opacity, 0.53);
-        assert!(glass.polish > 0.735 && glass.polish <= 1. && glass.env_map_intensity > 1.);
         assert_eq!(roof_cut(3.24), SHOULDER_CUT);
         let mut last = -7.63;
         for &[y, _, _] in &PROFILE[10..] {
@@ -3302,19 +3327,23 @@ mod tests {
             }
             assert!(!crosses(&cab.body, eye, GAUGE, 0.963));
             for s in SIDES {
-                for aim in [
-                    [s * 1.48, 2.631, -9.466],
-                    [s * 1.45, 2.83, -9.327],
-                    [s * 1.454, 2.743, CREW_Z],
+                let side = [[s * 1.48, 2.631, -9.466], [s * 1.45, 2.83, -9.327], [s * 1.454, 2.743, CREW_Z]];
+                let front = [
                     nose(s * 0.13, 2.34, -0.026),
                     nose(s * 0.28, 2.593, -0.026),
                     nose(s * 0.15, 2.895, -0.026),
-                ] {
-                    assert!(crosses(glass, eye, aim, 1.28), "no glazing between {eye:?} and {aim:?}");
-                    assert!(
-                        !crosses(&body.body, eye, aim, 1.28) && !crosses(&cab.body, eye, aim, 1.28),
-                        "blocked between {eye:?} and {aim:?}"
-                    );
+                ];
+                for (aims, pane, other) in [(side, &glass.sides, &glass.front), (front, &glass.front, &glass.sides)] {
+                    for aim in aims {
+                        assert!(
+                            crosses(pane, eye, aim, 1.28) && !crosses(other, eye, aim, 1.28),
+                            "glazing {eye:?} to {aim:?}"
+                        );
+                        assert!(
+                            !crosses(&body.body, eye, aim, 1.28) && !crosses(&cab.body, eye, aim, 1.28),
+                            "blocked between {eye:?} and {aim:?}"
+                        );
+                    }
                 }
             }
         }
@@ -3376,7 +3405,7 @@ mod tests {
             let mut model = Model::default();
             let mut state = Car::default();
             fixtures(&mut model, &mut state, car, 0, lights, &glass);
-            assert_eq!(state.near.len(), 4);
+            assert_eq!(state.near.len(), 6);
             for (name, k) in [(MARKER, 2), (ROOM_LIGHT, 3), (CAB_LIGHT, 4)] {
                 assert_eq!(model.draws.iter().any(|d| d.material == mat(name)), off != k);
             }
@@ -3424,6 +3453,7 @@ mod tests {
     }
 
     fn check_shared_cabs(set: &Detail) {
+        use crate::train::intercity::{cross, minus};
         let model = &set.model;
         let [first, last] = [0, 5].map(|i| {
             let car = &set.cars[i];
@@ -3446,16 +3476,30 @@ mod tests {
                 assert!((axis - if i == 5 { -1. } else { 1. }).abs() < 1e-9);
                 cab.push(body);
             }
-            let pane = car
-                .near
-                .iter()
-                .find_map(|&d| {
-                    let draw = &model.draws[d];
-                    let Shape::Coach(g) = &draw.shape else { return None };
-                    (draw.material == mat(FRONT_GLASS)).then_some(g)
-                })
-                .unwrap();
-            (labels, cab, pane)
+            let [outer, inner, sides] = [FRONT_GLASS, INNER_GLASS, SIDE_GLASS].map(|name| {
+                let mut draws = car.near.iter().map(|&d| &model.draws[d]).filter(|d| d.material == mat(name));
+                let draw = draws.next().unwrap();
+                assert!(draws.next().is_none());
+                assert_eq!(draw.node, labeled.node);
+                let Shape::Coach(g) = &draw.shape else { panic!() };
+                g
+            });
+            assert!(Arc::ptr_eq(outer, inner) && !Arc::ptr_eq(outer, sides));
+            assert_eq!(outer.indices.len(), 2 * (CAB_EDGES.len() - 1) * 10 * 6);
+            assert_eq!(sides.indices.len(), 2 * ((QUARTER.len() - 1) * 3 * 2 + 14) * 3);
+            // 후미의 π 회전까지 반영해 양쪽 눈 위치에서는 모든 삼각형의 뒷면만 보이는지 검사한다.
+            let e = model.world(labeled.node).elements;
+            let world = |[x, y, z]: V| [0, 1, 2].map(|k| e[k] * x + e[k + 4] * y + e[k + 8] * z + e[k + 12]);
+            let eyes = CAB.eyes.map(world);
+            let platform = world([-2.6, 2.2, -14.5]);
+            for tri in outer.indices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|k| world(outer.vertices[tri[k] as usize].position.map(f64::from)));
+                let n = cross(minus(b, a), minus(c, a));
+                let facing = |eye: V| (0..3).map(|k| n[k] * (eye[k] - a[k])).sum::<f64>();
+                assert!(eyes.into_iter().all(|eye| facing(eye) < 0.));
+                assert!(facing(platform) > 0.);
+            }
+            (labels, cab, outer, sides)
         });
         assert!(!Arc::ptr_eq(first.0, last.0));
         assert_ne!(first.0.vertices[4].uv, last.0.vertices[4].uv);
@@ -3463,6 +3507,7 @@ mod tests {
             assert!(Arc::ptr_eq(first.1[k], last.1[k]));
         }
         assert!(Arc::ptr_eq(first.2, last.2));
+        assert!(Arc::ptr_eq(first.3, last.3));
     }
 
     fn check_controls(set: &Detail, controls: &[Control]) {
