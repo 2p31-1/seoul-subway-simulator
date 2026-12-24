@@ -1,6 +1,6 @@
 # 3~8호선 지상 출구의 모양
 
-지상 출구의 위치와 크기는 [수도권 역 외부 출입구](seoul-subway-entrances.md)의 자료를 쓴다. 이 문서는 그 위에 더한 표지 기둥, 돌기둥, 난간, 경사 지붕을 설명한다. 자료는 `src/seoul/exit-form.json`, 형상은 `src/scene/stations/exit-form.ts`에 있다.
+지상 출구의 위치와 크기는 [수도권 역 외부 출입구](seoul-subway-entrances.md)의 자료를 쓴다. 이 문서는 그 위에 더한 표지 기둥, 돌기둥, 난간, 경사 지붕을 설명한다. 자료는 `native/metal/src/port/data/exit-form.json`, 형상은 `src/scene/stations/exit-form.ts`에 있다.
 
 사진에서 모양을 확인한 출구를 자료에 넣었다. 다만 3·4호선에 새로 더한 출구 가운데 사진이 없는 곳은 같은 역의 번호가 가까운 출구를 따랐다. 어느 출구가 사진을 본 것인지는 [3·4호선에 더한 출구](seoul-subway-entrances.md#34호선에-더한-출구) 표에 있다. 자료에 없는 출구와 다른 노선은 공용 형상을 그대로 쓴다.
 

@@ -112,7 +112,7 @@ fn report(name: &str, times: &mut [f64]) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public"));
+    seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets"));
     let begin = Instant::now();
     let railway = Railway::open().unwrap();
     println!("노선 자료 {:.0} ms", begin.elapsed().as_secs_f64() * 1e3);

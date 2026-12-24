@@ -534,7 +534,7 @@ struct Row<'a> {
     crown_color: Option<&'a str>,
 }
 static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
-    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../src/seoul/concourse.json")).unwrap();
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../data/concourse.json")).unwrap();
     let color = |s: Option<&str>| s.and_then(|s| s.strip_prefix('#')).map(|s| u32::from_str_radix(s, 16).unwrap());
     let mut paints = HashMap::new();
     for row in rows {
@@ -2796,7 +2796,7 @@ mod tests {
     #[test]
     fn an_eye_in_the_hall_is_indoors() {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
-        let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+        let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
         let (plan, tracks) = departure(&db, "K3", 5, 1., None, None);
         let c = Course::new(&plan.line, plan.dir, &tracks);
         let st = &c.stations[3];

@@ -3,7 +3,7 @@ import csv,sys,json,math,statistics,requests,concurrent.futures
 from PIL import Image
 from pathlib import Path
 Path('.cache').mkdir(exist_ok=True)
-db=json.load(open('public/data/seoul.json'))
+db=json.load(open('native/assets/data/seoul.json'))
 rows=list(csv.reader(open(sys.argv[1],encoding='cp949')))[1:]
 aliases={'서울':'서울역','을지3가':'을지로3가','을지4가':'을지로4가','구로디지털':'구로디지털단지',
          '당고개':'불암산','미아삼거리':'미아사거리','애오게':'애오개','둔촌':'둔촌동',
@@ -60,4 +60,4 @@ for key,pos in points.items():
             value=[h,round(h-float(row[7]),2),int(row[4].startswith('섬식'))]
     out[k+name]=value
 print(len(out),len(data),set(data)-set(points))
-json.dump(out,open('src/seoul/height.json','w'),ensure_ascii=False,separators=(',',':'))
+json.dump(out,open('native/metal/src/port/data/height.json','w'),ensure_ascii=False,separators=(',',':'))

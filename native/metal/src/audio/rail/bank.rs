@@ -1,11 +1,11 @@
 //! The recorded sound bank, the synthesized Korean doors and one sample
 //! voice. field.wav is embedded so that no host has to copy it: CC0 source
-//! recordings, see public/licenses/audio.md.
+//! recordings, see native/assets/licenses/audio.md.
 use super::{ramp, sin};
 use std::sync::OnceLock;
 
-static FIELD: &[u8] = include_bytes!("../../../../../public/audio/field.wav");
-static INDEX: &str = include_str!("../../../../../public/audio/regions.json");
+static FIELD: &[u8] = include_bytes!("../../../../assets/audio/field.wav");
+static INDEX: &str = include_str!("../../../../assets/audio/regions.json");
 
 /// First frame and length in frames.
 pub(super) type Region = [usize; 2];

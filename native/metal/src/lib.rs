@@ -61,7 +61,7 @@ pub fn data_path(name: &str) -> std::path::PathBuf {
             }
         }
         for base in exe.ancestors() {
-            let data = base.join("public/data");
+            let data = base.join("native/assets/data");
             if data.is_dir() {
                 return data.join(name);
             }
@@ -69,13 +69,13 @@ pub fn data_path(name: &str) -> std::path::PathBuf {
     }
     if let Ok(dir) = std::env::current_dir() {
         for base in dir.ancestors() {
-            let data = base.join("public/data");
+            let data = base.join("native/assets/data");
             if data.is_dir() {
                 return data.join(name);
             }
         }
     }
-    PathBuf::from("public/data").join(name)
+    PathBuf::from("native/assets/data").join(name)
 }
 
 use std::path::PathBuf;

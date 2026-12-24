@@ -148,7 +148,7 @@ fn run() -> Result<bool, String> {
     }
     let pose = std::fs::read_to_string(files.first().ok_or("포즈 JSON 파일이 필요합니다.")?)
         .map_err(|e| e.to_string())?;
-    let public = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public");
+    let public = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
     let t = Instant::now();
     let scene = host::Scene::load(&public)?;
     println!("JIT {}  묶음 실행 {:?}", if scene.jit { "켜짐" } else { "꺼짐" }, t.elapsed());

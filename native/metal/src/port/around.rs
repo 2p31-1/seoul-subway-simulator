@@ -1,0 +1,219 @@
+//! What is heard besides the train: the weather, the place the viewer walks
+//! or flies through, and the bridge under the track.
+use crate::course::Course;
+use crate::scene::bridges::{covered_cheongdam, spans};
+use crate::scene::flight::FlightMode;
+use crate::scene::world::view::{Mode, View};
+use crate::seoul::environment::Weather;
+use crate::simulation::Simulation;
+
+mod passers;
+mod screens;
+pub use passers::{Neighbours, Passer};
+pub use screens::Screens;
+
+/// Shares are from 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Around {
+    /// Volume chosen by the player. The distance to the train has no part in it.
+    pub volume: f64,
+    /// Not in the train.
+    pub away: bool,
+    /// Rain at this place, and how much of it falls on a roof overhead.
+    pub rain: f64,
+    pub roof: f64,
+    pub snow: bool,
+    /// The track runs over a large bridge.
+    pub bridge: f64,
+    /// Under the open sky, away from the train.
+    pub sky: f64,
+    /// Among the people of a station, and between its walls.
+    pub hall: f64,
+    pub walls: f64,
+    /// Walking on the ground, in metres a second.
+    pub pace: f64,
+    /// Air past the ears, in metres a second.
+    pub wind: f64,
+    /// How much of the own train comes through the glass of screen doors.
+    pub wall: f64,
+    /// Other trains. Filled in from `Neighbours`.
+    pub passers: [Option<Passer>; 3],
+}
+
+/// Small concrete bridges over streams sound like the ground beside them.
+/// The large ones over the river are of steel.
+pub fn bridge(c: &Course, d: f64) -> f64 {
+    let part = |x: f64| x.clamp(0., 1.);
+    if c.tunnel(d) {
+        return 0.;
+    }
+    let of = |a: f64, b: f64| part((b - a - 250.) / 250.) * part((d - a) / 30.) * part((b - d) / 30.);
+    spans(c).iter().map(|s| of(s.a, s.b)).fold(0., f64::max)
+}
+
+/// Under the canopy of a platform. `up` is the height above the rails.
+fn covered(c: &Course, d: f64, up: f64) -> bool {
+    let st = c.nearest(d);
+    (d - st.d).abs() < st.half && (-1. ..6.).contains(&up)
+}
+
+/// What is left of the sound of the trains after the ground between them and a
+/// listener on foot or in the air. In the street some comes up the gratings.
+pub fn through(c: &Course, view: &View) -> f64 {
+    if view.mode.flight().is_none() {
+        return 1.;
+    }
+    let flight = &view.flight;
+    let d = flight.distance;
+    if flight.sky {
+        // It fades over the last metres before a portal.
+        let below = (-2..=2).filter(|i| c.tunnel(d + f64::from(*i) * 20.)).count() as f64 / 5.;
+        return 1. - 0.94 * below;
+    }
+    // Another floor of the station.
+    let up = (flight.position.y - c.frame(d).y).abs();
+    1. - 0.7 * ((up - 3.) / 2.).clamp(0., 1.)
+}
+
+/// Where the viewer is across the track, as in `Screens`, if that is at the
+/// height of the platforms and beside the doors.
+fn across(c: &Course, view: &View, screens: &Screens) -> Option<f64> {
+    let d = if view.flying() { view.flight.distance } else { view.eye_distance };
+    let eye = view.eye.position;
+    let near = (-1. ..4.3).contains(&(eye.y - c.frame(d).y));
+    (near && screens.beside(d)).then(|| lateral(c, d, [eye.x, eye.z]))
+}
+fn lateral(c: &Course, d: f64, [x, z]: [f64; 2]) -> f64 {
+    let track = c.frame(d);
+    c.layout_sign(d) * ((z - track.z) * track.dx - (x - track.x) * track.dz)
+}
+/// For the player's own train. In the train nothing is in the way.
+fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
+    let c = &*sim.course;
+    let Some(x) = across(c, view, screens).filter(|_| view.flying()) else { return 0. };
+    let here = c.nearest(view.flight.distance).index == sim.current;
+    screens.wall(0., x, if here { sim.doors } else { 0. })
+}
+
+pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64, screens: Option<&Screens>) -> Around {
+    let c = &*sim.course;
+    let rain = f64::from(weather == Weather::Rain);
+    let base = Around { volume, snow: weather == Weather::Snow, ..Around::default() };
+    let Some(mode) = view.mode.flight() else {
+        let d = view.eye_distance;
+        let away = view.mode.outside() || view.mode == Mode::Front;
+        let open = !c.tunnel(d) && !covered_cheongdam(c, d);
+        return Around {
+            away,
+            rain: if open { rain } else { 0. },
+            roof: f64::from(covered(c, d, 0.)),
+            bridge: bridge(c, d),
+            sky: f64::from(away && open),
+            ..base
+        };
+    };
+    let flight = &view.flight;
+    let (d, at) = (flight.distance, flight.position);
+    let track = c.frame(d);
+    let up = at.y - track.y;
+    let lateral = ((at.z - track.z) * track.dx - (at.x - track.x) * track.dz).abs();
+    let st = c.nearest(d);
+    let beyond = (d - st.d).abs() - st.half;
+    let platform = lateral < 16. && covered(c, d, up);
+    // Halls and passages reach some way past the ends of the platforms.
+    let hall = if flight.sky { 0.45 * f64::from(platform) } else { ((120. - beyond) / 90.).clamp(0., 1.) };
+    let person = &flight.person;
+    Around {
+        away: true,
+        rain: if flight.sky { rain } else { 0. },
+        roof: f64::from(platform),
+        bridge: bridge(c, sim.position),
+        wall: screens.map_or(0., |s| own_wall(sim, view, s)),
+        sky: f64::from(flight.sky),
+        hall,
+        walls: f64::from(!flight.sky),
+        pace: if mode == FlightMode::Free && person.grounded { person.speed() } else { 0. },
+        wind: match mode {
+            FlightMode::Glide => person.speed(),
+            // It blows harder further up.
+            FlightMode::Drone if flight.sky => 3. + 0.03 * up.max(0.),
+            _ => 0.,
+        },
+        ..base
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lines::Journey;
+    use crate::seoul::network::{Database, departure};
+    use crate::simulation;
+    use std::sync::Arc;
+
+    fn ride(key: &str) -> (Simulation, View) {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        let (plan, tracks): (Journey, _) = departure(&db, key, 2, 1., None, None);
+        let course = Arc::new(Course::new(&plan.line, 1., &tracks));
+        let view = View::new(&course, Mode::Cab, 1.6);
+        (Simulation::new(course, Arc::new(plan), simulation::Mode::Ride).unwrap(), view)
+    }
+
+    #[test]
+    fn only_the_large_bridges_ring() {
+        // The line, and between which stations it crosses the river.
+        for (key, from, to) in [("K4", "이촌", "동작"), ("K2", "당산", "합정"), ("K3", "옥수", "압구정"), ("K7", "자양", "청담")] {
+            let (sim, _) = ride(key);
+            let c = &sim.course;
+            let at = |name: &str| c.stations.iter().find(|s| s.stop.name.starts_with(name)).unwrap().d;
+            let (a, b) = (at(from).min(at(to)), at(from).max(at(to)));
+            let ringing = (0..(b - a) as usize).filter(|i| bridge(c, a + *i as f64) == 1.).count();
+            println!("{key} {from}~{to}: {ringing} m of {:.0}", b - a);
+            assert!(ringing > 500, "{key} {ringing}");
+        }
+        // The river is crossed below ground.
+        let (sim, _) = ride("K5");
+        assert!((0..sim.course.length as usize).all(|d| bridge(&sim.course, d as f64) == 0.));
+    }
+
+    #[test]
+    fn rain_stays_out_of_tunnels_and_halls() {
+        let (sim, mut view) = ride("K4");
+        let c = sim.course.clone();
+        let mut seen = [0; 2];
+        for i in 0..(c.length / 50.) as usize {
+            view.eye_distance = i as f64 * 50.;
+            let heard = around(&sim, &view, Weather::Rain, 0.7, None);
+            assert_eq!(heard.rain > 0., !c.tunnel(view.eye_distance));
+            assert_eq!((heard.pace, heard.sky, heard.hall, heard.away), (0., 0., 0., false));
+            seen[usize::from(heard.rain > 0.)] += 1;
+        }
+        assert!(seen.iter().all(|n| *n > 20), "{seen:?}");
+        assert_eq!(around(&sim, &view, Weather::Clear, 0.7, None).rain, 0.);
+
+        // On foot in the hall of an underground station, then in its street.
+        let st = c.stations.iter().find(|s| s.stop.name.starts_with("명동")).unwrap();
+        let p = c.frame(st.d);
+        view.mode = Mode::Free;
+        view.flight.distance = st.d;
+        view.flight.position.set(p.x, p.y + 7., p.z);
+        view.flight.person.grounded = true;
+        let hall = around(&sim, &view, Weather::Rain, 0.7, None);
+        assert_eq!((hall.rain, hall.hall, hall.walls, hall.sky), (0., 1., 1., 0.));
+        view.flight.sky = true;
+        view.flight.position.y = p.y + 20.;
+        let street = around(&sim, &view, Weather::Rain, 0.7, None);
+        assert_eq!((street.rain, street.roof, street.hall, street.sky), (1., 0., 0., 1.));
+
+        // The train below is loud on its platform, less so upstairs and
+        // hardly heard in the street. In the train nothing is in the way.
+        assert!((through(&c, &view) - 0.06).abs() < 1e-9);
+        view.flight.sky = false;
+        view.flight.position.y = p.y + 7.;
+        assert!((through(&c, &view) - 0.3).abs() < 1e-9);
+        view.flight.position.y = p.y + 2.6;
+        assert_eq!(through(&c, &view), 1.);
+        view.mode = Mode::Cab;
+        assert_eq!(through(&c, &view), 1.);
+    }
+}

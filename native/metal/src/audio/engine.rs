@@ -3,13 +3,14 @@
 use super::{
     RATE, local,
     music::{Player, Source, Tune},
-    rail::{BLOCK, Event, Frame, Mixer},
+    rail::{Around, BLOCK, Event, Frame, Mixer},
 };
 
 pub(super) enum Command {
     /// A new ride. None falls silent.
     Ride(Option<Box<Mixer>>),
     Frame(Frame),
+    Around(Around),
     Event(Event, f64, f64),
     /// The train is back on the rails, at this earlier time.
     Rewind(f64),
@@ -51,6 +52,7 @@ impl std::fmt::Display for Command {
         match self {
             Self::Ride(mixer) => write!(f, "ride {}", mixer.is_some()),
             Self::Frame(frame) => write!(f, "frame {frame:?}"),
+            Self::Around(around) => write!(f, "around {around:?}"),
             Self::Rewind(at) => write!(f, "rewind {at}"),
             Self::Event(name, at, side) => write!(f, "event {name:?} {at} {side}"),
             Self::Layer(fleet) => write!(f, "layer {fleet}"),
@@ -122,6 +124,11 @@ impl Engine {
             Command::Frame(frame) => {
                 if let Some(mixer) = &mut self.mixer {
                     mixer.frame(frame);
+                }
+            }
+            Command::Around(around) => {
+                if let Some(mixer) = &mut self.mixer {
+                    mixer.around(around);
                 }
             }
             Command::Event(event, at, side) => {

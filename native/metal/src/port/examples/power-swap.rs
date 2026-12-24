@@ -24,14 +24,14 @@ use std::time::Instant;
 
 fn main() {
     let base = std::env::args().nth(1).expect("path of the pose without its extension");
-    set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public").to_string());
+    set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets").to_string());
     let packet = std::fs::read(format!("{base}.scn")).unwrap();
     let input = read(&mut std::fs::read(format!("{base}.power")).unwrap().as_slice());
     let (mut course, kit) = (course(&input), Surfaces::open());
     // Kept as functions on the web, which the file cannot hold: the tracks
     // around Seongsu, where the clearance looks at all four.
     let code = course.line.code.to_string();
-    let database = Database::read(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json")).unwrap()).unwrap();
+    let database = Database::read(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json")).unwrap()).unwrap();
     if code.starts_with("K2") {
         let (_, tracks) = departure(&database, &code, 0, 1., None, None);
         let own = Arc::get_mut(&mut course).unwrap();

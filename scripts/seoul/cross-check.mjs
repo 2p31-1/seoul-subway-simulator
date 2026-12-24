@@ -22,7 +22,7 @@ import {gwangmyeongLayout} from '../../src/scene/gwangmyeong.ts'
 import {platformEnd} from '../../src/scene/turnout.ts'
 
 export const tolerance=.05
-const root=new URL('../../public/data/',import.meta.url)
+const root=new URL('../../native/assets/data/',import.meta.url)
 const db=JSON.parse(readFileSync(new URL('seoul.json',root)))
 const net=seoulNetwork(db)
 

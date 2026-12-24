@@ -528,12 +528,12 @@ mod tests {
         crate::seoul::pack::towers()
     }
     fn packed(name: &str) -> Vec<u8> {
-        std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+        std::fs::read(format!("{}/../../../assets/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
     }
 
     #[test]
     fn same_as_web() {
-        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../../public/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
+        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../assets/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
         load_shop_map(&packed("seoul-shops.bin")).unwrap();
         let blocks = Blocks::load().unwrap();
         let towers = Arc::new(towers());
@@ -623,7 +623,7 @@ mod tests {
     #[test]
     #[ignore = "a measurement, not a check"]
     fn cost_of_the_city() {
-        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../../public/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
+        crate::seoul::city::set_source(|file| std::fs::read(format!("{}/../../../assets/{file}", env!("CARGO_MANIFEST_DIR"))).ok());
         load_shop_map(&packed("seoul-shops.bin")).unwrap();
         let t = Cpu::now();
         let text = crate::seoul::city::unzip("./data/seoul-buildings.bin").unwrap();

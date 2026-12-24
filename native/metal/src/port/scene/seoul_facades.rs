@@ -2057,7 +2057,7 @@ pub(super) mod tests {
             "stationDay" | "stationNight" | "townDay" | "townNight" => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
                 let mut b = blocks(input, &course, &kit);
                 for (i, r) in rows(&input["rows"]).iter().enumerate() {
                     let y = rolling(r.x, r.z);
@@ -2078,7 +2078,7 @@ pub(super) mod tests {
             _ => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
                 let mut b = blocks(input, &course, &kit);
                 if case.starts_with("marks") {
                     let (roads, parked) = (blocks(input, &course, &kit), blocks(input, &course, &kit));

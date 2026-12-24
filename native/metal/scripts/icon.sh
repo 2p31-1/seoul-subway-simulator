@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the macOS icon from release/icon-1024.png: icon.sh <output.icns>
-# The PNG is public/icons/seoul.svg at 824px, centred on a 1024px canvas.
+# The PNG is native/assets/icons/seoul.svg at 824px, centred on a 1024px canvas.
 set -euo pipefail
 source="$(cd "$(dirname "$0")/../release" && pwd)/icon-1024.png"
 stage="$(mktemp -d)"

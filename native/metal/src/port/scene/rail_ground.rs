@@ -627,7 +627,11 @@ fn rooms_below(c: &Course, a: f64, z: f64) -> Vec<(f64, f64)> {
     }
     let at = platform_access(c, st);
     let (u, v) = (js::max(a, at - 7.5), js::min(z, at + 34.3));
-    if u < v { vec![(u, v)] } else { vec![] }
+    // Grass slopes leave them alone. Only a wall has to give way.
+    if u < v && (walled(c, (a + z) * 0.5) || walled(c, (u + v) * 0.5)) { vec![(u, v)] } else { vec![] }
+}
+fn walled(c: &Course, d: f64) -> bool {
+    c.line.code == "K9" || c.surface_level(d) >= c.frame(d).y - 0.8
 }
 fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
     let c = &*b.course;
@@ -643,7 +647,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
         2.5,
         Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d) + 4.9), ..Sweep::default() },
     );
-    let retained = c.line.code == "K9" || c.surface_level(mid) >= c.frame(mid).y - 0.8;
+    let retained = walled(c, mid);
     // Wrap the slope into a wing wall over the last 18 m before a bridge.
     // Also close the profile gradually where it enters a portal cutting.
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 18. && *d < z + 18.).collect();

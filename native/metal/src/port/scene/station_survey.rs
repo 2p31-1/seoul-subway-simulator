@@ -68,7 +68,7 @@ const FLOORS: [((&str, &str), u32); 1] = [
 
 static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/station-survey.json")).unwrap();
+        serde_json::from_str(include_str!("../data/station-survey.json")).unwrap();
     let mut stations = HashMap::new();
     for row in rows {
         let survey = Survey {

@@ -48,7 +48,7 @@ import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { join, resolve, dirname } from 'node:path'
 
-import db from '../../public/data/seoul.json' with { type: 'json' }
+import db from '../../native/assets/data/seoul.json' with { type: 'json' }
 import { Course } from '../../src/course.ts'
 import { departure, routes } from '../../src/seoul/network.ts'
 import { guroLocal } from '../../src/seoul/guro-profile.ts'
@@ -324,7 +324,7 @@ function* journeys() {
     }
   }
   if (!SERVICES) return
-  const svcUrl = new URL('../../public/data/service/', import.meta.url)
+  const svcUrl = new URL('../../native/assets/data/service/', import.meta.url)
   const seen = new Set()
   for (const file of readdirSync(fileURLToPath(svcUrl)).filter(f => f.endsWith('.bin')).sort()) {
     const runs = JSON.parse(gunzipSync(readFileSync(fileURLToPath(new URL(file, svcUrl)))))

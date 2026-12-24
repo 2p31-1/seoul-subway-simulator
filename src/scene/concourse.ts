@@ -18,7 +18,7 @@ import {lineHall} from './stations/line34-halls.ts'
 import {inULineOval,uLineFloor,uLineOffice,uLineOval,uLineRing} from './stations/uline-hall.ts'
 import {barrel,cofferRise,coffers,crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
-import rows from '../seoul/concourse.json' with {type:'json'}
+import rows from '../../native/metal/src/port/data/concourse.json' with {type:'json'}
 
 // The ticket hall above a Seoul underground platform. One plan for every
 // station: stairs, paid area, gates, open area and two exits. The kit of

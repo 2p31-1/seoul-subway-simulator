@@ -2,7 +2,7 @@
 
 출구의 위치와 크기, 지붕 종류는 [수도권 역 외부 출입구](seoul-subway-entrances.md)의 자료를 쓴다. 이 문서는 전 노선에 쓰는 지붕 형식과 표지 기둥을 설명한다. 5~8호선 출구별 목록은 [5~8호선 지상 출구의 모양](seoul-exit-form.md)에 따로 있다.
 
-코드는 `src/scene/exit-shape.ts`(지붕)와 `src/scene/stations/exit-form.ts`(표지 기둥, 돌기둥, 난간, 경사 지붕)이고, 출구 목록은 `src/seoul/exit-shape.json`이다. 한 줄은 `역이름 출구번호 출구번호 …`이다.
+코드는 `src/scene/exit-shape.ts`(지붕)와 `src/scene/stations/exit-form.ts`(표지 기둥, 돌기둥, 난간, 경사 지붕)이고, 출구 목록은 `native/metal/src/port/data/exit-shape.json`이다. 한 줄은 `역이름 출구번호 출구번호 …`이다.
 
 ## 지붕 형식
 번호가 적힌 출구 사진 632장을 한 장씩 작게 보고 나눈 **공용 모델**이다. 치수는 사진 속 사람과 계단에 견준 추정이다.
