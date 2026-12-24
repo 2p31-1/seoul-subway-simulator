@@ -9,12 +9,13 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::other_lines::apart;
 use crate::scene::platform_finish::ROOF_DECK;
-use crate::scene::road_models::{RoadVehicle, road_body};
+use crate::scene::props::road_cars::standing;
+use crate::scene::road_models::RoadVehicle;
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
 use crate::scene::stations::escalators::{escalator_pair, escalators};
 use crate::scene::way::gap_at;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
 const GREEN: u32 = 0x247064;
@@ -23,23 +24,12 @@ const PALE: u32 = 0xd9dad6;
 const BLUE: u32 = 0x17648a;
 
 const ROAD_VEHICLES: Mat = mat("Seoul road vehicles");
-/// Parked vehicles, shared by every lot so that they end up in one draw.
-static SEDAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Sedan, true, None).bound()));
-static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Suv, true, None).bound()));
-static TRUCK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Truck, false, None).bound()));
-static VAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Van, false, None).bound()));
 
 pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
     if !b.kit.has(ROAD_VEHICLES) {
         return;
     }
-    let body = match kind {
-        RoadVehicle::Sedan => &SEDAN,
-        RoadVehicle::Suv => &SUV,
-        RoadVehicle::Truck => &TRUCK,
-        _ => &VAN,
-    };
-    b.place_r(body, ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
+    b.place_r(standing(kind), ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
 }
 
 pub fn gyeongwon_station(c: &Course, st: &Platform) -> bool {

@@ -412,3 +412,31 @@ fn solid_shells_pair_opposite_edges() {
         }
     }
 }
+
+#[test]
+fn standing_cars_change_their_body_by_distance() {
+    use super::{NEAR, banded, shared, standing};
+    use crate::geom::Matrix4;
+    use crate::model::{Draw, Instance};
+    use crate::scene::road_models::FLEET;
+    let at = |x: f64, z: f64| Instance::new(Matrix4::new().set_position(x, 3., z), [1.; 3]);
+    let cars = vec![at(-51_000., 7.), at(-50_998., 9.), at(4., 5.)];
+    let draws = banded(Draw::instanced(standing(RoadVehicle::Sedan), FLEET, cars.clone()));
+    assert_eq!(draws.len(), 4);
+    for distant in [false, true] {
+        let shape = shared(RoadVehicle::Sedan, distant);
+        let mine: Vec<_> = draws.iter().filter(|d| matches!(&d.shape, crate::model::Shape::Standard(g) if Arc::ptr_eq(g, shape))).collect();
+        assert_eq!(mine.iter().map(|d| d.instances.len()).sum::<usize>(), cars.len());
+        for d in mine {
+            let r = d.range.unwrap();
+            assert_eq!((r.near, r.far), if distant { (NEAR, f64::INFINITY) } else { (0., NEAR) });
+            for i in &d.instances {
+                let [x, y, z] = i.columns[3].map(f64::from);
+                assert!(r.center.distance_to(v3(x, y, z)) < 17.1);
+            }
+        }
+    }
+    // Moving vehicles and other shapes stay one draw.
+    let other = Draw::instanced(shared(RoadVehicle::Sedan, true), FLEET, cars);
+    assert_eq!(banded(other).len(), 1);
+}
