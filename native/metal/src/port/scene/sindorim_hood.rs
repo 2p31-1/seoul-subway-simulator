@@ -45,7 +45,7 @@ pub fn draw_sindorim_hood(b: &Batch, a: f64, z: f64) {
     let mid = |d: f64| gap_at(c, d) / 2.;
     let w = mid((from + to) / 2.) + WALL;
     // The two roads draw apart within a section, and the walls with them.
-    let wide = |d: f64| if crate::seoul::map::on(&c.line.code) { (mid(d) + WALL) / w } else { 1. };
+    let wide = |d: f64| if c.line.shared { (mid(d) + WALL) / w } else { 1. };
     // From the top of the straight part to the free edge over the track.
     let curve = |t: f64| [EDGE + (w - EDGE) * js::cos(t * PI / 2.), SPRING + (CROWN - SPRING) * js::sin(t * PI / 2.)];
     for y in js::upto(FOOT, SPRING, 0.42) {
