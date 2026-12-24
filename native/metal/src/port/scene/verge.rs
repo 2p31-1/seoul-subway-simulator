@@ -5,6 +5,7 @@ use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
 use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
+use super::gyeongwon_yard::gyeongwon_extra;
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
@@ -691,7 +692,7 @@ pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random)
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
     let turn = rng.next() * 6.;
     // Nothing grows where the roads of other lines on the shared map converge.
-    if b.course.line.shared && on_neighbour(&b.course, d, x, y) {
+    if b.course.line.shared && (on_neighbour(&b.course, d, x, y) || gyeongwon_extra(&b.course, d).iter().any(|r| js::abs(r - x) < 1.88)) {
         return;
     }
     b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
