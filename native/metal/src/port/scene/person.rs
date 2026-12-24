@@ -413,6 +413,15 @@ impl Person {
         let (x, z) = (self.eye.x - self.yaw.sin() * ahead, self.eye.z - self.yaw.cos() * ahead);
         self.solids.touching(x, z, self.feet + STRIDE, self.feet + HEIGHT + 0.25, RADIUS)
     }
+    /// Whether something stands upright in the way within a metre towards
+    /// `yaw`, rather than a lid that closes down over the stairs.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn walled(&self, yaw: f64) -> bool {
+        [0.3, 0.5, 0.7, 0.9].into_iter().any(|ahead| {
+            let (x, z) = (self.eye.x - yaw.sin() * ahead, self.eye.z - yaw.cos() * ahead);
+            !self.solids.touching(x, z, self.feet + STRIDE + 0.3, self.feet + 1.4, RADIUS).is_empty()
+        })
+    }
     /// The attitude of the eye.
     pub fn rotation(&self) -> Quaternion {
         *Quaternion::default().set_from_euler(Euler::ordered(self.pitch, self.yaw, 0., Order::YXZ))

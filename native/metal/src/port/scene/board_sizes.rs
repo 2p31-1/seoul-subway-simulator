@@ -43,7 +43,7 @@ pub struct BoardSize {
 /// underside of 2.35–2.6 m. Of the same shape are 31762, 31785 and 32683 on the
 /// Gyeongui–Jungang Line. The depth is estimated from the ends in 281 and 31378.
 const KORAIL_LAMPS: BoardSize =
-    BoardSize { kind: Kind::Lamps, width: 1.34, height: 0.47, depth: 0.3, face: 1.24, low: 2.35, color: 0x2b2f32 };
+    BoardSize { kind: Kind::Lamps, width: 1.34, height: 0.47, depth: 0.3, face: 1.16, low: 2.35, color: 0x2b2f32 };
 /// Korail, under ground. 1.08–1.22 × 0.7–0.75 m, underside 2.07–2.32 m: 561
 /// Taepyeong, 665 Imae, 947 Ori. Also 31208 Hongik Univ., 32837 Sogang Univ.,
 /// 31068 Samsong and 32103 Indeogwon. The depth is estimated.
@@ -91,9 +91,10 @@ fn one_panel(line: &str, station: &str) -> bool {
         _ => false,
     }
 }
-/// Lamps under ground: Bojeong (32281) and Singal (32273).
+/// Lamps under a closed ceiling: Bojeong (32281), Singal (32273) and
+/// Cheongnyangni (32778).
 fn old_lamps(line: &str, station: &str) -> bool {
-    line.starts_with("Kd") && matches!(station, "K234" | "K236")
+    line.starts_with("Kd") && matches!(station, "K234" | "K236") || station == "K117"
 }
 /// The Seohae Line has the boards of Korail in the open (31378, 31387).
 pub fn korail_board(line: &str, korail: bool, outside: bool) -> bool {
@@ -134,14 +135,16 @@ impl BoardSize {
 #[allow(clippy::too_many_arguments)]
 pub fn hang_board(b: &Batch, st: &Platform, led: Mat, d: f64, x: f64, f: f64, roof: f64, lift: f64) {
     let size = board_at(&b.course, st);
-    let BoardSize { width, height, depth, face, low, color, .. } = size;
+    let BoardSize { kind, width, height, depth, face, low, color } = size;
     let y = js::min(f + low, roof - height - 0.1) + height / 2.;
     b.box_(Mat::RUBBER, d, x, y, width, height, depth, color);
     for yaw in [0., PI] {
         b.plate(led, d, x, y, face, size.face_height(), yaw, depth / 2. + 0.007 + lift, WHITE);
     }
     let top = y + height / 2.;
-    for o in [-0.3, 0.3] {
+    // 0.49–0.58 of the width apart on the lamp boards of 281, 511, 216 and 788.
+    let apart = if kind == Kind::Lamps { 0.265 } else { 0.3 };
+    for o in [-apart, apart] {
         b.box_(Mat::STEEL, d, x + o * width, (roof + top) / 2., 0.038, roof - top, 0.038, 0x5c6165);
     }
 }

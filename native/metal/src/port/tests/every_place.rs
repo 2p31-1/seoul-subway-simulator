@@ -6,20 +6,22 @@
 //! 넷 모두 이어서 달린 장면과 그 자리에서 막 연 장면을 따로 본다.
 //! 다섯째 `every_stair_can_be_walked`는 승강장 계단을 실제 조작으로 끝까지 걸어 본다.
 //! 계단 끝에 대합실이 없는 역은 실패하므로 `STOPS=상봉,청평`처럼 역을 고른다.
+//! `a_blocked_way_is_found`는 일부러 벽을 세워 이 걷기가 막힌 길을 잡아내는지 본다.
 //! 여섯째 `every_exit_can_be_entered`는 거리의 출구로 들어가 역 안에 닿고 되돌아 나오는지 본다.
 //! `every_exit_can_be_walked`는 만들다 멈추는 자리만 찾고, 어디에 닿았는지는 보지 않는다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
 //! `--features app-look`로 바꾸면 웹이 아니라 앱의 모습으로 만든다. 앱에만 있는 재질은 이렇게 해야 거친다.
 #![cfg(feature = "oracle")]
 use seoul_port::course::Course;
-use seoul_port::geom::v3;
+use seoul_port::geom::{Vector3, v3};
 use seoul_port::lines::Network;
-use seoul_port::material::{Material, Param, kind_name, program_key};
+use seoul_port::material::{Material, Param, kind_name, mat, program_key};
 use seoul_port::scene::concourse::station_hall;
+use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::land::Surface;
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
-use seoul_port::scene::platform_access::platform_exits;
+use seoul_port::scene::platform_access::{PlatformExit, platform_exits};
 use seoul_port::scene::clearance::Clearance;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::solids::{Solids, shells};
@@ -352,9 +354,69 @@ fn every_exit_can_be_walked() {
     });
 }
 
-/// 승강장에서 계단 끝까지, 다시 계단 끝에서 승강장까지 앞으로 걷는다. 거리로
-/// 이어지는 계단은 걷는 도중에 자리가 바뀌면 닿은 것으로 센다. 그런 계단은 끝이
-/// 뚜껑 아래에 있기도 하다. 되돌아 걸을 때는 자리가 바뀌기 바로 전에 섰던 곳에서 떠난다.
+/// 계단 하나를 한 방향으로 걸은 결과.
+struct Walk {
+    way: &'static str,
+    /// 목표까지 가장 가까이 간 거리.
+    left: f64,
+    /// 걷는 도중에 거리로 자리가 바뀌었다.
+    passed: bool,
+    /// 끝에 닿기 전에 서 있는 것에 막혀 자리가 바뀌었다.
+    walled: bool,
+    goal: f64,
+}
+impl Walk {
+    fn good(&self) -> bool {
+        self.left < 0.8 || self.passed && !self.walled
+    }
+}
+/// 승강장에서 계단 끝까지, 다시 계단 끝에서 승강장까지 앞으로 걷는다. 결과마다 `each`를 부른다.
+/// 거리로 이어지는 계단은 걷는 도중에 자리가 바뀌면 닿은 것으로 센다. 그런 계단은 끝이 뚜껑
+/// 아래에 있기도 하므로, 되돌아 걸을 때는 자리가 바뀌기 바로 전에 섰던 곳에서 떠난다. 거기서
+/// 머리 위의 뚜껑이 아니라 앞에 선 벽이 막고 있었으면 닿은 것으로 세지 않는다.
+fn walk_stair(world: &mut RailWorld, stage: &mut Stage, sim: &Simulation, now: &mut f64, e: &PlatformExit, mut each: impl FnMut(&Walk, &RailWorld, &Stage)) {
+    let course = sim.course.clone();
+    let c = &*course;
+    // 평평한 출구는 옆으로 난다. 길 가운데에서 떠난다.
+    let ahead = if e.end_d == e.d { 0. } else { (e.end_d - e.d).signum() };
+    let (foot, head) = ((e.d - ahead * 1.2, e.x, e.y), (e.end_d, e.end_x, e.end_y));
+    let mut stood = None;
+    for (way, from, to) in [("위아래로", foot, head), ("되돌아", head, foot)] {
+        let [p, q] = [from, to].map(|(d, x, y)| c.place(d, x, y));
+        let start = stood.take().unwrap_or(v3(p.x, p.y, p.z));
+        let mut arrive = |world: &mut RailWorld, at: Vector3| {
+            let yaw = (at.x - q.x).atan2(at.z - q.z);
+            world.arrive(Arrival { feet: v3(at.x, at.y + 0.1, at.z), yaw, d: from.0, way: None });
+            draw(world, stage, sim, &noon(), now, 0.);
+            draw(world, stage, sim, &noon(), now, 0.);
+        };
+        arrive(world, start);
+        let mut walk = Walk { way, left: f64::INFINITY, passed: false, walled: false, goal: q.y };
+        for _ in 0..30 * 40 {
+            let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
+            walk.left = walk.left.min((eye.x - q.x).hypot(eye.z - q.z).max((feet - q.y).abs()));
+            if walk.left < 0.8 {
+                break;
+            }
+            let yaw = (eye.x - q.x).atan2(eye.z - q.z);
+            world.view.flight.person.yaw = yaw;
+            world.step_flight(sim, 1. / 30., Controls { forward: true, ..Controls::default() });
+            let next = world.view.flight.person.eye;
+            walk.passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
+            if walk.passed {
+                let at = v3(eye.x, feet, eye.z);
+                arrive(world, at);
+                world.step_flight(sim, 1. / 30., Controls::default());
+                walk.walled = world.view.flight.person.walled(yaw);
+                stood = Some(at);
+                break;
+            }
+        }
+        each(&walk, world, stage);
+    }
+}
+
+/// 승강장 계단을 모두 `walk_stair`로 걷는다.
 #[test]
 #[ignore = "역마다 1분쯤 걸린다"]
 fn every_stair_can_be_walked() {
@@ -387,47 +449,77 @@ fn every_stair_can_be_walked() {
                 println!("{key} {dir} {} 계단 없음", st.stop.name);
             }
             for (i, e) in platform_exits(c, st).iter().enumerate() {
-                let ahead = (e.end_d - e.d).signum();
-                let (foot, head) = ((e.d - ahead * 1.2, e.x, e.y), (e.end_d, e.end_x, e.end_y));
-                let mut stood = None;
-                for (way, from, to) in [("위아래로", foot, head), ("되돌아", head, foot)] {
-                    let [mut p, q] = [from, to].map(|(d, x, y)| c.place(d, x, y));
-                    if let Some((eye, feet)) = stood.take() {
-                        (p.x, p.y, p.z) = (eye.x, feet, eye.z);
-                    }
-                    let yaw = (p.x - q.x).atan2(p.z - q.z);
-                    world.arrive(Arrival { feet: v3(p.x, p.y + 0.1, p.z), yaw, d: from.0, way: None });
-                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
-                    draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
-                    let (mut left, mut passed) = (f64::INFINITY, false);
-                    for _ in 0..30 * 40 {
-                        let eye = world.view.flight.person.eye;
-                        let (across, rise) = ((eye.x - q.x).hypot(eye.z - q.z), (world.view.flight.person.feet - q.y).abs());
-                        left = left.min(across.max(rise));
-                        if left < 0.8 {
-                            break;
-                        }
-                        let feet = world.view.flight.person.feet;
-                        world.view.flight.person.yaw = (eye.x - q.x).atan2(eye.z - q.z);
-                        world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
-                        let next = world.view.flight.person.eye;
-                        passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
-                        if passed {
-                            stood = Some((eye, feet));
-                            break;
-                        }
-                    }
-                    let good = passed || left < 0.8;
-                    println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { format!("거리로 나감 (계단 끝까지 {left:.1} m)") } else { format!("남은 거리 {left:.1} m") });
-                    if !good {
-                        blocked(&world, c, st.d, q.y);
-                        println!("    막은 것: {}", blockers(&world, &stage));
+                walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, world, stage| {
+                    let Walk { way, left, .. } = walk;
+                    let how = match (walk.passed, walk.walled) {
+                        (true, false) => format!("거리로 나감 (계단 끝까지 {left:.1} m)"),
+                        (true, true) => format!("벽에 막혀 거리로 나감 (계단 끝까지 {left:.1} m)"),
+                        _ => format!("남은 거리 {left:.1} m"),
+                    };
+                    println!("{key} {dir} {} 계단 {i} {way}: {how}", st.stop.name);
+                    if !walk.good() {
+                        blocked(world, c, st.d, walk.goal);
+                        println!("    막은 것: {}", blockers(world, stage));
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
-                }
+                });
             }
         }
     });
+}
+
+/// 걷기 시험이 막힌 길을 놓치지 않는지 본다. 계단과 개찰구의 가운데에 벽을 세우면, 그냥은
+/// 끝까지 걷던 길이 모두 실패해야 한다. 대합실로 이어지는 계단은 내려올 때도 막혀야 한다.
+#[test]
+#[ignore = "역마다 1분쯤 걸린다"]
+fn a_blocked_way_is_found() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let (mut open_ways, mut missed) = (0, vec![]);
+    // 앞쪽 계단은 대합실로, 뒤쪽 계단은 뚜껑 아래에서 거리로 이어지는 역과, 평평한 개찰구가 있는 역.
+    for (key, name) in [("K9", "공항시장"), ("K8", "남위례")] {
+        let mut sim = local(&db, &net, key, 1.);
+        let course = sim.course.clone();
+        let c = &*course;
+        let st = c.stations.iter().find(|st| st.stop.name == name).unwrap();
+        place(&mut sim, st.d);
+        let (mut world, mut stage) = open(&sim, &net);
+        world.switch_to(&sim, Mode::Free, &mut stage);
+        let mut now = 1e6;
+        draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+        for (i, e) in platform_exits(c, st).iter().enumerate() {
+            let mut results = vec![];
+            for wall in [false, true] {
+                if wall {
+                    let b = Batch::new(&course, &world.kit, "Barrier");
+                    let d = (e.d + e.end_d) / 2.;
+                    let x = (e.x + e.end_x) / 2. * c.layout_sign(d);
+                    let (w, l) = if e.end_d == e.d { (0.3, e.width + 1.) } else { (e.width + 1., 0.3) };
+                    b.box_(mat("base"), d, x, (e.y + e.end_y) / 2. + 1., w, 5., l, 0xffffff);
+                    world.block(Some(&b.finish()));
+                }
+                walk_stair(&mut world, &mut stage, &sim, &mut now, e, |walk, _, _| {
+                    let Walk { way, left, passed, walled, .. } = walk;
+                    println!("{key} {name} 출구 {i} {way}, 벽 {wall}: 남은 거리 {left:.1} m, 거리로 {passed}, 벽에 막힘 {walled}, 통과 {}", walk.good());
+                    results.push((walk.good(), *passed));
+                });
+            }
+            world.block(None);
+            let [up, down, up_walled, down_walled] = results[..] else { panic!("걸은 횟수가 다르다") };
+            open_ways += usize::from(up.0);
+            if up.0 && up_walled.0 {
+                missed.push(format!("{key} {name} 출구 {i} 올라가기"));
+            }
+            // 거리로 나간 계단은 벽 아래에서 되돌아 걷는다.
+            if down.0 && down_walled.0 && !up_walled.1 {
+                missed.push(format!("{key} {name} 출구 {i} 되돌아"));
+            }
+        }
+    }
+    assert!(open_ways >= 3, "그냥 걸을 수 있는 길이 {open_ways}곳뿐이다");
+    assert!(missed.is_empty(), "막았는데 지나간 길: {missed:#?}");
 }
 
 /// `x`, `z`에서 `reach` 안에 있어 사람을 막을 수 있는 것. 재질과 닿은 자리(세계 좌표), 발에서 잰 높이를 적는다.
