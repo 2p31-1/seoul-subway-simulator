@@ -1728,6 +1728,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let wall = shades.wall.unwrap_or(dress.wall);
     let wall = if paint.bare && matches!(code, "Ka" | "Kb" | "Ki") { tint(wall, 1.24) } else { color(wall) };
     let slab = shades.floor.unwrap_or(dress.floor);
+    let measured = matches!(code.get(..2), Some("K1" | "Kc" | "Kf"));
+    let slab = if measured && is_korail(line, id, st.outside) { rail_halls::cool_stone(slab) } else { slab };
     // Two lines with halls of their own, see own_halls.rs.
     let own = matches!(code, "Ke" | "Km");
     // A short hall has no room for some of the parts along its walls.

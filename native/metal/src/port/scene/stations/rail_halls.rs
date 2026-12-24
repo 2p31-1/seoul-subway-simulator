@@ -132,6 +132,14 @@ pub fn rail_hall(line: &str, id: &str) -> Option<RailHall> {
     })
 }
 
+/// The stone comes out yellower than the walls on screen. In the photographs of
+/// 129 halls of the national railway blue is 0.97 of red on the floor, on screen
+/// it was 0.87, while walls and ceilings agreed.
+pub fn cool_stone(floor: u32) -> u32 {
+    let part = |shift: u32, k: f64| js::min(255., js::round(f64::from(floor >> shift & 0xff) * k)) as u32;
+    part(16, 0.95) << 16 | part(8, 1.) << 8 | part(0, 1.06)
+}
+
 const BLUE: &str = "#2857a8";
 const YELLOW: &str = "#f3b61f";
 const INK: &str = "#1c2024";
