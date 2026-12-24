@@ -14,6 +14,7 @@ pub use monitor::{Split, cctv, update_cctv};
 pub mod alley;
 pub mod belongings;
 pub mod facade;
+pub mod form;
 pub(crate) mod facade_sites;
 pub mod forecourt_cycles;
 pub mod forecourt_street;
@@ -22,6 +23,7 @@ pub mod platform;
 pub mod platform_korail;
 pub(crate) mod platform_sites;
 pub mod street;
+pub mod street_kr;
 pub(crate) mod street_sites;
 #[cfg(feature = "captures")]
 pub mod studio;

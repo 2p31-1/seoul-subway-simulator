@@ -7,6 +7,8 @@ use crate::geom::color;
 use crate::model::{Draw, Instance, Model};
 use crate::scene::road_models::{RoadVehicle, fleet_material};
 
+/// Foot 0.34 m across, 1/75 taper.
+static STUDIO_POLE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(crate::geom::CylinderGeometry(&[0.11, 0.17, 1., 24., 1.]).bound()));
 const ASPHALT: u32 = 0x55585a;
 
 /// None for an unknown name.
@@ -31,6 +33,16 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                 let mut draw = Draw::instanced(&shape, fleet, vec![Instance::new(&m, color(paint).to_array())]);
                 (draw.cast_shadow, draw.receive_shadow, draw.vertex_colors) = (true, true, true);
                 out.push(draw);
+            }
+        }
+        "street" => {
+            // One row in the order of Street::ALL, 2.4 m apart.
+            for (i, kind) in street_kr::Street::ALL.into_iter().enumerate() {
+                let p = v3((i as f64 - 8.) * 2.4, 0., 0.);
+                if kind == street_kr::Street::PoleGear {
+                    b.solid(&STUDIO_POLE, Mat::BASE, p.x, 4.5, p.z, 1., 9., 1., 0x9b9a94, 0.);
+                }
+                street_kr::model(&b, p, 0., 1, lod, kind);
             }
         }
         "korail" => {
