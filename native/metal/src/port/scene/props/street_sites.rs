@@ -149,6 +149,7 @@ mod tests {
                         at_crossing: false,
                         speed: 0.,
                         express,
+                        overhead: None,
                     },
                 );
                 b.finish()
