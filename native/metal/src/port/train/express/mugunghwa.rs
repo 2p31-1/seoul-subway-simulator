@@ -117,14 +117,15 @@ const fn saloon_floors() -> [Floor; 17] {
     v
 }
 const FLOORS: [Floor; 17] = saloon_floors();
+const CAB_FLOORS: [Floor; 4] = [
+    floor([-1.407, 1.407], [-7.026, -5.985], CAB_FLOOR),
+    floor([-0.283, 0.283], [-7.85, -7.026], CAB_FLOOR),
+    floor([-1.407, 1.407], [5.985, 7.026], CAB_FLOOR),
+    floor([-0.283, 0.283], [7.026, 7.85], CAB_FLOOR),
+];
 const ROOMS: [Room; 7] = {
     let mut rooms = [Room { car: 0, floors: &FLOORS }; 7];
-    rooms[0].floors = &[
-        floor([-1.407, 1.407], [-7.026, -5.985], CAB_FLOOR),
-        floor([-0.283, 0.283], [-7.85, -7.026], CAB_FLOOR),
-        floor([-1.407, 1.407], [5.985, 7.026], CAB_FLOOR),
-        floor([-0.283, 0.283], [7.026, 7.85], CAB_FLOOR),
-    ];
+    rooms[0].floors = &CAB_FLOORS;
     let mut i = 1;
     while i < 7 {
         rooms[i].car = i;
