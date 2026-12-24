@@ -77,6 +77,12 @@ impl Face {
         self.is(if self.s > 0. { left } else { right }, self.s)
     }
 }
+/// Whether the train on the reference course, or that on its lane, stops at a
+/// platform between two edges. Both see the same boards.
+pub fn served(c: &Course, st: &Platform, left: f64, right: f64) -> bool {
+    let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+    near || Face { x: gap_at(c, st.d) - st.side * st.edge, s: -st.side }.on(left, right)
+}
 /// Whether the train of the player stops at a platform between two edges.
 pub fn boarded(b: &Batch, st: &Platform, left: f64, right: f64) -> bool {
     match b.far {
