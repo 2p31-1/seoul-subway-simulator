@@ -500,7 +500,7 @@ impl Builder<'_> {
                 continue;
             }
             // Keep both the curb and rear shelter posts clear of adjacent roads.
-            let mut here: Vec<&Berth> = vec![];
+            let mut here: Vec<Berth> = vec![];
             for stop in stops {
                 if stop.sign != sign || js::abs(a - b) > length * 0.065 {
                     continue;
@@ -511,7 +511,28 @@ impl Builder<'_> {
                     let p = at(d, edge + sign * offset, 0.135);
                     clear(p, 0.5) && !land.water(p.x, p.z) && land.ground(p.x, p.z) <= p.y + 0.13
                 };
-                if ![stop.t - half, stop.t, stop.t + half].iter().all(|d| offsets.iter().all(|o| free(*d, *o))) {
+                let fits = |t: f64| [t - half, t, t + half].iter().all(|d| offsets.iter().all(|o| free(*d, *o)));
+                // Panes and the end wall stand between those points. No part
+                // of the stop may block the way into a station.
+                let barred = |t: f64| {
+                    let n = js::ceil(half * 2. / 0.6);
+                    js::range_to(0., n).any(|i| {
+                        let d = t - half + half * 2. * i / n;
+                        [0.78, 1.53, 2.28].iter().take(if stop.span != 0. { 3 } else { 1 }).any(|q| {
+                            let p = at(d, edge + sign * q, 0.135);
+                            at_entrance(p.x, p.z, 0.5)
+                        })
+                    })
+                };
+                let mut stop = stop.clone();
+                if barred(stop.t) {
+                    let apart = |t: f64| here.iter().all(|o| js::abs(o.t - t) > js::max(0.77, o.span * 0.5) + half + 1.);
+                    let slid = js::range_to(1., 12.).flat_map(|i| [stop.t + i, stop.t - i]).find(|&t| {
+                        t - half > from + 0.7 && t + half < to - 0.7 && apart(t) && !barred(t) && fits(t)
+                    });
+                    let Some(t) = slid else { continue };
+                    stop.t = t;
+                } else if !fits(stop.t) {
                     continue;
                 }
                 if stop.span != 0. {
@@ -520,7 +541,7 @@ impl Builder<'_> {
                     strip_in(street, SIDEWALK, edge + sign * 2.79, -0.19, 0.3, 0.65, 0xffffff, lo, hi);
                 }
                 let post = |key: &str, p: Vector3, yaw: f64, w: f64, h: f64| signs.post(street, key, p, yaw, w, h);
-                shelter(street, &post, stop, &at, yaw);
+                shelter(street, &post, &stop, &at, yaw);
                 here.push(stop);
             }
             let occupied = |d: f64, r: f64| here.iter().any(|stop| js::abs(d - stop.t) < js::max(0.77, stop.span * 0.5) + r);
