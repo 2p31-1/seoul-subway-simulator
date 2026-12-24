@@ -61,6 +61,10 @@ fn build(full: bool, near: bool) -> Made {
                 f.slab(MATTE, 0xe9efef, &[[x + r, row], [x, row + r], [x - r, row], [x, row - r]], BACK + 0.0195, 0.002);
             }
         }
+        // Louvres under the roof, between its cross beams (Sangok, exit 6).
+        for i in 0..17 {
+            f.block(MATTE, 0x34383a, [0., 2.558, -0.72 - i as f64 * 0.105], [if full { 6.56 } else { 1.50 }, 0.040, 0.022], 0.);
+        }
         // Camera and loudspeaker beside the screen.
         let c = x - 0.72;
         f.turned(GLOSSY, 0xe4e6e4, [c, ROOF - 0.03, -1.0], &[(0.055, 0.), (0.055, 0.05)], 16);
