@@ -234,6 +234,8 @@ pub enum Floor {
     Speckle,
     /// Beige tiles of 0.2 m with a dark one half as wide at every corner.
     Stepped,
+    /// Brown granite laid aslant between broad pale bands (18789, 2995).
+    Tilted,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
@@ -1025,6 +1027,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
     }
     if !WEB_LOOK {
         forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
+        forms.entry(("K7", "717")).or_default().floor = Some(Floor::Tilted);
         // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
         forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
         // At Cheonho the pale slabs run between the columns and the doors.
@@ -1078,6 +1081,7 @@ impl Floor {
             Floor::Lattice => "floor-lattice",
             Floor::Speckle => "wall-speckle",
             Floor::Stepped => "floor-stepped",
+            Floor::Tilted => "floor-tilted",
         }
     }
     pub fn material(self) -> Mat {
@@ -1102,6 +1106,7 @@ impl Floor {
             Floor::Grid => PAVING_PITCH,
             Floor::Lattice => 2.,
             Floor::Stepped => 1.,
+            Floor::Tilted => TILTED_PITCH,
             Floor::Rosette => 2.8,
         }
     }
@@ -1301,6 +1306,44 @@ fn spots(c: &Pen, rng: &Random) {
         }
     }
 }
+/// One bay of Taereung, 4.2 m square: a band of pale stones along two sides
+/// and slabs turned by 45° in between.
+const TILTED_PITCH: f64 = 4.2;
+fn tilted(c: &Pen, rng: &Random) {
+    let metre = 512. / TILTED_PITCH;
+    let (band, slab) = (0.6 * metre, 0.6 * metre);
+    let brown = ["#ab9a8b", "#b2a192", "#a39284", "#b7a799", "#ac9c90"].map(css);
+    let pale = ["#cdc8c0", "#c6c0b8", "#d3cec7"].map(css);
+    c.set_fill_style(css("#8b7f75"));
+    c.fill_rect(0., 0., 512., 512.);
+    c.save();
+    c.begin_path();
+    c.rect(band, band, 512. - band, 512. - band);
+    c.clip();
+    let mid = (512. + band) / 2.;
+    c.translate(mid, mid);
+    c.rotate(PI / 4.);
+    for i in -5..5 {
+        for j in -5..5 {
+            c.set_fill_style(brown[(rng.next() * 5.) as usize]);
+            c.fill_rect(f64::from(i) * slab + 0.7, f64::from(j) * slab + 0.7, slab - 1.4, slab - 1.4);
+        }
+    }
+    c.restore();
+    for i in 0..7 {
+        let u = f64::from(i) * band;
+        c.set_fill_style(pale[(rng.next() * 3.) as usize]);
+        c.fill_rect(u + 0.7, 0.7, band - 1.4, band - 1.4);
+        c.set_fill_style(pale[(rng.next() * 3.) as usize]);
+        c.fill_rect(0.7, u + 0.7, band - 1.4, band - 1.4);
+    }
+    // Grain of the granite.
+    let grain = ["#6f635a38", "#efe9e240"].map(css);
+    for n in 0..5200 {
+        c.set_fill_style(grain[n % 2]);
+        c.fill_rect(rng.next() * 512., rng.next() * 512., 1.5, 1.5);
+    }
+}
 fn slate(c: &Pen, rng: &Random) {
     // Turned by 45°, four courses fill the square repeat exactly.
     let u = 512. / (4. * js::sqrt(2.));
@@ -1430,6 +1473,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
                     Floor::Slate => slate(c, rng),
                     Floor::Lattice => lattice(c, rng),
                     Floor::Stepped => stepped(c, rng),
+                    Floor::Tilted => tilted(c, rng),
                     Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => unreachable!("maps of the platform finish"),
                 }
             });
@@ -1448,6 +1492,7 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         Floor::Rosette => install::<8>(kit, floor),
         Floor::Squares => install::<9>(kit, floor),
         Floor::Stepped => install::<13>(kit, floor),
+        Floor::Tilted => install::<14>(kit, floor),
         Floor::Marble | Floor::Folded | Floor::Speckle | Floor::Grid => {}
     }
 }
@@ -1902,6 +1947,15 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         let s = if mid < if r.single { 0. } else { r.gap / 2. } { 1. } else { -1. };
         let (edge, back) = if s > 0. { (right, left) } else { (left, right) };
         let slats = |x: f64, h: f64| {
+            // Two slim tubes side by side in a bright reflector on Lines 7 and 8
+            // (41204, 18789, 18529, 838).
+            if form.eave && !WEB_LOOK {
+                b.sweep(Mat::LAMP, a, z, &[P(x - 0.17, h - 0.005), P(x - 0.1, h + 0.075), P(x + 0.1, h + 0.075), P(x + 0.17, h - 0.005)], 0x8d9294, 1., 3.2);
+                for o in [-0.07, 0.07] {
+                    lamps(2.8, &|d| b.box_(Mat::LAMP, d, x + o, h + 0.015, 0.055, 0.045, 2.6, COOL));
+                }
+                return;
+            }
             b.sweep(Mat::LAMP, a, z, &[P(x - 0.16, h), P(x - 0.16, h + 0.09), P(x + 0.16, h + 0.09), P(x + 0.16, h)], 0x4c4d4d, 1., 3.2);
             lamps(2.8, &|d| b.box_(Mat::LAMP, d, x, h + 0.01, 0.21, 0.045, 2.66, COOL));
         };

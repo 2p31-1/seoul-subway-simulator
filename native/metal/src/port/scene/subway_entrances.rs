@@ -106,6 +106,9 @@ fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
 /// People come out on top of a pavement up to this far above the ground. See
 /// `Flight::settle`.
 const REACH: f64 = 1.6;
+/// The wide canopies stand on the pavement itself, which must not run through
+/// them: exit 2 of Seongnam.
+const LEAN_REACH: f64 = 0.35;
 /// The pavement an entrance opens to, where it lies so high above the ground
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
@@ -120,7 +123,8 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
             top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v));
         }
     }
-    (top - high > REACH).then_some(top)
+    let on_walk = || land.paving(e.x, e.z).is_finite() && matches!(exit_shape(e).shape, Shape::Lean(_));
+    (top - high > REACH || top - high > LEAN_REACH && on_walk()).then_some(top)
 }
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {

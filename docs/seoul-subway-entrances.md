@@ -945,7 +945,7 @@
 | 천호 | 8 | 유리 | 도로 | 4.03m | [위치](https://www.openstreetmap.org/node/3396455847) | 사진 없음 |
 | 천호 | 9 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3396455849) | 사진 없음 |
 | 강동구청 | 1 | 개방 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3396455853) | 사진 없음 |
-| 강동구청 | 2 | 개방 | 도로 | 3.91m | [위치](https://www.openstreetmap.org/node/3396455855) | 사진 없음 |
+| 강동구청 | 2 | 개방 | 도로 | 3.91m | [위치](https://www.openstreetmap.org/node/3396455855) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-entrance-2-20181125-125818.jpg) |
 | 강동구청 | 3 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396455856) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-entrance-3-20181125-125938.jpg) |
 | 강동구청 | 4 | 개방 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3396455857) | 사진 없음 |
 | 굴포천 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401129418) | 사진 없음 |
@@ -989,7 +989,7 @@
 | 장지 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171625) | 사진 없음 |
 | 복정 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171630) | 사진 없음 |
 | 복정 | 3 | 개방 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171629) | 사진 없음 |
-| 남한산성입구 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171635) | 사진 없음 |
+| 남한산성입구 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171635) | [사진](https://commons.wikimedia.org/wiki/File:Korea_SeoulSubway_Line8_Namhansanseong_Station_002.jpg) |
 | 남한산성입구 | 4 | 개방 | 도로 | 7.75m | [위치](https://www.openstreetmap.org/node/3401171634) | 사진 없음 |
 | 단대오거리 | 4 | 개방 | 도로 | 0.71m | [위치](https://www.openstreetmap.org/node/3401171641) | 사진 없음 |
 | 단대오거리 | 6 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171643) | 사진 없음 |
@@ -1138,7 +1138,7 @@
 | 군자 | 4 | 개방 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401335731) | 사진 없음 |
 | 군자 | 5 | 개방 | 도로 | 5.50m | [위치](https://www.openstreetmap.org/node/3401335734) | 사진 없음 |
 | 군자 | 6 | 개방 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401335735) | 사진 없음 |
-| 군자 | 7 | 개방 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401335733) | 사진 없음 |
+| 군자 | 7 | 개방 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401335733) | [사진](https://commons.wikimedia.org/wiki/File:Gunja_station_Seoul_05.JPG) |
 | 군자 | 8 | 개방 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3401335732) | 사진 없음 |
 | 중곡 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401335738) | 사진 없음 |
 | 용마산 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401335742) | 사진 없음 |
