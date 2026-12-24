@@ -2055,7 +2055,9 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// either direction sees the same scenery. Separate bores and roads at their
 /// own levels are built for the train that runs there.
 fn common(c: &Course, a: f64, z: f64) -> bool {
-    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && c.beside(d) == 0. && laid(c, d))
+    // The reference course lays the opposite road of these lines at its own level.
+    let level = |d: f64| c.beside(d) == 0. || uneven(&c.line.code);
+    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
 /// train brings its own.
@@ -2622,14 +2624,20 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
         if w < 0.2 {
             continue;
         }
-        let lay = |share: f64, y: f64, color: u32| {
-            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+        let lay = |share: f64, y: f64, color: u32, ease: Axis| {
+            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w * ease(d)), ..Sweep::default() };
             b.sweep_with(ballast(&b.kit), a, z, &[P(-w * share, y), P(w * share, y)], color, 1.48, 3., o);
         };
-        lay(1., -0.42, 0xc2bbb0);
+        lay(1., -0.42, 0xc2bbb0, &|_| 1.);
+        // The weeds between the roads thin out towards the platforms.
+        let weeds = |d: f64| {
+            let st = c.nearest(d);
+            let out = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
+            if crate::seoul::map::on(&c.line.code) { 0.01 + 0.99 * smoothstep(0., 40., out) } else { 1. }
+        };
         // At Yongsan the through road runs up the middle.
         if w > 1.6 && !yongsan_jungang(&c.line.code, &c.nearest((a + z) / 2.).stop.code) {
-            lay(0.46, -0.4, 0x9a9a62);
+            lay(0.46, -0.4, 0x9a9a62, &weeds);
         }
     }
 }
