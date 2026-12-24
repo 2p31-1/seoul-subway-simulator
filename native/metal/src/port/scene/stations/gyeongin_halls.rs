@@ -202,7 +202,7 @@ const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, 
 const ANYANG_STORE: Option<Hall> = if WEB_LOOK {
     None
 } else {
-    Some(Hall { pane: 0., ..hall([-160., -69., -31., 25.], 38., [0x3b3e42, 0x3b3e42, 0x55595c, 0x2e3336, 0xdcdad4]) })
+    Some(Hall { pane: 0., ..hall([-160., -69., -31., 25.], 38., [0x565a5e, 0x565a5e, 0x6a6e71, 0x2e3336, 0xdcdad4]) })
 };
 const SUWON_DECKS: Option<Hall> =
     if WEB_LOOK { None } else { Some(Hall { ceiling: Some(0xa9a7a0), ..hall([-38., 82., -46.4, 66.], 19., [0xdddfdc, 0xdddfdc, 0xb3b5b1, 0x3a4042, 0xd4d3cb]) }) };

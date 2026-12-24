@@ -6,10 +6,12 @@
 //! The deck follows OSM 1113337742. South side, 25329 (undated, before the
 //! rebuilding): five arches of dark glass in frames of pale tiles over a deep
 //! canopy. Heights are read off people and buses and are estimates.
-use super::street_face::{StreetFace, bent, cut_letters, entrance_board};
+use super::street_face::{StreetFace, bent, cut_letters, entrance_board, spaced};
+use crate::canvas::{canvas_map, css};
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, Material, mat};
 use crate::scene::geometry::*;
+use std::sync::Arc;
 
 const PANEL: Mat = mat("front-panel");
 const SKIN: u32 = 0xf1f2ee;
@@ -243,14 +245,54 @@ pub fn songnae_south(f: &StreetFace, half: f64, top: f64) {
     for [a, z] in [[-13., -9.], [-4., 0.], [0.2, 4.2], [9., 13.]] {
         f.doorway([a, z], 1.2, 2.7, 0xb7bdbe);
     }
-    // Green letters stand along the crown of the middle arch.
-    let list = ["송", "내", "역"];
-    for (i, t) in list.into_iter().enumerate() {
-        let key = cut_letters(b, &format!("songnae-crown-{i}"), [192., 192.], &[(t, 0.52, 0.9, 0., 0x2f7a5c)]);
-        let a = (i as f64 - 1.) * 3.9;
-        let y = 16.6 - 4.6 + js::sqrt(js::max(0., 5.9 * 5.9 - a * a)) + 0.35;
-        f.letters(key, a, 0.9, y, 1.5, 1.5, 0.12);
-    }
+    // Green letters lean outwards along the crown and stand on a lattice that
+    // follows the arch.
+    f.letters(crown_letters(b), 0., 0.9, 17.7, 12., 3.8, 0.12);
     let worn = f.worn();
     f.pave(worn, [-half - 6., half + 6.], [0.2, 24.], 0xa89f95, 3., 0.);
+}
+
+/// Name bent along the middle arch, whose centre lies 4.6 m under the crown.
+/// The picture shows 12 m by 3.8 m, from 15.8 m to 19.6 m above the paving.
+fn crown_letters(b: &Batch) -> Mat {
+    const KEY: Mat = mat("songnae-crown");
+    if !b.kit.has(KEY) {
+        let map = canvas_map(1200., 380., |p, w, h| {
+            p.clear_rect(0., 0., w, h);
+            // Pixels per metre, and the centre of the arch below the picture.
+            let (k, x, y) = (100., w / 2., (19.6 - 12.) * 100.);
+            let at = |r: f64, t: f64| (x + r * k * js::sin(t), y - r * k * js::cos(t));
+            p.set_stroke_style(css("#2f6f59"));
+            p.set_line_width(9.);
+            for r in [5.15, 5.42, 5.7] {
+                p.begin_path();
+                for i in js::range_to(0., 24.) {
+                    let (u, v) = at(r, -0.62 + 1.24 * i / 24.);
+                    if i == 0. { p.move_to(u, v) } else { p.line_to(u, v) }
+                }
+                p.stroke();
+            }
+            for i in js::range_to(0., 30.) {
+                let t = -0.62 + 1.24 * i / 30.;
+                let ((u, v), (s, q)) = (at(5., t), at(5.75, t));
+                p.begin_path();
+                p.move_to(u, v);
+                p.line_to(s, q);
+                p.stroke();
+            }
+            p.set_fill_style(css("#2f7a5c"));
+            for (i, t) in ["송", "내", "역"].into_iter().enumerate() {
+                let turn = (i as f64 - 1.) * 0.56;
+                let (u, v) = at(6.5, turn);
+                p.save();
+                p.translate(u, v);
+                p.rotate(turn);
+                spaced(p, t, [0., 0.], 135., 0., 200.);
+                p.restore();
+            }
+        });
+        b.kit.set("songnae-crown", Material { map: Some(Arc::new(map)), alpha_test: 0.5, roughness: 0.55, ..Material::standard() });
+    }
+    b.own_sign(KEY);
+    KEY
 }

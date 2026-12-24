@@ -263,6 +263,26 @@ fn hall_stairs(b: &Batch, x: f64, f: f64, at: f64, s: f64, start: f64, labels: &
     b.box_(Mat::BUMPS, foot - s * 0.55, x, f + 0.011, w, 0.024, 0.33, WHITE);
 }
 
+/// Top of the sheets over a platform, blue at most stations. Pale grey at
+/// Dobongsan since the renewal (#19486, #19455; still blue in #1500 of 2014).
+/// Geumcheon-gu Office keeps blue sheets on both sides of the hall and rusty
+/// brown ones further out (#19471, #20582). The 70 m are an estimate.
+fn roof_paint(b: &Batch, [p, q]: Span) -> Vec<(Span, u32)> {
+    const BLUE: u32 = 0x6f9fbd;
+    let at = b.course.nearest((p + q) / 2.);
+    match &*at.stop.code {
+        "113" if !WEB_LOOK => vec![([p, q], 0xc3c8ca)],
+        "P144" if !WEB_LOOK => {
+            let (u, v) = (at.d - 70., at.d + 70.);
+            [([p, js::min(q, u)], 0xa67a64), ([js::max(p, u), js::min(q, v)], BLUE), ([js::max(p, v), q], 0xa67a64)]
+                .into_iter()
+                .filter(|([p, q], _)| q - p > 0.01)
+                .collect()
+        }
+        _ => vec![([p, q], BLUE)],
+    }
+}
+
 fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: &Look, holes: &[Span]) {
     let Section { roof, r, reach } = section;
     let y = |u: f64| section.height(u);
@@ -286,7 +306,9 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
         let line = |h: f64, k: f64| us.iter().map(|&u| P3(x + u, y(u) + h, k)).collect::<Vec<_>>();
         // Ribs of the folded sheets run down the slope, as in every photograph.
         b.sweep(ROOF_DECK, p, q, &line(0.05, glow), under, 0.8, 6.);
-        sweep(Mat::BASE, p, q, &line(0.13, 1.), 0x6f9fbd);
+        for ([p, q], paint) in roof_paint(b, [p, q]) {
+            sweep(Mat::BASE, p, q, &line(0.13, 1.), paint);
+        }
     };
     // Member below the sheets at `u`, `w` wide and `h` deep.
     let purlin = |p: f64, q: f64, u: f64, top: f64, w: f64, depth: f64| {
@@ -516,8 +538,10 @@ fn hangar(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, form: &Form, look: &Look)
             }
         } else {
             b.sweep(ROOF_DECK, a, z, &line(0.05, 1.9), under, 0.8, 8.);
-            sweep(Mat::BASE, &line(0.14, 1.), 0x8fa7a4);
-            sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], 0xcfe3dc);
+            // Dobong: blue sheets and yellowed rooflights (#19503, #19546).
+            let (sheet, light) = if !WEB_LOOK && code == "114" { (0x3f92c4, 0xc9cc96) } else { (0x8fa7a4, 0xcfe3dc) };
+            sweep(Mat::BASE, &line(0.14, 1.), sheet);
+            sweep(Mat::GLASS, &[P(x + s * open, y(open) + 0.1), P(x + s * open * 0.5, y(open * 0.5) + 0.1), P(x, y(0.) + 0.1)], light);
         }
         for u in [open, half * 0.68] {
             let q = x + s * u;
@@ -1109,6 +1133,9 @@ struct Over<'a> {
 }
 fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, over: Over) {
     let Over { name, band, blade, upper } = over;
+    // The building beside the hall comes without boards. The name on the roof
+    // does not tell them apart: Suwon and Anyang have none on the hall either.
+    let beside = name.is_none() && band.is_none();
     let c = &*b.course;
     let [first, last] = span(st.d + c.dir * hall.from, st.d + c.dir * hall.to);
     let axis = |d: f64| middle(c, d);
@@ -1399,7 +1426,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             }
             continue;
         }
-        if !WEB_LOOK && st.stop.code == "P147" && s == c.dir && name.is_none() {
+        if !WEB_LOOK && st.stop.code == "P147" && s == c.dir && beside {
             shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
             let front = StreetFace::new(b, centre, edge, s, &axis);
             anyang_store(&front, (z - a) / 2., edge * s - near, hall.top - front.level);
@@ -1414,16 +1441,16 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
             anyang_front(&front, (z - a) / 2., hall.top - front.level);
             continue;
         }
-        if !WEB_LOOK && st.stop.code == "P155" && (name.is_none() || s != c.dir) {
+        if !WEB_LOOK && st.stop.code == "P155" && (beside || s != c.dir) {
             let front = StreetFace::new(b, centre, edge, s, &axis);
-            if name.is_none() && s == c.dir {
+            if beside && s == c.dir {
                 shell(b, a + 0.8, z - 0.8, js::min(s * near, edge), js::max(s * near, edge), -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
                 suwon_west(&front, (z - a) / 2., SLAB - front.level, hall.top - front.level);
                 continue;
             }
             let [q, v] = if s < 0. { [l + 0.5, -near] } else { [near, r - 0.5] };
             shell(b, a + 0.8, z - 0.8, q, v, -3.6, SLAB, hall.wall, &axis, FRONT_PANEL);
-            if name.is_some() {
+            if !beside {
                 suwon_east(&front, (z - a) / 2., hall.top - front.level);
             }
             continue;

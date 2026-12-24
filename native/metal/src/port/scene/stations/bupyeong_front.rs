@@ -127,11 +127,11 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
     }
     // Name on a white lattice over the crown.
     let name = cut_letters(b, "bupyeong-roof-letters", [1024., 448.], &[("부평역", 0.36, 0.52, 0.12, 0x2563ad), ("Bupyeong Station 富平驛", 0.82, 0.17, 0., 0x2563ad)]);
-    f.letters(name, -8., 0.3, 34.2, 8.6, 3.76, 0.14);
+    f.letters(name, -8., 0.3, 35.6, 8.6, 3.76, 0.14);
     for x in js::through(-12.6, -3.4, 1.84) {
-        f.rod([x, 0.05, 32.2], [x, 0.05, 36.3], 0.045, 0xe3e6e4);
+        f.rod([x, 0.05, 32.2], [x, 0.05, 37.6], 0.045, 0xe3e6e4);
     }
-    for y in js::through(32.9, 36.3, 0.85) {
+    for y in js::through(33.5, 37.6, 0.82) {
         f.rod([-12.6, 0.05, y], [-3.4, 0.05, y], 0.045, 0xe3e6e4);
     }
     let sale = poster(b, "bupyeong-sale", [640., 448.], "#2a8fc4", "#ffffff", &[("여름맞이", 0.25, 0.2), ("알뜰 장터", 0.6, 0.34)]);
@@ -166,7 +166,9 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
 pub fn bupyeong_south(f: &StreetFace, tall: f64) {
     let b = f.b;
     let low = -1.6;
-    f.slab(PANEL, [-52., 52.], [-0.5, -0.3], [low, tall], 0xd2cdc3);
+    // Only up to the windows: the wall of the hall bends with the track and
+    // would come through a taller plate in one half.
+    f.slab(PANEL, [-52., 52.], [-0.5, -0.3], [low, js::min(tall, 6.6)], 0xd2cdc3);
     // Brick house of the staff with a deep blue and white fascia.
     let brick = 0x7a4c40;
     f.slab(Mat::BASE, [-40., -9.], [-0.3, 3.6], [low, 3.4], brick);
@@ -209,7 +211,7 @@ pub fn bupyeong_south(f: &StreetFace, tall: f64) {
         spaced(p, "부평역", [w / 2., h * 0.32], h * 0.42, 0.12, w * 0.86);
         spaced(p, "Bupyeong Station | 富平驛", [w / 2., h * 0.68], h * 0.13, 0., w * 0.9);
         p.fill_rect(w * 0.06, h * 0.79, w * 0.88, 4.);
-        spaced(p, "인천성모병원", [w / 2., h * 0.89], h * 0.12, 0.03, w * 0.9);
+        spaced(p, "남부 출입구", [w / 2., h * 0.89], h * 0.12, 0.03, w * 0.9);
     });
     f.box_(Mat::BASE, 0.2, 3.4, head + 4.3, 7.8, 5., 0.7, 0x7d878d);
     f.box_(Mat::PAINT, 0.2, 3.85, head + 4.7, 7.3, 4.05, 0.24, 0x3a4b91);

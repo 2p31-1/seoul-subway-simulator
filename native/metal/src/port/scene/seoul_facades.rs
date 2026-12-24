@@ -632,10 +632,31 @@ const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15
 /// The platform scene builds the iris garden's visitor centre and the
 /// Line 1 concourse at Dobongsan.
 /// The bus deck of Songnae, the store beside Anyang, and the hall and the
-/// Line 7 shed at Dobongsan.
-const K1_FRONTS: [(f64, f64); 4] = [(-19839., 8664.), (-4930., 18145.), (6057., -13707.), (6032., -13634.)];
-/// Rotunda, canopy and both blocks of the mall in front of Yongsan.
-const YONGSAN: [(f64, f64); 4] = [(-1112., 4077.), (-1124., 4106.), (-1071., 4033.), (-1179., 4124.)];
+/// Line 7 shed at Dobongsan. Three filled-in houses, on no map, stood on the
+/// open square north of Dongincheon (#28230, #28231).
+const K1_FRONTS: [(f64, f64); 7] = [
+    (-19839., 8664.),
+    (-4930., 18145.),
+    (6057., -13707.),
+    (6032., -13634.),
+    (-30447., 10057.),
+    (-30420., 10055.),
+    (-30432., 10081.),
+];
+/// Rotunda, canopy and both blocks of the mall in front of Yongsan, and six
+/// filled-in houses that are on no map and stood on its open square.
+const YONGSAN: [(f64, f64); 10] = [
+    (-1112., 4077.),
+    (-1124., 4106.),
+    (-1071., 4033.),
+    (-1179., 4124.),
+    (-1070., 4072.),
+    (-1097., 4105.),
+    (-1108., 4117.),
+    (-1052., 4066.),
+    (-1084., 4090.),
+    (-1168., 4153.),
+];
 const DOBONGSAN: [(f64, f64); 2] = [(6117., -13712.), (6032., -13634.)];
 
 /// One quad of a facade: bottom edge, heights, sheet and its texture window.

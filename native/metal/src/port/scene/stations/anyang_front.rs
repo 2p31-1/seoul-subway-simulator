@@ -14,8 +14,8 @@ use crate::scene::geometry::*;
 use crate::scene::seoul_facades::tree;
 
 const PANEL: Mat = mat("front-panel");
-const DARK: u32 = 0x45494c;
-const JOINT: u32 = 0x34383a;
+const DARK: u32 = 0x5b6064;
+const JOINT: u32 = 0x2f3335;
 const GLASS: u32 = 0x5c9a8c;
 const LOUVRE: u32 = 0x86bcae;
 const WHITE_STEEL: u32 = 0xe4e9e7;
@@ -139,7 +139,7 @@ pub fn anyang_front(f: &StreetFace, half: f64, top: f64) {
     let mall = cut_letters(b, "anyang-mall", [1024., 160.], &[("별빛상점가", 0.5, 0.86, 0.1, 0xc7342f)]);
     f.letters(mall, left + 11., 5.5, 7., 7.6, 1.19, 0.1);
     // Bank of the first floor, and the guide map of the town.
-    let bank = cut_letters(b, "anyang-bank", [768., 128.], &[("새마을은행", 0.5, 0.8, 0.06, 0xe8ebec)]);
+    let bank = cut_letters(b, "anyang-bank", [768., 128.], &[("햇살가득은행", 0.5, 0.8, 0.06, 0xe8ebec)]);
     f.letters(bank, mid - gap - 5.2, 0.72, 5.4, 5.2, 0.87, 0.06);
     let plan = board(b, "anyang-town-map", [1024., 560.], 0.5, |p, w, h| {
         p.set_fill_style(css("#eef0e2"));
@@ -304,10 +304,10 @@ pub fn anyang_store(f: &StreetFace, half: f64, room: f64, top: f64) {
     // The wall by the hall is the plane of `f`; the north end stands 16 m out.
     // South of the tracks' stairs only the part beside the platforms goes on.
     let (north, corner, south) = (-half, half - 23., half + 18.);
-    f.slab(PANEL, [half, south], [-room, 0.], [low, top], 0x3b3e42);
+    f.slab(PANEL, [half, south], [-room, 0.], [low, top], 0x565a5e);
     f.slab(Mat::BASE, [half - 0.1, south + 0.1], [-room, 0.3], [top, top + 0.4], 0x6a6e71);
     for ([a, z], v) in [([north, corner], 16.), ([corner, south - 20.], 10.)] {
-        f.slab(PANEL, [a, z], [-room, v - 0.1], [low, top], 0x3b3e42);
+        f.slab(PANEL, [a, z], [-room, v - 0.1], [low, top], 0x565a5e);
         dark_wall(f, [a, z], v, [low, top]);
         f.slab(Mat::BASE, [a - 0.1, z + 0.1], [-room, v + 0.1], [top, top + 0.4], 0x6a6e71);
     }
@@ -320,9 +320,9 @@ pub fn anyang_store(f: &StreetFace, half: f64, room: f64, top: f64) {
     }
     // Lift tower over the roof, with a lit board near its top.
     let (t, w) = (corner - 9., 5.5);
-    f.slab(PANEL, [t - w, t + w], [4., 17.4], [low, top + 10.], 0x33363a);
+    f.slab(PANEL, [t - w, t + w], [4., 17.4], [low, top + 10.], 0x4b5055);
     for y in js::upto(1.5, top + 10., 3.) {
-        f.slab(Mat::STEEL, [t - w + 0.5, t + w - 0.5], [17.4, 17.44], [y, y + 2.6], 0x2b3a44);
+        f.slab(Mat::STEEL, [t - w + 0.5, t + w - 0.5], [17.4, 17.44], [y, y + 2.6], 0x3d5868);
     }
     let ad = poster(b, "anyang-store-tall", [640., 640.], "#d8d2c4", "#7a3440", &[("겨울맞이", 0.32, 0.2), ("따뜻한 하루", 0.62, 0.14)]);
     f.box_(Mat::STEEL, t, 17.6, top - 13., 9.4, 9.4, 0.3, 0x1f2224);
