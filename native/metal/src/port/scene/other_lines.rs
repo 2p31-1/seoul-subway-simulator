@@ -299,7 +299,11 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
     let d = settle(c, near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?, x, z);
     (0. ..=c.length).contains(&d).then_some(d)
 }
-/// `o`의 두 선로와, 줄기를 함께 쓰는 역의 `o`만의 대피선 가운데 `c` 옆을 땅 위로 나란히
+/// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로다.
+fn loops_apart(o: &Course, name: &str) -> bool {
+    keeps_loop(o, name) || o.line.code == "Kc" && name == "수색"
+}
+/// `o`의 두 선로와, `o`만의 대피선 가운데 `c` 옆을 땅 위로 나란히
 /// 달리는 구간. `c`가 이미 그리는 선로와 `before`에 있는 선로는 뺀다.
 fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let ground = |u: f64| !o.tunnel(u);
@@ -309,7 +313,7 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let refuge = |u: f64, road: f64, main: f64, end: fn(&Course, &Platform, f64) -> f64| {
         let s = o.nearest(u);
         let within = u > end(o, s, -1.) && u < end(o, s, 1.) && ground(u);
-        (within && js::abs(road - main) > SAME && s.siding.is_some() && keeps_loop(o, &s.stop.name)).then(|| [road * o.layout_sign(u), 0., 0.])
+        (within && js::abs(road - main) > SAME && s.siding.is_some() && loops_apart(o, &s.stop.name)).then(|| [road * o.layout_sign(u), 0., 0.])
     };
     let near = |u: f64| refuge(u, siding_at(o, u), 0., turnout_end);
     let far = |u: f64| refuge(u, far_siding_at(o, u), gap_at(o, u), far_turnout_end);
@@ -344,23 +348,45 @@ type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
 /// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
 fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
     let far = reach(c, o);
+    let probe = |u: f64| {
+        let [x, y, bank] = side(u)?;
+        let p = o.place(u, x, y);
+        let d = foot(c, grid, p.x, p.z)?;
+        let q = c.frame(d);
+        let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+        let along = js::abs(p.dx * q.dx + p.dz * q.dz) > ALONG;
+        let point = [d, x, p.y - q.y, bank];
+        (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
+    };
+    // 터널 어귀나 분기기에서 끝나는 자리를 표본 사이에서 찾는다.
+    let edge = |mut seen: f64, mut gone: f64| {
+        for _ in 0..9 {
+            let mid = (seen + gone) / 2.;
+            if probe(mid).is_some() { seen = mid } else { gone = mid }
+        }
+        probe(seen)
+    };
     let (mut out, mut run): (Vec<Road>, Vec<Point>) = (vec![], vec![]);
+    let mut before = None;
     for u in js::upto(from, to, STEP) {
-        let point = side(u).and_then(|[x, y, bank]| {
-            let p = o.place(u, x, y);
-            let d = foot(c, grid, p.x, p.z)?;
-            let q = c.frame(d);
-            let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
-            let along = js::abs(p.dx * q.dx + p.dz * q.dz) > ALONG;
-            let point = [d, x, p.y - q.y, bank];
-            (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
-        });
+        let point = probe(u);
         // 같은 쪽으로 이어지는 점만 한 선로다.
-        let joins = |p: &Point| run.last().is_none_or(|q| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < 2.);
-        if !point.as_ref().is_some_and(joins) {
+        let joins = |p: &Point, q: &Point| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < 2.;
+        match (&point, before) {
+            (None, Some(last)) => {
+                run.extend(edge(last, u).filter(|p| run.last().is_some_and(|q| joins(p, q))));
+                close(&mut run, &mut out);
+            }
+            (Some(_), None) if u > from => run.extend(edge(u, u - STEP)),
+            _ => {}
+        }
+        if let (Some(p), Some(q)) = (&point, run.last())
+            && !joins(p, q)
+        {
             close(&mut run, &mut out);
         }
         run.extend(point);
+        before = point.map(|_| u);
     }
     close(&mut run, &mut out);
     out
@@ -384,7 +410,16 @@ fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
 fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
     let mut points = std::mem::take(run);
     points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    // 끝은 남기고 겹친 점을 뺀다.
+    if points.len() > 1 && points[1][0] - points[0][0] < 0.5 {
+        points.remove(1);
+    }
+    let end = points.pop();
     points.dedup_by(|b, a| b[0] - a[0] < 0.5);
+    if let Some(end) = end {
+        points.retain(|p| end[0] - p[0] >= 0.5);
+        points.push(end);
+    }
     if points.len() > 5 {
         out.push(Road(points));
     }
