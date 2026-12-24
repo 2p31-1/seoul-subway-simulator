@@ -7,7 +7,7 @@
 //! from people, doors and signs, in metres.
 use super::cross_beam::cross_beam;
 use super::suin_front::{funnel, hall_piers, nonhyeon_front, sorae_front, wolgot_front};
-use super::forecourt::{BRICK, Pavement, SETT, SLAB, covered_walk, gate_board, letters, pave, pylon, street};
+use super::forecourt::{BRICK, Pavement, SETT, SLAB, bollards, covered_walk, gate_board, letters, pave, pylon, street};
 use crate::course::{Course, Platform};
 use crate::geom::{Shade, color};
 use crate::js;
@@ -570,7 +570,7 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
         if kind == Vault {
             // The arcade continues below the whole length of the platforms.
             let n = js::round((v - u) / 6.5);
-            arches(b, u, v, x, s, n, foot + 0.5, foot + 2.4, foot + 3.3, -3.1, foot, 0x3f7f80);
+            arches(b, u, v, x, s, n, foot + 0.5, foot + 2.4, foot + 3.3, -3.1, foot, 0x4fb0ac);
             for i in js::range_to(0., n) {
                 b.box_(Mat::BASE, u + (v - u) * i / n, x + s * 0.14, (foot - 3.1) / 2., 0.36, -3.1 - foot, 0.62, 0xd3d0c7);
             }
@@ -617,7 +617,7 @@ fn front(kind: Kind) -> Front {
     let plain = Front { glass: 14.4, canopy: 0.5, letter: 1., y: -1.75, paving: &SLAB, depth: 0. };
     match kind {
         Hall => plain,
-        Vault => Front { glass: 9.6, canopy: 0.34, letter: 1.55, y: -0.4, depth: 22., ..plain },
+        Vault => Front { glass: 5.8, canopy: 0.34, letter: 1.55, y: -0.4, depth: 22., ..plain },
         Truss => Front { glass: 34., canopy: 1.05, letter: 1.6, y: -1.62, paving: &SETT, depth: 15. },
         Tent => Front { glass: 30., canopy: 0.9, letter: 1.5, y: 2.5, depth: 20., ..plain },
         Gable => Front { glass: 20., letter: 1.1, depth: 9., ..plain },
@@ -669,7 +669,8 @@ fn entrance(b: &Batch, st: &Platform, kind: Kind, labels: &Signs, x: f64, s: f64
     }
     if kind == Vault {
         pylon(b, labels.pylon, d + s * 7.5, x + s * 9., 8.2);
-        covered_walk(b, d - s * 3.6, x + s * 3., x + s * 22., brown);
+        covered_walk(b, d - s * 3.6, -s * 7., x + s * 3., x + s * 22., brown);
+        bollards(b, d + s * 0.6, x + s * 15., 3., 2.6);
     }
     // Hogupo. The lift tower rises well above the ridge beside the entrance.
     if kind == Gable && s == dir {

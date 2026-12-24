@@ -212,3 +212,4 @@ pub mod geombawi_exit4;
 pub mod gyeyang_access;
 pub mod shell_exits;
 pub mod yeoju_yard;
+pub mod yeonsu;
