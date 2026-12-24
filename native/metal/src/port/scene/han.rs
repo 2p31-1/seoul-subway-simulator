@@ -143,6 +143,8 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
         let step = if j < pair { pair - j } else { j - pair - 1 };
         let far = if is_north { [10., 22., 26., 38.][step - 1] } else { (NORYANGJIN[j] - NORYANGJIN[pair] - gauge / 2.).abs() };
         let station = side * mix(gap / 2., far, fade);
+        // The express roads leave Yongsan straight for their buffer stops north of the hall.
+        let hub = if j < pair && pair == 2 && y < 0. && reference(c) { 1. } else { hub };
         let relative = mix(mix(station, pos(j) - shift, blend), YONGSAN[j + 2] - yongsan_centre(pair), hub);
         (centre + relative) * c.dir
     });

@@ -7,6 +7,8 @@ use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{han_layout, han_siding};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::gap_at;
+use crate::seoul::map::l1::{fast, reference};
+use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
 
@@ -38,6 +40,35 @@ const SECTIONS: [[f64; 7]; 19] = [
 ];
 const START: f64 = -1100.;
 const END: f64 = -260.;
+// OSM 405672579 and 507937912 end south of the flyover. The map has no
+// crossover from there to Line 1: its place is estimated.
+const BUFFERS: f64 = -600.;
+const MERGE: f64 = -340.;
+/// The express and main roads north of the hall, as the trunk lays them out:
+/// where the trains to Incheon, and those to the surface station of Seoul, run.
+pub fn yongsan_north_pairs(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
+    let h = c.track.han.as_ref()?;
+    let s = (d - h.yongsan) * c.dir;
+    if s >= END {
+        return None;
+    }
+    let gap = gap_at(c, d);
+    let express = if s <= BUFFERS {
+        [0., gap]
+    } else {
+        let [down, up, ..] = han_layout(c, d)?.positions;
+        let f = smoothstep(BUFFERS, MERGE, s);
+        [down * f, mix(gap, up, f)]
+    };
+    let tracks = roads(c);
+    // Beyond the survey they keep their distance.
+    let at = js::max(s, SECTIONS[0][0]);
+    let mains = [1, 2].map(|column| {
+        let road = tracks.lines.iter().find(|r| matches!(r.route, Route::Survey { column: k, .. } if k == column && r.from == START));
+        road.map_or(0., |r| tracks.x(c, r, at) * c.dir)
+    });
+    Some([express, mains])
+}
 // Replace the coarse OSM scenery only inside the surveyed fan, including
 // the short east sidings. The western maintenance depot stays independent.
 pub fn yongsan_north_mapped(c: &Course, x: f64, z: f64) -> bool {
@@ -86,6 +117,10 @@ enum Route {
     Siding { column: usize, parent: usize },
     /// Grows out of the player's road.
     Slot { target: f64 },
+    /// An express road of the shared map, straight to its buffer stop.
+    Bay { target: f64 },
+    /// The crossover between Line 1 and one of those.
+    Cross { road: usize },
 }
 struct Road {
     from: f64,
@@ -139,6 +174,8 @@ impl Roads {
                 mix(q, self.x(c, &self.lines[parent], s), smoothstep(-498., to, s))
             }
             Route::Slot { target } => target * smoothstep(from, END, s),
+            Route::Bay { target } => target,
+            Route::Cross { road } => fast(c, self.yongsan + c.dir * s)[road] * c.dir,
         }
     }
 }
@@ -163,6 +200,11 @@ fn lay_out(c: &Course) -> Roads {
         // pair to its east and ease it into the local pair at the throat.
         lines.push(survey(START, 0, 0, -483.));
         lines.push(road(START, END, Route::Local { target: slots[1] }));
+    } else if reference(c) {
+        for (i, target) in slots.iter().take(2).enumerate() {
+            lines.push(road(BUFFERS, END, Route::Bay { target: *target }));
+            lines.push(road(BUFFERS, MERGE, Route::Cross { road: i }));
+        }
     } else {
         // OSM 405672579 and 507937912 terminate south of the flyover.
         for i in 0..2 {
@@ -203,6 +245,15 @@ fn lay_out(c: &Course) -> Roads {
 
 /// Every road of the yard at d with the playable pair, blades included.
 pub fn yongsan_north_roads(c: &Course, d: f64) -> Option<Vec<f64>> {
+    // Every train of the shared map sees the yard of the trunk.
+    if let Some(lane) = &c.track.lane {
+        let (map, d) = (&lane.course, lane.reference(d));
+        let gap = gap_at(map, d);
+        return Some(yongsan_north_roads(map, d)?.into_iter().map(|x| gap - x).collect());
+    }
+    if let Some((trunk, at, own)) = beside_view(c, d) {
+        return Some(yongsan_north_roads(trunk, at)?.into_iter().map(|x| x - own).collect());
+    }
     let h = c.track.han.as_ref()?;
     let s = (d - h.yongsan) * c.dir;
     if s < START || s >= END {
