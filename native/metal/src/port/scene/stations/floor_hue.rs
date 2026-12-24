@@ -45,6 +45,17 @@ pub struct HallHue {
 pub fn hall(line: &str) -> Option<HallHue> {
     (!WEB_LOOK && line.starts_with("K9")).then_some(HallHue { floor: 0xf0ebe0, ground: 1.25, roof: 0.74, shine: 2. })
 }
+/// How clearly the slate of the airport railway in the city shows the lamps, see
+/// `mirror_lamp`. It is matt at Seoul Station, Gongdeok and Hongik Univ. (24980,
+/// 26714, 25801, 29383, 36555) and has a dull sheen at Digital Media City (24642).
+pub fn slate_shine(line: &str, id: &str) -> Option<f64> {
+    match (line, id) {
+        _ if WEB_LOOK => None,
+        ("Ke", "A01" | "A02" | "A03") => Some(0.),
+        ("Ke", "A04") => Some(1.),
+        _ => None,
+    }
+}
 impl Hued<'_> {
     #[allow(clippy::too_many_arguments)]
     pub fn sweep_with(&self, key: Mat, a: f64, z: f64, points: &[ProfilePoint], paint: u32, tile: f64, step: f64, o: Sweep) {

@@ -1335,7 +1335,9 @@ pub fn finish_materials(kit: &Surfaces) {
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         if !WEB_LOOK {
-            set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.3, 0.);
+            // Rougher than polished stone, or the light overhead leaves a white patch
+            // on the floor that no photograph shows.
+            set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
         }
         set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
         set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);
