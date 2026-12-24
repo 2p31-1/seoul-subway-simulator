@@ -1,0 +1,1612 @@
+//! 368000호대 ITX-청춘. 1호차(용산)에서 8호차(춘천) 순서. 각 차의 앞은 -Z.
+//! CODIL OTKCRK150165 그림 2.1.5~6의 편성, 복층차 대차 간격과 평면 치수를 적용.
+//! 도면에 치수가 없는 창틀, 운전실, 축거와 계단 단수는 사진과 투영 비율로 추정했다.
+use super::parts::*;
+use super::rig::{self, CarPlan, Floor, Joint, Motion, Part, Room, Screen, Signal, guess, source};
+use super::{BODY, Car, Detail, Draw, Euler, Mat, Material, Matrix4, Model, Shape, Shapes, Side, Surfaces, mat, posed, v3};
+use crate::js;
+use crate::train::geometry::{CoachMesh, Finish, SIDES, V, flat_at, mix, rounded, side_at, top_at};
+use crate::train::util::rgb;
+
+const HALF: f64 = 1.56;
+const ENTRY: f64 = 1.15;
+const LOW: f64 = 0.29;
+const HIGH: f64 = 2.32;
+const ROOF: f64 = 3.75;
+const DOME: f64 = 4.41;
+const JOINT: f64 = -7.70;
+const AXLE: f64 = 2.52;
+const RADIUS: f64 = 0.43;
+const DOUBLE_END: f64 = 3.81;
+const LANDING: f64 = 5.23;
+const STEPS: usize = 7;
+const DOOR: f64 = 0.96;
+const DOOR_TOP: f64 = 3.18;
+const REPORT: &str = "국토교통부 CODIL OTKCRK150165 p.111 그림 2.1.5~6";
+const KORAIL: &str = "한국철도공사 차량 소개 ITX-청춘 (key=1510)";
+const ELECTRIC: &str = "CODIL OTKCRK180652 p.83 ITX-청춘 제원";
+
+// 연결기 중심까지의 반 길이. 선두차 21,005 mm는 편성 공칭 162 m에 맞춰 반올림.
+// 복층차 3,100 + 13,800 + 3,100 mm. 다른 차의 중심 핀은 배치도 비례 추정.
+const fn plan(name: &'static str, half: f64, pivots: [f64; 2], driven: u8, turned: bool) -> CarPlan {
+    CarPlan { name, faces: [-half, half], bogies: pivots, shared: [false; 2], driven, floor: ENTRY, turned }
+}
+const CARS: [CarPlan; 8] = [
+    plan("Tc1", 10.5, [-6.55, 7.40], 0, false),
+    plan("M'1", 10., [-6.9, 6.9], 4, false),
+    plan("M1", 10., [-6.9, 6.9], 4, false),
+    plan("T1", 10., [-6.9, 6.9], 0, false),
+    plan("T2", 10., [-6.9, 6.9], 0, true),
+    plan("M2", 10., [-6.9, 6.9], 4, true),
+    plan("M'2", 10., [-6.9, 6.9], 4, true),
+    plan("Tc2", 10.5, [-6.55, 7.40], 0, true),
+];
+const SPEC: rig::Spec = rig::Spec {
+    name: "ITX-청춘 368000호대",
+    cars: &CARS,
+    width: source(3.12, KORAIL),
+    height: source(4.50, ELECTRIC),
+    axle_base: guess(AXLE, "복층차 측면도에서 13.8 m 대차 중심간 거리와 차축 간격 비율"),
+    wheel: guess(RADIUS * 2., "레일면과 출입문 바닥 높이 및 대차 사진 비율"),
+    weight: source(360., KORAIL),
+    // 차량 소개의 정원 402명 대신 배치도에 나온 일반·교통약자 고정 좌석을 센다.
+    seats: source(342, "ITX-청춘 좌석배치도 2025.12 korailtalk.co.kr/309/ (휠체어 공간과 보조석 제외)"),
+    top_speed: source(180., ELECTRIC),
+    power: source(4000., "한국철도공사 5,364 hp를 kW로 환산, 반올림"),
+    traction: guess(
+        &[[0., 200.], [60., 200.], [70., 194.], [80., 171.], [100., 137.], [120., 113.], [150., 91.], [180., 75.]],
+        "게임용 360 t × 2 km/h/s, 이후 4 MW 등출력 한계 안에서 손실 가정",
+    ),
+    braking: guess(&[[0., 0.65], [8., 0.80], [45., 0.83], [130., 0.83], [180., 0.78]], "게임용 상용 3 km/h/s 전후, 저속·고속 보정"),
+    start_acceleration: guess(2. / 3.6, "368000호대 공개 2차 자료의 2 km/h/s 가정"),
+    emergency_deceleration: guess(4. / 3.6, "게임용 4 km/h/s 가정, 실차 제동시험 곡선 미확인"),
+    electric_brake: guess("회생제동과 전기지령식 공기제동 병용", "368000호대 공개 2차 자료"),
+    supply: source("교류 25 kV 60 Hz", ELECTRIC),
+    signals: guess(&[Signal::Ats, Signal::Atp], "경원·경춘선 대응. 차상 장치 세부 형식 미확인"),
+    pantographs: source(2, REPORT),
+};
+
+const fn screen(name: &'static str, x: f64, width: f64) -> Screen {
+    let w = width / 2.;
+    Screen { name, corners: [[x - w, 2.305, -8.875], [x + w, 2.305, -8.875], [x + w, 2.065, -8.788], [x - w, 2.065, -8.788]] }
+}
+const CAB: rig::Cab = rig::Cab {
+    eyes: [[-0.56, 2.57, -8.02], [0., 2.57, -8.02]],
+    floor: ENTRY,
+    screens: &[screen("차내 신호", -1.015, 0.302), screen("속도·제동", -0.56, 0.405), screen("열차 정보", -0.085, 0.385)],
+    proof: rig::Proof::Guess("전면·측창에서 보이는 운전대 높이와 좌측 운전석. 계기 배열·눈 위치는 추정"),
+};
+const fn tile(x: [f64; 2], z: [f64; 2], y: f64) -> Floor {
+    Floor { x, z, y: [y, y] }
+}
+const fn aisle(lo: f64, hi: f64) -> Floor {
+    tile([-0.33, 0.33], [lo, hi], ENTRY)
+}
+const fn platform(z: f64) -> Floor {
+    tile([-1.48, 1.48], [z - 0.46, z + 0.46], ENTRY)
+}
+const fn plain(cab: bool) -> [Floor; 3] {
+    if cab { [aisle(-5.80, 10.5), platform(-4.80), platform(7.6)] } else { [aisle(-10., 10.), platform(-7.1), platform(7.1)] }
+}
+const fn terrace(end: f64, side: f64, start: f64, stop: f64, y: f64) -> Floor {
+    let inside = if start < 4.1 { 0.08 } else { 0.45 };
+    let x = if side > 0. { [inside, 1.27] } else { [-1.27, -inside] };
+    tile(x, if end > 0. { [start, stop] } else { [-stop, -start] }, y)
+}
+const fn deck() -> [Floor; 8 + 4 * STEPS] {
+    let mut f = [aisle(-10., 10.); 8 + 4 * STEPS];
+    f[0] = tile([-0.33, 0.33], [-DOUBLE_END, DOUBLE_END], LOW);
+    f[1] = tile([-0.33, 0.33], [-DOUBLE_END, DOUBLE_END], HIGH);
+    f[2] = aisle(-10., -LANDING);
+    f[3] = aisle(LANDING, 10.);
+    f[4] = platform(-7.1);
+    f[5] = platform(7.1);
+    f[6] = tile([-1.27, 1.27], [-5.96, -LANDING], ENTRY);
+    f[7] = tile([-1.27, 1.27], [LANDING, 5.96], ENTRY);
+    let mut flight = 0;
+    while flight < 4 {
+        let end = if flight < 2 { -1. } else { 1. };
+        let up = flight % 2 == 1;
+        let y = if up { HIGH } else { LOW };
+        let dx = (LANDING - DOUBLE_END) / STEPS as f64;
+        let mut i = 0;
+        while i < STEPS {
+            let z = DOUBLE_END + i as f64 * dx;
+            let h = y + (ENTRY - y) * i as f64 / STEPS as f64;
+            f[8 + flight * STEPS + i] = terrace(end, if up { -end } else { end }, z, z + dx, h);
+            i += 1;
+        }
+        flight += 1;
+    }
+    f
+}
+const DECK: [Floor; 8 + 4 * STEPS] = deck();
+const ROOMS: [Room; 8] = [
+    Room { car: 0, floors: &plain(true) },
+    Room { car: 1, floors: &plain(false) },
+    Room { car: 2, floors: &plain(false) },
+    Room { car: 3, floors: &DECK },
+    Room { car: 4, floors: &DECK },
+    Room { car: 5, floors: &plain(false) },
+    Room { car: 6, floors: &plain(false) },
+    Room { car: 7, floors: &plain(true) },
+];
+pub const RIG: rig::Rig = rig::Rig { spec: &SPEC, cab: Some(&CAB), rooms: &ROOMS };
+
+#[derive(Clone, Copy)]
+struct Coach(usize);
+impl Coach {
+    fn plan(self) -> CarPlan {
+        CARS[self.0 - 1]
+    }
+    fn cab(self) -> bool {
+        matches!(self.0, 1 | 8)
+    }
+    fn power(self) -> bool {
+        matches!(self.0, 2 | 7)
+    }
+    fn double(self) -> bool {
+        matches!(self.0, 4 | 5)
+    }
+    fn start(self) -> f64 {
+        if self.cab() { JOINT } else { -9.75 }
+    }
+    fn end(self) -> f64 {
+        self.plan().faces[1] - 0.25
+    }
+    fn doors(self) -> [f64; 2] {
+        if self.cab() { [-4.8, 7.6] } else { [-7.1, 7.1] }
+    }
+    fn seats(self) -> (usize, f64) {
+        match self.0 {
+            1 | 8 => (10, -3.14),
+            2 | 7 => (12, -5.24),
+            3 => (9, -2.4),
+            6 => (10, -3.35),
+            _ => (6, -2.38),
+        }
+    }
+    fn pair(self, row: usize, s: f64) -> bool {
+        self.0 != 3 || row >= 3 || s > 0.
+    }
+    fn saloon(self) -> [f64; 2] {
+        match self.0 {
+            1 | 8 => [-3.85, 6.35],
+            2 | 7 => [-5.94, 5.94],
+            3 => [-3.08, 5.94],
+            6 => [-4.05, 5.94],
+            _ => [-DOUBLE_END, DOUBLE_END],
+        }
+    }
+}
+const PITCH: f64 = 0.952;
+const SILVER: f64 = rgb(0xc4c8c8);
+const PEARL: f64 = rgb(0xe1e3e0);
+const GREEN: f64 = rgb(0x24a969);
+const YELLOW: f64 = rgb(0xf0cd39);
+const NAVY: f64 = rgb(0x285693);
+const MASK: f64 = rgb(0x252830);
+const EDGE: f64 = rgb(0x111417);
+const TINT: f64 = rgb(0x385163);
+const STEEL_GREY: f64 = rgb(0x777c80);
+const DIRT: f64 = rgb(0x534c45);
+const RUST: f64 = rgb(0x8b6048);
+const PAINT: Finish = finish(0.28, 0.24, 0., 0.);
+const GLASS: Finish = finish(0.12, 0.1, 0., 0.);
+const WINDOW: Mat = mat("368 glass");
+const PRINT: Mat = mat("368 print");
+fn mesh() -> CoachMesh {
+    CoachMesh::new(false, false, false)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum View {
+    Near,
+    Mid,
+    Far,
+}
+struct Shell {
+    body: CoachMesh,
+    glass: CoachMesh,
+    text: CoachMesh,
+    view: View,
+}
+impl Shell {
+    fn new(view: View) -> Self {
+        Self { body: mesh(), glass: mesh(), text: mesh(), view }
+    }
+    fn near(&self) -> bool {
+        self.view == View::Near
+    }
+    fn glass(&self) -> &CoachMesh {
+        if self.near() { &self.glass } else { &self.body }
+    }
+    fn pack(self) -> Shapes {
+        Shapes::pack(self.body, self.glass, self.text)
+    }
+}
+
+// 단면마다 코끝 위치와 반폭을 바꾼다. 전면 유리, 가면, 색띠와 등도 같은 좌표계를 쓴다.
+const NOSE: &[[f64; 3]] = &[
+    [0.255, 1.25, -10.04],
+    [0.38, 1.35, -10.11],
+    [0.82, 1.505, -10.157],
+    [1.14, HALF, -10.155],
+    [1.33, HALF, -10.11],
+    [1.63, HALF, -10.026],
+    [2.02, HALF, -9.861],
+    [2.4, HALF, -9.642],
+    [2.9, HALF, -9.318],
+    [3.21, HALF, -9.064],
+    [3.48, HALF, -8.76],
+    [3.60, 1.518, -8.53],
+    [3.69, 1.381, -8.29],
+    [3.735, 1.175, -8.047],
+    [ROOF, 0.86, JOINT - 0.001],
+];
+fn nose(u: f64, y: f64, r: f64) -> V {
+    let k = NOSE.partition_point(|p| p[0] < y).clamp(1, NOSE.len() - 1);
+    let [a, w, z] = NOSE[k - 1];
+    let [b, v, q] = NOSE[k];
+    let f = ((y - a) / (b - a)).clamp(0., 1.);
+    let t = u * js::PI * 0.5;
+    let (s, c) = t.sin_cos();
+    let tip = mix(z, q, f);
+    // 모서리를 지나면서만 옆으로 빨리 돌아간다.
+    [(mix(w, v, f) + r) * s * (1. + 0.062 * c * c), y, mix(JOINT, tip - r, c.max(0.).powf(0.64))]
+}
+fn windshield(y: f64) -> f64 {
+    let corner = ((y - 2.555).abs() - 0.326).max(0.) / 0.124;
+    0.349 + 0.048 * (1. - corner * corner).max(0.).sqrt() + 0.012 * (y - 2.1)
+}
+fn front(sh: &Shell, car: Coach) {
+    let m = &sh.body;
+    let n = match sh.view {
+        View::Near => 16,
+        View::Mid => 7,
+        View::Far => 3,
+    };
+    let axis = |p: V| [0., p[1], JOINT];
+    let row = |s: f64, a: f64, b: f64, y: f64, r: f64| (0..=n).map(|i| nose(s * mix(a, b, i as f64 / n as f64), y, r)).collect::<Vec<_>>();
+    for s in SIDES {
+        let cut = |y: f64| if y < 0.45 { 0.12 + 0.139 * (y - 0.255) / 0.195 } else { 0.259 };
+        let heights = [0.255, 0.325, 0.38, 0.45, 0.82, 1.14, 1.18];
+        let skirt = heights.map(|y| row(s, cut(y), 1., y, 0.));
+        skin(m, PAINT, SILVER, &skirt, axis);
+        // 연결기 아래 U자형으로 파인 앞치마. 속을 검게 하고 가장자리를 안으로 접는다.
+        let mouth = heights.map(|y| {
+            let a = nose(s * cut(y), y, 0.);
+            vec![a, [a[0], y, -9.45]]
+        });
+        skin(m, IRON, STEEL_GREY, &mouth, axis);
+        for p in skirt[0].windows(2) {
+            m.tri(IRON, DIRT, p[0], p[1], [0., 0.255, JOINT]);
+        }
+        let lower = [1.18, 1.33, 1.63, 1.84, 1.965].map(|y| row(s, 0., 1., y, 0.));
+        skin(m, PAINT, PEARL, &lower, axis);
+        let dark = [1.965, 2.02, 2.105].map(|y| row(s, 0., 1., y, 0.));
+        skin(m, PAINT, MASK, &dark, axis);
+        let wy = [2.105, 2.119, 2.154, 2.229, 2.4, 2.88, 2.94, 2.987, 3.005];
+        let side = wy.map(|y| row(s, windshield(y), 1., y, 0.));
+        skin(m, PAINT, MASK, &side, axis);
+        let panel = wy.map(|y| row(s, 0., windshield(y), y, -0.018));
+        skin(sh.glass(), GLASS, TINT, &panel, axis);
+        let lip = wy.map(|y| vec![nose(s * windshield(y), y, 0.), nose(s * windshield(y), y, -0.018)]);
+        skin(m, RUBBERY, EDGE, &lip, axis);
+        for y in [2.105, 3.005] {
+            let edge = [0., -0.018].map(|r| row(s, 0., windshield(y), y, r));
+            skin(m, RUBBERY, EDGE, &edge, axis);
+            if sh.near() {
+                m.tube(RUBBERY, EDGE, &edge[0], 0.017, 6., false);
+            }
+        }
+        let top = [3.005, 3.21, 3.48, 3.6, 3.69, 3.735, ROOF].map(|y| row(s, 0., 1., y, 0.));
+        skin(m, PAINT, MASK, &top, axis);
+        for p in top.last().unwrap().windows(2) {
+            m.tri(PAINT, MASK, p[0], p[1], [0., ROOF, JOINT]);
+        }
+        // 세로등 위에서 가늘게 갈라진 황색과 두 녹색 띠가 지붕 모서리를 돌아 옆으로 이어진다.
+        let lines = [
+            [0.393, 0.494, 0.494, 0.609, 2.018, 2.018],
+            [0.438, 0.525, 0.536, 0.644, 2.24, 2.24],
+            [0.509, 0.585, 0.605, 0.701, 2.58, 2.58],
+            [0.596, 0.664, 0.698, 0.766, 2.91, 2.93],
+            [0.728, 0.770, 0.799, 0.843, 3.12, 3.24],
+            [0.873, 0.886, 0.906, 0.917, 3.183, 3.441],
+            [0.972, 0.973, 0.974, 0.976, 3.195, 3.48],
+            [1., 1., 1., 1., 3.195, 3.48],
+        ];
+        for (j, c) in [rgb(0x088662), YELLOW, GREEN].into_iter().enumerate() {
+            let strips = lines.map(|r| [j, j + 1].map(|k| nose(s * r[k], mix(r[4], r[5], [0., 0.33, 0.54, 1.][k]), 0.014)).to_vec());
+            skin(m, PAINT, c, &strips, axis);
+        }
+        // 바깥 은색 패널
+        let edge = lines.map(|r| row(s, r[3], 1., r[5], 0.009));
+        skin(m, PAINT, SILVER, &edge[..7], axis);
+        skin(m, PAINT, SILVER, &[row(s, 0.609, 1., 1.964, 0.011), edge[0].clone()], axis);
+        lamps(sh, s);
+        if sh.near() {
+            m.tube(RUBBERY, EDGE, &wy.map(|y| nose(s * windshield(y), y, 0.001)), 0.018, 6., false);
+            m.tube(RUBBERY, DIRT, &row(s, cut(0.82), 1., 0.82, 0.003), 0.006, 5., false);
+            let hatch = |u, y| nose(s * u, y, 0.006);
+            m.ring(IRON, STEEL_GREY, &hatch, 0.729, 1.52, 0.139, 0.516, 0.023, 0.006);
+            for k in 0..4 {
+                m.box_(STEEL, SILVER, [s * 0.756, 0.907 + 0.062 * k as f64, -10.002], [0.248, 0.043, 0.144]);
+            }
+            let at = [s * 0.865, 0.673, -9.97];
+            m.box_(IRON, EDGE, at, [0.152, 0.128, 0.16]);
+            m.tube(
+                RUBBERY,
+                MASK,
+                &[at, [s * 0.865, 0.422, -10.069], [s * 0.923, 0.23, -10.015], [s * 1.066, 0.213, -9.944], [s * 1.14, 0.568, -9.866]],
+                0.027,
+                7.,
+                false,
+            );
+        }
+    }
+    m.box_(IRON, EDGE, [0., 0.746, -9.44], [1.33, 0.868, 0.043]);
+    m.box_(IRON, STEEL_GREY, [0., 0.319, -9.716], [1.215, 0.12, 0.55]);
+    m.box_(IRON, MASK, [0., 0.835, -9.947], [0.314, 0.256, 0.989]);
+    m.box_(IRON, DIRT, [0., 0.84, -10.377], [0.424, 0.377, 0.153]);
+    let panel = |u: f64, y: f64| nose(u, y, 0.018);
+    m.round(GLASS, EDGE, &panel, 0., 3.271, 0.547, 0.302, 0.062, 3.);
+    if sh.view != View::Far {
+        // 편성 방향이 바뀌어도 틀린 종착지가 고정되지 않게 서비스명만 표시.
+        sh.text.sticker(COATED, uv(0., 416., 264., 72.), &|u, y| nose(-u, y, 0.045), 0., 3.27, 0.485, 0.217);
+        sh.text.sticker(COATED, uv(0., (car.0 - 1) as f64 * 52., 222., 52.), &|u, y| nose(-u, y, 0.029), 0., 1.501, 0.287, 0.176);
+    }
+    if sh.near() {
+        m.ring(STEEL, STEEL_GREY, &panel, 0., 3.271, 0.566, 0.316, 0.062, 0.008);
+        m.ring(IRON, STEEL_GREY, &|u, y| nose(u, y, 0.009), 0., 1.819, 0.169, 0.211, 0.021, 0.004);
+        for s in SIDES {
+            m.rod(STEEL, STEEL_GREY, [s * 0.136, 0.927, -10.45], [s * 0.136, 0.927, -10.486], 0.036, 9., 0.028, true);
+            m.box_(IRON, RUST, [s * 0.212, 0.858, -10.13], [0.033, 0.105, 0.38]);
+        }
+        m.rod(IRON, EDGE, [0., 0.82, -10.44], [0., 0.82, -10.475], 0.094, 12., 0.08, true);
+        m.tube(
+            RUBBERY,
+            EDGE,
+            &[
+                [0.104, 0.82, -10.474],
+                [0.27, 0.728, -10.416],
+                [0.295, 0.49, -10.3],
+                [0.18, 0.389, -10.14],
+                [-0.124, 0.393, -10.04],
+                [-0.435, 0.539, -9.76],
+                [-0.465, 0.65, -9.49],
+            ],
+            0.039,
+            8.,
+            false,
+        );
+    }
+}
+
+fn lamps(sh: &Shell, s: f64) {
+    let m = &sh.body;
+    let at = |u: f64, y: f64| nose(s * u, y, 0.016);
+    let rows = [
+        [1.128, 0.392, 0.562],
+        [1.17, 0.367, 0.594],
+        [1.38, 0.366, 0.606],
+        [1.63, 0.365, 0.612],
+        [1.904, 0.375, 0.611],
+        [2.021, 0.393, 0.609],
+    ];
+    let housing = rows.map(|[y, a, b]| (0..=5).map(|i| at(mix(a, b, i as f64 / 5.), y)).collect());
+    skin(m, GLASS, EDGE, &housing, |p| [0., p[1], JOINT]);
+    for (y, beam) in [(1.821, true), (1.502, false)] {
+        // 2단 원형 반사경 위쪽 전조등. 그 아래 직사각형이 적색 후미 표지.
+        let lens = |r| move |x: f64, h: f64| nose(s * (0.474 + x / 1.606), y + h, r);
+        let lit = if beam { FRONT } else { GLASS };
+        let c = if beam { rgb(0xfff5d9) } else { rgb(0x39434c) };
+        if sh.near() {
+            m.round(STEEL, STEEL_GREY, &lens(0.031), 0., 0., 0.306, 0.304, 0.154, 5.);
+            m.round(GLASS, MASK, &lens(0.043), 0., 0., 0.268, 0.268, 0.134, 4.);
+            m.ring(STEEL, SILVER, &lens(0.048), 0., 0., 0.238, 0.238, 0.119, 0.012);
+            m.round(lit, c, &lens(0.055), 0., 0., 0.207, 0.207, 0.104, 5.);
+            sh.glass.round(GLASS, rgb(0xa1b1bd), &lens(0.064), 0., 0., 0.277, 0.277, 0.138, 5.);
+        } else {
+            m.round(lit, c, &lens(0.049), 0., 0., 0.24, 0.24, 0.12, 2.);
+        }
+    }
+    m.round(GLASS, rgb(0x472d34), &|u, y| nose(s * u, y, 0.038), 0.473, 1.25, 0.165, 0.135, 0.019, 2.);
+    m.round(TAIL, rgb(0xff2420), &|u, y| nose(s * u, y, 0.054), 0.508, 1.25, 0.07, 0.092, 0.032, 3.);
+}
+
+// [차의 길이 방향 중심, 높이, 폭, 높이]. 복층 양쪽의 짧은 창은 서로 반대 끝에 있다.
+type Pane = [f64; 4];
+fn windows(car: Coach, s: f64) -> Vec<Pane> {
+    let mut v = vec![];
+    if car.double() {
+        for floor in [LOW, HIGH] {
+            let y = floor + 1.054;
+            v.push([2.93 * s, y, 0.629, 0.753]);
+            for j in -1..=1 {
+                v.push([j as f64 * 1.91 - 0.468 * s, y, 1.594, 0.753]);
+            }
+        }
+    } else {
+        let (rows, start) = car.seats();
+        for i in (0..rows).step_by(2) {
+            let pair = i + 1 < rows;
+            v.push([start + PITCH * (i as f64 + if pair { 0.5 } else { 0. }), 2.298, if pair { 1.584 } else { 0.729 }, 0.816]);
+        }
+        if car.cab() {
+            v.extend([[-7.322, 2.549, 0.616, 0.688], [-6.63, 2.448, 0.287, 0.853], [-5.81, 2.291, 0.499, 0.803]]);
+        }
+    }
+    v.push([car.doors()[1] + 1.411, 2.301, 0.626, 0.806]);
+    if !car.cab() {
+        v.push([-8.511, 2.301, 0.626, 0.806]);
+    }
+    v.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    v
+}
+fn pane(sh: &Shell, s: f64, x: f64, [z, y, w, h]: Pane) {
+    let m = &sh.body;
+    let side = |r: f64| side_at(s * (x + r));
+    let radius = (w * 0.23).min(0.128);
+    if sh.near() {
+        // 직각 개구에서 둥근 고무 패킹으로, 이어서 32 mm 안쪽의 유리까지 접는다.
+        m.ring_with(PAINT, SILVER, &side(0.001), z, y, w + 0.006, h + 0.006, 0.002, 0.011, &side(0.006), radius, 4.);
+        m.ring_with(RUBBERY, EDGE, &side(0.006), z, y, w - 0.016, h - 0.016, radius, 0.039, &side(-0.032), radius - 0.034, 4.);
+        m.ring_with(
+            indoor(0.36),
+            rgb(0xb4b6b4),
+            &side(-0.071),
+            z,
+            y,
+            w + 0.003,
+            h + 0.003,
+            0.002,
+            0.052,
+            &side(-0.032),
+            radius - 0.034,
+            4.,
+        );
+        sh.glass.round(GLASS, TINT, &side(-0.032), z, y, w - 0.091, h - 0.091, radius - 0.034, 4.);
+        if w > 1.1 {
+            m.box_(STEEL, MASK, side(-0.024)(z, y), [0.024, h - 0.061, 0.021]);
+            for k in SIDES {
+                let blind = 0.041 + 0.282 * ((z * 3.2 + k).sin().abs()).powi(5);
+                m.box_(indoor(0.43), rgb(0xa6a2a1), side(-0.089)(z + k * w / 4., y + h / 2. - blind / 2.), [0.011, blind, w / 2. - 0.061]);
+                m.box_(STEEL, SILVER, side(-0.091)(z + k * w / 4., y + h / 2. - blind), [0.019, 0.018, w / 2. - 0.051]);
+            }
+        }
+    } else if sh.view == View::Mid {
+        m.round(GLASS, EDGE, &side(0.007), z, y, w, h, radius, 2.);
+        m.round(GLASS, TINT, &side(0.012), z, y, w - 0.087, h - 0.091, radius * 0.74, 2.);
+    } else {
+        m.sheet(GLASS, TINT, &side(0.015), z - w / 2., y - h / 2., z + w / 2., y + h / 2., None);
+    }
+}
+fn wall(sh: &Shell, car: Coach, s: f64) {
+    let m = &sh.body;
+    let w = windows(car, s);
+    let [front, back] = car.doors();
+    let half = DOOR * 0.5;
+    let mut cut = vec![car.start(), car.end(), front - half, front + half, back - half, back + half];
+    if car.double() {
+        cut.extend([-5.68, -4.30, 4.30, 5.68]);
+    }
+    if sh.near() {
+        for &[z, _, a, _] in &w {
+            cut.extend([z - a / 2., z + a / 2.]);
+        }
+    }
+    cut.sort_by(f64::total_cmp);
+    cut.dedup();
+    for pair in cut.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let z = (a + b) * 0.5;
+        let door = (z - front).abs() < half || (z - back).abs() < half;
+        let deep = car.double() && z.abs() < 5.68;
+        let top = if deep { DOME - 0.27 } else { ROOF - 0.27 };
+        let mut bottom = if door {
+            DOOR_TOP
+        } else if deep && z.abs() < 4.3 {
+            LOW - 0.098
+        } else {
+            0.946
+        };
+        let panel = |y0: f64, y1: f64| {
+            if y1 - y0 < 0.0001 {
+                return;
+            }
+            let at = side_at(s * HALF);
+            if sh.near() {
+                m.box_(PAINT, SILVER, [(HALF - 0.035) * s, (y0 + y1) * 0.5, z], [0.07, y1 - y0, b - a]);
+                m.sheet(indoor(0.48), rgb(0xd5d6d1), &side_at(s * (HALF - 0.072)), a, y0, b, y1, None);
+            } else {
+                m.sheet(PAINT, SILVER, &at, a, y0, b, y1, None);
+            }
+            let stripe = |lo: f64, hi: f64, c| {
+                let (l, h) = (lo.max(y0), hi.min(y1));
+                if h > l {
+                    m.sheet(PAINT, c, &side_at(s * (HALF + 0.002)), a, l, b, h, None);
+                }
+            };
+            stripe(1.196, 1.293, NAVY);
+            stripe(3.195, 3.289, rgb(0x088662));
+            stripe(3.289, 3.349, YELLOW);
+            stripe(3.349, 3.48, GREEN);
+            if car.double() {
+                stripe(2.925, 3.057, rgb(0x0f614c));
+                stripe(2.803, 2.899, rgb(0x359961));
+                for (lo, hi, c, start) in [
+                    (2.398, 2.735, rgb(0x167658), -6.31),
+                    (2.086, 2.312, rgb(0xe4ad2a), -3.55),
+                    (1.804, 2.004, rgb(0xe6b533), 0.185),
+                    (1.614, 1.727, rgb(0xc73638), 3.95),
+                ] {
+                    // 중앙 연결면으로 갈수록 넓어지는 쐐기. 창과 도어 개구에서는 잘라 낸다.
+                    let to_z = |h: f64| start + (8.63 - start) * (hi - h) / (hi - lo);
+                    let upper = y1.min(hi);
+                    let lower = y0.max(lo);
+                    if lower >= upper || b <= to_z(upper) {
+                        continue;
+                    }
+                    let to_y = |u: f64| hi - (hi - lo) * ((u - start) / (8.63 - start)).clamp(0., 1.);
+                    let x0 = a.max(to_z(upper));
+                    let x1 = b.min(to_z(lower)).max(x0);
+                    let face = side_at(s * (HALF + 0.003));
+                    if x1 > x0 {
+                        m.quad(PAINT, c, face(x0, upper), face(x1, upper), face(x1, to_y(x1)), face(x0, to_y(x0)), None, None, None);
+                    }
+                    if b > x1 {
+                        m.sheet(PAINT, c, &face, x1, lower, b, upper, None);
+                    }
+                }
+            }
+        };
+        if sh.near() {
+            for &[u, y, len, h] in &w {
+                if (z - u).abs() < len / 2. {
+                    panel(bottom, y - h / 2.);
+                    bottom = y + h / 2.;
+                }
+            }
+        }
+        panel(bottom, top);
+    }
+    for p in w {
+        pane(sh, s, HALF, p);
+    }
+    for door in car.doors() {
+        let at = side_at(s * (HALF + 0.005));
+        if sh.view == View::Far {
+            m.sheet(PAINT, PEARL, &at, door - half, ENTRY, door + half, DOOR_TOP, None);
+            pane(sh, s, HALF, [door, 2.312, 0.548, 0.738]);
+        }
+        if sh.near() {
+            for k in SIDES {
+                let z = door + k * (half + 0.017);
+                m.box_(RUBBERY, EDGE, [s * 1.526, 2.15, z], [0.084, 2.088, 0.034]);
+                m.rod(STEEL, SILVER, [s * 1.425, 1.481, z], [s * 1.425, 2.442, z], 0.019, 7., 0.019, true);
+                for y in [1.498, 2.423] {
+                    m.box_(STEEL, STEEL_GREY, [s * 1.458, y, z], [0.083, 0.039, 0.035]);
+                }
+            }
+            m.box_(IRON, MASK, [s * 1.524, DOOR_TOP, door], [0.089, 0.059, DOOR + 0.084]);
+            m.box_(STEEL, STEEL_GREY, [s * 1.484, ENTRY - 0.053, door], [0.246, 0.098, 1.068]);
+            m.box_(COATED, YELLOW, [s * 1.54, ENTRY - 0.001, door], [0.081, 0.005, 0.951]);
+            let x = door + door.signum() * 0.731;
+            let h = if car.cab() && door < 0. { 2.904 } else { 2.442 };
+            sh.text.sticker(COATED, uv(222., (car.0 - 1) as f64 * 52., 64., 52.), &|u, h| at(x - s * u, h), 0., h, 0.19, 0.164);
+            m.box_(STEEL, STEEL_GREY, [s * 1.573, 2.929, x], [0.047, 0.209, 0.106]);
+            for k in 0..3 {
+                let y = 2.864 + 0.066 * k as f64;
+                m.rod(GLASS, [rgb(0xa92a33), YELLOW, GREEN][k], [s * 1.597, y, x], [s * 1.617, y, x], 0.027, 8., 0.021, true);
+            }
+        }
+    }
+    if sh.near() {
+        let at = side_at(s * (HALF + 0.009));
+        if car.cab() {
+            m.ring(RUBBERY, STEEL_GREY, &at, -6.63, 2.155, 0.624, 2.081, 0.03, 0.015);
+            m.rod(STEEL, SILVER, at(-6.421, 1.707), at(-6.421, 2.018), 0.017, 7., 0.017, true);
+        }
+        let here = if car.double() { -5.36 } else { 0.0 };
+        sh.text.sticker(COATED, uv(0., (car.0 - 1) as f64 * 52., 222., 52.), &|u, h| at(here - s * u, h), 0., 1.506, 0.587, 0.131);
+        let z = back + 1.399;
+        m.round(GLASS, EDGE, &at, z, 2.925, 0.698, 0.186, 0.035, 2.);
+        sh.text.sticker(COATED, uv(286., (car.0 - 1) as f64 * 52., 226., 52.), &|u, h| [s * 1.576, h, z - s * u], 0., 2.927, 0.622, 0.141);
+    }
+}
+fn leaf(s: f64, view: View) -> Shapes {
+    let sh = Shell::new(view);
+    let m = &sh.body;
+    let x = 1.573;
+    let w = DOOR - 0.012;
+    let bounds = [-w * 0.5, w * 0.5];
+    let glass = [0., 2.316, 0.557, 0.795];
+    let panel = |a: f64, b: f64, y0: f64, y1: f64| {
+        m.box_(PAINT, PEARL, [s * (x - 0.018), (y0 + y1) * 0.5, (a + b) * 0.5], [0.036, y1 - y0, b - a]);
+    };
+    let [l, r] = bounds;
+    panel(l, r, ENTRY, 1.9185);
+    panel(l, r, 2.7135, DOOR_TOP - 0.012);
+    panel(l, -0.2785, 1.9185, 2.7135);
+    panel(0.2785, r, 1.9185, 2.7135);
+    pane(&sh, s, x, glass);
+    m.sheet(PAINT, rgb(0xe36a26), &side_at(s * (x + 0.004)), l, 1.196, r, 1.295, None);
+    if sh.near() {
+        m.ring(RUBBERY, EDGE, &side_at(s * (x + 0.002)), 0., 2.164, w, 2.018, 0.029, 0.012);
+        m.box_(STEEL, STEEL_GREY, [s * (x - 0.03), 1.213, 0.], [0.067, 0.097, w]);
+        for k in SIDES {
+            m.box_(indoor(0.36), SILVER, [s * 1.521, 2.274, k * 0.393], [0.026, 0.635, 0.031]);
+        }
+    }
+    sh.pack()
+}
+
+fn roof(sh: &Shell, car: Coach) {
+    let m = &sh.body;
+    let arch = |z: f64, h: f64| {
+        let mut line = vec![];
+        for s in SIDES {
+            let mut points = NOSE[10..].iter().map(|r| [s * r[1], h + r[0] - ROOF, z]).collect::<Vec<_>>();
+            if s > 0. {
+                points.reverse();
+            }
+            line.extend(points);
+        }
+        line
+    };
+    let zone = |a, b, h| {
+        let rows = [arch(a, h), arch(b, h)];
+        skin(m, PAINT, SILVER, &rows, |p| [0., h - 0.748, p[2]]);
+        if sh.near() {
+            for s in SIDES {
+                for i in 0..4 {
+                    m.box_(STEEL, STEEL_GREY, [s * (0.709 + 0.038 * i as f64), h + 0.007, (a + b) / 2.], [0.019, 0.018, b - a]);
+                }
+            }
+        }
+    };
+    if car.double() {
+        zone(-5.68, 5.68, DOME);
+        for s in SIDES {
+            zone(5.68 * s, car.end() * s, ROOF);
+            m.loft(PAINT, SILVER, &arch(5.68 * s, ROOF), &arch(5.68 * s, DOME), false);
+        }
+    } else {
+        zone(car.start(), car.end(), ROOF);
+    }
+    let hvac = |z: f64, len: f64| {
+        if sh.view == View::Far {
+            m.box_(IRON, SILVER, [0., ROOF + 0.137, z], [2.187, 0.293, len]);
+            return;
+        }
+        m.housing(IRON, SILVER, [0., ROOF + 0.142, z], [2.341, 0.367, len], 0.148, 'z', if sh.near() { 4. } else { 2. });
+        for s in SIDES {
+            let at = side_at(s * 1.174);
+            m.sheet(IRON, DIRT, &at, z - len * 0.278, ROOF + 0.067, z + len * 0.278, ROOF + 0.247, None);
+            if sh.near() {
+                for j in 0..5 {
+                    m.box_(STEEL, SILVER, [s * 1.178, ROOF + 0.082 + 0.037 * j as f64, z], [0.019, 0.014, len * 0.558]);
+                }
+                for j in -2..=2 {
+                    m.box_(IRON, STEEL_GREY, [s * 1.182, ROOF + 0.167, z + len * j as f64 * 0.104], [0.021, 0.201, 0.024]);
+                }
+                let cap = top_at(ROOF + 0.328);
+                let fan = z + s * len * 0.216;
+                m.round(IRON, DIRT, &cap, 0., fan, 0.913, 0.913, 0.456, 5.);
+                m.ring(STEEL, STEEL_GREY, &top_at(ROOF + 0.332), 0., fan, 0.933, 0.933, 0.464, 0.039);
+                for j in -7..=7 {
+                    let x = j as f64 * 0.055;
+                    m.box_(STEEL, STEEL_GREY, [x, ROOF + 0.343, fan], [0.014, 0.014, 2. * (0.188 - x * x).sqrt()]);
+                }
+                for k in SIDES {
+                    m.box_(STEEL, STEEL_GREY, [s * 1.202, ROOF + 0.022, z + k * len * 0.418], [0.117, 0.081, 0.11]);
+                }
+            }
+        }
+    };
+    if car.double() {
+        for s in SIDES {
+            hvac(7.583 * s, 3.698);
+        }
+    } else {
+        hvac(if car.power() { 1.03 } else { 0. }, 5.972);
+    }
+    if car.cab() {
+        m.box_(STEEL, STEEL_GREY, [0., 3.81, -6.87], [0.414, 0.144, 0.275]);
+        m.rod(IRON, MASK, [0., 3.85, -6.87], [0., 4.131, -6.87], 0.071, 7., 0.037, true);
+        for s in SIDES {
+            m.rod(IRON, DIRT, [s * 0.959, 3.74, -7.247], [s * 0.959, 3.987, -7.247], 0.069, 7., 0.036, true);
+        }
+    }
+    if car.power() {
+        for s in SIDES {
+            for z in [-8.83, -7.412, -5.244] {
+                let x = s * 0.568;
+                m.rod(IRON, DIRT, [x, 3.735, z], [x, 4.017, z], 0.072, 7., 0.063, true);
+                if sh.near() {
+                    for i in 0..5 {
+                        let y = 3.76 + 0.049 * i as f64;
+                        m.rod(COATED, rgb(0xb8ac91), [x, y, z], [x, y + 0.037, z], 0.105, 9., 0.058, true);
+                    }
+                }
+            }
+            m.box_(STEEL, STEEL_GREY, [s * 0.554, 4.023, -8.094], [0.094, 0.097, 1.778]);
+            m.rod(IRON, RUST, [s * 0.58, 4.001, -7.418], [s * 0.58, 4.064, -5.219], 0.023, 6., 0.023, true);
+        }
+        m.box_(IRON, DIRT, [0., 4.062, -8.312], [1.36, 0.097, 0.284]);
+    }
+}
+
+fn underframe(sh: &Shell, car: Coach) {
+    let m = &sh.body;
+    let base = |a: f64, b: f64| m.box_(IRON, STEEL_GREY, [0., 1.043, (a + b) * 0.5], [3.077, 0.202, b - a]);
+    if car.double() {
+        base(-car.end(), -LANDING);
+        base(LANDING, car.end());
+        m.box_(IRON, STEEL_GREY, [0., 0.232, 0.], [3.072, 0.102, 8.6]);
+        for s in SIDES {
+            let v = |z: f64, y: f64| vec![[-1.56, y, s * z], [1.56, y, s * z]];
+            m.loft(IRON, STEEL_GREY, &v(4.3, 0.183), &v(5.68, 0.953), false);
+            for k in SIDES {
+                let side = side_at(k * HALF);
+                m.tri(IRON, STEEL_GREY, side(4.3 * s, 0.182), side(4.3 * s, 0.959), side(5.68 * s, 0.959));
+            }
+        }
+    } else {
+        base(car.start(), car.end());
+        // 차마다 기기는 서로 달라도 복층차 중앙은 완전히 비운다.
+        let motor = car.plan().driven > 0;
+        let spacing = if motor { 1.442 } else { 1.647 };
+        for i in -2..=2 {
+            let z = spacing * i as f64;
+            let width = if i == 0 && car.power() { 2.433 } else { 2.713 };
+            let h = if motor { 0.647 } else { 0.539 };
+            let c = if i % 2 == 0 { rgb(0x626365) } else { rgb(0x515154) };
+            m.box_(IRON, c, [0., 0.929 - h / 2., z], [width, h, spacing - 0.093]);
+            if !sh.near() {
+                continue;
+            }
+            for s in SIDES {
+                let at = side_at(s * (width * 0.5 + 0.007));
+                m.ring(IRON, DIRT, &at, z, 0.929 - h / 2., spacing - 0.191, h - 0.073, 0.042, 0.022);
+                if motor && i % 2 == 0 {
+                    for k in 0..8 {
+                        m.box_(IRON, MASK, at(z, 0.397 + 0.047 * k as f64), [0.016, 0.022, spacing - 0.429]);
+                    }
+                }
+                for k in SIDES {
+                    m.box_(IRON, RUST, at(z + k * spacing * 0.382, 0.48), [0.059, 0.088, 0.037]);
+                    m.box_(STEEL, STEEL_GREY, at(z + k * spacing * 0.366, 0.81), [0.036, 0.031, 0.096]);
+                }
+            }
+        }
+        for s in SIDES {
+            m.rod(IRON, DIRT, [s * 0.617, 0.598, 3.946], [s * 0.617, 0.598, 5.193], 0.194, 8., 0.194, true);
+            if sh.near() {
+                for k in 0..3 {
+                    let x = s * (1.283 + 0.059 * k as f64);
+                    m.rod(RUBBERY, DIRT, [x, 0.878, -4.79], [x, 0.878, 4.79], 0.023, 6., 0.023, true);
+                }
+            }
+        }
+    }
+    for end in SIDES {
+        if car.cab() && end < 0. {
+            continue;
+        }
+        let z = end * car.end();
+        let wall = flat_at(z);
+        let a = flat_at(z + end * 0.247);
+        let cap = |x: f64| wall(x, 3.436);
+        for w in NOSE[10..].windows(2) {
+            let [[y, x, _], [h, v, _]] = [w[0], w[1]];
+            m.quad(PAINT, SILVER, wall(-x, y), wall(x, y), wall(v, h), wall(-v, h), None, None, None);
+        }
+        for s in SIDES {
+            m.sheet(PAINT, SILVER, &wall, s * 0.441, 0.96, s * HALF, 3.48, None);
+            m.quad(RUBBERY, MASK, wall(s * 0.518, ENTRY), cap(s * 0.518), a(s * 0.518, 3.436), a(s * 0.518, ENTRY), None, None, None);
+            if sh.near() {
+                for i in 0..4 {
+                    m.box_(RUBBERY, DIRT, [s * 0.533, 2.278, z + end * (0.031 + 0.058 * i as f64)], [0.051, 2.319, 0.026]);
+                }
+                m.tube(
+                    RUBBERY,
+                    MASK,
+                    &[[s * 1.109, 0.902, z], [s * 0.92, 0.549, z + end * 0.121], [s * 0.746, 0.418, z + end * 0.231]],
+                    0.041,
+                    7.,
+                    false,
+                );
+                m.rod(STEEL, STEEL_GREY, [s * 0.473, 1.504, z - end * 0.063], [s * 0.473, 2.373, z - end * 0.063], 0.019, 7., 0.019, true);
+            }
+        }
+        m.sheet(PAINT, SILVER, &wall, -0.448, 3.193, 0.448, 3.48, None);
+        m.box_(IRON, MASK, [0., 0.681, z + end * 0.125], [0.446, 0.232, 0.249]);
+        m.box_(STEEL, STEEL_GREY, [0., ENTRY - 0.036, z + end * 0.125], [1.032, 0.068, 0.249]);
+        m.box_(RUBBERY, MASK, [0., 3.359, z + end * 0.125], [1.087, 0.098, 0.249]);
+        if !sh.near() {
+            m.sheet(IRON, MASK, &wall, -0.453, ENTRY, 0.453, 3.215, None);
+        }
+    }
+}
+
+fn wheel() -> Shapes {
+    let m = mesh();
+    let disc = |c, x0: f64, x1: f64, r| m.rod(STEEL, c, [x0, 0., 0.], [x1, 0., 0.], r, 18., r, true);
+    disc(DIRT, -1.048, 1.048, 0.089);
+    for s in SIDES {
+        disc(rgb(0x504c48), s * 0.681, s * 0.831, RADIUS - 0.021);
+        disc(rgb(0x989696), s * 0.692, s * 0.813, RADIUS);
+        disc(DIRT, s * 0.669, s * 0.699, RADIUS + 0.021);
+        disc(rgb(0x61534b), s * 0.832, s * 0.849, 0.317);
+        disc(SILVER, s * 0.421, s * 0.486, 0.283);
+        disc(RUST, s * 0.864, s * 0.98, 0.119);
+        for i in 0..6 {
+            let a = i as f64 * js::PI / 3.;
+            m.box_(IRON, DIRT, [s * 0.852, a.sin() * 0.243, a.cos() * 0.243], [0.018, 0.036, 0.036]);
+        }
+    }
+    Shapes::pack(m, mesh(), mesh())
+}
+fn truck(motor: bool) -> Shapes {
+    let m = mesh();
+    m.box_(IRON, DIRT, [0., 0.587, 0.], [2.306, 0.215, 0.358]);
+    for s in SIDES {
+        let x = s * 1.083;
+        m.box_(IRON, rgb(0x4a4846), [x, 0.555, 0.], [0.204, 0.23, AXLE + 0.337]);
+        m.rod(RUBBERY, MASK, [x, 0.671, 0.], [x, 0.903, 0.], 0.29, 13., 0.279, true);
+        for y in [0.68, 0.774, 0.886] {
+            m.rod(IRON, DIRT, [x, y, 0.], [x, y + 0.032, 0.], 0.308, 13., 0.307, true);
+        }
+        for k in SIDES {
+            let z = k * AXLE / 2.;
+            if motor {
+                m.box_(IRON, STEEL_GREY, [s * 0.435, 0.519, z - k * 0.378], [0.679, 0.359, 0.39]);
+            }
+            m.box_(IRON, DIRT, [s * 0.448, 0.451, z - k * 0.278], [0.197, 0.253, 0.178]);
+            m.rod(IRON, STEEL_GREY, [s * 1.131, RADIUS, z], [s * 1.286, RADIUS, z], 0.188, 12., 0.164, true);
+            m.rod(IRON, DIRT, [s * 1.282, RADIUS, z], [s * 1.316, RADIUS, z], 0.116, 10., 0.115, true);
+            for i in 0..5 {
+                let a = i as f64 * js::PI * 0.4;
+                m.box_(STEEL, SILVER, [s * 1.32, RADIUS + a.sin() * 0.085, z + a.cos() * 0.085], [0.021, 0.025, 0.025]);
+            }
+            let coil: Vec<_> = (0..=39)
+                .map(|i| {
+                    let t = i as f64 / 39.;
+                    [x + 0.12 * (t * js::PI * 8.).cos(), 0.582 + 0.271 * t, z + 0.12 * (t * js::PI * 8.).sin()]
+                })
+                .collect();
+            m.tube(IRON, DIRT, &coil, 0.024, 5., false);
+            m.box_(IRON, STEEL_GREY, [x, 0.86, z], [0.315, 0.072, 0.367]);
+            m.rod(STEEL, STEEL_GREY, [s * 1.25, 0.4, z - k * 0.298], [s * 1.25, 0.858, z - k * 0.759], 0.041, 7., 0.041, true);
+            m.rod(IRON, RUST, [s * 1.25, 0.4, z - k * 0.298], [s * 1.25, 0.654, z - k * 0.554], 0.068, 8., 0.066, true);
+            m.tube(
+                RUBBERY,
+                EDGE,
+                &[[s * 1.314, 0.35, z], [s * 1.334, 0.265, z - k * 0.334], [s * 1.208, 0.47, z - k * 0.559]],
+                0.019,
+                5.,
+                false,
+            );
+        }
+    }
+    Shapes::pack(m, mesh(), mesh())
+}
+
+fn uv(x: f64, y: f64, w: f64, h: f64) -> [f64; 4] {
+    [x, y, w, h].map(|t| t / 512.)
+}
+fn fittings(kit: &Surfaces) {
+    use super::{Align, Arc, Baseline, Font, LETTERS, canvas_map, color, hex};
+    if kit.has(WINDOW) {
+        return;
+    }
+    kit.set(
+        "368 glass",
+        Material {
+            vertex_colors: true,
+            transparent: true,
+            depth_write: false,
+            opacity: 0.39,
+            side: Side::Double,
+            roughness: 0.09,
+            metalness: 0.14,
+            ..Material::standard()
+        },
+    );
+    let atlas = |lit: bool| {
+        canvas_map(512., 512., |c, w, h| {
+            c.clear_rect(0., 0., w, h);
+            if lit {
+                c.set_fill_style(hex(0x000000));
+                c.fill_rect(0., 0., w, h);
+            }
+            c.set_text_align(Align::Center);
+            c.set_text_baseline(Baseline::Middle);
+            let write = |text: &str, x, y, size, tint| {
+                c.set_font(Font::new(LETTERS, 700, size));
+                c.set_fill_style(hex(tint));
+                c.fill_text(text, x, y, None);
+            };
+            for (i, k) in [0, 1, 2, 3, 4, 7, 8, 9].into_iter().enumerate() {
+                let y = i as f64 * 52.;
+                if !lit {
+                    write(&format!("368{k}02"), 111., y + 26., 43., 0x214785);
+                    c.set_fill_style(hex(0x185192));
+                    c.fill_rect(224., y + 2., 60., 48.);
+                    write(&format!("{}", i + 1), 254., y + 26., 41., 0xffffff);
+                    c.set_fill_style(hex(0x111815));
+                    c.fill_rect(286., y + 1., 226., 50.);
+                }
+                write(&format!("{}호차   {}", i + 1, if matches!(i, 3 | 4) { "2층차" } else { "일반실" }), 399., y + 26., 29., 0xf5b646);
+            }
+            write("I T X   청 춘", 132., 451., 40., 0xffad36);
+            for i in 0..13 {
+                c.set_fill_style(hex(0x191918));
+                c.fill_rect(1., 419. + 5. * i as f64, 262., 0.84);
+            }
+        })
+    };
+    kit.set(
+        "368 print",
+        Material {
+            map: Some(Arc::new(atlas(false))),
+            emissive_map: Some(Arc::new(atlas(true))),
+            emissive: color(0xffffff),
+            emissive_intensity: 1.49,
+            side: Side::Double,
+            polygon_offset: Some([-1., -2.]),
+            transparent: true,
+            depth_write: false,
+            ..Material::standard()
+        },
+    );
+}
+fn attach(model: &mut Model, list: &mut Vec<usize>, shape: &Shapes, node: usize, tail: bool, far: bool) {
+    let paint = BODY[tail as usize];
+    for (g, mat) in [(&shape.body, paint), (&shape.glass, WINDOW), (&shape.text, PRINT)] {
+        if g.indices.is_empty() {
+            continue;
+        }
+        let mut d = Draw::new(Shape::Coach(g.clone()), mat);
+        d.node = node;
+        d.visible = far;
+        d.receive_shadow = true;
+        d.cast_shadow = !far && mat == paint;
+        list.push(model.push(d));
+    }
+}
+fn movement(model: &mut Model, car: &mut Car, parent: usize, part: Part, home: Matrix4, motion: Motion) -> usize {
+    let node = model.node(parent, home);
+    let joint = Joint { part, node, home, motion };
+    if part == Part::Pantograph {
+        model.nodes[node].local = joint.at(1.);
+    }
+    car.joints.push(joint);
+    node
+}
+fn place([x, y, z]: V) -> Matrix4 {
+    posed(v3(x, y, z), Euler::new(0., 0., 0.))
+}
+const BASE: V = [0., 4.119, -8.312];
+const LINK: f64 = 1.487;
+const LIFT: f64 = 0.378;
+fn collector(model: &mut Model, car: &mut Car, node: usize) {
+    let mut parent = node;
+    // 하부 팔 -θ, 상부 팔 +2θ, 집전판 -θ. 접거나 펴도 집전판은 수평을 유지한다.
+    for (i, (p, k)) in [(BASE, -1.), ([0., 0., LINK], 2.), ([0., 0., -LINK], -1.)].into_iter().enumerate() {
+        let home = posed(v3(p[0], p[1], p[2]), Euler::new(0.065 * k, 0., 0.));
+        parent = movement(model, car, parent, Part::Pantograph, home, Motion::Turn([1., 0., 0.], k * (LIFT - 0.065)));
+        let m = mesh();
+        m.rod(STEEL, STEEL_GREY, [-0.382, 0., 0.], [0.382, 0., 0.], 0.047, 9., 0.047, true);
+        for s in SIDES {
+            if i < 2 {
+                let (x, next, z) = if i == 0 { (0.307, 0.112, LINK) } else { (0.112, 0.336, -LINK) };
+                m.rod(IRON, DIRT, [s * x, 0., 0.], [s * next, 0., z], 0.044, 7., 0.03, true);
+                m.rod(STEEL, STEEL_GREY, [s * x, 0.063, 0.], [s * next, 0.063, z], 0.014, 5., 0.014, true);
+            } else {
+                m.box_(STEEL, DIRT, [0., 0.111, s * 0.121], [1.663, 0.046, 0.056]);
+                m.rod(STEEL, STEEL_GREY, [s * 0.24, 0., 0.], [s * 0.585, 0.095, 0.], 0.024, 6., 0.023, true);
+                m.box_(IRON, DIRT, [s * 0.585, 0.095, 0.], [0.041, 0.04, 0.289]);
+                for d in SIDES {
+                    m.tube(
+                        STEEL,
+                        DIRT,
+                        &[[s * 0.805, 0.11, d * 0.122], [s * 0.954, 0.065, d * 0.106], [s * 1.119, -0.104, d * 0.079]],
+                        0.021,
+                        6.,
+                        false,
+                    );
+                }
+            }
+        }
+        let shape = Shapes::pack(m, mesh(), mesh());
+        attach(model, &mut car.near, &shape, parent, car.turned, false);
+        attach(model, &mut car.middle, &shape, parent, car.turned, false);
+    }
+}
+fn wipers(model: &mut Model, car: &mut Car, node: usize) {
+    for s in SIDES {
+        let pivot = nose(s * 0.201, 1.986, 0.065);
+        let hinge = movement(model, car, node, Part::Wiper, place(pivot), Motion::Turn([0., -0.511, 0.8596], -1.147));
+        let w = mesh();
+        w.rod(IRON, MASK, [0., 0., 0.], [0., 0., 0.084], 0.037, 7., 0.044, true);
+        for d in [0., 0.019] {
+            w.rod(IRON, EDGE, [d, 0., 0.], [-0.294 + d, 0.174, 0.082], 0.012, 6., 0.012, true);
+        }
+        w.tube(RUBBERY, EDGE, &[[-0.625, 0.167, 0.128], [-0.304, 0.186, 0.093], [0.082, 0.167, 0.092]], 0.018, 6., false);
+        attach(model, &mut car.near, &Shapes::pack(w, mesh(), mesh()), hinge, car.turned, false);
+    }
+}
+
+fn shell(car: Coach, view: View) -> Shapes {
+    let sh = Shell::new(view);
+    if car.cab() {
+        front(&sh, car);
+    }
+    for s in SIDES {
+        wall(&sh, car, s);
+    }
+    roof(&sh, car);
+    underframe(&sh, car);
+    let m = &sh.body;
+    if sh.near() {
+        interior(&sh, car);
+    }
+    if !sh.near() {
+        for pivot in car.plan().bogies {
+            m.box_(IRON, DIRT, [0., 0.529, pivot], [2.238, 0.566, AXLE + 0.448]);
+            for k in SIDES {
+                let z = pivot + k * AXLE / 2.;
+                m.rod(IRON, MASK, [-0.952, RADIUS, z], [0.952, RADIUS, z], RADIUS, 8., RADIUS, true);
+            }
+        }
+    }
+    if view == View::Far && car.power() {
+        let y = LINK * LIFT.sin();
+        let knee = [0., BASE[1] + y, BASE[2] + LINK * LIFT.cos()];
+        let top = [0., BASE[1] + 2. * y, BASE[2]];
+        m.rod(IRON, DIRT, BASE, knee, 0.059, 5., 0.047, true);
+        m.rod(IRON, DIRT, knee, top, 0.047, 5., 0.038, true);
+        m.box_(STEEL, DIRT, [0., top[1] + 0.109, top[2]], [1.944, 0.057, 0.217]);
+    }
+    sh.pack()
+}
+fn frame() -> Model {
+    let mut model = Model::default();
+    for _ in CARS {
+        model.node(0, Matrix4::new());
+    }
+    model
+}
+fn root(model: &mut Model, c: Coach) -> usize {
+    if c.plan().turned { model.node(c.0, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { c.0 }
+}
+fn distant() -> Model {
+    let mut model = frame();
+    for i in 1..=8 {
+        let c = Coach(i);
+        let node = root(&mut model, c);
+        attach(&mut model, &mut vec![], &shell(c, View::Far), node, c.plan().turned, true);
+    }
+    model
+}
+pub(super) fn far(kit: &Surfaces) -> Model {
+    super::furnish(kit);
+    distant()
+}
+pub(super) fn make(kit: &Surfaces) -> Detail {
+    fittings(kit);
+    consist()
+}
+fn consist() -> Detail {
+    let mut model = frame();
+    let mut cars = Vec::with_capacity(8);
+    let axle = wheel();
+    let chassis = [truck(false), truck(true)];
+    let leaves = SIDES.map(|s| [leaf(s, View::Near), leaf(s, View::Mid)]);
+    for number in 1..=8 {
+        let c = Coach(number);
+        let spec = c.plan();
+        let node = root(&mut model, c);
+        let mut car = Car { turned: spec.turned, ..Car::default() };
+        attach(&mut model, &mut car.near, &shell(c, View::Near), node, car.turned, false);
+        attach(&mut model, &mut car.middle, &shell(c, View::Mid), node, car.turned, false);
+        for pivot in spec.bogies {
+            let child = movement(&mut model, &mut car, node, Part::Bogie, place([0., 0., pivot]), Motion::Turn([0., 1., 0.], 1.));
+            attach(&mut model, &mut car.near, &chassis[(spec.driven > 0) as usize], child, car.turned, false);
+            for s in SIDES {
+                let roller =
+                    movement(&mut model, &mut car, child, Part::Wheels, place([0., RADIUS, s * AXLE / 2.]), Motion::Turn([1., 0., 0.], 1.));
+                attach(&mut model, &mut car.near, &axle, roller, car.turned, false);
+            }
+        }
+        if c.cab() {
+            wipers(&mut model, &mut car, node);
+        }
+        if c.power() {
+            collector(&mut model, &mut car, node);
+        }
+        let [front, rear] = c.doors();
+        let first = [0, 1].map(|side| {
+            let home = place([0., 0., front]);
+            let first = model.node(node, home);
+            let d = if spec.turned { 1 - side } else { side };
+            let second =
+                movement(&mut model, &mut car, node, Part::Door(d), place([0., 0., rear]), Motion::Slide([SIDES[side] * 0.075, 0., -0.97]));
+            for door in [first, second] {
+                attach(&mut model, &mut car.near, &leaves[side][0], door, car.turned, false);
+                attach(&mut model, &mut car.middle, &leaves[side][1], door, car.turned, false);
+            }
+            (first, home)
+        });
+        car.leaves = Some(first);
+        cars.push(car);
+    }
+    Detail { model, cars }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::HashMap, sync::Arc};
+
+    #[test]
+    fn plans_and_flights() {
+        rig::check(&RIG, &[21., 20., 20., 20., 20., 20., 20., 21.]);
+        assert_eq!(CARS.iter().map(CarPlan::length).sum::<f64>(), 162.);
+        assert_eq!(CARS.iter().map(|p| p.driven).sum::<u8>(), 16);
+        let mut total = 0;
+        for n in 1..=8 {
+            let c = Coach(n);
+            let count: usize = (0..c.seats().0).map(|r| SIDES.iter().filter(|s| c.pair(r, **s)).count() * 2).sum::<usize>()
+                * if c.double() { 2 } else { 1 };
+            assert_eq!(count, [40, 48, 30, 48, 48, 40, 48, 40][n - 1]);
+            total += count;
+            for s in SIDES {
+                for [z, y, w, h] in windows(c, s) {
+                    assert!(z - w / 2. > c.start() && z + w / 2. < c.end());
+                    assert!(c.doors().iter().all(|d| (z - d).abs() > (w + DOOR) / 2.));
+                    if c.double() && z.abs() < 5.68 {
+                        assert!(y + h / 2. < DOME - 0.27);
+                    }
+                }
+            }
+        }
+        assert_eq!(total, SPEC.seats.value as usize);
+        for (i, flight) in DECK[8..].chunks_exact(STEPS).enumerate() {
+            let end = if i < 2 { 0 } else { 1 };
+            assert_eq!(flight[0].y, DECK[i % 2].y);
+            assert_eq!(flight[0].z[1 - end], DECK[i % 2].z[end]);
+            assert!((flight.last().unwrap().z[end] - DECK[6 + end].z[1 - end]).abs() < 1e-6);
+            for step in flight.windows(2) {
+                assert!((step[0].z[end] - step[1].z[1 - end]).abs() < 1e-6);
+                assert!((step[0].y[0] - step[1].y[0]).abs() < 0.18);
+            }
+        }
+    }
+    #[test]
+    fn orientation_motion_and_budget() {
+        let set = consist();
+        let far = distant();
+        let mut bytes = HashMap::new();
+        assert_eq!(far.draws.len(), 8);
+        for (i, car) in set.cars.iter().enumerate() {
+            let c = Coach(i + 1);
+            assert_eq!(car.turned, i >= 4);
+            let root = set.model.draws[car.near[0]].node;
+            let f = far.draws[i].node;
+            assert_eq!(set.model.world(root), far.world(f));
+            assert_eq!(set.model.nodes[i + 1].parent, Some(0));
+            assert_eq!(if car.turned { far.nodes[f].parent.unwrap() } else { f }, i + 1);
+            assert!(car.near.iter().all(|d| !car.middle.contains(d)));
+            let count = |p| car.joints().iter().filter(|j| j.part == p).count();
+            assert_eq!(count(Part::Bogie), 2);
+            assert_eq!(count(Part::Wheels), 4);
+            assert_eq!(count(Part::Pantograph), if c.power() { 3 } else { 0 });
+            assert_eq!(count(Part::Wiper), if c.cab() { 2 } else { 0 });
+            for j in car.joints() {
+                assert_eq!(j.at(0.), j.home);
+                assert_ne!(j.at(1.), j.home);
+            }
+            for d in 0..2 {
+                let mut open = [0., 0.];
+                open[d] = 1.;
+                let k = if car.turned { 1 - d } else { d };
+                let (_, a) = car.doors(open).unwrap()[k];
+                let b = car.joints().iter().find(|j| j.part == Part::Door(d)).unwrap().at(1.);
+                assert!((a.elements[14] - c.doors()[0] - 0.97).abs() < 1e-6);
+                assert!((b.elements[14] - c.doors()[1] + 0.97).abs() < 1e-6);
+                assert!((a.elements[12] - b.elements[12]).abs() < 1e-6);
+            }
+            for (model, draws, cap) in
+                [(&set.model, car.near.as_slice(), 170_000), (&set.model, car.middle.as_slice(), 9_000), (&far, &[i][..], 9_000)]
+            {
+                let mut tris = 0;
+                for d in draws {
+                    let draw = &model.draws[*d];
+                    let Shape::Coach(g) = &draw.shape else { panic!() };
+                    tris += g.indices.len() / 3;
+                    bytes.insert(Arc::as_ptr(g), g.vertices.len() * std::mem::size_of::<crate::model::CoachVertex>() + g.indices.len() * 4);
+                    let m = model.world(draw.node).elements;
+                    for v in &g.vertices {
+                        let [x, y, z] = v.position.map(f64::from);
+                        let p = |k: usize| x * m[k] + y * m[4 + k] + z * m[8 + k] + m[12 + k];
+                        assert!(
+                            p(0).abs() < 1.68 && p(1) > -0.05 && p(1) < 5.65 && p(2).abs() < c.plan().faces[1] + 0.005,
+                            "{i} {d} {:?}",
+                            [p(0), p(1), p(2)]
+                        );
+                    }
+                }
+                println!("368000 {}호차 {tris} triangles", i + 1);
+                assert!(tris < cap, "{} {tris}/{cap}", i + 1);
+            }
+        }
+        let total = bytes.values().sum::<usize>();
+        println!("368000 {total} bytes");
+        assert!(total < 40_000_000, "{total}");
+    }
+}
+
+// 실내는 조명과 표시기 발광을 구분하고 좌석과 승객은 공통 부품을 쓴다.
+const LINER: f64 = rgb(0xd4d8d7);
+const VINYL: f64 = rgb(0x888a8c);
+const TEAL: f64 = rgb(0x9bb7ba);
+const CLOTH: f64 = rgb(0x1c386b);
+const LIGHT: Finish = indoor(1.43);
+const CAB_LIGHT: Finish = indoor(0.88);
+const INFORMATION: Finish = finish(0.29, 0.08, 1.24, 4.);
+fn interior(sh: &Shell, car: Coach) {
+    let m = &sh.body;
+    let base = |lo: f64, hi: f64| {
+        m.box_(indoor(0.43), VINYL, [0., ENTRY - 0.003, (lo + hi) * 0.5], [3.007, 0.006, hi - lo]);
+        m.box_(indoor(0.57), LINER, [0., 3.471, (lo + hi) * 0.5], [2.984, 0.051, hi - lo]);
+        for s in SIDES {
+            m.box_(LIGHT, rgb(0xfff9e9), [s * 0.77, 3.429, (lo + hi) * 0.5], [0.125, 0.034, hi - lo - 0.091]);
+        }
+    };
+    if car.double() {
+        base(car.start(), -5.68);
+        base(5.68, car.end());
+        for s in SIDES {
+            m.box_(indoor(0.34), VINYL, [0., ENTRY - 0.003, s * 5.455], [2.98, 0.006, 0.45]);
+        }
+        stairs(m);
+        saloon(car, m, LOW, 2.217);
+        saloon(car, m, HIGH, 4.252);
+    } else {
+        base(car.start(), car.end());
+        saloon(car, m, ENTRY, 3.41);
+        if car.cab() {
+            cab(sh);
+        }
+    }
+    for end in SIDES {
+        if car.cab() && end < 0. {
+            continue;
+        }
+        let z = end * (car.end() - 0.925);
+        for s in SIDES {
+            if car.cab() {
+                // 1·8호차 4대씩 걸 수 있는 수직 거치대와 하부 타이어 홈.
+                for offset in [-0.37, 0.37] {
+                    m.box_(STEEL, STEEL_GREY, [s * 1.416, 2.139, z + offset], [0.089, 1.838, 0.139]);
+                    for d in SIDES {
+                        m.box_(STEEL, SILVER, [s * 1.354, 2.15, z + offset + d * 0.083], [0.11, 1.787, 0.027]);
+                    }
+                    m.tube(
+                        STEEL,
+                        EDGE,
+                        &[
+                            [s * 1.422, 2.992, z + offset],
+                            [s * 1.175, 2.931, z + offset],
+                            [s * 1.155, 2.848, z + offset],
+                            [s * 1.218, 2.816, z + offset],
+                        ],
+                        0.019,
+                        6.,
+                        false,
+                    );
+                    m.box_(STEEL, STEEL_GREY, [s * 1.242, 1.209, z + offset], [0.448, 0.089, 0.169]);
+                }
+            } else {
+                for i in -1..=1 {
+                    let d = z + i as f64 * 0.493;
+                    m.box_(indoor(0.42), CLOTH, [s * 1.409, 1.998, d], [0.131, 0.442, 0.462]);
+                    m.box_(indoor(0.49), rgb(0x64759a), [s * 1.326, 1.606, d], [0.137, 0.354, 0.458]);
+                    m.box_(STEEL, STEEL_GREY, [s * 1.423, 1.455, d], [0.126, 0.585, 0.071]);
+                }
+            }
+        }
+    }
+    if matches!(car.0, 3 | 6) {
+        // 승강대와 좌석 사이의 화장실 외벽. 통로 반대쪽은 수유실 또는 자판기.
+        let (a, b) = (-6.309, car.saloon()[0]);
+        for s in SIDES {
+            let len = if car.0 == 3 && s > 0. { 1.125 } else { b - a - 0.034 };
+            let z = a + len / 2.;
+            m.box_(indoor(0.46), LINER, [s * 0.978, 2.273, z], [1.028, 2.218, len]);
+            let at = side_at(s * 0.457);
+            if len > 1.5 {
+                m.ring(IRON, STEEL_GREY, &at, z, 2.168, 0.93, 1.981, 0.044, 0.022);
+                m.box_(STEEL, SILVER, [s * 0.409, 2.064, z + 0.367], [0.068, 0.315, 0.041]);
+                m.box_(INFORMATION, rgb(0x79dfb3), [s * 0.442, 2.906, z], [0.029, 0.121, 0.268]);
+            } else {
+                m.sheet(IRON, MASK, &at, z - 0.48, 1.439, z + 0.48, 2.949, None);
+                for i in 0..4 {
+                    for j in 0..5 {
+                        m.box_(
+                            indoor(0.62),
+                            [NAVY, YELLOW, GREEN, RUST][i],
+                            [s * 0.441, 2.164 + i as f64 * 0.191, z + (j as f64 - 2.) * 0.175],
+                            [0.033, 0.131, 0.096],
+                        );
+                    }
+                }
+                m.box_(STEEL, STEEL_GREY, [s * 0.442, 1.701, z], [0.042, 0.188, 0.705]);
+            }
+        }
+    }
+}
+fn stairs(m: &CoachMesh) {
+    // 보행표와 같은 높이의 단판을 부채꼴로 벌린다. 난간은 중앙 벽 모서리를 따라 돈다.
+    for (f, step) in DECK[8..].chunks_exact(STEPS).enumerate() {
+        let end = if f < 2 { -1. } else { 1. };
+        let up = f % 2 == 1;
+        let s = if up { -end } else { end };
+        let mut rail = vec![];
+        for (i, t) in step.iter().enumerate() {
+            let [a, b] = t.z.map(f64::abs);
+            let (z0, z1) = (a.min(b), a.max(b));
+            let h = t.y[0];
+            let mid = |z: f64| s * if z < 4.19 { 0.017 } else { 0.355 };
+            let bend = |z: f64| 0.16 * ((z - DOUBLE_END) * js::PI / (LANDING - DOUBLE_END)).sin();
+            let outer = |z: f64| [s * 1.487, h, end * z];
+            let inner = |z: f64| [mid(z), h, end * (z + bend(z))];
+            let [p, q, r, t] = [inner(z0), outer(z0), outer(z1), inner(z1)];
+            m.quad(indoor(0.39), rgb(0x928778), p, q, r, t, None, None, None);
+            let next = step.get(i + 1).map_or(ENTRY, |t| t.y[0]);
+            m.quad(STEEL, STEEL_GREY, r, t, [t[0], next, t[2]], [r[0], next, r[2]], None, None, None);
+            if up {
+                m.rod(STEEL, rgb(0xd7b365), r, t, 0.014, 5., 0.014, true);
+            } else {
+                m.rod(STEEL, rgb(0xd7b365), p, q, 0.014, 5., 0.014, true);
+            }
+            rail.push([s * 1.334, h + 0.853, end * (z0 + z1) * 0.5]);
+        }
+        m.tube(STEEL, SILVER, &rail, 0.023, 7., false);
+        for p in [rail[0], *rail.last().unwrap()] {
+            m.rod(STEEL, SILVER, p, [s * 1.494, p[1], p[2]], 0.019, 6., 0.019, true);
+        }
+        if up {
+            m.box_(indoor(0.51), LINER, [0., 2.216, end * 4.639], [0.709, 3.873, 0.914]);
+            m.box_(indoor(0.51), LINER, [0., 2.339, end * 5.131], [0.563, 2.393, 0.192]);
+            let rail = [
+                [-0.406, 2.299, 4.39],
+                [-0.406, 2.077, 5.05],
+                [-0.29, 2., 5.29],
+                [0.29, 2., 5.29],
+                [0.406, 1.922, 5.05],
+                [0.406, 1.615, 4.41],
+            ];
+            m.tube(STEEL, SILVER, &rail.map(|[x, y, z]| [x * end, y, z * end]), 0.022, 7., false);
+            m.box_(LIGHT, rgb(0xfff5dd), [0., 4.249, end * 4.501], [1.935, 0.032, 0.154]);
+        }
+    }
+}
+fn lcd(m: &CoachMesh, [x, y, z]: V, face: f64, w: f64) {
+    m.box_(indoor(0.54), LINER, [x, y, z], [w + 0.082, w * 0.61 + 0.076, 0.079]);
+    let at = flat_at(z + 0.042 * face);
+    m.sheet(GLASS, EDGE, &at, x - w / 2., y - w * 0.305, x + w / 2., y + w * 0.305, None);
+    m.box_(INFORMATION, rgb(0x38749d), [x, y + w * 0.043, z + 0.045 * face], [w * 0.936, w * 0.394, 0.003]);
+    for k in 0..5 {
+        m.box_(
+            INFORMATION,
+            if k == 2 { YELLOW } else { PEARL },
+            [x + w * (k as f64 - 2.) * 0.153, y + w * 0.047, z + 0.049 * face],
+            [w * 0.076, w * 0.075, 0.004],
+        );
+    }
+    m.box_(INFORMATION, rgb(0xfac45a), [x, y - w * 0.207, z + 0.048 * face], [w * 0.636, 0.019, 0.004]);
+}
+fn saloon(car: Coach, m: &CoachMesh, y: f64, ceiling: f64) {
+    let [a, b] = car.saloon();
+    let (len, z) = (b - a, (a + b) / 2.);
+    let double = car.double();
+    let carpet = if double { rgb(0x675b56) } else { rgb(0x54425c) };
+    let trim = if car.0 == 6 { rgb(0xcfad31) } else { rgb(0x632c63) };
+    m.box_(indoor(0.36), carpet, [0., y - 0.018, z], [2.985, 0.036, len]);
+    m.box_(indoor(0.53), if double { TEAL } else { LINER }, [0., ceiling + 0.032, z], [2.994, 0.063, len]);
+    let (rows, first) = car.seats();
+    for i in 0..(len / 0.235) as usize {
+        for s in SIDES {
+            let x = if i % 2 == 0 { 0.192 } else { 0.076 };
+            let u = a + 0.111 + i as f64 * 0.235;
+            let d = 0.036;
+            m.quad(
+                indoor(0.32),
+                if double { VINYL } else { rgb(0x8b7691) },
+                [s * x, y + 0.002, u - d],
+                [s * x + d, y + 0.002, u],
+                [s * x, y + 0.002, u + d],
+                [s * x - d, y + 0.002, u],
+                None,
+                None,
+                None,
+            );
+        }
+    }
+    for s in SIDES {
+        let end = if s < 0. { a } else { b };
+        let x = s * 0.831;
+        // 2층 끝벽의 통로 우측 상단 모서리와 수하물 칸.
+        let half = if double { 0.4 } else { 0.453 };
+        let top = ceiling - 0.148;
+        for k in SIDES {
+            m.box_(
+                indoor(0.52),
+                if double { TEAL } else { LINER },
+                [k * (1.49 + half) / 2., (y + ceiling) / 2., end],
+                [1.49 - half, ceiling - y, 0.049],
+            );
+            m.box_(STEEL, SILVER, [k * half, (y + top) / 2., end - s * 0.039], [0.023, top - y, 0.022]);
+        }
+        m.box_(indoor(0.52), LINER, [0., (ceiling + top) / 2., end], [half * 2., ceiling - top, 0.048]);
+        if double {
+            let at = flat_at(end - s * 0.033);
+            m.tri(indoor(0.45), TEAL, at(s * half, top - 0.19), at(s * half, top), at(s * (half - 0.18), top));
+            lcd(m, [s * 0.844, ceiling - 0.336, end - s * 0.083], -s, 0.539);
+            let rack_z = end - s * 0.397;
+            for h in [0.042, 0.544] {
+                m.box_(indoor(0.38), VINYL, [x, y + h, rack_z], [0.81, 0.047, 0.705]);
+            }
+            for k in SIDES {
+                m.rod(
+                    STEEL,
+                    SILVER,
+                    [x + k * 0.376, y, rack_z - s * 0.318],
+                    [x + k * 0.376, y + 0.779, rack_z - s * 0.318],
+                    0.019,
+                    6.,
+                    0.019,
+                    true,
+                );
+            }
+            m.rod(
+                STEEL,
+                SILVER,
+                [x - 0.376, y + 0.778, rack_z - s * 0.318],
+                [x + 0.376, y + 0.778, rack_z - s * 0.318],
+                0.019,
+                6.,
+                0.019,
+                true,
+            );
+            m.box_(indoor(0.38), rgb(0x504848), [x, y + 0.667, rack_z], [0.47, 0.209, 0.334]);
+        } else {
+            lcd(m, [0., ceiling - 0.21, z + s * len * 0.27], -s, 0.544);
+            // 객실 통로에 열려 있는 미닫이 유리문과 상부 안내기.
+            m.box_(STEEL, STEEL_GREY, [s * 0.537, y + 1.061, end - s * 0.063], [0.067, 2.052, 0.041]);
+            m.box_(INFORMATION, rgb(0x65ab7d), [0., ceiling - 0.075, end - s * 0.051], [0.385, 0.065, 0.046]);
+        }
+        let light = if double { 7 } else { 10 };
+        for i in 0..light {
+            let d = len / light as f64;
+            m.box_(LIGHT, rgb(0xfff9eb), [s * 0.695, ceiling - 0.032, a + d * (i as f64 + 0.5)], [0.245, 0.045, d - 0.061]);
+        }
+        if double {
+            m.box_(indoor(0.44), TEAL, [s * 1.203, ceiling - 0.15, z], [0.573, 0.174, len]);
+            m.rod(indoor(0.47), rgb(0x47844b), [s * 0.894, ceiling - 0.18, a], [s * 0.894, ceiling - 0.18, b], 0.027, 7., 0.027, true);
+        } else {
+            m.box_(indoor(0.47), TEAL, [s * 1.223, y + 1.645, z], [0.519, 0.081, len]);
+            m.box_(indoor(0.53), trim, [s * 0.957, y + 1.688, z], [0.055, 0.09, len]);
+            m.box_(indoor(0.48), trim, [s * 0.282, ceiling - 0.011, z], [0.129, 0.031, len]);
+            m.box_(indoor(0.43), rgb(0x6f524a), [s * 1.22, y + 1.819, z + s * 1.15], [0.376, 0.263, 0.569]);
+            for i in 0..4 {
+                m.box_(STEEL, VINYL, [s * (0.027 + i as f64 * 0.046), ceiling - 0.01, z], [0.012, 0.017, len]);
+            }
+        }
+        for row in 0..rows {
+            if !car.pair(row, s) {
+                continue;
+            }
+            let u = first + PITCH * row as f64 - if double { s * 0.476 } else { 0. };
+            let forward = if car.plan().turned { 1. } else { -1. };
+            for k in [0.613, 1.114] {
+                seat(m, [s * k, y, u], forward, CLOTH, 0.495);
+            }
+            if row == if s > 0. { rows / 2 } else { rows - 2 } {
+                passenger(m, [s * 1.114, y, u], forward, if s < 0. { rgb(0x594a48) } else { rgb(0x607b8a) }, EDGE);
+            }
+            for offset in [1.1, 1.263] {
+                let h = if double { ceiling - 0.242 } else { y + 1.598 };
+                m.box_(STEEL, STEEL_GREY, [s * offset, h, u], [0.116, 0.032, 0.109]);
+                m.box_(LIGHT, PEARL, [s * offset, h - 0.019, u], [0.067, 0.014, 0.067]);
+            }
+            if row % 2 == 0 {
+                m.box_(STEEL, SILVER, [s * 1.482, y + 0.396, u + 0.309], [0.024, 0.097, 0.157]);
+                for j in SIDES {
+                    m.box_(IRON, EDGE, [s * 1.468, y + 0.396, u + 0.309 + j * 0.038], [0.013, 0.026, 0.026]);
+                }
+            }
+        }
+    }
+}
+
+fn cab(sh: &Shell) {
+    let m = &sh.body;
+    let f = indoor(0.37);
+    let grey = rgb(0x646b70);
+    let deck = rgb(0x393f45);
+    let [x, _, z] = CAB.eyes[0];
+    m.box_(f, grey, [0., ENTRY - 0.068, -8.491], [2.541, 0.129, 1.588]);
+    m.box_(f, deck, [0., 1.536, -9.069], [2.294, 0.761, 0.513]);
+    m.housing(f, grey, [0., 1.961, -8.847], [2.496, 0.135, 0.945], 0.075, 'y', 2.);
+    m.box_(f, deck, [-0.427, 2.158, -8.996], [1.546, 0.319, 0.234]);
+    // 화면 사각형과 계기판 매립면은 동일한 기준점을 쓴다.
+    for (index, screen) in CAB.screens.iter().enumerate() {
+        let [a, b, c, d] = screen.corners;
+        let surface = |u: f64, t: f64, r: f64| [mix(a[0], b[0], u), mix(a[1], d[1], t), mix(a[2], d[2], t) + r];
+        let panel = |color, f, u0, u1, t0, t1, r| {
+            m.quad(f, color, surface(u0, t0, r), surface(u1, t0, r), surface(u1, t1, r), surface(u0, t1, r), None, None, None);
+        };
+        panel(EDGE, f, -0.072, 1.072, -0.081, 1.083, -0.003);
+        m.card(INFORMATION, [0., 0., 1., 1.], a, b, c, d);
+        panel(rgb(0x122d40), INFORMATION, 0., 1., 0., 1., 0.001);
+        if index == 1 {
+            let gauge = |u, v| surface(u, v, 0.004);
+            m.ring_with(INFORMATION, PEARL, &gauge, 0.5, 0.51, 0.462, 0.799, 0.23, 0.017, &gauge, 0.219, 6.);
+            for k in 0..17 {
+                let angle = (-0.77 + k as f64 * 0.09625) * js::PI;
+                let tick = |r: f64| surface(0.5 + angle.sin() * r * 0.559, 0.51 - angle.cos() * r, 0.006);
+                m.rod(INFORMATION, if k > 13 { RUST } else { PEARL }, tick(0.277), tick(0.333), 0.003, 4., 0.003, true);
+            }
+            m.rod(INFORMATION, rgb(0xf29942), surface(0.5, 0.51, 0.008), surface(0.385, 0.704, 0.008), 0.006, 6., 0.003, true);
+        } else {
+            for i in 0..5 {
+                let t = 0.132 + i as f64 * 0.148;
+                panel(if i == 2 { YELLOW } else { rgb(0x80c1bf) }, INFORMATION, 0.104, 0.744 - i as f64 * 0.066, t, t + 0.042, 0.004);
+                panel(GREEN, INFORMATION, 0.797, 0.881, t, t + 0.072, 0.004);
+            }
+        }
+    }
+    // 두 핸들, 계기, 스위치 열. 정확한 자리는 확인 전까지 운전석 기준의 근사치.
+    for s in SIDES {
+        let u = x + s * 0.312;
+        m.housing(f, deck, [u, 2.052, -8.535], [0.187, 0.058, 0.274], 0.027, 'y', 2.);
+        m.box_(IRON, EDGE, [u, 2.084, -8.535], [0.029, 0.006, 0.204]);
+        m.rod(STEEL, SILVER, [u, 2.076, -8.537], [u, 2.205, -8.492], 0.016, 7., 0.016, true);
+        m.rod(RUBBERY, MASK, [u - 0.058, 2.211, -8.491], [u + 0.058, 2.211, -8.491], 0.033, 8., 0.033, true);
+        for i in 0..5 {
+            let d = 0.332 + i as f64 * 0.117;
+            let tint = [GREEN, rgb(0xb54c3b), YELLOW, EDGE, SILVER][i];
+            m.rod(IRON, MASK, [d, 2.025, -8.568 + s * 0.085], [d, 2.051, -8.568 + s * 0.085], 0.035, 7., 0.035, true);
+            m.rod(CAB_LIGHT, tint, [d, 2.048, -8.568 + s * 0.085], [d, 2.064, -8.568 + s * 0.085], 0.025, 7., 0.025, true);
+        }
+        let dial = 0.705 + s * 0.18;
+        m.rod(IRON, EDGE, [dial, 2.213, -9.078], [dial, 2.213, -8.925], 0.114, 18., 0.114, true);
+        m.rod(CAB_LIGHT, PEARL, [dial, 2.213, -8.923], [dial, 2.213, -8.917], 0.094, 18., 0.094, true);
+        m.rod(IRON, MASK, [dial, 2.213, -8.913], [dial + s * 0.047, 2.263, -8.913], 0.005, 5., 0.003, true);
+        // 햇빛 가리개, 손잡이와 측창 아래 가로대.
+        m.box_(f, grey, [s * 0.521, 3.088, -8.936], [1.023, 0.107, 0.108]);
+        m.box_(f, MASK, [s * 0.521, 3.009, -8.946], [1.002, 0.079, 0.021]);
+        m.rod(STEEL, SILVER, [s * 1.397, 2.128, -7.643], [s * 1.397, 2.128, -6.986], 0.023, 7., 0.023, true);
+        m.box_(f, LINER, [s * 0.992, 2.296, -5.987], [1.008, 2.269, 0.076]);
+        m.rod(STEEL, SILVER, [s * 0.477, 1.979, -6.067], [s * 0.477, 2.587, -6.067], 0.018, 7., 0.018, true);
+        m.box_(CAB_LIGHT, rgb(0xfff4dc), [s * 0.575, 3.328, -7.494], [0.128, 0.051, 1.561]);
+    }
+    m.box_(f, LINER, [0., 3.331, -7.843], [2.699, 0.046, 2.936]);
+    m.box_(f, LINER, [0., 2.298, -5.987], [0.973, 2.268, 0.059]);
+    m.ring(IRON, grey, &flat_at(-6.021), 0., 2.178, 0.818, 2.016, 0.036, 0.023);
+    m.box_(IRON, STEEL_GREY, [0.319, 2.064, -6.055], [0.063, 0.217, 0.063]);
+    m.rod(IRON, EDGE, [x, ENTRY, z], [x, 1.608, z], 0.088, 10., 0.104, true);
+    m.housing(f, deck, [x, 1.613, z], [0.533, 0.119, 0.558], 0.069, 'y', 3.);
+    m.housing(f, deck, [x, 1.987, z + 0.285], [0.527, 0.718, 0.121], 0.083, 'z', 3.);
+    m.housing(f, MASK, [x, 2.378, z + 0.308], [0.393, 0.194, 0.112], 0.061, 'z', 3.);
+    for s in SIDES {
+        m.box_(IRON, grey, [x + s * 0.293, 1.732, z + 0.105], [0.034, 0.265, 0.046]);
+        m.box_(f, MASK, [x + s * 0.293, 1.859, z], [0.069, 0.051, 0.396]);
+    }
+}
