@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, mate_roads};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, between_level, mate_roads};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -400,7 +400,7 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         if bore_form(c, d) == Some(BoreForm::Ring) {
             return true;
         }
-        if c.track.change_at.is_some_and(|at| js::abs(d - at) < 430.) {
+        if c.track.change_at.is_some_and(|at| js::abs(d - at) < 430.) || crate::seoul::map::own_bores(c, d) {
             return true;
         }
         if c.line.code == "Kl" {
@@ -1315,6 +1315,19 @@ const PALE_CUT: Color = rgb(1.12, 1.12, 1.06);
 /// The cement print is dark. This brings it up to clean, dry concrete.
 static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
 /// Weathered light grey concrete, above what a hex colour reaches on the brown texture.
+/// The ground that carries the tracks of Line 1 between the two cuttings of
+/// Line 4 north of Geumjeong. The terrain is open from one cutting to the other.
+fn between_cuts(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let deep = |d: f64| c.surface_level(d) - c.frame(d).y;
+    if [a, z].iter().any(|d| deep(*d) < 0.8 || between_level(c, *d).is_none()) {
+        return;
+    }
+    let level = |d: f64, _: f64, _: f64| between_level(c, d).unwrap_or(0.) - 0.95 - 1.2 * (1. - smoothstep(0.8, 2., deep(d)));
+    let centre = |d: f64| gap_at(c, d) / 2.;
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| gap_at(c, d) - 5.9), height: Some(&level), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, a, z, &[P(-0.5, 0.), P(0.5, 0.)], 0x988b75, 2.15, 2.5, form);
+}
 pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     if c.line.code == "Ke" && arex_west(b, a, z) {
@@ -1477,6 +1490,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if han_layout(c, mid).is_some() || oryu_section(c, mid) {
         return;
     }
+    // Beyond Geumjeong each road of Line 4 climbs over Line 1 on its own, and
+    // before it each goes down between walls to a bore of its own.
+    let own_decks = crate::seoul::map::own_decks(c, mid);
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
     let left = |d: f64| outer_axis(c, d, -1.);
@@ -1550,11 +1566,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let p = c.frame(d);
         let upper = c.surface_level(d) - p.y;
         let river = c.track.water.iter().flatten().any(|&[q, r]| d > q - 10. && d < r + 10.);
-        for s in [-1., 1.] {
-            if !join_openings(c, d, d + 0.01, s).is_empty() {
+        // Where the two roads go down apart, each has walls of its own.
+        let inner = if own_decks { [(1., Some(left(d) + 2.83)), (-1., Some(right(d) - 2.83))].to_vec() } else { vec![] };
+        for (s, x) in [(-1., None), (1., None)].into_iter().chain(inner) {
+            if x.is_none() && !join_openings(c, d, d + 0.01, s).is_empty() {
                 continue;
             }
-            let x = if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 };
+            let x = x.unwrap_or_else(|| if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 });
             // The main line comes down to Yeongdeungpo in the open.
             if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && !open_fields(c, d) && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) && !banked(c, d, s) {
                 if ilsan {
@@ -1618,9 +1636,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         );
     }
     let north_axes = yongsan_north_axes(c, mid);
-    // Beyond Geumjeong each road of Line 4 climbs over Line 1 on its own.
-    let own_decks = crate::seoul::map::own_decks(c, mid);
     if own_decks {
+        between_cuts(b, a, z);
         for x in [&left as Axis, &right] {
             if deck { rail_viaduct(b, a, z, x, x, suburban, None) } else { rail_bank(b, a, z, x, x) }
         }
@@ -1907,11 +1924,21 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
     let wall = if narrow { tube_r - 0.1 } else { side };
     // Four roads share one mouth on the Gyeongin line.
     let (left, right) = (left_edge(c, d), right_edge(c, d));
-    for x in [left - wall - 0.45, right + wall + 0.45] {
+    // Two bores far apart each have a mouth of their own.
+    let apart = crate::seoul::map::own_bores(c, d);
+    let mouths = if apart { vec![(0., 0.), (other, other)] } else { vec![(left, right)] };
+    for x in mouths.iter().flat_map(|(left, right)| [left - wall - 0.45, right + wall + 0.45]) {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
-    if narrow && c.line.code.starts_with("K") {
+    if apart {
+        // Only the bore of the player's own road is modelled.
+        for (i, (x, _)) in mouths.iter().enumerate() {
+            if b.part || turned == (i == 0) {
+                b.box_(Mat::RUBBER, d - out * 0.6, *x, h / 2., 2. * wall, h + 1., 0.12, 0x090b0d);
+            }
+        }
+    } else if narrow && c.line.code.starts_with("K") {
         // The return road enters a bore of its own. Only its dark mouth and the
         // pier between the two are modelled, clear of the bore the train runs in.
         let across = |x: f64| if turned { other - x } else { x };
@@ -1923,8 +1950,10 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
     }
     let top = js::min(h + 1.74, under);
-    b.box_(Mat::CEMENT, d, (left + right) / 2., (h - 0.04 + top) / 2., right - left + 2. * wall + 4.5, top - h + 0.04, 0.7, 0x7a7c78);
-    b.box_(Mat::STEEL, d, (left + right) / 2., h - 0.11, right - left + 2. * wall, 0.15, 0.18, 0x403732);
+    for (left, right) in &mouths {
+        b.box_(Mat::CEMENT, d, (left + right) / 2., (h - 0.04 + top) / 2., right - left + 2. * wall + 4.5, top - h + 0.04, 0.7, 0x7a7c78);
+        b.box_(Mat::STEEL, d, (left + right) / 2., h - 0.11, right - left + 2. * wall, 0.15, 0.18, 0x403732);
+    }
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
         exposed_portal(b, d, out, wall, left, right, h);
     }
@@ -1932,10 +1961,13 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
     // retaining walls and with the same coping.
     let (upper, crest) = (c.surface_level(d) - c.frame(d).y, h + 1.7);
     if js::truthy(out) && under == f64::INFINITY && c.line.code.starts_with("K") && upper + 0.8 > crest {
-        let (l, r) = (outer_axis(c, d, -1.) - 2.83, outer_axis(c, d, 1.) + 2.83);
-        b.box_(Mat::CEMENT, d, (l + r) / 2., (crest + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - crest, 0.38, 0x958d82);
-        b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
-        b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
+        let whole = [(outer_axis(c, d, -1.), outer_axis(c, d, 1.))];
+        for (l, r) in if apart { &mouths[..] } else { &whole } {
+            let (l, r) = (l - 2.83, r + 2.83);
+            b.box_(Mat::CEMENT, d, (l + r) / 2., (crest + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - crest, 0.38, 0x958d82);
+            b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
+            b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
+        }
     }
     // Reflectors beside the track of either direction, on the side its trains come
     // from. Those of a bore of its own are out of sight from the other one.
@@ -2301,6 +2333,14 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if d >= a && d < z && pair[0][1] != pair[1][1] {
             split.push(d);
             transitions.push((d, if js::truthy(pair[1][1]) { -1. } else { 1. }));
+        }
+    }
+    if let Some(d) = crate::seoul::map::bores_part(c) {
+        split.push(d);
+        if d >= a && d < z {
+            let Proportions { side, tube_r, cy, .. } = proportions(c);
+            let before = is_tube(c, d - 0.01);
+            ring_wall(b, d, if before { 1. } else { -1. }, gap_at(c, d), side, tube_r, cy);
         }
     }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));

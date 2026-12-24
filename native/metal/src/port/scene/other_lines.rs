@@ -291,21 +291,25 @@ pub fn along(c: &Course) -> &[Along] {
     const CLEAR: f64 = 3.5;
     const PITCH: f64 = 10.;
     let Some(others) = c.track.others.as_ref().filter(|_| c.track.lane.is_none()) else { return &[] };
+    // 두 장면이 같은 구간을 얻도록 언제나 쌍의 앞 노선에서 잰다.
+    const FIRST: [&str; 2] = ["Kc", "K1S"];
     let pair = |o: &&Arc<Course>| {
         let (a, b) = (&*c.line.code, &*o.line.code);
         // 광운대에서는 역만 함께 짓고, 곧 갈라지는 망우선은 옆 선로로 그린다.
         if a == "KfG" || b == "KfG" {
             return false;
         }
-        PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && apart(a, b, stops[0]))
+        together(a, b) || PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && apart(a, b, stops[0]))
     };
     let spans = |o: &Arc<Course>| {
-        // 두 장면이 같은 구간을 얻도록 언제나 경의중앙선에서 잰다.
-        let turned = c.line.code != "Kc";
+        let turned = !FIRST.contains(&&*c.line.code);
         let (p, q) = if turned { (&**o, c) } else { (c, &**o) };
         // 1호선은 용산의 남쪽에서만 나란하다. 북쪽은 육교의 모형이 두 노선을 함께 그린다.
         let hub = p.stations.iter().find(|s| s.stop.name == "용산" && q.line.code == "K1").map(|s| s.d);
         let (grid, far) = (grid(q), if hub.is_some() { 100. } else { reach(p, q) });
+        // 금정의 남쪽에서는 4호선이 고가로 1호선 위를 비스듬히 넘어간다.
+        let over = together(&p.line.code, &q.line.code);
+        let least = if over { 0.67 } else { ALONG };
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
@@ -313,19 +317,34 @@ pub fn along(c: &Course) -> &[Along] {
             let x = ((g.z - f.z) * f.dx - (g.x - f.x) * f.dz) * p.layout_sign(u);
             let own = [0., gap_at(p, u)];
             let theirs = [x, x + gap_at(q, d)];
-            let clear = own.iter().all(|a| theirs.iter().all(|b| js::abs(a - b) > CLEAR));
-            let along = f.dx * g.dx + f.dz * g.dz > ALONG && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
+            let clear = over && js::abs(f.y - g.y) > 5. || own.iter().all(|a| theirs.iter().all(|b| js::abs(a - b) > CLEAR));
+            let along = f.dx * g.dx + f.dz * g.dz > least && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
             let ground = !p.tunnel(u) && !q.tunnel(d);
             (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some(d)
         };
         let mut out: Vec<[[f64; 2]; 2]> = vec![];
         let mut open: Option<[f64; 4]> = None;
+        // 굴 어귀에서 끝나는 구간은 어귀까지 잇는다.
+        let mouth = |mut seen: f64, mut gone: f64| {
+            for _ in 0..14 {
+                let mid = (seen + gone) / 2.;
+                if other(mid).is_some() { seen = mid } else { gone = mid }
+            }
+            let d = other(seen)?;
+            let near = q.track.zones.iter().map(|z| z[0]).find(|at| js::abs(at - d) < 0.5);
+            Some([seen, near.unwrap_or(d)])
+        };
         for u in js::upto(0., p.length, PITCH) {
             open = match (open, other(u)) {
                 (Some([a, _, from, to]), Some(d)) if d > to => Some([a, u, from, d]),
                 (last, next) => {
-                    out.extend(last.map(|[a, z, from, to]| [[a, z], [from, to]]));
-                    next.map(|d| [u, u, d, d])
+                    let ends = |[a, z, from, to]: [f64; 4]| match (over && next.is_none()).then(|| mouth(z, u)).flatten() {
+                        Some([z, to]) => [[a, z], [from, to]],
+                        None => [[a, z], [from, to]],
+                    };
+                    let first = (over && last.is_none() && u > 0.).then(|| mouth(u, u - PITCH)).flatten();
+                    out.extend(last.map(ends));
+                    next.map(|d| first.map_or([u, u, d, d], |[a, from]| [a, u, from, d]))
                 }
             };
         }
@@ -341,6 +360,9 @@ pub fn along(c: &Course) -> &[Along] {
 }
 /// `c`의 `a`~`z`에서 옆 노선이 스스로 그리는 구간. 이어진 조각은 틈 없이 맞닿는다.
 pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
+    if let Some(lane) = &c.track.lane {
+        return along_within(&lane.course, lane.reference(z), lane.reference(a));
+    }
     let mut out = vec![];
     for row in along(c) {
         for [own, theirs] in &row.spans {
@@ -363,8 +385,32 @@ pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> 
 }
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
-    let Some(line) = of(home(c))[i].1.as_ref().filter(|_| c.track.lane.is_none()) else { return false };
-    along(c).iter().any(|row| row.course.line.code == line.code && row.spans.iter().any(|[own, _]| own[0] <= d && d <= own[1]))
+    let Some(line) = &of(home(c))[i].1 else { return false };
+    let d = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+    along(home(c)).iter().any(|row| row.course.line.code == line.code && row.spans.iter().any(|[own, _]| own[0] <= d && d <= own[1]))
+}
+/// 금정의 범계 쪽에서 1호선 하행의 레일이 4호선의 레일보다 높은 만큼.
+pub fn between_level(c: &Course, d: f64) -> Option<f64> {
+    let at = c.track.lane.as_ref().map_or(d, |lane| lane.reference(d));
+    if c.line.code == "K4" { Some(mate_roads(home(c), at)?[0][1]) } else { None }
+}
+/// 역은 한 모형으로 짓고 연선은 저마다 짓는 두 노선. 금정의 1호선과 4호선이다.
+fn together(a: &str, b: &str) -> bool {
+    let on = crate::seoul::map::on;
+    a != b && [a, b].iter().all(|k| matches!(*k, "K1S" | "K4") && on(k))
+}
+/// 이 장면의 땅을 함께 깎는 다른 노선과, 그 노선에서의 구간. 금정의 범계 쪽에서 4호선은 1호선의
+/// 양쪽에서 옹벽 사이로 내려가므로, 어느 노선에서 보아도 같은 땅이 파여 있어야 한다.
+pub fn dug(c: &Course) -> Vec<(Arc<Course>, [f64; 2])> {
+    let on = crate::seoul::map::on;
+    let code = &*c.line.code;
+    let line = if code == "K4" { "K1S" } else { "K4" };
+    if !matches!(code, "K1S" | "K1D" | "K4") || !on(code) || !on(line) {
+        return vec![];
+    }
+    let Some(others) = &home(c).track.others else { return vec![] };
+    let near = |o: &Arc<Course>| Some(o.stations.iter().find(|s| s.stop.name == "금정")?.d);
+    others.courses().iter().filter(|o| o.line.code == line).filter_map(|o| near(o).map(|d| (o.clone(), [d - 1200., d + 1300.]))).collect()
 }
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
