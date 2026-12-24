@@ -74,6 +74,46 @@ struct Case {
     clear: [f64; 2],
 }
 
+/// Outer size of a hanging board and the size of its lit field, in metres.
+/// Width and height include the frame, depth the lettering on both sides.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Housing {
+    pub width: f64,
+    pub height: f64,
+    pub depth: f64,
+    /// Width and height of the text area.
+    pub face: [f64; 2],
+}
+
+impl Housing {
+    /// Three-colour lamps in the open. 1.23–1.36 × 0.46–0.48 m by the foot of
+    /// a column in photographs 281 (Anyang) and 788 (Kwangwoon Univ.). The
+    /// depth is estimated from the ends in 281 and 31378 (Neunggok). The face
+    /// has the proportions of the live texture, 1280 × 360.
+    pub const LAMPS: Self = Self { width: 1.34, height: 0.47, depth: 0.30, face: [1.24, 0.34875] };
+    /// One 46-inch panel under ground. 1.08–1.22 × 0.70–0.75 m in 561
+    /// (Taepyeong), 665 (Imae) and 947 (Ori). The depth is estimated.
+    pub const SCREEN: Self = Self { width: 1.15, height: 0.72, depth: 0.30, face: [1.02, 0.57375] };
+
+    /// The text area needs a 9 mm rebate and the frame 10 mm around that.
+    fn fits(self) -> bool {
+        let [w, h] = self.face;
+        [w, h].into_iter().all(|v| (0.05..=6.).contains(&v))
+            && (w + 0.038..=8.).contains(&self.width)
+            && (h + 0.038..=4.).contains(&self.height)
+            && (0.06..=1.).contains(&self.depth)
+    }
+    fn case(self, drop: f64) -> Case {
+        Case {
+            width: self.width,
+            height: self.height,
+            depth: self.depth - 0.032,
+            drop,
+            clear: self.face,
+        }
+    }
+}
+
 impl Kind {
     fn hanging(self) -> Option<Case> {
         match self {
@@ -85,28 +125,10 @@ impl Kind {
                 drop: 0.60,
                 clear: [1.824, 0.356],
             }),
-            // Cheongnyangni and Gangmae have three rows and a black opening
-            // ~84–88% by 68–70%. Deokso shows 77×24 px vs a 116 px
-            // passenger and ~128 px door. Oksu shows 54×19 vs 89/104.
-            // At 2 m per door and 1.6–1.8 m per adult, nominal 1.16×0.38 m.
-            // Perspective and depth uncertainty ~20%. One unit per case.
-            Self::Arrival => Some(Case {
-                width: 1.16,
-                height: 0.38,
-                depth: 0.184,
-                drop: 0.64,
-                clear: [0.97, 0.26],
-            }),
-            // Hongik University and Gajwa have a shorter
-            // screen in a roughly 1.6:1 case. Hang just below the ceiling
-            // with hang_at for a flush mount.
-            Self::ArrivalScreen => Some(Case {
-                width: 0.82,
-                height: 0.50,
-                depth: 0.168,
-                drop: 0.58,
-                clear: [0.65, 0.36],
-            }),
+            Self::Arrival => Some(Housing::LAMPS.case(0.64)),
+            // Hongik University and Gajwa. Hang just below the ceiling with
+            // hang_at for a flush mount.
+            Self::ArrivalScreen => Some(Housing::SCREEN.case(0.58)),
             _ => None,
         }
     }
@@ -519,11 +541,25 @@ pub fn wall_neighbors(p: Vector3, yaw: f64) -> Option<[TextFace; 2]> {
 /// from the beam underside to the case top. Check floor clearance against
 /// the returned height. A rear face is available, not necessarily in use.
 pub fn hang_at(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Kind, drop: f64) -> Option<Layout> {
-    let mut c = kind.hanging()?;
-    if !valid(p, yaw) || !(0.08..=3.).contains(&drop) {
+    let c = kind.hanging()?;
+    hang_case(b, p, yaw, lod, kind, Case { drop, ..c })
+}
+
+/// As hang_at, with the size of the board at this station. Kind chooses the
+/// finish only. Return None if the text area does not fit the housing.
+#[allow(clippy::too_many_arguments)]
+pub fn hang_sized(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Kind, drop: f64, size: Housing) -> Option<Layout> {
+    kind.hanging()?;
+    if !size.fits() {
         return None;
     }
-    c.drop = drop;
+    hang_case(b, p, yaw, lod, kind, size.case(drop))
+}
+
+fn hang_case(b: &Batch, p: Vector3, yaw: f64, lod: Lod, kind: Kind, c: Case) -> Option<Layout> {
+    if !valid(p, yaw) || !(0.08..=3.).contains(&c.drop) {
+        return None;
+    }
     hanging(&Frame::new(b, p, yaw), lod == Lod::Near, kind, c);
     Some(c.layout(p, yaw))
 }
@@ -972,10 +1008,44 @@ mod tests {
         let b = batch();
         for drop in [0.08, 0.48, 1.56, 1.69, 3.] {
             let plan = hang_at(&b, p, 0., Lod::Near, Arrival, drop).unwrap();
-            let y = p.y - drop - 0.19;
+            let y = p.y - drop - 0.235;
             assert!((plan.front.unwrap().center.y - y).abs() < EPS);
             assert!((plan.back.unwrap().center.y - y).abs() < EPS);
-            assert!((plan.size.y - drop - 0.38).abs() < EPS);
+            assert!((plan.size.y - drop - 0.47).abs() < EPS);
         }
+    }
+
+    #[test]
+    fn housings_take_the_size_of_the_station() {
+        let fixture = batch();
+        let p = v3(2., 5.1, -3.);
+        for size in [Housing::LAMPS, Housing::SCREEN, Housing { width: 2.2, height: 0.69, depth: 0.2, face: [2.06, 0.58] }] {
+            for lod in [Lod::Near, Lod::Mid] {
+                let b = Batch::new(&fixture.course, &fixture.kit, "sized boards");
+                let plan = hang_sized(&b, p, 0.4, lod, Arrival, 0.5, size).unwrap();
+                let [front, back] = [plan.front.unwrap(), plan.back.unwrap()];
+                assert_eq!([front.width, front.height], size.face);
+                assert!((plan.size.x - size.width).abs() < EPS && (plan.size.z - size.depth).abs() < EPS);
+                assert!((plan.size.y - 0.5 - size.height).abs() < EPS);
+                assert!((front.center.distance_to(back.center) - size.depth).abs() < EPS);
+                let (mut low, mut wide) = (f64::MAX, 0_f64);
+                for d in b.finish().draws {
+                    let Shape::Standard(g) = &d.shape else { panic!() };
+                    for i in &d.instances {
+                        for v in &g.vertices {
+                            let q = local(p, 0.4, *v.p().apply_matrix4(i.matrix()));
+                            (low, wide) = (low.min(q.y), wide.max(q.x.abs()));
+                            assert!(q.z.abs() <= size.depth / 2. + EPS);
+                        }
+                    }
+                }
+                assert!((low + 0.5 + size.height).abs() < EPS && (wide - size.width / 2.).abs() < EPS);
+            }
+        }
+        let b = batch();
+        let tight = Housing { face: [1.33, 0.4], ..Housing::LAMPS };
+        assert!(hang_sized(&b, p, 0., Lod::Near, Arrival, 0.5, tight).is_none());
+        assert!(hang_sized(&b, p, 0., Lod::Near, Vending, 0.5, Housing::LAMPS).is_none());
+        assert!(b.finish().draws.is_empty());
     }
 }

@@ -4,7 +4,7 @@ mod access;
 pub use access::Element;
 
 use crate::{
-    act::{Act, Choice, Named, Word},
+    act::{Act, Bar, Choice, Named, Word},
     ahead::Ahead,
     canvas::surface::{Image, Surface},
     core::{
@@ -220,6 +220,8 @@ pub struct Interface {
     pub prefs: Prefs,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
+    /// Rain or snow of so many percent in words, for its slider.
+    pub falling: fn(&str, f32) -> String,
     /// The trip that was cut short.
     pub saved: Option<start::Saved>,
     screen: Screen,
@@ -355,6 +357,7 @@ impl Interface {
             booking: None,
             prefs,
             voiced: true,
+            falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
             screen: Screen::Start,
             waiting: false,
@@ -534,12 +537,10 @@ impl Interface {
             sheet.show(names, typed);
         }
     }
-    /// Names of the operators have changed.
-    pub fn operators(&mut self, name: impl Fn(&str) -> Option<String>) {
+    /// Names of the operators have changed, and with them those of some lines.
+    pub fn operators(&mut self, names: impl Fn(&str) -> [String; 2]) {
         for route in &mut self.catalog.routes {
-            if let Some(name) = name(&route.code) {
-                route.operator = name;
-            }
+            [route.name, route.operator] = names(&route.code);
         }
     }
     pub fn help(&mut self) {
@@ -759,7 +760,7 @@ impl Interface {
             // The button of a passenger for the stops lies behind all of the
             // driver's, which come when it goes.
             if let Some((Act::Line, 1..)) = self.from {
-                let last = [Act::Assist, Act::Emergency, Act::Power].map(|act| (act, 0));
+                let last = [Act::Wiper, Act::Assist, Act::Emergency, Act::Power].map(|act| (act, 0));
                 self.before = last.into_iter().find(|&f| self.there(f)).or(self.before);
             }
         }
@@ -851,7 +852,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0. };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -925,6 +926,16 @@ impl Interface {
         let bar = self.scroll_bar();
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
+        let message_top = self.space.insets[0].max(6.) + 54.;
+        let message = self.toast.as_ref().filter(|_| self.small.is_some()).map_or(0., |(text, _)| {
+            let mut hands = Hands::default();
+            let mut ui = Ui::new(BLOCK.width(width).height(height), &mut hands, scale);
+            sheet::toast(&mut ui, text, width, Some(message_top));
+            let mut tree = ui.tree;
+            tree.place(width, height);
+            tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
+        });
+
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
             ui.tree.grid = 1.;
@@ -933,7 +944,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message };
                 let (next, list) = desk::build(ui, self.window, &show);
                 (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
             }
@@ -1003,6 +1014,8 @@ impl Interface {
                         on: &on,
                         quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
                         volume: self.prefs.volume,
+                        fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
+                        radio: self.prefs.radio.then_some(self.prefs.radio_volume),
                         touch: self.space.touch,
                     };
                     Sheet::Settings(&settings)
@@ -1057,7 +1070,7 @@ impl Interface {
         }
         if let Some((text, _)) = &self.toast {
             let controls = self.screen == Screen::Trip && self.small.is_some();
-            sheet::toast(&mut ui, text, width, controls.then(|| self.space.insets[0].max(6.) + 54.));
+            sheet::toast(&mut ui, text, width, controls.then_some(message_top));
         }
         if let Some(l) = &self.list {
             // The field is where the last frame had it.
@@ -1452,8 +1465,8 @@ impl Interface {
                 self.hands.held = act.filter(|_| !stops);
                 match act {
                     // The knob follows the pointer once that moves.
-                    Some(Act::Volume) if self.on_knob(x, y) => (),
-                    Some(Act::Volume) => self.volume(x),
+                    Some(Act::Slide(b)) if self.on_knob(b, x, y) => (),
+                    Some(Act::Slide(b)) => self.slide(b, x),
                     Some(Act::Query | Act::Word(_)) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
                         let beside = !touch && self.place(time).is_some_and(|i| crate::core::write::time_part(&self.tree, i, &self.shown_time(time), [x, y]).is_none());
@@ -1489,7 +1502,7 @@ impl Interface {
                 f.way += dx.hypot(dy);
                 f.trace.add(time, y);
                 match f.act {
-                    Some(Act::Volume) => self.volume(x),
+                    Some(Act::Slide(b)) => self.slide(b, x),
                     Some(line @ (Act::Query | Act::Word(_))) if !f.touch && self.clicks.1 < 2 => self.focus_on(line, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch && f.pulls => self.pan(|pan, room| {
@@ -1672,23 +1685,22 @@ impl Interface {
             _ => "12:00".into(),
         }
     }
-    fn on_knob(&self, x: f32, y: f32) -> bool {
-        self.place(Act::Volume).is_some_and(|i| {
+    fn on_knob(&self, bar: Bar, x: f32, y: f32) -> bool {
+        self.place(Act::Slide(bar)).is_some_and(|i| {
             let n = &self.tree.nodes[i];
             let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
-            let (across, down) = (l + left + (w - 16.) * self.prefs.volume, t + h / 2. - 8.);
+            let (across, down) = (l + left + (w - 16.) * self.prefs.bar(bar), t + h / 2. - 8.);
             crate::core::paint::under([across, down, 16., 16.], x, y)
         })
     }
-    fn volume(&mut self, x: f32) {
-        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)) else { return };
+    fn slide(&mut self, bar: Bar, x: f32) {
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(bar))) else { return };
         let [left, _, w, _] = n.content_area();
-        let v = ((x - n.area()[0] - left - 8.) / (w - 16.)).clamp(0., 1.);
-        self.set_volume((v * 100.).round() / 100.);
+        let v = (x - n.area()[0] - left - 8.) / (w - 16.);
+        self.slide_to(bar, v * 100.);
     }
-    fn set_volume(&mut self, v: f32) {
-        if v != self.prefs.volume {
-            self.prefs.volume = v;
+    fn slide_to(&mut self, bar: Bar, percent: f32) {
+        if self.prefs.slide(bar, percent) {
             self.requests.push(Request::Prefs);
         }
     }
@@ -1754,8 +1766,8 @@ impl Interface {
     /// What a key does to the control with the ring, as in a browser.
     fn ring_key(&mut self, act: Act, key: Key) -> bool {
         let press = match act {
-            Act::Volume => {
-                let v = (self.prefs.volume * 100.).round();
+            Act::Slide(bar) => {
+                let v = (self.prefs.bar(bar) * 100.).round();
                 let v = match key {
                     Key::Right | Key::Up => v + 1.,
                     Key::Left | Key::Down => v - 1.,
@@ -1765,7 +1777,7 @@ impl Interface {
                     Key::End => 100.,
                     _ => return false,
                 };
-                self.set_volume(v.clamp(0., 100.) / 100.);
+                self.slide_to(bar, v);
                 return true;
             }
             Act::Choose(c) if key == Key::Space => !self.ahead.as_ref().is_some_and(|(at, a)| *at == c && a.busy(self.now)),
@@ -2166,9 +2178,9 @@ impl Interface {
             },
         };
         let takes = match key {
-            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Volume) && !field(act),
-            Key::PageUp | Key::PageDown | Key::Home | Key::End => act != Act::Volume,
-            Key::Space => matches!(act, Act::Volume | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
+            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Slide(_)) && !field(act),
+            Key::PageUp | Key::PageDown | Key::Home | Key::End => !matches!(act, Act::Slide(_)),
+            Key::Space => matches!(act, Act::Slide(_) | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
             _ => false,
         };
         let rows = || self.place(Act::Trains).or(self.place(Act::Results));

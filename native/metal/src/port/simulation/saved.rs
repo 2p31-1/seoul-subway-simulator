@@ -18,6 +18,9 @@ pub struct Look {
     pub view: View,
     pub car: usize,
     pub sitting: bool,
+    /// Where in the car the passenger stood, as x and z in its space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f64; 2]>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Train {
@@ -422,7 +425,8 @@ mod tests {
                 let saved = read(&c["text"]).expect("a text of the web");
                 let time = c["time"].text();
                 let clock = format!("{time}real");
-                let p = Preferences { time: time.into(), ..Preferences::default() };
+                // The web has no other trains and no radio.
+                let p = Preferences { time: time.into(), trains: false, radio: false, ..Preferences::default() };
                 let (pick, mut game) = trip(&railway, &saved, &clock, p, wall).unwrap();
                 let sim = &mut game.sim;
                 let text = Saved::new(sim, &pick, saved.look, &clock, wall).unwrap().write();

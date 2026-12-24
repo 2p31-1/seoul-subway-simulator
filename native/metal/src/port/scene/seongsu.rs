@@ -16,7 +16,7 @@ use crate::seoul::seongsu::{Junction, Link, seongsu_cell, yard_cell};
 // outside all tracks first and against the main pair once a branch has
 // dropped below its deck.
 struct ScreenLine<'a> {
-    b: &'a Batch,
+    c: &'a Course,
     junction: &'a Junction,
     branch: usize,
     main: usize,
@@ -24,8 +24,8 @@ struct ScreenLine<'a> {
     split: usize,
 }
 impl<'a> ScreenLine<'a> {
-    fn new(b: &'a Batch, junction: &'a Junction, side: f64) -> Self {
-        let mut line = Self { b, junction, branch: 0, main: 1, split: junction.rows.len() - 1 };
+    fn new(c: &'a Course, junction: &'a Junction, side: f64) -> Self {
+        let mut line = Self { c, junction, branch: 0, main: 1, split: junction.rows.len() - 1 };
         line.branch = if side * line.lateral(0, 0) > 0. { 0 } else { 3 };
         line.main = if side * line.lateral(1, 0) > side * line.lateral(2, 0) { 1 } else { 2 };
         if junction.yard.is_none() {
@@ -39,7 +39,7 @@ impl<'a> ScreenLine<'a> {
         self.junction.start + self.junction.sign * i as f64 * 5.
     }
     fn lateral(&self, k: usize, i: usize) -> f64 {
-        let (c, d) = (&self.b.course, self.chainage(i));
+        let (c, d) = (self.c, self.chainage(i));
         let p = c.frame(d);
         let [x, _, z, _] = self.junction.rows[i][k];
         ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d)
@@ -55,9 +55,39 @@ impl<'a> ScreenLine<'a> {
         let u = js::max(0., js::min(rows.len() as f64 - 1.001, (d - self.junction.start) * self.junction.sign / 5.));
         let i = js::floor(u);
         let (t, i) = (u - i, i as usize);
-        let base = |n: usize| rows[n][k][1] - self.b.course.frame(self.chainage(n)).y;
+        let base = |n: usize| rows[n][k][1] - self.c.frame(self.chainage(n)).y;
         [self.lateral(k, i) * (1. - t) + self.lateral(k, i + 1) * t, base(i) * (1. - t) + base(i + 1) * t]
     }
+}
+/// Where the screens of the two junctions stand, every metre: the distance
+/// along the course, and the point of the wall nearest to the tracks with the
+/// level of the rail beside it.
+pub fn junction_faces(c: &Course) -> Vec<(f64, [f64; 3])> {
+    let mut out = vec![];
+    for junction in [seongsu_cell(c, 0., c.length), yard_cell(c, 0., c.length)].into_iter().flatten() {
+        if junction.branch {
+            continue;
+        }
+        let end = junction.start + junction.sign * (junction.rows.len() as f64 - 1.) * 5.;
+        for side in [-1., 1.] {
+            let line = ScreenLine::new(c, &junction, side);
+            let cut = line.chainage(line.split);
+            for run in barriers(c, js::min(junction.start, end), js::max(junction.start, end)) {
+                if js::truthy(run.side) && run.side != side {
+                    continue;
+                }
+                let setback = SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.setback;
+                for d in js::range(js::ceil(run.a), js::floor(run.z) + 1.) {
+                    let main = cut != end && (d - cut) * junction.sign >= 0.;
+                    let [x, y] = line.at(if main { line.main } else { line.branch }, d);
+                    let u = (x + side * (setback - 0.12 - if main { line.inset(d) } else { 0. })) * c.layout_sign(d);
+                    let f = c.frame(d);
+                    out.push((d, [f.x - f.dz * u, f.y + y, f.z + f.dx * u]));
+                }
+            }
+        }
+    }
+    out
 }
 fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
     let Junction { start, sign, ref rows, .. } = *junction;
@@ -67,7 +97,7 @@ fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
         return;
     }
     for side in [-1., 1.] {
-        let line = ScreenLine::new(b, junction, side);
+        let line = ScreenLine::new(&b.course, junction, side);
         let cut = line.chainage(line.split);
         for run in barriers(&b.course, lo, hi) {
             if js::truthy(run.side) && run.side != side {
@@ -79,7 +109,7 @@ fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
                 if to - from > 0.01 {
                     let main = k == line.main;
                     let x = |d: f64| line.at(k, d)[0] + offset - if main { side * line.inset(d) } else { 0. };
-                    let place = Place { x: &x, lift: &|d| line.at(k, d)[1], deep: if main { 0.55 } else { 1.58 } };
+                    let place = Place { x: &x, lift: &|d| line.at(k, d)[1], deep: if main { 0.55 } else { 1.58 }, free: [false; 2] };
                     barrier(b, &Barrier { a: from, z: to, ..run }, side, &|_| 0., Some(place));
                 }
             }
@@ -127,7 +157,7 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
     }
     let land = verge_land(&b.course);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
-    let screened = if junction.branch { vec![] } else { [-1., 1.].map(|side| ScreenLine::new(b, junction, side)).into() };
+    let screened = if junction.branch { vec![] } else { [-1., 1.].map(|side| ScreenLine::new(&b.course, junction, side)).into() };
     if !junction.branch {
         junction_screens(b, junction, a, z);
     }

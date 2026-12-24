@@ -25,7 +25,7 @@ const FILES: [&[u8]; HEADS] = [
     include_bytes!("faces/head-14.bin"),
     include_bytes!("faces/head-15.bin"),
 ];
-const PICTURES: [&[u8]; 19] = [
+const PICTURES: [&[u8]; 21] = [
     include_bytes!("faces/picture-00.bin"),
     include_bytes!("faces/picture-01.bin"),
     include_bytes!("faces/picture-02.bin"),
@@ -45,6 +45,8 @@ const PICTURES: [&[u8]; 19] = [
     include_bytes!("faces/picture-16.bin"),
     include_bytes!("faces/picture-17.bin"),
     include_bytes!("faces/picture-18.bin"),
+    include_bytes!("faces/picture-19.bin"),
+    include_bytes!("faces/picture-20.bin"),
 ];
 
 struct Reader(&'static [u8]);
@@ -105,12 +107,17 @@ fn sheet(r: &mut Reader) -> Sheet {
         let position = [x, y + 1.5, z];
         let normal = r.signed().map(|v| v / 32767.);
         let uv = r.shorts().map(|v| f32::from(v) / 65535.);
-        let (b, w) = share_of(grip, position.map(f64::from));
-        bones.extend([b[0], b[1], b[2], zone as u8].map(f32::from));
-        weights.extend(w);
         Vertex { position, normal, uv, ..Vertex::default() }
     });
-    let vertices = vertices.collect();
+    let vertices: Vec<Vertex> = vertices.collect();
+    // Hair that reaches the back stays on it when the head turns.
+    let long = layer == Layer::Hair && vertices.iter().any(|v| v.position[1] < 1.3);
+    let grip = if long { Grip::Trunk } else { grip };
+    for v in &vertices {
+        let (b, w) = share_of(grip, v.position.map(f64::from));
+        bones.extend([b[0], b[1], b[2], zone as u8].map(f32::from));
+        weights.extend(w);
+    }
     let indices = (0..triangles * 3).map(|_| u32::from(r.short())).collect();
     let mesh = Geometry {
         vertices,
@@ -139,8 +146,9 @@ mod tests {
                 assert!(s.mesh.indices.iter().all(|v| (*v as usize) < s.mesh.vertices.len()));
                 for v in &s.mesh.vertices {
                     let [x, y, z] = v.position;
-                    // A head and its neck, and nothing further down.
-                    assert!(x.abs() < 0.16 && (1.33..1.76).contains(&y) && z.abs() < 0.17, "{i} {:?} {:?}", s.layer, v.position);
+                    // A head and its neck, and nothing further down but long hair.
+                    let low = if s.layer == Layer::Hair { 1.2 } else { 1.33 };
+                    assert!(x.abs() < 0.16 && (low..1.76).contains(&y) && z.abs() < 0.17, "{i} {:?} {:?}", s.layer, v.position);
                     let n = v.normal.iter().map(|n| n * n).sum::<f32>();
                     assert!((n - 1.).abs() < 0.01);
                     assert!(v.color.iter().all(|c| *c == 1.));

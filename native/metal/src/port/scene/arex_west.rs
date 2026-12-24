@@ -8,7 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::rail_ground::{PierSite, rail_abutment, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::rail_centre;
 use crate::scene::yard_joins::join_openings;
-use crate::seoul::track_spacing::spacing;
+use crate::scene::way::gap_at;
 
 // Distances and offsets projected onto the airport-bound OSM alignment from
 // A04. Map the same observations onto the two slightly different running lengths.
@@ -84,7 +84,7 @@ fn offset(row: Row, t: f64) -> f64 {
 
 fn axis(c: &Course, d: f64, t: f64, row: Row) -> f64 {
     let side = if std::ptr::eq(row, SOUTH) { -c.dir } else { c.dir };
-    (if side > 0. { spacing(c, d) } else { 0. }) + side * offset(row, t)
+    (if side > 0. { gap_at(c, d) } else { 0. }) + side * offset(row, t)
 }
 
 pub fn susaek_rails(c: &Course, d: f64) -> Vec<f64> {
@@ -218,19 +218,18 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
     for row in [NORTH, SOUTH] {
         connection(b, a, z, s, row);
     }
-    let gap = spacing(c, mid);
     let edge = |d: f64, side: f64| {
         let row = if side == c.dir { NORTH } else { SOUTH };
         let t = s.metres(d);
         // The wing wall opens before the mouth of each connecting tunnel.
         let extra = offset(row, t) * smoothstep(row[0][0] - 82., row[0][0] - 8., t);
-        (if side < 0. { 0. } else { spacing(c, d) }) + side * (extra + 3.18)
+        (if side < 0. { 0. } else { gap_at(c, d) }) + side * (extra + 3.18)
     };
     // Gravel in the widening space between the two pairs of tracks, with a
     // covered cable trough beside each running rail. Taper before the points.
     for side in [-1., 1.] {
         let row = if side == c.dir { NORTH } else { SOUTH };
-        let origin = if side < 0. { 0. } else { gap };
+        let origin = |d: f64| if side < 0. { 0. } else { gap_at(c, d) };
         let from = s.at(row[0][0]);
         let to = s.at(if std::ptr::eq(row, SOUTH) { 3295. } else { 3250. });
         let start = js::max(a, js::min(from, to));
@@ -247,9 +246,9 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
             0x958c7e,
             1.8,
             2.,
-            Sweep { shift: Some(&|d| origin + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() },
+            Sweep { shift: Some(&|d| origin(d) + side * offset(row, s.metres(d)) * 0.5), stretch: Some(&width), ..Sweep::default() },
         );
-        let line = |_: f64| origin + side * 2.22;
+        let line = |d: f64| origin(d) + side * 2.22;
         b.sweep_with(
             Mat::CEMENT,
             start,
@@ -306,7 +305,7 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
         }
     }
     supports(a, z, |d, _| {
-        let mut rails = vec![0., gap];
+        let mut rails = vec![0., gap_at(c, d)];
         rails.extend(susaek_rails(c, d));
         support(b, d, &rails, js::min_of(rails.iter().copied()) - 2.54, js::max_of(rails.iter().copied()) + 2.54);
     });

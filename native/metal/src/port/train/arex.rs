@@ -129,10 +129,12 @@ pub fn airport_nose(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         let arm = face(0.036);
         let point = arm(d * 0.14, 1.995);
         let joint = arm(d * 0.792, 2.393);
-        m.rod(TRIM, rgb(0x24272c), point, joint, 0.014, 8., 0.014, true);
-        m.rod(TRIM, rgb(0x363c41), arm(d * 0.16, 1.974), arm(d * 0.791, 2.36), 0.007, 8., 0.007, true);
-        m.rod(RUBBER, rgb(0x15191e), arm(d * 0.758, 2.147), arm(d * 0.864, 2.902), 0.012, 8., 0.012, true);
-        m.rod(TRIM, rgb(0x464c53), face(0.018)(d * 0.14, 1.995), point, 0.047, 10., 0.047, true);
+        m.upright_wiper(&[[point, joint], [arm(d * 0.16, 1.974), arm(d * 0.791, 2.36)]], [arm(d * 0.758, 2.147), arm(d * 0.864, 2.902)], || {
+            m.rod(TRIM, rgb(0x24272c), point, joint, 0.014, 8., 0.014, true);
+            m.rod(TRIM, rgb(0x363c41), arm(d * 0.16, 1.974), arm(d * 0.791, 2.36), 0.007, 8., 0.007, true);
+            m.rod(RUBBER, rgb(0x15191e), arm(d * 0.758, 2.147), arm(d * 0.864, 2.902), 0.012, 8., 0.012, true);
+            m.rod(TRIM, rgb(0x464c53), face(0.018)(d * 0.14, 1.995), point, 0.047, 10., 0.047, true);
+        });
         // Join the lower front to the side of the cab without a floating sill.
         m.quad(
             TRIM,

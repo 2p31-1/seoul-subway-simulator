@@ -20,29 +20,33 @@ const EAVES: u32 = 0x6d706e;
 const SIDES: [f64; 2] = [-1., 1.];
 
 /// Local axes: u along the width, v to the side that faces outwards.
-fn axes(x: f64, z: f64, yaw: f64) -> impl Fn(f64, f64) -> Spot + Copy {
+pub(super) fn axes(x: f64, z: f64, yaw: f64) -> impl Fn(f64, f64) -> Spot + Copy {
     move |u, v| [x + js::cos(yaw) * u + js::sin(yaw) * v, z - js::sin(yaw) * u + js::cos(yaw) * v]
 }
 /// Solids set out on local axes.
 #[derive(Clone, Copy)]
-struct Site<'a, A> {
-    d: &'a Pen<'a>,
-    at: A,
+pub(super) struct Site<'a, A> {
+    pub d: &'a Pen<'a>,
+    pub at: A,
 }
 /// Middle and size of a plan on the local axes.
-type Plan = [f64; 4];
+pub(super) type Plan = [f64; 4];
 impl<A: Fn(f64, f64) -> Spot> Site<'_, A> {
-    fn capped(&self, [u, v, w, l]: Plan, low: f64, high: f64, color: u32, roof: u32) {
+    pub fn capped(&self, [u, v, w, l]: Plan, low: f64, high: f64, color: u32, roof: u32) {
         let at = &self.at;
         let plan =
             turn(vec![at(u - w / 2., v - l / 2.), at(u + w / 2., v - l / 2.), at(u + w / 2., v + l / 2.), at(u - w / 2., v + l / 2.)]);
         self.d.prism(&plan, low, high, color, roof);
     }
-    fn block(&self, plan: Plan, low: f64, high: f64, color: u32) {
+    pub fn block(&self, plan: Plan, low: f64, high: f64, color: u32) {
         self.capped(plan, low, high, color, color);
     }
     /// Tiled roof whose slopes sag and whose corners turn up.
-    fn hip(&self, cv: f64, [half_u, half_v]: [f64; 2], eave: f64, rise: f64, top: f64) {
+    fn hip(&self, cv: f64, half: [f64; 2], eave: f64, rise: f64, top: f64) {
+        self.hip_in(cv, half, eave, rise, top, [TILES, GREEN, EAVES]);
+    }
+    /// The same in other colours: tiles, painted rafters and the edge.
+    pub fn hip_in(&self, cv: f64, [half_u, half_v]: [f64; 2], eave: f64, rise: f64, top: f64, [tiles, rafters, edge]: [u32; 3]) {
         let (n, m) = (20., 10.);
         let height = |u: f64, v: f64| {
             let t = js::min(1., js::min((half_u - js::abs(u)) / (half_v * 1.05), (half_v - js::abs(v)) / half_v) / top);
@@ -60,21 +64,21 @@ impl<A: Fn(f64, f64) -> Spot> Site<'_, A> {
         let b = self.d.b;
         for i in js::range(0., n) {
             for j in js::range(0., m) {
-                b.quad(Mat::BASE, p(i, j), p(i + 1., j), p(i + 1., j + 1.), p(i, j + 1.), TILES, 2.);
+                b.quad(Mat::BASE, p(i, j), p(i + 1., j), p(i + 1., j + 1.), p(i, j + 1.), tiles, 2.);
                 // Painted rafters below the overhang.
                 if i < 3. || i >= n - 3. || j < 2. || j >= m - 2. {
-                    b.quad(Mat::PAINT, under(i, j), under(i + 1., j), under(i + 1., j + 1.), under(i, j + 1.), GREEN, 1.);
+                    b.quad(Mat::PAINT, under(i, j), under(i + 1., j), under(i + 1., j + 1.), under(i, j + 1.), rafters, 1.);
                 }
             }
         }
         for j in [0., m] {
             for i in js::range(0., n) {
-                b.quad(Mat::PAINT, p(i, j), p(i + 1., j), under(i + 1., j), under(i, j), EAVES, 1.);
+                b.quad(Mat::PAINT, p(i, j), p(i + 1., j), under(i + 1., j), under(i, j), edge, 1.);
             }
         }
         for i in [0., n] {
             for j in js::range(0., m) {
-                b.quad(Mat::PAINT, p(i, j), p(i, j + 1.), under(i, j + 1.), under(i, j), EAVES, 1.);
+                b.quad(Mat::PAINT, p(i, j), p(i, j + 1.), under(i, j + 1.), under(i, j), edge, 1.);
             }
         }
     }

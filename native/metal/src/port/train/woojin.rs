@@ -118,11 +118,13 @@ band(RUBBER, rgb(0x050608), 0.394, 0.402, &|_: f64| ledge, &|_: f64| lo, 0.007, 
 band(RUBBER, rgb(0x050608), 0.394, 0.402, &|_: f64| hi, &brow, 0.007, 1.);
 // One pantograph wiper, parked horizontally across the right-hand pane.
 let p = S(0.046);
+m.wiper(p(0., lo - 0.289), [p(-1.196, lo + 0.147), p(-0.478, lo + 0.15)], || {
 m.rod(TRIM, rgb(0x242a2f), S(0.003)(0., lo - 0.289), p(0., lo - 0.289), 0.047, 14., 0.047, true);
 for dx in [0., 0.037] {
 m.rod(TRIM, rgb(0x191c20), p(dx, lo - 0.289), p(dx - 0.813, lo + 0.158), 0.011, 7., 0.011, true);
 }
 m.tube(RUBBER, rgb(0x0b0f12), &[p(-1.196, lo + 0.147), p(-0.954, lo + 0.157), p(-0.712, lo + 0.16), p(-0.478, lo + 0.15)], 0.015, 8., false);
+});
 m.box_(TRIM, rgb(0x323638), [-0.006, hi - 0.043, S(0.)(0., hi)[2] + 0.06], [0.092, 0.122, 0.09]);
 m.rod(CHROME, rgb(0xced3d2), S(0.)(0., hi - 0.041), S(0.013)(0., hi - 0.041), 0.034, 12., 0.034, true);
 m.rod(RUBBER, rgb(0x0b161a), S(0.014)(0., hi - 0.041), S(0.017)(0., hi - 0.041), 0.022, 12., 0.022, true);

@@ -6,6 +6,7 @@ use crate::material::Mat;
 use crate::scene::cityscape::Parking;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::land::Land;
+use crate::scene::props::{Lod, alley::{self, Alley}};
 use crate::scene::seoul_facades::{SeoulBlock, tree};
 use crate::scene::seoul_landmarks::{pavement, ridge_roof};
 use std::sync::{Arc, LazyLock};
@@ -13,8 +14,6 @@ use std::sync::{Arc, LazyLock};
 /// Whether a square of a side about a point is free of the railway.
 pub type Clear<'a> = &'a dyn Fn(f64, f64, f64) -> bool;
 
-/// A cylinder of twelve sides, for tanks that are seen from the track.
-static TANK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[0.5, 0.5, 1., 12., 1.]).bound()));
 /// The skin of a hoop house, 1 by 1 by 1 with its foot at 0.
 static HOOP: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     let g = CylinderGeometry(&[0.5, 0.5, 1., 14., 1., 0., -js::PI / 2., js::PI]).rotate_x(-js::PI / 2.).scale(1., 2., 1.);
@@ -52,6 +51,7 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
             }
         }
         Kind::Villa | Kind::Shop => {
+            attached(b, home, ground);
             // A stairwell hut, a tank and the odd tin shelter on the flat roof.
             if w > 5. && l > 5. && !(w > 7. && l > 6.) {
                 part(Mat::BASE, 0., l * 0.22, top + 1.15, [js::min(2.7, w * 0.5), 2.3, js::min(3.2, l * 0.4)], 0xb3aca0);
@@ -101,16 +101,52 @@ pub fn finish(b: &Batch, home: &Home, ground: f64, land: &dyn Land) {
         Kind::Flats => {}
     }
 }
+/// A tile does not know how far away it is seen, so its many small things all
+/// take the plain form.
+pub const DETAIL: Lod = Lod::Mid;
+
+/// Meters and condensers on the walls, and what stands at their foot.
+fn attached(b: &Batch, home: &Home, ground: f64) {
+    let SeoulBlock { x, z, w, l, yaw, h, .. } = home.row;
+    let rng = random(seed(&home.row) + 77.);
+    let (angle, chance) = (yaw * 0.001, rng.next());
+    let (c, s) = (js::cos(angle), js::sin(angle));
+    let side = if rng.next() < 0.5 { -1. } else { 1. };
+    // The wall across W, facing out along it.
+    let face = js::atan2(side * c, side * s);
+    let at = |v: f64, y: f64, out: f64| {
+        let u = side * (w / 2. + out);
+        v3(x + c * u - s * v, ground + y, z + s * u + c * v)
+    };
+    let id = (rng.next() * 997.) as u32;
+    if chance < 0.6 {
+        alley::model(b, at(l * 0.41, 0.1, 0.02), face, id, DETAIL, Alley::Meters);
+    }
+    for floor in 0..js::min(5., (h / 2.8).floor()) as usize {
+        if rng.next() < 0.45 {
+            alley::model(b, at(-l * 0.42, 0.9 + floor as f64 * 2.8, 0.02), face, id + floor as u32, DETAIL, Alley::Condenser);
+        }
+    }
+    // Pots in a row, or bags put out for collection.
+    let pots = rng.next();
+    if pots < 0.3 {
+        for i in 0..2 + (rng.next() * 3.) as usize {
+            alley::model(b, at(l * 0.2 - i as f64 * 0.74, 0.08, 0.42), face, id + i as u32, DETAIL, Alley::Planter);
+        }
+    } else if pots < 0.5 {
+        for i in 0..2 {
+            alley::model(b, at(l * 0.12 + i as f64 * 0.46, 0.08, 0.3), face, id + i, DETAIL, Alley::Sack);
+        }
+    }
+}
 /// A plastic or steel water tank on its stand.
 fn tank(b: &Batch, row: &SeoulBlock, top: f64, rng: &crate::scene::geometry::Random) {
     let (angle, r) = (row.yaw * 0.001, 0.55 + rng.next() * 0.35);
     let (c, s) = (js::cos(angle), js::sin(angle));
     let sign = if rng.next() < 0.5 { -1. } else { 1. };
     let (u, v) = (sign * (row.w * 0.5 - r - 0.7), row.l * (rng.next() * 0.5 - 0.35));
-    let (px, pz) = (row.x + c * u - s * v, row.z + s * u + c * v);
-    let tone = [0x3f79ab, 0xd9b23c, 0x3f79ab, 0xb9c0c2][(rng.next() * 4.) as usize];
-    b.block(Mat::BASE, px, top + 0.2, pz, r * 1.9, 0.4, r * 1.9, 0x8d8a82, -angle);
-    b.solid(&TANK, Mat::BASE, px, top + 0.4 + r, pz, r * 2., r * 2., r * 2., tone, 0.);
+    let foot = v3(row.x + c * u - s * v, top, row.z + s * u + c * v);
+    alley::model(b, foot, -angle, (rng.next() * 997.) as u32, DETAIL, Alley::Tank);
 }
 
 /// Walls round yards and works. A long wall steps down a slope.
@@ -124,7 +160,16 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         let turn = -js::atan2(v - z, u - x);
         let ends = [pavement(land, x, z), pavement(land, u, v)];
         let (low, high) = (js::min(ends[0], ends[1]) - 0.3, js::max(ends[0], ends[1]));
+        if kind == Fence::Gate {
+            // Doors as wide as a wicket or a car come from the shared models.
+            let id = js::abs(mx * 7. + mz * 13.) as u32;
+            if alley::gate_between(b, v3(x, high, z), v3(u, high, v), id, DETAIL).is_none() {
+                gate(b, [mx, high, mz], length, turn);
+            }
+            continue;
+        }
         let (rise, wide, tone, key) = match kind {
+            Fence::Gate => unreachable!(),
             Fence::Brick => (1.75, 0.2, 0x9c5a44, Mat::BASE),
             Fence::Block => (1.7, 0.17, 0xa9a69c, Mat::CEMENT),
             Fence::Render => (1.8, 0.2, 0xd8cdb8, Mat::BASE),
@@ -134,6 +179,24 @@ pub fn fences(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear) {
         if kind != Fence::Panel {
             b.block(Mat::CEMENT, mx, high + rise + 0.04, mz, length, 0.09, wide + 0.1, 0xb6b2a7, turn);
         }
+    }
+}
+
+/// Two posts and the painted steel doors between them, wide ones for a car.
+fn gate(b: &Batch, [x, y, z]: [f64; 3], length: f64, turn: f64) {
+    let rng = random(x * 57. + z * 331.);
+    let tone = [0x2f5a45, 0x35506b, 0x6d3b30, 0x4c5053, 0x7f8586, 0x2f5a45][(rng.next() * 6.) as usize];
+    let (c, s) = (js::cos(turn), -js::sin(turn));
+    let part = |key: Mat, u: f64, h: f64, w: f64, height: f64, deep: f64, tone: u32| {
+        b.block(key, x + c * u, y + h, z + s * u, w, height, deep, tone, turn);
+    };
+    for side in [-1., 1.] {
+        part(Mat::BASE, side * (length / 2. - 0.14), 0.95, 0.3, 2.1, 0.3, 0x9a5f4b);
+        part(Mat::CEMENT, side * (length / 2. - 0.14), 2.04, 0.38, 0.1, 0.38, 0xb6b2a7);
+        part(Mat::BASE, side * (length / 4. - 0.07), 0.98, length / 2. - 0.32, 1.72, 0.06, tone);
+    }
+    if length < 1.8 {
+        part(Mat::CEMENT, 0., 2.2, length + 0.3, 0.14, 0.9, 0xb6b2a7);
     }
 }
 
@@ -153,7 +216,7 @@ pub fn yards(b: &Batch, plot: &Plot, land: &dyn Land, clear: Clear, park: Parkin
         let yaw = js::atan2(js::cos(angle), js::sin(angle));
         park(b, x, land.ground(x, z) + 0.1, z, yaw, PAINT[n as usize % PAINT.len()], n % 5 < 2);
     }
-    for (cover, rings) in &plot.covers {
+    for (cover, _, rings) in &plot.covers {
         if *cover == Cover::Beds {
             beds(b, &rings[0], land);
         }

@@ -34,6 +34,7 @@ pub fn signals<'a>(sim: &'a Simulation, estimates: &'a Estimates) -> SignalState
         closed: sim.phase == Phase::Closed,
         departure_time: sim.departure_time(),
         estimates,
+        signals: sim.signals.as_ref(),
     }
 }
 pub fn board(sim: &Simulation) -> BoardInput<'_> {

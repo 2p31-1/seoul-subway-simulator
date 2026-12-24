@@ -115,8 +115,10 @@ fn dangsan_floor(c: &Pen, w: f64, h: f64) {
         }
     }
 }
+/// Ochre, not lemon: in platform photographs of 19 lines the blue of these
+/// blocks is about half their red and the green four fifths.
 fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
-    tactile_in(c, w, h, bump, ["#f0ad26", "#a67316", "#693d02", "#ffcb41", "#ffc33e"]);
+    tactile_in(c, w, h, bump, ["#d9b069", "#95774a", "#66502a", "#ecc67c", "#e6bf74"]);
 }
 /// Colours of the ground, the joint, the shade under a stud, the stud and its edge.
 fn tactile_in(c: &Pen, w: f64, h: f64, bump: bool, [ground, joint, shade, stud, edge]: [&str; 5]) {

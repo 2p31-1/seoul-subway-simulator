@@ -1,0 +1,290 @@
+//! 병점 남쪽에서 서동탄 상행이 경부선 밑을 지나는 자리.
+//!
+//! OSM에서 상행은 병점의 서울 방면 승강장 바깥에서 갈라져(476268644) 역 중심의 남쪽
+//! 594~714 m를 굴로 지나고(476268643, layer -1), 경부선의 서쪽으로 나와 하행 옆에 붙는다
+//! (625380187). 레일의 깊이와 옹벽, 굴의 모양은 추정이다. 서동탄행과 신창행의 장면이 모두
+//! 이 파일로 짓는다.
+use super::ballast::ballast;
+use super::catenary::aerial;
+use super::geometry::*;
+use super::rail_ground::{bank_surface, rail_street};
+use super::turnout::Axis;
+use super::way::{gap_at, interval};
+use crate::course::{Course, Frame};
+use crate::js;
+use crate::lines::smoothstep;
+use crate::material::Mat;
+use crate::seoul::map::l1::{BORE, DIVE, dive};
+
+/// 선로의 가운데에서 옹벽의 안쪽과 바깥쪽까지.
+const INNER: f64 = 2.75;
+const OUTER: f64 = 3.05;
+/// 레일에서 굴의 천장 밑면과 윗면까지.
+const SOFFIT: f64 = 5.62;
+const ROOF: f64 = 6.;
+const FLOOR: f64 = -0.5;
+const CONCRETE: u32 = 0xb7b4aa;
+
+/// 이 장면에서 보는 서동탄 가지의 기준 선형과 병점의 거리.
+fn branch(c: &Course) -> Option<(&Course, f64)> {
+    if !c.line.shared || !matches!(&*c.line.code, "K1S" | "K1D") {
+        return None;
+    }
+    let home = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let k = if &*home.line.code == "K1D" {
+        home
+    } else {
+        home.track.others.as_ref()?.courses().iter().find(|o| &*o.line.code == "K1D")?
+    };
+    Some((k, k.stations.iter().find(|s| s.stop.code == "P157")?.d))
+}
+/// 장면의 좌표 `x`, `z`가 내려가는 상행 선로 위이면 병점에서 잰 거리.
+fn along(k: &Course, stop: f64, x: f64, z: f64) -> Option<f64> {
+    let (t, off) = beside(k, stop, x, z)?;
+    (off < 0.8).then_some(t)
+}
+/// 병점에서 잰 거리와, 상행 선로에서 벗어난 거리.
+fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
+    const MIDDLE: f64 = (DIVE[0] + DIVE[1]) / 2.;
+    let from = k.frame(stop + MIDDLE * k.dir);
+    if js::hypot(&[from.x - x, from.z - z]) > 420. {
+        return None;
+    }
+    let mut d = stop + MIDDLE * k.dir;
+    for _ in 0..16 {
+        let p = k.frame(d);
+        let step = (x - p.x) * p.dx + (z - p.z) * p.dz;
+        d += step;
+        if js::abs(step) < 0.002 {
+            break;
+        }
+    }
+    let p = k.frame(d);
+    let side = ((z - p.z) * p.dx - (x - p.x) * p.dz) * k.layout_sign(d);
+    let t = (d - stop) * k.dir;
+    (t > DIVE[0] && t < DIVE[1]).then_some((t, js::abs(side - gap_at(k, d))))
+}
+/// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
+pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
+    let (k, stop) = branch(c)?;
+    let (t, off) = beside(k, stop, x, z)?;
+    (off < 12. && t > BORE[0] - 3. && t < BORE[1] + 3.).then(|| k.frame(stop + t * k.dir).y)
+}
+/// 땅을 비우는 자리: 위치, 진행 방향, 레일의 높이. 양 끝은 레일이 노반의 두께만큼 내려간 곳이다.
+pub fn trench(c: &Course) -> Vec<Frame> {
+    let Some((k, stop)) = branch(c) else { return vec![] };
+    let at = |t: f64| {
+        let d = stop + t * k.dir;
+        k.place(d, gap_at(k, d) * k.layout_sign(d), k.beside(d))
+    };
+    let turned = |t: f64| {
+        let ([p, q], mid) = ([at(t - 1.), at(t + 1.)], at(t));
+        let length = js::hypot(&[q.x - p.x, q.z - p.z]);
+        Frame { dx: (q.x - p.x) / length, dz: (q.z - p.z) / length, ..mid }
+    };
+    js::upto(DIVE[0] + 60., DIVE[1] - 50., 8.).into_iter().map(turned).collect()
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Level,
+    Open,
+    Bore,
+}
+/// `x0`를 지나는 선로의 `a`~`z`를 땅 위, 옹벽 사이, 굴로 나눈다. 내려가는 선로가 아니면 없다.
+fn parts(c: &Course, a: f64, z: f64, x0: Axis) -> Option<Vec<(f64, f64, Part)>> {
+    let (k, stop) = branch(c)?;
+    let part = |d: f64| {
+        let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+        match along(k, stop, p.x, p.z) {
+            None => Part::Level,
+            Some(t) if (BORE[0]..BORE[1]).contains(&t) => Part::Bore,
+            Some(_) => Part::Open,
+        }
+    };
+    // 조각의 끝은 어귀에 맞닿을 수 있으므로 그 안쪽에서 묻는다.
+    let inside = |d: f64| part(js::max(a + 0.01, js::min(z - 0.01, d)));
+    let n = js::max(1., js::ceil((z - a) / 6.));
+    let mut out: Vec<(f64, f64, Part)> = vec![];
+    let mut now = inside(a);
+    let mut from = a;
+    for i in 0..n as usize {
+        let (u, v) = (a + (z - a) * i as f64 / n, a + (z - a) * (i + 1) as f64 / n);
+        let next = inside(v);
+        if next == now {
+            continue;
+        }
+        let (mut lo, mut hi) = (u, v);
+        for _ in 0..16 {
+            let mid = (lo + hi) / 2.;
+            if inside(mid) == now { lo = mid } else { hi = mid }
+        }
+        out.push((from, hi, now));
+        (from, now) = (hi, next);
+    }
+    out.push((from, z, now));
+    out.retain(|p| p.1 - p.0 > 0.02);
+    out.iter().any(|p| p.2 != Part::Level).then_some(out)
+}
+/// 하행의 레일에서 이 선로의 레일까지 내려간 깊이.
+fn depth(c: &Course, x0: Axis, a: f64, z: f64) -> impl Fn(f64) -> f64 {
+    move |d: f64| {
+        let d = js::max(a + 0.01, js::min(z - 0.01, d));
+        let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+        branch(c).and_then(|(k, stop)| along(k, stop, p.x, p.z)).map_or(0., |t| -dive(t))
+    }
+}
+/// 옹벽 사이의 길과 굴. 내려간 레일의 높이에 맞춘 `Batch::raised` 안에서 부른다.
+pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
+    let c = b.course.clone();
+    let Some(list) = parts(&c, a, z, x0) else { return };
+    for (u, v, part) in list {
+        match part {
+            Part::Level => {}
+            Part::Open => {
+                open(b, &c, u, v, x0);
+                apron(b, &c, u, v, x0);
+            }
+            Part::Bore => {
+                bore(b, &c, u, v, x0);
+                apron(b, &c, u, v, x0);
+            }
+        }
+    }
+}
+/// 옹벽의 윗면. 얕은 끝에서는 자갈 옆의 낮은 턱이 된다. 경부선의 둑을 벗어나면 땅의 높이까지 낮아진다.
+fn coping(c: &Course, x0: Axis, d: f64, side: f64, deep: f64) -> f64 {
+    let full = deep + 0.15 - 0.4 * (1. - smoothstep(0., 1.4, deep));
+    let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+    let Some(t) = branch(c).and_then(|(k, stop)| self::along(k, stop, p.x, p.z)) else { return full };
+    let street = rail_street(c, d, x0(d) + side * 4., -deep) + deep + 0.7;
+    let low = js::min(full, js::max(-0.25, street));
+    low + (full - low) * (1. - smoothstep(12., 45., js::max(BORE[0] - t, t - BORE[1])))
+}
+fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
+    const TOP: f64 = 50.;
+    let deep = depth(c, x0, a, z);
+    let along = || Sweep { shift: Some(x0), ..Sweep::default() };
+    let brim = |d: f64, side: f64| coping(c, x0, js::max(a + 0.01, js::min(z - 0.01, d)), side, deep(d));
+    let high = |d: f64, x: f64, y: f64| if y == TOP { brim(d, js::sign(x)) } else { y };
+    let walls = [
+        P(-OUTER, -2.), P(-OUTER, TOP), P(-INNER, TOP), P(-INNER, FLOOR), P(INNER, FLOOR), P(INNER, TOP), P(OUTER, TOP), P(OUTER, -2.),
+    ];
+    b.sweep_with(Mat::CEMENT, a, z, &walls, CONCRETE, 2., 2.5, Sweep { height: Some(&high), ..along() });
+    // 이어 친 자리의 줄눈과 바닥 옆의 물길.
+    interval(
+        a,
+        z,
+        10.,
+        &mut |d, _| {
+            for side in [-1., 1.] {
+                let top = brim(d, side);
+                b.box_(Mat::BASE, d, x0(d) + side * (INNER - 0.005), (top + FLOOR) / 2., 0.02, top - FLOOR, 0.04, 0x77736a);
+            }
+        },
+        0.,
+    );
+    for side in [-1., 1.] {
+        let x = side * (INNER - 0.22);
+        b.sweep_with(Mat::BASE, a, z, &[P(x - 0.13, FLOOR + 0.015), P(x + 0.13, FLOOR + 0.015)], 0x4c4b45, 1., 2., along());
+    }
+    // 사람이 떨어질 만큼 깊은 곳에는 옹벽 위에 난간이 선다.
+    let fenced = |d: f64, side: f64| brim(d, side) > 1.5;
+    interval(
+        a,
+        z,
+        2.,
+        &mut |d, _| {
+            for side in [-1., 1.].into_iter().filter(|side| fenced(d, *side)) {
+                let top = brim(d, side);
+                b.box_(Mat::STEEL, d, x0(d) + side * 2.9, top + 0.55, 0.05, 1.1, 0.05, 0x8b9091);
+                for y in [0.55, 1.08] {
+                    let next = js::min(z, d + 2.);
+                    if next - d > 0.05 {
+                        let [p, q] = [d, next].map(|d| b.coord(d, x0(d) + side * 2.9, brim(d, side) + y));
+                        b.rod(Mat::STEEL, p, q, 0.02, 0x9aa0a1, 0.04);
+                    }
+                }
+            }
+        },
+        0.,
+    );
+    // 굴의 머리벽. 어귀는 언제나 이 조각의 끝이다.
+    for (d, out) in [(a, 1.), (z, -1.)] {
+        let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+        let inside = c.place(d - out * 0.3, x0(d) * c.layout_sign(d), 0.);
+        let Some((k, stop)) = branch(c) else { return };
+        let at = |x: f64, z: f64| self::along(k, stop, x, z);
+        let mouth = at(p.x, p.z).is_some_and(|t| BORE.iter().any(|m| js::abs(m - t) < 0.2));
+        if !mouth || !at(inside.x, inside.z).is_some_and(|t| t > BORE[0] && t < BORE[1]) {
+            continue;
+        }
+        let top = js::max(brim(d, -1.), brim(d, 1.)) + 0.25;
+        b.box_(Mat::CEMENT, d + out * 0.15, x0(d), (SOFFIT + top) / 2., 2. * INNER, top - SOFFIT, 0.3, 0xbfbcb2);
+        b.box_(Mat::CEMENT, d + out * 0.17, x0(d), top + 0.06, 2. * OUTER + 0.2, 0.12, 0.44, 0xc9c6bc);
+    }
+}
+/// 옹벽 바깥의 땅. 땅의 격자는 32 m라 굽은 길을 비운 자리가 옹벽보다 조금 넓다. 그 틈을 땅의 바로 밑에서 메운다.
+fn apron(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
+    const WIDE: f64 = 2.6;
+    let deep = depth(c, x0, a, z);
+    let level = |d: f64, x: f64, _: f64| rail_street(c, d, x0(d) + x, -deep(d)) + deep(d) - 0.05;
+    for side in [-1., 1.] {
+        let mut strip = [P(side * (OUTER - 0.02), 0.), P(side * (OUTER + WIDE / 2.), 0.), P(side * (OUTER + WIDE), 0.)];
+        if side < 0. {
+            strip.reverse();
+        }
+        b.sweep_with(bank_surface(b), a, z, &strip, 0xffffff, 23., 2.5, Sweep { shift: Some(x0), height: Some(&level), ..Sweep::default() });
+    }
+}
+fn bore(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
+    // 경부선의 노반 밑면까지의 자리. 하행의 레일에서 잰다.
+    const BED: f64 = 0.62;
+    let along = || Sweep { shift: Some(x0), ..Sweep::default() };
+    let inside = [P(INNER, FLOOR), P(INNER, SOFFIT), P(-INNER, SOFFIT), P(-INNER, FLOOR), P(INNER, FLOOR)];
+    b.sweep_with(Mat::CEMENT, a, z, &inside, 0x8f8c84, 2., 2.5, along());
+    let outside = [P(-OUTER, -1.), P(-OUTER, ROOF), P(OUTER, ROOF), P(OUTER, -1.)];
+    b.sweep_with(Mat::CEMENT, a, z, &outside, CONCRETE, 2., 2.5, along());
+    // 지붕을 덮은 자갈. 그 위로 경부선이 지난다.
+    let deep = depth(c, x0, a, z);
+    let cover = |d: f64, x: f64, _: f64| if js::abs(x) > 3. { ROOF } else { js::max(ROOF + 0.02, deep(d) - BED) };
+    let fill = [P(-OUTER, 0.), P(-2.9, 0.), P(2.9, 0.), P(OUTER, 0.)];
+    b.sweep_with(ballast(&b.kit), a, z, &fill, 0xb9b2a4, 1.48, 2., Sweep { height: Some(&cover), ..along() });
+    interval(
+        a,
+        z,
+        12.,
+        &mut |d, _| {
+            for side in [-1., 1.] {
+                b.box_(Mat::BASE, d, x0(d) + side * (INNER - 0.005), (SOFFIT + FLOOR) / 2., 0.02, SOFFIT - FLOOR, 0.04, 0x5d5a53);
+            }
+            b.box_(Mat::BASE, d, x0(d), SOFFIT - 0.005, 2. * INNER, 0.02, 0.04, 0x5d5a53);
+        },
+        0.,
+    );
+}
+/// 내려가는 선로의 전차선. 굴에는 조가선이 들어갈 높이가 없어 천장에 매단 강체 전차선을 둔다. 다른
+/// 선로이면 그리지 않고 거짓을 돌려준다.
+pub fn wires(b: &Batch, a: f64, z: f64, x0: Axis) -> bool {
+    let c = b.course.clone();
+    let Some(list) = parts(&c, a, z, x0) else { return false };
+    if list.iter().all(|p| p.2 != Part::Bore) {
+        return false;
+    }
+    let h = c.line.train.wire;
+    for (u, v, part) in list {
+        if part != Part::Bore {
+            aerial(b, u, v, x0);
+            continue;
+        }
+        let bar = [P(-0.03, h + 0.11), P(-0.012, h), P(0.012, h), P(0.03, h + 0.11), P(-0.03, h + 0.11)];
+        b.sweep_with(Mat::STEEL, u, v, &bar, 0xb9b7ae, 1., 2., Sweep { shift: Some(x0), ..Sweep::default() });
+        interval(
+            u,
+            v,
+            8.,
+            &mut |d, _| b.box_(Mat::STEEL, d, x0(d), (h + 0.11 + SOFFIT) / 2., 0.07, SOFFIT - h - 0.11, 0.07, 0x7d7f7d),
+            4.,
+        );
+    }
+    true
+}

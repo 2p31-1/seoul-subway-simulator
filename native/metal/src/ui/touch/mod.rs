@@ -11,6 +11,7 @@ mod draw;
 mod frame;
 pub(crate) mod guide;
 mod icons;
+pub(crate) mod orders;
 pub(crate) mod reading;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
@@ -595,7 +596,7 @@ impl TouchHud {
         let cab = self.pose.sheet == Some(Sheet::Cab);
         for cue in Cue::ALL {
             let here = self.pose.cues.contains(&cue);
-            let due = !cab && cue.due(t);
+            let due = !cab && cue.due(t, scene);
             if due && !here {
                 self.pose.cues.push(cue);
             } else if here && !due {
