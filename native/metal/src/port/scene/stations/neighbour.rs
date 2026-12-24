@@ -33,12 +33,23 @@ const DMC: Island =
     Island { left: -23.2, right: -17.65, doors: false, post: 0xb4aca3, deck: 0x706e71, beam: 0x77757a, rows: 0., eave: 5.2, rise: 0.42, bend: &[] };
 const NEUNGGOK: Island =
     Island { left: 5.86, right: 14.85, doors: false, post: 0xa8adb0, deck: 0xb4b2a6, beam: 0x818184, rows: 0., eave: 5.75, rise: -0.5, bend: &[] };
+/// Cheongnyangni: flat pale ceilings on one row of round columns (4223, 42003).
+/// The heights are estimates from those photographs.
+const CHEONGNYANGNI: Island =
+    Island { left: -28.1, right: -19.9, doors: true, post: 0xbdb6aa, deck: 0xbab8b1, beam: 0xa9a8a3, rows: 0., eave: 4.9, rise: 0.05, bend: &[] };
 fn islands(line: &str, code: &str) -> &'static [Island] {
     match (line, code) {
         // Hoegi: Line 1 runs 4.7 and 18.5 m to the left (photographs 20181 and 5209).
         (_, "K118") => {
             &[Island { left: -17.05, right: -6.25, doors: true, post: 0xe0ded3, deck: 0x8f9b80, beam: 0x398164, rows: 2.6, eave: 5.1, rise: 1.2, bend: &[] }]
         }
+        // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
+        // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        ("Kf", "K117") => &[
+            Island { left: 8., right: 15.8, ..CHEONGNYANGNI },
+            Island { left: 24.8, right: 33.2, ..CHEONGNYANGNI },
+        ],
+        (_, "K117") => &[CHEONGNYANGNI, Island { left: 27., right: 35., doors: false, ..CHEONGNYANGNI }],
         // Neunggok: platforms 3 to 6, Seohae Line in the middle (27939, 27940).
         (_, "K321") => &[NEUNGGOK, Island { left: 22.05, right: 29.14, ..NEUNGGOK }],
         // Korea Aerospace University and Digital Media City: tracks 1 and 2 lie 11 to

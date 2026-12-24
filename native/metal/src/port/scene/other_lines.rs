@@ -145,16 +145,18 @@ fn beside(c: &Course, o: &Course) -> Vec<Road> {
     }
     out
 }
-/// 용산 북쪽의 육교 모형(yongsan_flyover.rs)과 1호선의 용산 구내(han.rs)는 1호선과
-/// 경의중앙선의 선로를 서로의 장면에 이미 그린다. 그 구간에서는 또 그리지 않는다.
+/// 다른 모형이 이미 그리는 선로. 용산 북쪽의 육교(yongsan_flyover.rs)와 1호선의 용산
+/// 구내(han.rs)는 1호선과 경의중앙선의 선로를 서로의 장면에 그리고, 왕십리 구내
+/// (gyeongwon_yard.rs)는 수인분당선의 선로를 경의중앙선의 장면에 그린다.
 fn drawn(c: &Course, o: &Course, d: f64) -> bool {
-    let (kc, k1) = (|c: &Course| c.line.code == "Kc", |c: &Course| c.line.code.starts_with("K1"));
-    let [from, to] = match (kc(c) && k1(o), k1(c) && kc(o)) {
-        (true, _) => [-1300., -140.],
-        (_, true) => [-1008., 200.],
+    let (code, other) = (&*c.line.code, &*o.line.code);
+    let (name, [from, to]) = match (code, other) {
+        ("Kc", k1) if k1.starts_with("K1") => ("용산", [-1300., -140.]),
+        (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
+        ("Kc", "Kd") => ("왕십리", [-620., 286.]),
         _ => return false,
     };
-    c.stations.iter().find(|s| s.stop.name == "용산").is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))
+    c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))
 }
 fn own(c: &Course, d: f64, x: f64, up: f64) -> bool {
     let (gap, siding) = (gap_at(c, d), siding_at(c, d));
