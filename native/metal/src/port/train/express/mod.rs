@@ -2,6 +2,8 @@
 //! 겉의 도장과 이음선은 셰이더가 차의 좌표로 그린다(shaders/glsl/express*.glsl).
 mod cheongchun;
 pub mod drive;
+mod cheongryong;
+mod eum;
 mod itx;
 mod ktx;
 mod ktx_cab;
@@ -226,6 +228,8 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
         IntercityKind::Itx => itx::make(kit),
         IntercityKind::Cheongchun => cheongchun::make(kit),
         IntercityKind::Maeum => maeum::make(kit),
+        IntercityKind::Eum => eum::make(kit),
+        IntercityKind::Cheongryong => cheongryong::make(kit),
         _ => return None,
     })
 }
@@ -246,6 +250,8 @@ pub fn rig(kind: IntercityKind) -> Option<&'static rig::Rig> {
         IntercityKind::Itx => Some(&itx::RIG),
         IntercityKind::Cheongchun => Some(&cheongchun::RIG),
         IntercityKind::Maeum => Some(&maeum::RIG),
+        IntercityKind::Eum => Some(&eum::RIG),
+        IntercityKind::Cheongryong => Some(&cheongryong::RIG),
         _ => None,
     }
 }
