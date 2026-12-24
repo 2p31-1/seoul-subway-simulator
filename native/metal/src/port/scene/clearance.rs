@@ -3,7 +3,7 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::other_lines::dug;
+use super::other_lines::{along, dug};
 use super::way::{far_siding_at, gap_at, proportions, siding_at};
 use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
@@ -123,6 +123,15 @@ impl Clearance {
         // 옹벽 사이로 내려가는 옆 노선. 두 노선의 장면에서 같은 땅과 건물이 보이게 한다.
         for (o, span) in dug(c) {
             run(&o, span, top, &mut push);
+        }
+        // 경의선의 네 선로 옆 차량기지는 어느 두 선로를 달리든 같은 높이에 놓인다.
+        if matches!(&*c.line.code, "Kc" | "KcS") {
+            let home = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+            for row in along(home).iter().filter(|row| matches!(&*row.course.line.code, "Kc" | "KcS")) {
+                for [_, [u, v]] in &row.spans {
+                    run(&row.course, [js::min(*u, *v), js::max(*u, *v)], top, &mut push);
+                }
+            }
         }
         Self { bins, ..Self::default() }
     }
