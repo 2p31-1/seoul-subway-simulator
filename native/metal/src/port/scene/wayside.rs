@@ -23,7 +23,7 @@ use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
 use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
 use crate::js;
-use crate::material::{Mat, WEB_LOOK};
+use crate::material::Mat;
 use crate::model::{Instance, Model, Shape};
 use crate::seoul::track_spacing::shared_route;
 
@@ -140,7 +140,7 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     let mut rails = road_axes(c, d, true);
     // The third road of Sinnonhyeon and VHS Medical Center, between its points
     // and the platforms.
-    let loops = if WEB_LOOK { vec![] } else { loop_axes(c, d) };
+    let loops = loop_axes(c, d);
     rails.extend(&loops);
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
