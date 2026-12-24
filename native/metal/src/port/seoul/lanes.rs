@@ -320,6 +320,7 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
 }
 /// 기준 `down`을 뒤집어 차선 위의 상행으로 만든다.
 fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
+    let line = lane.course.line.clone();
     let length = lane.course.length;
     let to = |d: f64| length - d;
     let span = |&[a, b]: &[f64; 2]| [to(b), to(a)];
@@ -329,7 +330,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         .iter()
         .zip(down.stops.iter().rev())
         .map(|(own, at)| TrackStop {
-            d: to(at.d),
+            d: to(at.d) - super::map::set_back(&line, own.i),
             span: at.span,
             platform_length: at.platform_length,
             reach: at.reach,

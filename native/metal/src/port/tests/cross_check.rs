@@ -282,6 +282,8 @@ fn model_edges(c: &Course, s: &Platform, d: f64) -> Option<Vec<f64>> {
         "139" => both(yeongdeungpo_layout(c, s, d).map(|x| [x - s.edge, x + s.edge]).to_vec()),
         "140" => both(sindorim_aprons(c, s).iter().map(|p| [p.left, p.right]).collect()),
         "141" => both(guro_aprons(c, s).iter().map(|p| [p.left, p.right]).collect()),
+        // 두 방향의 정차점이 어긋난 종점. 섬 하나를 하행의 자리에서 짓는다.
+        "161" => vec![s.edge, gap_at(c, s.d) - s.edge],
         _ => return None,
     };
     Some(edges)

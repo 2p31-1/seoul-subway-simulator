@@ -68,6 +68,15 @@ fn platform_roads(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
     let last = if active == 4 { -140. } else { -90. };
     std::array::from_fn(|i| (road(i, if i == 4 { js::max(s, last) } else { s }) - origin) * c.dir)
 }
+/// The edges of platforms 1 to 4 and the sides they lie on. Their roads are straight
+/// along the trains. That of platform 5 bends away at one end.
+pub fn yeongdeungpo_faces(c: &Course, st: &Platform) -> [[f64; 2]; 4] {
+    let roads = platform_roads(c, st, st.d);
+    std::array::from_fn(|i| {
+        let side = if i % 2 != 0 { c.dir } else { -c.dir };
+        [roads[i] - side * st.edge, -side]
+    })
+}
 /// The sidings beside a point, on the scale of `yeongdeungpo_layout`.
 pub fn yeongdeungpo_sidings(c: &Course, st: &Platform, d: f64) -> Vec<f64> {
     // A place that does not depend on the train, like the roads above.
@@ -593,7 +602,8 @@ pub fn yeongdeungpo_station(
                     b.quad(Mat::PAINT, p, q, r, s, if n % 2 == 0 { 0xb23a45 } else { 0xe6b93c }, 1.);
                 }
             }
-            if !high || i == active {
+            // On the shared map every face has the doors of station.rs.
+            if !high || i == active || labels.both() && (i < 4. || crate::seoul::map::on("K1S")) {
                 continue;
             }
             // The screens follow the curve at the ends of the platform.
