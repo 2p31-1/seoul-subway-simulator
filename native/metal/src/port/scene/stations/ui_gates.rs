@@ -131,7 +131,7 @@ pub fn ui_gates(b: &Batch, opening: [f64; 2], wall: f64, s: f64, f: f64, y: f64,
         for o in [-1., 1.] {
             b.box_(Mat::PAINT, at, x(LINE + o * 0.62), f + 0.5, 0.05, 1., 0.28, LIME);
             b.box_(Mat::RUBBER, at, x(LINE + o * 0.648), f + 0.8, 0.012, 0.17, 0.16, 0x15191b);
-            let open = i == 5 || if i % 3 == 0 { o < 0. } else { o > 0. };
+            let open = i == last || if i % 3 == 0 { o < 0. } else { o > 0. };
             b.box_(
                 if open { Mat::LIGHT } else { Mat::RED },
                 at,
