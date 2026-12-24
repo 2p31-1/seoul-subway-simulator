@@ -8,6 +8,11 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 |---|---|
 | `audio/rail.rs`, `audio/rail/` | `RailMixer` 이식. 현장음 23구간, 문 경고음, 구동음, 이음매, 분기기, 공기압축기(`pump.rs`), 잔향, 교행, 탈선음 |
 | `audio/rail/body.rs` | 차체의 저음 공진과 60 Hz 험([근거](../seoul-audio.md#차체의-저음과-보조-전원의-험)). 웹판에는 없어 웹과 견주는 시험에서는 끈다 |
+| `port/around.rs`, `audio/rail/around.rs` | 열차 밖의 소리: 큰 다리, 비, 발소리, 거리, 바람, 대합실([근거](../seoul-audio.md#큰-다리-비-걸어-다니는-곳)). 웹판에 없어 `Frame`이 아닌 별도 명령 `Around`로 보내고, 웹과 견주는 기록에는 남기지 않는다 |
+| `port/around/passers.rs`, `audio/rail/passer.rs` | 옆을 지나는 다른 열차: 추월하는 급행, 간선 열차, 걸을 때의 마주 오는 전동차([근거](../seoul-audio.md#옆을-지나는-열차)). `Around`에 실어 보낸다 |
+| `port/around/screens.rs`, `audio/rail/screen.rs` | 걸을 때 승강장 안전문이 열차 소리를 막는다([근거](../seoul-audio.md#승강장-안전문)). 안전문의 자리는 역이 그릴 때 `Station::screens`에 남긴 것을 쓴다 |
+| `audio/rail/doors.rs` | 문 소리. 차종별 방식과 경고음, 스피커와 객실의 울림([근거](../seoul-audio.md#출입문)). 48 kHz로 한 번 만들어 둔다. 웹의 문 소리는 견줌 시험용으로 `web_doors.rs`에 남겼다 |
+| `port/audio.rs`의 `announce_doors` | 문이 저절로 닫히기 전에 방송과 알림음을 시작한다. 웹과 견주는 시험에서는 꺼진다 |
 | `port/seoul/turnouts.rs` | 장면의 선로에서 분기기 위치를 찾는다. 500 m씩 처음 지날 때 계산해 둔다 |
 | `audio/engine.rs` | 믹서, 환승곡, 방송 음성, 사용자가 지정한 모터 샘플을 섞는 출력 단계 |
 | `audio/sound.rs` | `Sound`. 이식한 운행을 따라가며(`depart`, `event`, `mix`) 소리와 방송 전체를 재생하거나 파일용 표본으로 만든다 |
