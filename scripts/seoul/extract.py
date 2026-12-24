@@ -135,5 +135,5 @@ for key,(forward,back) in data.items():
     routes[key]=dict(stops=stops,forward=paths(forward),back=paths(back))
 metro.extend(routes,regional,english)
 rail_fixes.tidy(routes)
-with open('public/data/seoul.json','w') as file:
+with open('native/assets/data/seoul.json','w') as file:
     json.dump(routes,file,ensure_ascii=False,separators=(',',':'))

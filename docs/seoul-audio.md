@@ -144,7 +144,7 @@
 | 비명과 웅성거림 | 녹음 네 편. 여러 사람의 비명, 군중의 웅성거림, 여자 비명, 남자 고함 |
 | 사이렌 | 합성. 멈춘 뒤 소방차의 480~1,240 Hz 상승·하강음과 구급차의 960·770 Hz 두 음 |
 
-녹음은 Freesound에 CC0 1.0으로 공개된 IENBA 「Crowd in panic」, magician5 「Screaming_Crowd.wav」, NachtmahrTV 「Woman Scream」, marc3122 「Male Screams [1]」이다. 주소와 확인 날짜는 [음향 출처](../public/licenses/audio.md)에 있다. 한국 열차 안의 녹음이 아니다. 공진 주파수, 사이렌의 음역과 주기, 소리의 균형은 추정이며 실제 사고나 기관의 장비를 측정한 값이 아니다.
+녹음은 Freesound에 CC0 1.0으로 공개된 IENBA 「Crowd in panic」, magician5 「Screaming_Crowd.wav」, NachtmahrTV 「Woman Scream」, marc3122 「Male Screams [1]」이다. 주소와 확인 날짜는 [음향 출처](../native/assets/licenses/audio.md)에 있다. 한국 열차 안의 녹음이 아니다. 공진 주파수, 사이렌의 음역과 주기, 소리의 균형은 추정이며 실제 사고나 기관의 장비를 측정한 값이 아니다.
 
 차 안에서는 목소리가 크고, 밖에서는 1.5 kHz 위를 줄여 작게 들린다. 설정의 '탈선 음향 줄이기'를 켜면 비명과 웅성거림을 내지 않고 충돌음과 마찰음을 절반 정도로 줄인다.
 

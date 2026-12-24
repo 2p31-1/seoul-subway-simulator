@@ -17,7 +17,7 @@
 
 ## 대합실
 
-서울역, 공덕, 홍대입구, 디지털미디어시티, 마곡나루, 공항화물청사, 인천공항2터미널에 [공용 대합실](seoul-concourse.md)을 만든다. 진행 방향 앞쪽 계단만 32단으로 늘려 대합실에 잇고, 뒤쪽 계단은 예전처럼 끝에서 거리로 나간다. 색은 [`concourse.json`](../src/seoul/concourse.json), 역마다 다른 모양은 [`own-halls.ts`](../src/scene/stations/own-halls.ts)에 있다. 사진 번호는 조사 장부의 번호다.
+서울역, 공덕, 홍대입구, 디지털미디어시티, 마곡나루, 공항화물청사, 인천공항2터미널에 [공용 대합실](seoul-concourse.md)을 만든다. 진행 방향 앞쪽 계단만 32단으로 늘려 대합실에 잇고, 뒤쪽 계단은 예전처럼 끝에서 거리로 나간다. 색은 [`concourse.json`](../native/metal/src/port/data/concourse.json), 역마다 다른 모양은 [`own-halls.ts`](../src/scene/stations/own-halls.ts)에 있다. 사진 번호는 조사 장부의 번호다.
 
 - 서울역: 짙은 회색 바닥, 굵은 옅은 원기둥, 흩어진 네모 등(18627, 25303). 주황색 직통열차 개찰구와 발권 창구는 만들지 않았다.
 - 공덕: 검정과 회색의 세로 줄무늬 벽(24302, 24303)

@@ -116,7 +116,7 @@ def lots(streets, tracks, reach, roads=None, widths=None):
 def stations(lines):
     """The platform axis of every underground station, for both directions."""
     code = """
-    import db from './public/data/seoul.json' with {type:'json'}
+    import db from './native/assets/data/seoul.json' with {type:'json'}
     import {Course} from './src/course.ts'
     import {departure} from './src/seoul/network.ts'
     const out={}
@@ -133,7 +133,7 @@ def stations(lines):
 
 def entrances():
     """Entrances and lift towers on the pavement."""
-    source = json.loads(Path('src/seoul/subway-entrances.json').read_text())
+    source = json.loads(Path('native/metal/src/port/data/subway-entrances.json').read_text())
     lifts = Path('src/scene/stations/street-lifts.ts').read_text()
     places = [(e['x'], e['z']) for e in source]
     places += [(float(x), float(z)) for x, z in re.findall(r"station:'[^']+',x:(-?[\d.]+),z:(-?[\d.]+)", lifts)]

@@ -1,6 +1,6 @@
 import {type Batch} from './geometry.ts'
 import type {Survey} from './station-survey.ts'
-import data from '../seoul/platform-details.json' with {type:'json'}
+import data from '../../native/metal/src/port/data/platform-details.json' with {type:'json'}
 
 type Paint='postColor'|'exitPostColor'|'base'|'band'|'tile'|'floor'|'bench'|'beam'|'ceiling'|'guide'|'tiled'
 type Details={

@@ -1,5 +1,5 @@
 // scene/intercity.ts의 시각표: 노선마다 지나는 일반열차의 경로와 시각별 위치, 요일 계산.
-import rows from '../../../../src/seoul/intercity-data.json' with {type:'json'}
+import rows from '../../../../native/metal/src/port/data/intercity-data.json' with {type:'json'}
 import {intercityClock,intercityPaths,intercityPosition} from '../../../../src/scene/intercity.ts'
 import {gwangmyeongLayout} from '../../../../src/scene/gwangmyeong.ts'
 import {trip} from '../../fixture.mjs'

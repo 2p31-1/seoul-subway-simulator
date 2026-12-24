@@ -9,7 +9,7 @@
 // These are comparison bins, not railway limits.
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {departure} from '../../src/seoul/network.ts'
 import {journeys} from './journeys.mjs'

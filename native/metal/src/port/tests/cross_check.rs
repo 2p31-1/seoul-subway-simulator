@@ -29,7 +29,7 @@ struct Ride {
 
 /// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
 fn rides(only: Option<&[&str]>) -> Vec<Ride> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/");
     let read = |name: &str| std::fs::read(format!("{root}{name}")).unwrap();
     let db = Database::read(&read("seoul.json")).unwrap();
     let mut out = vec![];

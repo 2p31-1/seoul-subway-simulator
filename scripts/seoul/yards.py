@@ -3,7 +3,7 @@ import gzip,json,math,osmium,sys
 from collections import defaultdict
 from pathlib import Path
 
-db=json.load(open('public/data/seoul.json'))
+db=json.load(open('native/assets/data/seoul.json'))
 base={(math.floor(x/250),math.floor(z/250)) for r in db.values() for leg in r['forward'] for x,z in leg}
 tiles={(a+i,b+j) for a,b in base for i in range(-2,3) for j in range(-2,3)}
 rows=defaultdict(list)
@@ -22,5 +22,5 @@ for w in stream.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_fil
             if cell not in tiles:continue
             rows['%d,%d'%cell].append([round(t,1) for t in [p.real,p.imag,q.real,q.imag]])
 data=json.dumps(rows,separators=(',',':')).encode()
-Path('public/data/seoul-yards.bin').write_bytes(gzip.compress(data,mtime=0))
+Path('native/assets/data/seoul-yards.bin').write_bytes(gzip.compress(data,mtime=0))
 print(len(rows),sum(map(len,rows.values())))

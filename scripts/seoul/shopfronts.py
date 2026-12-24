@@ -20,7 +20,7 @@ import numpy as np
 import osmium
 import shapely as geo
 
-DATA = Path('public/data')
+DATA = Path('native/assets/data')
 RANGE = 220
 COFFEE = ('스타벅스', '이디야', '메가MGC커피', '컴포즈커피', '투썸플레이스', '빽다방',
           '할리스', '커피빈', '더벤티', '매머드커피', '파스쿠찌', '폴바셋')
@@ -50,7 +50,7 @@ def geometry():
     # Follow current track portals, including branches and the reverse track.
     # Reusing departure avoids maintaining a second station/tunnel table here.
     node = """
-    import db from './public/data/seoul.json' with {type:'json'}
+    import db from './native/assets/data/seoul.json' with {type:'json'}
     import {departure} from './src/seoul/network.ts'
     import {shops} from './src/scene/storefronts.ts'
     const lines=[]

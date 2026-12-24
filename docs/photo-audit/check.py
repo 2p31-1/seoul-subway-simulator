@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-routes = json.loads((here / "../../public/data/seoul.json").read_text(encoding="utf-8"))
+routes = json.loads((here / "../../native/assets/data/seoul.json").read_text(encoding="utf-8"))
 # Same family prefix as network.ts. K9X uses a subset of K9, not a new line.
 expected = {(route[:2], code): name for route, data in routes.items()
             for code, name, *_ in data["stops"]}

@@ -1,7 +1,7 @@
 //! 환경맵. three.js `PMREMGenerator`와 `CubeCamera`의 순서를 그대로 따른다.
 use super::{
     gpu::{Fill, Gpu, Shape, Values},
-    program::{LIBRARY, Params, Source},
+    program::{FILM, LIBRARY, Params, Source},
     texture::Mipper,
 };
 use glam::{DMat4, DVec3};
@@ -276,7 +276,7 @@ impl Filters {
             ("platformEnv", &station.view, &self.smooth),
         ];
         for lod in 0..base.lods {
-            let source = &LIBRARY.film["dissolve"];
+            let source = &FILM["dissolve"];
             let params = Params::faces("Station radiance");
             let shader = gpu.shader(&params, "", 0, source).unwrap_or_else(|e| panic!("{e}"));
             for k in 0..6 {

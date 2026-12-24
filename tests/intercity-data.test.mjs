@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import runs from '../src/seoul/intercity-data.json' with {type:'json'}
+import runs from '../native/metal/src/port/data/intercity-data.json' with {type:'json'}
 
 const byNumber=new Map(runs.map(run=>[run.number,run]))
 

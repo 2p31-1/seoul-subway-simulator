@@ -622,7 +622,7 @@ mod tests {
     #[test]
     fn screens_go_with_their_frame() {
         use crate::seoul::network::{Database, departure, seoul_network};
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
         let (plan, _) = departure(&db, "K2", 3, 1., None, None);
         let calls: Arc<[StopLabel]> = plan.line.stops[..8].into();

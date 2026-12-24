@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {Batch,ProfilePoint} from '../geometry.ts'
 import {finishPitch,type Wall} from '../platform-finish.ts'
-import data from '../../seoul/wall-patterns.json' with {type:'json'}
+import data from '../../../native/metal/src/port/data/wall-patterns.json' with {type:'json'}
 
 // Tile patterns of the individual platform walls on lines 2 to 6. Every
 // layer lies on the wall itself and repeats its joints, so the photographs

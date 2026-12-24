@@ -37,7 +37,7 @@ fn main() -> Result<(), String> {
         "drone" => View::Drone,
         _ => View::Cab,
     };
-    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     seoul_port::seoul::city::set_source_dir(public.to_str().unwrap());
     let lap = |name: &str, start: Instant| println!("{name} {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
 
