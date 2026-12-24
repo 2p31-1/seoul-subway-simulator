@@ -334,8 +334,10 @@ impl Heights {
                 // Take no more off a hillside than the formation needs in front of a
                 // tunnel, or the bore stands above the ground behind its mouth.
                 let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
-                let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
-                let cut = mix(p.y - 2., low, smoothstep(120., 360., mouth));
+                // Where the down road climbs over others, those stay on the ground below it.
+                let bed = p.y - 2. + if crate::seoul::map::climbs(c, d) { js::min(0., c.beside(d)) } else { 0. };
+                let low = js::min(bed, c.surface_level(d) - 0.6);
+                let cut = mix(bed, low, smoothstep(120., 360., mouth));
                 // The Gyeonggang line runs over low hills between its stations. The
                 // straight ground estimate would dig the fields out from beside it.
                 let hills = if c.line.code == "Kh" { smoothstep(150., 300., js::abs(d - c.nearest(d).d)) } else { 0. };
