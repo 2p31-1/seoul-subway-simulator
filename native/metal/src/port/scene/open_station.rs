@@ -2148,7 +2148,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else if square {
                     b.box_(Mat::STEEL, d, x, f + plinth / 2., 2. * r + 0.062, plinth, 2. * r + 0.062, base);
                 } else if !university && !grid {
-                    b.pole(Mat::STEEL, d, x, f + plinth / 2., r + 0.031, plinth, base);
+                    // Stone or paint to chest height at Cheongnyangni (4223) and
+                    // Namchuncheon (33468), where metal would mirror the dark roof.
+                    let tall = plinth > 1. && matches!(c.line.code.get(..2), Some("Kc" | "Kf"));
+                    b.pole(if tall { Mat::BASE } else { Mat::STEEL }, d, x, f + plinth / 2., r + 0.031, plinth, base);
                 }
                 if !stripes.is_empty() {
                     for &(at, deep, color) in stripes {

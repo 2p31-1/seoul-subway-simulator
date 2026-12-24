@@ -83,11 +83,6 @@ fn loose(dark: u32) -> Vec<Piece> {
         .map(|((u, d), color)| strip(u, u + 0.4, d, d + 0.4, color))
         .collect()
 }
-/// A chequered field of four stones by four, set by itself in pale paving.
-fn field(at: f64, dark: u32) -> Vec<Piece> {
-    let cells = (0..16).filter(|i| (i / 4 + i % 4) % 2 == 0);
-    cells.map(|i| ((i / 4) as f64 * 0.4, (i % 4) as f64 * 0.4)).map(|(d, u)| strip(at + u, at + u + 0.4, d, d + 0.4, dark)).collect()
-}
 pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
     let (period, pieces) = match station_key(route, id) {
         // Hongje: broken black strips beside both rows of columns.
@@ -122,9 +117,6 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Gapyeong: a dark line runs the whole platform on both sides of the
         // columns (26912, 34870, 54120).
         ("Kf" | "KfG", "P134") => (0., vec![strip(-1.02, -0.76, 0., 0., 0x55565b)]),
-        // Cheongnyangni: blue-grey fields of chequers on polished slabs, between
-        // the columns and the doors (4223). Their spacing is an estimate.
-        ("Kc" | "Kf", "K117") => (18., field(2.4, 0x6c757b)),
         ("K4", "417") => (4.8, chequer(0xb8aea9)),
         // Hansung University: a grey grid.
         ("K4", "419") => (6.4, vec![strip(1.2, 1.6, 0., 6.4, 0x84858a),strip(1.6, 4.4, 0., 0.4, 0x84858a)]),

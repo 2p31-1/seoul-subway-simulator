@@ -28,7 +28,7 @@ pub fn cheongnyangni_floor(b: &Batch, st: &Platform, centres: &[f64], f: f64) {
                     for j in js::range_to(-2., 2.).filter(|j| (i + j) % 2. == 0.) {
                         let d = st.d + o * bay * k + i * s;
                         let row = [P(x + j * s - s / 2., f + 0.006), P(x + j * s + s / 2., f + 0.006)];
-                        b.sweep(GLOSS_PAVING, d - s / 2., d + s / 2., &row, 0x45494d, 2.4, 3.2);
+                        b.sweep(GLOSS_PAVING, d - s / 2., d + s / 2., &row, 0x59626a, 2.4, 3.2);
                     }
                 }
             }
