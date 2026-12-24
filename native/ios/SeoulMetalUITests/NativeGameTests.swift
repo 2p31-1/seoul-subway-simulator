@@ -582,13 +582,6 @@ final class NativeGameTests: XCTestCase {
         // A field in use is one of the system.
         chosen("turned", in: app.textFields.firstMatch)
         keep("settings-turned")
-        // The wheel may leave the last button below the view of the sheet.
-        if button("완료").frame.height < 30 {
-            let from = light.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)))
-            sleep(2)
-            keep("settings-scrolled")
-        }
         tap("완료")
         tap("설정")
         chosen("opened again", in: field)

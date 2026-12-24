@@ -1250,7 +1250,7 @@ fn the_settings_can_be_closed_without_scrolling() {
         let mut ui = interface();
         ui.resize(Window { width, height, scale: 2. }, touch, [0.; 4]);
         ui.settings();
-        ui.space.keyboard = keyboard;
+        ui.covered = keyboard;
         frame(&mut ui);
         frame(&mut ui);
         let area = |ui: &Interface, a| ui.tree.nodes.iter().find(|n| n.action == Some(a)).unwrap().area();
@@ -1267,13 +1267,17 @@ fn the_settings_can_be_closed_without_scrolling() {
         if !touch {
             ui.scrolls.remove(&Act::Sheet);
             frame(&mut ui);
-            for _ in 0..24 {
+            let mut seen = Vec::new();
+            for _ in 0..30 {
                 key(&mut ui, Key::Tab);
                 frame(&mut ui);
-                let (at, foot) = (ui.ring.unwrap(), area(&ui, Act::Foot)[1]);
-                let [_, y, _, h] = area(&ui, at);
+                // Behind the last one it leaves the window for a moment.
+                let Some(at) = ui.ring else { continue };
+                let ([_, y, _, h], foot) = (area(&ui, at), area(&ui, Act::Foot)[1]);
                 assert!(at == Act::Done || y + h <= foot + 1., "{at:?} {y} {h} {foot}");
+                seen.push(at);
             }
+            assert!([Act::Toggle(Toggle::Debug), Act::Report, Act::Done].iter().all(|a| seen.contains(a)), "{seen:?}");
         }
         click(&mut ui, Act::Done);
         assert!(ui.open.is_none());
