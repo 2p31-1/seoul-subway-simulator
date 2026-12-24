@@ -1,5 +1,5 @@
 //! src/scene/guro-junction.ts
-use crate::course::Course;
+use crate::course::{Course, elevation};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -417,6 +417,20 @@ pub struct Road {
     pub id: f64,
     pub nodes: Vec<Axis>,
 }
+/// The levels of the Gyeongbu roads as the trains on them run
+/// (seoul/guro_profile.rs). None for the others.
+pub fn run_level(id: f64, t: f64) -> Option<f64> {
+    const UP: [[f64; 3]; 5] = [[145., 21.9, 0.], [345., 26.3, 0.], [865., 26.3, 0.], [1148., 20.5, 0.], [1600., 20.5, 0.]];
+    const DOWN: [[f64; 3]; 6] = [[145., 21.9, 0.], [345., 26.3, 0.], [550., 26.3, 0.], [780., 28., 0.], [835., 28., 0.], [1462., 26.3, 0.]];
+    const MAIN: [[f64; 3]; 4] = [[145., 21.9, 0.], [400., 17.5, 0.], [970., 17.5, 0.], [1450., 20.5, 0.]];
+    let profile: &[[f64; 3]] = match id {
+        0. => &UP,
+        2. => &DOWN,
+        9. | 10. => &MAIN,
+        _ => return None,
+    };
+    Some(elevation(profile, t))
+}
 /// Where a road lies for every train of the shared map. The Gyeongin roads
 /// are those of the trunk (seoul/map/l1.rs), the others lie where OSM has them
 /// and leave the yard as the trains on them do.
@@ -424,7 +438,7 @@ fn on_shared_map(c: &Course, id: f64, t: f64) -> Option<Vector3> {
     let trunk = trunk_of(c)?;
     let d = guro_station(trunk)? + t;
     let p = trunk.frame(d);
-    let y = grade(id, t);
+    let y = run_level(id, t).unwrap_or_else(|| grade(id, t));
     let beside = |x: f64, y: f64| {
         let q = trunk.place(d, x * trunk.layout_sign(d), 0.);
         v3(q.x, y, q.z)
