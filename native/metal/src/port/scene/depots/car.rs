@@ -299,7 +299,7 @@ mod tests {
     /// Trains of a depot come by the hundred.
     #[test]
     fn cars_are_light_and_keep_to_their_length() {
-        for code in ["K1S", "K2", "K3", "K3R", "K5", "K8"] {
+        for code in ["K1S", "K2", "K3", "K3R", "K5", "K8", "K9", "Ke", "Kb", "Km"] {
             let livery = Livery::of(code);
             for kind in [Kind::Cab, Kind::Coach, Kind::Motor] {
                 let [near, middle, far] = DETAILS.map(|d| car(&livery, kind, d));
