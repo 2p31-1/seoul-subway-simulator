@@ -1,5 +1,5 @@
 //! src/scene/stations/arex.ts
-use super::arex_cheongna::cheongna_roof;
+use super::arex_cheongna::{cheongna_bars, cheongna_roof};
 use super::arex_geomam::{geomam_height, geomam_roof};
 use super::arex_gyeyang::{gyeyang_height, gyeyang_roof};
 use super::arex_halls::hall;
@@ -8,7 +8,7 @@ use super::arex_unseo::{unseo_height, unseo_roof};
 use super::arex_yeongjong::yeongjong_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::open_station::lay_deck;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
@@ -35,7 +35,11 @@ pub fn arex_station(site: &Shed, mut stairs: impl FnMut(f64, f64)) {
     let lo = js::min_of(roads.iter().map(|x| x - 2.36).chain(aprons.iter().map(|p| p.left)));
     let hi = gap - lo;
     ends(s);
-    paving(s, if code == "A072" { 26. } else { 8.6 }, if code == "A07" { 0x55575a } else if code == "A08" { 0x3c4044 } else { 0x6b6c6c });
+    let barred = code == "A071" && !WEB_LOOK;
+    if barred {
+        cheongna_bars(s);
+    }
+    paving(s, if barred { 0. } else if code == "A072" { 26. } else { 8.6 }, if code == "A07" { 0x55575a } else if code == "A08" { 0x3c4044 } else { 0x6b6c6c });
     lay_deck(b, st, aprons, a, z, lo + 0.06, hi - 0.06, 0x767771);
     // Opening for the stairs up to the concourse above the tracks.
     let hole = if c.dir > 0. { [st.d - 5.6, st.d + 12.] } else { [st.d - 12., st.d + 5.6] };

@@ -6,7 +6,7 @@ use crate::course::{Course, Platform};
 use crate::identity::display_line;
 use crate::js;
 use crate::lines::{Dir, Line, Stop};
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::seoul::network::boardable;
 use std::sync::Arc;
 
@@ -259,7 +259,8 @@ fn ceramic(p: &Pen, s: &Stop, Pair { prev, next }: Pair, sign: f64) {
 // Commons: 20260830 봉은사역 역명판 (phase 2) and 20230325 9호선 석촌역
 // 역명판 (phase 3). Express badges indicate a call, even on a local train.
 fn illuminated(p: &Pen, s: &Stop, Pair { prev, next }: Pair, side: f64) {
-    p.set_fill_style(hex(0x373735));
+    // Khaki glass, not black: photos 3787, 3449 and 2647.
+    p.set_fill_style(hex(if WEB_LOOK { 0x373735 } else { 0x4d483f }));
     p.fill_rect(0., 0., 1024., 512.);
     let alt = suffix(s);
     let w = js::min(542., js::length(&s.name) as f64 * 93.);
