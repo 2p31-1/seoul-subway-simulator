@@ -2,14 +2,62 @@
 //! ticket gates: the passages of Yamok, Hanyang University at Ansan, Mangu and
 //! Cheonmasan, and the bridges of Guro and Noryangjin. The outside of each
 //! belongs to its own station. Sizes inside are estimates.
+use crate::course::Course;
+use crate::geom::Vector3;
 use crate::js;
+use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
+use std::sync::RwLock;
 
 /// Height of the last tread of the usual stairs.
 pub const FLOOR: f64 = 7.62;
 /// From the floor to the ceiling.
 const HEAD: f64 = 2.8;
+
+/// Where the rooms built so far lie on the map.
+#[derive(Default)]
+struct Rooms(RwLock<Vec<Room>>);
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Room {
+    /// Middle of the floor.
+    middle: Vector3,
+    /// Direction of the line on the map.
+    along: [f64; 2],
+    /// Half the length and half the width.
+    half: [f64; 2],
+}
+impl Room {
+    fn share(&self, eye: Vector3) -> f64 {
+        let [u, v] = [eye.x - self.middle.x, eye.z - self.middle.z];
+        let up = eye.y - self.middle.y;
+        if up > HEAD + 0.1 {
+            return 0.;
+        }
+        let [p, q] = self.along;
+        let inside = js::min(self.half[0] - (u * p + v * q).abs(), self.half[1] - (v * p - u * q).abs());
+        smoothstep(0., 0.8, inside) * smoothstep(-0.6, 1., up)
+    }
+}
+/// Lets the light in a room follow its lamps instead of the sky.
+pub fn keep_room(b: &Batch, [a, z]: [f64; 2], [left, right]: [f64; 2], floor: f64) {
+    let (d, x) = ((a + z) / 2., (left + right) / 2.);
+    let (middle, end) = (b.coord(d, x, floor), b.coord(z, x, floor));
+    let [u, v] = [end.x - middle.x, end.z - middle.z];
+    let long = js::hypot(&[u, v]);
+    let room = Room { middle, along: [u / long, v / long], half: [long, (right - left) / 2.] };
+    let mut rooms = b.course.memo.peek(Rooms::default).0.write().unwrap();
+    // A station that comes back into sight is built again.
+    if !rooms.contains(&room) {
+        rooms.push(room);
+    }
+}
+/// 1 for an eye well inside one of these rooms, 0 outside them. A train on a
+/// lane may see the rooms of its reference course.
+pub fn within_room(c: &Course, eye: Vector3) -> f64 {
+    let share = |c: &Course| c.memo.peek(Rooms::default).0.read().unwrap().iter().map(|room| room.share(eye)).fold(0., js::max);
+    js::max(share(c), c.track.lane.as_ref().map_or(0., |lane| share(&lane.course)))
+}
 
 pub struct Landing {
     /// Both ends along the line, inside the walls.
@@ -73,6 +121,7 @@ impl Landing {
             }
         }
         self.rails(b);
+        keep_room(b, self.d, self.x, self.floor);
     }
     /// Rails round the openings, but for the side where the treads end.
     fn rails(&self, b: &Batch) {
@@ -167,6 +216,19 @@ fn around(mut part: Block, void: &Block) -> Vec<Block> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_eye_in_a_room_is_indoors() {
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let room = Room { middle: Vector3 { x: 10., y: 5., z: -4. }, along: [half, half], half: [6., 2.] };
+        let share = |d: f64, x: f64, up: f64| room.share(Vector3 { x: 10. + (d - x) * half, y: 5. + up, z: -4. + (d + x) * half });
+        assert_eq!(share(5., 0., 1.6), 1.);
+        assert_eq!(share(0., 1., 1.6), 1.);
+        assert_eq!(share(0., 2.5, 1.6), 0., "beside it");
+        assert_eq!(share(7., 0., 1.6), 0., "beyond its end");
+        assert_eq!(share(0., 0., -3.), 0., "on the platform below");
+        assert_eq!(share(0., 0., 4.), 0., "on its roof");
+    }
 
     fn volume(b: &Block) -> f64 {
         b.iter().map(|[a, z]| z - a).product()
