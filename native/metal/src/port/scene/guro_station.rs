@@ -251,7 +251,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
     // fence, between round white columns (photographs 19203, 26851, 30586).
     let [lo, hi] = [x(-58.4), x(21.2)];
     let floor = DECK + 0.02;
-    GateRoom { gate: at(138.9), out: s, x: [js::min(lo, hi), js::max(lo, hi)], floor, lanes: 7. }.build(b, st, labels);
+    GateRoom { gate: at(138.9), out: s, x: [js::min(lo, hi), js::max(lo, hi)], floor, lanes: 7., blue: false }.build(b, st, labels);
     for u in js::upto(-54., 20., 7.2) {
         column(b, at(134.6), x(u), floor, HEAD, true);
     }

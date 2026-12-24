@@ -99,12 +99,16 @@ impl Landing {
     /// The slab, stone on top of it, the ceiling and two rows of lamps. `out` is
     /// how far the slab reaches past the room along and across the line.
     pub fn build(&self, b: &Batch, slab: u32, out: [f64; 2]) {
+        self.build_with(b, slab, out, |room| room.finish(b));
+    }
+    /// The slab with another finish over it.
+    pub fn build_with(&self, b: &Batch, slab: u32, out: [f64; 2], finish: impl FnOnce(&Self)) {
         let &Self { d: [a, z], x: [left, right], under, floor, .. } = self;
         let top = floor - 0.02;
         self.pieces([a - out[0], z + out[0]], [left - out[1], right + out[1]], |[u, v], [l, r]| {
             b.box_(Mat::CEMENT, (u + v) / 2., (l + r) / 2., (under + top) / 2., r - l, top - under, v - u, slab);
         });
-        self.finish(b);
+        finish(self);
     }
     /// The same without the slab.
     pub fn finish(&self, b: &Batch) {

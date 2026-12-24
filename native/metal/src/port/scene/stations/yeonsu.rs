@@ -7,7 +7,8 @@
 //! windows under a red band, plain panels and a storey all of green glass with
 //! the name above. A panelled tower stands at the Songdo end. Heights are read
 //! against the doors and the width of the outline.
-use super::landing::{FLOOR, Landing};
+use super::gate_room::{GateRoom, dark_slabs, panels};
+use super::landing::{self, FLOOR, Landing};
 use super::forecourt::{BRICK, flags, gate_board, letters, pave, street};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -42,16 +43,21 @@ pub fn yeonsu(b: &Batch, st: &Platform, stairs: Vec<f64>, labels: &Signs, lo: f6
     let d = st.d + dir * SHIFT;
     let (l, r) = (lo - OUT, hi + OUT);
     let (mid, span) = ((l + r) / 2., r - l);
-    // The room over the tracks, where the stairs of the platforms come up.
+    // The whole storey is one room. The stairs come up on one side of the gates.
     let room = Landing {
         d: [d - HALF + 0.3, d + HALF - 0.3],
-        x: [lo - 1., hi + 1.],
+        x: [l + 0.35, r - 0.35],
         under: 6.54,
         floor: FLOOR,
         stairs,
         open: [st.d - 1.25, st.d + 6.62],
     };
-    room.build(b, 0x9d9b94, [0.3, OUT - 1.]);
+    room.build_with(b, 0x9d9b94, [0.3, 0.35], |room| {
+        room.shell(b, landing::HEAD);
+        panels(b, room, FLOOR + landing::HEAD);
+        dark_slabs(b, room);
+    });
+    GateRoom { gate: st.d - dir * 12., out: -dir, x: room.x, floor: FLOOR, lanes: 7., blue: true }.build(b, st, labels);
     for u in js::upto(-HALF + 1.6, HALF, 4.4) {
         // The beams stop at the openings.
         let cut = d + u > room.open[0] - 0.3 && d + u < room.open[1] + 0.3;

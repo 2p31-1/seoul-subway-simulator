@@ -4424,7 +4424,7 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     for u in [-37., -14.] {
         column(b, at(BEAM), x(u), high.floor, HEAD, false);
     }
-    GateRoom { gate: at(-137.), out: -dir, x: low.x, floor: low.floor, lanes: 6. }.build(b, st, labels);
+    GateRoom { gate: at(-137.), out: -dir, x: low.x, floor: low.floor, lanes: 6., blue: false }.build(b, st, labels);
     wing(-141.51, -9.48, 1.7, 16.35, None);
     wing(-134.5, -45.08, 10.17, 3.5, None);
     // End glazing visible from the former mainline platforms.

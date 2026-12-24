@@ -1,5 +1,5 @@
-//! The ticket halls of Guro and Noryangjin, in the rooms of landing.rs. What
-//! stands in them is read off photographs of both halls. Its place on the plan
+//! The ticket halls of Guro, Noryangjin and Yeonsu, in the rooms of landing.rs. What
+//! stands in them is read off photographs of them. Its place on the plan
 //! and all sizes are estimates.
 use super::landing::Landing;
 use crate::course::Platform;
@@ -22,11 +22,13 @@ pub struct GateRoom {
     pub floor: f64,
     /// Narrow gates at most.
     pub lanes: f64,
+    /// Blue rails and ends instead of silver housings with arms.
+    pub blue: bool,
 }
 impl GateRoom {
     pub fn build(&self, b: &Batch, st: &Platform, labels: &Signs) {
-        let &Self { gate, out, x: [left, right], floor, lanes } = self;
-        let lane = gate_line(b, st, labels, [gate, out], floor, [left, right], lanes);
+        let &Self { gate, out, x: [left, right], floor, lanes, blue } = self;
+        let lane = gate_line(b, st, labels, [gate, out], floor, [left, right], lanes, blue);
         // The path of the blind goes through the wide gate to one along the wall.
         let guide = |key: Mat, u: f64, v: f64, l: f64, r: f64| {
             b.box_(key, (u + v) / 2., (l + r) / 2., floor + 0.006, r - l, 0.012, js::abs(v - u), TACTILE_TINT);
@@ -46,6 +48,19 @@ pub fn bands(b: &Batch, room: &Landing, along: f64, d: f64) {
         b.box_(Mat::GRANITE, (a + z) / 2., x, y, 0.6, 0.004, z - a, ROSE);
     }
     b.box_(Mat::GRANITE, d, (left + right) / 2., y + 0.001, right - left, 0.004, 0.6, ROSE);
+}
+/// Dark slabs strewn over the pale floor, as at Yeonsu (photographs 30124 and
+/// 32234). Their places are made up.
+pub fn dark_slabs(b: &Batch, room: &Landing) {
+    let ([a, z], [left, right], y) = (room.d, room.x, room.floor + 0.002);
+    for (i, d) in js::upto(a + 1.5, z - 1., 2.4).into_iter().enumerate() {
+        for (j, x) in js::upto(left + 1.2, right - 1., 1.8).into_iter().enumerate() {
+            let over = d > room.open[0] - 1. && d < room.open[1] + 1.;
+            if (i * 7 + j * 5) % 11 < 3 && !over {
+                b.box_(Mat::GRANITE, d, x, y, 1.2, 0.004, 0.6, 0x5a5a5c);
+            }
+        }
+    }
 }
 /// Square panels let into the ceiling, in rows along the line.
 pub fn panels(b: &Batch, room: &Landing, ceiling: f64) {

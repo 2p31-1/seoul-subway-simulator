@@ -1345,16 +1345,16 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
 }
 /// A row of gates with fences and signs, in a room that is not a `Hall`. The way
 /// out lies towards `out` along the line. Returns the middle of the wide gate.
-pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2], y: f64, [left, right]: [f64; 2], most: f64) -> f64 {
+pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2], y: f64, [left, right]: [f64; 2], most: f64, blue: bool) -> f64 {
     let hall = Hall { y, gate, left, right, ..Hall::default() };
-    // Silver ones with arms, photographs 19203 and 19190.
+    // Silver ones with arms at 19203 and 19190, flaps under blue rails at 32234.
     let [x0, x1] = gates(b, &hall, Lane {
-        arms: true,
+        arms: !blue,
         line: 0xc3c8c9,
         closed: true,
         kind: NineGate::Disc,
-        rail: false,
-        ends: Ends::Steel,
+        rail: blue,
+        ends: if blue { Ends::Blue } else { Ends::Steel },
         most,
         lid: None,
         pane: 0xa9d3cd,
