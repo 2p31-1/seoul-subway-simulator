@@ -29,7 +29,7 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
-use super::other_lines::{along, dug, on_other_rails};
+use super::other_lines::{along, dug, on_other_rails, parted_mapped};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -1119,6 +1119,7 @@ impl SeoulLand {
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
             || neighbour_mapped(c, [x, z, u, v])
+            || parted_mapped(c, [x, z, u, v])
             || mapped_row(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)

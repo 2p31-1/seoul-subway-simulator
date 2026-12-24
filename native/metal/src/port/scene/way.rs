@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, mate_roads, other_roads, rise};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, handovers, mate_roads, other_roads, rise};
 use super::sunk_beside::{slab_beside, risen_way, sunk, sunk_way};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, road_beside, yongsan_jungang};
 use super::split_side::split_side;
@@ -2518,6 +2518,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         }
     }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));
+    split.extend(handovers(c));
     let mut split = split.list;
     js::sort_by(&mut split, |x, y| x - y);
     if bore_ends(c).next().is_some() {

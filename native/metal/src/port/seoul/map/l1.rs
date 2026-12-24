@@ -581,7 +581,7 @@ fn ridden_mains(c: &Course, d: f64) -> Option<Pair> {
 }
 /// 병점은 셋째 선로만 있는 역으로, 금정은 4호선과 섬을 나누는 역으로 짓는다. 그 앞뒤에서도 본선은
 /// 끊기지 않고 완행 두 선로 사이를 지나간다.
-fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
+pub fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
     if !passing(c).iter().flatten().any(|[from, to]| d > *from && d < *to) {
         return None;
     }
