@@ -358,6 +358,10 @@ impl RoadKit {
                     (endpoint % 3. + u) * 170. / 512.,
                     1. - (2048. + js::floor(endpoint / 3.) * 20. + if j < 2 { 19. } else { 1. }) / self.atlas_height,
                 ]
+            } else if tile == 0. {
+                // Plain paint reads one texel in the middle of the white
+                // tile. Its dark neighbour bled into every lower edge.
+                [0.5, 1. - 32. / self.atlas_height]
             } else {
                 [if digit < 0. { u } else { (digit + u) / 10. }, 1. - (tile + if j < 2 { bottom } else { top }) * 64. / self.atlas_height]
             };
