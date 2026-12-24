@@ -124,7 +124,9 @@ fn beside(c: &Course, name: &str, a: f64, z: f64) -> Beside {
 /// The four roads of Line 1 and the Gyeongbu main, from the west.
 const GYEONGBU: [&str; 4] = ["gyeongbu-local-down", "gyeongbu-main-down", "gyeongbu-main-up", "gyeongbu-local-up"];
 /// How far past Geumcheon-gu Office the four roads are those of the map.
-pub const GYEONGBU_ENDS: [f64; 2] = [129., 1500.];
+pub const GYEONGBU_ENDS: [f64; 2] = [GATE, 1500.];
+/// Where the shuttle parts from Line 1 there.
+pub const GATE: f64 = 118.;
 /// A road of the map as the trains of Line 1 on the shared map run over it. The
 /// shuttle draws it there, so that both see the same rails.
 fn on_line_one(c: &Course, name: &str) -> Option<Vec<[f64; 3]>> {
@@ -184,7 +186,7 @@ pub fn rail_section(c: &Course) -> Option<&Section> {
         let rails = c.track.rails.as_ref()?;
         let st = c.stations.iter().find(|s| s.stop.code == "P144").expect("no Geumcheon-gu Office");
         // Both roads begin a few metres past the platforms.
-        let end = st.d + c.dir * (st.half + 20.);
+        let end = st.d + c.dir * if shares_line_one(c) { GATE } else { st.half + 20. };
         let far = if c.dir == 1. { rails.to } else { rails.from };
         let [out, main, inner, far_side] = GYEONGBU;
         let mut names = [out, main, inner, far_side, back];

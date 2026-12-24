@@ -859,7 +859,7 @@ pub fn to_seoksu(names: &[&str], forward: &mut Legs) {
     let Some(i) = names.iter().position(|n| *n == "금천구청").filter(|&i| i < forward.len()) else { return };
     let st = forward[i][0];
     let far = |p: &[f64; 3]| (p[0] - st[0]).hypot(p[1] - st[1]);
-    let points = road_points("gyeongbu-local-down").iter().filter(|p| p[1] > st[1] && far(p) > 85.);
+    let points = road_points("gyeongbu-local-down").iter().filter(|p| p[1] > st[1] && far(p) > 75.);
     let road: Vec<XY> = points.map(|p| [p[0], p[1]]).collect();
     super::roads::along(&mut forward[i], &road);
 }

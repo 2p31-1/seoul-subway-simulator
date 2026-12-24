@@ -1348,6 +1348,26 @@
 {"id": "map-ki-wonjong-in-d", "route": "Ki", "dir": 1, "station": "원종", "offset": -300, "view": "cab", "tags": ["map"], "note": "원종 대피선이 갈라지는 곳, 하행"},
 {"id": "map-ki-wonjong-d", "route": "Ki", "dir": 1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 하행"},
 {"id": "map-ki-wonjong-in-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "cab", "tags": ["map"], "note": "원종 대피선이 갈라지는 곳, 상행"},
-{"id": "map-ki-wonjong-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 상행"}
+{"id": "map-ki-wonjong-u", "route": "Ki", "dir": -1, "station": "원종", "offset": -300, "view": "free", "world": [-15294.7, 5.8, 4684, -15294.7, 5.3, 4630], "fov": 70, "tags": ["map"], "note": "원종의 하행 섬, 같은 자리, 상행"},
+{"id": "map-k1g-guro-40-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 40, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 40 m"},
+{"id": "map-k1g-guro-330-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 330 m"},
+{"id": "map-k1g-guro-640-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 640, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 640 m"},
+{"id": "map-k1g-guro-1000-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 1000, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 1000 m"},
+{"id": "map-k1g-guro-1450-d", "route": "K1G", "dir": 1, "station": "구로", "offset": 1450, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 구로 정차점에서 남쪽으로 1450 m"},
+{"id": "map-k1g-geumcheon-150-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 150, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 금천구청에서 남쪽으로 150 m"},
+{"id": "map-k1g-geumcheon-400-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 400, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 금천구청에서 남쪽으로 400 m"},
+{"id": "map-k1g-geumcheon-700-d", "route": "K1G", "dir": 1, "station": "금천구청", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 하행, 금천구청에서 남쪽으로 700 m"},
+{"id": "map-k1g-guro-40-u", "route": "K1G", "dir": -1, "station": "구로", "offset": -40, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 구로 정차점에서 남쪽으로 40 m"},
+{"id": "map-k1g-guro-330-u", "route": "K1G", "dir": -1, "station": "구로", "offset": -330, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 구로 정차점에서 남쪽으로 330 m"},
+{"id": "map-k1g-guro-640-u", "route": "K1G", "dir": -1, "station": "구로", "offset": -640, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 구로 정차점에서 남쪽으로 640 m"},
+{"id": "map-k1g-guro-1000-u", "route": "K1G", "dir": -1, "station": "구로", "offset": -1000, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 구로 정차점에서 남쪽으로 1000 m"},
+{"id": "map-k1g-guro-1450-u", "route": "K1G", "dir": -1, "station": "구로", "offset": -1450, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 구로 정차점에서 남쪽으로 1450 m"},
+{"id": "map-k1g-geumcheon-150-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -150, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 금천구청에서 남쪽으로 150 m"},
+{"id": "map-k1g-geumcheon-400-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -400, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 금천구청에서 남쪽으로 400 m"},
+{"id": "map-k1g-geumcheon-700-u", "route": "K1G", "dir": -1, "station": "금천구청", "offset": -700, "view": "front", "time": "12:00", "tags": ["map"], "note": "광명셔틀 상행, 금천구청에서 남쪽으로 700 m"},
+{"id": "map-k1g-guro-fork-air", "route": "K1G", "dir": 1, "station": "구로", "offset": 600, "view": "free", "world": [-8492.3, 120, 7471.4, -8790.2, 24, 7581.4], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 갈림에서 광명셔틀과 경부선"},
+{"id": "map-k1g-guro-merge-air", "route": "K1G", "dir": 1, "station": "구로", "offset": 1300, "view": "free", "world": [-8525.3, 75, 8216.9, -8657.9, 24, 8366.5], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 갈림에서 광명셔틀과 경부선"},
+{"id": "map-k1s-guro-fork-air", "route": "K1S", "dir": 1, "station": "구로", "offset": 600, "view": "free", "world": [-8492.3, 120, 7471.4, -8790.2, 24, 7581.4], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 갈림에서 광명셔틀과 경부선"},
+{"id": "map-k1s-guro-merge-air", "route": "K1S", "dir": 1, "station": "구로", "offset": 1300, "view": "free", "world": [-8525.3, 75, 8216.9, -8657.9, 24, 8366.5], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 갈림에서 광명셔틀과 경부선"}
 ]
 }

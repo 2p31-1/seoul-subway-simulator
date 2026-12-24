@@ -306,7 +306,7 @@ fn seen_faces(c: &Arc<Course>, s: &Platform) -> Vec<[Point; 2]> {
     let [Some(a), Some(z)] = ends else { return faces(c, s) };
     a.into_iter().zip(z).map(|(a, z)| [a, z]).collect()
 }
-/// 모형이 짓는 역에서 상대의 승강장이 더 길 때, 두 끝의 바로 옆에 있는 면까지의 거리. 영등포 5번처럼
+/// 상대의 승강장과 길이가 다를 때, 두 끝의 바로 옆에 있는 면까지의 거리. 영등포 5번처럼
 /// 휘는 승강장은 두 끝을 이은 줄과 견줄 수 없다.
 fn beside_longer(c: &Arc<Course>, s: &Platform, half: f64, ends: [Point; 2]) -> Option<f64> {
     let stand = lane_station::on_map(c, s);
@@ -316,10 +316,10 @@ fn beside_longer(c: &Arc<Course>, s: &Platform, half: f64, ends: [Point; 2]) -> 
     }
     let [a, z] = ends.map(|[x, z]| {
         let d = foot(home, x, z, st.d).0;
-        let edges = model_edges(home, st, d)?.into_iter();
-        Some(edges.map(|e| home.place(d, e * home.layout_sign(d), 0.)).map(|p| (p.x - x).hypot(p.z - z)).collect::<Vec<f64>>())
+        let edges = model_edges(home, st, d).unwrap_or_else(|| if stand.is_some() { edges(home, st) } else { edges(c, s) }).into_iter();
+        edges.map(|e| home.place(d, e * home.layout_sign(d), 0.)).map(|p| (p.x - x).hypot(p.z - z)).collect::<Vec<f64>>()
     });
-    Some(a?.into_iter().zip(z?).map(|(a, z)| a.max(z)).fold(f64::INFINITY, f64::min))
+    Some(a.into_iter().zip(z).map(|(a, z)| a.max(z)).fold(f64::INFINITY, f64::min))
 }
 /// 다른 노선의 열차가 서는, 건너편에 따로 그린 승강장의 면.
 fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
@@ -338,6 +338,15 @@ fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
 /// 역에 있는 모든 승강장의 양 끝. 첫 값은 자기 열차가 서는 면이다. 대피선이 있는 섬은
 /// 대피선 쪽 면도 센다. 거기 서는 다른 열차가 있기 때문이다.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
+    let end = |x: f64, side: f64| {
+        let d = platform_end(c, s, side);
+        let p = c.place(d, x * c.layout_sign(d), 0.);
+        [p.x, p.z]
+    };
+    edges(c, s).into_iter().map(|x| [end(x, -1.), end(x, 1.)]).collect()
+}
+/// 그 면들의 좌우 거리.
+fn edges(c: &Course, s: &Platform) -> Vec<f64> {
     let mut edges = vec![s.side * s.edge];
     if lone_road(s).is_some() {
         // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
@@ -363,12 +372,7 @@ fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
             _ => {}
         }
     }
-    let end = |x: f64, side: f64| {
-        let d = platform_end(c, s, side);
-        let p = c.place(d, x * c.layout_sign(d), 0.);
-        [p.x, p.z]
-    };
-    edges.into_iter().map(|x| [end(x, -1.), end(x, 1.)]).collect()
+    edges
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
