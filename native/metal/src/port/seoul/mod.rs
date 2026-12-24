@@ -20,6 +20,7 @@ pub mod gyeongin_profile;
 pub mod intercity_schedule;
 pub mod ko;
 pub mod lanes;
+pub mod map;
 pub mod line1_boards;
 pub mod line1_lineside;
 pub mod line1_profile;
@@ -40,6 +41,7 @@ pub mod stock;
 pub mod terminal;
 pub mod track_spacing;
 pub mod transfer_music;
+pub mod trunk;
 pub mod turnouts;
 pub mod yongsan_profile;
 #[cfg(test)]
