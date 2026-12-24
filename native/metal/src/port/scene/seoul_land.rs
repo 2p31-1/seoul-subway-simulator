@@ -50,6 +50,7 @@ use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
 use super::byeongjeom_dive::{crossed, trench};
+use super::sunk_beside::in_ramp;
 use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -1342,7 +1343,7 @@ impl Land for SeoulLand {
             || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
-        !gwangmyeong_yard::open(x, z, width) && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
+        !gwangmyeong_yard::open(x, z, width) && !in_ramp(&self.course, x, z, 0.3 * width) && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
         rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)
