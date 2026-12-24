@@ -16,7 +16,7 @@ const STOP: f64 = 8.;
 /// 도로와 만나는 것만 적었다. 자리는 절대 좌표라 어느 노선, 어느 방향에서도 같다.
 /// 차단기 모형은 아직 없다. 포장은 보통 도로로 그린다.
 const LEVEL: &[(&str, &[[f64; 2]])] = &[
-    ("월롱 통일로", &[[-16681., -24668.], [-16682.2, -24654.7]]),
+    ("월롱 통일로", &[[-16681., -24668.], [-16682.2, -24654.7], [-16685., -24702.], [-16681.7, -24628.5]]),
     ("백마 고풍로43번길", &[[-16353., -10526.]]),
     ("문산 통일로 북행", &[[-16724.3, -32974.]]),
     ("문산 통일로 남행", &[[-16719.8, -32995.]]),
@@ -103,9 +103,11 @@ pub fn rail_crossing(c: &Course, r: &Road) -> Option<RailCrossing> {
     barrier.or_else(|| {
         levels(c).0.iter().enumerate().find_map(|(i, l)| {
             let (y, at, aside, along) = meet(l.d);
-            // 비스듬할수록 멀리 선다. 가장 바깥 차로의 차도 선로 중심에서 3.2 m 떨어진다.
-            let across = js::max(0.2, js::sqrt(1. - along * along));
-            let stop = js::min(38., (gap_at(c, l.d).abs() * 0.5 + 3.2 + r.width * 0.5 * along) / across);
+            // 비스듬할수록 멀리 선다. 가장 바깥 차로의 차도 선로 중심에서 4.5 m 떨어진다. 길이
+            // 건널목에서 꺾이고 `l.d`가 한가운데서 몇 m 어긋나므로 2 m를 더 둔다. 월롱 통일로에서는
+            // 38 m로도 맨 앞 차가 열차 자리에 섰다.
+            let across = js::max(0.25, js::sqrt(1. - along * along));
+            let stop = js::min(52., (gap_at(c, l.d).abs() * 0.5 + 6.5 + r.width * 0.5 * along) / across);
             let close = aside < 6. && at > -stop && at < length + stop;
             close.then_some(RailCrossing { site: sites.0.len() + i, at, stop, level: [y + HEAD; 2] })
         })
@@ -119,9 +121,16 @@ pub fn at_crossing(c: &Course, r: &Road) -> bool {
         ends.iter().any(|[x, z]| js::hypot(&[x - f.x, z - f.z]) < 30.)
     })
 }
+/// 이 자리의 차가 건널목 위에 있는가. 차는 열차가 오기 전에 비킨다.
+pub fn on_crossing(c: &Course, x: f64, z: f64) -> bool {
+    let near = |d: f64, r: f64| js::hypot(&[c.frame(d).x - x, c.frame(d).z - z]) < r;
+    gyeongwon_crossings(c).0.iter().any(|p| near(p.d, 12.)) || levels(c).0.iter().any(|l| near(l.d, if l.nodes.len() > 1 { 45. } else { 15. }))
+}
 /// 이 토막에 있는 정지선. `lanes`는 이 토막의 차로이다.
 pub fn stop_for_trains(lanes: &mut [TrafficLane], crossing: &RailCrossing) {
     for lane in lanes {
+        let centre = (lane.offset + crossing.at) * lane.sign;
+        lane.track = Some([centre - crossing.stop, centre + crossing.stop]);
         let at = crossing.at - lane.sign * crossing.stop;
         if (0. ..lane.length).contains(&at) {
             lane.stop = Some(lane.offset + at);

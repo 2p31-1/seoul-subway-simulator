@@ -60,6 +60,9 @@ pub struct TrafficLane {
     /// The level crossing behind the stop line, which stands for no signal,
     /// and the way to its far side.
     pub rail: Option<(usize, f64)>,
+    /// From one stop line of a level crossing to the other, as signed
+    /// chainage in the direction of travel. Also set on lanes between them.
+    pub track: Option<[f64; 2]>,
 }
 
 /// The map is east (+X), south (+Z). Turn clockwise to get the driver's
@@ -106,6 +109,7 @@ pub fn lanes(span: &RoadSpan) -> Vec<TrafficLane> {
                 crossing: None,
                 stop: None,
                 rail: None,
+                track: None,
             }
         })
     };

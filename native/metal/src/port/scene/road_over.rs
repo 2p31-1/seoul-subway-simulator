@@ -9,6 +9,7 @@ use super::oksu_bank::oksu_rail_level;
 use super::road_network::Road;
 use super::seoul_land::LandData;
 use super::sidetrack_support::SidetrackLevels;
+use super::way::proportions;
 use crate::course::Course;
 use crate::js;
 use crate::lines::mix;
@@ -17,12 +18,21 @@ use std::sync::Arc;
 /// 측선의 노반에서 그 위 도로면까지. 레일은 노반에서 0.59 m, 조가선은 5.98 m 위에 있다.
 /// 바닥판 두께 0.7 m와 그 밑의 틈 0.3 m를 더한다. 실제 다리 높이를 잰 값은 아니다.
 pub const OVER: f64 = 7.;
-/// 열차 자리의 꼭대기(레일에서 약 6.4 m 위)에서 그 밑 도로면까지. 레일에서 4.1 m 아래라 높이
-/// 3.1 m인 버스의 지붕이 도상(레일 밑 0.6 m)에서 0.4 m 떨어진다. 예전에는 2.7 m 아래여서 버스가
-/// 노반을 밑에서 뚫었다. 실제 통과 높이를 잰 값은 아니다.
-pub const UNDER: f64 = 10.5;
+/// 열차 자리의 꼭대기에서 그 밑 도로면까지. 레일에서 5 m 아래라 높이 3.1 m인 버스의 지붕이
+/// 철교 바닥판(레일 밑 1.56 m)에서 0.34 m 떨어진다. 예전에는 2.7 m 아래여서 버스가 노반을
+/// 밑에서 뚫었다. 꼭대기의 높이는 노선마다 다르다(`Clearance::new`). 실제 통과 높이를 잰
+/// 값은 아니다.
+pub fn under(c: &Course) -> f64 {
+    proportions(c).roof + 0.83 + 5.
+}
 /// 선로 중심에서 교각까지 비워 둘 거리.
 const ROOM: f64 = 2.6;
+
+/// 지도의 철교 밑을 지나는 도로의 가운데. 그 철교는 다른 노선에서는 측선으로 그려진다.
+/// 한강철교 북단의 강변북로.
+const BELOW: &[[f64; 2]] = &[[-1900.5, 4703.8], [-1918., 4687.7]];
+/// 측선의 노반에서 그 밑 도로면까지. `under`와 같은 틈이다.
+const DOWN: f64 = 4.41;
 
 /// 건널목에서 노반부터 도로면까지. 레일 머리보다 1 cm 높다.
 pub const FLUSH: f64 = 0.605;
@@ -56,6 +66,23 @@ impl SideTracks {
                 js::abs(dx * cs + dz * sn) < w * 0.5 + ROOM && js::abs(dz * cs - dx * sn) < l * 0.5 + ROOM
             })
         })
+    }
+    /// 측선의 철교 밑을 지나는 도로가 넘지 못할 높이.
+    pub fn cap(&self, r: &Road) -> Option<f64> {
+        let (x, z) = ((r.x + r.u) / 2., (r.z + r.v) / 2.);
+        if r.bridge || !BELOW.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 3.) {
+            return None;
+        }
+        let bed = self.below(x, z, r.width, r.length(), -js::atan2(r.u - r.x, r.v - r.z));
+        (bed != f64::NEG_INFINITY).then_some(bed - DOWN)
+    }
+    /// 비탈길이 측선 위를 낮게 지나면 올릴 높이. 같은 높이로 건너는 길은 아니다.
+    pub fn lift(&self, r: &Road, y: f64) -> Option<f64> {
+        if r.bridge || self.cap(r).is_some() {
+            return None;
+        }
+        let bed = self.below((r.x + r.u) / 2., (r.z + r.v) / 2., r.width, r.length(), -js::atan2(r.u - r.x, r.v - r.z));
+        (y > bed + 1.5 && y < bed + OVER - 0.1 && bed != f64::NEG_INFINITY).then_some(bed + OVER)
     }
     /// 땅의 도로가 같은 높이에서 가로지르는 측선의 노반. 없으면 -∞.
     pub fn crossed(&self, r: &Road) -> f64 {

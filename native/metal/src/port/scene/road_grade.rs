@@ -6,7 +6,7 @@ use super::han_crossings::{dongho_approach, hallim_level, han_deck_floor};
 use super::magok::banghwa_deck;
 use super::oksu_bank::oksu_road_level;
 pub use super::road_network::*;
-use super::road_over::{FLUSH, OVER, SideTracks, UNDER};
+use super::road_over::{FLUSH, OVER, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
@@ -263,7 +263,7 @@ impl RoadGrade {
             } else if !gw && !teal_span(r) && roof >= js::max(a, b) + headroom {
                 // A road under a viaduct must not be promoted onto the tracks.
                 for p in &mut ends {
-                    p.cap = js::min(p.cap, roof - UNDER);
+                    p.cap = js::min(p.cap, roof - under(c));
                 }
             } else if bridge || js::min(a, b) >= roof || js::min(a, b) >= roof - 4. && self.crosses(r) {
                 let floor = roof
@@ -283,7 +283,7 @@ impl RoadGrade {
             } else if !at_crossing(c, r) && self.crosses(r) {
                 // A street that meets the line below its rails goes under it.
                 for p in &mut ends {
-                    p.cap = js::min(p.cap, roof - UNDER);
+                    p.cap = js::min(p.cap, roof - under(c));
                 }
             }
         }
@@ -294,7 +294,7 @@ impl RoadGrade {
             // Clear of the line of the player as well: below its viaduct, or
             // above both when little is missing.
             let level = match bed + OVER {
-                y if roof == f64::NEG_INFINITY || y <= roof - UNDER || y >= roof + 0.86 => y,
+                y if roof == f64::NEG_INFINITY || y <= roof - under(c) || y >= roof + 0.86 => y,
                 y if y >= roof - 3. && ends[0].cap == f64::INFINITY => roof + 0.86,
                 _ => f64::NEG_INFINITY,
             };
@@ -305,18 +305,14 @@ impl RoadGrade {
                 }
             }
         }
-        // The ramp of a bridge can lie over the outer tracks too.
-        if !bridge && roof == f64::NEG_INFINITY && js::max(r.lift[0], r.lift[1]) > 0. && ends.iter().all(|p| p.fixed.is_none()) {
-            let bed = self.tracks.below((x + u) / 2., (z + v) / 2., w, length, -js::atan2(u - x, v - z));
-            if bed != f64::NEG_INFINITY && (a + b) / 2. > bed + 1.5 {
-                for p in &mut ends {
-                    p.floor = js::max(p.floor, bed + OVER);
-                    p.over = true;
-                }
+        let below = self.tracks.cap(r);
+        if let Some(cap) = below {
+            for p in &mut ends {
+                p.cap = js::min(p.cap, cap);
             }
         }
         // A street on the ground meets a side track at a level crossing.
-        if !bridge && roof == f64::NEG_INFINITY && ends.iter().all(|p| p.fixed.is_none()) {
+        if below.is_none() && !bridge && roof == f64::NEG_INFINITY && ends.iter().all(|p| p.fixed.is_none()) {
             let bed = self.tracks.crossed(r);
             if bed != f64::NEG_INFINITY {
                 for p in &mut ends {
@@ -384,11 +380,35 @@ impl RoadGrade {
     }
     fn solve(&mut self) {
         let ids = self.nearby();
-        let edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
+        let mut edges: Vec<Edge> = ids.par_iter().map(|id| self.edge(&self.roads[*id])).collect();
+        self.settle(&ids, &edges);
+        // Ramps show only now where they lie low over a side track.
+        let lifts: Vec<Option<f64>> = ids
+            .par_iter()
+            .zip(&edges)
+            .map(|(id, edge)| {
+                let g = self.solved[id];
+                let free = edge.initial.roof == f64::NEG_INFINITY && edge.ends.iter().all(|p| p.fixed.is_none());
+                free.then(|| self.tracks.lift(&self.roads[*id], (g.a + g.b) / 2.)).flatten()
+            })
+            .collect();
+        if lifts.iter().all(Option::is_none) {
+            return;
+        }
+        for (edge, lift) in edges.iter_mut().zip(lifts) {
+            if let Some(y) = lift {
+                for p in &mut edge.ends {
+                    (p.floor, p.over) = (js::max(p.floor, y), true);
+                }
+            }
+        }
+        self.settle(&ids, &edges);
+    }
+    fn settle(&mut self, ids: &[RoadId], edges: &[Edge]) {
         let mut names: HashMap<Node, u32> = HashMap::with_capacity(ids.len() * 2);
         let mut points: Vec<Point> = vec![];
         let mut ends: Vec<[u32; 2]> = Vec::with_capacity(ids.len());
-        for (id, edge) in ids.iter().zip(&edges) {
+        for (id, edge) in ids.iter().zip(edges) {
             let r = &self.roads[*id];
             ends.push([0, 1].map(|i| {
                 let at = if i == 0 { node(r.x, r.z) } else { node(r.u, r.v) };
@@ -419,7 +439,7 @@ impl RoadGrade {
             }
         }
         // Neighbours of a point in the order of the roads.
-        let links = Links::new(points.len(), &ends, &edges);
+        let links = Links::new(points.len(), &ends, edges);
         // Solve the two grade envelopes across the connected roads. Carry
         // ceilings down from underpasses first, then extend each climb from
         // the high end so it can never displace that ceiling further away.
@@ -478,13 +498,13 @@ impl RoadGrade {
                 }
             })
             .collect();
-        for ((id, edge), [first, last]) in ids.iter().zip(&edges).zip(ends) {
+        for ((id, edge), [first, last]) in ids.iter().zip(edges).zip(ends) {
             self.solved.insert(*id, Grade { a: eased[first as usize], b: eased[last as usize], ..edge.initial });
         }
         self.heights = names.into_iter().map(|(at, i)| (at, eased[i as usize])).collect();
         // Every block a solved road can reach.
         let mut blocks = HashSet::new();
-        for id in &ids {
+        for id in ids {
             let (i, j) = self.roads[*id].cell();
             for x in [i as f64 * 250. - 96., i as f64 * 250. + 346.] {
                 for z in [j as f64 * 250. - 96., j as f64 * 250. + 346.] {

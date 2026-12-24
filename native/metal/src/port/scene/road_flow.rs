@@ -218,6 +218,14 @@ fn routes(lanes: &[Lane]) -> Vec<Path> {
             }
         }
     }
+    // Where the road changes its lanes on a level crossing, a new lane has no
+    // stop line behind it. Let its cars set out from the far side.
+    for path in &mut paths {
+        let zones = path.links.iter().filter_map(|link| link.lane.track);
+        let far = zones.filter(|[a, b]| path.start > a + 0.01 && path.start < *b).map(|z| z[1] + 6.).fold(path.start, js::max);
+        path.start = far;
+    }
+    paths.retain(|path| path.start < path.end);
     // A route may begin inside a junction if the upstream map has a
     // different lane count. Keep its source idle while the gate is shut.
     for path in &mut paths {
