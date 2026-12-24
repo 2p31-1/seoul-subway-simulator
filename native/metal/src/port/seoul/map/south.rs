@@ -99,13 +99,20 @@ impl Loops {
         let (u2, u3) = (u * u, u * u * u);
         js::max(0., a * (2. * u3 - 3. * u2 + 1.) + p * (u3 - 2. * u2 + u) + b * (3. * u2 - 2. * u3) + q * (u3 - u2))
     }
+    /// 승강장 옆(가운데에서 `half`까지)에서 대피선까지의 거리. 역 모형은 두 섬의 너비가 같으므로
+    /// 두 쪽의 평균이다.
+    fn hall(&self, half: f64) -> f64 {
+        let near = js::through(-half, half, 10.).flat_map(|t| [self.read(t, 0), self.read(t, 1)]);
+        let (sum, n) = near.fold((0., 0.), |(s, n), x| (s + x, n + 1.));
+        sum / n
+    }
     /// `side` 쪽(하행 쪽이 +)에서 두 대피선이 모두 본선에 닿은 자리까지.
     fn end(&self, side: f64) -> f64 {
         if side < 0. { -self.from } else { self.to() }
     }
 }
-/// 섬식 승강장 바깥의 대피선이 자기 쪽 본선에서 떨어진 거리. 승강장 옆은 역 모형의 너비를
-/// 지키고, 승강장 끝에서 60 m에 걸쳐 OSM에서 잰 값으로 옮겨 간다. `up`은 상행 쪽인가.
+/// 섬식 승강장 바깥의 대피선이 자기 쪽 본선에서 떨어진 거리. 승강장 옆은 섬의 너비대로
+/// 곧고, 승강장 끝에서 60 m에 걸쳐 OSM에서 잰 값으로 옮겨 간다. `up`은 상행 쪽인가.
 fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
     if s.siding.as_deref() != Some("inner") {
         return None;
@@ -312,9 +319,12 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if s.stop.code == "A07" && d != s.d {
         return siding_at(c, s.d) * curve(&GEOMAM_MAIN, (d - s.d) * c.dir) / 12.2;
     }
-    if d != s.d
-        && let Some(x) = loop_width(c, s, d, c.dir < 0.)
-    {
+    // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
+    if d == s.d {
+        let loops = LOOPS.get(s.stop.code.as_str()).filter(|_| s.outside && s.siding.as_deref() == Some("inner"));
+        return loops.map_or(own, |loops| -loops.hall(s.half));
+    }
+    if let Some(x) = loop_width(c, s, d, c.dir < 0.) {
         return -x;
     }
     own
