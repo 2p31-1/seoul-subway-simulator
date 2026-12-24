@@ -135,7 +135,7 @@ fn open_doors_of_the_train_and_the_platform_leave_a_way() {
     let kit = Surfaces::open();
     kit.set("Seoul foliage", Material::standard());
     let (mut places, mut wrong) = (0, vec![]);
-    for key in ["Kg", "Kk", "Kl", "Km"] {
+    for key in ["Kg", "Kj", "Kk", "Kl", "Km"] {
         let line = net.iter().find(|l| l.code == key).unwrap();
         for (dir, from) in [(1., 0), (-1., line.stops.len() - 1)] {
             let (plan, tracks) = departure(&db, key, from, dir, None, None);
