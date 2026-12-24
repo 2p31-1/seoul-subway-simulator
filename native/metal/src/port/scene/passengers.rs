@@ -7,13 +7,22 @@ mod cast;
 mod commuter;
 mod figure;
 mod gait;
+mod hand;
 mod look;
 mod portrait;
 mod rig;
+#[allow(dead_code)]
+#[path = "props/people/portrait.rs"]
+mod shapes;
+#[allow(dead_code)]
+#[path = "props/people/cc0.rs"]
+mod tailored;
 mod trip;
 mod wardrobe;
 pub use act::{seated, standing, step, strolling};
 pub use cast::Cast;
+#[cfg(test)]
+pub use commuter::commuter;
 pub use gait::{Marks, Spot, walk};
 pub use look::{Habit, Look, look};
 
@@ -69,6 +78,24 @@ fn senior(r: &Rider) -> bool {
     r.id >= 8
 }
 
+/// Some who sit side by side know each other.
+fn in_talk(seated: &[SeatedRider]) -> HashMap<u32, f64> {
+    let mut out = HashMap::new();
+    let mut list: Vec<&SeatedRider> = seated.iter().collect();
+    list.sort_by(|a, b| a.side.total_cmp(&b.side).then(a.z.total_cmp(&b.z)));
+    let mut rest = &list[..];
+    while let [a, b, ..] = rest {
+        let close = a.side == b.side && b.z - a.z < 0.6 && senior(&a.rider) == senior(&b.rider);
+        let talk = close && look::Dice::new(a.rider.who as u64 ^ 0x7a1c).next() < 0.13;
+        if talk {
+            out.insert(a.rider.who, a.side);
+            out.insert(b.rider.who, -b.side);
+        }
+        rest = &rest[if talk { 2 } else { 1 }..];
+    }
+    out
+}
+
 /// What decides who sits where.
 #[derive(Clone, Copy, PartialEq)]
 struct Seating {
@@ -94,6 +121,8 @@ pub struct Passengers {
     trips: HashMap<u32, (Trip, bool)>,
     boarding: Boarding,
     seats: Option<(Seating, Vec<SeatedRider>)>,
+    /// Those who talk with the one beside them, and on which side that is.
+    talking: HashMap<u32, f64>,
     /// Riders on their way off at the terminal, by car in order of visit.
     unloading: Vec<(usize, Vec<Alighting>)>,
     seat_load: Option<f64>,
@@ -109,6 +138,7 @@ impl Default for Passengers {
             trips: HashMap::new(),
             boarding: Boarding::default(),
             seats: None,
+            talking: HashMap::new(),
             unloading: Vec::new(),
             seat_load: None,
             load_time: 0.,
@@ -223,7 +253,9 @@ impl Passengers {
         let rear = car > 0 && car == t.cars.len() - 1;
         let seating = Seating { car, density: round(density * 1000.) };
         if self.seats.as_ref().is_none_or(|s| s.0 != seating) {
-            self.seats = Some((seating, seat_riders(t, s, car, rear, density)));
+            let seated = seat_riders(t, s, car, rear, density);
+            self.talking = in_talk(&seated);
+            self.seats = Some((seating, seated));
         }
         let seated = &self.seats.as_ref().unwrap().1;
         // How much the floor shakes under those standing.
@@ -240,7 +272,11 @@ impl Passengers {
         let bench = |side: f64| side * (t.width / 2. - BENCH);
         let mut sit = |l: &Look, r: &SeatedRider| {
             let lap = l.bag.is_some();
-            carry(l, &act::seated(l, now, lap), [bench(r.side), t.floor, r.z], -r.side * PI / 2., 0.62, lap);
+            let pose = match self.talking.get(&r.rider.who) {
+                Some(to) => act::chatting(&Look { habit: Habit::Idle, ..l.clone() }, now, lap, *to),
+                None => act::seated(l, now, lap),
+            };
+            carry(l, &pose, [bench(r.side), t.floor, r.z], -r.side * PI / 2., 0.62, lap);
         };
         let sign = c.door_side(st);
         let access = platform_exits(c, st);
@@ -296,6 +332,18 @@ impl Passengers {
                     let d = chainage(coach, dz);
                     let x = sign * platform_lane(&access, st.edge, r.rider.id);
                     let lasts = q.at_door - q.start - q.rise + x.abs() / q.pace;
+                    // From here on one of the walkers, who are drawn below.
+                    if age - q.rise >= lasts {
+                        q.done = true;
+                        self.boarding.walkers.push(Walker {
+                            station: st.index,
+                            offset: marker - st.d,
+                            door: coach * t.doors.len() + q.door,
+                            rider: r.rider,
+                            start: now - (age - q.rise - lasts),
+                        });
+                        continue;
+                    }
                     let trip = street.trip(r.rider.who, || {
                         let aisle = r.side * 0.2;
                         let near = dz - (dz - r.z).clamp(-0.4, 0.4);
@@ -319,16 +367,6 @@ impl Passengers {
                     let all = trip.beats();
                     let w = trip.walk(&l.build, beats, &access, &ground);
                     street.stroll(&l, &w, beats, all, 0.48);
-                    if age - q.rise >= lasts {
-                        q.done = true;
-                        self.boarding.walkers.push(Walker {
-                            station: st.index,
-                            offset: marker - st.d,
-                            door: coach * t.doors.len() + q.door,
-                            rider: r.rider,
-                            start: now - (age - q.rise - lasts),
-                        });
-                    }
                 }
             }
         }

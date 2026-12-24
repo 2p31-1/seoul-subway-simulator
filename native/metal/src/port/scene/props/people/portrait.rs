@@ -189,6 +189,16 @@ pub fn haircut(face_slot: usize) -> Option<Geometry> {
     Skin::decode(source, HAIR).map(Skin::build)
 }
 
+/// Both hands of a shape with their wrists, without any clothes.
+pub fn hands(shape: usize) -> Option<Geometry> {
+    let source: &[u8] = match shape {
+        0 => include_bytes!("portraits/hands-a01.bin"),
+        1 => include_bytes!("portraits/hands-a07.bin"),
+        _ => return None,
+    };
+    Skin::decode(source, HANDS).map(Skin::build)
+}
+
 /// Supply either of two palm shapes. An unsupported clothing layout, mixed skin
 /// triangles or a bad asset keeps the complete original shirt and both hands.
 pub fn with_hands(top: Geometry, cuff: Cuff, shape: usize) -> Geometry {

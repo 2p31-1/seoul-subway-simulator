@@ -1,10 +1,10 @@
 //! Hands people to the renderer: one instanced draw for each piece and
 //! distance, with a row of bones and colours for everyone who wears it.
-use super::act;
 use super::look::Look;
 use super::portrait::{self, Coat, LAYERS};
 use super::rig::{self, BONES, ROW, Skeleton, Stance, V3};
-use super::wardrobe::{BACKPACKS, LODS, PADDED, PIECES, Piece};
+use super::hand::Fingers;
+use super::wardrobe::{BACKPACKS, BARE, FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
@@ -110,12 +110,19 @@ impl Cast {
             let replaced = portrait.is_some() && matches!(p, Piece::Face(_) | Piece::Hair(_));
             // Nobody sees the glasses of people far away.
             if !replaced && (lod < 2 || !matches!(p, Piece::Glasses(_))) {
-                put(*p, &row);
+                put(if let (Piece::Glasses(i), true) = (*p, portrait.is_some()) { Piece::Glasses(FITTED + i) } else { *p }, &row);
             }
         }
-        if act::on_phone(l) && lod < 2 {
-            put(Piece::Phone(0), &row);
+        if s.fingers != Fingers::Pockets {
+            put(hands(l.woman, s.fingers), &row);
         }
+        let phone = matches!(s.fingers, Fingers::Watching | Fingers::Typing);
+        if phone && lod < 2 {
+            put(Piece::Phone(usize::from(l.phase % 0.1 < 0.035)), &row);
+        }
+        // Flat on the thighs, out of the way of the phone, rather than
+        // standing there in both arms.
+        let lies = phone && l.bag.is_some_and(is_pack);
         match l.bag {
             Some(bag) if lap => {
                 let bag = bag % PADDED;
@@ -126,7 +133,7 @@ impl Cast {
                 let to = [0., hips[1] + 0.085 * l.build.height, 0.215 * l.build.height];
                 let turn = rig::Turn::x(tilt).after(&rig::Turn::y(if bag < BACKPACKS { std::f64::consts::PI } else { 0. }));
                 // Flat on the thighs a soft bag settles a little.
-                let (from, to, turn, soft) = if act::lies(l) {
+                let (from, to, turn, soft) = if lies {
                     let to = [0., hips[1] + 0.090 * l.build.height, 0.085 * l.build.height];
                     ([0., 0.985, -0.128], to, rig::Turn::x(std::f64::consts::FRAC_PI_2), [1.04, 0.92, 0.80])
                 } else {
@@ -135,6 +142,7 @@ impl Cast {
                 let turn = rig::Turn(turn.0.map(|r| std::array::from_fn(|k| r[k] * soft[k])));
                 let o = rig::sub(to, turn.apply(from));
                 let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [turn.0[i][0] as f32, turn.0[i][1] as f32, turn.0[i][2] as f32, o[i] as f32])).collect();
+                let bag = if lies { BARE + bag } else { bag };
                 put(Piece::Bag(bag), &[&rigid[..], &row[BONES * 3..]].concat());
             }
             Some(bag) => put(Piece::Bag(bag), &row),
@@ -160,7 +168,11 @@ impl Cast {
                 }
                 let room = n.next_power_of_two().max(8);
                 let (mesh, coats) = match i.checked_sub(PIECES * LODS) {
-                    None => (Some(Piece::all().nth(i / LODS).unwrap().mesh(i % LODS)), vec![Coat { material: RIDERS, shadow: Some(SHADOW) }]),
+                    None => {
+                        let (piece, lod) = (Piece::all().nth(i / LODS).unwrap(), i % LODS);
+                        let material = if lod == 0 && matches!(piece, Piece::Hands(_)) { portrait::BARE_SKIN } else { RIDERS };
+                        (Some(piece.mesh(lod)), vec![Coat { material, shadow: Some(SHADOW) }])
+                    }
                     Some(k) => {
                         let (head, layer) = (k / LAYERS.len(), LAYERS[k % LAYERS.len()]);
                         (portrait::mesh(head, layer), layer.coats(head))

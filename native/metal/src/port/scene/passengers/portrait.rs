@@ -44,6 +44,20 @@ pub struct Coat {
     pub shadow: Option<Mat>,
 }
 
+/// Bare skin without a picture, for the hands.
+pub(super) const BARE_SKIN: Mat = mat("riders-skin");
+/// Works out what the shader of the skin reads at each vertex of a hand.
+pub(super) fn skin_of(mut g: Geometry) -> Geometry {
+    let around = Around::new([&g]);
+    let open = g.vertices.par_iter().map(|v| {
+        let (p, n) = (point(v.position), unit(point(v.normal)));
+        [around.open(add(p, scale(n, 3e-4)), n, 0.022) as f32, 0., 0.10, 0.]
+    });
+    let marks = open.collect::<Vec<_>>().into_flattened();
+    g.extra.push(Extra::f32("riderMark", 4, marks));
+    g
+}
+
 pub fn heads() -> &'static [Head] {
     static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
         let mut heads: Vec<Head> = vec![];
@@ -70,6 +84,9 @@ impl Layer {
 }
 
 pub fn set_material(kit: &Surfaces) {
+    let plain = vec![("mean", Param::Numbers(vec![1.; 3]))];
+    kit.set("riders-skin", Material { vertex_colors: true, ..Material::standard() }.with_program(Program("rider-skin"), plain));
+    kit.edit(BARE_SKIN, false, |m| m.side = Side::Front);
     for (i, head) in heads().iter().enumerate() {
         for s in &head.sheets {
             let picture = Arc::new(Texture { srgb: true, anisotropy: 8., ..Texture::file(&s.picture) });
@@ -91,7 +108,13 @@ pub fn set_material(kit: &Surfaces) {
                 }
                 Layer::Eyes => set("", Side::Front, base.with_program(Program("rider-eye"), vec![])),
                 Layer::Lashes | Layer::Brows | Layer::Hair => {
-                    let soft = Material { transparent: true, depth_write: false, alpha_test: 0.02, ..base.clone() };
+                    // Bare lashes are thinner than the painted ones of the pictures.
+                    let opacity = match s.layer {
+                        Layer::Lashes => 0.55,
+                        Layer::Brows => 0.80,
+                        _ => 1.,
+                    };
+                    let soft = Material { opacity, transparent: true, depth_write: false, alpha_test: 0.02, ..base.clone() };
                     let hair = |m: Material| m.with_program(Program("rider-hair"), mean.clone());
                     if s.layer != Layer::Hair {
                         set("", Side::Double, hair(soft));
@@ -194,11 +217,28 @@ impl Head {
     fn tuck(&mut self) {
         for v in self.sheets.iter_mut().filter(|s| s.layer == Layer::Skin).flat_map(|s| &mut s.mesh.vertices) {
             let [x, y, z] = point(v.position);
-            let (dx, dz) = (x / 0.058, (z + 0.010) / 0.060);
+            let (dx, dz) = (x / 0.054, (z + 0.010) / 0.056);
             let out = (dx * dx + dz * dz).sqrt();
-            // All of it below the collar, nothing above the throat.
-            let k = 1. + (1. / out.max(1.) - 1.) * rig::ease((1.462 - y) / 0.030);
+            // All of it below the collar, nothing above the throat. The nape
+            // of a stooped neck spreads higher up.
+            let high = 1.496 + 0.036 * rig::ease(-(z + 0.010) / 0.045);
+            let k = 1. + (1. / out.max(1.) - 1.) * rig::ease((high - y) / 0.050);
             v.position = [x * k, y, (z + 0.010) * k - 0.010].map(|v| v as f32);
+        }
+    }
+    /// Gives each vertex the least cover of those it shares a face with.
+    fn shrink(g: &Geometry, rows: &mut [[f64; 4]]) {
+        let key = |i: u32| g.vertices[i as usize].position.map(f32::to_bits);
+        let mut least: HashMap<[u32; 3], f64> = HashMap::new();
+        for t in g.indices.chunks_exact(3) {
+            let low = t.iter().map(|i| rows[*i as usize][3]).fold(1., f64::min);
+            for i in t {
+                let v = least.entry(key(*i)).or_insert(1.);
+                *v = v.min(low);
+            }
+        }
+        for (i, row) in rows.iter_mut().enumerate() {
+            row[3] = least.get(&key(i as u32)).map_or(0., |v| v.min(row[3]));
         }
     }
     /// Which way the hair runs at each vertex: along the height of the
@@ -239,7 +279,7 @@ impl Head {
             .iter()
             .map(|s| {
                 let strands = if s.layer == Layer::Hair || s.layer == Layer::Lashes || s.layer == Layer::Brows { Self::strands(&s.mesh) } else { vec![] };
-                let rows: Vec<[f64; 4]> = s
+                let mut rows: Vec<[f64; 4]> = s
                     .mesh
                     .vertices
                     .par_iter()
@@ -256,8 +296,8 @@ impl Head {
                                 let wet = 1. - rig::ease((wet - 0.0006) / 0.0014);
                                 let head = sub(p, rig::REST[rig::HEAD]);
                                 let ear = rig::ease((head[0].abs() - 0.071) / 0.008) * rig::ease((0.06 - head[2]) / 0.02);
-                                let covered = rig::ease((0.55 - hood) / 0.45);
-                                [open * (0.25 + 0.75 * hood), wet, ear, covered]
+                                let covered = rig::ease((0.24 - hood) / 0.18);
+                                [open * (0.50 + 0.50 * hood), wet, ear, covered]
                             }
                             Layer::Eyes => [skin.open(out, n, 0.012), 1., 0., 0.],
                             Layer::Lashes | Layer::Brows => {
@@ -274,6 +314,13 @@ impl Head {
                         }
                     })
                     .collect();
+                if s.layer == Layer::Skin {
+                    // The colour of the hair must not run out over the skin
+                    // beside it, so only what is well inside keeps it.
+                    for _ in 0..2 {
+                        Self::shrink(&s.mesh, &mut rows);
+                    }
+                }
                 rows.into_iter().flatten().map(|v| v as f32).collect()
             })
             .collect();

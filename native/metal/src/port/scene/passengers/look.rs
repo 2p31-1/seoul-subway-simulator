@@ -20,8 +20,8 @@ const BOTTOM: [u32; 11] =
 const LEATHER: [u32; 5] = [0x1a1817, 0x2a1d17, 0x4a2f20, 0x201f22, 0x5b4030];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
-const SKIN: [u32; 9] = [0xe9cdbb, 0xe0c0ad, 0xf0d9ca, 0xd9b8a4, 0xe9cbb8, 0xd0ac97, 0xf2dfd2, 0xe3c6b4, 0xc6a18b];
-const HAIRS: [u32; 7] = [0x151416, 0x1a1817, 0x201b1a, 0x131315, 0x2e2420, 0x241e1c, 0x3d2f28];
+const SKIN: [u32; 9] = [0xdfbfa9, 0xd9b8a1, 0xe2c5b0, 0xd4b19a, 0xdebda6, 0xcda890, 0xe3c8b4, 0xd9b8a3, 0xc9a28b];
+const HAIRS: [u32; 7] = [0x231f1e, 0x282321, 0x2c2422, 0x211e1e, 0x3a2e28, 0x302623, 0x46362d];
 const GREY: [u32; 4] = [0x8d8b89, 0xb9b7b3, 0x5e5a58, 0x3c3634];
 
 /// What the hands and the mind are on when there is nothing else to do.
@@ -48,7 +48,8 @@ pub enum Fabric {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub build: Build,
-    /// Without the bag and the phone.
+    pub woman: bool,
+    /// Without the bag, the hands and the phone.
     pub pieces: Vec<Piece>,
     /// A head of its own for when it is near: see `portrait`.
     pub portrait: Option<usize>,
@@ -180,7 +181,7 @@ pub fn look(who: u32, senior: bool) -> Look {
         },
     ];
     let speed = if senior { 0.95 } else { 1.28 } * (1. + 0.10 * wide());
-    Look { build, pieces, portrait, bag, hem, cloth, habit, senior, paint, phase: next.next(), speed }
+    Look { build, woman, pieces, portrait, bag, hem, cloth, habit, senior, paint, phase: next.next(), speed }
 }
 
 #[cfg(test)]

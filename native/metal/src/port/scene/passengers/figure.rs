@@ -20,6 +20,8 @@ pub enum Grip {
     Trunk,
     /// Of a side, 0 for the left.
     Arm(usize),
+    /// As far as the wrist, whatever the hand does.
+    Sleeve(usize),
     Leg(usize),
     /// A trouser leg, which leaves the foot free.
     Shank(usize),
@@ -51,6 +53,7 @@ impl Grip {
                 let bones = [arm(s, 0), arm(s, 1), arm(s, 2), arm(s, 3), arm(s, 4)];
                 chain(p, &bones, &[0.055, 0.045, 0.018, 0.014], &mut all);
             }
+            Self::Sleeve(s) => chain(p, &[arm(s, 0), arm(s, 1), arm(s, 2)], &[0.055, 0.045], &mut all),
             Self::Leg(s) => {
                 let bones = [rig::PELVIS, leg(s, 0), leg(s, 1), leg(s, 2), leg(s, 3)];
                 chain(p, &bones, &[0.075, 0.06, 0.03, 0.02], &mut all);
@@ -68,7 +71,8 @@ impl Grip {
                 all[arm(s, 0)] += up * (1. - far);
                 all[arm(s, 1)] += up * far;
                 // The hem rides on the thighs.
-                let low = 0.8 * rig::ease((0.945 - p[1]) / 0.13) * all[rig::PELVIS];
+                // All of a long one does, or it would sink into a lap.
+                let low = (0.8 * rig::ease((0.945 - p[1]) / 0.13) + 0.2 * rig::ease((0.86 - p[1]) / 0.12)) * all[rig::PELVIS];
                 let left = rig::ease(p[0] / 0.16 + 0.5);
                 all[rig::PELVIS] -= low;
                 all[leg(0, 0)] += low * left;
@@ -339,19 +343,20 @@ impl Figure {
     }
     /// The rim of one spectacle lens.
     pub fn rim(&mut self, color: u32) -> Part<'_> {
+        const RIM: usize = 36;
         let start = self.vertices();
-        let (radius, tube) = (0.025, 0.0018);
+        let (radius, tube) = (0.025, 0.0011);
         for j in 0..=4 {
             let v = 0. + j as f64 / 4. * (PI * 2.);
-            for i in 0..=15 {
-                let u = i as f64 / 15. * (PI * 2.);
+            for i in 0..=RIM {
+                let u = i as f64 / RIM as f64 * (PI * 2.);
                 let p = [(radius + tube * cos(v)) * cos(u), (radius + tube * cos(v)) * sin(u), tube * sin(v)];
                 self.vertex(p, unit(sub(p, [radius * cos(u), radius * sin(u), 0.])));
             }
         }
         for j in 1..=4 {
-            for i in 1..=15 {
-                let (a, b) = (16 * j + i - 1, 16 * (j - 1) + i - 1);
+            for i in 1..=RIM {
+                let (a, b) = ((RIM + 1) * j + i - 1, (RIM + 1) * (j - 1) + i - 1);
                 self.triangles(start, [a, b, a + 1, b, b + 1, a + 1]);
             }
         }

@@ -6,6 +6,7 @@
 //! left hand at +X, arms straight down 12 degrees off the body, palms
 //! inwards. `REST` has its joints. Bones have no turn of their own at rest,
 //! so a turn of the identity leaves a piece as it was modelled.
+use super::hand::Fingers;
 use seoul_math::{atan2, cos, sin};
 
 pub type V3 = [f64; 3];
@@ -164,9 +165,16 @@ impl Turn {
         let m = &self.0;
         Self(std::array::from_fn(|i| std::array::from_fn(|j| m[j][i])))
     }
+    /// Between two turns that are not far apart.
+    pub fn toward(&self, other: &Self, t: f64) -> Self {
+        let rows: [V3; 3] = std::array::from_fn(|i| mix(self.0[i], other.0[i], t));
+        let a = unit(rows[0]);
+        let b = unit(sub(rows[1], scale(a, dot(rows[1], a))));
+        Self([a, b, cross(a, b)])
+    }
     /// The turn that takes the directions `a` and `b`, square to each
     /// other, to `c` and `d`.
-    fn onto(a: V3, b: V3, c: V3, d: V3) -> Self {
+    pub fn onto(a: V3, b: V3, c: V3, d: V3) -> Self {
         let from = Self([a, b, cross(a, b)]);
         let to = Self([c, d, cross(c, d)]).transposed();
         to.after(&from)
@@ -245,6 +253,8 @@ pub enum Hold {
     /// The wrist at a place in the space of the person, the elbow towards
     /// `elbow`, and a turn of the hand about the forearm and at the wrist.
     Reach { at: V3, elbow: V3, twist: f64, bend: f64 },
+    /// The wrist at a place with the hand turned just so, as around a phone.
+    Set { at: V3, elbow: V3, turn: Turn },
 }
 /// What to do with the body. Angles are in radians and small ones add up
 /// from the pelvis to the head.
@@ -262,8 +272,7 @@ pub struct Stance {
     /// How far the knees point outwards.
     pub knees: [f64; 2],
     pub hands: [Hold; 2],
-    /// Curl of the fingers.
-    pub curl: [f64; 2],
+    pub fingers: Fingers,
     /// Lift of the shoulders.
     pub shrug: f64,
 }
@@ -323,7 +332,7 @@ impl Skeleton {
             let bone = |k| arm(side, k);
             // The collarbone follows an arm raised past the shoulder.
             let raised = match s.hands[side] {
-                Hold::Reach { at, .. } => ((at[1] - out.at[CHEST][1]) / build.height / 0.5 - 0.35).clamp(0., 1.),
+                Hold::Reach { at, .. } | Hold::Set { at, .. } => ((at[1] - out.at[CHEST][1]) / build.height / 0.5 - 0.35).clamp(0., 1.),
                 Hold::Hang { .. } => 0.,
             };
             set(&mut out, bone(COLLAR), chest.after(&Turn::z(sign * (s.shrug + 0.38 * raised))));
@@ -335,9 +344,9 @@ impl Skeleton {
                     set(&mut out, bone(UPPER), upper);
                     let fore = upper.after(&Turn::x(-bend)).after(&Turn::z(-sign * 0.10 * bend));
                     set(&mut out, bone(FORE), fore);
-                    set(&mut out, bone(HAND), fore.after(&Turn::y(sign * 0.25)));
+                    set(&mut out, bone(HAND), fore.after(&Turn::y(sign * 0.70)));
                 }
-                Hold::Reach { at, elbow, twist, bend } => {
+                Hold::Reach { at, elbow, .. } | Hold::Set { at, elbow, .. } => {
                     let shoulder = out.at[bone(UPPER)];
                     let lengths = [length(build.reach(bone(FORE))), length(build.reach(bone(HAND)))];
                     let [joint, end, hinge] = two_bones(shoulder, at, lengths, elbow);
@@ -345,12 +354,16 @@ impl Skeleton {
                     set(&mut out, bone(UPPER), aim(build.reach(bone(FORE)), rest, sub(joint, shoulder), hinge));
                     let fore = aim(build.reach(bone(HAND)), rest, sub(end, joint), hinge);
                     set(&mut out, bone(FORE), fore);
-                    let turned = fore.after(&Turn::y(sign * twist)).after(&Turn::z(-sign * bend));
+                    let turned = match s.hands[side] {
+                        Hold::Set { turn, .. } => turn,
+                        Hold::Reach { twist, bend, .. } => fore.after(&Turn::y(sign * twist)).after(&Turn::z(-sign * bend)),
+                        Hold::Hang { .. } => unreachable!(),
+                    };
                     set(&mut out, bone(HAND), turned);
                 }
             }
             let hand = out.turn[bone(HAND)];
-            set(&mut out, bone(FINGERS), hand.after(&Turn::z(-sign * s.curl[side])));
+            set(&mut out, bone(FINGERS), hand);
 
             let bone = |k| leg(side, k);
             set(&mut out, bone(THIGH), pelvis);
@@ -401,7 +414,7 @@ mod tests {
             feet: [foot(0), foot(1)],
             knees: [0.; 2],
             hands: [Hold::Hang { swing: 0., out: 0.12, bend: 0. }; 2],
-            curl: [0.; 2],
+            fingers: Fingers::Loose,
             shrug: 0.,
         }
     }
@@ -425,8 +438,8 @@ mod tests {
         let s = Skeleton::new(&Build::PLAIN, &upright(&Build::PLAIN));
         for i in 0..BONES {
             // The leg is a shade bent, for the two bones are never in line.
-            // Hands turn a little further in than at rest.
-            near(s.at[i], REST[i], 0.006);
+            // Hands turn further in than at rest.
+            near(s.at[i], REST[i], if i == arm(0, FINGERS) || i == arm(1, FINGERS) { 0.013 } else { 0.006 });
         }
         let mut rows = vec![];
         s.write(&Build::PLAIN, &mut rows);

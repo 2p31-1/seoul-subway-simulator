@@ -242,8 +242,9 @@ fn rise(build: &Build, w: &Walk) -> f64 {
         let foot = heel(build, foot, foot.pitch + (1. - foot.pitch).max(0.) * behind);
         let (dx, dz) = (foot.at[0] - joint(s), foot.at[2] - ahead);
         let high = foot.at[1] + (reach * reach - dx * dx - dz * dz).max(0.04).sqrt();
-        // A leg behind that would pull the body down leaves the ground.
-        high.max(top - 0.045 * h - (1. - behind) * h)
+        // A leg behind that would pull the body down leaves the ground, and
+        // one ahead that finds no ground in reach waits for the body.
+        high.max(top - 0.045 * h - (1. - behind) * 0.16 * h)
     };
     let (a, b) = (high(&w.feet[0], 1.), high(&w.feet[1], -1.));
     let soft = 0.030 * h;
@@ -279,7 +280,7 @@ pub fn striding(build: &Build, w: &Walk, c: &Carriage) -> Stance {
         feet,
         knees: [0.05; 2],
         hands: [arm(1.), arm(-1.)],
-        curl: [0.45; 2],
+        fingers: super::hand::Fingers::Loose,
         shrug: 0.,
     }
 }
