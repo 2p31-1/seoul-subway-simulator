@@ -1692,7 +1692,8 @@ impl Core {
         // The wall of a station can step forward past the stairs.
         let second = second_phase(&self.c.line.code, &st.stop.code);
         let sides = |x, s| wall_runs(self.form.as_ref(), a, z, st.d, x, s, Some(self.c.dir));
-        let mut runs = sides(wall, 1.);
+        // The wall across the third road has no platform and keeps its line.
+        let mut runs = if self.isle { vec![WallRun { x: wall, s: 1., a, z }] } else { sides(wall, 1.) };
         runs.extend(sides(far_wall, -1.));
         for s in [1., -1.] {
             let open = ui_opening(&self.c, st, s);
@@ -2896,8 +2897,8 @@ impl Core {
                 if isle && js::abs(x - column) < 1. && x != column {
                     continue;
                 }
-                // Columns past the step stand inside the wall.
-                if self.form.and_then(|p| p.jut).is_some_and(|[from, _]| (d - st.d) * (if x == line { 1. } else { -1. }) > from - 0.5) {
+                // Columns past the step stand inside the wall, but for those of the island.
+                if self.form.and_then(|p| p.jut).filter(|_| !self.isle || x > 0.).is_some_and(|[from, _]| (d - st.d) * (if x == line { 1. } else { -1. }) > from - 0.5) {
                     continue;
                 }
                 if isle && near_stair && js::abs(x - center) < 1.25 {
