@@ -142,7 +142,9 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
     let mut known: HashMap<Key, usize> = HashMap::new();
     let follow = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k))
         // Line 4 shares the Ansan line's embankments south of Geumjeong.
-        || c.line.code == "K4" && z > 21000.;
+        || c.line.code == "K4" && z > 21000.
+        // The leads of the depot at Jangam meet Line 7 on its own bank, 2 m above the field.
+        || c.line.code == "K7" && c.line.shared;
     let mut point = |nodes: &mut Vec<Node>, x: f64, z: f64| -> usize {
         *known.entry(key(x, z)).or_insert_with(|| {
             let level = ground.ground(x, z);

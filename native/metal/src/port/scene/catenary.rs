@@ -678,6 +678,7 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
 }
 fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let c = b.course.clone();
+    let ends = [left, right];
     // Where a neighbouring track leaves no room behind the platform, as at
     // Sangbong, the portal reaches over it and stands on the far side.
     let (west, east) = (road_beside(&c, d, left), road_beside(&c, d, right));
@@ -704,9 +705,10 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
         return;
     }
-    if let (Some(first), Some(last)) = (rails.iter().copied().reduce(js::min), rails.iter().copied().reduce(js::max)) {
-        left = mast_beside(&c, d, first, left);
-        right = mast_beside(&c, d, last, right);
+    if shared {
+        // Not over a road that climbs or falls away, where there is room before it.
+        left = mast_beside(&c, d, rails, ends[0], -1.).unwrap_or(left);
+        right = mast_beside(&c, d, rails, ends[1], 1.).unwrap_or(right);
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {

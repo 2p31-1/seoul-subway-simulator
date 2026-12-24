@@ -43,12 +43,17 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 280.),
     // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
     // 지선은 130 m쯤부터 내려가므로 본선의 높이에서 그 앞에서 거의 떠난다. 겹치면 비탈이 3.5 %를 넘는다.
-    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).own_stops().reach(700., 48.).taper(100.),
+    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).levels(seongsu_level).own_stops().reach(700., 48.).taper(100.),
 ];
 /// 성수의 지선은 본선을 사이에 둔 두 바깥 선로에 선다. 본선에서 갈라진 뒤에도 같은
 /// 거리로 이어, 줄기를 떠나는 동안 본선으로 붙지 않게 한다.
 fn seongsu(c: &Course, d: f64) -> [f64; 2] {
     [-ISLAND_PITCH, gap_at(c, d) + ISLAND_PITCH]
+}
+/// 본선은 승강장을 벗어나며 뚝섬 쪽으로 오르지만 지선은 그 아래로 내려간다. 지선이 줄기를 떠나기
+/// 전에 본선을 따라 오르지 않게 승강장의 높이에서 멈춘다.
+fn seongsu_level(c: &Course, d: f64) -> Option<[f64; 2]> {
+    Some([c.place(d, 0., 0.).y.min(c.frame(c.nearest(d).d).y); 2])
 }
 /// 신도림의 정차점에서 문래 쪽으로 간 거리.
 fn past_sindorim(c: &Course, d: f64) -> f64 {

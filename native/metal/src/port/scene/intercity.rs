@@ -7,7 +7,7 @@ use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::yongsan_north_yard::yongsan_north_pairs;
-use crate::seoul::map::l1::seen;
+use crate::seoul::map::l1::{open_roads, seen};
 use super::way::{far_siding_at, gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
@@ -111,6 +111,12 @@ impl Roads {
         if code == "P155" && one {
             return suwon_main(c, station, d, down);
         }
+        // Beside the local roads the trunk draws the mains themselves.
+        if let Some(mains) = open_roads(c, d).filter(|_| one && c.line.shared) {
+            let south = code.strip_prefix('P').and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 144);
+            let x = mains[if down { 2 } else { 3 }][0];
+            return clear(x, js::min(x.abs(), (x - gap_at(c, d)).abs())).filter(|_| !(path.via_gm && south));
+        }
         siding?;
         if one {
             // Never continue a southbound train onto the Incheon or Seodongtan spur.
@@ -134,6 +140,12 @@ impl Roads {
         let (x, far, gap) = (siding_at(c, d), far_siding_at(c, d), gap_at(c, d));
         let (own, other) = if path.forward > 0. { (x, far) } else { (far, x) };
         (js::min_of([own.abs(), (gap - own).abs(), (own - other).abs()]) >= 3.6).then_some(own)
+    }
+
+    /// How far the mains lie above the player's rails, as beside the ramps of the local roads.
+    fn level(&self, c: &Course, d: f64) -> f64 {
+        let mains = open_roads(c, d).filter(|_| c.line.shared && c.line.code.starts_with("K1"));
+        mains.map_or(0., |r| r[2][1])
     }
 
     /// Reserve the whole formation before adding any cars. Through trains can
@@ -305,8 +317,8 @@ impl IntercityTraffic {
                         continue;
                     }
                 }
-                let p = c.place(center - span, a * c.layout_sign(center - span), 0.);
-                let q = c.place(center + span, b * c.layout_sign(center + span), 0.);
+                let p = c.place(center - span, a * c.layout_sign(center - span), self.roads.level(c, center - span));
+                let q = c.place(center + span, b * c.layout_sign(center + span), self.roads.level(c, center + span));
                 self.poses.push(pose(i, &p, &q, forward));
             }
             if self.poses.is_empty() || whole && self.poses.len() != lengths.len() {

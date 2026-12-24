@@ -48,7 +48,7 @@ use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
-use super::byeongjeom_dive::trench;
+use super::byeongjeom_dive::{crossed, trench};
 use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
@@ -171,6 +171,7 @@ impl Heights {
         }
         out.cut_beside(c);
         out.cut_dive(c);
+        out.cut_ramp(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
         if c.line.code == "K1G" {
@@ -425,6 +426,23 @@ impl Heights {
                         self.cut_clearance(o, d, &portals, &walled);
                     }
                 }
+            }
+        }
+    }
+    // The ramp of Line 1 towards Cheongnyangni beside the Jungang and Gyeongchun Lines.
+    fn cut_ramp(&mut self, c: &Course) {
+        if !c.line.shared || !["Kc", "Kf"].iter().any(|k| c.line.code.starts_with(k)) {
+            return;
+        }
+        let Some(o) = c.track.others.as_ref().and_then(|o| o.courses().iter().find(|o| o.line.code == "K1")) else { return };
+        let at = |name: &str| o.stations.iter().find(|s| s.stop.name == name).map(|s| s.d);
+        let (Some(from), Some(to)) = (at("회기"), at("청량리")) else { return };
+        let portals = portals(o);
+        for d in upto(from + 200., to - 60., 24.) {
+            if o.tunnel(d) {
+                self.tunnel_clearance(o, d, &portals, &|_| true);
+            } else {
+                self.cut_clearance(o, d, &portals, &|_| true);
             }
         }
     }
@@ -1129,15 +1147,18 @@ impl SeoulLand {
         // both sides of Geumjeong.
         let other = daebang_rail(c, cx, cz).or_else(|| super::geumjeong::gyeongbu_rail(c, cx, cz).map(|(rail, _)| rail));
         let apart = other.is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
+        // The Gyeongbu Line runs on over the bore of the Seodongtan branch.
+        let over = crossed(c, cx, cz);
         if length < 0.4
-            || lead.is_none() && !apart && !wide && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || lead.is_none() && !apart && !wide && over.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
         {
             return None;
         }
         let level = |x: f64, z: f64| {
             super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, self.formation(x, z)))
         };
-        let (y, h) = lead.unwrap_or_else(|| (level(x, z), level(u, v)));
+        let raised = |x: f64, z: f64| crossed(c, x, z).map_or_else(|| level(x, z), |rail| rail - 0.593);
+        let (y, h) = lead.unwrap_or_else(|| (raised(x, z), raised(u, v)));
         let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
         (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
     }
