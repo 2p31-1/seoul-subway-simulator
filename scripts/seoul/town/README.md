@@ -12,5 +12,6 @@
 | 4 | `measure.py 0/1` | 100 m 칸마다 앱의 건물과 위성 자료를 견줌 |
 | 5 | `quarters.py i,j …` | 2,816 m 칸 하나의 건물과 바닥(`floor.py`) → `gen/i_j.pkl` |
 | 6 | `pack.py` | `gen/`의 모든 칸을 앱 파일로 |
+| 7 | `check.py` | 선로, 길, 구내, 출구, 물, 다른 건물과 겹치는 것을 센다. 모두 0이어야 한다 |
 
 `shapes.py`는 붙은 덩어리를 나누고 네모로 다듬는다. `gbm.py`는 GlobalBuildingMap의 한 네모를 읽는다.
