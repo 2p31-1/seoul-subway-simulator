@@ -8,11 +8,10 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
 use crate::scene::guro_links::{TIE, exposed, guro_links, lead_level, link_nodes};
-use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
+use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
 use crate::scene::way::gap_at;
 use crate::seoul::map::l1::{fast, fast_levels, trunk_of};
-use crate::seoul::trunk::TAPER;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
@@ -453,11 +452,19 @@ fn on_shared_map(c: &Course, id: f64, t: f64) -> Option<Vector3> {
         }
         _ => {}
     }
+    // 경부선의 네 선로는 거기를 달리는 열차의 선형 그대로다. 표의 매듭 사이는 2 m까지 달랐다.
+    if let (0. | 2. | 9. | 10., Some(fork)) = (id, &trunk.track.fork) {
+        let road = &fork.courses()[if id > 2. { 1 } else { 0 }];
+        let d = guro_station(road)? + t;
+        let up = id == 0. || id == 9.;
+        let x = if up { gap_at(road, d) * road.layout_sign(d) } else { 0. };
+        let (p, rise) = (road.place(d, x, 0.), if up { road.beside(d) } else { 0. });
+        return Some(v3(p.x, road.frame(d).y + rise, p.z));
+    }
     let [u, q] = sample(ATLAS[id as usize], t);
     let mapped = v3(-8460.7 - 0.663 * u - 0.748 * q, y, 6938.5 + 0.748 * u - 0.663 * q);
-    let entry = GURO_OFFSETS.get(id as usize).copied().unwrap_or(GURO_OFFSETS[8]) - GURO_OFFSETS[3];
-    let own = matches!(id, 0. | 2. | 9. | 10.);
-    Some(*mapped.clone().lerp(beside(entry, y), 1. - smoothstep(145., if own { 145. + TAPER } else { 218. }, t)))
+    let row = guro_layout(trunk, guro_station(trunk)? + 145.)?.positions;
+    Some(*mapped.clone().lerp(beside(row.get(id as usize).copied().unwrap_or(row[8]), y), 1. - smoothstep(145., 218., t)))
 }
 /// The roads of the junction in the cross section at `d`: offset and height
 /// above the player's rails.
