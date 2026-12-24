@@ -814,7 +814,7 @@
 | 종로5가 | 3 | 판형 | 도로 | 4.50m | [위치](https://www.openstreetmap.org/node/3404991257) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-129-Jongno-5ga-station-entrance-03-20181122-114856.jpg) |
 | 대방 | 3 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/3404991287) | [사진](https://commons.wikimedia.org/wiki/File:20230621_%EB%8C%80%EB%B0%A9%EC%97%AD_3%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 석수 | 1 | 건물 | 건물 외벽 | 6.50m | [위치](https://www.openstreetmap.org/node/3404991298) | [사진](https://commons.wikimedia.org/wiki/File:230813_%EC%84%9D%EC%88%98%EC%97%AD_%EC%A0%95%EB%A9%B4.jpg) |
-| 관악 | 2 | 유리 | 도로 | 7.50m | [위치](https://www.openstreetmap.org/node/3405090068) | [사진](https://commons.wikimedia.org/wiki/File:20230712_%EA%B4%80%EC%95%85%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 관악 | 2 | 유리 | 사진 | 7.50m | [위치](https://www.openstreetmap.org/node/3405090068) | [사진](https://commons.wikimedia.org/wiki/File:20230712_%EA%B4%80%EC%95%85%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 서강대 | 2 | 유리 | 도로 | 5.70m | [위치](https://www.openstreetmap.org/node/3406378780) | [사진](https://commons.wikimedia.org/wiki/File:Korail-K313-Sogang-university-station-entrance-2-20191023-082702.jpg) |
 | 한남 | 1 | 건물 | 건물 외벽 | 6.00m | [위치](https://www.openstreetmap.org/node/3406529998) | [사진](https://commons.wikimedia.org/wiki/File:Korail-K113-Hannam-station-entrance-1-20191023-095436.jpg) |
 | 덕소 | 1 | 건물 | 건물 외벽 | 8.00m | [위치](https://www.openstreetmap.org/node/3406591686) | [사진](https://commons.wikimedia.org/wiki/File:Korail_Deokso_Station_Exit1.jpg) |
@@ -896,6 +896,10 @@
 방향 근거가 '사진과 도로'인 출구는 사진에서 차도가 어느 쪽에 있는지 보고 들어가는 방향을 정했다. '도로'는 가까운 도로를 따라 역 중심 쪽으로 내려간다고 본 추정이다. 이미 사진으로 확인한 출구에 같은 규칙을 대면 열에 일곱쯤 맞는다. '사진 없음'인 출구의 차양과 색은 같은 역에서 번호가 가까운 출구를 따랐고, 그런 출구도 없으면 지붕 없는 화강석 입구로 두었다. 실제 모양과 다를 수 있다.
 
 일산 1번은 지도 점이 역 건물 안에 있어 건물 앞벽으로 옮겼다. 표의 15.54m는 지도 점에서 옮긴 거리이며, 앞벽의 자리는 앱의 역 건물 모형에 맞춘 추정이다.
+
+관악 2번은 사진에서 역 건물이 출구 뒤에 있어, 건물을 보고 섰던 방향을 뒤집었다.
+
+앱은 넓은 도로를 비탈의 높은 쪽에 맞추므로 낮은 쪽 보도가 땅보다 높다. 보도가 땅보다 15 cm 넘게 높은 출구는 보도 높이에 세운다. 둘레의 포장은 보도나 땅으로 비스듬히 내려가고, 60 cm 넘게 떨어지는 곳에는 바닥을 받치고 난간을 두른다. 건물 윤곽은 1~2 m씩 어긋나 있어, 출구나 그 앞 2.2 m에 걸친 건물은 2 m 안에서 가장 짧은 쪽으로 비켜 놓는다. 높이와 비킨 거리는 모형을 맞추기 위한 것이며 실측이 아니다.
 
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 사진 |
 |---|---|---|---|---:|---|---|
