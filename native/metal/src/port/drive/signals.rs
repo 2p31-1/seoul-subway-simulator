@@ -756,12 +756,17 @@ impl Signals {
     pub fn waits(&self) -> bool {
         self.aside(ME)
     }
-    /// The train before this one on its way, with its number of the timetable.
+    /// The next train on this road, by `signal_trains`, and how far it is. It
+    /// may have begun its run at a station still ahead.
     pub fn ahead(&self) -> Option<(usize, f64)> {
-        let me = &self.others[ME];
-        let k = self.plan.section(me.at);
-        let on = |o: &usize| matches!(self.others[*o].state, State::Running | State::Standing) && self.others[*o].at > me.at;
-        self.plan.before(ME, k).find(on).map(|o| (self.plan.rows[o].id, self.others[o].at - me.at))
+        let me = self.others[ME].at;
+        (1..self.others.len())
+            .filter(|&o| {
+                let t = &self.others[o];
+                matches!(t.state, State::Running | State::Standing) && t.at > me && !self.aside(o) && self.plan.meets(ME, o, me)
+            })
+            .min_by(|&a, &b| self.others[a].at.total_cmp(&self.others[b].at))
+            .map(|o| (self.plan.rows[o].id, self.others[o].at - me))
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]

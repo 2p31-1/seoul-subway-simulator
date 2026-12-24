@@ -127,14 +127,14 @@ fn the_equipment_stops_a_driver_who_does_not_look() {
         s.calls = vec![s.calls[0], s.last];
         s.target = s.last;
         let (mut held, mut near, mut slowed) = (0, f64::INFINITY, None);
-        for i in 0..60 * 1200 {
+        for i in 0..60 * 2400 {
             if matches!(s.phase, Phase::Missed | Phase::Derailed | Phase::End) {
                 break;
             }
             let signals = s.signals.as_mut().unwrap();
             let ahead = signals.ahead().map(|a| a.0);
             if ahead.is_some() && ahead != slowed {
-                signals.delay_ahead(1500.);
+                signals.delay_ahead(3000.);
                 slowed = ahead;
             }
             let hold = signals.cab.hold;
