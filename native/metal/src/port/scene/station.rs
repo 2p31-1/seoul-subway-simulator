@@ -2,7 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{calls, facing, guests, on_map, same_head};
-use super::other_lines::partners;
+use super::other_lines::{apart, partners};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::yeongdeungpo::yeongdeungpo_faces;
@@ -13,7 +13,7 @@ use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
 use super::gyeongin_station::{express_fence, gyeongin_aprons, gyeongin_bed};
-use super::han::yongsan_aprons;
+use super::han::{jungang_apart, yongsan_aprons};
 use super::incheon_terminal::incheon_terminal;
 use super::konkuk::{konkuk, konkuk_access};
 use super::korean_signs::is_korail;
@@ -754,7 +754,8 @@ impl Core {
             custom_aprons = Some(yongsan_jungang_aprons(c, st, here));
         }
         let shared = shared_aprons(c, st, here);
-        let between = shared.is_some();
+        let hub = riverside && apart("Kc", "K1", name);
+        let between = shared.is_some() || hub;
         custom_aprons = custom_aprons.or(shared);
         // The island between two lines is drawn once, by the line of the player.
         let mut yielded = false;
@@ -779,6 +780,10 @@ impl Core {
                         })
                         .to_vec(),
                 );
+                // The Gyeongui–Jungang Line draws the island it shares with the express.
+                if let Some(aprons) = custom_aprons.as_mut().filter(|_| part && jungang_apart(c)) {
+                    aprons.remove(0);
+                }
             }
         }
         custom_aprons = custom_aprons.or_else(|| daebang_aprons(c, st)).or_else(|| split_aprons(c, st)).or_else(|| four_aprons(c, st));

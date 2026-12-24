@@ -3,9 +3,11 @@
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Line, mix};
+use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
+use crate::seoul::map::l1::gyeongbu_mains;
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -291,13 +293,19 @@ pub fn along(c: &Course) -> &[Along] {
     let Some(others) = c.track.others.as_ref().filter(|_| c.track.lane.is_none()) else { return &[] };
     let pair = |o: &&Arc<Course>| {
         let (a, b) = (&*c.line.code, &*o.line.code);
+        // 광운대에서는 역만 함께 짓고, 곧 갈라지는 망우선은 옆 선로로 그린다.
+        if a == "KfG" || b == "KfG" {
+            return false;
+        }
         PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && apart(a, b, stops[0]))
     };
     let spans = |o: &Arc<Course>| {
         // 두 장면이 같은 구간을 얻도록 언제나 경의중앙선에서 잰다.
         let turned = c.line.code != "Kc";
         let (p, q) = if turned { (&**o, c) } else { (c, &**o) };
-        let (grid, far) = (grid(q), reach(p, q));
+        // 1호선은 용산의 남쪽에서만 나란하다. 북쪽은 육교의 모형이 두 노선을 함께 그린다.
+        let hub = p.stations.iter().find(|s| s.stop.name == "용산" && q.line.code == "K1").map(|s| s.d);
+        let (grid, far) = (grid(q), if hub.is_some() { 100. } else { reach(p, q) });
         let other = |u: f64| {
             let f = p.frame(u);
             let d = foot(q, &grid, f.x, f.z)?;
@@ -306,7 +314,7 @@ pub fn along(c: &Course) -> &[Along] {
             let own = [0., gap_at(p, u)];
             let theirs = [x, x + gap_at(q, d)];
             let clear = own.iter().all(|a| theirs.iter().all(|b| js::abs(a - b) > CLEAR));
-            let along = f.dx * g.dx + f.dz * g.dz > ALONG;
+            let along = f.dx * g.dx + f.dz * g.dz > ALONG && hub.is_none_or(|s| (YONGSAN_FAN..900.).contains(&((u - s) * p.dir)));
             let ground = !p.tunnel(u) && !q.tunnel(d);
             (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some(d)
         };
@@ -361,7 +369,7 @@ pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
 /// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
 /// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
 pub const PARTNERS: &[([&str; 2], &[&str])] =
-    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"])];
+    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"]), (["Kc", "Kd"], &["왕십리"]), (["Kc", "K1"], &["용산"]), (["KfG", "K1"], &["광운대"])];
 /// 두 노선이 이 역에 저마다의 모형을 두는가.
 pub fn apart(a: &str, b: &str, name: &str) -> bool {
     let on = crate::seoul::map::on;
@@ -377,7 +385,9 @@ pub fn yields_ground(line: &str, name: &str) -> bool {
     line == "Ki" && apart("Kc", line, name)
 }
 pub fn yields_hall(line: &str, name: &str, part: bool) -> bool {
-    yields_ground(line, name) || part && one_hall(line, name)
+    // 용산과 광운대의 역사는 1호선의 모형이 짓는다.
+    let line_one = line != "K1" && apart("K1", line, name);
+    line_one || yields_ground(line, name) || part && one_hall(line, name)
 }
 pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Platform)> {
     let h = home(c);
@@ -455,14 +465,49 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
         before.iter().any(same)
     };
     let keep = |p: &Point| !drawn(c, o, p[0]) && !own(c, p[0], p[1], p[2]) && !known(p);
-    let sides = [&down as Side, &up, &near, &far];
-    let mut out: Vec<Road> = sides.into_iter().flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
+    // 용산과 노량진 사이에는 1호선의 완행 말고도 급행과 본선, 고속철도 승강장의 선로가 있다.
+    let yard = |k: usize| move |u: f64| yard_road(o, u, k).filter(|_| c.line.code == "Kc").map(|x| [x * o.layout_sign(u), 0., 0.]);
+    let yards: [_; YARD_ROADS] = std::array::from_fn(yard);
+    // 금정의 4호선 장면에서는 완행 두 선로 사이의 경부 본선도 그린다.
+    let main = |k: usize| move |u: f64| gyeongbu_mains(o, u).filter(|_| c.line.code == "K4").map(|m| [m[k] * o.layout_sign(u), 0., 0.]);
+    let mains = [main(0), main(1)];
+    let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
+    let mut out: Vec<Road> = sides.into_iter().chain(yards.iter().map(|y| y as Side)).flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
     if crossing(c, o) {
         for p in out.iter_mut().flat_map(|road| &mut road.0).filter(|p| p[2] > 0.6) {
             p[3] = SHOULDER;
         }
     }
     out
+}
+/// 역의 모형을 함께 쓰는 옆 노선과 그 역.
+fn mate(line: &str) -> Option<(&'static str, &'static str)> {
+    match line {
+        "K1" => Some(("Kc", "용산")),
+        "K1S" => Some(("K4", "금정")),
+        "K4" => Some(("K1S", "금정")),
+        _ => None,
+    }
+}
+/// 기준 선형 `c`의 `d`에서 본 그 노선의 하행과 상행. 용산에서는 1호선이 본 경의중앙선, 금정에서는
+/// 1호선과 4호선이 서로 본 것이다. 좌우 거리이고, 역에서 700 m까지 있다.
+pub fn mate_pair(c: &Course, d: f64) -> Option<[f64; 2]> {
+    Some(mate_roads(c, d)?.map(|r| r[0]))
+}
+/// 그 두 선로의 좌우 거리와, `c`의 레일에서 잰 높이.
+pub fn mate_roads(c: &Course, d: f64) -> Option<[[f64; 2]; 2]> {
+    struct Pair(Option<[Vec<Road>; 2]>);
+    let (line, name) = mate(&c.line.code).filter(|_| c.track.lane.is_none())?;
+    let build = || {
+        let o = c.track.others.as_ref()?.courses().iter().find(|o| o.line.code == line && crate::seoul::map::on(line))?;
+        let at = o.stations.iter().find(|s| s.stop.name == name)?.d;
+        let grid = grid(c);
+        let road = |side: Side| trace(c, o, &grid, [at - 700., at + 700.], side, &|_| true);
+        Some([road(&|_| Some([0.; 3])), road(&|u| Some([gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]))])
+    };
+    let roads = c.memo.peek(|| Pair(build())).0.as_ref()?;
+    let at = |k: usize| roads[k].iter().find(|r| (r.ends()[0]..=r.ends()[1]).contains(&d)).map(|r| [r.at(d, 1), r.at(d, 2)]);
+    Some([at(0)?, at(1)?])
 }
 /// 이 열차의 레일보다 `level`만큼 높은 상판의 기둥이 `x`에 설 때, 그 밑을 지나는 선로에
 /// 닿는가. 3 m 넘게 낮은 선로만 본다. 나란한 상판의 선로는 기둥 옆이 아니라 위에 있다.
@@ -537,13 +582,15 @@ fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to
     close(&mut run, &mut out);
     out
 }
+/// 용산의 북쪽에서 육교의 모형이 끝나고 두 노선이 저마다의 선로를 짓기 시작하는 곳.
+pub const YONGSAN_FAN: f64 = -260.;
 /// 다른 모형이 이미 그리는 선로. 용산 북쪽의 육교(yongsan_flyover.rs)와 1호선의 용산
 /// 구내(han.rs)는 경의중앙선의 선로를 1호선의 장면에 그리고, 왕십리 구내(gyeongwon_yard.rs)는 수인분당선의 선로를 경의중앙선의 장면에 그린다.
 fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (code, other) = (&*c.line.code, &*o.line.code);
     let (name, [from, to]) = match (code, other) {
-        (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
-        ("Kc", "K1") => ("용산", [-1008., 200.]),
+        (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., YONGSAN_FAN]),
+        ("Kc", "K1") => ("용산", [-1008., YONGSAN_FAN]),
         ("Kc", "Kd") if !apart("Kc", "Kd", "왕십리") => ("왕십리", [-620., 286.]),
         // 구로 남쪽의 갈림(guro_junction.rs).
         ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-2000., 1100.]),

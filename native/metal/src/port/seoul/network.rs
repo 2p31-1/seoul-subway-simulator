@@ -941,6 +941,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         ("Ke", "A01") if on => -53.,
                         ("Ke", "A02") if on => -30.,
                         ("Ke", "A03") if on => -27.,
+                        // Bokjeong's Bundang platform lies one storey below that of
+                        // Line 8, with a single flight between. The metres are an estimate.
+                        ("Kd", "K222") if on => -23.,
                         _ => -17.,
                     }
                 }
@@ -1320,15 +1323,22 @@ fn guro_shuttle(db: &Database, base: &Route, legs: &Legs, back: bool) -> Legs {
 }
 /// 경부 본선을 달리는 서울 급행의 하행 선형. 자리만 읽으므로 시각은 뜻이 없다.
 fn seoul_express(db: &Arc<Database>, dir: Dir) -> Arc<Course> {
-    let stops = &db.route("K1S").stops;
-    let mut at = ["서울역", "영등포", "안양", "수원", "천안"].map(|name| stops.iter().position(|s| s.name == name).expect("a call of the Seoul express"));
+    express(db, "K1S", "서울 급행", &["서울역", "영등포", "안양", "수원", "천안"], dir)
+}
+/// The express to Dongincheon at the stations where it has a platform of its own.
+const EXPRESS_CALLS: [&str; 5] = ["용산", "영등포", "신도림", "구로", "동인천"];
+/// A train that calls at some of the stations. Only its roads and its calls
+/// matter, so the times are arbitrary.
+fn express(db: &Arc<Database>, key: &str, kind: &str, names: &[&str], dir: Dir) -> Arc<Course> {
+    let stops = &db.route(key).stops;
+    let mut at: Vec<usize> = names.iter().map(|name| stops.iter().position(|s| s.name == *name).expect("a call of the express")).collect();
     if dir < 0. {
         at.reverse();
     }
     let calls = at.iter().zip(1..).map(|(&i, n)| Call::new(i as f64, 3600. * n as f64, 3600. * n as f64 + 60.));
-    let run = Run { type_: "서울 급행".into(), key: "K1S".into(), dir, calls: calls.collect(), ..Run::default() };
+    let run = Run { type_: kind.into(), key: key.into(), dir, calls: calls.collect(), ..Run::default() };
     let booking = Booking { run: Arc::new(run), day: 0., at: 0, runs: Arc::default() };
-    let (plan, tracks) = departure(db, "K1S", at[0], dir, Some(&booking), None);
+    let (plan, tracks) = departure(db, key, at[0], dir, Some(&booking), None);
     Arc::new(Course::new(&plan.line, dir, &tracks))
 }
 fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Booking>) -> Prepared {
@@ -1598,7 +1608,21 @@ pub(crate) fn make_departure(
         if key == "K1" && super::map::on("K1S") {
             // Those bound for Seoul Station have platform 5 of Yeongdeungpo to themselves.
             let db = db.clone();
-            pair[0].guests.push(Guests { from: "영등포", to: "영등포", courses: Others::new(move || vec![seoul_express(&db, -1.)]) });
+            let all = db.clone();
+            pair[0].guests.push(Guests { from: "영등포", to: "영등포", courses: Others::new(move || vec![seoul_express(&all, -1.)]) });
+            // The stop signs and monitors stand at every platform, whichever train the player is on.
+            let all = db.clone();
+            pair[0].guests.push(Guests { from: "구로", to: "구로", courses: Others::new(move || all.trunk("K1S").to_vec()) });
+        }
+        if key == "K1" && super::map::on(key) {
+            let db = db.clone();
+            let courses = Others::new(move || [1., -1.].map(|dir| express(&db, "K1", "급행", &EXPRESS_CALLS, dir)).to_vec());
+            pair[0].guests.extend(EXPRESS_CALLS.map(|name| Guests { from: name, to: name, courses: courses.clone() }));
+        }
+        if key == "K1S" && super::map::on(key) {
+            let db = db.clone();
+            let courses = Others::new(move || [1., -1.].map(|dir| seoul_express(&db, dir)).to_vec());
+            pair[0].guests.push(Guests { from: "수원", to: "수원", courses });
         }
         if key == "Ke" && super::map::on(key) {
             // The nonstop trains to the airport call at three of the stations.

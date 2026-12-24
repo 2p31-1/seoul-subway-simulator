@@ -14,7 +14,7 @@ use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
 use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding};
+use super::han::{han_layout, han_siding, jungang_apart};
 use super::hanyang_platform::hanyang_platform;
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
@@ -2585,6 +2585,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         suin_halls(b, st, labels, a, z, f, lo, hi, aprons);
     } else if noryangjin {
         noryangjin_station(b, st, aprons, f, labels);
+    } else if hub && yields_hall(&c.line.code, &st.stop.name, b.part) {
+        // Line 1 builds the hall over both lines and the islands beyond.
     } else if hub {
         yongsan(b, st, labels, gap / 2., f);
     } else if below {
@@ -3439,7 +3441,9 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     let secondary = if express {
         vec![-52., 16., 32., 48.]
     } else if split {
-        vec![-44., 16., 32., 48., 64.]
+        // The Gyeongui–Jungang Line brings its own platform 1.
+        let first = (!jungang_apart(c)).then_some(-44.);
+        first.into_iter().chain([16., 32., 48., 64.]).collect()
     } else if jungang {
         vec![-16., 0., 16., 32., 48.]
     } else {
