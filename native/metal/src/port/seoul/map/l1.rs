@@ -139,7 +139,7 @@ fn split(code: &str) -> Option<&'static [[f64; 4]]> {
     }
 }
 
-/// 세류의 남쪽과 세마의 북쪽에서 대피선으로 그리는 본선의 길이.
+/// 명학과 세류의 남쪽, 군포와 세마의 북쪽에서 대피선으로 그리는 본선의 길이.
 const MAINS: f64 = 300.;
 /// 셋째 선로의 자리: 역에서 하행으로 잰 거리와 완행 하행까지의 거리. OSM 625354989, 780908615,
 /// 625354988, 625354987과 625373250에서 쟀다.
@@ -245,7 +245,7 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
         let table = if out < 1. { namyeong(c, d) } else { None };
         return table.map_or(north[which], |t| [0, 1].map(|i| mix(t[i], north[which][i], out)));
     }
-    if let Some(mains) = south_mains(c, d).filter(|_| which == 1) {
+    if let Some(mains) = south_mains(c, d).or_else(|| passing_mains(c, d)).filter(|_| which == 1) {
         return mains;
     }
     // 한강 양쪽의 구내 여섯 선로: 급행, 완행, 본선의 하행과 상행.
@@ -341,17 +341,29 @@ fn south_mains(c: &Course, d: f64) -> Option<Pair> {
     }
     four(c, d).map(|[down, up, _]| [down, up])
 }
-/// 병점은 셋째 선로만 있는 역으로 짓는다. 그 앞뒤에서도 본선은 끊기지 않고 지나간다.
+/// 병점은 셋째 선로만 있는 역으로, 금정은 4호선과 섬을 나누는 역으로 짓는다. 그 앞뒤에서도 본선은
+/// 끊기지 않고 완행 두 선로 사이를 지나간다.
 fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
-    let [from, to] = byeongjeom(c).filter(|_| c.line.code == "K1S" && reference(c))?;
-    if d <= from || d >= to {
+    if !passing(c).iter().flatten().any(|[from, to]| d > *from && d < *to) {
         return None;
     }
-    four(c, d).map(|[down, up, _]| [down, up])
+    let [down, up, _] = four(c, d)?;
+    let st = c.nearest(d);
+    if st.stop.code != "P149" {
+        return Some([down, up]);
+    }
+    // 금정의 승강장 옆에서는 세 간격이 같다(geumjeong.rs). OSM의 값과 0.4 m 안에서 같다.
+    let (pitch, f) = (gap_at(c, st.d) / 3., open(c, d));
+    Some([mix(pitch, down, f), mix(2. * pitch, up, f)])
 }
-fn byeongjeom(c: &Course) -> Option<Pair> {
+/// 그 구간들: 명학~군포, 세류~세마.
+fn passing(c: &Course) -> [Option<Pair>; 2] {
+    if c.line.code != "K1S" || !reference(c) {
+        return [None; 2];
+    }
     let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).map(|s| s.d);
-    Some([at("P156")? + MAINS, at("P158")? - MAINS])
+    let between = |[a, b]: [&str; 2]| Some([at(a)? + MAINS, at(b)? - MAINS]);
+    [["P148", "P150"], ["P156", "P158"]].map(between)
 }
 fn gasan(c: &Course) -> Option<f64> {
     c.stations.iter().find(|s| s.stop.code == "P142").map(|s| s.d)
@@ -360,13 +372,13 @@ fn gasan(c: &Course) -> Option<f64> {
 fn south_main_levels(c: &Course, d: f64) -> Option<Pair> {
     south_mains(c, d).and_then(|_| run_level(9., past_guro(c, d))).map(|y| [y; 2])
 }
-/// 옆 선로의 끝을 역에서 하행의 뒤와 앞으로 잰 거리. 가산디지털단지, 세류, 세마는 분기기 없이
+/// 옆 선로의 끝을 역에서 하행의 뒤와 앞으로 잰 거리. 가산디지털단지, 명학, 군포, 세류, 세마는 분기기 없이
 /// 위의 본선에 이어지고, 광운대와 병점은 셋째 선로가 갈라지는 OSM의 분기기다.
 fn siding_ends(code: &str) -> [Option<f64>; 2] {
     match code {
         "P142" => [Some(GASAN), None],
-        "P156" => [None, Some(MAINS)],
-        "P158" => [Some(MAINS), None],
+        "P148" | "P156" => [None, Some(MAINS)],
+        "P150" | "P158" => [Some(MAINS), None],
         "110" => [Some(-UIJEONGBU[0][0]), Some(UIJEONGBU[UIJEONGBU.len() - 1][0])],
         "119" => [Some(-GWANGUN[0][0]), Some(GWANGUN[GWANGUN.len() - 1][0])],
         "160" => [None, Some(600.)],
@@ -436,7 +448,7 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
     let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
     out.extend(guro_station(c).map(|at| at + FORK));
     out.extend(gasan(c).map(|at| at - GASAN));
-    out.extend(byeongjeom(c).into_iter().flatten());
+    out.extend(passing(c).into_iter().flatten().flatten());
     out
 }
 
@@ -616,8 +628,8 @@ pub fn reference(c: &Course) -> bool {
 fn joined(c: &Course, d: f64) -> bool {
     let st = c.nearest(d);
     let next = if d > st.d { c.stations.get(st.index + 1) } else { st.index.checked_sub(1).map(|i| &c.stations[i]) };
-    // 가산디지털단지의 구로 쪽과 병점의 두 이웃은 `open_roads`의 본선에 이어진다.
-    let on = matches!((st.stop.code.as_str(), d > st.d), ("P142", false) | ("P156", true) | ("P158", false));
+    // 가산디지털단지의 구로 쪽과 금정, 병점의 이웃은 `open_roads`의 본선에 이어진다.
+    let on = matches!((st.stop.code.as_str(), d > st.d), ("P142" | "P150" | "P158", false) | ("P148" | "P156", true));
     let table = match &*st.stop.code {
         "160" => d > st.d,
         code => split(code).is_some(),
@@ -788,7 +800,9 @@ mod tests {
                 let mut d = c.stations.iter().find(|s| s.stop.code == part.code).unwrap().d;
                 for row in &part.rows {
                     d = along(&c, [row[0], row[1]], d + 20.);
-                    let now = [siding_at(&c, d), far_siding_at(&c, d), gap_at(&c, d)];
+                    // 금정과 병점에서는 옆 선로가 아니라 지나가는 본선이다.
+                    let [down, up] = passing_mains(&c, d).unwrap_or_else(|| [siding_at(&c, d), far_siding_at(&c, d)]);
+                    let now = [down, up, gap_at(&c, d)];
                     off.push((part.code, open(&c, d) == 1., std::array::from_fn(|i| js::abs(now[i] - row[i + 2]))));
                 }
             }

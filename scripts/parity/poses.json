@@ -902,6 +902,12 @@
 {"id": "map-k1-guro-fast", "route": "K1", "dir": 1, "station": "구로", "offset": 330, "view": "front", "service": "09:57", "time": "12:00", "tags": ["map"], "note": "급행에서 본 구로 남쪽의 갈림"},
 {"id": "map-k1-guro-slow", "route": "K1", "dir": 1, "station": "구로", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 구로 남쪽의 갈림"},
 {"id": "map-k1s-guro-slow", "route": "K1S", "dir": 1, "station": "구로", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "경부선 완행에서 본 구로 남쪽의 갈림"},
-{"id": "map-k1d-byeongjeom-up", "route": "K1D", "dir": -1, "station": "병점", "offset": -480, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄에서 병점으로 들어오는 열차에서 본 갈림"}
+{"id": "map-k1d-byeongjeom-up", "route": "K1D", "dir": -1, "station": "병점", "offset": -480, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄에서 병점으로 들어오는 열차에서 본 갈림"},
+{"id": "map-k1s-geumj-n-d", "route": "K1S", "dir": 1, "station": "금정", "offset": -230, "view": "free", "world": [-3174.2, 76, 21195.6, -3126.6, 42, 21321.9], "fov": 50, "tags": ["map"], "note": "금정 북쪽의 본선, 하행"},
+{"id": "map-k1s-geumj-n-u", "route": "K1S", "dir": -1, "station": "금정", "offset": 230, "view": "free", "world": [-3174.2, 76, 21195.6, -3126.6, 42, 21321.9], "fov": 50, "tags": ["map"], "note": "금정 북쪽의 본선, 상행"},
+{"id": "map-k1s-geumj-s-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 하행"},
+{"id": "map-k1s-geumj-s-u", "route": "K1S", "dir": -1, "station": "금정", "offset": -230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 상행"},
+{"id": "map-k1s-pass-geumj-fast", "route": "K1S", "dir": 1, "station": "안양", "offset": 3330, "view": "front", "service": "18:53", "time": "12:00", "tags": ["map"], "note": "서울 급행에서 본 금정"},
+{"id": "map-k1s-pass-geumj-slow", "route": "K1S", "dir": 1, "station": "금정", "offset": -430, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 금정"}
 ]
 }

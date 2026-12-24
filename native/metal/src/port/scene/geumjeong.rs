@@ -9,6 +9,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::seoul::map::l1::open_roads;
 const WIDTH: f64 = 7.5;
 const RUN: f64 = 134.;
 
@@ -148,7 +149,8 @@ fn merged(c: &Course, d: f64, r: f64) -> f64 {
 }
 /// Offsets of the through tracks where they join Line 1.
 pub fn geumjeong_through(c: &Course, d: f64) -> Option<[f64; 2]> {
-    if c.line.code == "K4" {
+    // On the shared map the mains run on between the pair (map/l1.rs).
+    if c.line.code == "K4" || open_roads(c, d).is_some() {
         return None;
     }
     let st = c.nearest(d);
@@ -997,6 +999,9 @@ pub fn geumjeong_station(
     } else {
         [0, 2, 3, 5]
     } {
+        if matches!(index, 2 | 3) && c.line.code != "K4" && open_roads(c, st.d).is_some() {
+            continue;
+        }
         transfer_road(b, st.d, &roads, index);
     }
     if st.side < 0. {

@@ -632,8 +632,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if k1 && name == "회기" {
             siding = None;
         }
-        // The Gyeongbu mains pass Namyeong away from its island.
-        if seoul_express && name == "남영" && super::map::on(key) {
+        // The Gyeongbu mains pass Namyeong and Geumjeong away from their islands.
+        if seoul_express && matches!(name, "남영" | "금정") && super::map::on(key) {
             siding = Some("bypass");
         }
         let jungnang = code == "K119";
