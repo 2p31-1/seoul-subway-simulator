@@ -587,6 +587,9 @@ impl SceneSink for Tally<'_> {
     fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
         self.time(3, |r| r.write_poses(id, draw, poses));
     }
+    fn set_parts(&mut self, id: ModelId, draw: usize, seen: &[Part], thrown: &[Part]) {
+        self.0.set_parts(id, draw, seen, thrown);
+    }
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]) {
         self.1.bytes[1] += pixels.len();
         self.time(2, |r| r.write_texture(texture, rect, pixels));

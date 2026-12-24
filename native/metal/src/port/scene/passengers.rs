@@ -5,6 +5,7 @@ mod act;
 mod cast;
 #[cfg(test)]
 mod commuter;
+mod crowd;
 mod faces;
 mod figure;
 mod gait;
@@ -20,6 +21,7 @@ mod shapes;
 #[allow(dead_code)]
 #[path = "props/people/cc0.rs"]
 mod tailored;
+mod thin;
 mod trip;
 mod wardrobe;
 pub use act::{seated, standing, step, strolling};
@@ -43,6 +45,7 @@ use crate::train::saloon_profile::{
     SeatKind, has_long_bench, light_rail_profile, moulded_seat, saloon_profile, seat_kind,
 };
 use crate::train::seated_load::{Person, Stock, priority_plan, seat_density, seat_plan};
+use crowd::Crowd;
 use gait::Route;
 #[cfg(test)]
 use rig::ease;
@@ -83,14 +86,14 @@ fn senior(r: &Rider) -> bool {
 }
 
 /// Some who sit side by side know each other.
-fn in_talk(seated: &[SeatedRider]) -> HashMap<u32, f64> {
+fn in_talk(seated: &[SeatedRider], crowd: u32) -> HashMap<u32, f64> {
     let mut out = HashMap::new();
     let mut list: Vec<&SeatedRider> = seated.iter().collect();
     list.sort_by(|a, b| a.side.total_cmp(&b.side).then(a.z.total_cmp(&b.z)));
     let mut rest = &list[..];
     while let [a, b, ..] = rest {
         let close = a.side == b.side && b.z - a.z < 0.6 && senior(&a.rider) == senior(&b.rider);
-        let talk = close && look::Dice::new(a.rider.who as u64 ^ 0x7a1c).next() < 0.13;
+        let talk = close && look::Dice::new((a.rider.who + crowd) as u64 ^ 0x7a1c).next() < 0.13;
         if talk {
             out.insert(a.rider.who, a.side);
             out.insert(b.rider.who, -b.side);
@@ -121,6 +124,8 @@ pub struct Passengers {
     aboard: Cast,
     /// Between the car and the platform exits, in the world.
     afoot: Cast,
+    /// Who has each of the numbers below on this trip.
+    crowd: Crowd,
     /// Ways of those walking, by who they are, and whether they still are.
     trips: HashMap<u32, (Trip, bool)>,
     boarding: Boarding,
@@ -139,6 +144,7 @@ impl Default for Passengers {
         Self {
             aboard: Cast::new(false),
             afoot: Cast::new(true),
+            crowd: Crowd::default(),
             trips: HashMap::new(),
             boarding: Boarding::default(),
             seats: None,
@@ -205,10 +211,21 @@ impl Passengers {
         }
         self.aboard.place(sink);
     }
+    /// Where those in the car sit and stand, as x and z in its space.
+    pub fn places(&self) -> Vec<[f64; 2]> {
+        self.aboard.places().map(|at| [at[0], at[2]]).collect()
+    }
     /// The models of those in the car. Whoever hides the train has to hide
     /// them too, as the web does for the reflections of a station.
     pub fn aboard(&self) -> impl Iterator<Item = ModelId> {
         self.aboard.models()
+    }
+    /// The height of the view, in degrees: people seen through a long lens
+    /// are drawn as finely as if they were near.
+    pub fn look_through(&mut self, fov: f64) {
+        if self.aboard.look_through(fov) | self.afoot.look_through(fov) {
+            self.last = None;
+        }
     }
     pub fn dispose(&mut self, sink: &mut dyn SceneSink) {
         self.aboard.dispose(sink);
@@ -227,6 +244,14 @@ impl Passengers {
         let terminal = aligned && s.phase == Phase::End && s.doors == 1. && s.last == st.index;
         let stop = &c.stations[if s.phase == Phase::Driving { s.target } else { s.current }].stop;
         let load = seat_density(hour, &stop.name, stop.transfers.as_ref().map_or(0, Vec::len) as f64);
+        if self.seat_load.is_none() || s.elapsed < self.load_time {
+            // Another trip, with other people.
+            let start = ((s.clock - s.elapsed) / 60.).round() as i64;
+            self.crowd = Crowd::new(&c.line.code, [c.dir as i64, s.current as i64, start]);
+            self.seats = None;
+            self.trips.clear();
+            self.last = None;
+        }
         let change = (s.elapsed - self.load_time).max(0.) * 0.068;
         self.load_time = s.elapsed;
         let density = match self.seat_load {
@@ -258,7 +283,7 @@ impl Passengers {
         let seating = Seating { car, density: round(density * 1000.) };
         if self.seats.as_ref().is_none_or(|s| s.0 != seating) {
             let seated = seat_riders(t, s, car, rear, density);
-            self.talking = in_talk(&seated);
+            self.talking = in_talk(&seated, self.crowd.seed());
             self.seats = Some((seating, seated));
         }
         let seated = &self.seats.as_ref().unwrap().1;
@@ -272,7 +297,8 @@ impl Passengers {
                 aboard.add(l, s, at, yaw, rig::length(rig::add(gap, [0., 1., 0.])), lap);
             }
         };
-        let known = |r: &Rider| look(r.who, senior(r));
+        let crowd = std::cell::RefCell::new(&mut self.crowd);
+        let known = |r: &Rider| crowd.borrow_mut().person(r.who, senior(r), t.doors.len());
         let bench = |side: f64| side * (t.width / 2. - BENCH);
         let mut sit = |l: &Look, r: &SeatedRider| {
             let lap = l.bag.is_some();

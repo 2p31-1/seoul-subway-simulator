@@ -3,7 +3,7 @@
 //! Every head goes with every body, for they share the joints.
 //!
 //! The shapes are estimates of ordinary clothes, without brands or uniforms.
-use super::figure::{Figure, Grip, Point, Sample, coarser};
+use super::figure::{Figure, Grip, Point, Sample};
 use super::hand;
 use super::portrait::{self, Fit};
 use super::tailored;
@@ -11,7 +11,7 @@ use super::rig::{self, Zone, arm, ease, leg};
 use crate::geom::{ExtraData, Geometry, lerp as mix};
 use seoul_math::{cos, exp, pow, sin};
 use std::f64::consts::PI;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, Weak};
 
 const WHITE: u32 = 0xffffff;
 const BLACK: u32 = 0x18171d;
@@ -63,9 +63,11 @@ pub fn is_pack(bag: usize) -> bool {
     bag % PADDED < BACKPACKS
 }
 /// How many pieces there are, and the place of each in a list.
-pub const PIECES: usize = FACES + HAIR + 1 + GLASSES + TOPS + BOTTOMS + BAGS + 2 + HANDS;
-/// Near, middling and far.
-pub const LODS: usize = 3;
+pub const PIECES: usize = CLOTHES + HANDS;
+/// Those before the hands, which are more than coloured.
+pub const CLOTHES: usize = FACES + HAIR + 1 + GLASSES + TOPS + BOTTOMS + BAGS + 2;
+/// From as near as can be to as far as people are seen: see `Cast`.
+pub const LODS: usize = 9;
 
 impl Piece {
     pub fn index(self) -> usize {
@@ -101,14 +103,15 @@ impl Piece {
             .chain((0..2).map(Self::Phone))
             .chain((0..HANDS).map(Self::Hands))
     }
-    /// The shared mesh, built on first use.
-    pub fn mesh(self, lod: usize) -> Arc<Geometry> {
-        static MADE: [[OnceLock<Arc<Geometry>>; LODS]; PIECES] = [const { [const { OnceLock::new() }; LODS] }; PIECES];
-        let make = || match (lod, self) {
-            (0, Self::Hands(i)) => Arc::new(portrait::skin_of(hand::hands(i % hand::SHAPES, hand::FINGERS[i / hand::SHAPES]), super::light::hands(i)).bound()),
-            (0, Self::Top(KNIT)) => Arc::new(tailored::garment(tailored::KNIT).expect("the pullover comes with the game")),
-            (0, Self::Bottom(SLACKS)) => Arc::new(slacks()),
-            (0, _) => {
+    /// With every triangle of it. It is built again unless somebody still has
+    /// it, for only the few things made of it are needed for long.
+    pub fn whole(self) -> Arc<Geometry> {
+        static MADE: [Mutex<Weak<Geometry>>; PIECES] = [const { Mutex::new(Weak::new()) }; PIECES];
+        let make = || match self {
+            Self::Hands(i) => Arc::new(portrait::skin_of(hand::hands(i % hand::SHAPES, hand::FINGERS[i / hand::SHAPES]), super::light::hands(i)).bound()),
+            Self::Top(KNIT) => Arc::new(tailored::garment(tailored::KNIT).expect("the pullover comes with the game")),
+            Self::Bottom(SLACKS) => Arc::new(slacks()),
+            _ => {
                 let mut parts = Figure::default();
                 match self {
                     Self::Face(i) => face(&mut parts, i),
@@ -123,12 +126,13 @@ impl Piece {
                 }
                 Arc::new(parts.build().bound())
             }
-            // Fingers are thinner than anything else.
-            (1, Self::Hands(_)) => Arc::new(coarser(&self.mesh(0), 0.009).bound()),
-            (1, _) => Arc::new(coarser(&self.mesh(0), 0.018).bound()),
-            _ => Arc::new(coarser(&self.mesh(0), 0.050).bound()),
         };
-        MADE[self.index()][lod].get_or_init(make).clone()
+        let mut made = MADE[self.index()].lock().unwrap();
+        made.upgrade().unwrap_or_else(|| {
+            let new = make();
+            *made = Arc::downgrade(&new);
+            new
+        })
     }
 }
 
@@ -689,7 +693,7 @@ fn top(parts: &mut Figure, id: usize) {
             parts.next(Zone::Fixed, Grip::Trunk);
             parts.surface(0x2b2b30, 72, 2, false, |r, n| {
                 let y = mix(c.hem + 0.01, neck - 0.01, r as f64 / 71.);
-                let [x, y, z, k] = cloth(&c, idf, y, (n as f64 - 0.5) * 0.040, 0.0015);
+                let [x, y, z, k] = cloth(&c, idf, y, (n as f64 - 0.5) * 0.040, 0.0032);
                 [x, y, z, k]
             });
         }
@@ -1113,7 +1117,7 @@ mod tests {
             assert!(seen.insert(p.index()));
             let mut before = usize::MAX;
             for lod in 0..LODS {
-                let g = p.mesh(lod);
+                let g = super::super::thin::piece(p, lod);
                 let n = g.vertices.len();
                 assert!(n > 0 && g.triangles() > 0, "{p:?} {lod}");
                 assert!(g.triangles() <= before, "{p:?} {lod}");

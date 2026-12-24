@@ -783,6 +783,7 @@ impl SceneSink for Renderer {
                     } else {
                         clusters(bytemuck::cast_slice(&d.instances), self.geometry[&geometry].sphere)
                     },
+                    parts: None,
                 };
                 self.instances.insert(id, record);
             }
@@ -934,38 +935,21 @@ impl SceneSink for Renderer {
         };
         if let Some(table) = &self.instances[&id].weights {
             let rows = Self::weights(weights, targets, relative);
-            let width = table.width();
-            let size = g::Extent3d {
-                width,
-                height: (rows.len() as u32 / width).min(table.height()),
-                depth_or_array_layers: 1,
-            };
-            let layout = g::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: None,
-            };
-            self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(&rows), layout, size);
+            self.uploads.push_table(table, bytemuck::cast_slice(&rows));
         }
     }
 
     fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
         let table = self.part(id, draw).and_then(|id| self.instances.get(&id)).and_then(|i| i.poses.as_ref());
-        let Some((table, _)) = table.filter(|_| !poses.is_empty()) else {
-            return;
-        };
-        let width = table.width();
-        let size = g::Extent3d {
-            width,
-            height: (poses.len() as u32 / width).min(table.height()),
-            depth_or_array_layers: 1,
-        };
-        let layout = g::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(width * 16),
-            rows_per_image: None,
-        };
-        self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(poses), layout, size);
+        if let Some((table, _)) = table {
+            self.uploads.push_table(table, bytemuck::cast_slice(poses));
+        }
+    }
+
+    fn set_parts(&mut self, id: ModelId, draw: usize, seen: &[seoul_port::model::Part], thrown: &[seoul_port::model::Part]) {
+        if let Some(i) = self.part(id, draw).and_then(|id| self.instances.get_mut(&id)) {
+            i.parts = Some([seen.to_vec(), thrown.to_vec()]);
+        }
     }
 
     fn write_late(&mut self, late: Arc<dyn LateTextures>) {

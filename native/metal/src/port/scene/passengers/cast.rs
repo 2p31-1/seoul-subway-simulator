@@ -1,16 +1,20 @@
-//! Hands people to the renderer: one instanced draw for each piece and
-//! distance, with a row of bones and colours for everyone who wears it.
+//! Hands people to the renderer: one instanced draw for each material, which
+//! shows every piece made of it as finely as its distance asks for, with a row
+//! of bones and colours for each time somebody wears one.
 use super::look::Look;
 use super::portrait::{self, Coat, LAYERS};
-use super::rig::{self, BONES, ROW, Skeleton, Stance, V3};
+use super::rig::{BONES, ROW, Skeleton, Stance, V3};
 use super::hand::Fingers;
 use super::laps::{self, Lying};
-use super::wardrobe::{FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
+use super::thin::Rack;
+use super::wardrobe::{CLOTHES, FITTED, LODS, PADDED, PIECES, Piece, hands, is_pack};
 use crate::geom::{Matrix4, Sphere, Vector3, v3};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
-use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
+use crate::model::{Draw, Instance, Model, ModelId, Part, SceneSink};
 use rayon::prelude::*;
 use seoul_math::{cos, sin};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 /// All people share one vertex-coloured material and its shadow.
 pub const RIDERS: Mat = mat("riders");
@@ -30,45 +34,105 @@ pub fn set_material(kit: &Surfaces) {
     portrait::set_material(kit);
 }
 
-/// Beyond these distances people are drawn more coarsely.
-const NEAR: f64 = 9.;
-const MIDDLE: f64 = 32.;
+/// Beyond these distances people are drawn more coarsely, as `thin` made
+/// them for a view of 65 degrees.
+const NEARER: [f64; LODS - 1] = [1.1, 1.8, 2.9, 4.6, 7.6, 12., 18.5, 32.];
+/// Up to the fourth of them one sees single hairs, and the light on the skin.
+pub(super) const CLOSE: usize = 4;
+/// Nobody goes back and forth between two of them at the least movement.
+const KEPT: f64 = 1.06;
+/// So far away heads are the plain ones, and nobody casts a shadow.
+const FAR: usize = LODS - 1;
+/// How much coarser the shadow is than the one who casts it.
+const VAGUE: usize = 2;
 
+/// What people are made of, for everybody in every place: the clothes, the
+/// hands, and each layer of the heads.
+static RACKS: LazyLock<Vec<Rack>> = LazyLock::new(|| {
+    let pieces: Vec<_> = Piece::all().collect::<Vec<_>>().into_par_iter().map(Piece::whole).collect();
+    // The thighs that bags lie on are measured on the same meshes.
+    laps::prepare();
+    let layers = (0..LAYERS.len()).into_par_iter().map(|k| Rack::new(PIECES + k, LAYERS.len(), (0..portrait::heads().len()).map(|head| portrait::whole(head, LAYERS[k]))));
+    let [clothes, hands] = [(0, &pieces[..CLOTHES]), (CLOTHES, &pieces[CLOTHES..])].map(|(first, p)| Rack::new(first, 1, p.iter().map(|g| Some(&**g))));
+    [clothes, hands].into_iter().chain(layers.collect::<Vec<_>>()).collect()
+});
+/// The slots before those of the heads.
+const WORN: usize = 0;
+const HANDS: usize = 1;
+const NEAR_HANDS: usize = 2;
+const HEADS: usize = 3;
+
+/// Everything with the same materials.
 #[derive(Default)]
 struct Slot {
-    instances: Vec<Instance>,
-    poses: Vec<[f32; 4]>,
+    /// The mesh, how finely it is drawn, and whose it is.
+    list: Vec<(u32, u32, u32)>,
     /// Shown by the renderer, with room for so many.
     model: Option<(ModelId, usize)>,
-    /// How many draws the model has.
-    draws: usize,
+    /// A draw of the model for each.
+    coats: Vec<Coat>,
     /// It has instances on screen.
     shown: bool,
+}
+impl Slot {
+    fn rack(slot: usize) -> &'static Rack {
+        &RACKS[match slot {
+            WORN => 0,
+            HANDS | NEAR_HANDS => 1,
+            _ => 2 + (slot - HEADS) % LAYERS.len(),
+        }]
+    }
+    fn coats(slot: usize) -> Vec<Coat> {
+        let plain = |material| vec![Coat { material, shadow: Some(SHADOW), reach: LODS }];
+        match slot {
+            WORN | HANDS => plain(RIDERS),
+            NEAR_HANDS => plain(portrait::BARE_SKIN),
+            _ => LAYERS[(slot - HEADS) % LAYERS.len()].coats((slot - HEADS) / LAYERS.len()),
+        }
+    }
 }
 /// People in one space: that of a car, or the world around the eye.
 pub struct Cast {
     slots: Vec<Slot>,
+    /// Where everybody is, with the bones and colours of each in turn. Who has
+    /// a bag on the lap is here twice, for it goes its own way.
+    places: Vec<Instance>,
+    rows: Vec<[f32; 4]>,
+    people: usize,
     /// Around everybody, when they cannot leave a car.
     bounds: Option<Sphere>,
     shadows: bool,
     /// What the instances are relative to.
     base: Matrix4,
+    /// How much nearer everything looks through the lens.
+    zoom: f64,
+    /// How finely everybody was drawn last time and is now, by `Look::phase`,
+    /// which no two share.
+    before: HashMap<u64, usize>,
+    now: HashMap<u64, usize>,
 }
 impl Cast {
     pub fn new(shadows: bool) -> Self {
-        let slots = (0..PIECES * LODS + portrait::heads().len() * LAYERS.len()).map(|_| Slot::default()).collect();
-        Self { slots, bounds: None, shadows, base: Matrix4::new() }
+        let slots = (0..HEADS + portrait::heads().len() * LAYERS.len()).map(|_| Slot::default()).collect();
+        Self { slots, places: vec![], rows: vec![], people: 0, bounds: None, shadows, base: Matrix4::new(), zoom: 1., before: HashMap::new(), now: HashMap::new() }
     }
     pub fn bounds(&mut self, bounds: Sphere) {
         self.bounds = Some(bounds);
     }
+    /// The height of the view, in degrees. Whether it is another one.
+    pub fn look_through(&mut self, fov: f64) -> bool {
+        let half = |fov: f64| seoul_math::tan(fov.to_radians() / 2.);
+        let zoom = half(65.) / half(fov);
+        std::mem::replace(&mut self.zoom, zoom) != zoom
+    }
     /// Start over, in the space of `base`.
     pub fn begin(&mut self, base: Matrix4) {
         self.base = base;
-        for s in &mut self.slots {
-            s.instances.clear();
-            s.poses.clear();
-        }
+        self.before = std::mem::take(&mut self.now);
+        self.places.clear();
+        self.rows.clear();
+        self.people = 0;
+        self.slots.iter_mut().for_each(|s| s.list.clear());
     }
     /// A place that keeps what is near the eye precise in 32 bits.
     pub fn around(eye: Vector3) -> Matrix4 {
@@ -76,51 +140,66 @@ impl Cast {
         *Matrix4::new().make_translation(round(eye.x), 0., round(eye.z))
     }
     pub fn is_empty(&self) -> bool {
-        self.slots.iter().all(|s| s.instances.is_empty())
+        self.people == 0
     }
     pub fn count(&self) -> usize {
-        // Everyone has exactly one top.
-        (0..LODS).flat_map(|lod| (0..super::wardrobe::TOPS).map(move |i| (Piece::Top(i), lod))).map(|(p, l)| self.slots[slot(p, l)].instances.len()).sum()
+        self.people
+    }
+    /// Where everybody stands, in the space of the base.
+    pub fn places(&self) -> impl Iterator<Item = V3> {
+        self.places.iter().map(|i| i.columns[3].map(f64::from))
     }
     /// Somebody at `at` in the space of the base, facing `yaw`, `far` from
     /// the eye. `lap` puts the bag there instead of on the back.
     pub fn add(&mut self, l: &Look, s: &Stance, at: V3, yaw: f64, far: f64, lap: bool) {
         let bones = Skeleton::new(&l.build, s);
-        let mut row = Vec::with_capacity(ROW);
-        bones.write(&l.build, &mut row);
-        row.extend(l.paint);
-        row.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, 0.]);
+        let row = self.rows.len();
+        bones.write(&l.build, &mut self.rows);
+        self.rows.extend(l.paint);
+        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, 0.]);
         let (y, c) = (sin(yaw), cos(yaw));
         let columns = [[c, 0., -y], [0., 1., 0.], [y, 0., c], at];
         let instance = Instance { columns: columns.map(|c| c.map(|v| v as f32)), color: [1.; 3] };
-        let lod = if far < NEAR { 0 } else if far < MIDDLE { 1 } else { 2 };
+        let level = |far: f64| NEARER.iter().filter(|d| far / self.zoom >= **d).count();
+        let who = l.phase.to_bits();
+        let lod = self.before.get(&who).map_or(level(far), |old| (*old).clamp(level(far / KEPT), level(far * KEPT)));
+        self.now.insert(who, lod);
+        let me = self.places.len() as u32;
+        self.places.push(instance);
+        self.people += 1;
         let slots = &mut self.slots;
-        let mut fill = |slot: usize, row: &[[f32; 4]]| {
-            let s = &mut slots[slot];
-            s.instances.push(instance);
-            s.poses.extend_from_slice(row);
-        };
+        let mut fill = |slot: usize, mesh: usize, who: u32| slots[slot].list.push((mesh as u32, lod as u32, who));
         // Up close a head of its own takes the place of the plain one.
-        let portrait = l.portrait.filter(|_| lod < 2);
+        let portrait = l.portrait.filter(|_| lod < FAR);
         if let Some(head) = portrait {
-            for k in 0..LAYERS.len() {
-                fill(PIECES * LODS + head * LAYERS.len() + k, &row);
+            for (k, layer) in LAYERS.iter().enumerate() {
+                if layer.seen(lod) {
+                    let nth = head * LAYERS.len() + k;
+                    fill(HEADS + nth, PIECES + nth, me);
+                }
             }
         }
-        let mut put = |p: Piece, row: &[[f32; 4]]| fill(slot(p, lod), row);
+        let mut put = |p: Piece, who: u32| {
+            let slot = match p {
+                Piece::Hands(_) if lod < CLOSE => NEAR_HANDS,
+                Piece::Hands(_) => HANDS,
+                _ => WORN,
+            };
+            fill(slot, p.index(), who);
+        };
         for p in &l.pieces {
             let replaced = portrait.is_some() && matches!(p, Piece::Face(_) | Piece::Hair(_));
             // Nobody sees the glasses of people far away.
-            if !replaced && (lod < 2 || !matches!(p, Piece::Glasses(_))) {
-                put(if let (Piece::Glasses(i), Some(head)) = (*p, portrait) { Piece::Glasses(FITTED + head * 2 + i) } else { *p }, &row);
+            if !replaced && (lod < FAR - 2 || !matches!(p, Piece::Glasses(_))) {
+                put(if let (Piece::Glasses(i), Some(head)) = (*p, portrait) { Piece::Glasses(FITTED + head * 2 + i) } else { *p }, me);
             }
         }
         if s.fingers != Fingers::Pockets {
-            put(hands(l.woman, s.fingers), &row);
+            put(hands(l.woman, s.fingers), me);
         }
         let phone = matches!(s.fingers, Fingers::Watching | Fingers::Typing);
-        if phone && lod < 2 {
-            put(Piece::Phone(usize::from(l.phase % 0.1 < 0.035)), &row);
+        if phone && lod < FAR {
+            put(Piece::Phone(usize::from(l.phase % 0.1 < 0.035)), me);
         }
         // Flat on the thighs, out of the way of the phone, rather than
         // standing there in both arms.
@@ -131,51 +210,39 @@ impl Cast {
                 let on = Lying::new(bag % PADDED, s.hips, l.build.height, lies);
                 let (turn, o) = (on.turn, on.origin());
                 let rigid: Vec<[f32; 4]> = (0..BONES).flat_map(|_| [0, 1, 2].map(|i| [turn.0[i][0] as f32, turn.0[i][1] as f32, turn.0[i][2] as f32, o[i] as f32])).collect();
-                put(Piece::Bag(on.piece), &[&rigid[..], &row[BONES * 3..]].concat());
+                put(Piece::Bag(on.piece), me + 1);
+                self.places.push(instance);
+                self.rows.extend(rigid);
+                self.rows.extend_from_within(row + BONES * 3..row + ROW);
             }
-            Some(bag) => put(Piece::Bag(bag), &row),
+            Some(bag) => put(Piece::Bag(bag), me),
             None => {}
         }
     }
     /// Hand everything to the renderer.
     pub fn sync(&mut self, sink: &mut dyn SceneSink) {
+        let (mut instances, mut poses) = (vec![], vec![]);
         for (i, s) in self.slots.iter_mut().enumerate() {
-            let n = s.instances.len();
+            let n = s.list.len();
             if n == 0 {
                 if std::mem::take(&mut s.shown) {
                     let (id, _) = s.model.unwrap();
-                    for draw in 0..s.draws {
-                        sink.set_instance_count(id, draw, 0);
-                    }
+                    (0..s.coats.len()).for_each(|draw| sink.set_instance_count(id, draw, 0));
                 }
                 continue;
             }
+            let rack = Slot::rack(i);
             if s.model.is_none_or(|m| m.1 < n) {
-                if let Some((old, _)) = s.model.take() {
-                    sink.remove(old);
-                }
+                s.coats = Slot::coats(i);
                 let room = n.next_power_of_two().max(8);
-                let (mesh, coats) = match i.checked_sub(PIECES * LODS) {
-                    None => {
-                        let (piece, lod) = (Piece::all().nth(i / LODS).unwrap(), i % LODS);
-                        let material = if lod == 0 && matches!(piece, Piece::Hands(_)) { portrait::BARE_SKIN } else { RIDERS };
-                        (Some(piece.mesh(lod)), vec![Coat { material, shadow: Some(SHADOW) }])
-                    }
-                    Some(k) => {
-                        let (head, layer) = (k / LAYERS.len(), LAYERS[k % LAYERS.len()]);
-                        (portrait::mesh(head, layer), layer.coats(head))
-                    }
-                };
-                let near = i >= PIECES * LODS || i % LODS < 2;
                 let mut model = Model::default();
                 let node = model.node(0, self.base);
-                // A bald head has no hair to draw.
-                for (coat, mesh) in coats.into_iter().zip(mesh.into_iter().cycle()) {
-                    let mut draw = Draw::new(mesh, coat.material);
+                for coat in &s.coats {
+                    let mut draw = Draw::new(rack.mesh.clone(), coat.material);
                     draw.instances = vec![Instance { columns: [[0.; 3]; 4], color: [1.; 3] }; room];
                     draw.poses = vec![[0.; 4]; room * ROW];
                     draw.receive_shadow = true;
-                    draw.cast_shadow = self.shadows && near && coat.shadow.is_some();
+                    draw.cast_shadow = self.shadows && coat.shadow.is_some();
                     draw.depth = coat.shadow;
                     draw.culled = self.bounds.is_some();
                     // On foot they can be anywhere.
@@ -183,13 +250,42 @@ impl Cast {
                     draw.node = node;
                     model.push(draw);
                 }
-                s.draws = model.draws.len();
-                s.model = Some((sink.insert(model), room));
+                // The old one goes last, or the geometry would go with it.
+                if let Some((old, _)) = s.model.replace((sink.insert(model), room)) {
+                    sink.remove(old);
+                }
+            }
+            s.list.sort_unstable();
+            instances.clear();
+            poses.clear();
+            for (.., who) in &s.list {
+                let who = *who as usize;
+                instances.push(self.places[who]);
+                poses.extend_from_slice(&self.rows[who * ROW..][..ROW]);
             }
             let (id, _) = s.model.unwrap();
-            for draw in 0..s.draws {
-                sink.write_instances(id, draw, 0, &s.instances);
-                sink.write_poses(id, draw, &s.poses);
+            for (draw, coat) in s.coats.iter().enumerate() {
+                let (mut seen, mut thrown, mut at) = (vec![], vec![], 0);
+                for alike in s.list.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+                    let (mesh, lod) = (alike[0].0 as usize, alike[0].1 as usize);
+                    let instances = [at, at + alike.len() as u32];
+                    let mut part = |to: &mut Vec<Part>, lod: usize| {
+                        let indices = rack.list(mesh, lod);
+                        if indices[0] < indices[1] {
+                            to.push(Part { indices, instances });
+                        }
+                    };
+                    if lod < coat.reach {
+                        part(&mut seen, lod);
+                    }
+                    if lod < FAR {
+                        part(&mut thrown, (lod + VAGUE).min(FAR));
+                    }
+                    at = instances[1];
+                }
+                sink.write_instances(id, draw, 0, &instances);
+                sink.write_poses(id, draw, &poses);
+                sink.set_parts(id, draw, &seen, &thrown);
                 sink.set_instance_count(id, draw, n);
             }
             s.shown = true;
@@ -221,23 +317,13 @@ impl Cast {
     }
     /// Builds every mesh ahead of time, for a worker thread.
     pub fn prepare() {
-        for head in 0..portrait::heads().len() {
-            portrait::mesh(head, LAYERS[0]);
-        }
-        Piece::all().collect::<Vec<_>>().into_par_iter().for_each(|p| {
-            for lod in 0..LODS {
-                p.mesh(lod);
-            }
-        });
-        laps::prepare();
+        LazyLock::force(&RACKS);
     }
     /// The rows of everyone's pieces, for tests.
     #[cfg(test)]
     pub fn worn(&self) -> Vec<(Piece, &Instance, &[[f32; 4]])> {
-        let list = Piece::all().flat_map(|p| (0..LODS).map(move |l| (p, l)));
-        list.zip(&self.slots).flat_map(|((p, _), s)| s.instances.iter().zip(s.poses.chunks(ROW)).map(move |(i, r)| (p, i, r))).collect()
+        let pieces: Vec<_> = Piece::all().collect();
+        let list = self.slots[..HEADS].iter().flat_map(|s| &s.list);
+        list.map(|(mesh, _, who)| (pieces[*mesh as usize], &self.places[*who as usize], &self.rows[*who as usize * ROW..][..ROW])).collect()
     }
-}
-fn slot(p: Piece, lod: usize) -> usize {
-    p.index() * LODS + lod
 }

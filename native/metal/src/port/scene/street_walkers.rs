@@ -119,6 +119,10 @@ impl Default for Parade {
     }
 }
 impl Parade {
+    /// The height of the view, in degrees.
+    pub fn look_through(&mut self, fov: f64) {
+        self.cast.look_through(fov);
+    }
     pub fn update<'a>(
         &mut self, tiles: impl IntoIterator<Item = &'a [Walker]>, eye: Vector3, elapsed: f64, clock: f64, enabled: bool,
         low: bool, sink: &mut dyn SceneSink,

@@ -829,6 +829,7 @@ impl RailWorld {
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.
         let people = prefs.passengers && prefs.roads;
+        self.parade.look_through(self.view.eye.fov);
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, people, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
 

@@ -60,7 +60,7 @@ impl Ground {
 const STEPS: usize = 9;
 const LONG: f64 = 0.155;
 static UNDER: LazyLock<[f64; STEPS]> = LazyLock::new(|| {
-    let g = hands(true, Fingers::Resting).mesh(0);
+    let g = hands(true, Fingers::Resting).whole();
     let [along, across, back] = hand::axes(0);
     let mut under = [f64::MIN; STEPS];
     for v in g.vertices.iter().filter(|v| v.position[0] > 0.) {
@@ -114,7 +114,7 @@ fn thigh(piece: Piece) -> &'static [f64; ALONG] {
             shrug: 0.,
         };
         let k = Skeleton::new(&b, &s);
-        let g = piece.mesh(0);
+        let g = piece.whole();
         let ground = Ground::of(&g, &worn(&g, &k, &b));
         let [from, to] = [THIGH, SHIN].map(|j| k.at[leg(0, j)]);
         let along = sub(to, from);
@@ -176,7 +176,7 @@ pub fn on_bag(bag: usize, side: usize, height: f64) -> (V3, Turn) {
     let pack = bag < BACKPACKS;
     let (at, turn) = *MADE[bag.min(BACKPACKS)][side].get_or_init(|| {
         let lying = Lying::new(bag, [0.; 3], 1., false);
-        let g = Piece::Bag(lying.piece).mesh(0);
+        let g = Piece::Bag(lying.piece).whole();
         let o = lying.origin();
         let points: Vec<V3> = g.vertices.iter().map(|v| add(o, lying.turn.apply(v.position.map(f64::from)))).collect();
         let ground = Ground::of(&g, &points);

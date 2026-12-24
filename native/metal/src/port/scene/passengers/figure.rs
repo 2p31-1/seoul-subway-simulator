@@ -3,7 +3,6 @@
 //! it. Pieces are modelled on the resting figure of `rig`.
 use super::rig::{self, BONES, REST, Zone, arm, leg};
 use crate::geom::{Extra, Geometry, Has, Vertex};
-use std::collections::HashMap;
 use seoul_math::{cos, pow, sin};
 use std::f64::consts::PI;
 
@@ -430,68 +429,4 @@ fn dressed(vertices: Vec<Vertex>, indices: Vec<u32>, shares: &[Share], zones: &[
     let extra = vec![Extra::f32("riderBones", 4, bones), Extra::f32("riderWeights", 3, weights)];
     let has = Has { normal: true, uv: false, color: true };
     Geometry { vertices, indices, has, extra, ..Geometry::default() }
-}
-
-/// The same piece with fewer triangles, for people further away: vertices
-/// within a cell of `size` metres that move and look alike become one.
-pub fn coarser(g: &Geometry, size: f64) -> Geometry {
-    use crate::geom::ExtraData;
-    let [ExtraData::F32(bones), ExtraData::F32(weights)] = [&g.extra[0].data, &g.extra[1].data] else {
-        unreachable!("a piece of a person has bones");
-    };
-    let mut cells: HashMap<([i32; 3], u8, u8, i8), usize> = HashMap::new();
-    let mut sums: Vec<([f64; 9], f64, usize)> = vec![];
-    let to: Vec<usize> = g
-        .vertices
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let at = v.position.map(|x| (x as f64 / size).round() as i32);
-            // The two sides of a thin part stay apart.
-            let face = (0..3).max_by(|a, b| v.normal[*a].abs().total_cmp(&v.normal[*b].abs())).unwrap();
-            let face = if v.normal[face] < 0. { -1 - face as i8 } else { face as i8 };
-            let k = *cells.entry((at, bones[i * 4] as u8, bones[i * 4 + 3] as u8, face)).or_insert_with(|| {
-                sums.push(([0.; 9], 0., i));
-                sums.len() - 1
-            });
-            let s = &mut sums[k];
-            for j in 0..3 {
-                s.0[j] += v.position[j] as f64;
-                s.0[3 + j] += v.normal[j] as f64;
-                s.0[6 + j] += v.color[j] as f64;
-            }
-            s.1 += 1.;
-            k
-        })
-        .collect();
-    let mut seen = std::collections::HashSet::new();
-    let mut indices = vec![];
-    for t in g.indices.chunks_exact(3) {
-        let [a, b, c] = [t[0], t[1], t[2]].map(|i| to[i as usize] as u32);
-        if a == b || b == c || a == c {
-            continue;
-        }
-        let turned = if a < b && a < c { [a, b, c] } else if b < c { [b, c, a] } else { [c, a, b] };
-        if seen.insert(turned) {
-            indices.extend(turned);
-        }
-    }
-    let vertices = sums.iter().map(|(s, n, _)| Vertex {
-        position: store([s[0] / n, s[1] / n, s[2] / n]),
-        normal: store(unit([s[3], s[4], s[5]])),
-        color: store([s[6] / n, s[7] / n, s[8] / n]),
-        ..Vertex::default()
-    });
-    let shares: Vec<Share> = sums
-        .iter()
-        .map(|s| {
-            let i = s.2;
-            (
-                [bones[i * 4] as u8, bones[i * 4 + 1] as u8, bones[i * 4 + 2] as u8],
-                [weights[i * 3], weights[i * 3 + 1], weights[i * 3 + 2]],
-            )
-        })
-        .collect();
-    let zones: Vec<u8> = sums.iter().map(|s| bones[s.2 * 4 + 3] as u8).collect();
-    dressed(vertices.collect(), indices, &shares, &zones)
 }

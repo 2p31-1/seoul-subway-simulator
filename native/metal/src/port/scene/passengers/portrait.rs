@@ -1,18 +1,21 @@
 //! Heads with photographed skin, eyes, lashes and hair for people close to
 //! the eye. Each layer is a mesh on the resting figure of `rig` with a
 //! picture of its own; `rider.rs` of the renderer shades them.
-use super::cast::SHADOW;
+use super::cast::{CLOSE, SHADOW};
 use super::faces;
 use super::light;
 use super::figure::{Grip, share_of};
+use super::wardrobe::LODS;
 use super::rig::{self, V3, add, cross, dot, scale, sub, unit};
 use crate::geom::{Extra, ExtraData, Geometry, lerp as mix};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::texture::Texture;
 #[cfg(test)]
 use rayon::prelude::*;
+#[cfg(test)]
 use seoul_math::{cos, sin};
 use std::collections::HashMap;
+#[cfg(test)]
 use std::f64::consts::PI;
 use std::sync::{Arc, LazyLock};
 
@@ -46,6 +49,8 @@ pub struct Head {
 pub struct Coat {
     pub material: Mat,
     pub shadow: Option<Mat>,
+    /// It is seen at this many of the distances, from the nearest on.
+    pub reach: usize,
 }
 
 /// Bare skin without a picture, for the hands.
@@ -89,12 +94,16 @@ impl Layer {
     /// Hair is drawn twice: first its solid middle, which hides what is
     /// behind it, then the soft edges over that. Neither needs sorting.
     pub fn coats(self, head: usize) -> Vec<Coat> {
-        let coat = |kind: &str, shadow| Coat { material: mat(&name(head, self, kind)), shadow };
+        let coat = |kind: &str, shadow| Coat { material: mat(&name(head, self, kind)), shadow, reach: LODS };
         match self {
             Self::Skin => vec![coat("", Some(SHADOW))],
             Self::Eyes | Self::Lashes | Self::Brows => vec![coat("", None)],
-            Self::Hair => vec![coat("", Some(mat(&name(head, self, "-depth")))), coat("-soft", None)],
+            Self::Hair => vec![coat("", Some(mat(&name(head, self, "-depth")))), Coat { reach: CLOSE, ..coat("-soft", None) }],
         }
+    }
+    /// Lashes are thinner than a dot of the screen before long.
+    pub fn seen(self, lod: usize) -> bool {
+        self != Self::Lashes || lod < CLOSE
     }
 }
 
@@ -413,10 +422,7 @@ impl Fit {
     }
 }
 
-/// The layers of a head ready for the renderer.
-pub fn mesh(head: usize, layer: Layer) -> Option<Arc<Geometry>> {
-    static MADE: LazyLock<Vec<Vec<Option<Arc<Geometry>>>>> = LazyLock::new(|| {
-        heads().iter().map(|h| LAYERS.map(|l| h.mesh(l).map(|g| Arc::new(g.clone().bound()))).to_vec()).collect()
-    });
-    MADE[head][LAYERS.iter().position(|l| *l == layer).unwrap()].clone()
+/// A layer of a head with every triangle of it.
+pub fn whole(head: usize, layer: Layer) -> Option<&'static Geometry> {
+    heads()[head].mesh(layer)
 }
