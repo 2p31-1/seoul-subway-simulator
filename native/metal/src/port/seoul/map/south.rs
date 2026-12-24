@@ -347,6 +347,17 @@ pub fn own_decks(c: &Course, d: f64) -> bool {
         _ => false,
     }
 }
+/// 금정의 범계 쪽에서 두 선로가 저마다의 굴에 드는 곳. 범계 앞에서는 두 굴이 한 상자로 모인다. 모이는
+/// 자리의 모양은 추정이다.
+const BORES: f64 = -2050.;
+pub fn own_bores(c: &Course, d: f64) -> bool {
+    c.line.code == "K4" && apart_at(c, d).is_some_and(|(p, out)| p.code == "443" && (BORES..0.).contains(&out))
+}
+/// 한 상자가 두 굴로 갈라지는 거리.
+pub fn bores_part(c: &Course) -> Option<f64> {
+    let s = c.stations.iter().find(|s| s.stop.code == "443").filter(|_| c.line.code == "K4")?;
+    Some(s.d + BORES * c.dir)
+}
 /// 반대 선로까지의 거리. `own`은 역과 구간의 식이 낸 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = mapped_spread(c, d, own);

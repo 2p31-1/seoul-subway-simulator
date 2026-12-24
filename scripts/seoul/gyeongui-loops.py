@@ -119,11 +119,11 @@ if __name__ == '__main__':
         back = base.trace(base.DATA[key]['back'])[0]
         for i, (code, name, *_) in enumerate(base.DATA[key]['stops']):
             d = base.station(key, name)
-            if key == 'Ki' and name != '능곡' or key == 'KcS' and d < base.station(key, '강매'):
+            if key == 'Ki' and name not in ('능곡', '원종') or key == 'KcS' and d < base.station(key, '강매'):
                 continue
             halves = [abs(base.station(key, base.DATA[key]['stops'][j][1]) - d) / 2 if 0 <= j < len(base.DATA[key]['stops']) else 0 for j in (i - 1, i + 1)]
             x, z, *_ = base.at(path, d)
-            if key == 'Ki':
+            if key == 'Ki' and name == '능곡':
                 # 능곡의 승강장은 경의중앙선의 역 가운데에 맞춘다(map/east.rs의 SHARED).
                 x, z, *_ = base.at(base.trace(base.DATA['Kc']['forward'])[0], base.station('Kc', name))
                 d = base.foot(path, x, z)

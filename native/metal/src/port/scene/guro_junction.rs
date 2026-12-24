@@ -749,13 +749,26 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
     // These supports follow the actual wire grid, even in the reverse
     // direction. Where an overpass is close, use a suspended arm.
     supports(a, z, |d, _| {
+        // 고가 기둥 바로 옆에 전주가 붙는 자리에서는 9 m 안에서 앞뒤로 비켜 세운다. 상판이 높으면
+        // 기둥에 가로대를 단다.
+        let at = |d: f64, s: f64| b.coord(d, s * 2.43, 0.);
+        let rail = |d: f64| b.coord(d, 0., 0.).y;
+        let stands = |d: f64| {
+            let y = rail(d);
+            let free = |s: f64| clear(at(d, s), y - 0.56, y + 6.5, 0.21, -1.);
+            let hangs = |q: &Vector3| q.y - 1.9 > y + 6.7;
+            [-1., 1.].into_iter().any(|s| free(s) && plan.near_pier(at(d, s), 4.).as_ref().is_none_or(hangs))
+        };
+        let d = [0., 3., -3., 6., -6., 9., -9.].into_iter().map(|e| d + e * c.dir).find(|d| stands(*d)).unwrap_or(d);
         let t = (d - j.start) * c.dir;
         let under = guil(j.player).is_some() && t > 358. && t < 560.;
         let p = b.coord(d, 0., 0.);
         // 고가의 기둥과 겹치지 않는 쪽을 먼저 고른다.
         let free = |s: &f64| clear(b.coord(d, s * 2.43, 0.), p.y - 0.56, p.y + 6.5, 0.21, -1.);
         let open = |s: &f64| free(s) && plan.near_pier(b.coord(d, s * 2.43, 0.), 4.).is_none();
-        let side = [-1., 1.].into_iter().find(open).or_else(|| [-1., 1.].into_iter().find(free));
+        let hangs = |s: &f64| free(s) && plan.near_pier(b.coord(d, s * 2.43, 0.), 4.).is_some_and(|q| q.y - 1.9 > p.y + 6.7);
+        let pick = |f: &dyn Fn(&f64) -> bool| [-1., 1.].into_iter().find(f);
+        let side = pick(&open).or_else(|| pick(&hangs)).or_else(|| pick(&free));
         if under && side.is_none() {
             suspension(b, d, 0., 1., 6.7, None);
             return;

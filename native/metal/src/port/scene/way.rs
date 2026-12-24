@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, mate_roads};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, between_level, mate_roads};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -388,8 +388,7 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         }
     }
     if c.line.code.starts_with("K") {
-        // 노반을 따로 갖는 두 선로는 굴도 따로 지난다(금정의 범계 쪽).
-        if shared_route(c, d, 0.) || crate::seoul::map::own_decks(c, d) {
+        if shared_route(c, d, 0.) {
             return true;
         }
         if js::truthy(split_at(c, d)) {
@@ -401,7 +400,7 @@ pub fn is_tube(c: &Course, d: f64) -> bool {
         if bore_form(c, d) == Some(BoreForm::Ring) {
             return true;
         }
-        if c.track.change_at.is_some_and(|at| js::abs(d - at) < 430.) {
+        if c.track.change_at.is_some_and(|at| js::abs(d - at) < 430.) || crate::seoul::map::own_bores(c, d) {
             return true;
         }
         if c.line.code == "Kl" {
@@ -1316,6 +1315,19 @@ const PALE_CUT: Color = rgb(1.12, 1.12, 1.06);
 /// The cement print is dark. This brings it up to clean, dry concrete.
 static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
 /// Weathered light grey concrete, above what a hex colour reaches on the brown texture.
+/// The ground that carries the tracks of Line 1 between the two cuttings of
+/// Line 4 north of Geumjeong. The terrain is open from one cutting to the other.
+fn between_cuts(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let deep = |d: f64| c.surface_level(d) - c.frame(d).y;
+    if [a, z].iter().any(|d| deep(*d) < 0.8 || between_level(c, *d).is_none()) {
+        return;
+    }
+    let level = |d: f64, _: f64, _: f64| between_level(c, d).unwrap_or(0.) - 0.95 - 1.2 * (1. - smoothstep(0.8, 2., deep(d)));
+    let centre = |d: f64| gap_at(c, d) / 2.;
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| gap_at(c, d) - 5.9), height: Some(&level), ..Sweep::default() };
+    b.sweep_with(Mat::STONE, a, z, &[P(-0.5, 0.), P(0.5, 0.)], 0x988b75, 2.15, 2.5, form);
+}
 pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     if c.line.code == "Ke" && arex_west(b, a, z) {
@@ -1478,6 +1490,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     if han_layout(c, mid).is_some() || oryu_section(c, mid) {
         return;
     }
+    // Beyond Geumjeong each road of Line 4 climbs over Line 1 on its own, and
+    // before it each goes down between walls to a bore of its own.
+    let own_decks = crate::seoul::map::own_decks(c, mid);
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
     let left = |d: f64| outer_axis(c, d, -1.);
@@ -1618,9 +1633,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         );
     }
     let north_axes = yongsan_north_axes(c, mid);
-    // Beyond Geumjeong each road of Line 4 climbs over Line 1 on its own.
-    let own_decks = crate::seoul::map::own_decks(c, mid);
     if own_decks {
+        between_cuts(b, a, z);
         for x in [&left as Axis, &right] {
             if deck { rail_viaduct(b, a, z, x, x, suburban, None) } else { rail_bank(b, a, z, x, x) }
         }
@@ -1906,7 +1920,7 @@ pub fn beds(c: &Course, d: f64) -> Vec<[f64; 2]> {
 
 /// `turned`: seen by a train on the opposite road of a shared map.
 fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
-    if js::truthy(out) && crate::seoul::map::own_decks(&b.course, d) {
+    if js::truthy(out) && crate::seoul::map::own_bores(&b.course, d) {
         for bed in beds(&b.course, d) {
             mouth(b, d, narrow, out, under, turned, Some(bed[0]));
         }
@@ -1931,8 +1945,8 @@ fn mouth(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool, ow
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
     if let Some(x) = own {
-        // 타는 열차가 지나지 않는 굴은 안을 짓지 않는다.
-        if x != 0. {
+        // 타는 열차가 지나지 않는 굴은 안을 짓지 않는다. 다른 노선의 장면에서는 둘 다 그렇다.
+        if x != 0. || b.part {
             b.box_(Mat::RUBBER, d - out * 0.6, x, h / 2., 2. * wall + 0.9, h + 1., 0.12, 0x090b0d);
         }
     } else if narrow && c.line.code.starts_with("K") {
@@ -2328,6 +2342,14 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             transitions.push((d, if js::truthy(pair[1][1]) { -1. } else { 1. }));
         }
     }
+    if let Some(d) = crate::seoul::map::bores_part(c) {
+        split.push(d);
+        if d >= a && d < z {
+            let Proportions { side, tube_r, cy, .. } = proportions(c);
+            let before = is_tube(c, d - 0.01);
+            ring_wall(b, d, if before { 1. } else { -1. }, gap_at(c, d), side, tube_r, cy);
+        }
+    }
     split.extend(along(c).iter().flat_map(|row| row.spans.iter().flat_map(|s| s[0])));
     let mut split = split.list;
     js::sort_by(&mut split, |x, y| x - y);
@@ -2494,7 +2516,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                     centre_walk(b, start, end, 0.62);
                 }
                 if !covered && c.line.code.starts_with("K") && !mountain_section(c, mid) {
-                    if crate::seoul::map::own_decks(c, mid) {
+                    if crate::seoul::map::own_bores(c, mid) {
                         tunnel_cover(b, start, end, true, &|_| 0., &|_| 0.);
                         tunnel_cover(b, start, end, true, &|d| gap_at(c, d), &|d| gap_at(c, d));
                     } else {
