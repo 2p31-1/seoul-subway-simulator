@@ -5,7 +5,7 @@ use crate::train::agt::rubber_equipment;
 use crate::train::fleet::TrainSpec;
 use crate::train::gangway::{bare_end, walk_through};
 use crate::train::geometry::*;
-use crate::train::korail::korail_apron;
+use crate::train::metropolitan::korail_apron;
 use crate::train::rooftop::{Unit, air_conditioner};
 use crate::train::saloon_profile::saloon_profile;
 use crate::train::shell::CarSpace;

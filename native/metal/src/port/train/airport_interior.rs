@@ -4,7 +4,7 @@ use crate::js;
 use crate::train::cushion_data::{BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
-use crate::train::korail_seats::Bench;
+use crate::train::metropolitan_seats::Bench;
 use crate::train::printing::{AIRPORT_PLACARD, PLACARD, SCREEN};
 use crate::train::partition::cab_wall;
 use crate::train::shell::CarSpace;

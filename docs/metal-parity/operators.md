@@ -30,7 +30,7 @@
 }
 ```
 
-운영사의 이름표(`city`, `rail`, `nine` …)는 `operators.rs`의 표에, 자리의 이름표는 `symbol`, `symbolOnDark`, `word`, `wordOnDark`에 있다. 보기 파일은 [example.railmarks](example.railmarks)이며 회사도 마크도 지어낸 것이다. `native/metal/scripts/example-names.py`로 다시 만든다.
+운영사의 이름표(`city`, `rail`, `nine` …)는 `operators.rs`의 표에, 자리의 이름표는 `symbol`, `symbolOnDark`, `word`, `wordOnDark`에 있다. 보기 파일은 [example.railmarks](../../native/metal/scripts/example.railmarks)이며 회사도 마크도 지어낸 것이다. `native/metal/scripts/example-names.py`로 다시 만든다.
 
 밖에서 온 파일은 믿지 않는다.
 
