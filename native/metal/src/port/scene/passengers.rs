@@ -27,6 +27,7 @@ pub use cast::Cast;
 pub use commuter::commuter;
 pub use gait::{Marks, Spot, walk};
 pub use look::{Habit, Look, look};
+pub use wardrobe::Piece;
 
 use super::boarding::{Alighting, Boarding, Motion, Phase, Pose, Rider, SeatedRider, Walker, platform_lane, terminal_queue};
 use super::platform_access::platform_exits;

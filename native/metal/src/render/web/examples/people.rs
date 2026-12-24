@@ -6,13 +6,14 @@
 //! - `seat:오른쪽,위[,화각]`: 앉은 자리에서 본다. 각도는 도.
 //! - `rail:d,x,h,d,x,h[,화각]`: 역 가운데에서 잰 선로 거리, 문이 열리는 쪽으로 간 거리, 레일 위 높이로 눈과 볼 곳.
 //! - `row:번호,수,노인(0|1),돌린 각도,거리,높이[,화각]`: 승강장에 여러 사람을 나란히 세워 앞에서 본다. 높이는 바닥에서 잰다.
+//! - `face:얼굴,돌린 각도[,화각]`: 승강장에 그 얼굴의 사람을 세워 가까이서 본다. 노인은 머리가 흰 사람을 고른다.
 //! - `stairs:번호[,화각]`: 승강장 출구 계단의 아래에서 걸어 나가는 사람을 본다. 번호는 가까운 순서.
 //! - `walk:거리,순위[,화각]`: 보행자가 많은 인도를 골라 사람 사이에서 본다. 거리는 볼 곳까지.
 use seoul_port::{
     geom::{Vector3, v3},
     scene::{
         flight::Stand,
-        passengers::{Cast, Habit, look as person, standing},
+        passengers::{Cast, Habit, Look, Piece, look as person, standing},
         platform_access::platform_exits,
         world::{RailWorld, lighting::probe_position, view::Mode as View},
     },
@@ -58,8 +59,9 @@ fn main() -> Result<(), String> {
             let p = c.place(st.d + d, x * c.door_side(st), h);
             v3(p.x, p.y, p.z)
         };
+        let lined = kind == "row" || kind == "face";
         // 줄 세운 사람 앞을 막지 않게 승객은 감춘다.
-        let prefs = Preferences { passengers: kind != "row", ..prefs.clone() };
+        let prefs = Preferences { passengers: !lined, ..prefs.clone() };
         let mut render = |world: &mut RailWorld, renderer: &mut Renderer| {
             world.render(&game.sim, &prefs, now, 0., true, renderer);
             now += 1000. / 60.;
@@ -72,10 +74,27 @@ fn main() -> Result<(), String> {
             println!("앱 {name} --eye {:.3},{:.3},{:.3} --look-at {:.3},{:.3},{:.3}", eye.x, eye.y, eye.z, target.x, target.y, target.z);
             world.stand(&game.sim, Some(Stand::World { eye, target }), 0., 0., Some(fov.copied().unwrap_or(48.)));
         };
-        if kind != "row" {
+        if !lined {
             row.begin(Cast::around(Vector3::default()));
             row.sync(&mut renderer);
         }
+        let floor = game.sim.course.line.train.floor - 0.026;
+        let mut line_up = |renderer: &mut Renderer, people: Vec<Look>, turn: f64, far: f64| {
+            let (a, b) = (place(-4., 3.0, floor), place(-3., 3.0, floor));
+            let yaw = (b.x - a.x).atan2(b.z - a.z);
+            row.begin(Cast::around(a));
+            let base = row.base().elements;
+            let middle = (people.len() as f64 - 1.) / 2.;
+            for (i, mut l) in people.into_iter().enumerate() {
+                // 얼굴이 보이게 고개를 든다.
+                l.habit = Habit::Idle;
+                let at = place(-4., 3.0 + (i as f64 - middle) * 0.56, floor);
+                let pose = standing(&l, at.x + i as f64, 0.);
+                row.add(&l, &pose, [at.x - base[12], at.y, at.z - base[14]], yaw + turn.to_radians(), far, false);
+            }
+            row.sync(renderer);
+            row.place(renderer);
+        };
         match (kind, &n[..]) {
             ("seat", [turn, tilt, fov @ ..]) => {
                 if world.view.flying() {
@@ -85,23 +104,19 @@ fn main() -> Result<(), String> {
             }
             ("rail", [d, x, h, td, tx, th, fov @ ..]) => look(&mut world, &mut renderer, place(*d, *x, *h), place(*td, *tx, *th), fov.first()),
             ("row", [first, count, senior, turn, far, height, fov @ ..]) => {
-                let floor = game.sim.course.line.train.floor - 0.026;
-                let (a, b) = (place(-4., 3.0, floor), place(-4. + far, 3.0, floor));
-                let yaw = (b.x - a.x).atan2(b.z - a.z);
-                row.begin(Cast::around(a));
-                let base = row.base().elements;
-                for i in 0..*count as usize {
-                    let mut l = person(*first as u32 + i as u32, *senior == 1.);
-                    // 얼굴이 보이게 고개를 든다.
-                    l.habit = Habit::Idle;
-                    let at = place(-4., 3.0 + (i as f64 - (count - 1.) / 2.) * 0.56, floor);
-                    let pose = standing(&l, at.x + i as f64, 0.);
-                    row.add(&l, &pose, [at.x - base[12], at.y, at.z - base[14]], yaw + turn.to_radians(), *far, false);
-                }
-                row.sync(&mut renderer);
-                row.place(&mut renderer);
+                let people = (0..*count as u32).map(|i| person(*first as u32 + i, *senior == 1.)).collect();
+                line_up(&mut renderer, people, *turn, *far);
                 let up = |v: Vector3| v3(v.x, v.y + height, v.z);
-                look(&mut world, &mut renderer, up(b), up(a), fov.first());
+                look(&mut world, &mut renderer, up(place(-4. + far, 3.0, floor)), up(place(-4., 3.0, floor)), fov.first());
+            }
+            ("face", [head, turn, fov @ ..]) => {
+                let senior = *head >= 6.;
+                let fits = |l: &Look| l.portrait == Some(*head as usize) && !l.pieces.contains(&Piece::Mask) && (!senior || l.paint[2][0] > 0.2);
+                let someone = (0..4000).map(|i| person(i, senior)).find(fits).ok_or("그 얼굴이 없음")?;
+                let height = 1.53 * someone.build.height;
+                line_up(&mut renderer, vec![someone], *turn, 0.9);
+                let up = |v: Vector3| v3(v.x, v.y + height, v.z);
+                look(&mut world, &mut renderer, up(place(-3.1, 3.0, floor)), up(place(-4., 3.0, floor)), fov.first());
             }
             ("stairs", [rank, fov @ ..]) => {
                 let (c, st) = (&game.sim.course, game.sim.current_platform());
