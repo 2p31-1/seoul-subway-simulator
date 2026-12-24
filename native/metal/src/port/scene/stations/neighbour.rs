@@ -8,7 +8,7 @@ use crate::scene::open_station::Apron;
 use crate::scene::other_lines;
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
-use crate::scene::way::gap_at;
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::collections::HashMap;
 
 // Platforms of another line beside the ones the player uses. Offsets are
@@ -258,6 +258,17 @@ pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
                 }
                 for road in neighbour_roads(c, d, d + 4.) {
                     add(d + 2., &|d| road.axis(c, d));
+                }
+            }
+        }
+        // Its own refuge tracks. One distance serves the whole platform, while the
+        // mapped ones wander up to 1.5 m from it.
+        for st in c.stations.iter().filter(|st| korail(c) && matches!(st.siding.as_deref(), Some("inner" | "outer"))) {
+            for d in js::upto(st.d - 650., st.d + 650., 3.).filter(|d| c.nearest(*d).index == st.index) {
+                for road in [siding_at, far_siding_at] {
+                    if js::abs(road(c, d)) > 0.5 && js::abs(road(c, d) - gap_at(c, d)) > 0.5 {
+                        add(d, &|d| road(c, d) * c.layout_sign(d));
+                    }
                 }
             }
         }
