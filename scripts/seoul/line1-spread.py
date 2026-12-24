@@ -174,5 +174,19 @@ rows = [(code, o, [nearest(p, o, t) for p in six]) for code, o, t in walk(route,
 write(text, '6', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(5)], list)
 # 서울역~용산. 경부 본선은 서울 급행의 선로다. 지하 구간의 입구부터 나란하다.
 rows = [(code, o, [nearest(p, o, t) for p in six[2:4]]) for code, o, t in walk(route, codes, '133', '135', 500)]
-write(text, 'N', rows, [smooth(filled([r[2][c] for r in rows])) for c in range(2)], list)
+# 남영의 승강장은 곧게 지어 상행 완행이 북쪽 끝에서 OSM보다 0.6 m 가깝다. 본선 하행을 최대 0.45 m 밀어 4 m를 둔다.
+NAMYEONG = [(2584, 0), (2634, 14.5), (2684, 14.9), (2734, 14.95), (2784, 0)]
+
+
+def clear(column):
+    column = list(column)
+    for i, (_, (_, z), _) in enumerate(rows):
+        for (a, p), (b, q) in zip(NAMYEONG, NAMYEONG[1:]):
+            if a <= z <= b and p and q:
+                column[i] = max(column[i], p + (q - p) * (z - a) / (b - a))
+    return column
+
+
+mains = [smooth(filled([r[2][c] for r in rows])) for c in range(2)]
+write(text, 'N', rows, [clear(mains[0]), mains[1]], list)
 open(target, 'w').write('\n'.join(text) + '\n')

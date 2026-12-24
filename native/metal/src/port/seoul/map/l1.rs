@@ -197,6 +197,12 @@ const SOYOSAN_UP: [Pair; 22] = [
     [197., 6.5], [237., 5.9], [267., 5.1], [297., 6.9], [317., 8.3], [337., 9.2], [357., 9.8], [377., 9.6], [397., 8.6], [417., 6.4],
     [457., 2.4], [495., 0.],
 ];
+/// 남영의 섬은 OSM에서 남쪽으로 갈수록 넓어진다(10.3~11.8 m). 곧은 승강장이라 가운데 값 하나로 둔다. 표준 폭
+/// 12.38 m로는 상행이 바로 옆의 경부 본선에 2.3 m까지 붙는다.
+const NAMYEONG_UP: [Pair; 14] = [
+    [-331., 6.9], [-301., 7.35], [-271., 7.9], [-241., 8.9], [-211., 9.9], [-181., 10.6], [-151., 10.9], [-105., 10.9], [105., 10.9], [151., 10.7],
+    [179., 9.93], [209., 8.93], [239., 7.83], [299., 6.04],
+];
 const DONGDUCHEON_UP: [Pair; 7] = [[-480., 0.], [-461., 0.6], [-441., 2.1], [-421., 3.7], [-401., 4.3], [-341., 4.4], [-281., 4.9]];
 const CHANGDONG_UP: [Pair; 11] = [
     [-244., 4.6], [-204., 4.7], [-164., 5.3], [-125., 6.4], [-105., 6.6], [105., 6.6], [125., 7.6], [156., 7.5], [196., 5.8], [236., 4.9],
@@ -219,6 +225,7 @@ fn up_table(code: &str) -> Option<&'static [Pair]> {
         "100-3" => Some(&YEONCHEON_UP),
         "100-2" => Some(&JEONGOK_UP),
         "100-1" => Some(&CHEONGSAN_UP),
+        "134" => Some(&NAMYEONG_UP),
         "100" => Some(&SOYOSAN_UP),
         "101" => Some(&DONGDUCHEON_UP),
         "116" => Some(&CHANGDONG_UP),
@@ -621,6 +628,9 @@ fn open_ends(c: &Course) -> Option<[f64; 2]> {
 }
 /// 줄기의 구간을 나누는 자리.
 pub fn open_limits(c: &Course) -> Vec<f64> {
+    if let Some(lane) = &c.track.lane {
+        return open_limits(&lane.course).into_iter().map(|d| lane.course.length - d).collect();
+    }
     if c.line.code != "K1S" || !reference(c) {
         return [open_ends(c), north_ends(c)].into_iter().flatten().flatten().collect();
     }
@@ -654,7 +664,8 @@ fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let (seoul, namyeong) = (at("133")?, at("134")?);
     if d < namyeong {
         let level = c.frame(namyeong).y;
-        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong, level, 0.]], d); 2]);
+        // 완행과 4 m까지 붙어 달리는 동안은 남영과 같은 높이로 둔다. 벌어지고 나서 오른다.
+        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong - 340., level, 0.], [namyeong, level, 0.]], d); 2]);
     }
     let from = noryangjin + 460.;
     if d <= from || d >= singil {

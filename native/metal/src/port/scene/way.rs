@@ -1535,10 +1535,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     // South of Gangmae only the down road climbs. The other stays on the ground.
     let climbs = crate::seoul::map::climbs(c, mid);
     let grounded: Lift = (BESIDE, |c, _, d| c.beside(d));
+    let beside = open_roads(c, mid).is_some();
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
-    let left = |d: f64| outer_axis(c, d, -1.);
-    let right = |d: f64| outer_axis(c, d, 1.);
+    // Where the mains begin or end the edges step aside. Both ends of the stretch lie just inside of it.
+    let inside = |d: f64| if beside { js::max(a + 1e-6, js::min(z - 1e-6, d)) } else { d };
+    let left = |d: f64| outer_axis(c, inside(d), -1.);
+    let right = |d: f64| outer_axis(c, inside(d), 1.);
     if open_bank && yard.stop.name == "용산" && js::abs(mid - yard.d) < 490. {
         // The yard of Line 1 beside it has a bed of its own.
         let width = if apart("Kc", "K1", "용산") { 6. } else { 34. + js::max(0., 27. - js::abs(mid - yard.d) / 10.) };
@@ -1858,9 +1861,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 rails.extend([siding_at(c, d), far_siding_at(c, d)]);
             }
             rails.extend(mapped_axes(c, d));
-if let Some(r) = open_roads(c, d) {
+            if let Some(r) = open_roads(c, d) {
                 // Mains on the level between the player's two roads hang from the same portals.
-                let list = if r[0][0] == 0. && r[2][1] == 0. { &r[2..] } else { &r[..2] };
+                let list = if level_mains(c, d) { &r[2..] } else { &r[..2] };
                 rails.extend(list.iter().map(|r| r[0]).filter(|x| js::abs(x - gap_at(c, d)) > 0.02 && js::abs(*x) > 0.02));
             }
             let around = |rails: &[f64], margin: f64| {
@@ -1888,7 +1891,17 @@ if let Some(r) = open_roads(c, d) {
                 }
                 return;
             }
-            support(b, d, &rails, left(d) - 2.41, right(d) + 2.41);
+            let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
+            if let Some([near, far, leg]) = outer_mains(c, d) {
+                // One portal spans the mains too, or its leg stands clear of them.
+                let level = level_mains(c, d);
+                if near < 0. {
+                    lo = if level { far - 2.41 } else { js::max(lo, leg) };
+                } else {
+                    hi = if level { far + 2.41 } else { js::min(hi, leg) };
+                }
+            }
+            support(b, d, &rails, lo, hi);
         });
         return;
     }
@@ -2939,6 +2952,28 @@ pub fn north_yard_portals(b: &Batch, a: f64, z: f64) {
     });
 }
 
+/// The open roads at `d` where they are the course's own pair and then the mains, from either direction.
+fn beside_own(c: &Course, d: f64) -> Option<[[f64; 2]; 4]> {
+    let gap = gap_at(c, d);
+    open_roads(c, d).filter(|r| r[..2].iter().all(|[x, _]| js::abs(*x) < 0.02 || js::abs(x - gap) < 0.02))
+}
+/// Those mains lie on the level of the own pair and hang from the same portals.
+fn level_mains(c: &Course, d: f64) -> bool {
+    beside_own(c, d).is_some_and(|r| js::abs(r[2][1]) < 1e-6)
+}
+/// Mains outside the own pair: the nearer, the farther, and where the leg of a portal stands
+/// between them and the pair. Where they come close (north of Namyeong) it is halfway.
+fn outer_mains(c: &Course, d: f64) -> Option<[f64; 3]> {
+    let [_, _, [e, _], [f, _]] = beside_own(c, d)?;
+    let (gap, least, most) = (gap_at(c, d), js::min(e, f), js::max(e, f));
+    if most < 0. {
+        Some([most, least, js::min(most + 2.41, most / 2.)])
+    } else if least > gap {
+        Some([least, most, js::max(least - 2.41, (least + gap) / 2.)])
+    } else {
+        None
+    }
+}
 /// The express pair and the Gyeongbu mains where no yard model draws them.
 fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
@@ -2971,14 +3006,18 @@ fn beside_pairs(b: &Batch, a: f64, z: f64) {
     let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
     b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
         lay([2, 3]);
-        if roads((a + z) / 2.)[0] == 0. && drop(c, (a + z) / 2.) == 0. {
+        if level_mains(c, (a + z) / 2.) {
             return;
         }
         supports(a, z, |d, _| {
             // Inside the box and its ramps the wire hangs from the walls.
             if drop(c, d) > -1.5 {
                 let [_, _, down, up] = roads(d);
-                support(b, d, &[down, up], js::min(down, up) - 2.41, js::max(down, up) + 2.41);
+                let (mut lo, mut hi) = (js::min(down, up) - 2.41, js::max(down, up) + 2.41);
+                if let Some([near, _, leg]) = outer_mains(c, d) {
+                    if near < 0. { hi = js::min(hi, leg) } else { lo = js::max(lo, leg) }
+                }
+                support(b, d, &[down, up], lo, hi);
             }
         });
     });
