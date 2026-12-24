@@ -67,7 +67,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         let tuck = middle + s * gap;
         let ankle = REST[leg(0, FOOT)][1] * h;
         let forward = (thigh * thigh - (hip - shin - ankle).powi(2)).max(0.01).sqrt() + tuck * h;
-        let apart = (0.092 + if narrow { 0. } else { 0.055 * ((q * 3.7) % 1.) + 0.012 * own(l, 9. + side as f64) }) * h;
+        let apart = (0.092 + if narrow { 0. } else { 0.022 * ((q * 3.7) % 1.) + 0.008 * own(l, 9. + side as f64) }) * h;
         let flat = Foot { at: [s * apart, ankle, forward], yaw: s * (0.16 + 0.11 * own(l, 5.1)) + 0.09 * own(l, 11. + side as f64), pitch: 0., toes: 0. };
         // An ankle bends only so far.
         heel(b, &flat, (-tuck - 0.055).max(0.) * 7.)
@@ -80,7 +80,7 @@ pub fn seated(l: &Look, t: f64, lap: bool) -> Stance {
         trunk: [0.17 + 0.10 * ((q * 11.) % 1.) + breath, 0.05 * drift(t * 0.3, q, 2.) + 0.05 * own(l, 1.), sway + 0.055 * own(l, 2.)],
         head: [0.02 + 0.10 * own(l, 3.), 0.30 * own(l, 4.) + 0.16 * drift(t * 0.21, q, 3.), 0.06 * own(l, 5.) + 0.02 * drift(t * 0.4, q, 4.)],
         feet,
-        knees: [0.03 + 0.10 * ((q * 3.7) % 1.); 2],
+        knees: [0.02 + 0.05 * ((q * 3.7) % 1.); 2],
         hands: [Hold::Hang { swing: 0.3, out: 0., bend: 1. }; 2],
         fingers: Fingers::Loose,
         shrug: 0.,

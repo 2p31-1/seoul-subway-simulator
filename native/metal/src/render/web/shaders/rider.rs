@@ -259,7 +259,8 @@ float riderCrease( vec2 p ) {
 vec2 riderDrape( vec3 p, vec3 n, int part ) {
 \tfloat side = abs( p.x );
 \tfloat fine = vRiderFabric == 1 || vRiderFabric == 2 ? 0.75 : 1.15;
-\tfloat soft = vRiderFabric == 1 ? 1.0 : vRiderFabric == 2 ? 0.7 : 1.15;
+\t// 누빈 옷은 솜이 받쳐 접히지 않는다. 솔기 사이의 부푼 모양은 모델에 있다.
+\tfloat soft = vRiderFabric == 1 ? 1.0 : vRiderFabric == 2 ? 0.7 : vRiderFabric == 4 ? 0.4 : 1.15;
 \tif ( part == 5 ) {
 \t\tfloat knee = exp( - pow2( ( p.y - 0.49 ) / 0.075 ) ) * ( n.z < 0.0 ? 1.0 : 0.45 );
 \t\tfloat lap = exp( - pow2( ( p.y - 0.85 ) / 0.07 ) ) * smoothstep( - 0.3, 0.5, n.z );
