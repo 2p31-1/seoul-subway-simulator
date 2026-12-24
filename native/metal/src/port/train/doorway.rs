@@ -241,4 +241,13 @@ mod tests {
             assert!(gap - bench.count * bench.pitch > 0.19, "{code}: {gap}");
         }
     }
+    #[test]
+    fn front_seats_end_before_the_cabinet() {
+        use crate::train::{light_fronts::LAMPS, saloon_profile::light_rail_profile};
+        for (code, count) in [("Kl", 3.), ("Km", 5.)] {
+            let f = get_train_spec(code, None);
+            let room = f.doors[0] - f.door_width / 2. + f.length / 2. - LAMPS - 0.05;
+            assert!(room - count * light_rail_profile(code).unwrap().pitch > 0.05, "{code}: {room}");
+        }
+    }
 }

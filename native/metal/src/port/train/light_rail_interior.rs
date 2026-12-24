@@ -118,7 +118,7 @@ pub fn front_seats(m: &CoachMesh, f: &TrainSpec) {
     for s in SIDES {
         match &*f.code {
             "Kl" => bench_row(m, f, s, door - 0.675, 3., rgb(0x86a45c), false),
-            "Km" => bench_row(m, f, s, door - 1.12, 5., light_rail_profile("Km").unwrap().seat, false),
+            "Km" => bench_row(m, f, s, door - 1.04, 5., light_rail_profile("Km").unwrap().seat, false),
             "Kp" => {
                 let seat = light_rail_profile("Kp").unwrap().seat;
                 let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];

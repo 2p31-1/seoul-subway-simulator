@@ -46,9 +46,10 @@ fn car(
         // Nine seats of 450 mm and two half doors fill the space between the doors.
         // The nose to the first door in 61a-8ui03.jpg gives the same.
         "Kl" => 5.9,
-        // From the ends and doors of 1209 in 61a-8gp02.jpg and 61a-8gp03.jpg, for a
-        // body of 13.7 m. Within about 0.2 m.
-        "Km" => 6.5,
+        // Eight seats between the doors and five ahead of them. In 61a-8gp02.jpg the
+        // doors are about 6.5 m apart and lie towards the coupled end, which one table
+        // of doors for both cars cannot show.
+        "Km" => 5.5,
         "E" => 5.11,
         "S" => 4.82,
         _ if door_count == 4. => 4.72,
