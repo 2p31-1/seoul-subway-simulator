@@ -12,7 +12,7 @@ use super::materials::LightMode;
 use super::seoul_facades::{SeoulBlock, SeoulBlocks};
 use crate::seoul::city::unzip;
 pub use data::{Block, Kind, Plot, Source};
-pub use ground::SURFACES;
+pub use ground::{SURFACES, split};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 

@@ -1203,6 +1203,7 @@ impl Land for SeoulLand {
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
         !gwangmyeong_yard::open(x, z, width)
             && !super::stations::chowol_hall::chowol_ground(x, z, width)
+            && !super::stations::plaza::paved(x, z, width)
             // A trunk in front of an exit bars the way, and its crown hides the sign.
             && !super::subway_entrances::at_entrance(x, z, js::min(width * 0.25, 1.5))
             && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)

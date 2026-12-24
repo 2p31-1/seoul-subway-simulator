@@ -202,7 +202,6 @@ fn icheon(e: &Site, labels: &Signs) {
     e.block(Mat::PAINT, 4.6, 14.4, -0.4, 1.7, 4.4, 5., 0xd2a336);
     e.gate(labels, 9.5, 0.5, 3.85, 6.4);
     e.shelter(5.5, 13.5, 2., 8.5, 3.9, 0x59606a, 0x3d434b, Mat::PAINT);
-    e.shelter(-26., 3., 12.5, 15.5, 3.5, 0x4a4f55, 0x3f454c, Mat::PAINT);
     // Jar, then the plain blue-grey service wing beyond it.
     b.place(&JAR, Mat::BASE, e.d(21.5), e.x(-5.5), e.plot.ground, 1., 1., 1., 0xd3cba4);
     let profile = |h: f64| {
@@ -269,7 +268,6 @@ fn bubal(e: &Site, labels: &Signs) {
     }
     e.gate(labels, 3., 4.7, 4.25, 7.4);
     e.shelter(-10., 2., 6.5, 12., 4.2, 0xb9b6ab, 0xaaa89f, Mat::PAINT);
-    e.shelter(-40., -14., 12.5, 15.5, 3.4, 0x4a4f55, 0x54585c, Mat::PAINT);
     // Steel cube standing on a corner on a white mound.
     b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.35, 3.2, 0.5, 0xd8d8d3);
     b.pole(Mat::BASE, e.d(19.), e.x(11.), ground + 0.75, 2., 0.5, 0xe2e2dd);
@@ -328,7 +326,6 @@ fn sejong(e: &Site, labels: &Signs) {
     }
     e.block(Mat::BASE, 11.2, 29.2, -16.2, 0.2, 5.5, 5.8, roof);
     e.shelter(3.5, 10.5, 2.6, 15., 4.5, 0xe4e6e4, 0x9fc0c0, Mat::GLASS);
-    e.shelter(14., 34., 13., 15.6, 3.3, 0x4a4f55, 0x54585c, Mat::PAINT);
 }
 
 /// Yeoju: a tapering drum banded in glass and white metal, with a brown wing
@@ -395,7 +392,6 @@ fn yeoju(e: &Site, labels: &Signs) {
     e.roof_sign(labels.exterior, 35., -6., 9.2, 9.5, 0.);
     e.roof_sign(labels.exterior, 42., -11., 9.2, 9.5, 1.);
     e.shelter(-10., 8., 9., 13., 3.8, 0xc4c8c9, 0x8d9396, Mat::PAINT);
-    e.shelter(-34., -12., 13., 15.6, 3.3, 0x4a4f55, 0x54585c, Mat::PAINT);
 }
 
 /// Samdong below its vault: name on a white band, ochre panels with stray
