@@ -43,7 +43,7 @@ const DOOR_WINDOW: [f64; 4] = [2.43, 0.30, 0.435, 0.30];
 const INNER: f64 = 1.43;
 
 /// 금속 가루가 든 도장: 하늘과 등이 비친다.
-const PAINTED: Finish = finish(0.23, 0.50, 0., 0.);
+const PAINTED: Finish = finish(0.22, 0.36, 0., 0.);
 const GLOSS: Finish = finish(0.10, 0.04, 0., 0.);
 const CLEAR: Finish = finish(0.05, 0.05, 0., 0.);
 const MID_PANE: Finish = finish(0.08, 0., 0.9, 30.);
@@ -1458,21 +1458,25 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     let face: Vec<Vec<V>> = back[1..=6].iter().rev().map(|k| row(*k, 0.12 * js::PI, 0.88 * js::PI, 4, 0.003)).collect();
     for (i, k) in face.windows(2).enumerate() {
         for j in 0..4 {
-            let (t, u) = (i as f64 * 0.15, j as f64 / 4.);
-            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [u, u + 0.25], [t, t + 0.15]);
+            let (t, u) = (i as f64 * 0.15, (j % 2) as f64 / 2.);
+            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [u, u + 0.5], [t, t + 0.15]);
         }
     }
     let half = wide * 0.72;
-    print([[half, 0.4575, 0.13], [-half, 0.4575, 0.13], [-half, 0.4575, -0.22], [half, 0.4575, -0.22]], [0., 1.], [0.40, 1.]);
+    for x in [0., half] {
+        print([[x, 0.4575, 0.13], [x - half, 0.4575, 0.13], [x - half, 0.4575, -0.22], [x, 0.4575, -0.22]], [0., 1.], [0.45, 0.85]);
+    }
     // 뒤의 천은 흰 판에 가리지 않는 양옆만 만든다.
     for (from, to) in [(-1., -0.8), (-0.2, 0.)] {
         let rear: Vec<Vec<V>> = back.iter().map(|k| row(*k, from * js::PI, to * js::PI, 2, 0.)).collect();
         super::parts::skin(&m, lit, cloth, &rear, |p| [0., p[1] - 0.04, 0.1]);
     }
+    let crown: Vec<Vec<V>> = back[6..].iter().map(|k| row(*k, -js::PI, 0., 6, 0.001)).collect();
+    super::parts::skin(&m, lit, cloth, &crown, |p| [0., p[1] - 0.04, 0.1]);
     // 천이 둘레를 감싸고, 흰 판은 그 안쪽에 덧대어 있다.
-    let inset: Vec<Vec<V>> = back[..8].iter().enumerate().map(|(i, k)| {
-        let rim = if i == 7 { 0.125 } else { 0.085 };
-        row(*k, -js::PI * (1. - rim), -js::PI * rim, 7, if i == 7 { 0.002 } else { 0.010 })
+    let inset: Vec<Vec<V>> = back[..7].iter().enumerate().map(|(i, k)| {
+        let rim = if i == 6 { 0.10 } else { 0.085 };
+        row(*k, -js::PI * (1. - rim), -js::PI * rim, 7, if i == 6 { 0.004 } else { 0.010 })
     }).collect();
     super::parts::skin(&m, lit, shell, &inset, |p| [0., p[1] - 0.04, 0.1]);
     // 방석
@@ -1940,7 +1944,9 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         sheet(m, dim, wall, &top, &span(b, back, 14), &|_| 0., &over, 9, -0.09);
         // 앞유리 둘레의 검은 테는 모서리까지 이어지고, 그 밖이 밝은 내장판이다.
         let rim = |d: f64| js::min(js::max(windscreen(stock, d), 0.80) + 0.10, over(d) - 0.01);
-        sheet(m, dim, wall, &top, &span(a, b, 10), &rim, &over, 4, -0.09);
+        // 뒤 천장판과 나눔이 달라 틈이 비치지 않게 6 cm 겹친다.
+        let beside: Vec<f64> = span(a, b, 10).into_iter().chain([b + 0.06]).collect();
+        sheet(m, dim, wall, &top, &beside, &rim, &over, 4, -0.087);
         sheet(m, dim, rgb(0x191b1e), &top, &screen_steps(stock, 4), &|d| js::min(windscreen(stock, d) + 0.004, rim(d)), &rim, 2, -0.075);
         sheet(m, dim, rgb(0x191b1e), &top, &[b - 0.002, b + 0.05, b + 0.10], &|_| 0., &|_| 0.90, 6, -0.098);
         // 천장판의 이음
@@ -2309,8 +2315,8 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
         if !lit {
             // 천장의 가로 홈: 1 m에 스물넷
             for k in 0..24 {
-                block(0x77766f, 4., 517. + 5. * k as f64, 116., 1.6);
-                block(0xa9a89f, 4., 518.6 + 5. * k as f64, 116., 0.8);
+                block(0x96958d, 2., 517. + 5. * k as f64, 124., 1.5);
+                block(0xb7b6ae, 2., 518.5 + 5. * k as f64, 124., 0.8);
             }
             // 두 쪽짜리 서류의 글줄
             for page in 0..2 {
@@ -2325,10 +2331,10 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
         }
         // 의자 천: 짧고 긴 실이 세로로 늘어선 무늬. 우등실은 점이 지그재그로 놓인다.
         let thread = match (dragon, lit) {
-            (true, false) => [0xb9bdc3, 0xb7a49d],
-            (true, true) => [0x55585c, 0x544945],
-            (false, false) => [0x5d86d8, 0x5a68b4],
-            (false, true) => [0x26396a, 0x262d55],
+            (true, false) => [0xa3a7ae, 0xaa9a94],
+            (true, true) => [0x4c4f53, 0x4d443f],
+            (false, false) => [0x4a6fc2, 0x4c5aa6],
+            (false, true) => [0x20315e, 0x22294e],
         };
         let mut dice = 0x9e37_79b9u32;
         let mut roll = |n: u32| {
