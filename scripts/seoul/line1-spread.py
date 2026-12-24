@@ -18,6 +18,10 @@ FINE = 12.5
 LEAST = 4.0
 # 계통, 첫 역, 끝 역, 첫 역에서 건너뛰는 거리. 구로 남쪽 145 m까지는
 # guro_yard.rs의 배치를 쓴다. 두정 북쪽 끝부터는 상행이 고가로 넘어가 네 선로가 아니다.
+# 수원은 상행이 64 m 떨어진 넓은 구내다. 승강장 옆의 급행 선로를 OSM 번호로 가려 쓴다.
+# 하행 3번과 상행 8번. 번호가 있는 구간 밖에서 이 거리까지는 이웃한 값을 잇는다.
+SUWON = ((477092658,), (625376933,))
+SUWON_REACH = 560
 PARTS = [('K1', '141', '160', 0), ('K1S', '141', 'P168', 150)]
 
 rails, network, target = sys.argv[1:]
@@ -28,6 +32,9 @@ CELL = 100
 cells = {}
 
 
+named = {}
+
+
 def cell(x, z):
     return math.floor(x / CELL), math.floor(z / CELL)
 
@@ -36,6 +43,8 @@ for way, tags, refs in data['ways']:
     if 'service' in tags or tags.get('tunnel'):
         continue
     line = [nodes.get(str(n)) for n in refs]
+    if any(way in ids for ids in SUWON):
+        named[way] = [tuple(p) for p in line if p]
     for a, b in zip(line, line[1:]):
         if not a or not b or a == b:
             continue
@@ -134,11 +143,16 @@ for key, first, last, skip in PARTS:
     codes = [s['code'] if isinstance(s, dict) else s[0] for s in route['stops']]
     back = points(route['back'])
     fast = [points(legs) for _, legs in route['fast']] if key == 'K1' else None
+    suwon = points([route['forward'][codes.index('P155')]])[0] if 'P155' in codes else None
     rows = []
     for code, o, t in walk(route, codes, first, last, skip):
         up = nearest(back, o, t)
         inner = [None, None]
-        if fast:
+        if suwon and math.dist(o, suwon) < SUWON_REACH:
+            inner = [next((x for w in ids if (x := nearest(named[w], o, t)) is not None), None) for ids in SUWON]
+            # 두 선로는 북쪽에서 완행 선로에 붙는다. 급행은 본선으로 이어지므로 거기는 쓰지 않는다.
+            inner = [inner[0] if inner[0] and inner[0] > 8 else None, inner[1] if inner[1] and up and up - inner[1] > 8 else None]
+        elif fast:
             inner = [nearest(p, o, t) for p in fast]
         elif up:
             found = [x for x in crossings(o, t) if 2.5 < x < up - 2.5]

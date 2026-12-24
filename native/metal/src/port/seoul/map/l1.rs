@@ -53,7 +53,9 @@ const GASAN: f64 = 400.;
 
 /// 수원역에서 남쪽으로 잰 건넘선의 두 끝. 상행은 OSM 625376933이 완행과 만나는 곳, 하행은
 /// OSM 495578262이다.
-const CROSS: [Pair; 2] = [[300., 520.], [790., 950.]];
+const CROSS: [Pair; 2] = [[430., 510.], [840., 930.]];
+/// 북쪽에서 상행이 8번 선로를 떠나 완행 선로로 나왔다가 본선으로 건너는 자리.
+const NORTH_CROSS: [Pair; 2] = [[-690., -640.], [-460., -410.]];
 /// 옆에서 따로 달리는 계통: 병점 남쪽에서 갈라지는 서동탄 가지.
 pub const BESIDE: &[(&str, &[&str])] = &[("K1S", &["K1D"]), ("K1D", &["K1S"])];
 
@@ -111,15 +113,20 @@ pub fn limited(c: &Course, d: f64) -> Pair {
     }
     let to = [0., gap_at(c, d)];
     let mains = main_line(c, d);
-    std::array::from_fn(|i| mix(mains[i], to[i], smoothstep(CROSS[1 - i][0], CROSS[1 - i][1], past)))
+    let [out, back] = NORTH_CROSS.map(|[from, to]| smoothstep(from, to, past));
+    std::array::from_fn(|i| {
+        let north = if i == 1 { out * (1. - back) } else { 0. };
+        mix(mains[i], to[i], js::max(north, smoothstep(CROSS[1 - i][0], CROSS[1 - i][1], past)))
+    })
 }
 fn past_suwon(c: &Course, d: f64) -> f64 {
     c.stations.iter().find(|s| s.stop.code == "P155").map_or(f64::NEG_INFINITY, |s| (d - s.d) * c.dir)
 }
-/// 그 건넘선을 달리는 두 길. 줄기가 함께 그린다.
+/// 그 건넘선들을 달리는 두 길. 줄기가 함께 그린다.
 fn links(c: &Course, d: f64) -> Option<Pair> {
     let past = past_suwon(c, d);
-    (c.line.code == "K1S" && reference(c) && past > CROSS[0][0] && past < CROSS[1][1]).then(|| limited(c, d))
+    let on = [NORTH_CROSS, CROSS].iter().any(|[a, b]| past > a[0] && past < b[1]);
+    (c.line.code == "K1S" && reference(c) && on).then(|| limited(c, d))
 }
 /// K1D는 광운대에서 가운데 선로에 선다.
 pub fn turnback(c: &Course, d: f64) -> Pair {
@@ -307,7 +314,7 @@ pub fn open_limits(c: &Course) -> Vec<f64> {
         return open_ends(c).map_or(vec![], Vec::from);
     }
     let suwon = c.stations.iter().find(|s| s.stop.code == "P155").map(|s| s.d);
-    let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| CROSS.concat().into_iter().map(move |d| at + d)).collect();
+    let mut out: Vec<f64> = suwon.into_iter().flat_map(|at| [NORTH_CROSS, CROSS].concat().concat().into_iter().map(move |d| at + d)).collect();
     out.extend(guro_station(c).map(|at| at + FORK));
     out.extend(gasan(c).map(|at| at - GASAN));
     out.extend(byeongjeom(c).into_iter().flatten());
@@ -424,8 +431,31 @@ fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
     let table = || Four(if matches!(c.line.code.as_str(), "K1" | "K1S") { project(c, &c.line.code) } else { vec![] });
     read(&c.memo.peek(table).0, d)
 }
-/// 역의 배치는 승강장 폭으로 정해지므로 그대로 두고, 승강장을 벗어나면서 OSM의 간격으로
-/// 옮겨 간다. 0이면 역의 배치, 1이면 OSM이다.
+/// 네 선로 역의 승강장 옆에서 `four`의 값. 승강장이 곧으므로 앞뒤 100 m의 가운데 값 하나로
+/// 둔다. 역 모형은 두 섬의 너비가 같아서 두 쪽의 평균을 쓴다. 급행이 역 앞뒤에서 휘는
+/// 것은 이 값과 역 밖의 값의 차이뿐이다.
+fn hall(c: &Course, d: f64) -> Option<[f64; 3]> {
+    struct Halls(Vec<Option<[f64; 3]>>);
+    let middle = |mut v: Vec<f64>| {
+        js::sort_by(&mut v, |a, b| a - b);
+        v[v.len() / 2]
+    };
+    let make = |st: &Platform| {
+        // 구일은 guil.rs가, 금정은 4호선과 함께 쓰는 승강장이 정한다.
+        let own = matches!(st.stop.code.as_str(), "142" | "P149") || third(st).is_some();
+        if own || !joined(c, st.d - 1.) || !joined(c, st.d + 1.) {
+            return None;
+        }
+        let near: Vec<[f64; 3]> = js::through(-100., 100., 10.).map(|t| four(c, st.d + t)).collect::<Option<_>>()?;
+        let at = |of: fn(&[f64; 3]) -> f64| middle(near.iter().map(of).collect());
+        let island = (at(|r| r[0]) + at(|r| r[2] - r[1])) / 2.;
+        let mains = at(|r| r[1] - r[0]);
+        Some([island, island + mains, 2. * island + mains])
+    };
+    c.memo.peek(|| Halls(c.stations.iter().map(make).collect())).0[c.nearest(d).index]
+}
+/// 역의 배치는 승강장의 것이므로 곧게 두고, 승강장을 벗어나면서 OSM의 간격으로 옮겨 간다.
+/// 0이면 역의 배치, 1이면 OSM이다.
 fn open(c: &Course, d: f64) -> f64 {
     let st = c.nearest(d);
     let out = js::abs(d - st.d) - platform_reach(c, st, d - st.d);
@@ -487,7 +517,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
         return own;
     }
-    let own = at_guil(c, d, 3).unwrap_or(own);
+    let own = at_guil(c, d, 3).or_else(|| hall(c, d).map(|h| h[2])).unwrap_or(own);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
     let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
         let x = siding_at(c, d);
@@ -515,7 +545,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if !joined(c, d) {
         return own;
     }
-    let own = at_guil(c, d, 1).unwrap_or(own);
+    let own = at_guil(c, d, 1).or_else(|| hall(c, d).map(|h| h[0])).unwrap_or(own);
     four(c, d).map_or(own, |[down, _, _]| mix(own, down, open(c, d)))
 }
 
@@ -524,7 +554,7 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || third(c.nearest(d)).is_some() || !joined(c, d) {
         return own;
     }
-    let own = at_guil(c, d, 2).unwrap_or(own);
+    let own = at_guil(c, d, 2).or_else(|| hall(c, d).map(|h| h[1])).unwrap_or(own);
     four(c, d).map_or(own, |[_, inner, _]| mix(own, inner, open(c, d)))
 }
 
