@@ -5,7 +5,7 @@ use crate::js;
 use crate::train::photo::{photo_face};
 use crate::train::woojin::{woojin_face};
 use crate::train::arex::{airport_nose};
-use crate::train::korail::{korail_nose};
+use crate::train::metropolitan::{korail_nose};
 use crate::train::fleet::{TrainSpec};
 use crate::train::geometry::*;
 use crate::train::shell::{painted, CarSpace};

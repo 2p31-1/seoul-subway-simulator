@@ -2,9 +2,9 @@
 //! and clothes as those around the player, but posed once, thinned and
 //! coloured here, so that they are plain triangles of the coach they sit in.
 use super::act::seated;
-use super::hand::Fingers;
+use super::hand::{Fingers, laid};
 use super::look::{Fabric, Habit, Look, look};
-use super::rig::{BONES, NECK, REST, Skeleton, V3, Zone};
+use super::rig::{BONES, Hold, NECK, REST, Skeleton, Stance, V3, Zone};
 use super::thin;
 use super::wardrobe::{Piece, hands};
 use crate::geom::{ExtraData, Geometry};
@@ -31,33 +31,41 @@ pub struct Settled {
 pub const HAIR: usize = Zone::Hair as usize;
 pub const COAT: usize = Zone::Outer as usize;
 
-/// Those in the saloon, and somebody at work in a cab.
+/// Those in the saloon.
 pub fn settled(who: usize) -> &'static Settled {
     &ALL[who % KINDS]
 }
-pub fn at_work() -> &'static Settled {
-    &ALL[KINDS]
+/// Somebody at work in a cab, who looks ahead. `hands` are the wrists, the
+/// left (+x) one first, palms down on the desk. Arms only stretch so far.
+pub fn at_controls(hands: [V3; 2]) -> Settled {
+    let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.contains(&Piece::Mask);
+    let mut l = (0..).map(|who| look(who, false)).find(fit).unwrap();
+    (l.habit, l.bag) = (Habit::Idle, None);
+    let mut s = seated(&l, 0., false);
+    (s.pelvis, s.trunk, s.head) = ([-0.04, 0., 0.], [0.14, 0., 0.], [-0.06, 0., 0.]);
+    s.fingers = Fingers::Resting;
+    s.hands = [0, 1].map(|side| {
+        let (out, at) = (if side == 0 { 1. } else { -1. }, hands[side]);
+        let turn = laid(side, [0.6 * (at[0] - out * 0.17), -0.06, at[2]], [0., 1., 0.]);
+        Hold::Set { at, elbow: [out * 0.7, -1., -0.3], turn }
+    });
+    freeze(&l, &s)
 }
 
 static ALL: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     let mut people: Vec<Look> = (0..KINDS as u32).map(|who| look(who, false)).collect();
-    let fit = |l: &Look| !l.woman && !l.senior && l.cloth[0] == Fabric::Cotton && !l.pieces.contains(&Piece::Mask);
-    let mut driver = (0..).map(|who| look(who, false)).find(fit).unwrap();
-    driver.habit = Habit::Idle;
-    people.push(driver);
     // Their bags are on the racks above them.
     people.iter_mut().for_each(|l| l.bag = None);
     // Each mesh is made once, and kept until everybody has theirs.
-    let mut wanted: Vec<Piece> = people.iter().flat_map(worn).collect();
+    let mut wanted: Vec<Piece> = people.iter().flat_map(|l| worn(l, seated(l, 0., false).fingers)).collect();
     wanted.sort_by_key(|p| p.index());
     wanted.dedup();
     let _meshes: Vec<Arc<Geometry>> = wanted.into_par_iter().map(Piece::whole).collect();
-    people.par_iter().map(freeze).collect()
+    people.par_iter().map(|l| freeze(l, &seated(l, 0., false))).collect()
 });
 
 /// Glasses are left out: thin wires that take as many triangles as a face.
-fn worn(l: &Look) -> Vec<Piece> {
-    let fingers = seated(l, 0., false).fingers;
+fn worn(l: &Look, fingers: Fingers) -> Vec<Piece> {
     let mut out: Vec<Piece> = l.pieces.iter().copied().filter(|p| !matches!(p, Piece::Glasses(_))).collect();
     out.push(hands(l.woman, fingers));
     if matches!(fingers, Fingers::Watching | Fingers::Typing) {
@@ -74,11 +82,11 @@ fn level(p: Piece) -> usize {
         _ => 7,
     }
 }
-fn freeze(l: &Look) -> Settled {
+fn freeze(l: &Look, stance: &Stance) -> Settled {
     let mut rows = vec![];
-    Skeleton::new(&l.build, &seated(l, 0., false)).write(&l.build, &mut rows);
+    Skeleton::new(&l.build, stance).write(&l.build, &mut rows);
     let mut out = Settled { points: vec![], indices: vec![], paint: l.paint.map(|c| [0, 1, 2].map(|k| f64::from(c[k]))) };
-    for p in worn(l) {
+    for p in worn(l, stance.fingers) {
         let g = thin::piece(p, level(p));
         let rows_of = |name: &str| {
             let e = g.extra.iter().find(|e| e.name == name).expect("people have bones");
@@ -137,5 +145,17 @@ mod tests {
             assert!((1.05..1.50).contains(&high), "{i}: the head is at {high}");
             assert!(s.points.iter().all(|p| p.at[0].abs() < 0.42 && (-0.40..0.80).contains(&p.at[2])), "{i}");
         }
+    }
+    /// The wrists are where a cab wants them, and the face is to the front.
+    #[test]
+    fn a_driver_has_both_hands_on_the_desk() {
+        let hands = [[0.36, 0.76, 0.44], [-0.42, 0.76, 0.44]];
+        let s = at_controls(hands);
+        for at in hands {
+            let near = s.points.iter().filter(|p| p.zone == Zone::Skin as usize).map(|p| super::super::rig::length(super::super::rig::sub(p.at, at)));
+            let near = near.fold(f64::MAX, f64::min);
+            assert!(near < 0.06, "{near} m from the wrist to the skin");
+        }
+        assert!(s.points.iter().filter(|p| p.at[1] < 0.70).all(|p| p.at[2] < 0.80));
     }
 }
