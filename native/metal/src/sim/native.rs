@@ -12,7 +12,7 @@ use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
-    around::{Neighbours, around, through},
+    around::{Neighbours, Wiper, around, through},
     audio::{Hearing, Listener},
     course::Course,
     drive::radio::From,
@@ -657,6 +657,12 @@ impl Native {
             if let Some(world) = &self.world {
                 let p = &game.preferences;
                 let mut place = around(&game.sim, &world.view, p.falling(), if p.muted { 0. } else { p.volume }, world.screens());
+                if !place.away {
+                    let [at, dry] = world.wiping();
+                    place.wiper = Wiper { at, dry };
+                    place.pace = world.pace();
+                    place.ends = world.end_doors();
+                }
                 if game.sim.derailment.is_none() {
                     let others = &world.others;
                     place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed, world.screens());

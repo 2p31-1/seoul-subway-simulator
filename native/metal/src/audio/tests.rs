@@ -346,6 +346,16 @@ fn seats_and_the_doors_beside_are_heard() {
     let cab = play("look", &|t| Around { seated: (t < 3.).then_some(true).or((t > 5.).then_some(false)), ..Default::default() });
     assert!(cab == calm);
 
+    // The door to the next car: open from 1 s to 2 s, shut from 4 s to 5 s.
+    let next = play("next-car", &|t| Around {
+        seated: Some(false),
+        ends: [(t - 1.).min(5. - t).clamp(0., 1.), 0.],
+        ..Default::default()
+    });
+    let more = |from, to| part(&next, from, to) - part(&calm, from, to);
+    println!("next car: moving {:+.1}, shut {:+.1} dB(A)", more(1.2, 1.9), more(4.98, 5.2));
+    assert!((0.3..8.).contains(&more(1.2, 1.9)) && more(4.98, 5.2) > 1. && more(6., 8.).abs() < 0.01);
+
     // Among the people of a platform.
     let beside = |doors| Around {
         away: true,

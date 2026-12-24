@@ -38,6 +38,8 @@ pub struct Around {
     pub pace: f64,
     /// On a seat of the saloon or on one's feet, `None` elsewhere.
     pub seated: Option<bool>,
+    /// How far the doors to the next cars are open.
+    pub ends: [f64; 2],
     /// Air past the ears, in metres a second.
     pub wind: f64,
     /// How much of the own train comes through the glass of screen doors.

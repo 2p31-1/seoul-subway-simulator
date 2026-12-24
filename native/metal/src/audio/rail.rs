@@ -37,6 +37,7 @@ pub(crate) use around::Around;
 #[cfg(test)]
 pub(crate) use seoul_port::around::Passer;
 use around::Surroundings;
+use leaves::Leaves;
 use bank::{Bank, Mix, Sample};
 use body::Body;
 use pump::Pump;
@@ -200,6 +201,8 @@ pub(super) struct Mixer {
     warning: Warning,
     wiper: Blade,
     seat: Seat,
+    /// Between the cars, in front and at the back, and how far each is open.
+    ends: [(Leaves, f64); 2],
     /// How much faster the motors turn than the train runs, in m/s, and how
     /// much of their torque they keep.
     creep: [f64; 2],
@@ -333,6 +336,7 @@ impl Mixer {
             warning: Warning::new(rate),
             wiper: Blade::new(rate),
             seat: Seat::new(rate),
+            ends: [(); 2].map(|_| (Leaves::new(rate), 0.)),
             creep: [0., 1.],
         }
     }
@@ -519,6 +523,9 @@ impl Mixer {
             self.warning.set(around.signal);
             self.wiper.set(around.wiper);
             self.seat.set(around.seated);
+            for (door, open) in self.ends.iter_mut().zip(around.ends) {
+                door.1 = open;
+            }
         }
     }
 
@@ -1057,6 +1064,9 @@ impl Mixer {
         self.warning.render([left, right], self.cab);
         self.wiper.render([left, right], self.cab + 0.1 * self.front);
         self.seat.render([left, right]);
+        for (door, open) in &mut self.ends {
+            door.render([left, right], *open, 0.6 * (1. - self.outside), 0.);
+        }
         let room = Room {
             tunnel: self.tunnel,
             platform: self.station,
