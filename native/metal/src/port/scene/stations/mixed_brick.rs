@@ -24,7 +24,7 @@ fn bricks(b: &Batch) -> Mat {
                 let shift = if row % 2. == 0. { 0. } else { 0.5 };
                 let first: Vec<_> = (0..8).map(|_| OCHRE[js::floor(rng.next() * 6.) as usize]).collect();
                 // The brick cut by the right edge goes on at the left one.
-                for i in -1..8 {
+                for i in -1..8_i32 {
                     p.set_fill_style(css(first[i.rem_euclid(8) as usize]));
                     p.fill_rect((i as f64 + shift) * long + 1.4, row * high + 1.4, long - 2.8, high - 2.8);
                 }

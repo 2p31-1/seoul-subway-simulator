@@ -395,7 +395,7 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             let rafter = |u: f64, [x, h]: [f64; 2], [q, k]: [f64; 2], deep: f64, wide: f64| {
                 let (dx, dy) = (s * (q - x), k - h);
                 let turn = js::atan2(dy, js::abs(dx)) * js::sign(dx);
-                b.box_r(Mat::PAINT, u, centre(u) + s * (x + q) / 2., (h + k) / 2., js::hypot(dx, dy), deep, wide, blue, 0., 0., turn);
+                b.box_r(Mat::PAINT, u, centre(u) + s * (x + q) / 2., (h + k) / 2., js::hypot(&[dx, dy]), deep, wide, blue, 0., 0., turn);
             };
             rafter(d, [0., 8.92], [10.55, 6.19], 0.36, 0.16);
             eungbong_wall(b, &p, d, pitch / 2.);

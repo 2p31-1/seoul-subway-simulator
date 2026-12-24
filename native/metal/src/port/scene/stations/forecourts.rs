@@ -244,7 +244,7 @@ impl Square<'_> {
     }
     fn hedge(&self, [u, v]: [f64; 2], [p, q]: [f64; 2]) {
         let b = self.site.b;
-        let n = js::max(1., js::round(js::hypot(p - u, q - v) / 0.7));
+        let n = js::max(1., js::round(js::hypot(&[p - u, q - v]) / 0.7));
         for i in js::range_to(0., n) {
             let (x, z) = (u + (p - u) * i / n, v + (q - v) * i / n);
             let foot = self.site.at([x, z, (self.land)(x, z)]);
