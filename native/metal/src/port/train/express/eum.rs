@@ -1524,7 +1524,7 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     // 팔걸이와 다리
     for s in SIDES {
         m.housing(lit, rgb(0xd9d4c8), [s * wide * 1.02, 0.50, 0.06], [0.055, 0.24, 0.40], 0.05, 'x', 1.);
-        m.box_(lit, cloth, [s * wide * 1.02, 0.630, -0.01], [0.060, 0.030, 0.43]);
+        m.box_(lit, cloth, [s * wide * 1.02, 0.620, 0.03], [0.036, 0.012, 0.27]);
     }
     m.box_(indoor(0.30), rgb(0xa7a49b), [0., 0.16, 0.03], [0.09, 0.30, 0.34]);
     // 등 뒤의 탁자, 그물, 안내, 화면
