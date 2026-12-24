@@ -102,11 +102,13 @@
     if(d<2.2&&y>1.37&&y<1.86){
       float u=mix(.385,.60,(y-1.40)/.40)-.060-x;
       if(srt<.5){
-        vec2 g=vec2(u/.052,(y-1.420)/.050);
+        vec2 g=vec2(u/.042,(y-1.415)/.046);
         vec2 cell=floor(g+.5);
-        float wide=floor(4.4-3.*knee(1.52,1.80,y)+.5);
-        if(cell.x>-.5&&cell.x<wide&&cell.y>-.5&&cell.y<8.5)
-          paint=mix(paint,INKED,inside((length(g-cell)-.33)*.052));
+        float wide=floor(5.4-3.6*knee(1.50,1.82,y)+.5);
+        // 멀어지면 점이 회색으로 고르게 옅어진다.
+        float px=max(length(fwidth(place.xy))*.7,.0001);
+        if(cell.x>-.5&&cell.x<wide&&cell.y>-.5&&cell.y<9.5)
+          paint=mix(paint,INKED,.72*clamp((.0098-length((g-cell)*vec2(.042,.046)))/px+.5,0.,1.)*min(1.,.0196/px));
       }else{
         float grille=max(max(-u,u-.205),max(1.435-y,y-1.60));
         paint=mix(paint,mix(INKED,BASE*.9,slats(u,.041,.52)),inside(grille));
@@ -188,7 +190,7 @@
     // 운전실 안벽: 창보다 조금 크게 비우고, 창틀 둘레와 천장은 어두운 판이다.
     float d=place.z+11.35;
     if(place.y<1.74||d<2.2&&place.y<2.14||min(windscreen(place,d),cabWindow(place,d))<.018)discard;
-    paint=mix(vec3(.300,.315,.322),vec3(.060,.066,.072),smoothstep(2.42,2.45,place.y));
+    paint=mix(vec3(.300,.315,.322),vec3(.130,.138,.146),smoothstep(2.42,2.45,place.y));
     paint*=1.-.4*seam(abs(d-3.62),.003);
     cabinLit=1.;supply=innerLamps.y;
   }else if(part>47.5&&part<49.5){
@@ -208,23 +210,29 @@
     // 창 사이 기둥의 세로 이음
     paint*=1.-.35*seam((fract((place.z-firstBay(style)+.255)/1.78)-.5)*1.78-.89,.003);
     cabinLit=1.;supply=innerLamps.x;
-  }else if(part>.5&&part<1.5||part>4.5&&part<9.5){
-    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천
+  }else if(part>.5&&part<1.5||part>4.5&&part<10.5){
+    // 1 객실, 5 운전실, 6 안내 표시, 7 운전대의 화면과 단추, 8 점무늬 천, 9 마름모 천, 10 머리 덮개
     cabinLit=1.;
     if(part>7.5){
       // 기운 등받이와 방석을 한 식으로 두른다.
-      vec2 q=vec2(place.x,place.y+place.z);
+      // 옆을 보는 면은 z와 y로 펴서 무늬가 늘어지지 않게 한다.
+      vec3 lie=normalize(cross(dFdx(place),dFdy(place)));
+      vec2 q=abs(lie.x)>.72?place.zy:vec2(place.x,place.y+place.z);
       if(part<8.5){
         // 앉은 자리의 털이 누워 희끗하고, 그 위에 가는 점이 흩어져 있다.
         paint=mix(paint*.86,paint*1.22+vec3(.012,.008,.006),smoothstep(.42,.85,cloud(q*5.5)));
-        vec2 g=q/.026;
+        vec2 g=q/.021;
         g.x+=.5*mod(floor(g.y),2.);
         vec2 cell=floor(g);
         vec2 at=vec2(speck(cell),speck(cell+7.))*.5-.25;
         // 화소의 크기는 칸에서 끊기지 않는 q로 잰다. 점이 화소보다 작아지면 옅어진다.
-        float px=max(length(fwidth(q))*.7,.0001),away=length(fract(g)-.5-at)*.026;
-        float ink=clamp((.0022-away)/px+.5,0.,1.)*min(1.,.0044/px);
+        float px=clamp(length(fwidth(q))*.7,.0001,.02),away=length(fract(g)-.5-at)*.021;
+        float ink=clamp((.0019-away)/px+.5,0.,1.)*min(1.,.0038/px);
         paint=mix(paint,paint*1.9+vec3(.050,.034,.044),.8*ink);
+      }else if(part>9.5){
+        // 얇은 부직포: 세로로 진 주름과 비쳐 보이는 천
+        float fold=cloud(q*vec2(23.,5.))*.6+cloud(q*vec2(61.,17.))*.4;
+        paint*=mix(.76,1.06,fold);
       }else{
         vec2 g=vec2(q.x+q.y,q.x-q.y)/.026;
         float line=max(slats(g.x,1.,.80),slats(g.y,1.,.80));
@@ -247,7 +255,7 @@
   if(cabinLit>0.){
     totalEmissiveRadiance=paint*vPart.z/32.*cabinLit*supply;
     // 등을 끄면 창으로 든 바깥 빛만 받는다.
-    diffuseColor.rgb*=mix(part>5.5&&part<7.5?.08:.6,.25,supply);
+    diffuseColor.rgb*=mix(part>5.5&&part<7.5?.08:part>4.5&&part<5.5||part>44.5&&part<45.5?1.:.6,.25,supply);
   }
   // 등: 2 전조등, 3 후미등, 4 옆의 표지등
   if(part>1.5&&part<4.5){
