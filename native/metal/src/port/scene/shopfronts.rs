@@ -1,6 +1,7 @@
 //! src/scene/shopfronts.ts
 use crate::canvas::{canvas_map, css, hex, Align, Baseline, Font, Ink, Pen};
 use crate::geom::*;
+use crate::operators;
 use crate::js;
 use crate::material::{Mat, Material};
 use crate::model::Draw;
@@ -189,6 +190,8 @@ const CELL_H: f64 = 116.;
 fn lettering(c: &Pen, s: &Front) {
     let [base, fg, accent] = palette(s).map(hex);
     let Front { kind, name, seed, floor, .. } = *s;
+    // A preset gives the chains their own words, which start with the title.
+    let name = operators::sign(name).0[0];
     let dining = matches!(kind, ShopKind::Restaurant | ShopKind::Fastfood | ShopKind::Bar);
     let rect = |x: f64, y: f64, w: f64, h: f64, color: Ink| {
         c.set_fill_style(color);
