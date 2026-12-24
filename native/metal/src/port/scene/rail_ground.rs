@@ -15,6 +15,7 @@ use super::turnout::platform_access;
 use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
 use crate::course::{Course, Platform};
 use crate::js;
+use crate::seoul::map::l1::open_roads;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
 use crate::texture::{Filter, Format, Texture};
@@ -513,13 +514,14 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
     let roads = if c.line.shared { neighbour_roads(c, a, z) } else { vec![] };
     move |d| {
         let mut f = 1.;
-        for r in &roads {
-            let up = r.rise(c, d);
+        let others = roads.iter().filter(|r| d >= r.a && d <= r.z).map(|r| [r.axis(c, d), r.rise(c, d)]);
+        let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
+        for [road, up] in others.chain(mains) {
             // Roads in a bore lie under the slope.
-            if d < r.a || d > r.z || !(-9.5..-2.).contains(&up) {
+            if !(-9.5..-2.).contains(&up) {
                 continue;
             }
-            let room = (r.axis(c, d) - axis(d)) * side;
+            let room = (road - axis(d)) * side;
             let Some(i) = profile.windows(2).position(|p| p[1][1] <= up) else { continue };
             let ([x, y, _], [u, v, _]) = (profile[i], profile[i + 1]);
             let reach = if y > up && y - v > 1e-6 { x + (u - x) * (y - up) / (y - v) } else { x };

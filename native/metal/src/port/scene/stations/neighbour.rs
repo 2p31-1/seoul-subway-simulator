@@ -435,8 +435,8 @@ pub fn beam_end(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Option<
     roads.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| [r.axis(c, d), r.rise(c, d)]));
     roads.extend(open_roads(c, d).into_iter().flatten());
     let within = |r: f64| (r - last) * side > 0.02 && (x + side * BRUSH - r) * side > 0.;
-    // The beam hangs 6.4 m over its own rails, the train there takes up the first 4 m and its wires.
-    let high = roads.iter().filter(|[r, up]| within(*r) && (2. ..8.).contains(up)).map(|r| r[0]);
+    // The beam hangs 6.4 m over its own rails and the arms under it at 5 m. The train takes up the first 4 m.
+    let high = roads.iter().filter(|[r, up]| within(*r) && (0.7..8.).contains(up)).map(|r| r[0]);
     let road = high.reduce(|p, q| if (q - p) * side < 0. { q } else { p })?;
     let inner = roads.iter().map(|[r, _]| (road - r) * side).filter(|t| *t > 0.02).reduce(js::min)?;
     (inner >= 3.4).then_some(road - side * inner / 2.)

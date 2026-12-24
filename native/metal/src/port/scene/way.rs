@@ -1854,7 +1854,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         // Beyond the ramp of Line 1 towards Cheongnyangni the slope begins outside its wall.
         let ramp = sunk(c, mid).filter(|s| s.side == side);
         let outside = |d: f64| ramp.as_ref().map_or(0., |s| s.far(c, inside(d))) + side * 1.2;
-        let x0: Axis = if ramp.is_some() { &outside } else if side == -1. { &left } else { &right };
+        // Mains on the same bed as the own pair and the express pair: the edge lies beyond them.
+        let own = |d: f64| if side < 0. { left(d) } else { right(d) };
+        let brink = |d: f64| level_brink(c, inside(d), side).unwrap_or(own(d));
+        let main = level_brink(c, mid, side).is_some_and(|x| (0.02..14.).contains(&((x - own(mid)) * side)));
+        let x0: Axis = if ramp.is_some() { &outside } else if main { &brink } else { &own };
         if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
             continue;
         }
@@ -3052,6 +3056,11 @@ fn beside_own(c: &Course, d: f64) -> Option<[[f64; 2]; 4]> {
 /// Those mains lie on the level of the own pair and hang from the same portals.
 fn level_mains(c: &Course, d: f64) -> bool {
     beside_own(c, d).is_some_and(|r| js::abs(r[2][1]) < 1e-6)
+}
+/// The outermost of the mains on a side, where both lie on the level of the own pair.
+fn level_brink(c: &Course, d: f64, side: f64) -> Option<f64> {
+    let [_, _, [e, up], [f, _]] = open_roads(c, d)?;
+    (js::abs(up) < 1e-6).then(|| if side < 0. { js::min(e, f) } else { js::max(e, f) })
 }
 /// Mains outside the own pair: the nearer, the farther, and where the leg of a portal stands
 /// between them and the pair. Where they come close (north of Namyeong) it is halfway.
