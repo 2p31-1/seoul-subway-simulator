@@ -11,7 +11,7 @@ fn door_warning(profile: Profile, t: f64, rate: f64) -> f64 {
     }
     let gate = ramp(0., 0.025, t) * ramp(0., 0.1, 2.57 - t);
     match profile {
-        Profile::Korail => {
+        Profile::Buzzer => {
             let phase = 541. * t / rate + 0.077 * sin(3.8 * t / rate) + 0.014 * sin(13. * t / rate);
             gate * (0.116 + 0.009 * sin(6.3 * t))
                 * (sin(phase) + 0.41 * sin(3. * phase) + 0.11 * sin(5. * phase))
@@ -50,7 +50,7 @@ fn door_warning(profile: Profile, t: f64, rate: f64) -> f64 {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Profile {
-    Korail,
+    Buzzer,
     Metro,
     Urban,
     Other,
@@ -60,7 +60,7 @@ enum Profile {
 // Simulation.step, including the final mechanical lock at 3.60 s.
 pub(super) fn korean_doors(first: usize, hz: f64, code: &str) -> (Vec<i16>, [[Region; 2]; 3]) {
     let profile = match code.as_bytes().get(1) {
-        Some(b'1' | b'c' | b'd' | b'f' | b'h' | b'i') => Profile::Korail,
+        Some(b'1' | b'c' | b'd' | b'f' | b'h' | b'i') => Profile::Buzzer,
         Some(b'2'..=b'4') => Profile::Metro,
         Some(b'5'..=b'8') => Profile::Urban,
         _ => Profile::Other,
