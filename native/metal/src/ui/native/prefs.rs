@@ -14,6 +14,8 @@ pub struct Prefs {
     /// Orders by radio, and how loud.
     pub radio: bool,
     pub radio_volume: f32,
+    /// It was told once that wet rails are slippery.
+    pub wet_told: bool,
     /// auto, high or low
     pub quality: String,
     /// real, day, dusk or night
@@ -49,6 +51,7 @@ impl Default for Prefs {
             trains: true,
             radio: true,
             radio_volume: 0.7,
+            wet_told: false,
             quality: "auto".into(),
             light: "real".into(),
             assist: false,

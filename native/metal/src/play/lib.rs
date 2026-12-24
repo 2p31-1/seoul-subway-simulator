@@ -334,7 +334,20 @@ impl Session {
         self.ride = Some(ride);
         self.ui.trip();
         self.effects(Some(scene));
+        self.warn_of_wet_rails();
         true
+    }
+    /// Only once, before the first drive in rain or snow.
+    fn warn_of_wet_rails(&mut self) {
+        let drives = self.ride.as_ref().is_some_and(|r| r.game.sim.mode == Mode::Drive);
+        let prefs = &mut self.ui.prefs;
+        if !drives || prefs.wet_told || !prefs.falls() || prefs.fall == 0. {
+            return;
+        }
+        prefs.wet_told = true;
+        let what = if prefs.weather == "snow" { "눈" } else { "비" };
+        self.orders.push(Order::Save(prefs.write()));
+        self.ui.toast(&format!("{what} 때문에 지상 구간의 레일이 미끄럽습니다. 평소보다 일찍, 약하게 제동하세요."), 7000.);
     }
     pub fn failed(&mut self, ticket: u64) {
         if self.next.as_ref().is_some_and(|n| n.0 == ticket) {

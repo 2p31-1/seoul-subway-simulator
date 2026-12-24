@@ -1096,3 +1096,20 @@ fn a_booked_train_goes_on_with_its_timetable() {
     assert_eq!(q.sim().plan.service.as_ref().unwrap().start, p.sim().plan.service.as_ref().unwrap().start);
     assert_eq!(state(&q), state(&p));
 }
+
+/// The first drive in the rain tells of slippery rails, and no other.
+#[test]
+fn wet_rails_are_told_of_once() {
+    let mut p = Player::new(1440., 810.);
+    let told = |p: &Player| p.says("레일이 미끄럽습니다");
+    p.click("직접 운전");
+    assert!(p.session.riding() && !told(&p) && !p.session.ui.prefs.wet_told);
+    let mut p = Player::new(1440., 810.);
+    p.session.ui.prefs.weather = "rain".into();
+    p.click("직접 운전");
+    assert!(p.session.riding() && told(&p) && p.session.ui.prefs.wet_told);
+    let mut p = Player::new(1440., 810.);
+    (p.session.ui.prefs.weather, p.session.ui.prefs.wet_told) = ("rain".into(), true);
+    p.click("직접 운전");
+    assert!(p.session.riding() && !told(&p));
+}
