@@ -209,6 +209,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
     if key == "Kf" {
         east::from_cheongnyangni(forward, back);
     }
+    if key == "Kd" && names.first() == Some(&"청량리") {
+        east::suin_from_cheongnyangni(forward, back);
+    }
     roads::over(rows, key, names, forward, back);
     if key == "K1S" || key == "K1D" {
         l1::to_seoksu(names, forward);

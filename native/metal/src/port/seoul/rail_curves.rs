@@ -284,6 +284,11 @@ pub fn ease_rail_curves(
         if station.code == "K119" {
             hold(s.d - 700., s.d + 700., YARD_TOLERANCE, true);
         }
+        // 청량리에서는 경춘선과 수인분당선이 한 섬의 두 쪽에 선다. 승강장은 곧고, 그 앞의 굽은
+        // 선로에 맞추느라 섬이 옆 선로 쪽으로 밀리지 않아야 한다.
+        if line.shared && matches!(&*line.code, "Kf" | "Kd") && station.name == "청량리" {
+            hold(s.d - 200., s.d + 200., YARD_TOLERANCE, true);
+        }
     }
     let at = |name: &str| track.stops.iter().find(|s| line.stops[s.i].name == name).map(|s| s.d);
     if let (Some(from), Some(to)) = (at("효창공원앞"), at("용산")) {
