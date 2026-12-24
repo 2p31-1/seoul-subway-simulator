@@ -547,6 +547,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if key == "KcS" && matches!(name, "행신" | "강매") {
             siding = Some("inner");
         }
+        // Susaek: that pair has a platform on each outer side and no refuge
+        // tracks (OSM 847197055 and 847197053).
+        if key == "KcS" && name == "수색" && super::map::on(key) {
+            siding = None;
+        }
         // Both directions share one face-to-face island at Hoegi, beside Line 1's.
         if kcf && name == "회기" {
             siding = None;

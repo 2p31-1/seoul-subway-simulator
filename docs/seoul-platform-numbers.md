@@ -82,7 +82,7 @@
 | Kc | 원덕 (K136) | 2 | 3 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정. 안전문이 있는 안쪽 본선의 번호를 씀 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829420816) |
 | Kc | 용문 (K137) | 6 | 5 | 전철 타는 곳 5·6번, 문산 방면 5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221319492809) |
 | Kc | 지평 (K138) | 4 | 4 | 두 방향 모두 4번에서 되돌아감. 3번 쪽은 난간 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829451240) |
-| Kc | 수색 (K317) | 3 | 2 | 용산·용문 방면 3·4번, 문산 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222729415490) |
+| Kc | 수색 (K317) | 4 | 5 | 개찰구 안내판의 홍대입구·용산·용문 3·4번, 대곡·문산 5·6번. 본선이 4·5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222729415490) |
 | Kc | 한국항공대 (K318) | 3 | 4 | 용문 방면 3번. 문산 방면은 지도에서 바로 옆인 4번으로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20260703_%ED%95%9C%EA%B5%AD%ED%95%AD%EA%B3%B5%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [사진2](https://m.blog.naver.com/qkrtmdwns0x/223766150862) |
 | Kc | 강매 (K319) | 1 | 4 | 문산 방면 3·4번. 반대쪽은 짝 번호로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20260704_%EA%B0%95%EB%A7%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | KcS | 강매 (K319) | 2 | 3 | 서울역 방면은 안쪽 2번. 반대쪽은 짝 번호로 추정 | [사진1](https://commons.wikimedia.org/wiki/File:20260704_%EA%B0%95%EB%A7%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |

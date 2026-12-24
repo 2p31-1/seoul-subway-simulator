@@ -299,7 +299,11 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
     let d = settle(c, near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?, x, z);
     (0. ..=c.length).contains(&d).then_some(d)
 }
-/// `o`의 두 선로와, 줄기를 함께 쓰는 역의 `o`만의 대피선 가운데 `c` 옆을 땅 위로 나란히
+/// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로다.
+fn loops_apart(o: &Course, name: &str) -> bool {
+    keeps_loop(o, name) || o.line.code == "Kc" && name == "수색"
+}
+/// `o`의 두 선로와, `o`만의 대피선 가운데 `c` 옆을 땅 위로 나란히
 /// 달리는 구간. `c`가 이미 그리는 선로와 `before`에 있는 선로는 뺀다.
 fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let ground = |u: f64| !o.tunnel(u);
@@ -309,7 +313,7 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let refuge = |u: f64, road: f64, main: f64, end: fn(&Course, &Platform, f64) -> f64| {
         let s = o.nearest(u);
         let within = u > end(o, s, -1.) && u < end(o, s, 1.) && ground(u);
-        (within && js::abs(road - main) > SAME && s.siding.is_some() && keeps_loop(o, &s.stop.name)).then(|| [road * o.layout_sign(u), 0., 0.])
+        (within && js::abs(road - main) > SAME && s.siding.is_some() && loops_apart(o, &s.stop.name)).then(|| [road * o.layout_sign(u), 0., 0.])
     };
     let near = |u: f64| refuge(u, siding_at(o, u), 0., turnout_end);
     let far = |u: f64| refuge(u, far_siding_at(o, u), gap_at(o, u), far_turnout_end);
