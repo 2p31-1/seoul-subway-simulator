@@ -79,7 +79,7 @@ pub struct Look {
     pub seats: &'static str,
     /// 특실과 일반실 의자의 천.
     pub cloth: [f64; 2],
-    /// 의자 천의 무늬: 산천은 흩뿌린 점, SRT의 일반실은 마름모.
+    /// 의자 천의 무늬: 산천은 흩뿌린 점(특실 13, 일반실 8), SRT의 일반실은 마름모.
     pub weave: [f64; 2],
     /// 특실 의자의 어깨 띠와 머리받침.
     pub trim: [f64; 2],
@@ -98,7 +98,7 @@ const LOOK: Look = Look {
     number: "16",
     seats: "14D → 1A",
     cloth: [rgb(0x74608a), rgb(0x6b666c)],
-    weave: [8., 8.],
+    weave: [13., 8.],
     trim: [rgb(0x74608a), rgb(0xd9b98c)],
     rest: rgb(0xd6d5d0),
     wall: rgb(0xcfcbc2),
@@ -324,7 +324,16 @@ pub fn power_near(look: &Look) -> Shapes {
     // 운전실의 안벽. 유리 자리는 셰이더가 비운다.
     shell(&m, finish(0.7, 0., 0.17, look.part(45.)), WHITE, [1.30, 5.60], 0.045, true);
     let y = curve(&TOP, 3.80);
-    m.housing(finish(0.7, 0., 0.17, 5.), rgb(0x7f8486), [0., y - 0.24, TIP + 3.80], [0.34, 0.10, 0.48], 0.04, 'z', 3.);
+// 지붕 전조등을 안에서 가리는 상자. 위는 유리 쪽으로 열려 있다.
+    let (dull, grey) = (finish(0.7, 0., 0.17, 5.), rgb(0x6d7275));
+    let corner = |sx: f64, d: f64, down: bool| [sx * 0.17, if down { y - 0.30 } else { curve(&TOP, d) - 0.035 }, TIP + d];
+    let ring = [(-1., 3.52), (1., 3.52), (1., 4.04), (-1., 4.04)];
+    for k in 0..4 {
+        let (a, b) = (ring[k], ring[(k + 1) % 4]);
+        m.quad(dull, grey, corner(a.0, a.1, true), corner(b.0, b.1, true), corner(b.0, b.1, false), corner(a.0, a.1, false), None, None, None);
+    }
+    let [a, b, c, d] = ring.map(|(x, d)| corner(x, d, true));
+    m.quad(dull, grey, a, b, c, d, None, None, None);
     roof_gear(&m);
     chin(&m);
     for s in SIDES {
@@ -880,7 +889,7 @@ fn coach_shell(m: &CoachMesh, kind: Kind, look: &Look) {
 }
 /// 동력차와 높이를 맞춘 끝 객차의 지붕. 1.6 m쯤에 걸쳐 낮아진다.
 fn fairing(m: &CoachMesh, look: &Look) {
-    let paint = if look.srt { rgb(0x43193c) } else { rgb(0x5964b6) };
+    let paint = if look.srt { rgb(0x492a40) } else { rgb(0x5964b6) };
     let row = |z: f64, k: f64, s: f64| -> Vec<V> {
         half_ring(20., s, 0.004, 33)
             .into_iter()
