@@ -1818,8 +1818,10 @@ impl Core {
                             b.box_(Mat::PAINT, d, x + 0.113 * sign, h, 0.2, w / 4. + 0.12, w + 0.11, 0x32353d);
                         }
                         b.face(self.labels.map, d, x + 0.227 * sign, h, w, w / 4., facing, WHITE, 0.);
-                    } else if self.c.line.code != "Kl" {
-                        // The Ui-Sinseol Line sells no advertising space on its platforms.
+                    } else if !matches!(&*self.c.line.code, "Kc" | "Kl") {
+                        // The Ui-Sinseol Line sells no advertising space on its platforms,
+                        // and the walls from Hyochang Park to Gajwa hold only name boards
+                        // and benches (18504, 360, 931).
                         posters(d, h, 0.061);
                     }
                     if kit && d > a + 3. && d < z - 3. {

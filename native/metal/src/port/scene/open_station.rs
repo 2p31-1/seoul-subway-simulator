@@ -580,7 +580,14 @@ pub fn station_doors(
                 campus_pane(b, d, pane, s, f, l);
                 continue;
             }
-            if panes.is_none_or(|p| p.every || j == 0.) {
+            if hongdae {
+                // Smoked panes stay plain but for the emergency exit, one to a bay:
+                // a red band with yellow words in the middle (205, 559, 30597).
+                if j == 0. && l > 0.7 {
+                    b.box_(Mat::PAINT, d, pane, f + 0.93, 0.031, 0.062, l - 0.14, 0xb5323a);
+                    b.box_(Mat::PAINT, d, pane, f + 0.93, 0.035, 0.04, (l - 0.14) * 0.42, 0xe3bd3a);
+                }
+            } else if panes.is_none_or(|p| p.every || j == 0.) {
               b.box_(
                 Mat::PAINT,
                 d,
@@ -788,30 +795,33 @@ pub fn station_doors(
                     leaf.face(caution, mid, px + s * 0.018, f + 1.38, 0.62, 0.155, s * HALF, WHITE, 0.);
                 }
             } else {
-                leaf.box_(
-                    Mat::PAINT,
-                    mid,
-                    px,
-                    f + 1.036,
-                    0.033,
-                    if kk { 0.09 } else if red { 0.085 } else { 0.058 },
-                    span - 0.106,
-                    if kh && !bundang {
-                        0xc03526
-                    } else if kk {
-                        0x4d5253
-                    } else if airport {
-                        0xb5463e
-                    } else if bundang {
-                        0xb13a3c
-                    } else if red {
-                        0x9c4543
-                    } else if uline {
-                        0xa93a34
-                    } else {
-                        maker.and_then(|m| m.bar).unwrap_or(0xbfe1c8)
-                    },
-                );
+                // The leaves carry no band from Hyochang Park to Gajwa (205, 5245).
+                if !hongdae {
+                    leaf.box_(
+                        Mat::PAINT,
+                        mid,
+                        px,
+                        f + 1.036,
+                        0.033,
+                        if kk { 0.09 } else if red { 0.085 } else { 0.058 },
+                        span - 0.106,
+                        if kh && !bundang {
+                            0xc03526
+                        } else if kk {
+                            0x4d5253
+                        } else if airport {
+                            0xb5463e
+                        } else if bundang {
+                            0xb13a3c
+                        } else if red {
+                            0x9c4543
+                        } else if uline {
+                            0xa93a34
+                        } else {
+                            maker.and_then(|m| m.bar).unwrap_or(0xbfe1c8)
+                        },
+                    );
+                }
                 // Dark band with the gap warning at the foot, on the airport railway
                 // (#39347, #36893, #36555, #40372, #6411).
                 if let Some(caution) = labels.caution.filter(|_| c.line.code == "Ke") {

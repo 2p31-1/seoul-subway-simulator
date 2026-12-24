@@ -146,9 +146,8 @@ pub static ROWS: &[NoiseRow] = &[
     // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
     // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
     // uses other tracks here.
-    // The publisher forbids copying or reworking that film, so it is only linked
-    // here. No open photograph of these walls has been found: their ends, heights
-    // and colours, and the growth on the ivyBank rows, are estimates.
+    // Kinds and order of the walls are read off the film; heights and colours are
+    // judged by eye. https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3300s
     ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
