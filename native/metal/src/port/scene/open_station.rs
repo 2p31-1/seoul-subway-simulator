@@ -33,6 +33,7 @@ use super::stations::arex_parts::Shed;
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
 use super::stations::bridge_hall::{deck_reach, deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
+use super::props::korail_sites::overhead;
 use super::stations::direction_boards::hang_guide;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::platform_charts::glass_chart;
@@ -2371,6 +2372,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
             if let Some(boards) = boards {
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
+            } else if active
+                && i % 2. == 0.
+                && i % 6. != 0.
+                && c.line.code == "Kc"
+                && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
+            {
+                // Two rows of names in place of the common board.
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
                 let sign = if screen { labels.led_at(near) } else { labels.boarding(near) };

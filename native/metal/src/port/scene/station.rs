@@ -3682,6 +3682,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if super::props::korail_sites::seated(b, &self.st.stop.code, d, x, f) {
+            return;
+        }
         let detail = self.details[(x > self.platform_axis) as usize];
         if self.finish.is_some_and(|p| p.stools) && self.side < 0. {
             return steel_stools(b, d, x, f);

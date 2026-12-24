@@ -12,6 +12,8 @@ pub use monitor::{Split, cctv, update_cctv};
 pub mod facade;
 pub(crate) mod facade_sites;
 pub mod platform;
+pub(crate) mod korail_sites;
+pub mod platform_korail;
 pub(crate) mod platform_sites;
 pub mod street;
 pub(crate) mod street_sites;

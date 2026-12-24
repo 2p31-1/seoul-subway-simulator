@@ -1142,6 +1142,16 @@
 {"id": "l9-v1-a07", "dir": 1, "route": "Ke", "station": "검암", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -10, "pitch": -2, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "검암 승강장"},
 {"id": "l9-v1-a072", "dir": 1, "route": "Ke", "station": "영종", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -10, "pitch": -2, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "영종 승강장"},
 {"id": "l9-v1-a08", "dir": 1, "route": "Ke", "station": "운서", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 10, "pitch": -2, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "운서 승강장"},
-{"id": "l9-v1-a10", "dir": 1, "route": "Ke", "station": "인천공항1터미널", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -10, "pitch": -2, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "인천공항1터미널 승강장"}
+{"id": "l9-v1-a10", "dir": 1, "route": "Ke", "station": "인천공항1터미널", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -10, "pitch": -2, "tags": ["free", "day", "station", "platform", "photo-finish"], "note": "인천공항1터미널 승강장"},
+{"id": "inc-kc-wangsimni-f", "dir": 1, "route": "Kc", "station": "왕십리", "view": "free", "spot": [-66, 8.2, 2.74], "yaw": 0, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "왕십리 섬의 의자와 1·2번 방면판"},
+{"id": "inc-kc-wangsimni-r", "dir": -1, "route": "Kc", "station": "왕십리", "view": "free", "spot": [66, 4.2, 2.74], "yaw": 180, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "같은 자리를 반대 방향 열차의 장면에서"},
+{"id": "inc-kc-oksu-f", "dir": 1, "route": "Kc", "station": "옥수", "view": "free", "spot": [-60, -4.14, 2.74], "yaw": -4, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "옥수 승강장의 방면판과 의자"},
+{"id": "inc-kc-oksu-r", "dir": -1, "route": "Kc", "station": "옥수", "view": "free", "spot": [-60, -4.14, 2.74], "yaw": -4, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "옥수 반대쪽 승강장"},
+{"id": "inc-kc-ichon-f", "dir": 1, "route": "Kc", "station": "이촌", "view": "free", "spot": [-60, -3.9, 2.74], "yaw": -3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "이촌 2번의 방면판과 의자"},
+{"id": "inc-kc-ichon-r", "dir": -1, "route": "Kc", "station": "이촌", "view": "free", "spot": [-60, -3.9, 2.74], "yaw": -3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "이촌 1번의 방면판과 의자"},
+{"id": "inc-kc-yongsan-f", "dir": 1, "route": "Kc", "station": "용산", "view": "free", "spot": [-60, 7.55, 2.74], "yaw": -3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "용산 방면판"},
+{"id": "inc-kc-yongsan-r", "dir": -1, "route": "Kc", "station": "용산", "view": "free", "spot": [-60, 7.55, 2.74], "yaw": -3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "용산 방면판, 반대 방향"},
+{"id": "inc-kc-cheongnyangni-f", "dir": 1, "route": "Kc", "station": "청량리", "view": "free", "spot": [-45, -6.65, 2.74], "yaw": 3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "청량리 의자"},
+{"id": "inc-kc-cheongnyangni-r", "dir": -1, "route": "Kc", "station": "청량리", "view": "free", "spot": [-45, -6.65, 2.74], "yaw": 3, "pitch": 3, "fov": 70, "tags": ["free", "day", "station", "platform", "korail"], "note": "청량리 의자, 반대 방향"}
 ]
 }

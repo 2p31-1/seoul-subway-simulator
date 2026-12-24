@@ -8,6 +8,7 @@ use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
+use crate::scene::props::korail_sites;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::stations::canopies::{name_strip, vendors};
@@ -615,6 +616,24 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         // Drinks, coffee and snacks in a row between two piers (40098).
         if q != mid {
             vendors(b, at(59.5), center(at(59.5)), f, -s, &[0xc3c6c7, 0x9da2a5, 0xe0a81e], false);
+            // Between the piers: broad benches with people on both sides, and
+            // signs for either track side by side (20180). Their bays are
+            // estimates.
+            for (k, u) in js::through(-80., 114., 9.).enumerate() {
+                if js::abs(u) < 18. {
+                    continue;
+                }
+                if k % 2 == 0 {
+                    let d = at(u + 4.5);
+                    korail_sites::bench(b, &st.stop.code, d, center(d), f);
+                }
+                if k % 3 == 0 {
+                    let d = at(u + 2.25);
+                    for o in [-1., 1.] {
+                        korail_sites::direction(b, &st.stop.code, o < 0., o * s, d, center(d) + o * s * 1.9, 5.53, f + 2.95);
+                    }
+                }
+            }
         }
         stair(b, st, x(q, st.d), f, s, labels);
     }
