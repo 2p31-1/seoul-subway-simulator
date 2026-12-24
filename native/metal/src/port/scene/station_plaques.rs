@@ -1022,14 +1022,18 @@ fn cargo_terminal(stop: &Stop) -> Panel {
     })
 }
 // Line 2, Commons: Wangsimni (20180916-080526), Jamsil
-// (20180914-141438), Yeoksam (20250705). The first two are short
-// plaques. Yeoksam has the adjoining stations in the continuous band.
+// (20180914-141438), Yeoksam (20250705). Yeoksam and Jamsil have
+// the adjoining stations in the continuous band. At Jamsil that band is
+// green beside the name and turns to pink over green, the colour of Line 8,
+// behind the pictograms (#3337, #3555).
 fn green_plaque(stop: &Stop) -> Panel {
     let stop = stop.clone();
     let yeoksam = stop.code == "221";
     let wangsimni = stop.code == "208";
+    let jamsil = !WEB_LOOK && stop.code == "216";
+    let wings = yeoksam || jamsil;
     let tone = hex(0x126a3b);
-    let w = if yeoksam { 2048. } else { 1024. };
+    let w = if wings { 2048. } else { 1024. };
     let ko = if yeoksam {
         "(센터필드)"
     } else if wangsimni {
@@ -1044,14 +1048,23 @@ fn green_plaque(stop: &Stop) -> Panel {
     } else {
         "(Songpa-gu Office)"
     };
-    let bands = if stop.code == "216" { vec![] } else { vec![(2.49, if yeoksam { 0.18 } else { 0.22 }, 0x126a3b)] };
+    let bands = match &*stop.code {
+        "216" if jamsil => vec![(2.64, 0.19, 0xc9567f), (2.395, 0.3, 0x126a3b)],
+        "216" => vec![],
+        _ => vec![(2.49, if yeoksam { 0.18 } else { 0.22 }, 0x126a3b)],
+    };
+    let size = if jamsil { (5.52, 0.69) } else if yeoksam { (4.16, 0.52) } else { (2.76, 0.69) };
     Panel {
         bands,
         enamel: true,
-        ..Panel::new(if yeoksam { 4.16 } else { 2.76 }, if yeoksam { 0.52 } else { 0.69 }, w, 256., move |p, side, prev, next| {
-            if yeoksam {
+        ..Panel::new(size.0, size.1, w, 256., move |p, side, prev, next| {
+            if wings {
                 p.set_fill_style(tone);
-                p.fill_rect(0., 84., w, 88.);
+                if jamsil {
+                    p.fill_rect(0., 37., w, 182.);
+                } else {
+                    p.fill_rect(0., 84., w, 88.);
+                }
                 for (station, o) in [(prev, -side), (next, side)] {
                     let Some(station) = station else {
                         continue;
@@ -1361,6 +1374,22 @@ fn ui_board(stop: &Stop) -> Panel {
 // Lines 1 and 2 share a round-ended plaque on a band in the line colour.
 // Mullae photographs are linked in docs/seoul-underground-platforms.md.
 // `line_plaque` draws the plaques of the lines 3 and 4.
+/// Band of a Line 2 wall that is two thirds as high as the plaque, not one
+/// third: Sadang (#2873), Nakseongdae (#24596) and Ahyeon (#25525). Its upper
+/// part takes the colour of the crossing line at Sindang (#5933), Seoul
+/// National University of Education (#26249) and Yeongdeungpo-gu Office (#2855).
+fn broad_band(route: &str, code: &str) -> Option<Option<u32>> {
+    if WEB_LOOK || route != "K2" {
+        return None;
+    }
+    match code {
+        "226" | "227" | "242" => Some(None),
+        "206" => Some(Some(0xcf8a58)),
+        "223" => Some(Some(0xdf6b3f)),
+        "236" => Some(Some(0x6f4fa0)),
+        _ => None,
+    }
+}
 fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     let number = stop.code.split('-').next().and_then(|n| n.parse::<u32>().ok());
     let color = match route.get(..2)? {
@@ -1375,7 +1404,10 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     // Dongmyo adds the orange of Line 6 above the navy band (#3510, #25765).
     // Jongno 3-ga has orange over purple between its boards and navy only beside
     // the name (#271 of July 2024, #41364).
+    let broad = broad_band(route, &stop.code);
     let bands = match &*stop.code {
+        _ if let Some(Some(upper)) = broad => vec![(2.58, 0.14, upper), (2.42, 0.18, color)],
+        _ if broad.is_some() => vec![(2.49, 0.32, color)],
         "127" if metro1 => vec![(2.655, 0.15, 0xcf8257), (2.49, 0.18, 0x2b4a8f)],
         "130" if metro1 => vec![(2.575, 0.17, 0xe88a2c), (2.405, 0.17, 0x5f3f86)],
         _ => vec![(2.49, 0.18, color)],
@@ -1384,18 +1416,35 @@ fn metro_capsule(route: &str, stop: &Stop, dir: f64) -> Option<Panel> {
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
         let tone = hex(color);
         p.set_fill_style(tone);
-        p.fill_rect(0., 84., 2048., 88.);
+        // Middle of the names beside the plaque.
+        let mid = match broad {
+            Some(None) => {
+                p.fill_rect(0., 49., 2048., 158.);
+                128.
+            }
+            Some(Some(upper)) => {
+                p.fill_rect(0., 118., 2048., 89.);
+                p.set_fill_style(hex(upper));
+                p.fill_rect(0., 49., 2048., 69.);
+                p.set_fill_style(tone);
+                162.
+            }
+            None => {
+                p.fill_rect(0., 84., 2048., 88.);
+                128.
+            }
+        };
         for (station, o) in [(prev, -side), (next, side)] {
             let Some(station) = station else { continue };
             let x = 1024. + o * 791.;
-            pill(p, x - 160., 100., 56., 56., 28., WHITE);
-            text(p, &station.code, x - 132., 128., 26., 48., tone, 600, false);
-            text(p, &station.name, x - 34., 128., 45., 113., WHITE, 600, false);
-            text(p, &station.en, x + 97., 111., 26., 123., WHITE, 600, false);
-            text(p, reading(&station.name), x + 97., 147., 18., 126., WHITE, 600, false);
+            pill(p, x - 160., mid - 28., 56., 56., 28., WHITE);
+            text(p, &station.code, x - 132., mid, 26., 48., tone, 600, false);
+            text(p, &station.name, x - 34., mid, 45., 113., WHITE, 600, false);
+            text(p, &station.en, x + 97., mid - 17., 26., 123., WHITE, 600, false);
+            text(p, reading(&station.name), x + 97., mid + 19., 18., 126., WHITE, 600, false);
         }
         if next.is_some() {
-            arrow(p, 1024. + side * 567., 128., side, 51., WHITE);
+            arrow(p, 1024. + side * 567., mid, side, 51., WHITE);
         }
         p.save();
         p.translate(512., 0.);
