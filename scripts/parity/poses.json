@@ -1110,6 +1110,8 @@
 {"id":"south-samjeon-express-u","route":"K9X","station":"석촌","dir":-1,"offset":1637,"view":"front","tags":["map-south"]},
 {"id":"south-gayang-local-d","route":"K9","station":"가양","offset":-240,"view":"front","tags":["map-south"]},
 {"id":"south-gayang-express-d","route":"K9X","station":"가양","offset":-240,"view":"front","tags":["map-south"]},
+{"id": "map-k3-dongho-front-d", "route": "K3", "dir": 1, "station": "옥수", "offset": 125, "view": "cab", "tags": ["map"], "note": "동호대교에 들어서는 하행"},
+{"id": "map-k3-dongho-front-u", "route": "K3", "dir": -1, "station": "옥수", "offset": -1290, "view": "cab", "tags": ["map"], "note": "동호대교에 들어서는 상행"},
 {"id": "map-k3-yeonsinnae-d", "route": "K3", "dir": 1, "station": "연신내", "offset": 250, "view": "free", "world": [-5022.1, 14.7, -5901.8, -5060.3, 13.9, -5957.5], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
 {"id": "map-k3-yeonsinnae-u", "route": "K3", "dir": -1, "station": "연신내", "offset": 250, "view": "free", "world": [-5022.1, 14.7, -5901.8, -5060.3, 13.9, -5957.5], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 상행 열차"},
 {"id": "map-k3-anguk-d", "route": "K3", "dir": 1, "station": "안국", "offset": 250, "view": "free", "world": [759.3, 15.6, -1230.7, 701.9, 14.8, -1195.2], "fov": 65, "tags": ["map"], "note": "한 지도 상행 승강장, 하행 열차"},
