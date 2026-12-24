@@ -1908,11 +1908,12 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
         b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
         b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
     }
-    for side in [-1., 1.] {
-        let x = if side < 0. { -1.82 } else { 1.81 };
-        b.box_(Mat::DIM, d - 0.4, x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
-        if shared {
-            b.box_(Mat::DIM, d + 0.4, other - x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
+    // Reflectors beside the track of either direction, on the side its trains come from.
+    let both = c.track.lane.is_some() || c.track.facing.is_some();
+    let beyond = (both && js::abs(other) > 0.1 && other > left - 0.1 && other < right + 0.1).then_some((other, 0.4));
+    for (road, before) in [(0., -0.4)].into_iter().chain(beyond) {
+        for x in [-1.82, 1.81] {
+            b.box_(Mat::DIM, d + before, road + x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
         }
     }
 }
