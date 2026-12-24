@@ -474,7 +474,7 @@ fn knee(a: f64, b: f64, x: f64) -> f64 {
 /// 앞머리와 곧은 몸이 만나는 자리.
 const WALL: f64 = 9.24 - 0.53;
 const FIRST_WINDOW: f64 = 9.24 - CAB_HALF;
-fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
+fn nose(m: &CoachMesh, glass: &CoachMesh, front_pane: &FrontPane, stock: &Stock, near: bool) {
     let end = WALL;
     let step = |a: f64, b: f64, fine: f64| {
         let k = if near { 1. } else { 3.2 };
@@ -562,7 +562,7 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
             [s * p[0], p[1], p[2]]
         };
         if near {
-            sheet(glass, CLEAR, SMOKE, &screen, &pane, &|_| 0., &wide, 8, -0.014);
+            front_pane.get_or_init(|| windscreen_shape(stock, &pane));
         } else {
             sheet(m, GLOSS, SMOKE, &screen, &pane, &|_| 0., &wide, 2, -0.004);
         }
@@ -603,11 +603,12 @@ fn nose(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, near: bool) {
 }
 /// 앞유리의 아래 끝에서 양옆이 가운데보다 뒤에 있는 길이.
 const SWEEP: f64 = 0.22;
+const SCREEN_HALF: f64 = 0.94;
 /// 앞유리의 반너비. 위가 조금 넓고, 아래 끝은 `SWEEP`만큼 휘었으며 위의 모서리는 둥글다.
 fn windscreen(stock: &Stock, d: f64) -> f64 {
     let [a, b] = stock.screen;
     let t = (d - a) / (b - a);
-    let w = mix(0.87, 0.94, clamp(t, 0., 1.));
+    let w = mix(0.87, SCREEN_HALF, clamp(t, 0., 1.));
     let low = w * js::pow(clamp((d - a) / SWEEP, 0., 1.), 1. / 3.2);
     let shape = [(a + b) / 2., w, (b - a) / 2., 0.13];
     let high = if t > 0.5 { js::max(reach(shape, js::min(d, b - 1e-5)), w - 0.13) } else { w };
@@ -618,6 +619,54 @@ fn screen_steps(stock: &Stock, n: usize) -> Vec<f64> {
     let [a, b] = stock.screen;
     let low = [0., 0.0005, 0.006, 0.03, 0.08, 0.2, 0.4, 0.7, 1.].map(|k| a + SWEEP * k);
     sorted(low.into_iter().chain(heights([(a + b) / 2., 0., (b - a) / 2., 0.13], n)).filter(|d| *d <= a + SWEEP + 1e-9 || *d > (a + b) / 2.).collect())
+}
+/// 양 끝 제어차가 같은 앞유리를 쓴다. 아래 끝에서 폭이 급변할 때 줄마다 등분하면
+/// 일부 삼각형이 안쪽을 본다. 아래쪽 가로 간격은 고정하고 위쪽 모서리에서 원래 윗변의
+/// 반폭 8등분에 부드럽게 맞춘다. 양옆은 앞판과 같은 윤곽에서 자른다.
+type FrontPane = std::cell::OnceCell<Arc<CoachGeometry>>;
+fn windscreen_shape(stock: &Stock, pane: &[f64]) -> Arc<CoachGeometry> {
+    const N: usize = 9;
+    let glass = mesh();
+    let deck = stock.deck();
+    let end = stock.screen[1];
+    let upper = windscreen(stock, end) / (N - 1) as f64;
+    let row = |d: f64| -> [(V, V); 2 * N + 1] {
+        let w = windscreen(stock, d);
+        let pitch = mix(SCREEN_HALF / N as f64, upper, knee(end - 0.13, end, d));
+        std::array::from_fn(|j| {
+            let x = if j == 0 {
+                -w
+            } else if j == 2 * N {
+                w
+            } else {
+                clamp((j as f64 - N as f64) * pitch, -w, w)
+            };
+            let n = facing(&deck, d, clamp(x, -0.9995 * w, 0.9995 * w)).1;
+            (raise((deck(d, x), n), -0.014), n)
+        })
+    };
+    let mut prev = row(pane[0]);
+    for &d in &pane[1..] {
+        let next = row(d);
+        for j in 0..2 * N {
+            let q = [prev[j], prev[j + 1], next[j + 1], next[j]];
+            patch4(&glass, CLEAR, SMOKE, q.map(|k| k.0), q.map(|k| k.1));
+        }
+        prev = next;
+    }
+    // 모서리에서 한 변만 점으로 줄어든 사각형은 점별 법선을 살리고 빈 삼각형만 뺀다.
+    let mut pane = glass.take().body;
+    pane.indices = pane
+        .indices
+        .chunks_exact(3)
+        .filter(|t| {
+            let [a, b, c] = [0, 1, 2].map(|i| pane.vertices[t[i] as usize].position);
+            a != b && b != c && c != a
+        })
+        .flatten()
+        .copied()
+        .collect();
+    Arc::new(pane)
 }
 fn lamps(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, s: f64, near: bool) {
     let deck = stock.deck();
@@ -2081,13 +2130,20 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
     })
 }
 const PANE_GLASS: Mat = mat("emu glass");
+const WINDSCREEN: Mat = mat("emu windscreen");
 fn furnish(kit: &Surfaces, stock: &Stock) {
-    // 착색 유리. 밖에서는 어둡고, 앞면만 그리므로 안에서는 밖이 맑게 보인다.
+    // 옆창, 등 덮개와 문 유리는 기존 양면 착색을 유지한다.
     if !kit.has(PANE_GLASS) {
         kit.set(
             "emu glass",
             Material { vertex_colors: true, transparent: true, depth_write: false, opacity: 0.70, roughness: 0.05, metalness: 0.05, side: Side::Front, ..Material::standard() },
         );
+    }
+    // set은 양면으로 등록하므로 앞유리만 외측에 같은 착색을 따로 입힌다.
+    if !kit.has(WINDSCREEN) {
+        let mut outer = (*kit.material(PANE_GLASS)).clone();
+        outer.side = Side::Front;
+        kit.set_apart("emu windscreen", outer);
     }
     if kit.has(stock.labels) {
         return;
@@ -2124,16 +2180,22 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
             if stock.dragon {
                 label(unit(index), &nose, stock.joints[1][0][0] + 0.42, 1.075, 0.25, 0.07);
             }
-            label(SET_NUMBER, &nose, stock.joints[1][0][0] + if stock.dragon { 0.40 } else { 0.20 }, if stock.dragon { 1.965 } else { 1.985 }, 0.50, 0.25);
+            // 이음의 세 자리 차호 중심은 503·504호 사선과 525호 측면에서 추정했다.
+            let (d, y) = if stock.dragon {
+                (stock.joints[1][0][0] + 0.40, 1.965)
+            } else {
+                (4.11, 1.985)
+            };
+            label(SET_NUMBER, &nose, d, y, 0.50, 0.25);
         }
     }
 }
 
 // ---------------------------------------------------------------- 편성
-fn coach(stock: &Stock, car: Coach, index: usize, near: bool, lights: Lights) -> Shapes {
+fn coach(stock: &Stock, car: Coach, index: usize, near: bool, lights: Lights, front_pane: &FrontPane) -> Shapes {
     let (body, glass, text) = (mesh(), mesh(), mesh());
     if car.cab {
-        nose(&body, &glass, stock, near);
+        nose(&body, &glass, front_pane, stock, near);
     } else {
         gangway(&body, stock, car, -1., near);
     }
@@ -2209,13 +2271,15 @@ fn consist(stock: &Stock, lights: Lights) -> Detail {
     let wipers = SIDES.map(|s| wiper(stock, s));
     let steps = SIDES.map(|s| step(stock, s));
     let den = den(stock, lights);
+    let front_pane = FrontPane::new();
     let mut cars = Vec::with_capacity(n);
     let mut made: Vec<(Coach, bool, Shapes, Shapes)> = vec![];
     for (i, &spec) in stock.cars.iter().enumerate() {
         let turned = spec.turned;
         let mut car = Car { turned, ..Car::default() };
         let node = if turned { model.node(i + 1, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { i + 1 };
-        let (mut near, mut middle) = (coach(stock, spec, i, true, lights), coach(stock, spec, i, false, lights));
+        let mut near = coach(stock, spec, i, true, lights, &front_pane);
+        let mut middle = coach(stock, spec, i, false, lights, &front_pane);
         let key = Coach { turned: false, ..spec };
         if let Some((.., a, b)) = made.iter().find(|k| k.0 == key && k.1 == (i == 2)) {
             (near.body, near.glass) = (a.body.clone(), a.glass.clone());
@@ -2224,6 +2288,11 @@ fn consist(stock: &Stock, lights: Lights) -> Detail {
         attach(&mut model, stock, &mut car.near, &near, node, turned);
         attach(&mut model, stock, &mut car.middle, &middle, node, turned);
         made.push((key, i == 2, near, middle));
+        if spec.cab {
+            let mut pane = Draw::new(Shape::Coach(front_pane.get().unwrap().clone()), WINDSCREEN);
+            (pane.node, pane.visible, pane.receive_shadow, pane.cast_shadow) = (node, false, true, false);
+            car.near.push(model.push(pane));
+        }
         // 승강문
         let z = spec.door();
         let reverse = z > 0.;
@@ -2383,11 +2452,88 @@ mod tests {
 
     fn sets() -> [(Detail, &'static Rig, IntercityKind); 2] {
         let kit = Surfaces::default();
-        [(make(&kit), &RIG, IntercityKind::Eum), (cheongryong::make(&kit), &cheongryong::RIG, IntercityKind::Cheongryong)]
+        let sets = [
+            (make(&kit), &RIG, IntercityKind::Eum),
+            (cheongryong::make(&kit), &cheongryong::RIG, IntercityKind::Cheongryong),
+        ];
+        let front = kit.material(WINDSCREEN);
+        let side = kit.material(PANE_GLASS);
+        assert_eq!((front.side, side.side), (Side::Front, Side::Double));
+        assert!(front.transparent && !front.depth_write && front.vertex_colors && front.force_single_pass);
+        assert_eq!(
+            (front.opacity, side.opacity, front.roughness, front.metalness),
+            (0.70, 0.70, 0.05, 0.05)
+        );
+        sets
+    }
+    #[test]
+    fn set_number_on_both_flanks() {
+        let labels = mesh();
+        markings(&labels, &EUM, EUM.cars[0], 0);
+        let g = labels.take().body;
+        for s in SIDES {
+            let mut corners = 0;
+            for v in &g.vertices {
+                let [x, y, z] = v.position.map(f64::from);
+                if s * x > 1. && z + CAB_HALF < 6. {
+                    // 8 mm의 도장면 오프셋까지 허용한다.
+                    assert!(((z + CAB_HALF - 4.11).abs() - 0.25).abs() < 0.009);
+                    assert!(((y - 1.985).abs() - 0.125).abs() < 0.009);
+                    corners += 1;
+                }
+            }
+            assert_eq!(corners, 4);
+        }
+    }
+    fn check_windscreens(set: &Detail, kind: IntercityKind) {
+        let draw = |i: &usize| &set.model.draws[*i];
+        let last = set.cars.len() - 1;
+        let mut panes = Vec::new();
+        for (i, car) in set.cars.iter().enumerate() {
+            assert!(car.middle.iter().map(draw).all(|d| d.material != WINDSCREEN));
+            let mut glass = car.near.iter().map(draw).filter(|d| d.material == WINDSCREEN);
+            if i != 0 && i != last {
+                assert!(glass.next().is_none());
+                continue;
+            }
+            let front = glass.next().unwrap();
+            assert!(glass.next().is_none() && !front.cast_shadow);
+            let Shape::Coach(g) = &front.shape else { panic!() };
+            panes.push(g);
+            let axis = set.model.world(front.node).elements[10];
+            assert!((axis - if i == last { -1. } else { 1. }).abs() < 1e-9);
+            // 양끝의 차량 기준 좌표. 기관사에게는 뒷면, 정면과 양쪽 승강장에서는 앞면이다.
+            assert_eq!(g.indices.len(), 3 * if matches!(kind, IntercityKind::Eum) { 1012 } else { 1008 });
+            for tri in g.indices.chunks_exact(3) {
+                let [a, b, c] = [0, 1, 2].map(|k| g.vertices[tri[k] as usize].position.map(f64::from));
+                let n = cross(minus(b, a), minus(c, a));
+                let side = |p: V| (0..3).map(|k| n[k] * (p[k] - a[k])).sum::<f64>();
+                assert!(side(EYE) < 0.);
+                for eye in [
+                    [0., 2.2, -CAB_HALF - 10.],
+                    [2., 2.6, -24.],
+                    [-2., 2.6, -24.],
+                    [0., 2.8, -CAB_HALF - 1.],
+                    [0., 1.6, -CAB_HALF - 3.],
+                    [0., 1.8, -CAB_HALF - 2.],
+                    [0., 1.6, -CAB_HALF - 2.],
+                    [0., 1.2, -CAB_HALF - 3.],
+                    [0., 1.6, -CAB_HALF - 5.],
+                    [0., 2.4, -CAB_HALF - 10.8],
+                    [-5., 1.9, -CAB_HALF - 6.],
+                    [5., 1.9, -CAB_HALF - 6.],
+                    [0., 3.8, -CAB_HALF - 6.],
+                ] {
+                    assert!(side(eye) > 0., "{kind:?} {i} {eye:?} {a:?}");
+                }
+            }
+        }
+        assert!(Arc::ptr_eq(panes[0], panes[1]));
     }
     #[test]
     fn trains_fit_their_place_and_budget() {
         for (set, rig, kind) in sets() {
+            check_windscreens(&set, kind);
             let lengths = intercity_lengths(kind);
             rig::check(rig, &lengths);
             assert_eq!(set.cars.len(), lengths.len());
