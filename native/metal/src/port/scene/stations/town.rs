@@ -4,12 +4,13 @@ use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use super::super::seoul_facades::SeoulBlock;
 use super::arex_town::arex_block;
+use super::line2_town::line2_block;
 use super::line34_town::line34_block;
 use super::maglev_town::maglev_block;
 use super::town_parts::{Block, Pen, turn};
 
 fn lookup(row: &SeoulBlock) -> Option<Block> {
-    if row.x < -27000. { maglev_block(row.x, row.z).or_else(|| arex_block(row.x, row.z)) } else { line34_block(row.x, row.z) }
+    if row.x < -27000. { maglev_block(row.x, row.z).or_else(|| arex_block(row.x, row.z)) } else { line34_block(row.x, row.z).or_else(|| line2_block(row.x, row.z)) }
 }
 /// Corrects the height that the far view and the roof queries use.
 pub fn named_row(row: &mut SeoulBlock) {

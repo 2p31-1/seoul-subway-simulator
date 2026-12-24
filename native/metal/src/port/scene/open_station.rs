@@ -2423,6 +2423,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     if university {
         konkuk_hall(b, st, lo, hi, f);
+        super::stations::line2_walls::konkuk_street(b, st, lo, hi, f);
     } else if !(b.course.line.code == "K1" && st.layout.as_deref() == Some("twin")) {
         lay_deck(b, st, aprons, a, z, lo, hi, 0x767771);
     }
@@ -2507,6 +2508,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         suin_station(b, st, aprons, labels, a, z, lo, hi, f, dome);
     } else if seongsu {
         green_shed(b, st, lo, hi, f);
+        super::stations::line2_frame::seongsu_frame(b, st, lo, hi);
     } else if let Some(shed) = cover {
         let deck = |dir: f64| platform_details(&c.line.code, &st.stop.code, dir).ceiling.or(survey.ceiling);
         let ceilings = if st.siding.is_some() { [survey.ceiling; 2] } else { [deck(c.dir), deck(-c.dir)] };
