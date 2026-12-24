@@ -2808,17 +2808,18 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 let half = (q - l) / 2.;
                 let flat = if vault { 0. } else { half * 0.34 };
                 let top = form.rise.unwrap_or(js::min(1.35, half * 0.92));
-                // Hidden tubes behind the lip wash the curve from below.
+                // Hidden tubes behind the lip wash the curve from below. Neither
+                // runs on across the stairs, where the lip would bear a walker.
                 for (o, e) in sides {
                     if form.rise.is_some() {
                         // A shallow vault without hidden tubes only has a slim trim.
                         let trim = [P3(e + o * 0.06, h - 0.004, 1.02), P3(e - o * 0.03, h - 0.03, 1.02), P3(e - o * 0.03, h + 0.06, 1.02)];
-                        b.sweep(Mat::BASE, a, z, &trim, panel, 1., 4.2);
+                        lay_by(&trim, panel, Mat::BASE, 4.2);
                     } else {
                         let lip = [P3(e, h, 0.9), P(e - o * 0.02, h - 0.09), P(e - o * 0.34, h - 0.05), P(e - o * 0.34, h + 0.14)];
-                        b.sweep(Mat::STEEL, a, z, &lip, if vault { 0x8b8a86 } else { 0xb1ada4 }, 1., 3.2);
+                        lay_by(&lip, color(if vault { 0x8b8a86 } else { 0xb1ada4 }), Mat::STEEL, 3.2);
                         let tube = [P(e - o * 0.12, h + 0.12), P(e - o * 0.3, h + 0.12)];
-                        b.sweep(Mat::STRIP, a, z, &tube, if vault { 0xfff1d6 } else { 0xffe58c }, 1., 3.2);
+                        lay_by(&tube, color(if vault { 0xfff1d6 } else { 0xffe58c }), Mat::STRIP, 3.2);
                     }
                 }
                 let points: Vec<_> = (0..=16)
