@@ -22,7 +22,7 @@ use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
 use super::namwirye::namwirye_station;
 use super::oksu_station::oksu_station;
-use super::platform_access::{below_concourse, boarded, level_gates, pierce, stairwell, underpass_end, underpass_steps, Well};
+use super::platform_access::{below_concourse, boarded, level_gates, pierce, served, stairwell, underpass_end, underpass_steps, Well};
 use super::rail_ground::rail_foot;
 use super::signs::{SignKey, Signs};
 use super::sindorim::sindorim_station;
@@ -201,14 +201,6 @@ pub fn station_doors(
             None if other => labels.far_header,
             None => labels.header,
         }),
-    };
-    // The return train at Yeoju faces the opposite end of the island.
-    let turned: Vec<f64>;
-    let positions = if kh && other && st.stop.code == "K420" {
-        turned = positions.iter().rev().map(|d| a + z - d).collect();
-        &turned
-    } else {
-        positions
     };
     let dobong = b.course.line.code == "K7" && st.stop.code == "710";
     let dangsan = c.line.code == "K2" && st.stop.code == "237";
@@ -520,10 +512,16 @@ pub fn station_doors(
         3.2,
     );
     let display = if labels.indicator.is_some() && s == st.side && js::abs(edge - s * st.edge) < 0.01 {
-        Some(indicator_distance(c, st))
+        Some((indicator_distance(c, st), 1.))
     } else {
-        None
+        let here = |at: &&[f64; 3]| labels.indicator.is_some() && js::abs(at[1] - edge) < 0.3 && at[0] > a && at[0] < z;
+        b.displays.iter().find(here).map(|at| (at[0], at[2]))
     };
+    // The opening reaches further towards the train, which looks at the display
+    // from there.
+    let opening = display.map(|(d, way)| if way > 0. { [d - 1.55, d + 0.39] } else { [d - 0.39, d + 1.55] });
+    let turned = display.is_some_and(|(_, way)| way < 0.);
+    let display = display.map(|(d, _)| d);
     let divide = |k: &Batch, d: f64, x: f64, l: f64| {
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
         k.box_(Mat::STEEL, d, x, f + 1.04, 0.062, 0.062, l, metal);
@@ -554,12 +552,14 @@ pub fn station_doors(
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
                 glaze(b, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                glaze(b, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
-                b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
+                // From the display towards the train that reads it.
+                let at = |x: f64| if turned { lo + x } else { hi - x };
+                glaze(b, if turned { d + 0.377 } else { d - 0.377 }, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                b.box_(Mat::STEEL, at(0.415), pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
-                    b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
+                    b.box_(Mat::STEEL, at(0.415), pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
-                b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
+                b.box_(Mat::STEEL, at(0.046), pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
                 glaze(b, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
@@ -662,10 +662,10 @@ pub fn station_doors(
         }
     };
     let fixed = |lo: f64, hi: f64| {
-        if let Some(display) = display.filter(|display| lo < display - 1.55 && hi > display + 0.39) {
-            fixed_part(lo, display - 1.55, false);
-            fixed_part(display - 1.55, display + 0.39, true);
-            fixed_part(display + 0.39, hi, false);
+        if let Some([from, to]) = opening.filter(|[from, to]| lo < *from && hi > *to) {
+            fixed_part(lo, from, false);
+            fixed_part(from, to, true);
+            fixed_part(to, hi, false);
         } else {
             fixed_part(lo, hi, false);
         }
@@ -1392,7 +1392,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let w = right - left;
         let center = (left + right) / 2.;
         let side = if left > 0. { 1. } else { -1. };
-        let active = boarded(b, st, left, right);
+        let active = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
             if near { c.dir } else { -c.dir }
@@ -2405,14 +2405,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { labels.led } else { labels.boarding(near) };
+                let sign = if screen { labels.led_at(near) } else { labels.boarding(near) };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
                 b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     let left = side * c.layout_sign(at) * o < 0.;
-                    let arrow = labels.hubs.filter(|_| !screen).map(|hubs| hubs.near[if left { 0 } else { 1 }]);
+                    let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
+                    let arrow = hubs.filter(|_| !screen).map(|hubs| hubs[if left { 0 } else { 1 }]);
                     b.face(
                         arrow.unwrap_or(sign),
                         at + o * (0.091 + extra),

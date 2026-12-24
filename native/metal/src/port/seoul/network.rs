@@ -10,8 +10,10 @@ use super::rail_map::{fit_roads, grade_roads, over_roads};
 use super::seongsu::{Roads, seongsu_profile};
 use super::service::{Booking, apply_booking};
 use super::stock::{seoul_label, stock};
+use super::trunk::{join_trunks, over_trunks, trunk_pair};
 use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
 use super::yongsan_profile::yongsan_profile;
+use crate::scene::other_lines::Others;
 use crate::course::{Course, HanCrossing, Track, TrackStop, Tracks};
 use crate::js::hypot;
 use crate::lines::{Dir, Journey, Line, Network, Point, Stop, smoothstep};
@@ -19,7 +21,7 @@ use crate::train::fleet::get_train_spec;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, OnceLock, Weak};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
 
 pub type XY = [f64; 2];
 /// The path between each pair of neighbouring stops.
@@ -49,6 +51,8 @@ pub struct Database {
     routes: Vec<(String, Route)>,
     /// K2 and K2S in directions 1 and -1, for the junction at Seongsu.
     seongsu: OnceLock<[Arc<Course>; 4]>,
+    /// The local trains of the lines whose rails others share, by code.
+    trunks: Mutex<HashMap<String, [Arc<Course>; 2]>>,
 }
 impl Database {
     /// `json` is the contents of `native/assets/data/seoul.json`.
@@ -74,10 +78,19 @@ impl Database {
             }
         }
         let InOrder(routes) = serde_json::from_slice(json)?;
-        Ok(Arc::new(Self { routes, seongsu: OnceLock::new() }))
+        Ok(Arc::new(Self { routes, seongsu: OnceLock::new(), trunks: Mutex::default() }))
     }
     pub fn route(&self, key: &str) -> &Route {
         &self.routes.iter().find(|r| r.0 == key).unwrap_or_else(|| panic!("no route {key}")).1
+    }
+    /// Both directions of the line that others share the rails of (seoul/trunk.rs).
+    pub fn trunk(self: &Arc<Self>, key: &str) -> [Arc<Course>; 2] {
+        if let Some(pair) = self.trunks.lock().unwrap().get(key) {
+            return pair.clone();
+        }
+        // A trunk may itself run over another, so the lock is free meanwhile.
+        let pair = trunk_pair(self, key);
+        self.trunks.lock().unwrap().entry(key.into()).or_insert(pair).clone()
     }
     fn seongsu(self: &Arc<Self>) -> [Arc<Course>; 4] {
         let build = || {
@@ -94,6 +107,12 @@ impl Database {
 
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/portals.json")).expect("tunnel portals"));
+/// The Sinjeong branch passes below the two roads of the loop beyond Sindorim
+/// (OSM ways 1212976942 and 1212976943). How far from the stop it is at its lowest,
+/// and by how much. Both are estimates.
+pub const SINJEONG_DIVE: [f64; 2] = [280., 6.5];
+/// The published rail level there.
+const SINDORIM_RAIL: f64 = -0.72;
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/tunnel-dips.json")).expect("tunnel dips"));
@@ -325,10 +344,14 @@ struct Working<'a> {
     fast: bool,
     kind: Option<&'a str>,
     pass_jungnang: bool,
+    /// Stops whose place comes from the trunk, on the way down.
+    fixed: Vec<bool>,
 }
 fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, working: &Working) -> Track {
-    let &Working { fast, kind, pass_jungnang } = working;
+    let &Working { fast, kind, pass_jungnang, ref fixed } = working;
     let key = line.code.as_str();
+    // Lines not on the shared map yet keep the layout they had.
+    let on = super::map::on(key);
     let down = dir == 1.;
     let labels: Vec<&Stop> = if down { line.stops.iter().collect() } else { line.stops.iter().rev().collect() };
     let (k1, kc, kh, ke) = (key.starts_with("K1"), key == "Kc", key == "Kh", key == "Ke");
@@ -344,13 +367,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         None
     };
     let (mut path, mut distances) = trace(changed.as_ref().unwrap_or(legs));
-    // At Yeoju the mapped stop nodes are near opposite ends of the
-    // island. Locate the formation centres with room for the leading cab.
+    // At Yeoju the mapped stop nodes are 78 m apart, each at the leading cab of
+    // a four-car train in the middle of the island (OSM 628199084 and 628199087).
+    // Both trains stop there, 40.9 m short of the node of the arriving one.
     // Moving the first point changes chainage for every subsequent point.
     if kh {
         let n = path.len();
         let (end, inner) = if down { (n - 1, path[n - 2]) } else { (0, path[1]) };
-        let shift = if down { 15.2 } else { -11.45 };
+        let shift = if down { 40.9 } else { -37.1 };
         let [x, z, _] = path[end];
         let fraction = shift / hypot(&[inner[0] - x, inner[1] - z]);
         path[end][0] += fraction * (inner[0] - x);
@@ -364,12 +388,20 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         }
     }
     let mut markers = distances.clone();
+    // The survey fractions of the last leg are those between the nodes.
+    if kh {
+        if down {
+            *markers.last_mut().expect("no stops") += 40.9;
+        } else {
+            markers[0] = 37.1;
+        }
+    }
     // A stop_position at the leading end of a train is not the centre of
     // its platform. Project the shared map pin back onto each physical rail,
     // restricting the search window so a neighbouring line cannot win.
     if key != "K6" {
         let first = if key == "K2" { 0 } else { 1 };
-        for index in first..labels.len() - 1 {
+        for index in (first..labels.len() - 1).filter(|&i| !(down && fixed[i])) {
             let stop = labels[index];
             let lap = if index == 0 { markers[markers.len() - 1] } else { 0. };
             let previous = if index == 0 { markers[markers.len() - 2] - lap } else { distances[index - 1] };
@@ -405,7 +437,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         && sindorim > 0
         && sindorim < distances.len() - 1
     {
-        distances[sindorim] += 85. * dir;
+        distances[sindorim] += if down && fixed[sindorim] { 0. } else { 85. * dir };
     }
     // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
     // section. Keep the same rolling stock cap and curve advisory as outside.
@@ -438,13 +470,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(river) => terrain.min(river - 1.2),
             None => terrain,
         };
-        let rail = if seoul_express && name == "서울역" { None } else { recorded };
+        let rail = if seoul_express && name == "서울역" || key == "Kd" && name == "청량리" && !on { None } else { recorded };
         let sig = sections.get(code).map_or("", |s| s.trim_matches('T'));
         let gyeongin = key == "K1" && numbered(code, "", 142, 160);
-        let parallel = gyeongin || k1 && numbered(code, "P", 142, 156);
+        // Four roads as far as Dujeong, but for the junction at Byeongjeom.
+        let parallel = gyeongin || k1 && (numbered(code, "P", 142, 156) || on && numbered(code, "P", 158, 168));
         // Normalise each cross section relative to the player's road. The
         // local and fast trains may use opposite faces of the same island.
-        let inner = fast && (gyeongin || !parallel);
+        // South of Byeongjeom the expresses keep to the local roads (OSM route relations).
+        let inner = fast && (gyeongin || !parallel && !(on && k1 && numbered(code, "P", 157, 177)));
         // Three roads at two platforms. A middle road between two islands
         // turns trains back. At Gangdong the trains from Hanam and Macheon use
         // the two faces of one island, trains to Jangam the near face at
@@ -458,7 +492,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some("middle")
         } else if isle {
             Some(if key == "K5M" || name == "새절" { "beside" } else { "behind" })
-        } else if sig == "XLPLX" || name == "군포" || key == "K3" && name == "지축" && sig == "RRPRR" {
+        } else if sig == "XLPLX" || name == "군포" && !on || key == "K3" && name == "지축" && sig == "RRPRR" {
             Some("flank")
         } else if sig == "PLXXLP" || through_section(sig) || gyeongin && name == "구일" {
             Some(if inner { "bypass" } else { "through" })
@@ -517,6 +551,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if key == "K2" && name == "성수" {
             siding = Some("inner");
         }
+        // Three platforms and four roads at Sindorim. The loop has the island in
+        // the middle, the branch and the trains from the depot the outer roads.
+        if on && key == "K2" && name == "신도림" {
+            siding = Some("flank");
+        }
         // Jiksan and Dujeong: the Gyeongbu main runs between two islands.
         // Every train, express or not, stops at their outer faces.
         if key == "K1S" && matches!(name, "직산" | "두정") {
@@ -525,6 +564,18 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Line 4 calls at the inner pair of the double islands, platforms 2 and
         // 3. The booked ways are 3 to 5 m apart. Oido, where trains turn back,
         // keeps the outer roads. See docs/seoul-line34-platforms.md.
+        if on && key == "K4" && code == "456" {
+            siding = Some("outer");
+        }
+        // Commuter trains of the airport line use the inner pair, platforms 2
+        // and 3. At Geomam the outer face was for the KTX.
+        if on && ke && matches!(code, "A04" | "A07" | "A072") {
+            siding = Some("inner");
+        }
+        // Line Seohae uses platforms 2 and 3 at Daegok, between those of Kc.
+        if on && key == "Ki" && code == "S11" {
+            siding = Some("inner");
+        }
         if key == "K4" && matches!(name, "산본" | "상록수" | "한대앞" | "안산" | "신길온천") {
             siding = Some("inner");
         }
@@ -532,6 +583,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // 32 m apart. The Janghang line uses the inner faces.
         if key == "K1S" && name == "천안" {
             siding = Some("outer");
+        }
+        // Gunpo has two islands, and the local trains use their outer faces,
+        // platforms 4 and 1 (four platforms on OSM and photographs).
+        if on && k1 && name == "군포" {
+            siding = Some(if inner { "inner" } else { "outer" });
         }
         // Osan, Seojeongni, Pyeongtaek and Seonghwan: the booked roads are the
         // inner faces of the high islands, with low ones for the Gyeongbu line
@@ -555,7 +611,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if key == "K1S" && code == "P172" {
             siding = Some("outer");
         }
-        if k1 && name == "의정부" {
+        // A third road at the second face of the island for trains to Seoul, or to
+        // Cheonan. The other direction has only its own road (OSM cross sections).
+        let lone = on && k1 && matches!(name, "의정부" | "광운대" | "병점");
+        if lone {
+            siding = down.then_some("beside");
+        } else if k1 && name == "의정부" {
             siding = Some(if down { "outer" } else { "inner" });
         }
         // Hoegi: Line 1 has an island of its own, west of the Gyeongui–Jungang one.
@@ -569,8 +630,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let jangam = key == "K7" && code == "709";
         // One road ends at one platform inside the depot hall at Sinnae.
         let sinnae = key == "K6" && code == "648";
+        // The branch platform at Kkachisan has one road, towards that of Line 5.
+        let kkachisan = on && key == "K2D" && code == "234-4";
         // One road and one platform on its north side (#29543, #4934, #31404).
         let uncheon = key == "KcN" && code == "K336";
+        // Trains turn back on road 4, with the island on its north side (OSM
+        // 623678728). Its other face has a railing (photograph 6006).
+        let jipyeong = on && key == "Kc" && code == "K138";
         let dobongsan = key == "K7" && code == "710";
         let terminal = ke && matches!(code, "A10" | "A11");
         // At Gimpo Airport the two operators share an island on each level.
@@ -613,7 +679,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        if jangam || sinnae || uncheon || dobongsan || terminal || gimpo {
+        // The platform roads lie outside the two mains, 36 m apart (OSM).
+        if on && key == "Kc" && code == "K137" {
+            siding = Some("outer");
+        }
+        if jangam || sinnae || kkachisan || uncheon || jipyeong || dobongsan || terminal || gimpo {
             siding = None;
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
@@ -635,9 +705,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The map draws one island at Sinjung-dong and Bucheon City Hall, but
         // photos show a wall opposite the doors with signs for both directions.
         let walled = key == "K7" && matches!(code, "754" | "755");
-        // The Sinjeong branch has a side platform of its own above the loop.
+        // Both directions of the Sinjeong branch use platform 3, beyond the road of
+        // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
+        let shared_edge = on && sinjeong;
         let island = if jangam
+            || kkachisan
+            || jipyeong
             || sinjeong
             || dobongsan
             || walled
@@ -646,6 +720,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             || looped
             || siding == Some("behind")
             || mixed && !isle
+            || lone && !down
             || nine && code == "925"
         {
             // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
@@ -802,7 +877,26 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     // Underground stations lie 17 m down. Jangja Lake Park has a hall
                     // above its platforms, and the ground there leaves no room for it
                     // at 17. The depth is an estimate.
-                    if key == "K8" && code == "808" { -19. } else { -17. }
+                    // Shinbundang's platforms at Migeum are below those of the
+                    // Bundang line, 26 m down (Ajunews, 25 April 2018).
+                    match (key, code) {
+                        ("K8", "808") => -19.,
+                        ("Kg", "D13") => -26.,
+                        // At Incheon City Hall Line 2 (fourth basement) passes below Line 1
+                        // (second basement), which needs room for its hall under the
+                        // street. The metres are estimates.
+                        ("Ka", "I124") => -23.,
+                        ("Kb", "I221") => -39.,
+                        // Both roads reach this level within the grade limit from
+                        // the lower storey at Gimpo Airport. Estimated.
+                        ("K9" | "K9X", "903") if on => -18.5,
+                        // Seoul Station's platform is 51.9 m down (press reports). The
+                        // other two are estimates, below the Gyeongui Line's tunnel.
+                        ("Ke", "A01") if on => -53.,
+                        ("Ke", "A02") if on => -30.,
+                        ("Ke", "A03") if on => -27.,
+                        _ => -17.,
+                    }
                 }
         };
         let half = match platform_length {
@@ -877,6 +971,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     dip(-24.);
                 }
             }
+            if on && key == "K2D" && between("신도림", "도림천") {
+                let [run, fall] = SINJEONG_DIVE;
+                profile.push([if name == "신도림" { d + run } else { far - run }, SINDORIM_RAIL - fall, 0.]);
+            }
             let source = if key == "K9X" { "K9" } else { key };
             let leg = format!("{source} {code} {}", next.code);
             for [u, y] in VALLEYS.get(&leg).into_iter().flatten() {
@@ -945,8 +1043,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
-        } else if jangam || sinnae || uncheon {
+        } else if shared_edge {
+            3
+        } else if jangam || sinnae || kkachisan || uncheon {
             1
+        } else if jipyeong {
+            4
         } else if jungnang || terminal && code == "A10" {
             pick(1, 2)
         } else if kh && name == "부발" {
@@ -974,13 +1076,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if key == "K1G" { dir } else { -1. }
         } else if jangam || uncheon {
             dir
-        } else if sinnae {
+        } else if sinnae || kkachisan || shared_edge || jipyeong {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam || sinnae || uncheon || looped {
+            if jangam || sinnae || kkachisan || shared_edge || uncheon || jipyeong || looped {
                 "stacked"
             } else if island {
                 "island"
@@ -1004,6 +1106,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             4.1
         } else if jangam {
             3.2
+        } else if jipyeong {
+            5.7
         } else if sinnae {
             4.4
         } else if looped {
@@ -1026,6 +1130,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             11.4
         } else if key == "Kp" && island {
             10.
+        } else if on && key == "K6" && code == "610" {
+            // The tracks are 10.6 m apart (OSM).
+            7.7
+        } else if key == "Kk" && name == "기흥" {
+            // The tracks are 10.8 m apart (OSM).
+            7.9
         } else if key == "K1S" && matches!(code, "P169" | "P172") {
             11.4
         } else if key == "K1S" && matches!(code, "P160" | "P163" | "P165" | "P166") {
@@ -1070,6 +1180,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K1" {
         fit_gyeongin_profile(line, &mut stops, &mut profile);
     }
+    super::map::fit_profile(key, dir, &labels.iter().map(|s| s.name.as_str()).zip(distances.iter().copied()).collect::<Vec<_>>(), &mut profile);
     let ground = fit_surface_profile(line, &mut stops, &mut profile);
     let rails = fit_roads(key, dir, &path, &mut profile, &mut zones);
     // Bound the slope of the eased curve, excluding both flat platform halves.
@@ -1185,7 +1296,9 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
         result.splice(*first..first + express.len(), express.iter().cloned());
         join_express_leg(&result, *first)
     };
-    let pair = || if fast { (merge(&base.forward, false), merge(&base.back, true)) } else { (base.forward.clone(), base.back.clone()) };
+    // Local trains of Line 9 follow the through roads as well. Course moves them
+    // onto the loops at their platforms (seoul/map/south.rs).
+    let pair = || if fast || key == "K9" && super::map::on(key) { (merge(&base.forward, false), merge(&base.back, true)) } else { (base.forward.clone(), base.back.clone()) };
     if key == "K9X" {
         let (mut forward, mut back) = pair();
         forward.remove(0);
@@ -1201,14 +1314,19 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
     if key == "K6" {
         // A westbound train joins the one-way loop at Eungam. The simulator
         // indexes the return track in reverse, including the second Eungam visit.
-        let circle = &base.forward[..6];
+        let (forward, back) = if super::map::on(key) {
+            super::eungam::centred(&base.forward, &base.back)
+        } else {
+            (base.forward.clone(), base.back.clone())
+        };
+        let circle = &forward[..6];
         let reverse: Legs = circle.iter().rev().map(|leg| leg.iter().rev().copied().collect()).collect();
         if dir == 1. {
-            return Prepared { stops: stops.clone(), forward: base.forward.clone(), back: [&base.back[..], &reverse].concat() };
+            return Prepared { stops: stops.clone(), forward: forward.clone(), back: [&back[..], &reverse].concat() };
         }
         let mut order = stops.clone();
         order[..7].reverse();
-        return Prepared { stops: order, forward: [&reverse[..], &base.forward[6..]].concat(), back: [&base.back[..], circle].concat() };
+        return Prepared { stops: order, forward: [&reverse[..], &forward[6..]].concat(), back: [&back[..], circle].concat() };
     }
     let (mut forward, mut back) = pair();
     if key == "K1" && stops.last().is_some_and(|s| s.code == "161") {
@@ -1222,6 +1340,10 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
         *leg.last_mut().unwrap() = [x - dx * 100., z - dz * 100.];
         let [a, b] = back[0][0];
         back[0].insert(0, [a + dx * 80., b + dz * 80.]);
+    }
+    if super::map::on(key) {
+        let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
+        super::map::fit_legs(key, &names, &mut forward, &mut back);
     }
     over_roads(key, &mut forward, &mut back);
     Prepared { stops: stops.clone(), forward, back }
@@ -1320,22 +1442,18 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    make_departure(db, key, index, dir, booking, vehicle, on_lanes(key))
-}
-/// Lines whose two directions run on the lanes of one reference course
-/// (docs/rail-map.md). A line joins once its checks agree.
-const MOVED: &[&str] = &[];
-/// `LANES=1` moves every line, `LANES=K3,K8` only those, `LANES=0` none.
-fn on_lanes(key: &str) -> bool {
-    static LANES: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("LANES").ok());
-    match LANES.as_deref() {
-        None => MOVED.contains(&key),
-        Some("1") => true,
-        Some(list) => list.split(',').any(|l| l == key),
+    let (plan, mut tracks) = make_departure(db, key, index, dir, booking, vehicle, super::map::on(key));
+    if key == "K6" && dir == 1. && super::map::on(key) {
+        tracks.get_mut(key).expect("no K6")[0] = Arc::new(super::eungam::entered(db));
     }
+    (plan, tracks)
+}
+/// The local trains of a line as the others that share its rails see them.
+pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
+    make_departure(db, key, 0, 1., None, None, true)
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
-fn make_departure(
+pub(crate) fn make_departure(
     db: &Arc<Database>,
     key: &str,
     index: usize,
@@ -1346,14 +1464,20 @@ fn make_departure(
 ) -> (Journey, Tracks) {
     let booked = booking.map(|b| b.run.type_.as_str());
     let fast = booked.is_some_and(|t| t != "일반" && t != "경원 급행");
-    let route = prepare(db, key, index, dir, booking);
+    let mut route = prepare(db, key, index, dir, booking);
+    let kind = if guro_local(booking) { Some("구로 착발") } else { booked };
+    // Some Gyeongui–Jungang expresses call at Jungnang. Use the actual
+    // pass flag, not the service label, to select the platform or main.
+    let passes = |c: &super::service::Call| c.arr == 0. && route.stops.get(c.station as usize).is_some_and(|s| s.code == "K119");
+    let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
+    let road_kind = if pass_jungnang { Some("중랑 통과") } else { kind };
+    let plans = if shared { over_trunks(db, key, road_kind, &route.stops, &mut route.forward) } else { vec![] };
     let mut line = build_line(key, &route);
     connect(db, &mut line);
     if key.starts_with("K1") {
         line.train = get_train_spec(key, vehicle);
         line.model = format!("{}호대 · {}", line.train.series, line.train.number);
     }
-    let kind = if guro_local(booking) { Some("구로 착발") } else { booked };
     if key == "Ke" && kind == Some("직통") {
         line.train = get_train_spec("KeX", None);
         line.model = "1000호대 직통".into();
@@ -1368,11 +1492,9 @@ fn make_departure(
     let base = db.route(if key == "K9X" { "K9" } else { key });
     let signature = |i: usize| base.sections.as_ref().and_then(|s| s.get(i)).map_or("", String::as_str);
     let sections: HashMap<&str, &str> = base.stops.iter().enumerate().map(|(i, s)| (s.code.as_str(), signature(i))).collect();
-    // Some Gyeongui–Jungang expresses call at Jungnang. Use the actual
-    // pass flag, not the service label, to select the platform or main.
-    let passes = |c: &super::service::Call| c.arr == 0. && line.stops.get(c.station as usize).is_some_and(|s| s.code == "K119");
-    let pass_jungnang = booking.is_some_and(|b| b.run.calls.iter().skip(1).any(passes));
-    let working = Working { fast: fast || key == "K9X", kind, pass_jungnang };
+    // Expresses of the Gyeongui-Jungang and Gyeongchun lines run on the local roads.
+    let fixed = (0..route.stops.len()).map(|i| plans.iter().any(|p| p.holds(i))).collect();
+    let working = Working { fast: fast && !(super::map::on(key) && (key.starts_with("Kc") || key.starts_with("Kf"))) || key == "K9X", kind, pass_jungnang, fixed };
     let mut pair =
         [track(&line, 1., &route.forward, &sections, &working), track(&line, -1., &route.back, &sections, &working)];
     fit_sections(key, &line.stops, &route.forward, &route.back, &mut pair);
@@ -1383,7 +1505,17 @@ fn make_departure(
         pair[0].seongsu = Some(roads.clone());
         pair[1].seongsu = Some(roads);
     }
-    if shared {
+    if shared && key == "K6" && dir < 0. {
+        pair[1] = super::eungam::returning(db, &pair[1]);
+    } else if shared {
+        join_trunks(plans, &mut pair[0]);
+        let beside = super::map::beside(key);
+        if !beside.is_empty() {
+            let db = db.clone();
+            pair[0].others = Some(Others::new(move || {
+                beside.iter().map(|key| db.trunk(key)[0].clone()).collect()
+            }));
+        }
         share_track(&line, &mut pair);
     }
     let mut plan = Journey { service: None, line, start, dir, stop_indices, train: None };

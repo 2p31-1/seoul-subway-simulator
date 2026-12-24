@@ -92,17 +92,17 @@ const EYE: Skin = Skin {
     globals: "",
     color: "\t// 붉은 갈색 홍채를 짙은 갈색으로 바꾼다.
 \tfloat riderIris = smoothstep( 0.02, 0.12, diffuseColor.r - 1.6 * diffuseColor.b );
-\tvec3 riderBrown = dot( diffuseColor.rgb, vec3( 0.4, 0.4, 0.2 ) ) * vec3( 1.55, 0.86, 0.50 );
+\tvec3 riderBrown = dot( diffuseColor.rgb, vec3( 0.4, 0.4, 0.2 ) ) * vec3( 1.90, 1.08, 0.64 );
 \tdiffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.80, 0.77, 0.75 ), riderBrown, riderIris );
 ",
     surface: "\troughnessFactor = 0.09;
 ",
     diffuse: "float riderDeep = saturate( ( dot( geometryNormal, directLight.direction ) + 0.35 ) / 1.35 );
 \treflectedLight.directDiffuse += directLight.color * riderDeep * diffuseBRDF * vRiderMark.x;",
-    specular: "reflectedLight.directSpecular += irradiance * specularBRDF * smoothstep( 0.25, 0.7, vRiderMark.x );",
+    specular: "reflectedLight.directSpecular += irradiance * specularBRDF * smoothstep( 0.08, 0.42, vRiderMark.x );",
     after: "\t// 눈꺼풀과 속눈썹의 그늘.
 \treflectedLight.indirectDiffuse *= pow( vec3( max( vRiderMark.x, 0.02 ) ), vec3( 0.85, 1.0, 1.05 ) );
-\treflectedLight.indirectSpecular *= smoothstep( 0.2, 0.9, vRiderMark.x );
+\treflectedLight.indirectSpecular *= 1.3 * smoothstep( 0.05, 0.50, vRiderMark.x );
 ",
 };
 /// 머리카락. 결을 따라 놓인 원기둥의 반사라 하이라이트가 결을 가로지르는 띠가 된다. 겉에서 바로

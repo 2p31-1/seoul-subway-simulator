@@ -12,7 +12,7 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::acoustic_wall::{self, Kind::{Cast, Clear, Louver}, Look as Wall, Reach, UNJEONG};
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{far_siding_at, siding_at};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -116,7 +116,7 @@ pub fn refuge_wall(b: &Batch, st: &Platform) {
 fn axis_of(b: &Batch, side: Side, off: f64) -> (f64, impl Fn(f64) -> f64 + '_) {
     let c = &*b.course;
     let s = if (side == Yongmun) == (c.dir > 0.) { -1. } else { 1. };
-    (s, move |d| s * off + if s < 0. { siding_at(c, d) } else { gap_at(c, d) - siding_at(c, d) })
+    (s, move |d| s * off + if s < 0. { siding_at(c, d) } else { far_siding_at(c, d) })
 }
 fn wall(b: &Batch, &Look { side, bands, post, bay, lean, off, bank, .. }: &Look, a: f64, z: f64) {
     let (s, axis) = axis_of(b, side, off);
