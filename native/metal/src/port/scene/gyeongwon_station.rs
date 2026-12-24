@@ -26,16 +26,25 @@ static SUV: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVe
 static TRUCK: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Truck, false, None).bound()));
 static VAN: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(road_body(RoadVehicle::Van, false, None).bound()));
 
-pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
-    if !b.kit.has(ROAD_VEHICLES) {
-        return;
-    }
-    let body = match kind {
+fn parked_body(kind: RoadVehicle) -> &'static Arc<Geometry> {
+    match kind {
         RoadVehicle::Sedan => &SEDAN,
         RoadVehicle::Suv => &SUV,
         RoadVehicle::Truck => &TRUCK,
         _ => &VAN,
-    };
+    }
+}
+/// A parked vehicle at a place of the world.
+pub fn park_car(b: &Batch, p: Vector3, yaw: f64, kind: RoadVehicle, paint: u32) {
+    if b.kit.has(ROAD_VEHICLES) {
+        b.add(parked_body(kind), ROAD_VEHICLES, Matrix4::new().make_rotation_y(yaw).set_position(p.x, p.y, p.z), paint);
+    }
+}
+pub fn gwe_parked(b: &Batch, d: f64, x: f64, y: f64, yaw: f64, kind: RoadVehicle, paint: u32) {
+    if !b.kit.has(ROAD_VEHICLES) {
+        return;
+    }
+    let body = parked_body(kind);
     b.place_r(body, ROAD_VEHICLES, d, x, y, 1., 1., 1., paint, yaw, 0., 0.);
 }
 
