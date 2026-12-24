@@ -10,6 +10,8 @@ use super::road_layers::{STOREY, beneath, storeys, unjoined};
 use super::road_over::{FLUSH, OVER, ROOF_END, ROOF_ROOM, SideTracks, under};
 use super::road_rail::{at_crossing, level_node};
 use super::seoul_bridges::metro_deck_level;
+use super::stations::hall_stands::plain_halls;
+use super::subway_entrances::to_entrance;
 use super::teal_overpass::{TEAL_DEPTH, teal_span};
 use super::ttukseom::ttukseom_road_level;
 use crate::course::Course;
@@ -23,12 +25,15 @@ use std::sync::{Arc, OnceLock};
 /// even across a change of heading the next segment starts at the same Y.
 fn road_level(ground: &Ground, x: f64, z: f64, width: f64, c: &Course) -> f64 {
     let y = ground(x, z);
+    // 출구는 땅 위에 서므로 그 둘레의 도로도 땅에 붙인다. 멀어지며 서서히 되돌린다.
+    let ease = if plain_halls() { 0. } else { js::max(0., js::min(1., (140. - to_entrance(x, z)) / 80.)) };
+    let toward = |far: f64, near: f64| far + (near - far) * ease;
     if width < 6. {
-        return y + 0.16;
+        return y + toward(0.16, 0.07);
     }
     let r = width * 0.56 + 2.2;
     let high = [ground(x - r, z), ground(x + r, z), ground(x, z - r), ground(x, z + r)].into_iter().fold(y, js::max);
-    let level = js::min(y + 3.4, high) + 0.29;
+    let level = js::min(y + toward(3.4, 1.), high) + toward(0.29, 0.13);
     if level >= 6.21 {
         return level;
     }

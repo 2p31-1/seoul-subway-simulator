@@ -3,21 +3,21 @@
 //! 도로는 둘레의 높은 땅에 맞추고 땅의 격자는 32 m라서, 보도의 바깥 가장자리가
 //! 땅보다 0.4~2 m 높은 곳이 많다. 그대로 두면 보도의 옆면이 벽처럼 보인다.
 use super::geometry::Batch;
-use super::street_finish::SIDEWALK;
-use crate::geom::Vector3;
+use super::land::Cell;
+use crate::geom::{Extra, Geometry, Has, Matrix4, Vector3, Vertex, v3};
 use crate::js;
-use crate::material::Mat;
+use crate::material::mat;
+use crate::model::{Draw, Model};
+use std::collections::BTreeMap;
 
-/// 비탈의 기울기. 높이 1에 바깥으로 이만큼 나간다.
-const RUN: f64 = 2.;
+/// 비탈의 기울기. 높이 1에 바깥으로 이만큼 나간다. 자리가 좁으면 뒤의 것을 쓴다.
+const RUNS: [f64; 3] = [2., 1.2, 0.6];
 /// 이보다 높으면 비탈이 길가를 너무 차지한다. 옹벽으로 남긴다.
 const MOST: f64 = 2.4;
 /// 이보다 낮은 턱은 그대로 둔다.
 const LEAST: f64 = 0.06;
 /// 비탈의 끝을 땅속으로 묻는 깊이.
 const SUNK: f64 = 0.05;
-/// 포장한 비탈로 볼 높이. 그 위는 흙이다.
-const PAVED: f64 = 0.75;
 const STEP: f64 = 4.;
 
 /// 보도 한 토막의 바깥 가장자리.
@@ -36,6 +36,9 @@ const TOP: f64 = 0.135;
 
 /// 위와 아래 가장자리의 점. 놓을 수 없거나 필요 없으면 없다.
 fn slope(side: &Brink, t: f64) -> Option<[Vector3; 2]> {
+    RUNS.into_iter().find_map(|run| slope_of(side, t, run))
+}
+fn slope_of(side: &Brink, t: f64, run: f64) -> Option<[Vector3; 2]> {
     let top = (side.at)(t, side.edge, TOP);
     let mut drop = top.y - (side.ground)(top.x, top.z);
     if drop.is_nan() || drop < LEAST {
@@ -47,7 +50,7 @@ fn slope(side: &Brink, t: f64) -> Option<[Vector3; 2]> {
         if !(LEAST..=MOST).contains(&drop) {
             return None;
         }
-        foot = (side.at)(t, side.edge + side.sign * drop * RUN, TOP);
+        foot = (side.at)(t, side.edge + side.sign * drop * run, TOP);
         foot.y = (side.ground)(foot.x, foot.z) - SUNK;
         drop = top.y - foot.y;
     }
@@ -58,25 +61,81 @@ fn slope(side: &Brink, t: f64) -> Option<[Vector3; 2]> {
 
 /// 두 자리 사이의 면. 위에서 보이는 쪽이 앞이다.
 fn face(sign: f64, [a, p]: [Vector3; 2], [c, q]: [Vector3; 2]) -> [Vector3; 4] {
-    if sign > 0. { [a, c, q, p] } else { [c, a, p, q] }
+    if sign > 0. { [c, a, p, q] } else { [a, c, q, p] }
 }
-/// `low`에서 `high`까지 비탈을 놓는다.
-pub fn bank(b: &Batch, side: &Brink, low: f64, high: f64) {
-    let n = js::max(1., js::ceil((high - low) / STEP));
-    let points: Vec<_> = js::range_to(0., n).map(|i| slope(side, low + (high - low) * i / n)).collect();
-    let tall = points.iter().flatten().map(|[top, foot]| top.y - foot.y).fold(0., js::max);
-    let (mat, color) = if tall < PAVED { (SIDEWALK, 0xe4e2dc) } else { (Mat::BASE, 0x6d6f5b) };
-    for pair in points.windows(2) {
-        let [Some([a, p]), Some([c, q])] = pair else { continue };
-        let [a, c, q, p] = face(side.sign, [*a, *p], [*c, *q]);
-        b.quad(mat, a, c, q, p, color, 1.2);
+
+/// 땅의 칸. 비탈은 그 칸의 땅과 같은 재질과 좌표를 써서 색이 이어진다.
+const SIZE: f64 = 4096.;
+pub fn terrain_name((i, j): Cell) -> String {
+    format!("Seoul terrain {i},{j}")
+}
+/// 250 m 칸의 비탈이 닿을 수 있는 땅의 칸.
+pub fn terrain_cells((i, j): Cell) -> Vec<Cell> {
+    let of = |n: i32| {
+        let edge = f64::from(n) * 250.;
+        ((edge - 100.) / SIZE).floor() as i32..=((edge + 350.) / SIZE).floor() as i32
+    };
+    of(i).flat_map(|a| of(j).map(move |b| (a, b))).collect()
+}
+
+/// 한 칸의 비탈들.
+#[derive(Default)]
+pub struct Banks {
+    parts: BTreeMap<Cell, Geometry>,
+}
+impl Banks {
+    fn triangle(&mut self, points: [Vector3; 3]) {
+        let cell = ((points[0].x / SIZE).floor() as i32, (points[0].z / SIZE).floor() as i32);
+        let (x, z) = ((f64::from(cell.0) + 0.5) * SIZE, (f64::from(cell.1) + 0.5) * SIZE);
+        let part = self.parts.entry(cell).or_insert_with(|| Geometry { has: Has { normal: true, uv: true, color: false }, ..Geometry::default() });
+        for p in points {
+            let (u, v) = (p.x - x, p.z - z);
+            part.indices.push(part.vertices.len() as u32);
+            part.vertices.push(Vertex::at([u, p.y, v], [u / SIZE + 0.5, 0.5 - v / SIZE]));
+        }
+    }
+    /// `low`에서 `high`까지 비탈을 놓는다.
+    pub fn add(&mut self, side: &Brink, low: f64, high: f64) {
+        let n = js::max(1., js::ceil((high - low) / STEP));
+        let points: Vec<_> = js::range_to(0., n).map(|i| slope(side, low + (high - low) * i / n)).collect();
+        // 비탈이 끝나는 자리의 빈 옆구리. `ahead`면 길의 앞쪽 끝이다.
+        let mut close = |[top, foot]: [Vector3; 2], ahead: bool| {
+            let under = v3(top.x, foot.y, top.z);
+            self.triangle(if ahead == (side.sign > 0.) { [top, foot, under] } else { [top, under, foot] });
+        };
+        for (i, point) in points.iter().enumerate() {
+            let Some(point) = *point else { continue };
+            for (ahead, next) in [(false, i.checked_sub(1)), (true, Some(i + 1))] {
+                if next.and_then(|n| points.get(n)).is_none_or(Option::is_none) {
+                    close(point, ahead);
+                }
+            }
+        }
+        for pair in points.windows(2) {
+            let [Some(near), Some(far)] = pair else { continue };
+            let [a, b, c, d] = face(side.sign, *near, *far);
+            self.triangle([a, b, c]);
+            self.triangle([a, c, d]);
+        }
+    }
+    pub fn place(self, b: &Batch) {
+        for ((i, j), mut part) in self.parts {
+            let key = mat(&terrain_name((i, j)));
+            // 땅의 셰이더가 터널 입구를 뚫는 데 쓰는 값. 비탈에는 없다.
+            part.extra.push(Extra::f32("tunnelFrame", 3, vec![0.; part.vertices.len() * 3]));
+            let mut out = Model::default();
+            let at = v3((f64::from(i) + 0.5) * SIZE, 0., (f64::from(j) + 0.5) * SIZE);
+            let node = out.node(0, *Matrix4::new().make_translation(at.x, at.y, at.z));
+            out.push(Draw { node, receive_shadow: true, ..Draw::new(part.compute_vertex_normals().bound(), key) });
+            b.own_sign(key);
+            b.append(out);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geom::v3;
 
     fn side<'a>(sign: f64, at: &'a dyn Fn(f64, f64, f64) -> Vector3, ground: &'a dyn Fn(f64, f64) -> f64, taken: &'a dyn Fn(f64, f64) -> bool) -> Brink<'a> {
         Brink { at, edge: sign * 6., sign, ground, taken }
@@ -92,7 +151,7 @@ mod tests {
             assert!((foot.y + SUNK - ground(foot.x, 0.)).abs() < 1e-9);
             let run = (foot.x - top.x).abs();
             assert!(foot.x * top.x > 0. && foot.x.abs() > top.x.abs(), "바깥으로 나간다");
-            assert!((run / (top.y - foot.y) - RUN).abs() < 0.1, "기울기 {run}");
+            assert!((run / (top.y - foot.y) - RUNS[0]).abs() < 0.1, "기울기 {run}");
         }
     }
 
@@ -116,5 +175,38 @@ mod tests {
             let (u, v) = (*c.clone().sub(a), *p.clone().sub(a));
             assert!(u.z * v.x - u.x * v.z > 0., "{sign}");
         }
+    }
+
+    #[test]
+    fn narrow_places_get_a_steeper_slope() {
+        let at = |t: f64, q: f64, y: f64| v3(-q, 10. + y, t);
+        let [top, foot] = slope(&side(1., &at, &|_, _| 9., &|x, _| x < -7.6), 0.).unwrap();
+        let run = (foot.x - top.x).abs();
+        assert!(foot.x >= -7.6 && run > 0.5, "{run}");
+    }
+
+    #[test]
+    fn banks_are_closed_at_both_ends() {
+        for sign in [1., -1.] {
+            let at = |t: f64, q: f64, y: f64| v3(-q, 10. + y, t);
+            let mut banks = Banks::default();
+            banks.add(&side(sign, &at, &|_, _| 9., &|_, _| false), 0., 4.);
+            let part = banks.parts.values().next().unwrap();
+            // 옆구리 둘과 비탈의 세모 둘.
+            assert_eq!(part.indices.len(), 12);
+            let p = |i: usize| part.vertices[part.indices[i] as usize].p();
+            let ends: Vec<_> = (0..2).map(|k| {
+                let (a, b, c) = (p(3 * k), p(3 * k + 1), p(3 * k + 2));
+                let normal = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                (a.z, normal)
+            }).collect();
+            for (z, normal) in ends {
+                assert!(normal * (z - ends_middle(part)) > 0., "{sign}: 바깥을 본다");
+            }
+        }
+    }
+    fn ends_middle(part: &Geometry) -> f64 {
+        let all = || part.vertices.iter().map(|v| v.p().z);
+        (all().fold(f64::INFINITY, f64::min) + all().fold(f64::NEG_INFINITY, f64::max)) / 2.
     }
 }
