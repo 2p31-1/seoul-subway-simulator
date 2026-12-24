@@ -193,6 +193,7 @@ const TRIM: Finish = indoor(0.43);
 // 운전실 창 안으로 보이는 그늘진 칸막이. 전면 유리와 차광막, 계기 조도는 별도로 유지한다.
 const CAB_LINING: Finish = indoor(0.135);
 const CAB_WALL: f64 = rgb(0x777d80);
+const CAB_BACK: f64 = -7.361;
 const SILVER_Y: f64 = 1.566;
 const RED_Y: f64 = 1.69;
 const SILL: f64 = 1.86;
@@ -786,13 +787,15 @@ fn side(m: &CoachMesh, g: &CoachMesh, i: usize, s: f64, range: Range, lights: Li
     let near = range == Near;
     let flat = |lo, hi, y0: f64, y1: f64, c| {
         m.sheet(PAINT, c, &outside, lo, y0, hi, y1, None);
-        if near && y1 > FLOOR {
-            let (f, c) = if cab(i) && hi <= JOIN + 1. {
-                (CAB_LINING, CAB_WALL)
-            } else {
-                (TRIM, rgb(0xe4e3df))
-            };
-            m.sheet(f, c, &at(-0.115), lo, y0.max(FLOOR), hi, y1, None);
+        if near && y1 > FLOOR && lo < hi {
+            // 승무원문과 첫 객실 창 사이에도 칸막이 앞뒤로 다른 내장재가 이어진다.
+            let split = if cab(i) { CAB_BACK.clamp(lo, hi) } else { lo };
+            if lo < split {
+                m.sheet(CAB_LINING, CAB_WALL, &at(-0.115), lo, y0.max(FLOOR), split, y1, None);
+            }
+            if split < hi {
+                m.sheet(TRIM, rgb(0xe4e3df), &at(-0.115), split, y0.max(FLOOR), hi, y1, None);
+            }
         }
     };
     let panels = |lo, hi| {
@@ -1064,6 +1067,56 @@ fn labels(m: &CoachMesh, t: &CoachMesh, i: usize, s: f64, information: bool) {
     }
 }
 
+// 차간 안전판은 맞은편과 엇갈린다. 3호차 쪽 위판은 호차 표시 옆, 아래판은 개폐 버튼 옆이다.
+// 반대편 2호차의 두 판은 각각 그 아래에 놓인다. 다른 연결부의 높이 순서는 추정이다.
+const GUARD_HEIGHT: f64 = 0.316;
+const GUARD_INSET: f64 = 0.086;
+const GUARD_REACH: f64 = 0.228;
+fn guard_levels(i: usize) -> [f64; 2] {
+    if i % 2 == 0 { [1.594, 2.475] } else { [1.213, 2.091] }
+}
+fn guards(m: &CoachMesh, i: usize, d: f64, s: f64) {
+    let z = d * end(i);
+    let at = |x, y, u| [s * (HALF + x), y, z + d * u];
+    for (k, y) in guard_levels(i).into_iter().enumerate() {
+        let (finish, color) = if k == 0 { (IRON, rgb(0x5e6870)) } else { (PAINT, RED) };
+        // 고정쇠는 외판 위에, 고무 날개는 접힌 철판 안에 끼운다. 띠의 모서리와 같은 평면을 피한다.
+        m.box_(finish, color, at(0.005, y, -0.5 * GUARD_INSET), [0.014, GUARD_HEIGHT, GUARD_INSET]);
+        m.box_(finish, color, at(0.012, y, 0.036), [0.011, GUARD_HEIGHT - 0.004, 0.076]);
+        m.rod(
+            IRON,
+            FRAME,
+            at(0.009, y - 0.153, 0.),
+            at(0.009, y + 0.153, 0.),
+            0.011,
+            7.,
+            0.011,
+            true,
+        );
+        m.box_(
+            RUBBERY,
+            rgb(0x35373e),
+            at(0.001, y, 0.5 * (0.065 + GUARD_REACH)),
+            [0.014, GUARD_HEIGHT - 0.011, GUARD_REACH - 0.065],
+        );
+        for offset in [-0.136, 0., 0.136] {
+            for (x, u) in [(0.014, -0.069), (0.020, 0.058)] {
+                m.round(
+                    STEEL,
+                    ALLOY,
+                    &side_at(s * (HALF + x)),
+                    z + d * u,
+                    y + offset,
+                    0.014,
+                    0.014,
+                    0.006,
+                    2.,
+                );
+            }
+        }
+    }
+}
+
 fn gangway(m: &CoachMesh, i: usize, d: f64, range: Range) {
     let z = d * end(i);
     let at = flat_at(z);
@@ -1157,10 +1210,7 @@ fn gangway(m: &CoachMesh, i: usize, d: f64, range: Range) {
                 false,
             );
         }
-        for y in [1.456, 2.614] {
-            m.box_(PAINT, RED, [s * 1.57, y, z - 0.079 * d], [0.044, 0.291, 0.176]);
-            m.box_(IRON, FRAME, [s * 1.571, y, z + 0.119 * d], [0.035, 0.28, 0.238]);
-        }
+        guards(m, i, d, s);
     }
 }
 
@@ -2074,10 +2124,11 @@ fn desk_fittings(m: &CoachMesh) {
             0.006,
             true,
         );
-        m.box_(CAB_LINING, CAB_WALL, [s * 0.844, 2.182, -7.361], [1.024, 2.031, 0.073]);
+        // 불투명한 뒤벽이 양쪽 내장재와 천장까지 닿아 객실의 흰 끝판이 틈새로 비치지 않는다.
+        m.box_(CAB_LINING, CAB_WALL, [s * 0.896, 2.196, CAB_BACK], [1.128, 2.072, 0.073]);
     }
     m.box_(CAB_LINING, rgb(0x666f73), [0., 2.135, -7.363], [0.664, 1.945, 0.071]);
-    m.box_(CAB_LINING, FRAME, [0., 3.152, -7.363], [0.664, 0.089, 0.071]);
+    m.box_(CAB_LINING, FRAME, [0., 3.169, -7.363], [0.664, 0.125, 0.071]);
     m.ring(CAB_LINING, FRAME, &flat_at(-7.403), 0., 2.133, 0.684, 1.959, 0.037, 0.019);
     m.box_(STEEL, ALLOY, [0.263, 2.081, -7.438], [0.124, 0.023, 0.061]);
 }
@@ -2796,6 +2847,19 @@ mod tests {
 
     #[test]
     fn routes_through_each_car() {
+        // 맞은편 안전판의 높이 범위가 겹치지 않고, 고정쇠가 표시기 또는 개폐 단추를 침범하지 않는다.
+        for i in 0..3 {
+            for y in guard_levels(i) {
+                assert!(y - 0.5 * GUARD_HEIGHT > 0.951 && y + 0.5 * GUARD_HEIGHT < COVE);
+                for other in guard_levels(i + 1) {
+                    assert!((y - other).abs() > GUARD_HEIGHT + 0.05);
+                }
+            }
+            let edge = end(i) - door(i).abs();
+            assert!(edge - 0.741 - 0.351 / 2. > GUARD_INSET + 0.015);
+            assert!(edge - 0.733 - 0.237 / 2. > GUARD_INSET);
+            assert!(0.5 * LENGTHS[i] - end(i) > GUARD_REACH);
+        }
         // 하단의 두 도장 경계가 역전되지 않고, 직선 외판과 만나는 반폭·띠 높이가 같다.
         for s in SIDES {
             let mut prev = [0.; 2];
@@ -2893,6 +2957,7 @@ mod tests {
         };
         let hull = body(BODY[0]);
         let glass = body(CAB_PANE);
+        assert!(glass.vertices.iter().all(|v| v.finish[2] == 0));
         let sees = |eye, dir| {
             assert!(ray_hits(glass, eye, dir), "유리 없음 {eye:?} {dir:?}");
             assert!(!ray_hits(hull, eye, dir), "운전실 벽에 가림 {eye:?} {dir:?}");
@@ -2905,6 +2970,10 @@ mod tests {
         let eye = CAB.eyes[0];
         sees(eye, [-1.561 - eye[0], 2.744 - eye[1], -8.936 - eye[2]]);
         assert!(!ray_hits(glass, eye, [-eye[0], -eye[1], -14.]));
+        // 앞 사선에서 앞유리 중앙을 거쳐 반대쪽 쐐기창으로 나가는 광선. 이전에는 흰 내벽에 닿았다.
+        let camera = [-5.5, 2.6, -19.];
+        let [x, y, z] = front(1., 0.01, 2.616, 0.);
+        sees(camera, [x - camera[0], y - camera[1], z + 0.014 - camera[2]]);
         for i in 0..4 {
             let n = detail.cars[i]
                 .near
