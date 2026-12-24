@@ -16,6 +16,7 @@ use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::korean_stalls::korean_stalls;
 use crate::scene::land::{Cell, Land};
 use crate::scene::materials::LightMode;
+use crate::scene::dumugae::dumugae;
 use crate::scene::oksu_park::oksu_park;
 use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
@@ -224,7 +225,7 @@ impl Grounds {
             ..Texture::file(&format!("data/satellite/{i}_{j}.webp"))
         };
         let skin = Material { color: rgb(0.61, 0.61, 0.61), map: Some(Arc::new(photo)), ..Material::standard() };
-        let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain))];
+        let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain)), ("season", Param::from(vec![0.; 4]))];
         let name = format!("Seoul terrain {i},{j}");
         let key = self.kit.set(&name, skin.with_program(Program("seoul-terrain"), params));
         front(&self.kit, key);
@@ -266,6 +267,7 @@ impl Grounds {
         };
         farm_structures(&banks, &land.cover.cover, cell, |x, z| pavement(land, x, z), clear);
         oksu_park(&banks, land, i, j);
+        dumugae(&banks, land, cell);
         iris_garden(&banks, land, i, j, &land.envelope);
         planting.bunds(&banks, cell, &seed);
         StreetPiece {
@@ -577,6 +579,11 @@ impl GroundStream {
     /// Keep the traffic clear of the emergency services.
     pub fn close(&mut self, places: &[crate::scene::emergency::Responder]) {
         self.traffic.close(places.iter().map(|p| (crate::geom::v3(p.x, p.y, p.z), p.yaw)));
+    }
+    /// Which level crossings are closed for a train.
+    pub fn shut(&mut self, sites: impl Iterator<Item = bool>) {
+        self.traffic.shut.clear();
+        self.traffic.shut.extend(sites);
     }
     /// The vehicles. Call it after the new tiles have been accepted: lanes
     /// fill with cars when the traffic first hears of them.

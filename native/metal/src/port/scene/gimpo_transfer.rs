@@ -400,6 +400,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             st.d - split,
             st.d + split,
             (!through && local == nine).then_some(leaves),
+            None,
         );
         if reserve {
             for o in [-1., 1.] {
@@ -416,6 +417,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                     line as f64,
                     if o < 0. { a } else { st.d + 60. },
                     if o < 0. { st.d - 60. } else { z },
+                    None,
                     None,
                 );
             }

@@ -270,8 +270,6 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
     let digits = tail(&all, 4);
     let train = if digits.len() >= 3 && service != spec.number {
         format!("{digits:0>4}")
-    } else if code == "Kl" {
-        "0606".to_owned()
     } else {
         String::new()
     };
@@ -318,7 +316,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
             text(c, destination, 242., 98., 131., colors[0], 680., 455.);
             text(c, &train, 622., 98., 110., colors[1], 590., 249.);
         } else {
-            text(c, if code == "Kl" { &train } else { destination }, w / 2., 98., 146., colors[0], 700., w - 48.);
+            text(c, if code == "Kl" && !train.is_empty() { &train } else { destination }, w / 2., 98., 146., colors[0], 700., w - 48.);
         }
         matrix(c, w, h);
     });
@@ -455,7 +453,7 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
                 let digits = tail(&all, 4);
                 text(
                     c,
-                    if digits.len() >= 3 && digits != tail(&spec.number, 4) { digits } else { "0107" },
+                    if digits.len() >= 3 && digits != tail(&spec.number, 4) { digits } else { "" },
                     128.,
                     99.,
                     111.,
@@ -1245,6 +1243,11 @@ impl Prints {
             }
             number = Some(id);
         }
+        if spec.code == "KeX" {
+            // Car 4 of set 03 is 1403 and the last one is 1803.
+            let place = if index == last { 8. } else { index + 1. };
+            number = Some(format!("{}{place}{}", &spec.number[..1], &spec.number[2..]));
+        }
         self.draw(D.car, css("#112139"), |c, _, h| {
             c.scale(1., h / 128.);
             text(c, js::string(index + 1.), 64., 69., 91., css("#f6f6ec"), 700., 109.);
@@ -1287,7 +1290,11 @@ impl Prints {
             let label = if id.is_empty() { format!("{}호차", index + 1.) } else { format!("{id}호") };
             text(c, label, 108., 17., 10., css("#121c1b"), 800., 24.);
         });
-        let ground = if matches!(spec.code.as_str(), "K5" | "K6") { css("#e1e1db") } else { css("#c9cbc6") };
+        let ground = match spec.code.as_str() {
+            "K5" | "K6" => css("#e1e1db"),
+            "KeX" => css("#8fcf8b"),
+            _ => css("#c9cbc6"),
+        };
         self.draw(D.car_label, ground, |c, _, _| match number.as_deref().filter(|n| !n.is_empty()) {
             Some(number) if spec.code == "K1" => {
                 c.set_fill_style(css("#1a2129"));

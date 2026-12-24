@@ -28,7 +28,7 @@ use crate::scene::catenary::{FLIGHT_ROOM, support, support_beside, supports, sus
 use crate::scene::concourse::{self, DOOR_HEAD, door_span};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, catenary_beside, lay_deck, overpass, stairs, window_wall};
-use crate::scene::platform_access::{below_concourse, boarded};
+use crate::scene::platform_access::{below_concourse, boarded, served};
 use crate::scene::platform_details::platform_details;
 use crate::scene::platform_finish::{self, ROOF_DECK};
 use crate::scene::signs::Signs;
@@ -1791,7 +1791,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let w = right - left;
         let x = (left + right) / 2.;
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
-        let stops = boarded(b, st, left, right);
+        let stops = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
         let side = if left > 0. { 1. } else { -1. };
         let dir = if !split {
             0.
@@ -2019,7 +2019,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 hang_guide(b, guide, d, x, w, side, y, soffit, flat, (id == "112").then_some(labels.exit));
             } else if if labels.boards.is_some() { i % 8. == 5. } else { kind == 2. } {
                 let screen = labels.boards.is_some() || i % 8. == 2.;
-                let sign = if screen { labels.led } else { labels.boarding(near) };
+                let sign = if screen { labels.led_at(near) } else { labels.boarding(near) };
                 let q = x - side * 0.55;
                 b.box_(Mat::RUBBER, d, q, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {

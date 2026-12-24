@@ -44,6 +44,8 @@ pub fn draw_sindorim_hood(b: &Batch, a: f64, z: f64) {
     let s = hood.side;
     let mid = |d: f64| gap_at(c, d) / 2.;
     let w = mid((from + to) / 2.) + WALL;
+    // The two roads draw apart within a section, and the walls with them.
+    let wide = |d: f64| if c.line.shared { (mid(d) + WALL) / w } else { 1. };
     // From the top of the straight part to the free edge over the track.
     let curve = |t: f64| [EDGE + (w - EDGE) * js::cos(t * PI / 2.), SPRING + (CROWN - SPRING) * js::sin(t * PI / 2.)];
     for y in js::upto(FOOT, SPRING, 0.42) {
@@ -55,7 +57,7 @@ pub fn draw_sindorim_hood(b: &Batch, a: f64, z: f64) {
             SLAT,
             1.,
             6.,
-            Sweep { shift: Some(&mid), ..Default::default() },
+            Sweep { shift: Some(&mid), stretch: Some(&wide), ..Default::default() },
         );
     }
     for i in js::range(0., 13.) {
@@ -69,7 +71,7 @@ pub fn draw_sindorim_hood(b: &Batch, a: f64, z: f64) {
             SLAT,
             1.,
             6.,
-            Sweep { shift: Some(&mid), ..Default::default() },
+            Sweep { shift: Some(&mid), stretch: Some(&wide), ..Default::default() },
         );
     }
     for i in js::range(js::ceil((from - hood.a) / 2.5), f64::INFINITY) {
@@ -77,24 +79,24 @@ pub fn draw_sindorim_hood(b: &Batch, a: f64, z: f64) {
             break;
         }
         let d = hood.a + i * 2.5;
-        let x = mid(d);
-        b.box_(Mat::STEEL, d, x + s * (w + 0.05), (FOOT + SPRING) / 2., 0.1, SPRING - FOOT, 0.1, RIB);
+        let (x, k) = (mid(d), wide(d));
+        b.box_(Mat::STEEL, d, x + s * (w * k + 0.05), (FOOT + SPRING) / 2., 0.1, SPRING - FOOT, 0.1, RIB);
         for j in js::range(0., 4.) {
             let p = curve(j / 4.);
             let q = curve((j + 1.) / 4.);
-            b.rod(Mat::STEEL, b.coord(d, x + s * p[0], p[1] + 0.05), b.coord(d, x + s * q[0], q[1] + 0.05), 0.04, RIB, 0.08);
+            b.rod(Mat::STEEL, b.coord(d, x + s * p[0] * k, p[1] + 0.05), b.coord(d, x + s * q[0] * k, q[1] + 0.05), 0.04, RIB, 0.08);
         }
         if i % 18. != 9. {
             continue;
         }
         // Pipe arch on to the opposite wall.
         for j in js::range(0., 5.) {
-            let at = |k: f64| {
-                let [u, v] = curve(1. - k / 5.);
-                b.coord(d, x - s * u + (if k != 0. { 0. } else { 2. * s * EDGE }), v)
+            let at = |n: f64| {
+                let [u, v] = curve(1. - n / 5.);
+                b.coord(d, x - s * u * k + (if n != 0. { 0. } else { 2. * s * EDGE * k }), v)
             };
             b.rod(Mat::STEEL, at(j), at(j + 1.), 0.15, 0xa3a9aa, 0.);
         }
-        b.box_(Mat::STEEL, d, x - s * w, (FOOT + SPRING) / 2., 0.3, SPRING - FOOT, 0.3, 0xa3a9aa);
+        b.box_(Mat::STEEL, d, x - s * w * k, (FOOT + SPRING) / 2., 0.3, SPRING - FOOT, 0.3, 0xa3a9aa);
     }
 }

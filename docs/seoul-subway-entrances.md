@@ -6,7 +6,9 @@
 
 지상에 보이는 출입구를 구현했다. 지하로 내려가는 계단은 눈에 보이는 모양만 그리며(아래 "출입구 안의 계단"), 대합실까지 걸어서 이어지는 통로는 없다. 걷기 시점으로 입구를 내려가면 그 역의 가장 가까운 승강장 계단으로 바로 옮겨 가고, 승강장 계단 끝까지 올라가면 들어온 입구 앞으로 나온다. 사진이 모호한 측벽은 화강석 공용 형상을 썼다. 기존 전용 역사가 있거나 빈 공간이 부족한 출구는 공용 시설 배치에서 제외했다.
 
-지도에서 쓸 만한 출구를 찾지 못했거나 하나뿐인 출구가 다른 건물에 묻힌 194개 역에는 걸어 들어갈 입구를 하나씩 추정해 놓았다. 자료에서 `node`가 `+역이름`인 줄이고, 이름이 같은 다른 역(경의중앙선 신촌, 양평)은 뒤에 계통을 적었다. `scripts/seoul/place-entrances.mjs`가 도로, 건물, 선로, 물과 비탈을 피한 빈터 중 승강장 계단에 가장 가까운 곳을 고른다. 실제 출구의 위치나 모양이 아니며 출구 번호를 붙이지 않는다. 아래 표에는 없다.
+지도에서 쓸 만한 출구를 찾지 못했거나 하나뿐인 출구가 다른 건물에 묻힌 180개 역에는 걸어 들어갈 입구를 하나씩 추정해 놓았다. 자료에서 `node`가 `+역이름`인 줄이고, 이름이 같은 다른 역(경의중앙선 신촌, 양평)은 뒤에 계통을 적었다. `scripts/seoul/place-entrances.mjs`가 도로, 건물, 선로, 물과 비탈을 피한 빈터 중 승강장 계단에 가장 가까운 곳을 고른다. 실제 출구의 위치나 모양이 아니며 출구 번호를 붙이지 않는다. 아래 표에는 없다.
+
+3호선 원당과 4호선 불암산, 상계, 창동, 대야미, 상록수, 한대앞, 중앙, 고잔, 안산, 신길온천, 정왕은 추정 입구를 지도의 번호 출구로 바꾸었다. 지축 1·2번과 옥수 1·2번은 지도 점에서 선로와 나란한 자리만 받고, 고가 바깥의 빈 보도로 옮겨 놓았다. 옥수 3~7번은 아직 없다. 역사 정면을 따로 만든 곳은 그 번호의 출구가 있는 면의 문 앞에 붙였다. 안산 1번, 신길온천 1·2번, 수리산 1~3번은 정면의 계단이 곧 입구라 따로 그리지 않는다. 한대앞 3번과 안산 2번은 길 건너 육교 끝에 있고 육교를 만들지 않아 놓지 않았다. 불암산과 상계는 역 아래층 벽의 문을 출구 자리로 옮겼고, 창동은 고가 양 끝 아래의 문틀과 계단이다. 원당 1·6번은 1번 사진의 벽 옆 계단이고, 원당 2~5번과 대야미는 출구 사진이 부족해 고가 밑에 공용 모양의 작은 입구 집을 놓았다. 상계 4번은 길 건너라 놓지 않았다.
 
 수인분당선과 경강선 지상역 가운데 역사를 따로 만든 곳은 입구를 모형의 문 앞에 붙인다. 모형의 역사는 승강장 폭이 지도와 달라 실제 자리에서 벗어나므로, 지도의 출구 좌표 대신 그 번호의 출구가 있는 면과 문을 썼다. 죽전, 어천, 야목, 사리, 달월, 월곶, 소래포구, 인천논현, 호구포, 남동인더스파크, 연수, 송도, 삼동, 경기광주, 곤지암, 신둔도예촌, 이천, 부발, 세종대왕릉, 여주가 이렇다. 어느 면이 몇 번인지는 지도의 출구 번호와 사진으로 정했다. 경기광주만 지도의 번호가 사진과 반대다. [1번 판](https://commons.wikimedia.org/wiki/File:Gyeonggi_Gwangju_Station_Exit_1.jpg)은 남쪽의 큰 처마 아래에 있어 지도의 1번(북쪽)을 2번으로 고쳐 적었다. 사리는 실제로는 에스컬레이터로 올라가지만 모형에서는 역사 아래층의 문을 입구로 쓴다. 삼동 뒤쪽 문은 추정이어서 번호가 없다.
 
@@ -901,6 +903,8 @@
 
 일산 1번은 지도 점이 역 건물 안에 있어 건물 앞벽으로 옮겼다. 표의 15.54m는 지도 점에서 옮긴 거리이며, 앞벽의 자리는 앱의 역 건물 모형에 맞춘 추정이다.
 
+가산디지털단지 10번은 지도에서 계단이 옆 건물의 벽에서 끝난다. 벽 앞에 사람이 설 자리를 두려고 내려가는 쪽으로 2m 물렸다. 사진으로 확인한 자리가 아니라 추정이다.
+
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 사진 |
 |---|---|---|---|---:|---|---|
 | 잠실 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171489) | 사진 없음 |
@@ -933,7 +937,7 @@
 | 가산디지털단지 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3191735345) | 사진 없음 |
 | 가산디지털단지 | 8 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/13011535791) | 사진 없음 |
 | 가산디지털단지 | 9 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3191735569) | [사진](https://commons.wikimedia.org/wiki/File:%EA%B0%80%EC%82%B0%EB%94%94%EC%A7%80%ED%84%B8%EB%8B%A8%EC%A7%80%EC%97%AD_9%EB%B2%88_%EC%B6%9C%EA%B5%AC%2C_2025%EB%85%84_12%EC%9B%94_%EA%B2%A8%EC%9A%B8_%ED%92%8D%EA%B2%BD.jpg) |
-| 가산디지털단지 | 10 | 유리 | 계단 | 5.85m | [위치](https://www.openstreetmap.org/node/5331126026) | 사진 없음 |
+| 가산디지털단지 | 10 | 유리 | 계단 | 6.84m | [위치](https://www.openstreetmap.org/node/5331126026) | 사진 없음 |
 | 암사 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396455839) | 사진 없음 |
 | 암사 | 2 | 아치 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3396455841) | 사진 없음 |
 | 암사 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396455842) | 사진 없음 |
@@ -947,7 +951,7 @@
 | 천호 | 8 | 유리 | 도로 | 4.03m | [위치](https://www.openstreetmap.org/node/3396455847) | 사진 없음 |
 | 천호 | 9 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3396455849) | 사진 없음 |
 | 강동구청 | 1 | 개방 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3396455853) | 사진 없음 |
-| 강동구청 | 2 | 개방 | 도로 | 3.91m | [위치](https://www.openstreetmap.org/node/3396455855) | 사진 없음 |
+| 강동구청 | 2 | 개방 | 도로 | 3.91m | [위치](https://www.openstreetmap.org/node/3396455855) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-entrance-2-20181125-125818.jpg) |
 | 강동구청 | 3 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3396455856) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-entrance-3-20181125-125938.jpg) |
 | 강동구청 | 4 | 개방 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3396455857) | 사진 없음 |
 | 굴포천 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401129418) | 사진 없음 |
@@ -991,7 +995,7 @@
 | 장지 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171625) | 사진 없음 |
 | 복정 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171630) | 사진 없음 |
 | 복정 | 3 | 개방 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171629) | 사진 없음 |
-| 남한산성입구 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171635) | 사진 없음 |
+| 남한산성입구 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171635) | [사진](https://commons.wikimedia.org/wiki/File:Korea_SeoulSubway_Line8_Namhansanseong_Station_002.jpg) |
 | 남한산성입구 | 4 | 개방 | 도로 | 7.75m | [위치](https://www.openstreetmap.org/node/3401171634) | 사진 없음 |
 | 단대오거리 | 4 | 개방 | 도로 | 0.71m | [위치](https://www.openstreetmap.org/node/3401171641) | 사진 없음 |
 | 단대오거리 | 6 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401171643) | 사진 없음 |
@@ -1140,7 +1144,7 @@
 | 군자 | 4 | 개방 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401335731) | 사진 없음 |
 | 군자 | 5 | 개방 | 도로 | 5.50m | [위치](https://www.openstreetmap.org/node/3401335734) | 사진 없음 |
 | 군자 | 6 | 개방 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401335735) | 사진 없음 |
-| 군자 | 7 | 개방 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401335733) | 사진 없음 |
+| 군자 | 7 | 개방 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401335733) | [사진](https://commons.wikimedia.org/wiki/File:Gunja_station_Seoul_05.JPG) |
 | 군자 | 8 | 개방 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3401335732) | 사진 없음 |
 | 중곡 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401335738) | 사진 없음 |
 | 용마산 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401335742) | 사진 없음 |

@@ -108,12 +108,24 @@ fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
         };
         test(&format!("D2-{kind:?}"), limit, &|b, p, y, s, l| litter(b, p, y, s, l, kind));
     }
+    street_sites::samples(&mut test);
+    alley::samples(&mut test);
+    yard_detail::samples(&mut test);
+    belongings::samples(&mut test);
+    forecourt_cycles::samples(&mut test);
+    forecourt_street::samples(&mut test);
+    forecourt_transit::samples(&mut test);
     for cover in [PoleCover::Studded, PoleCover::Hazard] {
         test(&format!("E1-{cover:?}"), 1500, &|b, p, y, s, l| {
             pole_cover(b, p, y, s, l, 0.34, cover)
         });
     }
     test("E1-Guy", 600, &|b, p, y, s, l| guy_guard(b, p, y, s, l, 0.38));
+    for example in facade_sites::Example::ALL {
+        test(example.name(), example.budget(), &|b, p, y, s, l| {
+            facade_sites::sample(b, p, y, s, l, example)
+        });
+    }
     for detail in [
         BrickDetail::Window,
         BrickDetail::Corner,
@@ -129,26 +141,83 @@ fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
 #[test]
 fn every_model() {
     let fixture = crate::scene::storefronts::testing::batch();
+    let mut names = std::collections::HashSet::new();
     models(|name, budget, build| {
-        let run = |seed, lod, yaw| {
+        assert!(names.insert(name.to_owned()), "duplicate sample {name}");
+        let run = |seed, lod, p, yaw| {
             let b = Batch::new(&fixture.course, &fixture.kit, "prop");
-            let size = build(&b, v3(0., 0., 0.), yaw, seed, lod);
+            let size = build(&b, p, yaw, seed, lod);
             let model = b.finish();
             (size, model)
         };
+        let origin = v3(0., 0., 0.);
+        let forecourt =
+            name == "D5-Market" || name.starts_with("Cycle-") || name.starts_with("Forecourt-") || name.starts_with("Transit-");
+        let portable = forecourt || name.starts_with("Alley-") || name.starts_with("Yard-") || name.starts_with("Bag-");
         for seed in [17, 42] {
+            let mut near = 0;
             for lod in [Lod::Near, Lod::Mid] {
-                let (size, m) = run(seed, lod, 0.);
-                let (again, copy) = run(seed, lod, 0.);
+                let (size, m) = run(seed, lod, origin, 0.);
+                let (again, copy) = run(seed, lod, origin, 0.);
                 assert_eq!(size, again);
                 assert_eq!(m.draws.len(), copy.draws.len());
                 for (a, b) in m.draws.iter().zip(&copy.draws) {
                     assert_eq!(a.material, b.material);
                     assert_eq!(a.instances, b.instances);
+                    if portable {
+                        let (Shape::Standard(lhs), Shape::Standard(rhs)) = (&a.shape, &b.shape) else {
+                            panic!("{name} must use standard geometry")
+                        };
+                        if name.starts_with("Bag-") {
+                            assert!(Arc::ptr_eq(lhs, rhs), "{name} should share its mesh across passengers");
+                        } else if !Arc::ptr_eq(lhs, rhs) {
+                            // Some wall and wire vertices depend on the anchor.
+                            assert_eq!(lhs.indices, rhs.indices, "{name}");
+                            assert_eq!(lhs.vertices.len(), rhs.vertices.len(), "{name}");
+                            for (x, y) in lhs.vertices.iter().zip(&rhs.vertices) {
+                                assert_eq!(
+                                    (x.position, x.normal, x.uv, x.color),
+                                    (y.position, y.normal, y.uv, y.color),
+                                    "{name}"
+                                );
+                            }
+                        }
+                    }
                 }
-                let count = check(name, &m, &fixture.kit, size, 0.);
-                let (rot_size, rot) = run(seed, lod, 0.86);
-                assert_eq!(count, check(name, &rot, &fixture.kit, rot_size, 0.86));
+                let (count, bounds) = check(name, &m, &fixture.kit, size, origin, 0.);
+                let (rot_size, rot) = run(seed, lod, origin, 0.86);
+                let (rot_count, rot_bounds) = check(name, &rot, &fixture.kit, rot_size, origin, 0.86);
+                assert_eq!(count, rot_count);
+                if forecourt {
+                    assert_eq!(size, rot_size, "{name} reservation changed with direction");
+                    assert!(count > 0, "{name} missing in {lod:?}");
+                    for (a, b) in bounds.into_iter().zip(rot_bounds) {
+                        assert!((a - b).abs() < 0.01, "{name} local bound {a} -> {b}");
+                    }
+                }
+                if portable {
+                    if lod == Lod::Near {
+                        near = count;
+                    } else {
+                        assert!(count <= near, "{name} mid {count} > near {near}");
+                    }
+                    // Opposite offsets expose fixtures accidentally tied to world coordinates.
+                    let sign = if seed == 17 { 1. } else { -1. };
+                    let anchor = v3(sign * 11., 2.75, -sign * 7.);
+                    let (shift_size, shifted) = run(seed, lod, anchor, -0.86);
+                    assert_eq!(size, shift_size, "{name} changed dimensions");
+                    let (triangles, shifted_bounds) = check(name, &shifted, &fixture.kit, shift_size, anchor, -0.86);
+                    assert_eq!(count, triangles, "{name} changed topology");
+                    if count > 0 {
+                        for (a, b) in bounds.into_iter().zip(shifted_bounds) {
+                            // Round hardware can use a fixed radial tessellation.
+                            assert!((a - b).abs() < 0.01, "{name} local bound {a} -> {b}");
+                        }
+                    }
+                    for key in shifted.signs {
+                        fixture.kit.drop_sign(key);
+                    }
+                }
                 let limit = if lod == Lod::Near { budget } else { budget / 5 };
                 assert!(count <= limit, "{name} {lod:?} {count} > {limit}");
                 assert!(count > 0 || lod == Lod::Mid, "{name} has no geometry");
@@ -163,7 +232,7 @@ fn every_model() {
     });
 }
 
-fn check(name: &str, m: &Model, kit: &Surfaces, size: Vector3, yaw: f64) -> usize {
+fn check(name: &str, m: &Model, kit: &Surfaces, size: Vector3, anchor: Vector3, yaw: f64) -> (usize, [f64; 6]) {
     assert!(size.to_array().iter().all(|v| v.is_finite() && *v >= 0.));
     let mut low = [f64::INFINITY; 3];
     let mut high = [f64::NEG_INFINITY; 3];
@@ -198,7 +267,8 @@ fn check(name: &str, m: &Model, kit: &Surfaces, size: Vector3, yaw: f64) -> usiz
                         .chain(&vertex.color)
                         .all(|v| v.is_finite())
                 );
-                let v = *vertex.p().apply_matrix4(mat).apply_matrix4(inv);
+                let p = *vertex.p().apply_matrix4(mat);
+                let v = *v3(p.x - anchor.x, p.y - anchor.y, p.z - anchor.z).apply_matrix4(inv);
                 for (j, x) in [v.x, v.y, v.z].into_iter().enumerate() {
                     assert!(x.is_finite(), "{name}");
                     low[j] = low[j].min(x);
@@ -213,7 +283,7 @@ fn check(name: &str, m: &Model, kit: &Surfaces, size: Vector3, yaw: f64) -> usiz
             assert!(extent <= dim + 0.00001, "{name} axis {i} size {extent} > {dim}");
         }
     }
-    count
+    (count, [low[0], low[1], low[2], high[0], high[1], high[2]])
 }
 
 /// Optional mesh dump for side-by-side checks in an external viewer. The

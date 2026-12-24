@@ -1,9 +1,11 @@
 //! src/scene/stations/arex-hall-gyeyang.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, sheet, title};
+use super::gyeyang_yard::gyeyang_yard;
 use super::arex_parts::{Point, Shed, across, along, turn_of};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
+use crate::scene::other_lines::{Beyond, Slab, Track, axis, beyond, other_roads, rise};
 
 // Gyeyang headhouse on the plaza south of the tracks. The Incheon Line 1
 // platforms lie between it and the airport railway under a second roof of
@@ -15,6 +17,87 @@ const GLASS: u32 = 0x6f9f9c;
 const MIDDLE: f64 = -26.6;
 const SPAN: f64 = 11.6;
 const FACE: f64 = -44.;
+/// The two platforms of Incheon Line 1 at one end of the station: their
+/// outer edges, those along the track, and the height of its rails over ours.
+/// Without that line on the map the places are estimates.
+struct Pair {
+    slabs: Option<[Slab; 2]>,
+    lift: f64,
+    middle: f64,
+}
+impl Pair {
+    fn new(s: &Shed) -> Self {
+        let c = &*s.b.course;
+        let side = |left, right| beyond(c, &s.st.stop.name, &Beyond { line: "Ka", left, right }, 0.);
+        let slabs = side(None, Some(Track::Down)).zip(side(Some(Track::Up), None)).map(|(p, q)| {
+            // The lines run opposite ways, so either platform may be the left one.
+            if p.at(s.st.d)[0] < q.at(s.st.d)[0] { [p, q] } else { [q, p] }
+        });
+        let near = |x: f64| {
+            let roads = other_roads(c).filter(|(_, [a, z])| (*a..=*z).contains(&s.st.d)).map(|(i, _)| i);
+            roads.min_by(|&i, &j| js::abs(axis(c, i, s.st.d) - x).total_cmp(&js::abs(axis(c, j, s.st.d) - x)))
+        };
+        let lift = slabs.as_ref().and_then(|[p, _]| near(p.at(s.st.d)[1])).map_or(0., |i| rise(c, i, s.st.d));
+        Pair { slabs, lift, middle: across(s, MIDDLE) }
+    }
+    fn at(&self, d: f64) -> [[f64; 2]; 2] {
+        let m = self.middle;
+        self.slabs.as_ref().map_or([[m - SPAN, m - 3.], [m + 3., m + SPAN]], |pair| [0, 1].map(|i| pair[i].at(d)))
+    }
+}
+/// Roof, side walls and floors of the Incheon Line 1 platforms under it.
+fn incheon_platforms(s: &Shed) {
+    let b = s.b;
+    let pair = Pair::new(s);
+    // OSM 94974929 puts the building 36 m behind and 150 m ahead of the centre
+    // of this station, which is where those platforms end too.
+    let (u, v) = (along(s, -36.), along(s, 150.));
+    let (a, z) = (js::min(u, v), js::max(u, v));
+    let f = s.f + pair.lift;
+    let mid = (a + z) / 2.;
+    let middle = |d: f64| {
+        let [p, q] = pair.at(d);
+        (p[0] + q[1]) / 2.
+    };
+    let span = {
+        let [p, q] = pair.at(mid);
+        (q[1] - p[0]) / 2.
+    };
+    let run = |key: Mat, points: &[Point], color: u32, tile: f64, shift: &dyn Fn(f64) -> f64| {
+        let p: Vec<_> = points.iter().map(|&[x, y]| P(x, y)).collect();
+        b.sweep_with(key, a, z, &p, color, tile, 3.2, Sweep { shift: Some(shift), ..Default::default() });
+    };
+    let arch: [Point; 13] = std::array::from_fn(|i| {
+        let q = -span + 2. * span * i as f64 / 12.;
+        [q, f + 3.72 + 3.35 * (1. - js::pow(q / span, 2.))]
+    });
+    run(Mat::BASE, &arch, SILVER, 1., &middle);
+    for end in [a, z] {
+        for pair in arch.windows(2) {
+            let [p, q] = [pair[0], pair[1]].map(|[q, y]| b.coord(end, middle(end) + q, y));
+            b.rod(Mat::PAINT, p, q, 0.16, PALE, 0.);
+        }
+    }
+    for (i, k) in [(0, -1.), (1, 1.)] {
+        let wall = |d: f64| middle(d) + k * span;
+        // From the edge along the track to the wall.
+        let edge = |d: f64| pair.at(d)[i][1 - i];
+        let deep = |d: f64| js::abs(wall(d) - edge(d)) - 0.1;
+        run(Mat::BASE, &[[0., pair.lift - 1.3], [0., f + 1.1]], PALE, 1., &wall);
+        run(Mat::GLASS, &[[0., f + 1.1], [0., f + 3.2]], 0x9fcfc4, 1., &wall);
+        run(Mat::BASE, &[[0., f + 3.2], [0., f + 3.8]], PALE, 1., &wall);
+        for y in [1.1, 2.1, 3.2] {
+            run(Mat::PAINT, &[[k * 0.06, f + y - 0.04], [k * 0.06, f + y + 0.04]], PALE, 1., &wall);
+        }
+        let n = js::round((z - a) / 2.9);
+        for j in js::range_to(0., n) {
+            let d = a + (z - a) * j / n;
+            b.box_(Mat::PAINT, d, wall(d), f + 2.15, 0.13, 2.1, 0.1, PALE);
+        }
+        let floor = [P(0., pair.lift - 0.45), P(0., f), P(k, f), P(k, pair.lift - 1.3)];
+        b.sweep_with(Mat::CEMENT, a, z, &floor, 0xc5c6c2, 2., 3.2, Sweep { shift: Some(&edge), stretch: Some(&deep), ..Default::default() });
+    }
+}
 pub fn gyeyang_hall(s: &Shed) {
     let &Shed { b, f, .. } = s;
     let x = |q: f64| across(s, q);
@@ -31,36 +114,7 @@ pub fn gyeyang_hall(s: &Shed) {
     };
     // The model of Incheon Line 1 brings its own platforms.
     if s.seat.is_none() {
-        // Roof and side walls of the Incheon Line 1 platforms. OSM 94974929 puts
-        // the building 36 m behind and 150 m ahead of the centre of this station.
-        let (a, z) = between(-36., 150.);
-        let top = |q: f64| f + 3.72 + 3.35 * (1. - js::pow((q - MIDDLE) / SPAN, 2.));
-        let arch: [Point; 13] = std::array::from_fn(|i| {
-            let q = MIDDLE - SPAN + 2. * SPAN * i as f64 / 12.;
-            [q, top(q)]
-        });
-        run(Mat::BASE, a, z, &arch, SILVER, 1.);
-        for end in [a, z] {
-            for pair in arch.windows(2) {
-                let [p, q] = [pair[0], pair[1]].map(|[q, y]| b.coord(end, x(q), y));
-                b.rod(Mat::PAINT, p, q, 0.16, PALE, 0.);
-            }
-        }
-        for k in [-1., 1.] {
-            let q = MIDDLE + k * SPAN;
-            let edge = MIDDLE + k * 3.;
-            run(Mat::BASE, a, z, &[[q, -1.3], [q, f + 1.1]], PALE, 1.);
-            run(Mat::GLASS, a, z, &[[q, f + 1.1], [q, f + 3.2]], 0x9fcfc4, 1.);
-            run(Mat::BASE, a, z, &[[q, f + 3.2], [q, f + 3.8]], PALE, 1.);
-            for y in [1.1, 2.1, 3.2] {
-                run(Mat::PAINT, a, z, &[[q + k * 0.06, f + y - 0.04], [q + k * 0.06, f + y + 0.04]], PALE, 1.);
-            }
-            let n = js::round((z - a) / 2.9);
-            for i in js::range_to(0., n) {
-                b.box_(Mat::PAINT, a + (z - a) * i / n, x(q), f + 2.15, 0.13, 2.1, 0.1, PALE);
-            }
-            run(Mat::CEMENT, a, z, &[[edge, -0.45], [edge, f], [q - k * 0.1, f], [q - k * 0.1, -1.3]], 0xc5c6c2, 2.);
-        }
+        incheon_platforms(s);
     }
     // Lower storey under both platforms, flush with the plaza.
     let y0 = ground(s, 0., FACE - 6.);
@@ -213,6 +267,7 @@ pub fn gyeyang_hall(s: &Shed) {
         let (p, q) = between(u, v);
         b.pipe(Mat::BASE, p, q, x(MIDDLE - SPAN - 0.35), f + 3.65, 0.62, SILVER);
     }
+    gyeyang_yard(s, y0 + 0.02);
     if s.seat.is_none() {
         title(s, 0., bow(0.) - 0.05, f + 7.05, 12.5, -1.);
     }

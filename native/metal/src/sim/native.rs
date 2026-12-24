@@ -6,15 +6,16 @@
 //! Everything runs on the caller's thread, except for the opening of a
 //! scene. It takes seconds, and the renderer is lent to it for that time.
 use super::about;
-use crate::audio::Sound;
+use crate::audio::{Reception, Sound};
 use crate::host::pose::{Pose, place};
 use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
-    around::{Neighbours, around, through},
+    around::{Neighbours, Wiper, around, through},
     audio::{Hearing, Listener},
     course::Course,
+    drive::radio::From,
     game::{Effect, Game, KeyPress, Scene, Stage},
     lines::{Journey, Network},
     scene::world::{
@@ -184,6 +185,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         eye: &world.view.eye,
         lighting: &world.lighting,
         weather: &world.weather,
+        glass: world.drops(),
         seconds: sim.elapsed,
         mirror: world.reflection.mirror.as_ref(),
         feed: world.feed.as_ref(),
@@ -317,6 +319,8 @@ impl Native {
         self.with(|session, scene| {
             let set = |game: &mut Game, scene: &mut Stagehand| {
                 game.choose_view(scene, pose.camera()?);
+                game.preferences.fall = pose.fall();
+                game.sim.set_fall(game.preferences.falling());
                 place(pose, &station, &mut game.sim, scene.world, scene.sink)?;
                 if let Some(d) = &pose.derail {
                     game.after = d.after;
@@ -669,13 +673,29 @@ impl Native {
             sound.set_captions(game.preferences.captions, self.now / 1000.);
             if let Some(world) = &self.world {
                 let p = &game.preferences;
-                let mut place = around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume }, world.screens());
+                let mut place = around(&game.sim, &world.view, p.falling(), if p.muted { 0. } else { p.volume }, world.screens());
+                if !place.away {
+                    let [at, dry] = world.wiping();
+                    place.wiper = Wiper { at, dry };
+                    place.pace = world.pace();
+                    place.ends = world.end_doors();
+                }
                 if game.sim.derailment.is_none() {
                     let others = &world.others;
                     place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed, world.screens());
                 }
                 sound.around(place);
             }
+            // The set hangs in the cab. Little goes through its wall.
+            let near = match hearing.listener {
+                Listener::Cab => 1.,
+                Listener::Passenger | Listener::Window => 0.05,
+                _ => 0.,
+            };
+            let loud = if hearing.volume > 0. && game.sim.derailment.is_none() { near * hearing.volume * game.preferences.radio_volume } else { 0. };
+            let log = game.sim.radio.as_ref().map_or(&[][..], |r| &r.log);
+            let how = Reception { level: loud, paused: hearing.paused, rate: hearing.rate };
+            sound.radio(log.iter().map(|l| (l.from == From::Driver, &*l.text)), how);
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
     }

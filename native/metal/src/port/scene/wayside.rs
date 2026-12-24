@@ -10,6 +10,7 @@ use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
 use super::nine_loop::loop_roads;
+use super::stations::neighbour::neighbour_roads;
 use super::stations::yeoju_yard::yeoju_roads;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
@@ -17,7 +18,7 @@ use super::red_footbridge::red_footbridge;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
-use super::yard_joins::join_axes;
+use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::open_roads;
@@ -144,6 +145,11 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     // between the points and the platforms.
     let loops = loop_roads(c, d);
     rails.extend(&loops);
+    // The roads of other lines on the shared map.
+    if c.line.shared {
+        rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
+        rails.extend(joins_beside(c, d));
+    }
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
     let train = &c.line.train;
@@ -615,6 +621,7 @@ mod tests {
                             closed: false,
                             departure_time: None,
                             estimates: &estimates,
+                            signals: None,
                         });
                         colours.push(Value::F32(lamps.instances.iter().flat_map(|i| i.color).collect()));
                     }
@@ -652,6 +659,7 @@ mod tests {
             service.opposing = input["opposing"].list().iter().map(calls).collect();
             service.signal_trains = input["signal"].some().map(|l| {
                 let train = |t: &Value| SignalTrain {
+                    number: String::new(),
                     calls: calls(&t["calls"]),
                     reverse: t["reverse"].bool(),
                     express: t["express"].bool(),

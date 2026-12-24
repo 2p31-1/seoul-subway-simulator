@@ -5,13 +5,14 @@
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
 use super::bridge_hall::{building_hall, deck_slab};
+use super::landing::{FLOOR, Landing};
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
 use super::yeonsu::{yeonsu, yeonsu_over};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::open_station::Apron;
+use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
 
@@ -86,7 +87,7 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         return namdong(b, st, labels, lo, hi);
     }
     if code == "K266" {
-        return yeonsu(b, st, labels, lo, hi);
+        return yeonsu(b, st, aprons.iter().map(|p| well_centre(&b.course, st, p.left, p.right)).collect(), labels, lo, hi);
     }
     let Some(plan) = over(code) else { return };
     let Over { half, top, wall, glass, trim, .. } = plan;
@@ -98,17 +99,22 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
     let span = r - l;
     let d = st.d;
     let floor = 7.54;
-    let hall = walked(code).then(|| building_hall(&b.course, st, aprons, lo, hi, half));
-    if let Some(hall) = &hall {
-        deck_slab(b, st, hall, [-half, half], [l, r], 0x9d9b94);
+    let (open, holes) = if walked(code) {
+        let hall = building_hall(&b.course, st, aprons, lo, hi, half);
+        deck_slab(b, st, &hall, [-half, half], [l, r], 0x9d9b94);
+        (hall.well, hall.holes())
     } else {
-        b.box_(Mat::CEMENT, d, mid, 7.04, span, 1., 2. * half, 0x9d9b94);
-    }
+        let stairs = aprons.iter().map(|p| well_centre(&b.course, st, p.left, p.right)).collect();
+        let inner = half - 0.15;
+        let room = Landing { d: [d - inner, d + inner], x: [l + 0.15, r - 0.15], under: 6.54, floor: FLOOR, stairs, open: [d - 1.25, d + 6.62] };
+        room.build(b, 0x9d9b94, [0.15; 2]);
+        (room.open, room.holes())
+    };
     for u in js::upto(-half + 1.6, half, 4.4) {
         // The beams stop at the openings of the stairs.
-        let open = hall.as_ref().filter(|hall| d + u > hall.well[0] - 0.3 && d + u < hall.well[1] + 0.3);
+        let cut = d + u > open[0] - 0.3 && d + u < open[1] + 0.3;
         let mut from = l;
-        for [p, q] in open.map_or(vec![], |hall| hall.holes()).into_iter().chain([[r, r]]) {
+        for [p, q] in if cut { &holes[..] } else { &[] }.iter().copied().chain([[r, r]]) {
             if p - from > 0.01 {
                 b.box_(Mat::PAINT, d + u, (from + p) / 2., 6.43, p - from, 0.22, 0.34, 0x8d8f8c);
             }

@@ -24,14 +24,14 @@ const CODES: &[KeyCode] = {
         Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
         Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9,
         ArrowUp, ArrowDown, ArrowLeft, ArrowRight, PageUp, PageDown, Home, End,
-        Minus, Equal, Comma, Period, Slash, BracketLeft, BracketRight, Backslash,
+        Minus, Equal, Comma, Period, Slash, Semicolon, BracketLeft, BracketRight, Backslash,
         ShiftLeft, ShiftRight, F3, Space, Escape, Tab, Enter, NumpadEnter, Backspace, Delete,
     ]
 };
 
 /// The letter of a key on the keyboard of the replays.
 fn written(name: &str, shift: bool) -> Option<char> {
-    const SIGNS: [(&str, [char; 2]); 19] = [
+    const SIGNS: [(&str, [char; 2]); 20] = [
         ("Digit1", ['1', '!']),
         ("Digit2", ['2', '@']),
         ("Digit3", ['3', '#']),
@@ -47,6 +47,7 @@ fn written(name: &str, shift: bool) -> Option<char> {
         ("Comma", [',', '<']),
         ("Period", ['.', '>']),
         ("Slash", ['/', '?']),
+        ("Semicolon", [';', ':']),
         ("BracketLeft", ['[', '{']),
         ("BracketRight", [']', '}']),
         ("Backslash", ['\\', '|']),

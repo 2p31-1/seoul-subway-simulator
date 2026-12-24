@@ -4,8 +4,8 @@
 //! open at Gyeyang.
 use crate::course::Course;
 use crate::js;
-use crate::material::Mat;
-use crate::scene::nine_loop::loop_axes;
+use crate::material::{Mat, WEB_LOOK};
+use crate::scene::nine_loop::{loop_axes, loop_bearer};
 use crate::scene::geometry::{Batch, P, Sweep};
 use crate::scene::turnout::{junction, rail_centre};
 use crate::scene::way::gap_at;
@@ -110,6 +110,21 @@ pub fn line_nine_links(c: &Course) -> Vec<TunnelLink<'_>> {
         Some(tunnel_link(c, s.d + c.dir * start, s.d + c.dir * end, -1.))
     };
     NINE.iter().filter_map(link).collect()
+}
+/// Whether the long bearers of a turnout of Line 9 already carry the road at
+/// `x`, between `a` and `z`.
+pub fn nine_bearers(c: &Course, a: f64, z: f64) -> impl Fn(f64, f64) -> bool + '_ {
+    let mut links = if WEB_LOOK { vec![] } else { line_nine_links(c) };
+    links.retain(|l| l.high > a && l.low < z);
+    let loops = !WEB_LOOK && c.line.code.starts_with("K9");
+    move |d, x| {
+        let under = |l: &TunnelLink| {
+            let (axis, main, other) = ((l.axis)(d), (l.main)(d), (l.other)(d));
+            let near = if js::abs(axis - main) < js::abs(axis - other) { main } else { other };
+            d >= l.low && d <= l.high && js::abs(near - x) < 0.01
+        };
+        links.iter().any(under) || loops && loop_bearer(c, d, x)
+    }
 }
 // Gyeyang on the airport railway. In Commons photos 54219624992 and
 // 54219624927 (2024-04-07) a crossover leaves the airport-bound road just off
