@@ -119,6 +119,10 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
             (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
             (false, &[[-345., -0.1], [-300., -1.6], [-250., -4.6], [-200., -9.1], [0., -9.7], [160., -10.6]]),
         ],
+        // Yongsan: the through road between the pair (OSM 405672581), which leaves the
+        // road for Yongmun and returns to it. OSM has it 4.0 m from that road and 3.0 m
+        // from the other, too close for two trains. The middle is an estimate.
+        "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
         "K321" => &[
             (true, &[[-250., 0.466], [-120., 0.12], [120., 0.12], [250., 0.466]]),
