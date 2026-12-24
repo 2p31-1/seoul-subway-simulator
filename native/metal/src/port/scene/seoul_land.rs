@@ -29,7 +29,7 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
-use super::other_lines::{along, dug};
+use super::other_lines::{along, dug, on_other_rails};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -883,7 +883,7 @@ impl SeoulLand {
             })),
             street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
             yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
-            joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
+            joins: Some(Box::new(move |c, i, j, near| joins.upgrade().map_or(vec![], |l| l.joins(c, (i, j), near)))),
         });
     }
     /// `roofAt`, known once the city is there.
@@ -1056,15 +1056,18 @@ impl SeoulLand {
         (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
     }
     /// Sidings of one tile that run on into the player's formation.
-    pub fn joins(&self, (i, j): Cell, near: f64) -> Vec<Join> {
-        let c = &*self.course;
+    pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
         let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
         let fouls = |[x, z, u, v]: [f64; 4]| {
             let (dx, dz) = (u - x, v - z);
             self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
         };
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
-        yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false))
+        let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
+        // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
+        // 그린다.
+        out.retain(|join| !join.points.iter().any(|[d, x]| on_other_rails(c, *d, *x)));
+        out
     }
     /// Whether a mapped side track passes within some metres of a point.
     pub fn siding_near(&self, x: f64, z: f64, room: f64) -> bool {

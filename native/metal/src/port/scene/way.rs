@@ -2785,7 +2785,9 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
             _ if i < if on_map { 8 } else { 10 - pair } => 0,
             _ => 5,
         };
-        if [a, mid, z].iter().all(|d| js::abs(axis(*d) - road(*d, anchor)) < 0.026) {
+        let same = |other: usize| [a, mid, z].iter().all(|d| js::abs(axis(*d) - road(*d, other)) < 0.026);
+        // 용산 남쪽의 구내 선로들은 서로 만난 뒤 한 선로로 이어진다.
+        if same(anchor) || (on_map || jungang) && (8..14).contains(&i) && (8..i).any(same) {
             continue;
         }
         if !deck {
