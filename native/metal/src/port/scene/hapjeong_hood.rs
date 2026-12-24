@@ -42,6 +42,8 @@ pub fn draw_hapjeong_hood(b: &Batch, a: f64, z: f64) {
     let half = gap_at(c, (from + to) / 2.) / 2.;
     let mid = |d: f64| gap_at(c, d) / 2.;
     let w = half + WALL;
+    // The two roads draw apart within a section, and the walls with them.
+    let wide = |d: f64| if crate::seoul::map::on(&c.line.code) { (mid(d) + WALL) / w } else { 1. };
     // The bend and the roof on one side, outwards in, for a wall at -w or w.
     let arch = |s: f64, inset: f64| {
         [0., 1., 2., 3., 4.].map(|i| {
@@ -55,7 +57,7 @@ pub fn draw_hapjeong_hood(b: &Batch, a: f64, z: f64) {
             return;
         }
         let sweep = |key: Mat, points: &[ProfilePoint], color: u32, tile: f64| {
-            b.sweep_with(key, p, q, points, color, tile, 4., Sweep { shift: Some(&mid), ..Sweep::default() });
+            b.sweep_with(key, p, q, points, color, tile, 4., Sweep { shift: Some(&mid), stretch: Some(&wide), ..Sweep::default() });
         };
         for s in [-1., 1.] {
             sweep(Mat::CEMENT, &[P3(s * w, -0.35, 0.55), P3(s * w, 1.2, 0.8), P(s * w, 5.3)], SHEET, 2.6);
@@ -79,13 +81,13 @@ pub fn draw_hapjeong_hood(b: &Batch, a: f64, z: f64) {
     let mut i = js::ceil((from - hood.a) / 2.6);
     while hood.a + i * 2.6 < to {
         let d = hood.a + i * 2.6;
-        let x = mid(d);
+        let (x, k) = (mid(d), wide(d));
         for s in [-1., 1.] {
-            b.box_(Mat::STEEL, d, x + s * (w - 0.06), SPRING / 2., 0.12, SPRING, 0.09, STEEL);
+            b.box_(Mat::STEEL, d, x + s * (w * k - 0.06), SPRING / 2., 0.12, SPRING, 0.09, STEEL);
             let p = arch(s, 0.05);
             for j in [0, 2, 4] {
                 let q = p.get(j + 2).copied().unwrap_or([s * 0.02, crown - 0.05]);
-                b.rod(Mat::STEEL, b.coord(d, x + p[j][0], p[j][1]), b.coord(d, x + q[0], q[1]), 0.045, STEEL, 0.09);
+                b.rod(Mat::STEEL, b.coord(d, x + p[j][0] * k, p[j][1]), b.coord(d, x + q[0] * k, q[1]), 0.045, STEEL, 0.09);
             }
         }
         i += 1.;
