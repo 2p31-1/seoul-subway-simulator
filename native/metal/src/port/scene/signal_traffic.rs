@@ -67,7 +67,7 @@ fn traffic<R>(sim: &SignalState, read: impl FnOnce(&[Traffic]) -> R) -> R {
         let mut trains = vec![];
         if let Some(list) = &service.signal_trains {
             if let Some(signals) = sim.signals {
-                trains.extend(signals.trains(sim.service_time).filter(|t| !t.aside).map(|t| Traffic {
+                trains.extend(signals.trains(sim.service_time).chain(signals.guests(sim.service_time)).filter(|t| !t.aside).map(|t| Traffic {
                     at: t.at,
                     reverse: false,
                     express: Some(t.express),

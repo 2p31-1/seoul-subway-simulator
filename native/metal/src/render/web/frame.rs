@@ -15,7 +15,7 @@ use seoul_port::{
     model::{Draw, Instance, Model, ModelId, SceneSink},
     scene::{
         rivers::{MIRROR_SIZE, Mirror},
-        weather::{DROPS, WeatherEffects, field_seeds},
+        weather::{SEEDS, WeatherEffects, field_seeds},
         windscreen::Drops,
         world::{
             lighting::{Backdrop, Lighting, Point, Reflection, Spot},
@@ -476,7 +476,7 @@ impl Renderer {
                 let field = Draw {
                     order: 14.,
                     culled: false,
-                    instances: vec![Instance::new(&Matrix4::new(), [1.; 3]); DROPS],
+                    instances: vec![Instance::new(&Matrix4::new(), [1.; 3]); SEEDS],
                     instance_extra: vec![seoul_port::geom::Extra::f32("seed", 4, seeds)],
                     ..Draw::new(quad, FIELD)
                 };

@@ -240,7 +240,7 @@ mod tests {
                 sim.events.clear();
                 traffic.update(&c, sim.position, sim.elapsed, None, None);
                 if let Some(list) = &mut intercity {
-                    list.update(&sim.state(), &[]);
+                    list.update(&sim.state(), &[], None);
                 }
                 let p = c.frame(sim.position + c.half_train - 2.);
                 view.eye.position = v3(p.x, p.y + 2.5, p.z);

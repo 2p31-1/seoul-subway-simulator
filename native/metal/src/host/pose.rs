@@ -54,6 +54,9 @@ pub struct Pose {
     fall: f64,
     /// Trains ahead and behind on the same road, for a trip of the timetable.
     trains: bool,
+    /// An intercity train stands this many metres before the train, where it
+    /// shares the road. Needs `trains`.
+    intercity: Option<f64>,
     /// km/h
     speed: f64,
     notch: i32,
@@ -136,6 +139,7 @@ impl Default for Pose {
             weather: "clear".into(),
             fall: seoul_port::drive::fall::USUAL,
             trains: false,
+            intercity: None,
             speed: 0.,
             notch: 0,
             doors: false,
@@ -156,6 +160,9 @@ impl Pose {
     pub fn read(file: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))
+    }
+    pub fn fall(&self) -> f64 {
+        self.fall
     }
     pub fn camera(&self) -> Result<Mode, String> {
         Ok(match self.view.as_str() {
@@ -398,7 +405,19 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         changeover.update(position, true);
     }
     s.update_brakes(0.);
+    // Those of the way here belong to another place.
+    s.signals = None;
     s.set_signals(p.trains);
+    if let Some(ahead) = p.intercity {
+        let rear = s.position + s.course.half_train + ahead;
+        if !s.signals.as_mut().is_some_and(|signals| signals.park_guest(rear, 1e5)) {
+            return Err(format!("간선열차를 세울 수 없는 자리 {ahead}"));
+        }
+    }
+    let time = s.service_time();
+    if let Some(signals) = &mut s.signals {
+        signals.look(&s.course, time, s.position, s.speed);
+    }
     world.switch_to(sim, mode, sink);
     let stand = match (p.orbit, p.world, p.spot) {
         _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),

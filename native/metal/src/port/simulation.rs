@@ -53,6 +53,9 @@ pub enum EventName {
     Change,
     Derail,
 }
+/// km/h up to which the couplers take the blow of a train that is run into.
+/// An estimate.
+const COUPLING: f64 = 8.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reverser {
     Reverse = -1,
@@ -209,6 +212,9 @@ pub struct Simulation {
     pub signals: Option<Signals>,
     /// Orders from the control room.
     pub radio: Option<Radio>,
+    /// When the couplers last met those of the train ahead, and at how many
+    /// km/h.
+    pub bumped: Option<(f64, f64)>,
 }
 
 /// Seconds lost to curves and lower line speeds, plus re-acceleration, by
@@ -308,6 +314,7 @@ impl Simulation {
             flats: 0.,
             signals: None,
             radio: None,
+            bumped: None,
             course: course.clone(),
             plan: plan.clone(),
         };
@@ -362,7 +369,7 @@ impl Simulation {
         if !on {
             self.signals = None;
         } else if self.signals.is_none() {
-            self.signals = Signals::new(&self.course, &self.plan, self.last, self.position, self.service_time());
+            self.signals = Signals::new(&self.course, &self.plan, self.last, self.position, self.service_time(), self.environment_start / 1000. + 32400.);
         }
     }
     /// Braking to count on from here to a place ahead.
@@ -900,6 +907,24 @@ impl Simulation {
         self.towing = false;
         self.emit(EventName::Derail);
     }
+    /// The front meets the rear of a train that goes at `ahead` m/s.
+    fn run_into(&mut self, ahead: f64) {
+        let closing = (self.speed - ahead) * 3.6;
+        if closing <= 0. {
+            return;
+        }
+        if closing >= COUPLING {
+            self.derail(Cause::Collision, 0, 1.);
+        }
+        if self.derailment.is_none() {
+            // The couplers take the blow.
+            if closing > 0.5 {
+                self.bumped = Some((self.elapsed, closing));
+            }
+            (self.speed, self.accel) = (ahead, 0.);
+            self.notch = self.notch.min(0);
+        }
+    }
     /// Integrate the ease-out analytically. Impact stops the front at the
     /// contact point. The remaining movement is a local deformation of cars.
     fn slide(&mut self, dt: f64, incident: Derailment) {
@@ -998,6 +1023,9 @@ impl Simulation {
         let time = self.service_time();
         if let Some(signals) = &mut self.signals {
             signals.step(&self.course, time, self.position, self.speed);
+        }
+        if let Some(ahead) = self.signals.as_ref().and_then(Signals::touched) {
+            self.run_into(ahead);
         }
         self.step_radio(dt);
         let stay = self.radio.as_ref().is_some_and(|r| r.stay(self.elapsed));

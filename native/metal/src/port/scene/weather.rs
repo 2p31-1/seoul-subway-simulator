@@ -60,6 +60,10 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
 /// Particles in the field, and how many of them snow uses.
 pub const DROPS: usize = 18000;
 pub const FLAKES: usize = 14500;
+/// At the usual strength. The heaviest rain and snow take this many times as
+/// many.
+pub const THICK: f64 = 2.4;
+pub const SEEDS: usize = (DROPS as f64 * THICK) as usize;
 /// `makeField`: the per-instance `seed`. The shape is the quad from -1 to 1.
 pub fn field_seeds() -> Vec<[f32; 4]> {
     let mut state = 7919u32;
@@ -67,7 +71,7 @@ pub fn field_seeds() -> Vec<[f32; 4]> {
         state = state.wrapping_mul(1664525).wrapping_add(1013904223);
         (state as f64 / 4294967296.) as f32
     };
-    (0..DROPS).map(|_| std::array::from_fn(|_| next())).collect()
+    (0..SEEDS).map(|_| std::array::from_fn(|_| next())).collect()
 }
 
 /// Wet and snowy ground: the share of cover each surface takes. The flag is
@@ -167,7 +171,7 @@ pub struct Field {
     pub snow: bool,
     pub color: Color,
     pub amount: f64,
-    /// Share of the seeds in the air, up to 1.
+    /// Particles against the usual strength, up to `THICK`.
     pub dense: f64,
     pub speed: f64,
     pub roof_y: f64,
@@ -307,7 +311,8 @@ impl WeatherEffects {
         // How far one sees depends on how thick it falls.
         let strength = Fall { weather, amount: frame.fall }.strength();
         let falling = matches!(weather, Weather::Rain | Weather::Snow);
-        let fog = if falling { mood.fog * (0.45 + 0.55 * strength) } else { mood.fog };
+        // The heaviest leaves 200 to 300 m.
+        let fog = if falling { js::max(palette.moods[0].fog, mood.fog * js::pow(strength, 1.2)) } else { mood.fog };
         light.fog.density += outside * js::max(0., fog - light.fog.density);
         self.clouds = Some(Clouds {
             horizon: tint,
@@ -348,7 +353,7 @@ impl WeatherEffects {
             snow,
             color: *if snow { palette.flake } else { palette.drop }.multiply_scalar(shade),
             amount: outside * js::min(1.6, js::max(1., strength)),
-            dense: js::min(1., strength),
+            dense: js::min(THICK, js::pow(strength, 1.4)),
             speed: frame.speed,
             roof_y: p.y + body.height,
             track: [p.x, p.z, p.dx, p.dz],

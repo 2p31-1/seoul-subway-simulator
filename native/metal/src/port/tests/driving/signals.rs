@@ -117,7 +117,8 @@ fn every_line_from_end_to_end_6() {
     ride(5, 6, 7200.);
 }
 /// A driver who stops at no station and looks at no signal, behind a train
-/// that stays long.
+/// that stays long. Stopped close behind it, the driver waits: whoever asks
+/// for the special running at 15 km/h has to look out for the train.
 #[test]
 fn the_equipment_stops_a_driver_who_does_not_look() {
     for key in ["K1", "K2", "K3", "K5", "K9", "Kc", "Kg"] {
@@ -127,19 +128,19 @@ fn the_equipment_stops_a_driver_who_does_not_look() {
         s.calls = vec![s.calls[0], s.last];
         s.target = s.last;
         let (mut held, mut near, mut slowed) = (0, f64::INFINITY, None);
-        for i in 0..60 * 1200 {
+        for i in 0..60 * 2400 {
             if matches!(s.phase, Phase::Missed | Phase::Derailed | Phase::End) {
                 break;
             }
             let signals = s.signals.as_mut().unwrap();
             let ahead = signals.ahead().map(|a| a.0);
             if ahead.is_some() && ahead != slowed {
-                signals.delay_ahead(1500.);
+                signals.delay_ahead(3000.);
                 slowed = ahead;
             }
-            let hold = signals.cab.hold;
+            let (hold, room) = (signals.cab.hold, signals.cab.gap);
             held += usize::from(hold != Hold::None);
-            s.set_notch(if hold == Hold::Emergency && s.speed == 0. { -9 } else if s.velocity() > 55. { 0 } else { 3 });
+            s.set_notch(if hold == Hold::Emergency && s.speed == 0. && room > 1200. { -9 } else if s.velocity() > 55. { 0 } else { 3 });
             s.step(STEP);
             let signals = s.signals.as_ref().unwrap();
             near = near.min(signals.cab.gap);
@@ -161,4 +162,92 @@ fn without_a_timetable_or_with_the_switch_off_nothing_changes() {
     assert!(s.signals.as_ref().and_then(Signals::ahead).is_some());
     s.set_signals(false);
     assert!(s.signals.is_none());
+}
+
+/// A driver on the Jungang line between 회기 and 중랑, without a timetable,
+/// with a KTX-이음 at a stand some way ahead.
+fn behind_an_intercity_train(ahead: f64) -> Simulation {
+    let stops = &crate::line("Kc").stops;
+    let from = stops.iter().position(|s| &*s.name == "회기").unwrap();
+    let mut s = board("Kc", from, 1., None, Mode::Drive);
+    s.driver_assist = false;
+    s.set_signals(true);
+    lock(&mut s);
+    let front = s.position + s.course.half_train;
+    assert!(s.signals.as_mut().unwrap().park_guest(front + ahead, 1e5));
+    s.step(STEP);
+    s
+}
+#[test]
+fn an_intercity_train_ahead_stops_the_train() {
+    let mut s = behind_an_intercity_train(700.);
+    let cab = &s.signals.as_ref().unwrap().cab;
+    assert!((cab.gap - 700.).abs() < 12. && cab.free < cab.gap, "{cab:?}");
+    // The last signal before it is at stop.
+    let front = s.position + s.course.half_train;
+    let signals = s.signals.as_ref().unwrap();
+    let heads: Vec<f64> = (0..700).filter_map(|i| signals.shown_at(front + f64::from(i))).collect();
+    println!("free {:.0} m, speeds at the signals {heads:?}", signals.cab.free);
+    for _ in 0..60 * 300 {
+        s.set_notch(4);
+        s.step(STEP);
+    }
+    let signals = s.signals.as_ref().unwrap();
+    println!("stands {:.0} m behind, {:?}", signals.cab.gap, signals.cab);
+    assert!(s.derailment.is_none() && signals.cab.gap > 5. && s.speed < 0.1, "{:?}", signals.cab);
+    assert!(signals.cab.hold != Hold::None || signals.cab.stops > 0);
+}
+/// Past the signals at walking pace the driver alone keeps the train apart.
+fn creep(kmh: f64) -> Simulation {
+    let mut s = behind_an_intercity_train(150.);
+    for _ in 0..60 * 400 {
+        if s.derailment.is_some() || s.bumped.is_some() {
+            break;
+        }
+        let signals = s.signals.as_mut().unwrap();
+        let hold = signals.cab.hold;
+        if s.speed == 0. && hold == Hold::None {
+            signals.allow_special();
+        }
+        s.set_notch(if hold == Hold::Emergency && s.speed == 0. { -9 } else if s.velocity() < kmh { 2 } else if s.velocity() > kmh + 1. { -2 } else { 0 });
+        s.step(STEP);
+    }
+    s
+}
+#[test]
+fn whoever_runs_into_an_intercity_train_has_an_accident() {
+    let s = creep(13.);
+    println!("{:?} {:?}", s.derailment, s.bumped);
+    assert_eq!(s.phase, Phase::Derailed);
+    let s = creep(4.);
+    println!("{:?} {:?}", s.derailment, s.bumped);
+    assert!(s.derailment.is_none() && s.bumped.is_some_and(|b| b.1 < 8.) && s.speed == 0.);
+}
+#[test]
+fn intercity_trains_share_the_road_without_meeting_anyone() {
+    for key in ["Kc", "Kf"] {
+        for dir in [1., -1.] {
+            let stops = &crate::line(key).stops;
+            let name = if dir == 1. { "청량리" } else { "망우" };
+            let Some(from) = stops.iter().position(|s| &*s.name == name) else { continue };
+            let runs = runs(key, 0.);
+            let trips = departures(&runs, key, from, dir, 0.);
+            let mut seen = 0;
+            for b in trips.iter().filter(|b| (7. ..10.).contains(&(b.run.calls[b.at].dep / 3600.)) && b.run.calls.len() - b.at > 4).take(8) {
+                let mut s = board(key, from, dir, Some(b), Mode::Ride);
+                s.set_signals(true);
+                let mut still = 0.;
+                while s.elapsed < 1200. && s.phase != Phase::End {
+                    s.step(STEP);
+                    let signals = s.signals.as_ref().unwrap();
+                    seen += usize::from(signals.guests(s.service_time()).next().is_some());
+                    assert_eq!(signals.overlap_of(s.position), None, "{key} {dir} at {:.0} s", s.elapsed);
+                    still = if s.speed == 0. && s.phase == Phase::Driving { still + STEP } else { 0. };
+                    assert!(still < 400., "{key} {dir} stands at {:.0}: {:?}", s.position, signals.cab);
+                    assert_ne!(s.phase, Phase::Missed);
+                }
+            }
+            println!("{key} {dir}: {} trips, an intercity train for {:.0} s", trips.len(), seen as f64 * STEP);
+        }
+    }
 }
