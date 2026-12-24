@@ -1080,7 +1080,6 @@ fn cab(shell: &Shell, d: f64) {
     let number = label(0., 0., 256., 96.);
     if shell.near {
         shell.text.sticker(COATED, number, &|x, y| [d * x, y, d * 9.388], 0., 1.642, 0.61, 0.224);
-        shell.text.sticker(COATED, label(256., 0., 256., 96.), &|x, y| [d * x, y, d * 9.388], 0., 2.095, 1.23, 0.405);
         driver(shell, d);
     }
     for s in SIDES {

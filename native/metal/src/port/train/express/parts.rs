@@ -214,9 +214,17 @@ pub fn seat(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, wide: f64) {
         })
         .collect();
     skin(m, indoor(0.44), cloth, &rows, |p| [x, p[1] - 0.05, lean(p[1] - y)]);
-    m.housing(indoor(0.44), cloth, [x, y + 0.40, z + f * 0.07], [wide * 0.96, 0.13, 0.48], 0.05, 'y', 2.);
+    seat_cushion(m, [x, y, z], f, cloth, wide);
     // 흰 머리 덮개
     m.box_(indoor(0.55), rgb(0xe4e0d6), [x, y + 1.10, lean(1.10)], [wide * 0.62, 0.19, 0.142]);
+    seat_frame(m, [x, y, z], f, wide);
+}
+// KTX 본형은 등받이와 덮개만 따로 만들고 좌판, 팔걸이와 받침은 함께 쓴다.
+pub(super) fn seat_cushion(m: &CoachMesh, [x, y, z]: V, f: f64, cloth: f64, wide: f64) {
+    m.housing(indoor(0.44), cloth, [x, y + 0.40, z + f * 0.07], [wide * 0.96, 0.13, 0.48], 0.05, 'y', 2.);
+}
+pub(super) fn seat_frame(m: &CoachMesh, [x, y, z]: V, f: f64, wide: f64) {
+    let lean = |h: f64| z - f * (0.17 + (h - 0.40) * 0.27);
     // 등 뒤의 플라스틱 받침과 접힌 탁자
     m.box_(indoor(0.42), rgb(0x9da2a3), [x, y + 0.56, lean(0.56) - f * 0.075], [wide * 0.86, 0.36, 0.028]);
     for s in SIDES {
