@@ -9,7 +9,7 @@ use super::spread::Spread;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{gap_at, island_width, siding_at};
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[];
@@ -136,6 +136,7 @@ fn inner_pair(c: &Course, d: f64) -> Option<[usize; 2]> {
 /// 경의중앙선 안쪽에 나란한 두 선로. 대곡에서는 서해선, 행신과 강매에서는 서울역 계통이다.
 /// 능곡의 대피선은 식에 맡긴다.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    let own = own * widened(c, c.nearest(d));
     if let Some((full, share)) = looped(c, d, false) {
         return full * share;
     }
@@ -150,6 +151,16 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 fn loops(c: &Course) -> &Loops {
     c.memo.peek(|| Loops::read(c, include_str!("../../data/gyeongui-loops.txt")))
+}
+/// 식의 대피선 간격에 곱해 OSM에서 잰 간격으로 만든다. way.rs의 식은 안쪽 승강장이 없는
+/// 역에서 늘 같고, 섬식에서는 승강장 폭을 따른다.
+fn widened(c: &Course, s: &Platform) -> f64 {
+    let formula = match s.siding.as_deref() {
+        Some("inner") => 4.15 + 8.08,
+        Some("outer") => 4.15 + island_width(c, s.d),
+        _ => return 1.,
+    };
+    loops(c).apart(s).map_or(1., |x| x / formula)
 }
 /// 승강장 앞에서 대피선까지의 거리와, 이 자리에서 남은 비율.
 fn looped(c: &Course, d: f64, far: bool) -> Option<(f64, f64)> {
@@ -172,9 +183,10 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> 
     toe.map_or(own, |u| s.d + side * u)
 }
 
-/// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다.
+/// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다. 경의중앙선의
+/// K1은 옆 선로가 아니라 용산 북쪽 구내의 모형에 쓴다(scene/yongsan_north_yard.rs).
 pub const BESIDE: &[(&str, &[&str])] = &[
-    ("Kc", &["KcS", "Ki", "Kf"]),
+    ("Kc", &["KcS", "Ki", "Kf", "K1"]),
     ("KcS", &["Kc", "Ki"]),
     ("Ki", &["Kc", "KcS"]),
     ("Kf", &["Kc"]),

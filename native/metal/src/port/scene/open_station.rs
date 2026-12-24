@@ -510,6 +510,7 @@ pub fn station_doors(
     // The opening reaches further towards the train, which looks at the display
     // from there.
     let opening = display.map(|(d, way)| if way > 0. { [d - 1.55, d + 0.39] } else { [d - 0.39, d + 1.55] });
+    let turned = display.is_some_and(|(_, way)| way < 0.);
     let display = display.map(|(d, _)| d);
     let divide = |k: &Batch, d: f64, x: f64, l: f64| {
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
@@ -541,12 +542,14 @@ pub fn station_doors(
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
                 glaze(b, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                glaze(b, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
-                b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
+                // From the display towards the train that reads it.
+                let at = |x: f64| if turned { lo + x } else { hi - x };
+                glaze(b, if turned { d + 0.377 } else { d - 0.377 }, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                b.box_(Mat::STEEL, at(0.415), pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
-                    b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
+                    b.box_(Mat::STEEL, at(0.415), pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
-                b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
+                b.box_(Mat::STEEL, at(0.046), pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
                 glaze(b, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
@@ -2366,7 +2369,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     let left = side * c.layout_sign(at) * o < 0.;
-                    let arrow = labels.hubs.filter(|_| !screen && (near || !labels.both())).map(|hubs| hubs.near[if left { 0 } else { 1 }]);
+                    let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
+                    let arrow = hubs.filter(|_| !screen).map(|hubs| hubs[if left { 0 } else { 1 }]);
                     b.face(
                         arrow.unwrap_or(sign),
                         at + o * (0.091 + extra),
@@ -2863,6 +2867,20 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
 }
 // Underside of each floor above the tracks, including the higher
 // ceiling above the south stair landings.
+/// The yard as Gyeongui–Jungang trains see it: the islands of platforms 2·3, 4·5, 6,
+/// 7·8, 9·10 and 12·13, 32 m less than their distance from the middle of the pair.
+/// Their centres are measured on the OSM outlines, 9 to 102 m from there. Between the
+/// pair lies only the through road.
+fn jungang_island(off: f64) -> f64 {
+    match off as i32 {
+        -32 => -22.9,
+        -16 => -5.6,
+        0 => 12.1,
+        16 => 31.,
+        32 => 49.1,
+        _ => 70.1,
+    }
+}
 fn yongsan_ceiling(t: f64) -> f64 {
     if t < -98.5 {
         return 7.105;
@@ -2891,7 +2909,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     // Centre and width.
     let island = |off: f64, t: f64| {
         if c.track.han.is_none() {
-            return (if off == -32. { gap_at(c, at(t)) / 2. } else { origin + off * dir }, 8.62);
+            return (origin + jungang_island(off) * dir, 8.62);
         }
         let mut rows = rows.borrow_mut();
         let row = rows.entry(t.to_bits()).or_insert_with(|| {
@@ -2922,11 +2940,11 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             (64., 216.9, 211.2),
         ]
     } else {
-        [16., 32., 48., 64.].map(|off| (off, 135., 135.)).to_vec()
+        [16., 32., 48.].map(|off| (off, 135., 135.)).to_vec()
     };
     for (off, north, south) in ends {
         for s in [-1., 1.] {
-            if express && off == 64. {
+            if (express || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             let end = if s < 0. { north } else { south };
@@ -3215,7 +3233,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let top = yongsan_ceiling(t);
         b.box_(Mat::CEMENT, d, mid, top - 0.18, span - 0.1, 0.4, 0.89, 0x878c8d);
         for off in [-32., -16., 0., 16., 32., 48., 64.] {
-            if express && off == 64. {
+            if (express || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             if off >= 16. && off <= 48. && t <= 125. {
@@ -3261,7 +3279,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let t = -97. - length * i / 4.;
         let d = at(t + 0.96);
         for off in [-32., -16., 16., 32., 48., 64.] {
-            if express && off == 64. {
+            if (express || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             let (q, _) = island(off, t + 0.96);
@@ -3367,11 +3385,14 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         vec![-52., 16., 32., 48.]
     } else if split {
         vec![-44., 16., 32., 48., 64.]
+    } else if jungang {
+        vec![-16., 0., 16., 32., 48.]
     } else {
-        vec![if jungang { 0. } else { -32. }, -16., 16., 32., 48., 64.]
+        vec![-32., -16., 16., 32., 48., 64.]
     };
+    let place = |off: f64| if jungang { jungang_island(off) } else { off };
     for &off in &secondary {
-        let q = origin + off * dir;
+        let q = origin + place(off) * dir;
         let commuter = off <= 0.;
         let w = if commuter { 8.4 } else { 8.62 };
         let height = if commuter { f } else { 0.58 };
@@ -3563,10 +3584,10 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         let columns = if split {
             [&[-28., -12., 4.][..], &secondary].concat()
         } else {
-            vec![-32., -16., 0., 16., 32., 48., 64.]
+            [&[-32., -16., 0., 16., 32., 48.][..], if jungang { &[] } else { &[64.] }].concat()
         };
         for off in columns {
-            let q = origin + dir * off;
+            let q = origin + dir * place(off);
             b.pole(Mat::BASE, end, q, 3.31, 0.54, 6.8, 0xc5c6bd);
             for k in [-1., 1.] {
                 b.rod(
@@ -4243,8 +4264,9 @@ pub(super) fn catenary_beside(
 }
 // Approximated views across the station yard from Gyeongui–Jungang.
 // The Line 1 route builds these running tracks in the Han approach instead.
+// Distances of the OSM rails from the middle of the pair, less 32 m.
 fn yard_roads(x: f64, dir: f64) -> [f64; 12] {
-    [-22., -10., -6., 6., 10., 22., 26., 38., 42., 54., 58., 70.].map(|q| x + dir * q)
+    [-16.4, -11.1, -0.1, 4.8, 18.9, 22.9, 38., 41.6, 54.4, 58.6, 62.9, 78.7].map(|q| x + dir * q)
 }
 fn station_yard(b: &Batch, st: &Platform, x: f64) {
     let a = st.d - 137.;

@@ -4,12 +4,13 @@
 사용법: gyeongui-loops.py 선로.json > native/metal/src/port/data/gyeongui-loops.txt
 선로.json은 Overpass의 `way["railway"="rail"]; out geom;`(© OpenStreetMap contributors,
 ODbL), 본선은 seoul.json의 하행과 상행이다. 10 m마다 재고 표준편차 12 m로 고른다.
-값은 승강장 자리를 1, 본선을 0으로 본 비율이다. 승강장 앞의 거리는 배치마다 달라
-앱의 배치를 따르고, 갈라지는 자리와 휘는 모양만 지도에서 온다.
+값은 승강장 자리를 1, 본선을 0으로 본 비율이다. 승강장 앞의 거리는 `=` 줄에 따로 적는다.
+승강장 모형이 두 섬을 같은 폭으로 지어 하행과 상행의 평균 하나를 쓴다.
 """
 import importlib.util
 import json
 import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -21,6 +22,8 @@ STEP, FAR = 10, 700
 # 승강장 앞에서 대피선까지. 이 범위에 선로가 없으면 앱의 식을 그대로 쓴다. 대피선은 왼쪽,
 # 바깥 선로에 승강장이 있는 역의 통과선은 오른쪽이다.
 LOOP = -1, 8, 14
+# 앱에 바깥 대피선이나 안쪽 통과선이 없거나, 자리를 따로 정한 역에는 거리를 적지 않는다.
+WITHOUT = {'K110', 'K117', 'K120', 'K123', 'K125', 'K138', 'K311', 'K314', 'K316', 'K318', 'K321'}
 THROUGH = {'K123': (1, 3, 6), 'K125': (1, 3, 6), 'K135': (1, 8, 14), 'K137': (1, 8, 14)}
 
 
@@ -100,7 +103,8 @@ if __name__ == '__main__':
     print('''# 대피선이 본선에서 갈라지는 모양. 승강장 앞이 1, 본선이 0이다.
 # scripts/seoul/gyeongui-loops.py가 만든다. © OpenStreetMap contributors, ODbL.
 # @ 계통 역 up|down(어느 선로의 대피선) before|after(하행 방향으로 본 역의 앞뒤)
-# 역 가운데에서 잰 거리(m)와 비율.''')
+# 역 가운데에서 잰 거리(m)와 비율.
+# = 계통 역 승강장 앞에서 본선과 대피선 사이의 거리(m, 하행과 상행의 평균)''')
     lines = []
     for w in ways:
         if w['type'] != 'way':
@@ -119,7 +123,11 @@ if __name__ == '__main__':
             near = [s for s in lines if min(math.dist(s[0], (x, z)), math.dist(s[1], (x, z))) < 1100]
             other = min(back, key=lambda p: math.dist(p[:2], (x, z)))[2]
             which = THROUGH.get(code, LOOP)
-            for road, p in (('down', profile(path, d, near, which)), ('up', profile(back, other, near, which))):
+            both = [('down', profile(path, d, near, which)), ('up', profile(back, other, near, which))]
+            levels = [statistics.median(v for u, v in p.items() if abs(u) <= 90) for _, p in both if p]
+            if levels and key in ('Kc', 'Kf') and code not in WITHOUT:
+                print('=', key, code, f'{sum(levels) / len(levels):.1f}')
+            for road, p in both:
                 if p is None:
                     continue
                 s = shape(p)
