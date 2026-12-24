@@ -88,6 +88,49 @@ fn hi_seoul(b: &Batch, d: f64, x: f64, y: f64, out: f64) {
         b.face(letters, d, x + o * out, y, 1.2, 0.225, o * HALF, WHITE, 0.);
     }
 }
+/// Fittings on the wall behind a flight, `d` its outer face looking along `dir`.
+/// Dongjak (26547) has a grey steel door between two small plates, a payphone on
+/// a pillar, a socket plate and a course of grey granite at the foot. Dunchon
+/// Oryun (30396) has the doors but neither phone nor granite. Other stations
+/// follow the one of their stage.
+fn back_fittings(b: &Batch, first: bool, d: f64, dir: f64, x: f64, width: f64, f: f64) {
+    let yaw = if dir > 0. { PI } else { 0. };
+    let out = |o: f64| d + dir * o;
+    let door = x - width * 0.27;
+    if first {
+        b.box_(Mat::GRANITE, out(0.004), x, f + 0.3, width + 0.2, 0.34, 0.012, 0xa3a4a5);
+    }
+    // Frame, leaf, closer and lever.
+    b.box_(Mat::STEEL, out(0.012), door, f + 1.07, 0.98, 2.14, 0.03, 0x6b7076);
+    b.box_(Mat::PAINT, out(0.02), door, f + 1.05, 0.88, 2.08, 0.03, 0x7d838a);
+    b.box_(Mat::STEEL, out(0.05), door - 0.16, f + 1.98, 0.24, 0.06, 0.05, 0xa9adb0);
+    b.box_(Mat::STEEL, out(0.055), door + 0.34, f + 1.02, 0.13, 0.024, 0.03, 0xc6c9cb);
+    b.box_(Mat::BASE, out(0.038), door + 0.38, f + 1.02, 0.05, 0.17, 0.008, 0x55595d);
+    for o in [-0.62, 0.62] {
+        // The outer one would hang over the corner of a narrow flight.
+        if js::abs(door + o - x) < width / 2. - 0.05 {
+            b.box_(Mat::PAINT, out(0.01), door + o, f + 1.86, 0.2, 0.13, 0.012, 0x8d8b88);
+        }
+    }
+    let phone = x + width * 0.24;
+    b.box_(Mat::PAINT, out(0.004), phone + 0.42, f + 0.82, 0.2, 0.16, 0.014, 0xdededb);
+    if !first || width < 2.2 {
+        return;
+    }
+    b.box_(Mat::STEEL, out(0.08), phone, f + 0.88, 0.2, 1.76, 0.1, 0x8b9093);
+    b.box_(Mat::STEEL, out(0.17), phone, f + 0.03, 0.34, 0.06, 0.34, 0x8b9093);
+    b.box_(Mat::PAINT, out(0.14), phone, f + 1.22, 0.42, 0.72, 0.05, 0xa7abad);
+    for o in [-0.21, 0.21] {
+        b.box_(Mat::PAINT, out(0.24), phone + o, f + 1.22, 0.018, 0.72, 0.22, 0x9a9ea1);
+    }
+    b.box_(Mat::STEEL, out(0.27), phone, f + 0.86, 0.44, 0.03, 0.26, 0xb3b7b9);
+    // The set, its screen and keys, and the handset in the cradle at its left.
+    b.box_(Mat::PAINT, out(0.21), phone + 0.03, f + 1.2, 0.26, 0.44, 0.1, 0xc9ccce);
+    b.box_(Mat::RUBBER, out(0.262), phone + 0.06, f + 1.34, 0.13, 0.05, 0.006, 0x1f2a26);
+    b.box_(Mat::RUBBER, out(0.262), phone + 0.06, f + 1.18, 0.11, 0.13, 0.006, 0x4d5154);
+    b.box_(Mat::RUBBER, out(0.285), phone - 0.07, f + 1.22, 0.045, 0.22, 0.05, 0x1d1f21);
+    b.face(Mat::SHADOW, out(0.2), phone, f + 0.028, 0.9, 0.8, yaw, WHITE, -HALF);
+}
 /// Escalators at 905 and 932 as well: photos 26005 and 30187.
 fn moves(code: f64) -> bool {
     [905., 926., 928., 929., 932.].contains(&code) || code >= 934.
@@ -626,6 +669,9 @@ pub fn nine_station(
             b.box_(Mat::BASE, back, x + k * width / 6., f + 1.69, 0.012, 3.1, 0.168, 0x65686c);
         }
         b.box_(Mat::BASE, back, x, f + 0.065, width + 0.21, 0.13, 0.18, 0x3b3d3f);
+        if !WEB_LOOK {
+            back_fittings(b, first, back + dir * 0.08, dir, x, width, f);
+        }
     };
     // The fixed steps are unlit, as the light from straight above misses risers.
     // Steps are solid down to the floor in front of the back wall and thin past it.
