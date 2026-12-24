@@ -1458,13 +1458,15 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     let face: Vec<Vec<V>> = back[1..=6].iter().rev().map(|k| row(*k, 0.12 * js::PI, 0.88 * js::PI, 4, 0.003)).collect();
     for (i, k) in face.windows(2).enumerate() {
         for j in 0..4 {
-            let (t, u) = (i as f64 * 0.15, (j % 2) as f64 / 2.);
-            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [u, u + 0.5], [t, t + 0.15]);
+            let t = i as f64 * 0.15 + j as f64 * 0.06;
+            print([k[0][j], k[0][j + 1], k[1][j + 1], k[1][j]], [0., 1.], [t, t + 0.15]);
         }
     }
     let half = wide * 0.72;
-    for x in [0., half] {
-        print([[x, 0.4575, 0.13], [x - half, 0.4575, 0.13], [x - half, 0.4575, -0.22], [x, 0.4575, -0.22]], [0., 1.], [0.45, 0.85]);
+    for k in 0..4 {
+        let [a, b] = [k, k + 1].map(|k| half * (1. - 0.5 * k as f64));
+        let t = 0.40 + 0.06 * k as f64;
+        print([[a, 0.4575, 0.13], [b, 0.4575, 0.13], [b, 0.4575, -0.22], [a, 0.4575, -0.22]], [0., 1.], [t, t + 0.35]);
     }
     // 뒤의 천은 흰 판에 가리지 않는 양옆만 만든다.
     for (from, to) in [(-1., -0.8), (-0.2, 0.)] {
@@ -1502,7 +1504,17 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         let round = span(-0.35, 1.9, 9).into_iter().map(|a| [1.07 + 0.067 * js::cos(a), 0.285 - 0.067 * js::sin(a)]);
         (0.115, [[1.243, 0.415], [1.22, 0.350]].into_iter().chain(round).chain([[0.95, 0.246], [0.86, 0.246]]).collect())
     } else {
-        (0.128, vec![[1.212, 0.462], [1.243, 0.430], [1.243, 0.395], [1.215, 0.345], [1.17, 0.316], [1.08, 0.298], [0.98, 0.283], [0.88, 0.260]])
+        let hug = |k: [f64; 4], front: f64| {
+            let edge = js::acos(js::pow(js::min(0.128 / (k[2] * wide * 2.), 0.98), 1. / 0.45));
+            row(k, front * edge, front * (js::PI - edge), 3, 0.006)
+        };
+        let low = std::array::from_fn(|i| mix(back[3][i], back[4][i], 0.62));
+        let over = [1.243, 0.409, 0.34, 0.002];
+        let mut rows = vec![hug(low, 1.)];
+        rows.extend(back[4..].iter().map(|k| hug(*k, 1.)));
+        rows.extend([hug(over, 1.), hug(back[8], -1.), hug(back[7], -1.)]);
+        super::parts::skin(&m, indoor(0.52), rgb(0xe0ddd4), &rows, |_| [0., 1.0, 0.375]);
+        (0., vec![])
     };
     for k in cover.windows(2) {
         m.quad(indoor(0.56), rgb(0xe9e7e1), [-hw, k[0][0], k[0][1]], [hw, k[0][0], k[0][1]], [hw, k[1][0], k[1][1]], [-hw, k[1][0], k[1][1]], None, None, None);
@@ -1867,13 +1879,14 @@ fn crew() -> Shapes {
     Shapes::pack(m, mesh(), mesh())
 }
 /// 운전대의 화면들: 눈을 둘러싼 각도(도, 오른쪽이 +), 거리, 가운데 높이, 너비, 높이, 뒤로 누운 각도.
-const PANELS: [[f64; 6]; 6] = [
+const PANELS: [[f64; 6]; 7] = [
     [-37., 0.90, 2.325, 0.290, 0.215, 24.],
     [-13.5, 0.93, 2.325, 0.165, 0.225, 24.],
     [-1.5, 0.93, 2.325, 0.165, 0.225, 24.],
     [48., 0.82, 2.285, 0.310, 0.235, 30.],
     [-62., 0.86, 2.325, 0.235, 0.290, 24.],
     [22., 0.90, 2.310, 0.270, 0.300, 26.],
+    [72., 0.88, 2.325, 0.225, 0.240, 24.],
 ];
 /// 그 판 위의 자리: 오른쪽 u, 위 v, 앞으로 나온 높이 h.
 fn panel_at(k: usize) -> impl Fn(f64, f64, f64) -> V {
@@ -2000,7 +2013,7 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
     strip(&arc(0.50, 2.10), &arc(0.50, 2.17), tint(black, 1.2));
     strip(&arc(0.62, CAB_FLOOR), &arc(0.50, 2.10), tint(black, 0.8));
     // 화면 넷과 단추판 둘
-    for (k, art) in [(0, Some(TCMS_ART)), (1, Some(SPEED_ART)), (2, None), (3, Some(RUN_ART)), (4, None), (5, None)] {
+    for (k, art) in [(0, Some(TCMS_ART)), (1, Some(SPEED_ART)), (2, None), (3, Some(RUN_ART)), (4, None), (5, None), (6, None)] {
         let at = panel_at(k);
         let [_, _, _, w, h, _] = PANELS[k];
         let slab = |w: f64, h: f64, lift: f64, c: f64| {
@@ -2040,9 +2053,35 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
                 let (p, q) = (at(0.02, 0.075, 0.039), at(0.02 + 0.045 * js::sin(a), 0.075 + 0.045 * js::cos(a), 0.039));
                 m.rod(dim, c, p, q, 0.0022, 5., 0.001, true);
             }
+            // 이름표, 여닫개와 노란 손잡이
+            for (u, v) in [(-0.085, 0.036), (-0.005, -0.039), (-0.075, -0.129), (-0.005, -0.129), (0.065, -0.129), (-0.08, -0.028), (0.075, -0.052)] {
+                m.quad(indoor(0.40), rgb(0xd9d8d2), at(u - 0.022, v - 0.005, 0.0115), at(u + 0.022, v - 0.005, 0.0115), at(u + 0.022, v + 0.005, 0.0115), at(u - 0.022, v + 0.005, 0.0115), None, None, None);
+            }
+            m.rod(STEEL, rgb(0xc7c8c4), at(-0.08, -0.010, 0.010), at(-0.08, 0.006, 0.040), 0.007, 8., 0.006, true);
+            m.rod(dim, rgb(0x20262c), at(0.075, -0.025, 0.010), at(0.075, -0.025, 0.030), 0.017, 14., 0.014, true);
+            m.rod(indoor(0.45), rgb(0xd8b52a), at(0.055, -0.025, 0.031), at(0.098, -0.025, 0.031), 0.006, 8., 0.005, true);
             for (u, v, c) in [(-0.085, 0.06, rgb(0x2f62c4)), (-0.005, -0.015, rgb(0xd9a625)), (-0.075, -0.105, rgb(0xd9a625)), (-0.005, -0.105, rgb(0x2f9a57)), (0.065, -0.105, rgb(0xd9a625))] {
                 button(u, v, 0.014, c, 0.55);
             }
+        } else if k == 6 {
+            // 오른쪽 끝 판: 무전기의 작은 표시창과 단추, 송화구의 살
+            slab(0.190, 0.105, 0.012, rgb(0x15181b));
+            m.quad(indoor(0.55), rgb(0x9fb98f), at(-0.080, 0.012, 0.0135), at(0.020, 0.012, 0.0135), at(0.020, 0.044, 0.0135), at(-0.080, 0.044, 0.0135), None, None, None);
+            for r in 0..3 {
+                for i in 0..3 {
+                    let (u, v) = (0.042 + 0.019 * i as f64, 0.034 - 0.019 * r as f64);
+                    m.quad(indoor(0.40), rgb(0xc9ccca), at(u - 0.007, v - 0.006, 0.0135), at(u + 0.007, v - 0.006, 0.0135), at(u + 0.007, v + 0.006, 0.0135), at(u - 0.007, v + 0.006, 0.0135), None, None, None);
+                }
+            }
+            for i in 0..6 {
+                let v = -0.068 - 0.008 * i as f64;
+                m.quad(dim, rgb(0x08090a), at(-0.085, v, 0.0115), at(0.0, v, 0.0115), at(0.0, v + 0.004, 0.0115), at(-0.085, v + 0.004, 0.0115), None, None, None);
+            }
+            m.rod(dim, rgb(0x14171a), at(-0.060, -0.022, 0.012), at(-0.060, -0.022, 0.030), 0.013, 14., 0.011, true);
+            button(0.040, -0.088, 0.010, rgb(0x2f9a57), 0.6);
+            button(0.080, -0.088, 0.010, rgb(0xc22a22), 0.6);
+            button(-0.080, 0.090, 0.007, rgb(0xd9a625), 0.8);
+            button(-0.045, 0.090, 0.007, rgb(0x2f62c4), 0.8);
         } else {
             // 오른쪽 판: 주 차단기, 스위치 두 줄, 큰 절환 손잡이
             button(-0.03, 0.095, 0.016, rgb(0xc22a22), 0.7);
@@ -2051,15 +2090,21 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
                 button(u, 0.075, 0.007, rgb(0x2f62c4), 0.8);
             }
             for r in 0..2 {
-                for i in 0..6 {
-                    let (u, v) = (-0.105 + 0.030 * i as f64, 0.015 - 0.075 * r as f64);
-                    m.rod(indoor(0.42), rgb(0xc7c8c4), at(u, v, 0.010), at(u, v + 0.018, 0.034), 0.0085, 6., 0.0075, true);
-                }
-                // 스위치 사이의 낮은 보호대
+                // 납작한 흰 젖힘 스위치 일곱과 그 사이의 보호대, 위의 이름표 줄
+                let v = 0.012 - 0.078 * r as f64;
                 for i in 0..7 {
-                    let (u, v) = (-0.120 + 0.030 * i as f64, 0.005 - 0.075 * r as f64);
-                    m.rod(dim, rgb(0x15171a), at(u, v - 0.010, 0.016), at(u, v + 0.030, 0.016), 0.003, 5., 0.003, true);
+                    let u = -0.112 + 0.0255 * i as f64;
+                    let [a, b, c, d] = [[-0.0095, 0.], [0.0095, 0.], [0.0085, 0.030], [-0.0085, 0.030]];
+                    let ring = |h: f64| [a, b, c, d].map(|[x, y]| at(u + x, v + y, 0.012 + y * 0.8 + h));
+                    m.loft(indoor(0.42), rgb(0xcfd0cb), &ring(0.), &ring(0.007), true);
+                    let [a, b, c, d] = ring(0.007);
+                    m.quad(indoor(0.42), rgb(0xdcddd8), a, b, c, d, None, None, None);
                 }
+                for i in 0..8 {
+                    let u = -0.1248 + 0.0255 * i as f64;
+                    m.rod(dim, rgb(0x15171a), at(u, v - 0.006, 0.018), at(u, v + 0.036, 0.018), 0.0022, 5., 0.0022, true);
+                }
+                m.quad(indoor(0.38), rgb(0xd0d1cc), at(-0.122, v - 0.022, 0.0115), at(0.052, v - 0.022, 0.0115), at(0.052, v - 0.012, 0.0115), at(-0.122, v - 0.012, 0.0115), None, None, None);
             }
             m.rod(dim, rgb(0x55656d), at(0.095, -0.01, 0.01), at(0.095, -0.01, 0.035), 0.030, 18., 0.026, true);
             m.box_(dim, rgb(0x6b7b83), at(0.095, -0.01, 0.045), [0.07, 0.014, 0.018]);
@@ -2120,7 +2165,8 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         m.rod(RUBBERY, BLACK, along(p, q, 0.55), q, 0.014, 10., 0.019, true);
     };
     lever(-60., 0.68, 0.03, 0.15);
-    lever(-44., 0.68, 0.02, 0.15);
+    lever(-46., 0.68, 0.02, 0.15);
+    lever(-32.5, 0.66, 0.04, 0.14);
     lever(26., 0.60, -0.03, 0.17);
     lever(46., 0.62, 0., 0.12);
     // 오른쪽 막대의 고무 주름
@@ -2136,6 +2182,48 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         let t = deg * js::PI / 180.;
         let p = [EYE[0] + 0.60 * js::sin(t), 2.185, EYE[2] - 0.60 * js::cos(t)];
         m.rod(indoor(0.5), c, p, [p[0], p[1] + 0.022, p[2]], 0.022, 14., 0.020, true);
+    }
+    // 운전대 양 끝에 이어진 옆 장: 왼쪽은 돌리는 스위치 여섯과 송수화기, 오른쪽은 스위치와 서랍
+    for s in SIDES {
+        let (x, zc, y) = (s * 1.10, EYE[2] + 0.34, 2.10);
+        let (w, l) = (0.40, 0.92);
+        m.box_(dim, rgb(0x24272a), [x, (CAB_FLOOR + y) / 2., zc], [w, y - CAB_FLOOR, l]);
+        m.box_(dim, tint(black, 1.2), [x, y + 0.008, zc], [w + 0.03, 0.022, l + 0.02]);
+        let face = x - s * (w / 2. + 0.002);
+        for (h, tall) in [(1.70, 0.28), (1.955, 0.17)] {
+            for d in SIDES {
+                m.box_(dim, rgb(0x34383c), [face, h, zc + d * 0.225], [0.008, tall, 0.42]);
+                m.box_(STEEL, rgb(0x9a9d9d), [face - s * 0.010, h + tall * 0.32, zc + d * 0.225], [0.014, 0.014, 0.09]);
+            }
+        }
+        for r in 0..2 {
+            for i in 0..3 {
+                let (u, v) = (x - 0.10 + 0.13 * r as f64, zc - 0.34 + 0.115 * i as f64);
+                m.box_(STEEL, rgb(0xa9acab), [u, y + 0.021, v], [0.056, 0.005, 0.056]);
+                m.rod(dim, rgb(0x1a1c1e), [u, y + 0.022, v], [u, y + 0.044, v], 0.018, 14., 0.015, true);
+                m.box_(dim, rgb(0x2c3034), [u, y + 0.048, v], [0.009, 0.012, 0.040]);
+                m.box_(indoor(0.40), rgb(0xd9d8d2), [u, y + 0.020, v + 0.040], [0.052, 0.003, 0.013]);
+            }
+        }
+        if s < 0. {
+            // 송수화기와 말린 줄
+            m.housing(dim, rgb(0x15181a), [x, y + 0.035, zc + 0.24], [0.085, 0.035, 0.24], 0.015, 'z', 2.);
+            for d in SIDES {
+                m.housing(dim, rgb(0x15181a), [x, y + 0.050, zc + 0.24 + d * 0.090], [0.075, 0.040, 0.065], 0.015, 'y', 3.);
+            }
+            for k in 0..9 {
+                m.rod(RUBBERY, BLACK, [x - 0.09, y + 0.030, zc + 0.16 + 0.018 * k as f64], [x - 0.09, y + 0.030, zc + 0.170 + 0.018 * k as f64], 0.011, 8., 0.011, true);
+            }
+        } else {
+            m.box_(indoor(0.36), rgb(0xd9d8d1), [x, y + 0.022, zc + 0.25], [0.21, 0.004, 0.297]);
+            m.box_(dim, rgb(0x2a2d31), [x, y + 0.026, zc + 0.115], [0.12, 0.008, 0.022]);
+        }
+    }
+    // 앞 벽: 덮개 앞면의 송풍구
+    for k in -3..=3 {
+        let t = (k as f64 * 17.) * js::PI / 180.;
+        let p = |r: f64, o: f64, y: f64| [EYE[0] + r * js::sin(t + o), y, EYE[2] - r * js::cos(t + o)];
+        m.quad(dim, rgb(0x0a0b0c), p(1.035, -0.10, 2.4605), p(1.035, 0.10, 2.4605), p(1.065, 0.10, 2.4575), p(1.065, -0.10, 2.4575), None, None, None);
     }
     // 기관사 의자: 목 받침이 있는 짙은 의자
     let (y, c) = (CAB_FLOOR, CHAIR);
@@ -2343,15 +2431,16 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
             dice ^= dice << 5;
             f64::from(dice % n)
         };
-        for k in 0..20 {
-            let x = 851. + 4. * k as f64;
-            let mut y = 517. + roll(24);
-            while y < 900. {
-                let long = 4. + roll(18);
-                if roll(10) < 6. {
-                    block(thread[0], x + roll(2), y, 1.2, js::min(long, 914. - y));
+        // 한 칸이 1 mm쯤이다. 실은 6 mm마다 한 줄이고 굵기는 1 mm 남짓이다.
+        for k in 0..14 {
+            let x = 851. + 5.7 * k as f64;
+            let mut y = 517. + roll(16);
+            while y < 910. {
+                let long = 3. + roll(13);
+                if roll(10) < 7. {
+                    block(thread[0], x + 0.5 * roll(3), y, 1.1, js::min(long, 914. - y));
                 }
-                y += long + 3. + roll(9);
+                y += long + 1.5 + roll(5);
             }
         }
         for k in 0..66 {
