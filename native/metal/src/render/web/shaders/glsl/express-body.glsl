@@ -178,6 +178,31 @@
     cabinLit=1.;
   }else if(part>23.5&&part<24.5){
     cabinLit=1.; // KTX 운전실의 책상과 계기
+  }else if(part>24.5&&part<25.5){
+    // KTX 좌석의 벨벳: 결이 눌린 얼룩과 엇갈린 작은 점
+    vec2 q=vec2(place.x,place.y+place.z*.9)/.024;
+    float px=max(fwidth(q.x)+fwidth(q.y),.001);
+    q.x+=.5*mod(floor(q.y),2.);
+    float mark=(1.-smoothstep(.06,.06+px,length(fract(q)-.5)))*(1.-smoothstep(.25,.6,px));
+    paint*=.84+.32*cloud(vec2(place.x*8.,(place.y+place.z)*6.));
+    paint=mix(paint,vec3(.26,.22,.11),.6*mark);
+    cabinLit=1.;
+  }else if(part>25.5&&part<26.5){
+    // 요철 고무 바닥: 엇갈린 둥근 단추
+    vec2 q=place.xz/vec2(.044,.038);
+    float px=max(fwidth(q.x)+fwidth(q.y),.001);
+    q.x+=.5*mod(floor(q.y),2.);
+    float r=length(fract(q)-.5),seen=1.-smoothstep(.35,.9,px);
+    float stud=1.-smoothstep(.30,.30+px,r),rim=stud-(1.-smoothstep(.24,.24+px,r));
+    paint*=1.+seen*(.16*(stud-.28)-.34*rim);
+    paint*=.86+.26*cloud(place.xz*vec2(2.6,1.1));
+    cabinLit=1.;
+  }else if(part>26.5&&part<27.5){
+    // 벽 아래와 선반 밑의 펠트
+    vec2 q=vec2(place.z,place.y+place.x);
+    float seen=1.-smoothstep(.4,1.2,fwidth(q.x*170.)+fwidth(q.y*170.));
+    paint*=.93+.12*cloud(q*vec2(38.,46.))+.36*seen*(cloud(q*170.)-.5);
+    cabinLit=1.;
   }else if(part>.5&&part<1.5){
     cabinLit=1.;
   }else if(part>29.5&&part<33.5){

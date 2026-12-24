@@ -164,9 +164,13 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
         }
         // The foot of the neck spreads over the shoulders, under every top there
         // is. Behind and beside it nothing but the clothes may be seen.
+        // The same goes for the shirt under a coat, which comes through its back.
+        let zones: Vec<usize> = rows_of("riderBones").map(|b| b[3] as usize).collect();
+        let coated = zones.iter().zip(&g.vertices).any(|(z, v)| *z == COAT && v.position[2] < -0.05 && (1.30..1.40).contains(&v.position[1]));
         let hidden = |i: &u32| {
             let v = &g.vertices[*i as usize].position;
-            matches!(p, Piece::Face(_)) && v[1] < 1.425 && v[2] < 0.03
+            let under = coated && zones[*i as usize] == Zone::Inner as usize && v[1] < 1.45 && v[2] < 0.;
+            under || matches!(p, Piece::Face(_)) && v[1] < 1.425 && v[2] < 0.03
         };
         out.indices.extend(g.indices.chunks_exact(3).filter(|t| !t.iter().all(hidden)).flatten().map(|i| first + i));
     }
