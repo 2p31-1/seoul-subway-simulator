@@ -142,6 +142,7 @@ pub mod rivers;
 pub mod sangbong_villas;
 pub mod riverside;
 pub mod road_commercial;
+mod road_bank;
 pub mod road_corner;
 pub mod road_crossing;
 pub mod road_features;

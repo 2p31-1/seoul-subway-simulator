@@ -9,6 +9,7 @@ use super::oksu_park::{oksu_pier, oksu_ramps};
 use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
+use super::road_bank::{Brink, bank};
 use super::road_corner::{self, corners, footway, Corner};
 use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
@@ -683,6 +684,13 @@ impl Builder<'_> {
             } else {
                 for [lo, hi] in rest(0., length, &mut gone(width * 0.5 + 0.1, width * 0.5 + side)) {
                     strip_in(street, SIDEWALK, edge + sign * (side * 0.5 + 0.1), -0.19, side, 0.65, 0xffffff, lo, hi);
+                    if !raised && open {
+                        let taken = |x: f64, z: f64| {
+                            streets.contains(x, z, 0.1) || land.on_track(x, z, 1., 1., 0.) || land.water(x, z) || at_entrance(x, z, 0.2)
+                        };
+                        let outside = Brink { at: &at, edge: edge + sign * (side + 0.1), sign, ground: &|x, z| land.ground(x, z), taken: &taken };
+                        bank(street, &outside, lo, hi);
+                    }
                 }
                 for [lo, hi] in &kerbs {
                     strip(edge + sign * 0.075, 0.07, 0.198, 0.236, 0xc6c4bd, *lo, *hi);

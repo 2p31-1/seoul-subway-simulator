@@ -3030,6 +3030,11 @@
 {"id": "sn-dm-k112-800", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [800, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +800 m 북쪽 차창: 서빙고로가 보이는지"},
 {"id": "sn-dm-k112-1300", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [1300, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +1300 m 북쪽 차창: 서빙고로가 보이는지"},
 {"id": "sn-dm-k112-1800", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [1800, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +1800 m 북쪽 차창: 서빙고로가 보이는지"},
-{"id": "sn-xw-k1d-mint", "route": "K1D", "dir": 1, "station": "병점", "offset": 225, "view": "cab", "tags": ["study-north"], "note": "병점 남쪽 연두 방음벽의 색"}
+{"id": "sn-xw-k1d-mint", "route": "K1D", "dir": 1, "station": "병점", "offset": 225, "view": "cab", "tags": ["study-north"], "note": "병점 남쪽 연두 방음벽의 색"},
+{"id": "bank-sincheon", "route": "Ki", "dir": 1, "station": "S19", "view": "free", "world": [-16858.42, 21.1, 13981.27, -16858.93, 20.7, 13991.28], "fov": 58, "tags": ["roads", "bank"], "note": "신천 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "bank-siheung", "route": "Ki", "dir": 1, "station": "S22", "view": "free", "world": [-15227.31, 10.25, 20384.4, -15220.71, 10.05, 20391.94], "fov": 58, "tags": ["roads", "bank"], "note": "시흥시청 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "bank-wonsi", "route": "Ki", "dir": 1, "station": "S28", "view": "free", "world": [-16911.84, 12.08, 29313.98, -16912.8, 11.73, 29304.01], "fov": 58, "tags": ["roads", "bank"], "note": "원시 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "bank-seonbu", "route": "Ki", "dir": 1, "station": "S25", "view": "free", "world": [-14814.38, 14.54, 25622.08, -14814.77, 13.68, 25632.09], "fov": 58, "tags": ["roads", "bank"], "note": "선부 1번 출구 옆 보도의 높이와 비탈"},
+{"id": "bank-ichon", "route": "Kc", "dir": 1, "station": "이촌", "view": "free", "world": [-420.02, 20.3, 4780.85, -409.49, 19.2, 4789.07], "fov": 60, "tags": ["roads", "bank"], "note": "이촌 1번 출구 옆 보도의 높이와 비탈"}
 ]
 }

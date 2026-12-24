@@ -112,6 +112,8 @@ const REACH: f64 = 1.6;
 /// The wide canopies stand on the pavement itself, which must not run through
 /// them: exit 2 of Seongnam.
 const LEAN_REACH: f64 = 0.35;
+/// A lower step beside an exit is no more than a kerb.
+const KERB: f64 = 0.2;
 /// The pavement an entrance opens to, where it lies so high above the ground
 /// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
 /// ground under the entrance.
@@ -126,8 +128,30 @@ fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
             top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v));
         }
     }
-    let on_walk = || land.paving(e.x, e.z).is_finite() && matches!(exit_shape(e).shape, Shape::Lean(_));
-    (top - high > REACH || top - high > LEAN_REACH && on_walk()).then_some(top)
+    // The wide canopies lay a forecourt that meets the pavement by itself.
+    let lean = matches!(exit_shape(e).shape, Shape::Lean(_));
+    // An exit whose own paving touches the street belongs to the pavement.
+    if top == f64::NEG_INFINITY && !lean {
+        let [left, right, ahead, _] = e.apron;
+        let mut touched = vec![];
+        for u in [-e.width / 2. - left, -e.width / 2. - left / 2., 0., e.width / 2. + right / 2., e.width / 2. + right] {
+            for v in [-e.length / 2. - ahead / 2., -e.length / 2., 0., e.length / 2.] {
+                let y = land.paving(e.x + c * u + s * v, e.z - s * u + c * v);
+                if y.is_finite() {
+                    touched.push(y);
+                }
+            }
+        }
+        // The street climbs along the exit. Its middle leaves the least step.
+        let middle = touched.iter().sum::<f64>() / touched.len() as f64;
+        return (KERB..=REACH).contains(&(middle - high)).then_some(middle);
+    }
+    let least = match lean {
+        true if land.paving(e.x, e.z).is_finite() => LEAN_REACH,
+        true => REACH,
+        false => KERB,
+    };
+    (top - high > least).then_some(top)
 }
 /// Where somebody stands who has just left an entrance.
 pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
