@@ -18,6 +18,8 @@ use std::sync::LazyLock;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 용산 북쪽의 급행 인상선과, 서울 급행이 달리는
 /// 서울역(지상)~용산은 줄기와 다른 선로다.
 pub const SHARED: &[Shared] = &[
@@ -306,6 +308,14 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     let own = at_guil(c, d, 1).unwrap_or(own);
     // 안쪽 상행은 `gap - siding`에 놓인다. 두 선로가 OSM에서 고르게 벗어나게 한다.
     four(c, d).map_or(own, |[down, inner, up]| mix(own, (down + up - inner) / 2., open(c, d)))
+}
+
+/// 네 선로 구간의 안쪽 상행까지의 거리.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if !reference(c) || third(c.nearest(d)).is_some() {
+        return own;
+    }
+    four(c, d).map_or(own, |[_, inner, _]| mix(own, inner, open(c, d)))
 }
 
 #[cfg(test)]

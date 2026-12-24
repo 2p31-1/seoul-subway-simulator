@@ -3,7 +3,7 @@ use super::arex_west::susaek_rails;
 use super::gwangmyeong_yard;
 use super::han::{han_layout, han_siding};
 use super::mapped_roads::mapped_axes;
-use super::way::{gap_at, proportions, siding_at};
+use super::way::{gap_at, proportions, far_siding_at, siding_at};
 use crate::course::Course;
 use crate::js;
 use crate::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -76,7 +76,7 @@ impl Clearance {
             let wide = c.line.code.starts_with("K1") && matches!(&*s.stop.code, "P155" | "P168");
             let mut offsets = if wide {
                 let extra = siding_at(c, d);
-                vec![0., extra, gap - extra, gap]
+                vec![0., extra, far_siding_at(c, d), gap]
             } else if station {
                 vec![0., gap * 0.5, gap]
             } else {

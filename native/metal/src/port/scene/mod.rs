@@ -111,6 +111,7 @@ pub mod oksu_station;
 pub mod open_bank;
 pub mod open_station;
 pub mod oryu_yard;
+pub mod other_lines;
 pub mod park_bikes;
 pub mod passages;
 pub mod passengers;

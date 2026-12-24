@@ -93,6 +93,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         service: None,
         lane: None,
         trunks: vec![],
+        others: None,
         rise: None,
         beside_run: None,
         spread: None,

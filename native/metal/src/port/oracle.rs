@@ -1050,6 +1050,7 @@ pub fn track(v: &Value) -> Track {
         spread: None,
         trunks: vec![],
         facing: None,
+        others: None,
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {
