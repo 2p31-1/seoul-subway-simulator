@@ -8,6 +8,7 @@ mod east;
 pub mod l1;
 mod solo;
 mod south;
+mod spread;
 
 /// 광명셔틀과 8호선.
 const MOVED: &[&str] = &[
