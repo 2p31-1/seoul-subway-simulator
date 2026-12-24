@@ -242,9 +242,10 @@ impl Builder<'_> {
         };
         if shoulder {
             // Give the blacktop a thin edge over sloped earth where coarse
-            // elevation cells leave daylight underneath a village road.
+            // elevation cells leave daylight underneath a village road. The
+            // grass comes up to the blacktop, or its side shows as a dark band.
             let depth = [h - ground + 0.9, a - land.ground(x, z) + 0.4, b - land.ground(u, v) + 0.4].into_iter().fold(0.7, js::max);
-            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - 0.17);
+            let p = *at(length / 2., 0., 0.).add_scaled_vector(vertical, -depth * 0.5 - 0.04);
             let size = v3(width + 0.34, depth, js::hypot(&[length, b - a]) + overlap * 2.);
             pavement.add(&VERGE, Mat::BASE, Matrix4::new().compose(p, rot, size), 0x59634e);
         }

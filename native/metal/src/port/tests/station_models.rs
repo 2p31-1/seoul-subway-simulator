@@ -33,13 +33,14 @@ fn points(model: &Model, kit: &Surfaces, out: &mut Vec<Point>) {
         }
     }
 }
-fn built(c: &Arc<Course>, kit: &Arc<Surfaces>, i: usize, net: &seoul_port::lines::Network) -> Vec<Point> {
+/// 점들과, 전광판이 걸려 있는지.
+fn built(c: &Arc<Course>, kit: &Arc<Surfaces>, i: usize, net: &seoul_port::lines::Network) -> (Vec<Point>, bool) {
     let s = Station::new(c, kit, &c.stations[i], net);
     let mut out = vec![];
     for model in s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]) {
         points(model, kit, &mut out);
     }
-    out
+    (out, s.model.draws.iter().any(|d| d.material == s.labels.led))
 }
 fn cell(p: Vector3) -> [i64; 3] {
     [p.x, p.y, p.z].map(|v| (v / 0.25).floor() as i64)
@@ -88,7 +89,7 @@ fn both_directions_see_the_same_station() {
             // 응암순환은 역 차례가 뒤집힌 노선으로 달린다.
             let Some(j) = up.stations.iter().rposition(|t| t.stop.code == s.stop.code && t.i == s.i) else { continue };
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| [built(down, &kit, *i, &net), built(up, &kit, j, &net)]));
-            let Ok([a, b]) = made else {
+            let Ok([(a, down_led), (b, up_led)]) = made else {
                 out.push((1., format!("{key}\t{}\t짓지 못함", s.stop.name)));
                 continue;
             };
@@ -101,7 +102,8 @@ fn both_directions_see_the_same_station() {
                 m.truncate(5);
                 m.iter().map(|(name, (n, p))| format!("{name} {n}({:.1},{:.1},{:.1})", p.x, p.y, p.z)).collect::<Vec<_>>().join(" ")
             };
-            out.push((share, format!("{key}\t{}\t하행 {}점\t상행 {}점\t하행에만 {}\t상행에만 {}", s.stop.name, a.len(), b.len(), most(p), most(q))));
+            let led = if down_led == up_led { "" } else if down_led { "\t상행에 전광판 없음" } else { "\t하행에 전광판 없음" };
+            out.push((share, format!("{key}\t{}\t하행 {}점\t상행 {}점\t하행에만 {}\t상행에만 {}{led}", s.stop.name, a.len(), b.len(), most(p), most(q))));
         }
         out
     };

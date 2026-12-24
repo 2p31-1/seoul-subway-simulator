@@ -1,4 +1,5 @@
 //! src/scene/geometry.ts
+use super::platform_access::Face;
 use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
@@ -125,6 +126,9 @@ pub struct Batch {
     /// Where the batch sees the line turned by half a circle, and the lateral
     /// place of the axis there. See `Hall::turn`.
     turn: Option<[f64; 2]>,
+    /// The face where the train stops, for a station on the reference course
+    /// seen from the lane beside it.
+    pub far: Option<Face>,
     /// Distances along an axis of the map instead of the line. Sides then keep
     /// their sign, whichever way the train runs.
     axis: Cell<Option<fn(f64) -> Frame>>,
@@ -167,6 +171,7 @@ impl Batch {
             kit: kit.clone(),
             name,
             turn: None,
+            far: None,
             axis: Cell::default(),
             frame: Cell::new((f64::NAN, Frame::default())),
             lift: Cell::default(),

@@ -20,6 +20,7 @@ use crate::js::{self, PI};
 use crate::lines::smoothstep;
 use crate::material::{Mat, Surfaces, mat};
 use crate::model::Model;
+use crate::seoul::lanes::Lane as Beside;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock, RwLock};
@@ -63,7 +64,7 @@ struct Fit {
     climb: f64,
     tall: Option<f64>,
 }
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Hall {
     /// Rail-relative height of its floor.
     pub y: f64,
@@ -84,6 +85,8 @@ pub struct Hall {
     pub doors: bool,
     /// It lies under the platforms, where no ground may cross it.
     pub under: bool,
+    /// The land has a hole where the hall is (pits.rs).
+    pub cut: bool,
     /// Lengths of the left and the right wall with windows, in halls above the
     /// street. No ground lies over those.
     pub windows: Option<[[f64; 2]; 2]>,
@@ -92,6 +95,9 @@ pub struct Hall {
     /// The hall lies towards the start of the line: its own distances run
     /// backwards from this one, and its sides change places.
     pub turn: Option<f64>,
+    /// The hall was built on the reference course, for a train on the lane
+    /// beside it. Its distances are those of that course.
+    pub lane: Option<Arc<Beside>>,
     /// Unknown until the land has been asked.
     pub(super) fit: OnceLock<Fit>,
 }
@@ -110,7 +116,8 @@ impl Hall {
     }
     /// Distance along the track of a place in the hall.
     pub fn track_d(&self, d: f64) -> f64 {
-        self.turn.map_or(d, |at| 2. * at - d)
+        let d = self.turn.map_or(d, |at| 2. * at - d);
+        self.lane.as_ref().map_or(d, |lane| lane.reference(d))
     }
     /// For `Batch::turned`.
     pub fn turned(&self) -> Option<[f64; 2]> {
@@ -118,6 +125,7 @@ impl Hall {
     }
     /// `x` to the right of the line as the hall sees it.
     pub fn place(&self, c: &Course, d: f64, x: f64, y: f64) -> Vector3 {
+        let c = self.lane.as_ref().map_or(c, |lane| &lane.course);
         let turn = self.turned();
         coord(&turned_frame(c, turn, d), x * turned_sign(c, turn, d), y)
     }
@@ -127,7 +135,8 @@ impl Hall {
         if self.climb() < 0. {
             return 0.;
         }
-        let d = self.track_d(d);
+        let d = self.lane.as_ref().map_or(d, |lane| lane.reference(d));
+        let d = self.turn.map_or(d, |at| 2. * at - d);
         let (origin, side) = (self.place(c, d, 0., 0.), self.place(c, d, 1., 0.));
         let x = (eye.x - origin.x) * (side.x - origin.x) + (eye.z - origin.z) * (side.z - origin.z);
         let up = eye.y - origin.y - self.y;
@@ -161,7 +170,7 @@ impl Hall {
             let free = |over: f64| over < -0.05 || over > ROOM + 0.05;
             let fits = [0., 0.25, 0.5, 0.75, 1.]
                 .into_iter()
-                .all(|t| [left, (left + right) / 2., right].into_iter().all(|x| free(cover(a + (z + 1.7 - a) * t, x))));
+                .all(|t| [left, (left + right) / 2., right].into_iter().all(|x| self.cut || free(cover(a + (z + 1.7 - a) * t, x))));
             return Fit { climb: if fits { 0. } else { -1. }, tall: self.tall };
         }
         let (mut least, mut exits, mut upper) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
@@ -1069,6 +1078,7 @@ impl Sheets<'_> {
 /// What a worker needs to build the hall of a finished station.
 pub struct Upstairs {
     pub hall: Arc<Hall>,
+    /// The station on the course of the hall.
     pub st: Platform,
     pub dress: Dress,
     pub labels: Signs,
@@ -1078,6 +1088,7 @@ pub struct Upstairs {
 }
 impl Upstairs {
     pub fn build(&self, c: &Arc<Course>, kit: &Arc<Surfaces>) -> Model {
+        let c = self.hall.lane.as_ref().map_or(c, |lane| &lane.course);
         let b = Batch::new(c, kit, "Ticket hall").turned(self.hall.turned());
         build_hall(&b, &self.st, &self.hall, &self.dress, &self.labels);
         for sheet in self.sheets.iter().filter(|s| b.uses(s.key) && !kit.has(s.key)) {

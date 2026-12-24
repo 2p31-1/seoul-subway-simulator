@@ -721,6 +721,7 @@ pub fn track(v: &Value) -> Track {
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
         rise: None,
+        beside_run: None,
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {
