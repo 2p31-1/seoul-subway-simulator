@@ -10,6 +10,7 @@ mod bus;
 mod common;
 mod parts;
 mod sedan;
+mod shape;
 mod truck;
 mod utility;
 mod wheels;
@@ -54,14 +55,19 @@ pub fn road_body(kind: RoadVehicle, distant: bool, route: Option<&str>) -> Geome
         Blue => bus::build(&kit, Bus::Blue, distant, route),
         Green => bus::build(&kit, Bus::Green, distant, route),
     }
-    kit.complete()
+    finished(kit, kind, distant)
+}
+
+fn finished(kit: RoadKit, kind: RoadVehicle, distant: bool) -> Geometry {
+    let g = kit.complete();
+    if distant { g } else { shape::pressed(g, kind) }
 }
 
 /// Explicit bus selection for callers that know the service class.
 pub fn bus_body(kind: Bus, distant: bool, route: Option<&str>) -> Geometry {
     let kit = road_kit(distant, true);
     bus::build(&kit, kind, distant, route);
-    kit.complete()
+    finished(kit, RoadVehicle::Blue, distant)
 }
 
 /// Save the real fleet vertices, atlas and per-vertex light channels for a

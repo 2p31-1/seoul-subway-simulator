@@ -11,7 +11,7 @@ pub struct Skin {
     pub patch: fn(vertex: &mut String, fragment: &mut String),
 }
 
-const ALL: &[&[Skin]] = &[];
+const ALL: &[&[Skin]] = &[super::cars::SKINS];
 
 pub fn find(key: &str) -> Option<&'static Skin> {
     ALL.iter().flat_map(|s| s.iter()).find(|s| s.key == key)

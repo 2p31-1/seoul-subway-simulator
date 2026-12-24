@@ -22,11 +22,14 @@ pub mod forecourt_transit;
 pub mod platform;
 pub mod platform_korail;
 pub(crate) mod platform_sites;
+pub mod shelter_kr;
+pub mod shop_frames_kr;
 pub mod street;
 pub mod street_kr;
 pub(crate) mod street_sites;
 #[cfg(feature = "captures")]
 pub mod studio;
+pub mod trackside_kr;
 pub mod yard_detail;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

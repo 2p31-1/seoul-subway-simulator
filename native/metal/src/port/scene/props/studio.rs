@@ -31,7 +31,7 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                 let paint = [0x9aa0a4, 0x20262b, 0xe08a2a, 0xffffff, 0xffffff, 0x7c1f24, 0xe9eae6, 0x3f4d63][i];
                 let m = *Matrix4::new().compose(v3(x, 0., if long { -3.5 } else { 0. }), Quaternion::default(), v3(1., 1., 1.));
                 let mut draw = Draw::instanced(&shape, fleet, vec![Instance::new(&m, color(paint).to_array())]);
-                (draw.cast_shadow, draw.receive_shadow, draw.vertex_colors) = (true, true, true);
+                (draw.cast_shadow, draw.receive_shadow) = (true, true);
                 out.push(draw);
             }
         }
@@ -43,6 +43,49 @@ pub fn arrangement(course: &Arc<crate::course::Course>, kit: &Arc<crate::materia
                     b.solid(&STUDIO_POLE, Mat::BASE, p.x, 4.5, p.z, 1., 9., 1., 0x9b9a94, 0.);
                 }
                 street_kr::model(&b, p, 0., 1, lod, kind);
+            }
+        }
+        "track" => {
+            // On the ground in one row, then what belongs to a track, whose
+            // rails lie 0.3 m above the slab.
+            for (i, kind) in trackside_kr::Trackside::ALL.into_iter().enumerate() {
+                let rails = i >= 7;
+                let x = if rails { (i as f64 - 8.5) * 5. } else { (i as f64 - 3.) * 4.2 };
+                let z = if rails { 0. } else { -9. };
+                trackside_kr::model(&b, v3(x, if rails { 0.3 } else { 0. }, z), 0., lod, kind);
+                if rails {
+                    for s in [-1., 1.] {
+                        b.block(Mat::STEEL, x + s * 0.75, 0.2235, 3.2, 0.065, 0.153, if i == 7 { 11.4 } else { 4.9 }, 0x7a7570, 0.);
+                    }
+                    for k in 0..9 {
+                        b.block(Mat::BASE, x, 0.08, 5.4 - k as f64 * 0.62, 2.4, 0.14, 0.24, 0x8f8a80, 0.);
+                    }
+                }
+            }
+        }
+        "shops" => {
+            // A wall along X with every frame at its usual height.
+            b.block(Mat::BASE, 0., 3., -0.15, 34., 6., 0.3, 0xb7aa98, 0.);
+            for (i, kind) in shop_frames_kr::Frontage::ALL.into_iter().enumerate() {
+                use shop_frames_kr::Frontage::*;
+                let y = match kind {
+                    Shutter => 0.,
+                    Awning => 2.3,
+                    _ => 3.,
+                };
+                let paint = [0x23395d, 0xf1efe6, 0x8a8f90, 0xf4f2ea, 0xeee6d2, 0x7a2f2a, 0xb9bdbb][i];
+                let p = v3((i as f64 - 3.) * 4.6, y, 0.);
+                shop_frames_kr::model(&b, p, 0., lod, kind, kind.usual(), paint);
+            }
+        }
+        "stop" => {
+            use crate::scene::{bus_routes::nearby_bus_stops, bus_shelter::{Berth, shelter}};
+            let stop = nearby_bus_stops(0., 0., 1e5).into_iter().next()?;
+            for (t, span) in [(-6., 6.64), (1., 1.58), (5., 0.)] {
+                let berth = Berth { stop, road: 0, width: 10., sign: 1., t, span };
+                // A road along X whose kerb lies at z = 5, seen from beyond it.
+                let at = |t: f64, q: f64, y: f64| v3(t, y - 0.135, q);
+                shelter(&b, &|_, p, yaw, w, h| b.block(Mat::PAINT, p.x, p.y, p.z, w, h, 0.09, 0xe9ebe6, yaw), &berth, &at, js::PI / 2.);
             }
         }
         "korail" => {
