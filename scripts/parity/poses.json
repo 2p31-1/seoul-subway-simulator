@@ -1501,7 +1501,7 @@
 {"id": "south-split-k9-market-u", "route": "K9", "dir": -1, "station": "공항시장", "offset": 320, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "한 아치에서 두 칸으로 갈라지는 자리, 상행"},
 {"id": "south-split-ke-gimpo-d", "route": "Ke", "dir": 1, "station": "김포공항", "offset": 900, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 칸굴, 하행"},
 {"id": "south-split-ke-gimpo-u", "route": "Ke", "dir": -1, "station": "김포공항", "offset": -900, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "두 칸굴, 상행"},
-{"id": "south-split-k9x-samjeon-u", "route": "K9X", "dir": -1, "station": "삼전", "offset": -200, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "원형굴에서 대피선 앞 상자로, 급행 상행"},
+{"id": "south-split-k9x-samjeon-u", "route": "K9X", "dir": -1, "station": "종합운동장", "offset": -1540, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "원형굴에서 대피선 앞 상자로, 급행 상행"},
 {"id": "south-wide-ke-geomam-sky", "route": "Ke", "dir": 1, "station": "검암", "offset": 0, "view": "drone", "time": "12:00", "tags": ["map-south"], "note": "네 선로를 덮는 역사 지붕"},
 {"id": "south-wide-ke-geomam-free", "route": "Ke", "dir": 1, "station": "검암", "spot": [-30.0, 3.6, 2.75], "yaw": -12, "view": "free", "time": "12:00", "tags": ["map-south"], "note": "역사 지붕 밑의 통과선"},
 {"id": "south-wide-ke-yeongjong-sky", "route": "Ke", "dir": 1, "station": "영종", "offset": 0, "view": "drone", "time": "12:00", "tags": ["map-south"], "note": "진입로 교각과 통과선"},
