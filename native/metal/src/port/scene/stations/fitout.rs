@@ -1044,16 +1044,19 @@ impl Room<'_> {
         if let Some(ends) = self.tall {
             self.tall_room(at, width, open, ends);
         }
+        // The joints end beside the openings, clear of the people on the stairs.
+        let wells = self.openings(1.35);
         for d in self.marks(1.2, 0.) {
             if self.in_tall(d, 0.) {
                 continue;
             }
+            let to = if wells.iter().any(|[lo, hi]| d > lo - 0.01 && d < hi + 0.01) { open } else { width };
             b.box_(
                 Mat::LIGHT,
                 d,
-                at((1.05 + (if fit.form.is_some() { 1.7 } else { width })) / 2.),
+                at((1.05 + (if fit.form.is_some() { 1.7 } else { to })) / 2.),
                 roof - 0.004,
-                if fit.form.is_some() { 0.7 } else { width - 1.1 },
+                if fit.form.is_some() { 0.7 } else { to - 1.1 },
                 0.008,
                 0.01,
                 0x74787b,
