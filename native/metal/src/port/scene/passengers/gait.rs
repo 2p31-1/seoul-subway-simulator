@@ -129,16 +129,25 @@ fn evened<const HALF: usize, const ALL: usize>(at: f64, apart: f64, height: &dyn
     }
     sum / all
 }
+/// The body `part` of the way from between the first two marks to between the
+/// last two. As far along as on the path, but round a corner it stays over
+/// the feet, which cut that.
+fn over_feet(on: Spot, [a, b, c]: [Spot; 3], part: f64) -> Spot {
+    let (before, after) = (0.5 * (1. - part) * (1. - part), 0.5 * part * part);
+    let turn = |s: &Spot| seoul_math::atan2(sin(s.yaw - b.yaw), cos(s.yaw - b.yaw));
+    let at = |i: usize| b.at[i] + before * (a.at[i] - b.at[i]) + after * (c.at[i] - b.at[i]);
+    Spot { at: [at(0), on.at[1], at(2)], yaw: b.yaw + before * turn(&a) + after * turn(&c) }
+}
 fn moment(build: &Build, beats: f64, marks: &Marks, path: &dyn Fn(f64) -> Spot) -> Walk {
     let n = marks.steps() as f64;
     let u = beats.clamp(0., n + 1.);
     let mark = |k: f64| marks.at(k as i64);
     let length = mark(n);
-    let body = path(marks.body(u));
     let h = build.height;
-    let to_body = Turn::y(-body.yaw);
     let beat = (u.floor() + 1.).min(n + 1.);
     let part = u - (beat - 1.);
+    let body = over_feet(path(marks.body(u)), [beat - 2., beat - 1., beat].map(|k| path(mark(k))), part);
+    let to_body = Turn::y(-body.yaw);
     let foot = |side: usize| {
         let s = if side == 0 { 1. } else { -1. };
         // The left foot takes the odd beats.
@@ -234,7 +243,7 @@ fn follow(build: &Build, foot: &Foot, hip: V3, reach: f64) -> Foot {
 
 /// How far the body leans to the side of and ahead of its place.
 fn over(h: f64, w: &Walk) -> (f64, f64) {
-    (0.014 * h * w.weight, 0.030 * h * w.pace)
+    (0.014 * h * w.weight, 0.060 * h * w.pace)
 }
 /// The hip joints at one moment, as high as both legs allow.
 fn rise(build: &Build, w: &Walk) -> f64 {
@@ -433,6 +442,22 @@ mod tests {
         for drop in [-0.026, 0.026] {
             let hips = mean(drop);
             assert!(hips > flat - 0.012, "{drop}: hips at {hips:.3} m, {flat:.3} m on the flat");
+        }
+    }
+    /// Out of a door and off to the side.
+    #[test]
+    fn the_body_stays_over_the_feet_round_a_corner() {
+        let b = Build::PLAIN;
+        for lead in 0..8 {
+            let at = 3. + f64::from(lead) * 0.09;
+            let way = Route::new(vec![[0., 0., 0.], [0., 0., at], [-4., 0., at]]);
+            let marks = Marks::even(way.length(), step_length(&b, 1.3));
+            for i in 100..(marks.beats() * 100.) as i32 - 100 {
+                let w = walk(&b, f64::from(i) / 100., &marks, &|d| way.at(d));
+                let ahead = 0.5 * (w.feet[0].at[2] + w.feet[1].at[2]);
+                let left = 0.5 * (w.feet[0].at[0] + w.feet[1].at[0]);
+                assert!((-0.14..0.14).contains(&ahead) && left.abs() < 0.14, "corner at {at:.2}, {i}: feet {left:.2} {ahead:.2} m from the body");
+            }
         }
     }
     #[test]
