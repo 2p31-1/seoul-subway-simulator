@@ -1185,7 +1185,7 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         strap(parts, &loop_, 0.016, |_| [0., 0., 1.], 0.8);
         for s in [-1., 1.].into_iter().filter(|_| !straps) {
             // Off the shoulders they lie under it and hang over the thighs.
-            let line = [[0.055, 0.90, 0.], [0.115, 0.90, 0.], [w - 0.004, 0.78, 0.022], [w + 0.012, 0.58, 0.060], [w + 0.006, 0.38, 0.045], [w - 0.030, 0.18, 0.005], [0.070, 0.10, 0.]];
+            let line = [[0.055, 0.90, 0.], [0.115, 0.90, 0.], [w - 0.022, 0.78, 0.004], [w - 0.006, 0.58, 0.010], [w - 0.010, 0.38, 0.008], [w - 0.040, 0.18, 0.], [0.070, 0.10, 0.]];
             let line = line.map(|[x, t, low]| [s * x, 0.985 + h * t, z + d * 0.80 + low]);
             let along_it = |t: f64| {
                 let t = t * (line.len() - 1) as f64;
