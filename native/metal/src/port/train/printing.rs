@@ -270,8 +270,6 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
     let digits = tail(&all, 4);
     let train = if digits.len() >= 3 && service != spec.number {
         format!("{digits:0>4}")
-    } else if code == "Kl" {
-        "0606".to_owned()
     } else {
         String::new()
     };
@@ -318,7 +316,7 @@ fn exterior_identity(c: &Pen, spec: &TrainSpec, destination: &str, service: &str
             text(c, destination, 242., 98., 131., colors[0], 680., 455.);
             text(c, &train, 622., 98., 110., colors[1], 590., 249.);
         } else {
-            text(c, if code == "Kl" { &train } else { destination }, w / 2., 98., 146., colors[0], 700., w - 48.);
+            text(c, if code == "Kl" && !train.is_empty() { &train } else { destination }, w / 2., 98., 146., colors[0], 700., w - 48.);
         }
         matrix(c, w, h);
     });
@@ -455,7 +453,7 @@ fn atlas(spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel]
                 let digits = tail(&all, 4);
                 text(
                     c,
-                    if digits.len() >= 3 && digits != tail(&spec.number, 4) { digits } else { "0107" },
+                    if digits.len() >= 3 && digits != tail(&spec.number, 4) { digits } else { "" },
                     128.,
                     99.,
                     111.,

@@ -89,42 +89,8 @@ fn gear(m: &CoachMesh, f: &TrainSpec) {
     }
     m.box_(TRIM, rgb(0x10151a), [0., h - 0.21, z + 0.59], [2.75, 0.615, 0.19]);
     m.box_(RUBBER, rgb(0x0c0e10), [0., 0.3 + h / 2. - 0.05, z + 0.47], [1.5, h - 0.4, 0.05]);
-    // The head hardly reaches past the plate.
-    let z = z + 0.2;
-    m.box_(TRIM, rgb(0x3b3e3e), [0., y, z + 0.028], [0.447, 0.261, 0.397]);
-    m.housing(ALLOY, rgb(0x5d605e), [0., y, z - 0.123], [0.43, 0.301, 0.096], 0.022, 'z', 4.);
-    m.round(RUBBER, rgb(0x111517), &flat_at(z - 0.172), 0., y, 0.361, 0.215, 0.012, 5.);
-    m.ring(TRIM, rgb(0x62645e), &flat_at(z - 0.175), 0., y, 0.396, 0.246, 0.019, 0.019);
-    m.rod(TRIM, rgb(0x64625a), [-0.096, y, z - 0.155], [0.014, y - 0.004, z - 0.28], 0.073, 8., 0.046, true);
-    m.box_(TRIM, rgb(0x565854), [0.102, y - 0.011, z - 0.193], [0.085, 0.116, 0.089]);
-    m.rod(RUBBER, SEAL, [0.013, y - 0.004, z - 0.28], [0.013, y - 0.004, z - 0.284], 0.024, 10., 0.024, true);
-    m.box_(TRIM, rgb(0x383c3c), [0., y - 0.177, z - 0.012], [0.404, 0.068, 0.132]);
-    if !m.detailed {
-        return;
-    }
-    for s in SIDES {
-        for j in SIDES {
-            m.rod(ALLOY, rgb(0x797b72), [s * 0.183, y + j * 0.106, z - 0.174], [s * 0.183, y + j * 0.106, z - 0.19], 0.011, 6., 0.011, true);
-        }
-        m.housing(TRIM, rgb(0x5b605c), [s * 0.438, y - 0.021, z + 0.183], [0.111, 0.206, 0.104], 0.013, 'z', 4.);
-        for i in js::range(0., 4.) {
-            m.box_(RUBBER, SEAL, [s * 0.438, y + 0.024 - i * 0.026, z + 0.125], [0.064, 0.012, 0.019]);
-        }
-        m.tube(
-            RUBBER,
-            rgb(0x242729),
-            &[
-                [s * 0.24, y - 0.01, z + 0.034],
-                [s * 0.312, y - 0.17, z + 0.026],
-                [s * 0.48, y - 0.171, z + 0.107],
-                [s * 0.544, y - 0.129, z + 0.211],
-                [s * 0.56, y + 0.01, z + 0.231],
-            ],
-            0.017,
-            6.,
-            false,
-        );
-    }
+    // The head stays between the sides of the well.
+    super::pilot::coupler(m, z + 0.4, y);
 }
 
 // type Skin=(depth?:number)=>Surface

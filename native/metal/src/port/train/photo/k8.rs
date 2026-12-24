@@ -81,59 +81,6 @@ fn lamps<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, y: f64, rea
     }
 }
 
-// The common drawhead occupies the middle recess. The skirt folds back on
-// either side of it, with two downward sockets and a return behind the lip.
-fn apron(m: &CoachMesh, f: &TrainSpec) {
-    let z = -f.length / 2.;
-    let b = f.floor - 0.225;
-    let slope = |x: f64, y: f64| [x, y, z + 0.15 + 0.046 * x * x + 0.086 * (b - y)];
-    let low = 0.19;
-    let silver = rgb(0xdadbd8);
-    m.sheet(ENAMEL, silver, &slope, -0.55, low, 0.55, 0.443, None);
-    m.sheet(TRIM, rgb(0x282c30), &slope, -0.55, 0.443, 0.55, 0.471, None);
-    for d in SIDES {
-        let row = |y: f64, l: f64, r: f64| {
-            vec![slope(d * l, y), slope(d * r, y), [d * (r + 0.065), y, z + 0.371 + 0.08 * (b - y)], [d * (r + 0.113), y, z + 0.78]]
-        };
-        let bottom = row(low, 0.55, 1.26);
-        let lip = row(0.443, 0.55, 1.282);
-        let corner = row(0.478, 0.593, 1.287);
-        let top = row(b, 0.714, 1.334);
-        m.loft(ENAMEL, silver, &bottom, &lip, false);
-        m.loft(ENAMEL, silver, &lip, &corner, false);
-        m.loft(ENAMEL, silver, &corner, &top, false);
-        let edge = [lip[0], corner[0], top[0]];
-        m.loft(TRIM, rgb(0x43464a), &edge, &edge.iter().copied().map(|[x, y, v]| [x, y, v + 0.105]).collect::<Vec<_>>(), false);
-        let x = d * 0.956;
-        let face = |u: f64, v: f64| {
-            let [a, h, q] = slope(u, v);
-            [a, h, q - 0.009]
-        };
-        m.round(RUBBER, rgb(0x0c1016), &face, x, b - 0.109, 0.203, 0.215, 0.018, 3.);
-        m.rod(TRIM, rgb(0x393e42), face(x, b - 0.119), [x, b - 0.119, z + 0.159], 0.058, 8., 0.048, true);
-        m.rod(RUBBER, rgb(0x111519), [x, b - 0.119, z + 0.16], [x, b - 0.119, z + 0.148], 0.029, 8., 0.029, true);
-        if !m.distant {
-            m.box_(TRIM, rgb(0x54585d), [d * 0.451, 0.792, z + 0.168], [0.158, 0.217, 0.117]);
-            m.tube(
-                RUBBER,
-                rgb(0x24272a),
-                &[
-                    [d * 0.412, 0.82, z + 0.082],
-                    [d * 0.411, 0.639, z + 0.051],
-                    [d * 0.376, 0.573, z + 0.033],
-                    [d * 0.263, 0.562, z + 0.015],
-                    [d * 0.206, 0.653, z + 0.001],
-                ],
-                0.021,
-                7.,
-                false,
-            );
-            m.box_(ALLOY, rgb(0x989b96), [d * 0.451, 0.77, z + 0.101], [0.084, 0.109, 0.028]);
-            m.rod(RUBBER, SEAL, [d * 0.451, 0.77, z + 0.099], [d * 0.451, 0.77, z + 0.079], 0.031, 8., 0.031, true);
-        }
-    }
-}
-
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let h = g.half;
     let b = f.floor;
@@ -284,5 +231,5 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         m.tube(TRIM, rgb(0x23282d), &[S(0.054)(-0.054, sill + 0.111), S(0.074)(0.15, sill + 0.136), S(0.057)(0.437, sill + 0.152)], 0.007, 6., false);
         m.rod(CHROME, rgb(0x828381), pivot, S(0.075)(0.744, sill - 0.101), 0.012, 6., 0.012, true);
     }
-    apron(m, f);
+    super::pilot::pilot(m, f, &S(0.013));
 }

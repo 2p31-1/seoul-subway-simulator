@@ -219,9 +219,11 @@ fn apron<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, skin:
     let q = rim(-1., 0.453);
     m.quad(TRIM, rgb(0x363a3e), p, q, cavity(q), cavity(p), None, None, None);
     m.box_(RUBBER, rgb(0x0a0c0f), [0., 0.738, end + 0.419], [0.94, 0.606, 0.037]);
+    // The head stays behind the lip: File:Korail_EMU321000_17th.JPG.
+    let end = end + 0.2;
     m.box_(TRIM, rgb(0x343433), [0., 0.69, end + 0.196], [0.526, 0.238, 0.42]);
-    m.housing(TRIM, rgb(0x787977), [0., 0.84, end + 0.071], [0.425, 0.312, 0.244], 0.035, 'z', 4.);
-    m.ring(CHROME, rgb(0xbcbcb8), &flat_at(end - 0.066), 0., 0.84, 0.406, 0.304, 0.03, 0.032);
+    m.housing(TRIM, rgb(0x5c5e5d), [0., 0.84, end + 0.071], [0.425, 0.312, 0.244], 0.035, 'z', 4.);
+    m.ring(TRIM, rgb(0x7f817e), &flat_at(end - 0.066), 0., 0.84, 0.406, 0.304, 0.03, 0.032);
     m.round(RUBBER, rgb(0x1a1b1b), &flat_at(end - 0.06), 0., 0.84, 0.348, 0.253, 0.02, 5.);
     m.rod(TRIM, rgb(0x737270), [0.086, 0.84, end - 0.06], [0.042, 0.84, end - 0.18], 0.079, 8., 0.044, true);
     m.box_(TRIM, rgb(0x8b8a81), [-0.085, 0.85, end - 0.086], [0.064, 0.118, 0.055]);
@@ -267,7 +269,7 @@ fn apron<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, skin:
             lead(-0.401, 0.34),
             lead(-0.243, 0.355),
             lead(-0.118, 0.414),
-            [0., 0.567, end + 0.032],
+            [0., 0.567, end - 0.168],
         ],
         0.032,
         9.,

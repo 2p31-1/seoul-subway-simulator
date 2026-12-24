@@ -302,7 +302,7 @@ fn oedo_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
 
 fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     // These cab ends include their own exposed or recessed coupling equipment.
-    if matches!(&*f.code, "K2" | "K3" | "K4" | "K6" | "K7" | "K9" | "Kc" | "Kd" | "Kf" | "Kg" | "Kh" | "Ki" | "Ke" | "KeX") {
+    if matches!(&*f.code, "K2" | "K3" | "K4" | "K6" | "K7" | "K8" | "K9" | "Kc" | "Kd" | "Kf" | "Kg" | "Kh" | "Ki" | "Ke" | "KeX") {
         return;
     }
     if f.code == "E" {
@@ -311,7 +311,8 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
     let base = f.floor - 0.225;
     let front = -f.length / 2.;
-    let y = base - 0.107;
+    // The head of Incheon Line 1 is inside its well.
+    let (front, y) = if f.code == "Ka" { (front + 0.26, base - 0.02) } else { (front, base - 0.107) };
     if f.code == "K1" {
         return korail_apron(m, f, front, y);
     }
@@ -333,7 +334,7 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     if f.code == "K5" {
         return woojin_gear(m, f, front, y);
     }
-    if f.code == "K8" || f.code == "Ka" || f.code == "Kb" {
+    if f.code == "Ka" || f.code == "Kb" {
         return;
     }
     let width = g.half - 0.044;

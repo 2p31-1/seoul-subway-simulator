@@ -114,7 +114,9 @@ fn apron(m: &CoachMesh, z: f64) {
     // two smaller outer slots expose the fittings behind the folded skirt.
     m.box_(TRIM, rgb(0x525c65), [0., 0.943, z + 0.028], [3.12, 0.064, 0.18]);
     m.box_(CHROME, STEEL, [0., 0.978, z - 0.051], [3.12, 0.014, 0.021]);
-    m.box_(RUBBER, rgb(0x191d21), [0., 0.664, z + 0.248], [2.58, 0.508, 0.11]);
+    m.box_(RUBBER, rgb(0x191d21), [0., 0.664, z + 0.46], [2.58, 0.508, 0.11]);
+    // The well reaches up into the sill: https://2427junction.com/61a-1bu03.jpg
+    m.round(RUBBER, rgb(0x15191c), &flat_at(z - 0.066), 0., 0.965, 0.79, 0.13, 0.04, 5.);
     for s in SIDES {
         m.box_(TRIM, rgb(0x59626a), [s * 0.954, 0.86, z + 0.028], [1.21, 0.112, 0.18]);
         let skirt = |x: f64, y: f64| [s * x, y, z + 0.071 + 0.078 * (0.78 - y) + 0.123 * js::pow(x / 1.38, 6.)];
@@ -123,9 +125,11 @@ fn apron(m: &CoachMesh, z: f64) {
             m.quad(PAINT, white, points[0], points[1], points[2], points[3], None, None, None);
             m.loft(BRUSHED, rgb(0xa1a4a7), &points, &points.iter().copied().map(|[x, y, w]| [x, y, w + 0.046]).collect::<Vec<_>>(), true);
         };
-        fold(0., 0.7, 0.143, 0.414, 0.7);
+        fold(0., 0.7, 0.143, 0.5, 0.7);
+        // Round lower corner of the well.
+        m.fill(PAINT, white, &(|x: f64, y: f64| skirt(x, y)), &[[0.7, 0.5], [0.61, 0.5], [0.66, 0.518], [0.69, 0.555], [0.7, 0.62]]);
         fold(0.7, 0.82, 0.143, 0.786, 0.82);
-        fold(0.82, 1.04, 0.143, 0.576, 1.04);
+        fold(0.82, 1.04, 0.143, 0.685, 1.04);
         fold(1.04, 1.37, 0.143, 0.786, 1.291);
         let side = |x: f64, y: f64| [s * x, y, z + 0.83];
         m.quad(PAINT, white, skirt(1.291, 0.143), skirt(1.37, 0.786), side(1.37, 0.786), side(1.291, 0.143), None, None, None);
@@ -133,18 +137,21 @@ fn apron(m: &CoachMesh, z: f64) {
         m.rod(CHROME, STEEL, [s * 0.93, 0.711, z + 0.074], [s * 0.93, 0.711, z + 0.049], 0.032, 10., 0.032, true);
     }
     // Recessed automatic coupler, backing plate, latch and jumper hoses.
-    m.box_(TRIM, rgb(0x383b3b), [0., 0.743, z + 0.094], [0.97, 0.166, 0.213]);
-    m.housing(TRIM, rgb(0x494a4b), [0., 0.756, z - 0.043], [0.396, 0.308, 0.337], 0.034, 'z', 4.);
-    m.housing(TRIM, rgb(0x666663), [0., 0.756, z - 0.221], [0.431, 0.329, 0.054], 0.042, 'z', 4.);
-    m.rod(RUBBER, rgb(0x131616), [0., 0.756, z - 0.243], [0., 0.756, z - 0.252], 0.134, 16., 0.134, true);
-    m.rod(TRIM, rgb(0x444644), [0.079, 0.767, z - 0.25], [0.079, 0.767, z - 0.303], 0.061, 9., 0.061, true);
-    m.box_(TRIM, rgb(0x333537), [-0.127, 0.751, z - 0.269], [0.079, 0.223, 0.077]);
-    m.box_(TRIM, rgb(0x454b4b), [0., 0.542, z - 0.141], [0.313, 0.095, 0.15]);
+    let nose = z;
+    let z = z + 0.25;
+    m.box_(TRIM, rgb(0x383b3b), [0., 0.8, z + 0.094], [0.97, 0.166, 0.213]);
+    m.housing(TRIM, rgb(0x494a4b), [0., 0.83, z - 0.043], [0.396, 0.308, 0.337], 0.034, 'z', 4.);
+    m.housing(TRIM, rgb(0x666663), [0., 0.83, z - 0.221], [0.431, 0.329, 0.054], 0.042, 'z', 4.);
+    m.rod(RUBBER, rgb(0x131616), [0., 0.83, z - 0.243], [0., 0.83, z - 0.252], 0.134, 16., 0.134, true);
+    m.rod(TRIM, rgb(0x444644), [0.079, 0.84, z - 0.25], [0.079, 0.84, z - 0.303], 0.061, 9., 0.061, true);
+    m.box_(TRIM, rgb(0x333537), [-0.127, 0.825, z - 0.269], [0.079, 0.223, 0.077]);
+    m.box_(TRIM, rgb(0x454b4b), [0., 0.6, z - 0.141], [0.313, 0.095, 0.15]);
     for x in [-0.17, 0.17] {
-        for y in [0.642, 0.87] {
+        for y in [0.716, 0.944] {
             m.rod(CHROME, rgb(0x8d8980), [x, y, z - 0.243], [x, y, z - 0.259], 0.018, 6., 0.018, true);
         }
     }
+    let z = nose;
     m.rod(TRIM, rgb(0x806e58), [-0.568, 0.667, z + 0.14], [-0.565, 0.594, z - 0.088], 0.047, 9., 0.047, true);
     m.tube(
         RUBBER,

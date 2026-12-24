@@ -60,8 +60,9 @@ fn lamps<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, rear: bool,
     m.ring(CHROME, rgb(0xa9a9ab), &S(0.021), x, y, 0.205, 0.154, 0.023, 0.012);
     m.round(TRIM, rgb(0x232b34), &S(0.022), x, y, 0.181, 0.13, 0.016, 5.);
     let p = |z: f64| S(z)(x, y);
-    m.rod(CHROME, rgb(0x8e9397), p(0.025), p(0.041), 0.066, 14., 0.059, true);
-    m.rod(if rear { TRIM } else { LED }, if rear { rgb(0x667480) } else { rgb(0xffe8bd) }, p(0.042), p(0.048), 0.048, 14., 0.048, true);
+    // The whole square reflector shines: https://2427junction.com/61a-6951kr.jpg
+    m.round(if rear { CHROME } else { LED }, if rear { rgb(0x667480) } else { rgb(0xffe8bd) }, &S(0.03), x, y, 0.172, 0.121, 0.03, 5.);
+    m.rod(CHROME, rgb(0xb9b6aa), p(0.031), p(0.036), 0.03, 12., 0.03, true);
     if !rear {
         m.sticker(PANE, [2., 0., 1., 1.], &S(0.065), x, y, 0.55, 0.55);
     }
@@ -108,19 +109,19 @@ fn apron(m: &CoachMesh, g: &CarSpace, z: f64) {
             [d * (half - 0.169), 1.119, a + 0.095],
             [d * (half - 0.166), 0.974, a + 0.089],
             [d * (half - 0.169), 0.96, a + 0.101],
-            [d * 1.132, 0.443, a + 0.154],
-            [d * 1.077, 0.339, a + 0.164],
-            [d * 1.065, 0.319, a + 0.163],
-            [d * 0.997, 0.19, a + 0.154],
+            [d * 1.19, 0.46, a + 0.154],
+            [d * 1.15, 0.405, a + 0.16],
+            [d * 1.14, 0.385, a + 0.162],
+            [d * 1.085, 0.22, a + 0.154],
         ];
         let inner = [
             profile(0.472, 1.119, 0.011),
             profile(0.569, 0.974, 0.005),
             profile(0.57, 0.96, 0.018),
-            profile(0.506, 0.443, 0.069),
-            profile(0.478, 0.339, 0.081),
-            profile(0.432, 0.319, 0.081),
-            profile(0.432, 0.19, 0.069),
+            profile(0.506, 0.46, 0.069),
+            profile(0.478, 0.405, 0.077),
+            profile(0.445, 0.385, 0.079),
+            profile(0.445, 0.22, 0.069),
         ];
         let bevel = outer
             .iter()
@@ -154,7 +155,7 @@ fn apron(m: &CoachMesh, g: &CarSpace, z: f64) {
         m.quad(SATIN, SILVER, outer[0], bevel[0], [d * half, 1.119, front], profile(half - 0.169, 1.119, -0.04), None, None, None);
         m.quad(SATIN, SILVER, [d * half, 1.119, front], bevel[0], bevel[1], [d * half, 0.974, front], None, None, None);
         m.loft(TRIM, rgb(0x404349), &inner, &inner.iter().copied().map(|[x, y, _]| [x, y, front + 0.196]).collect::<Vec<_>>(), false);
-        m.quad(SATIN, rgb(0xc0c3c5), inner[5], inner[6], profile(0., 0.19, 0.069), profile(0., 0.319, 0.081), None, None, None);
+        m.quad(SATIN, rgb(0xc0c3c5), inner[5], inner[6], profile(0., 0.22, 0.069), profile(0., 0.385, 0.079), None, None, None);
         let sill = |k: f64| profile(0.958, 0.964, k);
         m.tube(RUBBER, rgb(0x44474b), &[inner[1], sill(0.033), outer[1], bevel[1], side[1]], 0.005, 6., false);
         m.box_(TRIM, rgb(0x4b525b), [d * 0.479, 0.749, a + 0.254], [0.137, 0.196, 0.185]);
@@ -162,7 +163,9 @@ fn apron(m: &CoachMesh, g: &CarSpace, z: f64) {
         m.box_(TRIM, rgb(0x4f5357), [d * 0.345, 0.638, a + 0.218], [0.419, 0.048, 0.114]);
     }
     m.box_(RUBBER, rgb(0x121519), [0., 0.693, front + 0.167], [1.19, 1.004, 0.091]);
-    m.box_(TRIM, rgb(0x242831), [0., 0.304, a + 0.26], [0.944, 0.032, 0.361]);
+    m.box_(TRIM, rgb(0x242831), [0., 0.37, a + 0.26], [0.944, 0.032, 0.361]);
+    // The head hangs inside the well, not before it.
+    let a = a + 0.19;
     m.box_(TRIM, rgb(0x363a40), [0., 0.809, a + 0.141], [0.263, 0.177, 0.513]);
     m.housing(TRIM, rgb(0x484c50), [0., 0.827, a - 0.137], [0.334, 0.255, 0.157], 0.024, 'z', 4.);
     let plate = flat_at(a - 0.22);

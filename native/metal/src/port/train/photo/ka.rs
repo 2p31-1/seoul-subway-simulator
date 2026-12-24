@@ -105,6 +105,9 @@ impl<D: Fn(f64, f64) -> f64> Incheon<'_, D> {
     }
 }
 
+/// Depth of the well of the coupler, a guess.
+const DEEP: f64 = 0.4;
+
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let h = g.half;
     let edge = 1.256;
@@ -131,8 +134,11 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let brow = |x: f64| 2.395 - 0.097 * js::pow(x / edge, 2.) - 0.081 * js::pow(x / edge, 10.);
     let low = |x: f64| bottom(x) + 0.086 + 0.071 * js::pow(x / edge, 10.);
     let high = |x: f64| 1.965 - 0.055 * js::pow(x / edge, 2.);
-    let lip = |x: f64| -0.167 + 0.044 * js::pow(x / h, 4.);
+    let lip = |x: f64| -0.1 + 0.044 * js::pow(x / h, 4.);
     let sill = |x: f64| -0.837 + 0.134 * js::pow(x / h, 2.) + 0.366 * js::pow(x / h, 10.);
+    // The well of the coupler narrows towards its top: 61a-40102.jpg.
+    let arch = |x: f64| -0.06 - 0.43 * js::pow(clamp((js::abs(x) - 0.21) / 0.163, 0., 1.), 1.3);
+    let foot = |x: f64| -0.67 + 0.09 * js::pow(x / 0.373, 8.);
     kit.close(
         ICE,
         -0.225,
@@ -171,14 +177,16 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
             1.,
         );
         let edge_at = |y: f64| S(0.)(d * 0.373, y);
-        m.quad(TRIM, SEAL, edge_at(-0.583), edge_at(0.009), S(-0.16)(d * 0.373, 0.009), S(-0.16)(d * 0.373, -0.583), None, None, None);
+        m.quad(TRIM, SEAL, edge_at(foot(0.373)), edge_at(arch(0.373)), S(-DEEP)(d * 0.373, arch(0.373)), S(-DEEP)(d * 0.373, foot(0.373)), None, None, None);
     }
-    let arch = |x: f64| 0.126 - 0.117 * js::pow(x / 0.373, 4.);
     panel(PAINT, ICE, -0.373, 0.373, &arch, &bottom, 0., 16., 4.);
-    panel(RUBBER, SEAL, -0.373, 0.373, &|_: f64| -0.583, &arch, -0.16, 14., 1.);
-    panel(PAINT, ICE, -0.373, 0.373, &sill, &|_: f64| -0.583, 0., 12., 5.);
-    panel(TRIM, SEAL, -0.373, 0.373, &|_: f64| -0.586, &|_: f64| -0.58, 0.005, 12., 1.);
-    m.patch(TRIM, SEAL, &(|u: f64, v: f64| S(-0.16 * v)(mix(-0.373, 0.373, u), -0.583)), 12., 1.);
+    panel(RUBBER, SEAL, -0.373, 0.373, &foot, &arch, -DEEP, 14., 1.);
+    panel(PAINT, ICE, -0.373, 0.373, &sill, &foot, 0., 12., 5.);
+    panel(TRIM, SEAL, -0.373, 0.373, &(|x: f64| foot(x) - 0.003), &(|x: f64| foot(x) + 0.003), 0.005, 12., 1.);
+    m.patch(TRIM, SEAL, &(|u: f64, v: f64| {
+        let x = mix(-0.373, 0.373, u);
+        S(-DEEP * v)(x, foot(x))
+    }), 12., 1.);
     m.patch(
         PAINT,
         ICE,
@@ -195,7 +203,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         SEAL,
         &(|u: f64, v: f64| {
             let x = mix(-0.373, 0.373, u);
-            S(-0.16 * v)(x, arch(x))
+            S(-DEEP * v)(x, arch(x))
         }),
         16.,
         1.,

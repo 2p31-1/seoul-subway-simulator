@@ -191,7 +191,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         lamp(m, &S, s, b + 0.308, rear);
     }
     number(m, &S(0.013), b - 0.036, rear);
-    apron(m, f);
+    super::pilot::pilot(m, f, &S(0.012));
 }
 
 fn lamp<R: Fn(f64, f64) -> V>(m: &CoachMesh, S: &impl Fn(f64) -> R, s: f64, y: f64, rear: bool) {
@@ -278,64 +278,4 @@ fn number(m: &CoachMesh, p: Surface, y: f64, rear: bool) {
     }
     one(-0.887);
     seven(-0.778);
-}
-
-fn apron(m: &CoachMesh, f: &TrainSpec) {
-    let z = -f.length / 2.;
-    let top = f.floor - 0.226;
-    let y = top - 0.112;
-    let steel = rgb(0xb2bcc1);
-    // Bent lower return and the deep U cut for the coupler.
-    let row = |s: f64, h: f64, inside: f64, setback: f64, width: f64| {
-        vec![
-            [s * inside, h, z + setback],
-            [s * (width - 0.203), h, z + setback + 0.042],
-            [s * width, h, z + setback + 0.19],
-            [s * width, h, z + 0.885],
-        ]
-    };
-    let low = 0.165;
-    let edge = 0.475;
-    for s in SIDES {
-        let a = row(s, top, 0.63, 0.137, 1.505);
-        let v = row(s, edge + 0.047, 0.549, 0.188, 1.441);
-        let w = row(s, edge, 0.504, 0.194, 1.431);
-        let d = row(s, low, 0.504, 0.229, 1.388);
-        m.loft(ALLOY, steel, &a, &v, false);
-        m.loft(ALLOY, steel, &v, &w, false);
-        m.loft(ALLOY, steel, &w, &d, false);
-        m.loft(TRIM, rgb(0x667078), &d, &d.iter().copied().map(|[x, h, t]| [x, h - 0.019, t + 0.012]).collect::<Vec<_>>(), false);
-        m.quad(ALLOY, steel, w[0], [0., edge, z + 0.19], [0., low, z + 0.225], d[0], None, None, None);
-        m.quad(TRIM, rgb(0x667078), d[0], [0., low, z + 0.225], [0., low - 0.019, z + 0.237], [s * 0.504, low - 0.019, z + 0.241], None, None, None);
-        let lip = [a[0], v[0], w[0], [0., edge, z + 0.19]];
-        m.loft(TRIM, rgb(0x54595b), &lip, &lip.iter().copied().map(|[x, h, t]| [x, h, t + 0.072]).collect::<Vec<_>>(), false);
-        let x = s * 0.921;
-        m.round(RUBBER, rgb(0x15191b), &flat_at(z + 0.136), x, top - 0.065, 0.196, 0.127, 0.026, 3.);
-        m.rod(TRIM, rgb(0x383e40), [x, top - 0.067, z + 0.14], [x, top - 0.067, z + 0.113], 0.049, 8., 0.042, true);
-        m.box_(TRIM, rgb(0x383d40), [s * 0.321, y - 0.137, z + 0.298], [0.452, 0.053, 0.087]);
-        m.tube(
-            RUBBER,
-            rgb(0x141719),
-            &[
-                [s * 0.235, y + 0.068, z + 0.18],
-                [s * 0.287, y - 0.167, z + 0.198],
-                [s * 0.396, y - 0.226, z + 0.212],
-                [s * 0.485, y - 0.189, z + 0.224],
-                [s * 0.501, y + 0.03, z + 0.266],
-            ],
-            0.021,
-            6.,
-            false,
-        );
-    }
-    m.box_(TRIM, rgb(0x24292c), [0., y - 0.144, z + 0.485], [1.37, 0.573, 0.226]);
-    m.box_(RUBBER, rgb(0x16191b), [0., edge - 0.018, z + 0.32], [1.086, 0.062, 0.219]);
-    m.box_(TRIM, rgb(0x303536), [0., y, z + 0.135], [0.417, 0.266, 0.508]);
-    m.housing(TRIM, rgb(0x575751), [0., y, z - 0.103], [0.362, 0.26, 0.131], 0.024, 'z', 4.);
-    let front = flat_at(z - 0.173);
-    m.round(RUBBER, rgb(0x111517), &front, 0., y, 0.284, 0.197, 0.016, 5.);
-    m.ring_with(ALLOY, rgb(0x84837a), &front, 0., y, 0.333, 0.231, 0.022, 0.021, &flat_at(z - 0.183), js::max(0.001, 0.022 - 0.021), 5.);
-    m.rod(TRIM, rgb(0x929289), [-0.055, y, z - 0.178], [0.011, y, z - 0.278], 0.071, 10., 0.044, true);
-    m.rod(RUBBER, SEAL, [0.011, y, z - 0.278], [0.015, y, z - 0.28], 0.028, 10., 0.028, true);
-    m.box_(TRIM, rgb(0x676962), [0.08, y - 0.019, z - 0.187], [0.071, 0.103, 0.061]);
 }

@@ -112,26 +112,31 @@ fn plough<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, S: &
             7.,
         );
         let p = S(0.022)(d * 0.788, base + 0.03);
-        m.housing(TRIM, rgb(0x868d91), p, [0.325, 0.244, 0.12], 0.052, 'z', 3.);
+        m.housing(TRIM, rgb(0xa2a7a9), p, [0.325, 0.244, 0.12], 0.052, 'z', 3.);
         for j in js::range_to(-2., 2.) {
-            m.box_(ALLOY, rgb(0x656f72), [p[0], p[1] + j * 0.037, p[2] - 0.06], [0.278, 0.017, 0.025]);
+            m.box_(ALLOY, rgb(0x7b8184), [p[0], p[1] + j * 0.037, p[2] - 0.06], [0.278, 0.017, 0.025]);
         }
-        m.round(RUBBER, rgb(0x18202a), &S(0.014), d * 1.126, 0.811, 0.128, 0.22, 0.052, 5.);
+        m.round(RUBBER, rgb(0x18202a), &S(0.014), d * 1.12, 0.8, 0.18, 0.23, 0.07, 5.);
         m.rod(CHROME, rgb(0xb6b8b1), S(0.02)(d * 1.126, 0.806), S(0.041)(d * 1.126, 0.806), 0.043, 10., 0.043, true);
         m.rod(TRIM, rgb(0x40474a), S(0.02)(d * 0.561, 0.715), S(0.109)(d * 0.561, 0.715), 0.07, 10., 0.07, true);
     }
     m.patch(coat, color, &(|u: f64, v: f64| profile((u * 2. - 1.) * edge(0.74), mix(0.74, 1., v))), 10., 3.);
     m.box_(RUBBER, rgb(0x11161c), [0., 0.691, z + 0.38], [1.04, 0.676, 0.15]);
-    m.box_(TRIM, rgb(0x292f32), [0., 0.76, z + 0.172], [0.52, 0.216, 0.461]);
-    m.housing(TRIM, rgb(0x525454), [0., 0.779, z - 0.026], [0.445, 0.263, 0.203], 0.032, 'z', 4.);
-    m.housing(RUBBER, rgb(0x1d2124), [0., 0.784, z - 0.134], [0.355, 0.194, 0.027], 0.023, 'z', 4.);
-    m.rod(TRIM, rgb(0x878784), [-0.075, 0.785, z - 0.143], [-0.01, 0.785, z - 0.256], 0.073, 10., 0.038, true);
-    m.box_(CHROME, rgb(0x9f9e91), [0.098, 0.799, z - 0.171], [0.075, 0.08, 0.057]);
-    m.box_(TRIM, rgb(0x373c40), [0., 0.557, z - 0.008], [0.425, 0.122, 0.232]);
+    // The well goes on into the panel above, in front of the head.
+    // https://2427junction.com/61a-1gc05.jpg
+    m.round(RUBBER, rgb(0x11161c), &S(0.012), 0., 0.98, 1.05, 0.15, 0.045, 5.);
+    let nose = z;
+    let z = z + 0.2;
+    m.box_(TRIM, rgb(0x292f32), [0., 0.82, z + 0.172], [0.52, 0.216, 0.461]);
+    m.housing(TRIM, rgb(0x525454), [0., 0.84, z - 0.026], [0.445, 0.263, 0.203], 0.032, 'z', 4.);
+    m.housing(RUBBER, rgb(0x1d2124), [0., 0.845, z - 0.134], [0.355, 0.194, 0.027], 0.023, 'z', 4.);
+    m.rod(TRIM, rgb(0x878784), [-0.075, 0.845, z - 0.143], [-0.01, 0.845, z - 0.256], 0.073, 10., 0.038, true);
+    m.box_(CHROME, rgb(0x9f9e91), [0.098, 0.86, z - 0.171], [0.075, 0.08, 0.057]);
+    m.box_(TRIM, rgb(0x373c40), [0., 0.62, z - 0.008], [0.425, 0.122, 0.232]);
     m.tube(
         RUBBER,
         rgb(0x1a2023),
-        &[[-0.557, 0.717, z - 0.02], [-0.475, 0.502, z - 0.044], [-0.334, 0.417, z - 0.061], [-0.12, 0.433, z - 0.074], [0.025, 0.514, z - 0.088]],
+        &[[-0.557, 0.717, nose - 0.02], [-0.475, 0.502, nose - 0.044], [-0.334, 0.417, nose - 0.061], [-0.12, 0.433, nose - 0.074], [0.025, 0.514, nose - 0.088]],
         0.032,
         7.,
         false,
@@ -141,26 +146,25 @@ fn plough<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, S: &
     }
     for d in SIDES {
         for v in SIDES {
-            m.rod(CHROME, rgb(0xc2bcae), [d * 0.19, 0.779 + 0.09 * v, z - 0.12], [d * 0.19, 0.779 + 0.09 * v, z - 0.143], 0.012, 6., 0.012, true);
+            m.rod(CHROME, rgb(0xc2bcae), [d * 0.19, 0.84 + 0.09 * v, z - 0.12], [d * 0.19, 0.84 + 0.09 * v, z - 0.143], 0.012, 6., 0.012, true);
         }
     }
+    // The thin jumper hangs in front of the plate from the left socket.
+    let hang = |[x, y]: UV| {
+        let v = clamp((base - y) / (base - 0.204), 0., 1.);
+        [x, y, S(0.)(x, base)[2] + 0.114 * v * v - 0.045]
+    };
+    m.rod(CHROME, rgb(0x9b9d99), hang([0.877, 0.79]), hang([0.877, 0.71]), 0.032, 8., 0.026, true);
     m.tube(
         RUBBER,
         rgb(0x1b2023),
-        &[
-            [0.561, 0.708, z + 0.038],
-            [0.622, 0.423, z + 0.016],
-            [0.752, 0.326, z + 0.021],
-            [0.934, 0.355, z + 0.067],
-            [1.044, 0.524, z + 0.088],
-            [1.105, 0.789, z + 0.134],
-        ],
+        &[[0.877, 0.72], [0.882, 0.54], [0.9, 0.36], [0.96, 0.295], [1.03, 0.33], [1.085, 0.47], [1.115, 0.72]].map(hang),
         0.019,
         7.,
         false,
     );
     for i in js::range(0., 7.) {
-        m.box_(ALLOY, rgb(0x939594), [(i - 3.) * 0.048, 0.561, z - 0.126], [0.025, 0.041, 0.012]);
+        m.box_(ALLOY, rgb(0x939594), [(i - 3.) * 0.048, 0.624, z - 0.126], [0.025, 0.041, 0.012]);
     }
 }
 
@@ -266,9 +270,17 @@ pub fn rotem_face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, metal:
             m.card(finish, [u + du * j / 10., v, du / 10., dv], P(a, hi), P(b, hi), P(b, lo), P(a, lo));
         }
     };
-    panel(TRIM, rgb(0x1d252f), -0.754, 0.754, &|_: f64| 3.027, &(|x: f64| 3.358 - 0.12 * js::pow(x / 0.754, 6.)), 0.012);
-    mark(PLACARD.service, INK, 0.378, 3.17, 0.468, 0.172);
-    mark(PLACARD.destination, INK, -0.286, 3.17, 0.657, 0.181);
+    // The Gyeonggang cabs have a round lamp between two signs that stand further apart.
+    // https://2427junction.com/61a-1gg01.jpg
+    let wide = if metal { 0.98 } else { 0.754 };
+    panel(TRIM, rgb(0x1d252f), -wide, wide, &|_: f64| 3.027, &(|x: f64| 3.358 - 0.12 * js::pow(x / wide, 6.)), 0.012);
+    mark(PLACARD.service, INK, if metal { 0.46 } else { 0.378 }, 3.17, 0.468, 0.172);
+    mark(PLACARD.destination, INK, if metal { -0.54 } else { -0.286 }, 3.17, 0.657, 0.181);
+    if metal {
+        m.rod(CHROME, rgb(0xa7abad), S(0.014)(0., 3.2), S(0.034)(0., 3.2), 0.066, 16., 0.062, true);
+        let (glass, light) = if rear { (TRIM, rgb(0x6d757a)) } else { (LIGHT, rgb(0xfff9e6)) };
+        m.rod(glass, light, S(0.035)(0., 3.2), S(0.04)(0., 3.2), 0.05, 16., 0.05, true);
+    }
     mark(if metal { PLACARD.emblem } else { PLACARD.operator }, if metal { GLYPH } else { DARK_GLYPH }, 0., 1.521, 0.787, 0.18);
     mark(if rear { PLACARD.tail_number } else { PLACARD.number }, GLYPH, 0., 1.307, 0.724, 0.153);
     // The narrow rescue leaf is on the observer's left.
