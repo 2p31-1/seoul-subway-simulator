@@ -22,7 +22,7 @@ use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
 use super::namwirye::namwirye_station;
 use super::oksu_station::oksu_station;
-use super::platform_access::{below_concourse, boarded, level_gates, pierce, stairwell, underpass_end, underpass_steps, Well};
+use super::platform_access::{below_concourse, boarded, level_gates, pierce, served, stairwell, underpass_end, underpass_steps, Well};
 use super::rail_ground::rail_foot;
 use super::signs::{SignKey, Signs};
 use super::sindorim::sindorim_station;
@@ -1348,7 +1348,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let w = right - left;
         let center = (left + right) / 2.;
         let side = if left > 0. { 1. } else { -1. };
-        let active = boarded(b, st, left, right);
+        let active = if labels.both() { served(c, st, left, right) } else { boarded(b, st, left, right) };
         let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
             if near { c.dir } else { -c.dir }
@@ -2354,14 +2354,14 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { labels.led } else { labels.boarding(near) };
+                let sign = if screen { labels.led_at(near) } else { labels.boarding(near) };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
                 b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     let left = side * c.layout_sign(at) * o < 0.;
-                    let arrow = labels.hubs.filter(|_| !screen).map(|hubs| hubs.near[if left { 0 } else { 1 }]);
+                    let arrow = labels.hubs.filter(|_| !screen && (near || !labels.both())).map(|hubs| hubs.near[if left { 0 } else { 1 }]);
                     b.face(
                         arrow.unwrap_or(sign),
                         at + o * (0.091 + extra),
