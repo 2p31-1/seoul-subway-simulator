@@ -7,6 +7,7 @@
 mod bores;
 mod cuts;
 mod grades;
+mod pits;
 mod sidetracks;
 mod traffic;
 
