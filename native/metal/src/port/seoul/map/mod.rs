@@ -129,6 +129,7 @@ pub fn carries(key: &str, other: &str) -> bool {
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     if on(key) {
         east::fit_profile(key, dir, stops, profile);
+        south::fit_profile(key, stops, profile);
     }
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.

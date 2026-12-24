@@ -146,6 +146,16 @@ fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
     Some(mix(hall, loops.read((d - s.d) * c.dir + shift, up as usize), smoothstep(5., 65., away)))
 }
 
+/// 공항철도는 김포공항을 떠나 5호선 송정~마곡의 굴 밑을 두 번 지난다. 5호선 높이는 공표값이고, 공항철도는
+/// 두 굴이 닿지 않게 레일을 7 m 넘게 낮춘 추정이다. 김포공항에서 잰 거리와 레일 높이다.
+const UNDER_LINE_5: [[f64; 2]; 2] = [[750., -18.], [1340., -16.]];
+pub fn fit_profile(key: &str, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    let at = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
+    let (Some(gimpo), Some(magok)) = (at("김포공항").filter(|_| key == "Ke"), at("마곡나루")) else { return };
+    let way = js::sign(magok - gimpo);
+    profile.extend(UNDER_LINE_5.map(|[t, y]| [gimpo + way * t, y, 0.]));
+    profile.sort_by(|a, b| a[0].total_cmp(&b[0]));
+}
 /// 두 선로가 역 사이에서 멀리 갈라지는 구간. `points`는 역 중심에서 하행 쪽으로 간 거리와
 /// OSM에서 잰 간격이고, 양 끝 60 m에서 구간의 보통 간격으로 돌아온다. 어천~사리처럼
 /// 2.3 m에서 9 m까지 흔들리는 곳은 지도의 오차로 보고 넣지 않았다.
