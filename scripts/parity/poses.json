@@ -126,6 +126,7 @@
 {"id":"wall-k8-stand","route":"K8","station":"잠실","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-k9-stand","route":"K9","station":"가양","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-kf-stand","route":"Kf","station":"가평","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
+{"id":"wall-k3-desk","route":"K3","station":"옥수","view":"cab","pitch":-22,"fov":72,"tags":["interior","train","cab"],"note":"운전대"},
 {"id":"wall-kf-desk","route":"Kf","station":"가평","view":"cab","pitch":-22,"fov":72,"tags":["interior","train","cab"],"note":"운전대"},
 {"id":"wall-kg-stand","route":"Kg","station":"강남","view":"passenger","fov":72,"prefs":{"passengers":false},"tags":["interior","train","passenger"],"note":"객실 전체"},
 {"id":"wall-kg-desk","route":"Kg","station":"강남","view":"cab","pitch":-22,"fov":72,"tags":["interior","train","cab"],"note":"운전대"},

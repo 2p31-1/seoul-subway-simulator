@@ -6,6 +6,7 @@ use crate::seoul::dispatch::{CabDisplay, DisplayCall};
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::train::geometry::*;
 use crate::train::line2_controls::metro_worktop;
+use crate::train::line3_desk::{button_plate, gauge_plate, worktop};
 use crate::train::metro_display::{card_row, run_card, traffic_display};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::util::*;
@@ -37,7 +38,15 @@ const PANELS: [(Panel, V); 7] = [
 
 // Left and right consoles wrap around the seat. Both the rendered video plane
 // and its bezel use the same surface, including the slope of the fascia.
-pub fn fascia(x: f64, b: f64, z: f64, key: Panel, depth: f64, six: bool, two: bool) -> impl Fn(f64, f64) -> V + Copy {
+pub fn fascia(x: f64, b: f64, z: f64, key: Panel, depth: f64, code: &str) -> impl Fn(f64, f64) -> V + Copy {
+    let (six, two) = (code == "K6", code == "K2");
+    // On set 316 the CCTV screen is at the right end of the desk.
+    // https://transphoto.org/photo/1871749/
+    let key = match key {
+        Cctv if code == "K3" => Map,
+        Map if code == "K3" => Cctv,
+        key => key,
+    };
     let [center, width, slope] = PANELS[key as usize].1;
     let dz = match key {
         Sheet => 0.291,
@@ -119,12 +128,13 @@ pub const ROUTE_CANVAS: [f64; 2] = [1200., 594.];
 /// (unlit) and a clipped paper timetable (lit, with its own texture as a dim
 /// emission). They share one small texture, so no full dashboard upload is
 /// needed for the clock tick.
-pub fn route_planes(x: f64, b: f64, z: f64, six: bool, two: bool) -> [Geometry; 2] {
+pub fn route_planes(x: f64, b: f64, z: f64, code: &str) -> [Geometry; 2] {
+    let two = code == "K2";
     [Map, Sheet].map(|name| {
         let paper = name == Sheet;
         let mut g = mount_plane(
             PlaneGeometry(&[]),
-            &fascia(x, b, z, name, 0.025, six, two),
+            &fascia(x, b, z, name, 0.025, code),
             if !paper { 0.366 } else if two { 0.192 } else { 0.178 },
             if paper { 0.368 } else { 0.251 },
         );
@@ -195,7 +205,8 @@ impl RouteMonitor {
 pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
     let six = code == "K6";
     let two = code == "K2";
-    let face = |key: Panel, d: f64| fascia(x, b, z, key, d, six, two);
+    let three = code == "K3";
+    let face = |key: Panel, d: f64| fascia(x, b, z, key, d, code);
     let gauges = if six { Consist } else { Pressure };
     if six {
         m.rod(RAIL, BLACK, [x + 0.917, b + 0.713, z + 0.62], [x + 0.917, b + 1.23, z + 0.686], 0.035, 12., 0.035, true);
@@ -207,7 +218,13 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
         m.rod(RUBBER, BLACK, [a - r * 0.65, h, t + 0.004], [a + r * 0.65, h, t + 0.004], 0.0007, 4., 0.0007, true);
     };
     for (key, [_, plate, _]) in PANELS {
-        let w = if two && key == Sheet { 0.212 } else { plate };
+        // The two outer plates trade places on Line 3, with their widths.
+        let w = match key {
+            Sheet if two => 0.212,
+            Cctv if three => 0.403,
+            Map if three => 0.412,
+            _ => plate,
+        };
         let h = if key == Sheet { 0.405 } else { 0.323 };
         let f = face(key, 0.);
         let frame = |s: Surface| vec![s(-w / 2., h / 2.), s(w / 2., h / 2.), s(w / 2., -h / 2.), s(-w / 2., -h / 2.)];
@@ -344,7 +361,10 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
         m.rod(CHROME, STEEL, face(key, 0.024)(u, v), face(key, 0.028)(u, v), r + 0.002, 18., r + 0.002, true);
         m.rod(if on { LIGHT } else { CONTROL }, c, face(key, 0.028)(u, v), face(key, 0.036)(u, v), r, 18., r, true);
     };
-    for side in SIDES {
+    if three {
+        gauge_plate(m, &(|d: f64| face(gauges, d)));
+    }
+    for side in SIDES.into_iter().filter(|_| !three) {
         let u = side * (if two { 0.109 } else { 0.137 });
         lamp(gauges, u, -0.081, if two { 0.016 } else { 0.023 }, if two { rgb(0xe8ae2b) } else { rgb(0xf7ba33) }, true);
         if two {
@@ -354,13 +374,17 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
             }
         }
     }
-    m.round(RUBBER, rgb(0x07090a), &face(gauges, 0.014), 0., -0.081, 0.133, 0.057, 0.008, 5.);
-    m.sticker(MONITOR, SCREEN.speed_readout, &face(gauges, 0.016), 0., -0.081, 0.12, 0.045);
+    if !three {
+        m.round(RUBBER, rgb(0x07090a), &face(gauges, 0.014), 0., -0.081, 0.133, 0.057, 0.008, 5.);
+        m.sticker(MONITOR, SCREEN.speed_readout, &face(gauges, 0.016), 0., -0.081, 0.12, 0.045);
+    }
     if code == "K4" {
         selector_windows(m, &(|d: f64| face(Lamps, d)));
     }
     if two {
         indicator_bank(m, &(|d: f64| face(Lamps, d)), false);
+    } else if three {
+        button_plate(m, &(|d: f64| face(Lamps, d)));
     } else {
         for i in js::range(0., 6.) {
             let u = (i % 3. - 1.) * 0.072;
@@ -403,6 +427,8 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
         m.quad(DESK, rgb(0x35373b), [x + 0.971, b + 0.67, z + 0.818], a, v, [x + 0.971, b + 0.67, z + 1.034], None, None, None);
         m.rod(CONTROL, rgb(0x3f4240), [x + 0.971, b + 0.642, z + 1.034], v, 0.009, 9., 0.009, true);
         metro_worktop(m, x, b, z);
+    } else if three {
+        worktop(m, x, b, z);
     } else {
         m.box_(CHROME, STEEL, [x - 0.019, b + 0.726, z + 0.883], [0.102, 0.009, 0.254]);
         m.box_(RUBBER, BLACK, [x - 0.019, b + 0.733, z + 0.883], [0.074, 0.007, 0.235]);
@@ -505,7 +531,7 @@ mod tests {
     fn route_planes_same_as_web() {
         check("train/route-planes", |_, input| {
             let f = &get_train_spec(input["code"].text(), None);
-            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., f.code == "K6", f.code == "K2");
+            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., &f.code);
             planes.iter().map(Value::from).collect::<Vec<_>>().into()
         });
     }

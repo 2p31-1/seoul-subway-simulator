@@ -312,10 +312,10 @@ pub fn saloon(f: &TrainSpec, role: Role, coatings: &Coatings) -> Model {
             add(&mut model, MASTER, keys, &grip(&|m| rotary_handle(m, false)), false);
             add(&mut model, BRAKE, keys, &grip(&|m| rotary_handle(m, true)), false);
         } else {
-            add(&mut model, MASTER, keys, &grip(&|m| master_handle(m, f.code.starts_with('K'), f.code == "K2")), false);
+            add(&mut model, MASTER, keys, &grip(&|m| master_handle(m, f.code.starts_with('K'), matches!(&*f.code, "K2" | "K3"))), false);
         }
         if let Some(route) = coatings.route {
-            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., f.code == "K6", f.code == "K2");
+            let planes = route_planes(cab_position(f).x, f.floor, -f.length / 2., &f.code);
             for (plane, key) in planes.into_iter().zip(route) {
                 let mut draw = Draw::new(plane, key);
                 draw.node = car;
