@@ -9,7 +9,7 @@ use super::network::{Database, Label, Legs, XY, departure_of};
 use crate::course::{Course, MARGIN, Track};
 use crate::js;
 use crate::lines::{mix, smoothstep};
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{gap_at, far_siding_at, siding_at};
 use std::sync::Arc;
 
 /// 줄기의 `Course`와 거리에서 [하행, 상행] 열차가 달리는 선로를 배치 좌표의 좌우 거리로
@@ -23,8 +23,7 @@ pub fn main_road(c: &Course, d: f64) -> [f64; 2] {
 }
 /// 줄기의 대피선. 좌우 대칭인 네 선로에서 나머지 둘이다.
 pub fn siding(c: &Course, d: f64) -> [f64; 2] {
-    let x = siding_at(c, d);
-    [x, gap_at(c, d) - x]
+    [siding_at(c, d), far_siding_at(c, d)]
 }
 /// 줄기를 함께 쓰는 구간. `Shared::new(..)`에 필요한 것만 이어 적는다.
 #[derive(Clone, Copy, Debug)]

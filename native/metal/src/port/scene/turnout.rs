@@ -68,7 +68,7 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     if st.stop.code == "K119" {
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
-    platform_end(c, st, side) + side * 164.
+    crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
 /// The middle of the stairs.

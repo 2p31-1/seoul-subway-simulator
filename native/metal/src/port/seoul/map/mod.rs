@@ -2,10 +2,12 @@
 //! 구간(`SHARED`)을 구간을 맡은 파일에 한 줄씩 적는다. 읽는 코드는 seoul/trunk.rs에 있다.
 //! docs/rail-map.md의 "줄기" 참고.
 use super::trunk::{Shared, siding};
-use crate::course::Course;
+use super::network::Legs;
+use crate::course::{Course, Platform};
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
+pub mod roads;
 mod solo;
 mod south;
 mod spread;
@@ -67,5 +69,47 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki" => east::fit_siding(c, d, own),
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_siding(c, d, own),
         _ => solo::fit_siding(c, d, own),
+    }
+}
+
+/// 자기 선로로 옆을 나란히 달리는 다른 계통.
+pub fn beside(key: &str) -> &'static [&'static str] {
+    east::BESIDE.iter().find(|row| row.0 == key).map_or(&[], |row| row.1)
+}
+/// 레일 높이표를 고치는 자리. `stops`는 역의 이름과 거리, `profile`은 [거리, 높이, 평평한
+/// 반길이]이고 거리 순서다. 기울기 제한은 이 뒤에 걸린다.
+pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
+    if key == "Kc" {
+        east::fit_profile(dir, stops, profile);
+    }
+}
+/// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    match c.line.code.as_str() {
+        "K1" | "K1S" | "K1D" => l1::fit_far(c, d, own),
+        _ => own,
+    }
+}
+/// 반대 선로의 높이에 더하는 값.
+pub fn fit_rise(c: &Course, d: f64) -> f64 {
+    if c.line.code == "K4" { south::fit_rise(c, d) } else { 0. }
+}
+/// 각역 열차의 선로가 본선에서 갈라지는 역. 맡은 파일이 `ROADS`에 점열을 적으면 기준
+/// 선형이 그 선로를 지난다. 곧은 통과선은 그 기준에서 잰 `fit_siding`이 놓는다.
+pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) {
+    let rows = match key {
+        "K1" | "K1S" | "K1D" => l1::ROADS,
+        "Kc" | "KcS" | "KcD" | "KcN" | "Kf" | "KfG" | "Ki" => east::ROADS,
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::ROADS,
+        _ => solo::ROADS,
+    };
+    roads::over(rows, key, names, forward, back);
+}
+/// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
+/// `fit_siding`이 0이 되는 자리와 같아야 분기기가 선로 위에 놓인다.
+pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    match c.line.code.as_str() {
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_turnout(c, st, side, own),
+        _ => own,
     }
 }

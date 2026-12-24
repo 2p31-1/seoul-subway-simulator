@@ -100,6 +100,8 @@ pub struct Track {
     pub facing: Option<crate::seoul::lanes::Facing>,
     /// Where this reference course runs over that of another line (seoul/trunk.rs).
     pub trunks: Vec<crate::seoul::trunk::On>,
+    /// Lines that run beside this one on tracks of their own (scene/other_lines.rs).
+    pub others: Option<Arc<crate::scene::other_lines::Others>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
@@ -404,6 +406,12 @@ impl Course {
         if let Some(lane) = &data.lane {
             // Offsets are measured across the reference course.
             hh = lane.points.iter().map(|p| p[3]).collect();
+        }
+        for i in 0..n {
+            if let Some((on, d, w)) = on_trunk(i) {
+                // So are those of a line that follows another.
+                hh[i] = mix_angle(hh[i], on.course.frame(on.at(d)).yaw, w);
+            }
         }
         // Eased bends are shorter than the surveyed line. Trains on both roads
         // measure along the rails once they share the course.

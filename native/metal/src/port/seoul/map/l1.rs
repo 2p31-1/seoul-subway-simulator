@@ -12,7 +12,7 @@ use crate::scene::guil::CENTRES;
 use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::yeongdeungpo::yeongdeungpo_layout;
 use crate::seoul::trunk::beside_view;
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
@@ -20,6 +20,8 @@ use std::sync::LazyLock;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 용산 북쪽의 급행 인상선과, 서울 급행이 달리는
 /// 서울역(지상)~용산은 줄기와 다른 선로다.
 pub const SHARED: &[Shared] = &[
@@ -130,7 +132,7 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
     }
     // 네 선로 구간의 안쪽 둘. 경인선은 급행, 경부선은 본선이다.
     let inner = siding_at(c, d);
-    let own = [inner, gap_at(c, d) - inner];
+    let own = [inner, far_siding_at(c, d)];
     if st.stop.code != "142" {
         return own;
     }
@@ -370,8 +372,16 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         return own;
     }
     let own = at_guil(c, d, 1).unwrap_or(own);
-    // 안쪽 상행은 `gap - siding`에 놓인다. 두 선로가 OSM에서 고르게 벗어나게 한다.
-    four(c, d).map_or(own, |[down, inner, up]| mix(own, (down + up - inner) / 2., open(c, d)))
+    four(c, d).map_or(own, |[down, _, _]| mix(own, down, open(c, d)))
+}
+
+/// 네 선로 구간의 안쪽 상행까지의 거리.
+pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    if !reference(c) || third(c.nearest(d)).is_some() || !joined(c, d) {
+        return own;
+    }
+    let own = at_guil(c, d, 2).unwrap_or(own);
+    four(c, d).map_or(own, |[_, inner, _]| mix(own, inner, open(c, d)))
 }
 
 #[cfg(test)]
