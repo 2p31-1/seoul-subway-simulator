@@ -1757,6 +1757,43 @@ pub(super) fn far(kit: &Surfaces) -> Model {
     build(true, RUNNING).0.model
 }
 
+const SPEED_ZERO: f64 = -0.761 * js::PI;
+const SPEED_SWEEP: f64 = -1.48 * js::PI;
+const SPEED_LENGTH: f64 = 0.077;
+fn speed_mount() -> (V, f64) {
+    let [[left, top, zt], [right, _, _], [_, bottom, zb], _] = CAB.screens[2].corners;
+    let origin = [mix(left, right, 0.489), mix(bottom, top, 0.477), mix(zb, zt, 0.477) + 0.009];
+    (origin, ((zt - zb) / (top - bottom)).atan())
+}
+
+// 바늘이 회전하는 경사면에서 방사형 눈금을 만든다. 눈금은 기존대로 화면보다 z 방향 3 mm 앞이다.
+fn speed_marks(m: &CoachMesh) {
+    let ([x, y, z], pitch) = speed_mount();
+    // 경사진 면의 법선으로 되돌려 중심축이 바늘과 일치하게 한다.
+    let (sy, cy) = pitch.sin_cos();
+    let depth = 0.006 * cy;
+    for j in 0..=20 {
+        let angle = SPEED_ZERO + SPEED_SWEEP * (j as f64 / 20.);
+        let (sin, cos) = angle.sin_cos();
+        let (inner, half) = if j % 5 == 0 { (0.080, 0.0025) } else { (0.085, 0.0015) };
+        let at = |r: f64, side: f64| {
+            let along = r * sin + side * cos;
+            [x + r * cos - side * sin, y + along * cy + depth * sy, z + along * sy - depth * cy]
+        };
+        m.quad(
+            indoor(1.208),
+            LIP,
+            at(inner, -half),
+            at(0.090, -half),
+            at(0.090, half),
+            at(inner, half),
+            None,
+            None,
+            None,
+        );
+    }
+}
+
 // 운전실 사진의 왼쪽 녹색 상태판, 편성도, 원형 속도계와 오른쪽 별도 화면.
 // 문자와 값은 나중에 게임에서 바꿀 수 있도록 CAB과 같은 네 모서리를 사용한다.
 fn instruments(m: &CoachMesh) {
@@ -1777,11 +1814,7 @@ fn instruments(m: &CoachMesh) {
         );
         let lamp = |x, y, w, h, c| m.sheet(indoor(1.208), c, &at(0.003), x, y, x + w, y + h, None);
         if k == 2 {
-            for j in 0..21 {
-                let t = 0.66 * js::PI + 1.68 * js::PI * j as f64 / 20.;
-                let tick = if j % 5 == 0 { 0.036 } else { 0.015 };
-                lamp(0.483 + 0.284 * t.cos(), 0.477 + 0.381 * t.sin(), tick, 0.023, LIP);
-            }
+            speed_marks(m);
             lamp(0.362, 0.186, 0.221, 0.075, rgb(0x2d86bc));
         } else if k == 1 {
             for j in 0..4 {
@@ -2199,31 +2232,24 @@ fn cab_controls(model: &mut Model, car: &mut Car, parent: usize, i: usize, light
         );
     }
     // 액정 위의 속도 바늘 한 개, 바로 오른쪽 압력계 한 판의 복침. 틸트는 화면 기울기와 같다.
-    let [[left, top, zt], [right, _, _], [_, bottom, zb], _] = CAB.screens[2].corners;
-    let speed_center = [mix(left, right, 0.489), mix(bottom, top, 0.477), mix(zb, zt, 0.477) + 0.009];
-    let pitch = ((zt - zb) / (top - bottom)).atan();
+    let (speed_center, pitch) = speed_mount();
     let z = -10.528 - (2.133 - 2.025) * 0.08 / 0.22;
     for (name, origin, length, c) in [
-        ("speed", speed_center, 0.077, rgb(0xffbd4c)),
+        ("speed", speed_center, SPEED_LENGTH, rgb(0xffbd4c)),
         ("pressure_main", [0.145, 2.133, z + 0.019], 0.071, SEAL),
         ("pressure_brake", [0.145, 2.133, z + 0.024], 0.062, RED),
     ] {
         let m = lit_mesh();
         let f = if name == "speed" { indoor(1.57) } else { TRIM };
         // 한 축의 두 바늘은 지시량이 같아도 바깥 눈금과 안쪽 붉은 눈금을 가리킨다.
-        let t = if name == "pressure_brake" {
-            -0.678 * js::PI
-        } else {
-            -0.761 * js::PI
+        let (t, sweep) = match name {
+            "speed" => (SPEED_ZERO, SPEED_SWEEP),
+            "pressure_brake" => (-0.678 * js::PI, -1.314 * js::PI),
+            _ => (-0.761 * js::PI, -1.48 * js::PI),
         };
         let at = |r: f64| [r * t.cos(), r * t.sin(), 0.];
         m.rod(f, c, at(-0.012), at(length), 0.0032, 7., 0.0013, true);
         m.rod(STEEL, FRAME, [0., 0., -0.001], [0., 0., 0.002], 0.007, 10., 0.006, true);
-        let sweep = if name == "pressure_brake" {
-            -1.314 * js::PI
-        } else {
-            -1.48 * js::PI
-        };
         install(name, parent, pose(origin, pitch), Motion::Turn([0., 0., 1.], sweep), m);
     }
 
@@ -2984,6 +3010,39 @@ mod tests {
         }
     }
 
+    // 실제 바늘 끝 중심과 각 눈금의 네 꼭짓점을 가동 마디의 XY 평면에서 대조한다.
+    fn check_speed_marks(detail: &Detail, &(car, _, node, home, motion): &Control) {
+        let Motion::Turn(axis, sweep) = motion else { panic!() };
+        assert_eq!(axis, [0., 0., 1.]);
+        let draw = detail.cars[car]
+            .near
+            .iter()
+            .map(|&k| &detail.model.draws[k])
+            .find(|d| d.node == node)
+            .unwrap();
+        let Shape::Coach(needle) = &draw.shape else { panic!() };
+        let [x, y, _] = needle
+            .vertices
+            .iter()
+            .map(|v| v.position.map(f64::from))
+            .find(|[x, y, z]| z.abs() < 1e-7 && (x.hypot(*y) - SPEED_LENGTH).abs() < 1e-7)
+            .unwrap();
+        let marks = mesh();
+        speed_marks(&marks);
+        let scale = marks.take().body;
+        assert_eq!(scale.vertices.len(), 21 * 4);
+        let h = home.elements;
+        for (j, quad) in scale.vertices.chunks_exact(4).enumerate() {
+            let delta = [0, 1, 2].map(|k| quad.iter().map(|v| f64::from(v.position[k])).sum::<f64>() * 0.25 - h[12 + k]);
+            let project = |offset: usize| (0..3).map(|i| delta[i] * h[offset + i]).sum::<f64>();
+            let (u, v) = (project(0), project(4));
+            let (s, c) = (sweep * (j as f64 / 20.)).sin_cos();
+            let (a, b) = (x * c - y * s, x * s + y * c);
+            assert!(u * a + v * b > SPEED_LENGTH * SPEED_LENGTH);
+            assert!((u * b - v * a).abs() < SPEED_LENGTH * 1e-6, "speed tick {j}");
+        }
+    }
+
     fn validate_controls(detail: &Detail, controls: &[Control]) {
         let names = [
             "throttle",
@@ -3054,6 +3113,7 @@ mod tests {
                 }
             }
             let speed = find("speed").3.elements;
+            check_speed_marks(detail, find("speed"));
             let corners = CAB.screens[2].corners;
             assert!(speed[12] > corners[0][0] && speed[12] < corners[1][0]);
             assert!(speed[13] > corners[2][1] && speed[13] < corners[0][1]);

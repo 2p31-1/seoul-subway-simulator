@@ -2137,10 +2137,16 @@ fn cab(sh: &Shell) {
         if index == 1 {
             let gauge = |u, v| surface(u, v, 0.004);
             m.ring_with(INFORMATION, PEARL, &gauge, 0.5, 0.51, 0.462, 0.799, 0.23, 0.017, &gauge, 0.219, 6.);
+            // 바늘과 같은 중심·경사를 쓰고, 눈금은 바늘 면 뒤 3.5 mm의 동심원 위에 놓는다.
+            let [x, y, z] = surface(0.5, 0.51, 0.009);
+            let (sn, cs) = (d[2] - a[2]).atan2(a[1] - d[1]).sin_cos();
             for k in 0..17 {
                 let angle = (-0.77 + k as f64 * 0.09625) * js::PI;
-                let tick = |r: f64| surface(0.5 + angle.sin() * r * 0.559, 0.51 - angle.cos() * r, 0.006);
-                m.rod(INFORMATION, if k > 13 { RUST } else { PEARL }, tick(0.277), tick(0.333), 0.003, 4., 0.003, true);
+                let tick = |r: f64| {
+                    let up = angle.cos() * r;
+                    [x + angle.sin() * r, y + up * cs - 0.0035 * sn, z - up * sn - 0.0035 * cs]
+                };
+                m.rod(INFORMATION, if k > 13 { RUST } else { PEARL }, tick(0.069), tick(0.080), 0.003, 4., 0.003, true);
             }
             // 속도 바늘은 cab_controls의 화면에 평행한 마디에서 그린다.
         } else {
