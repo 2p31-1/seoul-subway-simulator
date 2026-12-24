@@ -5,7 +5,8 @@ use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
-use crate::scene::other_lines;
+use crate::scene::ballast::ballast;
+use crate::scene::other_lines::{self, SHOULDER};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -108,12 +109,6 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         return &[];
     }
     match code {
-        // Sangbong: refuge track No. 3.
-        "K120" if c.line.code == "Kc" => {
-            const BYPASS: &[[f64; 2]] =
-                &[[-200., -3.6], [-160., -8.4], [-120., -11.8], [-80., -12.6], [0., -12.3], [80., -12.2], [120., -13.2], [200., -15.8]];
-            &[(false, BYPASS)]
-        }
         // Jipyeong: the main towards Wonju and road 3, on the far side of the island.
         "K138" => &[
             (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
@@ -172,6 +167,27 @@ impl Neighbour {
             }
             Kind::Table(..) => None,
         }
+    }
+    /// The walled bed that carries a road past the platforms (`other_lines::SPURS`).
+    pub fn bank(&self, b: &Batch) {
+        let (c, Kind::Line(i)) = (&*b.course, self.kind) else { return };
+        let (a, z) = (self.a, self.z);
+        let wide = |d: f64| other_lines::bank(c, i, d);
+        if js::min(wide(a), wide(z)) < SHOULDER {
+            return;
+        }
+        // The wide side faces the Gyeongchun tracks from either direction.
+        let side = if c.track.lane.is_some() { 1. } else { -1. };
+        let half = |d: f64| (wide(d) + SHOULDER) / 2.;
+        let centre = |d: f64| self.axis(c, d) + side * (wide(d) - SHOULDER) / 2.;
+        let w = js::max(half(a), half(z));
+        let lay = |key: Mat, points: &[ProfilePoint], color: u32| {
+            let o = Sweep { shift: Some(&centre), stretch: Some(&|d| half(d) / w), ..Sweep::default() };
+            b.sweep_with(key, a, z, points, color, 2., 3., o);
+        };
+        lay(Mat::CEMENT, &[P(-w, -9.), P(-w, -0.5)], 0xacaaa2);
+        lay(Mat::CEMENT, &[P(w, -0.5), P(w, -9.)], 0xacaaa2);
+        lay(ballast(&b.kit), &[P(-w, -0.5), P(w, -0.5)], 0xc2bbb0);
     }
     pub fn axis(&self, c: &Course, d: f64) -> f64 {
         let (stop, (share, points)) = match self.kind {

@@ -42,8 +42,69 @@ fn reach(c: &Course, o: &Course) -> f64 {
 }
 /// 자기 선로로 보는 거리.
 const SAME: f64 = 0.3;
-/// 기준 선형의 거리, 배치 좌표의 좌우 거리, 레일 높이의 차.
-type Point = [f64; 3];
+/// 기준 선형의 거리, 배치 좌표의 좌우 거리, 레일 높이의 차, 축대의 왼쪽 폭.
+type Point = [f64; 4];
+/// 승강장을 지나 이어지는 옆 선로. 두 노선의 장면이 이 표 하나로 그린다.
+struct Spur {
+    line: &'static str,
+    station: &'static str,
+    /// 정차 지점에서 하행 쪽으로의 거리, 하행 선로에서 오른쪽으로의 거리,
+    /// 선로 중심에서 축대 왼쪽 끝까지의 거리. 축대가 없으면 0이다.
+    points: &'static [[f64; 3]],
+}
+/// 축대의 오른쪽 폭.
+pub const SHOULDER: f64 = 2.6;
+/// 상봉 3번 승강장의 대피선(OSM 404546100, 634883998, 1574049364). 승강장을 지나면
+/// 망우 기지의 어귀까지 축대 위로 간다. 축대는 135 m에서 유치선의 막힌 끝
+/// (634883972)까지 넓어진다. 축대의 폭과 높이는 추정이다.
+const SPURS: &[Spur] = &[Spur {
+    line: "Kc",
+    station: "상봉",
+    points: &[
+        [-262., 0., 0.],
+        [-240., -1., 0.],
+        [-220., -2.4, 0.],
+        [-200., -3.9, 0.],
+        [-180., -5.9, 0.],
+        [-160., -8.1, 0.],
+        [-140., -10.4, 0.],
+        [-115., -12.2, 0.],
+        [-90., -12.8, 0.],
+        [-60., -13.1, 0.],
+        [-30., -12.8, 0.],
+        [0., -12.3, 0.],
+        [30., -12.1, 0.],
+        [60., -12.1, 0.],
+        [90., -12.6, 0.],
+        [108., -13., 0.],
+        [110., -13.05, SHOULDER],
+        [122., -13.35, SHOULDER],
+        [132., -13.7, 6.4],
+        [150., -14.4, 6.4],
+        [180., -15.3, 6.4],
+        [210., -16.2, SHOULDER],
+        [240., -16.6, SHOULDER],
+        [300., -16.6, SHOULDER],
+        [350., -16.3, SHOULDER],
+    ],
+}];
+impl Spur {
+    /// 매끄럽게 이은 좌우 거리와 축대의 폭.
+    fn at(&self, t: f64) -> [f64; 2] {
+        let p = self.points;
+        let i = p.partition_point(|q| q[0] <= t).clamp(1, p.len() - 1);
+        let slope = |i: usize| {
+            let (a, b) = (p[i.max(1) - 1], p[(i + 1).min(p.len() - 1)]);
+            if i == 0 { 0. } else { (b[1] - a[1]) / (b[0] - a[0]) }
+        };
+        let (a, b) = (p[i - 1], p[i]);
+        let h = b[0] - a[0];
+        let u = js::max(0., js::min(1., (t - a[0]) / h));
+        let v = 1. - u;
+        let x = v * v * (1. + 2. * u) * a[1] + u * u * (1. + 2. * v) * b[1] + u * v * h * (v * slope(i - 1) - u * slope(i));
+        [x, mix(a[2], b[2], u)]
+    }
+}
 /// 끊기지 않고 이어진 한 선로.
 pub struct Road(Vec<Point>);
 impl Road {
@@ -60,7 +121,11 @@ struct Roads(Vec<Road>);
 fn of(c: &Course) -> &[Road] {
     let Some(others) = &c.track.others else { return &[] };
     let lines = || others.courses().iter().filter(|o| c.line.code != "Kc" || o.line.code != "K1");
-    &c.memo.peek(|| Roads(lines().flat_map(|o| beside(c, o)).collect())).0
+    let all = || {
+        let own = spurs(c, c).into_iter();
+        Roads(own.chain(lines().flat_map(|o| beside(c, o).into_iter().chain(spurs(c, o)))).collect())
+    };
+    &c.memo.peek(all).0
 }
 /// 1호선의 기준 선형. 용산 구내를 두 노선의 장면이 같은 모형으로 그릴 때 쓴다.
 pub fn line_one(c: &Course) -> Option<&Arc<Course>> {
@@ -99,6 +164,14 @@ pub fn rise(c: &Course, i: usize, d: f64) -> f64 {
     }
 }
 
+/// 선로를 받치는 축대의 왼쪽 폭. 없으면 0이다. 상행에서는 오른쪽 폭이 된다.
+pub fn bank(c: &Course, i: usize, d: f64) -> f64 {
+    match &c.track.lane {
+        Some(lane) => of(&lane.course)[i].at(lane.reference(d), 3),
+        None => of(c)[i].at(d, 3),
+    }
+}
+
 const CELL: f64 = 60.;
 fn cell(x: f64, z: f64) -> (i32, i32) {
     ((x / CELL).floor() as i32, (z / CELL).floor() as i32)
@@ -132,31 +205,51 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
 }
 /// `o`의 두 선로 가운데 `c` 옆을 땅 위로 나란히 달리는 구간. `c`가 이미 그리는 선로는 뺀다.
 fn beside(c: &Course, o: &Course) -> Vec<Road> {
-    let (grid, far) = (grid(c), reach(c, o));
-    let mut out = vec![];
-    for back in [false, true] {
-        let mut run: Vec<Point> = vec![];
-        for u in js::upto(0., o.length, STEP) {
-            let point = (!o.tunnel(u)).then(|| {
-                let (x, y) = if back { (gap_at(o, u) * o.layout_sign(u), o.beside(u)) } else { (0., 0.) };
-                let p = o.place(u, x, y);
-                let d = foot(c, &grid, p.x, p.z)?;
-                let q = c.frame(d);
-                let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
-                let up = p.y - q.y;
-                let along = js::abs(p.dx * q.dx + p.dz * q.dz) > 0.966;
-                (along && !drawn(c, o, d) && !c.tunnel(d) && js::abs(x) < far && !own(c, d, x, up)).then_some([d, x, up])
-            });
-            let next = point.flatten();
-            // 같은 쪽으로 이어지는 점만 한 선로다.
-            let joins = |p: &Point| run.last().is_none_or(|q| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < 2.);
-            if !next.as_ref().is_some_and(joins) {
-                close(&mut run, &mut out);
-            }
-            run.extend(next);
+    let ground = |u: f64| !o.tunnel(u);
+    let down = |u: f64| ground(u).then_some([0., 0., 0.]);
+    let up = |u: f64| ground(u).then(|| [gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]);
+    let grid = grid(c);
+    let keep = |[d, x, up, _]: &Point| !drawn(c, o, *d) && !own(c, *d, *x, *up);
+    [&down as Side, &up].into_iter().flat_map(|side| trace(c, o, &grid, [0., o.length], side, &keep)).collect()
+}
+/// `o`의 표에 적힌 옆 선로 가운데 `c`의 장면에 보이는 구간.
+fn spurs(c: &Course, o: &Course) -> Vec<Road> {
+    let rows = SPURS.iter().filter(|spur| spur.line == o.line.code);
+    let stops = rows.filter_map(|spur| Some((spur, o.stations.iter().find(|s| s.stop.name == spur.station)?.d)));
+    let draw = |(spur, stop): (&Spur, f64)| {
+        let ends = [spur.points[0][0], spur.points[spur.points.len() - 1][0]].map(|t| stop + t);
+        let side = |u: f64| {
+            let [x, bank] = spur.at(u - stop);
+            Some([x, 0., bank])
+        };
+        trace(c, o, &grid(c), ends, &side, &|_| true)
+    };
+    stops.flat_map(draw).collect()
+}
+/// `o`의 한 거리에서 선로의 좌우 거리와 높이, 축대의 폭.
+type Side<'a> = &'a dyn Fn(f64) -> Option<[f64; 3]>;
+/// `o`의 옆을 `side`만큼 떨어져 달리는 선로를 `c`의 거리로 옮긴다.
+fn trace(c: &Course, o: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, [from, to]: [f64; 2], side: Side, keep: &dyn Fn(&Point) -> bool) -> Vec<Road> {
+    let far = reach(c, o);
+    let (mut out, mut run): (Vec<Road>, Vec<Point>) = (vec![], vec![]);
+    for u in js::upto(from, to, STEP) {
+        let point = side(u).and_then(|[x, y, bank]| {
+            let p = o.place(u, x, y);
+            let d = foot(c, grid, p.x, p.z)?;
+            let q = c.frame(d);
+            let x = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * c.layout_sign(d);
+            let along = js::abs(p.dx * q.dx + p.dz * q.dz) > 0.966;
+            let point = [d, x, p.y - q.y, bank];
+            (along && !c.tunnel(d) && js::abs(x) < far && keep(&point)).then_some(point)
+        });
+        // 같은 쪽으로 이어지는 점만 한 선로다.
+        let joins = |p: &Point| run.last().is_none_or(|q| js::abs(p[0] - q[0]) < 3. * STEP && js::abs(p[1] - q[1]) < 2.);
+        if !point.as_ref().is_some_and(joins) {
+            close(&mut run, &mut out);
         }
-        close(&mut run, &mut out);
+        run.extend(point);
     }
+    close(&mut run, &mut out);
     out
 }
 /// 다른 모형이 이미 그리는 선로. 용산 북쪽의 육교(yongsan_flyover.rs)와 1호선의 용산
