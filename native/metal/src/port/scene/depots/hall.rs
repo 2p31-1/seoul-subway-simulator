@@ -4,6 +4,7 @@ use super::car::Shell;
 use super::{SETS, STABLED, placed};
 use crate::geom::{Geometry, Matrix4, color, v3};
 use crate::js;
+use crate::material::Mat;
 use crate::model::{Draw, Instance, Range};
 use crate::scene::geometry::Batch;
 use crate::scene::land::Cell;
@@ -24,7 +25,7 @@ pub struct Hall {
     /// Every track where it enters and where it leaves.
     tracks: Vec<[f64; 2]>,
 }
-const CREAM: u32 = 0xe0d2a6;
+const CREAM: u32 = 0xe6dfc6;
 const STONE: u32 = 0xc9c5b8;
 // Place, length and tracks: the covered tracks of OpenStreetMap (ODbL). The
 // wall at Jichuk follows a view from a train between Samsong and Jichuk.
@@ -224,42 +225,35 @@ impl Hall {
             m.quad(corners, color(paint));
         };
         slab(&mut m, wide - THICK, eave, half, false, INSIDE);
-        // Shallow gables side by side, of folded sheet with bands of light.
-        let bays = js::max(1., (wide / 7.).round());
-        let bay = wide * 2. / bays;
+        // One low gable of folded sheet with bands of light, straight from the
+        // ridge to both eaves.
         let step = if fine { 2.2 } else { 11. };
         let rows = (half * 2. / step).round();
         let step = half * 2. / rows;
-        for k in 0..bays as i32 {
-            let left = -wide + bay * k as f64;
-            for i in 0..rows as i32 {
-                let z = -half + step * i as f64;
-                let parts: &[(f64, f64, u32)] = if !fine {
-                    &[(0., 0.8, 0x8f938f), (0.8, 1., 0xcfd6d3)]
-                } else if i % 5 == 4 {
-                    &[(0., 1., 0xcfd6d3)]
-                } else if i % 2 == 0 {
-                    &[(0., 0.9, 0x949894), (0.9, 1., 0x6f7370)]
-                } else {
-                    &[(0., 0.9, 0x8b8f8b), (0.9, 1., 0x6f7370)]
-                };
-                for (a, b, paint) in parts {
-                    // The lights keep clear of the gutters and the ridge.
-                    let (u, v) = (z + step * a, z + step * b);
-                    let (l, c, r) = (left, left + bay / 2., left + bay);
-                    let (low, high) = (top - 0.25, top + 1.);
-                    m.quad([[l, low, v], [c, high, v], [c, high, u], [l, low, u]], color(*paint));
-                    m.quad([[c, high, v], [r, low, v], [r, low, u], [c, high, u]], color(*paint));
-                }
+        let (low, high) = (top - 0.25, top + 0.05 * wide);
+        for i in 0..rows as i32 {
+            let z = -half + step * i as f64;
+            let parts: &[(f64, f64, u32)] = if !fine {
+                &[(0., 0.8, 0x8f938f), (0.8, 1., 0xcfd6d3)]
+            } else if i % 5 == 4 {
+                &[(0., 1., 0xcfd6d3)]
+            } else if i % 2 == 0 {
+                &[(0., 0.9, 0x949894), (0.9, 1., 0x6f7370)]
+            } else {
+                &[(0., 0.9, 0x8b8f8b), (0.9, 1., 0x6f7370)]
+            };
+            for (a, b, paint) in parts {
+                let (u, v) = (z + step * a, z + step * b);
+                m.quad([[-wide, low, v], [0., high, v], [0., high, u], [-wide, low, u]], color(*paint));
+                m.quad([[0., high, v], [wide, low, v], [wide, low, u], [0., high, u]], color(*paint));
             }
-            // Gable ends, and a row of ventilators on the ridge.
-            let (l, c, r, low, high) = (left, left + bay / 2., left + bay, top - 0.25, top + 1.);
-            m.quad([[l, low, half], [r, low, half], [c, high, half], [c, high, half]], paint);
-            m.quad([[r, low, -half], [l, low, -half], [c, high, -half], [c, high, -half]], paint);
-            if fine && self.windows {
-                for i in 0..(half / 12.) as i32 {
-                    m.block([c, high - 0.1, -half + 12. + 24. * i as f64], [1.1, 0.9, 1.6], 0xb4b7b5);
-                }
+        }
+        m.quad([[-wide, low, half], [wide, low, half], [0., high, half], [0., high, half]], paint);
+        m.quad([[wide, low, -half], [-wide, low, -half], [0., high, -half], [0., high, -half]], paint);
+        // Ventilators on the ridge.
+        if fine && self.windows {
+            for i in 0..(half / 12.) as i32 {
+                m.block([0., high - 0.1, -half + 12. + 24. * i as f64], [1.1, 0.9, 1.6], 0xb4b7b5);
             }
         }
         for (end, way) in [(0, -1.), (1, 1.)] {
@@ -354,7 +348,23 @@ pub fn halls(b: &Batch, land: &SeoulLand, (i, j): Cell) {
                 },
             );
         }
-        let masts: Vec<_> = lights(hall, land)
+        // Tubes over the tracks behind each doorway.
+        let yaw = js::atan2(head.x - tail.x, head.z - tail.z);
+        for track in &hall.tracks {
+            for (end, way) in [(0, 1.), (1, -1.)] {
+                for k in 0..3 {
+                    let along = hall.along[end] + way * (6. + 12. * k as f64);
+                    let share = (along - hall.along[0]) / (hall.along[1] - hall.along[0]);
+                    let [x, z] = hall.world(along, track[0] + (track[1] - track[0]) * share + 2.2);
+                    b.block(Mat::LAMP, x, y + hall.height - 1.1, z, 0.24, 0.1, 4., 0xf3f0e2, yaw);
+                }
+            }
+        }
+        let places = lights(hall, land);
+        for [x, z] in &places {
+            b.block(Mat::LAMP, *x, y + 24.46, *z, 2.9, 0.07, 2.4, 0xfff1d6, yaw);
+        }
+        let masts: Vec<_> = places
             .into_iter()
             .map(|[x, z]| {
                 let mut m = Matrix4::new();

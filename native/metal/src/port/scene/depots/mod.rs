@@ -37,7 +37,14 @@ static SETS: LazyLock<Vec<Set>> = LazyLock::new(|| {
         let code = parts.next().unwrap();
         let n: Vec<f64> = parts.map(|p| p.parse().unwrap()).collect();
         // Golden ratio: neighbours in the list leave at different times.
-        let rank = (i as f64 * 0.618_033_988_75).fract();
+        // A star marks a train that only spends the night, a plus a spare
+        // one that always waits there.
+        let rank = match code.as_bytes()[code.len() - 1] {
+            b'*' => 0.9,
+            b'+' => 0.,
+            _ => (i as f64 * 0.618_033_988_75).fract(),
+        };
+        let code = code.trim_end_matches(['*', '+']);
         Set { code, ends: n.chunks_exact(2).map(|p| [p[0], p[1]]).collect(), rank }
     })
     .collect()
@@ -135,7 +142,7 @@ mod tests {
     #[test]
     fn depots_hold_no_more_than_they_can() {
         type Depot = (f64, f64, usize, &'static [(&'static str, usize)]);
-        const DEPOTS: [Depot; 20] = [
+        const DEPOTS: [Depot; 22] = [
             (6616., 732., 404, &[("K2", 38), ("K1S", 6)]), // 군자
             (-6360., -9386., 370, &[("K3", 20), ("K3R", 16)]), // 지축
             (11735., 9455., 330, &[("K3", 29)]), // 수서
@@ -156,6 +163,8 @@ mod tests {
             (-21019., 21563., 330, &[("K4R", 30), ("Kd", 13), ("Ki", 17)]), // 시흥
             (-20777., -310., 190, &[("Ka", 34)]), // 귤현
             (5483., 29073., 84, &[("Kg", 20)]), // 광교
+            (7520., -6180., 30, &[("K1", 3)]),                             // 광운대역의 유치선
+            (6035., -1387., 8, &[("Kc", 1)]),                              // 청량리역의 유치선
         ];
         let home = |s: &Set| {
             let away = |d: &Depot| (s.ends[0][0] - d.0).hypot(s.ends[0][1] - d.1);
