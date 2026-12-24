@@ -497,9 +497,14 @@ fn every_exit_can_be_entered() {
                     }
                 };
                 // 목표를 보며 걷는다. 다른 곳으로 이어지면 0, 아니면 남은 거리.
+                let trail = std::cell::RefCell::new(vec![]);
                 let toward = |world: &mut RailWorld, x: f64, z: f64, seconds: usize| {
-                    for _ in 0..seconds * 60 {
+                    trail.borrow_mut().clear();
+                    for frame in 0..seconds * 60 {
                         let (eye, feet) = (world.view.flight.person.eye, world.view.flight.person.feet);
+                        if frame % 12 == 0 {
+                            trail.borrow_mut().push(format!("({:.2}, {feet:.2}, {:.2})", eye.x, eye.z));
+                        }
                         world.view.flight.person.yaw = (eye.x - x).atan2(eye.z - z);
                         world.step_flight(&sim, 1. / 60., Controls { forward: true, ..Controls::default() });
                         let next = world.view.flight.person.eye;
@@ -537,6 +542,8 @@ fn every_exit_can_be_entered() {
                 if !say("들어가기", left) {
                     println!("  선 자리 {began}, 멈춘 자리 {}, 출구 (x {:.2}, z {:.2}, 방향 {:.4})", seen(&world, mouth, e.yaw.sin_cos()), e.x, e.z, e.yaw);
                     println!("  막은 것: {}", blockers(&world, &stage));
+                    println!("  걸은 길(0.2초마다): {}", trail.borrow().join(" "));
+                    println!("  출구 둘레 1.5 m: {}", around(&world, &stage, (mouth.0, mouth.2), 1.5).join(", "));
                     continue;
                 }
                 settle(&mut world, &mut stage);
