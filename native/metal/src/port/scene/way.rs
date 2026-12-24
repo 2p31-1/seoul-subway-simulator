@@ -345,7 +345,12 @@ fn left_edge(c: &Course, d: f64) -> f64 {
 fn right_edge(c: &Course, d: f64) -> f64 {
     let own = || {
         let express = open_roads(c, d).map_or(0., |r| js::max(r[0][0], r[1][0]));
-        let far = if uneven(&c.line.code) { js::max(gap_at(c, d), far_siding_at(c, d)) } else { gap_at(c, d) - outer_road(c, d) };
+        // The loops of the two roads need not mirror one another.
+        let far = if crate::seoul::map::has_far(&c.line.code) && gaebong_at(c, d).is_none() {
+            js::max(gap_at(c, d), far_siding_at(c, d))
+        } else {
+            gap_at(c, d) - outer_road(c, d)
+        };
         js::max(far + js::max(0., loop_width(c, d)), express)
     };
     mapped_edges(c, d).map_or_else(own, |[_, right]| right)
