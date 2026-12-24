@@ -54,6 +54,9 @@ pub struct Pose {
     fall: f64,
     /// Trains ahead and behind on the same road, for a trip of the timetable.
     trains: bool,
+    /// An intercity train stands this many metres before the train, where it
+    /// shares the road. Needs `trains`.
+    intercity: Option<f64>,
     /// km/h
     speed: f64,
     notch: i32,
@@ -135,6 +138,7 @@ impl Default for Pose {
             weather: "clear".into(),
             fall: seoul_port::drive::fall::USUAL,
             trains: false,
+            intercity: None,
             speed: 0.,
             notch: 0,
             doors: false,
@@ -397,6 +401,12 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
     }
     s.update_brakes(0.);
     s.set_signals(p.trains);
+    if let Some(ahead) = p.intercity {
+        let rear = s.position + s.course.half_train + ahead;
+        if !s.signals.as_mut().is_some_and(|signals| signals.park_guest(rear, 1e5)) {
+            return Err(format!("간선열차를 세울 수 없는 자리 {ahead}"));
+        }
+    }
     world.switch_to(sim, mode, sink);
     let stand = match (p.orbit, p.world, p.spot) {
         _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),

@@ -209,7 +209,7 @@ impl OtherTrains {
         }
         let Some(intercity) = &mut self.intercity else { return };
         let opposing: Vec<[f64; 2]> = self.traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
-        intercity.update(sim, &opposing);
+        intercity.update(sim, &opposing, signals);
         let kinds: Vec<IntercityKind> = intercity.trains().iter().map(|t| t.kind).collect();
         for kind in kinds {
             while !self.stock.contains_key(&kind) && let Some(made) = self.works.wait() {

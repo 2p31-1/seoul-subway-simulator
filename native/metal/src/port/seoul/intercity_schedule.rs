@@ -105,8 +105,12 @@ pub struct IntercityClock {
 pub fn intercity_clock(sim: &DriveState) -> IntercityClock {
     let service = sim.service();
     let time = if service.is_some() { sim.service_time() } else { sim.environment_start / 1000. + 32400. + sim.elapsed };
+    clock_of(service.map(|s| s.day), time)
+}
+/// `service` is the day of the timetable, if there is one.
+pub fn clock_of(service: Option<Option<f64>>, time: f64) -> IntercityClock {
     let day = (time / DAY_SECONDS).floor();
-    let first = service.map_or(4, |s| if s.day == Some(1.) { 7 } else { 1 });
+    let first = service.map_or(4, |day| if day == Some(1.) { 7 } else { 1 });
     IntercityClock { day: weekday(day as i64 + first), time: time - day * DAY_SECONDS }
 }
 

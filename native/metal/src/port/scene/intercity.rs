@@ -8,15 +8,17 @@ use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
+use super::yongsan_north_yard::yongsan_north_main;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
 use crate::course::{Course, Frame};
+use crate::drive::signals::Signals;
 use crate::js;
 use crate::lines::Dir;
 use crate::seoul::drive_state::DriveState;
 pub use crate::seoul::intercity_schedule::*;
 use crate::seoul::track_spacing::JUNGNANG_FORK;
 
-fn gwangmyeong(c: &Course) -> Option<f64> {
+pub(crate) fn gwangmyeong(c: &Course) -> Option<f64> {
     let station = c.stations.iter().find(|s| s.stop.name == "광명").filter(|_| c.line.code == "K1G")?;
     Some(gwangmyeong_layout(station.d, c.dir).center)
 }
@@ -49,6 +51,12 @@ impl Roads {
     pub fn new(c: &Course) -> Self {
         Self { jungang: jungang(c) }
     }
+    /// From where to where along the player's way they share the mains.
+    pub fn corridor(&self, c: &Course) -> Option<(f64, f64)> {
+        let road = self.jungang?;
+        let (a, b) = (road.west * c.dir, road.east * c.dir);
+        Some((js::max(0., js::min(a, b)), js::min(c.length, js::max(a, b))))
+    }
     /// `intercityAxis`: `None` where no separate road is modelled.
     pub fn axis(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
         let down = path.forward * c.dir > 0.;
@@ -59,8 +67,13 @@ impl Roads {
             if han.pair == 4 {
                 return None;
             }
-            let x = han.positions[if down { 4 } else { 5 }];
-            return clear(x, x.abs().min((x - han.gap).abs()).min((han.positions[4] - han.positions[5]).abs()));
+            let road = if down { 4 } else { 5 };
+            // The yard before Yongsan draws its roads where they were surveyed.
+            let x = match yongsan_north_main(c, d, road) {
+                Some(north) => north?,
+                None => han.positions[road],
+            };
+            return clear(x, x.abs().min((x - gap_at(c, d)).abs()).min((han.positions[4] - han.positions[5]).abs()));
         }
         let station = c.nearest(d);
         let code = station.stop.code.as_str();
@@ -238,7 +251,8 @@ impl IntercityTraffic {
         std::mem::swap(&mut self.trains[i].cars, &mut self.poses);
     }
     /// `opposing` holds x and z of every visible car of the opposing subway train.
-    pub fn update(&mut self, sim: &DriveState, opposing: &[[f64; 2]]) {
+    /// `signals` moves those on the player's own road.
+    pub fn update(&mut self, sim: &DriveState, opposing: &[[f64; 2]], signals: Option<&Signals>) {
         let c = sim.course;
         let clock = intercity_clock(sim);
         let position = sim.position;
@@ -246,7 +260,11 @@ impl IntercityTraffic {
         self.occupied.clear();
         for index in 0..self.paths.len() {
             let path = &self.paths[index];
-            let Some(at) = position_on_day(&path.calls, path.forward, path.days, clock) else { continue };
+            let planned = position_on_day(&path.calls, path.forward, path.days, clock);
+            let held = signals.filter(|_| path.forward > 0.).and_then(|s| s.guest(index, sim.service_time()));
+            // On the shared road only those that keep to the signals.
+            let planned = planned.filter(|at| path.forward < 0. || !signals.is_some_and(|s| s.shares(*at)));
+            let Some(at) = held.or(planned) else { continue };
             // The station at Gwangmyeong is looked through from one tunnel to the
             // other. Its trains leave the scene only deep in the dark.
             let yard = c.line.code == "K1G" && path.via_gm;
@@ -265,7 +283,7 @@ impl IntercityTraffic {
             if whole
                 && (at < position - c.half_train - 90.
                     || at > position + c.half_train + 600.
-                    || !self.roads.clear_formation(c, path, at, half, position, opposing))
+                    || held.is_none() && !self.roads.clear_formation(c, path, at, half, position, opposing))
             {
                 continue;
             }
@@ -399,7 +417,7 @@ mod tests {
                 let tick = |t: &Value| {
                     let Some(traffic) = &mut traffic else { return Value::List(vec![]) };
                     let opposing: Vec<[f64; 2]> = t[2].list().iter().map(|p| [p[0].num(), p[1].num()]).collect();
-                    traffic.update(&state(&c, &plan, t[0].num(), t[1].num()), &opposing);
+                    traffic.update(&state(&c, &plan, t[0].num(), t[1].num()), &opposing, None);
                     for t in traffic.trains() {
                         let seen = if matches!(t.id, TrainId::Road(_)) { &road } else { &flyover };
                         seen.set(seen.get() + t.cars.len());
