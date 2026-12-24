@@ -212,6 +212,25 @@ pub fn yongsan_north_roads(c: &Course, d: f64) -> Option<Vec<f64>> {
     let lines = tracks.lines.iter().filter(|r| s >= r.from && s < r.to);
     Some([0., gap_at(c, d)].into_iter().chain(lines.map(|r| tracks.x(c, r, s) * c.dir)).collect())
 }
+/// Where the main line of `han_layout`'s position 4 or 5 runs through the
+/// yard. The outer `None` is outside it, the inner one where that road does
+/// not reach.
+pub fn yongsan_north_main(c: &Course, d: f64, position: usize) -> Option<Option<f64>> {
+    let h = c.track.han.as_ref()?;
+    let s = (d - h.yongsan) * c.dir;
+    if s < START || s >= END {
+        return None;
+    }
+    let tracks = roads(c);
+    let end = han_layout(c, h.yongsan + END * c.dir)?.positions[position] * c.dir;
+    let bound = |r: &&Road| matches!(r.route, Route::Survey { target, .. } if js::abs(target - end) < 0.01);
+    let Some(own) = tracks.lines.iter().find(bound) else { return Some(None) };
+    let column = |r: &Road| if let Route::Survey { column, .. } = r.route { Some(column) } else { None };
+    // Before its points it shares a road with others.
+    let same = tracks.lines.iter().filter(|r| column(r) == column(own));
+    let road = std::iter::once(own).chain(same).find(|r| s >= r.from && s < r.to);
+    Some(road.map(|r| tracks.x(c, r, s) * c.dir))
+}
 // Feed the same axes to both of way.ts's overhead-support passes. Using
 // only the playable pair here puts poles in the diverging switch tracks.
 pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {

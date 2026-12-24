@@ -117,7 +117,8 @@ fn every_line_from_end_to_end_6() {
     ride(5, 6, 7200.);
 }
 /// A driver who stops at no station and looks at no signal, behind a train
-/// that stays long.
+/// that stays long. Stopped close behind it, the driver waits: whoever asks
+/// for the special running at 15 km/h has to look out for the train.
 #[test]
 fn the_equipment_stops_a_driver_who_does_not_look() {
     for key in ["K1", "K2", "K3", "K5", "K9", "Kc", "Kg"] {
@@ -137,9 +138,9 @@ fn the_equipment_stops_a_driver_who_does_not_look() {
                 signals.delay_ahead(3000.);
                 slowed = ahead;
             }
-            let hold = signals.cab.hold;
+            let (hold, room) = (signals.cab.hold, signals.cab.gap);
             held += usize::from(hold != Hold::None);
-            s.set_notch(if hold == Hold::Emergency && s.speed == 0. { -9 } else if s.velocity() > 55. { 0 } else { 3 });
+            s.set_notch(if hold == Hold::Emergency && s.speed == 0. && room > 1200. { -9 } else if s.velocity() > 55. { 0 } else { 3 });
             s.step(STEP);
             let signals = s.signals.as_ref().unwrap();
             near = near.min(signals.cab.gap);

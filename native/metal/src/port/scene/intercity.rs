@@ -8,6 +8,7 @@ use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
+use super::yongsan_north_yard::yongsan_north_main;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
 use crate::course::{Course, Frame};
 use crate::drive::signals::Signals;
@@ -66,8 +67,13 @@ impl Roads {
             if han.pair == 4 {
                 return None;
             }
-            let x = han.positions[if down { 4 } else { 5 }];
-            return clear(x, x.abs().min((x - han.gap).abs()).min((han.positions[4] - han.positions[5]).abs()));
+            let road = if down { 4 } else { 5 };
+            // The yard before Yongsan draws its roads where they were surveyed.
+            let x = match yongsan_north_main(c, d, road) {
+                Some(north) => north?,
+                None => han.positions[road],
+            };
+            return clear(x, x.abs().min((x - gap_at(c, d)).abs()).min((han.positions[4] - han.positions[5]).abs()));
         }
         let station = c.nearest(d);
         let code = station.stop.code.as_str();

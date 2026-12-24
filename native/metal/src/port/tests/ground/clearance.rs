@@ -19,6 +19,8 @@ use seoul_port::scene::gyeongin_station::get_gaebong;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::han::on_han;
 use seoul_port::scene::intercity::{Path, ROWS, Roads, intercity_paths};
+use seoul_port::scene::geometry::Batch;
+use seoul_port::scene::seoul_land::SeoulLand;
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::{gap_at, siding_at, track_section};
 use seoul_port::seoul::seongsu::{seongsu_cell, yard_cell};
@@ -200,6 +202,9 @@ struct Ride<'a> {
     guest_hit: f64,
     /// Metres where an intercity train runs beside its rails.
     stray: f64,
+    /// The land and the rails of its side tracks, by 50 m squares.
+    land: Option<Arc<SeoulLand>>,
+    beside: HashMap<(i32, i32), Vec<[f64; 4]>>,
     /// What was found, once for each thing, road and 100 m.
     said: std::collections::HashSet<String>,
 }
@@ -237,7 +242,7 @@ impl<'a> Ride<'a> {
         }
         let special = ["Kj", "Kn", "Kp"].contains(&&*c.line.train.code);
         Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(),
-            paths, express: Roads::new(c), guest_hit: 0., stray: 0., said: Default::default() }
+            paths, express: Roads::new(c), guest_hit: 0., stray: 0., land: None, beside: HashMap::new(), said: Default::default() }
     }
     fn junction(&self, d: f64) -> bool {
         self.cells.iter().any(|[a, b]| d >= a - 1. && d <= b + 1.)
@@ -348,6 +353,45 @@ impl<'a> Ride<'a> {
         }
         most
     }
+    /// Whether the land has a side track there: one rail on either hand.
+    fn side_track(&mut self, d: f64, x: f64) -> bool {
+        let Some(land) = self.land.clone() else { return false };
+        let p = self.c.frame(d);
+        let across = x * self.c.layout_sign(d);
+        let (px, pz) = (p.x - p.dz * across, p.z + p.dx * across);
+        let key = ((px / 250.).floor() as i32, (pz / 250.).floor() as i32);
+        // A track belongs to one square and may reach into the next.
+        for cell in (key.0 - 1..=key.0 + 1).flat_map(|i| (key.1 - 1..=key.1 + 1).map(move |j| (i, j))) {
+            if self.beside.contains_key(&cell) {
+                continue;
+            }
+            let b = Batch::new(self.c, &self.kit, "");
+            land.sidetracks(&b, cell);
+            let model = b.finish();
+            let heads = model.draws.iter().filter(|o| o.material == Mat::STEEL).flat_map(|o| &o.instances);
+            let ends = heads.map(|i| i.columns.map(|c| c.map(f64::from))).filter(|m| (m[1][1].abs() - 0.018).abs() < 2e-3);
+            let list = ends.map(|m| {
+                let ([u, _, v], [x, _, z]) = (m[2], m[3]);
+                [x - u / 2., z - v / 2., x + u / 2., z + v / 2.]
+            });
+            self.beside.insert(cell, list.collect());
+        }
+        let cells = (key.0 - 1..=key.0 + 1).flat_map(|i| (key.1 - 1..=key.1 + 1).map(move |j| (i, j)));
+        let mut hands = [false; 2];
+        for [x, z, u, v] in cells.flat_map(|cell| &self.beside[&cell]) {
+            let (dx, dz) = (u - x, v - z);
+            let t = ((px - x) * dx + (pz - z) * dz) / (dx * dx + dz * dz);
+            if !(-0.05..=1.05).contains(&t) {
+                continue;
+            }
+            let (ox, oz) = (x + dx * t - px, z + dz * t - pz);
+            let off = oz * p.dx - ox * p.dz;
+            if (0.4..1.1).contains(&off.abs()) {
+                hands[usize::from(off > 0.)] = true;
+            }
+        }
+        hands == [true; 2]
+    }
     /// The same for the intercity trains, where the traffic puts them. They
     /// are not all on roads whose rails are found above.
     fn intercity(&mut self, track: &Stretch, things: &Stretch, a: f64, z: f64, rails: bool) {
@@ -371,7 +415,9 @@ impl<'a> Ride<'a> {
                 let found = self.sweep(things, from, w, [x, 0.], [y, 0.]);
                 let depth = self.tell(found, from, [x, 0.], "intercity train");
                 self.guest_hit = self.guest_hit.max(depth);
-                if rails && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && r[1].abs() < LEVEL) {
+                // Farther out the sections do not reach.
+                let near = rails && x.abs() < 37.;
+                if near && !roads.iter().any(|r| (r[0] - x).abs() < 0.3 && r[1].abs() < LEVEL) && !self.side_track(from, x) {
                     self.stray += SLAB;
                     self.runs.note("no rails under an intercity train", from, x.abs(), 12.);
                 }
@@ -538,8 +584,9 @@ const HELD: &[&str] = &["K1G", "K9", "Kk"];
 fn measure(key: &str) {
     let mut failed = vec![];
     for dir in [1., -1.] {
-        let (c, _) = land(key, dir);
+        let (c, ground) = land(key, dir);
         let mut ride = Ride::new(&c);
+        ride.land = Some(ground);
         ride.track();
         ride.stations();
         println!("{key} {dir} {:.2?}", ride.out);
