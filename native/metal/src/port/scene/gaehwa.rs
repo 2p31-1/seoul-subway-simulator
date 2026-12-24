@@ -1037,9 +1037,12 @@ fn landscape(b: &Batch, st: &Platform) {
         for [q, a, z, gap, tall] in [[-35., -18., 130., 2.9, 5.4], [-23.6, 20., 118., 2.9, 5.4], [-10.6, 112., 540., 4.2, 3.9]] {
             let mut t = a;
             while t < z {
-                let aside = if q > -19. { wider(t) } else { 0. };
-                let p = point(t, q - aside + rng.next() * 1.3, -0.66);
-                pine(b, p.x, p.y, p.z, tall + rng.next() * tall * 0.75, &rng);
+                let (shift, height) = (rng.next() * 1.3, tall + rng.next() * tall * 0.75);
+                // The lowest crown reaches half the tree's height to either side. Beside
+                // the track that leaves some 4 m to the middle of the rails.
+                let q = if q > -19. { js::min(q + shift, -3.86 - 4.2 - height * 0.55) - wider(t) } else { q + shift };
+                let p = point(t, q, -0.66);
+                pine(b, p.x, p.y, p.z, height, &rng);
                 t += gap + rng.next() * 2.3;
             }
         }
