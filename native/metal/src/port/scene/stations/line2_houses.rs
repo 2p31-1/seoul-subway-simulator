@@ -231,32 +231,40 @@ impl Side<'_> {
         let u = t + self.house.wide / 2. + 0.12;
         self.block(Mat::PAINT, u, 0.16, (low + BAND) / 2., 0.11, BAND - low, 0.11, 0xb9bab5);
     }
-    /// Slabs along the foot of the wall, a guide path of studded tiles at doors.
+    /// Paving from the foot of the wall over the forecourt, with a guide path
+    /// along the station and across to the doors (#52245).
     fn pavement(&self, t: f64, w: f64, door: bool) {
-        const DEEP: f64 = 3.;
+        const ROW: f64 = 3.;
         let land = verge_land(&self.b.course);
         let free = |t: f64, out: f64| {
             let p = self.point(t, out, 0.);
             land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|free| free(p.x, p.z, 0.2))
         };
+        let street = |t: f64, out: f64| rail_street(&self.b.course, self.at(t), (self.x)(FACE - out), self.street);
+        let map = self.s * self.b.course.dir * self.b.layout_sign(self.st.d);
+        let rows = if map < 0. { 4. } else { 1. };
         let n = 4.;
         for i in js::range(0., n) {
             let u = t + ((i + 0.5) / n - 0.5) * w;
-            if !free(u, DEEP + 0.3) {
-                continue;
+            for j in js::range(0., rows) {
+                let (near, far) = (0.3 + j * ROW, 0.3 + (j + 1.) * ROW);
+                if !free(u, far) {
+                    break;
+                }
+                let y = [near, (near + far) / 2., far].into_iter().map(|out| street(u, out)).fold(f64::NEG_INFINITY, f64::max) + 0.04;
+                let shade = if (i + j) % 2. == 0. { 0x9c978e } else { 0x96918a };
+                self.block(Mat::BASE, u, (near + far) / 2., y - 0.2, w / n, 0.4, ROW, shade);
+                for k in js::range(0., 5.) {
+                    self.block(Mat::BASE, u, near + (k + 0.5) * ROW / 5., y + 0.001, w / n, 0.004, 0.018, 0x7d7972);
+                }
+                if j == 0. {
+                    let studded = door && (i == 1. || i == 2.);
+                    self.block(if studded { Mat::BUMPS } else { Mat::RIBS }, u, 2.6, y + 0.004, w / n, 0.012, 0.3, 0xd0a53a);
+                    if studded {
+                        self.block(Mat::BUMPS, u, 0.9, y + 0.004, w / n, 0.012, 0.6, 0xd0a53a);
+                    }
+                }
             }
-            let level = |out: f64| rail_street(&self.b.course, self.at(u), (self.x)(FACE - out), self.street);
-            let y = js::max(level(0.4), js::max(level(DEEP / 2.), level(DEEP))) + 0.04;
-            let mid = DEEP / 2. + 0.3;
-            self.block(Mat::GRANITE, u, mid, y - 0.2, w / n, 0.4, DEEP, if i % 2. == 0. { 0xb3afa6 } else { 0xaba79d });
-            self.block(Mat::GRANITE, u, DEEP + 0.38, y - 0.22, w / n, 0.44, 0.16, 0x8f8c85);
-            if door {
-                self.block(Mat::BUMPS, u, 1.1, y + 0.004, w / n, 0.012, 0.3, 0xd0a53a);
-            }
-        }
-        if door && free(t, DEEP + 0.3) {
-            let y = js::max(self.ground(t), rail_street(&self.b.course, self.at(t), (self.x)(FACE - DEEP), self.street)) + 0.05;
-            self.block(Mat::RIBS, t, 2.25, y, 0.3, 0.012, 2., 0xd0a53a);
         }
     }
     /// The columns widen under the band.

@@ -30,13 +30,15 @@ fn rect(at: &dyn Fn(f64, f64) -> Spot, [t0, t1]: [f64; 2], [x0, x1]: [f64; 2]) -
 /// round a corner column, a dark glass storey with a roof garden, and the
 /// tower with a blank slab towards the city and blue glass on the others.
 fn techno_mart(d: &Pen, _: &[Spot]) {
+    // The ground falls from the middle of the plot to its edges.
+    const FOOT: f64 = -12.;
     let at = &beside(GANGBYEON);
     let (near, far) = (-42., -112.);
     let (a, z) = (-28., 100.);
     let top = 45.;
     let body =
         turn(vec![at(a + 5., near), at(44., near), at(44., near - 24.), at(z, near - 24.), at(z, far), at(a, far), at(a, near - 5.)]);
-    d.prism(&body, -3., top, STONE, 0x8d908f);
+    d.prism(&body, FOOT, top, STONE, 0x8d908f);
     for (i, p, q) in sides(&body) {
         let l = length(p, q);
         if l < 9. {
@@ -49,6 +51,10 @@ fn techno_mart(d: &Pen, _: &[Spot]) {
         let n = js::max(1., js::round(l / 8.));
         for j in js::range(0., n) {
             d.pane([p, q], [(j + 0.08) / n, (j + 0.92) / n], [0.4, 4.6], 0x3b4a50, i * 17. + j);
+        }
+        // Garage storeys show below the shops where the ground is lower.
+        for h in [-2.6, -5.8, -9.] {
+            d.wall(p, q, h, h + 0.3, JOINT, 0.12);
         }
         d.wall(p, q, 5., 5.7, RED, 0.2);
         d.wall(p, q, top - 1., top + 0.9, 0xc4b9a5, 0.25);
@@ -65,7 +71,7 @@ fn techno_mart(d: &Pen, _: &[Spot]) {
     }
     // Round column at the crossing with its long blue banner.
     let [cx, cz] = at(a + 4., near - 4.);
-    d.prism(&round(cx, cz, 5.2, 20), -3., top - 2., 0xbcb3a2, 0x9b9d99);
+    d.prism(&round(cx, cz, 5.2, 20), FOOT, top - 2., 0xbcb3a2, 0x9b9d99);
     let shell = round(cx, cz, 5.32, 20);
     let [bx, bz] = at(a - 4., near + 4.);
     for (_, p, q) in sides(&shell) {
@@ -79,7 +85,7 @@ fn techno_mart(d: &Pen, _: &[Spot]) {
         d.prism(&rect(at, [10., 50.], [near - 1., near + 1.5]), h, h + 1.1, RED, RED);
     }
     for t in [14., 26., 38.] {
-        d.prism(&rect(at, [t, t + 1.4], [near - 0.6, near + 1.7]), -1., 34., 0xb9ae9a, 0xb9ae9a);
+        d.prism(&rect(at, [t, t + 1.4], [near - 0.6, near + 1.7]), FOOT, 34., 0xb9ae9a, 0xb9ae9a);
     }
     // Set back glass storey, its thin round roof, and the garden on top.
     let [gx, gz] = at(18., -76.);
@@ -95,7 +101,7 @@ fn techno_mart(d: &Pen, _: &[Spot]) {
     // Tower.
     let (t0, t1, x0, x1) = (44., 100., near, near - 24.);
     let roof = 180.;
-    d.prism(&rect(at, [t0, t0 + 7.], [x0 + 0.6, x1 - 0.6]), -3., 189., 0xc9bfac, 0x9b9d99);
+    d.prism(&rect(at, [t0, t0 + 7.], [x0 + 0.6, x1 - 0.6]), FOOT, 189., 0xc9bfac, 0x9b9d99);
     let slab = rect(at, [t0, t0 + 7.], [x0 + 0.6, x1 - 0.6]);
     for (_, p, q) in sides(&slab) {
         for h in js::upto(9., 188., 4.5) {
@@ -110,7 +116,7 @@ fn techno_mart(d: &Pen, _: &[Spot]) {
         }
     }
     let shaft = rect(at, [t0 + 7., t1], [x0, x1]);
-    d.prism(&shaft, -3., roof, 0x3b4c5c, 0x8d908f);
+    d.prism(&shaft, FOOT, roof, 0x3b4c5c, 0x8d908f);
     let floors = 39.;
     let storey = (roof - 8.) / floors;
     for (i, p, q) in sides(&shaft) {
@@ -138,7 +144,7 @@ fn techno_mart(d: &Pen, _: &[Spot]) {
             let u = js::max(0.4 / l, js::min(1. - 0.4 / l, j / n));
             let (e, g) = (on(u - 0.4 / l), on(u + 0.4 / l));
             let out = |[x, y]: Spot, o: f64| [x - (q[1] - p[1]) / l * o, y + (q[0] - p[0]) / l * o];
-            d.prism(&turn(vec![out(e, -0.2), out(g, -0.2), out(g, 0.9), out(e, 0.9)]), -1., roof + 6., 0xb9b0a0, 0xb9b0a0);
+            d.prism(&turn(vec![out(e, -0.2), out(g, -0.2), out(g, 0.9), out(e, 0.9)]), FOOT, roof + 6., 0xb9b0a0, 0xb9b0a0);
         }
     }
     d.prism(&rect(at, [t0 + 7., t1 - 8.], [x0 - 4., x1 + 4.]), roof, roof + 4., 0x8f8a80, 0x9b9d99);
@@ -178,7 +184,7 @@ fn arcade(d: &Pen, plan: &[Spot]) {
 /// pyramid, and a small lantern of the same form (#25116 and #24838).
 fn lantern(d: &Pen, [cx, cz]: Spot, yaw: f64, w: f64, high: f64, rise: f64) {
     const FRAME: u32 = 0x4b5f5a;
-    const PANE: u32 = 0x6fb3a0;
+    const PANE: u32 = 0x5b9484;
     let (c, s) = (js::cos(yaw), js::sin(yaw));
     let at = |u: f64, v: f64| [cx + c * u + s * v, cz - s * u + c * v];
     let half = w / 2.;
@@ -198,7 +204,7 @@ fn lantern(d: &Pen, [cx, cz]: Spot, yaw: f64, w: f64, high: f64, rise: f64) {
         let on = |u: f64, y: f64| d.at([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u], y);
         // From outside the panes mirror the sky and hide the stairs, so
         // each one is a sheet of its own slightly different tone.
-        let tone = |i: f64, j: f64| [PANE, 0x5f9f8e, 0x7ab8a8, 0x568f80][((i * 5. + j * 3.) % 4.) as usize];
+        let tone = |i: f64, j: f64| [PANE, 0x568c7d, 0x609989, 0x588f80][((i * 5. + j * 3.) % 4.) as usize];
         for i in js::range(0., n) {
             for j in js::range(0., m) {
                 let y = |j: f64| 0.5 + (high - 0.5) * j / m;
@@ -263,6 +269,11 @@ fn campus_exit(d: &Pen, _: &[Spot]) {
 /// The rectangle in the common data lies across that road (#28670).
 static TERMINAL: LazyLock<Vec<Spot>> = LazyLock::new(|| rect(&beside(GANGBYEON), [44., 152.], [38., 78.]));
 
+/// Sides of a smaller box where the common one reaches over the tracks and
+/// the building would be left out.
+pub fn line2_size(x: f64, z: f64) -> Option<[f64; 2]> {
+    ((x, z) == (11176., 5009.)).then_some([56., 56.])
+}
 pub fn line2_block(x: f64, z: f64) -> Option<Block> {
     Some(match (x, z) {
         (5823., 1107.) => Block { height: 16., draw: Some(campus_exit), ..Block::default() },

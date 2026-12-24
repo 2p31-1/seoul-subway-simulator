@@ -4,7 +4,7 @@ use super::super::geometry::Batch;
 use super::super::materials::LightMode;
 use super::super::seoul_facades::SeoulBlock;
 use super::arex_town::arex_block;
-use super::line2_town::line2_block;
+use super::line2_town::{line2_block, line2_size};
 use super::line34_town::line34_block;
 use super::maglev_town::maglev_block;
 use super::town_parts::{Block, Pen, turn};
@@ -16,6 +16,9 @@ fn lookup(row: &SeoulBlock) -> Option<Block> {
 pub fn named_row(row: &mut SeoulBlock) {
     if let Some(block) = lookup(row) {
         row.h = block.height;
+        if let Some([w, l]) = line2_size(row.x, row.z) {
+            (row.w, row.l) = (w, l);
+        }
     }
 }
 /// Draws a named building and reports whether the common one is replaced.

@@ -982,7 +982,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.broad_at = broad_at.or(p.broad_at);
             p.mouth = mouth.or(p.mouth);
             p.well = r.well.or(p.well);
-            p.sheet = matches!(r.route, "K3" | "K4" | "K5" | "K6");
+            p.sheet = matches!(r.route, "K2" | "K2D" | "K2S" | "K3" | "K4" | "K5" | "K6");
             // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
             // down and leave these colours at about a fifth of the photographs.
             p.glow = if matches!(r.route, "K7" | "K8") { 2.4 } else { 1. };
