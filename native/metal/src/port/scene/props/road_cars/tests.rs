@@ -2,6 +2,7 @@
 use super::{Bus, Geometry, RoadVehicle, bus_body, road_body};
 use crate::geom::{ExtraData, Vertex, color, v3};
 use crate::scene::{bus_routes::bus_terminals, road_flow, road_traffic};
+use std::sync::Arc;
 
 #[test]
 fn traffic_slots_and_seeds_are_stable() {

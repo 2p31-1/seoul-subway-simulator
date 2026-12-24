@@ -148,5 +148,11 @@ pub fn costs() -> Vec<String> {
             out.push(format!("{kind:?}\t{lod:?}\t{n}\t{} vertices", g.vertices.len()));
         }
     }
+    use road_cars::service;
+    for (name, made) in [("engine", service::engine()), ("ambulance", service::ambulance()), ("police", service::police())] {
+        let axis = |i: usize| made.body.vertices.iter().map(move |v| v.position[i]);
+        let span: Vec<_> = (0..3).map(|i| axis(i).fold(f32::MIN, f32::max) - axis(i).fold(f32::MAX, f32::min)).collect();
+        out.push(format!("{name}\tNear\t{}\t{span:.3?}\t{} films", made.body.indices.len() / 3, made.films.indices.len() / 3));
+    }
     out
 }

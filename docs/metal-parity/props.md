@@ -114,3 +114,6 @@ cargo run --release -p seoul-render --features captures --example prop-studio --
 ```
 
 자리 파일 한 줄은 `이름 묶음 시각 날씨 눈xyz 표적xyz 화각`이다. 묶음은 `cars`, `street`, `track`, `shops`, `stop`, `korail`이고 뒤에 `-far`를 붙이면 `Mid` 단계가 나온다. 폴더의 `costs.tsv`에는 소품마다 삼각형 수와 크기가 적힌다.
+| 소방펌프차 | 2.78(거울 포함) × 3.07 × 7.41 | 7442 | - |
+| 구급차 | 2.25(거울 포함) × 2.39 × 5.26 | 9612 | - |
+| 경찰차 | 2.11(거울 포함) × 1.64 × 4.82 | 8318 | - |
