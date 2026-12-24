@@ -23,5 +23,6 @@ pub mod swap_train;
 pub mod texture;
 pub mod tool;
 pub mod warm;
+mod windscreen;
 pub use ready::TRANSLATED;
 pub use seoul_shaders::{glsl, program, skins};

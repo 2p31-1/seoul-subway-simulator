@@ -248,6 +248,13 @@ impl OtherTrains {
             v3(e[12], e[13], e[14])
         })
     }
+    /// The wipers of those that face the player.
+    pub fn wipe(&mut self, sink: &mut dyn SceneSink, at: f64) {
+        let list = [Some(&mut self.other), self.passing.as_mut()];
+        for consist in list.into_iter().flatten().filter(|c| c.cars.iter().any(|car| car.visible)) {
+            consist.train.wipe(sink, at);
+        }
+    }
     /// The intercity trains on the other tracks.
     pub fn guests(&self) -> &[crate::scene::intercity::Train] {
         self.intercity.as_ref().map_or(&[], |list| list.trains())

@@ -7,6 +7,7 @@ use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::person::{Controls, Terrain};
+use super::stroll::Plan;
 use crate::scene::wreck_view::WreckEye;
 use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
 
@@ -164,6 +165,10 @@ pub struct View {
     fov: f64,
     offset: f64,
     seat: f64,
+    /// Where the passenger has walked to, in the space of the car.
+    spot: Option<[f64; 2]>,
+    /// The cushion chosen, if not the usual one.
+    cushion: Option<[f64; 2]>,
 }
 
 impl View {
@@ -195,6 +200,8 @@ impl View {
             fov: 0.,
             offset: 0.,
             seat: 0.,
+            spot: None,
+            cushion: None,
         }
     }
     pub fn flying(&self) -> bool {
@@ -326,8 +333,13 @@ impl View {
         self.turn = Vector2::default();
         self.offset = 0.;
         self.seat = 0.;
+        self.cushion = None;
     }
     pub fn passenger_choice(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, body: &Body, index: usize, sitting: bool) {
+        if self.car != index.min(body.cars - 1) {
+            self.spot = None;
+        }
+        self.cushion = None;
         self.car = index.min(body.cars - 1);
         if self.mode == Mode::Window && sitting {
             self.switch_to(course, land, sim, Mode::Passenger);
@@ -346,6 +358,65 @@ impl View {
             clamp(self.offset + forward * js::cos(yaw) - across * js::sin(yaw), -body.length * 0.68, body.length * 0.07);
         self.seat = clamp(self.seat + across * js::cos(yaw) + forward * js::sin(yaw), -0.56, 0.58);
     }
+    /// The eye of a passenger over the floor of the car, before it walks.
+    fn standing(&self, body: &Body) -> [f64; 2] {
+        if self.mode == Mode::Window { [0.12 * self.aim_side, body.last_door - 0.08] } else { [body.passenger.x, body.passenger.z] }
+    }
+    /// The place in the car walked to, and the cushion sat on.
+    pub fn whereabouts(&self) -> Option<[f64; 2]> {
+        self.spot
+    }
+    /// Go straight to a place in the car.
+    pub fn put(&mut self, at: [f64; 2]) {
+        self.spot = Some(at);
+    }
+    /// Walk `forward` and `right` metres over the floor. Returns how far it
+    /// went, and whether the passenger has come to another car.
+    pub fn stroll(&mut self, plan: &Plan, others: &[[f64; 2]], body: &Body, forward: f64, right: f64) -> (f64, bool) {
+        if !self.mode.riding() || self.sitting {
+            return (0., false);
+        }
+        let from = self.spot.unwrap_or_else(|| plan.stand(self.standing(body)));
+        let gain = js::min(1., self.eye.fov / 65.);
+        let yaw = self.turn.x - self.gaze.x * 1.08 * gain - if self.mode == Mode::Window { self.aim_side * 1.32 } else { 0. };
+        let (s, c) = (js::sin(yaw), js::cos(yaw));
+        let to = plan.step(from, [right * c - forward * s, -right * s - forward * c], others);
+        let far = (to[0] - from[0]).hypot(to[1] - from[1]);
+        self.spot = Some(to);
+        let half = body.length / 2.;
+        let next = match () {
+            () if to[1] < -half && self.car > 0 => self.car - 1,
+            () if to[1] > half && self.car + 1 < body.cars => self.car + 1,
+            () => return (far, false),
+        };
+        // The two cars may stand at an angle.
+        let [old, new] = [self.car, next].map(|i| self.coaches[i]);
+        let mut p = v3(to[0], body.floor, to[1]);
+        p.apply_quaternion(old.rotation).add(old.position);
+        p.sub(new.position).apply_quaternion(*new.rotation.clone().invert());
+        let heading = |pose: Pose| Euler::default().set_from_quaternion(pose.rotation, Order::YXZ).y;
+        let bend = heading(old) - heading(new);
+        self.turn.x += js::sin(bend).atan2(js::cos(bend));
+        self.car = next;
+        self.spot = Some([p.x.clamp(-0.1, 0.1), p.z.clamp(0.001 - half, half - 0.001)]);
+        (far, true)
+    }
+    /// Sit down on the nearest empty cushion, or stand up from it. False if
+    /// there is none within reach.
+    pub fn settle(&mut self, plan: &Plan, others: &[[f64; 2]], body: &Body) -> bool {
+        let at = self.spot.unwrap_or_else(|| plan.stand(self.standing(body)));
+        if self.sitting {
+            let from = self.cushion.take().unwrap_or(at);
+            self.spot = Some(plan.stand([from[0] * 0.3, from[1]]));
+            self.sitting = false;
+            return true;
+        }
+        let Some(cushion) = plan.seat(at, others) else { return false };
+        self.mode = Mode::Passenger;
+        (self.spot, self.cushion, self.sitting) = (Some(at), Some(cushion), true);
+        self.turn = Vector2::default();
+        true
+    }
     /// Look down at the dispatch screen. Only lines 2 to 8 have one.
     pub fn focus_dispatch(&mut self, course: &Course) {
         self.desk = true;
@@ -358,6 +429,7 @@ impl View {
         if let Some(mode) = self.mode.flight() {
             self.flight.reset(course, land, mode, sim.position, None);
         }
+        self.spot = None;
         self.desk = false;
         self.centre();
     }
@@ -461,6 +533,11 @@ impl View {
         }
         let (mut point, yaw, pitch);
         match self.mode {
+            Mode::Passenger if self.sitting && self.cushion.is_some() => {
+                point = v3(0., body.floor + 1.13, 0.);
+                yaw = js::sign(self.cushion.map_or(0., |c| c[0])) * 1.42;
+                pitch = -0.012;
+            }
             Mode::Cab => {
                 point = body.cab;
                 point.z += self.offset;
@@ -489,7 +566,9 @@ impl View {
                 pitch = -0.04;
             }
         }
-        if self.mode.riding() {
+        if let Some([x, z]) = if self.sitting { self.cushion } else { self.spot }.filter(|_| self.mode.riding()) {
+            (point.x, point.z) = (x, z);
+        } else if self.mode.riding() {
             let rear = if self.car == body.cars - 1 { 2.92 } else { 1. };
             point.z = clamp(point.z + self.offset, -length / 2. + 2.9, length / 2. - rear);
             point.x += self.seat;

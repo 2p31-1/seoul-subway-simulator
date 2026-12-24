@@ -2,6 +2,7 @@
 //! riders, and the soft shadows beneath it.
 use super::build::Builder;
 use super::state;
+use super::stroll::Plan;
 use super::view::{Body, View};
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, PlaneGeometry, Vector3, v3};
@@ -10,6 +11,7 @@ use crate::material::{Mat, Surfaces};
 use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::derailment::Pose;
 use crate::scene::passengers::{Carriage, Coaches, Passengers};
+use crate::scene::windscreen::Windscreen;
 use crate::scene::train_contact::{Bounds, Coach, Player as Moving};
 use crate::seoul::dispatch::Dispatch;
 use crate::simulation::Simulation;
@@ -53,6 +55,16 @@ struct Interior {
     spec: TrainSpec,
     coatings: Coatings,
 }
+/// Whether somebody can walk to the car in front and to the one behind.
+pub fn passages(spec: &TrainSpec, role: Role) -> [bool; 2] {
+    // The doors between the two cars of the Uijeongbu line are locked.
+    // https://2427junction.com/61a-8u108.jpg
+    let joined = spec.count > 1. && spec.code != "Kj";
+    [joined && role != Role::Lead, joined && role != Role::Rear]
+}
+fn plan(model: &Model, spec: &TrainSpec, role: Role, standing: Vector3) -> Plan {
+    Plan::new(model, [spec.width, spec.length], spec.floor, passages(spec, role), [standing.x, standing.z])
+}
 const ROLES: [Role; 3] = [Role::Lead, Role::Coach, Role::Rear];
 pub struct Player {
     pub body: Body,
@@ -63,7 +75,9 @@ pub struct Player {
     turns: Vec<Matrix4>,
     carriages: Vec<Carriage>,
     contacts: ModelId,
-    saloons: Builder<u8, Interior, Model>,
+    saloons: Builder<u8, Interior, (Model, Plan)>,
+    /// The floors of the interiors made so far.
+    plans: [Option<Arc<Plan>>; 3],
 }
 impl Player {
     /// The train itself. Takes the longest, and may run on any thread.
@@ -88,7 +102,9 @@ impl Player {
             turns.push(turn);
         }
         let body = body(spec, own.train.cab, own.train.passenger);
+        let lead = own.train.interior(Role::Lead).map(|model| Arc::new(plan(model, spec, Role::Lead, body.passenger)));
         own.show(kit, sink);
+        let standing = body.passenger;
         let mut ground = Model::default();
         let plane = Arc::new(PlaneGeometry(&[]).bound());
         for _ in 0..body.cars {
@@ -105,11 +121,15 @@ impl Player {
             turns,
             carriages: vec![],
             contacts: sink.insert(ground),
-            saloons: Builder::new(1, |role, Interior { spec, coatings }| {
+            saloons: Builder::new(1, move |role, Interior { spec, coatings }| {
                 // The first riders turn up soon as well.
                 Passengers::prepare();
-                saloon(&spec, ROLES[role as usize], &coatings)
+                let role = ROLES[role as usize];
+                let model = saloon(&spec, role, &coatings);
+                let plan = plan(&model, &spec, role, standing);
+                (model, plan)
             }),
+            plans: [lead, None, None],
         }
     }
     fn ask(&mut self, car: usize) -> bool {
@@ -129,7 +149,8 @@ impl Player {
     /// `setInteriorCar`
     pub fn set_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: usize) {
         while self.ask(car) {
-            let Some((role, model)) = self.saloons.wait() else { break };
+            let Some((role, (model, plan))) = self.saloons.wait() else { break };
+            self.plans[role as usize] = Some(Arc::new(plan));
             self.own.train.set_saloon(ROLES[role as usize], model);
         }
         self.own.open_car(kit, sink, car as f64);
@@ -172,6 +193,34 @@ impl Player {
             clock: Some(state::clock(sim)),
         };
         self.own.update(kit, sink, &print);
+    }
+    /// The floor of a car whose interior has been shown.
+    pub fn plan(&self, car: usize) -> Option<Arc<Plan>> {
+        let role = match car {
+            0 => Role::Lead,
+            _ if car + 1 == self.body.cars => Role::Rear,
+            _ => Role::Coach,
+        };
+        self.plans[role as usize].clone()
+    }
+    /// Where the others are in the car of the viewer, sitting or standing.
+    pub fn company(&self) -> Vec<[f64; 2]> {
+        self.passengers.places()
+    }
+    /// Dry glass and parked wipers, if the train has any glass in front.
+    pub fn windscreen(&self) -> Option<Windscreen> {
+        self.own.train.windscreen().map(|(pane, arms)| Windscreen::new(pane, arms))
+    }
+    pub fn wipe(&mut self, sink: &mut dyn SceneSink, at: f64) {
+        self.own.train.wipe(sink, at);
+    }
+    /// The doors to the cars in front and behind the viewer.
+    pub fn slide_ends(&mut self, sink: &mut dyn SceneSink, open: [f64; 2]) {
+        self.own.train.slide_ends(sink, open);
+    }
+    /// Where the lead car stands.
+    pub fn lead(&self) -> Option<&Matrix4> {
+        self.cars.first().map(|c| &c.anchor)
     }
     /// A damaged car takes the place of the whole one.
     pub fn show_car(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {

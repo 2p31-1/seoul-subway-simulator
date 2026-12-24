@@ -13,9 +13,10 @@ use super::{
     program::{LIBRARY, Lights, Params, Source, hash, origin},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
     texture::{self, Look, Mipper},
+    windscreen::Windscreen,
 };
 use glam::{DMat3, DMat4, DVec3, DVec4};
-use seoul_port::model::SceneSink;
+use seoul_port::{model::SceneSink, scene::windscreen::Drops};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
@@ -385,6 +386,9 @@ pub struct Renderer {
     sifting: Option<Sifting>,
     /// 본 화면에 광택 있는 재질이 보인다.
     shiny: bool,
+    /// 이번 프레임의 앞유리 방울과 그것을 그리는 단계. 처음 젖을 때 만든다.
+    pub(super) drops: Option<Arc<Drops>>,
+    windscreen: Option<Windscreen>,
 }
 
 /// three.js `Vector3.transformDirection`.
@@ -677,6 +681,8 @@ impl Renderer {
             memory: Memory::default(),
             sifting: None,
             shiny: false,
+            drops: None,
+            windscreen: None,
         }
     }
 
@@ -2468,7 +2474,10 @@ impl Renderer {
             let film = self.film.take().unwrap();
             let eye = &main.camera;
             let lens = Lens { view: eye.view, projection: eye.projection, near: eye.near, far: eye.far };
-            film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, (self.shiny && self.grade.reflections == 0).then_some(&lens));
+            let mut glass = self.drops.take().map(|drops| (self.windscreen.get_or_insert_with(|| Windscreen::new(&self.gpu.device, &self.gpu.gate)), drops));
+            let shine = (self.shiny && self.grade.reflections == 0).then_some(&lens);
+            let glass = glass.as_mut().map(|(windscreen, drops)| (&mut **windscreen, &lens, &**drops));
+            film.develop(&mut self.gpu, &mut encoder, &self.frame, eye.near, eye.far, shine, glass);
             self.film = Some(film);
         }
         self.passes = passes;

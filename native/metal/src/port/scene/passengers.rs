@@ -172,6 +172,11 @@ impl Passengers {
     pub fn groups(&self) -> impl Iterator<Item = &Group> {
         self.crowd.0.iter().filter(|g| !g.instances.is_empty())
     }
+    /// Where those in the car sit and stand, as x and z in its space.
+    pub fn places(&self) -> Vec<[f64; 2]> {
+        let aboard = self.groups().filter(|g| g.place != Place::Walking).flat_map(|g| &g.instances);
+        aboard.map(|i| [f64::from(i.columns[3][0]), f64::from(i.columns[3][2])]).collect()
+    }
     /// The material all riders share.
     pub fn set_material(kit: &Surfaces) {
         kit.set("riders", Material { vertex_colors: true, roughness: 0.88, ..Material::standard() });
