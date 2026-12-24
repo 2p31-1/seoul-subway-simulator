@@ -1,6 +1,7 @@
 //! `src/scene/rail-ground.ts`.
 use super::gyeongchun_spans::under_truss;
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::stations::bridge_hall::under_hall_reach;
 use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
 use super::platform_access::{below_concourse, stair_holes};
 use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
@@ -912,6 +913,8 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         None => east_girders(b, a, z, left, right),
         _ => {}
     }
+    // The walls of a ticket hall below carry the deck over it.
+    let room = platform.and_then(|p| under_hall_reach(c, p));
     let mid = (a + z) * 0.5;
     let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
     for d in [a, z] {
@@ -940,6 +943,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         }
         let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
         if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) || under_truss(c, d) {
+            continue;
+        }
+        if room.is_some_and(|[u, v]| d > u - 1.2 && d < v + 1.2) {
             continue;
         }
         let x = centre(d);

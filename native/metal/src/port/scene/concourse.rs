@@ -24,7 +24,7 @@ use super::stations::own_halls::{Post, own_ceiling, own_hall};
 use super::stations::uline_hall::{in_uline_oval, u_line_floor, u_line_office, u_line_oval, u_line_ring};
 use super::stations::bridge_hall::hall_footing;
 use super::stations::line34_halls::Way;
-use super::stations::line1_halls::{charcoal_boards, slat_ceiling, slat_hall, steel_heads};
+use super::stations::line1_halls::{self, charcoal_boards, slat_ceiling, slat_hall, steel_heads};
 use super::subway_entrances::entrances;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
@@ -1135,7 +1135,9 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
     // 19690). Yadang has the plain steel ones without a rail (33096, 25431), and
     // some stations of Line 1 have silver ones with arms ("gates" in
     // concourse.json).
-    const BLUE: u32 = 0x4a76b8;
+    // Both blues are deep and have little green, estimated from 31429, 31358,
+    // 31583 and 35742.
+    let blue: u32 = if ends == Ends::Navy { 0x2f3b7c } else { 0x4c5c98 };
     const BRONZE: u32 = 0x7a6236;
     let &Hall { y, gate: g, left, right, .. } = hall;
     let pitch = 0.92;
@@ -1218,22 +1220,34 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
                 b.box_(Mat::RUBBER, g + s * 0.627, x, y + 0.8, 0.19, 0.27, 0.012, 0x15191b);
                 signal(g + s * 0.635, 0.81, s);
             }
-            if rail {
+            if rail && ends == Ends::Navy {
+                b.box_(Mat::PAINT, g + s * 0.47, x, y + 0.49, 0.29, 0.98, 0.32, blue);
+                for o in [-1., 1.] {
+                    b.box_(Mat::PAINT, g + s * 0.45, x + o * 0.147, y + 0.68, 0.008, 0.32, 0.22, 0x9b3433);
+                }
+                b.box_(Mat::RUBBER, g + s * 0.632, x, y + 0.74, 0.17, 0.36, 0.012, 0x15191b);
+                signal(g + s * 0.641, 0.78, s);
+                // One bow at the side of the housing.
+                let at = |d: f64, h: f64| b.coord(g + s * d, x - 0.09, y + h);
+                for [p, q] in [[(0.58, 0.98), (0.56, 1.26)], [(0.56, 1.26), (0.5, 1.31)], [(0.5, 1.31), (0.08, 1.31)], [(0.08, 1.31), (0.03, 1.26)], [(0.03, 1.26), (0.02, 1.)]] {
+                    b.rod(Mat::PAINT, at(p.0, p.1), at(q.0, q.1), 0.03, blue, 0.);
+                }
+            } else if rail {
                 if ends == Ends::Steel {
                     b.box_(Mat::STEEL, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, 0xc4c8c9);
                 } else {
-                    b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, BLUE);
+                    b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, blue);
                 }
                 if ends == Ends::Rim {
-                    b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.05, 0.285, 0.1, 0.62, BLUE);
-                    b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.95, 0.285, 0.12, 0.62, BLUE);
+                    b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.05, 0.285, 0.1, 0.62, blue);
+                    b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.95, 0.285, 0.12, 0.62, blue);
                 }
                 b.box_(Mat::RUBBER, g + s * 0.627, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
                 signal(g + s * 0.635, 0.81, s);
-                b.box_(Mat::PAINT, g + s * 0.33, x, y + 1.03, 0.3, 0.035, 0.6, BLUE);
+                b.box_(Mat::PAINT, g + s * 0.33, x, y + 1.03, 0.3, 0.035, 0.6, blue);
                 let (p, q) = if s > 0. { (0.5, 0.42) } else { (-0.28, -0.2) };
                 for o in [-0.11, 0.11] {
-                    b.rod(Mat::PAINT, b.coord(g + p, x + o, y + 1.03), b.coord(g + q, x + o, y + 1.3), 0.02, BLUE, 0.);
+                    b.rod(Mat::PAINT, b.coord(g + p, x + o, y + 1.03), b.coord(g + q, x + o, y + 1.3), 0.02, blue, 0.);
                 }
             }
             // Red ends under a dark bent rail on Incheon Line 1 (19380, 25035, 27908).
@@ -1265,9 +1279,9 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
         if gold {
             b.box_(Mat::PAINT, g, x, y + 1.24, 0.05, 0.04, 0.72, BRONZE);
         }
-        if rail {
+        if rail && ends != Ends::Navy {
             for o in [-0.11, 0.11] {
-                b.rod(Mat::PAINT, b.coord(g - 0.2, x + o, y + 1.3), b.coord(g + 0.42, x + o, y + 1.3), 0.02, BLUE, 0.);
+                b.rod(Mat::PAINT, b.coord(g - 0.2, x + o, y + 1.3), b.coord(g + 0.42, x + o, y + 1.3), 0.02, blue, 0.);
             }
         }
         if turn {
@@ -1294,7 +1308,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
-                b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, if last && !gold && ends != Ends::Steel { 0x2f6fb0 } else { 0x31383c });
+                b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, if ends == Ends::Navy { 0x8f3030 } else if last && !gold && ends != Ends::Steel { 0x3a4f96 } else { 0x31383c });
             }
             continue;
         }
@@ -1770,7 +1784,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         closed: paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
-        ends: rail.map_or(Ends::Blue, |r| r.ends),
+        ends: rail.map_or_else(|| line1_halls::gate_ends(code, id), |r| r.ends),
         most: paint.lanes.unwrap_or_else(|| hall_lanes(code, id, exits_known)),
         lid: shades.lid,
         pane: shades.rail.unwrap_or(0xa9d3cd),
@@ -1877,8 +1891,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let mut side = left;
     let mut doors: Vec<[f64; 2]> = if hall.doors { flights.iter().map(door_span).collect() } else { vec![] };
     js::sort_by(&mut doors, |p, q| p[0] - q[0]);
+    let panes = line1_halls::end_windows(code, id, hall);
     for [l, r] in doors.into_iter().chain([[right, right]]) {
-        sheets.draw(key, a, side, l, y, top, wall, pitch);
+        let mut from = side;
+        for &[u, v] in panes.iter().filter(|p| p[0] > side && p[1] < l) {
+            sheets.draw(key, a, from, u, y, top, wall, pitch);
+            sheets.draw(key, a, u, v, y, y + line1_halls::SILL, wall, pitch);
+            sheets.draw(key, a, u, v, y + DOOR_HEAD, top, wall, pitch);
+            line1_halls::end_window(b, hall, [u, v]);
+            from = v;
+        }
+        sheets.draw(key, a, from, l, y, top, wall, pitch);
         sheets.draw(Mat::BASE, a + 0.012, side, l, y, y + 0.13, 0x2a2829, 1.);
         if r > l {
             sheets.draw(key, a, l, r, y + DOOR_HEAD, top, wall, pitch);

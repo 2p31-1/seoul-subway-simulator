@@ -27,6 +27,9 @@ pub enum Ends {
     Steel,
     /// A blue rim all round the steel (32931, 32939, 31402).
     Rim,
+    /// Navy round the steel, red flaps in the sides and one navy bow over the
+    /// entry, on Line 1 (31596, 31583, 35742, 30845).
+    Navy,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct RailHall {

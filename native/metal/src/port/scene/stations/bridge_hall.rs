@@ -195,6 +195,13 @@ pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, acc
     hall.cut = depth > -5.2 && depth < -1.7;
     Some(hall)
 }
+/// From end to end of the storey that such a hall takes on Line 1. The way is
+/// drawn before the hall is planned, and the columns of the bridge have to stay
+/// clear of the room.
+pub fn under_hall_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    let open = !matches!(&*st.stop.code, "P139" | "K113") && below_concourse(st) && st.platform_depth? >= -8.;
+    (open && c.line.code.starts_with("K1")).then_some([st.d + 6.82, st.d + 33.82])
+}
 const FOOTING: u32 = 0x96938b;
 /// Closes the gap between a hall under the platforms and the street, which
 /// lies up to two metres lower in the terrain data.

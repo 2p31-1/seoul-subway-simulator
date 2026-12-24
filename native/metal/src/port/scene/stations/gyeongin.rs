@@ -11,6 +11,7 @@ use super::hall_front::{
     front_block, front_mouth, hall_front, hall_roof, jiksan_front, juan_bulge, juan_front, lift_tower, oriel, rising_end, swept_roof,
 };
 use super::hoegi_stair::{hoegi_piers, hoegi_stair};
+use super::line1_halls::{SILL, end_windows};
 use super::onyang::{ONYANG_WIDTH, onyang_sides};
 use super::oryudong::oryu_dong;
 use super::osan_centre::{draw_osan_centre, osan_front};
@@ -1129,16 +1130,21 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     // The stairs of the platforms end at doors in one of the end walls.
     let door = upper.map(|h| if h.track_d(h.a) < (first + last) / 2. { first + 0.15 } else { last - 0.15 });
     let mut doors: Vec<[f64; 2]> = vec![];
+    // Windows between and beside them.
+    let mut panes: Vec<[f64; 2]> = vec![];
     if let Some(h) = upper {
         let side = |[u, v]: [f64; 2]| if h.turn.is_none() { [u, v] } else { [h.left + h.right - v, h.left + h.right - u] };
         doors = h.flights.iter().map(|flight| side(door_span(flight))).collect();
         js::sort_by(&mut doors, |u, v| u[0] - v[0]);
+        panes = end_windows(&c.line.code, &st.stop.code, h).into_iter().map(side).collect();
     }
+    let mut gaps = [&*doors, &*panes].concat();
+    js::sort_by(&mut gaps, |u, v| u[0] - v[0]);
     let pieces = |d: f64, left: f64, right: f64, low: f64| {
         let mut out = vec![];
         let mut from = left;
         if door.is_some_and(|door| js::abs(d - door) < 0.01) && low < SLAB + 1.16 + DOOR_HEAD {
-            for [u, v] in &doors {
+            for [u, v] in &gaps {
                 out.push([from, *u]);
                 from = *v;
             }
@@ -1177,6 +1183,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         wall(x + l + 0.15, x + r - 0.15, head, hall.top);
         for [u, v] in pieces(door, x + l + 0.15, x + r - 0.15, y) {
             wall(u, v, top, head);
+        }
+        for &[u, v] in &panes {
+            wall(u, v, top, y + SILL);
         }
     }
     let eave = hall.eave.unwrap_or(0.12);
@@ -1217,13 +1226,22 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
                 for [u, v] in pieces(d, m - w / 2., m + w / 2., y - h / 2.) {
                     b.box_(key, d + s * 0.03, (u + v) / 2., y, v - u, h, 0.1, color);
                 }
+                // Over and under the windows it goes on.
+                let floor = SLAB + 1.16;
+                for &[u, v] in panes.iter().filter(|_| i == 0. && door == Some(d)) {
+                    for (low, high) in [(y - h / 2., js::min(y + h / 2., floor + SILL)), (js::max(y - h / 2., floor + DOOR_HEAD), y + h / 2.)] {
+                        if high - low > 0.02 {
+                            b.box_(key, d + s * 0.03, (u + v) / 2., (low + high) / 2., v - u, high - low, 0.1, color);
+                        }
+                    }
+                }
             };
             across(Mat::STEEL, mid, r - l - 2.6, h, hall.glass);
             across(Mat::BASE, low + 0.17, r - l - 0.2, 0.34, hall.stripe);
             let n = js::floor((r - l - 2.6) / 3.1);
             for j in js::through(0., n, 1.) {
                 let x = axis(d) + (l + r) / 2. + (j - n / 2.) * 3.1;
-                if i == 0. && door == Some(d) && doors.iter().any(|[u, v]| x > u - 0.2 && x < v + 0.2) {
+                if i == 0. && door == Some(d) && gaps.iter().any(|[u, v]| x > u - 0.2 && x < v + 0.2) {
                     continue;
                 }
                 b.box_(Mat::BASE, d + s * 0.07, x, mid, 0.34, h + 0.05, 0.12, hall.wall);

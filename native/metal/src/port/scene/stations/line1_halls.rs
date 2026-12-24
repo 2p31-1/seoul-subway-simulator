@@ -7,9 +7,11 @@
 //! has the same ceiling. Heights and pitches are estimates.
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::{DOOR_HEAD, Hall, door_span};
 use crate::scene::geometry::{Batch, P, tint};
 use crate::scene::stations::nine_ceiling::Room;
 use crate::scene::stations::own_halls::Post;
+use crate::scene::stations::rail_halls::Ends;
 
 /// Slats and tubes, and whether steel covers the heads of the columns.
 fn fit(id: &str) -> Option<SlatHall> {
@@ -34,6 +36,55 @@ pub fn charcoal_boards(line: &str, id: &str) -> bool {
 }
 pub fn slat_hall(line: &str, id: &str) -> Option<SlatHall> {
     if line1(line) { fit(id) } else { None }
+}
+/// Ends of the gates at the stations above the ground. Photographs show no blue
+/// ends on the steel ones, only the cap and the rail.
+pub fn gate_ends(line: &str, id: &str) -> Ends {
+    match id {
+        _ if !line1(line) => Ends::Blue,
+        "100-3" | "100-2" | "100-1" | "101" | "106" | "112" | "113" | "116" | "118" | "147" | "157" | "159" => Ends::Steel,
+        "P173" => Ends::Rim,
+        "160" | "P155" | "P156" | "P158" | "P159" | "P161" | "P163" => Ends::Navy,
+        _ => Ends::Blue,
+    }
+}
+/// Height of the sill above the floor of the hall.
+pub const SILL: f64 = 0.9;
+/// Windows in the wall where the stairs come up, seen behind the gates in the
+/// photographs of these halls (31488, 31429, 31583, 30884, 30851, 30864).
+/// Their number and size are estimates.
+pub fn end_windows(line: &str, id: &str, hall: &Hall) -> Vec<[f64; 2]> {
+    let shown = matches!(
+        id,
+        "118" | "121" | "122" | "143" | "144" | "146" | "149" | "150" | "151" | "155" | "158" | "P144" | "P146" | "P152" | "P156" | "P159" | "P161" | "P177"
+    );
+    if !line1(line) || !shown || !hall.doors || hall.under {
+        return vec![];
+    }
+    let mut doors: Vec<[f64; 2]> = hall.flights.iter().map(door_span).collect();
+    js::sort_by(&mut doors, |p, q| p[0] - q[0]);
+    let mut out = vec![];
+    let mut from = hall.left;
+    for [l, r] in doors.into_iter().chain([[hall.right, hall.right]]) {
+        if l - from > 2.2 {
+            out.push([from + 0.45, l - 0.45]);
+        }
+        from = r;
+    }
+    out
+}
+/// Glass and frame of one of them. The opening goes through to the outside.
+pub fn end_window(b: &Batch, hall: &Hall, [l, r]: [f64; 2]) {
+    let (d, low, high) = (hall.a - 0.08, hall.y + SILL, hall.y + DOOR_HEAD);
+    let (x, w, h) = ((l + r) / 2., r - l, (low + high) / 2.);
+    b.box_(Mat::GLASS, d, x, h, w, high - low, 0.012, 0xc4d6d8);
+    for y in [low, high - 0.56, high] {
+        b.box_(Mat::PAINT, d, x, y, w + 0.06, 0.06, if y == low { 0.24 } else { 0.18 }, 0xd3d6d5);
+    }
+    let n = js::max(1., js::round(w / 1.3));
+    for i in js::range_to(0., n) {
+        b.box_(Mat::PAINT, d, l + w * i / n, h, 0.06, high - low, 0.18, 0xd3d6d5);
+    }
 }
 /// Steel covers the upper part from here up, above the floor.
 const SEAM: f64 = 2.08;
