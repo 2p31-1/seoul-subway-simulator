@@ -19,6 +19,12 @@ pub const MOVED: &[&str] = &[
     "Ko", //
     "KoS", //
     "Kp", //
+    "K7", //
+    "Kg", //
+    "Kh", //
+    "Kj", //
+    "KjD", //
+    "Ka", //
 ];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[];
@@ -81,27 +87,32 @@ struct Refuge {
     width: f64,
     /// 정차점에서 [대피선이 휘기 시작하는 자리, 분기기]까지. 하행이 떠나온 쪽과 가는 쪽.
     ends: [[f64; 2]; 2],
+    /// 승강장 끝에서 휘기 시작하는 자리까지 가며 더 벌어지는 거리. 떠나온 쪽만.
+    drift: f64,
 }
 const REFUGES: [Refuge; 3] = [
-    // OSM 635106247, 635106243. 구파발 쪽은 171 m에서 본선에 붙는다. 삼송 쪽은 붙지 않고
-    // 기지로 가므로, 거기의 분기기는 모형의 식을 그대로 둔 것이다.
-    Refuge { line: "K3", code: "319", width: 5., ends: [[129., 269.], [113., 171.]] },
+    // OSM 635106247, 635106243. 구파발 쪽은 171 m에서 본선에 붙는다. 삼송 쪽은 290 m까지
+    // 7.6 m로 벌어지며 나란히 가다가 본선 아래를 지나 기지로 간다. 기지로 내려가는 선로는
+    // 모형에 없어, 거기서 425 m까지 본선에 붙는 것은 지어낸 것이다.
+    Refuge { line: "K3", code: "319", width: 5., ends: [[290., 425.], [113., 171.]], drift: 2.6 },
     // OSM 584256531, 584256538, 1434651156, 1434651159.
-    Refuge { line: "Kh", code: "K415", width: 10.9, ends: [[100., 255.], [100., 250.]] },
+    Refuge { line: "Kh", code: "K415", width: 10.9, ends: [[100., 255.], [100., 250.]], drift: 0. },
     // OSM 584251558, 584251559, 892900375, 892900377.
-    Refuge { line: "Kh", code: "K418", width: 10.8, ends: [[115., 274.], [85., 263.]] },
+    Refuge { line: "Kh", code: "K418", width: 10.8, ends: [[115., 274.], [85., 263.]], drift: 0. },
 ];
-fn refuge(c: &Course, st: &Platform, side: f64) -> Option<(f64, [f64; 2])> {
+fn refuge(c: &Course, st: &Platform, side: f64) -> Option<(&'static Refuge, bool)> {
     let row = REFUGES.iter().find(|r| r.line == c.line.code && r.code == st.stop.code)?;
-    Some((row.width, row.ends[usize::from(side * c.dir > 0.)]))
+    Some((row, side * c.dir > 0.))
 }
 /// 대피선까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     let s = c.nearest(d);
-    let Some((width, [from, to])) = refuge(c, s, d - s.d) else { return own };
-    -width * (1. - smoothstep(from, to, js::abs(d - s.d)))
+    let Some((row, ahead)) = refuge(c, s, d - s.d) else { return own };
+    let ([from, to], far) = (row.ends[usize::from(ahead)], js::abs(d - s.d));
+    let drift = if ahead { 0. } else { row.drift * smoothstep(s.half, 261., far) };
+    -(row.width + drift) * (1. - smoothstep(from, to, far))
 }
 /// 대피선 분기기의 끝.
 pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
-    refuge(c, st, side).map_or(own, |(_, [_, to])| st.d + side * to)
+    refuge(c, st, side).map_or(own, |(row, ahead)| st.d + side * row.ends[usize::from(ahead)][1])
 }

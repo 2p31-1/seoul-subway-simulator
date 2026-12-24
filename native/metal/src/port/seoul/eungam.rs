@@ -5,6 +5,8 @@ use super::network::{Database, Legs, XY};
 use super::track_spacing::RunningSection;
 use super::trunk::On;
 use crate::course::{Course, Track, TrackStop};
+use crate::js;
+use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 /// 고리에서 나와 신내로 가는 선로와, 고리로 들어가는 선로에서 승강장의 가운데.
@@ -14,12 +16,33 @@ const ENTERING: XY = [-5512.64, -3616.6];
 /// 고리의 구간 수. 응암에서 응암까지.
 const LOOP: usize = 6;
 
+/// 고리로 들어가는 선로에서 새로 그린 점들로 바꾸는 자료의 점 수.
+const ENTRY_CUT: usize = 7;
+
+/// 고리로 들어가는 선로의 첫머리. 자료는 승강장 가운데부터 휘지만 사진(28475)의 승강장은
+/// 양쪽이 곧고 나란하다. 승강장 끝까지 나오는 선로와 나란히 뻗은 뒤 휘어 `to`로 간다.
+/// 반지름은 자료의 곡선(약 140 m)에 가깝게 잡은 추정이다.
+fn entry(to: XY) -> Vec<XY> {
+    const STRAIGHT: f64 = 88.;
+    const RADIUS: f64 = 120.;
+    // 나오는 선로가 승강장에 들어오는 방향의 반대. 승강장의 축이다.
+    let axis = js::atan2(-3856.8 - LEAVING[1], -5467.5 - LEAVING[0]);
+    let at = |[x, z]: XY, angle: f64, far: f64| [x + js::cos(angle) * far, z + js::sin(angle) * far];
+    let bend = at(ENTERING, axis, STRAIGHT);
+    let centre = at(bend, axis + FRAC_PI_2, RADIUS);
+    let (dx, dz) = (to[0] - centre[0], to[1] - centre[1]);
+    let last = js::atan2(dz, dx) - js::acos(RADIUS / js::hypot(&[dx, dz]));
+    let first = axis - FRAC_PI_2;
+    let arc = (1..=6).map(|i| at(centre, first + (last - first) * i as f64 / 6., RADIUS));
+    [ENTERING, at(ENTERING, axis, STRAIGHT / 2.), bend].into_iter().chain(arc).collect()
+}
 /// 두 정차점을 승강장 가운데로 옮긴 하행과 상행의 점열.
 pub fn centred(forward: &Legs, back: &Legs) -> (Legs, Legs) {
     let (mut forward, mut back) = (forward.clone(), back.clone());
     *forward[LOOP - 1].last_mut().expect("no leg") = LEAVING;
     forward[LOOP].insert(0, LEAVING);
-    forward[0].insert(0, ENTERING);
+    let head = entry(forward[0][ENTRY_CUT]);
+    forward[0].splice(..ENTRY_CUT, head);
     *back.last_mut().and_then(|leg| leg.last_mut()).expect("no leg") = ENTERING;
     (forward, back)
 }
