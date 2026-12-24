@@ -5,14 +5,17 @@ use super::cab::{cab_position, driver_cab, master_handle, master_position, rotar
 use super::coatings::{Canvases, Coatings, make_coatings};
 use super::equipment::{equipment, pantograph};
 use super::fleet::{TrainSpec, get_train_spec};
-use super::geometry::{ALLOY, CoachBuffers, CoachMesh, clamp};
+use super::geometry::{CoachBuffers, CoachMesh, clamp};
 use super::handle_layout::{HandleLayout, handle_angle, handle_layout};
 use super::interior::passenger_space;
+use super::levitation::levitation;
 use super::line5::{line_five_collector, line_five_lead};
 use super::metro_desk::route_planes;
 use super::nose::nose;
 use super::partition::driverless;
 use super::printing::{RunLabels, StopLabel};
+use super::rooftop::rooftop;
+use super::saloon_profile::light_rail_profile;
 use super::seoul_saloon::individual_end_bay;
 use super::shell::{car_space, roof, sides_and_doors};
 use super::util::rgb;
@@ -53,12 +56,11 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
     roof(m, f, g);
     passenger_space(m, f, g, cab);
     if f.code == "Kp" {
-        for x in [-0.92, 0.92] {
-            m.box_(ALLOY, rgb(0x44474c), [x, 0.38, 0.], [0.62, 0.68, f.length - 1.24])
-        }
+        levitation(m, f, g, cab)
     } else {
         equipment(m, f, g, cab)
     }
+    rooftop(m, f, g);
     if cab {
         let from = m.mark();
         let draw = || if open_end(&f.code) { automated_end(m, f, g, rear, false) } else { nose(m, f, g, rear) };
@@ -67,7 +69,13 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
             automated_end(m, f, g, true, true)
         }
         if detailed && f.code.starts_with('K') {
-            m.line_inside(from, f.floor + 0.02, g.half, rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf }));
+            // The covers of the corner posts lie 28 mm behind the shell, and on steep
+            // corners a lining further in would come through them. Cars without a
+            // cab have none, but flat backs of lamps on a curved front.
+            let gap = if open_end(&f.code) { 0.014 } else { 0.008 };
+            let lining = rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf });
+            let deck = light_rail_profile(&f.code).map_or(f.deck, |v| v.deck);
+            m.line_inside(from, f.floor + 0.004, gap, g.half, lining, [-g.front - 0.03, deck]);
         }
         if desk && !open_end(&f.code) {
             driver_cab(m, f, g, !(detailed && role == Role::Lead))
@@ -785,8 +793,9 @@ mod tests {
                     };
                     add("sides", &|m| sides_and_doors(m, f, g, cab, rear));
                     add("roof", &|m| roof(m, f, g));
-                    if f.code != "Kp" {
-                        add("equipment", &|m| equipment(m, f, g, cab));
+                    add("equipment", &|m| if f.code == "Kp" { levitation(m, f, g, cab) } else { equipment(m, f, g, cab) });
+                    if matches!(&*f.code, "Km" | "Kp") {
+                        add("rooftop", &|m| rooftop(m, f, g));
                     }
                     if cab {
                         add("face", &|m| {

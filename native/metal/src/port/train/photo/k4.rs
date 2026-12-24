@@ -16,6 +16,97 @@ const IVORY: f64 = rgb(0xf5f4f0);
 const MASK: f64 = rgb(0x1c2530);
 const SEAL: f64 = rgb(0x090e13);
 const STEEL: f64 = rgb(0x787c7e);
+/// Black glass around the clear part of the windscreen.
+const GLOSS: f64 = rgb(0x0f151d);
+
+/// Where the corner starts to curl back, from the centre line.
+const CURL: f64 = 1.;
+/// The corner measured along the skin, to the front jamb of the crew door.
+const WRAP: f64 = 2.1;
+
+/// The nose of set 458 is one moulding which reaches back to the crew door.
+/// In plan each corner is a quarter of an ellipse, about 0.56 by 0.8 m, so the
+/// black mask and the small slanted window turn with it. `c` runs along the
+/// skin from the centre line, `y` is measured from the floor.
+struct Skin {
+    half: f64,
+    floor: f64,
+    front: f64,
+    /// Front jamb of the crew door.
+    jamb: f64,
+}
+impl Skin {
+    fn new(f: &TrainSpec, g: &CarSpace) -> Self {
+        Self { half: g.half, floor: f.floor, front: -f.length / 2. + 0.064, jamb: g.shoulder }
+    }
+    fn angle(c: f64) -> f64 {
+        clamp((c - CURL) / (WRAP - CURL), 0., 1.) * js::PI / 2.
+    }
+    /// Distance from the centre line.
+    fn x(&self, c: f64) -> f64 {
+        js::min(c, CURL) + (self.half - CURL) * js::sin(Self::angle(c))
+    }
+    /// The inverse of `x`.
+    fn along(&self, x: f64) -> f64 {
+        js::min(x, CURL) + (WRAP - CURL) * 2. / js::PI * js::asin(clamp((x - CURL) / (self.half - CURL), 0., 1.))
+    }
+    fn at(&self, depth: f64, c: f64, y: f64) -> V {
+        let q = js::abs(c);
+        let (x, a) = (self.x(q), Self::angle(q));
+        let lean = 0.19 * clamp(y / 2.6, 0., 1.) + 0.041 * clamp(-y / 0.225, 0., 1.);
+        let reach = self.jamb - self.front - lean - 0.081;
+        let z = self.front + lean + 0.081 * js::pow(x / self.half, 2.) + reach * (1. - js::cos(a));
+        let (nx, nz) = (reach * js::sin(a), (self.half - CURL) * js::cos(a));
+        let n = js::hypot(&[nx, nz]);
+        let side = if c < 0. { -1. } else { 1. };
+        [side * (x + depth * nx / n), self.floor + y, z - depth * nz / n]
+    }
+    /// By the distance along the car instead, for what is painted beside the door.
+    fn beside(&self, side: f64, depth: f64, z: f64, y: f64) -> V {
+        let (mut a, mut b) = (CURL, WRAP);
+        for _ in 0..24 {
+            let c = (a + b) / 2.;
+            if self.at(0., c, y)[2] < z { a = c } else { b = c }
+        }
+        self.at(depth, side * a, y)
+    }
+}
+
+/// Corners of the opening for the quarter window on the skin, clockwise from
+/// the bottom at the windscreen. The front edge leans back with the pillar.
+const QUARTER: [UV; 4] = [[1.43, 1.105], [1.805, 1.205], [1.868, 1.74], [1.6, 1.885]];
+/// The same shape, `grow` further out all round, with round corners.
+fn quarter(grow: f64, steps: f64) -> Vec<UV> {
+    let middle = [0, 1].map(|k| QUARTER.iter().map(|p| p[k]).sum::<f64>() / 4.);
+    let corner = QUARTER.map(|p| [0, 1].map(|k| p[k] + js::sign(p[k] - middle[k]) * grow));
+    let mut out = vec![];
+    for i in 0..4 {
+        let (p, q, r) = (corner[(i + 3) % 4], corner[i], corner[(i + 1) % 4]);
+        let toward = |t: UV| {
+            let d = [t[0] - q[0], t[1] - q[1]];
+            let k = 0.105 / js::hypot(&d);
+            [q[0] + d[0] * k, q[1] + d[1] * k]
+        };
+        let (a, b) = (toward(p), toward(r));
+        for j in js::range_to(0., steps) {
+            let t = j / steps;
+            out.push([0, 1].map(|k| (1. - t) * (1. - t) * a[k] + 2. * t * (1. - t) * q[k] + t * t * b[k]));
+        }
+    }
+    out
+}
+/// From where to where an outline is open at a height.
+fn span(outline: &[UV], y: f64) -> Option<UV> {
+    let mut out: Option<UV> = None;
+    for (i, p) in outline.iter().enumerate() {
+        let q = outline[(i + 1) % outline.len()];
+        if js::min(p[1], q[1]) <= y && y <= js::max(p[1], q[1]) {
+            let c = if p[1] == q[1] { p[0] } else { mix(p[0], q[0], (y - p[1]) / (q[1] - p[1])) };
+            out = Some(out.map_or([c, c], |[a, b]| [js::min(a, c), js::max(b, c)]));
+        }
+    }
+    out
+}
 
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     // The stainless sliding leaves are recessed and carry no painted bands.
@@ -31,20 +122,25 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
         m.sheet(PAINT, rgb(0xce3338), &S, a, b + 0.544, end, b + 0.6, None);
     };
     if crew {
+        // `face` paints the moulding in front of the door.
         let door = z1 - 0.794;
-        bands(z0 + 0.062, door);
         bands(z1 - 0.09, z1);
-        // Dark wrap around the quarter window, outside the clear aperture.
-        m.sheet(PAINT, MASK, &S, z0, b + 1.755, door, b + 1.875, None);
-        m.quad(PAINT, MASK, S(z0, b + 0.702), S(door, b + 0.796), S(door, b + 0.849), S(z0, b + 0.849), None, None, None);
-        for z in [z0, door - 0.038] {
-            m.sheet(PAINT, MASK, &S, z, b + 0.849, z + 0.038, b + 1.755, None);
-        }
-        m.box_(TRIM, rgb(0x383c41), [x + 0.023 * side, b + 1.888, door - 0.42], [0.071, 0.028, 0.87]);
+        // Rain gutter over the door. Its front end drops along the jamb.
+        let P = |z: f64, y: f64| [x + 0.021 * side, b + y, z];
+        m.tube(
+            TRIM,
+            rgb(0x45403e),
+            &[P(door - 0.055, 1.48), P(door - 0.03, 1.72), P(door + 0.03, 1.858), P(door + 0.14, 1.893), P(door + 0.735, 1.893)],
+            0.017,
+            6.,
+            false,
+        );
         // Brushed-metal lower crew-door panel and header.
         let leaf = side_at(x - side * 0.009);
         m.sheet(ALLOY, STEEL, &leaf, door + 0.007, b - 0.025, z1 - 0.097, b + 0.778, None);
         m.sheet(ALLOY, STEEL, &leaf, door + 0.007, b + 1.698, z1 - 0.097, b + 1.837, None);
+        // The body proper starts at a seam behind the door.
+        m.sheet(RUBBER, rgb(0x55585a), &side_at(x + side * 0.0055), z1 - 0.006, b - 0.225, z1 + 0.002, b + 2.349, None);
         return;
     }
     bands(z0, z1);
@@ -58,13 +154,15 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
 // Set 458 carries the last three digits on both sides of each cab.
 fn cab_digits(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, side: f64, rear: bool) {
     let b = f.floor;
-    let S = side_at(side * (g.half + 0.004));
+    let body = side_at(side * (g.half + 0.004));
+    let skin = Skin::new(f, g);
+    let S = |z: f64, y: f64| skin.beside(side, 0.004, z, y - b);
     let mid = (g.front + 0.062 + g.cab_back - 0.794) * 0.5;
     let y = b + 0.073;
     let first = f.doors[0] + f.door_width / 2.;
-    m.sheet(PAINT, rgb(0x666d72), &S, first, b + 1.58, first + 0.56, b + 1.868, None);
+    m.sheet(PAINT, rgb(0x666d72), &body, first, b + 1.58, first + 0.56, b + 1.868, None);
     // Keep the accessibility sticker beside the first doors unobstructed.
-    let label = |x: f64, v: f64| S(first + 1.31 - side * x * 0.56, y + v * 0.37);
+    let label = |x: f64, v: f64| body(first + 1.31 - side * x * 0.56, y + v * 0.37);
     let pigment = rgb(0x484d50);
     m.sheet(PAINT, pigment, &label, -0.185, -0.144, -0.156, 0.144, None);
     m.sheet(PAINT, pigment, &label, -0.273, -0.049, -0.127, -0.009, None);
@@ -158,23 +256,23 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let h = g.half;
     let y = f.floor - 0.37;
     m.box_(RUBBER, rgb(0x101519), [0., y - 0.028, z + 0.46], [2.58, 0.47, 0.31]);
+    // The side of the moulding hangs 0.37 m lower than its middle. The edge
+    // between them curves down on either side of the coupler and buffers.
+    let skin = Skin::new(f, g);
+    let steps = if m.distant { 4. } else { 9. };
     for s in SIDES {
-        let upper = [
-            [s * 1.02, y + 0.151, z + 0.121],
-            [s * 1.31, y + 0.151, z + 0.176],
-            [s * 1.494, y + 0.151, z + 0.245],
-            [s * h, y + 0.151, z + 0.41],
-            [s * h, y + 0.151, z + 0.89],
-        ];
-        let bottom = [
-            [s * 1.18, y - 0.052, z + 0.207],
-            [s * 1.29, y - 0.136, z + 0.234],
-            [s * 1.448, y - 0.143, z + 0.29],
-            [s * (h - 0.027), y - 0.136, z + 0.463],
-            [s * (h - 0.023), y - 0.077, z + 0.879],
-        ];
-        m.loft(PAINT, IVORY, &upper, &bottom, false);
-        m.loft(TRIM, rgb(0x464745), &bottom, &bottom.iter().copied().map(|[x, t, d]| [x, t - 0.017, d + 0.024]).collect::<Vec<_>>(), false);
+        let hang = |v: f64| -0.225 - 0.372 * v;
+        let edge = |v: f64| 0.8 + 0.37 * js::pow(v, 0.62) + 0.07 * js::pow(js::max(0., v - 0.86) / 0.14, 2.);
+        m.patch(PAINT, IVORY, &(|u: f64, v: f64| skin.at(0., s * mix(edge(v), WRAP, u), hang(v))), 2. * steps, steps);
+        let rim = |depth: f64| {
+            let down = js::range_to(0., steps).map(|j| skin.at(depth, s * edge(j / steps), hang(j / steps)));
+            let back = js::range_to(1., steps).map(|j| skin.at(depth, s * mix(edge(1.), WRAP, j / steps), hang(1.)));
+            down.chain(back).collect::<Vec<_>>()
+        };
+        m.loft(TRIM, rgb(0x33383b), &rim(0.), &rim(-0.045), false);
+        // The joint with the moulding above.
+        let seam = |v: f64| js::range_to(0., steps).map(|j| skin.at(0.003, s * mix(1.02, WRAP, j / steps), v)).collect::<Vec<_>>();
+        m.loft(RUBBER, rgb(0x6b6d6c), &seam(-0.297), &seam(-0.303), false);
         let x = 0.748 * s;
         m.housing(TRIM, rgb(0x4e4945), [x, y, z + 0.147], [0.38, 0.235, 0.56], 0.044, 'z', 4.);
         m.rod(ALLOY, rgb(0x676361), [x, y, z - 0.091], [x, y, z - 0.212], 0.104, 10., 0.104, true);
@@ -182,7 +280,7 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             m.box_(TRIM, rgb(0x25292e), [x, y - 0.105 + j * 0.053, z - 0.23], [0.434, 0.033, 0.137]);
         }
         m.box_(ALLOY, rgb(0x575754), [x, y, z - 0.173], [0.427, 0.26, 0.048]);
-        m.rod(TRIM, STEEL, [s * 1.111, y + 0.04, z + 0.11], [s * 1.111, y - 0.087, z + 0.11], 0.025, 8., 0.025, true);
+        m.rod(TRIM, STEEL, [s * 0.985, y + 0.09, z + 0.13], [s * 0.985, y - 0.087, z + 0.13], 0.025, 8., 0.025, true);
         m.tube(
             RUBBER,
             rgb(0x242426),
@@ -190,8 +288,8 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 [s * 0.177, y, z - 0.074],
                 [s * 0.292, y - 0.264, z - 0.036],
                 [s * 0.54, y - 0.36, z + 0.06],
-                [s * 0.897, y - 0.31, z + 0.156],
-                [s * 1.111, y - 0.087, z + 0.11],
+                [s * 0.83, y - 0.31, z + 0.156],
+                [s * 0.985, y - 0.087, z + 0.13],
             ],
             0.018,
             6.,
@@ -227,7 +325,7 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             [0.308, y + 0.024, z - 0.096],
             [0.517, y - 0.18, z - 0.042],
             [0.738, y - 0.271, z + 0.047],
-            [1.092, y - 0.163, z + 0.093],
+            [0.97, y - 0.163, z + 0.12],
         ],
         0.012,
         6.,
@@ -238,118 +336,161 @@ fn apron(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
 pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     let h = g.half;
     let b = f.floor;
-    let base = b - 0.225;
-    let z = -f.length / 2. + 0.064;
-    let S = |depth: f64| {
-        move |x: f64, y: f64| {
-            let a = js::abs(x) / h;
-            let t = clamp((y - b) / 2.6, 0., 1.);
-            [x, y, z + 0.19 * t + 0.081 * a * a + 0.132 * js::pow(a, 10.) + 0.041 * clamp((b - y) / 0.225, 0., 1.) - depth]
-        }
-    };
-    let n = if m.distant { 8. } else { 16. };
-    // Each row defines the lower edge of a strip, the outer frit and the
-    // transparent opening. No opaque surface is placed behind the windscreen.
-    let rows = [
-        [-0.225, 0., 0.],
-        [0.009, 0., 0.],
-        [0.025, 0.662, 0.],
-        [0.046, 0.722, 0.],
-        [0.105, 0.777, 0.],
-        [0.652, 1.025, 0.],
-        [0.761, 1.097, 0.],
-        [0.872, 1.233, 0.],
-        [0.903, 1.293, 0.948],
-        [0.955, 1.389, 1.067],
-        [1.064, 1.496, 1.156],
-        [1.21, h, 1.197],
-        [1.756, h, 1.246],
-        [1.859, h, 1.219],
-        [1.908, 1.556, 1.152],
-        [1.913, 1.555, 0.],
-        [2.012, 1.536, 0.],
-        [2.109, 1.499, 0.],
-        [2.19, 1.45, 0.],
-        [2.253, 1.393, 0.],
+    let skin = &Skin::new(f, g);
+    // By the distance from the centre line and the height, as the parts below are placed.
+    let S = |depth: f64| move |x: f64, y: f64| skin.at(depth, js::sign(x) * skin.along(js::abs(x)), y - b);
+    let n = if m.distant { 6. } else { 14. };
+    // Height, edge of the black mask, of the black glass and of the clear
+    // windscreen along the skin. Nothing opaque is behind the clear part.
+    const ROWS: [Rect; 24] = [
+        [-0.225, 0., 0., 0.],
+        [0.009, 0., 0., 0.],
+        [0.025, 0.662, 0., 0.],
+        [0.046, 0.722, 0., 0.],
+        [0.105, 0.777, 0., 0.],
+        [0.652, 1.025, 0., 0.],
+        [0.761, 1.12, 0., 0.],
+        [0.8, 1.21, 0.76, 0.],
+        [0.872, 1.4, 0.9, 0.],
+        [0.903, 1.49, 0.94, 0.86],
+        [0.955, 1.64, 0.985, 0.915],
+        [1.01, 1.77, 1.02, 0.955],
+        [1.064, 1.86, 1.05, 0.985],
+        [1.13, 1.92, 1.083, 1.015],
+        [1.31, 1.965, 1.163, 1.08],
+        [1.756, 2.045, 1.33, 1.24],
+        [1.9, 2.05, 1.38, 1.262],
+        [1.908, 2.049, 1.383, 1.23],
+        [1.913, 2.047, 1.385, 0.],
+        [2., 2.01, 1.412, 0.],
+        [2.09, 1.93, 1.428, 0.],
+        [2.17, 1.83, 1.41, 0.],
+        [2.21, 1.77, 1.37, 0.],
+        [2.253, 1.7, 0., 0.],
     ];
-    let crown = |x: f64| g.eave + (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / h, 2.)), 0.34);
+    let row = |y: f64| {
+        let i = ROWS.iter().rposition(|r| r[0] <= y).unwrap_or(0).min(ROWS.len() - 2);
+        let (p, q) = (ROWS[i], ROWS[i + 1]);
+        [1, 2, 3].map(|k| mix(p[k], q[k], (y - p[0]) / (q[0] - p[0])))
+    };
+    let corner = if m.distant { 2. } else { 6. };
+    let hole = quarter(0., corner);
+    let [low, high] = hole.iter().fold([9., 0.], |[a, b], p| [js::min(a, p[1]), js::max(b, p[1])]);
+    let mut heights: Vec<f64> = ROWS.iter().map(|r| r[0]).filter(|&y| y < low || y > high).collect();
+    let fine = if m.distant { 8. } else { 26. };
+    heights.extend(js::range_to(0., fine).map(|i| mix(low, high, i / fine)));
+    // The clear glass ends between two of those.
+    heights.extend([0.25, 0.45]);
+    heights.sort_by(f64::total_cmp);
+    let end = ROWS[ROWS.len() - 1];
+    let crown = |x: f64| g.eave - b + (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / h, 2.)), 0.29);
     for s in SIDES {
-        for i in js::range(1., rows.len() as f64) {
-            let [lo, q0, w0] = rows[(i - 1.) as usize];
-            let [hi, q1, w1] = rows[i as usize];
-            let segment = |mat: Finish, color: f64, l: f64, r: f64, t: f64, u: f64, count: f64| {
-                if l == r && t == u {
-                    return;
+        for pair in heights.windows(2) {
+            let [lo, hi] = [pair[0], pair[1]];
+            let ([q0, g0, w0], [q1, g1, w1]) = (row(lo), row(hi));
+            let strip = |mat: Finish, color: f64, depth: f64, l: f64, r: f64, t: f64, u: f64, count: f64| {
+                if l != r || t != u {
+                    m.patch(mat, color, &(|x: f64, y: f64| skin.at(depth, s * mix(mix(l, r, x), mix(t, u, x), y), mix(lo, hi, y))), count, 1.);
                 }
-                m.patch(mat, color, &(|x: f64, y: f64| S(0.)(s * mix(mix(l, r, x), mix(t, u, x), y), b + mix(lo, hi, y))), count, 1.);
             };
-            segment(PANE, rgb(0x152830), 0., w0, 0., w1, n);
-            segment(PAINT, MASK, w0, q0, w1, q1, n);
-            segment(PAINT, IVORY, q0, h, q1, h, 6.);
-            if js::truthy(w0) && js::truthy(w1) {
-                m.rod(RUBBER, SEAL, S(0.007)(s * w0, b + lo), S(0.007)(s * w1, b + hi), 0.016, 7., 0.016, true);
+            strip(PANE, rgb(0x152830), 0., 0., w0, 0., w1, n);
+            strip(PAINT, GLOSS, 0., w0, js::max(w0, g0), w1, js::max(w1, g1), n);
+            strip(PAINT, IVORY, 0., q0, WRAP, q1, WRAP, 10.);
+            // The mask with the window in it, and the lining of the cab behind.
+            let (g0, g1) = (js::max(w0, g0), js::max(w1, g1));
+            let window = lo >= low - 1e-9 && hi <= high + 1e-9;
+            let open = |y: f64| span(&hole, clamp(y, low + 1e-9, high - 1e-9)).unwrap();
+            let lined = !m.distant && lo > 0.6;
+            if window {
+                let ([a0, z0], [a1, z1]) = (open(lo), open(hi));
+                strip(PAINT, MASK, 0., g0, a0, g1, a1, 6.);
+                strip(PAINT, MASK, 0., z0, q0, z1, q1, 4.);
+                if lined {
+                    strip(LINING, rgb(0x8d8b7c), -0.05, g0, a0, g1, a1, 5.);
+                    strip(LINING, rgb(0x8d8b7c), -0.05, z0, WRAP, z1, WRAP, 4.);
+                }
+            } else {
+                strip(PAINT, MASK, 0., g0, q0, g1, q1, n);
+                if lined {
+                    strip(LINING, rgb(0x8d8b7c), -0.05, g0, WRAP, g1, WRAP, 9.);
+                }
             }
         }
-        let top = |x: f64| crown(x) - 0.047 - (crown(1.393) - 0.047 - b - 2.253) * js::pow(clamp((x - 0.87) / 0.523, 0., 1.), 3.);
+        let outer = skin.x(end[1]);
+        let drop = crown(outer) - 0.047 - end[0];
+        let top = |x: f64| crown(x) - 0.047 - drop * js::pow(clamp((x - 0.87) / (outer - 0.87), 0., 1.), 3.);
         // The outermost strip converges onto a single point. An explicit
         // normal there avoids a triangular shadow at the top of each cheek.
+        let skin_y = |c: f64, y: f64| skin.at(0., s * c, y);
         for i in js::range(0., n) {
-            let x = i * 1.393 / n;
-            let r = (i + 1.) * 1.393 / n;
-            m.quad(PAINT, MASK, S(0.)(s * x, b + 2.253), S(0.)(s * r, b + 2.253), S(0.)(s * r, top(r)), S(0.)(s * x, top(x)), None, None, None);
+            let c = i * end[1] / n;
+            let r = (i + 1.) * end[1] / n;
+            m.quad(PAINT, MASK, skin_y(c, end[0]), skin_y(r, end[0]), skin_y(r, top(skin.x(r))), skin_y(c, top(skin.x(c))), None, None, None);
         }
-        m.patch(PAINT, IVORY, &(|u: f64, v: f64| S(0.)(s * u * 1.393, mix(top(1.393 * u), crown(1.393 * u), v))), n, 1.);
-        m.patch(
-            PAINT,
-            IVORY,
-            &(|u: f64, v: f64| {
-                let x = mix(1.393, h, u);
-                S(0.)(s * x, mix(b + 2.253, crown(x), v))
-            }),
-            6.,
-            1.,
-        );
-        for [lo, hi, lo_side, hi_side, col] in [
-            [base, b, base, b, IVORY],
-            [b, b + 1.21, b, b + 0.702, IVORY],
-            [b + 1.21, b + 1.859, b + 0.702, b + 1.875, MASK],
-            [b + 1.859, g.eave, b + 1.875, g.eave, IVORY],
-        ] {
+        for [from, to] in [[0., end[1]], [end[1], WRAP]] {
             m.patch(
                 PAINT,
-                col,
+                IVORY,
                 &(|u: f64, v: f64| {
-                    let y = mix(mix(lo, hi, v), mix(lo_side, hi_side, v), u);
-                    [s * h, y, mix(S(0.)(s * h, y)[2], g.front, u)]
+                    let c = mix(from, to, u);
+                    let x = skin.x(c);
+                    skin_y(c, mix(if from == 0. { top(x) } else { end[0] }, crown(x), v))
                 }),
+                n,
                 1.,
-                3.,
             );
+        }
+        // Quarter window: a bevel cut into the mask, a wide rubber and the pane.
+        let ring = |grow: f64, depth: f64| quarter(grow, corner).into_iter().map(|[c, y]| skin.at(depth, s * c, y)).collect::<Vec<_>>();
+        let pane = |grow: f64, depth: f64| {
+            let edge = ring(grow, depth);
+            let sum = edge.iter().fold([0.; 3], |a, p| [a[0] + p[0], a[1] + p[1], a[2] + p[2]]);
+            (sum.map(|v| v / edge.len() as f64), edge)
+        };
+        m.loft(PAINT, rgb(0x3b4550), &ring(0.024, 0.002), &ring(0.006, 0.007), true);
+        m.loft(PAINT, rgb(0x2b353f), &ring(0.006, 0.007), &ring(-0.012, -0.014), true);
+        m.loft(RUBBER, SEAL, &ring(-0.012, -0.014), &ring(-0.048, -0.018), true);
+        let (middle, edge) = pane(-0.048, -0.02);
+        for (i, p) in edge.iter().enumerate() {
+            m.tri(WINDOW, rgb(0x2b4a52), middle, *p, edge[(i + 1) % edge.len()]);
+        }
+        if !m.distant {
+            m.loft(RUBBER, SEAL, &ring(-0.048, -0.022), &ring(0.004, -0.05), true);
+            // The windscreen is a separate piece of black glass.
+            let line = ROWS.iter().filter(|r| r[2] > 0.).map(|r| skin.at(0.001, s * r[2], r[0])).collect::<Vec<_>>();
+            m.tube(RUBBER, rgb(0x05070a), &line, 0.006, 5., false);
+            let clear = ROWS.iter().filter(|r| r[3] > 0.).map(|r| skin.at(0.003, s * r[3], r[0])).collect::<Vec<_>>();
+            m.tube(RUBBER, SEAL, &clear, 0.009, 5., false);
+        }
+        for [lo, hi, color] in [[0.246, 0.492, rgb(0x244995)], [0.544, 0.6, rgb(0xce3338)]] {
+            m.patch(PAINT, color, &(|u: f64, v: f64| skin.at(0.003, s * mix(1.69, WRAP, u), mix(lo, hi, v))), if m.distant { 3. } else { 7. }, 1.);
         }
         lamps(m, &S, s, b, rear);
         if !m.distant && f.number == "4058" {
             cab_digits(m, f, g, s, rear);
         }
     }
+    let round = |u: f64| (2. * u - 1.) * WRAP;
     m.patch(
         PAINT,
         IVORY,
         &(|u: f64, v: f64| {
-            let x = h * js::sin(js::PI * (u - 0.5));
-            let y = crown(x);
-            [x, y, mix(S(0.)(x, y)[2], g.front, v)]
+            let c = round(u);
+            let x = skin.x(js::abs(c));
+            let p = skin.at(0., c, crown(x));
+            [p[0], p[1], mix(p[2], g.shoulder, v)]
         }),
-        2. * n,
+        3. * n,
         1.,
     );
     m.patch(
         TRIM,
         rgb(0x31373c),
         &(|u: f64, v: f64| {
-            let x = mix(-h, h, u);
-            [x, base, mix(S(0.)(x, base)[2], g.front, v)]
+            let p = skin.at(0., round(u), -0.225);
+            [p[0], p[1], mix(p[2], g.shoulder, v)]
         }),
-        2. * n,
+        3. * n,
         1.,
     );
     let sign = |rect: Rect, y: f64, w: f64, height: f64, finish: Finish| {
@@ -371,7 +512,7 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     sign(PLACARD.destination, b + 2.083, 1.625, 0.237, INK);
     sign(PLACARD.emblem, b + 0.464, 0.833, 0.155, GLYPH);
     sign(if rear { PLACARD.tail_number } else { PLACARD.number }, b + 0.178, if rear { 0.625 } else { 0.39 }, 0.118, GLYPH);
-    for [y, w] in [[0.902, 0.949], [1.909, 1.152]] {
+    for [y, w] in [[0.902, 0.86], [1.909, 1.21]] {
         m.tube(RUBBER, SEAL, &js::range(0., 13.).map(|i| S(0.008)(w * (i - 6.) / 6., b + y)).collect::<Vec<_>>(), 0.014, 6., false);
     }
     let p = S(0.055);

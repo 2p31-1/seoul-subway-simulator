@@ -31,7 +31,7 @@ fn pocket(m: &CoachMesh, F: Surface, front: f64) {
     let inside = flat_at(front + 0.026);
     let lip = rim.iter().copied().map(|[x, y]| F(x, y)).collect::<Vec<_>>();
     m.ring_with(PAINT, ORANGE, &F, 0., 0.745, 1.49, 0.698, 0.001, 0.025, &F, 0.101, 5.);
-    m.loft(TRIM, rgb(0x5d4735), &lip, &rim.iter().copied().map(|[x, y]| inside(x, y)).collect::<Vec<_>>(), true);
+    m.loft(TRIM, rgb(0x2b211b), &lip, &rim.iter().copied().map(|[x, y]| inside(x, y)).collect::<Vec<_>>(), true);
     m.fill(RUBBER, rgb(0x11151a), &inside, &rim);
     let z = F(0., 0.841)[2] - 0.096;
     let length = front - z;
@@ -42,8 +42,24 @@ fn pocket(m: &CoachMesh, F: Surface, front: f64) {
     m.round(RUBBER, rgb(0x17191c), &flat_at(z - 0.005), 0., 0.83, 0.27, 0.256, 0.035, 5.);
     m.rod(ALLOY, rgb(0x79756e), [-0.072, 0.819, z], [0.012, 0.813, z - 0.177], 0.077, 10., 0.026, true);
     m.rod(RUBBER, rgb(0x121618), [0.069, 0.834, z], [0.069, 0.834, z - 0.015], 0.045, 10., 0.045, true);
+    // The skirt is cut open below the coupler.
+    m.patch(RUBBER, rgb(0x0b0d10), &(|u: f64, v: f64| {
+        let x = mix(-0.232, 0.232, u);
+        let p = F(x, mix(0.236, 0.415, v));
+        [p[0], p[1], p[2] - 0.004]
+    }), 6., 2.);
+    m.housing(TRIM, rgb(0x34373b), [0., 0.352, z + 0.07], [0.41, 0.1, 0.12], 0.02, 'z', 3.);
     if m.distant {
         return;
+    }
+    // Sockets high on the left of the recess, a warning mark at either end of the lower box.
+    for [y, r] in [[0.9, 0.072], [0.69, 0.088]] {
+        m.rod(TRIM, rgb(0x4d5054), [0.603, y, front], [0.603, y, front - 0.72], r, 14., r, true);
+        m.rod(RUBBER, rgb(0x0f1113), [0.603, y, front - 0.72], [0.603, y, front - 0.727], r * 0.76, 14., r * 0.76, true);
+    }
+    for side in SIDES {
+        let x = side * 0.096;
+        m.tri(PAINT, rgb(0xf1c21c), [x - 0.026, 0.53, z - 0.079], [x + 0.026, 0.53, z - 0.079], [x, 0.576, z - 0.079]);
     }
     m.ring(CHROME, rgb(0x959286), &flat_at(z - 0.008), 0., 0.83, 0.269, 0.256, 0.041, 0.015);
     m.round(RUBBER, rgb(0x171b1d), &flat_at(z - 0.076), 0., 0.553, 0.291, 0.108, 0.021, 5.);
@@ -135,8 +151,20 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
         strip(PAINT, ORANGE, sill, head, &(|y: f64| d * outline(y)), &(|_: f64| d * half), n, 9., 0.);
         strip(RUBBER, SEAL, sill, head, &(|y: f64| d * glass(y)), &(|y: f64| d * outline(y)), 2., 9., 0.008);
         let S = at(0.012);
-        // A hairline hatch on the left as seen from the platform.
+        // The hatch on the left, as seen from the platform, has its own pane.
+        // A black post stands along its inner edge, both on the blue 1801 and
+        // on the orange 1104. https://2427junction.com/61a-51002.jpg
+        if d > 0. {
+            strip(PAINT, SEAL, sill, head, &(|_: f64| 0.535), &(|_: f64| 0.66), 3., 9., 0.004);
+            strip(CHROME, rgb(0x6c7480), sill, head, &(|_: f64| 0.527), &(|_: f64| 0.538), 1., 9., 0.01);
+        }
         if d > 0. && !m.distant {
+            // The joint of the hatch goes on around the glass.
+            let up = js::range_to(0., 8.).map(|i| mix(1.201, head, i / 8.));
+            let mut joint: Vec<V> = up.map(|y| at(if y < sill { 0.012 } else { 0.004 })(js::max(1.16, outline(y) + 0.012), y)).collect();
+            joint.push(S(1.177, head + 0.004));
+            joint.push(S(0.532, head + 0.004));
+            m.tube(RUBBER, rgb(0x2a1c14), &joint, 0.004, 5., false);
             let corner = F(0.557, 1.201);
             m.tube(
                 RUBBER,

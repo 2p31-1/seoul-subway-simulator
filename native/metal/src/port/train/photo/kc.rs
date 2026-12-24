@@ -1,6 +1,7 @@
 //! src/train/photo/Kc.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{strip_on_leaf, strip_on_side};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
@@ -27,26 +28,20 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let s = js::sign(x);
     let b = f.floor;
     let D = f.door_width;
-    let skin = side_at(x + s * 0.003);
     let mid = (z0 + z1) / 2.;
     if js::abs(x) < f.width / 2. - 0.02 {
-        // These strips inherit the displacement of the individual sliding
-        // leaf. Leave the clear opening and its rubber reveal untouched.
-        m.sheet(PAINT, BLUE, &skin, z0, b + 0.017, z1, b + 0.628, None);
-        m.sheet(PAINT, RED, &skin, z0, b + 0.628, z1, b + 0.773, None);
-        m.sheet(PAINT, RED, &skin, z0, b + 1.728, z1, b + 1.861, None);
-        let jamb = (z1 - z0 - js::min(0.565, D / 2. - 0.15)) / 2. - 0.005;
-        for [a, z] in [[z0, z0 + jamb], [z1 - jamb, z1]] {
-            m.sheet(PAINT, RED, &skin, a, b + 0.773, z, b + 1.728, None);
-        }
+        strip_on_leaf(m, f, x, z0, z1, [RED, BLUE]);
         return;
     }
     // The red rectangle above a door belongs to the fixed lintel. Emit
     // each lintel only from the passenger bay immediately to its left.
     let eave = f.height - 0.251;
     if f.doors.iter().copied().any(|d| js::abs(d - D / 2. - z1) < 0.001) {
-        m.sheet(PAINT, RED, &skin, z1, b + 1.87, z1 + D, eave - 0.043, None);
-        m.sheet(PAINT, BLUE, &skin, z1, b - 0.163, z1 + D, b - 0.093, None);
+        strip_on_side(m, f, x, z1 + D / 2., [RED, BLUE], eave);
+        if m.detailed {
+            // The hatch over the door gear.
+            m.ring(TRIM, rgb(0x5b1f25), &side_at(x + s * 0.005), z1 + D / 2., eave - 0.166, 0.7, 0.19, 0.01, 0.007);
+        }
         for y in [eave - 0.241, eave - 0.091] {
             m.box_(ALLOY, rgb(0xd2d2cd), [x + s * 0.007, y, z1 + D * 0.5], [0.013, 0.018, D]);
         }

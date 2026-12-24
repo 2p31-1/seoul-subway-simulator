@@ -26,7 +26,7 @@ pub fn rubber_bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
     } else {
         16.
     };
-    let arm = if val { 0.69 } else { 0.77 };
+    let arm = if val { 0.86 } else { 0.77 };
     let roller = if val { 0.153 } else { 0.165 };
     let chassis = if val { rgb(0x333a3e) } else { rgb(0x52575b) };
     let y = f.floor - 0.263;
@@ -47,9 +47,20 @@ pub fn rubber_bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
                 m.rod(RUBBER, rgb(0x0e1012), point(u - 0.005), point(u + 0.005), r + 0.0003, n, r + 0.0003, false);
             }
         }
-        m.rod(ALLOY, rgb(0x878988), point(0.101), point(0.157), r * 0.56, n, r * 0.56, true);
-        m.rod(TRIM, chassis, point(0.158), point(0.171), r * 0.47, n, r * 0.47, true);
-        m.rod(TRIM, rgb(0x7d8181), point(0.173), point(0.203), r * 0.255, n, r * 0.255, true);
+        if val {
+            // Dark pressed rims with a green cap on the hub. The first wheel is
+            // ahead of the doors, below the end window.
+            // https://2427junction.com/61a-8u103.jpg
+            m.rod(TRIM, rgb(0x4a5156), point(0.101), point(0.155), r * 0.62, n, r * 0.58, true);
+            m.rod(RUBBER, rgb(0x202529), point(0.156), point(0.158), r * 0.5, n, r * 0.5, true);
+            m.rod(TRIM, rgb(0x3b4246), point(0.156), point(0.196), r * 0.31, n, r * 0.27, true);
+            m.rod(PAINT, rgb(0x2b7a4b), point(0.196), point(0.206), r * 0.225, n, r * 0.215, true);
+            m.rod(RUBBER, rgb(0x1a2320), point(0.206), point(0.208), r * 0.05, 8., r * 0.05, true);
+        } else {
+            m.rod(ALLOY, rgb(0x878988), point(0.101), point(0.157), r * 0.56, n, r * 0.56, true);
+            m.rod(TRIM, chassis, point(0.158), point(0.171), r * 0.47, n, r * 0.47, true);
+            m.rod(TRIM, rgb(0x7d8181), point(0.173), point(0.203), r * 0.255, n, r * 0.255, true);
+        }
         // Exposed silver hub and outer tie rod visible below the Sillim skirt.
         // https://www.sillimlrt.com/kr/img/sub04/sub040301_img01.jpg
         if !val && !m.distant {
@@ -69,7 +80,8 @@ pub fn rubber_bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
                 let cy = r + 0.137 * js::cos(angle);
                 let cz = z + 0.137 * js::sin(angle);
                 let x = PATH_X + (if val { 0.167 } else { 0.215 });
-                m.rod(CHROME, rgb(0xa5a6a9), [d * x, cy, cz], [d * (x + 0.017), cy, cz], 0.017, 6., 0.017, true);
+                let c = if val { rgb(0x858b8d) } else { rgb(0xa5a6a9) };
+                m.rod(CHROME, c, [d * x, cy, cz], [d * (x + 0.017), cy, cz], 0.017, 6., 0.017, true);
             }
             m.rod(RUBBER, TREAD, [d * 0.494, y - 0.125, z], [d * 0.494, y + 0.044, z], 0.153, 12., 0.153, true);
             m.box_(TRIM, STEEL, [d * 0.581, r - 0.066, z], [0.118, 0.094, arm * 2.]);
@@ -81,6 +93,10 @@ pub fn rubber_bogie(m: &CoachMesh, f: &TrainSpec, z: f64) {
             let joint = |h: f64| [x, GUIDE_Y + h, zz];
             m.rod(RUBBER, TREAD, joint(-0.061), joint(0.061), roller, if m.distant { 8. } else { 16. }, roller, true);
             m.rod(ALLOY, STEEL, joint(-0.086), joint(0.169), 0.074, 10., 0.074, true);
+            if val && !m.distant {
+                // Domed cover over the guide wheel.
+                m.rod(TRIM, rgb(0x3c4347), joint(0.062), joint(0.1), roller + 0.006, 16., roller * 0.62, true);
+            }
             if m.distant {
                 continue;
             }
@@ -106,7 +122,19 @@ pub fn rubber_equipment(m: &CoachMesh, f: &TrainSpec) {
     let val = f.code == "Kj";
     let x = f.width / 2.;
     let b = f.floor;
-    let axis = f.length / 2. - (if val { 2.195 } else { 1.755 });
+    if val && !m.distant {
+        // Cables sag between the two cars, in front of the gangway's feet.
+        // Each car has its half. https://2427junction.com/61a-8u104.jpg
+        let end = f.length / 2.;
+        for s in SIDES {
+            for k in js::range(0., 3.) {
+                let (x, low) = (s * (0.62 + 0.085 * k), 0.47 - 0.05 * k);
+                let path = [[x, 0.98, end - 0.23], [x, 0.8, end - 0.17], [x, low + 0.09, end - 0.11], [x, low, end - 0.02], [x, low, end]];
+                m.tube(RUBBER, rgb(0x1a1d1f), &path, 0.029, 7., false);
+            }
+        }
+    }
+    let axis = f.length / 2. - (if val { 1.2 } else { 1.755 });
     for d in SIDES {
         rubber_bogie(m, f, d * axis);
         // Cabinets are confined to the free space between guide beams.
@@ -115,21 +143,46 @@ pub fn rubber_equipment(m: &CoachMesh, f: &TrainSpec) {
         for i in js::range(0., packs) {
             let z = step * (i - (packs - 1.) * 0.5);
             m.box_(TRIM, if js::truthy(i % 2.) { STEEL } else { rgb(0x606265) }, [d * (x - 0.386), b - 0.502, z], [0.556, 0.455, step - 0.038]);
-            if m.distant {
+            // The sill hides those of the U Line.
+            if m.distant || val {
                 continue;
             }
-            m.box_(ALLOY, if val { rgb(0x777979) } else { rgb(0x929490) }, [d * (x - 0.093), b - 0.472, z], [0.032, 0.314, step - 0.084]);
+            m.box_(ALLOY, rgb(0x929490), [d * (x - 0.093), b - 0.472, z], [0.032, 0.314, step - 0.084]);
             for k in js::range(0., 6.) {
                 m.box_(TRIM, rgb(0x414747), [d * (x - 0.071), b - 0.556 + k * 0.035, z], [0.016, 0.019, step * 0.68]);
             }
         }
-        let xx = d * (x - 0.057);
-        m.box_(
-            if val { PAINT } else { TRIM },
-            if val { rgb(0x2b323a) } else { rgb(0x4a4a47) },
-            [xx, b - 0.278, 0.],
-            [0.094, 0.157, f.length - 0.857],
-        );
+        if val {
+            // Dark sill below the white body, cut round each wheel.
+            let hem = 0.44;
+            let r = 0.377;
+            let reach = 0.44;
+            let cut = js::sqrt(reach * reach - js::pow(r - hem, 2.));
+            let out = d * (x - 0.018);
+            let paint = rgb(0x3a4145);
+            let step = if m.distant { 2. } else { 8. };
+            m.box_(PAINT, paint, [out, (hem + 0.76) / 2., 0.], [0.03, 0.76 - hem, 2. * (axis - cut)]);
+            for q in SIDES {
+                let end = q * (f.length / 2. - 0.24);
+                let arch = |t: f64| {
+                    let y = mix(hem, 0.76, t);
+                    [y, js::sqrt(js::max(0., reach * reach - js::pow(y - r, 2.)))]
+                };
+                m.patch(PAINT, paint, &(|u: f64, v: f64| {
+                    let [y, w] = arch(v);
+                    [out + d * 0.015, y, mix(q * (axis - w), q * (axis - cut), u)]
+                }), 1., step);
+                m.patch(PAINT, paint, &(|u: f64, v: f64| {
+                    let [y, w] = arch(v);
+                    [out + d * 0.015, y, mix(q * (axis + w), end - q * 0.2 * (1. - v), u)]
+                }), 1., step);
+            }
+            if !m.distant {
+                m.sheet(PAINT, rgb(0xd2b13a), &side_at(out + d * 0.018), -0.07, 0.6, 0.07, 0.64, None);
+            }
+        } else {
+            m.box_(TRIM, rgb(0x4a4a47), [d * (x - 0.057), b - 0.278, 0.], [0.094, 0.157, f.length - 0.857]);
+        }
         if val {
             m.housing(PAINT, rgb(0xe4e5e1), [0., f.height - 0.024, 2.57 * d], [1.739, 0.438, 4.62], 0.146, 'z', 4.);
             for s in SIDES {

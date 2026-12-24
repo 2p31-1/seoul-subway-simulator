@@ -4,6 +4,7 @@ use crate::js;
 use crate::train::cushion_data::{BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::light_ceiling::{SEAT_END, end_pole};
 use crate::train::partition::driverless;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{LightRail, has_long_bench, light_rail_profile};
@@ -118,7 +119,7 @@ pub fn front_seats(m: &CoachMesh, f: &TrainSpec) {
     for s in SIDES {
         match &*f.code {
             "Kl" => bench_row(m, f, s, door - 0.675, 3., rgb(0x86a45c), false),
-            "Km" => bench_row(m, f, s, door - 1.12, 5., light_rail_profile("Km").unwrap().seat, false),
+            "Km" => bench_row(m, f, s, door - 1.04, 5., light_rail_profile("Km").unwrap().seat, false),
             "Kp" => {
                 let seat = light_rail_profile("Kp").unwrap().seat;
                 let pt = |d: f64, y: f64, z: f64| [s * (f.width / 2. - d), f.floor + y, z];
@@ -149,6 +150,32 @@ fn shell_seat(m: &CoachMesh, f: &TrainSpec, s: f64, material: Finish, color: f64
     for j in js::range(-2., 2.) {
         m.loft(material, color, &section(j / 2.), &section((j + 1.) / 2.), true);
     }
+}
+
+/// A pressed steel seat of the EverLine: a dished pan and a separate back with
+/// a round top, a little narrower than its place.
+/// https://2427junction.com/61a-8y109.jpg, 61a-8y110.jpg
+fn steel_bucket(m: &CoachMesh, f: &TrainSpec, s: f64, color: f64, pitch: f64, z: f64) {
+    const PAN_EDGE: [UV; 8] = [[0.575, 0.352], [0.603, 0.375], [0.622, 0.405], [0.612, 0.437], [0.575, 0.452], [0.43, 0.437], [0.3, 0.43], [0.235, 0.452]];
+    let at = |d: f64, y: f64, u: f64| [s * (f.width / 2. - d), f.floor + y, z + s * u];
+    let last = PAN_EDGE.len() as f64 - 1.;
+    let pan = |u: f64, v: f64| {
+        let u = 2. * u - 1.;
+        let k = js::min(js::floor(v * last), last - 1.);
+        let [a, b] = [PAN_EDGE[k as usize], PAN_EDGE[k as usize + 1]];
+        let t = v * last - k;
+        at(mix(a[0], b[0], t), mix(a[1], b[1], t) + 0.024 * u * u * js::min(1., v * 3.), u * pitch * 0.495)
+    };
+    m.patch(BRUSHED, color, &pan, 6., 14.);
+    // The sides close in above two thirds of the height, as a quarter of an ellipse.
+    let back = |u: f64, v: f64| {
+        let u = 2. * u - 1.;
+        let round = js::max(0., (v - 0.55) / 0.45);
+        let wide = js::max(0.12, js::pow(1. - js::pow(round, 2.4), 0.5));
+        let dish = 0.03 * (1. - u * u) * js::sin(js::PI * js::min(1., v + 0.12));
+        at(0.235 - 0.1 * v - dish, 0.452 + 0.46 * v, u * wide * (pitch * 0.495 - 0.012))
+    };
+    m.patch(BRUSHED, color, &back, 8., 12.);
 }
 
 /// The seats over the wheels at both ends of a VAL 208: three on each side at
@@ -248,11 +275,10 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
     }
     for k in js::range(0., count) {
         let z = a + (k + 0.5) * pitch;
-        if ever || val {
-            shell_seat(m, f, s, if ever { BRUSHED } else { GEL }, seat, pitch, z);
-            if ever {
-                m.round(BRUSHED, rgb(0x9ea6a8), &(|u: f64, v: f64| pt(0.201 - 0.184 * v, 0.64 + v, z + u)), 0., 0., pitch - 0.056, 0.322, 0.16, 5.);
-            }
+        if ever {
+            steel_bucket(m, f, s, seat, pitch, z);
+        } else if val {
+            shell_seat(m, f, s, GEL, seat, pitch, z);
         } else {
             let pink = maternity && k == (if s == 1. { 0. } else { count - 1. });
             for pad in [PAN, BACK] {
@@ -265,25 +291,64 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
     }
     for q in SIDES {
         let z = if q < 0. { a } else { b };
-        if !ever && !val && !mag {
-            m.housing(LINING, CREAM, pt(0.356, 0.358, z + q * 0.024), [0.489, 0.365, 0.046], 0.055, 'z', 4.);
-            m.rod(RAIL, SILVER, pt(0.119, 0.726, z), pt(0.584, 0.726, z), 0.014, 8., 0.014, true);
+        if f.code == "Km" && q < 0. && mid < f.doors[0] {
+            // Towards the windscreen the row ends without a panel. A pole rises from
+            // the corner of the seat and sweeps back to the rail overhead, and a bar
+            // joins it to the side. https://2427junction.com/61a-8gp20.jpg
+            let foot = z + 0.06;
+            let pole: Vec<_> = js::range(0., 13.)
+                .map(|i| {
+                    let bend = js::pow(js::max(0., (i - 2.) / 10.), 1.6);
+                    pt(0.66 + (f.width / 2. - handrail - 0.66) * bend, 0.36 + i * 0.1275, foot + 0.6 * bend)
+                })
+                .collect();
+            m.tube(RAIL, SILVER, &pole, 0.016, 8., false);
+            m.rod(RAIL, SILVER, pt(0.118, 0.7, foot), pt(0.665, 0.7, foot), 0.015, 8., 0.015, true);
+            continue;
         }
-        m.tube(
-            RAIL,
-            SILVER,
-            &[
-                pt(0.12, 0.674, z),
-                pt(0.532, 0.674, z),
-                pt(0.584, 0.717, z),
-                pt(0.594, 1.462, z),
-                pt(0.549, 1.657, z),
-                pt(f.width / 2. - handrail, 1.89, z),
-            ],
-            0.015,
-            8.,
-            false,
-        );
+        let top = f.width / 2. - handrail;
+        let tube = |points: &[UV]| {
+            m.tube(RAIL, SILVER, &points.iter().map(|[d, y]| pt(*d, *y, z)).collect::<Vec<_>>(), 0.015, 8., false);
+        };
+        if mag {
+            // A straight pole beside the door, with glass between it and the side.
+            m.rod(RAIL, SILVER, pt(0.7, 0., z), pt(0.7, 1.89, z), 0.016, 9., 0.016, true);
+            m.rod(RAIL, SILVER, pt(0.7, 1.89, z), pt(top, 1.89, z), 0.015, 8., 0.015, true);
+            m.fill(PANE, rgb(0xb4c0c2), &(|d: f64, y: f64| pt(d, y, z)), &[[0.13, 0.36], [0.66, 0.36], [0.66, 1.72], [0.13, 1.72]]);
+            for y in [0.5, 1.56] {
+                m.box_(RAIL, SILVER, pt(0.68, y, z), [0.07, 0.035, 0.02]);
+            }
+            continue;
+        }
+        if val {
+            // Moulded arm rests. https://2427junction.com/61a-8u105.jpg
+            let arm = [[0.2, 0.71], [0.34, 0.72], [0.5, 0.715], [0.565, 0.69], [0.585, 0.63], [0.575, 0.5], [0.55, 0.42]];
+            m.tube(GEL, rgb(0x2f5f9a), &arm.map(|[d, y]| pt(d, y, z + q * 0.02)), 0.026, 8., false);
+            continue;
+        }
+        if f.code == "Kl" {
+            // The panel is open below its rim. https://2427junction.com/61a-8ui07.jpg
+            m.housing(LINING, CREAM, pt(0.375, 0.345, z + q * 0.024), [0.51, 0.33, 0.046], 0.075, 'z', 4.);
+            let rim = [[0.125, 0.8], [0.2, 0.745], [0.32, 0.705], [0.46, 0.68], [0.565, 0.64], [0.612, 0.57], [0.615, 0.47]];
+            m.tube(LINING, CREAM, &rim.map(|[d, y]| pt(d, y, z + q * 0.024)), 0.024, 8., false);
+        } else if !ever {
+            let color = if f.code == "Kn" { rgb(0xcdd0d7) } else { CREAM };
+            let side = |u: f64| move |d: f64, y: f64| pt(d, y, z + q * u);
+            for u in [0., 0.048] {
+                m.fill(LINING, color, &side(u), &SEAT_END);
+            }
+            let rim = |u: f64| SEAT_END.map(|[d, y]| side(u)(d, y));
+            m.loft(LINING, color, &rim(0.), &rim(0.048), true);
+            m.tube(LINING, color, &rim(0.024), 0.02, 6., true);
+        }
+        tube(&end_pole([0.6, 0.5], [top, 1.89]));
+        let bar = if ever { 0.78 } else { 0.87 };
+        m.rod(RAIL, SILVER, pt(0.119, bar, z), pt(0.615, bar, z), 0.014, 8., 0.014, true);
+        if f.code == "Km" {
+            // The pole goes on to a black socket in the cove.
+            tube(&[[top, 1.89], [top - 0.05, 1.94], [top - 0.13, 1.965], [0.3, 1.975]]);
+            m.rod(RUBBER, rgb(0x222426), pt(0.32, 1.975, z), pt(0.27, 1.975, z), 0.036, 12., 0.036, true);
+        }
     }
     if !val && !mag {
         for z in (if ever { vec![a + 5. * pitch, b - 5. * pitch] } else { vec![mid] }).iter().copied() {
@@ -292,9 +357,12 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
                 SILVER,
                 &[
                     pt(0.499, 0.319, z),
-                    pt(0.638, 0.321, z),
-                    [s * rack, f.floor + 0.371, z],
-                    [s * rack, f.floor + 1.568, z],
+                    pt(0.6, 0.32, z),
+                    pt(0.634, 0.337, z),
+                    [s * rack, f.floor + 0.381, z],
+                    [s * (rack - 0.01), f.floor + 1.2, z],
+                    [s * (rack - 0.04), f.floor + 1.5, z],
+                    [s * (rack - 0.09), f.floor + 1.72, z],
                     pt(f.width / 2. - handrail, 1.89, z),
                 ],
                 0.015,

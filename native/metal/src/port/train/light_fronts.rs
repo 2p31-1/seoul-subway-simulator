@@ -167,10 +167,6 @@ fn low_wall(m: &CoachMesh, f: &TrainSpec) {
     }
     if m.detailed && f.code == "Km" {
         extinguisher(m, 0.17 - w, b + 0.42, z[1] + 0.004);
-        for s in SIDES {
-            let y = b + 0.62;
-            m.rod(RAIL, STEEL, [s * w, y, z[1] + 0.07], [s * (w - 0.42), y, z[1] + 0.07], 0.015, 8., 0.015, true);
-        }
     }
 }
 

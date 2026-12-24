@@ -1,8 +1,10 @@
 //! 승강장 안전문의 문짝이 열릴 때 거기 붙은 유리, 스티커, 광고가 모두 문짝과 함께 선로를 따라
 //! 움직이는지 본다. 하나라도 옆으로 가면 객차 안에 유리판이 떠 있게 된다.
 //! 보통은 역 형태마다 몇 곳만 짓고, `ALL=1`이면 모든 역을 짓는다.
+//! 문 폭이 다른 경전철과 신분당선은 문마다 길이 비어 있는지도 본다.
 use seoul_port::course::{Course, Platform};
 use seoul_port::material::{Material, Surfaces};
+use seoul_port::scene::solids::{Solids, shells};
 use seoul_port::scene::station::{Sliding, Station};
 use seoul_port::seoul::network::{Database, departure, seoul_network};
 use std::sync::Arc;
@@ -90,4 +92,70 @@ fn everything_on_a_leaf_goes_along_the_track() {
     println!("역 {}곳, 문짝의 조각 {parts}개", jobs.len());
     assert!(parts > 1000, "문짝을 찾지 못했습니다");
     assert!(wrong.is_empty(), "{}개가 문짝에서 떨어짐\n{}", wrong.len(), wrong.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/// 타고 내리는 사람의 반지름.
+const PERSON: f64 = 0.2;
+
+/// 차 문의 폭 안에서 차체부터 승강장 안쪽 1.3 m까지 사람이 지나갈 때 막는 것. 문마다 한 줄.
+/// 안전문의 자리가 차 문과 어긋나거나 문 앞에 물건이 서 있으면 걸린다.
+fn blocked(c: &Course, station: &Station, st: &Platform) -> Vec<String> {
+    let t = &c.line.train;
+    let floor = t.floor - 0.026;
+    let models = [Some(&station.model), station.shaft.as_ref(), Some(&station.slide_a.model), Some(&station.slide_b.model), Some(&station.steps.model)];
+    let shells: Vec<_> = models.into_iter().flatten().flat_map(shells).collect();
+    let (mut solids, mut out) = (Solids::default(), vec![]);
+    for car in 0..t.count as usize {
+        let centre = c.car(st.d, car as f64);
+        for (door, &dz) in t.doors.iter().enumerate() {
+            let sill = c.body_edge(centre, dz, st.side, None);
+            let middle = c.place(c.shift(centre, -dz), c.door_side(st) * st.edge, floor);
+            solids.clear(middle.x, middle.y, middle.z, 0);
+            shells.iter().for_each(|s| solids.add(s));
+            let half = t.door_width / 2. - PERSON;
+            let steps = ((st.edge + 1.3 - sill) / 0.1).ceil() as usize;
+            let hit = (0..=steps).flat_map(|i| [-1., -0.5, 0., 0.5, 1.].map(|k| (sill + i as f64 * 0.1, k * half))).find(|&(x, along)| {
+                let p = c.place(c.shift(centre, along - dz), c.door_side(st) * x, floor);
+                solids.touch(p.x, p.z, p.y + 0.25, p.y + 1.85, PERSON - 0.02).is_some()
+            });
+            if let Some((x, along)) = hit {
+                out.push(format!("{} {} {}-{}: 문 가운데에서 {along:+.2}, 승강장 끝에서 {:+.2}", c.line.code, st.stop.name, car + 1, door + 1, x - st.edge));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn open_doors_of_the_train_and_the_platform_leave_a_way() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
+    seoul_port::seoul::city::set_source_dir(root);
+    let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
+    let net = Arc::new(seoul_network(&db));
+    let kit = Surfaces::open();
+    kit.set("Seoul foliage", Material::standard());
+    let (mut places, mut wrong) = (0, vec![]);
+    for key in ["Kg", "Kk", "Kl", "Km"] {
+        let line = net.iter().find(|l| l.code == key).unwrap();
+        for (dir, from) in [(1., 0), (-1., line.stops.len() - 1)] {
+            let (plan, tracks) = departure(&db, key, from, dir, None, None);
+            let c = Arc::new(Course::new(&plan.line, dir, &tracks));
+            for st in c.stations.iter().filter(|st| !st.absent) {
+                let mut station = Station::new(&c, &kit, st, &net);
+                // 닫혀 있으면 모든 문이 막힌다. 이것이 걸리지 않으면 아래도 믿을 수 없다.
+                if matches!(key, "Kl" | "Km") {
+                    let doors = c.line.train.count as usize * c.line.train.doors.len();
+                    let shut = blocked(&c, &station, st).len();
+                    if shut != doors {
+                        wrong.push(format!("{key} {dir} {}: 닫힌 문 {doors}곳 가운데 {shut}곳만 막힘", st.stop.name));
+                    }
+                }
+                station.update(1., 0.);
+                wrong.extend(blocked(&c, &station, st));
+                places += 1;
+            }
+        }
+    }
+    println!("승강장 {places}곳");
+    assert!(wrong.is_empty(), "{}곳\n{}", wrong.len(), wrong.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
 }
