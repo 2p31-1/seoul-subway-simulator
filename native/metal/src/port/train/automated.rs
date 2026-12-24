@@ -24,6 +24,30 @@ const EVER_BLUE: f64 = rgb(0x195ca6);
 
 const VAL_GREEN: f64 = rgb(0x67b547);
 
+/// The roof of a VAL 208 comes down to the nose over this length.
+pub const VAL_BROW: f64 = 1.15;
+/// The green line of the U Line widens towards the nose and bends upwards.
+/// Lower and upper edge by the distance from the end of the car, whose tip lies
+/// 65 mm behind it. Heights come from the edges of the paint on B06, seen square
+/// from the side, with its door taken as 1.87 m high:
+/// https://2427junction.com/61a-8u103.jpg
+fn val_sweep(z: f64) -> UV {
+    let q = clamp((1.465 - z) / 1.35, 0., 1.);
+    [VAL_LINE[0] + 0.24 * js::pow(q, 2.46), VAL_LINE[1] + 0.8 * js::pow(q, 2.95)]
+}
+/// The green line and the blue one along the sides, above the rail.
+pub const VAL_LINE: UV = [1.483, 1.551];
+pub const VAL_BLUE: UV = [1.33, 1.402];
+/// The red band below the roof.
+const VAL_RED: UV = [2.91, 3.13];
+/// The white nose ends here, above a dark bumper.
+const VAL_LIP: f64 = 1.07;
+/// The nose is foremost at the blue line. It leans back by 0.7 m up to the red band
+/// and draws in by 0.28 m down to the lip. Read from the outline of B06.
+fn val_rake(y: f64) -> f64 {
+    if y < 1.36 { 0.28 * js::pow((1.36 - y) / 0.29, 2.) } else { 0.318 * js::pow(y - 1.36, 1.77) }
+}
+
 // Each half of the lower roundel is painted on its sliding door. The crown
 // above the lintel stays fixed. No paint crosses a window or the centre seal.
 pub fn sillim_door(m: &CoachMesh, f: &TrainSpec, x: f64, z: f64, d: f64) {
@@ -43,19 +67,31 @@ pub fn automated_bay(m: &CoachMesh, f: &TrainSpec, x: f64, a: f64, b: f64, j: f6
     if f.code == "Kj" {
         let lead = j == 0.;
         if lead {
-            m.patch(PAINT, VAL_GREEN, &(|u: f64, v: f64| S(a + u * 0.87, mix(mix(1.379, 1.19, u), mix(1.727, 1.261, u), v))), 4., 1.);
-            m.sticker(DARK_GLYPH, if reverse { PLACARD.service } else { PLACARD.number }, &S, a + 0.183, 2.59, -side * 0.301, 0.175);
-            m.sticker(INK, PLACARD.operator, &S, a + 0.267, 1.158, -side * 0.381, 0.109);
+            let nose = -f.length / 2.;
+            let end = js::min(b, nose + 1.465);
+            m.patch(PAINT, VAL_GREEN, &(|u: f64, v: f64| {
+                let z = mix(a, end, u);
+                let [lo, hi] = val_sweep(z - nose);
+                S(z, mix(lo, hi, v))
+            }), 6., 1.);
+            m.sheet(PAINT, VAL_GREEN, &S, end, VAL_LINE[0], b, VAL_LINE[1], None);
+            m.sticker(DARK_GLYPH, if reverse { PLACARD.service } else { PLACARD.number }, &S, nose + 0.695, 2.37, -side * 0.35, 0.19);
+            m.sticker(INK, PLACARD.operator, &S, nose + 0.535, 1.477, -side * 0.28, 0.094);
+            // Joint with the nose, and the hatch over the wheel.
+            let line = side_at(x + side * 0.008);
+            m.sheet(RUBBER, rgb(0x23282c), &line, a - 0.007, f.floor, a + 0.007, 3.23, None);
+            m.sheet(RUBBER, rgb(0x2c3236), &line, a + 0.655, f.floor, a + 0.662, 1.507, None);
+            m.sheet(RUBBER, rgb(0x2c3236), &line, a, 1.501, a + 0.662, 1.507, None);
+        } else {
+            m.sheet(PAINT, VAL_GREEN, &S, a, VAL_LINE[0], b, VAL_LINE[1], None);
         }
-        m.sheet(PAINT, VAL_GREEN, &S, if lead { a + 0.87 } else { a }, 1.19, b, 1.261, None);
     } else if f.code == "Kk" && j != 1. {
         let dir = if j == 0. { 1. } else { -1. };
         let start = if dir > 0. { a } else { b };
-        m.fill(PAINT, EVER_BLUE, &S, &[[start, 2.391], [start + dir * 0.42, 3.156], [start, 3.156]]);
+        // The name below the window, the number beside its upper corner.
+        // https://2427junction.com/61a-8y105.jpg
         m.sticker(DARK_GLYPH, PLACARD.operator, &S, mid, 1.457, -side * 1.957, 0.304);
-        m.sticker(DARK_GLYPH, PLACARD.service, &S, start + dir * 0.564, 2.942, -side * 0.234, 0.123);
-        m.rod(TRIM, rgb(0x303239), [x, 2.71, start + dir * 0.497], S(start + dir * 0.497, 2.71), 0.058, 12., 0.058, true);
-        m.rod(PAINT, rgb(0x942121), S(start + dir * 0.497, 2.71), side_at(x + side * 0.012)(start + dir * 0.497, 2.71), 0.044, 12., 0.044, true);
+        m.sticker(DARK_GLYPH, PLACARD.service, &S, start + dir * 0.52, 2.56, -side * 0.36, 0.19);
     } else if f.code == "Kn" {
         m.sheet(PAINT, f.body, &S, a, f.floor - 0.225, b, f.floor + 0.382, None);
         m.sheet(PAINT, rgb(0x5083b8), &S, a, f.floor + 0.548, b, f.floor + 0.584, None);
@@ -69,18 +105,20 @@ pub fn automated_bay(m: &CoachMesh, f: &TrainSpec, x: f64, a: f64, b: f64, j: f6
 // type Row=[number,number,number,number]
 
 const VAL_ROWS: [Rect; 12] = [
-    [0.755, 0., 0., 0.],
-    [1.12, 0., 0., 0.],
-    [1.126, 0.788, 0.788, 0.],
-    [1.161, 0.813, 0.813, 0.],
-    [1.38, 0.81, 0.81, 0.],
-    [1.388, 0.81, 0.81, 0.718],
-    [1.422, 0.81, 0.81, 0.746],
-    [2.894, 0.773, 0.773, 0.715],
-    [2.929, 0.771, 0.771, 0.682],
-    [2.936, 0.771, 0.771, 0.],
-    [2.964, 0.744, 0.744, 0.],
-    [2.971, 0., 0., 0.],
+    // Black from just above the blue line to just below the red band. The lamps
+    // and the name are in its lower part. https://2427junction.com/61a-8u101.jpg
+    [VAL_LIP, 0., 0., 0.],
+    [1.424, 0., 0., 0.],
+    [1.43, 0.788, 0.788, 0.],
+    [1.465, 0.813, 0.813, 0.],
+    [1.655, 0.81, 0.81, 0.],
+    [1.663, 0.81, 0.81, 0.718],
+    [1.697, 0.81, 0.81, 0.746],
+    [2.79, 0.775, 0.775, 0.715],
+    [2.825, 0.773, 0.773, 0.682],
+    [2.832, 0.773, 0.773, 0.],
+    [2.86, 0.744, 0.744, 0.],
+    [2.867, 0., 0., 0.],
 ];
 
 const SILLIM_ROWS: [Rect; 21] = [
@@ -149,8 +187,13 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     let S = |depth: f64| {
         move |x: f64, y: f64| {
             let u = js::abs(x) / half;
-            let rake = if val { 0.237 * js::max(0., y - 1.33) / 2. } else { 0.117 * js::pow(y - 1.78, 2.) };
+            let rake = if val { val_rake(y) } else { 0.117 * js::pow(y - 1.78, 2.) };
             let curve = if val { 0.105 * js::pow(u, 6.) } else { 0.183 * js::pow(u, 4.) + 0.075 * u * u };
+            if val {
+                // Straight sides behind the nose. The brow over the glass meets the roof.
+                let lean = js::min(curve + rake * (1. - 0.12 * js::pow(u, 4.)), g.shoulder - z - 0.065 - 0.004);
+                return [sign * x, y, sign * (z + 0.065 + lean - depth)];
+            }
             [sign * x, y, sign * (z + 0.065 + curve + rake * (1. - 0.64 * js::pow(u, 4.)) - depth)]
         }
     };
@@ -181,10 +224,12 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
             m.patch(PANE, rgb(0x213645), &(|u: f64, v: f64| edge((2. * u - 1.) * half * mix(a[3], b[3], v), mix(a[0], b[0], v))), 16., 2.);
         }
     }
-    let base = f.floor - 0.225;
+    let base = if val { VAL_LIP } else { f.floor - 0.225 };
     let top = rows[rows.len() - 1];
-    let join = if mirror { g.back } else { g.front };
-    let cap = |x: f64| g.eave + (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
+    let join = if mirror { g.back } else { g.shoulder };
+    // The crown is low where the roof of the U Line starts.
+    let brow = if val { 0.3 } else { 1. };
+    let cap = |x: f64| g.eave + brow * (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
     let last = |x: f64| top[0] + (if kn { 0.033 * js::max(0., 1. - js::pow(x / (half * top[1]), 2.)) } else { 0. });
     let across = |lo: &dyn Fn(f64) -> f64, hi: &dyn Fn(f64) -> f64, c: f64, depth: f64| {
         let face = S(depth);
@@ -204,8 +249,10 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     }
     across(&last, &cap, if ever { blue } else { white }, 0.);
     if val {
-        across(&(|_: f64| 2.999), &(|_: f64| 3.219), red, 0.008);
-        across(&(|_: f64| 1.018), &(|_: f64| 1.089), blue, 0.008);
+        across(&(|_: f64| VAL_RED[0]), &(|_: f64| VAL_RED[1]), red, 0.008);
+        across(&(|_: f64| VAL_BLUE[0]), &(|_: f64| VAL_BLUE[1]), blue, 0.008);
+        // Shallow recess in the lip above the coupler.
+        m.fill(PAINT, rgb(0xaaa79f), &S(0.004), &[[-0.58, VAL_LIP + 0.004], [0.58, VAL_LIP + 0.004], [0.5, 1.225], [-0.5, 1.225]]);
     }
     for d in SIDES {
         let x = d * half;
@@ -223,22 +270,31 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
         };
         cheek(base, g.eave, white, 0.);
         if val {
-            cheek(2.999, 3.219, red, 0.003);
-            cheek(1.018, 1.089, blue, 0.003);
+            cheek(VAL_RED[0], VAL_RED[1], red, 0.003);
+            cheek(VAL_BLUE[0], VAL_BLUE[1], blue, 0.003);
             m.patch(
                 PAINT,
                 VAL_GREEN,
                 &(|u: f64, v: f64| {
-                    let y = mix(1.456 - 0.077 * u, 1.855 - 0.128 * u, v);
-                    [sign * (x + d * 0.007), y, mix(edge(x, y)[2], join, u)]
+                    // Both edges start on the slanted corner.
+                    let edge_at = |k: usize| {
+                        let mut from = 0.2;
+                        for _ in 0..6 {
+                            from = edge(x, val_sweep(from)[k])[2] - z;
+                        }
+                        let from = mix(from, join - z, u);
+                        [from, val_sweep(from)[k]]
+                    };
+                    let ([a, lo], [b, hi]) = (edge_at(0), edge_at(1));
+                    [sign * (x + d * 0.007), mix(lo, hi, v), sign * (z + mix(a, b, v))]
                 }),
-                6.,
+                8.,
                 3.,
             );
             m.patch(
                 PAINT,
                 VAL_GREEN,
-                &(|u: f64, v: f64| S(0.014)(d * half * mix(0.809 - 0.014 * v, 1., u), mix(1.455, 2.123 - 0.268 * u, v))),
+                &(|u: f64, v: f64| S(0.014)(d * half * mix(0.809 - 0.014 * v, 1., u), mix(1.7 - 0.007 * u, 2.13 - 0.055 * u, v))),
                 7.,
                 3.,
             );
@@ -247,10 +303,11 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                 PAINT,
                 blue,
                 &(|u: f64, v: f64| {
-                    let y = mix(2.115 + 0.276 * u, g.eave, v);
+                    // The blue of the roof runs down the corner of the nose only.
+                    let y = mix(mix(2.115, g.eave, js::pow(u, 0.4)), g.eave, v);
                     [sign * (x + d * 0.005), y, mix(edge(x, y)[2], join, u)]
                 }),
-                4.,
+                10.,
                 2.,
             );
         }
@@ -268,6 +325,21 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
             1.,
         );
     }
+    if val {
+        // From the low crown over the glass up to the full roof.
+        m.patch(
+            PAINT,
+            white,
+            &(|u: f64, v: f64| {
+                let x = half * js::sin(js::PI * (u - 0.5));
+                let rise = mix(brow, 1., js::sin(v * js::PI / 2.));
+                let y = g.eave + rise * (f.height - g.eave) * js::pow(js::max(0., 1. - js::pow(x / half, 2.)), 0.29);
+                [sign * x, y, sign * (join + VAL_BROW * v)]
+            }),
+            32.,
+            6.,
+        );
+    }
     let sticker = |mat: Finish, rect: Rect, x: f64, y: f64, w: f64, h: f64| {
         let [u, v, du, dv] = rect;
         let label = S(0.023);
@@ -278,10 +350,12 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
         }
     };
     if val {
-        sticker(INK, PLACARD.operator, 0.255, 1.246, 0.443, 0.147);
-        sticker(DARK_GLYPH, if trailing { PLACARD.service } else { PLACARD.number }, 0.557, 3.098, 0.459, 0.166);
-        m.rod(TRIM, dark, S(0.036)(-0.574, 1.103), S(0.049)(-0.249, 1.175), 0.013, 8., 0.013, true);
-        m.rod(RUBBER, dark, S(0.049)(-0.352, 1.17), S(0.049)(0.327, 1.17), 0.012, 8., 0.012, true);
+        sticker(INK, PLACARD.operator, 0.285, 1.55, 0.443, 0.147);
+        sticker(DARK_GLYPH, if trailing { PLACARD.service } else { PLACARD.number }, 0.6, 2.985, 0.415, 0.13);
+        m.wiper(S(0.036)(-0.574, 1.392), [S(0.049)(-0.352, 1.459), S(0.049)(0.327, 1.459)], || {
+            m.rod(TRIM, dark, S(0.036)(-0.574, 1.392), S(0.049)(-0.249, 1.464), 0.013, 8., 0.013, true);
+            m.rod(RUBBER, dark, S(0.049)(-0.352, 1.459), S(0.049)(0.327, 1.459), 0.012, 8., 0.012, true);
+        });
     } else if kn {
         sticker(INK, PLACARD.operator, 0., 1.665, 0.824, 0.211);
         sticker(INK, if trailing { PLACARD.tail_number } else { PLACARD.number }, 0., 1.438, 0.551, 0.149);
@@ -295,19 +369,21 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     } else {
         sticker(GLYPH, PLACARD.number, 0., 1.495, 0.593, 0.238);
         sticker(DARK_GLYPH, PLACARD.operator, 0., 1.011, 1.72, 0.254);
-        m.rod(TRIM, rgb(0x222931), S(0.004)(0.047, 1.714), S(0.067)(0.047, 1.714), 0.051, 12., 0.051, true);
-        m.rod(TRIM, dark, S(0.039)(0.047, 1.714), S(0.058)(-0.291, 2.158), 0.024, 9., 0.024, true);
-        m.rod(RUBBER, dark, S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648), 0.021, 7., 0.021, true);
+        m.wiper(S(0.039)(0.047, 1.714), [S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648)], || {
+            m.rod(TRIM, rgb(0x222931), S(0.004)(0.047, 1.714), S(0.067)(0.047, 1.714), 0.051, 12., 0.051, true);
+            m.rod(TRIM, dark, S(0.039)(0.047, 1.714), S(0.058)(-0.291, 2.158), 0.024, 9., 0.024, true);
+            m.rod(RUBBER, dark, S(0.058)(-0.272, 2.034), S(0.059)(-0.529, 2.648), 0.021, 7., 0.021, true);
+        });
     }
     for d in SIDES {
         if val {
-            m.round(TRIM, rgb(0x4c5051), &S(0.013), d * 0.652, 1.238, 0.203, 0.139, 0.028, 5.);
+            m.round(TRIM, rgb(0x4c5051), &S(0.013), d * 0.645, 1.54, 0.203, 0.139, 0.028, 5.);
             m.round(
                 if trailing { PAINT } else { LIGHT },
                 if trailing { rgb(0x49494b) } else { rgb(0xfff2d7) },
                 &S(0.022),
-                d * 0.652,
-                1.238,
+                d * 0.645,
+                1.54,
                 0.144,
                 0.091,
                 0.017,
@@ -357,9 +433,11 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     m.box_(ALLOY, rgb(0x707373), P(0., 0.418, 0.088), [0.436, 0.076, 0.31]);
     m.housing(ALLOY, rgb(0x757575), P(0., 0.569, 0.047), [0.46, 0.236, 0.32], 0.04, 'z', 4.);
     if val {
-        m.housing(TRIM, rgb(0x21272b), P(0., 0.749, 0.039), [0.486, 0.144, 0.259], 0.028, 'z', 4.);
-        m.fill(PAINT, rgb(0xffc020), &(|x: f64, y: f64| P(x, y, -0.094)), &[[0., 0.805], [-0.053, 0.71], [0.053, 0.71]]);
-        m.box_(RUBBER, rgb(0x21272b), P(0., 0.745, -0.097), [0.012, 0.035, 0.006]);
+        m.housing(TRIM, rgb(0x21272b), P(0., 1.03, 0.13), [0.45, 0.144, 0.44], 0.028, 'z', 4.);
+        m.fill(PAINT, rgb(0xffc020), &(|x: f64, y: f64| P(x, y, -0.094)), &[[0., 1.086], [-0.053, 0.991], [0.053, 0.991]]);
+        // Dark wall behind the bumper, up to the lip.
+        m.box_(TRIM, rgb(0x1f2427), P(0., 0.91, 0.52), [half * 1.86, 0.33, 0.3]);
+        m.box_(RUBBER, rgb(0x21272b), P(0., 1.026, -0.097), [0.012, 0.035, 0.006]);
     }
     for d in SIDES {
         m.rod(TRIM, rgb(0x70787a), P(d * 0.109, 0.582, -0.078), P(d * 0.109, 0.582, -0.124), 0.101, 12., 0.101, true);
@@ -398,11 +476,11 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
                 m.box_(PAINT, white, P(0., 0.186, 0.546), [1.912, 0.064, 0.54]);
             }
         } else {
-            m.housing(TRIM, rgb(0x31353b), P(d * 0.744, 0.635, 0.245), [0.533, 0.273, 0.186], 0.032, 'z', 4.);
+            m.housing(TRIM, rgb(0x31353b), P(d * 0.744, 0.805, 0.445), [0.533, 0.53, 0.45], 0.05, 'z', 4.);
             m.box_(
                 if trailing { LIGHT } else { PAINT },
                 if trailing { rgb(0xeb2428) } else { rgb(0x8a1b1c) },
-                P(d * 0.791, 0.649, 0.132),
+                P(d * 0.76, 0.935, 0.217),
                 [0.247, 0.092, 0.04],
             );
         }
@@ -410,18 +488,26 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
     if !m.distant {
         let limit = half - 0.23;
         let h = if val { 1.374 } else { 1.816 };
-        m.housing(TRIM, rgb(0x3a434a), P(0., (h + f.floor) / 2. - 0.018, 0.613), [2. * limit, h - f.floor, 0.421], 0.037, 'z', 4.);
-        m.box_(RUBBER, rgb(0x202931), P(0., h - 0.023, 0.61), [2. * limit, 0.034, 0.482]);
+        // The VAL keeps this sill thin, as three seats reach up to it.
+        // https://2427junction.com/61a-8u107.jpg
+        let [at, deep, rail] = if val { [0.47, 0.2, 0.61] } else { [0.613, 0.421, 0.795] };
+        // The handrail crosses the lower part of the glass, in A10 at about 1.87 m.
+        let up = if val { 0.35 } else { 0. };
+        let shade = if val { rgb(0xd9d6cb) } else if kn { rgb(0xe2e5e8) } else { rgb(0xd3d1ca) };
+        // White on Sillim and EverLine: 61a-8sl16.jpg, 61a-8y116.jpg.
+        m.housing(TRIM, shade, P(0., (h + f.floor) / 2. - 0.018, at), [2. * limit, h - f.floor, deep], 0.037, 'z', 4.);
+        let lid = if val { (RUBBER, rgb(0x202931)) } else { (LINING, shade) };
+        m.box_(lid.0, lid.1, P(0., h - 0.023, at - 0.003), [2. * limit, 0.034, deep + 0.061]);
         m.tube(
             RAIL,
             rgb(0xaaaeb2),
             &[
-                P(-limit, h - 0.053, 0.795),
-                P(-limit, h + 0.093, 0.795),
-                P(-limit + 0.06, h + 0.147, 0.795),
-                P(limit - 0.06, h + 0.147, 0.795),
-                P(limit, h + 0.093, 0.795),
-                P(limit, h - 0.053, 0.795),
+                P(-limit, h - 0.053, rail),
+                P(-limit, h + up + 0.093, rail),
+                P(-limit + 0.06, h + up + 0.147, rail),
+                P(limit - 0.06, h + up + 0.147, rail),
+                P(limit, h + up + 0.093, rail),
+                P(limit, h - 0.053, rail),
             ],
             0.015,
             10.,

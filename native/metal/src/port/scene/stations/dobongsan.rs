@@ -1,4 +1,5 @@
 //! src/scene/stations/dobongsan.ts
+use super::dobongsan_board::way_board;
 use super::dobongsan_transfer::{dobongsan_transfer, iris_garden_centre};
 use crate::course::Platform;
 use crate::js;
@@ -219,7 +220,7 @@ fn gable(b: &Batch, start: f64, end: f64, wall: f64, k: f64) {
     for s in [-1., 1.] {
         for j in js::range(0., cells) {
             let t = -1. + 2. * j / cells;
-            b.rod(Mat::BASE, p(s * t, 0.), p(s * (t + 1.) / 2., (1. - t) / 2.), 0.045, FRAME, 0.11);
+            b.rod(Mat::BASE, p(s * t, 0.), p(s * (t + 1.) / 2., (1. - t) / 2.), 0.055, FRAME, 0.17);
         }
     }
 }
@@ -311,9 +312,12 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
         let d = at(i + 0.5);
         let inside = face - k * 0.04;
         b.pole(Mat::STEEL, d, wall - k * 2.25, f + 4.42, 0.016, 1.9, 0x6d716e);
-        b.pole(Mat::BASE, d, wall - k * 2.25, f + 3.56, 0.09, 0.16, 0x8c8f8b);
-        b.pole(Mat::BASE, d, wall - k * 2.25, f + 3.45, 0.2, 0.09, 0xc9cbc5);
-        b.pole(Mat::LAMP, d, wall - k * 2.25, f + 3.4, 0.165, 0.05, 0xfff3dc);
+        // Bell lamps, about half a metre across (photographs 41190, 6839).
+        b.pole(Mat::BASE, d, wall - k * 2.25, f + 3.66, 0.1, 0.24, 0x5f6361);
+        for (h, r) in [(3.52, 0.15), (3.46, 0.21), (3.4, 0.26)] {
+            b.pole(Mat::BASE, d, wall - k * 2.25, f + h, r, 0.065, 0xc9cbc5);
+        }
+        b.pole(Mat::LAMP, d, wall - k * 2.25, f + 3.355, 0.235, 0.03, 0xfff3dc);
         if i == door || js::abs(d - st.d) < 8.4 {
             continue;
         }
@@ -335,36 +339,21 @@ fn side(b: &Batch, st: &Platform, a: f64, pitch: f64, wall: f64, k: f64, f: f64,
             b.box_(Mat::PAINT, d + 0.62, inside, f + 2.02, 0.1, 0.36, 0.36, 0xbe3431);
         }
     }
-    // Hanging signs follow the platform of the simulated train.
-    if k > 0. {
-        return;
-    }
     for i in js::upto(3., BAYS, 5.) {
         let d = at(i) + 0.45;
-        let screen = i % 2. == 0.;
         let x = wall - k * 2.9;
         if js::abs(d - st.d) < 8.4 {
             continue;
         }
         b.box_(Mat::STEEL, d, x, f + 4.22, 3.6, 0.09, 0.09, 0xa6a69e);
-        if screen {
-            hang_board(b, st, labels.led, d, x, f, f + 4.2, 0.);
+        if i % 2. != 0. {
+            way_board(b, d, x, f + 2.78, f + 3.5);
             continue;
         }
-        b.box_(Mat::RUBBER, d, x, f + 2.78, 3.8, 0.5, 0.15, 0x23272a);
-        for s in [-1., 1.] {
-            b.face(
-                labels.exit,
-                d + s * 0.081,
-                x,
-                f + 2.78,
-                3.7,
-                0.4625,
-                if s > 0. { PI } else { 0. },
-                WHITE,
-                0.,
-            );
-            b.box_(Mat::STEEL, d, x + s * 0.95, f + 3.6, 0.04, 1.3, 0.04, 0x767b79);
+        // The departure screens show the trains of the simulated platform, or of
+        // both where the directions share the station.
+        if k < 0. || labels.both() {
+            hang_board(b, st, labels.led_at(k < 0.), d, x, f, f + 4.2, 0.);
         }
     }
 }

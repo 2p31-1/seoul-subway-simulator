@@ -185,9 +185,25 @@ pub fn loop_width(c: &Course, d: f64) -> f64 {
     let st = c.nearest(d);
     if !leads(&st.stop.code).is_empty() && js::abs(d - st.d) <= st.half + 3. { side * reach_of(st) } else { 0. }
 }
-/// Offsets of the third road and its stub, for the sound of the points.
+/// Offsets of the third road, for the sound of the points.
 pub fn loop_axes(c: &Course, d: f64) -> Vec<f64> {
     loop_leads(c).0.iter().filter(|l| l.covers(d)).map(|l| l.axis(c, d)).collect()
+}
+/// Whether the bearers under the points of the third road also carry the
+/// running road at `x`, see `draw_loop_leads`.
+pub fn loop_bearer(c: &Course, d: f64, x: f64) -> bool {
+    loop_leads(c).0.iter().filter(|l| l.covers(d)).any(|l| js::abs(l.main(c, d) - x) < 0.01 && (d - l.place(c, 2.6)) * l.out >= 0.)
+}
+/// The third road and its stub, for what has to stand clear of both.
+pub fn loop_roads(c: &Course, d: f64) -> Vec<f64> {
+    let mut out = vec![];
+    for l in loop_leads(c).0.iter().filter(|l| l.covers(d)) {
+        out.push(l.axis(c, d));
+        if let Some(stub) = l.stub.as_ref().filter(|s| (d - s.from) * l.out >= 0. && (d - s.end) * l.out <= 0.) {
+            out.push(l.stub_axis(c, stub, d));
+        }
+    }
+    out
 }
 fn heads(b: &Batch, a: f64, z: f64, axis: &dyn Fn(f64) -> f64) {
     if z <= a {

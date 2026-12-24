@@ -228,6 +228,9 @@ pub fn ease_rail_curves(
         let (dx, dz, ex, ez) = (a - u, b - v, p - a, q - b);
         bends[i + 1] = 2. * js::atan2(dx * ez - dz * ex, dx * ex + dz * ez) / (e - s);
     }
+    // Line 1 on the shared map keeps within half a metre of every mapped point.
+    // The fit stops short of twice the tolerance, plus the slack of a chord.
+    let open = if line.code.starts_with("K1") && track.rise.is_some() { 0.15 } else { 0.45 };
     let mut room = vec![Room::default(); n];
     let mut j = 0;
     for (i, r) in room.iter_mut().enumerate() {
@@ -238,7 +241,7 @@ pub fn ease_rail_curves(
         let ([a, b, s], [u, v, e]) = (path[j], path[j + 1]);
         let length = e - s;
         let f = (d - s) / length;
-        r.tolerance = if tunnels[i] != 0 { 2. } else { 0.45 };
+        r.tolerance = if tunnels[i] != 0 { 2. } else { open };
         if f <= 0. || f >= 1. {
             continue;
         }
@@ -280,6 +283,11 @@ pub fn ease_rail_curves(
         }
         if station.code == "K119" {
             hold(s.d - 700., s.d + 700., YARD_TOLERANCE, true);
+        }
+        // 청량리에서는 경춘선과 수인분당선이 한 섬의 두 쪽에 선다. 승강장은 곧고, 그 앞의 굽은
+        // 선로에 맞추느라 섬이 옆 선로 쪽으로 밀리지 않아야 한다.
+        if line.shared && matches!(&*line.code, "Kf" | "Kd") && station.name == "청량리" {
+            hold(s.d - 200., s.d + 200., YARD_TOLERANCE, true);
         }
     }
     let at = |name: &str| track.stops.iter().find(|s| line.stops[s.i].name == name).map(|s| s.d);

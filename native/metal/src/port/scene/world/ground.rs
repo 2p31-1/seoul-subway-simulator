@@ -5,8 +5,9 @@ use super::build::Builder;
 use super::pieces::{Shown, discard};
 use super::work::{Job, Key, Piece, Rank};
 use crate::geom::{Geometry, Matrix4, color, merge_geometries, rgb, v2};
-use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
+use crate::material::{Mat, Material, Param, Program, Side, Surfaces, WEB_LOOK, mat};
 use crate::model::{Draw, Model, SceneSink};
+use crate::scene::depots::{hall::halls, stabled, stabled_material};
 use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_light, corridor_material, corridor_reach};
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
 use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
@@ -15,6 +16,7 @@ use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::korean_stalls::korean_stalls;
 use crate::scene::land::{Cell, Land};
 use crate::scene::materials::LightMode;
+use crate::scene::dumugae::dumugae;
 use crate::scene::oksu_park::oksu_park;
 use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
@@ -35,6 +37,7 @@ use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::pack::Power;
 use crate::texture::Texture;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 
 const SIZE: f64 = 4096.;
@@ -105,6 +108,9 @@ pub struct Grounds {
     strips: [Mutex<HashMap<Strip, Option<Arc<Geometry>>>>; LAYERS as usize],
     /// The streets on screen, for the buildings beside them.
     streets: Arc<RwLock<Streets>>,
+    /// Minute of the day in Seoul, for the trains in the depots. A plot keeps
+    /// those it was built with, so none vanish in view.
+    minute: AtomicU32,
 }
 impl Grounds {
     /// Reads the files every line shares, each once.
@@ -125,6 +131,7 @@ impl Grounds {
         // Stations and estates park cars only when the material is there, and
         // they are built on other threads before the first car drives.
         fleet_material(kit);
+        stabled_material(kit);
         corridor_material(kit);
         // `excludeTunnel`: the hill stays whole, only what reaches into the
         // tunnel is cut away.
@@ -154,7 +161,12 @@ impl Grounds {
             streets: Arc::new(RwLock::new(Streets { roads: land.roads.clone(), tiles: Arc::default() })),
             land: land.clone(),
             kit: kit.clone(),
+            minute: AtomicU32::new(12 * 60),
         })
+    }
+    /// Seconds of the day in Seoul.
+    pub fn set_clock(&self, seconds: f64) {
+        self.minute.store((seconds / 60.).rem_euclid(1440.) as u32, Relaxed);
     }
     /// `onStreet` for the streets on screen at the time of the question.
     pub fn on_street(&self) -> OnStreet {
@@ -213,7 +225,7 @@ impl Grounds {
             ..Texture::file(&format!("data/satellite/{i}_{j}.webp"))
         };
         let skin = Material { color: rgb(0.61, 0.61, 0.61), map: Some(Arc::new(photo)), ..Material::standard() };
-        let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain))];
+        let params = vec![("landUse", Param::Texture(mask)), ("groundCover", Param::Texture(grain)), ("season", Param::from(vec![0.; 4]))];
         let name = format!("Seoul terrain {i},{j}");
         let key = self.kit.set(&name, skin.with_program(Program("seoul-terrain"), params));
         front(&self.kit, key);
@@ -240,6 +252,11 @@ impl Grounds {
         let b = batch("Street");
         let seed = random((i * 7821 + j * 1309) as f64);
         land.sidetracks(&b, cell);
+        // The web has none to compare with.
+        if !WEB_LOOK {
+            halls(&b, land, cell);
+            stabled(&b, land, cell, self.minute.load(Relaxed).into());
+        }
         let tile = RoadTile::new(&self.source, &b, cell, &streets);
         korean_stalls(&b, land, i as f64, j as f64);
         let banks = batch("Fields");
@@ -250,6 +267,7 @@ impl Grounds {
         };
         farm_structures(&banks, &land.cover.cover, cell, |x, z| pavement(land, x, z), clear);
         oksu_park(&banks, land, i, j);
+        dumugae(&banks, land, cell);
         iris_garden(&banks, land, i, j, &land.envelope);
         planting.bunds(&banks, cell, &seed);
         StreetPiece {
@@ -411,6 +429,9 @@ impl GroundStream {
             changed: true,
         }
     }
+    pub fn set_clock(&self, seconds: f64) {
+        self.grounds.set_clock(seconds);
+    }
     pub fn streets_now(&self) -> OnStreet {
         self.grounds.streets_now()
     }
@@ -558,6 +579,11 @@ impl GroundStream {
     /// Keep the traffic clear of the emergency services.
     pub fn close(&mut self, places: &[crate::scene::emergency::Responder]) {
         self.traffic.close(places.iter().map(|p| (crate::geom::v3(p.x, p.y, p.z), p.yaw)));
+    }
+    /// Which level crossings are closed for a train.
+    pub fn shut(&mut self, sites: impl Iterator<Item = bool>) {
+        self.traffic.shut.clear();
+        self.traffic.shut.extend(sites);
     }
     /// The vehicles. Call it after the new tiles have been accepted: lanes
     /// fill with cars when the traffic first hears of them.

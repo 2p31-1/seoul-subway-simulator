@@ -67,6 +67,10 @@ void seoul_metal_app_set_keyboard(const SeoulMetalApp *app, float height_pt);
 void seoul_metal_app_set_field(const SeoulMetalApp *app, const char *value);
 void seoul_metal_app_end_editing(const SeoulMetalApp *app);
 
+/* A copy of the file which the user chose (asked), or which was sent to the
+ * app. It is read before the next pictures and not needed after a second. */
+void seoul_metal_app_file(const SeoulMetalApp *app, const char *path, bool asked);
+
 /* Collect the elements of the page (VoiceOver, UI tests). */
 void seoul_metal_app_describe(const SeoulMetalApp *app, bool on);
 /* Scroll an element into view when VoiceOver comes to it. */
@@ -83,7 +87,8 @@ uint32_t seoul_metal_app_news(const SeoulMetalApp *app);
 /* {"state":{"screen":"select|loading|trip","stage":"on|pause|route|finish",
  *   "field":{"kind":"text|search|time","value":"..","rect":[x,y,w,h]},
  *   "error":"..","link":"https://.. or file in the bundle, to show when",
- *   "links":"goes up"},"frames":n,"first_s":[page,trip],
+ *   "links":"goes up","file":"picture|preset to choose, or the path of a
+ *   file to hand on, whenever","files":"goes up"},"frames":n,"first_s":[page,trip],
  *  "open_ms":[line read,surroundings built,first picture],
  *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..]} */
 size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t cap);

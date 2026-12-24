@@ -28,6 +28,8 @@ pub struct Passer {
     pub alike: bool,
     /// How much of it comes through the glass of screen doors.
     pub wall: f64,
+    /// How far its doors are open, from 0 to 1.
+    pub doors: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -174,6 +176,7 @@ fn listen(seen: &Seen, cars: &[Car], length: f64, [eye, facing]: [Vector3; 2], o
         length,
         alike: !matches!(seen.who, Who::Intercity(_)),
         wall: 0.,
+        doors: 0.,
     }
 }
 
@@ -238,9 +241,9 @@ mod tests {
             for _ in 0..4000 * 20 {
                 sim.step(0.05);
                 sim.events.clear();
-                traffic.update(&c, sim.position, sim.elapsed, None);
+                traffic.update(&c, sim.position, sim.elapsed, None, None);
                 if let Some(list) = &mut intercity {
-                    list.update(&sim.state(), &[]);
+                    list.update(&sim.state(), &[], None);
                 }
                 let p = c.frame(sim.position + c.half_train - 2.);
                 view.eye.position = v3(p.x, p.y + 2.5, p.z);

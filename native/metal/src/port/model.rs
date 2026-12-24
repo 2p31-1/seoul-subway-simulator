@@ -57,6 +57,28 @@ pub struct CoachGeometry {
     pub vertices: Vec<CoachVertex>,
     pub indices: Vec<u32>,
     pub sphere: Sphere,
+    /// The windscreen wipers among the vertices.
+    pub wipers: Vec<Wiper>,
+    /// Doors to the next car among them.
+    pub leaves: Vec<Leaf>,
+}
+/// A door between two cars, as it stands closed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Leaf {
+    /// The end of the car it is at, as the sign of z.
+    pub end: f64,
+    /// Metres along x to its pocket.
+    pub slide: f64,
+    pub vertices: std::ops::Range<usize>,
+}
+/// A wiper as it is parked. Where it may go follows from the glass.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wiper {
+    /// From the spindle to the blade: one arm, or the two parallel links that
+    /// keep the blade upright.
+    pub links: Vec<[[f64; 3]; 2]>,
+    pub blade: [[f64; 3]; 2],
+    pub vertices: std::ops::Range<usize>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -117,6 +139,9 @@ pub struct Draw {
     pub instance_extra: Vec<Extra>,
     /// Weights of the morph targets, for each instance in turn.
     pub morph_weights: Vec<f32>,
+    /// Matrices of the bones and colours of each instance in turn, as many
+    /// texels for each. See `scene::passengers::rig`.
+    pub poses: Vec<[f32; 4]>,
     /// Around all instances, for culling.
     pub sphere: Option<Sphere>,
     /// Index into `Model::nodes`.
@@ -143,6 +168,7 @@ impl Draw {
             instances: vec![],
             instance_extra: vec![],
             morph_weights: vec![],
+            poses: vec![],
             sphere: None,
             node: 0,
             group: None,
@@ -271,6 +297,15 @@ pub struct ModelId(pub u64);
 /// buffers change. The calls keep those apart from anything that makes new
 /// buffers, pipelines or draw lists: only `insert` and `remove` do that,
 /// and `Surfaces::changed` says which materials are new in structure.
+/// Some triangles of an instanced draw, for some of its instances: both from
+/// the first to the one after the last, the triangles as places in the list of
+/// indices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Part {
+    pub indices: [u32; 2],
+    pub instances: [u32; 2],
+}
+
 pub trait SceneSink {
     /// A new scene with its table of materials, before any `insert`. What
     /// is left of the last scene goes.
@@ -286,11 +321,21 @@ pub trait SceneSink {
     fn set_draw_shadow(&mut self, _id: ModelId, _draw: usize, _cast: bool, _receive: bool) {
         unimplemented!("set_draw_shadow")
     }
+    /// Overwrite vertices of a coach from `first` on. Every draw with the same
+    /// shape shows them.
+    fn write_vertices(&mut self, _id: ModelId, _draw: usize, _first: usize, _vertices: &[CoachVertex]) {}
     /// Overwrite instances from `first` on.
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]);
     /// Draw only the first `count` instances.
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize);
     fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]);
+    /// Overwrite the poses of the first instances. Recorders in tests may
+    /// leave them out.
+    fn write_poses(&mut self, _id: ModelId, _draw: usize, _poses: &[[f32; 4]]) {}
+    /// From now on a draw shows only `seen`, and casts the shadows of
+    /// `thrown`. Many shapes in one geometry cost hardly more than one this
+    /// way. Recorders in tests may leave them out.
+    fn set_parts(&mut self, _id: ModelId, _draw: usize, _seen: &[Part], _thrown: &[Part]) {}
     /// Replace part of a canvas texture: x, y, width and height from the
     /// top left, and tightly packed RGBA8 rows.
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]);

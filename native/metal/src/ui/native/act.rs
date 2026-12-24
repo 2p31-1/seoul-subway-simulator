@@ -25,6 +25,7 @@ pub enum Act {
     DoorAuto,
     Headlight,
     Foglight,
+    Wiper,
     Door,
     Ato,
     Brake,
@@ -35,6 +36,8 @@ pub enum Act {
     SwitchPower,
     SwitchSignal,
     Branch(u8),
+    /// Repeat the order of the control room.
+    Answer,
     Resume,
     Restart,
     /// Back before a derailment, and on to its report.
@@ -111,11 +114,24 @@ pub enum Act {
     SceneTime,
     Weather(u8),
     Toggle(Toggle),
-    Volume,
+    Slide(Bar),
     Done,
     Sources,
     /// Tell of a problem, in the browser.
     Report,
+    /// The sheet for names and marks, and its fields.
+    Names,
+    Word(Word),
+    /// Choose a picture for this place, or take it away.
+    Mark(u8),
+    NoMark(u8),
+    /// The operator as it comes with the app.
+    Plain,
+    /// Presets: another one like this, from a file, to a file, and away.
+    Copy,
+    Import,
+    Export,
+    Remove,
 
     // Lists of choices.
     Options,
@@ -133,6 +149,15 @@ pub enum Choice {
     Kind,
     Light,
     Quality,
+    Operator,
+    Preset,
+}
+/// A line of text in the sheet for names and marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Word {
+    Korean,
+    English,
+    Preset,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Toggle {
@@ -145,10 +170,26 @@ pub enum Toggle {
     Assist,
     Lefty,
     OldChime,
+    /// The wipers follow the rain.
+    Wipers,
     Captions,
     QuietDerail,
+    /// Trains ahead and behind with their signals.
+    Trains,
+    /// Orders of the control room.
+    Radio,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
+}
+
+/// What a slider sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Bar {
+    Volume,
+    /// How hard it rains or snows.
+    Fall,
+    /// How loud the radio is.
+    Radio,
 }
 
 /// What the click on a name leads to.
@@ -157,4 +198,5 @@ pub enum Named {
     List(Choice),
     StartTime,
     SceneTime,
+    Word(Word),
 }

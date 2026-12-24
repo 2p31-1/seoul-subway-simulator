@@ -3,7 +3,7 @@
 //! JavaScript default explicitly.
 use crate::geom::{Sphere, Vector3};
 use crate::js;
-use crate::model::{CoachGeometry, CoachVertex};
+use crate::model::{CoachGeometry, CoachVertex, Leaf, Wiper};
 use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
@@ -67,6 +67,8 @@ finishes! {
     INK = 30 [0.51, 0.05, 0.10, 0.];
     PANE = 31 [0.09, 0.01, 0.01, 0.];
     FRIT = 32 [0.26, 0.015, 0.01, 13.];
+    // Even frosted acrylic in its own colour.
+    FROST = 33 [0.42, 0.015, 0.01, 16.];
 }
 
 pub const KINDS: [&str; 4] = ["body", "glass", "atlas", "screen"];
@@ -131,7 +133,7 @@ static LINEAR: LazyLock<[f64; 256]> = LazyLock::new(|| {
         if c < 0.04045 { c * 0.0773993808 } else { js::pow(c * 0.9478672986 + 0.0521327014, 2.4) }
     })
 });
-fn linear(c: f64) -> V {
+pub(crate) fn linear(c: f64) -> V {
     let c = js::to_int32(c);
     [c >> 16, c >> 8, c].map(|n| LINEAR[(n & 255) as usize])
 }
@@ -241,6 +243,29 @@ impl CoachMesh {
         draw();
         self.front.set(false);
     }
+    /// A parked windscreen wiper which turns with its arm. `blade` is both
+    /// ends of the rubber. What `draw` adds can be swept over the glass.
+    pub fn wiper(&self, pivot: V, blade: [V; 2], draw: impl FnOnce()) {
+        self.upright_wiper(&[[pivot, along(blade[0], blade[1], 0.5)]], blade, draw)
+    }
+    /// The same with two parallel links, each from its spindle to the blade,
+    /// which then does not turn.
+    pub fn upright_wiper(&self, links: &[[V; 2]], blade: [V; 2], draw: impl FnOnce()) {
+        let from = self.data[0].borrow().vertices.len();
+        draw();
+        let mut body = self.data[0].borrow_mut();
+        let vertices = from..body.vertices.len();
+        body.wipers.push(Wiper { links: links.to_vec(), blade, vertices });
+    }
+    /// A door to the next car. What `draw` adds slides aside as a whole.
+    pub fn leaf(&self, end: f64, slide: f64, draw: impl FnOnce()) {
+        let count = || [0, 1].map(|k| self.data[k].borrow().vertices.len());
+        let from = count();
+        draw();
+        for (k, (from, to)) in from.into_iter().zip(count()).enumerate().filter(|(_, (a, b))| a < b) {
+            self.data[k].borrow_mut().leaves.push(Leaf { end, slide, vertices: from..to });
+        }
+    }
     /// The finished buffers. The mesh is empty afterwards.
     pub fn take(&self) -> CoachBuffers {
         let [body, glass, atlas, screen] = [0, 1, 2, 3].map(|k| {
@@ -273,6 +298,15 @@ impl CoachMesh {
             pack.indices.extend([offset + a, offset + if side > 0. { c } else { b }, offset + if side > 0. { b } else { c }]);
         }
     }
+    /// A smooth mesh with a linear colour of its own at every corner.
+    pub fn moulded(&self, f: Finish, corners: impl Iterator<Item = [V; 3]>, indices: &[u32]) {
+        let f = self.surface.get().map_or(f, |surface| surface(f));
+        let pack = &mut *self.data[0].borrow_mut();
+        let first = pack.vertices.len() as u32;
+        let base = Skin::new(0., f, self.slide.get(), false);
+        pack.vertices.extend(corners.map(|[at, normal, light]| Skin { light, ..base }.vertex(at, normal, BLANK_UV, 1.)));
+        pack.indices.extend(indices.iter().map(|i| first + i));
+    }
     fn pack(
         &self, mut f: Finish, c: f64, [a, b, d, e]: [V; 4], triangle: bool,
         tex: Option<&[UV]>, normals: Option<&[V]>, weights: Option<&[f64]>,
@@ -286,7 +320,7 @@ impl CoachMesh {
         if self.reversed && f == STRAP {
             f = REVERSE_STRAP
         }
-        let kind = if [PANE, WINDOW, FRIT].contains(&f) {
+        let kind = if [PANE, WINDOW, FRIT, FROST].contains(&f) {
             1
         } else if [STICKER, INK, BOARD, GLYPH, DARK_GLYPH, GLASS_NOTE].contains(&f) {
             2
@@ -443,6 +477,21 @@ impl CoachMesh {
     }
     /// Sweep a tube, sharing rings and tangents across every bend. The web's
     /// defaults are `n = 6`, `closed = false`.
+    /// Sleeve round a rail along z. Its ends slope down to the rail: a flat
+    /// polished end mirrors one bright lamp over its whole face.
+    pub fn sleeve(&self, f: Finish, c: f64, [x, y, z]: V, half: f64, rail: f64, r: f64, n: f64) {
+        let slope = r - rail;
+        self.rod(f, c, [x, y, z - half + slope], [x, y, z + half - slope], r, n, r, false);
+        for side in [-1., 1.] {
+            let (thin, thick) = ([x, y, z + side * half], [x, y, z + side * (half - slope)]);
+            if side < 0. {
+                self.rod(f, c, thin, thick, rail, n, r, false);
+            } else {
+                self.rod(f, c, thick, thin, r, n, rail, false);
+            }
+        }
+    }
+
     pub fn tube(&self, f: Finish, c: f64, points: &[V], r: f64, n: f64, closed: bool) {
         let mut u: V = [0., 0., 0.];
         let count = points.len();
@@ -502,5 +551,106 @@ impl CoachMesh {
                 self.quad(f, c, a[j], b[j], b[j + 1], a[j + 1], None, Some(&[c1[j], d[j], d[j + 1], c1[j + 1]]), None)
             }
         }
+    }
+    /// How much has been drawn so far, for `line_inside`.
+    pub fn mark(&self) -> usize {
+        self.data[0].borrow().indices.len()
+    }
+    /// Lining behind the painted shell drawn since `from`, so that the livery
+    /// does not show in the cab. Copies the painted faces, cut off at `low`, `gap`
+    /// towards the middle of a car `half` wide on either side. The black surrounds
+    /// of the glass are the same on both sides and stay as they are. The deck ends
+    /// at `deck`, short of a curved nose. A sheet in the colour given with it goes on
+    /// from there to the lining, or the shell below the floor would show.
+    pub fn line_inside(&self, from: usize, low: f64, gap: f64, half: f64, color: f64, [deck, tread]: UV) {
+        let gap = gap as f32;
+        let ground = Skin::new(tread, LINING, [0., 0.], false).vertex([0.; 3], [0., 1., 0.], BLANK_UV, 1.);
+        let finishes = [PAINT, ALLOY].map(|f| Skin::new(0., f, [0., 0.], false).finish);
+        let skin = Skin::new(color, LINING, [0., 0.], false).vertex([0.; 3], [0.; 3], BLANK_UV, 1.);
+        let narrow = 1. - gap / half as f32;
+        let pack = &mut *self.data[0].borrow_mut();
+        let faces: Vec<[u32; 3]> = pack.indices[from..].chunks_exact(3).map(|t| [t[0], t[2], t[1]]).collect();
+        for face in faces {
+            let corners = face.map(|i| pack.vertices[i as usize]);
+            let painted = finishes.contains(&corners[0].finish) && corners[0].color[..3].iter().any(|c| *c > 18);
+            if !painted {
+                continue;
+            }
+            let first = pack.vertices.len() as u32;
+            let inner = |[x, y, z]: [f32; 3]| [x * narrow, y, z - gap * z.signum()];
+            let mut add = |at: [f32; 3], normal: [i16; 4]| {
+                pack.vertices.push(CoachVertex { position: inner(at), normal: normal.map(|n| n.saturating_neg()), ..skin });
+            };
+            let mut cuts = vec![];
+            for (a, b) in [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (corners[a], corners[b])) {
+                let [up, down] = [a, b].map(|v| v.position[1] - low as f32);
+                if up >= 0. {
+                    add(a.position, a.normal);
+                }
+                if (up >= 0.) != (down >= 0.) {
+                    let t = up / (up - down);
+                    let at = [0, 1, 2].map(|k| a.position[k] + (b.position[k] - a.position[k]) * t);
+                    add(at, a.normal);
+                    cuts.push(inner(at));
+                }
+            }
+            // What is left has three or four corners, or none.
+            for k in first + 2..pack.vertices.len() as u32 {
+                pack.indices.extend([first, k - 1, k]);
+            }
+            if let [a, b] = cuts[..]
+                && a[2].abs().max(b[2].abs()) > deck as f32
+            {
+                // Seen from above, whichever way round the cut was found.
+                let [a, b] = if (b[0] - a[0]) * a[2].signum() < 0. { [b, a] } else { [a, b] };
+                let n = pack.vertices.len() as u32;
+                let back = |[x, y, z]: [f32; 3]| [x, y, z.signum() * deck as f32];
+                pack.vertices.extend([a, b, back(b), back(a)].map(|position| CoachVertex { position, ..ground }));
+                pack.indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lining_is_cut_off_level() {
+        let m = CoachMesh::new(true, false, false);
+        let from = m.mark();
+        let corners = [[-1., 0., -5.], [1., 0.6, -5.], [1., 2., -5.], [-1., 2., -5.]];
+        let [a, b, c, d] = corners;
+        m.quad(PAINT, 0x3060c0 as f64, a, b, c, d, None, None, None);
+        let shell = m.data[0].borrow().vertices.len();
+        m.line_inside(from, 0.5, 0.014, 1.4, 0xe0e0e0 as f64, [4.8, 0x404040 as f64]);
+        let body = m.take().body;
+        let lining = &body.vertices[shell..];
+        assert!(lining.iter().all(|v| v.position[1] >= 0.4999 && v.position[2] > -5.));
+        // From the cut on to the edge of the deck.
+        assert!(lining.iter().any(|v| v.position[2] == -4.8));
+        for t in body.indices.chunks_exact(3).map(|t| [0, 1, 2].map(|k| body.vertices[t[k] as usize].position)) {
+            if t.iter().any(|p| p[2] == -4.8) {
+                let [u, v] = [1, 2].map(|k| [t[k][0] - t[0][0], t[k][2] - t[0][2]]);
+                assert!(u[1] * v[0] - u[0] * v[1] > 0., "{t:?}");
+            }
+        }
+        // It reaches down to the cut on both sides, leaving no torn edge.
+        for side in [-1., 1.] {
+            let foot = lining.iter().filter(|v| v.position[0] * side > 0.9).map(|v| v.position[1]).fold(9., f32::min);
+            assert!((foot - if side < 0. { 0.5 } else { 0.6 }).abs() < 1e-3, "{foot}");
+        }
+        assert!(body.indices.iter().all(|i| (*i as usize) < body.vertices.len()));
+    }
+    /// A curved nose is made of narrow strips. The paint must not show between them.
+    #[test]
+    fn small_faces_are_lined_too() {
+        let m = CoachMesh::new(true, false, false);
+        let from = m.mark();
+        m.quad(PAINT, 0xd0d010 as f64, [0., 1., -5.], [0.02, 1., -5.], [0.02, 1.01, -5.], [0., 1.01, -5.], None, None, None);
+        let shell = m.mark();
+        m.line_inside(from, 0.5, 0.014, 1.4, 0xe0e0e0 as f64, [4.8, 0x404040 as f64]);
+        assert_eq!(m.mark(), 2 * shell);
     }
 }

@@ -10,6 +10,7 @@ use super::drive_state::DriveState;
 use super::network::boardable;
 use super::stock::seoul_label;
 use crate::lines::Stop;
+use crate::operators::{self, Operator, with_object};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,17 +165,18 @@ impl<'a> Script<'a> {
     }
 
     /// Said before the destination at the first station.
-    fn greeting(&self) -> &'static str {
-        match self.line {
-            _ if self.korail => "고객 여러분, 안녕하십니까? ",
-            '1'..='8' => "오늘도 서울교통공사를 이용해 주셔서 감사합니다. ",
-            '9' => "고객 여러분 안녕하십니까? 오늘도 저희 메트로 9호선을 이용해 주셔서 고맙습니다. ",
-            'e' => "오늘도 공항철도를 이용해 주셔서 고맙습니다. ",
-            'o' => "오늘도 GTX-A를 이용해 주셔서 감사합니다. ",
-            'a' => "승객 여러분, 오늘도 인천 지하철을 이용해 주셔서 감사합니다. ",
-            'b' => "오늘도 인천 지하철을 이용해 주셔서 감사합니다. ",
-            _ => "",
-        }
+    fn greeting(&self) -> Cow<'static, str> {
+        let (before, who, after) = match self.line {
+            _ if self.korail => return "고객 여러분, 안녕하십니까? ".into(),
+            '1'..='8' => ("오늘도 ", Operator::City, " 이용해 주셔서 감사합니다. "),
+            '9' => ("고객 여러분 안녕하십니까? 오늘도 저희 ", Operator::Nine, " 이용해 주셔서 고맙습니다. "),
+            'e' => ("오늘도 ", Operator::Airport, " 이용해 주셔서 고맙습니다. "),
+            'o' => return "오늘도 GTX-A를 이용해 주셔서 감사합니다. ".into(),
+            'a' => ("승객 여러분, 오늘도 ", Operator::Incheon, " 이용해 주셔서 감사합니다. "),
+            'b' => ("오늘도 ", Operator::Incheon, " 이용해 주셔서 감사합니다. "),
+            _ => return "".into(),
+        };
+        format!("{before}{}{after}", with_object(operators::ko(who))).into()
     }
     /// `A, B를 경유하는 `, only of what still lies ahead.
     fn via(&self) -> String {
@@ -337,7 +339,7 @@ impl<'a> Script<'a> {
             let (grade, kind) = if fast { ("급행", "express") } else { ("일반", "all-stop") };
             return pair(
                 format!("이 열차는 {names}행 {grade} 열차입니다."),
-                format!("This is the {kind} train bound for {en} Thank you for using the metro 9."),
+                format!("This is the {kind} train bound for {en} Thank you for using {}.", operators::en(Operator::Nine)),
             );
         }
         if self.key == "K6" && sim.course.dir < 0. && name == "응암" {
@@ -498,9 +500,9 @@ impl<'a> Script<'a> {
                 name,
                 "서울역" | "용산" | "영등포" | "청량리" | "수원" | "광명" | "아산" | "평택지제" | "수서" | "상봉" | "행신"
             ) {
-                let srt = matches!(name, "수서" | "평택지제");
-                trains.push(if srt { "SRT" } else { "KTX" });
-                trains_en.push(if srt { "S R T" } else { "K T X" });
+                // SRT, which ran from Suseo, became KTX on 1 September 2026.
+                trains.push("KTX");
+                trains_en.push("K T X");
             }
             if matches!(name, "평택" | "천안" | "온양온천" | "안양") || self.line == 'c' && name == "양평" {
                 trains.push("일반열차");
@@ -585,7 +587,7 @@ impl<'a> Script<'a> {
             }
         }
         if let Some(first) = trains.first() {
-            let fast = matches!(*first, "KTX" | "SRT");
+            let fast = *first == "KTX";
             ko += &format!(" {}{}를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다.", if fast { "빠르고 편안한 " } else { "" }, trains.join("와 "));
         }
         if !english.is_empty() && !gtx {
@@ -593,7 +595,7 @@ impl<'a> Script<'a> {
         }
         if let Some(first) = trains_en.first() {
             let also = if english.is_empty() { "" } else { "also " };
-            let fast = if matches!(*first, "K T X" | "S R T") { "the fast and convenient " } else { "" };
+            let fast = if *first == "K T X" { "the fast and convenient " } else { "" };
             let list: Vec<Cow<str>> = trains_en.iter().map(|&t| t.into()).collect();
             en += &format!(" You can {also}transfer to {fast}{}.", join_english(&list));
         }
@@ -640,15 +642,15 @@ impl<'a> Script<'a> {
                 en += " Please change here for Incheon.";
             }
             let (bye, bye_en) = match self.line {
-                _ if korail => ("", " Thank you."),
+                _ if korail => ("".into(), " Thank you.".into()),
                 _ if north => (
-                    " 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다.",
-                    " Please ensure you take all your belongings with you when you leave the train.",
+                    " 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다.".into(),
+                    " Please ensure you take all your belongings with you when you leave the train.".into(),
                 ),
                 line => farewell(line),
             };
-            ko += bye;
-            en += bye_en;
+            ko += &bye;
+            en += &bye_en;
         }
         (ko, en, transfer)
     }
@@ -668,30 +670,36 @@ fn gtx_name(stop: &Stop) -> String {
 
 /// The closing words at a terminus. KORAIL dropped the reminder about
 /// belongings. Lines without a source keep a short generic reminder.
-fn farewell(line: char) -> (&'static str, &'static str) {
+fn farewell(line: char) -> (Cow<'static, str>, Cow<'static, str>) {
     macro_rules! with {
         ($tail:literal) => {
             concat!(" Please make sure you have all your belongings with you when you leave the train.", $tail)
         };
     }
-    match line {
+    let (ko, en) = match line {
         '1'..='8' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오. 고맙습니다.", with!(" Thank you.")),
         '9' => (
-            " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 저희 메트로 9호선을 이용해 주셔서 고맙습니다. 안녕히 가십시오.",
-            with!(" Thank you for using the metro 9."),
+            " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 저희 {name} 이용해 주셔서 고맙습니다. 안녕히 가십시오.",
+            with!(" Thank you for using {name}."),
         ),
         'e' => (" 내리실 때는 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오.", " Thank you."),
         'g' => (" 내리실 때에는 잊으신 물건이 없는지 다시 한번 확인해 주시기 바랍니다. 감사합니다.", " Please remember to bring your belongings with you. Thank you."),
-        'l' => (" 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 확인하시기 바랍니다. 오늘도 우리 우이신설도시철도를 이용해 주셔서 고맙습니다. 안녕히 가십시오.", ""),
+        'l' => (" 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 확인하시기 바랍니다. 오늘도 우리 우이신설선을 이용해 주셔서 고맙습니다. 안녕히 가십시오.", ""),
         'n' => (
             " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 오늘도 저희 신림선을 이용하여 주셔서 감사합니다. 안녕히 가십시오.",
             " When you get off, please check again if there is anything left behind in the car. Thank you.",
         ),
-        'a' | 'b' => (" 내리실 때에는 차 안에 물건을 두고 내리지 않도록 다시 한번 살펴보시기 바랍니다. 오늘도 인천 지하철을 이용해 주셔서 감사합니다. 안녕히 가십시오.", " Thank you."),
-        'm' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 김포 골드라인을 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.", " Thank you."),
+        'a' | 'b' => (" 내리실 때에는 차 안에 물건을 두고 내리지 않도록 다시 한번 살펴보시기 바랍니다. 오늘도 {name} 이용해 주셔서 감사합니다. 안녕히 가십시오.", " Thank you."),
+        'm' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 {name} 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.", " Thank you."),
         'o' => (" 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 GTX-A를 이용해주셔서 고맙습니다. 안녕히 가십시오.", with!(" Thank you.")),
         _ => (" 내리실 때 소지품을 확인해 주십시오. 고맙습니다.", " Please check your belongings. Thank you."),
-    }
+    };
+    let who = match line {
+        '9' => Operator::Nine,
+        'm' => Operator::Gimpo,
+        _ => Operator::Incheon,
+    };
+    (ko.replace("{name}", &with_object(operators::ko(who))).into(), en.replace("{name}", operators::en(Operator::Nine)).into())
 }
 
 /// `S27-1` as `S 2 7 dash 1`.
@@ -826,7 +834,12 @@ mod tests {
                     "depart" => Occasion::Depart,
                     _ => Occasion::Approach,
                 };
-                let b = bulletin(occasion, &sim, ask[1].num());
+                let mut b = bulletin(occasion, &sim, ask[1].num());
+                // The records are older than the end of the name SRT.
+                if matches!(course.stations[sim.target].stop.name.as_str(), "수서" | "평택지제") {
+                    b.ko = b.ko.replace("KTX", "SRT");
+                    b.en = b.en.replace("K T X", "S R T");
+                }
                 Value::List(vec![b.ko.into(), b.en.into(), b.transfer.into(), b.korail.into()])
             };
             Value::List(input["asked"].list().iter().map(said).collect())

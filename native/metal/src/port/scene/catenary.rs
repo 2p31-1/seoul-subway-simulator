@@ -7,9 +7,10 @@ use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
-use super::stations::neighbour::road_beside;
+use super::stations::neighbour::{Neighbour, beam_end, mains_beside, mast_beside, neighbour_roads, road_beside};
 use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
+use super::wide_yards::mast_between;
 use crate::course::Course;
 use crate::js;
 use crate::seoul::track_spacing::shared_route;
@@ -677,6 +678,7 @@ pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right
 }
 fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     let c = b.course.clone();
+    let ends = [left, right];
     // Where a neighbouring track leaves no room behind the platform, as at
     // Sangbong, the portal reaches over it and stands on the far side.
     let (west, east) = (road_beside(&c, d, left), road_beside(&c, d, right));
@@ -685,6 +687,30 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     }
     if let Some(x) = east {
         right = x + 2.41;
+    }
+    // Yards on the shared map have one more road behind the next, and Line 1 its express pair and mains.
+    let shared = c.line.shared;
+    for _ in 0..8 {
+        let road = |x: f64| if shared { road_beside(&c, d, x) } else { None };
+        let (west, east) = (road(left), road(right));
+        let mains = [left, right].map(|x| mains_beside(&c, d, x));
+        if west.or(east).or(mains[0]).or(mains[1]).is_none() {
+            break;
+        }
+        left = west.map(|x| js::min(left, x)).or(mains[0]).map_or(left, |x| x - 2.41);
+        right = east.map(|x| js::max(right, x)).or(mains[1]).map_or(right, |x| x + 2.41);
+    }
+    // Under the flyover south of Gangmae the wires hang below its deck, and a mast would come up through it.
+    let over = |r: &Neighbour| (4. ..9.).contains(&r.rise(&c, d)) && (left - 2.2..right + 2.2).contains(&r.axis(&c, d));
+    if shared && c.line.code == "KcS" && neighbour_roads(&c, d - 0.1, d + 0.1).iter().any(over) {
+        return;
+    }
+    if shared {
+        // Not over a road that climbs or falls away, where there is room before it.
+        let place = |x: f64, end: f64, side: f64| {
+            beam_end(&c, d, rails, x, side).or_else(|| mast_beside(&c, d, rails, end, side)).unwrap_or(x)
+        };
+        (left, right) = (place(left, ends[0], -1.), place(right, ends[1], 1.));
     }
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
@@ -894,9 +920,12 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     // an island platform.
     if open && width > 27. {
         for i in 1..live.len() {
-            let x = (live[i] + live[i - 1]) / 2.;
-            if live[i] - live[i - 1] > 7.2
-                && columns.iter().all(|p| js::abs(x - p) > 11.)
+            if live[i] - live[i - 1] <= 7.2 {
+                continue;
+            }
+            // The Gyeongbu roads run through the widest gaps.
+            let Some(x) = mast_between(&b.course, d, live[i - 1], live[i]) else { continue };
+            if columns.iter().all(|p| js::abs(x - p) > 11.)
                 && road_beside(&b.course, d, x).is_none()
             {
                 columns.push(x);

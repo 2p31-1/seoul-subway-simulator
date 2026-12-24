@@ -8,6 +8,8 @@ pub(crate) mod live;
 #[path = "host/ios_app.rs"]
 mod ios_app;
 #[cfg(target_os = "macos")]
+mod files;
+#[cfg(target_os = "macos")]
 mod keyboard;
 #[cfg(any(target_os = "macos", feature = "web-oracle"))]
 mod measure;

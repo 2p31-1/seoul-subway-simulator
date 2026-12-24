@@ -479,18 +479,18 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             if j % 7. == 1. {
                 let x = (wall + edge) * 0.5;
-                if j % 2. == 0. && s == st.side {
-                    hang_board(b, st, labels.led, m, x, f, side_roof - 0.1, 0.);
+                let near = s == st.side;
+                if j % 2. == 0. && (near || labels.both()) {
+                    hang_board(b, st, labels.led_at(near), m, x, f, side_roof - 0.1, 0.);
                     continue;
                 }
-                let key = if s == st.side {
+                let key = if near {
                     labels.platform
                 } else {
                     labels.far_platform.unwrap_or(labels.platform)
                 };
                 // The board marks the side of the train, so its faces are a pair.
-                let hubs = labels.hubs;
-                let faces = match if s == st.side { hubs.map(|h| h.near) } else { hubs.and_then(|h| h.far) } {
+                let faces = match labels.hubs_at(near) {
                     Some([left, right]) if s * b.course.layout_sign(m) > 0. => [left, right],
                     Some([left, right]) => [right, left],
                     None => [key; 2],

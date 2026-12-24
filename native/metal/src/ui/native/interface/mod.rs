@@ -4,7 +4,7 @@ mod access;
 pub use access::Element;
 
 use crate::{
-    act::{Act, Choice, Named},
+    act::{Act, Bar, Choice, Named, Word},
     ahead::Ahead,
     canvas::surface::{Image, Surface},
     core::{
@@ -16,8 +16,9 @@ use crate::{
     },
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
+    names::{self, Ask, Names},
     prefs::{LIGHTS, MANUAL, Prefs, QUALITIES, WEATHERS, valid_time},
-    sheet::{self, Popup, Search, Settings, Sheet, Table, chart_size},
+    sheet::{self, NamesSheet, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
         catalog::{self, Catalog, LINE_ONE_CARS, Pick},
@@ -92,6 +93,8 @@ pub enum Request {
     /// Tell of a problem, in the browser.
     Report,
     MapCredit,
+    /// From the sheet for names and marks. Answered with `names`.
+    Names(Ask),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +102,8 @@ pub enum TypingKind {
     Query,
     /// "14:05"
     Time,
+    /// A name of the user's own.
+    Name,
 }
 /// The field which takes the keyboard.
 #[derive(Clone, Debug, PartialEq)]
@@ -118,6 +123,7 @@ enum Screen {
 enum Open {
     Search { line: Line, found: Vec<(usize, usize)> },
     Settings(Scenery),
+    Names(Box<names::Sheet>),
     Help,
     Trains(Box<Trains>),
 }
@@ -133,6 +139,7 @@ struct Scenery {
 #[derive(Clone, Copy, PartialEq)]
 enum Focus {
     Query,
+    Word(Word),
     Clock(Act, Clock),
 }
 /// The button which shows the instruments again, when it has gone. It lies
@@ -148,7 +155,7 @@ fn row_of(act: Act) -> Option<usize> {
 }
 /// Takes text, and has its own mark instead of the ring.
 fn field(act: Act) -> bool {
-    matches!(act, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)
+    matches!(act, Act::Query | Act::Word(_) | Act::StartTime | Act::SceneTime | Act::TrainTime)
 }
 /// A button of the trip whose text changes when it is pressed. A browser
 /// remembers the place of the keyboard by what is inside of a button, and then
@@ -160,6 +167,7 @@ impl Focus {
     fn act(&self) -> Act {
         match self {
             Self::Query => Act::Query,
+            Self::Word(word) => Act::Word(*word),
             Self::Clock(act, _) => *act,
         }
     }
@@ -212,6 +220,8 @@ pub struct Interface {
     pub prefs: Prefs,
     /// Announcements can be heard, as far as is known.
     pub voiced: bool,
+    /// Rain or snow of so many percent in words, for its slider.
+    pub falling: fn(&str, f32) -> String,
     /// The trip that was cut short.
     pub saved: Option<start::Saved>,
     screen: Screen,
@@ -347,6 +357,7 @@ impl Interface {
             booking: None,
             prefs,
             voiced: true,
+            falling: |_, percent| format!("{percent:.0}%"),
             saved: None,
             screen: Screen::Start,
             waiting: false,
@@ -508,6 +519,30 @@ impl Interface {
         let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
         self.sheet(Open::Settings(Scenery { time, light: self.light() }));
     }
+    /// Open the sheet for names and marks, or bring the open one up to date.
+    pub fn show_names(&mut self) {
+        if !matches!(self.open, Some(Open::Names(_))) {
+            self.sheet(Open::Names(Box::default()));
+            self.scrolls.remove(&Act::Sheet);
+        }
+        self.requests.push(Request::Names(Ask::Open));
+    }
+    /// What the sheet for names and marks shows now.
+    pub fn names(&mut self, names: Names) {
+        let typed = match self.focus {
+            Some(Focus::Word(word)) => Some(word),
+            _ => None,
+        };
+        if let Some(Open::Names(sheet)) = &mut self.open {
+            sheet.show(names, typed);
+        }
+    }
+    /// Names of the operators have changed, and with them those of some lines.
+    pub fn operators(&mut self, names: impl Fn(&str) -> [String; 2]) {
+        for route in &mut self.catalog.routes {
+            [route.name, route.operator] = names(&route.code);
+        }
+    }
     pub fn help(&mut self) {
         self.sheet(Open::Help);
     }
@@ -530,6 +565,9 @@ impl Interface {
     }
     /// Close it. The control which had opened it has the keyboard again.
     fn shut(&mut self) {
+        if matches!(self.open, Some(Open::Names(_))) {
+            self.requests.push(Request::Names(Ask::Close));
+        }
         (self.open, self.list, self.focus) = (None, None, None);
         (self.ring, self.twin, self.from) = std::mem::take(&mut self.opener);
         // A button of the trip does not get the keyboard back. The sheet is the
@@ -572,6 +610,7 @@ impl Interface {
     pub fn typing(&self) -> Option<Typing> {
         let (kind, act, value) = match self.focus? {
             Focus::Query => (TypingKind::Query, Act::Query, self.query()),
+            Focus::Word(word) => (TypingKind::Name, Act::Word(word), self.line()?.shown()),
             Focus::Clock(act, c) => (TypingKind::Time, act, c.time()),
         };
         let field = self.tree.nodes.iter().find(|n| n.action == Some(act));
@@ -607,6 +646,39 @@ impl Interface {
     }
     pub fn surface(&self) -> &Surface {
         &self.surface
+    }
+    /// The line of text which takes the keyboard.
+    fn line(&self) -> Option<&Line> {
+        match (self.focus?, self.open.as_ref()?) {
+            (Focus::Query, Open::Search { line, .. }) => Some(line),
+            (Focus::Word(word), Open::Names(sheet)) => Some(sheet.line(word)),
+            _ => None,
+        }
+    }
+    fn line_mut(&mut self) -> Option<&mut Line> {
+        match (self.focus?, self.open.as_mut()?) {
+            (Focus::Query, Open::Search { line, .. }) => Some(line),
+            (Focus::Word(word), Open::Names(sheet)) => Some(sheet.line_mut(word)),
+            _ => None,
+        }
+    }
+    /// Change that line. Returns whether there is one.
+    fn write<T>(&mut self, change: impl FnOnce(&mut Line) -> T) -> Option<T> {
+        let line = self.line_mut()?;
+        let before = line.shown();
+        let out = change(line);
+        let now = line.shown();
+        if now != before {
+            match (self.focus, &mut self.open) {
+                (Some(Focus::Query), Some(Open::Search { found, .. })) => {
+                    *found = self.catalog.search(&now);
+                    self.scrolls.remove(&Act::Results);
+                }
+                (Some(Focus::Word(word)), _) => self.requests.push(Request::Names(Ask::Word(word, now))),
+                _ => (),
+            }
+        }
+        Some(out)
     }
     fn query(&self) -> String {
         match &self.open {
@@ -688,7 +760,7 @@ impl Interface {
             // The button of a passenger for the stops lies behind all of the
             // driver's, which come when it goes.
             if let Some((Act::Line, 1..)) = self.from {
-                let last = [Act::Assist, Act::Emergency, Act::Power].map(|act| (act, 0));
+                let last = [Act::Wiper, Act::Assist, Act::Emergency, Act::Power].map(|act| (act, 0));
                 self.before = last.into_iter().find(|&f| self.there(f)).or(self.before);
             }
         }
@@ -780,7 +852,7 @@ impl Interface {
         if self.space.touch {
             ui.tree.grid = 1.;
         }
-        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets };
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets, message: 0. };
         let mut tree = desk::build(ui, self.window, &show).0.tree;
         tree.place(width, height);
         self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
@@ -854,6 +926,16 @@ impl Interface {
         let bar = self.scroll_bar();
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
+        let message_top = self.space.insets[0].max(6.) + 54.;
+        let message = self.toast.as_ref().filter(|_| self.small.is_some()).map_or(0., |(text, _)| {
+            let mut hands = Hands::default();
+            let mut ui = Ui::new(BLOCK.width(width).height(height), &mut hands, scale);
+            sheet::toast(&mut ui, text, width, Some(message_top));
+            let mut tree = ui.tree;
+            tree.place(width, height);
+            tree.nodes.last().map_or(0., |n| n.area()[1] + n.area()[3])
+        });
+
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
         if self.space.touch {
             ui.tree.grid = 1.;
@@ -862,7 +944,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets, message };
                 let (next, list) = desk::build(ui, self.window, &show);
                 (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
             }
@@ -932,9 +1014,18 @@ impl Interface {
                         on: &on,
                         quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
                         volume: self.prefs.volume,
+                        fall: self.prefs.falls().then(|| (self.prefs.bar(Bar::Fall), (self.falling)(&self.prefs.weather, self.prefs.fall))),
+                        radio: self.prefs.radio.then_some(self.prefs.radio_volume),
                         touch: self.space.touch,
                     };
                     Sheet::Settings(&settings)
+                }
+                Open::Names(names) => {
+                    let typed = match self.focus {
+                        Some(Focus::Word(word)) => Some((word, lit)),
+                        _ => None,
+                    };
+                    Sheet::Names(NamesSheet { names, typed })
                 }
                 Open::Help => Sheet::Help { touch: self.space.touch },
                 Open::Trains(t) => {
@@ -979,7 +1070,7 @@ impl Interface {
         }
         if let Some((text, _)) = &self.toast {
             let controls = self.screen == Screen::Trip && self.small.is_some();
-            sheet::toast(&mut ui, text, width, controls.then(|| self.space.insets[0].max(6.) + 54.));
+            sheet::toast(&mut ui, text, width, controls.then_some(message_top));
         }
         if let Some(l) = &self.list {
             // The field is where the last frame had it.
@@ -1095,15 +1186,8 @@ impl Interface {
     fn typed(&mut self, line: impl FnOnce(&mut Line), clock: impl FnOnce(&mut Clock)) -> bool {
         self.blink = self.now;
         match &mut self.focus {
-            Some(Focus::Query) => {
-                if let Some(Open::Search { line: l, found }) = &mut self.open {
-                    let before = l.shown();
-                    line(l);
-                    if l.shown() != before {
-                        *found = self.catalog.search(&l.shown());
-                        self.scrolls.remove(&Act::Results);
-                    }
-                }
+            Some(Focus::Query | Focus::Word(_)) => {
+                self.write(line);
                 true
             }
             Some(Focus::Clock(act, c)) => {
@@ -1127,7 +1211,7 @@ impl Interface {
         let (then, n, at) = self.clicks;
         let n = if self.now - then < 500. && (x - at).abs() < 4. { n + 1 } else { 1 };
         self.clicks = (self.now, n, x);
-        if let Some(Open::Search { line, .. }) = &mut self.open {
+        if let Some(line) = self.line_mut() {
             match n {
                 2 => line.mark_word(word),
                 3 => line.mark_all(),
@@ -1141,16 +1225,19 @@ impl Interface {
     }
     /// The marked text of the field, for the clipboard.
     pub fn marked(&self) -> Option<String> {
-        match (&self.focus, &self.open) {
-            (Some(Focus::Query), Some(Open::Search { line, .. })) => line.marked_text(),
-            _ => None,
-        }
+        self.line()?.marked_text()
     }
     fn blur(&mut self) {
-        if let (Some(Focus::Query), Some(Open::Search { line, .. })) = (self.focus, &mut self.open) {
+        if let Some(line) = self.line_mut() {
             line.settle();
         }
+        let word = matches!(self.focus, Some(Focus::Word(_)));
         self.focus = None;
+        // What counts now, in case the line was left empty.
+        if let Some(Open::Names(sheet)) = self.open.as_mut().filter(|_| word) {
+            let names = sheet.names.clone();
+            sheet.show(names, None);
+        }
     }
     /// A field of time was changed with the keyboard.
     fn retime(&mut self, act: Act, c: Clock) {
@@ -1357,7 +1444,7 @@ impl Interface {
                 }
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
-                if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
+                if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::Word(_) | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
                     self.blur();
                 }
                 let Some((any, ..)) = under else { return false };
@@ -1378,9 +1465,9 @@ impl Interface {
                 self.hands.held = act.filter(|_| !stops);
                 match act {
                     // The knob follows the pointer once that moves.
-                    Some(Act::Volume) if self.on_knob(x, y) => (),
-                    Some(Act::Volume) => self.volume(x),
-                    Some(Act::Query) => self.focus_on(any, [x, y], false),
+                    Some(Act::Slide(b)) if self.on_knob(b, x, y) => (),
+                    Some(Act::Slide(b)) => self.slide(b, x),
+                    Some(Act::Query | Act::Word(_)) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
                         let beside = !touch && self.place(time).is_some_and(|i| crate::core::write::time_part(&self.tree, i, &self.shown_time(time), [x, y]).is_none());
                         self.focus_on(any, [x, y], false);
@@ -1415,8 +1502,8 @@ impl Interface {
                 f.way += dx.hypot(dy);
                 f.trace.add(time, y);
                 match f.act {
-                    Some(Act::Volume) => self.volume(x),
-                    Some(Act::Query) if !f.touch && self.clicks.1 < 2 => self.focus_on(Act::Query, [x, y], true),
+                    Some(Act::Slide(b)) => self.slide(b, x),
+                    Some(line @ (Act::Query | Act::Word(_))) if !f.touch && self.clicks.1 < 2 => self.focus_on(line, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch && f.pulls => self.pan(|pan, room| {
                         pan.drag(-dy, room);
@@ -1538,11 +1625,19 @@ impl Interface {
         let Some(index) = self.place(act) else { return };
         let n = &self.tree.nodes[index];
         let [left, _, wide_field, _] = n.content_area();
-        if act == Act::Query {
+        let text = match act {
+            Act::Query => Some(Focus::Query),
+            Act::Word(word) => Some(Focus::Word(word)),
+            _ => None,
+        };
+        if let Some(text) = text {
             let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
-            let drag = drag || self.shift && self.focus == Some(Focus::Query);
-            self.focus = Some(Focus::Query);
-            if let Some(Open::Search { line, .. }) = &mut self.open {
+            let drag = drag || self.shift && self.focus == Some(text);
+            if self.focus != Some(text) {
+                self.blur();
+            }
+            self.focus = Some(text);
+            if let Some(line) = self.line_mut() {
                 let shape = crate::canvas::font::shape(&spec, &line.shown());
                 let at = |k: usize| shape.pen[k] + gap * k as f32;
                 let n = shape.pen.len() - 1;
@@ -1590,23 +1685,22 @@ impl Interface {
             _ => "12:00".into(),
         }
     }
-    fn on_knob(&self, x: f32, y: f32) -> bool {
-        self.place(Act::Volume).is_some_and(|i| {
+    fn on_knob(&self, bar: Bar, x: f32, y: f32) -> bool {
+        self.place(Act::Slide(bar)).is_some_and(|i| {
             let n = &self.tree.nodes[i];
             let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
-            let (across, down) = (l + left + (w - 16.) * self.prefs.volume, t + h / 2. - 8.);
+            let (across, down) = (l + left + (w - 16.) * self.prefs.bar(bar), t + h / 2. - 8.);
             crate::core::paint::under([across, down, 16., 16.], x, y)
         })
     }
-    fn volume(&mut self, x: f32) {
-        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)) else { return };
+    fn slide(&mut self, bar: Bar, x: f32) {
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Slide(bar))) else { return };
         let [left, _, w, _] = n.content_area();
-        let v = ((x - n.area()[0] - left - 8.) / (w - 16.)).clamp(0., 1.);
-        self.set_volume((v * 100.).round() / 100.);
+        let v = (x - n.area()[0] - left - 8.) / (w - 16.);
+        self.slide_to(bar, v * 100.);
     }
-    fn set_volume(&mut self, v: f32) {
-        if v != self.prefs.volume {
-            self.prefs.volume = v;
+    fn slide_to(&mut self, bar: Bar, percent: f32) {
+        if self.prefs.slide(bar, percent) {
             self.requests.push(Request::Prefs);
         }
     }
@@ -1632,16 +1726,7 @@ impl Interface {
         }
         let (mut changed, mut moved) = (false, false);
         let known = match &mut self.focus {
-            Some(Focus::Query) => match &mut self.open {
-                Some(Open::Search { line, found }) => {
-                    let known = line.key(key);
-                    if known {
-                        *found = self.catalog.search(&line.shown());
-                    }
-                    known
-                }
-                _ => false,
-            },
+            Some(Focus::Query | Focus::Word(_)) => self.write(|line| line.key(key)).unwrap_or(false),
             Some(Focus::Clock(_, c)) => {
                 let before = *c;
                 let known = c.key(key);
@@ -1671,7 +1756,7 @@ impl Interface {
             (Key::Escape, Some(_)) => self.shut(),
             (Key::Tab | Key::BackTab, _) => self.move_ring(key == Key::BackTab),
             // A character for the field.
-            (Key::Space, _) if self.focus == Some(Focus::Query) => return false,
+            (Key::Space, _) if matches!(self.focus, Some(Focus::Query | Focus::Word(_))) => return false,
             // Fields keep the keyboard.
             (Key::Enter, _) if self.focus.is_some() => (),
             _ => return self.scroll_key(key) || self.open.is_some(),
@@ -1681,8 +1766,8 @@ impl Interface {
     /// What a key does to the control with the ring, as in a browser.
     fn ring_key(&mut self, act: Act, key: Key) -> bool {
         let press = match act {
-            Act::Volume => {
-                let v = (self.prefs.volume * 100.).round();
+            Act::Slide(bar) => {
+                let v = (self.prefs.bar(bar) * 100.).round();
                 let v = match key {
                     Key::Right | Key::Up => v + 1.,
                     Key::Left | Key::Down => v - 1.,
@@ -1692,7 +1777,7 @@ impl Interface {
                     Key::End => 100.,
                     _ => return false,
                 };
-                self.set_volume(v.clamp(0., 100.) / 100.);
+                self.slide_to(bar, v);
                 return true;
             }
             Act::Choose(c) if key == Key::Space => !self.ahead.as_ref().is_some_and(|(at, a)| *at == c && a.busy(self.now)),
@@ -1788,8 +1873,7 @@ impl Interface {
     /// shown.
     pub fn ringed(&self) -> Option<(String, bool)> {
         let act = match self.focus {
-            Some(Focus::Query) => Act::Query,
-            Some(Focus::Clock(act, _)) => act,
+            Some(focus) => focus.act(),
             None => self.ring?,
         };
         // A row which has left the window keeps the keyboard, but not its node.
@@ -1855,6 +1939,7 @@ impl Interface {
             None => "",
             Some(Open::Search { .. }) => "역 검색",
             Some(Open::Settings(_)) => "환경 설정",
+            Some(Open::Names(_)) => "이름과 마크",
             Some(Open::Help) => "조작 방법",
             Some(Open::Trains(_)) => "열차 시간표",
         }
@@ -1930,8 +2015,7 @@ impl Interface {
         }
         let list = self.reachable();
         let now = match self.focus {
-            Some(Focus::Query) => Some((Act::Query, 0)),
-            Some(Focus::Clock(act, _)) => Some((act, 0)),
+            Some(focus) => Some((focus.act(), 0)),
             None => self.start_of_tab(),
         };
         if let Some(row) = self.next_row(&list, now.map(|f| f.0), back) {
@@ -2082,7 +2166,7 @@ impl Interface {
     /// keyboard, as a browser has them.
     fn scroll_key(&mut self, key: Key) -> bool {
         let act = match self.focus {
-            Some(Focus::Query) => return false,
+            Some(Focus::Query | Focus::Word(_)) => return false,
             Some(Focus::Clock(act, _)) => act,
             None => match self.ring {
                 Some(act) => act,
@@ -2094,9 +2178,9 @@ impl Interface {
             },
         };
         let takes = match key {
-            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Volume) && !field(act),
-            Key::PageUp | Key::PageDown | Key::Home | Key::End => act != Act::Volume,
-            Key::Space => matches!(act, Act::Volume | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
+            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Slide(_)) && !field(act),
+            Key::PageUp | Key::PageDown | Key::Home | Key::End => !matches!(act, Act::Slide(_)),
+            Key::Space => matches!(act, Act::Slide(_) | Act::Sources | Act::Report | Act::Credit | Act::Sheet | Act::Aside),
             _ => false,
         };
         let rows = || self.place(Act::Trains).or(self.place(Act::Results));
@@ -2139,6 +2223,7 @@ impl Interface {
                     Named::List(c) => Act::Choose(c),
                     Named::StartTime => Act::StartTime,
                     Named::SceneTime => Act::SceneTime,
+                    Named::Word(word) => Act::Word(word),
                 };
                 if field(control) {
                     self.focus_on(control, [-1.; 2], false);
@@ -2192,7 +2277,20 @@ impl Interface {
             Act::Sound => self.sound(),
             Act::Settings => self.settings(),
             Act::Help => self.help(),
+            // Back to the settings, from where it was opened.
+            Act::Done if matches!(self.open, Some(Open::Names(_))) => {
+                self.requests.push(Request::Names(Ask::Close));
+                self.settings();
+            }
             Act::CloseSheet | Act::Done => self.shut(),
+            Act::Names => self.show_names(),
+            Act::Mark(i) => self.requests.push(Request::Names(Ask::Mark(i.into()))),
+            Act::NoMark(i) => self.requests.push(Request::Names(Ask::NoMark(i.into()))),
+            Act::Plain => self.requests.push(Request::Names(Ask::Plain)),
+            Act::Copy => self.requests.push(Request::Names(Ask::Copy)),
+            Act::Import => self.requests.push(Request::Names(Ask::Import)),
+            Act::Export => self.requests.push(Request::Names(Ask::Export)),
+            Act::Remove => self.requests.push(Request::Names(Ask::Remove)),
             Act::Sources => self.requests.push(Request::Sources),
             Act::Report => match self.covered(act) {
                 // It says that all can read it: first show that.
@@ -2327,6 +2425,11 @@ impl Interface {
                 Some(Open::Settings(scenery)) => scenery.light,
                 _ => self.light(),
             }),
+            Choice::Operator | Choice::Preset => {
+                let Some(Open::Names(sheet)) = &self.open else { return None };
+                let names = &sheet.names;
+                if choice == Choice::Operator { (names.operators.clone(), names.operator) } else { (names.presets.clone(), names.preset) }
+            }
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &self.open else { return None };
@@ -2396,6 +2499,8 @@ impl Interface {
                     self.requests.push(Request::Prefs);
                 }
             }
+            Choice::Operator => self.requests.push(Request::Names(Ask::Operator(i))),
+            Choice::Preset => self.requests.push(Request::Names(Ask::Preset(i))),
             Choice::Quality => {
                 self.prefs.quality = QUALITIES[i].0.into();
                 self.requests.push(Request::Prefs);

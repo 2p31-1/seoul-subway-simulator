@@ -1,19 +1,25 @@
 //! `src/scene/verge.ts`.
+use super::acoustic_wall::{Reach, acoustic_wall, look_of, sheets_of};
 use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
+use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
+use super::gyeongwon_yard::gyeongwon_extra;
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
+use super::stations::neighbour::{beside_neighbours, neighbour_roads, on_neighbour};
 use super::turnout::Axis;
+use super::way::{gap_at, outer_axis};
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::model::{Draw, Model, Range, Shape};
 use crate::seoul::noise_w5::scrub_leg;
+use crate::seoul::seongsu::yard_cell;
 use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
 use crate::texture::{Filter, Format, Texture};
 use std::sync::{Arc, LazyLock, RwLock};
@@ -35,8 +41,8 @@ pub struct VergeLand {
     pub street: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// Whether a mapped side track passes over a point.
     pub yard: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
-    /// `joins(i, j, near)`.
-    pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
+    /// `joins(i, j, near)`. 거리는 묻는 선형의 것이다. 같은 땅을 줄기와 옆 노선이 함께 쓴다.
+    pub joins: Option<Box<dyn Fn(&Course, i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
 #[derive(Default)]
 struct Slot(RwLock<Option<Arc<VergeLand>>>);
@@ -83,7 +89,8 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("광운대", "월계") => &[(0.44, 0.98, -1., "mint")],
         ("월계", "녹천") => &[(0.12, 0.82, -1., "mint")],
         ("녹천", "창동") => &[(0.12, 0.74, -1., "grey")],
-        ("창동", "방학") => &[(0.08, 0.96, -1., "mint")],
+        // The siding of Changdong runs in before this one starts.
+        ("창동", "방학") => &[(0.088, 0.96, -1., "mint")],
         ("방학", "도봉") => &[(0.05, 0.96, 0., "mint")],
         ("도봉산", "망월사") => &[(0.31, 0.94, 0., "mint")],
         ("망월사", "회룡") => &[(0.06, 0.82, -1., "mint"), (0.14, 0.74, 1., "glass")],
@@ -133,7 +140,7 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         // The mapped wall runs are approximate, finish inferred.
         ("야당", "탄현") => &[(0.5, 0.67, -1., "grey")],
         ("탄현", "일산") => &[(0.24, 0.37, -1., "grey"), (0.51, 0.88, -1., "grey")],
-        ("대곡", "능곡") => &[(0.58, 0.79, -1., "grey")],
+        ("대곡", "능곡") => &[(0.58, 0.76, -1., "greyFar")],
         // KORAIL Rtw5IQgPVdw: yellow lower panels with angled glazing at
         // 730 s, cream and teal stripes at 900–1030 s before Korea Aerospace.
         ("능곡", "행신") => &[(0.44, 0.7, -1., "hood")],
@@ -144,12 +151,33 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("구리", "도농") => &[(0.51, 0.78, -1., "glass"), (0.52, 0.75, 1., "glass")],
         ("김포공항", "계양") => &[(0.81, 0.88, 1., "grey"), (0.79, 0.81, -1., "grey")],
         ("계양", "검암") => &[(0.14, 0.24, 1., "glass")],
+        // Grey boards towards the expressway from the platform end up to the first
+        // bridge: photos 44823 and 44844. The far end and the height are estimates.
+        ("영종", "운서") if !WEB_LOOK => &[(0., 0.052, -1., "grey")],
         _ => &[],
     }
 }
 
 pub fn route_barriers(c: &Course) -> Vec<NoiseRun> {
-    noise_runs(c, &walls)
+    let mut runs = noise_runs(c, &walls);
+    // The outer roads of the yard east of Seongsu stand where the wall of the
+    // running lines would begin. It starts behind the end of those rails.
+    if let Some(yard) = yard_cell(c, 0., c.length).filter(|j| !j.branch) {
+        let (end, on) = (yard.end, yard.end + yard.sign * 2.);
+        runs = runs
+            .into_iter()
+            .flat_map(|r| {
+                let both = r.first < js::min(end, on) && r.last > js::max(end, on);
+                let parts = if both {
+                    vec![NoiseRun { last: js::min(end, on), ..r }, NoiseRun { first: js::max(end, on), ..r }]
+                } else {
+                    vec![r]
+                };
+                parts
+            })
+            .collect();
+    }
+    runs
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Barrier {
@@ -163,9 +191,38 @@ pub struct Barrier {
 pub fn barriers(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
     route_barriers(c)
         .into_iter()
-        .filter(|r| r.first < z && r.last > a)
+        .filter(|r| r.first < z && r.last > a && !pair_beyond(c, (a + z) / 2., r.side))
         .map(|NoiseRun { first, last, side, style }| Barrier { first, last, side, style, a: js::max(a, first), z: js::min(z, last) })
+        .flat_map(|run| outside_branch(c, run))
         .collect()
+}
+/// The roads to Sinchang and to Seodongtan run side by side south of Byeongjeom with no
+/// wall between them (t-geiZME6lo 72-114 s). The wall stands where the branch has left.
+fn outside_branch(c: &Course, run: Barrier) -> Vec<Barrier> {
+    const BESIDE: f64 = 15.;
+    const PIECE: f64 = 4.;
+    if WEB_LOOK || !matches!(&*c.line.code, "K1S" | "K1D") || !c.line.shared || !js::truthy(run.side) || run.z <= run.a {
+        return vec![run];
+    }
+    let roads = neighbour_roads(c, run.a, run.z);
+    let between = |d: f64| {
+        let edge = if run.side < 0. { 0. } else { gap_at(c, d) };
+        roads.iter().any(|r| r.a <= d && d <= r.z && (2. ..BESIDE).contains(&(run.side * (r.axis(c, d) - edge))))
+    };
+    // Whole pieces counted along the line, so that every stretch cuts the wall at the same places.
+    let mut out: Vec<Barrier> = vec![];
+    let mut d = run.a;
+    while d < run.z - 1e-6 {
+        let end = js::min(run.z, ((d / PIECE + 1e-6).floor() + 1.) * PIECE);
+        if !between((d + end) / 2.) {
+            match out.last_mut() {
+                Some(last) if js::abs(last.z - d) < 1e-6 => last.z = end,
+                _ => out.push(Barrier { a: d, z: end, ..run }),
+            }
+        }
+        d = end;
+    }
+    out
 }
 
 // Only the approach faces cross the boundary between the regular deck
@@ -311,7 +368,10 @@ pub(super) fn creeper(b: &Batch) {
         }
     });
     let map = Texture { anisotropy: 4., ..map.repeating() };
-    b.kit.set("creeper", Material { map: Some(Arc::new(map)), roughness: 0.95, ..Material::standard() });
+    b.kit.set("creeper", super::season::grass(Material { map: Some(Arc::new(map)), roughness: 0.95, ..Material::standard() }));
+    if !WEB_LOOK {
+        b.kit.edit(CREEPER, true, |m| *m = super::season::grass(m.clone()));
+    }
 }
 
 /// White railing beside the Bukhan River at Baegyang-ri (xd6NO3G6Lh8 705, 765,
@@ -372,40 +432,113 @@ pub(super) struct Place<'a> {
     pub lift: &'a dyn Fn(f64) -> f64,
     /// Reach of the plinth below the rail.
     pub deep: f64,
+    /// Whether the wall stops in the open at its first and last end.
+    pub free: [bool; 2],
+}
+/// Whether a run of the tables stops in the open at its two ends: no wall
+/// goes on from there on the same side, and no tunnel or platform is near.
+fn free_ends(c: &Course, run: &Barrier, side: f64) -> [bool; 2] {
+    let others: Vec<NoiseRun> = route_barriers(c)
+        .into_iter()
+        .filter(|r| (r.side == 0. || r.side == side) && !(r.first == run.first && r.last == run.last) && !open_fence(r.style))
+        .collect();
+    [run.first, run.last].map(|d| {
+        let goes_on = others.iter().any(|r| r.first < d + 6. && r.last > d - 6.);
+        let enters = [-8., 8.].into_iter().any(|o| c.tunnel(js::max(0., js::min(c.length, d + o))));
+        let stops = c.stations.iter().any(|p| js::abs(d - p.d) < p.half + 12.);
+        !(goes_on || enters || stops)
+    })
+}
+/// How a barrier of the tables stands beside the outer rail.
+struct Stand {
+    offset: f64,
+    /// On the retaining wall of a cutting.
+    mounted: bool,
+    faced: bool,
+}
+fn stand(c: &Course, run: &Barrier) -> Stand {
+    let at = (run.first + run.last) / 2.;
+    let mounted = run.style == "cutting" || matches!(run.style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
+    // Between Gwangun University and Sangbong the screens hide the low wall
+    // of the cutting, so they stand on its inner face.
+    let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;
+    let setback = SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.setback;
+    Stand { offset: if mounted { 2.83 } else if faced { 2.42 } else { setback }, mounted, faced }
+}
+fn wall_line(c: &Course, d: f64, side: f64, axis: f64, offset: f64) -> f64 {
+    side * (js::max(side * axis, outer_rail(c, d, side)) + offset)
+}
+/// The point of a barrier of the tables that comes nearest to the track, to
+/// the right of the course: its posts, or the head that leans in.
+pub fn nearest_face(c: &Course, run: &Barrier, side: f64, d: f64) -> f64 {
+    let bend = SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.bend;
+    let lean = look_of(run.style).map_or(js::max(0., bend), |look| look.lean.map_or(0., |p| p.1));
+    wall_line(c, d, side, outer_axis(c, d, side), stand(c, run).offset) - side * (lean + 0.12)
 }
 pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Option<Place>) {
     let Barrier { a, z, style, .. } = *run;
-    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback, parapet } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
-    let (top, knee, foot, bend, pitch, post, setback) = (*top, *knee, *foot, *bend, *pitch, *post, *setback);
+    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, parapet, .. } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+    let (top, knee, foot, bend, pitch, post) = (*top, *knee, *foot, *bend, *pitch, *post);
     let c = &*b.course;
     let dir = c.dir;
     let origin = if dir > 0. { run.first } else { run.last } - dir * if side * dir * c.layout_sign((a + z) / 2.) > 0. { 67. } else { 0. };
     // The retaining wall carries the panes while cables follow the track.
     let cutting = style == "cutting";
-    let at = (run.first + run.last) / 2.;
-    let mounted = cutting || matches!(style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
+    let Stand { offset, mounted, faced } = stand(c, run);
     let sill = if style == "topMesh" { 2.24 } else { foot };
-    // Between Gwangun University and Sangbong the screens hide the low wall
-    // of the cutting, so they stand on its inner face.
-    let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;
-    let offset = if mounted { 2.83 } else if faced { 2.42 } else { setback };
     let x = |d: f64| match &place {
         Some(p) => (p.x)(d),
-        None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
+        None => wall_line(c, d, side, axis(d), offset),
     };
+    // A wall is open where the road of another line on the shared map passes through it.
+    if place.is_none() && c.line.shared {
+        let parts = beside_neighbours(c, a, z, x);
+        if parts.iter().map(|(u, v)| v - u).sum::<f64>() < z - a - 0.01 {
+            for (a, z) in parts {
+                barrier(b, &Barrier { a, z, ..*run }, side, axis, None);
+            }
+            return;
+        }
+    }
     let lift = |d: f64| match &place {
         Some(p) => (p.lift)(d),
         None if mounted => js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill),
         None => 0.,
     };
+    let free = || Reach { first: run.first, last: run.last, step: place.as_ref().map_or_else(|| free_ends(c, run, side), |p| p.free) };
+    // Barriers surveyed bay by bay. Their heights are read above the rail.
+    if let Some(look) = look_of(style) {
+        if let Some(Place { deep, free, .. }) = &place {
+            let color = 0xd6d6d1;
+            let footing = [P3(-0.15, -*deep, 0.9), P(-0.15, look.foot), P(0.15, look.foot), P3(0.15, -*deep, 0.9)];
+            b.sweep_with(Mat::CEMENT, a, z, &footing, color, 2.6, 2., Sweep { shift: Some(&x), ..Sweep::default() });
+            // A wing wall slopes down from a free end.
+            for (end, way, here) in [(run.first, -1., free[0] && a <= run.first), (run.last, 1., free[1] && z >= run.last)] {
+                let far = end + way * (deep + look.foot) * 1.3;
+                if !here || far < 0. || far > c.length {
+                    continue;
+                }
+                // The top runs straight on from the end.
+                let slope = (x(end) - x(end - way * 2.)) / 2.;
+                let at = |d: f64, o: f64, y: f64| b.coord(d, x(end) + slope * js::abs(d - end) + o, y);
+                for o in [-0.15, 0.15] {
+                    b.quad(Mat::CEMENT, at(end, o, -*deep), at(far, o, -*deep), at(far, o, -*deep), at(end, o, look.foot), color, 2.6);
+                    b.quad(Mat::CEMENT, at(end, o, look.foot), at(far, o, -*deep), at(far, o, -*deep), at(end, o, -*deep), color, 2.6);
+                }
+                b.quad(Mat::CEMENT, at(end, -0.15, look.foot), at(end, 0.15, look.foot), at(far, 0.15, -*deep), at(far, -0.15, -*deep), color, 2.6);
+                b.quad(Mat::CEMENT, at(far, -0.15, -*deep), at(far, 0.15, -*deep), at(end, 0.15, look.foot), at(end, -0.15, look.foot), color, 2.6);
+            }
+        }
+        return acoustic_wall(b, look, free(), [a, z], side, &x, &|_| 0.);
+    }
     let height = |d: f64, _: f64, y: f64| y + lift(d);
     if cutting {
         for y in [0.55, 0.67, 0.79] {
             let cable = [P(-side * 0.23, y - 0.035), P(-side * 0.30, y - 0.03), P(-side * 0.30, y + 0.03), P(-side * 0.23, y + 0.035)];
             b.sweep_with(Mat::STEEL, a, z, &cable, 0x46433f, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
         }
-    } else if let Some(Place { deep, .. }) = place {
-        let footing = [P3(-0.17, -deep, 0.28), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -deep, 0.28)];
+    } else if let Some(Place { deep, .. }) = &place {
+        let footing = [P3(-0.17, -*deep, 0.28), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -*deep, 0.28)];
         let line = Sweep { shift: Some(&x), uv_origin: origin, height: Some(&height), ..Sweep::default() };
         b.sweep_with(Mat::CEMENT, a, z, &footing, 0xa49c8f, 2.6, 2., line);
     } else if let Some(color) = *parapet {
@@ -440,12 +573,21 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             2.,
             Sweep { shift: Some(&x), ..Sweep::default() },
         );
+        // Close its hollow where the wall stops.
+        for (end, at) in [(run.first, a <= run.first), (run.last, z >= run.last)] {
+            if at {
+                b.box_(Mat::CEMENT, end, x(end), (base + foot) / 2., 0.35, foot - base, 0.05, tone);
+            }
+        }
         // Carry the plinth back to the viaduct slab, outside the OCS feet. A wall
         // that stands well away from the ballast has soil before it.
         if offset < 5. {
             let slab = [P(-side * (offset - 2.6), -0.51), P(-side * 0.17, -0.51)];
             b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
         }
+    }
+    if let Some(look) = sheets_of(style) {
+        return acoustic_wall(b, look, free(), [a, z], side, &x, &lift);
     }
     // Align panel joints to the wall, not the 60 m streaming boundaries.
     let joints = |pitch: f64, draw: &dyn Fn(f64)| {
@@ -631,7 +773,7 @@ pub fn trim_grass(model: &mut Model) {
 /// The same clump at a point of the map.
 pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, turn: f64) {
     if !b.kit.has(BLADE) {
-        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
+        b.kit.set("blade", super::season::grass(Material { vertex_colors: true, roughness: 1., ..Material::standard() }));
     }
     let width = 0.25 + height * 1.5;
     let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), turn);
@@ -640,11 +782,16 @@ pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, tur
 }
 pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
     if !b.kit.has(BLADE) {
-        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
+        b.kit.set("blade", super::season::grass(Material { vertex_colors: true, roughness: 1., ..Material::standard() }));
     }
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
-    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.);
+    let turn = rng.next() * 6.;
+    // Nothing grows where the roads of other lines on the shared map converge.
+    if b.course.line.shared && (on_neighbour(&b.course, d, x, y) || gyeongwon_extra(&b.course, d).iter().any(|r| js::abs(r - x) < 1.88)) {
+        return;
+    }
+    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, turn, 0., 0.);
 }
 
 /// Stretches of [a, z] without a surveyed wall, where the plain parapet stands.

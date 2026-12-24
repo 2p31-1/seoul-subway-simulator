@@ -274,6 +274,7 @@ impl Trip {
             eye: &world.view.eye,
             lighting: &world.lighting,
             weather: &world.weather,
+            glass: world.drops(),
             seconds: self.game.sim.elapsed,
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),
@@ -583,6 +584,12 @@ impl SceneSink for Tally<'_> {
     }
     fn write_morph_weights(&mut self, id: ModelId, draw: usize, weights: &[f32]) {
         self.0.write_morph_weights(id, draw, weights);
+    }
+    fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
+        self.time(3, |r| r.write_poses(id, draw, poses));
+    }
+    fn set_parts(&mut self, id: ModelId, draw: usize, seen: &[Part], thrown: &[Part]) {
+        self.0.set_parts(id, draw, seen, thrown);
     }
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]) {
         self.1.bytes[1] += pixels.len();

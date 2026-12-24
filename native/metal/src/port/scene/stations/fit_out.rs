@@ -7,6 +7,7 @@ use super::globe_lamp::globe;
 use super::incheon1_guide::{incheon1_exit, incheon1_guide, seoul};
 use super::incheon2::{band, seat, stone};
 use super::incheon2_underground::{Access, Along, Flank, Lateral, access, hall_sill, hang, hang_deep, hood, lid, span, tubes};
+use super::incheon_platforms::incheon_platform;
 use super::mosaic_tile::{MOSAIC_PITCH, mosaic};
 use super::seohae_guide::{Way, seohae_exit, seohae_guide};
 use super::seohae_maps::wall_maps;
@@ -361,6 +362,10 @@ pub fn fit_out(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f6
         side.pavement();
         if let Some(post) = &plan.posts {
             side.posts(post, 3.95);
+        }
+
+        if route == "Ka" {
+            incheon_platform(&side, id);
         }
 
         let Style { plaque, signs: boards, .. } = style;
@@ -1250,7 +1255,7 @@ impl Side<'_> {
                     b.sweep(key, lo, hi, &[P(x(u), f + 0.004), P(x(u + 0.6), f + 0.004)], shade(dark, 4.), 0.6, 3.2);
                 }
                 let (lo, hi) = self.line.run(-bank + 15., bank - 15.);
-                b.sweep(Mat::RIBS, lo, hi, &[P(x(2.45), f + 0.009), P(x(2.75), f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, lo, hi, &[P(x(2.45), f + 0.009), P(x(2.75), f + 0.009)], 0xf6ecdc, 0.3, 3.2);
             }
         }
         // A ribbed line passes the stairs on the side of the doors (Choji: Commons,
@@ -1258,7 +1263,7 @@ impl Side<'_> {
         if let Some(lane) = plan.lane {
             for k in [-1., 1.] {
                 let (lo, hi) = self.line.run(k * (bank - 13.7), k * (bank + 14.4));
-                b.sweep(Mat::RIBS, lo, hi, &[P(x(lane - 0.15), f + 0.009), P(x(lane + 0.15), f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, lo, hi, &[P(x(lane - 0.15), f + 0.009), P(x(lane + 0.15), f + 0.009)], 0xf6ecdc, 0.3, 3.2);
             }
         }
         // Tactile lines before the first treads.

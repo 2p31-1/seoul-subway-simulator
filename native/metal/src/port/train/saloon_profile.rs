@@ -2,7 +2,7 @@
 //! same fleet code as K2, so match both cab ends of the train when choosing a
 //! furnishing scheme. The web's comments list the sources of each entry.
 use super::fleet::TrainSpec;
-use super::korail_seats::{Bench, korail_bench};
+use super::metropolitan_seats::{Bench, korail_bench};
 use crate::js;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,28 +51,31 @@ const ROTEM: Saloon = Saloon {
 };
 const STEEL: Saloon = Saloon {
     count: 7., pitch: 0.45, trim: Trim::Stainless, seat: hex(0xc2beb8), priority: hex(0xc2beb8), strap: hex(0xe5e3d9),
-    aisle: hex(0x8698a2), border: hex(0x68767d), stripe: hex(0x708444), width: 0.805,
+    aisle: hex(0x8b9c9f), border: hex(0x82939a), stripe: hex(0x708444), width: 0.805,
 };
 const NEW_METRO: Saloon = Saloon {
     count: 6., pitch: 0.48, trim: Trim::Moulded, seat: hex(0x203a68), priority: hex(0xf6a02d), strap: hex(0x999d99),
-    aisle: hex(0xc4c4bf), border: hex(0x878c91), stripe: hex(0x368451), width: 0.562,
+    aisle: hex(0xc4c4bf), border: hex(0x72787b), stripe: hex(0x368451), width: 0.562,
 };
 
+/// Cloth comes out darker and stronger on the screen than it is written here.
+/// The seats of Kf, Kg, Kh and Ki are lighter than in the photographs by as
+/// much, so that the picture has the colour of the photograph.
 fn plans(code: &str) -> Option<Saloon> {
     Some(match code {
         "K2" => ROTEM,
-        "K3" => Saloon { seat: hex(0xf3dee1), aisle: hex(0xc1c6c8), border: hex(0x909798), stripe: hex(0xea762f), ..NEW_METRO },
+        "K3" => Saloon { seat: hex(0xeceeec), aisle: hex(0xbfc1bd), border: hex(0xbfc1bd), stripe: hex(0xc96a35), ..NEW_METRO },
         "K4" => Saloon { seat: hex(0x92b2eb), aisle: hex(0x83b9f3), border: hex(0x9ba0a2), stripe: hex(0x328ccd), ..NEW_METRO },
         "K6" => Saloon { strap: hex(0xd4d4ce), stripe: hex(0xa5714c), ..STEEL },
         "K7" => STEEL,
         "K8" => Saloon { stripe: hex(0xba4560), ..STEEL },
         "K9" => Saloon {
             count: 7., pitch: 0.45, trim: Trim::Nine, seat: hex(0xa1a1a0), priority: hex(0x948781), strap: hex(0xeebe12),
-            aisle: hex(0x80817e), border: hex(0x757673), stripe: hex(0xa99865), width: 0.548,
+            aisle: hex(0x72726f), border: hex(0x6c6c6a), stripe: hex(0x7a6a50), width: 0.548,
         },
         "Ka" => Saloon {
-            count: 6., trim: Trim::Incheon, seat: hex(0x203974), priority: hex(0x344177), strap: hex(0xd7d8cd),
-            aisle: hex(0x77a9c6), border: hex(0xb8bcbc), stripe: hex(0x5094a9), width: 0.718, ..REGIONAL
+            count: 6., trim: Trim::Incheon, seat: hex(0x2b3463), priority: hex(0x344177), strap: hex(0xd7d8cd),
+            aisle: hex(0x6b95a6), border: hex(0x658e9f), stripe: hex(0x5094a9), width: 0.718, ..REGIONAL
         },
         "Kb" => Saloon {
             count: 6., trim: Trim::Ic2, seat: hex(0x1695b0), priority: hex(0x94bc3c), strap: hex(0x1e88aa),
@@ -80,28 +83,29 @@ fn plans(code: &str) -> Option<Saloon> {
         },
         "Kc" => REGIONAL,
         "Kd" => Saloon {
-            seat: hex(0x284988), strap: hex(0x8a3538), aisle: hex(0xa9aeae), border: hex(0x8b929b), stripe: hex(0xd5ac22),
+            seat: hex(0x284988), strap: hex(0x552826), aisle: hex(0xa9aeae), border: hex(0x889297), stripe: hex(0xc9cbc9),
             ..RAIL_BLUE
         },
+        // Set 361008. https://commons.wikimedia.org/wiki/File:Korail_361608_inside.JPG
         "Kf" => Saloon {
-            seat: hex(0x357955), strap: hex(0x1b5b87), aisle: hex(0xa4aba6), border: hex(0x737978), stripe: hex(0x849b8f),
+            seat: hex(0x769a5f), strap: hex(0x1b5b87), aisle: hex(0xa4aba6), border: hex(0x737978), stripe: hex(0x849b8f),
             ..REGIONAL
         },
         "Kg" => Saloon {
-            trim: Trim::Dx, seat: hex(0x365d9b), priority: hex(0xc37a41), strap: hex(0xdadbd6),
-            aisle: hex(0x32679f), border: hex(0x316198), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
+            trim: Trim::Dx, seat: hex(0x6f77c8), priority: hex(0xc07a4a), strap: hex(0xdadbd6),
+            aisle: hex(0x506f9a), border: hex(0x446597), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
         },
         "Kh" => Saloon {
-            seat: hex(0xa46862), priority: hex(0xb29c72), strap: hex(0xd1d1cf),
+            seat: hex(0xbd8981), priority: hex(0xc6b491), strap: hex(0xd1d1cf),
             aisle: hex(0xc0b6a8), border: hex(0x5d5b63), stripe: hex(0x9ba09d), ..REGIONAL
         },
         "Ki" => Saloon {
-            count: 6., pitch: 0.48, trim: Trim::Seohae, seat: hex(0x65a88a), priority: hex(0x569977), strap: hex(0xb4d849),
+            count: 6., pitch: 0.48, trim: Trim::Seohae, seat: hex(0x85bea2), priority: hex(0x78b195), strap: hex(0xb4d849),
             aisle: hex(0xcccac8), border: hex(0x8c8f94), stripe: hex(0x469b7b), width: 0.551, ..REGIONAL
         },
         "Ko" => Saloon {
-            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x1a5166),
-            aisle: hex(0x989599), border: hex(0x454346), stripe: hex(0xb42c78), width: 0.851,
+            count: 7., pitch: 3.784 / 7., trim: Trim::Gtx, seat: hex(0x6faacb), priority: hex(0x8cb3c4), strap: hex(0x3a6d84),
+            aisle: hex(0x757071), border: hex(0x757071), stripe: hex(0xb42c78), width: 0.851,
         },
         _ => return None,
     })
@@ -240,11 +244,11 @@ pub struct LightRail {
 pub fn light_rail_profile(code: &str) -> Option<LightRail> {
     let car = |count, pitch, seat, strap, deck| Some(LightRail { count, pitch, seat: hex(seat), strap: hex(strap), deck: hex(deck) });
     match code {
-        "Kj" => car(3., 0.456, 0x274977, 0xcdd0c3, 0x737979),
-        "Kk" => car(15., 0.45, 0xbfc1bd, 0xdcdfd9, 0x787d7d),
-        "Kl" => car(8., 0.45, 0x7192af, 0xcad945, 0x575963),
-        "Km" => car(8., 0.448, 0x825e4b, 0xe0dfd3, 0xbeb9ac),
-        "Kn" => car(8., 0.45, 0x4874aa, 0xf3efeb, 0x809395),
+        "Kj" => car(3., 0.456, 0x274977, 0xcdd0c3, 0x99968d),
+        "Kk" => car(15., 0.45, 0xbfc1bd, 0xdcdfd9, 0x8f918f),
+        "Kl" => car(9., 0.45, 0x7192af, 0xcad945, 0x55595d),
+        "Km" => car(8., 0.448, 0x745f53, 0xe0dfd3, 0xbeb9ac),
+        "Kn" => car(8., 0.45, 0x5a7fbe, 0xf3efeb, 0xa0b0b4),
         "Kp" => car(8., 0.45, 0x203052, 0x283c64, 0xa7aaa9),
         _ => None,
     }

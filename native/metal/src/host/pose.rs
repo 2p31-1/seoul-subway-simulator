@@ -50,6 +50,13 @@ pub struct Pose {
     time: String,
     date: Option<String>,
     weather: String,
+    /// How hard it rains or snows, 0 to 100.
+    fall: f64,
+    /// Trains ahead and behind on the same road, for a trip of the timetable.
+    trains: bool,
+    /// An intercity train stands this many metres before the train, where it
+    /// shares the road. Needs `trains`.
+    intercity: Option<f64>,
     /// km/h
     speed: f64,
     notch: i32,
@@ -89,6 +96,7 @@ pub struct Change {
     passengers: Option<bool>,
     time: Option<String>,
     weather: Option<String>,
+    fall: Option<f64>,
 }
 /// Settings other than those of the game, under their names there.
 #[derive(Clone, Debug, Deserialize)]
@@ -99,10 +107,11 @@ struct Choices {
     roads: bool,
     cars: bool,
     passengers: bool,
+    wipers: bool,
 }
 impl Default for Choices {
     fn default() -> Self {
-        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true }
+        Self { quality: "high".into(), terrain: true, roads: true, cars: true, passengers: true, wipers: true }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -128,6 +137,9 @@ impl Default for Pose {
             time: "12:00".into(),
             date: None,
             weather: "clear".into(),
+            fall: seoul_port::drive::fall::USUAL,
+            trains: false,
+            intercity: None,
             speed: 0.,
             notch: 0,
             doors: false,
@@ -148,6 +160,9 @@ impl Pose {
     pub fn read(file: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))
+    }
+    pub fn fall(&self) -> f64 {
+        self.fall
     }
     pub fn camera(&self) -> Result<Mode, String> {
         Ok(match self.view.as_str() {
@@ -253,8 +268,10 @@ impl Posed {
             roads: pose.prefs.roads,
             cars: pose.prefs.cars,
             passengers: pose.prefs.passengers,
+            wipers: pose.prefs.wipers,
             time: pose.time.clone(),
             weather: weather(&pose.weather)?,
+            fall: pose.fall,
             shake: false,
             ..Preferences::default()
         };
@@ -311,6 +328,7 @@ impl Posed {
         if let Some(to) = &to.weather {
             p.weather = weather(to)?;
         }
+        p.fall = to.fall.unwrap_or(p.fall);
         if let Some(to) = &to.time {
             p.time.clone_from(to);
             let booked = self.sim.plan.service.as_ref().map(|s| s.start);
@@ -342,6 +360,7 @@ impl Posed {
             eye: &world.view.eye,
             lighting: &world.lighting,
             weather: &world.weather,
+            glass: world.drops(),
             seconds: self.sim.elapsed,
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),
@@ -386,6 +405,19 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         changeover.update(position, true);
     }
     s.update_brakes(0.);
+    // Those of the way here belong to another place.
+    s.signals = None;
+    s.set_signals(p.trains);
+    if let Some(ahead) = p.intercity {
+        let rear = s.position + s.course.half_train + ahead;
+        if !s.signals.as_mut().is_some_and(|signals| signals.park_guest(rear, 1e5)) {
+            return Err(format!("간선열차를 세울 수 없는 자리 {ahead}"));
+        }
+    }
+    let time = s.service_time();
+    if let Some(signals) = &mut s.signals {
+        signals.look(&s.course, time, s.position, s.speed);
+    }
     world.switch_to(sim, mode, sink);
     let stand = match (p.orbit, p.world, p.spot) {
         _ if mode == Mode::Drone => p.orbit.map(|o| Stand::Orbit { radius: o.radius, height: o.height }),

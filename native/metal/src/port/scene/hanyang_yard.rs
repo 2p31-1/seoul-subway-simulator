@@ -83,12 +83,21 @@ pub fn hanyang_overlay(c: &Course, row: [f64; 4], level: &dyn Fn(f64, f64) -> f6
     if js::abs(q) > 24. {
         return Overlay::Keep;
     }
+    if !c.line.shared {
+        return own_overlay(c, row, level, t, q);
+    }
+    // The two lines draw each other's roads from their reference courses
+    // (seoul/map/south.rs BESIDE), so none of the mapped copies is left here.
+    Overlay::Remove
+}
+/// The same for a line that is not on the shared map.
+fn own_overlay(c: &Course, [x, z, u, v]: [f64; 4], level: &dyn Fn(f64, f64) -> f64, t: f64, q: f64) -> Overlay {
     if c.line.code == "Kd" {
         return Overlay::Remove;
     }
-    // Keep the distinct Suin approaches visible from Line 4. Ease them
-    // onto the station's outer roads before the loop switches. The local
-    // frame differs by direction, so interpolate plan and height separately.
+    // Ease the Suin approaches onto the station's outer roads before the loop
+    // switches. The local frame differs by direction, so interpolate plan and
+    // height separately.
     let toe = if q < -3. {
         LEFT[0]
     } else if q > 13. {

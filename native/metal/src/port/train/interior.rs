@@ -4,9 +4,13 @@ use crate::js;
 use crate::train::airport_interior::airport_interior;
 use crate::train::automated::open_end;
 use crate::train::cushion_data::{BACK as BACK_CUSHION, PAN as PAN_CUSHION};
+use crate::train::express_interior::express_interior;
 use crate::train::fleet::TrainSpec;
+use crate::train::gangway::{glazed_end, open_gangway, walk_through};
 use crate::train::geometry::*;
-use crate::train::light_rail_interior::light_rail_bench;
+use crate::train::light_ceiling::{light_ceiling, rail_spans, strap_clearance};
+use crate::train::light_rail_interior::{light_rail_bench, wheel_seats};
+use crate::train::partition::{cab_wall, ceiling_start, driverless, open_front};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{Trim, light_rail_profile, saloon_profile};
 use crate::train::seoul_saloon::seoul_saloon;
@@ -224,7 +228,7 @@ fn bench(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, s: f64, a: f64, b: f64) {
             [s * rack, floor + 1.738, z],
         ];
         m.tube(RAIL, INOX, &p, 0.015, 8., false);
-        m.rod(RAIL, rgb(0xbabfc2), [s * rack, floor + 1.735, z - 0.021], [s * rack, floor + 1.735, z + 0.021], 0.025, 8., 0.025, true);
+        m.sleeve(RAIL, rgb(0xbabfc2), [s * rack, floor + 1.745, z], 0.021, 0.018, 0.025, 9.);
     }
     for z in [a, b] {
         m.rod(RAIL, INOX, [x(0.119), floor + 1.755, z], [s * rack, floor + 1.755, z], 0.013, 7., 0.013, true);
@@ -288,14 +292,54 @@ fn bench(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, s: f64, a: f64, b: f64) {
     m.rod(RAIL, INOX, [bottom, yc - v, a], [bottom, yc - v, b], 0.006, 6., 0.006, true);
 }
 
+/// The rails overhead: how far from the middle, how high, and from where to where.
+fn grab_rails(f: &TrainSpec, g: &CarSpace) -> (f64, f64, [f64; 2]) {
+    let lead = if open_end(&*f.code) { g.front + 1.686 } else { ceiling_start(f, g) + (if f.code == "K5" { 0.214 } else { 0.099 }) };
+    let end = g.back
+        - (if f.code == "Kk" {
+            1.686
+        } else if f.code == "K5" {
+            0.219
+        } else {
+            0.09
+        });
+    (js::min(0.571, g.half * 0.455) - 0.054, f.floor + (if f.code == "E" { 1.842 } else { 1.89 }), [lead, end])
+}
+/// Which straps hang from each of them, by number and place along the car.
+fn hung(f: &TrainSpec, [lead, end]: [f64; 2]) -> Vec<[f64; 2]> {
+    if f.code == "Kk" {
+        return vec![];
+    }
+    let compact = light_rail_profile(&*f.code).is_some();
+    let side_lcd = f.code == "K5" || f.code == "K6" || compact;
+    let clear = if compact { strap_clearance(f) } else { 0.25 };
+    let count = js::round((end - lead) / 0.346);
+    let along = js::range(0., count).map(|j| [j, mix(lead, end, (j + 0.5) / count)]);
+    along.filter(|[_, z]| !side_lcd || !f.doors.iter().any(|door| js::abs(door - z) < clear)).collect()
+}
+/// The foot of the stem of a strap: each hangs a little differently.
+fn foot(x: f64, rail_y: f64, z: f64, id: f64) -> [f64; 3] {
+    let stem = rail_y - 0.162 - 0.006 * js::sin(id * 2.07) - (if id < 4. { 0.012 } else { 0. });
+    [x - 0.01 * js::sin(z * 14.), stem, z + 0.005 * js::cos(z * 3.9)]
+}
+/// The straps of the Marunouchi and Gimpo cars end in a ring.
+fn round_loop(f: &TrainSpec) -> bool {
+    f.code == "M" || f.code == "Km"
+}
+/// The middle of the bar at the foot of every loop.
+pub fn plain_straps(f: &TrainSpec, g: &CarSpace) -> Vec<[f64; 3]> {
+    let (rail_x, rail_y, ends) = grab_rails(f, g);
+    let deep = if round_loop(f) { 0.129 } else { 0.115 };
+    let all = SIDES.iter().flat_map(|s| hung(f, ends).into_iter().map(move |[j, z]| foot(s * rail_x, rail_y, z, j)));
+    all.map(|[x, y, z]| [x, y - deep, z]).collect()
+}
+
 fn handle(m: &CoachMesh, f: &TrainSpec, x: f64, rail_y: f64, z: f64, id: f64) {
     let side = js::sign(x);
     let theta = 0.32 * side + 0.11 * js::cos(z * 5.21) + 0.085 * js::sin(id * 4.15);
-    let cx = x - 0.01 * js::sin(z * 14.);
-    let cz = z + 0.005 * js::cos(z * 3.9);
-    let stem = rail_y - 0.162 - 0.006 * js::sin(id * 2.07) - (if id < 4. { 0.012 } else { 0. });
+    let [cx, stem, cz] = foot(x, rail_y, z, id);
     let point = |a: f64, b: f64| [cx + a * js::cos(theta), stem + b, cz + a * js::sin(theta)];
-    let shape = if f.code == "M" {
+    let shape = if round_loop(f) {
         js::range(0., 16.).map(|i| [0.063 * js::sin(TAU * i / 16.), -0.065 + 0.066 * js::cos(TAU * i / 16.)]).collect::<Vec<_>>()
     } else {
         vec![
@@ -317,30 +361,53 @@ fn handle(m: &CoachMesh, f: &TrainSpec, x: f64, rail_y: f64, z: f64, id: f64) {
     m.box_(STRAP, strap_color, [(cx + x) / 2., (rail_y + stem) / 2., z], [0.012, rail_y - stem, 0.026]);
     m.box_(LOOP, tint(grip, 0.83), [cx, stem + 0.004, cz], [0.033, 0.023, 0.036]);
     m.rod(LOOP, rgb(0x9a9c9a), [cx - 0.011, stem + 0.038, cz], [cx + 0.011, stem + 0.038, cz], 0.0045, 6., 0.0045, true);
-    m.rod(RAIL, INOX, [x, rail_y, z - 0.015], [x, rail_y, z + 0.015], 0.021, 6., 0.021, true);
+    m.sleeve(RAIL, INOX, [x, rail_y, z], 0.015, 0.016, 0.021, 9.);
+}
+
+/// The rails and straps of a light rail car, held to the ceiling by curved stems.
+fn light_rails(m: &CoachMesh, f: &TrainSpec, rail_x: f64, rail_y: f64, ends: UV, t: f64) {
+    let spans = rail_spans(f, ends);
+    for s in SIDES {
+        let x = s * rail_x;
+        for [a, b] in &spans {
+            m.rod(RAIL, INOX, [x, rail_y, *a], [x, rail_y, *b], 0.016, 9., 0.016, true);
+            let count = js::max(1., js::round((b - a) / 2.));
+            for j in js::range_to(0., count) {
+                let z = mix(a + 0.05, b - 0.05, j / count);
+                let stem: Vec<_> = js::range_to(0., 6.)
+                    .map(|i| {
+                        let angle = js::PI / 12. * i;
+                        [x + s * 0.09 * (1. - js::cos(angle)), rail_y + (t - rail_y) * js::sin(angle), z]
+                    })
+                    .collect();
+                m.tube(RAIL, INOX, &stem, 0.014, 8., false);
+                m.rod(RAIL, INOX, [x + s * 0.09, t - 0.02, z], [x + s * 0.09, t, z], 0.032, 10., 0.032, true);
+                m.sleeve(RAIL, INOX, [x, rail_y, z], 0.023, 0.016, 0.024, 9.);
+            }
+        }
+        for [j, z] in hung(f, ends) {
+            handle(m, f, x, rail_y, z, j);
+        }
+    }
 }
 
 fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let front = g.front;
     let back = g.back;
-    let cab_back = g.cab_back;
     let ceiling = g.ceiling;
-    let b = f.floor;
     let len = back - front;
     let mid = (back + front) / 2.;
-    let lead = if open_end(&*f.code) { front + 1.686 } else { cab_back + (if f.code == "K5" { 0.214 } else { 0.099 }) };
-    let end = back
-        - (if f.code == "Kk" {
-            1.686
-        } else if f.code == "K5" {
-            0.219
-        } else {
-            0.09
-        });
+    let (rail_x, rail_y, [lead, end]) = grab_rails(f, g);
     let strip_x = js::min(0.571, g.half * 0.455);
-    let compact = light_rail_profile(&*f.code);
     let t = ceiling - 0.032;
-    let side_lcd = f.code == "K5" || f.code == "K6" || !compact.is_none();
+    if light_rail_profile(&*f.code).is_some() {
+        light_ceiling(m, f, t, g.half, [lead, end], mid, len);
+        if m.detailed {
+            light_rails(m, f, rail_x, rail_y, [lead, end], t);
+        }
+        return;
+    }
+    let side_lcd = f.code == "K5" || f.code == "K6";
     let interval = js::round((end - lead) / 2.18);
     for s in SIDES {
         let x = s * strip_x;
@@ -369,18 +436,9 @@ fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         if !m.detailed {
             continue;
         }
-        let rail_x = s * (strip_x - 0.054);
-        let rail_y = b + (if f.code == "E" { 1.842 } else { 1.89 });
+        let rail_x = s * rail_x;
         m.rod(RAIL, INOX, [rail_x, rail_y, lead], [rail_x, rail_y, end], 0.016, 9., 0.016, true);
-        let straps = js::round((end - lead) / 0.346);
-        for j in js::range(0., straps) {
-            let z = mix(lead, end, (j + 0.5) / straps);
-            if f.code == "Kk" || f.code == "Kj" {
-                continue;
-            }
-            if side_lcd && f.doors.iter().copied().any(|door| js::abs(door - z) < (if compact.is_some() { 0.545 } else { 0.25 })) {
-                continue;
-            }
+        for [j, z] in hung(f, [lead, end]) {
             handle(m, f, rail_x, rail_y, z, j);
         }
         for j in js::range_to(0., interval) {
@@ -388,7 +446,7 @@ fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             let support = if f.code == "K5" && (j == 0. || j == interval) { 0.526 } else { 0.331 };
             m.tube(RAIL, INOX, &[[rail_x, rail_y, z], [s * (support + 0.063), rail_y + 0.062, z], [s * support, ceiling, z]], 0.014, 7., false);
             m.box_(RAIL, rgb(0xc1c6c8), [s * support, t - 0.009, z], [0.081, 0.044, 0.067]);
-            m.rod(RAIL, INOX, [rail_x, rail_y, z - 0.023], [rail_x, rail_y, z + 0.023], 0.024, 7., 0.024, true);
+            m.sleeve(RAIL, INOX, [rail_x, rail_y, z], 0.023, 0.016, 0.024, 9.);
         }
     }
     if !m.detailed {
@@ -453,56 +511,57 @@ fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
 }
 
-fn end_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, cab: bool, side: f64) {
+fn end_wall(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
+    if walk_through(&f.code) {
+        return open_gangway(m, f, g, z, side);
+    }
+    if f.code == "Kj" {
+        return glazed_end(m, f, g, z, side);
+    }
     let S = flat_at(z);
     let b = f.floor;
     let w = g.half - 0.112;
     let hi = g.ceiling;
-    let shade = if cab { rgb(0xe4e2d9) } else { rgb(0xe2e2df) };
+    let shade = rgb(0xe2e2df);
     let y = b + 1.317;
     let lo = y - 0.428;
     let up = y + 0.428;
     m.sheet(LINING, shade, &S, -w, b, w, lo, None);
     m.sheet(LINING, shade, &S, -w, up, w, hi, None);
     m.sheet(LINING, rgb(0xd6d7d0), &S, -w, b, w, b + 0.056, None);
-    let openings: &[UV] = if cab { &[[-w + 0.093, -0.398], [-0.244, 0.244], [0.398, w - 0.093]] } else { &[[-0.294, 0.294]] };
-    let mut last = -w;
-    for &[l, r] in openings {
-        m.sheet(LINING, shade, &S, last, lo, l, up, None);
-        let inner = flat_at(z + 0.012 * side);
-        m.ring_with(RAIL, rgb(0xbfc5c9), &S, (l + r) / 2., y, r - l, 0.856, 0.002, 0.019, &inner, 0.027, 3.);
-        m.ring_with(RUBBER, DARK, &inner, (l + r) / 2., y, r - l - 0.038, 0.818, 0.027, 0.018, &S, 0.018, 3.);
-        m.round(WINDOW, if cab { rgb(0x152a33) } else { rgb(0x314352) }, &S, (l + r) / 2., y, r - l - 0.073, 0.782, 0.018, 4.);
-        if cab {
-            m.box_(RAIL, rgb(0xaeb1ac), [(l + r) / 2., lo + 0.148, z + side * 0.032], [r - l + 0.018, 0.023, 0.027]);
-        }
-        last = r;
-    }
-    m.sheet(LINING, shade, &S, last, lo, w, up, None);
+    let [l, r] = [-0.294, 0.294];
+    m.sheet(LINING, shade, &S, -w, lo, l, up, None);
+    let inner = flat_at(z + 0.012 * side);
+    m.ring_with(RAIL, rgb(0xbfc5c9), &S, (l + r) / 2., y, r - l, 0.856, 0.002, 0.019, &inner, 0.027, 3.);
+    m.ring_with(RUBBER, DARK, &inner, (l + r) / 2., y, r - l - 0.038, 0.818, 0.027, 0.018, &S, 0.018, 3.);
+    m.round(WINDOW, rgb(0x314352), &S, (l + r) / 2., y, r - l - 0.073, 0.782, 0.018, 4.);
+    m.sheet(LINING, shade, &S, r, lo, w, up, None);
     m.ring(RAIL, rgb(0x959f9e), &flat_at(z + side * 0.006), 0., b + 0.97, 0.729, 1.934, 0.032, 0.018);
     m.box_(RAIL, INOX, [0.291, b + 0.873, z + side * 0.041], [0.033, 0.4, 0.034]);
     m.box_(RAIL, rgb(0x959c9f), [0., b + 0.113, z + side * 0.011], [0.678, 0.194, 0.016]);
     if m.detailed {
-        if cab {
-            m.sticker(STICKER, PLACARD.staff, &flat_at(z + side * 0.009), 0., b + 1.817, 0.32, 0.123);
+        m.sticker(MONITOR, SCREEN.car_label, &flat_at(z + side * 0.012), side * 0.661, b + 1.831, side * 0.214, 0.097);
+        for s in SIDES {
+            m.sticker(
+                STICKER,
+                PLACARD.ad[if s > 0. { 4 } else { 7 }],
+                &flat_at(z + side * 0.01),
+                s * 0.744,
+                b + 1.355,
+                side * 0.547,
+                0.272,
+            );
+            m.sticker(STICKER, PLACARD.label, &flat_at(z + side * 0.01), s * 0.744, b + 0.971, side * 0.365, 0.239);
         }
-        if f.code != "K5" {
-            m.sticker(MONITOR, SCREEN.car_label, &flat_at(z + side * 0.012), side * 0.661, b + 1.831, side * 0.214, 0.097);
-        }
-        if !cab {
-            for s in SIDES {
-                m.sticker(
-                    STICKER,
-                    PLACARD.ad[if s > 0. { 4 } else if f.code == "K5" { 2 } else { 7 }],
-                    &flat_at(z + side * 0.01),
-                    s * 0.744,
-                    b + 1.355,
-                    side * 0.547,
-                    0.272,
-                );
-                m.sticker(STICKER, PLACARD.label, &flat_at(z + side * 0.01), s * 0.744, b + 0.971, side * 0.365, 0.239);
-            }
-        }
+    }
+}
+
+/// What stands between the saloon and the windscreen.
+fn cab_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
+    if !driverless(&f.code) {
+        cab_wall(m, f, g);
+    } else if !open_end(&f.code) {
+        open_front(m, f, g);
     }
 }
 
@@ -518,6 +577,9 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let compact = light_rail_profile(&*f.code);
     let deck = compact.map(|v| v.deck).unwrap_or(f.deck);
     m.sheet(VINYL, deck, &floor, -w, front, w, back, None);
+    if f.code == "KeX" {
+        return express_interior(m, f, g, cab);
+    }
     let plan = saloon_profile(f);
     if m.distant {
         let moulded = plan.map(|v| v.trim) == Some(Trim::Bucket) || plan.map(|v| v.trim) == Some(Trim::Moulded);
@@ -541,8 +603,8 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
         if f.code != "Kk" {
             m.sheet(LINING, IVORY, &flat_at(back - 0.028), -w, b, w, g.ceiling, None);
         }
-        if !cab || !open_end(&*f.code) {
-            m.sheet(if cab { DESK } else { LINING }, if cab { rgb(0x383e45) } else { IVORY }, &flat_at(cab_back), -w, b, w, g.ceiling, None);
+        if !cab || !driverless(&f.code) {
+            m.sheet(LINING, IVORY, &flat_at(cab_back), -w, b, w, g.ceiling, None);
         }
         return;
     }
@@ -552,13 +614,20 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     if plan.is_some() {
         seoul_saloon(m, f, g, cab);
         if cab {
-            end_wall(m, f, g, cab_back, true, 1.);
+            cab_front(m, f, g);
         }
         return;
     }
     for s in SIDES {
-        m.sheet(VINYL, tint(deck, 0.76), &top_at(b + 0.002), s * 0.728, front, s * w, back, None);
-        m.sheet(RUBBER, tint(deck, 0.72), &top_at(b + 0.001), s * 0.51, front, s * 0.513, back, None);
+        // Of the light rail cars, only the floor on the Sillim line is darker along the seats.
+        if f.code == "Kn" {
+            m.sheet(VINYL, tint(deck, 0.6), &top_at(b + 0.002), s * 0.57, front, s * w, back, None);
+        } else {
+            if compact.is_none() {
+                m.sheet(VINYL, tint(deck, 0.76), &top_at(b + 0.002), s * 0.728, front, s * w, back, None);
+            }
+            m.sheet(RUBBER, tint(deck, 0.72), &top_at(b + 0.001), s * 0.51, front, s * 0.513, back, None);
+        }
         for z in f.doors.iter().copied() {
             let width = f.door_width + 0.077;
             if f.code == "K5" {
@@ -587,7 +656,10 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
         }
         let last = f.doors[f.doors.len() - 1] + f.door_width / 2. + 0.111;
         if compact.is_some() {
-            if f.code == "Kn" || f.code == "Kj" {
+            if f.code == "Kj" {
+                wheel_seats(m, f, g, s);
+            }
+            if f.code == "Kn" {
                 m.housing(
                     GEL,
                     compact.unwrap().seat,
@@ -614,9 +686,11 @@ pub fn passenger_space(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     }
     overhead(m, f, g);
     if f.code != "Kk" {
-        end_wall(m, f, g, back - 0.027, false, -1.);
+        end_wall(m, f, g, back - 0.027, -1.);
     }
-    if !cab || !open_end(&*f.code) {
-        end_wall(m, f, g, cab_back, cab, 1.);
+    if !cab {
+        end_wall(m, f, g, cab_back, 1.);
+    } else {
+        cab_front(m, f, g);
     }
 }

@@ -439,7 +439,7 @@
 | 가정중앙시장 | 1 | 단 1, 에스컬레이터 둘, 폭 6.0 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823466_Gajeong_Jungang_Market_Exit_1.jpg) |
 | 가정중앙시장 | 2 | 단 1 | [사진](https://commons.wikimedia.org/wiki/File:Q20823466_Gajeong_Jungang_Market_Exit_2.jpg) |
 | 석남 | 1 | 단 2 | [사진](https://commons.wikimedia.org/wiki/File:ITC-Seongnam_Stn-Exit_1.jpg) |
-| 석남 | 2 | 단 3 | [사진](https://commons.wikimedia.org/wiki/File:Q20823467_Seoknam_Station_Exit_2.jpg) |
+| 석남 | 8(옛 2) | 단 3 | [사진](https://commons.wikimedia.org/wiki/File:Q20823467_Seoknam_Station_Exit_2.jpg) |
 | 서부여성회관 | 1 | 단 3 | [사진](https://commons.wikimedia.org/wiki/File:Q20823468_Seobu_Woman%27s_Community_Center_Station_Exit_1.jpg) |
 | 인천가좌 | 1 | 단 2 | [사진](https://commons.wikimedia.org/wiki/File:Q20823470_Incheon_Gajwa_Station_Exit_1.jpg) |
 | 가재울 | 4 | 단 1 | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_4.jpg) |
