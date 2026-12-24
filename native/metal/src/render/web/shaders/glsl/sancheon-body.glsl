@@ -5,7 +5,8 @@
   vec3 paint=diffuseColor.rgb;
   vec3 BASE=mix(vec3(.735,.735,.715),vec3(.735,.695,.580),srt);
   vec3 ACCENT=mix(vec3(.100,.128,.470),vec3(.058,.011,.046),srt);
-  const vec3 ROOF=vec3(.040,.043,.050),INKED=vec3(.012,.013,.016);
+  vec3 ROOF=mix(vec3(.066,.068,.074),vec3(.042,.041,.046),srt);
+  const vec3 INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>39.5&&part<40.5){
     float d=place.z+11.35,y=place.y,x=abs(place.x);
@@ -95,7 +96,7 @@
     vec3 dark=mix(vec3(.010),vec3(.052),1.-slats(y,.052,.5));
     dark=mix(dark,vec3(.028),1.-smoothstep(.02,.05,abs(fract((d-8.20)/1.105+.5)-.5)*1.105));
     paint=mix(paint,dark,side*inside(vent));
-    if(d>8.05&&d<20.9&&y>3.29)paint=mix(paint,srt>.5?ACCENT:ROOF*1.8,1.-side*inside(vent));
+    if(d>8.05&&d<20.9&&y>3.29)paint=mix(paint,srt>.5?ACCENT:ROOF*1.2,1.-side*inside(vent));
     if(y>3.875&&d>5.7)paint=mix(vec3(.105,.108,.112),vec3(.150),fine)*mix(.7,1.,1.-seam(abs(fract((d-5.7)/2.1+.5)-.5)*2.1,.012));
     // 앞의 통풍: 산천은 점 구멍, SRT는 비스듬한 살
     if(d<2.2&&y>1.37&&y<1.86){
