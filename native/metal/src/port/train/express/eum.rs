@@ -1906,7 +1906,6 @@ const SCREEN_ART: Rect = cell(0., 640., 320., 192.);
 const TCMS_ART: Rect = cell(320., 640., 320., 240.);
 const SPEED_ART: Rect = cell(640., 640., 200., 280.);
 const RUN_ART: Rect = cell(0., 832., 320., 192.);
-const NAME: Rect = cell(0., 512., 512., 128.);
 const SET_NUMBER: Rect = cell(512., 512., 200., 100.);
 fn board(car: usize) -> Rect {
     cell((car % 2) as f64 * 512., (car / 2) as f64 * 128., 256., 124.)
@@ -1958,25 +1957,6 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
             }
         }
         if !lit {
-            // 열차 이름. 기울인 글자로 직접 쓴다.
-            c.save();
-            c.transform(1., 0., -0.2, 1., 118., 0.);
-            write("KTX", 118., 580., 104., 800, 0x1f3f97);
-            c.restore();
-            c.set_fill_style(hex(0xc9303c));
-            c.begin_path();
-            c.move_to(208., 624.);
-            c.quadratic_curve_to(236., 562., 322., 532.);
-            c.quadratic_curve_to(262., 566., 238., 624.);
-            c.close_path();
-            c.fill();
-            if dragon {
-                write("청룡", 408., 566., 70., 700, 0x1f3f97);
-                write("CHEONG-RYONG", 400., 622., 24., 700, 0x1f3f97);
-            } else {
-                write("이음", 384., 580., 70., 600, 0x1f3f97);
-                write("EUM", 474., 598., 32., 700, 0x1f3f97);
-            }
             write(if dragon { "601" } else { "505" }, 612., 562., 92., 700, 0x14171b);
         }
         // 객실 화면
@@ -2077,9 +2057,6 @@ fn markings(text: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
         label(unit(index), &body, car.door() - out * 1.55, 1.085, 0.25, 0.07);
         if car.cab {
             let nose = stock.side(s);
-            let gap = stock.crew - 0.62;
-            let (back, y) = if stock.dragon { (1.02, 1.90) } else { (0.66, 2.19) };
-            label(NAME, &nose, gap - back, y, 2.10, 0.525);
             if stock.dragon {
                 label(unit(index), &nose, stock.joints[1][0][0] + 0.42, 1.075, 0.25, 0.07);
             }
