@@ -1,0 +1,797 @@
+//! The trains ahead and behind on the same road, and the equipment that
+//! keeps trains apart. docs/driving-signals.md has the sources.
+//!
+//! Trains start where the timetable has them. From there each one drives by
+//! itself: it keeps to the signals, calls at its stations and leaves late when
+//! it must. The order of the trains is that of the timetable, station by
+//! station, so nobody waits for a train that waits for them.
+use crate::course::Course;
+use crate::js;
+use crate::lines::{Journey, clamp};
+use crate::scene::wayside_plan::{Control, WaysidePlan, WaysideSite, number};
+use crate::seoul::service::{Call, Service, counterpart};
+use std::sync::Arc;
+
+const TICK: f64 = 0.25;
+/// The row of the player's own train.
+pub const ME: usize = 0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Time {
+    arr: f64,
+    dep: f64,
+    stop: bool,
+}
+/// The run of one train over the stations of this course.
+#[derive(Clone, Debug)]
+struct Row {
+    /// Place in `Service::signal_trains`.
+    id: usize,
+    express: bool,
+    times: Vec<Option<Time>>,
+    first: usize,
+    last: usize,
+    calls: Vec<Call>,
+}
+#[derive(Clone, Copy, Debug)]
+struct Head {
+    d: f64,
+    /// Where its post stands. A train at the platform is always before it.
+    post: f64,
+    control: Control,
+}
+/// What does not change during a trip.
+#[derive(Debug)]
+struct Plan {
+    /// Where the stations are.
+    d: Vec<f64>,
+    half: f64,
+    rows: Vec<Row>,
+    /// The order of the trains on the way from each station to the next.
+    lists: Vec<Vec<usize>>,
+    /// A train may pass another one here.
+    passing: Vec<bool>,
+    /// Express trains have a pair of tracks of their own from here on.
+    quad: Vec<bool>,
+    heads: Vec<Head>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// Its run has not begun on this line.
+    Waiting,
+    Running,
+    Standing,
+    Done,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Other {
+    pub state: State,
+    pub at: f64,
+    pub v: f64,
+    /// Place at the tick before.
+    was: f64,
+    /// The station where it stands or calls next.
+    pub station: usize,
+    /// Time since it stopped and time when it leaves.
+    pub since: f64,
+    pub leave: f64,
+    /// Seconds it still stays longer at its next stop.
+    extra: f64,
+}
+
+/// How the equipment in the cab holds the train.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hold {
+    #[default]
+    None,
+    Service,
+    Emergency,
+}
+/// The signals of this train.
+#[derive(Clone, Debug)]
+pub struct Cab {
+    pub control: Control,
+    /// Allowed speed in km/h, infinite when free.
+    pub limit: f64,
+    /// Seconds since the warning began.
+    pub alarm: Option<f64>,
+    pub hold: Hold,
+    /// 15 km/h past a stop signal.
+    pub special: bool,
+    /// Stop signals passed and emergency stops of the equipment.
+    pub passed: u32,
+    pub stops: u32,
+    /// Metres from the front to where it must stop, and to the train ahead.
+    pub free: f64,
+    pub gap: f64,
+    head: Option<usize>,
+    /// Up to where the special running goes.
+    special_to: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Signals {
+    plan: Arc<Plan>,
+    others: Vec<Other>,
+    /// Service time up to which the trains have moved.
+    clock: f64,
+    pub cab: Cab,
+    /// A signal out of order, which stays at stop, and whether control lets
+    /// the train past it.
+    fault: Option<(usize, bool)>,
+}
+
+/// km/h. 코레일 운전취급규정 제44~47조, KIEE 67-1 (2018) table 1.
+const YY: f64 = 25.;
+const Y: f64 = 45.;
+const YG: f64 = 65.;
+/// Speeds of a coded track circuit. Estimates in round steps.
+const CODES: [f64; 8] = [25., 35., 45., 55., 65., 75., 90., 110.];
+const SPECIAL: f64 = 15.;
+/// Seconds in which the driver must brake (KIEE 67-1).
+const ANSWER: f64 = 3.;
+
+fn quad(c: &Course, i: usize) -> bool {
+    let code = |i: usize| {
+        let s = &*c.stations[i].stop.code;
+        match s.strip_prefix('P') {
+            Some(p) => (142. ..=177.).contains(&number(p)),
+            None => (135. ..=160.).contains(&number(s)),
+        }
+    };
+    c.line.code.starts_with("K1") && code(i) && code(i + 1)
+}
+
+/// The calls of a run by station. Stations it passes without a time get one.
+fn row(d: &[f64], id: usize, express: bool, calls: &[Call]) -> Option<Row> {
+    let mut times = vec![None; d.len()];
+    let mut placed: Vec<(usize, Time)> = vec![];
+    for (j, c) in calls.iter().enumerate() {
+        let Some(i) = d.iter().position(|d| (d - c.station).abs() < 1.) else { continue };
+        let time = Time { arr: js::or(c.arr, c.dep), dep: js::or(c.dep, c.arr), stop: j == 0 || js::truthy(c.arr) };
+        if placed.last().is_none_or(|p| i > p.0 && time.arr >= p.1.dep) {
+            placed.push((i, time));
+        }
+    }
+    let (first, last) = (placed.first()?.0, placed.last()?.0);
+    if first == last {
+        return None;
+    }
+    for w in placed.windows(2) {
+        let ((a, from), (b, to)) = (w[0], w[1]);
+        for i in a + 1..b {
+            let t = from.dep + (to.arr - from.dep) * (d[i] - d[a]) / (d[b] - d[a]);
+            times[i] = Some(Time { arr: t, dep: t, stop: false });
+        }
+    }
+    for (i, t) in placed {
+        times[i] = Some(t);
+    }
+    Some(Row { id, express, times, first, last, calls: calls.to_vec() })
+}
+
+impl Plan {
+    fn new(c: &Course, journey: &Journey, service: &Service, last: usize) -> Option<Self> {
+        let d: Vec<f64> = c.stations.iter().map(|s| s.d).collect();
+        let n = d.len();
+        let mine: Vec<Call> = {
+            let mut out: Vec<Call> = vec![];
+            for (i, s) in c.stations.iter().enumerate().take(last + 1) {
+                let call = service.times.get(&s.i);
+                let pass = service.pass_times.as_ref().and_then(|p| p.get(&s.i));
+                match (call, pass) {
+                    (Some(t), _) => out.push(Call::new(d[i], t.arr, t.dep)),
+                    (None, Some(t)) => out.push(Call::new(d[i], 0., *t)),
+                    _ => {}
+                }
+            }
+            out
+        };
+        let express = journey.train.as_ref().is_some_and(|t| t.type_ != "일반" && t.type_ != "경원 급행");
+        let mut rows = vec![row(&d, usize::MAX, express, &mine)?];
+        for (id, t) in service.signal_trains.iter().flatten().enumerate().filter(|t| !t.1.reverse) {
+            // A run around the circular line comes back to its beginning.
+            let mut part = vec![t.calls[0].clone()];
+            for call in &t.calls[1..] {
+                let before = part.last().unwrap();
+                if call.station <= before.station {
+                    let again = ((before.station - d[n - 1]).abs() < 1.).then(|| Call::new(d[0], 0., before.dep));
+                    rows.extend(row(&d, id, t.express, &part));
+                    part = again.into_iter().collect();
+                }
+                part.push(call.clone());
+            }
+            rows.extend(row(&d, id, t.express, &part));
+        }
+        if rows.len() == 1 {
+            return None;
+        }
+        let quad: Vec<bool> = (0..n - 1).map(|i| quad(c, i)).collect();
+        let passing: Vec<bool> = (0..n)
+            .map(|i| {
+                c.stations[i].siding.is_some()
+                    || i > 0 && quad[i - 1]
+                    || quad.get(i) == Some(&true)
+                    || service.times.get(&c.stations[i].i).is_some_and(|t| t.other.is_some())
+                    || rows.iter().any(|r| r.first == i && i > 0)
+            })
+            .collect();
+        let mut lists: Vec<Vec<usize>> = vec![];
+        for s in 0..n - 1 {
+            let dep = |r: usize| rows[r].times[s].map_or(f64::INFINITY, |t| t.dep);
+            let mut list: Vec<usize> = lists.last().into_iter().flatten().copied().filter(|&r| rows[r].last > s).collect();
+            if passing[s] {
+                list.extend((0..rows.len()).filter(|&r| rows[r].first == s));
+                list.sort_by(|&a, &b| dep(a).total_cmp(&dep(b)).then(a.cmp(&b)));
+            } else {
+                for r in (0..rows.len()).filter(|&r| rows[r].first == s) {
+                    let at = list.iter().position(|&o| dep(o) > dep(r)).unwrap_or(list.len());
+                    list.insert(at, r);
+                }
+            }
+            lists.push(list);
+        }
+        let mut heads: Vec<Head> = WaysidePlan::of(c)
+            .sites
+            .iter()
+            .filter_map(|s| match s {
+                WaysideSite::Signal(h) if !h.reverse => Some(Head { d: h.d, post: h.d, control: h.control }),
+                _ => None,
+            })
+            .collect();
+        for h in &mut heads {
+            let stop = d[d.partition_point(|s| *s <= h.d).saturating_sub(1)] + c.half_train + 30.;
+            if h.d > stop - c.half_train - 30. && h.d < stop {
+                h.d = stop;
+            }
+        }
+        heads.sort_by(|a, b| a.d.total_cmp(&b.d));
+        let mut plan = Self { d, half: c.half_train, rows, lists, passing, quad, heads };
+        // A train that is passed calls there, whatever its timetable says.
+        for r in 1..plan.rows.len() {
+            for s in plan.rows[r].first + 1..plan.rows[r].last {
+                if plan.passed(r, s) {
+                    plan.rows[r].times[s].as_mut().unwrap().stop = true;
+                }
+            }
+        }
+        Some(plan)
+    }
+    fn conflict(&self, a: usize, b: usize, section: usize) -> bool {
+        !self.quad[section] || self.rows[a].express == self.rows[b].express
+    }
+    /// The same where a train is. Where the pairs of tracks join, trains
+    /// still stand at platforms of their own.
+    fn meets(&self, a: usize, b: usize, at: f64) -> bool {
+        let s = self.section(at).min(self.quad.len() - 1);
+        self.conflict(a, b, s) && (s == 0 || at - self.d[s] > 2. * self.half || self.conflict(a, b, s - 1))
+    }
+    /// Trains before `r` on the way from station `s`, the nearest first.
+    fn before(&self, r: usize, s: usize) -> impl Iterator<Item = usize> + '_ {
+        let list = self.lists.get(s).map_or(&[][..], |l| l);
+        let at = list.iter().position(|&o| o == r).unwrap_or(0);
+        list[..at].iter().rev().copied().filter(move |&o| self.conflict(r, o, s))
+    }
+    /// Whether a train that came after `r` leaves station `s` before it.
+    fn passed(&self, r: usize, s: usize) -> bool {
+        if !self.passing[s] || s == 0 {
+            return false;
+        }
+        let was = &self.lists[s - 1];
+        let mine = was.iter().position(|&o| o == r);
+        self.before(r, s).any(|o| was.iter().position(|&x| x == o).is_some_and(|o| mine.is_none_or(|m| o > m)))
+    }
+    /// The last station behind a train.
+    fn section(&self, at: f64) -> usize {
+        self.d.partition_point(|d| *d <= at + 2.).saturating_sub(1)
+    }
+    /// The last signal at or before a place.
+    fn head(&self, front: f64) -> Option<usize> {
+        self.heads.partition_point(|h| h.d <= front).checked_sub(1)
+    }
+    /// Where a train must stop behind a tail at `rear`.
+    fn block(&self, rear: f64) -> f64 {
+        let Some(i) = self.head(rear) else { return rear - 100. };
+        match self.heads[i].control {
+            Control::Cbtc => rear - 60.,
+            // Two signals at stop behind a train.
+            Control::MetroAts | Control::Mixed => self.heads[i.saturating_sub(1)].d - 8.,
+            // The way a train may slide past the signal is an estimate.
+            _ => self.head(rear - 100.).map_or(rear - 100., |i| self.heads[i].d - 8.),
+        }
+    }
+}
+
+/// The same for the same train on every day, 0 to 1.
+fn chance(id: usize, station: usize, start: f64) -> f64 {
+    let mut x = (id as u64) << 32 ^ (station as u64) << 8 ^ start as u64 ^ 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..3 {
+        x = (x ^ x >> 31).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    }
+    (x >> 40) as f64 / f64::from(1 << 24)
+}
+
+impl Signals {
+    /// None without a timetable or without other trains.
+    pub fn new(c: &Course, journey: &Journey, last: usize, at: f64, time: f64) -> Option<Self> {
+        let service = journey.service.as_deref()?;
+        let plan = Plan::new(c, journey, service, last)?;
+        let station = plan.section(at);
+        let me = Other { state: State::Running, at, v: 0., was: at, station, since: time, leave: time, extra: 0. };
+        let mut others = vec![me];
+        for (r, row) in plan.rows.iter().enumerate().skip(1) {
+            let mut o = Other { state: State::Waiting, at: plan.d[row.first], station: row.first, ..me };
+            if let Some(t) = counterpart(&row.calls, time, false) {
+                let station = if t.dwell > 0. { plan.section(t.at) } else { (plan.section(t.at) + 1).min(row.last) };
+                o = Other {
+                    state: if t.dwell > 0. { State::Standing } else { State::Running },
+                    at: t.at,
+                    v: t.v,
+                    was: t.at,
+                    station,
+                    since: time - 20.,
+                    leave: time + t.dwell,
+                    extra: 0.,
+                };
+            } else if row.times[row.last].is_some_and(|t| time > t.arr) {
+                o.state = State::Done;
+            }
+            debug_assert!(r < plan.rows.len());
+            others.push(o);
+        }
+        let control = plan.heads.first().map_or(Control::Ato, |h| h.control);
+        let cab = Cab {
+            control,
+            limit: f64::INFINITY,
+            alarm: None,
+            hold: Hold::None,
+            special: false,
+            passed: 0,
+            stops: 0,
+            free: f64::INFINITY,
+            gap: f64::INFINITY,
+            head: None,
+            special_to: 0.,
+        };
+        let mut out = Self { plan: Arc::new(plan), others, clock: (time / TICK).floor() * TICK, cab, fault: None };
+        out.part();
+        out.cab.head = out.plan.head(at + out.plan.half);
+        Some(out)
+    }
+    /// The timetable knows nothing of a late player. Move back the trains
+    /// that would stand where they must not be.
+    fn part(&mut self) {
+        for _ in 0..self.others.len() {
+            let mut moved = false;
+            for r in 1..self.others.len() {
+                let t = self.others[r];
+                if !matches!(t.state, State::Running | State::Standing) || self.aside(r) {
+                    continue;
+                }
+                let front = t.at + self.plan.half;
+                let end = self.free_to(r) - 1.;
+                let short = front - end;
+                // A hold at the station where it stands is no overlap.
+                if short > 0. {
+                    let at = t.at - short.max(5.);
+                    if at < self.plan.d[self.plan.rows[r].first] {
+                        self.others[r].state = State::Waiting;
+                        self.others[r].station = self.plan.rows[r].first;
+                    } else {
+                        let station = (self.plan.section(at) + 1).min(self.plan.rows[r].last);
+                        self.others[r] = Other { state: State::Running, at, was: at, v: 0., station, ..t };
+                    }
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+    }
+    /// On the side road of a station, out of the way of those that pass.
+    fn aside(&self, r: usize) -> bool {
+        let (t, plan) = (&self.others[r], &*self.plan);
+        let first = plan.rows[r].first;
+        // A train that begins here comes out of a siding.
+        if r != ME && first > 0 && t.at <= plan.d[first] + 2. * plan.half {
+            return true;
+        }
+        self.near(t.at).is_some_and(|s| t.v < 0.3 && (t.state == State::Standing || r == ME) && plan.passed(r, s))
+    }
+    /// Whether a train that ran past its hold stands where the siding joins.
+    fn shut(&self, r: usize) -> bool {
+        let (plan, t) = (&*self.plan, &self.others[r]);
+        let first = plan.rows[r].first;
+        first > 0
+            && t.station == first
+            && self.others.iter().enumerate().any(|(o, x)| {
+                let past = x.at - plan.d[first];
+                o != r && matches!(x.state, State::Running | State::Standing) && past > 2. && past < 4. * plan.half + 30. && plan.meets(r, o, x.at)
+            })
+    }
+    fn near(&self, at: f64) -> Option<usize> {
+        let s = self.plan.section(at + 38.);
+        ((self.plan.d[s] - at).abs() < 40.).then_some(s)
+    }
+    /// Up to where the front of a train may go.
+    fn free_to(&self, r: usize) -> f64 {
+        let (plan, t) = (&*self.plan, &self.others[r]);
+        let k = plan.section(t.at);
+        let mut end = f64::INFINITY;
+        for s in k..plan.lists.len().min(plan.rows[r].last) {
+            // 25 m past the stop stands the starting signal.
+            let here = plan.d[s] + plan.half + 25.;
+            if s > k && here > (t.at + plan.half + 1500.).min(end) {
+                break;
+            }
+            for o in plan.before(r, s) {
+                let other = &self.others[o];
+                let hold = match other.state {
+                    State::Done => continue,
+                    State::Waiting => s == plan.rows[o].first,
+                    _ if self.aside(o) => other.at <= plan.d[s] + 2. * plan.half + 2. && other.at >= plan.d[s] - 40.,
+                    _ if other.at > t.at => {
+                        end = end.min(plan.block(other.at - plan.half));
+                        break;
+                    }
+                    // Behind, but to pass this train here.
+                    _ => plan.passed(r, s),
+                };
+                if hold && t.at <= plan.d[s] + 2. {
+                    end = end.min(here);
+                }
+            }
+        }
+        if let Some((i, false)) = self.fault.filter(|_| r == ME) {
+            end = end.min(plan.heads[i].d - 8.);
+        }
+        // One that went ahead against the signals.
+        let gap = self.gap(r);
+        if gap < f64::INFINITY { end.min(plan.block(t.at + plan.half + gap)) } else { end }
+    }
+    /// Metres of empty track before the front of a train.
+    fn gap(&self, r: usize) -> f64 {
+        let (plan, t) = (&*self.plan, &self.others[r]);
+        let front = t.at + plan.half;
+        let mut gap = f64::INFINITY;
+        for (o, other) in self.others.iter().enumerate() {
+            let on = matches!(other.state, State::Running | State::Standing);
+            if o != r && on && other.at > t.at && !self.aside(o) && !self.aside(r) && plan.meets(r, o, t.at.min(other.at)) {
+                gap = gap.min(other.at - plan.half - front);
+            }
+        }
+        gap
+    }
+
+    /// `at` and `v` are those of the player.
+    pub(crate) fn step(&mut self, c: &Course, time: f64, at: f64, v: f64) {
+        (self.others[ME].at, self.others[ME].v) = (at, v);
+        while self.clock + TICK <= time {
+            self.clock += TICK;
+            for r in 1..self.others.len() {
+                self.drive(c, r);
+            }
+        }
+        let front = at + self.plan.half;
+        self.cab.free = self.free_to(ME) - front;
+        self.cab.gap = self.gap(ME);
+    }
+    fn drive(&mut self, c: &Course, r: usize) {
+        let now = self.clock;
+        let mut t = self.others[r];
+        let plan = self.plan.clone();
+        let row = &plan.rows[r];
+        t.was = t.at;
+        match t.state {
+            State::Done => return,
+            State::Waiting => {
+                let dep = row.times[row.first].unwrap().dep;
+                // From a siding, or at the end of the course out of nothing.
+                let clear = row.first > 0
+                    || self.others.iter().enumerate().all(|(o, x)| o == r || matches!(x.state, State::Done | State::Waiting) || x.at - t.at > 3. * plan.half);
+                if now >= dep - 60. && clear {
+                    (t.state, t.since, t.leave) = (State::Standing, now, dep.max(now + 15.));
+                    (t.at, t.v, t.was) = (plan.d[row.first], 0., plan.d[row.first]);
+                }
+            }
+            State::Standing => {
+                t.v = 0.;
+                if t.station == row.last {
+                    if now - t.since > 35. {
+                        t.state = State::Done;
+                    }
+                } else if now >= t.leave && self.free_to(r) > t.at + plan.half + 30. && !self.shut(r) {
+                    t.state = State::Running;
+                    t.station = (t.station + 1..=row.last).find(|&i| row.times[i].is_some_and(|x| x.stop)).unwrap_or(row.last);
+                }
+            }
+            State::Running => {
+                let goal = plan.d[t.station];
+                let dist = goal - t.at;
+                let free = self.free_to(r) - t.at - plan.half - 3.;
+                let time = row.times[t.station].unwrap();
+                // No faster than the timetable needs.
+                let pace = if time.arr > now + 5. { js::max(7., 1.12 * dist / (time.arr - now)) } else { f64::INFINITY };
+                let wanted = js::min(c.suggested(t.at) / 3.6, pace)
+                    .min((1.2 * dist.max(0.)).sqrt())
+                    .min((1.2 * free.max(0.)).sqrt());
+                let a = clamp((wanted - t.v) * 2., -1.1, 0.75);
+                t.v = (t.v + a * TICK).max(0.);
+                t.at += t.v * TICK;
+                if dist < 1.2 && t.v < 1.5 {
+                    (t.at, t.v, t.state, t.since) = (goal, 0., State::Standing, now);
+                    let x = chance(row.id, t.station, row.times[row.first].unwrap().dep);
+                    // Most trains leave in time. Now and then the doors take longer.
+                    let late = 45. * x.powi(8);
+                    let dwell = clamp(time.dep - time.arr, 15., 30.);
+                    t.leave = js::max(time.dep, now + dwell) + late + std::mem::take(&mut t.extra);
+                }
+            }
+        }
+        self.others[r] = t;
+    }
+
+    /// The speed in m/s at which a careful driver goes here.
+    pub(crate) fn advice(&self, v: f64, brake: f64) -> f64 {
+        let brake = js::min(0.55, brake);
+        let mut out = (2. * brake * js::max(0., self.cab.free - 3.)).sqrt();
+        if self.cab.free < 3.5 {
+            return 0.;
+        }
+        out = js::min(out, if self.cab.special { SPECIAL - 2. } else { js::max(0., self.cab.limit - 2.) } / 3.6);
+        if self.wayside() {
+            let front = self.others[ME].at + self.plan.half;
+            let from = self.plan.head(front).map_or(0, |i| i + 1);
+            for (i, h) in self.plan.heads.iter().enumerate().skip(from) {
+                let ahead = h.d - front;
+                if ahead > v * v / (2. * brake) + 60. {
+                    break;
+                }
+                let limit = js::max(0., self.speed_at(i) - 2.) / 3.6;
+                out = js::min(out, js::sqrt(limit * limit + 2. * brake * js::max(0., ahead - 5.)));
+            }
+        }
+        out
+    }
+    /// Whether the way out of the station is shut.
+    pub fn held(&self) -> bool {
+        self.cab.free < 30.
+    }
+    /// Whether the signals stand beside the track here.
+    pub fn lamps(&self) -> bool {
+        self.wayside() || self.cab.control == Control::Atp
+    }
+    fn wayside(&self) -> bool {
+        matches!(self.cab.control, Control::Ats | Control::MetroAts | Control::Mixed)
+    }
+    /// Speed at a signal ahead of this train, in km/h.
+    fn speed_at(&self, i: usize) -> f64 {
+        let end = self.others[ME].at + self.plan.half + self.cab.free;
+        if self.cab.free == f64::INFINITY {
+            return f64::INFINITY;
+        }
+        // The first signal at stop.
+        let stop = self.plan.heads.partition_point(|h| h.d < end - 1.);
+        let metro = matches!(self.plan.heads[i].control, Control::MetroAts | Control::Mixed);
+        match (stop.saturating_sub(i), metro) {
+            (0, _) => 0.,
+            (1, true) => YY,
+            (1, false) | (2, true) => Y,
+            (2, false) => YG,
+            _ => f64::INFINITY,
+        }
+    }
+    /// What the signal at `d` shows, 0 for stop. None where the signal has
+    /// nothing to do with trains of this road.
+    pub fn shown_at(&self, d: f64) -> Option<f64> {
+        let i = self.plan.heads.iter().position(|h| (h.post - d).abs() < 0.01)?;
+        let ahead = self.plan.heads[i].d >= self.others[ME].at + self.plan.half;
+        ahead.then(|| if self.fault.is_some_and(|f| f.0 == i) { 0. } else { self.speed_at(i) })
+    }
+    /// Emergency braking has ended and the driver has confirmed it.
+    fn confirm(&mut self) {
+        self.cab.hold = Hold::None;
+        self.cab.alarm = None;
+        // Past the stop signal only at walking pace, up to the next signal.
+        if self.cab.free < 0. {
+            self.slowly(1);
+        }
+    }
+    /// Go on at 15 km/h past a signal that stays at stop. Only at a stand.
+    pub fn allow_special(&mut self) -> bool {
+        let still = self.others[ME].v == 0. && self.cab.hold == Hold::None;
+        if still {
+            let past = self.at_fault();
+            if let Some((_, open)) = self.fault.as_mut().filter(|_| past) {
+                *open = true;
+            }
+            self.slowly(1 + usize::from(past));
+        }
+        still
+    }
+    /// Walking pace up to the signal after the next, or the next.
+    fn slowly(&mut self, signals: usize) {
+        let front = self.others[ME].at + self.plan.half;
+        let next = self.plan.head(front).map_or(0, |i| i + 1) + signals - 1;
+        self.cab.special = true;
+        self.cab.special_to = self.plan.heads.get(next).map_or(front, |h| h.d);
+    }
+    /// Let the first signal more than `metres` ahead stay at stop, if there
+    /// is one before the next station and no train is near.
+    pub fn fail_signal(&mut self, metres: f64) -> bool {
+        let front = self.others[ME].at + self.plan.half;
+        let next = self.plan.d.get(self.plan.section(self.others[ME].at) + 1).map_or(0., |d| d - self.plan.half);
+        let i = self.plan.heads.partition_point(|h| h.d < front + metres);
+        let fits = self.fault.is_none() && self.cab.free > 1500. && self.plan.heads.get(i).is_some_and(|h| h.d < next - 60.);
+        if fits {
+            self.fault = Some((i, false));
+        }
+        fits
+    }
+    /// Whether the train is held by the signal that is out of order.
+    pub fn at_fault(&self) -> bool {
+        let front = self.others[ME].at + self.plan.half;
+        self.fault.is_some_and(|(i, open)| !open && (self.plan.heads[i].d - 8. - front - self.cab.free).abs() < 1. && self.cab.free < 60.)
+    }
+    /// The train ahead stays this much longer at its next stop.
+    pub fn delay_ahead(&mut self, seconds: f64) {
+        let Some((id, _)) = self.ahead() else { return };
+        let at = self.others[ME].at;
+        for (r, t) in self.others.iter_mut().enumerate().skip(1) {
+            if self.plan.rows[r].id == id && t.at > at {
+                if t.state == State::Standing { t.leave += seconds } else { t.extra += seconds }
+            }
+        }
+    }
+    /// The equipment in the cab, for a train in the hands of the driver.
+    /// `brake` is the emergency braking to count on.
+    pub(crate) fn guard(&mut self, dt: f64, notch: i32, brake: f64, auto: bool) -> Hold {
+        let me = self.others[ME];
+        let (front, v) = (me.at + self.plan.half, me.v);
+        let head = self.plan.head(front);
+        if let Some(h) = head.map(|i| self.plan.heads[i]) {
+            self.cab.control = h.control;
+        }
+        let new = head != self.cab.head;
+        self.cab.head = head;
+        if self.fault.is_some_and(|(i, _)| front > self.plan.heads[i].d + 2. * self.plan.half) {
+            self.fault = None;
+        }
+        // The special running ends at a signal behind which the way is free.
+        if self.cab.special && self.cab.free > 0. && front >= self.cab.special_to {
+            self.cab.special = false;
+        }
+        let mut red = false;
+        if self.wayside() {
+            if new {
+                // Under the front stands the signal just passed.
+                self.cab.limit = head.map_or(f64::INFINITY, |i| self.speed_at(i));
+                red = self.cab.limit == 0.;
+            } else if v == 0. && self.cab.limit == 0. && self.cab.free > 30. {
+                self.cab.limit = head.map_or(f64::INFINITY, |i| self.speed_at(i));
+            }
+        } else if self.cab.free == f64::INFINITY {
+            self.cab.limit = f64::INFINITY;
+        } else {
+            let brake = 0.7;
+            let end = match self.cab.control {
+                // The code holds for the whole block.
+                Control::Atc | Control::Ato => {
+                    let next = self.plan.heads.get(head.map_or(0, |i| i + 1)).map_or(f64::INFINITY, |h| h.d);
+                    js::min(js::max(0., front + self.cab.free - next), self.cab.free)
+                }
+                _ => self.cab.free,
+            };
+            let speed = (2. * brake * js::max(0., end)).sqrt() * 3.6;
+            self.cab.limit = match self.cab.control {
+                Control::Atc | Control::Ato => {
+                    let code = CODES.iter().rev().find(|c| **c <= speed).copied().unwrap_or(CODES[0]);
+                    // In the last block the code would stop the train too early.
+                    if self.cab.free <= 0. { 0. } else if speed >= CODES[7] { f64::INFINITY } else { code }
+                }
+                _ if speed > 130. => f64::INFINITY,
+                _ => js::max(if self.cab.free > 0. { 5. } else { 0. }, speed.floor()),
+            };
+            red = self.cab.free < -2. && v > 0.;
+        }
+        if auto {
+            self.cab.alarm = None;
+            self.cab.hold = Hold::None;
+            return Hold::None;
+        }
+        if self.cab.hold == Hold::Emergency {
+            if v == 0. && notch == -9 {
+                self.confirm();
+            }
+            return self.cab.hold;
+        }
+        let limit = if self.cab.special { SPECIAL } else { self.cab.limit };
+        let close = v * v / (2. * js::min(1., brake)) + 10. > self.cab.gap && v > 0.;
+        if red && !self.cab.special || close {
+            self.cab.passed += u32::from(red && !self.cab.special);
+            return self.stop();
+        }
+        let kmh = v * 3.6;
+        let over = kmh > limit + 1.;
+        if !over && (self.cab.hold == Hold::None || kmh < limit - 2.) {
+            (self.cab.alarm, self.cab.hold) = (None, Hold::None);
+            return Hold::None;
+        }
+        let since = self.cab.alarm.unwrap_or(0.) + dt;
+        self.cab.alarm = Some(since);
+        if self.wayside() || self.cab.special {
+            // The driver answers with the brake.
+            if since >= ANSWER && notch > -3 {
+                return self.stop();
+            }
+        } else if since >= 0.6 {
+            self.cab.hold = Hold::Service;
+        }
+        self.cab.hold
+    }
+    fn stop(&mut self) -> Hold {
+        self.cab.stops += 1;
+        self.cab.hold = Hold::Emergency;
+        self.cab.alarm = Some(0.);
+        Hold::Emergency
+    }
+
+    /// The other trains for the scene and the signals, by `signal_trains`:
+    /// place, speed, station, seconds since the stop, seconds to the start.
+    pub fn trains(&self, time: f64) -> impl Iterator<Item = Shown> + '_ {
+        let f = clamp((time - self.clock) / TICK, 0., 1.);
+        self.others.iter().enumerate().skip(1).filter(|(_, t)| matches!(t.state, State::Running | State::Standing)).map(move |(r, t)| Shown {
+            id: self.plan.rows[r].id,
+            express: self.plan.rows[r].express,
+            at: t.was + (t.at - t.was) * f,
+            v: t.v,
+            station: t.station,
+            standing: (t.state == State::Standing).then_some([time - t.since, t.leave - time]),
+            aside: self.aside(r),
+        })
+    }
+    /// Whether the player lets another train pass.
+    pub fn waits(&self) -> bool {
+        self.aside(ME)
+    }
+    /// The train before this one on its way, with its number of the timetable.
+    pub fn ahead(&self) -> Option<(usize, f64)> {
+        let me = &self.others[ME];
+        let k = self.plan.section(me.at);
+        let on = |o: &usize| matches!(self.others[*o].state, State::Running | State::Standing) && self.others[*o].at > me.at;
+        self.plan.before(ME, k).find(on).map(|o| (self.plan.rows[o].id, self.others[o].at - me.at))
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    pub id: usize,
+    pub express: bool,
+    pub at: f64,
+    pub v: f64,
+    pub station: usize,
+    pub standing: Option<[f64; 2]>,
+    /// It lets another train pass.
+    pub aside: bool,
+}
+
+impl Signals {
+    /// Two trains in one place, if any: for the tests of the rules.
+    pub fn overlap_of(&self, player: f64) -> Option<String> {
+        let at = |r: usize| if r == ME { player } else { self.others[r].at };
+        let on: Vec<usize> = (0..self.others.len())
+            .filter(|&r| matches!(self.others[r].state, State::Running | State::Standing) && !self.aside(r))
+            .collect();
+        for (i, &a) in on.iter().enumerate() {
+            for &b in &on[i + 1..] {
+                let apart = (at(a) - at(b)).abs() - 2. * self.plan.half;
+                if apart < 0. && self.plan.meets(a, b, at(a).min(at(b))) {
+                    let show = |r: usize| format!("{r} {:?} last {}", self.others[r], self.plan.rows[r].last);
+                    return Some(format!("{apart:.0} m: {} and {}", show(a), show(b)));
+                }
+            }
+        }
+        None
+    }
+}

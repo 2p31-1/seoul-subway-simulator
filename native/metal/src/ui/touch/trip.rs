@@ -170,6 +170,36 @@ pub struct Fault {
     pub speed: f64,
     pub limit: f64,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Signal {
+    /// Allowed speed in km/h, none when the way is free, 0 for stop.
+    pub limit: Option<f64>,
+    /// The warning sounds. The driver must brake.
+    pub alarm: bool,
+    /// The equipment brakes: with the service brake, or until it is confirmed
+    /// with the handle in emergency.
+    pub braking: bool,
+    pub emergency: bool,
+    /// 15 km/h past a stop signal.
+    pub special: bool,
+    /// Lamps beside the track, else a speed in the cab.
+    pub lamps: bool,
+    /// Metres to the train ahead.
+    pub ahead: Option<f64>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Radio {
+    /// What was said last, by whom, and seconds since then.
+    pub text: String,
+    pub driver: bool,
+    pub since: f64,
+    /// It waits for the driver to repeat it.
+    pub open: bool,
+    /// Lines so far, to tell a new one.
+    pub count: usize,
+    /// How the orders were kept, 0 to 100.
+    pub score: Option<f64>,
+}
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trip {
@@ -216,6 +246,18 @@ pub struct Trip {
     pub brakes: Brakes,
     /// The last one is shown after an arrival.
     pub results: Vec<Score>,
+    /// m/s. How much faster than the train the wheels turn, on wet rail.
+    #[serde(default)]
+    pub creep: f64,
+    /// Shares of the cars whose wheels spin and slide.
+    #[serde(default)]
+    pub slipping: [f64; 2],
+    /// The signals for this train, with other trains on the line.
+    #[serde(default)]
+    pub signal: Option<Signal>,
+    /// The order of the control room.
+    #[serde(default)]
+    pub radio: Option<Radio>,
     /// Travelled since the start.
     #[serde(default)]
     pub distance: f64,

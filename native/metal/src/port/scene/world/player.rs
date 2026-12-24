@@ -6,6 +6,7 @@ use super::stroll::Plan;
 use super::view::{Body, View};
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, PlaneGeometry, Vector3, v3};
+use crate::js;
 use crate::lines::{Network, clamp};
 use crate::material::{Mat, Surfaces};
 use crate::model::{Draw, Model, ModelId, SceneSink};
@@ -179,13 +180,13 @@ impl Player {
         self.own.train.open_desk(sink, view.mode == Mode::Cab);
         self.own.train.set_lamps(sim.headlight && lit, sim.foglight && lit);
         let print = PrintState {
-            speed: sim.velocity(),
+            speed: sim.rim_speed() * 3.6,
             notch: sim.notch as f64,
             left: sim.left(),
             right: sim.right(),
             next: &at.stop.name,
             at_station: sim.stopped(),
-            line_speed: sim.line_speed(),
+            line_speed: sim.signals.as_ref().map_or(sim.line_speed(), |s| js::min(sim.line_speed(), s.cab.limit)),
             time: sim.elapsed,
             door_side: sim.course.door_side(at),
             remaining: if sim.stopped() { 0. } else { at.d - sim.position },

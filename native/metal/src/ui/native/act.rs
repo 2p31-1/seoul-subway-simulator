@@ -36,6 +36,8 @@ pub enum Act {
     SwitchPower,
     SwitchSignal,
     Branch(u8),
+    /// Repeat the order of the control room.
+    Answer,
     Resume,
     Restart,
     /// Back before a derailment, and on to its report.
@@ -112,7 +114,7 @@ pub enum Act {
     SceneTime,
     Weather(u8),
     Toggle(Toggle),
-    Volume,
+    Slide(Bar),
     Done,
     Sources,
     /// Tell of a problem, in the browser.
@@ -172,8 +174,22 @@ pub enum Toggle {
     Wipers,
     Captions,
     QuietDerail,
+    /// Trains ahead and behind with their signals.
+    Trains,
+    /// Orders of the control room.
+    Radio,
     /// Readings for developers and reports, apart from the frame counter.
     Debug,
+}
+
+/// What a slider sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Bar {
+    Volume,
+    /// How hard it rains or snows.
+    Fall,
+    /// How loud the radio is.
+    Radio,
 }
 
 /// What the click on a name leads to.
