@@ -1456,11 +1456,10 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let deck = !river_span && !jungang && rail_decks(c).iter().any(|span| mid >= span.a && mid < span.z);
     let ilsan = open_bank_at(c, mid);
     let open_bank = (suburban || ilsan) && !river_span && !jungang && !deck;
-    if c.line.code == "Kc" && yard.stop.name == "용산" {
-        let at = (mid - yard.d) * c.dir;
-        if at >= -965. && at < -185. {
-            return;
-        }
+    // The flyover north of Yongsan builds its own walls, past the point where
+    // Hyochang Park is the nearer station.
+    if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.name == "용산" && (-965. ..-185.).contains(&((mid - s.d) * c.dir))) {
+        return;
     }
     if han_layout(c, mid).is_some() || oryu_section(c, mid) {
         return;
