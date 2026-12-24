@@ -8,7 +8,7 @@ use super::wide_yards::suwon_main;
 use super::han::han_layout;
 use super::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::map::l1::seen;
-use super::way::{gap_at, siding_at};
+use super::way::{far_siding_at, gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
 use crate::course::{Course, Frame};
@@ -99,8 +99,13 @@ impl Roads {
             if at >= road.west && at <= road.east {
                 // The two through roads continue across the points. Running out
                 // of siding is not the end of the physical route.
-                let x = if matches!(siding, Some("through" | "outer")) { siding_at(c, d) } else { 0. };
-                return Some(if path.forward > 0. { x } else { gap_at(c, d) - x });
+                let refuge = matches!(siding, Some("through" | "outer"));
+                return Some(match (path.forward > 0., refuge) {
+                    (true, true) => siding_at(c, d),
+                    (true, false) => 0.,
+                    (false, true) => far_siding_at(c, d),
+                    (false, false) => gap_at(c, d),
+                });
             }
         }
         if code == "P155" && one {
@@ -125,11 +130,10 @@ impl Roads {
                 return None;
             }
         }
-        let (x, gap) = (siding_at(c, d), gap_at(c, d));
-        if x.abs().min((gap - x).abs()).min((gap - 2. * x).abs()) < 3.6 {
-            return None;
-        }
-        Some(if path.forward > 0. { x } else { gap - x })
+        // The inner road of the trains back is not always the mirror image of the one out.
+        let (x, far, gap) = (siding_at(c, d), far_siding_at(c, d), gap_at(c, d));
+        let (own, other) = if path.forward > 0. { (x, far) } else { (far, x) };
+        (js::min_of([own.abs(), (gap - own).abs(), (own - other).abs()]) >= 3.6).then_some(own)
     }
 
     /// Reserve the whole formation before adding any cars. Through trains can
