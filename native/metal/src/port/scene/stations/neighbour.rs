@@ -198,6 +198,14 @@ pub fn shared_aprons(c: &Course, st: &Platform, gap: f64) -> Option<Vec<Apron>> 
         vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: r, fence: 0. }]
     })
 }
+/// The islands of other lines drawn at a station: both ends and the sides there.
+pub fn island_slabs(c: &Course, st: &Platform) -> Vec<Slab> {
+    if !(korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki")) {
+        return vec![];
+    }
+    let slab = |row: &Island| beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left);
+    islands(&c.line.code, &st.stop.code).iter().filter_map(slab).collect()
+}
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
     pub a: f64,
