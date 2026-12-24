@@ -36,6 +36,7 @@ pub mod lcd;
 pub mod levitation;
 pub mod light_rail_interior;
 pub mod light_rail_lcd;
+pub mod light_ceiling;
 pub mod light_fronts;
 pub mod line2_controls;
 pub mod line3_desk;

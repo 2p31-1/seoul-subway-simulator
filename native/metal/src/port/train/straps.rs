@@ -52,7 +52,7 @@ mod tests {
     }
     #[test]
     fn every_strap_is_where_the_car_has_it() {
-        let codes = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "Kd", "Kf", "Kg", "Kh", "Ki", "Kl", "Km", "Kp", "Kt", "Kx"];
+        let codes = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "Ka", "Kb", "Kc", "Kd", "Kf", "Kg", "Kh", "Ki", "Kj", "Kl", "Km", "Kn", "Kp", "Kt", "Kx"];
         let known = codes.iter().filter_map(|c| std::panic::catch_unwind(|| get_train_spec(c, None)).ok());
         let (mut cars, mut wrong) = (0, vec![]);
         for f in known {

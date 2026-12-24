@@ -71,11 +71,11 @@ fn plans(code: &str) -> Option<Saloon> {
         "K8" => Saloon { stripe: hex(0xba4560), ..STEEL },
         "K9" => Saloon {
             count: 7., pitch: 0.45, trim: Trim::Nine, seat: hex(0xa1a1a0), priority: hex(0x948781), strap: hex(0xeebe12),
-            aisle: hex(0x80817e), border: hex(0x757673), stripe: hex(0xa99865), width: 0.548,
+            aisle: hex(0x72726f), border: hex(0x6c6c6a), stripe: hex(0x7a6a50), width: 0.548,
         },
         "Ka" => Saloon {
-            count: 6., trim: Trim::Incheon, seat: hex(0x203974), priority: hex(0x344177), strap: hex(0xd7d8cd),
-            aisle: hex(0x77a9c6), border: hex(0xb8bcbc), stripe: hex(0x5094a9), width: 0.718, ..REGIONAL
+            count: 6., trim: Trim::Incheon, seat: hex(0x2b3463), priority: hex(0x344177), strap: hex(0xd7d8cd),
+            aisle: hex(0x6b95a6), border: hex(0x658e9f), stripe: hex(0x5094a9), width: 0.718, ..REGIONAL
         },
         "Kb" => Saloon {
             count: 6., trim: Trim::Ic2, seat: hex(0x1695b0), priority: hex(0x94bc3c), strap: hex(0x1e88aa),
@@ -244,11 +244,11 @@ pub struct LightRail {
 pub fn light_rail_profile(code: &str) -> Option<LightRail> {
     let car = |count, pitch, seat, strap, deck| Some(LightRail { count, pitch, seat: hex(seat), strap: hex(strap), deck: hex(deck) });
     match code {
-        "Kj" => car(3., 0.456, 0x274977, 0xcdd0c3, 0x737979),
-        "Kk" => car(15., 0.45, 0xbfc1bd, 0xdcdfd9, 0x787d7d),
-        "Kl" => car(9., 0.45, 0x7192af, 0xcad945, 0x575963),
-        "Km" => car(8., 0.448, 0x825e4b, 0xe0dfd3, 0xbeb9ac),
-        "Kn" => car(8., 0.45, 0x4874aa, 0xf3efeb, 0x809395),
+        "Kj" => car(3., 0.456, 0x274977, 0xcdd0c3, 0x99968d),
+        "Kk" => car(15., 0.45, 0xbfc1bd, 0xdcdfd9, 0x8f918f),
+        "Kl" => car(9., 0.45, 0x7192af, 0xcad945, 0x55595d),
+        "Km" => car(8., 0.448, 0x745f53, 0xe0dfd3, 0xbeb9ac),
+        "Kn" => car(8., 0.45, 0x5a7fbe, 0xf3efeb, 0xa0b0b4),
         "Kp" => car(8., 0.45, 0x203052, 0x283c64, 0xa7aaa9),
         _ => None,
     }
