@@ -170,6 +170,8 @@ struct Square {
     shops: &'static [(f64, f64, u32)],
     vending: &'static [f64],
     bollards: bool,
+    /// Glass roof over the way to the doors: centre, width and reach.
+    glass: Option<(f64, f64, f64)>,
 }
 const SQUARE: Square = Square {
     paving: Paving::Slabs,
@@ -183,6 +185,7 @@ const SQUARE: Square = Square {
     shops: &[],
     vending: &[],
     bollards: false,
+    glass: None,
 };
 /// Glazed stairs or passage along the wall, from one end to the other.
 #[derive(Clone, Copy)]
@@ -550,6 +553,7 @@ fn station_front_of(c: &Course, st: &Platform) -> Option<Front> {
                 landing: 0.15,
                 beds: &[(-25., -11., 3., 7.), (11., 25., 3., 7.)],
                 lamps: &[(-10., 7.), (10., 7.)],
+                glass: Some((0., 11., 11.)),
                 bollards: true,
                 ..SQUARE
             }),
@@ -1273,6 +1277,9 @@ fn front_yard(yard: &Yard, square: &Square, halls: &[[f64; 4]], recess: f64, str
     }
     for &(t, o) in square.lamps {
         yard.lamp(t, o);
+    }
+    if let Some((t, w, reach)) = square.glass {
+        yard.glass_roof(t, w, recess + 0.2, recess + reach, 4.9);
     }
     if square.bollards {
         yard.bollards(-7., 7., 2., square.out);

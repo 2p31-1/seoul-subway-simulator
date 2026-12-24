@@ -548,6 +548,36 @@ impl Yard<'_> {
             b.pole(Mat::PAINT, self.at(t + k), x, y + 3.6, 0.07, 0.1, dark);
         }
     }
+    /// Flat roof of translucent panes on a steel grid, `width` along the front and
+    /// from `from` to `to` away from it. Round posts carry it at `height` above the
+    /// ground of the doors. It ends before a road (#46516, #46517).
+    pub fn glass_roof(&self, t: f64, width: f64, from: f64, to: f64, height: f64) {
+        const STEEL: u32 = 0x6d7270;
+        let half = width / 2.;
+        let end = [-half, 0., half].into_iter().map(|q| self.reach(t + q, from, to)).fold(to, js::min);
+        if end - from < 2.5 {
+            return;
+        }
+        let y = self.ground(t, from) + height;
+        let (mid, deep) = ((from + end) / 2., end - from);
+        self.block(mat("dangsan-skylight"), t, mid, y + 0.1, width - 0.1, 0.03, deep - 0.1, 0xe4ecec);
+        let (n, m) = (js::round(width / 1.5), js::round(deep / 1.5));
+        for i in js::range_to(0., n) {
+            let main = i == 0. || i == n;
+            self.block(Mat::PAINT, t - half + width * i / n, mid, y, if main { 0.16 } else { 0.07 }, if main { 0.34 } else { 0.14 }, deep, STEEL);
+        }
+        for i in js::range_to(0., m) {
+            let main = i == 0. || i == m;
+            self.block(Mat::PAINT, t, from + deep * i / m, y, width, if main { 0.34 } else { 0.14 }, if main { 0.16 } else { 0.07 }, STEEL);
+        }
+        for k in [-1., 1.] {
+            for o in [from + 0.6, end - 0.9] {
+                let u = t + k * (half - 0.7);
+                let g = self.ground(u, o);
+                self.b.pole(Mat::PAINT, self.at(u), self.out(o), (g + y - 0.1) / 2., 0.16, y - 0.1 - g, 0xa9adab);
+            }
+        }
+    }
     /// Stone bollards along the outer edge of the yard.
     pub fn bollards(&self, t0: f64, t1: f64, every: f64, to: f64) {
         for t in js::through(t0, t1, every) {
