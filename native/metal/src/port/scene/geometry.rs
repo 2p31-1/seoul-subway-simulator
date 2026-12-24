@@ -4,7 +4,7 @@ use crate::course::{Course, Frame};
 use crate::geom::*;
 use crate::js;
 use crate::material::{KeyMap, Mat, Surfaces};
-use crate::model::{Draw, Instance, Model, Range};
+use crate::model::{Draw, Instance, Model, Range, Shape};
 use std::cell::{Cell, RefCell};
 use std::sync::{Arc, LazyLock};
 
@@ -569,6 +569,36 @@ pub fn slide(instances: &mut [Instance], moved: &mut f64, distance: f64) -> bool
         let k = delta / js::hypot(&[z[0], z[2]]);
         for axis in [0, 2] {
             i.columns[3][axis] = (i.columns[3][axis] as f64 - k * z[axis]) as f32;
+        }
+    }
+    true
+}
+/// For every flat print among the leaves of a gate, the Z axis of the nearest
+/// box, which runs along the track. Empty for everything else.
+pub fn track_ways(model: &Model) -> Vec<Vec<[f64; 2]>> {
+    let flat = |d: &Draw| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, &UNITS.plane));
+    let at = |i: &Instance| [i.columns[3][0] as f64, i.columns[3][1] as f64, i.columns[3][2] as f64];
+    let boxes = |d: &Draw| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, &UNITS.unit_box));
+    let solid: Vec<_> = model.draws.iter().filter(|d| boxes(d)).flat_map(|d| &d.instances).map(|i| (at(i), i.columns[2])).collect();
+    let nearest = |p: [f64; 3]| {
+        let far = |q: &[f64; 3]| (0..3).map(|k| (p[k] - q[k]) * (p[k] - q[k])).sum::<f64>();
+        let z = solid.iter().min_by(|a, b| far(&a.0).total_cmp(&far(&b.0))).map_or([0.; 3], |s| s.1);
+        let long = js::hypot(&[z[0] as f64, z[2] as f64]);
+        [z[0] as f64 / long, z[2] as f64 / long]
+    };
+    let ways = |d: &Draw| if flat(d) && !solid.is_empty() { d.instances.iter().map(|i| nearest(at(i))).collect() } else { vec![] };
+    model.draws.iter().map(ways).collect()
+}
+/// `slide` along the given directions.
+pub fn slide_along(instances: &mut [Instance], ways: &[[f64; 2]], moved: &mut f64, distance: f64) -> bool {
+    let delta = distance - *moved;
+    if delta.abs() < 0.00001 {
+        return false;
+    }
+    *moved = distance;
+    for (i, way) in instances.iter_mut().zip(ways) {
+        for (axis, along) in [(0, way[0]), (2, way[1])] {
+            i.columns[3][axis] = (i.columns[3][axis] as f64 - delta * along) as f32;
         }
     }
     true
