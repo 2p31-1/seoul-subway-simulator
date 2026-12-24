@@ -1,7 +1,7 @@
 //! src/scene/openStation.ts
 use super::airport_stations::airport_station;
 use super::concourse::{Hall, station_hall};
-use super::catenary::{aerial, support, supports, suspension};
+use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
 use super::geumjeong::geumjeong_station;
 use super::dobong::jangam_station;
@@ -4033,6 +4033,13 @@ fn green_roof_height(lo: f64, hi: f64, x: f64) -> f64 {
     if js::abs(x - (lo + hi) / 2.) > 8. { 6.64 } else { 8.31 }
 }
 pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool, dome: Option<&SuinRoof>) {
+    catenary_beside(b, st, left, right, hub, arch, dome, &|_| vec![])
+}
+/// `flights`: middles of the stairs that climb through the height of a portal.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn catenary_beside(
+    b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool, dome: Option<&SuinRoof>, flights: &dyn Fn(f64) -> Vec<f64>,
+) {
     let c = &*b.course;
     let h = c.line.train.wire;
     if !js::truthy(h) {
@@ -4120,7 +4127,10 @@ pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: boo
             if !hub && !arch && !js::truthy(vault) && dome.is_none() {
                 // At Cheonmasan the masts stand behind the panelled walls (636).
                 let out = if c.line.code.starts_with("Kf") && st.stop.code == "P129" { 0.75 } else { 0. };
-                support(b, d, &roads, min - out, max + out);
+                match flights(d) {
+                    stairs if stairs.is_empty() => support(b, d, &roads, min - out, max + out),
+                    stairs => support_beside(b, d, &roads, min, max, &stairs, FLIGHT_ROOM),
+                }
                 return;
             }
             let top = 6.32;

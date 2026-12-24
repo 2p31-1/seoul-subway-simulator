@@ -30,3 +30,4 @@
 | 46 | 1~8호선 대합실 바닥에 비친 등을 사진처럼 흐리게 함 | `port/scene/concourse.rs`의 `hall_shine` | `src/scene/concourse.ts` |
 | 46 | 대합실 천장에 피난 표지등, 제연경계벽, 환기구, 감시카메라, 안내판을 달고 기둥 간격을 7 m에서 5.2 m로 줄임 | `port/scene/stations/hall_fittings.rs`, `port/scene/concourse.rs`의 `build_hall`, `columns` | `src/scene/concourse.ts` |
 | 46 | 미아사거리 바닥 무늬, 창동 창벽, 동대문 기둥의 1호선 안내판, 원당 대화 방면 행선판과 코레일 구간 행선판의 파랑을 사진에 맞춤 | `port/scene/stations/line_floors.rs`, `platform_form.rs`, `line_sheds.rs`, `hall_fittings.rs`, `line34_boards.rs` | `src/scene/stations/line-floors.ts`, `platform-form.ts`, `line-sheds.ts`, `line34-boards.ts` |
+| 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
