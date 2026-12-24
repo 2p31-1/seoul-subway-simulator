@@ -235,6 +235,8 @@ struct Core {
     turned: bool,
     /// What stands on the platform for the other trains that stop here.
     others: Vec<Head>,
+    /// Every train that calls here, in the same order whichever the player drives.
+    callers: Vec<Caller>,
     /// Edges with screen doors along them.
     screened: RefCell<Vec<f64>>,
     /// Ticket hall over the platform.
@@ -247,8 +249,11 @@ struct Head {
     st: Platform,
     /// Its stop plate.
     stop: Mat,
-    /// A train of the station's own line on the road of the player's.
-    same_road: bool,
+}
+/// A train that calls at the platforms, whether or not it is the player's.
+struct Caller {
+    batch: Batch,
+    st: Platform,
 }
 
 /// Underground stations of Incheon and the Seohae Line, fitted out as sets.
@@ -406,7 +411,6 @@ impl Station {
         // An express on the through road shares the platforms with the local trains.
         // Where it does not stop, their doors and signs are all there is.
         let local = shared.as_ref().filter(|s| s.guest).and_then(|s| s.local());
-        let aside = shared.as_ref().is_some_and(|s| s.aside);
         let passes = shared.as_ref().is_some_and(|s| s.passes(rider, stop_at)) || local.is_some() && !calls(rider, stop_at);
         let (front, stop_front) = local.as_ref().filter(|_| passes).map_or((rider, stop_at), |(c, st)| (c, st));
         let mut core = Core::new(c, kit, st, net);
@@ -420,7 +424,7 @@ impl Station {
             core.guest(kit, rider, stop_at, net, stand.face(rider, stop_at));
         }
         if let Some((c, st)) = local.as_ref().filter(|(c, st)| !same_head((c, st), (front, stop_front))) {
-            core.others.push(Head { batch: Batch::new(c, kit, "Local head"), st: st.clone(), stop: local_stop, same_road: !aside });
+            core.others.push(Head { batch: Batch::new(c, kit, "Local head"), st: st.clone(), stop: local_stop });
         }
         let mut signs_of = |core: &mut Core, c: &Arc<Course>, st: &Platform| {
             let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
@@ -433,7 +437,7 @@ impl Station {
                 core.labels.add_lane(&lane);
                 stop = lane.stop;
             }
-            core.others.push(Head { batch: Batch::new(&c, kit, "Opposite head"), st, stop, same_road: false });
+            core.others.push(Head { batch: Batch::new(&c, kit, "Opposite head"), st, stop });
         }
         for (c, st) in guests(rider, stop_at) {
             let taken = |h: &Head| same_head((&h.batch.course, &h.st), (&c, &st));
@@ -442,13 +446,25 @@ impl Station {
             }
             let own = signs_of(&mut core, &c, &st);
             core.labels.keep(&own);
-            core.others.push(Head { batch: Batch::new(&c, kit, "Guest head"), st, stop: own.stop, same_road: false });
+            core.others.push(Head { batch: Batch::new(&c, kit, "Guest head"), st, stop: own.stop });
         }
+        // The openings in the screens and the gap fillers belong to the platform,
+        // so they follow from the trains that call here, not from the player's.
+        let mut callers = vec![local.clone().unwrap_or_else(|| (rider.clone(), stop_at.clone()))];
+        callers.extend(facing(rider, stop_at));
+        callers.sort_by(|a, b| b.0.dir.total_cmp(&a.0.dir));
+        callers.extend(guests(rider, stop_at));
         core.batch.streets = streets;
         if shared.is_some() || !core.others.is_empty() {
-            let trains = core.others.iter().map(|h| (&*h.batch.course, &h.st)).chain([(&**rider, stop_at)]);
-            core.batch.displays = trains.map(|(train, at)| display_beside(c, st, train, at)).collect();
+            let mut displays: Vec<_> = callers.iter().map(|(train, at)| display_beside(c, st, train, at)).collect();
+            let own = display_beside(c, st, rider, stop_at);
+            let shown = |at: &[f64; 3]| js::abs(at[0] - own[0]) < 0.5 && js::abs(at[1] - own[1]) < 0.3;
+            if calls(rider, stop_at) && !displays.iter().any(shown) {
+                displays.push(own);
+            }
+            core.batch.displays = displays;
         }
+        core.callers = callers.into_iter().map(|(c, st)| Caller { batch: Batch::new(&c, kit, "Caller"), st }).collect();
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let bench = |d: f64, x: f64, s: f64| core.bench(d, x, s);
@@ -507,7 +523,7 @@ impl Station {
         let unpainted: Vec<_> = if core.gayang { core.sheets.extract_if(.., |s| !kit.has(s.key)).collect() } else { vec![] };
         {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
-            let across = core.others.iter().map(|h| &h.batch);
+            let across = core.others.iter().map(|h| &h.batch).chain(core.callers.iter().map(|h| &h.batch));
             paint_shown(kit, if core.gayang { &unpainted } else { &core.sheets }, &parts.into_iter().chain(&head).chain(across).collect::<Vec<_>>());
         }
         if let Some(head) = head {
@@ -515,6 +531,9 @@ impl Station {
         }
         for other in std::mem::take(&mut core.others) {
             core.batch.append(other.batch.finish());
+        }
+        for caller in std::mem::take(&mut core.callers) {
+            core.batch.append(caller.batch.finish());
         }
         let own_hall = |hall: Arc<concourse::Hall>| match &shared {
             Some(stand) => keep_hall(rider, stop_at, concourse::Hall { lane: Some(Arc::new(stand.home.clone())), ..(*hall).clone() }),
@@ -844,6 +863,7 @@ impl Core {
             rider: None,
             turned: false,
             others: vec![],
+            callers: vec![],
             hall: OnceCell::new(),
         };
         if let Some(hall) = core.plan_hall() {
@@ -2108,21 +2128,27 @@ impl Core {
             positions.extend(t.doors.iter().map(|dz| self.c.shift(centre, -dz)));
         }
         let (own, own_st) = self.rider.as_ref().map_or((&self.c, st), |(c, st)| (c, st));
-        // They belong to the platform. A train with its doors elsewhere has none.
-        let mut placed: Vec<_> = gap_fillers(own, own_st);
-        if let Some(local) = self.others.iter().find(|h| h.same_road) {
-            let there = gap_fillers(&local.batch.course, &local.st);
-            placed.retain(|a| there.iter().any(|b| a.beside(b) < 0.3));
-        }
-        placed.iter().for_each(|at| at.draw(&self.steps, own, f));
-        for Head { batch, st, .. } in &self.others {
+        // They belong to the platform. A train with its doors elsewhere has none,
+        // unless it is the only one at this edge.
+        let mut mine = gap_fillers(own, own_st);
+        let mut placed: Vec<GapFiller> = vec![];
+        for Caller { batch, st } in &self.callers {
             for at in gap_fillers(&batch.course, st) {
-                if placed.iter().all(|b| at.beside(b) >= 1.) {
-                    // Those of the other trains stay folded in.
-                    at.draw(batch, &batch.course, f);
-                    placed.push(at);
+                if placed.iter().any(|b| at.beside(b) < 1.) {
+                    continue;
                 }
+                // Those of the other trains stay folded in.
+                match mine.iter().position(|b| at.beside(b) < 0.3) {
+                    Some(k) => mine.swap_remove(k).draw(&self.steps, own, f),
+                    None => at.draw(batch, &batch.course, f),
+                }
+                placed.push(at);
             }
+        }
+        let edge_at = |train: &Course, at: &Platform| display_beside(&self.c, st, train, at)[1];
+        let here = edge_at(own, own_st);
+        if self.callers.iter().all(|h| js::abs(edge_at(&h.batch.course, &h.st) - here) > 0.3) {
+            mine.iter().for_each(|at| at.draw(&self.steps, own, f));
         }
         js::sort_by(&mut positions, |a, b| a - b);
         let (side, edge) = (self.side, self.edge);
@@ -2150,20 +2176,15 @@ impl Core {
             }
             if korea {
                 for (a, z, doors) in &extensions {
-                    station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None);
+                    station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None, None);
                 }
                 // A shorter train opens the doors of its own cars only.
                 let short = animated.then_some(own.half_train).filter(|half| *half + 1. < train_half);
                 if let Some(half) = short {
-                    let (from, to) = (js::max(start, st.d - half), js::min(end, st.d + half));
-                    for (a, z, leaves) in [(start, from, None), (from, to, leaves), (to, end, None)] {
-                        let doors: Vec<f64> = positions.iter().copied().filter(|d| *d > a && *d < z).collect();
-                        if !doors.is_empty() {
-                            station_doors(b, &self.labels, &doors, edge_x, s, f, width, strip as f64, a, z, leaves);
-                        }
-                    }
+                    let own = Some([st.d - half, st.d + half]);
+                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, own);
                 } else {
-                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves);
+                    station_doors(b, &self.labels, positions, edge_x, s, f, width, strip as f64, start, end, leaves, None);
                 }
                 let forest = self.details[(edge_x > gap / 2.) as usize].forest == Some(true);
                 let open = self.outdoor && (self.padded || railway_open(&self.c.line.code) || self.c.line.code.starts_with("K1"));
@@ -3153,8 +3174,8 @@ impl Core {
                         0.,
                     );
                 }
-                if i % 4. == 3. && faced {
-                    // Clear of the name sheets on both faces.
+                if i % 4. == 3. && (faced || second && isle && near_stair) {
+                    // Clear of the name sheets on both faces, and of the flight beside the column.
                     b.box_(Mat::RED, d + radius + 0.04, x, f + 1.14, 0.23, 0.48, 0.12, tint(0x881816, 0.4));
                 } else if i % 4. == 3. {
                     b.box_(

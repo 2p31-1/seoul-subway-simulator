@@ -438,7 +438,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         // Silver gates and blue trim, youtube.com/watch?v=204wq0NDGyU.
         // Track 3 is a stabling road. Its gates stay closed.
         positions.sort_by(f64::total_cmp);
-        station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves));
+        station_doors(b, labels, &positions, edge, s, f, js::max(1.96, t.door_width + 0.44), NAVY as f64, a, z, active.then_some(leaves), None);
         let strip = edge + s * 0.73;
         b.sweep(Mat::BUMPS, a, z, &[P(strip - 0.147, f + 0.015), P(strip + 0.147, f + 0.015)], 0xffffff, 0.295, 3.2);
         b.sweep(Mat::PAINT, a, z, &[P(edge + s * 0.35 - 0.021, f + 0.009), P(edge + s * 0.35 + 0.021, f + 0.009)], 0xf4d97c, 1., 3.2);

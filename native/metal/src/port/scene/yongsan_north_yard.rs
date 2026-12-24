@@ -320,7 +320,8 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
         let mut right = gap_at(c, d);
         let s = (d - h.yongsan) * c.dir;
         for road in &tracks.lines {
-            if s < road.from || s > road.to {
+            // The roads to the buffer stops lie apart, on beds of their own.
+            if s < road.from || s > road.to || matches!(road.route, Route::Bay { .. }) {
                 continue;
             }
             let x = tracks.x(c, road, s) * c.dir;

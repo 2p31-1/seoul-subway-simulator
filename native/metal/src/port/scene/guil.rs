@@ -477,6 +477,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 a,
                 z,
                 None,
+                None,
             );
         }
         let island = i == 1.;

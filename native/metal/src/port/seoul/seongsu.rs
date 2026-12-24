@@ -9,9 +9,14 @@ use std::sync::{Arc, OnceLock};
 const MARKER: f64 = 99.;
 pub const ISLAND_PITCH: f64 = 8.4;
 const BASE: f64 = 3.86;
+/// 지선의 정차점이 역 가운데에서 서쪽으로 얼마나 떨어져 있는가. 한 지도에서는 상행이 하행의
+/// 차선이라 정차점도 하행과 같은 서쪽 끝이고, 따로 지은 상행만 동쪽 끝에 선다.
+fn marker(c: &Course) -> f64 {
+    if c.dir < 0. && c.track.lane.is_none() { -MARKER } else { MARKER }
+}
 pub fn west(c: &Course, station: f64, d: f64) -> f64 {
     if c.line.code == "K2S" {
-        return (d - station + MARKER) * c.dir;
+        return (d - station) * c.dir + marker(c);
     }
     (station - d) * c.dir
 }
@@ -135,7 +140,7 @@ pub fn seongsu_rows(c: &Course) -> Option<Junction> {
     let roads = [south, east, westbound, north];
     let own = own_road(branch, c.dir);
     let axes = [-ISLAND_PITCH, 0., BASE, BASE + ISLAND_PITCH];
-    let origins = roads.map(|r| origin(r) - if r.line.code == "K2S" { MARKER } else { 0. });
+    let origins = roads.map(|r| origin(r) - if r.line.code == "K2S" { r.dir * marker(r) } else { 0. });
     let rows = (0..107)
         .map(|i| {
             let i = i as f64;
