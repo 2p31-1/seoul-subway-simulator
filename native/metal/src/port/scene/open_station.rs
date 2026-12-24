@@ -2432,8 +2432,9 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
     }
     for j in js::through(-3., 3., 1.) {
         let at = d + j * 2.19;
-        // The beams stop at the openings of the stairs.
-        let crossed = |hall: &&Hall| at > hall.well[0] - 0.2 && at < hall.well[1] + 0.2;
+        // The beams stop at the openings of the stairs, and where the heads of
+        // people on them come up.
+        let crossed = |hall: &&Hall| at > hall.well[0] - 0.7 && at < hall.well[1] + 0.2;
         let cuts = upper.filter(crossed).map_or(vec![], |hall| hall.holes());
         let mut from = x - span / 2.;
         for [l, r] in cuts.into_iter().chain([[x + span / 2.; 2]]) {

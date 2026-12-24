@@ -1252,7 +1252,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let opening = FLIGHT * if long { OPEN } else { 0.72 };
     let mut holes: Vec<Span> = flights.iter().map(|&(d, s)| span(d, d - s * opening)).collect();
     if bridge {
-        holes.push([st.d - 1., st.d + 11.]);
+        // From where the heads of people on the stairs reach the sheets. The
+        // building covers the rest.
+        holes.push([st.d - 6., st.d + 11.]);
     }
     let below = hall.is_none() || under;
     // Observations of one side stay on that side when the course reverses.

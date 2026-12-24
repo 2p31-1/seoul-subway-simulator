@@ -753,6 +753,15 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K1 116 창동"),
     ("scene/station", "K1S P147 안양: 지면 높이"),
     ("scene/station", "K1S P163 서정리"),
+    // The exit ends before the wall of the hall.
+    ("scene/station", "K1 142 구일"),
+    // The beams of the deck stop at the openings of the stairs.
+    ("scene/station", "K4 453 안산"),
+    ("scene/station", "Ki  둘째 역"),
+    // The land opens over the stairs and halls below the platforms (scene/pits.rs).
+    ("scene/seoul-land", "K1"),
+    ("scene/seoul-land", "K1 reverse"),
+    ("scene/seoul-land", "Kc reverse"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
