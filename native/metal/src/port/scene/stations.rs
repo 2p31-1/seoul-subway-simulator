@@ -24,6 +24,7 @@ pub mod houses_mangu;
 pub mod houses_north;
 pub mod houses_unjeong;
 pub mod lean_wall;
+pub mod gate_room;
 pub mod landing;
 pub mod line1_halls;
 pub mod line1_services;

@@ -13,7 +13,7 @@ use std::sync::RwLock;
 /// Height of the last tread of the usual stairs.
 pub const FLOOR: f64 = 7.62;
 /// From the floor to the ceiling.
-const HEAD: f64 = 2.8;
+pub const HEAD: f64 = 2.8;
 
 /// Where the rooms built so far lie on the map.
 #[derive(Default)]
@@ -108,18 +108,22 @@ impl Landing {
     }
     /// The same without the slab.
     pub fn finish(&self, b: &Batch) {
+        self.shell(b, HEAD);
+        let &Self { d: [a, z], x: [left, right], floor, .. } = self;
+        for t in [0.27, 0.73] {
+            for x in js::upto(left + 1.6, right - 0.8, 3.) {
+                b.box_(Mat::LAMP, a + (z - a) * t, x, floor + HEAD - 0.02, 1.3, 0.05, 0.22, 0xf4f8ff);
+            }
+        }
+    }
+    /// The floor, its rails and a ceiling `head` above it, without lamps.
+    pub fn shell(&self, b: &Batch, head: f64) {
         let &Self { d: [a, z], x: [left, right], floor, .. } = self;
         self.pieces([a, z], [left, right], |[u, v], [l, r]| {
             b.box_(Mat::GRANITE, (u + v) / 2., (l + r) / 2., floor - 0.01, r - l, 0.02, v - u, 0xc9c8c3);
         });
         let (mid, wide) = ((left + right) / 2., right - left);
-        let y = floor + HEAD;
-        b.box_(Mat::BASE, (a + z) / 2., mid, y + 0.05, wide, 0.1, z - a, 0xe4e4e0);
-        for t in [0.27, 0.73] {
-            for x in js::upto(left + 1.6, right - 0.8, 3.) {
-                b.box_(Mat::LAMP, a + (z - a) * t, x, y - 0.02, 1.3, 0.05, 0.22, 0xf4f8ff);
-            }
-        }
+        b.box_(Mat::BASE, (a + z) / 2., mid, floor + head + 0.05, wide, 0.1, z - a, 0xe4e4e0);
         self.rails(b);
         keep_room(b, self.d, self.x, self.floor);
     }
@@ -159,6 +163,12 @@ impl Hollow {
         let (d, x) = (sorted(d), sorted(x));
         let room = Landing { d, x, under: floor, floor, stairs: vec![], open: [f64::INFINITY; 2] };
         Self { room, voids: vec![[d, x, [floor - 0.05, floor + HEAD + 0.1]]] }
+    }
+    /// A further room beside the first, on the same floor.
+    pub fn beside(&mut self, d: [f64; 2], x: [f64; 2], head: f64) -> Landing {
+        let room = Self::new(d, x, self.room.floor).room;
+        self.voids.push([room.d, room.x, [room.floor - 0.05, room.floor + head + 0.1]]);
+        room
     }
     /// A doorway `w` wide through a wall around `d`.
     pub fn door(mut self, d: f64, x: f64, w: f64) -> Self {

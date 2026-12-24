@@ -32,7 +32,8 @@ use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::escalators::{escalator_pair, escalators};
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
-use super::stations::landing::Hollow;
+use super::stations::gate_room::{GateRoom, bands, column, panels};
+use super::stations::landing::{HEAD, Hollow};
 use super::stations::bridge_hall::{deck_reach, deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
 use super::stations::direction_boards::hang_guide;
 use super::stations::door_heads::{door_head, door_panes};
@@ -4404,10 +4405,26 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
     for apron in aprons {
         passage = passage.door(at(-125.7), (apron.left + apron.right) / 2., js::min(3.55, apron.right - apron.left - 1.56));
     }
+    // The gates stand under the low ceiling behind it. The ticket hall beyond
+    // a white beam is higher (photographs 19190 and 26847).
+    const BEAM: f64 = -139.4;
+    const HIGH: f64 = 3.5;
+    let across = [x(-40.6), x(-10.5)];
+    let low = passage.beside([at(BEAM), at(-132.9)], across, HEAD);
+    let high = passage.beside([at(-155.7), at(BEAM)], across, HIGH);
     wing(-129.68, -5.12, 70.28, 7.99, Some(&passage));
     passage.room.finish(b);
     // The mapped ticket hall steps in along the edge of the tracks.
-    wing(-144.55, -25.55, 30.62, 22.72, None);
+    wing(-144.55, -25.55, 30.62, 22.72, Some(&passage));
+    low.finish(b);
+    high.shell(b, HIGH);
+    panels(b, &high, high.floor + HIGH);
+    bands(b, &high, 6., at(-147.));
+    b.box_(Mat::PAINT, at(BEAM), x(-25.55), high.floor + (HEAD + HIGH) / 2., 30.1, HIGH - HEAD, 0.4, 0xeceae4);
+    for u in [-37., -14.] {
+        column(b, at(BEAM), x(u), high.floor, HEAD, false);
+    }
+    GateRoom { gate: at(-137.), out: -dir, x: low.x, floor: low.floor, lanes: 6. }.build(b, st, labels);
     wing(-141.51, -9.48, 1.7, 16.35, None);
     wing(-134.5, -45.08, 10.17, 3.5, None);
     // End glazing visible from the former mainline platforms.

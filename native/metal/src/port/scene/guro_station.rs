@@ -9,7 +9,8 @@ use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::signs::Signs;
-use crate::scene::stations::landing::Hollow;
+use crate::scene::stations::gate_room::{GateRoom, bands, column, panels};
+use crate::scene::stations::landing::{HEAD, Hollow};
 
 // OSM 311747051, 311747054, 311747052, 311747057, 311747055.
 // Face 1 is on the north side. Each of the other four islands serves
@@ -215,7 +216,9 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
         match hollow {
             Some(hollow) => {
                 hollow.box_(b, Mat::BASE, at(t), q, 9.36, w, 3.82, len, IVORY);
-                hollow.room.finish(b);
+                hollow.room.shell(b, HEAD);
+                panels(b, &hollow.room, hollow.room.floor + HEAD);
+                bands(b, &hollow.room, 7.2, at(136.2));
             }
             None => beam(t, q, 9.36, w, 3.82, len, IVORY),
         }
@@ -243,6 +246,14 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             hall = hall.door(at(final_stair(i)), q, 3.41);
         }
         wing(a, 143.9, l, r, color, Some(&hall));
+    }
+    // The free passage runs along the far wall, past gates in the middle of a
+    // fence, between round white columns (photographs 19203, 26851, 30586).
+    let [lo, hi] = [x(-58.4), x(21.2)];
+    let floor = DECK + 0.02;
+    GateRoom { gate: at(138.9), out: s, x: [js::min(lo, hi), js::max(lo, hi)], floor, lanes: 7. }.build(b, st, labels);
+    for u in js::upto(-54., 20., 7.2) {
+        column(b, at(134.6), x(u), floor, HEAD, true);
     }
     for [a, z, l, r] in [[124.7, 168.9, 21.4, 35.7], [127.4, 160.1, -77.4, -58.6], [83.5, 127.4, -72.5, -58.6]] {
         wing(a, z, l, r, 0x818888, None);

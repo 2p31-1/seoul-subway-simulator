@@ -1343,6 +1343,39 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
     }
     [x0, x0 + total]
 }
+/// A row of gates with fences and signs, in a room that is not a `Hall`. The way
+/// out lies towards `out` along the line. Returns the middle of the wide gate.
+pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2], y: f64, [left, right]: [f64; 2], most: f64) -> f64 {
+    let hall = Hall { y, gate, left, right, ..Hall::default() };
+    // Silver ones with arms, photographs 19203 and 19190.
+    let [x0, x1] = gates(b, &hall, Lane {
+        arms: true,
+        line: 0xc3c8c9,
+        closed: true,
+        kind: NineGate::Disc,
+        rail: false,
+        ends: Ends::Steel,
+        most,
+        lid: None,
+        pane: 0xa9d3cd,
+        turn: false,
+    });
+    let print = hall_signs(b, st, &Shades::default(), out < 0.);
+    let middle = (x0 + x1) / 2.;
+    // Each side reads its own board: blue to the trains, yellow to the way out.
+    for (side, key, w, h) in [(out, print.gates, 6.4, 0.4), (-out, print.out, 4.6, 0.43)] {
+        let d = gate + side * 1.1;
+        b.box_(Mat::RUBBER, d, middle, y + 2.42, w + 0.06, h + 0.06, 0.12, 0x24282b);
+        b.face(key, d + side * 0.064, middle, y + 2.42, w, h, if side > 0. { PI } else { 0. }, WHITE, 0.);
+        for o in [-0.42, 0.42] {
+            b.box_(Mat::STEEL, d, middle + o * w, y + 2.72, 0.035, 0.18, 0.035, 0x7f888b);
+        }
+    }
+    let d = gate + out * 1.2;
+    b.box_(Mat::RUBBER, d, middle, y + 2.44, 1.79, 0.55, 0.17, 0x131719);
+    b.face(labels.led, d + out * 0.09, middle, y + 2.44, 1.73, 0.49, if out > 0. { PI } else { 0. }, WHITE, 0.);
+    x1 - 0.68
+}
 /// Round glass booth beside the gates. Those of Seoul Metro have a brown base,
 /// broad white uprights from the plinth to a flat round lid, and a glass door
 /// between two of them: photographs 38748, 39647, 39519 and 36960. The blue
