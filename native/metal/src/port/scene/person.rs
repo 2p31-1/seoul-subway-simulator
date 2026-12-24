@@ -99,6 +99,7 @@ const CREEP: f64 = 1.3;
 const FLY: f64 = 10.9;
 const DASH: f64 = 21.6;
 const LIFT: f64 = 7.5;
+const SWAY: f64 = 0.35;
 /// Two presses within this many seconds are one double press.
 const TWICE: f64 = 0.32;
 const AROUND: [(f64, f64); 5] = [(0., 0.), (1., 0.), (-1., 0.), (0., 1.), (0., -1.)];
@@ -130,6 +131,10 @@ pub struct Person {
     pub wish: (f64, f64),
     /// Seconds spent walking against something.
     pub stuck: f64,
+    /// A place passed lately and the seconds spent within `SWAY` of it. Between
+    /// two posts a person swings from one to the other without getting on.
+    mark: (f64, f64),
+    around: f64,
     clock: f64,
     jumped: f64,
     strode: f64,
@@ -155,6 +160,8 @@ impl Default for Person {
             lag: 0.,
             wish: (0., 0.),
             stuck: 0.,
+            mark: (0., 0.),
+            around: 0.,
             clock: 0.,
             jumped: -1.,
             strode: -1.,
@@ -178,7 +185,7 @@ impl Person {
         (self.yaw, self.pitch, self.flying) = (yaw, pitch, flying);
         (self.crouched, self.running, self.grounded) = (false, false, false);
         (self.vx, self.vy, self.vz, self.lag) = (0., 0., 0., 0.);
-        (self.wish, self.stuck) = ((0., 0.), 0.);
+        (self.wish, self.stuck, self.around) = ((0., 0.), 0., 0.);
         (self.jumped, self.strode) = (-1., -1.);
         self.feet = self.eye.y - EYES;
     }
@@ -292,7 +299,14 @@ impl Person {
         self.slide(land, self.vx * dt, self.vz * dt, low);
         let (x, z) = (self.eye.x, self.eye.z);
         let gain = (x - from.x) * wish.0 + (z - from.z) * wish.1;
-        self.stuck = if gain < 0.2 * dt * (wish.0 * wish.0 + wish.1 * wish.1) { self.stuck + dt } else { 0. };
+        self.around = if wish == (0., 0.) || js::hypot(&[x - self.mark.0, z - self.mark.1]) > SWAY {
+            self.mark = (x, z);
+            0.
+        } else {
+            self.around + dt
+        };
+        let slow = gain < 0.2 * dt * (wish.0 * wish.0 + wish.1 * wish.1);
+        self.stuck = if slow || self.around > 0.5 { self.stuck + dt } else { 0. };
         if self.flying {
             let lift = Controls::axis(held.up, low);
             self.vy += (lift * LIFT - self.vy) * (1. - js::exp(-9. * dt));

@@ -29,6 +29,9 @@
 | 45 | 조사한 자리의 보도블록과 낙엽, 노량진 좌판 옆 쓰레기, 전주 감싸개, 광운대~상봉 벽돌집의 벽돌 | `port/scene/props/street_sites.rs`, `facade_sites.rs` | `src/scene/street-finish.ts`, `korean-stalls.ts`, `powerlines.ts`, `sangbong-villas.ts` |
 | 45 | 광명역 구내의 선로 여덟을 지도 하나에서 이어 KTX가 터널 안까지 달리고, 역사 양 끝의 하늘이 트인 구간과 터널 입구, 승강장 지붕, 버스터미널을 놓음([설명](rail-map.md)) | `port/scene/gwangmyeong_yard.rs`, `gwangmyeong.rs`, `intercity.rs`, `way.rs`, `seoul_land.rs`, `port/seoul/rail-map.json` | `src/scene/gwangmyeong.ts`, `intercity.ts`, `way.ts`, `seoul-land.ts`, `src/seoul/rail-map.ts` |
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
+| 46 | 비탈에 선 출구에서 앞 계단이 땅까지 이어지게 단을 더 놓음(사람이 못 오르던 출구가 열림) | `port/scene/stations/exit_form.rs` | `src/scene/stations/exit-form.ts` |
+| 46 | 두 기둥 사이에서 좌우로 흔들리기만 하는 사람도 막힌 것으로 봄(선정릉 3번) | `port/scene/person.rs` | `src/scene/person.ts` |
+| 46 | 양촌역에서 나가는 자리를 바닥 끝으로 옮기고, 인천공항1터미널역의 나가는 곳 표지를 계단 앞에 매닮 | `port/scene/platform_access.rs`, `port/scene/stations/fitout.rs` | `src/scene/platform-access.ts`, `src/scene/stations/fitout.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

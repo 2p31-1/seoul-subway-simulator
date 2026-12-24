@@ -1381,7 +1381,8 @@ impl Room<'_> {
             0.3,
             3.2,
         );
-        self.hang(along(0.9), lane(1.6), labels.exit, 2.2, 0.4);
+        // The long stairs of the tall hall leave no room for a head under it.
+        self.hang(along(if self.hall { -0.6 } else { 0.9 }), lane(1.6), labels.exit, 2.2, 0.4);
         // Cladding below the flight, following the slope of the steps.
         let (foot, peak) = (steps * run, steps * rise);
         let (cladding, black) = (tint(core, 1.5), 0x2b2d30);

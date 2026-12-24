@@ -375,7 +375,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             ("Km", "G100") => {
                 let wall = side * (st.edge + st.width.unwrap_or(0.));
                 let d = st.d - dir * 9.6;
-                level(d, wall - side * 0.5, d, wall + side * 4.6, 1.6);
+                // Up to the edge of the floor behind the gates.
+                level(d, wall - side * 0.5, d, wall + side * 5., 1.6);
             }
             // Through the wide end of the hall, between its two piers.
             ("K6", "648") => {

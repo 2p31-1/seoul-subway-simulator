@@ -762,6 +762,16 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
     ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+    // More steps in front of an exit on a slope, down to the pavement.
+    ("scene/subway-entrances", "part 0"),
+    ("scene/subway-entrances", "part 1"),
+    ("scene/subway-entrances", "part 2"),
+    ("scene/subway-entrances", "part 3"),
+    ("scene/subway-entrances", "part 4"),
+    ("scene/subway-entrances", "part 5"),
+    // The way-out sign hangs in front of the stairs, not over them.
+    ("scene/station", "Ke A10 공항화물청사"),
+    ("scene/station", "Ke A10 인천공항1터미널"),
 ];
 
 /// Compare every case of a file with what `port` makes of its input.
