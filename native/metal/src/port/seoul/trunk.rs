@@ -162,11 +162,16 @@ pub fn trunk_edge(trunks: &[On], d: f64) -> Option<f64> {
 /// 선로와 연선을 지을 `Course`. 거리 `d`는 거기서 `sign * d + shift`다. 상행은 기준
 /// 선형에서, 줄기를 함께 쓰는 구간은 줄기에서 짓는다. `common`은 두 선로가 한 구조물에
 /// 있는 구간인가를 묻는다.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Home {
     pub course: Arc<Course>,
     sign: f64,
     shift: f64,
+}
+impl std::fmt::Debug for Home {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Home({} {:+.0} {:+.1})", self.course.line.code, self.sign, self.shift)
+    }
 }
 impl Home {
     pub fn own(c: &Arc<Course>) -> Self {
