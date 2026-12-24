@@ -621,6 +621,38 @@ fn a_small_window_has_the_lever() {
     assert_eq!(show.view, Seen::Cab);
 }
 
+/// A train which its brake holds can change direction, by the buttons of every
+/// layout.
+#[test]
+fn the_reverser_moves_while_the_brake_holds() {
+    use seoul_port::simulation::Reverser;
+    for (width, height, touch) in [(1440., 900., false), (640., 400., false), (393., 852., true), (852., 393., true)] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, [0.; 4]);
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        if touch {
+            p.click("운전대");
+        }
+        let name = format!("{width}x{height}");
+        for notch in [-1, -3, -8, -9] {
+            if notch == -9 {
+                p.press("KeyB");
+            }
+            while p.sim().notch > notch {
+                p.press("KeyS");
+            }
+            p.run(0.3);
+            for (label, way) in [("후진", Reverser::Reverse), ("중립", Reverser::Neutral), ("전진", Reverser::Forward)] {
+                p.click(label);
+                p.run(0.3);
+                assert_eq!((p.sim().reverser, p.sim().notch, p.sim().speed), (way, notch, 0.), "{name} {label}");
+            }
+        }
+    }
+}
+
 /// The first step of a held lever comes 300 ms after the finger, before the
 /// trip moves on in that frame, and the next ones count from there. Messages
 /// keep clear of the lever.
