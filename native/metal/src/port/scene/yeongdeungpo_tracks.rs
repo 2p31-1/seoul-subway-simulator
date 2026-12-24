@@ -1,0 +1,151 @@
+//! Where the tracks of Yeongdeungpo lie: the nine platform roads through both
+//! throats and the sidings on the south side.
+use crate::js;
+use std::sync::LazyLock;
+
+// Yard tracks of OpenStreetMap (ODbL), cut every ten metres at right angles to
+// platform road 1. Distances are metres from the middle of the platforms, +
+// towards Sindorim, and to the side of the middle between roads 1 and 2, +
+// towards the plaza. Along the high platforms the roads keep the straight
+// lines of the station model. Singil side: 5 runs into 6 at 77 m, 6 into 7 at
+// 188 m. Sindorim side: 5 is OSM 311725613 and 6 is 315166260; 315166254
+// between 4 and 5 ends at a buffer stop.
+// An estimate: roads 8 and 9 are moved by up to 0.9 m where the map has them,
+// at 2.9 m the closest and too near for two trains to pass, less than
+// four metres from their neighbour.
+// `road` and `along` (the metres on that road itself) hold one number for
+// each ten metres from -480 on, `wired` and `plain` the ends of a siding and
+// evenly spaced numbers between them.
+const FIRST: f64 = -480.;
+const STEP: f64 = 10.;
+
+pub struct Siding {
+    /// Has an overhead line.
+    pub wired: bool,
+    pub from: f64,
+    pub to: f64,
+    side: Vec<f64>,
+}
+impl Siding {
+    pub fn side(&self, s: f64) -> f64 {
+        between(&self.side, (s - self.from) / (self.to - self.from) * (self.side.len() as f64 - 1.))
+    }
+    pub fn reaches(&self, s: f64) -> bool {
+        s >= self.from && s <= self.to
+    }
+}
+#[derive(Default)]
+struct Tracks {
+    roads: Vec<Vec<f64>>,
+    along: Vec<Vec<f64>>,
+    sidings: Vec<Siding>,
+}
+static TRACKS: LazyLock<Tracks> = LazyLock::new(|| {
+    let mut out = Tracks::default();
+    for row in include_str!("yeongdeungpo_tracks.txt").lines() {
+        let mut parts = row.split(' ');
+        let kind = parts.next().unwrap();
+        let mut n: Vec<f64> = parts.map(|p| p.parse().unwrap()).collect();
+        match kind {
+            "road" => out.roads.push(n.split_off(1)),
+            "along" => out.along.push(n.split_off(1)),
+            _ => {
+                let side = n.split_off(2);
+                out.sidings.push(Siding { wired: kind == "wired", from: n[0], to: n[1], side });
+            }
+        }
+    }
+    out
+});
+
+/// A curve through evenly spaced values, level beyond both ends.
+fn between(v: &[f64], u: f64) -> f64 {
+    let last = v.len() - 1;
+    let u = js::max(0., js::min(last as f64, u));
+    let i = (u as usize).min(last - 1);
+    let f = u - i as f64;
+    let (a, b) = (v[i], v[i + 1]);
+    let before = if i > 0 { v[i - 1] } else { 2. * a - b };
+    let after = if i + 2 <= last { v[i + 2] } else { 2. * b - a };
+    let (p, q) = ((b - before) / 2., (after - a) / 2.);
+    // Without overshoot where a turnout starts.
+    let hold = |m: f64| if (b - a) * m <= 0. { 0. } else { m.signum() * js::min(m.abs(), 3. * (b - a).abs()) };
+    let (p, q) = (hold(p), hold(q));
+    let (g, h) = (f * f * (3. - 2. * f), f * (1. - f));
+    a + (b - a) * g + h * ((1. - f) * p - f * q)
+}
+/// Metres along road 1 at `t` metres along another road.
+pub fn station_metre(road: usize, t: f64) -> f64 {
+    let v = &TRACKS.along[road];
+    let i = v.partition_point(|x| *x <= t).clamp(1, v.len() - 1);
+    FIRST + STEP * (i as f64 - 1. + (t - v[i - 1]) / (v[i] - v[i - 1]))
+}
+pub fn road(i: usize, s: f64) -> f64 {
+    let own = between(&TRACKS.roads[i], (s - FIRST) / STEP);
+    // 5 runs into 6 and 6 into 7. Just before they part, their curves would
+    // cross by a centimetre: there they lie on the same rails.
+    if i == 4 || i == 5 { js::max(own, road(i + 1, s)) } else { own }
+}
+pub fn sidings() -> &'static [Siding] {
+    &TRACKS.sidings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roads_keep_apart_or_share_their_rails() {
+        for s in -480..=480 {
+            let s = s as f64;
+            let at: Vec<f64> = (0..9).map(|i| road(i, s)).collect();
+            for (i, p) in at.windows(2).enumerate() {
+                let gap = p[0] - p[1];
+                // The roads that run together: 5 into 6 and 6 into 7.
+                let joins = s < 0. && (i == 4 || i == 5) || s > 440. && i == 0;
+                assert!(gap > if joins { -0.01 } else { 3.9 }, "roads {} and {} at {s}: {gap:.2}", i + 1, i + 2);
+            }
+        }
+    }
+    #[test]
+    fn platform_roads_are_straight_along_the_trains() {
+        // Roads 5 to 9 turn away sooner on the Singil side.
+        let from = [-130, -130, -130, -130, -20, -40, -70, -70, -70];
+        for (i, x) in [2.15, -2.15, -15., -19.3, -30.8, -35.3, -47., -52.1, -64.1].into_iter().enumerate() {
+            for s in from[i]..=130 {
+                let off = road(i, s as f64) - x;
+                assert!(off.abs() < 0.15, "road {} at {s}: {off:.2}", i + 1);
+            }
+        }
+    }
+    #[test]
+    fn roads_are_measured_along_the_curve() {
+        // Road 1 bends 0.0202 rad to the south over the 90 m towards Sindorim
+        // on the map and lies straight over the 90 m towards Singil, so a road
+        // further south is shorter by its distance times that angle.
+        let across = |s: f64, i: usize| road(0, s) - road(i, s);
+        for i in 0..9 {
+            assert!(station_metre(i, 0.).abs() < 1e-9);
+            for (s, bend) in [(90., 0.0202), (-90., 0.)] {
+                let own = s - bend * across(s, i);
+                let off = station_metre(i, own) - s;
+                assert!(off.abs() < 0.15, "road {} at {s}: {off:.2}", i + 1);
+            }
+        }
+    }
+    #[test]
+    fn sidings_stay_south_of_the_platform_roads() {
+        let south = sidings().iter().filter(|t| t.side(t.from) < -45. && t.to - t.from > 200.);
+        let south: Vec<_> = south.collect();
+        assert_eq!(south.len(), 5);
+        for t in &south {
+            for s in -60..=60 {
+                let s = s as f64;
+                if t.reaches(s) {
+                    assert!(road(8, s) - t.side(s) > 3.9, "{s}: {}", t.side(s));
+                }
+            }
+        }
+        assert!(sidings().iter().any(|t| t.wired));
+    }
+}
