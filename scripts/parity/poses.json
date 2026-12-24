@@ -743,6 +743,8 @@
 {"id": "map-kc-yongsan-out2-d", "route": "Kc", "dir": 1, "station": "용산", "offset": 420, "view": "cab", "tags": ["map"], "note": "용산을 떠나 이촌 쪽, Kc 하행"},
 {"id": "map-kc-yongsan-out1-u", "route": "Kc", "dir": -1, "station": "용산", "offset": 150, "view": "cab", "tags": ["map"], "note": "용산을 떠나 효창공원앞 쪽, Kc 상행"},
 {"id": "map-kc-yongsan-out2-u", "route": "Kc", "dir": -1, "station": "용산", "offset": 420, "view": "cab", "tags": ["map"], "note": "용산을 떠나 효창공원앞 쪽, Kc 상행"},
+{"id": "map-kc-wangsimni-island", "route": "Kc", "dir": 1, "station": "왕십리", "view": "free", "spot": [-30, 6.3, 2.9], "yaw": 0, "tags": ["map"], "note": "왕십리 1·2번 승강장에서 청량리 쪽, 사진 20180과 같은 방향"},
+{"id": "map-kd-wangsimni-island", "route": "Kd", "dir": 1, "station": "왕십리", "view": "free", "spot": [-30, -6.4, 2.9], "yaw": 0, "tags": ["map"], "note": "왕십리 3·4번 승강장에서 청량리 쪽, 사진 18820과 같은 방향"},
 {"id": "map-kc-wangsimni-in-d", "route": "Kc", "dir": 1, "station": "왕십리", "offset": -230, "view": "cab", "tags": ["map"], "note": "왕십리 진입, Kc 하행"},
 {"id": "map-kc-wangsimni-in-u", "route": "Kc", "dir": -1, "station": "왕십리", "offset": -230, "view": "cab", "tags": ["map"], "note": "왕십리 진입, Kc 상행"},
 {"id": "map-kc-cheongnyangni-in-d", "route": "Kc", "dir": 1, "station": "청량리", "offset": -210, "view": "cab", "tags": ["map"], "note": "청량리 진입, Kc 하행"},
