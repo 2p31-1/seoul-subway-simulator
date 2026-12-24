@@ -310,13 +310,23 @@ impl<'a> Ride<'a> {
                 let edge = !within && (i < 2 || i + 3 > count);
                 if !found.is_empty() && !(edge && self.ends(from, p)) {
                     let depth = self.tell(found, from, *p, "road");
-                    self.out.hit = self.out.hit.max(depth);
+                    if !self.allowed(from, depth) || own {
+                        self.out.hit = self.out.hit.max(depth);
+                    }
                     if own {
                         self.own_hit = self.own_hit.max(depth);
                     }
                 }
             }
         }
+    }
+    /// Whether the table has this place with at least that much.
+    fn allowed(&self, d: f64, depth: f64) -> bool {
+        let st = self.c.before(d);
+        TIGHT.iter().any(|(key, dir, name, [a, z], most)| {
+            let here = *key == &*self.c.line.code && *dir == self.c.dir && *name == &*st.stop.name;
+            here && (a - 2.5..=z + 2.5).contains(&(d - st.d)) && depth <= most + 0.005
+        })
     }
     /// Whether a road ends within a few metres, also beyond this section.
     fn ends(&self, from: f64, p: &[f64; 2]) -> bool {
@@ -511,9 +521,12 @@ impl<'a> Ride<'a> {
             for d in (0..).map(|j| a + 0.25 + f64::from(j) * 0.5).take_while(|d| *d < z) {
                 // Two heads run together at the blades and frogs of points.
                 let heads = built.across(d, |m| m == Mat::CHROME);
-                let head = |x: f64| heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && l[1].max(r[1]).abs() < CANT);
+                let head = |x: f64, level: f64| {
+                    heads.iter().any(|[l, r]| l[0] - 0.05 < x && r[0] + 0.05 > x && (l[1].max(r[1]) - level).abs() < CANT)
+                };
                 for (road, missing) in missing.iter_mut().enumerate() {
-                    let middle = if road == 0 { 0. } else { gap_at(c, d) };
+                    // The opposite road has levels of its own in places.
+                    let (middle, level) = if road == 0 { (0., 0.) } else { (gap_at(c, d), c.beside(d)) };
                     // The road beside is left out where it has its own bore or level.
                     let hidden = if road == 0 {
                         self.junction(d) && !self.crossing.is_some_and(|[a, b]| d >= a && d <= b)
@@ -522,7 +535,7 @@ impl<'a> Ride<'a> {
                         self.junction(d) || c.tunnel(d) || shared_route(c, d, 1.) || stacked || middle < 1.6
                     };
                     for (side, [length, left]) in [-1., 1.].iter().zip(missing) {
-                        if !head(middle + side * self.gauge / 2.) {
+                        if !head(middle + side * self.gauge / 2., level) {
                             *length += 0.5;
                             *left += if hidden { 0.5 } else { 0. };
                             continue;
@@ -627,6 +640,15 @@ const KNOWN: &[(&str, f64, f64, f64)] = &[
     ("K1D", -1., 1692., 0.),
     ("K1S", 1., 2038., 0.),
     ("K1S", -1., 2104.5, 0.),
+];
+/// 회기와 상봉의 승강장 끝이 옆 선로에 조금 들어온 자리. 허용 0.3 m 안이라 봐준다.
+/// 계통, 방향, 앞서 지난 역, 역에서 어디부터 어디까지, 깊이
+type Tight = (&'static str, f64, &'static str, [f64; 2], f64);
+const TIGHT: &[Tight] = &[
+    ("Kf", 1., "청량리", [1213., 1279.], 0.23),
+    ("Kf", 1., "중랑", [846., 874.], 0.1),
+    ("Kf", -1., "상봉", [13., 41.], 0.1),
+    ("Kf", -1., "회기", [49., 115.], 0.24),
 ];
 const HELD: &[&str] = &[
     "K1G", "K2D", "K3", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
