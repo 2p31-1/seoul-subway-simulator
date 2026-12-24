@@ -8,6 +8,8 @@ use crate::scene::open_station::{Apron, Bench};
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::stations::namwirye_hall::namwirye_hall;
+use crate::scene::stations::namwirye_platform::{escalators, glass_lift, panel_column, wide_board};
+use crate::scene::stations::namwirye_yard::namwirye_yard;
 use crate::scene::verge::verge;
 use crate::scene::way::gap_at;
 
@@ -158,6 +160,11 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.box_(Mat::PAINT, m, q, (roof + f) / 2., 0.096, roof - f, 0.52, IVORY);
                 let plate = if s == st.side { labels.pole } else { labels.far_pole };
                 b.face(plate, m, q - s * 0.052, f + 1.68, 0.5, 0.88, -s * HALF, 0xffffff, 0.);
+            } else if i % 4. == 3. && i != 15. {
+                // Across the middle of the window grid.
+                let q = wall - s * 0.24;
+                b.box_(Mat::PAINT, m, q, f + 1.86, 0.05, 0.72, 1.5, 0xa91c48);
+                b.face(wide_board(b, (s == st.side) == (dir > 0.)), m, q - s * 0.029, f + 1.86, 1.48, 0.7, -s * HALF, 0xffffff, 0.);
             } else if i % 4. == 2. {
                 bench(m, wall - s * 0.73, s);
             } else if i == 15. {
@@ -200,9 +207,10 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
     for i in js::range(0., 40.) {
         let rise = (deck - f) * (i + 1.) / 40.;
         let d = at(-7.7 + 0.286 * i);
-        b.box_(Mat::GRANITE, d, stair, f + rise / 2., 2.52, rise, 0.29, IVORY);
-        b.box_(Mat::STEEL, d - dir * 0.131, stair, f + rise, 2.5, 0.012, 0.03, 0x5d6264);
+        b.box_(Mat::STEEL, d, stair, f + rise / 2., 2.52, rise, 0.29, 0x35383a);
+        b.box_(Mat::STEEL, d - dir * 0.131, stair, f + rise, 2.1, 0.012, 0.03, 0xc9a43a);
     }
+    escalators(b, at(-7.7), dir, 11.3, stair, f, deck);
     for s in [-1., 1.] {
         let u = stair + s * 1.33;
         b.box_(Mat::PAINT, at(-1.94), u, (deck + f) / 2., 0.13, deck - f, 11.9, IVORY);
@@ -221,6 +229,12 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
     b.box_(Mat::STRIP, at(-3.5), stair, top - 0.24, 0.13, 0.077, 8.92, 0xf8f6e5);
     b.box_(Mat::PAINT, at(-8.), stair, f + 2.91, 2.34, 0.62, 0.16, SLATE);
     b.face(labels.exit, at(-8.09), stair, f + 2.91, 2.25, 0.56, if dir > 0. { 0. } else { PI }, 0xffffff, 0.);
+    // Columns below the bridge and the lift behind them, 6326 and 6327. Their
+    // distances along the platform are estimates.
+    let column = stair + dir * 1.35;
+    panel_column(b, at(4.6), column, f, deck - 0.6, None);
+    panel_column(b, at(8.6), column, f, deck - 0.6, Some((if st.side == -dir { labels.pole } else { labels.far_pole }, dir)));
+    glass_lift(b, at(11.2), x(0.3 - outer) + dir * 1.72, dir, f, 6.84);
     // Jamsil-bound platform and ground-level hall on the north side.
     let hall = x(outer + 8.5);
     b.box_(Mat::CEMENT, st.d, hall, f - 2.34, 17., 4.68, 26., 0x9a9b96);
@@ -264,6 +278,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
     };
     passage(-outer, outer + 3.1, 5., 8.);
     namwirye_hall(b, st, center, labels.exterior);
+    namwirye_yard(b, st);
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53

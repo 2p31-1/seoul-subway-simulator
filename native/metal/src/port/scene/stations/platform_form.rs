@@ -262,6 +262,8 @@ pub struct Form {
     /// Beyond this distance past the centre the wall steps forward to the
     /// given depth.
     pub jut: Option<[f64; 2]>,
+    /// Length over which the end of the wall turns towards the doors (25220).
+    pub slant: f64,
     pub lift: Lifts,
     /// Width of the stairs in the middle of an island, and how far in front of
     /// them two square posts stand.
@@ -533,6 +535,7 @@ impl Default for Form {
             width: None,
             row: None,
             jut: None,
+            slant: 0.,
             lift: Lifts::None,
             flight: None,
             beside: None,
@@ -691,6 +694,7 @@ struct Row<'a> {
     width: Option<f64>,
     row: Option<f64>,
     jut: Option<[f64; 2]>,
+    slant: Option<f64>,
     lift: Option<Lifts>,
     flight: Option<Vec<f64>>,
     beside: Option<&'a str>,
@@ -851,6 +855,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.width = r.width.or(p.width);
             p.row = r.row.or(p.row);
             p.jut = r.jut.or(p.jut);
+            p.slant = r.slant.unwrap_or(p.slant);
             p.lift = r.lift.unwrap_or(p.lift);
             p.flight = flight.or(p.flight);
             p.beside = hex(r.beside).or(p.beside);
@@ -3036,10 +3041,16 @@ pub fn form_step(b: &Batch, form: &Form, d: f64, x: f64, s: f64, f: f64, top: f6
     let Some(([from, depth], width)) = form.jut.zip(form.width) else { return };
     let at = d + s * from;
     let face = x + s * (width - depth);
-    let point = |u: f64, h: f64| b.coord(at, u, h);
+    let near = at - s * form.slant;
+    let point = |u: f64, h: f64| b.coord(if u == x { near } else { at }, u, h);
     // The courses run upwards in the texture, as on the wall itself.
     for (lo, hi, k) in [(-0.36, 0.86, 0.36), (0.86, 1.8, 0.74), (1.8, top, 0.95)] {
         b.quad(key, point(x, hi), point(x, lo), point(face, lo), point(face, hi), tint(shade, k), tile);
+    }
+    if form.slant > 0. {
+        let (foot, skirt) = (|u: f64, h: f64| b.coord(if u == x { near } else { at } - s * 0.012, u, h), f + 0.12);
+        b.quad(Mat::BASE, foot(x, skirt), foot(x, f), foot(face, f), foot(face, skirt), 0x2a2829, 1.);
+        return;
     }
     b.box_(Mat::BASE, at - s * 0.006, (x + face) / 2., f + 0.06, js::abs(face - x), 0.12, 0.012, 0x2a2829);
 }

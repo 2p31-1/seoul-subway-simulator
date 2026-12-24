@@ -3,6 +3,7 @@ use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood
 use super::geometry::Batch;
 use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
+use super::stations::lean_exits::lean_roof;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
@@ -328,6 +329,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             shell_roof(b, &site);
         } else if form.slope || shape == Shape::Slope {
             sloped_roof(b, e, &site, &form);
+        } else if let Shape::Lean(kind) = shape {
+            lean_roof(b, e, &site, kind);
         } else if shape == Shape::Curve {
             frame_roof(b, e, &site, &curved(e), front, tint);
         } else if shape == Shape::Portal {
@@ -406,7 +409,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     p.fill_rect(0., 0., w, h);
                     p.set_text_align(Align::Center);
                     p.set_text_baseline(Baseline::Middle);
-                    if shape == Shape::Portal {
+                    if plate.size[0] < 200. {
                         title(e.exit, w / 2., h * 0.46, 74., w - 14., 0xf2b92c);
                         title(e.station, w / 2., h * 0.88, 17., w - 8., white);
                     } else if plate.blue {

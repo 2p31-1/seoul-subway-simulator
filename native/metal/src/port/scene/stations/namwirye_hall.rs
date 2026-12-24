@@ -8,7 +8,7 @@ use crate::scene::signs::SignKey;
 
 const PANEL: u32 = 0xe6e7e4;
 const STRIPE: u32 = 0xa49d90;
-const PANE: u32 = 0x2b4a52;
+const PANE: u32 = 0x4f8fa6;
 const DARK: u32 = 0x23343d;
 const LINE: u32 = 0xc3c6c4;
 // OSM building outline, 84 by 35 m, beside the Bokjeong-bound platform.
