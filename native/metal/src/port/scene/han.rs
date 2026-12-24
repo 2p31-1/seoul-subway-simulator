@@ -2,7 +2,7 @@
 use crate::course::{Course, HanCrossing, Platform};
 use crate::lines::{clamp, mix, smoothstep};
 use crate::scene::other_lines::{YONGSAN_FAN, apart, mate_pair};
-use crate::seoul::map::l1::{reference, seen, six};
+use crate::seoul::map::l1::{along_table, reference, seen, six};
 
 // Sections across the fitted K1 fast, K1 and K1S limited roads, projected
 // normal to the outbound D track. Metres from its north abutment, then
@@ -59,6 +59,88 @@ const NORYANGJIN: [f64; 6] = [-28., -18., -2.6, 2.6, 14.8, 18.6];
 // Read from the OSM tracks across the middle of the station. The through
 // road between the two of the Gyeongui-Jungang Line is not among them.
 const YONGSAN: [f64; 14] = [-41.4, -34.5, -22.3, -17.4, -6., -1.6, 13.3, 17.3, 32.1, 35.6, 48.1, 52.4, 56.9, 73.1];
+/// 용산의 승강장과 한강철교 사이. 역에서 잰 거리, 완행 하행에서 서쪽으로 잰 급행 하행·상행, 완행 상행,
+/// 본선 하행·상행, 그 서쪽 구내의 여섯 선로다. OSM을 20 m마다 읽었다(405672584, 405672578, 380135992,
+/// 1025048368, 1025048367과 823086880, 1025048366, 823086878, 1025048364, 1025048363과 298992061,
+/// 1025048362와 428889978, 1030014288). 구내 선로는 다른 선로와 만난 뒤에는 그 선로의 값이다. 본선 상행은
+/// 420 m까지 823086880이고, 거기부터 298992061로 옮긴다. 구내 선로 하나(428889980)는 없다.
+#[rustfmt::skip]
+const YONGSAN_SOUTH: [[f64; 12]; 19] = [
+    [115., -16.3, -11.4, 4.4, 19.3, 23.3, 38.1, 41.6, 54.1, 58.4, 62.9, 79.1],
+    [140., -16.2, -11.4, 4.2, 19.6, 23.6, 38.4, 41.9, 54.2, 58.6, 63.1, 79.5],
+    [160., -16., -11.6, 3.9, 19.9, 23.9, 38.4, 41.9, 54.1, 58.5, 63.1, 79.3],
+    [180., -15.3, -11.4, 3.8, 20.1, 24.1, 38.5, 41.9, 53.7, 58.4, 62.9, 78.4],
+    [200., -13.9, -10.4, 3.8, 20.3, 24.5, 38.6, 42.2, 52., 58., 62.6, 77.1],
+    [220., -12.6, -9.1, 3.9, 20.7, 24.9, 38.7, 42.2, 48.8, 57.4, 62.1, 75.5],
+    [240., -11.6, -7.8, 4., 21., 25.3, 38., 41.5, 45., 56.1, 60.9, 73.2],
+    [260., -10.9, -6.6, 4.1, 21., 25.4, 36.3, 39.6, 41., 53.9, 58.8, 70.],
+    [280., -10.3, -5.6, 4.6, 20.7, 25.1, 34., 36.5, 36.8, 51.3, 56.3, 65.7],
+    [300., -10., -5., 4.9, 20.1, 24.6, 31.3, 32.4, 32.4, 48.3, 53.4, 60.4],
+    [320., -10., -5., 5., 19.4, 24.1, 28.2, 28.2, 28.2, 45., 50.7, 55.1],
+    [340., -10., -5., 4.8, 18.8, 23.6, 24.6, 24.6, 24.6, 41.8, 48.2, 50.4],
+    [360., -9.9, -5., 4.7, 18.3, 23.2, 23.2, 23.2, 23.2, 39.1, 45.2, 45.6],
+    [380., -9.7, -4.9, 4.6, 17.9, 22.9, 22.9, 22.9, 22.9, 37.1, 40.8, 40.8],
+    [400., -9.5, -4.8, 4.6, 17.5, 22.5, 22.5, 22.5, 22.5, 35., 36.2, 36.2],
+    [420., -9.5, -4.8, 4.8, 17., 22.2, 22.2, 22.2, 22.2, 32.7, 32.7, 32.7],
+    [460., -9.8, -4.8, 5.3, 16.3, 21.9, 21.9, 21.9, 21.9, 27.4, 27.4, 27.4],
+    [500., -10.3, -5.1, 5.9, 15.5, 21.8, 21.8, 21.8, 21.8, 22.6, 22.6, 22.6],
+    [530., -10.4, -5.2, 6.2, 14., 20., 20., 20., 20., 20., 20., 20.],
+];
+/// 그 표의 값과 철교의 표로 넘어간 정도. 줄기의 선형에서 한 지도의 선로만 이 자리에 있다.
+fn yongsan_south(c: &Course, pair: usize, y: f64) -> Option<([f64; 11], f64)> {
+    let last = YONGSAN_SOUTH.len() - 1;
+    if c.line.code != "K1" || pair != 2 || !reference(c) || !(YONGSAN_SOUTH[0][0]..YONGSAN_SOUTH[last][0]).contains(&y) {
+        return None;
+    }
+    let i = YONGSAN_SOUTH.iter().position(|r| r[0] > y)?;
+    let (a, b) = (YONGSAN_SOUTH[i - 1], YONGSAN_SOUTH[i]);
+    let (h, t) = (b[0] - a[0], (y - a[0]) / (b[0] - a[0]));
+    let slope = |k: usize, j: usize| {
+        let (p, q) = (YONGSAN_SOUTH[k.saturating_sub(1)], YONGSAN_SOUTH[(k + 1).min(last)]);
+        // 승강장 옆에서는 곧다.
+        if k == 0 { 0. } else { (q[j] - p[j]) / (q[0] - p[0]) * h }
+    };
+    let (t2, t3) = (t * t, t * t * t);
+    let at = |n: usize| {
+        let j = n + 1;
+        a[j] * (2. * t3 - 3. * t2 + 1.) + slope(i - 1, j) * (t3 - 2. * t2 + t) + b[j] * (3. * t2 - 2. * t3) + slope(i, j) * (t3 - t2)
+    };
+    Some((std::array::from_fn(at), smoothstep(470., 530., y)))
+}
+/// 용산 북쪽에서 완행 두 선로의 간격(OSM 308993740, 317153983, 423890006). 역에서 하행으로 잰 거리다. 승강장 앞의
+/// 상행은 OSM에서 5.5 m까지 떨어져 있지만, 곧은 승강장(4.4 m)에 맞추어 110 m에서 1.1 m 안쪽에 둔다.
+const NORTH_GAP: [[f64; 2]; 20] = [
+    [-650., 4.75], [-610., 4.8], [-570., 4.72], [-530., 4.87], [-500., 4.7], [-470., 4.22], [-440., 4.], [-400., 4.], [-370., 4.3],
+    [-340., 4.55], [-310., 4.35], [-285., 4.4], [-260., 4.65], [-233., 4.95], [-213., 5.15], [-193., 5.25], [-173., 5.2], [-153., 5.],
+    [-133., 4.65], [-115., 4.4],
+];
+/// 북쪽 구내의 모형이 끝나는 곳부터 승강장까지. 역에서 잰 거리와, 완행 하행에서 서쪽으로 잰 본선 하행·상행,
+/// 그 서쪽 여섯 선로다. OSM을 20 m마다 읽고 승강장 쪽 60 m에서 역의 자리로 옮긴다(698048379와 423500956,
+/// 380059565와 380153976, 698048378과 380153979, 380153980과 698048377, 698048376, 698048375와 428889981,
+/// 698048374, 428889979).
+#[rustfmt::skip]
+const YONGSAN_NORTH: [[f64; 9]; 9] = [
+    [-275., 17.2, 22.4, 28.8, 35.8, 49.8, 58.3, 63.3, 70.3],
+    [-253., 17.2, 22.4, 31.8, 38.4, 52.7, 58.6, 63.1, 72.8],
+    [-233., 17.5, 22.3, 34.8, 40.3, 54.1, 58.8, 63., 74.7],
+    [-213., 17.7, 22.3, 36.8, 41.5, 54.9, 59., 62.8, 76.4],
+    [-193., 17.9, 22.2, 37.6, 41.2, 55.1, 58.9, 62.8, 77.3],
+    [-173., 18.1, 22.2, 37.7, 41.1, 55., 58.9, 62.8, 77.8],
+    [-153., 18.4, 22.4, 37.8, 41.2, 54.8, 58.8, 62.8, 78.2],
+    [-133., 18.8, 22.8, 37.9, 41.4, 54.4, 58.6, 62.8, 78.7],
+    [-115., 19.3, 23.3, 38.1, 41.6, 54.1, 58.4, 62.9, 79.1],
+];
+/// 줄기의 선형에서 한 지도의 선로만 이 자리에 있다.
+fn yongsan_north(c: &Course, pair: usize, y: f64) -> Option<[f64; 8]> {
+    let out = YONGSAN_NORTH[0][0]..YONGSAN_NORTH[YONGSAN_NORTH.len() - 1][0];
+    if c.line.code != "K1" || pair != 2 || !reference(c) || !out.contains(&y) {
+        return None;
+    }
+    Some(std::array::from_fn(|j| along_table(&YONGSAN_NORTH.map(|r| [r[0], r[j + 1]]), y)))
+}
+/// 한 지도에서 노량진 남쪽 구내의 끝에 닿는 완행 두 선로의 간격. 그 남쪽의 열린 구간과 같다. OSM은 거기서
+/// 460 m에 4.9 m, 600 m부터 4.6 m다. 그 앞 330 m까지는 승강장의 간격(5.2 m)이고, OSM은 5.4 m 안팎이다.
+const SOUTH_GAP: f64 = 4.7;
 fn yongsan_centre(pair: usize) -> f64 {
     (YONGSAN[pair + 2] + YONGSAN[pair + 3]) / 2.
 }
@@ -162,9 +244,18 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
     // 한 지도에서는 승강장을 잰 OSM의 간격(4.4 m)을 완행 두 선로도 쓴다.
     let local = pair == 2 && crate::seoul::map::on(&c.line.code);
     let spread = if pair == 4 { 8.08 } else if local { YONGSAN[5] - YONGSAN[4] - 3.86 } else { 0.14 };
-    let approach = if is_north { 3.86 + spread * (1. - smoothstep(105., 216., yard.abs())) } else { mix(3.86, gauge, fade) };
+    let approach = if is_north { 3.86 + spread * (1. - smoothstep(105., 216., yard.abs())) } else if local && yard > 0. {
+        mix(gauge, SOUTH_GAP, smoothstep(330., 460., yard))
+    } else {
+        mix(3.86, gauge, fade)
+    };
     let gap = mix(approach, pos(pair + 1) - pos(pair), blend);
-    let centre = c.dir * gap / 2.;
+    let south = yongsan_south(c, pair, y);
+    let gap = south.map_or(gap, |(at, out)| mix(at[2], gap, out));
+    let hall = c.dir * gap / 2.;
+    // 북쪽에서는 간격이 바뀌어도 다른 선로의 자리를 승강장의 간격으로 잰다.
+    let open = local && c.line.code == "K1" && reference(c) && (NORTH_GAP[0][0]..NORTH_GAP[NORTH_GAP.len() - 1][0]).contains(&y);
+    let (gap, centre) = if open { (along_table(&NORTH_GAP, y), c.dir * (YONGSAN[5] - YONGSAN[4]) / 2.) } else { (gap, hall) };
     let shift = (pos(pair) + pos(pair + 1)) / 2.;
     let hub = yongsan_blend(pair, y);
     let positions = [0, 1, 2, 3, 4, 5].map(|j| {
@@ -191,6 +282,11 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
         let out = [a, b, 0., gap, e, f];
         std::array::from_fn(|j| if fade == 1. || j / 2 == 1 { positions[j] } else { mix(out[j], NORYANGJIN[j] - NORYANGJIN[pair], fade) })
     });
+    let positions = south.map_or(positions, |([a, b, _, e, f, ..], out)| {
+        let there = [a, b, 0., gap, e, f];
+        std::array::from_fn(|j| mix(there[j], positions[j], out))
+    });
+    let positions = yongsan_north(c, pair, y).map_or(positions, |[e, f, ..]| [positions[0], positions[1], 0., gap, e, f]);
     Some(HanLayout { positions, pair, gap, y })
 }
 
@@ -236,6 +332,15 @@ pub fn sidings(c: &Course, d: f64, layout: &HanLayout) -> [f64; 10] {
     let cut = 1. - smoothstep(135., 326., (noryangjin - d).abs());
     push(p[1] + c.dir * 4.6 * cut);
     push(p[5] + c.dir * 3.8 * cut);
+    if let Some((at, end)) = yongsan_south(c, pair, y) {
+        for k in 0..6 {
+            // 본선 상행과 만난 선로는 그 자리에 겹쳐 둔다.
+            out[2 + k] = if at[5 + k] == at[4] { p[5] } else { mix(at[5 + k], p[5], end) };
+        }
+    }
+    if let Some([_, _, yard @ ..]) = yongsan_north(c, pair, y) {
+        out[2..8].copy_from_slice(&yard);
+    }
     if let Some(pair) = jungang_slots(c, d, y) {
         out[..2].copy_from_slice(&pair);
     }
@@ -270,8 +375,11 @@ pub fn yard_road(c: &Course, d: f64, k: usize) -> Option<f64> {
     if k < 4 {
         return Some(layout.positions[[0, 1, 4, 5][k]]);
     }
-    let x = sidings(c, d, &layout)[k - 2];
-    ((x - layout.positions[5]).abs() > 0.026).then_some(x)
+    let all = sidings(c, d, &layout);
+    let x = all[k - 2];
+    // 앞의 구내 선로와 만난 뒤에는 그 선로 하나만 있다.
+    let earlier = (4..k).map(|i| all[i - 2]).chain([layout.positions[5]]);
+    earlier.into_iter().all(|other| (x - other).abs() > 0.026).then_some(x)
 }
 
 #[cfg(test)]

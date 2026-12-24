@@ -5,37 +5,73 @@
 //! under a sloping roof of white panels and blue glass, with a flat porch on
 //! white posts and a long blue name board. Photos 44079, 44082, 44119, 43237,
 //! 43805, 43810 and 44044. Paradise City has two escalators (43802). Widths, heights and the pitch are estimates.
+//!
+//! Which way each flight runs follows the steps and exits of OpenStreetMap and
+//! the side of the photographs on which the station stands.
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::WHITE;
 use crate::scene::nine_signs::SignKey;
-use crate::scene::stations::arex_hall_parts::{bar, bar_in, ground, mass, panel};
-use crate::scene::stations::arex_parts::{Shed, across, along};
+use crate::scene::stations::arex_hall_parts::{bar, bar_in, ground, mass as block, panel};
+use crate::scene::stations::arex_parts::{Shed, across, along, turn_of};
 use crate::scene::stations::maglev_ground::exit_court;
 
 const PALE: u32 = 0xe3e4e0;
 const TRIM: u32 = 0xc4c8c8;
 const SKY: u32 = 0x86b4d4;
 const GREEN: u32 = 0x86b3a6;
-#[allow(clippy::too_many_arguments)]
-pub fn maglev_exit(s: &Shed, side: &dyn Fn(f64) -> f64, top: f64, under: f64, sign: SignKey, lift: bool, out: f64) {
+/// What the landing at the head of the steps opens to.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Head {
+    /// A door in the wall beside it.
+    Wall,
+    /// A gallery behind it, or beside it on the inner side.
+    Behind,
+    Beside,
+}
+/// One way in. `place` puts a point on the plan of the station: metres up the
+/// steps from their head, and metres away from the wall.
+pub struct Way<'a> {
+    pub place: &'a dyn Fn(f64, f64) -> [f64; 2],
+    /// The steps climb across the line and not along it.
+    pub cross: bool,
+    /// The steps move out to clear a lift, or a road along the wall.
+    pub out: f64,
+    /// Centre of the glazed lift.
+    pub lift: Option<[f64; 2]>,
+    pub head: Head,
+}
+pub fn maglev_exit(s: &Shed, way: &Way, under: f64, sign: SignKey) {
+    let &Way { place, cross, out, .. } = way;
+    let top = 0.;
     let twin = s.st.stop.code == "104";
     let wide = if twin { 6.45 } else { 5.2 };
-    // The steps move out to clear a lift, or a road along the wall.
-    let x = |o: f64| side(o + out);
+    let x = |o: f64| o + out;
     let b = s.b;
-    let low = ground(s, top - 8., x(2.6));
+    let mass = |s: &Shed, key: Mat, a: f64, o: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
+        let [t, q] = place(a, o);
+        let (w, l) = if cross { (l, w) } else { (w, l) };
+        block(s, key, t, q, y, w, h, l, color);
+    };
+    let low = {
+        let [t, q] = place(-8., x(2.6));
+        ground(s, t, q)
+    };
     let drop = under - low;
     let run = js::max(3., drop * 1.75);
     let foot = top - run;
-    let p = |t: f64, o: f64, y: f64| [t, x(o), y];
+    let r = |a: f64, o: f64, y: f64| {
+        let [t, q] = place(a, o);
+        [t, q, y]
+    };
+    let p = |a: f64, o: f64, y: f64| r(a, x(o), y);
     let at = |e: f64| top - run * e;
     let h = |e: f64| under - drop * e;
     let head = 2.75;
     let porch = foot - 3.6;
     let back = top + 2.;
     let eave = low + head;
-    exit_court(s, &x, top, porch, out);
+    exit_court(s, place, top, porch, if way.head == Head::Wall { -0.2 } else { out - 0.4 }, out);
     // Steps by the wall, escalator outside, a pale kerb between them.
     let n = js::max(2., js::round(drop / 0.17));
     for i in js::range(0., n) {
@@ -63,17 +99,21 @@ pub fn maglev_exit(s: &Shed, side: &dyn Fn(f64) -> f64, top: f64, under: f64, si
     }
     // Both sides: a deep white string below, panes above it and a white eave.
     for o in [0.15, wide] {
-        panel(s, Mat::BASE, p(back, o, under - 0.75), p(top, o, under - 0.75), p(top, o, under + 0.3), p(back, o, under + 0.3), PALE);
+        let shut = way.head != Head::Beside || o == wide;
+        let sill = under + if shut { 0.3 } else { 0. };
+        panel(s, Mat::BASE, p(back, o, under - 0.75), p(top, o, under - 0.75), p(top, o, sill), p(back, o, sill), PALE);
         panel(s, Mat::BASE, p(top, o, under - 0.75), p(foot + 0.6, o, low - 0.1), p(foot, o, low + 0.3), p(top, o, under + 0.3), PALE);
-        panel(
-            s,
-            Mat::GLASS,
-            p(back, o, under + 0.3),
-            p(top, o, under + 0.3),
-            p(top, o, under + head - 0.39),
-            p(back, o, under + head - 0.39),
-            GREEN,
-        );
+        if shut {
+            panel(
+                s,
+                Mat::GLASS,
+                p(back, o, under + 0.3),
+                p(top, o, under + 0.3),
+                p(top, o, under + head - 0.39),
+                p(back, o, under + head - 0.39),
+                GREEN,
+            );
+        }
         panel(s, Mat::GLASS, p(top, o, under + 0.3), p(foot, o, low + 0.3), p(foot, o, eave - 0.39), p(top, o, under + head - 0.39), GREEN);
         let line = [[back, under + head], [top, under + head], [foot, eave], [porch, eave]];
         for (i, pair) in line.windows(2).enumerate() {
@@ -143,7 +183,9 @@ pub fn maglev_exit(s: &Shed, side: &dyn Fn(f64) -> f64, top: f64, under: f64, si
     }
     // Landing outside the concourse, with its dark way in.
     mass(s, Mat::CEMENT, (back + top) / 2., x(wide / 2. + 0.1), under - 0.1, wide - 0.1, 0.2, back - top, 0xa7a9a5);
-    mass(s, Mat::BASE, (back + top) / 2., side(0.12), under + 1.1, 0.04, 2.2, 1.7, 0x272d31);
+    if way.head == Head::Wall {
+        mass(s, Mat::BASE, (back + top) / 2., 0.12, under + 1.1, 0.04, 2.2, 1.7, 0x272d31);
+    }
     // Porch: two shallow steps, three posts in front and the name above them.
     mass(s, Mat::CEMENT, (foot + porch) / 2. - 0.1, x(wide / 2. + 0.1), low - 0.35, wide + 0.5, 0.75, foot - porch + 0.5, 0xb0aea6);
     mass(s, Mat::CEMENT, (foot + porch) / 2. - 0.25, x(wide / 2. + 0.1), low - 0.5, wide + 1.1, 0.75, foot - porch + 1.3, 0xb7b4ab);
@@ -156,17 +198,17 @@ pub fn maglev_exit(s: &Shed, side: &dyn Fn(f64) -> f64, top: f64, under: f64, si
     }
     mass(s, Mat::BASE, porch, x(wide / 2. + 0.08), eave - 0.25, wide + 0.3, 0.76, 0.12, PALE);
     mass(s, Mat::BASE, porch - 0.1, x(wide / 2. + 0.08), eave - 0.02, 4.1, 0.86, 0.14, 0x1f62c4);
-    b.face(
-        sign,
-        along(s, porch - 0.18),
-        across(s, x(wide / 2. + 0.08)),
-        eave - 0.02,
-        4.,
-        0.8,
-        if b.course.dir > 0. { 0. } else { PI },
-        WHITE,
-        0.,
-    );
+    // The name faces down the steps.
+    let [t, q] = place(porch - 0.18, x(wide / 2. + 0.08));
+    let [u, v] = place(porch - 1.18, x(wide / 2. + 0.08));
+    let facing = if cross {
+        (v - q) * turn_of(s) * PI / 2.
+    } else if (u - t) * b.course.dir < 0. {
+        0.
+    } else {
+        PI
+    };
+    b.face(sign, along(s, t), across(s, q), eave - 0.02, 4., 0.8, facing, WHITE, 0.);
     // Yellow and black tape on the posts of the escalators, 43802 and 43237.
     for &o in posts {
         for i in js::range(0., 5.) {
@@ -176,36 +218,32 @@ pub fn maglev_exit(s: &Shed, side: &dyn Fn(f64) -> f64, top: f64, under: f64, si
     }
     // A small blue blade points to the platforms from the outer corner.
     mass(s, Mat::BASE, porch + 0.3, x(wide + 0.85), eave - 0.62, 1.3, 0.34, 0.1, 0x2f7fd0);
-    if out != 0. {
+    if out != 0. && way.head == Head::Wall {
         // The landing reaches back to the wall.
         for (y, h, color) in [(under - 0.22, 1.06, PALE), (under + head, 0.24, PALE)] {
-            mass(s, Mat::BASE, (back + top) / 2., side(out / 2. + 0.1), y, out + 0.2, h, back - top, color);
+            mass(s, Mat::BASE, (back + top) / 2., out / 2. + 0.1, y, out + 0.2, h, back - top, color);
         }
         panel(
             s,
             Mat::GLASS,
-            [top, side(0.05), under + 0.3],
-            [top, x(0.15), under + 0.3],
-            [top, x(0.15), under + 1.2],
-            [top, side(0.05), under + 1.2],
+            r(top, 0.05, under + 0.3),
+            p(top, 0.15, under + 0.3),
+            p(top, 0.15, under + 1.2),
+            r(top, 0.05, under + 1.2),
             GREEN,
         );
         panel(
             s,
             Mat::GLASS,
-            [back, side(0.05), under + 0.3],
-            [back, x(0.15), under + 0.3],
-            [back, x(0.15), under + head - 0.1],
-            [back, side(0.05), under + head - 0.1],
+            r(back, 0.05, under + 0.3),
+            p(back, 0.15, under + 0.3),
+            p(back, 0.15, under + head - 0.1),
+            r(back, 0.05, under + head - 0.1),
             GREEN,
         );
     }
-    if !lift {
-        return;
-    }
-    // Glazed lift up to the landing: photos 43805 and 44044.
-    let t = top - 1.35;
-    let q = side(1.55);
+    // Glazed lift up to the landing: photos 43801, 43805, 44044 and 44077.
+    let Some([t, q]) = way.lift else { return };
     let roof = s.f + 1.2;
     let base = low - 0.6;
     mass(s, Mat::GLASS, t, q, (base + roof) / 2., 2.5, roof - base, 2.5, 0x4b95bd);

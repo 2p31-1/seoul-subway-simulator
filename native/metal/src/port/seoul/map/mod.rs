@@ -5,6 +5,7 @@ use super::trunk::{Shared, siding};
 use super::network::Legs;
 use crate::course::{Course, Platform, Track, TrackStop};
 use crate::lines::Line;
+use super::rail_map::GATE;
 use std::sync::LazyLock;
 mod east;
 pub mod l1;
@@ -23,7 +24,7 @@ const MOVED: &[&str] = &[
 /// 9·5번 앞에, 다른 열차보다 63 m 남쪽에 선다. 뻗는 거리는 그 정차점에서 잰다.
 const SHUTTLE: &[Shared] = &[
     Shared::new("K1G", "K1", "영등포", "구로").beside(l1::shuttle).reach(160., l1::YARD - SHUTTLE_STOP),
-    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., 105.).taper(20.),
+    Shared::new("K1G", "K1S", "구로", "금천구청").beside(l1::shuttle_south).levels(l1::shuttle_levels).reach(5., GATE).taper(6.),
 ];
 /// 광명셔틀이 구로에서 다른 열차보다 남쪽에 서는 거리(m).
 pub const SHUTTLE_STOP: f64 = 63.;
@@ -128,6 +129,7 @@ pub fn carries(key: &str, other: &str) -> bool {
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     if on(key) {
         east::fit_profile(key, dir, stops, profile);
+        south::fit_profile(key, stops, profile);
     }
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
@@ -142,7 +144,7 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
 }
 /// 안쪽 상행 선로를 따로 적는 계통인지.
 pub fn has_far(key: &str) -> bool {
-    on(key) && matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke") || uneven(key)
+    on(key) && matches!(key, "K1" | "K1S" | "K1D" | "K1G" | "K4" | "Kd" | "K9" | "K9X" | "Ke") || uneven(key)
 }
 /// 상행과 하행의 대피선이 서로 다른 자리에서 갈라지는 계통인지. 한쪽이 이미 본선에
 /// 닿은 곳에도 다른 쪽이 남아 있다.
@@ -151,7 +153,14 @@ pub fn uneven(key: &str) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    on(&c.line.code) && south::own_decks(c, d)
+    on(&c.line.code) && (south::own_decks(c, d) || east::climbs(c, d))
+}
+/// 하행만 고가로 오르고 상행은 땅에 남는 곳인가. 그 끝에서 노반의 조각을 나눈다.
+pub fn climbs(c: &Course, d: f64) -> bool {
+    on(&c.line.code) && east::climbs(c, d)
+}
+pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
+    east::climb_ends(c).filter(|_| on(&c.line.code))
 }
 /// 두 선로가 멀리 떨어진 저마다의 굴로 드는 곳인가.
 pub fn own_bores(c: &Course, d: f64) -> bool {

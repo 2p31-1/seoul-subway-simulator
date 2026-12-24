@@ -266,7 +266,7 @@ pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
                 seen.push(id);
                 let known = tiles.0.lock().unwrap().get(&id).cloned();
                 let list = known.unwrap_or_else(|| {
-                    let list = Arc::new(find(i, j, closest(c, i, j, id.2)));
+                    let list = Arc::new(find(c, i, j, closest(c, i, j, id.2)));
                     tiles.0.lock().unwrap().insert(id, list.clone());
                     list
                 });

@@ -9,7 +9,7 @@ use crate::scene::han::{BAY_END, bay_shift, han_layout, han_siding};
 use crate::scene::other_lines::line_one;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::way::{gap_at, north_yard_portals};
-use crate::seoul::map::l1::reference;
+use crate::seoul::map::l1::{along_table, reference};
 use crate::seoul::trunk::beside_view;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
@@ -122,9 +122,21 @@ enum Route {
     Siding { column: usize, parent: usize },
     /// Grows out of the player's road.
     Slot { target: f64 },
+    /// 한 지도에서 OSM으로 적은 선로. 표의 첫 점에서 다른 선로와 갈라진다.
+    Path { table: &'static [[f64; 2]], target: f64 },
     /// An express road of the shared map (0 for the down one) to its buffer stop.
     Bay { road: usize, target: f64 },
 }
+/// 용산 북쪽 구내에서 갈라지는 다섯 선로. 역에서 잰 거리와 완행 하행에서 서쪽으로 잰 거리다. 본선 상행에서
+/// 갈라지는 둘(698048378, 380153980), 구내 선로에서 갈라지는 셋(428889982, 428889984, 428889979)이다.
+#[rustfmt::skip]
+const FAN: [(&[[f64; 2]], usize); 5] = [
+    (&[[-326., 22.5], [-313., 24.2], [-293., 26.3], [-273., 29.], [-260., 30.8]], 4),
+    (&[[-386., 22.3], [-373., 23.6], [-353., 25.5], [-333., 27.9], [-313., 30.7], [-293., 33.4], [-273., 36.], [-260., 37.6]], 5),
+    (&[[-362., 32.2], [-353., 34.], [-333., 38.7], [-313., 42.5], [-293., 46.5], [-273., 50.1], [-260., 51.9]], 6),
+    (&[[-428., 55.8], [-413., 58.1], [-393., 60.4], [-373., 62.4], [-353., 63.6], [-333., 63.9], [-313., 63.6], [-293., 63.4], [-273., 63.3], [-260., 63.2]], 8),
+    (&[[-346., 63.8], [-333., 64.4], [-313., 66.], [-293., 67.8], [-273., 70.5], [-260., 72.]], 9),
+];
 struct Road {
     from: f64,
     to: f64,
@@ -155,7 +167,8 @@ impl Roads {
                 let mut q = self.origin(c, s) + if column > 0 { sample(s, column) } else { 0. };
                 // The generic Namyeong scenery omits the innermost road beside
                 // the Line 1 formation. Tie into its surviving neighbour at the seam.
-                if !self.main && column == 1 && s < -1030. {
+                // On the shared map both mains run on to the north (map/l1.rs).
+                if !self.main && column == 1 && s < -1030. && !crate::seoul::map::on(&c.line.code) {
                     q = mix(self.origin(c, s) + sample(s, 2), q, smoothstep(START, -1030., s));
                 }
                 if self.main && (column == 3 || column == 5) && from < -800. {
@@ -175,6 +188,10 @@ impl Roads {
                     q = mix(-3.86, q, smoothstep(from, from + 45., s));
                 }
                 mix(q, self.x(c, &self.lines[parent], s), smoothstep(-498., to, s))
+            }
+            Route::Path { table, target } => {
+                let ([from, _], [to, end]) = (table[0], table[table.len() - 1]);
+                self.origin(c, s) + along_table(table, s) + (target - end) * smoothstep(from, to, s)
             }
             Route::Slot { target } => target * smoothstep(from, END, s),
             Route::Bay { road, target } => target + bay_shift(road, s) - bay_shift(road, END),
@@ -213,7 +230,13 @@ fn lay_out(c: &Course) -> Roads {
             lines.push(road(-474. + index * 27., END, Route::Stub { index, target: slots[i] }));
         }
     }
-    if reverse {
+    if !main && reference(c) {
+        // 구내 선로 셋은 승강장으로 가는 선로에 닿는다. 가장 동쪽 것(380059562)은 OSM에서 27 m 더 남쪽에서 만난다.
+        for (from, column, slot, split) in [(START, 1, 2, -465.), (START, 2, 3, -465.), (-900., 3, 5, -330.), (-850., 4, 6, -350.), (-1000., 5, 6, -300.), (START, 6, 7, -300.)] {
+            lines.push(survey(from, column, slot, split));
+        }
+        lines.extend(FAN.iter().map(|&(table, slot)| road(table[0][0], END, Route::Path { table, target: slots[slot] })));
+    } else if reverse {
         // The northbound express is on the far western side of the fan.
         // Bring the intervening sidings back into the local pair in stages.
         for (column, from, parent, to) in [(1, START, 0, -360.), (2, START, 1, -365.), (3, -900., 1, -325.), (4, -850., 1, -290.)]

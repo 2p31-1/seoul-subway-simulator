@@ -149,9 +149,9 @@ pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
 /// 회기의 1호선 레일. 경의중앙선 승강장과 나란히 같은 높이에 있고 대합실은 선로 위에 있다
 /// (사진 25763, 3707). 값은 경의중앙선의 것이다.
 pub const HOEGI: f64 = 28.6;
-/// 광운대에서 신이문까지 1호선과 나란한 망우선의 레일 높이. 광운대 정차점에서 잰 거리와
+/// 광운대에서 신이문까지 1호선과 나란한 망우선의 레일 높이. 경춘선의 광운대 정차점(1호선의 것보다 73 m 남쪽)에서 잰 거리와
 /// 1호선 표(line1_profile.rs)의 값이고, 2700 m에서 제 높이로 돌아간다.
-pub const MANGU: &[(f64, f64)] = &[(950., 24.5), (1172., 24.5), (1526., 24.7), (1939., 21.9), (2350., 22.4)];
+pub const MANGU: &[(f64, f64)] = &[(877., 24.5), (1099., 24.5), (1453., 24.7), (1866., 21.9), (2350., 22.6)];
 
 /// 이 파일의 역 표는 모두 정차점(승강장 가운데)에서 잰다. 자료의 역 점은 승강장 끝이라 28~164 m 다르다.
 /// 의정부와 광운대는 본선 두 선로가 역 앞에서 벌어진다. 역에서 잰 거리와 상행까지의 간격이다.
@@ -859,7 +859,7 @@ pub fn to_seoksu(names: &[&str], forward: &mut Legs) {
     let Some(i) = names.iter().position(|n| *n == "금천구청").filter(|&i| i < forward.len()) else { return };
     let st = forward[i][0];
     let far = |p: &[f64; 3]| (p[0] - st[0]).hypot(p[1] - st[1]);
-    let points = road_points("gyeongbu-local-down").iter().filter(|p| p[1] > st[1] && far(p) > 85.);
+    let points = road_points("gyeongbu-local-down").iter().filter(|p| p[1] > st[1] && far(p) > 75.);
     let road: Vec<XY> = points.map(|p| [p[0], p[1]]).collect();
     super::roads::along(&mut forward[i], &road);
 }
@@ -890,13 +890,19 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     }
     // 네 선로가 모인 뒤에는 역의 간격이 아니다.
     let own = at_guil(c, d, 3).or_else(|| hall(c, d).filter(|_| joined(c, d)).map(|h| h[2])).unwrap_or(own);
+    // 구로의 구내 배치가 끝난 뒤에는 역의 간격으로 돌아가지 않고 그 끝에서 갈림의 간격으로 잇는다.
+    let own = guro_layout(c, js::min(d, yard_end(c))).filter(|_| c.line.code == "K1" && c.nearest(d).stop.code == "141" && d > yard_end(c)).map_or(own, |g| g.gap);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
     let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
         let x = siding_at(c, d);
         own + (up - siding - (own - x)) * x / siding
     });
     let st = c.nearest(d);
-    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
+    let two = || {
+        let beyond = two_roads(c, d, own);
+        past_split(c, d).map_or(beyond, |(up, far)| mix(up, beyond, smoothstep(0., 60., far)))
+    };
+    let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
@@ -907,6 +913,19 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
         return out;
     }
     mix(along_table(&GURO_UP, past), out, smoothstep(1122., 1182., past))
+}
+/// 네 선로로 갈라지는 역의 표(`split`)가 끝난 뒤, 그 끝의 상행 간격과 끝에서 떨어진 거리.
+fn past_split(c: &Course, d: f64) -> Option<(f64, f64)> {
+    let st = c.nearest(d);
+    let table = split(&st.stop.code).filter(|_| matches!(c.line.code.as_str(), "K1" | "K1S"))?;
+    let (t, first, last) = ((d - st.d) * c.dir, table[0], table[table.len() - 1]);
+    if t >= last[0] {
+        Some((last[3], t - last[0]))
+    } else if t < first[0] && first[1] == 0. {
+        Some((first[3], first[0] - t))
+    } else {
+        None
+    }
 }
 /// 구로 남쪽의 갈림에서 경부 완행 하행부터 상행까지(OSM 335690423, 311725639, 783570015). 두 고가가 682 m에서
 /// 6 m까지 다가섰다가 다시 벌어진다.

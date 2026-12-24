@@ -723,6 +723,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(210.)
         } else if kh && !outside[j] {
             Some(144.)
+        } else if on && key == "Ki" && name == "능곡" {
+            // The islands of the four-car trains are as long as the platforms of
+            // the Gyeongui Line beside them, about 177 m (OSM 1382978272 and others).
+            Some(170.)
         } else {
             None
         };
@@ -1042,11 +1046,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 if between("천호", "광나루") {
                     dip(-24.);
                 }
-            }
-            // Past the two storeys at Gimpo Airport both roads run level, below Line 5
-            // in the same street. An estimate.
-            if on && ke && between("마곡나루", "김포공항") {
-                profile.push([if name == "김포공항" { d + 650. } else { far - 650. }, -19.5, 0.]);
             }
             // Line 9 climbs over Line 7, which it crosses 411 m past Express Bus
             // Terminal. An estimate.

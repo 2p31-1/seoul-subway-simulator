@@ -29,7 +29,7 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
-use super::other_lines::{along, dug};
+use super::other_lines::{along, dug, on_other_rails};
 use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
@@ -155,10 +155,19 @@ impl Heights {
         let mut out = Self { raster: raster.clone(), cut: KeyMap::default(), nodes: rails.nodes };
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
-        // 금정에서는 옹벽 사이로 내려가는 옆 노선도 같은 땅을 판다.
+        // 금정과 용산에서는 낮게 달리는 옆 노선도 같은 땅을 판다. 노선마다 따로 깎고 낮은 쪽을 두어,
+        // 어느 노선에서 보아도 땅이 같다.
         let dug = dug(c);
+        let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         out.cut_railway(c, [-128., c.length + 128.]);
-        dug.iter().for_each(|(o, span)| out.cut_railway(o, *span));
+        for (o, span) in &dug {
+            let own = std::mem::replace(&mut out.cut, rivers.clone());
+            out.cut_railway(o, *span);
+            for (k, level) in std::mem::replace(&mut out.cut, own) {
+                let low = out.cut.get(&k).map_or(level, |own| js::min(*own, level));
+                out.cut.insert(k, low);
+            }
+        }
         out.cut_beside(c);
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
@@ -346,8 +355,10 @@ impl Heights {
                 // Take no more off a hillside than the formation needs in front of a
                 // tunnel, or the bore stands above the ground behind its mouth.
                 let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
-                let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
-                let cut = mix(p.y - 2., low, smoothstep(120., 360., mouth));
+                // Where the down road climbs over others, those stay on the ground below it.
+                let bed = p.y - 2. + if crate::seoul::map::climbs(c, d) { js::min(0., c.beside(d)) } else { 0. };
+                let low = js::min(bed, c.surface_level(d) - 0.6);
+                let cut = mix(bed, low, smoothstep(120., 360., mouth));
                 // The Gyeonggang line runs over low hills between its stations. The
                 // straight ground estimate would dig the fields out from beside it.
                 let hills = if c.line.code == "Kh" { smoothstep(150., 300., js::abs(d - c.nearest(d).d)) } else { 0. };
@@ -932,7 +943,7 @@ impl SeoulLand {
             })),
             street: Some(Box::new(move |x, z| street.upgrade().is_some_and(|l| l.street(x, z).is_some()))),
             yard: Some(Box::new(move |x, z| yard.upgrade().is_some_and(|l| l.yard(x, z)))),
-            joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
+            joins: Some(Box::new(move |c, i, j, near| joins.upgrade().map_or(vec![], |l| l.joins(c, (i, j), near)))),
         });
     }
     /// `roofAt`, known once the city is there.
@@ -1105,15 +1116,18 @@ impl SeoulLand {
         (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
     }
     /// Sidings of one tile that run on into the player's formation.
-    pub fn joins(&self, (i, j): Cell, near: f64) -> Vec<Join> {
-        let c = &*self.course;
+    pub fn joins(&self, c: &Course, (i, j): Cell, near: f64) -> Vec<Join> {
         let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
         let fouls = |[x, z, u, v]: [f64; 4]| {
             let (dx, dz) = (u - x, v - z);
             self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
         };
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
-        yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false))
+        let mut out = yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false));
+        // 지도의 옆 선로를 따라가다 다른 노선의 본선에 올라타기도 한다(금정). 그 레일은 그 노선이 제 높이에
+        // 그린다.
+        out.retain(|join| !join.points.iter().any(|[d, x]| on_other_rails(c, *d, *x)));
+        out
     }
     /// Whether a mapped side track passes within some metres of a point.
     pub fn siding_near(&self, x: f64, z: f64, room: f64) -> bool {

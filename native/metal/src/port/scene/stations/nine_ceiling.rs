@@ -263,8 +263,8 @@ pub fn nine_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, y, top
         }
         "935" => {
             // Hanseong Baekje: a timber grid under warm square lights, set in
-            // staggered rows. Photos 19277, 24127 and 32304. The real mesh is finer.
-            let pitch = 0.42;
+            // staggered rows. Photos 19277, 24127 and 32304. The real mesh is finer still.
+            let pitch = if WEB_LOOK { 0.42 } else { 0.2 };
             let h = top - 0.05;
             let cols = js::round(wide / 1.9);
             let rows = js::round((z - a - 1.) / 1.7);
