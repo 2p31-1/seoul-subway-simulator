@@ -299,7 +299,7 @@ const GALLERY: [f64; 4] = [1250., 3779., 5232., 1077.];
 /// slabs, walls, parapets and lamps, so the street lays only its pavement.
 pub fn in_gallery(road: &Road) -> bool {
     let x = (road.x + road.u) / 2.;
-    GALLERY.contains(&road.salt) && (2980. ..=3385.).contains(&x) && road.z > 3040. && road.z < 3880.
+    GALLERY.contains(&road.salt) && (2980. ..=3363.).contains(&x) && road.z > 3040. && road.z < 3880.
 }
 /// The lower and the upper roadway at this easting. The decks lie 6.05 m apart
 /// where they are stacked. All levels are estimates: the article gives none.
