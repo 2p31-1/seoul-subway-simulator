@@ -8,7 +8,7 @@ use super::airport_stations::DAYLIGHT;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
+use super::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOSS, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, GRAIN_PITCH, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
 use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
@@ -1663,7 +1663,7 @@ impl Sheets<'_> {
 /// platforms go on upstairs, and the Bundang line and others show crisp
 /// images (30170, 30473, 25855).
 fn hall_shine(code: &str, id: &str) -> f64 {
-    if let Some(own) = floor_hue::hall(code) {
+    if let Some(own) = floor_hue::hall(code, id) {
         return own.shine;
     }
     let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
@@ -1742,7 +1742,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Pale walls of the Incheon lines without a stripe come out greyer than photographed.
     let wall = shades.wall.unwrap_or(dress.wall);
     let wall = if paint.bare && matches!(code, "Ka" | "Kb" | "Ki") { tint(wall, 1.24) } else { color(wall) };
-    let grain = floor_hue::hall(code);
+    let grain = floor_hue::hall(code, id);
     let slab = shades.floor.or(grain.map(|g| g.floor)).unwrap_or(dress.floor);
     // Two lines with halls of their own, see own_halls.rs.
     let own = matches!(code, "Ke" | "Km");
@@ -1766,7 +1766,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let aisle = (right - left) * if flights.len() == 1 { 0.27 } else { 0.34 };
     // Polished 0.6 m slabs, or matt tiles of 0.4 m.
     let (stone, slabs) = match &grain {
-        Some(_) => (GRAIN_PAVING, GRAIN_PITCH),
+        Some(own) => (own.stone, GRAIN_PITCH),
         None if paint.tiled => (PAVING, PAVING_PITCH),
         None => (GLOSS_PAVING, 2.4),
     };

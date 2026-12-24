@@ -991,7 +991,7 @@ impl Core {
     /// How clearly the stone shows the lamps, from the photographs of each line.
     fn shine(&self) -> f64 {
         let (code, id) = (&*self.c.line.code, &*self.st.stop.code);
-        if let Some(own) = floor_hue::slate_shine(code, id) {
+        if let Some(own) = floor_hue::own_shine(code, id) {
             return own;
         }
         // Line 9 shows crisp lines of light too: photos 233, 28553, 30203 and 23480.
