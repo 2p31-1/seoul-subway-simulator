@@ -20,7 +20,7 @@ use seoul_port::scene::sindorim::sindorim_aprons;
 use seoul_port::scene::stations::neighbour::{Neighbour, island_slabs, neighbour_roads};
 use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::lane_station;
-use seoul_port::scene::way::{far_siding_at, gap_at, laid, side_roads, siding_at};
+use seoul_port::scene::way::{far_siding_at, gap_at, is_tube, laid, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
 use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
 use seoul_port::seoul::map::l1::{fast_levels, open_roads};
@@ -729,4 +729,53 @@ fn every_run_shares_one_map() {
     assert!(bad.is_empty(), "지도로 옮긴 자리에서 어긋남 {}: {bad:#?}", bad.len());
     let tight: Vec<String> = list.iter().filter_map(squeezed).collect();
     assert!(tight.is_empty(), "객차가 겹치는 계통 {}: {tight:#?}", tight.len());
+}
+
+/// 열차가 달리는 선로와 그 장면이 그리는 레일 사이. 단선이 갈라지는 자리, 줄기를 갈아타는 자리,
+/// 굴이 외줄로 바뀌는 자리에서도 레일이 열차 밑에 이어져 있어야 한다. 50 cm마다 본다.
+#[test]
+#[ignore = "모든 계통을 본다"]
+fn every_train_runs_on_its_rails() {
+    let (mut seen, mut bad) = (0, vec![]);
+    let only = std::env::var("ONLY").ok();
+    let only: Option<Vec<&str>> = only.as_ref().map(|only| only.split(',').collect());
+    for ride in rides(only.as_deref()) {
+        let c = &*ride.course;
+        let (mut most, mut bend, mut tight, mut last) = ((0f64, 0.), (0f64, 0.), (f64::INFINITY, 0.), None::<f64>);
+        for i in 1..(c.length * 2.) as usize {
+            let d = i as f64 / 2.;
+            if !ride.runs(d, 0.) {
+                continue;
+            }
+            let p = c.frame(d);
+            let lane = c.track.lane.as_ref().filter(|_| !(c.tunnel(d) && is_tube(c, d)));
+            let (e, f) = home(c, d);
+            let (e, f) = lane.filter(|_| std::ptr::eq(e, c)).map_or((e, f), |lane| (&*lane.course, lane.reference(d)));
+            let (f, x, _) = foot(e, p.x, p.z, f);
+            let off = roads(e, f).into_iter().map(|q| (q - x).abs()).fold(f64::INFINITY, f64::min);
+            let off = junction(e, f, p.x, p.z).map_or(off, |j| j.0.min(off));
+            if off > most.0 {
+                most = (off, d);
+            }
+            // 옆 선로가 50 cm 사이에 옆으로 옮겨 간 거리.
+            let gap = gap_at(c, d);
+            if let Some(step) = last.map(|old| (gap - old).abs()).filter(|step| *step > bend.0) {
+                bend = (step, d);
+            }
+            last = Some(gap);
+            // 두 선로로 달리는 곳에서 가장 좁은 간격. 분기점에서 모이는 자리는 뺀다.
+            if !shared_route(c, d, 130.) && gap < tight.0 {
+                tight = (gap, d);
+            }
+            seen += 1;
+        }
+        let name = &ride.name;
+        println!("{name}: 레일에서 벗어남 {:.3} m ({}), 옆 선로의 꺾임 {:.3} m ({})", most.0, place(c, most.1), bend.0, place(c, bend.1));
+        println!("  가장 좁은 간격 {:.2} m ({}), 차체 너비 {:.2} m", tight.0, place(c, tight.1), c.line.train.width);
+        if most.0 > TOLERANCE && joined(c) {
+            bad.push(format!("{name} {:.3} {}", most.0, place(c, most.1)));
+        }
+    }
+    assert!(seen > 0, "본 자리가 없습니다");
+    assert!(bad.is_empty(), "레일을 벗어난 계통 {bad:#?}");
 }
