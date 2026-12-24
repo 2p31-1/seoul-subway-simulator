@@ -766,6 +766,18 @@
 {"id": "sn-fr-k334", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kc", "station": "파주", "spot": [-31, -79, 3], "yaw": 78, "pitch": 2, "fov": 70},
 {"id": "sn-fr-k335", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kc", "station": "문산", "spot": [-128, 99, 3], "yaw": -78, "pitch": 2, "fov": 70},
 {"id": "sn-fr2-k323", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kc", "station": "곡산", "spot": [-8, 53, 3], "yaw": -78, "pitch": 2, "fov": 70},
-{"id": "sn-fr2-p129", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kf", "station": "천마산", "spot": [29, -78, 18], "yaw": 78, "pitch": -8, "fov": 70}
+{"id": "sn-fr2-p129", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kf", "station": "천마산", "spot": [29, -78, 18], "yaw": 78, "pitch": -8, "fov": 70},
+{"id": "sn-pf-kc-k313-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kc", "station": "서강대", "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kc-k312-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kc", "station": "공덕", "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kc-k311-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kc", "station": "효창공원앞", "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kf-p123-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kf", "station": "갈매", "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kf-p124-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kf", "station": "별내", "spot": [-19, -3.68, 2.74], "yaw": -3, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kf-p139-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kf", "station": "남춘천", "spot": [24.5, -3.68, 2.74], "yaw": 183, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kf-p139-r", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kf", "station": "남춘천", "dir": -1, "spot": [24.5, -3.68, 2.74], "yaw": 183, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kl-s117-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kl", "station": "솔샘", "spot": [-7, 4.31, 2.57], "yaw": 180, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kl-s119-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kl", "station": "정릉", "spot": [-7, 4.33, 2.57], "yaw": 180, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kl-s119-r", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kl", "station": "정릉", "dir": -1, "spot": [-7, 4.32, 2.57], "yaw": 180, "pitch": 4, "fov": 74},
+{"id": "sn-pf-kj-u111-f", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kj", "station": "회룡", "spot": [-11.5, 4.03, 2.57], "pitch": 4, "fov": 74},
+{"id": "sn-pf-kj-u111-r", "tags": ["free", "study-north"], "view": "free", "headlight": false, "route": "Kj", "station": "회룡", "dir": -1, "spot": [-11.5, 4.03, 2.57], "pitch": 4, "fov": 74}
 ]
 }

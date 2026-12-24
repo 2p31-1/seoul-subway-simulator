@@ -100,7 +100,19 @@ pub fn atrium_stairs(b: &Batch, st: &Platform, hall: &Hall, f: f64, y: f64) {
             b.quad(Mat::BASE, b.coord(near, edge, f), b.coord(near, out, f), b.coord(top, out, under), b.coord(top, edge, under), 0xc9cac8, 1.);
             let side = |d: f64, h: f64| b.coord(d, out + s * 0.004, h);
             b.quad(Mat::BASE, side(at(-0.5), f), side(near, f), side(top, line(top) - 0.36), side(top, line(top) + 0.06), PALE, 1.);
+            // Milky mint glass hides the steps up to knee height (7206, 7211, 7212).
+            let milk = |d: f64, h: f64| b.coord(d, out + s * 0.009, h);
+            b.quad(Mat::PAINT, milk(at(-0.5), f + 0.04), milk(top, line(top) - 0.02), milk(top, line(top) + 0.5), milk(at(-0.5), f + 0.5), 0x9fd2c2, 1.);
             pane(b, [at(-0.3), out, f + RISER], [top, out, rest]);
+            // Bent rails keep heads out of the low space below (7197, 7211).
+            for j in [8.2, 12.3] {
+                let (u, v) = (at(j), at(j + 3.6));
+                let bend = [(u, 0.), (u, 0.74), (u + (v - u) * 0.1, 0.84), (v - (v - u) * 0.1, 0.84), (v, 0.74), (v, 0.)];
+                for i in 1..bend.len() {
+                    let [p, q] = [bend[i - 1], bend[i]].map(|(d, h)| b.coord(d, out - s * 0.06, f + h));
+                    b.rod(Mat::STEEL, p, q, 0.03, STEEL, 0.);
+                }
+            }
             for q in [out - s * 0.1, wall + s * 0.1] {
                 b.rod(Mat::STEEL, b.coord(at(-0.9), q, f + 0.86), b.coord(top, q, rest + 0.86), 0.022, STEEL, 0.);
             }

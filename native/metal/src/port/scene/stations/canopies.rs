@@ -389,7 +389,6 @@ pub fn tube_post(b: &Batch, d: f64, x: f64, f: f64, top: f64, lamps: bool) {
         }
     }
     b.box_(Mat::STEEL, d, x, f + 0.78, 0.42, 1.56, 0.42, 0xb4b7b5);
-    b.box_(Mat::RUBBER, d, x, f + 0.05, 0.44, 0.1, 0.44, 0x2c2f31);
     if lamps {
         for t in [-1., 1.] {
             b.box_(Mat::STEEL, d + t * 0.3, x, top + 0.06, 0.44, 0.1, 0.3, 0xdadddb);

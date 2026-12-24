@@ -76,6 +76,7 @@ use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_sta
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
 use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
+use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
@@ -968,6 +969,10 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
             _ => None,
         }
     } else if u_line_wall(route, &st.stop.code) {
+        if panelled(&st.stop.code) {
+            panel_wall(b, st, x, s, [a, z], f, roof);
+            return true;
+        }
         Some((0.69, 2.84, 1.49, 0x949da2, "uline"))
     } else {
         listed()
@@ -1043,6 +1048,10 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
             }
         }
     }
+    let battened = route.starts_with("Kf") && st.stop.code == "P139";
+    if battened {
+        battens(b, x, s, [a, z], [f, sill, head, roof]);
+    }
     if style == "louver" {
         for y in js::upto(head + 0.11, roof - 0.04, 0.127) {
             slat(y, 0.044, 0.012, frame);
@@ -1087,7 +1096,7 @@ pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f
             continue;
         }
         let bottom = if post || style == "strip" || style == "tile" { f } else { sill };
-        let top = if post || style == "strip" || style == "truss" { roof } else { head };
+        let top = if post || battened || style == "strip" || style == "truss" { roof } else { head };
         b.box_(Mat::PAINT, d, x - s * 0.033, (top + bottom) / 2., if post { 0.146 } else { 0.094 }, top - bottom, if post { 0.106 } else { 0.054 }, frame);
         // Every other post has the blue name strip (#33476, #33960, #33521).
         if let Some(name) = name.filter(|_| clad.is_none()) {
