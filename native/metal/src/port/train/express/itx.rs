@@ -2189,12 +2189,11 @@ fn consist(lights: Lights) -> Detail {
         }
         let d = spec.door();
         for (side, s) in SIDES.into_iter().enumerate() {
-            let part = Part::Door(if turned { 1 - side } else { side });
             let n = joint(
                 &mut model,
                 &mut car,
                 node,
-                part,
+                Part::Door(side),
                 at([s * 1.395, 0.651, d]),
                 Motion::Slide([s * 0.174, 0., 0.]),
             );
@@ -2349,8 +2348,7 @@ mod tests {
             assert_eq!(count(Part::Door(k)), 1);
             let step = car.joints.iter().find(|j| j.part == Part::Door(k)).unwrap();
             let e = step.at(1.).elements;
-            let sign = if spec.turned() { -SIDES[k] } else { SIDES[k] };
-            assert!((e[12] - sign * 1.569).abs() < 1e-9 && (e[14] - spec.door()).abs() < 1e-9);
+            assert!((e[12] - SIDES[k] * 1.569).abs() < 1e-9 && (e[14] - spec.door()).abs() < 1e-9);
         }
         for j in &car.joints {
             assert_ne!(j.at(0.).elements, j.at(1.).elements);
@@ -2390,17 +2388,31 @@ mod tests {
             assert_eq!(car.turned, i >= 3);
             assert!(car.near.iter().all(|d| !car.middle.contains(d)));
             let shut = car.doors([0., 0.]).unwrap();
-            for slot in 0..2 {
+            for side in 0..2 {
+                let slot = if spec.turned() { 1 - side } else { side };
                 let mut open = [0.; 2];
-                open[if spec.turned() { 1 - slot } else { slot }] = 1.;
-                let slide = car.doors(open).unwrap();
+                open[side] = 1.;
+                let slide: HashMap<_, _> = car.opened(open).collect();
+                assert_eq!(slide.len(), 4);
                 let a = shut[slot].1.elements;
-                let b = slide[slot].1.elements;
+                let b = slide[&shut[slot].0].elements;
                 assert!((a[14] - spec.door()).abs() < 1e-6);
                 assert!((b[14] - a[14] + spec.door().signum() * 0.97).abs() < 1e-6);
                 assert!((b[12] - a[12] - SIDES[slot] * 0.075).abs() < 1e-6);
                 assert!(b[14].abs() + DOOR * 0.5 < spec.end());
-                assert_eq!(shut[1 - slot].1.elements, slide[1 - slot].1.elements);
+                assert_eq!(shut[1 - slot].1.elements, slide[&shut[1 - slot].0].elements);
+                // 후부 세 객차의 회전까지 적용해 편성 기준으로 문과 발판이 같은 쪽으로 나오는지 확인한다.
+                let opened_x = |node: usize| {
+                    let parent = set.model.nodes[node].parent.unwrap();
+                    Matrix4::new().multiply_matrices(set.model.world(parent), slide[&node]).elements[12]
+                };
+                assert!((opened_x(shut[slot].0) - SIDES[side] * 0.075).abs() < 1e-9);
+                for j in &car.joints {
+                    if let Part::Door(k) = j.part {
+                        let expected = if k == slot { 1.569 } else { -1.395 };
+                        assert!((opened_x(j.node) - SIDES[side] * expected).abs() < 1e-9);
+                    }
+                }
             }
             for (list, limit) in [(&car.near, 170_000), (&car.middle, 9_000)] {
                 let mut tris = 0;
