@@ -79,7 +79,7 @@ const NORTH_CROSS: [Pair; 2] = [[-582., -532.], [-352., -302.]];
 pub const BESIDE: &[(&str, &[&str])] =
     &[("K1", &["Kc", "Kf", "KfG", "K7", "K1G"]), ("K7", &["K1"]), 
     // 줄기를 따르는 곳에서도 상행은 제 선형에서 옆 노선을 찾을 때가 있다.
-    ("K1S", &["K1D", "Kc", "Kf", "KfG", "K7", "K1G"]), ("K1D", &["K1S", "Kc", "Kf", "KfG", "K7", "K1G"]), ("K1G", &["K1S"])];
+    ("K1S", &["K1D", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1D", &["K1S", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1G", &["K1S"])];
 /// 영등포 5번을 떠난 한 선로가 급행 하행에 닿고, 거기서 상행으로 갈라지는 자리. 영등포에서 하행으로 잰
 /// 거리이고 OSM의 선로에서 읽었다.
 const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [690., 850.]];
@@ -450,6 +450,10 @@ fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
     // 금정의 승강장 옆에서는 세 간격이 같다(geumjeong.rs). OSM의 값과 0.4 m 안에서 같다.
     let (pitch, f) = (gap_at(c, st.d) / 3., open(c, d));
     Some([mix(pitch, down, f), mix(2. * pitch, up, f)])
+}
+/// 1호선 기준 선형에서 금정을 지나는 경부 본선의 하행과 상행. 명학과 군포 사이에만 있다.
+pub fn gyeongbu_mains(c: &Course, d: f64) -> Option<Pair> {
+    passing(c)[0].filter(|[from, to]| d > *from && d < *to).and_then(|_| passing_mains(c, d))
 }
 /// 그 구간들: 명학~군포, 세류~세마.
 fn passing(c: &Course) -> [Option<Pair>; 2] {

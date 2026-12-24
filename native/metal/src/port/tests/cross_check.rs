@@ -376,6 +376,8 @@ fn place(c: &Course, d: f64) -> String {
     let next = &c.stations[(s.index + 1).min(c.stations.len() - 1)];
     format!("{}→{} {:.0} m", s.stop.name, next.stop.name, d - s.d)
 }
+/// 옆 선로가 굴 어귀나 분기기에서 끝나는 자리는 운행마다 몇 cm 다르게 찾는다. 끝에서 이만큼은 견주지 않는다.
+const ROAD_END: f64 = 1.;
 /// 이 열차에서 보이는 옆 계통의 선로들. 세계 좌표와 레일 높이다.
 fn other_lines(c: &Course, d: f64) -> Vec<[f64; 3]> {
     let (c, d) = home(c, d);
@@ -383,7 +385,7 @@ fn other_lines(c: &Course, d: f64) -> Vec<[f64; 3]> {
         let p = c.place(d, r.axis(c, d) * c.layout_sign(d), 0.);
         [p.x, c.frame(d).y + r.lift().map_or(0., |(i, rise)| rise(c, i, d)), p.z]
     };
-    neighbour_roads(c, d, d + 1.).iter().filter(|r| d >= r.a && d <= r.z).map(point).collect()
+    neighbour_roads(c, d, d + 1.).iter().filter(|r| d >= r.a + ROAD_END && d <= r.z - ROAD_END).map(point).collect()
 }
 /// 그 자리에 이 운행이 그리는 선로까지의 거리와 높이 차. 토막의 끝에서는 견주지 않는다.
 fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {

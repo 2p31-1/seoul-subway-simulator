@@ -1,7 +1,7 @@
 //! src/scene/han.ts
 use crate::course::{Course, HanCrossing, Platform};
 use crate::lines::{clamp, mix, smoothstep};
-use crate::scene::other_lines::{YONGSAN_FAN, apart, jungang_pair};
+use crate::scene::other_lines::{YONGSAN_FAN, apart, mate_pair};
 use crate::seoul::map::l1::{reference, seen, six};
 
 // Sections across the fitted K1 fast, K1 and K1S limited roads, projected
@@ -247,7 +247,7 @@ pub fn jungang_slots(c: &Course, d: f64, y: f64) -> Option<[f64; 2]> {
     if !reference(c) || c.line.code != "K1" || !apart("K1", "Kc", "용산") {
         return None;
     }
-    let beside = jungang_pair(c, d).filter(|_| (YONGSAN_FAN - 1.0..=JUNGANG_END + 1.).contains(&y));
+    let beside = mate_pair(c, d).filter(|_| (YONGSAN_FAN - 1.0..=JUNGANG_END + 1.).contains(&y));
     let [down, up] = beside.unwrap_or_else(|| [han_layout(c, d).map_or(0., |l| l.positions[0]); 2]);
     Some([up, down])
 }

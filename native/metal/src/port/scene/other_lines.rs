@@ -7,6 +7,7 @@ use crate::scene::han::{YARD_ROADS, yard_road};
 use crate::scene::turnout::{far_turnout_end, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
+use crate::seoul::map::l1::gyeongbu_mains;
 use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -374,15 +375,19 @@ pub fn apart(a: &str, b: &str, name: &str) -> bool {
     let on = crate::seoul::map::on;
     a != b && on(a) && on(b) && PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && stops.contains(&name))
 }
+/// 경의중앙선과 서울역 계통의 승강장 위에 역사 하나가 걸쳐 있는 역. 타는 노선이 모두 그린다.
+pub fn one_hall(line: &str, name: &str) -> bool {
+    matches!(line, "Kc" | "KcS") && apart("Kc", "KcS", name)
+}
 /// 이 역에서 선로와 승강장 아래의 바닥, 역사를 상대 노선이 그리는가. 능곡의 네 승강장은
-/// 경의중앙선의 땅 위에 함께 서고, 수색의 역사 하나는 타는 노선이 그린다.
+/// 경의중앙선의 땅 위에 함께 선다.
 pub fn yields_ground(line: &str, name: &str) -> bool {
     line == "Ki" && apart("Kc", line, name)
 }
 pub fn yields_hall(line: &str, name: &str, part: bool) -> bool {
     // 용산과 광운대의 역사는 1호선의 모형이 짓는다.
     let line_one = line != "K1" && apart("K1", line, name);
-    line_one || yields_ground(line, name) || part && name == "수색"
+    line_one || yields_ground(line, name) || part && one_hall(line, name)
 }
 pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Platform)> {
     let h = home(c);
@@ -417,7 +422,7 @@ fn grid(c: &Course) -> HashMap<(i32, i32), Vec<f64>> {
     }
     out
 }
-/// `x`, `z`에서 가장 가까운 거리.
+/// `x`, `z`에서 가장 가까운 거리. 종점의 정차 지점을 지나 승강장 앞까지 이어지는 선로에서도 찾는다.
 fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Option<f64> {
     let (u, v) = cell(x, z);
     let near = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).filter_map(|k| grid.get(&k)).flatten();
@@ -426,7 +431,7 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
         js::hypot(&[p.x - x, p.z - z])
     };
     let d = settle(c, near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?, x, z);
-    (0. ..=c.length).contains(&d).then_some(d)
+    (-LEAD..=c.length + LEAD).contains(&d).then_some(d)
 }
 /// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로다.
 fn loops_apart(o: &Course, name: &str) -> bool {
@@ -463,7 +468,10 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     // 용산과 노량진 사이에는 1호선의 완행 말고도 급행과 본선, 고속철도 승강장의 선로가 있다.
     let yard = |k: usize| move |u: f64| yard_road(o, u, k).filter(|_| c.line.code == "Kc").map(|x| [x * o.layout_sign(u), 0., 0.]);
     let yards: [_; YARD_ROADS] = std::array::from_fn(yard);
-    let sides = [&down as Side, &up, &near, &far];
+    // 금정의 4호선 장면에서는 완행 두 선로 사이의 경부 본선도 그린다.
+    let main = |k: usize| move |u: f64| gyeongbu_mains(o, u).filter(|_| c.line.code == "K4").map(|m| [m[k] * o.layout_sign(u), 0., 0.]);
+    let mains = [main(0), main(1)];
+    let sides = [&down as Side, &up, &near, &far, &mains[0], &mains[1]];
     let mut out: Vec<Road> = sides.into_iter().chain(yards.iter().map(|y| y as Side)).flat_map(|side| trace(c, o, &grid, [-LEAD, o.length + LEAD], side, &keep)).collect();
     if crossing(c, o) {
         for p in out.iter_mut().flat_map(|road| &mut road.0).filter(|p| p[2] > 0.6) {
@@ -472,12 +480,23 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     }
     out
 }
-/// 1호선의 기준 선형 `c`의 `d`에서 본 경의중앙선의 하행과 상행. 좌우 거리다.
-pub fn jungang_pair(c: &Course, d: f64) -> Option<[f64; 2]> {
+/// 역의 모형을 함께 쓰는 옆 노선과 그 역.
+fn mate(line: &str) -> Option<(&'static str, &'static str)> {
+    match line {
+        "K1" => Some(("Kc", "용산")),
+        "K1S" => Some(("K4", "금정")),
+        "K4" => Some(("K1S", "금정")),
+        _ => None,
+    }
+}
+/// 기준 선형 `c`의 `d`에서 본 그 노선의 하행과 상행. 용산에서는 1호선이 본 경의중앙선, 금정에서는
+/// 1호선과 4호선이 서로 본 것이다. 좌우 거리이고, 역에서 700 m까지 있다.
+pub fn mate_pair(c: &Course, d: f64) -> Option<[f64; 2]> {
     struct Pair(Option<[Vec<Road>; 2]>);
+    let (line, name) = mate(&c.line.code).filter(|_| c.track.lane.is_none())?;
     let build = || {
-        let o = c.track.others.as_ref()?.courses().iter().find(|o| o.line.code == "Kc" && crate::seoul::map::on("Kc"))?;
-        let at = o.stations.iter().find(|s| s.stop.name == "용산")?.d;
+        let o = c.track.others.as_ref()?.courses().iter().find(|o| o.line.code == line && crate::seoul::map::on(line))?;
+        let at = o.stations.iter().find(|s| s.stop.name == name)?.d;
         let grid = grid(c);
         let road = |side: Side| trace(c, o, &grid, [at - 700., at + 700.], side, &|_| true);
         Some([road(&|_| Some([0.; 3])), road(&|u| Some([gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]))])

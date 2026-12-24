@@ -4,6 +4,7 @@ use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
+use super::other_lines::mate_pair;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -11,12 +12,22 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::seoul::map::l1::open_roads;
 const WIDTH: f64 = 7.5;
+/// Width of the two islands. Where both lines are on the shared map their roads give it:
+/// half the difference of the two spacings, the same from either line.
+fn width(c: &Course, st: &Platform) -> f64 {
+    let own = gap_at(c, st.d);
+    mate_pair(c, st.d).map_or(WIDTH, |[down, up]| js::abs(js::abs(up - down) - js::abs(own)) / 2. - 2. * st.edge)
+}
+/// Whether either line lays its own roads through the station.
+fn shared(c: &Course) -> bool {
+    mate_pair(c, c.stations.iter().find(|s| s.stop.name == "금정").map_or(-1., |s| s.d)).is_some()
+}
 const RUN: f64 = 134.;
 
 pub fn geumjeong_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
     let s = if c.line.code == "K4" { 1. } else { -1. };
-    let left = if s > 0. { st.edge } else { -st.edge - WIDTH };
-    let right = left + WIDTH;
+    let left = if s > 0. { st.edge } else { -st.edge - width(c, st) };
+    let right = left + width(c, st);
     vec![
         Apron {
             left,
@@ -47,7 +58,7 @@ pub fn geumjeong_mapped(c: &Course, x: f64, z: f64) -> bool {
     let offset = if st.side > 0. {
         3.2
     } else {
-        WIDTH + 2. * st.edge + 3.65
+        width(c, st) + 2. * st.edge + 3.65
     };
     (dx * p.dx + dz * p.dz).abs() < RUN && side > -offset && side < gap_at(c, st.d) + offset
 }
@@ -95,7 +106,7 @@ pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
     let offset = if st.side > 0. {
         0.
     } else {
-        WIDTH + 2. * st.edge
+        width(c, st) + 2. * st.edge
     };
     if q < -offset - 3.5 || q > gap_at(c, st.d) + offset + 3.5 {
         return y;
@@ -472,15 +483,16 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
         }
     }
     fixed(cursor, z);
+    let wide = width(&b.course, st);
     for t in [-1., 1.] {
         let end = st.d + 105. * t;
         for j in 0..5 {
             b.box_(
                 Mat::STEEL,
                 end,
-                x - s * WIDTH / 2.,
+                x - s * wide / 2.,
                 f + 0.14 + j as f64 * 0.28,
-                WIDTH,
+                wide,
                 0.045,
                 0.063,
                 0x8d8d85,
@@ -490,7 +502,7 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
             b.box_(
                 Mat::STEEL,
                 end,
-                x - s * WIDTH * j as f64 / 10.,
+                x - s * wide * j as f64 / 10.,
                 f + 0.665,
                 0.055,
                 1.33,
@@ -982,7 +994,8 @@ pub fn geumjeong_station(
     let c = &*b.course;
     let (a, z, roof) = (st.d - 105., st.d + 105., 5.07);
     let survey = station_survey(&c.line.code, &st.stop.code);
-    let pitch = st.edge + WIDTH + st.edge;
+    let wide = width(c, st);
+    let pitch = st.edge + wide + st.edge;
     let reach = if st.side > 0. { 0. } else { pitch };
     let local = pitch - reach;
     let through = (gap - 2. * local) / 3.;
@@ -999,7 +1012,7 @@ pub fn geumjeong_station(
     } else {
         [0, 2, 3, 5]
     } {
-        if matches!(index, 2 | 3) && c.line.code != "K4" && open_roads(c, st.d).is_some() {
+        if shared(c) || matches!(index, 2 | 3) && c.line.code != "K4" && open_roads(c, st.d).is_some() {
             continue;
         }
         transfer_road(b, st.d, &roads, index);
@@ -1041,7 +1054,7 @@ pub fn geumjeong_station(
     } in aprons
     {
         let start = if s < 0. { right } else { left };
-        let edge = start + s * WIDTH;
+        let edge = start + s * wide;
         let mid = (start + edge) / 2.;
         let active = s == st.side;
         let toward = if active { 1. } else { -1. };
@@ -1061,7 +1074,7 @@ pub fn geumjeong_station(
                 end - t * 0.058,
                 mid,
                 (f - 0.54) / 2.,
-                WIDTH,
+                wide,
                 f + 0.53,
                 0.114,
                 0x93938e,
