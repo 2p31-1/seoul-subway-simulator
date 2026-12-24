@@ -106,6 +106,12 @@ impl Database {
 
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/portals.json")).expect("tunnel portals"));
+/// The Sinjeong branch passes below the two roads of the loop beyond Sindorim
+/// (OSM ways 1212976942 and 1212976943). How far from the stop it is at its lowest,
+/// and by how much. Both are estimates.
+pub const SINJEONG_DIVE: [f64; 2] = [280., 6.5];
+/// The published rail level there.
+const SINDORIM_RAIL: f64 = -0.72;
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/tunnel-dips.json")).expect("tunnel dips"));
@@ -538,6 +544,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if key == "K2" && name == "성수" {
             siding = Some("inner");
         }
+        // Three platforms and four roads at Sindorim. The loop has the island in
+        // the middle, the branch and the trains from the depot the outer roads.
+        if key == "K2" && name == "신도림" {
+            siding = Some("flank");
+        }
         // Jiksan and Dujeong: the Gyeongbu main runs between two islands.
         // Every train, express or not, stops at their outer faces.
         if key == "K1S" && matches!(name, "직산" | "두정") {
@@ -675,7 +686,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The map draws one island at Sinjung-dong and Bucheon City Hall, but
         // photos show a wall opposite the doors with signs for both directions.
         let walled = key == "K7" && matches!(code, "754" | "755");
-        // The Sinjeong branch has a side platform of its own above the loop.
+        // Both directions of the Sinjeong branch use platform 3, beyond the road of
+        // the loop for Mullae.
         let sinjeong = key == "K2D" && name == "신도림";
         let island = if jangam
             || kkachisan
@@ -924,6 +936,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     dip(-24.);
                 }
             }
+            if key == "K2D" && between("신도림", "도림천") {
+                let [run, fall] = SINJEONG_DIVE;
+                profile.push([if name == "신도림" { d + run } else { far - run }, SINDORIM_RAIL - fall, 0.]);
+            }
             let source = if key == "K9X" { "K9" } else { key };
             let leg = format!("{source} {code} {}", next.code);
             for [u, y] in VALLEYS.get(&leg).into_iter().flatten() {
@@ -992,6 +1008,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
+        } else if sinjeong {
+            3
         } else if jangam || sinnae || kkachisan || uncheon {
             1
         } else if jungnang || terminal && code == "A10" {
@@ -1021,13 +1039,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if key == "K1G" { dir } else { -1. }
         } else if jangam || uncheon {
             dir
-        } else if sinnae || kkachisan {
+        } else if sinnae || kkachisan || sinjeong {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam || sinnae || kkachisan || uncheon || looped {
+            if jangam || sinnae || kkachisan || sinjeong || uncheon || looped {
                 "stacked"
             } else if island {
                 "island"

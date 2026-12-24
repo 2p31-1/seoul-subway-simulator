@@ -80,7 +80,7 @@ impl Lane {
     }
 }
 /// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
-const MEASURED: &[&str] = &["K3", "Kb", "Kk", "Kp", "K7", "Kg", "Kh", "Kj", "KjD", "Ka"];
+const MEASURED: &[&str] = &["K2", "K2S", "K3", "Kb", "Kk", "Kp", "K7", "Kg", "Kh", "Kj", "KjD", "Ka"];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
@@ -104,7 +104,8 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     const EASE: f64 = 100.;
     const SMOOTH: f64 = 30.;
     // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
-    let limits = [c.line.train.width + 0.6, 9.];
+    // 성수의 지선은 본선 두 선로와 섬식 승강장 둘을 사이에 두고 갈라져 나온다.
+    let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 9. }];
     let n = c.samples();
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let measure = |d: f64| {
@@ -176,11 +177,15 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
 }
 /// 지도에서 잰 간격을 쓰는 곳에서는 그 값을, 아니면 `own`을 돌려준다.
 pub fn mapped_spread(c: &Course, d: f64, own: f64) -> f64 {
-    let Some(spread) = &c.track.spread else { return own };
+    let Some([gap, w]) = spread_at(c, d) else { return own };
+    if w == 0. { own } else { mix(own, gap, w) }
+}
+/// 잰 간격과, 그 값을 얼마나 쓰는지. 재지 못한 자리의 간격은 0이다.
+pub fn spread_at(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let spread = c.track.spread.as_ref()?;
     let t = clamp((d + MARGIN) / STEP, 0., spread.len() as f64 - 1.);
     let i = (t as usize).min(spread.len() - 2);
-    let [gap, w] = std::array::from_fn(|k| mix(spread[i][k], spread[i + 1][k], t - i as f64));
-    if w == 0. { own } else { mix(own, gap, w) }
+    Some(std::array::from_fn(|k| mix(spread[i][k], spread[i + 1][k], t - i as f64)))
 }
 fn opposite(course: Arc<Course>) -> Lane {
     let c = &*course;
