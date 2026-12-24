@@ -143,10 +143,19 @@ impl Heights {
         let mut out = Self { raster: raster.clone(), cut: KeyMap::default(), nodes: rails.nodes };
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
-        // 금정에서는 옹벽 사이로 내려가는 옆 노선도 같은 땅을 판다.
+        // 금정과 용산에서는 낮게 달리는 옆 노선도 같은 땅을 판다. 노선마다 따로 깎고 낮은 쪽을 두어,
+        // 어느 노선에서 보아도 땅이 같다.
         let dug = dug(c);
+        let rivers = if dug.is_empty() { KeyMap::default() } else { out.cut.clone() };
         out.cut_railway(c, [-128., c.length + 128.]);
-        dug.iter().for_each(|(o, span)| out.cut_railway(o, *span));
+        for (o, span) in &dug {
+            let own = std::mem::replace(&mut out.cut, rivers.clone());
+            out.cut_railway(o, *span);
+            for (k, level) in std::mem::replace(&mut out.cut, own) {
+                let low = out.cut.get(&k).map_or(level, |own| js::min(*own, level));
+                out.cut.insert(k, low);
+            }
+        }
         out.cover_tunnels(c, [0., c.length], &water);
         dug.iter().for_each(|(o, span)| out.cover_tunnels(o, *span, &water));
         if c.line.code == "K1G" {
