@@ -5,6 +5,7 @@
 //! 장면은 `이름=종류:수,수...`이고 끝에 `@초`를 붙이면 그만큼 운행을 돌린 뒤 찍는다. 초는 앞 장면보다 늦어야 한다.
 //! - `seat:오른쪽,위[,화각]`: 앉은 자리에서 본다. 각도는 도.
 //! - `rail:d,x,h,d,x,h[,화각]`: 역 가운데에서 잰 선로 거리, 문이 열리는 쪽으로 간 거리, 레일 위 높이로 눈과 볼 곳.
+//! - `eye:x,y,z,x,y,z[,화각]`: 월드 좌표의 눈과 볼 곳. 앱의 `--eye`, `--look-at`과 같다. 앱에서는 `--doors --frames <초×60> --elapsed 0 --date 2026-03-20`이어야 같은 사람이 같은 자리에 있다.
 //! - `row:번호,수,노인(0|1),돌린 각도,거리,높이[,화각]`: 승강장에 여러 사람을 나란히 세워 앞에서 본다. 높이는 바닥에서 잰다.
 //! - `face:얼굴,돌린 각도[,화각]`: 승강장에 그 얼굴의 사람을 세워 가까이서 본다. 노인은 머리가 흰 사람을 고른다.
 //! - `stairs:번호[,화각]`: 승강장 출구 계단의 아래에서 걸어 나가는 사람을 본다. 번호는 가까운 순서.
@@ -103,6 +104,7 @@ fn main() -> Result<(), String> {
                 world.stand(&game.sim, None, turn.to_radians(), tilt.to_radians(), fov.first().copied());
             }
             ("rail", [d, x, h, td, tx, th, fov @ ..]) => look(&mut world, &mut renderer, place(*d, *x, *h), place(*td, *tx, *th), fov.first()),
+            ("eye", [x, y, z, tx, ty, tz, fov @ ..]) => look(&mut world, &mut renderer, v3(*x, *y, *z), v3(*tx, *ty, *tz), fov.first()),
             ("row", [first, count, senior, turn, far, height, fov @ ..]) => {
                 let people = (0..*count as u32).map(|i| person(*first as u32 + i, *senior == 1.)).collect();
                 line_up(&mut renderer, people, *turn, *far);
