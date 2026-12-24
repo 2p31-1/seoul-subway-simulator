@@ -159,15 +159,19 @@ fn draw_atlas(c: &Pen, atlas_height: f64) {
             c.fill();
             c.fill_rect(331., 39., 64., 12.);
         } else {
-            c.set_fill_style(css("#0b1114d0"));
-            c.fill_rect(0., 47., 512., 17.);
-            for x in [112., 300.] {
-                c.begin_path();
-                c.round_rect(x, 33., 84., 34., 11.);
-                c.round_rect(x + 22., 20., 40., 17., 6.);
-                c.fill();
-            }
-            if tile == 9. {
+            if tile == 10. {
+                c.set_fill_style(css("#0b1114d0"));
+                c.fill_rect(0., 47., 512., 17.);
+                for x in [112., 300.] {
+                    c.begin_path();
+                    c.round_rect(x, 33., 84., 34., 11.);
+                    c.round_rect(x + 22., 20., 40., 17., 6.);
+                    c.fill();
+                }
+            } else {
+                // The far side of the aisle keeps some light down to the sill.
+                c.set_fill_style(css("#1d272c"));
+                c.fill_rect(0., 40., 512., 24.);
                 c.set_fill_style(css("#c9d6d2"));
                 c.fill_rect(0., 8., 512., 2.);
                 c.set_fill_style(css("#93aaa6"));
@@ -186,13 +190,21 @@ fn draw_atlas(c: &Pen, atlas_height: f64) {
                     c.close_path();
                     c.stroke();
                 }
-                c.set_fill_style(css("#12212aba"));
-                for x in [148., 343.] {
+                // The cell is spread over a pane of about 1.65 by 1.36 m, so
+                // that a metre is 310 pixels wide and 47 high. Two seat backs
+                // reach just over the sill. One rider sits, one stands.
+                c.set_fill_style(css("#07090b"));
+                for x in [70., 398.] {
                     c.begin_path();
-                    c.ellipse(x, 36., 22., 5., 0., 0., js::PI * 2.);
+                    c.round_rect(x, 52., 74., 14., [22., 6.]);
+                    c.fill();
+                }
+                for (x, top) in [(420., 41.), (238., 22.)] {
+                    c.begin_path();
+                    c.ellipse(x, top + 5.5, 28., 5.8, 0., 0., js::PI * 2.);
                     c.fill();
                     c.begin_path();
-                    c.ellipse(x, 44., 32., 6., 0., 0., js::PI * 2.);
+                    c.round_rect(x - 58., top + 12.5, 116., 60., [40., 6.]);
                     c.fill();
                 }
             }

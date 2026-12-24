@@ -143,7 +143,7 @@ fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
     let mut marks: Vec<[f32; 2]> = vec![];
     let mut groups: Vec<u64> = vec![];
     for (i, panel) in g.vertices.chunks_exact(4).enumerate() {
-        let corners: [Corner; 4] = std::array::from_fn(|j| {
+        let mut corners: [Corner; 4] = std::array::from_fn(|j| {
             let (v, k) = (&panel[j], 2 * (4 * i + j));
             let mut tint = v.color;
             // The kit darkens the foot of every single panel, which shows as
@@ -163,6 +163,13 @@ fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
             };
             Corner { p: v.position.map(f64::from), uv: v.uv.map(f64::from), tint, finish: [finish[k], coat] }
         });
+        // Every other pane of a city bus shows the riders the other way round.
+        if corners[0].finish[1] == -2. {
+            let middle = corners.iter().map(|q| q.p[2]).sum::<f64>() / 4.;
+            if (middle / 1.3).floor().rem_euclid(2.) == 1. {
+                corners.iter_mut().for_each(|q| q.uv[0] = 1. - q.uv[0]);
+            }
+        }
         let [a, b, c, d] = &corners;
         let far = |a: &Corner, b: &Corner| js::hypot(&[a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]]);
         let (across, up) = (js::max(far(a, b), far(d, c)), js::max(far(a, d), far(b, c)));
