@@ -29,3 +29,4 @@
 | 45 | 1호선 계열의 외줄 기둥 지붕을 대합실 계단 위에서 열고 전차선 빔을 계단에서 끊음. 독산 북쪽 계단을 없앰([설명](seoul-line1-surface-stations.md)) | `port/scene/stations/gyeongin.rs`, `gyeongin_halls.rs`, `port/scene/open_station.rs`, `catenary.rs` | `src/scene/stations/gyeongin.ts`, `gyeongin-halls.ts`, `src/scene/openStation.ts`, `catenary.ts` |
 | 46 | 대합실마다 사진에서 읽은 가게·기계·기둥 광고를 두고, 개찰구 수와 대합실 길이를 역에 맞춤 | `port/scene/stations/hall_stands.rs`, `hall_plans.json`, `port/scene/concourse.rs`의 `plan_hall`, `build_hall` | `src/scene/concourse.ts` |
 | 46 | 1~8호선 대합실 바닥에 비친 등을 사진처럼 흐리게 함 | `port/scene/concourse.rs`의 `hall_shine` | `src/scene/concourse.ts` |
+| 46 | 지하철 위 거리에도 정류장·신호등·가로등을 세운 뒤로 출구 다섯 곳(합정 2, 천호 10, 숭실대입구 1, 노량진 8)이 막힌 것을 고침. 정류장 유리와 신호등 기둥이 출구 앞을 비켜 서고, 바닥의 가로등 불빛에는 부딪히지 않으며, 땅보다 높은 보도에서는 보도 위에 섬. 웹판도 같은 곳이 막힘 | `port/scene/seoul_roads.rs`, `street_signals.rs`, `solids.rs`, `flight.rs` | `src/scene/seoul-roads.ts`, `street-signals.ts`, `solids.ts`, `flight.ts` |
