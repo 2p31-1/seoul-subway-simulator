@@ -171,6 +171,7 @@ pub mod suin;
 pub mod suin_hall;
 pub mod tiles;
 pub mod wall_patterns;
+pub mod wall_piers;
 pub mod wonjong;
 pub mod fit_out;
 pub mod forecourt;

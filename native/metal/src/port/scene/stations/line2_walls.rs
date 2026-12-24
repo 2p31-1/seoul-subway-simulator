@@ -18,7 +18,7 @@ const JOINT: u32 = 0x77746c;
 /// Guui (#19872): tall concrete panels under the windows, with a lip along
 /// the lower edge over the open beams.
 pub fn apron(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill: f64) {
-    const PANEL: u32 = 0xa9a69c;
+    const PANEL: u32 = 0xaaa79e;
     let (a, z) = (st.d - st.half, st.d + st.half);
     let (top, low) = (f + sill - 0.05, -2.25);
     let line = [
@@ -31,16 +31,13 @@ pub fn apron(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill: f64
         P(x(-0.52), top),
         P(x(-0.12), top + 0.03),
     ];
-    b.sweep(Mat::CEMENT, a, z, &line, PANEL, 2.4, 3.2);
+    b.sweep(Mat::BASE, a, z, &line, PANEL, 2.4, 3.2);
     // A pour line half way up and the darker streaks under it.
     b.sweep(Mat::BASE, a, z, &[P(x(-0.424), -0.42), P(x(-0.424), -0.39)], JOINT, 1., 3.2);
     let n = js::round((z - a) / 3.1);
     for i in js::range_to(0., n) {
         let d = a + (z - a) * i / n;
         b.box_(Mat::BASE, d, x(-0.424), (top + low) / 2., 0.012, top - low - 0.5, 0.035, JOINT);
-        if i % 4. == 2. {
-            b.box_(Mat::PAINT, d + 0.4, x(-0.5), (low + 0.8) / 2., 0.12, 0.8 - low, 0.12, 0xb4b3ac);
-        }
     }
 }
 
@@ -48,12 +45,12 @@ pub fn apron(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill: f64
 /// windows, below it a storey of grey blocks between two ledges, open only
 /// where the ticket hall has its windows.
 pub fn block_wall(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill: f64, s: f64) {
-    const CONCRETE: u32 = 0x9d968a;
+    const CONCRETE: u32 = 0xa5a097;
     const BLOCK: u32 = 0x928b81;
-    const BEAM: u32 = 0x9a8a78;
+    const BEAM: u32 = 0x9f978b;
     let (a, z) = (st.d - st.half, st.d + st.half);
     let top = f + sill - 0.05;
-    b.sweep(Mat::CEMENT, a, z, &[P(x(-0.1), -1.02), P(x(-0.36), -1.02), P(x(-0.36), top), P(x(-0.12), top + 0.03)], CONCRETE, 2.4, 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(x(-0.1), -1.02), P(x(-0.36), -1.02), P(x(-0.36), top), P(x(-0.12), top + 0.03)], CONCRETE, 2.4, 3.2);
     let n = js::round((z - a) / 4.3);
     for i in js::range_to(0., n) {
         b.box_(Mat::BASE, a + (z - a) * i / n, x(-0.364), (top - 1.02) / 2., 0.012, top + 0.9, 0.035, JOINT);
@@ -62,7 +59,7 @@ pub fn block_wall(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill
     let open = station_hall(&b.course, st).filter(|hall| hall.windows.is_some()).map_or([to, to], |hall| [hall.a, hall.z]);
     for y in [-1.12, -4.86] {
         b.sweep(
-            Mat::CEMENT,
+            Mat::BASE,
             from,
             to,
             &[P(x(0.2), y - 0.12), P(x(-0.5), y - 0.12), P(x(-0.5), y + 0.12), P(x(0.2), y + 0.12)],
@@ -86,7 +83,7 @@ pub fn block_wall(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, f: f64, sill
         }
     }
     // Edge beam of the hall floor and a pipe that follows the upper ledge.
-    b.sweep(Mat::CEMENT, from, to, &[P(x(1.2), -5.9), P(x(-0.42), -5.9), P(x(-0.42), -4.98), P(x(0.2), -4.98)], BEAM, 2.4, 3.2);
+    b.sweep(Mat::BASE, from, to, &[P(x(1.2), -5.9), P(x(-0.42), -5.9), P(x(-0.42), -4.98), P(x(0.2), -4.98)], BEAM, 2.4, 3.2);
     b.pipe(Mat::PAINT, from, to, x(-0.42), -1.42, 0.06, 0x6f6a62);
     // Green edge of the roof.
     let eave = f + 4.2;
@@ -119,9 +116,27 @@ pub fn konkuk_street(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         if map < 0. {
             let (t0, t1) = (st.half - 7.6, st.half - 0.4);
             let (mid, l) = ((t0 + t1) / 2., t1 - t0);
-            let (low, high) = (-7.4, 5.7);
             let (near, far) = (0.24, 3.9);
             let deep = far - near;
+            // It stands on the pavement; over the road only the bay beside
+            // the platform is left, on brackets.
+            let c = &b.course;
+            let land = verge_land(c);
+            let stands = [t0, mid, t1].iter().all(|t| {
+                [near, far].iter().all(|out| {
+                    let p = b.coord(at(*t), x(*out), 0.);
+                    land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|free| free(p.x, p.z, 0.2))
+                })
+            });
+            let street = rail_street(c, at(mid), x(far), st.ground.unwrap_or(0.) - c.frame(st.d).y);
+            let (low, high) = (if stands { street - 0.8 } else { -1.5 }, 5.7);
+            if stands {
+                b.box_(Mat::GRANITE, at(mid), x((near + far) / 2.), street + 0.1, deep + 0.08, 1.8, l + 0.08, 0x85827b);
+            } else {
+                for t in [t0 + 0.6, mid, t1 - 0.6] {
+                    b.rod(Mat::BASE, b.coord(at(t), x(0.1), -3.4), b.coord(at(t), x(far - 0.4), -1.6), 0.4, 0x9c9a92, 0.4);
+                }
+            }
             for (lower, upper, color) in [(low, 0.2, PANEL), (0.2, 0.62, GREEN), (0.62, 1.7, PANEL), (3.5, 3.9, GREEN), (3.9, high, PANEL)]
             {
                 b.box_(Mat::BASE, at(mid), x((near + far) / 2.), (lower + upper) / 2., deep, upper - lower, l, color);
@@ -158,7 +173,7 @@ fn walkway(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, at: &dyn Fn(f64) ->
     let wide = HALF_WIDTH * 2.;
     let head = floor + 2.7;
     block(Mat::TILE, 0., mid, floor - 0.06, wide, 0.12, long, 0xb9b7ae);
-    block(Mat::CEMENT, 0., mid, floor - 0.42, wide - 0.1, 0.6, long, 0x8f9492);
+    block(Mat::BASE, 0., mid, floor - 0.42, wide - 0.1, 0.6, long, 0x8f9492);
     // Slatted soffit over the pavement, with round lamps.
     block(Mat::PAINT, 0., mid, floor - 0.76, wide + 0.3, 0.06, long, 0xd3cfbd);
     for i in js::range(0., js::floor(wide / 0.24)) {

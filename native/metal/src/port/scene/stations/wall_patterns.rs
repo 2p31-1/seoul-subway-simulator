@@ -5,6 +5,7 @@ use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
 use crate::scene::stations::wall_letters::wall_letters;
+use crate::scene::stations::wall_piers::{pilaster, Ribs, Stand};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -17,7 +18,7 @@ enum Shape {
     /// Courses along the whole wall.
     Band(u32),
     /// Upright strips. `names` centres them on the station name boards.
-    Pier { width: f64, every: f64, at: Vec<f64>, names: bool, color: u32 },
+    Pier { width: f64, every: f64, at: Vec<f64>, names: bool, color: u32, ribs: Option<Ribs> },
     /// Panels of a fixed width in a repeating order of colours. Above `cove`
     /// they bend over to the ceiling in a quarter circle of that radius.
     Run { width: f64, colors: Vec<u32>, cove: f64 },
@@ -86,6 +87,10 @@ struct Observed<'a> {
     turn: Option<f64>,
     at: Option<Places>,
     names: Option<bool>,
+    /// A pier with `ribs` stands `depth` off the wall.
+    depth: Option<f64>,
+    ribs: Option<f64>,
+    fret: Option<&'a str>,
     radius: Option<f64>,
     rim: Option<f64>,
     color: Option<&'a str>,
@@ -130,6 +135,7 @@ impl Layer {
                 at: many(o.at),
                 names: o.names.unwrap_or_default(),
                 color: color(o.color),
+                ribs: o.ribs.map(|count| Ribs { depth: o.depth.unwrap(), count, fret: o.fret.map(paint) }),
             },
             "run" => Shape::Run { width: o.width.unwrap(), colors: list(o.colors), cove: o.cove.unwrap_or(0.) },
             "tiles" => Shape::Tiles {
@@ -274,7 +280,15 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
         let high = level(layer.to, top);
         match &layer.shape {
             &Shape::Band(color) => strip(a, z, low, high, color),
-            &Shape::Pier { width, every, ref at, names, color } => {
+            &Shape::Pier { width, every, ref at, names, color, ribs: Some(ref ribs) } if !names => {
+                let stand = Stand { a, z, x: face, sign, low, high, material: mat, tile, light, shade: &shade };
+                for i in repeats(every) {
+                    for o in at {
+                        pilaster(b, ribs, &stand, centre + (i * every + o) * dir, width, color, ribs.fret.is_some() && i % 2. == 0.);
+                    }
+                }
+            }
+            &Shape::Pier { width, every, ref at, names, color, .. } => {
                 let put = |d: f64| {
                     let from = if plain { d - width / 2. } else { joint(d - width / 2.) };
                     strip(from, from + if plain { width } else { js::max(run, joint(width)) }, low, high, color);

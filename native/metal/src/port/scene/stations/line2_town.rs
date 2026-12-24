@@ -196,8 +196,24 @@ fn lantern(d: &Pen, [cx, cz]: Spot, yaw: f64, w: f64, high: f64, rise: f64) {
     let apex = d.at([cx, cz], high + rise);
     for (_, p, q) in sides(&plan) {
         let on = |u: f64, y: f64| d.at([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u], y);
-        b.quad(Mat::GLASS, on(0., 0.5), on(1., 0.5), on(1., high), on(0., high), PANE, 1.6);
-        b.quad(Mat::GLASS, on(0., high), on(1., high), apex, apex, PANE, 1.6);
+        // From outside the panes mirror the sky and hide the stairs, so
+        // each one is a sheet of its own slightly different tone.
+        let tone = |i: f64, j: f64| [PANE, 0x5f9f8e, 0x7ab8a8, 0x568f80][((i * 5. + j * 3.) % 4.) as usize];
+        for i in js::range(0., n) {
+            for j in js::range(0., m) {
+                let y = |j: f64| 0.5 + (high - 0.5) * j / m;
+                b.quad(
+                    Mat::PAINT,
+                    on(i / n, y(j)),
+                    on((i + 1.) / n, y(j)),
+                    on((i + 1.) / n, y(j + 1.)),
+                    on(i / n, y(j + 1.)),
+                    tone(i, j),
+                    1.6,
+                );
+            }
+        }
+        b.quad(Mat::PAINT, on(0., high), on(1., high), apex, apex, 0x8fc0b6, 1.6);
         for i in js::range_to(0., n) {
             let u = i / n;
             b.rod(Mat::STEEL, on(u, 0.5), on(u, high), if i % n == 0. { 0.13 } else { 0.05 }, FRAME, 0.);

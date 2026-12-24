@@ -12,7 +12,7 @@ use crate::scene::verge::verge_land;
 
 const CONCRETE: u32 = 0xa19f97;
 const EDGE: u32 = 0x8b8a83;
-const BRICK: u32 = 0xa9634a;
+const BRICK: u32 = 0xb08470;
 const BAY: f64 = 9.;
 /// Top of the parapet, both edges of the brick and the foot of the lower beam.
 const LEVELS: [f64; 4] = [0.9, -2.55, -6.05, -7.15];
@@ -25,17 +25,17 @@ pub fn seongsu_frame(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let street = st.ground.unwrap_or(0.) - c.frame(st.d).y;
     let land = verge_land(c);
     // Underside of the hall floor over the road.
-    b.sweep(Mat::CEMENT, a, z, &[P(lo - 0.2, foot + 0.3), P(hi + 0.2, foot + 0.3)], 0x8f8e87, 3., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(lo - 0.2, foot + 0.3), P(hi + 0.2, foot + 0.3)], 0x8f8e87, 3., 3.2);
     for (wall, s) in [(lo, -1.), (hi, 1.)] {
         let x = |out: f64| wall + s * out;
         for (low, high) in [(head, top), (foot, sill)] {
             let profile = [P(x(0.05), low), P(x(0.75), low), P(x(0.75), high), P(x(0.05), high)];
-            b.sweep(Mat::CEMENT, a - 0.6, z + 0.6, &profile, CONCRETE, 2.4, 3.2);
+            b.sweep(Mat::BASE, a - 0.6, z + 0.6, &profile, CONCRETE, 2.4, 3.2);
             // Weathered lower edge and a drip groove.
             b.sweep(Mat::BASE, a - 0.6, z + 0.6, &[P(x(0.755), low), P(x(0.755), low + 0.16)], EDGE, 1., 3.2);
         }
         b.sweep(
-            Mat::CEMENT,
+            Mat::BASE,
             a - 0.6,
             z + 0.6,
             &[P(x(0.75), top - 0.35), P(x(0.86), top - 0.35), P(x(0.86), top - 0.2), P(x(0.75), top - 0.2)],
@@ -48,9 +48,9 @@ pub fn seongsu_frame(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         let corner = |d: f64, y: f64, up: f64, k: f64, wide: f64, tall: f64| {
             let p = |u: f64, v: f64, out: f64| b.coord(d + k * u, x(out), y + up * v);
             for out in [0.74, 0.3] {
-                b.quad(Mat::CEMENT, p(0., 0., out), p(wide, 0., out), p(0., tall, out), p(0., tall, out), CONCRETE, 2.4);
+                b.quad(Mat::BASE, p(0., 0., out), p(wide, 0., out), p(0., tall, out), p(0., tall, out), CONCRETE, 2.4);
             }
-            b.quad(Mat::CEMENT, p(wide, 0., 0.74), p(0., tall, 0.74), p(0., tall, 0.3), p(wide, 0., 0.3), EDGE, 2.4);
+            b.quad(Mat::BASE, p(wide, 0., 0.74), p(0., tall, 0.74), p(0., tall, 0.3), p(wide, 0., 0.3), EDGE, 2.4);
         };
         let n = js::round(2. * half / BAY);
         let place = |i: f64| a + i * BAY;
@@ -60,11 +60,11 @@ pub fn seongsu_frame(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         };
         for i in js::range_to(0., n) {
             let d = place(i);
-            b.box_(Mat::CEMENT, d, x(0.42), (head + sill) / 2., 0.72, head - sill, 1.1, CONCRETE);
+            b.box_(Mat::BASE, d, x(0.42), (head + sill) / 2., 0.72, head - sill, 1.1, CONCRETE);
             let down = clear(d);
             if down {
                 let ground = rail_street(c, d, x(0.4), street) - 0.8;
-                b.box_(Mat::CEMENT, d, x(0.36), (foot + ground) / 2., 0.86, foot - ground, 1.25, CONCRETE);
+                b.box_(Mat::BASE, d, x(0.36), (foot + ground) / 2., 0.86, foot - ground, 1.25, CONCRETE);
             }
             for k in [-1., 1.] {
                 if i + k < 0. || i + k > n {

@@ -46,9 +46,9 @@ struct House {
 /// #28670, #23589, #28300, #28302 and #49731-49743. Exit 4 lies towards the
 /// river from exit 3, both on the side of the bus terminal.
 static GANGBYEON: House = House {
-    column: 0xb8694c,
+    column: 0xb07f69,
     wide: 0.95,
-    brick: 0xc2764f,
+    brick: 0xc9966f,
     band: 0xdcd8cc,
     sill: 4.5,
     steps: 5.,
@@ -61,7 +61,7 @@ static GANGBYEON: House = House {
 static JAMSILLARU: House = House {
     column: 0xd2d3cf,
     wide: 0.8,
-    brick: 0xb87350,
+    brick: 0xc49878,
     band: 0xd9d9d3,
     sill: 2.9,
     steps: 0.,
@@ -76,10 +76,10 @@ pub fn roof_skin(st: &Platform) -> u32 {
         // Light grey sheeting (#23589).
         "214" => 0xc3c6c5,
         // Blue sheeting (#19435 and #28854).
-        "215" => 0x3f8fd2,
+        "215" => 0x5b8fbd,
         // Only the green edge can be seen (#20695 and #29767).
         "210" => 0x6c9a74,
-        "232" => 0x4f8cc4,
+        "232" => 0x6590b5,
         _ => 0x8b9393,
     }
 }
