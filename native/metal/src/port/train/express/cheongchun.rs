@@ -1190,9 +1190,15 @@ fn consist(lights: Lights) -> Detail {
         let first = [0, 1].map(|side| {
             let home = place([0., 0., front]);
             let first = model.node(node, home);
-            let d = if spec.turned { 1 - side } else { side };
-            let second =
-                movement(&mut model, &mut car, node, Part::Door(d), place([0., 0., rear]), Motion::Slide([SIDES[side] * 0.075, 0., -0.97]));
+            // 두 문 모두 차의 좌우로 기록한다. 편성 방향은 Car::opened가 한 번만 바꾼다.
+            let second = movement(
+                &mut model,
+                &mut car,
+                node,
+                Part::Door(side),
+                place([0., 0., rear]),
+                Motion::Slide([SIDES[side] * 0.075, 0., -0.97]),
+            );
             for door in [first, second] {
                 attach(&mut model, &mut car.near, &leaves[side][0], door, car.turned, false);
                 attach(&mut model, &mut car.middle, &leaves[side][1], door, car.turned, false);
@@ -1316,11 +1322,19 @@ mod tests {
                 let mut open = [0., 0.];
                 open[d] = 1.;
                 let k = if car.turned { 1 - d } else { d };
-                let (_, a) = car.doors(open).unwrap()[k];
-                let b = car.joints().iter().find(|j| j.part == Part::Door(d)).unwrap().at(1.);
+                let opened: HashMap<_, _> = car.opened(open).collect();
+                let first = car.doors([0., 0.]).unwrap();
+                let rear = |side| car.joints().iter().find(|j| j.part == Part::Door(side)).unwrap();
+                let a = &opened[&first[k].0];
+                let b = &opened[&rear(k).node];
                 assert!((a.elements[14] - c.doors()[0] - 0.97).abs() < 1e-6);
                 assert!((b.elements[14] - c.doors()[1] + 0.97).abs() < 1e-6);
-                assert!((a.elements[12] - b.elements[12]).abs() < 1e-6);
+                for door in [a, b] {
+                    let offset = set.model.world(root).elements[0] * door.elements[12];
+                    assert!((offset - SIDES[d] * 0.075).abs() < 1e-6);
+                }
+                assert_eq!(opened[&first[1 - k].0], first[1 - k].1);
+                assert_eq!(opened[&rear(1 - k).node], rear(1 - k).home);
             }
             for (model, draws, cap) in
                 [(&set.model, car.near.as_slice(), 170_000), (&set.model, car.middle.as_slice(), 9_000), (&far, &[i][..], 9_000)]
