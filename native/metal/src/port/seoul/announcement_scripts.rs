@@ -10,6 +10,7 @@ use super::drive_state::DriveState;
 use super::network::boardable;
 use super::stock::seoul_label;
 use crate::lines::Stop;
+use crate::operators::{self, Operator, with_object};
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,17 +165,18 @@ impl<'a> Script<'a> {
     }
 
     /// Said before the destination at the first station.
-    fn greeting(&self) -> &'static str {
-        match self.line {
-            _ if self.korail => "고객 여러분, 안녕하십니까? ",
-            '1'..='8' => "오늘도 서울교통공사를 이용해 주셔서 감사합니다. ",
-            '9' => "고객 여러분 안녕하십니까? 오늘도 저희 메트로 9호선을 이용해 주셔서 고맙습니다. ",
-            'e' => "오늘도 공항철도를 이용해 주셔서 고맙습니다. ",
-            'o' => "오늘도 GTX-A를 이용해 주셔서 감사합니다. ",
-            'a' => "승객 여러분, 오늘도 인천 지하철을 이용해 주셔서 감사합니다. ",
-            'b' => "오늘도 인천 지하철을 이용해 주셔서 감사합니다. ",
-            _ => "",
-        }
+    fn greeting(&self) -> Cow<'static, str> {
+        let (before, who, after) = match self.line {
+            _ if self.korail => return "고객 여러분, 안녕하십니까? ".into(),
+            '1'..='8' => ("오늘도 ", Operator::City, " 이용해 주셔서 감사합니다. "),
+            '9' => ("고객 여러분 안녕하십니까? 오늘도 저희 ", Operator::Nine, " 이용해 주셔서 고맙습니다. "),
+            'e' => ("오늘도 ", Operator::Airport, " 이용해 주셔서 고맙습니다. "),
+            'o' => return "오늘도 GTX-A를 이용해 주셔서 감사합니다. ".into(),
+            'a' => ("승객 여러분, 오늘도 ", Operator::Incheon, " 이용해 주셔서 감사합니다. "),
+            'b' => ("오늘도 ", Operator::Incheon, " 이용해 주셔서 감사합니다. "),
+            _ => return "".into(),
+        };
+        format!("{before}{}{after}", with_object(operators::ko(who))).into()
     }
     /// `A, B를 경유하는 `, only of what still lies ahead.
     fn via(&self) -> String {
@@ -640,15 +642,15 @@ impl<'a> Script<'a> {
                 en += " Please change here for Incheon.";
             }
             let (bye, bye_en) = match self.line {
-                _ if korail => ("", " Thank you."),
+                _ if korail => ("".into(), " Thank you.".into()),
                 _ if north => (
-                    " 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다.",
-                    " Please ensure you take all your belongings with you when you leave the train.",
+                    " 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다.".into(),
+                    " Please ensure you take all your belongings with you when you leave the train.".into(),
                 ),
                 line => farewell(line),
             };
-            ko += bye;
-            en += bye_en;
+            ko += &bye;
+            en += &bye_en;
         }
         (ko, en, transfer)
     }
@@ -668,30 +670,32 @@ fn gtx_name(stop: &Stop) -> String {
 
 /// The closing words at a terminus. KORAIL dropped the reminder about
 /// belongings. Lines without a source keep a short generic reminder.
-fn farewell(line: char) -> (&'static str, &'static str) {
+fn farewell(line: char) -> (Cow<'static, str>, Cow<'static, str>) {
     macro_rules! with {
         ($tail:literal) => {
             concat!(" Please make sure you have all your belongings with you when you leave the train.", $tail)
         };
     }
-    match line {
+    let (ko, en) = match line {
         '1'..='8' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오. 고맙습니다.", with!(" Thank you.")),
         '9' => (
-            " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 저희 메트로 9호선을 이용해 주셔서 고맙습니다. 안녕히 가십시오.",
-            with!(" Thank you for using the metro 9."),
+            " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 저희 {name} 이용해 주셔서 고맙습니다. 안녕히 가십시오.",
+            with!(" Thank you for using {name}."),
         ),
         'e' => (" 내리실 때는 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오.", " Thank you."),
         'g' => (" 내리실 때에는 잊으신 물건이 없는지 다시 한번 확인해 주시기 바랍니다. 감사합니다.", " Please remember to bring your belongings with you. Thank you."),
-        'l' => (" 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 확인하시기 바랍니다. 오늘도 우리 우이신설도시철도를 이용해 주셔서 고맙습니다. 안녕히 가십시오.", ""),
+        'l' => (" 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 확인하시기 바랍니다. 오늘도 우리 우이신설선을 이용해 주셔서 고맙습니다. 안녕히 가십시오.", ""),
         'n' => (
             " 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 오늘도 저희 신림선을 이용하여 주셔서 감사합니다. 안녕히 가십시오.",
             " When you get off, please check again if there is anything left behind in the car. Thank you.",
         ),
-        'a' | 'b' => (" 내리실 때에는 차 안에 물건을 두고 내리지 않도록 다시 한번 살펴보시기 바랍니다. 오늘도 인천 지하철을 이용해 주셔서 감사합니다. 안녕히 가십시오.", " Thank you."),
-        'm' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 김포 골드라인을 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.", " Thank you."),
+        'a' | 'b' => (" 내리실 때에는 차 안에 물건을 두고 내리지 않도록 다시 한번 살펴보시기 바랍니다. 오늘도 {name} 이용해 주셔서 감사합니다. 안녕히 가십시오.", " Thank you."),
+        'm' => (" 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 김포골드라인을 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.", " Thank you."),
         'o' => (" 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 GTX-A를 이용해주셔서 고맙습니다. 안녕히 가십시오.", with!(" Thank you.")),
         _ => (" 내리실 때 소지품을 확인해 주십시오. 고맙습니다.", " Please check your belongings. Thank you."),
-    }
+    };
+    let who = if line == '9' { Operator::Nine } else { Operator::Incheon };
+    (ko.replace("{name}", &with_object(operators::ko(who))).into(), en.replace("{name}", operators::en(Operator::Nine)).into())
 }
 
 /// `S27-1` as `S 2 7 dash 1`.
