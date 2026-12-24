@@ -36,6 +36,10 @@ const AERO: Island =
     Island { left: -23.2, right: -17.55, doors: false, post: 0xd7d5cc, deck: 0x746e65, beam: 0x90877e, rows: 0., eave: 5.04, rise: 0.72, bend: &[], lift: 0., of: None };
 const DMC: Island =
     Island { left: -23.2, right: -17.65, doors: false, post: 0xb4aca3, deck: 0x706e71, beam: 0x77757a, rows: 0., eave: 5.2, rise: 0.42, bend: &[], lift: 0., of: None };
+/// Susaek: a pale round column to each bay under a blue roof (222729415490). The
+/// heights are estimates from those photographs.
+const SUSAEK: Island =
+    Island { left: -37.4, right: -29., doors: true, post: 0xd1cebe, deck: 0x908474, beam: 0xb8b097, rows: 0., eave: 5.35, rise: 0.6, bend: &[], lift: 0., of: None };
 const NEUNGGOK: Island =
     Island { left: 5.86, right: 14.85, doors: false, post: 0xa8adb0, deck: 0xb4b2a6, beam: 0x818184, rows: 0., eave: 5.75, rise: -0.5, bend: &[], lift: 0., of: None };
 /// Cheongnyangni: flat pale ceilings on one row of round columns (4223, 42003).
@@ -108,6 +112,16 @@ fn islands(line: &str, code: &str) -> &'static [Island] {
         ("Ki", "S12") => &[
             Island { of: Some(Beyond { line: "Kc", left: Some(Track::Siding), right: Some(Track::Down) }), ..NEUNGGOK },
             Island { of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: Some(Track::Far) }), ..NEUNGGOK },
+        ],
+        // Susaek: platforms 1 and 2 outside the pair for Seoul Station, then the two
+        // islands of 3 to 6 (OSM 847197055 and 847197053, gate sign 222729415490-14).
+        ("KcS", "K317") if crate::seoul::map::on("KcS") => &[
+            Island { left: 17.5, right: 25.6, of: Some(Beyond { line: "Kc", left: Some(Track::Siding), right: Some(Track::Down) }), ..SUSAEK },
+            Island { left: 32.4, right: 40.9, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: Some(Track::Far) }), ..SUSAEK },
+        ],
+        (_, "K317") if crate::seoul::map::on("KcS") => &[
+            Island { of: Some(Beyond { line: "KcS", left: None, right: Some(Track::Down) }), ..SUSAEK },
+            Island { left: -21.7, right: -16.4, of: Some(Beyond { line: "KcS", left: Some(Track::Up), right: None }), ..SUSAEK },
         ],
         (_, "K318") => &[Island { of: Some(Beyond { line: "KcS", left: None, right: Some(Track::Down) }), ..AERO }],
         (_, "K316") => &[Island { of: Some(Beyond { line: "KcS", left: None, right: Some(Track::Down) }), ..DMC }],
@@ -183,6 +197,14 @@ pub fn shared_aprons(c: &Course, st: &Platform, gap: f64) -> Option<Vec<Apron>> 
     } else {
         vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: r, fence: 0. }]
     })
+}
+/// The islands of other lines drawn at a station: both ends and the sides there.
+pub fn island_slabs(c: &Course, st: &Platform) -> Vec<other_lines::Slab> {
+    if !(korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki")) {
+        return vec![];
+    }
+    let slab = |row: &Island| beyond(c, &st.stop.name, row.of.as_ref()?, row.right - row.left);
+    islands(&c.line.code, &st.stop.code).iter().filter_map(slab).collect()
 }
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {

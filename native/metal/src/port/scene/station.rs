@@ -797,7 +797,9 @@ impl Core {
             wall = plan.wall;
             far_wall = plan.far_wall;
         }
-        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside || between) && (mixed || matches!(st.siding.as_deref(), None | Some("through")))
+        // At Sindorim the island keeps its hall, with the outer roads beside it.
+        let flank = st.side > 0. && !outdoor && st.siding.as_deref() == Some("flank");
+        let split = (custom_aprons.is_none() || four || looped.is_some() || sangbong || riverside || between) && (mixed || flank || matches!(st.siding.as_deref(), None | Some("through")))
             && (st.layout.as_deref() == Some("side") && st.side < 0.
                 || st.layout.as_deref() == Some("island") && st.side > 0.);
         let paired = matches!(st.siding.as_deref(), Some("outer" | "middle")) && st.side > 0. && (custom_aprons.is_none() || gyeongin);
@@ -923,10 +925,12 @@ impl Core {
         let saejeol = code == "K6" && st.stop.code == "616";
         // So does that of any other island with a third road behind it.
         let own = saejeol || self.isle;
+        let island = st.side > 0.;
         let twins = matches!(code, "K5" | "K6" | "K7" | "Ka" | "Ki")
             && st.side > 0.
             && matches!(st.siding.as_deref(), Some("outer" | "middle"))
             && st.stop.code != "616";
+        let flank = island && st.siding.as_deref() == Some("flank");
         let plain = !self.outdoor
             && (!self.stacked || self.single)
             && !self.nine
@@ -936,7 +940,7 @@ impl Core {
             && self.looped.is_none()
             && (!self.mixed || own)
             && code != "Kl"
-            && (matches!(st.siding.as_deref(), None | Some("through")) || twins || own)
+            && (matches!(st.siding.as_deref(), None | Some("through")) || flank || twins || own)
             && (st.half > 28. || code == "Kn" || code == "Kb" && self.fitted.is_some() && incheon2_hall(st))
             && !konkuk(c, st)
             && !matches!(&*st.stop.code, "709" | "142" | "728");
@@ -944,7 +948,6 @@ impl Core {
             return None;
         }
         let tall = hall_rise(code, &st.stop.code);
-        let island = st.side > 0.;
         let (flights, bank) = if self.fitted.is_some() {
             // The hall takes the bank of stairs which climbs along the track.
             let bank = match code {
@@ -4528,6 +4531,12 @@ impl Core {
             if self.gayang {
                 continue;
             }
+            let door = |x: f64| {
+                b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
+                b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);
+                b.box_(Mat::GLASS, d + dir * 0.24, x, floor + 1.51, 0.81, 0.54, 0.024, 0x474a47);
+                b.box_(Mat::LIGHT, d + dir * 0.24, x, floor + 2.34, 0.5, 0.23, 0.041, 0x45bd8b);
+            };
             // Loops run past outside the platform of an express. Close off the
             // platforms only.
             if !self.elevated && (siding_at(c, st.d) < 0. || self.mixed || st.siding.as_deref() == Some("middle") || self.looped.is_some()) {
@@ -4537,6 +4546,10 @@ impl Core {
                         b.box_(Mat::CEMENT, d, middle, (y + floor) / 2., width, y - floor + 0.25, 0.28, 0xa4a8a7);
                     } else {
                         b.box_(Mat::CEMENT, d, middle, (y + floor) / 2., width, y - floor, 0.22, 0x878580);
+                    }
+                    // The platform against the wall has the door of any other such platform.
+                    if self.mixed && p.right == self.far_wall {
+                        door(middle);
                     }
                 }
             } else if !self.elevated {
@@ -4553,10 +4566,7 @@ impl Core {
                 // The far platform has its door as well once both directions share it.
                 let far = (side < 0. && !self.stacked && self.labels.both()).then_some(gap - center);
                 for x in [center].into_iter().chain(far) {
-                    b.box_(Mat::RUBBER, d + dir * 0.142, x, floor + 1.04, 1.22, 2.15, 0.047, 0x393e3d);
-                    b.box_(Mat::PAINT, d + dir * 0.193, x, floor + 1.04, 1.093, 2.06, 0.069, 0x787e7e);
-                    b.box_(Mat::GLASS, d + dir * 0.24, x, floor + 1.51, 0.81, 0.54, 0.024, 0x474a47);
-                    b.box_(Mat::LIGHT, d + dir * 0.24, x, floor + 2.34, 0.5, 0.23, 0.041, 0x45bd8b);
+                    door(x);
                 }
                 if side < 0. && !self.stacked {
                     b.box_(Mat::CEMENT, d, gap - center, (y + floor) / 2., end_width, y - floor, 0.22, 0x878580);
