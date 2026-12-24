@@ -2,6 +2,7 @@
 use crate::canvas::{canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
+use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::{self, Batch, HALF};
 use std::cell::Cell;
@@ -11,6 +12,9 @@ use std::sync::Arc;
 /// footprint's centre away from the track, y above the forecourt.
 pub struct Site<'a> {
     pub b: &'a Batch,
+    pub stop: &'a Stop,
+    /// Numbers of the exits, where the map has them.
+    pub exits: &'a [&'static str],
     pub x: f64,
     pub z: f64,
     pub base: f64,

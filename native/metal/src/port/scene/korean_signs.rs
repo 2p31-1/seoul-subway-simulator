@@ -54,7 +54,7 @@ pub(super) fn address(code: &str) -> f64 {
         f64::NAN
     }
 }
-fn station_reading(s: &Stop) -> &'static str {
+pub(super) fn station_reading(s: &Stop) -> &'static str {
     // Some AREX stops share the same characters across the two columns.
     let value = readings(&s.name).unwrap_or_default();
     let mut parts = value.split_whitespace();

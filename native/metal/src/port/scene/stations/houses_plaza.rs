@@ -1,5 +1,6 @@
 //! src/scene/stations/houses-plaza.ts
 use super::house_parts::*;
+use super::name_band::arch_letters;
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::signs::Signs;
@@ -142,7 +143,7 @@ pub fn byeollae(s: &Site, labels: &Signs) {
     for u in [-7., -6., 8., 9.] {
         s.rod([u * 0.9, front + 5., -0.4], [u, front + 6., 5.], 0.13, 0xdfe2e1);
     }
-    s.box_(Mat::PAINT, 0., front + 1.4, 3.75, 11., 0.16, 0.6, BLUE);
+    s.band(0., front + 1.4, 3.75, 11., 0.16, 0.6, BLUE);
     doors(s, 0., front - 0.3, 13., 3.3, 8.);
     // Covered escalator down from the walkway over the road.
     let grey = 0x8a8c8d;
@@ -201,7 +202,7 @@ pub fn toegyewon(s: &Site, labels: &Signs) {
     for u in [-11.2, -5.6, 0., 5.6, 11.2] {
         doors(s, u, front + 0.1, 3.8, 3.4, 2.);
     }
-    s.box_(Mat::PAINT, 0., front + 0.9, 3.9, 7., 0.16, 0.55, BLUE);
+    s.band(0., front + 0.9, 3.9, 7., 0.16, 0.55, BLUE);
     for u in js::upto(-15., 16., 5.) {
         for v in [front + 3., front + 7.5] {
             s.box_(Mat::LIGHT, u, v, 6.4, 0.34, 0.34, 0.05, 0xf4f1e6);
@@ -251,8 +252,8 @@ pub fn pyeongnae(s: &Site, labels: &Signs) {
     for i in js::range_to(0., 10.) {
         s.box_(Mat::STEEL, -7.4 + 1.48 * i, front + 0.14, floor + 1.5, 0.06, 0.08, 3., 0x99a2a6);
     }
-    s.box_(Mat::PAINT, 0., front + 1.1, floor + 3.3, 15.6, 2., 0.72, BLUE);
-    s.box_(Mat::PAINT, 0., front + 0.3, floor + 2.4, 5.6, 0.12, 0.44, BLUE);
+    s.band(0., front + 1.1, floor + 3.3, 15.6, 2., 0.72, BLUE);
+    s.track_band(0., front + 0.3, floor + 2.4, 5.6, 0.12, 0.44, BLUE);
     s.box_(Mat::BASE, 0., front + 1.8, floor / 2. - 0.3, 25., 3.6, floor + 0.6, 0xbfb8a9);
     for i in js::range(0., 12.) {
         s.box_(
@@ -550,7 +551,7 @@ pub fn wondeok(s: &Site, labels: &Signs) {
     s.box_(Mat::BASE, 0., -1.6, 3.2, 14., 12.4, 7.6, 0xdadddc);
     glazed(s, -1., front - 0.9, 15., 0.1, 6.6, 1.5, 0x4e7f98);
     doors(s, -1., front - 0.7, 7., 2.6, 4.);
-    s.box_(Mat::PAINT, -1., front - 0.55, 3.05, 7.6, 0.12, 0.55, BLUE);
+    s.band(-1., front - 0.55, 3.05, 7.6, 0.12, 0.55, BLUE);
     // Butterfly roof over the entrance, on forked posts.
     let roof = |o: f64, y: f64| {
         s.quad(
@@ -601,7 +602,7 @@ pub fn wondeok(s: &Site, labels: &Signs) {
     s.sign(labels.exterior, -17., front - 2.94, 7.1, 8.4, 1.68);
 }
 /// Digital Media City: stepped stone wings about an arched glass bay.
-pub fn media_city(s: &Site, labels: &Signs) {
+pub fn media_city(s: &Site, _: &Signs) {
     let front = 12.;
     let back = -12.;
     let stone = 0xb9b2a4;
@@ -702,14 +703,15 @@ pub fn media_city(s: &Site, labels: &Signs) {
     }
     // Porch with a dark fascia.
     s.box_(Mat::PAINT, 0., front + 2.2, 3.7, 12.4, 4., 0.9, 0x4d5356);
-    s.box_(Mat::PAINT, 0., front + 4.24, 3.7, 8.8, 0.1, 0.62, BLUE);
+    s.band(0., front + 4.24, 3.7, 8.8, 0.1, 0.62, BLUE);
     for o in [-1., 1.] {
         s.box_(Mat::BASE, o * 5.8, front + 2.2, 1.4, 0.6, 3.4, 3.8, stone);
     }
     doors(s, 0., front + 0.95, 9.6, 3.1, 6.);
     s.box_(Mat::BASE, 0., front + 3., -0.1, 14., 5.6, 0.4, 0xc3bfb5);
     s.box_(Mat::PAINT, 19., front - 1.2, 1.2, 2.6, 0.1, 2.4, 0xe7e6df);
-    s.sign(labels.exterior, 0., front + 1., 17.6, 7.4, 1.48);
+    // Half a disc of eight metres over the arch.
+    s.sign(arch_letters(s), 0., front + 0.93, 17.4, 8., 4.);
 }
 /// Korea Aerospace University: orange bands around a bowed glass front.
 pub fn aerospace(s: &Site, labels: &Signs) {
@@ -782,7 +784,7 @@ pub fn aerospace(s: &Site, labels: &Signs) {
         }
     }
     for u in [-5., 1.] {
-        s.box_(Mat::PAINT, u, cv + r + 0.2, 3.05, 4.4, 0.14, 0.56, BLUE);
+        s.band(u, cv + r + 0.2, 3.05, 4.4, 0.14, 0.56, BLUE);
     }
     // Half-round board for the name on the roof line.
     for k in js::range(0., 12.) {

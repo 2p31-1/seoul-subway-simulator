@@ -650,9 +650,9 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
             }
             if stair {
                 b.box_(Mat::PAINT, d, x, row.h, 3.2, 0.2, 0.22, paint);
-                // At Yadang and Mangu square panels box in the columns beside the
-                // stairs (27756, 33098, 6001, 19369).
-                if matches!(&*st.stop.code, "K328" | "K121") {
+                // At Yadang, Mangu and Yongmun square panels box in the columns
+                // beside the stairs (27756, 33098, 6001, 19369, 30605, 34070).
+                if matches!(&*st.stop.code, "K328" | "K121" | "K137") {
                     for o in [-1.41, 1.41] {
                         b.box_(Mat::BASE, d, x + s * o, (f + row.h) / 2., 0.56, row.h - f, 0.8, 0xdfe3df);
                         for y in [1.2, 2.4, 3.6] {

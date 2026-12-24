@@ -14,6 +14,7 @@ use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::scene::concourse::exit_numbers;
 use crate::scene::geometry::Batch;
 use crate::scene::signs::Signs;
 use crate::scene::verge::verge_land;
@@ -174,8 +175,11 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     let land = verge_land(c);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
     let out = [-p.dz * turn, p.dx * turn];
+    let exits = exit_numbers(c, st);
     let site = Site {
         b,
+        stop: &st.stop,
+        exits: &exits,
         x: row.x + out[0] * push,
         z: row.z + out[1] * push,
         base: ground.map_or(p.y - 1., |g| g(row.x, row.z)),
@@ -338,7 +342,7 @@ fn daeseongri(s: &Site, labels: &Signs) {
         }
     }
     s.box_(Mat::BASE, 0., front + 1.2, floor + 3.1, 9.5, 2.6, 0.3, 0xd7dadb);
-    s.box_(Mat::PAINT, 0., front + 2.52, floor + 3.1, 6.4, 0.06, 0.5, 0x2357a5);
+    s.band(0., front + 2.52, floor + 3.1, 6.4, 0.06, 0.5, 0x2357a5);
     s.box_(Mat::RUBBER, 0., front + 0.12, floor + 1.4, 5.4, 0.1, 2.7, 0x232b2e);
     for i in js::range(0., 13.) {
         s.box_(
@@ -426,7 +430,7 @@ fn gapyeong(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::PAINT, 0., front + 3., 5., 23., 6.4, 0.95, 0xe79a2c);
     s.box_(Mat::BASE, 0., front + 3., 4.4, 22.6, 6., 0.35, 0xf0f1ef);
-    s.box_(Mat::PAINT, 0., front + 6.24, 4.15, 8., 0.08, 0.6, 0x2357a5);
+    s.band(0., front + 6.24, 4.15, 8., 0.08, 0.6, 0x2357a5);
     s.box_(Mat::RUBBER, 0., front + 0.1, 1.7, 13., 0.12, 3.6, 0x24333a);
     s.sign(labels.exterior, 0., front + 0.36, 9.6, 8.4, 1.68);
 }
@@ -447,7 +451,7 @@ fn paldang(s: &Site, labels: &Signs) {
         s.box_(Mat::BASE, -12.9 + 5.16 * i, 12., 10.1, 1.1, 6.4, 1.2, WHITE);
     }
     s.box_(Mat::BASE, -4., 12.5, 4.6, 13., 8., 0.9, WHITE);
-    s.box_(Mat::PAINT, -4., 16.54, 4.6, 12.2, 0.06, 0.7, 0x2357a5);
+    s.band(-4., 16.54, 4.6, 12.2, 0.06, 0.7, 0x2357a5);
     for u in [-9.6, 1.6] {
         for o in [-0.5, 0.5] {
             s.rod([u + o, 15., 0.], [u + o * 2.6, 15., 4.2], 0.28, WHITE);
@@ -479,7 +483,7 @@ fn yangsu(s: &Site, labels: &Signs) {
     for u in [-6., 3.] {
         s.box_(Mat::BASE, u, front + 2.6, 1.7, 0.4, 0.4, 4.6, WHITE);
     }
-    s.box_(Mat::PAINT, -1.5, front + 3.04, 4.15, 9.6, 0.06, 0.62, 0x2357a5);
+    s.band(-1.5, front + 3.04, 4.15, 9.6, 0.06, 0.62, 0x2357a5);
     for i in js::range(0., 4.) {
         s.box_(Mat::BASE, -1.5, front + 0.2, 5. + 0.5 * i, 8.6, 0.3, 0.16, 0xc6cbcc);
     }
@@ -536,7 +540,7 @@ fn gangchon(s: &Site, labels: &Signs) {
     for k in [-4., -1., 1., 4.] {
         s.rod(ring(10.6, k, -0.6), ring(10.6, k, 4.2), 0.13, WHITE);
     }
-    s.box_(Mat::PAINT, 0., cv + 8.3, 3., 6., 0.12, 0.6, 0x2357a5);
+    s.band(0., cv + 8.3, 3., 6., 0.12, 0.6, 0x2357a5);
     for u in [-3.4, 0., 3.4] {
         s.box_(Mat::STEEL, u, cv + 6.6, 13.2, 0.08, 0.08, 2., 0x7e8486);
     }

@@ -110,7 +110,7 @@ pub fn imjingang(s: &Site, labels: &Signs) {
     // White gate with the blue strip.
     s.box_(Mat::BASE, 0., front + 0.3, 1.7, 8.6, 1.4, 4.6, 0xdfe1e0);
     doors(s, 0., front + 1.02, 6.6, 3., 6.);
-    s.box_(Mat::PAINT, 0., front + 1.06, 3.55, 8.4, 0.12, 0.72, BLUE);
+    s.band(0., front + 1.06, 3.55, 8.4, 0.12, 0.72, BLUE);
     // Track side: panels, a barred window and the way out under a yellow strip.
     joints(s, 0., -front + 0.18, 2. * half, 0.2, 3.6, 1.1);
     s.box_(Mat::PAINT, 7., -front + 0.16, 1.45, 8., 0.1, 2.9, 0x35444a);
@@ -291,7 +291,7 @@ pub fn sangcheon(s: &Site, labels: &Signs) {
     glazed(s, -8.6, front + 0.06, 8., 0.2, 6.6, 1.6, mint);
     glazed(s, 10.4, front + 0.06, 9., 3.8, 6.6, 1.6, mint);
     doors(s, 0.6, front + 0.1, 6.8, 2.9, 4.);
-    s.box_(Mat::PAINT, 0.6, front + 0.34, 3.5, 7.6, 0.3, 0.8, BLUE);
+    s.band(0.6, front + 0.34, 3.5, 7.6, 0.3, 0.8, BLUE);
     for i in js::range_to(0., 5.) {
         s.rod([-7.4 + 3.2 * i, front, 5.3], [-7.4 + 3.2 * i, front + 6.4, 5.9], 0.13, 0xcfdcd3);
     }
@@ -337,7 +337,7 @@ pub fn uncheon(s: &Site, labels: &Signs) {
         s.box_(Mat::STEEL, -6. + 2.5 * i, front - 0.72, 1.6, 0.16, 0.16, 3.2, post);
     }
     doors(s, 0.25, front - 0.66, 4.8, 2.5, 2.);
-    s.box_(Mat::PAINT, 0.25, front - 0.5, 3.05, 9.6, 0.24, 0.66, BLUE);
+    s.band(0.25, front - 0.5, 3.05, 9.6, 0.24, 0.66, BLUE);
     // The eave: a slanting fascia over a soffit that rises outwards.
     let lip = front + 2.4;
     for i in js::range(0., 10.) {

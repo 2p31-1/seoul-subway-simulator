@@ -31,6 +31,7 @@ use super::platform_details::platform_details;
 use super::stations::arex::{arex_station, arex_surface};
 use super::stations::arex_parts::Shed;
 use super::stations::escalators::{escalator_pair, escalators};
+use super::stations::stair_house::stair_house;
 use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
 use super::stations::bridge_hall::{deck_reach, deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
 use super::stations::direction_boards::hang_guide;
@@ -2797,6 +2798,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     b.box_(Mat::BASE, base - climb * 0.67, x, f + 2.41, 2.35, 0.601, 0.174, 0x162434);
     b.face(labels.exit, base - climb * 0.77, x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
     b.box_(Mat::BUMPS, base - climb * 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
+    stair_house(b, st, x, f, base, climb * 14.4, roof);
 }
 /// `upper` is a hall inside it that people can enter.
 #[allow(clippy::too_many_arguments)]

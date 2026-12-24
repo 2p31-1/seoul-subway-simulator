@@ -96,7 +96,7 @@ pub fn unjeong(s: &Site, labels: &Signs) {
         s.quad(0xd5d9d8, &[[u + 1.6, front + 2.4, y - 0.8], [u, front + 2.4, y], [w, front + 2.4, h], [w + 1.2, front + 2.4, h - 1.6]]);
     }
     s.box_(Mat::RUBBER, 0., front + 0.1, floor + 1.5, 11., 0.12, 3., 0x26343a);
-    s.box_(Mat::PAINT, 0., front + 0.9, floor + 3.3, 12., 0.14, 0.6, BLUE);
+    s.band(0., front + 0.9, floor + 3.3, 12., 0.14, 0.6, BLUE);
     s.box_(Mat::BASE, 0., front + 2.6, floor / 2. - 0.4, 30., 5.6, floor + 0.8, 0xb0a78f);
     flight(s, -4., front + 5.4, 15., floor, 12.5);
     for u in [-11.7, 3.7] {
@@ -113,7 +113,7 @@ pub fn unjeong(s: &Site, labels: &Signs) {
     }
     s.quad(0xe9ecea, &[[4.2, a, floor + 3.8], [4.2, b, 3.4], [10.8, b, 3.4], [10.8, a, floor + 3.8]]);
     s.box_(Mat::BASE, 7.5, b + 1.6, 3.4, 6.8, 3.4, 0.4, WHITE);
-    s.box_(Mat::PAINT, 7.5, b + 3.34, 3.4, 6.6, 0.08, 0.7, BLUE);
+    s.band(7.5, b + 3.34, 3.4, 6.6, 0.08, 0.7, BLUE);
     for u in [4.6, 10.4] {
         s.box_(Mat::BASE, u, b + 2.9, 1.5, 0.4, 0.4, 3.8, WHITE);
     }
@@ -140,7 +140,7 @@ pub fn yadang(s: &Site, labels: &Signs) {
     }
     chute(s, -21., -33., front - 1., 6., 5.6, 0x79aea4, 0xdfe5e6);
     s.box_(Mat::BASE, -35., front - 1., 3.1, 4., 7.4, 0.4, WHITE);
-    s.box_(Mat::PAINT, -35., front + 2.76, 3.1, 3.9, 0.08, 0.6, BLUE);
+    s.band(-35., front + 2.76, 3.1, 3.9, 0.08, 0.6, BLUE);
     // Towards the platform: panels, a band of glass, and a lift tower of teal
     // glass in a blue grid beside the end block (#18935).
     let back = -front;
@@ -231,7 +231,7 @@ pub fn tanhyeon(site: &Site, labels: &Signs) {
         s.rod([14. + 4. * i, -5., 19.5], [14. + 4. * i, 1., 19.5], 0.06, 0x86cfcf);
     }
     s.box_(Mat::RUBBER, 4., front + 0.3, 1.6, 7., 0.4, 3.2, 0x2f3a3d);
-    s.box_(Mat::PAINT, 4., front + 0.9, 3.6, 8., 0.9, 0.6, BLUE);
+    s.band(4., front + 0.9, 3.6, 8., 0.9, 0.6, BLUE);
     site.sign(labels.exterior, -18.5, front + 0.3, 15., 10., 2.);
 }
 /// Geumneung: leaning white struts either side of a raised glass hall.
@@ -261,7 +261,7 @@ pub fn geumneung(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::RUBBER, 0., front + 0.1, 1.7, 9., 0.12, 3.4, 0x2f3a3d);
     s.box_(Mat::BASE, 0., front + 1.7, 3.8, 11., 3.6, 0.35, frame);
-    s.box_(Mat::PAINT, 0., front + 3.54, 3.8, 9., 0.08, 0.6, BLUE);
+    s.band(0., front + 3.54, 3.8, 9., 0.08, 0.6, BLUE);
     s.sign(labels.exterior, 4., front + 0.7, 13.2, 12.6, 2.52);
 }
 /// Haengsin: stone blocks round a glazed drum, two signs on the roof
@@ -317,7 +317,7 @@ pub fn haengsin(site: &Site, labels: &Signs) {
         s.box_(Mat::BASE, u, front + 6., 1.8, 0.9, 0.9, 4.6, stone);
     }
     s.box_(Mat::RUBBER, -25., front - 0.8, 1.9, 10., 0.14, 3.8, 0x2e3a3d);
-    s.box_(Mat::PAINT, -25., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
+    s.band(-25., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
     for [u, v] in [[-14.5, front - 1.], [-1.5, front - 1.]] {
         s.box_(Mat::PAINT, u, v, 15.7, 6.8, 0.5, 2.4, 0x2f6cb8);
         site.sign(labels.exterior, -u, v + 0.27, 15.7, 12.2, 2.44);
@@ -370,7 +370,7 @@ pub fn geumchon(s: &Site, labels: &Signs) {
     glazed(s, 16., front - 0.4, 12.6, 0., 7.2, 1.6, 0x4b5e64);
     s.box_(Mat::BASE, 24., front - 1.2, 3.4, 3.4, 2.4, 8., 0xcfd3d4);
     doors(s, 16., front - 0.2, 7., 2.8, 4.);
-    s.box_(Mat::PAINT, 16., front + 0.1, 3.2, 9., 0.14, 0.6, BLUE);
+    s.band(16., front + 0.1, 3.2, 9., 0.14, 0.6, BLUE);
     let y = 14.4;
     s.box_(Mat::PAINT, 0., v(y) + 0.4, y, 9.6, 0.9, 3.2, 0x2f6cb8);
     s.sign(labels.exterior, 0., v(y) + 0.87, y, 16.4, 3.28);

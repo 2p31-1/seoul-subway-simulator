@@ -103,28 +103,31 @@ pub fn neunggok(s: &Site, labels: &Signs) {
             );
         }
     }
-    // Porch: its nose reaches out over the steps to the left.
-    let m = 10.;
-    let rim = |k: f64| {
-        let t = PI * k / m;
-        [
-            -3. - 12. * js::cos(t),
-            front + 0.3 + 9.4 * js::sin(t) * (1. - 0.18 * js::cos(t)),
-            5.6 + 1.3 * js::sin(t) + 1.1 * (1. - js::cos(t)),
-        ]
+    // Porch: a lens that is thick towards the road and thin at the wall. Its
+    // left end is a round nose that climbs away from the wall, and the front
+    // edge falls from there to a point on the right (41493, 25932).
+    let m = 12.;
+    let (l, r, out) = (-14., 8., front + 9.2);
+    let low = |k: f64| {
+        let t = k / m;
+        [l + (r - l) * t, out - 1.6 * t * t, 7.3 - 1.5 * t]
     };
-    // The right-hand end sweeps up (41493).
-    let lift = |p: Spot| 1.1 * (p[0] + 15.) / 12.;
+    let high = |k: f64| {
+        let ([u, v, y], t) = (low(k), k / m);
+        [u, v - 0.35, y + 0.42 * (1. - t) + 3.9 * t * (1. - t)]
+    };
+    let wall = |k: f64, y: f64| [l + (r - l) * k / m, front, y];
     for k in js::range(0., m) {
-        let e = rim(k);
-        let f = rim(k + 1.);
-        let up = |p: Spot, h: f64| [p[0], p[1], p[2] + h];
-        s.quad(0xa9aeb0, &[up(e, 0.62), up(f, 0.62), [f[0], front, 6.9 + lift(f)], [e[0], front, 6.9 + lift(e)]]);
-        s.quad(0x99775a, &[e, f, [f[0], front, 5.5 + lift(f)], [e[0], front, 5.5 + lift(e)]]);
-        s.quad(0xb9bec0, &[e, f, up(f, 0.62), up(e, 0.62)]);
+        let (e, f, g, h) = (low(k), low(k + 1.), high(k + 1.), high(k));
+        s.quad(0xb9bec0, &[e, f, g, h]);
+        s.quad(0xa9aeb0, &[h, g, wall(k + 1., 6.2), wall(k, 6.2)]);
+        s.quad(0x99775a, &[e, f, wall(k + 1., 5.4), wall(k, 5.4)]);
+        // Joints of the sheets on the front edge.
+        s.rod([e[0], e[1] + 0.02, e[2]], [h[0], h[1] + 0.02, h[2]], 0.015, 0x8b9092);
     }
-    for (u, v) in [(-12., front + 5.2), (-3., front + 8.4), (6., front + 6.)] {
-        s.rod([u, v, -0.4], [u * 0.97, v - 0.5, 6.1 + lift([u, 0., 0.])], 0.2, 0xd9dbd8);
+    s.rod([l, front, 5.8], [l, out - 0.1, 7.5], 0.42, 0xb0b5b7);
+    for (u, v, to) in [(-8.5, front + 8., -8.3), (6.6, front + 7.6, 3.8)] {
+        s.rod([u, v, -0.4], [to, v - 0.7, 6.5 - 0.08 * to], 0.2, 0xd9dbd8);
     }
     s.box_(Mat::BASE, -3., front + 4., floor / 2. - 0.4, 25., 8., floor + 0.8, 0xbab5a9);
     steps(s, -3., front + 8., 25., floor);
@@ -132,7 +135,7 @@ pub fn neunggok(s: &Site, labels: &Signs) {
     for u in [-7., 1.] {
         s.box_(Mat::BASE, u, front + 0.4, 2.9, 0.7, 0.7, 4.4, 0xc77f45);
     }
-    s.box_(Mat::PAINT, -3., front + 0.5, 4.5, 11., 0.16, 0.6, BLUE);
+    s.band(-3., front + 0.5, 4.5, 11., 0.16, 0.6, BLUE);
     s.sign(labels.exterior, -1.1, front + 1.2, 15.3, 12., 2.4);
 }
 /// Goksan: a stone block with a green glass upper floor and a round corner.
@@ -199,7 +202,7 @@ pub fn goksan(s: &Site, labels: &Signs) {
         s.rod([u, v, -0.4], [u, v, 4.7], 0.42, 0xb3ab9b);
     }
     doors(s, cu + 2.8, front + 0.08, 5., 2.9, 4.);
-    s.box_(Mat::PAINT, cu + 1.2, cv + 3.7, 4.1, 5.6, 0.3, 0.6, BLUE);
+    s.band(cu + 1.2, cv + 3.7, 4.1, 5.6, 0.3, 0.6, BLUE);
     for i in js::range(0., 3.) {
         s.rod([-3. + 1.7 * i, front + 6., 0.], [-3. + 1.7 * i, front + 6., 9.4], 0.07, 0xdadcdb);
     }
@@ -258,7 +261,7 @@ pub fn baengma(s: &Site, labels: &Signs) {
     for u in js::through(-17., 19., 6.) {
         s.box_(Mat::BASE, u, bow(0.) + 3.6, 1.7, 0.24, 0.24, 4.4, 0x7d6a58);
     }
-    s.box_(Mat::PAINT, 1., bow(0.) + 4.04, 3.9, 7., 0.08, 0.5, BLUE);
+    s.band(1., bow(0.) + 4.04, 3.9, 7., 0.08, 0.5, BLUE);
     for i in js::range(0., 5.) {
         s.box_(
             Mat::BASE,
@@ -340,7 +343,7 @@ pub fn pungsan(s: &Site, labels: &Signs) {
     for (u, k) in [(-12., -4.), (-2., 5.), (8., -4.), (15., 4.)] {
         s.rod([u, 13.4, -0.4], [u + k, 12.6, 7.], 0.3, 0x8d8175);
     }
-    s.box_(Mat::PAINT, 2., 14.9, 5.7, 7., 0.12, 0.6, BLUE);
+    s.band(2., 14.9, 5.7, 7., 0.12, 0.6, BLUE);
     doors(s, 2., 7.2, 8., 3., 6.);
     for i in js::range(0., 3.) {
         s.rod([-10. + 2.6 * i, 20., 0.], [-10. + 2.6 * i, 20., 9.6], 0.06, 0xdadcdb);
@@ -402,7 +405,7 @@ pub fn ilsan(s: &Site, labels: &Signs) {
         s.rod([u, front + 8., -0.4], [u, front + 8., 6.], 0.13, 0xc9cccb);
     }
     s.box_(Mat::RUBBER, 3.4, front + 0.44, floor + 1.7, 11., 0.12, 3.4, 0x2d383b);
-    s.box_(Mat::PAINT, 4., front + 1.1, floor + 3.7, 8.6, 0.14, 0.55, BLUE);
+    s.band(4., front + 1.1, floor + 3.7, 8.6, 0.14, 0.55, BLUE);
     s.box_(Mat::BASE, 2., front + 4., floor / 2. - 0.4, 22., 8., floor + 0.8, 0xc3beb2);
     steps(s, 4., front + 8., 15., floor);
     s.box_(Mat::BASE, -10., front + 9., 0.7, 10., 4., 2.2, 0xa69c8c);
@@ -465,6 +468,6 @@ pub fn munsan(s: &Site, labels: &Signs) {
         3.4,
     );
     s.box_(Mat::RUBBER, -4., front + 0.1, 1.7, 7., 0.12, 3.4, 0x2f3d3f);
-    s.box_(Mat::PAINT, -4., front + 0.7, 3.7, 8., 1.2, 0.5, BLUE);
+    s.band(-4., front + 0.7, 3.7, 8., 1.2, 0.5, BLUE);
     s.sign(labels.exterior, -5., front + 0.3, 17.4, 11., 2.2);
 }

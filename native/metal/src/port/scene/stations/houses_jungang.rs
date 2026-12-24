@@ -88,7 +88,7 @@ pub fn wollong(s: &Site, labels: &Signs) {
     for t in [-1.5, -0.8, -0.1, 0.6] {
         s.box_(Mat::BASE, cu + 10.8 * js::sin(t), cv + 10.8 * js::cos(t), 1.2, 0.75, 0.75, 3.7, 0xd5dbe4);
     }
-    s.box_(Mat::PAINT, cu + 1., cv + 11.2, 2.7, 5.4, 0.12, 0.62, BLUE);
+    s.band(cu + 1., cv + 11.2, 2.7, 5.4, 0.12, 0.62, BLUE);
     s.sign(labels.exterior, 13., 2.2, 5.9, 8., 1.6);
     // The panel read from passing trains.
     s.box_(Mat::BASE, 2., -13.16, 5.6, 5.6, 0.24, 2.1, 0x8f989f);
@@ -126,12 +126,12 @@ pub fn sinwon(s: &Site, labels: &Signs) {
     // Balcony with the blue strip, and the slatted name frame above it.
     s.box_(Mat::BASE, 0., front + 1.1, 4.75, 11.4, 2.4, 0.32, 0xb9b7b1);
     s.box_(Mat::BASE, 0., front + 2.2, 5.2, 11.4, 0.2, 0.95, 0xd9d8d3);
-    s.box_(Mat::PAINT, 0., front + 2.34, 5.3, 10., 0.1, 0.72, BLUE);
+    s.band(0., front + 2.34, 5.3, 10., 0.1, 0.72, BLUE);
     for i in js::range(0., 9.) {
         s.box_(Mat::STEEL, 0., front + 1.9, 6. + 0.24 * i, 7.6, 0.05, 0.1, 0xf1f2f0);
     }
     s.box_(Mat::RUBBER, 0., front + 0.05, 1.4, 8.2, 0.1, 3., 0x1f2729);
-    s.box_(Mat::PAINT, 0., front + 0.14, 2.66, 8., 0.1, 0.5, BLUE);
+    s.track_band(0., front + 0.14, 2.66, 8., 0.1, 0.5, BLUE);
     for u in [-4.1, -1.6, 1.1, 4.1] {
         s.box_(Mat::STEEL, u, front + 0.13, 1.3, 0.1, 0.12, 2.8, 0x9aa19f);
     }
@@ -177,13 +177,13 @@ pub fn guksu(s: &Site, labels: &Signs) {
     // Rounded canopy over two pairs of doors.
     s.box_(Mat::BASE, 0., front + 1., 3.7, 19., 4., 0.34, 0xe9eae8);
     s.rod([-9.5, front + 3., 3.7], [9.5, front + 3., 3.7], 0.24, 0xf0f1ef);
-    s.box_(Mat::PAINT, 0., front - 0.2, 4.4, 8.6, 0.2, 0.6, BLUE);
+    s.band(0., front - 0.2, 4.4, 8.6, 0.2, 0.6, BLUE);
     s.box_(Mat::RUBBER, 0., front - 0.5, 1.4, 11.6, 0.2, 2.9, 0x212c30);
     for i in js::range_to(0., 6.) {
         s.box_(Mat::STEEL, -5.8 + 11.6 * i / 6., front - 0.36, 1.4, 0.09, 0.12, 2.9, 0xb9bfbe);
     }
     for o in [-1., 1.] {
-        s.box_(Mat::PAINT, o * 2.9, front - 0.3, 2.6, 4.6, 0.1, 0.42, BLUE);
+        s.track_band(o * 2.9, front - 0.3, 2.6, 4.6, 0.1, 0.42, BLUE);
     }
     // Dull wall, small windows and a wavy eave on the side of the tracks.
     joints(s, 0., -8.22, 62., 0.2, 6.6, 1.2);
@@ -261,7 +261,7 @@ pub fn asin(s: &Site, labels: &Signs) {
             s.rod([u, v, -0.8], [u, v, 4.6], 0.42, 0xb7babd);
         }
     }
-    s.box_(Mat::PAINT, 14.5, front - 2.6, 3.9, 7.4, 0.14, 0.62, BLUE);
+    s.band(14.5, front - 2.6, 3.9, 7.4, 0.14, 0.62, BLUE);
     s.box_(Mat::GLASS, 12., 1.3, 1.7, 9., 0.1, 3.4, 0x33474c);
     for u in [-20., -11., -2.] {
         s.box_(Mat::PAINT, u, 1.25, 1.2, 1.9, 0.08, 2.5, if u == -11. { 0x2b3032 } else { 0xc5c6c4 });
@@ -313,8 +313,8 @@ pub fn obin(s: &Site, labels: &Signs) {
     for i in js::range_to(0., 6.) {
         s.box_(Mat::BASE, -6. + 2. * i, front + 1.3, 3.55, 0.12, 2.7, 0.2, 0xdad7d1);
     }
-    s.box_(Mat::PAINT, 0., front + 2.7, 3.4, 12.4, 0.12, 0.62, BLUE);
-    s.box_(Mat::PAINT, 0.8, front + 1.3, 2.75, 7.6, 0.1, 0.5, BLUE);
+    s.band(0., front + 2.7, 3.4, 12.4, 0.12, 0.62, BLUE);
+    s.track_band(0.8, front + 1.3, 2.75, 7.6, 0.1, 0.5, BLUE);
     s.box_(Mat::RUBBER, 0.8, front + 0.08, 1.25, 7.6, 0.12, 2.6, 0x242b2e);
     for u in [-3., -1.1, 0.8, 2.7, 4.6] {
         s.box_(Mat::STEEL, u, front + 0.18, 1.25, 0.09, 0.1, 2.6, 0xb5b9b8);
@@ -399,7 +399,7 @@ pub fn maseok(s: &Site, labels: &Signs) {
     s.box_(Mat::BASE, cu, -1., 7., 14., 10., 14.4, PALE);
     // White fin that carries the name over the roof.
     s.box_(Mat::BASE, cu + 4., 1., 16.1, 9.4, 0.9, 4., WHITE);
-    s.box_(Mat::PAINT, cu, cv + r + 2.4, 3.05, 6., 0.14, 0.62, BLUE);
+    s.band(cu, cv + r + 2.4, 3.05, 6., 0.14, 0.62, BLUE);
     s.sign(labels.exterior, cu + 4., 1.5, 16.4, 9., 1.8);
 }
 /// Paju: a dark drum over an ochre canopy, with long wings of glass strips.
@@ -457,7 +457,7 @@ pub fn paju(s: &Site, labels: &Signs) {
     }
     s.box_(Mat::PAINT, 0., front + 1.2, 4., 15., 4.6, 0.42, 0xc08a35);
     s.box_(Mat::BASE, 0., front + 1.2, 3.74, 14.6, 4.3, 0.1, 0xd9d4c6);
-    s.box_(Mat::PAINT, 0., front + 0.6, 3.3, 4.6, 0.1, 0.5, BLUE);
+    s.band(0., front + 0.6, 3.3, 4.6, 0.1, 0.5, BLUE);
     for i in js::range(0., 8.) {
         s.box_(Mat::STEEL, 0., front - 1.6, 9. + 0.3 * i, 7.6, 0.05, 0.05, 0x6d7479);
     }

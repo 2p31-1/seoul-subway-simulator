@@ -61,8 +61,7 @@ pub fn mangu(s: &Site, labels: &Signs) {
     }
     doors(s, 42.5, front + 0.1, 8., 3., 4.);
     s.box_(Mat::BASE, 42.5, front + 2.6, 4.1, 17.4, 5.2, 0.8, 0x31586b);
-    s.box_(Mat::PAINT, 42.5, front + 5.24, 4.1, 17.4, 0.1, 0.9, blue);
-    s.sign(labels.exit, 42.5, front + 5.31, 4.1, 3.6, 0.84);
+    s.band(42.5, front + 5.24, 4.1, 17.4, 0.1, 0.9, blue);
     // Blue name board on the roof, over the middle.
     for u in [-7., 3.] {
         s.box_(Mat::STEEL, u, front - 2.2, 13.6, 0.2, 0.2, 1.4, 0x7f878a);
