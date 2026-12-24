@@ -1,6 +1,7 @@
 //! Train dimensions, liveries and line names (src/seoul/stock.ts).
 use crate::canvas::{hex, Ink};
 use crate::identity::Label;
+use crate::operators::{self, Operator};
 
 /// One row of `stock`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,25 +61,25 @@ pub fn stock(code: &str) -> Option<&'static Stock> {
 pub fn all() -> impl Iterator<Item = (&'static str, &'static Stock)> {
     STOCK.iter().map(|(c, s)| (*c, s))
 }
-/// Name, English name and operator of the lines without a number.
-fn regional(n: char) -> Option<[&'static str; 3]> {
+/// Name and English name of the lines without a number.
+fn regional(n: char) -> Option<[&'static str; 2]> {
     Some(match n {
-        'a' => ["인천1호선", "Incheon 1", "인천교통공사"],
-        'b' => ["인천2호선", "Incheon 2", "인천교통공사"],
-        'c' => ["경의중앙선", "Gyeongui–Jungang", "한국철도공사"],
-        'd' => ["수인분당선", "Suin–Bundang", "한국철도공사"],
-        'e' => ["공항철도", "Airport Railroad", "공항철도"],
-        'f' => ["경춘선", "Gyeongchun", "한국철도공사"],
-        'g' => ["신분당선", "Shinbundang", "네오트랜스"],
-        'h' => ["경강선", "Gyeonggang", "한국철도공사"],
-        'i' => ["서해선", "Seohae", "한국철도공사"],
-        'j' => ["의정부경전철", "U Line", "의정부경량전철"],
-        'k' => ["용인경전철", "EverLine", "용인경량전철"],
-        'l' => ["우이신설선", "Ui–Sinseol", "우이신설선"],
-        'm' => ["김포골드라인", "Gimpo Goldline", "김포골드라인"],
-        'n' => ["신림선", "Sillim", "남서울경전철"],
-        'p' => ["공항 자기부상", "Airport Maglev", "인천국제공항"],
-        'o' => ["GTX-A", "GTX-A", "지티엑스에이운영"],
+        'a' => ["인천1호선", "Incheon 1"],
+        'b' => ["인천2호선", "Incheon 2"],
+        'c' => ["경의중앙선", "Gyeongui–Jungang"],
+        'd' => ["수인분당선", "Suin–Bundang"],
+        'e' => ["공항철도", "Airport Railroad"],
+        'f' => ["경춘선", "Gyeongchun"],
+        'g' => ["신분당선", "Shinbundang"],
+        'h' => ["경강선", "Gyeonggang"],
+        'i' => ["서해선", "Seohae"],
+        'j' => ["의정부경전철", "U Line"],
+        'k' => ["용인경전철", "EverLine"],
+        'l' => ["우이신설선", "Ui–Sinseol"],
+        'm' => ["김포골드라인", "Gimpo Goldline"],
+        'n' => ["신림선", "Sillim"],
+        'p' => ["공항 자기부상", "Airport Maglev"],
+        'o' => ["GTX-A", "GTX-A"],
         _ => return None,
     })
 }
@@ -94,8 +95,13 @@ fn regional_short(n: char, name: &'static str) -> &'static str {
 /// A route code of the network, `K1` to `KoS`.
 pub fn seoul_label(code: &str) -> Label<'static> {
     let n = code.chars().nth(1).unwrap_or_default();
-    if let Some([name, en, operator]) = regional(n) {
-        return Label { name, en, operator, operator_en: en, short: regional_short(n, name) };
+    // Several companies share Line 1.
+    let (operator, operator_en) = Operator::of_line(code).map_or(("수도권 전철", "Metropolitan Rail"), |who| {
+        let book = operators::book();
+        (book.get(who).ko, book.get(who).en)
+    });
+    if let Some([name, en]) = regional(n) {
+        return Label { name, en, operator, operator_en, short: regional_short(n, name) };
     }
     let (name, en, short) = match n {
         '1' => ("1호선", "Line 1", "1"),
@@ -108,11 +114,6 @@ pub fn seoul_label(code: &str) -> Label<'static> {
         '8' => ("8호선", "Line 8", "8"),
         '9' => ("9호선", "Line 9", "9"),
         _ => panic!("no line {code}"),
-    };
-    let (operator, operator_en) = match n {
-        '1' => ("수도권 전철", "Metropolitan Rail"),
-        '9' => ("서울시메트로9호선", "Metro 9"),
-        _ => ("서울교통공사", "Seoul Metro"),
     };
     Label { name, en, operator, operator_en, short }
 }

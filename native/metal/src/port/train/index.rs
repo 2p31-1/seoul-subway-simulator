@@ -196,6 +196,9 @@ pub struct Train {
     /// The doors to the next cars of each interior shown, and how far those
     /// in front and at the back are open.
     leaves: [(Vec<Ajar>, [f64; 2]); 3],
+    /// The same of the plain bodies. Cars of one kind share them, so the
+    /// doors of all of them move.
+    plain: [(Vec<Ajar>, [f64; 2]); 3],
 }
 /// Part of a door between two cars, closed.
 struct Ajar {
@@ -205,8 +208,8 @@ struct Ajar {
     first: usize,
     rest: Vec<CoachVertex>,
 }
-fn ajar(model: &Model, rear: bool) -> Vec<Ajar> {
-    let shapes = model.draws.iter().enumerate().filter_map(|(i, d)| match &d.shape {
+fn ajar(model: &Model, draws: Range<usize>, rear: bool) -> Vec<Ajar> {
+    let shapes = model.draws.iter().enumerate().filter(|(i, _)| draws.contains(i)).filter_map(|(i, d)| match &d.shape {
         Shape::Coach(g) => Some((i, g)),
         _ => None,
     });
@@ -318,6 +321,11 @@ pub fn make_train(
         (model, bodies, saloon.map(|t| t.join().unwrap()))
     });
     let front = Front::new(&model, saloon.as_ref());
+    let mut plain: [(Vec<Ajar>, [f64; 2]); 3] = Default::default();
+    for car in [0, 1, cars - 1].into_iter().filter(|car| *car < cars && !distant) {
+        let kind = role(f, car);
+        plain[kind as usize].0 = ajar(&model, bodies[car].clone(), kind == Role::Rear);
+    }
     Train {
         cab: cab_position(f),
         // Standing at the last vestibule, just inside the doorway,
@@ -337,6 +345,7 @@ pub fn make_train(
         last_speed: 0.,
         front,
         leaves: Default::default(),
+        plain,
         coatings,
         spec,
     }
@@ -527,7 +536,7 @@ impl Train {
         let role = role(&self.spec, index) as usize;
         if let Stage::Ready(model) = &self.saloons[role] {
             self.interiors[role] = model.draws.iter().map(|d| d.material).collect();
-            self.leaves[role] = (ajar(model, role == Role::Rear as usize), [0.; 2]);
+            self.leaves[role] = (ajar(model, 0..model.draws.len(), role == Role::Rear as usize), [0.; 2]);
         }
         let id = insert(&mut self.saloons[role], sink);
         sink.set_transform(id, 1, &self.places[index]);
@@ -590,16 +599,26 @@ impl Train {
             }
         }
     }
-    /// Slide the doors to the cars in front and behind, 0 being closed.
+    /// Slide the doors to the cars in front and behind, 0 being closed, and
+    /// those of these cars which face them.
     pub fn slide_ends(&mut self, sink: &mut dyn SceneSink, open: [f64; 2]) {
-        let Some(role) = self.selected.map(|car| role(&self.spec, car) as usize) else { return };
-        let (Stage::Shown(id), (leaves, last)) = (&self.saloons[role], &mut self.leaves[role]) else { return };
-        for leaf in leaves.iter().filter(|l| open[usize::from(l.back)] != last[usize::from(l.back)]) {
-            let by = (leaf.slide * open[usize::from(leaf.back)]) as f32;
-            let moved = |v: &CoachVertex| CoachVertex { position: [v.position[0] + by, v.position[1], v.position[2]], ..*v };
-            sink.write_vertices(*id, leaf.draw, leaf.first, &leaf.rest.iter().map(moved).collect::<Vec<_>>());
+        let Some(car) = self.selected else { return };
+        let own = role(&self.spec, car) as usize;
+        if let Stage::Shown(id) = self.saloons[own] {
+            slide(sink, id, &mut self.leaves[own], open);
         }
-        *last = open;
+        let mut facing = [[0.; 2]; 3];
+        if car > 0 {
+            facing[role(&self.spec, car - 1) as usize][1] = open[0];
+        }
+        if car + 1 < self.bodies.len() {
+            facing[role(&self.spec, car + 1) as usize][0] = open[1];
+        }
+        if let Stage::Shown(id) = self.shells {
+            for (leaves, open) in self.plain.iter_mut().zip(facing) {
+                slide(sink, id, leaves, open);
+            }
+        }
     }
     pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
         let [a, b, c] = &mut self.saloons;
@@ -611,6 +630,14 @@ impl Train {
         self.selected = None;
         self.coatings.dispose(kit);
     }
+}
+fn slide(sink: &mut dyn SceneSink, id: ModelId, (leaves, last): &mut (Vec<Ajar>, [f64; 2]), open: [f64; 2]) {
+    for leaf in leaves.iter().filter(|l| open[usize::from(l.back)] != last[usize::from(l.back)]) {
+        let by = (leaf.slide * open[usize::from(leaf.back)]) as f32;
+        let moved = |v: &CoachVertex| CoachVertex { position: [v.position[0] + by, v.position[1], v.position[2]], ..*v };
+        sink.write_vertices(id, leaf.draw, leaf.first, &leaf.rest.iter().map(moved).collect::<Vec<_>>());
+    }
+    *last = open;
 }
 fn insert(stage: &mut Stage, sink: &mut dyn SceneSink) -> ModelId {
     let id = match std::mem::replace(stage, Stage::Missing) {
@@ -669,7 +696,7 @@ mod tests {
             for (_, shape) in parts(build_coach(&spec, role, true, false)) {
                 model.push(Draw::new(Shape::Coach(shape), Mat(0)));
             }
-            let list = ajar(&model, role == Role::Rear);
+            let list = ajar(&model, 0..model.draws.len(), role == Role::Rear);
             let mut found: Vec<bool> = list.iter().map(|l| l.back).collect();
             found.sort();
             found.dedup();

@@ -6,6 +6,7 @@
 //! another thread after [`Order::Open`] and answers with [`Session::opened`]
 //! or [`Session::failed`].
 pub mod convert;
+pub mod names;
 pub mod readings;
 #[cfg(test)]
 mod tests;
@@ -65,6 +66,11 @@ pub enum Order {
     Browse(&'static str),
     /// Tell of a problem. The owner knows the device and the sound.
     Report(Facts),
+    /// Let the user choose a file, a PNG picture or a preset, and answer with
+    /// `Session::chosen`.
+    Choose { picture: bool },
+    /// Let the user keep this file or hand it on.
+    Export { name: String, bytes: Arc<[u8]> },
 }
 const SOURCES: &str = "licenses/seoul.md";
 const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
@@ -177,6 +183,8 @@ pub struct Session {
     /// The start screen has to tell of it.
     news: bool,
     meter: Meter,
+    /// Names and marks of the operators.
+    shelf: names::Shelf,
     /// Measured by the app for the debug mode, one reading per line.
     pub debug: Vec<String>,
     /// Version of the app, for the same.
@@ -207,6 +215,7 @@ impl Session {
             saved: None,
             news: false,
             meter: Meter::default(),
+            shelf: names::Shelf::default(),
             debug: Vec::new(),
             about: String::new(),
             wall: 0.,
@@ -353,6 +362,7 @@ impl Session {
     }
     fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {
         self.ticket += 1;
+        self.drawn_with_names();
         self.ride = None;
         let ride = Box::new(Ride::new(game, pick, self.wall));
         let sim = &ride.game.sim;
@@ -462,6 +472,7 @@ impl Session {
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {
+        self.shelf.save(f64::INFINITY);
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.auto_pause(scene);
         }
@@ -527,6 +538,7 @@ impl Session {
             Request::Fullscreen => self.orders.push(Order::Fullscreen),
             Request::Sources => self.orders.push(Order::Browse(SOURCES)),
             Request::Report => self.orders.push(Order::Report(self.facts())),
+            Request::Names(ask) => self.ask(scene, ask),
             Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),
             Request::Press(Act::Fly(m)) => {
                 if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
@@ -682,6 +694,7 @@ impl Session {
         }
         self.effects(scene.as_deref_mut());
         self.meter.frame(now);
+        self.shelf.save(now);
         let prefs = &self.ui.prefs;
         if let Some(ride) = &mut self.ride {
             let show = &mut ride.show;

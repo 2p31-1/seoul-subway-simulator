@@ -243,6 +243,7 @@ impl Player {
         let coaches =
             Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
         let car = view.listener_car();
+        self.passengers.look_through(view.eye.fov);
         self.passengers.update(&coaches, &state::boarding(sim), car, view.eye.position, enabled, unloading);
         self.passengers.sync(&coaches, car, sink);
     }
