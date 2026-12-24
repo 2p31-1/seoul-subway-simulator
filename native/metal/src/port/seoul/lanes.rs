@@ -10,7 +10,7 @@ use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
 use super::trunk::{trunk_edge, trunk_rise};
 use crate::js;
-use crate::course::{Course, MARGIN, STEP, Track, TrackStop, elevation};
+use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::way::gap_at;
 use std::collections::HashMap;
@@ -80,7 +80,7 @@ impl Lane {
     }
 }
 /// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
-const MEASURED: &[&str] = &["K3", "Kb", "Kk", "Kp", "K7", "Kg", "Kh", "Kj", "KjD", "Ka"];
+const MEASURED: &[&str] = &["K2", "K2S", "K3", "Kb", "Kk", "Kp", "K7", "Kg", "Kh", "Kj", "KjD", "Ka"];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
@@ -98,12 +98,14 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
 }
 /// 지상과 고가에서 두 선로의 간격을 상행 자료의 점열에서 잰 값과, 그 값을 얼마나 쓰는지.
 /// `old`는 기준 거리를 상행 자료의 거리로 바꾼다. 승강장과 분기기, 단선, 터널은 노선마다
-/// 정한 식이 맞으므로 0이고, 그 끝에서 100 m에 걸쳐 잰 값으로 옮긴다.
+/// 정한 식이 맞으므로 0이고, 그 끝에서 100 m에 걸쳐 잰 값으로 옮긴다. 지상의 상대식
+/// 승강장 사이는 그 역에서 잰 값들의 가운데 값 하나로 곧게 둔다.
 fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
     const EASE: f64 = 100.;
     const SMOOTH: f64 = 30.;
     // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
-    let limits = [c.line.train.width + 0.6, 9.];
+    // 성수의 지선은 본선 두 선로와 섬식 승강장 둘을 사이에 두고 갈라져 나온다.
+    let limits = [c.line.train.width + 0.6, if c.line.code == "K2S" { 25. } else { 9. }];
     let n = c.samples();
     let at = |i: usize| i as f64 * STEP - MARGIN;
     let measure = |d: f64| {
@@ -120,40 +122,70 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         });
         across.min_by(|a, b| a.abs().total_cmp(&b.abs())).filter(|x| *x > 0. && *x < 45.)
     };
+    let single = |d: f64| c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
+    let open_pair = |s: &Platform| {
+        s.outside && s.side < 0. && s.siding.is_none() && s.layout.as_deref() == Some("side") && !single(s.d)
+    };
     let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
     let shut = |i: usize| {
         let d = at(i);
         let s = c.nearest(d);
         let far = js::abs(d - s.d);
-        let single = c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
+        if open_pair(s) && (far < s.half + 25. || !(0. ..=c.length).contains(&d)) {
+            return false;
+        }
         let forked = s.siding.is_some() || s.layout.as_deref() == Some("stacked");
-        mapped[i].is_none() || c.tunnel(d) || single || far < s.half + if forked { 190. } else { 25. }
+        mapped[i].is_none() || c.tunnel(d) || single(d) || far < s.half + if forked { 190. } else { 25. }
     };
     let mut room = vec![f64::INFINITY; n];
     for i in 0..n {
-        room[i] = if shut(i) { 0. } else if i > 0 { room[i - 1] + STEP } else { 0. };
+        room[i] = if shut(i) { 0. } else if i > 0 { room[i - 1] + STEP } else { room[0] };
     }
     for i in (0..n - 1).rev() {
         room[i] = js::min(room[i], room[i + 1] + STEP);
     }
     let reach = (SMOOTH / STEP) as usize;
+    let halls: Vec<(f64, f64, f64)> = c
+        .stations
+        .iter()
+        .filter(|s| open_pair(s))
+        .filter_map(|s| {
+            let mut own: Vec<f64> = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half).filter_map(|i| mapped[i]).collect();
+            own.sort_by(f64::total_cmp);
+            own.get(own.len() / 2).map(|x| (s.d, s.half + 10., clamp(*x, limits[0], limits[1])))
+        })
+        .collect();
     (0..n)
         .map(|i| {
             let part = &mapped[i.saturating_sub(reach)..(i + reach + 1).min(n)];
             let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
             let gap = if count > 0. { clamp(sum / count, limits[0], limits[1]) } else { 0. };
-            [gap, if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 0. }]
+            let open = if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 1. };
+            // 굴 입구가 바로 앞에 있어도 승강장 사이는 곧다.
+            let hall = halls.iter().map(|(d, half, own)| (js::abs(at(i) - d) - half, *own)).min_by(|a, b| a.0.total_cmp(&b.0));
+            match hall {
+                Some((far, own)) if far < EASE => {
+                    let gap = if count > 0. { gap } else { own };
+                    [mix(own, gap, smoothstep(0., EASE, far)), js::max(open, 1. - smoothstep(0., EASE / 2., far))]
+                }
+                Some((_, own)) if count == 0. => [own, open],
+                _ => [gap, open],
+            }
         })
         .collect()
 }
 /// 지도에서 잰 간격을 쓰는 곳에서는 그 값을, 아니면 `own`을 돌려준다.
 pub fn mapped_spread(c: &Course, d: f64, own: f64) -> f64 {
-    let Some(spread) = &c.track.spread else { return own };
+    let Some([gap, w]) = spread_at(c, d) else { return own };
+    if w == 0. { own } else { mix(own, gap, w) }
+}
+/// 잰 간격과, 그 값을 얼마나 쓰는지. 재지 못한 자리의 간격은 0이다.
+pub fn spread_at(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let spread = c.track.spread.as_ref()?;
     let t = clamp((d + MARGIN) / STEP, 0., spread.len() as f64 - 1.);
     let i = (t as usize).min(spread.len() - 2);
-    let [gap, w] = std::array::from_fn(|k| mix(spread[i][k], spread[i + 1][k], t - i as f64));
-    if w == 0. { own } else { mix(own, gap, w) }
+    Some(std::array::from_fn(|k| mix(spread[i][k], spread[i + 1][k], t - i as f64)))
 }
 fn opposite(course: Arc<Course>) -> Lane {
     let c = &*course;

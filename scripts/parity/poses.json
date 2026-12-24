@@ -547,6 +547,7 @@
 {"id": "map-k1-gwangun-u", "route": "K1", "dir": -1, "station": "광운대", "offset": -330, "view": "free", "world": [7566.4, 60, -5951.1, 7519.9, 26, -6077.8], "fov": 50, "tags": ["map"], "note": "광운대의 가운데 선로, 상행"},
 {"id": "map-k1-hufs-d", "route": "K1", "dir": 1, "station": "외대앞", "offset": 300, "view": "free", "world": [7348.4, 58, -2953.4, 7415.2, 24, -3070.7], "fov": 50, "tags": ["map"], "note": "외대앞의 두 승강장, 하행"},
 {"id": "map-k1-hufs-u", "route": "K1", "dir": -1, "station": "외대앞", "offset": -300, "view": "free", "world": [7348.4, 58, -2953.4, 7415.2, 24, -3070.7], "fov": 50, "tags": ["map"], "note": "외대앞의 두 승강장, 상행"},
+
 {"id": "map-k3-jichuk-d", "route": "K3", "dir": 1, "station": "지축", "offset": 420, "view": "free", "world": [-5713.2, 75.1, -9071.1, -5557.8, 30.1, -9090.6], "fov": 60, "tags": ["map"], "note": "한 지도 하행"},
 {"id": "map-k3-jichuk-u", "route": "K3", "dir": -1, "station": "지축", "offset": 420, "view": "free", "world": [-5713.2, 75.1, -9071.1, -5557.8, 30.1, -9090.6], "fov": 60, "tags": ["map"], "note": "한 지도 상행"},
 {"id": "map-k3-oksu-d", "route": "K3", "dir": 1, "station": "옥수", "offset": 420, "view": "free", "world": [3422.7, 72.8, 2693.8, 3531.7, 27.8, 2806.3], "fov": 60, "tags": ["map"], "note": "한 지도 하행"},
