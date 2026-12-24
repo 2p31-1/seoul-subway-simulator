@@ -400,6 +400,7 @@ test('the halls of Sari and Songdo fit within their own buildings over the track
     }
   }
 })
+
 test('Doksan has the same building for the shuttle as for the expresses',()=>{
   for(const dir of [1,-1]){
     const size=route=>{const {m,walls}=doksan(route,dir);return [m.hall.flights.length,...walls.map(([p,q])=>+p.distanceTo(q).toFixed(2))]}

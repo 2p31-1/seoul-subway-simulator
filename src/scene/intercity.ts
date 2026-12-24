@@ -232,8 +232,8 @@ export class IntercityTraffic {
       import('../train/intercity.ts'),
       // Vite serves JSON imports as JS modules. Native Node tests need
       // a JSON import attribute, which Chrome rejects on the JS response.
-      typeof window==='undefined'?import('../seoul/intercity-data.json',{with:{type:'json'}}):
-        import('../seoul/intercity-data.json')
+      typeof window==='undefined'?import('../../native/metal/src/port/data/intercity-data.json',{with:{type:'json'}}):
+        import('../../native/metal/src/port/data/intercity-data.json')
     ])
     if(this.closed)return
     this.train=train

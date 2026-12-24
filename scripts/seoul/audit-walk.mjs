@@ -3,8 +3,8 @@
 // 역마다 한 줄: 승강장에 서는지, 승강장에서 나가는 계단 끝까지 걸어갈 수 있는지,
 // 거리의 출구로 들어가 승강장에 닿고 다시 나올 수 있는지.
 import {parseArgs} from 'node:util'
-import entrances from '../../src/seoul/subway-entrances.json' with {type:'json'}
-import db from '../../public/data/seoul.json' with {type:'json'}
+import entrances from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure} from '../../src/seoul/network.ts'
 import {run} from './walk-host.mjs'
 

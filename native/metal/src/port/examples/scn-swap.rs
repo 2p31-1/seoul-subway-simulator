@@ -26,7 +26,7 @@ fn main() {
     let mut course = course(&input);
     if course.line.code.starts_with("K2") {
         // The other roads at Seongsu, which the comparison files leave out.
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let network = Database::read(&std::fs::read(file).unwrap()).unwrap();
         let roads = departure(&network, &course.line.code, 0, 1., None, None).1[&course.line.code][0].seongsu.clone();
         Arc::make_mut(&mut Arc::get_mut(&mut course).unwrap().track).seongsu = roads;

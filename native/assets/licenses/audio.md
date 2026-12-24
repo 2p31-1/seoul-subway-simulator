@@ -22,7 +22,7 @@
 | RutgerMuller | [Japan Tokyo Hamamatsuchou Train Trip 1](https://freesound.org/people/RutgerMuller/sounds/364883/) | 車輪音、きしみ、走行中の車体の響き、接触器や扉の音 |
 | LamaMakesMusic | [Train 1 Arrival Outside Screech Steam](https://freesound.org/people/LamaMakesMusic/sounds/420655/) | 低速時のブレーキ音に重ねる金属の摩擦音 |
 
-公開されている高音質MP3からアナウンスや発車メロディーを避けて23の区間を選び、帯域・左右バランス・音量を調整し、ループの継ぎ目をクロスフェードしました。配布素材は `public/audio/field.wav`（24 kHz、16 bit、2チャンネル）と `public/audio/regions.json` です。
+公開されている高音質MP3からアナウンスや発車メロディーを避けて23の区間を選び、帯域・左右バランス・音量を調整し、ループの継ぎ目をクロスフェードしました。配布素材は `native/assets/audio/field.wav`（24 kHz、16 bit、2チャンネル）と `public/audio/regions.json` です。
 
 脱線時の車内の声には、同じくFreesoundでCC0 1.0として公開されている次の4点を使います。
 

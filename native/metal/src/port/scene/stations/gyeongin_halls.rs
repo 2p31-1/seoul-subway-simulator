@@ -182,8 +182,8 @@ const fn form(roof: Roof, rows: u8) -> Form {
 }
 const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, glass, tile]: [u32; 5]) -> Hall {
     Hall {
-        from, to, left, right, top, wall, stripe, roof, glass, tile,
-        bridged: false, round: false, plain: false, stone: false, panel: false, belt: None, ceiling: None, vault: 0., drum: None, block: None, lift: None, brow: None,
+        from, to, bridged: false, left, right, top, wall, stripe, roof, glass, tile,
+        round: false, plain: false, stone: false, panel: false, belt: None, ceiling: None, vault: 0., drum: None, block: None, lift: None, brow: None,
         eave: None, trim: None, bow: None, arch: None, pane: 0.42, corner: None, curved: None, bowed: None, swept: None, bay: None, oriel: None,
         disc: None, head: None, float: None, hip: None, mouth: None, porch: None, portal: None,
     }

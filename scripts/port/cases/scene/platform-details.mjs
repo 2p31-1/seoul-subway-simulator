@@ -4,8 +4,8 @@ import {platformDetails,forestBay} from '../../../../src/scene/platform-details.
 import {stationSurvey} from '../../../../src/scene/station-survey.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {network,trip,surfaces} from '../../fixture.mjs'
-import details from '../../../../src/seoul/platform-details.json' with {type:'json'}
-import survey from '../../../../src/seoul/station-survey.json' with {type:'json'}
+import details from '../../../../native/metal/src/port/data/platform-details.json' with {type:'json'}
+import survey from '../../../../native/metal/src/port/data/station-survey.json' with {type:'json'}
 
 const n=v=>v===undefined?null:v
 const common=['round','lights','postColor','base','band','tile','floor','beam','ceiling']

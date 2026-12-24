@@ -87,6 +87,7 @@ use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace, WallPat
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::around::Screens;
 use crate::texture::Texture;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
@@ -224,6 +225,8 @@ struct Core {
     /// Seoul has fixed strips over the doors and wider column signs.
     korea: bool,
     passing: RefCell<Option<Passing>>,
+    /// Edges with screen doors along them.
+    screened: RefCell<Vec<f64>>,
     /// Ticket hall over the platform.
     hall: OnceCell<Arc<concourse::Hall>>,
 }
@@ -284,9 +287,11 @@ pub struct Station {
     pub slide_b: Sliding,
     pub steps: Sliding,
     pub passing: Option<Passing>,
+    /// What the doors keep from the ears of those on the platforms.
+    pub screens: Screens,
     board: StationBoard,
-    far_board: Option<FarBoard>,
     monitors: Option<super::props::monitor_sites::Bank>,
+    far_board: Option<FarBoard>,
     kit: Arc<Surfaces>,
     door_width: f64,
     open: f64,
@@ -369,18 +374,29 @@ impl Station {
             steps,
             labels,
             passing,
+            screened,
+            edge,
+            gap,
+            side,
             ..
         } = core;
+        let mut faces = screened.into_inner();
+        let slide_a = Sliding::new(slide_a);
+        if faces.is_empty() && !slide_a.model.draws.is_empty() {
+            // The two terminals with platforms of their own.
+            faces = vec![side * edge, gap - side * edge];
+        }
         Self {
             st: station.clone(),
             labels,
             shaft,
             upstairs,
             model: batch.finish(),
-            slide_a: Sliding::new(slide_a),
+            slide_a,
             slide_b: Sliding::new(slide_b),
             steps: Sliding::new(steps),
             passing: passing.into_inner(),
+            screens: Screens::new(c, station, faces),
             board: StationBoard::new(c, station, korail),
             far_board,
             kit: kit.clone(),
@@ -630,6 +646,7 @@ impl Core {
             outdoor,
             gangnam: code == "K2" && stop == "222",
             aprons: RefCell::default(),
+            screened: RefCell::default(),
             custom_aprons,
             gyeongin,
             gayang,
@@ -1893,6 +1910,7 @@ impl Core {
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" {
                 return;
             }
+            self.screened.borrow_mut().push(edge_x);
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
                 for (a, z, doors) in &extensions {

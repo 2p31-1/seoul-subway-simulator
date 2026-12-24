@@ -96,7 +96,7 @@ mod tests {
     /// Seoul, nine hours ahead of the surroundings.
     #[test]
     fn the_clock_runs_in_seoul_without_a_timetable() {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul.json");
         let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
         let (plan, tracks) = departure(&db, "K3", 0, 1., None, None);
         let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));

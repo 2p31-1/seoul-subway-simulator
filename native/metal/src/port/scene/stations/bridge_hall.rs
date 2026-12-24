@@ -63,6 +63,15 @@ pub fn deck_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 pub fn under_deck_hall(c: &Course, st: &Platform, d: f64) -> bool {
     deck_reach(c, st).is_some_and(|[from, to]| d > st.d + from - 0.4 && d < st.d + to + 0.4)
 }
+/// High rooms with glass from floor to ceiling: Susaek under white trusses,
+/// Ilsan, Unjeong under a skylight, Donong and Chuncheon. Their height is held
+/// under the common roof of the bridge, so it is lower than in the photographs.
+fn lofty(c: &Course, st: &Platform) -> bool {
+    match &*c.line.code {
+        "Kc" | "KcS" => matches!(&*st.stop.code, "K317" | "K326" | "K329" | "K124"),
+        line => line.starts_with("Kf") && st.stop.code == "P140",
+    }
+}
 pub fn plan_deck_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: f64) -> Option<Arc<Hall>> {
     built(c, st).then(|| building_hall(c, st, aprons, lo, hi, END + 2.1))
 }
@@ -90,7 +99,7 @@ pub fn building_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: f
         mouths: [mid - off, mid + off],
         // Seodongtan has a high room with tall windows from floor to
         // ceiling (#30608, #32922).
-        high: seodongtan.then_some(4.05),
+        high: (seodongtan || lofty(c, st)).then_some(4.05),
         windows: (z >= END).then_some([[st.d + GATE + 6.4, st.d + END - 0.6], far]),
         ..Hall::default()
     };

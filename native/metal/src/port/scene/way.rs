@@ -270,12 +270,7 @@ fn outer_road(c: &Course, d: f64) -> f64 {
     gaebong_at(c, d).map_or_else(|| js::min(0., siding_at(c, d)), |g| g.left(d))
 }
 fn left_edge(c: &Course, d: f64) -> f64 {
-    if gaebong_at(c, d).is_none() {
-        if let Some([left, _]) = mapped_edges(c, d) {
-            return left;
-        }
-    }
-    outer_road(c, d) + js::min(0., loop_width(c, d))
+    mapped_edges(c, d).map_or_else(|| outer_road(c, d) + js::min(0., loop_width(c, d)), |[left, _]| left)
 }
 fn right_edge(c: &Course, d: f64) -> f64 {
     mapped_edges(c, d).map_or_else(|| gap_at(c, d) - outer_road(c, d) + js::max(0., loop_width(c, d)), |[_, right]| right)
@@ -2347,8 +2342,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     draw_sindorim_hood(b, a, z);
     draw_sindap_bank(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
-    draw_open_links(b, a, z);
     mapped_points(b, a, z);
+    draw_open_links(b, a, z);
     let lamps = trackside(b, a, z);
     oryu_yard(b, a, z);
     if c.line.code.starts_with("K1") {
@@ -2827,7 +2822,7 @@ pub mod tests {
     #[test]
     fn geumjeong_boards_by_direction() {
         use crate::seoul::network::{Database, departure};
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         for key in ["K4", "K1S", "K1D"] {
             let i = db.route(key).stops.iter().position(|s| s.name == "금정").unwrap();
             let outer = key == "K4";

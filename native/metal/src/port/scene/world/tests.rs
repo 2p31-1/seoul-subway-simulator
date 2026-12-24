@@ -435,7 +435,7 @@ fn long_halls_stay_under_the_street() {
     use crate::scene::stations::hall_stands::{hall_plan, plain};
     use crate::seoul::network::{Database, departure, seoul_network};
     plain::set(false);
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     crate::seoul::city::set_source_dir(root);
     let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
     let net = seoul_network(&db);

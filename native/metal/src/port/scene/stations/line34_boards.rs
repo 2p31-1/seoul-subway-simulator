@@ -35,7 +35,7 @@ struct Photographed {
     names: HashMap<String, Vec<String>>,
 }
 static PHOTOGRAPHED: LazyLock<Photographed> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/hub-boards.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../../data/hub-boards.json")).unwrap());
 
 /// Geumjeong has boards of its own, see geumjeong_signs.rs. The hubs of the
 /// boards that have not been photographed stand here, nearest first.

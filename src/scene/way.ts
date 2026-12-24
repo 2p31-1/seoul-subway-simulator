@@ -195,7 +195,7 @@ export function gapAt(c:Course,d:number){
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }
 const outerRoad=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
-const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??mappedEdges(c,d)?.[0]??Math.min(0,sidingAt(c,d))+Math.min(0,loopWidth(c,d))
+const leftEdge=(c:Course,d:number)=>mappedEdges(c,d)?.[0]??outerRoad(c,d)+Math.min(0,loopWidth(c,d))
 const rightEdge=(c:Course,d:number)=>mappedEdges(c,d)?.[1]??gapAt(c,d)-outerRoad(c,d)+Math.max(0,loopWidth(c,d))
 /** Offsets of the roads besides the two running ones. The middle road of
  * three splits towards both of them past the platforms. */
@@ -1154,8 +1154,8 @@ function trackSpan(b:Batch,a:number,z:number){
   drawSindorimHood(b,a,z)
   drawSindapBank(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
-  drawOpenLinks(b,a,z)
   mappedPoints(b,a,z)
+  drawOpenLinks(b,a,z)
   wayside(b,a,z)
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)

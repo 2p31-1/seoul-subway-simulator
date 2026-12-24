@@ -143,7 +143,7 @@ pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
     PLANS.get(&(route.get(..2).unwrap_or(route).into(), id.into())).cloned()
 }
 /// Narrow gates of a hall. The rows on photographs of about
-/// thirty stations have three to twelve, half of them six or fewer.
+/// two hundred stations have two to fourteen, half of them six or fewer.
 pub fn hall_lanes(route: &str, id: &str, exits: usize) -> f64 {
     let usual = match exits {
         _ if plain::on() => 9.,
@@ -694,7 +694,7 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for row in &rows {
             assert!(!row.photos.is_empty(), "{row:?}");
-            assert!(row.lanes.is_none_or(|n| (2. ..=12.).contains(&n)), "{row:?}");
+            assert!(row.lanes.is_none_or(|n| (2. ..=14.).contains(&n)), "{row:?}");
             for id in &row.ids {
                 let key = format!("{} {id}", row.route);
                 let shops = row.left.iter().chain(&row.right).any(|k| k.shop());

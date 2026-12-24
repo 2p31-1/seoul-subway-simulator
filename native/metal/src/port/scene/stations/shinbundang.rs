@@ -8,6 +8,8 @@ use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Inlay, Lamp, Median, Sh
 const YELLOW: u32 = 0xd9a51c;
 /// Panels at the stairs of the two stations of 2022 (photographs 24110 and 31965).
 const AMBER: u32 = 0xe0921f;
+// Smoke glass before the stairs: photographs 119, 6425, 6779, 34177 and 41845.
+// Guide lines to the stairs: 6435, 6779, 6788 and 30730.
 /// Pairs of tubes end to end over the wide aisle behind the columns.
 const PAIRED: &[(f64, Lamp, f64)] = &[(1.35, Lamp::Spot, 1.6), (5.05, Lamp::Cross, 3.6), (6.3, Lamp::Cross, 3.6)];
 /// The southern stations have one row on each side of the columns.
@@ -41,6 +43,7 @@ pub fn shinbundang(code: &str) -> Option<Fit> {
         // One wide island at Nonhyeon. Broad white columns stand in two rows with a
         // line of benches between them (photographs 7472, 25023 and 41848).
         "D05" => Fit {
+            smoke: true,
             lights: &[(1.35, Lamp::Spot, 1.6), (2.5, Lamp::Cross, 2.4)],
             columns: Some(Columns { r: 0.7, pitch: 8.4, twin: Some(2.25), ..THICK }),
             exit_corner: Some(AMBER),
@@ -48,22 +51,22 @@ pub fn shinbundang(code: &str) -> Option<Fit> {
         },
         // Sinnonhyeon has one wall between the tracks instead. A round
         // column by the aisle is in photograph 24423; its place is assumed.
-        "D06" => Fit { columns: Some(Columns { sparse: true, ..THICK }), exit_corner: Some(AMBER), median: Some(Median { form: Between::Wall, length: 0., pitch: 0., color: 0x8f8b80 }), ..BASE },
+        "D06" => Fit { smoke: true, columns: Some(Columns { sparse: true, ..THICK }), exit_corner: Some(AMBER), median: Some(Median { form: Between::Wall, length: 0., pitch: 0., color: 0x8f8b80 }), ..BASE },
         "D07" => Fit { lights: PAIRED, columns: Some(THICK), ..EARLY },
         "D08" => Fit { lights: PAIRED, columns: Some(THICK), ..EARLY },
         // Wall reliefs of plum trees between the magenta name panels.
         "D09" => Fit { lights: PAIRED, columns: Some(Columns { exit: Some(YELLOW), ..THICK }), forest: true, ..EARLY },
-        "D10" => Fit { lights: PAIRED, blind: Some((14., 0x8a877f, false)), columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..EARLY },
+        "D10" => Fit { smoke: true, lights: PAIRED, blind: Some((14., 0x8a877f, false)), columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..EARLY },
         "D11" => Fit { lights: PAIRED, columns: Some(THICK), ..EARLY },
         // A narrow gallery in front of a long bare wall. Only the stairs have
         // columns, and those are yellow (photograph 6425).
-        "D12" => Fit { columns: Some(Columns { exit: Some(YELLOW), sparse: true, ..THICK }), blind: Some((14., 0x8f8c80, true)), ..EARLY },
-        "D13" => Fit { inlay: Some((Inlay::Long, 0x6b6c6d)), lights: &[(1.35, Lamp::Spot, 1.6), (2.7, Lamp::Cross, 1.9)], ..BASE },
+        "D12" => Fit { smoke: true, columns: Some(Columns { exit: Some(YELLOW), sparse: true, ..THICK }), blind: Some((14., 0x8f8c80, true)), ..EARLY },
+        "D13" => Fit { guide: true, inlay: Some((Inlay::Long, 0x6b6c6d)), lights: &[(1.35, Lamp::Spot, 1.6), (2.7, Lamp::Cross, 1.9)], ..BASE },
         // The southern extension of 2016 marks its stairs with yellow columns.
         "D14" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
-        "D15" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
-        "D16" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
-        "D17" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
+        "D15" => Fit { smoke: true, guide: true, columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
+        "D16" => Fit { guide: true, columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
+        "D17" => Fit { guide: true, columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..SOUTHERN },
         "D18" => Fit { columns: Some(Columns { exit: Some(YELLOW), ..THICK }), ..BASE },
         _ => return None,
     })

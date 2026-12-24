@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-campus.json");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-campus.json");
         let ways = read_ways(&std::fs::read(file).unwrap()).unwrap();
         let mut roads = RoadNetwork::new(MAP.clone());
         campus_network(&mut roads, &ways);

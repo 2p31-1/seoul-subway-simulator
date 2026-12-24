@@ -4,7 +4,7 @@ use super::cheongdam::cheongdam_lighting;
 use super::geometry::{random, Batch, OnStreet};
 use super::road_grade::{Cell, Road, RoadNetwork};
 use super::road_signs::{draw_road_sign, road_destination};
-use crate::canvas::{canvas_map, css, Align, Font, Gradient, Pen, Stack};
+use crate::canvas::{canvas_map, css, guarded, Align, Font, Gradient, Pen, Stack};
 use crate::geom::*;
 use crate::js::{self, PI};
 use crate::material::{mat, Blending, Mat, Material, Program, Surfaces};
@@ -97,7 +97,7 @@ impl SignSheet {
         let fresh = std::mem::take(&mut self.slots.lock().unwrap().fresh);
         for (n, key) in fresh {
             let pen = Pen::new(256., 64.);
-            draw_label(&pen, &key);
+            guarded(|| draw_label(&pen, &key));
             let place = [(n % COLUMNS * 256) as u32, (n / COLUMNS * 64) as u32, 256, 64];
             sink.write_texture(self.texture, place, &pen.finish().pixels);
         }

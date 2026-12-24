@@ -15,7 +15,7 @@ use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
-use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
+use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
@@ -290,7 +290,7 @@ struct Sheets {
 fn sheets(kit: &Surfaces) -> Arc<Sheets> {
     kit.memo.get(|| {
         let (wall, light) = (Pen::new(2048., 1024.), Pen::new(2048., 1024.));
-        paint(&wall, &light);
+        guarded(|| paint(&wall, &light));
         let share = |pen: Pen| {
             let mut t = Texture::canvas(pen.finish());
             t.srgb = true;
@@ -2057,7 +2057,7 @@ pub(super) mod tests {
             "stationDay" | "stationNight" | "townDay" | "townNight" => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
                 let mut b = blocks(input, &course, &kit);
                 for (i, r) in rows(&input["rows"]).iter().enumerate() {
                     let y = rolling(r.x, r.z);
@@ -2078,7 +2078,7 @@ pub(super) mod tests {
             _ => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
                 let mut b = blocks(input, &course, &kit);
                 if case.starts_with("marks") {
                     let (roads, parked) = (blocks(input, &course, &kit), blocks(input, &course, &kit));

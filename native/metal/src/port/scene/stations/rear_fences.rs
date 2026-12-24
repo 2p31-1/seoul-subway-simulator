@@ -39,6 +39,31 @@ fn bar(b: &Batch, d: f64, x: f64, low: f64, high: f64, wide: f64, colour: u32) {
 }
 /// True when the station has its own rear fence.
 pub fn rear_fence(b: &Batch, id: &str, x: f64, s: f64, a: f64, z: f64, f: f64) -> bool {
+    if id == "K328" {
+        // Yadang (#18935, #19367, #19024): thin steel rails on the platform and a
+        // fence of brown pickets between capped posts just outside it.
+        let steel = 0xb4b8b8;
+        let q = x - s * 0.09;
+        kerb(b, x, s, a, z, f);
+        for h in [0.42, 0.82, 1.2] {
+            rail(b, q + s * 0.02, s, a, z, f + h, 0.035, 0.035, steel);
+        }
+        posts(a, z, 1.9, &|p: f64, _: f64| b.box_(Mat::STEEL, p + 0.03, q, f + 0.66, 0.04, 1.28, 0.04, steel));
+        let q = x + s * 0.95;
+        let wood = [0x7a5636, 0x6c4b2f];
+        b.sweep(Mat::CEMENT, a, z, &[P(q - s * 0.12, f - 1.3), P(q - s * 0.12, f - 0.28), P(q + s * 0.12, f - 0.28), P(q + s * 0.12, f - 1.3)], 0x9d9a92, 1., 3.2);
+        for h in [-0.12, 0.62] {
+            rail(b, q + s * 0.03, s, a, z, f + h, 0.08, 0.05, wood[1]);
+        }
+        posts(a, z, 2., &|p: f64, r: f64| {
+            b.box_(Mat::BASE, p + 0.06, q, f + 0.32, 0.12, 1.2, 0.12, wood[1]);
+            b.box_(Mat::BASE, p + 0.06, q, f + 0.95, 0.17, 0.06, 0.17, wood[1]);
+            for i in 0..13 {
+                bar(b, p + 0.12 + (i as f64 + 0.5) * (r - p) / 13., q - s * 0.03, f - 0.24, f + 0.8, 0.105, wood[i % 2]);
+            }
+        });
+        return true;
+    }
     if id == "K337" {
         // Imjingang (#2101, #29546): dark brown boards with narrow gaps between
         // taller capped posts, on both platforms.

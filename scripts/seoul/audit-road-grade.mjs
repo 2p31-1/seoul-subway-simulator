@@ -3,7 +3,7 @@
 // network grading. Count a 250 m cell once per simulated course.
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {decodeCover} from '../../src/seoul/cover.ts'
 import {departure} from '../../src/seoul/network.ts'
@@ -11,7 +11,7 @@ import {Clearance} from '../../src/scene/clearance.ts'
 import {corrected,roadGrade} from '../../src/scene/road-grade.ts'
 import {bridgeRoads,SeoulLand} from '../../src/scene/seoul-land.ts'
 
-const bytes=name=>gunzipSync(readFileSync(new URL('../../public/data/seoul-'+name+'.bin',import.meta.url)))
+const bytes=name=>gunzipSync(readFileSync(new URL('../../native/assets/data/seoul-'+name+'.bin',import.meta.url)))
 const [source]=JSON.parse(bytes('streets'))
 const raster=JSON.parse(bytes('dem')),cover=decodeCover(Uint8Array.from(bytes('cover')).buffer)
 

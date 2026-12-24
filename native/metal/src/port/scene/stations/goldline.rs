@@ -86,6 +86,7 @@ pub fn goldline(code: &str) -> Option<Fit> {
             form: Some(Form::Slats),
             lights: &[(1.15, Lamp::Spot, 1.6), (2.05, Lamp::Cross, 1.5), (-1.25, Lamp::Cross, 3.6)],
             niche: true,
+            plate_bench: true,
             stairs: 1.,
             ..FIT
         },

@@ -174,12 +174,11 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("K4", "422") => (0., vec![strip(1.5, 2.1, 0., 0., 0xb3988a), strip(3.6, 4.2, 0., 0., 0xb3988a)]),
         // Chungmuro: dark bars across the platform. Their spacing is an estimate.
         ("K4", "423") => (9.4, vec![strip(1.5, 4.4, 0., 0.6, 0x6b6a66)]),
-        // Wondeok and Yongmun: dark slabs beside the middle of the walkway and a
-        // metal cover across the platform (29782, 20481). Gangmae has the cover
-        // alone (25245, 39447). Spacing and position are estimates.
-        ("Kc", "K136") => {
-            return Some(Pattern { period: 7.2, pieces: vec![strip(1.8, 3.6, 0., 0.6, 0x66676b)], joint: Some([-14.6, 0.09]), ..Pattern::default() });
-        }
+        // Yongmun: dark slabs beside the middle of the walkway and a metal cover
+        // across the platform (20481). Wondeok has the cover on plain slabs (1971),
+        // and Gangmae the cover alone (25245, 39447). Spacing and position are
+        // estimates.
+        ("Kc", "K136") => return Some(Pattern { joint: Some([-14.6, 0.09]), ..Pattern::default() }),
         ("Kc", "K137") => {
             let pieces = vec![strip(1.5, 2.7, 0., 0.6, 0x66676b), strip(2.4, 3.6, 3.6, 4.2, 0x66676b)];
             return Some(Pattern { period: 7.2, pieces, joint: Some([-14.6, 0.22]), ..Pattern::default() });
