@@ -72,7 +72,7 @@ use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
-use super::wayside::{Lamps, wayside};
+use super::wayside::{Lamps, road_axes, wayside};
 use super::yard_joins::{draw_joins, join_openings};
 use super::wide_yards::{near_road, wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
@@ -80,6 +80,7 @@ use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
 use super::yongsan_flyover::yongsan_flyover;
 use super::yongsan_north_yard::{yongsan_north_axes, yongsan_north_yard};
+use crate::seoul::map::l1::{open_limits, open_roads};
 use crate::seoul::map::{fit_far, fit_gap, fit_siding};
 use crate::seoul::trunk::{Home, beside_view, trunk_gap, trunk_siding};
 use crate::canvas::{Align, Baseline, Font, LATIN, canvas_map, css};
@@ -153,19 +154,23 @@ fn island_width(c: &Course, d: f64) -> f64 {
     return (clamp(js::or(s.isle.or(s.width).unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
-    let own = trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)));
-    match &c.track.lane {
-        Some(lane) if own != 0. => own - lopsided(&lane.course, lane.reference(d)),
-        _ => own,
+    if let Some((trunk, at)) = line_one(c, d) {
+        let near = siding_at(trunk, at);
+        return if near == 0. || lone_road(trunk.nearest(at)).is_some() { near } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
     }
+    trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
+}
+/// Trains back on Line 1 see the inner roads of the reference course.
+fn line_one(c: &Course, d: f64) -> Option<(&Course, f64)> {
+    let lane = c.track.lane.as_ref().filter(|_| matches!(&*c.line.code, "K1" | "K1S" | "K1D"))?;
+    Some((&lane.course, lane.reference(d)))
 }
 /// The refuge track of the opposite road.
 pub fn far_siding_at(c: &Course, d: f64) -> f64 {
-    let more = match &c.track.lane {
-        Some(lane) => -lopsided(&lane.course, lane.reference(d)),
-        None => lopsided(c, d),
-    };
-    gap_at(c, d) - siding_at(c, d) + more
+    if let Some((trunk, at)) = line_one(c, d) {
+        return gap_at(trunk, at) - siding_at(trunk, at);
+    }
+    gap_at(c, d) - siding_at(c, d) + lopsided(c, d)
 }
 /// How much further the inner road of the trains back lies than the mirror
 /// image of the one out, on a reference course with four roads.
@@ -174,7 +179,12 @@ fn lopsided(c: &Course, d: f64) -> f64 {
         return 0.;
     }
     if let Some((trunk, at, x)) = beside_view(c, d) {
-        return if x == 0. && trunk.track.lane.is_none() { lopsided(trunk, at) } else { 0. };
+        if x == 0. {
+            return if trunk.track.lane.is_none() { lopsided(trunk, at) } else { 0. };
+        }
+        // Beside the trunk its own two roads are the inner ones.
+        let up = gap_at(c, d) - siding_at(c, d);
+        return gap_at(trunk, at) - x - up;
     }
     let siding = siding_at(c, d);
     if siding == 0. || lone_road(c.nearest(d)).is_some() {
@@ -310,10 +320,19 @@ fn outer_road(c: &Course, d: f64) -> f64 {
     gaebong_at(c, d).map_or_else(|| js::min(0., siding_at(c, d)), |g| g.left(d))
 }
 fn left_edge(c: &Course, d: f64) -> f64 {
-    mapped_edges(c, d).map_or_else(|| outer_road(c, d) + js::min(0., loop_width(c, d)), |[left, _]| left)
+    let own = || {
+        // The express pair shares the bed of the local one.
+        let express = open_roads(c, d).map_or(0., |r| js::min(r[0][0], r[1][0]));
+        js::min(outer_road(c, d) + js::min(0., loop_width(c, d)), express)
+    };
+    mapped_edges(c, d).map_or_else(own, |[left, _]| left)
 }
 fn right_edge(c: &Course, d: f64) -> f64 {
-    mapped_edges(c, d).map_or_else(|| gap_at(c, d) - outer_road(c, d) + js::max(0., loop_width(c, d)), |[_, right]| right)
+    let own = || {
+        let express = open_roads(c, d).map_or(0., |r| js::max(r[0][0], r[1][0]));
+        js::max(gap_at(c, d) - outer_road(c, d) + js::max(0., loop_width(c, d)), express)
+    };
+    mapped_edges(c, d).map_or_else(own, |[_, right]| right)
 }
 /// Offsets of the roads besides the two running ones. The middle road of
 /// three splits towards both of them past the platforms.
@@ -1749,6 +1768,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 rails.extend([siding_at(c, d), far_siding_at(c, d)]);
             }
             rails.extend(mapped_axes(c, d));
+            rails.extend(open_roads(c, d).into_iter().flat_map(|r| [r[0][0], r[1][0]]));
             let around = |rails: &[f64], margin: f64| {
                 support(b, d, rails, js::min_of(rails.iter().copied()) - margin, js::max_of(rails.iter().copied()) + margin)
             };
@@ -1938,7 +1958,13 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// either direction sees the same scenery. Separate bores and roads at their
 /// own levels are built for the train that runs there.
 fn common(c: &Course, a: f64, z: f64) -> bool {
-    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && c.beside(d) == 0.)
+    js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && c.beside(d) == 0. && laid(c, d))
+}
+/// Whether the trunk lays the road this train runs on. Where it does not, the
+/// train brings its own.
+fn laid(c: &Course, d: f64) -> bool {
+    let Some((trunk, at, own)) = beside_view(c, d) else { return true };
+    own == 0. || road_axes(trunk, at, false).iter().any(|x| js::abs(x - own) < 0.05)
 }
 /// `track_section` beside the roads that were on screen when it was asked for.
 pub fn track_beside(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64, streets: Option<OnStreet>) -> TrackSection {
@@ -2117,6 +2143,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     let fork = guro_bounds(c);
     let guil = guil_limits(c);
     split.extend(guro_limits(c));
+    split.extend(open_limits(c));
     split.extend(oryu_limits(c));
     if let Some(zone) = &fork {
         split.extend([zone.a, zone.b]);
@@ -2297,6 +2324,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if han.is_some() {
             parallel_tracks(b, start, end, in_platform);
         }
+        beside_pairs(b, start, end);
         draw_mapped(b, start, end);
         let shared_bed = !underground && !in_platform && (c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf"));
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
@@ -2677,6 +2705,40 @@ fn parallel_tracks(b: &Batch, a: f64, z: f64, station: bool) {
     });
 }
 
+/// The express pair and the Gyeongbu mains where no yard model draws them.
+fn beside_pairs(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    if open_roads(c, (a + z) / 2.).is_none() {
+        return;
+    }
+    // Both ends of the stretch lie just outside of it.
+    let (from, to) = (a + 1e-6, z - 1e-6);
+    let roads = |d: f64| open_roads(c, js::max(from, js::min(to, d))).map_or([0.; 4], |r| r.map(|[x, _]| x));
+    let lay = |list: [usize; 2]| {
+        let beds = TrackBeds::new(b, a, z, 1., &roads);
+        for i in list {
+            let axis = |d: f64| roads(d)[i];
+            beds.lay(&axis, |r| r[i]);
+            for q in [-0.751, 0.751] {
+                running_rail(b, a, z, q, &axis, true, true);
+            }
+            interval(a, z, 0.625, &mut |d, _| line_one_sleeper(b, d, axis(d), 0., 0.751), 0.);
+            aerial(b, a, z, &axis);
+        }
+    };
+    lay([0, 1]);
+    let drop = |c: &Course, d: f64| open_roads(c, d).map_or(0., |r| r[2][1]);
+    b.raised((BESIDE, |c, _, d| open_roads(c, d).map_or(0., |r| r[2][1])), || {
+        lay([2, 3]);
+        supports(a, z, |d, _| {
+            // Inside the box and its ramps the wire hangs from the walls.
+            if drop(c, d) > -1.5 {
+                let [_, _, down, up] = roads(d);
+                support(b, d, &[down, up], js::min(down, up) - 2.41, js::max(down, up) + 2.41);
+            }
+        });
+    });
+}
 fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
     let c = &*b.course;
     let h = c.track.han.as_ref().unwrap();
