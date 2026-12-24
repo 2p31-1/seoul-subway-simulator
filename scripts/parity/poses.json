@@ -567,6 +567,22 @@
 {"id": "roads-hit-17", "route": "K2", "dir": 1, "station": "잠실나루", "view": "free", "world": [11239.2, 18.1, 5244.8, 11220.0, 18.5, 5256.0], "fov": 60, "tags": ["roads"], "note": "잠실나루 +242 m: 선로 밑 길"},
 {"id": "roads-hit-18", "route": "K1", "dir": 1, "station": "청량리", "view": "free", "world": [6287.1, 35.8, -1718.6, 6308.0, 30.3, -1734.0], "fov": 55, "tags": ["roads"], "note": "청량리 -549 m: 선로 위 다리나 건널목"},
 {"id": "roads-hit-19", "route": "K1", "dir": 1, "station": "전곡", "view": "free", "world": [7892.0, 76.2, -54611.0, 7914.0, 76.6, -54608.0], "fov": 60, "tags": ["roads"], "note": "전곡 -3821 m: 선로 밑 길"},
-{"id": "roads-hit-20", "route": "K1", "dir": 1, "station": "도원", "view": "free", "world": [-29356.5, 19.8, 10984.9, -29349.0, 20.2, 10964.0], "fov": 60, "tags": ["roads"], "note": "도원 -351 m: 선로 밑 길"}
+{"id": "roads-hit-20", "route": "K1", "dir": 1, "station": "도원", "view": "free", "world": [-29356.5, 19.8, 10984.9, -29349.0, 20.2, 10964.0], "fov": 60, "tags": ["roads"], "note": "도원 -351 m: 선로 밑 길"},
+{"id": "junction-sindorim-air", "route": "K2", "dir": 1, "station": "신도림", "view": "free", "world": [-7448.0, 66.0, 5735.0, -7433, 18.0, 5686], "fov": 60, "tags": ["roads", "junction"], "note": "신도림 앞 교차로를 위에서"},
+{"id": "junction-sindorim-eye", "route": "K2", "dir": 1, "station": "신도림", "view": "free", "world": [-7441.9, 20.0, 5721.4, -7432.5, 19.2, 5678.8], "fov": 66, "tags": ["roads", "junction"], "note": "신도림 앞 교차로를 보도에서"},
+{"id": "cars-sindorim-3m", "route": "K2", "dir": 1, "station": "신도림", "view": "free", "world": [-7453.7, 21.0, 5735.1, -7446.1, 19.0, 5703.0], "fov": 55, "tags": ["roads", "junction"], "note": "신도림 앞 차들, 높이 3 m"},
+{"id": "cars-sindorim-10m", "route": "K2", "dir": 1, "station": "신도림", "view": "free", "world": [-7453.7, 28.0, 5735.1, -7446.1, 19.0, 5703.0], "fov": 55, "tags": ["roads", "junction"], "note": "신도림 앞 차들, 높이 10 m"},
+{"id": "junction-hoegi-air", "route": "K1", "dir": 1, "station": "회기", "view": "free", "world": [6706.6, 81.5, -2520.2, 6689, 33.5, -2472], "fov": 60, "tags": ["roads", "junction"], "note": "회기 앞 교차로를 위에서"},
+{"id": "junction-hoegi-eye", "route": "K1", "dir": 1, "station": "회기", "view": "free", "world": [6700.0, 36.1, -2504.8, 6688.1, 34.7, -2464.8], "fov": 66, "tags": ["roads", "junction"], "note": "회기 앞 교차로를 보도에서"},
+{"id": "junction-dongdaemun-air", "route": "K4", "dir": 1, "station": "동대문", "view": "free", "world": [2635.1, 72.4, -46.3, 2634, 24.4, 5], "fov": 60, "tags": ["roads", "junction"], "note": "동대문 앞 교차로를 위에서"},
+{"id": "junction-dongdaemun-eye", "route": "K4", "dir": 1, "station": "동대문", "view": "free", "world": [2631.9, 29.6, -34.1, 2635.5, 25.6, 12.1], "fov": 66, "tags": ["roads", "junction"], "note": "동대문 앞 교차로를 보도에서"},
+{"id": "junction-bugae-air", "route": "K1", "dir": 1, "station": "부개", "view": "free", "world": [-21955.8, 71.7, 8621.3, -21970, 23.7, 8572], "fov": 60, "tags": ["roads", "junction"], "note": "부개 앞 교차로를 위에서"},
+{"id": "junction-bugae-eye", "route": "K1", "dir": 1, "station": "부개", "view": "free", "world": [-21958.2, 26.3, 8606.5, -21973.5, 24.9, 8565.7], "fov": 66, "tags": ["roads", "junction"], "note": "부개 앞 교차로를 보도에서"},
+{"id": "junction-donong-air", "route": "Kc", "dir": 1, "station": "도농", "view": "free", "world": [17105.4, 91.8, -5138.1, 17135, 43.8, -5180], "fov": 60, "tags": ["roads", "junction"], "note": "도농 앞 교차로를 위에서"},
+{"id": "junction-donong-eye", "route": "Kc", "dir": 1, "station": "도농", "view": "free", "world": [17114.5, 45.8, -5144.3, 17137.7, 45.0, -5186.7], "fov": 66, "tags": ["roads", "junction"], "note": "도농 앞 교차로를 보도에서"},
+{"id": "cars-donong-3m", "route": "Kc", "dir": 1, "station": "도농", "view": "free", "world": [17099.1, 46.8, -5135.0, 17114.3, 44.8, -5165.9], "fov": 55, "tags": ["roads", "junction"], "note": "도농 앞 차들, 높이 3 m"},
+{"id": "cars-donong-10m", "route": "Kc", "dir": 1, "station": "도농", "view": "free", "world": [17099.1, 53.8, -5135.0, 17114.3, 44.8, -5165.9], "fov": 55, "tags": ["roads", "junction"], "note": "도농 앞 차들, 높이 10 m"},
+{"id": "junction-guro-air", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "free", "world": [-6672.7, 80.1, 9013.9, -6624, 32.1, 8998], "fov": 60, "tags": ["roads", "junction"], "note": "구로디지털단지 앞 교차로를 위에서"},
+{"id": "junction-guro-eye", "route": "K2", "dir": 1, "station": "구로디지털단지", "view": "free", "world": [-6655.0, 34.1, 9008.2, -6617.8, 33.3, 8994.3], "fov": 66, "tags": ["roads", "junction"], "note": "구로디지털단지 앞 교차로를 보도에서"}
 ]
 }
