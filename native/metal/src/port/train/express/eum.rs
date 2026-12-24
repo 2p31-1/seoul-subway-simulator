@@ -107,8 +107,8 @@ const EUM: Stock = Stock {
     labels: mat("eum labels"),
     desk: mat("eum desk"),
     dragon: false,
-    blue: rgb(0x86a6d6),
-    skirt: rgb(0x82a1cf),
+    blue: rgb(0x8b9fc2),
+    skirt: rgb(0x8699bb),
     top: &[
         [0., 0.84], [0.003, 0.93], [0.012, 1.00], [0.04, 1.07], [0.1, 1.15], [0.18, 1.225], [0.45, 1.45], [0.72, 1.67], [0.9, 1.765], [1.13, 1.83], [1.4, 1.97], [1.67, 2.16], [2.07, 2.44], [2.34, 2.61],
         [2.61, 2.77], [2.88, 2.92], [3.15, 3.07], [3.42, 3.21], [3.69, 3.35], [3.96, 3.47], [4.23, 3.59], [4.5, 3.69], [4.77, 3.78], [5.04, 3.86], [5.3, 3.92], [5.7, 3.97], [6.3, TOP],
@@ -894,18 +894,21 @@ fn wall(m: &CoachMesh, glass: &CoachMesh, stock: &Stock, car: Coach, s: f64, nea
     holes.sort_by(|a, b| a.0.total_cmp(&b.0));
     let paint = |y: f64| stock.paint(y);
     let mut cursor = start;
+    let steps = if near { 5 } else { 2 };
+    // 가까이에서는 모든 칸을 같은 높이에서 나눈다. 다르면 굽은 벽의 칸 사이로 빛이 샌다.
+    let rows = |shapes: &[[f64; 4]]| sorted(stock.breaks().into_iter().chain(shapes.iter().flat_map(|k| heights(*k, steps).into_iter().chain([k[0]]))).filter(|y| *y >= SILL && *y <= EAVE).collect());
+    let common = rows(if near { &[PANE, DOOR] } else { &[] });
     let blank = |a: f64, b: f64| {
         if b - a > 1e-4 {
-            let ys = sorted(stock.breaks());
-            cutout(m, PAINTED, &paint, &at, 0., &ys, &|_| [a, b], &|_| 0., 0.);
+            cutout(m, PAINTED, &paint, &at, 0., &common, &|_| [a, b], &|_| 0., 0.);
         }
     };
-    let steps = if near { 5 } else { 2 };
     for (z, shape) in &holes {
         let half = shape[1] + 0.03;
         blank(cursor, z - half);
-        let ys = sorted(stock.breaks().into_iter().chain(heights(*shape, steps)).chain([shape[0]]).filter(|y| *y >= SILL && *y <= EAVE).collect());
-        cutout(m, PAINTED, &paint, &at, *z, &ys, &|_| [-half, half], &|y| reach(*shape, y), 0.);
+        let own = if near { vec![] } else { rows(&[*shape]) };
+        let ys = if near { &common } else { &own };
+        cutout(m, PAINTED, &paint, &at, *z, ys, &|_| [-half, half], &|y| reach(*shape, y), 0.);
         cursor = z + half;
     }
     blank(cursor, end);
@@ -1437,6 +1440,14 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
         panel(BLACK, indoor(0.30), 0.140, 0.88, 1.09, 0.006);
         panel(rgb(0x8fb9cc), indoor(0.75), 0.120, 0.905, 1.065, 0.010);
         panel(rgb(0x2c3a45), indoor(0.35), 0.085, 0.78, 0.85, 0.006);
+        // 발받침
+        for s in SIDES {
+            m.rod(lit, tint(shell, 0.85), [s * 0.15, 0.30, 0.24], [s * 0.15, 0.15, 0.33], 0.012, 8., 0.012, true);
+        }
+        m.housing(lit, tint(shell, 0.92), [0., 0.15, 0.34], [0.36, 0.035, 0.11], 0.012, 'x', 2.);
+        for z in [0.315, 0.34, 0.365] {
+            m.box_(lit, tint(shell, 0.72), [0., 0.169, z], [0.32, 0.003, 0.008]);
+        }
     } else {
         // 일반실: 얕은 주머니, 짙은 안내, 가는 홈, 그 밑에 접은 탁자
         let w = wide * 0.76;
@@ -1594,7 +1605,9 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
             m.box_(indoor(0.3), RIM, [0.33, 2.14, z + d * 0.04], [0.09, 0.05, 0.04]);
         } else {
             // 자동문: 짙은 유리와 은빛 틀
-            glass.quad(CLEAR, SMOKE, [-0.38, FLOOR + 0.02, z], [0.38, FLOOR + 0.02, z], [0.38, 3.0, z], [-0.38, 3.0, z], None, None, None);
+            for k in SIDES {
+                glass.quad(CLEAR, SMOKE, [-k * 0.38, FLOOR + 0.02, z], [k * 0.38, FLOOR + 0.02, z], [k * 0.38, 3.0, z], [-k * 0.38, 3.0, z], None, None, None);
+            }
             for x in SIDES {
                 m.box_(STEEL, SILVER, [x * 0.39, 2.13, z], [0.035, 1.76, 0.06]);
             }
@@ -1621,6 +1634,16 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
                 for y in [0.34, 0.49] {
                     m.box_(indoor(0.5), rgb(0x8c9094), [x, FLOOR + y, z - 0.275], [0.026, 0.040, 0.004]);
                 }
+            }
+        }
+        // 두 자리 사이 뒤쪽의 충전함: 전화를 넣는 두 칸과 붉은 표시등
+        for s in SIDES {
+            let x = s * if superior { 0.81 } else { 0.875 };
+            let (y, z) = (FLOOR + 0.33, z + 0.33);
+            m.housing(lit, tint(stock.shell, 0.90), [x, y, z], [0.22, 0.12, 0.10], 0.02, 'x', 2.);
+            for k in SIDES {
+                m.box_(indoor(0.25), rgb(0x2a2b2d), [x + k * 0.050, y + 0.061, z], [0.086, 0.004, 0.060]);
+                m.box_(indoor(1.2), rgb(0xe03a30), [x + k * 0.092, y + 0.035, z + 0.051], [0.014, 0.006, 0.003]);
             }
         }
         for x in places(superior) {
@@ -1670,8 +1693,9 @@ fn vestibule(m: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     }
     // 끝벽과 연결 통로의 문
     for s in SIDES {
-        m.box_(lit, wood, [s * 0.90, 2.30, hall.far], [0.98, 2.10, 0.05]);
+        m.box_(lit, wood, [s * 0.90, 2.31, hall.far], [0.98, 2.14, 0.05]);
     }
+    m.box_(lit, wood, [0., 3.30, hall.far], [0.84, 0.16, 0.05]);
     m.box_(indoor(0.34), rgb(0x4e4b46), [0., 2.24, hall.far + d * 0.02], [0.84, 1.96, 0.03]);
     // 문에서 객실 쪽의 칸: 한쪽은 화장실, 다른 쪽은 짐 선반
     let inner = door - d * 0.62;
@@ -1679,7 +1703,9 @@ fn vestibule(m: &CoachMesh, stock: &Stock, car: Coach, index: usize) {
     let mid = (inner + hall.screen) / 2.;
     for s in SIDES {
         let toilet = s > 0. || index == 2;
-        m.box_(lit, wood, [s * 0.95, 2.30, inner], [0.90, 2.10, 0.04]);
+        m.box_(lit, wood, [s * 0.95, 2.31, inner], [0.90, 2.14, 0.04]);
+        // 차체 안쪽의 벽
+        m.box_(lit, tint(wood, 1.06), [s * 1.405, 2.31, mid], [0.03, 2.14, len]);
         if toilet {
             m.box_(lit, wood, [s * 0.53, 2.34, mid], [0.04, 2.18, len]);
             // 화장실 문, 손잡이, 사용 중 등
@@ -1863,6 +1889,10 @@ fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
         let t = deg * js::PI / 180.;
         let p = [EYE[0] + r * js::sin(t), 2.18, EYE[2] - r * js::cos(t)];
         m.box_(dim, rgb(0x1c1e20), [p[0], p[1] + 0.004, p[2]], [0.075, 0.010, 0.17]);
+        // 홈 옆의 눈금: 흰 선, 가운데의 녹색 구간, 가까운 끝의 빨강
+        for (c, z, l) in [(rgb(0xd9d8d2), -0.02, 0.12), (rgb(0x3f9a58), -0.03, 0.045), (rgb(0xb8312b), 0.055, 0.02)] {
+            m.box_(indoor(0.34), c, [p[0] + 0.030, p[1] + 0.0095 + if l < 0.1 { 0.0005 } else { 0. }, p[2] + z], [0.006, 0.001, l]);
+        }
         let q = [p[0], p[1] + long, p[2] - lean];
         m.rod(STEEL, rgb(0x6f7376), p, q, 0.009, 8., 0.009, true);
         m.rod(RUBBERY, BLACK, along(p, q, 0.55), q, 0.014, 10., 0.019, true);
@@ -1911,10 +1941,10 @@ fn board(car: usize) -> Rect {
     cell((car % 2) as f64 * 512., (car / 2) as f64 * 128., 256., 124.)
 }
 fn seats(car: usize) -> Rect {
-    cell((car % 2) as f64 * 512. + 256., (car / 2) as f64 * 128., 150., 80.)
+    cell((car % 2) as f64 * 512. + 262., (car / 2) as f64 * 128. + 2., 138., 76.)
 }
 fn unit(car: usize) -> Rect {
-    cell((car % 2) as f64 * 512. + 256., (car / 2) as f64 * 128. + 82., 150., 42.)
+    cell((car % 2) as f64 * 512. + 262., (car / 2) as f64 * 128. + 84., 138., 38.)
 }
 fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
     let (dragon, cars) = (stock.dragon, stock.cars);
@@ -2019,10 +2049,11 @@ fn prints(stock: &Stock, lit: bool) -> crate::texture::Texture {
 }
 const PANE_GLASS: Mat = mat("emu glass");
 fn furnish(kit: &Surfaces, stock: &Stock) {
+    // 착색 유리. 밖에서는 어둡고, 앞면만 그리므로 안에서는 밖이 맑게 보인다.
     if !kit.has(PANE_GLASS) {
         kit.set(
             "emu glass",
-            Material { vertex_colors: true, transparent: true, depth_write: false, opacity: 0.42, roughness: 0.05, metalness: 0.05, side: Side::Double, ..Material::standard() },
+            Material { vertex_colors: true, transparent: true, depth_write: false, opacity: 0.70, roughness: 0.05, metalness: 0.05, side: Side::Front, ..Material::standard() },
         );
     }
     if kit.has(stock.labels) {
@@ -2206,9 +2237,9 @@ fn consist(stock: &Stock, lights: Lights) -> Detail {
             // 접은 자세가 0, 전차선에 닿은 자세가 1이다. 앞쪽 것만 올려 둔다.
             let up = if turned { 0. } else { 1. };
             let arm = [
-                (tilt([0., TOP + 0.27, COLLECTOR + 0.62], 0.030), 0.122, &pickup.lower),
-                (tilt([0., 0., -ARMS[0]], -0.075), -0.125, &pickup.upper),
-                (tilt([0., 0., ARMS[1]], 0.045), 0.003, &pickup.head),
+                (tilt([0., TOP + 0.27, COLLECTOR + 0.62], -0.012), 0.164, &pickup.lower),
+                (tilt([0., 0., -ARMS[0]], -0.023), -0.177, &pickup.upper),
+                (tilt([0., 0., ARMS[1]], 0.035), 0.013, &pickup.head),
             ];
             let mut parent = node;
             for (home, angle, shapes) in arm {
