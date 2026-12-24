@@ -7,6 +7,7 @@
 use super::ballast::ballast;
 use super::catenary::aerial;
 use super::geometry::*;
+use super::rail_ground::rail_street;
 use super::turnout::Axis;
 use super::way::{gap_at, interval};
 use crate::course::{Course, Frame};
@@ -39,6 +40,11 @@ fn branch(c: &Course) -> Option<(&Course, f64)> {
 }
 /// 장면의 좌표 `x`, `z`가 내려가는 상행 선로 위이면 병점에서 잰 거리.
 fn along(k: &Course, stop: f64, x: f64, z: f64) -> Option<f64> {
+    let (t, off) = beside(k, stop, x, z)?;
+    (off < 0.8).then_some(t)
+}
+/// 병점에서 잰 거리와, 상행 선로에서 벗어난 거리.
+fn beside(k: &Course, stop: f64, x: f64, z: f64) -> Option<(f64, f64)> {
     const MIDDLE: f64 = (DIVE[0] + DIVE[1]) / 2.;
     let from = k.frame(stop + MIDDLE * k.dir);
     if js::hypot(&[from.x - x, from.z - z]) > 420. {
@@ -56,7 +62,13 @@ fn along(k: &Course, stop: f64, x: f64, z: f64) -> Option<f64> {
     let p = k.frame(d);
     let side = ((z - p.z) * p.dx - (x - p.x) * p.dz) * k.layout_sign(d);
     let t = (d - stop) * k.dir;
-    (js::abs(side - gap_at(k, d)) < 0.8 && t > DIVE[0] && t < DIVE[1]).then_some(t)
+    (t > DIVE[0] && t < DIVE[1]).then_some((t, js::abs(side - gap_at(k, d))))
+}
+/// 굴 위를 건너는 경부선의 레일 높이. 굴의 가까이가 아니면 없다.
+pub fn crossed(c: &Course, x: f64, z: f64) -> Option<f64> {
+    let (k, stop) = branch(c)?;
+    let (t, off) = beside(k, stop, x, z)?;
+    (off < 12. && t > BORE[0] - 3. && t < BORE[1] + 3.).then(|| k.frame(stop + t * k.dir).y)
 }
 /// 땅을 비우는 자리: 위치, 진행 방향, 레일의 높이. 양 끝은 레일이 노반의 두께만큼 내려간 곳이다.
 pub fn trench(c: &Course) -> Vec<Frame> {
@@ -133,15 +145,21 @@ pub fn way(b: &Batch, a: f64, z: f64, x0: Axis) {
         }
     }
 }
-/// 옹벽의 윗면. 얕은 끝에서는 자갈 옆의 낮은 턱이 된다.
-fn coping(deep: f64) -> f64 {
-    deep + 0.15 - 0.4 * (1. - smoothstep(0., 1.4, deep))
+/// 옹벽의 윗면. 얕은 끝에서는 자갈 옆의 낮은 턱이 된다. 경부선의 둑을 벗어나면 땅의 높이까지 낮아진다.
+fn coping(c: &Course, x0: Axis, d: f64, side: f64, deep: f64) -> f64 {
+    let full = deep + 0.15 - 0.4 * (1. - smoothstep(0., 1.4, deep));
+    let p = c.place(d, x0(d) * c.layout_sign(d), 0.);
+    let Some(t) = branch(c).and_then(|(k, stop)| self::along(k, stop, p.x, p.z)) else { return full };
+    let street = rail_street(c, d, x0(d) + side * 4., -deep) + deep + 0.7;
+    let low = js::min(full, js::max(-0.25, street));
+    low + (full - low) * (1. - smoothstep(12., 45., js::max(BORE[0] - t, t - BORE[1])))
 }
 fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
     const TOP: f64 = 50.;
     let deep = depth(c, x0, a, z);
     let along = || Sweep { shift: Some(x0), ..Sweep::default() };
-    let high = |d: f64, _: f64, y: f64| if y == TOP { coping(deep(d)) } else { y };
+    let brim = |d: f64, side: f64| coping(c, x0, js::max(a + 0.01, js::min(z - 0.01, d)), side, deep(d));
+    let high = |d: f64, x: f64, y: f64| if y == TOP { brim(d, js::sign(x)) } else { y };
     let walls = [
         P(-OUTER, -2.), P(-OUTER, TOP), P(-INNER, TOP), P(-INNER, FLOOR), P(INNER, FLOOR), P(INNER, TOP), P(OUTER, TOP), P(OUTER, -2.),
     ];
@@ -152,8 +170,8 @@ fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
         z,
         10.,
         &mut |d, _| {
-            let top = coping(deep(d));
             for side in [-1., 1.] {
+                let top = brim(d, side);
                 b.box_(Mat::BASE, d, x0(d) + side * (INNER - 0.005), (top + FLOOR) / 2., 0.02, top - FLOOR, 0.04, 0x77736a);
             }
         },
@@ -164,22 +182,19 @@ fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
         b.sweep_with(Mat::BASE, a, z, &[P(x - 0.13, FLOOR + 0.015), P(x + 0.13, FLOOR + 0.015)], 0x4c4b45, 1., 2., along());
     }
     // 사람이 떨어질 만큼 깊은 곳에는 옹벽 위에 난간이 선다.
-    let fenced = |d: f64| deep(d) > 1.5;
+    let fenced = |d: f64, side: f64| brim(d, side) > 1.5;
     interval(
         a,
         z,
         2.,
         &mut |d, _| {
-            if !fenced(d) {
-                return;
-            }
-            let top = coping(deep(d));
-            for side in [-1., 1.] {
+            for side in [-1., 1.].into_iter().filter(|side| fenced(d, *side)) {
+                let top = brim(d, side);
                 b.box_(Mat::STEEL, d, x0(d) + side * 2.9, top + 0.55, 0.05, 1.1, 0.05, 0x8b9091);
                 for y in [0.55, 1.08] {
                     let next = js::min(z, d + 2.);
                     if next - d > 0.05 {
-                        let [p, q] = [d, next].map(|d| b.coord(d, x0(d) + side * 2.9, coping(deep(d)) + y));
+                        let [p, q] = [d, next].map(|d| b.coord(d, x0(d) + side * 2.9, brim(d, side) + y));
                         b.rod(Mat::STEEL, p, q, 0.02, 0x9aa0a1, 0.04);
                     }
                 }
@@ -197,7 +212,7 @@ fn open(b: &Batch, c: &Course, a: f64, z: f64, x0: Axis) {
         if !mouth || !at(inside.x, inside.z).is_some_and(|t| t > BORE[0] && t < BORE[1]) {
             continue;
         }
-        let top = coping(deep(d)) + 0.25;
+        let top = js::max(brim(d, -1.), brim(d, 1.)) + 0.25;
         b.box_(Mat::CEMENT, d + out * 0.15, x0(d), (SOFFIT + top) / 2., 2. * INNER, top - SOFFIT, 0.3, 0xbfbcb2);
         b.box_(Mat::CEMENT, d + out * 0.17, x0(d), top + 0.06, 2. * OUTER + 0.2, 0.12, 0.44, 0xc9c6bc);
     }
