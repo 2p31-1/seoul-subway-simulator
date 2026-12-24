@@ -77,6 +77,33 @@ pub(super) fn grate(f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
     v3(0.205, 0.012, 0.672)
 }
 
+// Shallow cast-concrete gutter and grit at a metal grate, as in
+// https://youtu.be/4iArfOvhRs4?t=21 and https://youtu.be/540SyAKXUAQ?t=294.
+// Surface wear and joint positions are estimates. Positive X faces traffic.
+// Stop 0.95 m either way: the shortest host end clearance is 1.25 m.
+pub(super) fn gutter(f: &Frame<'_>, seed: u32, lod: Lod) -> Vector3 {
+    if lod == Lod::Near {
+        for s in [-1., 1.] {
+            f.floor(-0.012, 0.001, s * 0.64, 0.184, 0.612, 0x797973);
+            f.floor(-0.096, 0.003, s * 0.64, 0.016, 0.612, 0x4a4b45);
+            f.floor(0.073, 0.003, s * 0.64, 0.012, 0.612, 0x989790);
+            f.floor(-0.012, 0.004, s * 0.932, 0.184, 0.008, 0x545650);
+            for j in 0..5 {
+                let n = ((seed + j * 13) % 9) as f64;
+                f.floor(
+                    -0.084 + n * 0.003,
+                    0.004,
+                    s * (0.36 + 0.087 * j as f64),
+                    0.006 + n * 0.002,
+                    0.017,
+                    0x575349,
+                );
+            }
+        }
+    }
+    v3(0.19, 0.006, 1.90)
+}
+
 pub(crate) fn at_grate(b: &Batch, road: &Road, sign: f64, d: f64, at: &dyn Fn(f64, f64, f64) -> Vector3, rot: Quaternion) {
     if sign < 0. || road.width != 17. || road.bridge || road.freeway {
         return;
@@ -87,7 +114,11 @@ pub(crate) fn at_grate(b: &Batch, road: &Road, sign: f64, d: f64, at: &dyn Fn(f6
     let centre = at(d, 0.5 * road.width - 0.168, 0.031);
     let pose = *Matrix4::new().compose(centre, rot, v3(1., 1., 1.));
     on_surface(b, pose, |local, lod| {
-        grate(&Frame::new(local, v3(0., 0., 0.), 0.), (d * 10.) as u32, lod);
+        let seed = (d * 10.) as u32;
+        grate(&Frame::new(local, v3(0., 0., 0.), 0.), seed, lod);
+        // The painted grate lies 31 mm above the asphalt. Return to the
+        // pavement surface before applying the narrow strips either side.
+        gutter(&Frame::new(local, v3(0., -0.026, 0.), 0.), seed, lod);
     });
 }
 

@@ -89,7 +89,8 @@ pub(super) fn post(f: &Frame<'_>, lod: Lod) -> Vector3 {
 }
 
 pub(crate) fn at_crossing(b: &Batch, road: &Road, sign: f64, p: Vector3, dir: Vector3, rot: Quaternion) {
-    if sign < 0. || crossing(road) != Some(Approach::Plaza) {
+    let Some(approach) = crossing(road) else { return };
+    if sign < 0. {
         return;
     }
     // Host p is at +0.78 from the edge and +0.11 in world Y. The strips
@@ -101,6 +102,11 @@ pub(crate) fn at_crossing(b: &Batch, road: &Road, sign: f64, p: Vector3, dir: Ve
     on_surface(b, pose, |local, lod| {
         tactile(&Frame::new(local, v3(0., 0., 0.), 0.), stretch, lod);
     });
+    // https://youtu.be/540SyAKXUAQ?t=294 shows the yellow warning strip
+    // on the station side too. Reflective posts are clear only at 318 s.
+    if approach != Approach::Plaza {
+        return;
+    }
     add_detail(b, p, "Sindorim bollards", |detail, lod| {
         for t in [-1.63, 1.63] {
             let mut q = *p.clone().add_scaled_vector(dir, t);

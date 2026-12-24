@@ -7,6 +7,7 @@ use crate::model::Model;
 use crate::scene::street_finish::LampSite;
 
 mod crosswalk;
+mod market;
 mod roadside;
 mod vending;
 pub(crate) use crosswalk::{at_crossing, at_signal};
@@ -99,6 +100,10 @@ pub(crate) fn at_market(b: &Batch, pose: Matrix4, west: bool) {
             litter(local, v3(0., 0., 0.), 0., seed, lod, Litter::Recycling);
             litter(local, v3(0.14, 0.009, 0.575), -0.9, 7, lod, Litter::TrashBag);
             litter(local, v3(-0.17, 0., 0.86), 1.26, seed, lod, Litter::Bottle);
+        } else {
+            // One post at the eastern row end, not a line across the aisle.
+            market::bollard(&Frame::new(local, v3(0.015, 0., 0.29), 0.), lod);
+            market::cover(&Frame::new(local, v3(0.64, 0.014, 0.81), 0.23), lod);
         }
     });
 }
@@ -184,6 +189,11 @@ pub(super) fn samples(test: &mut impl FnMut(&str, usize, &dyn Fn(&Batch, super::
         f.floor(0., 0., 0., 0.205, 0.672, 0x303034);
         roadside::grate(&f, seed, lod)
     });
+    test("D3-Access", 600, &|b, p, yaw, _, lod| market::cover(&Frame::new(b, p, yaw), lod));
+    test("D3-Gutter", 150, &|b, p, yaw, seed, lod| {
+        roadside::gutter(&Frame::new(b, p, yaw), seed, lod)
+    });
+    test("D5-Market", 600, &|b, p, yaw, _, lod| market::bollard(&Frame::new(b, p, yaw), lod));
     test("D5-Post", 150, &|b, p, yaw, _, lod| {
         let f = Frame::new(b, p, yaw);
         f.block(0., 0.3625, 0., 0.147, 0.725, 0.147, 0x393c3d);
@@ -248,12 +258,49 @@ mod attachments {
             let expected = 6. + (t.z - 4.) * 0.04 + 0.1725 * 1.00079968;
             assert!((t.y - expected).abs() < 1e-6);
         }
+        let station = Road {
+            x: -7901.,
+            z: 6311.,
+            u: -7877.,
+            v: 6291.,
+            ..road.clone()
+        };
+        let opposite = make(&station, 1.);
+        assert!(opposite.draws.iter().any(|d| d.material == key && d.instances.len() == 24));
+        assert!(
+            opposite
+                .draws
+                .iter()
+                .all(|d| d.material == key || d.material == super::super::Mat::RIBS)
+        );
+        assert!(make(&station, -1.).draws.is_empty());
         assert!(make(&road, -1.).draws.is_empty());
         road.u += 1.;
         assert!(make(&road, 1.).draws.is_empty());
         road.u -= 1.;
         road.crossing = 0.;
         assert!(make(&road, 1.).draws.is_empty());
+    }
+
+    #[test]
+    fn market_post_stays_at_one_row_end_outside_the_aisle() {
+        let fixture = batch();
+        for west in [true, false] {
+            let b = Batch::new(&fixture.course, &fixture.kit, "Cup rice street");
+            at_market(&b, Matrix4::new(), west);
+            let m = b.finish();
+            let mut seen = [false; 2];
+            for draw in &m.draws {
+                for instance in &draw.instances {
+                    let p = *v3(0., 0., 0.).apply_matrix4(instance.matrix()).apply_matrix4(m.world(draw.node));
+                    if p.y > 0.6 && (p.x - 0.015).abs() < 0.001 {
+                        assert!((p.z - 0.29).abs() < 0.001);
+                        seen[usize::from(draw.range.unwrap().near > 0.)] = true;
+                    }
+                }
+            }
+            assert_eq!(seen, [!west; 2]);
+        }
     }
 
     #[test]
