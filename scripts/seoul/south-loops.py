@@ -133,7 +133,8 @@ for key, codes in STATIONS.items():
         rows = [smooth(row, 1.2) for row in rows]
         text.append(f'@ {code}')
         used = [k for k in range(len(ts)) if max(r[k] for r in rows) > 0.005]
-        for k in range(used[0] - 1, used[-1] + 2):
+        # 재는 구간 안에서 본선에 닿지 않는 쪽은 끝까지 적는다(한대앞의 상록수 쪽).
+        for k in range(max(used[0] - 1, 0), min(used[-1] + 2, len(ts))):
             text.append(f'{ts[k]} {rows[0][k]:.2f} {rows[1][k]:.2f}')
         toe = [(ts[min(k for k in used if r[k] > 0.05)], ts[max(k for k in used if r[k] > 0.05)]) for r in rows]
         print(key, code, route['stops'][i][1], '승강장 옆', [round(r[start], 1) for r in rows], '분기', toe, '지도에 있음', [o is not None for o in own])
