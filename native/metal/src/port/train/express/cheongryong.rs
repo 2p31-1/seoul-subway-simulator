@@ -44,7 +44,7 @@ const LONG: Stock = Stock {
     crew: 8.16,
     hatches: [[2.18, 1.311, 0.62, 0.376], [1.70, 0.705, 0.62, 0.456]],
     cloth: [rgb(0x74777d), rgb(0x94837d)],
-    shell: rgb(0xdad4c8),
+    shell: rgb(0xd0ccc0),
     carpet: [rgb(0x9b8b70), rgb(0x65303c)],
     // 좌석 46·76·55·68·74·68·76·52
     cars: &[

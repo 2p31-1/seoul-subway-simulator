@@ -55,7 +55,7 @@ const SILVER: f64 = rgb(0xb5b8ba);
 const GREASE: f64 = rgb(0x3a3b3b);
 const FRAMES: f64 = rgb(0x767a79);
 const IVORY: f64 = rgb(0xdcd8cd);
-const PLINTH: f64 = rgb(0x9b9a95);
+const PLINTH: f64 = rgb(0x7b7873);
 
 type Knots = &'static [[f64; 2]];
 #[derive(Clone, Copy, PartialEq)]
@@ -134,7 +134,7 @@ const EUM: Stock = Stock {
     crew: 7.88,
     hatches: [[1.95, 1.313, 0.54, 0.35], [1.545, 0.755, 0.53, 0.42]],
     cloth: [rgb(0x24458f), rgb(0x232c63)],
-    shell: rgb(0xd6d2c8),
+    shell: rgb(0xcdc4b6),
     carpet: [rgb(0x31557f), rgb(0x2e4a78)],
     // 좌석 46·78·55·74·76·52. 3호차는 휠체어 자리만큼 열이 적다.
     cars: &[
@@ -164,6 +164,8 @@ impl Lights {
     fn wire(self, shape: &Arc<CoachGeometry>, cab: bool) -> Arc<CoachGeometry> {
         let off = |f: [u8; 4]| match f[3] {
             1 if cab => !(if f[2] < 10 { self.cab } else { self.desk }),
+            // 바깥빛을 받는 운전실 내장(express-body.glsl의 24번)
+            24 => !self.cab,
             1 | 30 => !self.saloon,
             2 => !self.front,
             3 => !self.tail,
@@ -1385,13 +1387,13 @@ fn chair(stock: &Stock, superior: bool) -> Shapes {
     let cushion: Vec<Vec<V>> = back.iter().map(|k| row(*k, 0., js::PI, 0.)).collect();
     super::parts::skin(&m, lit, cloth, &cushion, |p| [0., p[1] - 0.04, 0.5]);
     // 뒤의 천은 흰 판에 가리지 않는 양옆만 만든다.
-    for (from, to) in [(-1., -0.7), (-0.3, 0.)] {
+    for (from, to) in [(-1., -0.8), (-0.2, 0.)] {
         let rear: Vec<Vec<V>> = back.iter().map(|k| row(*k, from * js::PI, to * js::PI, 0.)).collect();
         super::parts::skin(&m, lit, cloth, &rear, |p| [0., p[1] - 0.04, 0.1]);
     }
     // 천이 둘레를 감싸고, 흰 판은 그 안쪽에 덧대어 있다.
     let inset: Vec<Vec<V>> = back[..8].iter().enumerate().map(|(i, k)| {
-        let rim = if i == 7 { 0.185 } else { 0.155 };
+        let rim = if i == 7 { 0.125 } else { 0.085 };
         row(*k, -js::PI * (1. - rim), -js::PI * rim, if i == 7 { 0.002 } else { 0.010 })
     }).collect();
     super::parts::skin(&m, lit, shell, &inset, |p| [0., p[1] - 0.04, 0.1]);
@@ -1502,14 +1504,15 @@ fn cabin(m: &CoachMesh, glass: &CoachMesh, text: &CoachMesh, stock: &Stock, car:
     // 바닥: 통로는 줄무늬
     let carpet = stock.carpet[superior as usize];
     let flat = |c: f64, x: [f64; 2], z: [f64; 2], y: f64, g: f64| m.quad(indoor(g), c, [x[0], y, z[0]], [x[0], y, z[1]], [x[1], y, z[1]], [x[1], y, z[0]], None, None, None);
-    flat(carpet, [-INNER, INNER], [z0, z1], FLOOR, 0.36);
+    // 일반실은 통로만 색이 있고 의자 밑은 짙은 회색이다.
+    flat(if superior { carpet } else { rgb(0x4d4f52) }, [-INNER, INNER], [z0, z1], FLOOR, 0.36);
     if superior {
         for k in 0..9 {
             let x = -0.28 + 0.07 * k as f64;
             flat(tint(carpet, if k % 2 == 0 { 0.55 } else { 1.5 }), [x - 0.008, x + 0.008], [z0, z1], FLOOR + 0.003, 0.36);
         }
-    } else if stock.dragon {
-        flat(rgb(0x8d7c5e), [-0.30, 0.30], [z0, z1], FLOOR + 0.003, 0.38);
+    } else {
+        flat(carpet, [-0.42, 0.42], [z0, z1], FLOOR + 0.003, 0.38);
     }
     let along = |s: f64, c: f64, f: Finish, a: UV, b: UV, z: [f64; 2]| m.quad(f, c, [s * a[0], a[1], z[0]], [s * a[0], a[1], z[1]], [s * b[0], b[1], z[1]], [s * b[0], b[1], z[0]], None, None, None);
     for s in SIDES {
@@ -1766,7 +1769,7 @@ fn panel_at(k: usize) -> impl Fn(f64, f64, f64) -> V {
 }
 fn cockpit(m: &CoachMesh, text: &CoachMesh, stock: &Stock) {
     let black = rgb(0x26282b);
-    let dim = indoor(0.20);
+    let dim = finish(0.6, 0.02, 0.20, 24.);
     let z = |d: f64| d - CAB_HALF;
     let back = stock.joints[1][3][0] - 0.12;
     // 바닥, 뒷벽과 문, 옆의 밝은 내장, 천장
@@ -2420,6 +2423,7 @@ mod tests {
                     let k = match v.finish[3] {
                         2 => 0,
                         3 => 1,
+                        24 => 2,
                         1 if desk => {
                             if v.finish[2] < 10 { 2 } else { 3 }
                         }
