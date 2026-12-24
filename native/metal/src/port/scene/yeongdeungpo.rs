@@ -13,6 +13,9 @@ use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
 use crate::scene::turnout::{Axis, rail_centre};
+use crate::scene::buffer_stop_model::stop as buffer;
+use crate::scene::guro_links::exposed;
+use crate::scene::yeongdeungpo_tracks::{Siding, road, sidings, station_metre};
 use crate::scene::verge;
 use std::sync::Arc;
 
@@ -25,32 +28,33 @@ const OUTER_EDGE: [(f64, f64, f64, &str); 4] =
 // OSM 624851875–82, 315166253/5 and 1418621446–59. The transverse
 // origin is midway between the local lines. Positive faces the plaza.
 // Resolve the section relative to the selected road for each timetable.
-const ROADS: [f64; 9] = [2.15, -2.15, -15., -19.3, -30.8, -35.3, -47., -52.1, -64.1];
-const NORTH: [f64; 9] = [2.15, -2.15, -8.1, -12.4, -17.2, -21.8, -26.6, -31.3, -36.4];
-const SOUTH: [f64; 9] = [2.15, -2.15, -7.5, -11.8, -19., -24., -35., -40.2, -49.7];
-// The mapped yard takes over 465 and 475 m out. Meet its tracks there. On
-// the Singil side the platform roads have run together by then.
-const NORTH_SEAM: [f64; 9] = [2.15, -2.15, -6.15, -10.35, -14.55, -18.95, -20.35, -22.85, -22.85];
-const SOUTH_SEAM: [f64; 9] = [2.15, -2.15, -6.75, -11.45, -17.25, -23.85, -35.55, -41.15, -49.25];
+// The mapped yard takes over 465 and 475 m out.
+const ROADS: usize = 9;
 /// `Number(st.platform) - 1`.
 fn active_road(st: &Platform) -> f64 {
     st.platform.as_ref().and_then(|p| p.parse::<f64>().ok()).unwrap_or(f64::NAN) - 1.
 }
-pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; 9] {
-    let t = (d - st.d) * c.dir;
-    let active = active_road(st);
-    let approach = smoothstep(139., 415., js::abs(t));
-    let (points, seam) = if t < 0. { (NORTH, NORTH_SEAM) } else { (SOUTH, SOUTH_SEAM) };
-    let position = |i: f64| {
-        // On the Sindorim side the two low islands continue well beyond
-        // the end of all three high platforms.
-        let k = if t > 0. && i >= 5. { smoothstep(139., 460., t) } else { approach };
-        let i = i as usize;
-        let x = ROADS[i] + k * (points[i] - ROADS[i]);
-        x + smoothstep(382., 462., js::abs(t)) * (seam[i] - x)
-    };
-    let origin = position(active);
-    std::array::from_fn(|i| (position(i as f64) - origin) * c.dir)
+fn station_place(c: &Course, st: &Platform, d: f64) -> (usize, f64) {
+    let active = active_road(st) as usize;
+    (active, station_metre(active, (d - st.d) * c.dir))
+}
+pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
+    let (active, s) = station_place(c, st, d);
+    let origin = road(active, s);
+    std::array::from_fn(|i| (road(i, s) - origin) * c.dir)
+}
+/// The edges of the platforms. The one of road 5 goes straight on where the
+/// track turns away to its points, but keeps to a train that stops there.
+fn platform_roads(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
+    let (active, s) = station_place(c, st, d);
+    let origin = road(active, s);
+    let last = if active == 4 { -140. } else { -90. };
+    std::array::from_fn(|i| (road(i, if i == 4 { js::max(s, last) } else { s }) - origin) * c.dir)
+}
+/// The sidings beside a point, on the scale of `yeongdeungpo_layout`.
+pub fn yeongdeungpo_sidings(c: &Course, st: &Platform, d: f64) -> Vec<f64> {
+    let (active, s) = station_place(c, st, d);
+    sidings().iter().filter(|t| t.reaches(s)).map(|t| (t.side(s) - road(active, s)) * c.dir).collect()
 }
 
 pub fn yeongdeungpo_axis(c: &Course, st: &Platform, d: f64, down: bool) -> f64 {
@@ -77,9 +81,30 @@ pub fn yeongdeungpo_mapped(x: f64, z: f64) -> bool {
     let v = z - 5577.896;
     let t = -0.89299 * u + 0.45008 * v;
     let q = -0.45008 * u - 0.89299 * v - 2.15;
-    t > -465. && t < 475. && q < 17. && q > js::min(0., (t + 225.) * 0.32) - 83.
+    // As far as the last siding, which starts beside the platforms.
+    let last = if t > 75. && t < 400. { 94. } else { 83. };
+    t > -465. && t < 475. && q < 17. && q > js::min(0., (t + 225.) * 0.32) - last
 }
 
+/// Where sidings start at a buffer stop, in metres from the platforms.
+const DEAD_ENDS: [f64; 3] = [-218., 93., 181.];
+/// The parts of a stretch where something holds, to a metre.
+fn runs(a: f64, z: f64, holds: impl Fn(f64) -> bool) -> Vec<[f64; 2]> {
+    let n = js::max(1., js::ceil(z - a));
+    let step = (z - a) / n;
+    let mut out: Vec<[f64; 2]> = vec![];
+    for i in js::range(0., n) {
+        let u = a + i * step;
+        if !holds(u + step / 2.) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if js::abs(last[1] - u) < 1e-6 => last[1] = u + step,
+            _ => out.push([u, u + step]),
+        }
+    }
+    out
+}
 pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
     let c = &b.course;
     let active = active_road(st);
@@ -87,7 +112,28 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
     let section = |d: f64| yeongdeungpo_layout(c, st, d);
     let center = |d: f64| section(d)[0];
     let left = |d: f64| center(d) + c.dir * 11.8;
-    let right = |d: f64| section(d)[8] - c.dir * 5.;
+    let place = |d: f64| station_place(c, st, d);
+    // The ballast widens to every siding before it starts.
+    let right = |d: f64| {
+        let (active, s) = place(d);
+        let edge = road(8, s) - 5.;
+        let reach = |t: &Siding| {
+            let near = smoothstep(t.from - 25., t.from, s) * (1. - smoothstep(t.to, t.to + 25., s));
+            edge + near * (t.side(s) - 3. - edge)
+        };
+        (sidings().iter().map(reach).fold(edge, js::min) - road(active, s)) * c.dir
+    };
+    // The gantries end outside the last siding with a wire, and outside all
+    // of them where these spread out.
+    let post = |d: f64| {
+        let (active, s) = place(d);
+        let mut tracks: Vec<f64> = sidings().iter().filter(|t| t.reaches(s)).map(|t| t.side(s)).collect();
+        tracks.push(road(8, s));
+        tracks.sort_by(|a, b| b.total_cmp(a));
+        let wired = sidings().iter().filter(|t| t.wired && t.reaches(s)).map(|t| t.side(s)).fold(road(8, s), js::min);
+        let gap = tracks.windows(2).find(|p| p[0] <= wired + 0.01 && p[0] - p[1] > 3.9);
+        (gap.map_or(tracks[tracks.len() - 1] - 3., |p| (p[0] + p[1]) / 2.) - road(active, s)) * c.dir
+    };
     let shift = |d: f64| (left(d) + right(d)) * 0.5;
     let width = |d: f64| js::abs(left(d) - right(d)) / 76.;
     let shade = |d: f64| 0.43 + 0.57 * smoothstep(85., 147., js::abs(d - st.d + 32. * c.dir));
@@ -147,29 +193,28 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         }
     }
     let g = rail_centre(1.435);
-    for i in js::range(0., ROADS.len() as f64) {
-        if i == active || paired && i == ((js::to_int32(active) ^ 1) as f64) {
-            continue;
-        }
-        let axis = |d: f64| section(d)[i as usize];
+    let track = |axis: &dyn Fn(f64) -> f64, beside: &dyn Fn(f64) -> Vec<f64>, wired: bool, u: f64, v: f64| {
         b.sweep_with(
             stone,
-            a,
-            z,
+            u,
+            v,
             &[P(-1.91, -0.48), P(-1.32, -0.262), P(1.32, -0.262), P(1.91, -0.48)],
             0xb6ada1,
             1.7,
             2.,
-            Sweep { shift: Some(&axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
+            Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
         );
-        for d in js::upto(js::ceil(a / 0.65) * 0.65, z, 0.65) {
-            b.box_(Mat::SLEEPER, d, axis(d), -0.212, 2.47, 0.124, 0.248, if shade(d) < 0.7 { 0x69655f } else { 0x958e85 });
+        for d in js::upto(js::ceil(u / 0.65) * 0.65, v, 0.65) {
+            let color = if shade(d) < 0.7 { 0x69655f } else { 0x958e85 };
+            for [p, q] in exposed([-1.235, 1.235], &beside(d)) {
+                b.box_(Mat::SLEEPER, d, axis(d) + (p + q) / 2., -0.212, q - p, 0.124, 0.248, color);
+            }
         }
         for q in [-g, g] {
             b.sweep_with(
                 Mat::GRIME,
-                a,
-                z,
+                u,
+                v,
                 &[
                     P(q - 0.065, -0.15),
                     P(q - 0.013, -0.112),
@@ -181,30 +226,62 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                 0x734d39,
                 1.,
                 2.,
-                Sweep { shift: Some(&axis), ..Default::default() },
+                Sweep { shift: Some(axis), ..Default::default() },
             );
             b.sweep_with(
                 Mat::CHROME,
-                a,
-                z,
+                u,
+                v,
                 &[P(q - 0.0335, -0.028), P(q - 0.032, 0.), P(q + 0.032, 0.), P(q + 0.0335, -0.028)],
                 0xc9c9bd,
                 1.,
                 2.,
-                Sweep { shift: Some(&axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
+                Sweep { shift: Some(axis), lum: Some(&|d, _, _| shade(d)), ..Default::default() },
             );
         }
-        for h in [5.2, 5.96] {
+        for h in if wired { &[5.2, 5.96][..] } else { &[] } {
             b.sweep_with(
                 Mat::STEEL,
-                a,
-                z,
-                &[P(-0.014, h - 0.014), P(-0.014, h + 0.014), P(0.014, h + 0.014), P(0.014, h - 0.014)],
+                u,
+                v,
+                &[P(-0.014, *h - 0.014), P(-0.014, *h + 0.014), P(0.014, *h + 0.014), P(0.014, *h - 0.014)],
                 0x47433d,
                 1.,
                 3.,
-                Sweep { shift: Some(&axis), ..Default::default() },
+                Sweep { shift: Some(axis), ..Default::default() },
             );
+        }
+    };
+    let own = |i: usize| i as f64 == active || paired && i as f64 == (js::to_int32(active) ^ 1) as f64;
+    for i in (0..ROADS).filter(|i| !own(*i)) {
+        let axis = |d: f64| section(d)[i];
+        // Roads that are drawn already, and may share their rails with this.
+        let beside = |d: f64| {
+            let xs = section(d);
+            (0..ROADS).filter(|j| own(*j) || *j < i).map(|j| xs[j] - xs[i]).filter(|x| js::abs(*x) < 2.5).collect::<Vec<_>>()
+        };
+        for [u, v] in runs(a, z, |d| beside(d).iter().all(|x| js::abs(*x) > 0.05)) {
+            track(&axis, &beside, true, u, v);
+        }
+    }
+    for (n, t) in sidings().iter().enumerate() {
+        let axis = |d: f64| {
+            let (active, s) = place(d);
+            (t.side(s) - road(active, s)) * c.dir
+        };
+        let beside = |d: f64| {
+            let (x, (active, s)) = (axis(d), place(d));
+            let earlier = sidings()[..n].iter().filter(|t| t.reaches(s)).map(|t| (t.side(s) - road(active, s)) * c.dir);
+            let near = |q: f64| Some(q - x).filter(|x| js::abs(*x) < 2.5);
+            section(d).into_iter().chain(earlier).filter_map(near).collect::<Vec<_>>()
+        };
+        for [u, v] in runs(a, z, |d| t.reaches(place(d).1)) {
+            track(&axis, &beside, t.wired, u, v);
+            // The other ends run into a road or on into the map.
+            let first = if c.dir > 0. { u } else { v };
+            if DEAD_ENDS.iter().any(|x| js::abs(x - t.from) < 2.) && place(first).1 - t.from < 1. {
+                buffer(b, first, axis(first), -c.dir);
+            }
         }
     }
     supports(a, z, |d, _| {
@@ -212,15 +289,15 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         let axes = section(d);
         let covered = t >= -141. && t < 75.;
         if !covered {
-            let lo = js::min(left(d), right(d));
-            let hi = js::max(left(d), right(d));
+            let lo = js::min(left(d), post(d));
+            let hi = js::max(left(d), post(d));
             let span = hi - lo;
             for q in [lo, hi] {
                 b.box_(Mat::CEMENT, d, q, 3.25, 0.4, 7.8, 0.42, 0x999790);
                 b.box_(Mat::CEMENT, d, q, 0.37, 0.86, 1.89, 0.91, 0x848178);
             }
             for y in [6.63, 7.26] {
-                b.box_(Mat::STEEL, d, shift(d), y, span, 0.095, 0.097, 0x706e65);
+                b.box_(Mat::STEEL, d, (lo + hi) / 2., y, span, 0.095, 0.097, 0x706e65);
             }
             let count = js::ceil(span / 1.45);
             for j in js::range(0., count) {
@@ -235,7 +312,13 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
                 );
             }
         }
-        for (i, &x) in axes.iter().enumerate() {
+        let (me, s) = place(d);
+        let wires = sidings().iter().filter(|t| t.wired && t.reaches(s));
+        let wires: Vec<f64> = wires.map(|t| (t.side(s) - road(me, s)) * c.dir).collect();
+        for (i, &x) in axes.iter().chain(&wires).enumerate() {
+            if axes.iter().take(i.min(ROADS)).any(|q| js::abs(q - x) < 0.05) && !own(i) {
+                continue;
+            }
             let i = i as f64;
             if i == active || paired && i == ((js::to_int32(active) ^ 1) as f64) {
                 suspension(b, d, x, if i % 2. != 0. { 1. } else { -1. }, 6.63, None);
@@ -370,7 +453,7 @@ pub fn yeongdeungpo_station(
     let at = |t: f64| st.d + dir * t;
     let local = platform_details(if c.line.code == "K1G" { "K1" } else { &c.line.code }, &st.stop.code, 1.);
     let active = active_road(st);
-    let section = |d: f64| yeongdeungpo_layout(c, st, d);
+    let section = |d: f64| platform_roads(c, st, d);
     let center = section(st.d);
     let edge = st.edge;
     for first in [0., 1., 3., 5., 7.] {
@@ -467,6 +550,21 @@ pub fn yeongdeungpo_station(
                 2.,
                 Sweep { shift: Some(&|d| face(d) - side * 0.085), ..Default::default() },
             );
+            if !high {
+                // Red and yellow by turns up to the tactile paving, photographed
+                // in March 2024.
+                let across = |d: f64, q: f64| b.coord(d, face(d) - side * q, h + 0.011);
+                let piece = 0.72;
+                for (n, u) in js::upto(lo, hi, piece).enumerate() {
+                    let v = js::min(hi, u + piece);
+                    let mut corners = [across(u, 0.15), across(v, 0.15), across(v, 0.41), across(u, 0.41)];
+                    if side < 0. {
+                        corners.reverse();
+                    }
+                    let [p, q, r, s] = corners;
+                    b.quad(Mat::PAINT, p, q, r, s, if n % 2 == 0 { 0xb23a45 } else { 0xe6b93c }, 1.);
+                }
+            }
             if !high || i == active {
                 continue;
             }
@@ -600,9 +698,11 @@ pub fn yeongdeungpo_station(
                 b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0xa8503c } else { 0x9d4a4b });
             } else {
                 let plinth = local.base_height.unwrap_or(0.16);
-                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(MINT));
+                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.25, top - h, local.post_color.filter(|_| first == 1.).unwrap_or(if high { MINT } else { 0x68bd9b }));
                 b.pole(Mat::BASE, d, q, h + plinth / 2., 0.262, plinth, local.base.unwrap_or(0x26252a));
-                b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
+                if high {
+                    b.pole(Mat::PAINT, d, q, h + 1.72, 0.256, 0.34, local.band.unwrap_or(0xb14f34));
+                }
                 for s in [-1., 1.] {
                     b.rod(Mat::PAINT, b.coord(d, q, top - 0.7), b.coord(d, q + s * 1.5, CHORD), 0.05, MINT, 0.1);
                 }
@@ -686,7 +786,7 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
     let dir = b.course.dir;
     let offset = station_offset(&b.course, st);
     let at = |t: f64| st.d + dir * (t - offset);
-    let x = |q: f64| tracks[0] + dir * (q - ROADS[0]);
+    let x = |q: f64| tracks[0] + dir * (q - road(0, 0.));
     let box_ = |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_(key, at(t), x(q), y, w, h, l, color);
     box_(Mat::CEMENT, -35., -16.5, 7.5, 70., 1.18, 210., 0x595750);
     // The road deck cuts diagonally across the corner of the plan. Step

@@ -204,6 +204,7 @@
 
 - Zhu, Xiaoxiang 외 5인, [GlobalBuildingMap](https://doi.org/10.14459/2024MP1764505.002), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 3m 건물 분류도에서 주변보다 넓은 내부 지점을 찾고 도로·상가·위성·토지피복과 대조해 저층 건물 위치·크기·방향을 추정했습니다. 이어진 지붕의 실제 동수·높이는 확인되지 않았습니다.
 - OSM 건물 외곽선과 상가 정보, 건물 분류도를 바탕으로 빈 곳을 보완했습니다. [행정안전부 도로명주소 건물 도형을 제공하는 한국에스리](https://www.arcgis.com/home/item.html?id=b2c7a37bac8d4e40a85435b3f3d96d05)에서 일부 표본의 교차 여부만 조회했고 원본 도형은 포함하지 않았습니다.
+- 선로 둘레에서 빠진 건물은 [Overture Maps Foundation](https://overturemaps.org/)의 건물 자료(2026-12-16.0, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/))로 채웠습니다. 이 자료의 한국 건물은 © OpenStreetMap contributors와 Shi, Qian 외, [East Asian buildings](https://doi.org/10.5281/zenodo.8174931)([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))에서 왔습니다. 위성 영상에서 읽은 외곽선은 네모로 다듬고, 한 덩어리로 붙은 것은 골목 너비를 두고 나눴습니다. 외곽선이 없는 자리는 GlobalBuildingMap의 건물 자리 안에 이웃 건물과 길의 방향을 따라 추정한 건물을 놓았습니다. 건물의 쓰임과 층수, 담, 나무, 빈 터의 쓰임은 대부분 추정입니다. 가공한 파일은 `data/town`에 있으며 ODbL 1.0이 적용됩니다.
 - 수목은 OSM 숲 경계와 Sentinel-2 여름 영상, [ESA WorldCover 2021](https://esa-worldcover.org/en/data-access)의 수목 지점을 겹쳐 확인했습니다. [인천연구원 자료](https://www.ii.re.kr/storage/report/BB0000007719.pdf#page=54)를 참고했습니다. 실제 개별 수종과 위치는 추정입니다.
 - 산지 원경은 [Mapzen 지형 타일](https://registry.opendata.aws/terrain-tiles/)과 WorldCover를 128m 간격으로 요약했습니다. 한강의 섬과 둔치, 중랑천, 영종대교 인근 해안은 OSM 물 경계로 보정했습니다.
 
