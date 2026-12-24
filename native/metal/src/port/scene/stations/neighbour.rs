@@ -379,26 +379,50 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    let level = roads.iter().filter(|r| !splits(c) || js::abs(r.rise(c, d)) < LEVEL);
-    level.map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < 1.98)
+    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < BRUSH)
 }
+/// Half a train and half a mast with the room between them.
+const BRUSH: f64 = 1.98;
 /// Roads farther up or down than this hang from supports of their own.
 const LEVEL: f64 = 1.5;
-/// Measured on Line 1 only. On the other lines a mast between two levels came to stand in their own road.
-fn splits(c: &Course) -> bool {
-    c.line.shared && c.line.code.starts_with("K1")
-}
-/// The place of a mast at `x` beside the own road at `rail`: halfway to a neighbouring road that
-/// climbs or falls away so near that the mast would stand in its way.
-pub fn mast_beside(c: &Course, d: f64, rail: f64, x: f64) -> f64 {
-    if !splits(c) {
-        return x;
+/// The place of the outer mast of a portal over `rails` that would stand at `x`, on the side
+/// `side`, without reaching over a road that climbs or falls away: behind the last road on the
+/// level, or halfway to the one that leaves it. None where the mast would stand in the way of
+/// any road there, and on the other lines, where it is not measured.
+pub fn mast_beside(c: &Course, d: f64, rails: &[f64], x: f64, side: f64) -> Option<f64> {
+    if !c.line.code.starts_with("K1") {
+        return None;
     }
-    let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    // A train in a bore below or on a high deck passes clear of the mast.
-    let away = roads.iter().filter(|r| js::abs(r.rise(c, d)) >= LEVEL && (-6. ..8.).contains(&r.rise(c, d))).map(|r| r.axis(c, d));
-    let near = away.filter(|r| js::abs(r - x) < 1.98 && js::abs(r - rail) > 3.7 && (r - rail) * (x - rail) > 0.);
-    near.map(|r| (r + rail) / 2.).reduce(|p, q| if js::abs(p - rail) < js::abs(q - rail) { p } else { q }).unwrap_or(x)
+    let mut level = rails.to_vec();
+    level.extend([0., gap_at(c, d)]);
+    level.extend(joins_beside(c, d));
+    let mut away = vec![];
+    for r in neighbour_roads(c, d - 0.1, d + 0.1) {
+        let up = r.rise(c, d);
+        if js::abs(up) < LEVEL {
+            level.push(r.axis(c, d));
+        } else if (-6. ..8.).contains(&up) {
+            // A train in a bore below or on a high deck passes clear of the mast.
+            away.push(r.axis(c, d));
+        }
+    }
+    for [axis, up] in open_roads(c, d).into_iter().flatten() {
+        if js::abs(up) < LEVEL { level.push(axis) } else { away.push(axis) }
+    }
+    let brushes = |roads: &[f64], x: f64| roads.iter().copied().find(|r| js::abs(r - x) < BRUSH);
+    let mut x = x;
+    for _ in 0..8 {
+        let Some(road) = brushes(&level, x) else { break };
+        x = road + side * 2.41;
+    }
+    if let Some(road) = brushes(&away, x) {
+        // The road next to it on the way back to the portal.
+        let inner = level.iter().chain(&away).map(|r| (road - r) * side).filter(|t| *t > 0.02).reduce(js::min)?;
+        x = road - side * inner / 2.;
+    }
+    // Between two roads that part the mast may stand a little closer to both.
+    let clear = level.iter().chain(&away).all(|r| js::abs(r - x) >= BRUSH - 0.13);
+    (clear && rails.iter().all(|r| (x - r) * side > 0.)).then_some(x)
 }
 /// The same for the express pair and the mains that Line 1 lays beside its own pair.
 pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {

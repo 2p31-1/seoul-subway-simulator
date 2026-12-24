@@ -3073,10 +3073,12 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
         open_roads(c, d).map(|r| [[0., 0.], [gap_at(c, d), c.beside(d)], r[0], r[1], r[2], r[3]])
     };
     let (Some(here), Some(_), Some(_)) = (all(mid), all(a), all(z)) else { return };
-    if rail_decks(c).iter().any(|s| mid >= s.a && mid < s.z) {
+    // Beside the ramp of the down road south of Guro the ground lies with the others, below it.
+    let ramp = crate::seoul::map::climbs(c, mid);
+    if !ramp && rail_decks(c).iter().any(|s| mid >= s.a && mid < s.z) {
         return;
     }
-    let mut order: Vec<usize> = (0..here.len()).filter(|&i| js::abs(here[i][1]) < 1e-6).collect();
+    let mut order: Vec<usize> = (0..here.len()).filter(|&i| ramp || js::abs(here[i][1]) < 1e-6).collect();
     js::sort_by(&mut order, |&i, &j| here[i][0] - here[j][0]);
     // The islands between the local and the express roads have stairs of their own.
     let st = c.nearest(mid);
@@ -3087,14 +3089,25 @@ fn between_roads(b: &Batch, a: f64, z: f64) {
             continue;
         }
         let at = |k: usize, d: f64| all(d).map_or(here[k][0], |r| r[k][0]);
-        let half = |d: f64| js::abs(at(j, d) - at(i, d)) / 2.;
-        if half(mid) < LEAST {
+        let up = |k: usize, d: f64| all(d).map_or(here[k][1], |r| r[k][1]);
+        // The wall of the ramp, from the axis of the road on it.
+        const WALL: f64 = 3.;
+        let apart = js::abs(here[i][1] - here[j][1]) > 0.1;
+        let half = |d: f64| {
+            let between = js::abs(at(j, d) - at(i, d));
+            if apart { between - WALL } else { between / 2. }
+        };
+        if half(mid) < if apart { 1.5 } else { LEAST } {
             continue;
         }
         for (k, side) in [(i, 1.), (j, -1.)] {
+            let other = if k == i { j } else { i };
+            if apart && here[k][1] > here[other][1] {
+                continue;
+            }
             let axis = |d: f64| at(k, d);
             let wide = |d: f64| js::min(HALF, half(d));
-            let height = |d: f64, x: f64, y: f64| if js::abs(x) > 0.99 { y - EDGE * smoothstep(HALF, HALF + 1.5, half(d)) } else { y };
+            let height = |d: f64, x: f64, y: f64| up(k, d) + if js::abs(x) > 0.99 { y - EDGE * smoothstep(HALF, HALF + 1.5, half(d)) } else { y };
             let profile = if side < 0. { [P(-1., -0.46), P(-0.85, -0.46), P(0., -0.46)] } else { [P(0., -0.46), P(0.85, -0.46), P(1., -0.46)] };
             let along = Sweep { shift: Some(&axis), stretch: Some(&wide), height: Some(&height), ..Sweep::default() };
             b.sweep_with(ballast(&b.kit), a, z, &profile, 0xb9b2a4, 1.48, 2., along);
