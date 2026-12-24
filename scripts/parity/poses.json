@@ -886,6 +886,22 @@
 {"id": "map-k7-gwangmyeong-wall-d", "route": "K7", "dir": 1, "station": "광명사거리", "offset": 250, "view": "free", "world": [-10891.9, -2.2, 9614.5, -10954.8, -3.1, 9590.8], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 하행 열차"},
 {"id": "map-k7-gwangmyeong-wall-u", "route": "K7", "dir": -1, "station": "광명사거리", "offset": 250, "view": "free", "world": [-10891.9, -2.2, 9614.5, -10954.8, -3.1, 9590.8], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"},
 {"id": "map-k3-suseo-wall-d", "route": "K3", "dir": 1, "station": "수서", "offset": 250, "view": "free", "world": [10921.4, 4.5, 8737.7, 10984.9, 3.7, 8715.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 하행 열차"},
-{"id": "map-k3-suseo-wall-u", "route": "K3", "dir": -1, "station": "수서", "offset": 250, "view": "free", "world": [10921.4, 4.5, 8737.7, 10984.9, 3.7, 8715.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"}
+{"id": "map-k3-suseo-wall-u", "route": "K3", "dir": -1, "station": "수서", "offset": 250, "view": "free", "world": [10921.4, 4.5, 8737.7, 10984.9, 3.7, 8715.6], "fov": 65, "tags": ["map"], "note": "섬 맞은편 벽 쪽 승강장, 상행 열차"},
+{"id": "map-k1-hoeryong-d", "route": "K1", "dir": 1, "station": "회룡", "offset": -420, "view": "free", "world": [6124.5, 79, -17941.6, 6136.5, 45, -17807.1], "fov": 50, "tags": ["map"], "note": "회룡 북쪽의 벌어지는 두 선로, 하행"},
+{"id": "map-k1-hoeryong-u", "route": "K1", "dir": -1, "station": "회룡", "offset": 420, "view": "free", "world": [6124.5, 79, -17941.6, 6136.5, 45, -17807.1], "fov": 50, "tags": ["map"], "note": "회룡 북쪽의 벌어지는 두 선로, 상행"},
+{"id": "map-k1-donginc-d", "route": "K1", "dir": 1, "station": "동인천", "offset": 330, "view": "free", "world": [-30833.5, 47, 9713.4, -30739.8, 13, 9810.6], "fov": 50, "tags": ["map"], "note": "동인천 남쪽 네 선로, 하행"},
+{"id": "map-k1-donginc-u", "route": "K1", "dir": -1, "station": "동인천", "offset": -330, "view": "free", "world": [-30833.5, 47, 9713.4, -30739.8, 13, 9810.6], "fov": 50, "tags": ["map"], "note": "동인천 남쪽 네 선로, 상행"},
+{"id": "map-k1s-cheonan-d", "route": "K1S", "dir": 1, "station": "천안", "offset": -330, "view": "free", "world": [14973.4, 71, 83419.0, 14949.4, 37, 83551.8], "fov": 50, "tags": ["map"], "note": "천안 북쪽 목, 하행"},
+{"id": "map-k1s-cheonan-u", "route": "K1S", "dir": -1, "station": "천안", "offset": 330, "view": "free", "world": [14973.4, 71, 83419.0, 14949.4, 37, 83551.8], "fov": 50, "tags": ["map"], "note": "천안 북쪽 목, 상행"},
+{"id": "map-k1s-asan-d", "route": "K1S", "dir": 1, "station": "아산", "offset": -330, "view": "free", "world": [11503.6, 71, 85821.8, 11372.7, 37, 85855.0], "fov": 50, "tags": ["map"], "note": "아산의 두 섬, 하행"},
+{"id": "map-k1s-asan-u", "route": "K1S", "dir": -1, "station": "아산", "offset": 330, "view": "free", "world": [11503.6, 71, 85821.8, 11372.7, 37, 85855.0], "fov": 50, "tags": ["map"], "note": "아산의 두 섬, 상행"},
+{"id": "map-k1s-baebang-d", "route": "K1S", "dir": 1, "station": "배방", "offset": -430, "view": "free", "world": [6990.1, 60, 87305.9, 6873.9, 26, 87374.6], "fov": 50, "tags": ["map"], "note": "배방의 가운데 본선과 대피선, 하행"},
+{"id": "map-k1s-baebang-u", "route": "K1S", "dir": -1, "station": "배방", "offset": 430, "view": "free", "world": [6990.1, 60, 87305.9, 6873.9, 26, 87374.6], "fov": 50, "tags": ["map"], "note": "배방의 가운데 본선과 대피선, 상행"},
+{"id": "map-k1s-seodongtan-d", "route": "K1S", "dir": 1, "station": "병점", "offset": 330, "view": "free", "world": [5049.4, 59, 40294.3, 4998.3, 25, 40169.3], "fov": 50, "tags": ["map"], "note": "병점에서 갈라지는 서동탄 지선, 하행"},
+{"id": "map-k1s-seodongtan-u", "route": "K1S", "dir": -1, "station": "병점", "offset": -330, "view": "free", "world": [5049.4, 59, 40294.3, 4998.3, 25, 40169.3], "fov": 50, "tags": ["map"], "note": "병점에서 갈라지는 서동탄 지선, 상행"},
+{"id": "map-k1-guro-fast", "route": "K1", "dir": 1, "station": "구로", "offset": 330, "view": "front", "service": "09:57", "time": "12:00", "tags": ["map"], "note": "급행에서 본 구로 남쪽의 갈림"},
+{"id": "map-k1-guro-slow", "route": "K1", "dir": 1, "station": "구로", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 구로 남쪽의 갈림"},
+{"id": "map-k1s-guro-slow", "route": "K1S", "dir": 1, "station": "구로", "offset": 700, "view": "front", "time": "12:00", "tags": ["map"], "note": "경부선 완행에서 본 구로 남쪽의 갈림"},
+{"id": "map-k1d-byeongjeom-up", "route": "K1D", "dir": -1, "station": "병점", "offset": -480, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄에서 병점으로 들어오는 열차에서 본 갈림"}
 ]
 }
