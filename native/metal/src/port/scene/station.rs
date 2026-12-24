@@ -2,7 +2,7 @@
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
 use super::lane_station::{calls, facing, guests, on_map, same_head};
-use super::other_lines::partners;
+use super::other_lines::{apart, partners};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::yeongdeungpo::yeongdeungpo_faces;
@@ -13,7 +13,7 @@ use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
 use super::gyeongin_station::{express_fence, gyeongin_aprons, gyeongin_bed};
-use super::han::yongsan_aprons;
+use super::han::{jungang_apart, yongsan_aprons};
 use super::incheon_terminal::incheon_terminal;
 use super::konkuk::{konkuk, konkuk_access};
 use super::korean_signs::is_korail;
@@ -156,6 +156,17 @@ fn preset(name: &str, line: u32) -> Option<Palette> {
         "동작" => [0xc7c9cd, line, 0x425863, 0xb8bdc4],
         _ => return None,
     })
+}
+
+/// The number that picks the advertisements of a station. The loops of Lines 2
+/// and 6 start their list of stops at another station in each direction.
+fn seat(c: &Course, st: &Platform) -> f64 {
+    let on = crate::seoul::map::on(&c.line.code);
+    match &*c.line.code {
+        "K2" if on => st.stop.code.parse().unwrap_or(st.i as f64),
+        "K6" if on => c.line.stops.iter().position(|s| s.code == st.stop.code).unwrap_or(st.i) as f64,
+        _ => st.i as f64,
+    }
 }
 
 /// The measurements and the batches while a station is being built.
@@ -529,7 +540,9 @@ impl Station {
             b.finish()
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail(), core.moving_only());
+        // The two escalators of Namwirye leave no way up between them.
+        let twin_belts = c.line.code == "K8" && st.stop.code == "821";
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail() || twin_belts, core.moving_only());
         if let Some(stand) = &shared {
             turn_exits(&stand.home, rider, stop_at, &exits);
         } else {
@@ -741,7 +754,8 @@ impl Core {
             custom_aprons = Some(yongsan_jungang_aprons(c, st, here));
         }
         let shared = shared_aprons(c, st, here);
-        let between = shared.is_some();
+        let hub = riverside && apart("Kc", "K1", name);
+        let between = shared.is_some() || hub;
         custom_aprons = custom_aprons.or(shared);
         // The island between two lines is drawn once, by the line of the player.
         let mut yielded = false;
@@ -766,6 +780,10 @@ impl Core {
                         })
                         .to_vec(),
                 );
+                // The Gyeongui–Jungang Line draws the island it shares with the express.
+                if let Some(aprons) = custom_aprons.as_mut().filter(|_| part && jungang_apart(c)) {
+                    aprons.remove(0);
+                }
             }
         }
         custom_aprons = custom_aprons.or_else(|| daebang_aprons(c, st)).or_else(|| split_aprons(c, st)).or_else(|| four_aprons(c, st));
@@ -895,7 +913,7 @@ impl Core {
             fitted: Fitted::new(c, st),
             nine: code.starts_with("K9") && !gayang && !stacked && !outdoor,
             metal: ["H", "M", "Z", "E", "N", "I"].contains(&code),
-            seed: st.i as f64 * 23. + code.as_bytes()[0] as f64 * 31.,
+            seed: seat(c, st) * 23. + code.as_bytes()[0] as f64 * 31.,
             korea: code.starts_with('K'),
             passing: RefCell::default(),
             rider: None,

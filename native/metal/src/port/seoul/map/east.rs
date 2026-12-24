@@ -5,16 +5,78 @@
 //! 하행에서 잰 같은 값으로 자리를 찾는다.
 use super::Shared;
 use super::loops::Loops;
+use super::roads::Road;
 use super::spread::Spread;
 use crate::course::{Course, Platform, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, island_width, siding_at};
+use crate::scene::turnout::platform_reach;
+use crate::seoul::network::Legs;
 
 /// 켠 계통. 한 줄에 하나.
-pub const MOVED: &[&str] = &[];
+pub const MOVED: &[&str] = &[
+    "Kc", //
+    "KcS",
+    "KcD",
+    "KcN",
+    "Kf",
+    "KfG",
+    "Ki",
+];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
-pub const ROADS: &[super::roads::Road] = &[];
+///
+/// 서울역 계통은 이 세 역에서 경의중앙선과 나란하다(OSM). 두 선을 따로 다듬으면 사이가 0.6 m까지
+/// 달라져, 함께 쓰는 섬식 승강장과 역사가 두 노선에서 어긋난다. 승강장 앞뒤 125 m까지 경의중앙선
+/// 하행에서 OSM의 평균 거리(한국항공대 16.1 m, 수색 27.35 m, 디지털미디어시티 16 m)만큼 떨어뜨리고,
+/// 235 m까지 제 선형으로 돌아온다.
+#[rustfmt::skip]
+pub const ROADS: &[Road] = &[
+    Road {
+        key: "KcS",
+        at: "한국항공대",
+        down: &[
+            [-9834.51, -4255.97], [-9820.79, -4241.42], [-9807.00, -4226.93], [-9793.18, -4212.46], [-9779.38, -4197.97],
+            [-9765.60, -4183.45], [-9751.84, -4168.90], [-9738.11, -4154.31], [-9724.40, -4139.70], [-9710.73, -4125.05],
+            [-9697.09, -4110.38], [-9683.48, -4095.68], [-9669.90, -4080.95], [-9656.35, -4066.19], [-9642.83, -4051.41],
+            [-9629.34, -4036.60], [-9615.89, -4021.75], [-9602.47, -4006.88], [-9589.08, -3991.99], [-9575.68, -3977.11],
+            [-9562.24, -3962.30], [-9548.74, -3947.56], [-9535.19, -3932.87], [-9521.69, -3918.16],
+        ],
+        up: &[],
+    },
+    Road {
+        key: "KcS",
+        at: "수색",
+        down: &[
+            [-7443.14, -1791.71], [-7427.66, -1779.04], [-7412.20, -1766.34], [-7396.79, -1753.58], [-7381.41, -1740.77],
+            [-7366.08, -1727.92], [-7350.77, -1715.02], [-7335.49, -1702.10], [-7320.21, -1689.17], [-7304.94, -1676.24],
+            [-7289.67, -1663.30], [-7274.41, -1650.36], [-7259.16, -1637.42], [-7243.91, -1624.47], [-7228.66, -1611.53],
+            [-7213.42, -1598.59], [-7198.17, -1585.65], [-7182.93, -1572.72], [-7167.68, -1559.79], [-7152.45, -1546.84],
+            [-7137.38, -1533.69], [-7122.60, -1520.21], [-7108.13, -1506.36], [-7093.80, -1492.33], [-7079.30, -1478.52],
+        ],
+        up: &[],
+    },
+    Road {
+        key: "KcS",
+        at: "디지털미디어시티",
+        down: &[
+            [-7035.36, -1437.55], [-7020.82, -1423.76], [-7006.25, -1410.03], [-6991.45, -1396.55], [-6976.41, -1383.35],
+            [-6961.20, -1370.36], [-6945.94, -1357.44], [-6930.67, -1344.52], [-6915.41, -1331.60], [-6900.14, -1318.69],
+            [-6884.87, -1305.78], [-6869.60, -1292.89], [-6854.32, -1280.01], [-6839.02, -1267.16], [-6823.71, -1254.33],
+            [-6808.38, -1241.53], [-6793.02, -1228.76], [-6777.64, -1215.99], [-6762.24, -1203.22], [-6746.93, -1190.30],
+            [-6731.78, -1177.13], [-6716.80, -1163.72], [-6701.93, -1150.15], [-6687.06, -1136.58],
+        ],
+        up: &[],
+    },
+    // 원종의 각역 열차는 바깥 선로에 서고 본선은 두 섬의 안쪽을 지난다(OSM 1058238445).
+    // 점열은 본선을 따라 그어져 있어, 섬이 본선 자리에 겹쳤다.
+    Road {
+        key: "Ki",
+        at: "원종",
+        down: &[[-15300.78, 4221.42], [-15301.42, 4260.90], [-15288.88, 4439.02], [-15291.71, 4880.86], [-15299.46, 4981.90], [-15299.25, 5021.59]],
+        up: &[],
+    },
+];
 /// 용문에서 지평으로 가는 열차는 하행 본선을 달리다 지평 앞 건넘선에서 4번 선로로 들어간다(OSM).
 const DOWN_MAIN: [[f64; 2]; 21] = [
     [55389.1, 8803.2], [55525.1, 8726.5], [55572.6, 8708.4], [55616.3, 8696.0], [55653.0, 8689.3],
@@ -27,6 +89,24 @@ pub fn to_jipyeong(leg: &mut Vec<[f64; 2]>) {
     let at = |p: [f64; 2]| leg.iter().position(|q| *q == p).expect("no such point before Jipyeong");
     let (from, to) = (at([54881.0, 9086.7]), at([57196.9, 9627.2]));
     leg.splice(from + 1..to, DOWN_MAIN);
+}
+/// 경춘선이 청량리 1·2번 섬을 떠나는 선로. OSM 903353258의 점이다. 예전 점열은 정차 위치에서
+/// 30~120 m 앞에서 이 선로보다 0.6~1.0 m 바깥에 있어, 섬이 수인분당선 쪽으로 밀렸다.
+/// 첫 역이라 `ROADS`에는 적을 수 없다.
+const LEAVING: [[f64; 2]; 4] =
+    [[6188.06, -1636.97], [6253.65, -1747.35], [6271.03, -1772.88], [6275.67, -1779.76]];
+pub fn from_cheongnyangni(forward: &mut Legs, back: &mut Legs) {
+    let laid = |leg: &[[f64; 2]]| {
+        let far = |p: [f64; 2]| (p[0] - LEAVING[0][0]).hypot(p[1] - LEAVING[0][1]);
+        let end = far(LEAVING[3]) + 15.;
+        LEAVING.into_iter().chain(leg.iter().copied().skip_while(|p| far(*p) < end)).collect::<Vec<_>>()
+    };
+    let first = forward.first_mut().expect("no leg after Cheongnyangni");
+    *first = laid(first);
+    let last = back.last_mut().expect("no leg into Cheongnyangni");
+    last.reverse();
+    *last = laid(last);
+    last.reverse();
 }
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
@@ -67,6 +147,8 @@ fn inner(c: &Course, d: f64, columns: [usize; 2]) -> [f64; 2] {
 struct Platforms(Vec<[Option<f64>; 5]>);
 /// 승강장 끝에서 역 사이의 값으로 옮겨 가는 길이. 추정.
 const THROAT: f64 = 100.;
+/// 승강장의 곧은 간격에서 표의 기울기로 옮겨 가는 길이. 추정.
+const MERGE: f64 = 30.;
 fn held(c: &Course, s: &Platform, k: usize) -> Option<f64> {
     let mean = |s: &Platform, k: usize| {
         let at = |i: i32| spread(c).at(s.d + i as f64 / 4. * s.half, k).map(|(x, _)| x);
@@ -74,19 +156,31 @@ fn held(c: &Course, s: &Platform, k: usize) -> Option<f64> {
     };
     c.memo.peek(|| Platforms(c.stations.iter().map(|s| std::array::from_fn(|k| mean(s, k))).collect())).0[s.index][k]
 }
+/// 역 가운데에서 승강장 끝까지. 중랑의 승강장은 열차보다 20 m 길다.
+fn hall(c: &Course, d: f64, s: &Platform) -> f64 {
+    js::max(s.half, platform_reach(c, s, d - s.d))
+}
 /// 승강장 끝에서 역 사이로 나온 거리. 정차 위치의 여유를 뺀다.
-fn past(d: f64, s: &Platform) -> f64 {
-    js::abs(d - s.d) - s.half - 12.
+fn past(c: &Course, d: f64, s: &Platform) -> f64 {
+    js::abs(d - s.d) - hall(c, d, s) - 12.
 }
 fn column(c: &Course, d: f64, k: usize) -> Option<f64> {
     let along = spread(c).at(d, k).map(|(x, _)| x);
     let s = c.nearest(d);
-    let out = past(d, s);
+    let out = past(c, d, s);
     if out >= THROAT {
         return along;
     }
     match (held(c, s, k), along) {
-        (Some(held), Some(along)) => Some(mix(held, along, smoothstep(0., THROAT, out))),
+        (Some(held), Some(along)) => {
+            let plain = mix(held, along, smoothstep(0., THROAT, out));
+            // 승강장 끝에서 표와 조금만 다르면 그 차이만 줄여 가며 표의 모양을 따른다.
+            let end = spread(c).at(s.d + js::sign(d - s.d) * (hall(c, d, s) + 12.), k).map(|(x, _)| held - x);
+            Some(end.map_or(plain, |left| {
+                let shaped = mix(held, along + left * (1. - smoothstep(0., THROAT, out)), smoothstep(0., MERGE, out));
+                mix(shaped, plain, smoothstep(0.8, 2., js::abs(left)))
+            }))
+        }
         // 표가 끝난 뒤에도 승강장의 간격에서 식으로 옮겨 간다.
         (Some(held), None) if k == BACK => Some(held),
         _ => along,
@@ -123,7 +217,7 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     } else {
         own
     };
-    let out = past(d, s);
+    let out = past(c, d, s);
     let mut w = trust(c, d);
     if out < THROAT {
         // 승강장 끝선은 역에 하나라서, 굴이나 표의 끝이 바로 앞이어도 간격은 승강장을 따라
@@ -155,7 +249,9 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
         return full * share;
     }
     // 안쪽에 있는 두 선로도 서로 4 m는 떨어진다.
-    let within = |x: f64| column(c, d, BACK).filter(|_| x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
+    // 굴 안의 간격은 표가 아니라 식의 값이라 재지 않는다.
+    let mapped = trust(c, c.nearest(d).d) > 0.;
+    let within = |x: f64| column(c, d, BACK).filter(|_| mapped && x > 0.).map_or(x, |gap| js::min(x, js::max(0., (gap - NARROWEST) / 2.)));
     if c.line.code != "Kc" {
         return within(own);
     }

@@ -14,7 +14,7 @@ use super::gwangmyeong::gwangmyeong_station;
 use super::gyeonggang::{gyeonggang_station, hall_height, samdong_arm, vault_length};
 use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_station};
 use super::gyeongwon_yard::gyeongwon_extra;
-use super::han::{han_layout, han_siding};
+use super::han::{han_layout, han_siding, jungang_apart};
 use super::hanyang_platform::hanyang_platform;
 use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
@@ -48,7 +48,7 @@ use super::stations::idle_edge::{idle_fill, middle_pair};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
 use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
-use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall};
+use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall, hall_span};
 use super::stations::cheonmasan::{cheonmasan_brace, cheonmasan_ceiling, cheonmasan_wall, window_bays};
 use super::stations::line34_props::{platform_lift, post_stripes, wall_locker, wall_locker_color};
 use super::stations::refuge_walls::refuge_wall;
@@ -75,10 +75,10 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, hall_aprons, neighbour_roads, neighbours};
 use super::stations::pungsan::{pungsan, stone_walls};
 use super::ballast::ballast;
-use super::other_lines::{yields_ground, yields_hall};
+use super::other_lines::{partners, yields_ground, yields_hall};
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
@@ -1350,7 +1350,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let gap_outer = gap_at(&b.course, st.d);
     let outside = js::min(0., siding_at(&b.course, st.d));
     // Up to the island that the line beside this one draws.
-    let clear = if b.part { st.edge } else { 2.36 };
+    let clear = if b.part || !partners(c, &st.stop.name).is_empty() { st.edge } else { 2.36 };
     let lo = js::min_of(aprons.iter().map(|p| p.left).chain([outside - clear]));
     let hi = js::max_of(aprons.iter().map(|p| p.right).chain([gap_outer - outside + clear]));
     let dome = suin_roof(c, st, lo, hi);
@@ -1383,7 +1383,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     let lobby = cheongnyangni(&c.line.code, &st.stop.code);
     if lobby {
-        cheongnyangni_hall(b, st, lo, hi);
+        if let Some([lo, hi]) = hall_span(c, st, lo, hi) {
+            cheongnyangni_hall(b, st, lo, hi);
+        }
         let centres: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
         cheongnyangni_floor(b, st, &centres, f);
     }
@@ -2508,13 +2510,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let crossed = has_crossing(&c.line.code, &st.stop.code);
         // One building over both lines.
         let walled = yields_hall(&c.line.code, &st.stop.name, b.part);
+        let under = hall_aprons(c, st, aprons);
+        let over = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
         canopies(b, st, aprons, a, z, f, access, above || crossed && st.stop.code == "K119", labels.upright);
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f);
         } else if above && !walled {
             // Somebody on foot can go up into most of the buildings over the tracks.
-            let (lo, hi) = bridge_span(c, st, lo, hi);
-            let upper = plan_deck_hall(c, st, aprons, lo, hi);
+            let (lo, hi) = bridge_span(c, st, over[0], over[1]);
+            let upper = plan_deck_hall(c, st, &under, lo, hi);
             if let Some(upper) = &upper {
                 deck_shell(b, st, lo, hi, upper, fascia);
             }
@@ -2525,7 +2529,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         }
         neighbours(b, st, f);
         if !walled {
-            hall_wings(b, st, lo, hi);
+            hall_wings(b, st, over[0], over[1]);
         }
         if pungsan(c, st) {
             stone_walls(b, st, lo, hi);
@@ -2581,6 +2585,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         suin_halls(b, st, labels, a, z, f, lo, hi, aprons);
     } else if noryangjin {
         noryangjin_station(b, st, aprons, f, labels);
+    } else if hub && yields_hall(&c.line.code, &st.stop.name, b.part) {
+        // Line 1 builds the hall over both lines and the islands beyond.
     } else if hub {
         yongsan(b, st, labels, gap / 2., f);
     } else if below {
@@ -3435,7 +3441,9 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     let secondary = if express {
         vec![-52., 16., 32., 48.]
     } else if split {
-        vec![-44., 16., 32., 48., 64.]
+        // The Gyeongui–Jungang Line brings its own platform 1.
+        let first = (!jungang_apart(c)).then_some(-44.);
+        first.into_iter().chain([16., 32., 48., 64.]).collect()
     } else if jungang {
         vec![-16., 0., 16., 32., 48.]
     } else {

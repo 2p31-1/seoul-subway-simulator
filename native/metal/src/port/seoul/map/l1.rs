@@ -17,7 +17,9 @@ use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::yeongdeungpo::yeongdeungpo_layout;
 use crate::scene::yongsan_north_yard::yongsan_north_pairs;
 use crate::seoul::lanes::mapped_spread;
-use crate::seoul::trunk::beside_view;
+use crate::seoul::network::{Legs, XY};
+use crate::seoul::rail_map::{GYEONGBU_ENDS, beside_line_one, road_points};
+use crate::seoul::trunk::{TAPER, beside_view};
 use crate::seoul::daebang_profile::{NORTH, SOUTH, UNDERPASS_LEVEL};
 use std::sync::LazyLock;
 
@@ -33,6 +35,8 @@ pub const ROADS: &[super::roads::Road] = &[
         down: &[
             [7027.24, 87294.17], [6847.51, 87386.87], [6688.14, 87465.89], [6659.27, 87480.63], [6529.79, 87546.51], [6422.83, 87601.27],
             [6383.54, 87621.], [6308.03, 87657.86],
+            // OSM의 선분 위의 점. 꺾인 자리를 곡선이 안쪽으로 지나지 않게 한다.
+            [6280., 87671.9], [6237., 87693.44], [6230.3, 87696.8], [6224., 87701.18],
         ],
         up: &[
             [7025.85, 87290.47], [6845.49, 87382.58], [6696.11, 87457.31], [6421.21, 87596.97], [6384.01, 87616.35], [6306.58, 87654.34],
@@ -77,12 +81,12 @@ const NORTH_CROSS: [Pair; 2] = [[-582., -532.], [-352., -302.]];
 /// 옆에서 따로 달리는 계통: 병점 남쪽에서 갈라지는 서동탄 가지.
 /// 광명셔틀은 영등포의 건넘선과 구로~가산디지털단지, 금천구청 남쪽에서 제 선로를 달린다.
 pub const BESIDE: &[(&str, &[&str])] =
-    &[("K1", &["Kc", "Kf", "KfG", "K7", "K1G"]), ("K7", &["K1"]), ("K1S", &["K1D", "K1G"]), ("K1D", &["K1S", "K1G"]), ("K1G", &["K1S"])];
+    &[("K1", &["Kc", "Kf", "KfG", "K7", "K1G"]), ("K7", &["K1"]), 
+    // 줄기를 따르는 곳에서도 상행은 제 선형에서 옆 노선을 찾을 때가 있다.
+    ("K1S", &["K1D", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1D", &["K1S", "Kc", "Kf", "KfG", "K7", "K4", "K1G"]), ("K1G", &["K1S"])];
 /// 영등포 5번을 떠난 한 선로가 급행 하행에 닿고, 거기서 상행으로 갈라지는 자리. 영등포에서 하행으로 잰
 /// 거리이고 OSM의 선로에서 읽었다.
 const SHUTTLE_CROSS: [Pair; 2] = [[505., 690.], [690., 850.]];
-/// 신도림에서 구로 구내 모형의 끝(YARD)까지.
-pub const TO_GURO: f64 = 1000. + YARD;
 /// 광명셔틀. 영등포 5번에서 급행 선로로 나와 구로에서 9번과 5번 승강장 앞으로 갈라진다.
 pub fn shuttle(c: &Course, d: f64) -> Pair {
     if let Some(g) = guro_layout(c, d).filter(|_| past_guro(c, d) > -700.) {
@@ -99,12 +103,55 @@ pub fn shuttle(c: &Course, d: f64) -> Pair {
     let down = mix(single, roads[0], smoothstep(a, b, t));
     [down, mix(down, roads[1], smoothstep(e, f, t))]
 }
+/// 구로 남쪽에서 신창 방면 하행까지 잰 광명셔틀의 하행(OSM 773670503, 1063621406, 311747037, 311725641)과
+/// 상행(311747031, 311725637, 311725702). 하행은 1.6 km에서, 상행은 1.2 km에서 완행 선로에 들어간다.
+/// 앞의 40 m는 구내 모형의 자리에서 잇는다.
+const SHUTTLE_DOWN: [Pair; 58] = [
+    [142., -46.], [182., -47.], [202., -47.9], [222., -49.2], [242., -50.9], [262., -52.9], [282., -55.3], [302., -58.1],
+    [322., -60.94], [342., -63.5], [362., -65.73], [382., -67.4], [402., -68.4], [422., -68.6], [442., -68.2], [462., -67.],
+    [482., -65.1], [502., -62.8], [522., -60.2], [542., -57.4], [562., -54.7], [582., -51.6], [602., -47.8], [622., -43.4],
+    [642., -38.8], [662., -34.27], [682., -29.8], [702., -25.6], [722., -21.97], [742., -18.9], [762., -16.75], [782., -15.7],
+    [802., -15.55], [822., -15.99], [842., -16.75], [862., -17.25], [882., -17.42], [902., -17.45], [922., -17.1], [942., -16.4],
+    [962., -15.45], [982., -14.1], [1002., -12.5], [1022., -10.85], [1042., -9.3], [1062., -8.1], [1082., -7.28], [1102., -6.76],
+    [1122., -6.5], [1142., -6.42], [1162., -6.42], [1482., -6.42], [1502., -6.3], [1516., -5.95], [1532., -5.], [1592., -0.85],
+    [1604., -0.2], [1616., 0.],
+];
+const SHUTTLE_UP: [Pair; 54] = [
+    [142., -15.6], [182., -15.53], [202., -15.48], [222., -15.56], [242., -15.77], [262., -16.09], [282., -16.54], [302., -17.09],
+    [322., -17.67], [342., -18.1], [362., -18.5], [382., -18.98], [402., -19.35], [422., -19.45], [442., -19.19], [462., -18.63],
+    [482., -17.88], [502., -17.26], [522., -16.95], [542., -16.82], [562., -16.45], [582., -15.81], [602., -14.9], [622., -13.8],
+    [642., -12.88], [662., -12.19], [682., -11.37], [702., -10.3], [722., -8.83], [742., -7.01], [762., -5.02], [782., -2.95],
+    [802., -0.83], [822., 1.29], [842., 3.35], [862., 5.2], [882., 6.81], [902., 8.25], [922., 9.75], [942., 11.32], [962., 12.78],
+    [982., 14.1], [1002., 15.24], [1022., 16.2], [1042., 17.1], [1062., 17.85], [1082., 18.42], [1102., 18.92], [1122., 19.28],
+    [1142., 19.5], [1157., 19.9], [1182., 21.58], [1202., 22.86], [1217., 23.2],
+];
+/// 신창 방면의 기준 선형에서 본 광명셔틀의 두 선로.
+pub fn shuttle_south(c: &Course, d: f64) -> Pair {
+    let past = past_guro(c, d);
+    if past <= YARD {
+        return guro_layout(c, d).map_or([0., gap_at(c, d)], |g| [g.positions[8], g.positions[4]]);
+    }
+    let up = gap_at(c, d);
+    let ends = |table: &[Pair]| (past < table[table.len() - 1][0]).then(|| along_table(table, past));
+    let joining = smoothstep(1182., 1217., past);
+    [ends(&SHUTTLE_DOWN).unwrap_or(0.), ends(&SHUTTLE_UP).map_or(up, |x| mix(x, up, joining))]
+}
+/// 그 높이. 하행은 옆 고가와 함께 경인선을 넘고, 상행은 그 고가 밑으로 내려간다. 추정.
+pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
+    const DOWN: [[f64; 3]; 3] = [[YARD, 21.9, 0.], [510., 20.5, 0.], [808., 26.3, 0.]];
+    const UP: [[f64; 3]; 6] = [[YARD, 21.9, 0.], [345., 26.3, 0.], [473., 26.3, 0.], [773., 19.2, 0.], [818., 19.2, 0.], [1123., 20.5, 0.]];
+    let past = past_guro(c, d);
+    let own = c.frame(d).y;
+    (past < SHUTTLE_DOWN[SHUTTLE_DOWN.len() - 1][0]).then(|| {
+        [mix(elevation(&DOWN, past), own, smoothstep(1000., 1400., past)), mix(elevation(&UP, past), own + c.beside(d), smoothstep(1123., 1217., past))]
+    })
+}
 /// 회기의 1호선 레일. 경의중앙선 승강장과 나란히 같은 높이에 있고 대합실은 선로 위에 있다
 /// (사진 25763, 3707). 값은 경의중앙선의 것이다.
 pub const HOEGI: f64 = 28.6;
-/// 광운대에서 신이문까지 1호선과 나란한 망우선의 레일 높이. 광운대 정차점에서 잰 거리와
+/// 광운대에서 신이문까지 1호선과 나란한 망우선의 레일 높이. 경춘선의 광운대 정차점(1호선의 것보다 73 m 남쪽)에서 잰 거리와
 /// 1호선 표(line1_profile.rs)의 값이고, 2700 m에서 제 높이로 돌아간다.
-pub const MANGU: &[(f64, f64)] = &[(950., 24.5), (1172., 24.5), (1526., 24.7), (1939., 21.9), (2350., 22.4)];
+pub const MANGU: &[(f64, f64)] = &[(877., 24.5), (1099., 24.5), (1453., 24.7), (1866., 21.9), (2350., 22.6)];
 
 /// 이 파일의 역 표는 모두 정차점(승강장 가운데)에서 잰다. 자료의 역 점은 승강장 끝이라 28~164 m 다르다.
 /// 의정부와 광운대는 본선 두 선로가 역 앞에서 벌어진다. 역에서 잰 거리와 상행까지의 간격이다.
@@ -137,9 +184,9 @@ const UIJEONGBU: [Pair; 18] = [
 /// 단선 구간으로 드나드는 역의 상행. 정차점에서 잰 OSM의 값이고, 0에서 두 선로가 하나가 된다.
 /// 단선이 시작하는 자리는 `loop_end`에 있다. 창동은 실제로 5.7에서 7.8 m로 벌어지는 사이를 승강장
 /// 옆에서 가운데 값 하나로 두었다.
-const YEONCHEON_UP: [Pair; 6] = [[60., 12.38], [105., 12.], [140., 8.4], [180., 4.6], [220., 0.9], [240., 0.]];
+const YEONCHEON_UP: [Pair; 6] = [[60., 12.38], [105., 12.38], [140., 8.4], [180., 4.6], [220., 0.9], [240., 0.]];
 const JEONGOK_UP: [Pair; 9] = [
-    [60., 12.38], [105., 12.], [120., 10.8], [139., 9.7], [159., 7.6], [179., 4.9], [199., 2.8], [219., 1.4], [255., 0.],
+    [60., 12.38], [105., 12.38], [120., 10.9], [139., 9.7], [159., 7.6], [179., 4.9], [199., 2.8], [219., 1.4], [255., 0.],
 ];
 const CHEONGSAN_UP: [Pair; 11] = [
     [-455., 0.], [-436., 1.], [-416., 2.6], [-396., 4.4], [-376., 6.], [-346., 7.4], [-296., 7.1], [-236., 7.], [-176., 6.2], [-130., 4.3],
@@ -254,7 +301,7 @@ fn seodongtan_gap(c: &Course, d: f64, own: f64) -> Option<f64> {
 pub type Pair = [f64; 2];
 
 /// 구로의 구내 배치(guro_yard.rs)가 끝나는 곳. 역 중심에서 남쪽으로 잰 거리.
-const YARD: f64 = 145.;
+pub const YARD: f64 = 145.;
 /// 그 배치가 시작하는 곳(신도림 북쪽).
 const YARD_NORTH: f64 = -1740.;
 /// 대방과 신길에서 급행 두 선로의 간격(daebang_platforms.rs).
@@ -295,7 +342,7 @@ pub fn limited(c: &Course, d: f64) -> Pair {
         return rapid(c, d);
     }
     let to = [0., gap_at(c, d)];
-    let mains = main_line(c, d);
+    let mains = ridden_mains(c, d).unwrap_or_else(|| main_line(c, d));
     let [out, back] = NORTH_CROSS.map(|[from, to]| smoothstep(from, to, past));
     std::array::from_fn(|i| {
         let north = if i == 1 { out * (1. - back) } else { 0. };
@@ -392,12 +439,34 @@ fn at_yeongdeungpo(st: &Platform, d: f64) -> bool {
 /// 곳과 줄기 자신은 None이다.
 pub fn seen<const N: usize>(c: &Course, d: f64, on_trunk: &dyn Fn(&Course, f64) -> Option<[f64; N]>) -> Option<[f64; N]> {
     if let Some(lane) = &c.track.lane {
-        let (map, d) = (&lane.course, lane.reference(d));
-        let gap = gap_at(map, d);
-        return Some(on_trunk(map, d)?.map(|x| gap - x));
+        let (map, at) = (&lane.course, lane.reference(d));
+        let gap = gap_at(map, at);
+        let near = on_trunk(map, at)?.map(|x| gap - x);
+        return Some(std::array::from_fn(|i| across(c, d, near[i], (map, at), &|at| Some(on_trunk(map, at)?[i]))));
     }
     let (trunk, at, own) = beside_view(c, d)?;
     Some(on_trunk(trunk, at)?.map(|x| x - own))
+}
+/// 상행의 수직선이 기준 선형의 옆 선로와 만나는 자리. 간격이 바뀌는 곳에서는 상행과 기준 선형의 방향이
+/// 달라, 멀리 있고 비스듬한 선로일수록 간격의 차 `near`에서 벗어난다. 2 cm까지는 `near`를 쓴다.
+fn across(c: &Course, d: f64, near: f64, (map, from): (&Course, f64), road: &dyn Fn(f64) -> Option<f64>) -> f64 {
+    let (p, r) = (c.frame(d), map.frame(from));
+    if js::abs(near * (p.dx * r.dz - p.dz * r.dx)) < 0.02 {
+        return near;
+    }
+    let (mut at, mut out) = (from, near);
+    for _ in 0..8 {
+        let Some(x) = road(at) else { return out };
+        let q = map.place(at, x * map.layout_sign(at), 0.);
+        out = ((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) * c.layout_sign(d);
+        // `p`의 수직선까지 남은 거리. 기준 선형은 상행과 반대쪽으로 달릴 수 있다.
+        let left = ((q.x - p.x) * p.dx + (q.z - p.z) * p.dz) * (p.dx * r.dx + p.dz * r.dz).signum();
+        at -= left;
+        if js::abs(left) < 1e-3 {
+            break;
+        }
+    }
+    out
 }
 /// 줄기가 그리지 않는, 열차가 다니지 않는 길. 용산에서 떠나고 용산에 닿는 급행의 노선은 북쪽으로도
 /// 이어져 있지만, 그 선로는 470 m 앞에서 끝나고 완행으로 건너는 분기기는 OSM에 없다.
@@ -429,7 +498,11 @@ fn north_mains(c: &Course, d: f64) -> Option<Pair> {
 /// 구로의 갈림을 지나 하행 완행이 고가에서 내려오는 동안 그 옆 아래를 달리는 경부 본선.
 /// 가산디지털단지부터는 네 선로가 같은 높이라 대피선으로 그린다.
 fn south_mains(c: &Course, d: f64) -> Option<Pair> {
-    if c.line.code != "K1S" || !reference(c) || past_guro(c, d) < FORK || d >= gasan(c)? - GASAN {
+    ridden_mains(c, d).filter(|_| past_guro(c, d) >= FORK)
+}
+/// 그 본선과, 서울 급행이 구로의 갈림에서 이 줄기로 옮겨 오는 앞의 `TAPER`까지.
+fn ridden_mains(c: &Course, d: f64) -> Option<Pair> {
+    if c.line.code != "K1S" || !reference(c) || past_guro(c, d) < FORK - TAPER || d >= gasan(c)? - GASAN {
         return None;
     }
     four(c, d).map(|[down, up, _]| [down, up])
@@ -449,6 +522,10 @@ fn passing_mains(c: &Course, d: f64) -> Option<Pair> {
     let (pitch, f) = (gap_at(c, st.d) / 3., open(c, d));
     Some([mix(pitch, down, f), mix(2. * pitch, up, f)])
 }
+/// 1호선 기준 선형에서 금정을 지나는 경부 본선의 하행과 상행. 명학과 군포 사이에만 있다.
+pub fn gyeongbu_mains(c: &Course, d: f64) -> Option<Pair> {
+    passing(c)[0].filter(|[from, to]| d > *from && d < *to).and_then(|_| passing_mains(c, d))
+}
 /// 그 구간들: 명학~군포, 세류~세마.
 fn passing(c: &Course) -> [Option<Pair>; 2] {
     if c.line.code != "K1S" || !reference(c) {
@@ -463,7 +540,7 @@ fn gasan(c: &Course) -> Option<f64> {
 }
 /// 그 구간의 본선 높이. guro_junction.rs가 그리는 선로와 같다.
 fn south_main_levels(c: &Course, d: f64) -> Option<Pair> {
-    south_mains(c, d).and_then(|_| run_level(9., past_guro(c, d))).map(|y| [y; 2])
+    ridden_mains(c, d).and_then(|_| run_level(9., past_guro(c, d))).map(|y| [y; 2])
 }
 /// 옆 선로의 끝을 역에서 하행의 뒤와 앞으로 잰 거리. 가산디지털단지, 명학, 군포, 세류, 세마는 분기기 없이
 /// 위의 본선에 이어지고, 광운대와 병점은 셋째 선로가 갈라지는 OSM의 분기기다.
@@ -777,8 +854,34 @@ fn two_roads(c: &Course, d: f64, own: f64) -> f64 {
     };
     if yards == 1. { own } else { mix(mapped_spread(c, d, own), own, yards) }
 }
+/// 금천구청의 남쪽 1.5 km. 광명셔틀이 갈라지는 곳이라 네 선로를 지도(rail-map.json)의 점으로 놓는다.
+pub fn to_seoksu(names: &[&str], forward: &mut Legs) {
+    let Some(i) = names.iter().position(|n| *n == "금천구청").filter(|&i| i < forward.len()) else { return };
+    let st = forward[i][0];
+    let far = |p: &[f64; 3]| (p[0] - st[0]).hypot(p[1] - st[1]);
+    let points = road_points("gyeongbu-local-down").iter().filter(|p| p[1] > st[1] && far(p) > 75.);
+    let road: Vec<XY> = points.map(|p| [p[0], p[1]]).collect();
+    super::roads::along(&mut forward[i], &road);
+}
+/// 그 구간에서 하행 완행부터 나머지 세 선로까지의 거리와, 그 값을 얼마나 쓰는지.
+fn past_geumcheon(c: &Course, d: f64) -> Option<([f64; 3], f64, f64)> {
+    let st = c.stations.iter().find(|s| s.stop.code == "P144").filter(|_| c.line.code == "K1S")?;
+    let [a, z] = GYEONGBU_ENDS;
+    let x = beside_line_one(c, d - st.d, d)?;
+    Some((x, st.d + a, 1. - smoothstep(z - 120., z - 20., d - st.d)))
+}
+/// 승강장을 떠난 60 m에서 역의 간격을 지도의 간격으로 옮긴다.
+fn on_the_map(c: &Course, d: f64, k: usize, own: f64) -> f64 {
+    let Some((x, gate, w)) = past_geumcheon(c, d) else { return own };
+    let there = mix(own, x[k], smoothstep(0., 60., d - gate));
+    if w == 1. { there } else { mix(own, there, w) }
+}
 /// 반대 선로까지의 거리. `own`은 역의 폭과 표준 간격으로 정한 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    let spread = gap_of_table(c, d, own);
+    if reference(c) { on_the_map(c, d, 2, spread) } else { spread }
+}
+fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
         return own;
     }
@@ -787,18 +890,20 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     }
     // 네 선로가 모인 뒤에는 역의 간격이 아니다.
     let own = at_guil(c, d, 3).or_else(|| hall(c, d).filter(|_| joined(c, d)).map(|h| h[2])).unwrap_or(own);
+    // 구로의 구내 배치가 끝난 뒤에는 역의 간격으로 돌아가지 않고 그 끝에서 갈림의 간격으로 잇는다.
+    let own = guro_layout(c, js::min(d, yard_end(c))).filter(|_| c.line.code == "K1" && c.nearest(d).stop.code == "141" && d > yard_end(c)).map_or(own, |g| g.gap);
     // `own`은 표준 간격에 셋째 선로의 거리를 더한 값이다.
     let own = third(c.nearest(d)).map_or(own, |[siding, up]| {
         let x = siding_at(c, d);
         own + (up - siding - (own - x)) * x / siding
     });
     let st = c.nearest(d);
+    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
-        return mix(two_roads(c, d, own), along_table(table, t), inside);
+        return mix(out, along_table(table, t), inside);
     }
-    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
     let past = past_guro(c, d);
     if c.line.code != "K1S" || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
         return out;
@@ -816,6 +921,10 @@ const GURO_UP: [Pair; 39] = [
 ];
 /// 네 선로 구간의 안쪽 하행까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    let spread = siding_of_table(c, d, own);
+    if reference(c) { on_the_map(c, d, 0, spread) } else { spread }
+}
+fn siding_of_table(c: &Course, d: f64, own: f64) -> f64 {
     if own == 0. || !reference(c) {
         return own;
     }
@@ -841,6 +950,10 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 
 /// 네 선로 구간의 안쪽 상행까지의 거리.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
+    let spread = far_of_table(c, d, own);
+    if reference(c) { on_the_map(c, d, 1, spread) } else { spread }
+}
+fn far_of_table(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || third(c.nearest(d)).is_some() || !joined(c, d) {
         return own;
     }
@@ -888,6 +1001,10 @@ mod tests {
             for &[x, z, d] in open {
                 count += 1;
                 let d = along(&c, [x, z], d);
+                // 줄기를 타는 곳의 점열은 줄기의 것이라 줄기에서 잰다. 구로에서는 줄기의 옆 선로를 달린다.
+                if beside_view(&c, d).is_some() {
+                    continue;
+                }
                 let p = c.frame(d);
                 let away = js::hypot(&[x - p.x, z - p.z]);
                 if away >= 0.5 {

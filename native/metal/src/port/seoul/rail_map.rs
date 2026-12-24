@@ -8,6 +8,7 @@ use super::network::{Legs, XY};
 use crate::course::Course;
 use crate::js;
 use crate::lines::{Dir, mix};
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -89,7 +90,7 @@ struct Beside {
     y: Vec<f64>,
 }
 fn beside(c: &Course, name: &str, a: f64, z: f64) -> Beside {
-    let mut road = MAP.roads[name].clone();
+    let mut road = on_line_one(c, name).unwrap_or_else(|| MAP.roads[name].clone());
     if c.dir != 1. {
         road.reverse();
     }
@@ -120,6 +121,43 @@ fn beside(c: &Course, name: &str, a: f64, z: f64) -> Beside {
     Beside { first, x, y }
 }
 
+/// The four roads of Line 1 and the Gyeongbu main, from the west.
+const GYEONGBU: [&str; 4] = ["gyeongbu-local-down", "gyeongbu-main-down", "gyeongbu-main-up", "gyeongbu-local-up"];
+/// How far past Geumcheon-gu Office the four roads are those of the map.
+pub const GYEONGBU_ENDS: [f64; 2] = [GATE, 1500.];
+/// Where the shuttle parts from Line 1 there.
+pub const GATE: f64 = 118.;
+/// A road of the map as the trains of Line 1 on the shared map run over it. The
+/// shuttle draws it there, so that both see the same rails.
+fn on_line_one(c: &Course, name: &str) -> Option<Vec<[f64; 3]>> {
+    let k = GYEONGBU.iter().position(|n| *n == name).filter(|_| c.line.code == "K1G")?;
+    let home = c.track.lane.as_ref().map_or(c, |lane| &lane.course);
+    let o = home.track.others.as_ref()?.courses().iter().find(|o| o.line.code == "K1S" && super::map::on("K1S"))?;
+    let st = o.stations.iter().find(|s| s.stop.code == "P144")?.d;
+    let point = |t: f64| {
+        let d = st + t;
+        let x = [0., siding_at(o, d), far_siding_at(o, d), gap_at(o, d)][k];
+        let p = o.place(d, x * o.layout_sign(d), if k == 3 { o.beside(d) } else { 0. });
+        [p.x, p.z, p.y]
+    };
+    Some(js::through(60., GYEONGBU_ENDS[1], 2.).into_iter().map(point).collect())
+}
+/// Whether the shuttle reads them from there.
+pub fn shares_line_one(c: &Course) -> bool {
+    struct Shares(bool);
+    c.memo.peek(|| Shares(on_line_one(c, GYEONGBU[0]).is_some())).0
+}
+/// The other three roads beside the down road of Line 1.
+pub fn beside_line_one(c: &Course, t: f64, d: f64) -> Option<[f64; 3]> {
+    struct Lines([Beside; 3]);
+    let [a, z] = GYEONGBU_ENDS;
+    if t < a || t > z {
+        return None;
+    }
+    let rows = c.memo.peek(|| Lines([1, 2, 3].map(|k| beside(c, GYEONGBU[k], d - t + a - 10., d - t + z + 10.))));
+    let x = [0, 1, 2].map(|k| at(&rows.0[k], &rows.0[k].x, d));
+    x.iter().all(|x| x.is_finite()).then_some(x)
+}
 /// Where the scenery beside the shuttle follows the map.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Section {
@@ -148,9 +186,10 @@ pub fn rail_section(c: &Course) -> Option<&Section> {
         let rails = c.track.rails.as_ref()?;
         let st = c.stations.iter().find(|s| s.stop.code == "P144").expect("no Geumcheon-gu Office");
         // Both roads begin a few metres past the platforms.
-        let end = st.d + c.dir * (st.half + 20.);
+        let end = st.d + c.dir * if shares_line_one(c) { GATE } else { st.half + 20. };
         let far = if c.dir == 1. { rails.to } else { rails.from };
-        let mut names = ["gyeongbu-local-down", "gyeongbu-main-down", "gyeongbu-main-up", "gyeongbu-local-up", back];
+        let [out, main, inner, far_side] = GYEONGBU;
+        let mut names = [out, main, inner, far_side, back];
         if c.dir != 1. {
             names[..4].reverse();
         }
@@ -162,7 +201,9 @@ fn read(c: &Course, road: usize, d: f64, row: impl Fn(&Beside) -> &[f64]) -> f64
     struct Lines([Beside; 5]);
     let Some(s) = rail_section(c) else { return f64::NAN };
     let b = &c.memo.peek(|| Lines(s.names.map(|name| beside(c, name, s.a, s.z)))).0[road];
-    let row = row(b);
+    at(b, row(b), d)
+}
+fn at(b: &Beside, row: &[f64], d: f64) -> f64 {
     let t = d / STEP - b.first;
     let i = js::max(0., js::min((row.len() - 2) as f64, js::floor(t)));
     mix(row[i as usize], row[i as usize + 1], t - i)

@@ -1,5 +1,4 @@
 //! src/scene/gwangun-verge.ts
-use super::ballast::ballast;
 use super::geometry::*;
 use super::sangbong_villas::sangbong_villas;
 use super::seoul_facades::tree;
@@ -7,20 +6,29 @@ use super::verge::{FOLIAGE, VergeLand, acoustic_panel, verge_land};
 use super::way::gap_at;
 use crate::course::Course;
 use crate::js;
+use crate::lines::clamp;
 use crate::material::Mat;
 
 // East side of the Gwangun University–Sangbong link, from the window view
 // DRWXtPhUCZU 00:30–03:30. Metres run from Gwangun University and are read
 // from the running time, so ends and offsets are estimates.
-const SHRUBS: [[f64; 2]; 4] = [[86., 515.], [665., 708.], [1150., 1290.], [1545., 2107.]];
+const SHRUBS: [[f64; 2]; 4] = [[86., 515.], [665., 708.], [1296., 1400.], [1545., 2107.]];
 const PINES: [[f64; 2]; 3] = [[390., 515.], [1545., 2107.], [2445., 2635.]];
 /// Just short of the stream bridge, whose yellow rail follows it in the view.
 const HUT: f64 = 985.;
 /// Louvres on the green sheds (04:09 in the video).
 const VENTS: [f64; 4] = [2321., 2323.4, 2328.6, 2331.];
-/// Teal frame over the road beside the line, with a screen along its back
-/// (02:24-02:45). It replaces the low wall of the cutting.
-const COVER: [f64; 2] = [1150., 1470.];
+/// Teal roof over the Gyeongwon road beside the line, with a screen along its
+/// back (02:18-02:51). It replaces the low wall of the cutting. The ends are
+/// those of the covered part of OSM 1005092815.
+const COVER: [f64; 2] = [1168., 1546.];
+/// OSM 1005092815, the road below the roof, and the siding 1411448927 before it.
+/// The background draws their rails.
+const COVERED: [[f64; 2]; 8] = [
+    [7802.7, -5281.9], [7844., -5164.8], [7871.1, -5089.9], [7881.7, -5058.7], [7890.6, -5026.5], [7899.8, -4982.], [7910.7, -4927.5],
+    [7913.1, -4916.5],
+];
+const SIDING: [[f64; 2]; 3] = [[7815.9, -5276.1], [7819.4, -5257.3], [7850., -5166.4]];
 
 /// Distance and offset of a spot `u` along the link, `offset` off the east track.
 pub(super) type Place<'a> = &'a dyn Fn(f64, f64) -> (f64, f64);
@@ -38,6 +46,26 @@ pub fn gwangun_cover(c: &Course, d: f64, side: f64) -> bool {
     u > COVER[0] && u < COVER[1] || js::abs(u - HUT) < 24.
 }
 
+/// Offset of a mapped road from the player's, measured across the line at `d`,
+/// and whether the road has an end before that spot.
+fn across(c: &Course, d: f64, road: &[[f64; 2]]) -> (f64, bool) {
+    let p = c.frame(d);
+    let at = |q: [f64; 2]| {
+        let (x, z) = (q[0] - p.x, q[1] - p.z);
+        (x * p.dx + z * p.dz, (z * p.dx - x * p.dz) * c.layout_sign(d))
+    };
+    let mut best = (f64::INFINITY, 0.);
+    for w in road.windows(2) {
+        let ((u, x), (v, y)) = (at(w[0]), at(w[1]));
+        let t = (u / (u - v)).clamp(0., 1.);
+        let miss = js::abs(u + (v - u) * t);
+        if miss < best.0 {
+            best = (miss, x + (y - x) * t);
+        }
+    }
+    (best.1, best.0 > 0.5)
+}
+
 fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
     let c = &*b.course;
     let (lo, hi) = (js::max(near, COVER[0]), js::min(far, COVER[1]));
@@ -48,46 +76,50 @@ fn shed(b: &Batch, from: f64, near: f64, far: f64, side: f64) {
     let edge = |d: f64| if side > 0. { gap_at(c, d) } else { 0. };
     let floor = |d: f64| js::max(-0.5, c.surface_level(d) - c.frame(d).y);
     let height = |d: f64, _: f64, y: f64| if y == -9. { -0.6 } else { floor(d) + y };
-    // Profiles read outwards from the line, above the ground there.
+    // The front posts stand halfway to the siding, the back wall behind the road.
+    let siding = |d: f64| {
+        let (x, ended) = across(c, d, &SIDING);
+        (!ended).then(|| (x - edge(d)) * side)
+    };
+    let front = |d: f64| edge(d) + side * siding(d).map_or(3., |x| clamp(x / 2., 2., 3.));
+    let back = |d: f64| across(c, d, &COVERED).0 + side * 2.5;
+    // Profiles read from the front posts at 0 to the back wall at `DEEP`.
+    const DEEP: f64 = 10.;
+    let wide = |d: f64| (back(d) - front(d)) / DEEP;
+    let across = |x: f64, d: f64| front(d) + x * wide(d);
     let strip = |key: Mat, points: &[[f64; 2]], color: u32, tile: f64| {
-        let mut p: Vec<ProfilePoint> = points.iter().map(|&[x, y]| P(side * x, y)).collect();
+        let mut p: Vec<ProfilePoint> = points.iter().map(|&[x, y]| P(x, y)).collect();
         for _ in 0..2 {
-            let line = Sweep { shift: Some(&edge), uv_origin: from, height: Some(&height), ..Sweep::default() };
+            let line = Sweep { shift: Some(&front), stretch: Some(&wide), uv_origin: from, height: Some(&height), ..Sweep::default() };
             b.sweep_with(key, a, z, &p, color, tile, 4., line);
             p.reverse();
         }
     };
     let teal = 0x3f9c86;
-    // A siding on ballast runs below the roof (02:39), weeds grow along the
-    // foot of the posts.
-    strip(Mat::BASE, &[[2.6, -9.], [3.3, 0.06], [4.6, 0.06]], 0x6f6d56, 2.6);
-    strip(ballast(&b.kit), &[[4.5, 0.06], [5., 0.3], [8.2, 0.3], [8.7, 0.06], [10., 0.06]], 0xffffff, 2.6);
-    for x in [5.86, 7.295] {
-        strip(Mat::STEEL, &[[x - 0.035, 0.34], [x - 0.035, 0.5], [x + 0.035, 0.5], [x + 0.035, 0.34]], 0x7a6a5c, 2.6);
-    }
-    strip(acoustic_panel(b), &[[9.5, 0.1], [9.5, 3.2]], 0xb7b39f, 2.3);
-    strip(Mat::STEEL, &[[9.7, 3.2], [9.7, 6.3]], 0x8f9a8c, 2.6);
-    strip(Mat::STEEL, &[[3.2, 6.15], [6.4, 6.95], [9.9, 6.3]], 0x9aa79b, 2.6);
-    strip(Mat::STEEL, &[[3.45, 5.95], [3.45, 6.2]], teal, 2.6);
+    strip(Mat::BASE, &[[-0.05, -9.], [0., 0.04], [DEEP, 0.04]], 0x6f6d56, 2.6);
+    strip(acoustic_panel(b), &[[DEEP - 0.1, 0.1], [DEEP - 0.1, 3.2]], 0xb7b39f, 2.3);
+    strip(Mat::STEEL, &[[DEEP, 3.2], [DEEP, 6.3]], 0x8f9a8c, 2.6);
+    strip(Mat::STEEL, &[[-0.05, 6.25], [4.5, 7.15], [DEEP, 6.3]], 0x9aa79b, 2.6);
+    strip(Mat::STEEL, &[[0., 6.05], [0., 6.3]], teal, 2.6);
     for y in [3.25, 4.8] {
-        strip(Mat::STEEL, &[[9.6, y], [9.6, y + 0.12]], teal, 2.6);
-    }
-    for i in js::upto(js::ceil(lo / 0.65), f64::INFINITY, 1.).take_while(|i| i * 0.65 < hi) {
-        let d = from + c.dir * i * 0.65;
-        b.box_(Mat::BASE, d, edge(d) + side * 6.58, floor(d) + 0.29, 2.4, 0.12, 0.24, 0x8b867b);
+        strip(Mat::STEEL, &[[DEEP - 0.03, y], [DEEP - 0.03, y + 0.12]], teal, 2.6);
     }
     for i in js::upto(js::ceil(lo / 2.5), f64::INFINITY, 1.).take_while(|i| i * 2.5 < hi) {
         let d = from + c.dir * i * 2.5;
-        let (x, y) = (|o: f64| edge(d) + side * o, floor(d));
-        b.box_(Mat::STEEL, d, x(9.4), y + 1.65, 0.12, 3.2, 0.14, 0x8d9486);
+        let (x, y) = (|o: f64| across(o, d), floor(d));
+        b.box_(Mat::STEEL, d, x(DEEP - 0.15), y + 1.65, 0.12, 3.2, 0.14, 0x8d9486);
         if i % 3. != 0. {
             continue;
         }
-        b.box_(Mat::PAINT, d, x(3.45), y + 3., 0.24, 6.2, 0.24, teal);
-        b.box_(Mat::PAINT, d, x(9.55), y + 4.7, 0.18, 3.2, 0.2, teal);
-        b.rod(Mat::PAINT, b.coord(d, x(3.45), y + 6.05), b.coord(d, x(6.4), y + 6.8), 0.09, teal, 0.);
-        b.rod(Mat::PAINT, b.coord(d, x(6.4), y + 6.8), b.coord(d, x(9.6), y + 6.15), 0.09, teal, 0.);
-        b.rod(Mat::PAINT, b.coord(d, x(3.45), y + 5.1), b.coord(d, x(4.6), y + 6.3), 0.06, teal, 0.);
+        b.box_(Mat::PAINT, d, x(DEEP - 0.05), y + 4.7, 0.18, 3.2, 0.2, teal);
+        b.rod(Mat::PAINT, b.coord(d, x(0.), y + 6.15), b.coord(d, x(4.5), y + 7.), 0.09, teal, 0.);
+        b.rod(Mat::PAINT, b.coord(d, x(4.5), y + 7.), b.coord(d, x(DEEP), y + 6.15), 0.09, teal, 0.);
+        // No post stands where the siding has not yet left the line, and only
+        // every second frame reaches the ground (one post in view at a time).
+        if i % 6. == 0. && siding(d).is_none_or(|o| o > 4.) {
+            b.box_(Mat::PAINT, d, x(0.), y + 3.1, 0.24, 6.3, 0.24, teal);
+            b.rod(Mat::PAINT, b.coord(d, x(0.), y + 5.1), b.coord(d, x(0.) + side * 1.2, y + 6.4), 0.06, teal, 0.);
+        }
     }
 }
 

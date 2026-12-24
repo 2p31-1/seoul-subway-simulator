@@ -2,10 +2,13 @@
 use crate::scene::ballast::ballast;
 use super::geometry::{Batch, random};
 use super::han::{han_layout, han_siding};
+use super::other_lines::{YONGSAN_FAN, apart, line_one};
 use super::wayside::{cross_section, on_road, road_axes};
+use super::yongsan_north_yard::yongsan_north_axes;
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
 use crate::material::Mat;
 use crate::js;
+use crate::course::Course;
 use crate::geom::{BoxGeometry, Geometry, IcosahedronGeometry, Matrix4, Vector3, v3};
 use std::sync::{Arc, LazyLock};
 
@@ -372,6 +375,11 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     let hi = lo + z - a;
     let part = &Part { b, lo, hi };
     let commuter = c.line.code == "Kc";
+    // On the shared map either line lays its own way south of here, in both scenes.
+    let ends = apart("Kc", "K1", "용산");
+    if ends && !commuter && lo >= YONGSAN_FAN {
+        return;
+    }
     if lo >= if commuter { -140. } else { -180. } || hi <= hub.ktx.start {
         return;
     }
@@ -380,10 +388,10 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     tracks(part, up, 1, commuter, false);
     tracks(part, ktx, -1, false, true);
     tracks(part, &hub.spur, 1, false, true);
-    if commuter {
+    if commuter && !(ends && lo >= YONGSAN_FAN) {
         tracks(part, &hub.one_down, 0, false, false);
         tracks(part, &hub.one_up, 0, false, false);
-        portals(part, &hub.one_down, -1279., -160., Some(&hub.one_up), true);
+        portals(part, &hub.one_down, -1279., if ends { YONGSAN_FAN } else { -160. }, Some(&hub.one_up), true);
     }
     portals(part, &hub.down, -951., -426., Some(&hub.up), false);
     portals(part, &hub.ktx, -1820., -772., None, false);
@@ -392,6 +400,40 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
     portals(part, down, -261., -209., Some(up), false);
     supports(part, hub);
     equipment(part, hub);
+}
+
+/// The roads of the other line that this model and `yongsan_yard_beside` draw at `d`:
+/// distance to the right of the player's rails and height over them.
+pub fn flyover_roads(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    let Some(hub) = yongsan_tracks(c).filter(|_| apart("Kc", "K1", "용산")) else { return vec![] };
+    let s = (d - hub.yongsan) * c.dir;
+    if !(-1000. ..YONGSAN_FAN).contains(&s) {
+        return vec![];
+    }
+    let own = c.frame(d);
+    let seen = |x: f64, y: f64, z: f64| [cross_section(c, x, z, d).1, y - own.y];
+    let commuter = c.line.code == "Kc";
+    let pair = if commuter { [&hub.one_down, &hub.one_up] } else { [&hub.down, &hub.up] };
+    let mut out: Vec<[f64; 2]> = pair
+        .map(|r| {
+            let mut s = s;
+            for _ in 0..4 {
+                let p = r.point(s);
+                s += (d - cross_section(c, p.x, p.z, d).0) * c.dir;
+            }
+            let p = r.point(s);
+            seen(p.x, p.y, p.z)
+        })
+        .to_vec();
+    if let Some((line, han)) = line_one(c).and_then(|line| Some((line, line.track.han.as_ref()?))) {
+        let near = han.yongsan + s * line.dir;
+        let (u, _) = cross_section(line, own.x, own.z, near);
+        out.extend(yongsan_north_axes(line, u).into_iter().flatten().map(|x| {
+            let p = line.place(u, x * line.layout_sign(u), 0.);
+            seen(p.x, line.frame(u).y, p.z)
+        }));
+    }
+    out
 }
 
 #[cfg(test)]
