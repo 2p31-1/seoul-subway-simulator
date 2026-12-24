@@ -1582,6 +1582,18 @@
 {"id": "south-wide-ke-geomam-free", "route": "Ke", "dir": 1, "station": "검암", "spot": [-30.0, 3.6, 2.75], "yaw": -12, "view": "free", "time": "12:00", "tags": ["map-south"], "note": "역사 지붕 밑의 통과선"},
 {"id": "south-wide-ke-yeongjong-sky", "route": "Ke", "dir": 1, "station": "영종", "offset": 0, "view": "drone", "time": "12:00", "tags": ["map-south"], "note": "진입로 교각과 통과선"},
 {"id": "south-wide-ke-yeongjong-end-d", "route": "Ke", "dir": 1, "station": "영종", "offset": 70, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "승강장 끝의 기둥과 통과선"},
-{"id": "south-wide-ke-magok-u", "route": "Ke", "dir": -1, "station": "마곡나루", "offset": 1290, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "전차선 기둥과 선로"}
+{"id": "south-wide-ke-magok-u", "route": "Ke", "dir": -1, "station": "마곡나루", "offset": 1290, "view": "front", "time": "12:00", "tags": ["map-south"], "note": "전차선 기둥과 선로"},
+{"id": "strap-k3-fore", "route": "K3", "station": "옥수", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k3-aft", "route": "K3", "station": "옥수", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k2-fore", "route": "K2", "station": "강남", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k2-aft", "route": "K2", "station": "강남", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k5-fore", "route": "K5", "station": "여의도", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k5-aft", "route": "K5", "station": "여의도", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k7-fore", "route": "K7", "station": "고속터미널", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-k7-aft", "route": "K7", "station": "고속터미널", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-kd-fore", "route": "Kd", "station": "수서", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-kd-aft", "route": "Kd", "station": "수서", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-kg-fore", "route": "Kg", "station": "강남", "view": "passenger", "yaw": 0, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"},
+{"id": "strap-kg-aft", "route": "Kg", "station": "강남", "view": "passenger", "yaw": 180, "pitch": 3, "fov": 42, "time": "08:10", "tags": ["people"], "note": "손잡이를 잡은 승객"}
 ]
 }
