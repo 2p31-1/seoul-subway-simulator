@@ -426,7 +426,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     p.fill_rect(0., 0., w, h);
                     p.set_text_align(Align::Center);
                     p.set_text_baseline(Baseline::Middle);
-                    if plate.size[0] < 200. && !plate.blue {
+                    if plate.size[0] < 200. {
                         title(e.exit, w / 2., h * 0.46, 74., w - 14., 0xf2b92c);
                         title(e.station, w / 2., h * 0.88, 17., w - 8., white);
                     } else if plate.blue {
