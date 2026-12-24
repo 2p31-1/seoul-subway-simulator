@@ -160,7 +160,7 @@ fn section(c: &Course, d: f64) -> Section {
     // The Guro local changes roads on the Gaebong crossover. Keep the
     // yard tied to the outer pair while the player's frame moves across it.
     if let Some(plan) = gaebong_at(c, d) {
-        return Section { live: std::array::from_fn(|i| plan.road(c, i, d)), centre: plan.gap(c, d) * 0.5 };
+        return Section { live: std::array::from_fn(|i| plan.road(c, i, d)), centre: (plan.right(c, d) + plan.left(d)) * 0.5 };
     }
     let gap = gap_at(c, d);
     let sid = siding_at(c, d);

@@ -124,8 +124,6 @@ south-wangsimni-d --route Kd --station 왕십리 --offset -60 --time 11:00 --eye
 south-wangsimni-u --route Kd --station 왕십리 --direction -1 --offset 60 --time 11:00 --eye 5235,90,100 --look-at 5212,15,-402 --fov 55 --hide-hud
 south-gaehwa-d --route K9 --station 개화 --offset 60 --time 11:00 --eye -16176,74,-1373 --look-at -16019,14,-1387 --fov 55 --hide-hud
 south-gaehwa-u --route K9 --station 개화 --direction -1 --offset -60 --time 11:00 --eye -16176,74,-1373 --look-at -16019,14,-1387 --fov 55 --hide-hud
-south-gayang-d --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 가양
-south-gayang-u --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 가양 --direction -1
 south-airport-market-d --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 공항시장
 south-airport-market-u --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 공항시장 --direction -1
 # 창가에서 열린 안전문을 본다. 지하 상대식과 섬식, 고가, 덮개가 있는 지상.
@@ -135,3 +133,15 @@ window-gwanghwamun --route K5 --station 광화문 --view window --doors --hide-h
 window-seongsu --route K2 --station 성수 --view window --doors --hide-hud
 window-hanyang --route K2 --station 한양대 --view window --doors --hide-hud
 window-dongjak --route K9 --station 동작 --view window --doors --hide-hud
+south-geumjeong-d --route K4 --station 금정 --offset 500 --time 11:00 --eye -2640,190,22420 --look-at -2880,15,22200 --fov 60 --hide-hud
+south-geumjeong-u --route K4 --station 금정 --direction -1 --offset -500 --time 11:00 --eye -2640,190,22420 --look-at -2880,15,22200 --fov 60 --hide-hud
+south-geumjeong-cab-d --route K4 --station 금정 --offset 450 --time 11:00
+south-geumjeong-cab-u --route K4 --station 산본 --direction -1 --offset 450 --time 11:00
+south-sanbon-d --route K4 --station 산본 --offset -60 --time 11:00 --eye -3960,95,23200 --look-at -3890,20,23030 --fov 60 --hide-hud
+south-sanbon-u --route K4 --station 산본 --direction -1 --offset 60 --time 11:00 --eye -3960,95,23200 --look-at -3890,20,23030 --fov 60 --hide-hud
+south-samjeon-local-d --route K9 --station 삼전 --offset -190
+south-samjeon-express-d --route K9X --station 삼전 --offset -190
+south-samjeon-local-u --route K9 --station 삼전 --direction -1 --offset -190
+south-samjeon-express-u --route K9X --station 삼전 --direction -1 --offset -190
+south-gayang-local-d --route K9 --station 가양 --offset -240
+south-gayang-express-d --route K9X --station 가양 --offset -240

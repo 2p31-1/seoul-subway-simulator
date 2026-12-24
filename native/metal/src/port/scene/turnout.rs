@@ -1,8 +1,10 @@
 //! `src/scene/turnout.ts`.
 use super::geometry::{Batch, P, Sweep};
+use super::other_lines::one_hall;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
+use crate::seoul::map::uneven;
 
 // Projected platform outlines (OSM 627907293/4, 628199122/5 and
 // 628199084/7) relative to each formation centre. The 5 m clearance
@@ -71,9 +73,26 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
+/// The same for the loop of the opposite road.
+pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
+    crate::seoul::map::fit_far_turnout(c, st, side, turnout_end(c, st, side))
+}
+
 /// The middle of the stairs.
-pub fn platform_access(_: &Course, st: &Platform) -> f64 {
-    st.d
+pub fn platform_access(c: &Course, st: &Platform) -> f64 {
+    // One building stands over both pairs of tracks at Susaek (OSM), 29 m towards
+    // Munsan from the platforms for Yongsan and 9 m from those for Seoul Station.
+    let susaek = one_hall(c, &st.stop.name) && st.stop.code == "K317";
+    match bridge_house(c, st).or(susaek.then_some([-7290.17, -1645.83])) {
+        Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
+        None => st.d,
+    }
+}
+/// The middle of a building over the tracks that stands away from the middle of
+/// the platforms. At Digital Media City OSM has it 30 m towards Munsan, one block
+/// across the tracks of both services, so its place comes from the ground.
+pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    (st.stop.code == "K316" && matches!(&*c.line.code, "Kc" | "KcS") && c.line.shared).then_some([-6869., -1321.3])
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;
@@ -131,27 +150,30 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             continue;
         }
         for side in [-1., 1.] {
-            let d = turnout_end(c, st, side);
-            if d < a || d >= z || siding(d).abs() > 0.01 {
-                continue;
-            }
-            let end = if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
-            if siding(end).abs() < 2. {
-                continue;
-            }
+            let (d, other) = (turnout_end(c, st, side), far_turnout_end(c, st, side));
+            let heel = |d: f64| if st.stop.code == "K119" { platform_end(c, st, side) } else { d - side * swap_length(c, st, side).unwrap_or(140.) };
+            let joins = |d: f64, out: Axis| d >= a && d < z && out(d).abs() <= 0.01 && out(heel(d)).abs() >= 2.;
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
+            let opposite = |d: f64| far(d) - gap(d);
+            if uneven(&c.line) && lone != Some(1) && joins(other, if other == d { siding } else { &opposite }) {
+                junction(b, other, heel(other), gap, far);
+            }
+            if !joins(d, siding) {
+                continue;
+            }
+            let end = heel(d);
             // Where one road ends nearer to the platform than the other, its turnout does too.
             let join = |main: Axis, branch: Axis| {
                 let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
                 let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
-                let start = near.filter(|x| (x - d).abs() > 10. && crate::seoul::map::on(&c.line.code)).unwrap_or(d);
+                let start = near.filter(|x| (x - d).abs() > 10. && c.line.shared).unwrap_or(d);
                 junction(b, start, start + end - d, main, branch);
             };
             if lone != Some(2) {
                 join(&fixed, siding);
             }
-            if lone != Some(1) {
+            if lone != Some(1) && !uneven(&c.line) {
                 join(gap, far);
             }
             if st.siding.as_deref() == Some("middle") {

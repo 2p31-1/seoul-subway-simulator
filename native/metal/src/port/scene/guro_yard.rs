@@ -1,12 +1,12 @@
 //! src/scene/guro-yard.ts
 use crate::course::Course;
 use crate::js;
-use crate::lines::mix;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use crate::scene::ballast::{ballast, track_bed};
 use crate::scene::catenary::{aerial, support, supports};
 use crate::scene::geometry::{Batch, Sweep, P, P3};
-use crate::seoul::map::l1::{reference, seen, six};
+use crate::seoul::map::l1::{Pair, along_table, reference, seen, six, trunk_of};
 use crate::seoul::track_spacing::spacing;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -127,9 +127,79 @@ const NORTH: f64 = -1740.;
 // Divergence chainage, straight road, diverging road. The compact point
 // machines and check rails are schematic, not a signalling survey.
 const POINTS: [[f64; 3]; 5] = [[-374., 4., 6.], [-327., 4., 5.], [-274., 1., 0.], [-274., 3., 2.], [-250., 7., 8.]];
+/// 한 지도의 신도림~구로. 정차점에서 하행으로 잰 거리와 경인 하행 완행까지의 거리이고, OSM에서 30~60 m마다
+/// 쟀다. 신도림(-1105~-895 m)과 구로(-105 m부터)의 승강장 옆은 곧은 모형에 맞췄다. 실제 섬은 두 역의
+/// 서로 마주 보는 끝에서 좁아지므로, 그 끝에서 60~100 m 안은 지도와 최대 5 m 다르다.
+const UP: [Pair; 26] = [
+    [-1740., 4.6], [-1620., 4.6], [-1560., 5.4], [-1500., 6.6], [-1440., 8.6], [-1380., 10.7], [-1320., 12.7], [-1260., 13.9], [-1200., 14.],
+    [-895., 14.], [-800., 8.8], [-720., 6.9], [-660., 5.4], [-600., 5.3], [-550., 5.5], [-490., 5.8], [-460., 6.4], [-430., 7.2], [-400., 7.9],
+    [-340., 8.6], [-280., 9.2], [-220., 9.3], [-190., 10.1], [-160., 12.2], [-130., 14.3], [-105., 15.1],
+];
+/// 급행 상행. 4번(광명셔틀)으로 이어진다.
+const INNER_UP: [Pair; 23] = [
+    [-1560., -4.6], [-1500., -4.7], [-1440., -4.6], [-1320., -4.1], [-1200., -4.1], [-895., -4.1], [-840., -4.8], [-660., -5.], [-600., -5.4],
+    [-550., -5.6], [-490., -5.2], [-460., -5.3], [-430., -6.], [-400., -7.2], [-370., -8.1], [-340., -7.9], [-310., -7.], [-250., -5.7],
+    [-220., -5.8], [-190., -6.9], [-160., -8.7], [-130., -10.5], [-105., -11.2],
+];
+/// 급행 하행. 8번으로 이어진다.
+const INNER_DOWN: [Pair; 22] = [
+    [-1560., -10.1], [-1500., -11.3], [-1440., -12.9], [-1380., -14.5], [-1320., -16.2], [-1260., -17.8], [-1200., -18.1], [-895., -18.1],
+    [-790., -10.3], [-720., -9.8], [-460., -9.8], [-430., -10.2], [-400., -11.2], [-340., -14.8], [-310., -16.6], [-280., -18.2], [-250., -19.5],
+    [-220., -20.7], [-190., -22.7], [-160., -25.9], [-130., -29.], [-105., -30.],
+];
+const MAIN_UP: [Pair; 22] = [
+    [-1560., -14.5], [-1500., -15.6], [-1440., -16.9], [-1380., -18.3], [-1320., -19.9], [-1260., -21.4], [-1200., -21.7], [-895., -21.7],
+    [-790., -15.2], [-720., -14.7], [-460., -14.7], [-430., -14.8], [-400., -15.7], [-370., -17.5], [-310., -21.4], [-280., -23.3], [-250., -25.9],
+    [-220., -29.7], [-190., -34.9], [-160., -40.4], [-130., -44.8], [-105., -46.3],
+];
+const MAIN_DOWN: [Pair; 22] = [
+    [-1560., -18.9], [-1500., -19.8], [-1440., -21.], [-1380., -22.3], [-1320., -23.6], [-1260., -24.9], [-1200., -25.2], [-895., -25.2],
+    [-790., -20.1], [-720., -19.6], [-460., -19.4], [-430., -19.4], [-400., -20.], [-370., -21.5], [-310., -24.9], [-280., -26.8], [-250., -29.4],
+    [-220., -33.4], [-190., -39.], [-160., -44.9], [-130., -49.5], [-105., -51.1],
+];
+/// 갈라져 나가는 선로: 갈라지는 선로에서 잰 거리. 첫 점이 분기기의 끝이다.
+const TO_1: [Pair; 7] = [
+    [-280., 0.], [-250., 0.9], [-220., 2.4], [-190., 3.7], [-160., 4.1], [-130., 4.3], [-105., 4.2],
+];
+const TO_3: [Pair; 7] = [
+    [-280., 0.], [-250., 1.3], [-220., 3.], [-190., 3.7], [-160., 4.1], [-130., 4.4], [-105., 4.4],
+];
+const TO_6: [Pair; 7] = [
+    [-335., 0.], [-310., -0.6], [-280., -2.6], [-250., -3.6], [-220., -3.8], [-160., -4.5], [-105., -4.3],
+];
+const TO_7: [Pair; 11] = [
+    [-395., 0.], [-370., -0.7], [-340., -2.3], [-310., -4.2], [-280., -6.1], [-250., -7.9], [-220., -9.3], [-190., -10.5], [-160., -12.6],
+    [-130., -14.4], [-105., -15.],
+];
+const TO_9: [Pair; 7] = [
+    [-258., 0.], [-240., -0.4], [-220., -1.9], [-190., -5.7], [-160., -9.2], [-130., -11.2], [-105., -11.6],
+];
+const MAPPED_POINTS: [[f64; 3]; 5] = [[-395., 4., 6.], [-335., 4., 5.], [-280., 1., 0.], [-280., 3., 2.], [-258., 7., 8.]];
+fn points(c: &Course) -> &'static [[f64; 3]; 5] {
+    if trunk_of(c).is_some() { &MAPPED_POINTS } else { &POINTS }
+}
+/// 그 표로 본 열한 선로. 갈라지기 전의 선로는 값이 똑같아서 한 번만 그린다.
+fn mapped_section(c: &Course, d: f64, t: f64) -> Row {
+    if t >= -105. {
+        return *STATION;
+    }
+    let off = |table: &[Pair]| if t <= table[0][0] { 0. } else { along_table(table, t) };
+    let mut up = along_table(&UP, t);
+    // 표는 영등포 쪽의 배치에서 시작한다.
+    if t < -1640. {
+        up = mix(spacing(c, d), up, smoothstep(NORTH, -1640., t));
+    }
+    let mut inner: [f64; 4] = [&INNER_UP[..], &INNER_DOWN, &MAIN_UP, &MAIN_DOWN].map(|table| along_table(table, t));
+    if let Some([down, back, main, back_main, _]) = six(c, d).filter(|_| t < -1480.) {
+        let f = smoothstep(-1560., -1480., t);
+        inner = std::array::from_fn(|i| mix([back, down, back_main, main][i], inner[i], f));
+    }
+    let [b, a, e, f] = inner;
+    [up + off(&TO_1), up, off(&TO_3), 0., b, b + off(&TO_6), b + off(&TO_7), a, a + off(&TO_9), e, f]
+}
 pub fn guro_limits(c: &Course) -> Vec<f64> {
     let Some(centre) = guro_station(c) else { return vec![] };
-    let mut toes: Vec<f64> = POINTS.iter().map(|p| p[0]).collect();
+    let mut toes: Vec<f64> = points(c).iter().map(|p| p[0]).collect();
     toes.dedup();
     [NORTH, -1480.].into_iter().chain(toes).chain([-105., 105., 145.]).map(|t| centre + t * c.dir).collect()
 }
@@ -179,17 +249,8 @@ pub fn guro_layout(c: &Course, d: f64) -> Option<GuroLayout> {
     let player = guro_player(c);
     // Every train of the shared map sees the roads of the trunk.
     let positions = seen(c, d, &|trunk, at| guro_layout(trunk, at).map(|l| l.positions)).unwrap_or_else(|| {
-        let raw = cross_section(c, d, t, player);
-        let mut out = raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir });
-        // On the shared map the other pairs come in from Sindorim as they lie
-        // in OSM, instead of parting from the player's own.
-        if let Some([down, up, main, back, _]) = six(c, d).filter(|_| t < SECTIONS[0][0] && reference(c)) {
-            let ratio = js::max(0., (t - NORTH) / (SECTIONS[0][0] - NORTH));
-            for (i, x) in [(4, up), (5, up), (6, up), (7, down), (8, down), (9, back), (10, main)] {
-                out[i] = mix(x, (SECTIONS[0][i + 1] - SECTIONS[0][4]) * c.dir, ratio);
-            }
-        }
-        out
+        let raw = if reference(c) && player == 3. { mapped_section(c, d, t) } else { cross_section(c, d, t, player) };
+        raw.map(|x| if x == raw[player as usize] { 0. } else { (x - raw[player as usize]) * c.dir })
     });
     let mate = [2., 3., 0., 1., 8., 7., 7., 5., 4., 10., 9.][player as usize];
     Some(GuroLayout { positions, player, t, gap: positions[mate as usize] })
@@ -200,10 +261,11 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
     let at = |t: f64| origin + t * dir;
     let first = js::min(a * dir, z * dir) - origin * dir;
     let last = js::max(a * dir, z * dir) - origin * dir;
-    if first > -175. || last < -374. {
+    let points = points(&b.course);
+    if first > -175. || last < points[0][0] {
         return;
     }
-    for [toe, main, branch] in POINTS {
+    for &[toe, main, branch] in points {
         if first > toe + 60. || last < toe {
             continue;
         }
@@ -219,14 +281,16 @@ fn fittings(b: &Batch, a: f64, z: f64, origin: f64, roads: &dyn Fn(f64) -> Row) 
             }
         }
         // Check rails flank the crossing where the two inner rails intersect.
-        let mut k = 1.;
-        let spread = |r: [f64; 12]| js::abs(r[(main + 1.) as usize] - r[(branch + 1.) as usize]);
-        while k < SECTIONS.len() as f64 - 1. && spread(SECTIONS[k as usize]) < 1.502 {
-            k += 1.;
+        let spread = |t: f64| {
+            let r = roads(at(t));
+            js::abs(r[main as usize] - r[branch as usize])
+        };
+        let mut t = toe;
+        while t < -105. && spread(t + 0.5) < 1.502 {
+            t += 0.5;
         }
-        let p = SECTIONS[(k - 1.) as usize];
-        let q = SECTIONS[k as usize];
-        let centre = at(p[0] + (q[0] - p[0]) * (1.502 - spread(p)) / (spread(q) - spread(p)));
+        let (p, q) = (spread(t), spread(t + 0.5));
+        let centre = at(t + 0.5 * (1.502 - p) / (q - p));
         let start = js::max(a, centre - 2.46);
         let end = js::min(z, centre + 2.46);
         if start >= end {

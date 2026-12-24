@@ -340,6 +340,10 @@ impl Signs {
         self.add_lane(own);
         (self.stop, self.indicator, self.guide, self.led) = (own.stop, own.indicator, own.guide.clone(), own.led);
     }
+    /// Hold the signs of a train that stops here as long as those of the station.
+    pub fn keep(&mut self, other: &Self) {
+        self.keys.extend(&other.keys);
+    }
     /// Take only what stands at the head of the train.
     pub fn take_head(&mut self, own: &Self) {
         (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide.clone());
@@ -1146,6 +1150,13 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let next = match stations.get(st.index + 1) {
         Some(s) => Some(&s.stop),
         None => loop_.then(|| &stations[1].stop),
+    };
+    // Trains leave Eungam round the loop, through Yeokchon. The stops of the
+    // trains back run round it the other way.
+    let around = route == "K6" && code == "610" && line.shared;
+    let next = match next {
+        Some(s) if around && s.name == "구산" => line.stops.iter().find(|s| s.name == "역촌"),
+        next => next,
     };
     let prev = match st.index.checked_sub(1) {
         Some(i) => Some(&stations[i].stop),

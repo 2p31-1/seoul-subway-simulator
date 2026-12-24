@@ -44,12 +44,12 @@ use super::stations::gyeongin::gyeongin_station;
 use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::crossings::{has_crossing, station_crossing};
 use super::stations::sangbong::{sangbong, sangbong_fence, sangbong_island, sangbong_jungang, sangbong_wells};
-use super::stations::deck_hall::{DECK_SOFFIT, deck_hall, deck_station};
+use super::stations::deck_hall::{deck_hall, deck_soffit, deck_station};
 use super::stations::idle_edge::{idle_fill, middle_pair};
 use super::stations::incheon_screens::{glass_marks, screen_look};
 use super::stations::station_front::station_front;
 use super::stations::canopies::{VENDORS, canopies, canopy_wires, lift, name_strip, station_roof, tube_post, vendors, waiting_room};
-use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall};
+use super::stations::cheongnyangni::{DECK_REACH, DECK_UNDER, cheongnyangni, cheongnyangni_floor, cheongnyangni_hall, hall_span};
 use super::stations::cheonmasan::{cheonmasan_brace, cheonmasan_ceiling, cheonmasan_wall, window_bays};
 use super::stations::line34_props::{platform_lift, post_stripes, wall_locker, wall_locker_color};
 use super::stations::refuge_walls::refuge_wall;
@@ -76,9 +76,11 @@ use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
-use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
+use super::stations::neighbour::{bridge_span, hall_aprons, neighbour_roads, neighbours};
 use super::stations::panel_walls::{battens, panel_wall, panelled};
 use super::stations::pungsan::{pungsan, stone_walls};
+use super::ballast::ballast;
+use super::other_lines::{partners, yields_ground, yields_hall};
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
@@ -151,6 +153,8 @@ pub fn station_doors(
     a: f64,
     z: f64,
     leaves: Option<[&Batch; 2]>,
+    // A shorter train opens the doors of its own cars only.
+    moving: Option<[f64; 2]>,
 ) {
     let c = &*b.course;
     let line = line as u32;
@@ -511,25 +515,24 @@ pub fn station_doors(
         1.,
         3.2,
     );
-    let display = if labels.indicator.is_some() && s == st.side && js::abs(edge - s * st.edge) < 0.01 {
-        Some((indicator_distance(c, st), 1.))
-    } else {
-        let here = |at: &&[f64; 3]| labels.indicator.is_some() && js::abs(at[1] - edge) < 0.3 && at[0] > a && at[0] < z;
-        b.displays.iter().find(here).map(|at| (at[0], at[2]))
-    };
-    // The opening reaches further towards the train, which looks at the display
-    // from there.
-    let opening = display.map(|(d, way)| if way > 0. { [d - 1.55, d + 0.39] } else { [d - 0.39, d + 1.55] });
-    let turned = display.is_some_and(|(_, way)| way < 0.);
-    let display = display.map(|(d, _)| d);
+    // The stop displays at this edge: distance, and whether the train runs
+    // against the course.
+    let own = s == st.side && js::abs(edge - s * st.edge) < 0.01;
+    let beside = b.displays.iter().filter(|at| js::abs(at[1] - edge) < 0.3 && at[0] > a && at[0] < z).map(|at| (at[0], at[2] < 0.));
+    let mut displays: Vec<(f64, bool)> = own.then(|| (indicator_distance(c, st), false)).into_iter().chain(beside).collect();
+    if labels.indicator.is_none() {
+        displays.clear();
+    }
+    displays.sort_by(|p, q| p.0.total_cmp(&q.0));
+    let clear = |at: f64, room: f64| displays.iter().all(|(d, _)| js::abs(at - d) > room);
     let divide = |k: &Batch, d: f64, x: f64, l: f64| {
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
         k.box_(Mat::STEEL, d, x, f + 1.04, 0.062, 0.062, l, metal);
     };
     let edging = panes.map(|p| p.rim).or(teal);
     let bays = Cell::new(0);
-    let fixed_part = |lo: f64, hi: f64, recess: bool| {
-        let count = if recess { 1. } else { js::ceil((hi - lo) / 1.68) };
+    let fixed_part = |lo: f64, hi: f64, recess: Option<bool>| {
+        let count = if recess.is_some() { 1. } else { js::ceil((hi - lo) / 1.68) };
         for j in js::upto(0., count, 1.) {
             let l = (hi - lo) / count;
             let d = lo + (j + 0.5) * l;
@@ -548,7 +551,7 @@ pub fn station_doors(
                 b.box_(key, d - l / 2. + 0.04, pane, f + 1.13, 0.125, 2.26, 0.08, if airport { 0x45494d } else { metal });
                 b.box_(Mat::BASE, d, pane, f + 0.094, 0.092, 0.188, l, printed.map_or(0x93989c, |look| look.frame()[1]));
             }
-            if recess {
+            if let Some(turned) = recess {
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
                 glaze(b, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
@@ -572,7 +575,7 @@ pub fn station_doors(
                 b.box_(Mat::RUBBER, d + dir * (l * 0.5 - inset), pane, f + middle, 0.061, high, wide, edging.unwrap_or(0x222628));
             }
             if let Some(prints) = &prints {
-                if !recess {
+                if recess.is_none() {
                     prints.pane(d, pane, l - 0.08, j, count, js::round(lo / 5.) % 2. == 0.);
                 }
                 continue;
@@ -662,36 +665,53 @@ pub fn station_doors(
         }
     };
     let fixed = |lo: f64, hi: f64| {
-        if let Some([from, to]) = opening.filter(|[from, to]| lo < *from && hi > *to) {
-            fixed_part(lo, from, false);
-            fixed_part(from, to, true);
-            fixed_part(to, hi, false);
-        } else {
-            fixed_part(lo, hi, false);
+        // The opening reaches further towards the train, which looks at the
+        // display from there. Trains with their heads close together share one.
+        let mut openings: Vec<([f64; 2], bool)> = vec![];
+        for &(d, turned) in &displays {
+            let [from, to] = if turned { [d - 0.39, d + 1.55] } else { [d - 1.55, d + 0.39] };
+            if lo >= from || hi <= to {
+                continue;
+            }
+            match openings.last_mut() {
+                Some(([_, end], way)) if from < *end => {
+                    if *way == turned {
+                        *end = to;
+                    }
+                }
+                _ => openings.push(([from, to], turned)),
+            }
         }
+        let mut at = lo;
+        for ([from, to], turned) in openings {
+            fixed_part(at, from, None);
+            fixed_part(from, to, Some(turned));
+            at = to;
+        }
+        fixed_part(at, hi, None);
     };
     let mut cursor = a;
     for (i, &d) in positions.iter().enumerate() {
         fixed(cursor, d - width * 0.5);
         let gap = d - width * 0.5 - cursor;
         let middle = (cursor + d - width * 0.5) / 2.;
-        if panes.is_some_and(|p| p.ads) && i % 2 == 1 && gap > 1.9 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+        if panes.is_some_and(|p| p.ads) && i % 2 == 1 && gap > 1.9 && clear(middle, 2.6) {
             let print = (i % 8 != 7).then(|| labels.ads[(i >> 1) % 4]);
             ad_frame(b, middle, x + s * 0.02, s, f, js::min(2.3, gap - 0.3), print);
         } else if let Some(charts) = labels.charts.filter(|_| panes.is_some() && i % 4 == 2 && gap > 1.2)
-            && display.is_none_or(|at| js::abs(cursor + 0.84 - at) > 1.9)
+            && clear(cursor + 0.84, 1.9)
         {
             // One sheet to a car, on the pane beside its third door.
             let pane = gap / js::ceil(gap / 1.68);
             glass_chart(b, &charts, cursor + js::min(0.84, pane / 2.), x - s * 0.045, s, f);
         }
-        if teal.is_some() && i % 4 == 1 && gap > 1.3 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+        if teal.is_some() && i % 4 == 1 && gap > 1.3 && clear(middle, 2.6) {
             goldline::pane_poster(b, labels.ads[(i >> 2) % 4], cursor + 0.62, x + s * 0.035, s, f);
         }
         if let Some([notice, lit]) = labels.gate_ad
             && i % 6 == 3
             && gap > 1.9
-            && display.is_none_or(|at| js::abs(middle - at) > 2.6)
+            && clear(middle, 2.6)
         {
             // A notice as high as the doors under a lit box: photos 30243 and 30218.
             let w = js::min(2.6, gap - 0.2);
@@ -700,10 +720,10 @@ pub fn station_doors(
             b.box_(Mat::STEEL, middle, x + s * 0.2, top + 0.33, 0.16, 0.52, w + 0.04, 0xb7bbbc);
             b.face(lit, middle, x + s * 0.283, top + 0.33, w, 0.48, s * HALF, WHITE, 0.);
         }
-        if campus && i % 3 == 1 && gap > 1.4 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+        if campus && i % 3 == 1 && gap > 1.4 && clear(middle, 2.6) {
             campus_poster(b, labels.ads[(i / 3) % 4], middle, x + s * 0.03, s, f);
         }
-        if gap > 1.4 && gap < 5. && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+        if gap > 1.4 && gap < 5. && clear(middle, 2.6) {
             match pane_kind(i, metro, older, later) {
                 Pane::Poster => ad_frame(b, middle, x + s * 0.02, s, f, js::min(1.64, gap - 0.3), Some(labels.ads[(i / 2) % 4])),
                 Pane::Map => map_board(b, middle, x - s * 0.01, s, f, js::min(1.5, gap - 0.4)),
@@ -712,7 +732,8 @@ pub fn station_doors(
         }
         cursor = d + width * 0.5;
         for o in [-1., 1.] {
-            let leaf = leaves.map_or(b, |leaves| leaves[if o < 0. { 0 } else { 1 }]);
+            let opens = moving.is_none_or(|[from, to]| d > from && d < to);
+            let leaf = leaves.filter(|_| opens).map_or(b, |leaves| leaves[if o < 0. { 0 } else { 1 }]);
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
@@ -1179,7 +1200,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         return;
     }
     if gyeongin_form(&b.course, st).is_some() {
-        return gyeongin_station(b, st, aprons, labels, f);
+        gyeongin_station(b, st, aprons, labels, f);
+        neighbours(b, st, f);
+        return;
     }
     let c = &*b.course;
     let gyeonggang = c.line.code == "Kh";
@@ -1205,7 +1228,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let hall = if gwanggyo {
         a + 7.45
     } else {
-        st.d + 5.
+        platform_access(c, st) + 5.
     };
     let access = if gwanggyo { hall + 5. } else { gyeongwon_access(c, st).unwrap_or_else(|| platform_access(c, st)) };
     let university = konkuk(&b.course, st);
@@ -1351,8 +1374,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     });
     let gap_outer = gap_at(&b.course, st.d);
     let outside = js::min(0., siding_at(&b.course, st.d));
-    let lo = js::min_of(aprons.iter().map(|p| p.left).chain([outside - 2.36]));
-    let hi = js::max_of(aprons.iter().map(|p| p.right).chain([gap_outer - outside + 2.36]));
+    // Up to the island that the line beside this one draws.
+    let clear = if b.part || !partners(c, &st.stop.name).is_empty() { st.edge } else { 2.36 };
+    let lo = js::min_of(aprons.iter().map(|p| p.left).chain([outside - clear]));
+    let hi = js::max_of(aprons.iter().map(|p| p.right).chain([gap_outer - outside + clear]));
     let dome = suin_roof(c, st, lo, hi);
     let gull = gull_roof(c, st);
     let cut = sindun(c, st);
@@ -1383,7 +1408,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     let lobby = cheongnyangni(&c.line.code, &st.stop.code);
     if lobby {
-        cheongnyangni_hall(b, st, lo, hi);
+        if let Some([lo, hi]) = hall_span(c, st, lo, hi) {
+            cheongnyangni_hall(b, st, lo, hi);
+        }
         let centres: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
         cheongnyangni_floor(b, st, &centres, f);
     }
@@ -2379,7 +2406,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     center
                 };
-                bench(mid, seat, side);
+                // Clear of the foot of the stairs, where people would step onto it under
+                // the exit board. The next bay has no seat of its own.
+                let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
+                bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
             } else if i % 6. == 2. && active {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
@@ -2510,21 +2540,29 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if own.is_some() {
         let above = !walk_out && !below_concourse(st);
         let crossed = has_crossing(&c.line.code, &st.stop.code);
+        // One building over both lines.
+        let walled = yields_hall(c, &st.stop.name, b.part);
+        let under = hall_aprons(c, st, aprons);
+        let over = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
         canopies(b, st, aprons, a, z, f, access, above || crossed && st.stop.code == "K119", labels.upright);
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f);
-        } else if above {
+        } else if above && !walled {
             // Somebody on foot can go up into most of the buildings over the tracks.
-            let (lo, hi) = bridge_span(c, st, lo, hi);
-            let upper = plan_deck_hall(c, st, aprons, lo, hi);
+            let (lo, hi) = bridge_span(c, st, over[0], over[1]);
+            let upper = plan_deck_hall(c, st, &under, lo, hi);
             if let Some(upper) = &upper {
                 deck_shell(b, st, lo, hi, upper, fascia);
             }
             overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), upper.as_deref());
         }
-        station_houses(b, st, labels);
+        if !b.part {
+            station_houses(b, st, labels);
+        }
         neighbours(b, st, f);
-        hall_wings(b, st, lo, hi);
+        if !walled {
+            hall_wings(b, st, over[0], over[1]);
+        }
         if pungsan(c, st) {
             stone_walls(b, st, lo, hi);
         }
@@ -2557,7 +2595,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let upper = plan_deck_hall(c, st, aprons, lo, hi);
         if let Some((upper, [from, to])) = upper.as_deref().zip(deck_reach(c, st)) {
             // Surisan. The roof stops at both ends of the building over the tracks.
-            let (u, v) = (st.d + from, st.d + to);
+            let (u, v) = (access + from, access + to);
             build_line_shed(b, shed, aprons, lo, hi, a, u, f, ceilings);
             build_line_shed(b, shed, aprons, lo, hi, v, z, f, ceilings);
             shed_under_deck(b, shed, aprons, lo, hi, u, v, f, 6.46);
@@ -2579,6 +2617,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         suin_halls(b, st, labels, a, z, f, lo, hi, aprons);
     } else if noryangjin {
         noryangjin_station(b, st, aprons, f, labels);
+    } else if hub && yields_hall(c, &st.stop.name, b.part) {
+        // Line 1 builds the hall over both lines and the islands beyond.
     } else if hub {
         yongsan(b, st, labels, gap / 2., f);
     } else if below {
@@ -2684,8 +2724,14 @@ pub(super) fn well_centres(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<f
 #[allow(clippy::too_many_arguments)]
 pub(super) fn lay_deck(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, lo: f64, hi: f64, color: u32) {
     let c = &b.course;
+    if yields_ground(c, &st.stop.name) {
+        return;
+    }
+    // Neunggok lies on the ground, with the tracks of two lines between its platforms.
+    // Pale ballast shows behind the screen doors there (43070).
+    let (key, color) = if &*st.stop.name == "능곡" && c.line.shared { (ballast(&b.kit), 0xc2bbb0) } else { (Mat::CEMENT, color) };
     pierce(a, z, lo, hi, &stair_wells(c, st), &well_centres(c, st, aprons), |u, v, l, r| {
-        b.sweep(Mat::CEMENT, u, v, &[P(l, -1.36), P(l, -0.42), P(r, -0.42), P(r, -1.36)], color, 2.2, 3.2);
+        b.sweep(key, u, v, &[P(l, -1.36), P(l, -0.42), P(r, -0.42), P(r, -1.36)], color, 2.2, 3.2);
     });
 }
 
@@ -2917,6 +2963,20 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
 }
 // Underside of each floor above the tracks, including the higher
 // ceiling above the south stair landings.
+/// The yard as Gyeongui–Jungang trains see it: the islands of platforms 2·3, 4·5, 6,
+/// 7·8, 9·10 and 12·13, 32 m less than their distance from the middle of the pair.
+/// Their centres are measured on the OSM outlines, 9 to 102 m from there. Between the
+/// pair lies only the through road.
+fn jungang_island(off: f64) -> f64 {
+    match off as i32 {
+        -32 => -22.9,
+        -16 => -5.6,
+        0 => 12.1,
+        16 => 31.,
+        32 => 49.1,
+        _ => 70.1,
+    }
+}
 fn yongsan_ceiling(t: f64) -> f64 {
     if t < -98.5 {
         return 7.105;
@@ -2933,6 +2993,29 @@ fn yongsan_ceiling(t: f64) -> f64 {
         7.08
     }
 }
+/// The islands of Yongsan at `d` on the shared map, centre and width, by their place on the
+/// old regular grid: 2·3, 4·5, 6 and the mainline islands 458500959, 458500958 and 428895606.
+/// Each fills the way between its two roads. There is no island at 48, where two roads lie side by side.
+fn yongsan_island(c: &Course, d: f64, off: f64) -> (f64, f64) {
+    let layout = han_layout(c, d).expect("Yongsan lies on the Han layout");
+    // Last two siding slots are the Noryangjin throat, not Yongsan.
+    let mut row = layout.positions.to_vec();
+    let siding = han_siding(c, d);
+    row.extend(&siding[..siding.len().saturating_sub(2)]);
+    js::sort_by(&mut row, |a, b| (a - b) * c.dir);
+    let i = match off as i32 {
+        -32 => 1,
+        -16 => 3,
+        0 => 5,
+        16 => 7,
+        32 => 9,
+        _ => 12,
+    };
+    ((row[i] + row[i + 1]) / 2., js::abs(row[i] - row[i + 1]) - 3.38)
+}
+fn yongsan_mapped(c: &Course) -> bool {
+    c.line.shared && c.track.han.is_some()
+}
 // Yongsan station building 210309806 and islands 458500958/9, 428895606.
 // The ends of the long-distance platforms continue past the headhouse.
 // Their widths follow the tracks, which converge outside the station.
@@ -2941,11 +3024,15 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     let dir = c.dir;
     let at = |t: f64| st.d + t * dir;
     let express = c.track.han.as_ref().is_some_and(|h| h.road == "express");
+    let mapped = yongsan_mapped(c);
     let rows: RefCell<HashMap<u64, Vec<f64>>> = RefCell::default();
     // Centre and width.
     let island = |off: f64, t: f64| {
         if c.track.han.is_none() {
-            return (if off == -32. { gap_at(c, at(t)) / 2. } else { origin + off * dir }, 8.62);
+            return (origin + jungang_island(off) * dir, 8.62);
+        }
+        if mapped {
+            return yongsan_island(c, at(t), off);
         }
         let mut rows = rows.borrow_mut();
         let row = rows.entry(t.to_bits()).or_insert_with(|| {
@@ -2966,7 +3053,17 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     // Project the ends of ways 624089661/2, 458500959/8 and 428895606
     // along the southbound track. The intermediate island at +48 m
     // shares its neighbour's estimated limits. Kc has a shorter static yard.
-    let ends = if c.track.han.is_some() {
+    let ends = if mapped {
+        // Platform 6 is way 458500957. No island is estimated here.
+        vec![
+            (-32., 173.7, 174.5),
+            (-16., 174.8, 174.8),
+            (0., 175.4, 192.9),
+            (16., 178.2, 242.2),
+            (32., 217.1, 205.1),
+            (64., 216.9, 211.2),
+        ]
+    } else if c.track.han.is_some() {
         vec![
             (-32., 173.7, 174.5),
             (-16., 174.8, 174.8),
@@ -2976,11 +3073,11 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             (64., 216.9, 211.2),
         ]
     } else {
-        [16., 32., 48., 64.].map(|off| (off, 135., 135.)).to_vec()
+        [16., 32., 48.].map(|off| (off, 135., 135.)).to_vec()
     };
     for (off, north, south) in ends {
         for s in [-1., 1.] {
-            if express && off == 64. {
+            if (express && !mapped || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             let end = if s < 0. { north } else { south };
@@ -2988,7 +3085,8 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             let to = at(s * end);
             let a = js::min(from, to);
             let z = js::max(from, to);
-            let h = if off < 0. { c.line.train.floor - 0.026 } else { 0.58 };
+            let commuter = off < 0. || mapped && off == 0.;
+            let h = if commuter { c.line.train.floor - 0.026 } else { 0.58 };
             let axis = |d: f64| island(off, (d - st.d) * dir).0;
             let width = |d: f64| island(off, (d - st.d) * dir).1;
             // Both edges follow the changing track spacing. Separate rigid slabs
@@ -3023,6 +3121,18 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
             );
             for k in [-1., 1.] {
                 let edge = |d: f64| axis(d) + k * (width(d) / 2. - 0.27);
+                // The back of platform 6 has a railing towards the mains.
+                if commuter && off == 0. && k == dir {
+                    for y in [0.58, 1.19] {
+                        b.sweep_with(Mat::STEEL, a, z, &[P(0., h + y), P(0., h + y + 0.056)], 0x9da2a4, 1., 3.2, Sweep { shift: Some(&edge), ..Default::default() });
+                    }
+                    let n = js::ceil((z - a) / 2.);
+                    for i in js::through(0., n, 1.) {
+                        let d = a + (z - a) * i / n;
+                        b.box_(Mat::STEEL, d, edge(d), h + 0.6, 0.059, 1.2, 0.059, 0x9da2a4);
+                    }
+                    continue;
+                }
                 b.sweep_with(
                     Mat::PAINT,
                     a,
@@ -3051,7 +3161,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
                 );
             }
             b.box_(Mat::CEMENT, to, axis(to), (h - 0.72) / 2., width(to), h + 0.72, 0.09, 0x959796);
-            if off < 0. {
+            if commuter {
                 continue;
             }
             // Blue service cabinets set back from the platform edge.
@@ -3076,7 +3186,7 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
     }
     // In the rear cab view (11Lu96qJOYE) the stairs and escalator stand
     // side by side on the two islands bordering the departure road.
-    for off in [16., 32., 48.] {
+    for off in [16., 32., if mapped { 64. } else { 48. }] {
         let foot = 124.3;
         let top = 106.5;
         let side = if off == 32. { -dir } else { dir };
@@ -3269,7 +3379,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let top = yongsan_ceiling(t);
         b.box_(Mat::CEMENT, d, mid, top - 0.18, span - 0.1, 0.4, 0.89, 0x878c8d);
         for off in [-32., -16., 0., 16., 32., 48., 64.] {
-            if express && off == 64. {
+            if mapped && off == 48. {
+                continue;
+            }
+            if (express && !mapped || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             if off >= 16. && off <= 48. && t <= 125. {
@@ -3315,7 +3428,10 @@ fn yongsan_approaches(b: &Batch, st: &Platform, origin: f64, labels: &Signs, spl
         let t = -97. - length * i / 4.;
         let d = at(t + 0.96);
         for off in [-32., -16., 16., 32., 48., 64.] {
-            if express && off == 64. {
+            if mapped && off == 48. {
+                continue;
+            }
+            if (express && !mapped || c.track.han.is_none()) && off == 64. {
                 continue;
             }
             let (q, _) = island(off, t + 0.96);
@@ -3346,9 +3462,10 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     let jungang = b.course.line.code.starts_with("Kc");
     let split = c.track.han.as_ref().is_some_and(|h| h.road != "main");
     let express = c.track.han.as_ref().is_some_and(|h| h.road == "express");
+    let mapped = yongsan_mapped(c);
     // Keep the intercity islands and the mall in the same place whether
     // the player is using the local pair or the Gyeongin express pair.
-    if split {
+    if split || mapped {
         origin = han_layout(&b.course, mid).unwrap().positions[4] - 10. * dir;
     }
     if jungang {
@@ -3417,17 +3534,27 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     }
     // The station builder supplies 2/3, 4/5 and 6 on Line 1. Only the
     // outside Gyeongui–Jungang face and the mainline islands remain.
-    let secondary = if express {
+    let secondary = if mapped {
+        // The Gyeongui–Jungang Line brings its own platform 1.
+        vec![16., 32., 64.]
+    } else if express {
         vec![-52., 16., 32., 48.]
     } else if split {
         vec![-44., 16., 32., 48., 64.]
+    } else if jungang {
+        vec![-16., 0., 16., 32., 48.]
     } else {
-        vec![if jungang { 0. } else { -32. }, -16., 16., 32., 48., 64.]
+        vec![-32., -16., 16., 32., 48., 64.]
+    };
+    let spot = |off: f64| {
+        if mapped {
+            return yongsan_island(c, mid, off);
+        }
+        (origin + dir * if jungang { jungang_island(off) } else { off }, if off <= 0. { 8.4 } else { 8.62 })
     };
     for &off in &secondary {
-        let q = origin + off * dir;
+        let (q, w) = spot(off);
         let commuter = off <= 0.;
-        let w = if commuter { 8.4 } else { 8.62 };
         let height = if commuter { f } else { 0.58 };
         let l = q - w / 2.;
         let r = q + w / 2.;
@@ -3614,13 +3741,15 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
     for face in [-1., 1.] {
         let end = mid + face * dir * 97.5;
         let side = dir * face;
-        let columns = if split {
+        let columns = if mapped {
+            [&[-32., -16., 0.][..], &secondary].concat()
+        } else if split {
             [&[-28., -12., 4.][..], &secondary].concat()
         } else {
-            vec![-32., -16., 0., 16., 32., 48., 64.]
+            [&[-32., -16., 0., 16., 32., 48.][..], if jungang { &[] } else { &[64.] }].concat()
         };
         for off in columns {
-            let q = origin + dir * off;
+            let (q, _) = spot(off);
             b.pole(Mat::BASE, end, q, 3.31, 0.54, 6.8, 0xc5c6bd);
             for k in [-1., 1.] {
                 b.rod(
@@ -4200,7 +4329,7 @@ pub(super) fn catenary_beside(
             let [min, max] = span(&roads);
             let slab = suin_slab(c, st, d);
             let vault = if deck_hall(c, st) {
-                DECK_SOFFIT
+                deck_soffit(c, st)
             } else if konkuk(c, st) {
                 7.38
             } else if c.line.code == "K2" && (st.stop.code == "237" || elevated(c, st).is_some()) {
@@ -4297,8 +4426,9 @@ pub(super) fn catenary_beside(
 }
 // Approximated views across the station yard from Gyeongui–Jungang.
 // The Line 1 route builds these running tracks in the Han approach instead.
+// Distances of the OSM rails from the middle of the pair, less 32 m.
 fn yard_roads(x: f64, dir: f64) -> [f64; 12] {
-    [-22., -10., -6., 6., 10., 22., 26., 38., 42., 54., 58., 70.].map(|q| x + dir * q)
+    [-16.4, -11.1, -0.1, 4.8, 18.9, 22.9, 38., 41.6, 54.4, 58.6, 62.9, 78.7].map(|q| x + dir * q)
 }
 fn station_yard(b: &Batch, st: &Platform, x: f64) {
     let a = st.d - 137.;

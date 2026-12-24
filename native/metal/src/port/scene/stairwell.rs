@@ -31,7 +31,8 @@ pub fn well_tint(station: &str, wall: &str) -> u32 {
     }
 }
 pub fn stairwell_materials(kit: &Surfaces) {
-    if kit.has(STAIRWELL) {
+    // The last one made: another thread may be between the two.
+    if kit.has(ESCALATOR_WELL) {
         return;
     }
     for name in ["Stairwell", "Escalator well"] {

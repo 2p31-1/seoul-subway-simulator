@@ -4,18 +4,31 @@ use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
+use super::other_lines::{dug, mate_pair, mate_roads};
+use super::turnout::platform_end as reach_end;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::seoul::map::l1::open_roads;
 const WIDTH: f64 = 7.5;
+/// Width of the two islands. Where both lines are on the shared map their roads give it:
+/// half the difference of the two spacings, the same from either line.
+fn width(c: &Course, st: &Platform) -> f64 {
+    let own = gap_at(c, st.d);
+    mate_pair(c, st.d).map_or(WIDTH, |[down, up]| js::abs(js::abs(up - down) - js::abs(own)) / 2. - 2. * st.edge)
+}
+/// Whether either line lays its own roads through the station.
+fn shared(c: &Course) -> bool {
+    mate_pair(c, c.stations.iter().find(|s| s.stop.name == "금정").map_or(-1., |s| s.d)).is_some()
+}
 const RUN: f64 = 134.;
 
 pub fn geumjeong_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
     let s = if c.line.code == "K4" { 1. } else { -1. };
-    let left = if s > 0. { st.edge } else { -st.edge - WIDTH };
-    let right = left + WIDTH;
+    let left = if s > 0. { st.edge } else { -st.edge - width(c, st) };
+    let right = left + width(c, st);
     vec![
         Apron {
             left,
@@ -46,7 +59,7 @@ pub fn geumjeong_mapped(c: &Course, x: f64, z: f64) -> bool {
     let offset = if st.side > 0. {
         3.2
     } else {
-        WIDTH + 2. * st.edge + 3.65
+        width(c, st) + 2. * st.edge + 3.65
     };
     (dx * p.dx + dz * p.dz).abs() < RUN && side > -offset && side < gap_at(c, st.d) + offset
 }
@@ -94,13 +107,53 @@ pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
     let offset = if st.side > 0. {
         0.
     } else {
-        WIDTH + 2. * st.edge
+        width(c, st) + 2. * st.edge
     };
     if q < -offset - 3.5 || q > gap_at(c, st.d) + offset + 3.5 {
         return y;
     }
     let t = 1. - smoothstep(145., 204., (d - st.d).abs());
+    // The tracks between the two pairs keep to the level of the main line.
+    let h = gyeongbu_rail(c, x, z).filter(|_| !dug(c).is_empty()).map_or(h, |(rail, _)| rail);
     y + (h - 0.593 - y) * t
+}
+
+/// 경부선이 4호선 옆을 지나는 구간의 [z, 레일 높이]. 1호선 열차가 달리는 선형(`K1S`)의
+/// 높이를 옮긴 것이라, 4호선에서 보아도 1호선을 탈 때와 같은 높이에 있다. 그 높이 자체는 추정이다.
+const GYEONGBU: [[f64; 2]; 21] = [
+    [20303., 38.83],
+    [20341., 38.62],
+    [20490., 37.57],
+    [20621., 36.51],
+    [20683., 36.11],
+    [20745., 36.49],
+    [20807., 37.42],
+    [20936., 39.28],
+    [21007., 40.06],
+    [21080., 40.26],
+    [21229., 41.07],
+    [21303., 41.47],
+    [21378., 41.79],
+    [21603., 41.8],
+    [21715., 41.99],
+    [22126., 42.91],
+    [22314., 43.32],
+    [22426., 43.5],
+    [22538., 44.02],
+    [22651., 44.76],
+    [22729., 45.26],
+];
+/// 4호선에서 보는 경부선의 레일 높이와, 그 높이를 따르는 몫(구간의 두 끝에서 0). 4호선은 북쪽에서
+/// 그 밑으로, 남쪽에서 고가로 그 위를 지나므로 4호선의 높이를 따르면 안 된다.
+pub fn gyeongbu_rail(c: &Course, x: f64, z: f64) -> Option<(f64, f64)> {
+    let last = GYEONGBU.len() - 1;
+    if !(-3800. ..-2560.).contains(&x) || z <= GYEONGBU[0][0] || z >= GYEONGBU[last][0] || c.line.code != "K4" && dug(c).is_empty() {
+        return None;
+    }
+    let i = GYEONGBU[1..last].iter().filter(|p| p[0] <= z).count();
+    let ([a, p], [b, q]) = (GYEONGBU[i], GYEONGBU[i + 1]);
+    let end = js::min(z - GYEONGBU[0][0], GYEONGBU[last][0] - z);
+    Some((mix(p, q, (z - a) / (b - a)), smoothstep(0., 60., end)))
 }
 
 // Line 1 has the two through tracks between its own. They run into its
@@ -110,7 +163,8 @@ fn merged(c: &Course, d: f64, r: f64) -> f64 {
 }
 /// Offsets of the through tracks where they join Line 1.
 pub fn geumjeong_through(c: &Course, d: f64) -> Option<[f64; 2]> {
-    if c.line.code == "K4" {
+    // On the shared map the mains run on between the pair (map/l1.rs).
+    if c.line.code == "K4" || open_roads(c, d).is_some() {
         return None;
     }
     let st = c.nearest(d);
@@ -432,15 +486,16 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
         }
     }
     fixed(cursor, z);
+    let wide = width(&b.course, st);
     for t in [-1., 1.] {
         let end = st.d + 105. * t;
         for j in 0..5 {
             b.box_(
                 Mat::STEEL,
                 end,
-                x - s * WIDTH / 2.,
+                x - s * wide / 2.,
                 f + 0.14 + j as f64 * 0.28,
-                WIDTH,
+                wide,
                 0.045,
                 0.063,
                 0x8d8d85,
@@ -450,7 +505,7 @@ fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f6
             b.box_(
                 Mat::STEEL,
                 end,
-                x - s * WIDTH * j as f64 / 10.,
+                x - s * wide * j as f64 / 10.,
                 f + 0.665,
                 0.055,
                 1.33,
@@ -942,7 +997,8 @@ pub fn geumjeong_station(
     let c = &*b.course;
     let (a, z, roof) = (st.d - 105., st.d + 105., 5.07);
     let survey = station_survey(&c.line.code, &st.stop.code);
-    let pitch = st.edge + WIDTH + st.edge;
+    let wide = width(c, st);
+    let pitch = st.edge + wide + st.edge;
     let reach = if st.side > 0. { 0. } else { pitch };
     let local = pitch - reach;
     let through = (gap - 2. * local) / 3.;
@@ -959,9 +1015,33 @@ pub fn geumjeong_station(
     } else {
         [0, 2, 3, 5]
     } {
+        if shared(c) || matches!(index, 2 | 3) && c.line.code != "K4" && open_roads(c, st.d).is_some() {
+            continue;
+        }
         transfer_road(b, st.d, &roads, index);
     }
-    if st.side < 0. {
+    if shared(c) {
+        // Both lines lay their own ways up to the platforms from either scene. Between
+        // the platforms the ground under the four middle tracks belongs to Line 1.
+        let own = [[0.; 2], [gap_at(c, st.d), 0.]];
+        let pair = |at: f64| if st.side < 0. { [own[0], [gap_at(c, at), 0.]] } else { mate_roads(c, at).unwrap_or(own) };
+        let centre = |at: f64| (pair(at)[0][0] + pair(at)[1][0]) / 2.;
+        b.sweep_with(
+            Mat::STONE,
+            reach_end(c, st, -1.),
+            reach_end(c, st, 1.),
+            &[P(-0.5, -0.58), P(0.5, -0.58)],
+            0x796c5e,
+            0.5,
+            2.,
+            Sweep {
+                shift: Some(&centre),
+                stretch: Some(&|at| pair(at)[1][0] - pair(at)[0][0]),
+                height: Some(&|at, _, y| y + pair(at)[0][1]),
+                ..Sweep::default()
+            },
+        );
+    } else if st.side < 0. {
         b.sweep_with(
             Mat::STONE,
             st.d - 259.,
@@ -998,7 +1078,7 @@ pub fn geumjeong_station(
     } in aprons
     {
         let start = if s < 0. { right } else { left };
-        let edge = start + s * WIDTH;
+        let edge = start + s * wide;
         let mid = (start + edge) / 2.;
         let active = s == st.side;
         let toward = if active { 1. } else { -1. };
@@ -1018,7 +1098,7 @@ pub fn geumjeong_station(
                 end - t * 0.058,
                 mid,
                 (f - 0.54) / 2.,
-                WIDTH,
+                wide,
                 f + 0.53,
                 0.114,
                 0x93938e,

@@ -11,6 +11,7 @@ use crate::scene::nine_station::NINE_FINISH;
 use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::platform_access::{UNDERPASS_DROP, below_concourse};
 use crate::scene::platform_finish::Finish;
+use crate::scene::turnout::platform_access;
 use std::sync::Arc;
 
 /// The ticket hall in the building over the tracks of the Gyeongui, Jungang and
@@ -61,7 +62,8 @@ pub fn deck_reach(c: &Course, st: &Platform) -> Option<[f64; 2]> {
 }
 /// Whether the wires hang below the deck here.
 pub fn under_deck_hall(c: &Course, st: &Platform, d: f64) -> bool {
-    deck_reach(c, st).is_some_and(|[from, to]| d > st.d + from - 0.4 && d < st.d + to + 0.4)
+    let o = platform_access(c, st);
+    deck_reach(c, st).is_some_and(|[from, to]| d > o + from - 0.4 && d < o + to + 0.4)
 }
 /// High rooms with glass from floor to ceiling: Susaek under white trusses,
 /// Ilsan, Unjeong under a skylight, Donong and Chuncheon. Their height is held
@@ -78,29 +80,30 @@ pub fn plan_deck_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: 
 /// The same hall in a building of its own shape, cut short at `reach` past the
 /// middle of the platforms.
 pub fn building_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: f64, reach: f64) -> Arc<Hall> {
+    let o = platform_access(c, st);
     let z = js::min(END, reach - 2.1);
     let at = if z < GATE + 9. { WELL[1] + 3.6 } else { GATE };
-    let flight = |p: &Apron| Flight { d: st.d + FOOT, x: well_centre(c, st, p.left, p.right), width: 2.24, low: 0., count: 0. };
+    let flight = |p: &Apron| Flight { d: o + FOOT, x: well_centre(c, st, p.left, p.right), width: 2.24, low: 0., count: 0. };
     let left = lo + 0.14;
     let right = hi - 0.14;
     let off = js::min(4.1, (right - left) * 0.24);
     let mid = (left + right) / 2.;
     let seodongtan = st.stop.code == "P157-1";
-    let far = if seodongtan { [st.d + GATE - 1.5, st.d + END - 1.] } else { [st.d + GATE + 3., st.d + GATE + 8.2] };
+    let far = if seodongtan { [o + GATE - 1.5, o + END - 1.] } else { [o + GATE + 3., o + GATE + 8.2] };
     let hall = Hall {
         y: FLOOR,
-        a: st.d + WELL[0] - BACK,
-        gate: st.d + at,
-        z: st.d + z,
+        a: o + WELL[0] - BACK,
+        gate: o + at,
+        z: o + z,
         left,
         right,
         flights: aprons.iter().map(flight).collect(),
-        well: WELL.map(|w| st.d + w),
+        well: WELL.map(|w| o + w),
         mouths: [mid - off, mid + off],
         // Seodongtan has a high room with tall windows from floor to
         // ceiling (#30608, #32922).
         high: (seodongtan || lofty(c, st)).then_some(4.05),
-        windows: (z >= END).then_some([[st.d + GATE + 6.4, st.d + END - 0.6], far]),
+        windows: (z >= END).then_some([[o + GATE + 6.4, o + END - 0.6], far]),
         ..Hall::default()
     };
     keep_hall(c, st, hall.above())
@@ -250,9 +253,10 @@ pub fn deck_dress(line: &str, st: &Platform) -> Dress {
 
 /// Floor of a building over the tracks, open above the stairs.
 pub fn deck_slab(b: &Batch, st: &Platform, hall: &Hall, [from, to]: [f64; 2], [l, r]: [f64; 2], color: u32) {
+    let o = platform_access(&b.course, st);
     let slab = |u: f64, v: f64, p: f64, q: f64| {
         if v - u > 0.01 && q - p > 0.01 {
-            b.box_(Mat::CEMENT, st.d + (u + v) / 2., (p + q) / 2., 7.03, q - p, 1.14, v - u, color);
+            b.box_(Mat::CEMENT, o + (u + v) / 2., (p + q) / 2., 7.03, q - p, 1.14, v - u, color);
         }
     };
     slab(from, WELL[0], l, r);
@@ -268,6 +272,7 @@ pub fn deck_slab(b: &Batch, st: &Platform, hall: &Hall, [from, to]: [f64; 2], [l
 }
 /// The hollow building: a slab open over the stairs, walls and a flat roof.
 pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fascia: u32) {
+    let o = platform_access(&b.course, st);
     let look = hall_look(&b.course, st);
     let HallLook { wall, glass, trim, frame, .. } =
         look.unwrap_or(HallLook { wall: 0xc9c8c1, glass: 0x9fb8bd, trim: fascia, frame: None, vault: None, gable: None });
@@ -278,9 +283,9 @@ pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fasci
     let l = x - span / 2.;
     let r = x + span / 2.;
     deck_slab(b, st, hall, [from, to], [l, r], 0x8b8984);
-    b.box_(Mat::BASE, st.d + (from + to) / 2., x, 11.86, span + 0.4, 0.22, to - from + 0.3, trim);
+    b.box_(Mat::BASE, o + (from + to) / 2., x, 11.86, span + 0.4, 0.22, to - from + 0.3, trim);
     for [u, v] in [[from, PLAIN[0]], [PLAIN[1], to]] {
-        let at = st.d + (u + v) / 2.;
+        let at = o + (u + v) / 2.;
         let length = v - u;
         let n = js::max(1., js::round(length / 2.3));
         for k in [-1., 1.] {
@@ -293,16 +298,16 @@ pub fn deck_shell(b: &Batch, st: &Platform, lo: f64, hi: f64, hall: &Hall, fasci
         }
     }
     for d in [from, to] {
-        b.box_(Mat::BASE, st.d + d, x, 8.1, span - 0.4, 0.96, 0.24, wall);
-        b.box_(Mat::GLASS, st.d + d, x, 10.1, span - 0.5, 3.1, 0.06, glass);
+        b.box_(Mat::BASE, o + d, x, 8.1, span - 0.4, 0.96, 0.24, wall);
+        b.box_(Mat::GLASS, o + d, x, 10.1, span - 0.5, 3.1, 0.06, glass);
         let n = js::round(span / 2.3);
         for i in js::range_to(0., n) {
-            b.box_(Mat::PAINT, st.d + d, x + (i / n - 0.5) * (span - 0.5), 10.1, 0.14, 3.3, 0.16, frame);
+            b.box_(Mat::PAINT, o + d, x + (i / n - 0.5) * (span - 0.5), 10.1, 0.14, 3.3, 0.16, frame);
         }
     }
     // Shallow beams, clear of the ridges of the canopies below.
     for d in js::upto(PLAIN[1] + 2.2, to - 1., 4.4) {
-        b.box_(Mat::BASE, st.d + d, x, 6.4, span, 0.13, 0.184, 0x5f6662);
-        b.box_(Mat::STEEL, st.d + d, x, 6.32, span, 0.05, 0.33, 0x848e90);
+        b.box_(Mat::BASE, o + d, x, 6.4, span, 0.13, 0.184, 0x5f6662);
+        b.box_(Mat::STEEL, o + d, x, 6.32, span, 0.05, 0.33, 0x848e90);
     }
 }
