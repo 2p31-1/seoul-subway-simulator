@@ -1327,7 +1327,7 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
         let [a, b] = back[0][0];
         back[0].insert(0, [a + dx * 80., b + dz * 80.]);
     }
-    if on_lanes(key) {
+    if super::map::on(key) {
         let names: Vec<&str> = stops.iter().map(|s| s.name.as_str()).collect();
         super::map::fit_legs(key, &names, &mut forward, &mut back);
     }
@@ -1428,8 +1428,8 @@ pub fn departure(
     booking: Option<&Booking>,
     vehicle: Option<&str>,
 ) -> (Journey, Tracks) {
-    let (plan, mut tracks) = make_departure(db, key, index, dir, booking, vehicle, on_lanes(key));
-    if key == "K6" && dir == 1. && on_lanes(key) {
+    let (plan, mut tracks) = make_departure(db, key, index, dir, booking, vehicle, super::map::on(key));
+    if key == "K6" && dir == 1. && super::map::on(key) {
         tracks.get_mut(key).expect("no K6")[0] = Arc::new(super::eungam::entered(db));
     }
     (plan, tracks)
@@ -1437,17 +1437,6 @@ pub fn departure(
 /// The local trains of a line as the others that share its rails see them.
 pub fn departure_of(db: &Arc<Database>, key: &str) -> (Journey, Tracks) {
     make_departure(db, key, 0, 1., None, None, true)
-}
-/// Whether both directions run on the lanes of one reference course, see
-/// seoul/map and docs/rail-map.md. A line joins once its checks agree.
-/// `LANES=1` moves every line, `LANES=K3,K8` only those, `LANES=0` none.
-fn on_lanes(key: &str) -> bool {
-    static LANES: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("LANES").ok());
-    match LANES.as_deref() {
-        None => super::map::moved(key),
-        Some("1") => true,
-        Some(list) => list.split(',').any(|l| l == key),
-    }
 }
 /// Without `shared`, each direction keeps the path of its own OSM ways.
 pub(crate) fn make_departure(

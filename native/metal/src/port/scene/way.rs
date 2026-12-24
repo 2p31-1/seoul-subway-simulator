@@ -223,7 +223,7 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     if s.siding.as_deref() == Some("inner") {
         let length = platform_reach(c, s, d - s.d);
         // The islands of the airport line are 7 to 9 m wide.
-        if c.line.code == "Ke" {
+        if c.line.code == "Ke" && crate::seoul::map::on("Ke") {
             return -base - island_width(c, d);
         }
         return -base - 8.08 * (1. - smoothstep(length, length + 85., js::abs(d - s.d)));
