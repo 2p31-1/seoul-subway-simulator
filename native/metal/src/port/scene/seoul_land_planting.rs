@@ -13,6 +13,7 @@ use super::seoul_facades::{SeoulBlock, tree};
 use super::seoul_landmarks::{pavement, ridge_roof};
 use super::stations::gyeyang_front::gyeyang_plot;
 use super::stations::exit_court::court_ground;
+use super::stations::line78_town::landmark_ground;
 use super::stations::lot::lot_ground;
 use super::ttukseom::ttukseom_paved;
 use super::unyeon_woods::unyeon_woods;
@@ -60,6 +61,7 @@ impl Planting<'_> {
         if code == "K7" && ttukseom_paved(x, z) || matches!(code, "Kc" | "K3") && oksu_path(x, z) || code == "Ka" && gyeyang_plot(x, z)
             || lot_ground(code, x, z)
             || court_ground(x, z, width)
+            || landmark_ground(x, z, width)
         {
             return None;
         }

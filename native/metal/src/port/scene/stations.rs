@@ -29,6 +29,7 @@ pub mod line1_services;
 pub mod line34_boards;
 pub mod line34_halls;
 pub mod line34_town;
+pub mod line78_town;
 pub mod line34_props;
 pub mod loop_rail;
 pub mod maglev_airport;
