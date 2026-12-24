@@ -75,9 +75,11 @@ pub fn shared(key: &str) -> impl Iterator<Item = &'static Shared> {
 
 /// `key`의 역에 함께 서는 다른 노선의 각역 열차. 같은 노선의 다른 운행은 빼고, 역은 따로 두고
 /// 선로만 함께 쓰는 구간도 뺀다.
+/// 서울역행 전철은 같은 노선이지만 행신과 강매에서 섬의 안쪽 면에 서므로, 안전문의 정차 화면과
+/// 발판이 어느 방향을 타든 함께 있도록 넣는다.
 pub fn guests(key: &str) -> impl Iterator<Item = &'static Shared> {
     let table = [l1::SHARED, east::SHARED, south::SHARED, solo::SHARED].into_iter().flatten();
-    table.filter(move |s| s.on == key && s.key[..2] != key[..2] && !s.between() && (s.kinds.is_empty() || s.kinds.contains(&"일반")))
+    table.filter(move |s| s.on == key && (s.key[..2] != key[..2] || s.key == "KcS") && !s.between() && (s.kinds.is_empty() || s.kinds.contains(&"일반")))
 }
 
 /// 줄기 자신의 간격을 OSM에서 잰 값으로 고치는 자리. `own`은 지금의 식이 낸 값이고,
