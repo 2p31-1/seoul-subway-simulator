@@ -38,3 +38,5 @@ plutil -lint "$plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 # Downloaded or copied files may carry quarantine flags, which are rejected.
 xattr -cr "$app"
+# No operator's name may be in the app. See docs/metal-parity/operators.md.
+"$here/scripts/check-names.py" "$app"
