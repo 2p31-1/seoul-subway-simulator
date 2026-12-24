@@ -6,6 +6,8 @@ use super::gwangmyeong::gwangmyeong_layout;
 use super::gwangmyeong_yard;
 use super::wide_yards::suwon_main;
 use super::han::han_layout;
+use super::yongsan_north_yard::yongsan_north_pairs;
+use crate::seoul::map::l1::seen;
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_axis;
 use super::yongsan_traffic::{YongsanTraffic, yongsan_cars, yongsan_traffic};
@@ -59,8 +61,11 @@ impl Roads {
             if han.pair == 4 {
                 return None;
             }
-            let x = han.positions[if down { 4 } else { 5 }];
-            return clear(x, x.abs().min((x - han.gap).abs()).min((han.positions[4] - han.positions[5]).abs()));
+            // North of the hall the rails lie as surveyed (yongsan_north_yard.rs).
+            let north = |c: &Course, d: f64| yongsan_north_pairs(c, d).map(|pairs| pairs[1]);
+            let mains = seen(c, d, &north).or_else(|| north(c, d)).unwrap_or([han.positions[4], han.positions[5]]);
+            let x = mains[usize::from(!down)];
+            return clear(x, x.abs().min((x - han.gap).abs()).min((mains[0] - mains[1]).abs()));
         }
         let station = c.nearest(d);
         let code = station.stop.code.as_str();

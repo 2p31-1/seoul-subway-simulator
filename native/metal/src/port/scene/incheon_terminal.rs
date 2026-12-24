@@ -22,7 +22,7 @@ use std::sync::Arc;
 // Buffer nodes 2394400586, 2394400540 and 2394400539 project to +118.2,
 // +182.5 and +182.6 m. The rebuilt track 2 boarding area is 80 m closer
 // to the hall than stop node 5204562065 (NIB, youtube.com/watch?v=Xfu1MQ4NKJA).
-const OFFSET: f64 = 64.3;
+pub const OFFSET: f64 = 64.3;
 const THROAT: f64 = -197.;
 const CLEARANCE: f64 = 118.2;
 
@@ -419,13 +419,16 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         let z = road.centre + half + 4.5;
         let mut positions: Vec<f64> = vec![];
         let active = st.platform.as_ref().is_some_and(|p| *p == (i + 1).to_string());
+        // Where both directions share the model, the train may stand at the other face.
+        let active = b.far.map_or(active, |face| face.is(edge, s));
         for j in js::range(0., t.count) {
             let centre = c.car(road.centre, j);
             let body = Some(c.coach(centre));
             for &dz in &t.doors {
                 let d = c.shift(centre, -dz);
                 positions.push(d);
-                if !active {
+                // Shared platforms get the gap fillers of both trains (station.rs).
+                if !active || labels.both() {
                     continue;
                 }
                 let sill = c.body_edge(centre, dz, 1., body);

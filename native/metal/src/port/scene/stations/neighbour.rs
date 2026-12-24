@@ -6,7 +6,7 @@ use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
-use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond};
+use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
@@ -42,6 +42,7 @@ const SUSAEK: Island =
     Island { left: -37.4, right: -29., doors: true, post: 0xd1cebe, deck: 0x908474, beam: 0xb8b097, rows: 0., eave: 5.35, rise: 0.6, bend: &[], lift: 0., of: None };
 const NEUNGGOK: Island =
     Island { left: 5.86, right: 14.85, doors: false, post: 0xa8adb0, deck: 0xb4b2a6, beam: 0x818184, rows: 0., eave: 5.75, rise: -0.5, bend: &[], lift: 0., of: None };
+const HOEGI: Island = Island {left: 0., right: 0., doors: true, post: 0xe0ded3, deck: 0x8f9b80, beam: 0x398164, rows: 2.6, eave: 5.1, rise: 1.2, bend: &[], lift: 0., of: Some(Beyond { line: "Kc", left: Some(Track::Down), right: Some(Track::Up) })};
 /// Cheongnyangni: flat pale ceilings on one row of round columns (4223, 42003).
 /// The heights are estimates from those photographs.
 const CHEONGNYANGNI: Island =
@@ -52,10 +53,12 @@ fn islands(line: &str, code: &str) -> &'static [Island] {
     match (line, code) {
         // Hoegi: Line 1 runs 4.7 and 18.5 m to the left (photographs 20181 and 5209).
         (_, "K118") => {
-            &[Island { left: -17.05, right: -6.25, doors: true, post: 0xe0ded3, deck: 0x8f9b80, beam: 0x398164, rows: 2.6, eave: 5.1, rise: 1.2, bend: &[], lift: 0., of: None }]
+            &[Island { left: -17.05, right: -6.25, of: Some(Beyond { line: "K1", left: Some(Track::Down), right: Some(Track::Up) }), ..HOEGI }]
         }
         // Platforms 1 and 2, then 7 and 8, seen from platform 4 (OSM 623814227 and
         // 623814221). Gyeongchun trains at platform 2 see 3 to 6 instead.
+        // The Jungang island beside it, on the same level (25763).
+        ("K1", "123") => &[HOEGI],
         ("Kf", "K117") => &[
             Island { left: 8., right: 15.8, of: Some(Beyond { line: "Kc", left: None, right: Some(Track::Down) }), ..CHEONGNYANGNI },
             Island { left: 24.8, right: 33.2, of: Some(Beyond { line: "Kc", left: Some(Track::Up), right: None }), ..CHEONGNYANGNI },
@@ -150,6 +153,7 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
         // road for Yongmun and returns to it. OSM has it 4.0 m from that road and 3.0 m
         // from the other, too close for two trains. The middle is an estimate.
         "K110" if c.line.code == "Kc" => &[(false, &[[-315., 0.], [-262., 3.2], [-150., 3.5], [165., 3.5], [210., 3.3], [258., 0.]])],
+        "K118" if crate::seoul::map::on("K1") => &[],
         "K118" => &[(false, &[[-640., -4.6], [110., -4.6], [175., -9.2]])],
         // On the shared map the Seohae Line brings its own refuge tracks.
         "K321" if crate::seoul::map::on("Ki") => &[],
@@ -162,6 +166,10 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
 }
 fn korail(c: &Course) -> bool {
     c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")
+}
+/// Line 1 where both it and the Jungang Line are on the shared map.
+fn line_one(c: &Course) -> bool {
+    c.line.code == "K1" && ["K1", "Kc"].into_iter().all(crate::seoul::map::on)
 }
 /// Yongsan, the Jungang tracks. Line 1 trains use the other face of platform 2.
 pub fn yongsan_jungang(line: &str, code: &str) -> bool {
@@ -229,6 +237,10 @@ impl Neighbour {
             }
             Kind::Table(..) => None,
         }
+    }
+    /// Whether the line it belongs to draws its own way at `d` (`other_lines::along`).
+    pub fn self_drawn(&self, c: &Course, d: f64) -> bool {
+        matches!(self.kind, Kind::Line(i) if other_lines::self_drawn(c, i, d))
     }
     /// The walled bed that carries a road past the platforms (`other_lines::SPURS`).
     pub fn bank(&self, b: &Batch) {
@@ -374,7 +386,7 @@ pub fn neighbour_mapped(c: &Course, [x, z, u, v]: [f64; 4]) -> bool {
 pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     let c = &*b.course;
     let code = &*st.stop.code;
-    let rows = if korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki") { islands(&c.line.code, code) } else { &[] };
+    let rows = if korail(c) || c.line.code == "Ki" && crate::seoul::map::on("Ki") || line_one(c) { islands(&c.line.code, code) } else { &[] };
     if rows.is_empty() {
         return;
     }
@@ -384,6 +396,10 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
     }
     let floor = f;
     for row in rows {
+        // The line it belongs to draws it itself (scene/station.rs).
+        if row.of.as_ref().is_some_and(|of| b.part || partners(c, &st.stop.name).iter().any(|(o, _)| o.line.code == of.line)) {
+            continue;
+        }
         // A raised platform stands on the ground the player's rails lie on.
         let (f, foot, waist) = (floor + row.lift, js::min(0., row.lift) - 1.36, row.lift + 0.37);
         let [a, z] = match row.bend {

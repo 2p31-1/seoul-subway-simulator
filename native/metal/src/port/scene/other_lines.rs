@@ -2,10 +2,10 @@
 //! 어느 계통의 열차에서 보아도 같은 곳에 있다. 기준 선형으로 옮긴 계통에만 있다.
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::mix;
+use crate::lines::{Line, mix};
 use crate::scene::turnout::{far_turnout_end, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::trunk::keeps_loop;
+use crate::seoul::trunk::{keeps_loop, shares};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -113,7 +113,7 @@ impl Spur {
     }
 }
 /// 끊기지 않고 이어진 한 선로.
-pub struct Road(Vec<Point>);
+pub struct Road(Vec<Point>, Option<Arc<Line>>);
 impl Road {
     pub fn ends(&self) -> [f64; 2] {
         [self.0[0][0], self.0[self.0.len() - 1][0]]
@@ -127,13 +127,14 @@ impl Road {
 struct Roads(Vec<Road>);
 fn of(c: &Course) -> &[Road] {
     let Some(others) = &c.track.others else { return &[] };
-    let lines = || others.courses().iter().filter(|o| c.line.code != "Kc" || o.line.code != "K1");
+    // 한 지도로 옮기지 않은 노선은 방향마다 자리가 다르므로 배경에 맡긴다.
+    let lines = || others.courses().iter().filter(|o| crate::seoul::map::on(&o.line.code));
     let all = || {
         let mut out = spurs(c, c);
         for o in lines() {
             // 앞의 계통과 함께 쓰는 선로는 한 번만 그린다.
             let more = beside(c, o, &out);
-            out.extend(more);
+            out.extend(more.into_iter().map(|road| Road(road.0, Some(o.line.clone()))));
             out.extend(spurs(c, o));
         }
         Roads(out)
@@ -262,6 +263,113 @@ pub fn beyond(c: &Course, name: &str, row: &Beyond, width: f64) -> Option<Slab> 
     }
     out.sort_by(|a, b| a[0].total_cmp(&b[0]));
     Some(Slab(out))
+}
+/// 옆 노선이 자기 연선을 통째로 그리는 구간. 앞은 `c`의 거리, 뒤는 그 노선의 거리다.
+pub struct Along {
+    pub course: Arc<Course>,
+    pub spans: Vec<[[f64; 2]; 2]>,
+}
+struct Alongs(Vec<Along>);
+/// 두 노선이 나란한 구간. 어느 쪽의 장면에서도 두 노선의 연선(자갈, 비탈, 전주, 울타리)을 모두
+/// 짓는다. 줄기를 함께 쓰는 곳, 터널, 두 노선의 선로가 `CLEAR`보다 가까운 곳은 뺀다. 기준
+/// 선형에만 있다.
+pub fn along(c: &Course) -> &[Along] {
+    const CLEAR: f64 = 3.5;
+    const PITCH: f64 = 10.;
+    let Some(others) = c.track.others.as_ref().filter(|_| c.track.lane.is_none()) else { return &[] };
+    let pair = |o: &&Arc<Course>| {
+        let (a, b) = (&*c.line.code, &*o.line.code);
+        PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && apart(a, b, stops[0]))
+    };
+    let spans = |o: &Arc<Course>| {
+        // 두 장면이 같은 구간을 얻도록 언제나 경의중앙선에서 잰다.
+        let turned = c.line.code != "Kc";
+        let (p, q) = if turned { (&**o, c) } else { (c, &**o) };
+        let (grid, far) = (grid(q), reach(p, q));
+        let other = |u: f64| {
+            let f = p.frame(u);
+            let d = foot(q, &grid, f.x, f.z)?;
+            let g = q.frame(d);
+            let x = ((g.z - f.z) * f.dx - (g.x - f.x) * f.dz) * p.layout_sign(u);
+            let own = [0., gap_at(p, u)];
+            let theirs = [x, x + gap_at(q, d)];
+            let clear = own.iter().all(|a| theirs.iter().all(|b| js::abs(a - b) > CLEAR));
+            let along = f.dx * g.dx + f.dz * g.dz > ALONG;
+            let ground = !p.tunnel(u) && !q.tunnel(d);
+            (along && ground && clear && js::abs(x) < far && !shares(q, d) && !shares(p, u)).then_some(d)
+        };
+        let mut out: Vec<[[f64; 2]; 2]> = vec![];
+        let mut open: Option<[f64; 4]> = None;
+        for u in js::upto(0., p.length, PITCH) {
+            open = match (open, other(u)) {
+                (Some([a, _, from, to]), Some(d)) if d > to => Some([a, u, from, d]),
+                (last, next) => {
+                    out.extend(last.map(|[a, z, from, to]| [[a, z], [from, to]]));
+                    next.map(|d| [u, u, d, d])
+                }
+            };
+        }
+        out.extend(open.map(|[a, z, from, to]| [[a, z], [from, to]]));
+        out.retain(|s| s[0][1] - s[0][0] > 3. * PITCH);
+        if turned {
+            out.iter_mut().for_each(|s| s.reverse());
+        }
+        out
+    };
+    let all = || Alongs(others.courses().iter().filter(pair).map(|o| Along { course: o.clone(), spans: spans(o) }).collect());
+    &c.memo.peek(all).0
+}
+/// `c`의 `a`~`z`에서 옆 노선이 스스로 그리는 구간. 이어진 조각은 틈 없이 맞닿는다.
+pub fn along_within(c: &Course, a: f64, z: f64) -> Vec<(Arc<Course>, [f64; 2])> {
+    let mut out = vec![];
+    for row in along(c) {
+        for [own, theirs] in &row.spans {
+            let (from, to) = (js::max(a, own[0]), js::min(z, own[1]));
+            if to - from < 0.01 {
+                continue;
+            }
+            let there = |u: f64| {
+                if u == own[0] || u == own[1] {
+                    return theirs[(u == own[1]) as usize];
+                }
+                let f = c.frame(u);
+                let guess = theirs[0] + (u - own[0]) / (own[1] - own[0]) * (theirs[1] - theirs[0]);
+                js::max(theirs[0], js::min(theirs[1], settle(&row.course, guess, f.x, f.z)))
+            };
+            out.push((row.course.clone(), [there(from), there(to)]));
+        }
+    }
+    out
+}
+/// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
+pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
+    let Some(line) = of(home(c))[i].1.as_ref().filter(|_| c.track.lane.is_none()) else { return false };
+    along(c).iter().any(|row| row.course.line.code == line.code && row.spans.iter().any(|[own, _]| own[0] <= d && d <= own[1]))
+}
+/// 역을 저마다의 모형으로 함께 그리는 두 노선과 그 역. 어느 노선의 장면에서도 두 모형을 모두
+/// 지으므로 승강장, 지붕, 역사, 스크린도어가 같은 곳에 같은 모습으로 선다.
+pub const PARTNERS: &[([&str; 2], &[&str])] =
+    &[(["Kc", "KcS"], &["수색", "디지털미디어시티", "한국항공대"]), (["Kc", "Kf"], &["상봉", "청량리"]), (["Kc", "Ki"], &["능곡"])];
+/// 두 노선이 이 역에 저마다의 모형을 두는가.
+pub fn apart(a: &str, b: &str, name: &str) -> bool {
+    let on = crate::seoul::map::on;
+    a != b && on(a) && on(b) && PARTNERS.iter().any(|(pair, stops)| pair.contains(&a) && pair.contains(&b) && stops.contains(&name))
+}
+/// 이 역에서 선로와 승강장 아래의 바닥, 역사를 상대 노선이 그리는가. 능곡의 네 승강장은
+/// 경의중앙선의 땅 위에 함께 서고, 수색의 역사 하나는 타는 노선이 그린다.
+pub fn yields_ground(line: &str, name: &str) -> bool {
+    line == "Ki" && apart("Kc", line, name)
+}
+pub fn yields_hall(line: &str, name: &str, part: bool) -> bool {
+    yields_ground(line, name) || part && name == "수색"
+}
+pub fn partners<'a>(c: &'a Course, name: &str) -> Vec<(&'a Arc<Course>, &'a Platform)> {
+    let h = home(c);
+    let Some(others) = &h.track.others else { return vec![] };
+    let own = &*h.line.code;
+    let beside = |o: &&Arc<Course>| apart(own, &o.line.code, name);
+    let station = |o: &'a Arc<Course>| Some((o, o.stations.iter().find(|s| s.stop.name == name)?));
+    others.courses().iter().filter(beside).filter_map(station).collect()
 }
 /// `d`에서 시작해 `x`, `z`에 가장 가까운 거리를 찾는다.
 fn settle(c: &Course, mut d: f64, x: f64, z: f64) -> f64 {
@@ -397,6 +505,7 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
     let (code, other) = (&*c.line.code, &*o.line.code);
     let (name, [from, to]) = match (code, other) {
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
+        ("Kc", "K1") => ("용산", [-1008., 200.]),
         ("Kc", "Kd") => ("왕십리", [-620., 286.]),
         _ => return false,
     };
@@ -421,7 +530,7 @@ fn close(run: &mut Vec<Point>, out: &mut Vec<Road>) {
         points.push(end);
     }
     if points.len() > 5 {
-        out.push(Road(points));
+        out.push(Road(points, None));
     }
 }
 
