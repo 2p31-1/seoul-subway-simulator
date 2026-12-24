@@ -1,7 +1,11 @@
 //! 가까이에서 보는 고속열차. 거리마다 세 단계이고, 먼 단계는 `intercity::make_intercity`의 모형이다.
 //! 겉의 도장과 이음선은 셰이더가 차의 좌표로 그린다(shaders/glsl/express*.glsl).
+mod cheongchun;
+pub mod drive;
 mod itx;
 mod ktx;
+mod ktx_cab;
+mod maeum;
 mod mugunghwa;
 mod parts;
 pub mod rig;
@@ -26,6 +30,8 @@ pub const MIDDLE: f64 = 170.;
 const BODY: [Mat; 2] = [mat("express"), mat("express tail")];
 const GLASS: [Mat; 2] = [mat("express glass"), mat("express glass tail")];
 const PRINT: Mat = mat("express print");
+/// 표시기가 꺼진 글자 그림.
+const UNLIT: Mat = mat("express print dark");
 const SHEET: [f64; 2] = [1024., 512.];
 const LETTERS: Stack = &["Inter Variable", "Noto Sans KR Variable", "Apple SD Gothic Neo", "sans-serif"];
 
@@ -136,6 +142,7 @@ fn furnish(kit: &Surfaces) {
         polygon_offset: Some([-1., -2.]),
         ..Material::standard()
     };
+    kit.set("express print dark", Material { emissive: color(0x000000), ..print.clone() });
     kit.set("express print", print);
 }
 
@@ -150,6 +157,8 @@ pub struct Car {
     leaves: Option<[(usize, Matrix4); 2]>,
     /// 집전장치, 와이퍼, 바퀴, 대차와 둘째 문.
     joints: Vec<rig::Joint>,
+    /// 문짝이 미끄러지는 거리(m). 없으면 0.97이다.
+    slide: Option<f64>,
     /// 뒤로 돌려 이은 차. 차의 왼쪽이 편성의 오른쪽이다.
     turned: bool,
 }
@@ -193,10 +202,18 @@ impl Car {
         for (k, (_, local)) in leaves.iter_mut().enumerate() {
             let t = open[if self.turned { 1 - k } else { k }];
             let (out, along) = (js::min(1., t / 0.22), js::max(0., (t - 0.14) / 0.86));
-            let shift = Matrix4::new().make_translation(SIDES[k] * 0.075 * out, 0., 0.97 * along * along * (3. - 2. * along)).to_owned();
+            let shift = Matrix4::new().make_translation(SIDES[k] * 0.075 * out, 0., self.slide.unwrap_or(0.97) * along * along * (3. - 2. * along)).to_owned();
             *local = *Matrix4::new().multiply_matrices(*local, shift);
         }
         Some(leaves)
+    }
+    /// 문에 딸린 모든 마디의 자리: 문짝과, `joints`에 든 둘째 문과 발판.
+    pub fn opened(&self, open: [f64; 2]) -> impl Iterator<Item = (usize, Matrix4)> {
+        let more = self.joints.iter().filter_map(move |j| match j.part {
+            rig::Part::Door(k) => Some((j.node, j.at(open[if self.turned { 1 - k } else { k }]))),
+            _ => None,
+        });
+        self.doors(open).into_iter().flatten().chain(more)
     }
 }
 
@@ -207,33 +224,99 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
         IntercityKind::Ktx => ktx_set(),
         IntercityKind::Mugunghwa => mugunghwa::make(kit),
         IntercityKind::Itx => itx::make(kit),
+        IntercityKind::Cheongchun => cheongchun::make(kit),
+        IntercityKind::Maeum => maeum::make(kit),
         _ => return None,
     })
+}
+/// 먼 단계까지 새로 만든 차종의 먼 모형. 나머지는 `intercity::make_intercity`가 만든다.
+pub fn make_far(kit: &Surfaces, kind: IntercityKind) -> Option<Model> {
+    furnish(kit);
+    match kind {
+        IntercityKind::Cheongchun => Some(cheongchun::far(kit)),
+        IntercityKind::Maeum => Some(maeum::far(kit)),
+        _ => None,
+    }
 }
 /// 운전과 승차에 쓸 자료. 아직 만들지 않은 차종은 없다.
 pub fn rig(kind: IntercityKind) -> Option<&'static rig::Rig> {
     match kind {
         IntercityKind::Ktx => Some(&ktx::RIG),
+        IntercityKind::Mugunghwa => Some(&mugunghwa::RIG),
+        IntercityKind::Itx => Some(&itx::RIG),
+        IntercityKind::Cheongchun => Some(&cheongchun::RIG),
+        IntercityKind::Maeum => Some(&maeum::RIG),
         _ => None,
     }
 }
+/// KTX의 등을 회로마다 켜고 끈다. 앞뒤 어느 쪽 동력차가 전조등을 켜는지는 셰이더가 정한다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Circuits {
+    pub front: bool,
+    pub tail: bool,
+    pub saloon: bool,
+    pub cab: bool,
+    pub board: bool,
+}
+impl Circuits {
+    pub const ON: Self = Self { front: true, tail: true, saloon: true, cab: true, board: true };
+    /// 꺼진 등의 밝기를 0으로 한 모양. `power`는 동력차라 실내등이 운전실의 것이다.
+    fn wire(self, shape: &Arc<CoachGeometry>, power: bool) -> Arc<CoachGeometry> {
+        let room = if power { self.cab } else { self.saloon };
+        let off = |part: u8| match part {
+            2 => !self.front,
+            3 => !self.tail,
+            1 | 20..=22 | 30 => !room,
+            _ => false,
+        };
+        if !shape.vertices.iter().any(|v| off(v.finish[3])) {
+            return shape.clone();
+        }
+        let mut shape = CoachGeometry::clone(shape);
+        for v in shape.vertices.iter_mut().filter(|v| off(v.finish[3])) {
+            v.finish[2] = 0;
+        }
+        Arc::new(shape)
+    }
+}
 fn ktx_set() -> Detail {
+    ktx_lit(Circuits::ON)
+}
+/// 등의 상태를 고른 KTX. 직접 운전할 때 쓴다.
+pub fn make_lit(kit: &Surfaces, lights: Circuits) -> Detail {
+    furnish(kit);
+    ktx_lit(lights)
+}
+fn ktx_lit(lights: Circuits) -> Detail {
     use ktx::Kind;
     let style = Style;
     let mut model = Model::default();
     for _ in 0..20 {
         model.node(0, Matrix4::new());
     }
-    let power = [ktx::power_near(&style), ktx::power_mid()];
-    let coach = |kind, centre, seeds: &[u32]| -> (Vec<Shapes>, Shapes, Shapes) {
-        (seeds.iter().map(|s| ktx::coach_near(kind, centre, *s)).collect(), ktx::coach_mid(kind, centre), ktx::step(kind))
+    let wired = |shapes: Shapes, power: bool| Shapes { body: lights.wire(&shapes.body, power), ..shapes };
+    let power = [ktx::power_near(&style), ktx::power_mid()].map(|s| wired(s, true));
+    let coach = |kind, centre, seeds: &[u32]| -> (Vec<Shapes>, Shapes) {
+        (seeds.iter().map(|s| wired(ktx::coach_near(kind, *s), false)).collect(), wired(ktx::coach_mid(kind, centre), false))
     };
     // 속이 다른 둘을 번갈아 써서 이웃한 차의 승객이 같지 않다.
     let end = coach(Kind::End, false, &[11]);
     let first = coach(Kind::First, false, &[23]);
     let middle = coach(Kind::Middle, false, &[37, 52]);
     let centre = coach(Kind::Middle, true, &[71]);
-    let leaves = [false, true].map(|first| SIDES.map(|s| ktx::leaf(s, first)));
+    let leaves = [false, true].map(|first| SIDES.map(|s| wired(ktx::leaf(s, first), false)));
+    let one = |draw: &dyn Fn(&CoachMesh)| {
+        let m = CoachMesh::new(false, false, false);
+        draw(&m);
+        Shapes::pack(m, CoachMesh::new(false, false, false), CoachMesh::new(false, false, false))
+    };
+    // 대차의 틀과 바퀴 축. 첫째는 동력 대차, 둘째는 관절 대차다.
+    let trucks = [false, true].map(|joint| one(&|m| parts::truck(m, 0., joint, !joint)));
+    let axles = [false, true].map(|joint| one(&|m| parts::wheelset(m, 0., 0., !joint)));
+    let steps = SIDES.map(ktx::step);
+    let wipers = SIDES.map(ktx::wiper);
+    let hinges = parts::hinges(ktx::MAST, 1.);
+    let arms = [0, 1, 2].map(|k| one(&|m| parts::arm(m, k, ktx::MAST, 1., hinges[k])));
     let mut cars = vec![];
     for i in 0..20usize {
         let turned = i >= 10;
@@ -242,7 +325,7 @@ fn ktx_set() -> Detail {
         let tail = turned as usize;
         let mut car = Car { turned, ..Car::default() };
         let put = |model: &mut Model, shapes: &Shapes, node: usize| -> Vec<usize> {
-            let parts = [(&shapes.body, BODY[tail]), (&shapes.glass, GLASS[tail]), (&shapes.text, PRINT)];
+            let parts = [(&shapes.body, BODY[tail]), (&shapes.glass, GLASS[tail]), (&shapes.text, if lights.board { PRINT } else { UNLIT })];
             let filled = parts.into_iter().filter(|p| !p.0.indices.is_empty());
             filled
                 .map(|(shape, material)| {
@@ -253,12 +336,44 @@ fn ktx_set() -> Detail {
                 })
                 .collect()
         };
+        let joint = |model: &mut Model, car: &mut Car, parent: usize, part: rig::Part, home: Matrix4, motion: rig::Motion, amount: f64| -> usize {
+            let mut j = rig::Joint { part, node: 0, home, motion };
+            j.node = model.node(parent, j.at(amount));
+            car.joints.push(j);
+            j.node
+        };
+        let to = |[x, y, z]: crate::train::geometry::V, angle: f64| posed(v3(x, y, z), Euler::new(angle, 0., 0.));
+        const ACROSS: crate::train::geometry::V = [1., 0., 0.];
+        let truck = |model: &mut Model, car: &mut Car, z: f64, shared: bool| {
+            let bogie = joint(model, car, node, rig::Part::Bogie, to([0., 0., z], 0.), rig::Motion::Turn([0., 1., 0.], 1.), 0.);
+            car.near.extend(put(model, &trucks[shared as usize], bogie));
+            for d in SIDES {
+                let axle = joint(model, car, bogie, rig::Part::Wheels, to([0., parts::WHEEL, d * parts::AXLE], 0.), rig::Motion::Turn(ACROSS, -1.), 0.);
+                car.near.extend(put(model, &axles[shared as usize], axle));
+            }
+        };
         if i == 0 || i == 19 {
             car.near = put(&mut model, &power[0], node);
             car.middle = put(&mut model, &power[1], node);
+            for z in ktx::RIG.spec.cars[0].bogies {
+                truck(&mut model, &mut car, z, false);
+            }
+            for (k, s) in SIDES.into_iter().enumerate() {
+                let w = joint(&mut model, &mut car, node, rig::Part::Wiper, to(ktx::wiper_root(s), 0.), rig::Motion::Turn(ktx::WIPER, -s), 0.);
+                car.near.extend(put(&mut model, &wipers[k], w));
+            }
+            // 값이 0이면 접은 자리다. 달릴 때는 뒤쪽 동력차의 것만 편다.
+            let raised = if turned { 1. } else { 0. };
+            let mut parent = node;
+            for (k, fold) in [0.07, -0.12, 0.05].into_iter().enumerate() {
+                let from = if k == 0 { [0.; 3] } else { hinges[k - 1] };
+                let origin = [0, 1, 2].map(|c| hinges[k][c] - from[c]);
+                parent = joint(&mut model, &mut car, parent, rig::Part::Pantograph, to(origin, fold), rig::Motion::Turn(ACROSS, -fold), raised);
+                car.near.extend(put(&mut model, &arms[k], parent));
+            }
         } else {
             // 2~4호차가 특실이다.
-            let (kind, (near, mid, step)) = match i {
+            let (kind, (near, mid)) = match i {
                 1 | 18 => (Kind::End, &end),
                 2..=4 => (Kind::First, &first),
                 9 => (Kind::Middle, &centre),
@@ -266,7 +381,7 @@ fn ktx_set() -> Detail {
             };
             car.near = put(&mut model, &near[i % near.len()], node);
             car.middle = put(&mut model, mid, node);
-            car.steps = put(&mut model, step, node);
+            ktx::bogies(kind, i == 9, |z, shared| truck(&mut model, &mut car, z, shared));
             let text = Shapes::pack(CoachMesh::new(false, false, false), CoachMesh::new(false, false, false), ktx::labels(kind, i, &style));
             car.near.extend(put(&mut model, &text, node));
             let home = posed(v3(0., 0., kind.door() - Kind::Middle.door()), Euler::new(0., 0., 0.));
@@ -276,6 +391,11 @@ fn ktx_set() -> Detail {
                 for list in [&mut car.near, &mut car.middle] {
                     list.extend(put(&mut model, &leaves[(kind == Kind::First) as usize][k], hinge));
                 }
+                // 발판은 닫혔을 때 문턱 밑에 들어가 있다.
+                let s = SIDES[k];
+                let slide = rig::Motion::Slide([s * 0.30, 0., 0.]);
+                let step = joint(&mut model, &mut car, node, rig::Part::Door(k), to([-s * 0.30, 0., kind.door()], 0.), slide, 0.);
+                car.near.extend(put(&mut model, &steps[k], step));
                 (hinge, home)
             });
             car.leaves = Some(nodes);

@@ -40,20 +40,47 @@ fn jungang(c: &Course) -> Option<Corridor> {
     Some(Corridor { west: (at("K117")? + at("K118")?) / 2., east: if gyeongchun { at("K119")? + JUNGNANG_FORK } else { at("K121")? } })
 }
 
+/// The tunnel the GTX-A shares with the high speed trains from Suseo. Both
+/// ends have platforms of their own for those, which are not modelled, so the
+/// trains keep 700 m away from them (a guess).
+fn suseo(c: &Course) -> Option<Corridor> {
+    let at = |name: &str| Some(c.stations.iter().find(|s| s.stop.name == name)?.d * c.dir);
+    let (a, b) = (at("수서").filter(|_| c.line.code == "KoS")?, at("동탄")?);
+    Some(Corridor { west: a.min(b) + 700., east: a.max(b) - 700. })
+}
+
 /// The lateral positions of the roads intercity trains run on.
 #[derive(Clone, Copy, Debug)]
 pub struct Roads {
     jungang: Option<Corridor>,
+    suseo: Option<Corridor>,
 }
 impl Roads {
     pub fn new(c: &Course) -> Self {
-        Self { jungang: jungang(c) }
+        Self { jungang: jungang(c), suseo: suseo(c) }
     }
     /// `intercityAxis`: `None` where no separate road is modelled.
     pub fn axis(&self, c: &Course, path: &Path, d: f64) -> Option<f64> {
         let down = path.forward * c.dir > 0.;
         let one = c.line.code.starts_with("K1");
         let clear = |x: f64, distance: f64| (distance >= 3.6).then_some(x);
+        if path.kind == IntercityKind::Cheongchun {
+            // The Gyeongchun line has two tracks for all trains. One ahead of the
+            // player on the same track is never in sight; one going the other way
+            // takes the platform road where it calls and the through road elsewhere.
+            let station = c.nearest(d);
+            let calls = path.calls.iter().any(|q| !q.pass && (q.at - station.d).abs() < 1.);
+            let aside = !calls && matches!(station.siding.as_deref(), Some("through" | "outer"));
+            let x = if aside { siding_at(c, d) } else { 0. };
+            let within = self.jungang.is_some_and(|road| d * c.dir >= road.west);
+            return if path.forward < 0. { Some(gap_at(c, d) - x) } else { (x.abs() >= 3.6).then_some(x) }.filter(|_| within);
+        }
+        if let Some(road) = self.suseo {
+            // Two tracks for all trains: one ahead of the player on the same
+            // track is never in sight, so only the other direction is shown.
+            let at = d * c.dir;
+            return (path.forward < 0. && at >= road.west && at <= road.east).then(|| gap_at(c, d));
+        }
         if let Some(han) = han_layout(c, d) {
             // A Gyeongbu express player may already be on the main pair.
             if han.pair == 4 {
@@ -131,6 +158,10 @@ impl Roads {
     /// low islands at Yeongdeungpo, Gwangmyeong, Suwon and further south lie
     /// outside the two main roads, so it is the side away from the other one.
     fn platform_side(&self, c: &Course, path: &Path, at: f64) -> Option<f64> {
+        if path.kind == IntercityKind::Cheongchun {
+            // Both platforms of a station look alike from a train on their track.
+            return Some(js::sign(c.door_side(&c.nearest(at).track)));
+        }
         let back = Path { calls: vec![], forward: -path.forward, ..path.clone() };
         let away = self.axis(c, path, at)? - self.axis(c, &back, at)?;
         (away.abs() > 1.).then(|| js::sign(away) * c.layout_sign(at) * path.forward)
@@ -279,9 +310,11 @@ impl IntercityTraffic {
                 continue;
             }
             let whole = self.roads.jungang.is_some_and(|road| at * c.dir + half >= road.west && at * c.dir - half <= road.east);
+            let tunnel = self.roads.suseo.is_some();
+            let whole = whole || tunnel || kind == IntercityKind::Cheongchun;
             if whole
-                && (at < position - c.half_train - 90.
-                    || at > position + c.half_train + 600.
+                && (at < position - c.half_train - if tunnel { half } else { 90. }
+                    || at > position + if tunnel { 850. } else { c.half_train + 600. }
                     || !self.roads.clear_formation(c, path, at, half, position, opposing))
             {
                 continue;
@@ -376,6 +409,75 @@ mod tests {
     use std::cell::Cell;
     use std::sync::Arc;
 
+    /// Going to Chuncheon the player meets the ITX-Cheongchun on the other
+    /// track, and at Gapyeong it stands with its doors open on the platform side.
+    #[test]
+    fn the_itx_cheongchun_calls_at_gapyeong() {
+        let railway = crate::session::Railway::open().unwrap();
+        for dir in [1., -1.] {
+            let line = railway.line("Kf").unwrap();
+            let index = if dir > 0. { 0 } else { line.stops.len() - 1 };
+            let pick = crate::session::Pick { key: "Kf".into(), index, dir, booking: None, vehicle: line.train.number.clone() };
+            let prefs = crate::seoul::environment::Preferences::default();
+            let Ok(game) = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None) else { panic!("{dir}") };
+            let c = game.sim.course.clone();
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            assert_eq!(traffic.paths().iter().filter(|p| p.kind == IntercityKind::Cheongchun).count(), 88);
+            let plan = plan(&c, None);
+            let gapyeong = c.stations.iter().find(|s| s.stop.name == "가평").unwrap().d;
+            let (mut seen, mut opened) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+            for t in (0..86400).step_by(5) {
+                traffic.update(&state(&c, &plan, t as f64, gapyeong), &[]);
+                for train in traffic.trains().iter().filter(|t| t.kind == IntercityKind::Cheongchun) {
+                    seen.insert(train.id);
+                    assert_eq!(train.cars.len(), 8);
+                    if train.doors != [0.; 2] {
+                        opened.insert(train.id);
+                    }
+                }
+            }
+            println!("Kf {dir}: {}편, 문 연 것 {}편", seen.len(), opened.len());
+            assert!(seen.len() >= 18 && opened.len() >= 15);
+        }
+    }
+
+    /// Through the shared tunnel to Dongtan the trains of a whole day come the
+    /// other way, complete, clear of the player's own track.
+    #[test]
+    fn trains_from_suseo_meet_the_player_in_the_tunnel() {
+        let railway = crate::session::Railway::open().unwrap();
+        for dir in [1., -1.] {
+            let line = railway.line("KoS").unwrap();
+            let index = if dir > 0. { 0 } else { line.stops.len() - 1 };
+            let pick = crate::session::Pick { key: "KoS".into(), index, dir, booking: None, vehicle: line.train.number.clone() };
+            let prefs = crate::seoul::environment::Preferences::default();
+            let Ok(game) = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None) else { panic!("{dir}") };
+            let c = game.sim.course.clone();
+            let mut traffic = IntercityTraffic::new(&c).unwrap();
+            assert!(traffic.kinds().any(|k| k == IntercityKind::Srt) && traffic.kinds().any(|k| k == IntercityKind::Ktx));
+            for path in traffic.paths() {
+                assert!(path.calls.windows(2).all(|q| q[1].time - q[0].time > 900. && q[1].time - q[0].time < 1200.), "{path:?}");
+            }
+            let plan = plan(&c, None);
+            let middle = c.stations.iter().map(|s| s.d).sum::<f64>() / c.stations.len() as f64;
+            let mut seen = std::collections::HashSet::new();
+            for t in (0..86400).step_by(5) {
+                traffic.update(&state(&c, &plan, t as f64, middle), &[]);
+                for train in traffic.trains() {
+                    seen.insert(train.id);
+                    assert_eq!(train.cars.len(), train.kind.lengths().len());
+                    assert_eq!(train.doors, [0.; 2]);
+                    for car in &train.cars {
+                        let near = c.place(middle, 0., 0.);
+                        assert!((car.position[1] - near.y).abs() < 60.);
+                    }
+                }
+            }
+            println!("KoS {dir}: {}편", seen.len());
+            assert!(seen.len() > 60, "{}", seen.len());
+        }
+    }
+
     fn train(t: &Train) -> Value {
         let (road, index) = match t.id {
             TrainId::Road(i) => ("road", i),
@@ -424,7 +526,8 @@ mod tests {
                         let seen = if matches!(t.id, TrainId::Road(_)) { &road } else { &flyover };
                         seen.set(seen.get() + t.cars.len());
                     }
-                    Value::List(traffic.trains().iter().map(train).collect())
+                    // The record knows nothing of the ITX-Cheongchun.
+                    Value::List(traffic.trains().iter().filter(|t| t.kind != IntercityKind::Cheongchun).map(train).collect())
                 };
                 Value::List(run["ticks"].list().iter().map(tick).collect())
             };

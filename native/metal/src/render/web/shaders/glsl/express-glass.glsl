@@ -6,7 +6,7 @@
   else hole=doorGlass(vPlace,0.);
   if(hole>.004)discard;
   // 창 둘레의 검은 고무와 인쇄 띠
-  float rim=part<10.5?.030:part<13.5?.020:.034;
+  float rim=part<10.5?.044:part<13.5?.020:.034;
   float edge=1.-smoothstep(rim-.004,rim+.004,-hole);
   float clearLamp=part<10.5&&lampEye(vPlace,vPlace.z+11.35)<.004?1.:0.;
   if(clearLamp>.5)edge*=.8;

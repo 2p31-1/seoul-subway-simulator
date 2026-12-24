@@ -2,7 +2,7 @@
   vec3 place=vPlace;
   float grime=0.,cabinLit=0.,rough=vPart.x/255.,metal=vPart.y/255.;
   vec3 paint=diffuseColor.rgb;
-  const vec3 IVORY=vec3(.640,.632,.592),BLUE=vec3(.052,.112,.372),TEAL=vec3(.010,.455,.375);
+  const vec3 IVORY=vec3(.628,.612,.556),BLUE=vec3(.088,.142,.440),TEAL=vec3(.018,.555,.465);
   const vec3 SCARLET=vec3(.46,.020,.030),SKIRT=vec3(.088,.086,.080),ROOF=vec3(.262,.246,.226),INKED=vec3(.012,.013,.016);
   float fine=cloud(place.zy*vec2(2.1,5.))*.6+cloud(place.zy*vec2(17.,3.))*.4;
   if(part>9.5&&part<10.5){
@@ -35,7 +35,9 @@
     paint=mix(paint,BLUE,inside(abs(y-.885)-.066));
     float lines=0.;
     // 연결기 덮개
-    lines=max(lines,seam(max(plate(vec2(d,y),vec2(-2.,-.6),vec2(1.76,1.515),.34),.29-y),.007));
+    // 위 가장자리는 흡기구 밑에서 한 단 올라가고, 옆은 띠를 지나 둥글게 돌아 밑에서 앞으로 간다.
+    float lid=y-.058*(1.-smoothstep(.245,.300,x));
+    lines=max(lines,seam(plate(vec2(d,lid),vec2(-2.,.37),vec2(1.76,1.50),.555),.008));
     if(d<1.7&&y<1.5)lines=max(lines,seam(x,.0035)*.7);
     lines=max(lines,seam(d-4.27,.006)*step(.8,y));
     lines=max(lines,seam(d-7.22,.005)*step(.8,y)*step(y,3.4));
@@ -83,7 +85,7 @@
     }
     paint=mix(paint,INKED,lines*.85);
     // 앞쪽의 벌레 자국, 아래로 갈수록 짙은 먼지
-    grime=.10+.55*smoothstep(1.7,.35,y)*(.45+.55*fine)+.16*smoothstep(3.3,4.1,y);
+    grime=.10+.55*smoothstep(1.7,.35,y)*(.45+.55*fine)+.34*smoothstep(3.4,4.1,y)*(.5+.5*fine);
     grime+=.25*smoothstep(1.9,.2,d)*step(.975,speck(floor(place.xy*vec2(140.))))*step(1.,y)*(1.-smoothstep(.2,.9,fwidth(y)*140.));
     rough=mix(mix(.24,.55,grime),.95,vented);metal=.05;
   }else if(part>10.5&&part<15.5){
@@ -143,12 +145,17 @@
       lines=max(lines,.55*seam(plate(place.zy,vec2(2.2,.98),vec2(3.3,1.34),.01),.003));
     }else{
       lines=max(lines,seam(opening+.004,.010));
-      paint=mix(paint,vec3(.62),inside(plate(place.zy,vec2(middle+.18,1.42),vec2(middle+.31,1.68),.02)));
-      paint=mix(paint,INKED,inside(length(place.zy-vec2(middle+.245,1.60))-.026));
+      float card=plate(place.zy,vec2(middle+.18,1.42),vec2(middle+.31,1.68),.02);
+      paint=mix(paint,vec3(.78),inside(card));
+      lines=max(lines,.7*seam(card,.004));
+      paint=mix(paint,INKED,inside(plate(place.zy,vec2(middle+.215,1.55),vec2(middle+.275,1.65),.012)));
+      float key=length(place.zy-vec2(middle+.245,1.24));
+      paint=mix(paint,vec3(.40),inside(key-.030));
+      paint=mix(paint,INKED,inside(key-.013));
     }
     paint=mix(paint,INKED,lines*.85);
     float leak=smoothstep(.55,.95,cloud(vec2(z*13.,y*.5)))*smoothstep(3.3,2.6,y);
-    grime=.07+.50*smoothstep(1.35,.35,y)*(.4+.6*fine)+.07*leak+.35*smoothstep(3.40,3.47,y)*(.5+.5*fine);
+    grime=.07+.62*smoothstep(1.40,.35,y)*(.35+.65*fine)+.07*leak+.62*smoothstep(3.38,3.47,y)*(.45+.55*fine);
     grime+=.25*smoothstep(1.4,.0,stop-abs(z))*smoothstep(1.6,.8,y);
     rough=mix(.25,.6,grime);metal=.05;
   }else if(part>19.5&&part<22.5){
@@ -169,7 +176,7 @@
     paint=mix(vec3(.018,.022,.026),vec3(.10,.095,.080),band*glow);
     cabinLit=.55*glow;rough=.08;metal=.0;
   }else{
-    grime=part<.5?.30*smoothstep(1.4,.2,place.y)*(.4+.6*fine):0.;
+    grime=part<.5?.42*smoothstep(1.4,.2,place.y)*(.4+.6*fine):0.;
   }
   vec3 dust=mix(vec3(.155,.132,.100),vec3(.070,.062,.052),fine);
   paint=mix(paint,dust,clamp(grime,0.,.85));

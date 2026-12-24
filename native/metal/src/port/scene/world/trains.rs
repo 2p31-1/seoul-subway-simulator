@@ -6,7 +6,7 @@ use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::material::Surfaces;
 use crate::lines::Line;
-use crate::model::{Model, ModelId, SceneSink};
+use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
 use crate::scene::traffic::{CarPose, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
@@ -106,7 +106,9 @@ pub(in crate::scene) struct Shell {
 }
 pub(in crate::scene) fn shells(model: &Model, lengths: &[f64]) -> Arc<[Shell]> {
     let car = |(i, length): (usize, &f64)| {
-        let draw = &model.draws[i];
+        // The body is the first draw below the node of the car.
+        let below = |d: &&Draw| d.node == i + 1 || model.nodes[d.node].parent == Some(i + 1);
+        let draw = model.draws.iter().find(below).expect("a body for each car");
         let size = draw.shape.bounding_box();
         let turn = if draw.node == i + 1 { Matrix4::new() } else { model.nodes[draw.node].local };
         Shell { turn, bounds: Some(Bounds { min: size.min, max: size.max }).filter(|b| b.is_shell(*length)) }
@@ -267,7 +269,7 @@ impl OtherTrains {
                 if now != level || moved {
                     let parts = &detail.cars[i];
                     parts.show(sink, id, level, t.doors.iter().any(|d| *d > 0.));
-                    for (node, local) in parts.doors(t.doors).into_iter().flatten() {
+                    for (node, local) in parts.opened(t.doors) {
                         sink.set_transform(id, node, &local);
                     }
                 }
@@ -326,5 +328,8 @@ fn stock(kind: IntercityKind) -> intercity::IntercityKind {
         IntercityKind::Cheongryong => To::Cheongryong,
         IntercityKind::Mugunghwa => To::Mugunghwa,
         IntercityKind::Itx => To::Itx,
+        IntercityKind::Srt => To::Srt,
+        IntercityKind::Cheongchun => To::Cheongchun,
+        IntercityKind::Maeum => To::Maeum,
     }
 }

@@ -19,6 +19,10 @@ pub enum IntercityKind {
     Cheongryong,
     Mugunghwa,
     Itx,
+    /// The former SRT sets, the same body as the Sancheon.
+    Srt,
+    Cheongchun,
+    Maeum,
 }
 /// One body shared by every car that looks the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -83,6 +87,9 @@ pub fn make_intercity(kit: &Surfaces, kind: IntercityKind) -> (Model, Vec<f64>) 
             let paint = Material { vertex_colors: true, ..Material::standard() };
             kit.set(name, paint.with_program(Program(program), vec![]));
         }
+    }
+    if let Some(model) = super::express::make_far(kit, kind) {
+        return (model, intercity_lengths(kind));
     }
     let cars = intercity_cars(kind);
     let mut shapes: Vec<(CarModel, Arc<CoachGeometry>)> = vec![];
@@ -194,10 +201,16 @@ pub fn intercity_cars(kind: IntercityKind) -> Vec<IntercityCar> {
         IntercityKind::Cheongryong => super::emu_ktx::formation(true),
         IntercityKind::Mugunghwa => conventional::mugunghwa(),
         IntercityKind::Itx => conventional::itx(),
+        IntercityKind::Srt => express(true),
+        // These have a distant model of their own in train/express.
+        IntercityKind::Cheongchun | IntercityKind::Maeum => vec![],
     }
 }
 pub fn intercity_lengths(kind: IntercityKind) -> Vec<f64> {
-    intercity_cars(kind).iter().map(|car| car.length).collect()
+    match super::express::rig(kind) {
+        Some(rig) => rig.spec.cars.iter().map(|car| car.length()).collect(),
+        None => intercity_cars(kind).iter().map(|car| car.length).collect(),
+    }
 }
 
 const WHITE: f64 = rgb(0xe0e3e4);
@@ -441,6 +454,9 @@ m.box_(TRIM, TYRE, [s * (if san { 1.497 } else { 1.42 }), 2.055, TIP + 7.553], [
 
 /// `z`는 가운데의 자리, `k`는 크기다. 배경 모형은 -5.401과 1을 쓴다.
 pub(in crate::train) fn emblem(m: &CoachMesh, s: f64, w: f64, z: f64, k: f64) {
+if !super::marks::OPERATOR_MARKS {
+return;
+}
 let at = |u: f64, v: f64| [s * (w + 0.023), 1.975 + v * 0.428 * k, z - s * (u + 0.23 * v) * 0.451 * k];
 let bar = |a: f64, b: f64, c: f64, d: f64, color: f64| {
 let r = 0.103 / js::hypot(&[d - b, c - a]);
