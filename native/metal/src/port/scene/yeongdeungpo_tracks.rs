@@ -10,8 +10,9 @@ use std::sync::LazyLock;
 // lines of the station model. Singil side: 5 runs into 6 at 77 m, 6 into 7 at
 // 188 m. Sindorim side: 5 is OSM 311725613 and 6 is 315166260; 315166254
 // between 4 and 5 ends at a buffer stop.
-// Roads 8 and 9 are moved by up to 0.9 m where the map has them closer than
-// four metres to their neighbour.
+// An estimate: roads 8 and 9 are moved by up to 0.9 m where the map has them,
+// at 2.9 m the closest and too near for two trains to pass, less than
+// four metres from their neighbour.
 // `road` and `along` (the metres on that road itself) hold one number for
 // each ten metres from -480 on, `wired` and `plain` the ends of a siding and
 // evenly spaced numbers between them.
@@ -113,8 +114,20 @@ mod tests {
                 assert!(off.abs() < 0.15, "road {} at {s}: {off:.2}", i + 1);
             }
         }
+    }
+    #[test]
+    fn roads_are_measured_along_the_curve() {
+        // Road 1 bends 0.0202 rad to the south over the 90 m towards Sindorim
+        // on the map and lies straight over the 90 m towards Singil, so a road
+        // further south is shorter by its distance times that angle.
+        let across = |s: f64, i: usize| road(0, s) - road(i, s);
         for i in 0..9 {
-            assert!((station_metre(i, 0.)).abs() < 1e-9 && (station_metre(i, 90.) - 90.).abs() < 1.5);
+            assert!(station_metre(i, 0.).abs() < 1e-9);
+            for (s, bend) in [(90., 0.0202), (-90., 0.)] {
+                let own = s - bend * across(s, i);
+                let off = station_metre(i, own) - s;
+                assert!(off.abs() < 0.15, "road {} at {s}: {off:.2}", i + 1);
+            }
         }
     }
     #[test]
