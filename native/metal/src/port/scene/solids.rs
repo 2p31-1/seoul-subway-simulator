@@ -212,6 +212,17 @@ impl Solids {
         }
         best
     }
+    /// Every triangle that `touch` would find on its own.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn touching(&self, x: f64, z: f64, lo: f64, hi: f64, r: f64) -> Vec<[f64; 9]> {
+        let alone = |t: &&[f64; 9]| {
+            let mut one = Self::default();
+            one.clear(self.x, self.y, self.z, 0);
+            one.triangle([[t[0], t[1], t[2]], [t[3], t[4], t[5]], [t[6], t[7], t[8]]]);
+            one.touch(x, z, lo, hi, r).is_some()
+        };
+        self.corners.iter().filter(alone).copied().collect()
+    }
     /// The nearest thing between two heights within `r` of a point.
     pub fn touch(&mut self, x: f64, z: f64, lo: f64, hi: f64, r: f64) -> Option<Touch> {
         let mut best = r * r;

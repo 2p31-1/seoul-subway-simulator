@@ -22,7 +22,7 @@ use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
 use super::namwirye::namwirye_station;
 use super::oksu_station::oksu_station;
-use super::platform_access::{below_concourse, pierce, stairwell, underpass_end, underpass_steps, Well};
+use super::platform_access::{boarded, below_concourse, pierce, stairwell, underpass_end, underpass_steps, Well};
 use super::rail_ground::rail_foot;
 use super::signs::Signs;
 use super::sindorim::sindorim_station;
@@ -1184,9 +1184,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let w = right - left;
         let center = (left + right) / 2.;
         let side = if left > 0. { 1. } else { -1. };
-        let active = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+        let active = boarded(b, st, left, right);
+        let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
-            if active { c.dir } else { -c.dir }
+            if near { c.dir } else { -c.dir }
         } else {
             0.
         };
@@ -2030,12 +2031,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            let boards = labels.boards.as_ref().filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
+            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
             if let Some(boards) = boards {
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra);
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { labels.led } else { labels.platform };
+                let sign = if screen { labels.led } else { labels.boarding(near) };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
@@ -2475,8 +2476,9 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
     }
     for j in js::through(-3., 3., 1.) {
         let at = d + j * 2.19;
-        // The beams stop at the openings of the stairs.
-        let crossed = |hall: &&Hall| at > hall.well[0] - 0.2 && at < hall.well[1] + 0.2;
+        // The beams stop at the openings of the stairs, and where the heads of
+        // people on them come up.
+        let crossed = |hall: &&Hall| at > hall.well[0] - 0.7 && at < hall.well[1] + 0.2;
         let cuts = upper.filter(crossed).map_or(vec![], |hall| hall.holes());
         let mut from = x - span / 2.;
         for [l, r] in cuts.into_iter().chain([[x + span / 2.; 2]]) {
