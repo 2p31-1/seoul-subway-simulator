@@ -353,7 +353,8 @@ fn every_exit_can_be_walked() {
 }
 
 /// 승강장에서 계단 끝까지, 다시 계단 끝에서 승강장까지 앞으로 걷는다. 거리로
-/// 이어지는 계단은 걷는 도중에 자리가 바뀌면 닿은 것으로 센다.
+/// 이어지는 계단은 걷는 도중에 자리가 바뀌면 닿은 것으로 센다. 그런 계단은 끝이
+/// 뚜껑 아래에 있기도 하다. 되돌아 걸을 때는 자리가 바뀌기 바로 전에 섰던 곳에서 떠난다.
 #[test]
 #[ignore = "역마다 1분쯤 걸린다"]
 fn every_stair_can_be_walked() {
@@ -388,8 +389,12 @@ fn every_stair_can_be_walked() {
             for (i, e) in platform_exits(c, st).iter().enumerate() {
                 let ahead = (e.end_d - e.d).signum();
                 let (foot, head) = ((e.d - ahead * 1.2, e.x, e.y), (e.end_d, e.end_x, e.end_y));
+                let mut stood = None;
                 for (way, from, to) in [("위아래로", foot, head), ("되돌아", head, foot)] {
-                    let [p, q] = [from, to].map(|(d, x, y)| c.place(d, x, y));
+                    let [mut p, q] = [from, to].map(|(d, x, y)| c.place(d, x, y));
+                    if let Some((eye, feet)) = stood.take() {
+                        (p.x, p.y, p.z) = (eye.x, feet, eye.z);
+                    }
                     let yaw = (p.x - q.x).atan2(p.z - q.z);
                     world.arrive(Arrival { feet: v3(p.x, p.y + 0.1, p.z), yaw, d: from.0, way: None });
                     draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
@@ -402,16 +407,18 @@ fn every_stair_can_be_walked() {
                         if left < 0.8 {
                             break;
                         }
+                        let feet = world.view.flight.person.feet;
                         world.view.flight.person.yaw = (eye.x - q.x).atan2(eye.z - q.z);
                         world.step_flight(&sim, 1. / 30., Controls { forward: true, ..Controls::default() });
                         let next = world.view.flight.person.eye;
                         passed = (next.x - eye.x).hypot(next.z - eye.z) > 3.;
                         if passed {
+                            stood = Some((eye, feet));
                             break;
                         }
                     }
                     let good = passed || left < 0.8;
-                    println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { "거리로 나감".into() } else { format!("남은 거리 {left:.1} m") });
+                    println!("{key} {dir} {} 계단 {i} {way}: {}", st.stop.name, if passed { format!("거리로 나감 (계단 끝까지 {left:.1} m)") } else { format!("남은 거리 {left:.1} m") });
                     if !good {
                         blocked(&world, c, st.d, q.y);
                         println!("    막은 것: {}", blockers(&world, &stage));
