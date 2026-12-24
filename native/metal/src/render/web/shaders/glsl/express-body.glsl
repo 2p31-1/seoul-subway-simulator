@@ -43,8 +43,8 @@
     lines=max(lines,seam(d-7.22,.005)*step(.8,y)*step(y,3.4));
     lines=max(lines,seam(d-17.72,.006)*step(.8,y));
     float side=step(.75,x);
-    lines=max(lines,side*seam(plate(vec2(d,y),vec2(1.93,1.24),vec2(2.74,2.10),.17),.006));
-    lines=max(lines,side*seam(plate(vec2(d,y),vec2(3.12,1.17),vec2(3.42,1.60),.09),.005));
+    lines=max(lines,side*seam(plate(vec2(d,y),vec2(2.36,1.20),vec2(3.02,2.10),.15),.006));
+    lines=max(lines,side*seam(plate(vec2(d,y),vec2(3.24,1.17),vec2(3.52,1.60),.09),.005));
     lines=max(lines,side*seam(plate(vec2(d,y),vec2(1.24,1.06),vec2(1.52,1.27),.03),.005));
     // 등 사이의 통풍 살
     float grille=plate(vec2(place.x,y),vec2(-.245,1.62),vec2(.245,1.88),.05);
@@ -166,6 +166,15 @@
     float opening=plate(place.zy,vec2(doorMiddle(style)-.43,.8),vec2(doorMiddle(style)+.43,3.10),.04);
     if(opening<0.)discard;
     paint*=mix(1.,.55,smoothstep(.035,.0,hole)*.6);
+    cabinLit=1.;
+  }else if(part>22.5&&part<23.5){
+    // KTX 운전실의 옆벽과 천장: 창만 뚫고, 창 둘레는 검은 틀, 앞유리 위는 어두운 덮개다.
+    float d=place.z+11.35,hole=powerGlass(place,d);
+    if(hole<-.004)discard;
+    paint=mix(paint,vec3(.016,.017,.019),1.-smoothstep(.028,.032,hole));
+    paint*=mix(1.,.72,smoothstep(2.72,2.68,place.y));
+    float joint=seam(d-4.40,.003)+seam(place.y-3.40,.003)*step(4.4,d);
+    paint*=1.-.6*clamp(joint,0.,1.);
     cabinLit=1.;
   }else if(part>.5&&part<1.5){
     cabinLit=1.;

@@ -227,7 +227,7 @@ pub fn power_near(style: &Style) -> Shapes {
             let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
             [s * (w * js::pow(1. - js::pow((y - BELT) / h, n), 1. / n) + 0.006), y, z]
         };
-        label(&text, style.print("set"), &number, s, TIP + 2.32, 1.67, 0.42, 0.20);
+        label(&text, style.print("set"), &number, s, TIP + 2.69, 1.67, 0.42, 0.20);
     }
     Shapes::pack(m, glass, text)
 }
@@ -284,9 +284,9 @@ fn lamps(m: &CoachMesh) {
     }
 }
 fn blinds(m: &CoachMesh) {
-    // 반쯤 내린 햇빛 가리개
+    // 말아 올린 햇빛 가리개. 눈높이(3.22 m)보다 위에 둔다.
     for s in SIDES {
-        m.quad(indoor(0.30), rgb(0xa9a598), front(s * 0.07, 3.36, -0.07), front(s * 0.80, 3.33, -0.07), front(s * 0.84, 3.16, -0.07), front(s * 0.07, 3.18, -0.07), None, None, None);
+        m.quad(indoor(0.30), rgb(0xa9a598), front(s * 0.07, 3.43, -0.07), front(s * 0.80, 3.38, -0.07), front(s * 0.82, 3.31, -0.07), front(s * 0.07, 3.355, -0.07), None, None, None);
     }
 }
 fn roof_gear(m: &CoachMesh) {

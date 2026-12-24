@@ -409,6 +409,22 @@ mod tests {
     use std::cell::Cell;
     use std::sync::Arc;
 
+    /// Every train of the timetable that goes the other way past `at` in the
+    /// day the clock covers. Two numbers with the same times are one coupled train.
+    fn due(traffic: &IntercityTraffic, sim: impl Fn(f64) -> IntercityClock, at: f64) -> std::collections::BTreeSet<u64> {
+        let mut due = std::collections::BTreeSet::new();
+        for path in traffic.paths().iter().filter(|p| p.forward < 0.) {
+            let place = |t: i32| position_on_day(&path.calls, path.forward, path.days, sim(t as f64));
+            if (5..86400).step_by(5).any(|t| place(t - 5).zip(place(t)).is_some_and(|(a, b)| a > at && b <= at)) {
+                due.insert(path.calls[0].time.to_bits());
+            }
+        }
+        due
+    }
+    fn times(traffic: &IntercityTraffic, seen: &std::collections::HashSet<TrainId>) -> std::collections::BTreeSet<u64> {
+        seen.iter().map(|id| if let TrainId::Road(i) = id { traffic.paths()[*i].calls[0].time.to_bits() } else { panic!() }).collect()
+    }
+
     /// Going to Chuncheon the player meets the ITX-Cheongchun on the other
     /// track, and at Gapyeong it stands with its doors open on the platform side.
     #[test]
@@ -437,7 +453,9 @@ mod tests {
                 }
             }
             println!("Kf {dir}: {}편, 문 연 것 {}편", seen.len(), opened.len());
-            assert!(seen.len() >= 18 && opened.len() >= 15);
+            let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, gapyeong)), gapyeong);
+            assert!(due.len() >= 15 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
+            assert!(due.is_subset(&times(&traffic, &opened)), "{} {}", due.len(), opened.len());
         }
     }
 
@@ -474,7 +492,8 @@ mod tests {
                 }
             }
             println!("KoS {dir}: {}편", seen.len());
-            assert!(seen.len() > 60, "{}", seen.len());
+            let due = due(&traffic, |t| intercity_clock(&state(&c, &plan, t, middle)), middle);
+            assert!(due.len() > 50 && due.is_subset(&times(&traffic, &seen)), "{} {}", due.len(), seen.len());
         }
     }
 

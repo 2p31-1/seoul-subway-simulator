@@ -2,7 +2,7 @@
 //!
 //! 쓸 수 있는 실내 사진을 찾지 못했다. 가운데 한 자리인 운전대, 오른쪽의 출력 손잡이와 그 뒤의 전후진 손잡이는
 //! 같은 계열(TGV) 운전실의 일반 배치를 따랐고, 치수와 화면의 자리는 모두 앞유리와 차체 단면 안에 맞춘 추정이다.
-use super::ktx::{BELT, FULL, HALF, TIP, TOP, curve, half_ring};
+use super::ktx::{TIP, half_ring};
 use super::parts::*;
 use super::rig::{Cab, Floor, Proof, Room, Screen};
 use crate::js;
@@ -77,11 +77,6 @@ pub const ROOMS: [Room; 20] = {
     rooms
 };
 
-/// 코끝에서 `d`, 높이 `y`인 겉면의 반너비.
-fn wide(d: f64, y: f64) -> f64 {
-    let (w, h, n) = (curve(&HALF, d), curve(&TOP, d) - BELT, curve(&FULL, d));
-    w * js::pow(js::max(0., 1. - js::pow((y - BELT) / h, n)), 1. / n)
-}
 pub fn cab(m: &CoachMesh) {
     let z = |d: f64| TIP + d;
     let (black, grey, cream) = (rgb(0x1d1f21), rgb(0x3c4044), rgb(0xa8a496));
@@ -91,13 +86,10 @@ pub fn cab(m: &CoachMesh) {
         m.box_(dim, rgb(0x343534), [0., DECK - 0.03, z((a + b) / 2.)], [w, 0.06, b - a]);
     }
     for s in SIDES {
-        let wall: Vec<Vec<V>> = (0..=8).map(|i| 3.45 + 2.17 * i as f64 / 8.).map(|d| (0..=6).map(|k| DECK + 0.65 * k as f64 / 6.).map(|y| [s * (wide(d, y) - 0.06), y, z(d)]).collect()).collect();
-        skin(m, dim, cream, &wall, |p| [0., p[1], p[2]]);
-        let roof: Vec<Vec<V>> = (0..=4).map(|i| half_ring(4.82 + 0.80 * i as f64 / 4., s, 0.07)[22..].to_vec()).collect();
-        skin(m, dim, rgb(0xbab7ab), &roof, |p| [0., 2.6, p[2]]);
-        // 옆창 뒤의 기둥과 아래 손잡이
-        let post = |d: f64, y: f64| [s * (wide(d, y) - 0.06), y, z(d)];
-        m.quad(dim, cream, post(5.34, 2.70), post(5.62, 2.70), post(5.62, 3.34), post(5.34, 3.34), None, None, None);
+        // 옆벽과 천장은 겉면을 안으로 들인 한 겹이다. 창 자리는 셰이더가 겉과 같은 식으로 뚫는다.
+        let lining: Vec<Vec<V>> = (0..=20).map(|i| half_ring(2.96 + 2.66 * i as f64 / 20., s, 0.045)[8..].to_vec()).collect();
+        skin(m, finish(0.7, 0.02, 0.17, 23.), cream, &lining, |p| [0., 2.4, p[2]]);
+        // 옆창 아래 손잡이
         m.rod(STEEL, rgb(0x55585b), [s * 1.20, 2.62, z(4.55)], [s * 1.20, 2.62, z(5.2)], 0.014, 8., 0.014, true);
     }
     // 뒷벽: 배전반 문과 기기실로 가는 문
