@@ -206,6 +206,7 @@ fn avenue(b: &Batch, p: Vector3, o: &Verge, d: f64, width: f64, height: f64, kin
     b.add(&GRATE, STREET_GRATE, &matrix, 0xffffff);
     let up = |p: Vector3, y: f64| *p.clone().add_scaled_vector(UP, y);
     let radius = (0.085 + width * 0.013) * kind.trunk;
+    super::props::street_sites::at_tree(b, p, o, radius);
     let rise = kind.foot - 3.4;
     let base = up(p, -0.12);
     let fork = up(p, 2.48 + rise + seed.next() * 0.41);

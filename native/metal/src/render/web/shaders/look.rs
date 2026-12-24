@@ -80,6 +80,40 @@ pub fn source(name: &str, source: Source) -> Source {
     }
 }
 
+/// 웹에 없는 재질. 배경 열차의 원문에 고속열차의 겉과 유리를 끼워 만든다.
+pub fn made(name: &str, base: impl Fn() -> Source) -> Option<Source> {
+    let (glass, shared, own) = match name {
+        "express" => (false, include_str!("glsl/express.glsl"), include_str!("glsl/express-body.glsl")),
+        "express-glass" => (true, include_str!("glsl/express.glsl"), include_str!("glsl/express-glass.glsl")),
+        "sancheon" => (false, include_str!("glsl/sancheon.glsl"), include_str!("glsl/sancheon-body.glsl")),
+        "sancheon-glass" => (true, include_str!("glsl/sancheon.glsl"), include_str!("glsl/sancheon-glass.glsl")),
+        _ => return None,
+    };
+    let base = base();
+    let vertex = swap(&base.vertex, "varying vec3 vStock;", "varying vec3 vPlace; varying vec4 vPart;");
+    let vertex = swap(&vertex, "vStock=railFinish.xyz;", "vPlace=position; vPart=railFinish;");
+    let fragment = swap(&base.fragment, "varying vec3 vStock;", shared);
+    let lamp = "if(vStock.z>40.)totalEmissiveRadiance=diffuseColor.rgb*(vStock.z>100.?1.:vStock.z>60.?.5:.3);";
+    let fragment = swap(&fragment, lamp, own);
+    let fragment = swap(&fragment, "roughnessFactor=vStock.x/255.;", if glass { "roughnessFactor=.045;" } else { "roughnessFactor=rough;" });
+    let fragment = swap(&fragment, "metalnessFactor=vStock.y/255.;", if glass { "metalnessFactor=0.;" } else { "metalnessFactor=metal;" });
+    let fragment = if glass {
+        // 비친 빛은 투명도와 상관없이 남기고, 유리의 짙기만 뒤의 객실을 가린다.
+        swap(
+            &fragment,
+            "#include <opaque_fragment>",
+            "float bright=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+\tfloat cover=clamp(mix(density,1.,edge)+min(bright,1.)*.35,0.,1.);
+\toutgoingLight/=max(cover,.05);
+\tdiffuseColor.a=cover;
+#include <opaque_fragment>",
+        )
+    } else {
+        fragment
+    };
+    Some(Source { vertex: vertex.into(), fragment: fragment.into(), ..base })
+}
+
 /// 좌석 끝의 반투명 아크릴(`geometry::FROST`). 점무늬 유리와 달리 고르게 흐리고 정점의 색을 쓴다.
 /// 뒤의 좌석 색이 옅게 비친다. 객실 등이 꺼지면 함께 어두워진다.
 fn frost(text: &Arc<str>) -> String {

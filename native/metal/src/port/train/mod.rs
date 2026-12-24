@@ -19,6 +19,7 @@ pub mod dx_front;
 pub mod dx_lcd;
 pub mod emu_ktx;
 pub mod equipment;
+pub mod express;
 pub mod fittings;
 pub mod fleet;
 pub mod gangway;

@@ -6,13 +6,14 @@ use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::material::Surfaces;
 use crate::lines::Line;
-use crate::model::{Model, ModelId, SceneSink};
+use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
 use crate::scene::traffic::{CarPose, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
 use crate::seoul::drive_state::DriveState;
 use crate::seoul::service::Call;
 use crate::train::index::{Train, make_train, train_spec};
+use crate::train::express::{Detail, Level, make_detail};
 use crate::train::intercity::{self, make_intercity};
 use crate::train::printing::{RunLabels, StopLabel};
 use std::collections::HashMap;
@@ -88,6 +89,16 @@ impl Consist {
 struct Guest {
     id: ModelId,
     cars: Vec<Coach>,
+    /// The two closer levels, added when the train first comes near.
+    detail: Option<ModelId>,
+    levels: Vec<Level>,
+    doors: [f64; 2],
+}
+/// Everything ready to be shown of one kind of intercity train.
+struct Stand {
+    model: Model,
+    shells: Arc<[Shell]>,
+    detail: Option<Detail>,
 }
 pub(in crate::scene) struct Shell {
     pub turn: Matrix4,
@@ -95,7 +106,9 @@ pub(in crate::scene) struct Shell {
 }
 pub(in crate::scene) fn shells(model: &Model, lengths: &[f64]) -> Arc<[Shell]> {
     let car = |(i, length): (usize, &f64)| {
-        let draw = &model.draws[i];
+        // The body is the first draw below the node of the car.
+        let below = |d: &&Draw| d.node == i + 1 || model.nodes[d.node].parent == Some(i + 1);
+        let draw = model.draws.iter().find(below).expect("a body for each car");
         let size = draw.shape.bounding_box();
         let turn = if draw.node == i + 1 { Matrix4::new() } else { model.nodes[draw.node].local };
         Shell { turn, bounds: Some(Bounds { min: size.min, max: size.max }).filter(|b| b.is_shell(*length)) }
@@ -109,7 +122,7 @@ enum Stock {
 }
 enum Made {
     Train(Box<Train>),
-    Intercity(Model, Arc<[Shell]>),
+    Intercity(Box<Stand>),
 }
 pub struct OtherTrains {
     pub traffic: Traffic,
@@ -118,7 +131,7 @@ pub struct OtherTrains {
     passing: Option<Consist>,
     guests: HashMap<TrainId, Guest>,
     /// One set of each kind that can turn up, and its bodies.
-    stock: HashMap<IntercityKind, (Model, Arc<[Shell]>)>,
+    stock: HashMap<IntercityKind, Stand>,
     works: Builder<Stock, Option<Labels>, Made>,
 }
 impl OtherTrains {
@@ -142,7 +155,7 @@ impl OtherTrains {
             Stock::Intercity(kind) => {
                 let (model, lengths) = make_intercity(&shared, stock(kind));
                 let shells = shells(&model, &lengths);
-                Made::Intercity(model, shells)
+                Made::Intercity(Box::new(Stand { model, shells, detail: make_detail(&shared, stock(kind)) }))
             }
         });
         let intercity = IntercityTraffic::new(c);
@@ -174,11 +187,11 @@ impl OtherTrains {
     fn receive(&mut self, (key, made): (Stock, Made), sink: &mut dyn SceneSink) {
         match (key, made) {
             (Stock::Passing, Made::Train(train)) => self.passing = Some(Consist::new(*train, sink)),
-            (Stock::Intercity(kind), Made::Intercity(model, shells)) => drop(self.stock.insert(kind, (model, shells))),
+            (Stock::Intercity(kind), Made::Intercity(stand)) => drop(self.stock.insert(kind, *stand)),
             _ => unreachable!("stock of another kind"),
         }
     }
-    pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &DriveState) {
+    pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &DriveState, eye: Vector3) {
         let (c, elapsed) = (sim.course, sim.elapsed);
         while let Some(made) = self.works.poll() {
             self.receive(made, sink);
@@ -214,29 +227,53 @@ impl OtherTrains {
             let stays = trains.iter().any(|t| t.id == *id);
             if !stays {
                 sink.remove(guest.id);
+                guest.detail.into_iter().for_each(|id| sink.remove(id));
             }
             stays
         });
         for t in trains {
-            let (model, shells) = &self.stock[&t.kind];
+            let Stand { model, shells, detail } = &self.stock[&t.kind];
             let guest = self.guests.entry(t.id).or_insert_with(|| {
                 let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
                 let cars: Vec<Coach> = shells.iter().map(hidden).collect();
                 let id = sink.insert(model.clone());
                 (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
-                Guest { id, cars }
+                Guest { id, levels: vec![Level::Far; cars.len()], cars, detail: None, doors: [0.; 2] }
             });
+            let moved = guest.doors != t.doors;
+            guest.doors = t.doors;
             for (i, car) in guest.cars.iter_mut().enumerate() {
                 let pose = t.cars.iter().find(|p| p.car == i);
-                if car.visible != pose.is_some() {
-                    car.visible = pose.is_some();
-                    sink.set_node_visible(guest.id, i + 1, car.visible);
-                }
+                let shown = car.visible;
+                car.visible = pose.is_some();
                 if let Some(p) = pose {
                     car.anchor = matrix(p.position, p.rotation);
                     car.body = *Matrix4::new().multiply_matrices(car.anchor, shells[i].turn);
                     sink.set_transform(guest.id, i + 1, &car.anchor);
                 }
+                let (now, mut level) = (guest.levels[i], Level::Far);
+                if let (Some(p), Some(detail)) = (pose, detail) {
+                    let [x, y, z] = p.position;
+                    level = Level::at(v3(x, y + 1.8, z).distance_to(eye) - t.kind.lengths()[i] / 2., now);
+                    if level != Level::Far && guest.detail.is_none() {
+                        guest.detail = Some(sink.insert(detail.model.clone()));
+                    }
+                }
+                if shown != car.visible || now != level {
+                    sink.set_node_visible(guest.id, i + 1, car.visible && level == Level::Far);
+                }
+                let (Some(id), Some(detail)) = (guest.detail, detail) else { continue };
+                if level != Level::Far {
+                    sink.set_transform(id, i + 1, &car.anchor);
+                }
+                if now != level || moved {
+                    let parts = &detail.cars[i];
+                    parts.show(sink, id, level, t.doors.iter().any(|d| *d > 0.));
+                    for (node, local) in parts.opened(t.doors) {
+                        sink.set_transform(id, node, &local);
+                    }
+                }
+                guest.levels[i] = level;
             }
         }
     }
@@ -276,7 +313,10 @@ impl OtherTrains {
         if let Some(mut passing) = self.passing.take() {
             passing.train.dispose(kit, sink);
         }
-        self.guests.drain().for_each(|(_, g)| sink.remove(g.id));
+        self.guests.drain().for_each(|(_, g)| {
+            sink.remove(g.id);
+            g.detail.into_iter().for_each(|id| sink.remove(id));
+        });
     }
 }
 fn stock(kind: IntercityKind) -> intercity::IntercityKind {
@@ -288,5 +328,8 @@ fn stock(kind: IntercityKind) -> intercity::IntercityKind {
         IntercityKind::Cheongryong => To::Cheongryong,
         IntercityKind::Mugunghwa => To::Mugunghwa,
         IntercityKind::Itx => To::Itx,
+        IntercityKind::Srt => To::Srt,
+        IntercityKind::Cheongchun => To::Cheongchun,
+        IntercityKind::Maeum => To::Maeum,
     }
 }

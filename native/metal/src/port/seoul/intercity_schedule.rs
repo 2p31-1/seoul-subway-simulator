@@ -15,6 +15,9 @@ pub enum IntercityKind {
     Cheongryong,
     Mugunghwa,
     Itx,
+    Srt,
+    Cheongchun,
+    Maeum,
 }
 impl IntercityKind {
     fn named(type_: &str) -> Option<Self> {
@@ -25,6 +28,8 @@ impl IntercityKind {
             "KTX-청룡" => Self::Cheongryong,
             "무궁화호" => Self::Mugunghwa,
             "ITX-새마을" => Self::Itx,
+            "ITX-청춘" => Self::Cheongchun,
+            "ITX-마음" => Self::Maeum,
             _ => return None,
         })
     }
@@ -35,11 +40,13 @@ impl IntercityKind {
             Self::Ktx => &[
                 22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7,
             ],
-            Self::Sancheon => &[22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7],
+            Self::Sancheon | Self::Srt => &[22.7, 21.7, 18.7, 18.7, 18.7, 18.7, 18.7, 18.7, 21.7, 22.7],
             Self::Eum => &[26.25, 24.5, 24.5, 24.5, 24.5, 26.25],
             Self::Cheongryong => &[26.25, MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE, 26.25],
             Self::Mugunghwa => &[19.58, 23.5, 23.5, 23.5, 23.5, 23.5, 23.5],
             Self::Itx => &[24.5, 23.5, 23.5, 23.5, 23.5, 24.5],
+            Self::Cheongchun => &[21., 20., 20., 20., 20., 20., 20., 21.],
+            Self::Maeum => &[24.6, 23.75, 23.75, 24.6],
         }
     }
 }
@@ -67,8 +74,14 @@ pub struct Row {
     pub days: Days,
     pub stops: Vec<(&'static str, f64)>,
 }
-pub static ROWS: LazyLock<Vec<Row>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/intercity-data.json")).expect("intercity timetable"));
+/// KORAIL's published timetable of 2026-11-03, followed by the ITX-Cheongchun,
+/// which it leaves out. Those times were read station by station for the week
+/// from 2026-12-24 (docs/express-trains.md): 36 trains from Monday to Thursday
+/// and 52 from Friday to Sunday.
+pub static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
+    let read = |text: &'static str| -> Vec<Row> { serde_json::from_str(text).expect("intercity timetable") };
+    [read(include_str!("../data/intercity-data.json")), read(include_str!("../data/cheongchun-data.json"))].concat()
+});
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Call {
@@ -126,7 +139,7 @@ const OFFSETS: [(&str, f64); 9] = [
     ("광명", 18933.),
 ];
 pub fn supported(key: &str) -> bool {
-    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "Kh")
+    key.starts_with("K1") || matches!(key, "Kc" | "Kf" | "Kh" | "KoS")
 }
 fn in_corridor(one: bool, key: &str, line: &str) -> bool {
     if one {
@@ -134,7 +147,7 @@ fn in_corridor(one: bool, key: &str, line: &str) -> bool {
     } else if key == "Kh" {
         line == "중부내륙선"
     } else {
-        matches!(line, "중앙선" | "강릉선")
+        matches!(line, "중앙선" | "강릉선") || key == "Kf" && line == "경춘선"
     }
 }
 
@@ -191,11 +204,15 @@ pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Ve
     let positions = Positions::new(c, gwangmyeong);
     for row in rows {
         let Some(kind) = IntercityKind::named(row.type_) else { continue };
-        if !in_corridor(one, key, row.line) {
-            continue;
-        }
         let stops = &row.stops;
         let has = |name: &str| stops.iter().any(|s| s.0 == name);
+        if if key == "KoS" { !has("수서") } else { !in_corridor(one, key, row.line) } {
+            continue;
+        }
+        // Two months after the merger the former SRT sets still make up most
+        // of the Sancheon trains to Suseo. The share, three in four, is a guess.
+        let own = |n: &str| n.parse::<u32>().is_ok_and(|n| n / 2 % 4 != 0);
+        let kind = if kind == IntercityKind::Sancheon && has("수서") && own(row.number) { IntercityKind::Srt } else { kind };
         if one && (has("수서") || has("동탄")) {
             continue;
         }
@@ -214,6 +231,17 @@ pub fn intercity_paths(c: &Course, rows: &[Row], gwangmyeong: Option<f64>) -> Ve
             }
             if let Some(at) = positions.get(name) {
                 calls.push(Call { at, time, pass: false });
+            }
+        }
+        // Seoul's high speed trains share the tunnel with the GTX-A. One that
+        // does not call at Dongtan passes it after 15.7 minutes: 1.5 fewer than
+        // the published times of those that stop.
+        if key == "KoS" && let [suseo] = calls[..] && let Some(at) = positions.get("동탄") {
+            const RUN: f64 = 942.;
+            if stops[0].0 == "수서" {
+                calls.push(Call { at, time: suseo.time + RUN, pass: true });
+            } else {
+                calls.insert(0, Call { at, time: suseo.time - RUN, pass: true });
             }
         }
         if via_gm && !stop_gm && !calls.is_empty() {
@@ -281,6 +309,23 @@ pub fn intercity_position(calls: &[Call], forward: f64, time: f64) -> Option<f64
     Some(a.at + (b.at - a.at) * progress / duration)
 }
 
+/// Seconds since the train came to rest at a call and until it leaves, by the
+/// same estimate as `intercity_position`.
+pub fn standing(calls: &[Call], days: Days, clock: IntercityClock) -> Option<[f64; 2]> {
+    let previous_day = clock.time < calls.first()?.time - 80.;
+    if !days.runs_on(clock.day - previous_day as i64) {
+        return None;
+    }
+    let time = clock.time + if previous_day { DAY_SECONDS } else { 0. };
+    let dwell = |a: &Call, b: &Call| ((b.time - a.time) / 6.).min(15.);
+    calls.iter().enumerate().filter(|(_, call)| !call.pass).find_map(|(i, call)| {
+        let before = if i == 0 { 15. } else { dwell(&calls[i - 1], call) };
+        let after = calls.get(i + 1).map_or(15., |next| dwell(call, next));
+        let since = time - (call.time - before);
+        (since >= 0. && since <= before + after).then_some([since, before + after - since])
+    })
+}
+
 pub fn position_on_day(calls: &[Call], forward: f64, days: Days, clock: IntercityClock) -> Option<f64> {
     let previous_day = clock.time < calls[0].time - 80.;
     if !days.runs_on(clock.day - previous_day as i64) {
@@ -297,6 +342,20 @@ pub(crate) mod tests {
     use crate::seoul::service::Service;
     use std::sync::Arc;
 
+    #[test]
+    fn a_train_stands_while_its_doors_may_be_open() {
+        let call = |at, time, pass| Call { at, time, pass };
+        let calls = [call(0., 1000., false), call(900., 1040., true), call(9000., 1600., false)];
+        for t in 900..1720 {
+            let clock = IntercityClock { day: 1, time: t as f64 };
+            let Some([since, left]) = standing(&calls, Days(1 << 1), clock) else { continue };
+            let at = |t| intercity_position(&calls, 1., t).unwrap();
+            assert!((at(clock.time - since) - at(clock.time + left)).abs() < 1e-9, "{t}");
+        }
+        assert!(standing(&calls, Days(1 << 1), IntercityClock { day: 1, time: 1040. }).is_none());
+        assert!(standing(&calls, Days(1 << 2), IntercityClock { day: 1, time: 1600. }).is_none());
+    }
+
     pub fn kind_name(kind: IntercityKind) -> &'static str {
         match kind {
             IntercityKind::Ktx => "ktx",
@@ -305,6 +364,9 @@ pub(crate) mod tests {
             IntercityKind::Cheongryong => "cheongryong",
             IntercityKind::Mugunghwa => "mugunghwa",
             IntercityKind::Itx => "itx",
+            IntercityKind::Srt => "srt",
+            IntercityKind::Cheongchun => "cheongchun",
+            IntercityKind::Maeum => "maeum",
         }
     }
     /// The player under way, with nothing but a place and a time.
@@ -360,7 +422,9 @@ pub(crate) mod tests {
                 };
                 return Value::List(input["starts"].list().iter().map(clock).collect());
             }
-            let paths = intercity_paths(&course(input), &ROWS, input["gm"].some().map(Value::num));
+            // The record knows nothing of the ITX-Cheongchun or the trains from Suseo.
+            let rows: Vec<Row> = ROWS.iter().filter(|r| r.line != "경춘선").cloned().collect();
+            let paths = intercity_paths(&course(input), &rows, input["gm"].some().map(Value::num));
             let at = |(p, times): (&Path, &Value)| {
                 let at = |t| intercity_position(&p.calls, p.forward, t).unwrap_or(-1e9);
                 Value::F64(times.nums().into_iter().map(at).collect())

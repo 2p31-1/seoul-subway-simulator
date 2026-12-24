@@ -102,6 +102,9 @@ struct Patched {
 pub fn patched(kind: &str, name: &str) -> Option<Source> {
     static TABLE: LazyLock<Vec<Patched>> =
         LazyLock::new(|| serde_json::from_str(include_str!("programs.json")).expect("shader table"));
+    if let Some(made) = super::look::made(name, || patched(kind, "intercity").expect("background train")) {
+        return Some(made);
+    }
     if let Some(own) = super::rider::source(kind, name) {
         return Some(own);
     }
