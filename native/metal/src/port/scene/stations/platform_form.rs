@@ -1085,7 +1085,7 @@ fn stepped(c: &Pen, rng: &Random) {
                 continue;
             }
             let k = ((2 * i - j).rem_euclid(10) * 10 + (i + 2 * j).rem_euclid(10)) as usize % shades.len();
-            c.set_fill_style(hex(0xc3b6a2 + shades[k]));
+            c.set_fill_style(hex(0xb5a58c + shades[k]));
             c.fill_rect(x * S + 1.5, y * S + 1.5, S * 2. - 3., S * 2. - 3.);
             c.set_fill_style(hex(0x645f5b + shades[k]));
             c.fill_rect((x + 2.) * S + 1.5, y * S + 1.5, S - 3., S - 3.);

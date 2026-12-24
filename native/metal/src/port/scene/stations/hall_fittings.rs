@@ -136,10 +136,10 @@ pub fn transfer_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: 
         return;
     }
     let sheet = print(b, "Dongdaemun column to Line 1", 512., 700., 0.95, |p| {
-        rect(p, "#1b2f78", 0., 0., 512., 700.);
-        rect(p, "#1f49b0", 0., 540., 512., 160.);
-        stroke(p, "#f4f5f7", 13., &[[108., 128.], [34., 48.]]);
-        stroke(p, "#f4f5f7", 13., &[[34., 92.], [34., 46.], [82., 46.]]);
+        rect(p, "#22315f", 0., 0., 512., 700.);
+        rect(p, "#2b4c92", 0., 540., 512., 160.);
+        stroke(p, "#f4f5f7", 13., &[[136., 118.], [76., 54.]]);
+        stroke(p, "#f4f5f7", 13., &[[76., 92.], [76., 52.], [116., 52.]]);
         p.set_fill_style(css("#e9ebf1"));
         p.begin_path();
         p.arc(256., 150., 96., 0., PI * 2.);
@@ -151,13 +151,13 @@ pub fn transfer_sheets(b: &Batch, route: &str, id: &str, d: f64, x: f64, floor: 
             p.set_text_baseline(Baseline::Middle);
             p.fill_text(t, 256., y, wide);
         };
-        text("1", 157., 158., 120., 700, "#1b2f78");
+        text("1", 157., 158., 120., 700, "#22315f");
         text("호선", 290., 50., 200., 600, "#f4f5f7");
-        text("갈아타는 곳", 366., 78., 430., 700, "#f4f5f7");
-        text("Transfer to Line 1", 432., 42., 400., 500, "#f4f5f7");
-        text("1号线   1號線", 488., 32., 300., 500, "#f4f5f7");
-        text("소요산·인천·신창방면", 594., 54., 470., 700, "#f4f5f7");
-        text("To Soyosan  Incheon  Sinchang", 654., 30., 450., 500, "#f4f5f7");
+        text("갈아타는 곳", 366., 66., 330., 700, "#f4f5f7");
+        text("Transfer to Line 1", 432., 36., 310., 500, "#f4f5f7");
+        text("1号线   1號線", 488., 28., 250., 500, "#f4f5f7");
+        text("소요산·인천·신창방면", 594., 42., 370., 700, "#f4f5f7");
+        text("To Soyosan  Incheon  Sinchang", 650., 25., 350., 500, "#f4f5f7");
     });
     let r = radius + 0.012;
     let tall = r * WRAP_ANGLE * 700. / 512.;
