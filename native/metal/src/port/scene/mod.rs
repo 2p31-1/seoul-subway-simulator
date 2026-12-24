@@ -22,6 +22,7 @@ pub mod campus;
 pub mod catenary;
 pub mod catenary_types;
 pub mod cheongdam;
+pub mod cheonggye;
 pub mod cityscape;
 pub mod clearance;
 pub mod concourse;

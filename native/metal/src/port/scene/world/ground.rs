@@ -17,6 +17,7 @@ use crate::scene::korean_stalls::korean_stalls;
 use crate::scene::land::{Cell, Land};
 use crate::scene::materials::LightMode;
 use crate::scene::dumugae::dumugae;
+use crate::scene::cheonggye::cheonggye_banks;
 use crate::scene::oksu_park::oksu_park;
 use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
@@ -280,6 +281,9 @@ impl Grounds {
         oksu_park(&banks, land, i, j);
         dumugae(&banks, land, cell);
         iris_garden(&banks, land, i, j, &land.envelope);
+        if !WEB_LOOK {
+            cheonggye_banks(&banks, land, cell);
+        }
         planting.bunds(&banks, cell, &seed);
         StreetPiece {
             street: b.finish(),

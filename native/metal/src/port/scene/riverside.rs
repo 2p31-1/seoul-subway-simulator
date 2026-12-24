@@ -3,6 +3,7 @@
 //!
 //! `Riverside`, `flyovers` and `riverData` draw the Arakawa for the Tokyo
 //! line T, which the Seoul edition does not offer. They are not ported.
+use super::cheonggye::{cheonggye, cheonggye_bed, cheonggye_cover};
 use super::gyeongan::{GYEONGAN_HALF, gyeongan, gyeongan_bed, gyeongan_cover};
 use super::oksu_bank::oksu_path;
 use super::stations::iris_garden_map::in_iris_garden;
@@ -11,6 +12,7 @@ use crate::course::Course;
 use crate::geom::{Geometry, Path, Shape, ShapeGeometries, v2};
 use crate::js;
 use crate::lines::smoothstep;
+use crate::material::WEB_LOOK;
 use crate::seoul::city::unzip;
 use crate::seoul::cover::Cover;
 use serde::Deserialize;
@@ -282,6 +284,8 @@ impl SeoulWater {
             HAN_LEVEL
         } else if self.jangam.shore(x, z) <= 13. {
             stream_level(z)
+        } else if let Some(s) = cheonggye(x, z).filter(|s| !WEB_LOOK && s.shore < 1.) {
+            s.stage
         } else if self.tidal_shore(x, z) < 0. {
             0.
         } else {
@@ -308,6 +312,9 @@ impl SeoulWater {
         // The slanting north bank of Nodeulseom leaves isolated water pixels
         // beyond the 24 m scanline margin. Keep the mapped channel intact.
         out.clear_land([-2040., 5208., -1368., 5544.], 1, |x, z| !self.han_water(x, z));
+        if !WEB_LOOK {
+            cheonggye_cover(self, &mut out);
+        }
         out
     }
 
@@ -335,6 +342,8 @@ impl SeoulWater {
             let y = js::max(-4., 0.085 * d);
             return h + (y - h) * smoothstep(0., 96., edge) * (1. - smoothstep(20., 64., d));
         }
+        // 웹판에는 청계천이 없다.
+        let h = if WEB_LOOK { h } else { cheonggye_bed(x, z, h) };
         let mut d = self.han_shore(x, z);
         let mut stream = false;
         if x > 5800. && x < 9200. && z > -16450. && z < 2500. {

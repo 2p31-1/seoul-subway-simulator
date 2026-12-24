@@ -1125,6 +1125,8 @@
 {"id": "map-k2s-seongsu-u", "route": "K2S", "dir": -1, "station": "성수", "offset": -420, "view": "free", "world": [6952.2, 170, 2343.4, 6821.0, 24.7, 2329.1], "fov": 60, "tags": ["map"], "note": "한 지도 상행"},
 {"id": "map-k2s-yongdap-d", "route": "K2S", "dir": 1, "station": "용답", "offset": 420, "view": "free", "world": [6516.1, 60.5, 490.3, 6418.6, 15.4, 367.8], "fov": 60, "tags": ["map"], "note": "한 지도 하행"},
 {"id": "map-k2s-yongdap-u", "route": "K2S", "dir": -1, "station": "용답", "offset": -420, "view": "free", "world": [6516.1, 60.5, 490.3, 6418.6, 15.4, 367.8], "fov": 60, "tags": ["map"], "note": "한 지도 상행"},
+{"id": "map-k2s-cheonggye-bridge", "route": "K2S", "dir": 1, "station": "용답", "offset": 420, "view": "free", "world": [6352, 23, 399, 6290, 14, 225], "fov": 60, "tags": ["map"], "note": "사근용답간 인도교에서 본 청계천 상류"},
+{"id": "map-k2s-cheonggye-mouth", "route": "K2S", "dir": 1, "station": "용답", "offset": -300, "view": "free", "world": [6440, 75, 720, 6540, 8, 1240], "fov": 60, "tags": ["map"], "note": "청계천이 중랑천에 드는 곳"},
 {"id": "map-k2d-sindorim-d", "route": "K2D", "dir": 1, "station": "신도림", "offset": 250, "view": "free", "world": [-7642.1, 2.0, 6366.3, -7679.2, 0.9, 6301.1], "fov": 60, "tags": ["map"], "note": "한 지도 하행"},
 {"id": "map-k2d-sindorim-u", "route": "K2D", "dir": -1, "station": "신도림", "offset": -250, "view": "free", "world": [-7642.1, 2.0, 6366.3, -7679.2, 0.9, 6301.1], "fov": 60, "tags": ["map"], "note": "한 지도 상행"},
 {"id": "map-k2d-dorimcheon-d", "route": "K2D", "dir": 1, "station": "도림천", "offset": 250, "view": "free", "world": [-8391.6, -2.2, 5738.8, -8455.1, -3.3, 5698.8], "fov": 60, "tags": ["map"], "note": "한 지도 하행"},
