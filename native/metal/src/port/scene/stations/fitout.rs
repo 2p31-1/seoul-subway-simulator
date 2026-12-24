@@ -14,7 +14,7 @@ use super::shinbundang::shinbundang;
 use crate::course::{Course, Platform};
 use crate::geom::{self, Color, Vector3};
 use crate::js::{self, PI};
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::board_sizes::hang_board;
 use crate::scene::concourse::{Flight, Hall};
 use crate::scene::geometry::*;
@@ -2825,8 +2825,14 @@ impl Room<'_> {
                 b.box_(Mat::STEEL, g, x, f + 0.5, 0.2, 1., 1.3, 0xb7bbbd);
                 b.box_(Mat::RUBBER, g, x, f + 1.02, 0.21, 0.05, 1.32, 0x26292c);
                 b.box_(Mat::LIGHT, g - e * 0.67, x, f + 0.82, 0.1, 0.1, 0.02, if i % 2. != 0. { 0x3fae66 } else { 0xc64336 });
-                if i < 4. {
-                    b.box_(Mat::RUBBER, g, x + span / 10., f + 0.72, span / 5. - 0.5, 0.12, 0.08, 0x2b2e31);
+                let lane = span / 5. - 0.5;
+                if i == 2. && !WEB_LOOK {
+                    // The flaps of the lane people walk through are drawn in.
+                    for o in [-1., 1.] {
+                        b.box_(Mat::RUBBER, g, x + span / 10. + o * (lane / 2. + 0.08), f + 0.72, 0.14, 0.12, 0.08, 0x2b2e31);
+                    }
+                } else if i < 4. {
+                    b.box_(Mat::RUBBER, g, x + span / 10., f + 0.72, lane, 0.12, 0.08, 0x2b2e31);
                 }
             }
             let w = mid + e * (st.half - 0.35);
