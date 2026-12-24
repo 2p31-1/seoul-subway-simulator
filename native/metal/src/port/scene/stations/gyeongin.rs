@@ -12,6 +12,7 @@ use super::jije_front::jije_front;
 use super::osandae_front::osandae_front;
 use super::uiwang_front::uiwang_front;
 use super::seodongtan_front::seodongtan_front;
+use super::gwangundae_front::gwangundae_front;
 use super::seryu_front::seryu_front;
 use super::sinchang_front::sinchang_front;
 use super::songnae_front::{songnae_deck, songnae_south};
@@ -2165,6 +2166,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     }
     if id == "P157-1" && !WEB_LOOK {
         seodongtan_front(b, b.coord(st.d, 0., 0.).y);
+    }
+    if id == "119" && !WEB_LOOK {
+        gwangundae_front(b);
     }
     if id == "P156" && !WEB_LOOK {
         seryu_front(b);

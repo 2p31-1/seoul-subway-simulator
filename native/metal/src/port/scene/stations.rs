@@ -50,6 +50,7 @@ pub mod nine_machines;
 pub mod osan_centre;
 pub mod jije_front;
 pub mod mangwolsa_front;
+pub mod gwangundae_front;
 pub mod seodongtan_front;
 pub mod seryu_front;
 pub mod sinchang_front;
