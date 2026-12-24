@@ -710,6 +710,7 @@ fn a_box_in_the_way_is_found() {
         let track = Stretch::new(&track_section(&c, &ride.kit, a, z).model, &c, a, z);
         assert!(track.rails(d).len() >= 2);
         let (p, sign, half) = (c.frame(d), c.layout_sign(d), ride.half(d));
+        println!("아래 한두 줄은 시험이 일부러 놓은 상자다.");
         let mut look = |x: f64, y: f64| {
             let at = v3(p.x - p.dz * x * sign, p.y + y, p.z + p.dx * x * sign);
             let mut model = Model::default();
@@ -726,5 +727,13 @@ fn a_box_in_the_way_is_found() {
         assert_eq!(look(0., 0.), 0., "{d}");
         let side = if gap_at(&c, d) > 0. { -1. } else { 1. };
         assert_eq!(look(side * (half + 0.25), 2.), 0., "{d}");
+        // Also where the rails of the road are missing altogether.
+        let nothing = Stretch::new(&Model::default(), &c, a, z);
+        let mut model = Model::default();
+        let node = model.node(0, *Matrix4::new().make_translation(p.x, p.y + 2., p.z));
+        model.push(Draw { node, ..Draw::new(BoxGeometry(&[0.2, 0.2, 0.2]), mat("wall")) });
+        ride.own_hit = 0.;
+        ride.hits(&nothing, &Stretch::new(&model, &c, a, z), a, z);
+        assert!(ride.own_hit > 1., "{d}: {}", ride.own_hit);
     }
 }
