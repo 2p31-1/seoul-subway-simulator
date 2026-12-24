@@ -1,6 +1,7 @@
 //! `src/scene/sidetrack-support.ts`.
 use super::clearance::Adjacent;
 use super::geometry::Batch;
+use super::geumjeong::gyeongbu_rail;
 use super::land::{Surface, Yards};
 use super::way::{gap_at, side_roads};
 use super::wide_yards::four_aprons;
@@ -146,13 +147,14 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
         *known.entry(key(x, z)).or_insert_with(|| {
             let level = ground.ground(x, z);
             let mut y = level;
-            if follow {
+            if let Some((rail, part)) = gyeongbu_rail(c, x, z) {
+                // The Gyeongbu line keeps its own level where Line 4 goes under and over it.
+                y = mix(level, js::max(level, rail - 0.58), part);
+            } else if follow {
                 let Adjacent { height, distance } = adjacent(x, z);
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
-                // The Gyeongbu line stays up where Line 4 goes under it.
-                let rail = if c.line.code == "K4" && z < 21200. { js::max(height, 45.5) } else { height };
-                y = mix(js::max(level, rail - 0.58), level, smoothstep(23., 58., distance));
+                y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
             }
             nodes.push(Node { x, z, y, edges: vec![] });
             nodes.len() - 1

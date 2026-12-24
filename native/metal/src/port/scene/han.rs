@@ -61,6 +61,35 @@ const YONGSAN: [f64; 14] = [-41.4, -34.5, -22.3, -17.4, -6., -1.6, 13.3, 17.3, 3
 fn yongsan_centre(pair: usize) -> f64 {
     (YONGSAN[pair + 2] + YONGSAN[pair + 3]) / 2.
 }
+// The express roads of Line 1 north of the hall, OSM 405672579 and 507937912,
+// from their buffer stops to the platforms: metres past the station, then
+// each road from the down local one.
+const BAYS: [[f64; 3]; 9] = [
+    [-469., -13.6, -8.9],
+    [-458., -15.6, -10.8],
+    [-449., -17., -12.4],
+    [-438., -18., -13.9],
+    [-422., -18.9, -14.6],
+    [-264., -18., -12.8],
+    [-214., -16.8, -12.2],
+    [-177., -15.7, -11.9],
+    [-120., -16.3, -11.4],
+];
+/// Where the two buffer stops stand.
+pub const BAY_END: f64 = BAYS[0][0];
+/// How far a road lies from its place at the platforms.
+pub fn bay_shift(road: usize, y: f64) -> f64 {
+    let last = BAYS.len() - 1;
+    let y = clamp(y, BAY_END, BAYS[last][0]);
+    let i = BAYS.iter().position(|r| r[0] >= y).unwrap_or(last).max(1);
+    let (a, b, k) = (BAYS[i - 1], BAYS[i], road + 1);
+    let slope = |p: [f64; 3], q: [f64; 3]| (q[k] - p[k]) / (q[0] - p[0]);
+    let span = b[0] - a[0];
+    let t = (y - a[0]) / span;
+    let (u, v) = (slope(BAYS[i.saturating_sub(2)], b), slope(a, BAYS[(i + 1).min(last)]));
+    let bend = span * t * (1. - t) * ((1. - t) * (u - slope(a, b)) - t * (v - slope(a, b)));
+    a[k] + (b[k] - a[k]) * t + bend - BAYS[last][k]
+}
 fn yongsan_blend(pair: usize, y: f64) -> f64 {
     if pair == 4 { 0. } else { 1. - smoothstep(115., 260., y.abs()) }
 }
@@ -143,10 +172,14 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
         let step = if j < pair { pair - j } else { j - pair - 1 };
         let far = if is_north { [10., 22., 26., 38.][step - 1] } else { (NORYANGJIN[j] - NORYANGJIN[pair] - gauge / 2.).abs() };
         let station = side * mix(gap / 2., far, fade);
-        // The express roads leave Yongsan straight for their buffer stops north of the hall.
-        let hub = if j < pair && pair == 2 && y < 0. && reference(c) { 1. } else { hub };
+        // The express roads end at their buffer stops north of the hall.
+        let bay = j < pair && pair == 2 && y < 0. && reference(c);
+        if bay && y < BAY_END {
+            return if j == 0 { 0. } else { gap };
+        }
+        let hub = if bay { 1. } else { hub };
         let relative = mix(mix(station, pos(j) - shift, blend), YONGSAN[j + 2] - yongsan_centre(pair), hub);
-        (centre + relative) * c.dir
+        (centre + relative) * c.dir + if bay { bay_shift(j, y) } else { 0. }
     });
     // On the shared map the other pairs leave Noryangjin for their places in
     // OSM, instead of closing up on the player's own.

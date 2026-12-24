@@ -30,7 +30,8 @@ pub const SHARED: &[Shared] = &[
     // 자리에서 -103~96 m, 수인분당선 역 자리에서 -77~127 m라 4호선 쪽이 가운데다.
     Shared::new("Kd", "K4", "한대앞", "오이도").beside(suin_road).only(&["일반"]).reach(HANYANG_END, 130.),
     // 청량리에서 740~2060 m는 경의중앙선과 같은 OSM 선로다. 두 역의 승강장은 서로 다르다.
-    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.),
+    // 청량리의 한 선로는 650 m의 분기기(track_spacing.rs)까지 이어지므로 그 뒤에서만 옮겨 간다.
+    Shared::new("Kd", "Kc", "청량리", "왕십리").only(&["일반"]).reach(-740., -423.).taper(90.),
     Shared::new("K9", "K9", "개화", "중앙보훈병원").beside(siding).only(&["급행"]),
     Shared::new("K9X", "K9", "김포공항", "중앙보훈병원").beside(siding),
     // 직통열차는 디지털미디어시티와 영종에서 바깥 두 선로로 지난다(OSM 627050936, 627050937,
@@ -442,6 +443,7 @@ mod tests {
     #[test]
     fn the_refuge_roads_reach_the_main_line() {
         for (code, loops) in LOOPS.iter() {
+            assert!(loops.from < 0. && loops.to() > 0., "{code}: {}..{}", loops.from, loops.to());
             for side in [0, 1] {
                 assert_eq!([loops.from, loops.to()].map(|t| loops.read(t, side)), [0.; 2], "{code}");
                 assert!((8. ..15.5).contains(&loops.read(0., side)), "{code}");

@@ -16,7 +16,7 @@ use std::sync::Arc;
 const APART: [&str; 6] = ["902", "A05", "P144-1", "161", "142", "139"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 5] = ["119", "122", "140", "141", "P157"];
+const WHOLE: [&str; 6] = ["119", "122", "135", "140", "141", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
@@ -74,7 +74,10 @@ impl Stand {
         let named = home.course.stations.iter().filter(|s| s.stop.name == st.stop.name);
         let there = named.min_by(|a, b| js::abs(a.d - d).total_cmp(&js::abs(b.d - d)))?.clone();
         // The model has the platforms at every road, whichever the train is on.
-        let same = if road == 0. { alike(&there, &st) || WHOLE.contains(&&*st.stop.code) } else { there.siding.is_some() };
+        // A train that only passes has no platform of its own beside it.
+        let passes = st.siding.as_deref() == Some("bypass");
+        let beside = if road == 0. { alike(&there, &st) } else { there.siding.is_some() || passes };
+        let same = beside || WHOLE.contains(&&*st.stop.code);
         (same && !st.absent && !there.absent).then_some(Self { home, st: there, aside: aside || road != 0., guest: true })
     }
     /// Whether the model is on the lane of the pair this course belongs to.

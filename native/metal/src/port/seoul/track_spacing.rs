@@ -99,7 +99,8 @@ fn adjacent(x: f64) -> bool {
 pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
     let jangam = line == "K7" && stops.first().is_some_and(|s| s.name == "장암");
     let sinnae = line == "K6" && stops.last().is_some_and(|s| s.name == "신내");
-    let kkachisan = line == "K2D" && stops.last().is_some_and(|s| s.name == "까치산");
+    let on = super::map::on(line);
+    let kkachisan = on && line == "K2D" && stops.last().is_some_and(|s| s.name == "까치산");
     if jangam || sinnae || kkachisan {
         // Both directions use OSM way 321131946 at Jangam. The common
         // vertices end at the turnout into 455642404 / 554737600. Sinnae is
@@ -177,7 +178,7 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
             }
         }
     }
-    if line == "Kc" && stops.last().is_some_and(|s| s.name == "지평") {
+    if on && line == "Kc" && stops.last().is_some_and(|s| s.name == "지평") {
         // Both directions use platform road 4 up to the crossover short of it
         // (OSM 934654132).
         const CROSSOVER: f64 = 430.;
@@ -188,6 +189,7 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
     // Both directions share the road at the platform of Cheongnyangni as far as
     // the first turnout (OSM 1010188326 and 1568955443).
     let turnback = match line {
+        _ if !on => None,
         "Kf" => Some(273.),
         "Kd" => Some(650.),
         _ => None,
@@ -197,7 +199,7 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
         layout[0][0].single = Some([-700., parting]);
         layout[1].last_mut().unwrap().single = Some([d - parting, d + 700.]);
     }
-    if line == "K1G" && stops.first().is_some_and(|s| s.name == "영등포") {
+    if on && line == "K1G" && stops.first().is_some_and(|s| s.name == "영등포") {
         // The shuttle has one road at its one platform. The two part 690 m
         // south of it, where the mapped paths of both directions do.
         const PARTING: f64 = 690.;
@@ -215,7 +217,7 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let s = c.before(d);
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
-    if matches!(&*c.line.code, "K6" | "K7" | "K2D") {
+    if matches!(&*c.line.code, "K6" | "K7") || &*c.line.code == "K2D" && super::map::on("K2D") {
         return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {

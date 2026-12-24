@@ -142,7 +142,7 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
     }
     match code {
         // Jipyeong: the main towards Wonju and road 3, on the far side of the island.
-        "K138" => &[
+        "K138" if crate::seoul::map::on("Kc") => &[
             (false, &[[-470., -2.6], [-425., -5.9], [-350., -4.3], [-300., -5.7], [-250., -9.], [-200., -13.6], [0., -14.2], [160., -14.7]]),
             (false, &[[-345., -0.1], [-300., -1.6], [-250., -4.6], [-200., -9.1], [0., -9.7], [160., -10.6]]),
         ],
@@ -371,6 +371,9 @@ pub fn neighbours(b: &Batch, st: &Platform, f: f64) {
         return;
     }
     let (from, to, gap) = (platform_end(c, st, -1.), platform_end(c, st, 1.), gap_at(c, st.d));
+    if code == "K138" && !crate::seoul::map::on("Kc") {
+        rail(b, from, to, gap - st.edge - 0.32, f);
+    }
     let floor = f;
     for row in rows {
         // A raised platform stands on the ground the player's rails lie on.
