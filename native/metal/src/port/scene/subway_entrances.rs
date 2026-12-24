@@ -4,6 +4,7 @@ use super::geometry::Batch;
 use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
+use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::exit_form::{
     PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
@@ -79,6 +80,10 @@ pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
 /// The lowest and the highest ground under an entrance. Nothing where none
 /// can be built: on a track, a cliff or beyond the map.
 pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
+    let [low, high] = ground_levels(land, e)?;
+    Some([low, landing(land, e, high).unwrap_or(high)])
+}
+fn ground_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2]> {
     let (x, z, w, l) = (e.x, e.z, e.width, e.length);
     if land.on_track(x, z, w, l, -e.yaw) {
         return None;
@@ -96,6 +101,29 @@ pub fn entrance_levels(land: &(impl Land + ?Sized), e: &Entry) -> Option<[f64; 2
     }
     ((low + high).is_finite() && high - low <= 2.5).then_some([low, high])
 }
+/// People come out on top of a pavement up to this far above the ground. See
+/// `Flight::settle`.
+const REACH: f64 = 1.6;
+/// The pavement an entrance opens to, where it lies so high above the ground
+/// that it would bury the entrance: exit 5 of City Hall. `high` is the highest
+/// ground under the entrance.
+fn landing(land: &(impl Land + ?Sized), e: &Entry, high: f64) -> Option<f64> {
+    if plain_halls() {
+        return None;
+    }
+    let (s, c) = js::sin_cos(e.yaw);
+    let mut top = f64::NEG_INFINITY;
+    for u in [-e.width / 2., 0., e.width / 2.] {
+        for v in [-e.length / 2. - 1.3, -e.length / 2., 0., e.length / 2.] {
+            top = js::max(top, land.paving(e.x + c * u + s * v, e.z - s * u + c * v));
+        }
+    }
+    (top - high > REACH).then_some(top)
+}
+/// Where somebody stands who has just left an entrance.
+pub fn doorstep(land: &(impl Land + ?Sized), e: &Entry, x: f64, z: f64) -> f64 {
+    ground_levels(land, e).and_then(|[_, high]| landing(land, e, high)).unwrap_or_else(|| land.ground(x, z))
+}
 
 pub fn has_entrance(tile: Tile) -> bool {
     TILES.contains_key(&tile)
@@ -105,10 +133,15 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
-        let Some([low, high]) = entrance_levels(land, e) else { continue };
+        let Some([low, highest]) = ground_levels(land, e) else { continue };
+        let raised = landing(land, e, highest);
+        let high = raised.unwrap_or(highest);
         let (s, c) = js::sin_cos(yaw);
         let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
-        let ground = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
+        let earth = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
+        // A landing carries the paving around an entrance that was lifted to the
+        // pavement of a high street.
+        let ground = |u: f64, v: f64| raised.unwrap_or_else(|| earth(u, v));
         let form = exit_form(e);
         let stepped = form.steps > 0.;
         let y = high
@@ -135,6 +168,47 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         // Exits stand on pale granite. The scanned granite map is dark brown.
         block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
         let [left, right, ahead, rear] = e.apron;
+        if raised.is_some() {
+            let (from, to, before) = (-w / 2. - left, w / 2. + right, front - ahead);
+            let tall = high - low + 0.6;
+            block(Mat::BASE, (from + to) / 2., high - y - tall / 2., (before + back + rear) / 2., to - from, tall, back + rear - before, 0x999991);
+            // Rails where the landing ends in a drop, none where it meets the
+            // pavement or the slope.
+            let open = |u: f64, v: f64, out: [f64; 2]| {
+                [0.1, 0.4, 0.8].into_iter().any(|d| {
+                    let (u, v) = (u + out[0] * d, v + out[1] * d);
+                    js::max(earth(u, v), land.paving(x + c * u + s * v, z - s * u + c * v)) > high - 0.6
+                })
+            };
+            let edges = [
+                ([from, before], [from, back + rear], [-1., 0.], left),
+                ([to, before], [to, back + rear], [1., 0.], right),
+                ([from, before], [to, before], [0., -1.], ahead),
+                ([from, back + rear], [to, back + rear], [0., 1.], rear),
+            ];
+            for ([u0, v0], [u1, v1], out, _) in edges.into_iter().filter(|edge| edge.3 > 0.3) {
+                let (wide, deep) = (u1 - u0, v1 - v0);
+                let n = js::max(1., js::round((wide + deep) / 1.2));
+                let at = |i: f64| (u0 + wide * i / n - out[0] * 0.12, v0 + deep * i / n - out[1] * 0.12);
+                let base = high - y + 0.05;
+                for i in js::range_to(0., n) {
+                    let (u, v) = at(i + 0.5);
+                    if [0.1, 0.5, 0.9].into_iter().any(|k| open(at(i + k).0, at(i + k).1, out)) {
+                        continue;
+                    }
+                    let beam = |h: f64, thick: f64, tall: f64, mat: Mat, color: u32| {
+                        block(mat, u, base + h, v, js::max(thick, wide / n), tall, js::max(thick, deep / n), color);
+                    };
+                    beam(0.06, 0.2, 0.18, Mat::BASE, 0xa4a7a5);
+                    beam(0.62, 0.05, 0.05, Mat::STEEL, 0x797f80);
+                    beam(1.08, 0.07, 0.07, Mat::STEEL, 0x797f80);
+                    for k in [0., 1.] {
+                        let (u, v) = at(i + k);
+                        block(Mat::STEEL, u, base + 0.55, v, 0.06, 1.1, 0.06, 0x747c81);
+                    }
+                }
+            }
+        }
         let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
         // Without steps the paving slopes up to the threshold.
         let foot = |u, v| if stepped { pavement(u, v) } else { point(u, 0., v) };

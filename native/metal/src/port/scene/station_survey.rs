@@ -1,4 +1,5 @@
 //! src/scene/station-survey.ts
+use crate::material::WEB_LOOK;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -113,6 +114,23 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     stations.entry(DARK_SLAB.0).or_default().ceiling = Some(DARK_SLAB.1);
     for ((route, id), foot) in FEET {
         stations.entry((route, id)).or_default().base = Some(foot);
+    }
+    // Read again beside whites of the same photographs: the grey ceiling of
+    // Gangnam had taken the tint of the paving, the bricks of Sadang
+    // were too brown and its paving too blue.
+    if !WEB_LOOK {
+        stations.entry(("K2", "222")).or_default().ceiling = Some(0xcdcdca);
+        let sadang = stations.entry(("K2", "226")).or_default();
+        sadang.tile = Some(0xd6d0cd);
+        sadang.floor = Some(0xaca8a2);
+        // Beside its white walls the floor of Sindorim is a mid grey stone.
+        stations.entry(("K2", "234")).or_default().floor = Some(0xa09b95);
+        // The ceiling of Gasan Digital Complex is a pale cream, hardly coloured.
+        stations.entry(("K7", "746")).or_default().ceiling = Some(0xcfc7be);
+        // The slabs of Express Bus Terminal carry their colours in the map.
+        let express = stations.entry(("K7", "734")).or_default();
+        express.tile = Some(0xf0eeeb);
+        express.post_color = Some(0xf0eeeb);
     }
     stations
 });

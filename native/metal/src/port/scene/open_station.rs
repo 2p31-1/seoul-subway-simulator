@@ -16,13 +16,13 @@ use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_stati
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding};
 use super::hanyang_platform::hanyang_platform;
-use super::hanyang_seoul::{hanyang_roof, hanyang_seoul};
+use super::hanyang_seoul::{hanyang_hall, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
 use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
 use super::namwirye::namwirye_station;
 use super::oksu_station::oksu_station;
-use super::platform_access::{below_concourse, level_gates, pierce, stairwell, underpass_end, underpass_steps, Well};
+use super::platform_access::{below_concourse, boarded, level_gates, pierce, stairwell, underpass_end, underpass_steps, Well};
 use super::rail_ground::rail_foot;
 use super::signs::{SignKey, Signs};
 use super::sindorim::sindorim_station;
@@ -72,7 +72,7 @@ use super::stations::metro_storey::{build_metro_storey, metro_storey};
 use super::stations::incheon1::{Kind as Incheon1, incheon1, incheon1_station};
 use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
-use super::stations::line2_campus::campus_platforms;
+use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campus_pane, campus_platforms, campus_poster};
 use super::stations::line2_elevated::line_two_elevated;
 use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
 use super::stations::pungsan::{pungsan, stone_walls};
@@ -85,6 +85,7 @@ use super::stations::ansan_line::station_key;
 use super::stations::line_plaques::{strip_reach, window_strip};
 use super::stations::plastic_seats::window_seat;
 use super::stations::line_sheds::{Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
+use super::stations::metro_doors::{PUSH_BAR, Pane, later_doors, map_board, metro_doors, older_doors, pane as pane_kind};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
 use super::turnout::{platform_access, platform_end};
@@ -93,7 +94,7 @@ use super::yeongdeungpo::yeongdeungpo_station;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -157,6 +158,14 @@ pub fn station_doors(
     let st = c.nearest((a + z) / 2.);
     let look = line_two_look(c, st);
     let shed = look.is_some_and(|look| !look.bare);
+    let campus = c.line.code == "K2" && st.stop.code == "209";
+    // The other raised stations of Line 2 have a rail on the emergency panes
+    // only: yellow at Seongsu, red at Ttukseom, Guro Digital Complex and Daerim.
+    // A dark notice hangs on each leaf, and no lines are painted beside the doors.
+    let metro = metro_doors(&c.line.code, &st.stop.code, st.outside);
+    let older = older_doors(&c.line.code, &st.stop.code, st.outside, labels.korail);
+    let later = later_doors(&c.line.code, &st.stop.code, st.outside);
+    let loop_rail = look.filter(|_| !campus).map(|look| if look.bare { 0xe3ab2b } else { 0xb8453c }).or(metro.then_some(PUSH_BAR));
     if konkuk(c, st) || look.is_some_and(|look| look.gates) {
         konkuk_doors(b, positions, x, s, f, width, a, z, labels.warning, leaves);
         return;
@@ -346,11 +355,23 @@ pub fn station_doors(
     // Incheon Lines 1 and 2 and the Seohae Line print strips on clear panes.
     let prints = screen_look(&c.line.code, st).map(|look| glass_marks(b, look, st, x, s, f));
     let printed = prints.as_ref().map(|p| p.look);
+    // The panes of a covered platform are dark from the platform and clear from the track.
+    let covered = !WEB_LOOK && (campus || !st.outside);
+    let glaze = |k: &Batch, d: f64, x: f64, y: f64, thick: f64, high: f64, long: f64, tint: u32| {
+        if !covered {
+            return k.box_(Mat::SCREEN_GLASS, d, x, y, thick, high, long, tint);
+        }
+        let shade = if gold { 0xa8e0cf } else { 0xffffff };
+        k.face(Mat::DARK_GLASS, d, x + s * thick / 2., y, long, high, s * HALF, shade, 0.);
+        k.face(Mat::SCREEN_GLASS, d, x - s * thick / 2., y, long, high, -s * HALF, tint, 0.);
+    };
     let glass = |plain: u32| {
         if printed.is_some() {
             0x6a7577
         } else if gold {
             0x3f6f63
+        } else if campus {
+            0xffffff
         } else if gtx || shin || bundang {
             0x66747a
         } else {
@@ -411,7 +432,7 @@ pub fn station_doors(
     let jamb = if lilac { 0x7560ab } else if purple { 0x7a66ad } else if orange { 0xeb923a } else if gtx { 0xb36fae } else if uline { 0xe6e6e2 } else { metal };
     let xx = x - s * 0.12;
     b.sweep(
-        Mat::BASE,
+        Mat::DOOR_HEAD,
         a,
         z,
         &[
@@ -434,7 +455,7 @@ pub fn station_doors(
     // A separate plate keeps the lit face of the lintel flat.
     let flush = maker.filter(|_| labels.flush_header || nine || gold || airport);
     if let Some(maker) = flush {
-        b.sweep(Mat::BASE, a, z, &[P3(x + s * 0.1225, top, 1.25), P3(x + s * 0.1225, top + 0.65, 1.25)], maker.head, 1., 3.2);
+        b.sweep(Mat::DOOR_HEAD, a, z, &[P3(x + s * 0.1225, top, 1.25), P3(x + s * 0.1225, top + 0.65, 1.25)], maker.head, 1., 3.2);
     }
     if let Some(pale) = printed.and_then(|look| look.head()) {
         b.sweep(Mat::BASE, a, z, &[P3(x + s * 0.1225, top, 1.35), P3(x + s * 0.1225, top + 0.65, 1.55)], pale, 1., 3.2);
@@ -522,15 +543,15 @@ pub fn station_doors(
             if recess {
                 // Service cutout around the angled cab display. Keep the mullion
                 // clear of its face and the full-height passenger leaves intact.
-                b.box_(Mat::SCREEN_GLASS, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
-                b.box_(Mat::SCREEN_GLASS, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
+                glaze(b, d, pane, f + 0.8675, 0.024, 1.345, l - 0.08, 0x95abb0);
+                glaze(b, d - 0.377, pane, f + 1.878, 0.024, 0.676, l - 0.834, 0x95abb0);
                 b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.36, f + 1.879, 0.044, 0.676, 0.754, 0x424749);
                 for h in [1.54, 2.206] {
                     b.box_(Mat::STEEL, hi - 0.415, pane + s * 0.18, f + h, 0.398, 0.041, 0.754, metal);
                 }
                 b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_(Mat::SCREEN_GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
+                glaze(b, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
             let ([foot, tall], [inset, middle, high, wide]) =
                 if kk { ([0.295, 0.07], [0.135, 1.24, 1.87, 0.07]) } else { ([0.201, 0.046], [0.055, 1.196, 1.955, 0.032]) };
@@ -552,6 +573,10 @@ pub fn station_doors(
                 if j == 0. && l > 0.7 {
                     b.box_(Mat::PAINT, d, pane, f + 0.9, 0.05, 0.075, l - 0.14, 0xa8383a);
                 }
+                continue;
+            }
+            if campus {
+                campus_pane(b, d, pane, s, f, l);
                 continue;
             }
             if panes.is_none_or(|p| p.every || j == 0.) {
@@ -579,6 +604,8 @@ pub fn station_doors(
                     0x9c4543
                 } else if uline {
                     0xa93a34
+                } else if let Some(rail) = loop_rail {
+                    rail
                 } else {
                     maker.and_then(|m| m.bar).unwrap_or(0x9ebec3)
                 },
@@ -650,13 +677,23 @@ pub fn station_doors(
             b.box_(Mat::STEEL, middle, x + s * 0.2, top + 0.33, 0.16, 0.52, w + 0.04, 0xb7bbbc);
             b.face(lit, middle, x + s * 0.283, top + 0.33, w, 0.48, s * HALF, WHITE, 0.);
         }
+        if campus && i % 3 == 1 && gap > 1.4 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+            campus_poster(b, labels.ads[(i / 3) % 4], middle, x + s * 0.03, s, f);
+        }
+        if gap > 1.4 && gap < 5. && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+            match pane_kind(i, metro, older, later) {
+                Pane::Poster => ad_frame(b, middle, x + s * 0.02, s, f, js::min(1.64, gap - 0.3), Some(labels.ads[(i / 2) % 4])),
+                Pane::Map => map_board(b, middle, x - s * 0.01, s, f, js::min(1.5, gap - 0.4)),
+                Pane::Clear => {}
+            }
+        }
         cursor = d + width * 0.5;
         for o in [-1., 1.] {
             let leaf = leaves.map_or(b, |leaves| leaves[if o < 0. { 0 } else { 1 }]);
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_(Mat::SCREEN_GLASS, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
+            glaze(leaf, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
             if kk {
                 leaf.box_(Mat::BASE, mid, px, f + 0.1, 0.058, 0.2, span, metal);
                 for e in [0.032, width * 0.5 - 0.032] {
@@ -685,6 +722,10 @@ pub fn station_doors(
             );
             if let Some(prints) = &prints {
                 prints.leaf(leaf, mid, px, span - 0.11, o);
+            } else if campus {
+                campus_leaf(leaf, d + o * 0.17, px, s, f);
+            } else if loop_rail.is_some() || older {
+                gap_pill(leaf, mid, px, s, f);
             } else if orange {
                 leaf.box_(Mat::PAINT, mid, px, f + 1.08, 0.039, 0.137, span - 0.106, 0xe58c35);
             } else if let Some(glass) = &labels.city_glass {
@@ -791,7 +832,7 @@ pub fn station_doors(
             b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, jamb);
             // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
             let plain = bundang || orange_pads(&c.line.code, id) || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
-            if panes.is_none() && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
+            if panes.is_none() && look.is_none() && !metro && !older && !later && !dangsan && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
             b.box_(Mat::BASE, d + o * width * 0.5, x, top + 0.33, 0.25, 0.657, 0.014, 0x777f82);
@@ -801,6 +842,9 @@ pub fn station_doors(
             if length > 0. {
                 b.box_(Mat::BASE, d, edge + s * 0.819, f + 0.016, 1.022, 0.032, length, if step == 1 { 0x91393a } else { 0x45484b });
             }
+        }
+        if campus {
+            campus_doorway(b, d, edge, s, f, width);
         }
         b.box_(Mat::RUBBER, d, x, top + 0.662, 0.241, 0.067, 0.44, 0x313638);
         for j in js::through(-1., 1., 1.) {
@@ -1216,7 +1260,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let hi = aprons[1].right;
         b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
         hanyang_seoul(b, st, lo, hi, f);
-        hanyang_roof(b, st, lo, hi);
+        hanyang_hall(b, st, lo, hi);
         campus_platforms(b, st, aprons, labels, f, access);
         for apron in aprons {
             stairs(b, st, (apron.left + apron.right) / 2., f, labels, false, f + 3.02, access);
@@ -1312,9 +1356,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let w = right - left;
         let center = (left + right) / 2.;
         let side = if left > 0. { 1. } else { -1. };
-        let active = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+        let active = boarded(b, st, left, right);
+        let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
         let dir = if twin || st.layout.as_deref() == Some("side") && st.side == -1. && matches!(st.siding.as_deref(), None | Some("through")) {
-            if active { c.dir } else { -c.dir }
+            if near { c.dir } else { -c.dir }
         } else {
             0.
         };
@@ -2312,12 +2357,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                 }
             }
-            let boards = labels.boards.as_ref().filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
+            let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
             if let Some(boards) = boards {
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { labels.led } else { labels.platform };
+                let sign = if screen { labels.led } else { labels.boarding(near) };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
@@ -2786,8 +2831,9 @@ pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, in
     }
     for j in js::through(-3., 3., 1.) {
         let at = d + j * 2.19;
-        // The beams stop at the openings of the stairs.
-        let crossed = |hall: &&Hall| at > hall.well[0] - 0.2 && at < hall.well[1] + 0.2;
+        // The beams stop at the openings of the stairs, and where the heads of
+        // people on them come up.
+        let crossed = |hall: &&Hall| at > hall.well[0] - 0.7 && at < hall.well[1] + 0.2;
         let cuts = upper.filter(crossed).map_or(vec![], |hall| hall.holes());
         let mut from = x - span / 2.;
         for [l, r] in cuts.into_iter().chain([[x + span / 2.; 2]]) {

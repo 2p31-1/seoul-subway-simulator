@@ -148,7 +148,8 @@ pub enum Order {
 struct Message {
     text: Bulletin,
     brief: Bulletin,
-    closing: bool,
+    /// Said while the doors are already closing.
+    hurried: bool,
     rate: f64,
     /// Seconds a caption stays.
     duration: f64,
@@ -160,8 +161,8 @@ fn spoken_text(text: &Bulletin, lang: Language) -> &str {
         (_, en) => en,
     }
 }
-fn line_rate(closing: bool, lang: Language, rate: f64) -> f64 {
-    let pace = match (closing, lang) {
+fn line_rate(hurried: bool, lang: Language, rate: f64) -> f64 {
+    let pace = match (hurried, lang) {
         (true, _) => 1.22,
         (_, Language::Korean) => 1.,
         _ => 1.03,
@@ -190,10 +191,19 @@ struct Active {
 }
 
 /// What a voice says of a message, with its speed.
-fn wording(text: &Bulletin, closing: bool, lang: Language, rate: f64) -> (String, f64) {
+fn wording(text: &Bulletin, hurried: bool, lang: Language, rate: f64) -> (String, f64) {
     let words = spoken_text(text, lang);
     let words = if lang == Language::Korean { pronounce(words) } else { words.into() };
-    (words, line_rate(closing, lang, rate))
+    (words, line_rate(hurried, lang, rate))
+}
+
+/// About how many seconds the voices of a closing take at a normal pace: as
+/// synthesised, a syllable 0.155 s, an English word 0.33 s, and the pauses.
+pub fn spoken_seconds(text: &Bulletin) -> f64 {
+    let syllables = text.ko.chars().filter(|c| ('가'..='힣').contains(c)).count() as f64;
+    let words = text.en.split_whitespace().count() as f64;
+    let pause = if words > 0. { 0.2 } else { 0. };
+    0.155 * syllables + 0.4 * text.ko.matches('.').count() as f64 + pause + 0.33 * words
 }
 
 /// The line being spoken, and the part it has come to.
@@ -227,6 +237,8 @@ pub struct StationPa {
     orders: Vec<Order>,
     /// Which set of transfer cues plays.
     pub tune: Tune,
+    /// The doors wait for the voice: it need not hurry. Not so on the web.
+    pub natural: bool,
 }
 
 impl StationPa {
@@ -302,7 +314,8 @@ impl StationPa {
             for (lang, voice) in voices {
                 let said = if lang == Language::Korean { &text.ko } else { &text.en };
                 if let Some(voice) = voice.filter(|_| !said.is_empty()) {
-                    let (words, pace) = wording(&text, occasion == Occasion::Close, lang, rate);
+                    let hurried = occasion == Occasion::Close && !self.natural;
+                    let (words, pace) = wording(&text, hurried, lang, rate);
                     lines.push((words, voice.clone(), pace));
                 }
             }
@@ -322,6 +335,10 @@ impl StationPa {
         }
     }
     pub fn say(&mut self, occasion: Occasion, sim: &DriveState, volume: f64, rate: f64, now: f64) {
+        self.say_after(0., occasion, sim, volume, rate, now);
+    }
+    /// The same after so many seconds, for something else that comes first.
+    pub fn say_after(&mut self, lead: f64, occasion: Occasion, sim: &DriveState, volume: f64, rate: f64, now: f64) {
         let silent = volume <= 0.;
         if silent && self.wanted != Some(true) {
             self.stop();
@@ -341,13 +358,13 @@ impl StationPa {
             self.music = Some(now + cue[0].len() as f64 / super::transfer_music::SAMPLE_RATE);
             self.orders.push(Order::Music { cue, volume: js::min(1., volume) });
         }
-        let closing = occasion == Occasion::Close;
+        let hurried = occasion == Occasion::Close && !self.natural;
         self.message = Some(Message {
             text,
             brief: bulletin(occasion, sim, 4.),
-            closing,
+            hurried,
             rate,
-            duration: if closing { 3.6 / rate } else { js::max(5., 9. / rate) },
+            duration: if hurried { 3.6 / rate } else { js::max(5., 9. / rate) },
         });
         if silent {
             let Some(message) = &self.message else { return };
@@ -359,6 +376,8 @@ impl StationPa {
             }
         } else if transfer {
             self.waiting = Some((now + transfer_lead(rate), Wait::Lead));
+        } else if lead > 0. {
+            self.waiting = Some((now + lead, Wait::Lead));
         } else {
             self.speak(Language::Korean, true, None, now);
         }
@@ -377,7 +396,7 @@ impl StationPa {
             }
             return;
         };
-        let (text, pace) = wording(&message.text, message.closing, lang, message.rate);
+        let (text, pace) = wording(&message.text, message.hurried, lang, message.rate);
         let rate = message.rate;
         let voice = self.voices[selected].id.clone();
         self.lines += 1;
@@ -387,7 +406,7 @@ impl StationPa {
             voice: voice.clone(),
             retry: previous.is_some(),
             started: false,
-            due: now + if message.closing { 2.5 } else { 5. } / rate,
+            due: now + if message.hurried { 2.5 } else { 5. } / rate,
         });
         // A voice service can accept a line but never start it.
         self.waiting = Some((now + js::min(1.8, 3. / rate), Wait::Start));
@@ -434,7 +453,7 @@ impl StationPa {
             line.started = true;
             let lang = line.lang;
             let Some(message) = &self.message else { return };
-            let rate = line_rate(message.closing, lang, message.rate);
+            let rate = line_rate(message.hurried, lang, message.rate);
             let parts = subtitles(spoken_text(&message.text, lang), lang, rate);
             let next = parts.get(1).map(|p| now + p.0);
             self.spoken = Some(Spoken { lang, parts, at: 0, next });

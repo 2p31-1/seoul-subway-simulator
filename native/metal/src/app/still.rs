@@ -13,7 +13,7 @@ pub const HELP: &str = "\
 --eye X,Y,Z --look-at X,Y,Z: 월드 좌표(m, +Y 위쪽)에 둔 눈과 바라보는 곳
 --spot 전방,우측,높이 / --orbit 거리,높이: 자유 시점 / 드론의 위치
 --speed km/h, --notch -9..5, --doors, --elapsed 초, --headlight on|off, --foglight on|off
---time HH:MM, --night, --date YYYY-MM-DD, --weather clear|cloudy|rain|snow|fog
+--time HH:MM, --night, --date YYYY-MM-DD, --weather clear|cloudy|rain|snow|fog, --quality high|low
 --size 1440x810, --hide-hud, --menu(시작 화면), --map(운행도), --frames N(1/60초씩 달린 뒤 저장)";
 
 const VIEWS: [(&str, &str); 11] = [
@@ -130,6 +130,7 @@ pub(super) fn read(args: &[String]) -> Result<Still, String> {
             }
             "--date" => still.wall = Some(crate::host::pose::noon(text).ok_or("--date YYYY-MM-DD")?),
             "--weather" if WEATHERS.contains(&text) => put("weather", text.into()),
+            "--quality" if ["high", "low"].contains(&text) => put("quality", text.into()),
             "--weather" => return Err(format!("--weather {}", WEATHERS.join("|"))),
             "--size" => {
                 let size = text.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
