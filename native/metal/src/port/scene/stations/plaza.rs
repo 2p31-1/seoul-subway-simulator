@@ -7,7 +7,9 @@
 //! estimates after photographs (19709, 19780 and 19782 of Sindun; 19785, 19786
 //! and 34521 of Icheon; 19793, 19795 and 34520 of Sejongdaewangneung; 19799 and
 //! 19802 of Yeoju; 19767 and 19768 of Gyeonggi Gwangju; 19790 and 23696 of
-//! Bubal). Everything lies in map metres, whichever train one came with.
+//! Bubal; for the Suin line 19043 and 34427 of Wolgot, 18703 of Soraepogu, 34424
+//! of Incheonnonhyeon, 34420 and 38967 of Yeonsu, 32227 of Songdo, 26497 of
+//! Darwol and 42903 of Sari). Everything lies in map metres, whichever train one came with.
 use crate::canvas::{Ink, Pen, canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
@@ -36,13 +38,15 @@ enum Kind {
     Line,
     /// Guiding blocks behind the kerb.
     Tactile,
-    /// Grey blocks with a tinge of mauve, darker ones strewn in: Sindun.
+    /// Grey blocks with a tinge of mauve, darker ones strewn in: Sindun
+    /// and Darwol.
     Mauve,
     /// Ochre, brick and grey blocks: Icheon.
     Ochre,
-    /// Pale blocks: Yeoju, Gonjiam and Samdong.
+    /// Pale blocks: Yeoju, Gonjiam, Samdong, Wolgot and Sari.
     Pale,
-    /// Rose blocks between grey ones: Gyeonggi Gwangju and Bubal.
+    /// Rose blocks between grey ones: Gyeonggi Gwangju, Bubal, Soraepogu,
+    /// Incheonnonhyeon, Yeonsu and Songdo.
     Rose,
     /// Dark slabs crossed by pale bands: Sejongdaewangneung.
     Slate,

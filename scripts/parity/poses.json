@@ -676,6 +676,20 @@
 {"id": "plaza-samdong-eye", "route": "Kh", "station": "삼동", "dir": 1, "view": "free", "world": [19985, 95.2, 17500, 19935, 95, 17484], "fov": 66, "tags": ["station", "south", "plaza"], "note": "삼동역 앞마당"},
 {"id": "plaza-samdong-top", "route": "Kh", "station": "삼동", "dir": 1, "view": "free", "world": [19995, 107, 17515, 19935, 94, 17484], "fov": 66, "tags": ["station", "south", "plaza"], "note": "삼동역 앞마당"},
 {"id": "plaza-gwangju-eye", "route": "Kh", "station": "경기광주", "dir": 1, "view": "free", "world": [24250, 45, 18560, 24305, 45, 18590], "fov": 66, "tags": ["station", "south", "plaza"], "note": "경기광주역 앞마당"},
-{"id": "plaza-gwangju-top", "route": "Kh", "station": "경기광주", "dir": 1, "view": "free", "world": [24235, 58, 18575, 24310, 44, 18585], "fov": 66, "tags": ["station", "south", "plaza"], "note": "경기광주역 앞마당"}
+{"id": "plaza-gwangju-top", "route": "Kh", "station": "경기광주", "dir": 1, "view": "free", "world": [24235, 58, 18575, 24310, 44, 18585], "fov": 66, "tags": ["station", "south", "plaza"], "note": "경기광주역 앞마당"},
+{"id": "plaza-wolgot-eye", "route": "Kd", "station": "월곶", "dir": 1, "view": "free", "world": [-20852, 11.9, 19400, -20820, 10.7, 19350], "fov": 66, "tags": ["station", "south", "plaza"], "note": "월곶역 앞마당"},
+{"id": "plaza-wolgot-top", "route": "Kd", "station": "월곶", "dir": 1, "view": "free", "world": [-20858.5, 24.9, 19410.1, -20820, 8.7, 19350], "fov": 66, "tags": ["station", "south", "plaza"], "note": "월곶역 앞마당"},
+{"id": "plaza-sorae-eye", "route": "Kd", "station": "소래포구", "dir": 1, "view": "free", "world": [-21590, 9.9, 18408, -21630, 9.9, 18335], "fov": 66, "tags": ["station", "south", "plaza"], "note": "소래포구역 앞마당"},
+{"id": "plaza-sorae-top", "route": "Kd", "station": "소래포구", "dir": 1, "view": "free", "world": [-21584.2, 22.9, 18418.5, -21630, 7.9, 18335], "fov": 66, "tags": ["station", "south", "plaza"], "note": "소래포구역 앞마당"},
+{"id": "plaza-nonhyeon-eye", "route": "Kd", "station": "인천논현", "dir": 1, "view": "free", "world": [-22625, 20.9, 18390, -22560, 20.9, 18366], "fov": 66, "tags": ["station", "south", "plaza"], "note": "인천논현역 앞마당"},
+{"id": "plaza-nonhyeon-top", "route": "Kd", "station": "인천논현", "dir": 1, "view": "free", "world": [-22636.3, 33.9, 18394.2, -22560, 18.9, 18366], "fov": 66, "tags": ["station", "south", "plaza"], "note": "인천논현역 앞마당"},
+{"id": "plaza-yeonsu-eye", "route": "Kd", "station": "연수", "dir": 1, "view": "free", "world": [-26515, 18.8, 16475, -26440, 18.8, 16500], "fov": 66, "tags": ["station", "south", "plaza"], "note": "연수역 앞마당"},
+{"id": "plaza-yeonsu-top", "route": "Kd", "station": "연수", "dir": 1, "view": "free", "world": [-26526.4, 31.8, 16471.2, -26440, 16.8, 16500], "fov": 66, "tags": ["station", "south", "plaza"], "note": "연수역 앞마당"},
+{"id": "plaza-songdo-eye", "route": "Kd", "station": "송도", "dir": 1, "view": "free", "world": [-28540, 36.0, 15200, -28620, 36.0, 15140], "fov": 66, "tags": ["station", "south", "plaza"], "note": "송도역 앞마당"},
+{"id": "plaza-songdo-top", "route": "Kd", "station": "송도", "dir": 1, "view": "free", "world": [-28530.4, 49.0, 15207.2, -28620, 34.0, 15140], "fov": 66, "tags": ["station", "south", "plaza"], "note": "송도역 앞마당"},
+{"id": "plaza-darwol-eye", "route": "Kd", "station": "달월", "dir": 1, "view": "free", "world": [-20500, 23.5, 20690, -20535, 18.4, 20660], "fov": 66, "tags": ["station", "south", "plaza"], "note": "달월역 앞마당"},
+{"id": "plaza-darwol-top", "route": "Kd", "station": "달월", "dir": 1, "view": "free", "world": [-20490.9, 36.5, 20697.8, -20535, 16.4, 20660], "fov": 66, "tags": ["station", "south", "plaza"], "note": "달월역 앞마당"},
+{"id": "plaza-sari-eye", "route": "Kd", "station": "사리", "dir": 1, "view": "free", "world": [-10625, 17.0, 30570, -10645, 17.0, 30510], "fov": 66, "tags": ["station", "south", "plaza"], "note": "사리역 앞마당"},
+{"id": "plaza-sari-top", "route": "Kd", "station": "사리", "dir": 1, "view": "free", "world": [-10621.2, 30.0, 30581.4, -10645, 15.0, 30510], "fov": 66, "tags": ["station", "south", "plaza"], "note": "사리역 앞마당"}
 ]
 }

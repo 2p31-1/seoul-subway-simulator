@@ -279,3 +279,5 @@ node scripts/seoul/audit-operations.mjs --wasm --ato K2
 ```sh
 node scripts/seoul/check-cab.mjs
 ```
+
+`plazas.py`는 역 앞의 버스 차로, 주차장, 보도를 뽑아 `native/metal/src/port/data/plazas.json`에 176 m 타일로 나누어 적습니다. 입력은 OSM 추출본에서 도로, 철도, 주차장을 뽑아 `(종류, 번호, 태그, WKB)`로 담은 pickle이고, 도형은 지도 좌표(m)입니다. 둘째 인수로 폴더를 주면 역마다 확인용 그림을 그립니다. 역마다 포장 무늬와 바깥 테두리, 차양 자리는 파일 위쪽 `SITES`에 있으며 사진을 보고 정한 추정입니다.

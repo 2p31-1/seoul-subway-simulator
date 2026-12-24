@@ -45,6 +45,21 @@ SITES = {
         area=[[24236, 18500], [24300, 18530], [24404, 18592], [24356, 18632], [24330, 18630], [24286, 18594], [24248, 18556], [24228, 18520]],
         more=[[[24268, 18470], [24300, 18470], [24345, 18514], [24300, 18510], [24276, 18498]]],
         shelters=[[[[24262, 18555], [24285, 18577]], 3, 3.2, 'dark'], [[[24296, 18588], [24314, 18604]], 3, 3.2, 'dark']]),
+    '월곶': dict(paving='pale', rail=0, trees=14,
+        area=[[-20866, 19322], [-20846, 19300], [-20752, 19430], [-20788, 19456]], shelters=[]),
+    '소래포구': dict(paving='rose', rail=0, trees=10,
+        area=[[-21668, 18322], [-21640, 18312], [-21560, 18372], [-21548, 18404], [-21568, 18420], [-21660, 18345]],
+        more=[[[-21640, 18275], [-21580, 18300], [-21560, 18325], [-21590, 18328], [-21625, 18300]]], shelters=[]),
+    '인천논현': dict(paving='rose', rail=0, trees=10,
+        area=[[-22620, 18376], [-22540, 18358], [-22540, 18372], [-22618, 18392]], shelters=[]),
+    '연수': dict(paving='rose', rail=0, trees=12,
+        area=[[-26505, 16462], [-26475, 16440], [-26410, 16510], [-26420, 16522]], shelters=[]),
+    '송도': dict(paving='rose', rail=0, trees=12,
+        area=[[-28645, 15130], [-28560, 15180], [-28555, 15192], [-28610, 15165], [-28650, 15142]], shelters=[]),
+    '달월': dict(paving='mauve', rail=0, trees=10,
+        area=[[-20560, 20672], [-20520, 20665], [-20512, 20635], [-20526, 20626], [-20545, 20650]], shelters=[]),
+    '사리': dict(paving='pale', rail=0, trees=10,
+        area=[[-10655, 30500], [-10628, 30506], [-10642, 30560], [-10668, 30556]], shelters=[]),
 }
 # 앱의 도로에 없는 길을 이 폭(m)으로 놓는다. 일방통행은 뒤의 값이다.
 WIDTH = dict(service=(6, 3.8), residential=(6, 4.5), living_street=(5.5, 4.5), unclassified=(6, 4.5), tertiary=(7, 4.5), track=(3.2, 3.2))
@@ -143,7 +158,7 @@ def build(name, site, osm, streets, entrances, buildings):
     drive = unary_union([lane, parking])
     area = unary_union([Polygon(a) for a in [site['area'], *site.get('more', [])]] + mapped)
     pave = area.buffer(0).difference(unary_union([drive, solid, roads.buffer(3.2)])).buffer(-0.3).buffer(0.3)
-    pave = unary_union([p for p in polygons(pave) if p.area > 6])
+    pave = MultiPolygon([p for p in polygons(pave) if p.area > 6])
     # 차로와 만나는 가장자리: 연석, 그 안쪽의 노란 점자 띠.
     rim = pave.boundary.intersection(drive.buffer(0.12))
     kerbs = lines(geo.line_merge(rim) if rim.geom_type != 'LineString' else rim)
