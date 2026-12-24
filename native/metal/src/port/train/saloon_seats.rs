@@ -142,7 +142,15 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
     let seohae = trim == Trim::Seohae;
     let inner = metal && f.code == "K6";
     let seat = if priority { plan.priority } else { plan.seat };
-    let tint = |i: f64| seat_colour(&plan, seat_kind(f, s, mid, i, priority));
+    let tint = |i: f64| {
+        let kind = seat_kind(f, s, mid, i, priority);
+        if dx && kind != SeatKind::Maternity {
+            // Three blue seats, then four orange ones, on both sides alike. A short
+            // bank has two and one. https://transphoto.org/photo/1870810/ (set D20)
+            return if i < js::floor(count / 2.) + (if priority { 1. } else { 0. }) { plan.seat } else { plan.priority };
+        }
+        seat_colour(&plan, kind)
+    };
     let point = |d: f64, h: f64, z: f64| [s * (f.width / 2. - d), f.floor + h, z];
     let mount = metal && !inner;
     m.box_(RAIL, rgb(0x898c8e), point(0.346, 0.315, mid), [0.452, 0.052, width]);
@@ -200,6 +208,28 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
                 6.,
                 last,
             );
+            // Cloth lies in the pressed pan. Line 8 has it on the back as well.
+            // https://transphoto.org/photo/1871369/ (628) and 1871197 (804)
+            let cloth = |from: f64, to: f64, lift: UV| {
+                m.patch(
+                    UPHOLSTERY,
+                    if pink { tint(i) } else { rgb(if f.code == "K8" { 0x8f898c } else { 0xa79d9f }) },
+                    &(|u: f64, v: f64| {
+                        let t = mix(from, to, v);
+                        let j = js::min(to - 1., js::floor(t));
+                        let (lo, hi) = (rib((u * 2. - 1.) * 0.985, j), rib((u * 2. - 1.) * 0.985, j + 1.));
+                        let edge = 1. - js::pow(js::abs(u * 2. - 1.), 6.);
+                        let p = [0, 1, 2].map(|k| mix(lo[k], hi[k], t - j));
+                        [p[0] - s * lift[0] * (0.3 + 0.7 * edge), p[1] + lift[1] * (0.3 + 0.7 * edge), p[2]]
+                    }),
+                    6.,
+                    (to - from) * 2.,
+                );
+            };
+            cloth(4., 12., [0.004, 0.019]);
+            if f.code == "K8" {
+                cloth(12., 16., [0.013, 0.002]);
+            }
             m.quad(BRUSHED, seat, rib(-1., last), rib(-1., 0.), rib(1., 0.), rib(1., last), None, None, None);
         } else {
             let colour = tint(i);
@@ -237,6 +267,10 @@ pub fn shaped_bench(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, priority: bo
             &curve.iter().copied().map(|[d, h]| wall(d, h)).collect::<Vec<_>>(),
             true,
         );
+        if dx {
+            // The bank's cloth continues over the inner face of the steel end.
+            m.fill(UPHOLSTERY, tint(if q > 0. { count - 1. } else { 0. }), &at(-0.004), curve);
+        }
         if metal || rotem {
             m.tube(RAIL, STAINLESS, &curve.iter().copied().map(|[d, h]| at(0.044)(d, h)).collect::<Vec<_>>(), 0.012, 6., true);
         }

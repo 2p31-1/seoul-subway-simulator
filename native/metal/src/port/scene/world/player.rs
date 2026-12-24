@@ -13,6 +13,7 @@ use crate::scene::derailment::Pose;
 use crate::scene::passengers::{Carriage, Coaches, Passengers};
 use crate::scene::windscreen::Windscreen;
 use crate::scene::train_contact::{Bounds, Coach, Player as Moving};
+use crate::scene::world::view::Mode;
 use crate::seoul::dispatch::Dispatch;
 use crate::simulation::Simulation;
 use crate::train::automated::open_end;
@@ -175,6 +176,7 @@ impl Player {
         let at = if sim.stopped() { sim.current_platform() } else { sim.target_platform() };
         let state = sim.state();
         let display = self.dispatch.as_mut().map(|d| d.update(&state));
+        self.own.train.open_desk(sink, view.mode == Mode::Cab);
         self.own.train.set_lamps(sim.headlight && lit, sim.foglight && lit);
         let print = PrintState {
             speed: sim.velocity(),

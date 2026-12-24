@@ -5,8 +5,11 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
+use crate::train::new_metro::{broken_rails, ceiling_grille, hand_rails, handle, lamp_seams_and_vents, side_screen, stem_foot};
+use crate::train::straps::Strap;
+use crate::train::partition::ceiling_start;
 use crate::train::printing::{PLACARD, SCREEN};
-use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, moulded_seat, saloon_profile, seat_colour, seat_kind};
+use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
 use crate::train::saloon_seats::{maternity_mark, shaped_bench};
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
@@ -14,7 +17,7 @@ use crate::train::util::*;
 const STEEL: f64 = rgb(0xcad1d6);
 const WHITE: f64 = rgb(0xe6e6e2);
 
-fn korail(f: &TrainSpec) -> bool {
+pub fn korail(f: &TrainSpec) -> bool {
     matches!(f.code.as_bytes(), [b'K', b'1' | b'c' | b'd' | b'f' | b'h'])
 }
 
@@ -286,7 +289,15 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
     a = seats[0].z - seats[0].pitch / 2.;
     b = seats[(count - 1.) as usize].z + seats[(count - 1.) as usize].pitch / 2.;
     let x = |d: f64| s * (half - d);
-    let back = if priority { plan.priority } else { plan.seat };
+    let back = if priority {
+        plan.priority
+    } else if f.code == "K3" && maternity_seat(&plan, s, mid, 0.) {
+        // The bank with the pink ends is pale blue between them.
+        // https://transphoto.org/photo/1871748/ (set 316, February 2022)
+        rgb(0x9db1e0)
+    } else {
+        plan.seat
+    };
     let frame = |z: f64, h: f64, d: f64| [x(d), y + h, z];
     // Suspended steel seat beams and the recessed equipment grille.
     m.box_(RAIL, rgb(0x66696b), frame(mid, 0.315, 0.36), [0.435, 0.071, b - a]);
@@ -364,31 +375,9 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
         }
     }
     let rack = 0.883;
-    let rail_y = y + 1.91;
     for q in SIDES {
         let z = if q < 0. { a } else { b };
-        let shield = [[0.127, 0.325], [0.556, 0.325], [0.646, 0.41], [0.68, 0.712], [0.672, 1.053], [0.561, 1.277], [0.127, 1.277]];
-        m.fill(PANE, rgb(0x94aeb5), &(|d: f64, h: f64| frame(z, h, d)), &shield);
-        m.tube(RAIL, STEEL, &shield.iter().copied().map(|[d, h]| frame(z, h, d)).collect::<Vec<_>>(), 0.015, 9., true);
-        for h in [0.504, 0.946, 1.189] {
-            m.box_(RAIL, STEEL, frame(z, h, 0.169), [0.092, 0.042, 0.05]);
-        }
-        m.tube(
-            RAIL,
-            STEEL,
-            &[
-                frame(z, 0.345, 0.57),
-                frame(z, 0.397, 0.655),
-                frame(z, 0.756, 0.699),
-                frame(z, 1.2, 0.69),
-                frame(z, 1.49, 0.618),
-                frame(z, 1.762, 0.49),
-            ],
-            0.017,
-            10.,
-            false,
-        );
-        m.tube(RAIL, STEEL, &[[x(0.12), y + 1.777, z], [s * rack, y + 1.75, z], [s * 0.792, y + 1.785, z], [s * 0.726, rail_y, z]], 0.016, 9., false);
+        side_screen(m, f, s, z, q);
     }
     if !priority {
         // 316: the stanchion is offset from the middle, alongside seat four.
@@ -445,6 +434,60 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
     }
 }
 
+/// Where the straps of the Korail cars hang from a rail between `a` and `b`.
+pub fn korail_straps(f: &TrainSpec, a: f64, b: f64) -> Vec<Strap> {
+    let uneven = moulded(f) || f.code == "Kh";
+    let mut out = vec![];
+    // Allow for the attachment collars at the ends of each overhead rail span.
+    for bay in js::range(0., 10.) {
+        let start = mix(a + 0.02, b - 0.02, bay / 10.);
+        let end = mix(a + 0.02, b - 0.02, (bay + 1.) / 10.);
+        for i in js::range(0., 5.) {
+            let z = mix(start, end, (i + 0.5) / 5.);
+            if f.doors.iter().copied().any(|d| js::abs(d - z) < 0.26) {
+                continue;
+            }
+            let down = if js::abs(z) > 7.75 {
+                0.256
+            } else if uneven && js::truthy(i % 2.) {
+                0.216
+            } else {
+                0.164
+            };
+            out.push(Strap { z, low: f.floor + 1.91 - down, bar: 0.101 });
+        }
+    }
+    out
+}
+/// The same of the other cars whose rails run on past the doors.
+pub fn long_straps(f: &TrainSpec, a: f64, b: f64) -> Vec<Strap> {
+    let trim = saloon_profile(f).unwrap().trim;
+    let h = f.floor + 1.91;
+    // Each Kb car has 32 straps. Four groups per car start and end with
+    // a lower handhold. https://www.ictr.or.kr/main/bbs/bbsMsgDetail.do?bcd=report&msg_seq=1834
+    if trim == Trim::Ic2 {
+        let hung = js::range(0., 16.).map(|k| {
+            let z = (if k < 8. { -0.5 } else { 0.5 }) * f.doors[2] + (k % 8. - 3.5) * 0.369;
+            Strap { z, low: h - (if k % 8. == 0. || k % 8. == 7. { 0.261 } else { 0.153 }), bar: 0.111 }
+        });
+        return hung.collect();
+    }
+    let clear = if trim == Trim::Gtx {
+        0.94
+    } else if door_monitor(f) {
+        0.44
+    } else {
+        0.28
+    };
+    let along = js::range(0., 51.).map(|k| (k, mix(a, b, (k + 0.5) / 51.)));
+    let free = along.filter(|(_, z)| !f.doors.iter().any(|d| js::abs(d - z) < clear));
+    let hung = free.map(|(k, z)| {
+        let low = if trim == Trim::Gtx { stem_foot(f, z, k) } else { h - (if js::abs(z) > 7.75 { 0.261 } else { 0.153 }) - (if k % 2. == 1. { 0.054 } else { 0. }) };
+        Strap { z, low, bar: 0.111 }
+    });
+    hung.collect()
+}
+
 fn korail_handles(m: &CoachMesh, f: &TrainSpec, r: f64, a: f64, b: f64) {
     let modern = moulded(f);
     let h = f.floor + 1.91;
@@ -463,50 +506,33 @@ fn korail_handles(m: &CoachMesh, f: &TrainSpec, r: f64, a: f64, b: f64) {
         [-0.058, -0.066],
         [-0.039, -0.023],
     ];
-    // Allow for the attachment collars at the ends of each overhead rail span.
-    for bay in js::range(0., 10.) {
-        let start = mix(a + 0.02, b - 0.02, bay / 10.);
-        let end = mix(a + 0.02, b - 0.02, (bay + 1.) / 10.);
-        for i in js::range(0., 5.) {
-            let z = mix(start, end, (i + 0.5) / 5.);
-            if f.doors.iter().copied().any(|d| js::abs(d - z) < 0.26) {
-                continue;
-            }
-            let y = h
-                - (if js::abs(z) > 7.75 {
-                    0.256
-                } else if (modern || f.code == "Kh") && js::truthy(i % 2.) {
-                    0.216
-                } else {
-                    0.164
-                });
-            m.tube(LOOP, color, &grip.iter().copied().map(|[u, v]| [r + u, y + v, z]).collect::<Vec<_>>(), 0.0102, 6., true);
-            if f.code == "Kc" {
-                m.box_(STRAP, color, [r, (h + y) / 2. - 0.012, z], [0.026, h - y - 0.012, 0.029]);
-                m.box_(LOOP, color, [r, y + 0.019, z], [0.029, 0.034, 0.036]);
-                m.rod(RAIL, STEEL, [r, h, z - 0.018], [r, h, z + 0.018], 0.024, 8., 0.024, true);
-                continue;
-            }
-            // Flexible belt wraps around the rail, then enters the rigid ferrule.
-            m.tube(
-                STRAP,
-                if modern { rgb(0xb1b8b6) } else { rgb(0xddd9c5) },
-                &[
-                    [r - 0.004, y + 0.05, z],
-                    [r - 0.022, h - 0.016, z],
-                    [r - 0.02, h + 0.01, z],
-                    [r - 0.01, h + 0.021, z],
-                    [r + 0.01, h + 0.021, z],
-                    [r + 0.02, h + 0.01, z],
-                    [r + 0.022, h - 0.016, z],
-                    [r + 0.004, y + 0.05, z],
-                ],
-                0.006,
-                5.,
-                false,
-            );
-            m.rod(LOOP, color, [r, y + 0.003, z], [r, y + 0.069, z], 0.015, 8., 0.015, true);
+    for Strap { z, low: y, .. } in korail_straps(f, a, b) {
+        m.tube(LOOP, color, &grip.iter().copied().map(|[u, v]| [r + u, y + v, z]).collect::<Vec<_>>(), 0.0102, 6., true);
+        if f.code == "Kc" {
+            m.box_(STRAP, color, [r, (h + y) / 2. - 0.012, z], [0.026, h - y - 0.012, 0.029]);
+            m.box_(LOOP, color, [r, y + 0.019, z], [0.029, 0.034, 0.036]);
+            m.sleeve(RAIL, STEEL, [r, h, z], 0.018, 0.017, 0.024, 10.);
+            continue;
         }
+        // Flexible belt wraps around the rail, then enters the rigid ferrule.
+        m.tube(
+            STRAP,
+            if modern { rgb(0xb1b8b6) } else { rgb(0xddd9c5) },
+            &[
+                [r - 0.004, y + 0.05, z],
+                [r - 0.022, h - 0.016, z],
+                [r - 0.02, h + 0.01, z],
+                [r - 0.01, h + 0.021, z],
+                [r + 0.01, h + 0.021, z],
+                [r + 0.02, h + 0.01, z],
+                [r + 0.022, h - 0.016, z],
+                [r + 0.004, y + 0.05, z],
+            ],
+            0.006,
+            5.,
+            false,
+        );
+        m.rod(LOOP, color, [r, y + 0.003, z], [r, y + 0.069, z], 0.015, 8., 0.015, true);
     }
 }
 
@@ -520,8 +546,9 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let metal = plan.trim == Trim::Stainless;
     let nine = plan.trim == Trim::Nine;
     let gtx = plan.trim == Trim::Gtx;
+    let broken = broken_rails(&f.code, plan.trim);
     let legacy = f.code == "K1" && !modern;
-    let a = g.cab_back + 0.035;
+    let a = ceiling_start(f, g) + 0.035;
     let b = g.back - 0.04;
     let mid = (a + b) / 2.;
     let l = b - a;
@@ -597,63 +624,42 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             }
             m.box_(RAIL, rgb(0xb6b6b4), [side * 0.931, t - 0.016, z], [0.52, 0.028, 0.014]);
         }
+        if broken {
+            continue;
+        }
         let r = side * 0.726;
         let h = y + 1.91;
         m.rod(RAIL, STEEL, [r, h, a], [r, h, b], 0.017, 10., 0.017, true);
-        let supports = if metal {
-            12.
-        } else if nine {
-            8.
-        } else {
-            10.
-        };
-        for k in js::range_to(0., supports) {
-            let z = mix(a + 0.02, b - 0.02, k / supports);
-            if metal || gtx {
+        for k in js::range_to(0., 10.) {
+            let z = mix(a + 0.02, b - 0.02, k / 10.);
+            if gtx {
                 m.rod(RAIL, STEEL, [r, h, z], [r, t - 0.154, z], 0.014, 7., 0.014, true);
-                if side > 0. && (!gtx || k % 3. == 1.) {
-                    m.rod(RAIL, STEEL, [-r - 0.057, t - 0.154, z], [r + 0.057, t - 0.154, z], 0.014, 8., 0.014, true);
-                }
                 m.rod(RAIL, STEEL, [r, t - 0.154, z], [r, t, z], 0.018, 8., 0.018, true);
             } else {
                 let fairing = f.code == "Kc" || f.code == "Ki";
-                let mat = if nine || plan.trim == Trim::Rotem || fairing { LINING } else { RAIL };
+                let mat = if plan.trim == Trim::Rotem || fairing { LINING } else { RAIL };
                 m.tube(
                     mat,
                     if fairing { rgb(0xf0efee) } else { STEEL },
                     &[[r, h, z], [r + side * 0.048, h + 0.018, z], [side * 0.885, h + 0.218, z], [side * 0.896, t, z]],
-                    if nine || fairing { 0.029 } else { 0.015 },
+                    if fairing { 0.029 } else { 0.015 },
                     9.,
                     false,
                 );
             }
-            m.rod(RAIL, STEEL, [r, h, z - 0.041], [r, h, z + 0.041], 0.027, 9., 0.027, true);
+            m.sleeve(RAIL, STEEL, [r, h, z], 0.041, 0.017, 0.027, 10.);
         }
         if first {
             korail_handles(m, f, r, a, b);
             continue;
         }
-        // Each Kb car has 32 straps. Four groups per car start and end with
-        // a lower handhold. https://www.ictr.or.kr/main/bbs/bbsMsgDetail.do?bcd=report&msg_seq=1834
-        let short = plan.trim == Trim::Ic2;
-        for k in js::range(0., if short { 16. } else { 51. }) {
-            let z = if short { (if k < 8. { -0.5 } else { 0.5 }) * f.doors[2] + (k % 8. - 3.5) * 0.369 } else { mix(a, b, (k + 0.5) / 51.) };
-            if !short
-                && f.doors.iter().copied().any(|d| {
-                    js::abs(d - z)
-                        < (if gtx {
-                            0.94
-                        } else if side_displays {
-                            0.44
-                        } else {
-                            0.28
-                        })
-                })
-            {
+        for Strap { z, low, .. } in long_straps(f, a, b) {
+            if gtx {
+                // Blue loops under pale stems, set A06 in August 2025.
+                // https://commons.wikimedia.org/wiki/File:20250815_GTX_A06편성_내부.jpg
+                handle(m, f, r, z, low, plan.strap, rgb(0xc3c4cb));
                 continue;
             }
-            let end = if short { k % 8. == 0. || k % 8. == 7. } else { js::abs(z) > 7.75 };
-            let low = h - (if end { 0.261 } else { 0.153 }) - (if !short && k % 2. == 1. { 0.054 } else { 0. });
             let grip = if plan.trim == Trim::Rotem && side < 0. { rgb(0xa22f3b) } else { plan.strap };
             let loop_shape = [
                 [-0.014, 0.004],
@@ -668,7 +674,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 [-0.055, -0.061],
             ];
             m.tube(LOOP, grip, &loop_shape.iter().copied().map(|[u, v]| [r + 0.98 * u, low + v, z + 0.19 * u]).collect::<Vec<_>>(), 0.0108, 8., true);
-            let belt = if nine || plan.trim == Trim::Seohae || plan.trim == Trim::Ic2 {
+            let belt = if plan.trim == Trim::Seohae || plan.trim == Trim::Ic2 {
                 grip
             } else if plan.trim == Trim::Rotem {
                 rgb(0xe2daca)
@@ -676,9 +682,12 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 rgb(0xbfc1bc)
             };
             m.box_(STRAP, belt, [r, (low + h) / 2. - 0.009, z], [0.014, h - low - 0.021, 0.031]);
-            m.rod(RAIL, STEEL, [r, h, z - 0.02], [r, h, z + 0.02], 0.024, 8., 0.024, true);
+            m.sleeve(RAIL, STEEL, [r, h, z], 0.02, 0.017, 0.024, 10.);
             m.box_(LOOP, grip, [r, low + 0.005, z], [0.037, 0.036, 0.034]);
         }
+    }
+    if broken && m.detailed {
+        hand_rails(m, f, &plan, t, a, b);
     }
     if !m.detailed {
         if !legacy && !side_displays {
@@ -698,7 +707,13 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             m.rod(RUBBER, rgb(0x171a1d), [0., t - 0.155, z], [0., t - 0.164, z], 0.034, 12., 0.034, true);
         }
     }
-    for n in js::range(0., 12.) {
+    if broken || gtx {
+        ceiling_grille(m, t, a, b);
+        if matches!(plan.trim, Trim::Moulded | Trim::Dx) {
+            lamp_seams_and_vents(m, f, t, a, b);
+        }
+    }
+    for n in js::range(0., if broken || gtx { 0. } else { 12. }) {
         let z = mix(a, b, (n + 0.5) / 12.);
         let vent = l / 12.
             * (if modern {
@@ -960,6 +975,10 @@ pub fn seoul_saloon(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     let aisle = plan.width;
     m.sheet(VINYL, plan.aisle, &floor, -aisle, g.cab_back, aisle, g.back, None);
     for s in SIDES {
+        if f.code == "K3" || f.code == "Kg" {
+            // One floor colour with a dark seam on either side of the aisle.
+            m.sheet(VINYL, rgb(if f.code == "Kg" { 0x263b5c } else { 0x4c535c }), &top_at(y + 0.004), s * aisle - 0.003, g.cab_back, s * aisle + 0.003, g.back, None);
+        }
         m.sheet(VINYL, plan.border, &floor, s * aisle, g.cab_back, s * w, g.back, None);
         for z in f.doors.iter().copied() {
             m.sheet(VINYL, rgb(0xe6b332), &top_at(y + 0.005), s * (w - 0.03), z - f.door_width / 2., s * w, z + f.door_width / 2., None);

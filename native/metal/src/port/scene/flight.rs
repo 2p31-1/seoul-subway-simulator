@@ -68,7 +68,7 @@ pub enum Stand {
     Orbit { radius: Option<f64>, height: Option<f64> },
     /// Looking from a point of the world at another.
     World { eye: Vector3, target: Vector3 },
-    /// From the nose of the train: along the track, to the right and up.
+    /// From the middle of the train: along the track, to the right and up.
     Track { along: f64, right: f64, up: f64 },
 }
 

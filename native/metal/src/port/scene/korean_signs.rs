@@ -2184,6 +2184,17 @@ impl KoreanSigns {
             3 | 4 => main,
             n => [0., 1., 2., 3.].map(|i| main[js::round(i * (n as f64 - 1.) / 3.) as usize]).into(),
         };
+        // Boards that could be read on photographs: 41204, 25405, 20170, 2998.
+        let read: &[&str] = match (&*self.s.code, dir > 0.) {
+            ("712", true) => &["태릉입구", "고속터미널"],
+            ("731", false) => &["건대입구", "군자", "노원"],
+            ("732", true) => &["고속터미널", "대림", "가산디지털단지"],
+            ("738", false) => &["이수", "군자", "태릉입구"],
+            _ => &[],
+        };
+        if !read.is_empty() {
+            stops = between.iter().copied().filter(|stop| read.contains(&&*stop.name)).collect();
+        }
         stops.push(end);
         let short = display_line(&self.line.code).short;
         if self.s.code == "710" {
