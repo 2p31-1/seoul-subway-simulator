@@ -18,7 +18,7 @@ use super::red_footbridge::red_footbridge;
 use super::way::{gap_at, is_tube, side_roads, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
-use super::yard_joins::join_axes;
+use super::yard_joins::{join_axes, joins_beside};
 use super::yeongdeungpo::{yeongdeungpo_layout, yeongdeungpo_sidings};
 use super::yongsan_north_yard::yongsan_north_axes;
 use crate::seoul::map::l1::open_roads;
@@ -148,6 +148,7 @@ pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64
     // The roads of other lines on the shared map.
     if crate::seoul::map::on(&c.line.code) {
         rails.extend(neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)));
+        rails.extend(joins_beside(c, d));
     }
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.

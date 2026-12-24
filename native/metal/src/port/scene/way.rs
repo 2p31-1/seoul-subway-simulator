@@ -44,7 +44,7 @@ use super::seoul_tunnel::{
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::other_lines::{YONGSAN_FAN, along, along_within, apart, line_beside, between_level, mate_roads};
-use super::stations::neighbour::{beside_neighbours, neighbour_roads, yongsan_jungang};
+use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_PALES, JAMSIL_RAIL, pickets};
@@ -2662,6 +2662,13 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
         };
         let w = js::max(half(a), half(z));
         if w < 0.2 {
+            continue;
+        }
+        // The Seohae Line leaves between these roads in a cutting of its own.
+        let mid = (a + z) / 2.;
+        let [l, r] = bed(i, mid);
+        let sunk = |road: &Neighbour| (l..r).contains(&road.axis(c, mid)) && [a, mid, z].iter().any(|&d| road.rise(c, d) < -0.3);
+        if crate::seoul::map::on(&c.line.code) && neighbour_roads(c, a, z).iter().any(sunk) {
             continue;
         }
         let lay = |share: f64, y: f64, color: u32, ease: Axis| {

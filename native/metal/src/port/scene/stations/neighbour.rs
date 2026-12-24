@@ -10,6 +10,7 @@ use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall,
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::{Axis, platform_end};
+use crate::scene::yard_joins::{joins_around, joins_beside};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use std::collections::HashMap;
 
@@ -332,6 +333,10 @@ impl Neighbour {
             }
         }
     }
+    /// Height of its rails over the running ones.
+    pub fn rise(&self, c: &Course, d: f64) -> f64 {
+        if let Kind::Line(i) = self.kind { other_lines::rise(c, i, d) } else { 0. }
+    }
     pub fn axis(&self, c: &Course, d: f64) -> f64 {
         let (stop, (share, points)) = match self.kind {
             Kind::Line(i) => return other_lines::axis(c, i, d),
@@ -364,28 +369,30 @@ pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
 /// neighbouring track.
 pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
     neighbour_roads(c, d - 0.1, d + 0.1).iter().any(|r| {
-        let up = if let Kind::Line(i) = r.kind { other_lines::rise(c, i, d) } else { 0. };
+        let up = r.rise(c, d);
         js::abs(r.axis(c, d) - x) < 1.95 && y > up - 1.5 && y < up + 4.
-    })
+    }) || joins_around(c, d).iter().any(|r| js::abs(r - x) < 1.95)
 }
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
-    neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).find(|r| js::abs(r - x) < 1.98)
+    let roads = neighbour_roads(c, d - 0.1, d + 0.1);
+    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < 1.98)
 }
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let mut roads = neighbour_roads(c, a, z);
     // Not the roads in a bore below or on a deck above.
     let mid = (a + z) / 2.;
-    roads.retain(|r| if let Kind::Line(i) = r.kind { js::abs(other_lines::rise(c, i, mid)) < 4. } else { true });
-    if roads.is_empty() {
+    roads.retain(|r| js::abs(r.rise(c, mid)) < 4.);
+    if roads.is_empty() && !crate::seoul::map::on(&c.line.code) {
         return vec![(a, z)];
     }
     let n = js::ceil((z - a) / 2.);
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
-        if roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4)) {
+        let joined = || joins_around(c, (u + v) / 2.).iter().any(|r| js::abs(r - x((u + v) / 2.)) < 2.4);
+        if roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4)) || joined() {
             continue;
         }
         match out.last_mut() {
