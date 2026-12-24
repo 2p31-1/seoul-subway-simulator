@@ -44,19 +44,19 @@ pub fn gate_ends(line: &str, id: &str) -> Ends {
         _ if !line1(line) => Ends::Blue,
         "100-3" | "100-2" | "100-1" | "101" | "106" | "112" | "113" | "116" | "118" | "147" | "157" | "159" => Ends::Steel,
         "P173" => Ends::Rim,
-        "160" | "P155" | "P156" | "P158" | "P159" | "P161" | "P163" => Ends::Navy,
+        "160" | "P155" | "P156" | "P157" | "P158" | "P159" | "P160" | "P161" | "P163" | "P164" | "P166" | "P167" => Ends::Navy,
         _ => Ends::Blue,
     }
 }
 /// Height of the sill above the floor of the hall.
 pub const SILL: f64 = 0.9;
 /// Windows in the wall where the stairs come up, seen behind the gates in the
-/// photographs of these halls (31488, 31429, 31583, 30884, 30851, 30864).
+/// photographs of these halls (31488, 31429, 31583, 31688, 31593, 31885).
 /// Their number and size are estimates.
 pub fn end_windows(line: &str, id: &str, hall: &Hall) -> Vec<[f64; 2]> {
     let shown = matches!(
         id,
-        "118" | "121" | "122" | "143" | "144" | "146" | "149" | "150" | "151" | "155" | "158" | "P144" | "P146" | "P152" | "P156" | "P159" | "P161" | "P177"
+        "118" | "121" | "122" | "143" | "144" | "146" | "149" | "150" | "151" | "155" | "158" | "P144" | "P146" | "P148" | "P152" | "P156" | "P157" | "P159" | "P161" | "P164" | "P166" | "P167" | "P177"
     );
     if !line1(line) || !shown || !hall.doors || hall.under {
         return vec![];

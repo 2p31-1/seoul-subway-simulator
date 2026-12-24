@@ -654,6 +654,18 @@
 {"id": "k1hall-p156", "route": "K1S", "dir": 1, "station": "세류", "view": "free", "spot": [26.7, 6.3, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p158", "route": "K1S", "dir": 1, "station": "세마", "view": "free", "spot": [26.7, 6.3, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-p161", "route": "K1S", "dir": 1, "station": "진위", "view": "free", "spot": [13.1, 6.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
-{"id": "k1hall-p173", "route": "K1S", "dir": 1, "station": "탕정", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"}
+{"id": "k1hall-p173", "route": "K1S", "dir": 1, "station": "탕정", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p145", "route": "K1S", "dir": 1, "station": "석수", "view": "free", "spot": [122.7, 14.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p148", "route": "K1S", "dir": 1, "station": "명학", "view": "free", "spot": [-97.7, 14.3, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p157", "route": "K1S", "dir": 1, "station": "병점", "view": "free", "spot": [17.1, 18.6, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p159", "route": "K1S", "dir": 1, "station": "오산대", "view": "free", "spot": [6.7, 6.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p163", "route": "K1S", "dir": 1, "station": "서정리", "view": "free", "spot": [-45.9, 10.1, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p164", "route": "K1S", "dir": 1, "station": "평택지제", "view": "free", "spot": [15.4, 6.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p166", "route": "K1S", "dir": 1, "station": "성환", "view": "free", "spot": [1.4, 11.9, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p167", "route": "K1S", "dir": 1, "station": "직산", "view": "free", "spot": [24.4, 14.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p171", "route": "K1S", "dir": 1, "station": "쌍용", "view": "free", "spot": [26.7, 2.1, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p172", "route": "K1S", "dir": 1, "station": "아산", "view": "free", "spot": [26.7, 16.8, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p174", "route": "K1S", "dir": 1, "station": "배방", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-p176", "route": "K1S", "dir": 1, "station": "온양온천", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"}
 ]
 }

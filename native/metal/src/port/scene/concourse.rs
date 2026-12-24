@@ -1157,6 +1157,16 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             let (lamp, color) = if open(s) { (Mat::LIGHT, 0x35e070) } else { (Mat::RED, 0xffffff) };
             b.box_(lamp, d, x, y + h, 0.075, 0.075, 0.008, color);
         };
+        // Korail shows a yellow-green arrow that points down and across (31593, 35742).
+        let arrow = |d: f64, h: f64, s: f64| {
+            if !open(s) {
+                return signal(d, h, s);
+            }
+            const LIT: u32 = 0xa6e82e;
+            b.box_(Mat::LIGHT, d, x + s * 0.034, y + h, 0.02, 0.09, 0.008, LIT);
+            b.box_(Mat::LIGHT, d, x, y + h - 0.035, 0.088, 0.02, 0.008, LIT);
+            b.rod(Mat::LIGHT, b.coord(d, x + s * 0.026, y + h - 0.027), b.coord(d, x - s * 0.036, y + h + 0.04), 0.01, LIT, 0.);
+        };
         if nine {
             nine_gate(b, g, x, y, kind, open);
         }
@@ -1226,7 +1236,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
                     b.box_(Mat::PAINT, g + s * 0.45, x + o * 0.147, y + 0.68, 0.008, 0.32, 0.22, 0x9b3433);
                 }
                 b.box_(Mat::RUBBER, g + s * 0.632, x, y + 0.74, 0.17, 0.36, 0.012, 0x15191b);
-                signal(g + s * 0.641, 0.78, s);
+                arrow(g + s * 0.641, 0.78, s);
                 // One bow at the side of the housing.
                 let at = |d: f64, h: f64| b.coord(g + s * d, x - 0.09, y + h);
                 for [p, q] in [[(0.58, 0.98), (0.56, 1.26)], [(0.56, 1.26), (0.5, 1.31)], [(0.5, 1.31), (0.08, 1.31)], [(0.08, 1.31), (0.03, 1.26)], [(0.03, 1.26), (0.02, 1.)]] {
@@ -1243,7 +1253,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
                     b.box_(Mat::PAINT, g + s * 0.31, x, y + 0.95, 0.285, 0.12, 0.62, blue);
                 }
                 b.box_(Mat::RUBBER, g + s * 0.627, x, y + 0.8, 0.15, 0.25, 0.012, 0x15191b);
-                signal(g + s * 0.635, 0.81, s);
+                arrow(g + s * 0.635, 0.81, s);
                 b.box_(Mat::PAINT, g + s * 0.33, x, y + 1.03, 0.3, 0.035, 0.6, blue);
                 let (p, q) = if s > 0. { (0.5, 0.42) } else { (-0.28, -0.2) };
                 for o in [-0.11, 0.11] {
