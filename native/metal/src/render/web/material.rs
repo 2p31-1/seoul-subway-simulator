@@ -182,12 +182,14 @@ struct Basics {
     occlusion: f64,
     size: f64,
     polish: f64,
+    /// 객실 등이 이 재질에 주는 조도의 하한.
+    cabin: f64,
 }
 
 impl Basics {
     fn values(self, side: Side) -> Values {
         let sign = if side == Side::Back { -1. } else { 1. };
-        let list: [(&str, &[f64]); 15] = [
+        let list: [(&str, &[f64]); 16] = [
             ("diffuse", &self.color),
             ("emissive", &self.emissive),
             ("roughness", &[self.roughness]),
@@ -203,6 +205,7 @@ impl Basics {
             ("ior", &[1.5]),
             ("size", &[self.size]),
             ("polish", &[self.polish]),
+            ("cabin", &[self.cabin]),
         ];
         list.into_iter().map(|(name, v)| (name.into(), v.to_vec())).collect()
     }
@@ -223,6 +226,7 @@ impl From<scn::Material> for Material {
             occlusion: m.ao_map_intensity,
             size: m.size,
             polish: 0.,
+            cabin: 0.,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -302,6 +306,7 @@ impl Material {
             occlusion: m.ao_map_intensity,
             size: m.size,
             polish: m.polish,
+            cabin: if m.name == "riders" { 2.4 } else { 0. },
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();

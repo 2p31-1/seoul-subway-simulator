@@ -8,8 +8,8 @@ use crate::canvas::{Gradient, Ink, Pen, canvas_map, css, hex};
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
-use crate::material::{Mat, Material, Surfaces, mat};
-use crate::scene::geometry::random;
+use crate::material::{Mat, Material, Surfaces, WEB_LOOK, mat};
+use crate::scene::geometry::{Batch, P, random};
 use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
 
@@ -227,13 +227,25 @@ pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
     }
     match &*st.stop.code {
         _ if !["K2", "K2S"].contains(&&*c.line.code) => None,
-        "209" => Some(look(Tile::Terrazzo, 0x998b79)),
-        "211" => Some(Look { bare: true, ..look(Tile::Terrazzo, 0x9f8d77) }),
+        "209" => Some(look(Tile::Campus, 0xbda98c)),
+        "211" => Some(Look { bare: true, ..look(Tile::Campus, 0xb4a48c) }),
         "212" => Some(look(Tile::Terrazzo, 0x8b8983)),
         "211-1" => Some(look(Tile::Terrazzo, 0xafb1b1)),
         "211-2" => Some(look(Tile::Terrazzo, 0x9d9a95)),
         _ => None,
     }
+}
+
+/// Burgundy enamel closes the gap between the door heads and the ceiling at
+/// Seoul Station of Line 1, Jamsil, Hongik University and Seoul National
+/// University of Education (Line 3). It leans over the
+/// platform towards the row of lamps (photographs of 2023 to 2025).
+pub fn door_lining(b: &Batch, line: &str, stop: &str, [a, z]: [f64; 2], x: f64, s: f64, base: f64, ceiling: f64) {
+    if WEB_LOOK || !matches!((line, stop), ("K1" | "K1S" | "K1D", "133") | ("K2", "216" | "239") | ("K3", "340")) || ceiling - base < 0.08 {
+        return;
+    }
+    let at = |out: f64, up: f64| P(x + s * out, base + (ceiling - base) * up);
+    b.sweep(Mat::DOOR_HEAD, a, z, &[at(-0.11, 0.), at(-0.11, 1.), at(0.27, 1.), at(0.21, 0.72), at(0.16, 0.4), at(0.12, 0.)], 0x76535d, 1., 3.2);
 }
 
 /// Half length of the ticket hall below the platforms.
@@ -267,6 +279,8 @@ pub enum Tile {
     Hazard,
     Sheeting,
     Glazed,
+    /// Polished beige stone of the Hanyang and Seongsu platforms.
+    Campus,
 }
 impl Tile {
     /// Metres covered by one repeat of the canvas.
@@ -275,6 +289,7 @@ impl Tile {
             Self::Brick => 0.96,
             Self::Upright => 0.88,
             Self::Terrazzo | Self::Steps => 1.6,
+            Self::Campus => 3.2,
             Self::Small => 1.2,
             Self::Square => 2.4,
             Self::Quarry => 0.96,
@@ -289,7 +304,7 @@ impl Tile {
         }
     }
     const fn pixels(self) -> f64 {
-        if matches!(self, Self::Glazed) { 1024. } else { 256. }
+        if matches!(self, Self::Glazed | Self::Campus) { 1024. } else { 256. }
     }
     fn paint(self) -> (&'static str, fn(&Pen, f64, f64)) {
         match self {
@@ -309,12 +324,13 @@ impl Tile {
             Self::Hazard => ("line2-hazard", hazard),
             Self::Sheeting => ("line2-sheeting", sheeting),
             Self::Glazed => ("line2-glazed", glazed),
+            Self::Campus => ("line2-campus", campus),
         }
     }
 }
 
 #[derive(Default)]
-struct Made([OnceLock<Mat>; 16]);
+struct Made([OnceLock<Mat>; 17]);
 /// The material of a surface, drawn when a station first asks for it.
 pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
     *kit.memo.peek(Made::default).0[kind as usize].get_or_init(|| {
@@ -333,11 +349,12 @@ pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
                     map: map.clone(),
                     emissive: Color::of(0xffffff),
                     emissive_map: map,
-                    emissive_intensity: 0.22,
+                    emissive_intensity: if WEB_LOOK { 0.22 } else { 0.42 },
                     roughness: 0.7,
                     ..plain
                 },
                 Tile::Glazed => Material { map: map.clone(), bump_map: map, bump_scale: 0.008, roughness: 0.2, ..plain },
+                Tile::Campus => Material { map: map.clone(), bump_map: map, bump_scale: 0.0015, roughness: 0.3, ..plain },
                 Tile::Brick | Tile::Upright => Material { map: map.clone(), bump_map: map, bump_scale: 0.012, roughness: 0.3, ..plain },
                 _ => Material { map: map.clone(), bump_map: map, bump_scale: 0.004, roughness: 0.42, ..plain },
             },
@@ -369,7 +386,7 @@ fn brick(p: &Pen, w: f64, h: f64) {
     }
 }
 /// Glazed facing brick of the Hanyang platforms, 0.192 by 0.096 m. No two
-/// firings match: a few in ten are browner or redder, and the glaze pools
+/// firings match: a few in ten are slightly browner or redder, and the glaze pools
 /// darker along the lower edge.
 fn glazed(p: &Pen, w: f64, h: f64) {
     let rng = random(209.);
@@ -382,12 +399,13 @@ fn glazed(p: &Pen, w: f64, h: f64) {
         // The brick across the seam is one brick.
         let row: Vec<[f64; 3]> = (0..10)
             .map(|_| {
-                let v = 222. + 28. * rng.next();
+                let v = 220. + 21. * rng.next();
                 match rng.next() {
-                    r if r < 0.13 => [v - 5., v - 15., v - 28.],
-                    r if r < 0.32 => [v, v - 6., v - 13.],
-                    r if r < 0.4 => [v - 15., v - 21., v - 27.],
-                    _ => [v, v - 2., v - 5.],
+                    r if r < 0.1 => [v - 2., v - 10., v - 19.],
+                    r if r < 0.3 => [v, v - 4., v - 10.],
+                    r if r < 0.42 => [v - 10., v - 14., v - 19.],
+                    r if r < 0.6 => [241., 240., 236.],
+                    _ => [v, v - 1., v - 3.],
                 }
             })
             .collect();
@@ -401,6 +419,31 @@ fn glazed(p: &Pen, w: f64, h: f64) {
             p.set_fill_style(lip);
             p.fill_rect(x + course - 6., y + 5., 2., tile - 10.);
         }
+    }
+}
+/// Beige stone, 0.4 m square and polished. Each slab was cut from another part
+/// of the block: some are pinker, some greyer (blog photograph 222833612899-24).
+fn campus(p: &Pen, w: f64, h: f64) {
+    let rng = random(2090.);
+    let n = 8;
+    let u = w / n as f64;
+    for i in 0..n {
+        for j in 0..n {
+            let v = 224. + 22. * rng.next();
+            let warm = 11. * rng.next();
+            p.set_fill_style(rgb(js::round(v), js::round(v - 2. - warm * 0.5), js::round(v - 5. - warm)));
+            p.fill_rect(i as f64 * u, j as f64 * u, u, u);
+        }
+    }
+    let [dark, light] = ["#7d705c48", "#fffdf466"].map(css);
+    for _ in 0..26000 {
+        p.set_fill_style(if rng.next() > 0.5 { dark } else { light });
+        speck(p, &rng, w, h, || 1. + rng.next() * 2.2);
+    }
+    p.set_fill_style(css("#857a69"));
+    for i in 0..n {
+        p.fill_rect(i as f64 * u, 0., 2., h);
+        p.fill_rect(0., i as f64 * u, w, 2.);
     }
 }
 fn upright(p: &Pen, w: f64, h: f64) {

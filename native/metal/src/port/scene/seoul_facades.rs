@@ -13,6 +13,7 @@ use super::seoul_landmarks::{
 use super::shop_map::shops_at;
 use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
+use super::stations::hall_stands::plain_halls;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
@@ -1364,7 +1365,16 @@ impl SeoulBlocks {
                             fitting(Mat::BASE, q + i as f64 * 0.472, 0.64, sill + 1.019, 0.427, 0.146, 0.64, tone);
                         }
                     }
-                    if fascia % 4 != 0 {
+                    // The pavement of a street on a slope can lie well above the
+                    // ground a building stands on. An awning there hangs at the
+                    // height of a head: exit 1 of Hak-dong.
+                    let headroom = || {
+                        [-width / 2., 0., width / 2.].into_iter().all(|q| {
+                            let walk = land.paving(mx + dx * q - dz * 1.24, mz + dz * q + dx * 1.24);
+                            ground + 2.52 - walk > 2.
+                        })
+                    };
+                    if fascia % 4 != 0 && (plain_halls() || headroom()) {
                         let q = *Quaternion::default().set_from_euler(Euler::ordered(0.24, yaw, 0., Order::YXZ));
                         let centre = v3(mx - 0.58 * dz, ground + 2.86, mz + 0.58 * dx);
                         let m = *Matrix4::new().compose(centre, q, v3(width + 0.38, 0.116, 1.36));
@@ -2057,7 +2067,7 @@ pub(super) mod tests {
             "stationDay" | "stationNight" | "townDay" | "townNight" => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
                 let mut b = blocks(input, &course, &kit);
                 for (i, r) in rows(&input["rows"]).iter().enumerate() {
                     let y = rolling(r.x, r.z);
@@ -2078,7 +2088,7 @@ pub(super) mod tests {
             _ => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
-                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/seoul-shops.bin")).unwrap()).unwrap();
                 let mut b = blocks(input, &course, &kit);
                 if case.starts_with("marks") {
                     let (roads, parked) = (blocks(input, &course, &kit), blocks(input, &course, &kit));

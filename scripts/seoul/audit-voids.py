@@ -7,7 +7,7 @@ Uses the inputs of buildings.py, satellite.py cover and shopfronts.py, plus
 the distributed scene and the GlobalBuildingMap ASIAEAST tile
 GBM_v1_e125_n40_e130_n35.tif in .cache/geo (doi:10.14459/2024MP1764505.002).
 Install scipy alongside the dependencies in scripts/seoul/README.md.
-Only --write changes public/data. A 40 m grid
+Only --write changes native/assets/data. A 40 m grid
 samples the gaps. Individual buildings are tested independently of that grid.
 """
 import argparse
@@ -33,7 +33,7 @@ from scipy import ndimage
 import requests
 import shapely as geo
 
-DATA = Path('public/data')
+DATA = Path('native/assets/data')
 STEP = 40
 INNER, OUTER = 30, 400
 CLEAR = 25
@@ -54,12 +54,12 @@ def courses():
     code = """
     import {readFileSync} from 'node:fs'
     import {gunzipSync} from 'node:zlib'
-    import db from './public/data/seoul.json' with {type:'json'}
+    import db from './native/assets/data/seoul.json' with {type:'json'}
     import {Course} from './src/course.ts'
     import {departure,routes} from './src/seoul/network.ts'
     import {decodeCover} from './src/seoul/cover.ts'
     import {jeongokLots} from './src/scene/farmland.ts'
-    const read=name=>gunzipSync(readFileSync('public/data/seoul-'+name+'.bin'))
+    const read=name=>gunzipSync(readFileSync('native/assets/data/seoul-'+name+'.bin'))
     const lots=jeongokLots(decodeCover(Uint8Array.from(read('cover')).buffer),JSON.parse(read('streets'))[0])
     const lines={}
     for (const key of Object.keys(routes)) for (const dir of [1,-1]) {

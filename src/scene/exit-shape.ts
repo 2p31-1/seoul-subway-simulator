@@ -1,5 +1,5 @@
 import type {Batch} from './geometry.ts'
-import rows from '../seoul/exit-shape.json' with {type:'json'}
+import rows from '../../native/metal/src/port/data/exit-shape.json' with {type:'json'}
 import {exitForm,tinted,type Site} from './stations/exit-form.ts'
 import {singleExit} from './stations/nine-exits.ts'
 import {guraeRing} from './stations/gurae-ring.ts'

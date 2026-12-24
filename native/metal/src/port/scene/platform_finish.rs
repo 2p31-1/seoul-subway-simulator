@@ -6,7 +6,7 @@ use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Cap, Font, Gradient, Join, Pen, canvas_map, css, hex, rgba};
 use crate::geom::{self, BoxGeometry, Color, CylinderGeometry, Geometry, color, v2};
 use crate::js;
-use crate::material::{Blending, Mat, Material, Surfaces, mat};
+use crate::material::{Blending, Mat, Material, Surfaces, WEB_LOOK, mat};
 use crate::texture::Texture;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -32,6 +32,8 @@ pub enum Wall {
     /// Folded steel sheet.
     Ribbed,
     Marble,
+    /// Express Bus Terminal, app only.
+    Folded,
     Granite,
     Speckle,
     Board,
@@ -52,6 +54,7 @@ impl Wall {
             Wall::Sheet => mat("wall-sheet"),
             Wall::Ribbed => mat("wall-ribbed"),
             Wall::Marble => mat("wall-marble"),
+            Wall::Folded => mat("wall-folded"),
             Wall::Granite => mat("wall-granite"),
             Wall::Speckle => mat("wall-speckle"),
             Wall::Board => mat("wall-board"),
@@ -72,7 +75,7 @@ impl Wall {
             Wall::Panel => 1.2,
             Wall::Sheet => 1.44,
             Wall::Ribbed => 0.48,
-            Wall::Marble => 2.4,
+            Wall::Marble | Wall::Folded => 2.4,
             Wall::Granite => 1.6,
             Wall::Speckle => 1.2,
             Wall::Board => 0.9,
@@ -91,6 +94,11 @@ pub const ROOF_DECK: Mat = mat("roof-deck");
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
 pub const PAVING_PITCH: f64 = 1.6;
 pub const CEILING: Mat = mat("ceiling-panel");
+/// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
+/// were set when a face that looks down had half of its present light.
+pub fn ceiling_glow(own: f64) -> f64 {
+    if WEB_LOOK || own == 1. { own } else { js::max(1., own * 0.56) }
+}
 pub const CEILING_PITCH: f64 = 1.2;
 /// Lacquered boards across a platform ceiling, on the same repeat.
 pub const CEILING_BOARD: Mat = mat("ceiling-board");
@@ -346,7 +354,7 @@ pub struct Finish {
 // Several rows may describe one station. Later ones add to it.
 static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
-        serde_json::from_str(include_str!("../../../../../src/seoul/platform-finish.json")).unwrap();
+        serde_json::from_str(include_str!("../data/platform-finish.json")).unwrap();
     let mut known = HashMap::<_, Known>::new();
     let hex = |c: &str| u32::from_str_radix(&c[1..], 16).unwrap();
     // The table lives as long as the program, and so do its lists.
@@ -388,6 +396,9 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
                 narrow: row.narrow,
             });
         }
+    }
+    if !WEB_LOOK {
+        known.entry(("K7", "734")).or_default().wall = Some(Wall::Folded);
     }
     known
 });
@@ -846,6 +857,66 @@ fn vein(c: &Pen, seed: &Random) {
     }
     c.stroke();
 }
+/// Folded marble of Express Bus Terminal (platform photographs of 2009 to
+/// 2023), on the grid of `marble`. White, grey and brown slabs lie mixed. The
+/// layers of a slab bend together and many of them end inside it.
+#[cfg_attr(any(test, feature = "oracle"), allow(dead_code))]
+fn folded_marble(c: &Pen, w: f64, h: f64) {
+    const STONE: [(&str, [&str; 6]); 3] = [
+        ("#cfccc8", ["#75726f", "#f2f0ed", "#9b9896", "#4d4b4a", "#e4e1dd", "#b5aca4"]),
+        ("#b3b0ad", ["#5d5b5a", "#dddad6", "#8b8886", "#3f3d3d", "#c9c6c2", "#9b9087"]),
+        ("#aaa097", ["#6b5f56", "#d9d2ca", "#8d8177", "#48403b", "#c4bab0", "#e8e3dd"]),
+    ];
+    let rng = random(734.);
+    let (across, along) = (w / 8., h / 4.);
+    c.set_fill_style(css("#77736f"));
+    c.fill_rect(0., 0., w, h);
+    for i in 0..8 {
+        for j in 0..4 {
+            let x = i as f64 * across;
+            let y = (j as f64 + (i % 2) as f64 / 2.) % 4. * along;
+            let (base, tones) = STONE[[0, 0, 1, 0, 2, 1, 0, 2, 1, 0][(rng.next() * 10.) as usize]];
+            let slant = (rng.next() - 0.5) * 2.4;
+            for top in if y + along > h { vec![y, y - h] } else { vec![y] } {
+                let seed = random((i * 31 + j * 7 + 1) as f64);
+                let fold = [(4., 14., 0.012, 0.02), (4., 14., 0.012, 0.02), (2., 3., 0.05, 0.04)]
+                    .map(|(a, b, k, l)| (a + seed.next() * b, k + seed.next() * l, seed.next() * 6.28, (seed.next() - 0.5) * 0.05));
+                c.save();
+                c.begin_path();
+                c.rect(x + 1., top + 1., across - 2., along - 2.);
+                c.clip();
+                c.set_fill_style(css(base));
+                c.fill_rect(x, top, across, along);
+                c.translate(x + across / 2., top + along / 2.);
+                c.rotate(slant);
+                for n in 0..96 {
+                    let broad = n < 16;
+                    let u = (seed.next() * 2. - 1.) * 165.;
+                    let tone = tones[(seed.next() * 6.) as usize];
+                    let (wide, alpha) = if broad {
+                        (9. + seed.next() * 20., 0.28)
+                    } else {
+                        (0.7 + seed.next() * seed.next() * 4.2, 0.3 + seed.next() * 0.45)
+                    };
+                    let (from, to) = if broad || seed.next() < 0.4 {
+                        (-190., 190.)
+                    } else {
+                        let from = seed.next() * 300. - 190.;
+                        (from, from + 40. + seed.next() * 160.)
+                    };
+                    c.set_stroke_style(css(&format!("{tone}{:02x}", (alpha * 255.) as u8)));
+                    c.set_line_width(wide);
+                    c.begin_path();
+                    for v in js::through(from, to, 9.5) {
+                        c.line_to(u + fold.iter().map(|(a, k, p, q)| a * js::sin(v * k + p + u * q)).sum::<f64>(), v);
+                    }
+                    c.stroke();
+                }
+                c.restore();
+            }
+        }
+    }
+}
 /// Speckled slabs of 0.4 × 0.8 m in running bond.
 fn granite(c: &Pen, w: f64, h: f64) {
     let rng = random(645.);
@@ -1105,7 +1176,7 @@ fn boss(c: &Pen, w: f64, h: f64) {
 
 /// Materials set by `finish_materials`. `Surfaces::material` calls it when
 /// one of them is asked for first.
-pub const FINISH_KEYS: [Mat; 46] = [
+pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
     mat("paving-open"),
@@ -1122,6 +1193,8 @@ pub const FINISH_KEYS: [Mat; 46] = [
     mat("wall-panel"),
     mat("wall-ribbed"),
     mat("wall-marble"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("wall-folded"),
     mat("wall-granite"),
     mat("wall-speckle"),
     mat("wall-board"),
@@ -1293,6 +1366,12 @@ pub fn finish_materials(kit: &Surfaces) {
         let marble = canvas_map(1024., 1024., marble).repeating();
         // Square post 0.85 m wide. Each face of the unit box carries the whole map.
         let mut slab = marble.copy();
+        #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+        {
+            let folded = canvas_map(1024., 1024., folded_marble).repeating();
+            slab = folded.copy();
+            set("wall-folded", folded, 0.2, 0.02);
+        }
         slab.repeat = v2(0.35, 1.2);
         set("wall-marble", marble, 0.24, 0.02);
         set("wall-granite", canvas_map(512., 512., granite).repeating(), 0.36, 0.02);

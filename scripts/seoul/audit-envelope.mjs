@@ -17,7 +17,7 @@
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads'
 import {availableParallelism} from 'node:os'
 import {MeshBasicMaterial,Vector3,BufferGeometry} from 'three'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {departure} from '../../src/seoul/network.ts'
 import {Batch} from '../../src/scene/geometry.ts'

@@ -2,7 +2,7 @@
 import json,gzip,math,osmium,sys
 from pathlib import Path
 from collections import defaultdict
-db=json.load(open('public/data/seoul.json'))
+db=json.load(open('native/assets/data/seoul.json'))
 def tile(x,z):
     return math.floor(x/250),math.floor(z/250)
 corridor={tile(x,z) for r in db.values() for leg in r['forward'] for x,z in leg}
@@ -256,7 +256,7 @@ for index in range(len(edges)):
     if len(edges[index])==9:chain(index)
 print(sum(map(len,roads.values())),sum(map(len,towers.values())))
 payload=json.dumps([roads,towers],separators=(',',':')).encode()
-dest=Path('public/data/seoul-streets.bin')
+dest=Path('native/assets/data/seoul-streets.bin')
 tmp=dest.with_suffix('.part')
 tmp.write_bytes(gzip.compress(payload,mtime=0))
 tmp.replace(dest)

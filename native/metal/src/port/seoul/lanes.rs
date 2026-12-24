@@ -8,6 +8,7 @@
 //! docs/rail-map.md 참고.
 use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
+use crate::js;
 use crate::course::{Course, MARGIN, STEP, Track, TrackStop, elevation};
 use crate::lines::{Line, clamp};
 use crate::scene::way::gap_at;
@@ -117,7 +118,16 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     for (k, stop) in shared.stops.iter_mut().enumerate() {
         stop.edge = Some(rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge));
     }
-    let lane = opposite(build(1., shared.clone()));
+    let mut lane = opposite(build(1., shared.clone()));
+    let mut length = 0.;
+    let step = |(i, p): (usize, &[f64; 4])| {
+        let q = lane.points[i.saturating_sub(1)];
+        length += js::hypot(&[p[0] - q[0], p[1] - q[1]]);
+        length
+    };
+    shared.beside_run = Some(lane.points.iter().enumerate().map(step).collect());
+    let reference = Arc::get_mut(&mut lane.course).expect("the course was just built");
+    reference.track = Arc::new(shared.clone());
     pair[1] = mirrored(up, &shared, lane);
     pair[0] = shared;
 }
@@ -172,6 +182,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         }),
         rails: down.rails.as_ref().map(|r| super::rail_map::Rails { from: to(r.to), to: to(r.from), level: reversed(&r.level, point) }),
         rise: None,
+        beside_run: None,
         lane: Some(Arc::new(lane)),
         ..up.clone()
     }

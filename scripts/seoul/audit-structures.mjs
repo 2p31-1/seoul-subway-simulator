@@ -2,7 +2,7 @@
 // Capture the same sweep profiles, pier caps and suspended decks as the scene.
 // This is an alignment regression check, not a civil engineering assessment.
 import {pathToFileURL} from 'node:url'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {departure,routes} from '../../src/seoul/network.ts'
 import {Batch} from '../../src/scene/geometry.ts'

@@ -2,8 +2,8 @@ import * as T from 'three'
 import {canvasMap} from '../materials.ts'
 import {escalatorWell,wellTint} from '../stairwell.ts'
 import type {Batch} from '../geometry.ts'
-import form from '../../seoul/exit-form.json' with {type:'json'}
-import shapes from '../../seoul/exit-shape.json' with {type:'json'}
+import form from '../../../native/metal/src/port/data/exit-form.json' with {type:'json'}
+import shapes from '../../../native/metal/src/port/data/exit-shape.json' with {type:'json'}
 
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.

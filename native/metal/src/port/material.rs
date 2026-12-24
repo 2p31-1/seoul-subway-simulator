@@ -27,6 +27,8 @@ impl std::fmt::Debug for Mat {
         write!(f, "Mat({:016x})", self.0)
     }
 }
+/// Comparisons with the web keep its materials where the app has gone past them.
+pub const WEB_LOOK: bool = cfg!(all(any(test, feature = "oracle"), not(feature = "app-look")));
 /// The materials of materials.ts. Other modules declare their own the same way.
 impl Mat {
     pub const BASE: Self = mat("base");
@@ -36,7 +38,11 @@ impl Mat {
     pub const CHROME: Self = mat("chrome");
     pub const GLASS: Self = mat("glass");
     /// The web has one glass. Its comparison sees the doors under that name.
-    pub const SCREEN_GLASS: Self = if cfg!(any(test, feature = "oracle")) { mat("glass") } else { mat("screen-glass") };
+    pub const SCREEN_GLASS: Self = if WEB_LOOK { mat("glass") } else { mat("screen-glass") };
+    /// What somebody on a lit platform sees of the same panes in front of a dark track.
+    pub const DARK_GLASS: Self = mat("dark-glass");
+    /// Enamelled lintel over the screen doors, `base` on the web.
+    pub const DOOR_HEAD: Self = if WEB_LOOK { mat("base") } else { mat("door-head") };
     pub const LIGHT: Self = mat("light");
     pub const DIM: Self = mat("dim");
     pub const GLOOM: Self = mat("gloom");

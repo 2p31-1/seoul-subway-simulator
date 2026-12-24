@@ -5,6 +5,7 @@ use crate::canvas::{Align, Baseline, Font, canvas_map, css};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::korean_signs::station_font;
 use crate::scene::platform_finish::toned_way;
@@ -297,6 +298,8 @@ fn storey(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64) {
     });
     // Leave the height of a lorry over the street.
     let base = js::max(-6.5, js::min(-3.4, js::max_of(below) + 4.6));
+    // The ticket hall lies within this storey, also where the street is high.
+    let base = station_hall(c, st).map_or(base, |hall| js::min(base, hall.y - 0.1));
     let full = base < -5.6;
     let onward = |s: f64| c.dir * s > 0.;
     for s in [-1., 1.] {

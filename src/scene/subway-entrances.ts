@@ -7,7 +7,7 @@ import {capRoof,escalatorHeads,exitForm,exitPole,flareRoof,frontSteps,frontVisor
 import {board,curved,exitShape,frameRoof,gate,hood,portal,ramp,wedge} from './exit-shape.ts'
 import {stairwell,stairwellMaterials,wellTint} from './stairwell.ts'
 import {streetLiftRows} from './stations/street-lifts.ts'
-import entries from '../seoul/subway-entrances.json' with {type:'json'}
+import entries from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
 // services using the platforms below it. See docs/seoul-subway-entrances.md.

@@ -6,6 +6,7 @@ use crate::canvas::{Align, Baseline, Font, Ink, Pen, hex};
 use crate::js;
 use crate::lines::Line;
 use crate::scene::korean_signs::station_font;
+use crate::scene::stations::hall_stands::plain_halls;
 use crate::scene::subway_entrances::entrances;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -34,7 +35,7 @@ struct Photographed {
     names: HashMap<String, Vec<String>>,
 }
 static PHOTOGRAPHED: LazyLock<Photographed> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../../src/seoul/hub-boards.json")).unwrap());
+    LazyLock::new(|| serde_json::from_str(include_str!("../../data/hub-boards.json")).unwrap());
 
 /// Geumjeong has boards of its own, see geumjeong_signs.rs. The hubs of the
 /// boards that have not been photographed stand here, nearest first.
@@ -101,7 +102,8 @@ pub fn hub_board(line: &Line, code: &str, dir: f64, number: &str) -> Option<HubB
     // surface stations with four tracks.
     let four = matches!(code, "444" | "448" | "456") && !up;
     let number = (style == Style::Blue && !three).then(|| if four { "3".to_string() } else { number.to_string() });
-    let tracks = three && code == "316" && up;
+    // Wondang: photographed towards Ogeum. The other board is taken to match it.
+    let tracks = three && code == "316" && (up || !plain_halls());
     let night = !three && code == "412";
     Some(HubBoard { stops, style, mark: if three { "3" } else { "4" }, number, tracks, night })
 }
@@ -133,7 +135,12 @@ pub fn paint_hub_board(p: &Pen, board: &HubBoard, to: f64) {
         text(mark, [x, 133., r * 1.45, r * 1.4], if lit && mark == "3" { NIGHT } else { PAPER }, 700);
     };
     p.set_fill_style(match style {
-        Style::Blue => hex(if tracks { 0x23356d } else { 0x1c4ea0 }),
+        Style::Blue => hex(match tracks {
+            true => 0x23356d,
+            false if plain_halls() => 0x1c4ea0,
+            // Greyer than the web's blue, which the board's own light makes vivid (#4384, #4467).
+            false => 0x27498a,
+        }),
         Style::Lit => hex(0x26282c),
         Style::Dark => hex(0x202225),
     });

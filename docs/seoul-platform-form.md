@@ -1,6 +1,6 @@
 # 지하 승강장의 방 모양
 
-천장 단면, 바닥 무늬, 벽 하단처럼 역마다 다른 방의 모양이다. 벽·기둥·안전문의 [공용 마감](seoul-underground-platforms.md) 위에 더한다. 고르는 값은 [자료 파일](../src/seoul/platform-form.json), 코드는 [platform-form.ts](../src/scene/stations/platform-form.ts)에 있다.
+천장 단면, 바닥 무늬, 벽 하단처럼 역마다 다른 방의 모양이다. 벽·기둥·안전문의 [공용 마감](seoul-underground-platforms.md) 위에 더한다. 고르는 값은 [자료 파일](../native/metal/src/port/data/platform-form.json), 코드는 [platform-form.ts](../src/scene/stations/platform-form.ts)에 있다.
 
 **모든 높이와 폭은 사진 추정이다.** 안전문 문짝 높이(약 2.1 m)를 기준으로 어림했고 현장에서 재지 않았다.
 
@@ -440,7 +440,7 @@
 
 ## 7·8호선 기둥 마감
 
-`src/seoul/platform-finish.json`의 `clad`로 고른다. 기둥 지름은 사람과 안전문에 견준 추정이다.
+`native/metal/src/port/data/platform-finish.json`의 `clad`로 고른다. 기둥 지름은 사람과 안전문에 견준 추정이다.
 
 | 역 | 모양 | 사진 |
 |---|---|---|

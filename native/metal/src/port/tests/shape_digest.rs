@@ -5,7 +5,10 @@
 use seoul_port::course::Course;
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::{Model, Shape};
+use seoul_port::scene::clearance::Clearance;
+use seoul_port::scene::land::Surface;
 use seoul_port::scene::platform_access::platform_exits;
+use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::track_section;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
@@ -43,7 +46,7 @@ fn digest<'a>(models: impl IntoIterator<Item = &'a Model>, kit: &Surfaces) -> St
     format!("{size}\t{:016x}", hash.finish())
 }
 
-/// 장면이 먼저 만드는 재질을 쓰는 칸은 여기에서 짓지 못한다. 그런 칸도 줄로 남긴다.
+/// 짓다가 멈춘 곳도 줄로 남기고, 다 적은 뒤에 시험을 실패로 끝낸다.
 fn attempt(build: impl FnOnce() -> String) -> String {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)).unwrap_or_else(|_| "짓지 못함".into())
 }
@@ -51,7 +54,7 @@ fn attempt(build: impl FnOnce() -> String) -> String {
 #[test]
 #[ignore = "builds every station and every cell of track"]
 fn digest_of_every_shape() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets");
     seoul_port::seoul::city::set_source_dir(root);
     let db = Database::read(&std::fs::read(format!("{root}/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
@@ -62,6 +65,7 @@ fn digest_of_every_shape() {
             jobs.push((line.code.clone(), dir, from));
         }
     }
+    let files = LandData::load().unwrap();
     let next = AtomicUsize::new(0);
     let work = || {
         let mut out = vec![];
@@ -75,10 +79,12 @@ fn digest_of_every_shape() {
                 continue;
             };
             let c = Arc::new(Course::new(&plan.line, *dir, &tracks));
+            // 대합실의 밑동이 땅에 닿는다. 땅 자체는 견주지 않는다.
+            let land = SeoulLand::new(&c, &files, &Arc::new(Clearance::new(&c)));
             for st in &c.stations {
                 let made = attempt(|| {
                     let s = Station::new(&c, &kit, st, &net);
-                    let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit));
+                    let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit, &|x, z| land.ground(x, z)));
                     digest(s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).chain(&hall), &kit)
                 });
                 out.push(format!("{key}\t{dir}\t역 {} {}\t{made}\t{:?}", st.stop.code, st.stop.name, platform_exits(&c, st)));
@@ -102,4 +108,6 @@ fn digest_of_every_shape() {
         Ok(file) => std::fs::write(file, text).unwrap(),
         Err(_) => print!("{text}"),
     }
+    let broken: Vec<_> = rows.iter().filter(|r| r.contains("\t짓지 못함") || r.ends_with("\t떠날 수 없음")).map(String::as_str).collect();
+    assert!(broken.is_empty(), "{}곳을 짓지 못했습니다\n{}", broken.len(), broken.join("\n"));
 }

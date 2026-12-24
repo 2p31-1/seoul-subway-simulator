@@ -1,9 +1,10 @@
 //! Comparison with the web modules, for tests only.
 //!
 //! A case file `scripts/port/cases/<name>.mjs` runs the web code with the
-//! arithmetic of Chrome and returns `{input, output}` for each case. The
-//! test computes the same from `input`, and every number has to match to
-//! the last bit:
+//! arithmetic of Chrome and returns `{input, output}` for each case. What it
+//! gave is recorded in `tests/web`, with long arrays in brief. The test
+//! computes the same from `input`, and every number has to match to the last
+//! bit:
 //!
 //! ```ignore
 //! #[test]
@@ -37,6 +38,43 @@ pub enum Value {
     Int(Vec<i64>),
     List(Vec<Value>),
     Object(Vec<(String, Value)>),
+    /// Stands for a long array in a recorded result.
+    Brief(Brief),
+}
+/// What is kept of a long array: enough to notice a single bit, and to see
+/// roughly what changed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Brief {
+    /// 0 for `f32`, 1 for `f64`, 2 for integers, 3 for a list of numbers.
+    kind: u8,
+    count: usize,
+    least: f64,
+    most: f64,
+    hash: u64,
+}
+impl Brief {
+    /// Shorter arrays are kept as they are.
+    const LEAST: usize = 24;
+    fn new(kind: u8, values: impl ExactSizeIterator<Item = f64>) -> Self {
+        let mut out = Self { kind, count: values.len(), least: f64::INFINITY, most: f64::NEG_INFINITY, hash: 0xcbf2_9ce4_8422_2325 };
+        for v in values {
+            out.least = out.least.min(v);
+            out.most = out.most.max(v);
+            // Every NaN is the same, 0 and -0 are not.
+            let bits = if v.is_nan() { f64::NAN.to_bits() } else { v.to_bits() };
+            out.hash = (out.hash ^ bits).wrapping_mul(0x0000_0100_0000_01b3).rotate_left(29);
+        }
+        out
+    }
+    fn of(v: &Value) -> Option<Self> {
+        Some(match v {
+            Value::F32(v) => Self::new(0, v.iter().map(|x| f64::from(*x))),
+            Value::F64(v) => Self::new(1, v.iter().copied()),
+            Value::Int(v) => Self::new(2, v.iter().map(|x| *x as f64)),
+            Value::List(l) if l.iter().all(|v| matches!(v, Value::Num(_))) => Self::new(3, l.iter().map(Value::num)),
+            _ => return None,
+        })
+    }
 }
 static NULL: Value = Value::Null;
 impl Value {
@@ -74,6 +112,26 @@ impl Value {
     pub fn object<const N: usize>(fields: [(&str, Value); N]) -> Self {
         Self::Object(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
     }
+    /// Long arrays in brief.
+    fn brief(self) -> Self {
+        let long = match &self {
+            Self::F32(v) => v.len(),
+            Self::F64(v) => v.len(),
+            Self::Int(v) => v.len(),
+            Self::List(v) => v.len(),
+            _ => 0,
+        };
+        if long > Brief::LEAST
+            && let Some(b) = Brief::of(&self)
+        {
+            return Self::Brief(b);
+        }
+        match self {
+            Self::List(v) => Self::List(v.into_iter().map(Self::brief).collect()),
+            Self::Object(v) => Self::Object(v.into_iter().map(|(k, v)| (k, v.brief())).collect()),
+            v => v,
+        }
+    }
     /// The value as JSON, to read it into a `Deserialize` type. Arrays of
     /// numbers become lists.
     pub fn json(&self) -> serde_json::Value {
@@ -85,6 +143,7 @@ impl Value {
             Self::Text(v) => J::String(v.clone()),
             Self::F32(_) | Self::F64(_) | Self::Int(_) => J::Array(self.nums().into_iter().map(number).collect()),
             Self::List(v) => J::Array(v.iter().map(Value::json).collect()),
+            Self::Brief(v) => panic!("{v:?} has no values"),
             Self::Object(v) => J::Object(v.iter().map(|(k, v)| (k.clone(), v.json())).collect()),
         }
     }
@@ -417,6 +476,11 @@ fn compare(path: &str, web: &Value, port: &Value, out: &mut Vec<String>) {
                 }
             }
         }
+        (Value::Brief(a), b) => match Brief::of(b) {
+            Some(b) if *a == b => {}
+            Some(b) => out.push(format!("{path}: web {a:?} port {b:?}")),
+            None => out.push(format!("{path}: web {a:?} port {}", short(b))),
+        },
         (a, b) if a == b => {}
         (Value::List(a), Value::List(b)) if a.iter().chain(b).all(|d| matches!(d, Value::Object(_)) && matches!(d["material"], Value::Text(_))) => {
             // The materials that only one side has, or has more of.
@@ -486,7 +550,77 @@ pub fn read(bytes: &mut &[u8]) -> Value {
             let n = count(bytes);
             Value::Object((0..n).map(|_| (text(bytes), read(bytes))).collect())
         }
+        15 => {
+            let kind = take(bytes, 1)[0];
+            let count = count(bytes);
+            let mut word = || u64::from_le_bytes(take(bytes, 8).try_into().unwrap());
+            let (least, most) = (f64::from_bits(word()), f64::from_bits(word()));
+            Value::Brief(Brief { kind, count, least, most, hash: word() })
+        }
+        16 => shared(u64::from_le_bytes(take(bytes, 8).try_into().unwrap())),
         tag => panic!("tag {tag}"),
+    }
+}
+/// The reverse of `read`.
+fn write(v: &Value, out: &mut Vec<u8>) {
+    put(v, out, true);
+}
+/// `apart` keeps lines and tracks in files of their own, see `share`.
+fn put(v: &Value, out: &mut Vec<u8>, apart: bool) {
+    fn count(tag: u8, n: usize, out: &mut Vec<u8>) {
+        out.push(tag);
+        out.extend(u32::try_from(n).unwrap().to_le_bytes());
+    }
+    match v {
+        Value::Null => out.push(0),
+        Value::Bool(v) => out.push(1 + u8::from(*v)),
+        Value::Num(v) => {
+            out.push(3);
+            out.extend(v.to_le_bytes());
+        }
+        Value::Text(v) => {
+            count(4, v.len(), out);
+            out.extend(v.as_bytes());
+        }
+        Value::F32(v) => {
+            count(5, v.len(), out);
+            out.extend(v.iter().flat_map(|x| x.to_le_bytes()));
+        }
+        Value::F64(v) => {
+            count(6, v.len(), out);
+            out.extend(v.iter().flat_map(|x| x.to_le_bytes()));
+        }
+        Value::Int(v) if v.iter().all(|x| u32::try_from(*x).is_ok()) => {
+            count(7, v.len(), out);
+            out.extend(v.iter().flat_map(|x| (*x as u32).to_le_bytes()));
+        }
+        Value::Int(v) => {
+            count(8, v.len(), out);
+            out.extend(v.iter().flat_map(|x| i32::try_from(*x).unwrap().to_le_bytes()));
+        }
+        Value::List(v) => {
+            count(13, v.len(), out);
+            v.iter().for_each(|v| put(v, out, apart));
+        }
+        Value::Object(v) => {
+            count(14, v.len(), out);
+            for (k, v) in v {
+                out.extend(u32::try_from(k.len()).unwrap().to_le_bytes());
+                out.extend(k.as_bytes());
+                if apart && matches!(k.as_str(), "line" | "track") && matches!(v, Value::Object(_)) {
+                    share(v, out);
+                } else {
+                    put(v, out, apart);
+                }
+            }
+        }
+        Value::Brief(b) => {
+            out.extend([15, b.kind]);
+            out.extend(u32::try_from(b.count).unwrap().to_le_bytes());
+            for word in [b.least.to_bits(), b.most.to_bits(), b.hash] {
+                out.extend(word.to_le_bytes());
+            }
+        }
     }
 }
 
@@ -522,9 +656,71 @@ fn chrome_math() -> PathBuf {
     })
     .clone()
 }
-/// Run a case file and give its cases as `{name: {input, output}}`.
+/// Results of the web code, recorded when the two were last developed
+/// together. `PORT_WEB=record` writes them and `PORT_WEB=run` compares with
+/// the web code in place of them; both need Node.js and `src/`.
+fn records() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/web")
+}
+fn keep(file: &Path, bytes: &[u8]) {
+    let mut pack = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::best());
+    std::io::Write::write_all(&mut pack, bytes).unwrap();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    // Two tests may keep the same file at once.
+    static TURN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let turn = TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = file.with_extension(format!("{}-{turn}", std::process::id()));
+    std::fs::write(&part, pack.finish().unwrap()).unwrap();
+    std::fs::rename(part, file).unwrap();
+}
+fn kept(file: &Path) -> Vec<u8> {
+    let open = std::fs::File::open(file).unwrap_or_else(|e| panic!("{}: {e}. PORT_WEB=record writes it", file.display()));
+    let mut out = vec![];
+    std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(open), &mut out).unwrap();
+    out
+}
+/// Lines and tracks are in hundreds of cases. Each is kept once, by its hash.
+fn share(v: &Value, out: &mut Vec<u8>) {
+    let mut bytes = vec![];
+    write(v, &mut bytes);
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3));
+    let file = records().join(format!("shared/{hash:016x}.bin"));
+    if !file.exists() {
+        keep(&file, &bytes);
+    }
+    out.push(16);
+    out.extend(hash.to_le_bytes());
+}
+fn shared(hash: u64) -> Value {
+    read(&mut kept(&records().join(format!("shared/{hash:016x}.bin"))).as_slice())
+}
+/// The cases of a file as `{name: {input, output}}`, with every value.
 pub fn web(name: &str) -> Value {
-    run(name, false)
+    recorded(name, false)
+}
+fn recorded(name: &str, brief: bool) -> Value {
+    let file = records().join(format!("{name}{}.bin", if brief { "" } else { ".whole" }));
+    let mode = std::env::var("PORT_WEB").unwrap_or_default();
+    match mode.as_str() {
+        "" if file.exists() || !root().join("scripts/port/oracle.mjs").exists() => read(&mut kept(&file).as_slice()),
+        // Nothing is recorded yet, but the web code is still here.
+        "" | "run" => run(name, false),
+        "record" => {
+            let mut cases = run(name, false);
+            if brief && let Value::Object(cases) = &mut cases {
+                for part in cases.iter_mut().filter_map(|c| if let Value::Object(v) = &mut c.1 { Some(v) } else { None }).flatten() {
+                    if part.0 == "output" {
+                        part.1 = std::mem::replace(&mut part.1, Value::Null).brief();
+                    }
+                }
+            }
+            let mut bytes = vec![];
+            write(&cases, &mut bytes);
+            keep(&file, &bytes);
+            cases
+        }
+        other => panic!("PORT_WEB={other}"),
+    }
 }
 fn run(name: &str, canvases: bool) -> Value {
     let run = Command::new("node")
@@ -540,7 +736,8 @@ fn run(name: &str, canvases: bool) -> Value {
     read(&mut run.stdout.as_slice())
 }
 /// Cases in which the app has gone past the web to meet the photographs. They
-/// are still built, but not compared. Each is listed in docs/web-port-list.md.
+/// are compared with what the app made at the last release instead, see
+/// `ahead`. Each is listed in docs/web-port-list.md.
 const AHEAD: &[(&str, &str)] = &[
     // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
     ("scene/clearance", "K1G+"),
@@ -573,11 +770,41 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K1 116 창동"),
     ("scene/station", "K1S P147 안양: 지면 높이"),
     ("scene/station", "K1S P163 서정리"),
+    // The exit ends before the wall of the hall.
+    ("scene/station", "K1 142 구일"),
+    // The beams of the deck stop at the openings of the stairs.
+    ("scene/station", "K4 453 안산"),
+    ("scene/station", "K4 445 수리산: 가운데가 열린 지붕"),
+    ("scene/station", "Ki  둘째 역"),
+    // The land opens over the stairs and halls below the platforms (scene/pits.rs).
+    ("scene/seoul-land", "K1"),
+    ("scene/seoul-land", "K1 reverse"),
+    ("scene/seoul-land", "Kc reverse"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
     ("scene/station", "K2 209 한양대: 흰 천장"),
     ("scene/station", "K2 역방향 209 한양대"),
+    // Raised stations of Line 2: rails and notices on the screen doors, brown
+    // glass in the low ones, and no painted lines beside the doors.
+    ("scene/station", "K2 237 당산"),
+    ("scene/station", "K2 역방향 237 당산"),
+    ("scene/station", "K2 역방향 211 성수"),
+    ("scene/station", "K2 역방향 212 건대입구"),
+    ("scene/station", "K2 214 강변"),
+    ("scene/station", "K2S 211-2 신답: 승강장 정원"),
+    ("scene/station", "K2 211 성수: 녹색 지붕"),
+    ("scene/station", "K2 212 건대입구: 지하 통로 둘"),
+    ("scene/station", "K2 213 구의: 녹색 지붕"),
+    ("scene/station", "K2 210 뚝섬: 마루 채광과 벽돌 바닥"),
+    ("scene/station", "K2 역방향 210 뚝섬"),
+    ("scene/station", "K2 역방향 214 강변: 낮은 안전문"),
+    ("scene/station", "K2 215 잠실나루"),
+    ("scene/station", "K2 231 신대방: 석판 벽과 둥근 기둥"),
+    ("scene/station", "K2 232 구로디지털단지: 물결 타일"),
+    ("scene/station", "K2 역방향 233 대림: 꺾은 줄 타일"),
+    ("scene/station", "K2S 211-1 용답"),
+    ("scene/station", "K2S 211 성수 지선"),
     // Duller tactile paving only.
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
@@ -592,7 +819,81 @@ const AHEAD: &[(&str, &str)] = &[
     // Ogeum has a framed board where the web still letters the wall.
     ("scene/signs", "K3 0 1"),
     ("scene/signs", "K3 -1 -1"),
+    // Paving of Yangpyeong.
+    ("scene/platform-details", "values"),
+    // The stairwell is as wide as the stairs with the escalator beside them.
+    ("scene/station", "Kk Y112 지석: 오르는 지붕"),
+    ("scene/station", "Kk 역방향 Y116 초당"),
+    // Shelters and signals make way for the exits of the subway.
+    ("scene/seoul-roads", "center"),
+    ("scene/road-traffic", "traffic"),
+    // The lintel over the tunnel stays below the stairs of the exits.
+    ("scene/station", "Km G102 마산: 세 자리 의자"),
 ];
+
+/// What the app itself made of the cases in `AHEAD` when they were last meant to
+/// change. `why.txt` has a line for each: file, case, sum and the reason.
+/// `PORT_AHEAD="reason"` keeps those that differ anew, with that reason.
+mod ahead {
+    use super::*;
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn folder() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ahead")
+    }
+    fn file(name: &str, case: &str) -> PathBuf {
+        let plain = |t: &str| t.replace(|c: char| !c.is_alphanumeric() && c != '+' && c != '-', "_");
+        folder().join(format!("{}/{}.bin", plain(name), plain(case)))
+    }
+    fn sum(bytes: &[u8]) -> String {
+        format!("{:016x}", bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3)))
+    }
+    /// The lines of `why.txt` by file and case.
+    pub fn reasons() -> std::collections::BTreeMap<(String, String), (String, String)> {
+        let text = std::fs::read_to_string(folder().join("why.txt")).unwrap_or_default();
+        let row = |line: &str| {
+            let v: Vec<_> = line.splitn(4, '\t').map(String::from).collect();
+            let [name, case, sum, why] = v.try_into().unwrap_or_else(|_| panic!("why.txt: {line}"));
+            ((name, case), (sum, why))
+        };
+        text.lines().map(row).collect()
+    }
+    /// How a case differs from what was kept. Nothing if it does not.
+    pub fn changes(name: &str, case: &str, made: Value) -> Vec<String> {
+        let (file, key) = (file(name, case), (name.to_string(), case.to_string()));
+        let mut out = vec![];
+        if file.exists() {
+            let bytes = kept(&file);
+            compare("", &read(&mut bytes.as_slice()), &made, &mut out);
+            if reasons().get(&key).is_none_or(|(s, why)| *s != sum(&bytes) || why.trim().is_empty()) {
+                out.push("why.txt does not give the reason of what is kept".into());
+            }
+        } else {
+            out.push("nothing is kept of it".into());
+        }
+        let Some(why) = std::env::var("PORT_AHEAD").ok().filter(|_| !out.is_empty()) else { return out };
+        assert!(!why.trim().is_empty() && !why.contains(['\t', '\n']), "PORT_AHEAD is the reason, on one line");
+        let mut bytes = vec![];
+        put(&made.brief(), &mut bytes, false);
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        keep(&file, &bytes);
+        let mut all = reasons();
+        all.insert(key, (sum(&bytes), why));
+        let text: String = all.iter().map(|((name, case), (sum, why))| format!("{name}\t{case}\t{sum}\t{why}\n")).collect();
+        std::fs::write(folder().join("why.txt"), text).unwrap();
+        println!("{name} {case}: kept anew");
+        vec![]
+    }
+    /// A case that is listed but never met would pass unseen.
+    #[test]
+    fn every_case_ahead_is_kept_with_its_reason() {
+        let listed: std::collections::BTreeSet<_> = AHEAD.iter().map(|(name, case)| (name.to_string(), case.to_string())).collect();
+        let kept: std::collections::BTreeSet<_> = reasons().into_keys().collect();
+        let (new, old): (Vec<_>, Vec<_>) = (listed.difference(&kept).collect(), kept.difference(&listed).collect());
+        assert!(new.is_empty() && old.is_empty(), "not kept yet: {new:?}\nno longer listed, take them out of tests/ahead: {old:?}");
+        assert!(listed.iter().all(|(name, case)| file(name, case).exists()));
+    }
+}
 
 /// Compare every case of a file with what `port` makes of its input.
 ///
@@ -623,16 +924,26 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
         return;
     }
     let _ = pictures;
-    let cases = web(name);
+    let cases = recorded(name, true);
     println!("{name}: {} cases", cases.entries().len());
     let mut failed = vec![];
     for (case, value) in cases.entries() {
         let mut out = vec![];
-        compare("", &value["output"], &port(case, &value["input"]), &mut out);
+        let made = port(case, &value["input"]);
+        compare("", &value["output"], &made, &mut out);
         if AHEAD.contains(&(name, &**case)) {
             // Take the case off the list once the web has caught up.
             if out.is_empty() {
                 failed.push(format!("  {case}\n    is listed as ahead of the web but equals it"));
+            }
+            // What still separates it from the web, to judge a change by before keeping it.
+            if std::env::var_os("PORT_AHEAD_WEB").is_some() {
+                println!("{name} | {case} | 웹과 다른 값 {}개\n    {}", out.len(), out.join("\n    "));
+            }
+            let new = ahead::changes(name, case, made);
+            if !new.is_empty() {
+                let some = new[..new.len().min(12)].join("\n    ");
+                failed.push(format!("  {case}\n    is not as at the last release (here in place of the web), {} changes\n    {some}", new.len()));
             }
             continue;
         }
@@ -646,13 +957,14 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
 #[cfg(test)]
 fn canvases(name: &str, continued: usize, port: impl Fn(&str, &Value) -> Value) {
     use seoul_canvas::trace;
-    let cases = run(name, true);
+    let cases = recorded(name, true);
+    let drawn = trace::recorded(&format!("scenes/{name}"), || run(name, true)["#canvases"].text().as_bytes().to_vec());
     let ((), ours) = trace::collect(|| {
-        for (case, value) in cases.entries().iter().filter(|c| c.0 != "#canvases") {
+        for (case, value) in cases.entries() {
             port(case, &value["input"]);
         }
     });
-    let web = serde_json::from_str(cases["#canvases"].text()).unwrap();
+    let web = serde_json::from_slice(&drawn).unwrap();
     let found = trace::pair(&web, ours);
     let equal: usize = found.equal.values().sum();
     println!("{name}: {equal} canvases equal, {} differ, {} only on the web", found.wrong.len(), found.missing.len());
@@ -744,6 +1056,7 @@ pub fn track(v: &Value) -> Track {
     let pair = |p: &Value| [p[0].num(), p[1].num()];
     Track {
         rise: None,
+        beside_run: None,
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {
@@ -818,6 +1131,40 @@ pub fn joined(input: &Value) -> Arc<Course> {
 /// The numbers of a seed as the case files draw them.
 pub fn sequence(rng: &Random, n: usize) -> Vec<f64> {
     (0..n).map(|_| rng.next()).collect()
+}
+
+#[test]
+fn a_record_notices_a_single_bit() {
+    let values: Vec<f32> = (0..100).map(|i| i as f32 * 0.1 - 3.).collect();
+    let web = Value::object([
+        ("long", values.clone().into()),
+        ("short", vec![1., -0.].into()),
+        ("count", Value::Int(vec![-1, 7])),
+        ("none", Value::Null),
+        ("said", "말".into()),
+        ("list", Value::List((0..40).map(|i| Value::Num(i as f64)).collect())),
+    ]);
+    let mut bytes = vec![];
+    write(&web.clone().brief(), &mut bytes);
+    let kept = read(&mut bytes.as_slice());
+    let differences = |port: &Value| {
+        let mut out = vec![];
+        compare("", &kept, port, &mut out);
+        out
+    };
+    assert!(matches!((&kept["long"], &kept["list"], &kept["short"]), (Value::Brief(_), Value::Brief(_), Value::List(_))));
+    assert!(differences(&web).is_empty());
+    for (key, i) in [("long", 0), ("long", 57), ("long", 99), ("list", 39), ("count", 1)] {
+        let mut port = web.clone();
+        let Value::Object(fields) = &mut port else { unreachable!() };
+        match &mut fields.iter_mut().find(|f| f.0 == key).unwrap().1 {
+            Value::F32(v) => v[i] = f32::from_bits(v[i].to_bits() ^ 1),
+            Value::Int(v) => v[i] += 1,
+            Value::List(v) => v[i] = Value::Num(39.000_000_000_000_01),
+            _ => unreachable!(),
+        }
+        assert_eq!(differences(&port).len(), 1, "{key} {i}");
+    }
 }
 
 #[test]

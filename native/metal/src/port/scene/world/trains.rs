@@ -248,6 +248,10 @@ impl OtherTrains {
             v3(e[12], e[13], e[14])
         })
     }
+    /// The intercity trains on the other tracks.
+    pub fn guests(&self) -> &[crate::scene::intercity::Train] {
+        self.intercity.as_ref().map_or(&[], |list| list.trains())
+    }
     /// The models of the train from the other direction.
     pub fn opposing(&self) -> impl Iterator<Item = ModelId> {
         self.other.train.models()

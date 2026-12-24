@@ -2,7 +2,7 @@
 
 [코레일TV 광운대→신창](https://www.youtube.com/watch?v=S9hQu2RW5nw) 실사 운전실 영상(2025-08-30 공개)의 10초 간격 미리보기 표본. 링크는 영상 경과 시각, 좌우는 신창행 기준. 승강장 제외. 촬영일·구조물 정식 명칭·치수·현재 공사 상태는 확인 불가.
 
-[Metal 공통 지물·측선·식생·교량](../../native/metal/src/scenery.rs#L1095), [방음벽 입력](../../src/scene/verge.ts#L61)과 [내보내기](../../native/metal/scripts/routes.mjs#L24), [터널 구간](../../src/seoul/portals.json)을 대조했다. **1**은 시야를 바꾸는 구조, **2**는 주변 경관. 누락은 **구간 전용 표현** 기준이며 공통 생성물의 실제 표시 여부는 렌더 미확인.
+[Metal 공통 지물·측선·식생·교량](../../native/metal/src/scenery.rs#L1095), [방음벽 입력](../../src/scene/verge.ts#L61)과 [내보내기](../../native/metal/scripts/routes.mjs#L24), [터널 구간](../../native/metal/src/port/data/portals.json)을 대조했다. **1**은 시야를 바꾸는 구조, **2**는 주변 경관. 누락은 **구간 전용 표현** 기준이며 공통 생성물의 실제 표시 여부는 렌더 미확인.
 
 | 역간 | 실사 시점과 전방 변화 | Metal 후속 재현 우선순위 |
 |---|---|---|

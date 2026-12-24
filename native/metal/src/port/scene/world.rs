@@ -392,6 +392,12 @@ impl RailWorld {
             self.view.flight.update(&self.course, &self.air, mode, sim.position);
         }
     }
+    /// The screen doors of the station nearest to the eye.
+    pub fn screens(&self) -> Option<&crate::around::Screens> {
+        let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };
+        let stop = self.stations.get(&self.course.nearest(d).index)?;
+        Some(&stop.station.screens)
+    }
     /// How fast a person is, and how high above the ground.
     pub fn in_air(&self) -> [f64; 2] {
         let person = &self.view.flight.person;
@@ -546,7 +552,7 @@ impl RailWorld {
         let mut asked = false;
         for (&i, stop) in &self.stations {
             let Some(upstairs) = &stop.station.upstairs else { continue };
-            if stop.hall.is_none() && near(&upstairs.st) && buried(upstairs) {
+            if stop.hall.is_none() && near(&c.stations[i]) && buried(upstairs) {
                 self.work.request(Key::Hall(i), Rank::Station as u8, Job::Hall(upstairs.clone()));
                 asked = true;
             }
@@ -557,7 +563,7 @@ impl RailWorld {
         for (&i, stop) in &mut self.stations {
             let Some(upstairs) = stop.station.upstairs.as_ref().filter(|_| at.is_some() || stop.open) else { continue };
             let deep = buried(upstairs);
-            let open = near(&upstairs.st) && deep && stop.hall.is_some();
+            let open = near(&c.stations[i]) && deep && stop.hall.is_some();
             if open != stop.open {
                 stop.open = open;
                 stop.hall.iter().for_each(|hall| sink.set_node_visible(hall.id, 0, open));

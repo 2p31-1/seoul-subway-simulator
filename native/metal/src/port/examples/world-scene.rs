@@ -21,10 +21,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (dir, wanted) = args.split_first().expect("world-scene <폴더> <입력>...");
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../");
-    seoul_port::seoul::city::set_source_dir(format!("{root}public"));
+    seoul_port::seoul::city::set_source_dir(format!("{root}native/assets"));
     let list = |name: &str| -> Vec<J> { serde_json::from_slice(&std::fs::read(format!("{root}scripts/port/{name}.json")).unwrap()).unwrap() };
     let inputs: Vec<J> = list("coverage-inputs").into_iter().chain(list("coverage-extra")).collect();
-    let db = Database::read(&std::fs::read(format!("{root}public/data/seoul.json")).unwrap()).unwrap();
+    let db = Database::read(&std::fs::read(format!("{root}native/assets/data/seoul.json")).unwrap()).unwrap();
     let net = Arc::new(seoul_network(&db));
     // SAFETY: nothing else runs yet.
     unsafe { std::env::set_var("PORT_DUMP", dir) };

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import rows from '../src/seoul/platform-lift.json' with {type:'json'}
+import rows from '../native/metal/src/port/data/platform-lift.json' with {type:'json'}
 import {platformLift} from '../src/scene/stations/platform-lift.ts'
 
 const db=JSON.parse(readFileSync('public/data/seoul.json'))

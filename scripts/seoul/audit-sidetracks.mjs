@@ -4,7 +4,7 @@
 import {underpassRoof} from '../../src/scene/daebang.ts'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {departure,routes} from '../../src/seoul/network.ts'
 import {decodeCover} from '../../src/seoul/cover.ts'
@@ -13,7 +13,7 @@ import {roadGrade} from '../../src/scene/road-grade.ts'
 import {riverCover,setHanWater} from '../../src/scene/riverside.ts'
 import {SeoulLand,bridgeRoads} from '../../src/scene/seoul-land.ts'
 
-const bytes=name=>gunzipSync(readFileSync(new URL('../../public/data/seoul-'+name+'.bin',import.meta.url)))
+const bytes=name=>gunzipSync(readFileSync(new URL('../../native/assets/data/seoul-'+name+'.bin',import.meta.url)))
 let loaded
 // Without `graded` the ground is the bare elevation grid with the railway cut.
 export function scenery(key,dir,booking,graded=true){
