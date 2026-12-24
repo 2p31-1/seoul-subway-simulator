@@ -20,7 +20,7 @@ use crate::scene::geometry::*;
 use crate::scene::nine_signs::SignKey;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::{forest_bay, platform_details};
-use crate::scene::platform_finish::{GLOSS_PAVING, PAVING_PITCH, ROOF_DECK, Wall, floor_finish};
+use crate::scene::platform_finish::{GLOSS_PAVING, PAVING_PITCH, ROOF_DECK, WALL_GRAIN, Wall, floor_finish};
 use crate::scene::signs::Signs;
 use crate::scene::spare_cars::car_centres;
 use crate::scene::way::gap_at;
@@ -234,6 +234,8 @@ pub struct Fit {
     pub core: Option<u32>,
     /// Darker foot of those panels: height and colour.
     pub core_dado: Option<(f64, u32)>,
+    /// Dark stone line in the floor, half a metre out from those panels.
+    pub trim: Option<u32>,
     /// Row of louvred vents along the top of the wall: height of the row and colour.
     pub vents: Option<(f64, u32)>,
     /// Full height way-out panels round the back corner of each flight.
@@ -264,6 +266,15 @@ pub struct Fit {
     pub dado: Option<(f64, u32)>,
     /// Glazed tiles instead of large panels.
     pub tile: Option<Wall>,
+    /// Yellow footprints two by two on both sides of the doors.
+    pub feet: bool,
+    /// Red and pink stone running up the wall behind the name boards of
+    /// Gangnam-gu Office, one grey strip on the other platform.
+    pub veins: bool,
+    /// Pale strip with green arrows to the nearest stairs along the foot of the wall.
+    pub escape: bool,
+    /// Speckled granite slabs, each a shade of its own, instead of plain panels.
+    pub grain: bool,
     /// Coloured courses along the wall: height of the middle, width and colour.
     pub bands: &'static [(f64, f64, u32)],
     /// Painted ceiling strip across the platform, level with each column: width and colour.
@@ -344,6 +355,7 @@ pub const FIT: Fit = Fit {
     stripe: None,
     core: None,
     core_dado: None,
+    trim: None,
     vents: None,
     exit_corner: None,
     level: 1.62,
@@ -359,6 +371,10 @@ pub const FIT: Fit = Fit {
     timber: None,
     dado: None,
     tile: None,
+    feet: false,
+    veins: false,
+    escape: false,
+    grain: false,
     bands: &[],
     crossing: None,
     border: None,
@@ -454,6 +470,10 @@ struct Room<'a> {
     /// The ticket hall above it.
     upper: Option<&'a Hall>,
 }
+/// Length of one picture of the granite in metres, and what its dark grains take
+/// from the light, so that a wall keeps the colour of the plain panels.
+const GRAIN_PITCH: f64 = 1.6;
+const GRAIN_LIGHT: f64 = 1.34;
 const GOING: f64 = 0.3;
 const RISE: f64 = 0.163;
 /// Treads of the flight that leads on to a ticket hall.
@@ -919,6 +939,16 @@ impl Room<'_> {
                         },
                     );
                 }
+                if fit.feet {
+                    // Discs 0.36 m across, the pair of soles towards the doors.
+                    for (o, u) in [-1.62, -1.18, 1.18, 1.62].into_iter().flat_map(|o| [1.35, 1.95].map(|u| (o, u))) {
+                        b.pole(Mat::PAINT, d + o, at(u), f + 0.008, 0.18, 0.006, 0xf2cf1c);
+                        for k in [-0.055, 0.055] {
+                            b.box_(Mat::PAINT, d + o + k, at(u - 0.03), f + 0.013, 0.11, 0.004, 0.066, 0x2a2822);
+                            b.box_(Mat::PAINT, d + o + k, at(u + 0.075), f + 0.013, 0.06, 0.004, 0.052, 0x2a2822);
+                        }
+                    }
+                }
                 if fit.pads {
                     continue;
                 }
@@ -1172,18 +1202,9 @@ impl Room<'_> {
         // Panels, a grey door and a green lamp on the plain end of the platform.
         let back = if end > 0. { a } else { z };
         let q = back + end * 0.2;
-        b.box_(Mat::PAINT, q, at((width + 0.3) / 2.), (f + y) / 2., width - 0.3, y - f, 0.05, tint(fit.wall, 1.56));
+        self.clad(q, at((width + 0.3) / 2.), (f + y) / 2., [width - 0.3, y - f, 0.05], fit.wall, 1.56);
         let shut = if fit.wells.is_some() { width } else { open };
-        b.box_(
-            Mat::PAINT,
-            (if end > 0. { z } else { a }) - end * 0.2,
-            at(shut / 2. + 0.15),
-            (f + y) / 2.,
-            shut - 0.3,
-            y - f,
-            0.05,
-            tint(fit.wall, 1.56),
-        );
+        self.clad((if end > 0. { z } else { a }) - end * 0.2, at(shut / 2. + 0.15), (f + y) / 2., [shut - 0.3, y - f, 0.05], fit.wall, 1.56);
         for h in [0.86, 1.75, 2.62] {
             b.box_(Mat::BASE, q + end * 0.03, at((width + 0.3) / 2.), f + h, width - 0.3, 0.012, 0.012, joint);
         }
@@ -1301,6 +1322,50 @@ impl Room<'_> {
         }
     }
 
+    /// Slabs of speckled granite between the joints, the foot in the colour of
+    /// `dado`. The grain does not line up from one course to the next.
+    fn slabs(&self, x: f64, top: f64) {
+        let &Self { b, fit, a, z, f, .. } = self;
+        let [length, course] = fit.panel;
+        let mut cuts = vec![a];
+        cuts.extend(self.marks(length, 0.).into_iter().filter(|d| *d > a + 0.01 && *d < z - 0.01));
+        cuts.push(z);
+        // The light falls off towards the floor as on the plain wall behind.
+        let light = |h: f64| if h < 1.5 { 0.78 + 0.28 * h / 1.5 } else { 1.06 + 0.06 * (h - 1.5) / js::max(top - f - 1.5, 0.1) };
+        let (foot, low) = fit.dado.unwrap_or((0., fit.wall));
+        for (row, h) in js::upto(fit.skirt, top - f, course).enumerate() {
+            let high = js::min(h + course, top - f);
+            let split = js::min(js::max(foot, h), high);
+            for (from, to, color) in [(h, split, low), (split, high, fit.wall)] {
+                if to - from < 0.004 {
+                    continue;
+                }
+                let points = [P3(x, f + from, light(from)), P3(x, f + to, light(to))];
+                for (i, pair) in cuts.windows(2).enumerate() {
+                    let shade = 1. + ((i * 37 + row * 59 + i * row * 5) % 7) as f64 * 0.016 - 0.048;
+                    let origin = Sweep { uv_origin: a - row as f64 * 0.57, ..Sweep::default() };
+                    b.sweep_with(WALL_GRAIN, pair[0], pair[1], &points, tint(color, 1.98 * GRAIN_LIGHT * shade), GRAIN_PITCH, 3.2, origin);
+                }
+            }
+        }
+    }
+    /// A thin upright panel of the wall stone round the stairs. The picture of
+    /// the grain would be stretched over a box, so the stone lies on its faces.
+    fn clad(&self, d: f64, x: f64, y: f64, [w, h, l]: [f64; 3], color: u32, light: f64) {
+        let &Self { b, fit, .. } = self;
+        b.box_(Mat::PAINT, d, x, y, w, h, l, tint(color, light));
+        if !fit.grain {
+            return;
+        }
+        let color = tint(color, light * GRAIN_LIGHT);
+        let (low, high) = (y - h / 2., y + h / 2.);
+        for k in [-1., 1.] {
+            let p = |t: f64, h: f64| {
+                if w < l { b.coord(d + t * l / 2., x + k * (w / 2. + 0.003), h) } else { b.coord(d + k * (l / 2. + 0.003), x + t * w / 2., h) }
+            };
+            b.quad(WALL_GRAIN, p(-1., low), p(1., low), p(1., high), p(-1., high), color, GRAIN_PITCH);
+        }
+    }
     fn wall_face(&self, x: f64, s: f64, width: f64) {
         let &Self { b, fit, labels, a, z, f, y, roof, dir, gold_line, white, joint, .. } = self;
         let (key, tile) = match fit.tile {
@@ -1335,7 +1400,22 @@ impl Room<'_> {
         let face = x + s * 0.012;
         let [length, course] = fit.panel;
         b.sweep(Mat::GRANITE, a, z, &[P(x + s * 0.022, f), P(x + s * 0.022, f + fit.skirt)], 0x2b2d30, 1., 3.2);
-        if let Some((h, color)) = fit.dado {
+        if fit.grain {
+            self.slabs(x + s * 0.005, top);
+        }
+        if fit.escape {
+            let (low, high) = (f + fit.skirt, f + fit.skirt + 0.075);
+            b.sweep(Mat::PAINT, a, z, &[P(x + s * 0.024, low), P(x + s * 0.024, high)], tint(0xe3da9c, 1.6), 1., 3.2);
+            for d in self.marks(0.8, 0.4) {
+                let away = |q: f64| js::abs(q - d);
+                let Some(foot) = self.flights.iter().map(|w| w[0]).reduce(|p, q| if away(q) < away(p) { q } else { p }) else { break };
+                let e = if foot > d { 1. } else { -1. };
+                let p = |o: f64, h: f64| b.coord(d + e * o, x + s * 0.027, (low + high) / 2. + h);
+                b.quad(Mat::PAINT, p(-0.07, -0.007), p(0.03, -0.007), p(0.03, 0.007), p(-0.07, 0.007), 0x1d5a34, 1.);
+                b.quad(Mat::PAINT, p(0.02, -0.026), p(0.07, 0.), p(0.07, 0.), p(0.02, 0.026), 0x1d5a34, 1.);
+            }
+        }
+        if let Some((h, color)) = fit.dado.filter(|_| !fit.grain) {
             b.sweep(Mat::PAINT, a, z, &[P(x + s * 0.006, f + fit.skirt), P(x + s * 0.006, f + h)], tint(color, 1.98), 1., 3.2);
         }
         if let Some((h, color)) = fit.vents {
@@ -1403,6 +1483,23 @@ impl Room<'_> {
                     0.34,
                     0x4c4f53,
                 );
+            }
+        }
+        if fit.form == Some(Form::Round) && fit.pilaster == Pilaster::None {
+            // The upright joints follow the bend up to the flat ceiling.
+            let section = self.section(width);
+            let flat = section.len() - 4;
+            for d in self.marks(length, 0.) {
+                if self.in_well(d, 0.1) {
+                    continue;
+                }
+                let bend: Vec<_> = section[flat..].iter().map(|&[u, h, _]| b.coord(d, x + s * (width - u + 0.006), h - 0.006)).collect();
+                for pair in bend.windows(2) {
+                    b.rod(Mat::BASE, pair[0], pair[1], 0.004, joint, 0.012);
+                }
+            }
+            for (u, h) in [(0.75, roof - 0.008), (0.014, roof - 0.7)] {
+                b.sweep(Mat::BASE, a, z, &[P(x + s * u, h), P(x + s * (u + 0.004), h + 0.012)], joint, 1., 3.2);
             }
         }
         for &(h, size, color) in fit.bands {
@@ -1764,7 +1861,7 @@ impl Room<'_> {
     /// Two escalators beside the wall and a stair next to them, all rising
     /// through an opening in the ceiling. Rise and pitch are estimated.
     fn descent(&self, at: At, width: f64, [start, e, shaft]: [f64; 3]) {
-        let &Self { b, fit, labels, f, y, roof, white, joint, .. } = self;
+        let &Self { b, fit, labels, f, y, roof, joint, .. } = self;
         let core = fit.core.unwrap_or(fit.wall);
         let along = |t: f64| start + e * t;
         let lane = |u: f64| at(width - u);
@@ -1772,7 +1869,7 @@ impl Room<'_> {
         let top = if up { y } else { js::min(y - 0.1, roof + 1.5) };
         for u in [0.02, 2.72] {
             if u > 1. {
-                b.box_(Mat::PAINT, along((shaft + 1.35) / 2.), lane(u), (roof + top) / 2., 0.06, top - roof, shaft - 1.35, white);
+                self.clad(along((shaft + 1.35) / 2.), lane(u), (roof + top) / 2., [0.06, top - roof, shaft - 1.35], fit.wall, 1.98);
             }
             b.box_(
                 Mat::LIGHT,
@@ -1786,7 +1883,7 @@ impl Room<'_> {
             );
         }
         if self.tall.is_none() {
-            b.box_(Mat::PAINT, along(1.35), lane(1.37), (roof + top) / 2., 2.7, top - roof, 0.06, white);
+            self.clad(along(1.35), lane(1.37), (roof + top) / 2., [2.7, top - roof, 0.06], fit.wall, 1.98);
         }
         if !up {
             b.box_(Mat::LIGHT, along((shaft + 1.35) / 2.), lane(1.37), top, 2.7, 0.04, shaft - 1.35, 0xa3a6a8);
@@ -1833,13 +1930,14 @@ impl Room<'_> {
         self.hang(along(-0.35), lane(1.6), labels.exit, 2.2, 0.4);
         // Cladding below the flight, following the slope of the steps.
         let (foot, peak) = (steps * run, steps * rise);
-        let (cladding, black) = (tint(core, 1.5), 0x2b2d30);
+        let (skin, glow, pitch) = if fit.grain { (WALL_GRAIN, GRAIN_LIGHT, GRAIN_PITCH) } else { (Mat::PAINT, 1., 1.) };
+        let (cladding, black) = (tint(core, 1.5 * glow), 0x2b2d30);
         for u in [-0.01, 2.75] {
             let p = |t: f64, h: f64| b.coord(along(t), lane(u), f + h);
-            b.quad(Mat::PAINT, p(0., 0.), p(foot, 0.), p(foot, peak + 0.12), p(0., 0.12), cladding, 1.);
+            b.quad(skin, p(0., 0.), p(foot, 0.), p(foot, peak + 0.12), p(0., 0.12), cladding, pitch);
             b.quad(Mat::STEEL, p(0., 0.12), p(foot, peak + 0.12), p(foot, peak + 0.2), p(0., 0.2), 0xb4b8ba, 1.);
             if shaft - foot > 0.05 {
-                b.quad(Mat::PAINT, p(foot, 0.), p(shaft, 0.), p(shaft, top - f), p(foot, top - f), cladding, 1.);
+                b.quad(skin, p(foot, 0.), p(shaft, 0.), p(shaft, top - f), p(foot, top - f), cladding, pitch);
             }
             b.quad(Mat::BASE, p(0., 0.), p(shaft, 0.), p(shaft, fit.skirt), p(0., fit.skirt), black, 1.);
             for t in js::upto(1.2, foot, 1.2) {
@@ -1847,7 +1945,7 @@ impl Room<'_> {
             }
         }
         // Panelled back of the shaft with the doors of a store room and a grille.
-        b.box_(Mat::PAINT, along(shaft), lane(1.37), (f + top) / 2., 2.7, top - f, 0.06, tint(core, 1.62));
+        self.clad(along(shaft), lane(1.37), (f + top) / 2., [2.7, top - f, 0.06], core, 1.62);
         let back = along(shaft) + e * 0.034;
         for u in [0.5, 2.24] {
             b.box_(Mat::PAINT, back, lane(u), (f + top) / 2., 0.012, top - f, 0.008, joint);
@@ -1870,6 +1968,13 @@ impl Room<'_> {
     /// The darker foot of the panels round a flight, laid over them.
     fn core_foot(&self, at: At, width: f64, [start, e, shaft]: [f64; 3]) {
         let &Self { b, fit, f, .. } = self;
+        if let Some(trim) = fit.trim {
+            let (from, to) = (start + e * 0.6, start + e * (shaft + 0.6));
+            for u in if width < 3. { &[3.24, -0.66][..] } else { &[3.24] } {
+                let line = [P(at(width - u - 0.16), f + 0.007), P(at(width - u), f + 0.007)];
+                b.sweep(GLOSS_PAVING, js::min(from, to), js::max(from, to), &line, trim, PAVING_PITCH, 3.2);
+            }
+        }
         let Some((h, color)) = fit.core_dado else { return };
         let shade = tint(color, 1.5);
         let low = fit.skirt;
@@ -2238,6 +2343,26 @@ impl Room<'_> {
         for d in self.marks(16., 8. * dir) {
             if self.in_well(d, w / 2. + 0.3) {
                 continue;
+            }
+            if fit.veins {
+                let strip = |o: f64, wide: f64, low: f64, high: f64, color: u32| {
+                    let points = [P(x + s * 0.009, low), P(x + s * 0.009, high)];
+                    b.sweep(WALL_GRAIN, d + o - wide / 2., d + o + wide / 2., &points, tint(color, 1.9 * GRAIN_LIGHT), GRAIN_PITCH, 3.2);
+                };
+                let (foot, roof) = (f + fit.skirt, self.roof);
+                if s * dir < 0. {
+                    // Towards Wangsimni (photograph 5916).
+                    strip(0., 0.5, foot, roof, 0xc0a896);
+                    for o in [-1., 1.] {
+                        strip(o * 0.315, 0.13, foot, roof, 0x9a6954);
+                        strip(o * 1.25, 0.15, level, roof - 0.45, 0x9a6954);
+                        strip(o * 1.25, 0.15, foot, level, 0xb7a392);
+                    }
+                } else {
+                    // Towards Incheon (photograph 6082).
+                    strip(0., 0.16, level, roof - 0.4, 0x8a7b6e);
+                    strip(0., 0.16, foot, level, 0xaaa196);
+                }
             }
             if let Some(flare) = fit.flare {
                 let p = |q: f64, h: f64| b.coord(d + q, x + s * 0.016, h);

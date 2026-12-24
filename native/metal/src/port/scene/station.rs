@@ -55,7 +55,7 @@ use super::stations::stair_walls::{StairWalls, stair_walls};
 use super::stations::transfer_piers::{pier_row, transfer_piers};
 use super::stations::transfer_stairs::{Look, Pit, pit_at, transfer_opening, transfer_stairs};
 use super::stations::ui_atrium::{atrium_stairs, plan_atrium, ui_atrium};
-use super::stations::ui_gates::{ui_gates, ui_opening};
+use super::stations::ui_gates::{ui_gates, ui_opening, ui_pit};
 use super::stations::wide_hall::{HallFinish, hall_at, hall_floor, wide_hall};
 use super::stations::maglev::{maglev_floor, maglev_stop};
 use super::stations::line2_finish::{door_lining, elevated, finish as line_two_finish, line_two_look, stair_axis};
@@ -1442,8 +1442,8 @@ impl Core {
             if self.finish.is_some() {
                 let taken = match open {
                     Some([u, v]) => vec![[u - 0.2, v + 0.2]],
-                    None if s > 0. => vec![[st.d - 11.5, st.d - 2.9], [st.d + 1.4, st.d + 2.9]],
-                    None => vec![],
+                    None if s > 0. => vec![[st.d - 12.6, st.d - 2.5], [st.d + 1.4, st.d + 2.9]],
+                    None => vec![[st.d + 2.5, st.d + 12.6]],
                 };
                 ui_piers(b, st, &self.dress(), &taken, if s > 0. { wall } else { far_wall }, s, f, y);
             }
@@ -3035,6 +3035,10 @@ impl Core {
                 let x = column + s * 0.24;
                 b.box_(Mat::PAINT, d + 3.1, x, f + 1.49, 0.132, 1.12, 4.15, 0x3b4248);
                 b.face(self.labels.map, d + 3.1, x - s * 0.075, f + 1.49, 4., 1., -s * HALF, WHITE, 0.);
+                // People walk on both sides of it on an island.
+                if self.on_island() {
+                    b.face(self.labels.map, d + 3.1, x + s * 0.075, f + 1.49, 4., 1., s * HALF, WHITE, 0.);
+                }
                 for o in [-1., 1.] {
                     b.box_(Mat::STEEL, d + 3.1 + o * 1.7, x, f + 0.52, 0.085, 1.04, 0.085, 0x636a70);
                 }
@@ -3043,7 +3047,8 @@ impl Core {
         if self.c.line.code == "Kl" && s < 0. {
             match self.hall.get() {
                 Some(hall) if hall.open.is_some() => atrium_stairs(b, st, hall, f, y),
-                _ if ui_opening(&self.c, st, 1.).is_some() => {}
+                // Their stairs lead down (`pits`).
+                _ if ui_pit(&self.c, st).is_some() => {}
                 Some(_) => {
                     ui_stairs(b, stairs, self.wall, f, y, 1., 3.);
                     ui_stairs(b, stairs, self.far_wall, f, y, -1., 3.);
@@ -3348,7 +3353,8 @@ impl Core {
     }
     /// Openings in the floor, also those beside the wall of a side platform.
     fn pits(&self) -> Vec<Pit> {
-        let at = |x: f64, sign: f64| pit_at(self.form.as_ref(), self.st.d, x, sign, self.c.dir).filter(|_| self.side < 0.);
+        let place = self.form.as_ref().and_then(|form| form.pit).or_else(|| ui_pit(&self.c, &self.st));
+        let at = |x: f64, sign: f64| pit_at(place, self.st.d, x, sign, self.c.dir).filter(|_| self.side < 0.);
         [self.down_stairs(), at(self.wall, 1.), at(self.far_wall, -1.)].into_iter().flatten().collect()
     }
     /// The same openings for `pierce`, up to the kerb of the shaft.
@@ -3974,7 +3980,7 @@ impl Core {
                 // Only the row beside the doors runs through (ui.rs).
                 let doors = js::min(js::abs(x), js::abs(x - gap)) < e + 1.4;
                 let above = hall.map(|hall| hall.well).filter(|well| well_at(well[0], x));
-                let climbs = s < 0. && js::abs(x - wall) < 2.1 && ui_opening(&self.c, st, 1.).is_none();
+                let climbs = s < 0. && js::abs(x - wall) < 2.1 && ui_pit(&self.c, st).is_none();
                 let stairs = above.or(climbs.then_some([st.d - 10., st.d - 3.2]));
                 ui_lamps(b, [a, z], first_lamp, x, light_y, doors, st.stop.code == "S120", stairs);
                 continue;

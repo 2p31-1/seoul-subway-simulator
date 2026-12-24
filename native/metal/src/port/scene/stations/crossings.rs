@@ -2,6 +2,7 @@
 use crate::course::Platform;
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use super::landing::{FLOOR, Landing, walls};
 use crate::scene::geometry::*;
 
 const DANGSAN_SKYLIGHT: Mat = mat("dangsan-skylight");
@@ -15,8 +16,10 @@ const BUILT: [&str; 5] = ["K119", "K121", "P129", "P132", "P135"];
 pub fn has_crossing(line: &str, code: &str) -> bool {
     BUILT.contains(&code) && (line.starts_with("Kf") || line == "Kc" && code.starts_with('K'))
 }
-/// `sides` are the outer edges of the platforms, `ends` their two ends.
-pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2], hall: f64, access: f64, f: f64) {
+/// `sides` are the outer edges of the platforms, `ends` their two ends and
+/// `stairs` the middles of the stairs up.
+#[allow(clippy::too_many_arguments)]
+pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2], hall: f64, access: f64, f: f64, stairs: Vec<f64>) {
     let [lo, hi] = sides;
     let [a, z] = ends;
     let code = &*st.stop.code;
@@ -90,8 +93,16 @@ pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2
     }
     if code == "K121" {
         // Mangu: two rows of windows in a white hall, against a taller block.
-        b.box_(Mat::CEMENT, hall, mid, 7.42, span + 2., 0.5, 14.2, 0x57564f);
-        b.box_(Mat::BASE, hall, mid, 10.75, span + 2., 6.2, 13.7, 0xe3e4e0);
+        let room = Landing {
+            d: [hall - 6.65, hall + 6.65],
+            x: [lo - 0.8, hi + 0.8],
+            under: 7.17,
+            floor: FLOOR,
+            stairs,
+            open: [st.d - 1.25, st.d + 6.62],
+        };
+        room.build(b, 0x57564f, [0.45, 0.2]);
+        walls(b, Mat::BASE, hall, mid, 10.75, span + 2., 6.2, 13.7, 0xe3e4e0);
         b.box_(Mat::BASE, hall, mid, 14.05, span + 3., 0.34, 15., 0xeceeea);
         for s in [-1., 1.] {
             let d = hall + s * 6.87;
@@ -118,10 +129,18 @@ pub fn station_crossing(b: &Batch, st: &Platform, sides: [f64; 2], ends: [f64; 2
     }
     if code == "P129" {
         // Cheonmasan: a teal passage between white eaves.
-        b.box_(Mat::CEMENT, hall, mid, 6.95, span + 3., 0.8, 9.4, 0x8e8f8c);
-        b.box_(Mat::BASE, hall, mid, 8.95, span + 3., 3.2, 8.6, 0x3f9698);
+        // The stairs pass under its front wall, so the slab is open up to there.
+        let room = Landing {
+            d: [hall - 4.1, hall + 4.1],
+            x: [lo - 1.3, hi + 1.3],
+            under: 6.55, floor: FLOOR,
+            stairs,
+            open: [st.d - 1.25, st.d + 6.62],
+        };
+        room.build(b, 0x8e8f8c, [0.6, 0.2]);
+        walls(b, Mat::BASE, hall, mid, 8.95, span + 3., 3.2, 8.6, 0x3f9698);
         b.box_(Mat::BASE, hall, mid, 10.72, span + 3.4, 0.34, 11.4, 0xe9ebe8);
-        b.box_(Mat::BASE, hall, mid, 7.5, span + 3.2, 0.3, 9.8, 0xe9ebe8);
+        walls(b, Mat::BASE, hall, mid, 7.5, span + 3.2, 0.3, 9.8, 0xe9ebe8);
         let n = js::round(span / 3.2);
         for s in [-1., 1.] {
             let d = hall + s * 4.33;

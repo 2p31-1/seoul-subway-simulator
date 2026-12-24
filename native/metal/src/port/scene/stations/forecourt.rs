@@ -81,13 +81,15 @@ pub fn gate_board(b: &Batch, key: Mat, d: f64, x: f64, y: f64, w: f64, s: f64) {
     b.face(key, d, x + s * 0.078, y, w, h, s * HALF, WHITE, 0.);
 }
 
-/// Covered walk from the entrance towards the street.
-pub fn covered_walk(b: &Batch, d: f64, u: f64, v: f64, color: u32) {
+/// Covered walk from the entrance towards the street, drifting by `drift` along
+/// the railway on the way.
+pub fn covered_walk(b: &Batch, from: f64, drift: f64, u: f64, v: f64, color: u32) {
     let width = 2.6;
     let n = js::max(1., js::round(js::abs(v - u) / 3.2));
     let pitch = (v - u) / n;
     for i in js::range_to(0., n) {
         let x = u + pitch * i;
+        let (d, next) = (from + drift * i / n, from + drift * (i + 1.) / n);
         let y = street(b, d, x);
         for o in [-1., 1.] {
             b.box_(Mat::PAINT, d + o * width / 2., x, y + 1.35, 0.1, 2.7, 0.1, color);
@@ -95,8 +97,20 @@ pub fn covered_walk(b: &Batch, d: f64, u: f64, v: f64, color: u32) {
         if i == n {
             continue;
         }
-        let top = (y + street(b, d, x + pitch)) / 2. + 2.76;
-        b.box_(Mat::PAINT, d, x + pitch / 2., top, js::abs(pitch) + 0.04, 0.1, width + 0.7, color);
+        let top = (y + street(b, next, x + pitch)) / 2. + 2.76;
+        b.box_(Mat::PAINT, (d + next) / 2., x + pitch / 2., top, js::abs(pitch) + 0.04, 0.1, width + 0.7 + js::abs(next - d), color);
+    }
+}
+
+/// Black posts with two white bands across the way in.
+pub fn bollards(b: &Batch, d: f64, x: f64, count: f64, pitch: f64) {
+    for i in js::range(0., count) {
+        let at = d + (i - (count - 1.) / 2.) * pitch;
+        let y = street(b, at, x) + 0.1;
+        b.pole(Mat::RUBBER, at, x, y + 0.45, 0.09, 0.9, 0x24282b);
+        for h in [0.68, 0.8] {
+            b.pole(Mat::PAINT, at, x, y + h, 0.093, 0.05, 0xe4e6e6);
+        }
     }
 }
 

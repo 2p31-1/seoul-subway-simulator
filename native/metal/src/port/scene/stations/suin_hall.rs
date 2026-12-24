@@ -5,12 +5,14 @@
 //! platforms of the game. Sources are in docs/seoul-suin-platforms.md.
 //! Storeys and panels are estimated from doors, stairs and people, in metres.
 use super::bridge_hall::{building_hall, deck_slab};
+use super::landing::{FLOOR, Landing};
 use super::forecourt::{BRICK, SLAB, flags, gate_board, letters, pave, pylon, street};
+use super::yeonsu::{yeonsu, yeonsu_over};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::open_station::Apron;
+use crate::scene::open_station::{Apron, well_centre};
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
 
@@ -18,7 +20,6 @@ use crate::scene::signs::Signs;
 enum Roof {
     Curve,
     Flat,
-    Glass,
 }
 struct Over {
     half: f64,
@@ -49,18 +50,6 @@ fn over(code: &str) -> Option<Over> {
             roof: Roof::Curve,
             front: 1.,
         },
-        // 402809850/1. Pale panels below a green glass storey, with a tower.
-        "K266" => Over {
-            half: 16.,
-            near: 34.,
-            far: 30.,
-            top: 15.2,
-            wall: 0xd7d8d6,
-            glass: 0x5e9c8b,
-            trim: 0xb7706a,
-            roof: Roof::Glass,
-            front: -1.,
-        },
         // 488054810. White panels with one strip of green windows.
         "K267" => {
             Over { half: 33., near: 34., far: 3., top: 16.4, wall: 0xe4e4e6, glass: 0x5aa39a, trim: 0xb898a4, roof: Roof::Flat, front: -1. }
@@ -71,14 +60,15 @@ fn over(code: &str) -> Option<Over> {
 pub fn suin_hall(c: &Course, st: &Platform) -> bool {
     c.line.code == "Kd" && matches!(&*st.stop.code, "K249" | "K250" | "K266" | "K267" | "K259" | "K264")
 }
-/// Yamok has its hall in the building beside the tracks, and Yeonsu is too
-/// short for the shared plan.
+/// Yamok has its hall in the building beside the tracks.
 fn walked(code: &str) -> bool {
     matches!(code, "K250" | "K267")
 }
 /// Height of the slab which carries the overhead line inside these halls.
 pub fn suin_slab(c: &Course, st: &Platform, d: f64) -> f64 {
-    if c.line.code != "Kd" || js::abs(d - st.d) >= over(&st.stop.code).map_or(-1., |o| o.half) + 0.3 {
+    if yeonsu_over(c, st, d) {
+        6.52
+    } else if c.line.code != "Kd" || js::abs(d - st.d) >= over(&st.stop.code).map_or(-1., |o| o.half) + 0.3 {
         0.
     } else if walked(&st.stop.code) {
         6.44
@@ -96,6 +86,9 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
     if code == "K264" {
         return namdong(b, st, labels, lo, hi);
     }
+    if code == "K266" {
+        return yeonsu(b, st, aprons.iter().map(|p| well_centre(&b.course, st, p.left, p.right)).collect(), labels, lo, hi);
+    }
     let Some(plan) = over(code) else { return };
     let Over { half, top, wall, glass, trim, .. } = plan;
     let dir = b.course.dir;
@@ -106,17 +99,22 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
     let span = r - l;
     let d = st.d;
     let floor = 7.54;
-    let hall = walked(code).then(|| building_hall(&b.course, st, aprons, lo, hi, half));
-    if let Some(hall) = &hall {
-        deck_slab(b, st, hall, [-half, half], [l, r], 0x9d9b94);
+    let (open, holes) = if walked(code) {
+        let hall = building_hall(&b.course, st, aprons, lo, hi, half);
+        deck_slab(b, st, &hall, [-half, half], [l, r], 0x9d9b94);
+        (hall.well, hall.holes())
     } else {
-        b.box_(Mat::CEMENT, d, mid, 7.04, span, 1., 2. * half, 0x9d9b94);
-    }
+        let stairs = aprons.iter().map(|p| well_centre(&b.course, st, p.left, p.right)).collect();
+        let inner = half - 0.15;
+        let room = Landing { d: [d - inner, d + inner], x: [l + 0.15, r - 0.15], under: 6.54, floor: FLOOR, stairs, open: [d - 1.25, d + 6.62] };
+        room.build(b, 0x9d9b94, [0.15; 2]);
+        (room.open, room.holes())
+    };
     for u in js::upto(-half + 1.6, half, 4.4) {
         // The beams stop at the openings of the stairs.
-        let open = hall.as_ref().filter(|hall| d + u > hall.well[0] - 0.3 && d + u < hall.well[1] + 0.3);
+        let cut = d + u > open[0] - 0.3 && d + u < open[1] + 0.3;
         let mut from = l;
-        for [p, q] in open.map_or(vec![], |hall| hall.holes()).into_iter().chain([[r, r]]) {
+        for [p, q] in if cut { &holes[..] } else { &[] }.iter().copied().chain([[r, r]]) {
             if p - from > 0.01 {
                 b.box_(Mat::PAINT, d + u, (from + p) / 2., 6.43, p - from, 0.22, 0.34, 0x8d8f8c);
             }
@@ -165,20 +163,6 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         curve(b, d, l, r, half, top, trim, wall);
     } else {
         b.box_(Mat::BASE, d, mid, top + 0.1, span + 0.5, 0.24, 2. * half + 0.5, 0xb9bcba);
-        if plan.roof == Roof::Glass {
-            // Set-back glass storey and the tower at one corner.
-            b.box_(Mat::GLASS, d, mid, top + 1.9, span - 3., 3.4, 2. * half - 3., 0x4f9384);
-            let n = js::round((span - 3.) / 1.7);
-            for o in [-1., 1.] {
-                for i in js::range_to(0., n) {
-                    b.box_(Mat::STEEL, d + o * (half - 1.44), l + 1.5 + (span - 3.) * i / n, top + 1.9, 0.07, 3.4, 0.1, 0xaec4bd);
-                }
-            }
-            for y in [1., 2.2] {
-                b.box_(Mat::STEEL, d, mid, top + y, span - 2.9, 0.06, 2. * half - 2.9, 0xaec4bd);
-            }
-            b.box_(Mat::BASE, d, mid, top + 3.68, span - 2.6, 0.2, 2. * half - 2.6, 0xc3c6c4);
-        }
     }
     // Columns stand behind the platforms, clear of every running track.
     for u in [-half + 1.2, half - 1.2] {
@@ -198,6 +182,8 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         if width < 4. {
             continue;
         }
+        // Someone facing the front has d growing to the right when s is 1, so an
+        // offset of s * u stays at the same place in both directions.
         let main = s == plan.front * dir;
         let foot = rail_foot(&b.course, d, x, -6., 2., 2. * half);
         let room = js::max(1., width - 4.2);
@@ -218,37 +204,23 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         gate_board(b, labels.entrance, d, x + s * 0.2, 6.72, 7.4, s);
         match code {
             "K250" => {
-                letters(b, labels.exterior, d - dir * s * 6., x + s * 0.2, 11.4, 1.15, s);
-                escalators(b, labels.entrance, d + dir * s * (half - 5.), x, s);
+                letters(b, labels.exterior, d - s * 6., x + s * 0.2, 11.4, 1.15, s);
+                escalators(b, labels.entrance, d + s * (half - 5.), x, s);
                 pave(b, d - half - 3., d + half + 3., x, x + s * 12., &BRICK);
             }
-            "K266" => {
-                // The name stands on a mesh frame above the glass storey.
-                let y = top + 5.1;
-                let at = x - s * 1.6;
-                for k in js::range_to(0., 12.) {
-                    b.box_(Mat::STEEL, d - 4.2 + k * 0.7, at, y, 0.05, 2.7, 0.05, 0x9ea3a4);
-                }
-                for k in js::range_to(0., 8.) {
-                    b.box_(Mat::STEEL, d, at, y - 1.35 + k * 0.34, 0.05, 0.04, 8.4, 0x9ea3a4);
-                }
-                letters(b, labels.exterior, d, at + s * 0.06, y, 1.35, s);
-                flags(b, d + dir * s * 7., x + s * 6.);
-                pave(b, d - half - 4., d + half + 4., x, x + s * 20., &BRICK);
-            }
             _ => {
-                letters(b, labels.exterior, d + dir * s * half * 0.42, x + s * 0.2, 13.9, 2.1, s);
+                letters(b, labels.exterior, d + s * half * 0.42, x + s * 0.2, 13.9, 2.1, s);
                 // A few pink panels break up the white cladding.
                 for (u, y, l) in [(-0.72, 14.6, 1.9), (-0.3, 9.4, 2.1), (-0.05, 8.3, 1.7), (0.1, 14.9, 1.8), (0.72, 9.2, 2.)] {
-                    b.box_(Mat::PAINT, d + dir * s * u * half, x + s * 0.156, y, 0.012, 1., l, 0xcfa3b4);
+                    b.box_(Mat::PAINT, d + s * u * half, x + s * 0.156, y, 0.012, 1., l, 0xcfa3b4);
                 }
-                flags(b, d - dir * s * 4., x + s * 7.);
-                pylon(b, labels.pylon, d + dir * s * (half + 3.), x + s * 15., 8.2);
+                flags(b, d - s * 4., x + s * 7.);
+                pylon(b, labels.pylon, d + s * (half + 3.), x + s * 15., 8.2);
                 pave(b, d - half - 4., d + half + 4., x - s * 3., x + s * 22., &SLAB);
             }
         }
-        if code == "K267" || code == "K266" {
-            tower(b, d - dir * s * (half - 3.), x + s * (if code == "K267" { 2.1 } else { -1.9 }), foot, top, code == "K267");
+        if code == "K267" {
+            tower(b, d - s * (half - 3.), x + s * 2.1, foot, top);
         }
     }
 }
@@ -279,28 +251,21 @@ fn curve(b: &Batch, d: f64, l: f64, r: f64, half: f64, top: f64, edge: u32, wall
     }
 }
 
-/// Glazed lift at Songdo and the panelled tower at Yeonsu.
-fn tower(b: &Batch, d: f64, x: f64, foot: f64, top: f64, glazed: bool) {
-    let h = top + if glazed { 1.2 } else { 7. };
-    let w = if glazed { 3.4 } else { 3.8 };
-    let (skin, color) = if glazed { (Mat::GLASS, 0x7fc2bb) } else { (Mat::BASE, 0xd9dad8) };
-    b.box_(skin, d, x, (foot + h) / 2., w, h - foot, w, color);
+/// Glazed lift at Songdo.
+fn tower(b: &Batch, d: f64, x: f64, foot: f64, top: f64) {
+    let (h, w) = (top + 1.2, 3.4);
+    b.box_(Mat::GLASS, d, x, (foot + h) / 2., w, h - foot, w, 0x7fc2bb);
     for o in [-1., 1.] {
         for k in [-1., 1.] {
             b.box_(Mat::STEEL, d + o * w / 2., x + k * w / 2., (foot + h) / 2., 0.18, h - foot, 0.18, 0xb9c4c2);
         }
     }
-    if glazed {
-        for y in js::upto(foot + 2.5, h, 2.5) {
-            b.box_(Mat::STEEL, d, x, y, w + 0.1, 0.12, w + 0.1, 0xb9c4c2);
-        }
-    } else {
-        b.box_(Mat::PAINT, d, x, h - 2.2, w + 0.02, 0.5, w + 0.02, 0xc77f70);
+    for y in js::upto(foot + 2.5, h, 2.5) {
+        b.box_(Mat::STEEL, d, x, y, w + 0.1, 0.12, w + 0.1, 0xb9c4c2);
     }
     b.box_(Mat::BASE, d, x, h + 0.12, w + 0.4, 0.24, w + 0.4, 0xcfd2d0);
-    let band = if glazed { 0xc3c6c8 } else { 0xb75e4c };
     for i in js::range(0., 4.) {
-        b.pole(Mat::BASE, d, x, h + 0.6 + i * 0.85, 1.15 - i * 0.2, 0.7, if i % 2. != 0. { 0xd4d6d4 } else { band });
+        b.pole(Mat::BASE, d, x, h + 0.6 + i * 0.85, 1.15 - i * 0.2, 0.7, if i % 2. != 0. { 0xd4d6d4 } else { 0xc3c6c8 });
     }
     b.pole(Mat::STEEL, d, x, h + 5., 0.07, 3., 0x8f9698);
 }
@@ -599,12 +564,19 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
     let half = 27.;
     let wall = 0xdcd8cd;
     let d = st.d;
+    let dir = b.course.dir;
     for s in [-1., 1.] {
         let p = if s < 0. { lo } else { hi };
-        let x = p + s * 0.9;
+        // Four sidings lie between the platform and exit 1, up to 25 m from the
+        // running line, so that front stands beyond them.
+        let beyond = s == -dir;
+        let x = p + s * if beyond { 17.9 } else { 0.9 };
         let foot = rail_foot(&b.course, d, x, -6., 2., 2. * half);
         if foot > -3. {
             continue;
+        }
+        if beyond {
+            b.box_(Mat::CEMENT, d, x - s * 4.6, -1.05, 7.8, 0.5, 2. * half, 0x9d9b94);
         }
         b.box_(Mat::BASE, d, x - s * 0.35, (-3. + 0.2) / 2., 0.7, 3.2, 2. * half, wall);
         for y in js::upto(-2.4, 0.2, 0.8) {
@@ -630,9 +602,10 @@ fn namdong(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
             b.box_(Mat::BASE, d - 24. + i * 8., x - s * 0.6, (foot - 3.) / 2., 1.3, -3. - foot, 1.4, wall);
         }
         b.box_(Mat::PAINT, d, x + s * 0.9, -2.75, 1.9, 0.5, 31., 0xd9ab3b);
-        let dir = b.course.dir;
-        gate_board(b, labels.entrance, d - dir * s * 5., x + s * 1.92, -2.72, 7.2, s);
-        letters(b, labels.exterior, d - dir * s * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
+        // Both fronts carry the name at the Hogupo end: on the left at exit 2 and
+        // on the right at exit 1 (25257 and 25258).
+        gate_board(b, labels.entrance, d - dir * 5., x + s * 1.92, -2.72, 7.2, s);
+        letters(b, labels.exterior, d - dir * (half - 9.), x + s * 0.42, 4.6, 1.7, s);
         pave(b, d - half, d + half, x - s * 2.4, x + s * 18., &BRICK);
     }
 }

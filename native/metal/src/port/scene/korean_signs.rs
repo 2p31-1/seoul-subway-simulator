@@ -311,7 +311,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>], low: b
     let gold = line.code == "Km";
     let airport = arex && (s.code == "A10" || s.code == "A11");
     let hongik = arex && s.code == "A03";
-    let hongik_rail = line.code == "Kc" && matches!(&*s.code, "K311" | "K312" | "K313" | "K314" | "K315");
+    let hongik_rail = line.code.starts_with("Kc") && matches!(&*s.code, "K311" | "K312" | "K313" | "K314" | "K315");
     let unseo = arex && s.code == "A08";
     let geumjeong = line.code == "K4" && s.code == "443";
     let guro_station = rail && s.code == "141";

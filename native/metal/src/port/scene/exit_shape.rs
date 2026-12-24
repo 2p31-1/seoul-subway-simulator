@@ -1,8 +1,10 @@
 //! src/scene/exit-shape.ts
 use super::geometry::Batch;
-use super::stations::exit_form::{Site, TINTED, Totem, exit_form};
+use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
 use super::stations::gurae_ring::{REACH, RING_V};
 use super::stations::nine_exits::{Single, single_exit};
+use super::stations::pipe_gate::{pipe_board, pipe_exit, pipes};
+use super::stations::suin_exit::{PANEL, RIM, TOP, glass_board, panel, panel_board, panel_gate, suin};
 use super::subway_entrances::Entrance;
 use crate::geom::*;
 use crate::js::{self, PI};
@@ -22,6 +24,8 @@ pub enum Shape {
     Hood,
     /// Stainless roof at the end of Incheon Line 1.
     Ramp,
+    /// White slab of Imae that bends down with the stairs.
+    Sheet,
     Plain,
 }
 static LISTS: LazyLock<HashMap<&str, HashSet<String>>> = LazyLock::new(|| {
@@ -46,7 +50,7 @@ const TOTEMS: [(&str, Totem); 9] = [
     ("plum", Totem::Plum),
     ("slate", Totem::Slate),
 ];
-const KITS: [(&str, Shape); 7] = [
+const KITS: [(&str, Shape); 8] = [
     ("portal", Shape::Portal),
     ("wedge", Shape::Wedge),
     ("gate", Shape::Gate),
@@ -54,6 +58,7 @@ const KITS: [(&str, Shape); 7] = [
     ("slope", Shape::Slope),
     ("hood", Shape::Hood),
     ("ramp", Shape::Ramp),
+    ("sheet", Shape::Sheet),
 ];
 fn find<T: Copy>(kinds: &[(&str, T)], e: &Entrance) -> Option<T> {
     kinds.iter().find(|(k, _)| listed(k, e)).map(|&(_, kind)| kind)
@@ -111,9 +116,9 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     }
 }
 
-type Corner = [f64; 3];
+pub type Corner = [f64; 3];
 /// A beam between two rectangles, the first at its lower or front end.
-fn prism(b: &Batch, s: &Site, mat: Mat, a: [Corner; 4], z: [Corner; 4], color: u32) {
+pub fn prism(b: &Batch, s: &Site, mat: Mat, a: [Corner; 4], z: [Corner; 4], color: u32) {
     let p = a.map(|c| (s.point)(c[0], c[1], c[2]));
     let q = z.map(|c| (s.point)(c[0], c[1], c[2]));
     for i in 0..4 {
@@ -148,10 +153,16 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
     let own = single(e);
     let plate = |h: f64, v: f64, width: f64, height: f64| Board { h, v, width, height, size: [512., 64.], back: true, blue: false };
     Some(match shape {
+        // Stations of the Suin-Bundang Line hang a long blue one (4552, 23950, 47062).
+        // At Omokcheon it lies on the front edge of the roof (42803, 42871).
+        Shape::Portal if e.station == "오목천" => Board { blue: true, ..plate(3.02, front - nose(e, 0.8) - 0.03, w * 0.88, 0.4) },
+        Shape::Portal if suin(e) => Board { blue: true, ..plate(2.46, front + 0.36, js::min(w * 0.76, 2.9), 0.32) },
         Shape::Portal => Board { size: [104., 124.], ..plate(2.38, front + 0.34, 0.52, 0.62) },
         Shape::Wedge => Board { back: false, ..plate(3.03, front - js::min(0.35, nose(e, 0.35)) - 0.075, w - 0.3, 0.29) },
         // Hung from the canopy before the doors of the dome.
         _ if hoops(e) == Some(Hoop::Dome) => Board { blue: true, ..plate(2.62, front - 1.9, 2.4, 0.3) },
+        Shape::Gate if pipes(e).is_some() => pipe_board(e),
+        Shape::Gate if panel(e).is_some() => return panel(e).map(|kind| panel_board(e, kind)),
         // The Seohae Line hangs a blue one under the lintel (3295, 3290, 19341).
         Shape::Gate if exit_shape(e).pole == Some(Totem::Blue) => Board { blue: true, ..plate(2.42, front + 0.42, w * 0.8, 0.32) },
         // A small one hangs below the copper roof, the other two have their pillar.
@@ -163,12 +174,15 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
             plate(2.86, front - 0.215, width, js::max(0.3, width / 9.))
         }
         Shape::Hood => plate(2.44, front + 0.5, js::min(w * 0.72, 2.8), 0.28),
-        _ => return None,
+        _ => return glass_board(e),
     })
 }
 /// Two broad piers carry the front of a thin wedge that runs out over the
 /// pavement. Tall panes close both sides.
 pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
+    // Blue panes on both sides (4552, 19124).
+    let blue = suin(e).then_some(Glaze { roof: 0x7ea9bd, side: Some(0x7ea9bd) });
+    let s = &Site { glaze: s.glaze.or(blue), ..*s };
     let (w, l) = (e.width, e.length);
     let (point, block) = (s.point, s.block);
     let edge = w / 2. - 0.13;
@@ -176,13 +190,28 @@ pub fn portal(b: &Batch, e: &Entrance, s: &Site) {
     let back = l / 2.;
     let over = front - nose(e, 0.8);
     for side in [-1., 1.] {
-        block(Mat::BASE, side * (w / 2. - 0.2), 1.37, front + 0.52, 0.4, 2.74, 0.86, STONE);
+        block(
+            if suin(e) { Mat::PAINT } else { Mat::BASE },
+            side * (w / 2. - 0.2),
+            1.37,
+            front + 0.52,
+            0.4,
+            2.74,
+            0.86,
+            if suin(e) { PANEL } else { STONE },
+        );
         block(Mat::RUBBER, side * (w / 2. - 0.2), 1.72, front + 0.083, 0.2, 0.56, 0.014, 0x2b2d30);
         panes(b, s, side * edge, front + 0.95, back, &|_| 2.72, 0xa9acac);
         block(Mat::LAMP, side * (edge - 0.45), 2.71, (front + back) / 2. + 0.4, 0.07, 0.03, l * 0.7, 0xf3f4e6);
     }
     // White painted at some stations (2545).
-    let [rim, top] = if listed("pale", e) { [0xe9e9e4, 0xdfe0dc] } else { [0x5c5b59, 0x4d4c4b] };
+    let [rim, top] = if suin(e) {
+        [RIM, TOP]
+    } else if listed("pale", e) {
+        [0xe9e9e4, 0xdfe0dc]
+    } else {
+        [0x5c5b59, 0x4d4c4b]
+    };
     // Soffit, upper face and the thin nose between them.
     let h = |v: f64| 2.74 + 0.13 * js::max(0., (front + 0.95 - v) / (front + 0.95 - over));
     let u = w / 2. + js::min_of([0.12, e.apron[0], e.apron[1]]);
@@ -217,8 +246,9 @@ fn skin(color: u32) -> Mat {
     if [color >> 16, color >> 8 & 255, color & 255].iter().all(|&c| c > 0xe0) { Mat::PAINT } else { Mat::STEEL }
 }
 /// Glass between slim posts, from the kerb up to a rising or falling edge.
-fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) -> f64, color: u32) {
+pub fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) -> f64, color: u32) {
     let (point, block) = (s.point, s.block);
+    let (glass, tone) = s.pane(s.glaze.and_then(|g| g.side), 0xa9c4c4);
     let n = js::max(1., js::round((to - from) / 1.5));
     let step = (to - from) / n;
     for i in js::range_to(0., n) {
@@ -233,12 +263,12 @@ fn panes(b: &Batch, s: &Site, u: f64, from: f64, to: f64, top: &dyn Fn(f64) -> f
         let v0 = from + i * step;
         let v1 = v0 + step;
         b.quad(
-            Mat::GLASS,
+            glass,
             point(u, 1.05, v0),
             point(u, 1.05, v1),
             point(u, js::max(1.06, top(v1)), v1),
             point(u, js::max(1.06, h), v0),
-            0xa9c4c4,
+            tone,
             1.,
         );
     }
@@ -322,6 +352,12 @@ pub fn gate(b: &Batch, e: &Entrance, s: &Site) {
         Some(Hoop::Dome) => return dome(b, e, s),
         Some(kind) => return hoop(b, e, s, kind),
         None => {}
+    }
+    if let Some(kind) = pipes(e) {
+        return pipe_exit(b, e, s, kind);
+    }
+    if let Some(kind) = panel(e) {
+        return panel_gate(b, e, s, kind);
     }
     let pole = exit_shape(e).pole;
     let (w, l) = (e.width, e.length);
@@ -563,6 +599,7 @@ fn dome(b: &Batch, e: &Entrance, s: &Site) {
 pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64, from: f64, color: u32) {
     let (w, l) = (e.width, e.length);
     let (point, block) = (s.point, s.block);
+    let (glass, tone) = s.pane(s.glaze.map(|g| g.roof), 0x9fc4c2);
     let edge = w / 2. - 0.13;
     let back = l / 2.;
     let n = 6.;
@@ -577,12 +614,12 @@ pub fn frame_roof(b: &Batch, e: &Entrance, s: &Site, height: &dyn Fn(f64) -> f64
         let z = at(i + 1.);
         let y = height(z);
         b.quad(
-            Mat::GLASS,
+            glass,
             point(-w / 2., h + 0.03, v),
             point(-w / 2., y + 0.03, z),
             point(w / 2., y + 0.03, z),
             point(w / 2., h + 0.03, v),
-            0x9fc4c2,
+            tone,
             1.,
         );
         for side in [-1., 1.] {

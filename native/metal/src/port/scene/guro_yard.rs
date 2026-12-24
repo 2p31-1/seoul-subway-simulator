@@ -392,6 +392,12 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
         yard_office(b, office, roads(office)[0]);
     }
     supports(a, z, |d, _| {
+        // No portal crosses the glazed stairs of the station (guro_station.rs).
+        // The fixings under its two buildings carry the wires there.
+        let t = (d - origin) * c.dir;
+        if t > -38.5 && t < -4.8 && js::abs(t + 21.6) > 3.8 || t > 106.5 && t < 123.4 {
+            return;
+        }
         let p = roads(d);
         support(b, d, &p, js::min_of(p) - 2.63, js::max_of(p) + 2.63);
     });

@@ -887,6 +887,11 @@ fn body(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, axis: f64, l
             b.box_(Mat::BASE, d, (wall + edge) / 2., -0.4, js::abs(wall - edge), 1.8, 0.12, clad);
         }
     }
+    // The floor of the ticket hall, at the foot of the stairs.
+    if st.stop.code != "Y110" {
+        let low = c.line.train.floor - 0.026 - UNDERPASS_DROP;
+        b.sweep(Mat::GRANITE, u, v, &[P(l, low - 0.002), P(r, low - 0.002)], 0xb9b6ae, 1.2, 5.);
+    }
     let deck = js::max(bottom, -6.2) + 0.7;
     for o in accesses(&st.stop.code) {
         exitway(b, st.d, if o.side * c.dir < 0. { l } else { r }, deck, o, c.dir, labels.pylon, everline_hue(&st.stop.code));

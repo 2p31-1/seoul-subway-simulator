@@ -6,9 +6,11 @@
 
 지상에 보이는 출입구를 구현했다. 지하로 내려가는 계단은 눈에 보이는 모양만 그리며(아래 "출입구 안의 계단"), 대합실까지 걸어서 이어지는 통로는 없다. 걷기 시점으로 입구를 내려가면 그 역의 가장 가까운 승강장 계단으로 바로 옮겨 가고, 승강장 계단 끝까지 올라가면 들어온 입구 앞으로 나온다. 사진이 모호한 측벽은 화강석 공용 형상을 썼다. 기존 전용 역사가 있거나 빈 공간이 부족한 출구는 공용 시설 배치에서 제외했다.
 
-지도에서 쓸 만한 출구를 찾지 못했거나 하나뿐인 출구가 다른 건물에 묻힌 191개 역에는 걸어 들어갈 입구를 하나씩 추정해 놓았다. 자료에서 `node`가 `+역이름`인 줄이고, 이름이 같은 다른 역(경의중앙선 신촌, 양평)은 뒤에 계통을 적었다. `scripts/seoul/place-entrances.mjs`가 도로, 건물, 선로, 물과 비탈을 피한 빈터 중 승강장 계단에 가장 가까운 곳을 고른다. 실제 출구의 위치나 모양이 아니며 출구 번호를 붙이지 않는다. 아래 표에는 없다.
+지도에서 쓸 만한 출구를 찾지 못했거나 하나뿐인 출구가 다른 건물에 묻힌 180개 역에는 걸어 들어갈 입구를 하나씩 추정해 놓았다. 자료에서 `node`가 `+역이름`인 줄이고, 이름이 같은 다른 역(경의중앙선 신촌, 양평)은 뒤에 계통을 적었다. `scripts/seoul/place-entrances.mjs`가 도로, 건물, 선로, 물과 비탈을 피한 빈터 중 승강장 계단에 가장 가까운 곳을 고른다. 실제 출구의 위치나 모양이 아니며 출구 번호를 붙이지 않는다. 아래 표에는 없다.
 
 3호선 원당과 4호선 불암산, 상계, 창동, 대야미, 상록수, 한대앞, 중앙, 고잔, 안산, 신길온천, 정왕은 추정 입구를 지도의 번호 출구로 바꾸었다. 지축 1·2번과 옥수 1·2번은 지도 점에서 선로와 나란한 자리만 받고, 고가 바깥의 빈 보도로 옮겨 놓았다. 옥수 3~7번은 아직 없다. 역사 정면을 따로 만든 곳은 그 번호의 출구가 있는 면의 문 앞에 붙였다. 안산 1번, 신길온천 1·2번, 수리산 1~3번은 정면의 계단이 곧 입구라 따로 그리지 않는다. 한대앞 3번과 안산 2번은 길 건너 육교 끝에 있고 육교를 만들지 않아 놓지 않았다. 불암산과 상계는 역 아래층 벽의 문을 출구 자리로 옮겼고, 창동은 고가 양 끝 아래의 문틀과 계단이다. 원당 1·6번은 1번 사진의 벽 옆 계단이고, 원당 2~5번과 대야미는 출구 사진이 부족해 고가 밑에 공용 모양의 작은 입구 집을 놓았다. 상계 4번은 길 건너라 놓지 않았다.
+
+수인분당선과 경강선 지상역 가운데 역사를 따로 만든 곳은 입구를 모형의 문 앞에 붙인다. 모형의 역사는 승강장 폭이 지도와 달라 실제 자리에서 벗어나므로, 지도의 출구 좌표 대신 그 번호의 출구가 있는 면과 문을 썼다. 죽전, 어천, 야목, 사리, 달월, 월곶, 소래포구, 인천논현, 호구포, 남동인더스파크, 연수, 송도, 삼동, 경기광주, 곤지암, 신둔도예촌, 이천, 부발, 세종대왕릉, 여주가 이렇다. 어느 면이 몇 번인지는 지도의 출구 번호와 사진으로 정했다. 경기광주만 지도의 번호가 사진과 반대다. [1번 판](https://commons.wikimedia.org/wiki/File:Gyeonggi_Gwangju_Station_Exit_1.jpg)은 남쪽의 큰 처마 아래에 있어 지도의 1번(북쪽)을 2번으로 고쳐 적었다. 사리는 실제로는 에스컬레이터로 올라가지만 모형에서는 역사 아래층의 문을 입구로 쓴다. 삼동 뒤쪽 문은 추정이어서 번호가 없다.
 
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 사진 |
 |---|---|---|---|---:|---|---|
@@ -873,8 +875,10 @@
 | 킨텍스 | 2 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/6139304194) | [사진](https://commons.wikimedia.org/wiki/File:20241230_%ED%82%A8%ED%85%8D%EC%8A%A4%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 미사 | 2 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/7797852235) | [사진](https://commons.wikimedia.org/wiki/File:20200808_%EB%AF%B8%EC%82%AC%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 독립문 | 3-1 | 판형 | 사진과 도로 | 5.70m | [위치](https://www.openstreetmap.org/node/8218137042) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222665119235) |
-| 경기광주 | 1 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/8233523244) | [사진](https://commons.wikimedia.org/wiki/File:Gyeonggi_Gwangju_Station_Exit_1.jpg) |
+| 경기광주 | 2 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/8233523244) | [사진](https://sta.nuttari.net/overseas/korea/gyeonggang/gyeonggi-gwangju) |
 | 송도달빛축제공원 | 1 | 판형 | 역 중심 | 0.00m | [위치](https://www.openstreetmap.org/node/8239031460) | [사진](https://commons.wikimedia.org/wiki/File:Songdo_Moonlight_Festival_Park_Station_exit_1.jpg) |
+| 죽전 | 2 | 건물 | 건물 외벽 | 6.50m | [위치](https://www.openstreetmap.org/node/3406775042) | — |
+| 죽전 | 3 | 건물 | 건물 외벽 | 6.50m | [위치](https://www.openstreetmap.org/node/3406775041) | — |
 | 어천 | 1 | 건물 | 건물 외벽 | 6.50m | [위치](https://www.openstreetmap.org/node/8292641501) | [사진](https://commons.wikimedia.org/wiki/File:20201002_%EC%96%B4%EC%B2%9C%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 사리 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8292665749) | [사진](https://commons.wikimedia.org/wiki/File:20200917_%EC%82%AC%EB%A6%AC%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 진접 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8539885739) | [사진](https://m.blog.naver.com/qkrtmdwns0x/223061825159) |

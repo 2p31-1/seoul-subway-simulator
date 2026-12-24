@@ -15,6 +15,7 @@ use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
+use super::stations::landing::within_room;
 use super::stations::line34_halls::{jinjeop, line_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
@@ -233,9 +234,14 @@ fn halls(c: &Course) -> Arc<Halls> {
 pub fn station_hall(c: &Course, st: &Platform) -> Option<Arc<Hall>> {
     halls(c).0.read().unwrap().get(&st.index).cloned()
 }
-/// 1 for an eye well inside the hall of a station, 0 outside it. It fades over
-/// the last three metres before the doors and over the top of the stairs.
+/// 1 for an eye well inside the hall of a station or a room without gates, 0
+/// outside them.
 pub fn within_hall(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
+    js::max(within_plan(c, st, eye, at), within_room(c, eye))
+}
+/// It fades over the last three metres before the doors and over the top of the
+/// stairs.
+fn within_plan(c: &Course, st: &Platform, eye: Vector3, at: f64) -> f64 {
     let Some(hall) = station_hall(c, st) else { return 0. };
     // The plan of a hall seen from the lane beside it is that of the reference.
     let (c, at) = hall.lane.as_ref().map_or((c, at), |lane| (&*lane.course, lane.reference(at)));
@@ -1127,7 +1133,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
     let (orange, olive, lime, dark, gold) = (code == "K6", code == "K7", code == "Kl", code == "Kg", code == "Km");
     let (azure, capped, violet) = (code == "Kj", code == "Kn", code == "Ko");
     let red = matches!(code, "K5" | "K8") && !plain;
-    let nine = code == "K9";
+    let (nine, suin) = (code == "K9", code == "Kd");
     let arex = if code == "Ke" { arex_gate(&c.nearest(hall.track_d(hall.gate)).stop.code) } else { None };
     const SHELL: u32 = 0xd98a35;
     // Korail has blue ends and caps with a tall blue rail over the entry
@@ -1190,9 +1196,10 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
                 }
                 b.rod(Mat::PAINT, b.coord(g + s * 0.42, x, y + 1.), b.coord(g + s * 0.34, x, y + 1.24), 0.022, BRONZE, 0.);
             }
-            // Black ends with red edges and a black top on the Shinbundang line (41850, 25887).
+            // Black ends with red edges and a black top on steel sides with a black
+            // panel on the Shinbundang line (41850, 25887, 19386).
             if dark {
-                b.box_(Mat::RUBBER, g + s * 0.6, x, y + 0.5, 0.28, 1., 0.33, 0x1d1f22);
+                b.box_(Mat::RUBBER, g + s * 0.7, x, y + 0.5, 0.28, 1., 0.13, 0x1d1f22);
                 b.box_(Mat::RUBBER, g + s * 0.3, x, y + 1.01, 0.3, 0.05, 0.62, 0x1d1f22);
                 for o in [-1., 1.] {
                     b.box_(Mat::PAINT, g + s * 0.766, x + o * 0.128, y + 0.5, 0.014, 0.94, 0.006, 0xc22a33);
@@ -1221,7 +1228,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             if rail {
                 if ends == Ends::Steel {
                     b.box_(Mat::STEEL, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, 0xc4c8c9);
-                } else {
+                } else if !suin || i + 2 >= posts.len() {
                     b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.49, 0.285, 0.98, 0.05, BLUE);
                 }
                 if ends == Ends::Rim {
@@ -1283,6 +1290,13 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             if arex.is_some() {
                 b.box_(Mat::STEEL, g, x, y + 0.5, 0.27, 0.94, 0.66, STEEL);
             }
+            if dark || suin && rail {
+                // One long housing with a black panel on either side.
+                b.box_(Mat::STEEL, g, x, y + 0.5, 0.272, 0.98, 1.2, STEEL);
+                for s in [-1., 1.] {
+                    b.box_(Mat::RUBBER, g + s * 0.34, x, y + 0.62, 0.284, 0.3, 0.26, 0x24282b);
+                }
+            }
             b.box_(Mat::RUBBER, g + 0.3, x, y + 1.031, 0.2, 0.012, 0.3, 0x20262a);
         }
         if end {
@@ -1294,7 +1308,8 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
             // Low flaps folded back against the housings.
             // They stay inside the housing on Line 9.
             for o in [0.17, gap - 0.17].into_iter().filter(|_| !nine) {
-                b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, if last && !gold && ends != Ends::Steel { 0x2f6fb0 } else { 0x31383c });
+                let blue = last && !gold && !suin && ends != Ends::Steel;
+                b.box_(GATE_ARM, g, x + o, y + 0.74, 0.022, 0.44, 0.3, if blue { 0x2f6fb0 } else { 0x31383c });
             }
             continue;
         }
@@ -1327,6 +1342,39 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, kind, rail, ends, mo
         fence(right - 0.72, right - 0.06);
     }
     [x0, x0 + total]
+}
+/// A row of gates with fences and signs, in a room that is not a `Hall`. The way
+/// out lies towards `out` along the line. Returns the middle of the wide gate.
+pub fn gate_line(b: &Batch, st: &Platform, labels: &Signs, [gate, out]: [f64; 2], y: f64, [left, right]: [f64; 2], most: f64, blue: bool) -> f64 {
+    let hall = Hall { y, gate, left, right, ..Hall::default() };
+    // Silver ones with arms at 19203 and 19190, flaps under blue rails at 32234.
+    let [x0, x1] = gates(b, &hall, Lane {
+        arms: !blue,
+        line: 0xc3c8c9,
+        closed: true,
+        kind: NineGate::Disc,
+        rail: blue,
+        ends: if blue { Ends::Blue } else { Ends::Steel },
+        most,
+        lid: None,
+        pane: 0xa9d3cd,
+        turn: false,
+    });
+    let print = hall_signs(b, st, &Shades::default(), out < 0.);
+    let middle = (x0 + x1) / 2.;
+    // Each side reads its own board: blue to the trains, yellow to the way out.
+    for (side, key, w, h) in [(out, print.gates, 6.4, 0.4), (-out, print.out, 4.6, 0.43)] {
+        let d = gate + side * 1.1;
+        b.box_(Mat::RUBBER, d, middle, y + 2.42, w + 0.06, h + 0.06, 0.12, 0x24282b);
+        b.face(key, d + side * 0.064, middle, y + 2.42, w, h, if side > 0. { PI } else { 0. }, WHITE, 0.);
+        for o in [-0.42, 0.42] {
+            b.box_(Mat::STEEL, d, middle + o * w, y + 2.72, 0.035, 0.18, 0.035, 0x7f888b);
+        }
+    }
+    let d = gate + out * 1.2;
+    b.box_(Mat::RUBBER, d, middle, y + 2.44, 1.79, 0.55, 0.17, 0x131719);
+    b.face(labels.led, d + out * 0.09, middle, y + 2.44, 1.73, 0.49, if out > 0. { PI } else { 0. }, WHITE, 0.);
+    x1 - 0.68
 }
 /// Round glass booth beside the gates. Those of Seoul Metro have a brown base,
 /// broad white uprights from the plinth to a flat round lid, and a glass door
@@ -2661,6 +2709,9 @@ fn columns(
                     let top = paint.dado_top.unwrap_or(1.2);
                     part(Mat::BASE, y + (0.14 + top) / 2., top - 0.14, 0.004, dado);
                 }
+                if id == "D14" && k % 2. != 0. && round {
+                    diamonds(b, d, x, y, r, h);
+                }
                 match paint.pad {
                     Some(Pad::Round) => b.pole(Mat::BASE, d, x, y + 0.004, r + 0.42, 0.012, 0x34353a),
                     Some(Pad::Square) => {
@@ -2680,6 +2731,23 @@ fn columns(
         }
     }
     posts
+}
+/// Tall diamonds in greens on a shaft that stands in a white bench, only in this
+/// version (30737).
+fn diamonds(b: &Batch, d: f64, x: f64, y: f64, r: f64, h: f64) {
+    let o = (r + 0.012) / js::cos(PI / 24.);
+    let p = |j: f64, k: f64| b.coord(d + js::cos(PI * j / 12.) * o, x + js::sin(PI * j / 12.) * o, y + k);
+    let (low, high) = (0.5, h - 0.12);
+    for (i, color) in (0..12).zip([0xb9cf7a, 0x8fbfae, 0xd5dca0, 0x4f8a3c].into_iter().cycle()) {
+        let j = 2. * i as f64;
+        let middle = low + (high - low) * if i % 2 == 0 { 0.38 } else { 0.62 };
+        for q in [j - 0.8, j + 0.8] {
+            b.quad(Mat::PAINT, p(q, middle), p(j, low), p(j, high), p(j, high), color, 1.);
+            b.quad(Mat::PAINT, p(q, middle), p(j, high), p(j, low), p(j, low), color, 1.);
+        }
+    }
+    b.pole(Mat::BASE, d, x, y + 0.2, r + 0.34, 0.4, 0xe9eae6);
+    b.pole(Mat::PAINT, d, x, y + 0.42, r + 0.46, 0.05, 0xf1f2ee);
 }
 /// Two flights up to the street. The way out goes on from their landing.
 fn exits(b: &Batch, hall: &Hall, wall: Color, tile: Wall) {

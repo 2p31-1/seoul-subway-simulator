@@ -63,6 +63,7 @@ pub fn gtx(code: &str) -> Option<Fit> {
         // passing tracks lie out of sight (cab video SkpbnbSmwIE, 618 to 645 s).
         // The wall bends into the ceiling, with taupe pilasters (photographs 2884, 24118 and 45157).
         "X109" => Fit {
+            feet: true,
             bore: Some(0xaaa499),
             form: Some(Form::Round),
             pilaster: Pilaster::Flat(0x9c8a76),

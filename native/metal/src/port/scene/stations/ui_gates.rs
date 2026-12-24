@@ -30,6 +30,15 @@ pub fn ui_opening(c: &Course, st: &Platform, sign: f64) -> Option<[f64; 2]> {
     Some([st.d + js::min(p, q), st.d + js::max(p, q)])
 }
 
+/// The platform for Bukhansan Ui has no gates of its own. A plate on its doors
+/// at Hwagye points down the stairs to the trains for Sinseol-dong
+/// (File:Hwagye_Platform.jpg on Wikimedia Commons), so the way leads below the
+/// tracks. The stairs are not in the pictures and their place is an estimate.
+/// The other three stations are taken to be alike. See `pit_at`.
+pub fn ui_pit(c: &Course, st: &Platform) -> Option<[f64; 3]> {
+    ui_level(c, st).then_some([-1., 12.2, -1.])
+}
+
 const RISER: f64 = 0.157;
 const TREAD: f64 = 0.292;
 const STEPS: f64 = 13.;

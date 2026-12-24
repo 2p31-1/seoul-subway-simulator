@@ -12,6 +12,8 @@ use crate::scene::geometry::{tint, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::signs::Signs;
+use crate::scene::concourse::{Flight, Hall, keep_hall};
+use crate::scene::stations::landing::{Block, carve};
 use crate::scene::turnout::{Axis, rail_centre};
 use crate::scene::verge;
 use std::sync::Arc;
@@ -372,6 +374,7 @@ pub fn yeongdeungpo_station(
     let section = |d: f64| yeongdeungpo_layout(c, st, d);
     let center = section(st.d);
     let edge = st.edge;
+    let mut stairs = vec![];
     for first in [0., 1., 3., 5., 7.] {
         let last = if first == 0. { 0. } else { first + 1. };
         let high = first < 5.;
@@ -641,14 +644,15 @@ pub fn yeongdeungpo_station(
         }
         // Stairs to the concourse above the platform.
         let w = js::min(span - 2.8, 2.48);
-        for j in (0..39).map(f64::from) {
-            let y = h + (7.38 - h) * (j + 1.) / 39.;
+        stairs.push([x, w]);
+        for j in (0..STEPS).map(f64::from) {
+            let y = h + (HALL_FLOOR - h) * (j + 1.) / f64::from(STEPS);
             b.box_(Mat::BASE, at(-30. + j * 0.31), x, (h + y) / 2., w, y - h, 0.315, 0x969991);
             b.box_(Mat::STEEL, at(-30.147 + j * 0.31), x, y, w, 0.022, 0.043, 0xd9d8c8);
         }
         for s in [-1., 1.] {
             let rail = x + w * s / 2.;
-            b.rod(Mat::STEEL, b.coord(at(-30.), rail, h + 1.05), b.coord(at(-18.), rail, 8.38), 0.045, 0xcfcebd, 0.);
+            b.rod(Mat::STEEL, b.coord(at(-30.), rail, h + 1.05), b.coord(at(STAIR_HEAD), rail, HALL_FLOOR + 1.), 0.045, 0xcfcebd, 0.);
             b.box_(Mat::TILE, at(-10.), rail, (7.05 + h) / 2., 0.16, 7.05 - h, 16.5, 0xbdbbb0);
         }
         b.box_(Mat::BASE, at(-31.), x, h + 2.58, 2.64, 0.59, 0.12, 0x282f33);
@@ -664,7 +668,8 @@ pub fn yeongdeungpo_station(
         b.box_(Mat::CEMENT, d, q, 3.62, 1.57, 8.6, 2.22, 0x93928c);
         b.box_(Mat::CEMENT, d, q, 7.99, 4.8, 0.78, 3.1, 0x868581);
     }
-    station_building(b, st, &center);
+    let hall = plan_concourse(c, st, &stairs);
+    station_building(b, st, &center, &hall, &stairs);
 }
 
 fn station_offset(c: &Course, st: &Platform) -> f64 {
@@ -679,15 +684,62 @@ fn station_offset(c: &Course, st: &Platform) -> f64 {
     }
 }
 
+/// Rail-relative floor of the concourse, just over the slab of the building.
+const HALL_FLOOR: f64 = 8.12;
+/// Treads of the stairs from every platform, from 30 m on the Singil side.
+const STEPS: u32 = 43;
+const STAIR_HEAD: f64 = -30. + 0.31 * STEPS as f64;
+/// The floor is open from where heads would meet the beams below it.
+const WELL: [f64; 2] = [-23.5, STAIR_HEAD - 0.13];
+/// The ticket hall in the lower storey of the department store, over the stairs
+/// of all platforms. The plan is that of the other halls; its place follows
+/// the stairs and its size is an estimate.
+fn plan_concourse(c: &Course, st: &Platform, stairs: &[[f64; 2]]) -> Arc<Hall> {
+    let left = js::min_of(stairs.iter().map(|s| s[0])) - 4.4;
+    let right = js::max_of(stairs.iter().map(|s| s[0])) + 4.4;
+    // It is laid out along the course and turned where trains run the other way.
+    let x = |x: f64| if c.dir < 0. { left + right - x } else { x };
+    let middle = (left + right) / 2.;
+    let gate = WELL[1] + 6.5;
+    let hall = Hall {
+        y: HALL_FLOOR,
+        a: st.d + WELL[0] - 5.,
+        gate: st.d + gate,
+        z: st.d + gate + 13.,
+        left,
+        right,
+        flights: stairs.iter().map(|&[at, w]| Flight { d: st.d - 30.15, x: x(at), width: w + 0.1, low: 0., count: 0. }).collect(),
+        well: WELL.map(|t| st.d + t),
+        mouths: [middle - 4.1, middle + 4.1],
+        turn: (c.dir < 0.).then_some(st.d),
+        ..Hall::default()
+    };
+    keep_hall(c, st, hall.above())
+}
+
 // OSM 624851882 records the stepped station footprint. The concourse,
 // shop storeys and rooftop plant are visual estimates from the aerial view.
-fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
+fn station_building(b: &Batch, st: &Platform, tracks: &[f64], hall: &Hall, stairs: &[[f64; 2]]) {
     let dir = b.course.dir;
     let offset = station_offset(&b.course, st);
     let at = |t: f64| st.d + dir * (t - offset);
     let x = |q: f64| tracks[0] + dir * (q - ROADS[0]);
     let box_ = |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| b.box_(key, at(t), x(q), y, w, h, l, color);
-    box_(Mat::CEMENT, -35., -16.5, 7.5, 70., 1.18, 210., 0x595750);
+    // The hall and the shafts of the stairs, in the coordinates of the plan.
+    let across = |q: f64| dir * (q - x(0.));
+    let span = |p: f64, q: f64| [js::min(p, q), js::max(p, q)];
+    let mut voids: Vec<Block> = stairs
+        .iter()
+        .map(|&[x, w]| [WELL.map(|t| t + offset), span(across(x - w / 2. - 0.16), across(x + w / 2. + 0.16)), [5.5, HALL_FLOOR]])
+        .collect();
+    let room = [hall.a - 0.3, hall.z + 2.3].map(|d| d - st.d + offset);
+    voids.push([room, span(across(hall.left - 0.3), across(hall.right + 0.3)), [HALL_FLOOR - 0.03, HALL_FLOOR + 3.4]]);
+    let cut_box = |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
+        for [[a, z], [p, q], [low, high]] in carve([[t - l / 2., t + l / 2.], [q - w / 2., q + w / 2.], [y - h / 2., y + h / 2.]], &voids) {
+            box_(key, (a + z) / 2., (p + q) / 2., (low + high) / 2., q - p, high - low, z - a, color);
+        }
+    };
+    cut_box(Mat::CEMENT, -35., -16.5, 7.5, 70., 1.18, 210., 0x595750);
     // The road deck cuts diagonally across the corner of the plan. Step
     // the rear wing back along it, rather than enclosing the overpass.
     let rear = [52., 40., 31., 26., 18., 9.];
@@ -695,13 +747,13 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
         let i = i as f64;
         let q = -55. - i * 8.;
         let t = (end - 90.) / 2.;
-        box_(Mat::CEMENT, t, q, 7.5, 8., 1.18, end + 90., 0x595750);
-        box_(Mat::TILE, t, q, 13.6, 8., 11., end + 90., 0xaaa9a1);
+        cut_box(Mat::CEMENT, t, q, 7.5, 8., 1.18, end + 90., 0x595750);
+        cut_box(Mat::TILE, t, q, 13.6, 8., 11., end + 90., 0xaaa9a1);
     }
-    box_(Mat::CEMENT, -2., 26., 7.5, 20., 1.18, 156., 0x77786e);
+    cut_box(Mat::CEMENT, -2., 26., 7.5, 20., 1.18, 156., 0x77786e);
     for t in js::through(-136., 70., 6.) {
         let back = if t >= -88. { -49. - 8. * rear.iter().filter(|end| t < **end).count() as f64 } else { -49. };
-        box_(Mat::BASE, t, (back + 16.) / 2., 6.75, 16. - back, 0.39, 0.45, 0x474641);
+        cut_box(Mat::BASE, t, (back + 16.) / 2., 6.75, 16. - back, 0.39, 0.45, 0x474641);
         if t >= -88. && t < 24. {
             box_(Mat::CEMENT, t, -84., 3.25, 1.28, 7., 1.2, 0x959890);
         }
@@ -709,11 +761,11 @@ fn station_building(b: &Batch, st: &Platform, tracks: &[f64]) {
     for q in [13.1, -8.4, -25.2, -41., -58.] {
         let start = if q < -50. { -89. } else { -140. };
         let end = if q < -50. { 48. } else { 70. };
-        box_(Mat::BASE, (start + end) / 2., q, 6.57, 0.94, 0.74, end - start, 0x4d4944);
+        cut_box(Mat::BASE, (start + end) / 2., q, 6.57, 0.94, 0.74, end - start, 0x4d4944);
     }
     box_(Mat::TILE, -35., 13.25, 3.29, 0.55, 7.48, 210., 0xa9aca6);
     box_(Mat::CEMENT, -40.5, -95.5, 3.25, 3.3, 7.5, 99., 0xa09f93);
-    box_(Mat::TILE, -35., -16., 13.6, 68., 11., 210., 0xd3cfc6);
+    cut_box(Mat::TILE, -35., -16., 13.6, 68., 11., 210., 0xd3cfc6);
     box_(Mat::TILE, -1., 25., 13.6, 22., 11., 156., 0xc7c5bb);
     box_(Mat::CEMENT, -17., 33., 3.72, 37., 8.46, 122., 0x999990);
     // Horizontal glazing and pale stonework along the plaza frontage.

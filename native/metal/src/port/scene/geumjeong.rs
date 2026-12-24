@@ -1,9 +1,10 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
-use super::catenary::{support, supports};
+use super::catenary::{FLIGHT_ROOM, support, support_beside, supports};
 use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
+use super::stations::landing::{Block, carve, keep_room};
 use super::way::gap_at;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -641,13 +642,30 @@ fn communication(b: &Batch, d: f64, x: f64, s: f64, f: f64, labels: &Signs, acti
     }
 }
 
-fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
+fn concourse(b: &Batch, stairs: &[f64], foot: f64, d: f64, x: f64, span: f64, north: bool) {
     let r = if north { 2.56 } else { 12. };
+    let doors: Vec<Block> = stairs.iter().map(|q| [[foot - 0.9, foot + 0.9], [q - 1.42, q + 1.42], [7.57, 10.05]]).collect();
+    let open = |key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, color: u32| {
+        for [[a, z], [p, q], [low, high]] in carve([[d - l / 2., d + l / 2.], [x - w / 2., x + w / 2.], [y - h / 2., y + h / 2.]], &doors) {
+            b.box_(key, (a + z) / 2., (p + q) / 2., (low + high) / 2., q - p, high - low, z - a, color);
+        }
+    };
+    let wide = span - 1.6;
+    keep_room(b, [d - r, d + r], [x - wide / 2., x + wide / 2.], 7.64);
+    b.box_(Mat::GRANITE, d, x, 7.63, wide, 0.02, 2. * r - 0.1, 0xc4c3be);
+    for t in if north { &[0.][..] } else { &[-0.6, -0.2, 0.2, 0.6][..] } {
+        for u in js::upto(x - wide / 2. + 1.6, x + wide / 2. - 0.8, 3.) {
+            b.box_(Mat::LAMP, d + t * r, u, 10.36, 1.3, 0.05, 0.22, 0xf4f8ff);
+        }
+    }
+    if !north {
+        b.box_(Mat::BASE, d, x, 10.42, wide, 0.06, 2. * r - 0.3, 0xe2e1dc);
+    }
     b.box_(Mat::CEMENT, d, x, 7.15, span, 0.94, r * 2., 0x929190);
     for k in [-1., 1.] {
         let q = d + k * r;
         b.box_(Mat::STEEL, q, x, 6.73, span, 0.24, 0.23, 0x6e7477);
-        b.box_(
+        open(
             Mat::GLASS,
             q,
             x,
@@ -657,7 +675,7 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
             0.081,
             0x69969b,
         );
-        b.box_(
+        open(
             Mat::PAINT,
             q,
             x,
@@ -681,8 +699,8 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
             );
         }
         if !north {
-            b.box_(Mat::BASE, q, x, 10.07, span, 1.26, 0.25, 0x914f40);
-            b.box_(Mat::BASE, q, x, 8.03, span, 0.84, 0.25, 0xa4614c);
+            open(Mat::BASE, q, x, 10.07, span, 1.26, 0.25, 0x914f40);
+            open(Mat::BASE, q, x, 8.03, span, 0.84, 0.25, 0xa4614c);
             b.box_(Mat::BASE, d, end, 9.02, 0.62, 3.12, r * 2., 0x915848);
             for j in -2i32..=2 {
                 let (at, h, u) = (
@@ -726,7 +744,7 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
             }
         }
         for j in -10..=10 {
-            b.box_(
+            open(
                 Mat::STEEL,
                 q,
                 x + j as f64 * span / 20.,
@@ -742,20 +760,19 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
         for j in -6..6 {
             let angle = (j as f64 + 0.5) * PI / 12.;
             let (at, y) = (d + r * js::sin(angle), 9. + r * js::cos(angle));
-            b.box_r(
-                Mat::PAINT,
-                at,
-                x,
-                y,
-                span,
-                0.129,
-                0.704,
-                0x388c83,
-                0.,
-                -angle,
-                0.,
-            );
+            // The lowest sheet is open above the doors.
+            let gaps = if js::abs(js::sin(angle)) > 0.98 && (at - d) * (foot - d) > 0. { stairs } else { &[] };
+            let mut from = x - span / 2.;
+            let mut gaps: Vec<f64> = gaps.to_vec();
+            js::sort_by(&mut gaps, |p, q| p - q);
+            for [l, z] in gaps.iter().map(|q| [q - 1.42, q + 1.42]).chain([[x + span / 2.; 2]]) {
+                b.box_r(Mat::PAINT, at, (from + l) / 2., y, l - from, 0.129, 0.704, 0x388c83, 0., -angle, 0.);
+                from = z;
+            }
             for i in -10..=10 {
+                if gaps.iter().any(|q| js::abs(x + i as f64 * span / 20. - q) < 1.5) {
+                    continue;
+                }
                 b.box_r(
                     Mat::STEEL,
                     at,
@@ -1223,9 +1240,14 @@ pub fn geumjeong_station(
             }
         }
     }
+    let mids: Vec<f64> = aprons.iter().map(|p| if p.fence < 0. { p.right - WIDTH / 2. } else { p.left + WIDTH / 2. }).collect();
     for t in [-1., 1.] {
+        // The stairs end inside the first wall.
+        let foot = st.d + t * 58.52;
         concourse(
             b,
+            &mids,
+            foot,
             st.d + t * (if t * c.dir < 0. { 61. } else { 70. }),
             gap / 2.,
             gap + 2. * reach + 6.4,
@@ -1235,7 +1257,12 @@ pub fn geumjeong_station(
     supports(a, z, |d, _| {
         let u = (d - st.d) * c.dir;
         if (u + 61.).abs() > 5. && (u - 70.).abs() > 13. {
-            support(b, d, &roads, -reach - 2.38, gap + reach + 2.38);
+            let (left, right) = (-reach - 2.38, gap + reach + 2.38);
+            if js::abs(js::abs(u) - 51.) < 9.5 {
+                support_beside(b, d, &roads, left, right, &mids, FLIGHT_ROOM);
+            } else {
+                support(b, d, &roads, left, right);
+            }
         }
     });
 }

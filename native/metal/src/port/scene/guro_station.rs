@@ -9,6 +9,8 @@ use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::signs::Signs;
+use crate::scene::stations::gate_room::{GateRoom, bands, column, panels};
+use crate::scene::stations::landing::{HEAD, Hollow};
 
 // OSM 311747051, 311747054, 311747052, 311747057, 311747055.
 // Face 1 is on the north side. Each of the other four islands serves
@@ -28,6 +30,10 @@ const PANE: u32 = 0x39494f;
 const GREEN: u32 = 0x53776f;
 const TRANSFER: f64 = -21.6;
 const DECK: f64 = 7.46;
+/// Where the stairs up to the ticket hall end on each platform.
+fn final_stair(platform: usize) -> f64 {
+    if platform < 2 { 124.2 } else { 129.4 }
+}
 fn flight(b: &Batch, at: &dyn Fn(f64) -> f64, q: f64, start: f64, end: f64, w: f64, f: f64) {
     let a = at(start);
     let z = at(end);
@@ -132,7 +138,8 @@ fn canopy(
     for i in (0..29).map(f64::from) {
         let t = -98.2 + i * 7.13;
         let d = at(t);
-        if js::abs(t - front) < 15.25 {
+        // Nor in front of the first treads.
+        if js::abs(t - front) < 16.5 {
             continue;
         }
         b.box_(Mat::PAINT, d, q, (h + f) / 2., 0.34, h - f, 0.34, survey.post_color.unwrap_or(GREEN));
@@ -200,13 +207,21 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
     // The ticket hall (OSM 252928033) spans the tracks beyond the last
     // doors. Roof breaks and stair enclosures follow the KORAIL cab views
     // vVKWyFbRGKY 48:16 / S9hQu2RW5nw 31:20. Heights are estimated.
-    let wing = |a: f64, z: f64, l: f64, r: f64, color: u32| {
+    let wing = |a: f64, z: f64, l: f64, r: f64, color: u32, hollow: Option<&Hollow>| {
         let t = (a + z) / 2.;
         let q = x((l + r) / 2.);
         let w = r - l;
         let len = z - a;
         beam(t, q, 6.99, w, 0.96, len, 0xbebdb5);
-        beam(t, q, 9.36, w, 3.82, len, IVORY);
+        match hollow {
+            Some(hollow) => {
+                hollow.box_(b, Mat::BASE, at(t), q, 9.36, w, 3.82, len, IVORY);
+                hollow.room.shell(b, HEAD);
+                panels(b, &hollow.room, hollow.room.floor + HEAD);
+                bands(b, &hollow.room, 7.2, at(136.2));
+            }
+            None => beam(t, q, 9.36, w, 3.82, len, IVORY),
+        }
         beam(t, q, 11.34, w + 0.53, 0.34, len + 0.58, 0xc5c8c3);
         b.box_(Mat::PAINT, at(t), q, 11.58, w + 0.23, 0.18, len + 0.28, color);
         for u in [l, r] {
@@ -223,11 +238,25 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             beam(v, q, 11.51, w + 0.52, 0.49, 0.45, IVORY);
         }
     };
-    wing(124.1, 143.9, 2., 21.4, 0x55798a);
-    wing(129.6, 143.9, -30.1, 2., 0x4482a0);
-    wing(128.7, 143.9, -58.6, -30.1, 0x74645a);
+    // Its three parts are one room, with a door for the stairs of each platform.
+    for (a, l, r, color, [near, far]) in [(124.1, 2., 21.4, 0x55798a, [0., 0.2]), (129.6, -30.1, 2., 0x4482a0, [0., 0.]), (128.7, -58.6, -30.1, 0x74645a, [0.2, 0.])] {
+        let [lo, hi] = [x(l), x(r)].map(|x| x * s);
+        let mut hall = Hollow::new([at(a + 0.2), at(143.7)], [x(l + near), x(r - far)], DECK + 0.02);
+        for (i, &q) in centres.iter().enumerate().filter(|(_, q)| **q * s > lo && **q * s < hi) {
+            hall = hall.door(at(final_stair(i)), q, 3.41);
+        }
+        wing(a, 143.9, l, r, color, Some(&hall));
+    }
+    // The free passage runs along the far wall, past gates in the middle of a
+    // fence, between round white columns (photographs 19203, 26851, 30586).
+    let [lo, hi] = [x(-58.4), x(21.2)];
+    let floor = DECK + 0.02;
+    GateRoom { gate: at(138.9), out: s, x: [js::min(lo, hi), js::max(lo, hi)], floor, lanes: 7., blue: false }.build(b, st, labels);
+    for u in js::upto(-54., 20., 7.2) {
+        column(b, at(134.6), x(u), floor, HEAD, true);
+    }
     for [a, z, l, r] in [[124.7, 168.9, 21.4, 35.7], [127.4, 160.1, -77.4, -58.6], [83.5, 127.4, -72.5, -58.6]] {
-        wing(a, z, l, r, 0x818888);
+        wing(a, z, l, r, 0x818888, None);
         let t = (a + z) / 2.;
         let q = x((l + r) / 2.);
         ground(t, q, r - l, z - a, 6.53);
@@ -285,19 +314,27 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
     let w = js::abs(outer - inner);
     let mid = (outer + inner) / 2.;
     beam(TRANSFER, mid, 6.97, w, 0.99, 6.24, 0xb4b2a9);
-    beam(TRANSFER, mid, 9.07, w, 3.27, 6.21, IVORY);
+    let mut bridge = Hollow::new([at(TRANSFER - 2.85), at(TRANSFER + 2.85)], [outer - s * 0.2, inner + s * 0.2], DECK + 0.02);
+    for &q in &centres {
+        for side in [-1., 1.] {
+            bridge = bridge.door(at(TRANSFER + side * 3.1), q, 2.52);
+        }
+    }
+    let beside = |key: Mat, t: f64, q: f64, y: f64, w: f64, h: f64, l: f64, color: u32| bridge.box_(b, key, at(t), q, y, w, h, l, color);
+    beside(Mat::BASE, TRANSFER, mid, 9.07, w, 3.27, 6.21, IVORY);
+    bridge.room.finish(b);
     beam(TRANSFER, mid, 10.79, w + 0.59, 0.23, 6.86, FRAME);
     for side in [-1., 1.] {
         let t = TRANSFER + side * 3.16;
         beam(t, mid, 6.39, w, 0.34, 0.28, 0x777d7b);
-        b.box_(Mat::STEEL, at(t), mid, 9.56, w - 0.49, 1.51, 0.155, PANE);
-        beam(t, mid, 8.79, w, 0.105, 0.33, FRAME);
+        beside(Mat::STEEL, t, mid, 9.56, w - 0.49, 1.51, 0.155, PANE);
+        beside(Mat::BASE, t, mid, 8.79, w, 0.105, 0.33, FRAME);
         let n = js::ceil(w / 1.53);
         for j in js::range(0., n) {
             let u = mid + (j + 0.5 - n / 2.) * (w - 0.46) / n;
-            beam(t, u - w / (2. * n), 9.56, 0.113, 1.53, 0.24, IVORY);
+            beside(Mat::BASE, t, u - w / (2. * n), 9.56, 0.113, 1.53, 0.24, IVORY);
             if j % 2. == 0. {
-                b.box_(Mat::LIGHT, at(t + side * 0.083), u, 9.56, w / n - 0.23, 1.34, 0.05, 0x82908e);
+                beside(Mat::LIGHT, t + side * 0.083, u, 9.56, w / n - 0.23, 1.34, 0.05, 0x82908e);
             }
         }
     }
@@ -305,7 +342,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
         let i = i as f64;
         let q = centres[i as usize];
         let width = apron.right - apron.left;
-        let end = if i < 2. { 124.2 } else { 129.4 };
+        let end = final_stair(i as usize);
         let front = TRANSFER + (2. - i) * 0.12;
         for side in [-1., 1.] {
             let t = front + side * 3.05;
