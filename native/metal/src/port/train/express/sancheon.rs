@@ -146,6 +146,8 @@ const SPEC: Spec = Spec {
     pantographs: guess(2, "동력차마다 하나. 사진"),
 };
 const CAB_FLOOR: f64 = 1.72;
+/// 코끝에서 운전석 가운데까지.
+const SEAT: f64 = 3.74;
 /// 운전대의 기운 면에 박힌 화면. 운전대가 휘어서 바깥 화면일수록 뒤로 온다.
 const fn screen(name: &'static str, x: f64) -> Screen {
     let (l, r) = (x - 0.155, x + 0.155);
@@ -155,7 +157,7 @@ const fn screen(name: &'static str, x: f64) -> Screen {
 const SCREENS: [Screen; 5] = [screen("고장 안내", -0.74), screen("운전 정보", -0.37), screen("신호와 속도", 0.), screen("제동과 전기", 0.37), screen("열차 무선", 0.74)];
 /// 운전실 사진을 구하지 못했다. 자리는 앞유리와 옆창에서 거꾸로 어림하고, 배치는 같은 계열의 것을 따랐다.
 pub const CAB: Cab = Cab {
-    eyes: [[0., 2.90, TIP + 3.86], [0., 2.90, TIP + 3.86]],
+    eyes: [[0., 2.90, TIP + SEAT - 0.16], [0., 2.90, TIP + SEAT - 0.16]],
     screens: &SCREENS,
     floor: CAB_FLOOR,
     proof: Proof::Guess("앞유리와 옆창의 자리에서 어림. 배치는 같은 계열 차량"),
@@ -596,7 +598,7 @@ fn cab(m: &CoachMesh) {
         let a = TAU * k as f64 / 3. + 0.5;
         m.rod(indoor(0.22), SILVER, [hub[0], hub[1] + 0.082, hub[2]], [hub[0] + 0.11 * js::cos(a), hub[1] + 0.085 + 0.03 * js::sin(a), hub[2] + 0.10 * js::sin(a)], 0.007, 6., 0.007, true);
     }
-    for (x, d, tall, c) in [(0.42, 3.08, 0.17, 0x1a1b1d), (-0.44, 3.04, 0.10, 0x8d1d17)] {
+    for (x, d, tall, c) in [(0.30, 3.14, 0.17, 0x1a1b1d), (-0.44, 3.04, 0.10, 0x8d1d17)] {
         let p = desk(x, d);
         m.housing(indoor(0.18), rgb(0x3b3f43), [p[0], p[1] + 0.012, p[2]], [0.11, 0.03, 0.24], 0.02, 'y', 2.);
         m.rod(indoor(0.22), SILVER, p, [p[0], p[1] + tall, p[2] + 0.05], 0.011, 8., 0.009, true);
@@ -618,7 +620,7 @@ fn cab(m: &CoachMesh) {
     m.housing(indoor(0.18), rgb(0x17191b), [phone[0], phone[1] + 0.035, phone[2]], [0.055, 0.05, 0.21], 0.02, 'z', 2.);
     m.box_(indoor(0.18), rgb(0x55595c), [0., CAB_FLOOR + 0.07, z(3.02)], [0.46, 0.10, 0.20]);
     // 의자 둘: 가운데의 운전석과 왼쪽 뒤의 보조석
-    crew_seat(m, [0., CAB_FLOOR, z(4.02)]);
+    crew_seat(m, [0., CAB_FLOOR, z(SEAT)]);
     crew_seat(m, [-0.80, CAB_FLOOR, z(4.72)]);
     // 앞유리 위쪽에 반쯤 내린 햇빛 가리개와 감개
     let blind = |y: f64| (-6..=6).map(|k| off(0.118 * k as f64, y, -0.075)).collect::<Vec<V>>();
@@ -631,7 +633,9 @@ fn cab(m: &CoachMesh) {
 fn driver() -> Shapes {
     let m = mesh();
     m.surface.set(Some(cab_finish));
-    super::parts::driver(&m, [0., CAB_FLOOR + 0.04, TIP + 4.02], -1., rgb(0x1f2a44), rgb(0x1c1917));
+    // 왼손은 손바퀴의 뒤쪽 테에, 오른손은 핸들에 얹는다.
+    let hands = [[-0.12, 2.605, TIP + 3.225], [0.30, 2.690, TIP + 3.215]];
+    super::parts::driver(&m, [0., CAB_FLOOR + 0.04, TIP + SEAT], -1., rgb(0x1f2a44), rgb(0x1c1917), hands);
     Shapes::pack(m, mesh(), mesh())
 }
 fn crew_seat(m: &CoachMesh, [x, y, z]: V) {
@@ -1048,9 +1052,9 @@ fn racks(m: &CoachMesh, zs: UV, wall: f64) {
     // 등의 빛을 받아 밝은 흰 금속 천장. 가운데로 갈수록 조금 어둡다.
     let white = rgb(0xe3e5e4);
     chain(m, indoor(1.15), white, &[[0.92, 3.26], [0.84, 3.258]], zs);
-    chain(m, indoor(1.15), white, &[[0.66, 3.274], [0.44, 3.275], [0.42, 3.225]], zs);
-    fade(m, indoor(1.15), white, [0.42, 3.225], [0.21, 3.225], [0.92, 0.74], zs);
-    fade(m, indoor(1.15), white, [0.21, 3.225], [0., 3.225], [0.74, 0.68], zs);
+    chain(m, indoor(1.02), white, &[[0.66, 3.274], [0.44, 3.275], [0.42, 3.225]], zs);
+    fade(m, indoor(1.15), white, [0.42, 3.225], [0.21, 3.225], [0.86, 0.60], zs);
+    fade(m, indoor(1.15), white, [0.21, 3.225], [0., 3.225], [0.60, 0.50], zs);
     // 천장 가운데 판의 이음과 바람 나오는 틈
     let n = ((zs[1] - zs[0]) / 1.78) as usize;
     for k in 0..=n {
@@ -1370,7 +1374,7 @@ fn chair(m: &CoachMesh, [x, y, z]: V, f: f64, first: bool, look: &Look) {
             [-0.50, -0.34, -0.17, 0., 0.17, 0.34, 0.50].map(|u| [x + u * half, y + h, lean(h) + f * (t + bend(u))]).to_vec()
         })
         .to_vec();
-    skin(m, indoor(0.46), rest, &cover, |_| [x, y + 1.05, lean(1.05)]);
+    skin(m, finish(0.8, 0., 0.44, 10.), rest, &cover, |_| [x, y + 1.05, lean(1.05)]);
     // 등 뒤의 플라스틱 판과 접힌 탁자
     m.box_(lit, tint(plastic, 0.92), [x, y + 0.66, lean(0.66) - f * 0.072], [half * 1.62, 0.34, 0.022]);
     m.box_(indoor(0.36), rgb(0x86898a), [x, y + 0.93, lean(0.93) - f * 0.062], [half * 1.30, 0.13, 0.014]);
@@ -1710,7 +1714,7 @@ pub(super) fn consist(look: &Look) -> Detail {
             attach(&mut model, &mut car.near, &power[0], node, tail, look);
             attach(&mut model, &mut car.middle, &power[1], node, tail, look);
             if !tail {
-                attach(&mut model, &mut car.near, &driver(), node, tail, look);
+                attach(&mut model, &mut car.driver, &driver(), node, tail, look);
             }
             TRUCKS.iter().for_each(|z| truck(&mut model, &mut car, *z, 0));
             // 집전장치: 접으면 팔이 눕는다. 지금은 편 자리에 둔다.
