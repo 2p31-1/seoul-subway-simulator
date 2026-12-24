@@ -37,6 +37,16 @@ for(const dir of [-1,1]){
       assert.equal(exit.width,2.25)
     }
   })
+  test('Uncheon and Imjingang are left on the level, direction '+dir,()=>{
+    const uncheon=exits('KcN','운천',dir)
+    assert.equal(uncheon.out.length,1)
+    // Through the gates of the building behind the platform.
+    assert.ok(Math.abs(uncheon.out[0].endX)>uncheon.st.edge+uncheon.st.width)
+    for(const {out} of [uncheon,exits('KcN','임진강',dir)]){
+      assert.ok(out.length)
+      for(const exit of out){assert.equal(exit.steps,0);assert.equal(exit.endY,exit.y)}
+    }
+  })
   test('Oksu upper and lower platforms have opposite access slopes, direction '+dir,()=>{
     const upper=exits('K3','옥수',dir).out
     const lower=exits('Kc','옥수',dir).out

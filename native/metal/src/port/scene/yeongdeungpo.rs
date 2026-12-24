@@ -16,9 +16,13 @@ use crate::scene::turnout::{Axis, rail_centre};
 use crate::scene::buffer_stop_model::stop as buffer;
 use crate::scene::guro_links::exposed;
 use crate::scene::yeongdeungpo_tracks::{Siding, road, sidings, station_metre};
+use crate::scene::verge;
 use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
+/// Distances from the platforms. +1 is the Sindorim side.
+const OUTER_EDGE: [(f64, f64, f64, &str); 4] =
+    [(153., 357., 1., "ivyBank"), (367., 475., 1., "copedWall"), (153., 210., -1., "lowFence"), (337., 475., -1., "fenceRail")];
 
 // OSM 624851875–82, 315166253/5 and 1418621446–59. The transverse
 // origin is midway between the local lines. Positive faces the plaza.
@@ -143,32 +147,49 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         3.,
         Sweep { shift: Some(&shift), lum: Some(&|d, _, _| shade(d)), stretch: Some(&width), ..Default::default() },
     );
+    // Boards beside the platforms only. Beyond them the outer edge is a hedge
+    // and a coped wall towards Sindorim, and a net and a low fence towards Singil
+    // (docs/noise-walls/cab-survey.md).
     let barrier = |d: f64| center(d) + c.dir * (4.3 + 7.2 * (1. - smoothstep(145., 230., js::abs(d - st.d))));
-    b.sweep_with(
-        Mat::CEMENT,
-        a,
-        z,
-        &[P(-0.11, -0.68), P(-0.11, 0.71), P(0.11, 0.71), P(0.11, -0.68)],
-        0x999589,
-        1.3,
-        2.,
-        Sweep { shift: Some(&barrier), ..Default::default() },
-    );
-    for i in (0..4).map(f64::from) {
-        let y = 0.71 + i * 0.5;
+    for (near, far, way, style) in OUTER_EDGE {
+        let s = way * c.dir;
+        let first = st.d + js::min(s * near, s * far);
+        let last = st.d + js::max(s * near, s * far);
+        let (from, to, side) = (js::max(a, first), js::min(z, last), c.dir);
+        if from < to {
+            let run = verge::Barrier { first, last, side, style, a: from, z: to };
+            verge::barrier(b, &run, side, &barrier, Some(verge::Place { x: &barrier, lift: &|_| 0., deep: 0.7 }));
+        }
+    }
+    let lo = js::max(a, st.d - 145.);
+    let hi = js::min(z, st.d + 145.);
+    if lo < hi {
         b.sweep_with(
-            Mat::BASE,
-            a,
-            z,
-            &[P(-0.068, y), P(-0.068, y + 0.484), P(0.068, y + 0.484), P(0.068, y)],
-            0x77817d,
-            1.,
+            Mat::CEMENT,
+            lo,
+            hi,
+            &[P(-0.11, -0.68), P(-0.11, 0.71), P(0.11, 0.71), P(0.11, -0.68)],
+            0x999589,
+            1.3,
             2.,
             Sweep { shift: Some(&barrier), ..Default::default() },
         );
-    }
-    for d in js::upto(js::ceil(a / 3.) * 3., z, 3.) {
-        b.box_(Mat::STEEL, d, barrier(d), 1.72, 0.2, 2.08, 0.112, 0x777a73);
+        for i in (0..4).map(f64::from) {
+            let y = 0.71 + i * 0.5;
+            b.sweep_with(
+                Mat::BASE,
+                lo,
+                hi,
+                &[P(-0.068, y), P(-0.068, y + 0.484), P(0.068, y + 0.484), P(0.068, y)],
+                0x77817d,
+                1.,
+                2.,
+                Sweep { shift: Some(&barrier), ..Default::default() },
+            );
+        }
+        for d in js::upto(js::ceil(lo / 3.) * 3., hi, 3.) {
+            b.box_(Mat::STEEL, d, barrier(d), 1.72, 0.2, 2.08, 0.112, 0x777a73);
+        }
     }
     let g = rail_centre(1.435);
     let track = |axis: &dyn Fn(f64) -> f64, beside: &dyn Fn(f64) -> Vec<f64>, wired: bool, u: f64, v: f64| {

@@ -3,10 +3,13 @@
 //! the triangles of the land are cut along their edges.
 use super::daebang_platforms::daebang_aprons;
 use super::gyeongin_station::gyeongin_aprons;
+use super::gyeongwon_station::gyeongwon_access;
 use super::open_station::{stair_wells, well_centre};
 use super::platform_access::{STAIR_HALF, UNDERPASS_DROP};
 use super::split_side::split_aprons;
 use super::stations::bridge_hall::under_hall;
+use super::stations::sangbong::sangbong;
+use super::turnout::platform_access;
 use super::way::{gap_at, siding_at};
 use super::wide_yards::four_aprons;
 use crate::course::{Course, Platform};
@@ -98,7 +101,12 @@ pub fn pits(c: &Course, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
                 out.push(Pit::new(c, [well.d - well.run, well.d + well.run + 0.2], [x - half, x + half], f - UNDERPASS_DROP - 0.2, f64::INFINITY));
             }
         }
-        let Some(hall) = under_hall(c, st, &spans, f) else { continue };
+        // As `open_station` plans it.
+        let access = gyeongwon_access(c, st).unwrap_or_else(|| platform_access(c, st));
+        if sangbong(&c.line.code, &st.stop.code) || access != st.d && c.line.code != "Kh" {
+            continue;
+        }
+        let Some(hall) = under_hall(c, st, &spans, f, access, None) else { continue };
         // In short pieces, which follow a curve.
         let end = hall.z + 1.9;
         let n = js::ceil((end - hall.a) / 9.);

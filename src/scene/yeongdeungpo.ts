@@ -7,9 +7,15 @@ import {canvasMap} from './materials.ts'
 import {ballast} from './ballast.ts'
 import {railCentre} from './turnout.ts'
 import {suspension,supports} from './catenary.ts'
+import {barrier as wall} from './verge.ts'
+import type {NoiseRun} from '../seoul/noise.ts'
 import type {signs} from './signs.ts'
 import type {Apron} from './openStation.ts'
 
+// Distances from the platforms; +1 is the Sindorim side.
+const outerEdge:[number,number,1|-1,NoiseRun['style']][]=[
+  [153,357,1,'ivyBank'],[367,475,1,'copedWall'],[153,210,-1,'lowFence'],[337,475,-1,'fenceRail']
+]
 // OSM 624851875–82, 315166253/5 and 1418621446–59. The transverse
 // origin is midway between the local lines. Positive faces the plaza.
 // Resolve the section relative to the selected road for each timetable.
@@ -62,13 +68,25 @@ export function yeongdeungpoYard(b:Batch,st:Platform,a:number,z:number){
   const shade=(d:number)=>.43+.57*smoothstep(85,147,Math.abs(d-st.d+32*c.dir))
   const stone=ballast(b.kit)
   b.sweep(stone,a,z,[[-38,-.71],[-37,-.47],[37,-.47],[38,-.71]],0xafa797,1.6,3,shift,shade,false,width)
-  const barrier=(d:number)=>center(d)+c.dir*(4.3+7.2*(1-smoothstep(145,230,Math.abs(d-st.d))))
-  b.sweep('cement',a,z,[[-.11,-.68],[-.11,.71],[.11,.71],[.11,-.68]],0x999589,1.3,2,barrier)
-  for(let i=0;i<4;i++){
-    const y=.71+i*.5
-    b.sweep('base',a,z,[[-.068,y],[-.068,y+.484],[.068,y+.484],[.068,y]],0x77817d,1,2,barrier)
+  // Boards beside the platforms only. Beyond them the outer edge is a hedge
+  // and a coped wall towards Sindorim, and a net and a low fence towards Singil
+  // (docs/noise-walls/cab-survey.md).
+  const edge=(d:number)=>center(d)+c.dir*(4.3+7.2*(1-smoothstep(145,230,Math.abs(d-st.d))))
+  for(const [near,far,way,style] of outerEdge){
+    const s=way*c.dir,first=st.d+Math.min(s*near,s*far),last=st.d+Math.max(s*near,s*far)
+    const from=Math.max(a,first),to=Math.min(z,last),side=c.dir
+    if(from<to)wall(b,{first,last,side,style,a:from,z:to},side,edge,{x:edge,lift:()=>0,deep:.7})
   }
-  for(let d=Math.ceil(a/3)*3;d<z;d+=3)b.box('steel',d,barrier(d),1.72,.2,2.08,.112,0x777a73)
+  const lo=Math.max(a,st.d-145),hi=Math.min(z,st.d+145)
+  if(lo<hi){
+    const barrier=edge
+    b.sweep('cement',lo,hi,[[-.11,-.68],[-.11,.71],[.11,.71],[.11,-.68]],0x999589,1.3,2,barrier)
+    for(let i=0;i<4;i++){
+      const y=.71+i*.5
+      b.sweep('base',lo,hi,[[-.068,y],[-.068,y+.484],[.068,y+.484],[.068,y]],0x77817d,1,2,barrier)
+    }
+    for(let d=Math.ceil(lo/3)*3;d<hi;d+=3)b.box('steel',d,barrier(d),1.72,.2,2.08,.112,0x777a73)
+  }
   const g=railCentre(1.435)
   for(let i=0;i<roads.length;i++){
     if(i===active||paired&&i===(active^1))continue

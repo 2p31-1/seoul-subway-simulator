@@ -2,6 +2,7 @@
 use crate::course::Course;
 use crate::geom::Color;
 use crate::js;
+use crate::lines::smoothstep;
 
 /// Metro lines whose track beyond the city runs on a ballasted bank with
 /// open grass shoulders. A concrete parapet belongs to their bridges only.
@@ -56,4 +57,26 @@ pub fn ribbed_at(c: &Course, d: f64) -> bool {
     let at = c.before(d);
     let next = c.stations.get(at.index + 1).unwrap_or(at);
     matches!((&*at.stop.code, &*next.stop.code), ("313", "314") | ("314", "313"))
+}
+
+/// The roads north of Gyeyang and beside its platforms lie among grass, without
+/// a parapet: a photograph from the platform end towards Ara, linked from
+/// docs/seoul-elevated-platforms.md. Metres are along the line from Gyeyang
+/// towards Songdo. The mouth of the tunnel ends it on one side. How far it goes
+/// on towards Gyulhyeon is an estimate.
+pub fn grass_edge_at(c: &Course, d: f64) -> bool {
+    let at = past_gyeyang(c, d);
+    at > -640. && at < 130.
+}
+/// Width of the level grass between the ballast and the slope there.
+pub fn grass_edge(c: &Course, d: f64) -> f64 {
+    let at = past_gyeyang(c, d);
+    3.2 * smoothstep(-640., -610., at) * (1. - smoothstep(100., 130., at))
+}
+fn past_gyeyang(c: &Course, d: f64) -> f64 {
+    if c.line.code != "Ka" {
+        return f64::INFINITY;
+    }
+    let st = c.nearest(d);
+    if st.stop.code == "I110" { (d - st.d) * c.dir } else { f64::INFINITY }
 }

@@ -5,6 +5,7 @@
 //! band, round downlights and diffusers in a white ceiling and dark stone bands
 //! across the floor. Gimpo Airport and Bucheon Stadium, finished five years
 //! later, have grey panels and single ceiling lights instead of the band.
+//! Wall photographs from Sosa to Wonsi show no advert frames (389, 3351, 7102).
 //! Wonjong has two islands and its own fit-out. Dimensions are estimates.
 use super::fit_out::*;
 use super::wonjong::wonjong_interior;
@@ -39,28 +40,38 @@ pub fn seohae_underground(c: &Course, st: &Platform) -> Option<Interior> {
     }
     let enamel = |color, base| Some(Post { base: Some(base), ..Post::new(Kind::Enamel, color) });
     Some(Interior::Usual(match code {
-        "S13" => Plan { posts: enamel(0x989a99, 0x8f9191), ..GREY },
+        "S13" => Plan { posts: enamel(0x989a99, 0xaaadad), ..GREY },
         "S15" => Plan { posts: Some(Post::new(Kind::Panel, 0xdcd7d2)), ..GREY },
         "S16" => Plan { dado: Some((0.78, 0x5a5b5e)), ..USUAL },
         "S20" => Plan { posts: Some(Post::new(Kind::Panel, 0xdfdcd9)), ..USUAL },
-        "S22" => Plan { posts: enamel(0xe4e3e1, 0x969792), ..USUAL },
-        "S24" => Plan { posts: enamel(0xe2e1de, 0x969792), ..USUAL },
+        "S22" => Plan { posts: enamel(0xe4e3e1, 0xb4b7b6), ..USUAL },
+        "S24" => Plan { posts: enamel(0xe2e1de, 0xb4b7b6), ..USUAL },
         "S26" => Plan { dado: Some((0.78, 0xb4b2af)), lane: Some(1.75), ..USUAL },
-        "S17" | "S18" | "S19" | "S23" | "S25" | "S27" | "S28" => USUAL,
+        "S17" | "S25" => Plan { atlas: true, ..USUAL },
+        "S27" => Plan { atlas: true, strip: Some(0xd18a2c), ..USUAL },
+        "S18" | "S19" | "S23" | "S28" => USUAL,
         _ => return None,
     }))
 }
 
 /// Distance of both banks of stairs from the centre of the platform.
 pub const SEOHAE_BANK: f64 = 25.;
+/// Free width beside the stairs. From Sosa to Wonsi one end of a bank has two
+/// escalators (6041, 6042, 211, 6044, 6046) and the other wide stairs with one
+/// escalator along the wall (955, 19295, 45628, 212, 6045).
+pub fn seohae_lane(code: &str) -> f64 {
+    if matches!(code, "S13" | "S15") { FLAT.lane } else { COVE.lane }
+}
 const COVE: Style = Style {
     hood: Hood::Cove,
     bank: SEOHAE_BANK,
+    lane: 2.75,
+    mixed: true,
     partition: true,
     plaque: Plaque { at: &[-40.4, -8.4, 8.4, 40.4], w: 4.4, h: 0.66, y: 1.9, back: None, tall: false },
     maps: &[0.],
     seats: &[-40.4, -8.4, 5.4, 8.4, 40.4],
-    ads: &[-3.1, 3.1],
+    ads: &[],
     fire: &[-11.7, 11.7],
     vend: &[],
     doors: &[-43.6, 43.6],
@@ -70,9 +81,11 @@ const COVE: Style = Style {
         led: &[-41.5, -2., 2.4, 41.5],
         dark: 0x1c2550,
         width: 2.3,
+        tall: 2.3 * 0.192,
+        deep: 0.15,
     },
 };
-const FLAT: Style = Style { hood: Hood::Flat, partition: false, ..COVE };
+const FLAT: Style = Style { ads: &[-3.1, 3.1], hood: Hood::Flat, lane: 3.5, mixed: false, partition: false, ..COVE };
 #[allow(clippy::too_many_arguments)]
 pub fn seohae_interior(
     b: &Batch, st: &Platform, interior: &Interior, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64, y: f64,
@@ -80,7 +93,7 @@ pub fn seohae_interior(
     match interior {
         Interior::Wonjong => wonjong_interior(b, st, aprons, labels, a, z, f, y),
         Interior::Usual(plan) => {
-            let flat = matches!(&*st.stop.code, "S13" | "S15");
+            let flat = seohae_lane(&st.stop.code) == FLAT.lane;
             fit_out(b, st, aprons, labels, a, z, f, y, plan, if flat { &FLAT } else { &COVE });
         }
     }

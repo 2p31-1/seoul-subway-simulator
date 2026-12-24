@@ -1,5 +1,6 @@
 import type {Platform} from '../../course.ts'
 import {PI,type Batch} from '../geometry.ts'
+import {stationHall} from '../concourse.ts'
 import {stairwell,underpassDrop} from '../platform-access.ts'
 import type {signs} from '../signs.ts'
 
@@ -22,7 +23,10 @@ export function gyeyangAccess(b:Batch,st:Platform,labels:ReturnType<typeof signs
   b.box('rubber',d,u(middle),low-.24,width,.039,14.02,0x202423)
   b.box('rubber',d+6.65,u(middle),low-.066,width,.132,.7,0x313339)
   for(const q of [-inner,outer])b.box('cement',d,u(q),f-3,.052,6,14,0xa9adab)
-  b.box('cement',d+7.02,u(middle),low+2.7,width,6,.05,0xa9adab)
+  // Both flights end at a door of the ticket hall.
+  const door=stationHall(st)?.doors?2.4:-.3
+  b.box('cement',d+7.02,u(middle),low+(door+5.7)/2,width,5.7-door,.05,0xa9adab)
+  if(door>0)b.box('granite',d+7.08,u(middle),low-.066,width,.132,.24,0xb7b7b2)
 
   // Standing escalator on the wall side, level at the head and at the foot.
   const near=-inner+wide+.16,far=outer-.06,mid=u((near+far)/2),w=far-near

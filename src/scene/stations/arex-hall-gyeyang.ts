@@ -1,4 +1,4 @@
-import {along,across,type Point,type Shed} from './arex-parts.ts'
+import {along,across,turnOf,type Point,type Shed} from './arex-parts.ts'
 import {bar,front,ground,mass,panel,pillar,sheet,title,type Spot} from './arex-hall-parts.ts'
 
 // Gyeyang headhouse on the plaza south of the tracks. The Incheon Line 1
@@ -12,28 +12,31 @@ export function gyeyangHall(s:Shed){
   const x=(q:number)=>across(s,q)
   const run=(key:string,u:number,v:number,points:Point[],color:number,tile=1)=>{
     const p=points.map(([q,y]):Point=>[x(q),y])
-    b.sweep(key,u,v,s.b.course.dir>0?p:p.reverse(),color,tile)
+    b.sweep(key,u,v,turnOf(s)>0?p:p.reverse(),color,tile)
   }
-  // Roof and side walls of the Incheon Line 1 platforms. OSM 94974929 puts
-  // the building 36 m behind and 150 m ahead of the centre of this station.
-  const [a,z]=[along(s,-36),along(s,150)].sort((p,q)=>p-q)
-  const top=(q:number)=>f+3.72+3.35*(1-((q-middle)/half)**2)
-  const arch=Array.from({length:13},(_,i):Point=>{
-    const q=middle-half+2*half*i/12
-    return [q,top(q)]
-  })
-  run('base',a,z,arch,silver)
-  for(const end of [a,z])for(let i=1;i<arch.length;i++)
-    b.rod('paint',b.coord(end,x(arch[i-1][0]),arch[i-1][1]),b.coord(end,x(arch[i][0]),arch[i][1]),.16,white)
-  for(const k of [-1,1]){
-    const q=middle+k*half,edge=middle+k*3
-    run('base',a,z,[[q,-1.3],[q,f+1.1]],white)
-    run('glass',a,z,[[q,f+1.1],[q,f+3.2]],0x9fcfc4)
-    run('base',a,z,[[q,f+3.2],[q,f+3.8]],white)
-    for(const y of [1.1,2.1,3.2])run('paint',a,z,[[q+k*.06,f+y-.04],[q+k*.06,f+y+.04]],white)
-    const n=Math.round((z-a)/2.9)
-    for(let i=0;i<=n;i++)b.box('paint',a+(z-a)*i/n,x(q),f+2.15,.13,2.1,.1,white)
-    run('cement',a,z,[[edge,-.45],[edge,f],[q-k*.1,f],[q-k*.1,-1.3]],0xc5c6c2,2)
+  // The model of Incheon Line 1 brings its own platforms.
+  if(!s.seat){
+    // Roof and side walls of the Incheon Line 1 platforms. OSM 94974929 puts
+    // the building 36 m behind and 150 m ahead of the centre of this station.
+    const [a,z]=[along(s,-36),along(s,150)].sort((p,q)=>p-q)
+    const top=(q:number)=>f+3.72+3.35*(1-((q-middle)/half)**2)
+    const arch=Array.from({length:13},(_,i):Point=>{
+      const q=middle-half+2*half*i/12
+      return [q,top(q)]
+    })
+    run('base',a,z,arch,silver)
+    for(const end of [a,z])for(let i=1;i<arch.length;i++)
+      b.rod('paint',b.coord(end,x(arch[i-1][0]),arch[i-1][1]),b.coord(end,x(arch[i][0]),arch[i][1]),.16,white)
+    for(const k of [-1,1]){
+      const q=middle+k*half,edge=middle+k*3
+      run('base',a,z,[[q,-1.3],[q,f+1.1]],white)
+      run('glass',a,z,[[q,f+1.1],[q,f+3.2]],0x9fcfc4)
+      run('base',a,z,[[q,f+3.2],[q,f+3.8]],white)
+      for(const y of [1.1,2.1,3.2])run('paint',a,z,[[q+k*.06,f+y-.04],[q+k*.06,f+y+.04]],white)
+      const n=Math.round((z-a)/2.9)
+      for(let i=0;i<=n;i++)b.box('paint',a+(z-a)*i/n,x(q),f+2.15,.13,2.1,.1,white)
+      run('cement',a,z,[[edge,-.45],[edge,f],[q-k*.1,f],[q-k*.1,-1.3]],0xc5c6c2,2)
+    }
   }
   // Lower storey under both platforms, flush with the plaza.
   const y0=ground(s,0,face-6),deck=y0+4.75
@@ -102,8 +105,8 @@ export function gyeyangHall(s:Shed){
     panel(s,'base',[k*19.6,face,f+7.2],[k*25.4,face-.6,f+9.4],[k*25.4,face-.6,f+9.7],[k*19.6,face,f+9.2],white)
     mass(s,'base',k*21.4,face+4,f+5,7,5.4,3.6,0xd6d8d6)
     // Fat silver tube above the ribbon windows of the platform wall.
-    const u=k*20,v=k<0?-36:150,p=[along(s,u),along(s,v)].sort((m,n)=>m-n)
+    const u=k*20,v=k<0?-36:s.seat?36.5:150,p=[along(s,u),along(s,v)].sort((m,n)=>m-n)
     b.pipe('base',p[0],p[1],x(middle-half-.35),f+3.65,.62,silver)
   }
-  title(s,0,bow(0)-.05,f+7.05,12.5,-1)
+  if(!s.seat)title(s,0,bow(0)-.05,f+7.05,12.5,-1)
 }
