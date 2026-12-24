@@ -265,6 +265,7 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::seoul::network::Database;
     use std::collections::HashMap;
 
     /// 표는 절대 좌표이고, 나란한 두 선로는 차가 서로 닿지 않을 만큼 떨어져 있다.
@@ -288,5 +289,45 @@ mod tests {
             assert!((read(&rows, d).unwrap()[0] - d * 0.1 - 4.).abs() < 1e-9, "{d}");
         }
         assert!(read(&rows, 151.).is_none() && read(&rows, -1.).is_none());
+    }
+    /// 줄기와 옆 선로가 OSM의 점에서 얼마나 떨어졌는가. `--nocapture`로 구간마다 적는다.
+    /// 옆 선로는 승강장 폭과 최소 간격 때문에 벗어나는 곳이 있어 값만 적는다.
+    #[test]
+    fn the_trunk_follows_the_map() {
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1", "K1S"] {
+            let [c, _] = db.trunk(key);
+            let mut code = String::new();
+            let mut off: Vec<[f64; 4]> = vec![];
+            let mut say = |code: &str, off: &mut Vec<[f64; 4]>| {
+                let part = |i: usize| {
+                    let mut list: Vec<f64> = off.iter().map(|o| o[i]).collect();
+                    list.sort_by(f64::total_cmp);
+                    list.get(list.len() * 9 / 10).map_or(String::new(), |v| format!("{v:.2}/{:.2}", list[list.len() - 1]))
+                };
+                println!("{key} {code} {} 줄기 {} 안쪽 하행 {} 안쪽 상행 {} 상행 {}", off.len(), part(0), part(1), part(2), part(3));
+                off.clear();
+            };
+            for part in DATA.iter().filter(|p| p.name == key) {
+                if part.code != code {
+                    say(&code, &mut off);
+                    code = part.code.into();
+                }
+                let near = c.stations.iter().find(|s| s.stop.code == part.code).unwrap().d;
+                let mut d = near;
+                for row in &part.rows {
+                    d = along(&c, [row[0], row[1]], d + 20.);
+                    let p = c.frame(d);
+                    let away = js::hypot(&[row[0] - p.x, row[1] - p.z]);
+                    assert!(away < 0.5, "{key} {code}: 줄기가 OSM에서 {away:.2} m");
+                    if open(&c, d) < 1. {
+                        continue;
+                    }
+                    let (gap, inner) = (gap_at(&c, d), siding_at(&c, d));
+                    off.push([away, js::abs(inner - row[2]), js::abs(gap - inner - row[3]), js::abs(gap - row[4])]);
+                }
+            }
+            say(&code, &mut off);
+        }
     }
 }
