@@ -663,7 +663,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                 // The clad columns also flank the stairs (Daegok 355, Munsan 24713).
                 if row.cladding {
                     for o in [-1.41, 1.41] {
-                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, row.casing.or(post_color).unwrap_or(0xded6c9));
+                        // Glossy white under the station of Deokso, with a blue band
+                        // over the name strip (18586).
+                        let banded = st.stop.code == "K126";
+                        let casing = if banded { Some(0xe6e7e4) } else { row.casing.or(post_color) };
+                        b.pole(Mat::BASE, d, x + s * o, f + 1.45, 0.3, 2.9, casing.unwrap_or(0xded6c9));
+                        if banded {
+                            b.pole(Mat::PAINT, d, x + s * o, f + 2.72, 0.306, 0.24, 0x2c4d70);
+                        }
                         b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.304, 0.018, 0x8a8781);
                         if let Some(bare) = if row.cap { Some(paint) } else { row.pipes } {
                             b.box_(Mat::PAINT, d, x + s * o, (f + 2.9 + row.h) / 2., 0.42, row.h - f - 2.9, 0.42, bare);
@@ -702,6 +709,14 @@ pub fn canopies(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, f: f
                     // (#4236 Daegok, #1053 Tanhyeon).
                     b.pole(Mat::STEEL, d, x + s * o, f + 1.46, 0.374, 0.018, 0x8a8781);
                     b.pole(Mat::BASE, d, x + s * o, f + 0.05, 0.395, 0.1, 0x8f8c86);
+                    // Deokso ties a red band with yellow edges below every other
+                    // name strip (24723, 33363).
+                    if st.stop.code == "K126" && i % 2. == 1. {
+                        b.pole(Mat::PAINT, d, x + s * o, f + 1.27, 0.376, 0.26, 0xb5422e);
+                        for y in [1.12, 1.42] {
+                            b.pole(Mat::PAINT, d, x + s * o, f + y, 0.377, 0.045, 0xd9a24a);
+                        }
+                    }
                 }
             }
             if let Some(skirt) = row.skirt {
