@@ -1,7 +1,7 @@
 //! src/scene/stations/arex-geomam.ts
 use super::arex_parts::{LINING_LIGHT, Shed, Skin, barrel, barrel_height, cross_board, name_board, post, rib, shell, skylight, stools};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 
@@ -140,7 +140,9 @@ pub fn geomam_roof(s: &Shed) {
                 b.face(labels.pole, d, m + o * 0.21, f + 1.62, 0.34, 0.46, o * HALF, WHITE, 0.);
             }
             if i % 3. == 0. {
-                stools(b, d + step / 2., m, f, 5., 0x855c45);
+                // On the far side of the column where the stairs open.
+                let stairs = !WEB_LOOK && js::abs(d + step / 2. - st.d) < 8.6;
+                stools(b, d + if stairs { -step / 2. } else { step / 2. }, m, f, 5., 0x855c45);
             }
             if i % 3. == 1. {
                 name_board(b, labels, st, d + step / 2., m, f + 2.85, tray);
