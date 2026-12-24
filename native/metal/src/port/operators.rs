@@ -108,6 +108,8 @@ pub const MOST_BYTES: usize = 2 << 20;
 pub const MOST_FILE: usize = 24 << 20;
 /// 이름의 글자 수.
 pub const MOST_LETTERS: usize = 40;
+/// 바꿔 쓸 간판의 수.
+pub const MOST_SIGNS: usize = 500;
 /// 화면에 쓰는 크기. 큰 그림도 이만큼만 메모리에 둔다.
 const KEPT: f64 = 768.;
 
@@ -257,11 +259,13 @@ fn tidy(name: &str) -> Option<String> {
     Some(words.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
-/// 모든 운영사의 이름과 마크.
+/// 모든 운영사의 이름과 마크, 그리고 거리의 간판.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Book {
     pub name: String,
     list: Vec<Identity>,
+    /// 앱에 든 지어낸 간판과 그 자리에 쓸 글.
+    signs: BTreeMap<String, &'static str>,
 }
 impl Default for Book {
     fn default() -> Self {
@@ -269,7 +273,7 @@ impl Default for Book {
             let [ko, en] = o.plain();
             Identity { ko, en, ..Identity::default() }
         };
-        Self { name: String::new(), list: Operator::ALL.iter().map(plain).collect() }
+        Self { name: String::new(), list: Operator::ALL.iter().map(plain).collect(), signs: BTreeMap::new() }
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -280,6 +284,8 @@ struct File {
     name: String,
     #[serde(default)]
     operators: BTreeMap<String, Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    signs: BTreeMap<String, String>,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Entry {
@@ -319,7 +325,7 @@ impl Book {
     }
     /// 아무것도 바꾸지 않은 상태.
     pub fn is_plain(&self) -> bool {
-        self.list == Self::default().list
+        self.signs.is_empty() && self.list == Self::default().list
     }
     /// 바뀐 것만 적은 프리셋 파일.
     pub fn write(&self) -> String {
@@ -336,7 +342,8 @@ impl Book {
                 operators.insert(who.id().into(), entry);
             }
         }
-        serde_json::to_string_pretty(&File { format: FORMAT.into(), version: 1, name: self.name.clone(), operators }).unwrap_or_default()
+        let signs = self.signs.iter().map(|(sign, &text)| (sign.clone(), text.into())).collect();
+        serde_json::to_string_pretty(&File { format: FORMAT.into(), version: 1, name: self.name.clone(), operators, signs }).unwrap_or_default()
     }
     /// 밖에서 온 파일이므로 아무것도 믿지 않는다. 하나라도 어긋나면 전부 버린다.
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
@@ -351,6 +358,14 @@ impl Book {
             return Err("더 새로운 앱에서 만든 프리셋입니다.".into());
         }
         let mut book = Self { name: tidy(&file.name).unwrap_or_default(), ..Self::default() };
+        if file.signs.len() > MOST_SIGNS {
+            return Err(format!("간판이 {MOST_SIGNS}개보다 많습니다."));
+        }
+        for (sign, text) in &file.signs {
+            if let (Some(sign), Some(text)) = (tidy(sign), tidy(text)) {
+                book.signs.insert(sign, keep(&text));
+            }
+        }
         for (id, entry) in &file.operators {
             // 다음 판에서 생긴 운영사는 지나간다.
             let Some(who) = Operator::parse(id) else { continue };
@@ -430,6 +445,12 @@ pub fn ko(who: Operator) -> &'static str {
 pub fn en(who: Operator) -> &'static str {
     book().get(who).en
 }
+/// 거리의 간판에 쓰는 글. 앱에는 지어낸 이름만 있고, 프리셋이 정하면 그것을 `true`와 함께 준다.
+/// 한 간판에 글이 여럿이면 `|`로 나눈다.
+pub fn sign(plain: &'static str) -> (Vec<&'static str>, bool) {
+    let own = book().signs.get(plain).copied();
+    (own.unwrap_or(plain).split('|').collect(), own.is_some())
+}
 pub fn has_mark(who: Operator) -> bool {
     book().get(who).mark(Slot::Symbol).is_some()
 }
@@ -456,7 +477,10 @@ pub fn word(p: &Pen, who: Operator, slot: Slot, place: [f64; 4], ink: Ink) {
     if !symbol(p, who, slot, place) {
         let [x, y, w, h] = place;
         p.save();
-        line(p, ko(who), [x + w * 0.04, y, w * 0.92, h], h * 0.6, 600, ink);
+        // 도안이 있던 자리를 채운다. 긴 이름은 눌러 쓰지 않고 줄인다.
+        p.set_font(Font::new(PLAIN, 700, 100.));
+        let size = (h * 0.84).min(w * 0.96 / p.measure_text(ko(who)).width.max(1.) * 100.);
+        line(p, ko(who), [x + w * 0.01, y, w * 0.98, h], size, 700, ink);
         p.restore();
     }
 }
@@ -465,8 +489,10 @@ pub fn names(p: &Pen, who: Operator, slot: Slot, [x, y, w, h]: [f64; 4], inks: [
     p.save();
     let left = if with_symbol && symbol(p, who, slot, [x, y, h, h]) { h * 1.06 } else { 0. };
     let one = book().get(who).clone();
-    line(p, one.ko, [x + left, y, w - left, h * 0.66], h * 0.42, 600, inks[0]);
-    line(p, one.en, [x + left, y + h * 0.6, w - left, h * 0.36], h * 0.25, 500, inks[1]);
+    // 이름만 있으면 마크가 비운 자리까지 쓴다.
+    let k = if left > 0. { 1. } else { 1.2 };
+    line(p, one.ko, [x + left, y, w - left, h * 0.66], h * 0.42 * k, 600, inks[0]);
+    line(p, one.en, [x + left, y + h * 0.61, w - left, h * 0.36], h * 0.25 * k, 500, inks[1]);
     p.restore();
 }
 /// 글자판이 없는 차체에 그림을 면으로 붙인다. `S`의 가로가 보는
@@ -523,6 +549,7 @@ mod tests {
         assert!(book.is_plain() && Book::read(book.write().as_bytes()).unwrap() == book);
         book.rename(Operator::City, " 한빛\n도시철도 ", "");
         book.set_mark(Operator::City, Slot::Word, Some(Mark::read(&png(80, 40)).unwrap()));
+        book.signs.insert("골목커피".into(), "가온커피|GAON");
         let again = Book::read(book.write().as_bytes()).unwrap();
         assert_eq!(again, book);
         let city = again.get(Operator::City);
@@ -534,6 +561,8 @@ mod tests {
         assert_eq!(mark.strips(5).len(), 5);
         let mut reset = again;
         reset.reset(Operator::City);
+        assert!(!reset.is_plain());
+        reset.signs.clear();
         assert!(reset.is_plain());
     }
     #[test]
@@ -564,10 +593,10 @@ mod tests {
         let long = format!(r#"{{"format":"railmarks","version":1,"operators":{{"nine":{{"ko":"{}"}}}}}}"#, "가".repeat(999));
         assert_eq!(Book::read(long.as_bytes()).unwrap().get(Operator::Nine).ko.chars().count(), MOST_LETTERS);
     }
-    /// 문서에 딸린 보기. 지어낸 회사 둘이 들어 있다.
+    /// 저장소에 둔 보기. 지어낸 회사 둘이 들어 있다.
     #[test]
     fn the_example_is_a_preset() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../docs/metal-parity/example.railmarks");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/example.railmarks");
         let book = Book::read(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!([Operator::City, Operator::Rail].map(|o| book.get(o).ko), ["한빛도시철도", "가온철도"]);
         for (who, slot) in [Operator::City, Operator::Rail].into_iter().flat_map(|o| Slot::ALL.map(|s| (o, s))) {

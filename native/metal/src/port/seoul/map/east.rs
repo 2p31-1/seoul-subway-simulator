@@ -31,7 +31,8 @@ pub fn to_jipyeong(leg: &mut Vec<[f64; 2]>) {
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
     Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., 187.),
-    Shared::new("KcD", "KcN", "임진강", "임진강"),
+    // 임진강을 지나 290 m부터는 단선이라, 그 앞에서 도라산 쪽 간격으로 옮겨 간다.
+    Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
     Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 371.),
     Shared::new("KfG", "Kf", "상봉", "춘천").reach(110., 160.),
@@ -197,13 +198,13 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64, far: bool) -> 
 }
 
 /// 자기 선로로 옆을 달리는 계통. 줄기를 함께 쓰는 구간은 저절로 빠진다. 경의중앙선의
-/// K1은 옆 선로가 아니라 용산 북쪽 구내의 모형에 쓴다(scene/yongsan_north_yard.rs).
+/// K1은 용산 북쪽 구내의 모형에도 쓴다(scene/yongsan_north_yard.rs).
 pub const BESIDE: &[(&str, &[&str])] = &[
     ("Kc", &["KcS", "Ki", "Kf", "KfG", "K1"]),
     ("KcS", &["Kc", "Ki"]),
     ("Ki", &["Kc", "KcS"]),
-    ("Kf", &["Kc", "KfG"]),
-    ("KfG", &["Kc", "Kf"]),
+    ("Kf", &["Kc", "KfG", "K1"]),
+    ("KfG", &["Kc", "Kf", "K1"]),
 ];
 
 /// 강매 남쪽에서 경의중앙선 하행만 서울역 계통의 두 선로 위를 넘는다. 상행은 땅 위에
@@ -231,7 +232,14 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
     let find = |name: &str| stops.iter().find(|s| s.0 == name).map(|s| s.1);
     match key {
         "Kc" if dir > 0. => find("강매").into_iter().for_each(|d| over_seoul_roads(d, profile)),
-        "Kf" | "KfG" => find("상봉").into_iter().for_each(|d| level(d, dir, SANGBONG, profile)),
+        "Kf" | "KfG" => {
+            find("상봉").into_iter().for_each(|d| level(d, dir, SANGBONG, profile));
+            if let Some(d) = find("광운대").filter(|_| key == "KfG" && super::on("K1")) {
+                let own = elevation(profile, d + dir * 2700.);
+                let points: Vec<_> = super::l1::MANGU.iter().copied().chain([(2700., own)]).collect();
+                level(d, dir, &points, profile);
+            }
+        }
         "Ki" => find("능곡").into_iter().for_each(|d| level(d, dir, NEUNGGOK, profile)),
         _ => return,
     }

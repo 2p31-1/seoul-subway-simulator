@@ -164,7 +164,9 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
             let idx = if k > 0 { j } else { i };
             let st = &tracks[k].stops;
             let (a, b) = if k > 0 { (q, p) } else { (p, q) };
-            let single = shared.then(|| [st[idx].d + loop_length(a), st[idx + 1].d - loop_length(b)]);
+            // 한 지도에서는 두 끝을 OSM의 분기기에 맞춘다.
+            let end = |name: &str, down: bool| super::map::l1::loop_end(name, down).filter(|_| on).unwrap_or_else(|| loop_length(name));
+            let single = shared.then(|| [st[idx].d + end(a, k == 0), st[idx + 1].d - end(b, k > 0)]);
             layout[k][idx] = RunningSection { metres, single };
         }
     }

@@ -143,10 +143,15 @@ impl On {
     fn across(&self, c: &Course, d: f64, road: impl Fn(f64) -> f64) -> f64 {
         let p = c.frame(d);
         let mut at = self.at(d);
-        for _ in 0..4 {
+        // 두 선로가 비스듬히 갈라지는 곳에서는 네 번으로 모자란다.
+        for _ in 0..16 {
             let x = road(at) * self.course.layout_sign(at);
             let q = self.course.place(at, x, 0.);
-            at -= (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+            let run = (q.x - p.x) * p.dx + (q.z - p.z) * p.dz;
+            at -= run;
+            if js::abs(run) < 1e-4 {
+                break;
+            }
         }
         let x = road(at) * self.course.layout_sign(at);
         let q = self.course.place(at, x, 0.);
@@ -179,6 +184,15 @@ pub fn on_trunk(trunks: &[On], d: f64) -> Option<(&On, f64)> {
 pub fn beside_view(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, f64)> {
     let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
     Some((&on.course, on.at(d), on.roads(d)[0]))
+}
+/// 줄기를 조금이라도 따르는 자리인가.
+pub fn shares(c: &Course, d: f64) -> bool {
+    on(c, d).is_some()
+}
+/// 줄기와 거기서의 거리, 이 계통의 하행과 상행이 달리는 선로.
+pub fn trunk_roads(c: &Course, d: f64) -> Option<(&Arc<Course>, f64, [f64; 2])> {
+    let (on, _) = on(c, d).filter(|(_, w)| *w == 1.)?;
+    Some((&on.course, on.at(d), on.roads(d)))
 }
 /// `own`은 줄기가 없을 때의 값이다.
 pub fn trunk_gap(c: &Course, d: f64, own: impl Fn() -> f64) -> f64 {

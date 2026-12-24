@@ -4,6 +4,7 @@ use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::exit_shape::listed;
+use crate::scene::stations::lean_exits::lean;
 use crate::scene::geometry::Batch;
 use crate::scene::stairwell::{ESCALATOR_WELL, well_tint};
 use crate::scene::subway_entrances::Entrance;
@@ -974,6 +975,19 @@ b.own_sign(key);
 }
 /// Free-standing exit pillar with a yellow head beside the mouth. False
 /// where the map leaves no room for it.
+/// Side of the local u where the pillar of a new exit stands.
+pub fn lean_side(e: &Entrance) -> f64 {
+    if LISTS.pole_side.get(&*format!("{}/{}", e.station, e.exit)) == Some(&Hand::Right) { -1. } else { 1. }
+}
+/// Distance from the mouth to the edge of the lowest step.
+pub fn steps_reach(e: &Entrance, steps: f64) -> f64 {
+    if steps < 1. {
+        return 0.;
+    }
+    let room = e.apron[2] - 0.15;
+    let tread = js::min(0.32, js::max(0.12, (room - 0.35) / js::max(1., steps - 1.)));
+    js::max(0.35, js::min(1.1, room - tread * (steps - 1.))) + tread * (steps - 1.)
+}
 pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> bool {
     let [left, right, ahead, _] = e.apron;
     let front = -e.length / 2.;
@@ -989,6 +1003,15 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Totem, name: &str) -> 
         e.width / 2. - 0.24
     } else {
         return false;
+    };
+    // On the newest extensions it stands clear of the canopy, by the foot of the
+    // steps on the side of the road (44419, 44411, 29288, 18675, 29297).
+    let (u, v) = if lean(e).is_some() {
+        let side = lean_side(e);
+        let room = if side > 0. { right } else { left };
+        (side * (e.width / 2. + js::max(0.32, js::min(room - 0.3, 1.2))), front - js::max(0.6, js::min(ahead - 0.5, 2.5)))
+    } else {
+        (u, v)
     };
     // The pillar of the glass dome stands outside, by its front steps.
     let (u, v) = if listed("dome", e) { (-4.5, front - 3.2) } else { (u, v) };

@@ -166,6 +166,9 @@ pub struct Batch {
     pub displays: Vec<[f64; 3]>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
+    /// The station of another line, drawn beside the one the player's train calls at
+    /// (`other_lines::partners`). What both lines share is left to that one.
+    pub part: bool,
     _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
@@ -203,6 +206,7 @@ impl Batch {
             boxes: RefCell::default(),
             lamps: RefCell::default(),
             streets: None,
+            part: false,
             displays: vec![],
             _building: kit.build(),
         }

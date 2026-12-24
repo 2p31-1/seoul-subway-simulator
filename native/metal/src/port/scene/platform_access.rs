@@ -461,7 +461,7 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 );
             }
             ("K1", "142") => {
-                let x = side * (st.edge + 2.56);
+                let x = face.x + face.s * 2.56;
                 // Up to the door of the lift at 92.7 m, with room to stand.
                 level(st.d + dir * 89., x, st.d + dir * 92.2, x, 1.8);
             }

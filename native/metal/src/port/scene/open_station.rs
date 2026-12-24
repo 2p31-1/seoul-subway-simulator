@@ -77,6 +77,8 @@ use super::stations::line2_campus::{campus_doorway, campus_leaf, gap_pill, campu
 use super::stations::line2_elevated::line_two_elevated;
 use super::stations::neighbour::{bridge_span, neighbour_roads, neighbours};
 use super::stations::pungsan::{pungsan, stone_walls};
+use super::ballast::ballast;
+use super::other_lines::{yields_ground, yields_hall};
 use super::stations::over_halls::{HallLook, hall_gable, hall_look, hall_vault, hall_wings};
 use super::stations::sinnae::sinnae_station;
 use super::stations::undercroft::undercroft;
@@ -1173,7 +1175,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         return;
     }
     if gyeongin_form(&b.course, st).is_some() {
-        return gyeongin_station(b, st, aprons, labels, f);
+        gyeongin_station(b, st, aprons, labels, f);
+        neighbours(b, st, f);
+        return;
     }
     let c = &*b.course;
     let gyeonggang = c.line.code == "Kh";
@@ -1199,7 +1203,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let hall = if gwanggyo {
         a + 7.45
     } else {
-        st.d + 5.
+        platform_access(c, st) + 5.
     };
     let access = if gwanggyo { hall + 5. } else { gyeongwon_access(c, st).unwrap_or_else(|| platform_access(c, st)) };
     let university = konkuk(&b.course, st);
@@ -1345,8 +1349,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     });
     let gap_outer = gap_at(&b.course, st.d);
     let outside = js::min(0., siding_at(&b.course, st.d));
-    let lo = js::min_of(aprons.iter().map(|p| p.left).chain([outside - 2.36]));
-    let hi = js::max_of(aprons.iter().map(|p| p.right).chain([gap_outer - outside + 2.36]));
+    // Up to the island that the line beside this one draws.
+    let clear = if b.part { st.edge } else { 2.36 };
+    let lo = js::min_of(aprons.iter().map(|p| p.left).chain([outside - clear]));
+    let hi = js::max_of(aprons.iter().map(|p| p.right).chain([gap_outer - outside + clear]));
     let dome = suin_roof(c, st, lo, hi);
     let gull = gull_roof(c, st);
     let cut = sindun(c, st);
@@ -2366,7 +2372,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     center
                 };
-                bench(mid, seat, side);
+                // Clear of the foot of the stairs, where people would step onto it under
+                // the exit board. The next bay has no seat of its own.
+                let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && crate::seoul::map::on(&c.line.code);
+                bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
             } else if i % 6. == 2. && active {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
@@ -2497,10 +2506,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     } else if own.is_some() {
         let above = !walk_out && !below_concourse(st);
         let crossed = has_crossing(&c.line.code, &st.stop.code);
+        // One building over both lines.
+        let walled = yields_hall(&c.line.code, &st.stop.name, b.part);
         canopies(b, st, aprons, a, z, f, access, above || crossed && st.stop.code == "K119", labels.upright);
         if crossed {
             station_crossing(b, st, [lo, hi], [a, z], hall, access, f);
-        } else if above {
+        } else if above && !walled {
             // Somebody on foot can go up into most of the buildings over the tracks.
             let (lo, hi) = bridge_span(c, st, lo, hi);
             let upper = plan_deck_hall(c, st, aprons, lo, hi);
@@ -2509,9 +2520,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             }
             overpass(b, hall, lo, hi, fascia, false, hall_look(c, st), upper.as_deref());
         }
-        station_houses(b, st, labels);
+        if !b.part {
+            station_houses(b, st, labels);
+        }
         neighbours(b, st, f);
-        hall_wings(b, st, lo, hi);
+        if !walled {
+            hall_wings(b, st, lo, hi);
+        }
         if pungsan(c, st) {
             stone_walls(b, st, lo, hi);
         }
@@ -2544,7 +2559,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let upper = plan_deck_hall(c, st, aprons, lo, hi);
         if let Some((upper, [from, to])) = upper.as_deref().zip(deck_reach(c, st)) {
             // Surisan. The roof stops at both ends of the building over the tracks.
-            let (u, v) = (st.d + from, st.d + to);
+            let (u, v) = (access + from, access + to);
             build_line_shed(b, shed, aprons, lo, hi, a, u, f, ceilings);
             build_line_shed(b, shed, aprons, lo, hi, v, z, f, ceilings);
             shed_under_deck(b, shed, aprons, lo, hi, u, v, f, 6.46);
@@ -2671,8 +2686,14 @@ pub(super) fn well_centres(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<f
 #[allow(clippy::too_many_arguments)]
 pub(super) fn lay_deck(b: &Batch, st: &Platform, aprons: &[Apron], a: f64, z: f64, lo: f64, hi: f64, color: u32) {
     let c = &b.course;
+    if yields_ground(&c.line.code, &st.stop.name) {
+        return;
+    }
+    // Neunggok lies on the ground, with the tracks of two lines between its platforms.
+    // Pale ballast shows behind the screen doors there (43070).
+    let (key, color) = if &*st.stop.name == "능곡" && crate::seoul::map::on("Kc") { (ballast(&b.kit), 0xc2bbb0) } else { (Mat::CEMENT, color) };
     pierce(a, z, lo, hi, &stair_wells(c, st), &well_centres(c, st, aprons), |u, v, l, r| {
-        b.sweep(Mat::CEMENT, u, v, &[P(l, -1.36), P(l, -0.42), P(r, -0.42), P(r, -1.36)], color, 2.2, 3.2);
+        b.sweep(key, u, v, &[P(l, -1.36), P(l, -0.42), P(r, -0.42), P(r, -1.36)], color, 2.2, 3.2);
     });
 }
 

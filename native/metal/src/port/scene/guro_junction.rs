@@ -8,11 +8,10 @@ use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
 use crate::scene::guro_links::{TIE, exposed, guro_links, lead_level, link_nodes};
-use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
+use crate::scene::guro_yard::{guro_layout, guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
 use crate::scene::way::gap_at;
 use crate::seoul::map::l1::{fast, fast_levels, trunk_of};
-use crate::seoul::trunk::TAPER;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
@@ -453,11 +452,27 @@ fn on_shared_map(c: &Course, id: f64, t: f64) -> Option<Vector3> {
         }
         _ => {}
     }
+    // 경부선의 네 선로는 거기를 달리는 열차의 선형 그대로다. 표의 매듭 사이는 2 m까지 달랐다.
+    if let (0. | 2. | 9. | 10., Some(fork)) = (id, &trunk.track.fork) {
+        let road = &fork.courses()[if id > 2. { 1 } else { 0 }];
+        let d = guro_station(road)? + t;
+        let up = id == 0. || id == 9.;
+        let x = if up { gap_at(road, d) * road.layout_sign(d) } else { 0. };
+        let (p, rise) = (road.place(d, x, 0.), if up { road.beside(d) } else { 0. });
+        return Some(v3(p.x, road.frame(d).y + rise, p.z));
+    }
+    // So are those of the Gwangmyeong shuttle.
+    let shuttle = trunk.track.fork.as_ref().and_then(|fork| fork.courses().get(2));
+    if let (4. | 8., Some(road)) = (id, shuttle) {
+        let d = guro_station(road)? + t;
+        let up = id == 4.;
+        let p = road.place(d, if up { gap_at(road, d) * road.layout_sign(d) } else { 0. }, 0.);
+        return Some(v3(p.x, road.frame(d).y + if up { road.beside(d) } else { 0. }, p.z));
+    }
     let [u, q] = sample(ATLAS[id as usize], t);
     let mapped = v3(-8460.7 - 0.663 * u - 0.748 * q, y, 6938.5 + 0.748 * u - 0.663 * q);
-    let entry = GURO_OFFSETS.get(id as usize).copied().unwrap_or(GURO_OFFSETS[8]) - GURO_OFFSETS[3];
-    let own = matches!(id, 0. | 2. | 9. | 10.);
-    Some(*mapped.clone().lerp(beside(entry, y), 1. - smoothstep(145., if own { 145. + TAPER } else { 218. }, t)))
+    let row = guro_layout(trunk, guro_station(trunk)? + 145.)?.positions;
+    Some(*mapped.clone().lerp(beside(row.get(id as usize).copied().unwrap_or(row[8]), y), 1. - smoothstep(145., 218., t)))
 }
 /// The roads of the junction in the cross section at `d`: offset and height
 /// above the player's rails.
@@ -622,6 +637,15 @@ fn twin(id: f64) -> Option<usize> {
     }
 }
 impl Plan {
+    /// 고가의 `i`번째 토막을 받치는 기둥의 자리. 30 m마다 서고, 밑으로 선로가 지나면 없다.
+    fn pier(&self, id: f64, nodes: &[Axis], i: usize) -> Option<Vector3> {
+        let (u, t) = (nodes[i - 1].p, (nodes[i - 1].t + nodes[i].t) / 2.);
+        (i % 6 == 0 && guro_upper_road(id, t) && self.clear(u, 10., u.y - 1.7, 1.48, -1.)).then_some(u)
+    }
+    fn near_pier(&self, p: Vector3, room: f64) -> bool {
+        let mut piers = self.roads.iter().flat_map(|r| (1..r.nodes.len()).filter_map(|i| self.pier(r.id, &r.nodes, i)));
+        piers.any(|q| js::hypot(&[p.x - q.x, p.z - q.z]) < room)
+    }
     /// A road between its nodes, which are five metres apart. Not for the
     /// triangle.
     pub fn at(&self, id: usize, t: f64) -> Vector3 {
@@ -722,7 +746,10 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         let t = (d - j.start) * c.dir;
         let under = guil(j.player).is_some() && t > 358. && t < 560.;
         let p = b.coord(d, 0., 0.);
-        let side = [-1., 1.].into_iter().find(|s| clear(b.coord(d, s * 2.43, 0.), p.y - 0.56, p.y + 6.5, 0.21, -1.));
+        // 고가의 기둥과 겹치지 않는 쪽을 먼저 고른다.
+        let free = |s: &f64| clear(b.coord(d, s * 2.43, 0.), p.y - 0.56, p.y + 6.5, 0.21, -1.);
+        let open = |s: &f64| free(s) && !plan.near_pier(b.coord(d, s * 2.43, 0.), 4.);
+        let side = [-1., 1.].into_iter().find(open).or_else(|| [-1., 1.].into_iter().find(free));
         if under && side.is_none() {
             suspension(b, d, 0., 1., 6.7, None);
             return;
@@ -848,7 +875,14 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                         }
                         // The higher one keeps its level up to the wall.
                         let fill = |h: f64| -0.47 + if js::abs(h) < 0.7 { h / 2. } else { 0. };
-                        face(stone, [put(0., 1.9, -0.44), put(0., w, fill(h)), put(1., x, fill(y)), put(1., 1.9, -0.44)], 0xafa797);
+                        // 넓게 벌어진 사이는 자갈이 선로 둘레에서 끝나고 마른 풀과 흙이다. 가산에서 구로로 오는
+                        // 영상(7IZCumA9B_c 222~228초)에서 보았다. 자갈의 폭은 추정이다.
+                        let bed = js::min(3.2, js::min(w, x));
+                        let level = |w: f64, h: f64| mix(-0.44, fill(h), (bed - 1.9) / (w - 1.9));
+                        face(stone, [put(0., 1.9, -0.44), put(0., bed, level(w, h)), put(1., bed, level(x, y)), put(1., 1.9, -0.44)], 0xafa797);
+                        if js::max(w, x) > bed {
+                            face(Mat::STONE, [put(0., bed, level(w, h)), put(0., w, fill(h)), put(1., x, fill(y)), put(1., bed, level(x, y))], 0x8c8462);
+                        }
                         if h < -0.7 && y < -0.7 {
                             let wall = [put(0., w, h - 0.6), put(1., x, y - 0.6), put(1., x, -0.3), put(0., w, -0.3)];
                             face(Mat::CEMENT, [wall[3], wall[0], wall[1], wall[2]], 0xb7b6b0);
@@ -896,7 +930,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                     b.block(Mat::STEEL, p.x, p.y, p.z, 0.075, 1.11, 0.075, EDGE, 0.);
                 }
             }
-            if i % 6. == 0. && clear(u, 10., u.y - 1.7, 1.48, -1.) {
+            if plan.pier(id, nodes, i as usize).is_some() {
                 let h = u.y - 11.75;
                 if concrete {
                     for k in js::range(0., 12.) {

@@ -168,7 +168,10 @@ pub fn gyeongui_margin(c: &Course, d: f64, side: f64) -> Option<Margin> {
         let leg = leg_row(CORRIDORS, &start.stop.name, &end.stop.name)?.0;
         return Some(Margin { leg, kind: "parallel", start: start.d, length: end.d - start.d, shore });
     }
-    if c.dir < 0. && shore > 0. && (is("대곡", "능곡") || is("곡산", "대곡") || is("능곡", "행신") && f < 0.61) {
+    // No sidings lie that near on OSM, only fields. The outbound trains had the
+    // wide formation there until both directions shared one map.
+    let both = crate::seoul::map::on("Kc");
+    if (c.dir < 0. || both) && shore > 0. && (is("대곡", "능곡") || is("곡산", "대곡") || is("능곡", "행신") && f < 0.61) {
         return None;
     }
     let (leg, spans) = leg_row(MARGINS, &start.stop.name, &end.stop.name)?;

@@ -1,7 +1,7 @@
 //! Which course a station is modelled on. Trains on a lane (seoul/lanes.rs) and
 //! those of the lines that run over the same rails (seoul/trunk.rs) share it.
 use crate::course::{Course, Platform};
-use crate::scene::other_lines::Others;
+use crate::scene::other_lines::{Others, apart};
 use crate::scene::platform_access::Face;
 use crate::scene::turnout::lone_road;
 use crate::js;
@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 /// Stations with models of their own that place the train by its direction.
 /// They are still built once for each direction.
-const APART: [&str; 6] = ["902", "A05", "P144-1", "161", "142", "139"];
+const APART: [&str; 3] = ["902", "A05", "P144-1"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 6] = ["119", "122", "135", "140", "141", "P157"];
+const WHOLE: [&str; 9] = ["119", "122", "135", "139", "140", "141", "142", "161", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
@@ -35,7 +35,9 @@ fn alike(a: &Platform, b: &Platform) -> bool {
 /// where each direction has a model of its own.
 fn on_lane(c: &Course, down: &Platform, up: &Platform) -> Option<bool> {
     let d = if c.track.lane.is_some() { up.d } else { down.d };
-    if c.beside(d) != 0. || down.absent || up.absent || APART.contains(&&*down.stop.code) {
+    // Guil has its roads on two levels, and its model knows both.
+    let level = c.beside(d) == 0. || WHOLE.contains(&&*down.stop.code);
+    if !level || down.absent || up.absent || APART.contains(&&*down.stop.code) {
         return None;
     }
     if [down, up].iter().any(|s| s.layout.as_deref() == Some("stacked")) {
@@ -69,6 +71,10 @@ impl Stand {
         let on_reference = if self.home.course.track.lane.is_some() { self.turned()? } else { self.clone() };
         let Self { home: own, st, aside, .. } = on_reference;
         let (home, road) = own.on_trunk(st.d)?;
+        // Its trains have platforms of their own beside those of the trunk.
+        if apart(&own.course.line.code, &home.course.line.code, &st.stop.name) {
+            return None;
+        }
         // Trains of the Eungam loop call at Eungam twice.
         let d = st.d + home.reference(0.) - own.reference(0.);
         let named = home.course.stations.iter().filter(|s| s.stop.name == st.stop.name);

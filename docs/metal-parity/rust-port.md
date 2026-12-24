@@ -246,7 +246,7 @@ PORT_CANVAS=1 cargo test -p seoul-port --lib -- --nocapture
 | 지형 | rivers, riverside, seoul_land, land(다른 모듈이 받는 `Land` 트레이트), far_land, far_corridor, `seoul/{cover,city}.rs` |
 | 식생 | woodland, farmland, fields |
 | 월드 | world, adaptive, exterior, weather, flight, glide, `seoul/environment.rs` |
-| 차체 | fleet(`TrainSpec` 형은 기반이 둠), line5, crew_window, coatings, printing, shell, nose, korail, woojin, arex, agt, automated, equipment, intercity, conventional, emu_ktx, photo, index |
-| 객실·운전실 | `train/geometry.rs`(CoachMesh), cab, interior, seoul_saloon, saloon_*, handle_layout, metro_*, airport_*, lcd류, carriage_*, cctv, fittings, passenger_art, seated_load, cushion_data, gtx_interior, light_rail_interior, korail_seats, line2_controls, passenger_transfer |
+| 차체 | fleet(`TrainSpec` 형은 기반이 둠), line5, crew_window, coatings, printing, shell, nose, metropolitan, woojin, arex, agt, automated, equipment, intercity, conventional, emu_ktx, photo, index |
+| 객실·운전실 | `train/geometry.rs`(CoachMesh), cab, interior, seoul_saloon, saloon_*, handle_layout, metro_*, airport_*, lcd류, carriage_*, cctv, fittings, passenger_art, seated_load, cushion_data, gtx_interior, light_rail_interior, metropolitan_seats, line2_controls, passenger_transfer |
 | 음향 | `audio.rs`, `seoul/{announcement,announcement_scripts,transfer_music}.rs`. 믹서는 앱의 `src/audio/rail*` ([audio.md](audio.md)) |
 | 운행 | `simulation.rs`와 위에 없는 `seoul/*` |

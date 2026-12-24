@@ -78,8 +78,17 @@ pub fn far_turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
 }
 
 /// The middle of the stairs.
-pub fn platform_access(_: &Course, st: &Platform) -> f64 {
-    st.d
+pub fn platform_access(c: &Course, st: &Platform) -> f64 {
+    match bridge_house(c, st) {
+        Some([x, z]) => super::wayside::cross_section(c, x, z, st.d).0,
+        None => st.d,
+    }
+}
+/// The middle of a building over the tracks that stands away from the middle of
+/// the platforms. At Digital Media City OSM has it 30 m towards Munsan, one block
+/// across the tracks of both services, so its place comes from the ground.
+pub fn bridge_house(c: &Course, st: &Platform) -> Option<[f64; 2]> {
+    (st.stop.code == "K316" && matches!(&*c.line.code, "Kc" | "KcS") && crate::seoul::map::on(&c.line.code)).then_some([-6869., -1321.3])
 }
 
 pub const HEAD_WIDTH: f64 = 0.067;

@@ -10,7 +10,8 @@ use crate::seoul::seongsu::ISLAND_PITCH;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
-    "K3", //
+    "K2", //
+    "K2S", //
     "Kb", //
     "Kk", //
     "Kl", //
@@ -19,6 +20,9 @@ pub const MOVED: &[&str] = &[
     "Ko", //
     "KoS", //
     "Kp", //
+    "K5", //
+    "K5M", //
+    "K6", //
     "K7", //
     "Kg", //
     "Kh", //
