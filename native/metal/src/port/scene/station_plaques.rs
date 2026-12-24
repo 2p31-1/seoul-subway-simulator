@@ -973,14 +973,18 @@ fn cargo_terminal(stop: &Stop) -> Panel {
     })
 }
 // Line 2, Commons: Wangsimni (20180916-080526), Jamsil
-// (20180914-141438), Yeoksam (20250705). The first two are short
-// plaques. Yeoksam has the adjoining stations in the continuous band.
+// (20180914-141438), Yeoksam (20250705). Yeoksam and Jamsil have
+// the adjoining stations in the continuous band. At Jamsil that band is
+// green beside the name and turns to pink over green, the colour of Line 8,
+// behind the pictograms (#3337, #3555).
 fn green_plaque(stop: &Stop) -> Panel {
     let stop = stop.clone();
     let yeoksam = stop.code == "221";
     let wangsimni = stop.code == "208";
+    let jamsil = !WEB_LOOK && stop.code == "216";
+    let wings = yeoksam || jamsil;
     let tone = hex(0x126a3b);
-    let w = if yeoksam { 2048. } else { 1024. };
+    let w = if wings { 2048. } else { 1024. };
     let ko = if yeoksam {
         "(센터필드)"
     } else if wangsimni {
@@ -995,14 +999,23 @@ fn green_plaque(stop: &Stop) -> Panel {
     } else {
         "(Songpa-gu Office)"
     };
-    let bands = if stop.code == "216" { vec![] } else { vec![(2.49, if yeoksam { 0.18 } else { 0.22 }, 0x126a3b)] };
+    let bands = match &*stop.code {
+        "216" if jamsil => vec![(2.64, 0.19, 0xc9567f), (2.395, 0.3, 0x126a3b)],
+        "216" => vec![],
+        _ => vec![(2.49, if yeoksam { 0.18 } else { 0.22 }, 0x126a3b)],
+    };
+    let size = if jamsil { (5.52, 0.69) } else if yeoksam { (4.16, 0.52) } else { (2.76, 0.69) };
     Panel {
         bands,
         enamel: true,
-        ..Panel::new(if yeoksam { 4.16 } else { 2.76 }, if yeoksam { 0.52 } else { 0.69 }, w, 256., move |p, side, prev, next| {
-            if yeoksam {
+        ..Panel::new(size.0, size.1, w, 256., move |p, side, prev, next| {
+            if wings {
                 p.set_fill_style(tone);
-                p.fill_rect(0., 84., w, 88.);
+                if jamsil {
+                    p.fill_rect(0., 37., w, 182.);
+                } else {
+                    p.fill_rect(0., 84., w, 88.);
+                }
                 for (station, o) in [(prev, -side), (next, side)] {
                     let Some(station) = station else {
                         continue;

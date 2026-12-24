@@ -72,7 +72,7 @@
 {"route":"K2","id":"206","dir":0,"wall":"brick","tile":"#ecdcb4","layers":[{"kind":"band","from":2.59,"to":2.68,"color":"#b9814f","plain":true,"web":true}]},
 {"route":"K2","id":"207","dir":0,"wall":"panel"},
 {"route":"K2","id":"208","dir":0,"wall":"panel","tile":"#d6cec2"},
-{"route":"K2","id":"216","dir":0,"wall":"panel","tile":"#78b3b8"},
+{"route":"K2","id":"216","dir":0,"wall":"brick","tile":"#c6d2b2"},
 {"route":"K2","id":"217","dir":-1,"wall":"panel","tile":"#d8cbb6","layers":[{"kind":"band","from":0,"to":1.8,"color":"#a7a9ad"}]},
 {"route":"K2","id":"217","dir":1,"wall":"panel","tile":"#cfc7bb"},
 {"route":"K2","id":"218","dir":0,"wall":"panel","tile":"#dcdfe1"},
