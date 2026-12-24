@@ -6,6 +6,7 @@ use crate::js;
 use crate::material::Mat;
 use std::sync::{Arc, LazyLock};
 
+pub mod low_rise_kr;
 pub mod road_cars;
 
 mod monitor;

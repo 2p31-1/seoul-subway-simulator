@@ -77,7 +77,9 @@ fn files_are_whole() {
                 homes += tile.homes.len();
                 for h in &tile.homes {
                     assert_eq!(((h.row.x / 176.).floor() as i32, (h.row.z / 176.).floor() as i32), k);
-                    assert!(h.row.floors >= 1. && h.row.h < 90. && h.row.w.min(h.row.l) >= 2.5, "{h:?}");
+                    // The towers of 49 storeys at Gwangmyeong are 145 m on the map.
+                    // The narrowest are five sheds of 2.45 to 2.55 m.
+                    assert!(h.row.floors >= 1. && h.row.h < 146. && h.row.w.min(h.row.l) >= 2.4, "{h:?}");
                 }
             }
         }
@@ -153,4 +155,42 @@ fn none_on_yards_roads_rivers_or_entrances() {
     on.retain(|_, l| !l.is_empty());
     let few: Vec<_> = on.iter().map(|(k, l)| (k, l.len(), &l[..l.len().min(8)])).collect();
     assert!(few.is_empty(), "{few:?}");
+}
+
+/// Not a check: writes the lines the data tools in `scripts/seoul/town` read.
+/// `TOWN_COURSES=courses.json cargo test -p seoul-port write_courses -- --ignored`
+#[test]
+#[ignore = "writes courses.json for scripts/seoul/town"]
+fn write_courses() {
+    let Ok(file) = std::env::var("TOWN_COURSES") else { return };
+    let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+    let round = |v: f64| (v * 10.).round() / 10.;
+    let (mut lines, mut stations) = (serde_json::Map::new(), serde_json::Map::new());
+    for line in seoul_network(&db).iter() {
+        for dir in [1., -1.] {
+            let (plan, tracks) = departure(&db, &line.code, 0, dir, None, None);
+            let c = Course::new(&plan.line, dir, &tracks);
+            let points: Vec<_> = (0..=(c.length / 10.) as usize)
+                .map(|i| {
+                    let d = i as f64 * 10.;
+                    let p = c.frame(d);
+                    serde_json::json!([round(p.x), round(p.z), round(p.y), c.tunnel(d) as u8])
+                })
+                .collect();
+            lines.insert(format!("{}/{dir}", line.code), points.into());
+            if dir == 1. {
+                let stops: Vec<_> = c
+                    .stations
+                    .iter()
+                    .map(|s| {
+                        let p = c.frame(s.d);
+                        serde_json::json!([&*s.stop.name, &*s.stop.code, round(p.x), round(p.z), c.tunnel(s.d) as u8])
+                    })
+                    .collect();
+                stations.insert(line.code.to_string(), stops.into());
+            }
+        }
+    }
+    println!("{} lines", stations.len());
+    std::fs::write(file, serde_json::json!({"lines": lines, "stations": stations}).to_string()).unwrap();
 }
