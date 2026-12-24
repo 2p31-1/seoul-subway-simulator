@@ -1475,8 +1475,7 @@ impl Core {
             if self.finish.is_some() {
                 let taken = match open {
                     Some([u, v]) => vec![[u - 0.2, v + 0.2]],
-                    None if s > 0. => vec![[st.d - 11.5, st.d - 2.9], [st.d + 1.4, st.d + 2.9]],
-                    None => vec![],
+                    None => vec![[st.d - 11.5, st.d - 2.9], [st.d + 1.4, st.d + 2.9]],
                 };
                 ui_piers(b, st, &self.dress(), &taken, if s > 0. { wall } else { far_wall }, s, f, y);
             }
@@ -3038,12 +3037,14 @@ impl Core {
         if self.c.line.code == "Kl" && s < 0. {
             match self.hall.get() {
                 Some(hall) if hall.open.is_some() => atrium_stairs(b, st, hall, f, y),
-                _ if ui_opening(&self.c, st, 1.).is_some() => {}
-                Some(_) => {
-                    ui_stairs(b, stairs, self.wall, f, y, 1., 3.);
-                    ui_stairs(b, stairs, self.far_wall, f, y, -1., 3.);
+                // The gates of one platform take the place of its stairs.
+                hall => {
+                    for (wall, s) in [(self.wall, 1.), (self.far_wall, -1.)] {
+                        if ui_opening(&self.c, st, s).is_none() {
+                            ui_stairs(b, stairs, wall, f, y, s, if hall.is_some() { 3. } else { 0. });
+                        }
+                    }
                 }
-                None => ui_stairs(b, stairs, self.wall, f, y, 1., 0.),
             }
             ui_hydrant(b, st.d + 2.15, self.wall, self.floor);
         } else {
@@ -3966,7 +3967,7 @@ impl Core {
                 // Only the row beside the doors runs through (ui.rs).
                 let doors = js::min(js::abs(x), js::abs(x - gap)) < e + 1.4;
                 let above = hall.map(|hall| hall.well).filter(|well| well_at(well[0], x));
-                let climbs = s < 0. && js::abs(x - wall) < 2.1 && ui_opening(&self.c, st, 1.).is_none();
+                let climbs = s < 0. && [(self.wall, 1.), (self.far_wall, -1.)].iter().any(|&(w, s)| js::abs(x - w) < 2.1 && ui_opening(&self.c, st, s).is_none());
                 let stairs = above.or(climbs.then_some([st.d - 10., st.d - 3.2]));
                 ui_lamps(b, [a, z], first_lamp, x, light_y, doors, st.stop.code == "S120", stairs);
                 continue;
@@ -4115,8 +4116,7 @@ impl Core {
                 } else {
                     b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
                     // The train is on the left of the near face where the platform is on the right.
-                    let hubs = self.labels.hubs.filter(|_| near && !exit);
-                    let pair = if s == self.side { hubs.map(|h| h.near) } else { hubs.and_then(|h| h.far) };
+                    let pair = self.labels.hubs_at(near && s == self.side).filter(|_| !exit);
                     let [front, back] = match pair {
                         Some([left, right]) if s * self.c.layout_sign(d) > 0. => [left, right],
                         Some([left, right]) => [right, left],

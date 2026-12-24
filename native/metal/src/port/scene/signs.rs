@@ -142,6 +142,7 @@ pub struct GuideBoards {
 struct Across {
     platform: SignKey,
     boards: Option<GuideBoards>,
+    hubs: Option<[SignKey; 2]>,
     led: SignKey,
     near_led: SignKey,
 }
@@ -310,13 +311,22 @@ impl Signs {
     pub fn boarding_guide(&self, near: bool) -> Option<&GuideBoards> {
         self.across.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |a| a.boards.as_ref())
     }
+    /// The interchange names over a platform, with the train on the left and right.
+    pub fn hubs_at(&self, near: bool) -> Option<[SignKey; 2]> {
+        match &self.across {
+            Some(across) if !near => across.hubs,
+            _ if near => self.hubs.map(|h| h.near),
+            _ => self.hubs.and_then(|h| h.far),
+        }
+    }
     /// The departures over a platform. Only `led`, of the player's train, is live.
     pub fn led_at(&self, near: bool) -> SignKey {
         self.across.map_or(self.led, |a| if near { a.near_led } else { a.led })
     }
     /// Hang the boards of the trains on the lane as well.
     pub fn add_lane(&mut self, lane: &Self) {
-        self.across = Some(Across { platform: lane.platform, boards: lane.boards, led: lane.led, near_led: self.led });
+        let hubs = lane.hubs.map(|h| h.near);
+        self.across = Some(Across { platform: lane.platform, boards: lane.boards, hubs, led: lane.led, near_led: self.led });
         self.keys.extend(&lane.keys);
     }
     /// Take what the train on a lane needs from the signs of its own course.
