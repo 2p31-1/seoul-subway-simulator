@@ -144,7 +144,7 @@ fn split_at(c: &Course, d: f64) -> f64 {
     return 1. - smoothstep(end - 140., end, js::abs(d - s.d));
 }
 
-fn island_width(c: &Course, d: f64) -> f64 {
+pub fn island_width(c: &Course, d: f64) -> f64 {
     let s = c.nearest(d);
     // Both guideways at Terminal 1 leave the dome through mouths of their own
     // and only close in beyond them (photos 55734 and 55735).

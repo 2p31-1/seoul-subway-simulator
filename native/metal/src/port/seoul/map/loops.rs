@@ -6,14 +6,21 @@ use crate::lines::{mix, smoothstep};
 
 /// 역 가운데에서 잰 거리와, 승강장 앞을 1로 본 비율.
 type Shape = Vec<[f64; 2]>;
-/// 역마다 [하행, 상행]의 [앞, 뒤].
-pub struct Loops(Vec<[[Shape; 2]; 2]>);
+/// 역마다 [하행, 상행]의 [앞, 뒤], 그리고 승강장 앞에서 본선과 대피선 사이의 거리.
+pub struct Loops(Vec<[[Shape; 2]; 2]>, Vec<Option<f64>>);
 impl Loops {
     pub fn read(c: &Course, text: &str) -> Self {
         let mut out: Vec<[[Shape; 2]; 2]> = c.stations.iter().map(|_| Default::default()).collect();
+        let mut apart = vec![None; out.len()];
         let mut place = None;
         for line in text.lines().filter(|l| !l.starts_with('#')) {
-            if let Some(name) = line.strip_prefix("@ ") {
+            if let Some(row) = line.strip_prefix("= ") {
+                let part: Vec<&str> = row.split(' ').collect();
+                let [key, code, x] = part[..] else { panic!("a distance without its place: {row}") };
+                if let Some(i) = c.stations.iter().position(|s| key == c.line.code && s.stop.code == code) {
+                    apart[i] = Some(x.parse().expect("a distance"));
+                }
+            } else if let Some(name) = line.strip_prefix("@ ") {
                 let part: Vec<&str> = name.split(' ').collect();
                 let [key, code, road, side] = part[..] else { panic!("a loop without its place: {name}") };
                 let i = c.stations.iter().position(|s| key == c.line.code && s.stop.code == code);
@@ -23,7 +30,11 @@ impl Loops {
                 out[i][road][side] = line.split(' ').map(|p| pair(p).expect("a distance and a share")).collect();
             }
         }
-        Self(out)
+        Self(out, apart)
+    }
+    /// 승강장 앞에서 본선과 대피선 사이의 거리.
+    pub fn apart(&self, s: &Platform) -> Option<f64> {
+        self.1.get(s.index).copied().flatten()
     }
     /// `far`는 반대 선로의 대피선이다. 한쪽만 잰 역은 다른 쪽도 같은 모양으로 본다. 추정.
     fn shape(&self, c: &Course, s: &Platform, after: bool, far: bool) -> Option<&Shape> {
