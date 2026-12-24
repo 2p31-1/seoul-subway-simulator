@@ -112,9 +112,3 @@ window-gwanghwamun --route K5 --station 광화문 --view window --doors --hide-h
 window-seongsu --route K2 --station 성수 --view window --doors --hide-hud
 window-hanyang --route K2 --station 한양대 --view window --doors --hide-hud
 window-dongjak --route K9 --station 동작 --view window --doors --hide-hud
-people-face --route K2 --station 강남 --time 08:10 --view passenger --yaw 0 --pitch -4 --hide-hud
-people-along --route K2 --station 강남 --time 08:10 --view passenger --yaw 75 --pitch -4 --hide-hud
-people-zoom --route K2 --station 강남 --time 08:10 --view passenger --yaw 0 --pitch 2 --fov 25 --hide-hud
-people-next --route K2 --station 강남 --time 08:14 --view passenger --yaw 0 --pitch -4 --hide-hud
-people-k7 --route K7 --station 자양 --time 08:10 --view passenger --yaw 0 --pitch -4 --hide-hud
-people-plat --route K2 --station 강남 --direction 1 --date 2026-03-20 --time 12:00 --doors --elapsed 0 --frames 125 --eye 4388.300,8.100,7549.170 --look-at 4389.040,8.090,7548.500 --fov 30 --hide-hud
