@@ -53,7 +53,7 @@
 |---|---|---|
 | 마두 312 | [사진](https://commons.wikimedia.org/wiki/File:20210721_%EB%A7%88%EB%91%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 크림색 타일 위쪽의 주황 띠 |
 | 백석 313 | [사진](https://commons.wikimedia.org/wiki/File:%EB%B0%B1%EC%84%9D%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) | 아래는 하늘색, 위는 회백색 타일 |
-| 화정 315 | [사진](https://commons.wikimedia.org/wiki/File:20210807_%ED%99%94%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 벽돌색 아치 테두리와 주황 띠 |
+| 화정 315 | [사진](https://commons.wikimedia.org/wiki/File:20210807_%ED%99%94%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 아래는 살구색 타일, 그 위에 회색 화강석 턱. 턱에서 솟는 화강석 테 아치 안도 살구색이다. 천장 밑에 주황 띠와 가는 초록 줄. 아치의 폭과 간격은 추정 |
 | 무악재 325 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-325-Muakjae-station-sign-20191022-142336.jpg) | 흰 타일 사이의 가는 연두색 줄 네 개 |
 | 경복궁 327 | [사진](https://commons.wikimedia.org/wiki/File:%EA%B2%BD%EB%B3%B5%EA%B6%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) | 회색 석재 큰 판 |
 | 약수 333 | [사진](https://commons.wikimedia.org/wiki/File:Yaksu-S3-Y.JPG) | 세로로 긴 살구색 타일 |
