@@ -8,7 +8,7 @@
 //! - bare: 레일 밑에 노반이 없다
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
-use super::{land, lines, Runs, FILES};
+use super::{land, Runs, FILES};
 use seoul_port::course::Course;
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{mat, Mat, Surfaces};
@@ -420,24 +420,53 @@ impl<'a> Ride<'a> {
     }
 }
 
-// 광명셔틀은 선로 지도에서, 9호선은 급행 대피선과 스크린도어가 있는 노선에서 고른 것이다.
-#[test]
-fn nothing_stands_in_the_way_of_a_train_and_its_rails_go_on() {
+/// 비어 있어야 통과하는 계통. 선로를 한 지도로 옮긴 계통은 여기에 더한다.
+/// 나머지는 재어 적기만 한다.
+const HELD: &[&str] = &["K1G", "K9", "Kk"];
+
+/// 두 방향의 선로와 역을 끝까지 잰다.
+fn measure(key: &str) {
     let mut failed = vec![];
-    for key in lines(&["K1G", "K9", "Kk"]) {
-        for dir in [1., -1.] {
-            let (c, _) = land(&key, dir);
-            let mut ride = Ride::new(&c);
-            ride.track();
-            ride.stations();
-            println!("{key} {dir} {:.2?}", ride.out);
-            ride.runs.print(&key, &c, SLAB);
-            if ride.out != Found::default() {
-                failed.push(format!("{key} {dir}"));
-            }
+    for dir in [1., -1.] {
+        let (c, _) = land(key, dir);
+        let mut ride = Ride::new(&c);
+        ride.track();
+        ride.stations();
+        println!("{key} {dir} {:.2?}", ride.out);
+        ride.runs.list(key, &c, SLAB);
+        if ride.out != Found::default() {
+            failed.push(format!("{key} {dir}: {:.2?}", ride.out));
         }
     }
-    assert!(failed.is_empty(), "{failed:?}");
+    assert!(failed.is_empty() || !HELD.contains(&key), "{failed:#?}");
+}
+
+/// 계통마다 시험 하나. `clearance::line::Kc`처럼 골라서 돌린다.
+macro_rules! each_line {
+    ($($key:ident)*) => {
+        #[allow(non_snake_case)]
+        mod line {
+            $(#[test]
+            fn $key() {
+                super::measure(stringify!($key));
+            })*
+        }
+        const MEASURED: &[&str] = &[$(stringify!($key)),*];
+    };
+}
+each_line! {
+    Kc KcS KcN KcD K1 K1S K1D K1G K2 K2S K2D K3 K4 K5 K5M K6 K7 K8 K9 K9X
+    Ka Kb Kd Ke Kf KfG Kg Kh Ki Kj KjD Kk Kl Km Kn Ko KoS Kp
+}
+
+#[test]
+fn every_line_is_measured() {
+    let mut all: Vec<&str> = FILES.net.iter().map(|l| &*l.code).collect();
+    let mut measured = MEASURED.to_vec();
+    all.sort_unstable();
+    measured.sort_unstable();
+    assert_eq!(all, measured);
+    assert!(HELD.iter().all(|key| MEASURED.contains(key)));
 }
 
 // 일부러 넣은 상자를 직선과 가장 굽은 자리에서 잡는지 본다. 한 뼘 밖의 상자는 놓아둔다.

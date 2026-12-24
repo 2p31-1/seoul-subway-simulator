@@ -73,6 +73,9 @@ impl Runs {
         if std::env::var_os("RUNS").is_none() {
             return;
         }
+        self.list(key, c, step);
+    }
+    fn list(&self, key: &str, c: &Course, step: f64) {
         for r in &self.0 {
             let st = c.before(r.from);
             println!(
