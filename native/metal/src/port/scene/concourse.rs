@@ -598,6 +598,8 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
     }
     paints
 });
+/// Open joints of columns clad in large panels.
+const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014, 0x77787a), (2.21, 0.014, 0x77787a)];
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
 fn paint(route: &str, id: &str) -> Option<Paints> {
     let line = route.get(..2).unwrap_or(route);
@@ -623,6 +625,20 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shades.wall = Some(0xa3bdab);
                 paint.shades.post = Some(0xa8643f);
                 paint.shades.crown = Some(0xcfcabd);
+            }
+            // Gwanghwamun: white panels with three open joints. 27884, 30064.
+            ("K5", "533") => {
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = PANEL_JOINTS;
+            }
+            // Gangdong: grey granite under beige boards, columns as on the
+            // platform, no dark bands. 29412, 29413.
+            ("K5", "548") => {
+                paint.pattern = Pattern::Plain;
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = PANEL_JOINTS;
+                paint.shades.floor = Some(0xa39d95);
+                paint.shades.ceiling = Some(0xd6bd9f);
             }
             _ => {}
         }

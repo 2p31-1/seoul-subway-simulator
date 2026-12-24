@@ -1031,6 +1031,9 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K5", "P555")).or_default().crossed = true;
         forms.entry(("K5", "544")).or_default().duct = true;
         forms.entry(("K5", "528")).or_default().bright = Some(1.9);
+        // Lit beige boards between the lamps of Gangdong (#4202, #7963, #18781).
+        let gangdong = forms.entry(("K5", "548")).or_default();
+        (gangdong.panel, gangdong.bright) = (Some(0xd8c2a8), Some(1.5));
     }
     forms
 });
