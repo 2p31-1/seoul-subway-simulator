@@ -15,6 +15,7 @@ pub mod platform;
 pub(crate) mod platform_sites;
 pub mod street;
 pub(crate) mod street_sites;
+pub mod trees_kr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lod {

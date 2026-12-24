@@ -276,6 +276,7 @@ pub fn load_seoul_trees(kit: &Surfaces) {
         Material { map: Some(Arc::new(texture)), vertex_colors: true, alpha_test: 0.31, roughness: 1., ..Material::standard() };
     kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
+    super::avenue_trees::load(kit);
 }
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];

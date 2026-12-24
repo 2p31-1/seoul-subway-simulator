@@ -5,6 +5,7 @@
 //! new leaves in April (#24476, #643), full green in July (#19574, #36500),
 //! the first colours in late October (#28355) and bare trees again on
 //! 6 December (#689). The days between are estimates.
+use super::avenue_trees::{LEAVES, NEEDLES, WOOD};
 use super::seoul_facades::FOLIAGE;
 use crate::js;
 use crate::material::{Mat, Param, Surfaces};
@@ -25,7 +26,7 @@ pub fn season((month, day): (u32, u32)) -> Season {
 
 /// Give the leaves and the ground the season where they have another.
 pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
-    for key in skins.chain([FOLIAGE]) {
+    for key in skins.chain([FOLIAGE, LEAVES, NEEDLES]) {
         if !kit.has(key) {
             continue;
         }
@@ -34,6 +35,16 @@ pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
         // Plain stand-ins have no leaves to change.
         if old.program.is_some() && !old.params.iter().any(|p| p.0 == "season" && p.1 == want) {
             kit.edit(key, false, |m| m.set_param("season", want));
+        }
+    }
+    // The settings hide all plants together. Fallen leaves are not drawn, so
+    // that they cast no shadow either.
+    if kit.has(FOLIAGE) {
+        let shown = kit.material(FOLIAGE).visible;
+        for (key, want) in [(LEAVES, shown && now[1] < 1.), (NEEDLES, shown), (WOOD, shown)] {
+            if kit.has(key) && kit.material(key).visible != want {
+                kit.edit(key, false, |m| m.visible = want);
+            }
         }
     }
 }

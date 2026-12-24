@@ -87,7 +87,11 @@ pub fn source(name: &str, source: Source) -> Source {
             let text = swap(&text, "smoothstep(.04,.38,abs(vTie.x)+", "smoothstep(.04,.38,abs(abs(vTie.x)-vTieSpread)+");
             Source { vertex: format!("varying float vTieSpread;\n{vertex}").into(), fragment: format!("varying float vTieSpread;\n{text}").into(), ..source }
         }
-        "seoul-canopy" => Source { fragment: super::season::canopy(&source.fragment).into(), ..source },
+        "seoul-canopy" => Source {
+            vertex: super::season::canopy_vertex(&source.vertex).into(),
+            fragment: super::season::canopy(&source.fragment).into(),
+            ..source
+        },
         "seoul-terrain" => Source { fragment: super::season::ground(&ground(&source.fragment)).into(), ..source },
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
@@ -323,6 +327,11 @@ mod tests {
             };
             let source = super::super::program::COVER.patch(&patched("MeshStandardMaterial", name).unwrap(), 0.5);
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
+            if name == "seoul-canopy" {
+                // 그림판이 아닌 입체 가로수.
+                let solid = Params { maps: vec![], alpha_test: false, ..p };
+                translate(&solid, name, &source).unwrap_or_else(|e| panic!("solid {name}: {e}"));
+            }
         }
     }
 }

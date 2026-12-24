@@ -28,7 +28,8 @@ pub fn ground(text: &str) -> String {
 /// 나무 한 그루의 색에서 붉은빛보다 푸른빛이 세면 늘푸른나무다(`street_trees.rs`, `pine.rs`).
 pub fn canopy(text: &str) -> String {
     // 잎 진 가지에는 눈이 조금만 앉는다. 카드를 통째로 덮으면 회색 잎으로 보인다.
-    let text = format!("#define SEOUL_GROUND_WEATHER\nfloat groundDust=0.;float snowRetention=1.;\nuniform vec4 season;\n{text}");
+    let text = format!("#define SEOUL_GROUND_WEATHER\nfloat groundDust=0.;float snowRetention=1.;\nuniform vec4 season;\nvarying vec3 vLeafSpot;\n{text}");
+    let text = swap(&text, "void main() {", &format!("{CROWN}void main() {{"));
     swap(
         &text,
         "#include <color_fragment>",
@@ -59,6 +60,41 @@ pub fn canopy(text: &str) -> String {
     diffuseColor.a*=mix(1.,open,season.y*falls);
     snowRetention=1.-.78*season.y*falls;
   }
+  #elif defined( USE_COLOR )
+  float ever=smoothstep(.86,.90,vColor.b/max(vColor.r,.0001));
+  float falls=1.-ever;
+  vec3 leafAt=vLeafSpot/.085;
+  vec3 leafStep=fwidth(leafAt);
+  float fine=1.-smoothstep(.35,1.2,max(leafStep.x,max(leafStep.y,leafStep.z)));
+  float speck=leafSpeck(floor(leafAt));
+  float rim=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
+  if(leafSpeck(floor(leafAt)+17.)<fine*(.05+.8*rim*rim)) discard;
+  if(leafSpeck(floor(vLeafSpot/.24)+31.)<season.y*falls) discard;
+  vec3 now=diffuseColor.rgb*mix(1.,.62+.76*speck,fine);
+  float light=dot(now,vec3(.30,.59,.11));
+  vec3 turned=light*mix(vec3(1.95,1.25,.30),vec3(2.15,.82,.38),smoothstep(.13,.24,vColor.b/max(vColor.g,.0001)));
+  now=mix(now,turned,season.z*falls);
+  now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
+  diffuseColor.rgb=now;
+  #endif",
+    )
+}
+
+/// 그림 없는 입체 가로수(`avenue_trees.rs`). 매끈한 잎 덩어리의 가장자리를 잎 크기로 뜯고 얼룩을 준다.
+const CROWN: &str = "#if defined( USE_COLOR ) && !defined( USE_MAP )
+float leafSpeck(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,39.425)))*43758.5453);}
+#endif
+";
+
+pub fn canopy_vertex(text: &str) -> String {
+    let text = swap(text, "void main() {", "varying vec3 vLeafSpot;\nvoid main() {");
+    swap(
+        &text,
+        "#include <begin_vertex>",
+        "#include <begin_vertex>
+  vLeafSpot=position;
+  #ifdef USE_INSTANCING
+  vLeafSpot=mat3(instanceMatrix)*position;
   #endif",
     )
 }
