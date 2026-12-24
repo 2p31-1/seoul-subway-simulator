@@ -346,8 +346,10 @@ pub fn turn_exits(map: &Course, c: &Course, st: &Platform, list: &[PlatformExit]
     set_platform_exits(c, st, list.iter().map(own).collect());
 }
 /// `boxes` are the boxes of the station batch, in the order of the calls.
-/// `far` is the face on the other side where the train stops instead.
-pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>) -> Vec<PlatformExit> {
+/// `far` is the face on the other side where the train stops instead. A flight
+/// that is `divided` by a rail down the middle is walked on the half next to the
+/// train.
+pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>, divided: bool) -> Vec<PlatformExit> {
     let f = c.line.train.floor - 0.026;
     let side = st.side;
     let mut routes: Vec<PlatformExit> = vec![];
@@ -504,5 +506,11 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
     let road = if far.is_some() { gap * c.layout_sign(st.d) } else { 0. };
     let nearest = js::min_of(routes.iter().map(|r| js::abs(r.x - road)));
     routes.retain(|r| js::abs(r.x - road) < nearest + 2.6);
+    for r in routes.iter_mut().filter(|r| divided && r.steps > 0.) {
+        r.width /= 2.;
+        let aside = js::sign(r.x - road) * r.width / 2.;
+        r.x -= aside;
+        r.end_x -= aside;
+    }
     routes
 }
