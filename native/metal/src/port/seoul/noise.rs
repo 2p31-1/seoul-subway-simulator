@@ -282,6 +282,10 @@ fn build() -> Vec<(&'static str, Section)> {
         ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
         // The same with a coil of razor wire along the top.
         ("wireCoil", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
+        // Both sides of Surisan. Heights are read against the eye of someone on the platform.
+        ("paleBoard", section(&[(0.35, 0x9b958b, Slab), (2.65, 0xe2dcd3, Flat)], 0x9a958d, 2., 0., 0.28)),
+        ("greyFold", section(&[(2.75, 0x9b9b9d, Vertical)], 0x86878a, 2., 0., 0.28)),
+        ("greyStrip", section(&[(2., 0xb4b1ae, Vertical), (2.7, 0xb9c6ba, Glass), (4.2, 0xb4b1ae, Vertical)], 0x8d8e90, 2., 0., 0.28)),
         // Between Sangnoksu and Banwol: a thin green net between pale posts on the
         // viaduct, and a stained wall on one side in front of the tunnel.
         ("greenNet", section(&[(0.3, 0x98958c, Slab), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),

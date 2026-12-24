@@ -4,13 +4,92 @@ use super::hanyang_yard::{hanyang_outer, hanyang_side, hanyang_yard};
 use super::open_station::Apron;
 use super::rail_ground::{rail_bank, rail_foot};
 use super::stations::line_sheds::latticed;
+use super::stations::station_yard::exit_board;
 use crate::course::Platform;
-use crate::js;
+use crate::geom::Vector3;
+use crate::js::{self, PI};
 use crate::material::Mat;
 
 // Hanyang Univ. at Ansan. OSM 504324535 (brick hall), 842930002
 // (platform link), 498614226 (plaza stairs) and 700446438 (road crossing).
 // Heights, stairs and cladding are estimated from exterior photographs.
+/// Depth of the house over the foot of the stairs.
+const HOUSE: f64 = 6.;
+/// Height of the eaves of the house at Hanyang University at Ansan.
+const HOUSE_EAVES: f64 = 5.2;
+/// Exit 2 (46475). Granite pillars with dark feet carry an arched roof with a glazed
+/// gable over the foot of the stairs. `u` runs along the front to the left of someone
+/// who walks in, `v` inwards from the middle. Sizes are read from the people in the picture.
+fn house(b: &Batch, w: f64, l: f64, point: &dyn Fn(f64, f64, f64) -> Vector3, block: &dyn Fn(Mat, f64, f64, f64, f64, f64, f64, u32)) {
+    const PANEL: u32 = 0xcfcdc8;
+    const TRIM: u32 = 0xb9bab7;
+    let (front, back) = (-l / 2., l / 2.);
+    let half = w / 2. + 0.55;
+    let eaves = HOUSE_EAVES;
+    // Pillar left of the middle, as seen from the street.
+    let inner = [(half - 0.4, 0.8), (0.75, 0.9), (0.4 - half, 0.8)];
+    for (u, w) in inner {
+        block(Mat::GRANITE, u, 0.9, front + 0.4, w + 0.03, 1.8, 0.83, 0x77706c);
+        block(Mat::GRANITE, u, (1.8 + eaves) / 2., front + 0.4, w, eaves - 1.8, 0.8, PANEL);
+        for h in [2.9, 4.] {
+            block(Mat::RUBBER, u, h, front - 0.002, w, 0.02, 0.01, 0x8b8a86);
+        }
+    }
+    for (u0, u1) in [(half - 0.8, 1.2), (0.3, 0.8 - half)] {
+        // Louvres over each opening.
+        let (u, w) = ((u0 + u1) / 2., js::abs(u0 - u1));
+        block(Mat::BASE, u, eaves - 0.45, front + 0.5, w, 0.9, 0.1, 0x6f7471);
+        for i in js::range(0., 7.) {
+            block(Mat::STEEL, u, eaves - 0.84 + i * 0.13, front + 0.42, w, 0.05, 0.09, 0xaeb2b0);
+        }
+        block(Mat::LAMP, u, eaves - 1., (front + back) / 2. + 0.4, 0.12, 0.05, l * 0.6, 0xf3f4e6);
+    }
+    // Side walls: granite below, framed glass above.
+    for k in [-1., 1.] {
+        let u = k * (half - 0.08);
+        block(Mat::GRANITE, u, 0.55, 0., 0.16, 1.1, l, 0x8b8681);
+        let n = 5.;
+        let bay = (l - 0.8) / n;
+        for i in js::range(0., n) {
+            let v = front + 0.8 + (i + 0.5) * bay;
+            block(Mat::GLASS, u, (1.1 + eaves) / 2., v, 0.04, eaves - 1.1, bay, 0x7fa3a0);
+            block(Mat::STEEL, u, (1.1 + eaves) / 2., v + bay / 2., 0.1, eaves - 1.1, 0.08, 0x9aa09f);
+        }
+        for h in [1.1, 3.1] {
+            block(Mat::STEEL, u, h, 0.4, 0.1, 0.08, l - 0.8, 0x9aa09f);
+        }
+        block(Mat::PAINT, k * half, eaves + 0.15, 0., 0.5, 0.3, l + 0.7, PANEL);
+    }
+    block(Mat::PAINT, 0., eaves + 0.15, front, half * 2. + 0.5, 0.3, 0.5, PANEL);
+    // The gable is a flat arc. A pale rim frames the green panes.
+    let (n, rise) = (12., 1.75);
+    let reach = half + 0.25;
+    let radius = (reach * reach + rise * rise) / (2. * rise);
+    let arc = |i: f64, v: f64, r: f64| {
+        let u = -reach + i / n * reach * 2.;
+        let h = js::sqrt(js::max(0., radius * radius - u * u)) - (radius - rise);
+        point(u * r, eaves + 0.3 + h * r, v)
+    };
+    for i in js::range(0., n) {
+        let (v0, v1) = (front - 0.3, back + 0.3);
+        b.quad(Mat::PAINT, arc(i, v0, 1.), arc(i, v1, 1.), arc(i + 1., v1, 1.), arc(i + 1., v0, 1.), 0xa7adab, 1.);
+        b.quad(Mat::PAINT, arc(i + 1., v0, 0.95), arc(i + 1., v1, 0.95), arc(i, v1, 0.95), arc(i, v0, 0.95), PANEL, 1.);
+        for v in [v0, v1] {
+            // Both windings, since the ends are seen from inside as well.
+            for turn in [false, true] {
+                let [p, q] = if turn { [i + 1., i] } else { [i, i + 1.] };
+                b.quad(Mat::PAINT, arc(p, v, 1.), arc(q, v, 1.), arc(q, v, 0.86), arc(p, v, 0.86), TRIM, 1.);
+                let foot = |i: f64| point((-reach + i / n * reach * 2.) * 0.86, eaves + 0.3, v);
+                b.quad(Mat::GLASS, arc(p, v, 0.86), arc(q, v, 0.86), foot(q), foot(p), 0x3f7f7c, 1.);
+            }
+        }
+    }
+    for k in js::range_to(-3., 3.) {
+        let i = n / 2. + k * 1.6;
+        let u = (-reach + i / n * reach * 2.) * 0.86;
+        b.rod(Mat::STEEL, point(u, eaves + 0.3, front - 0.33), arc(i, front - 0.33, 0.86), 0.05, 0xc9cccb, 0.);
+    }
+}
 pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, aprons: &[Apron]) {
     let c = &*b.course;
     let dir = c.dir;
@@ -141,13 +220,17 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
     let length = js::hypot(&[rise, run]);
     let stair = x((west + plaza) / 2.);
     let y = (7.62 + base) / 2.;
+    // The vault starts behind the house at the foot.
+    let from = HOUSE - 0.4;
+    let (above, covered) = (x((west + plaza + from) / 2.), length * (run - from) / run);
+    let over = y + rise * from / run / 2.;
     for k in [-1., 1.] {
         b.box_r(Mat::BASE, at(6.1 + k * 3.15), stair, y + 0.2, length, 0.93, 0.21, cream, 0., 0., slope);
-        b.box_r(Mat::STEEL, at(6.1 + k * 3.15), stair, y + 1.53, length, 1.76, 0.16, 0x417b81, 0., 0., slope);
+        b.box_r(Mat::STEEL, at(6.1 + k * 3.15), above, over + 1.53, covered, 1.76, 0.16, 0x417b81, 0., 0., slope);
     }
     for j in js::range_to(-6., 6.) {
         let h = 3.78 - 1.31 * js::pow(j / 6., 2.);
-        b.box_r(Mat::PAINT, at(6.1 + j * 0.5), stair, y + h, length, 0.45, 0.54, 0x487b97, 0., 0., slope);
+        b.box_r(Mat::PAINT, at(6.1 + j * 0.5), above, over + h, covered, 0.45, 0.54, 0x487b97, 0., 0., slope);
     }
     for i in js::range_to(1., 5.) {
         let u = plaza + i * run / 5.;
@@ -174,10 +257,18 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
         2.,
         Sweep { height: Some(&tile), ..Default::default() },
     );
-    for k in [-1., 1.] {
-        b.box_(Mat::BASE, at(6.1 + k * 3.28), x(plaza), base + 1.52, 0.5, 3.05, 0.41, cream);
-    }
-    b.box_(Mat::BASE, at(6.1), x(plaza), base + 2.99, 0.54, 0.43, 7., cream);
+    let middle = plaza + HOUSE / 2.;
+    house(
+        b,
+        6.,
+        HOUSE,
+        &|u, h, v| b.coord(at(6.1 + u), x(middle + v), base + h),
+        &|key, u, h, v, along, tall, deep, color| b.box_(key, at(6.1 + u), x(middle + v), base + h, deep, tall, along, color),
+    );
+    let out = js::sign(x(plaza - 1.) - x(plaza));
+    let plate = exit_board(b, &c.line.code, &st.stop, "2");
+    b.box_(Mat::PAINT, at(6.4), x(plaza - 0.1), base + HOUSE_EAVES - 1.15, 0.12, 0.62, 4.6, 0x1f4fa8);
+    b.face(plate, at(6.4), x(plaza - 0.17), base + HOUSE_EAVES - 1.15, 4.5, 4.5 / 8., out * PI / 2., WHITE, 0.);
     let lift = west - 1.95;
     let foot = grade(1., lift);
     post(1., lift, 11.11, 4., 3.62, 0x446469);

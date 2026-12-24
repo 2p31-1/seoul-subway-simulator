@@ -313,6 +313,11 @@ fn second_name(code: &str) -> Option<&'static str> {
         "P140" => "(한림대)",
         "K333" => "(서영대학교)",
         "K334" => "(두원대학)",
+        // Line 4 as photographed (#3891, #24627, #3553, #548).
+        "448" => "(안산대학교)",
+        "450" => "(서울예술대학교)",
+        "451" => "(고대안산병원)",
+        "455" => "(한국산업기술대)",
         _ => return None,
     })
 }
@@ -327,7 +332,7 @@ fn hung(line: &Line, stop: &Stop) -> Option<Panel> {
     }
     // The older boards leave the station number as an open ring.
     let open = if north { !green_disc(&line.code, &stop.code) } else { matches!(number, 443 | 453) };
-    let second = second_name(&stop.code).filter(|_| north);
+    let second = second_name(&stop.code);
     let green = hex(0x1f9c86);
     let stop = stop.clone();
     let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {

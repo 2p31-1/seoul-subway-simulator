@@ -430,6 +430,18 @@ impl Batch {
             g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
         });
     }
+    /// `quad` with its own place on the picture for every corner, so that a
+    /// pattern runs on across neighbouring quads.
+    pub fn quad_uv<'a>(&self, key: Mat, corners: [(Vector3, [f64; 2]); 4], color: impl Into<Shade<'a>>) {
+        let rgb = Color::of(color);
+        self.mesh(key, |g| {
+            let i = g.vertices.len() as u32;
+            for (p, uv) in corners {
+                g.vertices.push(Vertex::at([p.x, p.y, p.z], uv).with_color(rgb.to_array()));
+            }
+            g.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+        });
+    }
     /// The mesh of a material, in the order of the first use.
     fn mesh(&self, key: Mat, change: impl FnOnce(&mut Geometry)) {
         let mut meshes = self.meshes.borrow_mut();

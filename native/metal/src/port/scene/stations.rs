@@ -169,6 +169,7 @@ pub mod wall_patterns;
 pub mod wonjong;
 pub mod fit_out;
 pub mod forecourt;
+pub mod station_yard;
 pub mod gwanggyo;
 pub mod incheon1_underground;
 pub mod incheon2_underground;

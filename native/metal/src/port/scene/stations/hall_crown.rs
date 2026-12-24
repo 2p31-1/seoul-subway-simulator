@@ -21,6 +21,10 @@ pub enum Crown {
     Drop,
     /// Amsa History Park, hoops of light under an open black ceiling.
     Rings,
+    /// Onam, a deep cream drum of downlights that hangs free. Its ribs are drawn
+    /// with the hall in line34_halls. Not in the data of the web.
+    #[serde(skip)]
+    Bloom,
     /// Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights.
     Well,
 }
@@ -151,6 +155,18 @@ pub fn hall_crown(b: &Batch, kind: Crown, o: &Oval, h: f64, color: u32, panel: u
             // Stepped head of the column.
             for [r, s] in [[0.72, -0.62], [0.84, -0.52], [0.96, -0.42], [1.1, -0.32]] {
                 b.pole(Mat::PAINT, o.d, o.x, h + s, r, 0.07, 0xe6e6e4);
+            }
+        }
+        Crown::Bloom => {
+            let low = -0.72;
+            ring(Mat::PAINT, [1., low], [1., 0.], 0xe9e4cf, false);
+            ring(Mat::PAINT, [1., low], [0.95, low], 0xf1eee0, true);
+            ring(Mat::PAINT, [0.95, low], [0.95, -0.4], 0xe9e4cf, true);
+            disc(Mat::BASE, 0.95, -0.4, 0x6f6a35, 1.);
+            disc(Mat::PAINT, 0.76, -0.46, 0xdfded6, 1.);
+            for i in js::range(0., 12.) {
+                let t = PI * 2. * (i + 0.5) / 12.;
+                b.pole(Mat::LAMP, o.d + js::cos(t) * o.rd * 0.86, o.x + js::sin(t) * o.rx * 0.86, h - 0.415, 0.09, 0.02, GLOW);
             }
         }
         Crown::Rings => {

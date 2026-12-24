@@ -19,6 +19,12 @@ pub static ROWS: &[NoiseRow] = &[
     ("K3", "삼송", "지축", 0.5, 0.727, 0., "lowPale"),
     // -9OR7YaHIpM 81–93 s
     ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowPale"),
+    // Surisan, from the ends of the platforms (42336, 44218). The first picture looks
+    // south along the straight. The second is taken to look north. Lengths are estimates.
+    ("K4", "산본", "수리산", 0.72, 0.9, -1., "greyStrip"),
+    ("K4", "산본", "수리산", 0.72, 0.9, 1., "greyFold"),
+    ("K4", "수리산", "대야미", 0.043, 0.15, -1., "paleBoard"),
+    ("K4", "수리산", "대야미", 0.043, 0.15, 1., "greyFold"),
     // w82nya1_t0c 120–135 s, seen from Sangnoksu
     ("K4", "반월", "상록수", 0.195, 0.33, -1., "greenNet"),
     // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map

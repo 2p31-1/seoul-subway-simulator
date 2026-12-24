@@ -790,8 +790,10 @@ pub fn station_doors(
                 }
             }
             b.box_(Mat::BASE, d + o * (width * 0.5 + 0.023), x, f + 1.137, 0.235, 2.274, 0.111, jamb);
-            // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
-            let plain = bundang || orange_pads(&c.line.code, id) || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
+            // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines,
+            // nor on the Ansan Line from Sanbon to Oido (#6583, #24865, #18773, #295, #18774).
+            let ansan = station_key(&c.line.code, id).0 == "K4" && ("444"..="456").contains(&station_key(&c.line.code, id).1);
+            let plain = bundang || ansan || orange_pads(&c.line.code, id) || ["Kc", "Kf", "Kl"].iter().any(|line| c.line.code.starts_with(line));
             if panes.is_none() && !shin && !gtx && !gold && !nine && !airport && !line1 && !plain {
                 b.box_(Mat::PAINT, d + o * (width * 0.5 + 0.19), edge + s * 1.28, f + 0.017, 0.61, 0.01, 0.066, trim);
             }
@@ -2150,7 +2152,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         let wide = if own.as_ref().is_some_and(|own| own.cladding) { 0.37 } else { r };
                         let bent = round && wide < 0.24;
                         let reach = if bent || !round { wide } else { wide - 0.018 };
-                        name_strip(b, name, d, x, f + (if survey.band.is_some() { 2.45 } else { 2.2 }), reach, o, along, bent);
+                        // At Singil Oncheon it ends right above the stripes of the post (#6692).
+                        let y = if key == ("K4", "454") { 1.72 } else if survey.band.is_some() { 2.45 } else { 2.2 };
+                        name_strip(b, name, d, x, f + y, reach, o, along, bent);
                         if o > 0. && c.line.code.starts_with("Kc") && st.stop.code == "K126" {
                             // Orange tape between white edges, just below the strips of
                             // Deokso (33363, 24723).

@@ -14,7 +14,7 @@ use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
-use super::stations::line34_halls::line_hall;
+use super::stations::line34_halls::{jinjeop, line_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::rail_halls::{self, Ends, rail_hall};
@@ -727,7 +727,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
     // The Sillim line (45319, 45353, 45247) and GTX-A (6291, 43332, 20219) have
     // the same dark boards.
     let dark = matches!(route.as_bytes(), [b'K', b'7' | b'8' | b'n' | b'o', ..]);
-    let late = !old && dark || charcoal_boards(route, code);
+    let late = !old && dark || charcoal_boards(route, code) || jinjeop(route, code);
     let shade = if seven {
         "#647a3c"
     } else if old {
@@ -1921,7 +1921,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let (deck, pitch) = if rail.is_some_and(|r| r.boss) { (CEILING_BOSS, BOSS_PITCH) } else { (CEILING, CEILING_PITCH) };
         b.sweep_with(deck, u, v, &[P(l, h), P(r, h)], lid, pitch, 1.5, glow);
     };
-    let crown = paint.crown.map(|kind| (kind, crown_oval(kind, if tall > 0. { loft } else { gate }, z, left, right)));
+    // The disc of Onam has no column under it (#23530).
+    let onam = matches!((code, id), ("K4", "406"));
+    let crown = paint.crown.map(|kind| if onam { Crown::Bloom } else { kind }).map(|kind| (kind, crown_oval(kind, if tall > 0. { loft } else { gate }, z, left, right)));
     let flush = (code.starts_with("Kj") && hall.under).then(|| u_line_oval(hall));
     if let Some(flush) = &flush {
         u_line_ring(b, flush, top);

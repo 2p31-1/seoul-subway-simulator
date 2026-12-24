@@ -15,6 +15,8 @@ const GAP: f64 = 4.2;
 const RISE: f64 = 2.2;
 /// Half the length of the building and its forecourt, and its side towards Oido.
 const BUILDING: f64 = 27.;
+/// The building itself and the stairs beside it, from the station towards Oido.
+const FRONT: [f64; 2] = [-49., -1.];
 
 /// `lo` and `hi` are the outer edges of the platforms, `f` is their floor.
 pub fn platform_hedge(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
@@ -31,7 +33,7 @@ pub fn platform_hedge(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         for i in js::range_to(-n, n) {
             let at = i * PITCH;
             let (sway, tall, girth) = (rng.next(), rng.next(), rng.next());
-            if side > 0. && js::abs(at) < BUILDING {
+            if side > 0. && js::abs(at) < BUILDING || at > FRONT[0] && at < FRONT[1] {
                 continue;
             }
             let d = st.d + at * sense;

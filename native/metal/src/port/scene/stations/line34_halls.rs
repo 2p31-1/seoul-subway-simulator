@@ -531,19 +531,33 @@ fn balustrade(b: &Batch, &Room { left, right, gate, z, y, top, .. }: &Room) {
         b.pole(Mat::STEEL, o.d + js::cos(t) * r, o.x + js::sin(t) * r, y + 0.62, 0.022, 0.94, 0xb4b8b9);
     }
 }
-/// Onam: yellow blades spread from the head of the column to the rim of the
-/// disc, and white ribs cross the ceiling round it (#23530).
-fn blossom(b: &Batch, &Room { left, right, gate, z, top, .. }: &Room) {
-    const N: f64 = 40.;
-    let o = crown_oval(Crown::Drop, gate, z, left, right);
-    let low = top - 0.3;
+/// The Jinjeop extension hangs charcoal boards with a yellow field for the way
+/// out, unlike the rest of the line (#23530, #23534, #18881).
+pub fn jinjeop(line: &str, id: &str) -> bool {
+    line == "K4" && matches!(id, "405" | "406" | "408")
+}
+/// Onam: yellow ribs under the hanging disc run together and bend down into a
+/// ring, and white ribs cross the ceiling round it (#23530).
+fn blossom(b: &Batch, room: &Room) {
+    let &Room { left, right, gate, z, y, top, .. } = room;
+    // Upright lines of pale blue light between the wall panels (#23530, #32447).
+    for (x, s) in walls(room) {
+        for d in js::upto(gate + 2.4, z - 0.8, 3.6) {
+            b.box_(Mat::LAMP, d, x + s * 0.012, (y + top) / 2. - 0.05, 0.02, top - y - 0.5, 0.05, 0xa9e6f2);
+        }
+    }
+    const N: f64 = 32.;
+    const FOOT: f64 = 1.12;
+    let o = crown_oval(Crown::Bloom, gate, z, left, right);
+    let at = |t: f64, r: f64, h: f64| b.coord(o.d + js::cos(t) * r * o.rd, o.x + js::sin(t) * r * o.rx, top - h);
+    let run = [(0.94, 0.6), (0.5, 0.66), (0.3, 0.7), (0.21, 0.78), (0.175, 0.92), (0.17, FOOT)];
     for i in js::range(0., N) {
         let t = PI * 2. * i / N;
-        let at = |r: f64, h: f64| b.coord(o.d + js::cos(t) * r * o.rd, o.x + js::sin(t) * r * o.rx, h);
-        let foot = [[0.12, low - 0.95], [0.17, low - 0.6], [0.32, low - 0.36], [0.62, low - 0.2], [0.98, low - 0.08]];
-        for pair in foot.windows(2) {
-            let [[u, h], [v, k]] = [pair[0], pair[1]];
-            b.quad(Mat::PAINT, at(u, h), at(v, k), at(v, low), at(u, low), 0xd2c33f, 1.);
+        for pair in run.windows(2) {
+            b.rod(Mat::PAINT, at(t, pair[0].0, pair[0].1), at(t, pair[1].0, pair[1].1), 0.034, 0xd6c83c, 0.);
+        }
+        for h in [FOOT, FOOT - 0.05] {
+            b.rod(Mat::PAINT, at(t, 0.17, h), at(t + PI * 2. / N, 0.17, h), 0.03, 0xd6c83c, 0.);
         }
     }
     let h = top - 0.03;

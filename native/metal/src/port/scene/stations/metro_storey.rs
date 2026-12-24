@@ -8,9 +8,11 @@
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::geometry::{Batch, P};
+use crate::scene::geometry::{Batch, P, PI};
 use crate::scene::platform_finish::Wall;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
+use super::forecourt::{SLAB, pave, street};
+use super::station_yard::{Paving, Yard, exit_strip};
 use crate::scene::verge::verge_land;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -29,6 +31,10 @@ struct Street {
     back: f64,
     wall: u32,
     door: Door,
+    paving: Paving,
+    /// Doors by the exits on the map: side of the cross-section and place along the
+    /// track for rising station codes, number.
+    ways: &'static [(f64, f64, &'static str)],
 }
 pub struct Storey {
     /// Ends of the closed storey from the middle of the platforms. The hall lies
@@ -63,7 +69,7 @@ static BURAMSAN: Storey = Storey {
     post: 0xc9c3b4,
     pitch: 12.,
     hazard: false,
-    street: Some(Street { back: 3.2, wall: 0xd9d8d2, door: Door::Glass }),
+    street: Some(Street { back: 3.2, wall: 0xd9d8d2, door: Door::Glass, paving: Paving::Slabs, ways: &[(1., -35., "1"), (1., 47., "2"), (-1., 50., "3"), (-1., -35., "4")] }),
 };
 /// Sanggye (#21393, #28448, #1384, #1431): white tiles down to the street,
 /// teal glazing and low arches. The outer bays stand on single piers.
@@ -79,7 +85,7 @@ static SANGGYE: Storey = Storey {
     post: 0xaaa79f,
     pitch: 18.,
     hazard: false,
-    street: Some(Street { back: 0., wall: 0xe0dfd9, door: Door::Arch }),
+    street: Some(Street { back: 0., wall: 0xe0dfd9, door: Door::Arch, paving: Paving::Blocks, ways: &[(1., 17.5, "1"), (-1., 15., "2"), (-1., -28., "3")] }),
 };
 /// Nowon (#1383, #24607): grey panels on pairs of square columns.
 static NOWON: Storey = Storey {
@@ -271,6 +277,11 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             b.box_(Mat::CEMENT, d, mid, under - 0.35, wide * 0.34, 0.7, 1.7, 0xa8a59c);
         }
     }
+    if metro_storey(&c.line.code, &st.stop.code).is_some_and(|own| std::ptr::eq(own, &CHANGDONG)) {
+        for (end, exit) in [(-1., "1"), (1., "2")] {
+            under_gate(b, st, mid, end * c.dir, exit);
+        }
+    }
     let Some(street) = &row.street else { return };
     let drop = st.platform_depth.unwrap_or(f64::NAN) - 0.8;
     // Cross walls close the street level at both ends.
@@ -294,6 +305,9 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
     let top = SOFFIT;
     let arch = street.door == Door::Arch;
     for s in [-1., 1.] {
+        if street.back > 0. {
+            overhang(b, row, street, s, if s < 0. { lo } else { hi }, [from, to], drop);
+        }
         for i in js::range(0., bays) {
             let d = from + (i + 0.5) * bay;
             let x = if s < 0. { lo + street.back } else { hi - street.back };
@@ -305,14 +319,18 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             if top - base < 2.6 {
                 continue;
             }
-            // Two doors on each side near the middle of the station.
-            let middle = js::floor(bays / 2.);
-            let door = i == middle - 3. || i == middle + 3.;
+            let way = street.ways.iter().find(|(side, at, _)| {
+                side * c.dir == s && js::abs(st.d + at * c.dir - d) <= bay / 2.
+            });
             let high = js::min(base + if arch { 2.75 } else { 3.3 }, top - 0.3);
             let solid = |u: f64, v: f64, p: f64, q: f64| {
                 b.box_(Mat::BASE, d + (u + v) / 2., x, (p + q) / 2., 0.24, q - p, v - u, street.wall);
+                if arch {
+                    // The tiles of the upper wall run down to the pavement.
+                    b.sweep(row.skin.material(), d + u, d + v, &[P(x + s * 0.125, p), P(x + s * 0.125, q)], street.wall, row.skin.pitch(), 3.2);
+                }
             };
-            if !door {
+            let Some(&(.., exit)) = way else {
                 if arch {
                     solid(-bay / 2., bay / 2., low, top);
                     continue;
@@ -325,11 +343,10 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
                     b.box_(Mat::PAINT, d + t * bay, x, (base + high) / 2., 0.12, high - base, 0.1, 0xb9b9b4);
                 }
                 continue;
-            }
-            let half = 2.35;
-            for t in [-1., 1.] {
-                b.box_(Mat::BASE, d + t * (half + bay / 2.) / 2., x, (low + high) / 2., 0.24, high - low, bay / 2. - half, street.wall);
-            }
+            };
+            let half = if arch { 2.8 } else { 2.35 };
+            solid(-bay / 2., -half, low, high);
+            solid(half, bay / 2., low, high);
             solid(-bay / 2., bay / 2., high, top);
             if arch {
                 for t in [-1., 1.] {
@@ -337,13 +354,99 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
                     b.box_(Mat::BASE, d + t * (half - 0.3), x, high - 0.13, 0.24, 0.26, 0.6, street.wall);
                     b.box_(Mat::BASE, d + t * (half - 0.85), x, high - 0.06, 0.24, 0.12, 0.5, street.wall);
                 }
-            } else {
-                for t in [-half, -0.8, 0.8, half] {
-                    b.box_(Mat::PAINT, d + t, x, (base + high) / 2., 0.1, high - base, 0.09, 0xb9b9b4);
-                }
             }
-            // Dark name band over the doors, without lettering.
-            b.box_(Mat::BASE, d, x + s * 0.16, high + 0.32, 0.1, 0.3, 5.2, 0x4a4543);
+            let yard = Yard { b, d, dir: 1., x, s };
+            let floor = base - 0.68;
+            yard.hall(0., half * 2., 0., floor, high - floor, 6.5, !arch);
+            yard.guide((0., 4.2), (0., 0.9));
+            // Dark name band over the doors and the yellow number above it.
+            exit_strip(b, &c.line.code, &st.stop, exit, d, x + s * 0.13, high + 0.2, s * PI / 2., 5.2);
+        }
+        let x = if s < 0. { lo + street.back } else { hi - street.back };
+        Yard { b, d: (from + to) / 2., dir: 1., x, s }.pave((from - to) / 2., (to - from) / 2., 0., street.back + 5., street.paving);
+    }
+}
+/// The white wall comes down over the pavement at the edge of the deck. A slatted
+/// ceiling with square lamps closes the space behind it (#28447, #28470).
+fn overhang(b: &Batch, row: &Storey, street: &Street, s: f64, edge: f64, [from, to]: [f64; 2], drop: f64) {
+    let c = &*b.course;
+    let bays = js::round((to - from) / 6.);
+    let grounds = js::range(0., bays).map(|i| rail_foot(c, from + (i + 0.5) * (to - from) / bays, edge, drop, 0.3, 0.3) + 0.8);
+    let h = js::max_of(grounds) + 4.3;
+    if h > SOFFIT - 0.8 {
+        return;
+    }
+    let (x, inner) = (edge + s * 0.045, edge - s * street.back);
+    b.sweep(row.skin.material(), from, to, &[P(x, h), P(x, SOFFIT)], row.color, row.skin.pitch(), 3.2);
+    if let Some(stripe) = row.stripe {
+        b.sweep(Mat::PAINT, from, to, &[P(x + s * 0.03, h + 0.06), P(x + s * 0.03, h + 0.5)], stripe, 1., 3.2);
+    }
+    b.sweep(Mat::BASE, from, to, &[P(x, h), P(inner, h)], 0xc9c5bc, 1., 3.2);
+    let slats = js::floor(street.back / 0.2);
+    for i in js::range(0., slats) {
+        let q = edge - s * (i + 0.5) * street.back / slats;
+        b.sweep(Mat::BASE, from, to, &[P(q - 0.012, h - 0.006), P(q + 0.012, h - 0.006)], 0x77736b, 1., 3.2);
+    }
+    for d in js::upto(from + 3., to, 6.) {
+        b.box_(Mat::LIGHT, d, (edge + inner) / 2., h - 0.03, 0.5, 0.05, 1.1, 0xf6f3e6);
+    }
+    for d in [from, to] {
+        b.box_(row.skin.material(), d, (edge + inner) / 2., (h + SOFFIT) / 2., street.back, SOFFIT - h, 0.16, row.color);
+    }
+}
+/// White portal under the end of the deck at Changdong, with two flights of stairs
+/// up to the hall behind it (#3716, #3728). `out` points away from the platforms.
+fn under_gate(b: &Batch, st: &Platform, mid: f64, out: f64, exit: &'static str) {
+    const WHITE_WALL: u32 = 0xe6e5e0;
+    let c = &*b.course;
+    let land = verge_land(c);
+    // Roads cross at the end of the platforms. The portal moves in until it is clear.
+    let place = |back: f64| st.d + out * (101. - back);
+    let free = |d: f64, x: f64| {
+        let p = b.coord(d, x, 0.);
+        land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|clear| clear(p.x, p.z, 0.3))
+    };
+    let open = |back: f64| [0., 4., 9., 13., 17.].iter().all(|&q| free(place(back) - out * q, mid - 5.2) && free(place(back) - out * q, mid + 5.2));
+    let Some(back) = js::range(0., 16.).map(|i| i * 2.).find(|&back| open(back)) else { return };
+    let d = place(back);
+    let at = |q: f64| d - out * q;
+    let g = street(b, d, mid) + 0.1;
+    let head = 3.7;
+    // Too little room below the deck.
+    if g + head + 1.5 > DECK {
+        return;
+    }
+    for k in [-1., 1.] {
+        b.box_(Mat::BASE, d, mid + k * 6.5, g + head / 2. - 0.4, 1.3, head + 0.8, 1.3, WHITE_WALL);
+        // Chamfered corners of the opening.
+        b.rod(Mat::BASE, b.coord(d, mid + k * 5.9, g + head - 0.9), b.coord(d, mid + k * 4.9, g + head + 0.1), 0.42, WHITE_WALL, 0.84);
+    }
+    b.box_(Mat::BASE, d, mid, g + head + 0.7, 14.3, 1.4, 0.9, WHITE_WALL);
+    let yaw = if out < 0. { 0. } else { PI };
+    exit_strip(b, &c.line.code, &st.stop, exit, d + out * 0.47, mid, g + head + 0.4, yaw, 4.6);
+    b.box_(Mat::BASE, at(5.2), mid, g + head + 0.12, 14.3, 0.24, 9.6, 0xdedcd5);
+    for (q, k) in [(2.9, -1.), (2.9, 1.), (7.1, -1.), (7.1, 1.)] {
+        let x = mid + k * 3.;
+        for t in [-1., 1.] {
+            b.box_(Mat::LIGHT, at(q), x + t * 1.9, g + head - 0.03, 0.09, 0.04, 2.4, 0xf6f5ec);
+            b.box_(Mat::LIGHT, at(q + t * 1.2), x, g + head - 0.03, 3.8, 0.04, 0.09, 0xf6f5ec);
         }
     }
+    // Two flights on both sides of the pier.
+    let (steps, rise, tread) = (30., 0.17, 0.3);
+    for k in [-1., 1.] {
+        for i in js::range(0., steps) {
+            let q = 8.6 + (i + 0.5) * tread;
+            b.box_(Mat::CEMENT, at(q), mid + k * 3.2, g + (i + 0.5) * rise - 0.2, 3.6, rise + 0.4, tread + 0.02, 0x9d9a93);
+        }
+        b.box_(Mat::BASE, at(8.6 + steps * tread / 2.), mid + k * 5.1, g + 2.2, 0.2, 5.6, steps * tread, WHITE_WALL);
+        b.box_(Mat::BASE, at(8.6 + steps * tread / 2.), mid + k * 1.3, g + 1.6, 0.16, 4.4, steps * tread, WHITE_WALL);
+        let rail = |q: f64, h: f64| b.coord(at(q), mid + k * 4.9, g + h);
+        b.rod(Mat::STEEL, rail(8.4, 0.9), rail(8.6 + steps * tread, steps * rise + 0.9), 0.03, 0xb9bcbb, 0.);
+    }
+    let lid = |q: f64, x: f64, h: f64| b.coord(at(q), mid + x, g + h);
+    let far = 8.6 + steps * tread;
+    b.quad(Mat::CEMENT, lid(9.9, -5.2, head), lid(9.9, 5.2, head), lid(far, 5.2, head + 4.2), lid(far, -5.2, head + 4.2), 0xc9c7c0, 2.);
+    let (p, q) = (at(-3.), at(9.));
+    pave(b, js::min(p, q), js::max(p, q), mid - 7., mid + 7., &SLAB);
 }

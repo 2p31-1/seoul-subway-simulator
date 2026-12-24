@@ -4,6 +4,7 @@ use super::geometry::Batch;
 use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
+use super::stations::station_front::front_mouth;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::exit_form::{
     PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
@@ -104,6 +105,9 @@ pub fn has_entrance(tile: Tile) -> bool {
 pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
     let Some(entries) = TILES.get(&tile) else { return };
     for &e in entries {
+        if front_mouth(&b.course.line.code, e.station, e.exit) {
+            continue;
+        }
         let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
         let Some([low, high]) = entrance_levels(land, e) else { continue };
         let (s, c) = js::sin_cos(yaw);
