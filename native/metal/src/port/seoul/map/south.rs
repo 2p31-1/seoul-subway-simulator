@@ -9,7 +9,7 @@ use crate::js;
 use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::gayang::PAIR;
 use crate::scene::turnout::platform_reach;
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::seoul::lanes::mapped_spread;
 use crate::seoul::trunk::{main_road, siding};
 use std::collections::HashMap;
@@ -48,7 +48,10 @@ fn suin_road(c: &Course, d: f64) -> [f64; 2] {
     match s.stop.code.as_str() {
         // 상록수 쪽과 달월 쪽에서는 합치지 않고 나란히 나간다.
         "449" | "456" => {
-            let x = siding_at(c, if apart(c, s, d) { s.d } else { d });
+            if !apart(c, s, d) {
+                return [siding_at(c, d), far_siding_at(c, d)];
+            }
+            let x = siding_at(c, s.d);
             [x, gap_at(c, d) - x]
         }
         _ => main_road(c, d),
@@ -113,16 +116,29 @@ impl Loops {
         if side < 0. { -self.from } else { self.to() }
     }
 }
+/// 4호선 오이도의 표는 수인분당선의 것이다. 그 역의 가운데가 4호선보다 28 m 정왕 쪽이라 표의 거리가 그만큼 길다.
+const OIDO_SHIFT: f64 = 28.;
+/// 오이도의 안쪽 두 가닥은 4.8 m 떨어져 있다. 구간의 보통 간격보다 이만큼 넓다.
+const OIDO_PAIR: f64 = 0.95;
+/// 이 역의 표와, 표에 더할 거리.
+fn loops_at(c: &Course, s: &Platform) -> Option<(&'static Loops, f64)> {
+    if c.line.code == "K4" && s.stop.code == "456" {
+        return Some((LOOPS.get("K258")?, OIDO_SHIFT));
+    }
+    let loops = LOOPS.get(s.stop.code.as_str()).filter(|_| s.siding.as_deref() == Some("inner"))?;
+    Some((loops, 0.))
+}
 /// 섬식 승강장 바깥의 대피선이 자기 쪽 본선에서 떨어진 거리. 승강장 옆은 섬의 너비대로
 /// 곧고, 승강장 끝에서 60 m에 걸쳐 OSM에서 잰 값으로 옮겨 간다. `up`은 상행 쪽인가.
 fn loop_width(c: &Course, s: &Platform, d: f64, up: bool) -> Option<f64> {
-    if s.siding.as_deref() != Some("inner") {
+    let (loops, shift) = loops_at(c, s)?;
+    // 두 노선이 분기기 없이 나란히 나가는 쪽.
+    if matches!(s.stop.code.as_str(), "449" | "456") && apart(c, s, d) {
         return None;
     }
-    let loops = LOOPS.get(s.stop.code.as_str())?;
     let hall = js::abs(siding_at(c, s.d));
     let away = js::abs(d - s.d) - platform_reach(c, s, d - s.d);
-    Some(mix(hall, loops.read((d - s.d) * c.dir, up as usize), smoothstep(5., 65., away)))
+    Some(mix(hall, loops.read((d - s.d) * c.dir + shift, up as usize), smoothstep(5., 65., away)))
 }
 
 /// 두 선로가 역 사이에서 멀리 갈라지는 구간. `points`는 역 중심에서 하행 쪽으로 간 거리와
@@ -262,16 +278,27 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let own = mapped_spread(c, d, own);
     // 좌우 부호가 바뀌는 점에서 0을 지나야 상행 선로가 옆으로 뛰지 않는다.
     let own = own * smoothstep(0., 60., from_change(c, d));
+    let s = c.nearest(d);
+    if c.line.code == "K4" && s.stop.code == "456" {
+        // 4호선은 바깥 두 가닥이다. 상행 쪽의 폭은 따로 잰 값이다.
+        let down = siding_at(c, d);
+        let up = if d == s.d { down } else { loop_width(c, s, d, c.dir > 0.).unwrap_or(down) };
+        return own - down + up + OIDO_PAIR * down / siding_at(c, s.d);
+    }
     let Some((p, out)) = apart_at(c, d) else { return own };
     let [a, z] = [p.points[0][0], p.points[p.points.len() - 1][0]];
     mix(own, curve(p.points, out), smoothstep(0., 60., js::min(out - a, z - out)))
+}
+/// 섬식 승강장의 폭에서 두 선로 사이에 더해지는 거리. way.rs의 island_width와 같다.
+fn island(width: Option<f64>) -> f64 {
+    clamp(js::or(width.unwrap_or(0.), 8.), 7.4, 11.4) - 0.92
 }
 /// 9호선 각역 열차에서 본 급행 선로까지의 거리(승강장 옆). 섬이 없는 역은 두 선로가 붙어 있다.
 fn nine_loop(code: &str, stop: &TrackStop) -> f64 {
     match (code, stop.siding.as_deref()) {
         ("907", Some("outer")) => PAIR,
-        // 승강장 폭에서 두 선로의 중심까지. way.rs의 island_width와 같다.
-        (_, Some("outer")) => 4.15 + clamp(js::or(stop.width.unwrap_or(0.), 8.), 7.4, 11.4) - 0.92,
+        // 승강장 폭에서 두 선로의 중심까지.
+        (_, Some("outer")) => 4.15 + island(stop.width),
         (_, Some("through")) => 4.15,
         // 송파나루는 섬이 가운데 있고 급행이 바깥을 지난다.
         (_, Some("flank")) => -4.15,
@@ -324,15 +351,17 @@ pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     if d == s.d {
         return own;
     }
-    loop_width(c, s, d, c.dir > 0.).map_or(own, |x| gap_at(c, d) + x)
+    let out = if s.siding.as_deref() == Some("outer") { -1. } else { 1. };
+    loop_width(c, s, d, c.dir > 0.).map_or(own, |x| gap_at(c, d) + out * x)
 }
 /// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
 pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
     if c.line.code.starts_with("K9") && nine_loop(&s.stop.code, s) != 0. {
         return own + side * (loop_ends(s)[1] - 164.);
     }
-    if let Some(loops) = LOOPS.get(s.stop.code.as_str()).filter(|_| s.siding.as_deref() == Some("inner")) {
-        return s.d + side * loops.end(side * c.dir);
+    if let Some((loops, shift)) = loops_at(c, s) {
+        let beside = matches!(s.stop.code.as_str(), "449" | "456") && apart(c, s, s.d + side);
+        return if beside { own } else { s.d + side * (loops.end(side * c.dir) - side * c.dir * shift) };
     }
     let [from, to] = [GEOMAM_MAIN[0][0], GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0]];
     if s.stop.code == "A07" { s.d + side * if side * c.dir < 0. { -from } else { to } } else { own }
@@ -356,13 +385,18 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
     if s.stop.code == "A07" && d != s.d {
         return siding_at(c, s.d) * curve(&GEOMAM_MAIN, (d - s.d) * c.dir) / 12.2;
     }
+    let side = if s.siding.as_deref() == Some("outer") { 1. } else { -1. };
     // 지하역은 OSM의 자리가 흐려서 섬의 너비를 바꾸지 않는다.
     if d == s.d {
-        let loops = LOOPS.get(s.stop.code.as_str()).filter(|_| s.outside && s.siding.as_deref() == Some("inner"));
-        return loops.map_or(own, |loops| -loops.hall(s.half));
+        let hall = loops_at(c, s).filter(|_| s.outside).map(|(loops, _)| loops.hall(s.half));
+        return hall.map_or(own, |x| x * side);
     }
     if let Some(x) = loop_width(c, s, d, c.dir < 0.) {
-        return -x;
+        return x * side;
+    }
+    if c.line.code == "K4" && s.stop.code == "456" {
+        // 달월 쪽은 자료 없이 승강장의 폭에서 줄어든다.
+        return own * siding_at(c, s.d) / (4.15 + island(s.width));
     }
     own
 }
