@@ -19,6 +19,12 @@ pub const MOVED: &[&str] = &[
     "Ko", //
     "KoS", //
     "Kp", //
+    "K7", //
+    "Kg", //
+    "Kh", //
+    "Kj", //
+    "KjD", //
+    "Ka", //
 ];
 /// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
 pub const ROADS: &[super::roads::Road] = &[];
