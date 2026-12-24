@@ -395,6 +395,8 @@ enum Pad {
 const LEDGE: f64 = 3.4;
 /// Between the columns of the usual halls.
 const BAY: f64 = 5.2;
+/// Repeat of the veined slabs in metres.
+const MARBLE_PITCH: f64 = 2.4;
 /// Lines whose halls are not laid out one by one.
 fn hall_metro(route: &str) -> bool {
     !matches!(route.get(..2), Some("K9" | "Ke" | "Km"))
@@ -408,6 +410,9 @@ struct Paints {
     bench: bool,
     /// Matt tiles of 0.4 m instead of polished slabs.
     tiled: bool,
+    /// Veined marble on the floor and the foot of the walls and columns:
+    /// Daerim (51165, 52102, 52122).
+    marbled: bool,
     tall: Option<f64>,
     column: Option<Column>,
     /// Facing of the columns.
@@ -1724,7 +1729,13 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     // Distance of both rows of columns from the walls.
     let aisle = (right - left) * if flights.len() == 1 { 0.27 } else { 0.34 };
     // Polished 0.6 m slabs, or matt tiles of 0.4 m.
-    let (stone, slabs) = if paint.tiled { (PAVING, PAVING_PITCH) } else { (GLOSS_PAVING, 2.4) };
+    if paint.marbled {
+        super::platform_finish::finish_materials(&b.kit);
+    }
+    let (dado_key, dado_pitch) = if paint.marbled { (mat("wall-marble"), MARBLE_PITCH) } else { (PAVING, PAVING_PITCH) };
+    let (stone, slabs) = if paint.marbled {
+        (dado_key, dado_pitch)
+    } else if paint.tiled { (PAVING, PAVING_PITCH) } else { (GLOSS_PAVING, 2.4) };
     let holes = hall.holes();
     // Where the last opening ends.
     let landing = moving.map_or(w1, |m| m[1]);
@@ -1857,10 +1868,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let Some(dado) = shades.dado {
         for (i, (x, s)) in [(left, 1.), (right, -1.)].into_iter().enumerate() {
             for [p, q] in whole_wall(&bays[i], a, z) {
-                b.sweep(PAVING, p, q, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, PAVING_PITCH, 3.2);
+                b.sweep(dado_key, p, q, &[P(x + s * 0.008, y + 0.13), P(x + s * 0.008, y + dado_top)], dado, dado_pitch, 3.2);
             }
         }
-        sheets.draw(PAVING, a + 0.008, left, right, y + 0.13, y + dado_top, dado, PAVING_PITCH);
+        sheets.draw(dado_key, a + 0.008, left, right, y + 0.13, y + dado_top, dado, dado_pitch);
     }
     // Outside the gates some halls are open to the storey above. A pale beam
     // runs round the opening at the height of its floor.
@@ -1896,7 +1907,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         sheets.draw(key, z, from, l, y, top, wall, pitch);
         sheets.draw(Mat::BASE, z - 0.012, from, l, y, y + 0.13, 0x2a2829, 1.);
         if let Some(dado) = shades.dado.filter(|_| l - from > 0.01) {
-            sheets.draw(PAVING, z - 0.008, from, l, y + 0.13, y + dado_top, dado, PAVING_PITCH);
+            sheets.draw(dado_key, z - 0.008, from, l, y + 0.13, y + dado_top, dado, dado_pitch);
         }
         if l < right {
             sheets.draw(key, z, l, l + MOUTH_WIDTH, head, top, wall, pitch);
@@ -2657,7 +2668,7 @@ fn columns(
                 }
                 if let Some(dado) = shades.dado.filter(|_| !paint.clean) {
                     let top = paint.dado_top.unwrap_or(1.2);
-                    part(Mat::BASE, y + (0.14 + top) / 2., top - 0.14, 0.004, dado);
+                    part(if paint.marbled { mat("post-marble") } else { Mat::BASE }, y + (0.14 + top) / 2., top - 0.14, 0.004, dado);
                 }
                 match paint.pad {
                     Some(Pad::Round) => b.pole(Mat::BASE, d, x, y + 0.004, r + 0.42, 0.012, 0x34353a),

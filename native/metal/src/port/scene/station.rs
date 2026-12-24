@@ -80,6 +80,7 @@ use super::stations::platform_form::{
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
+use super::stations::tower_cooler::{cooler_beside, tower_cooler};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
@@ -3217,6 +3218,9 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
+        if let Some(o) = cooler_beside(&self.c.line.code, &self.st.stop.code, s != 0.) {
+            tower_cooler(b, d + o, x, s, f, 0xe2e4e1);
+        }
         let u = js::or(s, 1.);
         let q = x + u * 0.05;
         let at = d - 0.62;
