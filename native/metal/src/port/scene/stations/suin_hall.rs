@@ -62,7 +62,7 @@ pub fn suin_hall(c: &Course, st: &Platform) -> bool {
 }
 /// Yamok has its hall in the building beside the tracks.
 fn walked(code: &str) -> bool {
-    matches!(code, "K250" | "K266" | "K267")
+    matches!(code, "K250" | "K267")
 }
 /// Height of the slab which carries the overhead line inside these halls.
 pub fn suin_slab(c: &Course, st: &Platform, d: f64) -> f64 {
@@ -87,7 +87,7 @@ pub fn suin_halls(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f
         return namdong(b, st, labels, lo, hi);
     }
     if code == "K266" {
-        return yeonsu(b, st, labels, lo, hi);
+        return yeonsu(b, st, aprons.iter().map(|p| well_centre(&b.course, st, p.left, p.right)).collect(), labels, lo, hi);
     }
     let Some(plan) = over(code) else { return };
     let Over { half, top, wall, glass, trim, .. } = plan;

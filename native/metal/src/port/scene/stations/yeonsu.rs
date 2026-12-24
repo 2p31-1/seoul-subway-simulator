@@ -7,6 +7,7 @@
 //! windows under a red band, plain panels and a storey all of green glass with
 //! the name above. A panelled tower stands at the Songdo end. Heights are read
 //! against the doors and the width of the outline.
+use super::landing::{FLOOR, Landing};
 use super::forecourt::{BRICK, flags, gate_board, letters, pave, street};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -15,10 +16,10 @@ use crate::scene::geometry::*;
 use crate::scene::rail_ground::rail_foot;
 use crate::scene::signs::Signs;
 
-const HALF: f64 = 21.;
+const HALF: f64 = 23.;
 /// From the middle of the platforms, towards Oido. The stairs of the game come
-/// up at the middle, so the hall reaches 6 m past it.
-const SHIFT: f64 = -15.;
+/// up at the middle, so the hall reaches 10 m past it.
+const SHIFT: f64 = -13.;
 /// From the back of the platforms to the front.
 const OUT: f64 = 9.;
 const SILL: f64 = 7.6;
@@ -36,14 +37,29 @@ pub fn yeonsu_over(c: &Course, st: &Platform, d: f64) -> bool {
     c.line.code == "Kd" && st.stop.code == "K266" && js::abs(d - st.d - c.dir * SHIFT) < HALF + 0.3
 }
 
-pub fn yeonsu(b: &Batch, st: &Platform, labels: &Signs, lo: f64, hi: f64) {
+pub fn yeonsu(b: &Batch, st: &Platform, stairs: Vec<f64>, labels: &Signs, lo: f64, hi: f64) {
     let dir = b.course.dir;
     let d = st.d + dir * SHIFT;
     let (l, r) = (lo - OUT, hi + OUT);
     let (mid, span) = ((l + r) / 2., r - l);
-    b.box_(Mat::CEMENT, d, mid, 7.04, span, 1., 2. * HALF, 0x9d9b94);
+    // The room over the tracks, where the stairs of the platforms come up.
+    let room = Landing {
+        d: [d - HALF + 0.3, d + HALF - 0.3],
+        x: [lo - 1., hi + 1.],
+        under: 6.54,
+        floor: FLOOR,
+        stairs,
+        open: [st.d - 1.25, st.d + 6.62],
+    };
+    room.build(b, 0x9d9b94, [0.3, OUT - 1.]);
     for u in js::upto(-HALF + 1.6, HALF, 4.4) {
-        b.box_(Mat::PAINT, d + u, mid, 6.43, span, 0.22, 0.34, 0x8d8f8c);
+        // The beams stop at the openings.
+        let cut = d + u > room.open[0] - 0.3 && d + u < room.open[1] + 0.3;
+        let mut from = l;
+        for [p, q] in if cut { room.holes() } else { vec![] }.into_iter().chain([[r; 2]]) {
+            b.box_(Mat::PAINT, d + u, (from + p) / 2., 6.43, p - from, 0.22, 0.34, 0x8d8f8c);
+            from = q;
+        }
     }
     for o in [-1., 1.] {
         end(b, d + o * HALF, mid, span, o);
