@@ -61,6 +61,7 @@ use super::stations::everline::{everline, everline_station};
 use super::stations::gyeonggang_canopy::{Open, gull_canopy, gull_roof, gull_room, gull_room_at};
 use super::stations::sindun::{sindun, sindun_hall, sindun_roof};
 use super::stations::suin::{SuinRoof, suin_roof, suin_station};
+use super::stations::goldline;
 use super::stations::ground_houses::{Gate, footbridge, ground_gate, ground_house, terminal_gate, terminal_room};
 use super::stations::suin_hall::{suin_hall, suin_halls, suin_slab};
 use super::stations::hannam::{HANNAM_HANGER, HANNAM_INSET, hannam_shed, hannam_station};
@@ -352,6 +353,8 @@ pub fn station_doors(
     let strip = if labels.korail { None } else { door_head(&c.line.code, &st.stop.code) };
     let panes = if labels.korail { None } else { door_panes(&c.line.code, &st.stop.code) };
     let rim = maker.and_then(|m| m.rim);
+    // The glass of the Goldline has a teal border (#6717, #6720, #40269).
+    let teal = (gold && !WEB_LOOK).then_some(goldline::BORDER);
     // Incheon Lines 1 and 2 and the Seohae Line print strips on clear panes.
     let prints = screen_look(&c.line.code, st).map(|look| glass_marks(b, look, st, x, s, f));
     let printed = prints.as_ref().map(|p| p.look);
@@ -518,7 +521,7 @@ pub fn station_doors(
         k.box_(Mat::RUBBER, d, x, f + 1.04, 0.04, 0.17, l, 0x1d2226);
         k.box_(Mat::STEEL, d, x, f + 1.04, 0.062, 0.062, l, metal);
     };
-    let edging = panes.map(|p| p.rim);
+    let edging = panes.map(|p| p.rim).or(teal);
     let bays = Cell::new(0);
     let fixed_part = |lo: f64, hi: f64, recess: bool| {
         let count = if recess { 1. } else { js::ceil((hi - lo) / 1.68) };
@@ -611,6 +614,9 @@ pub fn station_doors(
                 },
               );
             }
+            if teal.is_some() && l > 0.9 {
+                goldline::exit_bar(b, d, pane + s * 0.024, s, f);
+            }
             let mapped = labels.network_map.filter(|_| {
                 let long = j == 0. && l > 1.2;
                 bays.set(bays.get() + i32::from(long));
@@ -665,6 +671,9 @@ pub fn station_doors(
             let pane = gap / js::ceil(gap / 1.68);
             glass_chart(b, &charts, cursor + js::min(0.84, pane / 2.), x - s * 0.045, s, f);
         }
+        if teal.is_some() && i % 4 == 1 && gap > 1.3 && display.is_none_or(|at| js::abs(middle - at) > 2.6) {
+            goldline::pane_poster(b, labels.ads[(i >> 2) % 4], cursor + 0.62, x + s * 0.035, s, f);
+        }
         if let Some([notice, lit]) = labels.gate_ad
             && i % 6 == 3
             && gap > 1.9
@@ -702,11 +711,11 @@ pub fn station_doors(
             } else {
                 leaf.box_(Mat::STEEL, mid, px, f + 0.068, 0.058, 0.136, span, metal);
             }
-            if gold {
+            if gold && WEB_LOOK {
                 leaf.box_(Mat::PAINT, mid, px, f + 0.24, 0.044, 0.13, span - 0.16, 0xe6c22a);
             }
             for h in [f + if kk { 0.235 } else { 0.156 }, top - 0.064] {
-                leaf.box_(Mat::RUBBER, mid, px, h, 0.046, 0.082, span, rim.unwrap_or(0x202226));
+                leaf.box_(Mat::RUBBER, mid, px, h, 0.046, 0.082, span, rim.or(teal).unwrap_or(0x202226));
             }
             let (at, thick) = if panes.is_some() { (0.02, 0.036) } else { (if kk { 0.092 } else { 0.034 }, 0.064) };
             leaf.box_(Mat::RUBBER, d + o * at, px, f + 1.16, 0.049, 2.08, thick, edging.unwrap_or(0x1d2226));
@@ -718,10 +727,12 @@ pub fn station_doors(
                 0.049,
                 2.08,
                 0.059,
-                rim.unwrap_or(0x1d2226),
+                rim.or(teal).unwrap_or(0x1d2226),
             );
             if let Some(prints) = &prints {
                 prints.leaf(leaf, mid, px, span - 0.11, o);
+            } else if teal.is_some() {
+                goldline::leaf_prints(leaf, mid, px + s * 0.024, s, f, span - 0.16, o * s * b.layout_sign(d) < 0.);
             } else if campus {
                 campus_leaf(leaf, d + o * 0.17, px, s, f);
             } else if loop_rail.is_some() || older {

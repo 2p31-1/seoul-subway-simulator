@@ -10,7 +10,7 @@ fn rect(p: &Pen, color: &str, x: f64, y: f64, w: f64, h: f64) {
     p.set_fill_style(css(color));
     p.fill_rect(x, y, w, h);
 }
-fn sign(b: &Batch, name: &str, w: f64, h: f64, lit: f64, draw: impl FnOnce(&Pen)) -> Mat {
+pub fn sign(b: &Batch, name: &str, w: f64, h: f64, lit: f64, draw: impl FnOnce(&Pen)) -> Mat {
     let key = mat(name);
     if !b.kit.has(key) {
         b.kit.sign(name, &Arc::new(canvas_map(w, h, |p, _, _| draw(p))), lit);

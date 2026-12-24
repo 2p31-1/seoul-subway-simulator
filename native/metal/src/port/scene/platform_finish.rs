@@ -93,6 +93,10 @@ pub const ROOF_DECK: Mat = mat("roof-deck");
 /// Tubes under an open roof. The world switches them off by day.
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
 pub const PAVING_PITCH: f64 = 1.6;
+/// Granite of Line 9, whose dark grains show from several steps away
+/// (photographs 730, 737, 27791). Slabs of 0.6 m, judged by the tactile pads.
+pub const GRAIN_PAVING: Mat = mat("paving-grain");
+pub const GRAIN_PITCH: f64 = 2.4;
 pub const CEILING: Mat = mat("ceiling-panel");
 /// Share of the ceiling factors of Lines 5 to 8 that is still wanted. They
 /// were set when a face that looks down had half of its present light.
@@ -665,6 +669,28 @@ fn paving(c: &Pen, w: f64, h: f64) {
         c.fill_rect(x, y, w, h);
     }
 }
+/// 16 slabs on 1024 px, a faint grain of 2 to 5 mm on each pixel or two, as in
+/// photographs 34752, 35212, 730 and 27791. The mean
+/// stays near that of `paving`, so the floor colours still hold.
+fn grained(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#8f8d88"));
+    c.fill_rect(0., 0., w, h);
+    let tone = ["#f2f1ee", "#ecebe8", "#efeeeb", "#e8e7e4"].map(css);
+    for i in 0..4 {
+        for j in 0..4 {
+            c.set_fill_style(tone[(i * 3 + j * 2 + (i * j) % 3) % 4]);
+            c.fill_rect(i as f64 * 256. + 1.5, j as f64 * 256. + 1.5, 253., 253.);
+        }
+    }
+    let rng = random(733.);
+    let grain = ["#4b48444c", "#ffffff80", "#8b847a50", "#ffffff60", "#6e6a6448"].map(css);
+    for n in 0..104000 {
+        c.set_fill_style(grain[n % 5]);
+        let (x, y) = (rng.next() * w, rng.next() * h);
+        let (w, h) = (1. + rng.next() * 1.2, 1. + rng.next() * 1.2);
+        c.fill_rect(x, y, w, h);
+    }
+}
 /// U runs up the wall and V along the track.
 fn tiles(rows: usize, columns: usize, joint: f64, color: &str, bond: bool) -> Texture {
     jointed(rows, columns, [joint; 2], color, bond)
@@ -1173,6 +1199,8 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("paving"),
     mat("paving-gloss"),
     mat("paving-open"),
+    #[cfg(any(feature = "app-look", not(any(test, feature = "oracle"))))]
+    mat("paving-grain"),
     mat("wall-square"),
     mat("wall-mosaic"),
     mat("wall-hex"),
@@ -1306,6 +1334,11 @@ pub fn finish_materials(kit: &Surfaces) {
         );
         // Open platforms are walked on in the rain. The same stone has lost its polish.
         kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
+        if !WEB_LOOK {
+            // Rougher than polished stone, or the light overhead leaves a white patch
+            // on the floor that no photograph shows.
+            set("paving-grain", canvas_map(1024., 1024., grained).repeating(), 0.5, 0.);
+        }
         set("wave-tile", canvas_map(256., 256., waves).repeating(), 0.78, 0.);
         set("cable-tray", canvas_map(64., 64., cable_tray).repeating(), 0.7, 0.);
         set("caution-plate", canvas_map(384., 288., caution_plate), 0.6, 0.);
