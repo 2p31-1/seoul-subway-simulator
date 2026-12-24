@@ -23,6 +23,9 @@ fn leads() -> Vec<(&'static str, Pane, Arms)> {
 }
 /// These have none. https://2427junction.com/61a-8sl01.jpg
 const BARE: [&str; 2] = ["Kl", "Kn"];
+/// The blade leans over the whole glass and would leave it at the top if it
+/// stood up. https://nimage.newsway.co.kr/photo/2023/09/21/20230921000053_0700.jpg
+const LONG: [&str; 2] = ["Ko", "KoS"];
 
 #[test]
 fn every_wiper_stays_on_the_glass() {
@@ -31,10 +34,13 @@ fn every_wiper_stays_on_the_glass() {
         let swept = swept_cells(&pane, &arms).iter().zip(&pane.clear).filter(|(a, b)| **a && **b).count() as f64 * CELL * CELL;
         let turns: Vec<_> = arms.turns().map(|t| t.to_degrees().round()).collect();
         let (mut worst, mut edge) = (1.0_f64, 0.0_f64);
+        // Some are parked on the body below the glass. Once up they stay on it.
+        let mut up = vec![false; turns.len()];
         for k in 0..=60 {
-            for [a, b] in arms.blades(f64::from(k) / 60.) {
+            for ([a, b], up) in arms.blades(f64::from(k) / 60.).zip(&mut up) {
                 let on = (0..=40).filter(|i| pane.clear(mix(a, b, f64::from(*i) / 40.))).count();
-                if k > 12 {
+                *up |= on >= 37;
+                if *up {
                     worst = worst.min(on as f64 / 41.);
                 }
                 let z = |p: P| (pane.z(p) - pane.z(mix(a, b, 0.5))).abs();
@@ -44,7 +50,7 @@ fn every_wiper_stays_on_the_glass() {
         eprintln!("{code:4} glass {:.2} m2 swept {swept:.2} m2 turns {turns:?} least on glass {worst:.2} bend {edge:.2}", pane.area());
         if BARE.contains(&code) {
             assert!(arms.is_empty(), "{code} has wipers now: take it off the list");
-        } else if arms.is_empty() || worst < 0.9 || swept < 0.12 || turns.iter().any(|t| t.abs() < 20.) {
+        } else if arms.is_empty() || worst < 0.9 || swept < 0.12 || up.contains(&false) || turns.iter().any(|t| t.abs() < if LONG.contains(&code) { 10. } else { 20. }) {
             bad.push(code);
         }
     }

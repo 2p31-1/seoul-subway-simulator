@@ -13,6 +13,8 @@ const STRAIGHT: f64 = 0.7;
 /// Where to stand afterwards: from the edge of the platform, and from the
 /// side of the car.
 pub const ASHORE: f64 = 1.2;
+/// The nearest to the edge.
+pub const LANDING: f64 = 0.4;
 pub const ABOARD: f64 = 0.62;
 /// Seconds the eye takes from one floor to the other.
 pub const CROSSING: f64 = 0.9;

@@ -25,7 +25,7 @@ pub mod trains;
 pub mod view;
 pub mod work;
 
-use self::boarding::{ABOARD, ASHORE, CROSSING, Doorway};
+use self::boarding::{ABOARD, ASHORE, CROSSING, Doorway, LANDING};
 use self::build::Builder;
 use self::disaster::{Beside, Disaster, heard};
 use self::footing::Footing;
@@ -419,9 +419,14 @@ impl RailWorld {
             return false;
         }
         let (c, d) = (&*self.course, self.view.eye_distance);
-        let p = c.place(d, side * (c.nearest(d).edge + ASHORE), body.floor);
+        // Up to whatever stands near the edge, such as the wall of the stairs.
+        let edge = c.nearest(d).edge;
+        let [start, p] = [LANDING, ASHORE].map(|far| {
+            let p = c.place(d, side * (edge + far), body.floor);
+            v3(p.x, p.y, p.z)
+        });
         self.crossing = Some((self.view.eye.position, None));
-        self.view.alight(Arrival { feet: v3(p.x, p.y, p.z), yaw: 0., d, way: None });
+        self.view.alight(Arrival { feet: p, yaw: 0., d, way: Some(vec![start, p]) });
         self.stream.refresh();
         self.player.set_car(&self.kit, sink, self.view.listener_car());
         true
