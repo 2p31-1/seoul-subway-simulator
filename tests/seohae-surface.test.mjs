@@ -18,7 +18,7 @@ test('Daegok and Neunggok islands stay clear of all four roads and lead up to th
     const gap=gapAt(c,st.d),siding=sidingAt(c,st.d),e=st.edge
     const roads=[0,siding,gap-siding,gap]
     const aprons=[{left:e,right:siding-e,fence:0},{left:gap-siding+e,right:gap-e,fence:0}]
-    const b=new PlatformBatch(c,{material:()=>({}),has:()=>false,set(){}})
+    const b=new PlatformBatch(c,{material:()=>({}),has:()=>true,set(){},ownSign(){}})
     const solids=[],faces=[],box=b.box.bind(b)
     b.box=(...a)=>{solids.push([a[0],a[2],a[4]/2,a[3],a[5]]);box(...a)}
     b.pole=(key,d,x,y,r,h)=>solids.push([key,x,r,y,h])
@@ -40,6 +40,11 @@ test('Daegok and Neunggok islands stay clear of all four roads and lead up to th
     }
     assert.ok(faces.filter(([k])=>k==='here').length>=4)
     assert.equal(faces.filter(([k])=>k==='here').length,faces.filter(([k])=>k==='other').length)
+    const own=faces.filter(([k])=>k.startsWith(code==='S11'?'Daegok board':'Neunggok board'))
+    assert.ok(own.length>=4,code)
+    // Seen from the same side, the two islands at Daegok point apart.
+    if(code==='S11')for(const right of [true,false])for(const near of [true,false])
+      assert.ok(own.some(([k])=>k.endsWith(near+' '+right)))
     b.registerExits(st,gap,aprons)
     const exits=platformExits(c,st)
     assert.ok(exits.length>=1&&exits.every(x=>x.endY>7),code+' '+dir+' exits '+exits.length)

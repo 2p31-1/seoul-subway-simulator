@@ -6,6 +6,7 @@ import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {board,climb} from './incheon1.ts'
 import {seat} from './incheon2.ts'
+import {daegokBoard,neunggokBoard} from './seohae-guide.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -119,7 +120,21 @@ export function seohaeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f
         }
         b.face(labels.nameFor(j===st.side),m,q,h,3.36,.7,j*HALF)
       }
-      if(i%2===0)board(b,i%4===0?labels.led:labels.platform,d+1.1,c-side*(half-2.05),f+2.62,i%4===0?2.1:2.5,i%4===0?.6:.484,y(half-2.05)-.2)
+      if(kind==='vault'&&i%4===2){
+        // One board spans the island. Both of its edges have trains, and the
+        // Seohae Line keeps to the same one on either island.
+        const q=d+1.1,h=f+2.98,edges=Math.sign(st.edge-c)*(near?1:-1)
+        b.box('steel',q,c,h,4.1,.7,.2,0x232b63)
+        for(const k of [-1.7,1.7])b.box('steel',q,c+k,(h+.35+y(k))/2,.07,y(k)-h-.35,.07,beam)
+        for(const v of [-1,1])b.face(daegokBoard(b,st,near,v*edges*b.course.layoutSign(q)<0),q+v*.105,c,h,4.02,.6,v>0?PI:0)
+      }else if(i%2===0)board(b,i%4===0?labels.led:labels.platform,d+1.1,c-side*(half-2.05),f+2.62,i%4===0?2.1:2.5,i%4===0?.6:.484,y(half-2.05)-.2)
+    }
+    if(kind==='wings')for(const v of [-1,1])for(const q of [-1,1]){
+      // Read on the way to the stairs, one board on each side of the columns.
+      const d=st.d+v*13.4,x=c+q*2.05,h=f+2.72
+      b.box('steel',d,x,h,2.72,.56,.12,0x3c464c)
+      for(const k of [-1,1])b.box('steel',d,x+k,(h+.28+y(q*2.05+k))/2,.035,y(q*2.05+k)-h-.28,.035,0x5a6064)
+      b.face(neunggokBoard(b,v*q*b.course.layoutSign(d)<0),d+v*.065,x,h,2.66,.52,v>0?PI:0)
     }
     climb(b,st.d-7.2,c,f,1)
     b.box('rubber',st.d-7.9,c,f+2.55,2.3,.58,.16,0x24262a)

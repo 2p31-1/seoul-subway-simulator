@@ -1,5 +1,6 @@
 // The two island platforms are shared by Lines 1 and 4. The opposite
 // face serves the same compass direction. See docs/seoul-geumjeong.md.
+import type {Color} from 'three'
 import {smoothstep} from '../lines.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Batch,HALF,PI} from './geometry.ts'
@@ -271,6 +272,34 @@ function stairFlight(b:Batch,at:number,x:number,t:number,f:number,labels:Signs){
   b.box('bumps',at-t*.56,x,f+.019,5.63,.022,.28)
 }
 
+/** Space frame under the corrugated deck: tubes along and across the platform
+ * with slanting webs up to the roof. Photographs of both islands show about
+ * three cross tubes to a column bay. Spacings are estimates. */
+function roofFrame(b:Batch,lo:number,hi:number,mid:number,roof:number,color:Color|number){
+  const low=roof-.34,half=3.7,cell=half/2,light=0xb9b09f
+  const under=(u:number)=>roof+.6*(1-Math.abs(u)/3.87)
+  for(const u of [-half,-cell,0,cell,half])
+    b.sweep('steel',lo,hi,[[mid+u-.045,low+.05],[mid+u-.045,low-.04],[mid+u+.045,low-.04],[mid+u+.045,low+.05]],u?light:color)
+  // Thin plates stand in for the slanting tubes, which are seen from below
+  // against the dark deck only.
+  const web=(d:number,x:number,y:number,e:number,q:number,h:number)=>{
+    const t=.032,p=b.coord(d,mid+x,y),r=b.coord(e,mid+q,h),n=b.coord(d,mid+x+(e===d?0:t*2),y+(e===d?t*2:0)),m=b.coord(e,mid+q+(e===d?0:t*2),h+(e===d?t*2:0))
+    b.quad('steel',p,r,m,n,light)
+  }
+  const n=Math.max(1,Math.round((hi-lo)/2.67)),step=(hi-lo)/n
+  for(let i=0;i<=n;i++){
+    const d=lo+i*step
+    b.box('steel',d,mid,low,half*2,.08,.08,light)
+    for(const o of [-1,1]){
+      web(d,0,low,d,o*cell/2,under(cell/2));web(d,o*cell/2,under(cell/2),d,o*cell,low)
+      web(d,o*cell,low,d,o*cell*1.5,under(cell*1.5));web(d,o*cell*1.5,under(cell*1.5),d,o*half,low)
+    }
+    if(i<n)for(const u of [-cell,0,cell]){
+      web(d,u,low,d+step/2,u,under(u));web(d+step/2,u,under(u),d+step,u,low)
+    }
+  }
+}
+
 export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:(d:number,x:number,s:number)=>void){
   const c=b.course,a=st.d-105,z=st.d+105,roof=5.07
   const survey=stationSurvey(c.line.code,st.stop.code)
@@ -306,12 +335,14 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
       for(const o of [-1,1])b.box('base',st.d+t*52.5,mid+o*2.7,roof,2.4,.16,21,0x54739c)
     }
     for(const [lo,hi] of [[a,st.d-63],[st.d-42,st.d+42],[st.d+63,z]]){
-      b.sweep('base',lo,hi,[[mid-3.87,roof],[mid,roof+.61],[mid+3.87,roof]],survey.ceiling??0x79766f)
+      b.sweep('base',lo,hi,[[mid-3.87,roof],[mid,roof+.61],[mid+3.87,roof]],0x56524d)
       b.sweep('base',lo,hi,[[mid+3.87,roof],[mid+3.87,roof+.14],[mid,roof+.75],[mid-3.87,roof+.14],[mid-3.87,roof]],0x79766f)
+      roofFrame(b,lo,hi,mid,roof,survey.beam??0x958980)
+      // The rows of tubes hang low, just inside the screen doors.
       for(const o of [-1,1]){
-        const q=mid+o*2.52
-        b.sweep('steel',lo,hi,[[q-.12,roof-.38],[q-.12,roof-.49],[q+.12,roof-.49],[q+.12,roof-.38]],0x837f76)
-        b.sweep('lamp',lo,hi,[[q-.07,roof-.51],[q+.07,roof-.51]],0xe1ecf2)
+        const q=mid+o*2.95
+        b.sweep('steel',lo,hi,[[q-.12,roof-.55],[q-.12,roof-.66],[q+.12,roof-.66],[q+.12,roof-.55]],0x837f76)
+        b.sweep('lamp',lo,hi,[[q-.07,roof-.68],[q+.07,roof-.68]],0xe1ecf2)
       }
     }
     for(let i=-12;i<=12;i++){
@@ -326,10 +357,6 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
       b.box('steel',d,mid,f+.122,.416,.244,.416,0x737875)
       for(const o of [-1,1]){
         b.rod('paint',b.coord(d,mid,roof-1.01),b.coord(d,mid+o*1.55,roof-.30),.079,color,.092)
-        for(let j=0;j<4;j++){
-          const x=mid+o*.91*j,to=x+o*.91
-          b.rod('steel',b.coord(d,x,j%2?roof+.6-.14*j:roof-.28),b.coord(d,to,j%2?roof-.28:roof+.46-.14*j),.039,0xcfc7b8,.061)
-        }
       }
       if(Math.abs(i)%6===2)communication(b,d,mid,s,f,labels,active)
       if(Math.abs(i)%3===0){

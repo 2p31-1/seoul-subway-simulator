@@ -338,6 +338,32 @@ impl Material {
     }
 }
 
+/// three.js의 재질 이름.
+pub fn kind_name(lighting: Lighting) -> &'static str {
+    match lighting {
+        Lighting::Standard => "MeshStandardMaterial",
+        Lighting::Lambert => "MeshLambertMaterial",
+        Lighting::Basic => "MeshBasicMaterial",
+        Lighting::Points => "PointsMaterial",
+        Lighting::Sprite => "SpriteMaterial",
+        Lighting::Depth => "MeshDepthMaterial",
+        Lighting::Custom => "ShaderMaterial",
+    }
+}
+
+/// 이식한 재질이 쓰는 셰이더의 이름. 웹 묶음의 `key`와 같다.
+pub fn program_key(m: &Material) -> String {
+    let name = match m.program {
+        Some(p) if m.lighting == Lighting::Custom => format!("shader:{}", p.0),
+        Some(p) => p.0.into(),
+        None => String::new(),
+    };
+    // weather.ts가 앞선 이름 뒤에 덧붙인다.
+    match m.weather {
+        Some(weight) => format!("{name}-weather-{weight}"),
+        None => name,
+    }
+}
 #[derive(Default)]
 struct Entry {
     material: Option<Arc<Material>>,
@@ -368,7 +394,7 @@ pub struct Surfaces {
 }
 impl Surfaces {
     pub fn has(&self, key: Mat) -> bool {
-        self.items.read().unwrap().get(&key).is_some_and(|e| e.material.is_some())
+        self.items.read().unwrap().get(&key).is_some_and(|e| e.material.as_ref().is_some_and(|m| !m.name.is_empty()))
     }
     /// Names of the materials set so far, for the tests.
     pub fn names(&self) -> Vec<String> {
@@ -386,7 +412,7 @@ impl Surfaces {
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();
         // Two names with one hash would mix up materials.
-        assert!(entry.material.as_ref().is_none_or(|m| m.name == name), "{name} clashes with another material");
+        assert!(entry.material.as_ref().is_none_or(|m| m.name == name || m.name.is_empty()), "{name} clashes with another material");
         entry.material = Some(Arc::new(material));
         entry.revision = self.next();
         entry.structure = entry.revision;
@@ -422,7 +448,25 @@ impl Surfaces {
         if FINISH_KEYS.contains(&key) {
             crate::scene::platform_finish::finish_materials(self);
         }
-        find().unwrap_or_else(|| panic!("Unknown material {key:?}"))
+        find().unwrap_or_else(|| self.stand_in(key))
+    }
+    /// Plain grey for a key nobody has set. It has no name, so `has` does not
+    /// count it and the real one can still take its place. Tests fail here.
+    fn stand_in(&self, key: Mat) -> Arc<Material> {
+        assert!(cfg!(not(any(test, feature = "oracle"))), "Unknown material {key:?}");
+        eprintln!("등록하지 않은 재질 {key:?}을 회색으로 그립니다.");
+        let mut items = self.items.write().unwrap();
+        let entry = items.entry(key).or_default();
+        // Another thread may have set it in the meantime.
+        if let Some(m) = &entry.material {
+            return m.clone();
+        }
+        let grey = Arc::new(Material { color: rgb(0.5, 0.5, 0.5), side: Side::Double, force_single_pass: true, ..Material::standard() });
+        entry.revision = self.next();
+        entry.structure = entry.revision;
+        entry.made[0] = self.place(entry.revision);
+        entry.material = Some(grey.clone());
+        grey
     }
     /// `material(key, true)`. Made from the plain one on first use and not
     /// changed with it afterwards, as in the web.
@@ -474,9 +518,11 @@ impl Surfaces {
     pub fn edit(&self, key: Mat, vertex: bool, change: impl FnOnce(&mut Material)) {
         if vertex {
             self.vertex_material(key);
+        } else if !self.has(key) {
+            self.material(key);
         }
         let mut items = self.items.write().unwrap();
-        let entry = items.get_mut(&key).unwrap_or_else(|| panic!("Unknown material {key:?}"));
+        let entry = items.get_mut(&key).unwrap();
         entry.revision = self.next();
         let slot = if vertex { &mut entry.vertex } else { &mut entry.material }.as_mut().unwrap();
         let old = slot.clone();

@@ -1,4 +1,5 @@
 import type {Course,Platform} from '../course.ts'
+import {stationHall} from './concourse.ts'
 import type {Batch} from './geometry.ts'
 import {underpassDrop} from './platform-access.ts'
 
@@ -15,7 +16,9 @@ export function konkukHall(b:Batch,st:Platform,lo:number,hi:number,f:number){
   const section=(a:number,z:number,inset:number)=>{
     const left=lo+inset,right=hi-inset
     b.sweep('cement',a,z,[[left,top],[left,hallBase],[right,hallBase],[right,top]],0xbab9b3,2)
-    b.sweep('granite',a,z,[[left,floor],[right,floor]],0xccccca,2)
+    // The ticket hall lays its own floor (bridge-hall.ts).
+    const hall=stationHall(st),from=hall?Math.min(z,Math.max(a,hall.a-.05)):z,to=hall?Math.min(z,Math.max(a,hall.z+1.75)):z
+    for(const [u,v] of [[a,from],[to,z]])if(v-u>.01)b.sweep('granite',u,v,[[left,floor],[right,floor]],0xccccca,2)
     for(const x of [left,right]){
       const side=x<mid?-1:1
       b.sweep('steel',a,z,[[x+side*.03,-2.04],[x+side*.03,-3.85]],0x486068)

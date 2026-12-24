@@ -1,5 +1,6 @@
 import {bar,front,ground,mass,panel,pillar,sheet,title,type Spot} from './arex-hall-parts.ts'
 import type {Shed} from './arex-parts.ts'
+import {unseoHeight} from './arex-unseo.ts'
 
 // Unseo headhouse, on the town side. A ribbed silver roof falls from the shed
 // to two low points on the plaza and leaves an arched front between them.
@@ -8,10 +9,12 @@ import type {Shed} from './arex-parts.ts'
 const reach=31,silver=0xb9bfc3
 const edge=(t:number)=>25+12.5*(t/reach)**2
 export function unseoHall(s:Shed,hi:number){
-  const eave=hi+.1,y0=ground(s,0,33)
+  // The roof leaves the shed near its skylight, not at the wall: photo 42749.
+  const eave=hi+.1,y0=ground(s,0,33),from=eave-3.4,peak=unseoHeight(s,from)+.16
+  const crest=(q:number)=>peak-(peak-y0-.7)*((q-from)/(37.5-from))**1.5
   const roof=(t:number,u:number):Spot=>{
-    const q=eave+(edge(t)-eave)*u,w=(q-eave)/(37.5-eave)
-    return [t*(.8+.2*u),q,6.3-(6.3-y0-.7)*w**1.45]
+    const q=from+(edge(t)-from)*u
+    return [t*(.8+.2*u),q,crest(q)]
   }
   const n=20,m=7
   sheet(s,'base',n,m,(i,j)=>roof(-reach+2*reach*i/n,j/m),silver)
@@ -29,17 +32,15 @@ export function unseoHall(s:Shed,hi:number){
   }
   for(const k of [-1,1])for(let j=0;j<m;j++){
     const a=roof(k*reach,j/m),b=roof(k*reach,(j+1)/m)
-    panel(s,'glass',a,b,[b[0],b[1],y0],[a[0],a[1],y0],0x7fa9a4)
+    const foot=(p:Spot)=>p[1]>hi?y0:Math.min(p[2],unseoHeight(s,p[1]))
+    panel(s,'glass',a,b,[b[0],b[1],foot(b)],[a[0],a[1],foot(a)],0x7fa9a4)
     panel(s,'base',a,b,[b[0],b[1],b[2]-.4],[a[0],a[1],a[2]-.4],0xd7dadb)
   }
   // Green-tinted clerestory under the arch, louvred across.
   const wall=24.4,wide=20
   for(let i=0;i<10;i++){
     const t=-wide+i*wide/5,q=t+wide/5
-    const top=(at:number)=>{
-      const w=(wall-eave)/(37.5-eave)
-      return 6.3-(6.3-y0-.7)*w**1.45-.1-.012*Math.abs(at)
-    }
+    const top=(at:number)=>crest(wall)-.1-.012*Math.abs(at)
     panel(s,'glass',[t,wall,y0+3.9],[q,wall,y0+3.9],[q,wall,top(q)],[t,wall,top(t)],0x6f9c98)
     for(let y=y0+4.6;y<top(t)-.2;y+=.7)mass(s,'paint',t+wide/10,wall+.06,y,.12,.07,wide/5,0xc6ced0)
     mass(s,'paint',t,wall,(y0+3.9+top(t))/2,.12,top(t)-y0-3.9,.08,0xc6ced0)
@@ -60,5 +61,12 @@ export function unseoHall(s:Shed,hi:number){
     for(const t of [4.4,12.8])pillar(s,'paint',k*t,face+1,y0,y0+3.4,.24,0xe0e1de)
   }
   mass(s,'granite',0,(wall+face)/2+1.6,y0-.2,face-wall+3.4,.44,34,0xb8b8b2)
-  title(s,6.5,wall+.16,y0+6.1,8,1)
+  // The name stands on the roof, right of the arch: photos 20268 and 46911.
+  const at=28.2
+  title(s,20.6,at,crest(at)+1.55,8,1)
+  for(const t of [16.9,19.4,21.8,24.3]){
+    bar(s,[t,at-.06,crest(at)-.1],[t,at-.06,crest(at)+2.3],.04,0x3d4a58)
+    bar(s,[t,at-1.3,crest(at-1.3)],[t,at-.06,crest(at)+1.9],.03,0x3d4a58)
+  }
+  for(const h of [.7,2.35])bar(s,[16.5,at-.06,crest(at)+h],[24.7,at-.06,crest(at)+h],.035,0x3d4a58)
 }

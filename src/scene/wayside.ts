@@ -14,6 +14,7 @@ import {incheonSpur} from './incheon-terminal.ts'
 import {joinAxes} from './yard-joins.ts'
 import {yeongdeungpoLayout} from './yeongdeungpo.ts'
 import {yongsanNorthAxes} from './yongsan-north-yard.ts'
+import {yeojuRoads} from './stations/yeoju-yard.ts'
 import {gapAt,isTube,sideRoads,sidingAt} from './way.ts'
 import {platformReach,railCentre} from './turnout.ts'
 import {sitesIn,type Signal,type Beacon} from './waysidePlan.ts'
@@ -57,7 +58,7 @@ export function roadAxes(c:Course,d:number,joins=true):number[]{
   if(guro)return guro.positions
   const fork=gaebongAt(c,d)
   if(fork)return [0,...fork.roads,...fork.links].map(x=>typeof x==='number'?x:x(d))
-  return [0,gapAt(c,d),...sideRoads(c,d),...gyeongwonExtra(c,d),...susaekRails(c,d),...incheonSpur(c,d),...(joins?joinAxes(c,d):[])]
+  return [0,gapAt(c,d),...sideRoads(c,d),...gyeongwonExtra(c,d),...susaekRails(c,d),...incheonSpur(c,d),...yeojuRoads(c,d),...(joins?joinAxes(c,d):[])]
 }
 /** Whether a mast at world coordinates would stand on a road. */
 export function onRoad(c:Course,x:number,z:number,near:number){

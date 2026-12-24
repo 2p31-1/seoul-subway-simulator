@@ -7,7 +7,7 @@
 //! and the lengths of the boxes are read off the frames and are estimates.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use super::seoul_tunnel::{COMMON, TunnelShape, seoul_tunnel, tunnel_profile};
-use super::turnout::{junction, rail_centre};
+use super::tunnel_links::{TIMBER, TunnelLink, draw_link, tunnel_link};
 use super::way::{gap_at, proportions};
 use crate::course::{Course, Platform};
 use crate::geom::{Extrude, ExtrudeGeometry, Geometry, Shape};
@@ -98,42 +98,18 @@ pub fn goldline_power(c: &Course, d: f64, second: bool) -> f64 {
 }
 /// The link from the Gimpo Airport road to the Yangchon road, seen in frames
 /// 60504 and 60626. It leaves the first on the Yangchon side of the break.
-fn link(b: &Batch, a: f64, z: f64, p: f64, q: f64) {
-    let c = &*b.course;
+pub fn goldline_link(c: &Course, p: f64, q: f64) -> TunnelLink<'_> {
     let half = 24.;
     let mid = (p + q) / 2.;
-    let (start, end) = (mid - c.dir * half, mid + c.dir * half);
-    let main = |d: f64| if c.dir > 0. { 0. } else { gap_at(c, d) };
-    let other = |d: f64| gap_at(c, d) - main(d);
-    let axis = |d: f64| {
-        let t = js::min(1., js::max(0., (d - start) / (end - start)));
-        main(d) + (other(d) - main(d)) * t * t * (3. - 2. * t)
-    };
-    let (low, high) = (mid - half, mid + half);
-    let w = rail_centre(c.line.train.gauge);
-    if start >= a && start < z {
-        junction(b, start, end, &main, &axis);
+    tunnel_link(c, mid - c.dir * half, mid + c.dir * half, 1.)
+}
+/// Material of the thin skin that carries the spill of the wall lamps.
+pub fn spill_skin(b: &Batch) -> Mat {
+    if !b.kit.has(SPILL) {
+        let map = b.kit.material(Mat::LINER).map.clone();
+        b.kit.set("goldline-spill", Material { map, transparent: true, depth_write: false, blending: Blending::Additive, ..Material::basic() });
     }
-    if end >= a && end < z {
-        junction(b, end, start, &other, &axis);
-    }
-    // The blades take over where the heads would run into the main rails.
-    let (from, to) = (js::max(a, low + 4.), js::min(z, high - 4.));
-    if to > from {
-        for x in [-w, w] {
-            let foot = [P(x - 0.061, -0.157), P(x - 0.031, -0.09), P(x - 0.031, -0.02), P(x + 0.031, -0.02), P(x + 0.031, -0.09), P(x + 0.061, -0.157)];
-            let head = [P(x - 0.034, -0.02), P(x - 0.033, -0.002), P(x + 0.033, -0.002), P(x + 0.034, -0.02)];
-            let along = Sweep { shift: Some(&axis), banked: true, ..Sweep::default() };
-            b.sweep_with(Mat::STEEL, from, to, &foot, 0x86563b, 1., 1., along);
-            b.sweep_with(Mat::CHROME, from, to, &head, 0xb5aca0, 1., 1., along);
-        }
-    }
-    // Timber bearers lie across the slab under the whole link.
-    for d in js::upto(js::ceil(js::max(a, low) / 0.625) * 0.625, js::min(z, high), 0.625) {
-        let x = axis(d);
-        let near = if js::abs(x - main(d)) < js::abs(x - other(d)) { main(d) } else { other(d) };
-        b.box_(Mat::SLEEPER, d, (x + near) / 2., -0.263, js::abs(x - near) + 2.4, 0.23, 0.24, 0x6d5a49);
-    }
+    SPILL
 }
 fn vault_profile(wall: f64) -> Vec<ProfilePoint> {
     let mut line = vec![P3(-wall, -0.4, 0.55)];
@@ -202,14 +178,10 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
     let lit = Sweep { shift: Some(&centre), lum: Some(&light), ..Sweep::default() };
     let plain = Sweep { shift: Some(&centre), ..Sweep::default() };
     b.sweep_with(Mat::LINER, a, z, &profile, 0xaec4b9, 4.8, 1.5, Sweep { stretch: Some(&width), ..lit });
-    if !b.kit.has(SPILL) {
-        let map = b.kit.material(Mat::LINER).map.clone();
-        b.kit.set("goldline-spill", Material { map, transparent: true, depth_write: false, blending: Blending::Additive, ..Material::basic() });
-    }
     let skin = 0.985;
     let inner: Vec<_> = profile.iter().map(|&[x, y, _]| P(x * skin, if y > SPRING { SPRING + (y - SPRING) * skin } else { y })).collect();
     let shine = Sweep { shift: Some(&centre), lum: Some(&glow), stretch: Some(&width), ..Sweep::default() };
-    b.sweep_with(SPILL, a, z, &inner, 0xcfe3d6, 4.8, 3.5, shine);
+    b.sweep_with(spill_skin(b), a, z, &inner, 0xcfe3d6, 4.8, 3.5, shine);
     b.sweep_with(Mat::BED, a, z, &[P(-side, -0.38), P(side, -0.38)], 0x4c4d4d, 3., 1.5, Sweep { stretch: Some(&width), ..plain });
     // Lining joints of the travelling formwork.
     if vault {
@@ -248,7 +220,7 @@ pub fn goldline_tunnel(b: &Batch, a: f64, z: f64) {
         repeat(a, z, 0.8, 0., |d| b.box_(Mat::STEEL, d, centre(d), DECK + RAIL / 2., 0.05, RAIL, 0.07, 0xb4b6b3));
     }
     for [p, q] in crossovers(c) {
-        link(b, a, z, p, q);
+        draw_link(b, a, z, &goldline_link(c, p, q), false, TIMBER);
     }
     for s in [-1., 1.] {
         let edge = |d: f64| centre(d) + s * half(d);

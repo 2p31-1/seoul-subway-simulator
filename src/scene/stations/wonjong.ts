@@ -4,7 +4,8 @@ import type {Apron} from '../openStation.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {access,hood,lid,type X} from './incheon2-underground.ts'
+import {stationHall} from '../concourse.ts'
+import {access,hallSill,hood,lid,type X} from './incheon2-underground.ts'
 import {seat,stone} from './incheon2.ts'
 
 // Commons, 20230701 and 20260703 원종역 승강장. Each island serves one
@@ -12,7 +13,11 @@ import {seat,stone} from './incheon2.ts'
 // the middle and hides the lamps that wash the raised strips over the doors.
 // No posts stand on the platform. Dimensions and the plan of the stairs are
 // estimates.
-const bank=24,mouth=10.5,half=1.55
+// The bank lies as at the other underground stations of the line, where the
+// ticket hall looks for it.
+const bank=25,mouth=10.5,half=1.55
+/** Width of the opening over the stairs. It lies 5 cm right of the middle. */
+export const wonjongWell=2*half-.1
 
 export function wonjongInterior(b:Batch,st:Platform,aprons:Apron[],labels:ReturnType<typeof signs>,
   a:number,z:number,f:number,y:number){
@@ -99,7 +104,8 @@ export function wonjongInterior(b:Batch,st:Platform,aprons:Apron[],labels:Return
     // Stairs and escalators rise through the lowered ceiling.
     const skip=3.4,middle:X=u=>face(u-skip-half)
     for(const k of [-1,1])access(b,middle,skip+2*half,f,low,upper,t=>at(k*(bank+t)),
-      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k)
+      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,
+      k*dir>0&&stationHall(st)?hallSill(f):upper)
     for(const k of [-1,1])for(const j of [-1,1]){
       b.box('bumps',at(k*(bank+j*13.4+(j>0?.7:0))),mid,f+.013,2*half-.3,.025,.3)
     }

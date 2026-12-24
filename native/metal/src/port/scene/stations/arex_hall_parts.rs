@@ -1,5 +1,5 @@
 //! src/scene/stations/arex-hall-parts.ts
-use super::arex_parts::{Shed, across, along};
+use super::arex_parts::{Shed, across, along, turn_of};
 use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
@@ -62,6 +62,6 @@ pub fn front(s: &Shed, a: f64, z: f64, q: f64, low: f64, high: f64, pitch: f64, 
 }
 /// The station name on a wall that faces away from the tracks on side k.
 pub fn title(s: &Shed, t: f64, q: f64, y: f64, w: f64, k: f64) {
-    let side = k * s.b.course.dir;
+    let side = k * turn_of(s);
     s.b.face(s.labels.exterior, along(s, t), across(s, q + k * 0.04), y, w, w * 0.2, side * HALF, WHITE, 0.);
 }

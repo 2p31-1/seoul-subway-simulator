@@ -78,6 +78,10 @@ const LIFTS: [Lift; 20] = [
     Lift { x: 8770.1, z: 6089.7, yaw: -1.3423, glass: 0x9dbdb2, frame: 0x8b9a94, base: 0.3, band: Some(Band::Dark), tall: Some(5.4), curb: false },
 ];
 const SIZE: f64 = 3.;
+/// Whether a post of this radius stands in or against a lift.
+pub fn at_street_lift(x: f64, z: f64, radius: f64) -> bool {
+    LIFTS.iter().any(|e| js::hypot(&[x - e.x, z - e.z]) < 2.4 + radius)
+}
 
 fn band_sign(b: &Batch, band: Band) -> Mat {
     let (name, ground, letters) = match band {

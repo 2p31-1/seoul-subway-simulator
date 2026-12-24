@@ -5,7 +5,10 @@
 use seoul_port::course::Course;
 use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::{Model, Shape};
+use seoul_port::scene::clearance::Clearance;
+use seoul_port::scene::land::Surface;
 use seoul_port::scene::platform_access::platform_exits;
+use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::station::Station;
 use seoul_port::scene::way::track_section;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
@@ -62,6 +65,7 @@ fn digest_of_every_shape() {
             jobs.push((line.code.clone(), dir, from));
         }
     }
+    let files = LandData::load().unwrap();
     let next = AtomicUsize::new(0);
     let work = || {
         let mut out = vec![];
@@ -75,10 +79,12 @@ fn digest_of_every_shape() {
                 continue;
             };
             let c = Arc::new(Course::new(&plan.line, *dir, &tracks));
+            // 대합실의 밑동이 땅에 닿는다. 땅 자체는 견주지 않는다.
+            let land = SeoulLand::new(&c, &files, &Arc::new(Clearance::new(&c)));
             for st in &c.stations {
                 let made = attempt(|| {
                     let s = Station::new(&c, &kit, st, &net);
-                    let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit));
+                    let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit, &|x, z| land.ground(x, z)));
                     digest(s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).chain(&hall), &kit)
                 });
                 out.push(format!("{key}\t{dir}\t역 {} {}\t{made}\t{:?}", st.stop.code, st.stop.name, platform_exits(&c, st)));

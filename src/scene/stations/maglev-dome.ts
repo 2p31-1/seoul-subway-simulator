@@ -102,15 +102,28 @@ export function terminalDome(s:Shed){
     const e=4*PI*(i+.5)/spokes,wide=Math.abs(Math.atan2(Math.sin(e),Math.cos(e)))
     const cell=j?[inner(i,j),inner(i,j+1),inner(i+1,j+1),inner(i+1,j)]:[inner(i,0),inner(i,1),inner(i+1,1)]
     const glass=wide<1.2&&j>2&&j<6
-    const colour=glass?[0xd3dcd9,0xc3cfcb][(i+j)%2]:[0xb3b6b5,0xaaaead][(i+j)%2]
-    // Trusses cross the glazing (photos 20494 and 1005), flat and unlit.
-    if(glass)for(const u of [0,1/3,2/3])for(const turned of [false,true]){
-      const [p,q,r,o]=cell,w=u?.02:.045
-      const on=(x:number,y:number):Spot=>{
-        const c=[0,1,2].map(n=>(p[n]*(1-y)+q[n]*y)*(1-x)+(o[n]*(1-y)+r[n]*y)*x)
-        return [c[0]*.988+PEAK[0]*.012,c[1]*.988+PEAK[1]*.012,c[2]-.2]
+    const colour=glass?[0xe4eae8,0xdbe3e0][(i+j)%2]:[0xb3b6b5,0xaaaead][(i+j)%2]
+    // Two layers of pale tubes with braces between them cross the glazing
+    // (photos 1005, 20494 and 52908). Drawn as flat unlit strips.
+    if(glass){
+      const n=3,[p,q,r,o]=cell
+      const on=(x:number,y:number,deep:number):Spot=>{
+        const c=[0,1,2].map(k=>(p[k]*(1-y)+q[k]*y)*(1-x)+(o[k]*(1-y)+r[k]*y)*x)
+        return [c[0]*(1-deep)+PEAK[0]*deep,c[1]*(1-deep)+PEAK[1]*deep,c[2]-.2-deep*18]
       }
-      patch('light',turned?[on(0,u),on(1,u),on(1,u+w),on(0,u+w)]:[on(u,0),on(u,1),on(u+w,1),on(u+w,0)],u?0x8d9596:0x62696c)
+      const strip=(a:Spot,z:Spot,w:number,color:number)=>{
+        // Turned to the platform below, so that the tubes keep their width.
+        const mid=a.map((v,k)=>(v+z[k])/2),eye=[-mid[0],6-mid[1],1.6-mid[2]],run=z.map((v,k)=>v-a[k])
+        const side=[run[1]*eye[2]-run[2]*eye[1],run[2]*eye[0]-run[0]*eye[2],run[0]*eye[1]-run[1]*eye[0]]
+        const l=w/2/Math.hypot(...side),t=(v:Spot,m:number)=>v.map((x,k)=>x+side[k]*l*m) as Spot
+        patch('light',[t(a,-1),t(a,1),t(z,1),t(z,-1)],color)
+      }
+      for(let u=0;u<n;u++)for(let v=0;v<n;v++){
+        const at=(x:number,y:number,deep:number)=>on((u+x)/n,(v+y)/n,deep)
+        strip(at(0,0,.01),at(1,0,.01),.12,0x8d9596);strip(at(0,0,.01),at(0,1,.01),.12,0x8d9596)
+        strip(at(0,.5,.07),at(1,.5,.07),.26,0x9aa1a2);strip(at(.5,0,.07),at(.5,1,.07),.2,0xa7adad)
+        for(const [x,y] of [[0,0],[1,1],[0,1]])strip(at(x,y,.012),at(.5,.5,.07),.13,0x7a8283)
+      }
     }
     for(const piece of wide<.5&&j>4?clear(cell):[cell])patch('light',piece,colour)
   }

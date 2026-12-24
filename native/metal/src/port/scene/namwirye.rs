@@ -154,8 +154,10 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
             if i % 4. == 1. {
                 let q = wall - s * 0.25;
-                b.box_(Mat::PAINT, m, q, f + 1.64, 0.096, 0.97, 1.81, IVORY);
-                b.face(labels.name_for(s != st.side), m, q - s * 0.052, f + 1.64, 1.77, 0.944, -s * HALF, 0xffffff, 0.);
+                // The board covers the whole breadth of a flat white pillar.
+                b.box_(Mat::PAINT, m, q, (roof + f) / 2., 0.096, roof - f, 0.52, IVORY);
+                let plate = if s == st.side { labels.pole } else { labels.far_pole };
+                b.face(plate, m, q - s * 0.052, f + 1.68, 0.5, 0.88, -s * HALF, 0xffffff, 0.);
             } else if i % 4. == 2. {
                 bench(m, wall - s * 0.73, s);
             } else if i == 15. {

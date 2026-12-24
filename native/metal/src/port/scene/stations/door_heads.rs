@@ -17,8 +17,9 @@ pub fn door_head(route: &str, id: &str) -> Option<DoorHead> {
     // Woojangsan, the stations with doors of 2009 and later in the east, and the
     // Macheon branch. Wangsimni had a white strip before its doors were renewed.
     let number = id.parse::<u32>().ok();
-    if id.starts_with('P') || matches!(number, Some(516 | 536 | 538 | 540..=543 | 545..=553)) {
-        return Some(DoorHead { band: Some(0x555a66), stripe: id == "536" });
+    if id.starts_with('P') || matches!(number, Some(516 | 536 | 540..=543 | 545..=553)) {
+        let branch = id.starts_with('P') || id == "548";
+        return Some(DoorHead { band: Some(if branch { 0x555a66 } else { 0x687183 }), stripe: id == "536" });
     }
     // The extension to Hanam prints the names on plain white panels.
     Some(DoorHead { band: None, stripe: number.is_some_and(|n| n < 554) })
@@ -50,7 +51,7 @@ pub fn door_panes(route: &str, id: &str) -> Option<DoorPanes> {
         return None;
     }
     if number >= 554 {
-        return Some(DoorPanes { rim: 0x2f3434, frame: Some(0x9b9d9a), glass: Some(0x66716f), bar: 0xc98f45, ..pale });
+        return Some(DoorPanes { rim: 0x2f3434, frame: Some(0xb9bbb8), glass: Some(0x5c6262), bar: 0xc98f45, ..pale });
     }
     let east = door_head(route, id).is_some_and(|head| head.band.is_some());
     let ads = matches!(number, 520 | 521 | 523 | 524 | 528 | 534 | 537 | 539 | 545..=547);
@@ -71,7 +72,7 @@ mod tests {
         for id in ["516", "536", "540", "545", "553", "P549", "P555"] {
             assert!(band("K5M", id).is_some(), "{id}");
         }
-        for id in ["510", "522", "534", "537", "539", "544"] {
+        for id in ["510", "522", "534", "537", "538", "539", "544"] {
             assert_eq!(door_head("K5", id), Some(DoorHead { band: None, stripe: true }), "{id}");
         }
         for id in ["554", "555", "556", "557", "558"] {

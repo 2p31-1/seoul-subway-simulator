@@ -53,8 +53,8 @@ const SPRING: f64 = 2.12;
 const RISE: f64 = 5.03;
 const EDGE: f64 = 3.45;
 const JOINTS: i32 = 28;
-pub fn vault_point(gap: f64, i: i32) -> Vector2 {
-    let theta = i as f64 * PI / JOINTS as f64;
+pub fn vault_point(gap: f64, i: f64) -> Vector2 {
+    let theta = f64::from(i) * PI / f64::from(JOINTS);
     v2(gap / 2. - (EDGE + gap / 2.) * js::cos(theta), SPRING + RISE * js::sin(theta))
 }
 
@@ -64,7 +64,7 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
     let light = |d: f64, _: f64, _: f64| 0.67 + 0.11 * js::cos(d * 0.23) + 0.18 * js::cos(d * PI / 20.);
     let mut profile = vec![P3(-EDGE, -0.4, 0.44)];
     for i in 0..=JOINTS {
-        let p = vault_point(0., i);
+        let p = vault_point(0., i as f64);
         profile.push(P3(p.x, p.y, 0.77 + 0.23 * js::cos(i as f64 * 0.42)));
     }
     profile.push(P3(EDGE, -0.4, 0.42));
@@ -79,7 +79,7 @@ pub fn mountain_lining(b: &Batch, a: f64, z: f64, gap: &dyn Fn(f64) -> f64) {
         let d = i * 10.;
         let w = gap(d);
         for k in 0..JOINTS {
-            let (p, q) = (vault_point(w, k), vault_point(w, k + 1));
+            let (p, q) = (vault_point(w, k as f64), vault_point(w, (k + 1) as f64));
             b.rod(Mat::RUBBER, b.coord(d, p.x, p.y), b.coord(d, q.x, q.y), 0.012, 0x433b35, 0.);
         }
         i += 1.;
@@ -133,7 +133,7 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
     let radius = if single { 3.06 } else { EDGE + mid };
     let (cy, ry) = if single { (2.51, 3.06) } else { (SPRING, RISE) };
     let pos = |row: &Row, i: i32, r: f64| {
-        let theta = i as f64 * PI / JOINTS as f64;
+        let theta = f64::from(i) * PI / f64::from(JOINTS);
         row.place(mid - (radius + r) * js::cos(theta), cy + (ry + r) * js::sin(theta))
     };
     // Flared concrete headwall and a rough, recessed earth face behind it.

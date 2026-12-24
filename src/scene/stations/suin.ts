@@ -7,6 +7,7 @@ import {railFoot} from '../rail-ground.ts'
 import {coveredWalk,gateBoard,letters,pave,pylon,street} from './forecourt.ts'
 import {funnel,hallPiers,nonhyeonFront,soraeFront,wolgotFront} from './suin-front.ts'
 import {Batch,PI,tint} from '../geometry.ts'
+import {stationHall} from '../concourse.ts'
 import type {ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -164,7 +165,7 @@ function frame(b:Batch,d:number,{plan,mid,at}:SuinRoof,cuts:number[],color:numbe
 
 function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan,centre:number){
   const {kind,eave}=plan
-  const panel={hall:0xcdc8ba,truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
+  const panel={hall:0xcdc8ba,truss:0xe3e0d8,gable:0xa7a49b,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
   const pane=kind==='truss'?0xb6d6d6:0x9fcfc6,metal=kind==='gable'?0x7b7d7e:0xd2d4d2
   const sill=f+(kind==='shell'||kind==='hall'?1.15:kind==='gable'?.95:kind==='truss'?.5:1.25)
   const head=kind==='tent'?f+3.1:kind==='wing'?f+3.2:kind==='gable'?f+2.35:eave
@@ -173,7 +174,8 @@ function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan
   b.sweep('glass',a,z,[[x,sill],[x,head]],pane)
   if(kind==='gable'){
     b.sweep('base',a,z,[[x,head],[x,eave],[x-s*.12,eave],[x-s*.12,head]],panel,1.6)
-    for(let y=head+.5;y<eave;y+=.5)b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.03]],0x6f6d6a)
+    for(let y=head+.5;y<eave;y+=.5)b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.03]],0x7d7a74)
+    for(let y=-2.7;y<sill-.1;y+=.5)b.sweep('base',a,z,[[x+s*.056,y],[x+s*.056,y+.03]],0x7d7a74)
   }
   const rows=kind==='shell'||kind==='hall'?[sill,f+1.95,f+3.5,head-.06]:kind==='truss'?[sill,f+1.35,f+2.6,f+3.9,head-.06]:[sill,(sill+head)/2,head-.06]
   for(const y of rows)b.sweep('paint',a,z,[[x-s*.06,y],[x-s*.06,y+.07],[x+s*.05,y+.07]],metal)
@@ -187,6 +189,9 @@ function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan
       b.quad('glass',u,v,w,q,0xa9d6c8)
       const o=(p:number,y:number)=>b.coord(p,x+s*.03,y)
       b.quad('glass',o(d+t,head),o(d+t+.34,head),o(d+t+1.5,eave-.3),o(d+t+1.16,eave-.3),0x86b7ab)
+      // Outside, the strip goes on down to the soffit of the hall (25055, 38984).
+      const g=(y:number)=>d+t+1.16*(y-head)/(eave-.3-head),e=(p:number,y:number)=>b.coord(p,x+s*.07,y)
+      b.quad('steel',e(g(-3.1),-3.1),e(g(-3.1)+.34,-3.1),e(g(sill)+.34,sill),e(g(sill),sill),0x4f8a82)
     }
   }
   if(kind==='wing'){
@@ -234,6 +239,14 @@ function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{
       else b.pole('paint',d,x,(h+f)/2,r,h-f,post)
       if(round===false)b.box('steel',d,x,f+.08,r*1.7+.05,.16,r*1.7+.05,base??0x55524f)
       else b.pole('steel',d,x,f+.08,r+.025,.16,base??0x3b3836)
+      if(plan.kind==='wing'){
+        // Thin terracotta joints between the curved panels (photographs 3576, 6024 and 33751).
+        for(const y of [1.2,2.5,3.8])if(f+y<h)b.pole('paint',d,x,f+y,r+.004,.016,0xb07a62)
+        for(let k=0;k<4;k++){
+          const t=(k+.5)*PI/2
+          b.box('paint',d+Math.cos(t)*r,x+Math.sin(t)*r,(h+f+.16)/2,.016,h-f-.16,.016,0xb07a62)
+        }
+      }
       if(plan.kind==='wing')for(const k of [-1,1])
         b.rod('paint',b.coord(d,x,h-1.5),b.coord(d,x+k*2.1,at(x+k*2.1)-.34),.07,0xb9bab6,.14)
     }
@@ -244,14 +257,26 @@ function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{
 // whole deck, and the enclosed part is limited to the middle of the station.
 function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind:Kind,labels:Signs){
   const l=lo-.12,r=hi+.12,mid=(l+r)/2,span=kind==='vault'?z-a:kind==='gable'?40:46
-  const u=Math.max(a,st.d-span/2),v=Math.min(z,st.d+span/2)
+  // The hall for people on foot lies towards one end of the building. Incheon
+  // Nonhyeon hangs above a street, so its building goes on to the end of it.
+  const room=stationHall(st)?.under?stationHall(st):undefined,hung=room&&kind==='wing'
+  const u=Math.max(a,st.d-span/2),v=Math.min(z,hung?room.z+1.9:st.d+span/2)
   const foot=Math.min(...[u,st.d,v].map(d=>railFoot(b.course,d,mid,-30,r-l,1)))
   if(foot>-4.6)return
-  const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
+  const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa7a49b,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
   const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x7d9fa8,wing:0x5d7f72,vault:0x5a4338}[kind]
+  // An end wall, left open where the hall passes through it.
+  const end=(d:number,low:number)=>{
+    const top=-1.36,p=l+.15,q=r-.15,part=(m:number,n:number,y:number,h:number)=>{
+      if(n-m>.02&&h-y>.02)b.box('base',d,(m+n)/2,(y+h)/2,n-m,h-y,.12,wall)
+    }
+    if(!room||d<room.a-.3||d>room.z+2)return part(p,q,low,top)
+    const m=room.left-.13,n=room.right+.13
+    part(p,m,low,top);part(n,q,low,top);part(m,n,low,room.y-.36)
+  }
   if(kind==='truss'||kind==='tent'||kind==='wing'){
     // The hall under Incheon Nonhyeon hangs above the street.
-    const hall=kind==='wing'?Math.min(-3.6,Math.max(foot+4.2,-5)):foot
+    const hall=hung?room.y-.36:kind==='wing'?Math.min(-3.6,Math.max(foot+4.2,-5)):foot
     for(const s of [-1,1]){
       const x=s<0?l:r
       if(kind==='tent')wolgotFront(b,st,labels,x,s,u,v,(v-u)/6,-3.1)
@@ -265,7 +290,7 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
         }
       }
     }
-    for(const d of [u,v])b.box('base',d,mid,(hall-1.36)/2,r-l-.3,-1.36-hall,.12,wall)
+    for(const d of [u,v])end(d,hall)
     if(kind==='wing')hallPiers(b,u,v,l,r,hall)
     return
   }
@@ -278,9 +303,16 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
       for(let i=0;i<=n;i++)b.box('base',u+(v-u)*i/n,x+s*.14,(foot-3.1)/2,.36,-3.1-foot,.62,0xd3d0c7)
     }else b.sweep('base',u,v,[[x,foot],[x,-3.1]],wall,1.6)
     for(let y=foot+1.3;y<-3.2;y+=1.3)b.sweep('base',u,v,[[x+s*.006,y],[x+s*.006,y+.025]],0x9b9890)
+    // Dark teal glazing on both sides of the doors at Hogupo.
+    if(kind==='gable')for(const o of [-1,1]){
+      const w=span/2-11,d=st.d+o*(11+w/2),n=Math.round(w/1.5)
+      b.box('steel',d,x+s*.03,(foot-3.4)/2+.1,.05,-3.6-foot,w,0x2f5f5c)
+      for(let i=0;i<=n;i++)b.box('paint',d-w/2+w*i/n,x+s*.07,(foot-3.4)/2+.1,.05,-3.6-foot,.07,0x8fa09d)
+      for(let y=foot+1.5;y<-3.8;y+=1.5)b.box('paint',d,x+s*.07,y,.05,.07,w,0x8fa09d)
+    }
     entrance(b,st,kind,labels,x,s,foot,trim)
   }
-  for(const d of [u,v])b.box('base',d,mid,(foot-1.36)/2,r-l-.3,-1.36-foot,.12,wall)
+  for(const d of [u,v])end(d,foot)
 }
 
 // Width of the glazed entrance, letter height and the level of the letters.
@@ -309,7 +341,7 @@ function entrance(b:Batch,st:Platform,kind:Kind,labels:Signs,x:number,s:number,f
   gateBoard(b,labels.entrance,d,x+s*(reach+.08),foot+3.4+canopy/2,canopy>.8?7.4:5.2,s)
   if(kind==='shell'){
     if(labels.exterior)b.face(labels.exterior,d,x+s*.05,y,8.2,1.64,s*PI/2)
-  }else letters(b,labels.exterior,d,x+s*(kind==='vault'||kind==='tent'?.42:.06),y,letter,s)
+  }else if(kind!=='gable')letters(b,labels.exterior,d,x+s*(kind==='vault'||kind==='tent'?.42:.06),y,letter,s)
   if(depth)pave(b,d-25,d+25,x+s*.1,x+s*depth,paving)
   if(kind==='vault'){
     pylon(b,labels.pylon,d+b.course.dir*s*7.5,x+s*9)

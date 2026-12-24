@@ -3,7 +3,7 @@ use super::concourse::{Hall, MOUTH_WIDTH, RISER, station_hall};
 use super::land::Land;
 use super::person::{Person, Terrain};
 use super::platform_access::{PlatformExit, platform_exits};
-use super::subway_entrances::{Entry, entrance_levels, entrances, entrances_near};
+use super::subway_entrances::{Entry, doorstep, entrance_levels, entrances, entrances_near};
 use crate::course::{Course, Platform};
 use crate::geom::{Vector3, v3};
 use crate::js;
@@ -53,12 +53,13 @@ impl Passages {
             let (dx, dz, s, k) = (x - e.x, z - e.z, js::sin(e.yaw), js::cos(e.yaw));
             let (u, v) = (k * dx - s * dz, s * dx + k * dz);
             // A high step or a post in the mouth: press on.
-            let from = if who.stuck >= 0.25 && who.wish.0 * s + who.wish.1 * k > 0.5 { -1. } else { js::min(1.9, e.length / 2.) };
+            let from = if who.stuck >= 0.25 && who.wish.0 * s + who.wish.1 * k > 0.5 { -1.2 } else { js::min(1.9, e.length / 2.) };
             if u.abs() > e.width / 2. || v < from - e.length / 2. || v > e.length / 2. {
                 continue;
             }
             let Some([low, high]) = entrance_levels(land, e) else { continue };
-            if who.feet < low - 0.5 || who.feet > high + 1.8 {
+            // The pavement in front can lie higher than the exit.
+            if who.feet < low - 0.5 || who.feet > high + 2.6 {
                 continue;
             }
             let Some(st) = c.stations.iter().find(|st| st.stop.name == e.station && built(st.index) && Self::near(c, st, e)) else { continue };
@@ -189,7 +190,7 @@ impl Passages {
     pub fn street(e: &Entry, d: f64, land: &dyn Land) -> Arrival {
         let (s, c, v) = (js::sin(e.yaw), js::cos(e.yaw), -e.length / 2. - 1.3);
         let (x, z) = (e.x + s * v, e.z + c * v);
-        Arrival { feet: v3(x, land.ground(x, z) + 0.2, z), yaw: e.yaw, d, way: None }
+        Arrival { feet: v3(x, doorstep(land, e, x, z) + 0.2, z), yaw: e.yaw, d, way: None }
     }
     fn outside(c: &Course, st: &Platform, p: Vector3, land: &dyn Land) -> Option<&'static Entry> {
         let mut best = None;
