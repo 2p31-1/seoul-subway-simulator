@@ -13,6 +13,8 @@ use crate::scene::stations::namwirye_yard::namwirye_yard;
 use crate::scene::verge::verge;
 use crate::scene::way::gap_at;
 
+/// The way-out boards are lit orange, not yellow (6318, 6321).
+const WAY_OUT: u32 = 0xffd6b8;
 const IVORY: u32 = 0xe4e2dc;
 const ALUMINIUM: u32 = 0xbcc3c4;
 const SLATE: u32 = 0x46515a;
@@ -228,7 +230,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
     b.box_(Mat::GLASS, at(-8.), stair, 9.22, 3.2, 4.65, 0.072, 0x86bac1);
     b.box_(Mat::STRIP, at(-3.5), stair, top - 0.24, 0.13, 0.077, 8.92, 0xf8f6e5);
     b.box_(Mat::PAINT, at(-8.), stair, f + 2.91, 2.34, 0.62, 0.16, SLATE);
-    b.face(labels.exit, at(-8.09), stair, f + 2.91, 2.25, 0.56, if dir > 0. { 0. } else { PI }, 0xffffff, 0.);
+    b.face(labels.exit, at(-8.09), stair, f + 2.91, 2.25, 0.56, if dir > 0. { 0. } else { PI }, WAY_OUT, 0.);
     // Columns below the bridge and the lift behind them, 6326 and 6327. Their
     // distances along the platform are estimates.
     let column = stair + dir * 1.35;
@@ -253,7 +255,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
         b.box_(Mat::LIGHT, at(i * 1.1), x(outer + 0.68), f + 0.9, 0.08, 0.056, 0.22, 0x4dfabb);
     }
     b.box_(Mat::BASE, st.d, x(outer + 0.1), f + 2.64, 0.17, 0.67, 2.61, SLATE);
-    b.face(labels.exit, st.d, x(outer), f + 2.64, 2.5, 0.63, -dir * HALF, 0xffffff, 0.);
+    b.face(labels.exit, st.d, x(outer), f + 2.64, 2.5, 0.63, -dir * HALF, WAY_OUT, 0.);
     // Glazed crossover into the upper floor of the station building.
     let passage = |from: f64, to: f64, t: f64, width: f64| {
         let u = x((from + to) / 2.);

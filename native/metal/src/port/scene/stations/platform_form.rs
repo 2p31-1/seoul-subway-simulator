@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::{BOSS_PITCH, CEILING, CEILING_BOARD, CEILING_BOSS, CEILING_PITCH, PAVING, PAVING_PITCH, Wall, ceiling_glow};
 use crate::scene::station_survey::Lights;
+use crate::scene::stations::folded_ceiling::folded_ceiling;
 use crate::scene::stations::pier_signs::pier_plates;
 use crate::scene::stations::ribbed_wall::ribbed_wall;
 use crate::scene::stations::stair_bay::{Bay, stair_bay};
@@ -459,6 +460,8 @@ pub struct Form {
     /// A barrel vault of this rise covers the narrow part past the step. The rest
     /// is flat.
     pub crest: Option<f64>,
+    /// Depth of the folded plates over the narrow part past the step.
+    pub folds: Option<f64>,
     /// Rise of a shallow arch over the walkway, between a flat strip along the
     /// wall or the columns and the lamps over the doors.
     pub arc: Option<f64>,
@@ -638,6 +641,7 @@ impl Default for Form {
             lane_beside: None,
             cuff: None,
             crest: None,
+            folds: None,
             arc: None,
             trail_to: None,
             band_from: None,
@@ -796,6 +800,7 @@ struct Row<'a> {
     lane_beside: Option<f64>,
     cuff: Option<f64>,
     crest: Option<f64>,
+    folds: Option<f64>,
     arc: Option<f64>,
     trail_to: Option<f64>,
     band_from: Option<f64>,
@@ -964,6 +969,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.lane_beside = r.lane_beside.or(p.lane_beside);
             p.cuff = r.cuff.or(p.cuff);
             p.crest = r.crest.or(p.crest);
+            p.folds = r.folds.or(p.folds);
             p.arc = r.arc.or(p.arc);
             p.trail_to = r.trail_to.or(p.trail_to);
             p.band_from = r.band_from.or(p.band_from);
@@ -2479,6 +2485,12 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     run(step, z, last);
                 } else {
                     run(a, z, x);
+                }
+            }
+            if let (Some(drop), Some(jut)) = (form.folds.filter(|_| !centre), form.jut) {
+                let part = if s > 0. { [step + 0.3, z - 0.3] } else { [a + 0.3, step - 0.3] };
+                if part[1] < well[0] || part[0] > well[1] {
+                    folded_ceiling(b, part, [edge - s * 1.1, edge - s * (jut[1] - 0.55)], h, drop, s, panel);
                 }
             }
             let broad = rows.len();
