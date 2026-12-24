@@ -675,6 +675,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
+        // The platform roads lie outside the two mains, 36 m apart (OSM).
+        if key == "Kc" && code == "K137" {
+            siding = Some("outer");
+        }
         if jangam || sinnae || kkachisan || uncheon || jipyeong || dobongsan || terminal || gimpo {
             siding = None;
         }
