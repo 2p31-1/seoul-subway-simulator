@@ -18,10 +18,13 @@ type Front={
   rows?:[number,number,number][]
   /** Canopy over the doors, top above the square, and a top which rises in a quarter arc. */
   canopy?:number;top?:number;swoop?:boolean
+  /** A metal upper part which rises and overhangs at the right-hand end. */
+  prow?:boolean
 }
 const fronts:Record<string,Front>={
-  // Soyosan (#25122, #30980): stone panels around a wide dark window.
-  '100':{from:-42,to:41,side:-1,at:-2,width:34,deep:8,wall:0xb3a89c,lower:0xb5b0a7,glass:0x4f7a74,roof:0xa9a59d,shape:'slab',rows:[[5,2.9,0]],canopy:0x2459a8},
+  // Soyosan (#25122, #30980): stone panels around a wide dark window. The hall
+  // reaches 39 m from the track, as on the map.
+  '100':{from:-42,to:41,side:-1,at:-1,width:35,deep:27.6,wall:0xb3a89c,lower:0xb5b0a7,glass:0x4f7a74,roof:0xa9a59d,shape:'slab',rows:[[5,2.9,0]],canopy:0x2459a8},
   // Bosan (#32209, #38908): sky-blue ground floor under white panels.
   '102':{from:-104,to:104,side:1,at:0,width:40,deep:3.6,wall:0xdfe3e4,lower:0x6aa9bd,glass:0x6fb3bd,roof:0xc4c9ca,shape:'slab',rows:[[4.7,3.4,0]],canopy:0x5fa9c9},
   // Dongducheonjungang (#19159, #20195): a white arch over the glazing.
@@ -49,8 +52,8 @@ const fronts:Record<string,Front>={
   // #31541) and Baebang (#19100, #31538) on the lines to Sinchang.
   'P158':{from:-100,to:104,side:1,at:0,width:15,deep:6,wall:0xcfcdc6,lower:0xc3c1ba,glass:0x3f4a4c,roof:0xb0aea7,shape:'gate',top:7},
   'P171':{from:-103,to:104,side:1,at:0,width:60,deep:3.4,wall:0xd3c4bd,lower:0xc9bab2,glass:0x5f8d8c,roof:0xb9b3ae,shape:'slab',rows:[[5,2.7,5]],canopy:0x9fc4bd},
-  'P173':{from:-100,to:104,side:1,at:0,width:46,deep:5,wall:0xa9aaa7,lower:0xc7a983,glass:0x3f7f76,roof:0xa3a6a6,shape:'slab',canopy:0x3f8a80},
-  'P174':{from:-45,to:13,side:1,at:-16,width:0,deep:0,wall:0xe2e5e4,lower:0xc9ccca,glass:0xb9c9ca,roof:0xd3d8d8,shape:'slab'}
+  'P173':{from:-100,to:104,side:1,at:0,width:46,deep:5,wall:0xa9aaa7,lower:0xc7a983,glass:0x3f7f76,roof:0xa3a6a6,shape:'slab',canopy:0xb4bab5,prow:true},
+  'P174':{from:-45,to:13,side:1,at:-4,width:0,deep:0,wall:0xe2e5e4,lower:0xc9ccca,glass:0xb9c9ca,roof:0xd3d8d8,shape:'slab'}
 }
 
 const pillared=new Set(['100','103','105','106','107','108','109','112','P158','P171','P173'])
@@ -101,14 +104,21 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     const g=pts.map(([t,x,y])=>b.coord(at+t,place(at+t,x),y))
     b.quad(key,g[0],g[1],g[2],g[3],color,tile);b.quad(key,g[3],g[2],g[1],g[0],color,tile)
   }
+  // The end on the right hand of someone facing the front, in both directions.
+  const right=s*c.layoutSign(st.d)
+  // Tangjeong (#42592): the metal upper part rises and leans out to one end.
+  const prow=(t:number)=>v.prow?Math.max(0,(right*t/half+.35)/1.35):0
+  // Height of the curved roof at a share of its span, which starts 7 m
+  // inside the outer edge of the platform.
+  const span=deep+8.3,sheet=(u:number)=>9.75-5.1*u**1.8
   // Roof slab and the two ends.
   const plain=v.shape==='slab'||v.shape==='gate'
-  if(v.shape!=='curve'&&!v.swoop){
+  if(v.shape!=='curve'&&!v.swoop&&!v.prow){
     box('base',0,core,top+.2,deep+.9,.4,v.width+.9,v.roof)
     box('cement',0,core,top-.06,deep,.12,v.width,0x9c9a93)
   }
   for(const k of [-1,1]){
-    const y=v.swoop&&k<0?ground+4.2:top
+    const y=v.swoop&&k*right<0?ground+4.2:top
     box('front-panel',k*(half-.15),core,(foot+y)/2,deep,y-foot,.3,v.wall)
   }
   if(v.shape==='piers'){
@@ -142,14 +152,31 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     glazed(0,out-s*2.6,ground,ground+4.4,v.width-.6)
   }else if(v.shape==='slab'){
     // Panels above a glazed ground floor.
-    const lift=ground+3.2,n=v.swoop?16:1
-    const rise=(t:number)=>v.swoop?ground+4.2+(top+1.3-ground-4.2)*Math.sqrt(Math.max(0,1-Math.min(1,(half-t)/v.width)**2)):top
+    const lift=ground+3.2,n=v.swoop?16:v.prow?12:1
+    const rise=(t:number)=>v.swoop?ground+4.2+(top+1.3-ground-4.2)*Math.sqrt(Math.max(0,1-Math.min(1,(half-right*t)/v.width)**2)):top+3.4*prow(t)
     for(let i=0;i<n;i++){
       const p=-half+i*v.width/n,q=p+v.width/n
-      quad('front-panel',[[p,out,lift],[q,out,lift],[q,out,rise(q)],[p,out,rise(p)]],v.wall)
-      if(v.swoop)quad('roof-deck',[[p,edge,rise(p)],[q,edge,rise(q)],[q,out+s*.1,rise(q)],[p,out+s*.1,rise(p)]],v.roof,1.6)
+      quad('front-panel',[[p,out,lift],[q,out,lift],[q,out+s*1.7*prow(q),rise(q)],[p,out+s*1.7*prow(p),rise(p)]],v.wall)
+      if(v.swoop||v.prow)quad('roof-deck',[[p,edge,rise(p)],[q,edge,rise(q)],[q,out+s*(.1+1.7*prow(q)),rise(q)],[p,out+s*(.1+1.7*prow(p)),rise(p)]],v.roof,1.6)
     }
-    if(v.swoop)quad('front-panel',[[half,edge,top],[half,out,top],[half,out,rise(half)],[half,edge,rise(half)]],v.wall)
+    if(v.swoop){const t=right*half;quad('front-panel',[[t,edge,top],[t,out,top],[t,out,rise(t)],[t,edge,rise(t)]],v.wall)}
+    if(v.prow){
+      // The end overhangs the forecourt: a raked face with one large window,
+      // carried by blue raking struts.
+      const t=right*half,u=right*(half+1.2),w=right*(half+5),y=rise(t),back=edge+s*.6,face=out+s*1.7
+      quad('front-panel',[[t,out,lift],[u,out,lift+.9],[w,face,y],[t,face,y]],v.wall)
+      quad('front-panel',[[t,back,lift],[u,back,lift+.9],[w,back,y],[t,back,y]],v.wall)
+      quad('roof-deck',[[t,back,y],[w,back,y],[w,face,y],[t,face,y]],v.roof,1.6)
+      quad('cement',[[t,back,lift],[u,back,lift+.9],[u,out,lift+.9],[t,out,lift]],v.wall)
+      quad('front-panel',[[u,back,lift+.9],[u,out,lift+.9],[w,face,y],[w,back,y]],v.wall)
+      const at4=(h:number,k:number)=>[u+(w-u)*h+right*.04,back+(out+(face-out)*h-back)*k,lift+.9+(y-lift-.9)*h] as const
+      quad('steel',[at4(.3,.15),at4(.3,.85),at4(.86,.85),at4(.86,.15)],v.glass)
+      for(const k of [.15,.38,.62,.85])b.rod('paint',b.coord(at+at4(.3,k)[0],place(at+at4(.3,k)[0],at4(.3,k)[1]),at4(.3,k)[2]),b.coord(at+at4(.86,k)[0],place(at+at4(.86,k)[0],at4(.86,k)[1]),at4(.86,k)[2]),.05,0xc6cac9)
+      for(const k of [.12,.88])for(const m of [-1.4,1.9]){
+        const x=back+(out-back)*k,foot2=t+right*.4
+        b.rod('paint',b.coord(at+foot2,place(at+foot2,x),ground),b.coord(at+t+right*m,place(at+t+right*m,x),lift+(m>0?1.5:0)),.14,0x2c559c)
+      }
+    }
     box('cement',0,core,lift-.06,deep,.12,v.width,0xbdbab1)
     glazed(0,out-s*1.1,ground,lift-.1,v.width-.5)
     const posts=Math.max(1,Math.round(v.width/8.6))
@@ -184,10 +211,11 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     glazed(0,out-s*1.9,ground,ground+3,inner*2-.3)
     const low=ground+3.1
     box('base',0,out-s*1.1,low+.42,2.1,.84,inner*2-.3,v.wall)
-    box('steel',0,out-s*.95,(low+.84+top)/2,.1,top-low-.84,inner*2-.3,v.glass)
+    const head=v.shape==='curve'?sheet((7+deep-.95)/span)-.05:top
+    box('steel',0,out-s*.95,(low+.84+head)/2,.1,head-low-.84,inner*2-.3,v.glass)
     const n=Math.max(4,Math.round(inner*2/2.1))
-    for(let i=1;i<n;i++)box('base',-inner+i*inner*2/n,out-s*.89,(low+.84+top)/2,.07,top-low-.84,.08,0xcfd3d1)
-    for(let y=low+2;y<top-.5;y+=1.25)box('base',0,out-s*.89,y,.07,.07,inner*2-.4,0xcfd3d1)
+    for(let i=1;i<n;i++)box('base',-inner+i*inner*2/n,out-s*.89,(low+.84+head)/2,.07,head-low-.84,.08,0xcfd3d1)
+    for(let y=low+2;y<head-.5;y+=1.25)box('base',0,out-s*.89,y,.07,.07,inner*2-.4,0xcfd3d1)
     for(const o of [-.33,.33])b.pole('base',at+o*inner*2,place(at+o*inner*2,out-s*.75),(foot+low)/2,.42,low-foot,0xd2d1cb)
   }
   function glazed(t:number,x:number,low:number,high:number,len:number){
@@ -199,19 +227,26 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     quad('tile',[[t-len/2,x,ground+.06],[t+len/2,x,ground+.06],[t+len/2,out+s*1.4,ground+.06],[t-len/2,out+s*1.4,ground+.06]],0xbfb9ae,1.2)
   }
   if(v.shape==='curve'){
-    // Sheet roof from the platform roof down to the eaves of the front.
-    const n=8,line=Array.from({length:n+1},(_,i)=>{
-      const u=i/n
-      return [edge-s*1.2+(out+s*1.3-edge+s*1.2)*u,6.15-2.75*u*u] as const
-    })
-    for(let i=0;i<n;i++){
+    // Sheet roof from the crown of the platform roof down over the front
+    // (#18961), well above the two wings.
+    const line=[0,.17,.33,1-(deep+1.3)/span,.6,.7,.8,.9,1].map(u=>[edge+s*(u*span-7),sheet(u)] as const)
+    // Platform roof below the gables, the ribs of `barrel` near its shoulder.
+    const below=(x:number)=>{const e=(edge-x)*s;return e<.05?top-.3:Math.min(8.6,5.1+e*.62)}
+    for(let i=0;i<line.length-1;i++){
       const [x,y]=line[i],[u,w]=line[i+1]
       quad('roof-deck',[[-half-.7,x,y],[half+.7,x,y],[half+.7,u,w],[-half-.7,u,w]],v.roof,1.6)
-      // The gables below the sheets.
-      for(const k of [-1,1])quad('front-panel',[[k*(half-.1),x,top-.3],[k*(half-.1),u,top-.3],[k*(half-.1),u,w-.05],[k*(half-.1),x,y-.05]],v.wall)
+      const inside=(edge-u)*s>-.05,foot=(x:number)=>inside?below(x-s*.06):top-.3
+      for(const k of [-1,1])quad('front-panel',[[k*(half-.1),x,foot(x)],[k*(half-.1),u,foot(u)],[k*(half-.1),u,w-.05],[k*(half-.1),x,y-.05]],v.wall)
     }
-    const [x,y]=line[n]
-    box('base',0,x,y-.16,.12,.34,v.width+1.5,0x8f9596)
+    quad('front-panel',[[-half,line[0][0],8.2],[half,line[0][0],8.2],[half,line[0][0],line[0][1]],[-half,line[0][0],line[0][1]]],v.wall)
+    // Clerestory over the wings, and their roofs.
+    const back=out-s*2.4,y=sheet((7+deep-2.4)/span)
+    box('steel',0,back,(top+y)/2,.1,y-top,v.width-.4,v.glass)
+    for(let i=0;i<=20;i++)box('base',-half+.3+i*(v.width-.6)/20,back+s*.06,(top+y)/2,.07,y-top,.08,0xcfd3d1)
+    for(const h of [.36,.7])box('base',0,back+s*.06,top+(y-top)*h,.07,.07,v.width-.6,0xcfd3d1)
+    for(const k of [-1,1])box('base',k*(half-Math.min(11,v.width*.25)/2),core,top+.08,deep,.16,Math.min(11,v.width*.25)+.2,v.wall)
+    const [x,w]=line[line.length-1]
+    box('base',0,x,w-.16,.12,.34,v.width+1.5,0x8f9596)
   }
   if(v.shape==='arch'){
     // Segmental arch above the glazing.
@@ -242,10 +277,23 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
       v.canopy!==undefined?[out+s*2.112,3.52,4.2]:[out+s*.02,v.top?3.6:3.75,v.top?3.6:7]
     b.face(band,at,place(at,x),ground+y,w,w*.117,s*HALF)
   }
-  if(name){
-    const high=v.shape==='curve'?5.9:v.shape==='arch'?7.5:plain?top+(v.swoop?-1.6:1.6):4.75,x=v.shape==='curve'?edge+s*deep*.42:v.shape==='arch'?out-s*.9:v.swoop?out+s*.22:out-s*1.1
-    box('paint',0,x,high,.4,2.1,5.6,0xc9cdcd)
+  if(name&&st.stop.code==='P171'){
+    // Ssangyong (#19116): white louvres over the middle windows.
+    const x=out+s*.16,high=ground+6.35
+    box('paint',0,x,high,.12,3.1,13.4,0xd9dddd)
+    for(let i=0;i<12;i++)box('base',0,x+s*.09,high-1.43+i*.26,.07,.13,13.4,0xeceeed)
+    for(const k of [-6.7,0,6.7])box('steel',k,x+s*.02,high,.2,3.16,.09,0x9aa1a3)
+    b.face(name,at,place(at,x+s*.15),high,8,3,s*HALF)
+  }else if(name){
+    const loose=st.stop.code==='115'
+    const high=loose?top+1.95:v.shape==='curve'?sheet(.5)+1.5:v.shape==='arch'?7.5:plain?v.prow?top+.4:top+(v.swoop?-1.6:1.6):4.75,x=loose?out+s*1.5:v.shape==='curve'?edge+s*(span*.5-7):v.shape==='arch'?out-s*.9:v.swoop?out+s*.22:v.prow?out+s*.9:out-s*1.1
+    // Banghak (#18464): loose letters on rails, at the front of the porch roof.
+    if(loose){
+      for(const h of [-.72,.1,.62])box('steel',0,x+s*.12,high+h,.06,.06,5.2,0x6d7476)
+      for(const k of [-2.3,0,2.3])box('steel',k,x+s*.08,high-.6,.07,2.7,.07,0x6d7476)
+    }
+    else box('paint',0,x,high,.4,2.1,5.6,0xc9cdcd)
     b.face(name,at,place(at,x+s*.215),high,5.4,2.025,s*HALF)
-    if(!v.swoop)for(const k of [-2,2])box('steel',k,x-s*.05,high-1.5,.09,1.1,.09,0x7d8486)
+    if(!v.swoop&&!v.prow)for(const k of [-2,2])box('steel',k,x-s*.05,high-1.5,.09,1.1,.09,0x7d8486)
   }
 }

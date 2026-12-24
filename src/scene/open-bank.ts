@@ -1,5 +1,6 @@
 import {Color} from 'three'
 import type {Course} from '../course.ts'
+import {smoothstep} from '../lines.ts'
 
 // Metro lines whose track beyond the city runs on a ballasted bank with
 // open grass shoulders. A concrete parapet belongs to their bridges only.
@@ -44,4 +45,23 @@ export function ribbedAt(c:Course,d:number){
   if(c.line.code!=='K3')return false
   const at=c.before(d),next=c.stations[at.index+1]??at
   return Math.min(+at.stop.code,+next.stop.code)===313&&Math.max(+at.stop.code,+next.stop.code)===314
+}
+
+/** The roads north of Gyeyang and beside its platforms lie among grass, without a parapet: a
+ * photograph from the platform end towards Ara, linked from
+ * docs/seoul-elevated-platforms.md. Metres are along the line from Gyeyang
+ * towards Songdo. The mouth of the tunnel ends it on one side. How far it goes
+ * on towards Gyulhyeon is an estimate. */
+export function grassEdgeAt(c:Course,d:number){
+  const at=pastGyeyang(c,d)
+  return at>-640&&at<130
+}
+/** Width of the level grass between the ballast and the slope there. */
+export function grassEdge(c:Course,d:number){
+  const at=pastGyeyang(c,d)
+  return 3.2*smoothstep(-640,-610,at)*(1-smoothstep(100,130,at))
+}
+function pastGyeyang(c:Course,d:number){
+  const st=c.line.code==='Ka'?c.nearest(d):undefined
+  return st?.stop.code==='I110'?(d-st.d)*c.dir:Infinity
 }

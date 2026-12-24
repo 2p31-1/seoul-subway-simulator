@@ -200,3 +200,74 @@ export class StationBoard {
     texture.needsUpdate=true
   }
 }
+
+/** Indicator above the platform of the other track. It shows only trains
+ * booked against the player's direction, never the player's own train. */
+export class FarBoard {
+  private last=''
+  private st:Platform
+  private stations:Platform[]
+  private screen:PlatformScreen
+  private source?:Call[][]
+  private rows:Call[][]=[]
+  constructor(course:Course,st:Platform,korail:boolean){
+    const n=course.stations.length-1
+    this.st=st
+    this.stations=course.stations.map((_,i)=>({...course.stations[n-i],index:i}))
+    const mirror={line:course.line,dir:-course.dir,stations:this.stations} as unknown as Course
+    this.screen=new PlatformScreen(mirror,this.stations[n-st.index],korail)
+  }
+  private idle(){
+    const end=this.stations.at(-1)!.stop
+    return {ko:end.name+'행',en:'For '+end.en}
+  }
+  paint(p:Ctx){
+    this.last=''
+    this.screen.draw(p,{page:0,dest:this.idle().ko,status:'잠시만 기다려 주십시오'})
+  }
+  update(sim:Simulation,kit:Surfaces,key:string){
+    if(!kit.has(key))return
+    const {st,stations}=this,now=sim.serviceTime,service=sim.plan.service
+    const call=(run:Call[])=>run.find(([d,at])=>d===st.d&&at>0)
+    if(service&&this.source!==service.opposing){
+      this.source=service.opposing
+      this.rows=service.opposing.filter(call).sort((a,b)=>call(a)![1]-call(b)![1])
+    }
+    const run=service&&this.rows.find(r=>{const [,at,leave]=call(r)!;return (leave||at+30)>=now})
+    const page=Math.floor(sim.elapsed/6)%8,en=page%2===1
+    const tr=(ko:string,english:string)=>en?english:ko
+    const stop=(d:number)=>stations.find(s=>s.d===d)
+    let dest=tr(this.idle().ko,this.idle().en),status=tr('잠시만 기다려 주십시오','Please wait')
+    let here=false,arriving=false,minutes=0,next:Stop|undefined,marker:number|undefined
+    if(run){
+      const own=call(run)!,end=stop(run.at(-1)![0])
+      if(end)dest=tr(end.stop.name+'행','For '+end.stop.en)
+      here=now>=own[1];arriving=!here&&own[1]-now<20
+      minutes=here||arriving?0:Math.ceil((own[1]-now)/60)
+      const after=run.slice(run.indexOf(own)+1).find(([,at])=>at>0)
+      if(here&&after)next=stop(after[0])?.stop
+      status=here?(after?tr('열차 정차 중','Now boarding'):tr('종착 열차입니다','Last stop')):
+        arriving?tr('열차가 들어오고 있습니다','Train approaching'):
+        tr(minutes+'분 후 도착 예정','Arrives in '+minutes+' min')
+      const calls=run.filter(([,at,leave])=>at||leave)
+      const i=calls.findLastIndex(([,at,leave])=>(at||leave)<=now)
+      const from=i<0?undefined:stop(calls[i][0]),to=calls[i+1]&&stop(calls[i+1][0])
+      if(from){
+        const leave=calls[i][2]||calls[i][1],due=calls[i+1]?.[1]
+        const f=to&&due>leave?Math.min(1,Math.max(0,(now-leave)/(due-leave))):0
+        marker=from.index+Math.round(8*f*((to?.index??from.index)-from.index))/8
+      }
+    }
+    const local=(sim.environmentStart||0)/1000+9*3600+sim.elapsed
+    const time=clock(service?now:local)
+    const state=[page,dest,status,marker,time,next?.name].join('|')
+    if(this.last===state)return
+    const texture=kit.material(key).map
+    if(!texture)return
+    this.screen.draw((texture.image as HTMLCanvasElement).getContext('2d')!,{page,dest,status,marker,
+      type:tr('일반','Local'),now:time,minutes,arriving,here,next,
+      date:sim.environmentStart?new Date(local*1000):undefined})
+    this.last=state
+    texture.needsUpdate=true
+  }
+}

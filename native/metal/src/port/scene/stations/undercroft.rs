@@ -21,6 +21,8 @@ struct Croft {
     band: Option<u32>,
     /// Colour above the ribs.
     dark: u32,
+    /// Pitch of small closed coffers of pressed metal.
+    cell: Option<f64>,
 }
 const TILED: Croft = Croft {
     reach: 21.,
@@ -31,6 +33,7 @@ const TILED: Croft = Croft {
     round: false,
     band: None,
     dark: 0x9b968c,
+    cell: None,
 };
 fn croft(c: &Course, st: &Platform) -> Option<Croft> {
     let single = Croft { row: 0., ..TILED };
@@ -42,7 +45,7 @@ fn croft(c: &Course, st: &Platform) -> Option<Croft> {
             pier: 0xd9d8d0,
             size: 1.04,
             round: true,
-            dark: 0x4a4743,
+            cell: Some(0.6),
             ..single
         },
         "K126" => Croft {
@@ -90,6 +93,7 @@ pub fn croft_bay(b: &Batch, st: &Platform, from: f64, to: f64, left: f64, right:
         round,
         band,
         dark,
+        cell,
         ..
     } = croft(&b.course, st).unwrap_or(TILED);
     let (mid, w) = ((left + right) / 2., (right - left) / 2. + 0.5);
@@ -111,7 +115,28 @@ pub fn croft_bay(b: &Batch, st: &Platform, from: f64, to: f64, left: f64, right:
         2.,
         3.2,
     );
-    if let Some(flat) = flat {
+    if let Some(cell) = cell {
+        // Shallow trays between thin ribs (353). The pitch is read off the
+        // slabs of the floor below.
+        b.sweep(Mat::BASE, from, to, &[P3(mid + w, UNDER + 0.13, 1.3), P3(mid - w, UNDER + 0.13, 1.3)], 0xb2b1aa, 2., 3.2);
+        let count = js::round(2. * w / cell);
+        let step = 2. * w / count;
+        let n = js::round((to - from) / cell);
+        let pitch = (to - from) / n;
+        for i in js::range_to(0., count) {
+            let x = mid - w + i * step;
+            let rib = [
+                P3(x + 0.035, UNDER + 0.13, 0.8),
+                P3(x + 0.035, UNDER, 1.2),
+                P3(x - 0.035, UNDER, 1.2),
+                P3(x - 0.035, UNDER + 0.13, 0.8),
+            ];
+            b.sweep(Mat::BASE, from, to, &rib, 0xd0cfc8, 2., 3.2);
+        }
+        for i in js::range_to(0., n) {
+            b.box_(Mat::BASE, from + i * pitch, mid, UNDER + 0.066, 2. * w, 0.128, 0.07, 0xc9c8c1);
+        }
+    } else if let Some(flat) = flat {
         b.sweep(Mat::BASE, from, to, &[P3(mid + w, UNDER, 1.4), P3(mid - w, UNDER, 1.4)], flat, 2., 3.2);
         for x in js::upto(mid - w + 0.6, mid + w, 0.6) {
             b.sweep(

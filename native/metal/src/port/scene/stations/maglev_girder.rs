@@ -1,4 +1,5 @@
 //! `src/scene/stations/maglev-girder.ts`.
+use super::maglev_switch::maglev_switch;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, Sweep};
@@ -31,6 +32,7 @@ pub fn maglev_viaduct(b: &Batch, a: f64, z: f64) {
             }
         }
     }
+    maglev_switch(b, a, z);
     let centre = |d: f64| gap_at(c, d) / 2.;
     let middle: [Axis; 1] = [&centre];
     let pitch = 25.;

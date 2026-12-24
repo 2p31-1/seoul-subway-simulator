@@ -3,7 +3,7 @@ import type {Surfaces} from './materials.ts'
 import type {Shell} from './solids.ts'
 
 /** Painted light and leaves. Nobody stands on them. */
-export const airy=['reflection','shadow','Grove shade','Seoul contact','Seoul foliage','gate-arm','glint']
+export const airy=['reflection','shadow','Grove shade','Seoul contact','Seoul foliage','gate-arm','glint','Floor mirror']
 const spheres=new WeakMap<T.BufferGeometry,Shell['sphere']>()
 const orders=new WeakMap<T.BufferGeometry,ArrayLike<number>>()
 

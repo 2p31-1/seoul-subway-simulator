@@ -7,20 +7,25 @@
 //! estimates.
 use super::fit_out::{piers, plate};
 use super::incheon2::{seat, stone};
-use super::incheon2_underground::{Along, access, hang, hood, lid, span};
+use super::incheon2_underground::{Access, Along, access, hall_sill, hang, hood, lid, span};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 
-const BANK: f64 = 24.;
+/// The bank lies as at the other underground stations of the line, where the
+/// ticket hall looks for it.
+const BANK: f64 = 25.;
 const MOUTH: f64 = 10.5;
 const HALF_WIDTH: f64 = 1.55;
+/// Width of the opening over the stairs. It lies 5 cm right of the middle.
+pub const WONJONG_WELL: f64 = 2. * HALF_WIDTH - 0.1;
 const NAVY: u32 = 0x1c2550;
 
 #[allow(clippy::too_many_arguments)]
@@ -145,7 +150,8 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let skip = 3.4;
         let middle = |u: f64| mid + (u - skip - HALF_WIDTH);
         for k in [-1., 1.] {
-            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, dir * k, false, false, upper);
+            let cut = if k * dir > 0. && station_hall(&b.course, st).is_some() { hall_sill(f) } else { upper };
+            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, dir * k, &Access::new(cut));
         }
         for k in [-1., 1.] {
             for j in [-1., 1.] {

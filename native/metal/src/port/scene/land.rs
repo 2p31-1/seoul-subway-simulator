@@ -81,6 +81,10 @@ pub trait Land: Surface {
     fn roof_at(&self, _x: f64, _z: f64) -> f64 {
         f64::NEG_INFINITY
     }
+    /// The top of the pavement along a mapped street, -∞ away from one.
+    fn paving(&self, _x: f64, _z: f64) -> f64 {
+        f64::NEG_INFINITY
+    }
     /// The side tracks of one cell that no detailed yard draws.
     fn background_tracks(&self, _cell: Cell) -> Vec<SideTrack> {
         unimplemented!("background_tracks")

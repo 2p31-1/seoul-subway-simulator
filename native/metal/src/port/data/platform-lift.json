@@ -1,0 +1,6 @@
+[
+ {"route":"K7","id":"732","at":25.85,"width":2.4,"depth":1.8,"glass":"#7fa39b","frame":"#a9aeac","flank":"#e3e4e0"},
+ {"route":"K7","id":"743","at":25.85,"width":2.3,"depth":1.8,"glass":"#5f7a80","frame":"#8b9293"},
+ {"route":"K7","id":"761","at":25.85,"width":2.6,"depth":1.8,"glass":"#2f8f74","frame":"#b3b8b6"},
+ {"route":"K8","id":"806","at":25.85,"width":2.5,"depth":1.8,"glass":"#3f9a7c","frame":"#b7bcba"}
+]

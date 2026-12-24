@@ -7,7 +7,7 @@ use super::fleet::TrainSpec;
 use super::index::{Role, Train, make_train, train_spec};
 use super::metro_desk::{ROUTE_CANVAS, RouteMonitor};
 use super::printing::{PrintState, Prints, RunLabels, StopLabel, printing};
-use crate::canvas::{Bitmap, Pen};
+use crate::canvas::{Bitmap, Pen, guarded};
 use crate::geom::{Matrix4, clamp};
 use crate::js;
 use crate::lines::{Line, Network};
@@ -114,7 +114,11 @@ impl Screens for RoutePainter {
         let Some(data) = frame.display.as_ref().filter(|data| self.monitor.due(data, &frame.next)) else {
             return vec![];
         };
-        let width = self.monitor.draw(&self.pen, &self.code, data, &frame.next);
+        let mut width = 0.;
+        guarded(|| width = self.monitor.draw(&self.pen, &self.code, data, &frame.next));
+        if width == 0. {
+            return vec![];
+        }
         let new = self.pen.bitmap(0, 0, width as usize, ROUTE_CANVAS[1] as usize);
         vec![Write { texture: self.texture.id, rect: rect(0, 0, &new), pixels: new.pixels }]
     }

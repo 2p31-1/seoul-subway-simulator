@@ -9,6 +9,8 @@ type Ctx=CanvasRenderingContext2D
 type Make=(id:string,w:number,h:number,draw:(p:Ctx)=>void,brightness?:number)=>string
 type Pair={prev?:Stop,next?:Stop}
 type IslandSigns=Partial<Record<`nine${''|'Far'}${'Local'|'Express'}${'Name'|'Header'|'Platform'}`|'nineLocalBand'|'nineExpressBand',string>>
+/** Boarding guides round island columns, named after the hand of the express track. */
+type GradeSigns=Partial<Record<'nineGradeLeft'|'nineGradeRight',string>>
 const charcoal='#383939',white='#fffef8',red='#cc2534',gold='#d29c4c',ink='#1e2228',yellow='#ffce32'
 const HALF=Math.PI*.5
 
@@ -262,6 +264,64 @@ export function network(p:Ctx){
   }
 }
 
+// Stickers on the fixed glass. The verse and the notice are our own.
+/** White verse straight on the dark glass. Photos 30257 and 30197. */
+export function verse(p:Ctx){
+  text(p,'첫차를 기다리며',128,40,30,240,white)
+  const lines=['아직 어두운 창에','내 얼굴이 먼저 도착한다','','먼 데서 바람이 불면','불빛이 뒤따라오고','','오늘도 나는','한 칸의 아침을 탄다']
+  lines.forEach((line,i)=>line&&text(p,line,128,104+i*34,20,236,white,500))
+}
+/** Golden notice as high as the doors, and the lit box above it.
+ * Photos 30243, 30218 and 32426. */
+export function gateNotice(p:Ctx,w:number,h:number){
+  const glow=p.createLinearGradient(0,0,0,h)
+  glow.addColorStop(0,'#e9b83c');glow.addColorStop(.55,'#c9821b');glow.addColorStop(1,'#8d4f10')
+  p.fillStyle=glow;p.fillRect(0,0,w,h)
+  p.fillStyle='#ffe9a033'
+  for(let i=0;i<14;i++){
+    const t=i*Math.PI/7
+    p.beginPath();p.moveTo(w*.27,h*.4)
+    p.lineTo(w*.27+Math.cos(t)*w,h*.4+Math.sin(t)*w);p.lineTo(w*.27+Math.cos(t+.2)*w,h*.4+Math.sin(t+.2)*w);p.fill()
+  }
+  circle(p,w*.27,h*.4,w*.14,'#fff3c4')
+  p.fillStyle='#6d3b0c'
+  for(let i=0;i<9;i++)p.fillRect(w*(.03+i*.055),h*(.8-.05*(i*5%4)),w*.045,h*.2)
+  p.fillStyle='#f6c945';p.fillRect(w*.53,0,w*.47,h)
+  p.fillStyle='#8d4f10';p.fillRect(w*.525,0,w*.01,h)
+  text(p,'강변의',w*.765,h*.24,h*.1,w*.4,'#4a2a0a',700)
+  text(p,'아침',w*.765,h*.42,h*.17,w*.42,'#7d1f12',800)
+  text(p,'걸어서 5분',w*.765,h*.62,h*.075,w*.4,'#4a2a0a',600)
+  p.fillStyle='#fff6d8';p.fillRect(w*.58,h*.8,w*.37,h*.1)
+  text(p,'한강공원 산책길',w*.765,h*.85,h*.05,w*.35,'#4a2a0a',600)
+}
+export function gateBox(p:Ctx,w:number,h:number){
+  p.fillStyle='#fffbe9';p.fillRect(0,0,w,h)
+  p.fillStyle='#e8b52e';p.fillRect(0,h*.84,w,h*.16)
+  text(p,'강변의 아침을 걷다',w/2,h*.44,h*.5,w*.9,'#3a2a12',800)
+}
+
+/** Which side the expresses and the all-stop trains leave from. A slim strip
+ * in the first phase (photos 26546, 26553), a tall band later (39124, 2955). */
+function grade(p:Ctx,w:number,h:number,hand:-1|1,slim:boolean){
+  const half=w/2,left=hand<0
+  p.fillStyle=slim?'#ece9e4':'#a9aba8';p.fillRect(0,0,w,h)
+  p.fillStyle='#c8202f';p.fillRect(left?0:half,0,half,h)
+  for(const fast of [true,false]){
+    const side=fast?hand:-hand as -1|1,color=fast?white:ink,angle=side>0?0:Math.PI
+    const at=(u:number)=>half+side*u*half
+    if(slim){
+      text(p,fast?'급행':'일반',at(.2),h*.52,h*.62,half*.34,color,700)
+      text(p,fast?'Express':'All Stop',at(.52),h*.32,h*.3,half*.28,color)
+      text(p,fast?'急行':'一般',at(.52),h*.72,h*.26,half*.28,color)
+      arrow(p,at(.8),h*.52,angle,h*.3,color)
+    }else{
+      arrow(p,at(.66),h*.25,angle,h*.14,color)
+      text(p,fast?'급행':'일반',at(.52),h*.62,h*.24,half*.6,color,700)
+      text(p,fast?'急行  Express':'All Stop  一般',at(.48),h*.84,h*.11,half*.72,color)
+    }
+  }
+}
+
 export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Make){
   const s=st.stop,phase1=+s.code<=925,split=['905','907','920'].includes(s.code)
   const express=c.line.code==='K9X'&&fast(s)
@@ -304,7 +364,13 @@ export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Ma
   const late:Partial<Record<'nineScreen'|'nineFarScreen',string>>=phase1?{}:{
     nineScreen:make('screen',768,192,p=>screens(p,ends(dir)),1.25),
     nineFarScreen:make('farScreen',768,192,p=>screens(p,ends(-dir)),1.25)}
-  const base={...late,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
+  const graded:GradeSigns={}
+  if(['920','925','938'].includes(s.code)){
+    const [w,h]=phase1?[1088,128]:[1024,512]
+    graded.nineGradeLeft=make('gradeLeft',w,h,p=>grade(p,w,h,-1,phase1))
+    graded.nineGradeRight=make('gradeRight',w,h,p=>grade(p,w,h,1,phase1))
+  }
+  const base={...late,...graded,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
   if(!split)return base as typeof base & IslandSigns
   const other=board('other',dir,-orientation,!express),farOther=board('farOther',-dir,-orientation,!express)
   const otherHeader=strip('otherHeader',dir,-toward,!express)

@@ -9,8 +9,10 @@ import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import * as T from 'three'
 import {castFinish} from '../../../src/scene/concrete-weathering.ts'
+import {floorMirror,mirrorMaterial} from '../../../src/scene/floor-mirror.ts'
 import {SeoulLand} from '../../../src/scene/seoul-land.ts'
 import {skylineFog} from '../../../src/scene/seoul-landmarks.ts'
+import {escalatorWell,stairwell,stairwellMaterials} from '../../../src/scene/stairwell.ts'
 import {makeIntercity} from '../../../src/train/intercity.ts'
 
 const here=path.dirname(fileURLToPath(import.meta.url)),table=path.join(here,'../src/render/web/shaders/programs.json')
@@ -39,6 +41,10 @@ function* direct(){
   }
   const list=new Map(),kit={set:(key,m)=>list.set(key,m),material:key=>list.get(key),keep:v=>v}
   for(const kind of ['cast-panel','seoul-pier']){castFinish(kit,kind);yield run(kind,list.get(kind).onBeforeCompile)}
+  stairwellMaterials({...kit,has:key=>list.has(key)})
+  for(const key of [stairwell,escalatorWell])yield run(key,list.get(key).onBeforeCompile)
+  mirrorMaterial({...kit,has:key=>list.has(key)})
+  yield run('floor-mirror-v1',list.get(floorMirror).onBeforeCompile,'MeshBasicMaterial')
   const express=new Map()
   for(const car of makeIntercity('itx').cars)for(const {material:m} of car.children)express.set(m.customProgramCacheKey(),m.onBeforeCompile)
   for(const [key,patch] of express)yield run(key,patch)

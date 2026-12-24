@@ -42,3 +42,15 @@ for(const dir of [1,-1])test(`Suin halls keep the trains and the wire clear, dir
   }
   assert.deepEqual(seen.sort(),['죽전','소래포구','어천','월곶','원인재','인천논현','호구포'].sort())
 })
+test('dark slabs at Wangsimni and Soraepogu stay off the door pads, the edges and the stairs',async()=>{
+  const {darkSlabs}=await import('../src/scene/stations/dark-slabs.ts')
+  const rows=[]
+  const b={course:{line:{code:'Kd'}},box:(...p)=>rows.push(p)},st={d:100,stop:{code:'K261'}}
+  darkSlabs(b,st,[{left:-7.4,right:-1.6,fence:-1},{left:5.8,right:11.6,fence:1}],35,165,1.1,0,4.8)
+  assert.ok(rows.length>60)
+  for(const [,d,x] of rows){
+    assert.ok(Math.abs(d-100)>12)
+    const u=x<0?-1.6-x:x-5.8
+    assert.ok(u>1.7&&u<5.5)
+  }
+})

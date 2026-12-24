@@ -20,15 +20,32 @@ pub struct Shed<'a> {
     pub f: f64,
     pub gap: f64,
     pub anchor: Option<f64>,
+    pub seat: Option<Seat>,
+}
+/// Where the origin of the model lies on another line, and which way it runs
+/// there.
+#[derive(Clone, Copy)]
+pub struct Seat {
+    pub d: f64,
+    pub run: f64,
+    pub x: f64,
+    pub turn: f64,
 }
 
 // Lateral offsets of the station models are given for the airport-bound
 // course. The return course sees the same buildings from the other end.
 pub fn along(s: &Shed, t: f64) -> f64 {
-    s.st.d + t * s.b.course.dir
+    s.seat.map_or(s.st.d + t * s.b.course.dir, |p| p.d + t * p.run)
 }
 pub fn across(s: &Shed, q: f64) -> f64 {
-    if s.b.course.dir > 0. { q } else { s.anchor.unwrap_or(s.gap) - q }
+    match s.seat {
+        Some(p) => p.x + q * p.turn,
+        None if s.b.course.dir > 0. => q,
+        None => s.anchor.unwrap_or(s.gap) - q,
+    }
+}
+pub fn turn_of(s: &Shed) -> f64 {
+    s.seat.map_or(s.b.course.dir, |p| p.turn)
 }
 
 /// A straight member in the cross-section, with its depth kept vertical.
@@ -72,6 +89,19 @@ pub fn cross_board(b: &Batch, key: SignKey, d: f64, x: f64, y: f64, w: f64, h: f
     for s in [-1., 1.] {
         b.face(key, d + s * 0.081, x, y, w, h, if s > 0. { PI } else { 0. }, WHITE, 0.);
         b.box_(Mat::STEEL, d, x + s * w * 0.36, (roof + y) / 2., 0.036, roof - y, 0.036, 0x33383c);
+    }
+}
+/// Lit blue board naming the end of the line, with the arrow towards the track
+/// on either face. k points from that track to the platform. Photos 1, 6257,
+/// 6509, 6514 and 43819.
+#[allow(clippy::too_many_arguments)]
+pub fn way_board(&Shed { b, st, labels, .. }: &Shed, d: f64, x: f64, y: f64, w: f64, h: f64, roof: f64, k: f64, own: bool) {
+    b.box_(Mat::PAINT, d, x, y, w + 0.09, h + 0.08, 0.15, 0x2b3f66);
+    let [right, left] = if own { [Some(labels.platform), labels.far_platform] } else { [labels.back_platform, labels.far_back_platform] };
+    for e in [-1., 1.] {
+        let key = if k * e * b.course.layout_sign(st.d) > 0. { right } else { left };
+        b.face(key.unwrap_or(labels.platform), d + e * 0.081, x, y, w, h, if e > 0. { PI } else { 0. }, WHITE, 0.);
+        b.box_(Mat::STEEL, d, x + e * w * 0.36, (roof + y) / 2., 0.036, roof - y, 0.036, 0x33383c);
     }
 }
 /// The station name between two hangers, read from either platform edge.

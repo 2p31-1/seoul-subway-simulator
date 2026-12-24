@@ -347,11 +347,10 @@ fn station_pair(
         .and_then(|r| r.single);
     let start = signal_boundary(c, s, dir) + dir * 26.;
     let end = signal_boundary(c, t, -dir) - dir * 58.;
-    // The single roads of Lines 6 and 7 run through to the buffer stop.
-    let approach = match single {
-        Some(pair) if !matches!(&*c.line.code, "K6" | "K7") => pair[if reverse { 0 } else { 1 }] - dir * 54.,
-        _ => end,
-    };
+    // The single roads of Lines 6 and 7 run through to the buffer stop, the
+    // one between Munsan and Imjingang through Uncheon.
+    let last = single.filter(|_| !matches!(&*c.line.code, "K6" | "K7")).map(|pair| pair[if reverse { 0 } else { 1 }]);
+    let approach = last.filter(|last| (last - end) * dir < 0.).map_or(end, |last| last - dir * 54.);
     let span = (approach - start) * dir;
     if span < 32. {
         return;
