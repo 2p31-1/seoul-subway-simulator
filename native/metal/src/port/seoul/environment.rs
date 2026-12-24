@@ -66,6 +66,8 @@ pub struct Preferences {
     pub debug: bool,
     /// Announcements in writing. None is where a voice is missing.
     pub captions: Option<bool>,
+    /// The wipers follow the rain until somebody turns the switch.
+    pub wipers: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -89,6 +91,7 @@ impl Default for Preferences {
             quiet_derail: false,
             debug: false,
             captions: None,
+            wipers: true,
         }
     }
 }

@@ -13,7 +13,7 @@ static RAILWAY: LazyLock<Railway> = LazyLock::new(|| {
     seoul_port::seoul::city::set_source_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets").to_string());
     Railway::open().unwrap()
 });
-const LOOK: Look = Look { view: View::Cab, car: 0, sitting: false };
+const LOOK: Look = Look { view: View::Cab, car: 0, sitting: false, at: None };
 const NOW: f64 = 1.76e12;
 
 fn pick(key: &str, station: &str, dir: f64) -> Pick {

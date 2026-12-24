@@ -1,6 +1,7 @@
 //! src/scene/world.ts. `RailWorld` puts the parts of the scene together
 //! and runs one frame; what it shows goes to a `SceneSink`, and what the
 //! renderer needs besides is in its public fields.
+pub mod boarding;
 pub mod build;
 pub mod controls;
 pub mod disaster;
@@ -17,12 +18,14 @@ pub mod player;
 pub mod stage;
 pub mod state;
 pub mod stream;
+pub mod stroll;
 #[cfg(test)]
 mod tests;
 pub mod trains;
 pub mod view;
 pub mod work;
 
+use self::boarding::{ABOARD, CROSSING, Doorway};
 use self::build::Builder;
 use self::disaster::{Beside, Disaster, heard};
 use self::footing::Footing;
@@ -31,6 +34,7 @@ use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
 use self::player::Player;
 use self::stream::{SECTION, Stream, urgent};
+use self::stroll::PACE;
 use self::trains::OtherTrains;
 use self::view::{Mode, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
@@ -65,10 +69,12 @@ use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
 use super::wayside::Lamps;
-use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
+use super::weather::{Cover, GroundCover, WeatherEffects, WeatherFrame, bridge_cover};
+use super::windscreen::{Drops, Shower, Windscreen};
 use crate::course::{Course, Platform};
-use crate::geom::Color;
-use crate::lines::Network;
+use crate::drive::wiper::Speed;
+use crate::geom::{Color, Vector3, v3};
+use crate::lines::{Network, smoothstep};
 use crate::material::{Mat, Surfaces, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
@@ -204,6 +210,24 @@ pub struct RailWorld {
     minute: Option<f64>,
     street_light: Option<(LightMode, Weather)>,
     cover: Option<GroundCover>,
+    windscreen: Option<Windscreen>,
+    /// Of this frame, while the glass is wet.
+    drops: Option<Arc<Drops>>,
+    /// `Simulation::elapsed` and the front of the train when the glass was
+    /// last looked at.
+    wiped: Option<[f64; 2]>,
+    /// How far the doors to the next cars are open, in front and at the back.
+    ends: [f64; 2],
+    /// The time of that, and the car.
+    slid: Option<(f64, usize)>,
+    pace: f64,
+    /// The side on which the doors are open at a platform, 1 on the right.
+    door: Option<f64>,
+    /// Where the eye was before somebody got on or off, and since when it
+    /// moves on.
+    crossing: Option<(Vector3, Option<f64>)>,
+    /// Since the last frame.
+    strolled: bool,
     loaded: bool,
 }
 
@@ -269,6 +293,7 @@ impl RailWorld {
 
         let mut player = Player::new(own, &kit, sink, dispatch);
         player.prepare();
+        let windscreen = player.windscreen();
         // The threads of the workshop make materials in any order.
         kit.order_by_draws(true);
         let workshop = Arc::new(Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() });
@@ -309,6 +334,15 @@ impl RailWorld {
             minute: None,
             street_light: None,
             cover: None,
+            windscreen,
+            drops: None,
+            wiped: None,
+            ends: [0.; 2],
+            slid: None,
+            pace: 0.,
+            door: None,
+            crossing: None,
+            strolled: false,
             loaded: false,
             course,
             kit,
@@ -353,6 +387,62 @@ impl RailWorld {
             self.view.flight.arrive(to);
             self.view.mode = Mode::Free;
             self.stream.refresh();
+        }
+    }
+    /// Somebody who has walked up to an open door of the train gets on. Call
+    /// this after `move_flight`.
+    pub fn board(&mut self, sink: &mut dyn SceneSink) {
+        let Some(side) = self.door.filter(|_| self.view.mode == Mode::Free) else { return };
+        let (person, body) = (&self.view.flight.person, &self.player.body);
+        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
+        let found = self.view.coaches.iter().enumerate().find_map(|(car, coach)| {
+            let back = *coach.rotation.clone().invert();
+            let mut p = v3(person.eye.x, person.feet, person.eye.z);
+            p.sub(coach.position).apply_quaternion(back);
+            let way = *v3(person.wish.0, 0., person.wish.1).apply_quaternion(back);
+            let level = (p.y - body.floor).abs() < 0.6;
+            doors.enter([p.x, p.z], [way.x, way.z]).filter(|_| level).map(|z| (car, z))
+        });
+        let Some((car, z)) = found else { return };
+        let x = side * (body.width / 2. - ABOARD);
+        self.crossing = Some((self.view.eye.position, None));
+        self.view.board(car);
+        self.stream.refresh();
+        self.player.set_car(&self.kit, sink, car);
+        self.put([x, z]);
+    }
+    /// Somebody in the saloon who walks out of an open door gets off. False
+    /// if there is none that way.
+    fn alight(&mut self, way: [f64; 2], sink: &mut dyn SceneSink) -> bool {
+        let Some(side) = self.door.filter(|_| self.view.mode.riding() && !self.view.sitting) else { return false };
+        let body = &self.player.body;
+        let doors = Doorway { side, half: body.width / 2., doors: &self.player.spec().doors };
+        if self.view.whereabouts().and_then(|at| doors.leave(at, way)).is_none() {
+            return false;
+        }
+        let (c, d) = (&*self.course, self.view.eye_distance);
+        let edge = c.nearest(d).edge;
+        let spot = |[far, along]: [f64; 2]| {
+            let p = c.place(d + along, side * (edge + far), body.floor);
+            v3(p.x, p.y, p.z)
+        };
+        let spots = boarding::spots().map(spot).collect();
+        self.crossing = Some((self.view.eye.position, None));
+        self.view.alight(spots, d);
+        self.stream.refresh();
+        self.player.set_car(&self.kit, sink, self.view.listener_car());
+        true
+    }
+    /// The way of the eye between the two floors. `now` is in ms.
+    fn cross(&mut self, now: f64) {
+        let Some((from, since)) = &mut self.crossing else { return };
+        let left = 1. - smoothstep(0., CROSSING, (now - *since.get_or_insert(now)) / 1000.);
+        let to = &mut self.view.eye.position;
+        // Farther than a step is no step: nothing was free by the door.
+        if left <= 0. || from.distance_to_squared(*to) > 16. {
+            self.crossing = None;
+        } else {
+            to.lerp(*from, left);
         }
     }
     /// The viewer is a person, walking or in the air.
@@ -424,6 +514,44 @@ impl RailWorld {
     }
     pub fn walk(&mut self, forward: f64, across: f64) {
         self.view.walk(&self.player.body, forward, across);
+    }
+    /// Walk through the train for `dt` seconds. Each way is from -1 to 1.
+    pub fn stroll(&mut self, dt: f64, forward: f64, right: f64, sink: &mut dyn SceneSink) {
+        let Some(plan) = self.player.plan(self.view.car).filter(|_| self.disaster.is_none()) else { return };
+        let long = forward.hypot(right).max(1.);
+        let [forward, right] = [forward, right].map(|v| v / long * PACE * dt);
+        if self.alight(self.view.bearing(forward, right), sink) {
+            return;
+        }
+        let (far, changed) = self.view.stroll(&plan, &self.player.company(), &self.player.body, forward, right);
+        self.pace = if dt > 0. { far / dt } else { 0. };
+        self.strolled = true;
+        if changed {
+            self.player.set_car(&self.kit, sink, self.view.car);
+        }
+    }
+    /// Sit down nearby or stand up. False if no empty seat is in reach.
+    pub fn settle(&mut self) -> bool {
+        let Some(plan) = self.player.plan(self.view.car).filter(|_| self.view.mode.riding()) else { return false };
+        self.view.settle(&plan, &self.player.company(), &self.player.body)
+    }
+    /// Metres per second a passenger walks over the floor of the car.
+    pub fn pace(&self) -> f64 {
+        self.pace
+    }
+    /// How far the doors to the next cars are open, in front and at the back.
+    pub fn end_doors(&self) -> [f64; 2] {
+        self.ends
+    }
+    /// Back to where the passenger was when the trip was kept.
+    pub fn put(&mut self, at: [f64; 2]) {
+        if let Some(plan) = self.player.plan(self.view.car) {
+            let sitting = std::mem::take(&mut self.view.sitting);
+            self.view.put(plan.stand(at));
+            if sitting && !self.view.settle(&plan, &self.player.company(), &self.player.body) {
+                self.view.sitting = true;
+            }
+        }
     }
     /// Work out how the derailment goes. Its length depends on it.
     pub fn crash(&mut self, sim: &mut Simulation, sink: &mut dyn SceneSink) {
@@ -751,6 +879,9 @@ impl RailWorld {
             self.view.outlook = disaster.outlook;
         }
         self.advance(sim, prefs, until, sink);
+        if !std::mem::take(&mut self.strolled) {
+            self.pace = 0.;
+        }
         let settle = whole || !self.loaded;
         self.loaded = true;
 
@@ -759,6 +890,9 @@ impl RailWorld {
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
+        self.cross(now);
+        let open = sim.doors > 0.95 && sim.stopped() && sim.derailment.is_none();
+        self.door = open.then(|| c.door_side(sim.current_platform()));
         let mut power = [1., 0.];
         let mut aboard = prefs.passengers;
         if let Some(disaster) = &mut self.disaster {
@@ -827,6 +961,8 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        self.wet(sim, prefs, sink);
+        self.slide_ends(now, sink);
         self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
         if !low {
             self.lighting.reflect_station(c, &self.view);
@@ -864,6 +1000,79 @@ impl RailWorld {
         let watched = self.view.mode == Mode::Cab && self.disaster.is_none() && !busy;
         self.feed = if watched { self.player.feed(now, low || self.sparing) } else { None };
         self.player.finish(sink, settle);
+    }
+    /// The doors between the cars open for a passenger who comes near.
+    fn slide_ends(&mut self, now: f64, sink: &mut dyn SceneSink) {
+        const NEAR: f64 = 1.5;
+        const SECONDS: f64 = 0.7;
+        let at = self.view.whereabouts().filter(|_| self.view.mode.riding() && !self.view.sitting);
+        let near = [-1., 1.].map(|way| at.is_some_and(|p| p[1] * way > self.player.body.length / 2. - NEAR));
+        let car = self.view.car;
+        let step = match self.slid.replace((now, car)) {
+            Some((then, old)) if old == car => ((now - then) / 1000. / SECONDS).clamp(0., 1.),
+            // Whoever comes through finds the door open.
+            _ => 1.,
+        };
+        for (open, near) in self.ends.iter_mut().zip(near) {
+            *open = if near { (*open + step).min(1.) } else { (*open - step).max(0.) };
+        }
+        self.player.slide_ends(sink, self.ends);
+    }
+    /// The rain and snow on the front window, and the wipers of the trains.
+    fn wet(&mut self, sim: &Simulation, prefs: &Preferences, sink: &mut dyn SceneSink) {
+        let Some(screen) = &mut self.windscreen else { return };
+        let c = &*self.course;
+        let front = sim.position + c.half_train;
+        let falls = matches!(prefs.weather, Weather::Rain | Weather::Snow) && sim.derailment.is_none();
+        let open = || {
+            let st = c.nearest(front);
+            if c.tunnel(front) || (front - st.d).abs() < st.half {
+                return false;
+            }
+            let (p, mut cover) = (c.frame(front), Cover::default());
+            bridge_cover(c, front, p.y, p.pitch, &mut cover);
+            let under = |v: crate::geom::Vector4| v.x <= 0. && v.y >= 0. && v.z.abs() < v.w;
+            !under(cover.deck) && !under(cover.road)
+        };
+        let shower = Shower {
+            strength: if falls && open() { 1. } else { 0. },
+            snow: prefs.weather == Weather::Snow,
+            speed: sim.speed,
+            auto: prefs.wipers,
+        };
+        // At the start of a trip, or somewhere else at once, it has rained
+        // for a while.
+        match self.wiped.replace([sim.elapsed, front]) {
+            Some([then, there]) if (0. ..10.).contains(&(sim.elapsed - then)) && (front - there).abs() < 400. => {
+                screen.step((sim.elapsed - then).min(0.25), shower)
+            }
+            _ => screen.settle(shower),
+        }
+        let at = screen.wiping()[0];
+        self.player.wipe(sink, at);
+        // Whoever drives the other trains sees the same rain, a little out of
+        // step with this one.
+        let stroke = if falls { (sim.elapsed + 0.4) * 1.4 } else { 0. };
+        self.others.wipe(sink, 0.5 - 0.5 * (stroke * std::f64::consts::PI).cos());
+        let glass = self.player.lead().filter(|_| sim.derailment.is_none());
+        self.drops = glass.and_then(|car| screen.drops(*car)).map(Arc::new);
+        if self.view.mode == Mode::Cab {
+            // The drops are on the glass itself now.
+            self.weather.beads = None;
+        }
+    }
+    /// The water on the front window of this frame.
+    pub fn drops(&self) -> Option<Arc<Drops>> {
+        self.drops.clone()
+    }
+    /// Where the wipers are, from 0 (parked) to 1, and how dry the glass is.
+    pub fn wiping(&self) -> [f64; 2] {
+        self.windscreen.as_ref().map_or([0., 1.], Windscreen::wiping)
+    }
+    /// The position of the wiper switch, after turning it on by one if `turn`.
+    pub fn wiper(&mut self, turn: bool) -> Speed {
+        let Some(screen) = &mut self.windscreen else { return Speed::Off };
+        if turn { screen.wiper.turn() } else { screen.wiper.speed }
     }
     /// `checkContact`: what the player's train has run into. The caller
     /// passes it on to `Simulation::derail`.

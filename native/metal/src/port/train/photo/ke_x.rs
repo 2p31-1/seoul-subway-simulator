@@ -297,10 +297,12 @@ pub fn face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool) {
     // A single windscreen wiper rests high on the left of the glass when
     // viewed from outside. Park it away from the driver's central sight line.
     let arm = at(0.045);
-    m.rod(TRIM, rgb(0x292b32), at(0.009)(-0.28, 1.95), arm(-0.28, 1.95), 0.047, 10., 0.047, true);
-    m.tube(RUBBER, rgb(0x15191f), &[arm(-0.28, 1.95), arm(0.031, 2.227), arm(0.316, 2.463)], 0.015, 6., false);
-    m.tube(TRIM, rgb(0x383a42), &[arm(-0.24, 1.931), arm(0.056, 2.179), arm(0.348, 2.452)], 0.009, 6., false);
-    m.tube(RUBBER, rgb(0x17191c), &[arm(0.069, 2.123), arm(0.316, 2.463), arm(0.513, 2.794)], 0.012, 6., false);
+    m.wiper(arm(-0.28, 1.95), [arm(0.069, 2.123), arm(0.513, 2.794)], || {
+        m.rod(TRIM, rgb(0x292b32), at(0.009)(-0.28, 1.95), arm(-0.28, 1.95), 0.047, 10., 0.047, true);
+        m.tube(RUBBER, rgb(0x15191f), &[arm(-0.28, 1.95), arm(0.031, 2.227), arm(0.316, 2.463)], 0.015, 6., false);
+        m.tube(TRIM, rgb(0x383a42), &[arm(-0.24, 1.931), arm(0.056, 2.179), arm(0.348, 2.452)], 0.009, 6., false);
+        m.tube(RUBBER, rgb(0x17191c), &[arm(0.069, 2.123), arm(0.316, 2.463), arm(0.513, 2.794)], 0.012, 6., false);
+    });
     // Bridge the 1 m extension to the existing cab and avoid a visible gap
     // below the windscreen when looking down along the console.
     m.patch(

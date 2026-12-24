@@ -85,6 +85,7 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::Fps, Some(icons::ACTIVITY), "FPS 표시 · F3");
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
+        self.switch(ui, space, Toggle::Wipers, None, "와이퍼 자동");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
         self.switch(ui, space, Toggle::Captions, None, "자막");
         self.switch(ui, space, Toggle::QuietDerail, None, "탈선 음향 줄이기");

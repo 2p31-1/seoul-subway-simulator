@@ -140,13 +140,15 @@ fn wiper<R: Fn(f64, f64) -> V>(m: &CoachMesh, skin: &impl Fn(f64) -> R) {
     // smaller emergency-door light. The driver's eye is behind negative X.
     let anchor = skin(0.078);
     let glass = skin(0.049);
-    m.rod(RUBBER, SEAL, skin(0.008)(-0.153, 1.882), anchor(-0.153, 1.882), 0.043, 12., 0.043, true);
-    m.rod(CHROME, rgb(0x787877), anchor(-0.153, 1.882), skin(0.086)(-0.153, 1.882), 0.018, 9., 0.018, true);
-    m.tube(TRIM, rgb(0x1b1c22), &[anchor(-0.153, 1.882), anchor(-0.09, 1.946), anchor(0.19, 2.207)], 0.014, 7., false);
-    m.rod(TRIM, rgb(0x394041), anchor(-0.093, 1.871), anchor(0.194, 2.187), 0.006, 6., 0.006, true);
-    m.rod(TRIM, SEAL, anchor(0.19, 2.207), glass(0.19, 2.207), 0.021, 7., 0.021, true);
-    m.tube(RUBBER, rgb(0x10141a), &[glass(-0.048, 1.977), glass(0.19, 2.207), glass(0.487, 2.512)], 0.011, 7., false);
-    m.rod(TRIM, rgb(0x393b3d), skin(0.064)(0.004, 2.045), skin(0.064)(0.384, 2.422), 0.007, 5., 0.007, true);
+    m.wiper(anchor(-0.153, 1.882), [glass(-0.048, 1.977), glass(0.487, 2.512)], || {
+        m.rod(RUBBER, SEAL, skin(0.008)(-0.153, 1.882), anchor(-0.153, 1.882), 0.043, 12., 0.043, true);
+        m.rod(CHROME, rgb(0x787877), anchor(-0.153, 1.882), skin(0.086)(-0.153, 1.882), 0.018, 9., 0.018, true);
+        m.tube(TRIM, rgb(0x1b1c22), &[anchor(-0.153, 1.882), anchor(-0.09, 1.946), anchor(0.19, 2.207)], 0.014, 7., false);
+        m.rod(TRIM, rgb(0x394041), anchor(-0.093, 1.871), anchor(0.194, 2.187), 0.006, 6., 0.006, true);
+        m.rod(TRIM, SEAL, anchor(0.19, 2.207), glass(0.19, 2.207), 0.021, 7., 0.021, true);
+        m.tube(RUBBER, rgb(0x10141a), &[glass(-0.048, 1.977), glass(0.19, 2.207), glass(0.487, 2.512)], 0.011, 7., false);
+        m.rod(TRIM, rgb(0x393b3d), skin(0.064)(0.004, 2.045), skin(0.064)(0.384, 2.422), 0.007, 5., 0.007, true);
+    });
 }
 
 fn apron<R: Fn(f64, f64) -> V>(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, skin: &impl Fn(f64) -> R) {

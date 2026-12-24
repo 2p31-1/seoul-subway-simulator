@@ -16,6 +16,7 @@ use seoul_port::{
     scene::{
         rivers::{MIRROR_SIZE, Mirror},
         weather::{DROPS, WeatherEffects, field_seeds},
+        windscreen::Drops,
         world::{
             lighting::{Backdrop, Lighting, Point, Reflection, Spot},
             view::Eye,
@@ -23,12 +24,15 @@ use seoul_port::{
     },
     train::player::{FeedShots, SALOON_FEED},
 };
+use std::sync::Arc;
 
 /// 한 프레임을 그리는 데 필요한 모든 것. `RailWorld::render` 뒤의 값을 그대로 빌려 준다.
 pub struct Frame<'a> {
     pub eye: &'a Eye,
     pub lighting: &'a Lighting,
     pub weather: &'a WeatherEffects,
+    /// 앞유리가 젖었을 때만 있다.
+    pub glass: Option<Arc<Drops>>,
     /// 구름과 비가 흐르는 시계. 운행을 시작한 뒤의 초다.
     pub seconds: f64,
     /// 강 반사를 다시 그릴 때만 있다. 없으면 지난 그림을 쓴다.
@@ -422,6 +426,7 @@ impl Renderer {
                 quality: if f.low { "low" } else { "high" }.into(),
             },
         );
+        self.drops = f.glass.clone();
         self.render(output)
     }
 

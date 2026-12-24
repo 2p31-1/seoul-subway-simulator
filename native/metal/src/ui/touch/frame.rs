@@ -106,6 +106,7 @@ pub enum Part {
     AutoDoors,
     Headlight,
     Foglight,
+    Wiper,
     Assist,
     Regen,
     Pause,
@@ -153,10 +154,15 @@ pub enum Cue {
     Changeover,
     Door,
     Ato,
+    /// In the cab, while it rains or snows.
+    Wiper,
 }
 impl Cue {
-    pub const ALL: [Self; 4] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato];
-    pub fn due(self, t: &Trip) -> bool {
+    pub const ALL: [Self; 5] = [Self::Reverser, Self::Changeover, Self::Door, Self::Ato, Self::Wiper];
+    pub fn due(self, t: &Trip, s: &Scene) -> bool {
+        if self == Self::Wiper {
+            return s.wiper.wet && s.view == View::Cab && !s.dispatch;
+        }
         t.mode == Mode::Drive
             && match self {
                 Self::Reverser => {
@@ -165,6 +171,7 @@ impl Cue {
                 Self::Changeover => t.changeover.as_ref().is_some_and(|c| !c.notice.is_empty()),
                 Self::Door => matches!(t.phase, Phase::Open | Phase::Stopped),
                 Self::Ato => t.ato || t.ato_available && t.phase == Phase::Closed && t.buzzer <= 0.,
+                Self::Wiper => false,
             }
     }
 }
@@ -620,7 +627,7 @@ impl Build<'_> {
         y -= 6.;
         y = self.speed(x0, x1, y);
         let covered = matches!(self.pose.sheet, Some(Sheet::Views | Sheet::Cab));
-        if self.scene.view.flying() {
+        if self.scene.view.flying() || self.scene.view.riding() {
             y = self.flight(x0, x1, y - 6., covered);
         }
         if covered {
@@ -726,7 +733,8 @@ impl Build<'_> {
         use Fly::*;
         let view = self.scene.view;
         let low = self.screen.height <= 380.;
-        let (glide, person) = (view == View::Glide, view.person());
+        let (glide, riding) = (view == View::Glide, view.riding());
+        let person = view.person() || riding;
         let move_ = |m: Fly| {
             let (icon, name) = match (m, person) {
                 (Forward, false) => ("Plus", "가까이"),
@@ -747,13 +755,15 @@ impl Build<'_> {
         // On foot the directions lie under the left thumb, and jumping beside
         // the controller.
         let cells = match (person, low) {
+            // A passenger needs four buttons, which hide less in two rows.
+            _ if riding => vec![None, move_(Forward), None, move_(Left), move_(Back), move_(Right)],
             (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
             (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
             (true, false) => vec![None, move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
             (true, true) => vec![reset, move_(Forward), move_(Crouch), move_(Left), move_(Back), move_(Right)],
         };
         let columns = if low && !person { 4 } else { 3 };
-        let rows = if low { 2 } else { 3 };
+        let rows = if low || riding { 2 } else { 3 };
         let mut stats = Vec::new();
         if glide {
             let g = self.scene.glide;
@@ -785,6 +795,7 @@ impl Build<'_> {
             self.fly(part, icon, name, at, false);
         }
         let jumps = match view {
+            _ if riding => vec![],
             View::Drone => vec![],
             View::Glide => vec![move_(Down), move_(Up)],
             _ => vec![move_(Up)],
@@ -1103,6 +1114,20 @@ impl Build<'_> {
                     on: Some(true),
                     ..button(Part::Ato, vec![(label("ATO 해제", Type::new(12., 720.)), rgb(0x8ff3d5))], "ATO 해제")
                 }),
+                Cue::Wiper => {
+                    let w = self.scene.wiper;
+                    let (back, color) = if w.on() { (rgba(0x16344fcc), rgb(0x9fd6ff)) } else { (rgba(0x263241cc), KEY_TEXT) };
+                    list.push(Button {
+                        icon: Some("Wiper"),
+                        side: 11.,
+                        least: 0.,
+                        tall: 30.,
+                        margin: 7.,
+                        back,
+                        on: Some(w.on()),
+                        ..button(Part::Wiper, vec![(label(w.name(), Type::new(12., 720.)), color)], w.name())
+                    });
+                }
                 Cue::Ato => {
                     let (back, color) = if r.ato_enabled {
                         (rgb(0x15362e), rgb(0x7be9c9))
@@ -1320,7 +1345,7 @@ impl Build<'_> {
     fn upper(&self) -> (f32, f32) {
         let s = self.screen;
         let short = s.landscape() && s.height <= 500.;
-        let pad = short && self.scene.view.flying();
+        let pad = short && (self.scene.view.flying() || self.scene.view.riding());
         let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
         let lead = match (short && self.scene.lefty, pad) {
             (true, _) => 72.,
@@ -1616,14 +1641,16 @@ impl Build<'_> {
                     }
                 }
                 Block::Switches => {
+                    let wiper = self.scene.wiper;
                     let tile = |part, icon, name, on| Tile { part, icon, name, on: Some(on), size: (20., 20.) };
                     let list = vec![
                         tile(Part::AutoDoors, "DoorOpen", "자동문", t.auto_doors),
                         tile(Part::Headlight, "Sun", "전조등", t.headlight),
                         tile(Part::Foglight, "CloudFog", "안개등", t.foglight),
+                        tile(Part::Wiper, "Wiper", if at.w < 290. { wiper.short() } else { wiper.name() }, wiper.on()),
                         tile(Part::Assist, "CircleCheck", "제동 보조", t.driver_assist),
                     ];
-                    self.tiles(list, 4, 5., at);
+                    self.tiles(list, 5, 4., at);
                 }
                 Block::Brakes => self.brakes(Area { y: at.y + lift, h: at.h - lift, ..at }, ride),
                 Block::Changeover => {

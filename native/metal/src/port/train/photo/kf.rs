@@ -290,12 +290,14 @@ pub fn rotem_face(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, rear: bool, metal:
     seam(1.227, 1.097, 0.653, 1.097);
     let arm = |d: f64| {
         let P = S(0.049);
-        m.rod(TRIM, rgb(0x333a40), S(0.015)(d * 0.318, 1.884), P(d * 0.318, 1.884), 0.035, 10., 0.035, true);
-        m.tube(RUBBER, rgb(0x161b20), &[P(d * 0.318, 1.884), P(d * 0.421, 2.052), P(d * 0.723, 2.364)], 0.014, 6., false);
-        m.tube(RUBBER, rgb(0x111518), &[P(d * 0.424, 2.075), P(d * 0.726, 2.365), P(d * 0.997, 2.686)], 0.012, 6., false);
-        if m.detailed {
-            m.rod(TRIM, rgb(0x434849), P(d * 0.374, 1.933), P(d * 0.714, 2.373), 0.007, 6., 0.007, true);
-        }
+        m.wiper(P(d * 0.318, 1.884), [P(d * 0.424, 2.075), P(d * 0.997, 2.686)], || {
+            m.rod(TRIM, rgb(0x333a40), S(0.015)(d * 0.318, 1.884), P(d * 0.318, 1.884), 0.035, 10., 0.035, true);
+            m.tube(RUBBER, rgb(0x161b20), &[P(d * 0.318, 1.884), P(d * 0.421, 2.052), P(d * 0.723, 2.364)], 0.014, 6., false);
+            m.tube(RUBBER, rgb(0x111518), &[P(d * 0.424, 2.075), P(d * 0.726, 2.365), P(d * 0.997, 2.686)], 0.012, 6., false);
+            if m.detailed {
+                m.rod(TRIM, rgb(0x434849), P(d * 0.374, 1.933), P(d * 0.714, 2.373), 0.007, 6., 0.007, true);
+            }
+        });
     };
     arm(-1.);
     if metal {
