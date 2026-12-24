@@ -1545,6 +1545,16 @@
 {"id": "map-k1s-hit-cheongnyangni1037", "route": "K1S", "dir": -1, "station": "청량리", "offset": 980, "view": "front", "time": "12:00", "tags": ["map"], "note": "청량리 +980 m, 차량 공간에 닿는 자리의 앞"},
 {"id": "map-k1s-hit-dobongsan104", "route": "K1S", "dir": -1, "station": "도봉산", "offset": 50, "view": "front", "time": "12:00", "tags": ["map"], "note": "도봉산 +50 m, 차량 공간에 닿는 자리의 앞"},
 {"id": "map-k1s-hit-guro1700-air", "route": "K1S", "dir": 1, "station": "구로", "offset": 1720, "view": "free", "world": [-8698.9, 55, 8522.0, -8660.6, 24, 8640.4], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 상행 완행 위"},
-{"id": "map-k1s-hit-guro1288-air", "route": "K1S", "dir": 1, "station": "구로", "offset": 1310, "view": "free", "world": [-8718.1, 55, 8112.9, -8678.7, 24, 8230.9], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 상행 완행 위"}
+{"id": "map-k1s-hit-guro1288-air", "route": "K1S", "dir": 1, "station": "구로", "offset": 1310, "view": "free", "world": [-8718.1, 55, 8112.9, -8678.7, 24, 8230.9], "fov": 50, "tags": ["map"], "note": "구로 남쪽의 상행 완행 위"},
+{"id": "map-k1d-dive-d", "route": "K1D", "dir": 1, "station": "병점", "offset": 330, "view": "front", "time": "12:00", "tags": ["map"], "note": "병점 남쪽, 경부선 밑으로 내려가는 서동탄 상행을 하행에서"},
+{"id": "map-k1d-dive-u-south", "route": "K1D", "dir": -1, "station": "병점", "offset": -860, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄 상행이 굴로 내려가는 옹벽 사이"},
+{"id": "map-k1d-dive-u-bore", "route": "K1D", "dir": -1, "station": "병점", "offset": -690, "view": "front", "time": "12:00", "tags": ["map"], "note": "서동탄 상행의 굴 안"},
+{"id": "map-k1d-dive-u-north", "route": "K1D", "dir": -1, "station": "병점", "offset": -560, "view": "front", "time": "12:00", "tags": ["map"], "note": "굴을 나와 병점으로 오르는 서동탄 상행"},
+{"id": "map-k1d-dive-air-south", "route": "K1D", "dir": 1, "station": "병점", "offset": 600, "view": "free", "world": [5235, 62, 40625, 5150, 20, 40495], "fov": 50, "time": "12:00", "tags": ["map"], "note": "병점 남쪽 굴의 남쪽 어귀의 위"},
+{"id": "map-k1d-dive-air-north", "route": "K1D", "dir": 1, "station": "병점", "offset": 600, "view": "free", "world": [5020, 62, 40330, 5082, 20, 40425], "fov": 50, "time": "12:00", "tags": ["map"], "note": "병점 남쪽 굴의 북쪽 어귀의 위"},
+{"id": "map-k1d-dive-air-over", "route": "K1D", "dir": 1, "station": "병점", "offset": 600, "view": "free", "world": [4995, 95, 40570, 5118, 22, 40455], "fov": 50, "time": "12:00", "tags": ["map"], "note": "병점 남쪽 굴을 건너는 경부선의 위"},
+{"id": "map-k1s-dive-air-south", "route": "K1S", "dir": 1, "station": "병점", "offset": 600, "view": "free", "world": [5235, 62, 40625, 5150, 20, 40495], "fov": 50, "time": "12:00", "tags": ["map"], "note": "병점 남쪽 굴의 남쪽 어귀의 위"},
+{"id": "map-k1s-dive-air-north", "route": "K1S", "dir": 1, "station": "병점", "offset": 600, "view": "free", "world": [5020, 62, 40330, 5082, 20, 40425], "fov": 50, "time": "12:00", "tags": ["map"], "note": "병점 남쪽 굴의 북쪽 어귀의 위"},
+{"id": "map-k1s-dive-air-over", "route": "K1S", "dir": 1, "station": "병점", "offset": 600, "view": "free", "world": [4995, 95, 40570, 5118, 22, 40455], "fov": 50, "time": "12:00", "tags": ["map"], "note": "병점 남쪽 굴을 건너는 경부선의 위"}
 ]
 }

@@ -132,6 +132,7 @@ pub fn carries(key: &str, other: &str) -> bool {
 pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec<[f64; 3]>) {
     east::fit_profile(key, dir, stops, profile);
     south::fit_profile(key, stops, profile);
+    l1::fit_profile(key, dir, stops, profile);
 }
 /// 안쪽 상행 선로까지의 거리. `own`은 네 선로가 좌우 대칭일 때의 값이다.
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
@@ -154,7 +155,7 @@ pub fn uneven(line: &Line) -> bool {
 }
 /// 두 선로가 저마다의 노반이나 고가를 갖는 곳인가.
 pub fn own_decks(c: &Course, d: f64) -> bool {
-    c.line.shared && (south::own_decks(c, d) || east::climbs(c, d))
+    c.line.shared && (south::own_decks(c, d) || east::climbs(c, d) || l1::dives(c, d))
 }
 /// 하행만 고가로 오르고 상행은 땅에 남는 곳인가. 그 끝에서 노반의 조각을 나눈다.
 pub fn climbs(c: &Course, d: f64) -> bool {
@@ -162,6 +163,13 @@ pub fn climbs(c: &Course, d: f64) -> bool {
 }
 pub fn climb_ends(c: &Course) -> Option<[f64; 2]> {
     east::climb_ends(c).filter(|_| c.line.shared)
+}
+/// 상행만 옹벽 사이로 내려가 다른 선로들의 밑을 지나는 곳인가.
+pub fn dives(c: &Course, d: f64) -> bool {
+    c.line.shared && l1::dives(c, d)
+}
+pub fn dive_ends(c: &Course) -> Option<[f64; 4]> {
+    l1::dive_ends(c).filter(|_| c.line.shared)
 }
 /// 줄기의 안쪽에 다른 계통의 두 선로가 분기기 너머까지 이어지는 곳인가. 그 양 끝에서 조각을 나눈다.
 pub fn inner_roads(c: &Course, d: f64) -> bool {
@@ -180,7 +188,11 @@ pub fn bores_part(c: &Course) -> Option<f64> {
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
-    if c.line.code == "K4" && c.line.shared { south::fit_rise(c, d) } else { 0. }
+    match &*c.line.code {
+        "K4" if c.line.shared => south::fit_rise(c, d),
+        "K1D" if c.line.shared => l1::fit_rise(c, d),
+        _ => 0.,
+    }
 }
 /// 각역 열차의 선로가 본선에서 갈라지는 역. 맡은 파일이 `ROADS`에 점열을 적으면 기준
 /// 선형이 그 선로를 지난다. 곧은 통과선은 그 기준에서 잰 `fit_siding`이 놓는다.

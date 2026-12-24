@@ -3,6 +3,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Line, smoothstep};
 use crate::material::Mat;
+use crate::scene::byeongjeom_dive::way;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
@@ -255,6 +256,7 @@ impl Neighbour {
     pub fn bank(&self, b: &Batch) {
         let (c, Kind::Line(i)) = (&*b.course, self.kind) else { return };
         let (a, z) = (self.a, self.z);
+        way(b, a, z, &|d| self.axis(c, d));
         let wide = |d: f64| other_lines::bank(c, i, d);
         if js::min(wide(a), wide(z)) < SHOULDER {
             return;

@@ -43,7 +43,7 @@ use super::seoul_tunnel::{
 };
 use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
-use super::other_lines::{YONGSAN_FAN, along, along_within, apart, line_beside, between_level, mate_roads};
+use super::other_lines::{YONGSAN_FAN, along, along_within, apart, axis, line_beside, between_level, mate_roads, other_roads, rise};
 use super::stations::neighbour::{Neighbour, beside_neighbours, neighbour_roads, yongsan_jungang};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
@@ -1029,7 +1029,9 @@ pub fn contact_run(b: &Batch, mut a: f64, mut z: f64, x0: Axis) {
                 return;
             }
         }
-        aerial(b, a, z, x0);
+        if !super::byeongjeom_dive::wires(b, a, z, x0) {
+            aerial(b, a, z, x0);
+        }
         return;
     }
     if korean {
@@ -1535,6 +1537,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     // South of Gangmae only the down road climbs. The other stays on the ground.
     let climbs = crate::seoul::map::climbs(c, mid);
     let grounded: Lift = (BESIDE, |c, _, d| c.beside(d));
+    // South of Byeongjeom the up road of the Seodongtan branch passes under the Gyeongbu Line.
+    let dives = crate::seoul::map::dives(c, mid);
+    let packs = if dives { level_packs(b, a, z) } else { vec![] };
     let beside = open_roads(c, mid).is_some();
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
@@ -1670,11 +1675,21 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             let line = [P(-2.52, -1.33), P(-2.52, -0.35), P(2.72, -0.35), P(2.72, -1.33)];
             b.sweep_with(Mat::CEMENT, a, z, &line, 0xacaaa2, 2., 3.2, Sweep { shift: Some(&|d| right_edge(c, d)), ..Sweep::default() });
         };
-        if climbs { b.raised(grounded, slab) } else { slab() }
+        if dives {
+            b.raised(grounded, || super::byeongjeom_dive::way(b, a, z, &right));
+        } else if climbs {
+            b.raised(grounded, slab);
+        } else {
+            slab();
+        }
     }
     let north_axes = yongsan_north_axes(c, mid);
     if climbs {
         if deck { rail_viaduct(b, a, z, &left, &left, suburban, None) } else { walled_ramp(b, a, z, &left) }
+    } else if dives {
+        for pack in &packs {
+            rail_bank(b, a, z, &|d| pack.edge(c, d, -1.), &|d| pack.edge(c, d, 1.));
+        }
     } else if own_decks {
         between_cuts(b, a, z);
         for x in [&left as Axis, &right] {
@@ -1815,11 +1830,16 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             viaduct_rail(b, a, z, side, &left);
         }
         b.raised(grounded, || flank(1., &right, a, z, true));
+    } else if dives {
+        for pack in &packs {
+            flank(-1., &|d| pack.edge(c, d, -1.), a, z, open_bank);
+            flank(1., &|d| pack.edge(c, d, 1.), a, z, open_bank);
+        }
     } else if own_decks {
         flank(1., &left, a, z, open_bank);
         flank(-1., &right, a, z, open_bank);
     }
-    for side in [-1., 1.].into_iter().filter(|_| !climbs) {
+    for side in [-1., 1.].into_iter().filter(|_| !climbs && !dives) {
         let x0: Axis = if side == -1. { &left } else { &right };
         if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
             continue;
@@ -1883,6 +1903,18 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     rails.push((if c.dir > 0. { 0. } else { gap_at(c, d) }) - c.dir * lead.spread(t));
                     return around(&rails, 2.41);
                 }
+            }
+            if dives {
+                for pack in &packs {
+                    let axes: Vec<f64> = pack.roads.iter().map(|road| road.map_or(0., |i| axis(c, i, d))).collect();
+                    around(&axes, 2.41);
+                }
+                let [_, from, to, _] = crate::seoul::map::dive_ends(c).unwrap_or([0.; 4]);
+                if d < js::min(from, to) - 1. || d > js::max(from, to) + 1. {
+                    let x = gap_at(c, d);
+                    b.raised(grounded, || support(b, d, &[x], x - 2.41, x + 2.41));
+                }
+                return;
             }
             if own_decks {
                 for x in rails {
@@ -1969,6 +2001,40 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64,
             );
         }
     }
+}
+
+/// 서동탄 하행과 한 높이로 나란한 선로들. 신창 계통의 네 선로와 가까운 동안은 한 묶음이고, 벌어지면
+/// 둘로 나뉜다. 번호는 `other_lines::axis`의 것이고, 제 하행은 번호가 없다.
+struct Pack {
+    roads: Vec<Option<usize>>,
+}
+impl Pack {
+    fn edge(&self, c: &Course, d: f64, side: f64) -> f64 {
+        let at = |road: &Option<usize>| road.map_or(0., |i| axis(c, i, d));
+        self.roads.iter().map(at).reduce(|p, q| if (q - p) * side > 0. { q } else { p }).unwrap_or(0.)
+    }
+}
+fn level_packs(b: &Batch, a: f64, z: f64) -> Vec<Pack> {
+    // 두 선로 사이가 이보다 넓으면 노반이 나뉜다.
+    const PART: f64 = 17.;
+    let c = &*b.course;
+    let mid = (a + z) / 2.;
+    let mut all: Vec<(f64, Option<usize>)> = vec![(0., None)];
+    let near = |i: usize| js::abs(rise(c, i, mid)) < 0.8 && js::abs(axis(c, i, mid)) < 90.;
+    let past = crate::seoul::map::dive_ends(c).is_some_and(|[_, _, end, _]| (mid - end) * c.dir > 0.);
+    let others = other_roads(c).filter(|(i, [from, to])| !past && *from <= a && z <= *to && near(*i));
+    all.extend(others.map(|(i, _)| (axis(c, i, mid), Some(i))));
+    all.sort_by(|p, q| p.0.total_cmp(&q.0));
+    let mut out: Vec<Pack> = vec![];
+    let mut last = f64::NEG_INFINITY;
+    for (x, road) in all {
+        match out.last_mut() {
+            Some(pack) if x - last < PART => pack.roads.push(road),
+            _ => out.push(Pack { roads: vec![road] }),
+        }
+        last = x;
+    }
+    out
 }
 
 /// 한 노반에 놓인 선로들의 양 끝. 노반을 따로 갖는 두 선로는 저마다 하나다.
@@ -2107,7 +2173,7 @@ pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> Tr
 /// own levels are built for the train that runs there.
 fn common(c: &Course, a: f64, z: f64) -> bool {
     // The reference course lays the opposite road of these lines at its own level.
-    let level = |d: f64| c.beside(d) == 0. || uneven(&c.line);
+    let level = |d: f64| c.beside(d) == 0. || uneven(&c.line) || crate::seoul::map::dives(c, d);
     js::through(a, z, 10.).into_iter().all(|d| !(underground_at(c, d) && is_tube(c, d)) && level(d) && laid(c, d))
 }
 /// Whether the trunk lays the road this train runs on. Where it does not, the
@@ -2351,6 +2417,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     uline_depot(b, a, z);
     split.extend(depot_ends(c));
     split.extend(crate::seoul::map::climb_ends(c).into_iter().flatten());
+    split.extend(crate::seoul::map::dive_ends(c).into_iter().flatten());
     split.extend(crate::seoul::map::inner_ends(c));
     split.extend(level_ends(c).iter().flatten().copied());
     let han = c.track.han.as_ref();
