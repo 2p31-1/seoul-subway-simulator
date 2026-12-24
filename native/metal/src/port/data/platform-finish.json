@@ -207,6 +207,7 @@
 {"route":"K3","ids":["326","333","345"],"radius":0.76},
 {"route":"K3","ids":["328"],"radius":0.8},
 {"route":"K4","ids":["417","419","424"],"radius":0.58},
+{"route":"K4","ids":["417"],"clad":"bond"},
 {"route":"K4","ids":["426"],"radius":0.7},
 {"route":"K3","ids":["309"],"clad":"panel"},
 {"route":"K3","ids":["309"],"radius":0.88},

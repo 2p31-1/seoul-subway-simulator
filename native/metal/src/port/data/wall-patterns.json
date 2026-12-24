@@ -23,7 +23,7 @@
 {"route":"K3","id":"341","dir":-1,"wall":"brick","tile":"#8a5649"},
 {"route":"K3","id":"342","dir":0,"tile":"#d3cec3","layers":[{"kind":"tiles","from":2,"rows":["mo.","o.o",".oo"],"colors":{"m":"#7d3a37","o":"#c4623a"},"every":9.4},{"kind":"pier","width":0.05,"every":1.2,"at":[0,0.2],"color":"#b98a76","plain":true},{"kind":"band","from":0.4,"to":0.45,"color":"#b98a76","plain":true},{"kind":"band","from":1,"to":1.05,"color":"#b98a76","plain":true},{"kind":"band","from":2,"to":2.05,"color":"#b98a76","plain":true},{"kind":"band","from":2.6,"to":2.65,"color":"#b98a76","plain":true},{"kind":"band","from":2.78,"to":3.1,"color":"#dd7430","plain":true}]},
 {"route":"K3","id":"343","dir":0,"wall":"brick","layers":[{"kind":"pier","width":0.09,"every":0.94,"color":"#8a6a55","plain":true}]},
-{"route":"K3","id":"344","dir":0,"wall":"brick","layers":[{"kind":"pier","width":0.2,"every":1.2,"at":[0.3,0.8],"color":"#bab3a2"},{"kind":"pier","width":0.07,"every":1.2,"color":"#8c5638","plain":true},{"kind":"band","from":1.49,"to":1.64,"color":"#efc445","plain":true}]},
+{"route":"K3","id":"344","dir":0,"wall":"course","tile":"#e6dad4","layers":[{"kind":"pier","width":0.2,"every":1.2,"at":[0.3,0.9],"color":"#b7b4a6"},{"kind":"pier","width":0.07,"every":1.2,"color":"#8c5638","plain":true},{"kind":"band","from":1.49,"to":1.64,"color":"#efc445","plain":true}]},
 {"route":"K3","id":"346","dir":0,"wall":"upright","tile":"#eceae3","layers":[{"kind":"pier","width":0.04,"every":2.4,"color":"#4c4a47","plain":true}]},
 {"route":"K3","id":"347","dir":0,"wall":"course","tile":"#e2d9c6","layers":[{"kind":"band","from":3.14,"to":3.31,"color":"#c4552f","plain":true}]},
 {"route":"K3","id":"348","dir":0,"layers":[{"kind":"pier","width":0.4,"every":9.4,"at":[2.35],"color":"#8f5f45"}]},

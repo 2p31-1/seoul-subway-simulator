@@ -48,7 +48,7 @@
  {"route":"K3","ids":["350"],"lampPitch":1.8,"lampRows":3},
  {"route":"K3","ids":["321"],"band":"#d5713a"},
  {"route":"K3","ids":["344","349"],"bosses":true},
- {"route":"K3","ids":["344"],"trough":"#c9502c"},
+ {"route":"K3","ids":["344"],"trough":"#dd6530"},
  {"route":"K3","ids":["327"],"ceiling":"vault","panel":"#5c554c","inner":"#e9e8e3"},
  {"route":"K3","ids":["338"],"ceiling":"cove"},
  {"route":"K3","ids":["331"],"ceiling":"core"},
