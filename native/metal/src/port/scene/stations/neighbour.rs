@@ -469,6 +469,20 @@ pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
     }
     out
 }
+/// Both sides of that building. It also crosses the road beyond the outermost island
+/// of the other line, as it crosses the player's own refuge tracks.
+pub fn hall_sides(c: &Course, st: &Platform, under: &[Apron], [lo, hi]: [f64; 2]) -> [f64; 2] {
+    let mut sides = [js::min_of(under.iter().map(|p| p.left).chain([lo])), js::max_of(under.iter().map(|p| p.right).chain([hi]))];
+    if one_hall(c, &st.stop.name) {
+        let between = |row: &&Island| row.of.as_ref().is_some_and(|of| of.left.is_some() && of.right.is_some());
+        for row in islands(&c.line, &st.stop.code).iter().filter(between) {
+            let Some(slab) = row.of.as_ref().and_then(|of| beyond(c, &st.stop.name, of, row.right - row.left)) else { continue };
+            let [left, right] = slab.at(st.d);
+            sides = [js::min(sides[0], left - 2. * st.edge), js::max(sides[1], right + 2. * st.edge)];
+        }
+    }
+    sides
+}
 /// The overbridge at Hoegi also crosses the nearer Line 1 track. Its outer pier
 /// stands on the platform between the two.
 pub fn bridge_span(c: &Course, st: &Platform, lo: f64, hi: f64) -> (f64, f64) {
