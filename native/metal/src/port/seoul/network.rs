@@ -877,6 +877,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     match (key, code) {
                         ("K8", "808") => -19.,
                         ("Kg", "D13") => -26.,
+                        // At Incheon City Hall Line 2 (fourth basement) passes below Line 1
+                        // (second basement), which needs room for its hall under the
+                        // street. The metres are estimates.
+                        ("Ka", "I124") => -23.,
+                        ("Kb", "I221") => -39.,
                         // Both roads reach this level within the grade limit from
                         // the lower storey at Gimpo Airport. Estimated.
                         ("K9" | "K9X", "903") => -18.5,
