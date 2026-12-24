@@ -303,8 +303,6 @@ mod attachments {
 
     #[test]
     fn only_surveyed_verges_receive_fittings() {
-        use crate::scene::geometry::random;
-        use crate::scene::street_trees::Verge;
         let fixture = batch();
         let make = |x: f64, sign: f64| {
             let b = Batch::new(&fixture.course, &fixture.kit, "verge");
@@ -318,30 +316,18 @@ mod attachments {
                 ..Road::default()
             };
             let at = |t, q, h| v3(x - q, 4. + h, 6311. + t);
-            let seed = random(19.);
-            let verge = Verge {
-                at: &at,
-                edge: sign * 8.5,
-                sign,
-                side: 2.56,
-                from: 0.,
-                to: 28.,
-                width: 17.,
-                yaw: 0.,
-                lamp_at: 20.,
-                crossing_at: 26.,
-                blocked: &|_, _| false,
-                seed: &seed,
-                taken: None,
-            };
-            at_tree(&b, at(5., 9.35, 0.146), &verge, 0.15);
+            roadside::tree_stakes(&b, at(5., 9.35, 0.146), 0.15, sign, road.width, 0., &at);
             at_grate(&b, &road, sign, 3.75, &at, Quaternion::default());
-            assert_eq!(seed.next(), random(19.).next());
             b.finish()
         };
         assert!(make(-7901., -1.).draws.is_empty());
         assert!(make(-7902., 1.).draws.is_empty());
         let m = make(-7901., 1.);
+        let repeat = make(-7901., 1.);
+        assert_eq!(m.draws.len(), repeat.draws.len());
+        for (a, b) in m.draws.iter().zip(&repeat.draws) {
+            assert_eq!(a.instances, b.instances);
+        }
         for point in [v3(-7910.35, 4.146, 6316.), v3(-7909.332, 4.031, 6314.75)] {
             assert!(m.draws.iter().any(|d| d.range.unwrap().center.distance_to(point) < 1e-6));
         }

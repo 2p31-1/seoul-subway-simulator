@@ -23,7 +23,7 @@ fn drum(f: &Frame<'_>, x: f64, y: f64, z: f64, diameter: f64, h: f64, tint: u32)
 }
 
 fn cable(f: &Frame<'_>, points: &[[f64; 3]], size: f64, tint: u32) {
-    let at = |[x, y, z]| f.at(x, y, z);
+    let at = |[x, y, z]: [f64; 3]| f.at(x, y, z);
     for pair in points.windows(2) {
         f.batch.rod(Mat::BASE, at(pair[0]), at(pair[1]), size * 0.5, tint, size);
     }

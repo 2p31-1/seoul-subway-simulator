@@ -146,15 +146,21 @@ pub(super) fn brace(f: &Frame<'_>, radius: f64, grade: f64, lod: Lod) -> Vector3
 }
 
 pub(crate) fn at_tree(b: &Batch, p: Vector3, verge: &Verge<'_>, radius: f64) {
-    if verge.sign < 0. || verge.width != 17. || radius > 0.18 {
+    tree_stakes(b, p, radius, verge.sign, verge.width, verge.yaw, verge.at);
+}
+
+// Read only the geometry of the already accepted tree. The host owns the
+// street generator's random stream and its clearance callbacks.
+pub(super) fn tree_stakes(b: &Batch, p: Vector3, radius: f64, sign: f64, width: f64, yaw: f64, at: &dyn Fn(f64, f64, f64) -> Vector3) {
+    if sign < 0. || width != 17. || radius > 0.18 {
         return;
     }
-    let origin = (verge.at)(0., 0., 0.);
+    let origin = at(0., 0., 0.);
     if approach(origin.x, origin.z).is_none() {
         return;
     }
-    let grade = (verge.at)(1., 0., 0.).y - origin.y;
+    let grade = at(1., 0., 0.).y - origin.y;
     add_detail(b, p, "Sindorim tree stakes", |detail, lod| {
-        brace(&Frame::new(detail, p, verge.yaw), radius, grade, lod);
+        brace(&Frame::new(detail, p, yaw), radius, grade, lod);
     });
 }
