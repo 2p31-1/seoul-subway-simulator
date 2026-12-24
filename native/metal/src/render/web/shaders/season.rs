@@ -25,6 +25,23 @@ pub fn ground(text: &str) -> String {
     )
 }
 
+/// 돌이나 흙의 재질에 풀색을 칠한 면과 풀 다발, 덩굴. 초록인 만큼만 마른다.
+pub fn grass(text: &str) -> String {
+    let text = format!("uniform vec4 season;\n{text}");
+    swap(
+        &text,
+        "#include <color_fragment>",
+        "#include <color_fragment>
+  if(season.x+season.w>0.){
+    vec3 now=diffuseColor.rgb;
+    float plant=smoothstep(-.12,.06,(now.g-now.r)/max(now.g,.001));
+    float light=dot(now,vec3(.30,.59,.11));
+    diffuseColor.rgb=mix(now,light*vec3(1.62,1.24,.74),plant*season.x);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.24,1.20,.92),plant*season.w);
+  }",
+    )
+}
+
 /// 나무 한 그루의 색에서 붉은빛보다 푸른빛이 세면 늘푸른나무다(`street_trees.rs`, `pine.rs`).
 pub fn canopy(text: &str) -> String {
     // 잎 진 가지에는 눈이 조금만 앉는다. 카드를 통째로 덮으면 회색 잎으로 보인다.

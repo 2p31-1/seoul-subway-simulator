@@ -173,7 +173,7 @@ fn creeper(b: &Batch) -> Mat {
         return key;
     }
     let map = canvas_map(384., 1024., draw_ivy).repeating();
-    b.kit.set("Gyeongwon ivy", Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() });
+    b.kit.set("Gyeongwon ivy", super::season::grass(Material { map: Some(Arc::new(map)), alpha_test: 0.39, roughness: 1., ..Material::standard() }));
     key
 }
 

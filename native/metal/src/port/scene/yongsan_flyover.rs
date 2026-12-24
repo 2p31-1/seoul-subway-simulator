@@ -350,7 +350,7 @@ fn equipment(part: &Part, hub: &Junction) {
                 let (w, h, l) = (0.37 + roll() * 0.39, 1.08 + roll() * 0.64, 0.64 + roll() * 0.48);
                 shape.scale(v3(w, h, l)).set_position(centre.x, centre.y, centre.z);
                 let color = [0x4e613b, 0x415333, 0x626e3c, 0x617646][(4. * roll()).floor() as usize];
-                b.add(&LEAVES, Mat::BASE, &shape, color);
+                b.add(&LEAVES, super::season::turf(b, Mat::BASE), &shape, color);
                 k += 0.72;
             }
             j += 0.49;

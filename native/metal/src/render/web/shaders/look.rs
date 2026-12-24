@@ -56,6 +56,15 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
     );
 }
 
+/// 앱에만 있는 재질. three.js의 원문에서 만든다.
+pub fn own(kind: &str, name: &str) -> Option<Source> {
+    if name != "seoul-grass" {
+        return None;
+    }
+    let plain = super::program::LIBRARY.library.get(kind)?;
+    Some(Source { fragment: super::season::grass(&plain.fragment).into(), ..plain.clone() })
+}
+
 /// 이름으로 찾는 원문을 고친다.
 pub fn source(name: &str, source: Source) -> Source {
     match name {
@@ -87,6 +96,7 @@ pub fn source(name: &str, source: Source) -> Source {
             let text = swap(&text, "smoothstep(.04,.38,abs(vTie.x)+", "smoothstep(.04,.38,abs(abs(vTie.x)-vTieSpread)+");
             Source { vertex: format!("varying float vTieSpread;\n{vertex}").into(), fragment: format!("varying float vTieSpread;\n{text}").into(), ..source }
         }
+        "depot grass" => Source { fragment: super::season::grass(&source.fragment).into(), ..source },
         "seoul-canopy" => Source {
             vertex: super::season::canopy_vertex(&source.vertex).into(),
             fragment: super::season::canopy(&source.fragment).into(),
@@ -311,7 +321,7 @@ mod tests {
             translate(&p, name, &source).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         // 계절과 눈을 함께 받는 나무와 찻길.
-        for name in ["seoul-canopy", "Street paving", "Street markings"] {
+        for name in ["seoul-canopy", "seoul-grass", "depot grass", "Street paving", "Street markings"] {
             let p = Params {
                 kind: "MeshStandardMaterial".into(),
                 instancing: true,

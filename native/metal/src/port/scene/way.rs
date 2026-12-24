@@ -2684,7 +2684,7 @@ fn han_banks(b: &Batch, a: f64, z: f64, least: Axis, most: Axis) {
                 for _ in 0..6 {
                     let y = 0.07 + seed.next() * 0.42;
                     b.box_r(
-                        Mat::BASE,
+                        super::season::turf(b, Mat::BASE),
                         d + seed.next(),
                         q + s * seed.next(),
                         y / 2. - 0.61,

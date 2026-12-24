@@ -105,6 +105,9 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     if let Some(own) = super::rider::source(kind, name) {
         return Some(own);
     }
+    if let Some(own) = super::look::own(kind, name) {
+        return Some(own);
+    }
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
     let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());

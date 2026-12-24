@@ -259,7 +259,7 @@ impl Planting<'_> {
             }
             let turn = *Quaternion::default().set_from_euler(Euler::ordered(0., yaw, slope, Order::YXZ));
             let layer = |y: f64, size: Vector3, tone: usize| {
-                b.add(&EARTH, Mat::RUBBER, Matrix4::new().compose(v3(x, y, z), turn, size), TONES[tone]);
+                b.add(&EARTH, super::season::turf(b, Mat::RUBBER), Matrix4::new().compose(v3(x, y, z), turn, size), TONES[tone]);
             };
             let y = y - 0.09;
             layer(y, v3(4.16, 0.56 + r * 0.11, 0.87), if r < 0.48 { 0 } else { 1 });

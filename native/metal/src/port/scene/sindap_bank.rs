@@ -10,6 +10,7 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3, Sweep, random};
+use crate::scene::season::turf;
 use crate::scene::seoul_facades::{FOLIAGE, tree};
 use crate::scene::verge::{grass_clump, verge_land};
 use crate::scene::way::outer_axis;
@@ -72,7 +73,7 @@ pub fn draw_sindap_bank(b: &Batch, a: f64, z: f64) {
     let apron = |from: f64, to: f64, inner: &dyn Fn(f64) -> f64| {
         if to > from {
             b.sweep_with(
-                Mat::STONE,
+                turf(b, Mat::STONE),
                 from,
                 to,
                 &[P(0., -0.06), P(s * 1., -0.06)],
@@ -108,7 +109,7 @@ pub fn draw_sindap_bank(b: &Batch, a: f64, z: f64) {
     );
     // The bank swells a little below the crest.
     b.sweep_with(
-        Mat::STONE,
+        turf(b, Mat::STONE),
         from,
         to,
         &[P3(0., 0., 0.7), P3(s * 0.45, 0.56, 0.9), P(s * 0.8, 0.88), P(s * 1., 1.)],

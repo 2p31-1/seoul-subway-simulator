@@ -280,7 +280,8 @@ fn ribbon(side: f64, profile: &[[f64; 3]], key: Mat, color: u32) -> Ribbon {
 }
 fn anyangcheon(b: &Batch) {
     for (shape, key, color) in CHANNEL.iter() {
-        b.add(shape, *key, &Matrix4::new(), *color);
+        let key = if *key == Mat::STONE { super::season::turf(b, *key) } else { *key };
+        b.add(shape, key, &Matrix4::new(), *color);
     }
 }
 

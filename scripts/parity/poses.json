@@ -324,6 +324,8 @@
 {"id": "look-tree-cherry", "route": "K7", "station": "신대방삼거리", "view": "free", "world": [-4481.0, 30.6, 7354.3, -4520.8, 33.2, 7343.9], "fov": 58, "note": "수종 미상 길(벚나무 추정)", "tags": ["look", "trees"]},
 {"id": "look-tree-cherry-nov", "route": "K7", "station": "신대방삼거리", "view": "free", "world": [-4481.0, 30.6, 7354.3, -4520.8, 33.2, 7343.9], "fov": 58, "note": "수종 미상 길(벚나무 추정)", "tags": ["look", "trees"], "date": "2026-11-05"},
 {"id": "look-tree-cherry-jan", "route": "K7", "station": "신대방삼거리", "view": "free", "world": [-4481.0, 30.6, 7354.3, -4520.8, 33.2, 7343.9], "fov": 58, "note": "수종 미상 길(벚나무 추정)", "tags": ["look", "trees"], "date": "2026-01-20"},
+{"id": "look-guil-jan", "route": "K1", "station": "구일", "view": "free", "world": [-9535, 38, 7690, -9590, 20, 7755], "fov": 58, "date": "2026-01-20", "note": "구일 강가 풀밭의 겨울", "tags": ["look"]},
+{"id": "look-guil-jun", "route": "K1", "station": "구일", "view": "free", "world": [-9535, 38, 7690, -9590, 20, 7755], "fov": 58, "note": "구일 강가 풀밭의 여름", "tags": ["look"]},
 {"id":"look-guil-snow","route":"K1","station":"구일","view":"free","world":[-9535,38,7690,-9590,20,7755],"fov":58,"weather":"snow","date":"2026-01-26","note":"구일 땅과 지붕의 눈, 보통","tags":["look"]},
 {"id":"look-guil-snow-light","route":"K1","station":"구일","view":"free","world":[-9535,38,7690,-9590,20,7755],"fov":58,"weather":"snow","date":"2026-01-26","fall":12,"note":"구일 땅과 지붕의 눈, 적을 때","tags":["look"]},
 {"id":"look-guil-snow-heavy","route":"K1","station":"구일","view":"free","world":[-9535,38,7690,-9590,20,7755],"fov":58,"weather":"snow","date":"2026-01-26","fall":90,"note":"구일 땅과 지붕의 눈, 많을 때","tags":["look"]},

@@ -277,6 +277,7 @@ pub fn load_seoul_trees(kit: &Surfaces) {
     kit.set("Seoul foliage", canopy.with_program(Program("seoul-canopy"), vec![("season", vec![0.; 4].into())]));
     kit.set("Seoul bark", Material::standard());
     super::avenue_trees::load(kit);
+    super::season::load(kit);
 }
 
 const SEOUL: Stack = &["Seoul", "sans-serif"];

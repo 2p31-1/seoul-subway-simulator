@@ -11,7 +11,7 @@ use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
 use crate::geom::*;
 use crate::js;
-use crate::material::{Mat, Material, mat};
+use crate::material::{Mat, Material, WEB_LOOK, mat};
 use crate::model::{Draw, Model, Range, Shape};
 use crate::seoul::noise_w5::scrub_leg;
 use crate::seoul::noise::{ABSORBER, ACRYLIC, CREEPER, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, SMOKE, Section, centre, dangsan, noise_runs};
@@ -311,7 +311,10 @@ pub(super) fn creeper(b: &Batch) {
         }
     });
     let map = Texture { anisotropy: 4., ..map.repeating() };
-    b.kit.set("creeper", Material { map: Some(Arc::new(map)), roughness: 0.95, ..Material::standard() });
+    b.kit.set("creeper", super::season::grass(Material { map: Some(Arc::new(map)), roughness: 0.95, ..Material::standard() }));
+    if !WEB_LOOK {
+        b.kit.edit(CREEPER, true, |m| *m = super::season::grass(m.clone()));
+    }
 }
 
 /// White railing beside the Bukhan River at Baegyang-ri (xd6NO3G6Lh8 705, 765,
@@ -631,7 +634,7 @@ pub fn trim_grass(model: &mut Model) {
 /// The same clump at a point of the map.
 pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, turn: f64) {
     if !b.kit.has(BLADE) {
-        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
+        b.kit.set("blade", super::season::grass(Material { vertex_colors: true, roughness: 1., ..Material::standard() }));
     }
     let width = 0.25 + height * 1.5;
     let turn = *Quaternion::default().set_from_axis_angle(v3(0., 1., 0.), turn);
@@ -640,7 +643,7 @@ pub fn grass_tuft(b: &Batch, x: f64, y: f64, z: f64, height: f64, tone: f64, tur
 }
 pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
     if !b.kit.has(BLADE) {
-        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
+        b.kit.set("blade", super::season::grass(Material { vertex_colors: true, roughness: 1., ..Material::standard() }));
     }
     let width = 0.2 + height * 0.81;
     let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());

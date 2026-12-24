@@ -8,7 +8,8 @@
 use super::avenue_trees::{LEAVES, NEEDLES, WOOD};
 use super::seoul_facades::FOLIAGE;
 use crate::js;
-use crate::material::{Mat, Param, Surfaces};
+use super::geometry::Batch;
+use crate::material::{Mat, Material, Param, Program, Surfaces, WEB_LOOK, mat};
 
 /// Dry grass, fallen leaves, autumn colour and new leaves, each 0 to 1.
 pub type Season = [f64; 4];
@@ -24,17 +25,49 @@ pub fn season((month, day): (u32, u32)) -> Season {
     [dry, bare, turned, fresh]
 }
 
+/// Grass and weeds painted on a material that bare ground, stone or concrete
+/// use too. The copies follow the season.
+pub const TURF: [(Mat, Mat, &str); 5] = [
+    (Mat::STONE, mat("turf-stone"), "turf-stone"),
+    (Mat::RUBBER, mat("turf-rubber"), "turf-rubber"),
+    (Mat::BASE, mat("turf-base"), "turf-base"),
+    (Mat::BED, mat("turf-bed"), "turf-bed"),
+    (Mat::CEMENT, mat("turf-cement"), "turf-cement"),
+];
+/// Plants with a material of their own.
+const PLANTS: [Mat; 4] = [mat("blade"), mat("creeper"), mat("Gyeongwon ivy"), mat("depot grass")];
+
+/// A material of plants that dry up in winter.
+pub fn grass(m: Material) -> Material {
+    if WEB_LOOK { m } else { m.with_program(Program("seoul-grass"), vec![("season", vec![0.; 4].into())]) }
+}
+pub fn load(kit: &Surfaces) {
+    if WEB_LOOK {
+        return;
+    }
+    for (base, key, name) in TURF {
+        kit.set(name, grass(kit.material(base).plain_copy()));
+        // The copy with vertex colours leaves the shader out.
+        kit.edit(key, true, |m| *m = grass(m.clone()));
+    }
+}
+/// The material to paint grass with in place of a plain one.
+pub fn turf(b: &Batch, base: Mat) -> Mat {
+    TURF.iter().find(|t| t.0 == base && b.kit.has(t.1)).map_or(base, |t| t.1)
+}
+
 /// Give the leaves and the ground the season where they have another.
 pub fn dress(kit: &Surfaces, skins: impl Iterator<Item = Mat>, now: Season) {
-    for key in skins.chain([FOLIAGE, LEAVES, NEEDLES]) {
+    let plain = skins.chain([FOLIAGE, LEAVES, NEEDLES]).chain(PLANTS).chain(TURF.map(|t| t.1)).map(|key| (key, false));
+    for (key, copy) in plain.chain([mat("creeper")].into_iter().chain(TURF.map(|t| t.1)).map(|key| (key, true))) {
         if !kit.has(key) {
             continue;
         }
         let want = Param::from(now.to_vec());
-        let old = kit.material(key);
+        let old = if copy { kit.vertex_material(key) } else { kit.material(key) };
         // Plain stand-ins have no leaves to change.
         if old.program.is_some() && !old.params.iter().any(|p| p.0 == "season" && p.1 == want) {
-            kit.edit(key, false, |m| m.set_param("season", want));
+            kit.edit(key, copy, |m| m.set_param("season", want));
         }
     }
     // The settings hide all plants together. Fallen leaves are not drawn, so
