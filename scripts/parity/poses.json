@@ -1142,6 +1142,8 @@
 {"id": "map-kd-wangsimni-island", "route": "Kd", "dir": 1, "station": "왕십리", "view": "free", "spot": [-30, 6.3, 2.9], "yaw": 0, "tags": ["map"], "note": "왕십리 3·4번 승강장에서 서울숲 쪽"},
 {"id": "map-kc-wangsimni-in-d", "route": "Kc", "dir": 1, "station": "왕십리", "offset": -230, "view": "cab", "tags": ["map"], "note": "왕십리 진입, Kc 하행"},
 {"id": "map-kc-wangsimni-in-u", "route": "Kc", "dir": -1, "station": "왕십리", "offset": -230, "view": "cab", "tags": ["map"], "note": "왕십리 진입, Kc 상행"},
+{"id": "map-kc-wangsimni-ramp-d", "route": "Kc", "dir": 1, "station": "왕십리", "offset": -520, "view": "cab", "tags": ["map"], "note": "응봉을 지나 수인분당선이 올라오는 비탈 옆, Kc 하행"},
+{"id": "map-kc-wangsimni-ramp-u", "route": "Kc", "dir": -1, "station": "왕십리", "offset": 170, "view": "cab", "tags": ["map"], "note": "왕십리를 떠나 수인분당선이 내려가는 비탈 옆, Kc 상행"},
 {"id": "map-kc-cheongnyangni-in-d", "route": "Kc", "dir": 1, "station": "청량리", "offset": -210, "view": "cab", "tags": ["map"], "note": "청량리 진입, Kc 하행"},
 {"id": "map-kc-cheongnyangni-in-u", "route": "Kc", "dir": -1, "station": "청량리", "offset": -210, "view": "cab", "tags": ["map"], "note": "청량리 진입, Kc 상행"},
 {"id": "map-kd-cheongnyangni-in-d", "route": "Kd", "dir": 1, "station": "청량리", "offset": 5, "view": "cab", "tags": ["map"], "note": "청량리 1번, Kd 하행"},

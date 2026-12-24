@@ -190,7 +190,7 @@ impl Roads {
         (away.abs() > 1.).then(|| js::sign(away) * c.layout_sign(at) * path.forward)
     }
     /// How far the mains lie above the player's rails, as beside the ramps of the local roads.
-    fn level(&self, c: &Course, d: f64) -> f64 {
+    pub fn level(&self, c: &Course, d: f64) -> f64 {
         let mains = open_roads(c, d).filter(|_| c.line.shared && c.line.code.starts_with("K1"));
         mains.map_or(0., |r| r[2][1])
     }
