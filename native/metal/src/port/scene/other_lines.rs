@@ -444,6 +444,12 @@ pub fn pair_beyond(c: &Course, d: f64, side: f64) -> bool {
         matches!(line, Some("Kc" | "KcS")) && (from..=to).contains(&d) && (3. ..FAR).contains(&(side * (axis(c, i, d) - edge)))
     })
 }
+/// `line`의 선로가 `d`에서 이 열차의 레일보다 얼마나 높은가. 옆에 없으면 None이다.
+pub fn rise_of(c: &Course, line: &str, d: f64) -> Option<f64> {
+    let h = home(c);
+    let theirs = |i: usize| of(h)[i].1.as_ref().is_some_and(|o| *o.code == *line);
+    other_roads(c).find(|(i, [from, to])| theirs(*i) && (from..=to).contains(&&d)).map(|(i, _)| rise(c, i, d))
+}
 /// 이 선로를 `d`에서 그 노선이 스스로 그리는가.
 pub fn self_drawn(c: &Course, i: usize, d: f64) -> bool {
     let Some(line) = &of(home(c))[i].1 else { return false };
