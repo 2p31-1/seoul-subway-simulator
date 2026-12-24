@@ -479,6 +479,8 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
     // (#37565), Mangwolsa (#36868), Tangjeong (#42590) and Sema (#37518).
     if matches!(code, "100" | "103" | "105" | "106" | "107" | "108" | "109" | "112" | "P158" | "P171" | "P173") {
         let t = if half < 10. { half + 3. } else { js::max(half * 0.72, if v.shape == Shape::Slab { 13.4 } else { 0. }) };
+        // At the same end of the front whichever way the train runs.
+        let t = if WEB_LOOK { t } else { c.dir * t };
         let x = out + s * 2.1;
         slab(Mat::GRANITE, t, x, ground + 0.12, 0.75, 0.3, 1.7, 0x8f8d88);
         slab(Mat::PAINT, t, x, ground + 3., 0.4, 5.7, 1.24, 0x2c3a4c);
