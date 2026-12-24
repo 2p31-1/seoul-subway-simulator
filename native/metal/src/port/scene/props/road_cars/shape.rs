@@ -54,6 +54,7 @@ fn bow(kind: RoadVehicle) -> Option<Bow> {
             nose: 2.61,
             axles: [-1.6375, 1.6375],
             screen: 0.085,
+            ..car
         },
         // The cab only. The bed and its boards are flat.
         Truck => Bow {
