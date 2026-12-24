@@ -1,0 +1,89 @@
+//! 응암순환. 6호선 열차는 응암에서 고리를 한 방향으로 돌아 응암의 건너편 승강장으로
+//! 들어온다. 고리에서는 어느 열차나 같은 쪽으로 달리므로, 신내에서 오는 열차도 신내행의
+//! 기준 선형을 앞으로 따라간다. docs/rail-map.md의 "응암순환" 참고.
+use super::network::{Database, Legs, XY};
+use super::track_spacing::RunningSection;
+use super::trunk::On;
+use crate::course::{Course, Track, TrackStop};
+use std::sync::Arc;
+
+/// 고리에서 나와 신내로 가는 선로와, 고리로 들어가는 선로에서 승강장의 가운데.
+/// 자료의 정차점은 서로 42 m 어긋나 있다. 두 선로에 수직인 한 줄 위로 옮겼다.
+const LEAVING: XY = [-5523., -3619.];
+const ENTERING: XY = [-5512.64, -3616.6];
+/// 고리의 구간 수. 응암에서 응암까지.
+const LOOP: usize = 6;
+
+/// 두 정차점을 승강장 가운데로 옮긴 하행과 상행의 점열.
+pub fn centred(forward: &Legs, back: &Legs) -> (Legs, Legs) {
+    let (mut forward, mut back) = (forward.clone(), back.clone());
+    *forward[LOOP - 1].last_mut().expect("no leg") = LEAVING;
+    forward[LOOP].insert(0, LEAVING);
+    forward[0].insert(0, ENTERING);
+    *back.last_mut().and_then(|leg| leg.last_mut()).expect("no leg") = ENTERING;
+    (forward, back)
+}
+fn moved(list: &[[f64; 2]], by: f64) -> Vec<[f64; 2]> {
+    list.iter().map(|[d, y]| [d + by, *y]).collect()
+}
+/// 신내에서 와서 고리를 도는 열차의 선로. 응암까지는 신내행 선형의 차선을, 고리에서는
+/// 그 선형을 달린다. `own`은 이 열차의 역과 승강장이다.
+pub fn returning(db: &Arc<Database>, own: &Track) -> Track {
+    let [down, up] = db.trunk("K6");
+    // 두 자료의 경계. 상행의 순서로 고리에 들어가기 앞의 응암이다.
+    let n = up.stations.len() - 1 - LOOP;
+    let (at, end) = (up.stations[n].d, down.stations[LOOP].d);
+    let (first, second) = (&up.track, &down.track);
+    let before = |d: f64| d <= at + 1e-6;
+    let inside = |d: f64| d > 1e-6 && d <= end + 1e-6;
+    let stop = |(i, own): (usize, &TrackStop)| {
+        let (there, by) = if i <= n { (&up.stations[i], 0.) } else { (&down.stations[i - n], at) };
+        let t = &there.track;
+        TrackStop {
+            d: there.d + by,
+            span: t.span,
+            platform_length: t.platform_length,
+            reach: t.reach,
+            edge: Some(there.edge),
+            ground: t.ground,
+            rail_z: t.rail_z,
+            platform_depth: t.platform_depth,
+            elevation_source: t.elevation_source.clone(),
+            ..own.clone()
+        }
+    };
+    let join = |list: fn(&Track) -> Vec<[f64; 3]>| -> Vec<[f64; 3]> {
+        let shifted = list(second).into_iter().filter(|p| inside(p[0])).map(|p| [p[0] + at, p[1], p[2]]);
+        list(first).into_iter().filter(|p| before(p[0])).chain(shifted).collect()
+    };
+    let tail = second.path.iter().filter(|p| inside(p[2])).map(|p| [p[0], p[1], p[2] + at]);
+    let zones = second.zones.iter().filter(|z| z[0] < end).map(|z| [z[0] + at, z[1], z[2]]);
+    let section = |s: &RunningSection| RunningSection { metres: s.metres, single: s.single.map(|[a, z]| [a + at, z + at]) };
+    let sections = first.sections.as_ref().zip(second.sections.as_ref());
+    let land = first.ground.as_ref().zip(second.ground.as_ref());
+    let ground = land.map(|(a, b)| {
+        let a = a.iter().filter(|p| before(p[0])).copied();
+        a.chain(b.iter().filter(|p| inside(p[0])).map(|[d, y]| [d + at, *y])).collect()
+    });
+    let water = |t: &Track, by: f64, from: f64, to: f64| -> Vec<[f64; 2]> {
+        t.water.iter().flatten().filter(|w| w[0] >= from && w[1] <= to).map(|[a, z]| [a + by, z + by]).collect()
+    };
+    Track {
+        path: first.path.iter().filter(|p| before(p[2])).copied().chain(tail).collect(),
+        stops: own.stops.iter().enumerate().map(stop).collect(),
+        zones: first.zones.iter().filter(|z| z[0] < at).copied().chain(zones).collect(),
+        profile: join(|t| t.profile.clone()),
+        surface: first.surface.iter().take(n).cloned().chain(second.surface.iter().take(LOOP).map(|leg| moved(leg, at))).collect(),
+        ground,
+        water: Some([water(first, 0., f64::NEG_INFINITY, at), water(second, at, 0., end)].concat()),
+        sections: sections.map(|(a, b)| a.iter().take(n).cloned().chain(b.iter().take(LOOP).map(section)).collect()),
+        // 응암에 처음 설 때는 앞의 것을 따른다.
+        trunks: vec![On::whole(up.clone(), f64::NEG_INFINITY, at, 0.), On::whole(down.clone(), at + 1., f64::INFINITY, -at)],
+        ..own.clone()
+    }
+}
+/// 신내에서 오는 열차가 응암까지 달리는 차선의 `Course`. 거리와 역의 차례가 `c`와 같다.
+pub fn approach(c: &Course, d: f64) -> Option<&Arc<Course>> {
+    let on = c.track.trunks.first().filter(|_| c.line.code == "K6" && c.dir < 0.)?;
+    (d <= on.end() + 1e-6).then_some(&on.course)
+}

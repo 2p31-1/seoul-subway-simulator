@@ -1,8 +1,11 @@
 //! 나머지 계통.
 use super::Shared;
-use crate::course::Course;
+use crate::course::{Course, elevation};
+use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, siding_at};
-use crate::seoul::lanes::mapped_spread;
+use crate::seoul::lanes::{mapped_spread, spread_at};
+use crate::seoul::network::SINJEONG_DIVE;
+use crate::seoul::seongsu::ISLAND_PITCH;
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[
@@ -22,7 +25,35 @@ pub const SHARED: &[Shared] = &[
     Shared::new("K5M", "K5", "방화", "강동").beside(macheon).reach(160., 250.),
     // 발곡~탑석이 모두 같은 선로다. 임시승강장까지 이어지는 쪽이 줄기라 탑석 너머의 선로도 맞는다.
     Shared::new("Kj", "KjD", "발곡", "탑석"),
+    // 까치산행은 두 방향 모두 3번 승강장의 선로 하나에 선다. 2호선의 바깥 선로다.
+    Shared::new("K2D", "K2", "신도림", "신도림").beside(sinjeong).levels(sinjeong_level).reach(700., 280.),
+    // 지선의 정차점은 역의 서쪽 끝이다(OSM). 역 가운데에서 서쪽으로 150 m까지 본선과 나란하다.
+    Shared::new("K2S", "K2", "성수", "성수").beside(seongsu).own_stops().reach(700., 48.),
 ];
+/// 성수의 지선은 본선을 사이에 둔 두 바깥 선로에 선다. 본선에서 갈라진 뒤에도 같은
+/// 거리로 이어, 줄기를 떠나는 동안 본선으로 붙지 않게 한다.
+fn seongsu(c: &Course, d: f64) -> [f64; 2] {
+    [-ISLAND_PITCH, gap_at(c, d) + ISLAND_PITCH]
+}
+/// 신도림의 정차점에서 문래 쪽으로 간 거리.
+fn past_sindorim(c: &Course, d: f64) -> f64 {
+    let st = c.stations.iter().find(|s| s.stop.name == "신도림").expect("no Sindorim");
+    (d - st.d) * c.dir
+}
+/// 신정지선은 승강장을 지나 2호선의 두 선로 아래를 건너간다. OSM에서는 100~270 m 사이에서
+/// 두 선로와 5 m 안쪽으로 붙어 가며 건넌다. 옮겨 가는 모양은 추정이다.
+fn sinjeong(c: &Course, d: f64) -> [f64; 2] {
+    let outside = -OUTER_ROAD;
+    let x = mix(outside, gap_at(c, d) + 6., smoothstep(120., SINJEONG_DIVE[0], past_sindorim(c, d)));
+    [x; 2]
+}
+/// 바깥 선로의 중심까지. scene/way.rs의 측선과 같다.
+const OUTER_ROAD: f64 = 4.15;
+fn sinjeong_level(c: &Course, d: f64) -> Option<[f64; 2]> {
+    let [run, fall] = SINJEONG_DIVE;
+    let dive = elevation(&[[0., 0., 69.], [run, -fall, 0.]], past_sindorim(c, d));
+    Some([c.place(d, 0., 0.).y + dive; 2])
+}
 /// 마천에서 오는 열차는 강동에서 섬식 승강장 너머의 셋째 선로(OSM 641231853)로 들어온다.
 fn macheon(c: &Course, d: f64) -> [f64; 2] {
     let gap = gap_at(c, d);
@@ -31,6 +62,11 @@ fn macheon(c: &Course, d: f64) -> [f64; 2] {
 
 /// 반대 선로까지의 거리. 지상과 고가의 역 사이는 OSM에서 잰 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
+    // 지선의 두 선로는 성수를 벗어나 본선 아래에서 만날 때까지 떨어져 있다.
+    let leaving = |c: &Course| c.stations.first().is_some_and(|s| s.stop.name == "성수" && (0. ..700.).contains(&(d - s.d)));
+    if c.line.code == "K2S" && leaving(c) {
+        return spread_at(c, d).map(|s| s[0]).filter(|gap| *gap > 0.).unwrap_or(own);
+    }
     mapped_spread(c, d, own)
 }
 /// 대피선까지의 거리.
