@@ -2488,6 +2488,17 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
         if shared_bed && st.layout.as_deref() == Some("island") && st.siding.is_none() {
             loop_fill(b, start, end);
         }
+        // The airport line spreads its four roads over one embankment. None of them is
+        // mapped as a bridge there (OSM 228171570, 233790949, 627050936 and 627050956).
+        let banked = c.line.code == "Ke"
+            && crate::seoul::map::on("Ke")
+            && !underground
+            && !in_platform
+            && st.outside
+            && !c.track.water.iter().flatten().any(|&[u, v]| mid >= u && mid <= v);
+        if banked && !four_roads(c, mid) && gap_at(c, mid) > 5.6 {
+            loop_fill(b, start, end);
+        }
         if four_roads(c, mid) {
             // One loop may already have joined its main where the other goes on.
             let here = !uneven(&c.line.code) || js::abs(siding_at(c, mid)) > 0.001;
@@ -2516,7 +2527,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
                     Sweep { shift: Some(&|d| far_siding_at(c, d)), ..Sweep::default() },
                 );
             }
-            if shared_bed {
+            if shared_bed || banked {
                 loop_fill(b, start, end);
             }
             let lone = lone_road(st);
@@ -2676,7 +2687,7 @@ fn loop_fill(b: &Batch, a: f64, z: f64) {
             if crate::seoul::map::on(&c.line.code) { 0.01 + 0.99 * smoothstep(0., 40., out) } else { 1. }
         };
         // At Yongsan the through road runs up the middle.
-        if w > 1.6 && !yongsan_jungang(&c.line.code, &c.nearest((a + z) / 2.).stop.code) {
+        if w > 1.6 && c.line.code != "Ke" && !yongsan_jungang(&c.line.code, &c.nearest((a + z) / 2.).stop.code) {
             lay(0.46, -0.4, 0x9a9a62, &weeds);
         }
     }
