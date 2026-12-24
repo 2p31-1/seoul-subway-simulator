@@ -1,8 +1,8 @@
 //! 회기와 청량리 사이에서 경의중앙선과 경춘선 옆을 달리던 1호선이 지하로 내려가는 비탈.
 //!
 //! OSM에서 1호선의 두 선로는 땅을 판 길로 내려가(405047381, 772050083, 405054042) 굴로 들어간다
-//! (405047382). 옹벽의 두께와 높이, 굴의 머리벽은 추정이다. 1호선의 장면은 제 노반으로 짓고, 옆
-//! 노선의 장면은 이 파일로 짓는다.
+//! (405047382). 옹벽의 두께와 높이, 굴의 머리벽은 추정이다. 옆 노선의 장면에서는 1호선이 내려가는 길을,
+//! 1호선의 장면에서는 옆 노선을 받치는 옹벽과 흙을 이 파일로 짓는다.
 use super::ballast::ballast;
 use super::geometry::*;
 use super::other_lines::{axis, line_code, other_roads, rise};
@@ -50,12 +50,25 @@ fn ramps(c: &Course, i: usize) -> bool {
 }
 /// `d`에서 이 노선의 옆을 내려가는 1호선.
 pub fn sunk(c: &Course, d: f64) -> Option<Sunk> {
-    if !c.line.shared || !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")) || c.line.code == "KcS" {
+    if !(c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")) {
         return None;
     }
-    let low = |i: &usize| (DEEP..LOWER).contains(&rise(c, *i, d));
-    let mut roads: Vec<(f64, usize)> =
-        other_roads(c).filter(|(i, [a, z])| (*a..=*z).contains(&d) && ramps(c, *i)).map(|(i, _)| i).filter(low).map(|i| (axis(c, i, d), i)).collect();
+    beside(c, d, &|i| ramps(c, i) && (DEEP..LOWER).contains(&rise(c, i, d)))
+}
+/// 1호선의 장면에서, 내려가는 1호선 옆에 높이 남은 경의중앙선과 경춘선.
+fn risen(c: &Course, d: f64) -> Option<Sunk> {
+    if !c.line.code.starts_with("K1") {
+        return None;
+    }
+    let high = |i: usize| (-LOWER..-DEEP).contains(&rise(c, i, d));
+    beside(c, d, &|i| matches!(line_code(c, i), Some("Kc" | "Kf")) && high(i))
+}
+fn beside(c: &Course, d: f64, wanted: &dyn Fn(usize) -> bool) -> Option<Sunk> {
+    if !c.line.shared || !matches!(&*c.nearest(d).stop.name, "회기" | "청량리") {
+        return None;
+    }
+    let here = other_roads(c).filter(|(i, [a, z])| (*a..=*z).contains(&d) && wanted(*i));
+    let mut roads: Vec<(f64, usize)> = here.map(|(i, _)| (axis(c, i, d), i)).collect();
     js::sort_by(&mut roads, |p, q| p.0 - q.0);
     let (first, last) = (*roads.first()?, *roads.last()?);
     let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
@@ -66,11 +79,83 @@ pub fn sunk(c: &Course, d: f64) -> Option<Sunk> {
     } else {
         None
     };
-    row.filter(|s| js::abs(axis(c, s.far, d) - axis(c, s.near, d)) < 14.)
+    row.filter(|s| js::abs(axis(c, s.far, d) - axis(c, s.near, d)) < 24.)
 }
 /// `x`가 이 노선과 내려가는 1호선 사이이거나 1호선의 위인가. 이 노선의 비탈과 옹벽은 여기에 서지 않는다.
 pub fn over_sunk(c: &Course, d: f64, x: f64) -> bool {
-    sunk(c, d).is_some_and(|s| (x - outer_axis(c, d, s.side)) * s.side > 0. && (s.far(c, d) + s.side * 2.75 - x) * s.side > 0.)
+    sunk(c, d).or_else(|| risen(c, d)).is_some_and(|s| (x - outer_axis(c, d, s.side)) * s.side > 0. && (s.far(c, d) + s.side * 2.75 - x) * s.side > 0.)
+}
+/// 이 노선의 맨 바깥 선로에서 1호선 쪽 옹벽의 안쪽 면까지. 노반의 슬래브는 여기까지만 깐다.
+pub fn slab_beside(c: &Course, a: f64, z: f64, side: f64) -> Option<f64> {
+    let s = sunk(c, (a + z) / 2.).filter(|s| s.side == side)?;
+    let room = |d: f64| js::abs(axis(c, s.near, d) - outer_axis(c, d, side));
+    Some(js::max(1.6, js::min_of([a, (a + z) / 2., z].into_iter().map(room)) - 1.98))
+}
+/// 이 노선의 장면에서 1호선이 내려가는 옹벽 사이인가. 나무는 이 밖에 심는다.
+pub fn in_ramp(c: &Course, x: f64, z: f64, room: f64) -> bool {
+    struct Way(Vec<[f64; 2]>);
+    let points = || {
+        let stops = || c.stations.iter().filter(|s| matches!(&*s.stop.name, "회기" | "청량리")).map(|s| s.d);
+        let (from, to) = (stops().fold(f64::INFINITY, js::min), stops().fold(f64::NEG_INFINITY, js::max));
+        let mut out = vec![];
+        for d in js::upto(from, js::max(from, to), 4.).take_while(|d| d.is_finite()) {
+            let Some(s) = sunk(c, d) else { continue };
+            let (near, far) = (axis(c, s.near, d), s.far(c, d));
+            out.extend([near, (near + far) / 2., far].map(|x| c.place(d, x * c.layout_sign(d), 0.)).map(|p| [p.x, p.z]));
+        }
+        Way(out)
+    };
+    c.memo.peek(points).0.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 3.4 + room)
+}
+/// 1호선의 옆에 높이 남은 노선을 받치는 옹벽과 윗면, 바깥쪽의 비탈.
+pub fn risen_way(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    let Some(s) = risen(c, (a + z) / 2.) else { return };
+    let ends = other_roads(c).find(|(i, _)| *i == s.near).map(|(_, e)| e);
+    let [a, z] = ends.map_or([a, z], |e| [js::max(a, e[0]), js::min(z, e[1])]);
+    if z - a < 0.05 {
+        return;
+    }
+    let side = s.side;
+    // 옆 노선의 장면에서 이쪽 옹벽이 서는 자리와 같다.
+    let face = |d: f64| {
+        let own = outer_axis(c, d, side);
+        let room = (axis(c, s.near, d) - own) * side;
+        own + side * js::max(1.85, js::min(2.75, room - 1.95))
+    };
+    let top = |d: f64| rise(c, s.near, d) - 0.5;
+    let far = |d: f64| s.far(c, d) + side * 3.;
+    let (centre, wide) = (|d: f64| (face(d) + far(d)) / 2., |d: f64| js::abs(far(d) - face(d)));
+    let level = |d: f64, _: f64, y: f64| if y > 0. { top(d) } else { -1. };
+    let along = |shift| Sweep { shift: Some(shift), height: Some(&level), ..Sweep::default() };
+    let wall = if side > 0. { [P(0., 0.), P(0., 1.)] } else { [P(0., 1.), P(0., 0.)] };
+    b.sweep_with(Mat::CEMENT, a, z, &wall, CONCRETE, 2., 2.5, along(&face));
+    let kerb = |d: f64| face(d) + side * 0.12;
+    let cap = |d: f64, _: f64, y: f64| top(d) + y;
+    b.sweep_with(
+        Mat::CEMENT,
+        a,
+        z,
+        &[P(-0.18, -0.1), P(-0.18, 0.14), P(0.18, 0.14), P(0.18, 0.)],
+        0xc9c6bc,
+        1.,
+        2.5,
+        Sweep { shift: Some(&kerb), height: Some(&cap), ..Sweep::default() },
+    );
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-0.5, 1.), P(0.5, 1.)], 0xb5ad9f, 1.48, 2.5, Sweep { stretch: Some(&wide), ..along(&centre) });
+    // 바깥쪽은 풀이 난 비탈로 땅까지 내려간다.
+    let mut slope = vec![P(0., 0.), P(side * 1.5, -0.7), P(side * 6., -3.7), P(side * 15., -10.)];
+    if side < 0. {
+        slope.reverse();
+    }
+    b.sweep_with(bank_surface(b), a, z, &slope, 0xffffff, 23., 2.5, Sweep { shift: Some(&far), height: Some(&cap), ..Sweep::default() });
+    interval(
+        a,
+        z,
+        10.,
+        &mut |d, _| b.box_(Mat::BASE, d, face(d) - side * 0.005, (top(d) - 0.6) / 2., 0.02, top(d) + 0.6, 0.04, 0x77736a),
+        0.,
+    );
 }
 /// 바닥과 두 옹벽, 이 노선까지의 땅, 굴의 어귀.
 pub fn sunk_way(b: &Batch, a: f64, z: f64) {
