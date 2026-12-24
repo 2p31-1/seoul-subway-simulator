@@ -333,6 +333,7 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             let Some(&(.., exit)) = way else {
                 if arch {
                     solid(-bay / 2., bay / 2., low, top);
+                    wall_fittings(b, d, x, s, bay, base - 0.68, i);
                     continue;
                 }
                 // Shop windows under a plain band.
@@ -371,11 +372,64 @@ pub fn build_metro_storey(b: &Batch, st: &Platform, row: &Storey, lo: f64, hi: f
             let floor = base - 0.68;
             yard.hall(0., half * 2., 0., floor, high - floor, 6.5, !arch);
             yard.guide((0., 4.2), (0., 0.9));
+            if arch {
+                // Plan of the neighbourhood on a dark stand beside the door (#28448).
+                let u = d + s * (half + 0.75);
+                if half + 1.3 < bay / 2. + 0.8 {
+                    b.box_(Mat::PAINT, u, x + s * 0.2, floor + 1.35, 0.12, 2.1, 1., 0x3a4246);
+                    b.box_(Mat::PAINT, u, x + s * 0.265, floor + 1.55, 0.02, 1.3, 0.84, 0xdfe6df);
+                    b.box_(Mat::PAINT, u, x + s * 0.27, floor + 2.28, 0.02, 0.12, 0.84, 0x3f8a5c);
+                }
+            }
             // Dark name band over the doors and the yellow number above it.
             exit_strip(b, &c.line.code, &st.stop, exit, d, x + s * 0.13, high + 0.2, s * PI / 2., if arch { 7.4 } else { 5.2 });
         }
         let x = if s < 0. { lo + street.back } else { hi - street.back };
         Yard { b, d: (from + to) / 2., dir: 1., x, s }.pave((from - to) / 2., (to - from) / 2., 0., street.back + 5., street.paving);
+    }
+}
+/// What hangs on the tiled street wall of Sanggye: a downpipe at every bay, barred
+/// windows, cooling units and ledges (#21393, #1431). Their places are estimates.
+fn wall_fittings(b: &Batch, d: f64, x: f64, s: f64, bay: f64, ground: f64, i: f64) {
+    const PIPE: u32 = 0x8f9290;
+    let out = |o: f64| x + s * (0.125 + o);
+    let pipe = d - bay / 2. + 0.3;
+    b.pole(Mat::PAINT, pipe, out(0.09), (ground + SOFFIT) / 2., 0.055, SOFFIT - ground, PIPE);
+    for h in js::upto(ground + 0.8, SOFFIT, 2.2) {
+        b.box_(Mat::STEEL, pipe, out(0.06), h, 0.12, 0.05, 0.16, PIPE);
+    }
+    // Ledge under the wall of the storey above, and a dark foot.
+    b.box_(Mat::BASE, d, out(0.05), SOFFIT - 0.12, 0.12, 0.2, bay, 0xbdbbb4);
+    b.box_(Mat::BASE, d, out(0.01), ground + 0.16, 0.04, 0.32, bay, 0x8c8a84);
+    match i as i64 % 3 {
+        0 => {
+            // Wide window behind bars, on a pale sill.
+            let (w, low, high) = (3.4, ground + 1., ground + 2.5);
+            b.box_(Mat::GLASS, d, out(0.01), (low + high) / 2., 0.03, high - low, w, 0x54686a);
+            for h in [low, high] {
+                b.box_(Mat::PAINT, d, out(0.06), h, 0.14, 0.09, w + 0.16, 0xc7c8c4);
+            }
+            for k in js::range_to(0., 17.) {
+                b.box_(Mat::STEEL, d + (k / 17. - 0.5) * w, out(0.09), (low + high) / 2., 0.025, high - low, 0.025, 0x6b7070);
+            }
+        }
+        1 => {
+            // Cooling unit on brackets, with its hose.
+            let h = ground + 3.;
+            b.box_(Mat::PAINT, d + 1.2, out(0.26), h, 0.36, 0.62, 0.86, 0xd6d5cd);
+            b.pole(Mat::RUBBER, d + 0.6, out(0.05), h - 1.3, 0.03, 2.6, 0xb9b8b0);
+            b.box_(Mat::STEEL, d + 1.2, out(0.445), h, 0.01, 0.5, 0.5, 0x5d6263);
+            b.box_(Mat::STEEL, d + 1.2, out(0.24), h - 0.34, 0.42, 0.05, 0.8, 0x7f8483);
+            // Plain light box for a poster.
+            b.box_(Mat::PAINT, d - 1.6, out(0.05), ground + 1.7, 0.1, 1.5, 2.2, 0x59615f);
+            b.box_(Mat::PAINT, d - 1.6, out(0.105), ground + 1.7, 0.01, 1.36, 2.06, 0xc9dbe0);
+        }
+        _ => {
+            // Steel service door.
+            b.box_(Mat::PAINT, d + 0.9, out(0.02), ground + 1.05, 0.05, 2.1, 1.1, 0x8b9793);
+            b.box_(Mat::STEEL, d + 0.5, out(0.06), ground + 1.05, 0.05, 0.12, 0.05, 0xc3c6c4);
+            b.box_(Mat::PAINT, d - 1.8, out(0.07), ground + 1.3, 0.16, 0.9, 0.7, 0xa8aca9);
+        }
     }
 }
 /// The white wall comes down over the pavement at the edge of the deck. A slatted
