@@ -953,6 +953,8 @@ fn landscape(b: &Batch, st: &Platform) {
     // along the lead and bring its invert below the rail bed in either view.
     let c = &b.course;
     let shift = |t: f64| js::min(0., b.frame(st.d + c.dir * (t + (if c.dir < 0. { 2. } else { 0. }))).y - level(t));
+    // 농지 쪽의 자갈과 소나무는 벌어진 상행 선로만큼 물러난다. 자리의 값은 3.86 m 간격에서 정했다.
+    let wider = |t: f64| js::max(0., gap_at(c, st.d + c.dir * t) - 3.86);
     for i in js::range(1., WIDTHS.len() as f64) {
         let [t, edge] = WIDTHS[(i - 1.) as usize];
         let u = WIDTHS[i as usize][0];
@@ -961,7 +963,7 @@ fn landscape(b: &Batch, st: &Platform) {
         if t < 450. {
             // Past the platforms the bank on the farm side is grass up to the
             // shoulder of the track.
-            let q = if t < 95. { -19. } else { -5.6 };
+            let q = if t < 95. { -19. } else { -5.6 - wider(t) };
             let mid = |a: f64, l: f64, r: f64| {
                 let mut p = bottom(a, -0.68);
                 *p.add(point(a, (l + r) / 2., 0.)).sub(point(a, (edge - 19.) / 2., 0.))
@@ -1035,7 +1037,8 @@ fn landscape(b: &Batch, st: &Platform) {
         for [q, a, z, gap, tall] in [[-35., -18., 130., 2.9, 5.4], [-23.6, 20., 118., 2.9, 5.4], [-10.6, 112., 540., 4.2, 3.9]] {
             let mut t = a;
             while t < z {
-                let p = point(t, q + rng.next() * 1.3, -0.66);
+                let aside = if q > -19. { wider(t) } else { 0. };
+                let p = point(t, q - aside + rng.next() * 1.3, -0.66);
                 pine(b, p.x, p.y, p.z, tall + rng.next() * tall * 0.75, &rng);
                 t += gap + rng.next() * 2.3;
             }
