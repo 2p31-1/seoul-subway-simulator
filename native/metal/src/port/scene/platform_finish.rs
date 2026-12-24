@@ -89,6 +89,8 @@ pub const PAVING: Mat = mat("paving");
 pub const OPEN_PAVING: Mat = mat("paving-open");
 /// The same stone polished like a mirror.
 pub const GLOSS_PAVING: Mat = mat("paving-gloss");
+/// Speckled granite without joints. The walls draw their own slabs.
+pub const WALL_GRAIN: Mat = mat("wall-grain");
 pub const ROOF_DECK: Mat = mat("roof-deck");
 /// Tubes under an open roof. The world switches them off by day.
 pub const CANOPY_LAMP: Mat = mat("canopy-lamp");
@@ -1026,6 +1028,35 @@ fn clay(c: &Pen, w: f64, h: f64, upright: bool) {
         }
     }
 }
+/// Grey granite of the Bundang line south of Seonjeongneung: quartz, feldspar
+/// and mica 3 to 7 mm across, on 1.6 m of wall (photographs 3528, 942, 5916
+/// and 2679). Grains that cross an edge go on at the opposite one.
+fn grain(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#e6e7e9"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(3528.);
+    let tone = ["#6b6c709e", "#ffffffb2", "#a4a5a8b2", "#4648508c", "#c3c4c7cc"].map(css);
+    for n in 0..52000 {
+        c.set_fill_style(tone[n % 5]);
+        let (x, y, r) = (rng.next() * w, rng.next() * h, 0.8 + rng.next() * 1.4);
+        let (long, turn) = (r * (0.8 + rng.next() * 0.9), rng.next() * js::PI);
+        for x in [x, x - w] {
+            for y in [y, y - h] {
+                if x < -8. || y < -8. {
+                    continue;
+                }
+                c.begin_path();
+                for k in 0..5 {
+                    let t = turn + k as f64 * js::PI * 0.4;
+                    let (px, py) = (x + long * js::cos(t), y + r * js::sin(t));
+                    if k == 0 { c.move_to(px, py) } else { c.line_to(px, py) }
+                }
+                c.close_path();
+                c.fill();
+            }
+        }
+    }
+}
 /// Flamed granite slabs, 0.6 × 1.2 m, at Bucheon City Hall and Sang-dong.
 fn flamed(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#e2dfdb"));
@@ -1218,6 +1249,7 @@ pub const FINISH_KEYS: &[Mat] = &[
     mat("wall-wide"),
     mat("wall-sheet"),
     mat("post-bond"),
+    mat("wall-grain"),
 ];
 /// Gangnam: hexagons 6 cm across. Seven in a row and eight rows fill a square
 /// within one per cent.
@@ -1354,6 +1386,7 @@ pub fn finish_materials(kit: &Surfaces) {
             }
         });
         set("wall-board", board.repeating(), 0.36, 0.02);
+        set("wall-grain", canvas_map(1024., 1024., grain).repeating(), 0.38, 0.02);
         set("wall-speckle", canvas_map(512., 512., flamed).repeating(), 0.42, 0.02);
         set("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false), 0.82, 0.02);
         let marble = canvas_map(1024., 1024., marble).repeating();

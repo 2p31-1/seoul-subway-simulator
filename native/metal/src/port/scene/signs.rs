@@ -877,6 +877,9 @@ impl Art {
     fn wayfinding(&self, p: &Pen, i: usize) {
         let side = if i % 2 == 1 { 1. } else { -1. };
         let up = self.yeoju() || (if i < 2 { self.course.dir } else { -self.course.dir }) < 0.;
+        if !up && self.code() == "K418" {
+            return self.bubal_way(p, side);
+        }
         // The nearest station is always next to the line badge and the arrow.
         let names: &[&str] = match (up, self.code()) {
             (true, "K413") => &["삼동", "이매", "판교"],
@@ -905,6 +908,38 @@ impl Art {
         self.text(p, "Gyeonggang Line", badge, 120., 16., IVORY, 112., BOLD);
         self.text(p, &list(|s| &s.name, "  "), x, 70., 76., IVORY, 560., BOLD);
         self.text(p, &list(|s| &s.en, "    "), x, 146., 35., IVORY, 560., BOLD);
+    }
+    /// Bubal shares this platform with the line to Chungju and Mungyeong. One
+    /// board names both tracks (photograph 2160).
+    fn bubal_way(&self, p: &Pen, side: f64) {
+        p.set_fill_style(hex(0x24479c));
+        p.fill_rect(0., 0., 1024., 192.);
+        let badge = 512. + side * 292.;
+        p.set_fill_style(hex(0x3aa0dc));
+        p.begin_path();
+        p.arc(badge, 96., 46., 0., 2. * js::PI);
+        p.fill();
+        p.set_stroke_style(IVORY);
+        p.set_line_width(4.);
+        p.stroke();
+        self.text(p, "경강선", badge, 88., 29., IVORY, 84., BOLD);
+        self.text(p, "Gyeonggang Line", badge, 113., 11., IVORY, 78., BOLD);
+        let ours = [("세종대왕릉", "Sejongdaewangneung"), ("여주", "Yeoju")];
+        let theirs = [("가남", "Ganam"), ("충주", "Chungju"), ("문경", "Mungyeong")];
+        for (o, number, x, stops) in [(side, "3", 512. + side * 132., &ours[..]), (-side, "4", 512. - side * 180., &theirs[..])] {
+            arrow(p, 512. + o * 454., 96., if o > 0. { 0. } else { js::PI }, 42., IVORY);
+            self.text(p, number, 512. + o * 372., 98., 100., IVORY, 70., BOLD);
+            // The nearest station is always next to the arrow.
+            let line = |name: fn(&(&'static str, &'static str)) -> &'static str, gap: &str| {
+                let mut names: Vec<_> = stops.iter().map(name).collect();
+                if o > 0. {
+                    names.reverse();
+                }
+                names.join(gap)
+            };
+            self.text(p, &line(|s| s.0, " "), x, 82., 50., IVORY, 215., BOLD);
+            self.text(p, &line(|s| s.1, "  "), x, 134., 20., IVORY, 215., BOLD);
+        }
     }
     fn city_name(&self, p: &Pen) {
         p.set_fill_style(hex(0xecf3f4));

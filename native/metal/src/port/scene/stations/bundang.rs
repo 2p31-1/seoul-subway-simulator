@@ -69,7 +69,9 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Gangnam-gu Office: speckled granite on the walls and the wide columns, dark
         // bars in the floor.
         "K213" => Fit {
-            wall: 0xb3b2b0,
+            veins: true,
+            grain: true,
+            wall: 0xb0b1b3,
             panel: [1.2, 0.6],
             joint: Some(0xa2a09c),
             floor: 0xb8b4ae,
@@ -82,7 +84,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Seonjeongneung: speckled granite, a dark slab spreading behind each board,
         // amber and slate floor squares.
         "K214" => Fit {
-            wall: 0xb4b2af,
+            grain: true,
+            wall: 0xb0b1b3,
             panel: [1.2, 0.6],
             joint: Some(0x86837f),
             flare: Some(0x34383d),
@@ -96,7 +99,9 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // dark slabs along the floor. In July 2026 the ceiling was open for works;
         // the finished ceiling of 2025 is shown.
         "K215" => Fit { pads: false, median: Some(SLAB),
-            wall: 0xb9b4aa,
+            grain: true,
+            dado: Some((0.78, 0x9f958e)),
+            wall: 0xb0b0b2,
             panel: [1.2, 0.6],
             joint: Some(0x8d887f),
             bands: &[SIGN, (2.1, 0.07, 0x3f8f55)],
@@ -108,7 +113,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
         },
         // Hanti: rough granite, red square columns and a floor in three tones.
         "K216" => Fit { pads: false, stems: true, median: Some(SLAB),
-            wall: 0xaca69b,
+            grain: true,
+            wall: 0xa9a8a8,
             panel: [1.2, 0.5],
             joint: Some(0x716d66),
             bands: &[SIGN],
@@ -132,7 +138,9 @@ pub fn bundang(code: &str) -> Option<Fit> {
         },
         // Guryong: grey granite cut by black uprights, an amber strip at the signs.
         "K218" => Fit { median: Some(SLAB),
-            wall: 0xb7b4ac,
+            escape: true,
+            grain: true,
+            wall: 0xb2b4b7,
             panel: [0.8, 0.9],
             joint: Some(0x7f7d77),
             strips: Some([0.3, 8.]),
@@ -394,8 +402,10 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // between them at Sinpo (photographs 3036, 30119, 382 and 25260).
         "K270" => Fit { ribs: Some((0x9a9b99, 0x82868a)), ..SUIN },
         "K271" => Fit { ribs: Some((0x9a9b99, 0x5f9cc0)), ..SUIN },
-        // Incheon: brick arches along the middle of the island.
+        // Incheon: brick arches along the middle of the island, and a dark line in
+        // the floor along the panels round the stairs (383).
         "K272" => Fit {
+            trim: Some(0x55565a),
             upright: false,
             arcade: true,
             lights: &[(2.2, Lamp::Panel, 2.2)],
