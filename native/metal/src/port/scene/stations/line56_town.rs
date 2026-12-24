@@ -11,9 +11,9 @@ use crate::material::{Mat, Material, mat};
 use crate::scene::korean_signs::station_font;
 use std::sync::Arc;
 
-const SILVER: u32 = 0xb9bfc3;
-const SEAM: u32 = 0x878d92;
-const LEDGE: u32 = 0xa2a8ac;
+const SILVER: u32 = 0x9aa2aa;
+const SEAM: u32 = 0x6c7379;
+const LEDGE: u32 = 0x868d94;
 const GLASS: u32 = 0x39464f;
 const FRAME: u32 = 0xb3202a;
 /// Middle of the drum on the map, its radius and half its opening.
