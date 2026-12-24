@@ -670,6 +670,15 @@
 {"id": "k1hall-137", "route": "K1", "dir": 1, "station": "대방", "view": "free", "spot": [26.7, -5.9, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-144", "route": "K1", "dir": 1, "station": "오류동", "view": "free", "spot": [11.9, 12.0, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
 {"id": "k1hall-150", "route": "K1", "dir": 1, "station": "송내", "view": "free", "spot": [-19.1, 15.6, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
-{"id": "k1hall-155", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [-15.6, 15.1, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"}
+{"id": "k1hall-155", "route": "K1", "dir": 1, "station": "간석", "view": "free", "spot": [-15.6, 15.1, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-134", "route": "K1", "dir": 1, "station": "남영", "view": "free", "spot": [26.7, 6.2, -3.1], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-134-roof", "route": "K1", "dir": 1, "station": "남영", "view": "free", "spot": [26.7, 6.2, -3.1], "yaw": 180.0, "pitch": 14.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장과 기둥"},
+{"id": "k1hall-P147", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "spot": [-30.9, 14.3, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-P147-roof", "route": "K1S", "dir": 1, "station": "안양", "view": "free", "spot": [-30.9, 14.3, 9.32], "yaw": 180.0, "pitch": 14.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장과 기둥"},
+{"id": "k1hall-P154", "route": "K1S", "dir": 1, "station": "화서", "view": "free", "spot": [-73.3, 10.6, 9.32], "yaw": 0.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-P154-roof", "route": "K1S", "dir": 1, "station": "화서", "view": "free", "spot": [-73.3, 10.6, 9.32], "yaw": 0.0, "pitch": 14.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장과 기둥"},
+{"id": "k1hall-P166", "route": "K1S", "dir": 1, "station": "성환", "view": "free", "spot": [1.4, 11.9, 9.32], "yaw": 180.0, "pitch": 2.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 개찰구와 뒷벽"},
+{"id": "k1hall-P166-roof", "route": "K1S", "dir": 1, "station": "성환", "view": "free", "spot": [1.4, 11.9, 9.32], "yaw": 180.0, "pitch": 14.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장과 기둥"},
+{"id": "k1hall-112-roof", "route": "K1", "dir": 1, "station": "망월사", "view": "free", "spot": [26.7, 2.2, -3.1], "yaw": 180.0, "pitch": 14.0, "tags": ["station", "k1hall"], "note": "1호선 대합실의 천장과 기둥"}
 ]
 }

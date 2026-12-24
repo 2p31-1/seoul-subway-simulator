@@ -1,4 +1,5 @@
 //! `src/scene/stations/bridge-hall.ts`.
+use super::line1_roofs::clear_height;
 use super::metro_storey::metro_storey;
 use super::over_halls::{HallLook, hall_look};
 use super::undercroft::undercroft;
@@ -113,7 +114,7 @@ pub fn building_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: f
 pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
-    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, hall))
+    end_hall(at, s, length, left, right, stairs, run, under, 2.3).map(|hall| keep_hall(c, st, Hall { high: clear_height(&c.line.code, &st.stop.code), ..hall }))
 }
 #[allow(clippy::too_many_arguments)]
 pub fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>, door: f64) -> Option<Hall> {

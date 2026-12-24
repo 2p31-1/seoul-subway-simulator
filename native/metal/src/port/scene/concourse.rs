@@ -25,6 +25,7 @@ use super::stations::uline_hall::{in_uline_oval, u_line_floor, u_line_office, u_
 use super::stations::bridge_hall::hall_footing;
 use super::stations::line34_halls::Way;
 use super::stations::line1_halls::{self, charcoal_boards, slat_ceiling, slat_hall, steel_heads};
+use super::stations::line1_roofs::{self, Roof};
 use super::subway_entrances::entrances;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
@@ -1746,7 +1747,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         print.out = own.out;
     }
     // Distance of both rows of columns from the walls.
-    let aisle = (right - left) * if flights.len() == 1 { 0.27 } else { 0.34 };
+    let over = line1_roofs::roof_of(code, id);
+    let aisle = (right - left) * line1_roofs::aisle_share(over).unwrap_or(if flights.len() == 1 { 0.27 } else { 0.34 });
     // Polished 0.6 m slabs, or matt tiles of 0.4 m.
     let (stone, slabs) = if paint.tiled { (PAVING, PAVING_PITCH) } else { (GLOSS_PAVING, 2.4) };
     let holes = hall.holes();
@@ -1950,10 +1952,13 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         arched(b, hall, edge, rise, wall, key, pitch, shades.screen, paint.bars.unwrap_or(0.));
         vault_at(hall, rise)
     });
+    let room = Room { left, right, a, z, gate, y, top, lane };
+    // The inner faces of the columns, square ones at their corners too.
+    let ribbed = line1_roofs::vault_of(over, &room, aisle + paint.stout.unwrap_or(paint.girth.unwrap_or(finish.radius)));
     let roof = |d: f64, x: f64| match &arc {
         Some(arc) if d < edge => arc(x),
         _ if d > sky => y + paint.atrium.unwrap_or(ROOM) - 0.4,
-        _ => top_at(d),
+        _ => ribbed.and_then(|v| v.over(d, x)).unwrap_or_else(|| top_at(d)),
     };
     // Stout columns of these lines keep off the tactile path.
     let girth = paint.girth.unwrap_or(finish.radius);
@@ -1985,7 +1990,6 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
     }
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
-    let room = Room { left, right, a, z, gate, y, top, lane };
     // Hoops and the disc hang below a whole ceiling.
     let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well));
     match &crown {
@@ -1997,6 +2001,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         }
         _ if paint.coffer => coffers(b, [a, z, gate], left, right, top, lid, |u, v, l, r| panels(u, v, l, r, top)),
         _ if slats.is_some() => slat_ceiling(b, &room, aisle),
+        _ if over == Some(Roof::Grid) => line1_roofs::grid_ceiling(b, &room),
+        _ if over == Some(Roof::Frame) => line1_roofs::space_frame(b, &room),
+        _ if ribbed.is_some() => {
+            let vault = ribbed.unwrap();
+            panels(a, vault.u, left, right, top);
+            panels(vault.v, z, left, right, top);
+            panels(vault.u, vault.v, left, vault.l, top);
+            panels(vault.u, vault.v, vault.r, right, top);
+            line1_roofs::barrel(b, &vault, top);
+            line1_roofs::gate_beam(b, &vault, &room);
+        }
         _ if arch.is_some() => {
             let [l, r] = arch.unwrap();
             let (u, v) = (hall.loft(), z - 2.4);
@@ -2041,8 +2056,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         nine_ceiling(b, id, &room)
     } else if own {
         own_ceiling(b, id, &room)
-    } else if slats.is_some() {
+    } else if slats.is_some() || over == Some(Roof::Frame) {
         Some(Box::new(|_, _| true))
+    } else if let Some(vault) = ribbed {
+        Some(Box::new(move |d, x| vault.covers(d, x, 0.75)))
+    } else if over == Some(Roof::Spread) {
+        Some(Box::new(move |d, x| !line1_roofs::clear_of_beams(gate, [left + off, right - off], BAY, d, x)))
     } else {
         None
     };
@@ -2109,6 +2128,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let posts = columns(b, hall, id, dress, &paint, off, landing, [since, until], &crown, &|d| top_at(d) - y);
     if slats.is_some_and(|slats| slats.steel) {
         steel_heads(b, &room, &posts);
+    }
+    if over == Some(Roof::Spread) {
+        line1_roofs::spread_heads(b, &room, &posts);
     }
     // Tiled parapets round the stairs, with a rail on top.
     // Halls open to the platform have glass round the opening (ui_atrium.rs).
@@ -2192,7 +2214,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             hang(at, x, y + 2.42, wide, wide * 96. / 1024., Some(print.out), None);
             b.face(print.tracks, at + 0.066, x, y + 2.42, wide, wide / 16., PI, WHITE, 0.);
         }
-        let whole = !vault && !own && !nine && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
+        let whole = !vault && !own && !nine && over.is_none() && slats.is_none() && arch.is_none() && flush.is_none() && !paint.coffer && rise == 0.;
         let flat = |d: f64, x: f64| whole && d < sky - 0.4 && crown.as_ref().is_none_or(|(_, oval)| !in_oval(oval, d, x, 0.7));
         hall_fittings(b, id, hall, &Overhead { roof: &roof, flat: &flat, rows: tubes, lane, posts: &posts });
     }
@@ -2203,7 +2225,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         b.box_(Mat::RUBBER, gate + 1.2, centre, y + 2.44, 2.46 * k, 0.75 * k, 0.17, 0x131719);
         b.face(labels.led, gate + 1.29, centre, y + 2.44, 2.38 * k, 0.67 * k, PI, WHITE, 0.);
         for o in [-0.8, 0.8] {
-            b.box_(Mat::STEEL, gate + 1.2, centre + o * k, (head + top) / 2., 0.035, top - head, 0.035, 0x7f888b);
+            let up = ribbed.and_then(|v| v.over(gate + 1.2, centre + o * k)).unwrap_or(top);
+            b.box_(Mat::STEEL, gate + 1.2, centre + o * k, (head + up) / 2., 0.035, up - head, 0.035, 0x7f888b);
         }
     }
     // Ticket machines, prints and the network map along the walls.
