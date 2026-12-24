@@ -581,7 +581,7 @@ fn siding(b: &Batch, yard: &Yard, path: &Branch, a: f64, z: f64) {
             let d = i * 2.41;
             let sign = if rng.next() < 0.5 { -1. } else { 1. };
             for n in js::range(0., 3.) {
-                grass_clump(b, d + n * 0.38, x(d) + sign * (1.65 + rng.next() * 0.29), -0.424, 0.14 + rng.next() * 0.44, &rng);
+                grass_clump(b, d + n * 0.38, x(d) + sign * (1.9 + rng.next() * 0.29), -0.424, 0.14 + rng.next() * 0.44, &rng);
             }
             i += 1.;
         }

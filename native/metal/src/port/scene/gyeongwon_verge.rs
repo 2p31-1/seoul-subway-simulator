@@ -8,6 +8,7 @@ use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
+use crate::scene::gyeongwon_yard::gyeongwon_extra;
 use crate::scene::verge::{VergeLand, creeper as leaves, grass_clump, verge_land};
 use crate::scene::way::gap_at;
 use crate::seoul::noise::CREEPER;
@@ -448,7 +449,13 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
             continue;
         }
         let patch = 0.47 + 0.27 * js::sin(n * 0.157) + 0.24 * js::sin(n * 0.43) + 0.11 * js::cos(n * 0.84);
-        let tuft = |step: f64, k: f64, x: f64, y: f64, height: f64| grass_clump(b, d + step * k, x, y, height, &rng);
+        // The roads of the yards cross these strips. Nothing grows between their rails.
+        let free = |at: f64, x: f64| gyeongwon_extra(c, at).iter().all(|q| js::abs(x - q) > 2.);
+        let tuft = |step: f64, k: f64, x: f64, y: f64, height: f64| {
+            if free(d + step * k, x) {
+                grass_clump(b, d + step * k, x, y, height, &rng);
+            }
+        };
         if strip.crest {
             let k = ramp(along(d));
             for o in [0.5, 1.7, 3., 4.4, 5.9] {

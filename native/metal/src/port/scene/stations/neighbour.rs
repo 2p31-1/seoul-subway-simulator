@@ -6,7 +6,7 @@ use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
 use crate::scene::open_station::Apron;
 use crate::scene::ballast::ballast;
-use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, partners};
+use crate::scene::other_lines::{self, Beyond, SHOULDER, Track, beyond, one_hall, partners};
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::{Axis, platform_end};
@@ -379,6 +379,16 @@ pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> 
             Some(last) if u - last.1 < 0.01 => last.1 = v,
             _ => out.push((u, v)),
         }
+    }
+    out
+}
+/// Every platform under the building over the tracks, with those of the other line
+/// where the two share it.
+pub fn hall_aprons(c: &Course, st: &Platform, aprons: &[Apron]) -> Vec<Apron> {
+    let mut out = aprons.to_vec();
+    if one_hall(&c.line.code, &st.stop.name) {
+        out.extend(island_slabs(c, st).iter().map(|slab| slab.at(st.d)).map(|[left, right]| Apron { left, right, fence: 0. }));
+        js::sort_by(&mut out, |p, q| p.left - q.left);
     }
     out
 }

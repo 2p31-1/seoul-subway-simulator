@@ -514,8 +514,9 @@ fn build(c: &Course, j: &Junction) -> Plan {
         if let Some(mut place) = on_shared_map(c, id, t) {
             // The other road of the pair runs on beside the player's own.
             if id == MATES[player as usize] && id != 3. && id != 1. {
-                let own = v3(p.x, p.y, p.z);
-                place.lerp(*normal(gap_at(c, start + t * dir), place.y).add(own), smoothstep(890., 1100., t));
+                let at = start + t * dir;
+                let mate = c.place(at, gap_at(c, at) * c.layout_sign(at), 0.);
+                place.lerp(v3(mate.x, place.y, mate.z), smoothstep(890., 1100., t));
             }
             return place;
         }

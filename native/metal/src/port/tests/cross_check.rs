@@ -12,10 +12,11 @@ use seoul_port::scene::guro_station::guro_aprons;
 use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::gwangmyeong_yard as yard;
-use seoul_port::scene::han::{han_layout, yongsan_aprons};
+use seoul_port::scene::han::{han_layout, han_siding, yongsan_aprons};
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::open_station::noryangjin_aprons;
-use seoul_port::scene::other_lines::Slab;
+use seoul_port::scene::other_lines::{Slab, partners};
+use seoul_port::scene::yongsan_flyover::flyover_roads;
 use seoul_port::scene::sindorim::sindorim_aprons;
 use seoul_port::scene::stations::neighbour::{Neighbour, island_slabs, neighbour_roads};
 use seoul_port::scene::turnout::{lone_road, platform_end};
@@ -129,10 +130,12 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     };
     // 용산 북쪽의 구내는 두 방향의 선로가 멀리 떨어져 따로 그린다(yongsan_north_yard.rs).
     if let Some(north) = yongsan_north_axes(c, d) {
-        return distinct(&[vec![0., gap_at(c, d)], north].concat());
+        return distinct(&[vec![0., gap_at(c, d)], north, flyover_roads(c, d).iter().map(|r| r[0]).collect()].concat());
     }
+    // 용산과 노량진의 구내: 여섯 선로와 고속철도 승강장의 선로, 옆을 달리는 경의중앙선.
     if let Some(han) = han_layout(c, d) {
-        return distinct(&han.positions);
+        let lines = neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)).collect();
+        return distinct(&[han.positions.to_vec(), han_siding(c, d), lines].concat());
     }
     if let Some(guro) = guro_layout(c, d) {
         return distinct(&guro.positions);
@@ -161,6 +164,7 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     }
     if on_map(c, d) {
         out.extend(mapped_axes(c, d));
+        out.extend(flyover_roads(c, d).iter().map(|r| r[0]));
         return out;
     }
     if s.siding.is_some() {
@@ -186,7 +190,7 @@ fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
     }
     let lines = neighbour_roads(c, d, d + 1.);
     let lines = lines.iter().filter_map(|r| r.lift().map(|(i, rise)| [r.axis(c, d), rise(c, i, d)]));
-    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(lines).collect();
+    let mut out: Vec<[f64; 2]> = open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).chain(flyover_roads(c, d)).chain(lines).collect();
     // 안양천을 건너는 급행 두 선로는 상행 완행과 같은 높이다.
     if let Some([y, _]) = fast_levels(c, d).filter(|_| c.line.code == "K1" && c.track.lane.is_none()) {
         out.extend(side_roads(c, d).map(|x| [x, y - c.frame(d).y]));
@@ -312,7 +316,9 @@ fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
         let ends = slab.ends().map(|d| (d, slab.at(d)));
         [0, 1].map(|k| ends.map(|(d, x)| point(d, x[k])))
     };
-    island_slabs(c, s).into_iter().flat_map(sides).collect()
+    // 저마다의 모형을 함께 짓는 역에서는 상대 노선의 면이다.
+    let whole = partners(c, &s.stop.name).into_iter().flat_map(|(o, t)| seen_faces(o, t));
+    island_slabs(c, s).into_iter().flat_map(sides).chain(whole).collect()
 }
 /// 역에 있는 모든 승강장의 양 끝. 첫 값은 자기 열차가 서는 면이다. 대피선이 있는 섬은
 /// 대피선 쪽 면도 센다. 거기 서는 다른 열차가 있기 때문이다.
@@ -370,6 +376,8 @@ fn place(c: &Course, d: f64) -> String {
     let next = &c.stations[(s.index + 1).min(c.stations.len() - 1)];
     format!("{}→{} {:.0} m", s.stop.name, next.stop.name, d - s.d)
 }
+/// 옆 선로가 굴 어귀나 분기기에서 끝나는 자리는 운행마다 몇 cm 다르게 찾는다. 끝에서 이만큼은 견주지 않는다.
+const ROAD_END: f64 = 1.;
 /// 이 열차에서 보이는 옆 계통의 선로들. 세계 좌표와 레일 높이다.
 fn other_lines(c: &Course, d: f64) -> Vec<[f64; 3]> {
     let (c, d) = home(c, d);
@@ -377,7 +385,7 @@ fn other_lines(c: &Course, d: f64) -> Vec<[f64; 3]> {
         let p = c.place(d, r.axis(c, d) * c.layout_sign(d), 0.);
         [p.x, c.frame(d).y + r.lift().map_or(0., |(i, rise)| rise(c, i, d)), p.z]
     };
-    neighbour_roads(c, d, d + 1.).iter().filter(|r| d >= r.a && d <= r.z).map(point).collect()
+    neighbour_roads(c, d, d + 1.).iter().filter(|r| d >= r.a + ROAD_END && d <= r.z - ROAD_END).map(point).collect()
 }
 /// 그 자리에 이 운행이 그리는 선로까지의 거리와 높이 차. 토막의 끝에서는 견주지 않는다.
 fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {

@@ -16,7 +16,7 @@ use std::sync::Arc;
 const APART: [&str; 3] = ["902", "A05", "P144-1"];
 /// Models with every road and platform at its real place, whichever of them the
 /// train uses.
-const WHOLE: [&str; 9] = ["119", "122", "135", "139", "140", "141", "142", "161", "P157"];
+const WHOLE: [&str; 10] = ["119", "122", "135", "136", "139", "140", "141", "142", "161", "P157"];
 
 /// The lane a train runs on at a station. Trains bound for the Eungam loop
 /// follow one as far as Eungam.
