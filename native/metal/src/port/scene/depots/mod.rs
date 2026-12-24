@@ -2,9 +2,11 @@
 pub mod car;
 pub mod hall;
 
+use super::derailment::Embankment;
 use super::geometry::Batch;
 use super::land::{Cell, Surface};
 use super::seoul_land::SeoulLand;
+use super::wayside::cross_section;
 use crate::geom::{Geometry, Matrix4, Vector3, v3};
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::model::{Draw, Instance, Range};
@@ -78,10 +80,27 @@ const GROUP: f64 = 125.;
 /// Metres from the middle of a group to the next detail.
 const REACH: [f64; 2] = [170., 480.];
 
+/// Where the line passes a point: metres along it, if it is close enough for
+/// the slope of its embankment to reach there.
+fn beside(land: &SeoulLand, p: Vector3) -> Option<f64> {
+    if land.envelope.adjacent(p.x, p.z).distance > 33. {
+        return None;
+    }
+    let c = &land.course;
+    let away = |d: &f64| {
+        let q = c.frame(*d);
+        (q.x - p.x).hypot(q.z - p.z)
+    };
+    let near = (-9..=(c.length / 20.) as i32 + 9).map(|i| f64::from(i) * 20.).min_by(|a, b| away(a).total_cmp(&away(b)))?;
+    Some(cross_section(c, p.x, p.z, near).0)
+}
+
 /// The rails under the ends of every car. None where the track is not drawn,
-/// or where the land rises over it, as at the foot of an embankment.
+/// or where the land or the embankment of the line rises over it.
 fn standing(land: &SeoulLand, set: &Set) -> Option<Vec<Vector3>> {
     let rails: Vec<_> = set.ends.iter().map(|&[x, z]| land.siding_level(x, z).map(|y| v3(x, y, z))).collect::<Option<_>>()?;
+    let line = rails.iter().find_map(|p| beside(land, *p));
+    let c = &land.course;
     let clear = rails.windows(2).all(|p| {
         (0..=4).all(|k| {
             let at = *p[0].clone().lerp(p[1], k as f64 / 4.);
@@ -89,7 +108,12 @@ fn standing(land: &SeoulLand, set: &Set) -> Option<Vec<Vector3>> {
             // one rail and leave the other.
             let [dx, dz] = [p[1].x - p[0].x, p[1].z - p[0].z];
             let [dx, dz] = [dx / dx.hypot(dz), dz / dx.hypot(dz)];
-            [-1.3, 0., 1.3].iter().all(|q| land.surface.ground(at.x - dz * q, at.z + dx * q) <= at.y - 0.2)
+            let bank = line.map(|d| cross_section(c, at.x, at.z, d).0).filter(|d| !c.tunnel(*d)).map(|d| Embankment::new(c, d));
+            [-1.3, 0., 1.3].iter().all(|q| {
+                let (x, z) = (at.x - dz * q, at.z + dx * q);
+                let slope = bank.as_ref().map_or(f64::NEG_INFINITY, |b| b.top(x, at.y, z));
+                land.surface.ground(x, z).max(slope) <= at.y - 0.2
+            })
         })
     });
     clear.then_some(rails)
