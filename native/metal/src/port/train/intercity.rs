@@ -440,6 +440,11 @@ m.box_(TRIM, TYRE, [s * (if san { 1.497 } else { 1.42 }), 2.055, TIP + 7.553], [
 }
 }
 
+/// `z`는 가운데의 자리, `k`는 크기다. 배경 모형은 -5.401과 1을 쓴다.
+pub(in crate::train) fn emblem(m: &CoachMesh, s: f64, w: f64, z: f64, k: f64) {
+paint(m, Operator::HighSpeed, Slot::Word, &side_at(s * (w + 0.023)), z, 1.975 + 0.225 * k, -s * 1.5 * k, 0.56 * k);
+}
+
 fn power_car(m: &CoachMesh, san: bool) {
 let w = if san { 1.485 } else { 1.405 };
 let height = if san { 4.01 } else { 4.06 };
@@ -471,7 +476,7 @@ for z in js::upto(a + 0.145, b, 0.286) {
 m.sheet(ALLOY, GREY, &vent, z, height - 0.46, z + 0.048, height - 0.052, None);
 }
 }
-paint(m, Operator::HighSpeed, Slot::Word, &side_at(s * (w + 0.023)), -5.401, 2.2, -s * 1.5, 0.56);
+emblem(m, s, w, -5.401, 1.);
 }
 }
 
