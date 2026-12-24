@@ -25,7 +25,24 @@ pub struct Pit {
     corners: [[f64; 2]; 4],
     low: f64,
     high: f64,
+    lid: Option<Lid>,
+    /// The corners start at the far end.
+    turned: bool,
 }
+/// Land lies on the roof of a hall, which may stand out of the slope around
+/// it. Walls of earth close its outer sides.
+#[derive(Clone, Copy)]
+struct Lid {
+    /// The pieces at the stairs and at the doors to the street.
+    first: bool,
+    last: bool,
+    /// Without windows.
+    sides: bool,
+}
+/// Above the ceiling, below the bed of the tracks.
+const COVER: f64 = 0.05;
+/// Height of the way out below the roof.
+const DOORWAY: f64 = 2.6;
 /// Twice the area of the triangle, positive on the inner side of an edge.
 fn side([a, b]: [f64; 2], [u, v]: [f64; 2], [x, z]: [f64; 2]) -> f64 {
     (u - a) * (z - b) - (v - b) * (x - a)
@@ -39,14 +56,22 @@ impl Pit {
             [p.x, p.z]
         };
         let mut corners = [at(a, left), at(a, right), at(z, right), at(z, left)];
-        if side(corners[0], corners[1], corners[2]) < 0. {
+        let turned = side(corners[0], corners[1], corners[2]) < 0.;
+        if turned {
             corners.reverse();
         }
         let low = c.frame(mid).y + low;
-        Self { corners, low, high: low + room }
+        Self { corners, low, high: low + room, lid: None, turned }
     }
     fn edges(&self) -> impl Iterator<Item = ([f64; 2], [f64; 2])> + '_ {
         (0..4).map(|i| (self.corners[i], self.corners[(i + 1) % 4]))
+    }
+    pub fn corners(&self) -> [[f64; 2]; 4] {
+        self.corners
+    }
+    /// Height of the land over a hall. Nothing covers stairs.
+    pub fn roof(&self) -> Option<f64> {
+        self.lid.map(|_| self.high)
     }
     pub fn holds(&self, x: f64, z: f64) -> bool {
         self.edges().all(|(p, q)| side(p, q, [x, z]) > 0.)
@@ -63,7 +88,7 @@ impl Pit {
 
 /// Left and right edge of every platform of a surface station, as `station.rs`
 /// lays them.
-fn platforms(c: &Course, st: &Platform) -> Vec<[f64; 2]> {
+pub fn platforms(c: &Course, st: &Platform) -> Vec<[f64; 2]> {
     let (gap, extra, e) = (gap_at(c, st.d), siding_at(c, st.d), st.edge);
     if c.line.code == "K1" && st.layout.as_deref() == Some("twin") {
         return gyeongin_aprons(st, gap, extra).iter().map(|p| [p.left, p.right]).collect();
@@ -109,13 +134,19 @@ pub fn pits(c: &Course, ground: impl Fn(f64, f64) -> f64) -> Vec<Pit> {
         let Some(hall) = under_hall(c, st, &spans, f, access, None) else { continue };
         // In short pieces, which follow a curve.
         let end = hall.z + 1.9;
+        let mut parts = vec![];
         let n = js::ceil((end - hall.a) / 9.);
         for i in js::range_to(0., n) {
             let part = [i, i + 1.].map(|k| hall.a - 0.4 + (end - hall.a + 0.4) * k / n);
-            out.push(Pit::new(c, part, [hall.left - 0.1, hall.right + 0.1], hall.y - 0.1, ROOM + 0.1));
+            let pit = Pit::new(c, part, [hall.left - 0.1, hall.right + 0.1], hall.y - 0.1, ROOM + 0.1);
+            parts.push(Pit { lid: Some(Lid { first: i == 0., last: i == n, sides: hall.windows.is_none() }), ..pit });
+        }
+        // One roof, or its end would be open.
+        if parts.iter().any(|pit| pit.crossed(&ground)) {
+            out.append(&mut parts);
         }
     }
-    out.retain(|pit| pit.crossed(&ground));
+    out.retain(|pit| pit.lid.is_some() || pit.crossed(&ground));
     out
 }
 
@@ -138,7 +169,8 @@ impl Corner {
     }
 }
 
-/// Cut the holes out of a mesh whose middle lies at `(ox, oz)`.
+/// Cut the holes out of a mesh whose middle lies at `(ox, oz)`. Over a hall the
+/// land is laid on the roof instead.
 pub fn cut(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2]) {
     let at = |v: &Vertex| [ox + f64::from(v.position[0]), oz + f64::from(v.position[2])];
     for pit in pits {
@@ -188,6 +220,12 @@ pub fn cut(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2]) {
                     break;
                 }
             }
+            if let Some(lid) = pit.lid.filter(|_| inside.len() > 2) {
+                kept.extend(walls(pit, lid, &inside, pits, &at));
+                let top = (pit.high + COVER) as f32;
+                inside.iter_mut().for_each(|v| v.0.position[1] = v.0.position[1].max(top));
+                kept.push(inside);
+            }
             for ring in kept {
                 let first = geometry.vertices.len() as u32;
                 for Corner(vertex, extra) in &ring {
@@ -206,6 +244,61 @@ pub fn cut(geometry: &mut Geometry, pits: &[Pit], [ox, oz]: [f64; 2]) {
             }
         }
     }
+}
+
+/// The sides of the land on a roof, down to the land around it.
+fn walls(pit: &Pit, lid: Lid, land: &[Corner], pits: &[Pit], at: &impl Fn(&Vertex) -> [f64; 2]) -> Vec<Vec<Corner>> {
+    // A reversed outline starts at the far end (`Pit::new`).
+    let first = usize::from(pit.turned) * 2;
+    let top = (pit.high + COVER) as f32;
+    let mut out = vec![];
+    for (k, (p, q)) in pit.edges().enumerate() {
+        let (stairs, doors) = (k == first, k == 2 - first);
+        if !(if stairs { lid.first } else if doors { lid.last } else { lid.sides }) {
+            continue;
+        }
+        let length = js::hypot(&[q[0] - p[0], q[1] - p[1]]);
+        // Away from the hall, on the map.
+        let out_x = (q[1] - p[1]) / length * -1.;
+        let out_z = (q[0] - p[0]) / length;
+        let away = if side(p, q, [p[0] + out_x, p[1] + out_z]) > 0. { [-out_x, -out_z] } else { [out_x, out_z] };
+        let on = |v: &Corner| js::abs(side(p, q, at(&v.0))) / length < 2e-3;
+        for (i, from) in land.iter().enumerate() {
+            let to = &land[(i + 1) % land.len()];
+            if !on(from) || !on(to) {
+                continue;
+            }
+            let (u, v) = (at(&from.0), at(&to.0));
+            let n = js::ceil(js::hypot(&[v[0] - u[0], v[1] - u[1]]) / 0.4);
+            for j in js::range(0., n) {
+                let middle = from.mix(to, (j + 0.5) / n);
+                let [x, z] = at(&middle.0);
+                // The stairs come in here.
+                if stairs && pits.iter().any(|other| other.lid.is_none() && other.holds(x + away[0] * 0.5, z + away[1] * 0.5)) {
+                    continue;
+                }
+                let ends = [j / n, (j + 1.) / n].map(|t| from.mix(to, t));
+                let low = |y: f32| if doors { y.max((pit.low + DOORWAY) as f32) } else { y.min(pit.low as f32) };
+                let high = ends.each_ref().map(|v| v.0.position[1].max(top));
+                let low = ends.each_ref().map(|v| low(v.0.position[1]));
+                if (0..2).all(|i| high[i] - low[i] < 0.02) {
+                    continue;
+                }
+                let corner = |i: usize, y: f32| {
+                    let mut v = ends[i].clone();
+                    v.0.position[1] = y;
+                    v.0.normal = [away[0] as f32, 0., away[1] as f32];
+                    v
+                };
+                let wall = vec![corner(0, high[0]), corner(1, high[1]), corner(1, low[1].min(high[1])), corner(0, low[0].min(high[0]))];
+                // Counterclockwise as seen from outside.
+                let along = [v[0] - u[0], v[1] - u[1]];
+                let faces_out = along[1] * away[0] - along[0] * away[1] > 0.;
+                out.push(if faces_out { wall } else { wall.into_iter().rev().collect() });
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -227,12 +320,43 @@ mod tests {
         let frames = g.vertices.iter().flat_map(|v| [v.position[0], v.position[2], 1.]).collect();
         g.extra.push(Extra::f32("tunnelFrame", 3, frames));
         let whole = area(&g);
-        let pit = Pit { corners: [[1., 2.], [13., 11.], [10., 15.], [-2., 6.]], low: 0., high: 1. };
+        let pit = Pit { corners: [[1., 2.], [13., 11.], [10., 15.], [-2., 6.]], low: 0., high: 1., lid: None, turned: false };
         cut(&mut g, &[pit], [0., 0.]);
         assert!((whole.abs() - area(&g).abs() - 75.).abs() < 1e-2, "{whole} {}", area(&g));
         let ExtraData::F32(frames) = &g.extra[0].data else { panic!() };
         for (v, frame) in g.vertices.iter().zip(frames.as_chunks::<3>().0) {
             assert!((v.position[0] - frame[0]).abs() < 1e-4 && (v.position[2] - frame[1]).abs() < 1e-4);
         }
+    }
+    /// The land over a hall lies on its roof and has walls all round but where
+    /// the stairs come in.
+    #[test]
+    fn a_hall_is_covered() {
+        let mut g = PlaneGeometry(&[96., 96., 3., 3.]).rotate_x(-js::PI / 2.);
+        let whole = area(&g);
+        let lid = Some(Lid { first: true, last: true, sides: true });
+        let stairs = Pit { corners: [[-9., 4.], [1., 4.], [1., 6.], [-9., 6.]], low: -5., high: f64::INFINITY, lid: None, turned: false };
+        let hall = Pit { corners: [[0., 0.], [0., 10.], [20., 10.], [20., 0.]], low: -2., high: 1., lid, turned: true };
+        let hall = Pit { corners: [hall.corners[3], hall.corners[2], hall.corners[1], hall.corners[0]], ..hall };
+        cut(&mut g, &[stairs, hall], [0., 0.]);
+        assert!((whole.abs() - area(&g).abs() - 20.).abs() < 1e-2);
+        let top = |v: &Vertex| (f64::from(v.position[1]) - 1. - COVER).abs() < 1e-4;
+        assert!(g.vertices.iter().any(top));
+        // The upright area on each side, by the way it faces.
+        let mut walls = [0.; 4];
+        for t in g.indices.as_chunks::<3>().0 {
+            let [a, b, c] = t.map(|i| g.vertices[i as usize].p());
+            let (mut u, mut v) = (b, c);
+            let n = *u.sub(a).cross(*v.sub(a));
+            if n.y.abs() < 1e-3 {
+                walls[if n.x > 0.1 { 0 } else if n.x < -0.1 { 1 } else if n.z > 0. { 2 } else { 3 }] += n.length() / 2.;
+            }
+        }
+        // Down to the floor at the sides, over the doors at the far end, and
+        // down to the land beside the stairs.
+        let (side, doors) = (20. * (3. + COVER), 10. * (1. + COVER - 0.6));
+        let beside = |w: f64| (w - 8. * (3. + COVER)).abs() < 1.5;
+        assert!((walls[0] - doors).abs() < 0.1 && beside(walls[1]), "{walls:?}");
+        assert!((walls[2] - side).abs() < 0.1 && (walls[3] - side).abs() < 0.1, "{walls:?}");
     }
 }
