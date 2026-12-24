@@ -20,6 +20,7 @@ use super::road_network::{Road, RoadId, RoadNetwork};
 use super::way::{gap_at, siding_at};
 use super::yeongdeungpo::yeongdeungpo_layout;
 use super::yongsan_north_yard::yongsan_north_axes;
+use crate::seoul::map::l1::open_roads;
 use crate::course::Course;
 use crate::geom::{Extra, Geometry, Vertex};
 use crate::js;
@@ -187,7 +188,9 @@ pub fn corridor_axes(c: &Course, d: f64) -> Vec<f64> {
     let gap = gap_at(c, d);
     let side = siding_at(c, d);
     let axes = if side.abs() > 0.03 { vec![0., gap, side, gap - side] } else { vec![0., gap] };
-    distinct(axes, &gyeongwon_extra(c, d))
+    let mut others = gyeongwon_extra(c, d);
+    others.extend(open_roads(c, d).into_iter().flatten().filter(|r| r[1].abs() < 0.5).map(|[x, _]| x));
+    distinct(axes, &others)
 }
 
 #[derive(Clone, Copy)]

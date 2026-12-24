@@ -1,5 +1,7 @@
 //! src/train/crew-window.ts
+use super::dx_front::DESK_X;
 use super::fleet::TrainSpec;
+use super::light_fronts::desk;
 use super::photo::has_photo_model;
 use crate::js;
 use crate::geom::Vector3;
@@ -12,10 +14,12 @@ pub fn korean_eye(f: &TrainSpec) -> Vector3 {
     if code == "Ke" {
         return Vector3::new(-0.316, f.floor + 1.373, -f.length / 2. + 1.735);
     }
-    let x = if code == "Kl" {
-        0.
+    let x = if let Some(x) = desk(code) {
+        x
     } else if code == "K7" {
         0.08
+    } else if code == "Kg" {
+        DESK_X
     } else {
         f.width * 0.129 * if code == "K9" { 1. } else { -1. }
     };

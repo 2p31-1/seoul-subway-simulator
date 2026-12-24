@@ -1,0 +1,227 @@
+//! Who somebody is: a number stands for a build, a face, clothes, colours
+//! and habits. Neighbouring numbers never share a face, hair, a top or its
+//! colour, so people next to each other are given numbers in a row.
+//!
+//! Heights follow the 2020-24 Size Korea means for adults (about 172.5 and
+//! 159.6 cm); the rest is an estimate of who travels, not a survey.
+use super::portrait::heads;
+use super::rig::{Build, Zone, ZONES};
+use super::wardrobe::{PADDED, Piece, hem};
+use crate::geom::color;
+use std::cell::Cell;
+
+const OUTER: [u32; 18] = [
+    0x1c1d22, 0x2a3040, 0x8c8e92, 0x3a3b40, 0xb59d7c, 0x4c4a3b, 0x20242e, 0xd9d4c8, 0x5b4334, 0x4f5f78, 0x26262a, 0x767a70,
+    0x6b2f38, 0x33433a, 0xc9b79c, 0x17181b, 0x54596b, 0xa8adb5,
+];
+const INNER: [u32; 9] = [0xe9e8e4, 0xb9c8da, 0x2b2c31, 0xd9cfbd, 0x8d9096, 0xf0efec, 0x3c4a63, 0x8794a3, 0x6d7a6c];
+const BOTTOM: [u32; 11] =
+    [0x1b1c20, 0x2c3850, 0x3b3c41, 0x4d6484, 0x24262b, 0x8f8168, 0x222c44, 0x6b7f9c, 0x5a5a5c, 0x34302c, 0xb7ab94];
+const LEATHER: [u32; 5] = [0x1a1817, 0x2a1d17, 0x4a2f20, 0x201f22, 0x5b4030];
+const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
+const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
+const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
+const HAIRS: [u32; 7] = [0x1d1a19, 0x211d1b, 0x1b1918, 0x25201e, 0x1f1c1b, 0x2f2622, 0x1c1a1a];
+const GREY: [u32; 4] = [0x8d8b89, 0xb9b7b3, 0x5e5a58, 0x3c3634];
+
+/// What the hands and the mind are on when there is nothing else to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Habit {
+    /// Both hands on a phone.
+    Typing,
+    /// One hand on a phone.
+    Watching,
+    Idle,
+    /// Asleep when seated, hands in the pockets when not.
+    Dozing,
+}
+/// What cloth is made of, by the numbers in `rider.rs` of the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Fabric {
+    Wool = 1,
+    Knit,
+    Denim,
+    Nylon,
+    Cotton,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub build: Build,
+    pub woman: bool,
+    /// Without the bag, the hands and the phone.
+    pub pieces: Vec<Piece>,
+    /// A head of its own for when it is near: see `portrait`.
+    pub portrait: Option<usize>,
+    pub bag: Option<usize>,
+    /// Height of the hem of the top on the resting figure.
+    pub hem: f64,
+    /// Of the top and the trousers.
+    pub cloth: [Fabric; 2],
+    pub habit: Habit,
+    pub senior: bool,
+    /// Colour and roughness of each zone.
+    pub paint: [[f32; 4]; ZONES],
+    /// A number between 0 and 1 to keep people out of step.
+    pub phase: f64,
+    /// How fast somebody likes to walk, in metres per second.
+    pub speed: f64,
+}
+
+/// Numbers from 0 to 1 without any pattern from one seed to the next.
+pub struct Dice(Cell<u64>);
+impl Dice {
+    pub fn new(seed: u64) -> Self {
+        Self(Cell::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+    }
+    /// SplitMix64.
+    pub fn next(&self) -> f64 {
+        self.0.set(self.0.get().wrapping_add(0x9e37_79b9_7f4a_7c15));
+        let mut z = self.0.get();
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+    pub fn pick(&self, n: usize) -> usize {
+        ((self.next() * n as f64) as usize).min(n - 1)
+    }
+}
+
+/// `senior` asks for an elderly person, as on the priority seats.
+pub fn look(who: u32, senior: bool) -> Look {
+    let i = who as usize;
+    let next = Dice::new(who as u64);
+    let pick = |n: usize| next.pick(n);
+    let senior = senior || pick(100) < 9;
+    let woman = pick(100) < 50;
+    let pupil = !senior && pick(100) < 14;
+    // Of n kinds, one that numbers next to each other do not share.
+    let turn = |n: usize, step: usize| (i * step + i / n) % n;
+    let face = match (senior, woman) {
+        (true, true) => [9, 5, 1][turn(3, 1)],
+        (true, false) => [8, 6, 3][turn(3, 1)],
+        (false, true) => [1, 4, 5, 7][turn(4, 1)],
+        (false, false) => [0, 2, 3, 6][turn(4, 1)],
+    };
+    let hair = match (senior, woman) {
+        (true, true) => [9, 5, 9][turn(3, 1)],
+        (true, false) => [8, 0, 11][turn(3, 1)],
+        (false, true) => [1, 4, 13, 7, 5, 12][turn(6, 1)],
+        (false, false) => [0, 10, 2, 11, 3, 6][turn(6, 1)],
+    };
+    let top = turn(10, 7);
+    let bottom = if woman && !senior && pick(100) < 24 { 4 } else { [1, 0, 3, 2, 5][turn(5, 2)] };
+    let trainer = matches!(bottom, 1 | 2);
+    let bag = match pick(100) {
+        0..32 => None,
+        32..60 => Some([0, 1, 2][turn(3, 1)]),
+        60..80 => Some(3),
+        _ if woman => Some(4),
+        _ => Some(0),
+    };
+    let (hem, padded) = hem(top);
+    let bag = if pupil { Some(1) } else { bag };
+    let bag = bag.map(|b| if padded { b + PADDED } else { b });
+
+    let spread = |r: f64| (r - 0.5) * 2.;
+    let wide = || spread((next.next() + next.next() + next.next()) / 3.) * 1.7;
+    let height = if woman { 0.948 } else { 1.018 } + 0.034 * wide() - if senior { 0.035 } else { 0. };
+    let build = Build {
+        height,
+        legs: 1. + 0.020 * wide(),
+        shoulders: if woman { 0.905 } else { 1.015 } + 0.030 * wide() - if pupil { 0.03 } else { 0. },
+        girth: if woman { 0.90 } else { 0.99 } + 0.075 * wide() + if senior { 0.04 } else { 0. },
+        head: 0.965 / height.sqrt() * if woman { 0.985 } else { 1. },
+    };
+    let mut pieces = vec![Piece::Face(face), Piece::Hair(hair), Piece::Top(top), Piece::Bottom(bottom)];
+    if pick(100) < 13 {
+        pieces.push(Piece::Mask);
+    }
+    if pick(100) < if senior { 45 } else { 33 } {
+        pieces.push(Piece::Glasses(pick(2)));
+    }
+    let habit = match pick(100) {
+        _ if senior && pick(2) == 0 => Habit::Idle,
+        0..34 => Habit::Typing,
+        34..62 => Habit::Watching,
+        62..82 => Habit::Idle,
+        _ => Habit::Dozing,
+    };
+    let mut paint = [[1.; 4]; ZONES];
+    let mut dye = |zone: Zone, hex: u32, rough: f64, vary: f64| {
+        // A little lighter or darker, warmer or colder than the next one.
+        let k = 1. + vary * spread(next.next());
+        let warm = 0.05 * vary / 0.2 * spread(next.next());
+        let c = color(hex);
+        paint[zone as usize] = [c.r * k * (1. + warm), c.g * k, c.b * k * (1. - warm), rough].map(|v| v as f32);
+    };
+    dye(Zone::Skin, SKIN[turn(9, 4)], 0.62, 0.06);
+    let hairs = if senior { GREY[turn(4, 1)] } else { HAIRS[turn(7, 3)] };
+    dye(Zone::Hair, hairs, 0.70, 0.12);
+    // Quilted nylon shines a little, wool does not.
+    let sheen = if matches!(top, 3 | 8 | 9) { 0.62 } else { 1. };
+    let outer = OUTER[turn(18, 7)];
+    dye(Zone::Outer, outer, sheen, 0.16);
+    dye(Zone::Inner, INNER[turn(9, 4)], 1., 0.08);
+    // Nobody goes in white from head to foot.
+    let pale = |hex: u32| (hex >> 8 & 255) > 0x90;
+    let trousers = BOTTOM[turn(11, 5)];
+    dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
+    dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
+    dye(Zone::Bag, BAG[turn(9, 2)], 0.72, 0.12);
+    let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior)).collect();
+    let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);
+    let cloth = [
+        match top {
+            0 | 1 | 4 => Fabric::Wool,
+            5 | 7 => Fabric::Knit,
+            2 | 6 => Fabric::Cotton,
+            _ => Fabric::Nylon,
+        },
+        match bottom {
+            1 | 3 => Fabric::Denim,
+            0 | 4 | 5 => Fabric::Wool,
+            _ => Fabric::Cotton,
+        },
+    ];
+    let speed = if senior { 0.95 } else { 1.28 } * (1. + 0.10 * wide());
+    Look { build, woman, pieces, portrait, bag, hem, cloth, habit, senior, paint, phase: next.next(), speed }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What can be told from a few metres away.
+    fn seen(l: &Look) -> (Vec<Piece>, Option<usize>, [[u32; 3]; 3]) {
+        let round = |z: Zone| [0, 1, 2].map(|k| (l.paint[z as usize][k] * 50.).round() as u32);
+        (l.pieces.clone(), l.bag, [round(Zone::Outer), round(Zone::Bottom), round(Zone::Hair)])
+    }
+    #[test]
+    fn nobody_looks_like_the_next() {
+        let all: Vec<Look> = (0..4000).map(|i| look(i, false)).collect();
+        for w in all.windows(2) {
+            for kind in [2, 0] {
+                assert!(w[0].pieces[kind] != w[1].pieces[kind] || kind == 0 && (w[0].senior || w[1].senior), "{:?} {:?}", w[0].pieces, w[1].pieces);
+            }
+            assert_ne!(w[0].paint[Zone::Outer as usize], w[1].paint[Zone::Outer as usize]);
+        }
+        let mut twins = std::collections::HashMap::new();
+        for (i, l) in all.iter().enumerate() {
+            if let Some(j) = twins.insert(format!("{:?}", seen(l)), i) {
+                panic!("{i} looks like {j}");
+            }
+        }
+    }
+    #[test]
+    fn builds_are_human() {
+        let list: Vec<Look> = (0..4000).map(|i| look(i, i % 7 == 0)).collect();
+        for l in &list {
+            let tall = l.build.height * 1.72;
+            assert!((1.42..1.92).contains(&tall), "{tall}");
+            assert!((0.75..1.25).contains(&l.build.girth) && (0.6..1.7).contains(&l.speed));
+        }
+        let mean = list.iter().map(|l| l.build.height * 1.72).sum::<f64>() / 4000.;
+        assert!((1.64..1.72).contains(&mean), "{mean}");
+    }
+}

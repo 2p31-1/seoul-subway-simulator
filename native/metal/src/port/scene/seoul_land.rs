@@ -799,6 +799,13 @@ pub struct SeoulLand {
     levels: SidetrackLevels,
     roofs: OnceLock<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
 }
+/// Middles of two short pieces that touch no other track in OpenStreetMap and
+/// lie more than 20 m from the nearest one: ways 1162787856 and 990706383.
+const LOOSE: [[f64; 2]; 2] = [[-31879.5, -8089.7], [65366., -35602.6]];
+fn loose(x: f64, z: f64) -> bool {
+    LOOSE.iter().any(|[u, v]| js::hypot(&[x - u, z - v]) < 3.)
+}
+
 impl SeoulLand {
     pub fn new(course: &Arc<Course>, data: &Arc<LandData>, envelope: &Arc<Clearance>) -> Arc<Self> {
         let c = &**course;
@@ -983,7 +990,8 @@ impl SeoulLand {
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
-        if gwangmyeong_yard::open(cx, cz, 0.)
+        if loose(cx, cz)
+            || gwangmyeong_yard::open(cx, cz, 0.)
             || yongsan_north_mapped(c, cx, cz)
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
@@ -1037,6 +1045,33 @@ impl SeoulLand {
         };
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false))
+    }
+    /// Whether a mapped side track passes within some metres of a point.
+    pub fn siding_near(&self, x: f64, z: f64, room: f64) -> bool {
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        let mut rows = cells.filter_map(|cell| self.data.yards.get(&cell)).flatten();
+        rows.any(|&[a, b, u, v]| {
+            let (dx, dz) = (u - a, v - b);
+            let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+            js::hypot(&[a + t * dx - x, b + t * dz - z]) < room
+        })
+    }
+    /// Rail level of the drawn side track that passes through a point.
+    pub fn siding_level(&self, x: f64, z: f64) -> Option<f64> {
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        let rows = cells.filter_map(|cell| self.data.yards.get(&cell)).flatten();
+        // How far along a piece the point is, and how far beside it.
+        let on = |&[a, b, u, v]: &[f64; 4]| {
+            let (dx, dz) = (u - a, v - b);
+            let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+            (t, js::hypot(&[a + t * dx - x, b + t * dz - z]))
+        };
+        let near = rows.map(|row| (on(row), row)).filter(|((_, off), _)| *off < 0.7);
+        let ((t, _), row) = near.min_by(|a, b| a.0.1.total_cmp(&b.0.1))?;
+        let SideTrack { y, h, .. } = self.side_track(*row)?;
+        Some(y + (h - y) * t + 0.593)
     }
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
