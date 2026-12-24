@@ -170,6 +170,8 @@ pub struct Car {
     leaves: Option<[(usize, Matrix4); 2]>,
     /// 집전장치, 와이퍼, 바퀴, 대차와 둘째 문.
     joints: Vec<rig::Joint>,
+    /// 앞 운전실의 기관사. 가까운 단계에만 있다.
+    driver: Vec<usize>,
     /// 문짝이 미끄러지는 거리(m). 없으면 0.97이다.
     slide: Option<f64>,
     /// 뒤로 돌려 이은 차. 차의 왼쪽이 편성의 오른쪽이다.
@@ -201,10 +203,14 @@ pub struct Detail {
 }
 impl Car {
     pub fn show(&self, sink: &mut dyn crate::model::SceneSink, id: crate::model::ModelId, level: Level, open: bool) {
-        let lists = [(&self.near, level == Level::Near), (&self.middle, level == Level::Middle), (&self.steps, level == Level::Near && open)];
+        let lists = [(&self.near, level == Level::Near), (&self.driver, level == Level::Near), (&self.middle, level == Level::Middle), (&self.steps, level == Level::Near && open)];
         for (list, visible) in lists {
             list.iter().for_each(|d| sink.set_draw_visible(id, *d, visible));
         }
+    }
+    /// 직접 운전할 때 눈앞을 가리는 기관사를 숨긴다. `show`가 다시 켜므로 그 뒤에 부른다.
+    pub fn leave_cab(&self, sink: &mut dyn crate::model::SceneSink, id: crate::model::ModelId) {
+        self.driver.iter().for_each(|d| sink.set_draw_visible(id, *d, false));
     }
     pub fn joints(&self) -> &[rig::Joint] {
         &self.joints
@@ -319,6 +325,7 @@ fn ktx_lit(lights: Circuits) -> Detail {
     }
     let wired = |shapes: Shapes, power: bool| Shapes { body: lights.wire(&shapes.body, power), ..shapes };
     let power = [ktx::power_near(&style), ktx::power_mid()].map(|s| wired(s, true));
+    let crew = wired(ktx_cab::crew(), true);
     let coach = |kind, centre, seeds: &[u32]| -> (Vec<Shapes>, Shapes) {
         (seeds.iter().map(|s| wired(ktx::coach_near(kind, *s), false)).collect(), wired(ktx::coach_mid(kind, centre), false))
     };
@@ -377,6 +384,9 @@ fn ktx_lit(lights: Circuits) -> Detail {
         };
         if i == 0 || i == 19 {
             car.near = put(&mut model, &power[0], node);
+            if i == 0 {
+                car.driver = put(&mut model, &crew, node);
+            }
             car.middle = put(&mut model, &power[1], node);
             for z in ktx::RIG.spec.cars[0].bogies {
                 truck(&mut model, &mut car, z, false);
