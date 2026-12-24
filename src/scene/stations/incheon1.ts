@@ -1,11 +1,13 @@
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
+import {HALF,PI,tint,type Batch,type ProfilePoint} from '../geometry.ts'
 import {canvasMap} from '../materials.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {stairHoles,underDeck} from '../platform-access.ts'
 import {stationSurvey} from '../station-survey.ts'
+import {planUnderHall} from './bridge-hall.ts'
 import {gyeyangAccess} from './gyeyang-access.ts'
+import {gyeyangFront} from './gyeyang-front.ts'
 import {frames,seat} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -26,7 +28,7 @@ export function incheon1Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   // Gyeyang has its stairs below the platforms, Gyulhyeon above them.
   const below=incheon1(b.course,st)==='shed'
   underDeck(b,st.d,a,z,c-s.r,c+s.r,stairHoles(b.course,st,gap).map(([l,r])=>[c+l,c+r] as const),0x8e8f8a)
-  if(below)shed(s)
+  if(below){planUnderHall(b.course,st,aprons,f);shed(s);gyeyangFront(b,st,aprons,labels,f,gap,a,z)}
   else yard(s)
 }
 
@@ -56,7 +58,7 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     const d=a+i*bay,sky=d+bay/2
     for(const [u,v] of [[d,sky-.72],[sky+.72,d+bay]]){
       b.sweep('base',u,v,arc(-eave,eave,10,.16),0xa9aeb0,1,4)
-      b.sweep('base',u,v,arc(-eave,eave,10),survey.ceiling??0x9d9992,1,4)
+      b.sweep('base',u,v,arc(-eave,eave,10),tint(survey.ceiling??0x9d9992,1.7),1,4)
     }
     b.sweep('glass',sky-.72,sky+.72,arc(-eave,eave,10,.1),0xe6efef,1,4)
   }
@@ -78,6 +80,10 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     b.sweep('glass',a,z,[[x(wall),mid+.3],[x(wall+.12),head]],mint,1,6)
     b.sweep('base',a,z,[[x(wall+.02),mid],[x(wall-.2),mid],[x(wall-.2),mid+.3],[x(wall+.02),mid+.3]],white,1,6)
     for(const h of [sill+.04,f+1.62])b.sweep('paint',a,z,[[x(wall-.02),h-.04],[x(wall-.1),h-.04],[x(wall-.1),h+.04],[x(wall-.02),h+.04]],white,1,6)
+    // A brown line runs along the grey stone in front of the doors and thin
+    // dark ones cross it (#24777, #29005, #20178).
+    b.sweep('paving-gloss',a,z,[[x(e+1.35),f+.004],[x(e+1.65),f+.004]],0xb39c8c,2)
+    frames(a+3.8,z-3.8,bay,d=>b.sweep('paving-gloss',d-.06,d+.06,[[x(e+.02),f+.003],[x(e+1.75),f+.003]],0x8c8780,2))
     // Stainless rails run in front of a painted tile dado.
     for(const h of [.92,1.12,1.34])b.sweep('chrome',a+.4,z-.4,[[x(wall-.34),f+h-.025],[x(wall-.38),f+h],[x(wall-.34),f+h+.025]],0xc8cbcb,1,5)
     mural(b,a,z,x(wall-.21),s,f)
@@ -107,8 +113,8 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
       b.face(labels.nameFor(!own),d,x(wall-.155),f+2.02,1.02,.75,-s*HALF)
     }
     for(const [t,led] of [[-50,true],[-27,false],[12,true],[36,false],[58,true]] as const)
-      board(b,led?labels.led:labels.platform,st.d+t*dir,x((e+r)/2-.25),f+2.7,led?2.1:2.5,led?.6:.484,y((e+r)/2-.25)-.3)
-    lift(b,st.d+19.5*dir,x((e+r)/2+.35),f)
+      board(b,led?labels.led:own?labels.platform:labels.farPlatform??labels.platform,st.d+t*dir,x((e+r)/2-.25),f+2.7,led?2.1:2.5,led?.6:.484,y((e+r)/2-.25)-.3)
+    lift(b,st.d+19.5*dir,x((e+r)/2+.25),f)
     const vend=st.d-37*dir
     b.box('paint',vend,x(r-.75),f+.92,.72,1.84,.96,0xeef0ee)
     b.box('light',vend-.08,x(r-1.12),f+1.28,.02,.86,.66,0xb9cbd6)
@@ -136,13 +142,14 @@ function mural(b:Batch,a:number,z:number,x:number,s:number,f:number){
 }
 
 function lift(b:Batch,d:number,x:number,f:number){
-  const w=1.8,l=2,h=2.9
+  // About as wide as it is deep, and nearly twice a person high (#24777).
+  const w=2.6,l=2.7,h=4,bars=[.06,1.04,2.02,3,h]
   for(const k of [-1,1]){
     b.box('glass',d,x+k*w/2,f+h/2,.03,h,l,0x3f8f7d)
     b.box('glass',d+k*l/2,x,f+h/2,w,h,.03,0x3f8f7d)
     for(const j of [-1,1])b.box('paint',d+k*l/2,x+j*w/2,f+h/2,.09,h,.09,0x24604f)
-    for(const y of [.06,1.05,2.05,h])b.box('paint',d+k*l/2,x,f+y,w,.06,.07,0x24604f)
-    for(const y of [.06,1.05,2.05,h])b.box('paint',d,x+k*w/2,f+y,.07,.06,l,0x24604f)
+    for(const y of bars)b.box('paint',d+k*l/2,x,f+y,w,.06,.07,0x24604f)
+    for(const y of bars)b.box('paint',d,x+k*w/2,f+y,.07,.06,l,0x24604f)
   }
   b.box('steel',d,x,f+h+.05,w+.1,.08,l+.1,0x7c8784)
   b.box('steel',d,x,f+1.1,w-.4,2.1,l-.5,0x9fa6a5)
@@ -220,8 +227,8 @@ function yard({b,st,labels,f,a,z,c,r}:Section){
       b.box('paint',d,x(wall-.13),f+2.06,.03,.81,1.08,0x34363a)
       b.face(labels.nameFor(!own),d,x(wall-.155),f+2.06,1.02,.75,-s*HALF)
     }
-    for(const [t,led] of [[-41,true],[-28,false],[26,true],[43,false]] as const)
-      board(b,led?labels.led:labels.platform,st.d+t*dir,x((e+r)/2-.15),f+2.62,led?2.1:2.5,led?.6:.484,roof)
+    for(const t of [-41,26])board(b,labels.led,st.d+t*dir,x((e+r)/2-.15),f+2.62,2.1,.6,roof)
+    for(const t of [-28,43])guide(b,st,s,st.d+t*dir,x((e+r)/2-.15),f+2.62,roof)
   }
   // Bare concrete columns between the tracks, some with an upright board.
   for(let i=-2;i<=2;i++){
@@ -234,6 +241,36 @@ function yard({b,st,labels,f,a,z,c,r}:Section){
   }
   house(b,st,lo,hi,c,wall,f)
   roofName(b,st,lo,hi,c,wall)
+}
+
+// Where the trains go, in white on grey towards the track, and the way out in
+// black on yellow, on one hanging board (4495). The size is an estimate.
+function guide(b:Batch,st:Platform,s:number,d:number,x:number,y:number,top:number){
+  const {stations}=b.course,i=stations.indexOf(st),own=(s===-1)===(st.side===-1)
+  const next=stations[own?i+1:i-1]?.stop,end=stations[own?stations.length-1:0].stop,w=2.9,h=.44
+  const print=(left:boolean)=>{
+    const key='Gyulhyeon guide '+b.course.dir+s+left
+    if(!b.kit.has(key))b.kit.sign(key,canvasMap(1024,155,(p,u,v)=>{
+      const half=u*.49,to=left?0:u-half,out=left?half:0
+      p.fillStyle='#59626a';p.fillRect(to,0,half,v);p.fillStyle='#e8b83a';p.fillRect(out,0,u-half,v)
+      p.textAlign='center';p.textBaseline='middle';p.lineWidth=9
+      const arrow=(at:number,k:number,color:string)=>{
+        p.strokeStyle=color;p.beginPath();p.moveTo(at-k*30,v/2);p.lineTo(at+k*30,v/2);p.moveTo(at+k*4,v/2-26);p.lineTo(at+k*30,v/2);p.lineTo(at+k*4,v/2+26);p.stroke()
+      }
+      const k=left?-1:1,mid=to+half/2-k*34,far=[next?.name,end.name].filter((n,j,all)=>n&&all.indexOf(n)===j).join(' ')
+      p.fillStyle='#ffffff';p.font='700 47px Seoul,sans-serif';p.fillText(far,mid,v*.42,half-110)
+      p.font='500 21px Seoul,sans-serif';p.fillText([next?.en,end.en].filter((n,j,all)=>n&&all.indexOf(n)===j).join('  '),mid,v*.76,half-110)
+      arrow(left?48:u-48,k,'#ffffff')
+      p.fillStyle='#26282b';p.font='700 62px Seoul,sans-serif';p.fillText('나가는 곳',out+(u-half)/2,v*.52,300)
+      arrow(left?u-54:54,-k,'#26282b')
+    }))
+    b.ownSign(key)
+    return key
+  }
+  for(const j of [-1.1,1.1])b.box('rubber',d,x+j,(top+y)/2,.03,top-y,.03,0x8d9194)
+  b.box('rubber',d,x,y,w+.04,h+.04,.12,0x4a5056)
+  // The track lies to the left of somebody who looks ahead from the platform on the right.
+  for(const j of [-1,1])b.face(print(s*b.course.layoutSign(d)*j<0),d+j*.066,x,y,w,h,j>0?PI:0)
 }
 
 // Blue cut-out letters on a light frame along the edges of the roof. Views

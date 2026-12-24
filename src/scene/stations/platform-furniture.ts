@@ -5,12 +5,14 @@ import {HALF,PI,type Batch} from '../geometry.ts'
 export const vendingStops=new Set(['P150','149','151','154','160'])
 // Green litter baskets beside the posts: Yeokgok (#29194), Jung-dong
 // (#35846), Bugae (#4329), Anyang (#29739), Gunpo (#29879), Dangjeong (#5961), Geumcheon-gu Office (#279),
-// Sungkyunkwan Univ. (#283), Songtan (#29654) and Seojeong-ri (#29652).
-export const basketStops=new Set(['146','P144','P153','P162','149','151','P147','P150','P151','P163'])
-/** Snack and drink machines side by side along the platform, facing side s. */
-export function vendingPair(b:Batch,d:number,x:number,s:number,f:number){
+// Sungkyunkwan Univ. (#283), Songtan (#29654) and Seojeong-ri (#29652). The one of
+// Jiksan (#5971) is a white frame with a clear bag.
+export const basketStops=new Set(['146','P144','P153','P162','149','151','P147','P150','P151','P163','P167'])
+/** Snack and drink machines side by side along the platform, facing side s.
+ *  The snack machine is black at Dongam (#20331), pale grey at Dongincheon. */
+export function vendingPair(b:Batch,d:number,x:number,s:number,f:number,pale=false){
   const front=x+s*.4
-  b.box('paint',d-.58,x,f+.96,.8,1.84,1.12,0x33363a)
+  b.box('paint',d-.58,x,f+.96,.8,1.84,1.12,pale?0xb4b9bc:0x33363a)
   b.box('paint',d+.55,x,f+.96,.8,1.84,1.08,0xd9dad8)
   for(const o of [-.58,.55])b.box('rubber',d+o,x,f+.03,.76,.06,1.06,0x24272a)
   // Snack machine: dark glass over four shelves, with a narrow keypad.
@@ -32,7 +34,13 @@ export function vendingPair(b:Batch,d:number,x:number,s:number,f:number){
   b.face('shadow',d,x,f+.03,1.6,3.2,0,0xffffff,-HALF)
 }
 /** Plastic drum with a clear liner over the rim. */
-export function litterBasket(b:Batch,d:number,x:number,f:number){
+export function litterBasket(b:Batch,d:number,x:number,f:number,clear=false){
+  if(clear){
+    b.pole('glass',d,x,f+.38,.24,.7,0xeef2f2)
+    for(const y of [.05,.74])b.pole('paint',d,x,f+y,.27,.05,0xe6e8e7)
+    for(const [p,q] of [[-.24,0],[.24,0],[0,-.24],[0,.24]])b.box('paint',d+p,x+q,f+.4,.03,.7,.03,0xe6e8e7)
+    return
+  }
   b.pole('paint',d,x,f+.31,.25,.6,0x5a9d52)
   b.pole('glass',d,x,f+.66,.27,.12,0xe4ece6)
   b.box('paint',d,x+.24,f+.42,.02,.17,.24,0xe9ebe8)
@@ -42,9 +50,9 @@ export function litterBasket(b:Batch,d:number,x:number,f:number){
 /** Seats against the rear wall, with the distance of their middle from the edge:
  *  Deokgye (#24516), in front of the deep sill, and Nokcheon (#29600). */
 export const wallSeats:Record<string,number>={'106':.84,'117':.46}
-// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274) and
-// Pyeongtaek Jije (#285).
-export const phoneStops=new Set(['117','147','P164'])
+// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274),
+// Pyeongtaek Jije (#285) and Seodongtan (#25522).
+export const phoneStops=new Set(['117','147','P164','P157-1'])
 /** Telephone on a post at x, with its red plate standing out towards side s. */
 export function postPhone(b:Batch,d:number,x:number,s:number,f:number){
   const q=x+s*.4
@@ -88,4 +96,27 @@ export function platformShop(b:Batch,d:number,x:number,f:number,shop:Shop){
     for(let i=0;i<9;i++)b.box('paint',d-1.2+i*.3,x,y+.13,.44,.22,.2,[0xc9543a,0xe0b04a,0x4b79a8,0x67945a,0xe5ddcc,0x8b5a78][(i*3+j)%6])
   }
   b.face('shadow',d,x,f+.03,3,4.6,0,0xffffff,-HALF)
+}
+
+/** Waiting room on the island of Jiksan (#5971, #5970): glass walls, a deep
+ *  grey-blue ribbed fascia and a louvred panel at one corner. The footprint is
+ *  an estimate. */
+export const roomStops=new Set(['P167'])
+export function islandRoom(b:Batch,d:number,x:number,f:number){
+  const w=2.5,l=4.8,h=2.3,frame=0x8f98a3
+  for(const s of [-1,1]){
+    b.box('glass',d,x+s*w/2,f+h/2,.03,h,l,0x9fb4bb)
+    b.box('glass',d+s*l/2,x,f+h/2,w,h,.03,0x9fb4bb)
+    b.box('steel',d,x+s*w/2,f+.06,.08,.12,l,frame)
+    b.box('steel',d+s*l/2,x,f+.06,w,.12,.08,frame)
+    for(let i=0;i<=4;i++)b.box('steel',d+(i/4-.5)*l,x+s*w/2,f+h/2,.07,h,.06,frame)
+    for(const o of [-.5,0,.5])b.box('steel',d+s*l/2,x+o*w,f+h/2,.06,h,.07,frame)
+    // Louvred cabinet by the door.
+    b.box('paint',d+s*(l/2+.03),x+s*w*.32,f+1.1,.62,2.1,.08,0x7f8893)
+    for(let i=0;i<9;i++)b.box('rubber',d+s*(l/2+.075),x+s*w*.32,f+.45+i*.17,.34,.05,.012,0x2d3238)
+  }
+  b.box('paint',d,x,f+h+.3,w+.24,.6,l+.24,0x767f8d)
+  for(let i=0;i<5;i++)b.box('steel',d,x,f+h+.06+i*.12,w+.27,.022,l+.27,0x5d6673)
+  b.box('lamp',d,x,f+h-.03,.2,.03,l-1,0xe4ecf4)
+  b.box('base',d,x-w*.3,f+.43,.42,.06,l-1.2,0x9aa3a8)
 }

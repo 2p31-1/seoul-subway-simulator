@@ -12,13 +12,13 @@ pub static ROWS: &[NoiseRow] = &[
     // yHWBW80aEOk 588–597 s
     ("K3", "원당", "원흥", 0.044, 0.117, 0., "lowSand"),
     // yHWBW80aEOk 600–612 s
-    ("K3", "원당", "원흥", 0.117, 0.174, -1., "lowSand"),
+    ("K3", "원당", "원흥", 0.117, 0.21, -1., "lowPale"),
     // -9OR7YaHIpM 39–51 s
     ("K3", "삼송", "지축", 0.306, 0.443, 0., "stepped"),
     // -9OR7YaHIpM 63–78 s
-    ("K3", "삼송", "지축", 0.559, 0.727, 0., "lowSand"),
+    ("K3", "삼송", "지축", 0.5, 0.727, 0., "lowPale"),
     // -9OR7YaHIpM 81–93 s
-    ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowSand"),
+    ("K3", "삼송", "지축", 0.727, 0.871, 0., "lowPale"),
     // w82nya1_t0c 120–135 s, seen from Sangnoksu
     ("K4", "반월", "상록수", 0.195, 0.33, -1., "greenNet"),
     // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
@@ -27,7 +27,8 @@ pub static ROWS: &[NoiseRow] = &[
     // D0nF5q4J4-s 132–159 s
     ("Kb", "검단오류", "왕길", 0.57, 0.946, -1., "skyGlass"),
     // D0nF5q4J4-s 249–252 s
-    ("Kb", "왕길", "검단사거리", 0.278, 0.36, 0., "wireFence"),
+    ("Kb", "왕길", "검단사거리", 0.278, 0.36, -1., "wireFence"),
+    ("Kb", "왕길", "검단사거리", 0.278, 0.36, 1., "wireCoil"),
     // D0nF5q4J4-s 855–864 s
     ("Kb", "검암", "검바위", 0.224, 0.384, 1., "greyBands"),
     // D0nF5q4J4-s 894–906 s
@@ -38,17 +39,28 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kb", "검바위", "아시아드경기장", 0.232, 0.417, -1., "grey"),
     // D0nF5q4J4-s 1011–1017 s
     ("Kb", "검바위", "아시아드경기장", 0.631, 0.698, 0., "topMesh"),
-    // D0nF5q4J4-s 3084–3093 s
-    ("Kb", "인천대공원", "운연", 0.665, 0.743, 0., "stepped"),
-    // y1SC3C0GhiI 546–552 s
-    ("Kh", "삼동", "경기광주", 0.021, 0.038, -1., "upright"),
+    // 9Ea7jFvnkZQ 18–30 s and 36 s, a speeded-up ride without a clock
+    ("Kd", "오목천", "어천", 0.25, 0.325, 0., "fold"),
+    ("Kd", "오목천", "어천", 0.325, 0.6, 1., "fold"),
+    ("Kd", "오목천", "어천", 0.8, 0.9, 1., "fold"),
+    // y1SC3C0GhiI 540–552 s
+    ("Kh", "삼동", "경기광주", 0.013, 0.0246, -1., "bankMesh"),
+    ("Kh", "삼동", "경기광주", 0.013, 0.034, 1., "bankMesh"),
+    // y1SC3C0GhiI 546–555 s
+    ("Kh", "삼동", "경기광주", 0.0246, 0.042, -1., "bankGlass"),
     // y1SC3C0GhiI 864–867 s
     ("Kh", "경기광주", "초월", 0.128, 0.152, 0., "arch"),
+    // y1SC3C0GhiI 1122–1134 s
+    ("Kh", "초월", "곤지암", 0.069, 0.108, 0., "bridgeWall"),
     // y1SC3C0GhiI 1137–1149 s
-    ("Kh", "초월", "곤지암", 0.12, 0.19, -1., "frost"),
+    ("Kh", "초월", "곤지암", 0.108, 0.18, -1., "frost"),
     // y1SC3C0GhiI 1182–1188 s
-    ("Kh", "초월", "곤지암", 0.343, 0.385, -1., "frost"),
+    ("Kh", "초월", "곤지암", 0.327, 0.367, -1., "frost"),
+    // y1SC3C0GhiI 1191–1194 s
+    ("Kh", "초월", "곤지암", 0.367, 0.403, 0., "bridgeWall"),
     // y1SC3C0GhiI 1242–1260 s
+    // 1207-1213 s: plain concrete wall on the right up to the bore.
+    ("Kh", "초월", "곤지암", 0.467, 0.5, 1., "bridgeWall"),
     ("Kh", "초월", "곤지암", 0.65, 0.746, -1., "frost"),
     // y1SC3C0GhiI 1245–1248 s
     ("Kh", "초월", "곤지암", 0.664, 0.692, 1., "glass"),
@@ -58,14 +70,28 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kh", "초월", "곤지암", 0.787, 0.868, 1., "glass"),
     // y1SC3C0GhiI 1284–1296 s
     ("Kh", "초월", "곤지암", 0.842, 0.91, -1., "frost"),
+    // y1SC3C0GhiI 1299–1302 s
+    ("Kh", "초월", "곤지암", 0.91, 0.9466, -1., "frostLow"),
+    ("Kh", "초월", "곤지암", 0.925, 0.9466, 1., "frostLow"),
+    // y1SC3C0GhiI 1305–1314 s
+    ("Kh", "초월", "곤지암", 0.9466, 0.986, 0., "loopWall"),
+    // y1SC3C0GhiI 1389–1407 s and 1389–1422 s
+    ("Kh", "곤지암", "신둔도예촌", 0.0102, 0.038, -1., "loopWall"),
+    ("Kh", "곤지암", "신둔도예촌", 0.0102, 0.06, 1., "loopWall"),
     // y1SC3C0GhiI 1449–1455 s
     ("Kh", "곤지암", "신둔도예촌", 0.173, 0.195, -1., "frost"),
+    // 1459-1466 s: green net on both sides from the end of the bridge to the bore.
+    ("Kh", "곤지암", "신둔도예촌", 0.2025, 0.2285, 0., "sheerNet"),
     // y1SC3C0GhiI 2256–2262 s
-    ("Kh", "이천", "부발", 0.74, 0.783, -1., "slate"),
+    ("Kh", "이천", "부발", 0.765, 0.828, -1., "slate"),
     // y1SC3C0GhiI 2265–2271 s
-    ("Kh", "이천", "부발", 0.783, 0.835, -1., "slateGlass"),
+    ("Kh", "이천", "부발", 0.828, 0.879, -1., "slateGlass"),
     // y1SC3C0GhiI 2268–2274 s
-    ("Kh", "이천", "부발", 0.808, 0.85, 1., "slateGlass"),
+    ("Kh", "이천", "부발", 0.845, 0.888, 1., "slateGlass"),
+    // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
+    ("Kh", "이천", "부발", 0.88, 0.975, -1., "sheerNet"),
+    ("Kh", "이천", "부발", 0.888, 0.975, 1., "sheerNet"),
+    ("Kh", "부발", "세종대왕릉", 0.012, 0.072, 0., "sheerNet"),
     // y1SC3C0GhiI 2793–2805 s
     ("Kh", "세종대왕릉", "여주", 0.092, 0.149, 1., "glass"),
     // te6Zs1Dt26g 2496–2523 s
@@ -73,11 +99,13 @@ pub static ROWS: &[NoiseRow] = &[
     // te6Zs1Dt26g 2496–2505 s
     ("Kg", "광교중앙", "광교", 0.664, 0.758, 1., "concrete"),
     // te6Zs1Dt26g 2508–2517 s
-    ("Kg", "광교중앙", "광교", 0.758, 0.875, 1., "stepped"),
+    ("Kg", "광교중앙", "광교", 0.758, 0.875, 1., "cutTiers"),
     // RPyeaOIIqRE 78–91 s
     ("Kk", "기흥", "강남대", 0.775, 0.952, 1., "parapetMesh"),
     // RPyeaOIIqRE 141–165 s
     ("Kk", "강남대", "지석", 0.06, 0.46, 1., "parapetMesh"),
+    // RPyeaOIIqRE 141–165 s, Jt-wJk5vgaQ 1666–1692 s
+    ("Kk", "강남대", "지석", 0.05, 0.46, -1., "picketFence"),
     // RPyeaOIIqRE 186–195 s
     ("Kk", "강남대", "지석", 0.8, 0.96, 1., "parapetClear"),
     // RPyeaOIIqRE 246–249 s
@@ -96,12 +124,16 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kk", "초당", "동백", 0.41, 0.57, 1., "parapetClear"),
     // Jt-wJk5vgaQ 1317–1356 s
     ("Kk", "초당", "동백", 0.57, 0.939, 1., "foldedClear"),
-    // RPyeaOIIqRE 618–648 s
-    ("Kk", "초당", "삼가", 0.01, 0.21, -1., "parapetClear"),
+    // RPyeaOIIqRE 618–648 s, Jt-wJk5vgaQ 1167–1185 s
+    ("Kk", "초당", "삼가", 0.01, 0.32, -1., "parapetClear"),
+    // Jt-wJk5vgaQ 1149–1164 s
+    ("Kk", "초당", "삼가", 0.32, 0.43, -1., "slopeFence"),
     // RPyeaOIIqRE 657–678 s
     ("Kk", "초당", "삼가", 0.21, 0.4, 1., "parapetMesh"),
     // RPyeaOIIqRE 852–864 s
     ("Kk", "삼가", "시청·용인대", 0.85, 0.97, -1., "parapetClear"),
+    // Jt-wJk5vgaQ 689–697 s, RPyeaOIIqRE 1133–1142 s
+    ("Kk", "용인중앙시장", "김량장", 0.21, 0.42, 1., "parapetClear"),
     // RPyeaOIIqRE 1462–1470 s, Jt-wJk5vgaQ 342–346 s
     ("Kk", "보평", "둔전", 0.39, 0.54, 1., "foldedClear"),
     // RPyeaOIIqRE 1476–1494 s, Jt-wJk5vgaQ 312–339 s
@@ -110,4 +142,26 @@ pub static ROWS: &[NoiseRow] = &[
     ("Kk", "전대·에버랜드", "둔전", 0.186, 0.298, -1., "parapetRib"),
     // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
     ("Kk", "전대·에버랜드", "둔전", 0.552, 0.614, 1., "fieldFence"),
+    // vVKWyFbRGKY, left of the slow track towards Seoul. The overpasses at
+    // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
+    // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
+    // uses other tracks here.
+    ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
+    ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
+    ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
+    ("K1", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
+    ("K1", "영등포", "신길", 0.32, 0.8, -1., "fenceRail"),
+    ("K1", "신길", "대방", 0.34, 0.6, -1., "greenPlaid"),
+    ("K1S", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
+    ("K1S", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
+    ("K1S", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
+    ("K1S", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
+    ("K1S", "영등포", "신길", 0.32, 0.8, -1., "fenceRail"),
+    ("K1S", "신길", "대방", 0.34, 0.6, -1., "greenPlaid"),
+    ("K1D", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
+    ("K1D", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
+    ("K1D", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),
+    ("K1D", "영등포", "신길", 0.145, 0.2, -1., "lowFence"),
+    ("K1D", "영등포", "신길", 0.32, 0.8, -1., "fenceRail"),
+    ("K1D", "신길", "대방", 0.34, 0.6, -1., "greenPlaid"),
 ];

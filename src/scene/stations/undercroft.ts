@@ -6,11 +6,11 @@ import {hallLook} from './over-halls.ts'
 // on stout piers. Haengsin (photographs 29995, 18815 and 26583) and Baengma
 // (353) have a ribbed ceiling, Deokso (18819) and Donong (25606) a flat white
 // one, and Goksan (393) bare concrete. The lengths are estimates.
-type Croft={reach:number,flat?:number,pier:number,size:number,row:number,round?:boolean,band?:number,dark?:number}
+type Croft={reach:number,flat?:number,pier:number,size:number,row:number,round?:boolean,band?:number,dark?:number,/** Pitch of small closed coffers of pressed metal. */cell?:number}
 const tiled:Croft={reach:21,pier:0xd8d0c2,size:.9,row:1.75}
 const crofts:Record<string,Croft>={
   K320:tiled,
-  K324:{reach:23,pier:0xd9d8d0,size:1.04,row:0,round:true,dark:0x4a4743},
+  K324:{reach:23,pier:0xd9d8d0,size:1.04,row:0,round:true,cell:.6},
   K126:{reach:25,flat:0xd9d5ca,pier:0xeceded,size:.86,row:0,round:true,band:0x2f5f86},
   K124:{reach:24,flat:0xdedcd2,pier:0xe6e3d8,size:.9,row:0},
   // Two piers stand either side of the escalators (5774).
@@ -21,11 +21,21 @@ export const undercroft=(c:Course,st:Platform)=>croft(c,st)?.reach??0
 const under=5.02,deck=6.46,joint=0xb9b1a4
 
 export function croftBay(b:Batch,st:Platform,from:number,to:number,left:number,right:number,f:number){
-  const {flat,pier,size,row,round,band,dark}=croft(b.course,st)??tiled
+  const {flat,pier,size,row,round,band,dark,cell}=croft(b.course,st)??tiled
   const mid=(left+right)/2,w=(right-left)/2+.5
   b.sweep('base',from,to,[[mid+w,under+.42,1.2],[mid-w,under+.42,1.2]],dark??0x9b968c,2)
   b.sweep('base',from,to,[[mid-w,under],[mid-w,deck],[mid+w,deck],[mid+w,under]],0xb8b3a8,2)
-  if(flat===undefined){
+  if(cell){
+    // Shallow trays between thin ribs (353). The pitch is read off the slabs
+    // of the floor below.
+    b.sweep('base',from,to,[[mid+w,under+.13,1.3],[mid-w,under+.13,1.3]],0xb2b1aa,2)
+    const count=Math.round(2*w/cell),step=2*w/count,n=Math.round((to-from)/cell),pitch=(to-from)/n
+    for(let i=0;i<=count;i++){
+      const x=mid-w+i*step
+      b.sweep('base',from,to,[[x+.035,under+.13,.8],[x+.035,under,1.2],[x-.035,under,1.2],[x-.035,under+.13,.8]],0xd0cfc8,2)
+    }
+    for(let i=0;i<=n;i++)b.box('base',from+i*pitch,mid,under+.066,2*w,.128,.07,0xc9c8c1)
+  }else if(flat===undefined){
     const ribs=Math.round(2*w/1.5),step=2*w/ribs
     for(let i=0;i<=ribs;i++){
       const x=mid-w+i*step

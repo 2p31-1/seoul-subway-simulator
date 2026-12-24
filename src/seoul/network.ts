@@ -37,6 +37,10 @@ const gyeongwonLevel:Record<string,number>={
 // tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
 // the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
 const viaduct:Record<string,number>={U111:5.5,U117:6}
+// Underground stations lie 17 m down unless set here. Jangja Lake Park has a
+// hall above its platforms, and the ground there leaves no room for it at 17.
+// The depth is an estimate.
+const deep:Record<string,number>={'K8 808':19}
 type XY=[number,number]
 type Label=[code:string,name:string,en:string]
 type Alignment=[number,XY[][]][]
@@ -103,7 +107,7 @@ function openAir(line:string,code:string,name:string){
 }
 const crossings:Record<string,[number,number]>={
   '용산 노량진':[.309,.72],'강변 잠실나루':[.19,.78],'당산 합정':[.17,.71],
-  '팔당 운길산':[.8,.92],'운길산 양수':[.21,.74],
+  '운길산 양수':[.21,.74],
   // OSM ways 634647642 / 273311554 and 634647657 / 591313380 include
   // the dry approach. Allow for spans() extending each end by 20.4 m
   // and stop short of the nearer tunnel mouth on the reverse track.
@@ -243,7 +247,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // the two faces of one island, trains to Jangam the near face at
     // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
     // The platforms opposite stand against the wall.
-    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)
+    // Suseo is the same towards Daehwa, with the third road behind the island.
+    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)||line.code==='K3'&&name==='수서'
     const isle=mixed&&dir===(name==='새절'?1:-1)
     if(second&&sig==='RPRPR'||line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
     else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
@@ -309,6 +314,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const jangam=line.code==='K7'&&labels[j].code==='709'
     // One road ends at one platform inside the depot hall at Sinnae.
     const sinnae=line.code==='K6'&&labels[j].code==='648'
+    // One road and one platform on its north side (#29543, #4934, #31404).
+    const uncheon=line.code==='KcN'&&labels[j].code==='K336'
     const dobongsan=line.code==='K7'&&labels[j].code==='710'
     const terminal=line.code==='Ke'&&['A10','A11'].includes(labels[j].code)
     // At Gimpo Airport the two operators share an island on each level.
@@ -322,13 +329,20 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // 165 m, centred on the stop. Phase 3 is fitted out for six cars only.
     // Gaehwa's platform is offset from its stop, see platformReach. Both
     // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
-    // 7.5 m (A-102 and A-103).
-    const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930
+    // 7.5 m (A-102 and A-103). The Gyeonggang line was built for six cars
+    // but runs four: cab video y1SC3C0GhiI shows some 40 m of platform ahead
+    // of the stopped train at Chowol. Take the open stations' mapped 144 m.
+    // Shinbundang's first section has eight-car platforms for its six-car
+    // trains. Cab video te6Zs1Dt26g (276, 408, 546 and 1119 s) shows about a
+    // car's length of them ahead. Those from Migeum on end with the train.
+    const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930||
+      line.code==='Kg'&&['D07','D08','D09','D11'].includes(labels[j].code)
     // The four-car shuttle calls at the platforms of ten-car trains. At Guro
     // it stops towards one end, see fitGuroProfile.
     const shuttle=line.code==='K1G'&&!['139','141','P144-1'].includes(labels[j].code)
-    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:shuttle?210:undefined
-    if(jangam||sinnae||dobongsan||terminal||gimpo)siding=undefined
+    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:shuttle?210:
+      line.code==='Kh'&&!outside[j]?144:undefined
+    if(jangam||sinnae||uncheon||dobongsan||terminal||gimpo)siding=undefined
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
@@ -387,10 +401,17 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       // a train's stop to the platform centre must not move tunnel mouths.
       let marks=portals[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
       // The Choweol tunnel tag ends at the station building, before
-      // the covered platforms. Daylight returns just east of the stop.
+      // the covered platforms. Cab views 8604 to 8606 show daylight right behind
+      // the eastern end of the platforms, about 75 m from the stop.
       if(line.code==='Kh'&&marks){
-        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.019,...marks.slice(1)]
-        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.981]
+        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.0054,...marks.slice(1)]
+        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.9742]
+      }
+      // The bores beside Sinchon reach the platform ends on the road to Seoul
+      // Station. Daylight is kept along the platforms, as on the other road.
+      if(line.code==='KcS'&&marks){
+        if(labels[j].code==='P314'&&marks[0]===1)marks=[0,0,...marks.slice(1)]
+        if(next.code==='P314'&&marks.length%2===0)marks=marks.slice(0,-1)
       }
       const endState=outside[j+1]?0:1
       if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){
@@ -413,7 +434,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
-    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5+(line.code.startsWith('Kj')?viaduct[labels[j].code]??0:0):line.code[1]==='o'?-45:-17)
+    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5+(line.code.startsWith('Kj')?viaduct[labels[j].code]??0:0):line.code[1]==='o'?-45:-(deep[line.code+' '+labels[j].code]??17))
     profile.push([d,altitude,platformLength?platformLength/2+4:ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
     if(line.code==='Kc'&&next&&[labels[j].code,next.code].includes('K110')&&[labels[j].code,next.code].includes('K111')){
       // The Baekbin crossing (nodes 4077492290 and 4077486488) sits
@@ -476,7 +497,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const id=labels[j].code
     const expressPair=line.code==='K1S'&&type==='서울 급행'&&(id==='P144'||id==='P153')
     const signed=expressPair?(dir===1?2:3):platformNumbers[line.code+' '+id]?.[dir===1?0:1]
-    const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam||sinnae?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
+    const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam||sinnae||uncheon?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
       line.code==='Kc'&&signed!==undefined?signed:river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:signed??(dir===1?2:1)
@@ -492,12 +513,15 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
     if(nine&&labels[j].code==='907')return {i,d,src:i,platformLength,siding,side:(inner?-1:1) as Dir,
       layout:'twin' as const,width:6.15,ground,platformDepth:ground-altitude,platform:String(platform)}
+    // Behind the columns there is room for the escalators and a second aisle
+    // (photographs of these nine stations). Estimated from the 1.3 m columns.
+    const wideShin=line.code==='Kg'&&/^D(0[7-9]|1[014-7])$/.test(id)
     if(gimpo)return {i,d,src:i,platformLength,side:(nine?-dir:dir) as Dir,layout:'stacked' as const,
       level:upper?'B3':'B4',ground,platformDepth:ground-altitude,width:18,platform:String(dir===1?2:1)}
-    return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:sinnae?-dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
-      layout:jangam||sinnae||looped?'stacked' as const:island?'island' as const:'side' as const,
+    return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam||uncheon?dir:sinnae?-dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
+      layout:jangam||sinnae||uncheon||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:line.code==='K3'&&name==='충무로'?11.4:line.code==='Kp'&&island?10:line.code==='K1S'&&['P169','P172'].includes(labels[j].code)?11.4:line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)?8:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg'||line.code.startsWith('K1')&&!gyeongin)?9:line.code.startsWith('K9')?({'909':6.6,'917':6.8,'927':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:line.code==='K3'&&(name==='충무로'||name==='교대')||line.code==='K4'&&name==='사당'?11.4:line.code==='Kp'&&island?10:line.code==='K1S'&&['P169','P172'].includes(labels[j].code)?11.4:line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)?8:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg'||line.code.startsWith('K1')&&!gyeongin)?9:wideShin?7.7:line.code.startsWith('K9')?({'903':6.4,'904':6.4,'912':6.4,'915':6.8,'909':6.6,'917':6.8,'927':7.2,'929':7.2,'930':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

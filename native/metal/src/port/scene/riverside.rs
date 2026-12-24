@@ -3,6 +3,7 @@
 //!
 //! `Riverside`, `flyovers` and `riverData` draw the Arakawa for the Tokyo
 //! line T, which the Seoul edition does not offer. They are not ported.
+use super::gyeongan::{GYEONGAN_HALF, gyeongan, gyeongan_bed, gyeongan_cover};
 use super::oksu_bank::oksu_path;
 use super::stations::iris_garden_map::in_iris_garden;
 use super::ttukseom::{ttukseom_ground, ttukseom_park};
@@ -42,7 +43,7 @@ fn cell(x: f64) -> i32 {
 }
 pub const HAN_LEVEL: f64 = 5.7;
 /// The 4096 m tile and the 16 m cell of a cell centre.
-fn texel(x: f64, z: f64) -> ((i32, i32), usize) {
+pub fn texel(x: f64, z: f64) -> ((i32, i32), usize) {
     let (column, row) = ((x / 16.).floor() as i32, (z / 16.).floor() as i32);
     ((column >> 8, row >> 8), ((row & 255) << 8 | column & 255) as usize)
 }
@@ -244,6 +245,7 @@ pub struct SeoulWater {
     pub han: Banks,
     pub jangam: Banks,
     tidal: Banks,
+    everline: OnceLock<RiverCover>,
 }
 static SHARED: OnceLock<Arc<SeoulWater>> = OnceLock::new();
 impl SeoulWater {
@@ -257,7 +259,7 @@ impl SeoulWater {
     }
     pub fn decode(json: &[u8]) -> Result<Self, serde_json::Error> {
         let data: WaterMap = serde_json::from_slice(json)?;
-        Ok(Self { han: Banks::new(data.han), jangam: Banks::new(data.jangam), tidal: Banks::new(data.tidal) })
+        Ok(Self { han: Banks::new(data.han), jangam: Banks::new(data.jangam), tidal: Banks::new(data.tidal), everline: OnceLock::new() })
     }
     pub fn han_shore(&self, x: f64, z: f64) -> f64 {
         self.han.shore(x, z)
@@ -283,8 +285,12 @@ impl SeoulWater {
         } else if self.tidal_shore(x, z) < 0. {
             0.
         } else {
-            f64::NEG_INFINITY
+            gyeongan(x, z).filter(|s| s.away < GYEONGAN_HALF + 10.).map_or(f64::NEG_INFINITY, |s| s.stage)
         }
+    }
+    /// The land cover along EverLine, with Gyeongancheon alone.
+    pub fn everline(&self) -> &RiverCover {
+        self.everline.get_or_init(|| gyeongan_cover(&Cover::open()))
     }
     pub fn river_cover(&self, tiles: &Cover) -> RiverCover {
         let mut out = RiverCover { cover: tiles.clone(), shore: tiles.clone() };
@@ -308,6 +314,9 @@ impl SeoulWater {
     // Bring both banks to the same stage as the rendered surface, tapering
     // to the original 32 m terrain mesh outside the immediate channel.
     pub fn river_bed(&self, c: &Course, x: f64, z: f64, h: f64) -> f64 {
+        if c.line.code == "Kk" {
+            return gyeongan_bed(x, z, h);
+        }
         if x < -33000. && c.line.code == "Ke" {
             // The 64 m DEM samples Yeongjong Bridge as intermittent land. Only
             // lower its mapped tidal channel. The eastern island crosses the deck.

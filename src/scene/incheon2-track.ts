@@ -50,6 +50,24 @@ export function onPiers(c:Course,d:number){
 }
 const pale=0xb9bdbd
 
+/** The walk of the other viaducts: a slab at knee height on splayed
+ * brackets, with ladder-like loop rails along its middle. Front views
+ * D0nF5q4J4-s 111-231 s and 2928-3045 s; the pitch is read from the
+ * perspective of the rails, about 3 m. */
+function bracketWalk(b:Batch,u:number,v:number,mid:(d:number)=>number){
+  b.sweep('cement',u,v,[[-.5,.29,.5],[-.5,.42,.95],[.5,.42],[.5,.29,.5],[-.5,.29,.5]],tint(slab,1.12),2.4,2.5,mid)
+  every(u,v,2.6,d=>{
+    b.box('cement',d,mid(d),.2,.96,.18,.22,tint(slab,1))
+    b.box('cement',d,mid(d),-.16,.5,.56,.2,tint(slab,.92))
+  })
+  every(u,v,3.25,d=>{
+    const x=mid(d)
+    for(const k of [-1,1])b.box('steel',d,x+k*.2,.98,.05,1.14,.05,pale)
+    for(const y of [1.54,.8,.6])b.box('steel',d,x,y,.42,.05,.05,pale)
+    b.box('steel',d,x,.43,.5,.02,.12,pale)
+  })
+}
+
 /** Raised walk with loop handrails, where the two roads run side by side. */
 export function centreWalk(b:Batch,a:number,z:number,light=1){
   const c=b.course,wide=(d:number)=>{const g=Math.abs(gapAt(c,d));return g>3.7&&g<4.4}
@@ -64,6 +82,13 @@ export function centreWalk(b:Batch,a:number,z:number,light=1){
       const edge=(d:number)=>mid(d)+c.dir*Math.sign(gapAt(c,d))*.26
       every(u,v,2.6,d=>b.pole('steel',d,edge(d),1.32,.024,1.14,pale))
       for(const y of [1.12,1.5,1.88])b.sweep('steel',u,v,[[-.022,y],[0,y+.022],[.022,y],[0,y-.022],[-.022,y]],pale,1,2.5,edge)
+      continue
+    }
+    if(light===1){
+      const d=(u+v)/2
+      // The open cut has a flat fill between the roads and no walk.
+      if(c.surfaceLevel(d)-c.frame(d).y>-.8)continue
+      bracketWalk(b,u,v,mid)
       continue
     }
     b.sweep('cement',u,v,[[-.36,-.41,.6],[-.36,-.03],[.36,-.03],[.36,-.41,.6]],tint(slab,light),2.4,2.5,mid)

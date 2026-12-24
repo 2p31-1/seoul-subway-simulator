@@ -8,6 +8,7 @@ import {incheonStart} from '../scene/incheon-terminal.ts'
 import {oryuAxes} from '../scene/oryu-yard.ts'
 import {platformReach,railCentre} from '../scene/turnout.ts'
 import {depotLead} from '../scene/way.ts'
+import {linkAxes} from '../scene/tunnel-links.ts'
 import {roadAxes} from '../scene/wayside.ts'
 import {joinOffset,joinsBetween} from '../scene/yard-joins.ts'
 import {vergeLand} from '../scene/verge.ts'
@@ -40,7 +41,7 @@ function around(c:Course,a:number,z:number):Axes{
     const out=yongsanNorthRoads(c,d)??roadAxes(c,d,false)
     const loop=hanyangSide(c,d,-1)
     if(loop)out.push(hanyangOuter(c,d)-loop)
-    out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...geumjeongThrough(c,d),...everlineAxes(c,d),...seongsuLinks(c,d))
+    out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...geumjeongThrough(c,d),...everlineAxes(c,d),...seongsuLinks(c,d),...linkAxes(c,d))
     // way.ts lays the mapped sidings in the open, clear of the platforms and
     // of the terminal at Incheon.
     const st=c.nearest(d)

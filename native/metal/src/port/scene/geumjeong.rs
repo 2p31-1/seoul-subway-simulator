@@ -887,6 +887,49 @@ fn stair_flight(b: &Batch, at: f64, x: f64, t: f64, f: f64, labels: &Signs) {
     );
 }
 
+/// Space frame under the corrugated deck: tubes along and across the platform
+/// with slanting webs up to the roof. Photographs of both islands show about
+/// three cross tubes to a column bay. Spacings are estimates.
+fn roof_frame(b: &Batch, lo: f64, hi: f64, mid: f64, roof: f64, color: u32) {
+    let low = roof - 0.34;
+    let half = 3.7;
+    let cell = half / 2.;
+    let light = 0xb9b09f;
+    let under = |u: f64| roof + 0.6 * (1. - js::abs(u) / 3.87);
+    for u in [-half, -cell, 0., cell, half] {
+        let (l, r) = (mid + u - 0.045, mid + u + 0.045);
+        let tube = [P(l, low + 0.05), P(l, low - 0.04), P(r, low - 0.04), P(r, low + 0.05)];
+        b.sweep(Mat::STEEL, lo, hi, &tube, if u != 0. { light } else { color }, 1., 3.2);
+    }
+    // Thin plates stand in for the slanting tubes, which are seen from below
+    // against the dark deck only.
+    let web = |[d, x, y]: [f64; 3], [e, q, h]: [f64; 3]| {
+        let t = 0.032;
+        let (aside, over) = if e == d { (0., t * 2.) } else { (t * 2., 0.) };
+        let (p, r) = (b.coord(d, mid + x, y), b.coord(e, mid + q, h));
+        let (n, m) = (b.coord(d, mid + x + aside, y + over), b.coord(e, mid + q + aside, h + over));
+        b.quad(Mat::STEEL, p, r, m, n, light, 1.);
+    };
+    let n = js::max(1., js::round((hi - lo) / 2.67));
+    let step = (hi - lo) / n;
+    for i in js::range_to(0., n) {
+        let d = lo + i * step;
+        b.box_(Mat::STEEL, d, mid, low, half * 2., 0.08, 0.08, light);
+        for o in [-1., 1.] {
+            web([d, 0., low], [d, o * cell / 2., under(cell / 2.)]);
+            web([d, o * cell / 2., under(cell / 2.)], [d, o * cell, low]);
+            web([d, o * cell, low], [d, o * cell * 1.5, under(cell * 1.5)]);
+            web([d, o * cell * 1.5, under(cell * 1.5)], [d, o * half, low]);
+        }
+        if i < n {
+            for u in [-cell, 0., cell] {
+                web([d, u, low], [d + step / 2., u, under(u)]);
+                web([d + step / 2., u, under(u)], [d + step, u, low]);
+            }
+        }
+    }
+}
+
 pub fn geumjeong_station(
     b: &Batch,
     st: &Platform,
@@ -1010,7 +1053,7 @@ pub fn geumjeong_station(
             }
         }
         for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
-            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], survey.ceiling.unwrap_or(0x79766f), 1., 3.2);
+            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], 0x56524d, 1., 3.2);
             b.sweep(
                 Mat::BASE,
                 lo,
@@ -1020,17 +1063,19 @@ pub fn geumjeong_station(
                 1.,
                 3.2,
             );
+            roof_frame(b, lo, hi, mid, roof, survey.beam.unwrap_or(0x958980));
+            // The rows of tubes hang low, just inside the screen doors.
             for o in [-1., 1.] {
-                let q = mid + o * 2.52;
+                let q = mid + o * 2.95;
                 b.sweep(
                     Mat::STEEL,
                     lo,
                     hi,
                     &[
-                        P(q - 0.12, roof - 0.38),
-                        P(q - 0.12, roof - 0.49),
-                        P(q + 0.12, roof - 0.49),
-                        P(q + 0.12, roof - 0.38),
+                        P(q - 0.12, roof - 0.55),
+                        P(q - 0.12, roof - 0.66),
+                        P(q + 0.12, roof - 0.66),
+                        P(q + 0.12, roof - 0.55),
                     ],
                     0x837f76,
                     1.,
@@ -1040,7 +1085,7 @@ pub fn geumjeong_station(
                     Mat::LAMP,
                     lo,
                     hi,
-                    &[P(q - 0.07, roof - 0.51), P(q + 0.07, roof - 0.51)],
+                    &[P(q - 0.07, roof - 0.68), P(q + 0.07, roof - 0.68)],
                     0xe1ecf2,
                     1.,
                     3.2,
@@ -1095,34 +1140,6 @@ pub fn geumjeong_station(
                     color,
                     0.092,
                 );
-                for j in 0..4 {
-                    let x = mid + o * 0.91 * j as f64;
-                    let to = x + o * 0.91;
-                    b.rod(
-                        Mat::STEEL,
-                        b.coord(
-                            d,
-                            x,
-                            if j % 2 == 1 {
-                                roof + 0.6 - 0.14 * j as f64
-                            } else {
-                                roof - 0.28
-                            },
-                        ),
-                        b.coord(
-                            d,
-                            to,
-                            if j % 2 == 1 {
-                                roof - 0.28
-                            } else {
-                                roof + 0.46 - 0.14 * j as f64
-                            },
-                        ),
-                        0.039,
-                        0xcfc7b8,
-                        0.061,
-                    );
-                }
             }
             if i.abs() % 6 == 2 {
                 communication(b, d, mid, s, f, labels, active);

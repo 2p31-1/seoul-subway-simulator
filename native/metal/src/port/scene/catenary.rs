@@ -1,13 +1,14 @@
 //! `src/scene/catenary.ts`.
 use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
-use super::catenary_types::{SupportType, feeder_height, k_line, support_type};
+use super::catenary_types::{SupportType, feeder_height, k_line, support_type, tube_portal};
 use super::geometry::Batch;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
 use super::stations::gyeongin::under_slab;
 use super::stations::gyeongin_halls::soffit_at;
 use super::stations::neighbour::road_beside;
+use super::stations::road_boxes::box_support;
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -503,7 +504,9 @@ fn underslung_feeder(b: &Batch, d: f64, p: &Overhead, top: f64) {
 fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: bool) {
     let s = if post > axis { 1. } else { -1. };
     let p = overhead(&b.course, d, axis);
-    let steel = single || kind == SupportType::Tube || kind == SupportType::Airport;
+    let steel = single
+        || matches!(kind, SupportType::Tube | SupportType::Airport)
+        || kind == SupportType::Crossbeam && b.course.line.code.starts_with("Kc");
     let laced = kind == SupportType::Lattice || kind == SupportType::HanBank;
     let high = if single { 7.62 } else { js::max(6.87, p.height + 0.77) };
     let diameter = if steel { 0.287 } else { 0.354 };
@@ -780,6 +783,9 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
             }
         }
     }
+    if open && box_support(b, d, &live) {
+        return;
+    }
     let han = c.track.han.as_ref();
     let deck = han.is_some_and(|h| han_position(h, d) >= 0. && han_position(h, d) <= 1.);
     if let Some(han) = han {
@@ -832,6 +838,52 @@ fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
     portal(b, d, &live, left, right, kind, open, deck);
 }
 
+/// Airport Railroad: one round beam in flanged lengths between round posts
+/// that stand a little above it. Yeongjong 44823, 44844, 44845 and Geomam 42454.
+fn flanged_portal(b: &Batch, d: f64, columns: &[f64], y: f64) {
+    let mut posts = columns.to_vec();
+    js::sort_by(&mut posts, |p, q| p - q);
+    let r = 0.16;
+    let round = |l: f64, h: f64, k: f64, color: u32| b.rod(Mat::BASE, b.coord(d, l, y), b.coord(d, h, y), k, color, 0.);
+    for &x in &posts {
+        b.box_(Mat::CEMENT, d, x, 0.096, 0.72, 0.99, 0.8, 0xb7b4a6);
+        b.box_(Mat::BASE, d, x, 0.617, 0.5, 0.05, 0.5, SHADE);
+        b.pole(Mat::STEEL, d, x, (y + 0.62 + 0.6) / 2., 0.15, y + 0.62 - 0.6, ZINC);
+        b.pole(Mat::BASE, d, x, y + 0.63, 0.165, 0.03, SHADE);
+        b.pole(Mat::BASE, d, x, y - 0.24, 0.2, 0.05, SHADE);
+    }
+    for pair in posts.windows(2) {
+        let (l, h) = (pair[0], pair[1]);
+        let n = js::max(2., js::round((h - l) / 4.6));
+        round(l + 0.12, h - 0.12, r, ZINC);
+        // Pairs of flanges, first beside the posts and then at every joint.
+        for j in js::range_to(0., n) {
+            let x = if j == 0. {
+                l + 0.34
+            } else if j == n {
+                h - 0.34
+            } else {
+                l + (h - l) * j / n
+            };
+            for o in [-0.035, 0.035] {
+                round(x + o - 0.012, x + o + 0.012, r + 0.075, SHADE);
+            }
+        }
+    }
+}
+
+fn tube_columns(b: &Batch, d: f64, columns: &[f64], top: f64, deck: bool) {
+    for &x in columns {
+        if deck {
+            b.box_(Mat::BASE, d, x, 0.48, 0.56, 0.2, 0.6, SHADE);
+        } else {
+            b.box_(Mat::CEMENT, d, x, -0.02, 0.62, 0.93, 0.66, 0xa4a098);
+        }
+        b.place(&SHAPES.steel_pole, Mat::BASE, d, x, (top + 0.44) / 2., 0.32, top - 0.44, 0.32, 0xb6bdbe);
+        b.box_(Mat::BASE, d, x, 0.48, 0.53, 0.077, 0.57, SHADE);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportType, open: bool, deck: bool) {
     use SupportType::*;
@@ -853,7 +905,13 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     }
     let metro = kind == Urban && width < 15.;
     let laced = matches!(kind, HanBank | Crossbeam | Gyeongin | Lattice);
-    let depth = if width > 21. {
+    let airport = b.course.line.code == "Ke";
+    let pipe = tube_portal(&b.course, d);
+    let depth = if airport {
+        0.36
+    } else if pipe {
+        0.22
+    } else if width > 21. {
         0.78
     } else if metro {
         0.338
@@ -866,7 +924,13 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
     // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
     // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
     let line_two = metro && b.course.line.code.starts_with("K2");
-    for &x in &columns {
+    if airport {
+        flanged_portal(b, d, &columns, level + depth / 2.);
+    } else if pipe || kind == Tube {
+        tube_columns(b, d, &columns, if pipe { level + 1.05 } else { top + 0.35 }, deck);
+    }
+    let masts = if airport || pipe || kind == Tube { &[][..] } else { &columns[..] };
+    for &x in masts {
         if !line_two {
             mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
             continue;
@@ -875,7 +939,16 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         mast(b, d, x, top + 0.13, false, deck, true, tone, tone);
         b.box_(Mat::BASE, d, x - js::sign(x - (left + right) / 2.) * 0.19, 1.98, 0.02, 0.34, 0.46, 0xeae9e2);
     }
-    headspan(b, d, left, right, level, depth, &columns, ZINC);
+    if pipe {
+        // One plain tube in collars, a little below the heads of the columns.
+        let y = level + 0.11;
+        b.rod(Mat::BASE, b.coord(d, left - 0.28, y), b.coord(d, right + 0.28, y), 0.11, 0xb6bdbe, 0.22);
+        for &x in &columns {
+            b.box_(Mat::BASE, d, x, y, 0.42, 0.34, 0.36, 0xb6bdbe);
+        }
+    } else if !airport {
+        headspan(b, d, left, right, level, depth, &columns, ZINC);
+    }
     let raised = feeder_height(kind) > level;
     let at = |i: usize| live.get(i).copied().unwrap_or(f64::INFINITY);
     let mut i = 0;
@@ -886,6 +959,10 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         let after = at(i + 1) - x;
         if (raised || kind == Gyeongin) && after >= 3.55 && after < 5.9 && before > 2.7 && at(i + 2) - live[i + 1] > 2.7 {
             double_cantilever(b, d, x, live[i + 1], level);
+            if airport {
+                let mid = (x + live[i + 1]) / 2.;
+                tube(b, d, mid, level, mid, 4.45, 0.1, ZINC);
+            }
             if raised {
                 feeder_frame(b, d, &[x, live[i + 1]], top);
             }

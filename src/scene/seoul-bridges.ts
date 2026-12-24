@@ -7,6 +7,7 @@ import {spans} from './bridges.ts'
 import {cheongdamBridge} from './cheongdam.ts'
 import {gapAt} from './way.ts'
 import {jungangBridge} from './jungang.ts'
+import {gyeongchunBridge} from './gyeongchun-spans.ts'
 import {donghoPiers,donghoTruss} from './dongho-truss.ts'
 
 type Roads=Record<string,number[][]>
@@ -106,6 +107,7 @@ export function seoulBridge(b:Batch,start:number,end:number){
   if(code==='Ke')return b.finish() // Yeongjong is streamed with the guideway.
   if(c.track.han)return hanBridge(b,c.track.han)
   if(code==='Kc'&&jungangBridge(b,start,end))return b.finish()
+  if(gyeongchunBridge(b,start,end))return b.finish()
   if(code==='K7')return cheongdamBridge(b,start,end)
   const dongho=code==='K3'
   const dongjak=code==='K4'

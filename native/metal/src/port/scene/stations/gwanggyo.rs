@@ -3,10 +3,42 @@ use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::signs::Signs;
+use crate::scene::way::gap_at;
 
 // Gwanggyo (D19), the open terminus of the Shinbundang line. Shapes follow the
 // cab video te6Zs1Dt26g 42:06-42:30 and the platform photographs linked in
 // docs/seoul-shinbundang-platforms.md. Heights are estimated from the doors.
+
+/// Ratios of the way from Gwanggyo Jungang, from the mouth of the tunnel to the
+/// station yard (te6Zs1Dt26g 2496 to 2513 s).
+const HOOPS: [f64; 2] = [0.664, 0.845];
+/// Steel hoops on a low kerb between the two roads of the cutting.
+pub fn gwanggyo_hoops(b: &Batch, a: f64, z: f64) {
+    let c = &*b.course;
+    if c.line.code != "Kg" {
+        return;
+    }
+    let at = |code: &str| c.stations.iter().find(|s| s.stop.code == code).unwrap().d;
+    let from = at("D18");
+    let span = at("D19") - from;
+    let [p, q] = HOOPS.map(|r| from + span * r);
+    let (u, v) = (js::max(a, js::min(p, q)), js::min(z, js::max(p, q)));
+    if v - u < 0.1 {
+        return;
+    }
+    let mid = |d: f64| gap_at(c, d) / 2.;
+    let tone = 0xb9ae9f;
+    let kerb = [P(-0.42, -0.5), P(-0.42, -0.12), P(0.42, -0.12), P(0.42, -0.5)];
+    b.sweep_with(Mat::CEMENT, u, v, &kerb, 0xb0a99b, 2., 2., Sweep { shift: Some(&mid), ..Sweep::default() });
+    for d in js::upto(js::ceil(u / 4.5) * 4.5, v, 4.5) {
+        let x = mid(d);
+        for s in [-1., 1.] {
+            b.pole(Mat::STEEL, d, x + s * 0.24, 0.4, 0.034, 1.04, tone);
+        }
+        b.box_(Mat::STEEL, d, x, 0.93, 0.55, 0.066, 0.066, tone);
+        b.box_(Mat::STEEL, d, x, 0.36, 0.46, 0.05, 0.05, tone);
+    }
+}
 
 /// Full-height windows behind two handrails, between square white posts.
 #[allow(clippy::too_many_arguments)]
@@ -31,6 +63,37 @@ pub fn gwanggyo_walls(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, f: f64, steel
             let d = a + i * pitch;
             b.rod(Mat::STEEL, b.coord(d, x, f + 0.92), b.coord(d, x - s * 0.2, f + 0.92), 0.018, 0xa9adae, 0.);
         }
+    }
+}
+
+/// Steel rib that stands against the windows and bends over into the roof
+/// (photographs 46508 and 40747), with hangers for the light trunking.
+#[allow(clippy::too_many_arguments)]
+pub fn gwanggyo_rib(b: &Batch, d: f64, lo: f64, hi: f64, side: f64, f: f64, trays: &[f64], color: u32) {
+    let wall = if side < 0. { lo } else { hi };
+    let at = |u: f64| wall - side * u;
+    let roof = |x: f64| {
+        let t = 2. * (x - lo) / (hi - lo) - 1.;
+        5.95 + 2.68 * (1. - t * t)
+    };
+    let line = [
+        [0.3, f],
+        [0.3, 4.7],
+        [0.38, 5.3],
+        [0.62, 5.85],
+        [1.05, 6.28],
+        [1.75, roof(at(1.75)) - 0.14],
+        [2.75, roof(at(2.75)) - 0.14],
+    ];
+    for (i, w) in line.windows(2).enumerate() {
+        let ([u, h], [v, k]) = (w[0], w[1]);
+        let (dx, dy) = (at(v) - at(u), k - h);
+        let length = js::hypot(&[dx, dy]) + if i > 0 { 0.05 } else { 0. };
+        b.box_r(Mat::PAINT, d, (at(u) + at(v)) / 2., (h + k) / 2., 0.32, length, 0.2, color, 0., 0., -js::atan2(dx, dy));
+    }
+    b.box_(Mat::STEEL, d, at(0.3), f + 0.1, 0.42, 0.2, 0.32, 0xa9adae);
+    for &x in trays {
+        b.box_(Mat::STEEL, d, x, (5.34 + roof(x) - 0.1) / 2., 0.03, roof(x) - 5.44, 0.03, 0x9a9ea0);
     }
 }
 

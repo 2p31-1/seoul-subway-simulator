@@ -16,13 +16,18 @@ pub struct Pickets {
     pub width: f64,
     pub color: u32,
     pub post: f64,
+    /// Height of the bar tips above the top rail.
+    pub tip: f64,
 }
-pub const DANGSAN_RAIL: Pickets = Pickets { from: 0.06, to: 0.98, pitch: 0.2, width: 0.055, color: 0xb7aa93, post: 2.4 };
-pub const JAMSIL_RAIL: Pickets = Pickets { from: -0.3, to: 0.78, pitch: 0.24, width: 0.07, color: 0xe4e6e3, post: 2.4 };
-pub const JAMSIL_OUTER: Pickets = Pickets { from: 0.74, to: 1.72, pitch: 0.24, width: 0.07, color: 0xe4e6e3, post: 3. };
+pub const DANGSAN_RAIL: Pickets = Pickets { from: 0.06, to: 0.98, pitch: 0.2, width: 0.055, color: 0xb7aa93, post: 2.4, tip: 0. };
+pub const JAMSIL_RAIL: Pickets = Pickets { from: -0.3, to: 0.78, pitch: 0.24, width: 0.07, color: 0xe4e6e3, post: 2.4, tip: 0. };
+/// 8NF0WlOcXkQ 2286-2340 s: white pales standing above two rails on the
+/// side of the road deck.
+pub const JAMSIL_PALES: Pickets = Pickets { from: -0.3, to: 0.8, pitch: 0.2, width: 0.075, color: 0xeceeec, post: 2.4, tip: 0.18 };
+pub const JAMSIL_OUTER: Pickets = Pickets { from: 0.74, to: 1.72, pitch: 0.24, width: 0.07, color: 0xe4e6e3, post: 3., tip: 0. };
 
 pub fn pickets(b: &Batch, a: f64, z: f64, x: f64, rail: &Pickets) {
-    let Pickets { from, to, pitch, width, color, post } = *rail;
+    let Pickets { from, to, pitch, width, color, post, tip } = *rail;
     let each = |pitch: f64, draw: &dyn Fn(f64)| {
         let mut i = js::ceil(a / pitch);
         while i * pitch < z {
@@ -42,7 +47,7 @@ pub fn pickets(b: &Batch, a: f64, z: f64, x: f64, rail: &Pickets) {
     }
     each(pitch, &|d| {
         let e = d + width;
-        b.quad(Mat::PAINT, b.coord(d, x, from), b.coord(e, x, from), b.coord(e, x, to), b.coord(d, x, to), color, 1.);
+        b.quad(Mat::PAINT, b.coord(d, x, from), b.coord(e, x, from), b.coord(e, x, to + tip), b.coord(d, x, to + tip), color, 1.);
     });
     each(post, &|d| b.box_(Mat::PAINT, d, x, (from + to) / 2., 0.07, to - from, 0.07, color));
 }

@@ -6,12 +6,15 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 
 export type Labels=ReturnType<typeof signs>
-export type Shed={b:Batch;st:Platform;aprons:Apron[];labels:Labels;a:number;z:number;f:number;gap:number;anchor?:number}
+export type Shed={b:Batch;st:Platform;aprons:Apron[];labels:Labels;a:number;z:number;f:number;gap:number;anchor?:number;
+  /** Where the origin of the model lies on another line, and which way it runs there. */
+  seat?:{d:number;run:1|-1;x:number;turn:1|-1}}
 
 // Lateral offsets of the station models are given for the airport-bound
 // course. The return course sees the same buildings from the other end.
-export const along=(s:Shed,t:number)=>s.st.d+t*s.b.course.dir
-export const across=(s:Shed,q:number)=>s.b.course.dir>0?q:(s.anchor??s.gap)-q
+export const along=(s:Shed,t:number)=>s.seat?s.seat.d+t*s.seat.run:s.st.d+t*s.b.course.dir
+export const across=(s:Shed,q:number)=>s.seat?s.seat.x+q*s.seat.turn:s.b.course.dir>0?q:(s.anchor??s.gap)-q
+export const turnOf=(s:Shed)=>s.seat?.turn??s.b.course.dir
 
 /** A straight member in the cross-section, with its depth kept vertical. */
 export function beam(b:Batch,key:string,d:number,x:number,y:number,xx:number,yy:number,depth:number,length:number,color:number){
@@ -46,6 +49,17 @@ export function crossBoard(b:Batch,key:string,d:number,x:number,y:number,w:numbe
   for(const s of [-1,1]){
     b.face(key,d+s*.081,x,y,w,h,s>0?PI:0)
     b.box('steel',d,x+s*w*.36,(roof+y)/2,.036,roof-y,.036,0x33383c)
+  }
+}
+/** Lit blue board naming the end of the line, with the arrow towards the
+ * track on either face. k points from that track to the platform. Photos 1, 6257, 6509, 6514 and 43819. */
+export function wayBoard({b,st,labels}:Shed,d:number,x:number,y:number,w:number,h:number,roof:number,k:number,own:boolean){
+  b.box('paint',d,x,y,w+.09,h+.08,.15,0x2b3f66)
+  const [right,left]=own?[labels.platform,labels.farPlatform??labels.platform]:
+    [labels.backPlatform??labels.platform,labels.farBackPlatform??labels.platform]
+  for(const e of [-1,1]){
+    b.face(k*e*b.course.layoutSign(st.d)>0?right:left,d+e*.081,x,y,w,h,e>0?PI:0)
+    b.box('steel',d,x+e*w*.36,(roof+y)/2,.036,roof-y,.036,0x33383c)
   }
 }
 /** The station name between two hangers, read from either platform edge. */
