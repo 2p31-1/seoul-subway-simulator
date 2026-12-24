@@ -115,6 +115,11 @@ fn models(mut test: impl FnMut(&str, usize, &Build<'_>)) {
         });
     }
     test("E1-Guy", 600, &|b, p, y, s, l| guy_guard(b, p, y, s, l, 0.38));
+    for example in facade_sites::Example::ALL {
+        test(example.name(), example.budget(), &|b, p, y, s, l| {
+            facade_sites::sample(b, p, y, s, l, example)
+        });
+    }
     for detail in [
         BrickDetail::Window,
         BrickDetail::Corner,
