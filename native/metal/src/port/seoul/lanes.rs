@@ -10,7 +10,7 @@ use super::rail_map::{BACK, rail_section, road_rise};
 use super::track_spacing::loop_station;
 use crate::js;
 use crate::course::{Course, MARGIN, STEP, Track, TrackStop, elevation};
-use crate::lines::{Line, clamp};
+use crate::lines::{Line, clamp, mix, smoothstep};
 use crate::scene::way::gap_at;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -78,6 +78,8 @@ impl Lane {
         self.course.length - d
     }
 }
+/// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
+const MEASURED: &[&str] = &["K3", "Kb", "Kk", "Kp", "K7", "Kg", "Kh", "Kj", "KjD", "Ka"];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
@@ -89,6 +91,65 @@ fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
         }
     }
     out
+}
+/// 지상과 고가에서 두 선로의 간격을 상행 자료의 점열에서 잰 값과, 그 값을 얼마나 쓰는지.
+/// `old`는 기준 거리를 상행 자료의 거리로 바꾼다. 승강장과 분기기, 단선, 터널은 노선마다
+/// 정한 식이 맞으므로 0이고, 그 끝에서 100 m에 걸쳐 잰 값으로 옮긴다.
+fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
+    const EASE: f64 = 100.;
+    const SMOOTH: f64 = 30.;
+    // 차체가 스치지 않을 가장 좁은 간격과, 한 노반으로 볼 가장 넓은 간격.
+    let limits = [c.line.train.width + 0.6, 9.];
+    let n = c.samples();
+    let at = |i: usize| i as f64 * STEP - MARGIN;
+    let measure = |d: f64| {
+        let (p, sign, near) = (c.frame(d), c.layout_sign(d), old(d));
+        let from = up.path.partition_point(|q| q[2] < near - 200.).saturating_sub(1);
+        let to = (up.path.partition_point(|q| q[2] < near + 200.) + 1).min(up.path.len());
+        let local = |q: &[f64; 3]| {
+            let (x, z) = (q[0] - p.x, q[1] - p.z);
+            (x * p.dx + z * p.dz, (z * p.dx - x * p.dz) * sign)
+        };
+        let across = up.path[from..to].windows(2).filter_map(|w| {
+            let ((u, x), (v, y)) = (local(&w[0]), local(&w[1]));
+            (u * v <= 0. && u != v).then(|| x + (y - x) * u / (u - v))
+        });
+        across.min_by(|a, b| a.abs().total_cmp(&b.abs())).filter(|x| *x > 0. && *x < 45.)
+    };
+    let mapped: Vec<Option<f64>> = (0..n).map(|i| (0. ..=c.length).contains(&at(i)).then(|| measure(at(i))).flatten()).collect();
+    // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.
+    let shut = |i: usize| {
+        let d = at(i);
+        let s = c.nearest(d);
+        let far = js::abs(d - s.d);
+        let single = c.track.sections.iter().flatten().filter_map(|s| s.single).any(|[a, z]| d > a - 122. && d < z + 122.);
+        let forked = s.siding.is_some() || s.layout.as_deref() == Some("stacked");
+        mapped[i].is_none() || c.tunnel(d) || single || far < s.half + if forked { 190. } else { 25. }
+    };
+    let mut room = vec![f64::INFINITY; n];
+    for i in 0..n {
+        room[i] = if shut(i) { 0. } else if i > 0 { room[i - 1] + STEP } else { 0. };
+    }
+    for i in (0..n - 1).rev() {
+        room[i] = js::min(room[i], room[i + 1] + STEP);
+    }
+    let reach = (SMOOTH / STEP) as usize;
+    (0..n)
+        .map(|i| {
+            let part = &mapped[i.saturating_sub(reach)..(i + reach + 1).min(n)];
+            let (sum, count) = part.iter().flatten().fold((0., 0.), |(s, k), x| (s + x, k + 1.));
+            let gap = if count > 0. { clamp(sum / count, limits[0], limits[1]) } else { 0. };
+            [gap, if room[i].is_finite() { smoothstep(0., EASE, room[i]) } else { 0. }]
+        })
+        .collect()
+}
+/// 지도에서 잰 간격을 쓰는 곳에서는 그 값을, 아니면 `own`을 돌려준다.
+pub fn mapped_spread(c: &Course, d: f64, own: f64) -> f64 {
+    let Some(spread) = &c.track.spread else { return own };
+    let t = clamp((d + MARGIN) / STEP, 0., spread.len() as f64 - 1.);
+    let i = (t as usize).min(spread.len() - 2);
+    let [gap, w] = std::array::from_fn(|k| mix(spread[i][k], spread[i + 1][k], t - i as f64));
+    if w == 0. { own } else { mix(own, gap, w) }
 }
 fn opposite(course: Arc<Course>) -> Lane {
     let c = &*course;
@@ -142,10 +203,14 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
         let ([a, b], [u, v]) = ([down.stops[i - 1].d, down.stops[i].d], [up.stops[n - i].d, up.stops[n - 1 - i].d]);
         u + clamp((d - a) / (b - a), 0., 1.) * (v - u)
     };
-    let rough = build(1., down.clone());
+    let mut rough = build(1., down.clone());
+    if MEASURED.contains(&line.code.as_str()) {
+        let spread = spreads(&rough, up, old).into();
+        rough = build(1., Track { spread: Some(spread), ..down.clone() });
+    }
     let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
     // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
-    let mut shared = Track { rise: Some(rise.clone()), ..down.clone() };
+    let mut shared = Track { rise: Some(rise.clone()), spread: rough.track.spread.clone(), ..down.clone() };
     let back = build(-1., mirrored(up, &shared, opposite(build(1., shared.clone()))));
     for (k, stop) in shared.stops.iter_mut().enumerate() {
         stop.edge = Some(rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge));
@@ -216,6 +281,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         rails: down.rails.as_ref().map(|r| super::rail_map::Rails { from: to(r.to), to: to(r.from), level: reversed(&r.level, point) }),
         rise: None,
         beside_run: None,
+        spread: None,
         facing: None,
         lane: Some(Arc::new(lane)),
         ..up.clone()

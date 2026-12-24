@@ -578,6 +578,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let jangam = key == "K7" && code == "709";
         // One road ends at one platform inside the depot hall at Sinnae.
         let sinnae = key == "K6" && code == "648";
+        // The branch platform at Kkachisan has one road, towards that of Line 5.
+        let kkachisan = key == "K2D" && code == "234-4";
         // One road and one platform on its north side (#29543, #4934, #31404).
         let uncheon = key == "KcN" && code == "K336";
         let dobongsan = key == "K7" && code == "710";
@@ -622,7 +624,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        if jangam || sinnae || uncheon || dobongsan || terminal || gimpo {
+        if jangam || sinnae || kkachisan || uncheon || dobongsan || terminal || gimpo {
             siding = None;
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
@@ -647,6 +649,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The Sinjeong branch has a side platform of its own above the loop.
         let sinjeong = key == "K2D" && name == "신도림";
         let island = if jangam
+            || kkachisan
             || sinjeong
             || dobongsan
             || walled
@@ -954,7 +957,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
-        } else if jangam || sinnae || uncheon {
+        } else if jangam || sinnae || kkachisan || uncheon {
             1
         } else if jungnang || terminal && code == "A10" {
             pick(1, 2)
@@ -983,13 +986,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if key == "K1G" { dir } else { -1. }
         } else if jangam || uncheon {
             dir
-        } else if sinnae {
+        } else if sinnae || kkachisan {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam || sinnae || uncheon || looped {
+            if jangam || sinnae || kkachisan || uncheon || looped {
                 "stacked"
             } else if island {
                 "island"

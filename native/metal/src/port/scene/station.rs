@@ -547,7 +547,7 @@ impl Core {
         let shibuya = stop == "G01";
         let elevated = st.outside || stop == "P144-1";
         let outdoor = elevated && code.starts_with('K');
-        let single = stacked && code == "K6";
+        let single = stacked && matches!(code, "K6" | "K2D");
         let isle = st.siding.as_deref() == Some("behind");
         let mixed = isle || st.siding.as_deref() == Some("beside");
         let gap = if single {

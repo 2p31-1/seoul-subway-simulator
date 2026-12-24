@@ -94,6 +94,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         lane: None,
         rise: None,
         beside_run: None,
+        spread: None,
         facing: None,
         opposite: num(&t["opposite"]),
         change_at: num(&t["changeAt"]),

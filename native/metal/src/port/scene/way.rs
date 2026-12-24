@@ -88,6 +88,7 @@ use crate::lines::{clamp, smoothstep};
 use crate::material::{KeyMap, Mat, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
+use crate::seoul::lanes::mapped_spread;
 use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
 use std::cell::RefCell;
 use std::sync::{Arc, LazyLock, RwLock};
@@ -192,6 +193,9 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
     if let Some(lane) = &c.track.lane {
         return gap_at(&lane.course, lane.reference(d));
     }
+    mapped_spread(c, d, own_gap(c, d))
+}
+fn own_gap(c: &Course, d: f64) -> f64 {
     if let Some(gap) = mapped_gap(c, d) {
         return gap;
     }
