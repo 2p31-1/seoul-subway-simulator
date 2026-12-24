@@ -31,6 +31,9 @@ pub enum Inlay {
     Bars,
     Squares,
     Bands,
+    /// Pale bands from the doors past the middle, and between them dark ones that
+    /// come from the wall.
+    Stagger,
     Long,
     Weave,
     Chevron,
@@ -391,7 +394,7 @@ pub const FIT: Fit = Fit {
 };
 /// Shades read again against the floor of the same photographs. The walls of the
 /// Goldline are no brighter than its floor (404, 520, 522, 523 and 6394), nor are
-/// those of Magongnaru (6414), and the ceilings of the airport railway in the
+/// those of Magongnaru (6414) and Cargo Terminal (24887), and the ceilings of the airport railway in the
 /// city are greyer than they came out (24980, 25801, 3072 and 24642). Those four
 /// were taken in the dark, so their ceilings go only half of the way.
 fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
@@ -405,6 +408,10 @@ fn reread(route: &str, id: &str, mut fit: Fit) -> Fit {
         ("Ke", "A02") => fit.ceiling = 0x838583,
         ("Ke", "A03") => fit.ceiling = 0x72716e,
         ("Ke", "A04") => fit.ceiling = 0x82827f,
+        ("Ke", "A09") => {
+            fit.wall = scale(fit.wall, [0.86; 3]);
+            fit.inlay = Some((Inlay::Stagger, 0xd2d0cb));
+        }
         ("Ke", "A042") => fit.wall = scale(fit.wall, [0.84; 3]),
         _ => {}
     }
@@ -1603,6 +1610,16 @@ impl Room<'_> {
                 b.box_(stone, d, at(middle), f + 0.004, to - from, 0.007, 0.42, color);
             }
             b.sweep(stone, a, z, &[P(at(width - 0.36), f + 0.005), P(at(width - 0.02), f + 0.005)], color, 1., 3.2);
+            return;
+        }
+        if kind == Inlay::Stagger {
+            // Photos 24887, 18826 and 19681. The spacing is an estimate.
+            for (i, d) in self.marks(2.4, 0.).into_iter().enumerate() {
+                let (u, v, c) = if i % 2 == 0 { (from, js::min(to, width * 0.72), color) } else { (js::min(to, width * 0.52), to, 0x5a5a5b) };
+                if v - u > 0.3 {
+                    b.box_(stone, d, at((u + v) / 2.), f + 0.004, v - u, 0.007, 0.42, c);
+                }
+            }
             return;
         }
         let slab = |d: f64, u: f64, w: f64, l: f64, c: u32| {
