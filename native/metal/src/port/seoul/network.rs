@@ -1047,11 +1047,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     dip(-24.);
                 }
             }
-            // Past the two storeys at Gimpo Airport both roads run level, below Line 5
-            // in the same street. An estimate.
-            if on && ke && between("마곡나루", "김포공항") {
-                profile.push([if name == "김포공항" { d + 650. } else { far - 650. }, -19.5, 0.]);
-            }
             // Line 9 climbs over Line 7, which it crosses 411 m past Express Bus
             // Terminal. An estimate.
             if on && key.starts_with("K9") && between("고속터미널", "사평") {
