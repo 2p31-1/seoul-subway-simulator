@@ -130,6 +130,15 @@ pub struct GuideBoards {
     pub far: Option<[SignKey; 2]>,
     pub opposite: Option<[SignKey; 2]>,
 }
+/// `platform`, `boards` and `led` of the trains on the lane beside the reference
+/// course, and the `led` of the trains on that course.
+#[derive(Clone, Copy, Debug)]
+struct Across {
+    platform: SignKey,
+    boards: Option<GuideBoards>,
+    led: SignKey,
+    near_led: SignKey,
+}
 /// A copy with some keys replaced shares the sheets of the first.
 #[derive(Clone)]
 pub struct Signs {
@@ -171,9 +180,8 @@ pub struct Signs {
     pub far_pole: SignKey,
     pub platform: SignKey,
     pub far_platform: Option<SignKey>,
-    /// `platform` and `boards` for the train on the lane beside the reference
-    /// course, which stops on the far side.
-    ride: Option<(SignKey, Option<GuideBoards>)>,
+    /// The boards of the far side, where both directions share the station.
+    across: Option<Across>,
     pub hangang: Option<SignKey>,
     pub far_hangang: Option<SignKey>,
     pub exit: SignKey,
@@ -258,18 +266,30 @@ impl Signs {
         g.shown = state;
         true
     }
-    /// The board of the platform where the player's train stops.
+    /// Whether the platforms of both directions have their own boards.
+    pub fn both(&self) -> bool {
+        self.across.is_some()
+    }
+    /// The board over a platform. `near`: that of the reference course.
     pub fn boarding(&self, near: bool) -> SignKey {
-        self.ride.as_ref().filter(|_| !near).map_or(self.platform, |r| r.0)
+        self.across.filter(|_| !near).map_or(self.platform, |a| a.platform)
     }
     pub fn boarding_guide(&self, near: bool) -> Option<&GuideBoards> {
-        self.ride.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |r| r.1.as_ref())
+        self.across.as_ref().filter(|_| !near).map_or(self.boards.as_ref(), |a| a.boards.as_ref())
+    }
+    /// The departures over a platform. Only `led`, of the player's train, is live.
+    pub fn led_at(&self, near: bool) -> SignKey {
+        self.across.map_or(self.led, |a| if near { a.near_led } else { a.led })
+    }
+    /// Hang the boards of the trains on the lane as well.
+    pub fn add_lane(&mut self, lane: &Self) {
+        self.across = Some(Across { platform: lane.platform, boards: lane.boards, led: lane.led, near_led: self.led });
+        self.keys.extend(&lane.keys);
     }
     /// Take what the train on a lane needs from the signs of its own course.
-    pub fn board_lane(&mut self, own: Self) {
-        self.ride = Some((own.platform, own.boards));
-        (self.stop, self.indicator, self.guide) = (own.stop, own.indicator, own.guide);
-        self.keys.extend(own.keys);
+    pub fn board_lane(&mut self, own: &Self) {
+        self.add_lane(own);
+        (self.stop, self.indicator, self.guide, self.led) = (own.stop, own.indicator, own.guide.clone(), own.led);
     }
     pub fn dispose(&self) {
         self.kit.remove(&self.keys);
@@ -1402,7 +1422,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         far_pole,
         platform,
         far_platform,
-        ride: None,
+        across: None,
         hangang,
         far_hangang,
         exit,
@@ -1495,7 +1515,7 @@ impl Signs {
             far_pole: key("sign-farPole"),
             platform: key("sign-platform"),
             far_platform: Some(key("sign-farPlatform")),
-            ride: None,
+            across: None,
             hangang: Some(key("sign-hangang")),
             far_hangang: Some(key("sign-farHangang")),
             exit: key("sign-exit"),

@@ -1,7 +1,7 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
-use super::lane_station::on_map;
+use super::lane_station::{facing, on_map};
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
@@ -211,6 +211,8 @@ struct Core {
     passing: RefCell<Option<Passing>>,
     /// The course and the station of a train on the lane beside `c`.
     rider: Option<(Arc<Course>, Platform)>,
+    /// What stands on the platform for the trains of the opposite road.
+    across: Option<(Batch, Platform)>,
     /// Edges with screen doors along them.
     screened: RefCell<Vec<f64>>,
     /// Ticket hall over the platform.
@@ -289,6 +291,25 @@ pub struct Moved {
     /// The leaves of `passing`.
     pub passing: bool,
 }
+/// Plates that slide out below the doors where a bend leaves a wide gap.
+fn gap_fillers(steps: &Batch, c: &Course, st: &Platform, f: f64) {
+    let t = &c.line.train;
+    let (side, edge) = (st.side, st.edge);
+    for i in js::upto(0., t.count, 1.) {
+        let centre = c.car(st.d, i);
+        for &dz in &t.doors {
+            let d = c.shift(centre, -dz);
+            let sill = c.body_edge(centre, dz, side, None);
+            if edge - sill <= 0.112 {
+                continue;
+            }
+            let pos = side * (sill + 0.745);
+            let yaw = side * HALF;
+            steps.box_r(Mat::STEEL, d, pos, f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xb7b6af, yaw, 0., 0.);
+            steps.box_r(Mat::PAINT, d, pos - side * 0.204, f + 0.007, t.door_width + 0.136, 0.012, 0.044, 0xf8bb43, yaw, 0., 0.);
+        }
+    }
+}
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
         Self::beside(c, kit, st, net, None)
@@ -303,6 +324,13 @@ impl Station {
         let mut core = Core::new(c, kit, st, net);
         if shared.is_some() {
             core.board(kit, rider, stop_at, net);
+        }
+        if let Some((c, st)) = facing(rider, stop_at) {
+            if shared.is_none() {
+                let board = StationBoard::new(&c, &st, is_korail(&c.line, &st.stop.code, st.outside));
+                core.labels.add_lane(&signs(kit, &c, &st, net, Box::new(move |p| board.paint(p)), Some(&mut core.sheets)));
+            }
+            core.across = Some((Batch::new(&c, kit, "Opposite head"), st));
         }
         core.batch.streets = streets;
         let code = &*c.line.code;
@@ -333,7 +361,11 @@ impl Station {
         let head = shared.is_some().then(|| Batch::new(rider, kit, "Station head"));
         let at_head = head.as_ref().unwrap_or(&core.batch);
         if code.starts_with('K') && !st.absent {
-            core.stop_guide(at_head, stop_at);
+            core.stop_guide(at_head, stop_at, core.labels.indicator.map(|m| (m, WHITE)));
+            if let Some((b, at)) = &core.across {
+                // No train approaches there, so the display is dark.
+                core.stop_guide(b, at, core.labels.indicator.map(|_| (Mat::RUBBER, color(0x090e0e))));
+            }
         }
         let monitors = super::props::monitor_sites::Bank::fit(at_head, stop_at, core.labels.indicator);
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
@@ -351,10 +383,14 @@ impl Station {
         // `finish` looks the materials up. At Gayang some are in use already.
         if !core.gayang {
             let parts = [&core.batch, &core.slide_a, &core.slide_b, &core.steps];
-            paint_shown(kit, &core.sheets, &parts.into_iter().chain(&head).collect::<Vec<_>>());
+            let across = core.across.as_ref().map(|(b, _)| b);
+            paint_shown(kit, &core.sheets, &parts.into_iter().chain(&head).chain(across).collect::<Vec<_>>());
         }
         if let Some(head) = head {
             core.batch.append(head.finish());
+        }
+        if let Some((across, _)) = core.across.take() {
+            core.batch.append(across.finish());
         }
         let own_hall = |hall: Arc<concourse::Hall>| match &rider.track.lane {
             Some(lane) if shared.is_some() => keep_hall(rider, stop_at, concourse::Hall { lane: Some(lane.clone()), ..(*hall).clone() }),
@@ -659,6 +695,7 @@ impl Core {
             korea: code.starts_with('K'),
             passing: RefCell::default(),
             rider: None,
+            across: None,
             hall: OnceCell::new(),
         };
         if let Some(hall) = core.plan_hall() {
@@ -672,7 +709,7 @@ impl Core {
         self.steps = Batch::new(c, kit, "Gap fillers");
         self.rider = Some((c.clone(), st.clone()));
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
-        self.labels.board_lane(signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut self.sheets)));
+        self.labels.board_lane(&signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut self.sheets)));
     }
     /// Underground platforms with stairs up to a hall over their ceiling.
     fn plan_hall(&self) -> Option<Arc<concourse::Hall>> {
@@ -780,7 +817,7 @@ impl Core {
             round: stout || near.round.or(survey.round).or(finish.round).unwrap_or(false),
         }
     }
-    fn stop_guide(&self, b: &Batch, at: &Platform) {
+    fn stop_guide(&self, b: &Batch, at: &Platform, display: Option<(Mat, Color)>) {
         let (st, c) = (&self.st, &self.c);
         let stop = &*st.stop.code;
         if st.siding.as_deref() == Some("bypass")
@@ -794,7 +831,7 @@ impl Core {
         if stop == "139" && st.platform.as_deref() == Some("8") {
             return;
         }
-        fit_stop_guide(b, at, self.labels.stop, self.labels.indicator);
+        fit_stop_guide(b, at, self.labels.stop, display);
         super::props::platform_sites::fit(b, at);
     }
     /// Count texture repeats from the station. Joints laid out from the far
@@ -1691,8 +1728,6 @@ impl Core {
         let &Core {
             ref st,
             gap,
-            edge,
-            side,
             batch: ref b,
             floor: f,
             ..
@@ -1764,45 +1799,15 @@ impl Core {
             }
             beside.sort_by(f64::total_cmp);
         }
-        let (own, own_st) = self.rider.as_ref().map_or((&self.c, st), |(c, st)| (c, st));
-        let (side, edge) = (own_st.side, own_st.edge);
         for i in js::upto(0., t.count, 1.) {
             let centre = self.c.car(st.d, i);
             positions.extend(t.doors.iter().map(|dz| self.c.shift(centre, -dz)));
-            let centre = own.car(own_st.d, i);
-            for &dz in &t.doors {
-                let d = own.shift(centre, -dz);
-                let sill = own.body_edge(centre, dz, side, None);
-                if edge - sill > 0.112 {
-                    let pos = side * (sill + 0.745);
-                    self.steps.box_r(
-                        Mat::STEEL,
-                        d,
-                        pos,
-                        f - 0.014,
-                        t.door_width + 0.14,
-                        0.035,
-                        0.46,
-                        0xb7b6af,
-                        side * HALF,
-                        0.,
-                        0.,
-                    );
-                    self.steps.box_r(
-                        Mat::PAINT,
-                        d,
-                        pos - side * 0.204,
-                        f + 0.007,
-                        t.door_width + 0.136,
-                        0.012,
-                        0.044,
-                        0xf8bb43,
-                        side * HALF,
-                        0.,
-                        0.,
-                    );
-                }
-            }
+        }
+        let (own, own_st) = self.rider.as_ref().map_or((&self.c, st), |(c, st)| (c, st));
+        gap_fillers(&self.steps, own, own_st, f);
+        if let Some((other, at)) = &self.across {
+            // Those of the opposite road stay folded in.
+            gap_fillers(other, &other.course, at, f);
         }
         js::sort_by(&mut positions, |a, b| a - b);
         let (side, edge) = (self.side, self.edge);
@@ -3686,45 +3691,49 @@ impl Core {
                 continue;
             }
             let exit = !korea && j % 3. == 2.;
-            let key = if exit { self.labels.exit } else { self.labels.platform };
-            let width = if exit { 2.08 } else { 2.54 };
-            if self.c.line.code == "Kl" {
-                // Slim enough to hang clear of the lamps (964, 965).
-                let other = self.labels.far_platform.unwrap_or(key);
-                let [front, back] = if s * self.c.layout_sign(d) > 0. { [key, other] } else { [other, key] };
-                b.box_(Mat::RUBBER, d, x, h + 0.08, 2.3, 0.34, 0.07, 0x232427);
-                b.plate(front, d, x, h + 0.08, 2.28, 0.32, 0., 0.037, WHITE);
-                b.plate(back, d, x, h + 0.08, 2.28, 0.32, PI, 0.037, WHITE);
-                for off in [-0.95, 0.95] {
-                    b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
+            // The far side has the boards of the other direction.
+            let far = (self.labels.both() && !self.stacked).then_some((gap - x, -s, false));
+            for (x, s, near) in [(x, s, true)].into_iter().chain(far) {
+                let key = if exit { self.labels.exit } else { self.labels.boarding(near) };
+                let width = if exit { 2.08 } else { 2.54 };
+                if self.c.line.code == "Kl" {
+                    // Slim enough to hang clear of the lamps (964, 965).
+                    let other = if self.labels.both() { self.labels.boarding(!near) } else { self.labels.far_platform.unwrap_or(key) };
+                    let [front, back] = if s * self.c.layout_sign(d) > 0. { [key, other] } else { [other, key] };
+                    b.box_(Mat::RUBBER, d, x, h + 0.08, 2.3, 0.34, 0.07, 0x232427);
+                    b.plate(front, d, x, h + 0.08, 2.28, 0.32, 0., 0.037, WHITE);
+                    b.plate(back, d, x, h + 0.08, 2.28, 0.32, PI, 0.037, WHITE);
+                    for off in [-0.95, 0.95] {
+                        b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
+                    }
+                } else {
+                    b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
+                    b.plate(guide.unwrap_or(key), d, x, h, width - 0.097, 0.494, 0., 0.076, WHITE);
+                    b.plate(key, d, x, h, width - 0.097, 0.494, PI, 0.076, WHITE);
+                    for off in [-0.76, 0.76] {
+                        b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
+                    }
                 }
-            } else {
-                b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
-                b.plate(guide.unwrap_or(key), d, x, h, width - 0.097, 0.494, 0., 0.076, WHITE);
-                b.plate(key, d, x, h, width - 0.097, 0.494, PI, 0.076, WHITE);
-                for off in [-0.76, 0.76] {
-                    b.box_(Mat::STEEL, d, x + off, (y + h) / 2., 0.035, y - h, 0.035, 0x7f888b);
-                }
-            }
-            if guide.is_none() && j % 3. == 0. {
-                let single = single_board(&self.c.line.code, &st.stop.code);
-                let screen = if single { 1.19 } else { 2.38 };
-                let hanger = if single { 0.36 } else { 0.72 };
-                b.box_(
-                    Mat::RUBBER,
-                    d + 2.15,
-                    x,
-                    h,
-                    screen + 0.08,
-                    if korea { 0.75 } else { 0.657 },
-                    0.17,
-                    0x131719,
-                );
-                for yaw in [0., PI] {
-                    b.plate(self.labels.led, d + 2.15, x, h, screen, if korea { 0.67 } else { 0.593 }, yaw, 0.092, WHITE);
-                }
-                for off in [-hanger, hanger] {
-                    b.box_(Mat::STEEL, d + 2.15, x + off, (y + h) / 2., 0.038, y - h, 0.038, 0x8c9194);
+                if guide.is_none() && j % 3. == 0. {
+                    let single = single_board(&self.c.line.code, &st.stop.code);
+                    let screen = if single { 1.19 } else { 2.38 };
+                    let hanger = if single { 0.36 } else { 0.72 };
+                    b.box_(
+                        Mat::RUBBER,
+                        d + 2.15,
+                        x,
+                        h,
+                        screen + 0.08,
+                        if korea { 0.75 } else { 0.657 },
+                        0.17,
+                        0x131719,
+                    );
+                    for yaw in [0., PI] {
+                        b.plate(self.labels.led_at(near), d + 2.15, x, h, screen, if korea { 0.67 } else { 0.593 }, yaw, 0.092, WHITE);
+                    }
+                    for off in [-hanger, hanger] {
+                        b.box_(Mat::STEEL, d + 2.15, x + off, (y + h) / 2., 0.038, y - h, 0.038, 0x8c9194);
+                    }
                 }
             }
             if self.historic {

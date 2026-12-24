@@ -32,6 +32,19 @@ impl PartialEq for Lane {
         Arc::ptr_eq(&self.course, &other.course) && self.points == other.points
     }
 }
+/// 기준 선형의 차선을 달리는 상행 `Course`. 하행 열차가 상행의 정차 표지를 세울 때 쓴다.
+#[derive(Clone)]
+pub struct Facing(pub Arc<Course>);
+impl std::fmt::Debug for Facing {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Facing({})", self.0.line.code)
+    }
+}
+impl PartialEq for Facing {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
 /// 응암순환처럼 한 선로를 한 방향으로만 쓰는 곳.
 fn one_way(c: &Course, d: f64) -> bool {
     let s = c.before(d);
@@ -129,6 +142,7 @@ pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
     let reference = Arc::get_mut(&mut lane.course).expect("the course was just built");
     reference.track = Arc::new(shared.clone());
     pair[1] = mirrored(up, &shared, lane);
+    shared.facing = Some(Facing(build(-1., pair[1].clone())));
     pair[0] = shared;
 }
 /// 기준 `down`을 뒤집어 차선 위의 상행으로 만든다.
@@ -183,6 +197,7 @@ fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
         rails: down.rails.as_ref().map(|r| super::rail_map::Rails { from: to(r.to), to: to(r.from), level: reversed(&r.level, point) }),
         rise: None,
         beside_run: None,
+        facing: None,
         lane: Some(Arc::new(lane)),
         ..up.clone()
     }

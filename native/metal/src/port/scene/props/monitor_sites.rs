@@ -188,7 +188,7 @@ fn monitored_platforms_are_direction_specific() {
             assert!(Bank::select(line, -dir, &st.stop.code).is_none());
             let b = Batch::new(&c, &kit, "platform");
             assert!(Bank::fit(&b, st, None).is_none());
-            crate::scene::stop_guide::fit_stop_guide(&b, st, Mat::PAINT, Some(Mat::LIGHT));
+            crate::scene::stop_guide::fit_stop_guide(&b, st, Mat::PAINT, Some((Mat::LIGHT, crate::scene::geometry::WHITE)));
             let mounted = Bank::fit(&b, st, Some(Mat::LIGHT)).unwrap();
             let model = b.finish();
             assert_eq!(mounted.base, bank.base);

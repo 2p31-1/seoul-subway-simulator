@@ -93,6 +93,8 @@ pub struct Track {
     /// Metres along the rails of the opposite road, by the samples of the
     /// train that runs there (seoul/lanes.rs).
     pub beside_run: Option<Arc<[f64]>>,
+    /// The course of the trains on the opposite road, where they share this one.
+    pub facing: Option<crate::seoul::lanes::Facing>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }

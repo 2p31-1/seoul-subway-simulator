@@ -361,7 +361,7 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
 mod tests {
     use super::*;
     use crate::oracle::{Value, check};
-    use crate::seoul::network::{Database, departure, seoul_network};
+    use crate::seoul::network::{Database, make_departure, seoul_network};
     use crate::seoul::service::{Booking, read_runs, runs_file};
     use std::cell::Cell;
 
@@ -398,7 +398,7 @@ mod tests {
                     let run = runs.iter().find(|r| r.number == b["number"].text()).unwrap().clone();
                     Booking { run, day, at: b["at"].num() as usize, runs }
                 });
-                let (plan, tracks) = departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), None);
+                let (plan, tracks) = make_departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), None, false);
                 let c = Course::new(&plan.line, dir, &tracks);
                 // A free run that keeps to the timetable at this clock.
                 let clock = q["clock"].some().map(|v| v.num());
