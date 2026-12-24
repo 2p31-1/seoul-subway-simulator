@@ -31,7 +31,8 @@ pub fn to_jipyeong(leg: &mut Vec<[f64; 2]>) {
 /// 줄기 위를 달리는 구간. 한 줄에 하나. 바깥으로 더 가는 길이는 OSM의 분기 자리다.
 pub const SHARED: &[Shared] = &[
     Shared::new("KcS", "Kc", "문산", "강매").beside(seoul_roads).reach(160., 187.),
-    Shared::new("KcD", "KcN", "임진강", "임진강"),
+    // 임진강을 지나 290 m부터는 단선이라, 그 앞에서 도라산 쪽 간격으로 옮겨 간다.
+    Shared::new("KcD", "KcN", "임진강", "임진강").taper(125.),
     Shared::new("Ki", "Kc", "일산", "능곡").beside(seohae_roads).reach(160., 300.).loops(&["능곡"]),
     Shared::new("Kf", "Kc", "회기", "중랑").reach(743., 371.),
     Shared::new("KfG", "Kf", "상봉", "춘천").reach(110., 160.),
