@@ -165,6 +165,9 @@ fn fleet(code: &str) -> Option<TrainSpec> {
             spec.height = 3.7;
         }
         "Ke" => spec.number = AIRPORT_CARS[0].into(),
+        // Clear opening of the Innovia ART 200: 1,830 mm.
+        // https://2427junction.com/koreaseoulyrtc1.html
+        "Kk" => spec.door_width = 1.83,
         _ => {}
     }
     Some(spec)

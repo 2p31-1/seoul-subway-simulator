@@ -49,7 +49,9 @@ fn wordmark(m: &CoachMesh, S: Surface) {
 pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool) {
     let s = js::sign(x);
     let b = f.floor;
-    let wall = js::abs(x) > f.width / 2. - 0.01;
+    // The leaves close flush, so tell them by their place.
+    let mid = (z0 + z1) / 2.;
+    let wall = !f.doors.iter().any(|z| js::abs(z - mid) < f.door_width / 2.);
     let S = side_at(x + s * 0.004);
     m.sheet(PAINT, CRIMSON, &S, z0, b + 0.271, z1, b + 0.633, None);
     m.sheet(PAINT, CRIMSON, &S, z0, b + 0.172, z1, b + 0.222, None);

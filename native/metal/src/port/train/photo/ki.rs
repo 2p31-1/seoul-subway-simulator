@@ -1,6 +1,7 @@
 //! src/train/photo/Ki.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{coat, light};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
@@ -31,10 +32,9 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     // on the moving panel itself and leave the stainless kick plate exposed.
     if js::abs(x) < f.width / 2. - 0.01 {
         band(z0, z1, 0.429, 0.59, GRAPHITE);
-        band(z0, z1, 0.59, 0.77, LIME);
-        band(z0, z1, 1.732, 1.86, LIME);
-        for p in [z0, z1 - 0.054] {
-            band(p, p + 0.054, 0.77, 1.732, LIME);
+        if let (Some(light), Some(door)) = (light(&f.code), f.doors.iter().copied().find(|z| js::abs(z - mid) < f.door_width / 2.)) {
+            let hole = door + js::sign(mid - door) * f.door_width / 4.;
+            coat(m, LIME, &side_at(x + s * 0.003), [z0, z1], [b + 0.59, b + 1.86], hole, b, &light);
         }
         return;
     }

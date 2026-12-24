@@ -1,6 +1,7 @@
 //! src/train/photo/Kd.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::train::doorway::{strip_on_leaf, strip_on_side};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::printing::PLACARD;
@@ -347,33 +348,15 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, _cab: bool
     let b = f.floor;
     let len = z1 - z0;
     let mid = (z0 + z1) / 2.;
-    let sheet = side_at(x + side * 0.003);
     if js::abs(x) < f.width / 2. - 0.015 {
-        // The two door leaves slide independently. Reserve the entire gasket
-        // and glazed opening at 0.777–1.723 m above the floor.
-        let D = f.door_width;
-        let z = f.doors.iter().copied().find(|&z| js::abs(z - mid) < D / 2.);
-        if z.is_none() {
-            return;
-        }
-        let c = z.unwrap() + js::sign(mid - z.unwrap()) * D / 4.;
-        let edge = js::min(0.565, D / 2. - 0.15) / 2. + 0.013;
-        m.sheet(PAINT, BLUE, &sheet, z0, b + 0.015, z1, b + 0.663, None);
-        m.sheet(PAINT, YELLOW, &sheet, z0, b + 0.663, z1, b + 0.759, None);
-        m.sheet(PAINT, YELLOW, &sheet, z0, b + 1.74, z1, b + 1.864, None);
-        for [a, u] in [[z0, c - edge], [c + edge, z1]] {
-            if u > a {
-                m.sheet(PAINT, YELLOW, &sheet, a, b + 0.759, u, b + 1.74, None);
-            }
-        }
+        strip_on_leaf(m, f, x, z0, z1, [YELLOW, BLUE]);
         return;
     }
     let crew = js::abs(z0 + f.length / 2. - 0.48) < 0.001;
     let eave = f.height - 0.251;
     for z in f.doors.iter().copied() {
         if js::abs(z - z0) < f.door_width / 2. + 0.001 && z0 > z {
-            m.sheet(PAINT, YELLOW, &sheet, z - f.door_width / 2., b + 1.873, z0, eave - 0.035, None);
-            m.sheet(PAINT, BLUE, &sheet, z - f.door_width / 2., b - 0.131, z0, b - 0.02, None);
+            strip_on_side(m, f, x, z, [YELLOW, BLUE], eave);
         }
     }
     if !crew && len > 0.08 {

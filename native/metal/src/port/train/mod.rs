@@ -15,6 +15,7 @@ pub mod coatings;
 pub mod conventional;
 pub mod crew_window;
 pub mod cushion_data;
+pub mod doorway;
 pub mod dx_front;
 pub mod dx_lcd;
 pub mod emu_ktx;

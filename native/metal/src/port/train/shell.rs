@@ -3,6 +3,7 @@
 use crate::train::util::*;
 use crate::js;
 use crate::train::photo::{has_photo_model, photo_stripe};
+use crate::train::doorway;
 use crate::train::crew_window::{CrewLimits, CrewWindow, crew_limits, crew_window};
 use crate::train::woojin::{woojin_side};
 use crate::train::arex::{airport_side, airport_stripe};
@@ -58,6 +59,7 @@ Some(match code {
 "K3" => rgb(0xbab9b3),
 "K4" => rgb(0x969c9e),
 "K5" => rgb(0x969c9e),
+"Kc" | "Kd" | "Kh" | "Kg" => rgb(0xb0b6b9),
 _ => return None,
 })
 }
@@ -221,6 +223,8 @@ pub moulded_reveal: Option<bool>,
 pub single_pane: Option<bool>,
 pub dark_frame: Option<bool>,
 pub window_z: Option<f64>,
+/// Width of the bright frame.
+pub frame: Option<f64>,
 pub z0: f64,
 pub z1: f64,
 pub bottom: f64,
@@ -277,6 +281,11 @@ if ww <= 0.15 {
 return;
 }
 if m.distant {
+if let Some(frame) = p.frame {
+let lip = side_at(outer + dir * 0.004);
+m.ring_with(p.skin, p.color, &outside, center, wy, ww, wh, 0.001, 0.007, &outside, radius, 2.);
+m.ring_with(CHROME, rgb(0xd7dadb), &outside, center, wy, ww - 0.014, wh - 0.014, radius, frame, &lip, radius - frame, 2.);
+}
 m.ring_with(RUBBER, GASKET, &outside, center, wy, ww, wh, 0.002, 0.029, &inside, 0.028, 1.);
 m.round(WINDOW, rgb(0x263747), &inside, center, wy, ww - 0.057, wh - 0.057, 0.029, 1.);
 if ww > 1.43 && !(p.single_pane == Some(true)) {
@@ -287,10 +296,13 @@ return;
 let lip = side_at(outer + dir * 0.004);
 let glass = side_at(outer - dir * 0.014);
 let seal = side_at(inner + dir * 0.012);
-let k = if m.detailed { 7. } else { 2. };
-m.ring_with(p.skin, if p.dark_frame == Some(true) { BLACK_FRAME } else { p.color }, &outside, center, wy, ww, wh, 0.001, 0.007, &lip, radius, k);
-m.ring_with(if p.dark_frame == Some(true) { RUBBER } else { CHROME }, if p.dark_frame == Some(true) { BLACK_FRAME } else { rgb(0xd7dadb) }, &lip, center, wy, ww - 0.014, wh - 0.014, radius, 0.011, &lip, radius - 0.011, k);
-m.ring_with(RUBBER, GASKET, &lip, center, wy, ww - 0.036, wh - 0.036, radius - 0.011, 0.018, &glass, radius - 0.029, k);
+let k = if m.detailed { 7. } else if p.frame.is_some() { 4. } else { 2. };
+let frame = p.frame.unwrap_or(0.011);
+// A wide frame is bevelled itself, on a skin that stays flat around it.
+let rim: Surface = if p.frame.is_some() { &outside } else { &lip };
+m.ring_with(p.skin, if p.dark_frame == Some(true) { BLACK_FRAME } else { p.color }, &outside, center, wy, ww, wh, 0.001, 0.007, rim, radius, k);
+m.ring_with(if p.dark_frame == Some(true) { RUBBER } else { CHROME }, if p.dark_frame == Some(true) { BLACK_FRAME } else { rgb(0xd7dadb) }, rim, center, wy, ww - 0.014, wh - 0.014, radius, frame, &lip, radius - frame, k);
+m.ring_with(RUBBER, GASKET, &lip, center, wy, ww - 0.014 - 2. * frame, wh - 0.014 - 2. * frame, radius - frame, 0.018, &glass, radius - frame - 0.018, k);
 m.ring_with(p.interior_finish.unwrap_or(LINING), p.inside, &inside, center, wy, ww, wh, 0.001, 0.009, &inside, radius, k);
 if p.moulded_reveal == Some(true) {
 let trim = side_at(inner - dir * 0.012);
@@ -329,9 +341,9 @@ let steel = steel_doors(&*f.code);
 let korail = f.code == "K1";
 let legacy = korail && (f.number == "5111" || f.number == "311047");
 let upper_paint = if legacy { if f.number == "5111" { rgb(0xcf4943) } else { rgb(0xda645b) } } else { rgb(0x23488a) };
-let door_color = steel.unwrap_or_else(|| if airport { rgb(0x171e26) } else if orange { EXPRESS_ORANGE } else if f.code == "Kh" { rgb(0x224ca0) } else if f.code == "Kn" { SILLIM_BLUE } else if f.code == "A" { f.band } else { f.body });
+let door_color = steel.unwrap_or_else(|| if airport { rgb(0x171e26) } else if orange { EXPRESS_ORANGE } else if f.code == "Kn" { SILLIM_BLUE } else if f.code == "A" { f.band } else { f.body });
 let lining_color = if airport { rgb(0x929bb1) } else if f.code == "K5" { rgb(0xa5aaac) } else if plan.is_some() { rgb(0xb1b3b3) } else if "GHM".contains(&*f.code) { rgb(0xe8e4dd) } else { rgb(0xe1e1dc) };
-let header = if orange || f.code == "Kh" { door_color } else { f.body };
+let header = if orange { door_color } else { f.body };
 m.sheet(painted(f), header, &S, z - D / 2., top, z + D / 2., eave, None);
 if legacy {
 m.sheet(PAINT, upper_paint, &side_at(o + side * 0.003), z - D / 2. + 0.028, top, z + D / 2. - 0.028, eave - 0.052, None);
@@ -355,7 +367,9 @@ m.sheet(painted(f), if orange { EXPRESS_ORANGE } else { f.body }, &S, z - D / 2.
 if express {
 stripe(m, f, o, z - D / 2., z + D / 2., cab);
 }
-m.box_(TRIM, rgb(0x687376), [side * (half - 0.057), top + 0.006, z], [0.119, 0.02, D + 0.061]);
+// Behind the skin where the head has rounded corners.
+let rounded_hole = doorway::rounded_hole(&f.code);
+m.box_(TRIM, rgb(0x687376), [side * (half - if rounded_hole { 0.062 } else { 0.057 }), top + 0.006, z], [0.119, 0.02, D + 0.061]);
 m.box_(CHROME, rgb(0x9ea8a7), [side * (half - 0.063), b + 0.002, z], [0.149, 0.018, D + 0.05]);
 for d in SIDES {
 let jamb = z + d * D / 2.;
@@ -363,7 +377,9 @@ if f.code == "Kb" {
 m.box_(RUBBER, BLACK_FRAME, [o + side * 0.002, b + dh / 2., jamb + d * 0.026], [0.015, dh, 0.055]);
 }
 // A narrow air gap between the two skins receives the sliding door.
+if !rounded_hole {
 m.box_(RUBBER, GASKET, [o - side * 0.006, b + dh / 2., jamb], [0.015, dh, 0.03]);
+}
 m.box_(TRIM, rgb(0xb6b9b7), [i + side * 0.015, b + dh / 2., jamb], [0.035, dh, 0.047]);
 if m.detailed {
 let x = i - side * 0.016;
@@ -379,7 +395,7 @@ let travel = if z > 0. { -1. } else { 1. };
 m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
 let outer = o - side * 0.003;
 let inner = o - side * 0.048;
-panel(m, &Bay { z0: z - D / 2. + 0.004, z1: z + D / 2. - 0.004, bottom: b + 0.012, top: top - 0.006, wy: b + 1.247, ww: 0.799, wh: 0.856, radius: 0.142, outer, inner, skin: PAINT, color: rgb(0xececee), inside: rgb(0xe4e2db), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None });
+panel(m, &Bay { z0: z - D / 2. + 0.004, z1: z + D / 2. - 0.004, bottom: b + 0.012, top: top - 0.006, wy: b + 1.247, ww: 0.799, wh: 0.856, radius: 0.142, outer, inner, skin: PAINT, color: rgb(0xececee), inside: rgb(0xe4e2db), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: None });
 for x in [outer + side * 0.002, inner - side * 0.002] {
 m.sheet(PAINT, rgb(0xce3087), &side_at(x), z - D / 2. + 0.004, top - 0.125, z + D / 2. - 0.004, top - 0.012, None);
 }
@@ -397,16 +413,23 @@ let h = z + d * (D / 2. - 0.003);
 let center = z + d * D / 4.;
 let lo = js::min(a, h);
 let hi = js::max(a, h);
-m.slide.set(if (if reverse { -side } else { side }) < 0. { [d * w, 0.] } else { [0., d * w] });
-let outer = if f.code == "Kb" { o + side * 0.059 } else { o - side * 0.029 };
-let inner = if f.code == "Kb" { o + side * 0.027 } else { i + side * 0.042 };
+// `railPlug` holds the travel of leaves that swing out first.
+let plug = doorway::plug(&f.code);
+let travel = if plug { d } else { d * w };
+m.slide.set(if (if reverse { -side } else { side }) < 0. { [travel, 0.] } else { [0., travel] });
+let outer = if f.code == "Kb" { o + side * 0.059 } else if f.code == "Kk" { o + side * 0.03 } else if plug { o - side * 0.006 } else { o - side * 0.029 };
+let inner = if f.code == "Kb" { o + side * 0.027 } else if f.code == "Kk" { o - side * 0.014 } else if plug { o - side * 0.05 } else { i + side * 0.042 };
 let frame_top = b + dh - 0.004;
 let metro = f.code == "K4" || f.code == "K5";
 let nine = f.code == "K9";
 let ww = js::min(if f.code == "Kn" { 0.37 } else if f.code == "Kj" { 0.358 } else if express { 0.395 } else if nine { 0.32 } else if metro { 0.417 } else { 0.565 }, w - 0.142);
 let wy = b + (if f.code == "Kn" { 1.287 } else if express { 1.195 } else if nine { 1.245 } else { 1.25 });
 let wh = if f.code == "Kn" { 0.859 } else if f.code == "Kj" { 1.185 } else if express { 0.75 } else if nine { 0.73 } else if f.code == "M" { 1.071 } else { 0.946 };
-panel(m, &Bay { z0: lo, z1: hi, bottom: b + 0.013, top: frame_top, wy, ww, wh, radius: if express { 0.032 } else if metro { 0.105 } else { 0.086 }, outer, inner, interior_finish: if m.detailed { etching(&*f.code) } else { None }, skin: if korail { PAINT } else if steel.is_some() { ALLOY } else { painted(f) }, color: if korail { upper_paint } else { door_color }, inside: lining_color, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None });
+let radius = if express { 0.032 } else if metro { 0.105 } else { 0.086 };
+// The panel's own lip of 7 mm lies outside the frame.
+let light = doorway::light(&f.code);
+let (ww, wh, wy, radius) = light.as_ref().map_or((ww, wh, wy, radius), |l| (l.w + 0.014, l.h + 0.014, b + l.y, l.r));
+panel(m, &Bay { z0: lo, z1: hi, bottom: b + 0.013, top: frame_top, wy, ww, wh, radius, outer, inner, interior_finish: if m.detailed { etching(&*f.code) } else { None }, skin: if korail { PAINT } else if steel.is_some() { ALLOY } else { painted(f) }, color: if korail { upper_paint } else { door_color }, inside: lining_color, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: light.as_ref().map(|l| l.frame) });
 if korail {
 // See the four dated photographs in korail.ts. Carry the colours with
 // the sliding leaf and leave the glass opening clear above the belt.
@@ -419,7 +442,8 @@ m.sheet(PAINT, rgb(0xd4574c), &S, lo, b + 0.612, hi, b + 0.692, None);
 }
 }
 let centre = (outer + inner) / 2.;
-m.box_(RUBBER, rgb(0x161d1b), [centre, b + dh / 2., a], [0.047, dh - 0.007, 0.012]);
+// The dark joint is about 45 mm wide over both leaves.
+m.box_(RUBBER, rgb(0x161d1b), [centre, b + dh / 2., a + d * if light.is_some() { 0.005 } else { 0. }], [if light.is_some() { js::abs(outer - inner) + 0.014 } else { 0.047 }, dh - 0.007, if light.is_some() { 0.021 } else { 0.012 }]);
 m.box_(TRIM, rgb(0xb2b9bf), [centre, b + dh / 2., h], [0.044, dh - 0.007, 0.012]);
 if f.code != "K5" {
 m.box_(ENAMEL, rgb(0xf6b700), [inner - side * 0.002, b + dh / 2., a + d * 0.012], [0.006, dh - 0.016, 0.015]);
@@ -452,6 +476,9 @@ m.sticker(GLASS_NOTE, PLACARD.doornote, &side_at(glass - side * 0.0007), center,
 m.sticker(GLASS_NOTE, PLACARD.doornote, &side_at(glass + side * 0.0007), center, wy + 0.125, -side * 0.118, 0.151);
 }
 }
+if light.is_some() && m.detailed && !plug {
+doorway::pulls(m, f, outer, z, d);
+}
 if f.code == "Kn" {
 sillim_door(m, f, outer, z, d);
 } else if airport {
@@ -461,6 +488,8 @@ stripe(m, f, outer, lo + 0.003, hi - 0.003, cab);
 }
 m.slide.set([0., 0.]);
 }
+let edge = if f.code == "Ki" { [rgb(0x555864), rgb(0xf2f3f3)] } else { [f.body; 2] };
+doorway::doorway(m, f, o, z, dh, painted(f), edge);
 let led_y = b + dh + 0.116;
 let board_w = js::min(D - 0.07, if f.code.starts_with("K") { 0.676 } else { 1.14 });
 if light_rail_profile(&*f.code).is_some() {
@@ -542,8 +571,11 @@ let yellow = rgb(0xe2b62d);
 m.box_(RUBBER, rgb(0x1c2426), [i - side * 0.008, top - 0.012, z], [0.016, 0.017, D + 0.046]);
 m.box_(RAIL, rgb(0xc5cdce), [i - side * 0.017, top - 0.032, z], [0.012, 0.014, D + 0.064]);
 m.box_(RAIL, rgb(0xa1a6a3), [o + side * 0.008, b - 0.012, z], [0.091, 0.025, D + 0.046]);
+// KORAIL's stock has a single plate, with the door's paint going on below it.
+if doorway::light(&f.code).is_none() {
 m.box_(RUBBER, rgb(0x191d21), [o + side * 0.023, b - 0.072, z], [0.036, 0.081, D + 0.057]);
 m.box_(ALLOY, rgb(0xbcc0c2), [o + side * 0.042, b - 0.109, z], [0.044, 0.022, D + 0.103]);
+}
 for j in js::range(0., 6.) {
 m.box_(RAIL, if js::truthy(j % 2.) { rgb(0x4b5152) } else { rgb(0xb3b7bc) }, [o - side * (0.007 + j * 0.019), b + 0.012, z], [0.007, 0.004, D - 0.012]);
 }
@@ -551,13 +583,17 @@ for k in SIDES {
 let edge = z + k * D / 2.;
 m.box_(RAIL, rgb(0xbfc3c2), [i - side * 0.014, b + dh / 2., edge + k * 0.011], [0.013, dh + 0.014, 0.016]);
 m.box_(RUBBER, rgb(0x262925), [i - side * 0.007, b + dh / 2., edge - k * 0.001], [0.007, dh, 0.009]);
+if !rounded_hole {
 m.box_(RAIL, rgb(0xd1d8d8), [o + side * 0.008, b + dh / 2., edge + k * 0.015], [0.014, dh + 0.012, 0.013]);
+}
 m.box_(ENAMEL, yellow, [i - side * 0.017, b + 0.182, edge + k * 0.033], [0.012, 0.171, 0.037]);
 m.box_(RAIL, rgb(0xd1d8d8), [i - side * 0.014, b + 1.816, edge + k * 0.021], [0.047, 0.069, 0.059]);
 m.box_(RAIL, rgb(0xbac2c3), [i - side * 0.013, b + 0.123, edge + k * 0.028], [0.041, 0.22, 0.071]);
 for h in [0.183, 0.474, 1.689, 1.827] {
 m.rod(TRIM, rgb(0x656762), [i - side * 0.021, b + h, edge + k * 0.047], [i - side * 0.024, b + h, edge + k * 0.047], 0.0051, 6., 0.0051, true);
+if !rounded_hole {
 m.rod(CHROME, rgb(0xa8b2b3), [o + side * 0.011, b + h, edge + k * 0.021], [o + side * 0.017, b + h, edge + k * 0.021], 0.0041, 6., 0.0041, true);
+}
 }
 if f.code != "K9" && f.code != "Ko" && f.code != "Ki" && f.code != "Kc" {
 m.box_(RAIL, rgb(0x9da6a7), [i - side * 0.012, top + 0.125, edge + k * 0.074], [0.022, 0.137, 0.126]);
@@ -567,14 +603,18 @@ m.box_(TRIM, rgb(0x424849), [i - side * 0.027, top + 0.083 + j * 0.016, edge + k
 m.box_(RAIL, rgb(0xa7a8a4), [i - side * 0.008, top + 0.18, edge + k * 0.236], [0.011, 0.043, 0.031]);
 }
 m.box_(LINING, rgb(0xbfc0bc), [i + side * 0.0001, b + 1.296, edge + k * 0.44], [0.003, 0.886, 0.008]);
+if !rounded_hole {
 m.box_(RAIL, rgb(0xbabcbf), [o + side * 0.01, top + 0.017, edge - k * 0.053], [0.024, 0.029, 0.146]);
+}
 }
 if plan.is_none() || index == 0. || index == f.doors.len() as f64 - 1. {
 m.sticker(STICKER, PLACARD.door_label, &metal, z + D / 2. + 0.201, b + 1.612, side * 0.174, 0.113);
 m.ring(RAIL, rgb(0xaeb4b1), &metal, z + D / 2. + 0.201, b + 1.612, 0.185, 0.125, 0.003, 0.005);
 }
+if doorway::light(&f.code).is_none() {
 m.box_(RAIL, rgb(0xc2c7c5), [o + side * 0.014, top + 0.091, z], [0.034, 0.029, D + 0.108]);
 m.box_(TRIM, rgb(0x444d52), [o + side * 0.016, top + 0.073, z], [0.027, 0.01, D + 0.106]);
+}
 if f.code != "K5" && !airport && !express && !open_end(&*f.code) && index == 0. {
 m.sticker(INK, PLACARD.line, &exterior, z + D / 2. + 0.234, b + 1.459, -side * 0.176, 0.099);
 }
@@ -621,7 +661,7 @@ let i = side * (half - 0.115);
 let CrewWindow { size, dc, left, right, fixed_width, single, .. } = crew_window(f, CrewLimits { front, cab_back });
 if single {
 let dark_frame = f.code == "Kb";
-panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: z1 - z0 - 0.66, wh: 0.916, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: None });
+panel(m, &Bay { z0, z1, bottom: b - 0.225, top: eave, wy: b + 1.277, ww: z1 - z0 - 0.66, wh: 0.916, radius: 0.085, outer: o, inner: i, skin: painted(f), color: f.body, inside: CREAM, single_pane: Some(true), dark_frame: Some(dark_frame), interior_finish: None, moulded_reveal: None, window_z: None, frame: None });
 if dark_frame {
 m.sheet(PAINT, BLACK_FRAME, &side_at(o + side * 0.002), z0, b + 1.735, z1, b + g.door_height, None);
 }
@@ -633,7 +673,7 @@ let body = if express { EXPRESS_ORANGE } else { f.body };
 // On Line 1 the crew door sits directly behind the solid cab corner.
 // Leave room behind its window for the fully open first passenger door.
 let korail = f.code == "K1";
-panel(m, &Bay { z0, z1: dc - size / 2., bottom: b - 0.225, top: eave, wy: b + 1.302, ww: fixed_width, wh: 0.906, radius: 0.055, outer: o, inner: i, skin: painted(f), color: if f.code == "K5" || f.code == "Ke" { rgb(0x171b1f) } else { body }, inside: rgb(0xa7a491), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None });
+panel(m, &Bay { z0, z1: dc - size / 2., bottom: b - 0.225, top: eave, wy: b + 1.302, ww: fixed_width, wh: 0.906, radius: 0.055, outer: o, inner: i, skin: painted(f), color: if f.code == "K5" || f.code == "Ke" { rgb(0x171b1f) } else { body }, inside: rgb(0xa7a491), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, window_z: None, frame: None });
 if f.code == "K5" {
 let face = side_at(o + side * 0.006);
 m.sheet(PAINT, f.body, &face, z0, b - 0.225, dc - size / 2., b + 0.325, None);
@@ -641,7 +681,7 @@ m.sheet(PAINT, f.body, &face, z0, b + 2.086, dc - size / 2., eave, None);
 }
 // Keep the leading passenger door's pocket opaque even when it extends
 // under the aft edge of the crew door. Leave the door stations fixed.
-panel(m, &Bay { z0: dc - size / 2., z1: dc + size / 2., bottom: b - 0.038, top: b + 1.85, wy: b + 1.238, window_z: Some((left + right) / 2.), ww: right - left, wh: if express { 0.734 } else { 0.915 }, radius: if express { 0.029 } else { 0.048 }, outer: o - side * 0.013, inner: i, skin: painted(f), color: if f.code == "Ke" { rgb(0x171b1f) } else if f.code == "A" { rgb(0xcccac1) } else { body }, inside: rgb(0xcac5b6), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None });
+panel(m, &Bay { z0: dc - size / 2., z1: dc + size / 2., bottom: b - 0.038, top: b + 1.85, wy: b + 1.238, window_z: Some((left + right) / 2.), ww: right - left, wh: if express { 0.734 } else { 0.915 }, radius: if express { 0.029 } else { 0.048 }, outer: o - side * 0.013, inner: i, skin: painted(f), color: if f.code == "Ke" { rgb(0x171b1f) } else if f.code == "A" { rgb(0xcccac1) } else { body }, inside: rgb(0xcac5b6), interior_finish: None, moulded_reveal: None, single_pane: None, dark_frame: None, frame: None });
 m.sheet(painted(f), body, &side_at(o), if korail { dc + size / 2. - 0.001 } else { z1 - 0.091 }, b - 0.225, z1, eave, None);
 m.sheet(painted(f), body, &side_at(o), dc - size / 2., b - 0.225, dc + size / 2., b - 0.038, None);
 m.sheet(painted(f), body, &side_at(o), dc - size / 2., b + 1.85, dc + size / 2., eave, None);
@@ -772,13 +812,18 @@ let blue_window = f.code == "Kn";
 let wy = b + 1.277;
 let porthole = f.code == "M" && end && width > 0.74;
 let radius = if porthole { 0.359 } else if f.code == "K5" || airport { 0.112 } else if matches!(f.code.as_bytes(), [b'K', b'3' | b'4']) { 0.105 } else { 0.054 };
-let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else { 0.916 }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None };
+let mut bay = Bay { z0: a, z1: v, bottom: b - 0.225, top: eave, single_pane: Some(single_pane), wy, ww: if porthole { 0.73 } else { width }, wh: if porthole { 0.73 } else { 0.916 }, radius, outer: o, inner: i, skin: finish, color: if airport { rgb(0x171e26) } else if blue_window { SILLIM_BLUE } else if express && cab && j == 0. { EXPRESS_ORANGE } else { f.body }, inside: if ["G", "M"].contains(&&*f.code) { rgb(0xf0e6df) } else { rgb(0xe7e9e6) }, interior_finish: None, moulded_reveal: None, dark_frame: None, window_z: None, frame: None };
 if f.code == "K1" && f.number == "5111" {
 bay.single_pane = Some(false);
 }
 if f.code == "Ki" || f.code == "Kc" || f.code == "K3" {
 bay.moulded_reveal = Some(true);
 bay.radius = 0.103;
+}
+if matches!(&*f.code, "Kc" | "Kd" | "Kh") {
+// The same bright moulding as around the lights of the doors.
+bay.frame = Some(0.026);
+bay.radius = 0.115;
 }
 if f.code == "Ko" {
 if end {

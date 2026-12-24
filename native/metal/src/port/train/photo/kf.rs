@@ -338,13 +338,13 @@ pub fn stripe(m: &CoachMesh, f: &TrainSpec, x: f64, z0: f64, z1: f64, cab: bool)
         if a < v { Some([a, v]) } else { None }
     };
     let centre = (z0 + z1) / 2.;
-    let half = if door { 0.253 } else { js::max(0., js::min(z1 - z0 - 1.406, 2.34) / 2.) };
+    let half = if door { 0.2225 } else { js::max(0., js::min(z1 - z0 - 1.406, 2.34) / 2.) };
     let ranges = [[0., 0.278, 0.214], [0.64, 0.223, 0.277], [1.194, 0.169, 0.421]];
     for [offset, width, root] in ranges {
         let path = |t: f64| -7.74 + offset + 1.796 * (t * t * (3. - 2. * t));
         let span = |t: f64| width * js::pow(js::sin(js::PI * t), 0.68);
         let strips = if door {
-            [[0.04, 0.766, z0, z1], [0.766, 1.734, z0, centre - half], [0.766, 1.734, centre + half, z1], [1.734, 1.86, z0, z1]]
+            [[0.04, 0.8425, z0, z1], [0.8425, 1.6875, z0, centre - half], [0.8425, 1.6875, centre + half, z1], [1.6875, 1.86, z0, z1]]
         } else {
             [[0.01, 0.808, z0, z1], [0.808, 1.745, z0, centre - half], [0.808, 1.745, centre + half, z1], [1.745, 2.174, z0, z1]]
         };

@@ -75,7 +75,13 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     let code = &*spec.code;
     // `new Vector4()` starts with w = 1.
     let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., 1.], power: [1., 0.] };
-    let plug = if code == "Ko" { spec.door_width + 0.039 } else { 0. };
+    let plug = if code == "Ko" {
+        spec.door_width + 0.039
+    } else if super::doorway::plug(code) {
+        spec.door_width / 2. - 0.008
+    } else {
+        0.
+    };
     let size = vec![spec.width / 2., spec.floor, spec.length / 2., spec.height];
     let bays = [spec.doors[0], spec.doors[1] - spec.doors[0], spec.door_width / 2.];
     let plan = saloon_profile(spec);
