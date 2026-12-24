@@ -995,7 +995,12 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
 });
 /// Branch trains to Macheon share the platforms of Line 5.
 pub fn platform_form(route: &str, id: &str) -> Option<Form> {
-    FORMS.get(&(if route == "K5M" { "K5" } else { route }, id)).copied()
+    let route = match route {
+        "K5M" => "K5",
+        "K1S" | "K1D" => "K1",
+        _ => route,
+    };
+    FORMS.get(&(route, id)).copied()
 }
 
 /// Tint for the yellow tactile paving, the median of 55 platform photographs.
