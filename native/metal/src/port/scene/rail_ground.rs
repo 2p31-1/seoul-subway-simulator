@@ -510,8 +510,9 @@ fn light(d: f64, x: f64, _y: f64) -> f64 {
     0.88 + 0.09 * js::sin(d * 0.073 + x * 0.24) + 0.06 * js::cos(d * 0.31 - x)
 }
 /// How far a slope that starts at `axis` may spread at each distance (0..1) without running
-/// down over a neighbouring road below it. A retained foot stands there instead.
-fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>, profile: &'a [ProfilePoint]) -> impl Fn(f64) -> f64 + 'a {
+/// down over a neighbouring road below it. A retained foot stands there instead. Roads less
+/// than `top` below are left to the shoulder.
+fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>, profile: &'a [ProfilePoint], top: f64) -> impl Fn(f64) -> f64 + 'a {
     let roads = if c.line.shared { neighbour_roads(c, a, z) } else { vec![] };
     move |d| {
         let mut f = 1.;
@@ -519,7 +520,7 @@ fn before_low_roads<'a>(c: &'a Course, a: f64, z: f64, side: f64, axis: Axis<'a>
         let mains = c.line.shared.then(|| open_roads(c, d)).flatten().into_iter().flatten();
         for [road, up] in others.chain(mains) {
             // Roads in a bore lie under the slope.
-            if !(-9.5..-2.).contains(&up) {
+            if !(-9.5..top).contains(&up) {
                 continue;
             }
             let room = (road - axis(d)) * side;
@@ -564,7 +565,11 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
             js::max(0.004, js::min(smoothstep(275., 410., (d - st.d) * c.dir), (space - 1.72) / 11.68))
         }
     });
-    let spread = squeeze.as_ref().map(|f| f as Axis);
+    let gravel = [P(0., -0.31), P(0.81, -0.44), P(1.34, -0.48), P(3.08, -1.64), P(4.18, -3.32)];
+    let edge = |d: f64| outer(d) + side * 1.72;
+    let clear = before_low_roads(c, a, z, side, &edge, &gravel, -0.6);
+    let narrow = squeeze.is_none() && [a, mid, z].iter().any(|d| clear(*d) < 1.);
+    let spread = if narrow { Some(&clear as Axis) } else { squeeze.as_ref().map(|f| f as Axis) };
     if wall.is_some() {
         let curb = |d: f64| outer(d) + side * 1.94;
         let face = [P(-0.1, -0.84), P(-0.1, 0.08), P(0.1, 0.08), P3(0.1, -13., 0.64)].map(|[x, y, k]| [x * side, y, k]);
@@ -608,7 +613,7 @@ pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool 
     let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
     let profile =
         [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
-    let clear = before_low_roads(c, a, z, side, &axis, &profile);
+    let clear = before_low_roads(c, a, z, side, &axis, &profile, -2.);
     let stretch = |d: f64| {
         let mut f = clear(d);
         for end in &ends {
@@ -724,7 +729,7 @@ fn bank_piece(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, rooms: bool) {
             P3(20., -17., 0.82),
             P3(23., -30., 0.62),
         ];
-        let clear = before_low_roads(c, a, z, side, &axis, &profile);
+        let clear = before_low_roads(c, a, z, side, &axis, &profile, -2.);
         // Same survey axis as hanyang-platform.ts (OSM footbridge 700446438).
         // The near traffic lane starts about 39 m from that axis. A full slope
         // fits on three approaches but the southbound Line 4 throat is wider.

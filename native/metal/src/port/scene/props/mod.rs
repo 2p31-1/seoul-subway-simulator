@@ -21,6 +21,7 @@ pub mod forecourt_cycles;
 pub mod forecourt_street;
 pub mod forecourt_transit;
 pub mod platform;
+pub(crate) mod korail_sites;
 pub mod platform_korail;
 pub(crate) mod platform_sites;
 pub mod shelter_kr;

@@ -1,5 +1,6 @@
 //! src/scene/openStation.ts
 use super::airport_stations::airport_station;
+use super::board_sizes::hang_board;
 use super::concourse::{Hall, station_hall};
 use super::catenary::{FLIGHT_ROOM, aerial, support, support_beside, supports, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
@@ -36,6 +37,7 @@ use super::stations::maglev::{maglev_station, maglev_steps, maglev_stop};
 use super::stations::gate_room::{GateRoom, bands, column, panels};
 use super::stations::landing::{HEAD, Hollow};
 use super::stations::bridge_hall::{deck_reach, deck_shell, plan_deck_hall, plan_island_hall, plan_under_hall, under_deck_hall};
+use super::props::korail_sites::overhead;
 use super::stations::direction_boards::hang_guide;
 use super::stations::door_heads::{door_head, door_panes};
 use super::stations::platform_charts::glass_chart;
@@ -2448,7 +2450,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // the exit board. The next bay has no seat of its own.
                 let near = gyeongwon_station(c, st) && js::abs(mid - access) < 11. && c.line.shared;
                 bench(if near { mid + js::sign(mid - access) * pitch } else { mid }, seat, side);
-            } else if i % 6. == 2. && active {
+            // On an island, clear of the foot of the stairs.
+            } else if i % 6. == 2. && active && (WEB_LOOK || fence != 0. || js::abs(mid - access) > 9.) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
@@ -2471,24 +2474,35 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             let boards = labels.boarding_guide(near).filter(|_| active && !hub && i % 2. == 0. && i % 6. != 0.);
             if let Some(boards) = boards {
                 hang_guide(b, boards, d + 0.86, center, w, side, js::min(h - 0.84, f + 2.67), h, extra, None);
+            } else if active
+                && i % 2. == 0.
+                && i % 6. != 0.
+                && c.line.code == "Kc"
+                && overhead(b, &st.stop.code, near == (c.dir > 0.), center, side, w, fence == 0., d + 0.86, h, js::min(h - 0.84, f + 2.67))
+            {
+                // Two rows of names in place of the common board.
             } else if active && i % 2. == 0. && (!gyeonggang || i % 6. == 0.) {
                 let screen = i % 6. == 0.;
-                let sign = if screen { labels.led_at(near) } else { labels.boarding(near) };
                 let x = center - side * if gull.is_some() { 1.5 } else { 0.55 };
                 let y = js::min(h - 0.84, f + 2.67);
                 let at = d + if sindap { 1.47 } else { 0.86 };
-                b.box_(Mat::RUBBER, at, x, y, 2.49, if screen { 0.756 } else { 0.576 }, 0.17, 0x22272b);
+                if screen {
+                    hang_board(b, st, labels.led_at(near), at, x, f, h, extra);
+                    continue;
+                }
+                let sign = labels.boarding(near);
+                b.box_(Mat::RUBBER, at, x, y, 2.49, 0.576, 0.17, 0x22272b);
                 for o in [-1., 1.] {
                     let left = side * c.layout_sign(at) * o < 0.;
                     let hubs = if near || !labels.both() { labels.hubs.map(|hubs| hubs.near) } else { labels.hubs_at(false) };
-                    let arrow = hubs.filter(|_| !screen).map(|hubs| hubs[if left { 0 } else { 1 }]);
+                    let arrow = hubs.map(|hubs| hubs[if left { 0 } else { 1 }]);
                     b.face(
                         arrow.unwrap_or(sign),
                         at + o * (0.091 + extra),
                         x,
                         y,
                         2.38,
-                        if screen { 0.67 } else { 0.484 },
+                        0.484,
                         if o > 0. { PI } else { 0. },
                         WHITE,
                         0.,
