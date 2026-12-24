@@ -204,6 +204,8 @@ struct Core {
     isle: bool,
     /// An island opposite a platform which stands against its own wall.
     mixed: bool,
+    /// Set while the stairs along the wall opposite such an island are laid out.
+    flank: Cell<bool>,
     luxury: bool,
     historic: bool,
     shibuya: bool,
@@ -733,7 +735,7 @@ impl Core {
                 -edge - form.as_ref().and_then(|form| form.width).unwrap_or(clamp(js::or(st.width.unwrap_or(0.), 5.3), 4.1, 7.7))
             };
         let mut far_wall = if mixed {
-            here + edge + 5.8
+            here + edge + form.as_ref().and_then(|form| form.width).unwrap_or(5.8)
         } else if !stacked {
             here - wall
         } else if st.side > 0. {
@@ -817,6 +819,7 @@ impl Core {
             platform_axis: here / 2.,
             isle,
             mixed,
+            flank: Cell::new(false),
             luxury,
             historic,
             shibuya,
@@ -943,7 +946,12 @@ impl Core {
             // The opening takes in the escalators beside the stairs.
             let [low, width] = self.stair_well();
             let axes = if island && !twins || self.single || self.isle { vec![low] } else { vec![low, wall + far_wall - low] };
-            (axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect(), None)
+            let mut flights: Vec<_> = axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect();
+            if self.mixed {
+                let [low, width] = self.flanked(|| self.stair_well());
+                flights.push(flight(st.d - 9.5, wall + far_wall - low, width, y - floor));
+            }
+            (flights, None)
         };
         Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
     }
@@ -1282,8 +1290,15 @@ impl Core {
             }
             if let Some(form) = &self.form {
                 let inset = [left == wall, right == far_wall].map(|side| if side { 0.02 } else { 1.02 });
-                let [axis, width] = self.stair_well();
-                let axis = if side < 0. && left != wall { gap - axis } else { axis };
+                let flank = self.mixed && right == far_wall;
+                let [axis, width] = if flank { self.flanked(|| self.stair_well()) } else { self.stair_well() };
+                let axis = if flank {
+                    wall + far_wall - axis
+                } else if side < 0. && left != wall {
+                    gap - axis
+                } else {
+                    axis
+                };
                 let stairs = [st.d - 9.5, axis, width];
                 let row = form.row.unwrap_or(2.35);
                 let posts = (side < 0.).then(|| if left == wall { [right - row, -1.] } else { [left + row, 1.] });
@@ -1613,7 +1628,7 @@ impl Core {
             let wall_mat = wall_kind.map_or_else(|| self.wall_finish(), Wall::material);
             let forest = detail.forest == Some(true);
             let beside = if self.single { sign == -side } else if self.mixed { sign < 0. } else { side < 0. };
-            if beside && !self.isle && (self.single || !self.stacked) && (self.finish.is_some() || detail.bench.is_some() || detail.bench_seat_count.is_some()) {
+            if beside && (self.single || !self.stacked) && (self.finish.is_some() || detail.bench.is_some() || detail.bench_seat_count.is_some()) {
                 let bays: &[f64] = if st.half <= 20.8 { &[-14.1, 14.1] } else { &[-37.6, -18.8, 18.8, 37.6] };
                 for &off in bays {
                     if js::abs(off) + 2. < st.half && st.d + off > a && st.d + off < z {
@@ -1826,7 +1841,7 @@ impl Core {
             }
             // The dado of a leaning wall leans with it.
             if let Some(form) = self.form.as_ref().filter(|_| leaning.is_none()) {
-                if beside && !self.isle {
+                if beside {
                     form_dado(b, form, a, z, x, sign, f, skin, st.d);
                 } else {
                     form_outer(b, form, a, z, x, sign, f, y, detail.tile.or(self.survey.tile).unwrap_or(tiles));
@@ -2640,6 +2655,7 @@ impl Core {
         let halls = [(self.wall, 1.), (self.far_wall, -1.)].map(|(x, s)| hall_at(self.form.as_ref(), st.d, x, s, Some(self.c.dir)));
         // Nothing else stands in the middle where a block fills the island.
         let low = f + self.form.map_or(3.3, |form| form.height);
+        let flank_posts = platform_finish(&self.c.line.code, &st.stop.code, -1., self.c.dir).map(|p| p.posts);
         let block = centre_block_at(&self.c.line.code, &st.stop.code).filter(|_| s > 0.).map(|filled| {
             let mut ends = [filled.from, filled.to].map(|o| st.d + o * self.c.dir);
             js::sort_by(&mut ends, |p, q| p - q);
@@ -2713,6 +2729,10 @@ impl Core {
             };
             if posts && paired && (st.siding.as_deref() == Some("middle") || self.details.iter().any(|p| p.base_height.is_some() || p.post_color.is_some())) {
                 xs.extend(xs.clone().into_iter().map(|x| 2. * self.platform_axis - x));
+            }
+            // The platform against the wall has the posts of any other such platform.
+            if self.mixed && (flank_posts == Some(Posts::All) || flank_posts == Some(Posts::Stairs) && beside) {
+                xs.push(full + e + self.form.as_ref().and_then(|form| form.row).unwrap_or(2.35));
             }
             for x in xs {
                 if isle && js::abs(x - column) < 1. && x != column {
@@ -3221,7 +3241,11 @@ impl Core {
             };
             let near = self.stair_axis();
             climb(near, 1.);
-            if self.hall.get().is_some_and(|hall| hall.flights.len() == 2) {
+            if self.mixed {
+                if self.hall.get().is_some() {
+                    self.flanked(|| climb(self.wall + self.far_wall - self.stair_axis(), -1.));
+                }
+            } else if self.hall.get().is_some_and(|hall| hall.flights.len() == 2) {
                 climb(self.wall + self.far_wall - near, -1.);
             }
         }
@@ -3306,6 +3330,16 @@ impl Core {
                         let run = runs.iter().find(|run| d >= run.a && d < run.z).unwrap();
                         self.cabinet(d, run.x + q * 0.27, q);
                     }
+                }
+            }
+        }
+        if self.mixed && finish.is_some_and(|p| p.cabinet) {
+            let runs = wall_runs(self.form.as_ref(), self.a, self.z, st.d, self.far_wall, -1., Some(self.c.dir));
+            for near in [-25.85, 30.55] {
+                let o = self.locker_bay(near);
+                let d = st.d + o;
+                if let Some(run) = runs.iter().find(|run| js::abs(o) + 2. < st.half && d >= run.a && d < run.z) {
+                    self.cabinet(d, run.x - 0.27, -1.);
                 }
             }
         }
@@ -3417,7 +3451,15 @@ impl Core {
         self.form.is_some_and(|p| p.ceiling.is_some()) && matches!(&*self.c.line.code, "K7" | "K8")
     }
     fn on_island(&self) -> bool {
-        (self.side > 0. || self.isle) && !self.single
+        (self.side > 0. || self.isle) && !self.single && !self.flank.get()
+    }
+    /// Lay out the stairs of the platform against the wall opposite an island,
+    /// as if it lay along the near wall. Mirror what comes out.
+    fn flanked<T>(&self, layout: impl FnOnce() -> T) -> T {
+        self.flank.set(true);
+        let out = layout();
+        self.flank.set(false);
+        out
     }
     /// Middle of every door of a train that stands at the platform.
     fn door_centres(&self) -> Vec<f64> {
@@ -3454,13 +3496,13 @@ impl Core {
         if self.open_stairs() && !self.on_island() {
             return self.wall + self.lifts()[0] * LIFT_WIDTH - self.lean() + self.stair_width() / 2.;
         }
-        match self.side > 0. {
+        match self.side > 0. && !self.flank.get() {
             true if self.single => self.far_wall - 1.26,
             true => {
                 let one = self.form.is_some_and(|form| form.lift == Lifts::One);
                 self.gap / 2. - if one { LIFT_WIDTH / 2. } else { 0. }
             }
-            false if self.isle => siding_at(&self.c, self.st.d) / 2.,
+            false if self.isle && !self.flank.get() => siding_at(&self.c, self.st.d) / 2.,
             false => self.wall + self.form.and_then(|form| form.flight_gap).unwrap_or(0.44) + self.stair_width() / 2.,
         }
     }
@@ -3497,10 +3539,10 @@ impl Core {
     /// 20113 and 20119 the stairs take about half of the platform. Leave 2 m to
     /// its edge, more beside a post, and stay behind a row of columns.
     fn plain_stairs(&self) -> f64 {
-        if self.single || self.side > 0. || self.isle || self.outdoor {
+        if self.single || self.on_island() || self.outdoor {
             return 1.64;
         }
-        let deep = -self.wall - self.edge;
+        let deep = if self.flank.get() { self.far_wall - 2. * self.platform_axis } else { -self.wall } - self.edge;
         let free = match self.finish.map_or(Posts::All, |p| p.posts) {
             Posts::None => 2.6,
             Posts::Foot => 3.1,
