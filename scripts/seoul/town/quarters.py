@@ -79,7 +79,7 @@ def make(w,fi,fj):
     hold=[g for tg,g in areas if on(tg,HOLD)]; green=[g for tg,g in areas if on(tg,GREEN)]; farm=[g for tg,g in areas if tg.get('landuse') in FARM]
     works=grid([g for tg,g in areas if tg.get('landuse')in('industrial','port')]); trade=grid([g for tg,g in areas if tg.get('landuse')in('commercial','retail') or tg.get('amenity')=='marketplace'])
     gates=[geo.Point(p).buffer(9) for p in w.gates if box[0]<p[0]<box[2] and box[1]<p[1]<box[3]]
-    fore=[g for g in yards(w.lines) if g.intersects(frame)]; gates+=fore       # 역 정면 모델이 까는 앞마당
+    fore=[g for g in yards(w.lines) if g.intersects(frame)]; gates+=fore; hold=hold+[g.buffer(45) for g in fore]      # 역 정면 모델이 까는 앞마당. 그 둘레에는 추정한 집을 놓지 않는다
     R_old=grid(list(old)+list(oldt)); R_oldw=grid(list(old)+list(oldt),1.2); R_street=grid(street,1.6); R_rail=grid(rail); R_wet=grid(wet)
     R_green=grid(green); R_farm=grid(farm); R_hold=grid(hold); R_gate=grid(gates); R_alley=grid(osmroad)
     # 역 건물과 승강장은 앱이 따로 만든다. 단지와 큰 건물 둘레에는 추정한 집을 놓지 않는다

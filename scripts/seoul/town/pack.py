@@ -14,7 +14,8 @@ def shade(cls,p):
     return MIX[r%16] if cls==0 else r%8
 def pack(d):
     fi,fj=d['at']; body=[]; floors=bytearray(); mask=bytearray(32); total=dict(homes=0,covers=0,fences=0,trees=0,cars=0,stalls=0,poles=0,spans=0,things=0)
-    cell=lambda x,z:(int(x//TILE)-fi*16,int(z//TILE)-fj*16)
+    # 5 cm로 반올림한 뒤에 고른다. 경계 바로 앞의 점이 옆 칸의 좌표로 읽히지 않게
+    cell=lambda x,z:(round(float(x)*S)//(TILE*S)-fi*16,round(float(z)*S)//(TILE*S)-fj*16)
     bins={k:{} for k in total}
     def drop(k,x,z,v):
         c=cell(x,z)

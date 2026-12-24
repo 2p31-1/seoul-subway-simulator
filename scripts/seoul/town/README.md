@@ -14,4 +14,4 @@
 | 6 | `pack.py` | `gen/`의 모든 칸을 앱 파일로 |
 | 7 | `check.py` | 선로, 길, 구내, 출구, 물, 다른 건물과 겹치는 것을 센다. 모두 0이어야 한다 |
 
-`shapes.py`는 붙은 덩어리를 나누고 네모로 다듬는다. `gbm.py`는 GlobalBuildingMap의 한 네모를, `sat.py`는 앱에 든 위성 색(Sentinel-2)을 읽는다. `fore.py`는 역 정면 모델이 스스로 바닥을 까는 앞마당 열한 곳을 비운다. `stations/*_front.rs`의 `pave` 범위를 옮겨 적었으므로 그쪽이 바뀌면 함께 고친다.
+`shapes.py`는 붙은 덩어리를 나누고 네모로 다듬는다. `gbm.py`는 GlobalBuildingMap의 한 네모를, `sat.py`는 앱에 든 위성 색(Sentinel-2)을 읽는다. `fore.py`는 역 정면 모델이 스스로 바닥을 까는 앞마당 열한 곳을 비운다. `stations/*_front.rs`의 `pave` 범위를 옮겨 적었으므로 그쪽이 바뀌면 함께 고친다. `squares.py`는 `seoul-infill`의 어림한 집 가운데 보행 광장 위에 선 것을 뺀다. `osm.py` 다음에 한 번 돌린다.
