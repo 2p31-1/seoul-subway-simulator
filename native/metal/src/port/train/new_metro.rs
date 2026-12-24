@@ -9,6 +9,7 @@ use crate::js;
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::saloon_profile::{Saloon, Trim};
+use crate::train::straps::Strap;
 use crate::train::util::*;
 
 const STEEL: f64 = rgb(0xcad1d6);
@@ -89,6 +90,19 @@ pub fn broken_rails(code: &str, trim: Trim) -> bool {
     hold(code, trim).is_some()
 }
 
+/// 끊긴 봉에 손잡이가 달린 자리.
+pub fn broken_straps(f: &TrainSpec, a: f64, b: f64) -> Vec<Strap> {
+    let hung = rails(f, a, b).into_iter().flat_map(|[start, end]| {
+        let count = js::floor((end - start - 0.26) / 0.33);
+        js::range(0., count).map(move |i| (i, mix(start + 0.14, end - 0.14, (i + 0.5) / count)))
+    });
+    hung.map(|(i, z)| Strap { z, low: stem_foot(f, z, i), bar: 0.111 }).collect()
+}
+/// 손잡이 대의 아래 끝. 칸의 끝에서는 낮고, 하나 걸러 하나가 조금 길다.
+pub fn stem_foot(f: &TrainSpec, z: f64, i: f64) -> f64 {
+    f.floor + RAIL_HEIGHT - (if js::abs(z) > 7.75 { 0.261 } else { 0.165 }) - (if i % 2. == 1. { 0.054 } else { 0. })
+}
+
 pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, plan: &Saloon, ceiling: f64, a: f64, b: f64) {
     let Some(hold) = hold(&f.code, plan.trim) else { return };
     let h = f.floor + RAIL_HEIGHT;
@@ -110,10 +124,11 @@ pub fn hand_rails(m: &CoachMesh, f: &TrainSpec, plan: &Saloon, ceiling: f64, a: 
             let middle = (start + end) / 2.;
             m.rod(RAIL, STEEL, [r, h, middle], [r, ceiling, middle], 0.012, 8., 0.012, false);
             m.box_(RAIL, STEEL, [r, ceiling - 0.005, middle], [0.07, 0.01, 0.07]);
-            let count = js::floor((end - start - 0.26) / 0.33);
-            for i in js::range(0., count) {
-                handle(m, f, r, mix(start + 0.14, end - 0.14, (i + 0.5) / count), i, grip, grip);
-            }
+        }
+    }
+    for side in SIDES {
+        for Strap { z, low, .. } in broken_straps(f, a, b) {
+            handle(m, f, side * RAIL_X, z, low, grip, grip);
         }
     }
     if hold == Hold::Posts {
@@ -159,9 +174,8 @@ fn cross_handle(m: &CoachMesh, x: f64, bar: f64, z: f64, grip: f64) {
 }
 
 /// 줄 두 가닥이 봉에 걸리고, 긴 플라스틱 대 아래에 세모 손잡이가 달린다.
-pub fn handle(m: &CoachMesh, f: &TrainSpec, r: f64, z: f64, i: f64, grip: f64, stem: f64) {
+pub fn handle(m: &CoachMesh, f: &TrainSpec, r: f64, z: f64, low: f64, grip: f64, stem: f64) {
     let h = f.floor + RAIL_HEIGHT;
-    let low = h - (if js::abs(z) > 7.75 { 0.261 } else { 0.165 }) - (if i % 2. == 1. { 0.054 } else { 0. });
     let shape = [
         [-0.014, 0.004],
         [0.014, 0.004],

@@ -290,12 +290,48 @@ fn bench(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, s: f64, a: f64, b: f64) {
     m.rod(RAIL, INOX, [bottom, yc - v, a], [bottom, yc - v, b], 0.006, 6., 0.006, true);
 }
 
+/// The rails overhead: how far from the middle, how high, and from where to where.
+fn grab_rails(f: &TrainSpec, g: &CarSpace) -> (f64, f64, [f64; 2]) {
+    let lead = if open_end(&*f.code) { g.front + 1.686 } else { ceiling_start(f, g) + (if f.code == "K5" { 0.214 } else { 0.099 }) };
+    let end = g.back
+        - (if f.code == "Kk" {
+            1.686
+        } else if f.code == "K5" {
+            0.219
+        } else {
+            0.09
+        });
+    (js::min(0.571, g.half * 0.455) - 0.054, f.floor + (if f.code == "E" { 1.842 } else { 1.89 }), [lead, end])
+}
+/// Which straps hang from each of them, by number and place along the car.
+fn hung(f: &TrainSpec, [lead, end]: [f64; 2]) -> Vec<[f64; 2]> {
+    if f.code == "Kk" || f.code == "Kj" {
+        return vec![];
+    }
+    let compact = light_rail_profile(&*f.code).is_some();
+    let side_lcd = f.code == "K5" || f.code == "K6" || compact;
+    let clear = if compact { 0.545 } else { 0.25 };
+    let count = js::round((end - lead) / 0.346);
+    let along = js::range(0., count).map(|j| [j, mix(lead, end, (j + 0.5) / count)]);
+    along.filter(|[_, z]| !side_lcd || !f.doors.iter().any(|door| js::abs(door - z) < clear)).collect()
+}
+/// The foot of the stem of a strap: each hangs a little differently.
+fn foot(x: f64, rail_y: f64, z: f64, id: f64) -> [f64; 3] {
+    let stem = rail_y - 0.162 - 0.006 * js::sin(id * 2.07) - (if id < 4. { 0.012 } else { 0. });
+    [x - 0.01 * js::sin(z * 14.), stem, z + 0.005 * js::cos(z * 3.9)]
+}
+/// The middle of the bar at the foot of every loop.
+pub fn plain_straps(f: &TrainSpec, g: &CarSpace) -> Vec<[f64; 3]> {
+    let (rail_x, rail_y, ends) = grab_rails(f, g);
+    let deep = if f.code == "M" { 0.131 } else { 0.115 };
+    let all = SIDES.iter().flat_map(|s| hung(f, ends).into_iter().map(move |[j, z]| foot(s * rail_x, rail_y, z, j)));
+    all.map(|[x, y, z]| [x, y - deep, z]).collect()
+}
+
 fn handle(m: &CoachMesh, f: &TrainSpec, x: f64, rail_y: f64, z: f64, id: f64) {
     let side = js::sign(x);
     let theta = 0.32 * side + 0.11 * js::cos(z * 5.21) + 0.085 * js::sin(id * 4.15);
-    let cx = x - 0.01 * js::sin(z * 14.);
-    let cz = z + 0.005 * js::cos(z * 3.9);
-    let stem = rail_y - 0.162 - 0.006 * js::sin(id * 2.07) - (if id < 4. { 0.012 } else { 0. });
+    let [cx, stem, cz] = foot(x, rail_y, z, id);
     let point = |a: f64, b: f64| [cx + a * js::cos(theta), stem + b, cz + a * js::sin(theta)];
     let shape = if f.code == "M" {
         js::range(0., 16.).map(|i| [0.063 * js::sin(TAU * i / 16.), -0.065 + 0.066 * js::cos(TAU * i / 16.)]).collect::<Vec<_>>()
@@ -326,18 +362,9 @@ fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let front = g.front;
     let back = g.back;
     let ceiling = g.ceiling;
-    let b = f.floor;
     let len = back - front;
     let mid = (back + front) / 2.;
-    let lead = if open_end(&*f.code) { front + 1.686 } else { ceiling_start(f, g) + (if f.code == "K5" { 0.214 } else { 0.099 }) };
-    let end = back
-        - (if f.code == "Kk" {
-            1.686
-        } else if f.code == "K5" {
-            0.219
-        } else {
-            0.09
-        });
+    let (rail_x, rail_y, [lead, end]) = grab_rails(f, g);
     let strip_x = js::min(0.571, g.half * 0.455);
     let compact = light_rail_profile(&*f.code);
     let t = ceiling - 0.032;
@@ -372,18 +399,9 @@ fn overhead(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         if !m.detailed {
             continue;
         }
-        let rail_x = s * (strip_x - 0.054);
-        let rail_y = b + (if f.code == "E" { 1.842 } else { 1.89 });
+        let rail_x = s * rail_x;
         m.rod(RAIL, INOX, [rail_x, rail_y, lead], [rail_x, rail_y, end], 0.016, 9., 0.016, true);
-        let straps = js::round((end - lead) / 0.346);
-        for j in js::range(0., straps) {
-            let z = mix(lead, end, (j + 0.5) / straps);
-            if f.code == "Kk" || f.code == "Kj" {
-                continue;
-            }
-            if side_lcd && f.doors.iter().copied().any(|door| js::abs(door - z) < (if compact.is_some() { 0.545 } else { 0.25 })) {
-                continue;
-            }
+        for [j, z] in hung(f, [lead, end]) {
             handle(m, f, rail_x, rail_y, z, j);
         }
         for j in js::range_to(0., interval) {

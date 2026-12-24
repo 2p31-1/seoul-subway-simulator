@@ -5,7 +5,8 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
-use crate::train::new_metro::{broken_rails, ceiling_grille, hand_rails, handle, lamp_seams_and_vents, side_screen};
+use crate::train::new_metro::{broken_rails, ceiling_grille, hand_rails, handle, lamp_seams_and_vents, side_screen, stem_foot};
+use crate::train::straps::Strap;
 use crate::train::partition::ceiling_start;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
@@ -16,7 +17,7 @@ use crate::train::util::*;
 const STEEL: f64 = rgb(0xcad1d6);
 const WHITE: f64 = rgb(0xe6e6e2);
 
-fn korail(f: &TrainSpec) -> bool {
+pub fn korail(f: &TrainSpec) -> bool {
     matches!(f.code.as_bytes(), [b'K', b'1' | b'c' | b'd' | b'f' | b'h'])
 }
 
@@ -433,6 +434,60 @@ fn bench(m: &CoachMesh, f: &TrainSpec, s: f64, mut a: f64, mut b: f64, priority:
     }
 }
 
+/// Where the straps of the Korail cars hang from a rail between `a` and `b`.
+pub fn korail_straps(f: &TrainSpec, a: f64, b: f64) -> Vec<Strap> {
+    let uneven = moulded(f) || f.code == "Kh";
+    let mut out = vec![];
+    // Allow for the attachment collars at the ends of each overhead rail span.
+    for bay in js::range(0., 10.) {
+        let start = mix(a + 0.02, b - 0.02, bay / 10.);
+        let end = mix(a + 0.02, b - 0.02, (bay + 1.) / 10.);
+        for i in js::range(0., 5.) {
+            let z = mix(start, end, (i + 0.5) / 5.);
+            if f.doors.iter().copied().any(|d| js::abs(d - z) < 0.26) {
+                continue;
+            }
+            let down = if js::abs(z) > 7.75 {
+                0.256
+            } else if uneven && js::truthy(i % 2.) {
+                0.216
+            } else {
+                0.164
+            };
+            out.push(Strap { z, low: f.floor + 1.91 - down, bar: 0.101 });
+        }
+    }
+    out
+}
+/// The same of the other cars whose rails run on past the doors.
+pub fn long_straps(f: &TrainSpec, a: f64, b: f64) -> Vec<Strap> {
+    let trim = saloon_profile(f).unwrap().trim;
+    let h = f.floor + 1.91;
+    // Each Kb car has 32 straps. Four groups per car start and end with
+    // a lower handhold. https://www.ictr.or.kr/main/bbs/bbsMsgDetail.do?bcd=report&msg_seq=1834
+    if trim == Trim::Ic2 {
+        let hung = js::range(0., 16.).map(|k| {
+            let z = (if k < 8. { -0.5 } else { 0.5 }) * f.doors[2] + (k % 8. - 3.5) * 0.369;
+            Strap { z, low: h - (if k % 8. == 0. || k % 8. == 7. { 0.261 } else { 0.153 }), bar: 0.111 }
+        });
+        return hung.collect();
+    }
+    let clear = if trim == Trim::Gtx {
+        0.94
+    } else if door_monitor(f) {
+        0.44
+    } else {
+        0.28
+    };
+    let along = js::range(0., 51.).map(|k| (k, mix(a, b, (k + 0.5) / 51.)));
+    let free = along.filter(|(_, z)| !f.doors.iter().any(|d| js::abs(d - z) < clear));
+    let hung = free.map(|(k, z)| {
+        let low = if trim == Trim::Gtx { stem_foot(f, z, k) } else { h - (if js::abs(z) > 7.75 { 0.261 } else { 0.153 }) - (if k % 2. == 1. { 0.054 } else { 0. }) };
+        Strap { z, low, bar: 0.111 }
+    });
+    hung.collect()
+}
+
 fn korail_handles(m: &CoachMesh, f: &TrainSpec, r: f64, a: f64, b: f64) {
     let modern = moulded(f);
     let h = f.floor + 1.91;
@@ -451,50 +506,33 @@ fn korail_handles(m: &CoachMesh, f: &TrainSpec, r: f64, a: f64, b: f64) {
         [-0.058, -0.066],
         [-0.039, -0.023],
     ];
-    // Allow for the attachment collars at the ends of each overhead rail span.
-    for bay in js::range(0., 10.) {
-        let start = mix(a + 0.02, b - 0.02, bay / 10.);
-        let end = mix(a + 0.02, b - 0.02, (bay + 1.) / 10.);
-        for i in js::range(0., 5.) {
-            let z = mix(start, end, (i + 0.5) / 5.);
-            if f.doors.iter().copied().any(|d| js::abs(d - z) < 0.26) {
-                continue;
-            }
-            let y = h
-                - (if js::abs(z) > 7.75 {
-                    0.256
-                } else if (modern || f.code == "Kh") && js::truthy(i % 2.) {
-                    0.216
-                } else {
-                    0.164
-                });
-            m.tube(LOOP, color, &grip.iter().copied().map(|[u, v]| [r + u, y + v, z]).collect::<Vec<_>>(), 0.0102, 6., true);
-            if f.code == "Kc" {
-                m.box_(STRAP, color, [r, (h + y) / 2. - 0.012, z], [0.026, h - y - 0.012, 0.029]);
-                m.box_(LOOP, color, [r, y + 0.019, z], [0.029, 0.034, 0.036]);
-                m.sleeve(RAIL, STEEL, [r, h, z], 0.018, 0.017, 0.024, 10.);
-                continue;
-            }
-            // Flexible belt wraps around the rail, then enters the rigid ferrule.
-            m.tube(
-                STRAP,
-                if modern { rgb(0xb1b8b6) } else { rgb(0xddd9c5) },
-                &[
-                    [r - 0.004, y + 0.05, z],
-                    [r - 0.022, h - 0.016, z],
-                    [r - 0.02, h + 0.01, z],
-                    [r - 0.01, h + 0.021, z],
-                    [r + 0.01, h + 0.021, z],
-                    [r + 0.02, h + 0.01, z],
-                    [r + 0.022, h - 0.016, z],
-                    [r + 0.004, y + 0.05, z],
-                ],
-                0.006,
-                5.,
-                false,
-            );
-            m.rod(LOOP, color, [r, y + 0.003, z], [r, y + 0.069, z], 0.015, 8., 0.015, true);
+    for Strap { z, low: y, .. } in korail_straps(f, a, b) {
+        m.tube(LOOP, color, &grip.iter().copied().map(|[u, v]| [r + u, y + v, z]).collect::<Vec<_>>(), 0.0102, 6., true);
+        if f.code == "Kc" {
+            m.box_(STRAP, color, [r, (h + y) / 2. - 0.012, z], [0.026, h - y - 0.012, 0.029]);
+            m.box_(LOOP, color, [r, y + 0.019, z], [0.029, 0.034, 0.036]);
+            m.sleeve(RAIL, STEEL, [r, h, z], 0.018, 0.017, 0.024, 10.);
+            continue;
         }
+        // Flexible belt wraps around the rail, then enters the rigid ferrule.
+        m.tube(
+            STRAP,
+            if modern { rgb(0xb1b8b6) } else { rgb(0xddd9c5) },
+            &[
+                [r - 0.004, y + 0.05, z],
+                [r - 0.022, h - 0.016, z],
+                [r - 0.02, h + 0.01, z],
+                [r - 0.01, h + 0.021, z],
+                [r + 0.01, h + 0.021, z],
+                [r + 0.02, h + 0.01, z],
+                [r + 0.022, h - 0.016, z],
+                [r + 0.004, y + 0.05, z],
+            ],
+            0.006,
+            5.,
+            false,
+        );
+        m.rod(LOOP, color, [r, y + 0.003, z], [r, y + 0.069, z], 0.015, 8., 0.015, true);
     }
 }
 
@@ -615,33 +653,13 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
             korail_handles(m, f, r, a, b);
             continue;
         }
-        // Each Kb car has 32 straps. Four groups per car start and end with
-        // a lower handhold. https://www.ictr.or.kr/main/bbs/bbsMsgDetail.do?bcd=report&msg_seq=1834
-        let short = plan.trim == Trim::Ic2;
-        for k in js::range(0., if short { 16. } else { 51. }) {
-            let z = if short { (if k < 8. { -0.5 } else { 0.5 }) * f.doors[2] + (k % 8. - 3.5) * 0.369 } else { mix(a, b, (k + 0.5) / 51.) };
-            if !short
-                && f.doors.iter().copied().any(|d| {
-                    js::abs(d - z)
-                        < (if gtx {
-                            0.94
-                        } else if side_displays {
-                            0.44
-                        } else {
-                            0.28
-                        })
-                })
-            {
-                continue;
-            }
+        for Strap { z, low, .. } in long_straps(f, a, b) {
             if gtx {
                 // Blue loops under pale stems, set A06 in August 2025.
                 // https://commons.wikimedia.org/wiki/File:20250815_GTX_A06편성_내부.jpg
-                handle(m, f, r, z, k, plan.strap, rgb(0xc3c4cb));
+                handle(m, f, r, z, low, plan.strap, rgb(0xc3c4cb));
                 continue;
             }
-            let end = if short { k % 8. == 0. || k % 8. == 7. } else { js::abs(z) > 7.75 };
-            let low = h - (if end { 0.261 } else { 0.153 }) - (if !short && k % 2. == 1. { 0.054 } else { 0. });
             let grip = if plan.trim == Trim::Rotem && side < 0. { rgb(0xa22f3b) } else { plan.strap };
             let loop_shape = [
                 [-0.014, 0.004],
