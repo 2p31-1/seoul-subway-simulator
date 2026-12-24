@@ -524,35 +524,7 @@ fn stand(b: &Batch, wall: f64, s: f64, y: f64, bay: &Bay) {
             }
         }
         Info => {
-            let plan = print(b, "Hall station plan", 768., 448., 0.98, |p| {
-                rect(p, "#f5f5f1", 0., 0., 768., 448.);
-                rect(p, "#23306e", 0., 0., 768., 62.);
-                write(p, "i   종합안내도   Information", 384., 32., 36., 640., "#fff");
-                // The levels of a station, drawn aslant one above the other.
-                for (y, color) in [(120., "#e6b9b4"), (190., "#cfd3d6"), (260., "#b9d6bf")] {
-                    p.set_fill_style(css(color));
-                    p.begin_path();
-                    p.move_to(60., y + 56.);
-                    p.line_to(360., y - 30.);
-                    p.line_to(410., y - 8.);
-                    p.line_to(110., y + 80.);
-                    p.fill();
-                    for i in 0..5 {
-                        rect(p, "#7d8489", 120. + f64::from(i) * 52., y + 42. - f64::from(i) * 15., 16., 9.);
-                    }
-                }
-                rect(p, "#dfe8dc", 452., 84., 290., 250.);
-                for i in 0..5 {
-                    rect(p, "#ffffff", 452., 104. + f64::from(i) * 52., 290., 9.);
-                    rect(p, "#ffffff", 480. + f64::from(i) * 56., 84., 9., 250.);
-                }
-                rect(p, "#e0463c", 584., 198., 22., 22.);
-                for i in 0..6 {
-                    rect(p, "#f2c62d", 60. + f64::from(i) * 112., 368., 24., 24.);
-                    rect(p, "#8b9094", 92. + f64::from(i) * 112., 372., 66., 6.);
-                    rect(p, "#8b9094", 92. + f64::from(i) * 112., 384., 44., 6.);
-                }
-            });
+            let plan = station_plan(b);
             let x = wall + s * 0.3;
             for d in [u + 0.04, v - 0.04] {
                 b.pole(Mat::STEEL, d, x, y + 1.1, 0.035, 2.2, 0xc3c8c9);
@@ -611,6 +583,39 @@ fn machine(b: &Batch, near: Near, d: f64, x: f64, y: f64) {
     }
 }
 
+/// Sheet of the information boards: the levels of the station and the streets
+/// around it under a blue head.
+pub(super) fn station_plan(b: &Batch) -> Mat {
+    print(b, "Hall station plan", 768., 448., 0.98, |p| {
+        rect(p, "#f5f5f1", 0., 0., 768., 448.);
+        rect(p, "#23306e", 0., 0., 768., 62.);
+        write(p, "i   종합안내도   Information", 384., 32., 36., 640., "#fff");
+        // The levels of a station, drawn aslant one above the other.
+        for (y, color) in [(120., "#e6b9b4"), (190., "#cfd3d6"), (260., "#b9d6bf")] {
+            p.set_fill_style(css(color));
+            p.begin_path();
+            p.move_to(60., y + 56.);
+            p.line_to(360., y - 30.);
+            p.line_to(410., y - 8.);
+            p.line_to(110., y + 80.);
+            p.fill();
+            for i in 0..5 {
+                rect(p, "#7d8489", 120. + f64::from(i) * 52., y + 42. - f64::from(i) * 15., 16., 9.);
+            }
+        }
+        rect(p, "#dfe8dc", 452., 84., 290., 250.);
+        for i in 0..5 {
+            rect(p, "#ffffff", 452., 104. + f64::from(i) * 52., 290., 9.);
+            rect(p, "#ffffff", 480. + f64::from(i) * 56., 84., 9., 250.);
+        }
+        rect(p, "#e0463c", 584., 198., 22., 22.);
+        for i in 0..6 {
+            rect(p, "#f2c62d", 60. + f64::from(i) * 112., 368., 24., 24.);
+            rect(p, "#8b9094", 92. + f64::from(i) * 112., 372., 66., 6.);
+            rect(p, "#8b9094", 92. + f64::from(i) * 112., 384., 44., 6.);
+        }
+    })
+}
 /// Everything of a plan. `posts` are the columns, `exits` the numbers for the
 /// signs round them.
 pub fn hall_stands(b: &Batch, id: &str, hall: &Hall, plan: Option<&Plan>, bays: &[Vec<Bay>; 2], posts: &[Post], ads: &[Mat], line: u32, exits: &[&str]) {

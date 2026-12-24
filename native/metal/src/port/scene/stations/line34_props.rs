@@ -7,6 +7,7 @@ use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, HALF, P, P3, WHITE};
 use crate::scene::stations::hall_fittings::print;
+use crate::scene::stations::hall_stands::station_plan;
 use crate::scene::stations::plastic_seats::EIGHT;
 use crate::scene::stations::platform_furniture::Shop;
 
@@ -68,6 +69,25 @@ pub fn platform_lift(b: &Batch, d: f64, x: f64, f: f64, top: f64, face: f64) {
     b.box_(Mat::PAINT, d - face * 0.06, x, f + 1.2, w - 0.36, 2.3, 0.05, 0xcfcdc6);
     b.box_(Mat::LAMP, d, x, f + 2.36, 1.2, 0.03, 1.2, 0xf1f4ff);
     b.face(Mat::SHADOW, d, x, f + 0.03, w + 0.7, l + 0.7, 0., WHITE, -HALF);
+}
+/// Island platforms of Seoul Metro, where the free-standing board has a blue head
+/// on bright round posts (Seoul Nat'l Univ. of Education, 28519). The others
+/// share its design.
+pub fn info_stand_stop(route: &str, id: &str) -> bool {
+    match route {
+        "K3" => ("320"..="342").contains(&id),
+        "K4" => ("409"..="433").contains(&id),
+        _ => false,
+    }
+}
+pub fn info_stand(b: &Batch, d: f64, x: f64, f: f64) {
+    let (long, high) = (2.6, 1.5);
+    b.box_(Mat::STEEL, d, x, f + 1.42, 0.07, high + 0.06, long + 0.06, 0xaab0b2);
+    for s in [-1., 1.] {
+        b.face(station_plan(b), d, x + s * 0.041, f + 1.42, long, high, s * HALF, WHITE, 0.);
+        b.pole(Mat::STEEL, d + s * (long / 2. + 0.06), x, f + 1.1, 0.03, 2.2, 0xc3c8c9);
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.03, 0.9, long + 0.5, 0., WHITE, -HALF);
 }
 /// Indeogwon: shop against the wall, pale below and glazed above, with a dark head.
 pub fn wall_shop(route: &str, id: &str) -> Option<Shop> {
