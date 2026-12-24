@@ -158,6 +158,16 @@ pub fn seen<const N: usize>(c: &Course, d: f64, on_trunk: &dyn Fn(&Course, f64) 
     let (trunk, at, own) = beside_view(c, d)?;
     Some(on_trunk(trunk, at)?.map(|x| x - own))
 }
+/// 이 열차가 따르는 경원·경인선 줄기(K1). 한 지도를 쓰지 않으면 None이다.
+pub fn trunk_of(c: &Course) -> Option<&Course> {
+    if let Some(lane) = &c.track.lane {
+        return trunk_of(&lane.course);
+    }
+    if c.line.code == "K1" && reference(c) && c.track.trunks.is_empty() {
+        return Some(c);
+    }
+    c.track.trunks.iter().find_map(|on| trunk_of(&on.course))
+}
 /// 구내 모형이 없는 노량진~신도림에서 줄기가 함께 그리는 선로: 급행 하행·상행, 본선 하행·상행.
 /// 이 열차에서 본 좌우 거리와, 이 열차의 레일에서 잰 높이다.
 pub fn open_roads(c: &Course, d: f64) -> Option<[[f64; 2]; 4]> {
