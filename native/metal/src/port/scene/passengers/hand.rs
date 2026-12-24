@@ -79,7 +79,7 @@ fn pose(what: Fingers, side: usize) -> Pose {
         }
         // One hand watches, the other lies on the thigh.
         (Fingers::Resting, _) | (Fingers::Watching, _) => {
-            Pose { fingers: [[-0.12, 0.10, 0.04, -0.19], [-0.12, 0.13, 0.06, -0.02], [-0.08, 0.15, 0.08, 0.11], [-0.04, 0.16, 0.08, 0.25]], thumb: Some([0.0800, 0.0560, -0.0330]) }
+            Pose { fingers: [[-0.10, 0.22, 0.12, -0.17], [-0.08, 0.28, 0.16, -0.02], [-0.02, 0.31, 0.18, 0.12], [0.05, 0.33, 0.18, 0.26]], thumb: Some([0.0800, 0.0560, -0.0330]) }
         }
         // Bent a little more from finger to finger.
         _ => Pose { fingers: [[0.10, 0.12, 0.05, -0.20], [0.16, 0.20, 0.10, -0.02], [0.22, 0.26, 0.14, 0.12], [0.26, 0.28, 0.14, 0.26]], thumb: Some([0.0850, 0.0440, -0.0420]) },

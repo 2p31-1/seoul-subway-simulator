@@ -3,8 +3,9 @@
 //! picture of its own; `rider.rs` of the renderer shades them.
 use super::cast::SHADOW;
 use super::faces;
+use super::figure::{Grip, share_of};
 use super::rig::{self, V3, add, cross, dot, scale, sub, unit};
-use crate::geom::{Extra, Geometry};
+use crate::geom::{Extra, ExtraData, Geometry, lerp as mix};
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::texture::Texture;
 use rayon::prelude::*;
@@ -219,17 +220,44 @@ impl Head {
     fn mesh(&self, layer: Layer) -> Option<&Geometry> {
         self.sheets.iter().find(|s| s.layer == layer).map(|s| &s.mesh)
     }
-    /// Draws the foot of the neck in, so that every collar goes around it.
+    /// Makes the foot of the neck fill every collar: shoulders are drawn in to
+    /// it and a thin throat is let out.
     fn tuck(&mut self) {
-        for v in self.sheets.iter_mut().filter(|s| s.layer == Layer::Skin).flat_map(|s| &mut s.mesh.vertices) {
+        /// Half the depth of the neck in the collar.
+        const DEEP: f64 = 0.054;
+        const BACK: f64 = -0.012;
+        let Some(skin) = self.sheets.iter_mut().find(|s| s.layer == Layer::Skin).map(|s| &mut s.mesh) else { return };
+        for v in &mut skin.vertices {
             let [x, y, z] = point(v.position);
-            let (dx, dz) = (x / 0.054, (z + 0.010) / 0.056);
-            let out = (dx * dx + dz * dz).sqrt();
-            // All of it below the collar, nothing above the throat. The nape
-            // of a stooped neck spreads higher up.
-            let high = 1.496 + 0.036 * rig::ease(-(z + 0.010) / 0.045);
-            let k = 1. + (1. / out.max(1.) - 1.) * rig::ease((high - y) / 0.050);
-            v.position = [x * k, y, (z + 0.010) * k - 0.010].map(|v| v as f32);
+            // Half the breadth, less towards the jaw.
+            let wide = mix(0.062, 0.051, rig::ease((y - 1.436) / 0.046));
+            let (dx, dz) = (x / wide, (z - BACK) / DEEP);
+            let out = (dx * dx + dz * dz).sqrt().max(1e-6);
+            // The chin hangs lower than the nape begins.
+            let front = rig::ease((z - 0.015) / 0.025);
+            let free = rig::ease((y - mix(1.488, 1.452, front)) / mix(0.034, 0.016, front));
+            let fill = rig::ease((mix(1.468, 1.476, front) - y) / 0.036);
+            let to = if out > 1. { mix(1., out, free) } else { mix(out, 1., fill) };
+            let k = to / out;
+            // The skin ends on the shoulders. Folded down along the neck, that
+            // edge stays inside the collar.
+            let down = 2. * (out - to).max(0.) * DEEP;
+            v.position = [x * k, y - down, (z - BACK) * k + BACK].map(|v| v as f32);
+            // What was a shoulder now stands upright.
+            let side = unit([x / wide.powi(2), 0., (z - BACK) / DEEP.powi(2)]);
+            let turned = rig::ease((k - 1.).abs() / 0.30);
+            let n = unit(point(v.normal));
+            v.normal = unit(add(scale(n, 1. - turned), scale(side, turned))).map(|v| v as f32);
+        }
+        // It bends with the cloth around it.
+        let shares: Vec<_> = skin.vertices.iter().map(|v| share_of(Grip::Trunk, point(v.position))).collect();
+        for extra in &mut skin.extra {
+            let ExtraData::F32(rows) = &mut extra.data else { continue };
+            match extra.name {
+                "riderBones" => rows.chunks_exact_mut(4).zip(&shares).for_each(|(row, (b, _))| (0..3).for_each(|i| row[i] = f32::from(b[i]))),
+                "riderWeights" => rows.chunks_exact_mut(3).zip(&shares).for_each(|(row, (_, w))| row.copy_from_slice(w)),
+                _ => {}
+            }
         }
     }
     /// Gives each vertex the least cover of those it shares a face with.
