@@ -26,6 +26,8 @@ enum Canopy {
     Slab,
 }
 struct House {
+    /// Slabs in front of it. At Gangbyeon the road brings its own.
+    paved: bool,
     column: u32,
     /// Width of a column along the platform.
     wide: f64,
@@ -50,6 +52,7 @@ static GANGBYEON: House = House {
     wide: 0.95,
     brick: 0xc9966f,
     band: 0xdcd8cc,
+    paved: false,
     sill: 4.5,
     steps: 5.,
     canopy: Canopy::Mosaic,
@@ -63,6 +66,7 @@ static JAMSILLARU: House = House {
     wide: 0.8,
     brick: 0xc49878,
     band: 0xd9d9d3,
+    paved: true,
     sill: 2.9,
     steps: 0.,
     canopy: Canopy::Green,
@@ -195,6 +199,9 @@ impl Side<'_> {
             let t = -st.half + (i as f64 + 0.5) * pitch;
             self.haunches(t, pitch - house.wide);
             if free[i] {
+                if house.paved {
+                    self.pavement(t, pitch, kind.is_ascii_digit() || *kind == b'd');
+                }
                 self.bay(*kind, t, pitch - house.wide);
             }
         }
@@ -220,6 +227,34 @@ impl Side<'_> {
         // Rain pipe beside every column.
         let u = t + self.house.wide / 2. + 0.12;
         self.block(Mat::PAINT, u, 0.16, (low + BAND) / 2., 0.11, BAND - low, 0.11, 0xb9bab5);
+    }
+    /// Slabs along the foot of the wall, a guide path of studded tiles at doors.
+    fn pavement(&self, t: f64, w: f64, door: bool) {
+        const DEEP: f64 = 3.;
+        let land = verge_land(&self.b.course);
+        let free = |t: f64, out: f64| {
+            let p = self.point(t, out, 0.);
+            land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()).is_none_or(|free| free(p.x, p.z, 0.2))
+        };
+        let n = 4.;
+        for i in js::range(0., n) {
+            let u = t + ((i + 0.5) / n - 0.5) * w;
+            if !free(u, DEEP + 0.3) {
+                continue;
+            }
+            let level = |out: f64| rail_street(&self.b.course, self.at(u), (self.x)(FACE - out), self.street);
+            let y = js::max(level(0.4), js::max(level(DEEP / 2.), level(DEEP))) + 0.04;
+            let mid = DEEP / 2. + 0.3;
+            self.block(Mat::GRANITE, u, mid, y - 0.2, w / n, 0.4, DEEP, if i % 2. == 0. { 0xb3afa6 } else { 0xaba79d });
+            self.block(Mat::GRANITE, u, DEEP + 0.38, y - 0.22, w / n, 0.44, 0.16, 0x8f8c85);
+            if door {
+                self.block(Mat::BUMPS, u, 1.1, y + 0.004, w / n, 0.012, 0.3, 0xd0a53a);
+            }
+        }
+        if door && free(t, DEEP + 0.3) {
+            let y = js::max(self.ground(t), rail_street(&self.b.course, self.at(t), (self.x)(FACE - DEEP), self.street)) + 0.05;
+            self.block(Mat::RIBS, t, 2.25, y, 0.3, 0.012, 2., 0xd0a53a);
+        }
     }
     /// The columns widen under the band.
     fn haunches(&self, t: f64, w: f64) {
@@ -310,15 +345,24 @@ impl Side<'_> {
             self.block(Mat::GRANITE, t, out, y - 0.35, w + 0.9, 0.7, 0.33, if i % 2. == 0. { 0x9b9891 } else { 0xa5a29a });
         }
         // Passage: floor, back wall, ceiling and lamps.
-        self.block(Mat::TILE, t, -1.4, floor - 0.1, w, 0.2, 3.4, 0xc9bfae);
-        self.sheet(Mat::TILE, t, -3., [floor, head + 0.3], w, 0xcfc3a9, 1.4);
-        self.block(Mat::BASE, t, -1.6, head + 0.32, w, 0.06, 3., 0xc8c4b8);
+        // The wall of the ticket hall stands close behind, so the bright hall
+        // at the end of it is only a lit sheet with gates in front.
+        let deep = 1.5;
+        self.block(Mat::TILE, t, 0.1 - deep / 2., floor - 0.1, w, 0.2, deep + 0.2, 0xc9bfae);
+        self.sheet(Mat::LIGHT, t, -deep, [floor, head + 0.3], w, 0xa79c86, 1.4);
+        self.sheet(Mat::LIGHT, t, 0.01 - deep, [floor + 2.1, floor + 2.45], w * 0.8, 0xe9e6da, 1.4);
+        for i in js::range(0., 5.) {
+            let u = t + (i - 2.) * w * 0.17;
+            self.block(Mat::STEEL, u, 0.2 - deep, floor + 0.5, 0.26, 1., 0.3, 0xa3a8a8);
+            self.block(Mat::LAMP, u, 0.36 - deep, floor + 0.9, 0.12, 0.06, 0.01, 0x7fd79a);
+        }
+        self.block(Mat::BASE, t, -deep / 2., head + 0.32, w, 0.06, deep, 0xc8c4b8);
         for k in [-0.25, 0.25] {
-            self.block(Mat::LAMP, t + k * w, -1.5, head + 0.27, 1.4, 0.04, 0.18, 0xf0f1ea);
+            self.block(Mat::LAMP, t + k * w, -0.8, head + 0.27, 1.4, 0.04, 0.18, 0xf0f1ea);
         }
         for k in [-1., 1.] {
             let p = |out: f64, y: f64| self.point(t + k * w / 2., out, y);
-            self.b.quad(Mat::BASE, p(0., floor), p(-3., floor), p(-3., head + 0.3), p(0., head + 0.3), 0xbdb7a8, 2.);
+            self.b.quad(Mat::BASE, p(0., floor), p(-deep, floor), p(-deep, head + 0.3), p(0., head + 0.3), 0xbdb7a8, 2.);
         }
         // Four leaves, the middle pair open.
         let panes = 6.;
