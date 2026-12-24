@@ -1466,7 +1466,7 @@ pub fn station_plaque(line: &Line, st: &Platform, dir: f64) -> Option<Panel> {
             ..Panel::new(3.84, 0.56, 1536., 224., |p, side, prev, next| korail_capsule(p, side, prev, next, None))
         },
         ("Kl", _) => ui_board(&st.stop),
-        ("Kc", "K311" | "K312" | "K313" | "K314" | "K315") => return gyeongui(&st.stop),
+        ("Kc" | "KcS", "K311" | "K312" | "K313" | "K314" | "K315") => return gyeongui(&st.stop),
         _ => return express_plaque(line, &st.stop).or_else(|| metro_capsule(&line.code, &st.stop, dir)),
     })
 }

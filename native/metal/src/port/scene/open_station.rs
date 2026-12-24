@@ -215,7 +215,7 @@ pub fn station_doors(
     // #4821, #4820, #277); Songnae has none (#30890).
     let line1 = c.line.code.starts_with("K1") && labels.korail;
     let red = line1 && st.stop.code.parse::<u32>().is_ok_and(|n| matches!(n, 143..=149 | 151..=161));
-    let hongdae = b.course.line.code == "Kc" && ("K311"..="K315").contains(&&*st.stop.code);
+    let hongdae = b.course.line.code.starts_with("Kc") && ("K311"..="K315").contains(&&*st.stop.code);
     // The back of Yongsan platform 3 is Gyeongui–Jungang platform 2.
     // Keep the mint stripe and omit the Line 1 next-station strip here.
     let transfer = st.stop.name == "용산"
@@ -1463,7 +1463,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if fence != 0. && sangbong_jungang(&c.line.code, &st.stop.code) {
             sangbong_fence(b, a, z, if fence < 0. { left } else { right }, fence, f);
         } else if fence != 0.
-            && matches!(&*c.line.code, "Kc" | "KcN" | "KcD")
+            && c.line.code.starts_with("Kc")
             && rear_fence(b, &st.stop.code, if fence < 0. { left } else { right }, fence, a, z, f)
         {
             // Drawn from photographs of this station.
