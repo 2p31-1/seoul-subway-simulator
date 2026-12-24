@@ -40,12 +40,12 @@ fn both_decks_of_the_gallery_carry_traffic() {
         }
         // 남서에서 북동으로 가는 길이 옥수 쪽이다. 두 층이 겹치는 곳만 본다.
         for step in 0..=16 {
-            let (x, z) = (3030. + f64::from(step) * 20., 3786. - f64::from(step) * 40.6);
+            let (x, z) = (3021. + f64::from(step) * 20., 3788. - f64::from(step) * 40.5);
             let near = |east: bool| {
                 let found = lanes.iter().filter(|l| (l.dx > 0. && l.dz < 0.) == east).flat_map(|l| {
                     (0..=(l.length / 2.) as usize).map(move |i| (l, lane_position(l, (i as f64 * 2. / l.length).min(1.))))
                 });
-                found.map(|(_, p)| (v3(p.x - x, 0., p.z - z).length(), p.y)).filter(|p| p.0 < 14.).min_by(|a, b| a.0.total_cmp(&b.0))
+                found.map(|(_, p)| (v3(p.x - x, 0., p.z - z).length(), p.y)).filter(|p| p.0 < 10.).min_by(|a, b| a.0.total_cmp(&b.0))
             };
             let (lower, upper) = (near(true), near(false));
             println!("{key} {x:.0},{z:.0}: 옥수 쪽 {lower:.1?}, 용산 쪽 {upper:.1?}");
