@@ -18,6 +18,8 @@ pub type Point = [f64; 2];
 pub const BLACKTOP: (Mat, u32) = (ASPHALT, 0xb4b6b8);
 pub const WORN: (Mat, u32) = (ASPHALT, 0xf4f2ec);
 pub const GREY_BLOCK: (Mat, u32) = (SIDEWALK, 0xd6d8d8);
+/// Blocks round the exits of the newer extensions.
+pub const WALK_BLOCK: (Mat, u32) = (SIDEWALK, 0xd9d7d1);
 pub const RED_BLOCK: (Mat, u32) = (SIDEWALK, 0xd08a70);
 pub const LINE: u32 = 0xeae9df;
 pub const AMBER: u32 = 0xe6ac27;
@@ -110,6 +112,21 @@ fn moved(p: Vector3, x: f64, y: f64, z: f64) -> Vector3 {
     v3(p.x + x, p.y + y, p.z + z)
 }
 
+/// One flat triangle of paving, right side up, its pattern laid in map space.
+pub fn paved(b: &Batch, key: Mat, [a, q, r]: [Vector3; 3], color: u32) {
+    let (mut x, mut z) = (*q.clone().sub(a), *r.clone().sub(a));
+    let area = x.z * z.x - x.x * z.z;
+    if js::abs(area) < 0.001 {
+        return;
+    }
+    // The normal of the shape points up when Z turns to X.
+    if area > 0. {
+        std::mem::swap(&mut x, &mut z);
+    }
+    let m = *Matrix4::new().make_basis(x, v3(0., 1., 0.), z).set_position(a.x, a.y, a.z);
+    b.add(&TRIANGLE, key, &m, color);
+}
+
 pub struct Lot<'a> {
     pub b: &'a Batch,
     land: Arc<VergeLand>,
@@ -128,17 +145,7 @@ impl<'a> Lot<'a> {
         v3(p[0], self.level(p) + lift, p[1])
     }
     fn triangle(&self, key: Mat, a: Vector3, b: Vector3, c: Vector3, color: u32) {
-        let (mut x, mut z) = (*b.clone().sub(a), *c.clone().sub(a));
-        let area = x.z * z.x - x.x * z.z;
-        if js::abs(area) < 0.001 {
-            return;
-        }
-        // The normal of the shape points up when Z turns to X.
-        if area > 0. {
-            std::mem::swap(&mut x, &mut z);
-        }
-        let m = *Matrix4::new().make_basis(x, v3(0., 1., 0.), z).set_position(a.x, a.y, a.z);
-        self.b.add(&TRIANGLE, key, &m, color);
+        paved(self.b, key, [a, b, c], color);
     }
     fn four(&self, key: Mat, p: [Point; 4], lift: f64, color: u32) {
         let [a, b, c, d] = p.map(|p| self.on(p, lift));
