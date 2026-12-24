@@ -17,10 +17,12 @@ path = "main.rs"
 [features]
 # Comparison of ported models with the web scene. Development only.
 oracle = ["seoul-port/oracle"]
+# 앱과 같은 재질과 빛으로 찍는 개발용 캡처. oracle과 함께 켜지 않는다.
+captures = ["seoul-port/captures"]
 
 [[example]]
-name = "crowd"
-required-features = ["oracle"]
+name = "people"
+required-features = ["captures"]
 
 # 성능 측정. scripts/perf/native.mjs가 부른다.
 [[example]]
