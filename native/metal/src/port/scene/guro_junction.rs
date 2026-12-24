@@ -461,6 +461,14 @@ fn on_shared_map(c: &Course, id: f64, t: f64) -> Option<Vector3> {
         let (p, rise) = (road.place(d, x, 0.), if up { road.beside(d) } else { 0. });
         return Some(v3(p.x, road.frame(d).y + rise, p.z));
     }
+    // So are those of the Gwangmyeong shuttle.
+    let shuttle = trunk.track.fork.as_ref().and_then(|fork| fork.courses().get(2));
+    if let (4. | 8., Some(road)) = (id, shuttle) {
+        let d = guro_station(road)? + t;
+        let up = id == 4.;
+        let p = road.place(d, if up { gap_at(road, d) * road.layout_sign(d) } else { 0. }, 0.);
+        return Some(v3(p.x, road.frame(d).y + if up { road.beside(d) } else { 0. }, p.z));
+    }
     let [u, q] = sample(ATLAS[id as usize], t);
     let mapped = v3(-8460.7 - 0.663 * u - 0.748 * q, y, 6938.5 + 0.748 * u - 0.663 * q);
     let row = guro_layout(trunk, guro_station(trunk)? + 145.)?.positions;

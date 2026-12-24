@@ -5,7 +5,8 @@ use crate::js;
 use crate::lines::{Line, mix};
 use crate::scene::turnout::{far_turnout_end, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
-use crate::seoul::trunk::{keeps_loop, shares};
+use crate::scene::wayside::road_axes;
+use crate::seoul::trunk::{keeps_loop, shares, trunk_roads};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -415,8 +416,13 @@ fn loops_apart(o: &Course, name: &str) -> bool {
 /// 달리는 구간. `c`가 이미 그리는 선로와 `before`에 있는 선로는 뺀다.
 fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
     let ground = |u: f64| !o.tunnel(u);
-    let down = |u: f64| ground(u).then_some([0., 0., 0.]);
-    let up = |u: f64| ground(u).then(|| [gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]);
+    // `c`가 `o`의 줄기로서 그리는 선로.
+    let laid = |u: f64, k: usize| {
+        let there = trunk_roads(o, u).filter(|(trunk, ..)| trunk.line.code == c.line.code);
+        there.is_some_and(|(trunk, at, roads)| road_axes(trunk, at, false).iter().any(|x| js::abs(x - roads[k]) < SAME))
+    };
+    let down = |u: f64| (ground(u) && !laid(u, 0)).then_some([0., 0., 0.]);
+    let up = |u: f64| (ground(u) && !laid(u, 1)).then(|| [gap_at(o, u) * o.layout_sign(u), o.beside(u), 0.]);
     // 대피선은 분기기 사이에만 있다.
     let refuge = |u: f64, road: f64, main: f64, end: fn(&Course, &Platform, f64) -> f64| {
         let s = o.nearest(u);
@@ -507,6 +513,8 @@ fn drawn(c: &Course, o: &Course, d: f64) -> bool {
         (k1, "Kc") if k1.starts_with("K1") => ("용산", [-1008., 200.]),
         ("Kc", "K1") => ("용산", [-1008., 200.]),
         ("Kc", "Kd") => ("왕십리", [-620., 286.]),
+        // 구로 남쪽의 갈림(guro_junction.rs).
+        ("K1" | "K1S" | "K1D", "K1G") | ("K1G", "K1S") => ("구로", [-2000., 1100.]),
         _ => return false,
     };
     c.stations.iter().find(|s| s.stop.name == name).is_some_and(|s| (from..to).contains(&((d - s.d) * c.dir)))

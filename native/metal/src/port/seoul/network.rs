@@ -1581,7 +1581,13 @@ pub(crate) fn make_departure(
         }
         if key == "K1" && super::map::on("K1S") {
             let db = db.clone();
-            pair[0].fork = Some(Others::new(move || vec![db.trunk("K1S")[0].clone(), seoul_express(&db, 1.)]));
+            pair[0].fork = Some(Others::new(move || {
+                let mut roads = vec![db.trunk("K1S")[0].clone(), seoul_express(&db, 1.)];
+                if super::map::on("K1G") {
+                    roads.push(db.trunk("K1G")[0].clone());
+                }
+                roads
+            }));
         }
         pair[0].guests = super::map::guests(key)
             .map(|row| {
