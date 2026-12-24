@@ -1685,9 +1685,28 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         // One joint across the panels at every bay, a hand's breadth of shadow.
         let joint: Vec<_> = points.iter().map(|p| P(p[0], p[1] - 0.006)).collect();
         for d in js::upto(a + step, z, step) {
-            if !points.iter().any(|p| in_well(d, p[0], 0.)) {
-                b.sweep(Mat::BASE, d - 0.012, d + 0.012, &joint, tone, 1., 3.2);
+            if points.iter().any(|p| in_well(d, p[0], 0.)) {
+                continue;
             }
+            let strip = |line: &[ProfilePoint]| {
+                if line.len() > 1 {
+                    b.sweep(Mat::BASE, d - 0.012, d + 0.012, line, tone, 1., 3.2);
+                }
+            };
+            let [low, high] = [js::min_of(points.iter().map(|p| p[0])), js::max_of(points.iter().map(|p| p[0]))];
+            if d < well[0] - 0.012 || d > well[1] + 0.012 || !over(low, high) {
+                strip(&joint);
+                continue;
+            }
+            // Both ends lie beside the well: it would hang across the stairs.
+            let mut from = -99.;
+            for &[l, h] in &holes {
+                if l > from {
+                    strip(&clip(&joint, from, l));
+                }
+                from = js::max(from, h);
+            }
+            strip(&clip(&joint, from, 99.));
         }
     };
     let joints = |points: &[ProfilePoint], step: f64| hoops(points, step, 0x6f6c66);
@@ -2276,9 +2295,24 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 drop = form.girder_drop.unwrap_or(if form.girder_wide.is_some() { 0.1 } else { 0.2 });
                 let u = if form.spine_lamps { axis } else { edge - s * 1.05 };
                 lamps(form.girder_pitch, &|d| {
-                    if !in_well(d, axis, 0.5) {
-                        b.box_(Mat::BASE, d, (back + u) / 2., h - drop / 2. + 0.01, js::abs(u - back), drop + 0.02, form.girder_wide.unwrap_or(0.46), beam);
+                    if in_well(d, axis, 0.5) {
+                        return;
                     }
+                    let part = |p: f64, q: f64| {
+                        if q > p {
+                            b.box_(Mat::BASE, d, (p + q) / 2., h - drop / 2. + 0.01, q - p, drop + 0.02, form.girder_wide.unwrap_or(0.46), beam);
+                        }
+                    };
+                    let (mut from, to) = (js::min(back, u), js::max(back, u));
+                    if d < well[0] - 0.5 || d > well[1] + 0.5 {
+                        return part(from, to);
+                    }
+                    // Beams end at the sides of the well over the stairs.
+                    for &[l, q] in &holes {
+                        part(from, js::min(l, to));
+                        from = js::max(from, q);
+                    }
+                    part(from, to);
                 });
                 let along = if in_well((well[0] + well[1]) / 2., axis, 0.) {
                     vec![[a, well[0] - 0.4], [well[1] + 0.4, z]]
