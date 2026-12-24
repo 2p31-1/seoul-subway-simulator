@@ -322,7 +322,7 @@ impl Session {
         self.shelf.drawn = operators::edition();
         let whole = self.game().is_some_and(|g| g.sim.derailment.is_none() && g.stage != seoul_port::game::Stage::Finish);
         if whole {
-            self.keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting() }, None);
+            self.keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting(), at: scene.whereabouts() }, None);
             if let Some(saved) = self.saved.clone()
                 && self.take_up(&saved).is_ok()
             {
