@@ -160,7 +160,7 @@ fn main() -> Result<(), String> {
     if files.is_empty() {
         return Err("canvas-replay <묶음.scn>... [--out 폴더] [--all | --id 번호]".into());
     }
-    let shared = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../public");
+    let shared = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../assets");
     let (mut canvases, mut pictures) = (BTreeMap::<u64, Replay>::new(), BTreeMap::new());
     let (mut rows, mut failed) = (Vec::<Row>::new(), 0);
     let mut rulers = Rulers::default();

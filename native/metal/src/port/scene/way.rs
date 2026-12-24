@@ -2737,7 +2737,7 @@ pub mod tests {
     #[test]
     fn geumjeong_boards_by_direction() {
         use crate::seoul::network::{Database, departure};
-        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let db = Database::read(include_bytes!("../../../../assets/data/seoul.json")).unwrap();
         for key in ["K4", "K1S", "K1D"] {
             let i = db.route(key).stops.iter().position(|s| s.name == "금정").unwrap();
             let outer = key == "K4";
@@ -2790,6 +2790,10 @@ pub mod tests {
     /// Run with `PORT_ALL=1` for every cell of the network.
     #[test]
     fn cells_equal_the_web() {
+        // Six brick houses between Kwangwoon Univ. and Sangbong stand in the
+        // cells of the track. The web has neither their reliefs nor their
+        // straight walls, so they are built as before here.
+        crate::scene::props::BARE.set(true);
         let kit = Surfaces::open();
         kit.set("Seoul foliage", crate::material::Material::standard());
         let whole = std::env::var("PORT_CELL").is_ok();

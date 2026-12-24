@@ -2,7 +2,7 @@
 
 서울·수도권 지하역의 승강장 위에 대합실을 만든다. 역마다 따로 만든 것이 아니라 부품과 배치를 함께 쓰는 **공용 모델**이고, 색과 바닥 무늬만 역별 자료로 바꾼다. 실제 역의 평면과 같지 않다.
 
-코드는 `src/scene/concourse.ts`, 역별 자료는 `src/seoul/concourse.json`이다.
+코드는 `src/scene/concourse.ts`, 역별 자료는 `native/metal/src/port/data/concourse.json`이다.
 
 ## 언제 보이나
 - 걷기·날기 시점에서 역 가까이 있을 때만 만든다. 운전실과 객실 시점에서는 만들지 않고, 승강장에서 올려다보이는 계단 위 벽과 천장만 그린다.

@@ -70,7 +70,7 @@ impl SceneSink for Stage {
 
 fn main() {
     let base = std::env::args().nth(1).expect("path of the pose without its extension");
-    let public = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/");
+    let public = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/");
     seoul_port::seoul::city::set_source(move |file| std::fs::read(format!("{public}{file}")).ok());
     load_shop_map(&std::fs::read(format!("{public}data/seoul-shops.bin")).unwrap()).unwrap();
     let packet = std::fs::read(format!("{base}.scn")).unwrap();

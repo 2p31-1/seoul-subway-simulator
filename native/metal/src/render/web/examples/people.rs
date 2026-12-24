@@ -26,7 +26,7 @@ fn main() -> Result<(), String> {
     let [key, station, dir, time, folder, shots @ ..] = &args[..] else {
         return Err("people <계통> <역> <1|-1> <시각> <폴더> <이름=종류:수,...[@초]>...".into());
     };
-    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     seoul_port::seoul::city::set_source_dir(public.to_str().unwrap());
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let railway = Railway::open()?;

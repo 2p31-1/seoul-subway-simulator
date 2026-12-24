@@ -14,7 +14,7 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
-STATIONS = [stop[1] for stop in json.loads(Path('public/data/seoul.json').read_text())['Kg']['stops']]
+STATIONS = [stop[1] for stop in json.loads(Path('native/assets/data/seoul.json').read_text())['Kg']['stops']]
 JEONGJA = STATIONS.index('정자')
 DWELL = 20
 # Approximate minimum running seconds, measured with one-stop ATO starts
@@ -123,5 +123,5 @@ if __name__ == '__main__':
                 for day in ('평일', '휴일')]
     for day, runs in enumerate(days):
         payload = json.dumps(runs, ensure_ascii=False, separators=(',', ':')).encode()
-        Path(f'public/data/service/Kg-{day}.bin').write_bytes(gzip.compress(payload, mtime=0))
+        Path(f'native/assets/data/service/Kg-{day}.bin').write_bytes(gzip.compress(payload, mtime=0))
         print('Kg', day, len(runs), 'trips', sum(len(run[4]) - 1 for run in runs), 'departures')
