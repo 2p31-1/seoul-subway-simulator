@@ -3,7 +3,7 @@ use crate::canvas::{Align, Baseline, Font, Pen, Stack, canvas_map, css};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
-use crate::material::{Mat, mat};
+use crate::material::{Mat, WEB_LOOK, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::station_doors;
 use crate::scene::platform_details::platform_details;
@@ -546,6 +546,19 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             let slope = way * js::atan(rise / run);
             let length = js::hypot(&[run, rise]);
             b.box_r(Mat::PAINT, at(centre - 6.6 + run / 2.), x(mid), f + rise / 2. - 0.13, 4.1, 0.08, length, 0xc6c9ca, 0., slope, 0.);
+            if !WEB_LOOK {
+                // The low end below the casing is walled in, up to where people
+                // can walk under it. How far is an estimate.
+                let far = run * 2.15 / rise;
+                let p = |u: f64, o: f64, h: f64| b.coord(at(centre - 6.6 + u), x(mid + o * 2.05), f + h);
+                let top = far * rise / run - 0.14;
+                for o in [-1., 1.] {
+                    b.quad(Mat::PAINT, p(0.3, o, 0.), p(far, o, 0.), p(far, o, top), p(0.3, o, 0.02), 0xb9bcbd, 1.);
+                    b.quad(Mat::BASE, p(0.5, o * 1.003, 0.), p(far, o * 1.003, 0.), p(far, o * 1.003, 0.12), p(0.5, o * 1.003, 0.1), 0x35383a, 1.);
+                }
+                b.quad(Mat::PAINT, p(far, -1., 0.), p(far, 1., 0.), p(far, 1., top), p(far, -1., top), 0xc2c5c6, 1.);
+                b.quad(Mat::BASE, p(far + 0.01, -1., 0.), p(far + 0.01, 1., 0.), p(far + 0.01, 1., 0.12), p(far + 0.01, -1., 0.12), 0x35383a, 1.);
+            }
         }
         for i in js::range(0., 42.) {
             let y = f + (if upper { -1. } else { 1. }) * i * 0.164;

@@ -14,14 +14,14 @@ const OUTER: [u32; 18] = [
     0x1c1d22, 0x2a3040, 0x8c8e92, 0x3a3b40, 0xb59d7c, 0x4c4a3b, 0x20242e, 0xd9d4c8, 0x5b4334, 0x4f5f78, 0x26262a, 0x767a70,
     0x6b2f38, 0x33433a, 0xc9b79c, 0x17181b, 0x54596b, 0xa8adb5,
 ];
-const INNER: [u32; 9] = [0xe9e8e4, 0xb9c8da, 0x2b2c31, 0xd9cfbd, 0x8d9096, 0xf0efec, 0x3c4a63, 0xc7a9a0, 0x6d7a6c];
+const INNER: [u32; 9] = [0xe9e8e4, 0xb9c8da, 0x2b2c31, 0xd9cfbd, 0x8d9096, 0xf0efec, 0x3c4a63, 0x8794a3, 0x6d7a6c];
 const BOTTOM: [u32; 11] =
     [0x1b1c20, 0x2c3850, 0x3b3c41, 0x4d6484, 0x24262b, 0x8f8168, 0x222c44, 0x6b7f9c, 0x5a5a5c, 0x34302c, 0xb7ab94];
 const LEATHER: [u32; 5] = [0x1a1817, 0x2a1d17, 0x4a2f20, 0x201f22, 0x5b4030];
 const TRAINER: [u32; 6] = [0xdedcd6, 0x2a2b2f, 0x9a9da3, 0xe8e6e1, 0x3d465c, 0xb9b2a4];
 const BAG: [u32; 9] = [0x1b1c1f, 0x2b3142, 0x6a4a34, 0x4b4e54, 0xb59f82, 0x3d4438, 0x232326, 0x8b3f3d, 0xd2cabb];
-const SKIN: [u32; 9] = [0xdfbfa9, 0xd9b8a1, 0xe2c5b0, 0xd4b19a, 0xdebda6, 0xcda890, 0xe3c8b4, 0xd9b8a3, 0xc9a28b];
-const HAIRS: [u32; 7] = [0x231f1e, 0x282321, 0x2c2422, 0x211e1e, 0x3a2e28, 0x302623, 0x46362d];
+const SKIN: [u32; 9] = [0xd8b69d, 0xd3b197, 0xdab9a1, 0xcfab91, 0xd6b49b, 0xcca88d, 0xd9b8a0, 0xd4b299, 0xc9a48a];
+const HAIRS: [u32; 7] = [0x1d1a19, 0x211d1b, 0x1b1918, 0x25201e, 0x1f1c1b, 0x2f2622, 0x1c1a1a];
 const GREY: [u32; 4] = [0x8d8b89, 0xb9b7b3, 0x5e5a58, 0x3c3634];
 
 /// What the hands and the mind are on when there is nothing else to do.
@@ -160,9 +160,13 @@ pub fn look(who: u32, senior: bool) -> Look {
     dye(Zone::Hair, hairs, 0.70, 0.12);
     // Quilted nylon shines a little, wool does not.
     let sheen = if matches!(top, 3 | 8 | 9) { 0.62 } else { 1. };
-    dye(Zone::Outer, OUTER[turn(18, 7)], sheen, 0.16);
-    dye(Zone::Inner, if bottom == 4 && top == 7 { 0x2b2628 } else { INNER[turn(9, 4)] }, 1., 0.08);
-    dye(Zone::Bottom, BOTTOM[turn(11, 5)], 1., 0.14);
+    let outer = OUTER[turn(18, 7)];
+    dye(Zone::Outer, outer, sheen, 0.16);
+    dye(Zone::Inner, INNER[turn(9, 4)], 1., 0.08);
+    // Nobody goes in white from head to foot.
+    let pale = |hex: u32| (hex >> 8 & 255) > 0x90;
+    let trousers = BOTTOM[turn(11, 5)];
+    dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
     dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
     dye(Zone::Bag, BAG[turn(9, 2)], 0.72, 0.12);
     let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior)).collect();

@@ -1,7 +1,7 @@
 //! src/train/conventional.ts
 #![allow(non_snake_case)]
 use crate::js;
-use crate::operators::{Operator, Slot, paint};
+use crate::operators::{Operator, Slot, book, paint};
 use crate::train::geometry::*;
 use crate::train::intercity::{CarModel, IntercityCar, Railcar, cross, minus, normalize};
 use crate::train::util::*;
@@ -31,6 +31,13 @@ fn chassis(m: &CoachMesh, spacing: f64) {
     m.box_(RUBBER, COAL, [0., 0.65, 0.], [1.8, 0.52, 0.79]);
 }
 
+/// Whose wordmark the locomotive and its coaches wear. They have a slot of
+/// their own, and share the one of the commuter trains while it is empty.
+fn lettering() -> Operator {
+    let own = book().get(Operator::Intercity).own(Slot::Word).is_some();
+    if own { Operator::Intercity } else { Operator::Rail }
+}
+
 // No. 8224 hauling a Mugunghwa. The recessed lamps sit above a solid
 // blue buffer beam with two hose loops and a central coupler.
 // https://yamacyan77.up.seesaa.net/00402266N000000002/8222_mug_1213.jpg
@@ -44,7 +51,7 @@ pub(super) fn locomotive(m: &CoachMesh) {
         let side = side_at(s * 1.514);
         // Blue sloping eaves and ventilation grilles above the white flank.
         m.quad(PAINT, BLUE, [1.5 * s, 3.26, -7.77], [1.5 * s, 3.26, 7.77], [1.23 * s, 3.85, 7.49], [1.23 * s, 3.85, -7.49], None, None, None);
-        paint(m, Operator::Rail, Slot::Word, &(|x: f64, y: f64| side(-s * x, y)), 0., 2.35, 3.2, 0.74);
+        paint(m, lettering(), Slot::Word, &(|x: f64, y: f64| side(-s * x, y)), 0., 2.35, 3.2, 0.74);
         for end in SIDES {
             m.sheet(PAINT, rgb(0x97999b), &side, end * 5.94, 1.22, end * 6.8, 3.22, None);
             m.sheet(PAINT, IVORY, &side_at(s * 1.524), end * 5.98, 1.26, end * 6.76, 3.21, None);
@@ -131,7 +138,7 @@ pub(super) fn locomotive(m: &CoachMesh) {
         }
         m.sheet(PAINT, rgb(0x8b2935), &face(0.019), -0.165, 2.42, 0.165, 2.72, None);
         m.round(if s < 0. { LED } else { RUBBER }, if s < 0. { rgb(0xfff1d1) } else { COAL }, &face(0.035), 0., 2.56, 0.19, 0.19, 0.09, 2.);
-        paint(m, Operator::Rail, Slot::Word, &(|x: f64, y: f64| [s * x, y, s * 9.34]), 0., 2.07, 1.6, 0.37);
+        paint(m, lettering(), Slot::Word, &(|x: f64, y: f64| [s * x, y, s * 9.34]), 0., 2.07, 1.6, 0.37);
         // Fleet number 8224, with twin lower lamp clusters.
         let digit = |x: f64, y: f64| [x, y, s * 9.35];
         for (i, bars) in ["abcdefg", "abged", "abged", "fgbc"].into_iter().enumerate() {
@@ -200,7 +207,7 @@ fn saloon(m: &CoachMesh, itx: bool, cab: bool, last: bool) {
             }
         } else {
             m.sheet(PAINT, BLUE, &side, start, 3.04, z1, 3.24, None);
-            paint(m, Operator::Rail, Slot::Word, &(|x: f64, y: f64| at(0.031)(s * (7.55 - x), y)), 0., 1.46, 1.62, 0.38);
+            paint(m, lettering(), Slot::Word, &(|x: f64, y: f64| at(0.031)(s * (7.55 - x), y)), 0., 1.46, 1.62, 0.38);
         }
         let n = if cab {
             8.

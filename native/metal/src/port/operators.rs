@@ -108,6 +108,8 @@ pub const MOST_BYTES: usize = 2 << 20;
 pub const MOST_FILE: usize = 24 << 20;
 /// 이름의 글자 수.
 pub const MOST_LETTERS: usize = 40;
+/// 바꿔 쓸 간판의 수.
+pub const MOST_SIGNS: usize = 500;
 /// 화면에 쓰는 크기. 큰 그림도 이만큼만 메모리에 둔다.
 const KEPT: f64 = 768.;
 
@@ -257,11 +259,13 @@ fn tidy(name: &str) -> Option<String> {
     Some(words.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
-/// 모든 운영사의 이름과 마크.
+/// 모든 운영사의 이름과 마크, 그리고 거리의 간판.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Book {
     pub name: String,
     list: Vec<Identity>,
+    /// 앱에 든 지어낸 간판과 그 자리에 쓸 글.
+    signs: BTreeMap<String, &'static str>,
 }
 impl Default for Book {
     fn default() -> Self {
@@ -269,7 +273,7 @@ impl Default for Book {
             let [ko, en] = o.plain();
             Identity { ko, en, ..Identity::default() }
         };
-        Self { name: String::new(), list: Operator::ALL.iter().map(plain).collect() }
+        Self { name: String::new(), list: Operator::ALL.iter().map(plain).collect(), signs: BTreeMap::new() }
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -280,6 +284,8 @@ struct File {
     name: String,
     #[serde(default)]
     operators: BTreeMap<String, Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    signs: BTreeMap<String, String>,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Entry {
@@ -319,7 +325,7 @@ impl Book {
     }
     /// 아무것도 바꾸지 않은 상태.
     pub fn is_plain(&self) -> bool {
-        self.list == Self::default().list
+        self.signs.is_empty() && self.list == Self::default().list
     }
     /// 바뀐 것만 적은 프리셋 파일.
     pub fn write(&self) -> String {
@@ -336,7 +342,8 @@ impl Book {
                 operators.insert(who.id().into(), entry);
             }
         }
-        serde_json::to_string_pretty(&File { format: FORMAT.into(), version: 1, name: self.name.clone(), operators }).unwrap_or_default()
+        let signs = self.signs.iter().map(|(sign, &text)| (sign.clone(), text.into())).collect();
+        serde_json::to_string_pretty(&File { format: FORMAT.into(), version: 1, name: self.name.clone(), operators, signs }).unwrap_or_default()
     }
     /// 밖에서 온 파일이므로 아무것도 믿지 않는다. 하나라도 어긋나면 전부 버린다.
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
@@ -351,6 +358,14 @@ impl Book {
             return Err("더 새로운 앱에서 만든 프리셋입니다.".into());
         }
         let mut book = Self { name: tidy(&file.name).unwrap_or_default(), ..Self::default() };
+        if file.signs.len() > MOST_SIGNS {
+            return Err(format!("간판이 {MOST_SIGNS}개보다 많습니다."));
+        }
+        for (sign, text) in &file.signs {
+            if let (Some(sign), Some(text)) = (tidy(sign), tidy(text)) {
+                book.signs.insert(sign, keep(&text));
+            }
+        }
         for (id, entry) in &file.operators {
             // 다음 판에서 생긴 운영사는 지나간다.
             let Some(who) = Operator::parse(id) else { continue };
@@ -429,6 +444,12 @@ pub fn ko(who: Operator) -> &'static str {
 }
 pub fn en(who: Operator) -> &'static str {
     book().get(who).en
+}
+/// 거리의 간판에 쓰는 글. 앱에는 지어낸 이름만 있고, 프리셋이 정하면 그것을 `true`와 함께 준다.
+/// 한 간판에 글이 여럿이면 `|`로 나눈다.
+pub fn sign(plain: &'static str) -> (Vec<&'static str>, bool) {
+    let own = book().signs.get(plain).copied();
+    (own.unwrap_or(plain).split('|').collect(), own.is_some())
 }
 pub fn has_mark(who: Operator) -> bool {
     book().get(who).mark(Slot::Symbol).is_some()
@@ -528,6 +549,7 @@ mod tests {
         assert!(book.is_plain() && Book::read(book.write().as_bytes()).unwrap() == book);
         book.rename(Operator::City, " 한빛\n도시철도 ", "");
         book.set_mark(Operator::City, Slot::Word, Some(Mark::read(&png(80, 40)).unwrap()));
+        book.signs.insert("골목커피".into(), "가온커피|GAON");
         let again = Book::read(book.write().as_bytes()).unwrap();
         assert_eq!(again, book);
         let city = again.get(Operator::City);
@@ -539,6 +561,8 @@ mod tests {
         assert_eq!(mark.strips(5).len(), 5);
         let mut reset = again;
         reset.reset(Operator::City);
+        assert!(!reset.is_plain());
+        reset.signs.clear();
         assert!(reset.is_plain());
     }
     #[test]

@@ -355,12 +355,18 @@ PEOPLE = [
     dict(sex='female', ages={'young': 1.}, shapes={'head/head-diamond': .3, 'cheek/?-cheek-bones-incr': .2, 'eyes/?-eye-trans-out': .15, 'eyes/?-eye-eyefold-down': .6, 'nose/nose-point-up': .2, 'nose/nose-width1-incr': .2, 'mouth/mouth-scale-horiz-incr': .2, 'mouth/mouth-lowerlip-volume-incr': .2},
          skin=(skin('female', 'young', 3), (.839, .509, .347)), hair='toigo_inverted_bob', lash='eyelashes03', brow=('eyebrow001', (.05, 1.0, .0005))),
     dict(sex='male', ages={'young': 1.}, shapes={'head/head-triangular': .25, 'eyes/?-eye-trans-in': .1, 'eyes/?-eye-scale-decr': .1, 'eyes/?-eye-eyefold-down': .5, 'nose/nose-curve-convex': .2, 'mouth/mouth-scale-horiz-incr': .2, 'chin/chin-bones-incr': .2, 'ears/?-ear-wing-incr': .3},
-         skin=(skin('male', 'young', 3), (.658, .386, .250)), hair='short04', lash='eyelashes03', brow=('eyebrow009', (.05, 1.2, .0015))),
+         skin=(skin('male', 'young', 3), (.658, .386, .250)), hair='short02', lash='eyelashes03', brow=('eyebrow009', (.05, 1.2, .0015))),
     dict(sex='female', senior=True, ages={'old': 1.}, shapes={'head/head-oval': .3, 'cheek/?-cheek-volume-decr': .25, 'eyes/?-eye-eyefold-down': .5, 'eyes/?-eye-corner2-down': .25, 'mouth/mouth-scale-horiz-incr': .2},
          skin=(skin('female', 'old', 2), (.761, .371, .216)), hair='short01', lash='eyelashes03', brow=('eyebrow009', (.0, .9, 0.))),
     dict(sex='male', senior=True, ages={'old': 1.}, shapes={'head/head-round': .3, 'head/head-fat-incr': .25, 'eyes/?-eye-eyefold-down': .5, 'nose/nose-volume-incr': .25, 'ears/?-ear-scale-incr': .2},
          skin=(skin('male', 'old', 2), (.604, .227, .105)), hair='short02', lash='eyelashes03', brow=('eyebrow004', (.30, 1.1, .001))),
 ]
+# What they have in common beyond the shapes above: a low bridge of the nose,
+# eyes that lie forward under a smooth lid, a shallow brow.
+COMMON = {
+    'nose/nose-greek-decr': .30, 'nose/nose-scale-depth-decr': .25, 'nose/nose-hump-decr': .15,
+    'eyes/?-eye-epicanthus-in': .30, 'eyes/?-eye-eyefold-convex': .30, 'eyes/?-eye-push1-out': .20,
+}
 HAIR_MEANS = {
     'short01': (.013, .013, .013),
     'toigo_curled_under_bob_with_bangs': (.1329, .0404, .0116),
@@ -387,7 +393,7 @@ def make(who):
     for age, k in who['ages'].items():
         bend(body, f'macrodetails/asian-{who["sex"]}-{age}', k)
         bend(body, f'macrodetails/universal-{who["sex"]}-{age}-averagemuscle-averageweight', k)
-    for name, k in who['shapes'].items():
+    for name, k in [*COMMON.items(), *who['shapes'].items()]:
         for side in 'lr' if '?' in name else ' ':
             bend(body, name.replace('?', side), k)
     # Awake and at ease rather than blank.

@@ -4,7 +4,8 @@ use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
+use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
@@ -38,13 +39,30 @@ fn station_place(c: &Course, st: &Platform, d: f64) -> (usize, f64) {
     (active, station_metre(active, (d - st.d) * c.dir))
 }
 pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
+    // Every train of the shared map sees the roads of the trunk.
+    if let Some(roads) = seen(c, d, &|trunk, at| Some(yeongdeungpo_layout(trunk, trunk.nearest(at), at))) {
+        return roads;
+    }
     let (active, s) = station_place(c, st, d);
     let origin = road(active, s);
-    std::array::from_fn(|i| (road(i, s) - origin) * c.dir)
+    let own: [f64; ROADS] = std::array::from_fn(|i| (road(i, s) - origin) * c.dir);
+    // The trunk meets the roads of OSM where the yard ends. The sidings keep
+    // their places between them.
+    let near = 1. - smoothstep(300., 475., js::abs(d - st.d));
+    let Some([down, up, main, back, _]) = six(c, d).filter(|_| near < 1. && reference(c)) else { return own };
+    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[6], back), (own[7], main)];
+    own.map(|x| {
+        let i = knots.iter().skip(1).take(3).filter(|k| x < k.0).count();
+        let ((a, p), (b, q)) = (knots[i], knots[i + 1]);
+        if x >= a { x } else { mix(p + (q - p) * (x - a) / (b - a), x, near) }
+    })
 }
 /// The edges of the platforms. The one of road 5 goes straight on where the
 /// track turns away to its points, but keeps to a train that stops there.
 fn platform_roads(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
+    if let Some(roads) = seen(c, d, &|trunk, at| Some(platform_roads(trunk, trunk.nearest(at), at))) {
+        return roads;
+    }
     let (active, s) = station_place(c, st, d);
     let origin = road(active, s);
     let last = if active == 4 { -140. } else { -90. };
@@ -52,8 +70,19 @@ fn platform_roads(c: &Course, st: &Platform, d: f64) -> [f64; ROADS] {
 }
 /// The sidings beside a point, on the scale of `yeongdeungpo_layout`.
 pub fn yeongdeungpo_sidings(c: &Course, st: &Platform, d: f64) -> Vec<f64> {
-    let (active, s) = station_place(c, st, d);
-    sidings().iter().filter(|t| t.reaches(s)).map(|t| (t.side(s) - road(active, s)) * c.dir).collect()
+    // A place that does not depend on the train, like the roads above.
+    let side = |t: &Siding| {
+        let on = |c: &Course, d: f64| {
+            let (active, s) = station_place(c, c.nearest(d), d);
+            t.reaches(s).then(|| [(t.side(s) - road(active, s)) * c.dir])
+        };
+        match seen::<1>(c, d, &|_, _| Some([0.])) {
+            Some(_) => seen(c, d, &on),
+            None => on(c, d),
+        }
+    };
+    debug_assert_eq!(c.nearest(d).stop.code, st.stop.code);
+    sidings().iter().filter_map(side).map(|[x]| x).collect()
 }
 
 pub fn yeongdeungpo_axis(c: &Course, st: &Platform, d: f64, down: bool) -> f64 {
@@ -122,15 +151,15 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         };
         (sidings().iter().map(reach).fold(edge, js::min) - road(active, s)) * c.dir
     };
-    // The gantries end outside the last siding with a wire, and outside all
-    // of them where these spread out.
+    // The gantries end outside the last siding with a wire, where the footing
+    // has room beside a train, and otherwise outside all of them.
     let post = |d: f64| {
         let (active, s) = place(d);
         let mut tracks: Vec<f64> = sidings().iter().filter(|t| t.reaches(s)).map(|t| t.side(s)).collect();
         tracks.push(road(8, s));
         tracks.sort_by(|a, b| b.total_cmp(a));
         let wired = sidings().iter().filter(|t| t.wired && t.reaches(s)).map(|t| t.side(s)).fold(road(8, s), js::min);
-        let gap = tracks.windows(2).find(|p| p[0] <= wired + 0.01 && p[0] - p[1] > 3.9);
+        let gap = tracks.windows(2).find(|p| p[0] <= wired + 0.01 && p[0] - p[1] > 4.3);
         (gap.map_or(tracks[tracks.len() - 1] - 3., |p| (p[0] + p[1]) / 2.) - road(active, s)) * c.dir
     };
     let shift = |d: f64| (left(d) + right(d)) * 0.5;
@@ -278,7 +307,9 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
             track(&axis, &beside, t.wired, u, v);
             // The other ends run into a road or on into the map.
             let first = if c.dir > 0. { u } else { v };
-            if DEAD_ENDS.iter().any(|x| js::abs(x - t.from) < 2.) && place(first).1 - t.from < 1. {
+            // A stretch may also start just behind the buffer stop.
+            let ends = !t.reaches(place(first - 0.5 * c.dir).1);
+            if ends && DEAD_ENDS.iter().any(|x| js::abs(x - t.from) < 2.) {
                 buffer(b, first, axis(first), -c.dir);
             }
         }

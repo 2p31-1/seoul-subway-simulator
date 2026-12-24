@@ -6,6 +6,7 @@ use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::metropolitan_seats::Bench;
 use crate::train::printing::{AIRPORT_PLACARD, PLACARD, SCREEN};
+use crate::train::partition::cab_wall;
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
 
@@ -28,7 +29,7 @@ const TRAVEL: Rect = SCREEN.travel;
 // The door display, two door telltales and gangway LED share one live texture.
 const ROUTE: Rect = [TRAVEL[0], TRAVEL[1], TRAVEL[2], TRAVEL[3] * 0.826];
 
-const GANGWAY: Rect =
+pub const GANGWAY: Rect =
     [TRAVEL[0] + TRAVEL[2] * 0.054, TRAVEL[1] + TRAVEL[3] * 0.847, TRAVEL[2] * 0.892, TRAVEL[3] * 0.15];
 
 fn lamp(s: f64) -> Rect {
@@ -159,7 +160,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         for k in js::range_to(0., 11.) {
             let z = mix(a + 0.036, b - 0.036, k / 11.);
             m.rod(RAIL, STEEL, [x, y, z], [x, t, z], 0.014, 7., 0.014, true);
-            m.rod(RAIL, STEEL, [x, y, z - 0.033], [x, y, z + 0.033], 0.023, 8., 0.023, true);
+            m.sleeve(RAIL, STEEL, [x, y, z], 0.033, 0.017, 0.023, 10.);
         }
         for k in js::range(0., 50.) {
             let z = mix(a, b, (k + 0.5) / 50.);
@@ -167,7 +168,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
                 continue;
             }
             let base = y - (if k % 2. == 0. { 0.127 } else { 0.18 });
-            m.rod(RAIL, STEEL, [x, y, z - 0.026], [x, y, z + 0.026], 0.027, 8., 0.027, true);
+            m.sleeve(RAIL, STEEL, [x, y, z], 0.026, 0.017, 0.027, 10.);
             m.rod(STRAP, rgb(0x92979a), [x, y, z], [x, base, z], 0.012, 5., 0.012, true);
             let triangular = js::abs(z) < 7.7;
             let shape: Vec<UV> = if triangular {
@@ -293,36 +294,6 @@ fn passage(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, z: f64, side: f64) {
     }
 }
 
-fn cab_partition(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
-    let y = f.floor;
-    let z = g.cab_back;
-    let w = g.half - 0.111;
-    let wall = flat_at(z);
-    for s in SIDES {
-        m.sheet(LINING, WHITE, &wall, s * 0.133, y, s * w, g.ceiling, None);
-    }
-    m.sheet(LINING, WHITE, &wall, -0.133, y, 0.133, y + 1.015, None);
-    m.sheet(LINING, WHITE, &wall, -0.133, y + 1.73, 0.133, g.ceiling, None);
-    m.ring(RAIL, STEEL, &flat_at(z + 0.003), 0., y + 1.013, 0.631, 2.023, 0.035, 0.018);
-    m.ring(RUBBER, rgb(0x252a30), &flat_at(z + 0.006), 0., y + 1.371, 0.318, 0.768, 0.096, 0.028);
-    m.round(PANE, rgb(0x405464), &flat_at(z + 0.004), 0., y + 1.371, 0.276, 0.722, 0.075, 3.);
-    m.box_(RAIL, STEEL, [-0.239, y + 0.929, z + 0.015], [0.029, 0.152, 0.026]);
-    if !m.detailed {
-        return;
-    }
-    m.sticker(MONITOR, GANGWAY, &flat_at(z + 0.007), -0.864, y + 2.115, 0.88, 0.083);
-    m.sticker(MONITOR, SCREEN.car_label, &flat_at(z + 0.008), 0., y + 1.867, 0.312, 0.098);
-    m.sticker(STICKER, PLACARD.call, &flat_at(z + 0.009), 0.912, y + 1.382, 0.127, 0.182);
-    m.sticker(STICKER, PLACARD.staff, &flat_at(z + 0.007), 0., y + 0.839, 0.181, 0.072);
-    m.ring(RAIL, STEEL, &flat_at(z + 0.004), -0.866, y + 1.487, 0.916, 0.778, 0.018, 0.006);
-    m.box_(RAIL, STEEL, [0.979, y + 0.535, z + 0.057], [0.235, 0.627, 0.112]);
-    m.rod(GEL, rgb(0xc1212c), [0.979, y + 0.227, z + 0.143], [0.979, y + 0.642, z + 0.143], 0.072, 12., 0.072, true);
-    m.box_(RUBBER, rgb(0x24262b), [0.979, y + 0.675, z + 0.143], [0.111, 0.042, 0.058]);
-    for h in [0.736, 0.89] {
-        m.rod(RAIL, STEEL, [-1.259, y + h, z + 0.058], [-0.419, y + h, z + 0.058], 0.014, 8., 0.014, true);
-    }
-}
-
 fn baggage(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64) {
     let point = |d: f64, h: f64, z: f64| [s * (f.width / 2. - d), f.floor + h, mid + z];
     for dz in [-0.55, 0.55] {
@@ -361,7 +332,7 @@ pub fn airport_interior(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, cab: bool) {
     ceiling(m, f, g);
     passage(m, f, g, g.back - 0.029, -1.);
     if cab {
-        cab_partition(m, f, g);
+        cab_wall(m, f, g);
     } else {
         passage(m, f, g, g.cab_back, 1.);
     }

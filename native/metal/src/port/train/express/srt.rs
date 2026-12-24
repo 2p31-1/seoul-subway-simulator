@@ -12,7 +12,7 @@ const LOOK: Look = Look {
     print: mat("srt print"),
     number: "303",
     seats: "14D → 1A",
-    cloth: [rgb(0xaea596), rgb(0x86113c)],
+    cloth: [rgb(0xaea596), rgb(0x80194a)],
     weave: [1., 9.],
     trim: [rgb(0x4b3138), rgb(0x763c55)],
     rest: rgb(0xece6dc),

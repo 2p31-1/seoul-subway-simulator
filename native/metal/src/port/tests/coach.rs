@@ -229,12 +229,10 @@ fn coaches_match_the_web() {
     ] {
         list.push((handle_layout(code, vehicle) == HandleLayout::Twin) as u8 as f64)
     }
-    for six in [false, true] {
-        for two in [false, true] {
-            use Panel::*;
-            for key in [Cctv, Pressure, Speed, Lamps, Consist, Map, Sheet] {
-                list.extend(fascia(-0.4, 1.15, -9.8, key, 0.025, six, two)(0.07, -0.11))
-            }
+    for code in ["K4", "K2", "K6"] {
+        use Panel::*;
+        for key in [Cctv, Pressure, Speed, Lamps, Consist, Map, Sheet] {
+            list.extend(fascia(-0.4, 1.15, -9.8, key, 0.025, code)(0.07, -0.11))
         }
     }
     r.numbers("common", &list);

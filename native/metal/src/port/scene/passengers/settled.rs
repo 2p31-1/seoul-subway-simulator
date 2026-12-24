@@ -122,7 +122,13 @@ fn freeze(l: &Look, stance: &Stance) -> Settled {
                 zone,
             });
         }
-        out.indices.extend(g.indices.iter().map(|i| first + i));
+        // The foot of the neck spreads over the shoulders, under every top there
+        // is. Behind and beside it nothing but the clothes may be seen.
+        let hidden = |i: &u32| {
+            let v = &g.vertices[*i as usize].position;
+            matches!(p, Piece::Face(_)) && v[1] < 1.425 && v[2] < 0.03
+        };
+        out.indices.extend(g.indices.chunks_exact(3).filter(|t| !t.iter().all(hidden)).flatten().map(|i| first + i));
     }
     out
 }

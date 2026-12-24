@@ -11,7 +11,7 @@ use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::{Batch, P, P3, ProfilePoint, Sweep};
-use crate::scene::way::{gap_at, siding_at};
+use crate::scene::way::{far_siding_at, siding_at};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
@@ -112,7 +112,7 @@ fn wall(b: &Batch, &Look { side, bands, post, bay, lean, off, bank, .. }: &Look,
     // The course runs on the left of the plan, so its own refuge lies at -x.
     let c = &*b.course;
     let s = if (side == Yongmun) == (c.dir > 0.) { -1. } else { 1. };
-    let axis = |d: f64| s * off + if s < 0. { siding_at(c, d) } else { gap_at(c, d) - siding_at(c, d) };
+    let axis = |d: f64| s * off + if s < 0. { siding_at(c, d) } else { far_siding_at(c, d) };
     let top = bands[bands.len() - 1].0;
     let lay = |key: Mat, line: &[ProfilePoint], color: u32| {
         b.sweep_with(key, a, z, line, color, 2., 4., Sweep { shift: Some(&axis), ..Default::default() })

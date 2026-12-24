@@ -418,6 +418,12 @@ impl Rack {
             let Some(whole) = whole else { continue };
             let base = mesh.vertices.len() as u32;
             for (lod, list) in lists[k].iter().enumerate() {
+                // The last triangles of something small, as an eyebrow, stay
+                // however far away it is.
+                if list.is_empty() && lod > 0 {
+                    ends[k * step][lod] = ends[k * step][lod - 1];
+                    continue;
+                }
                 let from = mesh.indices.len() as u32;
                 mesh.indices.extend(list.iter().map(|v| base + v));
                 ends[k * step][lod] = [from, mesh.indices.len() as u32];
@@ -481,6 +487,18 @@ mod tests {
         println!("triangles of all meshes by distance: {total:?}");
     }
     /// A sheet of cloth with a fold in it loses all but its fold and its rim.
+    #[test]
+    fn nothing_is_gone_from_afar() {
+        for (k, layer) in LAYERS.into_iter().enumerate() {
+            let rack = Rack::new(PIECES + k, LAYERS.len(), (0..HEADS).map(|head| portrait::whole(head, layer)));
+            for head in (0..HEADS).filter(|head| portrait::whole(*head, layer).is_some()) {
+                for lod in 0..LODS {
+                    let [from, to] = rack.list(PIECES + head * LAYERS.len() + k, lod);
+                    assert!(from < to, "{layer:?} of {head} at {lod}");
+                }
+            }
+        }
+    }
     #[test]
     fn flat_cloth_needs_few_triangles() {
         let n = 24;
