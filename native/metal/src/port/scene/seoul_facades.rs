@@ -4,6 +4,7 @@ use super::geometry::{Batch, PI, Random, WHITE, random, tint};
 #[path = "dangsan_walk.rs"]
 mod dangsan_walk;
 use dangsan_walk::dangsan_walk;
+use super::avenue_trees;
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
@@ -230,10 +231,21 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
         4 if !WEB_LOOK && shape == 3 => 0xb4d09c,
         n => FOLIAGE_COLORS[n],
     };
-    let shade = tint(shade, 0.39 + rng.next() * 0.47);
+    let [light, turn, girth] = std::array::from_fn(|_| rng.next());
+    // The cards only stand for woods and bushes. Seen from a footway in
+    // winter they are not a tree.
+    if !thicket && height >= 2.5 && b.kit.has(avenue_trees::WOOD) {
+        if !b.on_street(x, z, js::min(2.2, width * 0.18)) {
+            let kind = avenue_trees::mixed(v3(x, y, z), matches!(shade, 0xb5d5bd | 0xadd0ac));
+            let width = js::min(width, height * 0.95) * (0.86 + girth * 0.2);
+            avenue_trees::stand(b, kind, v3(x, y, z), [width, height * 0.93, 0.92], [turn, light]);
+        }
+        return;
+    }
+    let shade = tint(shade, 0.39 + light * 0.47);
     let mut matrix = Matrix4::new();
-    matrix.make_rotation_y(rng.next() * PI);
-    matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
+    matrix.make_rotation_y(turn * PI);
+    matrix.scale(v3(width * (0.86 + girth * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
     if b.on_street(x, z, js::min(2.2, width * 0.18)) || in_ramp(&b.course, x, z, 0.3) {
         return;

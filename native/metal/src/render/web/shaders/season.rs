@@ -62,19 +62,24 @@ pub fn canopy(text: &str) -> String {
     vec3 turned=light*mix(vec3(1.95,1.25,.30),vec3(2.15,.82,.38),smoothstep(.45,.9,kind));
     now=mix(now,turned,season.z*falls);
     now*=mix(vec3(1.),vec3(1.42,1.34,.86),season.w*falls);
-    now=mix(now,light*vec3(1.42,1.12,.90),season.y*falls);
+    now=mix(now,(.045+.25*light)*vec3(1.08,.99,.90),season.y*falls);
     diffuseColor.rgb=now;
-    // 잎이 지면 잔가지 사이로 뒤가 보인다. 멀어서 한 화소에 여럿이 들면 고르게 옅어진다.
-    vec2 twig=vMapUv*vec2(330.,190.);
-    float fine=1.-smoothstep(.35,1.1,max(fwidth(twig.x),fwidth(twig.y)));
-    vec2 q=floor(twig);
-    float speck=fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);
-    // 떨어져서 보면 잔가지 대신 가지 다발 사이의 틈이 보인다.
-    vec2 bough=vMapUv*vec2(96.,58.);
-    float broad=1.-smoothstep(.5,1.4,max(fwidth(bough.x),fwidth(bough.y)));
-    float gap=fract(sin(dot(floor(bough),vec2(39.346,11.135)))*24634.6345);
-    float open=mix(.42,mix(.16+.62*gap,.02+.95*speck,fine),broad);
-    diffuseColor.a*=mix(1.,open,season.y*falls);
+    // 잎이 지면 가지만 남는다. 그림마다 갈래진 자리에서 부챗살로 뻗는 가지를 그린다. 끝으로 갈수록
+    // 가늘고 촘촘하다.
+    vec2 fork=vMapUv-(vMapUv.y<.5?vec2(vMapUv.x<.54?.315:.757,.17):vec2(vMapUv.x<.5?.263:.75,.55));
+    float reach=length(fork);
+    float turn=atan(fork.x,fork.y)+.26*(limbNoise(vMapUv*9.)-.5)+.045*(limbNoise(vMapUv*40.+vec2(9.,0.))-.5);
+    float pixel=max(length(dFdx(vMapUv)),length(dFdy(vMapUv)));
+    float limbs=max(limb(turn*2.1,2.1,reach,.0034-.008*reach,0.,pixel),limb((turn+.3)*5.3,5.3,reach,.0015-.002*reach,.08,pixel));
+    limbs=max(limbs,limb((turn+.5*reach)*11.,11.,reach,.0007,.15,pixel));
+    limbs=max(limbs,limb((turn-.9*reach)*17.,17.,reach,.0005,.19,pixel));
+    limbs=max(limbs,limb((turn+1.3*reach)*23.,23.,reach,.0004,.24,pixel));
+    // 멀어서 잔가지가 한 화소보다 가늘면 성긴 점으로 남긴다.
+    float cell=exp2(ceil(log2(max(pixel,.00001)*1.4)));
+    limbs=mix(limbs,step(limbSpeck(floor(vMapUv/cell)),.30),smoothstep(.0015,.0035,pixel));
+    // 갈래 아래는 그림의 줄기 그대로다.
+    if(fork.y<0.&&abs(fork.x)<.035) limbs=1.;
+    diffuseColor.a*=mix(1.,limbs,season.y*falls);
     snowRetention=1.-.78*season.y*falls;
   }
   #elif defined( USE_COLOR )
@@ -98,7 +103,20 @@ pub fn canopy(text: &str) -> String {
 }
 
 /// 그림 없는 입체 가로수(`avenue_trees.rs`). 매끈한 잎 덩어리의 가장자리를 잎 크기로 뜯고 얼룩을 준다.
-const CROWN: &str = "#if defined( USE_COLOR ) && !defined( USE_MAP )
+const CROWN: &str = "#if defined( USE_COLOR ) && defined( USE_MAP )
+float limbSpeck(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+float limbNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(limbSpeck(i),limbSpeck(i+vec2(1.,0.)),f.x),mix(limbSpeck(i+vec2(0.,1.)),limbSpeck(i+vec2(1.)),f.x),f.y);
+}
+// 갈래에서 뻗는 가지 한 벌. 각도를 count로 나눈 칸마다 하나이고 from보다 안쪽에는 없다.
+float limb(float turn,float count,float reach,float width,float from,float pixel){
+  float off=(.5-abs(fract(turn)-.5))/count*reach;
+  return step(from,reach)*(1.-smoothstep(width-.5*pixel,width+.6*pixel,off));
+}
+#endif
+#if defined( USE_COLOR ) && !defined( USE_MAP )
 float leafSpeck(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,39.425)))*43758.5453);}
 #endif
 ";
