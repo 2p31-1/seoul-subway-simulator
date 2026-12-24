@@ -70,6 +70,7 @@ pub fn action(act: Act) -> Option<Action> {
         Act::DoorAuto => Action::DoorAuto,
         Act::Headlight => Action::Headlight,
         Act::Foglight => Action::Foglight,
+        Act::Wiper => Action::Wiper,
         Act::Door => Action::Door,
         Act::Ato => Action::Ato,
         Act::Neutral => Action::Coast,
@@ -107,6 +108,7 @@ pub fn part(part: Part) -> Option<Act> {
         Part::AutoDoors => Act::DoorAuto,
         Part::Headlight => Act::Headlight,
         Part::Foglight => Act::Foglight,
+        Part::Wiper => Act::Wiper,
         Part::Assist => Act::Assist,
         Part::Regen => Act::Regen,
         Part::Pause => Act::Pause,
@@ -160,6 +162,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         quiet_derail: p.quiet_derail,
         debug: p.debug,
         captions: p.captions,
+        wipers: p.wipers,
     }
 }
 /// Settings which the game changes by a key.

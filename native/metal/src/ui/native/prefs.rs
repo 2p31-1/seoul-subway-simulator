@@ -32,6 +32,8 @@ pub struct Prefs {
     /// Announcements in writing. Until it is chosen: where a voice is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captions: Option<bool>,
+    /// The wipers follow the rain until the switch is touched.
+    pub wipers: bool,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -55,6 +57,7 @@ impl Default for Prefs {
             quiet_derail: false,
             debug: false,
             captions: None,
+            wipers: true,
         }
     }
 }
@@ -109,6 +112,7 @@ impl Prefs {
             Toggle::Assist => &mut self.assist,
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
+            Toggle::Wipers => &mut self.wipers,
             Toggle::QuietDerail => &mut self.quiet_derail,
             Toggle::Debug => &mut self.debug,
         };
@@ -125,6 +129,7 @@ impl Prefs {
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
             (Toggle::OldChime, self.old_chime),
+            (Toggle::Wipers, self.wipers),
             (Toggle::Captions, self.captions.unwrap_or(!voiced)),
             (Toggle::QuietDerail, self.quiet_derail),
             (Toggle::Debug, self.debug),

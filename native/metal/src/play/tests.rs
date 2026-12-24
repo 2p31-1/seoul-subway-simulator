@@ -1,5 +1,6 @@
 use super::*;
 use seoul_port::{
+    drive::wiper::Speed,
     scene::{derailment::Cause, person::Controls},
     seoul::environment::Preferences,
     simulation::Phase,
@@ -17,10 +18,13 @@ struct Still {
     frames: usize,
     /// What every step on foot or in the air was given.
     steps: Vec<Controls>,
+    /// What every frame of walking through the car was given.
+    strolls: Vec<[f64; 2]>,
+    wiper: Speed,
 }
 impl Still {
     fn new(mode: Camera) -> Self {
-        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![] }
+        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![], strolls: vec![], wiper: Speed::Off }
     }
 }
 impl Scene for Still {
@@ -51,6 +55,22 @@ impl Scene for Still {
     fn turn_head(&mut self, _: f64, _: f64) {}
     fn zoom(&mut self, _: f64) {}
     fn walk(&mut self, _: f64, _: f64) {}
+    fn walkable(&self) -> bool {
+        self.mode.riding()
+    }
+    fn stroll(&mut self, _: f64, forward: f64, right: f64) {
+        self.strolls.push([forward, right]);
+    }
+    fn settle(&mut self) -> Option<bool> {
+        self.sitting = !self.sitting;
+        Some(true)
+    }
+    fn wiper(&mut self, turn: bool) -> Speed {
+        if turn {
+            self.wiper = self.wiper.next();
+        }
+        self.wiper
+    }
     fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {
         self.frames += 1;
     }
@@ -216,6 +236,56 @@ fn a_trip_from_the_start_screen_to_the_next_station() {
     p.press("Escape");
     p.click("노선도로 돌아가기");
     assert!(p.session.game().is_none() && p.scene.is_none() && p.says("직접 운전"));
+}
+
+/// The keys of the driver do the same in the saloon, where the arrows walk.
+#[test]
+fn a_driver_can_walk_through_the_saloon() {
+    fn hold(p: &mut Player, code: &str, down: bool) {
+        let key = Key::parse(code).unwrap();
+        p.session.key(p.scene.as_mut(), KeyPress { key, repeat: false, shift: false, control: false, command: false }, down);
+        p.frame();
+    }
+    let mut p = Player::new(1440., 1300.);
+    p.click("3호선");
+    p.click("직접 운전");
+    p.run(12.);
+    p.click("문 닫기");
+    p.run(8.);
+    // In the cab the arrows move the reverser.
+    let reverser = p.sim().reverser;
+    p.press("ArrowDown");
+    assert!(p.sim().reverser != reverser);
+    p.press("ArrowUp");
+    assert_eq!(p.sim().reverser, reverser);
+    assert!(p.scene.as_ref().unwrap().strolls.is_empty());
+    p.click("객실");
+    assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Passenger);
+    // Here they walk and leave it alone.
+    hold(&mut p, "ArrowDown", true);
+    p.run(0.2);
+    hold(&mut p, "ArrowDown", false);
+    hold(&mut p, "ArrowUp", true);
+    p.run(0.2);
+    hold(&mut p, "ArrowUp", false);
+    let walked = std::mem::take(&mut p.scene.as_mut().unwrap().strolls);
+    assert!(walked.contains(&[-1., 0.]) && walked.contains(&[1., 0.]), "{walked:?}");
+    assert!(p.sim().reverser == reverser && p.sim().notch == 0);
+    // W still is the handle, and nobody walks by it.
+    p.press("KeyW");
+    assert!(p.sim().notch > 0);
+    assert!(p.scene.as_ref().unwrap().strolls.iter().all(|s| *s == [0., 0.]));
+    p.press("KeyN");
+    assert_eq!(p.sim().notch, 0);
+    p.press("KeyE");
+    assert!(p.scene.as_ref().unwrap().sitting);
+    // The wiper is one key in every view.
+    for (view, step) in [("운전실", "간헐"), ("외부", "저속"), ("객실", "고속"), ("운전실", "정지")] {
+        p.click(view);
+        p.press("Semicolon");
+        assert!(p.says(&format!("와이퍼 {step}")), "{view} {step}");
+    }
+    assert!(p.scene.as_ref().unwrap().strolls.iter().all(|s| *s == [0., 0.]));
 }
 
 #[test]
@@ -753,7 +823,7 @@ fn the_tab_key_comes_to_the_branches_last() {
     };
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert!(tab(true).contains("분기"));
-    assert_eq!(tab(true), "제동 보조");
+    assert_eq!(tab(true), "와이퍼");
     assert!(tab(false).contains("분기"));
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert_eq!(tab(false), "시간 배속");
@@ -798,7 +868,7 @@ fn the_tab_key_begins_anew_after_the_stops() {
 /// The button of a passenger for the stops is behind the desk of the driver.
 #[test]
 fn the_tab_key_goes_on_behind_the_desk() {
-    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "제동 보조")] {
+    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "와이퍼")] {
         let mut p = Player::new(1440., 1300.);
         let pick = Pick { key: "K3".into(), index: 20, dir: 1., booking: None, vehicle: "312025".into() };
         p.session.set_out(pick, Mode::Ride);
@@ -890,7 +960,7 @@ fn the_tab_key_stays_at_a_button_of_the_closed_menu() {
     press(&mut p, "KeyP", false);
     while press(&mut p, "Tab", true).as_deref() != Some("소리 전환") {}
     assert_eq!(press(&mut p, "Escape", false), None);
-    assert_eq!(press(&mut p, "Tab", true).as_deref(), Some("제동 보조"));
+    assert_eq!(press(&mut p, "Tab", true).as_deref(), Some("와이퍼"));
 }
 
 /// The time at which trips start is for the next one.
@@ -953,7 +1023,7 @@ fn a_menu_scrolls_in_a_low_window() {
 fn state(p: &Player) -> String {
     let game = p.session.game().unwrap();
     let ride = p.session.ride.as_ref().unwrap();
-    let look = Look { view: Camera::Cab, car: 0, sitting: false };
+    let look = Look { view: Camera::Cab, car: 0, sitting: false, at: None };
     Saved::new(&game.sim, &ride.pick, look, "", 0.).unwrap().write()
 }
 /// The app is ended without a word in each of these moments, opened again,

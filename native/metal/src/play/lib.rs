@@ -18,7 +18,7 @@ use seoul_port::{
     seoul::{
         branches::Branch,
         driving_keys::NotchAction,
-        environment::Preferences,
+        environment::{Preferences, Weather},
         service::{self, Runs},
     },
     session::{Pick, Railway},
@@ -118,6 +118,7 @@ impl Ride {
             score: false,
             branches: Vec::new(),
             caption: String::new(),
+            wiper: trip::Wiper::default(),
         };
         Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
     }
@@ -674,6 +675,10 @@ impl Session {
         }
         if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
             ride.game.frame(scene, now);
+            ride.show.wiper = trip::Wiper {
+                step: scene.wiper(false) as u8,
+                wet: matches!(ride.game.preferences.weather, Weather::Rain | Weather::Snow),
+            };
         }
         self.effects(scene.as_deref_mut());
         self.meter.frame(now);

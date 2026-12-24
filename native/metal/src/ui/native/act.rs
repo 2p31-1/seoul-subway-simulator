@@ -25,6 +25,7 @@ pub enum Act {
     DoorAuto,
     Headlight,
     Foglight,
+    Wiper,
     Door,
     Ato,
     Brake,
@@ -145,6 +146,8 @@ pub enum Toggle {
     Assist,
     Lefty,
     OldChime,
+    /// The wipers follow the rain.
+    Wipers,
     Captions,
     QuietDerail,
     /// Readings for developers and reports, apart from the frame counter.
