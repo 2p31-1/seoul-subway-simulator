@@ -22,7 +22,7 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 | `audio/speech.rs`, `audio/speech/synthesizer.rs` | 방송 문장을 기기의 음성으로 메모리에 합성한다 |
 | `audio/page.rs` | 비교용(시험과 기능 `web-oracle`). 웹 운행 코드가 보낸 메시지를 같은 믹서에 넣는다 |
 
-`field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../public/licenses/audio.md)). 방송 문안과 환승곡은 실행 중에 Rust로 만들며, 음향을 위해 빌드 때 실행하는 웹 코드는 없다.
+`field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../native/assets/licenses/audio.md)). 방송 문안과 환승곡은 실행 중에 Rust로 만들며, 음향을 위해 빌드 때 실행하는 웹 코드는 없다.
 
 믹서는 웹과 같은 배정밀도와 계산 순서를 지킨다. 한 줄을 고치면 웹과 파형이 달라지므로 음색은 `rail.js`에서 먼저 고치고 같은 식을 옮긴다. 도쿄 편성은 옮기지 않았다.
 
@@ -119,7 +119,7 @@ target/release/seoul-metal --ride-sound K3 1 잠원 150 소리.wav   # 노선 �
 
 ```sh
 cargo build --release --locked --target-dir target --target aarch64-apple-ios-sim --bin seoul-metal
-export SIMCTL_CHILD_SEOUL_MUTE=1 SIMCTL_CHILD_SEOUL_DATA=$PWD/../../public/data
+export SIMCTL_CHILD_SEOUL_MUTE=1 SIMCTL_CHILD_SEOUL_DATA=$PWD/../../native/assets/data
 xcrun simctl spawn <기기> $PWD/target/aarch64-apple-ios-sim/release/seoul-metal --ride-sound K3 1 잠원 150 /절대/경로/소리.wav
 ```
 

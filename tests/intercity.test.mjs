@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene,Vector3} from 'three'
 import db from '../public/data/seoul.json' with {type:'json'}
-import rows from '../src/seoul/intercity-data.json' with {type:'json'}
+import rows from '../native/metal/src/port/data/intercity-data.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {gwangmyeongLayout} from '../src/scene/gwangmyeong.ts'

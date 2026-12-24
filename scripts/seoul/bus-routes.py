@@ -34,7 +34,7 @@ def topis():
 def sections():
     # Limit scenery data to the vicinity of above-ground tracks and their
     # approaches. These bounds are a selection filter, not tunnel surveys.
-    db = json.loads(Path('public/data/seoul.json').read_text())
+    db = json.loads(Path('native/assets/data/seoul.json').read_text())
     corridors = {
         'K1': [('도봉산', '청량리'), ('서울역', '온수')],
         'K1S': [('구로', '석수')],
@@ -89,7 +89,7 @@ def main(locations, routes):
     if not stops:
         raise ValueError('No matching stops')
     data = {'routes': {n: terminals[n] for n in sorted(used)}, 'stops': stops}
-    Path('src/seoul/bus-stops.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':'))+'\n')
+    Path('native/metal/src/port/data/bus-stops.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':'))+'\n')
     print(len(stops), 'stops,', len(used), 'routes')
 
 

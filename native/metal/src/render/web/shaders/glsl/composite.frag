@@ -1,0 +1,49 @@
+
+uniform sampler2D frame;
+uniform sampler2D halo;
+uniform sampler2D occlusionMap;
+uniform vec2 px;
+uniform float exposure;
+uniform float daylight;
+uniform float fx;
+varying vec2 vUv;
+float h(vec2 p){return fract(52.982*(fract(dot(p,vec2(.06711056,.00583715)))));}
+// Only average contact light, never the underlying colours. Depth in
+// the green channel keeps thin poles and straps clear of the background.
+float filterAO(vec2 tc){
+  vec2 center=texture2D(occlusionMap,tc).rg;
+  if(center.y>.92)return 1.;
+  float sum=center.x*1.5,weight=1.5;
+  for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+    int d=i*i+j*j;
+    if(d==0||d>5)continue;
+    vec2 sampleAO=texture2D(occlusionMap,tc+vec2(float(i),float(j))*px).rg;
+    float dz=220.*(sampleAO.y-center.y);
+    float w=1./((1.+.33*float(d))*(1.+dz*dz));
+    sum+=sampleAO.x*w;
+    weight+=w;
+  }
+  return sum/weight;
+}
+vec3 curve(vec3 x){
+  // Filmic highlight roll-off with a low black toe and restrained saturation.
+  x=max(x,vec3(0.));
+  return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
+}
+void main(){
+  vec2 tc=vUv;
+  vec2 v=(tc-.5);
+  vec3 hdr=texture2D(frame,tc).rgb;
+  vec3 glow=texture2D(halo,tc).rgb;
+  float ao=fx>.5?filterAO(tc):1.;
+  hdr=hdr*ao+glow*.201;
+  hdr*=exposure*(1.04-mix(.76,.14,daylight)*dot(v,v));
+  hdr*=vec3(1.,1.008,1.025);
+  vec3 c=curve(hdr);
+  float l=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(l),c,1.048);
+  c+=(vec3(-.003,.001,.006)*(1.-l));
+  gl_FragColor=vec4(max(c,vec3(.0012)),1.);
+  #include <colorspace_fragment>
+  gl_FragColor.rgb+=(h(tc/px)-.5)*.0095;
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {busTerminals,getBusRoute,nearbyBusStops} from '../src/scene/bus-routes.ts'
-import data from '../src/seoul/bus-stops.json' with {type:'json'}
+import data from '../native/metal/src/port/data/bus-stops.json' with {type:'json'}
 
 test('Seoul bus stops retain ARS IDs, published lane types and TOPIS assignments',()=>{
   const seen=new Set()

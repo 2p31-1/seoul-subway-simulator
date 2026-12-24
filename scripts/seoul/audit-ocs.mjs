@@ -1,7 +1,7 @@
 // node scripts/seoul/audit-ocs.mjs [K9 Kf ...]
 // Probe the driver's road at the same wire vertices and attachment points
 // used by the renderer. Distances are simulated route metres, not survey data.
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure,routes} from '../../src/seoul/network.ts'
 import {Course} from '../../src/course.ts'
 import {contactRun,gapAt} from '../../src/scene/way.ts'

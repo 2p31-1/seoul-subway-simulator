@@ -22,7 +22,7 @@ pub enum Shape {
     Plain,
 }
 static LISTS: LazyLock<HashMap<&str, HashSet<String>>> = LazyLock::new(|| {
-    let rows: HashMap<&str, Vec<&str>> = serde_json::from_str(include_str!("../../../../../src/seoul/exit-shape.json")).unwrap();
+    let rows: HashMap<&str, Vec<&str>> = serde_json::from_str(include_str!("../data/exit-shape.json")).unwrap();
     let split = |row: &str| {
         let (station, exits) = row.split_once(' ').unwrap();
         exits.split(' ').map(|n| format!("{station}/{n}")).collect::<Vec<_>>()

@@ -46,9 +46,9 @@ cargo run --release -p seoul-render --example world -- K3 옥수 1 cab 결과.pn
 
 고친 셰이더의 원문은 세 곳에서 온다.
 
-| 원문 | 만드는 때 |
+| 원문 | 있는 곳 |
 |---|---|
-| three.js 본문, 후처리, 환경맵 필터, 구름·비, 젖은 땅의 덧붙임 | 빌드 때 `scripts/web-shaders.mjs` |
+| three.js 본문, 후처리, 환경맵 필터, 구름·비, 젖은 땅의 덧붙임 | `render/web/shaders/three.json`과 `render/web/shaders/glsl/` |
 | 재질마다 고친 것 | `render/web/shaders/programs.json`. `scripts/shader-table.mjs`로 만들고 `--check`로 웹과 같은지 본다 |
 | 표에 없는 이름 | 함께 온 웹 묶음. 없으면 기본 재질로 그리고 이름을 남긴다 |
 

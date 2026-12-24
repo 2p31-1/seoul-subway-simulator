@@ -19,7 +19,7 @@ reg={k:ids[v] for k,v in numbers.items()}
 reg.update(jD=ids['U']+['임시'],p=ids['IM'],c=ids['K_G'][3:-1]+ids['K_J'],cS=ids['K_G'][3:23]+ids['K_SE'][1:],
            cD=ids['K_G'][1::-1],cN=ids['K_G'][3:0:-1],fG=ids['G_GW']+ids['G'][4:],
            o=gtx[0][:5],oS=gtx[1][:4])
-path=Path('public/data/seoul.json')
+path=Path('native/assets/data/seoul.json')
 db=json.loads(path.read_text())
 for key,route in db.items():
     if key[1:].isalpha():

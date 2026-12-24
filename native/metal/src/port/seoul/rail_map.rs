@@ -22,7 +22,7 @@ struct Map {
     mouths: HashMap<String, usize>,
 }
 static MAP: LazyLock<Map> =
-    LazyLock::new(|| serde_json::from_str(include_str!("rail-map.json")).expect("rail-map.json"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/rail-map.json")).expect("rail-map.json"));
 
 /// x, z and rail level along a road, from north to south.
 pub fn road_points(name: &str) -> &'static [[f64; 3]] {

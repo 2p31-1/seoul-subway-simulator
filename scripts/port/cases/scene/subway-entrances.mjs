@@ -1,7 +1,7 @@
 // 지하철 출구: 지도의 모든 출구를 칸마다 놓는다. Rust 쪽은 scene/subway_entrances.rs의 시험이다.
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {subwayEntrances} from '../../../../src/scene/subway-entrances.ts'
-import entries from '../../../../src/seoul/subway-entrances.json' with {type:'json'}
+import entries from '../../../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
 import {trip,surfaces} from '../../fixture.mjs'
 
 // 완만한 비탈에 급한 비탈, 자료가 없는 땅, 선로에 걸린 자리를 섞는다.

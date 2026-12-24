@@ -3,7 +3,7 @@
 // draws, against the list the sound of the train goes by
 // (src/seoul/turnouts.ts). One line per difference, totals on stderr.
 import {MeshBasicMaterial} from 'three'
-import db from '../../public/data/seoul.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
 import {departure} from '../../src/seoul/network.ts'
 import {turnoutsBetween} from '../../src/seoul/turnouts.ts'

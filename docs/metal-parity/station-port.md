@@ -11,13 +11,13 @@
 | `platform_finish.rs` | 지하 승강장의 공용 마감([설명](../seoul-underground-platforms.md)). 역별 선택값, 바닥·벽·기둥의 줄눈 그림, 안전문 색. 재질은 역을 처음 만들 때 한 번 만든다 |
 | `stations/incheon2.rs` | 인천2호선 고가역 다섯 곳. 타원 지붕, 드러난 보, 접힌 유리벽의 세 가지 |
 | `stations/line_sheds.rs` | 3·4호선 지상역의 지붕. 역마다 다른 단면과 기둥을 표 하나로 적는다 |
-| `stations/wall_patterns.rs` | 지하역 벽의 색 띠·기둥·타일 그림. `src/seoul/wall-patterns.json`을 웹과 함께 읽는다 |
+| `stations/wall_patterns.rs` | 지하역 벽의 색 띠·기둥·타일 그림. `native/metal/src/port/data/wall-patterns.json`을 웹과 함께 읽는다 |
 | `stations/line_plaques.rs` | 3·4호선 역명판 |
 | `stations/everline.rs` | 용인경전철 역. 선로 바닥과 받침은 `guideway.rs` |
 | `stations/line2_*.rs` | 2호선 지상역 열 곳. `finish`가 역별 값과 코드로 그린 재질 아홉 가지, `elevated`가 1980년대 고가역 일곱 곳, `campus`가 한양대, `viaduct`가 선로 밑 거더와 교각 띠, `signs`가 역명판 |
-| `stations/platform_form.rs` | 지하 승강장에서 공용 방과 다른 천장·바닥·벽 밑단([설명](../seoul-platform-form.md)). `src/seoul/platform-form.json`에서 역을 고른다 |
-| `stations/plastic_seats.rs` | 3·4호선 기둥 둘레의 플라스틱 의자. `src/seoul/plastic-seats.json`을 읽는다 |
-| `stations/exit_form.rs` | 출구의 표지 기둥, 돌기둥, 난간, 기운 지붕([설명](../seoul-exit-form.md)). `src/seoul/exit-form.json`에 적힌 출구에만 둔다 |
+| `stations/platform_form.rs` | 지하 승강장에서 공용 방과 다른 천장·바닥·벽 밑단([설명](../seoul-platform-form.md)). `native/metal/src/port/data/platform-form.json`에서 역을 고른다 |
+| `stations/plastic_seats.rs` | 3·4호선 기둥 둘레의 플라스틱 의자. `native/metal/src/port/data/plastic-seats.json`을 읽는다 |
+| `stations/exit_form.rs` | 출구의 표지 기둥, 돌기둥, 난간, 기운 지붕([설명](../seoul-exit-form.md)). `native/metal/src/port/data/exit-form.json`에 적힌 출구에만 둔다 |
 | `stations/gyeongin.rs`, `stations/gyeongin_halls.rs`, `stations/oryudong.rs` | 1호선 지상역의 지붕, 선로 위 역사, 오류동역의 선로 위 공원([설명](../seoul-line1-surface-stations.md)) |
 | `stations/namwirye_hall.rs` | 남위례역 역사 |
 | `stations/line2_rails.rs` | 2호선 한강 다리의 세로 살 난간 |

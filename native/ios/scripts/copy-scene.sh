@@ -1,5 +1,5 @@
 #!/bin/bash
-# Called by copy-assets.sh in Debug builds: the web page for the app
+# Called by copy-assets.sh in Debug builds with SEOUL_RUST_FEATURES=web-oracle: the web page for the app
 # (native/ios/Scene), built from src/ into <App>.app/scene on each build, and
 # the files which only it reads.
 #   copy-scene.sh <App>.app
@@ -15,7 +15,7 @@ copy() { # <source> <destination>
     cp "$1" "$2"
     cmp "$1" "$2"
 }
-cd "$root/public"
+cd "$root/native/assets"
 for file in wasm/rail_core.wasm audio/{regions.json,field.wav,rail.js}; do
     copy "$file" "$app/$file"
 done

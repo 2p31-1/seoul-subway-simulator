@@ -3,7 +3,7 @@ import json, math, sys, osmium
 from collections import defaultdict
 from statistics import median
 
-db=json.load(open('public/data/seoul.json'))
+db=json.load(open('native/assets/data/seoul.json'))
 grid=defaultdict(list)
 def tile(p):
     return math.floor(p.real/200),math.floor(p.imag/200)

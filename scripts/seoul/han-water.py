@@ -97,6 +97,6 @@ data = dict(han=river,
             jangam=channel(source[stream], valley, 13, joined=river),
             tidal=dict(banks=rings(sea, 1.6), surface=[]))
 payload = json.dumps(data, separators=(',', ':')).encode()
-out = Path('public/data/seoul-han-water.bin')
+out = Path('native/assets/data/seoul-han-water.bin')
 out.write_bytes(gzip.compress(payload, mtime=0))
 print(len(source), 'relations,', out.stat().st_size, 'bytes')

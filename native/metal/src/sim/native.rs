@@ -804,7 +804,7 @@ mod tests {
     #[test]
     #[ignore = "measures"]
     fn a_derailment_costs_little() {
-        let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public"));
+        let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets"));
         let window = Window { width: 402., height: 874., scale: 3. };
         let screen = Screen::new(SurfaceSource::Offscreen, (1206, 2622)).unwrap();
         let mut game = Native::new(public, "{}", window, screen.device.clone(), screen.queue.clone(), None).unwrap();
