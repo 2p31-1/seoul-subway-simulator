@@ -953,7 +953,8 @@ fn sleeve(parts: &mut Figure, c: &Cut, id: f64, side: usize) {
     joins.iter().enumerate().for_each(|(i, j)| j.sew(&mut tube, i));
 }
 
-/// Trousers over boots, whose shafts are drawn in to stay under the cloth.
+/// Trousers over boots, whose shafts are drawn in and cut short: they go with
+/// the foot and would come through the cloth on a bent ankle.
 fn slacks() -> Geometry {
     let mut g = tailored::garment(tailored::SLACKS).expect("the trousers come with the game");
     let ExtraData::F32(bones) = &g.extra[0].data else { unreachable!() };
@@ -962,6 +963,7 @@ fn slacks() -> Geometry {
         if b[3] == Zone::Shoes as usize as f32 {
             let [ax, _, az] = rig::REST[leg(usize::from(x < 0.), rig::FOOT)];
             let k = 1. - 0.34 * ease((y - 0.075) / 0.045);
+            let y = y.min(0.128 + 0.1 * (y - 0.128).max(0.));
             v.position = [ax + (x - ax) * k, y, az + (z - az) * k].map(|v| v as f32);
         }
     }
