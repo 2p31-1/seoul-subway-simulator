@@ -422,6 +422,7 @@ fn texture(t: &Texture, pixels: impl Fn(&[u8]) -> Value) -> Value {
         Image::File(p) => format!("./{p}").into(),
         Image::Canvas(_) => "canvas".into(),
         Image::Pixels { data, .. } => pixels(data),
+        Image::Baked(b) => pixels(b.data),
         Image::Target(_) => Value::Null,
     };
     Value::object([
@@ -1050,6 +1051,7 @@ pub fn track(v: &Value) -> Track {
         spread: None,
         trunks: vec![],
         facing: None,
+        others: None,
         seongsu: None,
         lane: None,
         sections: v["sections"].some().map(|l| {
@@ -1082,6 +1084,7 @@ pub fn track(v: &Value) -> Track {
                 layout: t(&s["layout"]),
                 platform: t(&s["platform"]),
                 siding: t(&s["siding"]),
+                isle: None,
                 parallel: s["parallel"].some().is_some_and(Value::bool),
                 reach: s["reach"].some().map(pair),
                 absent: s["absent"].some().is_some_and(Value::bool),

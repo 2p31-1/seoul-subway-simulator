@@ -68,12 +68,7 @@ pub fn turnout_end(c: &Course, st: &Platform, side: f64) -> f64 {
     if st.stop.code == "K119" {
         return st.d + side * if side * c.dir < 0. { 185. } else { 239. };
     }
-    platform_end(c, st, side) + side * toe(c, st, side)
-}
-/// From the end of the platform to the tip of the turnout. 164 m is an estimate
-/// for the stations without a value of their own.
-pub fn toe(c: &Course, st: &Platform, side: f64) -> f64 {
-    crate::seoul::map::toe(c, st, side * c.dir).unwrap_or(164.)
+    crate::seoul::map::fit_turnout(c, st, side, platform_end(c, st, side) + side * 164.)
 }
 
 /// The middle of the stairs.
@@ -114,7 +109,7 @@ pub fn switch_geometry(start: f64, end: f64, delta: Axis, gauge: f64) -> Switch 
     Switch { sign, toe: at(0.069), crossing: at(2. * rail_centre(gauge)), dir: js::sign(end - start) }
 }
 
-pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
+pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
     let c = &*b.course;
     if !c.line.code.starts_with('K') || c.line.code == "Kp" {
         return;
@@ -144,17 +139,16 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
             if siding(end).abs() < 2. {
                 continue;
             }
-            let opposite = |x: f64| gap(x) - siding(x);
             // The road beside or behind an island joins one running road only.
             let lone = lone_road(st);
             if lone != Some(2) {
                 junction(b, d, end, &fixed, siding);
             }
             if lone != Some(1) {
-                junction(b, d, end, gap, &opposite);
+                junction(b, d, end, gap, far);
             }
             if st.siding.as_deref() == Some("middle") {
-                junction(b, end, d, siding, &opposite);
+                junction(b, end, d, siding, far);
             }
         }
     }

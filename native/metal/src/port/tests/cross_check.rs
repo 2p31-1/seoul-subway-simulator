@@ -5,15 +5,20 @@
 //! `ONLY=K1G,K1S SHIFT=0.06 cargo test --release -p seoul-port --test cross_check -- --ignored --nocapture`
 //! SHIFT는 첫 운행의 옆 선로를 옮겨, 어긋난 것을 찾아내는지 보는 값이다.
 use seoul_port::course::{Course, Platform};
+use seoul_port::scene::guro_junction::guro_beside;
 use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
-use seoul_port::scene::turnout::platform_end;
+use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::way::{gap_at, side_roads};
+use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
+use seoul_port::scene::yongsan_north_yard::yongsan_north_axes;
+use seoul_port::seoul::map::l1::open_roads;
 use seoul_port::seoul::network::{Database, departure, seoul_network};
+use seoul_port::seoul::seongsu::seongsu_cell;
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{BTreeMap, HashMap};
@@ -92,6 +97,10 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
         }
         out
     };
+    // 용산 북쪽의 구내는 두 방향의 선로가 멀리 떨어져 따로 그린다(yongsan_north_yard.rs).
+    if let Some(north) = yongsan_north_axes(c, d) {
+        return distinct(&[vec![0., gap_at(c, d)], north].concat());
+    }
     if let Some(han) = han_layout(c, d) {
         return distinct(&han.positions);
     }
@@ -103,6 +112,9 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
         return std::iter::once(0.).chain(place).collect();
     }
     let s = c.nearest(d);
+    if s.stop.code == "139" && c.line.code.starts_with("K1") && (d - s.d).abs() < 475. {
+        return distinct(&[vec![0., gap_at(c, d)], yeongdeungpo_layout(c, s, d).to_vec()].concat());
+    }
     let mut out = vec![0.];
     // 김포공항의 두 선로는 층이 다른 따로 난 굴로 들어온다. 장암과 신내는 단선이 끝나면 두 선로를 모두 그린다.
     let apart = s.layout.as_deref() == Some("stacked") && matches!(s.stop.code.as_str(), "902" | "A05") && (d - s.d).abs() < 360.;
@@ -118,7 +130,25 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
         out.extend(side_roads(c, d).filter(|x| own.iter().all(|y| (x - y).abs() > 0.3)));
     }
     out.extend(neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)));
+    out.extend(raised(c, d).iter().map(|r| r[0]));
     out
+}
+
+/// 자기 레일과 높이가 다를 수 있는 옆 선로: 노량진~신도림의 네 선로와 구로 남쪽의 갈림.
+fn raised(c: &Course, d: f64) -> Vec<[f64; 2]> {
+    open_roads(c, d).into_iter().flatten().chain(guro_beside(c, d)).collect()
+}
+
+/// 성수 서쪽에서 따로 그리는 네 선로 가운데 이 점에 가장 가까운 선로까지의 거리와 그 높이.
+fn junction(c: &Course, d: f64, x: f64, z: f64) -> Option<(f64, f64)> {
+    let cell = seongsu_cell(c, d - 5., d + 5.)?;
+    let roads = (0..4).flat_map(|k| cell.rows.windows(2).map(move |w| (w[0][k], w[1][k])));
+    let off = roads.map(|(a, b)| {
+        let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+        let t = (((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+        ((a[0] + dx * t - x).hypot(a[2] + dz * t - z), a[1] + (b[1] - a[1]) * t)
+    });
+    off.min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 const CELL: f64 = 60.;
@@ -166,7 +196,11 @@ fn joined(c: &Course) -> bool {
 /// 자기 승강장과 건너편 승강장의 양 끝.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let mut edges = vec![s.side * s.edge];
-    if s.layout.as_deref() != Some("stacked") {
+    if lone_road(s).is_some() {
+        // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
+        let roads = [0., gap_at(c, s.d)].into_iter().chain(side_roads(c, s.d));
+        edges.extend(roads.flat_map(|x| [x - s.edge, x + s.edge]));
+    } else if s.layout.as_deref() != Some("stacked") {
         edges.push(gap_at(c, s.d) - s.side * s.edge);
     }
     let end = |x: f64, side: f64| {
@@ -217,10 +251,15 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let x = x + shifted(n);
             let other = roads(e, f).into_iter().enumerate().map(|(i, q)| if i > 0 { q + shifted(m) } else { q });
             let gap = gap_at(e, f);
+            let beyond = junction(e, f, own.x, own.z);
             let (off, y) = other.fold((f64::INFINITY, y), |best, q| {
-                let level = if (q - gap - shifted(m)).abs() < 1e-6 { y + e.beside(f) } else { y };
+                let beside = raised(e, f).into_iter().find(|r| (r[0] - q).abs() < 1e-6 && q.abs() > 1e-6);
+                let level = if let Some([_, rise]) = beside {
+                    y + rise
+                } else if (q - gap - shifted(m)).abs() < 1e-6 { y + e.beside(f) } else { y };
                 if (q - x).abs() < best.0 { ((q - x).abs(), level) } else { best }
             });
+            let (off, y) = beyond.filter(|b| b.0 < off).unwrap_or((off, y));
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
                 continue;

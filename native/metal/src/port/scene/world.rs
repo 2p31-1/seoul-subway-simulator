@@ -58,6 +58,7 @@ use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
 use super::signal_traffic::Estimates;
 use super::station::Station;
+use super::town::Town;
 use super::traffic::free_timetable;
 use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
@@ -257,7 +258,8 @@ impl RailWorld {
             blocks,
             Box::new(move |b, x, z, tower| sky.skyline(b, x, z, tower)),
             park,
-        );
+        )
+        .with_town(Town::open());
         let city = Arc::new(city);
         let roofs = Arc::downgrade(&city);
         land.set_roofs(move |x, z| roofs.upgrade().map_or(f64::NEG_INFINITY, |city| city.roof(x, z)));
@@ -828,6 +830,7 @@ impl RailWorld {
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         // The people of a street are hidden with it.
         let people = prefs.passengers && prefs.roads;
+        self.parade.look_through(self.view.eye.fov);
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, people, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
 
@@ -872,7 +875,7 @@ impl RailWorld {
         self.work.pending()
     }
     /// The people on the sidewalks, tile by tile.
-    #[cfg(any(test, feature = "oracle"))]
+    #[cfg(any(test, feature = "oracle", feature = "captures"))]
     pub fn walkers(&self) -> impl Iterator<Item = &[super::street_walkers::Walker]> {
         self.ground.walkers()
     }

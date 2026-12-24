@@ -5,7 +5,7 @@
 use super::guil::{Guil, guil_axis, guil_limits};
 use super::guro_junction::guro_traffic;
 use super::guro_yard::guro_layout;
-use super::way::{gap_at, is_tube, siding_at};
+use super::way::{gap_at, is_tube, far_siding_at, siding_at};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, segment};
@@ -350,7 +350,7 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
                 None => None,
             };
             if express.is_some_and(|express| express != inner) {
-                return at(c.place(p, (gap_at(c, p) - siding_at(c, p)) * c.layout_sign(p), 0.));
+                return at(c.place(p, far_siding_at(c, p) * c.layout_sign(p), 0.));
             }
         }
     }

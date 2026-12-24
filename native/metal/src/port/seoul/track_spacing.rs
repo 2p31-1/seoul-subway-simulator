@@ -177,6 +177,14 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
             }
         }
     }
+    if line == "Kc" && stops.last().is_some_and(|s| s.name == "지평") {
+        // Both directions use platform road 4 up to the crossover short of it
+        // (OSM 934654132).
+        const CROSSOVER: f64 = 430.;
+        let d = tracks[0].stops.last().unwrap().d;
+        layout[0].last_mut().unwrap().single = Some([d - CROSSOVER, d + 700.]);
+        layout[1][0].single = Some([-700., CROSSOVER]);
+    }
     let [a, b] = layout;
     tracks[0].sections = Some(a);
     tracks[1].sections = Some(b);

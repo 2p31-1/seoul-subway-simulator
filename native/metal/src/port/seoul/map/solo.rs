@@ -1,6 +1,7 @@
 //! 나머지 계통.
 use super::Shared;
-use crate::course::{Course, elevation};
+use crate::course::{Course, Platform, elevation};
+use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::scene::way::{gap_at, siding_at};
 use crate::seoul::lanes::{mapped_spread, spread_at};
@@ -19,6 +20,8 @@ pub const MOVED: &[&str] = &[
     "KoS", //
     "Kp", //
 ];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
     // 하행은 강동을 지나 270 m에서 갈라진다(OSM 641231859, 641231870). 상행은 강동에서 셋째 선로에 선다.
@@ -69,7 +72,36 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     }
     mapped_spread(c, d, own)
 }
+/// 지상에서 가운데 두 본선이 곧고 바깥의 대피선이 갈라지는 역. OSM에서 쟀다.
+struct Refuge {
+    line: &'static str,
+    code: &'static str,
+    /// 본선에서 대피선까지. 왼쪽과 오른쪽을 평균한 값이다. 곤지암은 10.3~11.5 m, 부발은
+    /// 왼쪽 10.2 m와 오른쪽 11.4 m, 지축은 5.5 m와 4.5 m라 한쪽에서 0.6 m까지 다르다.
+    width: f64,
+    /// 정차점에서 [대피선이 휘기 시작하는 자리, 분기기]까지. 하행이 떠나온 쪽과 가는 쪽.
+    ends: [[f64; 2]; 2],
+}
+const REFUGES: [Refuge; 3] = [
+    // OSM 635106247, 635106243. 구파발 쪽은 171 m에서 본선에 붙는다. 삼송 쪽은 붙지 않고
+    // 기지로 가므로, 거기의 분기기는 모형의 식을 그대로 둔 것이다.
+    Refuge { line: "K3", code: "319", width: 5., ends: [[129., 269.], [113., 171.]] },
+    // OSM 584256531, 584256538, 1434651156, 1434651159.
+    Refuge { line: "Kh", code: "K415", width: 10.9, ends: [[100., 255.], [100., 250.]] },
+    // OSM 584251558, 584251559, 892900375, 892900377.
+    Refuge { line: "Kh", code: "K418", width: 10.8, ends: [[115., 274.], [85., 263.]] },
+];
+fn refuge(c: &Course, st: &Platform, side: f64) -> Option<(f64, [f64; 2])> {
+    let row = REFUGES.iter().find(|r| r.line == c.line.code && r.code == st.stop.code)?;
+    Some((row.width, row.ends[usize::from(side * c.dir > 0.)]))
+}
 /// 대피선까지의 거리.
-pub fn fit_siding(_: &Course, _: f64, own: f64) -> f64 {
-    own
+pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
+    let s = c.nearest(d);
+    let Some((width, [from, to])) = refuge(c, s, d - s.d) else { return own };
+    -width * (1. - smoothstep(from, to, js::abs(d - s.d)))
+}
+/// 대피선 분기기의 끝.
+pub fn fit_turnout(c: &Course, st: &Platform, side: f64, own: f64) -> f64 {
+    refuge(c, st, side).map_or(own, |(_, [_, to])| st.d + side * to)
 }

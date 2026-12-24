@@ -4,7 +4,8 @@ use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::lines::smoothstep;
+use crate::lines::{mix, smoothstep};
+use crate::seoul::map::l1::{reference, seen, six};
 use crate::material::{mat, Mat};
 use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
@@ -36,6 +37,10 @@ fn active_road(st: &Platform) -> f64 {
     st.platform.as_ref().and_then(|p| p.parse::<f64>().ok()).unwrap_or(f64::NAN) - 1.
 }
 pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; 9] {
+    // Every train of the shared map sees the roads of the trunk.
+    if let Some(roads) = seen(c, d, &|trunk, at| Some(yeongdeungpo_layout(trunk, trunk.nearest(at), at))) {
+        return roads;
+    }
     let t = (d - st.d) * c.dir;
     let active = active_road(st);
     let approach = smoothstep(139., 415., js::abs(t));
@@ -49,7 +54,17 @@ pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; 9] {
         x + smoothstep(382., 462., js::abs(t)) * (seam[i] - x)
     };
     let origin = position(active);
-    std::array::from_fn(|i| (position(i as f64) - origin) * c.dir)
+    let own: [f64; 9] = std::array::from_fn(|i| (position(i as f64) - origin) * c.dir);
+    // The trunk meets the roads of OSM where the yard ends. The sidings keep
+    // their places between them.
+    let near = 1. - smoothstep(300., 475., js::abs(t));
+    let Some([down, up, main, back, _]) = six(c, d).filter(|_| near < 1. && reference(c)) else { return own };
+    let knots = [(own[1], own[1]), (own[2], up), (own[3], down), (own[6], back), (own[7], main)];
+    own.map(|x| {
+        let i = knots.iter().skip(1).take(3).filter(|k| x < k.0).count();
+        let ((a, p), (b, q)) = (knots[i], knots[i + 1]);
+        if x >= a { x } else { mix(p + (q - p) * (x - a) / (b - a), x, near) }
+    })
 }
 
 pub fn yeongdeungpo_axis(c: &Course, st: &Platform, d: f64, down: bool) -> f64 {

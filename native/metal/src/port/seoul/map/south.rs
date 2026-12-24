@@ -13,6 +13,8 @@ use crate::seoul::trunk::{main_road, siding};
 
 /// 켠 계통. 한 줄에 하나.
 pub const MOVED: &[&str] = &[];
+/// 각역 열차의 선로가 본선에서 갈라지는 역의 점열(seoul/map/roads.rs).
+pub const ROADS: &[super::roads::Road] = &[];
 /// 줄기 위를 달리는 구간. 한 줄에 하나.
 pub const SHARED: &[Shared] = &[
     Shared::new("K4", "K4", "진접", "오이도").only(&["급행"]),
@@ -203,9 +205,14 @@ const GEOMAM_MAIN: [[f64; 2]; 14] = [
     [300., 0.6],
     [318., 0.],
 ];
-pub fn toe(s: &Platform, down: f64) -> Option<f64> {
-    let end = if down > 0. { GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0] } else { -GEOMAM_MAIN[0][0] };
-    (s.stop.code == "A07").then_some(end - s.half)
+/// 안쪽 상행 선로까지의 거리. 자료가 없으면 좌우 대칭인 `own`이다.
+pub fn fit_far(_: &Course, _: f64, own: f64) -> f64 {
+    own
+}
+/// 대피선 분기기의 끝(m). 자료가 없는 역은 `own`이다.
+pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
+    let [from, to] = [GEOMAM_MAIN[0][0], GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0]];
+    if s.stop.code == "A07" { s.d + side * if side * c.dir < 0. { -from } else { to } } else { own }
 }
 /// 대피선까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
