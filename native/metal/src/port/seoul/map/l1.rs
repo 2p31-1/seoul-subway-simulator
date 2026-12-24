@@ -825,12 +825,12 @@ pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
         own + (up - siding - (own - x)) * x / siding
     });
     let st = c.nearest(d);
+    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
         let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
-        return mix(two_roads(c, d, own), along_table(table, t), inside);
+        return mix(out, along_table(table, t), inside);
     }
-    let out = four(c, d).map_or_else(|| two_roads(c, d, own), |[_, _, up]| mix(own, up, open(c, d)));
     let past = past_guro(c, d);
     if c.line.code != "K1S" || past < GURO_UP[0][0] || past > GURO_UP[GURO_UP.len() - 1][0] {
         return out;
