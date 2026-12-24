@@ -624,6 +624,7 @@ impl Art {
     }
     fn daiso(&self, p: &Pen) {
         let red = hex(0xce151f);
+        let (words, own) = operators::sign("생활용품|LIVING");
         p.set_fill_style(WHITE);
         p.fill_rect(0., 0., 1280., 224.);
         p.set_fill_style(red);
@@ -632,16 +633,17 @@ impl Art {
         p.fill();
         p.set_stroke_style(WHITE);
         p.set_line_width(7.);
-        for (x, y) in [(82., 63.), (131., 63.), (180., 63.), (82., 109.), (131., 109.), (180., 109.)] {
+        let rings = [(82., 63.), (131., 63.), (180., 63.), (82., 109.), (131., 109.), (180., 109.)];
+        for (x, y) in rings.into_iter().filter(|_| own) {
             p.begin_path();
             p.arc(x, y, 12., 0., js::PI * 2.);
             p.stroke();
         }
-        self.text(p, "daiso", 131., 158., 43., WHITE, 138., Type { latin: true, ..BOLD });
-        self.text(p, "다이소", 523., 111., 146., red, 534., Type { weight: 900, ..BOLD });
+        self.text(p, words.get(1).unwrap_or(&""), 131., if own { 158. } else { 113. }, 43., WHITE, 138., Type { latin: true, ..BOLD });
+        self.text(p, words[0], 523., 111., 146., red, 534., Type { weight: 900, ..BOLD });
         p.set_fill_style(hex(0x212532));
         p.fill_rect(849., 0., 431., 224.);
-        self.text(p, "다이소", 983., 66., 61., WHITE, 218., BOLD);
+        self.text(p, words[0], 983., 66., 61., WHITE, 218., BOLD);
         self.text(p, "매장입구", 983., 151., 55., WHITE, 221., BOLD);
         for x in [1150., 1218.] {
             arrow(p, x, 113., 0., 44., YELLOW);
@@ -1018,13 +1020,14 @@ impl Art {
     fn mall(&self, p: &Pen) {
         p.set_fill_style(hex(0x333843));
         p.fill_rect(0., 0., 768., 320.);
-        self.text(p, "IPARK", 384., 119., 177., IVORY, 768. * 0.87, Type { weight: 650, latin: true, ..BOLD });
-        self.text(p, "M A L L", 384., 251., 63., IVORY, 768. * 0.72, Type { weight: 540, latin: true, ..BOLD });
+        let (words, _) = operators::sign("YONGSAN|S T A T I O N");
+        self.text(p, words[0], 384., 119., 177., IVORY, 768. * 0.87, Type { weight: 650, latin: true, ..BOLD });
+        self.text(p, words.get(1).unwrap_or(&""), 384., 251., 63., IVORY, 768. * 0.72, Type { weight: 540, latin: true, ..BOLD });
     }
     fn store(&self, p: &Pen) {
         p.set_fill_style(hex(0xeaa42d));
         p.fill_rect(0., 0., 512., 196.);
-        self.text(p, "emart", 256., 98., 157., hex(0x3a3a35), 512. * 0.96, Type { weight: 800, latin: true, ..BOLD });
+        self.text(p, operators::sign("MART").0[0], 256., 98., 157., hex(0x3a3a35), 512. * 0.96, Type { weight: 800, latin: true, ..BOLD });
     }
 }
 

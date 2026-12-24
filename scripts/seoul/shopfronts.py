@@ -256,6 +256,23 @@ def plain(name):
     return f'{station[1]} 편의점' if station else rest or '편의점'
 
 
+# Chains get the made-up names of FINISHES in port/scene/korean_cafes.rs. The app
+# holds no names of real ones; a preset may bring them back.
+HOUSES = {'스타벅스|STARBUCKS':'별밭커피', '이디야|EDIYA':'느티커피',
+          '메가MGC커피|메가커피|MEGAMGCCOFFEE|MEGACOFFEE':'가득한커피', '컴포즈|COMPOSE':'골목커피',
+          '투썸|TWOSOME':'두자리카페', "빽다방|PAIK['’]?SCOFFEE":'동네다방',
+          '파리바게[뜨트]|PARISBAGUETTE':'고운빵집', '뚜레쥬르|TOUSLESJOURS':'나날빵집',
+          '할리스|HOLLYS':'언덕커피', '커피빈|COFFEEBEAN':'콩볶는언덕', '더벤티|THEVENTI':'넉넉한커피',
+          '던킨|DUNKIN':'동그란도넛', '^공차|GONGCHA':'찻잎한잔', '매머드|MAMMOTH':'큰잔커피'}
+
+
+def housed(name, kind):
+    if kind not in ('cafe','bakery','restaurant','fastfood'):
+        return name
+    key = re.sub(r'\s','',name).upper()
+    return next((house for real,house in HOUSES.items() if re.search(real,key)), name)
+
+
 def assign(blocks, tree, groups, route):
     roads, widths = road_index()
     centers = geo.points([blocks[i][:2] for i in groups])
@@ -284,7 +301,7 @@ def assign(blocks, tree, groups, route):
                 if not slot or slot in used or len(row)>7 and row[7] and slot>row[7]:
                     continue
                 used.add(slot)
-                output.append([*row[:2],edge,offset,floor,plain(name),kind,density])
+                output.append([*row[:2],edge,offset,floor,housed(plain(name),kind),kind,density])
                 break
     return sorted(output)
 
