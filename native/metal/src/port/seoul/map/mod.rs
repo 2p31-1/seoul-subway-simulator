@@ -5,7 +5,7 @@ use super::trunk::{Shared, siding};
 use crate::course::Course;
 use std::sync::LazyLock;
 mod east;
-mod l1;
+pub mod l1;
 mod solo;
 mod south;
 

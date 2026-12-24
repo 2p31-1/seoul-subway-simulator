@@ -7,6 +7,7 @@ use super::Shared;
 use crate::course::{Course, MARGIN, elevation};
 use crate::js;
 use crate::lines::{mix, smoothstep};
+use crate::scene::guil::CENTRES;
 use crate::scene::guro_yard::{guro_layout, guro_station};
 use crate::scene::han::han_layout;
 use crate::scene::turnout::platform_reach;
@@ -121,11 +122,14 @@ fn beside(c: &Course, d: f64, which: usize) -> Pair {
     // 네 선로 구간의 안쪽 둘. 경인선은 급행, 경부선은 본선이다.
     let inner = siding_at(c, d);
     let own = [inner, gap_at(c, d) - inner];
-    if st.stop.code == "142" && d * c.dir < st.d * c.dir {
-        let out = open(c, d);
-        return four(c, d).map_or(own, |r| [0, 1].map(|i| mix(own[i], r[i], out)));
+    if st.stop.code != "142" {
+        return own;
     }
-    own
+    // 구일의 네 선로는 guil.rs가 실제 자리에 짓는다. 개봉 쪽에서 다른 역의 배치로 잇는다.
+    let out = open(c, d);
+    let there = four(c, d).map_or(own, |r| [0, 1].map(|i| mix(CENTRES[i + 1], r[i], out)));
+    let f = smoothstep(500., 855., (d - st.d) * c.dir);
+    [0, 1].map(|i| mix(there[i], own[i], f))
 }
 
 /// 안양천을 건너는 네 선로 가운데 인천행 완행만 위층으로 오른다(guro_profile.rs).
@@ -243,21 +247,33 @@ fn open(c: &Course, d: f64) -> f64 {
     smoothstep(24., 164., out)
 }
 /// 줄기의 하행 선형만 고친다. 반대 방향은 그 차선이다.
-fn reference(c: &Course) -> bool {
+pub fn reference(c: &Course) -> bool {
     c.dir > 0. && c.track.lane.is_none() && c.track.rise.is_some()
+}
+/// 이 자리의 양쪽 역이 네 선로로 이어지는가. 아니면 옆 선로는 역 밖의 분기기에서 끝난다.
+fn joined(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    let next = if d > st.d { c.stations.get(st.index + 1) } else { st.index.checked_sub(1).map(|i| &c.stations[i]) };
+    st.parallel && next.is_none_or(|n| n.parallel && n.siding.is_some())
+}
+/// 구일역의 `i`번째 선로 자리.
+fn at_guil(c: &Course, d: f64, i: usize) -> Option<f64> {
+    (c.line.code == "K1" && c.nearest(d).stop.code == "142").then_some(CENTRES[i])
 }
 /// 반대 선로까지의 거리. `own`은 역의 폭과 표준 간격으로 정한 값이다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     if !reference(c) || d < -MARGIN {
         return own;
     }
+    let own = at_guil(c, d, 3).unwrap_or(own);
     four(c, d).map_or(own, |[_, _, up]| mix(own, up, open(c, d)))
 }
 /// 네 선로 구간의 안쪽 하행까지의 거리.
 pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
-    if own == 0. || !reference(c) {
+    if own == 0. || !reference(c) || !joined(c, d) {
         return own;
     }
+    let own = at_guil(c, d, 1).unwrap_or(own);
     // 안쪽 상행은 `gap - siding`에 놓인다. 두 선로가 OSM에서 고르게 벗어나게 한다.
     four(c, d).map_or(own, |[down, inner, up]| mix(own, (down + up - inner) / 2., open(c, d)))
 }
@@ -299,7 +315,7 @@ mod tests {
             let [c, _] = db.trunk(key);
             let mut code = String::new();
             let mut off: Vec<[f64; 4]> = vec![];
-            let mut say = |code: &str, off: &mut Vec<[f64; 4]>| {
+            let say = |code: &str, off: &mut Vec<[f64; 4]>| {
                 let part = |i: usize| {
                     let mut list: Vec<f64> = off.iter().map(|o| o[i]).collect();
                     list.sort_by(f64::total_cmp);
