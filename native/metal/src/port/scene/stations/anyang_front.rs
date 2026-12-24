@@ -23,7 +23,7 @@ const PINK_STONE: u32 = 0xa38c7d;
 
 /// Glass laid in slats in front of a white frame, as over the entrance.
 fn louvres(f: &StreetFace, [a, z]: [f64; 2], v: f64, [low, high]: [f64; 2]) {
-    f.slab(Mat::STEEL, [a, z], [v - 0.9, v - 0.8], [low, high], GLASS);
+    f.slab(f.glass(), [a, z], [v - 0.9, v - 0.8], [low, high], GLASS);
     for x in js::through(a, z, (z - a) / js::round((z - a) / 2.1)) {
         f.box_(Mat::PAINT, x, v - 0.42, (low + high) / 2., 0.09, high - low, 0.72, WHITE_STEEL);
     }

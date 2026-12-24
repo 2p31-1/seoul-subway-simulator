@@ -65,7 +65,7 @@ pub fn uiwang_front(f: &StreetFace, half: f64, top: f64) {
     f.sign(board, door, 0.94, ground + 0.42, 5.3, 0.62);
     // Drum: glass below, orange plates on top, thin rings between the floors.
     let crown = top + 1.;
-    f.pole(Mat::STEEL, hub, out, [low, ground + storey * 1.95], r, GLASS);
+    f.pole(f.glass(), hub, out, [low, ground + storey * 1.95], r, GLASS);
     f.pole(PANEL, hub, out, [ground + storey * 1.95, crown], r + 0.12, ORANGE);
     f.pole(PANEL, hub, out, [ground - 0.35, ground + 0.35], r + 0.1, ORANGE);
     f.pole(PANEL, hub, out, [ground + storey * 0.92, ground + storey * 1.12], r + 0.1, ORANGE);

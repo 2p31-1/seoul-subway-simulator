@@ -71,7 +71,7 @@ pub fn songnae_deck(f: &StreetFace, half: f64, deep: f64) {
     }
     // Hall wall in the shade of the deck.
     let low = -2.;
-    f.slab(PANEL, [-half + 6., half - 6.], [-0.3, 0.], [low, floor - 0.4], 0xa9a69d);
+    f.slab(PANEL, [-half + 6., half - 6.], [-0.3, 0.], [low, floor - 0.4], 0x8b8982);
     for a in js::upto(-half + 12., half - 16., 13.) {
         f.glazing([a, a + 7.], 0.05, [0.9, 3.3], [1.4, 2.4], 0x56676a, 0xc9cdcc);
     }

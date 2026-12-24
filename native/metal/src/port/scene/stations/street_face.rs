@@ -90,7 +90,21 @@ impl<'a> StreetFace<'a> {
     }
     /// Box between limits.
     pub fn slab(&self, key: Mat, [a, z]: [f64; 2], [u, v]: [f64; 2], [low, high]: [f64; 2], color: u32) {
-        self.box_(key, (a + z) / 2., (u + v) / 2., (low + high) / 2., z - a, high - low, js::abs(v - u), color);
+        // A long wall bends with the line, or the hall behind comes through it.
+        let n = if self.pivot.is_some() { 1. } else { js::max(1., js::ceil((z - a) / 8.)) };
+        let w = (z - a) / n;
+        for i in js::range(0., n) {
+            self.box_(key, a + (i + 0.5) * w, (u + v) / 2., (low + high) / 2., w, high - low, js::abs(v - u), color);
+        }
+    }
+    /// Tinted glass in the colour it is given. Steel shows little but the sky
+    /// in it and turns pale tints dark.
+    pub fn glass(&self) -> Mat {
+        const GLASS: Mat = mat("street-face-glass");
+        if !self.b.kit.has(GLASS) {
+            self.b.kit.set("street-face-glass", Material { roughness: 0.18, metalness: 0.2, ..Material::standard() });
+        }
+        GLASS
     }
     pub fn pole(&self, key: Mat, a: f64, v: f64, [low, high]: [f64; 2], r: f64, color: u32) {
         if let Some(pivot) = self.pivot {
@@ -134,14 +148,15 @@ impl<'a> StreetFace<'a> {
     }
     /// Glass between posts and rails, `v` its plane.
     pub fn glazing(&self, [a, z]: [f64; 2], v: f64, [low, high]: [f64; 2], [every, rise]: [f64; 2], glass: u32, frame: u32) {
-        self.slab(Mat::STEEL, [a, z], [v - 0.05, v], [low, high], glass);
+        self.slab(self.glass(), [a, z], [v - 0.05, v], [low, high], glass);
         let n = js::max(1., js::round((z - a) / every));
         for i in js::range_to(0., n) {
             self.box_(Mat::PAINT, a + (z - a) * i / n, v + 0.03, (low + high) / 2., 0.07, high - low, 0.1, frame);
         }
         let m = js::max(1., js::round((high - low) / rise));
         for j in js::range_to(0., m) {
-            self.box_(Mat::PAINT, (a + z) / 2., v + 0.03, low + (high - low) * j / m, z - a, 0.06, 0.09, frame);
+            let y = low + (high - low) * j / m;
+            self.slab(Mat::PAINT, [a, z], [v - 0.015, v + 0.075], [y - 0.03, y + 0.03], frame);
         }
     }
     /// Open way in: dark room, side walls and a pair of glass doors folded back.

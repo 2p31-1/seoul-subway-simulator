@@ -8,12 +8,14 @@
 use super::street_face::{StreetFace, cut_letters, entrance_board, panels, poster};
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::geometry::*;
+use crate::scene::pine::pine;
 
 const PANEL: Mat = mat("front-panel");
 const WHITE_PLATE: u32 = 0xdfe3e2;
 const JOINT: u32 = 0xa9afaf;
 const STONE: u32 = 0xcdb9a4;
-const GLASS: u32 = 0x4a6573;
+const GLASS: u32 = 0x6f8c9b;
 
 /// `half` is half the length of the hall and `top` its roof above the paving.
 pub fn jije_front(f: &StreetFace, half: f64, top: f64) {
@@ -45,7 +47,7 @@ pub fn jije_front(f: &StreetFace, half: f64, top: f64) {
         let t = (y - y0) / (y1 - y0);
         [p0 + (p1 - p0) * t, q0 + (q1 - q0) * t]
     };
-    f.quad(Mat::STEEL, [[p0, 0.13, y0], [q0, 0.13, y0], [q1, 0.13, y1], [p1, 0.13, y1]], GLASS, 4.);
+    f.quad(f.glass(), [[p0, 0.13, y0], [q0, 0.13, y0], [q1, 0.13, y1], [p1, 0.13, y1]], GLASS, 4.);
     for i in js::range_to(0., 6.) {
         let y = y0 + (y1 - y0) * i / 6.;
         let [a, z] = edge(y);
@@ -104,5 +106,82 @@ pub fn jije_front(f: &StreetFace, half: f64, top: f64) {
     }
     f.box_(Mat::PAINT, at, 1.6, top + 2.6, 5.9, 3., 0.5, 0xc4c9cb);
     f.sign(roof, at, 1.87, top + 2.8, 5.4, 2.5);
-    f.pave(f.worn(), [left, right], [0.2, 9.], 0xb9b6ae, 3., 0.);
+    forecourt(f, [left, right]);
+}
+
+/// Pavement with cycles, the turning yard for buses and taxis behind its row
+/// of orange posts, and pines at the right (24647). Distances are estimates.
+fn forecourt(f: &StreetFace, [left, right]: [f64; 2]) {
+    let b = f.b;
+    let worn = f.worn();
+    let (kerb, far) = (8.6, 33.);
+    f.pave(worn, [left, right + 9.], [0.2, kerb], 0xb9b6ae, 3., 0.);
+    f.pave(worn, [left - 4., right + 2.], [kerb, far], 0x66686a, 4., -0.06);
+    // Kerb and the yellow line along it.
+    for a in js::upto(left - 4., right + 2., 2.) {
+        let y = f.ground(a + 1., kerb);
+        if f.free(a + 1., kerb, 1.9) {
+            f.box_(Mat::GRANITE, a + 1., kerb, y - 0.04, 2., 0.16, 0.2, 0xb4b2ab);
+        }
+    }
+    f.pave(Mat::PAINT, [left - 4., right + 2.], [kerb + 0.5, kerb + 0.65], 0xd2a63c, 2., -0.045);
+    // Lane round the yard.
+    let (u, v, r) = ((left + right) / 2., (kerb + far) / 2., 7.);
+    let n = 48.;
+    for i in js::range(0., n) {
+        let at = |i: f64, r: f64| {
+            let t = 2. * PI * i / n;
+            let (p, q) = (u + 1.7 * r * js::cos(t), v + r * js::sin(t));
+            [p, q, f.ground(p, q) - 0.045]
+        };
+        let m = at(i + 0.5, r);
+        if i % 3. < 2. && f.free(m[0], m[1], 1.9) {
+            f.quad(Mat::PAINT, [at(i, r), at(i + 1., r), at(i + 1., r + 0.14), at(i, r + 0.14)], 0xe2e2dc, 2.);
+        }
+    }
+    for a in js::upto(left + 1., right - 9., 2.6) {
+        let y = f.ground(a, kerb + 0.9);
+        if !f.free(a, kerb + 0.9, 0.6) {
+            continue;
+        }
+        f.pole(Mat::PAINT, a, kerb + 0.9, [y, y + 0.75], 0.045, 0xd9582b);
+        f.pole(Mat::PAINT, a, kerb + 0.9, [y + 0.5, y + 0.6], 0.05, 0xf0efe8);
+        f.pole(Mat::BASE, a, kerb + 0.9, [y, y + 0.05], 0.12, 0x2b2c2d);
+    }
+    cycles(f, [left + 11., right - 9.5], 4.4);
+    let rng = random(164.);
+    for (a, v, h) in [(right + 5.5, 6., 7.5), (right + 8.5, 11., 9.), (right + 4.5, 15., 6.5), (right + 9., 18., 8.)] {
+        if f.free(a, v, 1.6) {
+            let p = f.at(a, v, f.ground(a, v));
+            pine(b, p.x, p.y, p.z, h, &rng);
+        }
+    }
+}
+/// Cycles side by side at a rail.
+fn cycles(f: &StreetFace, [a, z]: [f64; 2], v: f64) {
+    let y = f.ground((a + z) / 2., v);
+    f.rod([a, v, y + 0.55], [z, v, y + 0.55], 0.03, 0xb9bec0);
+    let rng = random(1640.);
+    for x in js::upto(a + 0.3, z, 0.62) {
+        let gap = rng.next();
+        if gap < 0.2 {
+            continue;
+        }
+        let paint = [0x2e3a45, 0x8f2f2c, 0xc9cccc, 0x35586f, 0x3b3c3d][(rng.next() * 5.) as usize];
+        let y = f.ground(x, v + 0.6);
+        let (back, front) = (v + 1.25, v + 0.2);
+        for w in [back, front] {
+            for i in js::range(0., 10.) {
+                let at = |i: f64| [x, w + 0.33 * js::cos(i * PI / 5.), y + 0.34 + 0.33 * js::sin(i * PI / 5.)];
+                f.rod(at(i), at(i + 1.), 0.018, 0x26282a);
+            }
+        }
+        f.rod([x, back, y + 0.34], [x, v + 0.8, y + 0.36], 0.018, paint);
+        f.rod([x, v + 0.8, y + 0.36], [x, v + 0.92, y + 0.88], 0.018, paint);
+        f.rod([x, v + 0.8, y + 0.36], [x, v + 0.36, y + 0.78], 0.02, paint);
+        f.rod([x, v + 0.9, y + 0.76], [x, v + 0.34, y + 0.82], 0.018, paint);
+        f.rod([x, front, y + 0.34], [x, v + 0.36, y + 1.], 0.018, paint);
+        f.rod([x - 0.26, v + 0.4, y + 1.], [x + 0.26, v + 0.4, y + 1.], 0.015, 0x9ba0a2);
+        f.box_(Mat::BASE, x, v + 0.93, y + 0.92, 0.14, 0.07, 0.26, 0x222324);
+    }
 }

@@ -56,7 +56,7 @@ pub fn suwon_east(f: &StreetFace, half: f64, top: f64) {
     f.letters(shop, left + 6.2, out + 0.46, top - 6.05, 10.6, 2.32, 0.05);
 
     // Slot of dark blue glass, a little higher than its neighbours.
-    f.slab(Mat::STEEL, [slot, start], [-0.6, out - 1.1], [low, top + 1.2], NAVY);
+    f.slab(f.glass(), [slot, start], [-0.6, out - 1.1], [low, top + 1.2], NAVY);
     f.glazing([slot, start], out - 0.9, [0., top + 1.2], [1.2, 1.35], NAVY, 0x6d8596);
     f.slab(Mat::BASE, [slot - 0.1, start + 0.1], [-0.6, out - 0.7], [top + 1.2, top + 1.6], 0x7f898f);
 
@@ -75,7 +75,7 @@ pub fn suwon_east(f: &StreetFace, half: f64, top: f64) {
     for a in js::upto(start + 1.5, drum, 1.5) {
         f.slab(Mat::BASE, [a - 0.012, a + 0.012], [sweep(a), sweep(a) + 0.02], [sill, head], JOINT);
     }
-    bent(f, Mat::STEEL, [start, drum], 1.5, &sweep, &[(head, top - 0.5, TEAL, -1.)]);
+    bent(f, f.glass(), [start, drum], 1.5, &sweep, &[(head, top - 0.5, TEAL, -1.)]);
     for a in js::through(start + 0.4, drum, (drum - start - 0.4) / 9.) {
         f.box_(Mat::PAINT, a, sweep(a) - 0.6, (head + top - 0.5) / 2., 0.34, top - 0.5 - head, 0.5, 0xd2d6d6);
     }
@@ -132,7 +132,7 @@ pub fn suwon_east(f: &StreetFace, half: f64, top: f64) {
     // Drum of green glass at the north corner.
     let (m, r) = ((drum + right) / 2., (right - drum) / 2. + 1.1);
     let v = STEP - r + 0.6;
-    f.pole(Mat::STEEL, m, v, [low, top - 0.6], r, 0x5f9b8f);
+    f.pole(f.glass(), m, v, [low, top - 0.6], r, 0x5f9b8f);
     for y in js::upto(1.4, top - 0.8, 1.45) {
         f.pole(Mat::BASE, m, v, [y - 0.04, y + 0.04], r + 0.05, 0xb7ccc6);
     }

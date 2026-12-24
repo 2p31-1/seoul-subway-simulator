@@ -15,7 +15,7 @@ use crate::scene::geometry::*;
 
 const PANEL: Mat = mat("front-panel");
 const STONE: u32 = 0xbfb6aa;
-const GLASS: u32 = 0x47809f;
+const GLASS: u32 = 0x5f8ea8;
 const CROWN: u32 = 0xd9d9d1;
 const MULLION: u32 = 0x9fb4be;
 
@@ -39,7 +39,7 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
     f.glazing([-half + 1., half - 1.], -0.36, [low, 3.6], [2.2, 2.8], 0x3b4a50, 0x8b9496);
     for x in js::through(-half + 4., half - 4., (2. * half - 8.) / 20.) {
         for o in [-0.75, 0.75] {
-            f.slab(Mat::STEEL, [x + o - 0.55, x + o + 0.55], [0., 0.05], [7.7, 9.1], 0x3e5866);
+            f.slab(f.glass(), [x + o - 0.55, x + o + 0.55], [0., 0.05], [7.7, 9.1], 0x3e5866);
             f.box_(Mat::BASE, x + o, 0.06, 7.62, 1.3, 0.14, 0.12, 0xd6d0c6);
             f.box_(Mat::PAINT, x + o, 0.07, 8.4, 0.06, 1.4, 0.05, 0xb9bfc0);
         }
@@ -80,7 +80,7 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
     }
     // Side walls of the block over the wings.
     for x in [left, right] {
-        f.slab(Mat::STEEL, [x - 0.62, x + 0.62], [-deep + 6., -6.], [WINGS + 1., 21.5], 0x4d8098);
+        f.slab(f.glass(), [x - 0.62, x + 0.62], [-deep + 6., -6.], [WINGS + 1., 21.5], 0x4d8098);
         for v in js::upto(-deep + 6., -5.9, 4.) {
             f.box_(Mat::PAINT, x, v, (WINGS + 22.5) / 2., 1.3, 21.5 - WINGS - 1., 0.12, MULLION);
         }
@@ -93,7 +93,7 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
     }
     for x in [tower + 3.95, right - 3.95] {
         for (o, v) in [(-1.5, 0.45), (0., 1.05), (1.5, 0.45)] {
-            f.slab(Mat::STEEL, [x + o - 0.76, x + o + 0.76], [-0.2, v], [4.5, 23.8], 0x2c4457);
+            f.slab(f.glass(), [x + o - 0.76, x + o + 0.76], [-0.2, v], [4.5, 23.8], 0x2c4457);
         }
         for y in js::upto(6., 23.8, 1.6) {
             f.box_(Mat::PAINT, x, 0.6, y, 4.4, 0.08, 1.1, 0x9aa4a8);
@@ -151,7 +151,7 @@ pub fn bupyeong_north(f: &StreetFace, half: f64, deep: f64) {
                 let ([p, y], [q, h]) = (rim(j * PI / parts, 1.), rim((j + 1.) * PI / parts, 1.));
                 let back = -deep * 0.62;
                 f.quad(Mat::STEEL, [[p, 0.5, y], [q, 0.5, h], [q, back, h], [p, back, y]], if j == 0. || j == parts - 1. { 0xb8bbb4 } else { 0xcfd0c4 }, 1.);
-                f.quad(Mat::STEEL, [[p, 0.05, WINGS + 0.35], [q, 0.05, WINGS + 0.35], [q, 0.05, h], [p, 0.05, y]], 0x5d8597, 1.);
+                f.quad(f.glass(), [[p, 0.05, WINGS + 0.35], [q, 0.05, WINGS + 0.35], [q, 0.05, h], [p, 0.05, y]], 0x5d8597, 1.);
                 f.rod([p, 0.5, y], [q, 0.5, h], 0.16, 0xe6e6df);
                 if j % 3. == 0. {
                     f.rod([p, 0.1, WINGS + 0.35], [p, 0.1, y], 0.05, 0xdadcd6);

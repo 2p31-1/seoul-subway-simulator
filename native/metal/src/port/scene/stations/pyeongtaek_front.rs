@@ -16,7 +16,7 @@ use crate::scene::seoul_facades::tree;
 const PANEL: Mat = mat("front-panel");
 const WHITE_PANEL: u32 = 0xd9dcdd;
 const JOINT: u32 = 0x9aa0a3;
-const TEAL: u32 = 0x74aba4;
+const TEAL: u32 = 0x7fb0ab;
 const SHADE: u32 = 0x8f979a;
 
 /// `half` is half the length of the front and `deep` its depth.
@@ -85,7 +85,7 @@ pub fn pyeongtaek_front(f: &StreetFace, half: f64, deep: f64) {
     // Round stair of glass with its ring, cap and mast.
     let r = (right - drum) / 2.;
     let (m, v) = (right - r, 1.4 - r);
-    f.pole(Mat::STEEL, m, v, [low, roof + 0.4], r, 0x79aaa3);
+    f.pole(f.glass(), m, v, [low, roof + 0.4], r, 0x86b3ae);
     for y in js::upto(2.1, roof, 1.4) {
         f.pole(Mat::BASE, m, v, [y - 0.04, y + 0.04], r + 0.05, 0xb9cbc8);
     }
