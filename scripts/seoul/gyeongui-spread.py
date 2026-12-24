@@ -102,7 +102,8 @@ def station(key, name):
 
 print('''# 하행 선로의 점과, 거기서 오른쪽으로 잰 다른 선로의 거리(m).
 # scripts/seoul/gyeongui-spread.py가 만든다. © OpenStreetMap contributors, ODbL.
-# @ 계통, 첫 점 앞의 역. x z 상행. 대곡~한국항공대는 서해선 하행·상행, 서울역 계통 하행·상행이 더 있다.''')
+# @ 계통, 첫 점 앞의 역. x z 상행. 대곡~한국항공대는 서해선과 서울역 계통의 안쪽 선로가 더 있다.
+# 둘씩이고, 하행은 하행 선로에서, 상행은 상행 선로에서 안쪽으로 잰 거리다.''')
 seohae, seoul = ([Road(trace(DATA[key][side])[0]) for side in ('forward', 'back')] for key in ('Ki', 'KcS'))
 for key in ('Kc', 'KcS', 'Kf', 'KfG', 'Ki'):
     path, stops = trace(DATA[key]['forward'])
@@ -135,6 +136,6 @@ for key in ('Kc', 'KcS', 'Kf', 'KfG', 'Ki'):
                 kcs = a, gap - e
             # 갈라지기 전에는 경의중앙선의 선로, 멀어진 뒤에는 마지막 간격이다.
             for a, e in (ki, kcs):
-                row += [a, gap - max(0, e)]
+                row += [a, max(0, e)]
         print(f'{x:.1f} {z:.1f}', *(f'{v:.2f}' for v in row))
         last = d
