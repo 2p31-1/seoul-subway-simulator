@@ -145,7 +145,7 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis, far: Axis) {
             let join = |main: Axis, branch: Axis| {
                 let apart = |x: f64| (branch(x) - main(x)).abs() > 0.01;
                 let near = js::through(0., (d - platform_end(c, st, side)).abs(), 2.).map(|x| d - side * x).find(|x| apart(*x));
-                let start = near.filter(|x| (x - d).abs() > 10.).unwrap_or(d);
+                let start = near.filter(|x| (x - d).abs() > 10. && crate::seoul::map::on(&c.line.code)).unwrap_or(d);
                 junction(b, start, start + end - d, main, branch);
             };
             if lone != Some(2) {

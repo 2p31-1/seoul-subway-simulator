@@ -26,7 +26,7 @@ const SHUTTLE: &[Shared] = &[
 ];
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는 계통.
 pub fn moved(key: &str) -> bool {
-    [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].concat().contains(&key)
+    [MOVED, l1::MOVED, east::MOVED, south::MOVED, solo::MOVED].iter().any(|list| list.contains(&key))
 }
 /// 상행과 하행이 한 기준 선형의 차선으로 달리는지. docs/rail-map.md 참고. 옮기지 않은
 /// 계통은 이 폴더의 자료를 쓰지 않으므로, 검사를 마친 계통부터 하나씩 켤 수 있다.
@@ -136,6 +136,9 @@ pub fn fit_legs(key: &str, names: &[&str], forward: &mut Legs, back: &mut Legs) 
         "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::ROADS,
         _ => solo::ROADS,
     };
+    if key == "Kc" && names.last() == Some(&"지평") {
+        east::to_jipyeong(forward.last_mut().expect("no legs"));
+    }
     roads::over(rows, key, names, forward, back);
 }
 /// 대피선 분기기의 끝. `side`는 역에서 본 앞뒤이고, `own`은 승강장 끝에서 잰 지금의 식이다.
