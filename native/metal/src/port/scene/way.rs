@@ -1329,7 +1329,7 @@ fn between_cuts(b: &Batch, a: f64, z: f64) {
     let width = |d: f64| gap_at(c, d) - 5.9;
     let own = width((a + z) / 2.);
     let form = Sweep { shift: Some(&centre), stretch: Some(&|d| width(d) / own), height: Some(&level), ..Sweep::default() };
-    b.sweep_with(ballast(&b.kit), a, z, &[P(-own / 2., 0.), P(own / 2., 0.)], 0x9c937c, 1.48, 1.48, form);
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-own / 2., 0.), P(own / 2., 0.)], 0xc8c2a4, 1.48, 1.48, form);
 }
 pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
