@@ -4,7 +4,7 @@ use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{Line, mix};
 use crate::scene::han::{YARD_ROADS, yard_road};
-use crate::scene::turnout::{far_turnout_end, platform_end, turnout_end};
+use crate::scene::turnout::{far_turnout_end, lone_road, platform_end, turnout_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
 use crate::scene::wayside::road_axes;
 use crate::seoul::map::l1::gyeongbu_mains;
@@ -41,13 +41,16 @@ const STEP: f64 = 4.;
 const REACH: f64 = 46.;
 /// 경의중앙선과 경춘선은 상봉과 망우 사이에서 92 m까지 벌어졌다가 다시 나란해진다.
 /// 경춘선이 3 m 높아 배경의 선로와는 이어지지 않으므로 끝까지 그린다. 광운대로 가는
-/// 선로도 상봉 서쪽에서 80 m까지 벌어진다.
+/// 선로도 상봉 서쪽에서 80 m까지 벌어진다. 금정의 남쪽에서 4호선 상행은 하행에서 35 m 떨어져 있어
+/// 그 열차 옆의 1호선이 하행에서는 60 m 밖이다.
 fn reach(c: &Course, o: &Course) -> f64 {
     let east = |c: &Course| c.line.code == "Kc" || c.line.code.starts_with("Kf");
     if crossing(c, o) {
         130.
     } else if east(c) && east(o) {
         100.
+    } else if together(&c.line.code, &o.line.code) {
+        90.
     } else {
         REACH
     }
@@ -546,9 +549,10 @@ fn foot(c: &Course, grid: &HashMap<(i32, i32), Vec<f64>>, x: f64, z: f64) -> Opt
     let d = settle(c, near.copied().min_by(|a, b| far(*a).total_cmp(&far(*b)))?, x, z);
     (-LEAD..=c.length + LEAD).contains(&d).then_some(d)
 }
-/// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로다.
+/// `o`만의 대피선이 있는 역. 수색에서는 두 계통의 선로가 모두 따로고, 광운대의 셋째 선로에서는
+/// 서동탄으로 가는 열차가 떠난다.
 fn loops_apart(o: &Course, name: &str) -> bool {
-    keeps_loop(o, name) || o.line.code == "Kc" && name == "수색"
+    keeps_loop(o, name) || matches!((o.line.code.as_str(), name), ("Kc", "수색") | ("K1", "광운대"))
 }
 /// `o`의 두 선로와, `o`만의 대피선 가운데 `c` 옆을 땅 위로 나란히
 /// 달리는 구간. `c`가 이미 그리는 선로와 `before`에 있는 선로는 뺀다.
@@ -568,7 +572,8 @@ fn beside(c: &Course, o: &Course, before: &[Road]) -> Vec<Road> {
         (within && js::abs(road - main) > SAME && s.siding.is_some() && loops_apart(o, &s.stop.name)).then(|| [road * o.layout_sign(u), 0., 0.])
     };
     let near = |u: f64| refuge(u, siding_at(o, u), 0., turnout_end);
-    let far = |u: f64| refuge(u, far_siding_at(o, u), gap_at(o, u), far_turnout_end);
+    // 셋째 선로 하나뿐인 역에는 건너편 대피선이 없다.
+    let far = |u: f64| refuge(u, far_siding_at(o, u), gap_at(o, u), far_turnout_end).filter(|_| lone_road(o.nearest(u)).is_none());
     let grid = grid(c);
     let known = |[d, x, up, _]: &Point| {
         let same = |r: &Road| {

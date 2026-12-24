@@ -151,7 +151,7 @@ pub fn shuttle_levels(c: &Course, d: f64) -> Option<Pair> {
 pub const HOEGI: f64 = 28.6;
 /// 광운대에서 신이문까지 1호선과 나란한 망우선의 레일 높이. 경춘선의 광운대 정차점(1호선의 것보다 73 m 남쪽)에서 잰 거리와
 /// 1호선 표(line1_profile.rs)의 값이고, 2700 m에서 제 높이로 돌아간다.
-pub const MANGU: &[(f64, f64)] = &[(877., 24.5), (1099., 24.5), (1453., 24.7), (1866., 21.9), (2350., 22.6)];
+pub const MANGU: &[(f64, f64)] = &[(877., 24.5), (1107., 24.5), (1463., 24.7), (1877., 21.9), (2388., 22.6)];
 
 /// 이 파일의 역 표는 모두 정차점(승강장 가운데)에서 잰다. 자료의 역 점은 승강장 끝이라 28~164 m 다르다.
 /// 의정부와 광운대는 본선 두 선로가 역 앞에서 벌어진다. 역에서 잰 거리와 상행까지의 간격이다.
@@ -741,7 +741,9 @@ pub fn six(c: &Course, d: f64) -> Option<[f64; 5]> {
 /// 남영 앞뒤의 경부 본선 하행과 상행.
 fn namyeong(c: &Course, d: f64) -> Option<Pair> {
     struct North(Vec<Row<2>>);
-    read(&c.memo.peek(|| North(project(c, "N"))).0, d)
+    let rows = &c.memo.peek(|| North(project(c, "N"))).0;
+    // 서울 급행은 자료가 시작하기 57 m 앞에서 줄기 옆으로 온다. 거기까지는 첫 값이다.
+    read(rows, js::max(d, rows.first()?.d))
 }
 /// 네 선로 구간의 가운데 하행, 가운데 상행, 완행 상행.
 fn four(c: &Course, d: f64) -> Option<[f64; 3]> {
@@ -905,7 +907,9 @@ fn gap_of_table(c: &Course, d: f64, own: f64) -> f64 {
     let out = four(c, d).map_or_else(two, |[_, _, up]| mix(own, up, open(c, d)));
     if let Some(table) = up_table(&st.stop.code) {
         let (t, [from, to]) = ((d - st.d) * c.dir, [table[0][0], table[table.len() - 1][0]]);
-        let inside = smoothstep(from, from + 40., t) * (1. - smoothstep(to - 40., to, t));
+        // 0으로 끝나는 표는 단선에 닿는 분기기에서 끝나므로 다른 값과 섞지 않는다.
+        let end = |value: f64, far: f64| if value == 0. { f64::from(u8::from(far >= 0.)) } else { smoothstep(0., 40., far) };
+        let inside = end(table[0][1], t - from) * end(table[table.len() - 1][1], to - t);
         return mix(out, along_table(table, t), inside);
     }
     let past = past_guro(c, d);

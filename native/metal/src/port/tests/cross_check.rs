@@ -12,7 +12,7 @@ use seoul_port::scene::guro_station::guro_aprons;
 use seoul_port::scene::guro_yard::guro_layout;
 use seoul_port::scene::gwangmyeong::gwangmyeong_layout;
 use seoul_port::scene::gwangmyeong_yard as yard;
-use seoul_port::scene::han::{han_layout, han_siding, yongsan_aprons};
+use seoul_port::scene::han::{han_layout, han_siding, jungang_apart, yongsan_aprons};
 use seoul_port::scene::mapped_roads::{mapped_axes, mapped_levels, on_map};
 use seoul_port::scene::open_station::noryangjin_aprons;
 use seoul_port::scene::other_lines::{Slab, partners};
@@ -135,7 +135,9 @@ fn roads(c: &Course, d: f64) -> Vec<f64> {
     // 용산과 노량진의 구내: 여섯 선로와 고속철도 승강장의 선로, 옆을 달리는 경의중앙선.
     if let Some(han) = han_layout(c, d) {
         let lines = neighbour_roads(c, d, d + 1.).iter().map(|r| r.axis(c, d)).collect();
-        return distinct(&[han.positions.to_vec(), han_siding(c, d), lines].concat());
+        // 경의중앙선이 제 모형으로 놓이면 구내의 첫 두 자리는 높이가 없는 그 두 선로다. 선로는 `lines`에 있다.
+        let yard = han_siding(c, d).split_off(if jungang_apart(c) { 2 } else { 0 });
+        return distinct(&[han.positions.to_vec(), yard, lines].concat());
     }
     if let Some(guro) = guro_layout(c, d) {
         return distinct(&guro.positions);
@@ -322,7 +324,7 @@ fn beside_longer(c: &Arc<Course>, s: &Platform, half: f64, ends: [Point; 2]) -> 
     Some(a.into_iter().zip(z).map(|(a, z)| a.max(z)).fold(f64::INFINITY, f64::min))
 }
 /// 다른 노선의 열차가 서는, 건너편에 따로 그린 승강장의 면.
-fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
+fn opposite(c: &Arc<Course>, s: &Platform) -> Vec<[Point; 2]> {
     let point = |d: f64, x: f64| {
         let p = c.place(d, x * c.layout_sign(d), 0.);
         [p.x, p.z]
@@ -332,7 +334,10 @@ fn opposite(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
         [0, 1].map(|k| ends.map(|(d, x)| point(d, x[k])))
     };
     // 저마다의 모형을 함께 짓는 역에서는 상대 노선의 면이다.
-    let whole = partners(c, &s.stop.name).into_iter().flat_map(|(o, t)| seen_faces(o, t));
+    // 줄기를 타는 계통의 역은 줄기의 모형이다.
+    let stand = lane_station::on_map(c, s);
+    let home = stand.as_ref().map_or(c, |t| &t.home.course);
+    let whole = partners(home, &s.stop.name).into_iter().flat_map(|(o, t)| seen_faces(o, t));
     island_slabs(c, s).into_iter().flat_map(sides).chain(whole).collect()
 }
 /// 역에 있는 모든 승강장의 양 끝. 첫 값은 자기 열차가 서는 면이다. 대피선이 있는 섬은
