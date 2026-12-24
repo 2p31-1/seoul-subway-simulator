@@ -83,6 +83,8 @@
 | 47 | 수도권 차량기지 스무 곳에 열차를 세우고 검수고를 지음. 시각에 따라 수가 다름 | `port/scene/depots/`, `seoul_land.rs`의 `siding_level`, `world/ground.rs` | `src/scene/seoul-land.ts` |
 | 47 | 경의·중앙선 용산역의 옆 선로 열두 줄과 승강장 다섯을 지도 자리로 옮겨 역 밖의 선로와 이음 | `port/scene/open_station.rs`의 `YONGSAN_ROADS` | `src/scene/openStation.ts` |
 | 47 | 영등포역 양쪽 목의 5~9번 선로를 지도 자리로 옮기고, 남쪽 측선 네 선과 막다른 선로의 차막이를 넣음 | `port/scene/yeongdeungpo_tracks.rs`, `yeongdeungpo_tracks.txt`, `yeongdeungpo.rs`, `wayside.rs` | `src/scene/yeongdeungpo.ts` |
+| 47 | 운전실 앞유리에 비와 눈이 맺히고 와이퍼가 닦음(정지·간헐·저속·고속, `;` 키와 화면 버튼, 설정 "와이퍼 자동"). 마주 오는 전동차의 와이퍼도 움직임 | `port/drive/wiper.rs`, `port/scene/windscreen.rs`, `render/web/windscreen.rs`, `render/web/shaders/windscreen.wgsl`, `CoachMesh::wiper`와 차종별 `train/photo/` | 없음. 운전실의 `beads`(`src/scene/weather.ts`)를 대신함 |
+| 47 | 객실에서 의자·봉·승객에 막히며 걷고 연결 통로로 다음 칸에 감. 가까운 빈자리에 앉기, 걷던 자리 저장 | `port/scene/world/stroll.rs`, `world/view.rs`, `game.rs`의 `steps` | `src/scene/world.ts`의 `walk` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 
