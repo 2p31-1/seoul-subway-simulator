@@ -83,30 +83,24 @@ pub fn hanyang_overlay(c: &Course, row: [f64; 4], level: &dyn Fn(f64, f64) -> f6
     if js::abs(q) > 24. {
         return Overlay::Keep;
     }
-    if c.line.code == "Kd" {
-        return Overlay::Remove;
-    }
-    // Keep the distinct Suin approaches visible from Line 4. Ease them
-    // onto the station's outer roads before the loop switches. The local
-    // frame differs by direction, so interpolate plan and height separately.
-    let toe = if q < -3. {
-        LEFT[0]
-    } else if q > 13. {
-        RIGHT[0]
-    } else {
-        f64::NAN
+    // Keep the other line's two roads, which do not join these. Ease them onto
+    // the station roads where way.rs stops drawing those, 164 m past the
+    // platforms, over the same 200 m as the Suin trains (seoul/trunk.rs).
+    let Some(station) = c.stations.iter().find(|s| s.stop.name == "한대앞") else {
+        return Overlay::Keep;
     };
-    if t >= -570. && t < toe {
-        let Some(station) = c.stations.iter().find(|s| s.stop.name == "한대앞") else {
-            return Overlay::Keep;
-        };
+    let toe = -station.half - 164.;
+    let inner = (-3. ..=8.).contains(&q);
+    if t >= -570. && t < toe && inner == (c.line.code == "Kd") {
         let point = |x: f64, z: f64| {
             let s = along(x, z);
             let d = station.d + s * c.dir;
             let p = c.frame(d);
-            let outer = hanyang_outer(c, d);
-            let offset = (if q * c.dir < 0. { outer } else { gap_at(c, d) - outer }) * c.layout_sign(d);
-            let f = smoothstep(-550., toe, s);
+            // The mapped roads lie 11 m left and 15 m right of Line 4, and 0 and 4.5 m.
+            let road = siding_at(c, station.d);
+            let first = (q - 2.2) * c.dir < 0.;
+            let offset = (if first { road } else { gap_at(c, station.d) - road }) * c.layout_sign(d);
+            let f = smoothstep(toe - 200., toe, s);
             return [
                 mix(x, p.x - p.dz * offset, f),
                 mix(z, p.z + p.dx * offset, f),
@@ -117,7 +111,7 @@ pub fn hanyang_overlay(c: &Course, row: [f64; 4], level: &dyn Fn(f64, f64) -> f6
         let [bx, bz, h] = point(u, v);
         return Overlay::Lead { row: [ax, az, bx, bz], y, h };
     }
-    if t >= -245. {
+    if t >= toe || c.line.code == "Kd" {
         return Overlay::Remove;
     }
     Overlay::Keep
