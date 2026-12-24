@@ -1,6 +1,7 @@
-//! Alley models without a confirmed host. In particular, the low window
+//! Alley studies without world coordinates. Only singil.rs selects sites.
+//! In particular, the low window
 //! in the street walk cannot establish the use of the room behind it.
-//! These parts have no world coordinates. Sizes are estimates in metres.
+//! Sizes are estimates in metres.
 use super::{Batch, Frame, Lod, Mat, Vector3, cable, drum};
 use crate::geom::{Geometry, v3};
 use crate::js;
@@ -37,7 +38,7 @@ pub(crate) fn model(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, kind: 
         Study::Dish => dish(&f, lod),
         Study::Entry => entry(&f, lod, seed),
         Study::Low => window(&f, lod, true),
-        Study::Stairs => stairs(&f, lod),
+        Study::Stairs => steps(&f, lod, false),
     }
 }
 
@@ -67,13 +68,21 @@ fn switch(f: &Frame<'_>, lod: Lod) -> Vector3 {
     v3(1.13, 0.84, 0.65)
 }
 
+pub(super) fn meter(f: &Frame<'_>, lod: Lod, x: f64, y: f64) {
+    f.block(x, y, 0.14, 0.236, 0.264, 0.162, 0xa09988);
+    f.block(x, y + 0.044, 0.236, 0.151, 0.073, 0.039, IRON);
+    if lod == Lod::Near {
+        f.face(x, y + 0.044, 0.257, 0.118, 0.038, 0x878675);
+        f.block(x, y - 0.042, 0.218, 0.092, 0.024, 0.04, 0xd1cdb4);
+    }
+}
+
 // Singil O2w-twbAeRQ 270 and 612 s. Offset elbows, meter housings and
 // an adjacent utility cabinet. No account numbers or private labels.
 fn meters(f: &Frame<'_>, lod: Lod) -> Vector3 {
     let rust = 0x935843;
     for x in [-0.34, -0.02] {
-        f.block(x, 0.966, 0.14, 0.236, 0.264, 0.162, 0xa09988);
-        f.block(x, 1.01, 0.236, 0.151, 0.073, 0.039, IRON);
+        meter(f, lod, x, 0.966);
         f.block(x - 0.069, 0.417, 0.125, 0.036, 0.834, 0.036, rust);
         f.block(x + 0.066, 1.58, 0.125, 0.036, 0.98, 0.036, rust);
         if lod == Lod::Near {
@@ -83,8 +92,6 @@ fn meters(f: &Frame<'_>, lod: Lod) -> Vector3 {
             for (dx, y) in [(-0.069, 0.373), (0.066, 1.848)] {
                 f.block(x + dx, y, 0.075, 0.069, 0.024, 0.15, STEEL);
             }
-            f.face(x, 1.01, 0.257, 0.118, 0.038, 0x878675);
-            f.block(x, 0.924, 0.218, 0.092, 0.024, 0.04, 0xd1cdb4);
             f.block(x + 0.066, 1.17, 0.157, 0.134, 0.025, 0.046, 0xc39844);
         }
     }
@@ -155,12 +162,11 @@ fn window(f: &Frame<'_>, lod: Lod, low: bool) -> Vector3 {
     v3(1.71, h + 0.19, 0.26)
 }
 
-// A generic drying rack and planted trough. The street walk provides
-// railing references only. Actual balcony glazing and planting are unknown.
-fn balcony(f: &Frame<'_>, lod: Lod, seed: u32) -> Vector3 {
+// O2w-twbAeRQ, 549–555 s. Only the railing, slab and glazing are visible.
+pub(super) fn balcony_shell(f: &Frame<'_>, lod: Lod) {
     f.block(0., 0.054, 0.34, 2.22, 0.108, 0.68, STONE);
     for s in [-1., 1.] {
-        f.face(0.529 * s, 1.147, 0.008, 1.055, 2.082, if s < 0. { 0x45545a } else { 0x586267 });
+        f.face(0.529 * s, 1.147, 0.042, 1.055, 2.082, if s < 0. { 0x45545a } else { 0x586267 });
         if lod == Lod::Near {
             f.block(1.047 * s, 1.147, 0.036, 0.054, 2.082, 0.072, IVORY);
             f.block(0., 1.147 + s * 1.02, 0.036, 2.11, 0.044, 0.072, IVORY);
@@ -173,7 +179,6 @@ fn balcony(f: &Frame<'_>, lod: Lod, seed: u32) -> Vector3 {
     for y in [0.232, 1.158] {
         f.block(0., y, 0.61, 2.14, 0.04, 0.049, STEEL);
     }
-    f.block(-0.529, 0.211, 0.33, 0.737, 0.208, 0.277, 0x985a43);
     for i in -8i32..=8 {
         if i != 0 {
             f.face(i as f64 * 0.114, 0.693, 0.618, 0.018, 0.909, STEEL);
@@ -182,6 +187,16 @@ fn balcony(f: &Frame<'_>, lod: Lod, seed: u32) -> Vector3 {
     if lod == Lod::Near {
         for x in [-1.046, 1.046] {
             f.block(x, 1.158, 0.299, 0.041, 0.04, 0.598, STEEL);
+        }
+    }
+}
+
+// Drying rack and planting are for the standalone study only.
+fn balcony(f: &Frame<'_>, lod: Lod, seed: u32) -> Vector3 {
+    balcony_shell(f, lod);
+    f.block(-0.529, 0.211, 0.33, 0.737, 0.208, 0.277, 0x985a43);
+    if lod == Lod::Near {
+        for x in [-1.046, 1.046] {
             f.block(x, 1.832, 0.301, 0.038, 0.04, 0.602, STEEL);
             cable(f, &[[x, 1.52, 0.002], [x, 1.819, 0.367]], 0.025, STEEL);
         }
@@ -334,7 +349,7 @@ fn entry(f: &Frame<'_>, lod: Lod, seed: u32) -> Vector3 {
 
 // O2w-twbAeRQ 126 and 342 s, estimated exterior stair beside a boundary
 // wall. Top landing against the building at z=0. Downhill faces +Z.
-fn stairs(f: &Frame<'_>, lod: Lod) -> Vector3 {
+pub(super) fn steps(f: &Frame<'_>, lod: Lod, open: bool) -> Vector3 {
     const RISE: f64 = 0.168;
     const RUN: f64 = 0.279;
     for i in 0..5 {
@@ -356,6 +371,23 @@ fn stairs(f: &Frame<'_>, lod: Lod) -> Vector3 {
     }
     let rail = |offset| [[-0.578, 5. * RISE + offset, RUN * 0.5], [-0.578, RISE + offset, RUN * 4.5]];
     cable(f, &rail(0.888), 0.049, STEEL);
+    if open {
+        // 630 s. A second steel rail on the entrance stair, no yard wall.
+        for i in 0..5 {
+            if lod == Lod::Near || i == 0 || i == 4 {
+                let y = (5 - i) as f64 * RISE;
+                f.block(0.383, y + 0.442, (i as f64 + 0.5) * RUN, 0.036, 0.888, 0.036, STEEL);
+            }
+        }
+        cable(f, &rail(0.888).map(|[_, y, z]| [0.383, y, z]), 0.049, STEEL);
+        if lod == Lod::Near {
+            for offset in [0.315, 0.59] {
+                cable(f, &rail(offset), 0.021, STEEL);
+                cable(f, &rail(offset).map(|[_, y, z]| [0.383, y, z]), 0.021, STEEL);
+            }
+        }
+        return v3(1.16, 1.77, 1.44);
+    }
     f.block(0.58, 0.797, 0.698, 0.22, 1.594, 1.396, 0x915d49);
     f.block(0.58, 1.635, 0.698, 0.291, 0.085, 1.451, 0x99978e);
     if lod == Lod::Near {

@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod examples;
 mod homes;
 mod overhead;
+mod singil;
 pub(crate) mod unplaced;
 #[cfg(test)]
 pub(crate) use examples::{Example, sample};
@@ -44,6 +45,9 @@ fn sleeve(x: f64, z: f64) -> Option<PoleCover> {
 
 /// True when the original half-wrap should be omitted.
 pub(crate) fn distribution_wrap(b: &Batch, p: Vector3, yaw: f64, seed: u32) -> bool {
+    // A single existing tile owner per surveyed walk. Houses and garden
+    // walls have independent ground samples and camera distance centres.
+    singil::at_support(b, p);
     let cover = sleeve(p.x, p.z);
     let pots = overhead::pot_site(p.x, p.z);
     if !pots && cover.is_none() {

@@ -1,7 +1,7 @@
 //! The samples include only the host fragments required to inspect each
 //! fitting by itself. They are never instantiated in a route.
 use super::unplaced::Study;
-use super::{Batch, Frame, Lod, Vector3, Villa, cable, distribution_wrap, drum, homes, overhead, unplaced};
+use super::{Batch, Frame, Lod, Vector3, Villa, cable, distribution_wrap, drum, homes, overhead, singil, unplaced};
 use crate::{geom::v3, js};
 
 #[derive(Clone, Copy, Debug)]
@@ -14,11 +14,13 @@ pub(crate) enum Example {
     Pipe,
     Tank,
     Stairhead,
+    Garden,
+    Boundary,
     Study(Study),
 }
 
 impl Example {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 18] = [
         Self::Mast,
         Self::Arm,
         Self::Pot,
@@ -35,6 +37,8 @@ impl Example {
         Self::Study(Study::Entry),
         Self::Study(Study::Low),
         Self::Study(Study::Stairs),
+        Self::Garden,
+        Self::Boundary,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -55,12 +59,14 @@ impl Example {
             Self::Study(Study::Entry) => "F5-Entry",
             Self::Study(Study::Low) => "F5-Low",
             Self::Study(Study::Stairs) => "F5-Stairs",
+            Self::Garden => "F5-Garden",
+            Self::Boundary => "F5-Boundary",
         }
     }
 
     pub(crate) fn budget(self) -> usize {
         match self {
-            Self::Mast | Self::Arm | Self::Pot | Self::Coil | Self::Study(Study::Switch) => 1500,
+            Self::Mast | Self::Arm | Self::Pot | Self::Coil | Self::Study(Study::Switch) | Self::Garden | Self::Boundary => 1500,
             _ => 600,
         }
     }
@@ -70,6 +76,14 @@ pub(crate) fn sample(b: &Batch, p: Vector3, yaw: f64, seed: u32, lod: Lod, examp
     let f = Frame::new(b, p, yaw);
     let offset = |y| Frame::new(b, f.at(0., y, 0.), yaw);
     match example {
+        Example::Garden => {
+            singil::white(&f, lod);
+            v3(4.55, 1.68, 0.49)
+        }
+        Example::Boundary => {
+            singil::boundary(&f, lod);
+            v3(6.72, 2.82, 4.12)
+        }
         Example::Study(kind) => unplaced::model(b, p, yaw, seed, lod, kind),
         Example::Mast => {
             let f = offset(-2.15);
