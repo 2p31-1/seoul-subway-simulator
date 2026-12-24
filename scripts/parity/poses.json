@@ -922,6 +922,17 @@
 {"id": "map-k1s-geumj-s-d", "route": "K1S", "dir": 1, "station": "금정", "offset": 230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 하행"},
 {"id": "map-k1s-geumj-s-u", "route": "K1S", "dir": -1, "station": "금정", "offset": -230, "view": "free", "world": [-2933.8, 76, 21789.4, -2981.4, 42, 21663.1], "fov": 50, "tags": ["map"], "note": "금정 남쪽의 본선, 상행"},
 {"id": "map-k1s-pass-geumj-fast", "route": "K1S", "dir": 1, "station": "안양", "offset": 3330, "view": "front", "service": "18:53", "time": "12:00", "tags": ["map"], "note": "서울 급행에서 본 금정"},
-{"id": "map-k1s-pass-geumj-slow", "route": "K1S", "dir": 1, "station": "금정", "offset": -430, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 금정"}
+{"id": "map-k1s-pass-geumj-slow", "route": "K1S", "dir": 1, "station": "금정", "offset": -430, "view": "front", "time": "12:00", "tags": ["map"], "note": "완행에서 본 금정"},
+{"id": "map-k1-guil-d", "route": "K1", "dir": 1, "station": "구일", "offset": -60, "view": "free", "world": [-9432.7, 64.3, 7620.7, -9540.4, 26.3, 7729.3], "fov": 50, "tags": ["map"], "note": "구일의 두 층 네 선로, 하행"},
+{"id": "map-k1-guil-u", "route": "K1", "dir": -1, "station": "구일", "offset": 60, "view": "free", "world": [-9432.7, 64.3, 7620.7, -9540.4, 26.3, 7729.3], "fov": 50, "tags": ["map"], "note": "구일의 두 층 네 선로, 상행"},
+{"id": "map-k1-ydp-d", "route": "K1", "dir": 1, "station": "영등포", "offset": -60, "view": "free", "world": [-6068.6, 50.0, 5511.6, -6195.2, 16.0, 5548.3], "fov": 50, "tags": ["map"], "note": "영등포 북쪽 승강장 끝, 하행"},
+{"id": "map-k1-ydp-u", "route": "K1", "dir": -1, "station": "영등포", "offset": 60, "view": "free", "world": [-6068.6, 50.0, 5511.6, -6195.2, 16.0, 5548.3], "fov": 50, "tags": ["map"], "note": "영등포 북쪽 승강장 끝, 상행"},
+{"id": "map-k1-incheon-d", "route": "K1", "dir": 1, "station": "인천", "offset": -60, "view": "free", "world": [-31849.0, 43.2, 9661.4, -31899.7, 9.2, 9814.0], "fov": 50, "tags": ["map"], "note": "인천의 섬과 종점, 하행"},
+{"id": "map-k1-incheon-u", "route": "K1", "dir": -1, "station": "인천", "offset": 60, "view": "free", "world": [-31849.0, 43.2, 9661.4, -31899.7, 9.2, 9814.0], "fov": 50, "tags": ["map"], "note": "인천의 섬과 종점, 상행"},
+{"id": "map-k1-hoegi-d", "route": "K1", "dir": 1, "station": "회기", "offset": -60, "view": "free", "world": [7184.9, 66.5, -2723.6, 7080.8, 32.5, -2647.2], "fov": 50, "tags": ["map"], "note": "회기의 1호선과 경의중앙선, 하행"},
+{"id": "map-k1-hoegi-u", "route": "K1", "dir": -1, "station": "회기", "offset": 60, "view": "free", "world": [7184.9, 66.5, -2723.6, 7080.8, 32.5, -2647.2], "fov": 50, "tags": ["map"], "note": "회기의 1호선과 경의중앙선, 상행"},
+{"id": "map-kc-hoegi-d", "route": "Kc", "dir": 1, "station": "회기", "offset": -60, "view": "free", "world": [7184.9, 66.5, -2723.6, 7080.8, 32.5, -2647.2], "fov": 50, "tags": ["map"], "note": "회기의 1호선과 경의중앙선, 하행"},
+{"id": "map-k1-seokgye-d", "route": "K1", "dir": 1, "station": "석계", "offset": -60, "view": "free", "world": [7676.4, 58.5, -5649.7, 7737.7, 24.5, -5491.2], "fov": 50, "tags": ["map"], "note": "석계의 1호선과 망우선, 하행"},
+{"id": "map-k1-seokgye-u", "route": "K1", "dir": -1, "station": "석계", "offset": 60, "view": "free", "world": [7676.4, 58.5, -5649.7, 7737.7, 24.5, -5491.2], "fov": 50, "tags": ["map"], "note": "석계의 1호선과 망우선, 상행"}
 ]
 }
