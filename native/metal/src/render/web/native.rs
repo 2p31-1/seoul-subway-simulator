@@ -348,6 +348,7 @@ impl Renderer {
                 let weak: Weak<dyn Any + Send + Sync> = Arc::downgrade(&(data.clone() as Arc<dyn Any + Send + Sync>));
                 (Some(Source::Memory(Arc::as_ptr(data) as *const () as usize)), Some(weak))
             }
+            port::Image::Baked(b) => (Some(Source::Memory(b.data.as_ptr() as usize)), None),
             port::Image::Target(_) => (None, None),
         };
         let key = source.map(|s| (s, look.storage()));
@@ -397,6 +398,9 @@ impl Renderer {
     }
 
     fn upload_native(&mut self, image: &port::Image, look: &Look) -> g::Texture {
+        if let port::Image::Baked(b) = image {
+            return texture::upload_baked(&self.gpu.device, &self.gpu.queue, b, look.srgb);
+        }
         let (wide, drawn);
         let (size, data): (_, &[u8]) = match image {
             port::Image::Canvas(c) => {
@@ -422,7 +426,7 @@ impl Renderer {
                 wide = texture::widen(*width, *height, channels, scalar, data);
                 ((*width, *height, wide.half), &wide.data)
             }
-            port::Image::File(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
+            port::Image::File(_) | port::Image::Baked(_) | port::Image::Target(_) => unreachable!("화소가 없는 이미지"),
         };
         texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
     }

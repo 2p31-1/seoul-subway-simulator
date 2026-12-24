@@ -525,7 +525,7 @@ impl Renderer {
     pub fn device(adapter: &g::Adapter) -> g::DeviceDescriptor<'static> {
         g::DeviceDescriptor {
             label: Some("web scene"),
-            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY),
+            required_features: adapter.features() & (g::Features::FLOAT32_FILTERABLE | g::Features::SHADER_BARYCENTRICS | g::Features::TIMESTAMP_QUERY | g::Features::TEXTURE_COMPRESSION_ASTC),
             required_limits: adapter.limits(),
             ..Default::default()
         }

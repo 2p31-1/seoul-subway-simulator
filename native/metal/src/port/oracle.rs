@@ -422,6 +422,7 @@ fn texture(t: &Texture, pixels: impl Fn(&[u8]) -> Value) -> Value {
         Image::File(p) => format!("./{p}").into(),
         Image::Canvas(_) => "canvas".into(),
         Image::Pixels { data, .. } => pixels(data),
+        Image::Baked(b) => pixels(b.data),
         Image::Target(_) => Value::Null,
     };
     Value::object([
