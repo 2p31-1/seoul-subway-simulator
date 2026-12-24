@@ -316,7 +316,7 @@ impl PlayerTrain {
         };
         let feed = has_feed(&line.train, &line.code).then(|| {
             let cab = super::cab::cab_position(&spec);
-            let monitor = SaloonMonitor::new(cab, spec.floor, spec.length, line.train.code != "K1");
+            let monitor = SaloonMonitor::new(cab, spec.floor, spec.length, line.train.code != "K1", &line.train.code);
             let map = Texture { flip_y: false, mipmaps: false, min: Filter::Linear, ..Texture::new(Image::Target(SALOON_FEED)) };
             let screen = Material { map: Some(Arc::new(map)), tone_mapped: false, ..Material::basic() };
             let material = kit.set(&format!("Rolling stock {id} / cameras"), screen);

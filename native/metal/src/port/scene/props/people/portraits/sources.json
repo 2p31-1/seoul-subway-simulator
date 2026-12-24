@@ -1,0 +1,103 @@
+{
+  "files": {
+    "forearms-a01.bin": {
+      "bytes": 107481,
+      "kind": 3,
+      "part": "forearms",
+      "sha256": "ffc36f9fbf4fc25989b9955efcac921b1a62f0d875c89db0a1403d02bd60d281",
+      "style": "a01",
+      "triangles": 7136,
+      "vertices": 3592
+    },
+    "forearms-a07.bin": {
+      "bytes": 107937,
+      "kind": 3,
+      "part": "forearms",
+      "sha256": "ab537372ec490ae99a1f43ef8d34a4ddfb6f9e96458638eb3fab2b57d7127507",
+      "style": "a07",
+      "triangles": 7164,
+      "vertices": 3608
+    },
+    "hair-a01.bin": {
+      "bytes": 129573,
+      "kind": 4,
+      "part": "hair",
+      "sha256": "6444c1670fb89d12d9b6bc12540713aa895c6335832c8a4829c675e9ed373515",
+      "style": "a01",
+      "triangles": 7053,
+      "vertices": 4847
+    },
+    "hair-a07.bin": {
+      "bytes": 106203,
+      "kind": 4,
+      "part": "hair",
+      "sha256": "7f54924f66c8423fc569e76ea035ac0d9d84339c78b32a38ac66214632cd0245",
+      "style": "a07",
+      "triangles": 5963,
+      "vertices": 3912
+    },
+    "hands-a01.bin": {
+      "bytes": 100341,
+      "kind": 2,
+      "part": "hands",
+      "sha256": "0fae487918d068e75dfa638e7c32550401275fcceb6352d148122c99e3621fa1",
+      "style": "a01",
+      "triangles": 6660,
+      "vertices": 3354
+    },
+    "hands-a07.bin": {
+      "bytes": 100401,
+      "kind": 2,
+      "part": "hands",
+      "sha256": "75968b51b3ad3e307dd7cf9e1bb9558613508b5eb82d3f53c50429c4eac6306a",
+      "style": "a07",
+      "triangles": 6664,
+      "vertices": 3356
+    },
+    "head-a01.bin": {
+      "bytes": 160149,
+      "kind": 1,
+      "part": "head",
+      "sha256": "ce66fa7276c63169a833cc1244cef3a2f8f9fed289ce13cd5fe301c905825fee",
+      "style": "a01",
+      "triangles": 10376,
+      "vertices": 5438
+    },
+    "head-a07.bin": {
+      "bytes": 159033,
+      "kind": 1,
+      "part": "head",
+      "sha256": "cb74dd301396a34ad0584a6f5081a5ce92a4e04acaa3d0fae5774ea606b0d479",
+      "style": "a07",
+      "triangles": 10304,
+      "vertices": 5400
+    }
+  },
+  "input_sha256": {
+    "3dobjs/base.obj": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
+    "rigs/default_weights.mhw": "0f3641d651ae3d00ad6b4ccee43142edb109d3bd909d27d9e4139ef1beed8625",
+    "targets/cheek/l-cheek-bones-incr.target": "244ffa39d2d2db94ff15130719346b4cae2236bf2a309c5682eac352da06be50",
+    "targets/cheek/r-cheek-bones-incr.target": "a393f67acce21568ab832091daadab267685d464492647cb0c4e8cb5af58c4c9",
+    "targets/chin/chin-width-decr.target": "ac081bd1652c203fc8973f20988a868a423a49f1fe6449cb974727fd46c26af1",
+    "targets/chin/chin-width-incr.target": "deef506bfe1883d9d4c38667332c9970785226566efbae4724fd3d60c02efcf4",
+    "targets/eyes/l-eye-corner2-down.target": "16944395e9723983dd2d381a0c92d8a6fc4efafbfa2b027cd3dc50f9451f9fc3",
+    "targets/eyes/l-eye-corner2-up.target": "e31bbedfb1d451459a6ebf510a055e4af94eb8f146079fe9a5e7722b0e4aa661",
+    "targets/eyes/l-eye-eyefold-down.target": "4cbc747fc0be444ccf1546387203370fb9d6a7fffb77ffd84a0ccb75449d7c46",
+    "targets/eyes/r-eye-corner2-down.target": "cf227aed9a80fd4250f699aa37e5e0e4b726f2726d6a8f51ed90f706c8b27e30",
+    "targets/eyes/r-eye-corner2-up.target": "121342afb92d0916ca1fba59df1c45a61dcf08713fd81f6ff67871cfc6a4f14c",
+    "targets/eyes/r-eye-eyefold-down.target": "44569bba940133d44e07cb66f2946c419e36ff59b45a0e24497930468b749b8a",
+    "targets/forehead/forehead-scale-vert-decr.target": "d7b825f28c93766a0ee8e60002b8a0e9c2d8cd2c9b64e7bbd3a278e7103eae1c",
+    "targets/forehead/forehead-scale-vert-incr.target": "cfe989de3a629665b7147891a9939da30844437f189e39a7d69476cdf7153fbe",
+    "targets/head/head-scale-horiz-decr.target": "cadb55b340cb94e96131860beb68b2e46204fccc7ee8f963f66cc9d22b03af0c",
+    "targets/head/head-scale-vert-incr.target": "d9560ee80b9125da34cc95ece61192a295ab53c50a314c0084ddb3b0f38cc7d6",
+    "targets/macrodetails/asian-female-old.target": "1a90cb281df640df55fbce3acd6588f27b28affeb96a7f693f6f038aefc204d8",
+    "targets/macrodetails/asian-female-young.target": "095fe79694fa19e1fe98d93009ec116199bd524e081c640351a10eccf2cca1eb",
+    "targets/macrodetails/asian-male-old.target": "36dc5a3a135ded33885e814806b0e3668ca5bf44bddcebdee48ae75ae68bc3d3",
+    "targets/macrodetails/asian-male-young.target": "ed2e8c191cb6b87b4a2d97c80486acb2604fa549316c7aa2a738a5d5a14334dc",
+    "targets/mouth/mouth-scale-horiz-decr.target": "07a9ef160755467a470bd0a1df035143d83ebddbc12e4612e69e93a64644405c",
+    "targets/mouth/mouth-scale-horiz-incr.target": "ccfc39cca249883ebc46af6f2c96c4130df13a67ebce30a2550af17a48637770",
+    "targets/nose/nose-scale-depth-incr.target": "6bb03c3065e048d6e9abbcfa58961bfbe1753a307be0d3de477cac6aeaf5f750"
+  },
+  "license": "CC0-1.0",
+  "source": "https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data"
+}

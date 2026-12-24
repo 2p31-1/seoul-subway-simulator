@@ -70,6 +70,8 @@ impl<'a> Play<'a> {
         let mut game = Native::new(&options.resources, &settings, place, device, queue, sound)?;
         game.resize(place, true, options.insets);
         choose(&mut game, &options.query);
+        let kept = Some(&options.settings).filter(|p| !p.as_os_str().is_empty());
+        game.session.names_in(kept.map(|p| p.with_file_name("names")));
         let trips = RideStore::beside(Some(&options.settings));
         if let Some(trip) = trips.read() {
             game.session.remember(&trip);
@@ -120,6 +122,10 @@ impl<'a> Play<'a> {
                 Order::Keyboard(height) => self.game.session.ui.cover(height),
                 Order::Show(element) => {
                     self.game.session.ui.show(element);
+                    self.dirty = true;
+                }
+                Order::File { path, asked } => {
+                    if asked { self.game.chosen(&path) } else { self.game.received(&path) }
                     self.dirty = true;
                 }
                 Order::Describe(on) => {
@@ -198,6 +204,20 @@ impl<'a> Play<'a> {
                     s.link = link;
                     s.links += 1;
                 }),
+                Request::Choose { picture } => self.shared.state(|s| {
+                    s.file = if picture { "picture" } else { "preset" }.into();
+                    s.files += 1;
+                }),
+                Request::Export { name, bytes } => {
+                    let path = std::env::temp_dir().join(name);
+                    match std::fs::write(&path, bytes) {
+                        Ok(()) => self.shared.state(|s| {
+                            s.file = path.to_string_lossy().into_owned();
+                            s.files += 1;
+                        }),
+                        Err(_) => self.game.session.ui.toast("프리셋을 저장하지 못했습니다.", 3100.),
+                    }
+                }
                 // An app always fills its window here.
                 Request::Save(_) | Request::Fullscreen => (),
             }
@@ -217,7 +237,12 @@ impl<'a> Play<'a> {
             (if self.game.opening() { "loading" } else { "select" }, None)
         };
         let field = session.ui.typing().map(|t| access::Field {
-            kind: if t.kind == TypingKind::Time { "time" } else { "search" }.into(),
+            kind: match t.kind {
+                TypingKind::Time => "time",
+                TypingKind::Query => "search",
+                TypingKind::Name => "text",
+            }
+            .into(),
             value: t.value,
             rect: t.rect,
         });

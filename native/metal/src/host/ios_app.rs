@@ -105,6 +105,11 @@ struct State {
     #[serde(skip_serializing_if = "String::is_empty")]
     link: String,
     links: u32,
+    /// Whenever `files` goes up: `picture` or `preset` for the user to choose
+    /// one, or the path of a file to hand on.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    file: String,
+    files: u32,
 }
 #[derive(Default)]
 struct Public {
@@ -553,6 +558,15 @@ pub unsafe extern "C" fn seoul_metal_app_set_field(app: *const App, value: *cons
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_end_editing(app: *const App) {
     unsafe { with(app, (), |a| a.event(Event::Done)) }
+}
+
+/// # Safety
+/// See above; `path` is NUL-terminated UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_file(app: *const App, path: *const c_char, asked: bool) {
+    if let Some(path) = unsafe { text(path) } {
+        unsafe { with(app, (), |a| a.send(Order::File { path: path.into(), asked })) }
+    }
 }
 
 /// # Safety

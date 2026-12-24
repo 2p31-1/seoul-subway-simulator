@@ -1,6 +1,7 @@
 //! src/train/emu-ktx.ts
 #![allow(non_snake_case)]
 use crate::js;
+use crate::operators::{Operator, Slot, paint};
 use crate::train::geometry::*;
 use crate::train::intercity::{CarModel, IntercityCar, Railcar};
 use crate::train::util::*;
@@ -223,61 +224,7 @@ fn windscreen(m: &CoachMesh, dragon: bool) {
     m.rod(ALLOY, rgb(0x505766), [-0.065, bottom + 0.14, start + 0.023], [-0.147, bottom - 0.028, start + 0.022], 0.02, 5., 0.02, true);
     m.patch(RUBBER, SEAL, &(|u: f64, v: f64| crown(0.005 + u * (d - 0.01), (v - 0.5) * 0.018, 0.022)), 9., 1.);
     if !dragon {
-        lettering(m, &(|x: f64, y: f64| crown(1.18 + (y - 1.95) * 1.1, x * 0.68, 0.032)), 1., 0.72, false);
-    }
-}
-
-// Small slanted lettering, built as part of the side mesh. Read from
-// left to right on either side without adding a texture or a draw call.
-fn lettering(m: &CoachMesh, face: Surface, side: f64, z: f64, dragon: bool) {
-    let point = |x: f64, y: f64| face(z - side * (x + 0.21 * y) * 0.27, 1.95 + y * 0.27);
-    let stroke = |x: f64, y: f64, u: f64, v: f64, w: f64, color: f64| {
-        let d = w * 0.5 / js::hypot(&[u - x, v - y]);
-        let a = (v - y) * d;
-        let b = (x - u) * d;
-        m.quad(PAINT, color, point(x - a, y - b), point(x + a, y + b), point(u + a, v + b), point(u - a, v - b), None, None, None);
-    };
-    stroke(0., 0., 0., 1., 0.24, rgb(0x234f94));
-    stroke(0.03, 0.42, 0.85, 0.94, 0.22, rgb(0x234f94));
-    stroke(0.14, 0.54, 0.83, 0.05, 0.22, rgb(0x234f94));
-    stroke(0.88, 0.88, 1.86, 0.88, 0.23, rgb(0x234f94));
-    stroke(1.38, 0.9, 1.38, 0., 0.24, rgb(0x234f94));
-    stroke(1.94, 0.94, 2.8, 0.06, 0.21, rgb(0x234f94));
-    stroke(1.84, 0.06, 2.98, 1.17, 0.19, rgb(0xc53242));
-    if dragon {
-        stroke(3.15, 1., 3.58, 1., 0.16, rgb(0x234f94));
-        stroke(3., 0.78, 3.72, 0.78, 0.16, rgb(0x234f94));
-        stroke(3.36, 0.79, 3.04, 0.45, 0.16, rgb(0x234f94));
-        stroke(3.36, 0.79, 3.67, 0.45, 0.16, rgb(0x234f94));
-        stroke(3.86, 1., 3.86, 0.46, 0.16, rgb(0x234f94));
-        stroke(3.62, 0.65, 3.88, 0.65, 0.16, rgb(0x234f94));
-        stroke(4.18, 0.99, 5., 0.99, 0.16, rgb(0x234f94));
-        stroke(4.93, 0.98, 4.93, 0.77, 0.16, rgb(0x234f94));
-        stroke(4.2, 0.77, 5., 0.77, 0.16, rgb(0x234f94));
-        stroke(4.24, 0.75, 4.24, 0.55, 0.16, rgb(0x234f94));
-        stroke(4.19, 0.55, 5., 0.55, 0.16, rgb(0x234f94));
-        stroke(4.04, 0.39, 5.1, 0.39, 0.16, rgb(0x234f94));
-        stroke(4.41, 0.56, 4.41, 0.4, 0.16, rgb(0x234f94));
-        stroke(4.75, 0.56, 4.75, 0.4, 0.16, rgb(0x234f94));
-        for x in [3.48, 4.59] {
-            for s in SIDES {
-                stroke(x - 0.35, 0.18, x, 0.18 + s * 0.17, 0.11, rgb(0x234f94));
-                stroke(x, 0.18 + s * 0.17, x + 0.35, 0.18, 0.11, rgb(0x234f94));
-            }
-        }
-    } else {
-        for s in SIDES {
-            stroke(3.02, 0.5, 3.36, 0.5 + s * 0.39, 0.135, rgb(0x234f94));
-            stroke(3.36, 0.5 + s * 0.39, 3.7, 0.5, 0.135, rgb(0x234f94));
-            stroke(4.2, 0.76, 4.54, 0.76 + s * 0.21, 0.12, rgb(0x234f94));
-            stroke(4.54, 0.76 + s * 0.21, 4.88, 0.76, 0.12, rgb(0x234f94));
-            stroke(4.54 + s * 0.36, 0.29, 4.54 + s * 0.36, 0., 0.135, rgb(0x234f94));
-        }
-        stroke(3.91, 1., 3.91, 0., 0.16, rgb(0x234f94));
-        stroke(4.05, 0.425, 5.03, 0.425, 0.12, rgb(0x234f94));
-        for y in [0., 0.25] {
-            stroke(4.13, y, 4.97, y, 0.12, rgb(0x234f94));
-        }
+        paint(m, Operator::HighSpeedEmu, Slot::Word, &(|x: f64, y: f64| crown(1.18 + (y - 1.95) * 1.1, x * 0.68, 0.032)), 0.02, 2.09, -1.46, 0.33);
     }
 }
 
@@ -312,7 +259,7 @@ fn coach(m: &CoachMesh, length: f64, cab: bool, dragon: bool, pickup: bool) {
             );
             m.box_(RAIL, rgb(0x738392), [side * 1.56, 1.37, t + 5.68], [0.026, 0.42, 0.036]);
             m.quad(RUBBER, SEAL, face(t + 5.66, 1.58), face(t + 5.70, 1.58), face(t + 7.63, 3.33), face(t + 7.58, 3.33), None, None, None);
-            lettering(m, &view, side, t + 7.12 + side * 0.72, dragon);
+            paint(m, if dragon { Operator::HighSpeedDragon } else { Operator::HighSpeedEmu }, Slot::Word, &view, t + 7.12, 2.09, -side * 1.46, 0.33);
         }
         let door = begin + (if cab { 8.52 + shift } else { 1.62 });
         for z in [door, end - 1.62] {

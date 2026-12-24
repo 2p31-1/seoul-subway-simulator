@@ -53,6 +53,10 @@ impl Mat {
     pub const REFLECTION: Self = mat("reflection");
     pub const BUMPS: Self = mat("bumps");
     pub const RIBS: Self = mat("ribs");
+    /// Tactile tiles as pale as on the photographs of Line 9, the airport
+    /// railway and the Goldline, where blue is about half of red.
+    pub const OCHRE_BUMPS: Self = if WEB_LOOK { mat("bumps") } else { mat("bumps-ochre") };
+    pub const OCHRE_RIBS: Self = if WEB_LOOK { mat("ribs") } else { mat("ribs-ochre") };
     pub const CEMENT: Self = mat("cement");
     pub const LINER: Self = mat("liner");
     pub const BED: Self = mat("bed");

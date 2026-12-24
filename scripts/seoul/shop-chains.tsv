@@ -1,0 +1,384 @@
+# 가게 자료의 체인 이름을 지어낸 이름으로 바꾸는 표. shopfronts.py가 읽는다. 앱에는 첫 칸만 들어간다.
+# 지어낸 이름	프리셋이 되돌릴 이름	업종	찾을 글(빈칸 없이 소문자)
+솔빛미용실	에이바헤어	beauty	에이바헤어
+달무리미용실	보그헤어	beauty	보그헤어
+물푸레미용실	론썸헤이드	beauty	론썸헤이드
+아침결미용실	약손명가	beauty	약손명가
+노을녘미용실	준오헤어	beauty	준오헤어|준오뷰티
+돌담길미용실	블루클럽	beauty	블루클럽
+은가비미용실	박승철헤어스투디오	beauty	박승철헤어스투디오|박승철
+해오름미용실	리안헤어	beauty	리안헤어
+너울미용실	이철헤어커커	beauty	이철헤어커커|이철헤어
+산마루미용실	로이드밤	beauty	로이드밤
+다락미용실	박준뷰티랩	beauty	박준뷰티|박준헤어
+푸른솔미용실	크라운맨즈헤어	beauty	크라운맨즈헤어
+참나리미용실	맨드살롱	beauty	맨드살롱
+새벽별미용실	나이스가이	beauty	나이스가이
+징검다리미용실	마끼에	beauty	마끼에
+꽃마중사진관	포토이즘	beauty fashion market retail service	포토이즘
+들녘사진관	하루필름	beauty fashion market retail service	하루필름
+바람골사진관	포토시그니처	beauty fashion market retail service	포토시그니처
+소나기분식	33떡볶이	bakery bar cafe fastfood market restaurant	33떡볶이
+앵두분식	걸작떡볶이	bakery bar cafe fastfood market restaurant	걸작떡볶이
+모과나무분식	국수나무	bakery bar cafe fastfood market restaurant	국수나무
+가을볕분식	용우동	bakery bar cafe fastfood market restaurant	용우동
+마중물분식	봉구스밥버거	bakery bar cafe fastfood market restaurant	봉구스밥버거
+단비분식	길동우동	bakery bar cafe fastfood market restaurant	길동우동
+윤슬분식	깡우동	bakery bar cafe fastfood market restaurant	깡우동
+온새미분식	동궁찜닭	bakery bar cafe fastfood market restaurant	동궁찜닭
+한울타리분식	춤추는왕만두	bakery bar cafe fastfood market restaurant	춤추는왕만두
+도토리분식	바불리옛날왕만두	bakery bar cafe fastfood market restaurant	바불리옛날왕만두
+버들잎분식	아담만두	bakery bar cafe fastfood market restaurant	아담만두
+민들레분식	진김밥	bakery bar cafe fastfood market restaurant	진김밥
+살구나무분식	신전떡볶이	bakery bar cafe fastfood market restaurant	신전떡볶이
+옹달샘분식	청년다방	bakery bar cafe fastfood market restaurant	청년다방
+솜구름분식	배떡	bakery bar cafe fastfood market restaurant	배떡
+풀벌레분식	엽기떡볶이	bakery bar cafe fastfood market restaurant	동대문엽기|엽기떡볶이|불닭발땡초
+나루터분식	죠스떡볶이	bakery bar cafe fastfood market restaurant	죠스떡볶이|죠스
+까치밥분식	두끼	bakery bar cafe fastfood market restaurant	두끼
+개나리분식	응급실국물떡볶이	bakery bar cafe fastfood market restaurant	응급실국물떡볶이|응급실
+봄누리분식	감탄떡볶이	bakery bar cafe fastfood market restaurant	감탄떡볶이
+초롱분식	우리할매떡볶이	bakery bar cafe fastfood market restaurant	우리할매떡볶이
+별마루분식	신참떡볶이	bakery bar cafe fastfood market restaurant	신참떡볶이
+여울목분식	이찌방이야기	bakery bar cafe fastfood market restaurant	이찌방이야기
+하늬분식	틈새라면	bakery bar cafe fastfood market restaurant	틈새라면
+잣나무분식	명랑핫도그	bakery bar cafe fastfood market restaurant	명랑핫도그|명랑시대
+물레고깃집	갯벌의조개	bakery bar cafe fastfood market restaurant	갯벌의조개
+오솔길고깃집	육회바른연어	bakery bar cafe fastfood market restaurant	육회바른연어
+다람쥐고깃집	이차돌	bakery bar cafe fastfood market restaurant	이차돌
+배꽃고깃집	이태리부대찌개	bakery bar cafe fastfood market restaurant	이태리부대찌개
+은방울고깃집	싹쓰리솥뚜껑	bakery bar cafe fastfood market restaurant	싹쓰리솥뚜껑
+다래고깃집	마포육곳간	bakery bar cafe fastfood market restaurant	마포육곳간
+솔방울고깃집	이흥선참치	bakery bar cafe fastfood market restaurant	이흥선참치
+미루나무고깃집	육회지존	bakery bar cafe fastfood market restaurant	육회지존|육회본가
+해거름고깃집	미스터육회연어왕	bakery bar cafe fastfood market restaurant	미스터육회연어왕
+소금쟁이고깃집	한신포차	bakery bar cafe fastfood market restaurant	한신포차
+조약돌고깃집	오봉집	bakery bar cafe fastfood market restaurant	오봉집
+무지개골고깃집	귀한족발	bakery bar cafe fastfood market restaurant	귀한족발
+종이배고깃집	보승회관	bakery bar cafe fastfood market restaurant	보승회관
+솔빛고깃집	무공돈까스	bakery bar cafe fastfood market restaurant	무공돈까스
+달무리고깃집	종로빈대떡	bakery bar cafe fastfood market restaurant	종로빈대떡
+물푸레고깃집	롤링파스타	bakery bar cafe fastfood market restaurant	롤링파스타
+아침결고깃집	갓텐스시	bakery bar cafe fastfood market restaurant	갓텐스시|갓덴스시|갓텐
+노을녘고깃집	두찜	bakery bar cafe fastfood market restaurant	두찜
+돌담길고깃집	봉추찜닭	bakery bar cafe fastfood market restaurant	봉추찜닭
+은가비고깃집	쿠우쿠우	bakery bar cafe fastfood market restaurant	쿠우쿠우
+해오름고깃집	명륜진사갈비	bakery bar cafe fastfood market restaurant	명륜진사갈비
+너울고깃집	하남돼지집	bakery bar cafe fastfood market restaurant	하남돼지집
+산마루고깃집	엉터리생고기	bakery bar cafe fastfood market restaurant	엉터리생고기|엉터리무한대패
+다락고깃집	육쌈냉면	bakery bar cafe fastfood market restaurant	육쌈냉면
+푸른솔고깃집	새마을식당	bakery bar cafe fastfood market restaurant	새마을식당
+참나리고깃집	마포갈매기	bakery bar cafe fastfood market restaurant	마포갈매기
+새벽별고깃집	구이가	bakery bar cafe fastfood market restaurant	구이가
+징검다리고깃집	원할머니보쌈	bakery bar cafe fastfood market restaurant	원할머니보쌈
+꽃마중고깃집	놀부부대찌개	bakery bar cafe fastfood market restaurant	놀부부대찌개|놀부
+들녘고깃집	장충동왕족발	bakery bar cafe fastfood market restaurant	장충동왕족발
+바람골고깃집	가장맛있는족발	bakery bar cafe fastfood market restaurant	가장맛있는족발|가장맛있는
+소나기고깃집	족발야시장	bakery bar cafe fastfood market restaurant	족발야시장
+앵두고깃집	백소정	bakery bar cafe fastfood market restaurant	백소정
+모과나무고깃집	킹콩부대찌개	bakery bar cafe fastfood market restaurant	킹콩부대
+가을볕고깃집	장혁민의부대찌개	bakery bar cafe fastfood market restaurant	장혁민의부대찌개
+마중물고깃집	땅스부대찌개	bakery bar cafe fastfood market restaurant	땅스부대찌개
+단비고깃집	조마루감자탕	bakery bar cafe fastfood market restaurant	조마루감자탕
+윤슬고깃집	등촌샤브칼국수	bakery bar cafe fastfood market restaurant	등촌샤브칼국수
+온새미고깃집	샤브향	bakery bar cafe fastfood market restaurant	샤브향
+한울타리고깃집	채선당	bakery bar cafe fastfood market restaurant	채선당
+도토리고깃집	샤브올데이	bakery bar cafe fastfood market restaurant	샤브올데이
+버들잎고깃집	곱분이곱창	bakery bar cafe fastfood market restaurant	곱분이곱창
+민들레고깃집	쭈꾸미도사	bakery bar cafe fastfood market restaurant	쭈꾸미도사
+살구나무고깃집	청담족발	bakery bar cafe fastfood market restaurant	청담족발
+옹달샘커피	달리는커피	bakery bar cafe fastfood market restaurant	달리는커피
+솜구름커피	커피온리	bakery bar cafe fastfood market restaurant	커피온리
+풀벌레커피	빈웍스	bakery bar cafe fastfood market restaurant	빈웍스
+나루터커피	블루샥	bakery bar cafe fastfood market restaurant	블루샥
+까치밥커피	읍천리382	bakery bar cafe fastfood market restaurant	읍천리382|읍천리
+개나리커피	빈스빈스	bakery bar cafe fastfood market restaurant	빈스빈스
+봄누리커피	매머드익스프레스	bakery bar cafe fastfood market restaurant	매머드익스프레스
+초롱커피	하이오커피	bakery bar cafe fastfood market restaurant	하이오커피
+별마루커피	와플대학	bakery bar cafe fastfood market restaurant	와플대학
+여울목커피	포트캔커피	bakery bar cafe fastfood market restaurant	포트캔커피
+하늬커피	파스쿠찌	bakery bar cafe fastfood market restaurant	파스쿠찌|pascucci
+잣나무커피	탐앤탐스	bakery bar cafe fastfood market restaurant	탐앤탐스|tomntoms
+물레커피	엔제리너스	bakery bar cafe fastfood market restaurant	엔제리너스|angel-in-us
+오솔길커피	카페베네	bakery bar cafe fastfood market restaurant	카페베네
+다람쥐커피	요거프레소	bakery bar cafe fastfood market restaurant	요거프레소
+배꽃커피	백억커피	bakery bar cafe fastfood market restaurant	백억커피
+은방울커피	커피에반하다	bakery bar cafe fastfood market restaurant	커피에반하다
+다래커피	바나프레소	bakery bar cafe fastfood market restaurant	바나프레소
+솔방울커피	하삼동커피	bakery bar cafe fastfood market restaurant	하삼동커피
+미루나무커피	만랩커피	bakery bar cafe fastfood market restaurant	만랩커피|만랩
+해거름커피	텐퍼센트	bakery bar cafe fastfood market restaurant	텐퍼센트
+소금쟁이커피	카페인중독	bakery bar cafe fastfood market restaurant	카페인중독
+조약돌커피	감성커피	bakery bar cafe fastfood market restaurant	감성커피
+무지개골커피	커피베이	bakery bar cafe fastfood market restaurant	커피베이
+종이배커피	토프레소	bakery bar cafe fastfood market restaurant	토프레소
+솔빛커피	셀렉토커피	bakery bar cafe fastfood market restaurant	셀렉토커피|selectocoffee|셀렉토
+달무리커피	더리터	bakery bar cafe fastfood market restaurant	더리터
+물푸레커피	카페봄봄	bakery bar cafe fastfood market restaurant	카페봄봄
+아침결커피	우지커피	bakery bar cafe fastfood market restaurant	우지커피
+노을녘커피	쥬씨	bakery bar cafe fastfood market restaurant	쥬씨
+돌담길커피	팔공티	bakery bar cafe fastfood market restaurant	팔공티
+은가비커피	아마스빈	bakery bar cafe fastfood market restaurant	아마스빈
+해오름커피	디저트39	bakery bar cafe fastfood market restaurant	디저트39
+너울커피	설빙	bakery bar cafe fastfood market restaurant	설빙
+산마루커피	카페게이트	bakery bar cafe fastfood market restaurant	카페게이트
+다락커피	카페요아정	bakery bar cafe fastfood market restaurant	카페요아정|요아정
+푸른솔빵집	핫브레드	bakery bar cafe fastfood market restaurant	핫브레드
+참나리빵집	꽈백최선생	bakery bar cafe fastfood market restaurant	꽈백최선생
+새벽별빵집	쉬즈베이글	bakery bar cafe fastfood market restaurant	쉬즈베이글
+징검다리빵집	찰찰보리식빵	bakery bar cafe fastfood market restaurant	찰찰보리식빵
+꽃마중빵집	신세계푸드이베이커리	bakery bar cafe fastfood market restaurant	신세계푸드이베이커리
+들녘빵집	브레댄코	bakery bar cafe fastfood market restaurant	브레댄코
+바람골빵집	곤트란쉐리에	bakery bar cafe fastfood market restaurant	곤트란쉐리에
+소나기빵집	크라운베이커리	bakery bar cafe fastfood market restaurant	크라운베이커리
+앵두빵집	앤티앤스	bakery bar cafe fastfood market restaurant	앤티앤스|auntieanne
+모과나무빵집	스마일찹쌀꽈배기	bakery bar cafe fastfood market restaurant	스마일찹쌀꽈배기
+가을볕빵집	코코호도	bakery bar cafe fastfood market restaurant	코코호도
+마중물상점	드림디포	bakery bar beauty cafe fashion fastfood market restaurant retail service	드림디포
+단비상점	케이엠지엠	bakery bar beauty cafe fashion fastfood market restaurant retail service	케이엠지엠|kmgm
+윤슬상점	에이블씨엔씨	bakery bar beauty cafe fashion fastfood market restaurant retail service	에이블씨엔씨
+온새미상점	네이처컬렉션	bakery bar beauty cafe fashion fastfood market restaurant retail service	네이처컬렉션
+한울타리상점	크리스챤디올	bakery bar beauty cafe fashion fastfood market restaurant retail service	크리스챤디올|크리스챤디올꾸뛰르|dior
+도토리상점	애터미	bakery bar beauty cafe fashion fastfood market restaurant retail service	애터미
+버들잎상점	롯데백화점	bakery bar beauty cafe fashion fastfood market restaurant retail service	롯데백화점|롯데아울렛
+민들레상점	현대백화점	bakery bar beauty cafe fashion fastfood market restaurant retail service	현대백화점
+살구나무상점	아이파크몰	bakery bar beauty cafe fashion fastfood market restaurant retail service	아이파크몰|아이파크
+옹달샘학원	삼성영어	retail service	삼성영어
+솜구름학원	씨투엠	retail service	씨투엠
+풀벌레학원	뮤엠영어	retail service	뮤엠영어
+나루터학원	플레이팩토	retail service	플레이팩토
+까치밥학원	해법영어	retail service	해법영어|해법수학|셀파
+개나리학원	종로학원	retail service	종로학원
+봄누리학원	윤선생	retail service	윤선생
+초롱학원	시사일본어	retail service	시사일본어
+별마루학원	에듀윌	retail service	에듀윌
+여울목학원	박문각	retail service	박문각
+하늬체육관	에이블짐	service	에이블짐
+잣나무체육관	바디채널	service	바디채널
+물레체육관	스포애니	service	스포애니
+오솔길치킨	꾸브라꼬	bakery bar cafe fastfood market restaurant	꾸브라꼬
+다람쥐치킨	호치킨	bakery bar cafe fastfood market restaurant	호치킨
+배꽃치킨	치르치르	bakery bar cafe fastfood market restaurant	치르치르
+은방울치킨	구도로통닭	bakery bar cafe fastfood market restaurant	구도로통닭
+다래치킨	가마로강정	bakery bar cafe fastfood market restaurant	가마로강정
+솔방울치킨	교촌치킨	bakery bar cafe fastfood market restaurant	교촌
+미루나무치킨	BBQ치킨	bakery bar cafe fastfood market restaurant	bbq치킨|bbq|비비큐
+해거름치킨	비에이치씨	bakery bar cafe fastfood market restaurant	비에이치씨|bhc
+소금쟁이치킨	처갓집양념치킨	bakery bar cafe fastfood market restaurant	처갓집양념치킨|처갓집
+조약돌치킨	페리카나	bakery bar cafe fastfood market restaurant	페리카나
+무지개골치킨	노랑통닭	bakery bar cafe fastfood market restaurant	노랑통닭
+종이배치킨	또래오래	bakery bar cafe fastfood market restaurant	또래오래
+솔빛치킨	둘둘치킨	bakery bar cafe fastfood market restaurant	둘둘치킨
+달무리치킨	굽네치킨	bakery bar cafe fastfood market restaurant	굽네치킨|굽네
+물푸레치킨	네네치킨	bakery bar cafe fastfood market restaurant	네네치킨
+아침결치킨	멕시카나	bakery bar cafe fastfood market restaurant	멕시카나
+노을녘치킨	푸라닭	bakery bar cafe fastfood market restaurant	푸라닭
+돌담길치킨	지코바치킨	bakery bar cafe fastfood market restaurant	지코바치킨|지코바
+은가비치킨	자담치킨	bakery bar cafe fastfood market restaurant	자담치킨
+해오름치킨	가마치통닭	bakery bar cafe fastfood market restaurant	가마치통닭
+너울치킨	또봉이통닭	bakery bar cafe fastfood market restaurant	또봉이통닭
+산마루치킨	맛닭꼬	bakery bar cafe fastfood market restaurant	맛닭꼬
+다락치킨	호식이두마리치킨	bakery bar cafe fastfood market restaurant	호식이
+푸른솔치킨	60계	bakery bar cafe fastfood market restaurant	60계
+참나리치킨	썬더치킨	bakery bar cafe fastfood market restaurant	썬더치킨
+새벽별치킨	깐부치킨	bakery bar cafe fastfood market restaurant	깐부치킨|깐부
+징검다리치킨	피자나라치킨공주	bakery bar cafe fastfood market restaurant	피자나라치킨공주
+꽃마중치킨	동근이숯불두마리치킨	bakery bar cafe fastfood market restaurant	동근이숯불두마리치킨
+들녘치킨	보드람	bakery bar cafe fastfood market restaurant	보드람
+바람골치킨	치킨마루	bakery bar cafe fastfood market restaurant	치킨마루
+소나기치킨	치킨플러스	bakery bar cafe fastfood market restaurant	치킨플러스
+앵두치킨	바른치킨	bakery bar cafe fastfood market restaurant	바른치킨
+모과나무치킨	코리안바베큐	bakery bar cafe fastfood market restaurant	코리안바베큐
+가을볕치킨	누구나홀딱반한닭	bakery bar cafe fastfood market restaurant	누구나홀딱반한닭
+마중물치킨	오븐마루	bakery bar cafe fastfood market restaurant	오븐마루
+단비치킨	오븐에빠진닭	bakery bar cafe fastfood market restaurant	오븐에빠진닭|오빠닭
+윤슬치킨	훌랄라	bakery bar cafe fastfood market restaurant	훌랄라
+온새미치킨	멕시칸치킨	bakery bar cafe fastfood market restaurant	멕시칸치킨|멕시칸양념
+한울타리치킨	부어치킨	bakery bar cafe fastfood market restaurant	부어치킨
+도토리치킨	티바두마리	bakery bar cafe fastfood market restaurant	티바두마리
+버들잎호프	준코	bakery bar cafe fastfood market restaurant	준코
+민들레호프	인쌩맥주	bakery bar cafe fastfood market restaurant	인쌩맥주
+살구나무호프	크래프트한스	bakery bar cafe fastfood market restaurant	크래프트한스|한스비어
+옹달샘호프	야키토리잔잔	bakery bar cafe fastfood market restaurant	야키토리잔잔
+솜구름호프	청담이상	bakery bar cafe fastfood market restaurant	청담이상
+풀벌레호프	역전할머니맥주	bakery bar cafe fastfood market restaurant	역전할머니맥주|역전할머니
+나루터호프	봉구비어	bakery bar cafe fastfood market restaurant	봉구비어
+까치밥호프	펀비어킹	bakery bar cafe fastfood market restaurant	펀비어킹
+개나리호프	금별맥주	bakery bar cafe fastfood market restaurant	금별맥주
+봄누리호프	투다리	bakery bar cafe fastfood market restaurant	투다리
+초롱호프	크라운호프	bakery bar cafe fastfood market restaurant	크라운호프
+별마루호프	용용선생	bakery bar cafe fastfood market restaurant	용용선생
+여울목호프	생활맥주	bakery bar cafe fastfood market restaurant	생활맥주
+하늬호프	브롱스	bakery bar cafe fastfood market restaurant	브롱스
+잣나무호프	압구정봉구비어	bakery bar cafe fastfood market restaurant	압구정봉구비어
+물레호프	술속의밤	bakery bar cafe fastfood market restaurant	술속의밤
+오솔길호프	철길부산집	bakery bar cafe fastfood market restaurant	철길부산집
+다람쥐버거	롯데리아	bakery bar cafe fastfood market restaurant	롯데리아
+배꽃버거	맘스터치	bakery bar cafe fastfood market restaurant	맘스터치
+은방울버거	맥도날드	bakery bar cafe fastfood market restaurant	맥도날드|한국맥도날드|mcdonald
+다래버거	버거킹	bakery bar cafe fastfood market restaurant	버거킹|burgerking
+솔방울버거	노브랜드버거	bakery bar cafe fastfood market restaurant	노브랜드버거
+미루나무버거	프랭크버거	bakery bar cafe fastfood market restaurant	프랭크버거
+해거름버거	뉴욕버거	bakery bar cafe fastfood market restaurant	뉴욕버거
+소금쟁이버거	KFC	bakery bar cafe fastfood market restaurant	kfc|케이에프씨
+조약돌버거	왓더버거	bakery bar cafe fastfood market restaurant	왓더버거
+무지개골샌드위치	써브웨이	bakery bar cafe fastfood market restaurant	써브웨이|subway|서브웨이
+종이배샌드위치	이삭토스트	bakery bar cafe fastfood market restaurant	이삭토스트
+솔빛샌드위치	샐러디	bakery bar cafe fastfood market restaurant	샐러디
+달무리피자	도미노피자	bakery bar cafe fastfood market restaurant	도미노피자|도미노
+물푸레피자	피자헛	bakery bar cafe fastfood market restaurant	피자헛
+아침결피자	파파존스	bakery bar cafe fastfood market restaurant	파파존스
+노을녘피자	피자스쿨	bakery bar cafe fastfood market restaurant	피자스쿨
+돌담길피자	노모어피자	bakery bar cafe fastfood market restaurant	노모어피자
+은가비피자	피자알볼로	bakery bar cafe fastfood market restaurant	피자알볼로|알볼로
+해오름피자	반올림피자	bakery bar cafe fastfood market restaurant	반올림피자
+너울피자	피자마루	bakery bar cafe fastfood market restaurant	피자마루
+산마루피자	59쌀피자	bakery bar cafe fastfood market restaurant	59쌀피자
+다락피자	고피자	bakery bar cafe fastfood market restaurant	고피자
+푸른솔피자	뽕뜨락	bakery bar cafe fastfood market restaurant	뽕뜨락
+참나리김밥	김밥천국	bakery bar cafe fastfood market restaurant	김밥천국
+새벽별김밥	김밥나라	bakery bar cafe fastfood market restaurant	김밥나라
+징검다리김밥	김가네	bakery bar cafe fastfood market restaurant	김가네
+꽃마중김밥	얌샘김밥	bakery bar cafe fastfood market restaurant	얌샘김밥|얌샘
+들녘김밥	선비꼬마김밥	bakery bar cafe fastfood market restaurant	선비꼬마김밥
+바람골죽집	본죽	bakery bar cafe fastfood market restaurant	본죽
+소나기도시락	한솥도시락	bakery bar cafe fastfood market restaurant	한솥도시락|한솥
+앵두도시락	본도시락	bakery bar cafe fastfood market restaurant	본도시락
+모과나무국밥	큰맘할매순대국	bakery bar cafe fastfood market restaurant	큰맘할매순대국|큰맘할매
+가을볕국밥	한촌설렁탕	bakery bar cafe fastfood market restaurant	한촌설렁탕
+마중물국밥	백암왕순대	bakery bar cafe fastfood market restaurant	백암왕순대
+단비국밥	신의주찹쌀순대	bakery bar cafe fastfood market restaurant	신의주찹쌀순대
+윤슬국밥	신선설농탕	bakery bar cafe fastfood market restaurant	신선설농탕
+온새미국밥	이화수	bakery bar cafe fastfood market restaurant	이화수
+한울타리국밥	육수당	bakery bar cafe fastfood market restaurant	육수당
+도토리국밥	담소소사골순대	bakery bar cafe fastfood market restaurant	담소소사골순대|담소소
+버들잎국밥	더진국	bakery bar cafe fastfood market restaurant	더진국
+민들레국밥	바우네나주곰탕	bakery bar cafe fastfood market restaurant	바우네나주곰탕
+살구나무국밥	일품양평해장국	bakery bar cafe fastfood market restaurant	일품양평해장국
+옹달샘반점	홍콩반점	bakery bar cafe fastfood market restaurant	홍콩반점|홍콩반점0410
+솜구름반점	교동짬뽕	bakery bar cafe fastfood market restaurant	교동짬뽕
+풀벌레반점	짬뽕타임	bakery bar cafe fastfood market restaurant	짬뽕타임
+나루터반점	탕화쿵푸마라탕	bakery bar cafe fastfood market restaurant	탕화쿵푸마라탕|탕화쿵푸
+까치밥반점	춘리마라탕	bakery bar cafe fastfood market restaurant	춘리마라탕
+개나리반점	라화방마라탕	bakery bar cafe fastfood market restaurant	라화방마라탕
+봄누리반점	신룽푸	bakery bar cafe fastfood market restaurant	신룽푸|신룡푸
+초롱반점	소림마라	bakery bar cafe fastfood market restaurant	소림마라
+별마루반점	짬뽕지존	bakery bar cafe fastfood market restaurant	짬뽕지존
+여울목반점	이비가짬뽕	bakery bar cafe fastfood market restaurant	이비가짬뽕
+하늬식탁	미분당	bakery bar cafe fastfood market restaurant	미분당
+잣나무식탁	역전우동	bakery bar cafe fastfood market restaurant	역전우동|역전우동0410
+물레식탁	핵밥	bakery bar cafe fastfood market restaurant	핵밥
+오솔길식탁	미정국수	bakery bar cafe fastfood market restaurant	미정국수
+다람쥐식탁	포메인	bakery bar cafe fastfood market restaurant	포메인
+배꽃식탁	빕스	bakery bar cafe fastfood market restaurant	빕스|vips
+은방울식탁	고기싸롱	bakery bar cafe fastfood market restaurant	고기싸롱
+다래식탁	유가네닭갈비	bakery bar cafe fastfood market restaurant	유가네닭갈비|유가네
+솔방울식탁	미소야	bakery bar cafe fastfood market restaurant	미소야
+미루나무식탁	싸다김밥	bakery bar cafe fastfood market restaurant	싸다김밥
+해거름도넛	크리스피크림	bakery bar cafe fastfood market restaurant	크리스피크림|krispykreme
+소금쟁이아이스크림	베스킨라빈스	bakery bar cafe fastfood market restaurant	베스킨라빈스|배스킨라빈스|baskinrobbins
+조약돌아이스크림	요거트월드	bakery bar cafe fastfood market restaurant	요거트월드
+무지개골아이스크림	바니또아이스	bakery bar cafe fastfood market restaurant	바니또아이스
+종이배아이스크림	요거트아이스크림의정석	bakery bar cafe fastfood market restaurant	요거트아이스크림의정석
+솔빛은행	우리은행	bank	우리은행
+달무리은행	KB국민은행	bank	kb국민은행|국민은행
+물푸레은행	신한은행	bank	신한은행
+아침결은행	하나은행	bank	하나은행|keb하나
+노을녘은행	농협	bank	농협은행|nh농협|농협
+돌담길은행	기업은행	bank	기업은행|ibk
+은가비은행	새마을금고	bank	새마을금고|mg새마을금고
+해오름은행	SC제일은행	bank	sc제일은행|제일은행
+너울화장품	올리브영	beauty fashion market retail service	올리브영|oliveyoung
+산마루화장품	이니스프리	beauty fashion market retail service	이니스프리|innisfree
+다락화장품	더페이스샵	beauty fashion market retail service	더페이스샵
+푸른솔화장품	네이처리퍼블릭	beauty fashion market retail service	네이처리퍼블릭
+참나리화장품	에뛰드	beauty fashion market retail service	에뛰드|etude
+새벽별화장품	미샤	beauty fashion market retail service	미샤
+징검다리화장품	토니모리	beauty fashion market retail service	토니모리
+꽃마중화장품	아리따움	beauty fashion market retail service	아리따움
+들녘화장품	더샘	beauty fashion market retail service	더샘
+바람골화장품	홀리카홀리카	beauty fashion market retail service	홀리카홀리카
+소나기화장품	아모레카운셀러	beauty fashion market retail service	아모레
+앵두생활용품	다이소	beauty fashion market retail service	다이소
+모과나무생활용품	아트박스	beauty fashion market retail service	아트박스
+가을볕생활용품	알파문구	beauty fashion market retail service	알파문구
+마중물생활용품	모닝글로리	beauty fashion market retail service	모닝글로리
+단비생활용품	영풍문고	beauty fashion market retail service	영풍문고
+윤슬생활용품	알라딘중고서점	beauty fashion market retail service	알라딘중고서점|알라딘
+온새미생활용품	이브자리	beauty fashion market retail service	이브자리
+한울타리생활용품	시몬스	beauty fashion market retail service	시몬스
+도토리생활용품	에이스침대	beauty fashion market retail service	에이스침대
+버들잎생활용품	한샘	beauty fashion market retail service	한샘키친|한샘인테리어|한샘리하우스
+민들레생활용품	씰리침대	beauty fashion market retail service	씰리침대
+살구나무마트	이마트에브리데이	market retail	이마트에브리데이|이마트24|이마트
+옹달샘마트	롯데마트	market retail	롯데마트
+솜구름마트	롯데슈퍼	market retail	롯데슈퍼|롯데프레시
+풀벌레마트	홈플러스익스프레스	market retail	홈플러스익스프레스|홈플러스
+나루터마트	GS더프레시	market retail	gs더프레시|gs슈퍼마켓|gs수퍼|gsthefresh
+까치밥마트	하나로마트	market retail	하나로마트|농협하나로
+개나리마트	노브랜드	market retail	노브랜드
+봄누리마트	트레이더스	market retail	트레이더스
+초롱마트	한살림	market retail	한살림
+별마루마트	정관장	market retail	정관장
+여울목안경	으뜸50안경	retail	으뜸50안경|으뜸플러스
+하늬안경	다비치안경	retail	다비치안경|다비치
+잣나무안경	안경박사	retail	안경박사
+물레안경	안경매니져	retail	안경매니져
+오솔길안경	안경나라	retail	안경나라
+다람쥐안경	1001안경	retail	1001안경
+배꽃안경	룩옵티컬	retail	룩옵티컬
+은방울안경	렌즈미	retail	렌즈미
+다래안경	글라스스토리	retail	글라스스토리
+솔방울세탁소	크린토피아	laundry service	크린토피아
+미루나무세탁소	위니아24크린샵	laundry service	위니아24크린샵
+해거름세탁소	워시엔조이	laundry service	워시엔조이
+소금쟁이세탁소	런드리24	laundry service	런드리24
+조약돌세탁소	크린업24	laundry service	크린업24
+무지개골세탁소	워시팡팡	laundry service	워시팡팡
+종이배옷가게	탑텐	beauty fashion market retail service	탑텐|topten
+솔빛옷가게	나이키	beauty fashion market retail service	나이키|nike
+달무리옷가게	아디다스	beauty fashion market retail service	아디다스|adidas
+물푸레옷가게	뉴발란스	beauty fashion market retail service	뉴발란스|newbalance
+아침결옷가게	휠라	beauty fashion market retail service	휠라|fila
+노을녘옷가게	데상트	beauty fashion market retail service	데상트
+돌담길옷가게	언더아머	beauty fashion market retail service	언더아머|underarmour
+은가비옷가게	노스페이스	beauty fashion market retail service	노스페이스|thenorthface
+해오름옷가게	코오롱스포츠	beauty fashion market retail service	코오롱스포츠
+너울옷가게	네파	beauty fashion market retail service	네파|nepa
+산마루옷가게	아이더	beauty fashion market retail service	아이더
+다락옷가게	컬럼비아	beauty fashion market retail service	컬럼비아
+푸른솔옷가게	내셔널지오그래픽	beauty fashion market retail service	내셔널지오그래픽
+참나리옷가게	디스커버리익스페디션	beauty fashion market retail service	디스커버리익스페디션|디스커버리
+새벽별옷가게	크로커다일레이디	beauty fashion market retail service	크로커다일레이디|여성크로커다일|크로커다일
+징검다리옷가게	올리비아로렌	beauty fashion market retail service	올리비아로렌
+꽃마중옷가게	올리비아하슬러	beauty fashion market retail service	올리비아하슬러
+들녘옷가게	로엠	beauty fashion market retail service	로엠
+바람골옷가게	미센스	beauty fashion market retail service	미센스
+소나기옷가게	지센	beauty fashion market retail service	지센
+앵두옷가게	파크랜드	beauty fashion market retail service	파크랜드
+모과나무옷가게	나르지오워킹화	beauty fashion market retail service	나르지오워킹화
+가을볕옷가게	ABC마트	beauty fashion market retail service	abc마트|abc-?mart
+마중물옷가게	슈마커	beauty fashion market retail service	슈마커
+단비옷가게	에스콰이아	beauty fashion market retail service	에스콰이아
+윤슬옷가게	BYC	beauty fashion market retail service	byc|비와이씨
+온새미옷가게	쌍방울	beauty fashion market retail service	쌍방울
+한울타리옷가게	라코스테	beauty fashion market retail service	라코스테|lacoste
+도토리옷가게	티파니	beauty fashion market retail service	티파니
+버들잎옷가게	무신사	beauty fashion market retail service	무신사|musinsa
+민들레옷가게	아가방	beauty fashion market retail service	아가방
+살구나무옷가게	꼼빠니아	beauty fashion market retail service	꼼빠니아
+옹달샘옷가게	스케쳐스	beauty fashion market retail service	스케쳐스|skechers
+솜구름옷가게	프로스펙스	beauty fashion market retail service	프로스펙스
+풀벌레옷가게	안다르	beauty fashion market retail service	안다르
+나루터전자	삼성스토어	market retail service	삼성스토어|삼성전자|삼성디지털프라자|디지털프라자|samsung
+까치밥전자	LG베스트샵	market retail service	lg베스트샵|lg전자|엘지전자
+개나리전자	SK텔레콤	market retail service	sk텔레콤|skt|sk텔레콤대리점|티월드|tworld
+봄누리전자	KT플라자	market retail service	kt플라자|kt대리점|케이티
+초롱전자	LG유플러스	market retail service	lg유플러스|유플러스|lgu
+별마루전자	삼천리자전거	market retail service	삼천리자전거
+여울목전자	알톤스포츠	market retail service	알톤스포츠
+하늬전자	현대자동차	market retail service	현대자동차|현대차|블루핸즈
+잣나무전자	넥센타이어	market retail service	넥센타이어
+물레영화관	CGV	cafe restaurant retail service	cgv
+오솔길영화관	메가박스	cafe restaurant retail service	메가박스
+다람쥐치과의원	유디치과의원	clinic	유디치과의원|유디치과
