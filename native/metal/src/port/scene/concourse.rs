@@ -21,7 +21,7 @@ use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
-use super::stations::uline_hall::{in_uline_oval, u_line_floor, u_line_office, u_line_oval, u_line_ring};
+use super::stations::uline_hall::{in_uline_oval, u_line_adjuster, u_line_floor, u_line_office, u_line_oval, u_line_ring};
 use super::stations::bridge_hall::hall_footing;
 use super::stations::line34_halls::Way;
 use super::stations::line1_halls::{charcoal_boards, slat_ceiling, slat_hall, steel_heads};
@@ -1969,6 +1969,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let Some(flush) = &flush {
         u_line_ring(b, flush, top);
         u_line_office(b, hall);
+        u_line_adjuster(b, hall);
         u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
     }
     let slats = if tall == 0. { slat_hall(code, id) } else { None };

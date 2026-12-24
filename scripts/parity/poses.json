@@ -951,6 +951,10 @@
 {"id": "marks-side-k9", "route": "K9", "dir": 1, "station": "개화", "offset": 60, "view": "free", "spot": [-3.5, 5.2, 2.3], "yaw": -105, "fov": 62, "tags": ["free", "train", "marks"], "note": "9호선 옆면의 마크 자리"},
 {"id": "marks-side-ke", "route": "Ke", "dir": 1, "station": "청라국제도시", "offset": 2600, "view": "free", "spot": [-3.5, 5.2, 2.3], "yaw": -105, "fov": 62, "tags": ["free", "train", "marks"], "note": "공항철도 옆면의 마크 자리"},
 {"id": "marks-side-kf", "route": "Kf", "dir": 1, "station": "가평", "offset": 600, "view": "free", "spot": [-3.5, 5.2, 2.3], "yaw": -105, "fov": 62, "tags": ["free", "train", "marks"], "note": "경춘선 옆면의 마크 자리"},
-{"id": "marks-side-kg", "route": "Kg", "dir": 1, "station": "판교", "offset": 500, "view": "free", "spot": [-3.5, 5.2, 2.3], "yaw": -105, "fov": 62, "tags": ["free", "train", "marks"], "note": "신분당선 옆면의 마크 자리"}
+{"id": "marks-side-kg", "route": "Kg", "dir": 1, "station": "판교", "offset": 500, "view": "free", "spot": [-3.5, 5.2, 2.3], "yaw": -105, "fov": 62, "tags": ["free", "train", "marks"], "note": "신분당선 옆면의 마크 자리"},
+{"id": "sn-ha-u114-l", "route": "Kj", "dir": 1, "station": "의정부시청", "view": "free", "spot": [8.3, 0, -3.3], "yaw": -68, "pitch": -6, "fov": 72, "tags": ["free", "station", "hall"], "note": "의정부경전철 개찰구 안쪽 옆벽과 교통카드 정산기"},
+{"id": "sn-ha-u114-r", "route": "Kj", "dir": 1, "station": "의정부시청", "view": "free", "spot": [8.3, 0, -3.3], "yaw": 68, "pitch": -6, "fov": 72, "tags": ["free", "station", "hall"], "note": "의정부경전철 개찰구 안쪽 옆벽과 교통카드 정산기"},
+{"id": "sn-ha-u123-l", "route": "Kj", "dir": 1, "station": "어룡", "view": "free", "spot": [8.3, 0, -3.3], "yaw": -68, "pitch": -6, "fov": 72, "tags": ["free", "station", "hall"], "note": "의정부경전철 개찰구 안쪽 옆벽과 교통카드 정산기"},
+{"id": "sn-ha-u123-r", "route": "Kj", "dir": 1, "station": "어룡", "view": "free", "spot": [8.3, 0, -3.3], "yaw": 68, "pitch": -6, "fov": 72, "tags": ["free", "station", "hall"], "note": "의정부경전철 개찰구 안쪽 옆벽과 교통카드 정산기"}
 ]
 }
