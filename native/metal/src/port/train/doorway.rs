@@ -53,7 +53,7 @@ pub fn doorway(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, dh: f64, finish: Fi
     let side = js::sign(o);
     let half = f.door_width / 2.;
     let [low, high] = [f.floor, f.floor + dh];
-    let steps = if m.detailed { 8 } else if m.distant { 2 } else { 4 };
+    let steps = if m.detailed { 8 } else if m.distant { 3 } else { 4 };
     // One upright of the hole drawn in by `e`, from the sill to the middle of the head.
     let upright = |d: f64, e: f64| {
         let mut path = vec![];
@@ -107,7 +107,7 @@ pub fn doorway(m: &CoachMesh, f: &TrainSpec, o: f64, z: f64, dh: f64, finish: Fi
 pub fn coat(m: &CoachMesh, color: f64, s: Surface, [z0, z1]: UV, [y0, y1]: UV, hole: f64, floor: f64, light: &Light) {
     let half = light.w / 2.;
     let straight = half - light.r;
-    let n = if m.detailed { 7 } else if m.distant { 2 } else { 4 };
+    let n = if m.detailed { 7 } else if m.distant { 3 } else { 4 };
     let mut cuts = vec![z0, z1];
     for d in SIDES {
         cuts.extend((0..=n).map(|i| hole + d * (straight + light.r * js::sin(js::PI / 2. * i as f64 / n as f64))));

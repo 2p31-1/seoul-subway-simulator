@@ -283,11 +283,11 @@ return;
 if m.distant {
 if let Some(frame) = p.frame {
 let lip = side_at(outer + dir * 0.004);
-m.ring_with(p.skin, p.color, &outside, center, wy, ww, wh, 0.001, 0.007, &outside, radius, 2.);
-m.ring_with(CHROME, rgb(0xd7dadb), &outside, center, wy, ww - 0.014, wh - 0.014, radius, frame, &lip, radius - frame, 2.);
+m.ring_with(p.skin, p.color, &outside, center, wy, ww, wh, 0.001, 0.007, &outside, radius, 3.);
+m.ring_with(CHROME, rgb(0xd7dadb), &outside, center, wy, ww - 0.014, wh - 0.014, radius, frame, &lip, radius - frame, 3.);
 }
-m.ring_with(RUBBER, GASKET, &outside, center, wy, ww, wh, 0.002, 0.029, &inside, 0.028, 1.);
-m.round(WINDOW, rgb(0x263747), &inside, center, wy, ww - 0.057, wh - 0.057, 0.029, 1.);
+m.ring_with(RUBBER, GASKET, &outside, center, wy, ww, wh, 0.002, 0.029, &inside, 0.028, 2.);
+m.round(WINDOW, rgb(0x263747), &inside, center, wy, ww - 0.057, wh - 0.057, 0.029, 2.);
 if ww > 1.43 && !(p.single_pane == Some(true)) {
 m.box_(TRIM, rgb(0x495258), [outer, wy, center], [0.016, wh - 0.028, 0.034]);
 }
@@ -296,7 +296,7 @@ return;
 let lip = side_at(outer + dir * 0.004);
 let glass = side_at(outer - dir * 0.014);
 let seal = side_at(inner + dir * 0.012);
-let k = if m.detailed { 7. } else if p.frame.is_some() { 4. } else { 2. };
+let k = if m.detailed { 7. } else if p.frame.is_some() { 4. } else { 3. };
 let frame = p.frame.unwrap_or(0.011);
 // A wide frame is bevelled itself, on a skin that stays flat around it.
 let rim: Surface = if p.frame.is_some() { &outside } else { &lip };
