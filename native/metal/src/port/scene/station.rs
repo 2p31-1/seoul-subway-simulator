@@ -4,7 +4,7 @@ use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_ri
 use super::lane_station::on_map;
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
-use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
+use super::geometry::{OnStreet, random, slide, slide_along, tint, track_ways, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::daebang_platforms::daebang_aprons;
 use super::geumjeong::geumjeong_aprons;
 use super::gimpo_transfer::gimpo_transfer;
@@ -252,20 +252,33 @@ impl Fitted {
 pub struct Sliding {
     pub model: Model,
     moved: f64,
+    /// For the door leaves, the way along the track at each flat print.
+    along: Vec<Vec<[f64; 2]>>,
 }
 impl Sliding {
     fn new(b: Batch) -> Self {
         Self {
             model: b.finish(),
             moved: 0.,
+            along: vec![],
         }
+    }
+    /// The panes and prints of a leaf stand square to its boxes. They have to
+    /// go along the track with them, not towards the train.
+    fn leaves(b: Batch) -> Self {
+        let mut new = Self::new(b);
+        new.along = track_ways(&new.model);
+        new
     }
     fn slide(&mut self, distance: f64) {
         // The draws of one batch have moved by the same distance.
         let from = self.moved;
-        for draw in &mut self.model.draws {
+        for (i, draw) in self.model.draws.iter_mut().enumerate() {
             let mut moved = from;
-            slide(&mut draw.instances, &mut moved, distance);
+            match self.along.get(i).filter(|ways| !ways.is_empty()) {
+                Some(ways) => slide_along(&mut draw.instances, ways, &mut moved, distance),
+                None => slide(&mut draw.instances, &mut moved, distance),
+            };
             self.moved = moved;
         }
     }
@@ -364,7 +377,7 @@ impl Station {
             b.finish()
         });
         let boxes = core.batch.boxes.take().unwrap_or_default();
-        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far);
+        let exits = register_exits(c, st, &boxes, core.gap, &core.aprons.borrow(), core.batch.far, core.middle_rail(), core.moving_only());
         if shared.is_some() {
             turn_exits(c, rider, stop_at, &exits);
         } else {
@@ -412,7 +425,7 @@ impl Station {
             ..
         } = core;
         let mut faces = screened.into_inner();
-        let slide_a = Sliding::new(slide_a);
+        let slide_a = Sliding::leaves(slide_a);
         if faces.is_empty() && !slide_a.model.draws.is_empty() {
             // The two terminals with platforms of their own.
             faces = vec![side * edge, gap - side * edge];
@@ -428,7 +441,7 @@ impl Station {
             upstairs,
             model: batch.finish(),
             slide_a,
-            slide_b: Sliding::new(slide_b),
+            slide_b: Sliding::leaves(slide_b),
             steps: Sliding::new(steps),
             passing: passing.into_inner(),
             screens: Screens::new(rider, station, faces),
@@ -728,6 +741,8 @@ impl Core {
         // single platforms of the Eungam loop have one of their own. At Saejeol the
         // second platform is a side one, and the hall belongs to the island.
         let saejeol = code == "K6" && st.stop.code == "616";
+        // So does that of any other island with a third road behind it.
+        let own = saejeol || self.isle;
         let twins = matches!(code, "K5" | "K6" | "K7" | "Ka" | "Ki")
             && st.side > 0.
             && matches!(st.siding.as_deref(), Some("outer" | "middle"))
@@ -739,9 +754,9 @@ impl Core {
             && self.custom_aprons.is_none()
             && self.fit.is_none()
             && self.looped.is_none()
-            && (!self.mixed || saejeol)
+            && (!self.mixed || own)
             && code != "Kl"
-            && (matches!(st.siding.as_deref(), None | Some("through")) || twins || saejeol)
+            && (matches!(st.siding.as_deref(), None | Some("through")) || twins || own)
             && (st.half > 28. || code == "Kn" || code == "Kb" && self.fitted.is_some() && incheon2_hall(st))
             && !konkuk(c, st)
             && !matches!(&*st.stop.code, "709" | "142" | "728");
@@ -783,7 +798,7 @@ impl Core {
         } else {
             // The opening takes in the escalators beside the stairs.
             let [low, width] = self.stair_well();
-            let axes = if island && !twins || self.single { vec![low] } else { vec![low, wall + far_wall - low] };
+            let axes = if island && !twins || self.single || self.isle { vec![low] } else { vec![low, wall + far_wall - low] };
             (axes.into_iter().map(|x| flight(st.d - 9.5, x, width, y - floor)).collect(), None)
         };
         Some(plan_hall(c, st, floor, y, wall, far_wall, flights, bank, tall))
@@ -2991,6 +3006,11 @@ impl Core {
             if near_stair || block.is_some_and(|[from, to]| d > from - 5.8 && d < to) {
                 continue;
             }
+            // Nothing stands in the way to the foot of the stairs.
+            let clear = |ahead: f64, half: f64, x: f64| {
+                let beside = !self.on_island() || js::abs(x - self.stair_axis()) > self.stair_width() / 2. + 0.35;
+                beside || d + ahead + half < stairs - 2.4 || d + ahead - half > stairs + 10.4
+            };
             let near = self.details[0];
             let wall_bench = (self.single || !isle && !self.stacked)
                 && (finish.is_some() || near.bench.is_some() || near.bench_seat_count.is_some() || near.forest == Some(true));
@@ -2999,13 +3019,13 @@ impl Core {
             if isle && divider.is_none() && i % 5. == 2. && lines && !middle {
                 wire_basket(b, d + 1.25, column, f);
             }
-            if !wall_bench && !island_seats && ring.is_none() && twin.is_none() && i % 3. == 1. && i < count * 2. - 1. {
+            if !wall_bench && !island_seats && ring.is_none() && twin.is_none() && i % 3. == 1. && i < count * 2. - 1. && clear(3.1, 0.95, column + s * 0.22) {
                 self.bench(d + 3.1, column + s * 0.22, s);
             }
-            if !wall_bench && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. {
+            if !wall_bench && divider.is_none() && i % 5. == 0. && !(plastic.is_some_and(|p| p.octagon) && i % 4. == 1.) && i < count * 2. - 1. && clear(2.06, 0.6, if isle { center + 0.07 } else { self.wall + 0.44 }) {
                 self.vending(d + 2.06, if isle { center + 0.07 } else { self.wall + 0.44 }, s, finish.and_then(|p| p.vending).filter(|_| isle).unwrap_or(0xf1efe9));
             }
-            if near.forest != Some(true) && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) {
+            if near.forest != Some(true) && !island_seats && twin.is_none() && i % 4. == 2. && i < count * 2. - 1. && !(finish.is_some() && (!isle || self.single)) && clear(3.1, 2.1, column + s * 0.24) {
                 let x = column + s * 0.24;
                 b.box_(Mat::PAINT, d + 3.1, x, f + 1.49, 0.132, 1.12, 4.15, 0x3b4248);
                 b.face(self.labels.map, d + 3.1, x - s * 0.075, f + 1.49, 4., 1., -s * HALF, WHITE, 0.);
@@ -3233,6 +3253,11 @@ impl Core {
         let car = |i: f64| t.doors.iter().map(move |dz| self.st.d + half - (i + 0.5) * t.length - dz);
         js::range(0., t.count as f64).flat_map(car).collect()
     }
+    /// Broad flights on islands have a double rail down the middle.
+    fn middle_rail(&self) -> bool {
+        let kind = self.form.and_then(|form| form.flight_kind);
+        !self.outdoor && self.stair_width() >= 2.4 && !matches!(kind, Some(FlightKind::Lift | FlightKind::Pair)) && !self.open_stairs() && self.on_island()
+    }
     /// Two escalators take the place of the steps.
     fn moving_only(&self) -> bool {
         self.form.is_some_and(|form| form.lift == Lifts::Only) && !self.on_island()
@@ -3373,8 +3398,7 @@ impl Core {
                 escalator(b, d, x + o * LIFT_WIDTH / 2., f, count as usize, GREEN_SIDE);
             }
         }
-        // Broad flights on islands have a double rail down the middle.
-        if width >= 2.4 && !moving && !open && self.on_island() {
+        if self.middle_rail() {
             for q in [-0.07, 0.07] {
                 b.rod(Mat::STEEL, b.coord(d, x + q, f + 0.86), b.coord(d + count * 0.292, x + q, head + 0.86), 0.026, 0xc9cbca, 0.);
                 for j in js::through(0., count, 6.) {
