@@ -57,6 +57,8 @@
 | 46 | 법랑 판, 돌판, 광고판에 비친 등이 타일처럼 조각나지 않고 길게 이어짐. 신도림역(2호선) 바닥 색을 사진에서 다시 읽음. 바닥에 비친 등을 밝게 | `render/web/shaders/gloss.wgsl`의 `tiled`, `port/polish.rs`, `port/scene/station_survey.rs` | `src/scene/post.ts`, `src/seoul/station-survey.json` |
 | 46 | 3·4호선 지하 역 안전문에 발빠짐 주의 표와 드문드문 빛나는 광고, 노선도. 7·8호선 지하 역(부천·인천·별내 구간 빼고)에도 드문 광고를 넣고 바닥의 노선색 줄을 없앰. 교대(3호선)의 자주색 띠를 넣고 명동의 붉은 띠를 자주색 법랑으로 | `port/scene/stations/metro_doors.rs`, `line2_finish.rs`의 `door_lining`, `platform_form.rs`의 `coping` | `src/scene/openStation.ts`, `src/scene/station.ts` |
 | 46 | 가상 광고를 네 가지에서 열 가지로 늘리고 역마다 네 가지를 골라 씀 | `port/scene/campaigns.rs`, `signs.rs` | `src/scene/koreanSigns.ts`, `src/scene/signs.ts` |
+| 47 | 운전실 앞유리에 비와 눈이 맺히고 와이퍼가 닦음(정지·간헐·저속·고속, `;` 키와 화면 버튼, 설정 "와이퍼 자동"). 마주 오는 전동차의 와이퍼도 움직임 | `port/drive/wiper.rs`, `port/scene/windscreen.rs`, `render/web/windscreen.rs`, `render/web/shaders/windscreen.wgsl`, `CoachMesh::wiper`와 차종별 `train/photo/` | 없음. 운전실의 `beads`(`src/scene/weather.ts`)를 대신함 |
+| 47 | 객실에서 의자·봉·승객에 막히며 걷고 연결 통로로 다음 칸에 감. 가까운 빈자리에 앉기, 걷던 자리 저장 | `port/scene/world/stroll.rs`, `world/view.rs`, `game.rs`의 `steps` | `src/scene/world.ts`의 `walk` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 
