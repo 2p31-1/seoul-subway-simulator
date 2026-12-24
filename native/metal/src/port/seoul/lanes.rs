@@ -12,6 +12,7 @@ use super::trunk::{trunk_edge, trunk_rise};
 use crate::js;
 use crate::course::{Course, MARGIN, Platform, STEP, Track, TrackStop, elevation};
 use crate::lines::{Line, clamp, mix, smoothstep};
+use crate::scene::turnout::platform_reach;
 use crate::scene::way::gap_at;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -80,7 +81,11 @@ impl Lane {
     }
 }
 /// 지상과 고가의 간격을 지도에서 잰 값으로 쓰는 계통. 맡은 레인이 그림을 보고 더한다.
-const MEASURED: &[&str] = &["K8", "K2", "K2S", "K3", "Kb", "Kk", "Kp", "K6", "K7", "Kg", "Kh", "Kj", "KjD", "Km", "Ka"];
+const MEASURED: &[&str] = &[
+    "K8", //
+    "K2", "K2S", "K3", "K6", "K7", "Ka", "Kb", "Kg", "Kh", "Kj", "KjD", "Kk", "Km", "Kp", // map-solo
+    "K4", "Kd", "Ke", // map-south
+];
 /// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
 fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
     let at = |i: usize| i as f64 * STEP - MARGIN;
@@ -157,7 +162,9 @@ fn spreads(c: &Course, up: &Track, old: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
                 let near = (0..n).filter(|&i| js::abs(at(i) - s.d) < s.half + EASE);
                 near.filter_map(|i| mapped[i].map(|x| (js::abs(at(i) - s.d), x))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|v| v.1)
             };
-            own.get(own.len() / 2).copied().or_else(beyond).map(|x| (s.d, s.half + 10., clamp(x, limits[0], limits[1])))
+            // 경강선의 승강장은 열차보다 길다. 그 끝까지 간격이 같아야 가장자리가 곧다.
+            let reach = if c.line.code == "Kh" { js::max(platform_reach(c, s, -1.), platform_reach(c, s, 1.)) } else { s.half };
+            own.get(own.len() / 2).copied().or_else(beyond).map(|x| (s.d, reach + 10., clamp(x, limits[0], limits[1])))
         })
         .collect();
     // 아직 쓸 수 없는 자리까지의 거리를 앞뒤로 훑어 잰다.

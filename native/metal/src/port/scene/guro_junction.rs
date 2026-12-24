@@ -4,8 +4,10 @@ use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
 use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
+use crate::scene::ballast::ballast;
 use crate::scene::catenary::{supports, suspension};
 use crate::scene::geometry::{Batch, PI};
+use crate::scene::guro_links::{TIE, exposed, guro_links, lead_level, link_nodes};
 use crate::scene::guro_yard::{guro_mapped_yard, guro_player, guro_station, GURO_OFFSETS};
 use crate::scene::turnout::rail_centre;
 use crate::scene::way::gap_at;
@@ -259,6 +261,13 @@ const TRIANGLE: [[f64; 2]; 20] = [
     [898., -473.],
 ];
 type Pair = [f64; 2];
+const DEPOT_END: f64 = 740.;
+/// Where the two depot roads run into the mapped tracks of the yard:
+/// OSM 311725619 and 311725692 in world coordinates.
+const DEPOT: [(f64, Pair); 2] = [(6., [-8815.2, 7573.2]), (11., [-8811.5, 7572.8])];
+/// Middles of the near half of the scissors between the two, whose far half
+/// is mapped yard as well.
+const DEPOT_SCISSORS: [Pair; 2] = [[-8814.55, 7567.15], [-8812.5, 7567.1]];
 // The two upper roads run on as twin viaducts towards Gasan Digital Complex
 // (OSM 311725666, 311747037), join (625513373, 311725641) and come down to the
 // other tracks on 773670504. Cab window footage 1,016-1,177 m after Gasan
@@ -291,7 +300,7 @@ fn near_path(row: &[Pair], u: f64, q: f64, room: f64) -> bool {
     })
 }
 pub fn guro_right_of_way(c: &Course, x: f64, z: f64) -> bool {
-    if guro_station(c).is_none() {
+    if guro_station(c).is_none() || DEPOT_SCISSORS.iter().any(|p| js::hypot(&[p[0] - x, p[1] - z]) < 0.4) {
         return false;
     }
     if guro_mapped_yard(c, x, z) {
@@ -385,8 +394,13 @@ fn grade(i: f64, t: f64) -> f64 {
         8. => {
             return 21.9 - 1.4 * smoothstep(145., 510., t) + 5.8 * smoothstep(510., 808., t);
         }
+        // Level with the low roads beside them: photographs of the main lines
+        // show one bed of ballast across.
         9. | 10. => {
-            return 21.9 - 4.4 * smoothstep(145., 400., t) + 3. * smoothstep(970., 1450., t);
+            return 21.9 - 4.4 * climb + 3. * smoothstep(970., 1450., t);
+        }
+        11. => {
+            return lead_level(t);
         }
         _ => {
             return 21.9 - 4.4 * climb;
@@ -483,9 +497,15 @@ fn build(c: &Course, j: &Junction) -> Plan {
             delta.lerp(normal(dir * 4.3, p.y), smoothstep(890., 1100., t));
         }
         let mut point = *delta.add(v3(p.x, p.y, p.z));
+        // The player's road gives way to the map at the entrance of the yard.
+        if let Some((_, [x, z])) = DEPOT.iter().find(|d| d.0 == id) {
+            let [e, r] = sample(ATLAS[id as usize], DEPOT_END);
+            let mapped = v3(x - 0.663 * (u - e) - 0.748 * (q - r), point.y, z + 0.748 * (u - e) - 0.663 * (q - r));
+            point.lerp(mapped, smoothstep(560., DEPOT_END, t));
+        }
         // One set of rails until the depot lead splits from platform 9.
-        if id == 11. && t < 235. {
-            return *point.lerp(position(c, player, start, 8., t), 1. - smoothstep(175., 235., t));
+        if id == 11. && t < 215. {
+            return *point.lerp(position(c, player, start, 8., t), 1. - smoothstep(150., 215., t));
         }
         point
     }
@@ -493,8 +513,8 @@ fn build(c: &Course, j: &Junction) -> Plan {
     let mut roads: Vec<Road> = js::range(0., ATLAS.len() as f64)
         .map(|id| {
             let mut nodes = vec![];
-            let end = if id == 6. || id == 11. { 740. } else { 1100. };
-            for t in js::through(if id == 11. { 175. } else { 145. }, end, 5.) {
+            let end = if id == 6. || id == 11. { DEPOT_END } else { 1100. };
+            for t in js::through(if id == 11. { 150. } else { 145. }, end, 5.) {
                 nodes.push(Axis { t, p: position(id, t) });
             }
             Road { id, nodes }
@@ -569,12 +589,34 @@ fn build(c: &Course, j: &Junction) -> Plan {
         Road { id: 100. + id, nodes }
     };
     let beyond = if low_road(player) { BEYOND.iter().map(carry_on).collect() } else { vec![] };
-    Plan { roads, beyond, cells }
+    let mut plan = Plan { roads, beyond, cells };
+    for (n, p) in link_nodes(&plan, c, start).into_iter().enumerate() {
+        plan.cells.entry(key(p)).or_default().push((-2. - n as f64, p));
+    }
+    plan
 }
 fn key(p: Vector3) -> i64 {
     (js::floor(p.x / 8.) * 65536. + js::floor(p.z / 8.)) as i64
 }
+/// The road an entry shares its rails with: platform 7 runs into 8 for a
+/// few metres, and the depot lead leaves 9.
+fn twin(id: f64) -> Option<usize> {
+    match id {
+        6. => Some(7),
+        11. => Some(8),
+        _ => None,
+    }
+}
 impl Plan {
+    /// A road between its nodes, which are five metres apart. Not for the
+    /// triangle.
+    pub fn at(&self, id: usize, t: f64) -> Vector3 {
+        let nodes = &self.roads[id].nodes;
+        let u = (t - nodes[0].t) / 5.;
+        let i = js::max(0., js::min(nodes.len() as f64 - 2., js::floor(u)));
+        let k = i as usize;
+        *nodes[k].p.clone().lerp(nodes[k + 1].p, js::max(0., js::min(1., u - i)))
+    }
     /// Pass -1 for `skip` to test every road.
     pub fn clear(&self, p: Vector3, bottom: f64, top: f64, r: f64, skip: f64) -> bool {
         let cell = key(p);
@@ -680,6 +722,7 @@ pub fn guro_junction(b: &Batch, a: f64, z: f64, j: &Junction) {
         suspension(b, d, 0., side, 6.4, None);
     });
     draw_roads(b, a, z, j, &plan.roads, &plan);
+    guro_links(b, a, z);
 }
 /// The upper roads after the fork, beside the player's low road.
 pub fn guro_viaducts(b: &Batch, a: f64, z: f64, j: &Junction) {
@@ -695,6 +738,7 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
     let clear = |p: Vector3, bottom: f64, top: f64, r: f64, skip: f64| plan.clear(p, bottom, top, r, skip);
     let gauge = rail_centre(c.line.train.gauge);
     let beam = beams(b);
+    let stone = ballast(&b.kit);
     for Road { id, nodes } in roads {
         let id = *id;
         let player = id == j.player;
@@ -714,12 +758,17 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
             let at = |f: f64, x: f64, h: f64| *u.clone().lerp(v, f).add_scaled_vector(normal, x).add_scaled_vector(UP, h);
             let slab = |key: Mat, x: f64, y: f64, w: f64, h: f64, col: u32| beam(at(0., x, y), at(1., x, y), key, w, h, col, 0.);
             let high = guro_upper_road(id, t);
+            // Across to the road it runs into, and one set of rails there.
+            let mate = twin(id).map(|m| plan.at(m, t).sub(at(0.5, 0., 0.)).dot(normal)).filter(|x| js::abs(*x) < 2. * TIE);
+            if mate.is_some_and(|x| js::abs(x) < 0.05) {
+                continue;
+            }
             // Towards Gasan the spans are grey concrete boxes on round piers (#54176,
             // #54177, #54178). Green girders cross the stream only (#54179).
             let concrete = t > 860.;
             let (key, girder, flange) = if concrete { (Mat::CEMENT, 0xa3a099, 0x96938c) } else { (Mat::PAINT, STEEL, EDGE) };
             if !player {
-                slab(Mat::STONE, 0., -0.345, 3.49, 0.18, 0x9d8e7b);
+                slab(stone, 0., -0.345, 3.49, 0.18, 0xb6ada1);
                 for s in [-1., 1.] {
                     slab(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
                     slab(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
@@ -727,7 +776,9 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 let n = js::ceil(length / 0.74);
                 for k in js::range(0., n) {
                     let f = (k + 0.5) / n;
-                    beam(at(f, -1.19, -0.211), at(f, 1.19, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
+                    for [u, v] in exposed([-1.19, 1.19], mate.as_slice()) {
+                        beam(at(f, u, -0.211), at(f, v, -0.211), Mat::SLEEPER, 0.225, 0.12, 0x8e8479, 0.);
+                    }
                 }
                 for h in [4.6, 5.69] {
                     slab(Mat::STEEL, 0., h, 0.033, 0.034, 0x4f4941);
@@ -744,21 +795,73 @@ fn draw_roads(b: &Batch, a: f64, z: f64, j: &Junction, roads: &[Road], plan: &Pl
                 }
             }
             if !high {
-                slab(Mat::STONE, 0., -3.48, 3.94, 6.1, 0x898172);
-                // Shared fill at the throat falls away towards the diving roads.
-                // Keep both the shoulder and its toe clear of adjacent rails.
+                slab(stone, 0., -0.73, 3.94, 0.6, 0xa59d8d);
+                slab(Mat::CEMENT, 0., -3.78, 3.8, 5.5, 0xb7b6b0);
+                if t > 615. && guil(id).is_some() {
+                    // Flat fill between the low roads on the approach to the
+                    // Guil bridge. The vertical end of the fill is its abutment.
+                    for s in [-1., 1.] {
+                        if [0., 0.5, 1.].into_iter().all(|f| clear(at(f, s * 3.93, 0.), u.y - 4.98, u.y - 0.2, 2.6, id)) {
+                            slab(stone, s * 3.92, -3.65, 4.06, 6.01, 0xa59d8d);
+                        }
+                    }
+                    continue;
+                }
+                // One bed of ballast between neighbours. Where they part in
+                // height, a concrete wall stands in the middle.
                 for s in [-1., 1.] {
-                    let x = s * 3.93;
-                    if ![0., 0.5, 1.].into_iter().all(|f| clear(at(f, x, 0.), u.y - 4.98, u.y - 0.2, 2.6, id)) {
+                    let beside = |f: f64| {
+                        let own = at(f, 0., 0.);
+                        let level = |m: usize| {
+                            let q = *plan.at(m, mix(first.t, last.t, f)).sub(own);
+                            (q.dot(normal) * s, q.y)
+                        };
+                        let low = |m: &usize| *m as f64 != id && !guro_upper_road(*m as f64, t) && t <= plan.roads[*m].nodes[plan.roads[*m].nodes.len() - 1].t;
+                        (0..ATLAS.len()).filter(low).map(level).filter(|q| q.0 > 0.6).min_by(|a, b| a.0.total_cmp(&b.0))
+                    };
+                    let edge = |f: f64| beside(f).filter(|q| q.0 < 18.);
+                    let put = |f: f64, x: f64, h: f64| at(f, s * x, h);
+                    let face = |key: Mat, mut p: [Vector3; 4], color: u32| {
+                        if s < 0. {
+                            p.reverse();
+                        }
+                        b.quad(key, p[0], p[1], p[2], p[3], color, 1.);
+                    };
+                    if let (Some((w, h)), Some((x, y))) = (edge(0.), edge(1.)) {
+                        let (w, x) = (w / 2., x / 2.);
+                        if w < 1.98 || x < 1.98 {
+                            continue;
+                        }
+                        // The higher one keeps its level up to the wall.
+                        let fill = |h: f64| -0.47 + if js::abs(h) < 0.7 { h / 2. } else { 0. };
+                        face(stone, [put(0., 1.9, -0.44), put(0., w, fill(h)), put(1., x, fill(y)), put(1., 1.9, -0.44)], 0xafa797);
+                        if h < -0.7 && y < -0.7 {
+                            let wall = [put(0., w, h - 0.6), put(1., x, y - 0.6), put(1., x, -0.3), put(0., w, -0.3)];
+                            face(Mat::CEMENT, [wall[3], wall[0], wall[1], wall[2]], 0xb7b6b0);
+                            face(Mat::CEMENT, [put(0., w - 0.25, -0.3), put(0., w, -0.3), put(1., x, -0.3), put(1., x - 0.25, -0.3)], 0xc0bfb9);
+                        }
                         continue;
                     }
-                    if t > 615. && guil(id).is_some() {
-                        // Flat fill between the low roads on the approach to the
-                        // Guil bridge. The vertical end of the fill is its abutment.
-                        slab(Mat::STONE, s * 3.92, -3.65, 4.06, 6.01, 0x948977);
+                    // The outer edge: a shoulder, a slope of ballast and weeds
+                    // on the earth below. Clear of whatever passes there.
+                    let room = |x: f64| [0., 0.5, 1.].into_iter().all(|f| clear(put(f, x, 0.), u.y - 4.98, u.y - 0.2, 1.4, id));
+                    if !room(3.4) {
                         continue;
                     }
-                    beam(at(0., x, -2.71), at(1., x, -2.71), Mat::STONE, 6.35, 0.25, 0x928970, s * 0.79);
+                    let steps: &[[f64; 3]] = if room(7.) {
+                        &[[1.9, -0.44, 0.], [2.9, -0.5, 0.], [4.4, -1.4, 0.], [9.4, -4.7, 1.]]
+                    } else {
+                        &[[1.9, -0.44, 0.], [2.9, -0.5, 0.], [3.6, -0.9, 0.], [3.7, -5.6, 2.]]
+                    };
+                    for p in steps.windows(2) {
+                        let ([x, h, _], [v, k, what]) = (p[0], p[1]);
+                        let (key, color) = match what {
+                            0. => (stone, 0xafa797),
+                            1. => (Mat::STONE, 0x7f8262),
+                            _ => (Mat::CEMENT, 0xb7b6b0),
+                        };
+                        face(key, [put(0., x, h), put(0., v, k), put(1., v, k), put(1., x, h)], color);
+                    }
                 }
                 continue;
             }

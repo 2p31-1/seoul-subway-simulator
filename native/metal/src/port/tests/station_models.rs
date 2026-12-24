@@ -136,6 +136,23 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
         })
         .collect();
     let mut out = Fixtures::new();
+    if let Ok(file) = std::env::var("AROUND") {
+        // 세는 범위에 들지 않아도 승강장 둘레의 것을 역에서 본 자리(거리, 좌우, 높이)로 모두 적는다.
+        use std::io::Write;
+        let rows = points.iter().filter_map(|(name, p)| {
+            let mut d = st.d;
+            for _ in 0..6 {
+                let q = c.frame(d);
+                d += (p.x - q.x) * q.dx + (p.z - q.z) * q.dz;
+            }
+            let q = c.frame(d);
+            let across = ((p.z - q.z) * q.dx - (p.x - q.x) * q.dz) * st.side * c.layout_sign(d);
+            let near = (d - st.d).abs() < st.half + 8. && across > 0. && across < width + 2.;
+            near.then(|| format!("{}\t{}\t{}\t{:.3}\t{across:.3}\t{:.3}\n", st.stop.name, c.dir, plain(name), d - st.d, p.y - q.y))
+        });
+        let text: String = rows.collect();
+        std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap().write_all(text.as_bytes()).unwrap();
+    }
     for (name, p) in points {
         let on = along.iter().any(|(q, side)| {
             let (x, z) = (p.x - q.x, p.z - q.z);

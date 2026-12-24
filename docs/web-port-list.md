@@ -79,6 +79,10 @@
 | 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
 | 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
 | 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
+| 47 | 구로역 양쪽 목에 건넘선 열 개와 시셔스를 넣음. 6·7번과 기지선이 옆 선로와 겹치던 자리는 한 벌만 그림 | `port/scene/guro_links.rs`, `guro_junction.rs`, `guro_yard.rs` | `src/scene/guro-junction.ts`, `src/scene/guro-yard.ts` |
+| 47 | 수도권 차량기지 스무 곳에 열차를 세우고 검수고를 지음. 시각에 따라 수가 다름 | `port/scene/depots/`, `seoul_land.rs`의 `siding_level`, `world/ground.rs` | `src/scene/seoul-land.ts` |
+| 47 | 경의·중앙선 용산역의 옆 선로 열두 줄과 승강장 다섯을 지도 자리로 옮겨 역 밖의 선로와 이음 | `port/scene/open_station.rs`의 `YONGSAN_ROADS` | `src/scene/openStation.ts` |
+| 47 | 영등포역 양쪽 목의 5~9번 선로를 지도 자리로 옮기고, 남쪽 측선 네 선과 막다른 선로의 차막이를 넣음 | `port/scene/yeongdeungpo_tracks.rs`, `yeongdeungpo_tracks.txt`, `yeongdeungpo.rs`, `wayside.rs` | `src/scene/yeongdeungpo.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

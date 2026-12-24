@@ -401,6 +401,7 @@ pub fn guro_yard(b: &Batch, a: f64, z: f64, _station: bool) -> bool {
         drawn.push(i);
     }
     fittings(b, a, z, origin, &roads);
+    super::guro_links::guro_links(b, a, z);
     let office = origin - 425. * c.dir;
     if a <= office && office < z {
         yard_office(b, office, roads(office)[0]);

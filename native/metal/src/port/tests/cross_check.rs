@@ -12,7 +12,7 @@ use seoul_port::scene::gwangmyeong_yard as yard;
 use seoul_port::scene::han::han_layout;
 use seoul_port::scene::mapped_roads::{mapped_axes, on_map};
 use seoul_port::scene::stations::neighbour::neighbour_roads;
-use seoul_port::scene::turnout::platform_end;
+use seoul_port::scene::turnout::{lone_road, platform_end};
 use seoul_port::scene::lane_station;
 use seoul_port::scene::way::{far_siding_at, gap_at, side_roads, siding_at};
 use seoul_port::scene::yeongdeungpo::yeongdeungpo_layout;
@@ -23,7 +23,7 @@ use seoul_port::seoul::seongsu::seongsu_cell;
 use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_file};
 use seoul_port::seoul::track_spacing::shared_route;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const TOLERANCE: f64 = 0.05;
 struct Ride {
@@ -35,11 +35,13 @@ struct Ride {
 
 /// 계통과 방향마다 기본 열차 하나와, 시각표에 있는 종별마다 가장 긴 열차 하나.
 fn rides(only: Option<&[&str]>) -> Vec<Ride> {
+    // 성수의 네 선로는 처음 볼 때 노선망에서 읽으므로, 노선망을 끝까지 들고 있는다.
+    static NETWORK: OnceLock<Arc<Database>> = OnceLock::new();
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/data/");
     let read = |name: &str| std::fs::read(format!("{root}{name}")).unwrap();
-    let db = Database::read(&read("seoul.json")).unwrap();
+    let db = NETWORK.get_or_init(|| Database::read(&read("seoul.json")).unwrap());
     let mut out = vec![];
-    for line in &seoul_network(&db) {
+    for line in &seoul_network(db) {
         let key = line.code.as_str();
         if only.is_some_and(|only| !only.contains(&key)) {
             continue;
@@ -47,7 +49,7 @@ fn rides(only: Option<&[&str]>) -> Vec<Ride> {
         let shift = usize::from(key == "K9X");
         for dir in [1., -1.] {
             let mut make = |kind: &str, from: usize, booking: Option<&Booking>| {
-                let (plan, tracks) = departure(&db, key, from, dir, booking, None);
+                let (plan, tracks) = departure(db, key, from, dir, booking, None);
                 let way = if dir > 0. { "하행" } else { "상행" };
                 out.push(Ride { key: key.into(), dir, name: format!("{key} {way} {kind}"), course: Arc::new(Course::new(&plan.line, dir, &tracks)) });
             };
@@ -202,7 +204,11 @@ fn passes(c: &Arc<Course>, s: &Platform) -> bool {
 /// 대피선 쪽 면도 센다. 거기 서는 다른 열차가 있기 때문이다.
 fn faces(c: &Course, s: &Platform) -> Vec<[Point; 2]> {
     let mut edges = vec![s.side * s.edge];
-    if s.layout.as_deref() != Some("stacked") {
+    if lone_road(s).is_some() {
+        // 셋째 선로가 있으면 승강장 하나는 가운데 두 선로 사이에 있다.
+        let roads = [0., gap_at(c, s.d)].into_iter().chain(side_roads(c, s.d));
+        edges.extend(roads.flat_map(|x| [x - s.edge, x + s.edge]));
+    } else if s.layout.as_deref() != Some("stacked") {
         let gap = gap_at(c, s.d);
         let (extra, far) = (siding_at(c, s.d), far_siding_at(c, s.d));
         match s.siding.as_deref() {

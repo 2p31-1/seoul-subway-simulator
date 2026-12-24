@@ -154,20 +154,19 @@ fn island_width(c: &Course, d: f64) -> f64 {
     return (clamp(js::or(s.isle.or(s.width).unwrap_or(0.), 8.), least, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
-    if let Some((trunk, at)) = line_one(c, d) {
-        let near = siding_at(trunk, at);
-        return if near == 0. || lone_road(trunk.nearest(at)).is_some() { near } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
+    if let Some((trunk, at)) = down_road(c, d) {
+        return if lone_road(trunk.nearest(at)).is_some() { siding_at(trunk, at) } else { gap_at(trunk, at) - far_siding_at(trunk, at) };
     }
     trunk_siding(c, d, || fit_siding(c, d, own_siding(c, d)))
 }
-/// Trains back on Line 1 see the inner roads of the reference course.
-fn line_one(c: &Course, d: f64) -> Option<(&Course, f64)> {
-    let lane = c.track.lane.as_ref().filter(|_| matches!(&*c.line.code, "K1" | "K1S" | "K1D"))?;
+/// Trains back see the inner or refuge roads of the reference course.
+fn down_road(c: &Course, d: f64) -> Option<(&Course, f64)> {
+    let lane = c.track.lane.as_ref().filter(|_| crate::seoul::map::has_far(&c.line.code))?;
     Some((&lane.course, lane.reference(d)))
 }
 /// The refuge track of the opposite road.
 pub fn far_siding_at(c: &Course, d: f64) -> f64 {
-    if let Some((trunk, at)) = line_one(c, d) {
+    if let Some((trunk, at)) = down_road(c, d) {
         return gap_at(trunk, at) - siding_at(trunk, at);
     }
     gap_at(c, d) - siding_at(c, d) + lopsided(c, d)
@@ -187,7 +186,8 @@ fn lopsided(c: &Course, d: f64) -> f64 {
         return gap_at(trunk, at) - x - up;
     }
     let siding = siding_at(c, d);
-    if siding == 0. || lone_road(c.nearest(d)).is_some() {
+    // The two refuge roads of the southern lines may end at different places.
+    if siding == 0. && c.line.code.starts_with("K1") || lone_road(c.nearest(d)).is_some() {
         return 0.;
     }
     let even = gap_at(c, d) - siding;
