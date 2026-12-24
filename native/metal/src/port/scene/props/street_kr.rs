@@ -51,13 +51,16 @@ pub enum Street {
     Cycle,
     /// Red pillar box, 0.46 × 0.42 × 1.28 m est.
     PostBox,
+    /// Yellow pipe barrier with a board and striped feet, 1.20 × 0.90 m est.
+    /// Beside exit 6 of Sangok station (photo 44414).
+    Barrier,
 }
 use Street::*;
 
 impl Street {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Lamp, LampTwin, PoleGear, Bags, FoodBins, ClothesBin, BollardSteel, BollardRubber, BollardStone, LidSewer, LidTelecom,
-        LidValve, NoParking, TyrePost, CycleRack, Cycle, PostBox,
+        LidValve, NoParking, TyrePost, CycleRack, Cycle, PostBox, Barrier,
     ];
 }
 
@@ -110,6 +113,7 @@ pub fn mesh(kind: Street, lod: Lod) -> Arc<Made> {
         CycleRack => cycle_rack(f, near),
         Cycle => cycle(f, near),
         PostBox => post_box(f, near),
+        Barrier => barrier(f, near),
     })
 }
 
@@ -500,6 +504,33 @@ fn no_parking(f: &mut Form, near: bool) {
         }
     }
 }
+fn barrier(f: &mut Form, near: bool) {
+    let (yellow, black) = (0xe9ac18, 0x242424);
+    let sides = if near { 12 } else { 5 };
+    // Bent from one pipe, with rounded shoulders.
+    let mut hoop = vec![[-0.56, 0.04, 0.]];
+    for i in 0..=(if near { 5 } else { 1 }) {
+        let (s, c) = js::sin_cos(i as f64 / if near { 5. } else { 1. } * js::PI / 2.);
+        hoop.push([-0.56 + 0.10 * (1. - c), 0.78 + 0.10 * s, 0.]);
+    }
+    let right: Vec<P> = hoop.iter().rev().map(|&[x, y, z]| [-x, y, z]).collect();
+    hoop.extend(right);
+    f.tube(GLOSSY, yellow, &hoop, [0.021; 2], sides);
+    f.rod(GLOSSY, yellow, [-0.56, 0.22, 0.], [0.56, 0.22, 0.], 0.017, sides);
+    for s in [-1., 1.] {
+        f.rod(GLOSSY, yellow, [s * 0.56, 0.035, -0.26], [s * 0.56, 0.035, 0.26], 0.021, sides);
+        f.rod(GLOSSY, yellow, [s * 0.30, 0.22, 0.], [s * 0.30, 0.62, 0.], 0.012, sides);
+    }
+    // Black tape round the lower bar and the feet.
+    for i in 0..5 {
+        let x = -0.44 + i as f64 * 0.22;
+        f.rod(GLOSSY, black, [x - 0.05, 0.22, 0.], [x + 0.05, 0.22, 0.], 0.0176, sides);
+    }
+    for (x, z) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
+        f.rod(MATTE, black, [x * 0.56, 0.035, z * 0.215], [x * 0.56, 0.035, z * 0.268], 0.025, sides);
+    }
+    f.block(GLOSSY, yellow, [0., 0.73, 0.], [1.02, 0.22, 0.012], 0.004);
+}
 fn tyre_post(f: &mut Form, near: bool) {
     let n = if near { 28 } else { 10 };
     f.turned(
@@ -732,6 +763,15 @@ fn lettering(f: &Frame<'_>, kind: Street) {
                 f.batch.add(&UNITS.plane, key, &m, 0xffffff);
             }
         }
+        Barrier => {
+            let key = print(f.batch, "props-kr-barrier", 640., 124., 0.92, |p, w, h| {
+                paper(p, w, h, 0xe9ac18);
+                words(p, "안 전 제 일", [w / 2., 66.], 560., 86., 0x1f1f20);
+            });
+            for turn in [0., js::PI] {
+                Frame::new(f.batch, f.p, f.yaw + turn).panel(key, 0., 0.73, 0.0072, 0.98, 0.19, 0xffffff);
+            }
+        }
         ClothesBin => {
             let key = print(f.batch, "props-kr-clothes", 640., 260., 0.88, |p, w, h| {
                 paper(p, w, h, 0xe9ebe2);
@@ -770,7 +810,7 @@ mod tests {
     use crate::scene::storefronts::testing::batch;
 
     /// Width, height and depth in metres, and the most triangles near and far.
-    const SIZES: [(Street, [f64; 3], usize, usize); 17] = [
+    const SIZES: [(Street, [f64; 3], usize, usize); 18] = [
         (Lamp, [0.40, 9.10, 5.1], 2600, 420),
         (LampTwin, [0.40, 9.10, 5.1], 3200, 560),
         (PoleGear, [1.0, 5.90, 0.95], 9000, 1300),
@@ -788,6 +828,7 @@ mod tests {
         (CycleRack, [3.61, 0.51, 0.24], 2200, 1100),
         (Cycle, [0.64, 1.10, 1.75], 11000, 2400),
         (PostBox, [0.47, 1.29, 0.53], 900, 260),
+        (Barrier, [1.17, 0.91, 0.54], 900, 420),
     ];
 
     #[test]
