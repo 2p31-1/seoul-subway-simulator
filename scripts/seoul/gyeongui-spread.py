@@ -3,7 +3,8 @@
 
 사용법: gyeongui-spread.py > native/metal/src/port/data/gyeongui-spread.txt
 seoul.json의 점열(OSM, © OpenStreetMap contributors, ODbL)만 읽는다. 50 m마다 재고
-표준편차 22 m로 고른다. 승강장이 있는 대곡과 행신~강매에서는 안쪽 두 선로를 바깥
+표준편차 22 m로 고른다. 분기기처럼 간격이 빨리 바뀌어 그 값이 OSM에서 벗어나는
+곳은 25 m마다 재고 15 m로 고른다. 승강장이 있는 대곡과 행신~강매에서는 안쪽 두 선로를 바깥
 두 선로의 가운데에 놓는다(OSM에서 최대 0.7 m 옮겨짐).
 """
 import bisect
@@ -13,6 +14,7 @@ from pathlib import Path
 
 DATA = json.loads((Path(__file__).parents[2] / 'native/assets/data/seoul.json').read_text())
 STEP = 50
+WIDE, NARROW = 22, 15
 
 
 def trace(legs):
@@ -68,14 +70,36 @@ class Road:
         return best
 
 
-def spread(path, road, d):
+def smooth(path, road, d, width):
     total = weight = 0
-    for h in range(-60, 61, 10):
-        if 0 <= d + h <= path[-1][2] and (x := road.beside(*at(path, d + h))) is not None:
-            w = math.exp(-h * h / 968)
+    for h in range(-60, 61, 5):
+        if (x := sample(path, road, d + h)) is not None:
+            w = math.exp(-h * h / 2 / width**2)
             total += w * x
             weight += w
     return total / weight if weight else None
+
+
+def sample(path, road, d, seen={}):
+    key = id(path), id(road), d
+    if key not in seen:
+        seen[key] = road.beside(*at(path, d)) if 0 <= d <= path[-1][2] else None
+    return seen[key]
+
+
+def sharp(path, road, d):
+    """넓게 고른 값이 이 둘레에서 OSM의 모양을 얼마나 뭉개는지. 0이면 넓게 고른다."""
+    most = 0
+    for h in range(-STEP, STEP + 1, STEP // 2):
+        a, b = (smooth(path, road, (d + h) // 25 * 25, w) for w in (WIDE, NARROW))
+        if a is not None:
+            most = max(most, abs(a - b))
+    return ease(most, 0.2, 0.5)
+
+
+def spread(path, road, d, w):
+    a, b = (smooth(path, road, d, v) for v in (WIDE, NARROW))
+    return None if a is None else a + (b - a) * w
 
 
 def ease(t, a, b):
@@ -125,8 +149,11 @@ def main():
         centre = station(key, '대곡') if key == 'Kc' else -1e9
         names = [s[0] for s in DATA[key]['stops']]
         last, ki, kcs = None, None, None
-        for d in range(0, int(path[-1][2]) + 1, STEP):
-            gap = spread(path, back, d)
+        for d in range(0, int(path[-1][2]) + 1, STEP // 2):
+            w = sharp(path, back, d)
+            if d % STEP and w == 0:
+                continue
+            gap = spread(path, back, d, w)
             if gap is None or gap < 2.5:
                 last = None
                 continue
@@ -139,13 +166,13 @@ def main():
                 if t < -320:
                     ki = 0, 0
                 elif t < 2480:
-                    a, b = (spread(path, r, d) for r in seohae)
+                    a, b = (spread(path, r, d, w) for r in seohae)
                     a, e = middle(gap, max(0, a), b, 1 - ease(t, 850, 1000))
                     ki = a, gap - e
                 if t < 2110:
                     kcs = 0, 0
                 elif t < 4680:
-                    a, b = (spread(path, r, d) for r in seoul)
+                    a, b = (spread(path, r, d, w) for r in seoul)
                     a, e = middle(gap, max(0, a), b, ease(t, 2750, 2950) - ease(t, 4330, 4530))
                     kcs = a, gap - e
                 # 갈라지기 전에는 경의중앙선의 선로, 멀어진 뒤에는 마지막 간격이다.
