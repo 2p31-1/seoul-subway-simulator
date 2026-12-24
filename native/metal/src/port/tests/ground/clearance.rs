@@ -57,6 +57,8 @@ impl Stretch {
     fn new(model: &Model, c: &Course, from: f64, to: f64) -> Self {
         let frames: Vec<_> = (0..=((to - from) * 2.) as usize + 40).map(|i| c.frame(from - 10. + i as f64 / 2.)).collect();
         let (middle, sign) = (c.frame((from + to) / 2.), c.layout_sign((from + to) / 2.));
+        // The opposite road goes farther away in places.
+        let wide = (0..=4).map(|i| gap_at(c, from + (to - from) * f64::from(i) / 4.).abs() + 5.).fold(40., f64::max);
         let local = |[x, y, z]: [f64; 3]| {
             let mut d = (from + to) / 2. + (x - middle.x) * middle.dx + (z - middle.z) * middle.dz;
             for _ in 0..3 {
@@ -91,7 +93,7 @@ impl Stretch {
                     let mut p = v.p();
                     p.apply_matrix4(m);
                     let across = (p.z - middle.z) * middle.dx - (p.x - middle.x) * middle.dz;
-                    (across.abs() < 40.).then(|| local([p.x, p.y, p.z]))
+                    (across.abs() < wide).then(|| local([p.x, p.y, p.z]))
                 });
                 let points: Vec<Option<[f64; 3]>> = near.collect();
                 let corners: Vec<usize> = match geometry.indices.is_empty() {
