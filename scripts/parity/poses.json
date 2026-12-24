@@ -522,6 +522,15 @@
 {"id": "mouth-park", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 1109, "view": "free", "world": [-19289.5, 50.8, 13848.1, -19287.4, 24.8, 13919.9], "fov": 55, "tags": ["track", "cut"], "note": "인천대공원 뒤 깊은 갱구"},
 {"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"},
 {"id": "daebang-siding", "route": "K1", "dir": 1, "station": "용산", "offset": 3900, "view": "free", "world": [-4356, 25.5, 5874, -4384, 22.5, 5842], "fov": 55, "tags": ["track", "alignment"], "note": "지하 통과부 지붕 옆에서 땅까지 받친 측선"},
-{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}}
+{"id": "derail-piers", "route": "K2", "dir": 1, "station": "성수", "offset": -420, "speed": 80, "view": "scene", "tags": ["derail"], "note": "성수 고가 아래의 결과 장면. 긴급차량이 교각을 피해 선다", "derail": {"cause": "overspeed", "t": 99, "after": 4}},
+{"id": "south-yeonsu-n", "route": "Kd", "station": "연수", "dir": 1, "view": "free", "world": [-26474.91, 17.42, 16494.78, -26451.32, 25.81, 16461.23], "fov": 66, "tags": ["station", "south"], "note": "연수역 정면"},
+{"id": "south-yeonsu-s", "route": "Kd", "station": "연수", "dir": -1, "view": "free", "world": [-26474.91, 17.42, 16494.78, -26451.32, 25.81, 16461.23], "fov": 66, "tags": ["station", "south"], "note": "연수역 정면, 돌아오는 열차"},
+{"id": "south-yeonsu-exit", "route": "Kd", "station": "연수", "dir": 1, "view": "free", "world": [-26496.22, 17.45, 16476.52, -26473.07, 19.69, 16468.77], "fov": 62, "tags": ["station", "south"], "note": "연수역 1번 출구 날개"},
+{"id": "south-eocheon-n", "route": "Kd", "station": "어천", "dir": 1, "view": "free", "world": [-6115.53, 10.48, 35099.44, -6105.49, 12.37, 35075.43], "fov": 62, "tags": ["station", "south"], "note": "어천역 입구"},
+{"id": "south-eocheon-s", "route": "Kd", "station": "어천", "dir": -1, "view": "free", "world": [-6115.53, 10.48, 35099.44, -6105.49, 12.37, 35075.43], "fov": 62, "tags": ["station", "south"], "note": "어천역 입구, 돌아오는 열차"},
+{"id": "south-chowol", "route": "Kh", "station": "초월", "dir": 1, "view": "free", "world": [28465.88, 74.5, 21415.05, 28476.97, 72, 21405.15], "fov": 66, "tags": ["station", "south"], "note": "초월역 역명"},
+{"id": "south-gonjiam", "route": "Kh", "station": "곤지암", "dir": 1, "view": "free", "world": [32460.16, 78.13, 23937.68, 32490.78, 84.12, 23916.55], "fov": 74, "tags": ["station", "south"], "note": "곤지암역 초월 쪽 끝"},
+{"id": "south-namdong", "route": "Kd", "station": "남동인더스파크", "dir": 1, "view": "free", "world": [-25035.94, 12.6, 17621, -25011.54, 16.5, 17589.3], "fov": 70, "tags": ["station", "south"], "note": "남동인더스파크역 1번 정면"},
+{"id": "south-taepyeong", "route": "Kd", "station": "태평", "view": "free", "world": [13255.45, 36.63, 13959.77, 13255.38, 36.73, 13965.21], "fov": 74, "tags": ["station", "south"], "note": "태평역 1번 출구"}
 ]
 }
