@@ -3,6 +3,7 @@
 use crate::js;
 use crate::train::agt::rubber_equipment;
 use crate::train::fleet::TrainSpec;
+use crate::train::gangway::{bare_end, walk_through};
 use crate::train::geometry::*;
 use crate::train::korail::korail_apron;
 use crate::train::saloon_profile::saloon_profile;
@@ -410,10 +411,13 @@ fn end_gear(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
 }
 
 fn connector(m: &CoachMesh, f: &TrainSpec, z: f64, sign: f64) {
+    if f.code == "Kj" {
+        return bare_end(m, f, z, sign);
+    }
     let b = f.floor;
     let y = b + 0.96;
     // Keep the adjacent car visible through both open and glazed gangways.
-    let open = f.code == "Ke" || !saloon_profile(f).is_none();
+    let open = f.code == "Ke" || walk_through(&f.code) || !saloon_profile(f).is_none();
     let fold = |mat: Finish, col: f64, at: f64, width: f64, height: f64, depth: f64| {
         if !open {
             return m.box_(mat, col, [0., y, at], [width, height, depth]);

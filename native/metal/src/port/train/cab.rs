@@ -12,6 +12,7 @@ use crate::train::line2_controls::metro_grip;
 use crate::train::metro_desk::{indicator_bank, metro_console, selector_windows};
 use crate::train::metro_display::metro_desk;
 use crate::train::nose::driving_side;
+use crate::train::partition::{covered_desk, driverless};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::shell::CarSpace;
 use crate::train::util::*;
@@ -487,6 +488,9 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
     } else {
         rgb(0x5b6265)
     };
+    if unoccupied && driverless(&f.code) {
+        return covered_desk(m, f);
+    }
     let L = x - 0.614;
     let R = x + 0.614;
     // An equipment pedestal under the console, then a single radiused main fascia.

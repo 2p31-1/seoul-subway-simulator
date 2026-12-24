@@ -5,6 +5,7 @@ use crate::train::cushion_data::{BACK as CUSHION_BACK, PAN};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
 use crate::train::gtx_interior::{gtx_end_bay, gtx_end_led, gtx_seats};
+use crate::train::partition::ceiling_start;
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::saloon_profile::{MouldedSeat, SeatKind, Trim, door_monitor, maternity_seat, moulded_seat, saloon_profile, seat_colour, seat_kind};
 use crate::train::saloon_seats::{maternity_mark, shaped_bench};
@@ -529,7 +530,7 @@ fn ceiling(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let nine = plan.trim == Trim::Nine;
     let gtx = plan.trim == Trim::Gtx;
     let legacy = f.code == "K1" && !modern;
-    let a = g.cab_back + 0.035;
+    let a = ceiling_start(f, g) + 0.035;
     let b = g.back - 0.04;
     let mid = (a + b) / 2.;
     let l = b - a;
