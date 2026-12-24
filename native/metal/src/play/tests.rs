@@ -742,6 +742,8 @@ fn the_keyboard_presses_buttons_in_a_trip() {
 #[test]
 fn the_tab_key_comes_to_the_branches_last() {
     let mut p = Player::new(1440., 1300.);
+    // Without the button to answer.
+    p.session.ui.prefs.radio = false;
     let line = p.session.network().iter().find(|l| l.code == "K5").unwrap();
     let index = line.stops.iter().position(|s| s.name == "강동").unwrap();
     let pick = Pick { key: "K5".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
@@ -802,6 +804,8 @@ fn the_tab_key_begins_anew_after_the_stops() {
 fn the_tab_key_goes_on_behind_the_desk() {
     for (shift, next) in [(false, "정차역과 현재 위치"), (true, "제동 보조")] {
         let mut p = Player::new(1440., 1300.);
+        // Without the button to answer.
+        p.session.ui.prefs.radio = false;
         let pick = Pick { key: "K3".into(), index: 20, dir: 1., booking: None, vehicle: "312025".into() };
         p.session.set_out(pick, Mode::Ride);
         p.frame();
@@ -876,6 +880,8 @@ fn the_tab_key_goes_on_behind_the_instruments() {
 #[test]
 fn the_tab_key_stays_at_a_button_of_the_closed_menu() {
     let mut p = Player::new(640., 400.);
+    // Without the button to answer.
+    p.session.ui.prefs.radio = false;
     let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
     let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();
     let pick = Pick { key: "K4".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
@@ -1102,15 +1108,15 @@ fn a_booked_train_goes_on_with_its_timetable() {
 /// The first drive in the rain tells of slippery rails, and no other.
 #[test]
 fn wet_rails_are_told_of_once() {
-    let mut p = Player::new(1440., 810.);
+    let mut p = Player::new(1440., 900.);
     let told = |p: &Player| p.says("레일이 미끄럽습니다");
     p.click("직접 운전");
     assert!(p.session.riding() && !told(&p) && !p.session.ui.prefs.wet_told);
-    let mut p = Player::new(1440., 810.);
+    let mut p = Player::new(1440., 900.);
     p.session.ui.prefs.weather = "rain".into();
     p.click("직접 운전");
     assert!(p.session.riding() && told(&p) && p.session.ui.prefs.wet_told);
-    let mut p = Player::new(1440., 810.);
+    let mut p = Player::new(1440., 900.);
     (p.session.ui.prefs.weather, p.session.ui.prefs.wet_told) = ("rain".into(), true);
     p.click("직접 운전");
     assert!(p.session.riding() && !told(&p));
@@ -1129,9 +1135,13 @@ fn an_order_is_repeated_by_the_button() {
         }
         p.run(1.);
     }
-    assert!(open(&p) && p.says("관제"));
-    p.frame();
+    assert!(open(&p));
+    // The readings follow a little later.
+    p.run(0.5);
+    assert!(p.says("관제"));
     p.click("무전 복창");
-    assert!(!open(&p) && p.says("기관사"));
+    p.run(0.5);
+    assert!(!open(&p));
+    assert!(p.says("기관사"));
     assert_eq!((p.session.ui.falling)("rain", 50.), "강한 비 15 mm/h");
 }
