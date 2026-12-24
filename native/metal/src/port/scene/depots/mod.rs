@@ -274,7 +274,7 @@ mod tests {
                         if let Some(d) = beside(&land, p) {
                             let (d, q) = cross_section(&c, p.x, p.z, d);
                             let b = Embankment::new(&c, d);
-                            notes += &format!(" d {d:.0} of {:.0} q {q:.1} tunnel {} deck {} bank {:.2}", c.length, c.tunnel(d), super::derailment::elevated(&c, d), b.top(p.x, p.y, p.z));
+                            notes += &format!(" d {d:.0} of {:.0} q {q:.1} tunnel {} deck {} bank {:.2}", c.length, c.tunnel(d), crate::scene::derailment::elevated(&c, d), b.top(p.x, p.y, p.z));
                         }
                         notes += &format!(" stands {}\n", standing(&land, set).is_some());
                     }
