@@ -819,6 +819,24 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/road-traffic", "traffic"),
     // The lintel over the tunnel stays below the stairs of the exits.
     ("scene/station", "Km G102 마산: 세 자리 의자"),
+    // More steps in front of an exit on a slope, down to the pavement.
+    ("scene/subway-entrances", "part 0"),
+    ("scene/subway-entrances", "part 1"),
+    ("scene/subway-entrances", "part 2"),
+    ("scene/subway-entrances", "part 3"),
+    ("scene/subway-entrances", "part 4"),
+    ("scene/subway-entrances", "part 5"),
+    // The board over the stairs hangs before the first step.
+    ("scene/station", "Ke A10 공항화물청사"),
+    ("scene/station", "Ke A10 인천공항1터미널"),
+    // Station buildings and exits turned the way they stand on the map.
+    ("scene/station", "Ke 역방향 A08 운서"),
+    ("scene/station", "K9 901 개화"),
+    ("scene/station", "K9 역방향 901 개화"),
+    ("scene/gaehwa", "K91"),
+    ("scene/gaehwa", "K9-1"),
+    ("scene/gaehwa", "K91 나무"),
+    ("scene/gaehwa", "K9-1 나무"),
 ];
 
 /// What the app itself made of the cases in `AHEAD` when they were last meant to

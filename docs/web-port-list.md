@@ -74,6 +74,10 @@
 | 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
 | 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
 | 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
+| 46 | 비탈에 선 출구에서 앞 계단이 땅까지 이어지게 단을 더 놓음(사람이 못 오르던 출구가 열림) | `port/scene/stations/exit_form.rs` | `src/scene/stations/exit-form.ts` |
+| 46 | 두 기둥 사이에서 좌우로 흔들리기만 하는 사람도 막힌 것으로 봄(선정릉 3번) | `port/scene/person.rs` | `src/scene/person.ts` |
+| 46 | 양촌역에서 나가는 자리를 바닥 끝으로 옮김 | `port/scene/platform_access.rs` | `src/scene/platform-access.ts` |
+| 46 | 역사와 출구의 방향과 자리를 지도와 사진에 맞춤: 개화, 청라국제도시, 운서 2번 출구, 자기부상 장기주차장·합동청사·파라다이스시티·워터파크·용유([공항철도](seoul-arex-surface.md), [자기부상](seoul-maglev.md)) | `port/scene/gaehwa.rs`, `port/scene/stations/arex_hall_cheongna.rs`, `arex_unseo_plaza.rs`, `maglev_body.rs`, `maglev_exit.rs`, `maglev_ground.rs`, `maglev_ring.rs` | `src/scene/gaehwa.ts`, `src/scene/stations/arex-hall-cheongna.ts`, `arex-unseo-plaza.ts`, `maglev-body.ts`, `maglev-exit.ts`, `maglev-ground.ts`, `maglev-ring.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 
