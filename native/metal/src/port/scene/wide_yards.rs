@@ -245,6 +245,36 @@ pub fn suwon_main(c: &Course, st: &Platform, d: f64, down: bool) -> Option<f64> 
     })
 }
 
+/// The Gyeongbu roads between the two Line 1 roads of Suwon, Byeongjeom or
+/// Dujeong, from the player's side. Beyond the mapped rows they keep the last
+/// offsets, which is an estimate.
+pub fn between_roads(c: &Course, d: f64) -> Vec<f64> {
+    let st = c.nearest(d);
+    let Some(plan) = plan_of(c, st).filter(|_| !st.absent) else { return vec![] };
+    let t = (d - st.d) * c.dir;
+    let mut roads: Vec<f64> = if st.stop.code == "P155" && t > LAST {
+        [true, false].iter().filter_map(|&down| suwon_main(c, st, d, down)).collect()
+    } else {
+        (1..plan.roads[0].len()).map(|n| wide_road(c, st, plan, d, n)).collect()
+    };
+    js::sort_by(&mut roads, |a, b| a - b);
+    roads
+}
+/// Where a mast may stand between two tracks: halfway, or halfway between two
+/// of the roads in between that leave it room on both sides.
+pub fn mast_between(c: &Course, d: f64, lo: f64, hi: f64) -> Option<f64> {
+    const APART: f64 = 4.6;
+    let middle = (lo + hi) / 2.;
+    let mut roads = vec![lo];
+    roads.extend(between_roads(c, d).into_iter().filter(|x| *x > lo + 0.1 && *x < hi - 0.1));
+    roads.push(hi);
+    if roads.len() == 2 {
+        return Some(middle);
+    }
+    let free = roads.windows(2).filter(|w| w[1] - w[0] >= APART).map(|w| (w[0] + w[1]) / 2.);
+    free.min_by(|a, b| js::abs(a - middle).total_cmp(&js::abs(b - middle)))
+}
+
 struct Spot<'a> {
     st: &'a Platform,
     plan: Option<&'static Plan>,
