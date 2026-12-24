@@ -5,6 +5,7 @@ use super::printing::StopLabel;
 use crate::canvas::*;
 use crate::js;
 use crate::lines::{Line, Network};
+use crate::operators::{self, Operator, Slot};
 use crate::seoul::network::boardable;
 use crate::seoul::stock::{seoul_label, stock};
 use std::borrow::Cow;
@@ -18,7 +19,7 @@ pub const ATLAS_HEIGHT: f64 = 4096.;
 const INK: Ink = css("#202730");
 const PAPER: Ink = css("#fafaf8");
 const METRO: Stack = &["서울알림체", "Seoul Alrim", "Seoul", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
-const RAIL: Stack = &["Korail", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
+const RAIL: Stack = &["Rail", "Apple SD Gothic Neo", "Noto Sans KR", "sans-serif"];
 fn colour(key: &str) -> Ink {
     line_ink(line_of(key)).unwrap_or(css("#253944"))
 }
@@ -295,19 +296,15 @@ fn circle_strip<'a>(p: &Pen, main: &'a [Mark<'a>], branches: &'a [Vec<Mark<'a>>]
         let i = i as f64;
         badge(p, &format!("K{}", i + 1.), 1894. + i % 3. * 45., 247. + js::floor(i / 3.) * 42., 16.);
     }
-    print(p, family, "Seoul Metro", 158., 318., 32., css("#164585"), 238., 860.);
-    print(p, family, "서울교통공사", 158., 350., 20., INK, 193., 650.);
+    print(p, family, operators::en(Operator::City), 158., 318., 32., css("#164585"), 238., 860.);
+    print(p, family, operators::ko(Operator::City), 158., 350., 20., INK, 193., 650.);
 }
 fn korail_key(p: &Pen, key: &str, w: f64, tint: Ink) {
     let family = RAIL;
     let title = seoul_label(key);
     p.set_fill_style(css("#e2e8e9"));
     p.fill_rect(12., 21., w, 354.);
-    p.save();
-    p.translate(12. + w / 2., 67.);
-    p.transform(1., 0., -0.19, 1., 0., 0.);
-    print(p, family, "KORAIL", 0., 0., 44., css("#174796"), w - 22., 880.);
-    p.restore();
+    operators::word(p, Operator::Rail, Slot::Word, [23., 44., w - 22., 46.], css("#174796"));
     p.set_fill_style(tint);
     p.fill_rect(12., 105., w, 72.);
     print(p, family, format!("{} 노선도", title.name), 12. + w / 2., 129., 23., PAPER, w - 18., 770.);
@@ -325,7 +322,7 @@ fn korail_key(p: &Pen, key: &str, w: f64, tint: Ink) {
         }
         print(p, family, name, 12. + w * 0.677, y, 18., INK, w * 0.47, 650.);
     }
-    print(p, family, "한국철도공사", 12. + w / 2., 344., 18., css("#174796"), w - 26., 810.);
+    print(p, family, operators::ko(Operator::Rail), 12. + w / 2., 344., 18., css("#174796"), w - 26., 810.);
 }
 // The 311834 panel prints Incheon on the left, with two returning
 // tracks. Keep the current northern extension and both suburban spurs.
@@ -550,7 +547,7 @@ pub fn strip_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Netw
         p.set_text_align(Align::Left);
         print(p, family, format!("{}  {}", title.name, title.en), 35., 37., 29., ink_line, 437., 800.);
         p.set_text_align(Align::Right);
-        print(p, family, if ko { "KORAIL" } else { title.operator }, 2008., 37., 25., ink_line, 267., 800.);
+        print(p, family, if ko { operators::ko(Operator::Rail) } else { title.operator }, 2008., 37., 25., ink_line, 267., 800.);
         p.set_text_align(Align::Center);
         if key == "K9" {
             dot(p, 1280., 38., 9., css("#d8473a"));
@@ -1003,7 +1000,7 @@ pub fn system_map(p: &Pen, code: &str, stops: &[StopLabel], network: Option<&Net
         print(
             p,
             family,
-            if dx { "신분당선" } else { "KORAIL" },
+            if dx { "신분당선" } else { operators::ko(Operator::Rail) },
             -256.,
             35.,
             32.,
