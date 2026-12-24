@@ -55,6 +55,9 @@
 | 46 | 가산디지털단지역(7호선) 천장 색을 사진에서 다시 읽음 | `port/scene/station_survey.rs` | `src/seoul/station-survey.json` |
 | 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |
 | 46 | 문 닫힘 소리를 실제 녹음에 맞춰 새로 만듦: 방송이 문보다 먼저 나오고, 경고음의 빠르기를 고치고, 공기식과 전기식 문을 나누고, 스피커와 객실의 울림을 더함([근거](seoul-audio.md#출입문)) | `native/metal/src/audio/rail/doors.rs`, `port/audio.rs`의 `announce_doors`, `port/seoul/announcement.rs`의 `natural` | `public/audio/rail.js`, `src/audio.ts`, `src/seoul/announcement.ts` |
+| 47 | 5~8호선 벽 역명판 옆에 휴대용 비상조명등 함과 소화전함을 둠(사진에서 본 역은 `wall_safety.rs`에 적음, 나머지는 추정) | `port/scene/stations/wall_safety.rs`, `scene/station.rs` | `src/scene/station.ts` |
+| 47 | 승강장 바닥 테라초의 알갱이를 뚜렷하게. 9호선 지하 역 바닥에 등이 거울처럼 비침 | `port/scene/platform_finish.rs`의 `paving`, `floor_finish` | `src/scene/platform-finish.ts` |
+| 47 | 천호역(5호선)의 유도 띠를 기둥과 문 사이로 옮기고, 옅은 유도 띠에 골을 넣음 | `port/scene/stations/platform_form.rs` | `src/scene/stations/platform-form.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

@@ -62,6 +62,7 @@ use super::stations::platform_form::{
 };
 use super::stations::gyeongin::{loop_rail, passing_rail};
 use super::stations::platform_backs::passing_rails;
+use super::stations::wall_safety::{Spot, wall_safety};
 use super::stations::ui::{ui_bench, ui_fascia, ui_hydrant, ui_lamps, ui_marks, ui_stairs};
 use super::stations::canopies::vendors;
 use super::stations::uline::{u_line_hall, u_line_marks, u_line_seats};
@@ -922,7 +923,7 @@ impl Core {
                         P(r, f),
                         P3(r, f - 0.16, 0.38),
                     ],
-                    look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(0xffffff),
+                    look.map(|look| look.paving).or(maglev).or(self.fit.as_ref().map(|fit| fit.floor)).or(detail.floor).or(self.survey.floor).unwrap_or(if !WEB_LOOK && self.nine { 0xd0cdc8 } else { 0xffffff }),
                     repeat,
                     1.55,
                     Sweep {
@@ -1579,6 +1580,12 @@ impl Core {
                             WHITE,
                             0.,
                         );
+                        if !WEB_LOOK && bare && beside && !self.outdoor {
+                            let bench = |at: f64| [-37.6, -18.8, 18.8, 37.6].iter().any(|off| js::abs(at - st.d - off) < 2.1);
+                            let locker = |at: f64| [-25.85, 30.55].iter().any(|&o| js::abs(at - st.d - self.locker_bay(o)) < 1.4);
+                            let free = |at: f64| at > a + 1. && at < z - 1. && !bench(at) && !locker(at);
+                            wall_safety(b, &st.stop.code, &Spot { d, x, sign, floor: f }, (index / 3.) as usize, free);
+                        }
                     } else if is_label {
                         b.box_(Mat::STEEL, d, x + 0.073 * sign, h, 0.126, 0.861, 3.96, 0x333c44);
                         b.face(

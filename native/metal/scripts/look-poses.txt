@@ -105,3 +105,15 @@ gasan-floor --view free --spot -20,4.4,2.75 --yaw -4 --pitch -10 --hide-hud --ro
 # 벽에 붙은 광고를 바로 앞에서.
 posters-gangnam --view free --spot -30,4.6,2.75 --yaw 60 --hide-hud --route K2 --station 강남
 posters-hyehwa --view free --spot -30,4.2,2.75 --yaw 60 --hide-hud --route K4 --station 혜화
+konkuk-wall --view free --spot -40,3.6,2.75 --yaw 45 --hide-hud --route K7 --station 건대입구
+konkuk-case --view free --spot -20,4.8,2.75 --yaw 50 --hide-hud --route K7 --station 건대입구
+cheonho-case --view free --spot -20,4.8,2.75 --yaw 60 --hide-hud --route K5 --station 천호
+cheonho-wall --view free --spot -40,3.6,2.75 --yaw 40 --hide-hud --route K5 --station 천호
+cheonho-floor --view free --spot -30,3.6,2.75 --yaw 4 --pitch -12 --hide-hud --route K5 --station 천호
+gaehwasan-wall --view free --spot -40,3.6,2.75 --yaw 45 --hide-hud --route K5 --station 개화산
+konkuk-hydrant --view free --spot 8,4.8,2.75 --yaw 50 --hide-hud --route K7 --station 건대입구
+cheonho-hydrant --view free --spot 8,4.8,2.75 --yaw 60 --hide-hud --route K5 --station 천호
+express-k9 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 고속터미널
+yeouido-k9 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 여의도
+sinnonhyeon-k9 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K9 --station 신논현
+dongjak-k9 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K9 --station 동작

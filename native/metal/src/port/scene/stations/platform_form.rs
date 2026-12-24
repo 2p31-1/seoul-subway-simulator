@@ -704,6 +704,8 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
         forms.entry(("K7", "734")).or_default().floor = Some(Floor::Folded);
         // Photographs of Myeong-dong show the same burgundy enamel as on Line 2.
         forms.entry(("K4", "424")).or_default().coping = Some(0x76535d);
+        // At Cheonho the pale slabs run between the columns and the doors.
+        forms.entry(("K5", "547")).or_default().trail = &[-1.55];
     }
     forms
 });
@@ -2275,7 +2277,14 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
         match form.trail_tone {
             None => b.sweep(Mat::RIBS, a, z, &line, AGED_YELLOW, 0.3, 3.2),
             Some(tone) if form.trail_width.is_some() => b.sweep(PAVING, a, z, &line, tone, PAVING_PITCH, 1.55),
-            Some(tone) => b.sweep(Mat::BASE, a, z, &line, tone, 1., 3.2),
+            Some(tone) if WEB_LOOK => b.sweep(Mat::BASE, a, z, &line, tone, 1., 3.2),
+            Some(tone) => {
+                // Four raised bars, and a little dirt between them (Cheonho).
+                b.sweep(Mat::BASE, a, z, &line, *color(tone).multiply_scalar(0.7), 1., 4.2);
+                for o in [-0.108, -0.036, 0.036, 0.108] {
+                    b.sweep(Mat::BASE, a, z, &[P(x + o - 0.022, f + 0.014), P(x + o + 0.022, f + 0.014)], tone, 1., 4.2);
+                }
+            }
         }
     }
     // Short bars of coloured stone in two staggered rows.

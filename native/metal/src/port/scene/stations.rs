@@ -67,6 +67,7 @@ pub mod line2_campus;
 pub mod line2_elevated;
 pub mod line2_finish;
 pub mod metro_doors;
+pub mod wall_safety;
 pub mod line2_rails;
 pub mod line2_signs;
 pub mod line2_viaduct;
