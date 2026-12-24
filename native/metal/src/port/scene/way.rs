@@ -1952,6 +1952,11 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 return b.raised(grounded, || support(b, d, &[gap], lo, hi));
             }
             let (mut lo, mut hi) = (left(d) - 2.41, right(d) + 2.41);
+            if c.line.shared {
+                // The roads of the pair may change sides, as on the Gyeongchun Line past Cheongnyangni.
+                let gap = gap_at(c, d);
+                (lo, hi) = (js::min(lo, js::min(0., gap) - 2.41), js::max(hi, js::max(0., gap) + 2.41));
+            }
             if let Some([near, far, leg]) = outer_mains(c, d) {
                 // One portal spans the mains too, or its leg stands clear of them.
                 let level = level_mains(c, d);
