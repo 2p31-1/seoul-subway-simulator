@@ -203,6 +203,8 @@ pub fn shelter(b: &Batch, post: Post, berth: &Berth, at: &dyn Fn(f64, f64, f64) 
     }
     block(0., 0.621, 2.478, seat, 0.09, 0.037, 0xfff6cd, Mat::STRIP);
     post(key, point(0., back - 0.05, 2.13), front, seat, 0.424);
+    // Props look toward the street, with +X against d.
+    crate::scene::props::shelter_kr::dress(b, point(0., 0., 0.), front, full);
     if !full {
         return;
     }
@@ -259,6 +261,7 @@ mod tests {
 
     #[test]
     fn same_as_web() {
+        crate::scene::props::BARE.set(true);
         check("scene/bus", |case, input| match case {
             "stops" => bus_routes::tests::stops(input),
             "terminals" => bus_routes::tests::terminals(),

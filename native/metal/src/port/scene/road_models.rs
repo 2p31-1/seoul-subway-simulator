@@ -137,21 +137,14 @@ fn draw_atlas(c: &Pen, atlas_height: f64) {
         c.begin_path();
         c.rect(0., 0., 512., 64.);
         c.clip();
+        // Tinted glass is nearly black. What shows is the far window, a little
+        // brighter band over the seats. The sky is added by the shader.
         let mut light = Gradient::linear(0., 0., 0., 64.);
-        for (at, tone) in [(0., "#0a1920"), (0.28, "#2e4853"), (0.71, "#667f89"), (0.74, "#354d5a"), (1., "#0f1b26")] {
+        for (at, tone) in [(0., "#0b1013"), (0.2, "#1b262b"), (0.52, "#26343a"), (0.7, "#151d21"), (1., "#0a0e11")] {
             light.add_color_stop(at, css(tone));
         }
         c.set_fill_style(light);
         c.fill_rect(0., 0., 512., 64.);
-        for j in steps(0., 6., 1.) {
-            let x = j * 95. - 32.;
-            c.set_fill_style(css("#0a1f3168"));
-            c.fill_rect(x, 10. + j % 3. * 6., 90., 43.);
-            c.set_fill_style(css("#09182787"));
-            c.fill_rect(x, 8., 7., 43.);
-            c.set_fill_style(css("#bcd6de45"));
-            c.fill_rect(x + 11., 13. + j % 3. * 6., 73., 18.);
-        }
         if tile == 8. {
             c.set_fill_style(css("#15212a"));
             c.fill_rect(0., 50., 512., 14.);
@@ -166,10 +159,14 @@ fn draw_atlas(c: &Pen, atlas_height: f64) {
             c.fill();
             c.fill_rect(331., 39., 64., 12.);
         } else {
-            c.set_fill_style(css("#111d26b8"));
-            c.fill_rect(0., 45., 512., 19.);
-            c.fill_rect(120., 37., 86., 14.);
-            c.fill_rect(305., 37., 86., 14.);
+            c.set_fill_style(css("#0b1114d0"));
+            c.fill_rect(0., 47., 512., 17.);
+            for x in [112., 300.] {
+                c.begin_path();
+                c.round_rect(x, 33., 84., 34., 11.);
+                c.round_rect(x + 22., 20., 40., 17., 6.);
+                c.fill();
+            }
             if tile == 9. {
                 c.set_fill_style(css("#c9d6d2"));
                 c.fill_rect(0., 8., 512., 2.);
@@ -200,13 +197,6 @@ fn draw_atlas(c: &Pen, atlas_height: f64) {
                 }
             }
         }
-        c.set_fill_style(css("#bfcfd921"));
-        c.begin_path();
-        c.move_to(-80., 0.);
-        c.line_to(342., 0.);
-        c.line_to(512., 58.);
-        c.line_to(385., 58.);
-        c.fill();
         c.restore();
     }
     sign!(11., "123가 5678", "#27323a", "#eeeee6", 56.);
@@ -368,6 +358,10 @@ impl RoadKit {
                     (endpoint % 3. + u) * 170. / 512.,
                     1. - (2048. + js::floor(endpoint / 3.) * 20. + if j < 2 { 19. } else { 1. }) / self.atlas_height,
                 ]
+            } else if tile == 0. {
+                // Plain paint reads one texel in the middle of the white
+                // tile. Its dark neighbour bled into every lower edge.
+                [0.5, 1. - 32. / self.atlas_height]
             } else {
                 [if digit < 0. { u } else { (digit + u) / 10. }, 1. - (tile + if j < 2 { bottom } else { top }) * 64. / self.atlas_height]
             };
