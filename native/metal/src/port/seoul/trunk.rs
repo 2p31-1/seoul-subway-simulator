@@ -83,7 +83,16 @@ impl std::fmt::Debug for On {
         write!(f, "On({} {:.0}..{:.0} {:+.1})", self.course.line.code, self.from, self.to, self.shift)
     }
 }
+/// 같은 계통의 다른 운행이 달리는 선로를 그대로 따른다(seoul/eungam.rs).
+static WHOLE: Shared = Shared::new("", "", "", "");
 impl On {
+    pub fn whole(course: Arc<Course>, from: f64, to: f64, shift: f64) -> Self {
+        Self { course, row: &WHOLE, from, to, shift }
+    }
+    /// 줄기를 따르는 마지막 거리.
+    pub fn end(&self) -> f64 {
+        self.to
+    }
     /// 줄기에서 같은 자리의 거리.
     pub fn at(&self, d: f64) -> f64 {
         d + self.shift

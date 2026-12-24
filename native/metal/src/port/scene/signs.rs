@@ -25,6 +25,7 @@ use crate::js;
 use crate::lines::{main_code, Line, Network, Stop};
 use crate::material::{mat, Side, Surfaces};
 use crate::seoul::ko::sign_text;
+use crate::scene::lane_station::lane_at;
 use crate::texture::Texture;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -1179,7 +1180,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         boards,
     });
     let mut sheets = vec![];
-    let mut m = Maker { art: art.clone(), sheets: &mut sheets, prefix: format!("{code}_{}_{}", st.index, if c.track.lane.is_some() { "lane_" } else { "" }) };
+    let mut m = Maker { art: art.clone(), sheets: &mut sheets, prefix: format!("{code}_{}_{}", st.index, if lane_at(c, st).is_some() { "lane_" } else { "" }) };
     let nine: Option<NineSigns> = (!st.outside && (route == "K9" || route == "K9X")).then(|| {
         let local = net.iter().find(|l| l.code == "K9").unwrap_or(line);
         nine_signs(c, st, &local.stops, &art.links, &mut |id, w, h, brightness, draw| m.boxed(id, w, h, brightness, draw))

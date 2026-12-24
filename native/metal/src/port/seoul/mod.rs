@@ -16,6 +16,7 @@ pub mod environment;
 pub mod daebang_profile;
 pub mod guro_profile;
 pub mod gyeongin_platforms;
+pub mod eungam;
 pub mod gyeongin_profile;
 pub mod intercity_schedule;
 pub mod ko;

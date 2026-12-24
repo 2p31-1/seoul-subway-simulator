@@ -843,7 +843,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     // Underground stations lie 17 m down. Jangja Lake Park has a hall
                     // above its platforms, and the ground there leaves no room for it
                     // at 17. The depth is an estimate.
-                    if key == "K8" && code == "808" { -19. } else { -17. }
+                    // Shinbundang's platforms at Migeum are below those of the
+                    // Bundang line, 26 m down (Ajunews, 25 April 2018).
+                    match (key, code) {
+                        ("K8", "808") => -19.,
+                        ("Kg", "D13") => -26.,
+                        _ => -17.,
+                    }
                 }
         };
         let half = match platform_length {
@@ -1067,6 +1073,12 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             11.4
         } else if key == "Kp" && island {
             10.
+        } else if key == "K6" && code == "610" {
+            // The tracks are 10.6 m apart (OSM).
+            7.7
+        } else if key == "Kk" && name == "기흥" {
+            // The tracks are 10.8 m apart (OSM).
+            7.9
         } else if key == "K1S" && matches!(code, "P169" | "P172") {
             11.4
         } else if key == "K1S" && matches!(code, "P160" | "P163" | "P165" | "P166") {
@@ -1242,14 +1254,15 @@ fn prepare(db: &Database, key: &str, start: usize, dir: Dir, booking: Option<&Bo
     if key == "K6" {
         // A westbound train joins the one-way loop at Eungam. The simulator
         // indexes the return track in reverse, including the second Eungam visit.
-        let circle = &base.forward[..6];
+        let (forward, back) = super::eungam::centred(&base.forward, &base.back);
+        let circle = &forward[..6];
         let reverse: Legs = circle.iter().rev().map(|leg| leg.iter().rev().copied().collect()).collect();
         if dir == 1. {
-            return Prepared { stops: stops.clone(), forward: base.forward.clone(), back: [&base.back[..], &reverse].concat() };
+            return Prepared { stops: stops.clone(), forward: forward.clone(), back: [&back[..], &reverse].concat() };
         }
         let mut order = stops.clone();
         order[..7].reverse();
-        return Prepared { stops: order, forward: [&reverse[..], &base.forward[6..]].concat(), back: [&base.back[..], circle].concat() };
+        return Prepared { stops: order, forward: [&reverse[..], &forward[6..]].concat(), back: [&back[..], circle].concat() };
     }
     let (mut forward, mut back) = pair();
     if key == "K1" && stops.last().is_some_and(|s| s.code == "161") {
@@ -1430,7 +1443,9 @@ pub(crate) fn make_departure(
         pair[0].seongsu = Some(roads.clone());
         pair[1].seongsu = Some(roads);
     }
-    if shared {
+    if shared && key == "K6" && dir < 0. {
+        pair[1] = super::eungam::returning(db, &pair[1]);
+    } else if shared {
         join_trunks(plans, &mut pair[0]);
         share_track(&line, &mut pair);
     }

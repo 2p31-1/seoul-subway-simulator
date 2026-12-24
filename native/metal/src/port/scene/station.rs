@@ -1,7 +1,7 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, FarBoard, StationBoard};
 use super::concourse::{self, Bank, Dress, Upstairs, build_shaft, flight, hall_rise, keep_hall, plan_hall, station_hall};
-use super::lane_station::{facing, on_map};
+use super::lane_station::{facing, lane_at, on_map};
 use crate::seoul::lanes::Lane;
 use super::nine_loop::{LoopPlan, loop_plan, loop_road};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
@@ -391,6 +391,9 @@ impl Station {
             core.mirror_floor();
         }
         let monitors = super::props::monitor_sites::Bank::fit(at_head, stop_at, core.labels.indicator);
+        if let Some((b, at)) = &core.across {
+            super::props::monitor_sites::Bank::fit(b, at, core.labels.indicator.map(|_| Mat::RUBBER));
+        }
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
             let (b, dress) = (Batch::new(c, kit, "Stair lining").turned(hall.turned()), core.dress());
             build_shaft(&b, hall, dress.wall, &dress.finish, dress.ceiling);
@@ -415,7 +418,7 @@ impl Station {
         if let Some((across, _)) = core.across.take() {
             core.batch.append(across.finish());
         }
-        let own_hall = |hall: Arc<concourse::Hall>| match &rider.track.lane {
+        let own_hall = |hall: Arc<concourse::Hall>| match lane_at(rider, stop_at) {
             Some(lane) if shared.is_some() => keep_hall(rider, stop_at, concourse::Hall { lane: Some(lane.clone()), ..(*hall).clone() }),
             None if shared.is_some() => {
                 // The station of the trains on the lane, seen from the reference course.
