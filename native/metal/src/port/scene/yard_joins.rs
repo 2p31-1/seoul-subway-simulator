@@ -16,6 +16,7 @@ use crate::lines::{mix, smoothstep};
 use crate::material::Mat;
 use super::land::Yards;
 use super::other_lines::along_within;
+use super::stations::neighbour;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -320,6 +321,29 @@ pub fn joins_around(c: &Course, d: f64) -> Vec<f64> {
         LAST.set(Some((id, found.clone())));
     }
     found
+}
+/// Stretches of a trackside fence that stay clear of the neighbouring tracks and of the joins.
+pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
+    let parts = neighbour::beside_neighbours(c, a, z, &x);
+    if !crate::seoul::map::on(&c.line.code) {
+        return parts;
+    }
+    let mut out: Vec<(f64, f64)> = vec![];
+    for (from, to) in parts {
+        let n = js::ceil((to - from) / 2.);
+        for i in js::range(0., n) {
+            let (u, v) = (from + (to - from) * i / n, from + (to - from) * (i + 1.) / n);
+            let mid = (u + v) / 2.;
+            if joins_around(c, mid).iter().any(|r| js::abs(r - x(mid)) < 2.4) {
+                continue;
+            }
+            match out.last_mut() {
+                Some(last) if i > 0. && u - last.1 < 0.01 => last.1 = v,
+                _ => out.push((u, v)),
+            }
+        }
+    }
+    out
 }
 fn rise_at(c: &Course, j: &Join, d: f64) -> f64 {
     let [mut first, mut last] = span(j);

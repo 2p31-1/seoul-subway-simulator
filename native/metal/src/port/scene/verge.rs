@@ -1,5 +1,4 @@
 //! `src/scene/verge.ts`.
-use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::hapjeong_hood::hapjeong_hood;
@@ -7,7 +6,8 @@ use super::other_lines::pair_beyond;
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
 use super::rail_ground::rail_decks;
 use super::seoul_facades::tree;
-use super::stations::neighbour::{beside_neighbours, on_neighbour};
+use super::stations::neighbour::on_neighbour;
+use super::yard_joins::{Join, beside_neighbours};
 use super::turnout::Axis;
 use crate::canvas::{canvas_map, hex};
 use crate::course::Course;
