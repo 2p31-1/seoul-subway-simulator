@@ -1325,8 +1325,11 @@ fn between_cuts(b: &Batch, a: f64, z: f64) {
     }
     let level = |d: f64, _: f64, _: f64| between_level(c, d).unwrap_or(0.) - 0.95 - 1.2 * (1. - smoothstep(0.8, 2., deep(d)));
     let centre = |d: f64| gap_at(c, d) / 2.;
-    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| gap_at(c, d) - 5.9), height: Some(&level), ..Sweep::default() };
-    b.sweep_with(Mat::STONE, a, z, &[P(-0.5, 0.), P(0.5, 0.)], 0x988b75, 2.15, 2.5, form);
+    // 무늬는 늘이기 전의 너비로 깔리므로 가운데의 실제 너비를 쓴다.
+    let width = |d: f64| gap_at(c, d) - 5.9;
+    let own = width((a + z) / 2.);
+    let form = Sweep { shift: Some(&centre), stretch: Some(&|d| width(d) / own), height: Some(&level), ..Sweep::default() };
+    b.sweep_with(ballast(&b.kit), a, z, &[P(-own / 2., 0.), P(own / 2., 0.)], 0x9c937c, 1.48, 1.48, form);
 }
 pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
