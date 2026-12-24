@@ -1,7 +1,8 @@
 //! src/scene/hanyang-platform.ts
 use super::geometry::*;
 use super::hanyang_yard::{hanyang_outer, hanyang_side, hanyang_yard};
-use super::open_station::Apron;
+use super::open_station::{Apron, well_centre};
+use super::stations::landing::{FLOOR, Landing, walls};
 use super::rail_ground::{rail_bank, rail_foot};
 use super::stations::line_sheds::latticed;
 use crate::course::Platform;
@@ -43,8 +44,17 @@ pub fn hanyang_platform(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f
     let center = (hall + west) / 2.;
     let width = hall - west;
     // Covered cross-passage and supports clear the through roads and both sidings.
-    b.box_(Mat::CEMENT, st.d, x(center), 7.135, width, 0.97, 16., 0x96968e);
-    b.box_(Mat::BASE, st.d, x(center), 9.38, width, 3.6, 15.8, 0x688583);
+    // The stairs of the platforms come up into it. The gates are in the brick hall.
+    let room = Landing {
+        d: [st.d - 7.7, st.d + 7.7],
+        x: [x(center) - width / 2. + 0.2, x(center) + width / 2. - 0.2],
+        under: 6.65, floor: FLOOR,
+        stairs: aprons.iter().map(|p| well_centre(c, st, p.left, p.right)).collect(),
+        open: [st.d - 1.25, st.d + 6.62],
+    };
+    room.build(b, 0x96968e, [0.3, 0.2]);
+    walls(b, Mat::BASE, st.d, x(center), 9.38, width, 3.6, 15.8, 0x688583);
+    b.box_(Mat::BASE, st.d, x(center), 11.08, width, 0.2, 15.8, 0x688583);
     b.box_(Mat::PAINT, st.d, x(center), 11.4, width + 0.36, 0.46, 16.32, teal);
     for j in js::range_to(-3., 3.) {
         b.box_(Mat::STEEL, at(j * 2.41), x(center), 11.69, width, 0.13, 0.28, steel);
