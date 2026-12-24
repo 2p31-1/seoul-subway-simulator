@@ -671,6 +671,11 @@ impl Game {
         scene.stroll(dt, forward, right);
         // Through to the next car, or out onto a platform.
         if (scene.mode(), scene.car()) != before {
+            if !scene.walkable() {
+                // Outside the arrows turn the head. Whoever still holds one
+                // walked by it.
+                self.keys.retain(|k| !matches!(k, Key::Up | Key::Down));
+            }
             self.show_view(scene);
         }
     }

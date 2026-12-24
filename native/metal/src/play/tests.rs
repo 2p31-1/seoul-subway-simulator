@@ -20,11 +20,13 @@ struct Still {
     steps: Vec<Controls>,
     /// What every frame of walking through the car was given.
     strolls: Vec<[f64; 2]>,
+    /// The next step leads out onto a platform.
+    door: bool,
     wiper: Speed,
 }
 impl Still {
     fn new(mode: Camera) -> Self {
-        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![], strolls: vec![], wiper: Speed::Off }
+        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![], strolls: vec![], door: false, wiper: Speed::Off }
     }
 }
 impl Scene for Still {
@@ -60,6 +62,9 @@ impl Scene for Still {
     }
     fn stroll(&mut self, _: f64, forward: f64, right: f64) {
         self.strolls.push([forward, right]);
+        if std::mem::take(&mut self.door) {
+            self.mode = Camera::Free;
+        }
     }
     fn settle(&mut self) -> Option<bool> {
         self.sitting = !self.sitting;
@@ -288,6 +293,14 @@ fn a_driver_can_walk_through_the_saloon() {
         assert!(p.says(&format!("와이퍼 {step}")), "{view} {step}");
     }
     assert!(p.scene.as_ref().unwrap().strolls.iter().all(|s| *s == [0., 0.]));
+    // Out of a door the arrow that was held does not go on turning the head.
+    p.click("객실");
+    p.scene.as_mut().unwrap().door = true;
+    hold(&mut p, "ArrowUp", true);
+    p.run(0.2);
+    assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Free);
+    assert!(p.session.game().unwrap().held_keys().is_empty());
+    hold(&mut p, "ArrowUp", false);
 }
 
 #[test]
