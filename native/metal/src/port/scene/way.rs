@@ -1873,22 +1873,13 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
-    // Trains of both directions see this front, each from its own road.
-    let shared = (c.track.facing.is_some() || c.track.lane.is_some()) && other > 2.;
-    if narrow && shared {
-        // The bore a train does not run through is not built, so it stays dark.
-        let shut = if turned { 0. } else { other };
-        b.box_(Mat::RUBBER, d - out * 0.6, shut, h / 2., 2. * js::min(wall, other / 2.), h + 1., 0.12, 0x090b0d);
-        let pier = other - 2. * wall;
-        if pier > 0.1 {
-            b.box_(Mat::CEMENT, d, other / 2., h / 2., pier, h + 1., 0.5, 0x7f7a74);
-        }
-    } else if narrow && c.line.code.starts_with("K") {
+    if narrow && c.line.code.starts_with("K") {
         // The return road enters a bore of its own. Only its dark mouth and the
-        // pier between the two are modelled.
-        b.box_(Mat::RUBBER, d - out * 0.6, wall + other / 2., h / 2., other, h + 1., 0.12, 0x090b0d);
+        // pier between the two are modelled, clear of the bore the train runs in.
+        let across = |x: f64| if turned { other - x } else { x };
+        b.box_(Mat::RUBBER, d - out * 0.6, across(wall + other / 2.), h / 2., other, h + 1., 0.12, 0x090b0d);
         if other - wall > 1.9 {
-            b.box_(Mat::CEMENT, d, wall + 0.12, h / 2., 0.3, h + 1., 0.5, 0x7f7a74);
+            b.box_(Mat::CEMENT, d, across(wall + 0.12), h / 2., 0.3, h + 1., 0.5, 0x7f7a74);
         }
     } else if narrow {
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
@@ -1908,10 +1899,13 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64, turned: bool) {
         b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
         b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
     }
-    // Reflectors beside the track of either direction, on the side its trains come from.
-    let both = c.track.lane.is_some() || c.track.facing.is_some();
-    let beyond = (both && js::abs(other) > 0.1 && other > left - 0.1 && other < right + 0.1).then_some((other, 0.4));
-    for (road, before) in [(0., -0.4)].into_iter().chain(beyond) {
+    // Reflectors beside the track of either direction, on the side its trains come
+    // from. Those of a bore of its own are out of sight from the other one.
+    let both = (c.track.lane.is_some() || c.track.facing.is_some()) && !narrow;
+    let beyond = both && js::abs(other) > 0.1 && other > left - 0.1 && other < right + 0.1;
+    let near = (!turned || !narrow).then_some((0., -0.4));
+    let far = (beyond || turned && narrow).then_some((other, 0.4));
+    for (road, before) in near.into_iter().chain(far) {
         for x in [-1.82, 1.81] {
             b.box_(Mat::DIM, d + before, road + x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);
         }
