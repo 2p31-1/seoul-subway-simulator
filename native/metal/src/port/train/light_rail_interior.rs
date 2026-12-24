@@ -152,6 +152,32 @@ fn shell_seat(m: &CoachMesh, f: &TrainSpec, s: f64, material: Finish, color: f64
     }
 }
 
+/// A pressed steel seat of the EverLine: a dished pan and a separate back with
+/// a round top, a little narrower than its place.
+/// https://2427junction.com/61a-8y109.jpg, 61a-8y110.jpg
+fn steel_bucket(m: &CoachMesh, f: &TrainSpec, s: f64, color: f64, pitch: f64, z: f64) {
+    const PAN_EDGE: [UV; 8] = [[0.575, 0.352], [0.603, 0.375], [0.622, 0.405], [0.612, 0.437], [0.575, 0.452], [0.43, 0.437], [0.3, 0.43], [0.235, 0.452]];
+    let at = |d: f64, y: f64, u: f64| [s * (f.width / 2. - d), f.floor + y, z + s * u];
+    let last = PAN_EDGE.len() as f64 - 1.;
+    let pan = |u: f64, v: f64| {
+        let u = 2. * u - 1.;
+        let k = js::min(js::floor(v * last), last - 1.);
+        let [a, b] = [PAN_EDGE[k as usize], PAN_EDGE[k as usize + 1]];
+        let t = v * last - k;
+        at(mix(a[0], b[0], t), mix(a[1], b[1], t) + 0.024 * u * u * js::min(1., v * 3.), u * pitch * 0.495)
+    };
+    m.patch(BRUSHED, color, &pan, 6., 14.);
+    // The sides close in above two thirds of the height, as a quarter of an ellipse.
+    let back = |u: f64, v: f64| {
+        let u = 2. * u - 1.;
+        let round = js::max(0., (v - 0.55) / 0.45);
+        let wide = js::max(0.12, js::pow(1. - js::pow(round, 2.4), 0.5));
+        let dish = 0.03 * (1. - u * u) * js::sin(js::PI * js::min(1., v + 0.12));
+        at(0.235 - 0.1 * v - dish, 0.452 + 0.46 * v, u * wide * (pitch * 0.495 - 0.012))
+    };
+    m.patch(BRUSHED, color, &back, 8., 12.);
+}
+
 /// The seats over the wheels at both ends of a VAL 208: three on each side at
 /// the windscreen, three and two at the coupled end, where a cabinet takes the
 /// place of the last one.
@@ -249,11 +275,10 @@ fn bench_row(m: &CoachMesh, f: &TrainSpec, s: f64, mid: f64, count: f64, seat: f
     }
     for k in js::range(0., count) {
         let z = a + (k + 0.5) * pitch;
-        if ever || val {
-            shell_seat(m, f, s, if ever { BRUSHED } else { GEL }, seat, pitch, z);
-            if ever {
-                m.round(BRUSHED, rgb(0x9ea6a8), &(|u: f64, v: f64| pt(0.201 - 0.184 * v, 0.64 + v, z + u)), 0., 0., pitch - 0.056, 0.322, 0.16, 5.);
-            }
+        if ever {
+            steel_bucket(m, f, s, seat, pitch, z);
+        } else if val {
+            shell_seat(m, f, s, GEL, seat, pitch, z);
         } else {
             let pink = maternity && k == (if s == 1. { 0. } else { count - 1. });
             for pad in [PAN, BACK] {
