@@ -36,6 +36,7 @@
 | 46 | 32 m 안의 승객과 보행자에 그림이 있는 얼굴과 머리 여덟([자료](metal-parity/passengers.md#얼굴-자료)) | `port/scene/passengers/faces.rs`, `portrait.rs`, `scripts/passengers/faces.py` | `src/scene/passengers.ts` |
 | 46 | 휴대전화를 쥔 손, 옆 사람과 이야기하는 승객, 무릎에 올린 배낭 | `port/scene/passengers/hand.rs`, `act.rs`, `passengers.rs`의 `in_talk` | `src/scene/passengers.ts` |
 | 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |
+| 46 | 문 닫힘 소리를 실제 녹음에 맞춰 새로 만듦: 방송이 문보다 먼저 나오고, 경고음의 빠르기를 고치고, 공기식과 전기식 문을 나누고, 스피커와 객실의 울림을 더함([근거](seoul-audio.md#출입문)) | `native/metal/src/audio/rail/doors.rs`, `port/audio.rs`의 `announce_doors`, `port/seoul/announcement.rs`의 `natural` | `public/audio/rail.js`, `src/audio.ts`, `src/seoul/announcement.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 
