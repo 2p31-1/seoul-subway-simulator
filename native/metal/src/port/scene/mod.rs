@@ -10,6 +10,7 @@ pub mod bores;
 pub mod bridges;
 pub mod buffer_stop;
 pub mod byeongjeom_dive;
+pub mod sunk_beside;
 pub mod byeongjeom_yard;
 pub mod buffer_stop_model;
 pub mod building_clearance;
