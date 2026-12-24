@@ -6,6 +6,8 @@ use crate::js;
 use crate::material::Mat;
 use std::sync::{Arc, LazyLock};
 
+pub mod road_cars;
+
 mod monitor;
 pub(crate) mod monitor_sites;
 pub use monitor::{Split, cctv, update_cctv};
