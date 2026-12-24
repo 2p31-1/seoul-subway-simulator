@@ -456,7 +456,10 @@ pub fn word(p: &Pen, who: Operator, slot: Slot, place: [f64; 4], ink: Ink) {
     if !symbol(p, who, slot, place) {
         let [x, y, w, h] = place;
         p.save();
-        line(p, ko(who), [x + w * 0.04, y, w * 0.92, h], h * 0.6, 600, ink);
+        // 도안이 있던 자리를 채운다. 긴 이름은 눌러 쓰지 않고 줄인다.
+        p.set_font(Font::new(PLAIN, 700, 100.));
+        let size = (h * 0.84).min(w * 0.96 / p.measure_text(ko(who)).width.max(1.) * 100.);
+        line(p, ko(who), [x + w * 0.01, y, w * 0.98, h], size, 700, ink);
         p.restore();
     }
 }
@@ -465,8 +468,10 @@ pub fn names(p: &Pen, who: Operator, slot: Slot, [x, y, w, h]: [f64; 4], inks: [
     p.save();
     let left = if with_symbol && symbol(p, who, slot, [x, y, h, h]) { h * 1.06 } else { 0. };
     let one = book().get(who).clone();
-    line(p, one.ko, [x + left, y, w - left, h * 0.66], h * 0.42, 600, inks[0]);
-    line(p, one.en, [x + left, y + h * 0.6, w - left, h * 0.36], h * 0.25, 500, inks[1]);
+    // 이름만 있으면 마크가 비운 자리까지 쓴다.
+    let k = if left > 0. { 1. } else { 1.2 };
+    line(p, one.ko, [x + left, y, w - left, h * 0.66], h * 0.42 * k, 600, inks[0]);
+    line(p, one.en, [x + left, y + h * 0.61, w - left, h * 0.36], h * 0.25 * k, 500, inks[1]);
     p.restore();
 }
 /// 글자판이 없는 차체에 그림을 면으로 붙인다. `S`의 가로가 보는
@@ -564,10 +569,10 @@ mod tests {
         let long = format!(r#"{{"format":"railmarks","version":1,"operators":{{"nine":{{"ko":"{}"}}}}}}"#, "가".repeat(999));
         assert_eq!(Book::read(long.as_bytes()).unwrap().get(Operator::Nine).ko.chars().count(), MOST_LETTERS);
     }
-    /// 문서에 딸린 보기. 지어낸 회사 둘이 들어 있다.
+    /// 저장소에 둔 보기. 지어낸 회사 둘이 들어 있다.
     #[test]
     fn the_example_is_a_preset() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../docs/metal-parity/example.railmarks");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/example.railmarks");
         let book = Book::read(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!([Operator::City, Operator::Rail].map(|o| book.get(o).ko), ["한빛도시철도", "가온철도"]);
         for (who, slot) in [Operator::City, Operator::Rail].into_iter().flat_map(|o| Slot::ALL.map(|s| (o, s))) {
