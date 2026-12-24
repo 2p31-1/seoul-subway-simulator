@@ -128,9 +128,10 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
     // 섬식 승강장은 가운데까지, 상대식은 벽까지.
     // 한가운데 선 기둥과 등은 양쪽에서 모두 센다.
     let width = if st.side > 0. { (gap_at(c, st.d) / 2. - st.edge).max(2.5) + 0.1 } else { 5. };
-    let along: Vec<_> = (0..=(st.half * 2.) as usize)
+    // 끝에서 0.5 m, 끝선에서 0.36 m 떨어진 기둥이 곡선에서 들락거리지 않게 조금 넓게 잡는다.
+    let along: Vec<_> = (0..=(st.half * 2.) as usize + 2)
         .map(|k| {
-            let d = st.d - st.half + k as f64;
+            let d = st.d - st.half - 1. + k as f64;
             (c.frame(d), st.side * c.layout_sign(d))
         })
         .collect();
@@ -139,7 +140,7 @@ fn on_platform(c: &Course, st: &Platform, points: &[Point]) -> Fixtures {
         let on = along.iter().any(|(q, side)| {
             let (x, z) = (p.x - q.x, p.z - q.z);
             let across = (z * q.dx - x * q.dz) * side;
-            (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.3 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
+            (x * q.dx + z * q.dz).abs() <= 0.5 && across > st.edge + 0.2 && across < st.edge + width && (1.0..6.).contains(&(p.y - q.y))
         });
         if on {
             if std::env::var("SHOW").is_ok_and(|show| show == plain(name)) {
