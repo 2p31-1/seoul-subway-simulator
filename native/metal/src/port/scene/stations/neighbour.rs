@@ -379,7 +379,19 @@ pub fn on_neighbour(c: &Course, d: f64, x: f64, y: f64) -> bool {
 /// Axis of a neighbouring track whose trains would brush a mast at `x`.
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     let roads = neighbour_roads(c, d - 0.1, d + 0.1);
-    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).find(|r| js::abs(r - x) < BRUSH)
+    let merging = if c.line.shared { merging_roads(c, d) } else { vec![] };
+    roads.iter().map(|r| r.axis(c, d)).chain(joins_beside(c, d)).chain(merging).find(|r| js::abs(r - x) < BRUSH)
+}
+/// The roads of other lines that run into the player's own just before or after `d`. Their
+/// drawing stops where the rails would lie on each other, but their trains go on.
+fn merging_roads(c: &Course, d: f64) -> Vec<f64> {
+    const POINTS: f64 = 25.;
+    let own = |d: f64, x: f64| js::min(js::abs(x), js::abs(x - gap_at(c, d))) < 1.7;
+    let end = |r: Neighbour| {
+        let near = [r.a, r.z].into_iter().filter(|at| js::abs(at - d) < POINTS - 0.1 && (*at - d) * (r.a + r.z - 2. * at) >= 0.);
+        near.map(|at| r.axis(c, at) + if js::abs(r.axis(c, at)) < 1.7 { 0. } else { gap_at(c, d) - gap_at(c, at) }).find(|x| own(d, *x))
+    };
+    neighbour_roads(c, d - POINTS, d + POINTS).into_iter().filter(|r| js::abs(r.rise(c, (r.a + r.z) / 2.)) < LEVEL).filter_map(end).collect()
 }
 /// Half a train and half a mast with the room between them.
 const BRUSH: f64 = 1.98;
