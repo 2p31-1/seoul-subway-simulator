@@ -47,9 +47,9 @@
       "triangles": 11586
     },
     "head-8.bin": {
-      "bytes": 201941,
-      "sha256": "941bf05cdb14d9e2b21a25dc094c8f17c25e0e6511a0a189160d98f3a784daaf",
-      "triangles": 13542
+      "bytes": 252297,
+      "sha256": "40568c3e605470becd1163abdf1c30e069c8dda45f5fc6f7209f276896ebd53b",
+      "triangles": 16036
     },
     "head-9.bin": {
       "bytes": 225733,
@@ -67,9 +67,9 @@
       "triangles": 14170
     },
     "head-12.bin": {
-      "bytes": 201913,
-      "sha256": "d4c4def26b9a4172c15a886c4563b77f3e97d8f593b5dd587c22a1229fa252b0",
-      "triangles": 13540
+      "bytes": 233073,
+      "sha256": "bf19894f8a1b6e138bd9bb549dc05c3e122574b4264429ea7cbcb4c9b760c1ba",
+      "triangles": 14792
     },
     "head-13.bin": {
       "bytes": 205705,
@@ -77,9 +77,9 @@
       "triangles": 13844
     },
     "head-14.bin": {
-      "bytes": 229285,
-      "sha256": "c48e630682957f7edb9f3be02757b0310d415395bebc14e93ff075cd9777bf47",
-      "triangles": 14414
+      "bytes": 205953,
+      "sha256": "a99182d6645d9ab15ee9bd2a19ff75871166b6fd37ddc811bc470d7bd281ba66",
+      "triangles": 12928
     },
     "head-15.bin": {
       "bytes": 206369,
@@ -275,19 +275,29 @@
       "block": 6,
       "bytes": 2486778,
       "sha256": "e3b9c9853db82c58db2187d7971fbb69a69958c6918436929e6156f3d5ec0d6c"
+    },
+    "picture-19.bin": {
+      "source": "packs/makehuman_system_assets/hair/long01/long01_diffuse.png",
+      "size": [
+        2046,
+        2046
+      ],
+      "block": 6,
+      "bytes": 2486778,
+      "sha256": "736af0e6f45c032ebefd4540980d254ba92c77ecc87f31cfb12b541521da814a"
+    },
+    "picture-20.bin": {
+      "source": "packs/makehuman_system_assets/hair/afro01/afro_diffuse.png",
+      "size": [
+        2046,
+        2046
+      ],
+      "block": 6,
+      "bytes": 2486778,
+      "sha256": "ef782491117499ef5e958e2fba9798719a27f418d0147ac975b489d25299d3a4"
     }
   },
   "sources": {
-    "packs/hair01/hair/toigo_blunt_bob/bob_blunt.obj": {
-      "license": "CC0-1.0",
-      "basis": "CC0 in file",
-      "sha256": "e77b50e03ed0957fa596cc6d388cade25629c8650f734b16b581a1b51bbf11ff"
-    },
-    "packs/hair01/hair/toigo_blunt_bob/toigo_blunt_bob.mhclo": {
-      "license": "CC0-1.0",
-      "basis": "CC0 in file",
-      "sha256": "252f6b2edbc9f1568b85ff7f367709f5c328110023573df35720a4c84879f4e1"
-    },
     "packs/hair01/hair/toigo_blunt_bob_with_bangs/AuburnHair.png": {
       "license": "CC0-1.0",
       "basis": "CC0 in file",
@@ -327,16 +337,6 @@
       "license": "CC0-1.0",
       "basis": "CC0 in file",
       "sha256": "ec629512656e225686074514d806ba307fe331028960b42e093a25d77b83e523"
-    },
-    "packs/hair01/hair/toigo_inverted_bob/bob_inverted.obj": {
-      "license": "CC0-1.0",
-      "basis": "CC0 in file",
-      "sha256": "a6b7c685b8558b9983cb8a883ebacf0272a238931ca20482671fe5da64a31c10"
-    },
-    "packs/hair01/hair/toigo_inverted_bob/toigo_inverted_bob.mhclo": {
-      "license": "CC0-1.0",
-      "basis": "CC0 in file",
-      "sha256": "af32890eb389dd536afcb8f6cd5cbf1f57fd42be6a7c1ab2bcb56e0b383473c5"
     },
     "packs/makehuman_system_assets/eyebrows/eyebrow001/eyebrow001.mhclo": {
       "license": "CC0-1.0",
@@ -442,6 +442,36 @@
       "license": "CC0-1.0",
       "basis": "pack states CC0",
       "sha256": "4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b"
+    },
+    "packs/makehuman_system_assets/hair/afro01/afro01.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "9977bd4507e2dd1408504b7a39a6f585ffa2d3ba3aa40ad4bdc2844884bbebb5"
+    },
+    "packs/makehuman_system_assets/hair/afro01/afro01.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "8344fffef15120a05a89219f31184ca2958537223fa885c885137ad1e97edcb8"
+    },
+    "packs/makehuman_system_assets/hair/afro01/afro_diffuse.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "dc0db7dd8a13802f02303ca7e49844b219e09db134471b7061538a8af8f7c7fb"
+    },
+    "packs/makehuman_system_assets/hair/long01/long01.mhclo": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "94ecbebfd834da2cbee2ce90b730972590eb22a252ecd9592038ea736e063646"
+    },
+    "packs/makehuman_system_assets/hair/long01/long01.obj": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "7f1d6dadbdf9e96435251955d6657e77ea5433c9bc7c85a5c5f5e4eae0cb9a8c"
+    },
+    "packs/makehuman_system_assets/hair/long01/long01_diffuse.png": {
+      "license": "CC0-1.0",
+      "basis": "pack states CC0",
+      "sha256": "e8dc25d90f8f62467e8630420e1240a400d070054fb7c3f1d3f7bf3e457d6c2c"
     },
     "packs/makehuman_system_assets/hair/ponytail01/ponytail01.mhclo": {
       "license": "CC0-1.0",

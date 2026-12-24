@@ -238,6 +238,10 @@ pub fn meet(p: V3, ray: V3, [a, b, c]: &[V3; 3]) -> Option<f64> {
 }
 
 impl Head {
+    /// Its hair reaches the back.
+    pub fn long(&self) -> bool {
+        self.mesh(Layer::Hair).is_some_and(|g| g.vertices.iter().any(|v| v.position[1] < 1.3))
+    }
     fn mesh(&self, layer: Layer) -> Option<&Geometry> {
         self.sheets.iter().find(|s| s.layer == layer).map(|s| &s.mesh)
     }

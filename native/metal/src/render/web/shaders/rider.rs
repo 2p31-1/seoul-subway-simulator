@@ -6,7 +6,7 @@ use super::program::{LIBRARY, Source};
 
 /// 뼈의 수. 색 구역은 `BONES * 3`번째 칸부터다.
 pub const BONES: usize = 23;
-/// 옷의 모양을 적은 칸: 윗옷 끝단의 높이, 윗옷과 하의의 옷감.
+/// 옷의 모양을 적은 칸: 윗옷 끝단의 높이, 윗옷과 하의의 옷감, 무늬(윗옷 + 8 × 안옷).
 const WEAR: usize = BONES * 3 + 8;
 
 const INPUTS: &str = "attribute vec4 riderBones;
@@ -172,6 +172,7 @@ const FABRIC: &str = "varying vec3 vRiderRest;
 varying vec3 vRiderOut;
 flat varying int vRiderFabric;
 flat varying int vRiderPart;
+flat varying int vRiderPattern;
 float riderDot( vec2 p ) {
 \tvec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
 \tq += dot( q, q.yzx + 33.33 );
@@ -224,6 +225,25 @@ vec2 riderCloth( vec2 p ) {
 \t}
 \treturn vec2( 0.0, 1.0 );
 }
+// 한 칸마다 되풀이되는 띠가 덮는 정도. 화면의 한 칸보다 촘촘하면 고른 색이 된다.
+float riderBand( float at, float share ) {
+\tfloat w = max( fwidth( at ), 1e-6 );
+\tfloat band = 1.0 - smoothstep( 0.5 * ( share - w ), 0.5 * ( share + w ), abs( fract( at ) - 0.5 ) );
+\treturn mix( band, share, smoothstep( 0.35, 0.8, w ) );
+}
+// 천에 짜 넣은 무늬: 다른 색 실이 섞인 정도. 번호는 `look.rs`의 `Pattern`과 같고, 치수는 어림이다.
+float riderPattern( vec2 p ) {
+\tif ( vRiderPattern == 1 ) return riderBand( p.y / 0.042, 0.36 );
+\tif ( vRiderPattern == 2 ) {
+\t\t// 글렌 체크: 가는 줄이 모인 자리와 빈 자리가 번갈아 온다.
+\t\tvec2 wide = vec2( riderBand( p.x / 0.074, 0.46 ), riderBand( p.y / 0.086, 0.46 ) );
+\t\tvec2 fine = vec2( riderBand( p.x / 0.0062, 0.5 ), riderBand( p.y / 0.0062, 0.5 ) );
+\t\treturn 0.15 * ( wide.x * fine.x + wide.y * fine.y ) + 0.09 * ( riderBand( p.x / 0.074 + 0.5, 0.03 ) + riderBand( p.y / 0.086 + 0.5, 0.03 ) );
+\t}
+\tif ( vRiderPattern == 3 ) return 0.75 * riderBand( p.x / 0.0095, 0.22 );
+\tif ( vRiderPattern == 4 ) return 0.42 * ( riderBand( p.x / 0.024, 0.44 ) + riderBand( p.y / 0.024, 0.44 ) );
+\treturn 0.0;
+}
 // 솔기 하나. 화면의 한 칸보다 가늘면 그만큼 옅다.
 float riderSeam( float at, float width ) {
 \tfloat w = max( fwidth( at ), 1e-6 );
@@ -273,7 +293,13 @@ vec2 riderDrape( vec3 p, vec3 n, int part ) {
 float riderHeight;
 ";
 const WEAVE: &str = "\t// 천의 앞뒤와 옆 가운데 가까운 쪽에서 본 자리로 올을 놓는다.
-\tvec2 riderCloths = riderCloth( abs( vRiderOut.x ) > abs( vRiderOut.z ) ? vec2( vRiderRest.z + 0.7, vRiderRest.y ) : vRiderRest.xy );
+\tvec2 riderFlat = abs( vRiderOut.x ) > abs( vRiderOut.z ) ? vec2( vRiderRest.z + 0.7, vRiderRest.y ) : vRiderRest.xy;
+\tvec2 riderCloths = riderCloth( riderFlat );
+\tif ( vRiderPattern > 0 ) {
+\t\t// 짙은 천에는 밝은 실, 밝은 천에는 짙은 실.
+\t\tvec3 riderYarn = mix( vec3( 0.50, 0.47, 0.41 ), vec3( 0.035, 0.042, 0.065 ), smoothstep( 0.12, 0.30, dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) );
+\t\tdiffuseColor.rgb = mix( diffuseColor.rgb, riderYarn, riderPattern( riderFlat ) );
+\t}
 \tvec2 riderFolds = vRiderFabric > 0 ? riderDrape( vRiderRest, normalize( vRiderOut ), vRiderPart ) : vec2( 0.0 );
 \triderHeight = riderCloths.x + riderFolds.x;
 \t// 접힌 골에는 빛이 덜 든다.
@@ -302,10 +328,12 @@ fn moved(plain: &str, marked: bool, strands: bool) -> String {
 \tvRiderHair = texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 ).rgb;", BONES * 3 + 2))
     } else {
         // 구역 3은 겉옷, 4는 속옷, 5는 하의다. 옷감의 번호는 끝단 높이의 옆에 있다.
-        ("varying vec3 vRiderRest;\nvarying vec3 vRiderOut;\nflat varying int vRiderFabric;\nflat varying int vRiderPart;\n", format!("\n\tvRiderRest = position;\n\tvRiderOut = normal;
+        ("varying vec3 vRiderRest;\nvarying vec3 vRiderOut;\nflat varying int vRiderFabric;\nflat varying int vRiderPart;\nflat varying int vRiderPattern;\n", format!("\n\tvRiderRest = position;\n\tvRiderOut = normal;
 \tvec4 riderWear = texelFetch( poseTexture, ivec2( {}, gl_InstanceID ), 0 );
 \tint riderPart = int( riderBones.w + 0.5 );
 \tvRiderPart = riderPart;
+\tint riderWoven = int( riderWear.w + 0.5 );
+\tvRiderPattern = riderPart == 3 ? riderWoven % 8 : riderPart == 4 ? riderWoven / 8 : 0;
 \tvRiderFabric = riderPart == 3 ? int( riderWear.y + 0.5 ) : riderPart == 4 ? 5 : riderPart == 5 ? int( riderWear.z + 0.5 ) : 0;", WEAR))
     };
     let turn = "\n\tvec3 riderAlong = vec3( dot( riderX.xyz, riderMark.yzw ), dot( riderY.xyz, riderMark.yzw ), dot( riderZ.xyz, riderMark.yzw ) );

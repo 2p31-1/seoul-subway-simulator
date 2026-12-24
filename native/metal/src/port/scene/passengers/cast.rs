@@ -156,7 +156,7 @@ impl Cast {
         let row = self.rows.len();
         bones.write(&l.build, &mut self.rows);
         self.rows.extend(l.paint);
-        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, 0.]);
+        self.rows.push([l.hem as f32, l.cloth[0] as u8 as f32, l.cloth[1] as u8 as f32, f32::from(l.woven[0] as u8 + 8 * l.woven[1] as u8)]);
         let (y, c) = (sin(yaw), cos(yaw));
         let columns = [[c, 0., -y], [0., 1., 0.], [y, 0., c], at];
         let instance = Instance { columns: columns.map(|c| c.map(|v| v as f32)), color: [1.; 3] };

@@ -6,7 +6,7 @@
 //! 159.6 cm); the rest is an estimate of who travels, not a survey.
 use super::portrait::heads;
 use super::rig::{Build, Zone, ZONES};
-use super::wardrobe::{PADDED, Piece, hem};
+use super::wardrobe::{HOOD, PADDED, Piece, hem};
 use crate::geom::color;
 use std::cell::Cell;
 
@@ -45,6 +45,19 @@ pub enum Fabric {
     Nylon,
     Cotton,
 }
+/// What is woven into the cloth, by the numbers in `rider.rs` as well.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Pattern {
+    Plain,
+    /// Across the body, on a pullover.
+    Stripes,
+    /// Of a coat.
+    Glen,
+    /// Down a shirt.
+    Pinstripes,
+    Gingham,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub build: Build,
@@ -58,6 +71,8 @@ pub struct Look {
     pub hem: f64,
     /// Of the top and the trousers.
     pub cloth: [Fabric; 2],
+    /// Of the top and what is below it.
+    pub woven: [Pattern; 2],
     pub habit: Habit,
     pub senior: bool,
     /// Colour and roughness of each zone.
@@ -169,7 +184,8 @@ pub fn look(who: u32, senior: bool) -> Look {
     dye(Zone::Bottom, if pale(outer) && pale(trousers) { BOTTOM[pick(3)] } else { trousers }, 1., 0.14);
     dye(Zone::Shoes, if trainer { TRAINER[turn(6, 1)] } else { LEATHER[turn(5, 1)] }, if trainer { 0.8 } else { 0.42 }, 0.12);
     dye(Zone::Bag, BAG[turn(9, 2)], 0.72, 0.12);
-    let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior)).collect();
+    // Long hair does not go with a hood on the back.
+    let own: Vec<usize> = (0..heads().len()).filter(|h| (heads()[*h].woman, heads()[*h].senior) == (woman, senior) && !(top == HOOD && heads()[*h].long())).collect();
     let portrait = (!own.is_empty()).then(|| own[turn(own.len(), 1)]);
     let cloth = [
         match top {
@@ -185,7 +201,24 @@ pub fn look(who: u32, senior: bool) -> Look {
         },
     ];
     let speed = if senior { 0.95 } else { 1.28 } * (1. + 0.10 * wide());
-    Look { build, woman, pieces, portrait, bag, hem, cloth, habit, senior, paint, phase: next.next(), speed }
+    let phase = next.next();
+    // Most winter clothes are plain.
+    let top = match cloth[0] {
+        Fabric::Knit if pick(100) < 24 => Pattern::Stripes,
+        Fabric::Wool if pick(100) < 12 => Pattern::Glen,
+        _ => Pattern::Plain,
+    };
+    let woven = [
+        top,
+        match pick(100) {
+            // Nor do two patterns go together.
+            _ if top != Pattern::Plain => Pattern::Plain,
+            0..12 => Pattern::Pinstripes,
+            12..20 => Pattern::Gingham,
+            _ => Pattern::Plain,
+        },
+    ];
+    Look { build, woman, pieces, portrait, bag, hem, cloth, woven, habit, senior, paint, phase, speed }
 }
 
 #[cfg(test)]

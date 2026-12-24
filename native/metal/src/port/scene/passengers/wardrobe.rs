@@ -44,6 +44,8 @@ pub const TOPS: usize = 10;
 pub const BOTTOMS: usize = 6;
 /// Those that were fitted from scanned patterns rather than built here.
 pub const KNIT: usize = 7;
+/// The one with a hood on its back.
+pub const HOOD: usize = 6;
 const SLACKS: usize = 0;
 pub const BAGS: usize = BARE + BACKPACKS + 1;
 pub const HANDS: usize = hand::SHAPES * hand::FINGERS.len();
@@ -1229,8 +1231,14 @@ fn bag(parts: &mut Figure, id: usize, room: f64, straps: bool) {
         parts.next(Zone::Bag, Grip::Bone(rig::PELVIS));
         pack(parts, [0.262, 0.800, -0.040], [0.052, 0.30, 0.165], 0.40, 1., 0.008);
         parts.next(Zone::Bag, Grip::Trunk);
-        for z in [-0.085, 0.040] {
-            let line = [[0.262, 1.075, z], [0.225, 1.250, z * 0.9], [0.166, 1.424, z * 0.55], [0.150, 1.416, z * 0.5]];
+        // Both handles lie on the shoulder together and part before and behind
+        // the arm.
+        let over = [[126., 1.325], [110., 1.380], [90., 1.406], [70., 1.380], [54., 1.325]];
+        webbing(parts, &over, 0.030, room, 0.9);
+        for (end, z) in [(over[0], -0.085), (over[4], 0.040)] {
+            let (top, out) = outside(room, end[0].to_radians(), end[1]);
+            let top = rig::add(top, rig::scale(out, 0.006 + 0.07 * (room - 1.02)));
+            let line = [[0.262, 1.075, z], [0.246, 1.200, z + 0.45 * (top[2] - z)], top];
             strap(parts, &line, 0.024, |_| [0., 0., 1.], 0.85);
         }
     }
