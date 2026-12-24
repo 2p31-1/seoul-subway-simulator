@@ -5,7 +5,7 @@ use super::hand::{self, Fingers};
 use super::laps;
 use super::look::{Habit, Look};
 use super::wardrobe::{KNIT, PADDED, Piece, is_pack};
-use super::rig::{Build, FOOT, Foot, Hold, REST, SHIN, Skeleton, Stance, THIGH, V3, add, arm, ease, leg, mix, scale, sub, unit};
+use super::rig::{Build, FOOT, FORE, Foot, HAND, Hold, REST, SHIN, Skeleton, Stance, THIGH, UPPER, V3, add, arm, ease, leg, length, mix, scale, sub, unit};
 use seoul_math::sin;
 use std::f64::consts::PI;
 
@@ -209,6 +209,35 @@ pub fn standing(l: &Look, t: f64, ride: f64) -> Stance {
         Habit::Idle | Habit::Dozing => {}
     }
     out
+}
+
+/// Where somebody stands who holds a strap whose bar is `high` over the
+/// floor: how far it is to their left and in front. Not everybody is tall
+/// enough for a high one.
+pub fn below(l: &Look, high: f64) -> Option<[f64; 2]> {
+    let h = l.build.height;
+    let up = high - 0.082 * h - REST[arm(0, UPPER)][1] * h;
+    let bone = |a: usize, b: usize| length(sub(REST[arm(0, b)], REST[arm(0, a)]));
+    let long = 0.965 * h * (bone(UPPER, FORE) + bone(FORE, HAND));
+    let ahead = (long * long - up * up).max(0.).sqrt().min(0.37 * h);
+    (ahead > 0.06).then_some([(REST[arm(0, UPPER)][0] * l.build.shoulders - 0.01) * h, ahead])
+}
+/// Standing with the left hand in a strap, whose bar is at `bar`.
+pub fn strapped(l: &Look, t: f64, ride: f64, bar: V3) -> Stance {
+    let mut out = standing(l, t, ride);
+    let (at, turn) = hand::gripping(0, l.build.height, bar, [0.05, 1., 0.22], [1., 0., 0.]);
+    out.hands[0] = Hold::Set { at, elbow: [0.45, -1., 0.], turn };
+    out.fingers = if out.fingers == Fingers::Watching { Fingers::StrapWatching } else { Fingers::Strap };
+    // The other hand hangs when both were clasped or in the pockets.
+    if out.fingers == Fingers::Strap {
+        out.hands[1] = Hold::Hang { swing: 0.05, out: 0.03, bend: 0.22 };
+    }
+    out
+}
+/// Whether somebody likes to hold on, and has the left hand free for it.
+pub fn holds_on(l: &Look) -> bool {
+    let tote = l.bag.is_some_and(|b| b % PADDED == PADDED - 1);
+    !tote && l.habit != Habit::Typing && (l.phase * 17.3) % 1. < 0.8
 }
 
 /// How far in front of the seat somebody stands who got up from it.

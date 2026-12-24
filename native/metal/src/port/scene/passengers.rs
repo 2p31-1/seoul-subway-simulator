@@ -44,6 +44,9 @@ use crate::train::line5::line_five_bench;
 use crate::train::saloon_profile::{
     SeatKind, has_long_bench, light_rail_profile, moulded_seat, saloon_profile, seat_kind,
 };
+use crate::train::shell::car_space;
+use crate::train::straps::straps;
+use crate::train::fleet::TrainSpec;
 use crate::train::seated_load::{Person, Stock, priority_plan, seat_density, seat_plan};
 use crowd::Crowd;
 use gait::Route;
@@ -66,6 +69,47 @@ impl Carriage {
         let v = *v3(x, y, z).apply_matrix4(self.world);
         [v.x, v.y, v.z]
     }
+}
+/// Where somebody in the car stands by a door: across and along the car,
+/// which way they face there, and the strap they hold, in their own space.
+#[derive(Clone, Copy)]
+struct Post {
+    x: f64,
+    z: f64,
+    yaw: f64,
+    strap: Option<V3>,
+}
+impl Post {
+    /// Beside the door at `dz`, below one of the `straps` over the bench on
+    /// the side they face if there is one within reach.
+    fn new(r: &Rider, l: &Look, straps: &[V3], floor: f64, dz: f64) -> Self {
+        let (side, away) = (if r.id % 2 == 1 { 1. } else { -1. }, if dz < 0. { -1. } else { 1. });
+        let free = Self { x: 0.03, z: dz + away * 0.74, yaw: side * 1.4, strap: None };
+        if !act::holds_on(l) {
+            return free;
+        }
+        // Facing a side, the left is towards the front on the right one.
+        let below = straps.iter().filter(|s| s[0] * side > 0.).filter_map(|s| {
+            let [left, ahead] = act::below(l, s[1] - floor)?;
+            let at = [s[0] - side * ahead, s[2] + side * left];
+            Some((at, [left, s[1] - floor, ahead], (at[1] - dz - away * 0.62).abs()))
+        });
+        match below.min_by(|a, b| a.2.total_cmp(&b.2)) {
+            Some(([x, z], bar, off)) if off < 0.22 => Self { x, z, yaw: side * PI / 2., strap: Some(bar) },
+            _ => free,
+        }
+    }
+    fn stance(&self, l: &Look, now: f64, ride: f64) -> Stance {
+        match self.strap {
+            Some(bar) => act::strapped(l, now, ride, bar),
+            None => act::standing(l, now, ride),
+        }
+    }
+}
+/// The straps of a car in the space its riders are placed in.
+fn straps_of(spec: &TrainSpec, car: usize, rear: bool) -> Vec<V3> {
+    let turned = if rear { -1. } else { 1. };
+    straps(spec, &car_space(spec, car == 0 || rear)).into_iter().map(|[x, y, z]| [turned * x, y, turned * z]).collect()
 }
 /// The parts of `Train` that carry the riders.
 #[derive(Clone, Copy)]
@@ -130,6 +174,8 @@ pub struct Passengers {
     trips: HashMap<u32, (Trip, bool)>,
     boarding: Boarding,
     seats: Option<(Seating, Vec<SeatedRider>)>,
+    /// Of the car the player is in.
+    straps: Option<(usize, Vec<V3>)>,
     /// Those who talk with the one beside them, and on which side that is.
     talking: HashMap<u32, f64>,
     /// Riders on their way off at the terminal, by car in order of visit.
@@ -148,6 +194,7 @@ impl Default for Passengers {
             trips: HashMap::new(),
             boarding: Boarding::default(),
             seats: None,
+            straps: None,
             talking: HashMap::new(),
             unloading: Vec::new(),
             seat_load: None,
@@ -249,6 +296,7 @@ impl Passengers {
             let start = ((s.clock - s.elapsed) / 60.).round() as i64;
             self.crowd = Crowd::new(&c.line.code, [c.dir as i64, s.current as i64, start]);
             self.seats = None;
+            self.straps = None;
             self.trips.clear();
             self.last = None;
         }
@@ -287,6 +335,9 @@ impl Passengers {
             self.seats = Some((seating, seated));
         }
         let seated = &self.seats.as_ref().unwrap().1;
+        if self.straps.as_ref().is_none_or(|s| s.0 != car) {
+            self.straps = Some((car, straps_of(&s.course.line.train, car, rear)));
+        }
         // How much the floor shakes under those standing.
         let ride = (s.speed.abs() / 14.).min(1.);
         let aboard = &mut self.aboard;
@@ -403,12 +454,12 @@ impl Passengers {
         for (i, d) in self.boarding.doors.iter().enumerate() {
             let (coach, dz) = (i / t.doors.len(), t.doors[i % t.doors.len()]);
             let (body, distance) = (&t.cars[coach], chainage(coach, dz));
-            let slot = dz + (if dz < 0. { -1. } else { 1. }) * 0.74;
-            let turned = |r: &Rider| (if r.id % 2 == 1 { 1. } else { -1. }) * 1.4;
+            let post = |r: &Rider, l: &Look| Post::new(r, l, &self.straps.as_ref().unwrap().1, t.floor, dz);
             let mut stand = |r: &Rider| {
                 if coach == car {
                     let l = known(r);
-                    carry(&l, &act::standing(&l, now, ride), [0.03, t.floor, slot], turned(r), 0.56, false);
+                    let post = post(r, &l);
+                    carry(&l, &post.stance(&l, now, ride), [post.x, t.floor, post.z], post.yaw, 0.56, false);
                 }
             };
             // Between separated doorways people would walk in the track bed.
@@ -422,7 +473,7 @@ impl Passengers {
                     let l = known(r);
                     let x = sign * platform_lane(&access, st.edge, r.id);
                     let trip = street.trip(r.who, || {
-                        let mut trip = leave(body, t, [slot, dz], sign, place(distance, x), body.yaw + turned(r), &l, |way, step| {
+                        let mut trip = leave(body, t, &post(r, &l), dz, sign, place(distance, x), &l, |way, step| {
                             Trip::outside(way, step, &access, Outside { d: distance, x, id: r.id })
                         });
                         trip.handed = along(trip.pace, LEAVE);
@@ -448,14 +499,15 @@ impl Passengers {
                         street.put(&l, &act::standing(&l, now, 0.), from, facing, 0.);
                     } else {
                         let trip = street.trip(r.who, || {
+                            let to = post(r, &l);
                             let mut way = Route::new(vec![
                                 from,
                                 place(distance + d.lane * 0.40, sign * (st.edge + 0.22)),
                                 body.to_world(sign * (t.width / 2. - 0.25), t.floor, dz),
-                                body.to_world(0.03, t.floor, slot),
+                                body.to_world(to.x, t.floor, to.z),
                             ]);
                             way.first = Some(facing);
-                            way.last = Some(body.yaw + turned(r));
+                            way.last = Some(body.yaw + to.yaw);
                             Trip::new(way, act::step(&l) * 1.1)
                         });
                         let all = trip.beats();
@@ -518,16 +570,16 @@ impl Passengers {
 /// The way out of a door for somebody who stood beside it.
 #[allow(clippy::too_many_arguments)]
 fn leave(
-    body: &Carriage, t: &Coaches, [slot, dz]: [f64; 2], sign: f64, to: V3, facing: f64, l: &Look,
+    body: &Carriage, t: &Coaches, from: &Post, dz: f64, sign: f64, to: V3, l: &Look,
     make: impl FnOnce(Route, f64) -> Trip,
 ) -> Trip {
     let mut way = Route::new(vec![
-        body.to_world(0.03, t.floor, slot),
-        body.to_world(sign * 0.62, t.floor, dz + (slot - dz) * 0.15),
+        body.to_world(from.x, t.floor, from.z),
+        body.to_world(sign * 0.62, t.floor, dz + (from.z - dz) * 0.15),
         body.to_world(sign * t.width / 2., t.floor, dz),
         to,
     ]);
-    way.first = Some(facing);
+    way.first = Some(body.yaw + from.yaw);
     make(way, act::step(l))
 }
 
