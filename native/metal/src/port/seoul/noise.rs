@@ -319,7 +319,10 @@ fn build() -> Vec<(&'static str, Section)> {
         ("greyFar", Section { setback: 6.3, ..section(&[(3.18, 0xb8b6ac, Flat)], 0x737c7b, 3., 0., 0.28) }),
         ("sand", section(&[(4.15, 0xc5af91, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("tan", section(&[(1.7, 0xb3a496, Vertical), (3.4, 0xb3a496, Vertical)], 0x8b8176, 2., 0., 0.28)),
-        ("mint", section(&[(1.27, 0x468d74, Flat), (1.91, 0x98b8b2, Glass), (3.5, 0x6eaa54, Flat)], 0x737c7b, 3., 0., 0.28)),
+        // The yellow-greens of this family are read from cab photos of the panels at
+        // Galmae and from the viaducts at Jungang and Gojan: a chalky green whose
+        // saturation stays under 0.3 in shade and in sun.
+        ("mint", section(&[(1.27, 0x5a8f7c, Flat), (1.91, 0x98b8b2, Glass), (3.5, 0x87a879, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("glass", section(&[(1.91, 0xb1b6b4, Flat), (3.18, 0x7d9f9e, Glass)], 0x737c7b, 3., 0., 0.28)),
         // Daerim to Sindorim: pale boards under two rows of clear panes, with a
         // dark post every 2 m. Heights are read against the cab eye level.
@@ -419,12 +422,12 @@ fn build() -> Vec<(&'static str, Section)> {
         ("frameGlass", section(&[(0.5, 0x6f716c, Slab), (1.45, 0x9fa8a8, Rails), (2.6, 0xa7b4b6, Glass), (4.15, 0xa7b4b6, Glass)], 0x949d9f, 2.5, 0.5, 0.28)),
         ("tanGlass", section(&[(1.5, 0xd8d5c9, Vertical), (3.4, 0xa7987c, Smoke)], 0x8c8b86, 2.5, 0., 0.28)),
         ("greenRail", section(&[(1.65, 0x319a69, Rails), (3.3, 0xb3c2bd, Glass)], 0x8fa79b, 2.5, 0., 0.06)),
-        ("limeGreen", section(&[(1.4, 0x3f9c76, Vertical), (2.7, 0x9fca52, Vertical)], 0x7f9b7a, 2.5, 0., 0.28)),
-        ("limeGlass", section(&[(1.05, 0x43966f, Vertical), (2.55, 0xa6b3b1, Glass), (4.2, 0x93cb52, Vertical)], 0x7e9b80, 2.5, 0., 0.28)),
-        ("limeTeal", section(&[(1.2, 0x6cbca4, Vertical), (3.5, 0xb7cf5c, Vertical), (4.9, 0x92d0cd, Vertical)], 0x8aa79a, 2.5, 0., 0.28)),
-        ("limeTall", section(&[(1.1, 0x4f8fc9, Vertical), (2.35, 0x5f9d55, Vertical), (4.6, 0x9cc56a, Vertical), (6.2, 0xa9c98a, Vertical)], 0x7f8f78, 2.5, 0.5, 0.28)),
+        ("limeGreen", section(&[(1.4, 0x5a957b, Vertical), (2.7, 0xa2bd82, Vertical)], 0x7f9b7a, 2.5, 0., 0.28)),
+        ("limeGlass", section(&[(1.05, 0x5a9077, Vertical), (2.55, 0xa6b3b1, Glass), (4.2, 0x9bbd82, Vertical)], 0x7e9b80, 2.5, 0., 0.28)),
+        ("limeTeal", section(&[(1.2, 0x7db5a3, Vertical), (3.5, 0xb3c390, Vertical), (4.9, 0x92d0cd, Vertical)], 0x8aa79a, 2.5, 0., 0.28)),
+        ("limeTall", section(&[(1.1, 0x4f8fc9, Vertical), (2.35, 0x6f9868, Vertical), (4.6, 0xa0b98c, Vertical), (6.2, 0xadc29b, Vertical)], 0x7f8f78, 2.5, 0.5, 0.28)),
         ("tealGlass", section(&[(1.6, 0x6f9f4c, Vertical), (3.5, 0x62c0bf, Glass), (5.4, 0x62c0bf, Glass)], 0x4f6b66, 2.5, 0., 0.28)),
-        ("tealLime", section(&[(1.3, 0x4d8a62, Vertical), (2.95, 0xa9cb52, Vertical), (4.2, 0x5fa79f, Glass), (5.4, 0x5fa79f, Glass)], 0x57736c, 2.5, 0., 0.28)),
+        ("tealLime", section(&[(1.3, 0x4d8a62, Vertical), (2.95, 0xa8bf87, Vertical), (4.2, 0x5fa79f, Glass), (5.4, 0x5fa79f, Glass)], 0x57736c, 2.5, 0., 0.28)),
         ("blueGreen", section(&[(1.2, 0x4f82b6, Vertical), (2.6, 0x5c9868, Vertical), (4.4, 0xa3b4ab, Vertical)], 0x74827e, 2.5, 0.36, 0.28)),
         ("bandLow", section(&[(0.9, 0x3f84d2, Flat), (1.9, 0x5cab74, Flat), (2.9, 0x7fb8bc, Flat)], 0x71807c, 2.5, 0., 0.28)),
         ("meadowTall", section(&[(1.25, 0x74a878, Vertical), (2.55, 0xa9b3b2, Glass), (3.9, 0xa9b3b2, Glass), (5.6, 0xa6b6a3, Vertical)], 0x7b8a80, 2.5, 0.7, 0.28)),

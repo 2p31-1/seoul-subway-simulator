@@ -1549,6 +1549,7 @@
 {"id": "sn-dm-k112-300", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [300, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +300 m 북쪽 차창: 서빙고로가 보이는지"},
 {"id": "sn-dm-k112-800", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [800, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +800 m 북쪽 차창: 서빙고로가 보이는지"},
 {"id": "sn-dm-k112-1300", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [1300, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +1300 m 북쪽 차창: 서빙고로가 보이는지"},
-{"id": "sn-dm-k112-1800", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [1800, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +1800 m 북쪽 차창: 서빙고로가 보이는지"}
+{"id": "sn-dm-k112-1800", "view": "free", "tags": ["free", "study-north", "dumugae"], "headlight": false, "route": "Kc", "station": "서빙고", "dir": 1, "spot": [1800, 0, 2.3], "yaw": -90, "fov": 62, "note": "서빙고 +1800 m 북쪽 차창: 서빙고로가 보이는지"},
+{"id": "sn-xw-k1d-mint", "route": "K1D", "dir": 1, "station": "병점", "offset": 225, "view": "cab", "tags": ["study-north"], "note": "병점 남쪽 연두 방음벽의 색"}
 ]
 }
