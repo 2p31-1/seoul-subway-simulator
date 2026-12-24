@@ -1070,6 +1070,7 @@ impl SeoulLand {
         for track in self.background_tracks(cell) {
             self.sidetrack(b, track);
         }
+        super::siding_ends::siding_ends(b, cell, |x, z| self.siding_level(x, z));
         let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
         yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }
