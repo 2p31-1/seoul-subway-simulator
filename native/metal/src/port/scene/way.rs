@@ -170,7 +170,7 @@ pub fn far_siding_at(c: &Course, d: f64) -> f64 {
 /// How much further the inner road of the trains back lies than the mirror
 /// image of the one out, on a reference course with four roads.
 fn lopsided(c: &Course, d: f64) -> f64 {
-    if !c.line.code.starts_with("K1") {
+    if !crate::seoul::map::has_far(&c.line.code) {
         return 0.;
     }
     if let Some((trunk, at, x)) = beside_view(c, d) {
@@ -2399,7 +2399,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     draw_onyang_hood(b, a, z);
     draw_sindorim_hood(b, a, z);
     draw_sindap_bank(b, a, z);
-    switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
+    switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d), &|d| far_siding_at(c, d));
     mapped_points(b, a, z);
     draw_open_links(b, a, z);
     let lamps = trackside(b, a, z);

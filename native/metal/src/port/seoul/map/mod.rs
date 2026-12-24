@@ -87,8 +87,13 @@ pub fn fit_profile(key: &str, dir: f64, stops: &[(&str, f64)], profile: &mut Vec
 pub fn fit_far(c: &Course, d: f64, own: f64) -> f64 {
     match c.line.code.as_str() {
         "K1" | "K1S" | "K1D" => l1::fit_far(c, d, own),
+        "K4" | "Kd" | "K9" | "K9X" | "Ke" => south::fit_far(c, d, own),
         _ => own,
     }
+}
+/// 안쪽 상행 선로를 따로 적는 계통인지.
+pub fn has_far(key: &str) -> bool {
+    matches!(key, "K1" | "K1S" | "K1D" | "K4" | "Kd" | "K9" | "K9X" | "Ke")
 }
 /// 반대 선로의 높이에 더하는 값.
 pub fn fit_rise(c: &Course, d: f64) -> f64 {
