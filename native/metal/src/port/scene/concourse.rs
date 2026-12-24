@@ -16,6 +16,7 @@ use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::line34_halls::line_hall;
+use super::stations::line56_halls::{leaning_shaft, line56_hall};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::floor_hue;
 use super::stations::nine_desk::{nine_desk, nine_mural};
@@ -465,6 +466,9 @@ struct Paints {
     /// No coloured stripe along the walls.
     #[serde(skip)]
     bare: bool,
+    /// Broad shafts that lean out to the walls, see line56_halls.rs.
+    #[serde(skip)]
+    leaning: bool,
 }
 #[derive(Clone, Copy, Default)]
 struct Shades {
@@ -596,9 +600,44 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
     }
     paints
 });
+/// Open joints of columns clad in large panels.
+const PANEL_JOINTS: &[(f64, f64, u32)] = &[(0.75, 0.014, 0x77787a), (1.48, 0.014, 0x77787a), (2.21, 0.014, 0x77787a)];
 /// Lines that share a prefix share a row, as `K5` and `K5M`.
 fn paint(route: &str, id: &str) -> Option<Paints> {
-    PAINTS.get(&(route.get(..2).unwrap_or(route), id)).copied()
+    let line = route.get(..2).unwrap_or(route);
+    let mut paint = PAINTS.get(&(line, id)).copied()?;
+    // Only the app has these. The rows of the file are compared with the web.
+    if !crate::material::WEB_LOOK {
+        match (line, id) {
+            // Gimpo Airport: pale blue walls, sea green bands between cream panels. 31363, 36885.
+            ("K5", "512") => {
+                paint.leaning = true;
+                paint.shades.wall = Some(0xc2d8d8);
+                paint.shades.lattice = Some(0x7f9f9b);
+            }
+            // Gwanghwamun: white panels with three open joints. 27884, 30064.
+            ("K5", "533") => {
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = PANEL_JOINTS;
+            }
+            // Hangangjin: yellow enamel panels with thin dark joints. 18546, 25389.
+            ("K6", "631") => {
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = &[(0.62, 0.016, 0x3d3626), (1.5, 0.016, 0x3d3626), (2.38, 0.016, 0x3d3626)];
+            }
+            // Gangdong: grey granite under beige boards, columns as on the
+            // platform, no dark bands. 29412, 29413.
+            ("K5", "548") => {
+                paint.pattern = Pattern::Plain;
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = PANEL_JOINTS;
+                paint.shades.floor = Some(0xa39d95);
+                paint.shades.ceiling = Some(0xd6bd9f);
+            }
+            _ => {}
+        }
+    }
+    Some(paint)
 }
 /// Extra height of a hall outside its gates.
 pub fn hall_rise(route: &str, id: &str) -> Option<f64> {
@@ -1970,7 +2009,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
     let room = Room { left, right, a, z, gate, y, top, lane };
     // Hoops and the disc hang below a whole ceiling.
-    let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well));
+    let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo | Crown::Well | Crown::Eye));
     match &crown {
         Some((_, oval)) if recess => {
             if tall > 0. {
@@ -2246,12 +2285,15 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
     }
-    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none()) {
+    for (i, &ad) in labels.ads[1..3].iter().enumerate().filter(|_| rail.is_none() && !paint.leaning) {
         board(gate - 3.4 - i as f64 * 2.1, 1., ad, 1.5, 1.5);
     }
     let up = y + hall.climb() * RISER;
     let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
     line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
+    if !crate::material::WEB_LOOK {
+        line56_hall(b, (code.get(..2).unwrap_or(code), id), &room, tall);
+    }
     if metro {
         nine_late::office(b, id, right, y, top, gate);
     } else if nine && number < 927. && !nine_clear(id) {
@@ -2593,6 +2635,11 @@ fn columns(
                 // None stands in the way of the stairs, where islands lie off the middle.
                 let blocks = |f: &Flight| js::abs(x - f.x) < f.width / 2. + r + 0.3;
                 if d > w0 - r - 0.2 && d < landing + 1.5 && hall.flights.iter().any(blocks) {
+                    continue;
+                }
+                if paint.leaning {
+                    leaning_shaft(b, d, x, y, h, if x < (left + right) / 2. { -1. } else { 1. }, post);
+                    posts.push([d, x, 0.5, h]);
                     continue;
                 }
                 let part = |key: Mat, at: f64, tall: f64, grow: f64, color: u32| {

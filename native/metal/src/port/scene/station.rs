@@ -67,6 +67,7 @@ use super::stations::plastic_seats::{
 };
 use super::stations::stone_core;
 use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
+use super::stations::line56_rooms::{way_board, way_sheets};
 use super::stations::hall_stands::plain_halls;
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
 use super::stations::stair_sides::stair_sides;
@@ -2959,6 +2960,8 @@ impl Core {
                         }
                         let plain = self.form.and_then(|form| form.band_from).unwrap_or(0.);
                         if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down && js::abs(d - st.d) > plain) {
+                            // Green for Line 7 at Gunja (#18460, #24659).
+                            let band = if !WEB_LOOK && st.stop.code == "544" { 0x3f5a3c } else { band };
                             pole(f + finish.map_or(2.36, |p| p.band_height), 0.2, 0.006, Mat::PAINT, band);
                         }
                         if let Some(band) = self.form.as_ref().and_then(|form| form.band).filter(|_| !by_down) {
@@ -3051,6 +3054,9 @@ impl Core {
                     if faced {
                         transfer_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, -delta);
                     }
+                }
+                if round && i % 4. == 2. && !WEB_LOOK {
+                    way_sheets(b, &self.c.line.code, &st.stop.code, d, x, f, radius, delta);
                 }
                 let sign_x = x + delta * (radius + 0.025);
                 if self.korea && round && finish.is_some() && radius > 0.4 && self.labels.column.as_ref().is_none_or(|c| c.bend) {
@@ -4287,6 +4293,8 @@ impl Core {
                     for off in [-0.95, 0.95] {
                         b.box_(Mat::STEEL, d, x + off, (y + h + 0.2) / 2., 0.022, y - h - 0.2, 0.022, 0x2f3236);
                     }
+                } else if !WEB_LOOK && guide.is_none() && way_board(b, st, [d, x, h], y, s) {
+                    // Drawn there.
                 } else {
                     b.box_(Mat::RUBBER, d, x, h, width, 0.578, 0.14, 0x343a3f);
                     // The train is on the left of the near face where the platform is on the right.

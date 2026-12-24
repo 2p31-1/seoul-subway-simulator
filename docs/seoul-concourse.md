@@ -215,6 +215,16 @@
 | 인덕원 440 | 천장의 청록 띠 사이를 비스듬히 잇는 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721792904) |
 | 평촌 441 | 콘크리트 살이 깊은 격자 천장과 네모 등 | [1](https://commons.wikimedia.org/wiki/File:Pyeongchst03.jpg), [2](https://commons.wikimedia.org/wiki/File:Pyeongchst02.jpg) |
 | 범계 442 | 개찰구 위를 가로지르는 초록 천장 판 | [사진](https://commons.wikimedia.org/wiki/File:Beomgyest01.jpg) |
+## 5·6호선에서 한 역에만 있는 부품 (앱)
+
+`line56_halls.rs`에 두었고 웹판에는 없다. 크기와 대합실 안의 자리는 추정이다.
+
+| 역 | 부품 | 사진 |
+|---|---|---|
+| 5호선 김포공항 512 | 위로 갈수록 넓어지며 벽 쪽으로 기우는 흰 판 기둥, 옅은 하늘색 벽, 천장의 청록 띠. 개찰구 안쪽의 노란 벽에 칠교 모양 조각. 조각의 모양은 새로 만든 여덟 가지를 되풀이함 | [대합실](https://m.blog.naver.com/qkrtmdwns0x/223145775520), [벽](https://commons.wikimedia.org/wiki/File:Gimpo_airport_stn_line_5.jpg) |
+
+개화산 511의 2번 출구에는 `line56_town.rs`가 [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-511-Gaehwasan-station-entrance-2-20180914-171612.jpg)의 둥근 은색 역사와 붉은 문틀을 짓는다. 지도에는 네모 건물 하나로만 있어서 둥근 앞면의 반지름 20 m와 높이 11.8 m는 문 크기에 견준 추정이다.
+
 ## 1호선 지하 구간
 제기동부터 시청까지 여덟 역의 색, 기둥 모양, 개찰구를 역별 사진에서 눈으로 읽었다. 신설동, [동대문](https://mediahub.seoul.go.kr/archives/2002776), 종로5가([1](https://mediahub.seoul.go.kr/archives/2001512), [2](https://mediahub.seoul.go.kr/archives/2001527))는 고친 뒤의 모습을 [따로 만든 천장](../src/scene/stations/line1-halls.ts)으로 낸다. 가는 금속 살이 대합실을 가로지르고, 끊기지 않는 등 네 줄이 길이 방향으로 간다. 동대문과 종로5가는 벽과 기둥의 바닥 위 2.08 m부터 천장까지 강판을 두른다. 살 간격 0.2 m와 강판 높이는 추정이며, 살 사이의 어두운 틈은 멀리서 어른거리지 않게 실제보다 옅다.
 
