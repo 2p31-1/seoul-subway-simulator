@@ -42,6 +42,7 @@ pub mod wreck_view;
 pub mod distant_city;
 pub mod dobong;
 pub mod dongho_truss;
+pub mod dumugae;
 pub mod exterior;
 pub mod far_bridges;
 pub mod far_corridor;
