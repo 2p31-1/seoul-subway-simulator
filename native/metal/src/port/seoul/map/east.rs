@@ -103,6 +103,12 @@ fn trust(c: &Course, d: f64) -> f64 {
 /// 반대 선로까지의 거리. OSM에서 4 m보다 좁은 곳은 그린 선의 오차로 본다.
 pub fn fit_gap(c: &Course, d: f64, own: f64) -> f64 {
     let s = c.nearest(d);
+    // 경춘선은 청량리에서 두 방향이 한 선로를 쓰고 첫 분기기에서 갈라진다(OSM 1010188326).
+    let own = if c.line.code == "Kf" && s.stop.code == "K117" {
+        4.4 * smoothstep(273., 343., (d - s.d) * c.dir)
+    } else {
+        own
+    };
     let out = past(d, s);
     let mut w = trust(c, d);
     if out < THROAT {

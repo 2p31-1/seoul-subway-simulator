@@ -4,6 +4,7 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
 use crate::scene::geometry::{BESIDE, Batch, Lift, P, P3, ProfilePoint, Sweep};
+use crate::scene::open_station::Apron;
 use crate::scene::other_lines;
 use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::turnout::{Axis, platform_end};
@@ -99,6 +100,21 @@ fn roads(c: &Course, code: &str) -> &'static [Road] {
 }
 fn korail(c: &Course) -> bool {
     c.line.code.starts_with("Kc") || c.line.code.starts_with("Kf")
+}
+/// Yongsan, the Jungang tracks. Line 1 trains use the other face of platform 2.
+pub fn yongsan_jungang(line: &str, code: &str) -> bool {
+    line == "Kc" && code == "K110"
+}
+/// Platform 1 against the wall and the island of platforms 2 and 3, outside the
+/// pair. Road 3 lies 12 m from road 2 (OSM 634602548).
+pub fn yongsan_jungang_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
+    let e = st.edge;
+    let (single, island) = (e + 5., 12. - e);
+    if c.dir > 0. {
+        vec![Apron { left: -single, right: -e, fence: -1. }, Apron { left: gap + e, right: gap + island, fence: 0. }]
+    } else {
+        vec![Apron { left: -island, right: -e, fence: 0. }, Apron { left: gap + e, right: gap + single, fence: 1. }]
+    }
 }
 /// Centre line of a neighbouring track between `a` and `z`.
 pub struct Neighbour {
