@@ -7,7 +7,7 @@
 //! tilt and spacing are estimates. The prints are the invented ones of the
 //! wall posters.
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 
 /// Every how many door gaps a row of boxes hangs.
@@ -24,7 +24,7 @@ fn step(line: &str, stop: &str) -> Option<usize> {
 /// forty doors leave 39 gaps, so odd ones are the same from either direction.
 #[allow(clippy::too_many_arguments)]
 pub fn door_adverts(b: &Batch, line: &str, stop: &str, prints: &[Mat; 4], doors: &[f64], x: f64, s: f64, f: f64, ceiling: f64) {
-    let Some(step) = step(line, stop) else { return };
+    let Some(step) = step(line, stop).filter(|_| !WEB_LOOK) else { return };
     const TILT: f64 = 0.42;
     const PANES: f64 = 3.;
     let (wide, tall) = (0.82, 0.62);

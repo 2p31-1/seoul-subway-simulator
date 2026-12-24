@@ -1,7 +1,7 @@
 //! src/scene/stations/wall-patterns.ts
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, WEB_LOOK};
 use crate::scene::geometry::*;
 use crate::scene::platform_finish::Wall;
 use crate::scene::stations::wall_dashes::{dashes, Bend};
@@ -77,6 +77,8 @@ struct Observed<'a> {
     from: Option<f64>,
     to: Option<f64>,
     plain: Option<bool>,
+    /// Drawn in comparisons with the web only. The app shows it another way.
+    web: Option<bool>,
     wall: Option<Wall>,
     base: Option<f64>,
     stripe: Option<f64>,
@@ -193,7 +195,7 @@ static ROWS: LazyLock<Vec<((&str, &str, i8), WallPattern)>> = LazyLock::new(|| {
     let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../data/wall-patterns.json")).unwrap();
     rows.into_iter()
         .map(|r| {
-            let layers = r.layers.into_iter().map(Layer::new).collect();
+            let layers = r.layers.into_iter().filter(|o| if WEB_LOOK { o.kind != "dashes" } else { o.web != Some(true) }).map(Layer::new).collect();
             ((r.route, r.id, r.dir), WallPattern { wall: r.wall, tile: r.tile.map(paint), layers })
         })
         .collect()

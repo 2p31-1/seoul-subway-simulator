@@ -29,6 +29,7 @@ pub mod line34_boards;
 pub mod line34_halls;
 pub mod line34_town;
 pub mod line2_adverts;
+pub mod line2_benches;
 pub mod line2_town;
 pub mod line34_props;
 pub mod loop_rail;

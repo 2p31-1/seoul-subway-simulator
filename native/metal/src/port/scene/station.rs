@@ -59,6 +59,7 @@ use super::stations::ui_gates::{ui_gates, ui_opening};
 use super::stations::wide_hall::{HallFinish, hall_at, hall_floor, wide_hall};
 use super::stations::maglev::{maglev_floor, maglev_stop};
 use super::stations::line2_adverts::door_adverts;
+use super::stations::line2_benches::{back_to_back, paired_bench};
 use super::stations::line2_finish::{door_lining, elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
@@ -2849,12 +2850,14 @@ impl Core {
                         }
                         let plain = self.form.and_then(|form| form.band_from).unwrap_or(0.);
                         if let Some(band) = detail.band.or(self.survey.band).filter(|_| !by_down && js::abs(d - st.d) > plain) {
-                            pole(f + finish.map_or(2.36, |p| p.band_height), 0.2, 0.006, Mat::PAINT, band);
+                            // The band of Chungjeongno sits between the darker courses (#25780).
+                            let at = if detail.belts.is_some() && !WEB_LOOK { 1.72 } else { finish.map_or(2.36, |p| p.band_height) };
+                            pole(f + at, 0.2, 0.006, Mat::PAINT, band);
                         }
                         if let Some(band) = self.form.as_ref().and_then(|form| form.band).filter(|_| !by_down) {
                             pole(f + 2.56, 0.2, 0.006, Mat::PAINT, band);
                         }
-                        if let Some((color, belts)) = detail.belts.filter(|_| round) {
+                        if let Some((color, belts)) = detail.belts.filter(|_| round && !WEB_LOOK) {
                             // Darker courses of the same upright tiles (Chungjeongno).
                             let across = radius * 2. + 0.006;
                             for [h, thick] in belts {
@@ -3568,6 +3571,10 @@ impl Core {
         }
         if self.c.line.code == "Kl" {
             return ui_bench(b, d, x, f, detail.bench.unwrap_or(0xa5673f));
+        }
+        if paired_bench(&self.c.line.code, &self.st.stop.code) {
+            // The seats stand on either side of the row of columns.
+            return back_to_back(b, d, x - s * 0.22, f, detail.bench.unwrap_or(0x8a5a35));
         }
         let count = detail.bench_seat_count.unwrap_or(5.);
         let scale = count / 5.;
