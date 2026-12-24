@@ -631,6 +631,11 @@ fn paint(route: &str, id: &str) -> Option<Paints> {
                 paint.shell = Some(Clad::Panel);
                 paint.hoops = PANEL_JOINTS;
             }
+            // Hangangjin: yellow enamel panels with thin dark joints. 18546, 25389.
+            ("K6", "631") => {
+                paint.shell = Some(Clad::Panel);
+                paint.hoops = &[(0.62, 0.016, 0x3d3626), (1.5, 0.016, 0x3d3626), (2.38, 0.016, 0x3d3626)];
+            }
             // Gangdong: grey granite under beige boards, columns as on the
             // platform, no dark bands. 29412, 29413.
             ("K5", "548") => {

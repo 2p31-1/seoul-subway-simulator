@@ -646,6 +646,11 @@
 {"id":"way56-533-hall","route":"K5","station":"광화문","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"광화문 대합실"},
 {"id":"way56-536-hall","route":"K5","station":"동대문역사문화공원","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"동대문역사문화공원 대합실"},
 {"id":"way56-538-hall","route":"K5","station":"신금호","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"신금호 대합실"},
-{"id":"way56-548-hall","route":"K5","station":"강동","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"강동 대합실"}
+{"id":"way56-548-hall","route":"K5","station":"강동","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"강동 대합실"},
+{"id":"way56-631-hall","route":"K6","station":"한강진","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"한강진 대합실"},
+{"id":"way56-526-hall","route":"K5","station":"여의도","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"여의도 대합실"},
+{"id":"way56-543-hall","route":"K5","station":"장한평","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"장한평 대합실"},
+{"id":"way56-623-hall","route":"K6","station":"상수","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"상수 대합실"},
+{"id":"way56-p555-hall","route":"K5M","station":"마천","view":"free","spot":[25.5,-3.53,8.24],"yaw":183,"tags":["line56","station"],"note":"마천 대합실"}
 ]
 }
