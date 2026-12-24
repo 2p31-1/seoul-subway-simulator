@@ -5,11 +5,11 @@
 // 출구 번호를 붙이지 않는다. 역은 그 역이 처음 나오는 계통에서 한 번만 본다.
 import fs from 'node:fs'
 import {parseArgs} from 'node:util'
-import entrances from '../../src/seoul/subway-entrances.json' with {type:'json'}
-import db from '../../public/data/seoul.json' with {type:'json'}
+import entrances from '../../native/metal/src/port/data/subway-entrances.json' with {type:'json'}
+import db from '../../native/assets/data/seoul.json' with {type:'json'}
 import {departure,routes} from '../../src/seoul/network.ts'
 
-const file=new URL('../../src/seoul/subway-entrances.json',import.meta.url)
+const file=new URL('../../native/metal/src/port/data/subway-entrances.json',import.meta.url)
 const {values:o,positionals}=parseArgs({allowPositionals:true,options:{part:{type:'string',default:'0/1'},merge:{type:'boolean'},only:{type:'string'}}})
 const mapped=entrances.filter(e=>!e.node.startsWith('+'))
 if(o.merge){

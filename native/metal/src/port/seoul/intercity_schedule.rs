@@ -68,7 +68,7 @@ pub struct Row {
     pub stops: Vec<(&'static str, f64)>,
 }
 pub static ROWS: LazyLock<Vec<Row>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/intercity-data.json")).expect("intercity timetable"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/intercity-data.json")).expect("intercity timetable"));
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Call {

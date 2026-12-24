@@ -2029,8 +2029,6 @@ impl Interface {
     fn bring_control(&mut self, act: Act, twin: usize) {
         if let Some(i) = self.node_of((act, twin)) {
             let [_, y, _, h] = self.tree.nodes[i].area();
-            // Of a switch only the knob with its track, without the name.
-            let (y, h) = if matches!(act, Act::Toggle(_)) { (y + (h - 19.) / 2., 19.) } else { (y, h) };
             self.bring(self.tree.nodes[i].parent, y, h);
         }
     }

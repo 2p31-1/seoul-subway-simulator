@@ -88,7 +88,7 @@ fn portals(c: &Course) -> Vec<f64> {
 /// as high as a tunnel: between the retaining walls of an open cut.
 const SKY: f64 = 100.;
 /// Height over the rails of the walls beside an open cut.
-fn cut_rise(c: &Course, d: f64) -> f64 {
+pub fn cut_rise(c: &Course, d: f64) -> f64 {
     namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
 }
 /// Middle of the space between the walls, and the factor that makes it 12.8 m wide.

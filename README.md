@@ -52,10 +52,9 @@ macOS TestFlight 앱도 2612190608 다음 빌드부터 이 화면을 엽니다. 
 
 ## 시작하기
 
-Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음, Node.js 22.18 이상이 필요합니다. Node.js는 빌드 중 저장소의 노선·운행 자료를 변환할 때만 씁니다. Cargo 의존성은 최초 빌드 때 내려받습니다. 저장소 루트에서 실행합니다.
+Metal을 지원하는 Mac, Xcode 명령줄 도구, rustup의 stable 도구 모음이 필요합니다. Cargo 의존성은 최초 빌드 때 내려받습니다. 저장소 루트에서 실행합니다.
 
 ```sh
-npm ci
 ./native/metal/scripts/run.sh
 ```
 
@@ -157,4 +156,4 @@ README의 Metal 이미지는 `./native/metal/scripts/refresh-readme.sh`(ImageMag
 
 ## 라이선스
 
-코드는 [MIT License](LICENSE)를 따릅니다. 지도·음원·이미지 등은 [자산별 이용 조건](ASSETS.md), [서울 자료 출처](public/licenses/seoul.md), [지형·재질 자료 출처](public/licenses/data.md)를 따릅니다.
+코드는 [MIT License](LICENSE)를 따릅니다. 지도·음원·이미지 등은 [자산별 이용 조건](ASSETS.md), [서울 자료 출처](native/assets/licenses/seoul.md), [지형·재질 자료 출처](native/assets/licenses/data.md)를 따릅니다.

@@ -3,7 +3,7 @@ import {seoulLabel,stock} from '../seoul/stock.ts'
 import {seatTier,seatDensity} from './seated-load.ts'
 import {saloonProfile} from './saloon-profile.ts'
 import type {StopLabel} from './printing.ts'
-import doors from './transfer-doors.json' with {type:'json'}
+import doors from '../../native/metal/src/port/data/transfer-doors.json' with {type:'json'}
 
 // Seoul Metro, 수도권 도시철도 환승 데이터, 2025-03-17, unrestricted reuse.
 // https://data.seoul.go.kr/dataList/OA-22521/F/1/datasetView.do

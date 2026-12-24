@@ -28,7 +28,7 @@ use seoul_render::{scene::Renderer, tool::save};
 use std::{collections::HashSet, path::Path, sync::Arc, time::Instant};
 
 fn main() -> Result<(), String> {
-    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
+    let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets"));
     seoul_port::seoul::city::set_source_dir(public);
     let (data, hills, power) = Grounds::load_files()?;
     let mut renderer = Renderer::headless(public.to_path_buf())?;

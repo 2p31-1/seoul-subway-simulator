@@ -1,5 +1,5 @@
 //! The map around the lines as build.rs packs it: the roads, side tracks,
-//! distant towers, power lines, elevations and land cover of `public/data`, ready to use
+//! distant towers, power lines, elevations and land cover of `native/assets/data`, ready to use
 //! without unzipping or reading JSON. Numbers are little-endian. Coordinates
 //! are in tenths of a metre: the nearest double to a tenth is also what
 //! JSON gives.
