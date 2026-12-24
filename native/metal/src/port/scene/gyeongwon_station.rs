@@ -4,6 +4,7 @@ use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::{Flight, Hall, keep_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
@@ -86,7 +87,7 @@ pub fn board(b: &Batch, text: &str, sub: &str) -> Mat {
 // Use the photographed end of each platform, rather than putting the
 // access bridge and both stair wells in the middle by default.
 fn stair(b: &Batch, st: &Platform, x: f64, f: f64, dir: f64, labels: &Signs) {
-    let top = 7.17;
+    let top = if st.stop.code == "K116" { WANG_FLOOR } else { 7.17 };
     let cap = gyeongwon_access(&b.course, st).unwrap() + dir * 7.8;
     if let Some(pair) = escalator_pair(&b.course.line.code, &st.stop.code) {
         return escalators(b, x, f, labels.exit, f + 3.6, cap - dir * 14.4, top, dir, pair);
@@ -401,6 +402,52 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     }
 }
 
+/// Middles of the two islands of Wangsimni with stairs into the building.
+const WANG_STAIRS: [f64; 2] = [6.19, 24.33];
+/// Height of the ticket hall, its opening over the stairs, and the part of the
+/// building it fills: along the line and across it.
+const WANG_FLOOR: f64 = 7.62;
+const WANG_WELL: [f64; 2] = [-1.75, 7.82];
+const WANG_ROOM: [f64; 2] = [-8., 30.];
+const WANG_SIDES: [f64; 2] = [-1.2, 31.8];
+const WANG_LID: f64 = 11.8;
+
+/// The ticket hall in the storey over the tracks of Wangsimni. The stairs of
+/// both islands come up through its floor. Its plan is an estimate.
+fn wangsimni_hall(c: &Course, st: &Platform) -> Arc<Hall> {
+    let s = c.dir;
+    let [l, r] = WANG_SIDES;
+    let gap = gap_at(c, st.d);
+    let (left, right) = if s == 1. { (l, r) } else { (gap - r, gap - l) };
+    let mid = (left + right) / 2.;
+    let gate = st.d + WANG_WELL[1] + 6.5;
+    let hall = Hall {
+        y: WANG_FLOOR,
+        a: st.d + WANG_WELL[0] - 5.,
+        gate,
+        z: gate + 13.,
+        left,
+        right,
+        flights: WANG_STAIRS.map(|q| Flight { d: st.d - 6.6, x: left + q - l, width: 2.24, low: 0., count: 0. }).to_vec(),
+        well: WANG_WELL.map(|w| st.d + w),
+        mouths: [mid - 4.1, mid + 4.1],
+        turn: (s < 0.).then_some(st.d),
+        ..Hall::default()
+    };
+    keep_hall(c, st, hall.above())
+}
+/// Strips from `l` to `r` beside the openings over the stairs of Wangsimni.
+fn wang_strips(l: f64, r: f64) -> Vec<[f64; 2]> {
+    let mut from = l;
+    let mut list = vec![];
+    for q in WANG_STAIRS {
+        list.push([from, q - 1.23]);
+        from = q + 1.23;
+    }
+    list.push([from, r]);
+    list
+}
+
 // OSM 159603684 wraps the two 848399340/1 islands. The covered Kd
 // platform follows the March 2024 Wikimedia platform view, including the
 // square ceiling grid, silver columns, and blue 3/4 destination blades.
@@ -413,29 +460,35 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
     let z = at(153.);
     let lo = js::min(a, z);
     let hi = js::max(a, z);
-    let centre = |d: f64| x(7., d);
-    let shed = |q: f64, y: f64, v: f64, w: f64, h: f64, paint: u32, material: Mat| {
-        b.sweep_with(
-            material,
-            lo,
-            hi,
-            &[
-                P(q - w / 2., y - h / 2.),
-                P(q - w / 2., y + h / 2.),
-                P(q + w / 2., y + h / 2.),
-                P(q + w / 2., y - h / 2.),
-                P(q - w / 2., y - h / 2.),
-            ],
-            paint,
-            v,
-            2.,
-            Sweep { shift: Some(&|d| centre(d)), ..Sweep::default() },
-        )
+    wangsimni_hall(c, st);
+    // The floor of the building, thinner under the ticket hall and open above
+    // the stairs.
+    let slab = |[u, v]: [f64; 2], [l, r]: [f64; 2], top: f64| {
+        let (p, q) = (js::min(at(u), at(v)), js::max(at(u), at(v)));
+        let (w, axis) = ((r - l) / 2., |d: f64| x((l + r) / 2., d));
+        let ring = [P(-w, 6.875), P(-w, top), P(w, top), P(w, 6.875), P(-w, 6.875)];
+        b.sweep_with(Mat::CEMENT, p, q, &ring, 0x777779, 3., 2., Sweep { shift: Some(&axis), ..Sweep::default() });
+        for d in [p, q] {
+            b.box_(Mat::CEMENT, d + if d == p { 0.01 } else { -0.01 }, axis(d), (6.875 + top) / 2., r - l, top - 6.875, 0.02, 0x777779);
+        }
     };
-    shed(0., 7.58, 3., 71.2, 1.41, 0x777779, Mat::CEMENT);
+    let ([u, v], [m, n], [l, r]) = (WANG_ROOM, WANG_WELL, WANG_SIDES);
+    slab([-131., u], [-28.6, 42.6], 8.285);
+    slab([v, 153.], [-28.6, 42.6], 8.285);
+    slab([u, v], [-28.6, l - 0.3], 8.285);
+    slab([u, v], [r + 0.3, 42.6], 8.285);
+    slab([u, m], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
+    slab([n, v], [l - 0.3, r + 0.3], WANG_FLOOR - 0.02);
+    for strip in wang_strips(l - 0.3, r + 0.3) {
+        slab([m, n], strip, WANG_FLOOR - 0.02);
+    }
     for u in js::through(-126., 150., 6.) {
         let d = at(u);
-        b.box_(Mat::STEEL, d, centre(d), 6.74, 71.35, 0.38, 0.56, 0x60625f);
+        // The beams stop at the openings of the stairs.
+        let strips = if u > m - 0.3 && u < n + 0.3 { wang_strips(-28.675, 42.675) } else { vec![[-28.675, 42.675]] };
+        for [l, r] in strips {
+            b.box_(Mat::STEEL, d, x((l + r) / 2., d), 6.74, r - l, 0.38, 0.56, 0x60625f);
+        }
         for q in [-26., -16., 41.48] {
             if q == -26. && u >= 126. {
                 continue; // north end of the taxi loop
@@ -531,16 +584,36 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
         let center = |d: f64| x(q, d);
         // Pale coffers with grey panels hang over the platforms only. Broad ribs
         // cross every 1.29 m, estimated from the piers in the photographs.
-        b.sweep_with(
-            Mat::BASE,
-            lo,
-            hi,
-            &[P3(-width / 2., 5.59, 1.5), P3(width / 2., 5.59, 1.5)],
-            0x6f7579,
-            1.6,
-            2.,
-            Sweep { shift: Some(&center), ..Sweep::default() },
-        );
+        // They leave out the opening over the stairs, which has walls of its own.
+        let half = width / 2.;
+        let (m, n) = (js::min(at(WANG_WELL[0]), at(WANG_WELL[1])), js::max(at(WANG_WELL[0]), at(WANG_WELL[1])));
+        for [u, v, p, q] in [[lo, m, -half, half], [n, hi, -half, half], [m, n, -half, -1.23], [m, n, 1.23, half]] {
+            b.sweep_with(
+                Mat::BASE,
+                u,
+                v,
+                &[P3(p, 5.59, 1.5), P3(q, 5.59, 1.5)],
+                0x6f7579,
+                1.6,
+                2.,
+                Sweep { shift: Some(&center), ..Sweep::default() },
+            );
+        }
+        for k in [-1., 1.] {
+            b.sweep_with(
+                Mat::BASE,
+                m,
+                n,
+                &[P3(k * 1.24, 5.5, 1.1), P3(k * 1.24, 7.1, 0.8)],
+                0x9aa0a3,
+                1.6,
+                2.,
+                Sweep { shift: Some(&center), ..Sweep::default() },
+            );
+        }
+        for d in [m, n] {
+            b.box_(Mat::BASE, d, center(d), 6.3, 2.5, 1.6, 0.03, 0x9aa0a3);
+        }
         for k in [-1., 1.] {
             b.sweep_with(
                 Mat::BASE,
@@ -554,29 +627,36 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
             );
         }
         for i in js::range_to(-3., 3.) {
-            b.sweep_with(
-                Mat::PAINT,
-                lo,
-                hi,
-                &[P3(i * 1.29 - 0.2, 5.53, 1.7), P3(i * 1.29 + 0.2, 5.53, 1.7)],
-                0xcbd0d2,
-                1.,
-                2.,
-                Sweep { shift: Some(&center), ..Sweep::default() },
-            );
+            // The three in the middle stop at the opening.
+            let runs = if js::abs(i) < 1.5 { vec![[lo, m], [n, hi]] } else { vec![[lo, hi]] };
+            for [u, v] in runs {
+                b.sweep_with(
+                    Mat::PAINT,
+                    u,
+                    v,
+                    &[P3(i * 1.29 - 0.2, 5.53, 1.7), P3(i * 1.29 + 0.2, 5.53, 1.7)],
+                    0xcbd0d2,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(&center), ..Sweep::default() },
+                );
+            }
         }
         for u in js::upto(-86., 127., 1.29) {
             let d = at(u);
-            b.sweep_with(
-                Mat::PAINT,
-                d - 0.2,
-                d + 0.2,
-                &[P3(-width / 2., 5.525, 1.7), P3(width / 2., 5.525, 1.7)],
-                0xcbd0d2,
-                1.,
-                2.,
-                Sweep { shift: Some(&center), ..Sweep::default() },
-            );
+            let parts = if d > m - 0.2 && d < n + 0.2 { vec![[-half, -1.25], [1.25, half]] } else { vec![[-half, half]] };
+            for [p, q] in parts {
+                b.sweep_with(
+                    Mat::PAINT,
+                    d - 0.2,
+                    d + 0.2,
+                    &[P3(p, 5.525, 1.7), P3(q, 5.525, 1.7)],
+                    0xcbd0d2,
+                    1.,
+                    2.,
+                    Sweep { shift: Some(&center), ..Sweep::default() },
+                );
+            }
         }
         for u in js::through(-80., 114., 9.) {
             let d = at(u);
@@ -653,12 +733,21 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
     let glass = 0x355859;
     let rgba = [0x9f9b96, 0x3a4653, 0x222228, 0xeeeae3, 0xc1c0bb];
     let rng = random(558.);
+    // The storey over the tracks is hollow where the ticket hall is.
+    let block = |[u, v]: [f64; 2], [l, r]: [f64; 2], [low, high]: [f64; 2]| {
+        box_(Mat::BASE, (u + v) / 2., (l + r) / 2., (low + high) / 2., r - l, high - low, v - u, pink);
+    };
+    let ([u, v], [l, r], [west, east], [low, high]) = (WANG_ROOM, WANG_SIDES, [-28.28, 43.32], [8.215, 19.105]);
+    block([-131.08, u], [west, east], [low, high]);
+    block([v, 153.08], [west, east], [low, high]);
+    block([u, v], [west, east], [WANG_LID, high]);
+    block([u, v], [west, l - 0.3], [low, WANG_LID]);
+    block([u, v], [r + 0.3, east], [low, WANG_LID]);
     // The railway runs through the open ground storey. Two parking levels
     // with continuous dark vent strips sit below the light blue top deck.
     for [l, r] in [[-131., -65.], [-65., 6.], [6., 79.], [79., 153.]] {
         let t = (l + r) / 2.;
         let len = r - l + 0.17;
-        box_(Mat::BASE, t, 7.52, 13.66, 71.6, 10.89, len, pink);
         box_(Mat::BASE, t, 7.52, 19.15, 71.8, 0.26, len, 0x697073);
         for side in [-1., 1.] {
             let q = 7.52 + side * 35.93;

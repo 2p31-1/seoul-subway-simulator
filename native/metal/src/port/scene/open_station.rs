@@ -2337,7 +2337,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     center
                 };
                 bench(mid, seat, side);
-            } else if i % 6. == 2. && active {
+            } else if i % 6. == 2. && active && !(fence == 0. && js::abs(mid - access) < 9.2) {
                 let x = center + (if fence != 0. { fence * (w * 0.5 - 0.26) } else { 0. });
                 b.box_(Mat::STEEL, mid, x, f + 1.36, 0.14, 1.48, 1.48, 0x575c63);
                 for o in [-1., 1.] {
@@ -4197,7 +4197,9 @@ pub(super) fn catenary_beside(
             let dobong = c.line.code == "K7" && st.stop.code == "710";
             let inset = if stairwell { 4.3 } else if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if sindun(c, st) { 5. } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else if hannam_station(&c.line.code, &st.stop.code) { HANNAM_INSET } else { 0. };
             // Island canopies lie between the tracks under these halls.
-            if js::truthy(slab) || under_deck_hall(c, st, d) {
+            // At Wangsimni the stairs to the concourse come up between the tracks.
+            let wang = st.stop.code == "K116" && js::abs(d - st.d) < 10.;
+            if js::truthy(slab) || under_deck_hall(c, st, d) || wang {
                 for &x in &roads {
                     b.box_(Mat::STEEL, d, x, top, 3., 0.123, 0.32, 0x797f81);
                 }

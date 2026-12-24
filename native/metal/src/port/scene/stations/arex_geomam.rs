@@ -139,7 +139,8 @@ pub fn geomam_roof(s: &Shed) {
             for o in [-1., 1.] {
                 b.face(labels.pole, d, m + o * 0.21, f + 1.62, 0.34, 0.46, o * HALF, WHITE, 0.);
             }
-            if i % 3. == 0. {
+            // The row is five metres long and leaves the way to the stairs open.
+            if i % 3. == 0. && js::abs(d + step / 2. - st.d) > 11.5 {
                 stools(b, d + step / 2., m, f, 5., 0x855c45);
             }
             if i % 3. == 1. {

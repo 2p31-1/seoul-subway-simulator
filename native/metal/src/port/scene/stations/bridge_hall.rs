@@ -24,6 +24,7 @@ fn built(c: &Course, st: &Platform) -> bool {
     let id = &*st.stop.code;
     match &*c.line.code {
         "K1" | "K1S" | "K1D" => matches!(id, "P165" | "P169" | "P157-1"),
+        "KcS" if id == "K315" => true,
         "Kc" | "KcS" => matches!(
             id,
             "K335" | "K330" | "K329" | "K328" | "K327" | "K326" | "K325" | "K324" | "K323" | "K322" | "K321" | "K320" | "K319" | "K317" | "K316"
