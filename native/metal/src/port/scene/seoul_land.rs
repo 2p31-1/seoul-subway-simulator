@@ -96,8 +96,20 @@ const SKY: f64 = 100.;
 pub fn cut_rise(c: &Course, d: f64) -> f64 {
     namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
 }
+/// 땅을 저마다 비우는 선로들. 노반을 따로 갖는 두 선로(`way::beds`)는 그 선로의 좌우 자리이고,
+/// 한 노반에 놓인 선로는 함께 비운다.
+fn lone_beds(c: &Course, d: f64) -> Vec<Option<f64>> {
+    if crate::seoul::map::own_decks(c, d) { vec![Some(0.), Some(gap_at(c, d))] } else { vec![None] }
+}
+/// `own`인 선로의 자리. 없으면 기준 선로다.
+fn on_bed(c: &Course, d: f64, own: Option<f64>) -> crate::course::Frame {
+    own.map_or_else(|| c.frame(d), |x| c.place(d, x * c.layout_sign(d), 0.))
+}
 /// Middle of the space between the walls, and the factor that makes it 12.8 m wide.
-fn opening(c: &Course, d: f64) -> (f64, f64) {
+fn opening(c: &Course, d: f64, own: Option<f64>) -> (f64, f64) {
+    if own.is_some() {
+        return (0., 6.4 / 2.83);
+    }
     let (left, right) = (outer_axis(c, d, -1.) - bank_reach(c, d, -1.), outer_axis(c, d, 1.) + bank_reach(c, d, 1.));
     let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
     ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
@@ -381,9 +393,10 @@ impl Heights {
         let portals = portals(c);
         let mut nodes: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
         let Proportions { roof, tube_r, cy, .. } = proportions(c);
-        for d in upto(0., c.length, 16.) {
-            let (p, tunnel) = (c.frame(d), c.tunnel(d));
-            let side = if tunnel { 1.93 * c.layout_sign(d) } else { 0. };
+        let beds = upto(0., c.length, 16.).flat_map(|d| lone_beds(c, d).into_iter().map(move |own| (d, own)));
+        for (d, own) in beds {
+            let (p, tunnel) = (on_bed(c, d, own), c.tunnel(d));
+            let side = if tunnel && own.is_none() { 1.93 * c.layout_sign(d) } else { 0. };
             let (x, z) = (p.x - p.dz * side, p.z + p.dx * side);
             let covered = tunnel && !portals.iter().any(|q| (q - d).abs() < 36.);
             let level = if covered {
@@ -432,7 +445,12 @@ impl Heights {
     // intrude into the tunnel, for both textured and plain ground materials.
     // Signed offsets interpolate over the same triangles as the surface.
     fn tunnel_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) {
-        let p = c.frame(d);
+        for own in lone_beds(c, d) {
+            self.bore_clearance(c, d, portals, walled, own);
+        }
+    }
+    fn bore_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool, own: Option<f64>) {
+        let p = on_bed(c, d, own);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
         // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
         // bore, or daylight shows through the ground around a narrow one and
@@ -460,7 +478,7 @@ impl Heights {
                 // a deep mouth nothing shows of a hole wider than the bore.
                 let cut = inside > SKY || inside > 1. && cut_rise(c, s) > 8.;
                 let (centre, scale, drop) = if cut {
-                    let (centre, scale) = opening(c, d);
+                    let (centre, scale) = opening(c, d, own);
                     (centre, scale, 0.)
                 } else {
                     (centre, scale, drop)
@@ -472,9 +490,14 @@ impl Heights {
     }
     // The same mask between the walls of an open cut.
     fn cut_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) {
-        let p = c.frame(d);
+        for own in lone_beds(c, d) {
+            self.bed_clearance(c, d, portals, walled, own);
+        }
+    }
+    fn bed_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool, own: Option<f64>) {
+        let p = on_bed(c, d, own);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
-        let (centre, scale) = opening(c, d);
+        let (centre, scale) = opening(c, d, own);
         // Vertices past 64 m are closed. They still carry the offset and the rail level,
         // or the opening would widen towards them where the walls end.
         for u in i - 4..=i + 4 {
