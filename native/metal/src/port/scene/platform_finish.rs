@@ -444,9 +444,16 @@ pub fn orange_pads(route: &str, id: &str) -> bool {
     match route {
         "Kh" => true,
         "Kg" => id == "D19",
-        "Kd" => matches!(id[1..].parse(), Ok(209 | 210 | 248..=250 | 259..=267)),
+        "Kd" => matches!(id[1..].parse(), Ok(209 | 210 | 248..=252 | 257 | 259..=267)),
+        // Rebuilt with the screen doors (#18516, #24865, #42792, #18775).
+        "K4" => matches!(id, "446" | "449" | "450" | "455"),
         _ => false,
     }
+}
+/// Surface platforms of Line 4 that keep the line along the edge and lay red
+/// studs with dark arrows across each doorway (#19357, #6583, #19358, #38612, #18773).
+pub fn red_doorways(route: &str, id: &str) -> bool {
+    matches!((route, id), ("K4", "444" | "445" | "447" | "448" | "451") | ("Kd", "K253"))
 }
 /// Gyeonggang open platforms use the same slab benches in a redder varnish.
 pub fn slab_route(route: &str) -> bool {

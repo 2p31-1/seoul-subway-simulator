@@ -24,7 +24,7 @@ use super::stations::sinnae::wheelchair_mark;
 use super::platform_access::{below_concourse, pierce, register_exits, set_platform_exits, stairwell, turn_exits, Face, Well, STAIR_HALF};
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
-use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
+use super::platform_finish::{self, POST_LIGHT, TILE_WIDTH, orange_pads, red_doorways, slab_route, tile_shaft, wall_light, bucket_seats, column_head, doorway_marks, finish_materials, second_phase, floor_finish, guide_way, loop_bench, platform_finish, railway_open, slab_bench, steel_stools, through_rail, Barrier, Clad, Doors, Finish, Posts, Row, Wall, TACTILE_TINT};
 use super::platform_screens::single_board;
 use super::stations;
 use super::nine_signs::SignKey;
@@ -47,7 +47,7 @@ use super::stations::platform_form::air_outlet;
 use super::stations::wonjong::WONJONG_WELL;
 use super::stations::incheon2_underground::{AISLE, bank_flight, incheon2_hall, incheon2_interior, incheon2_underground};
 use super::stations::seohae_underground::{SEOHAE_BANK, seohae_interior, seohae_lane, seohae_underground};
-use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, twin_bench, twin_bench_color, wall_shop};
+use super::stations::line34_props::{centre_block, centre_block_at, foot_seat, foot_seat_stop, plum_fascia, twin_bench, twin_bench_color, wall_shop};
 use super::stations::platform_furniture::platform_shop;
 use super::stations::platform_lift::{lift_shaft, platform_lift};
 use super::stations::lean_wall::{LEAN_DEPTH, LeanWall, lean_wall};
@@ -63,7 +63,7 @@ use super::stations::line2_finish::{door_lining, elevated, finish as line_two_fi
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
-    octagon_bench, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
+    octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
 use super::stations::stone_core;
 use super::stations::hall_fittings::{platform_fittings, transfer_sheets};
@@ -2113,8 +2113,11 @@ impl Core {
                 let yard = self.c.line.code == "K9" && st.stop.code == "901";
                 let orange = self.outdoor && orange_pads(&self.c.line.code, &st.stop.code);
                 let own = self.finish.and_then(|p| p.doors);
+                let red = self.outdoor && red_doorways(&self.c.line.code, &st.stop.code);
                 let marks = if yard || orange {
                     Some(Doors::Pads)
+                } else if red {
+                    Some(Doors::Studs)
                 } else if open {
                     Some(if self.padded { Doors::Single } else if own == Some(Doors::Line) { Doors::Line } else { Doors::Studs })
                 } else {
@@ -2140,8 +2143,8 @@ impl Core {
                     // and Geumcheon-gu Office (#279), not red.
                     let ochre = open && !yard && !orange && matches!(&*st.stop.code, "137" | "P144");
                     let studs = ochre.then_some(0xdba951);
-                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open, tone, patch, studs);
-                    let hung = !yard && !orange && !open && second_phase(&self.c.line.code, &st.stop.code);
+                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, yard || orange || !open && !red, tone, patch, studs);
+                    let hung = !yard && !orange && !open && !red && second_phase(&self.c.line.code, &st.stop.code);
                     if let Some(charts) = self.labels.charts.filter(|_| hung) {
                         hanging_displays(b, &charts, positions, edge_x, s, f, ceiling, st.d + 1.97);
                     }
@@ -2177,6 +2180,9 @@ impl Core {
                 if self.c.line.code == "Kl" {
                     ui_marks(b, positions, edge_x, s, f, width);
                     ui_fascia(b, self.a, self.z, x, s, top + 0.65, self.y);
+                }
+                if (&*self.c.line.code, &*st.stop.code) == ("K3", "342") {
+                    plum_fascia(b, self.a, self.z, x, s, top + 0.65, self.y);
                 }
                 door_lining(b, &self.c.line.code, &st.stop.code, [self.a, self.z], x, s, top + 0.678, self.y);
                 if self.gangnam {
@@ -3683,6 +3689,9 @@ impl Core {
             batch: ref b, floor: f, ..
         } = self;
         let detail = self.details[(x > self.platform_axis) as usize];
+        if js::abs(d - self.st.d) > 30. && outer_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
+            return;
+        }
         if self.finish.is_some_and(|p| p.stools) && self.side < 0. {
             return steel_stools(b, d, x, f);
         }
