@@ -383,9 +383,10 @@ impl Windscreen {
     pub fn wiping(&self) -> [f64; 2] {
         [self.wiper.at(), self.dry]
     }
-    /// Half a minute at once, for a picture that nothing came before.
+    /// Half a minute at once, for a picture that nothing came before. It ends
+    /// in the middle of a slow stroke, so that the wipers show.
     pub fn settle(&mut self, shower: Shower) {
-        for _ in 0..600 {
+        for _ in 0..607 {
             self.step(0.05, shower);
         }
     }
