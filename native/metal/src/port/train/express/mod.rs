@@ -11,6 +11,9 @@ mod maeum;
 mod mugunghwa;
 mod parts;
 pub mod rig;
+mod sancheon;
+mod srt;
+pub use sancheon::{Lights, switch};
 #[cfg(test)]
 mod tests;
 
@@ -226,6 +229,8 @@ pub fn make_detail(kit: &Surfaces, kind: IntercityKind) -> Option<Detail> {
         IntercityKind::Ktx => ktx_set(),
         IntercityKind::Mugunghwa => mugunghwa::make(kit),
         IntercityKind::Itx => itx::make(kit),
+        IntercityKind::Sancheon => sancheon::make(kit),
+        IntercityKind::Srt => srt::make(kit),
         IntercityKind::Cheongchun => cheongchun::make(kit),
         IntercityKind::Maeum => maeum::make(kit),
         IntercityKind::Eum => eum::make(kit),
@@ -239,6 +244,8 @@ pub fn make_far(kit: &Surfaces, kind: IntercityKind) -> Option<Model> {
     match kind {
         IntercityKind::Cheongchun => Some(cheongchun::far(kit)),
         IntercityKind::Maeum => Some(maeum::far(kit)),
+        IntercityKind::Sancheon => Some(sancheon::far(kit)),
+        IntercityKind::Srt => Some(srt::far(kit)),
         _ => None,
     }
 }
@@ -246,6 +253,8 @@ pub fn make_far(kit: &Surfaces, kind: IntercityKind) -> Option<Model> {
 pub fn rig(kind: IntercityKind) -> Option<&'static rig::Rig> {
     match kind {
         IntercityKind::Ktx => Some(&ktx::RIG),
+        IntercityKind::Sancheon => Some(&sancheon::RIG),
+        IntercityKind::Srt => Some(&srt::RIG),
         IntercityKind::Mugunghwa => Some(&mugunghwa::RIG),
         IntercityKind::Itx => Some(&itx::RIG),
         IntercityKind::Cheongchun => Some(&cheongchun::RIG),
