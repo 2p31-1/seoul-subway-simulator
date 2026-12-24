@@ -117,6 +117,12 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         // Gapyeong: a dark line runs the whole platform on both sides of the
         // columns (26912, 34870, 54120).
         ("Kf" | "KfG", "P134") => (0., vec![strip(-1.02, -0.76, 0., 0., 0x55565b)]),
+        // Cheongnyangni: four dark stones out of step in two rows, again and again
+        // along the walkway (4223, 19368). The spacing is an estimate.
+        ("Kc" | "Kf" | "KfG", "K117") => {
+            let stone = |u: f64, a: f64| strip(u, u + 0.6, a, a + 0.6, 0x5b6165);
+            (14.4, vec![stone(2.4, 0.), stone(3.6, 0.), stone(3., 0.6), stone(4.2, 0.6)])
+        }
         ("K4", "417") => (4.8, chequer(0xb8aea9)),
         // Hansung University: a grey grid.
         ("K4", "419") => (6.4, vec![strip(1.2, 1.6, 0., 6.4, 0x84858a),strip(1.6, 4.4, 0., 0.4, 0x84858a)]),
