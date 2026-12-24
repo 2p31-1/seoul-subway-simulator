@@ -44,6 +44,9 @@
 | 46 | 풍무 천장 살이 계단통 위로 지나가지 않게 함 | `port/scene/stations/fitout.rs` | `src/scene/stations/fitout.ts` |
 | 46 | 출구 번호가 없는 역의 나가는 곳 판에 남던 흰 자리를 없애고, 오른쪽 벽에 가게가 있으면 공지 게시대를 놓지 않음 | `port/scene/concourse.rs` | `src/scene/concourse.ts` |
 | 46 | 설정의 FPS 표시 옆 빈칸과 아래 줄에 붙은 것을 없애고 스위치를 한 표에 모음. '완료'를 모든 화면 크기에서 설정 바닥에 고정함 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `bring` | `src/seoul/main.ts`와 `style.css`의 설정 |
+| 46 | 땅이 승강장 아래 계단과 대합실을 가로지르는 역에서 땅에 구멍을 내고 대합실을 놓음([설명](seoul-concourse.md)) | `port/scene/pits.rs`, `port/scene/seoul_land.rs`, `port/scene/stations/bridge_hall.rs`, `port/scene/concourse.rs` | `src/scene/seoul-land.ts`, `src/scene/stations/bridge-hall.ts`, `src/scene/concourse.ts` |
+| 46 | 좁은 길 가장자리의 풀 턱을 길 윗면 0.17 m 아래에서 0.04 m 아래로 올림 | `port/scene/seoul_roads.rs`의 `VERGE_DROP` | `src/scene/seoul-roads.ts` |
+| 46 | 서동탄·평택·천안의 육교를 속이 빈 대합실로 바꿈 | `port/scene/stations/bridge_hall.rs`, `gyeongin.rs` | `src/scene/stations/bridge-hall.ts`, `gyeongin.ts` |
 | 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |
 | 46 | 비탈의 넓은 도로가 높은 쪽에 맞춰져 보도가 땅보다 1.6 m 넘게 뜬 곳에서, 묻히던 출구(시청 5, 경복궁 3-1, 가락시장 2 등)를 보도 높이로 올리고 아래를 받침. 보도와 닿지 않는 가장자리에는 난간을 두름. 높이 뜬 길의 난간은 출구 앞에서 끊고, 가게 차양은 보도 위로 2 m가 남지 않으면 달지 않음(학동 1) | `port/scene/subway_entrances.rs`, `seoul_land.rs`, `land.rs`, `passages.rs`, `seoul_roads.rs`, `seoul_facades.rs` | `src/scene/subway-entrances.ts`, `seoul-land.ts`, `passages.ts`, `seoul-roads.ts`, `seoul-facades.ts` |
 | 46 | 문 닫힘 소리를 실제 녹음에 맞춰 새로 만듦: 방송이 문보다 먼저 나오고, 경고음의 빠르기를 고치고, 공기식과 전기식 문을 나누고, 스피커와 객실의 울림을 더함([근거](seoul-audio.md#출입문)) | `native/metal/src/audio/rail/doors.rs`, `port/audio.rs`의 `announce_doors`, `port/seoul/announcement.rs`의 `natural` | `public/audio/rail.js`, `src/audio.ts`, `src/seoul/announcement.ts` |
@@ -67,6 +70,10 @@
 | 46 | 법랑 판, 돌판, 광고판에 비친 등이 타일처럼 조각나지 않고 길게 이어짐. 신도림역(2호선) 바닥 색을 사진에서 다시 읽음. 바닥에 비친 등을 밝게 | `render/web/shaders/gloss.wgsl`의 `tiled`, `port/polish.rs`, `port/scene/station_survey.rs` | `src/scene/post.ts`, `src/seoul/station-survey.json` |
 | 46 | 3·4호선 지하 역 안전문에 발빠짐 주의 표와 드문드문 빛나는 광고, 노선도. 7·8호선 지하 역(부천·인천·별내 구간 빼고)에도 드문 광고를 넣고 바닥의 노선색 줄을 없앰. 교대(3호선)의 자주색 띠를 넣고 명동의 붉은 띠를 자주색 법랑으로 | `port/scene/stations/metro_doors.rs`, `line2_finish.rs`의 `door_lining`, `platform_form.rs`의 `coping` | `src/scene/openStation.ts`, `src/scene/station.ts` |
 | 46 | 가상 광고를 네 가지에서 열 가지로 늘리고 역마다 네 가지를 골라 씀 | `port/scene/campaigns.rs`, `signs.rs` | `src/scene/koreanSigns.ts`, `src/scene/signs.ts` |
+| 46 | 출구 계단 위의 터널 윗벽을 계단 천장 아래로 내리지 않게 함. 간석오거리의 막힌 출구가 열리고 마산(김포골드라인)의 윗벽이 낮아짐 | `port/scene/station.rs`의 `ends` | `src/scene/station.ts` |
+| 46 | 탑석역 받침 층이 승강장 아래 대합실로 들어오지 않게 함 | `port/scene/stations/uline.rs`의 `storey` | `src/scene/stations/uline.ts` |
+| 46 | 일산역 1번 출구를 역 건물 안에서 건물 앞으로 옮김 | `port/data/subway-entrances.json` | `src/seoul/subway-entrances.json` |
+| 46 | 승강장 바닥 보를 아래 대합실로 가는 계단 구멍 앞에서, 오르는 사람의 머리가 나오는 자리까지 끊음(안산·수리산 등) | `port/scene/open_station.rs` | `src/scene/openStation.ts` |
 
 ## 웹판(`feature/web`)의 알려진 문제
 

@@ -157,9 +157,15 @@ pub fn plan_island_hall(c: &Course, st: &Platform, apron: &Apron, [d, dir]: [f64
 }
 /// A hall under the platforms, ahead of the foot of the stairs that lead down
 /// to it. It only fits where the ground is lower than its floor or higher than
-/// its ceiling. `access` is the middle of the stairs and `wells` tells where
-/// they lie when that is not over the middle of the platforms.
+/// its ceiling, or is cut for it (pits.rs). `access` is the middle of the stairs
+/// and `wells` tells where they lie when that is not over the middle of the
+/// platforms.
 pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64, access: f64, wells: Option<&[f64]>) -> Option<Arc<Hall>> {
+    let spans: Vec<_> = aprons.iter().map(|p| [p.left, p.right]).collect();
+    Some(keep_hall(c, st, under_hall(c, st, &spans, f, access, wells)?))
+}
+/// `platforms`: their left and right edges.
+pub fn under_hall(c: &Course, st: &Platform, platforms: &[[f64; 2]], f: f64, access: f64, wells: Option<&[f64]>) -> Option<Hall> {
     let id = &*st.stop.code;
     // These have cross walls or piers of their own under the platforms.
     let walled = matches!(id, "P139" | "K113");
@@ -171,20 +177,22 @@ pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64, acce
         || matches!(id, "I110" | "211-1");
     let depth = st.platform_depth?;
     let closed = metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some());
-    if walled || !line || !below_concourse(st) || depth < -8. && !closed && !two || depth > -5.2 && depth < -1.7 {
+    if walled || !line || !below_concourse(st) || depth < -8. && !closed && !two {
         return None;
     }
-    let stairs = wells.map_or_else(|| aprons.iter().map(|p| well_centre(c, st, p.left, p.right)).collect(), <[f64]>::to_vec);
+    let stairs = wells.map_or_else(|| platforms.iter().map(|&[left, right]| well_centre(c, st, left, right)).collect(), <[f64]>::to_vec);
     // The deck carries on over the tracks outside an island.
-    let more = if aprons.len() == 1 { 4. } else { 0. };
-    let left = js::min_of(aprons.iter().map(|p| p.left)) - more + 0.3;
-    let right = js::max_of(aprons.iter().map(|p| p.right)) + more - 0.3;
+    let more = if platforms.len() == 1 { 4. } else { 0. };
+    let left = js::min_of(platforms.iter().map(|p| p[0])) - more + 0.3;
+    let right = js::max_of(platforms.iter().map(|p| p[1])) + more - 0.3;
     let mut hall = end_hall(access + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP), if wells.is_some() { 2.1 } else { 2.3 })?;
     // The storey around it has a row of windows along the street.
     if (closed || two && id != "212") && hall.right - hall.left > 17. {
         hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
     }
-    Some(keep_hall(c, st, hall))
+    // Where the land lies between its floor and its ceiling.
+    hall.cut = depth > -5.2 && depth < -1.7;
+    Some(hall)
 }
 const FOOTING: u32 = 0x96938b;
 /// Closes the gap between a hall under the platforms and the street, which

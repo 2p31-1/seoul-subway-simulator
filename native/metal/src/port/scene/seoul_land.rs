@@ -29,6 +29,7 @@ use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
+use super::pits::{Pit, cut, pits};
 use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
@@ -523,12 +524,16 @@ pub struct Ground {
     carve: Arc<Carve>,
     /// For every tile of the raster and one around it.
     blocks: KeyMap<(i32, i32), OnceLock<Block>>,
+    /// Holes for the stairs down from the platforms.
+    pits: Vec<Pit>,
 }
 impl Ground {
     pub fn new(course: &Arc<Course>, heights: &Arc<Heights>, water: &Arc<SeoulWater>, carve: Arc<Carve>) -> Self {
         let around = |&(i, j): &Key| (i * 4 - 1..=i * 4 + 4).flat_map(move |u| (j * 4 - 1..=j * 4 + 4).map(move |v| (u, v)));
         let blocks = heights.raster.keys().flat_map(around).map(|k| (k, OnceLock::new())).collect();
-        Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks }
+        let mut out = Self { course: course.clone(), heights: heights.clone(), water: water.clone(), carve, blocks, pits: vec![] };
+        out.pits = pits(course, |x, z| out.ground(x, z));
+        out
     }
     fn node(&self, i: i32, j: i32) -> f64 {
         let sample = || {
@@ -566,8 +571,12 @@ impl Ground {
         let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
         whole.then(node).flatten().map_or([0., 0., -10.], |q| [q.x, q.y, q.inside])
     }
-    /// Whether the terrain has a hole here, as `excludeTunnel` cuts it.
+    /// Whether the terrain has a hole here, from a pit or as `excludeTunnel`
+    /// cuts it.
     pub fn open(&self, x: f64, z: f64) -> bool {
+        if self.pits.iter().any(|pit| pit.holds(x, z)) {
+            return true;
+        }
         let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
         let (a, b) = ((x / size).floor() * size, (z / size).floor() * size);
         let (u, v) = ((x - a) / size, (z - b) / size);
@@ -598,7 +607,9 @@ impl Ground {
             frames.extend(self.mask(x, z).map(|v| v as f32));
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
-        geometry.compute_vertex_normals().bound()
+        let mut geometry = geometry.compute_vertex_normals();
+        cut(&mut geometry, &self.pits, [ox, oz]);
+        geometry.bound()
     }
 }
 impl Surface for Ground {
