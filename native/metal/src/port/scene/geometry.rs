@@ -229,6 +229,14 @@ impl Batch {
         }
         turned_sign(&self.course, self.turn, d)
     }
+    /// Where Line 4 changes sides between `a` and `b`. Nothing may be drawn in
+    /// one piece across it: it would swing over the road from hand to hand.
+    fn side_change(&self, a: f64, b: f64) -> Option<f64> {
+        if self.axis.get().is_some() || self.turn.is_some() {
+            return None;
+        }
+        self.course.track.change_at.filter(|at| *at > a + 0.0001 && *at < b - 0.0001)
+    }
     /// False where no tile has set `streets`.
     pub fn on_street(&self, x: f64, z: f64, gap: f64) -> bool {
         self.streets.as_ref().is_some_and(|near| near(x, z, gap))
@@ -420,7 +428,15 @@ impl Batch {
         self.add(if flat { &UNITS.unit_box } else { &UNITS.tube }, key, &m, color);
     }
     pub fn pipe<'a>(&self, key: Mat, start: f64, end: f64, x: f64, y: f64, r: f64, color: impl Into<Shade<'a>>) {
-        self.rod(key, self.coord(start, x, y), self.coord(end, x, y), r, color, 0.);
+        let shade = color.into();
+        let ends = [Some(start), self.side_change(js::min(start, end), js::max(start, end)), Some(end)];
+        let mut ends = ends.into_iter().flatten();
+        let mut a = ends.next().unwrap();
+        for b in ends {
+            let x = x * self.layout_sign((a + b) / 2.);
+            self.rod(key, coord(&self.frame(a), x, y), coord(&self.frame(b), x, y), r, shade, 0.);
+            a = b;
+        }
     }
     /// World-space corners in perimeter order, with U along AB and V along AD.
     pub fn quad<'a>(&self, key: Mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: impl Into<Shade<'a>>, tile: f64) {
@@ -466,6 +482,12 @@ impl Batch {
         // The order of the meshes follows the first call for a key.
         self.mesh(key, |_| ());
         let rgb = Color::of(color);
+        if let Some(at) = self.side_change(a, b) {
+            self.sweep_with(key, a, at, points, rgb, tile, step, o);
+            self.sweep_with(key, at, b, points, rgb, tile, step, o);
+            return;
+        }
+        let sign = self.layout_sign((a + b) / 2.);
         if self.lamps.borrow().is_some() && o.shift.is_none() && o.stretch.is_none() && o.height.is_none() {
             let of = |i: usize| points.iter().map(move |p| p[i]);
             let (l, r, low) = (js::min_of(of(0)), js::max_of(of(0)), js::min_of(of(1)));
@@ -491,7 +513,6 @@ impl Batch {
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
             let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
-            let sign = self.layout_sign(d);
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));
