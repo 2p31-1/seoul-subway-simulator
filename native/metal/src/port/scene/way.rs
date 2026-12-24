@@ -1458,7 +1458,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let open_bank = (suburban || ilsan) && !river_span && !jungang && !deck;
     // The flyover north of Yongsan builds its own walls, past the point where
     // Hyochang Park is the nearer station.
-    if c.line.code == "Kc" && c.stations.iter().any(|s| s.stop.name == "용산" && (-965. ..-185.).contains(&((mid - s.d) * c.dir))) {
+    let flyover = |s: &Platform| s.stop.name == "용산" && (-965. ..-185.).contains(&((mid - s.d) * c.dir));
+    if c.line.code == "Kc" && if crate::seoul::map::on("Kc") { c.stations.iter().any(flyover) } else { flyover(yard) } {
         return;
     }
     if han_layout(c, mid).is_some() || oryu_section(c, mid) {
