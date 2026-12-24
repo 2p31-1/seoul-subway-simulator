@@ -140,11 +140,15 @@ fn exit(m: &CoachMesh, b: f64, nose: f64, half: f64) {
 }
 
 pub fn light_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
+    front(&f.code).unwrap().header.draw(m, f, inner(f), g.ceiling);
+}
+
+/// 창 둘레의 벽과 낮은 장. 운전대를 덮은 때에만 있다.
+fn low_wall(m: &CoachMesh, f: &TrainSpec) {
     let v = front(&f.code).unwrap();
     let b = f.floor;
     let nose = -f.length / 2.;
     let w = inner(f);
-    v.header.draw(m, f, w, g.ceiling);
     wall(m, b, nose + WALL, w, [SILL[1] - 0.02, v.header.under + 0.02], v.panes);
     if let Some(half) = v.exit {
         exit(m, b, nose, half);
@@ -170,8 +174,10 @@ pub fn light_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     }
 }
 
-/// 아무도 몰지 않는 칸에서 운전대를 덮은 장.
+/// 아무도 몰지 않는 칸의 앞창 둘레와 운전대를 덮은 장. 손으로 몰 때는 화면과 계기를 가리지
+/// 않게 모두 치운다. 연 모습은 사진이 없어 추정이다.
 pub fn light_cover(m: &CoachMesh, f: &TrainSpec) {
+    low_wall(m, f);
     let v = front(&f.code).unwrap();
     let b = f.floor;
     let nose = -f.length / 2.;

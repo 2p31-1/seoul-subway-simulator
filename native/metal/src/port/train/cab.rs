@@ -593,8 +593,8 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
             m.rod(LIGHT, rgb(0xec991b), [x - 0.57, b + 0.812, z + 0.803], [x - 0.57, b + 0.812, z + 0.811], 0.004, 8., 0.004, true);
         }
         // On Line 9 the gauges stand on the left, clear of the signalling display.
-        // The door of the Shinbundang trains takes that place.
-        if f.code != "Kg" {
+        // Where the desk stands beside an escape door there is no room for them.
+        if !matches!(&*f.code, "Kg" | "Kl" | "Kb") {
             seoul_panel(m, x + if d < 0. { -0.98 } else { 0.89 }, b, z, body, korail && modern, !modern);
         }
         m.housing(CONTROL, rgb(0x131920), [x, b + 0.71, z + 0.867], [1.16, 0.014, 0.284], 0.009, 'y', 4.);

@@ -525,7 +525,7 @@ impl CoachMesh {
         self.data[0].borrow().indices.len()
     }
     /// Lining behind the painted shell drawn since `from`, so that the livery
-    /// does not show in the cab. Copies the large painted faces above `low`,
+    /// does not show in the cab. Copies the large painted faces, cut off at `low`,
     /// 14 mm towards the middle of a car `half` wide on either side. The black
     /// surrounds of the glass are the same on both sides and stay as they are.
     pub fn line_inside(&self, from: usize, low: f64, half: f64, color: f64) {
@@ -540,15 +540,53 @@ impl CoachMesh {
             let far = |a: usize, b: usize| (0..3).map(|k| (corners[a].position[k] - corners[b].position[k]).powi(2)).sum::<f32>();
             let large = far(0, 1).max(far(1, 2)).max(far(2, 0)) > 0.07 * 0.07;
             let painted = finishes.contains(&corners[0].finish) && corners[0].color[..3].iter().any(|c| *c > 18);
-            if !large || !painted || corners.iter().any(|v| f64::from(v.position[1]) < low) {
+            if !large || !painted {
                 continue;
             }
-            for v in corners {
-                let [x, y, z] = v.position;
-                let normal = v.normal.map(|n| n.saturating_neg());
-                pack.indices.push(pack.vertices.len() as u32);
+            let first = pack.vertices.len() as u32;
+            let mut add = |[x, y, z]: [f32; 3], normal: [i16; 4]| {
+                let normal = normal.map(|n| n.saturating_neg());
                 pack.vertices.push(CoachVertex { position: [x * narrow, y, z - GAP * z.signum()], normal, ..skin });
+            };
+            for (a, b) in [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (corners[a], corners[b])) {
+                let [up, down] = [a, b].map(|v| v.position[1] - low as f32);
+                if up >= 0. {
+                    add(a.position, a.normal);
+                }
+                if (up >= 0.) != (down >= 0.) {
+                    let t = up / (up - down);
+                    add([0, 1, 2].map(|k| a.position[k] + (b.position[k] - a.position[k]) * t), a.normal);
+                }
+            }
+            // What is left has three or four corners, or none.
+            for k in first + 2..pack.vertices.len() as u32 {
+                pack.indices.extend([first, k - 1, k]);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lining_is_cut_off_level() {
+        let m = CoachMesh::new(true, false, false);
+        let from = m.mark();
+        let corners = [[-1., 0., -5.], [1., 0.6, -5.], [1., 2., -5.], [-1., 2., -5.]];
+        let [a, b, c, d] = corners;
+        m.quad(PAINT, 0x3060c0 as f64, a, b, c, d, None, None, None);
+        let shell = m.data[0].borrow().vertices.len();
+        m.line_inside(from, 0.5, 1.4, 0xe0e0e0 as f64);
+        let body = m.take().body;
+        let lining = &body.vertices[shell..];
+        assert!(lining.iter().all(|v| v.position[1] >= 0.4999 && v.position[2] > -5.));
+        // It reaches down to the cut on both sides, leaving no torn edge.
+        for side in [-1., 1.] {
+            let foot = lining.iter().filter(|v| v.position[0] * side > 0.9).map(|v| v.position[1]).fold(9., f32::min);
+            assert!((foot - if side < 0. { 0.5 } else { 0.6 }).abs() < 1e-3, "{foot}");
+        }
+        assert!(body.indices.iter().all(|i| (*i as usize) < body.vertices.len()));
     }
 }

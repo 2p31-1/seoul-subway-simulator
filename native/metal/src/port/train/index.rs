@@ -66,8 +66,7 @@ fn body_of(f: &TrainSpec, role: Role, detailed: bool, distant: bool, desk: bool)
             automated_end(m, f, g, true, true)
         }
         if detailed && f.code.starts_with('K') {
-            // The sill of the windscreen is nowhere lower than this.
-            m.line_inside(from, f.floor + 0.66, g.half, rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf }));
+            m.line_inside(from, f.floor + 0.02, g.half, rgb(if driverless(&f.code) { 0xe4e4df } else { 0xc9c8bf }));
         }
         if desk && !open_end(&f.code) {
             driver_cab(m, f, g, !(detailed && role == Role::Lead))

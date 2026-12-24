@@ -167,8 +167,6 @@ pub fn dx_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, w: f64) {
     let b = f.floor;
     let nose = -f.length / 2.;
     DX.draw(m, f, w, g.ceiling);
-    wall(m, b, nose + WALL, w, [0., UNDER + 0.02], &PANES);
-    escape_door(m, b, nose);
     corner_cabinet(m, b, nose, w, g.cab_back - 0.1);
     if m.detailed {
         // 왼쪽 첫 문 앞의 선 손잡이와 거기서 앞으로 뻗은 가지.
@@ -179,10 +177,13 @@ pub fn dx_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, w: f64) {
     }
 }
 
-/// 덮개를 닫은 운전대. 앞면에 얕게 파인 네모가 있다.
+/// 덮개를 닫은 운전대와 앞창 둘레의 벽, 비상문. 손으로 몰 때는 모두 치운다. 덮개 앞면에는
+/// 얕게 파인 네모가 있다.
 pub fn dx_cover(m: &CoachMesh, f: &TrainSpec) {
     let b = f.floor;
     let nose = -f.length / 2.;
+    wall(m, b, nose + WALL, f.width / 2. - 0.118, [0., UNDER + 0.02], &PANES);
+    escape_door(m, b, nose);
     let [left, right] = [0.12 - f.width / 2., -0.32];
     let x = (left + right) / 2.;
     let [from, to] = [nose + 0.66, nose + 1.26];
