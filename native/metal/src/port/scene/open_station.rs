@@ -82,9 +82,10 @@ use super::stations::undercroft::undercroft;
 use super::stations::line2_finish::{Tile, elevated, finish, line_two_look, stair_axis};
 use super::stations::seohae::{seohae, seohae_station};
 use super::stations::ansan_line::station_key;
-use super::stations::line_plaques::{strip_reach, window_strip};
+use super::stations::line_plaques::{STRIP_REACH, window_strip};
 use super::stations::plastic_seats::window_seat;
-use super::stations::line_sheds::{Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
+use super::stations::platform_hedge::platform_hedge;
+use super::stations::line_sheds::{GIRDER_ENDS, Posts, VALLEY, arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, girder_arms, girder_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset, shed_under_deck, steel_room, vault_roof, vaulted, waiting_booth};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
 use super::turnout::{platform_access, platform_end};
@@ -1530,7 +1531,16 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if bow {
             arch_roof(b, a, z, center, span, roof, survey.ceiling.unwrap_or(0x35496b), survey.beam.unwrap_or(0x898884), fascia);
         } else if web {
-            lattice_roof(b, a, z, center, span, roof, survey.ceiling.unwrap_or(0x5f6a68), survey.beam.unwrap_or(0x999084), fascia);
+            let (sheet, steel) = (survey.ceiling.unwrap_or(0x5f6a68), survey.beam.unwrap_or(0x999084));
+            if &*st.stop.code == "449" {
+                // The truss covers the middle. Plain girders carry both ends.
+                let end = (z - a) * GIRDER_ENDS;
+                girder_roof(b, a, a + end, center, span, roof, sheet, steel, fascia);
+                lattice_roof(b, a + end, z - end, center, span, roof, sheet, steel, fascia, true);
+                girder_roof(b, z - end, z, center, span, roof, sheet, steel, fascia);
+            } else {
+                lattice_roof(b, a, z, center, span, roof, sheet, steel, fascia, false);
+            }
         } else if !arch {
             let mut prof = [
                 P(center - span / 2., roof + 0.22),
@@ -2104,6 +2114,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 if bow && xs.len() == 1 {
                     arch_arms(b, d, x, span, h, survey.beam.unwrap_or(0x898884));
                 }
+                if &*st.stop.code == "449" && web && xs.len() == 1 && js::min(d - a, z - d) < (z - a) * GIRDER_ENDS {
+                    girder_arms(b, d, x, span, h, survey.beam.unwrap_or(0x999084));
+                }
                 for o in [-1., 1.] {
                     // Between the posts beside a stair, a brace would bar the way up.
                     if stair_bay && (x - center) * o < 0. {
@@ -2222,15 +2235,20 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 // A blue strip on slim posts runs past the capsule, before the windows.
                 let x = center + fence * (w * 0.5 - 0.3);
                 let y = f + 1.72;
-                let past = strip_reach(code);
-                let reach = board.width / 2. + past;
+                let reach = board.width / 2. + STRIP_REACH;
                 b.box_(Mat::STRIP, mid, x, y, 0.05, 0.24, reach * 2., tint(ribbon, 0.647));
-                if past > 0. {
-                    for o in [-reach + 0.3, -board.width * 0.3, board.width * 0.3, reach - 0.3] {
-                        b.box_(Mat::STEEL, mid + o, x + fence * 0.06, f + 0.92, 0.06, 1.84, 0.06, 0xa9acac);
-                    }
+                for o in [-reach + 0.3, -board.width * 0.3, board.width * 0.3, reach - 0.3] {
+                    b.box_(Mat::STEEL, mid + o, x + fence * 0.06, f + 0.92, 0.06, 1.84, 0.06, 0xa9acac);
                 }
                 b.face(labels.name_for(fence != st.side), mid, x - fence * 0.036, y, board.width, board.height, -fence * HALF, WHITE, 0.);
+            } else if let (true, Some(board)) = (key == ("K4", "431") && fence != 0., &labels.plaque) {
+                // Dongjak: a bright steel pier in the wall carries the upright sheet.
+                if i % 3. == 0. {
+                    let x = center + fence * (w * 0.5 - 0.14);
+                    b.box_(Mat::STEEL, mid, x, f + 1.5, 0.05, 3., 1.02, 0xc9cbcc);
+                    b.box_(Mat::PAINT, mid, x - fence * 0.035, f + 1.66, 0.03, board.height + 0.02, board.width + 0.02, 0x2c7fbd);
+                    b.face(labels.name_for(fence != st.side), mid, x - fence * 0.054, f + 1.66, board.width, board.height, -fence * HALF, WHITE, 0.);
+                }
             } else if i % 3. == 0. && !uline {
                 // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
                 let hung = labels.plaque.as_ref().filter(|_| matches!(&*c.line.code, "K4" | "Kc" | "Kf"));
@@ -2516,6 +2534,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         catenary(b, st, lo, hi, hub, arch && own.is_none(), dome.as_ref());
     }
     station_front(b, st, lo, hi);
+    platform_hedge(b, st, lo, hi, f);
 }
 fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, house: Option<&Gate>) {
     let rng = random(2112.);

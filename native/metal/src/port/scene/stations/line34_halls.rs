@@ -8,6 +8,7 @@ use crate::js::{self, PI};
 use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, P, WHITE};
 use crate::scene::platform_finish::{GLOSS_PAVING, Wall};
+use crate::scene::stations::hall_crown::{Crown, crown_oval};
 use crate::scene::stations::line34_flights::flight_walls;
 use crate::scene::stations::nine_ceiling::Room;
 use crate::scene::stations::own_halls::Post;
@@ -490,6 +491,70 @@ fn stripes(b: &Batch, &Room { y, .. }: &Room, posts: &[Post]) {
         }
     }
 }
+/// Beomgye: brown pieces on edge between the pale ones, in two rows low on
+/// the round columns (#30017).
+fn pieces(b: &Batch, &Room { y, .. }: &Room, posts: &[Post]) {
+    const N: f64 = 16.;
+    for &[d, x, r, _] in posts {
+        let q = r + 0.012;
+        for i in js::range(0., N) {
+            let t = PI * 2. * i / N;
+            let w = PI / N * 0.46;
+            let at = |o: f64, h: f64| b.coord(d + js::cos(t + o) * q, x + js::sin(t + o) * q, y + h);
+            for [low, high] in [[0.18, 0.54], [0.75, 1.11]] {
+                b.quad(Mat::PAINT, at(-w, low), at(w, low), at(w, high), at(-w, high), 0x8d745f, 1.);
+            }
+        }
+    }
+}
+/// Rings of quads round a vertical axis, through `line` of radius and height.
+fn turned(b: &Batch, key: Mat, d: f64, x: f64, line: &[[f64; 2]], color: u32) {
+    const N: f64 = 28.;
+    let at = |i: f64, [r, h]: [f64; 2]| b.coord(d + js::cos(PI * 2. * i / N) * r, x + js::sin(PI * 2. * i / N) * r, h);
+    for pair in line.windows(2) {
+        for i in js::range(0., N) {
+            b.quad(key, at(i, pair[0]), at(i + 1., pair[0]), at(i + 1., pair[1]), at(i, pair[1]), color, 1.);
+        }
+    }
+}
+/// Byeollae Byeolgaram: a thick column that opens under the oval, inside a
+/// round balustrade of glass (#23534).
+fn balustrade(b: &Batch, &Room { left, right, gate, z, y, top, .. }: &Room) {
+    let o = crown_oval(Crown::Halo, gate, z, left, right);
+    let r = js::min(2.5, js::min(o.rd, o.rx) - 0.4);
+    turned(b, Mat::BASE, o.d, o.x, &[[0.66, y], [0.66, top - 1.15], [0.72, top - 0.8], [0.9, top - 0.42], [1.25, top - 0.08], [1.3, top + 0.24]], 0xe9e8e2);
+    turned(b, Mat::PAINT, o.d, o.x, &[[r + 0.06, y], [r + 0.06, y + 0.16], [r - 0.06, y + 0.16], [r - 0.06, y]], 0xdcdcd6);
+    turned(b, Mat::GLASS, o.d, o.x, &[[r, y + 0.18], [r, y + 1.08]], 0xc3d6d8);
+    turned(b, Mat::STEEL, o.d, o.x, &[[r - 0.03, y + 1.1], [r + 0.03, y + 1.1], [r + 0.03, y + 1.15], [r - 0.03, y + 1.15], [r - 0.03, y + 1.1]], 0xb9bdbe);
+    for i in js::range(0., 14.) {
+        let t = PI * 2. * i / 14.;
+        b.pole(Mat::STEEL, o.d + js::cos(t) * r, o.x + js::sin(t) * r, y + 0.62, 0.022, 0.94, 0xb4b8b9);
+    }
+}
+/// Onam: yellow blades spread from the head of the column to the rim of the
+/// disc, and white ribs cross the ceiling round it (#23530).
+fn blossom(b: &Batch, &Room { left, right, gate, z, top, .. }: &Room) {
+    const N: f64 = 40.;
+    let o = crown_oval(Crown::Drop, gate, z, left, right);
+    let low = top - 0.3;
+    for i in js::range(0., N) {
+        let t = PI * 2. * i / N;
+        let at = |r: f64, h: f64| b.coord(o.d + js::cos(t) * r * o.rd, o.x + js::sin(t) * r * o.rx, h);
+        let foot = [[0.12, low - 0.95], [0.17, low - 0.6], [0.32, low - 0.36], [0.62, low - 0.2], [0.98, low - 0.08]];
+        for pair in foot.windows(2) {
+            let [[u, h], [v, k]] = [pair[0], pair[1]];
+            b.quad(Mat::PAINT, at(u, h), at(v, k), at(v, low), at(u, low), 0xd2c33f, 1.);
+        }
+    }
+    let h = top - 0.03;
+    for s in [-1., 1.] {
+        for k in [-1., 1.] {
+            let (from, to) = (o.x + s * o.rx * 0.72, if s < 0. { left } else { right });
+            let (u, v) = (o.d + k * o.rd * 0.72, o.d + k * (o.rd + 1.8));
+            strip(b, h, [u - 0.17, from, from + s * 0.24], [v - 0.17, to - s * 0.24, to], 0xf4f3ec);
+        }
+    }
+}
 /// `posts` are the columns of the hall and `ways` its flights to the street.
 pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], ways: &[Way]) {
     match station {
@@ -521,7 +586,11 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
             ducts(b, room);
             jambs(b, room, None);
         }
-        ("K4", "408") => stained(b, room),
+        ("K4", "406") => blossom(b, room),
+        ("K4", "408") => {
+            stained(b, room);
+            balustrade(b, room);
+        }
         ("K4", "413") => drum(b, room),
         ("K4", "415") => {
             blades(b, room);
@@ -533,7 +602,10 @@ pub fn line_hall(b: &Batch, station: (&str, &str), room: &Room, posts: &[Post], 
         ("K4", "429") => cascade(b, room),
         ("K4", "440") => askew(b, room),
         ("K4", "441") => waffle(b, room, 0xb9ab86),
-        ("K4", "442") => green(b, room),
+        ("K4", "442") => {
+            green(b, room);
+            pieces(b, room, posts);
+        }
         _ => {}
     }
     for way in ways {

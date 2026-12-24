@@ -5,6 +5,7 @@ use crate::js::{self, PI};
 use crate::lines::{Line, Stop};
 use crate::scene::korean_signs::same;
 use crate::scene::sign_readings::reading;
+use crate::scene::stations::column_sheet::pier_sheet;
 use crate::scene::station_plaques::{arrow, pill, spread, text, Panel, INK, WHITE};
 
 // Wall name boards of the lines 3 and 4 underground platforms. Seoul Metro
@@ -38,6 +39,8 @@ fn board(route: &str, code: &str) -> Option<Board> {
         ("K3", "329") => (0xdc6a33, 0xf5f5f8, BLACK, 1.44, 1.02),
         ("K3", "331") => (0xdc6a33, 0xefeef6, BLACK, 1.66, 0.92),
         ("K3", "350") => (0xdc6a33, 0xf7f6f5, BLACK, 1.52, 0.9),
+        // The letters set straight on the wall in 2010 have given way to boards (#33684, #33932).
+        ("K3", "351" | "352") => (0xdc6a33, 0xf4f4f8, BLACK, 1.5, 1.05),
         ("K4", "405") => (0x1d1f22, 0x3f4247, 0xf4f5f6, 1.66, 1.),
         ("K4", "406") => (0x26282b, 0x7d828e, 0xf7f8fa, 2.1, 0.84),
         ("K4", "408") => (0x26282b, 0x6b7080, 0xf7f8fa, 1.66, 1.),
@@ -48,17 +51,18 @@ fn board(route: &str, code: &str) -> Option<Board> {
 }
 
 /// Raised platforms whose capsule and strip stand on posts before the windows.
-/// The strip goes on past the board for this far on either side. At Dongjak
-/// the board hangs from the window frame and the strip ends with it.
-pub fn strip_reach(code: &str) -> f64 {
-    if code == "431" { 0. } else { 3.4 }
-}
+/// The strip goes on past the board for this far on either side.
+pub const STRIP_REACH: f64 = 3.4;
 pub fn window_strip(line: &str, code: &str) -> Option<u32> {
-    (line == "K4" && matches!(code, "409" | "410" | "412" | "431")).then_some(FOURTH.tone)
+    (line == "K4" && matches!(code, "409" | "410" | "412")).then_some(FOURTH.tone)
 }
 
 pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     let windows = st.outside && window_strip(&line.code, &st.stop.code).is_some();
+    // Dongjak: upright sheets on the steel piers between the windows (#1240, #2512, #33811).
+    if line.code == "K4" && st.stop.code == "431" {
+        return Some(pier_sheet(&st.stop, "(현충원)", hex(0x2c7fbd)));
+    }
     if st.outside && !windows {
         return hung(line, &st.stop);
     }
@@ -80,11 +84,12 @@ pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
         return Some(printed(&st.stop, tone));
     }
     if let Some(board) = board(&line.code, code) {
-        return Some(framed(&st.stop, hex(tone), board));
-    }
-    // The two newest Line 3 walls carry only letters, under a row of light boxes.
-    if line.code == "K3" && matches!(code, "351" | "352") {
-        return Some(lettered(&st.stop));
+        let mut panel = framed(&st.stop, hex(tone), board);
+        // The two newest Line 3 walls have a row of light boxes above.
+        if line.code == "K3" && matches!(code, "351" | "352") {
+            panel.bands = vec![(3.6, 0.34, 0xfdfdfb)];
+        }
+        return Some(panel);
     }
     if !strip && !wings && !boards.rail.contains(&code) {
         return None;
@@ -278,31 +283,6 @@ fn printed(stop: &Stop, tone: u32) -> Panel {
         }
     };
     Panel { at: 2.6, enamel: true, bands: vec![(2.6, 0.36, tone)], ..Panel::new(4.16, 0.36, 2048., 178., paint) }
-}
-
-fn lettered(stop: &Stop) -> Panel {
-    let stop = stop.clone();
-    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
-        let hue = hex(0x34383c);
-        let half = stop.name.chars().count() as f64 * 56.;
-        text(p, &stop.name, 512., 96., 112., 640., hue, 600, false);
-        text(p, &stop.code, 512. + half + 58., 66., 42., 90., hue, 600, false);
-        text(p, &stop.en, 512., 192., 44., 640., hue, 600, false);
-        text(p, first_reading(&stop), 512., 246., 36., 640., hue, 500, false);
-        if next.is_some() {
-            p.save();
-            p.translate(512. + side * (half + if side > 0. { 150. } else { 70. }), 104.);
-            p.scale(side, 1.);
-            p.set_fill_style(hue);
-            p.fill_path(&Outline::svg("M-16 -20L18 0L-16 20Z"));
-            p.restore();
-        }
-        for (stop, o) in [(prev, -side), (next, side)] {
-            let Some(stop) = stop else { continue };
-            text(p, &stop.name, 512. + o * 330., 372., 64., 300., if same(stop, next) { hue } else { hex(0x8b9094) }, 600, false);
-        }
-    };
-    Panel { enamel: true, bands: vec![(3.6, 0.34, 0xfdfdfb)], ..Panel::new(2.2, 1.1, 1024., 512., paint) }
 }
 
 /// The blue board KORAIL hangs under the canopies from Geumjeong to Oido. The

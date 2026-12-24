@@ -61,7 +61,7 @@ use super::stations::line2_finish::{elevated, finish as line_two_finish, line_tw
 use super::stations::line_floors::{floor_pattern, lay_floor};
 use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
-    octagon_bench, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
+    octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
 use super::stations::stone_core;
 use super::stations::sangbong::{sangbong_aprons, sangbong_jungang};
@@ -3404,6 +3404,9 @@ impl Core {
             batch: ref b, floor: f, ..
         } = self;
         let detail = self.details[(x > self.platform_axis) as usize];
+        if js::abs(d - self.st.d) > 30. && outer_seat(b, station_key(&self.c.line.code, &self.st.stop.code), d, x, s, f) {
+            return;
+        }
         if self.finish.is_some_and(|p| p.stools) && self.side < 0. {
             return steel_stools(b, d, x, f);
         }

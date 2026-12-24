@@ -133,6 +133,7 @@ pub mod line_floors;
 pub mod line_plaques;
 pub mod column_sheet;
 pub mod transfer_piers;
+pub mod platform_hedge;
 pub mod wall_letters;
 pub mod line34_flights;
 pub mod idle_edge;

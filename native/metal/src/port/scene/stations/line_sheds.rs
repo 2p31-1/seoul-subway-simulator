@@ -11,7 +11,7 @@ use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_finish::Wall as Finish;
+use crate::scene::platform_finish::{ROOF_DECK, Wall as Finish};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Skin {
@@ -1199,11 +1199,13 @@ pub fn arch_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) 
 pub fn latticed(c: &Course, st: &Platform) -> bool {
     matches!(station_key(&c.line.code, &st.stop.code), ("K4", "449" | "453"))
 }
-pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
+#[allow(clippy::too_many_arguments)]
+pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32, dense: bool) {
     let half = span / 2.;
-    let n = js::ceil((z - a) / 6.4);
+    let n = js::ceil((z - a) / if dense { 3.2 } else { 6.4 });
     let pitch = (z - a) / n;
-    let m = 5.;
+    let m = if dense { 6. } else { 5. };
+    let rows: &[f64] = if dense { &[0.2, 0.5, 0.8] } else { &[0.5] };
     let light = 0.46;
     let at = |u: f64| y + 0.96 - 0.52 * u / half;
     for k in [-1., 1.] {
@@ -1225,10 +1227,11 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
                 3.2,
             );
         }
-        // One longitudinal lattice stands half way to the eave.
-        let q = x(half * 0.5);
-        let top = at(half * 0.5) - 0.1;
-        let foot = y + 0.1;
+        // Longitudinal lattices stand between the column row and the eave.
+        for &row in rows {
+        let q = x(half * row);
+        let top = at(half * row) - 0.1;
+        let foot = y + if dense { 0.04 + 0.28 * row } else { 0.1 };
         b.sweep(
             Mat::PAINT,
             a,
@@ -1251,6 +1254,19 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
                 );
             }
         }
+        }
+        // The lower chords of the space frame are braced crosswise too (#350).
+        if dense {
+            let low = |u: f64| y + 0.04 + 0.28 * u / half;
+            for i in js::range(0., n) {
+                let d = a + i * pitch;
+                for (j, w) in [0., 0.2, 0.5, 0.8, 1.].windows(2).enumerate() {
+                    let (u, v) = (half * w[0], half * w[1].min(0.985));
+                    let (from, to) = if (i as usize + j) % 2 == 0 { (u, v) } else { (v, u) };
+                    b.rod(Mat::PAINT, b.coord(d, x(from), low(from)), b.coord(d + pitch, x(to), low(to)), 0.024, steel, 0.024);
+                }
+            }
+        }
         for i in js::range_to(0., n) {
             let d = a + i * pitch;
             b.rod(Mat::PAINT, b.coord(d, x(0.), y + 0.04), b.coord(d, x(half - 0.1), y + 0.32), 0.042, steel, 0.055);
@@ -1269,6 +1285,46 @@ pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, c
                     0.028,
                 );
             }
+        }
+    }
+}
+
+/// Outer bays of Handaeap: corrugated sheet rising to both eaves from the
+/// column row, on purlins and deep tapered girders without a truss (#24738).
+#[allow(clippy::too_many_arguments)]
+pub fn girder_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
+    let half = span / 2.;
+    let at = |u: f64| girder_line(half, y, u);
+    for k in [-1., 1.] {
+        let x = |u: f64| center + k * u;
+        b.sweep(Mat::BASE, a, z, &[P(x(0.), at(0.) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
+        b.sweep(ROOF_DECK, a, z, &[P(x(0.), at(0.)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 0.8, 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x(half), at(half) - 0.3), P(x(half), at(half) + 0.14), P(x(half - 0.09), at(half) + 0.14)], fascia, 1., 3.2);
+        for u in [0.22, 0.45, 0.68, 0.92].map(|r| r * half) {
+            let h = at(u);
+            let purlin = [P(x(u - 0.04), h), P(x(u - 0.04), h - 0.14), P(x(u + 0.04), h - 0.14), P(x(u + 0.04), h)];
+            b.sweep(Mat::PAINT, a, z, &purlin, steel, 1., 3.2);
+        }
+    }
+}
+/// Height of that sheet above the platform, `u` metres from the column row.
+fn girder_line(half: f64, y: f64, u: f64) -> f64 {
+    y + 0.5 + 0.55 * u / half
+}
+/// Share of the canopy at each end that stands on girders instead of a truss.
+pub const GIRDER_ENDS: f64 = 0.28;
+/// Pair of girders over one column, deepest at the column.
+pub fn girder_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) {
+    let half = span / 2.;
+    let far = half - 0.12;
+    let top = |u: f64| girder_line(half, y, u) - 0.14;
+    let foot = |u: f64| top(u) - 0.46 + 0.3 * u / half;
+    for k in [-1., 1.] {
+        let x = |u: f64| center + k * u;
+        b.quad(Mat::PAINT, b.coord(d, x(0.), foot(0.)), b.coord(d, x(far), foot(far)), b.coord(d, x(far), top(far)), b.coord(d, x(0.), top(0.)), steel, 1.);
+        for h in [&foot as &dyn Fn(f64) -> f64, &top] {
+            let plate = [P(x(0.), h(0.)), P(x(far), h(far)), P(x(far), h(far) + 0.024), P(x(0.), h(0.) + 0.024)];
+            b.sweep(Mat::PAINT, d - 0.11, d + 0.11, &plate, steel, 1., 3.2);
         }
     }
 }

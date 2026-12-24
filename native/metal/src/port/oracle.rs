@@ -570,6 +570,16 @@ const AHEAD: &[(&str, &str)] = &[
     ("scene/station", "K3 335 옥수"),
     ("scene/station", "K3 역방향 335 옥수"),
     ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+    // Trussed and girdered canopy, conifers behind the fence, upright sheets, outer benches.
+    ("scene/station", "K4 449 한대앞"),
+    ("scene/station", "K4 454 신길온천"),
+    ("scene/station", "K4 431 동작: 한쪽 기둥"),
+    ("scene/station", "K4 역방향 431 동작"),
+    ("scene/station", "K3 325 안국: 노선색 띠 역명판"),
+    ("scene/station", "K4 428 삼각지"),
+    // Ogeum has a framed board where the web still letters the wall.
+    ("scene/signs", "K3 0 1"),
+    ("scene/signs", "K3 -1 -1"),
 ];
 
 /// Compare every case of a file with what `port` makes of its input.

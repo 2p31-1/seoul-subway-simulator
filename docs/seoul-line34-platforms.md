@@ -538,7 +538,7 @@
 | 동대문역사문화공원 422 | 옅은 회색 바닥에 분홍빛 화강석 띠 두 줄. 띠의 자리는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:20250515_4%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Seoul-metro-422-Dongdaemun-history-and-culture-park-station-platform-20181126-151026.jpg) |
 | 숙대입구 427, 삼각지 428 | 바닥을 회베이지로 하고 삼각지 벽돌의 붉은 기를 줄임 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-427-Sookmyung-womens-university-station-platform-20181126-170444.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20260220_4%ED%98%B8%EC%84%A0_%EC%82%BC%EA%B0%81%EC%A7%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20260922_4%ED%98%B8%EC%84%A0_%EC%82%BC%EA%B0%81%EC%A7%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 이촌 430 | 밝은 띠 사이에 짙은 화강석 판. 크기는 사진 추정 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [사진 2](https://commons.wikimedia.org/wiki/File:Q58957_Ichon_A02.JPG) |
-| 동작 431 | 창틀에 걸린 알약형 역명판과 짧은 하늘색 띠. 기둥 밑을 두른 원통은 윤나는 흰 판 | [사진 1](https://commons.wikimedia.org/wiki/File:Dongjak_Station_431.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Dongjak_Station_Sign-dark.jpg) |
+| 동작 431 | 벽의 은색 기둥에 붙은 파란 테 세로 역명판. 창틀에 걸린 알약형은 옛 모습이다. 기둥 밑을 두른 원통은 윤나는 흰 판. 판의 크기는 추정 | [2019년](https://commons.wikimedia.org/wiki/File:Seoul-metro-431-Dongjak-station-platform-20191022-155014.jpg), [답사 사진](https://m.blog.naver.com/qkrtmdwns0x/222693993449) |
 | 경마공원 436 | 승강장을 7.6 m로 넓히고 안쪽 4.4 m에 흰 타일 기둥 한 줄. 한쪽 끝은 벽이 기둥 줄까지 나옴. 아래 벽은 회색, 위쪽 띠는 자주색과 남회색. 너비와 벽이 나오는 자리는 사진 추정 | [사진 1](https://m.blog.naver.com/digmon2001/50179706572), [사진 2](https://m.blog.naver.com/digmon2001/50179706572), [사진 3](https://m.blog.naver.com/jeon704/224413040473) |
 | 과천 438, 정부과천청사 439, 인덕원 440, 평촌 441, 범계 442 | 벽 위의 짙은 파란 띠를 천장 바로 밑으로 올림 | [사진 1](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [사진 2](https://m.blog.naver.com/jeon704/223778371279), [사진 3](https://commons.wikimedia.org/wiki/File:20260725_%EC%9D%B8%EB%8D%95%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 과천 438, 인덕원 440, 평촌 441 | 벽 타일과 돌판의 초록과 분홍을 더 옅게 함 | [사진 1](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Indeogwon2.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Pyeongchst11.jpg) |
@@ -554,3 +554,19 @@
 | 대공원 437 | 기둥 줄을 따라 이어지는 옅은 돌 원무늬. 지름 3 m와 자리는 추정. 기둥에 하나 더 있던 띠를 뺌 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222721735668), [사진 2](https://commons.wikimedia.org/wiki/File:Korail_Gwacheon_Line_Seoul_Grand_Park_Station_Platform.jpg) |
 | 수리산 445 | 기둥 띠를 위에서부터 주황·빨강·주황으로 고침 | [사진 1](https://commons.wikimedia.org/wiki/File:Q497879_Surisan_A02.JPG), [사진 2](https://m.blog.naver.com/digmon2001/224447033632) |
 | 신길온천 454 | 기둥에 주황·빨강·주황 세 띠. 높이는 추정 | [사진](https://m.blog.naver.com/digmon2001/222251709697) |
+
+## 앱에서 더 맞춘 것
+
+사진에서 읽은 모습이고 치수와 간격은 추정이다. 웹판에는 아직 없다.
+
+| 역 | 달라진 것 |
+|---|---|
+| 경찰병원 351, 오금 352 | 벽에 바로 쓴 글자(2010년) 대신 주황 테를 두른 흰 네모 역명판 |
+| 양재 342 | 안전문 머리 위의 자주색 경사면 |
+| 남부터미널 341 | 등받이 의자를 붉은 널과 검은 주물 다리로 |
+| 무악재 325, 압구정 336, 혜화 420, 삼각지 428, 신용산 429 | 색 의자 말고도 놓여 있는 다른 의자. 차례로 교회식 나무 의자, 회색 철 평상, 두꺼운 널 평상, 철 평상, 흰 좌판에 고리 틀. 승강장 바깥쪽 자리에 두었고 자리는 추정 |
+| 한대앞 449 | 지붕을 가운데 촘촘한 입체 트러스와 양 끝의 골판·보로 나눔. 양 끝 길이는 28 %씩으로 추정 |
+| 신길온천 454 | 난간 뒤 상록수 울타리. 거리 4.2 m와 키는 추정 |
+| 범계 442 | 대합실 기둥 아래의 갈색 세로 조각 두 줄 |
+| 오남 406 | 대합실 노란 원반 밑의 부챗살과 천장의 흰 살 |
+| 별내별가람 408 | 대합실의 굵은 기둥과 둥근 유리 난간 |
