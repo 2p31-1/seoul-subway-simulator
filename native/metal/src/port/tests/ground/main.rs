@@ -7,6 +7,7 @@
 mod bores;
 mod cuts;
 mod grades;
+mod gallery;
 mod junctions;
 mod pits;
 mod sidetracks;

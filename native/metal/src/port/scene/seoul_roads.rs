@@ -9,6 +9,7 @@ use super::road_features::{road_features, Control};
 pub use super::road_grade::han_overpass;
 use super::road_grade::{Clear, Grade, RoadGrade};
 use super::road_corner::{self, corners, footway, Corner};
+use super::road_signs::{junction_sign, road_destination};
 use super::road_meet::{rest, Meets, Meeting, LINE_WIDTH, ZEBRA};
 use super::road_network::{Cell, Road, RoadId, RoadNetwork};
 use super::road_rail::{rail_crossing, stop_for_trains};
@@ -610,6 +611,20 @@ impl Builder<'_> {
         // Several OSM ways have the Korean name duplicated in name:en.
         let english = row.english.as_deref().filter(|e| *e != road_name).unwrap_or("");
         let at_crossing = pedestrian || stop > 27.;
+        // 앞 교차로에서 가로지르는 길의 이름. 이름은 도로의 어느 한 토막에만 적혀 있다.
+        let named = |o: Option<u32>| {
+            let salt = o.map(|o| meets.ways[o as usize].salt)?;
+            meets.ways.iter().filter(|w| w.salt == salt).find_map(|w| {
+                let r = &grade.roads[w.id];
+                r.name.as_deref().filter(|n| !n.is_empty()).map(|n| (n, r.english.as_deref().filter(|e| *e != n).unwrap_or("")))
+            })
+        };
+        let overhead = |t: f64| {
+            let n = meeting.junctions.iter().position(|j| j.signal && (8. ..45.).contains(&(j.low - t)))?;
+            let sides = meets.sides(way?, n).map(|o| named(o).unwrap_or(("", "")));
+            let p = at(t, 0., 0.);
+            junction_sign(sides, &road_destination(named(way).map_or(road_name, |n| n.0), p.x, p.z, yaw))
+        };
         let block = |p: Vector3, w: f64, h: f64, d: f64, color: u32| street.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, yaw);
         for sign in [1., -1.] {
             let edge = sign * width * 0.5;
@@ -768,6 +783,7 @@ impl Builder<'_> {
             let outside = edge + sign * if bridge || freeway { -0.12 } else { 0.87 };
             let p = at(t, outside, 0.065);
             let lamp = (to - from > 18. || !road_name.is_empty()) && sign > 0.;
+            let overhead = (lamp && width >= 10. && forward >= 2. && !freeway && !bridge).then(|| overhead(t)).flatten();
             if lamp && !blocked(t) && (bridge || freeway || clear(p, 0.33)) {
                 street_lamp(
                     street,
@@ -785,6 +801,7 @@ impl Builder<'_> {
                         at_crossing,
                         speed: if speed != 0. && speed <= 90. && chain < 100. { speed } else { 0. },
                         express: bridge || freeway,
+                        overhead: overhead.as_deref(),
                     },
                 );
             }
