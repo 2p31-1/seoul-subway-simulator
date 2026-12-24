@@ -64,7 +64,7 @@ use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
 use super::wayside::Lamps;
-use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
+use super::weather::{GroundCover, WeatherEffects, WeatherFrame, lying};
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::lines::Network;
@@ -72,6 +72,7 @@ use crate::material::{Mat, Surfaces, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
+use crate::drive::fall::Fall;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
 use crate::texture::Texture;
@@ -201,7 +202,7 @@ pub struct RailWorld {
     estimates: Estimates,
     signs: Arc<SignSheet>,
     minute: Option<f64>,
-    street_light: Option<(LightMode, Weather)>,
+    street_light: Option<(LightMode, f64)>,
     cover: Option<GroundCover>,
     loaded: bool,
 }
@@ -620,9 +621,10 @@ impl RailWorld {
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
         self.ground.update(&ground, prefs, &mut self.work, sink);
-        if self.street_light != Some((self.day, prefs.weather)) {
-            self.street_light = Some((self.day, prefs.weather));
-            street_lighting(&self.kit, self.day, prefs.weather);
+        let rain = if prefs.weather == Weather::Rain { lying(Fall { weather: Weather::Rain, amount: prefs.fall }.strength()) } else { 0. };
+        if self.street_light != Some((self.day, rain)) {
+            self.street_light = Some((self.day, rain));
+            street_lighting(&self.kit, self.day, rain);
         }
         let view = cityscape::View {
             x,
@@ -812,6 +814,7 @@ impl RailWorld {
             speed: sim.speed,
             doors: sim.doors,
             weather: prefs.weather,
+            fall: prefs.fall,
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
@@ -822,7 +825,7 @@ impl RailWorld {
 
         // After a derailment the other trains stand still.
         if sim.derailment.is_none() {
-            self.others.update(&self.kit, sink, &sim.state());
+            self.others.update(&self.kit, sink, &sim.state(), sim.signals.as_ref());
         }
         self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));

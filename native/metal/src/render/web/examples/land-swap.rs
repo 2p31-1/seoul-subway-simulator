@@ -51,7 +51,7 @@ fn main() -> Result<(), String> {
             _ => LightMode::Day,
         };
         let weather = Weather::parse(input["prefs"].text()).unwrap_or(Weather::Clear);
-        street_lighting(&kit, mode, weather);
+        street_lighting(&kit, mode, f64::from(u8::from(weather == Weather::Rain)));
         // 차는 웹의 것이 남아 있다.
         let prefs = Preferences { weather, cars: false, ..Preferences::default() };
         let view = GroundView {

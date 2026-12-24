@@ -137,3 +137,7 @@ window-gwanghwamun --route K5 --station 광화문 --view window --doors --hide-h
 window-seongsu --route K2 --station 성수 --view window --doors --hide-hud
 window-hanyang --route K2 --station 한양대 --view window --doors --hide-hud
 window-dongjak --route K9 --station 동작 --view window --doors --hide-hud
+guil-rain-light --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather rain --fall 12
+guil-rain-heavy --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather rain --fall 90
+guil-snow-light --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather snow --fall 12
+guil-snow-heavy --route K1 --station 142 --eye -9535,38,7690 --look-at -9590,20,7755 --fov 58 --hide-hud --weather snow --fall 90

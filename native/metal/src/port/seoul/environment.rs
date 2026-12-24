@@ -1,4 +1,5 @@
 //! src/seoul/environment.ts, with the preferences of src/ui.ts it reads.
+use crate::drive::fall::Fall;
 use crate::scene::materials::LightMode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -51,6 +52,13 @@ pub struct Preferences {
     /// `HH:MM`, or empty.
     pub time: String,
     pub weather: Weather,
+    /// How hard it rains or snows, 0 to 100.
+    pub fall: f64,
+    /// Trains ahead and behind with their signals.
+    pub trains: bool,
+    /// Orders by radio.
+    pub radio: bool,
+    pub radio_volume: f64,
     pub terrain: bool,
     pub roads: bool,
     pub cars: bool,
@@ -78,6 +86,10 @@ impl Default for Preferences {
             shake: true,
             time: String::new(),
             weather: Weather::Clear,
+            fall: crate::drive::fall::USUAL,
+            trains: true,
+            radio: true,
+            radio_volume: 0.7,
             terrain: true,
             roads: true,
             cars: true,
@@ -100,6 +112,21 @@ pub fn valid_time(s: &str) -> bool {
     let [a, b, b':', m, n] = s.as_bytes() else { return false };
     let hour = matches!(a, b'0' | b'1') && b.is_ascii_digit() || *a == b'2' && matches!(b, b'0'..=b'3');
     hour && matches!(m, b'0'..=b'5') && n.is_ascii_digit()
+}
+impl Preferences {
+    pub fn falling(&self) -> Fall {
+        Fall { weather: self.weather, amount: self.fall }
+    }
+}
+/// Month and day in Seoul.
+pub fn month_day(now: f64) -> (u32, u32) {
+    // Days since 1 March of the year 0. https://howardhinnant.github.io/date_algorithms.html
+    let days = ((now + KST) / 86400000.).floor() as i64 + 719468;
+    let era = days.rem_euclid(146097);
+    let year = (era - era / 1460 + era / 36524 - era / 146096) / 365;
+    let day = era - (365 * year + year / 4 - year / 100);
+    let month = (5 * day + 2) / 153;
+    ((if month < 10 { month + 3 } else { month - 9 }) as u32, (day - (153 * month + 2) / 5 + 1) as u32)
 }
 /// `HH:MM` in Seoul.
 pub fn kst_minutes(now: f64) -> String {
@@ -130,8 +157,9 @@ pub fn environmental_start(p: &Preferences, elapsed: f64, now: f64, service: Opt
     ((now + KST) / 86400000.).floor() * 86400000. - KST + ((hour * 60. + minute) * 60. - elapsed) * 1000.
 }
 pub fn environment_key(p: &Preferences) -> String {
+    let fall = if matches!(p.weather, Weather::Rain | Weather::Snow) { format!("/{}", p.fall) } else { String::new() };
     format!(
-        "{}/{}/{}/{}/{}/{}/{}/{}",
+        "{}/{}/{}/{}/{}/{}/{}/{}{fall}",
         match p.light {
             None => "real",
             Some(LightMode::Day) => "day",
@@ -161,6 +189,10 @@ mod tests {
             assert!(!valid_time(s), "{s}");
         }
         assert_eq!(kst_minutes(0.), "09:00");
+        let days = [(1742439600000., (3, 20)), (1709132400000., (2, 29)), (1735657199000., (12, 31)), (1735657200000., (1, 1))];
+        for (now, day) in days {
+            assert_eq!(month_day(now), day);
+        }
         assert_eq!(kst_minutes(-1.), "08:59");
         assert_eq!(kst_minutes(1742439600000.), "12:00");
     }

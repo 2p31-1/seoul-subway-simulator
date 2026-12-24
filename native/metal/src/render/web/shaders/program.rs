@@ -596,6 +596,13 @@ mod tests {
             let made = build(&Params { instancing: *name == "weather-field", ..custom.clone() }, source);
             assert!(made.blocks[1].slots.contains_key("seconds"), "{name}");
         }
+        // Everything the rain and snow cover, by the names of its materials.
+        for name in ["Street paving", "Street markings", "Sidewalk pavers", "seoul-terrain", "seoul-canopy", "seoul-blocks-day-v5", "seoul-blocks-lit-v5"] {
+            let (_, made) = source("MeshStandardMaterial", &format!("{name}-weather-0.62")).unwrap();
+            let p = Params { maps: vec![("map".into(), 0)], colors: true, ..standard() };
+            assert!(assemble(&p, &made).unwrap().1.contains("1.0 - max( polish, mirrored )"), "{name}");
+            assert!(build(&p, &made).blocks[1].slots.contains_key("precipitation"), "{name}");
+        }
         let wet = COVER.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
         assert!(wet.fragment.contains("0.700") && !wet.fragment.contains("WEIGHT"));
         assert!(build(&standard(), &wet).blocks[1].slots.contains_key("precipitation"));

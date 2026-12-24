@@ -422,7 +422,8 @@ mod tests {
                 let saved = read(&c["text"]).expect("a text of the web");
                 let time = c["time"].text();
                 let clock = format!("{time}real");
-                let p = Preferences { time: time.into(), ..Preferences::default() };
+                // The web has no other trains and no radio.
+                let p = Preferences { time: time.into(), trains: false, radio: false, ..Preferences::default() };
                 let (pick, mut game) = trip(&railway, &saved, &clock, p, wall).unwrap();
                 let sim = &mut game.sim;
                 let text = Saved::new(sim, &pick, saved.look, &clock, wall).unwrap().write();

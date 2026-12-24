@@ -228,7 +228,7 @@ fn world(input: &Value) -> Value {
         }
         let sky = Weather::parse(r["weather"].text()).unwrap();
         let frame =
-            WeatherFrame { course: &c, view: &view, body: &body, speed: sim.speed, doors: r["doors"].num(), weather: sky, day };
+            WeatherFrame { course: &c, view: &view, body: &body, speed: sim.speed, doors: r["doors"].num(), weather: sky, fall: 40., day };
         weather.update(&frame, &mut light);
         light.reflect_station(&c, &view);
 

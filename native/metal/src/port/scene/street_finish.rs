@@ -341,8 +341,8 @@ pub fn street_materials(kit: &Surfaces) {
         Ready
     });
 }
-pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
-    let rain = weather == Weather::Rain;
+/// `rain` is 1 at the usual strength and 2 at the most.
+pub fn street_lighting(kit: &Surfaces, mode: LightMode, rain: f64) {
     let by = |night: f64, dusk: f64, day: f64| match mode {
         LightMode::Night => night,
         LightMode::Dusk => dusk,
@@ -350,7 +350,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
     };
     for key in [ASPHALT, PAINTED] {
         if kit.has(key) {
-            kit.edit(key, false, |m| m.set_param("roadRain", v2(rain as u32 as f64, by(0.109, 0.38, 1.))));
+            kit.edit(key, false, |m| m.set_param("roadRain", v2(rain, by(0.109, 0.38, 1.))));
         }
     }
     if kit.has(LED) {
@@ -360,7 +360,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
     if kit.has(POOLS) {
         kit.edit(POOLS, false, |m| {
             m.visible = mode != LightMode::Day;
-            m.opacity = by(0.106, 0.047, 0.047) * if rain { 1.32 } else { 1. };
+            m.opacity = by(0.106, 0.047, 0.047) * (1. + 0.32 * rain.min(1.));
         });
     }
     if kit.has(PANELS) {
@@ -569,7 +569,7 @@ mod tests {
                     (LightMode::Night, Weather::Snow),
                     (LightMode::Night, Weather::Rain),
                 ] {
-                    street_lighting(&kit, mode, weather);
+                    street_lighting(&kit, mode, f64::from(u8::from(weather == Weather::Rain)));
                     out.push(list());
                 }
                 Value::List(out)

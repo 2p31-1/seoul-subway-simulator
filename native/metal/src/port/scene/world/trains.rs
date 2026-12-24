@@ -5,6 +5,7 @@ use super::player::distant_canvases;
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::material::Surfaces;
+use crate::drive::signals::Signals;
 use crate::lines::Line;
 use crate::model::{Model, ModelId, SceneSink};
 use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
@@ -33,7 +34,7 @@ struct Consist {
 }
 /// How a background train is labelled.
 struct Labels {
-    id: &'static str,
+    id: String,
     line: Arc<Line>,
     destination: String,
     service: String,
@@ -44,7 +45,7 @@ fn assemble(kit: &Surfaces, order: Labels) -> Train {
     let Labels { id, line, destination, service, run } = order;
     let spec = train_spec(&line.code, &destination, &line.stops, &run);
     let canvases = distant_canvases(&line.code, &spec, &destination, &service, &line.stops, &run);
-    make_train(kit, id, &line.code, spec, &canvases, true)
+    make_train(kit, &id, &line.code, spec, &canvases, true)
 }
 fn calls(list: impl Iterator<Item = StopLabel>, type_: &str) -> RunLabels {
     RunLabels { calls: Some(list.collect()), type_: Some(type_.into()), low_detail: true, ..RunLabels::default() }
@@ -105,6 +106,8 @@ pub(in crate::scene) fn shells(model: &Model, lengths: &[f64]) -> Arc<[Shell]> {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Stock {
     Passing,
+    /// A train on the same road, by its place in the timetable.
+    Same(usize),
     Intercity(IntercityKind),
 }
 enum Made {
@@ -116,6 +119,7 @@ pub struct OtherTrains {
     intercity: Option<IntercityTraffic>,
     other: Consist,
     passing: Option<Consist>,
+    same: HashMap<usize, Consist>,
     guests: HashMap<TrainId, Guest>,
     /// One set of each kind that can turn up, and its bodies.
     stock: HashMap<IntercityKind, (Model, Arc<[Shell]>)>,
@@ -126,7 +130,7 @@ impl OtherTrains {
     pub fn assemble(c: &Course, kit: &Surfaces) -> Train {
         let run = calls(c.stations.iter().rev().map(|s| s.stop.clone()), "일반");
         let destination = c.stations[0].stop.name.clone();
-        assemble(kit, Labels { id: "other", line: c.line.clone(), destination, service: "34".into(), run })
+        assemble(kit, Labels { id: "other".into(), line: c.line.clone(), destination, service: "34".into(), run })
     }
     pub fn new(
         other: Train,
@@ -138,7 +142,7 @@ impl OtherTrains {
     ) -> Self {
         let shared = kit.clone();
         let mut works = Builder::new(1, move |key, order: Option<Labels>| match key {
-            Stock::Passing => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
+            Stock::Passing | Stock::Same(_) => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
             Stock::Intercity(kind) => {
                 let (model, lengths) = make_intercity(&shared, stock(kind));
                 let shells = shells(&model, &lengths);
@@ -154,6 +158,7 @@ impl OtherTrains {
             intercity,
             other: Consist::new(other, sink),
             passing: None,
+            same: HashMap::new(),
             guests: HashMap::new(),
             stock: HashMap::new(),
             works,
@@ -168,26 +173,28 @@ impl OtherTrains {
         let run = calls(c.stations.iter().map(|s| s.stop.clone()), "급행");
         let destination = c.stations.last().unwrap().stop.name.clone();
         let service = call.other.clone().unwrap_or_default();
-        self.works.request(Stock::Passing, 0, Some(Labels { id: "passing", line: c.line.clone(), destination, service, run }));
+        self.works.request(Stock::Passing, 0, Some(Labels { id: "passing".into(), line: c.line.clone(), destination, service, run }));
         true
     }
     fn receive(&mut self, (key, made): (Stock, Made), sink: &mut dyn SceneSink) {
         match (key, made) {
             (Stock::Passing, Made::Train(train)) => self.passing = Some(Consist::new(*train, sink)),
+            (Stock::Same(id), Made::Train(train)) => drop(self.same.insert(id, Consist::new(*train, sink))),
             (Stock::Intercity(kind), Made::Intercity(model, shells)) => drop(self.stock.insert(kind, (model, shells))),
             _ => unreachable!("stock of another kind"),
         }
     }
-    pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &DriveState) {
+    pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &DriveState, signals: Option<&Signals>) {
         let (c, elapsed) = (sim.course, sim.elapsed);
         while let Some(made) = self.works.poll() {
             self.receive(made, sink);
         }
         // A free run keeps to the environment clock.
         let clock = sim.service().is_none().then(|| sim.environment_start / 1000. + elapsed);
-        self.traffic.update(c, sim.position, elapsed, clock);
+        self.traffic.update(c, sim.position, elapsed, clock, signals);
+        self.follow(c, kit, sink, elapsed);
         self.other.update(kit, sink, &self.traffic.other, elapsed);
-        if self.passing.is_none() {
+        if self.passing.is_none() && signals.is_none() {
             let needed = self.traffic.passing.updated;
             // Under way to a station where one is due, or already there.
             if !self.works.waits_for(Stock::Passing) {
@@ -240,9 +247,44 @@ impl OtherTrains {
             }
         }
     }
+    /// The trains ahead and behind on the same road.
+    fn follow(&mut self, c: &Course, kit: &Surfaces, sink: &mut dyn SceneSink, elapsed: f64) {
+        let same = std::mem::take(&mut self.traffic.same);
+        let gone: Vec<usize> = self.same.keys().copied().filter(|id| same.iter().all(|s| s.0 != *id)).collect();
+        for id in gone {
+            self.same.remove(&id).unwrap().train.dispose(kit, sink);
+        }
+        for (id, shown) in &same {
+            let key = Stock::Same(*id);
+            if !self.same.contains_key(id) && !self.works.waits_for(key) {
+                self.order(c, *id);
+            }
+            // It is made a while before it comes into sight.
+            while !shown.cars.is_empty() && !self.same.contains_key(id) && let Some(made) = self.works.wait() {
+                self.receive(made, sink);
+            }
+            if let Some(consist) = self.same.get_mut(id) {
+                consist.update(kit, sink, shown, elapsed);
+            }
+        }
+        self.traffic.same = same;
+    }
+    fn order(&mut self, c: &Course, id: usize) {
+        let Some(train) = c.track.service.as_ref().and_then(|s| s.signal_trains.as_ref()?.get(id)) else { return };
+        let end = train.calls.last().map_or(c.length, |c| c.station);
+        let run = calls(c.stations.iter().map(|s| s.stop.clone()), if train.express { "급행" } else { "일반" });
+        let labels = Labels {
+            id: format!("same{id}"),
+            line: c.line.clone(),
+            destination: c.nearest(end).stop.name.clone(),
+            service: train.number.clone(),
+            run,
+        };
+        self.works.request(Stock::Same(id), 0, Some(labels));
+    }
     /// Where the cars of the trains on this line stand that can be seen.
     pub fn places(&self) -> impl Iterator<Item = Vector3> {
-        let cars = self.other.cars.iter().chain(self.passing.iter().flat_map(|p| &p.cars));
+        let cars = self.other.cars.iter().chain(self.passing.iter().chain(self.same.values()).flat_map(|p| &p.cars));
         cars.filter(|c| c.visible).map(|c| {
             let e = &c.anchor.elements;
             v3(e[12], e[13], e[14])
@@ -259,7 +301,7 @@ impl OtherTrains {
     /// `checkContact` for a train that is being driven.
     pub fn contact(&self, player: &Player) -> Option<Contact> {
         let mut cars = vec![&self.other.cars[..]];
-        cars.extend(self.passing.as_ref().map(|p| &p.cars[..]));
+        cars.extend(self.passing.iter().chain(self.same.values()).map(|p| &p.cars[..]));
         let guests: Vec<Formation> = match &self.intercity {
             None => vec![],
             Some(list) => {
@@ -276,6 +318,7 @@ impl OtherTrains {
         if let Some(mut passing) = self.passing.take() {
             passing.train.dispose(kit, sink);
         }
+        self.same.drain().for_each(|(_, mut s)| s.train.dispose(kit, sink));
         self.guests.drain().for_each(|(_, g)| sink.remove(g.id));
     }
 }

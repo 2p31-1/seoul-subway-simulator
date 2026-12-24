@@ -8,6 +8,7 @@ use super::world::view::{Body, Mode, View};
 use super::yeongjong::yeongjong_span;
 use crate::course::Course;
 use crate::js::{self, PI};
+use crate::drive::fall::Fall;
 use crate::material::{Mat, Surfaces, WEB_LOOK, mat};
 use crate::seoul::environment::Weather;
 use crate::geom::{Color, Quaternion, Vector3, Vector4, v3};
@@ -78,14 +79,29 @@ pub const GROUND_COVER: [(Mat, bool, f64); 5] = [
     (Mat::STONE, false, 0.7),
     (Mat::STONE, true, 0.7),
 ];
-/// Beyond what the web covers: paved ground, and platforms under the sky.
-const PAVED_COVER: [(Mat, bool, f64); 4] = [
-    (mat("Sidewalk pavers"), false, 0.62),
-    (mat("Sidewalk pavers"), true, 0.62),
-    (mat("paving-open"), false, 0.6),
-    (mat("paving-open"), true, 0.6),
+/// Beyond what the web covers: paved ground, platforms under the sky, roofs
+/// and trees. The last pair scales the rain and the snow. Roads have puddles of
+/// their own, and traffic keeps most of the snow off them.
+const OPEN_COVER: [(Mat, bool, f64, [f64; 2]); 10] = [
+    (mat("Sidewalk pavers"), false, 0.62, [1., 0.9]),
+    (mat("Sidewalk pavers"), true, 0.62, [1., 0.9]),
+    (mat("paving-open"), false, 0.6, [1., 0.8]),
+    (mat("paving-open"), true, 0.6, [1., 0.8]),
+    (mat("Street paving"), false, 0.5, [0., 0.55]),
+    (mat("Street markings"), false, 0.5, [0., 0.4]),
+    (mat("Seoul buildings day"), false, 0.7, [1., 1.2]),
+    (mat("Seoul buildings dusk"), false, 0.7, [1., 1.2]),
+    (mat("Seoul buildings night"), false, 0.7, [1., 1.2]),
+    (mat("Seoul foliage"), false, 0.55, [0.6, 1.]),
 ];
 pub const TERRAIN_COVER: f64 = 0.68;
+
+/// How much water or snow lies under the open sky for the strength of the fall.
+/// Up to 1 more of the ground gets wet or white. Beyond it water stands higher
+/// and the snow closes over what still shows. An estimate.
+pub fn lying(strength: f64) -> f64 {
+    if strength > 0. { js::min(2., 0.3 + 0.7 * strength) } else { 0. }
+}
 
 /// How far precipitation reaches behind and ahead before a tunnel mouth.
 pub fn weather_opening(course: &Course, d: f64) -> [f64; 2] {
@@ -173,6 +189,8 @@ pub struct Field {
     pub snow: bool,
     pub color: Color,
     pub amount: f64,
+    /// Share of the seeds in the air, up to 1.
+    pub dense: f64,
     pub speed: f64,
     pub roof_y: f64,
     /// Track position and direction at the eye: x, z, dx, dz.
@@ -188,7 +206,7 @@ pub struct Field {
 impl Field {
     /// How many of the seeds to draw.
     pub fn count(&self) -> usize {
-        if self.snow { FLAKES } else { DROPS }
+        ((if self.snow { FLAKES } else { DROPS }) as f64 * self.dense) as usize
     }
 }
 /// Rain on the windows: a unit quad placed on the side nearest the gaze.
@@ -221,6 +239,8 @@ pub struct WeatherFrame<'a> {
     pub speed: f64,
     pub doors: f64,
     pub weather: Weather,
+    /// How hard it rains or snows, 0 to 100.
+    pub fall: f64,
     pub day: LightMode,
 }
 
@@ -243,8 +263,10 @@ impl WeatherEffects {
             (None, None) => return None,
         };
         let vector = |v: Vector4| vec![v.x, v.y, v.z, v.w];
-        let paved = PAVED_COVER.into_iter().filter(|_| !WEB_LOOK);
-        for (key, copy, weight) in GROUND_COVER.into_iter().chain(paved).chain(skins.map(|key| (key, false, TERRAIN_COVER))) {
+        let plain = |(key, copy, weight)| (key, copy, weight, [1., 1.]);
+        let open = OPEN_COVER.into_iter().filter(|_| !WEB_LOOK);
+        let skins = skins.map(|key| plain((key, false, TERRAIN_COVER)));
+        for (key, copy, weight, [rain, snow]) in GROUND_COVER.into_iter().map(plain).chain(open).chain(skins) {
             if !kit.has(key) {
                 continue;
             }
@@ -254,7 +276,7 @@ impl WeatherEffects {
             }
             kit.edit(key, copy, |m| {
                 m.weather = Some(weight);
-                m.set_param("precipitation", now.precipitation.to_vec());
+                m.set_param("precipitation", vec![now.precipitation[0] * rain, now.precipitation[1] * snow]);
                 m.set_param("coverTrack", now.track.to_vec());
                 m.set_param("coverRoof", now.platform.to_vec());
                 m.set_param("deck", vector(now.cover.deck));
@@ -307,7 +329,11 @@ impl WeatherEffects {
         light.ambient.intensity *= 1. + sunlight * (mood.ambient - 1.);
         light.reflection_intensity *= 1. - 0.16 * sunlight;
         light.fog.color.lerp(tint, outside);
-        light.fog.density += outside * js::max(0., mood.fog - light.fog.density);
+        // How far one sees depends on how thick it falls.
+        let strength = Fall { weather, amount: frame.fall }.strength();
+        let falling = matches!(weather, Weather::Rain | Weather::Snow);
+        let fog = if falling { mood.fog * (0.45 + 0.55 * strength) } else { mood.fog };
+        light.fog.density += outside * js::max(0., fog - light.fog.density);
         self.clouds = Some(Clouds {
             horizon: tint,
             cover: outside * if weather == Weather::Cloudy { 0.89 } else { 1. },
@@ -317,13 +343,14 @@ impl WeatherEffects {
                 _ => 0.65,
             },
         });
-        if weather != Weather::Rain && weather != Weather::Snow {
+        if !falling || strength == 0. {
             return;
         }
         let snow = weather == Weather::Snow;
         let (p, st) = (course.frame(d), course.nearest(d));
         bridge_cover(course, d, p.y, p.pitch, &mut self.cover);
-        self.ground = if snow { [0., outside] } else { [outside, 0.] };
+        let lies = outside * lying(strength);
+        self.ground = if snow { [0., lies] } else { [lies, 0.] };
         let cars = &view.coaches[..view.coaches.len().min(12)];
         let eye = view.eye.position;
         let mut coaches = [[0., 0., 0., 1.]; 12];
@@ -345,7 +372,8 @@ impl WeatherEffects {
         self.field = Some(Field {
             snow,
             color: *if snow { palette.flake } else { palette.drop }.multiply_scalar(shade),
-            amount: outside,
+            amount: outside * js::min(1.6, js::max(1., strength)),
+            dense: js::min(1., strength),
             speed: frame.speed,
             roof_y: p.y + body.height,
             track: [p.x, p.z, p.dx, p.dz],
@@ -362,7 +390,7 @@ impl WeatherEffects {
         if sheltered(self.cover.deck) || sheltered(self.cover.road) {
             return;
         }
-        self.beads = Some(beads(closest, view, body, outside * (1. - station) * if mode == Mode::Cab { 1. } else { 1. - frame.doors }));
+        self.beads = Some(beads(closest, view, body, js::min(1., 0.4 + 0.6 * strength) * outside * (1. - station) * if mode == Mode::Cab { 1. } else { 1. - frame.doors }));
     }
 }
 fn beads(car: Pose, view: &View, body: &Body, amount: f64) -> Beads {
