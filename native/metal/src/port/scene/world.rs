@@ -64,7 +64,7 @@ use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::way::{Gap, flatten};
 use super::wayside::Lamps;
-use super::weather::{GroundCover, WeatherEffects, WeatherFrame, lying};
+use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
 use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::lines::Network;
@@ -72,7 +72,6 @@ use crate::material::{Mat, Surfaces, mat};
 use crate::model::{ModelId, SceneSink};
 use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
-use crate::drive::fall::Fall;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
 use crate::texture::Texture;
@@ -621,7 +620,7 @@ impl RailWorld {
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
         self.ground.update(&ground, prefs, &mut self.work, sink);
-        let rain = if prefs.weather == Weather::Rain { lying(Fall { weather: Weather::Rain, amount: prefs.fall }.strength()) } else { 0. };
+        let rain = super::weather::rain(prefs);
         if self.street_light != Some((self.day, rain)) {
             self.street_light = Some((self.day, rain));
             street_lighting(&self.kit, self.day, rain);

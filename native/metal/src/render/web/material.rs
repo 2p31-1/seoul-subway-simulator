@@ -142,6 +142,21 @@ fn blend(name: &str, transparent: bool, numbers: Option<[Option<f64>; 6]>) -> Op
     Some(g::BlendState { color, alpha })
 }
 
+/// 알파는 바닥에 이미 그린 면의 광택이다(`shaders/look.rs`). 그 위에 그리는 것이 이 값을 어떻게 바꾸는지 정한다.
+fn sheen(m: &port::Material) -> Option<g::BlendComponent> {
+    use g::BlendFactor as F;
+    if m.transparent && m.polish >= 1. {
+        // 비치는 유리는 0으로 남긴다. 광택이 1이라는 뜻이다.
+        Some(part(F::Zero, F::Zero))
+    } else if m.program.is_some_and(|p| p.0 == "floor-mirror-v2") {
+        // 바닥에 비친 등이 있는 만큼 화면에서 찾은 반사를 덮는다. 등이 두 번 비치지 않는다.
+        Some(part(F::One, F::OneMinusSrcAlpha))
+    } else {
+        // 더해지는 빛은 면을 바꾸지 않는다. 알파까지 더하면 빛이 놓인 네모 안에서만 반사가 꺼진다.
+        (m.blending == port::Blending::Additive).then(|| part(F::Zero, F::One))
+    }
+}
+
 fn compare(name: Option<&str>) -> g::CompareFunction {
     use g::CompareFunction::*;
     match name {
@@ -349,11 +364,7 @@ impl Material {
             flat: m.flat_shading,
             size_attenuation: m.size_attenuation,
             polygon_offset: m.polygon_offset,
-            blend: blend(blending, m.transparent, m.blend.map(|b| b.map(Some))).map(|b| {
-                // 비치는 유리는 알파를 0으로 남긴다. 광택이 1이라는 뜻이다(`shaders/look.rs`).
-                let mirror = m.transparent && m.polish >= 1.;
-                g::BlendState { alpha: if mirror { part(g::BlendFactor::Zero, g::BlendFactor::Zero) } else { b.alpha }, ..b }
-            }),
+            blend: blend(blending, m.transparent, m.blend.map(|b| b.map(Some))).map(|b| g::BlendState { alpha: sheen(m).unwrap_or(b.alpha), ..b }),
             maps,
             textures,
         };

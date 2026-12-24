@@ -4,6 +4,7 @@ pub mod glsl;
 mod look;
 pub mod program;
 pub mod skins;
+mod wet;
 
 /// 광택 있는 면에 주변을 비추는 두 단계. 웹에는 없어 처음부터 WGSL로 쓴다.
 pub const GLOSS: &str = include_str!("gloss.wgsl");

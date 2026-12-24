@@ -4,7 +4,7 @@ use super::program::Source;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// 원문에서 한 번만 나오는 자리를 바꾼다. 원문이 달라지면 조용히 지나가지 않고 멈춘다.
-fn swap(text: &str, from: &str, to: &str) -> String {
+pub(super) fn swap(text: &str, from: &str, to: &str) -> String {
     assert_eq!(text.matches(from).count(), 1, "셰이더 원문에서 찾을 수 없음: {from}");
     text.replacen(from, to, 1)
 }
@@ -63,26 +63,15 @@ pub fn source(name: &str, source: Source) -> Source {
         "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
             Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
         }
-        "Street paving" | "Street markings" => Source { fragment: puddles(&source.fragment).into(), ..source },
+        "Street paving" | "Street markings" => Source { fragment: super::wet::puddles(&source.fragment).into(), ..source },
         "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
+        "floor-mirror-v2" => Source {
+            // 더하는 빛은 그대로이고, 등이 비친 만큼을 알파에 남긴다(`material.rs`의 `sheen`).
+            fragment: swap(&source.fragment, "vMirrorSize.w*2.6,1.4)*lit.x*lit.y,1.);", "vMirrorSize.w*2.6,1.4),lit.x*lit.y);").into(),
+            ..source
+        },
         _ => source,
     }
-}
-
-/// 찻길의 웅덩이에 주변이 비친다. 웅덩이의 자리는 원문이 이미 정해 둔다.
-fn puddles(text: &Arc<str>) -> String {
-    let text = swap(
-        text,
-        "          float rainFilm=roadRain.x*(.52+.48*puddle);",
-        "          float rain=min(roadRain.x,1.);
-          // Puddles spread with the rain; 1 is the usual one and 2 the most.
-          float brim=.07*(roadRain.x-1.)*step(.001,rain);
-          puddle=1.-smoothstep(.346+brim,.468+brim,dirt+.044*grit);
-          float rainFilm=rain*(.52+.48*puddle);
-          mirrored=.9*rain*smoothstep(.45,.95,puddle);",
-    );
-    let text = swap(&text, "puddle,roadRain.x)", "puddle,rain)");
-    "#ifndef WET_MIRROR\n#define WET_MIRROR\nfloat mirrored=0.;\n#endif\n".to_owned() + &text
 }
 
 /// 건물로 분류된 16 m 칸에도 마당의 나무, 학교 언덕, 단지의 잔디가 섞여 있다. 위성 영상의 초록과

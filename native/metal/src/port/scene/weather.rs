@@ -103,6 +103,14 @@ pub fn lying(strength: f64) -> f64 {
     if strength > 0. { js::min(2., 0.3 + 0.7 * strength) } else { 0. }
 }
 
+/// Water on the roads under the open sky.
+pub fn rain(prefs: &crate::seoul::environment::Preferences) -> f64 {
+    match prefs.weather {
+        Weather::Rain => lying(Fall { weather: Weather::Rain, amount: prefs.fall }.strength()),
+        _ => 0.,
+    }
+}
+
 /// How far precipitation reaches behind and ahead before a tunnel mouth.
 pub fn weather_opening(course: &Course, d: f64) -> [f64; 2] {
     if course.tunnel(d) {

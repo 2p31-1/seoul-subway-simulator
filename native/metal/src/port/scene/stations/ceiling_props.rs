@@ -28,6 +28,8 @@ pub struct Aisle<'a> {
     pub pitch: f64,
     /// The station draws its own air outlets.
     pub vented: bool,
+    /// Round lights along the doors, where the intakes would stand.
+    pub spots: bool,
 }
 
 /// `height` is the underside at an offset, `open` a hole for stairs.
@@ -53,8 +55,9 @@ pub fn ceiling_props(b: &Batch, r: &Aisle, height: impl Fn(f64) -> f64, open: im
     for (i, o) in js::upto(first, r.z, 8.4).enumerate() {
         // Outlets fill gaps in the lamp row (Gasan), intakes stand between that
         // row and the doors (Cheonho). A row without gaps leaves only the latter.
-        let gap = [o + 1.4, r.edge - r.s * row];
-        let door = [o + 1.4, beside(js::max(row * 0.62, r.rim + 0.38))];
+        let along = o + if r.spots { 2.8 } else { 1.4 };
+        let gap = [along, r.edge - r.s * row];
+        let door = [along, beside(js::max(row * 0.62, r.rim + 0.38))];
         let filled = i % 2 == 1 && clear(gap[0], gap[1], 0.31);
         let vent = if filled { gap } else { door };
         if !r.vented && clear(vent[0], vent[1], 0.31) {
@@ -106,11 +109,16 @@ fn detector(b: &Batch, [d, x]: [f64; 2], h: f64) {
     b.pole(Mat::BASE, d, x, h - 0.012, 0.055, 0.024, 0xe2e0da);
     b.pole(Mat::BASE, d, x, h - 0.034, 0.032, 0.024, 0xcfcdc7);
 }
-/// A white bullet camera on a bracket, looking along the platform.
+/// A dark barrel under a white mount on a thin pole (#861), looking along the
+/// platform and a little down.
 fn camera(b: &Batch, [d, x]: [f64; 2], h: f64, way: f64) {
-    b.pole(Mat::STEEL, d, x, h - 0.2, 0.018, 0.4, 0xb9b8b4);
-    b.box_r(Mat::PAINT, d + way * 0.05, x, h - 0.43, 0.12, 0.12, 0.28, 0xdcdcd8, 0., way * 0.2, 0.);
-    b.box_r(Mat::BASE, d + way * 0.193, x, h - 0.459, 0.09, 0.09, 0.01, 0x15171a, 0., way * 0.2, 0.);
+    b.pole(Mat::STEEL, d, x, h - 0.2, 0.014, 0.4, 0xb9b8b4);
+    b.box_(Mat::PAINT, d, x, h - 0.44, 0.09, 0.12, 0.13, 0xdcdcd8);
+    let at = |u: f64| b.coord(d + way * u, x, h - 0.55 - u * 0.2);
+    b.rod(Mat::PAINT, at(-0.11), at(0.13), 0.058, 0x8f8f8d, 0.);
+    b.rod(Mat::BASE, at(0.06), at(0.135), 0.064, 0x2a2b2d, 0.);
+    b.rod(Mat::BASE, at(0.12), at(0.128), 0.056, 0x0e0f11, 0.112);
+    b.rod(Mat::PAINT, at(-0.112), at(-0.106), 0.056, 0x8f8f8d, 0.1);
 }
 
 /// The lit green running man, hung beside the way out board at the stairs.
