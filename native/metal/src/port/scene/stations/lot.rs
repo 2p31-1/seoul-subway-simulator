@@ -20,7 +20,7 @@ pub const WORN: (Mat, u32) = (ASPHALT, 0xf4f2ec);
 pub const GREY_BLOCK: (Mat, u32) = (SIDEWALK, 0xd6d8d8);
 /// Blocks round the exits of the newer extensions.
 pub const WALK_BLOCK: (Mat, u32) = (SIDEWALK, 0xd9d7d1);
-pub const RED_BLOCK: (Mat, u32) = (SIDEWALK, 0xd08a70);
+pub const RED_BLOCK: (Mat, u32) = (SIDEWALK, 0xe0b896);
 pub const LINE: u32 = 0xeae9df;
 pub const AMBER: u32 = 0xe6ac27;
 const KERB: u32 = 0xb9b8b1;
