@@ -11,6 +11,7 @@ use crate::scene::platform_finish::{OPEN_PAVING, ROOF_DECK};
 use crate::scene::rail_ground::{PierSite, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::{Axis, platform_end};
 use crate::scene::way::{far_siding_at, gap_at, siding_at};
+use crate::seoul::map::l1::open_roads;
 use std::collections::HashMap;
 
 // Platforms of another line beside the ones the player uses. Offsets are
@@ -364,17 +365,27 @@ pub fn neighbour_roads(c: &Course, a: f64, z: f64) -> Vec<Neighbour> {
 pub fn road_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
     neighbour_roads(c, d - 0.1, d + 0.1).iter().map(|r| r.axis(c, d)).find(|r| js::abs(r - x) < 1.98)
 }
+/// The same for the express pair and the mains that Line 1 lays beside its own pair.
+pub fn mains_beside(c: &Course, d: f64, x: f64) -> Option<f64> {
+    open_roads(c, d)?.into_iter().find(|[axis, up]| js::abs(axis - x) < 1.7 && js::abs(*up) < 1.5).map(|[axis, _]| axis)
+}
 /// Stretches of a trackside fence that stay clear of the neighbouring tracks.
 pub fn beside_neighbours(c: &Course, a: f64, z: f64, x: impl Fn(f64) -> f64) -> Vec<(f64, f64)> {
     let roads = neighbour_roads(c, a, z);
-    if roads.is_empty() {
+    let mains = open_roads(c, (a + z) / 2.).is_some();
+    if roads.is_empty() && !mains {
         return vec![(a, z)];
     }
+    // Line 1 runs beside its own express pair and mains.
+    let on_mains = |d: f64| {
+        let d = js::max(a + 1e-6, js::min(z - 1e-6, d));
+        mains && open_roads(c, d).is_some_and(|r| r.iter().any(|[axis, up]| js::abs(axis - x(d)) < 2.4 && js::abs(*up) < 1.5))
+    };
     let n = js::ceil((z - a) / 2.);
     let mut out: Vec<(f64, f64)> = vec![];
     for i in js::range(0., n) {
         let (u, v) = (a + (z - a) * i / n, a + (z - a) * (i + 1.) / n);
-        if roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4)) {
+        if roads.iter().any(|r| u < r.z && v > r.a && [u, v].iter().any(|&d| js::abs(r.axis(c, d) - x(d)) < 2.4)) || on_mains(u) || on_mains(v) {
             continue;
         }
         match out.last_mut() {

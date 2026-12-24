@@ -1526,10 +1526,13 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     // South of Gangmae only the down road climbs. The other stays on the ground.
     let climbs = crate::seoul::map::climbs(c, mid);
     let grounded: Lift = (BESIDE, |c, _, d| c.beside(d));
+    let beside = open_roads(c, mid).is_some();
     // Keep the sloped shoulders, parapets and catenary portals outside the
     // additional Hanyang loops while the running slabs stay on their own axes.
-    let left = |d: f64| outer_axis(c, d, -1.);
-    let right = |d: f64| outer_axis(c, d, 1.);
+    // Where the mains begin or end the edges step aside. Both ends of the stretch lie just inside of it.
+    let inside = |d: f64| if beside { js::max(a + 1e-6, js::min(z - 1e-6, d)) } else { d };
+    let left = |d: f64| outer_axis(c, inside(d), -1.);
+    let right = |d: f64| outer_axis(c, inside(d), 1.);
     if open_bank && yard.stop.name == "용산" && js::abs(mid - yard.d) < 490. {
         // The yard of Line 1 beside it has a bed of its own.
         let width = if apart("Kc", "K1", "용산") { 6. } else { 34. + js::max(0., 27. - js::abs(mid - yard.d) / 10.) };

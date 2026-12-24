@@ -628,6 +628,9 @@ fn open_ends(c: &Course) -> Option<[f64; 2]> {
 }
 /// 줄기의 구간을 나누는 자리.
 pub fn open_limits(c: &Course) -> Vec<f64> {
+    if let Some(lane) = &c.track.lane {
+        return open_limits(&lane.course).into_iter().map(|d| lane.course.length - d).collect();
+    }
     if c.line.code != "K1S" || !reference(c) {
         return [open_ends(c), north_ends(c)].into_iter().flatten().flatten().collect();
     }
@@ -661,7 +664,8 @@ fn main_levels(c: &Course, d: f64) -> Option<Pair> {
     let (seoul, namyeong) = (at("133")?, at("134")?);
     if d < namyeong {
         let level = c.frame(namyeong).y;
-        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong, level, 0.]], d); 2]);
+        // 완행과 4 m까지 붙어 달리는 동안은 남영과 같은 높이로 둔다. 벌어지고 나서 오른다.
+        return Some([elevation(&[[seoul, SEOUL_LEVEL, 0.], [namyeong - 340., level, 0.], [namyeong, level, 0.]], d); 2]);
     }
     let from = noryangjin + 460.;
     if d <= from || d >= singil {
