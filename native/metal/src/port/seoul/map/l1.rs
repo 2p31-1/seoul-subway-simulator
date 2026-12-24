@@ -158,7 +158,7 @@ const SEODONGTAN: [[f64; 3]; 6] =
 const SPLIT: f64 = 340.;
 
 /// 줄기에서 본 다른 선로의 좌우 거리. `[하행, 상행]`
-type Pair = [f64; 2];
+pub type Pair = [f64; 2];
 
 /// 구로의 구내 배치(guro_yard.rs)가 끝나는 곳. 역 중심에서 남쪽으로 잰 거리.
 const YARD: f64 = 145.;
@@ -637,7 +637,7 @@ fn joined(c: &Course, d: f64) -> bool {
     table && four(c, d).is_some() || st.parallel && (on || next.is_none_or(|n| n.parallel && n.siding.is_some()))
 }
 /// 표의 점을 부드럽게 잇는다. 두 끝 밖은 끝의 값이다.
-fn along_table(table: &[Pair], t: f64) -> f64 {
+pub fn along_table(table: &[Pair], t: f64) -> f64 {
     let n = table.len();
     let i = table.partition_point(|p| p[0] <= t);
     if i == 0 || i == n {
