@@ -398,6 +398,8 @@ fn beside_line(e: &Course, f: f64, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
 /// 두 계통의 장면이 이 350 m에서 0.57 m까지 다르다. 옆 선로의 높이를 넣으면 이 예외를 지운다.
 const GANGDONG: [f64; 2] = [250., 600.];
 const GANGDONG_OFF: f64 = 0.58;
+/// 터널 하나가 레일에서 천장 바깥까지 차지하는 높이(추정).
+const BORE: f64 = 5.;
 fn at_gangdong(c: &Course, d: f64) -> bool {
     c.stations.iter().filter(|s| s.stop.name == "강동").any(|s| (GANGDONG[0]..=GANGDONG[1]).contains(&((d - s.d) * c.dir)))
 }
@@ -441,6 +443,12 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             let (off, y) = beyond.filter(|b| b.0 < off).unwrap_or((off, y));
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
+                continue;
+            }
+            // 아래위로 터널 하나 높이 넘게 떨어진 다른 노선은 다른 터널이다(송정~마곡, 미금). 줄기를 함께
+            // 쓰는 노선은 같은 선로여야 하므로 센다.
+            let trunks = |a: &Course, b: &Course| home(a, d).0.line.code == b.line.code || home(b, f).0.line.code == a.line.code;
+            if kind(&list[n], &list[m]) == "노선 사이" && c.tunnel(d) && e.tunnel(f) && (y - own.y).abs() > BORE && !trunks(c, e) {
                 continue;
             }
             let known = |c: &Course, d: f64| on_map(c, d) || yard::offset(c, 0, d).is_some();
