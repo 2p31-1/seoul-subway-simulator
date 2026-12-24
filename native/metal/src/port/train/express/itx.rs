@@ -55,6 +55,10 @@ const PRIMER: f64 = rgb(0x6f5140);
 const ENAMEL: Finish = finish(0.25, 0.13, 0., 0.);
 const GLAZE: Finish = finish(0.11, 0.20, 0., 0.);
 const MID_PANE: Finish = finish(0.08, 0., 1.0, 30.);
+// 승강장에서 앞유리 너머로 보이는 무광 벽에는 약한 간접광만 남긴다.
+// 계기판과 실내등은 별도의 밝기를 쓰며 운전석에서 보는 유리의 투과율은 유지한다.
+const CAB_LINING: Finish = indoor(0.0625);
+const CAB_CEILING: f64 = 3.305;
 const HALF: f64 = 1.575;
 const FLOOR: f64 = 1.16;
 const ROOF: f64 = 3.82;
@@ -342,6 +346,9 @@ fn nose(u: f64, y: f64, relief: f64) -> V {
 fn chin(u: f64) -> f64 {
     1.52 + 0.43 * clamp((u.abs() - 0.27) / 0.73, 0., 1.).powi(2)
 }
+// 승무원문을 가로지르는 붉은 띠 아래 경계가 코 옆면까지 이어진다.
+const STRIPE_HEIGHT: f64 = 1.20;
+const STRIPE_SLOPE: f64 = (2.94 - STRIPE_HEIGHT) / (-6.91 - JOIN);
 fn wind(y: f64) -> f64 {
     let shoulder = (1. - ((y - 2.69).abs() - 0.395).max(0.).powi(2) / 0.105f64.powi(2)).max(0.).sqrt();
     0.335 + 0.046 * (y - 2.19) + 0.047 * shoulder
@@ -390,7 +397,7 @@ fn quarter_row(s: f64, y: f64, d: f64) -> Vec<V> {
 fn cab_side(m: &CoachMesh, s: f64) {
     // 앞유리에서 옆면까지를 앞 기둥, 창 위아래, 뒷기둥으로 나눈다.
     // 유리 가운데를 가로지르는 불투명한 면은 바깥과 안쪽 모두 두지 않는다.
-    let trim = indoor(0.44);
+    let trim = CAB_LINING;
     let wall = rgb(0xc9c9bd);
     let vertex = |y, u, d| quarter_vertex(s, y, u, d);
     let opening = |y, d| quarter_row(s, y, d);
@@ -457,7 +464,20 @@ fn face(m: &CoachMesh, glass: &CoachMesh, near: bool, lights: Lights) {
         let angles = |y: f64| (0..=n).map(move |i| s * angular(i as f64 / n as f64, y));
         let plain = |y| angles(y).map(|u| nose(u, y, 0.)).collect::<Vec<_>>();
         let seam = angles(2.19).map(|u| nose(u, chin(u), 0.)).collect::<Vec<_>>();
-        let mut red = [0.56, 0.64, 0.9, 1.12, 1.39].map(plain).to_vec();
+        // 턱 뒤 끝의 경사면과 띠가 만나는 높이. 도색을 덧대지 않고 곡면을 나눈다.
+        let low = 0.9 - (STRIPE_HEIGHT - 0.9) / (STRIPE_SLOPE * 1.07 / 0.34 - 1.);
+        let mut red = [0.56, 0.64, low, 0.9, 1.12, STRIPE_HEIGHT, 1.39].map(plain).to_vec();
+        for row in &mut red[3..=4] {
+            let y = row[0][1];
+            let cut = ((y - STRIPE_HEIGHT) / (STRIPE_SLOPE * (section(y).1 - JOIN))).acos() * 2. / js::PI;
+            let before = angular((n - 2) as f64 / n as f64, 2.19);
+            row[n - 1] = nose(s * mix(before, cut, 0.5), y, 0.);
+            row[n] = nose(s * cut, y, 0.);
+        }
+        let (a, b) = (nose(s, 0.9, 0.), nose(s, 1.12, 0.));
+        m.tri(ENAMEL, MASK, red[2][n], red[3][n], a);
+        m.quad(ENAMEL, MASK, red[3][n], red[4][n], b, a, None, None, None);
+        m.tri(ENAMEL, MASK, red[4][n], red[5][n], b);
         red.push(seam.clone());
         skin(m, ENAMEL, RED, &red, axis);
         skin(m, ENAMEL, MASK, &[seam, plain(2.19)], axis);
@@ -1042,7 +1062,7 @@ fn drivers_desk(m: &CoachMesh) {
 // 왼쪽의 선반, 천장 원형 장치, 유리 위 걸이와 밝은 문 안쪽이 보인다.
 // 오른쪽 문 안쪽과 손잡이는 왼쪽의 대칭으로 추정한다. 장치의 실제 기능은 확인되지 않았다.
 fn cab_lining(m: &CoachMesh) {
-    let trim = indoor(0.34);
+    let trim = CAB_LINING;
     let cream = rgb(0xc6c4b9);
     let dark = indoor(0.22);
     // 계기판 끝과 승무원문 사이의 아래 벽, 창 아래의 얕은 선반.
@@ -1102,11 +1122,25 @@ fn cab_lining(m: &CoachMesh) {
     }
 }
 
+// 앞창과 쪽창 위 내장면의 원래 분할을 따라 천장 가장자리를 만든다.
+// 직사각형 천장판의 양쪽 앞 모서리가 경사진 지붕 밖으로 나가지 않도록 한다.
+fn cab_header(s: f64, y: f64) -> Vec<V> {
+    let edge = wind(3.19) + 0.119;
+    let (a, b) = quarter_angles(3.19);
+    let point = |u| quarter_vertex(s, y, u, 1.);
+    let mut row = Vec::with_capacity(22);
+    row.extend((0..=11).map(|i| point(edge * i as f64 / 11.)));
+    row.extend((1..=6).map(|i| point(mix(edge, a, i as f64 / 6.))));
+    row.extend((1..=3).map(|i| point(mix(a, b, i as f64 / 3.))));
+    row.push(point(1.));
+    row
+}
+
 fn cab_interior(m: &CoachMesh) {
     cab_lining(m);
     let wall = rgb(0xc9c9bd);
     let floor = rgb(0x49494c);
-    let trim = indoor(0.44);
+    let trim = CAB_LINING;
     m.box_(indoor(0.25), floor, [0., CAB_FLOOR - 0.052, -8.958], [2.745, 0.104, 2.696]);
     m.box_(trim, wall, [0., 2.372, -7.61], [2.835, 2.111, 0.064]);
     m.housing(trim, rgb(0x727b7b), [0., 2.286, -7.668], [0.739, 1.933, 0.056], 0.042, 'z', 3.);
@@ -1115,7 +1149,7 @@ fn cab_interior(m: &CoachMesh) {
     m.box_(indoor(0.27), FRAME, [0., 3.263, -7.729], [0.974, 0.032, 0.036]);
     m.box_(trim, wall, [0., 3.283, -7.756], [1.006, 0.036, 0.029]);
     m.box_(STEEL, SILVER, [0.227, 2.184, -7.716], [0.122, 0.039, 0.049]);
-    m.box_(trim, wall, [0., 3.335, -8.707], [2.647, 0.06, 2.184]);
+    m.sheet(trim, wall, &top_at(CAB_CEILING), -1.372, JOIN, 1.372, -7.615, None);
 
     // 태양 가리개 축과 양쪽 지지대, 당김 손잡이.
     m.rod(
@@ -1139,7 +1173,7 @@ fn cab_interior(m: &CoachMesh) {
         crew_sheet(m, trim, wall, &side_at(s * 1.372), JOIN, 1.306, -7.611, 3.32);
         crew_sheet(
             m,
-            indoor(0.32),
+            CAB_LINING,
             rgb(0xbab8ae),
             &side_at(s * 1.356),
             CREW_Z - 0.296,
@@ -1183,12 +1217,13 @@ fn cab_interior(m: &CoachMesh) {
     }
     // 운전실 안쪽 경사면의 빈틈을 막고 좌우 내장 패널을 옆문까지 연결한다.
     for s in SIDES {
-        let cap = [3.19, 3.24, 3.31].map(|y| {
-            (0..=11)
-                .map(|i| nose(s * (i as f64 / 11.) * (wind(3.19) + 0.119), y, -0.061))
-                .collect::<Vec<_>>()
-        });
+        let cap = [3.19, 3.24, CAB_CEILING].map(|y| cab_header(s, y));
         skin(m, trim, wall, &cap, |p| [p[0] * 2., p[1], p[2] * 2. - JOIN]);
+        let center = [0., CAB_CEILING, JOIN];
+        for pair in cap[2].windows(2) {
+            let (a, b) = if s > 0. { (0, 1) } else { (1, 0) };
+            m.tri(trim, wall, center, pair[a], pair[b]);
+        }
         m.tube(
             RUBBERY,
             BLACK,
@@ -1657,7 +1692,7 @@ fn crew_sheet(m: &CoachMesh, f: Finish, c: f64, side: Surface, z0: f64, y0: f64,
     }
 }
 fn crew_paint(m: &CoachMesh, side: Surface) {
-    let lower = |z: f64| mix(1.20, 2.94, (z - JOIN) / (-6.91 - JOIN));
+    let lower = |z: f64| STRIPE_HEIGHT + STRIPE_SLOPE * (z - JOIN);
     let upper = |z: f64| mix(1.95, BAND, (z - JOIN) / (-7.63 - JOIN));
     for (a, b) in [(JOIN, CREW_FRONT), (CREW_BACK, -7.63)] {
         m.fill(ENAMEL, RED, side, &[[a, lower(a)], [b, lower(b)], [b, upper(b)], [a, upper(a)]]);
@@ -2245,8 +2280,9 @@ fn vestibule(m: &CoachMesh, car: Coach, first: f64, last: f64, information: bool
         m.surface.set(room);
         m.box_(STEEL, SILVER, [0., FLOOR + 0.003, z], [0.852, 0.008, 0.099]);
     }
-    // 문간과 연결 통로의 천장.
-    for (a, b) in [(if car.cab() { -7.578 } else { car.start() }, first), (last, car.end())] {
+    // 연결 통로 천장 끝은 차체 끝판에서 15 mm 물려 두 면이 겹치지 않게 한다.
+    let inset = car.end() - 0.015;
+    for (a, b) in [(if car.cab() { -7.578 } else { -inset }, first), (last, inset)] {
         let center = (a + b) * 0.5;
         let length = b - a;
         m.box_(panel, natural, [0., 3.32, center], [2.876, 0.092, length]);
@@ -3133,6 +3169,29 @@ mod tests {
     }
 
     fn check_cab_views(body: &Shapes, cab: &Shapes, glass: &CabGlass) {
+        // 완성된 운전실 내장의 상단 정점과 같은 높이·폭의 전두부 외판을 대조한다.
+        let mut checked = [false; 2];
+        for v in &cab.body.vertices {
+            let [x, y, z] = v.position.map(f64::from);
+            if v.finish[3] != 1 || y < 3.24 || z >= JOIN {
+                continue;
+            }
+            let (mut lo, mut hi) = (0., 1.);
+            for _ in 0..20 {
+                let u = (lo + hi) * 0.5;
+                if nose(u, y, 0.)[0] < x.abs() {
+                    lo = u;
+                } else {
+                    hi = u;
+                }
+            }
+            let gap = z - nose(hi, y, 0.)[2];
+            assert!(gap > 0.045, "cab trim {x} {y} {z}, shell gap {gap}");
+            if x.abs() > 1.2 && (y - CAB_CEILING).abs() < 0.001 {
+                checked[usize::from(x > 0.)] = true;
+            }
+        }
+        assert_eq!(checked, [true; 2]);
         for eye in CAB.eyes {
             for panel in CAB.screens {
                 let center = along(panel.corners[0], panel.corners[2], 0.5);
