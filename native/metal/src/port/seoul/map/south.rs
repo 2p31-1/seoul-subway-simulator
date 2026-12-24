@@ -63,7 +63,7 @@ fn suin_road(c: &Course, d: f64) -> [f64; 2] {
     }
 }
 /// 한대앞의 중심에서 상록수 쪽으로 바깥 선로가 4호선과 나란한 거리. 수인분당선은 여기서부터
-/// 200 m에 걸쳐 자기 선로로 옮겨 간다. way.rs의 분기기 자리(승강장 끝에서 164 m)다.
+/// 200 m에 걸쳐 자기 선로로 옮겨 간다.
 const HANYANG_END: f64 = 269.;
 /// 한대앞의 상록수 쪽과 오이도의 달월 쪽. 두 노선의 선로 사이에 분기기가 없다.
 fn apart(c: &Course, s: &Platform, d: f64) -> bool {
@@ -471,8 +471,12 @@ pub fn fit_turnout(c: &Course, s: &Platform, side: f64, own: f64) -> f64 {
     if c.line.code.starts_with("K9") && nine_loop(&s.stop.code, s) != 0. {
         return own + side * (loop_ends(s)[1] - 164.);
     }
+    // 옆 선로가 끝나는 곳에서 장면의 토막도 나뉘어야 난간이 선로를 가로지르지 않는다.
+    if s.stop.name == "한대앞" && apart(c, s, s.d + side) {
+        return s.d + side * HANYANG_END;
+    }
     if let Some((loops, shift)) = loops_at(c, s) {
-        let beside = matches!(s.stop.code.as_str(), "449" | "456") && apart(c, s, s.d + side);
+        let beside = s.stop.code == "456" && apart(c, s, s.d + side);
         return if beside { own } else { s.d + side * (loops.end(side * c.dir) - side * c.dir * shift) };
     }
     let [from, to] = [GEOMAM_MAIN[0][0], GEOMAM_MAIN[GEOMAM_MAIN.len() - 1][0]];
@@ -488,10 +492,10 @@ pub fn fit_siding(c: &Course, d: f64, own: f64) -> f64 {
             return wide * spread(s, away);
         }
     }
-    // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 분기기
-    // 자리(way.rs, 승강장 끝에서 164 m)까지 곧고, 그 뒤는 구내(hanyang_yard.rs)가 잇는다.
+    // 한대앞의 상록수 쪽은 네 선로가 약 570 m 나란하다. 역이 그리는 옆 선로는 HANYANG_END까지
+    // 곧고, 그 뒤는 구내(hanyang_yard.rs)와 옆 계통의 선로가 잇는다.
     if s.stop.name == "한대앞" && d != s.d && apart(c, s, d) {
-        return if away < 164. { siding_at(c, s.d) } else { 0. };
+        return if js::abs(d - s.d) < HANYANG_END { siding_at(c, s.d) } else { 0. };
     }
     // 검암의 바깥 선로는 곧고, 일반열차의 선로가 거기로 다가간다.
     if s.stop.code == "A07" && d != s.d {
