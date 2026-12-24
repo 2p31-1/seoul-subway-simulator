@@ -6,6 +6,8 @@
 //! - close: 두 선로가 90 m 넘게 3.5 m보다 가깝다
 //! - jump: 분기기 없이 부본선이 시작되거나 끝난다. 앞뒤에 선로가 이어서 그려져 있으면 세지 않는다
 //! - bare: 레일 밑에 노반이 없다
+//! 제 선로는 레일이 없는 곳에서도 열차가 지나는 자리를 본다. 끊긴 레일과 빈 노반은
+//! KNOWN에 적힌 만큼까지만 모든 계통에서 봐준다.
 //! seam, span, bearing은 structures.rs에 있다.
 use super::structures::Structures;
 use super::{land, Runs, FILES};
@@ -202,6 +204,10 @@ struct Ride<'a> {
     guest_hit: f64,
     /// How far anything reaches into the train on the player's own road.
     own_hit: f64,
+    /// Metres without one of the rails of the player's own road.
+    own_gap: f64,
+    /// Where the player's train may stand or run, from end to end.
+    reach: [f64; 2],
     /// Metres where an intercity train runs beside its rails.
     stray: f64,
     /// The land and the rails of its side tracks, by 50 m squares.
@@ -243,8 +249,13 @@ impl<'a> Ride<'a> {
             }
         }
         let special = ["Kj", "Kn", "Kp"].contains(&&*c.line.train.code);
+        let stops = c.stations.iter().map(|s| s.d);
+        let reach = [
+            stops.clone().fold(f64::INFINITY, f64::min) - c.half_train,
+            stops.fold(f64::NEG_INFINITY, f64::max) + c.half_train,
+        ];
         Self { c, kit, gauge: c.line.train.gauge + 0.067, special, cells, crossing, out: Found::default(), runs: Runs::default(),
-            paths, express: Roads::new(c), guest_hit: 0., own_hit: 0., stray: 0., land: None, beside: HashMap::new(), said: Default::default() }
+            paths, express: Roads::new(c), guest_hit: 0., own_hit: 0., own_gap: 0., reach, stray: 0., land: None, beside: HashMap::new(), said: Default::default() }
     }
     fn junction(&self, d: f64) -> bool {
         self.cells.iter().any(|[a, b]| d >= a - 1. && d <= b + 1.)
@@ -270,7 +281,14 @@ impl<'a> Ride<'a> {
     }
     fn hits(&mut self, track: &Stretch, things: &Stretch, a: f64, z: f64) {
         let count = ((z - a) / SLAB).floor() as usize;
-        let roads: Vec<_> = (0..=count).map(|i| self.roads(track, a + (i as f64 * SLAB).clamp(0.02, z - a - 0.02))).collect();
+        let mut roads: Vec<_> = (0..=count).map(|i| self.roads(track, a + (i as f64 * SLAB).clamp(0.02, z - a - 0.02))).collect();
+        // The train comes this way even where its rails are missing.
+        for (i, list) in roads.iter_mut().enumerate() {
+            let d = a + i as f64 * SLAB;
+            if d >= self.reach[0] && d <= self.reach[1] && !list.iter().any(|r| r[0].abs() < 0.8 && r[1].abs() < LEVEL) {
+                list.push([0., 0.]);
+            }
+        }
         let next = |i: usize, p: &[f64; 2], reach: f64| {
             let near = roads[i].iter().filter(|r| (r[0] - p[0]).abs() < reach && (r[1] - p[1]).abs() < LEVEL);
             near.min_by(|a, b| (a[0] - p[0]).abs().total_cmp(&(b[0] - p[0]).abs()))
@@ -280,17 +298,19 @@ impl<'a> Ride<'a> {
             let w = self.half((from + to) / 2.);
             for p in &roads[i] {
                 let Some(q) = next(i + 1, p, 0.4) else { continue };
+                let own = p[0].abs() < 0.05 && p[1].abs() < CANT;
+                let within = own && from >= self.reach[0] && to <= self.reach[1];
                 // Buffers and tunnel fronts stand at the very end of a road.
-                if i > 1 && next(i - 2, p, 1.2).is_none() || i + 3 <= count && next(i + 3, p, 1.2).is_none() {
+                if !within && (i > 1 && next(i - 2, p, 1.2).is_none() || i + 3 <= count && next(i + 3, p, 1.2).is_none()) {
                     continue;
                 }
                 let found = self.sweep(things, from, w, *p, *q);
                 // The road may also end where this section does.
-                let edge = i < 2 || i + 3 > count;
+                let edge = !within && (i < 2 || i + 3 > count);
                 if !found.is_empty() && !(edge && self.ends(from, p)) {
                     let depth = self.tell(found, from, *p, "road");
                     self.out.hit = self.out.hit.max(depth);
-                    if p[0].abs() < 0.05 && p[1].abs() < CANT {
+                    if own {
                         self.own_hit = self.own_hit.max(depth);
                     }
                 }
@@ -508,7 +528,8 @@ impl<'a> Ride<'a> {
                         }
                         if *length > *left / 0.9 {
                             self.out.gap += *length;
-                            self.runs.note("gap", d - *length, *length, 0.);
+                            self.runs.note(["gap on its own road", "gap"][road], d - *length, *length, 0.);
+                            self.own_gap += if road == 0 { *length } else { 0. };
                         }
                         (*length, *left) = (0., 0.);
                     }
@@ -531,7 +552,16 @@ impl<'a> Ride<'a> {
         structures.close();
         (self.out.seam, self.out.span, self.out.bearing) = (structures.seam, structures.span, structures.bearing);
         self.runs.0.append(&mut structures.runs.0);
-        // A rail that never comes back is the end of the road.
+        // A rail that never comes back is the end of the road, but not before
+        // the train has got there.
+        for [length, left] in if self.special { [[0.; 2]; 2] } else { missing[0] } {
+            let from = c.length - length;
+            if self.reach[1] - from > left / 0.9 + 0.5 {
+                self.out.gap += self.reach[1] - from;
+                self.own_gap += self.reach[1] - from;
+                self.runs.note("gap on its own road", from, self.reach[1] - from, 0.);
+            }
+        }
         for o in close.iter().filter(|o| o[1] - o[0] >= 90.) {
             self.out.close += o[1] - o[0];
             self.runs.note("close", o[0], 3.5 - o[4], 0.);
@@ -586,6 +616,17 @@ fn a_road_overhead_is_not_taken_for_the_road() {
 /// 나머지는 재어 적기만 한다.
 /// 다만 열차가 달리는 제 선로에 OWN보다 깊이 들어온 것은 모든 계통에서 실패다.
 const OWN: f64 = 0.3;
+/// 이미 알고 있는 끊긴 레일과 빈 노반의 길이. 이보다 늘면 모든 계통에서 실패다.
+/// 고친 만큼 줄여 적는다.
+const KNOWN: &[(&str, f64, f64, f64)] = &[
+    // 계통, 방향, gap, bare
+    ("K1", 1., 6., 0.),
+    ("K1", -1., 7., 0.),
+    ("K1D", 1., 1689., 0.),
+    ("K1D", -1., 1692., 0.),
+    ("K1S", 1., 2038., 0.),
+    ("K1S", -1., 2104.5, 0.),
+];
 const HELD: &[&str] = &[
     "K1G", "K2D", "K3", "K5", "K5M", "K6", "K8", "K9", "K9X", "Ka", "Kb", "KcD", "KcN", "Kd", "Ke", "Kf", "Kg", "Kh", "Ki", "Kk", "Km",
     "Ko", "KoS",
@@ -601,12 +642,19 @@ fn measure(key: &str) {
         ride.track();
         ride.stations();
         println!("{key} {dir} {:.2?}", ride.out);
+        println!("{key} {dir} own road: hit {:.2} m, {:.1} m without a rail", ride.own_hit, ride.own_gap);
         if !ride.paths.is_empty() {
             println!("{key} {dir} intercity trains: hit {:.2} m, {:.0} m without rails", ride.guest_hit, ride.stray);
         }
         ride.runs.list(key, &c, SLAB);
         if ride.own_hit > OWN {
             blocked.push(format!("{key} {dir}: {:.2} m on its own road", ride.own_hit));
+        }
+        let known = KNOWN.iter().find(|k| k.0 == key && k.1 == dir).map_or((0., 0.), |k| (k.2, k.3));
+        for (what, found, known) in [("rail", ride.out.gap, known.0), ("bed", ride.out.bare, known.1)] {
+            if found > known + 0.6 {
+                blocked.push(format!("{key} {dir}: {found:.1} m without {what}, {known:.1} m known"));
+            }
         }
         if ride.out != Found::default() {
             failed.push(format!("{key} {dir}: {:.2?}", ride.out));
