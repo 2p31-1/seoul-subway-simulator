@@ -31,6 +31,8 @@ const SLAB: f64 = 2.;
 const CANT: f64 = 0.17;
 const LOW: f64 = 0.42;
 const HIGH: f64 = 3.9;
+/// Rails that far apart in height belong to roads which cross on two levels.
+const LEVEL: f64 = 0.4;
 
 /// A triangle as distances along and across the track and heights over the rail.
 pub struct Piece {
@@ -238,14 +240,17 @@ impl<'a> Ride<'a> {
     fn hits(&mut self, track: &Stretch, things: &Stretch, a: f64, z: f64) {
         let count = ((z - a) / SLAB).floor() as usize;
         let roads: Vec<_> = (0..=count).map(|i| self.roads(track, a + (i as f64 * SLAB).clamp(0.02, z - a - 0.02))).collect();
-        let next = |i: usize, x: f64, reach: f64| roads[i].iter().find(|r| (r[0] - x).abs() < reach);
+        let next = |i: usize, p: &[f64; 2], reach: f64| {
+            let near = roads[i].iter().filter(|r| (r[0] - p[0]).abs() < reach && (r[1] - p[1]).abs() < LEVEL);
+            near.min_by(|a, b| (a[0] - p[0]).abs().total_cmp(&(b[0] - p[0]).abs()))
+        };
         for i in 0..count {
             let (from, to) = (a + i as f64 * SLAB, a + (i + 1) as f64 * SLAB);
             let w = self.half((from + to) / 2.);
             for p in &roads[i] {
-                let Some(q) = next(i + 1, p[0], 0.4) else { continue };
+                let Some(q) = next(i + 1, p, 0.4) else { continue };
                 // Buffers and tunnel fronts stand at the very end of a road.
-                if i > 1 && next(i - 2, p[0], 1.2).is_none() || i + 3 <= count && next(i + 3, p[0], 1.2).is_none() {
+                if i > 1 && next(i - 2, p, 1.2).is_none() || i + 3 <= count && next(i + 3, p, 1.2).is_none() {
                     continue;
                 }
                 for piece in things.slab((from + to) / 2.) {
@@ -277,10 +282,11 @@ impl<'a> Ride<'a> {
                         let place = (from - st.d) / 100.;
                         if self.said.insert(format!("{:?} {:.0} {} {place:.0}", piece.material, p[0], st.index)) {
                             println!(
-                                "    {} {:+.0} m, road at {:+.2} m: {:?} reaches in {depth:.2} m, {:.2?}",
+                                "    {} {:+.0} m, road at {:+.2} m, {:+.2} m up: {:?} reaches in {depth:.2} m, {:.2?}",
                                 st.stop.name,
                                 from - st.d,
                                 p[0],
+                                p[1],
                                 piece.material,
                                 shape[0]
                             );
@@ -315,7 +321,8 @@ impl<'a> Ride<'a> {
             // Rails which end at a section boundary have to meet the next piece.
             let here = built.rails(a + 0.02);
             for r in &here {
-                let Some(old) = before.iter().min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) else { break };
+                let level = before.iter().filter(|p| (p[1] - r[1]).abs() < LEVEL);
+                let Some(old) = level.min_by(|p, q| (p[0] - r[0]).abs().total_cmp(&(q[0] - r[0]).abs())) else { continue };
                 let off = (old[0] - r[0]).abs();
                 // A road that forks here starts beside a rail which itself runs on.
                 if off > 0.015 && off < 0.5 && !here.iter().any(|o| o != r && (o[0] - old[0]).abs() < 0.015) {
@@ -418,6 +425,25 @@ impl<'a> Ride<'a> {
             }
         }
     }
+}
+
+// 다른 높이로 넘어가는 선로를 제 선로와 잇지 않는지 본다. 구로 +762 m에서는 고가 선로가
+// 광명셔틀 위를 비스듬히 지난다. 둘을 이으면 제 선로의 침목이 앞을 막은 것으로 나온다.
+#[test]
+fn a_road_overhead_is_not_taken_for_the_road() {
+    let (c, _) = land("K1G", 1.);
+    let mut ride = Ride::new(&c);
+    let at = c.stations.iter().find(|s| s.stop.name == "구로").unwrap().d + 762.;
+    let a = (at / SECTION).floor() * SECTION;
+    let track = Stretch::new(&track_section(&c, &ride.kit, a, a + SECTION).model, &c, a, a + SECTION);
+    let levels: Vec<_> = (0..30).map(|i| (i, ride.roads(&track, a + f64::from(i) * SLAB + 0.02))).collect();
+    let near = |r: &&[f64; 2]| r[0].abs() < 1.;
+    for (i, roads) in &levels {
+        println!("{:.0}: {:.2?}", a + f64::from(*i) * SLAB, roads.iter().filter(near).collect::<Vec<_>>());
+    }
+    assert!(levels.iter().any(|(_, roads)| roads.iter().filter(near).any(|r| r[1].abs() > LEVEL)));
+    ride.hits(&track, &track, a, a + SECTION);
+    assert_eq!(ride.out.hit, 0.);
 }
 
 /// 비어 있어야 통과하는 계통. 선로를 한 지도로 옮긴 계통은 여기에 더한다.
