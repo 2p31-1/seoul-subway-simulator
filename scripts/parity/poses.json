@@ -842,6 +842,8 @@
 {"id": "l34-k4-456-d", "route": "K4", "dir": 1, "station": "오이도", "view": "free", "spot": [-20, -2.7, 2.75], "yaw": -12, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "오이도 역사 밑 기둥"},
 {"id": "l34-k4-440-s", "route": "K4", "dir": -1, "station": "인덕원", "view": "free", "spot": [26, -3.9, 2.75], "yaw": -14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "인덕원 매점"},
 {"id": "l34-k4-411-r", "route": "K4", "dir": 1, "station": "노원", "view": "free", "spot": [54, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "노원 대기실"},
-{"id": "l34-k4-412-r", "route": "K4", "dir": 1, "station": "창동", "view": "free", "spot": [-72, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "창동 보관함과 색 의자"}
+{"id": "l34-k4-412-r", "route": "K4", "dir": 1, "station": "창동", "view": "free", "spot": [-72, 3.9, 2.75], "yaw": 14, "pitch": 2, "fov": 64, "tags": ["station", "l34"], "note": "창동 보관함과 색 의자"},
+{"id": "l34-k4-405-h", "route": "K4", "dir": 1, "station": "진접", "view": "free", "spot": [23, 2.0, 7.9], "yaw": 180, "pitch": 14, "fov": 78, "tags": ["station", "l34"], "note": "진접 대합실 유리 천장"},
+{"id": "l34-k4-405-h2", "route": "K4", "dir": 1, "station": "진접", "view": "free", "spot": [12, 2.0, 7.9], "yaw": 0, "pitch": 14, "fov": 78, "tags": ["station", "l34"], "note": "진접 대합실 유리 천장"}
 ]
 }

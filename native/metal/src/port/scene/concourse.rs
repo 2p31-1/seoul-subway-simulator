@@ -16,7 +16,7 @@ use super::stations::hall_fittings::{Overhead, hall_fittings};
 use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::landing::within_room;
-use super::stations::line34_halls::{above_coves, jinjeop, line_hall};
+use super::stations::line34_halls::{above_coves, jinjeop, line_hall, tree_dome};
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::rail_halls::{self, Ends, rail_hall};
@@ -1593,6 +1593,12 @@ fn arched(b: &Batch, hall: &Hall, z: f64, rise: f64, wall: Color, key: Mat, pitc
         }
     }
 }
+/// Panes that look bright from below.
+fn skylight(b: &Batch) {
+    if !b.kit.has(DAYLIGHT) {
+        b.kit.set("arex-skylight", Material { color: color(0xc5e7ff), ..Material::basic() });
+    }
+}
 /// The way out under a glazed vault: high white walls, beams across and a grid
 /// of green steel (Incheon Bus Terminal, photographs 23972, 23987, 29106).
 fn atrium(b: &Batch, hall: &Hall, a: f64, tall: f64) {
@@ -1603,9 +1609,7 @@ fn atrium(b: &Batch, hall: &Hall, a: f64, tall: f64) {
     let top = y + ROOM;
     let high = y + tall;
     let mid = (left + right) / 2.;
-    if !b.kit.has(DAYLIGHT) {
-        b.kit.set("arex-skylight", Material { color: color(0xc5e7ff), ..Material::basic() });
-    }
+    skylight(b);
     let arc = vault_at(hall, 3.);
     let at = |x: f64| arc(x) + (high - top);
     let xs: [f64; N + 1] = std::array::from_fn(|i| left + (right - left) * i as f64 / N as f64);
@@ -1956,7 +1960,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let edge = if rise > 0. { gate + 2.25 } else { a };
     let sky = if paint.atrium.is_some() { gate + 3.2 } else { z };
     if let Some(high) = paint.atrium {
-        atrium(b, hall, sky, high);
+        if jinjeop(code, id) {
+            skylight(b);
+            tree_dome(b, &Room { left, right, a: sky, z, gate, y, top, lane }, DAYLIGHT, y + high);
+        } else {
+            atrium(b, hall, sky, high);
+        }
     }
     let arc = (rise > 0.).then(|| {
         arched(b, hall, edge, rise, wall, key, pitch, shades.screen, paint.bars.unwrap_or(0.));

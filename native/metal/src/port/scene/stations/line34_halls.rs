@@ -6,7 +6,7 @@
 use crate::canvas::{Gradient, Pen, canvas_map, css};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, P, WHITE};
+use crate::scene::geometry::{Batch, HALF, P, WHITE};
 use crate::scene::platform_finish::{GLOSS_PAVING, Wall};
 use crate::scene::stations::hall_crown::{Crown, crown_oval};
 use crate::scene::stations::line34_flights::flight_walls;
@@ -60,6 +60,76 @@ fn waffle(b: &Batch, &Room { left, right, a, z, gate, top, .. }: &Room, color: u
             b.box_(Mat::BASE, d, (left + right) / 2., (top + h) / 2. + 0.004, right - left, 0.162, 0.17, color);
         }
     }
+}
+/// Rise of the glass over the hall of Jinjeop above its walls.
+const DOME_RISE: f64 = 1.6;
+/// Jinjeop: past the gates a shallow dome of glass in white triangles lights the
+/// hall, on a column that branches like a tree. Dark slots are scattered over
+/// pale walls (23526). The real dome is larger and stands above the street.
+/// `glass` is the material of the panes and `high` the top of the walls.
+pub fn tree_dome(b: &Batch, r: &Room, glass: Mat, high: f64) {
+    const N: usize = 8;
+    const M: usize = 10;
+    const WALL: u32 = 0xdcdedb;
+    const FRAME: u32 = 0xf1f2f0;
+    let &Room { left, right, a, z, y, top, lane, .. } = r;
+    let (mid, wide, long) = ((left + right) / 2., right - left, z - a);
+    let at = |d: f64, x: f64| {
+        let (u, v) = ((x - mid) * 2. / wide, (d - a) * 2. / long - 1.);
+        high + DOME_RISE * (1. - u * u) * (1. - v * v)
+    };
+    for (x, s) in [(left, 1.), (right, -1.)] {
+        b.sweep(GLOSS_PAVING, a, z, &[P(x, top), P(x, high)], WALL, 1.6, 3.2);
+        for (i, d) in js::upto(a + 0.7, z - 0.5, 1.1).enumerate() {
+            let h = top + 0.45 + ((i * 5) % 7) as f64 / 7. * (high - top - 0.9);
+            b.box_(Mat::PAINT, d, x + s * 0.008, h, 0.016, 0.5, 0.07, 0x2f3134);
+        }
+    }
+    for d in [a, z] {
+        b.quad(GLOSS_PAVING, b.coord(d, left, top), b.coord(d, left, high), b.coord(d, right, high), b.coord(d, right, top), WALL, 1.6);
+    }
+    // Every other row of knots is half a pane out of step.
+    let knot = |j: usize, i: usize| {
+        let d = a + long * j as f64 / M as f64;
+        let x = js::min(right, left + wide * (i as f64 + if j % 2 == 1 { 0.5 } else { 0. }) / N as f64);
+        (d, x)
+    };
+    let bar = |p: (f64, f64), q: (f64, f64), thick: f64| {
+        b.rod(Mat::PAINT, b.coord(p.0, p.1, at(p.0, p.1) - 0.04), b.coord(q.0, q.1, at(q.0, q.1) - 0.04), thick, FRAME, 0.);
+    };
+    for j in 0..=M {
+        for i in 0..N {
+            bar(knot(j, i), knot(j, i + 1), 0.045);
+        }
+        if j == M {
+            break;
+        }
+        let (d, e) = (knot(j, 0).0, knot(j + 1, 0).0);
+        for i in 0..=N {
+            bar(knot(j, i), knot(j + 1, i), 0.045);
+            if j % 2 == 1 && i < N {
+                bar(knot(j, i), knot(j + 1, i + 1), 0.045);
+            } else if j % 2 == 0 && i > 0 {
+                bar(knot(j, i), knot(j + 1, i - 1), 0.045);
+            }
+        }
+        for i in 0..N {
+            let (l, r) = (left + wide * i as f64 / N as f64, left + wide * (i + 1) as f64 / N as f64);
+            b.quad(glass, b.coord(d, l, at(d, l)), b.coord(e, l, at(e, l)), b.coord(e, r, at(e, r)), b.coord(d, r, at(d, r)), 0xfffaf2, 1.);
+        }
+    }
+    // The trunk keeps clear of the tactile path.
+    let d = (a + z) / 2.;
+    let x = if js::abs(mid - lane) < 1. { lane + if lane > mid { -1.2 } else { 1.2 } } else { mid };
+    let fork = y + 2.7;
+    b.pole(Mat::PAINT, d, x, (y + fork) / 2., 0.17, fork - y, FRAME);
+    b.pole(Mat::STEEL, d, x, y + 0.14, 0.24, 0.28, 0xb4b8b9);
+    for i in js::range(0., 5.) {
+        let t = PI * 2. * i / 5. + 0.3;
+        let (p, q) = (d + js::cos(t) * js::min(2.6, long * 0.3), x + js::sin(t) * js::min(2., wide * 0.3));
+        b.rod(Mat::PAINT, b.coord(d, x, fork - 0.05), b.coord(p, q, at(p, q) - 0.08), 0.085, FRAME, 0.);
+    }
+    b.face(Mat::SHADOW, d, x, y + 0.03, 1.6, 1.6, 0., WHITE, -HALF);
 }
 /// Half the width of the raised middle at Garak Market.
 fn cove_half(left: f64, right: f64) -> f64 {
