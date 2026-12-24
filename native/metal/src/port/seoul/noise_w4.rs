@@ -95,9 +95,9 @@ pub static ROWS: &[NoiseRow] = &[
     // y1SC3C0GhiI 2268–2274 s
     ("Kh", "이천", "부발", 0.845, 0.888, 1., "slateGlass"),
     // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
-    ("Kh", "이천", "부발", 0.88, 0.975, -1., "sheerNet"),
-    ("Kh", "이천", "부발", 0.888, 0.975, 1., "sheerNet"),
-    ("Kh", "부발", "세종대왕릉", 0.012, 0.072, 0., "sheerNet"),
+    ("Kh", "이천", "부발", 0.88, 0.956, -1., "sheerNet"),
+    ("Kh", "이천", "부발", 0.888, 0.956, 1., "sheerNet"),
+    ("Kh", "부발", "세종대왕릉", 0.0205, 0.072, 0., "sheerNet"),
     // y1SC3C0GhiI 2793–2805 s
     ("Kh", "세종대왕릉", "여주", 0.092, 0.149, 1., "glass"),
     // te6Zs1Dt26g 2496–2523 s
@@ -152,6 +152,8 @@ pub static ROWS: &[NoiseRow] = &[
     // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
     // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
     // uses other tracks here.
+    // Kinds and order of the walls are read off the film; heights and colours are
+    // judged by eye. https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3300s
     ("K1", "신도림", "영등포", 0.4, 0.455, -1., "bluePale"),
     ("K1", "신도림", "영등포", 0.455, 0.77, -1., "copedWall"),
     ("K1", "신도림", "영등포", 0.78, 0.905, -1., "ivyBank"),

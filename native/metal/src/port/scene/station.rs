@@ -65,7 +65,7 @@ use super::stations::line2_adverts::door_adverts;
 use super::stations::line2_benches::{back_to_back, paired_bench};
 use super::stations::line2_finish::{door_lining, elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::line_floors::{floor_pattern, lay_floor};
-use super::stations::idle_edge::{idle_edge, idle_outer, middle_pair};
+use super::stations::idle_edge::{door_rails, idle_edge, idle_outer, middle_pair};
 use super::stations::plastic_seats::{
     octagon_bench, outer_seat, plastic_seats, ring_seats, seat_materials, slab_seat, stone_column, twin_seats, wall_seat, FRET, STONE_RADIUS,
 };
@@ -1187,7 +1187,7 @@ impl Core {
             return;
         }
         let [tiles, trim, dark, _] = self.palette;
-        // Seoul's blocks are nearer orange than the lemon yellow of Tokyo.
+        // Seoul's blocks are ochre, not the lemon yellow of Tokyo.
         let tactile = self.yellow();
         let polished = self.c.line.code == "Kg" && ["D09", "D10"].contains(&&*st.stop.code);
         let luminous = |d: f64, _x: f64, _y: f64| {
@@ -1546,7 +1546,7 @@ impl Core {
             let unmarked = self.finish.is_some_and(|p| p.lead || railway && !p.guide);
             if self.finish.is_some_and(|p| p.trail) && side_belt(&self.c, st).is_none() && (left == wall || right == far_wall) {
                 let x = if left == wall { left + 0.95 } else { right - 0.95 };
-                b.sweep(Mat::RIBS, a, z, &[P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, a, z, &[P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
             }
             if !self.nine
                 && self.fit.is_none()
@@ -1569,7 +1569,7 @@ impl Core {
                     None => {
                         // At Namwirye the guiding path only serves the middle of the platform.
                         let half = if self.outdoor && self.door_pads { 40. } else { st.half + 100. };
-                        b.sweep(Mat::RIBS, js::max(a, st.d - half), js::min(z, st.d + half), &strip, if self.warm() { self.yellow() } else { color(0xfbd484) }, 0.3, 3.2);
+                        b.sweep(Mat::RIBS, js::max(a, st.d - half), js::min(z, st.d + half), &strip, if self.warm() { self.yellow() } else { color(TACTILE_TINT) }, 0.3, 3.2);
                     }
                     Some(color) => b.sweep(Mat::BASE, a, z, &strip, color, 1., 3.2),
                 }
@@ -2088,8 +2088,10 @@ impl Core {
                             b.box_(Mat::PAINT, d, x + 0.113 * sign, h, 0.2, w / 4. + 0.12, w + 0.11, 0x32353d);
                         }
                         b.face(self.labels.map, d, x + 0.227 * sign, h, w, w / 4., facing, WHITE, 0.);
-                    } else if self.c.line.code != "Kl" {
-                        // The Ui-Sinseol Line sells no advertising space on its platforms.
+                    } else if !matches!(&*self.c.line.code, "Kc" | "Kl") {
+                        // The Ui-Sinseol Line sells no advertising space on its platforms,
+                        // and the walls from Hyochang Park to Gajwa hold only name boards
+                        // and benches (18504, 360, 931).
                         posters(d, h, 0.061);
                     }
                     if kit && d > a + 3. && d < z - 3. {
@@ -2298,6 +2300,13 @@ impl Core {
             let positions = doors_of(edge_x);
             // Trains turn back from one edge at Jipyeong. The other has a railing.
             if !animated && self.c.line.code == "Kc" && st.stop.code == "K138" && !self.c.line.shared {
+                return;
+            }
+            // Dorasan has tube frames between the doors of the train instead of
+            // screens, and a pad behind the row of studs at each one (2102).
+            if self.c.line.code.starts_with("Kc") && st.stop.code == "K338" {
+                door_rails(b, positions, edge_x + s * 0.32, f, width, self.a, self.z);
+                doorway_marks(b, positions, edge_x, s, f, width, self.y, Doors::Line, false, color(TACTILE_TINT), true, None);
                 return;
             }
             self.screened.borrow_mut().push(edge_x);
@@ -2592,7 +2601,7 @@ impl Core {
         let idle = |x: f64, s: f64, kind: Barrier| {
             if self.finish.is_some_and(|p| p.trail) {
                 let q = x + s * 0.62;
-                b.sweep(Mat::RIBS, self.a, self.z, &[P(q - 0.15, f + 0.009), P(q + 0.15, f + 0.009)], 0xfbd484, 0.3, 3.2);
+                b.sweep(Mat::RIBS, self.a, self.z, &[P(q - 0.15, f + 0.009), P(q + 0.15, f + 0.009)], TACTILE_TINT, 0.3, 3.2);
             }
             let doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(doors_of(x)).copied().collect();
             through_rail(b, &doors, self.a, self.z, x, s, f, width, kind);

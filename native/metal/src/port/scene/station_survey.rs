@@ -62,10 +62,28 @@ fn color(s: &str) -> u32 {
 }
 
 /// Paving read again from photographs taken nearer to the floor.
-const FLOORS: [((&str, &str), u32); 1] = [
+const FLOORS: [((&str, &str), u32); 5] = [
+    // Yongsan: grey polished granite (26716, 27775, 18816).
+    (("Kc", "K110"), 0x858480),
     // Yangpyeong: warm speckled granite (37941).
     (("Kc", "K135"), 0xa59b8c),
+    // Jipyeong: grey granite (6006).
+    (("Kc", "K138"), 0xa6a49e),
+    // Daeseong-ri: pale grey granite (26757).
+    (("Kf", "P131"), 0xa9a7a1),
+    (("KfG", "P131"), 0xa9a7a1),
 ];
+
+/// Foot of the columns read again from photographs in better light.
+const FEET: [((&str, &str), u32); 2] = [
+    // Cheongnyangni: salmon granite under pale granite (4223, 42002).
+    (("Kc", "K117"), 0xa57965),
+    (("Kf", "K117"), 0xa57965),
+];
+
+/// Slab of the platform under the station of Yongsan, unlit above the lamps
+/// (18816, 27775, 26716).
+const DARK_SLAB: ((&str, &str), u32) = (("Kc", "K110"), 0x4e4d4b);
 
 static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
@@ -92,6 +110,10 @@ static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
     }
     for ((route, id), floor) in FLOORS {
         stations.entry((route, id)).or_default().floor = Some(floor);
+    }
+    stations.entry(DARK_SLAB.0).or_default().ceiling = Some(DARK_SLAB.1);
+    for ((route, id), foot) in FEET {
+        stations.entry((route, id)).or_default().base = Some(foot);
     }
     // Read again beside whites of the same photographs: the grey ceiling of
     // Gangnam had taken the tint of the paving, the bricks of Sadang

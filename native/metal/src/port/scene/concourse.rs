@@ -25,7 +25,7 @@ use super::stations::nine_late;
 use super::stations::rail_halls::{self, Ends, rail_hall};
 use super::stations::slat_tile::{slat_shaft, slats};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
-use super::stations::uline_hall::{in_uline_oval, u_line_floor, u_line_office, u_line_oval, u_line_ring};
+use super::stations::uline_hall::{in_uline_oval, u_line_adjuster, u_line_floor, u_line_office, u_line_oval, u_line_ring};
 use super::stations::bridge_hall::hall_footing;
 use super::stations::line34_halls::Way;
 use super::stations::line1_halls::{charcoal_boards, slat_ceiling, slat_hall, steel_heads};
@@ -361,7 +361,7 @@ pub fn hall_over(
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
-enum Pattern {
+pub enum Pattern {
     /// Cross bands.
     #[default]
     Cross,
@@ -387,6 +387,18 @@ enum Pattern {
     Rungs,
     /// Long slabs far apart.
     Slabs,
+    /// A close net of narrow dark lines.
+    Net,
+    /// Single large dark slabs far apart.
+    Blocks,
+    /// The same with every other slab in brown.
+    Motley,
+    /// Grey bands both ways with small black stones where they meet.
+    Lattice,
+    /// Grey bands across that start from either wall in turn.
+    Steps,
+    /// Narrow strips that lie along the hall.
+    Streaks,
     /// No inlay at all.
     Plain,
 }
@@ -1867,6 +1879,17 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if rail.painted {
             paint.shell = Some(Clad::Panel);
         }
+        if rail.square {
+            paint.column = Some(Column::Square);
+        }
+        if rail.clear {
+            paint.column = Some(Column::None);
+        }
+        paint.pattern = rail.pattern.unwrap_or(paint.pattern);
+        paint.spot = rail.spot.or(paint.spot);
+        paint.shades.inlay = rail.inlay.or(paint.shades.inlay);
+        paint.shades.floor = Some(rail_halls::warm(rail.floor.or(paint.shades.floor).unwrap_or(dress.floor)));
+        paint.shades.wall = Some(rail_halls::warm(paint.shades.wall.unwrap_or(dress.wall)));
     }
     let paint = paint;
     let shades = &paint.shades;
@@ -2161,6 +2184,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     if let Some(flush) = &flush {
         u_line_ring(b, flush, top);
         u_line_office(b, hall);
+        u_line_adjuster(b, hall);
         u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
     }
     let slats = if tall == 0. { slat_hall(code, id) } else { None };
@@ -2344,6 +2368,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if rail.screen {
             rail_halls::rail_screen(b, hall, gate - 2.2, x0, lane, top);
         }
+        if let Some(over) = rail.over {
+            rail_halls::rail_over(b, hall, top, over);
+        }
         if let Some(color) = rail.ribs {
             rail_halls::rail_ribs(b, hall, top, color);
         }
@@ -2505,7 +2532,11 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
     let band = |u: f64, v: f64, l: f64, r: f64| b.sweep(stone, u, v, &[P(l, y + 0.004), P(r, y + 0.004)], color, slabs, 3.2);
     let l0 = left + 0.42;
     let r0 = right - 0.42;
-    if !matches!(paint.pattern, Pattern::Scatter | Pattern::Plain) {
+    let borderless = matches!(
+        paint.pattern,
+        Pattern::Scatter | Pattern::Plain | Pattern::Net | Pattern::Blocks | Pattern::Motley | Pattern::Lattice | Pattern::Steps | Pattern::Streaks
+    );
+    if !borderless {
         for [l, r] in [[left, l0], [r0, right]] {
             if hall.open.is_some() {
                 band(a, w0, l, r);
@@ -2560,6 +2591,76 @@ fn inlays(b: &Batch, hall: &Hall, paint: &Paints, stone: Mat, slabs: f64, landin
         Pattern::Rungs => {
             for d in js::upto(gate + 2.4, z - 0.8, 1.8) {
                 band(d, d + 0.2, l0, r0);
+            }
+        }
+        // Daeseongni (#29621, #26905): dark lines round every two slabs.
+        Pattern::Net => {
+            for [u, v] in fields {
+                for d in js::upto(u + 0.5, v - 0.2, 1.32) {
+                    band(d, d + 0.12, l0, r0);
+                }
+                for x in js::upto(l0 + 0.5, r0 - 0.2, 1.32) {
+                    band(u, v, x, x + 0.12);
+                }
+            }
+        }
+        // Paldang (#29799, #38006) and Gangchon (#29676). Which slabs are dark
+        // is an estimate.
+        Pattern::Blocks | Pattern::Motley => {
+            let brown = 0x9a8470;
+            for [u, v] in fields {
+                for (i, d) in fill(u + 0.4, 1.8, 0.6, v).enumerate() {
+                    let long = if i % 3 == 2 { 0.6 } else { 1.2 };
+                    for (j, x) in fill(l0 + 0.6 + (i * 5 % 8) as f64 * 0.6, 4.8, long, r0).enumerate() {
+                        let shade = if paint.pattern == Pattern::Motley && (i + j) % 2 == 1 { brown } else { color };
+                        b.sweep(stone, d, d + 0.6, &[P(x, y + 0.004), P(x + long, y + 0.004)], shade, slabs, 3.2);
+                    }
+                }
+            }
+        }
+        // Digital Media City (#26879, #26581).
+        Pattern::Lattice => {
+            for [u, v] in fields {
+                let rows: Vec<f64> = fill(u + 0.6, 2.7, 0.3, v).collect();
+                let files: Vec<f64> = fill(l0 + 0.9, 2.7, 0.3, r0).collect();
+                for &d in &rows {
+                    band(d, d + 0.3, l0, r0);
+                }
+                for &x in &files {
+                    // Between the bands across, so that no two lie on each other.
+                    let mut from = u;
+                    for &d in rows.iter().chain([&(v + 0.3)]) {
+                        band(from, js::min(d, v), x, x + 0.3);
+                        from = d + 0.3;
+                    }
+                }
+                for (i, &d) in rows.iter().enumerate() {
+                    for (j, &x) in files.iter().enumerate() {
+                        if (i + j) % 2 == 0 {
+                            b.face(Mat::BASE, d + 0.15, x + 0.15, y + 0.007, 0.3, 0.3, 0., 0x24262a, -HALF);
+                        }
+                    }
+                }
+            }
+        }
+        // Yadang (#40790).
+        Pattern::Steps => {
+            let w = r0 - l0;
+            for [u, v] in fields {
+                for (i, d) in fill(u + 0.6, 1.5, 0.3, v).enumerate() {
+                    let (l, r) = if i % 2 == 0 { (l0, l0 + w * 0.68) } else { (l0 + w * 0.32, r0) };
+                    band(d, d + 0.3, l, r);
+                }
+            }
+        }
+        // Gangmae (#30282, #39444).
+        Pattern::Streaks => {
+            for [u, v] in fields {
+                for (i, x) in fill(l0 + 0.9, 1.8, 0.24, r0).enumerate() {
+                    for d in fill(u + 0.4 + odd(i) * 1.2, 4.2, 2.4, v) {
+                        band(d, d + 2.4, x, x + 0.24);
+                    }
+                }
             }
         }
         // Seodongtan (#30608, #32922): a few long dark slabs, far apart.

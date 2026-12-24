@@ -1,5 +1,6 @@
 //! src/scene. One file per web module, named in snake case.
 pub mod exit_shape;
+pub mod acoustic_wall;
 pub mod adaptive;
 pub mod airport_stations;
 pub mod arex_west;
@@ -44,6 +45,7 @@ pub mod wreck_view;
 pub mod distant_city;
 pub mod dobong;
 pub mod dongho_truss;
+pub mod dumugae;
 pub mod exterior;
 pub mod far_bridges;
 pub mod far_corridor;

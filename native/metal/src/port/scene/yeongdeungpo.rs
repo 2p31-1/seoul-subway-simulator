@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 const SANS: Stack = &["sans-serif"];
 /// Distances from the platforms. +1 is the Sindorim side.
+/// Read off the film named at the Sindorim rows of `noise_w4`.
 const OUTER_EDGE: [(f64, f64, f64, &str); 4] =
     [(153., 357., 1., "ivyBank"), (367., 475., 1., "copedWall"), (153., 210., -1., "lowFence"), (337., 475., -1., "fenceRail")];
 
@@ -199,7 +200,7 @@ pub fn yeongdeungpo_yard(b: &Batch, st: &Platform, a: f64, z: f64) {
         let (from, to, side) = (js::max(a, first), js::min(z, last), c.dir);
         if from < to {
             let run = verge::Barrier { first, last, side, style, a: from, z: to };
-            verge::barrier(b, &run, side, &barrier, Some(verge::Place { x: &barrier, lift: &|_| 0., deep: 0.7 }));
+            verge::barrier(b, &run, side, &barrier, Some(verge::Place { x: &barrier, lift: &|_| 0., deep: 0.7, free: [false; 2] }));
         }
     }
     let lo = js::max(a, st.d - 145.);

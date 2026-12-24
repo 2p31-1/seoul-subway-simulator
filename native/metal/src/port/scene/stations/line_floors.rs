@@ -12,6 +12,7 @@ use crate::scene::stations::platform_form::Floor;
 // inwards and is mirrored at the other edge. Widths come from the count of
 // floor stones beside them, and the pitch along the track is an estimate.
 struct Piece {
+    /// Negative distances count from the middle outwards.
     u: [f64; 2],
     a: f64,
     z: f64,
@@ -51,6 +52,8 @@ impl Pattern {
     }
 }
 const BLACK: u32 = 0x3b3c3f;
+/// Far side of a strip that meets its mirror image.
+const MIDDLE: f64 = f64::INFINITY;
 fn strip(l: f64, r: f64, a: f64, z: f64, color: u32) -> Piece {
     Piece { u: [l, r], a, z, color }
 }
@@ -115,9 +118,18 @@ pub fn floor_pattern(route: &str, id: &str) -> Option<Pattern> {
         ("Kc" | "KcS", "K324") => (9., vec![strip(1.45, 2.05, 0., 3.6, 0x55565a)]),
         // Yadang: short dark bars across the middle of the walkway (18935).
         ("Kc" | "KcS", "K328") => (1.8, vec![strip(2.4, 4.7, 0., 0.2, 0x4c4e55)]),
-        // Daeseong-ri: dark bars across the middle of the walkway, every other one
-        // set back (26757, 27834).
-        ("Kf" | "KfG", "P131") => (3.6, vec![strip(2.1, 3.7, 0., 0.6, 0x6b6c70), strip(2.7, 3.7, 1.8, 2.4, 0x6b6c70)]),
+        // Daeseong-ri: dark bars right across the middle of the walkway, every
+        // other one shorter (26757, 27834).
+        ("Kf" | "KfG", "P131") => (3.6, vec![strip(2.1, MIDDLE, 0., 0.6, 0x6b6c70), strip(2.7, MIDDLE, 1.8, 2.4, 0x6b6c70)]),
+        // Gapyeong: a dark line runs the whole platform on both sides of the
+        // columns (26912, 34870, 54120).
+        ("Kf" | "KfG", "P134") => (0., vec![strip(-1.02, -0.76, 0., 0., 0x55565b)]),
+        // Cheongnyangni: four dark stones out of step in two rows, again and again
+        // along the walkway (4223, 19368). The spacing is an estimate.
+        ("Kc" | "Kf" | "KfG", "K117") => {
+            let stone = |u: f64, a: f64| strip(u, u + 0.6, a, a + 0.6, 0x5b6165);
+            (14.4, vec![stone(2.4, 0.), stone(3.6, 0.), stone(3., 0.6), stone(4.2, 0.6)])
+        }
         ("K4", "417") => (4.8, chequer(0xb8aea9)),
         // Hansung University: a grey grid.
         ("K4", "419") => (6.4, vec![strip(1.2, 1.6, 0., 6.4, 0x84858a),strip(1.6, 4.4, 0., 0.4, 0x84858a)]),
@@ -253,8 +265,20 @@ pub fn lay_floor(
     let place = |&Piece { u: [l, far], color, .. }: &Piece, from: f64, to: f64| {
         // Leave the middle clear where the platform tapers, and stop at a wall.
         let closed = wall != 0.;
-        let r = if closed { js::min(far, right - left - 0.12) } else { far };
-        if r - l < 0.1 || r > (right - left) / 2. && !closed {
+        let half = (right - left) / 2.;
+        if l < 0. {
+            for s in [-1., 1.] {
+                let [p, q] = [l, far].map(|u| left + half - s * u);
+                lay(js::min(p, q), js::max(p, q), from, to, color);
+            }
+            return;
+        }
+        let r = match (closed, far == MIDDLE) {
+            (true, _) => js::min(far, right - left - 0.12),
+            (false, true) => half,
+            (false, false) => far,
+        };
+        if r - l < 0.1 || r > half && !closed {
             return;
         }
         if wall >= 0. {

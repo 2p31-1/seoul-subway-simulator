@@ -406,6 +406,10 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
             });
         }
     }
+    // Yongsan: an unbroken yellow row with red studs at the doors (26716, 27775).
+    if let Some(k) = known.get_mut(&("Kc", "K110")) {
+        k.doors = None;
+    }
     if !WEB_LOOK {
         known.entry(("K7", "734")).or_default().wall = Some(Wall::Folded);
     }
@@ -657,7 +661,7 @@ pub fn wall_light(route: &str, top: f64) -> [(f64, f64); 5] {
 }
 
 /// Multiplies the yellow tactile sheets. Matched to platform photographs by eye.
-pub const TACTILE_TINT: u32 = 0xf0cc9c;
+pub const TACTILE_TINT: u32 = 0xf6ecdc;
 const TONE: [&str; 4] = ["#eeeeec", "#e6e6e4", "#ebebe9", "#e3e3e1"];
 // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
 // The joints are twice as wide here as the 3 mm of the photographs (26802,
@@ -1888,6 +1892,10 @@ pub fn floor_finish(route: &str, id: &str, outdoor: bool) -> Mat {
     // Every EverLine hall is roofed. Its dark granite is polished, and so are the
     // decks of Incheon Line 2 (#19365, #19363) except at Incheon Grand Park.
     if route == "Kk" || route == "Kb" && id != "I226" || route == "Ka" && id == "I110" {
+        GLOSS_PAVING
+    } else if route.starts_with("Kj") || matches!(route.get(..2), Some("Kc" | "Kf")) && matches!(id, "K110" | "K114" | "K117") {
+        // Lamps and doors mirror in the floors of the U Line (29351, 36456),
+        // Yongsan (26716, 27775), Oksu (26566) and Cheongnyangni (4223, 42003).
         GLOSS_PAVING
     } else if outdoor {
         open_paving(route, id)
