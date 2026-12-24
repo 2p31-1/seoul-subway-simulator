@@ -180,15 +180,15 @@ impl Home {
     pub fn mirrored(&self) -> bool {
         self.sign < 0.
     }
-    /// 기준 선형으로. `course`가 차선일 때만 부른다.
-    pub fn to_reference(&self) -> Option<Self> {
+    /// 반대 방향의 선형으로. 차선이면 기준 선형, 기준 선형이면 차선이다.
+    pub fn turned(&self) -> Option<Self> {
         let c = &self.course;
-        let lane = c.track.lane.as_ref()?;
-        Some(Self { course: lane.course.clone(), sign: -self.sign, shift: c.length - self.shift })
+        let other = c.track.lane.as_ref().map(|lane| &lane.course).or(c.track.facing.as_ref().map(|f| &f.0))?;
+        Some(Self { course: other.clone(), sign: -self.sign, shift: c.length - self.shift })
     }
     /// 이 자리에서 그대로 따르는 줄기로. 옆 선로를 달리면 None이다.
-    pub fn to_trunk(&self, d: f64) -> Option<Self> {
-        let at = self.reference(d);
+    /// `at`은 `course`의 거리다.
+    pub fn on_trunk(&self, at: f64) -> Option<Self> {
         let (on, _) = on(&self.course, at).filter(|(on, w)| *w == 1. && !on.row.between() && on.roads(at)[0] == 0.)?;
         Some(Self { course: on.course.clone(), sign: self.sign, shift: self.shift + on.shift })
     }
@@ -197,7 +197,7 @@ impl Home {
         loop {
             let [from, to] = home.span(a, z);
             let c = home.course.clone();
-            if let Some(next) = home.to_reference() {
+            if let Some(next) = home.turned().filter(|_| c.track.lane.is_some()) {
                 if !common(&c, from, to) {
                     return home;
                 }

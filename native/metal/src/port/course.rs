@@ -93,6 +93,9 @@ pub struct Track {
     /// Metres along the rails of the opposite road, by the samples of the
     /// train that runs there (seoul/lanes.rs).
     pub beside_run: Option<Arc<[f64]>>,
+    /// The mapped distance to the opposite road and how far it applies, from 0
+    /// to 1, per sample of the reference course (seoul/lanes.rs).
+    pub spread: Option<Arc<[[f64; 2]]>>,
     /// The course of the trains on the opposite road, where they share this one.
     pub facing: Option<crate::seoul::lanes::Facing>,
     /// Where this reference course runs over that of another line (seoul/trunk.rs).

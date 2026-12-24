@@ -358,13 +358,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         None
     };
     let (mut path, mut distances) = trace(changed.as_ref().unwrap_or(legs));
-    // At Yeoju the mapped stop nodes are near opposite ends of the
-    // island. Locate the formation centres with room for the leading cab.
+    // At Yeoju the mapped stop nodes are 78 m apart, each at the leading cab of
+    // a four-car train in the middle of the island (OSM 628199084 and 628199087).
+    // Both trains stop there, 40.9 m short of the node of the arriving one.
     // Moving the first point changes chainage for every subsequent point.
     if kh {
         let n = path.len();
         let (end, inner) = if down { (n - 1, path[n - 2]) } else { (0, path[1]) };
-        let shift = if down { 15.2 } else { -11.45 };
+        let shift = if down { 40.9 } else { -37.1 };
         let [x, z, _] = path[end];
         let fraction = shift / hypot(&[inner[0] - x, inner[1] - z]);
         path[end][0] += fraction * (inner[0] - x);
@@ -378,6 +379,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         }
     }
     let mut markers = distances.clone();
+    // The survey fractions of the last leg are those between the nodes.
+    if kh {
+        if down {
+            *markers.last_mut().expect("no stops") += 40.9;
+        } else {
+            markers[0] = 37.1;
+        }
+    }
     // A stop_position at the leading end of a train is not the centre of
     // its platform. Project the shared map pin back onto each physical rail,
     // restricting the search window so a neighbouring line cannot win.
@@ -600,6 +609,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let jangam = key == "K7" && code == "709";
         // One road ends at one platform inside the depot hall at Sinnae.
         let sinnae = key == "K6" && code == "648";
+        // The branch platform at Kkachisan has one road, towards that of Line 5.
+        let kkachisan = key == "K2D" && code == "234-4";
         // One road and one platform on its north side (#29543, #4934, #31404).
         let uncheon = key == "KcN" && code == "K336";
         let dobongsan = key == "K7" && code == "710";
@@ -644,7 +655,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        if jangam || sinnae || uncheon || dobongsan || terminal || gimpo {
+        if jangam || sinnae || kkachisan || uncheon || dobongsan || terminal || gimpo {
             siding = None;
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
@@ -669,6 +680,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // The Sinjeong branch has a side platform of its own above the loop.
         let sinjeong = key == "K2D" && name == "신도림";
         let island = if jangam
+            || kkachisan
             || sinjeong
             || dobongsan
             || walled
@@ -976,7 +988,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
-        } else if jangam || sinnae || uncheon {
+        } else if jangam || sinnae || kkachisan || uncheon {
             1
         } else if jungnang || terminal && code == "A10" {
             pick(1, 2)
@@ -1005,13 +1017,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if key == "K1G" { dir } else { -1. }
         } else if jangam || uncheon {
             dir
-        } else if sinnae {
+        } else if sinnae || kkachisan {
             -dir
         } else {
             turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam || sinnae || uncheon || looped {
+            if jangam || sinnae || kkachisan || uncheon || looped {
                 "stacked"
             } else if island {
                 "island"

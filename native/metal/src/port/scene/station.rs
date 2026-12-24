@@ -342,8 +342,8 @@ impl Station {
         // The train of the player runs there against the course.
         let mirrored = shared.as_ref().is_some_and(|s| s.home.mirrored());
         let mut core = Core::new(c, kit, st, net);
-        if mirrored {
-            core.board(kit, rider, stop_at, net);
+        if let Some(stand) = shared.as_ref().filter(|_| mirrored) {
+            core.board(kit, rider, stop_at, net, stand.home.reference(stop_at.d));
         }
         if let Some((c, st)) = facing(rider, stop_at) {
             if !mirrored {
@@ -543,7 +543,7 @@ impl Core {
         let shibuya = stop == "G01";
         let elevated = st.outside || stop == "P144-1";
         let outdoor = elevated && code.starts_with('K');
-        let single = stacked && code == "K6";
+        let single = stacked && matches!(code, "K6" | "K2D");
         let isle = st.siding.as_deref() == Some("behind");
         let mixed = isle || st.siding.as_deref() == Some("beside");
         let gap = if single {
@@ -741,8 +741,8 @@ impl Core {
         core
     }
     /// For a train on the lane beside this course.
-    fn board(&mut self, kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network) {
-        self.batch.far = Some(Face::beside(&self.c, st));
+    fn board(&mut self, kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network, at: f64) {
+        self.batch.far = Some(Face::beside(&self.c, at, st));
         self.steps = Batch::new(c, kit, "Gap fillers");
         self.rider = Some((c.clone(), st.clone()));
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));

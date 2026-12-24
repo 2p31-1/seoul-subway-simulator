@@ -69,7 +69,7 @@ use super::stations::sindun::{open_fields, walled_cut};
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_points, ui_spacing};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
-use super::turnout::{Axis, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
+use super::turnout::{Axis, lone_road, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, barriers, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
@@ -176,10 +176,10 @@ fn own_siding(c: &Course, d: f64) -> f64 {
     if c.line.code == "K1" && s.layout.as_deref() == Some("twin") {
         return gyeongin_siding(s, d, base);
     }
-    if matches!(s.siding.as_deref(), Some("outer" | "middle" | "beside")) {
+    if matches!(s.siding.as_deref(), Some("outer" | "middle" | "beside" | "across")) {
         return base + island_width(c, d);
     }
-    if s.siding.as_deref() == Some("behind") {
+    if matches!(s.siding.as_deref(), Some("behind" | "beyond")) {
         return -base - island_width(c, d);
     }
     if s.siding.as_deref() == Some("inner") {
@@ -254,7 +254,7 @@ fn own_gap(c: &Course, d: f64) -> f64 {
     if s.siding.as_deref() == Some("middle") {
         return base * (1. - split_at(c, d)) + 2. * siding_at(c, d);
     }
-    if s.siding.as_deref() == Some("beside") {
+    if matches!(s.siding.as_deref(), Some("beside" | "across")) {
         return base + siding_at(c, d);
     }
     if c.line.code == "K1" && s.stop.code == "161" {
@@ -292,8 +292,9 @@ fn right_edge(c: &Course, d: f64) -> f64 {
 pub fn side_roads(c: &Course, d: f64) -> impl Iterator<Item = f64> + use<> {
     let usual = (!on_map(c, d)).then(|| {
         let extra = siding_at(c, d);
-        let single = matches!(c.nearest(d).siding.as_deref(), Some("beside" | "behind"));
-        std::iter::once(extra).chain((!single).then(|| gap_at(c, d) - extra))
+        let lone = lone_road(c.nearest(d));
+        let own = (lone != Some(2)).then_some(extra);
+        own.into_iter().chain((lone != Some(1)).then(|| gap_at(c, d) - extra))
     });
     mapped_axes(c, d).chain(usual.into_iter().flatten())
 }
@@ -2301,10 +2302,13 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             if shared_bed {
                 loop_fill(b, start, end);
             }
-            rails(b, start, end, true, 1, None);
+            let lone = lone_road(st);
+            if lone != Some(2) {
+                rails(b, start, end, true, 1, None);
+            }
             let far = match st.siding.as_deref() {
                 Some("middle") => js::abs(mid - st.d) > fork_of(c, st) + 11.,
-                kind => !matches!(kind, Some("beside" | "behind")),
+                _ => lone != Some(1),
             };
             if far {
                 rails(b, start, end, true, 2, None);

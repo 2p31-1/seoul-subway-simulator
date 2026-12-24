@@ -67,9 +67,10 @@ pub struct Face {
     pub s: f64,
 }
 impl Face {
-    /// Where the train on a lane stops, seen from the reference course.
-    pub fn beside(map: &Course, st: &Platform) -> Self {
-        Self { x: gap_at(map, map.length - st.d) - st.side * st.edge, s: -st.side }
+    /// Where the train on the opposite road stops, seen from the course of the
+    /// model. `at` is the distance there.
+    pub fn beside(map: &Course, at: f64, st: &Platform) -> Self {
+        Self { x: gap_at(map, at) - st.side * st.edge, s: -st.side }
     }
     pub fn is(&self, x: f64, s: f64) -> bool {
         js::abs(self.x - x) < 0.05 && self.s == s
@@ -357,6 +358,8 @@ pub fn turn_exits(home: &Home, c: &Course, st: &Platform, list: &[PlatformExit])
 pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, aprons: &[Apron], far: Option<Face>, divided: bool) -> Vec<PlatformExit> {
     let f = c.line.train.floor - 0.026;
     let side = st.side;
+    // The edge the train stops at, and the way from it onto the platform.
+    let face = far.unwrap_or(Face { x: side * st.edge, s: side });
     let mut routes: Vec<PlatformExit> = vec![];
     let mut treads: Vec<Tread> = boxes.iter().filter_map(tread).collect();
     let ground = ground_gate(c, st).filter(|gate| side == gate.town);
@@ -474,9 +477,9 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
                 }
             }
             ("Km", "G100") => {
-                let wall = side * (st.edge + st.width.unwrap_or(0.));
+                let wall = face.x + face.s * st.width.unwrap_or(0.);
                 let d = st.d - dir * 9.6;
-                level(d, wall - side * 0.5, d, wall + side * 4.6, 1.6);
+                level(d, wall - face.s * 0.5, d, wall + face.s * 4.6, 1.6);
             }
             // Through the middle gate of the building behind the platform.
             ("KcN" | "KcD", "K336") => {
@@ -494,8 +497,8 @@ pub fn register_exits(c: &Course, st: &Platform, boxes: &[BoxCall], gap: f64, ap
             }
             // Through the wide end of the hall, between its two piers.
             ("K6", "648") => {
-                let back = side * (st.edge + st.width.unwrap_or(4.4));
-                level(st.d + dir * 73.5, back - side * 0.7, st.d + dir * 73.5, back + side * 4.4, 1.8);
+                let back = face.x + face.s * st.width.unwrap_or(4.4);
+                level(st.d + dir * 73.5, back - face.s * 0.7, st.d + dir * 73.5, back + face.s * 4.4, 1.8);
             }
             ("K9", "901") => {
                 for lane in [-0.485, 0.485] {
