@@ -270,6 +270,17 @@ fn joint(model: &mut Model, car: &mut Car, parent: usize, part: Part, origin: V,
     j.node
 }
 
+// 축에서 본 양끝의 가로·높이와 암 회전면에서 유리 쪽으로 들어가는 거리(m).
+// 차창 중앙으로 갈수록 유리가 조금 앞으로 나오므로 위 끝의 오프셋을 작게 둔다.
+const BLADE_ENDS: [V; 2] = [[-0.036, 0.306, 0.042], [-0.096, 0.812, 0.038]];
+const BLADE_RADIUS: f64 = 0.011;
+fn wiper_blade(s: f64, d: f64) -> [V; 2] {
+    BLADE_ENDS.map(|[x, y, inset]| {
+        let n = inset / 0.61_f64.hypot(1.);
+        [s * x, y - 0.61 * n, -d * (0.61 * y + n)]
+    })
+}
+
 fn wiper(s: f64, d: f64) -> Shapes {
     let m = mesh();
     // 전면창 경사에 맞춘 회전면에서 암과 고무날을 한 벌로 둔다.
@@ -279,7 +290,10 @@ fn wiper(s: f64, d: f64) -> Shapes {
     }
     m.rod(STEEL, CAST, p(-0.057, 0.), p(0.057, 0.), 0.018, 7., 0.018, true);
     m.rod(IRON, DARK, p(-0.138, 0.471), p(-0.011, 0.471), 0.014, 7., 0.014, true);
-    m.rod(RUBBERY, DARK, p(-0.096, 0.823), p(-0.036, 0.143), 0.019, 8., 0.019, true);
+    let [low, high] = wiper_blade(s, d);
+    let clip = crate::train::geometry::along(low, high, (0.471 - BLADE_ENDS[0][1]) / (BLADE_ENDS[1][1] - BLADE_ENDS[0][1]));
+    m.rod(IRON, CAST, [clip[0], 0.471, -d * 0.61 * 0.471], clip, 0.013, 8., 0.009, true);
+    m.rod(RUBBERY, DARK, high, low, BLADE_RADIUS, 8., BLADE_RADIUS, true);
     Shapes::pack(m, mesh(), mesh())
 }
 
@@ -1925,12 +1939,29 @@ mod tests {
                 centres += 1;
                 let s = j.home.elements[12].signum();
                 let closed = j.home.elements;
-                for t in [0., 0.25, 0.5, 0.75, 1.] {
-                    let e = j.at(t).elements;
-                    let [u, v, w] = [-s * 0.096, 0.823, -d * 0.823 * 0.61];
-                    let [x, y, z] = [0, 1, 2].map(|k| e[k] * u + e[k + 4] * v + e[k + 8] * w + e[k + 12]);
-                    assert!(x * s > 0. && x.abs() < 1.18 && (2.78..3.63).contains(&y));
-                    assert!((z - closed[14] + d * 0.61 * (y - closed[13])).abs() < 1e-7);
+                let [low, high] = wiper_blade(s, d);
+                let q = 0.61_f64.hypot(1.);
+                // 실제 창은 |x|=0.06과 1.15 두 변을 잇는 평판이다. 네 꼭짓점에서 깊이를 보간한다.
+                let recess = |x: f64| 0.025 - 0.01 * (1. - x * x);
+                let slope = (recess(1.15) - recess(0.06)) / (1.15 - 0.06);
+                for k in 0..=80 {
+                    let e = j.at(k as f64 / 80.).elements;
+                    for sample in 0..=12 {
+                        let t = sample as f64 / 12.;
+                        let [u, v, w] = crate::train::geometry::along(low, high, t);
+                        let [x, y, z] = [0, 1, 2].map(|k| e[k] * u + e[k + 4] * v + e[k + 8] * w + e[k + 12]);
+                        assert!(x * s > 0. && x.abs() < 1.18 && (2.78..3.63).contains(&y));
+                        let inset = BLADE_ENDS[0][2] + t * (BLADE_ENDS[1][2] - BLADE_ENDS[0][2]);
+                        assert!((z - closed[14] + d * (0.61 * (y - closed[13]) + q * inset)).abs() < 1e-7);
+                        // 안쪽 개구부는 1.064×0.768m, 모서리 반경 18mm. 고무날 반경과 10mm 여유까지 확인한다.
+                        let dx = (x.abs() - 0.607).abs() - (0.532 - 0.018);
+                        let dy = (y - 3.205).abs() - (0.384 - 0.018);
+                        let edge = dx.max(0.).hypot(dy.max(0.)) + dx.max(dy).min(0.) - 0.018;
+                        assert!(edge + BLADE_RADIUS < -0.010, "닦개와 창틀 {k} {sample}");
+                        let pane = cab_nose(y) - recess(0.06) - slope * (x.abs() - 0.06);
+                        let gap = (d * z - pane) / q.hypot(slope) - BLADE_RADIUS;
+                        assert!((0.0005..0.009).contains(&gap), "닦개와 유리 {k} {sample} {gap}");
+                    }
                 }
             }
             assert_eq!(centres, 2);

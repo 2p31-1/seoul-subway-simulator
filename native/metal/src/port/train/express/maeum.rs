@@ -1757,6 +1757,86 @@ pub(super) fn far(kit: &Surfaces) -> Model {
     build(true, RUNNING).0.model
 }
 
+const SPEED_ZERO: f64 = -0.761 * js::PI;
+const SPEED_SWEEP: f64 = -1.48 * js::PI;
+const SPEED_LENGTH: f64 = 0.077;
+fn speed_mount() -> (V, f64) {
+    let [[left, top, zt], [right, _, _], [_, bottom, zb], _] = CAB.screens[2].corners;
+    let origin = [mix(left, right, 0.489), mix(bottom, top, 0.477), mix(zb, zt, 0.477) + 0.009];
+    (origin, ((zt - zb) / (top - bottom)).atan())
+}
+
+// 바늘이 회전하는 경사면에서 방사형 눈금을 만든다. 눈금은 기존대로 화면보다 z 방향 3 mm 앞이다.
+fn speed_marks(m: &CoachMesh) {
+    let ([x, y, z], pitch) = speed_mount();
+    // 경사진 면의 법선으로 되돌려 중심축이 바늘과 일치하게 한다.
+    let (sy, cy) = pitch.sin_cos();
+    let depth = 0.006 * cy;
+    for j in 0..=20 {
+        let angle = SPEED_ZERO + SPEED_SWEEP * (j as f64 / 20.);
+        let (sin, cos) = angle.sin_cos();
+        let (inner, half) = if j % 5 == 0 { (0.080, 0.0025) } else { (0.085, 0.0015) };
+        let at = |r: f64, side: f64| {
+            let along = r * sin + side * cos;
+            [x + r * cos - side * sin, y + along * cy + depth * sy, z + along * sy - depth * cy]
+        };
+        m.quad(
+            indoor(1.208),
+            LIP,
+            at(inner, -half),
+            at(0.090, -half),
+            at(0.090, half),
+            at(inner, half),
+            None,
+            None,
+            None,
+        );
+    }
+}
+
+// 흰 원형계의 바늘 두 개는 차량 z 방향으로 5 mm 떨어져 있다. 각각의 회전축과
+// 눈금 평면이 만나는 점에서 시작해 굵은 눈금도 가장자리 대신 중심을 맞춘다.
+fn pressure_marks(m: &CoachMesh, brake: bool) {
+    let (start, sweep, lift, steps) = if brake {
+        (-0.678 * js::PI, -1.314 * js::PI, 0.024, 16)
+    } else {
+        (-0.761 * js::PI, -1.48 * js::PI, 0.019, 64)
+    };
+    let (_, pitch) = speed_mount();
+    let (sy, cy) = pitch.sin_cos();
+    let z = -10.528 - (2.133 - 2.025) * 0.08 / 0.22 + lift;
+    for j in 0..=steps {
+        let major = !brake && j % 4 == 0;
+        let depth = (lift - if major { 0.014 } else { 0.015 }) * cy;
+        let (s, c) = (start + sweep * (j as f64 / steps as f64)).sin_cos();
+        let at = |r: f64, side: f64| {
+            let along = r * s + side * c;
+            [
+                0.145 + r * c - side * s,
+                2.133 + along * cy + depth * sy,
+                z + along * sy - depth * cy,
+            ]
+        };
+        if major {
+            m.quad(
+                TRIM,
+                FRAME,
+                at(0.074, -0.002),
+                at(0.082, -0.002),
+                at(0.082, 0.002),
+                at(0.074, 0.002),
+                None,
+                None,
+                None,
+            );
+        } else if brake {
+            m.rod(TRIM, rgb(0xb54645), at(0.058, 0.), at(0.063, 0.), 0.0014, 4., 0.0014, false);
+        } else {
+            m.rod(TRIM, FRAME, at(0.077, 0.), at(0.082, 0.), 0.0009, 4., 0.0009, false);
+        }
+    }
+}
+
 // 운전실 사진의 왼쪽 녹색 상태판, 편성도, 원형 속도계와 오른쪽 별도 화면.
 // 문자와 값은 나중에 게임에서 바꿀 수 있도록 CAB과 같은 네 모서리를 사용한다.
 fn instruments(m: &CoachMesh) {
@@ -1777,11 +1857,7 @@ fn instruments(m: &CoachMesh) {
         );
         let lamp = |x, y, w, h, c| m.sheet(indoor(1.208), c, &at(0.003), x, y, x + w, y + h, None);
         if k == 2 {
-            for j in 0..21 {
-                let t = 0.66 * js::PI + 1.68 * js::PI * j as f64 / 20.;
-                let tick = if j % 5 == 0 { 0.036 } else { 0.015 };
-                lamp(0.483 + 0.284 * t.cos(), 0.477 + 0.381 * t.sin(), tick, 0.023, LIP);
-            }
+            speed_marks(m);
             lamp(0.362, 0.186, 0.221, 0.075, rgb(0x2d86bc));
         } else if k == 1 {
             for j in 0..4 {
@@ -1824,12 +1900,8 @@ fn instruments(m: &CoachMesh) {
     for (d, r, c) in [(0.005, 0.103, SEAL), (0.01, 0.088, LIP)] {
         m.round(TRIM, c, &at(d), 0.145, 2.133, 2. * r, 2. * r, r, 6.);
     }
-    for j in 0..17 {
-        let a = js::PI * (0.761 + 1.48 * j as f64 / 16.);
-        let x = 0.145 + 0.074 * a.cos();
-        let y = 2.133 - 0.074 * a.sin();
-        m.sheet(TRIM, FRAME, &at(0.014), x, y, x + 0.004, y + 0.008, None);
-    }
+    pressure_marks(m, false);
+    pressure_marks(m, true);
     m.ring(STEEL, ALLOY, &at(0.014), 0.145, 2.133, 0.20, 0.20, 0.099, 0.007);
     for s in SIDES {
         for d in SIDES {
@@ -1845,19 +1917,6 @@ fn instruments(m: &CoachMesh) {
                 2.,
             );
         }
-    }
-    for j in 0..65 {
-        if j % 4 == 0 {
-            continue;
-        }
-        let a = js::PI * (0.761 + 1.48 * j as f64 / 64.);
-        let p = |r: f64| at(0.015)(0.145 + r * a.cos(), 2.133 - r * a.sin());
-        m.rod(TRIM, FRAME, p(0.077), p(0.082), 0.0009, 4., 0.0009, false);
-    }
-    for j in 0..=16 {
-        let a = js::PI * (0.678 + 1.314 * j as f64 / 16.);
-        let p = |r: f64| at(0.015)(0.145 + r * a.cos(), 2.133 - r * a.sin());
-        m.rod(TRIM, rgb(0xb54645), p(0.058), p(0.063), 0.0014, 4., 0.0014, false);
     }
     // 실제 사진의 신호등 위 적색 렌즈와 황색 기능 키. 눈금 글씨는 미확인이다.
     m.ring(IRON, ALLOY, &at(0.011), -0.049, 2.259, 0.06, 0.06, 0.03, 0.006);
@@ -2199,31 +2258,26 @@ fn cab_controls(model: &mut Model, car: &mut Car, parent: usize, i: usize, light
         );
     }
     // 액정 위의 속도 바늘 한 개, 바로 오른쪽 압력계 한 판의 복침. 틸트는 화면 기울기와 같다.
-    let [[left, top, zt], [right, _, _], [_, bottom, zb], _] = CAB.screens[2].corners;
-    let speed_center = [mix(left, right, 0.489), mix(bottom, top, 0.477), mix(zb, zt, 0.477) + 0.009];
-    let pitch = ((zt - zb) / (top - bottom)).atan();
+    let (speed_center, pitch) = speed_mount();
     let z = -10.528 - (2.133 - 2.025) * 0.08 / 0.22;
     for (name, origin, length, c) in [
-        ("speed", speed_center, 0.077, rgb(0xffbd4c)),
+        ("speed", speed_center, SPEED_LENGTH, rgb(0xffbd4c)),
         ("pressure_main", [0.145, 2.133, z + 0.019], 0.071, SEAL),
         ("pressure_brake", [0.145, 2.133, z + 0.024], 0.062, RED),
     ] {
         let m = lit_mesh();
         let f = if name == "speed" { indoor(1.57) } else { TRIM };
         // 한 축의 두 바늘은 지시량이 같아도 바깥 눈금과 안쪽 붉은 눈금을 가리킨다.
-        let t = if name == "pressure_brake" {
-            -0.678 * js::PI
-        } else {
-            -0.761 * js::PI
+        let (t, sweep) = match name {
+            "speed" => (SPEED_ZERO, SPEED_SWEEP),
+            "pressure_brake" => (-0.678 * js::PI, -1.314 * js::PI),
+            _ => (-0.761 * js::PI, -1.48 * js::PI),
         };
         let at = |r: f64| [r * t.cos(), r * t.sin(), 0.];
-        m.rod(f, c, at(-0.012), at(length), 0.0032, 7., 0.0013, true);
+        // 복침 회전면의 법선 거리는 4.699 mm다. 뿌리 둘의 반지름 합을 4.4 mm로 둔다.
+        let root = if name == "speed" { 0.0032 } else { 0.0022 };
+        m.rod(f, c, at(-0.012), at(length), root, 7., 0.0013, true);
         m.rod(STEEL, FRAME, [0., 0., -0.001], [0., 0., 0.002], 0.007, 10., 0.006, true);
-        let sweep = if name == "pressure_brake" {
-            -1.314 * js::PI
-        } else {
-            -1.48 * js::PI
-        };
         install(name, parent, pose(origin, pitch), Motion::Turn([0., 0., 1.], sweep), m);
     }
 
@@ -2984,6 +3038,64 @@ mod tests {
         }
     }
 
+    // 실제 바늘 끝 중심과 각 눈금의 정점 중심을 가동 마디의 XY 평면에서 대조한다.
+    fn check_dial_marks(detail: &Detail, &(car, name, node, home, motion): &Control) {
+        let Motion::Turn(axis, sweep) = motion else { panic!() };
+        assert_eq!(axis, [0., 0., 1.]);
+        let marks = mesh();
+        let (steps, length) = match name {
+            "speed" => {
+                speed_marks(&marks);
+                (20usize, SPEED_LENGTH)
+            }
+            "pressure_main" => {
+                pressure_marks(&marks, false);
+                (64, 0.071)
+            }
+            "pressure_brake" => {
+                pressure_marks(&marks, true);
+                (16, 0.062)
+            }
+            _ => unreachable!(),
+        };
+        let draw = detail.cars[car]
+            .near
+            .iter()
+            .map(|&k| &detail.model.draws[k])
+            .find(|d| d.node == node)
+            .unwrap();
+        let Shape::Coach(needle) = &draw.shape else { panic!() };
+        let [x, y, _] = needle
+            .vertices
+            .iter()
+            .map(|v| v.position.map(f64::from))
+            .find(|[x, y, z]| z.abs() < 1e-7 && (x.hypot(*y) - length).abs() < 1e-7)
+            .unwrap();
+        let scale = marks.take().body;
+        let mut rest = scale.vertices.as_slice();
+        let h = home.elements;
+        for j in 0..=steps {
+            // 직사각형 한 면 또는 사각봉 네 면. 안쪽 붉은 눈금의 중앙은 바늘 끝보다 1.5 mm 안이다.
+            let (count, radius, dz) = match name {
+                "speed" => (4, if j % 5 == 0 { 0.085 } else { 0.0875 }, 0.006),
+                "pressure_main" if j % 4 == 0 => (4, 0.078, 0.005),
+                "pressure_main" => (16, 0.0795, 0.004),
+                _ => (16, 0.0605, 0.009),
+            };
+            let (tick, next) = rest.split_at(count);
+            rest = next;
+            let delta = [0, 1, 2].map(|k| tick.iter().map(|v| f64::from(v.position[k])).sum::<f64>() / count as f64 - h[12 + k]);
+            let project = |offset: usize| (0..3).map(|i| delta[i] * h[offset + i]).sum::<f64>();
+            let (u, v) = (project(0), project(4));
+            let (s, c) = (sweep * (j as f64 / steps as f64)).sin_cos();
+            let (a, b) = (x * c - y * s, x * s + y * c);
+            assert!((u * a + v * b - length * radius).abs() < length * 1e-6, "{name} radius {j}");
+            assert!((u * b - v * a).abs() < length * 1e-6, "{name} angle {j}");
+            assert!((project(8) + dz * h[10]).abs() < 1e-6, "{name} depth {j}");
+        }
+        assert!(rest.is_empty());
+    }
+
     fn validate_controls(detail: &Detail, controls: &[Control]) {
         let names = [
             "throttle",
@@ -3054,13 +3166,38 @@ mod tests {
                 }
             }
             let speed = find("speed").3.elements;
+            for name in ["speed", "pressure_main", "pressure_brake"] {
+                check_dial_marks(detail, find(name));
+            }
             let corners = CAB.screens[2].corners;
             assert!(speed[12] > corners[0][0] && speed[12] < corners[1][0]);
             assert!(speed[13] > corners[2][1] && speed[13] < corners[0][1]);
             let main = find("pressure_main").3.elements;
             let brake = find("pressure_brake").3.elements;
             assert_eq!(&main[12..14], &brake[12..14]);
-            assert!(main[14] < brake[14]);
+            assert_eq!(&main[..12], &brake[..12]);
+            let dz = brake[14] - main[14];
+            assert!((dz - 0.005).abs() < 1e-9);
+            assert!((dz * main[10] - 0.004699).abs() < 1e-6);
+            // 두 마디 모두 로컬 Z축 회전이므로 모든 입력에서 바늘과 허브 전체의
+            // 축 방향 범위가 불변이다. 양쪽 끝과 중심에서만 검사하면 중간 교차를 놓친다.
+            let axial_range = |node: usize| {
+                let mut lo = f64::INFINITY;
+                let mut hi = f64::NEG_INFINITY;
+                for draw in car.near.iter().map(|&k| &detail.model.draws[k]).filter(|d| d.node == node) {
+                    let Shape::Coach(g) = &draw.shape else { panic!() };
+                    for v in &g.vertices {
+                        let z = f64::from(v.position[2]);
+                        lo = lo.min(z);
+                        hi = hi.max(z);
+                    }
+                }
+                assert!(lo < 0. && hi > 0. && lo >= -0.00220001 && hi <= 0.00220001);
+                (lo, hi)
+            };
+            let (_, main_front) = axial_range(find("pressure_main").2);
+            let (brake_back, _) = axial_range(find("pressure_brake").2);
+            assert!(dz * main[10] + brake_back - main_front > 0.0002989);
         }
     }
 
