@@ -16,6 +16,7 @@ use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::stations::hall_stands::plain_halls;
 use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
+use super::sunk_beside::in_ramp;
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css, guarded};
 use crate::course::Course;
 use crate::geom::*;
@@ -228,7 +229,7 @@ pub fn tree(b: &Batch, x: f64, y: f64, z: f64, height: f64, rng: &Random, width:
     matrix.make_rotation_y(rng.next() * PI);
     matrix.scale(v3(width * (0.86 + rng.next() * 0.36), height, width));
     matrix.set_position(x, y - height * if thicket && height < 6. { 0.27 } else { 0.078 }, z);
-    if b.on_street(x, z, js::min(2.2, width * 0.18)) {
+    if b.on_street(x, z, js::min(2.2, width * 0.18)) || in_ramp(&b.course, x, z, 0.3) {
         return;
     }
     b.add(&CROWNS[shape], FOLIAGE, &matrix, shade);
