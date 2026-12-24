@@ -1284,7 +1284,7 @@ mod tests {
                     let b = draw.shape.bounding_box();
                     assert!(b.min.y > -0.05 && b.max.y < 4.75, "{i} {b:?}");
                     assert!(b.min.x > -1.68 && b.max.x < 1.68, "{i} {b:?}");
-                    assert!(b.min.z >= -spec.half() - 0.005 && b.max.z <= spec.half() + 0.005, "{i} {b:?}");
+                    assert!(b.min.z >= -spec.half() && b.max.z <= spec.half(), "{i} {b:?}");
                 }
                 println!("{}호차 {tris} triangles", spec.number);
                 assert!(tris < limit, "car {i} {tris}/{limit}");
