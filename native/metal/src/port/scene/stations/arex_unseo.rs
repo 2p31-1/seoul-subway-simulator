@@ -37,7 +37,8 @@ pub fn unseo_roof(s: &Shed) {
                 return None;
             }
             if y > f + 0.5 && y < f + 3.7 {
-                return Some(Skin::Glass(0x7fb0b2));
+                // Photos 46909 and 24756.
+                return Some(Skin::Tinted(0x7fb0b2));
             }
             if u > inner + 0.6 && u < inner + 2.4 {
                 return Some(Skin::Glass(0xdfeaf0));

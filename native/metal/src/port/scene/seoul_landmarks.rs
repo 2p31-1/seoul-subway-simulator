@@ -13,7 +13,7 @@ use std::sync::{Arc, LazyLock};
 
 /// Centres from the same OSM footprints as seoul-buildings.bin. Keep these
 /// independent of the track direction and the line that streams the tile.
-pub const ESTATES: [&str; 4] = ["대 림", "동아그린", "현대한강", "북한강"];
+pub const ESTATES: [&str; 4] = ["가 람", "푸른마을", "너른한강", "북한강"];
 #[rustfmt::skip]
 const ICHON: [(usize, &[(f64, f64)]); 4] = [
     (0, &[(-1950., 4624.), (-2012., 4562.), (-2076., 4499.), (-2124., 4420.)]),

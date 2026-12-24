@@ -3,7 +3,7 @@ pub mod car;
 pub mod hall;
 
 use super::geometry::Batch;
-use super::land::Cell;
+use super::land::{Cell, Surface};
 use super::seoul_land::SeoulLand;
 use crate::geom::{Geometry, Matrix4, Vector3, v3};
 use crate::material::{Mat, Material, Surfaces, mat};
@@ -78,6 +78,19 @@ const GROUP: f64 = 125.;
 /// Metres from the middle of a group to the next detail.
 const REACH: [f64; 2] = [170., 480.];
 
+/// The rails under the ends of every car. None where the track is not drawn,
+/// or where the land rises over it, as at the foot of an embankment.
+fn standing(land: &SeoulLand, set: &Set) -> Option<Vec<Vector3>> {
+    let rails: Vec<_> = set.ends.iter().map(|&[x, z]| land.siding_level(x, z).map(|y| v3(x, y, z))).collect::<Option<_>>()?;
+    let clear = rails.windows(2).all(|p| {
+        (0..=4).all(|k| {
+            let at = *p[0].clone().lerp(p[1], k as f64 / 4.);
+            land.surface.ground(at.x, at.z) <= at.y - 0.05
+        })
+    });
+    clear.then_some(rails)
+}
+
 /// The trains of a 250 m cell, `minute` of the day in Seoul.
 pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
     let cell = |[x, z]: [f64; 2]| ((x / SIZE).floor() as i32, (z / SIZE).floor() as i32);
@@ -88,10 +101,7 @@ pub fn stabled(b: &Batch, land: &SeoulLand, (i, j): Cell, minute: f64) {
         if !middles.clone().any(|p| cell(p) == (i, j)) {
             continue;
         }
-        // On rails that are drawn, or the whole train is left out.
-        let Some(rails) = set.ends.iter().map(|&[x, z]| land.siding_level(x, z).map(|y| v3(x, y, z))).collect::<Option<Vec<_>>>() else {
-            continue;
-        };
+        let Some(rails) = standing(land, set) else { continue };
         let last = set.ends.len() - 2;
         for (n, at) in middles.enumerate().filter(|(_, p)| cell(*p) == (i, j)) {
             let kind = match n {
@@ -138,44 +148,48 @@ fn placed(tail: Vector3, head: Vector3) -> Instance {
 mod tests {
     use super::*;
 
+    type Depot = (f64, f64, usize, &'static [(&'static str, usize)]);
+    // Middle, capacity and fleet.
+    const DEPOTS: [Depot; 27] = [
+        (6616., 732., 404, &[("K2", 38), ("K1S", 6)]), // 군자
+        (-6360., -9386., 370, &[("K3", 20), ("K3R", 16)]), // 지축
+        (11735., 9455., 330, &[("K3", 29)]), // 수서
+        (-14949., -2465., 280, &[("K5", 40)]), // 방화
+        (17333., 657., 256, &[("K5", 40)]), // 고덕
+        (11461., -5107., 256, &[("K6", 39)]), // 신내
+        (6695., -15173., 216, &[("K7", 35), ("K6", 2)]), // 도봉
+        (-11876., 9688., 344, &[("K7", 38)]), // 천왕
+        (12638., 16253., 108, &[("K8", 29)]), // 모란
+        (-9915., 6096., 460, &[("K2", 42)]), // 신정
+        (-8782., 8175., 520, &[("K1", 74)]), // 구로
+        (7992., -4744., 190, &[("K1", 27)]), // 이문
+        (6391., 41099., 160, &[("K1", 23)]), // 병점
+        (-16951., -30097., 270, &[("Kc", 49)]), // 문산
+        (54453., 9328., 110, &[("Kc", 21)]), // 용문
+        (11402., 27662., 200, &[("Kd", 48)]), // 분당
+        (21234., -9165., 90, &[("Kf", 16)]), // 평내
+        (-21019., 21563., 330, &[("K4R", 30), ("Kd", 13), ("Ki", 17)]), // 시흥
+        (-20777., -310., 190, &[("Ka", 34)]), // 귤현
+        (5483., 29073., 84, &[("Kg", 20)]), // 광교
+        (-16462., -1354., 100, &[("K9", 24)]), // 개화
+        (-48407., 15138., 130, &[("Ke", 31)]), // 용유
+        (-19379., 14490., 62, &[("Kb", 43)]), // 운연
+        (-31978., -8120., 40, &[("Km", 29)]), // 김포한강
+        (16335., 35843., 30, &[("Kk", 30)]), // 용인 삼가
+        (7520., -6180., 30, &[("K1", 3)]),                             // 광운대역의 유치선
+        (6035., -1387., 8, &[("Kc", 1)]),                              // 청량리역의 유치선
+    ];
+
+    fn home(s: &Set) -> usize {
+        let away = |d: &Depot| (s.ends[0][0] - d.0).hypot(s.ends[0][1] - d.1);
+        let near = (0..DEPOTS.len()).min_by(|a, b| away(&DEPOTS[*a]).total_cmp(&away(&DEPOTS[*b])));
+        near.filter(|n| away(&DEPOTS[*n]) < 1300.).unwrap()
+    }
+
     /// Capacity in cars, and sets that belong there. For depots of Korail
     /// and private operators the capacity is an estimate from the fleet.
     #[test]
     fn depots_hold_no_more_than_they_can() {
-        type Depot = (f64, f64, usize, &'static [(&'static str, usize)]);
-        const DEPOTS: [Depot; 27] = [
-            (6616., 732., 404, &[("K2", 38), ("K1S", 6)]), // 군자
-            (-6360., -9386., 370, &[("K3", 20), ("K3R", 16)]), // 지축
-            (11735., 9455., 330, &[("K3", 29)]), // 수서
-            (-14949., -2465., 280, &[("K5", 40)]), // 방화
-            (17333., 657., 256, &[("K5", 40)]), // 고덕
-            (11461., -5107., 256, &[("K6", 39)]), // 신내
-            (6695., -15173., 216, &[("K7", 35), ("K6", 2)]), // 도봉
-            (-11876., 9688., 344, &[("K7", 38)]), // 천왕
-            (12638., 16253., 108, &[("K8", 29)]), // 모란
-            (-9915., 6096., 460, &[("K2", 42)]), // 신정
-            (-8782., 8175., 520, &[("K1", 74)]), // 구로
-            (7992., -4744., 190, &[("K1", 27)]), // 이문
-            (6391., 41099., 160, &[("K1", 23)]), // 병점
-            (-16951., -30097., 270, &[("Kc", 49)]), // 문산
-            (54453., 9328., 110, &[("Kc", 21)]), // 용문
-            (11402., 27662., 200, &[("Kd", 48)]), // 분당
-            (21234., -9165., 90, &[("Kf", 16)]), // 평내
-            (-21019., 21563., 330, &[("K4R", 30), ("Kd", 13), ("Ki", 17)]), // 시흥
-            (-20777., -310., 190, &[("Ka", 34)]), // 귤현
-            (5483., 29073., 84, &[("Kg", 20)]), // 광교
-            (-16462., -1354., 100, &[("K9", 24)]), // 개화
-            (-48407., 15138., 130, &[("Ke", 31)]), // 용유
-            (-19379., 14490., 62, &[("Kb", 43)]), // 운연
-            (-31978., -8120., 40, &[("Km", 29)]), // 김포한강
-            (16335., 35843., 30, &[("Kk", 30)]), // 용인 삼가
-            (7520., -6180., 30, &[("K1", 3)]),                             // 광운대역의 유치선
-            (6035., -1387., 8, &[("Kc", 1)]),                              // 청량리역의 유치선
-        ];
-        let home = |s: &Set| {
-            let away = |d: &Depot| (s.ends[0][0] - d.0).hypot(s.ends[0][1] - d.1);
-            (0..DEPOTS.len()).min_by(|a, b| away(&DEPOTS[*a]).total_cmp(&away(&DEPOTS[*b]))).filter(|n| away(&DEPOTS[*n]) < 1300.).unwrap()
-        };
         for (n, (.., cars, fleets)) in DEPOTS.iter().enumerate() {
             let here: Vec<_> = SETS.iter().filter(|s| home(s) == n).collect();
             let total: usize = here.iter().map(|s| s.ends.len() - 1).sum();

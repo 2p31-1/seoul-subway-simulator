@@ -1,6 +1,7 @@
 //! src/scene/exit-shape.ts
 use super::geometry::Batch;
 use super::stations::exit_form::{Glaze, Site, TINTED, Totem, exit_form};
+use super::stations::lean_exits::{Lean, lean};
 use super::stations::gurae_ring::{REACH, RING_V};
 use super::stations::nine_exits::{Single, single_exit};
 use super::stations::pipe_gate::{pipe_board, pipe_exit, pipes};
@@ -26,6 +27,8 @@ pub enum Shape {
     Ramp,
     /// White slab of Imae that bends down with the stairs.
     Sheet,
+    /// Own canopies of the newest stations, see lean_exits.rs.
+    Lean(Lean),
     Plain,
 }
 static LISTS: LazyLock<HashMap<&str, HashSet<String>>> = LazyLock::new(|| {
@@ -89,7 +92,10 @@ pub struct ExitShape {
 pub fn exit_shape(e: &Entrance) -> ExitShape {
     let form = exit_form(e);
     let read = form.cap || form.pier || form.flare || form.visor || form.round || form.slope || form.glaze.is_some();
-    let shape = if hoops(e).is_some() || single(e).is_some() {
+    let new = lean(e);
+    let shape = if let Some(kind) = new {
+        Shape::Lean(kind)
+    } else if hoops(e).is_some() || single(e).is_some() {
         Shape::Gate
     } else if e.roof == "open" || e.roof == "wall" || read {
         Shape::Plain
@@ -110,7 +116,7 @@ pub fn exit_shape(e: &Entrance) -> ExitShape {
     ExitShape {
         shape,
         pole,
-        bare: named || single(e).is_some(),
+        bare: named || single(e).is_some() || new.is_some_and(|kind| kind.board(e).is_none()),
         stone: form.stone || open && listed("stone", e),
         iron: open && (form.iron || listed("stone", e)),
     }
@@ -168,6 +174,11 @@ pub fn board(e: &Entrance, shape: Shape) -> Option<Board> {
         // A small one hangs below the copper roof, the other two have their pillar.
         _ if own == Some(Single::Shell) => plate(2.6, front + 1.1, 2., 0.25),
         _ if own == Some(Single::Ring) => plate(3.35, RING_V - REACH + 2.1, 3.1, 0.36),
+        Shape::Lean(kind) => {
+            let [h, v, width, height] = kind.board(e)?;
+            let size = if kind == Lean::Park { [104., 124.] } else { [512., 64.] };
+            Board { size, ..plate(h, v, width, height) }
+        }
         _ if own.is_some() => return None,
         Shape::Gate => {
             let width = js::min(w * 0.82, 3.);

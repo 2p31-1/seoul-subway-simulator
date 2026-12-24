@@ -4,13 +4,15 @@ use super::geometry::Batch;
 use super::land::Land;
 use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
 use super::stations::chowol_hall::chowol_hall;
+use super::stations::exit_court::exit_court;
+use super::stations::lean_exits::lean_roof;
 use super::stations::shell_roof::{shell_height, shell_roof, under_shell};
 use super::stations::hall_stands::plain_halls;
 use super::stations::street_lifts::at_street_lift;
 use super::stations::suin_exit::{front_parts, sheet, suin};
 use super::stations::exit_form::{
     PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, flare_roof, front_steps, front_visor, iron_rail, lanes,
-    pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof,
+    pier_roof, pier_signs, roof_head, round_walls, sloped_roof, stone_posts, truss_roof, lean_side, steps_reach,
 };
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::v3;
@@ -224,8 +226,14 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             pavement(w / 2. + right, back + rear),
             pavement(-w / 2. - left, back + rear),
         ];
+        // The newest exits stand on a paved forecourt.
+        let court = matches!(shape, Shape::Lean(_)) && raised.is_none() && !plain_halls();
+        if court {
+            let paving = |u: f64, v: f64| land.paving(x + c * u + s * v, z - s * u + c * v) - y;
+            exit_court(b, e, &site, &paving, front - steps_reach(e, form.steps), stepped, lean_side(e));
+        }
         for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
-            if distance <= 0. {
+            if distance <= 0. || court {
                 continue;
             }
             let j = (i + 1) % 4;
@@ -233,7 +241,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         if stepped {
             front_steps(e, &site, form.steps, skirt);
-        } else if ahead > 0. {
+        } else if ahead > 0. && !court {
             let end = |u| point(u, ground(u, front - ahead) - y + 0.08, front - ahead);
             b.quad(
                 Mat::PAINT,
@@ -333,6 +341,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             shell_roof(b, &site);
         } else if form.slope || shape == Shape::Slope {
             sloped_roof(b, e, &site, &form);
+        } else if let Shape::Lean(kind) = shape {
+            lean_roof(b, e, &site, kind);
         } else if shape == Shape::Curve {
             frame_roof(b, e, &site, &curved(e), front, tint);
         } else if shape == Shape::Portal {
@@ -416,7 +426,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     p.fill_rect(0., 0., w, h);
                     p.set_text_align(Align::Center);
                     p.set_text_baseline(Baseline::Middle);
-                    if shape == Shape::Portal && !plate.blue {
+                    if plate.size[0] < 200. && !plate.blue {
                         title(e.exit, w / 2., h * 0.46, 74., w - 14., 0xf2b92c);
                         title(e.station, w / 2., h * 0.88, 17., w - 8., white);
                     } else if plate.blue {

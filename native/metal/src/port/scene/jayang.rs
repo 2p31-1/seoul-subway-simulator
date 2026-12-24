@@ -7,6 +7,7 @@ use super::geometry::*;
 use super::korean_signs::station_font;
 use super::road_network::Road;
 use super::signs::Signs;
+use super::stations::jayang_mouths::{Stair, broad_mouth, hood_board};
 use super::ttukseom::{jayang_ramp_rows, ttukseom_road_level};
 use super::verge::verge_land;
 use crate::canvas::{Align, Baseline, Font, Ink, Pen, canvas_map, css};
@@ -553,6 +554,16 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                 }
             }
         }
+        // The boards face down the stairs.
+        let turn = -js::atan2(dx * dir, dt * dir);
+        let board = |key: Mat, l: f64, lateral: f64, y: f64, w: f64, h: f64| {
+            let t = start + (dt * l - dx * lateral) / run;
+            b.face(key, at(t), q(u + (dx * l + dt * lateral) / run), y, w, h, turn, WHITE, 0.);
+        };
+        let mouth = Stair { at: &at_point, block: &block, board: &board, width };
+        if n == 1. {
+            broad_mouth(b, &mouth, elevation);
+        }
         let sides = [-1., 1.];
         let frame = |l: f64, y: f64, j: f64| {
             let angle = j * PI / 8.;
@@ -614,6 +625,9 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             }
             if n == 3. || (n != 1. && k == 0.) {
                 continue;
+            }
+            if n != 1. && k == 1. {
+                hood_board(b, &mouth, &js::string(n), p, level(i));
             }
             // Blue curved hoods, independent of the passenger doors.
             for arc in js::range(0., 8.) {
