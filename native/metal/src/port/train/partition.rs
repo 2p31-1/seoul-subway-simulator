@@ -11,11 +11,12 @@
 use crate::js;
 use crate::train::airport_interior::GANGWAY;
 use crate::train::crew_window::korean_eye;
+use crate::train::dx_front::{HEADER, dx_cover, dx_front};
 use crate::train::fleet::TrainSpec;
 use crate::train::geometry::*;
+use crate::train::light_fronts::{LAMPS, has_front, light_cover, light_front};
 use crate::train::light_rail_interior::front_seats;
 use crate::train::printing::{PLACARD, SCREEN};
-use crate::train::saloon_profile::light_rail_profile;
 use crate::train::shell::CarSpace;
 use crate::train::util::rgb;
 
@@ -293,7 +294,7 @@ fn bicycle_sign(m: &CoachMesh, x: f64, y: f64, z: f64) {
 }
 
 /// Standing in front of a dark recess, `z` being the face of the wall.
-fn extinguisher(m: &CoachMesh, x: f64, y: f64, z: f64) {
+pub fn extinguisher(m: &CoachMesh, x: f64, y: f64, z: f64) {
     let face = flat_at(z + 0.003);
     m.round(LINING, rgb(0xa9aba8), &face, x, y, 0.27, 0.66, 0.07, 4.);
     m.ring(LINING, rgb(0xf0f0ec), &flat_at(z + 0.006), x, y, 0.31, 0.7, 0.08, 0.025);
@@ -305,6 +306,12 @@ fn extinguisher(m: &CoachMesh, x: f64, y: f64, z: f64) {
 /// Where the lamps and the straps begin. Without a wall they run on almost to
 /// the windscreen (61a-8gp20.jpg, 61a-8ui13.jpg, 61a-7d123.jpg).
 pub fn ceiling_start(f: &TrainSpec, g: &CarSpace) -> f64 {
+    if f.code == "Kg" && g.cab_back - g.front > 1. {
+        return HEADER - f.length / 2.;
+    }
+    if has_front(&f.code) && g.cab_back - g.front > 1. {
+        return LAMPS - f.length / 2.;
+    }
     if driverless(&f.code) && g.cab_back - g.front > 1. { g.front + 0.95 } else { g.cab_back }
 }
 
@@ -315,7 +322,6 @@ pub fn open_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
     let nose = -f.length / 2.;
     let from = nose + 0.44;
     let w = g.half - 0.118;
-    let k = hand(f);
     m.sheet(VINYL, f.deck, &top_at(b + 0.0015), -w, from, w, g.cab_back, None);
     m.sheet(LINING, WALL, &top_at(g.ceiling - 0.012), -w, nose + 0.7, w, g.cab_back + 0.04, None);
     for s in SIDES {
@@ -325,66 +331,16 @@ pub fn open_front(m: &CoachMesh, f: &TrainSpec, g: &CarSpace) {
         m.sheet(LINING, WALL, &side, from, b + 1.78, g.cab_back, g.ceiling, None);
         m.box_(LINING, WALL, [s * (w - 0.02), b + (g.ceiling - b) / 2., g.cab_back], [0.07, g.ceiling - b, 0.05]);
     }
-    if light_rail_profile(&f.code).is_some() {
-        return low_sill(m, f, w);
+    if f.code == "Kg" {
+        return dx_front(m, f, g, w);
     }
-    // The cabinet across from the desk, with the rail and the extinguisher.
-    let depth = 0.46;
-    let [z0, z1] = [nose + 0.62, g.cab_back - 0.1];
-    let x = k * (w - depth / 2.);
-    m.housing(LINING, WALL, [x, b + 0.46, (z0 + z1) / 2.], [depth, 0.92, z1 - z0], 0.03, 'y', 4.);
-    if !m.detailed {
-        return;
-    }
-    let rail = k * (w - depth + 0.03);
-    m.tube(
-        RAIL,
-        STEEL,
-        &[[rail, b + 0.92, z0 + 0.2], [rail, b + 1.02, z0 + 0.23], [rail, b + 1.02, z1 - 0.08], [rail, b + 0.92, z1 - 0.05]],
-        0.015,
-        8.,
-        false,
-    );
-    extinguisher(m, x, b + 0.45, z1 + 0.002);
-    let door = side_at(k * (w - depth - 0.002));
-    m.ring(RAIL, SEAM, &door, (z0 + z1) / 2., b + 0.47, z1 - z0 - 0.14, 0.72, 0.01, 0.005);
-}
-
-/// The white sill that runs from side to side under the windscreen of the
-/// light rail sets, and the seats in front of it.
-fn low_sill(m: &CoachMesh, f: &TrainSpec, w: f64) {
-    let b = f.floor;
-    let nose = -f.length / 2.;
-    let desk = korean_eye(f).x;
-    let [z0, z1] = [nose + 0.62, nose + 0.98];
-    for s in SIDES {
-        // Up to the desk, which stands a little prouder than the sill.
-        let edge = s * desk + 0.56;
-        let [mid, wide] = [(edge + w) / 2., w - edge];
-        m.housing(LINING, WALL, [s * mid, b + 0.45, (z0 + z1) / 2.], [wide, 0.9, z1 - z0], 0.03, 'x', 4.);
-        if m.detailed && wide > 0.3 {
-            let face = flat_at(z1 + 0.002);
-            m.ring(RAIL, SEAM, &face, s * mid, b + 0.36, wide - 0.1, 0.56, 0.012, 0.005);
-            m.rod(RAIL, STEEL, [s * (edge + 0.06), b + 0.8, z1 + 0.05], [s * (w - 0.02), b + 0.8, z1 + 0.05], 0.014, 8., 0.014, true);
-        }
-    }
-    if m.detailed {
-        extinguisher(m, -(w - 0.19), b + 0.42, z1 + 0.004);
-    }
+    light_front(m, f, g);
     front_seats(m, f);
 }
 
 /// The desk shut under its cover, in the cars nobody drives.
 pub fn covered_desk(m: &CoachMesh, f: &TrainSpec) {
-    let b = f.floor;
-    let z = -f.length / 2.;
-    let x = korean_eye(f).x;
-    m.housing(LINING, WALL, [x, b + 0.47, z + 0.72], [1.16, 0.94, 0.6], 0.045, 'x', 5.);
-    m.box_(RAIL, SEAM, [x, b + 0.7, z + 1.021], [1.06, 0.006, 0.003]);
-    if m.detailed {
-        m.ring(RAIL, SEAM, &flat_at(z + 1.022), x, b + 0.36, 1.02, 0.56, 0.012, 0.005);
-        m.box_(STICKER, rgb(0xe3c232), [x, b + 0.8, z + 1.021], [0.44, 0.05, 0.002]);
-    }
+    if f.code == "Kg" { dx_cover(m, f) } else if has_front(&f.code) { light_cover(m, f) }
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 //! riders, and the soft shadows beneath it.
 use super::build::Builder;
 use super::state;
-use super::view::{Body, View};
+use super::view::{Body, Mode, View};
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, PlaneGeometry, Vector3, v3};
 use crate::lines::{Network, clamp};
@@ -154,6 +154,7 @@ impl Player {
         let at = if sim.stopped() { sim.current_platform() } else { sim.target_platform() };
         let state = sim.state();
         let display = self.dispatch.as_mut().map(|d| d.update(&state));
+        self.own.train.open_desk(sink, view.mode == Mode::Cab);
         self.own.train.set_lamps(sim.headlight && lit, sim.foglight && lit);
         let print = PrintState {
             speed: sim.velocity(),

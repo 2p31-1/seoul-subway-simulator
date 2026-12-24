@@ -471,6 +471,11 @@ fn seoul_panel(m: &CoachMesh, x: f64, y: f64, z: f64, color: f64, cctv: bool, le
     m.rod(CONTROL, rgb(0xbd2e22), [x + 0.163, y + 0.758, t], [x + 0.163, y + 0.808, t], 0.046, 18., 0.046, true);
 }
 
+/// The back rest stays off the wall where the cab is short, on line 4 and Incheon 1.
+fn seat_shift(z: f64, g: &CarSpace) -> f64 {
+    js::min(0., g.cab_back - 0.08 - (z + 1.925))
+}
+
 pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) {
     let b = f.floor;
     let z = -f.length / 2.;
@@ -536,7 +541,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
         return;
     }
     if metro_desk(&*f.code) {
-        return metro_console(m, x, b, z, &*f.code);
+        return metro_console(m, x, b, z, seat_shift(z, g), &*f.code);
     }
     if f.code.starts_with("K") {
         let korail = f.code == "K1";
@@ -588,7 +593,10 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
             m.rod(LIGHT, rgb(0xec991b), [x - 0.57, b + 0.812, z + 0.803], [x - 0.57, b + 0.812, z + 0.811], 0.004, 8., 0.004, true);
         }
         // On Line 9 the gauges stand on the left, clear of the signalling display.
-        seoul_panel(m, x + if d < 0. { -0.98 } else { 0.89 }, b, z, body, korail && modern, !modern);
+        // The door of the Shinbundang trains takes that place.
+        if f.code != "Kg" {
+            seoul_panel(m, x + if d < 0. { -0.98 } else { 0.89 }, b, z, body, korail && modern, !modern);
+        }
         m.housing(CONTROL, rgb(0x131920), [x, b + 0.71, z + 0.867], [1.16, 0.014, 0.284], 0.009, 'y', 4.);
         let twin = handle_layout(&*f.code, Some(&*f.number)) == HandleLayout::Twin;
         if korail {
@@ -678,6 +686,7 @@ pub fn driver_cab(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, unoccupied: bool) 
         m.rod(CHROME, BOLT, mic(1.), mic(1.04), 0.019, 12., 0.019, true);
         m.rod(RUBBER, DARK, mic(1.02), mic(1.135), 0.021, 14., 0.021, true);
         m.rod(CHROME, BOLT, mic(1.13), mic(1.14), 0.021, 14., 0.021, true);
+        let z = z + seat_shift(z, g);
         m.box_(DESK, body, [x, b + 0.235, z + 1.55], [0.332, 0.445, 0.359]);
         m.housing(UPHOLSTERY, rgb(0x326dac), [x, b + 0.478, z + 1.536], [0.503, 0.091, 0.47], 0.041, 'z', 4.);
         m.housing(UPHOLSTERY, rgb(0x326dac), [x, b + 0.824, z + 1.876], [0.51, 0.694, 0.098], 0.045, 'z', 4.);

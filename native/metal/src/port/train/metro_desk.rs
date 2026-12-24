@@ -202,7 +202,8 @@ impl RouteMonitor {
     }
 }
 
-pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
+/// `seat` moves the driver's seat along the car.
+pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, seat: f64, code: &str) {
     let six = code == "K6";
     let two = code == "K2";
     let three = code == "K3";
@@ -476,6 +477,7 @@ pub fn metro_console(m: &CoachMesh, x: f64, b: f64, z: f64, code: &str) {
         m.rod(RAIL, STEEL, [x + 0.708, b + 0.724, z + 0.926], [x + 0.708, b + 0.756, z + 0.926], 0.048, 16., 0.048, true);
         m.rod(CONTROL, rgb(0x8a1e24), [x + 0.708, b + 0.75, z + 0.926], [x + 0.708, b + 0.788, z + 0.926], 0.036, 16., 0.036, true);
     }
+    let z = z + seat;
     m.box_(DESK, BLACK, [x, b + 0.235, z + 1.55], [0.332, 0.445, 0.359]);
     m.housing(UPHOLSTERY, rgb(0x326684), [x, b + 0.478, z + 1.536], [0.503, 0.091, 0.47], 0.041, 'z', 4.);
     m.housing(UPHOLSTERY, rgb(0x326684), [x, b + 0.824, z + 1.876], [0.51, 0.694, 0.098], 0.045, 'z', 4.);

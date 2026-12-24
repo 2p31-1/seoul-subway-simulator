@@ -58,6 +58,9 @@ const NEW_METRO: Saloon = Saloon {
     aisle: hex(0xc4c4bf), border: hex(0x72787b), stripe: hex(0x368451), width: 0.562,
 };
 
+/// Cloth comes out darker and stronger on the screen than it is written here.
+/// The seats of Kf, Kg, Kh and Ki are lighter than in the photographs by as
+/// much, so that the picture has the colour of the photograph.
 fn plans(code: &str) -> Option<Saloon> {
     Some(match code {
         "K2" => ROTEM,
@@ -85,19 +88,19 @@ fn plans(code: &str) -> Option<Saloon> {
         },
         // Set 361008. https://commons.wikimedia.org/wiki/File:Korail_361608_inside.JPG
         "Kf" => Saloon {
-            seat: hex(0x4f7d40), strap: hex(0x1b5b87), aisle: hex(0xa4aba6), border: hex(0x737978), stripe: hex(0x849b8f),
+            seat: hex(0x769a5f), strap: hex(0x1b5b87), aisle: hex(0xa4aba6), border: hex(0x737978), stripe: hex(0x849b8f),
             ..REGIONAL
         },
         "Kg" => Saloon {
-            trim: Trim::Dx, seat: hex(0x3d4aa6), priority: hex(0xb96a33), strap: hex(0xdadbd6),
-            aisle: hex(0x46699b), border: hex(0x446597), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
+            trim: Trim::Dx, seat: hex(0x6f77c8), priority: hex(0xc07a4a), strap: hex(0xdadbd6),
+            aisle: hex(0x506f9a), border: hex(0x446597), stripe: hex(0x464a50), width: 0.719, ..REGIONAL
         },
         "Kh" => Saloon {
-            seat: hex(0xa46862), priority: hex(0xb29c72), strap: hex(0xd1d1cf),
+            seat: hex(0xbd8981), priority: hex(0xc6b491), strap: hex(0xd1d1cf),
             aisle: hex(0xc0b6a8), border: hex(0x5d5b63), stripe: hex(0x9ba09d), ..REGIONAL
         },
         "Ki" => Saloon {
-            count: 6., pitch: 0.48, trim: Trim::Seohae, seat: hex(0x65a88a), priority: hex(0x569977), strap: hex(0xb4d849),
+            count: 6., pitch: 0.48, trim: Trim::Seohae, seat: hex(0x85bea2), priority: hex(0x78b195), strap: hex(0xb4d849),
             aisle: hex(0xcccac8), border: hex(0x8c8f94), stripe: hex(0x469b7b), width: 0.551, ..REGIONAL
         },
         "Ko" => Saloon {

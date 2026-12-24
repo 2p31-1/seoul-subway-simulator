@@ -413,9 +413,11 @@ pub fn automated_end(m: &CoachMesh, f: &TrainSpec, g: &CarSpace, trailing: bool,
         // The VAL keeps this sill thin, as three seats reach up to it.
         // https://2427junction.com/61a-8u107.jpg
         let [at, deep, rail] = if val { [0.47, 0.2, 0.61] } else { [0.613, 0.421, 0.795] };
-        let shade = if val { rgb(0xd9d6cb) } else { rgb(0x3a434a) };
+        let shade = if val { rgb(0xd9d6cb) } else if kn { rgb(0xe2e5e8) } else { rgb(0xd3d1ca) };
+        // White on Sillim and EverLine: 61a-8sl16.jpg, 61a-8y116.jpg.
         m.housing(TRIM, shade, P(0., (h + f.floor) / 2. - 0.018, at), [2. * limit, h - f.floor, deep], 0.037, 'z', 4.);
-        m.box_(RUBBER, rgb(0x202931), P(0., h - 0.023, at - 0.003), [2. * limit, 0.034, deep + 0.061]);
+        let lid = if val { (RUBBER, rgb(0x202931)) } else { (LINING, shade) };
+        m.box_(lid.0, lid.1, P(0., h - 0.023, at - 0.003), [2. * limit, 0.034, deep + 0.061]);
         m.tube(
             RAIL,
             rgb(0xaaaeb2),

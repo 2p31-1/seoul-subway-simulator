@@ -59,7 +59,9 @@ pub fn rails(f: &TrainSpec, a: f64, b: f64) -> Vec<[f64; 2]> {
     let jamb = f.door_width / 2. + 0.05;
     let starts = std::iter::once(a + 0.12).chain(f.doors.iter().map(|d| d + jamb));
     let ends = f.doors.iter().map(|d| d - jamb).chain(std::iter::once(b - 0.12));
-    starts.zip(ends).map(|(a, b)| [a, b]).filter(|[a, b]| b - a > 0.6).collect()
+    // 신분당선 맨 앞의 장 위에는 손잡이가 없다(1870809).
+    let skip = usize::from(f.code == "Kg" && a > 0.6 - f.length / 2.);
+    starts.zip(ends).skip(skip).map(|(a, b)| [a, b]).filter(|[a, b]| b - a > 0.6).collect()
 }
 
 /// 봉 양 끝을 무엇이 잡는가.
