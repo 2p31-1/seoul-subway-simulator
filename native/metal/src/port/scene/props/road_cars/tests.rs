@@ -222,7 +222,9 @@ fn check_surfaces(g: &Geometry, kind: RoadVehicle, bus: Option<Bus>, distant: bo
                 -(tile as f32)
             }
             _ => {
-                assert!(light >= 0., "{name} light {light} at tile {tile}");
+                // Plain glass is only the cover of a headlamp.
+                let cover = light == -1. && tile == 0 && v.p().z > 0.8 * half;
+                assert!(light >= 0. || cover, "{name} light {light} at tile {tile}");
                 continue;
             }
         };

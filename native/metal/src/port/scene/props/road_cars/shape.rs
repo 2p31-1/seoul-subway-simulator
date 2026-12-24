@@ -138,8 +138,6 @@ fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
     let liveries = [0x185ec1, 0x5eb430, 0xc73443].map(single);
     let coated = [0xf2f2ed, 0xe4eceb, 0xedeee9].map(single);
     let chrome = single(CHROME);
-    let white = single(0xe9f7ff);
-    let mirror = single(0x59636b);
     let near = |a: [f32; 3], b: [f32; 3], k: f32| (0..3).all(|i| (a[i] - b[i] * k).abs() < 2e-4);
     let mut out: Vec<Vertex> = vec![];
     let mut marks: Vec<[f32; 2]> = vec![];
@@ -179,12 +177,8 @@ fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
             })
         };
         let large = (skin || js::max(across, up) > 0.5) && bow.is_some_and(bends);
-        // A cell of a headlamp: a bright source in a mirrored bowl.
-        let bowl = a.finish[1] > 1.2 && near(a.tint, white, 1.) && js::min(across, up) > 0.03;
         let (n, m) = if large {
             (pieces(across, 0.34), pieces(up, 0.34))
-        } else if bowl {
-            (4, 4)
         } else {
             (1, 1)
         };
@@ -227,8 +221,7 @@ fn finished(g: Geometry, bow: Option<Bow>) -> Geometry {
                 };
                 let q = [at(col, row), at(col + 1, row), at(col + 1, row + 1), at(col, row + 1)];
                 for j in [0, 1, 2, 0, 2, 3] {
-                    let edge = bowl && (row == 0 || row == 3 || col == 0 || col == 3);
-                    let (tint, finish) = if edge { (mirror, [0., 0.005]) } else { (q[j].tint, q[j].finish) };
+                    let (tint, finish) = (q[j].tint, q[j].finish);
                     out.push(Vertex::at(q[j].p, q[j].uv).with_color(tint.map(f64::from)));
                     marks.push(finish);
                     groups.push(hash);
