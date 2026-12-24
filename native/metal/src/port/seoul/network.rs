@@ -941,6 +941,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                         ("Ke", "A01") if on => -53.,
                         ("Ke", "A02") if on => -30.,
                         ("Ke", "A03") if on => -27.,
+                        // Bokjeong's Bundang platform lies one storey below that of
+                        // Line 8, with a single flight between. The metres are an estimate.
+                        ("Kd", "K222") if on => -23.,
                         _ => -17.,
                     }
                 }
