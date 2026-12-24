@@ -990,6 +990,17 @@ impl SeoulLand {
         let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
         yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false))
     }
+    /// Whether a mapped side track passes within some metres of a point.
+    pub fn siding_near(&self, x: f64, z: f64, room: f64) -> bool {
+        let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
+        let cells = (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j)));
+        let mut rows = cells.filter_map(|cell| self.data.yards.get(&cell)).flatten();
+        rows.any(|&[a, b, u, v]| {
+            let (dx, dz) = (u - a, v - b);
+            let t = (((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)).clamp(0., 1.);
+            js::hypot(&[a + t * dx - x, b + t * dz - z]) < room
+        })
+    }
     /// Rail level of the drawn side track that passes through a point.
     pub fn siding_level(&self, x: f64, z: f64) -> Option<f64> {
         let (i, j) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);

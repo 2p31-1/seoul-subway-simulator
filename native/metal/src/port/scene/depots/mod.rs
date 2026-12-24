@@ -60,8 +60,8 @@ pub fn share(minute: f64) -> f64 {
 fn shape(code: &'static str, kind: Kind, detail: Detail) -> Arc<Geometry> {
     type Shapes = HashMap<(&'static str, Kind, Detail), Arc<Geometry>>;
     static SHAPES: LazyLock<Mutex<Shapes>> = LazyLock::new(Mutex::default);
-    // The Korail sets on Line 3 look like the others.
-    let code = if code == "K3R" { "K3" } else { code };
+    // The Korail sets on Lines 3 and 4 look like the others.
+    let code = if code.ends_with('R') { &code[..2] } else { code };
     SHAPES.lock().unwrap().entry((code, kind, detail)).or_insert_with(|| Arc::new(car(&Livery::of(code), kind, detail))).clone()
 }
 
@@ -130,17 +130,44 @@ fn placed(tail: Vector3, head: Vector3) -> Instance {
 mod tests {
     use super::*;
 
-    /// Capacity in cars after the operator, and sets that belong there.
+    /// Capacity in cars, and sets that belong there. For depots of Korail
+    /// and private operators the capacity is an estimate from the fleet.
     #[test]
     fn depots_hold_no_more_than_they_can() {
-        let near = |x: f64, z: f64| {
-            SETS.iter().filter(move |s| (s.ends[0][0] - x).hypot(s.ends[0][1] - z) < 1200.)
+        type Depot = (f64, f64, usize, &'static [(&'static str, usize)]);
+        const DEPOTS: [Depot; 20] = [
+            (6616., 732., 404, &[("K2", 38), ("K1S", 6)]), // 군자
+            (-6360., -9386., 370, &[("K3", 20), ("K3R", 16)]), // 지축
+            (11735., 9455., 330, &[("K3", 29)]), // 수서
+            (-14949., -2465., 280, &[("K5", 40)]), // 방화
+            (17333., 657., 256, &[("K5", 40)]), // 고덕
+            (11461., -5107., 256, &[("K6", 39)]), // 신내
+            (6695., -15173., 216, &[("K7", 35), ("K6", 2)]), // 도봉
+            (-11876., 9688., 344, &[("K7", 38)]), // 천왕
+            (12638., 16253., 108, &[("K8", 29)]), // 모란
+            (-9915., 6096., 460, &[("K2", 42)]), // 신정
+            (-8782., 8175., 520, &[("K1", 74)]), // 구로
+            (7992., -4744., 190, &[("K1", 27)]), // 이문
+            (6391., 41099., 160, &[("K1", 23)]), // 병점
+            (-16951., -30097., 270, &[("Kc", 49)]), // 문산
+            (54453., 9328., 110, &[("Kc", 21)]), // 용문
+            (11402., 27662., 200, &[("Kd", 48)]), // 분당
+            (21234., -9165., 90, &[("Kf", 16)]), // 평내
+            (-21019., 21563., 330, &[("K4R", 30), ("Kd", 13), ("Ki", 17)]), // 시흥
+            (-20777., -310., 190, &[("Ka", 34)]), // 귤현
+            (5483., 29073., 84, &[("Kg", 20)]), // 광교
+        ];
+        let home = |s: &Set| {
+            let away = |d: &Depot| (s.ends[0][0] - d.0).hypot(s.ends[0][1] - d.1);
+            (0..DEPOTS.len()).min_by(|a, b| away(&DEPOTS[*a]).total_cmp(&away(&DEPOTS[*b]))).filter(|n| away(&DEPOTS[*n]) < 1300.).unwrap()
         };
-        for (x, z, cars, fleets) in [(6616., 732., 404, [("K2", 38), ("K1S", 6)]), (-6360., -9386., 370, [("K3", 20), ("K3R", 16)])] {
-            let total: usize = near(x, z).map(|s| s.ends.len() - 1).sum();
-            assert!(total > 100 && total <= cars, "{total} cars");
-            for (code, own) in fleets {
-                assert!(near(x, z).filter(|s| s.code == code).count() <= own);
+        for (n, (.., cars, fleets)) in DEPOTS.iter().enumerate() {
+            let here: Vec<_> = SETS.iter().filter(|s| home(s) == n).collect();
+            let total: usize = here.iter().map(|s| s.ends.len() - 1).sum();
+            assert!(total > 0 && total <= *cars, "{n}: {total} cars");
+            assert!(here.iter().all(|s| fleets.iter().any(|f| f.0 == s.code)), "{n}: a stranger");
+            for (code, own) in *fleets {
+                assert!(here.iter().filter(|s| s.code == *code).count() <= *own, "{n}: {code}");
             }
         }
     }

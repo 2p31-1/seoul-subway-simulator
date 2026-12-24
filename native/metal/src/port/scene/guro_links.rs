@@ -8,6 +8,7 @@ use crate::geom::{Matrix4, Vector3, v3};
 use crate::js;
 use crate::lines::{clamp, mix};
 use crate::material::Mat;
+use crate::scene::ballast::ballast;
 use crate::scene::geometry::{Batch, UNITS};
 use crate::scene::guro_junction::{Plan, guro_bounds, layout};
 use crate::scene::guro_yard::{guro_layout, guro_station};
@@ -142,6 +143,7 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
     let plan = layout(c, &j);
     let y = Yard { c, start, plan: &plan };
     let gauge = rail_centre(c.line.train.gauge);
+    let stone = ballast(&b.kit);
     let beam = |u: Vector3, v: Vector3, key: Mat, w: f64, h: f64, color: u32| {
         let mut axis = *v.clone().sub(u);
         let length = axis.length();
@@ -183,7 +185,7 @@ pub fn guro_links(b: &Batch, a: f64, z: f64) {
                 beam(u, v, key, w, tall, color);
             };
             // Just below the beds it runs into.
-            strip(Mat::STONE, 0., -0.352, 3.3, 0.17, 0x9d8e7b);
+            strip(stone, 0., -0.352, 3.3, 0.17, 0xb6ada1);
             for s in [-1., 1.] {
                 strip(Mat::STEEL, s * gauge, -0.085, 0.092, 0.142, 0x744f3b);
                 strip(Mat::CHROME, s * gauge, -0.012, 0.067, 0.027, 0xc6c6bb);
