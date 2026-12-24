@@ -49,6 +49,7 @@
 | 46 | 출구 번호가 없는 역의 나가는 곳 판에 남던 흰 자리를 없애고, 오른쪽 벽에 가게가 있으면 공지 게시대를 놓지 않음 | `port/scene/concourse.rs` | `src/scene/concourse.ts` |
 | 46 | 설정의 FPS 표시 옆 빈칸과 아래 줄에 붙은 것을 없애고 스위치를 한 표에 모음. '완료'를 모든 화면 크기에서 설정 바닥에 고정함 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `bring` | `src/seoul/main.ts`와 `style.css`의 설정 |
 | 46 | 땅이 승강장 아래 계단과 대합실을 가로지르는 역에서 땅에 구멍을 내고 대합실을 놓음([설명](seoul-concourse.md)) | `port/scene/pits.rs`, `port/scene/seoul_land.rs`, `port/scene/stations/bridge_hall.rs`, `port/scene/concourse.rs` | `src/scene/seoul-land.ts`, `src/scene/stations/bridge-hall.ts`, `src/scene/concourse.ts` |
+| 46 | 8호선의 상행과 하행이 한 선형과 한 역 모형을 함께 씀. 정차 표지와 안내 표시기를 양쪽 끝에 모두 놓음([설명](rail-map.md#옮긴-계통)) | `port/seoul/lanes.rs`, `port/seoul/network.rs`의 `MOVED`, `port/scene/lane_station.rs`, `port/scene/station.rs` | `src/seoul/network.ts`, `src/scene/station.ts` |
 | 46 | 좁은 길 가장자리의 풀 턱을 길 윗면 0.17 m 아래에서 0.04 m 아래로 올림 | `port/scene/seoul_roads.rs`의 `VERGE_DROP` | `src/scene/seoul-roads.ts` |
 | 46 | 서동탄·평택·천안의 육교를 속이 빈 대합실로 바꿈 | `port/scene/stations/bridge_hall.rs`, `gyeongin.rs` | `src/scene/stations/bridge-hall.ts`, `gyeongin.ts` |
 | 46 | 걸을 때 승강장 안전문이 열차 소리를 막고, 문이 열리면 커지게 함([근거](seoul-audio.md#승강장-안전문)) | `native/metal/src/port/around/screens.rs`, `port/scene/station.rs`의 `screens`, `native/metal/src/audio/rail/screen.rs` | `src/audio.ts`(보낼 값), `src/scene/station.ts`(안전문 자리), `public/audio/rail.js`(새 소리) |

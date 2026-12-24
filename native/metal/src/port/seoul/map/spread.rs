@@ -1,0 +1,61 @@
+//! 나란한 선로의 간격표를 읽는다. 점은 절대 좌표로 적혀 있어 역의 자리가 바뀌어도 그대로다.
+use crate::course::Course;
+use crate::js;
+
+/// 줄기의 거리와, 거기서 오른쪽으로 잰 다른 선로의 거리.
+struct Row {
+    d: f64,
+    at: Vec<f64>,
+}
+/// 한 계통의 간격. 표가 끊긴 곳마다 나뉜다.
+pub struct Spread(Vec<Vec<Row>>);
+impl Spread {
+    /// `text`에서 이 계통의 묶음을 읽어 선형 위의 거리로 옮긴다.
+    pub fn read(c: &Course, text: &str) -> Self {
+        let mut out: Vec<Vec<Row>> = vec![];
+        let mut d = None;
+        for line in text.lines().filter(|l| !l.starts_with('#')) {
+            if let Some(name) = line.strip_prefix("@ ") {
+                let (key, code) = name.split_once(' ').expect("a part without its station");
+                d = c.stations.iter().find(|s| key == c.line.code && s.stop.code == code).map(|s| s.d);
+                if d.is_some() {
+                    out.push(vec![]);
+                }
+                continue;
+            }
+            let Some(d) = &mut d else { continue };
+            let row: Vec<f64> = line.split(' ').map(|v| v.parse().expect("a number")).collect();
+            for _ in 0..40 {
+                let p = c.frame(*d);
+                let along = (row[0] - p.x) * p.dx + (row[1] - p.z) * p.dz;
+                *d += js::max(-100., js::min(100., along));
+                if js::abs(along) < 0.01 {
+                    break;
+                }
+            }
+            let part = out.last_mut().expect("a row before its part");
+            if part.last().is_none_or(|r| *d > r.d + 5.) {
+                part.push(Row { d: *d, at: row[2..].to_vec() });
+            }
+        }
+        Self(out)
+    }
+    /// 열 `k`를 이웃한 네 점을 지나는 매끄러운 곡선으로 읽은 값과, 표의 끝까지 남은 거리.
+    pub fn at(&self, d: f64, k: usize) -> Option<(f64, f64)> {
+        let rows = self.0.iter().find(|p| p.len() > 1 && p[0].d <= d && d < p[p.len() - 1].d)?;
+        let i = rows.partition_point(|r| r.d <= d);
+        let (a, b) = (&rows[i - 1], &rows[i]);
+        let (p, q) = (*a.at.get(k)?, *b.at.get(k)?);
+        let run = b.d - a.d;
+        // 이웃한 줄에 이 열이 없으면 끝 점이다.
+        let slope = |j: usize| {
+            let end = |n: usize| rows.get(n).filter(|r| r.at.len() > k).unwrap_or(&rows[j]);
+            let (u, v) = (end(j.saturating_sub(1)), end(j + 1));
+            if v.d > u.d { (v.at[k] - u.at[k]) / (v.d - u.d) * run } else { 0. }
+        };
+        let t = (d - a.d) / run;
+        let (t2, t3) = (t * t, t * t * t);
+        let y = p * (2. * t3 - 3. * t2 + 1.) + slope(i - 1) * (t3 - 2. * t2 + t) + q * (3. * t2 - 2. * t3) + slope(i) * (t3 - t2);
+        Some((y, js::min(d - rows[0].d, rows[rows.len() - 1].d - d)))
+    }
+}
