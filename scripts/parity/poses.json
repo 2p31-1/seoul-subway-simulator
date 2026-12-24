@@ -98,6 +98,8 @@
 {"id": "l78-mid-824", "route": "K8", "dir": 1, "station": "824", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},
 {"id": "l78-fold-824", "route": "K8", "dir": 1, "station": "824", "view": "free", "spot": [22, 3.0, 1.7], "yaw": 6, "pitch": 8, "tags": ["l78d", "l78"]},
 {"id": "l78-crest-746", "route": "K7", "dir": 1, "station": "746", "view": "free", "spot": [22, 3.0, 1.7], "yaw": 6, "pitch": 8, "tags": ["l78d", "l78"]},
+{"id": "l78-k7-746-ex10", "route": "K7", "dir": 1, "station": "746", "world": [-8456.2, 16.8, 9402.2, -8451.9, 16.3, 9411.6], "view": "free", "fov": 62, "tags": ["l78d", "l78"]},
+{"id": "l78-k7-746-ex10r", "route": "K7", "dir": -1, "station": "746", "world": [-8450.2, 16.8, 9420.5, -8451.9, 16.3, 9411.6], "view": "free", "fov": 62, "tags": ["l78d", "l78"]},
 {"id": "l78-mid-825", "route": "K8", "dir": 1, "station": "825", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},
 {"id": "l78-mid-826", "route": "K8", "dir": 1, "station": "826", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},
 {"id": "l78-mid-827", "route": "K8", "dir": 1, "station": "827", "view": "free", "spot": [-26, 3.0, 1.7], "yaw": 8, "tags": ["l78", "l78b"]},
